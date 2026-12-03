@@ -118,7 +118,7 @@ type AttachFacts struct {
 	// primary.
 	ReplicaHasReplicas bool
 	// ReplicaInUse says why the replica holds data (it holds an instance, a
-	// session names it, a reception in progress archives to it), empty when
+	// study names it, a reception in progress archives to it), empty when
 	// it holds none.
 	ReplicaInUse string
 	// ReplicaNamedBy names the receiver that, or a route of which, archives
@@ -126,12 +126,12 @@ type AttachFacts struct {
 	ReplicaNamedBy string
 	// Switching says a switch of the primary is in progress.
 	Switching bool
-	// Purging says a correction with a scan on the primary is purging.
+	// Purging says a correction with a series on the primary is purging.
 	Purging bool
 }
 
 // RefusalAttachPurging is the precondition failure of an attach while a
-// correction with a scan on the primary is purging: the purge took the
+// correction with a series on the primary is purging: the purge took the
 // copies it removes from when it began, so a replica attached since would
 // be backfilled with what the correction hid and keep it after the purge.
 const RefusalAttachPurging = "a purge on the primary is unfinished"
@@ -268,7 +268,7 @@ func (d ReplicaDetach) Validate() error {
 // CheckDetach returns a precondition failure unless the replica may be
 // detached: it is a replica, no switch of its primary is in progress, and
 // no correction counts it among its copies (corrections, those committed or
-// purging with scans on its primary) unless abandon.
+// purging with series on its primary) unless abandon.
 func CheckDetach(replica Storage, corrections int, abandon, switching bool) error {
 	switch {
 	case replica.ReplicaOf == "":

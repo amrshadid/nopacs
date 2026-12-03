@@ -29,7 +29,7 @@ func TestDiscardedFilesLeaveOutPlacesInUse(t *testing.T) {
 	_, err = e.p().AddReceivedFiles(e.ctx, []tenant.ReceivedFile{kept, other}, cT0, nil)
 	e.ok("add", err)
 	q := tenant.QuarantinedFile{ID: "q1", Reason: tenant.QuarantineBadLabel,
-		Details: map[string]string{"label": "subject", "fault": tenant.FaultEmpty}, Receiver: "a", ReceptionID: r.ID,
+		Details: map[string]string{"label": "patient", "fault": tenant.FaultEmpty}, Receiver: "a", ReceptionID: r.ID,
 		SOPInstanceUID: kept.SOPInstanceUID, StudyUID: kept.StudyUID, SeriesUID: kept.SeriesUID, SOPClassUID: kept.SOPClassUID,
 		TransferSyntaxUID: kept.TransferSyntaxUID, SHA256: kept.SHA256, Size: kept.Size, Incoming: kept.Incoming,
 		ContentKept: true, Quarantined: cT0}

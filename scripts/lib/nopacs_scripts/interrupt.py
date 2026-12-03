@@ -159,8 +159,8 @@ class Harness(Proof):
             return json.load(f).get("state")
 
     def manifest_entry(self, row, uid, tenant="lab"):
-        """The entry of uid in its scan's manifest on the storage, as JSON."""
-        path = os.path.join(self.storage_root(tenant), "meta", row["subject"], row["session"], row["scan"], "manifest.json")
+        """The entry of uid in its series' manifest on the storage, as JSON."""
+        path = os.path.join(self.storage_root(tenant), "meta", row["patient"], row["study"], row["series"], "manifest.json")
         with open(path) as f:
             for e in json.load(f)["files"]:
                 if e["sop_instance_uid"] == uid:
@@ -316,13 +316,13 @@ def qido_studies(p):
     return len(json.loads(got[2] or b"[]"))
 
 
-def read_files(p, subject):
-    """DataService.ReadFiles of a subject over the Connect protocol, JSON
+def read_files(p, patient):
+    """DataService.ReadFiles of a patient over the Connect protocol, JSON
     framed: {SOP Instance UID: (announced SHA-256, bytes)}, or None when the
     server was away, or a string when the stream ended in an error."""
     c = http.client.HTTPConnection("127.0.0.1", p.api_port, timeout=60)
     try:
-        c.request("POST", "/nopacs.v1.DataService/ReadFiles", stream_frame({"tenant": "lab", "subjectLabel": subject}),
+        c.request("POST", "/nopacs.v1.DataService/ReadFiles", stream_frame({"tenant": "lab", "patientLabel": patient}),
                   {"Content-Type": "application/connect+json", "Connect-Protocol-Version": "1", "Authorization": "Bearer " + p.key})
         r = c.getresponse()
         data = r.read()
@@ -346,15 +346,15 @@ def read_files(p, subject):
     return {k: (s, bytes(b)) for k, (s, b) in out.items()}
 
 
-def list_subjects(p):
-    """CatalogService.ListSubjects in one page: (labels, total_count) or None."""
+def list_patients(p):
+    """CatalogService.ListPatients in one page: (labels, total_count) or None."""
     try:
-        st, a = p.call("nopacs.v1.CatalogService/ListSubjects", {"tenant": "lab", "pageSize": 500})
+        st, a = p.call("nopacs.v1.CatalogService/ListPatients", {"tenant": "lab", "pageSize": 500})
     except (OSError, http.client.HTTPException, ValueError) as e:
         return away_or_cut(e)
     if st != 200:
         return "HTTP %d %s" % (st, a.get("code", ""))
-    return [s["label"] for s in a.get("subjects", [])], int(a.get("totalCount", -1))
+    return [s["label"] for s in a.get("patients", [])], int(a.get("totalCount", -1))
 
 
 def dicom_uid(b):
@@ -366,9 +366,9 @@ def dicom_uid(b):
 
 
 def labels_of(db, uids):
-    """{subject label: number of the instances of uids under it}, read by SQLite from the catalog."""
+    """{patient label: number of the instances of uids under it}, read by SQLite from the catalog."""
     marks = ",".join("?" * len(uids))
-    rows = query(db, "SELECT s.subject_label AS label, count(*) AS n FROM instances AS i JOIN scans AS s ON s.id = i.scan_id "
+    rows = query(db, "SELECT s.patient_label AS label, count(*) AS n FROM instances AS i JOIN series AS s ON s.id = i.series_id "
                      "WHERE i.sop_instance_uid IN (%s) GROUP BY 1" % marks, *uids)
     return {r["label"]: r["n"] for r in rows}
 
@@ -408,15 +408,15 @@ def sides(answers, died_at, up_at):
 
 def setup(p):
     """The installation of whole.py, without the scrub the server runs by
-    itself: a scrub job running names every scan, and a rebuild replace is
-    refused while a job not ended names a scan it changes."""
+    itself: a scrub job running names every series, and a rebuild replace is
+    refused while a job not ended names a series it changes."""
     p.setup()
     p.m("setting", "set", "scrub.interval", "0", "--tenant", "lab")
     p.held_before = 0
 
 
 def studies(p, name, n, sources):
-    """n studies, one subject each, sent as received by storescu; returns
+    """n studies, one patient each, sent as received by storescu; returns
     (files, SOP Instance UIDs) of each, in order."""
     out, paths = [], []
     for j in range(n):
@@ -432,8 +432,8 @@ def studies(p, name, n, sources):
 
 
 def key_of(r, uid=None, rev=1):
-    """The storage key of an instance's revision under the scan's labels in r."""
-    base = "data/%s/%s/%s/%s" % (r["subject"], r["session"], r["scan"], uid or r["uid"])
+    """The storage key of an instance's revision under the series' labels in r."""
+    base = "data/%s/%s/%s/%s" % (r["patient"], r["study"], r["series"], uid or r["uid"])
     return base + (".dcm" if rev == 1 else ".r%d.dcm" % rev)
 
 

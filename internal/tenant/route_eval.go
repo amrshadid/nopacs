@@ -72,10 +72,10 @@ type Evaluation struct {
 // CompiledRules is a rule set with its conditions parsed once, for every
 // file it routes. It is never changed after it is made.
 type CompiledRules struct {
-	set     RuleSet
-	archive []compiledCondition
-	forward []compiledCondition
-	series  []compiledCondition
+	set       RuleSet
+	archive   []compiledCondition
+	forward   []compiledCondition
+	seriesUID []compiledCondition
 }
 
 // compiledCondition is one condition parsed, or why it could not be:
@@ -109,7 +109,7 @@ func (r RuleSet) Compile() *CompiledRules {
 	}
 	for _, f := range r.Forward {
 		c.forward = append(c.forward, parse(f.When))
-		c.series = append(c.series, parse(f.Series))
+		c.seriesUID = append(c.seriesUID, parse(f.Series))
 	}
 	return c
 }
@@ -118,7 +118,7 @@ func (r RuleSet) Compile() *CompiledRules {
 func (c *CompiledRules) Set() RuleSet { return c.set.Clone() }
 
 // outcome evaluates one condition over s.
-func outcome(phase RulePhase, rule string, index int, cc compiledCondition, s query.Subject) RuleOutcome {
+func outcome(phase RulePhase, rule string, index int, cc compiledCondition, s query.Input) RuleOutcome {
 	o := RuleOutcome{Phase: phase, Rule: rule, Index: index}
 	switch {
 	case cc.why != "":
@@ -147,7 +147,7 @@ func outcome(phase RulePhase, rule string, index int, cc compiledCondition, s qu
 // cannot be evaluated), then every forward rule. A field the file does not
 // hold makes a comparison false, never an error; a field s.Removed reports
 // makes a leaf unknown.
-func (c *CompiledRules) Evaluate(s query.Subject) Evaluation {
+func (c *CompiledRules) Evaluate(s query.Input) Evaluation {
 	ev := Evaluation{Archive: -1}
 	for i, a := range c.set.Archive {
 		o := outcome(PhaseArchive, a.Name, i, c.archive[i], s)
@@ -186,12 +186,12 @@ func (c *CompiledRules) SeriesFiltered(i int) bool {
 
 // Series evaluates forward rule i's series filter over a series' first
 // file; a rule with no filter holds for every series.
-func (c *CompiledRules) Series(i int, s query.Subject) RuleOutcome {
-	return outcome(PhaseSeries, c.set.Forward[i].Name, i, c.series[i], s)
+func (c *CompiledRules) Series(i int, s query.Input) RuleOutcome {
+	return outcome(PhaseSeries, c.set.Forward[i].Name, i, c.seriesUID[i], s)
 }
 
 // RouteCatalog returns the catalog fields routing reads for a file received
-// from caller (query.Subject.Catalog): the AE titles, absent when empty.
+// from caller (query.Input.Catalog): the AE titles, absent when empty.
 // Any other field is refused, which ValidateRouteCondition never lets a
 // stored condition name.
 func RouteCatalog(caller Caller) func(string) (string, bool, error) {

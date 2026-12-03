@@ -33,11 +33,11 @@ type Pipeline struct {
 	// was receiving across a restart counts its quiet period from it.
 	started time.Time
 
-	receivers  *receiverCache
-	ruleCache  ruleCache
-	receptions *receptionCache
-	batch      *batcher
-	scanLocks  keyedMutex
+	receivers   *receiverCache
+	ruleCache   ruleCache
+	receptions  *receptionCache
+	batch       *batcher
+	seriesLocks keyedMutex
 	// deid keeps the keys and engines of de-identification (deid.go).
 	deid deid
 	// quota admits new files against the tenant's quota (quota.go).
@@ -253,16 +253,16 @@ func (k *keyedMutex) lock(key string) func() {
 	}
 }
 
-// ScanLocks are the locks of a tenant's scans, by storage and manifest key,
-// shared by every writer of a scan's manifest and sidecar in the process
-// (Config.ScanLocks). Its zero value is ready to use.
-type ScanLocks struct {
+// SeriesLocks are the locks of a tenant's series, by storage and manifest key,
+// shared by every writer of a series' manifest and sidecar in the process
+// (Config.SeriesLocks). Its zero value is ready to use.
+type SeriesLocks struct {
 	k keyedMutex
 }
 
-// Lock takes the lock of the scan whose manifest is at manifestKey on the
+// Lock takes the lock of the series whose manifest is at manifestKey on the
 // storage named storage, and returns its release.
-func (s *ScanLocks) Lock(storage, manifestKey string) func() {
+func (s *SeriesLocks) Lock(storage, manifestKey string) func() {
 	return s.k.lock(storage + "\x00" + manifestKey)
 }
 

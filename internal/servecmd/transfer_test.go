@@ -31,9 +31,9 @@ for d, _, names in os.walk(sys.argv[1]):
 // it, in a real server process, through the commands: a source tenant that
 // archives as received (files imported from a tree of public corpus files)
 // and a target whose receiver of type job de-identifies by a profile; "nopacs
-// transfer create --move" copies the session through the target's receiver and
+// transfer create --move" copies the study through the target's receiver and
 // deletes the source once each instance is confirmed; "transfer show" ends
-// done with every instance confirmed, the target answers the subject under
+// done with every instance confirmed, the target answers the patient under
 // its own label and the source answers none; and, when NOPACS_PYTHON names an
 // interpreter, pydicom reads the files the target archived and finds no
 // patient name and no UID of the source.
@@ -105,23 +105,23 @@ func TestTransferMoveThroughServe(t *testing.T) {
 		}
 		return got.Job.EndTime != ""
 	})
-	var subjects struct {
-		Subjects []struct {
+	var patients struct {
+		Patients []struct {
 			Label     string `json:"label"`
 			Instances string `json:"instanceCount"`
-		} `json:"subjects"`
+		} `json:"patients"`
 	}
-	if err := json.Unmarshal([]byte(cli("catalog", "subjects", from, "--json")), &subjects); err != nil || len(subjects.Subjects) != 1 {
-		t.Fatalf("the source's subjects: %v %+v", err, subjects)
+	if err := json.Unmarshal([]byte(cli("catalog", "patients", from, "--json")), &patients); err != nil || len(patients.Patients) != 1 {
+		t.Fatalf("the source's patients: %v %+v", err, patients)
 	}
-	subject := subjects.Subjects[0].Label
-	count := subjects.Subjects[0].Instances
+	patient := patients.Patients[0].Label
+	count := patients.Patients[0].Instances
 
-	if out := cli("transfer", "create", from, subject, "--to", to, "--reason", "study belongs to the trial in dstb", "--preview"); !strings.Contains(out, "xfer") ||
+	if out := cli("transfer", "create", from, patient, "--to", to, "--reason", "study belongs to the trial in dstb", "--preview"); !strings.Contains(out, "xfer") ||
 		!strings.Contains(out, "de-identifies") {
 		t.Errorf("the preview:\n%s", out)
 	}
-	cli("transfer", "create", from, subject, "--to", to, "--move", "--reason", "study belongs to the trial in dstb", "--yes")
+	cli("transfer", "create", from, patient, "--to", to, "--move", "--reason", "study belongs to the trial in dstb", "--yes")
 	var tr struct {
 		Transfer struct {
 			Job struct {
@@ -157,19 +157,19 @@ func TestTransferMoveThroughServe(t *testing.T) {
 	}
 	// The target answers the instances under its own label; the source none.
 	var got struct {
-		Subjects []struct {
+		Patients []struct {
 			Label     string `json:"label"`
 			Instances string `json:"instanceCount"`
-		} `json:"subjects"`
+		} `json:"patients"`
 	}
-	if err := json.Unmarshal([]byte(cli("catalog", "subjects", to, "--json")), &got); err != nil || len(got.Subjects) != 1 || got.Subjects[0].Instances != count {
-		t.Fatalf("the target's subjects: %v %+v, want one with %s instances", err, got, count)
+	if err := json.Unmarshal([]byte(cli("catalog", "patients", to, "--json")), &got); err != nil || len(got.Patients) != 1 || got.Patients[0].Instances != count {
+		t.Fatalf("the target's patients: %v %+v, want one with %s instances", err, got, count)
 	}
-	if got.Subjects[0].Label == subject {
-		t.Errorf("the target filed the subject under the source's label %q, not under its own", subject)
+	if got.Patients[0].Label == patient {
+		t.Errorf("the target filed the patient under the source's label %q, not under its own", patient)
 	}
-	if err := json.Unmarshal([]byte(cli("catalog", "subjects", from, "--json")), &got); err != nil || len(got.Subjects) != 0 {
-		t.Errorf("the source still answers subjects after the move: %v %+v", err, got)
+	if err := json.Unmarshal([]byte(cli("catalog", "patients", from, "--json")), &got); err != nil || len(got.Patients) != 0 {
+		t.Errorf("the source still answers patients after the move: %v %+v", err, got)
 	}
 	if python := os.Getenv(headerPython); python != "" {
 		script := filepath.Join(t.TempDir(), "check.py")

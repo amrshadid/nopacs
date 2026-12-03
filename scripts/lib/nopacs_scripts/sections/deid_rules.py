@@ -48,15 +48,15 @@ def pixel_rules(p, st):
     same = bool(np.array_equal(orig.pixel_array, ds.pixel_array))
     p.result("3 jpeg-com: the JPEG comment segment is removed, the image data kept",
              any(0xFE in m for m in had) and not any(0xFE in m for m in has) and text_gone and dj.returncode == 0 and same,
-             "markers before the scan, sent %s, archived %s; the comment's text in the archived file: %s; dcmdjpeg decodes it: exit %d; "
+             "markers before the series, sent %s, archived %s; the comment's text in the archived file: %s; dcmdjpeg decodes it: exit %d; "
              "pydicom's decoded pixels equal the original's: %s" % (["%02X" % x for x in had[0]], ["%02X" % x for x in has[0]],
                                                                    "absent" if text_gone else "present", dj.returncode, same))
 
 
 def routing(p):
     """4: one receiver routes studies by calling AE title to two storages
-    under two profile versions; a late arrival of a session, from the other
-    title, follows its session."""
+    under two profile versions; a late arrival of a study, from the other
+    title, follows its study."""
     d = p.build("routing")
     src = p.corpus("CT_small.dcm")
     sa, sb, series_a = generate_uid(), generate_uid(), generate_uid()
@@ -78,7 +78,7 @@ def routing(p):
             ds = p.read_archived(r)
             method = "\\".join(ds.get("DeidentificationMethod", []))
             out.append((r["storage"], "research@1" if "research@1" in method else "basic@1" if "basic@1" in method else method[:30],
-                        str(ds.get("StudyDate", "")), r["session"]))
+                        str(ds.get("StudyDate", "")), r["study"]))
         return out
     got = fate(rows)
     on_a = [g for g in got if g[0] == "a"]
@@ -88,16 +88,16 @@ def routing(p):
     p.result("4.1 studies from SITE_A and SITE_B land on storages a and b, under research@1 and basic@1", good,
              "storage a: %s; storage b: %s (research@1 shifts the study date, basic@1 empties it)"
              % ([g[1:3] for g in on_a], [g[1:3] for g in on_b]))
-    session_a = on_a[0][3] if on_a else None
+    study_a = on_a[0][3] if on_a else None
     before = p.receptions("routed")
     st = p.send("routed", [late], aet="SITE_B")
     recs = p.settle("routed", before)
     got = fate(p.archived(recs))
     held = held_by_name(p, recs, {"late": late})
-    p.result("4.2 a late arrival of the SITE_A session, sent as SITE_B, follows its session to storage a under research@1",
-             st == [0] and len(got) == 1 and got[0][0] == "a" and got[0][1] == "research@1" and got[0][3] == session_a,
-             "status %s; archived %s; held %s; the session's own %s" % (st, [(g[0], g[1], g[3]) for g in got],
-                                                                      [(h["reason"], h["details"]) for h in held.values()], session_a))
+    p.result("4.2 a late arrival of the SITE_A study, sent as SITE_B, follows its study to storage a under research@1",
+             st == [0] and len(got) == 1 and got[0][0] == "a" and got[0][1] == "research@1" and got[0][3] == study_a,
+             "status %s; archived %s; held %s; the study's own %s" % (st, [(g[0], g[1], g[3]) for g in got],
+                                                                      [(h["reason"], h["details"]) for h in held.values()], study_a))
 
 
 def patterns(p):

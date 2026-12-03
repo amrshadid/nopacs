@@ -29,7 +29,7 @@ var backfillColumns = map[string][]string{
 }
 
 // searchAnswers asks the searches the backfill tests compare and returns,
-// for each, the scans it finds and the count, as the tenant answers now.
+// for each, the series it finds and the count, as the tenant answers now.
 func (r *workRig) searchAnswers() map[string]string {
 	r.t.Helper()
 	out := map[string]string{}
@@ -40,13 +40,13 @@ func (r *workRig) searchAnswers() map[string]string {
 			r.t.Fatal(err)
 		}
 		var paths []string
-		q := tenant.SearchQuery{Level: query.LevelScan, Condition: node, Page: master.Page{Limit: 100}, Count: true, CountRows: 1000, Now: time.Now()}
+		q := tenant.SearchQuery{Level: query.LevelSeries, Condition: node, Page: master.Page{Limit: 100}, Count: true, CountRows: 1000, Now: time.Now()}
 		res, err := r.db.Search(r.ctx, q)
 		if err != nil {
 			r.t.Fatalf("Search %s: %v", cond, err)
 		}
-		for _, s := range res.Scans {
-			paths = append(paths, s.SubjectLabel+"/"+s.SessionLabel+"/"+s.Label)
+		for _, s := range res.Series {
+			paths = append(paths, s.PatientLabel+"/"+s.StudyLabel+"/"+s.Label)
 		}
 		slices.Sort(paths)
 		out[cond] = (&answer{paths, res.Total}).String()
@@ -81,7 +81,7 @@ func (r *workRig) raw() *sql.DB {
 	return db
 }
 
-// unfill puts the attributes in the state of columns added after the scans
+// unfill puts the attributes in the state of columns added after the series
 // were archived: no value in any row, state building. The columns are set to
 // NULL by a connection of the test's own, since the port keeps no way to
 // make an attribute late.
@@ -90,7 +90,7 @@ func (r *workRig) unfill() {
 	db := r.raw()
 	for field, cols := range backfillColumns {
 		for _, c := range cols {
-			if _, err := db.ExecContext(r.ctx, `UPDATE scan_search SET `+c+` = NULL`); err != nil { // #nosec G202 -- the column names are this file's own.
+			if _, err := db.ExecContext(r.ctx, `UPDATE series_search SET `+c+` = NULL`); err != nil { // #nosec G202 -- the column names are this file's own.
 				r.t.Fatal(err)
 			}
 		}
@@ -135,7 +135,7 @@ func (s stopStores) Get(ctx context.Context, name string) (blob.Store, error) {
 	return stopAfter{Store: st, reads: s.reads, n: s.n, cancel: s.cancel}, nil
 }
 
-// runner makes a backfill runner of one-scan pages over the rig's storages,
+// runner makes a backfill runner of one-series pages over the rig's storages,
 // counting the metadata reads in reads and canceling cancel at the n-th
 // (never when n is 0).
 func (r *workRig) runner(reads *int, n int, cancel context.CancelFunc) *searchfill.Runner {
@@ -157,9 +157,9 @@ func (r *workRig) runner(reads *int, n int, cancel context.CancelFunc) *searchfi
 // backfill as the server runs it over a real reception: the attributes of a
 // tenant archived by the pipeline are put back in the state of columns added
 // late (empty, building), a search naming them is refused, and a job that is
-// stopped after its first scan (as a restart does) goes on from the scan
+// stopped after its first series (as a restart does) goes on from the series
 // after it, with a runner made anew, reads each metadata file once, writes
-// each scan once, and ends done with the attributes ready, after which
+// each series once, and ends done with the attributes ready, after which
 // every search answers as it did over the archive made with them.
 func TestSearchBackfillFillsAnArchiveAndResumesAfterARestart(t *testing.T) {
 	r := newWorkRig(t)
@@ -168,9 +168,9 @@ func TestSearchBackfillFillsAnArchiveAndResumesAfterARestart(t *testing.T) {
 	r.accept(p, "MR_small.dcm")
 	r.waitFor("the receptions to be archived", time.Minute, func() bool { return r.archived(2) })
 	want := r.searchAnswers()
-	scans, err := r.db.SearchBackfillScans(r.ctx, 0, 100)
-	if err != nil || len(scans) < 3 {
-		t.Fatalf("the archive holds %d scans (%v), want at least 3", len(scans), err)
+	seriesList, err := r.db.SearchBackfillSeries(r.ctx, 0, 100)
+	if err != nil || len(seriesList) < 3 {
+		t.Fatalf("the archive holds %d series (%v), want at least 3", len(seriesList), err)
 	}
 	if want[`Modality == "CT"`] == "#0" || want[`Manufacturer present`] == "#0" || want[`SliceThickness present`] == "#0" {
 		t.Fatalf("the archive answers nothing to a search the backfill must restore: %v", want)
@@ -178,7 +178,7 @@ func TestSearchBackfillFillsAnArchiveAndResumesAfterARestart(t *testing.T) {
 
 	r.unfill()
 	node, _ := query.Parse(`Modality == "CT"`)
-	_, err = r.db.Search(r.ctx, tenant.SearchQuery{Level: query.LevelScan, Condition: node, Page: master.Page{Limit: 10}, Now: time.Now()})
+	_, err = r.db.Search(r.ctx, tenant.SearchQuery{Level: query.LevelSeries, Condition: node, Page: master.Page{Limit: 10}, Now: time.Now()})
 	if fault.KindOf(err) != fault.Precondition {
 		t.Fatalf("a search on an attribute being filled: %v, want a precondition failure", err)
 	}
@@ -187,37 +187,37 @@ func TestSearchBackfillFillsAnArchiveAndResumesAfterARestart(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// The first pass stops after the first scan: its second read cancels.
+	// The first pass stops after the first series: its second read cancels.
 	ctx, cancel := context.WithCancel(r.ctx)
 	reads := 0
 	res, err := r.runner(&reads, 2, cancel).Run(ctx, job.ID)
 	cancel()
 	if err == nil || res.Ended || res.Written != 1 {
-		t.Fatalf("the stopped pass wrote %d scans, ended %v, error %v; want one scan, not ended, an error", res.Written, res.Ended, err)
+		t.Fatalf("the stopped pass wrote %d series, ended %v, error %v; want one series, not ended, an error", res.Written, res.Ended, err)
 	}
 	mid, err := r.db.SearchBackfillJob(r.ctx, job.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if mid.After != scans[0].ID || mid.Job.State != tenant.JobRunning || mid.Job.Counts.InstancesSent != 1 {
-		t.Fatalf("the stopped job stands at scan %d, %s, %d written; want scan %d, running, one", mid.After, mid.Job.State, mid.Job.Counts.InstancesSent, scans[0].ID)
+	if mid.After != seriesList[0].ID || mid.Job.State != tenant.JobRunning || mid.Job.Counts.InstancesSent != 1 {
+		t.Fatalf("the stopped job stands at series %d, %s, %d written; want series %d, running, one", mid.After, mid.Job.State, mid.Job.Counts.InstancesSent, seriesList[0].ID)
 	}
-	if _, err := r.db.Search(r.ctx, tenant.SearchQuery{Level: query.LevelScan, Condition: node, Page: master.Page{Limit: 10}, Now: time.Now()}); fault.KindOf(err) != fault.Precondition {
+	if _, err := r.db.Search(r.ctx, tenant.SearchQuery{Level: query.LevelSeries, Condition: node, Page: master.Page{Limit: 10}, Now: time.Now()}); fault.KindOf(err) != fault.Precondition {
 		t.Fatalf("a search while the backfill is half done: %v, want a precondition failure", err)
 	}
 
 	// A runner made anew goes on from the database's place.
 	reads = 0
 	res, err = r.runner(&reads, 0, func() {}).Run(r.ctx, job.ID)
-	if err != nil || !res.Ended || res.Written != len(scans)-1 || reads != len(scans)-1 {
-		t.Fatalf("the resumed pass wrote %d scans with %d reads, ended %v, error %v; want %d of each, ended", res.Written, reads, res.Ended, err, len(scans)-1)
+	if err != nil || !res.Ended || res.Written != len(seriesList)-1 || reads != len(seriesList)-1 {
+		t.Fatalf("the resumed pass wrote %d series with %d reads, ended %v, error %v; want %d of each, ended", res.Written, reads, res.Ended, err, len(seriesList)-1)
 	}
 	ended, err := r.db.SearchBackfillJob(r.ctx, job.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ended.Job.State != tenant.JobDone || ended.Job.Counts.InstancesSent != int64(len(scans)) || ended.Skipped != 0 {
-		t.Fatalf("the job is %s with %d scans written and %d skipped, want done with %d", ended.Job.State, ended.Job.Counts.InstancesSent, ended.Skipped, len(scans))
+	if ended.Job.State != tenant.JobDone || ended.Job.Counts.InstancesSent != int64(len(seriesList)) || ended.Skipped != 0 {
+		t.Fatalf("the job is %s with %d series written and %d skipped, want done with %d", ended.Job.State, ended.Job.Counts.InstancesSent, ended.Skipped, len(seriesList))
 	}
 	got := r.searchAnswers()
 	for cond, w := range want {
@@ -251,41 +251,41 @@ func TestSearchBackfillFillsAnArchiveAndResumesAfterARestart(t *testing.T) {
 	}
 }
 
-// TestSearchBackfillReadsAPageAgainWhenAScanChanges guards a scan that
+// TestSearchBackfillReadsAPageAgainWhenAScanChanges guards a series that
 // changes between the read of its metadata and the write of its row (an
 // edit or a new file changes its manifest, and wrote the row itself): the
 // page is refused whole and read again, so the row written is the one the
-// scan's metadata holds now, never the one read before the change.
+// series' metadata holds now, never the one read before the change.
 func TestSearchBackfillReadsAPageAgainWhenAScanChanges(t *testing.T) {
 	r := newWorkRig(t)
 	p := r.pipeline()
 	r.accept(p, workStudy...)
 	r.accept(p, "MR_small.dcm")
 	r.waitFor("the receptions to be archived", time.Minute, func() bool { return r.archived(2) })
-	scans, err := r.db.SearchBackfillScans(r.ctx, 0, 100)
-	if err != nil || len(scans) < 3 {
-		t.Fatalf("the archive holds %d scans (%v), want at least 3", len(scans), err)
+	seriesList, err := r.db.SearchBackfillSeries(r.ctx, 0, 100)
+	if err != nil || len(seriesList) < 3 {
+		t.Fatalf("the archive holds %d series (%v), want at least 3", len(seriesList), err)
 	}
 	r.unfill()
 	job, err := r.db.QueueSearchBackfill(r.ctx, tenant.SearchBackfillQueue{ID: "sb-1", Field: "Modality", KeyID: "K1234567890a", Now: time.Now()}, r.audit(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The first scan's manifest changes as its metadata is being read.
+	// The first series' manifest changes as its metadata is being read.
 	change := func() {
 		other := make([]byte, 32)
 		other[0] = 7
-		if _, err := r.raw().ExecContext(r.ctx, `UPDATE scans SET manifest_sha256 = ? WHERE id = ?`, other, scans[0].ID); err != nil {
+		if _, err := r.raw().ExecContext(r.ctx, `UPDATE series SET manifest_sha256 = ? WHERE id = ?`, other, seriesList[0].ID); err != nil {
 			t.Error(err)
 		}
 	}
 	reads := 0
 	res, err := r.runner(&reads, 1, change).Run(r.ctx, job.ID)
-	if err != nil || !res.Ended || reads != len(scans)+1 {
-		t.Fatalf("the pass made %d reads for %d scans, ended %v, error %v; want one read more than the scans, ended", reads, len(scans), res.Ended, err)
+	if err != nil || !res.Ended || reads != len(seriesList)+1 {
+		t.Fatalf("the pass made %d reads for %d series, ended %v, error %v; want one read more than the series, ended", reads, len(seriesList), res.Ended, err)
 	}
 	done, err := r.db.SearchBackfillJob(r.ctx, job.ID)
-	if err != nil || done.Job.State != tenant.JobDone || done.Job.Counts.InstancesSent != int64(len(scans)) {
-		t.Fatalf("the job is %+v (%v), want done with %d scans written once each", done.Job, err, len(scans))
+	if err != nil || done.Job.State != tenant.JobDone || done.Job.Counts.InstancesSent != int64(len(seriesList)) {
+		t.Fatalf("the job is %+v (%v), want done with %d series written once each", done.Job, err, len(seriesList))
 	}
 }

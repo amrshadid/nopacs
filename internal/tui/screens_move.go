@@ -10,7 +10,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/fault"
 )
 
-// labelOf returns text as a subject's or a session's label, or why it is not
+// labelOf returns text as a patient's or a study's label, or why it is not
 // one; the server judges the labels again.
 func labelOf(text, what string) (string, error) {
 	if err := label.Check(text); err != nil {
@@ -19,22 +19,22 @@ func labelOf(text, what string) (string, error) {
 	return text, nil
 }
 
-// newMoveForm asks which session goes under which subject, and why. Its answer
+// newMoveForm asks which study goes under which patient, and why. Its answer
 // is the preview of the move, which says what moves and what refuses it.
-func newMoveForm(c *ctx, tenant, session string) screen {
+func newMoveForm(c *ctx, tenant, study string) screen {
 	f := formScreen{
 		base:    base{c.newID()},
-		heading: "Move a session in " + clean(tenant),
+		heading: "Move a study in " + clean(tenant),
 		intro: []string{
-			"The session, with its scans, is filed under another subject the tenant holds: a study filed under the wrong patient.",
-			"Every object is copied to its key under the other subject and checked; the session switches at once and the old objects stay until the correction is purged. Undo files it back until then.",
-			"Refused: a session label the other subject holds, a hold, a correction not ended, a reception in progress, a subject's last session (merge it) and a masked key.",
+			"The study, with its series, is filed under another patient the tenant holds: a study filed under the wrong patient.",
+			"Every object is copied to its key under the other patient and checked; the study switches at once and the old objects stay until the correction is purged. Undo files it back until then.",
+			"Refused: a study label the other patient holds, a hold, a correction not ended, a reception in progress, a patient's last study (merge it) and a masked key.",
 		},
 		fields: []formField{
-			filled("Session", "subject/session", session),
-			{label: "To subject", hint: "the label of the subject the session goes under"},
+			filled("Study", "patient/study", study),
+			{label: "To patient", hint: "the label of the patient the study goes under"},
 			{label: "Reason", hint: "why, kept with the correction"},
-			{label: "Rewrite identity", choices: []string{"no", "yes"}, hint: "yes: give the moved instances the other subject's archived Patient ID and issuer"},
+			{label: "Rewrite identity", choices: []string{"no", "yes"}, hint: "yes: give the moved instances the other patient's archived Patient ID and issuer"},
 		},
 		verb:    "preview",
 		pop:     1,
@@ -43,19 +43,19 @@ func newMoveForm(c *ctx, tenant, session string) screen {
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
 		parts := strings.Split(f.value(0), "/")
 		if len(parts) != 2 {
-			return nil, fault.New(fault.Invalid, "a session is subject/session")
+			return nil, fault.New(fault.Invalid, "a study is patient/study")
 		}
 		for _, p := range parts {
 			if _, err := labelOf(p, "the label"); err != nil {
 				return nil, err
 			}
 		}
-		to, err := labelOf(f.value(1), "the subject")
+		to, err := labelOf(f.value(1), "the patient")
 		if err != nil {
 			return nil, err
 		}
 		if f.value(2) == "" {
-			return nil, fault.New(fault.Invalid, "say why the session is moved")
+			return nil, fault.New(fault.Invalid, "say why the study is moved")
 		}
 		return previewMove(c, f.id, moveAsk{tenant: tenant, what: f.value(0), to: to, reason: f.value(2), rewrite: f.value(3) == "yes"}), nil
 	}
@@ -63,38 +63,38 @@ func newMoveForm(c *ctx, tenant, session string) screen {
 	return f
 }
 
-// newMergeForm asks which subject merges into which, and why. Its answer is
+// newMergeForm asks which patient merges into which, and why. Its answer is
 // the preview of the merge.
-func newMergeForm(c *ctx, tenant, subject string) screen {
+func newMergeForm(c *ctx, tenant, patient string) screen {
 	f := formScreen{
 		base:    base{c.newID()},
-		heading: "Merge a subject in " + clean(tenant),
+		heading: "Merge a patient in " + clean(tenant),
 		intro: []string{
-			"A whole subject is merged into another the tenant holds: one patient archived under two subjects. Every session moves as a move moves one, in one correction.",
-			"The emptied subject is hidden and its label is held for arrivals until the merge is purged; undo makes it again with every session until then.",
-			"Refused as a move is: a session label the other subject holds, a hold, a correction not ended, a reception in progress and a masked key.",
+			"A whole patient is merged into another the tenant holds: one patient archived under two patients. Every study moves as a move moves one, in one correction.",
+			"The emptied patient is hidden and its label is held for arrivals until the merge is purged; undo makes it again with every study until then.",
+			"Refused as a move is: a study label the other patient holds, a hold, a correction not ended, a reception in progress and a masked key.",
 		},
 		fields: []formField{
-			filled("Subject", "the subject that is merged", subject),
-			{label: "Into subject", hint: "the label of the subject it merges into"},
+			filled("Patient", "the patient that is merged", patient),
+			{label: "Into patient", hint: "the label of the patient it merges into"},
 			{label: "Reason", hint: "why, kept with the correction"},
-			{label: "Rewrite identity", choices: []string{"no", "yes"}, hint: "yes: give the moved instances the other subject's archived Patient ID and issuer"},
+			{label: "Rewrite identity", choices: []string{"no", "yes"}, hint: "yes: give the moved instances the other patient's archived Patient ID and issuer"},
 		},
 		verb:    "preview",
 		pop:     1,
 		refusal: true,
 	}
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
-		from, err := labelOf(f.value(0), "the subject")
+		from, err := labelOf(f.value(0), "the patient")
 		if err != nil {
 			return nil, err
 		}
-		into, err := labelOf(f.value(1), "the subject")
+		into, err := labelOf(f.value(1), "the patient")
 		if err != nil {
 			return nil, err
 		}
 		if f.value(2) == "" {
-			return nil, fault.New(fault.Invalid, "say why the subject is merged")
+			return nil, fault.New(fault.Invalid, "say why the patient is merged")
 		}
 		return previewMove(c, f.id, moveAsk{tenant: tenant, what: from, to: into, reason: f.value(2), rewrite: f.value(3) == "yes", merge: true}), nil
 	}

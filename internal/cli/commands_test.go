@@ -30,21 +30,21 @@ func expect(t *testing.T, res result, code int, stdout, stderr string) {
 }
 
 // document parses a --json output and checks what every document must have:
-// that it is one JSON object, with schemaVersion 1 first, and nothing else on
+// that it is one JSON object, with schemaVersion 2 first, and nothing else on
 // the line before or after it.
 func document(t *testing.T, res result) map[string]any {
 	t.Helper()
 	if res.code != 0 || res.stderr != "" {
 		t.Fatalf("exit code %d, standard error %q", res.code, res.stderr)
 	}
-	if !strings.HasPrefix(res.stdout, "{\n  \"schemaVersion\": 1") || !strings.HasSuffix(res.stdout, "}\n") {
-		t.Fatalf("not a document that starts with schemaVersion 1:\n%s", res.stdout)
+	if !strings.HasPrefix(res.stdout, "{\n  \"schemaVersion\": 2") || !strings.HasSuffix(res.stdout, "}\n") {
+		t.Fatalf("not a document that starts with schemaVersion 2:\n%s", res.stdout)
 	}
 	var doc map[string]any
 	if err := json.Unmarshal([]byte(res.stdout), &doc); err != nil {
 		t.Fatalf("standard output is not JSON: %v\n%s", err, res.stdout)
 	}
-	if doc["schemaVersion"] != float64(1) {
+	if doc["schemaVersion"] != float64(2) {
 		t.Fatalf("schemaVersion = %v", doc["schemaVersion"])
 	}
 	return doc
@@ -502,7 +502,7 @@ func TestSettingCommands(t *testing.T) {
 			"commitment.timeout              1h               built-in default\n"+
 			"correction.batch-max            10000            built-in default\n"+
 			"deid.base-profile                                built-in default\n"+
-			"deid.change-trial-sessions      20               built-in default\n"+
+			"deid.change-trial-studies       20               built-in default\n"+
 			"deid.list-cache-bytes           256MiB           built-in default\n"+
 			"deid.memory                     2GiB             built-in default\n"+
 			"deid.pixel-limit                1GiB             built-in default\n"+

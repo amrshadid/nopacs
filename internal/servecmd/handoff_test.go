@@ -85,7 +85,7 @@ func sendRefused(t *testing.T, scu string, port int, file string) {
 // TestHandoffThroughServe guards one writer per storage across two real
 // server processes and the command line: tenant lab1 of installation A,
 // holding a CT and an MR file archived by dcmtk's storescu and a delete of
-// the MR subject, is exported (nopacs tenant export): A shows it moved, a
+// the MR patient, is exported (nopacs tenant export): A shows it moved, a
 // storescu C-STORE to its receiver is refused, its catalog is still read, a
 // change is refused naming TENANT_MOVED; over the network, while the owner
 // record still names A, an admin key of the tenant reads everything
@@ -98,8 +98,8 @@ func sendRefused(t *testing.T, scu string, port int, file string) {
 // and so is a purge, naming TENANT_FENCED, and it serves no data
 // (checkFenced): every read is FAILED_PRECONDITION TENANT_FENCED naming B,
 // its state still shown. B, started, receives a new study into lab1, still
-// hides the deleted subject, and deletes the CT subject; A, started again,
-// serves none of that subject (whose file is still on the storage until
+// hides the deleted patient, and deletes the CT patient; A, started again,
+// serves none of that patient (whose file is still on the storage until
 // B's purge) to its old key or its local operator. Reclaim on A is refused
 // because the owner record names B.
 func TestHandoffThroughServe(t *testing.T) {
@@ -108,7 +108,7 @@ func TestHandoffThroughServe(t *testing.T) {
 	}
 	scu := storescu(t)
 	// rt is another series of the CT's study: it adds an instance to the CT
-	// subject wherever it is archived.
+	// patient wherever it is archived.
 	ct, mr, rt := corpusFile(t, "ct2n-6293.dcm"), corpusFile(t, "MR_small.dcm"), corpusFile(t, "ct5n-2062.dcm")
 	dirA, dirB := shortDir(t), shortDir(t)
 	for _, d := range []string{dirA, dirB} {
@@ -144,28 +144,28 @@ func TestHandoffThroughServe(t *testing.T) {
 	}
 	waitWithin(t, "A's receiver to be up", 10*time.Second, receiverUp(hcA))
 	key := newReadOnlyKey(t, hcA, listen, tn)
-	// The CT first, so its subject is the one archived alone.
+	// The CT first, so its patient is the one archived alone.
 	sendFiles(t, scu, port, ct)
-	var ctSubject, mrSubject string
+	var ctPatient, mrPatient string
 	waitBody(t, "the CT file to be archived", func() bool {
-		for s := range subjectCounts(t, hcA, tn) {
-			ctSubject = s
+		for s := range patientCounts(t, hcA, tn) {
+			ctPatient = s
 		}
-		return ctSubject != ""
+		return ctPatient != ""
 	})
 	sendFiles(t, scu, port, mr)
 	waitBody(t, "the MR file to be archived", func() bool {
-		for s := range subjectCounts(t, hcA, tn) {
-			if s != ctSubject {
-				mrSubject = s
+		for s := range patientCounts(t, hcA, tn) {
+			if s != ctPatient {
+				mrPatient = s
 			}
 		}
-		return mrSubject != ""
+		return mrPatient != ""
 	})
 	waitBody(t, "the receptions to end", func() bool {
 		return !bytes.Contains(post(t, hcA, "/nopacs.v1.ReceptionService/ListReceptions", `{"tenant":"`+tn+`","inProgress":true}`), []byte(`"id"`))
 	})
-	del := cliJSON(t, dirA, "correction", "delete", tn, mrSubject, "--reason", "consent withdrawn", "--yes")
+	del := cliJSON(t, dirA, "correction", "delete", tn, mrPatient, "--reason", "consent withdrawn", "--yes")
 	delID := str(del, "correction", "id")
 	if delID == "" {
 		t.Fatalf("the delete answered %v", del)
@@ -184,7 +184,7 @@ func TestHandoffThroughServe(t *testing.T) {
 		return !bytes.Contains(post(t, hcA, "/nopacs.v1.ReceiverService/ListReceivers", `{"tenant":"`+tn+`"}`), []byte(`"RECEIVER_STATE_UP"`))
 	})
 	sendRefused(t, scu, port, rt)
-	if counts := subjectCounts(t, hcA, tn); len(counts) != 1 || counts[ctSubject] != 1 {
+	if counts := patientCounts(t, hcA, tn); len(counts) != 1 || counts[ctPatient] != 1 {
 		t.Fatalf("the moved tenant's catalog read answers %v", counts)
 	}
 	if status, body := postCode(t, hcA, "/nopacs.v1.SettingsService/SetSetting",
@@ -193,7 +193,7 @@ func TestHandoffThroughServe(t *testing.T) {
 	}
 	// The export took the owner record one generation further, still
 	// naming A: until an import takes the storage over, A serves reads.
-	inst := instanceUnder(t, filepath.Join(roots, tn, "main"), ctSubject)
+	inst := instanceUnder(t, filepath.Join(roots, tn, "main"), ctPatient)
 	checkMovedServes(t, key, tn, inst)
 	hcA.CloseIdleConnections()
 	stopServer(t, a)
@@ -252,23 +252,23 @@ func TestHandoffThroughServe(t *testing.T) {
 	if st, _ := tenantOf(t, hcB, tn); st != "TENANT_STATE_READY" {
 		t.Fatalf("B's tenant is %s", st)
 	}
-	if counts := subjectCounts(t, hcB, tn); len(counts) != 1 || counts[ctSubject] != 1 {
-		t.Fatalf("B's catalog after the import is %v, want the CT subject alone (the MR one deleted)", counts)
+	if counts := patientCounts(t, hcB, tn); len(counts) != 1 || counts[ctPatient] != 1 {
+		t.Fatalf("B's catalog after the import is %v, want the CT patient alone (the MR one deleted)", counts)
 	}
 	waitWithin(t, "B's receiver to be up", 10*time.Second, receiverUp(hcB))
 	sendFiles(t, scu, port, rt)
-	waitBody(t, "B to archive the new series", func() bool { return subjectCounts(t, hcB, tn)[ctSubject] == 2 })
-	// The deleted MR subject's delete came over with the tenant: the file
+	waitBody(t, "B to archive the new series", func() bool { return patientCounts(t, hcB, tn)[ctPatient] == 2 })
+	// The deleted MR patient's delete came over with the tenant: the file
 	// sent again to B is held as deleted, not archived.
 	sendFiles(t, scu, port, mr)
-	waitBody(t, "B to hold the deleted subject's file", func() bool { return len(heldFiles(t, hcB, tn, "QUARANTINE_REASON_WAS_DELETED")) == 1 })
+	waitBody(t, "B to hold the deleted patient's file", func() bool { return len(heldFiles(t, hcB, tn, "QUARANTINE_REASON_WAS_DELETED")) == 1 })
 
-	// B, the owner now, deletes the CT subject: hidden at once, its files
+	// B, the owner now, deletes the CT patient: hidden at once, its files
 	// kept on the shared storage until B's purge, after its grace.
-	if del := cliJSON(t, dirB, "correction", "delete", tn, ctSubject, "--reason", "consent withdrawn", "--yes"); str(del, "correction", "id") == "" {
+	if del := cliJSON(t, dirB, "correction", "delete", tn, ctPatient, "--reason", "consent withdrawn", "--yes"); str(del, "correction", "id") == "" {
 		t.Fatalf("B's delete answered %v", del)
 	}
-	if counts := subjectCounts(t, hcB, tn); len(counts) != 0 {
+	if counts := patientCounts(t, hcB, tn); len(counts) != 0 {
 		t.Fatalf("B's catalog after its delete is %v", counts)
 	}
 	if _, err := os.Stat(filepath.Join(append([]string{roots, tn, "main", "data"}, inst...)...) + ".dcm"); err != nil {
@@ -284,8 +284,8 @@ func TestHandoffThroughServe(t *testing.T) {
 	if st, reason := tenantOf(t, hcA, tn); st != "TENANT_STATE_FENCED" || !strings.Contains(reason, idB) {
 		t.Fatalf("A's tenant after B's delete is %s (%q), want fenced naming %s", st, reason, idB)
 	}
-	if status, body := postCode(t, hcA, "/nopacs.v1.CatalogService/ListSubjects", `{"tenant":"`+tn+`"}`); status != http.StatusBadRequest ||
-		!bytes.Contains(body, []byte("TENANT_FENCED")) || bytes.Contains(body, []byte(ctSubject)) {
+	if status, body := postCode(t, hcA, "/nopacs.v1.CatalogService/ListPatients", `{"tenant":"`+tn+`"}`); status != http.StatusBadRequest ||
+		!bytes.Contains(body, []byte("TENANT_FENCED")) || bytes.Contains(body, []byte(ctPatient)) {
 		t.Fatalf("A's catalog of the fenced tenant, to its local operator: %d %s", status, body)
 	}
 	checkFenced(t, key, tn, inst, idB)

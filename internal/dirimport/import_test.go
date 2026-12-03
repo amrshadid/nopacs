@@ -26,7 +26,7 @@ const importBound = 90 * time.Second
 // wantSkipped is what the test tree's traps are skipped as.
 var wantSkipped = map[tenant.ImportSkipCode]int64{
 	tenant.SkipOutsideLayout: 2, tenant.SkipDirectoryTooWide: 1, tenant.SkipTooLarge: 1, tenant.SkipNotRegular: 1,
-	tenant.SkipNotPart10: 1, tenant.SkipUnmappedSession: 1, tenant.SkipPathTooLong: 1,
+	tenant.SkipNotPart10: 1, tenant.SkipUnmappedStudy: 1, tenant.SkipPathTooLong: 1,
 }
 
 // TestAnImportOfATreeReconcilesOnSQLite guards the whole walk on SQLite:
@@ -184,7 +184,7 @@ func (e *env) checkImport(files []file, j tenant.Job) {
 		"proj1/readme.txt": tenant.SkipOutsideLayout, "proj1/wide": tenant.SkipDirectoryTooWide,
 		"proj1/sessA/big/jpeg_3frame_nobot.dcm": tenant.SkipTooLarge, "proj1/sessA/ct5/link.dcm": tenant.SkipNotRegular,
 		"proj1/sessA/ct5/notes.txt": tenant.SkipNotPart10, "proj1/sessB/mr/extra/deep.dcm": tenant.SkipOutsideLayout,
-		"proj1/sessGone/x/liver_1frame.dcm": tenant.SkipUnmappedSession, importpath.Fitting(long): tenant.SkipPathTooLong,
+		"proj1/sessGone/x/liver_1frame.dcm": tenant.SkipUnmappedStudy, importpath.Fitting(long): tenant.SkipPathTooLong,
 	}
 	if !maps.Equal(got, want) {
 		t.Errorf("listed skips %v, want %v", got, want)

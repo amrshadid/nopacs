@@ -165,7 +165,7 @@ export type Webhook = Message<"nopacs.v1.Webhook"> & {
    * What a delivery's body holds; unspecified in a request for
    * WEBHOOK_FORMAT_EVENT_JSON, which an answer names. A webhook of the
    * installation is always WEBHOOK_FORMAT_EVENT_JSON: its feed names no
-   * session.
+   * study.
    *
    * @generated from field: nopacs.v1.WebhookFormat format = 17;
    */
@@ -201,11 +201,11 @@ export type Webhook = Message<"nopacs.v1.Webhook"> & {
 
   /**
    * Lets a body of WEBHOOK_FORMAT_FHIR_IMAGINGSTUDY carry the values of
-   * sessions and scans archived as received (a receiver without a profile):
+   * studies and series archived as received (a receiver without a profile):
    * their Study, Series and SOP Instance UIDs, study date and series
-   * descriptions, which are the sender's own. Without it such a session is
-   * sent without its Study Instance UID and date, its scans archived as
-   * received are left out of the series and only counted, and a session
+   * descriptions, which are the sender's own. Without it such a study is
+   * sent without its Study Instance UID and date, its series archived as
+   * received are left out of the series and only counted, and a study
    * with nothing de-identified is not sent. Only an admin on the
    * installation, or the local operator, sets or clears it, or changes the
    * URL of a webhook that has it, as a sender's allow_identified; never a
@@ -1111,29 +1111,29 @@ export enum WebhookFormat {
 
   /**
    * An HL7 FHIR 4.0.1 ImagingStudy resource (hl7.org/fhir/r4/imagingstudy.html)
-   * of the session a completion event names, application/fhir+json, built
+   * of the study a completion event names, application/fhir+json, built
    * from the catalog when it is delivered. Such a webhook delivers
-   * EVENT_TYPE_SESSION_SETTLED and EVENT_TYPE_SESSION_COMPLETED only (the
+   * EVENT_TYPE_STUDY_SETTLED and EVENT_TYPE_STUDY_COMPLETED only (the
    * event_types it names are among them; none for both), and each sends the
    * study whole as it stands, so a study told complete twice is sent twice.
    * The resource holds what the tenant archives: identifier the Study
    * Instance UID ("urn:dicom:uid", "urn:oid:<uid>", official) and the
-   * session's label ("urn:nopacs:<tenant>:session", "<subject>/<session>",
-   * secondary); status "available"; subject a logical reference to a
-   * Patient by identifier, the subject's label ("urn:nopacs:<tenant>:subject"),
+   * study's label ("urn:nopacs:<tenant>:study", "<patient>/<study>",
+   * secondary); status "available"; patient a logical reference to a
+   * Patient by identifier, the patient's label ("urn:nopacs:<tenant>:patient"),
    * no Patient resource made; started the archived study date when it is a
    * date; the modalities (system "http://dicom.nema.org/resources/ontology/DCM",
    * "OT" for a series of none); numberOfSeries and numberOfInstances; each
    * series with its uid, number, modality, description and
    * numberOfInstances, and its instances with uid, sopClass
-   * ("urn:ietf:rfc:3986", "urn:oid:<uid>") and number while the session
-   * holds at most 10,000 instances in at most 500 scans (a scan whose
+   * ("urn:ietf:rfc:3986", "urn:oid:<uid>") and number while the study
+   * holds at most 10,000 instances in at most 500 series (a series whose
    * metadata file cannot be read is sent without its instances). In a
    * tenant that de-identifies, every UID, date and label is the archived
    * one; the values of rows archived as received are left out unless the
    * webhook is marked allow_identified. A body is at most 4 MiB: past it
    * the instances are left out, and past it even so the webhook is paused
-   * (WEBHOOK_REASON_BODY_TOO_LARGE). A completion of a session the catalog
+   * (WEBHOOK_REASON_BODY_TOO_LARGE). A completion of a study the catalog
    * no longer holds, or that holds nothing the webhook may carry, is passed.
    *
    * @generated from enum value: WEBHOOK_FORMAT_FHIR_IMAGINGSTUDY = 2;
@@ -1170,10 +1170,10 @@ export enum WebhookMode {
   /**
    * A conditional update of the study on a FHIR server whose base the URL
    * is (FHIR 4.0.1 RESTful API, conditional update): PUT
-   * <url>/ImagingStudy?identifier=urn:dicom:uid|urn:oid:<Study Instance UID>&identifier=urn:nopacs:<tenant>:session|<subject>/<session>
+   * <url>/ImagingStudy?identifier=urn:dicom:uid|urn:oid:<Study Instance UID>&identifier=urn:nopacs:<tenant>:study|<patient>/<study>
    * of the ImagingStudy (both identifiers, which the server joins with AND,
    * so two tenants that hold one Study Instance UID never overwrite each
-   * other; the session's alone when the Study Instance UID is left out),
+   * other; the study's alone when the Study Instance UID is left out),
    * which the server answers 201 the first time and 200 after, so one study
    * is one resource however often it completes. An answer of 4xx is a
    * failure as for any webhook: tried again on the schedule, then the
@@ -1198,7 +1198,7 @@ export const WebhookModeSchema: GenEnum<WebhookMode> = /*@__PURE__*/
  * WebhookService makes, reads, changes and controls a tenant's webhooks. A
  * webhook delivers each event of the tenant's feed (MonitorService.Watch)
  * to a URL a platform serves, as one HTTP POST, so a platform built on the
- * archive learns of a settled session, a job's end or a quarantined file
+ * archive learns of a settled study, a job's end or a quarantined file
  * without holding a stream open.
  *
  * A webhook is a durable reader of the feed: its place (the cursor of the
@@ -1301,7 +1301,7 @@ export const WebhookService: GenService<{
    * unspecified or named twice, more than 16 types; a format or mode this
    * version does not know, the FHIR server mode without the FHIR format or
    * with a URL that has a query, the FHIR format with an event type other
-   * than session_settled and session_completed, a credential without the FHIR
+   * than study_settled and study_completed, a credential without the FHIR
    * server mode or longer than 4096 bytes, a format other than event JSON, or
    * allow_identified, for the installation's webhooks), permission denied
    * also for allow_identified from a caller who is not an admin on the
@@ -1399,7 +1399,7 @@ export const WebhookService: GenService<{
    * unspecified or named twice, more than 16 types; a format or mode this
    * version does not know, the FHIR server mode without the FHIR format or
    * with a URL that has a query, the FHIR format with an event type other
-   * than session_settled and session_completed, a credential without the FHIR
+   * than study_settled and study_completed, a credential without the FHIR
    * server mode or longer than 4096 bytes, a format other than event JSON, or
    * allow_identified, for the installation's webhooks; an empty mask, a path
    * that is not one of those; a URL changed without the credential it holds;

@@ -46,9 +46,9 @@ func (oneTenantStore) Names(context.Context) ([]string, error) { return []string
 func (o oneTenantStore) Store(string) (tenant.Store, error) { return o.st, nil }
 
 // TestRetentionsPassDisposesThroughTheOrdinaryDelete guards retention's
-// daily pass as the server runs it per tenant: two sessions archived under
+// daily pass as the server runs it per tenant: two studies archived under
 // a delete rule of one day, one of them held, and the pass run three days
-// later by the server's clock. The due, unheld session becomes a delete
+// later by the server's clock. The due, unheld study becomes a delete
 // correction made through the corrections engine, with origin retention,
 // the rule's name and the server's reason, its records on the storage as
 // every delete's are; the held one is skipped as held, its data untouched;
@@ -68,19 +68,19 @@ func TestRetentionsPassDisposesThroughTheOrdinaryDelete(t *testing.T) {
 		Action: tenant.RetentionDelete}, tenant.RetentionChange{Now: time.Now(), Notice: 24 * time.Hour}, r.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
-	scans, err := r.db.ListScans(r.ctx, tenant.ScanFilter{Order: tenant.OrderLabel}, master.Page{Limit: 1000})
+	seriesList, err := r.db.ListSeries(r.ctx, tenant.SeriesFilter{Order: tenant.OrderLabel}, master.Page{Limit: 1000})
 	if err != nil {
 		t.Fatal(err)
 	}
-	subjects := map[string]bool{}
-	for _, s := range scans.Items {
-		subjects[s.SubjectLabel] = true
+	patients := map[string]bool{}
+	for _, s := range seriesList.Items {
+		patients[s.PatientLabel] = true
 	}
-	if len(subjects) != 2 {
-		t.Fatalf("the two studies made subjects %v, want two", subjects)
+	if len(patients) != 2 {
+		t.Fatalf("the two studies made patients %v, want two", patients)
 	}
-	held := scans.Items[0].SubjectLabel
-	target := tenant.HoldTarget{Subject: held}
+	held := seriesList.Items[0].PatientLabel
+	target := tenant.HoldTarget{Patient: held}
 	hs, err := r.db.HoldStorages(r.ctx, target)
 	if err != nil {
 		t.Fatal(err)
@@ -112,12 +112,12 @@ func TestRetentionsPassDisposesThroughTheOrdinaryDelete(t *testing.T) {
 			}
 		}
 	}
-	if !dj.Scheduled || dj.Rule != "trial7" || len(dj.Sessions) != 1 {
+	if !dj.Scheduled || dj.Rule != "trial7" || len(dj.Studies) != 1 {
 		t.Fatalf("the pass's dispose job: %+v", dj)
 	}
-	s := dj.Sessions[0]
-	if s.SubjectLabel == held || s.Outcome != tenant.DisposeDeleted || s.Correction == "" {
-		t.Fatalf("the due session's outcome: %+v (held subject %s)", s, held)
+	s := dj.Studies[0]
+	if s.PatientLabel == held || s.Outcome != tenant.DisposeDeleted || s.Correction == "" {
+		t.Fatalf("the due study's outcome: %+v (held patient %s)", s, held)
 	}
 	c, err := r.db.Correction(r.ctx, s.Correction)
 	if err != nil {
@@ -130,16 +130,16 @@ func TestRetentionsPassDisposesThroughTheOrdinaryDelete(t *testing.T) {
 	if f := r.files("main", "meta/.corrections/"+s.Correction); len(f) != 1 {
 		t.Fatalf("the delete's record is not on the storage: %v", f)
 	}
-	// The held subject is not due-and-unheld, so the preview leaves it out;
+	// The held patient is not due-and-unheld, so the preview leaves it out;
 	// it is counted held and its data is all still served.
-	if got, _, err := r.db.ListHeldInstances(r.ctx, pathOfScan(scans.Items[0]), master.Page{Limit: 1000}); err != nil || len(got) == 0 {
-		t.Fatalf("the held subject's instances: %d (%v)", len(got), err)
+	if got, _, err := r.db.ListHeldInstances(r.ctx, pathOfSeries(seriesList.Items[0]), master.Page{Limit: 1000}); err != nil || len(got) == 0 {
+		t.Fatalf("the held patient's instances: %d (%v)", len(got), err)
 	}
-	// Every session it listed has its outcome, so the job has ended, and the
+	// Every study it listed has its outcome, so the job has ended, and the
 	// rule's next daily pass queues its next disposal: the hold released, the
-	// held subject's session is disposed of by a second job.
+	// held patient's study is disposed of by a second job.
 	if j, err := r.db.Job(r.ctx, dj.Job.ID); err != nil || j.State != tenant.JobDone {
-		t.Fatalf("the dispose job after its every session's outcome: %+v (%v), want done", j, err)
+		t.Fatalf("the dispose job after its every study's outcome: %+v (%v), want done", j, err)
 	}
 	if _, err := r.db.ReleaseHold(r.ctx, tenant.HoldRelease{ID: hold.ID, Reason: "settled", Now: time.Now()}, r.audit(), nil); err != nil {
 		t.Fatal(err)
@@ -160,17 +160,17 @@ func TestRetentionsPassDisposesThroughTheOrdinaryDelete(t *testing.T) {
 			}
 		}
 	}
-	if len(second.Sessions) != 1 || second.Sessions[0].SubjectLabel != held || second.Sessions[0].Outcome != tenant.DisposeDeleted ||
+	if len(second.Studies) != 1 || second.Studies[0].PatientLabel != held || second.Studies[0].Outcome != tenant.DisposeDeleted ||
 		second.Job.State != tenant.JobDone {
-		t.Fatalf("the rule's next disposal: %+v, want the released subject's session deleted and the job done", second)
+		t.Fatalf("the rule's next disposal: %+v, want the released patient's study deleted and the job done", second)
 	}
 }
 
 // TestRetentionsFirstPassAdoptsTheHoldsFoundOnStorage guards the first
 // disposal after a start: a hold whose record is on the storage and whose
 // row the database lost (made again, or restored from before the hold) is
-// adopted before the pass, so the pass skips the held session rather than
-// deleting it; the unheld session is disposed of as usual.
+// adopted before the pass, so the pass skips the held study rather than
+// deleting it; the unheld study is disposed of as usual.
 func TestRetentionsFirstPassAdoptsTheHoldsFoundOnStorage(t *testing.T) {
 	r := newWorkRig(t)
 	p := r.pipeline()
@@ -186,11 +186,11 @@ func TestRetentionsFirstPassAdoptsTheHoldsFoundOnStorage(t *testing.T) {
 		Action: tenant.RetentionDelete}, tenant.RetentionChange{Now: time.Now(), Notice: 24 * time.Hour}, r.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
-	scans, err := r.db.ListScans(r.ctx, tenant.ScanFilter{Order: tenant.OrderLabel}, master.Page{Limit: 1000})
+	seriesList, err := r.db.ListSeries(r.ctx, tenant.SeriesFilter{Order: tenant.OrderLabel}, master.Page{Limit: 1000})
 	if err != nil {
 		t.Fatal(err)
 	}
-	held := scans.Items[0].SubjectLabel
+	held := seriesList.Items[0].PatientLabel
 	lost := putLostHoldRecord(t, r, "main", held)
 	r.w.setEngines(retentionEngines(t, r))
 	r.w.now = func() time.Time { return time.Now().Add(72 * time.Hour) }
@@ -211,9 +211,9 @@ func TestRetentionsFirstPassAdoptsTheHoldsFoundOnStorage(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, s := range dj.Sessions {
-			if s.SubjectLabel == held && s.Outcome == tenant.DisposeDeleted {
-				t.Fatalf("the first pass deleted the session of the subject held by a record on storage: %+v", s)
+		for _, s := range dj.Studies {
+			if s.PatientLabel == held && s.Outcome == tenant.DisposeDeleted {
+				t.Fatalf("the first pass deleted the study of the patient held by a record on storage: %+v", s)
 			}
 			if s.Outcome == tenant.DisposeDeleted {
 				deleted++
@@ -221,10 +221,10 @@ func TestRetentionsFirstPassAdoptsTheHoldsFoundOnStorage(t *testing.T) {
 		}
 	}
 	if deleted != 1 {
-		t.Fatalf("the first pass deleted %d sessions, want the unheld one", deleted)
+		t.Fatalf("the first pass deleted %d studies, want the unheld one", deleted)
 	}
-	if got, _, err := r.db.ListHeldInstances(r.ctx, pathOfScan(scans.Items[0]), master.Page{Limit: 1000}); err != nil || len(got) == 0 {
-		t.Fatalf("the held subject's instances: %d (%v)", len(got), err)
+	if got, _, err := r.db.ListHeldInstances(r.ctx, pathOfSeries(seriesList.Items[0]), master.Page{Limit: 1000}); err != nil || len(got) == 0 {
+		t.Fatalf("the held patient's instances: %d (%v)", len(got), err)
 	}
 	if h, err := r.db.Hold(r.ctx, lost); err != nil || h.State != tenant.HoldActive || !h.FoundOnStorage {
 		t.Fatalf("the hold found on storage before the pass is %+v (%v)", h, err)
@@ -283,7 +283,7 @@ func mustCorrectionID(t *testing.T) string {
 	return id
 }
 
-// pathOfScan returns a catalog scan's labels.
-func pathOfScan(s tenant.CatalogScan) label.Path {
-	return label.Path{Subject: s.SubjectLabel, Session: s.SessionLabel, Scan: s.Label}
+// pathOfSeries returns a catalog series' labels.
+func pathOfSeries(s tenant.CatalogSeries) label.Path {
+	return label.Path{Patient: s.PatientLabel, Study: s.StudyLabel, Series: s.Label}
 }

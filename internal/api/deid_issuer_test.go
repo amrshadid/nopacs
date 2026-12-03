@@ -19,10 +19,10 @@ func codeWith(value string, issuer *v1.PatientIDIssuer, namespace string) func(c
 }
 
 // TestCodeTakesTheIssuer guards the forward lookup of an issuer's
-// subject: the code is the tenant's keyed hash of the subject identity
+// patient: the code is the tenant's keyed hash of the patient identity
 // (the Patient ID with its issuer, or with a namespace), the same as the
 // Patient ID's alone when there is neither; each receiver answers the
-// label its default rule gives, so one issuer is one subject through a
+// label its default rule gives, so one issuer is one patient through a
 // receiver of the default namespace and one of another, while a Patient
 // ID with no issuer is two; an import with an issuer stores its code by
 // that identity, found by a lookup with the issuer and not without; a
@@ -44,25 +44,25 @@ func TestCodeTakesTheIssuer(t *testing.T) {
 	}
 	const pid = "PID-0001"
 	plainCode := hasher.Hash([]byte(pid))
-	issuerCode := hasher.Hash((naming.SubjectIdentity{PatientID: pid, Issuer: "HOSP_A"}).Key())
-	nsCode := hasher.Hash((naming.SubjectIdentity{PatientID: pid, Namespace: "site-b"}).Key())
+	issuerCode := hasher.Hash((naming.PatientIdentity{PatientID: pid, Issuer: "HOSP_A"}).Key())
+	nsCode := hasher.Hash((naming.PatientIdentity{PatientID: pid, Namespace: "site-b"}).Key())
 	labels := func(res *v1.CodeResponse) map[string]string {
 		out := map[string]string{}
-		for _, s := range res.GetSubjects() {
-			out[s.GetReceiver()] = s.GetSubjectLabel()
+		for _, s := range res.GetPatients() {
+			out[s.GetReceiver()] = s.GetPatientLabel()
 		}
 		return out
 	}
 	hospA := &v1.PatientIDIssuer{Issuer: "HOSP_A"}
-	if o := importCodes("subjects", &v1.LookupEntry{Value: pid, Code: "A1", Issuer: hospA})(f.as(f.lab1Admin)); o.err != nil {
+	if o := importCodes("patients", &v1.LookupEntry{Value: pid, Code: "A1", Issuer: hospA})(f.as(f.lab1Admin)); o.err != nil {
 		t.Fatal(o.err)
 	}
 	f.run(t, []tcase{
 		{name: "no issuer", as: f.lab1Admin, call: codeWith(pid, nil, ""), check: func(t *testing.T, o outcome) {
 			res := o.res.(*v1.CodeResponse)
 			l := labels(res)
-			if res.GetCode() != plainCode || l["scanner1"] != "sub-"+plainCode || l["scanner2"] != "sub-"+nsCode {
-				t.Errorf("no issuer: code %s, labels %v; want %s, scanner1 sub-%s, scanner2 sub-%s", res.GetCode(), l, plainCode, plainCode, nsCode)
+			if res.GetCode() != plainCode || l["scanner1"] != "pat-"+plainCode || l["scanner2"] != "pat-"+nsCode {
+				t.Errorf("no issuer: code %s, labels %v; want %s, scanner1 pat-%s, scanner2 pat-%s", res.GetCode(), l, plainCode, plainCode, nsCode)
 			}
 			if len(res.GetLookups()) != 0 {
 				t.Errorf("the issuer's lookup code was found without the issuer: %v", res.GetLookups())
@@ -71,7 +71,7 @@ func TestCodeTakesTheIssuer(t *testing.T) {
 		{name: "an issuer", as: f.lab1Admin, call: codeWith(pid, hospA, ""), check: func(t *testing.T, o outcome) {
 			res := o.res.(*v1.CodeResponse)
 			l := labels(res)
-			if res.GetCode() != issuerCode || l["scanner1"] != "sub-"+issuerCode || l["scanner2"] != "sub-"+issuerCode {
+			if res.GetCode() != issuerCode || l["scanner1"] != "pat-"+issuerCode || l["scanner2"] != "pat-"+issuerCode {
 				t.Errorf("issuer: code %s, labels %v; want %s through both receivers", res.GetCode(), l, issuerCode)
 			}
 			if lk := res.GetLookups(); len(lk) != 1 || lk[0].GetCode() != "A1" {
@@ -88,7 +88,7 @@ func TestCodeTakesTheIssuer(t *testing.T) {
 		}},
 		{name: "a malformed namespace", as: f.lab1Admin, call: codeWith(pid, nil, "Site B"), code: connect.CodeInvalidArgument, msg: "namespace"},
 		{name: "an import of a value holding a NUL", as: f.lab1Admin, code: connect.CodeInvalidArgument, msg: "NUL",
-			call: importCodes("subjects", &v1.LookupEntry{Value: "\x00x", Code: "A2"})},
+			call: importCodes("patients", &v1.LookupEntry{Value: "\x00x", Code: "A2"})},
 		{name: "a NUL in the Patient ID", as: f.lab1Admin, call: codeWith("\x00x", nil, ""), code: connect.CodeInvalidArgument, msg: "value"},
 	})
 	set := mustCall[*v1.UpdateReceiverResponse](t, "set scanner2's namespace", call(f.as(local).receivers.UpdateReceiver, &v1.UpdateReceiverRequest{

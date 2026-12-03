@@ -7,7 +7,7 @@ Usage: mcp-changes.py GO DCMTK_DIR
 It builds both programs, starts a server of its own on loopback, and as the
 local operator makes a tenant with a directory storage, a DIMSE receiver, a
 sender, a held file (a synthetic file with no Patient ID, sent by dcmtk's
-storescu, which de-identification cannot name a subject for) and a masked key
+storescu, which de-identification cannot name a patient for) and a masked key
 that is admin on the tenant. Then, through "nopacs mcp" with that key:
 
   - a setting changed (and delete.grace refused to the masked key): the preview shows the value before and after and
@@ -68,7 +68,7 @@ def operator(cli, data, *args):
 
 def held_file(path):
     """Writes a synthetic CT image with no Patient ID, which the receiver's
-    de-identification holds for want of a subject."""
+    de-identification holds for want of a patient."""
     from pydicom.dataset import Dataset, FileMetaDataset
     from pydicom.uid import CTImageStorage, ExplicitVRLittleEndian, generate_uid
 
@@ -95,7 +95,7 @@ def held_file(path):
         ds.save_as(path, write_like_original=False)
 
 
-class Session:
+class Study:
     """A "nopacs mcp" process and the host's end of its streams."""
 
     def __init__(self, argv):
@@ -139,7 +139,7 @@ class Session:
         return code, self.p.stderr.read()
 
 
-def check_session(s, tenant, qid):
+def check_study(s, tenant, qid):
     """The tool calls; returns the values and tokens standard error must not
     hold."""
     tools = s.request("tools/list")["tools"]
@@ -161,7 +161,7 @@ def check_session(s, tenant, qid):
         fail("setting confirmed: %s" % text)
     ok("setting set quarantine.warn-age: preview %s -> %s changed nothing; confirmed: 14d" % (field["before"], field["after"]))
     # A setting that shortens what an undo keeps is a person's: refused to
-    # the masked key the session runs with, whatever the token.
+    # the masked key the study runs with, whatever the token.
     grace = {"action": "setting set", "args": ["delete.grace", "3d"], "flags": {"tenant": tenant}}
     gp = s.doc("manage_settings", grace)
     text, is_err = s.tool("manage_settings", dict(grace, confirm_token=gp["confirmToken"]))
@@ -223,7 +223,7 @@ def check_session(s, tenant, qid):
         fail("profile create from the document argument: preview %s; confirm %s" % (p, text))
     ok("profile create research from the document argument: %s; confirmed: version 1" % p["commandLine"])
 
-    reject = {"action": "quarantine reject", "args": [tenant, qid], "flags": {"reason": "no subject; sent again by hand"}}
+    reject = {"action": "quarantine reject", "args": [tenant, qid], "flags": {"reason": "no patient; sent again by hand"}}
     p, (text, is_err) = s.change("manage_quarantine", reject)
     if p.get("current", {}).get("file", {}).get("state") != "QUARANTINE_STATE_HELD" or is_err or \
             json.loads(text)["answer"]["file"]["state"] != "QUARANTINE_STATE_REJECTED":
@@ -318,8 +318,8 @@ def main(argv):
             fail("the file sent with no Patient ID was not held; receptions: %s" % operator(cli, data, "reception", "list", tenant))
         ok("a file with no Patient ID sent by storescu is held as %s" % qid)
 
-        s = Session([cli, "mcp", "--server", "http://127.0.0.1:%d" % port, "--key-file", key_file])
-        secrets = check_session(s, tenant, qid)
+        s = Study([cli, "mcp", "--server", "http://127.0.0.1:%d" % port, "--key-file", key_file])
+        secrets = check_study(s, tenant, qid)
         code, stderr = s.close()
         if code != 0:
             fail("nopacs mcp: exit %d: %s" % (code, stderr))

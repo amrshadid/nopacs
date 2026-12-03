@@ -11,11 +11,11 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// MoveRequest is a move a person asked for, after its preview: a session
-// filed under another subject, or a whole subject merged into another.
+// MoveRequest is a move a person asked for, after its preview: a study
+// filed under another patient, or a whole patient merged into another.
 type MoveRequest struct {
-	// Target is the session to move, or the subject to merge; To the label
-	// of the subject it goes under.
+	// Target is the study to move, or the patient to merge; To the label
+	// of the patient it goes under.
 	Target tenant.CorrectionTarget
 	To     string
 	// TargetID and ToID are the stable ids the request named the target and
@@ -26,7 +26,7 @@ type MoveRequest struct {
 	// Reason is why; Confirm the preview's token; KeyID the key that asked.
 	Reason, Confirm, KeyID string
 	// RewriteIdentity asks that each moved instance be given the
-	// destination's archived subject identity once the move is published
+	// destination's archived patient identity once the move is published
 	// (RewriteIdentity), recorded with the move so a stop does not lose it.
 	RewriteIdentity bool
 	// Audit is the request's entry; Guard the check of who asks.
@@ -51,7 +51,7 @@ func (e *Engine) moves() (tenant.Moves, error) {
 	return m, nil
 }
 
-// PreviewMove answers what a move of target under the subject labeled to
+// PreviewMove answers what a move of target under the patient labeled to
 // would do, as the catalog holds it now, with its token: keyed with the
 // confirm key, as a delete's is, so only this server makes one a move
 // takes.
@@ -139,7 +139,7 @@ func (e *Engine) unkeyMoveConfirm(ctx context.Context, target tenant.CorrectionT
 	}
 	if c1, was, ok := e.used(token); ok {
 		// A token that made a move in this process, sent again: a merge's
-		// subject no longer answers a preview, so the store answers the move
+		// patient no longer answers a preview, so the store answers the move
 		// its token made (Move checks it is this request's).
 		if was != target {
 			return "", errTokenMismatch

@@ -23,23 +23,23 @@ const maxContexts = 128
 // one transfer syntax.
 type pair struct{ class, syntax string }
 
-// dimseSession is the association a DIMSE scan unit sends on, opened at its
+// dimseAssociation is the association a DIMSE series unit sends on, opened at its
 // first instance and again when an instance of a kind not yet proposed
 // comes, proposing every kind the unit has met, each in the one syntax it is
 // stored in (PS3.8 9.3.2.2), so nothing is ever sent in another syntax.
-type dimseSession struct {
+type dimseAssociation struct {
 	u        *unitRun
 	scu      *network.SCU
 	pairs    []pair
 	proposed map[pair]bool
 }
 
-// sendDIMSE sends a scan's instances after its cursor by C-STORE, one at a
+// sendDIMSE sends a series' instances after its cursor by C-STORE, one at a
 // time, recording the peer's answers in batches.
-func (u *unitRun) sendDIMSE(scan tenant.JobScan, rec *recorder) outcome {
-	sess := &dimseSession{u: u, proposed: map[pair]bool{}}
+func (u *unitRun) sendDIMSE(series tenant.JobSeries, rec *recorder) outcome {
+	sess := &dimseAssociation{u: u, proposed: map[pair]bool{}}
 	defer sess.close()
-	it := newInstances(u, scan.Cursor)
+	it := newInstances(u, series.Cursor)
 	for {
 		if out, stop := u.stopping(); stop {
 			return out
@@ -83,7 +83,7 @@ func (u *unitRun) sendDIMSE(scan tenant.JobScan, rec *recorder) outcome {
 
 // send sends one instance and returns what became of it, or the outcome
 // that ends the unit with it unanswered.
-func (s *dimseSession) send(in tenant.ScanInstance) (result, *outcome) {
+func (s *dimseAssociation) send(in tenant.SeriesInstance) (result, *outcome) {
 	u := s.u
 	release, err := u.takeSlot()
 	if err != nil {
@@ -91,7 +91,7 @@ func (s *dimseSession) send(in tenant.ScanInstance) (result, *outcome) {
 		return result{}, &out
 	}
 	defer release()
-	st, err := openStream(u.ctx, u.stores, u.scan, in, u.bufs, u.log)
+	st, err := openStream(u.ctx, u.stores, u.series, in, u.bufs, u.log)
 	switch {
 	case errors.Is(err, errMissing):
 		u.dataLoss(detailMissing)
@@ -191,7 +191,7 @@ func (s *dimseSession) send(in tenant.ScanInstance) (result, *outcome) {
 // for a mismatch, refused as meta_unreadable for a meta group (PS3.10 7.1)
 // that cannot be read or that names another instance than its data set,
 // and the unit failed for now for a storage that did not answer.
-func (s *dimseSession) readEnded(st *stream, err error) (result, *outcome) {
+func (s *dimseAssociation) readEnded(st *stream, err error) (result, *outcome) {
 	u := s.u
 	switch {
 	case st.damaged():
@@ -234,7 +234,7 @@ func classifyStatus(status uint16) (result, bool) {
 // that proposes every kind met so far when it is not. It returns a refusal
 // of the instance when p cannot be proposed, or the outcome that ends the
 // unit when the connection failed.
-func (s *dimseSession) ensure(p pair) (*result, *outcome) {
+func (s *dimseAssociation) ensure(p pair) (*result, *outcome) {
 	if s.scu != nil && s.proposed[p] {
 		return nil, nil
 	}
@@ -265,7 +265,7 @@ func (s *dimseSession) ensure(p pair) (*result, *outcome) {
 }
 
 // storeContexts returns the presentation contexts of every kind met.
-func (s *dimseSession) storeContexts() []network.PresentationContextItem {
+func (s *dimseAssociation) storeContexts() []network.PresentationContextItem {
 	out := make([]network.PresentationContextItem, len(s.pairs))
 	for i, p := range s.pairs {
 		out[i] = network.PresentationContextItem{ID: byte(2*i + 1), AbstractSyntax: p.class, TransferSyntaxes: []string{p.syntax}} // #nosec G115 -- at most maxContexts.
@@ -278,7 +278,7 @@ func (s *dimseSession) storeContexts() []network.PresentationContextItem {
 // accepted when the peer took the class in no syntax and refused it as an
 // abstract syntax it does not support, the syntax not accepted otherwise
 // (PS3.8 9.3.3.2).
-func (s *dimseSession) notAccepted(p pair) (result, bool) {
+func (s *dimseAssociation) notAccepted(p pair) (result, bool) {
 	assoc := s.scu.Association()
 	if assoc == nil {
 		return refused(tenant.FailureSyntaxNotAccepted, 0, detailSyntax), true
@@ -307,7 +307,7 @@ func (s *dimseSession) notAccepted(p pair) (result, bool) {
 }
 
 // drop forgets an association that is over, closing its connection.
-func (s *dimseSession) drop() {
+func (s *dimseAssociation) drop() {
 	if s.scu == nil {
 		return
 	}
@@ -316,7 +316,7 @@ func (s *dimseSession) drop() {
 }
 
 // close releases the open association, if any (A-RELEASE, PS3.8 7.2).
-func (s *dimseSession) close() {
+func (s *dimseAssociation) close() {
 	if s.scu == nil {
 		return
 	}

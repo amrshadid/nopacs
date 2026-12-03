@@ -1,4 +1,4 @@
-// Package label decides whether a string may be a subject, session or scan
+// Package label decides whether a string may be a patient, study or series
 // label. A label is a name for people and a segment of a storage key, and on
 // a directory storage it becomes a directory's name, so a label this package
 // accepts must be a safe single path segment on Linux, macOS and Windows,

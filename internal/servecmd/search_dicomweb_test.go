@@ -31,24 +31,24 @@ var qidoCases = []struct {
 	level      string
 	condition  string
 }{
-	{"every study", "studies", nil, "session", ""},
-	{"StudyDate range", "studies", map[string]string{"StudyDate": "20240101-20241231"}, "session", `session.date between 2024-01-01 and 2024-12-31`},
-	{"StudyDate up to", "studies", map[string]string{"StudyDate": "-20231231"}, "session", `session.date <= 2023-12-31`},
-	{"StudyDate from", "studies", map[string]string{"StudyDate": "20250101-"}, "session", `session.date >= 2025-01-01`},
-	{"ModalitiesInStudy", "studies", map[string]string{"ModalitiesInStudy": "CT"}, "session", `has scan (Modality == "CT")`},
-	{"Modality in each study", "series-per-study", map[string]string{"Modality": "MR"}, "scan", `Modality == "MR"`},
-	{"SeriesNumber in each study", "series-per-study", map[string]string{"SeriesNumber": "3"}, "scan", `SeriesNumber == 3`},
-	{"SeriesDescription pattern in each study", "series-per-study", map[string]string{"SeriesDescription": "T1*"}, "scan", `SeriesDescription like "T1*"`},
-	{"SeriesDescription in each study", "series-per-study", map[string]string{"SeriesDescription": "Localizer"}, "scan", `SeriesDescription == "Localizer"`},
-	{"Modality in all studies", "series", map[string]string{"Modality": "CT"}, "scan", `Modality == "CT"`},
-	{"Modality PT in all studies", "series", map[string]string{"Modality": "PT"}, "scan", `Modality == "PT"`},
-	{"Manufacturer in each study", "series-per-study", map[string]string{"Manufacturer": "SIEMENS"}, "scan", `Manufacturer == "SIEMENS"`},
-	{"ProtocolName pattern in each study", "series-per-study", map[string]string{"ProtocolName": "T1W*"}, "scan", `ProtocolName like "T1W*"`},
-	{"SliceThickness in each study", "series-per-study", map[string]string{"SliceThickness": "1"}, "scan", `SliceThickness == 1`},
-	{"BodyPartExamined in each study", "series-per-study", map[string]string{"BodyPartExamined": "HEAD"}, "scan", `BodyPartExamined == "HEAD"`},
-	{"two keys in each study", "series-per-study", map[string]string{"Modality": "MR", "SliceThickness": "1"}, "scan", `Modality == "MR" and SliceThickness == 1`},
-	{"SeriesDescription contains in each study", "series-per-study", map[string]string{"SeriesDescription": "*MPRAGE*"}, "scan", `SeriesDescription like "*MPRAGE*"`},
-	{"MagneticFieldStrength in all studies", "series", map[string]string{"MagneticFieldStrength": "3"}, "scan", `MagneticFieldStrength == 3`},
+	{"every study", "studies", nil, "study", ""},
+	{"StudyDate range", "studies", map[string]string{"StudyDate": "20240101-20241231"}, "study", `study.date between 2024-01-01 and 2024-12-31`},
+	{"StudyDate up to", "studies", map[string]string{"StudyDate": "-20231231"}, "study", `study.date <= 2023-12-31`},
+	{"StudyDate from", "studies", map[string]string{"StudyDate": "20250101-"}, "study", `study.date >= 2025-01-01`},
+	{"ModalitiesInStudy", "studies", map[string]string{"ModalitiesInStudy": "CT"}, "study", `has series (Modality == "CT")`},
+	{"Modality in each study", "series-per-study", map[string]string{"Modality": "MR"}, "series", `Modality == "MR"`},
+	{"SeriesNumber in each study", "series-per-study", map[string]string{"SeriesNumber": "3"}, "series", `SeriesNumber == 3`},
+	{"SeriesDescription pattern in each study", "series-per-study", map[string]string{"SeriesDescription": "T1*"}, "series", `SeriesDescription like "T1*"`},
+	{"SeriesDescription in each study", "series-per-study", map[string]string{"SeriesDescription": "Localizer"}, "series", `SeriesDescription == "Localizer"`},
+	{"Modality in all studies", "series", map[string]string{"Modality": "CT"}, "series", `Modality == "CT"`},
+	{"Modality PT in all studies", "series", map[string]string{"Modality": "PT"}, "series", `Modality == "PT"`},
+	{"Manufacturer in each study", "series-per-study", map[string]string{"Manufacturer": "SIEMENS"}, "series", `Manufacturer == "SIEMENS"`},
+	{"ProtocolName pattern in each study", "series-per-study", map[string]string{"ProtocolName": "T1W*"}, "series", `ProtocolName like "T1W*"`},
+	{"SliceThickness in each study", "series-per-study", map[string]string{"SliceThickness": "1"}, "series", `SliceThickness == 1`},
+	{"BodyPartExamined in each study", "series-per-study", map[string]string{"BodyPartExamined": "HEAD"}, "series", `BodyPartExamined == "HEAD"`},
+	{"two keys in each study", "series-per-study", map[string]string{"Modality": "MR", "SliceThickness": "1"}, "series", `Modality == "MR" and SliceThickness == 1`},
+	{"SeriesDescription contains in each study", "series-per-study", map[string]string{"SeriesDescription": "*MPRAGE*"}, "series", `SeriesDescription like "*MPRAGE*"`},
+	{"MagneticFieldStrength in all studies", "series", map[string]string{"MagneticFieldStrength": "3"}, "series", `MagneticFieldStrength == 3`},
 }
 
 // TestSearchWithDicomwebClient guards that a tenant's QIDO-RS searches, as
@@ -89,14 +89,14 @@ func checkSearchDicomweb(t *testing.T, python, scu, tenantFields string) {
 	files := testkit.SearchFiles(t, filepath.Join("..", "receive", "testdata"), 1)
 	work := t.TempDir()
 	var paths []string
-	studies := map[string]bool{}
+	studyUIDs := map[string]bool{}
 	for i, f := range files {
 		p := filepath.Join(work, fmt.Sprintf("f%03d.dcm", i))
 		if err := os.WriteFile(p, f.Bytes, 0o600); err != nil {
 			t.Fatal(err)
 		}
 		paths = append(paths, p)
-		studies[f.Study] = true
+		studyUIDs[f.Study] = true
 	}
 
 	dataDir := shortDir(t)
@@ -180,17 +180,17 @@ func checkSearchDicomweb(t *testing.T, python, scu, tenantFields string) {
 			t.Fatalf("nopacs search %q: exit %d: %s", c.condition, code, errOut)
 		}
 		var res struct {
-			Scans    []row `json:"scans"`
-			Sessions []row `json:"sessions"`
+			Series  []row `json:"series"`
+			Studies []row `json:"studies"`
 		}
 		if err := json.Unmarshal([]byte(out), &res); err != nil {
 			t.Fatalf("nopacs search %q: %v\n%s", c.condition, err, out)
 		}
 		expect := []string{}
-		for _, r := range res.Scans {
+		for _, r := range res.Series {
 			expect = append(expect, r.SeriesInstanceUID)
 		}
-		for _, r := range res.Sessions {
+		for _, r := range res.Studies {
 			expect = append(expect, r.StudyInstanceUID)
 		}
 		slices.Sort(expect)
@@ -198,7 +198,7 @@ func checkSearchDicomweb(t *testing.T, python, scu, tenantFields string) {
 	}
 	// Every search of the manifest must be able to fail: a tenant that every
 	// condition matches all of, or none of, would prove nothing.
-	if n := len(studies); n < 5 {
+	if n := len(studyUIDs); n < 5 {
 		t.Fatalf("the tenant holds %d studies, want at least 5", n)
 	}
 	manifest := filepath.Join(work, "expected.json")

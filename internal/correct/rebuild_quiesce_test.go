@@ -157,15 +157,15 @@ func TestQuiesceWaitsForARequestOnAReplacedEngine(t *testing.T) {
 // TestReplaceWaitsForADeleteInFlight guards a delete in flight when a
 // replace is made: it has written its records, prepared, and its publish
 // is then refused. The rebuild's drain (Quiesce) waits for the request to
-// end, abandoned, before the build reads a scan, so the build reads its
-// records abandoned and the session it never deleted is still in the
+// end, abandoned, before the build reads a series, so the build reads its
+// records abandoned and the study it never deleted is still in the
 // catalog after the activation.
 func TestReplaceWaitsForADeleteInFlight(t *testing.T) {
 	r := newRig(t, false)
 	r.archive(crashFiles...)
-	scans := r.scans()
-	s := scans[0]
-	target := tenant.CorrectionTarget{Subject: s.SubjectLabel, Session: s.SessionLabel}
+	seriesList := r.seriesList()
+	s := seriesList[0]
+	target := tenant.CorrectionTarget{Patient: s.PatientLabel, Study: s.StudyLabel}
 	es := r.engines(time.Hour, 24*time.Hour, nil)
 	e, release, err := es.Use(r.ctx, "lab", r.p.(tenant.Store))
 	if err != nil {
@@ -223,29 +223,29 @@ func TestReplaceWaitsForADeleteInFlight(t *testing.T) {
 		t.Fatalf("the replace ended %+v, want activated", got)
 	}
 	found := false
-	for _, x := range r.scans() {
-		if x.SubjectLabel == s.SubjectLabel && x.SessionLabel == s.SessionLabel {
+	for _, x := range r.seriesList() {
+		if x.PatientLabel == s.PatientLabel && x.StudyLabel == s.StudyLabel {
 			found = true
 		}
 	}
-	if !found || len(r.scans()) != len(scans) {
-		t.Fatalf("after the activation the catalog holds %d scans of %d, session %s/%s there: %v", len(r.scans()), len(scans),
-			s.SubjectLabel, s.SessionLabel, found)
+	if !found || len(r.seriesList()) != len(seriesList) {
+		t.Fatalf("after the activation the catalog holds %d series of %d, study %s/%s there: %v", len(r.seriesList()), len(seriesList),
+			s.PatientLabel, s.StudyLabel, found)
 	}
 }
 
 // TestReplaceRefusesAPurgeDuringItsBuild guards an automatic purge, due,
-// asked while a replace builds, between its read of a scan's manifest and
+// asked while a replace builds, between its read of a series' manifest and
 // of its metadata: the store refuses its start, so it rewrites nothing the
-// build reads torn, the scan is in the catalog whole after the activation,
+// build reads torn, the series is in the catalog whole after the activation,
 // and the delete, still committed, is purged once the rebuild has ended.
 func TestReplaceRefusesAPurgeDuringItsBuild(t *testing.T) {
 	r := newRig(t, false)
 	r.archive(crashFiles...)
-	o := r.scanWith(2)
+	o := r.seriesWith(2)
 	in := r.held(pathOf(o))[0]
 	e := r.engine()
-	c, err := r.deleteNow(e, tenant.CorrectionTarget{Subject: o.SubjectLabel, Session: o.SessionLabel, Scan: o.Label,
+	c, err := r.deleteNow(e, tenant.CorrectionTarget{Patient: o.PatientLabel, Study: o.StudyLabel, Series: o.Label,
 		Instance: in.SOPInstanceUID})
 	if err != nil {
 		t.Fatal(err)
@@ -266,14 +266,14 @@ func TestReplaceRefusesAPurgeDuringItsBuild(t *testing.T) {
 	if got.Rebuild == nil || !got.Rebuild.Activated {
 		t.Fatalf("the replace ended %+v, want activated", got)
 	}
-	var after *tenant.CatalogScan
-	for _, x := range r.scans() {
+	var after *tenant.CatalogSeries
+	for _, x := range r.seriesList() {
 		if x.SeriesUID == o.SeriesUID {
 			after = &x
 		}
 	}
 	if after == nil || after.Instances != o.Instances-1 {
-		t.Fatalf("after the activation the scan is %+v, want it with the %d instances its delete left", after, o.Instances-1)
+		t.Fatalf("after the activation the series is %+v, want it with the %d instances its delete left", after, o.Instances-1)
 	}
 	if n, err := later.PurgeDue(r.ctx); err != nil || n != 1 {
 		t.Fatalf("once the rebuild ended the purge due purged %d (%v), want 1", n, err)
@@ -292,7 +292,7 @@ func TestEnginesPassWaitsForARebuild(t *testing.T) {
 	r.archive(studyFiles...)
 	left := r.engine()
 	left.SetCrashAt(crashAt("prepared"))
-	if _, err := r.deleteNow(left, tenant.CorrectionTarget{Subject: r.scanWith(2).SubjectLabel}); err == nil {
+	if _, err := r.deleteNow(left, tenant.CorrectionTarget{Patient: r.seriesWith(2).PatientLabel}); err == nil {
 		t.Fatal("the delete was not left prepared")
 	}
 	es := r.engines(time.Hour, 0, nil)

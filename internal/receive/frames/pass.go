@@ -26,22 +26,22 @@ type Clock interface {
 	After(d time.Duration) <-chan time.Time
 }
 
-// Catalog lists a tenant's scans, fills in the header values of one
+// Catalog lists a tenant's series, fills in the header values of one
 // archived without them, and keeps the digest of each metadata file
 // (DigestCatalog), which is all the pass asks of its database.
 type Catalog interface {
-	// ListScans is tenant.ScanReads.ListScans.
-	ListScans(ctx context.Context, filter tenant.ScanFilter, page master.Page) (tenant.CatalogPage[tenant.CatalogScan], error)
-	tenant.ScanValueFill
+	// ListSeries is tenant.SeriesReads.ListSeries.
+	ListSeries(ctx context.Context, filter tenant.SeriesFilter, page master.Page) (tenant.CatalogPage[tenant.CatalogSeries], error)
+	tenant.SeriesValueFill
 	DigestCatalog
 }
 
 // The pass's bounds and pace.
 const (
-	// scanPage is how many scans one read of the catalog lists.
-	scanPage = 500
-	// batchRanges and batchInstances bound one batch of a scan's tables
-	// held at once: a scan with more is rewritten once a batch, the last
+	// seriesPage is how many series one read of the catalog lists.
+	seriesPage = 500
+	// batchRanges and batchInstances bound one batch of a series' tables
+	// held at once: a series with more is rewritten once a batch, the last
 	// rewrite making it complete.
 	batchRanges    = 1 << 20
 	batchInstances = 1 << 16
@@ -57,24 +57,24 @@ const (
 // Config is what a pass is handed. Every port is given; none is opened
 // here.
 type Config struct {
-	// Catalog lists the tenant's scans.
+	// Catalog lists the tenant's series.
 	Catalog Catalog
 	// Events is the tenant's feed, for the pass's progress; nil writes no
 	// event.
 	Events tenant.Events
 	// OpenStorage opens one of the tenant's storages by name. The store is
 	// the caller's: the pass never closes it. It is asked again for each
-	// scan, and again once Enter has admitted a rewrite, so a storage
+	// series, and again once Enter has admitted a rewrite, so a storage
 	// whose place changed meanwhile (switched to its replica) is written on
 	// the place its name names then.
 	OpenStorage func(ctx context.Context, name string) (blob.Store, error)
 	// Enter asks the gate every write to a storage asks before it lands
-	// bytes there, before a scan's sidecar is rewritten, and returns its
+	// bytes there, before a series' sidecar is rewritten, and returns its
 	// release, called once the rewrite has ended. An error writes nothing
-	// and stops the pass, which is run again later from the first scan not
+	// and stops the pass, which is run again later from the first series not
 	// done. Nil admits every rewrite.
 	Enter func(ctx context.Context, storage string) (release func(), err error)
-	// Lock takes the lock the archive step holds while it writes a scan's
+	// Lock takes the lock the archive step holds while it writes a series'
 	// metadata and manifest on a storage, and returns its release.
 	Lock func(storage string, path label.Path) (unlock func())
 	// HeaderLimit is the most bytes of a file read as its header (the
@@ -95,8 +95,8 @@ type Config struct {
 	seams seams
 }
 
-// seams are the bounds a test makes smaller, to see a scan done in several
-// batches without a scan of that many instances; zero is the default.
+// seams are the bounds a test makes smaller, to see a series done in several
+// batches without a series of that many instances; zero is the default.
 type seams struct {
 	// batchInstances is the most lines one batch gives a table.
 	batchInstances int
@@ -104,27 +104,27 @@ type seams struct {
 
 // Report is what a pass did.
 type Report struct {
-	// ScansChecked counts the scans whose metadata version was read.
-	ScansChecked int64
-	// ScansDone counts the scans whose metadata was rewritten complete.
-	ScansDone int64
+	// SeriesChecked counts the series whose metadata version was read.
+	SeriesChecked int64
+	// SeriesDone counts the series whose metadata was rewritten complete.
+	SeriesDone int64
 	// InstancesDone counts the instances given a table.
 	InstancesDone int64
-	// ScansFilled counts the scans listed without a modality whose header
+	// SeriesFilled counts the series listed without a modality whose header
 	// values were handed to the catalog.
-	ScansFilled int64
+	SeriesFilled int64
 }
 
-// Run makes one pass over every scan of the tenant, in label order, and
-// gives each scan's metadata of version 1 the frame tables its lines lack,
-// and each scan the catalog lists without a modality, whatever its
+// Run makes one pass over every series of the tenant, in label order, and
+// gives each series' metadata of version 1 the frame tables its lines lack,
+// and each series the catalog lists without a modality, whatever its
 // metadata's version, the header values its files say (the catalog's
-// values, kept since a later version than the scans may have been archived
+// values, kept since a later version than the series may have been archived
 // by).
-// It returns when every scan was checked, or at the first failure that is
+// It returns when every series was checked, or at the first failure that is
 // not a fact of a file (a storage or the database not answering, ctx
 // ending), with what it did so far; a pass run again goes on from the
-// first scan not done, and a pass over scans all done changes nothing.
+// first series not done, and a pass over series all done changes nothing.
 func Run(ctx context.Context, cfg Config) (Report, error) {
 	if cfg.Logger == nil {
 		cfg.Logger = slog.New(slog.DiscardHandler)
@@ -132,13 +132,13 @@ func Run(ctx context.Context, cfg Config) (Report, error) {
 	r := &runner{cfg: cfg}
 	cursor := ""
 	for {
-		page, err := cfg.Catalog.ListScans(ctx, tenant.ScanFilter{Order: tenant.OrderLabel}, master.Page{Limit: scanPage, Cursor: cursor})
+		page, err := cfg.Catalog.ListSeries(ctx, tenant.SeriesFilter{Order: tenant.OrderLabel}, master.Page{Limit: seriesPage, Cursor: cursor})
 		if err != nil {
 			return r.rep, err
 		}
 		for _, sc := range page.Items {
-			path := label.Path{Subject: sc.SubjectLabel, Session: sc.SessionLabel, Scan: sc.Label}
-			if err := r.scan(ctx, sc.Storage, path, sc.SeriesUID); err != nil {
+			path := label.Path{Patient: sc.PatientLabel, Study: sc.StudyLabel, Series: sc.Label}
+			if err := r.series(ctx, sc.Storage, path, sc.SeriesUID); err != nil {
 				return r.rep, err
 			}
 			if sc.Values.Modality == "" {
@@ -152,8 +152,8 @@ func Run(ctx context.Context, cfg Config) (Report, error) {
 		}
 		cursor = page.Next
 	}
-	if r.rep.ScansDone > 0 {
-		r.event(ctx, &tenant.FramesAdded{ScansDone: r.rep.ScansDone, InstancesDone: r.rep.InstancesDone, Finished: true}, "end")
+	if r.rep.SeriesDone > 0 {
+		r.event(ctx, &tenant.FramesAdded{SeriesDone: r.rep.SeriesDone, InstancesDone: r.rep.InstancesDone, Finished: true}, "end")
 	}
 	return r.rep, nil
 }
@@ -164,7 +164,7 @@ type runner struct {
 	rep Report
 }
 
-// storage returns the storage of that name, opened for one scan's reads: a
+// storage returns the storage of that name, opened for one series' reads: a
 // store kept for the whole pass would go on naming the place a switch of
 // the storage left.
 func (r *runner) storage(ctx context.Context, name string) (blob.Store, error) {
@@ -232,34 +232,34 @@ func (r *runner) event(ctx context.Context, p *tenant.FramesAdded, keyed string)
 	}
 }
 
-// recordRewrite tells the catalog that the metadata file of the scan of
-// series on storage was rewritten as the bytes w, still under the scan's
+// recordRewrite tells the catalog that the metadata file of the series of
+// series on storage was rewritten as the bytes w, still under the series'
 // lock and the gate's admission: the catalog keeps the file's digest and
-// queues the scan's replicas, which hold the old file. A file rewritten
+// queues the series' replicas, which hold the old file. A file rewritten
 // without its manifest is otherwise news to nothing that copies or checks
 // it. The digest of the file it replaced was dropped before the put
 // (forgetDigest), so a record that fails here leaves the file unchecked
 // until the next pass records it (settleDigest).
-func recordRewrite(ctx context.Context, rec tenant.SidecarRewrites, now time.Time, series, storage string, w blob.Written) error {
+func recordRewrite(ctx context.Context, rec tenant.SidecarRewrites, now time.Time, seriesUID, storage string, w blob.Written) error {
 	if rec == nil || tenant.SHA256(w.SHA256).IsZero() {
 		return nil
 	}
-	if _, err := rec.RecordSidecarRewritten(ctx, series, storage, tenant.SHA256(w.SHA256), now); err != nil {
+	if _, err := rec.RecordSidecarRewritten(ctx, seriesUID, storage, tenant.SHA256(w.SHA256), now); err != nil {
 		return err
 	}
 	return nil
 }
 
-// metadataKey returns the key of the scan's sidecar.
+// metadataKey returns the key of the series' sidecar.
 func metadataKey(path label.Path) (string, error) {
 	key, err := layout.MetadataKey(path)
 	if err != nil {
-		return "", fault.Wrap(fault.Internal, err, "the scan's labels make no key")
+		return "", fault.Wrap(fault.Internal, err, "the series' labels make no key")
 	}
 	return key, nil
 }
 
-// readHead reads the first bytes of the scan's sidecar, the ones that say
+// readHead reads the first bytes of the series' sidecar, the ones that say
 // its version, or reports that there is none.
 func readHead(ctx context.Context, store blob.Store, key string, n int) ([]byte, bool, error) {
 	rc, err := store.Read(ctx, key, 0, int64(n))
@@ -267,12 +267,12 @@ func readHead(ctx context.Context, store blob.Store, key string, n int) ([]byte,
 		return nil, false, nil
 	}
 	if err != nil {
-		return nil, false, storageError(err, "the scan's metadata cannot be read")
+		return nil, false, storageError(err, "the series' metadata cannot be read")
 	}
 	defer func() { _ = rc.Close() }()
 	b, err := io.ReadAll(io.LimitReader(rc, int64(n)))
 	if err != nil {
-		return nil, false, storageError(err, "the scan's metadata cannot be read")
+		return nil, false, storageError(err, "the series' metadata cannot be read")
 	}
 	return b, true, nil
 }

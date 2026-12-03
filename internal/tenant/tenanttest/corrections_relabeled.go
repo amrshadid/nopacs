@@ -33,84 +33,84 @@ func (e *cenv) purgeNow(id string, s int) {
 }
 
 // testRelabeledToChains guards the chains an older relabel starts: a
-// session relabeled, then its subject, is found by its first labels under
-// both new ones (the subject's relabel, the newest that moved them, leads
-// nowhere alone); and a subject label given up twice (relabeled, new data
-// arrived under it, relabeled again) points a session of the first data to
-// the first relabel's subject and one of the second data, like the subject
+// study relabeled, then its patient, is found by its first labels under
+// both new ones (the patient's relabel, the newest that moved them, leads
+// nowhere alone); and a patient label given up twice (relabeled, new data
+// arrived under it, relabeled again) points a study of the first data to
+// the first relabel's patient and one of the second data, like the patient
 // label itself, to the second's.
 func testRelabeledToChains(e *cenv) {
 	e.setupTwo()
-	s, _, err := e.prepareRelabel(tenant.CorrectionTarget{Subject: "sub-01", Session: "ses-1"}, "ses-9", 500)
-	e.ok("PrepareCorrection of a session's relabel", err)
+	s, _, err := e.prepareRelabel(tenant.CorrectionTarget{Patient: "pat-01", Study: "stu-1"}, "stu-9", 500)
+	e.ok("PrepareCorrection of a study's relabel", err)
 	e.commit(s.ID, 501, nil)
 	e.purgeNow(s.ID, 502)
-	c, _, err := e.prepareRelabel(tenant.CorrectionTarget{Subject: "sub-01"}, "sub-02", 600)
-	e.ok("PrepareCorrection of the subject's relabel", err)
+	c, _, err := e.prepareRelabel(tenant.CorrectionTarget{Patient: "pat-01"}, "pat-02", 600)
+	e.ok("PrepareCorrection of the patient's relabel", err)
 	e.commit(c.ID, 601, nil)
-	e.wantRelabeled("a session relabeled before its subject", label.Path{Subject: "sub-01", Session: "ses-1"}, c.ID,
-		label.Path{Subject: "sub-02", Session: "ses-9"})
-	e.wantRelabeled("the subject's other session", label.Path{Subject: "sub-01", Session: "ses-2"}, c.ID,
-		label.Path{Subject: "sub-02", Session: "ses-2"})
+	e.wantRelabeled("a study relabeled before its patient", label.Path{Patient: "pat-01", Study: "stu-1"}, c.ID,
+		label.Path{Patient: "pat-02", Study: "stu-9"})
+	e.wantRelabeled("the patient's other study", label.Path{Patient: "pat-01", Study: "stu-2"}, c.ID,
+		label.Path{Patient: "pat-02", Study: "stu-2"})
 	e.purgeNow(c.ID, 602)
 
 	// New data under the label given up, relabeled in turn.
-	e.finish(e.archive("recv", 3, 1, 1, 20000, at(700), "ses-3"))
-	again, _, err := e.prepareRelabel(tenant.CorrectionTarget{Subject: "sub-01"}, "sub-03", 800)
+	e.finish(e.archive("recv", 3, 1, 1, 20000, at(700), "stu-3"))
+	again, _, err := e.prepareRelabel(tenant.CorrectionTarget{Patient: "pat-01"}, "pat-03", 800)
 	e.ok("PrepareCorrection of the label's second relabel", err)
 	e.commit(again.ID, 801, nil)
-	e.wantRelabeled("the subject label given up twice", label.Path{Subject: "sub-01"}, again.ID, label.Path{Subject: "sub-03"})
-	e.wantRelabeled("a session of the second data", label.Path{Subject: "sub-01", Session: "ses-3"}, again.ID,
-		label.Path{Subject: "sub-03", Session: "ses-3"})
-	e.wantRelabeled("a session of the first data", label.Path{Subject: "sub-01", Session: "ses-2"}, c.ID,
-		label.Path{Subject: "sub-02", Session: "ses-2"})
-	got, ok, err := e.p.RelabeledTo(e.ctx, label.Path{Subject: "sub-01", Session: "ses-404"})
-	e.ok("RelabeledTo of a session no chain holds", err)
+	e.wantRelabeled("the patient label given up twice", label.Path{Patient: "pat-01"}, again.ID, label.Path{Patient: "pat-03"})
+	e.wantRelabeled("a study of the second data", label.Path{Patient: "pat-01", Study: "stu-3"}, again.ID,
+		label.Path{Patient: "pat-03", Study: "stu-3"})
+	e.wantRelabeled("a study of the first data", label.Path{Patient: "pat-01", Study: "stu-2"}, c.ID,
+		label.Path{Patient: "pat-02", Study: "stu-2"})
+	got, ok, err := e.p.RelabeledTo(e.ctx, label.Path{Patient: "pat-01", Study: "stu-404"})
+	e.ok("RelabeledTo of a study no chain holds", err)
 	if ok || got != (tenant.Relabeled{}) {
-		e.Fatalf("a session no chain holds answers %+v (%v), want the zero answer", got, ok)
+		e.Fatalf("a study no chain holds answers %+v (%v), want the zero answer", got, ok)
 	}
 }
 
 // testRelabeledTo guards where old labels point: nothing while a relabel
-// is only prepared; once committed, a subject, a session and a scan under
-// the old subject label point to the new labels, at the depth asked, while
+// is only prepared; once committed, a patient, a study and a series under
+// the old patient label point to the new labels, at the depth asked, while
 // the old label in another case, a label never relabeled and a malformed
-// one do not; a session relabeled after its subject is followed through
+// one do not; a study relabeled after its patient is followed through
 // both relabels, named by the last; and once a delete hides the data, the
 // old label points nowhere.
 func testRelabeledTo(e *cenv) {
 	e.setupTwo()
-	old := label.Path{Subject: "sub-01"}
+	old := label.Path{Patient: "pat-01"}
 	e.wantRelabeled("before any relabel", old, "", label.Path{})
-	c, _, err := e.prepareRelabel(tenant.CorrectionTarget{Subject: "sub-01"}, "sub-02", 500)
+	c, _, err := e.prepareRelabel(tenant.CorrectionTarget{Patient: "pat-01"}, "pat-02", 500)
 	e.ok("PrepareCorrection of a relabel", err)
 	e.wantRelabeled("while the relabel is prepared", old, "", label.Path{})
-	scans, err := e.p.CorrectionScans(e.ctx, c.ID)
-	e.ok("CorrectionScans", err)
+	seriesList, err := e.p.CorrectionSeries(e.ctx, c.ID)
+	e.ok("CorrectionSeries", err)
 	e.commit(c.ID, 600, nil)
-	e.wantRelabeled("a subject", old, c.ID, label.Path{Subject: "sub-02"})
-	e.wantRelabeled("a session", label.Path{Subject: "sub-01", Session: "ses-1"}, c.ID, label.Path{Subject: "sub-02", Session: "ses-1"})
-	e.wantRelabeled("a scan", scans[0].Path, c.ID, scans[0].NewPath)
-	e.wantRelabeled("the old label in another case", label.Path{Subject: "SUB-01"}, "", label.Path{})
-	e.wantRelabeled("a label never relabeled", label.Path{Subject: "sub-77"}, "", label.Path{})
-	e.wantRelabeled("a session the subject never had", label.Path{Subject: "sub-01", Session: "ses-404"}, "", label.Path{})
-	_, _, err = e.p.RelabeledTo(e.ctx, label.Path{Subject: "sub-01", Scan: "x"})
-	e.wantKind("RelabeledTo of a scan with no session", err, fault.Invalid)
-	_, _, err = e.p.RelabeledTo(e.ctx, label.Path{Subject: "../x"})
+	e.wantRelabeled("a patient", old, c.ID, label.Path{Patient: "pat-02"})
+	e.wantRelabeled("a study", label.Path{Patient: "pat-01", Study: "stu-1"}, c.ID, label.Path{Patient: "pat-02", Study: "stu-1"})
+	e.wantRelabeled("a series", seriesList[0].Path, c.ID, seriesList[0].NewPath)
+	e.wantRelabeled("the old label in another case", label.Path{Patient: "PAT-01"}, "", label.Path{})
+	e.wantRelabeled("a label never relabeled", label.Path{Patient: "pat-77"}, "", label.Path{})
+	e.wantRelabeled("a study the patient never had", label.Path{Patient: "pat-01", Study: "stu-404"}, "", label.Path{})
+	_, _, err = e.p.RelabeledTo(e.ctx, label.Path{Patient: "pat-01", Series: "x"})
+	e.wantKind("RelabeledTo of a series with no study", err, fault.Invalid)
+	_, _, err = e.p.RelabeledTo(e.ctx, label.Path{Patient: "../x"})
 	e.wantKind("RelabeledTo of a malformed label", err, fault.Invalid)
 
 	e.purgeNow(c.ID, 700)
-	s, _, err := e.prepareRelabel(tenant.CorrectionTarget{Subject: "sub-02", Session: "ses-1"}, "ses-9", 800)
-	e.ok("PrepareCorrection of a session's relabel", err)
+	s, _, err := e.prepareRelabel(tenant.CorrectionTarget{Patient: "pat-02", Study: "stu-1"}, "stu-9", 800)
+	e.ok("PrepareCorrection of a study's relabel", err)
 	e.commit(s.ID, 801, nil)
-	e.wantRelabeled("a session through two relabels", label.Path{Subject: "sub-01", Session: "ses-1"}, s.ID,
-		label.Path{Subject: "sub-02", Session: "ses-9"})
-	e.wantRelabeled("the session's own old labels", label.Path{Subject: "sub-02", Session: "ses-1"}, s.ID,
-		label.Path{Subject: "sub-02", Session: "ses-9"})
-	e.wantRelabeled("the subject after its session's relabel", old, c.ID, label.Path{Subject: "sub-02"})
+	e.wantRelabeled("a study through two relabels", label.Path{Patient: "pat-01", Study: "stu-1"}, s.ID,
+		label.Path{Patient: "pat-02", Study: "stu-9"})
+	e.wantRelabeled("the study's own old labels", label.Path{Patient: "pat-02", Study: "stu-1"}, s.ID,
+		label.Path{Patient: "pat-02", Study: "stu-9"})
+	e.wantRelabeled("the patient after its study's relabel", old, c.ID, label.Path{Patient: "pat-02"})
 
 	e.purgeNow(s.ID, 900)
-	d := e.prepareDelete(tenant.CorrectionTarget{Subject: "sub-02"}, 1000)
+	d := e.prepareDelete(tenant.CorrectionTarget{Patient: "pat-02"}, 1000)
 	e.commit(d.ID, 1002, nil)
-	e.wantRelabeled("a subject deleted since", old, "", label.Path{})
+	e.wantRelabeled("a patient deleted since", old, "", label.Path{})
 }

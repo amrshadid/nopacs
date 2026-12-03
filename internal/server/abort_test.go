@@ -26,12 +26,12 @@ func (c cutAnswer) Unwrap() []error { return []error{http.ErrAbortHandler, c.cau
 // request's log line names the cause's code and error, never "ok". A
 // plain http.ErrAbortHandler is let through as quietly.
 func TestAbortedAnswerIsLoggedAsAFailure(t *testing.T) {
-	cause := fault.New(fault.DataLoss, "the scan's metadata file is missing from the storage")
+	cause := fault.New(fault.DataLoss, "the series' metadata file is missing from the storage")
 	h := func(_ context.Context, w http.ResponseWriter, r *http.Request) error {
 		w.Header().Set("Content-Type", "application/octet-stream")
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write(make([]byte, 64<<10))
-		if r.PathValue("subject") == "plain" {
+		if r.PathValue("patient") == "plain" {
 			panic(http.ErrAbortHandler)
 		}
 		panic(cutAnswer{cause: cause})
@@ -43,20 +43,20 @@ func TestAbortedAnswerIsLoggedAsAFailure(t *testing.T) {
 	e.makeTenants("lab")
 	reader := "Bearer " + e.makeKey(nopacsv1.Role_ROLE_READER, &nopacsv1.Scope{Kind: &nopacsv1.Scope_Tenant{Tenant: "lab"}})
 	hc := e.tlsClient(false)
-	for _, subject := range []string{"cut", "plain"} {
-		req, err := http.NewRequest(http.MethodGet, e.netURL+"/tenants/lab/instances/"+subject+"/E01/T1/1.2.3", nil)
+	for _, patient := range []string{"cut", "plain"} {
+		req, err := http.NewRequest(http.MethodGet, e.netURL+"/tenants/lab/instances/"+patient+"/E01/T1/1.2.3", nil)
 		if err != nil {
 			t.Fatal(err)
 		}
 		req.Header.Set("Authorization", reader)
 		resp, err := hc.Do(req)
 		if err != nil {
-			t.Fatalf("%s: the answer did not begin: %v", subject, err)
+			t.Fatalf("%s: the answer did not begin: %v", patient, err)
 		}
 		_, rerr := io.ReadAll(resp.Body)
 		_ = resp.Body.Close()
 		if resp.StatusCode != http.StatusOK || rerr == nil {
-			t.Errorf("%s: %d, read error %v; want 200 cut short", subject, resp.StatusCode, rerr)
+			t.Errorf("%s: %d, read error %v; want 200 cut short", patient, resp.StatusCode, rerr)
 		}
 	}
 	log := e.log.String()

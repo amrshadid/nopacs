@@ -11,7 +11,7 @@ import (
 )
 
 // TestNoPurgeBeforeTheHoldsFoundOnStorageAreAdopted guards the corrections'
-// purge pass as serve wires it after a start: a subject deleted, its
+// purge pass as serve wires it after a start: a patient deleted, its
 // delete committed and past its grace, whose hold exists only as a record
 // on the storage (a database lost and made again lacks its row). While
 // the storages' records cannot be read, passes run and purge nothing; once
@@ -19,7 +19,7 @@ import (
 // waits as held, its data still on the storage.
 func TestNoPurgeBeforeTheHoldsFoundOnStorageAreAdopted(t *testing.T) {
 	r := newWorkRig(t)
-	subject := archivedSubject(t, r)
+	patient := archivedPatient(t, r)
 	db := &activatedDB{tenantDB: r.db}
 	r.w.tenants = oneTenantStore{st: db}
 	storages := newTenantStorages(r.w.opener, oneTenant{}, "lab", r.db)
@@ -44,20 +44,20 @@ func TestNoPurgeBeforeTheHoldsFoundOnStorageAreAdopted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	target := tenant.CorrectionTarget{Subject: subject}
+	target := tenant.CorrectionTarget{Patient: patient}
 	pv, err := e.Preview(r.ctx, target)
 	if err == nil {
 		var c tenant.Correction
 		c, err = e.Delete(r.ctx, correct.DeleteRequest{Target: target, Reason: "consent withdrawn", Confirm: pv.Confirm, Audit: r.audit()})
-		target.Subject = c.ID
+		target.Patient = c.ID
 	}
 	release()
 	if err != nil {
 		t.Fatal(err)
 	}
-	id := target.Subject
+	id := target.Patient
 	before := r.files("main", "data/")
-	lost := putLostHoldRecord(t, r, "main", subject)
+	lost := putLostHoldRecord(t, r, "main", patient)
 	db.fail.Store(true)
 	later = 2 * time.Hour
 	if err := es.Start(r.ctx); err != nil {
@@ -97,6 +97,6 @@ func TestNoPurgeBeforeTheHoldsFoundOnStorageAreAdopted(t *testing.T) {
 		t.Fatalf("after the hold's adoption the delete is %s (%q); want it waiting, held", c.State, c.StateReason)
 	}
 	if after := r.files("main", "data/"); len(after) != len(before) || len(before) == 0 {
-		t.Fatalf("the storage holds %d objects of the subject after the passes, want the %d it held", len(after), len(before))
+		t.Fatalf("the storage holds %d objects of the patient after the passes, want the %d it held", len(after), len(before))
 	}
 }

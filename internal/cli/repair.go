@@ -36,7 +36,7 @@ func (a *app) newRepair() *cobra.Command {
 		Short: "Put a primary's missing or damaged objects back from a replica",
 		Long: `Queue a repair job that puts back on a primary storage the objects a scrub found
 missing or damaged there. Each is read whole from a replica that is in step for
-its scan and checked against the catalog's length and SHA-256; the damaged
+its series and checked against the catalog's length and SHA-256; the damaged
 object's size and found checksum are recorded on its finding first; exactly the
 bytes the catalog names are put at the same key; they are read back; and the
 finding is cleared in one step with an audit entry. An object that no replica

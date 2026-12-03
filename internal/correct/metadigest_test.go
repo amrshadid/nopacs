@@ -14,13 +14,13 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// wantMetaDigest fails unless the catalog keeps, for the scan at p, the
+// wantMetaDigest fails unless the catalog keeps, for the series at p, the
 // digest of the metadata file the primary holds, and the replica, once the
 // replicator ran (which checks the file it puts against that digest),
 // holds the same file.
 func (r *replicaRig) wantMetaDigest(t *testing.T, what string, p label.Path) {
 	t.Helper()
-	sc, err := r.p.CatalogScan(r.ctx, p)
+	sc, err := r.p.CatalogSeries(r.ctx, p)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,7 +35,7 @@ func (r *replicaRig) wantMetaDigest(t *testing.T, what string, p label.Path) {
 	}
 }
 
-// TestCorrectionsKeepTheMetadataDigest guards the digest of a scan's
+// TestCorrectionsKeepTheMetadataDigest guards the digest of a series'
 // metadata file through the corrections that write it again: a replace, a
 // relabel and an instance delete's purge each leave the catalog with the
 // digest of the file they wrote on the primary, not none, so reads,
@@ -47,7 +47,7 @@ func TestCorrectionsKeepTheMetadataDigest(t *testing.T) {
 	r.archive(studyFiles[:7]...)
 	r.attach()
 
-	s := r.scanWith(2)
+	s := r.seriesWith(2)
 	path := pathOf(s)
 	in := r.held(path)[0]
 	old := readKey(t, r.storage, in.Key)
@@ -64,10 +64,10 @@ func TestCorrectionsKeepTheMetadataDigest(t *testing.T) {
 		t.Fatalf("the replace's purge = %s, %v", p.State, err)
 	}
 
-	s = r.scanWith(3)
+	s = r.seriesWith(3)
 	from := pathOf(s)
-	to := label.Path{Subject: from.Subject, Session: from.Session, Scan: "renamed"}
-	c, err = e.Relabel(r.ctx, RelabelRequest{Target: tenant.CorrectionTarget{Subject: from.Subject, Session: from.Session, Scan: from.Scan},
+	to := label.Path{Patient: from.Patient, Study: from.Study, Series: "renamed"}
+	c, err = e.Relabel(r.ctx, RelabelRequest{Target: tenant.CorrectionTarget{Patient: from.Patient, Study: from.Study, Series: from.Series},
 		ToLabel: "renamed", Reason: "wrong series name", Audit: r.audit()})
 	if err != nil {
 		t.Fatal(err)
@@ -81,7 +81,7 @@ func TestCorrectionsKeepTheMetadataDigest(t *testing.T) {
 		t.Fatalf("the relabel's purge = %s, %v", p.State, err)
 	}
 	in = r.held(to)[0]
-	d, err := r.deleteNow(e, tenant.CorrectionTarget{Subject: to.Subject, Session: to.Session, Scan: to.Scan, Instance: in.SOPInstanceUID})
+	d, err := r.deleteNow(e, tenant.CorrectionTarget{Patient: to.Patient, Study: to.Study, Series: to.Series, Instance: in.SOPInstanceUID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,18 +92,18 @@ func TestCorrectionsKeepTheMetadataDigest(t *testing.T) {
 }
 
 // TestAReplaceKeepsTheDigestOfTheFileItLeaves guards a replace's metadata
-// digest against a pass that rewrites the scan's metadata file between the
-// replace's rewrite (after which it lets the scan's lock go) and its
+// digest against a pass that rewrites the series' metadata file between the
+// replace's rewrite (after which it lets the series' lock go) and its
 // publish: the pass forgets the digest, puts its file and records it, as
 // the frames pass does. While the replace is prepared the pass's forget is
 // refused and it puts nothing, so the digest the publish keeps is that of
-// the file the scan holds. A pass that put its file would leave the file
+// the file the series holds. A pass that put its file would leave the file
 // checked against the replace's digest of another.
 func TestAReplaceKeepsTheDigestOfTheFileItLeaves(t *testing.T) {
 	r := newRig(t, false)
 	r.archive(studyFiles[:7]...)
 	e := r.engine()
-	s := r.scanWith(2)
+	s := r.seriesWith(2)
 	path := pathOf(s)
 	in := r.held(path)[0]
 	old := readKey(t, r.storage, in.Key)
@@ -137,7 +137,7 @@ func TestAReplaceKeepsTheDigestOfTheFileItLeaves(t *testing.T) {
 	if fault.KindOf(refused) != fault.Unavailable {
 		t.Errorf("the pass's forget while the replace was prepared answered %v; want it refused as unavailable", refused)
 	}
-	sc, err := r.p.CatalogScan(r.ctx, path)
+	sc, err := r.p.CatalogSeries(r.ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}

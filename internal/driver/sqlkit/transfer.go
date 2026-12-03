@@ -87,21 +87,21 @@ func (k Sending) QueueTransfer(ctx context.Context, q tenant.TransferQueue, audi
 			return fault.New(fault.Conflict, "a job with this id exists")
 		}
 		busy, err := exists(ctx, tx, `SELECT 1 FROM jobs JOIN transfer_jobs ON transfer_jobs.job_id = jobs.id
-			WHERE jobs.subject_label = ? AND `+k.D.NotEnded, q.Target.SubjectLabel)
+			WHERE jobs.patient_label = ? AND `+k.D.NotEnded, q.Target.PatientLabel)
 		if err != nil {
 			return err
 		}
 		if busy {
-			return tenant.Precondition("a transfer job of this subject has not ended; one runs at a time over a subject")
+			return tenant.Precondition("a transfer job of this patient has not ended; one runs at a time over a patient")
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO jobs (id, kind, sender, subject_label, session_label, scan_label, reception_id,
+		if _, err := tx.Exec(ctx, `INSERT INTO jobs (id, kind, sender, patient_label, study_label, series_label, reception_id,
 			receiver, unique_key, state, ended, reason, created_by_key, created, started, state_at, ended_at, bound_at, retry_of,
-			retry_job, list_work, listed, retry_listed, target_listed, retry_after, list_session, list_scan, list_id, scans,
-			scans_done, instances, bytes, sent, sent_bytes, warned, warned_bytes, refused, refused_bytes, failures_listed,
+			retry_job, list_work, listed, retry_listed, target_listed, retry_after, list_study, list_series, list_id, series,
+			series_done, instances, bytes, sent, sent_bytes, warned, warned_bytes, refused, refused_bytes, failures_listed,
 			failures_not_listed, progress_at, progress_mark, deid_mode, profile_name, profile_version)
 			VALUES (?, 'transfer', '', ?, ?, '', '', ?, NULL, 'queued', ?, '', ?, ?, NULL, ?, NULL, ?, '', '', '', ?, ?, ?, 0, '', '', 0,
 			0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, NULL, 0, '', '', 0)`,
-			q.ID, q.Target.SubjectLabel, q.Target.SessionLabel, q.Receiver, k.D.Bool(false), q.KeyID, k.D.Time(q.Now), k.D.Time(q.Now),
+			q.ID, q.Target.PatientLabel, q.Target.StudyLabel, q.Receiver, k.D.Bool(false), q.KeyID, k.D.Time(q.Now), k.D.Time(q.Now),
 			k.D.Time(q.Now), k.D.Bool(false), k.D.Bool(true), k.D.Bool(true)); err != nil {
 			return err
 		}
@@ -214,10 +214,10 @@ func (k Sending) AddTransferItems(ctx context.Context, id string, items []tenant
 			return tenant.Precondition("the transfer job lists no more: it is at the step " + string(tj.Step))
 		}
 		for _, it := range items {
-			n, err := tx.Exec(ctx, `INSERT INTO transfer_items (job_id, subject_label, session_label, scan_label, sop_instance_uid, size,
+			n, err := tx.Exec(ctx, `INSERT INTO transfer_items (job_id, patient_label, study_label, series_label, sop_instance_uid, size,
 				sha256, revision, as_received, state, target_uid, copied_at)
 				VALUES (?, ?, ?, ?, ?, ?, ?, 1 + (SELECT count(*) FROM instance_revisions WHERE sop_instance_uid = ? AND fate = 'superseded'),
-				?, 'listed', '', NULL) ON CONFLICT DO NOTHING`, id, it.Path.Subject, it.Path.Session, it.Path.Scan, it.SOPInstanceUID,
+				?, 'listed', '', NULL) ON CONFLICT DO NOTHING`, id, it.Path.Patient, it.Path.Study, it.Path.Series, it.SOPInstanceUID,
 				it.Size, it.SHA256[:], it.SOPInstanceUID, k.D.Bool(it.AsReceived))
 			if err != nil {
 				return err
@@ -323,18 +323,18 @@ func (k Sending) TransferItems(ctx context.Context, id string, state tenant.Tran
 			}
 			return notFound("the tenant has no transfer job with this id")
 		}
-		return tx.Query(ctx, `SELECT i.subject_label, i.session_label, i.scan_label, i.sop_instance_uid, i.size, i.sha256, i.revision,
+		return tx.Query(ctx, `SELECT i.patient_label, i.study_label, i.series_label, i.sop_instance_uid, i.size, i.sha256, i.revision,
 			i.as_received, i.state, i.target_uid, i.copied_at, coalesce(f.code, ''), coalesce(f.detail, '')
-			FROM transfer_items i LEFT JOIN job_failures f ON f.job_id = i.job_id AND f.subject_label = i.subject_label
-			AND f.session_label = i.session_label AND f.scan_label = i.scan_label AND f.sop_instance_uid = i.sop_instance_uid
-			WHERE i.job_id = ? AND i.state = ? AND (i.subject_label, i.session_label, i.scan_label, i.sop_instance_uid) > (?, ?, ?, ?)
-			ORDER BY i.subject_label, i.session_label, i.scan_label, i.sop_instance_uid LIMIT ?`,
-			[]any{id, string(state), after.Path.Subject, after.Path.Session, after.Path.Scan, after.SOPInstanceUID, limit}, func(row Row) error {
+			FROM transfer_items i LEFT JOIN job_failures f ON f.job_id = i.job_id AND f.patient_label = i.patient_label
+			AND f.study_label = i.study_label AND f.series_label = i.series_label AND f.sop_instance_uid = i.sop_instance_uid
+			WHERE i.job_id = ? AND i.state = ? AND (i.patient_label, i.study_label, i.series_label, i.sop_instance_uid) > (?, ?, ?, ?)
+			ORDER BY i.patient_label, i.study_label, i.series_label, i.sop_instance_uid LIMIT ?`,
+			[]any{id, string(state), after.Path.Patient, after.Path.Study, after.Path.Series, after.SOPInstanceUID, limit}, func(row Row) error {
 				var it tenant.TransferItem
 				var sum []byte
 				var st, code string
 				var copied DBTime
-				err := row.Scan(&it.Path.Subject, &it.Path.Session, &it.Path.Scan, &it.SOPInstanceUID, &it.Size, &sum, &it.Revision,
+				err := row.Scan(&it.Path.Patient, &it.Path.Study, &it.Path.Series, &it.SOPInstanceUID, &it.Size, &sum, &it.Revision,
 					&it.AsReceived, &st, &it.TargetUID, &copied, &code, &it.Detail)
 				copy(it.SHA256[:], sum)
 				it.State, it.Code, it.Copied = tenant.TransferItemState(st), tenant.JobFailureCode(code), copied.T
@@ -361,8 +361,8 @@ func (k Sending) RecordTransferItem(ctx context.Context, r tenant.TransferRecord
 		var state string
 		var size int64
 		p := r.Key.Path
-		found, err := tx.QueryRow(ctx, `SELECT state, size FROM transfer_items WHERE job_id = ? AND subject_label = ? AND session_label = ?
-			AND scan_label = ? AND sop_instance_uid = ?`+k.D.Lock, []any{r.JobID, p.Subject, p.Session, p.Scan, r.Key.SOPInstanceUID}, &state, &size)
+		found, err := tx.QueryRow(ctx, `SELECT state, size FROM transfer_items WHERE job_id = ? AND patient_label = ? AND study_label = ?
+			AND series_label = ? AND sop_instance_uid = ?`+k.D.Lock, []any{r.JobID, p.Patient, p.Study, p.Series, r.Key.SOPInstanceUID}, &state, &size)
 		if err != nil {
 			return err
 		}
@@ -389,8 +389,8 @@ func (k Sending) RecordTransferItem(ctx context.Context, r tenant.TransferRecord
 		if !ok {
 			return tenant.Precondition("an item " + state + " does not move to " + string(r.State))
 		}
-		key := []any{r.JobID, p.Subject, p.Session, p.Scan, r.Key.SOPInstanceUID}
-		where := ` WHERE job_id = ? AND subject_label = ? AND session_label = ? AND scan_label = ? AND sop_instance_uid = ?`
+		key := []any{r.JobID, p.Patient, p.Study, p.Series, r.Key.SOPInstanceUID}
+		where := ` WHERE job_id = ? AND patient_label = ? AND study_label = ? AND series_label = ? AND sop_instance_uid = ?`
 		switch {
 		case r.State == tenant.TransferItemCopied:
 			_, err = tx.Exec(ctx, `UPDATE transfer_items SET state = ?, target_uid = ?, copied_at = ?`+where,
@@ -414,9 +414,9 @@ func (k Sending) RecordTransferItem(ctx context.Context, r tenant.TransferRecord
 				WHERE id = ?`, size, r.JobID); err != nil {
 				return err
 			}
-			if _, err := tx.Exec(ctx, `INSERT INTO job_failures (job_id, subject_label, session_label, scan_label, sop_instance_uid, scan_id,
+			if _, err := tx.Exec(ctx, `INSERT INTO job_failures (job_id, patient_label, study_label, series_label, sop_instance_uid, series_id,
 				warning, code, peer_status, sop_class_uid, transfer_syntax_uid, detail, at) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, '', '', ?, ?)
-				ON CONFLICT DO NOTHING`, r.JobID, p.Subject, p.Session, p.Scan, r.Key.SOPInstanceUID, k.D.Bool(false), string(r.Code),
+				ON CONFLICT DO NOTHING`, r.JobID, p.Patient, p.Study, p.Series, r.Key.SOPInstanceUID, k.D.Bool(false), string(r.Code),
 				r.PeerStatus, r.Detail, k.D.Time(r.Now)); err != nil {
 				return err
 			}
@@ -520,12 +520,12 @@ func (k Sending) FindTransferred(ctx context.Context, uids []string) (map[string
 	}
 	marks := strings.TrimSuffix(strings.Repeat("?, ", len(uids)), ", ")
 	err := k.Host.Read(ctx, "the instances cannot be looked up", func(tx SendingTx) error {
-		return tx.Query(ctx, `SELECT i.sop_instance_uid, i.sha256, s.subject_label, s.session_label, s.label FROM instances i
-			JOIN scans s ON s.id = i.scan_id WHERE i.sop_instance_uid IN (`+marks+`)`, args, func(row Row) error { // #nosec G202 -- only placeholders are joined; values are parameters.
+		return tx.Query(ctx, `SELECT i.sop_instance_uid, i.sha256, s.patient_label, s.study_label, s.label FROM instances i
+			JOIN series s ON s.id = i.series_id WHERE i.sop_instance_uid IN (`+marks+`)`, args, func(row Row) error { // #nosec G202 -- only placeholders are joined; values are parameters.
 			var uid string
 			var sum []byte
 			var f tenant.TransferFound
-			if err := row.Scan(&uid, &sum, &f.Path.Subject, &f.Path.Session, &f.Path.Scan); err != nil {
+			if err := row.Scan(&uid, &sum, &f.Path.Patient, &f.Path.Study, &f.Path.Series); err != nil {
 				return err
 			}
 			copy(f.SHA256[:], sum)
@@ -548,10 +548,10 @@ func (k Sending) RecordTransferProvenance(ctx context.Context, rows []tenant.Tra
 	}
 	return k.Host.Write(ctx, "the transfer's provenance cannot be recorded", func(tx SendingTx) error {
 		for _, r := range rows {
-			if _, err := tx.Exec(ctx, `INSERT INTO transfer_provenance (sop_instance_uid, source_tenant_id, subject_label, session_label, scan_label,
+			if _, err := tx.Exec(ctx, `INSERT INTO transfer_provenance (sop_instance_uid, source_tenant_id, patient_label, study_label, series_label,
 				revision, job_id, recorded) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 				ON CONFLICT (sop_instance_uid) DO NOTHING`,
-				r.SOPInstanceUID, r.SourceTenantID, r.Path.Subject, r.Path.Session, r.Path.Scan, r.Revision, r.JobID, k.D.Time(r.Recorded)); err != nil {
+				r.SOPInstanceUID, r.SourceTenantID, r.Path.Patient, r.Path.Study, r.Path.Series, r.Revision, r.JobID, k.D.Time(r.Recorded)); err != nil {
 				return err
 			}
 		}
@@ -560,13 +560,13 @@ func (k Sending) RecordTransferProvenance(ctx context.Context, rows []tenant.Tra
 }
 
 // provenanceColumns are a provenance row's columns.
-const provenanceColumns = `sop_instance_uid, source_tenant_id, subject_label, session_label, scan_label, revision, job_id, recorded`
+const provenanceColumns = `sop_instance_uid, source_tenant_id, patient_label, study_label, series_label, revision, job_id, recorded`
 
 // scanProvenance reads one row of provenanceColumns.
 func scanProvenance(row Row) (tenant.TransferProvenance, error) {
 	var p tenant.TransferProvenance
 	var at DBTime
-	err := row.Scan(&p.SOPInstanceUID, &p.SourceTenantID, &p.Path.Subject, &p.Path.Session, &p.Path.Scan, &p.Revision, &p.JobID, &at)
+	err := row.Scan(&p.SOPInstanceUID, &p.SourceTenantID, &p.Path.Patient, &p.Path.Study, &p.Path.Series, &p.Revision, &p.JobID, &at)
 	p.Recorded = at.T
 	return p, err
 }

@@ -18,25 +18,25 @@ var (
 // opID is an operation id: a ULID in lowercase.
 const opID = "01jd5x7k2m3n4p5q6r7s8t9v0w"
 
-func scanOf() Scan {
-	return Scan{Subject: "SUB-001", Session: "20240131", Scan: "3-1.2.4", StudyUID: "1.2", SeriesUID: "1.2.4"}
+func seriesOf() Series {
+	return Series{Patient: "SUB-001", Study: "20240131", Series: "3-1.2.4", StudyUID: "1.2", SeriesUID: "1.2.4"}
 }
 
-// otherScan is a second scan of scanOf's session.
-func otherScan() Scan {
-	s := scanOf()
-	s.Scan, s.SeriesUID = "4-1.2.5", "1.2.5"
+// otherSeries is a second series of seriesOf's study.
+func otherSeries() Series {
+	s := seriesOf()
+	s.Series, s.SeriesUID = "4-1.2.5", "1.2.5"
 	return s
 }
 
-// otherSession is a scan of another session of scanOf's subject.
-func otherSession() Scan {
-	return Scan{Subject: "SUB-001", Session: "20250201", Scan: "2-1.3.2", StudyUID: "1.3", SeriesUID: "1.3.2"}
+// otherStudy is a series of another study of seriesOf's patient.
+func otherStudy() Series {
+	return Series{Patient: "SUB-001", Study: "20250201", Series: "2-1.3.2", StudyUID: "1.3", SeriesUID: "1.3.2"}
 }
 
 func deleteRec() Correction {
-	return Correction{Format: Format, ID: opID, Kind: KindDelete, Level: LevelScan, State: StatePrepared, ReasonSHA256: ReasonDigest("consent withdrawn"),
-		Created: t0, Scans: []Scan{scanOf()}}
+	return Correction{Format: Format, ID: opID, Kind: KindDelete, Level: LevelSeries, State: StatePrepared, ReasonSHA256: ReasonDigest("consent withdrawn"),
+		Created: t0, Series: []Series{seriesOf()}}
 }
 
 func published(c Correction, s State) Correction {
@@ -51,12 +51,12 @@ func published(c Correction, s State) Correction {
 func TestCorrectionRoundTrip(t *testing.T) {
 	instDel := deleteRec()
 	instDel.Level, instDel.Instances = LevelInstance, []string{"1.2.5.1", "1.2.5.2"}
-	sessionDel := deleteRec()
-	sessionDel.Level, sessionDel.Scans = LevelSession, []Scan{scanOf(), otherScan()}
-	subjectDel := deleteRec()
-	subjectDel.Level, subjectDel.Scans = LevelSubject, []Scan{scanOf(), otherScan(), otherSession()}
+	studyDel := deleteRec()
+	studyDel.Level, studyDel.Series = LevelStudy, []Series{seriesOf(), otherSeries()}
+	patientDel := deleteRec()
+	patientDel.Level, patientDel.Series = LevelPatient, []Series{seriesOf(), otherSeries(), otherStudy()}
 	relabel := deleteRec()
-	relabel.Kind, relabel.Level, relabel.Relabel = KindRelabel, "", &Relabel{Level: LevelSubject, From: "SUB-001", To: "SUB-002"}
+	relabel.Kind, relabel.Level, relabel.Relabel = KindRelabel, "", &Relabel{Level: LevelPatient, From: "SUB-001", To: "SUB-002"}
 	replace := deleteRec()
 	replace.Kind, replace.Level, replace.Replace = KindReplace, "", &Replacement{SOPInstanceUID: "1.2.5.1", OldRevision: 1, NewRevision: 2, OldSHA256: sumA, NewSHA256: sumB}
 	purge := &Purge{Removed: 3, Hidden: 1, Retained: 2, Unknown: 0, RetainUntil: t0.Add(30 * 24 * time.Hour)}
@@ -69,7 +69,7 @@ func TestCorrectionRoundTrip(t *testing.T) {
 	repair := deleteRec()
 	repair.Kind, repair.Level, repair.Replace = KindReplace, "", &Replacement{SOPInstanceUID: "1.2.5.1", OldRevision: 1, NewRevision: 2, OldSHA256: sumA, NewSHA256: sumA}
 	for name, c := range map[string]Correction{
-		"prepared delete": deleteRec(), "instance delete": instDel, "session delete": sessionDel, "subject delete": subjectDel,
+		"prepared delete": deleteRec(), "instance delete": instDel, "study delete": studyDel, "patient delete": patientDel,
 		"relabel": relabel, "replace": replace, "repair": repair,
 		"committed": published(deleteRec(), StateCommitted), "undone": published(deleteRec(), StateUndone),
 		"abandoned":       func() Correction { c := deleteRec(); c.State = StateAbandoned; return c }(),
@@ -111,17 +111,17 @@ func TestCorrectionRefuses(t *testing.T) {
 	}
 	rel := func(f func(*Correction)) Correction {
 		c := deleteRec()
-		c.Kind, c.Level, c.Relabel = KindRelabel, "", &Relabel{Level: LevelScan, From: "3-1.2.4", To: "b"}
+		c.Kind, c.Level, c.Relabel = KindRelabel, "", &Relabel{Level: LevelSeries, From: "3-1.2.4", To: "b"}
 		f(&c)
 		return c
 	}
-	two := func(level string, s Scan) Correction {
+	two := func(level string, s Series) Correction {
 		c := deleteRec()
-		c.Level, c.Scans = level, append(c.Scans, s)
+		c.Level, c.Series = level, append(c.Series, s)
 		return c
 	}
-	set := func(s Scan, f func(*Scan)) Scan { f(&s); return s }
-	two2 := func() []Scan { return []Scan{scanOf(), otherSession()} }
+	set := func(s Series, f func(*Series)) Series { f(&s); return s }
+	two2 := func() []Series { return []Series{seriesOf(), otherStudy()} }
 	if _, err := encode(rel(func(*Correction) {})); err != nil {
 		t.Fatalf("the relabel the cases change is refused: %v", err)
 	}
@@ -136,15 +136,15 @@ func TestCorrectionRefuses(t *testing.T) {
 		"no level":           mut(func(c *Correction) { c.Level = "" }),
 		"level tenant":       mut(func(c *Correction) { c.Level = "tenant" }),
 		"instance level":     mut(func(c *Correction) { c.Level = LevelInstance }),
-		"instances scan":     mut(func(c *Correction) { c.Instances = []string{"1.2.5.1"} }),
-		"scan level two":     two(LevelScan, otherScan()),
-		"session level two":  two(LevelSession, otherSession()),
-		"subject level two":  two(LevelSubject, Scan{Subject: "SUB-002", Session: "s", Scan: "c", StudyUID: "1.4", SeriesUID: "1.4.1"}),
-		"study uid":          mut(func(c *Correction) { c.Scans[0].StudyUID = "" }),
-		"session two study":  two(LevelSession, set(otherScan(), func(s *Scan) { s.StudyUID = "1.9" })),
-		"study two sessions": two(LevelSubject, set(otherSession(), func(s *Scan) { s.StudyUID = "1.2" })),
-		"series twice":       two(LevelSession, set(otherScan(), func(s *Scan) { s.SeriesUID = "1.2.4" })),
-		"scan label twice":   two(LevelSession, set(otherScan(), func(s *Scan) { s.Scan = "3-1.2.4" })),
+		"instances series":   mut(func(c *Correction) { c.Instances = []string{"1.2.5.1"} }),
+		"series level two":   two(LevelSeries, otherSeries()),
+		"study level two":    two(LevelStudy, otherStudy()),
+		"patient level two":  two(LevelPatient, Series{Patient: "SUB-002", Study: "s", Series: "c", StudyUID: "1.4", SeriesUID: "1.4.1"}),
+		"study uid":          mut(func(c *Correction) { c.Series[0].StudyUID = "" }),
+		"study two study":    two(LevelStudy, set(otherSeries(), func(s *Series) { s.StudyUID = "1.9" })),
+		"study two studies":  two(LevelPatient, set(otherStudy(), func(s *Series) { s.StudyUID = "1.2" })),
+		"series twice":       two(LevelStudy, set(otherSeries(), func(s *Series) { s.SeriesUID = "1.2.4" })),
+		"series label twice": two(LevelStudy, set(otherSeries(), func(s *Series) { s.Series = "3-1.2.4" })),
 		"kind":               mut(func(c *Correction) { c.Kind = "purge" }),
 		"state":              mut(func(c *Correction) { c.State = "done" }),
 		"undone relabel":     rel(func(c *Correction) { *c = published(*c, StateUndone) }),
@@ -155,15 +155,15 @@ func TestCorrectionRefuses(t *testing.T) {
 		"committed no time":  mut(func(c *Correction) { c.State = StateCommitted }),
 		"purge before":       mut(func(c *Correction) { *c = published(*c, StateCommitted); c.PurgeAfter = c.CommittedAt.Add(-1) }),
 		"committed early":    mut(func(c *Correction) { *c = published(*c, StateCommitted); c.CommittedAt = t0.Add(-time.Second) }),
-		"no scans":           mut(func(c *Correction) { c.Scans = nil }),
-		"scan label":         mut(func(c *Correction) { c.Scans[0].Scan = "../x" }),
-		"series uid":         mut(func(c *Correction) { c.Scans[0].SeriesUID = "1.02" }),
-		"delete relabel":     mut(func(c *Correction) { c.Relabel = &Relabel{Level: "scan", From: "3-1.2.4", To: "b"} }),
+		"no series":          mut(func(c *Correction) { c.Series = nil }),
+		"series label":       mut(func(c *Correction) { c.Series[0].Series = "../x" }),
+		"series uid":         mut(func(c *Correction) { c.Series[0].SeriesUID = "1.02" }),
+		"delete relabel":     mut(func(c *Correction) { c.Relabel = &Relabel{Level: "series", From: "3-1.2.4", To: "b"} }),
 		"instance order":     mut(func(c *Correction) { c.Level, c.Instances = LevelInstance, []string{"1.3", "1.2"} }),
 		"instance twice":     mut(func(c *Correction) { c.Level, c.Instances = LevelInstance, []string{"1.2", "1.2"} }),
 		"instance uid":       mut(func(c *Correction) { c.Level, c.Instances = LevelInstance, []string{"x"} }),
-		"instances scans": mut(func(c *Correction) {
-			c.Level, c.Instances, c.Scans = LevelInstance, []string{"1.2"}, append(c.Scans, otherScan())
+		"instances of two series": mut(func(c *Correction) {
+			c.Level, c.Instances, c.Series = LevelInstance, []string{"1.2"}, append(c.Series, otherSeries())
 		}),
 		"relabel missing":    mut(func(c *Correction) { c.Kind, c.Level = KindRelabel, "" }),
 		"relabel level":      rel(func(c *Correction) { c.Relabel.Level = "tenant" }),
@@ -171,10 +171,10 @@ func TestCorrectionRefuses(t *testing.T) {
 		"relabel label":      rel(func(c *Correction) { c.Relabel.To = "a/b" }),
 		"relabel instances":  rel(func(c *Correction) { c.Instances = []string{"1.2"} }),
 		"relabel from":       rel(func(c *Correction) { c.Relabel.From = "a" }),
-		"relabel from level": rel(func(c *Correction) { c.Relabel.Level, c.Relabel.From = LevelSession, "3-1.2.4" }),
-		"relabel two scans":  rel(func(c *Correction) { c.Scans = append(c.Scans, otherScan()) }),
-		"relabel two sess":   rel(func(c *Correction) { c.Relabel.Level, c.Relabel.From, c.Scans = LevelSession, "20240131", two2() }),
-		"relabel with level": rel(func(c *Correction) { c.Level = LevelScan }),
+		"relabel from level": rel(func(c *Correction) { c.Relabel.Level, c.Relabel.From = LevelStudy, "3-1.2.4" }),
+		"relabel two series": rel(func(c *Correction) { c.Series = append(c.Series, otherSeries()) }),
+		"relabel two sess":   rel(func(c *Correction) { c.Relabel.Level, c.Relabel.From, c.Series = LevelStudy, "20240131", two2() }),
+		"relabel with level": rel(func(c *Correction) { c.Level = LevelSeries }),
 		"replace level":      repl(func(c *Correction) { c.Level = LevelInstance }),
 		"replace missing":    mut(func(c *Correction) { c.Kind = KindReplace }),
 		"replace same":       repl(func(c *Correction) { c.Replace.NewRevision = 1 }),
@@ -182,7 +182,7 @@ func TestCorrectionRefuses(t *testing.T) {
 		"replace rev max":    repl(func(c *Correction) { c.Replace.OldRevision, c.Replace.NewRevision = 1000000, 1000001 }),
 		"replace sum":        repl(func(c *Correction) { c.Replace.OldSHA256 = "zz" }),
 		"replace uid":        repl(func(c *Correction) { c.Replace.SOPInstanceUID = "" }),
-		"replace scans":      repl(func(c *Correction) { c.Scans = append(c.Scans, scanOf()) }),
+		"replace series":     repl(func(c *Correction) { c.Series = append(c.Series, seriesOf()) }),
 		"purged no purge":    mut(func(c *Correction) { *c = published(*c, StatePurged) }),
 		"purge prepared":     mut(func(c *Correction) { c.Purge = &Purge{} }),
 		"purge negative":     mut(func(c *Correction) { *c = published(*c, StatePurging); c.Purge = &Purge{Hidden: -1} }),
@@ -214,7 +214,7 @@ func TestDecodeRefuses(t *testing.T) {
 		"offset":    strings.Replace(string(good), "123456Z", "123456+01:00", 1),
 		"number id": strings.Replace(string(good), `"id":"`+opID+`"`, `"id":1`, 1),
 		"other id":  strings.Replace(string(good), `"id":"`+opID+`"`, `"id":"op-0001"`, 1),
-		"no level":  strings.Replace(string(good), `"level":"scan",`, ``, 1),
+		"no level":  strings.Replace(string(good), `"level":"series",`, ``, 1),
 		"no study":  strings.Replace(string(good), `"study_uid":"1.2",`, ``, 1),
 	} {
 		if c, err := decodeRec(strings.NewReader(in)); err == nil {

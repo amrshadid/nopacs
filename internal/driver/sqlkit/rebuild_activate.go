@@ -39,11 +39,11 @@ const closeHistorySQL = `UPDATE event_marks SET pruned_through = (SELECT max(id)
 func (k Rebuild) endRebuildIn(ctx context.Context, tx SendingTx, r rebuildRow, st tenant.RebuildProgress, more map[string]int64,
 	now time.Time) (tenant.Job, error) {
 	c := tenant.JobCounts{Instances: st.Instances + st.LeftOut, Bytes: st.Bytes + st.LeftOutBytes, InstancesSent: st.Instances,
-		BytesSent: st.Bytes, InstancesRefused: st.LeftOut, BytesRefused: st.LeftOutBytes, Scans: st.Scans, ScansDone: st.Scans, Listed: true}
+		BytesSent: st.Bytes, InstancesRefused: st.LeftOut, BytesRefused: st.LeftOutBytes, Series: st.Series, SeriesDone: st.Series, Listed: true}
 	state, reason := tenant.EndState(c)
-	if _, err := tx.Exec(ctx, `UPDATE jobs SET state = ?, ended = ?, reason = ?, state_at = ?, ended_at = ?, listed = ?, scans = ?,
-		scans_done = ?, instances = ?, bytes = ?, sent = ?, sent_bytes = ?, refused = ?, refused_bytes = ? WHERE id = ?`,
-		string(state), k.D.Bool(true), reason, k.D.Time(now), k.D.Time(now), k.D.Bool(true), c.Scans, c.ScansDone, c.Instances, c.Bytes,
+	if _, err := tx.Exec(ctx, `UPDATE jobs SET state = ?, ended = ?, reason = ?, state_at = ?, ended_at = ?, listed = ?, series = ?,
+		series_done = ?, instances = ?, bytes = ?, sent = ?, sent_bytes = ?, refused = ?, refused_bytes = ? WHERE id = ?`,
+		string(state), k.D.Bool(true), reason, k.D.Time(now), k.D.Time(now), k.D.Bool(true), c.Series, c.SeriesDone, c.Instances, c.Bytes,
 		c.InstancesSent, c.BytesSent, c.InstancesRefused, c.BytesRefused, r.job.job.ID); err != nil {
 		return tenant.Job{}, err
 	}
@@ -179,13 +179,13 @@ func (k Rebuild) ActivateCatalog(ctx context.Context, fence tenant.WorkFence, no
 			return tenant.Precondition("the build of the shadow is not complete")
 		}
 		sp := k.Shadow.Prefix(scratch)
-		if err := k.checkJobScans(ctx, tx, sp); err != nil {
+		if err := k.checkJobSeries(ctx, tx, sp); err != nil {
 			return err
 		}
 		if err := k.copyShadow(ctx, tx, sp); err != nil {
 			return err
 		}
-		// The scans' search rows are made again from what the build read, so
+		// The series' search rows are made again from what the build read, so
 		// they are the rows an archive made.
 		if err := k.copyShadowSearch(ctx, tx, sp); err != nil {
 			return err
@@ -197,18 +197,18 @@ func (k Rebuild) ActivateCatalog(ctx context.Context, fence tenant.WorkFence, no
 			return err
 		}
 		// A replica's state is not the catalog's, but it names the
-		// catalog's scans: it is made to agree with the new catalog in the
+		// catalog's series: it is made to agree with the new catalog in the
 		// same transaction (tenant.Replication, "Rebuilds and restores").
 		if err := k.ResyncReplicas(ctx, tx, now); err != nil {
 			return err
 		}
 		// The rows kept by Series Instance UID beside the catalog (a
-		// metadata file's digest, a scan's reads) go with a scan the new
+		// metadata file's digest, a series' reads) go with a series the new
 		// catalog does not hold.
-		if err := DropGoneScanRowsInTx(ctx, tx); err != nil {
+		if err := DropGoneSeriesRowsInTx(ctx, tx); err != nil {
 			return err
 		}
-		// So are the retention rows, keyed by Study Instance UID: a session
+		// So are the retention rows, keyed by Study Instance UID: a study
 		// the new catalog shows with no row gets one (tenant.Retention).
 		if err := k.ResyncRetention(ctx, tx, now); err != nil {
 			return err
@@ -237,22 +237,22 @@ func (k Rebuild) ActivateCatalog(ctx context.Context, fence tenant.WorkFence, no
 	return out, err
 }
 
-// jobScanTables are the tables that name a scan of a job by the scan's
+// jobSeriesTables are the tables that name a series of a job by the series'
 // integer id: what a send job lists, resends and owes, and the failures a
 // retry sends again.
-var jobScanTables = []string{"job_scans", "job_resends", "job_owed", "job_failures"}
+var jobSeriesTables = []string{"job_series", "job_resends", "job_owed", "job_failures"}
 
-// checkJobScans refuses the activation while a job not ended names, by
-// integer id, a scan of the catalog in use that the shadow of prefix sp
+// checkJobSeries refuses the activation while a job not ended names, by
+// integer id, a series of the catalog in use that the shadow of prefix sp
 // does not hold, or holds with other values: that job would send by the
 // id what the catalog no longer says, or, were the id given to another
-// scan, another scan's files. The refusal ends the rebuild (it holds
+// series, another series' files. The refusal ends the rebuild (it holds
 // tenant.ErrRebuildRefused): the operator lets those jobs end, or cancels
 // them, and runs the rebuild again.
-func (k Rebuild) checkJobScans(ctx context.Context, tx SendingTx, sp string) error {
+func (k Rebuild) checkJobSeries(ctx context.Context, tx SendingTx, sp string) error {
 	var c catalogTable
 	for _, t := range catalogTables {
-		if t.name == "scans" {
+		if t.name == "series" {
 			c = t
 		}
 	}
@@ -260,19 +260,19 @@ func (k Rebuild) checkJobScans(ctx context.Context, tx SendingTx, sp string) err
 	if err != nil {
 		return err
 	}
-	named := make([]string, len(jobScanTables))
-	args := make([]any, len(jobScanTables))
-	for i, t := range jobScanTables {
-		named[i] = "SELECT n.scan_id FROM " + t + " AS n JOIN jobs AS j ON j.id = n.job_id WHERE j.ended = ?"
+	named := make([]string, len(jobSeriesTables))
+	args := make([]any, len(jobSeriesTables))
+	for i, t := range jobSeriesTables {
+		named[i] = "SELECT n.series_id FROM " + t + " AS n JOIN jobs AS j ON j.id = n.job_id WHERE j.ended = ?"
 		args[i] = k.D.Bool(false)
 	}
-	busy, err := exists(ctx, tx, `SELECT 1 FROM scans AS l WHERE l.id IN (`+strings.Join(named, " UNION ")+`)
-		AND NOT EXISTS (SELECT 1 FROM `+sp+`scans AS s WHERE s.series_uid = l.series_uid AND `+c.same(sp, "l", cols)+`)`, args...)
+	busy, err := exists(ctx, tx, `SELECT 1 FROM series AS l WHERE l.id IN (`+strings.Join(named, " UNION ")+`)
+		AND NOT EXISTS (SELECT 1 FROM `+sp+`series AS s WHERE s.series_uid = l.series_uid AND `+c.same(sp, "l", cols)+`)`, args...)
 	if err != nil {
 		return err
 	}
 	if busy {
-		return tenant.RebuildRefused("a job not ended names a scan the rebuilt catalog removes or changes; let it end, or cancel it, and rebuild again")
+		return tenant.RebuildRefused("a job not ended names a series the rebuilt catalog removes or changes; let it end, or cancel it, and rebuild again")
 	}
 	return nil
 }
@@ -285,12 +285,12 @@ func (k Rebuild) checkJobScans(ctx context.Context, tx SendingTx, sp string) err
 // the name the shadow's reference points at.
 //
 // A row both catalogs name keeps its integer id because other tables name
-// subjects, sessions and scans by id and are not rebuilt (a job's scans,
+// patients, studies and series by id and are not rebuilt (a job's series,
 // its resends and failures; a correction's hidden rows): kept, the id
-// still names the same subject, session or scan. A row added takes an id
+// still names the same patient, study or series. A row added takes an id
 // the database makes, never one a removed row had: a Postgres identity
-// never gives an id twice, and SQLite's tables of subjects, sessions and
-// scans are AUTOINCREMENT, whose ids only grow (sqlite.org/autoinc.html),
+// never gives an id twice, and SQLite's tables of patients, studies and
+// series are AUTOINCREMENT, whose ids only grow (sqlite.org/autoinc.html),
 // so an id a job or a correction still holds never comes to name another
 // row.
 //
@@ -338,9 +338,9 @@ func (k Rebuild) copyShadow(ctx context.Context, tx SendingTx, sp string) error 
 		}
 		if c.merged {
 			own := c.match(sp, c.name)
-			if c.name != "subjects" {
-				// What names a subject is its folded label, so a subject
-				// both catalogs name keeps it; a session or a scan is named
+			if c.name != "patients" {
+				// What names a patient is its folded label, so a patient
+				// both catalogs name keeps it; a study or a series is named
 				// by its UID, and may change label or parent.
 				if err := moveChanged(ctx, tx, sp, c, cols); err != nil {
 					return err
@@ -365,7 +365,7 @@ func (k Rebuild) copyShadow(ctx context.Context, tx SendingTx, sp string) error 
 
 // moveChanged gives each row of the merged table c that the shadow names
 // with other values a folded label of its own (movedPrefix and its id):
-// every unique index of labels of sessions and scans holds the folded
+// every unique index of labels of studies and series holds the folded
 // label, so no two rows meet while their final values are written.
 func moveChanged(ctx context.Context, tx SendingTx, sp string, c catalogTable, cols []string) error {
 	_, err := tx.Exec(ctx, "UPDATE "+c.name+" SET folded = ? || CAST(id AS TEXT) WHERE EXISTS (SELECT 1 FROM "+sp+c.name+" AS s WHERE "+

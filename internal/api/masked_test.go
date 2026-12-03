@@ -313,7 +313,7 @@ func TestMaskedKeyReadsRecordsWithoutOriginals(t *testing.T) {
 func TestAsReceivedDataIsRefusedToAMaskedKey(t *testing.T) {
 	f := newPlaceFixture(t)
 	a := receiveArchive(t, f, [][]byte{corpusFile(t, "ct5n-2062.dcm")})
-	path := a.scans(t)[0]
+	path := a.seriesList(t)[0]
 	in := a.held(t, path)[0]
 	if !in.Profile.IsZero() {
 		t.Fatal("the instance was de-identified; the test needs one archived as received")
@@ -337,12 +337,12 @@ func TestAsReceivedDataIsRefusedToAMaskedKey(t *testing.T) {
 		}
 	}
 	rpcs := map[string]func(clients) outcome{
-		"scan metadata": func(c clients) outcome { return call(c.metadata.GetScanMetadata, scanRequest(path)) },
+		"series metadata": func(c clients) outcome { return call(c.metadata.GetSeriesMetadata, seriesRequest(path)) },
 		"instance metadata": func(c clients) outcome {
 			return call(c.metadata.GetInstanceMetadata, instanceRequest(path, in.SOPInstanceUID))
 		},
 		"read files": func(c clients) outcome {
-			return readFilesAll(c, &v1.ReadFilesRequest{Tenant: "lab1", SubjectLabel: path.Subject})
+			return readFilesAll(c, &v1.ReadFilesRequest{Tenant: "lab1", PatientLabel: path.Patient})
 		},
 	}
 	for name, rpc := range rpcs {
@@ -352,20 +352,20 @@ func TestAsReceivedDataIsRefusedToAMaskedKey(t *testing.T) {
 		}
 	}
 	s := serveWeb(t, f.env)
-	sess, err := a.p.CatalogSession(ctx, path.Subject, path.Session)
+	sess, err := a.p.CatalogStudy(ctx, path.Patient, path.Study)
 	if err != nil {
 		t.Fatal(err)
 	}
-	sc, err := a.p.CatalogScan(ctx, path)
+	sc, err := a.p.CatalogSeries(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	series := "studies/" + sess.StudyUID + "/series/" + sc.SeriesUID
+	seriesUID := "studies/" + sess.StudyUID + "/series/" + sc.SeriesUID
 	for _, p := range []string{
 		downloadPath(path, in.SOPInstanceUID),
-		webPath(series + "/metadata"),
-		webPath(series + "/instances"),
-		webPath(series + "/instances/" + in.SOPInstanceUID),
+		webPath(seriesUID + "/metadata"),
+		webPath(seriesUID + "/instances"),
+		webPath(seriesUID + "/instances/" + in.SOPInstanceUID),
 		webPath("studies/" + sess.StudyUID),
 	} {
 		got := s.get(t, http.MethodGet, p, masked, "Accept", "*/*")
@@ -447,15 +447,15 @@ func TestHeldFileTrialIsNoOracle(t *testing.T) {
 }
 
 // TestMaskedKeyReadsReceptionsWithoutUIDs guards the receptions a masked
-// key reads: their Study Instance UID and their scans' Series Instance
+// key reads: their Study Instance UID and their series' Series Instance
 // UIDs are the ones received, original values, and are answered empty to
 // it in a listing and a reception's own answer, the rest as it is; a plain
 // reader is answered them.
 func TestMaskedKeyReadsReceptionsWithoutUIDs(t *testing.T) {
 	f := newPlaceFixture(t)
 	a := receiveArchive(t, f, [][]byte{corpusFile(t, "ct5n-2062.dcm")})
-	path := a.scans(t)[0]
-	sess, err := a.p.CatalogSession(ctx, path.Subject, path.Session)
+	path := a.seriesList(t)[0]
+	sess, err := a.p.CatalogStudy(ctx, path.Patient, path.Study)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -471,8 +471,8 @@ func TestMaskedKeyReadsReceptionsWithoutUIDs(t *testing.T) {
 		t.Fatalf("the plain reader's receptions: %v", plain)
 	}
 	plainGot := get(f.lab1Reader, plain[0].GetId())
-	if len(plainGot.GetScans()) != 1 || plainGot.GetScans()[0].GetSeriesInstanceUid() == "" {
-		t.Fatalf("the plain reader's reception has no scan with its UID: %v", plainGot)
+	if len(plainGot.GetSeries()) != 1 || plainGot.GetSeries()[0].GetSeriesInstanceUid() == "" {
+		t.Fatalf("the plain reader's reception has no series with its UID: %v", plainGot)
 	}
 	listed := list(masked)
 	got := get(masked, plain[0].GetId())
@@ -480,12 +480,12 @@ func TestMaskedKeyReadsReceptionsWithoutUIDs(t *testing.T) {
 		if r.GetStudyInstanceUid() != "" {
 			t.Errorf("%s, masked: the Study Instance UID %q", name, r.GetStudyInstanceUid())
 		}
-		if r.GetId() != plain[0].GetId() || r.GetSubjectLabel() != path.Subject || r.GetCounts().GetFilesArchived() != 1 {
+		if r.GetId() != plain[0].GetId() || r.GetPatientLabel() != path.Patient || r.GetCounts().GetFilesArchived() != 1 {
 			t.Errorf("%s, masked, lost what is not an original: %v", name, r)
 		}
 	}
-	if len(got.GetScans()) != 1 || got.GetScans()[0].GetSeriesInstanceUid() != "" || got.GetScans()[0].GetLabel() != path.Scan {
-		t.Errorf("the masked key's scans: %v", got.GetScans())
+	if len(got.GetSeries()) != 1 || got.GetSeries()[0].GetSeriesInstanceUid() != "" || got.GetSeries()[0].GetLabel() != path.Series {
+		t.Errorf("the masked key's series: %v", got.GetSeries())
 	}
 	if s := surface(outcome{res: got}); strings.Contains(s, sess.StudyUID) {
 		t.Errorf("the masked key's reception holds the study's UID: %s", s)
@@ -505,7 +505,7 @@ func TestMaskedKeyChoosesNoDestination(t *testing.T) {
 	masked, _ := f.maskedKey(f.onTenant("lab1", master.RoleAdmin))
 	mask := func(paths ...string) *fieldmaskpb.FieldMask { return &fieldmaskpb.FieldMask{Paths: paths} }
 	calls := map[string]func(clients) outcome{
-		"a send job": createJob(target("pacs", d.session.GetSubjectLabel())),
+		"a send job": createJob(target("pacs", d.study.GetPatientLabel())),
 		"a replica attached": func(c clients) outcome {
 			return call(c.replicas.AttachReplica, &v1.AttachReplicaRequest{Tenant: "lab1", Replica: "elsewhere", Primary: "mri"})
 		},

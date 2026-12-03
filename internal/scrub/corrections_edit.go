@@ -12,26 +12,26 @@ import (
 
 // An edit gives every instance of its target a new revision as a replace
 // gives one: before its publish it puts each new revision and rewrites
-// each scan's manifest and metadata to name them, and it keeps every
+// each series' manifest and metadata to name them, and it keeps every
 // superseded revision until its purge. Undone, it keeps its new revisions
-// until its sweep removes them. What it does to a scan is expected as a
+// until its sweep removes them. What it does to a series is expected as a
 // replace's is.
 
-// covers reports whether a correction's target holds the scan at p.
+// covers reports whether a correction's target holds the series at p.
 func covers(t tenant.CorrectionTarget, p label.Path) bool {
-	return t.Subject == p.Subject && (t.Session == "" || t.Session == p.Session) && (t.Scan == "" || t.Scan == p.Scan)
+	return t.Patient == p.Patient && (t.Study == "" || t.Study == p.Study) && (t.Series == "" || t.Series == p.Series)
 }
 
 // expectEdit adds to e what an edit not yet purged, or undone and not yet
-// swept, makes expected of the scan: each of its instances' new revision
+// swept, makes expected of the series: each of its instances' new revision
 // key and the superseded revision's, and, while it is prepared, each new
 // revision's line, which the manifest and metadata name before the publish
 // gives the catalog its row. Its new revisions' sizes and checksums are
 // known only from its publish, so a prepared edit's line is expected by
 // its key. An undone edit's superseded revisions are current again: only
 // its new ones are expected.
-func (s *scanCheck) expectEdit(e *scanExpect, c tenant.Correction) error {
-	if !covers(c.Target, s.scan.Path) {
+func (s *seriesCheck) expectEdit(e *seriesExpect, c tenant.Correction) error {
+	if !covers(c.Target, s.series.Path) {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(s.u.ctx, opTimeout)
@@ -42,10 +42,10 @@ func (s *scanCheck) expectEdit(e *scanExpect, c tenant.Correction) error {
 	}
 	for _, in := range full.Edits {
 		// By labels only, as a replace's: a replica holds the same keys.
-		if in.Path != s.scan.Path {
+		if in.Path != s.series.Path {
 			continue
 		}
-		key, err := layout.RevisionKey(s.scan.Path, in.UID, in.NewRevision)
+		key, err := layout.RevisionKey(s.series.Path, in.UID, in.NewRevision)
 		if err != nil {
 			continue // a revision no key names: nothing it can explain
 		}
@@ -74,7 +74,7 @@ func nextAgrees(n manifest.File, key string, length, size int64, sum string) boo
 }
 
 // editRecordKeys adds to keys the old and new revision keys of the
-// instances of the scan at p that a pending edit's record names, for a
+// instances of the series at p that a pending edit's record names, for a
 // record whose correction has no row: they are objects nothing else names
 // that the edit keeps.
 func editRecordKeys(keys map[string]bool, r record.Correction, p label.Path) {
@@ -82,8 +82,8 @@ func editRecordKeys(keys map[string]bool, r record.Correction, p label.Path) {
 		return
 	}
 	in := map[string]bool{}
-	for _, sc := range r.Scans {
-		if pathOfScan(sc) == p {
+	for _, sc := range r.Series {
+		if pathOfSeries(sc) == p {
 			in[sc.SeriesUID] = true
 		}
 	}

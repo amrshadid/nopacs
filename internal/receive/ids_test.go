@@ -15,14 +15,14 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// TestSidecarsNameTheCatalogsIDs guards the ids a scan's metadata names
+// TestSidecarsNameTheCatalogsIDs guards the ids a series' metadata names
 // when two receptions of one study, each with a series of its own, both
-// read a catalog without the study's session and write their metadata
-// before either commits: each gave the session an id of its own, the first
-// commit makes the session with its id, and the second commit is refused
+// read a catalog without the Study Instance UID's study and write their metadata
+// before either commits: each gave the study an id of its own, the first
+// commit makes the study with its id, and the second commit is refused
 // (tenant.ErrCatalogIDsMoved), reads the catalog again and writes its
-// metadata again with the session's and subject's ids the catalog holds.
-// So every scan's metadata names the ids its catalog rows have, which a
+// metadata again with the study's and patient's ids the catalog holds.
+// So every series' metadata names the ids its catalog rows have, which a
 // rebuild from the storage gives them again.
 func TestSidecarsNameTheCatalogsIDs(t *testing.T) {
 	first, second := make(chan struct{}), make(chan struct{})
@@ -62,8 +62,8 @@ func TestSidecarsNameTheCatalogsIDs(t *testing.T) {
 	wait("the second reception to reach its commit", second)
 	freeFirst()
 	e.waitReal("the first commit", time.Second, func() bool {
-		scans, _ := e.store.ListScans(e.ctx, tenant.ScanFilter{Order: tenant.OrderNewest}, master.Page{Limit: 10})
-		return len(scans.Items) == 1
+		seriesList, _ := e.store.ListSeries(e.ctx, tenant.SeriesFilter{Order: tenant.OrderNewest}, master.Page{Limit: 10})
+		return len(seriesList.Items) == 1
 	})
 	freeSecond()
 	for _, r := range e.settle(2) {
@@ -74,23 +74,23 @@ func TestSidecarsNameTheCatalogsIDs(t *testing.T) {
 	if hits.Load() < 3 {
 		t.Errorf("the commits were tried %d times; the second, refused for its ids, is tried again", hits.Load())
 	}
-	scans, err := e.store.ListScans(e.ctx, tenant.ScanFilter{Order: tenant.OrderNewest}, master.Page{Limit: 10})
-	if err != nil || len(scans.Items) != 2 {
-		t.Fatalf("the catalog holds %v, %v; want the study's two scans", scans.Items, err)
+	seriesList, err := e.store.ListSeries(e.ctx, tenant.SeriesFilter{Order: tenant.OrderNewest}, master.Page{Limit: 10})
+	if err != nil || len(seriesList.Items) != 2 {
+		t.Fatalf("the catalog holds %v, %v; want the study's two series", seriesList.Items, err)
 	}
-	if scans.Items[0].SessionID != scans.Items[1].SessionID || scans.Items[0].SubjectID != scans.Items[1].SubjectID {
-		t.Fatalf("the two scans of one session name the sessions %s and %s", scans.Items[0].SessionID, scans.Items[1].SessionID)
+	if seriesList.Items[0].StudyID != seriesList.Items[1].StudyID || seriesList.Items[0].PatientID != seriesList.Items[1].PatientID {
+		t.Fatalf("the two series of one study name the studies %s and %s", seriesList.Items[0].StudyID, seriesList.Items[1].StudyID)
 	}
-	for _, sc := range scans.Items {
-		p := label.Path{Subject: sc.SubjectLabel, Session: sc.SessionLabel, Scan: sc.Label}
+	for _, sc := range seriesList.Items {
+		p := label.Path{Patient: sc.PatientLabel, Study: sc.StudyLabel, Series: sc.Label}
 		got := headerIDs(t, e.storeOf("main"), p)
-		if want := (tenant.CatalogIDs{Subject: sc.SubjectID, Session: sc.SessionID, Scan: sc.ID}); got != want {
+		if want := (tenant.CatalogIDs{Patient: sc.PatientID, Study: sc.StudyID, Series: sc.ID}); got != want {
 			t.Errorf("the metadata of %v names the ids %+v, the catalog gives %+v", p, got, want)
 		}
 	}
 }
 
-// headerIDs reads the ids the metadata of the scan at p names.
+// headerIDs reads the ids the metadata of the series at p names.
 func headerIDs(t *testing.T, st blob.Store, p label.Path) tenant.CatalogIDs {
 	t.Helper()
 	key, err := layout.MetadataKey(p)
@@ -106,8 +106,8 @@ func headerIDs(t *testing.T, st blob.Store, p label.Path) tenant.CatalogIDs {
 	if _, _, err := r.Next(); err != nil {
 		t.Fatal(err)
 	}
-	if r.Scan() == nil {
-		t.Fatalf("the metadata of %s has no version 3 header", strings.Join([]string{p.Subject, p.Session, p.Scan}, "/"))
+	if r.Series() == nil {
+		t.Fatalf("the metadata of %s has no version 3 header", strings.Join([]string{p.Patient, p.Study, p.Series}, "/"))
 	}
-	return r.Scan().IDs.Tenant()
+	return r.Series().IDs.Tenant()
 }

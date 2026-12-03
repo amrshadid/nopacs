@@ -36,7 +36,7 @@ func buildNopacs(t *testing.T) string {
 }
 
 // mcpFake serves a fake over TLS whose caller is key k00000000001, masked
-// or not, with the reader role on lab1 and one scan, and returns the
+// or not, with the reader role on lab1 and one series, and returns the
 // environment that reaches it.
 func mcpFake(t *testing.T, masked bool) []string {
 	t.Helper()
@@ -47,10 +47,10 @@ func mcpFake(t *testing.T, masked bool) []string {
 	fake.SetCallerMasked(masked)
 	fake.AddTenant(&v1.Tenant{Name: "lab1", DatabaseType: v1.DatabaseType_DATABASE_TYPE_SQLITE, State: v1.TenantState_TENANT_STATE_READY})
 	fake.AddGrant("k00000000001", &v1.Scope{Kind: &v1.Scope_Tenant{Tenant: "lab1"}}, v1.Role_ROLE_READER)
-	fake.AddSubject("lab1", &v1.Subject{Label: "sub-01", SessionCount: 1})
-	fake.AddScan("lab1", &v1.Scan{SubjectLabel: "sub-01", SessionLabel: "ses-01", Label: "3", Modality: "MR", SeriesDescription: "t1 mprage"},
+	fake.AddPatient("lab1", &v1.Patient{Label: "pat-01", StudyCount: 1})
+	fake.AddSeries("lab1", &v1.Series{PatientLabel: "pat-01", StudyLabel: "stu-01", Label: "3", Modality: "MR", SeriesDescription: "t1 mprage"},
 		&fakeserver.Instance{ID: "i1", JSON: `{"00080060":{"vr":"CS","Value":["MR"]},"0008103E":{"vr":"LO","Value":["t1 mprage"]}}`})
-	fake.SetSearchRows(nil, nil, []*v1.Scan{{SubjectLabel: "sub-01", SessionLabel: "ses-01", Label: "3", Modality: "MR"}})
+	fake.SetSearchRows(nil, nil, []*v1.Series{{PatientLabel: "pat-01", StudyLabel: "stu-01", Label: "3", Modality: "MR"}})
 	addr := fake.ServeTLS(t)
 	ca := filepath.Join(t.TempDir(), "ca.pem")
 	if err := os.WriteFile(ca, fake.CertPEM(), 0o600); err != nil {
@@ -128,17 +128,17 @@ func TestMCPOverStdio(t *testing.T) {
 	if n := len(exchange(`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`)["result"].(map[string]any)["tools"].([]any)); n != 28 {
 		t.Errorf("%d tools, want 28 (13 that read, 14 that run commands, command_help)", n)
 	}
-	if s := text(exchange(`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_subjects","arguments":{"tenant":"lab1"}}}`)); !strings.Contains(s, `"label":"sub-01"`) {
-		t.Errorf("list_subjects: %s", s)
+	if s := text(exchange(`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_patients","arguments":{"tenant":"lab1"}}}`)); !strings.Contains(s, `"label":"pat-01"`) {
+		t.Errorf("list_patients: %s", s)
 	}
 	if s := text(exchange(`{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"search","arguments":{"tenant":"lab1","condition":"Modality == \"MR\""}}}`)); !strings.Contains(s, `"modality":"MR"`) {
 		t.Errorf("search: %s", s)
 	}
-	if s := text(exchange(`{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"scan_metadata","arguments":{"tenant":"lab1","subject":"sub-01","session":"ses-01","scan":"3","attributes":["SeriesDescription"]}}}`)); !strings.Contains(s, `"0008103E"`) || strings.Contains(s, `"00080060"`) {
-		t.Errorf("scan_metadata: %s", s)
+	if s := text(exchange(`{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"series_metadata","arguments":{"tenant":"lab1","patient":"pat-01","study":"stu-01","series":"3","attributes":["SeriesDescription"]}}}`)); !strings.Contains(s, `"0008103E"`) || strings.Contains(s, `"00080060"`) {
+		t.Errorf("series_metadata: %s", s)
 	}
-	refused := exchange(`{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"list_scans","arguments":{"tenant":"other"}}}`)
-	if s := text(refused); refused["result"].(map[string]any)["isError"] != true || !strings.Contains(s, "list scans: ") {
+	refused := exchange(`{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"list_series","arguments":{"tenant":"other"}}}`)
+	if s := text(refused); refused["result"].(map[string]any)["isError"] != true || !strings.Contains(s, "list series: ") {
 		t.Errorf("a refused call: %v", refused)
 	}
 	read := exchange(`{"jsonrpc":"2.0","id":7,"method":"resources/read","params":{"uri":"nopacs://guide/conditions"}}`)

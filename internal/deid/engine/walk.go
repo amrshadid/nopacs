@@ -31,14 +31,14 @@ type run struct {
 	received map[uint32]string
 	ops      []op
 	count    int
-	// shift is the subject's date shift in days, 0 until a date needs it.
+	// shift is the patient's date shift in days, 0 until a date needs it.
 	shift int
-	// subject is Reception.Subject: the subject a job over an archive
+	// patient is Reception.Patient: the patient a job over an archive
 	// gives, keying the shift in place of the Patient ID; empty for a
 	// reception.
-	subject string
-	// identity is the file's subject identity's key
-	// (naming.SubjectIdentity.Key), read as received, when hasIdentity:
+	patient string
+	// identity is the file's patient identity's key
+	// (naming.PatientIdentity.Key), read as received, when hasIdentity:
 	// what the date shift and the keyed hash of the Patient ID are taken
 	// over.
 	identity    string
@@ -585,18 +585,18 @@ func changesValue(a Action, vr, value string) bool {
 	return true
 }
 
-// shiftDays returns the subject's date shift, working it out the first
+// shiftDays returns the patient's date shift, working it out the first
 // time a date needs it.
 func (r *run) shiftDays(path, rule string) (int, error) {
 	if r.shift > 0 {
 		return r.shift, nil
 	}
-	id, ok := r.subject, r.subject != ""
+	id, ok := r.patient, r.patient != ""
 	if !ok {
 		id, ok = r.identity, r.hasIdentity
 	}
 	if !ok || id == "" {
-		return 0, &Failure{Cause: CauseNoSubject, Path: path, Rule: rule}
+		return 0, &Failure{Cause: CauseNoPatient, Path: path, Rule: rule}
 	}
 	r.shift = ShiftDays(r.en.keys.Date, id, r.en.dec.DateShiftDays())
 	return r.shift, nil

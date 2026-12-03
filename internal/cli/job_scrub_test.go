@@ -47,7 +47,7 @@ func TestJobScrubAndRebuild(t *testing.T) {
 			t.Errorf("job show of a scrub: %s is %q, want %q:\n%s", label, got, want, show.stdout)
 		}
 	}
-	if got := field(show.stdout, "Progress"); !strings.HasSuffix(got, "10 of 10 instances answered (100%): 8 read good, 2 with a finding; 0 remaining; scans 1 of 2 done") {
+	if got := field(show.stdout, "Progress"); !strings.HasSuffix(got, "10 of 10 instances answered (100%): 8 read good, 2 with a finding; 0 remaining; series 1 of 2 done") {
 		t.Errorf("job show of a scrub words its progress as a send's: %q", got)
 	}
 	if !strings.Contains(show.stdout, "finding  damaged") || !strings.Contains(show.stdout, "cleared") {
@@ -131,14 +131,14 @@ func TestJobFindings(t *testing.T) {
 	at := timestamppb.New(fixedNow)
 	objectKey := "tenants/lab1/1.2.826.0.1.3680043.8.498.99/obj"
 	r.fake.AddScrubFinding("lab1", &v1.ScrubFinding{Id: "fnd_1", Kind: v1.ScrubFindingKind_SCRUB_FINDING_KIND_DAMAGED, Storage: "main", Key: objectKey,
-		SubjectLabel: "sub-1", SessionLabel: "ses-1", ScanLabel: "scan-1", InstanceId: "i-1", ExpectedSize: proto.Int64(100), FoundSize: proto.Int64(100),
+		PatientLabel: "pat-1", StudyLabel: "stu-1", SeriesLabel: "ser-1", InstanceId: "i-1", ExpectedSize: proto.Int64(100), FoundSize: proto.Int64(100),
 		ExpectedSha256: strings.Repeat("a", 64), FoundSha256: strings.Repeat("b", 64), Job: "job_1", FindTime: at})
 	r.fake.AddScrubFinding("lab1", &v1.ScrubFinding{Id: "fnd_2", Kind: v1.ScrubFindingKind_SCRUB_FINDING_KIND_ORPHAN, Storage: "cold", Key: objectKey + "2", Job: "job_1", FindTime: at})
 	r.fake.AddScrubFinding("lab1", &v1.ScrubFinding{Id: "fnd_3", Kind: v1.ScrubFindingKind_SCRUB_FINDING_KIND_MANIFEST_DAMAGED, Storage: "main", Key: objectKey + "3",
-		SubjectLabel: "sub-2", SessionLabel: "ses-1", ScanLabel: "scan-9", Job: "job_1", FindTime: at, ClearTime: at, ClearJob: "job_2"})
+		PatientLabel: "pat-2", StudyLabel: "stu-1", SeriesLabel: "ser-9", Job: "job_1", FindTime: at, ClearTime: at, ClearJob: "job_2"})
 
 	all := r.run("job", "findings", "lab1")
-	if all.code != 0 || !strings.Contains(all.stdout, "fnd_1") || !strings.Contains(all.stdout, "damaged") || !strings.Contains(all.stdout, "sub-1/ses-1/scan-1") ||
+	if all.code != 0 || !strings.Contains(all.stdout, "fnd_1") || !strings.Contains(all.stdout, "damaged") || !strings.Contains(all.stdout, "pat-1/stu-1/ser-1") ||
 		!strings.Contains(all.stdout, "orphan") || strings.Contains(all.stdout, "fnd_3") || strings.Contains(all.stdout, "1.2.826") ||
 		!strings.Contains(all.stdout, "ID") || !strings.Contains(all.stdout, "holds") {
 		t.Errorf("job findings:\n%s", all.stdout)
@@ -158,7 +158,7 @@ func TestJobFindings(t *testing.T) {
 	}
 
 	show := r.run("job", "finding", "lab1", "fnd_1")
-	for label, want := range map[string]string{"Kind": "damaged", "State": "holds", "Storage": "main", "Scan": "sub-1/ses-1/scan-1",
+	for label, want := range map[string]string{"Kind": "damaged", "State": "holds", "Storage": "main", "Series": "pat-1/stu-1/ser-1",
 		"Expected size": "100 bytes", "Expected SHA-256": strings.Repeat("a", 64), "Found SHA-256": strings.Repeat("b", 64), "Found by": "job_1", "Cleared": "-"} {
 		if got := field(show.stdout, label); show.code != 0 || got != want {
 			t.Errorf("job finding: %s is %q, want %q:\n%s", label, got, want, show.stdout)

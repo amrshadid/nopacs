@@ -46,7 +46,7 @@ func newReceiverTrialFlow(c *ctx, tenant string, rc *v1.Receiver) tea.Cmd {
 // newReceiverTrialForm asks which profile version to try. It starts on the
 // version the receiver already runs, so a person trying the next one moves the
 // choice or types its number; the server runs the version over the first
-// archived file of each scan of the receiver's newest sessions and stores
+// archived file of each series of the receiver's newest studies and stores
 // nothing but the record of the trial.
 func newReceiverTrialForm(c *ctx, tenant string, rc *v1.Receiver, set choiceSet) screen {
 	current := rc.GetProfile().GetName()
@@ -60,7 +60,7 @@ func newReceiverTrialForm(c *ctx, tenant string, rc *v1.Receiver, set choiceSet)
 		base:    base{c.newID()},
 		heading: "Try a profile on " + clean(rc.GetName()),
 		intro: []string{
-			"The version is run over the first archived file of each scan of the receiver's newest sessions, as a re-run's preview runs it. Nothing changes, and no value of any file is shown.",
+			"The version is run over the first archived file of each series of the receiver's newest studies, as a re-run's preview runs it. Nothing changes, and no value of any file is shown.",
 			"The server records the trial: the receiver may then be pointed at the version without a force reason only when no file of the trial would be held.",
 		},
 		fields: []formField{
@@ -122,7 +122,7 @@ var receiverTrialPanels = func(c *ctx, ref any) []panelSpec {
 		rowsPanel(c, "Trial", []pair{
 			{"Profile", r.GetProfile() + "@" + strconv.Itoa(int(r.GetProfileVersion()))},
 			{"Tried", whenText(c, r.GetTried())},
-			{"Sessions read", num(r.GetSessions())},
+			{"Studies read", num(r.GetStudies())},
 			{"Files read", num(r.GetFiles())},
 			{"Would change", num(r.GetChanged())},
 			{"Would hold", num(r.GetHeld())},

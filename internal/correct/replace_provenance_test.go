@@ -24,7 +24,7 @@ func provenanceDoc(rules ...*v1.PixelRule) *v1.ProfileDocument {
 	remove := &v1.ProfileAction{Kind: &v1.ProfileAction_Remove{Remove: &v1.RemoveAction{}}}
 	var named []*v1.ProfileRule
 	for i, k := range []string{"ContentLabel", "ScanOptions", "Manufacturer", "ManufacturerModelName"} {
-		named = append(named, &v1.ProfileRule{Name: []string{"content-label", "scan-options", "maker", "model"}[i], Selector: &v1.ProfileSelector{Kind: &v1.ProfileSelector_Keyword{Keyword: k}}, Action: remove})
+		named = append(named, &v1.ProfileRule{Name: []string{"content-label", "series-options", "maker", "model"}[i], Selector: &v1.ProfileSelector{Kind: &v1.ProfileSelector_Keyword{Keyword: k}}, Action: remove})
 	}
 	return &v1.ProfileDocument{Bases: []string{profile.AnnexE("basic")}, Rules: named, PixelRules: rules}
 }
@@ -63,7 +63,7 @@ func (r *rig) deidPipeline() *receive.Pipeline {
 	p, err := receive.New(receive.Config{Tenant: "lab", Store: r.p, Hasher: hasher, Clock: r.clock,
 		OpenStorage:  func(context.Context, string) (blob.Store, error) { return r.storage, nil },
 		IncomingRoot: filepath.Join(r.dataDir, "incoming"), Workers: 2, Lease: 30 * time.Second, PollInterval: time.Second,
-		BatchInterval: time.Second, RetryInterval: 5 * time.Second, ScanLocks: &r.scanLocks,
+		BatchInterval: time.Second, RetryInterval: 5 * time.Second, SeriesLocks: &r.seriesLocks,
 		DeidKeys: func(context.Context) (engine.Keys, error) { return keys, nil },
 		Check:    func(n int64) receive.Checker { return check.New(check.Options{MaxFileBytes: n}) }})
 	if err != nil {
@@ -79,7 +79,7 @@ func (r *rig) deidPipeline() *receive.Pipeline {
 // to be held as a different file of an archived instance, and replaces
 // the instance with it as a person would; it returns the instance's row
 // after the replace.
-func (r *rig) replaceFrom(t *testing.T, p *receive.Pipeline, receiver string, body []byte) tenant.ScanInstance {
+func (r *rig) replaceFrom(t *testing.T, p *receive.Pipeline, receiver string, body []byte) tenant.SeriesInstance {
 	t.Helper()
 	if out := p.Accept(r.ctx, receive.Arrival{Receiver: receiver, Body: bytes.NewReader(body),
 		Caller: tenant.Caller{CallingAETitle: "SITE", Address: "192.0.2.8:40000"}}); out.Status != receive.Received {
@@ -145,7 +145,7 @@ func TestAReplaceGivesTheRowItsNewRevisionsProvenance(t *testing.T) {
 	r.accept(p, "jpeg_3frame_nobot.dcm")
 	r.waitEnded()
 	_ = p.Stop(context.Background())
-	first := r.held(pathOf(r.scans()[0]))[0]
+	first := r.held(pathOf(r.seriesList()[0]))[0]
 	if first.Profile != one || first.PixelRiskAccepted {
 		t.Fatalf("revision 1 records %v, risk %v", first.Profile, first.PixelRiskAccepted)
 	}
@@ -180,7 +180,7 @@ func TestAReplaceFromAnAsReceivedReceiverIsRefused(t *testing.T) {
 	r.accept(p, "MR_small.dcm")
 	r.waitEnded()
 	_ = p.Stop(context.Background())
-	path := pathOf(r.scans()[0])
+	path := pathOf(r.seriesList()[0])
 	first := r.held(path)[0]
 	if first.Profile != ref {
 		t.Fatalf("revision 1 records %v", first.Profile)

@@ -17,7 +17,7 @@ import (
 const pythonCatalogEnv = "NOPACS_CHECK_CATALOG_PYTHON"
 
 // TestCatalogEqualsPydicom guards that what the catalog answers for an
-// archive made by reception (its subjects, sessions and scans, with study
+// archive made by reception (its patients, studies and series, with study
 // dates, modalities, series descriptions and numbers, instance counts and
 // bytes, and the lists in the study date and series description orders and
 // by modality) equals what pydicom reads of the files that were received.
@@ -51,33 +51,33 @@ func TestCatalogEqualsPydicom(t *testing.T) {
 		paths = append(paths, name)
 	}
 	out := map[string]any{"files": paths}
-	var subjects, sessions, scans []map[string]any
-	for _, s := range d.subjects {
-		subjects = append(subjects, map[string]any{"label": s.GetLabel(), "session_count": s.GetSessionCount(), "instance_count": s.GetInstanceCount(), "size_bytes": s.GetSizeBytes()})
+	var patients, studies, seriesList []map[string]any
+	for _, s := range d.patients {
+		patients = append(patients, map[string]any{"label": s.GetLabel(), "study_count": s.GetStudyCount(), "instance_count": s.GetInstanceCount(), "size_bytes": s.GetSizeBytes()})
 	}
-	for _, s := range d.sessions {
-		sessions = append(sessions, map[string]any{"subject_label": s.GetSubjectLabel(), "label": s.GetLabel(), "study_instance_uid": s.GetStudyInstanceUid(),
-			"study_date": s.GetStudyDate(), "modalities": s.GetModalities(), "scan_count": s.GetScanCount(), "instance_count": s.GetInstanceCount(), "size_bytes": s.GetSizeBytes()})
+	for _, s := range d.studies {
+		studies = append(studies, map[string]any{"patient_label": s.GetPatientLabel(), "label": s.GetLabel(), "study_instance_uid": s.GetStudyInstanceUid(),
+			"study_date": s.GetStudyDate(), "modalities": s.GetModalities(), "series_count": s.GetSeriesCount(), "instance_count": s.GetInstanceCount(), "size_bytes": s.GetSizeBytes()})
 	}
-	for _, s := range d.scans {
-		m := map[string]any{"subject_label": s.GetSubjectLabel(), "session_label": s.GetSessionLabel(), "label": s.GetLabel(), "series_instance_uid": s.GetSeriesInstanceUid(),
+	for _, s := range d.seriesList {
+		m := map[string]any{"patient_label": s.GetPatientLabel(), "study_label": s.GetStudyLabel(), "label": s.GetLabel(), "series_instance_uid": s.GetSeriesInstanceUid(),
 			"modality": s.GetModality(), "series_description": s.GetSeriesDescription(), "instance_count": s.GetInstanceCount(), "size_bytes": s.GetSizeBytes()}
 		if s.SeriesNumber != nil {
 			m["series_number"] = s.GetSeriesNumber()
 		}
-		scans = append(scans, m)
+		seriesList = append(seriesList, m)
 	}
-	out["subjects"], out["sessions"], out["scans"] = subjects, sessions, scans
+	out["patients"], out["studies"], out["series"] = patients, studies, seriesList
 	// The orders and filters, read through the service by pages of one row.
-	studyOrder, _ := pageAll(t, "study date order", &v1.ListSessionsRequest{Tenant: "lab1", Order: v1.CatalogOrder_CATALOG_ORDER_STUDY_DATE}, d.cat.ListSessions,
-		func(r *v1.ListSessionsRequest, n int32, tok string) { r.PageSize, r.PageToken = n, tok },
-		func(s *v1.ListSessionsResponse) ([]*v1.Session, string, *int64) {
-			return s.GetSessions(), s.GetNextPageToken(), s.TotalCount
+	studyOrder, _ := pageAll(t, "study date order", &v1.ListStudiesRequest{Tenant: "lab1", Order: v1.CatalogOrder_CATALOG_ORDER_STUDY_DATE}, d.cat.ListStudies,
+		func(r *v1.ListStudiesRequest, n int32, tok string) { r.PageSize, r.PageToken = n, tok },
+		func(s *v1.ListStudiesResponse) ([]*v1.Study, string, *int64) {
+			return s.GetStudies(), s.GetNextPageToken(), s.TotalCount
 		})
-	seriesOrder, _ := pageAll(t, "series description order", &v1.ListScansRequest{Tenant: "lab1", Order: v1.CatalogOrder_CATALOG_ORDER_SERIES_DESCRIPTION}, d.cat.ListScans,
-		func(r *v1.ListScansRequest, n int32, tok string) { r.PageSize, r.PageToken = n, tok },
-		func(s *v1.ListScansResponse) ([]*v1.Scan, string, *int64) {
-			return s.GetScans(), s.GetNextPageToken(), s.TotalCount
+	seriesOrder, _ := pageAll(t, "series description order", &v1.ListSeriesRequest{Tenant: "lab1", Order: v1.CatalogOrder_CATALOG_ORDER_SERIES_DESCRIPTION}, d.cat.ListSeries,
+		func(r *v1.ListSeriesRequest, n int32, tok string) { r.PageSize, r.PageToken = n, tok },
+		func(s *v1.ListSeriesResponse) ([]*v1.Series, string, *int64) {
+			return s.GetSeries(), s.GetNextPageToken(), s.TotalCount
 		})
 	var byDate, bySeries []string
 	for _, s := range studyOrder {
@@ -86,29 +86,29 @@ func TestCatalogEqualsPydicom(t *testing.T) {
 	for _, s := range seriesOrder {
 		bySeries = append(bySeries, s.GetSeriesInstanceUid())
 	}
-	out["sessions_by_study_date"], out["scans_by_series_description"] = byDate, bySeries
-	sessionsBy, scansBy := map[string][]string{}, map[string][]string{}
+	out["studies_by_study_date"], out["series_by_series_description"] = byDate, bySeries
+	studiesBy, seriesBy := map[string][]string{}, map[string][]string{}
 	for _, m := range []string{"MR", "CT", "SEG", "US"} {
-		ss, _ := pageAll(t, "sessions of "+m, &v1.ListSessionsRequest{Tenant: "lab1", Modality: m}, d.cat.ListSessions,
-			func(r *v1.ListSessionsRequest, n int32, tok string) { r.PageSize, r.PageToken = n, tok },
-			func(s *v1.ListSessionsResponse) ([]*v1.Session, string, *int64) {
-				return s.GetSessions(), s.GetNextPageToken(), s.TotalCount
+		ss, _ := pageAll(t, "studies of "+m, &v1.ListStudiesRequest{Tenant: "lab1", Modality: m}, d.cat.ListStudies,
+			func(r *v1.ListStudiesRequest, n int32, tok string) { r.PageSize, r.PageToken = n, tok },
+			func(s *v1.ListStudiesResponse) ([]*v1.Study, string, *int64) {
+				return s.GetStudies(), s.GetNextPageToken(), s.TotalCount
 			})
-		sessionsBy[m] = []string{}
+		studiesBy[m] = []string{}
 		for _, s := range ss {
-			sessionsBy[m] = append(sessionsBy[m], s.GetStudyInstanceUid())
+			studiesBy[m] = append(studiesBy[m], s.GetStudyInstanceUid())
 		}
-		sc, _ := pageAll(t, "scans of "+m, &v1.ListScansRequest{Tenant: "lab1", Modality: m}, d.cat.ListScans,
-			func(r *v1.ListScansRequest, n int32, tok string) { r.PageSize, r.PageToken = n, tok },
-			func(s *v1.ListScansResponse) ([]*v1.Scan, string, *int64) {
-				return s.GetScans(), s.GetNextPageToken(), s.TotalCount
+		sc, _ := pageAll(t, "series of "+m, &v1.ListSeriesRequest{Tenant: "lab1", Modality: m}, d.cat.ListSeries,
+			func(r *v1.ListSeriesRequest, n int32, tok string) { r.PageSize, r.PageToken = n, tok },
+			func(s *v1.ListSeriesResponse) ([]*v1.Series, string, *int64) {
+				return s.GetSeries(), s.GetNextPageToken(), s.TotalCount
 			})
-		scansBy[m] = []string{}
+		seriesBy[m] = []string{}
 		for _, s := range sc {
-			scansBy[m] = append(scansBy[m], s.GetSeriesInstanceUid())
+			seriesBy[m] = append(seriesBy[m], s.GetSeriesInstanceUid())
 		}
 	}
-	out["sessions_by_modality"], out["scans_by_modality"] = sessionsBy, scansBy
+	out["studies_by_modality"], out["series_by_modality"] = studiesBy, seriesBy
 	manifest := filepath.Join(work, "answers.json")
 	b, err := json.Marshal(out)
 	if err != nil {

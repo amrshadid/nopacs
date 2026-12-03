@@ -40,7 +40,7 @@ func TestWriteForOutsideCheck(t *testing.T) {
 	}
 	var objects []object
 	for i, n := range []int{0, 1, 1000, DefaultPartSize - 1, DefaultPartSize, DefaultPartSize + 1, 2 * DefaultPartSize, 3*DefaultPartSize + 12345, 40 << 20} {
-		key := "data/sub-" + hex.EncodeToString([]byte{byte(i)}) + "/ses-1/scan.2/obj-" + hex.EncodeToString([]byte{byte(i)}) + ".dcm"
+		key := "data/pat-" + hex.EncodeToString([]byte{byte(i)}) + "/stu-1/series.2/obj-" + hex.EncodeToString([]byte{byte(i)}) + ".dcm"
 		data := blobtest.PatternBytes(uint64(i), n)
 		w, err := s.Put(context.Background(), key, bytes.NewReader(data))
 		if err != nil {

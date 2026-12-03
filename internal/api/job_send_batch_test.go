@@ -23,16 +23,16 @@ import (
 func TestCreateJobSendBatch(t *testing.T) {
 	d := newJobData(t)
 	f := d.f
-	s0 := d.scan
-	sub, ses, scan := s0.GetSubjectLabel(), s0.GetSessionLabel(), s0.GetLabel()
+	s0 := d.series
+	sub, ses, series := s0.GetPatientLabel(), s0.GetStudyLabel(), s0.GetLabel()
 	masked, _ := f.maskedKey(f.onTenant("lab1", master.RoleOperator))
 	batch := func(b *v1.SendBatchJob, requestID string) func(clients) outcome {
 		return func(c clients) outcome {
 			return call(c.jobs.CreateJob, &v1.CreateJobRequest{Tenant: "lab1", IdempotencyKey: requestID, Kind: &v1.CreateJobRequest_SendBatch{SendBatch: b}})
 		}
 	}
-	targets := []*v1.SendTarget{{SubjectLabel: sub}, {SubjectLabel: sub, SessionLabel: ses}, {SubjectLabel: sub, SessionLabel: ses, ScanLabel: scan},
-		{SubjectLabel: sub, SessionLabel: ses}}
+	targets := []*v1.SendTarget{{PatientLabel: sub}, {PatientLabel: sub, StudyLabel: ses}, {PatientLabel: sub, StudyLabel: ses, SeriesLabel: series},
+		{PatientLabel: sub, StudyLabel: ses}}
 	var first []string
 	ids := func(o outcome) []string {
 		var out []string
@@ -47,20 +47,20 @@ func TestCreateJobSendBatch(t *testing.T) {
 		{name: "targets and a query", as: d.operator, call: batch(&v1.SendBatchJob{Sender: "pacs", Targets: targets, Query: `Modality == "MR"`}, ""),
 			code: connect.CodeInvalidArgument, msg: "send_batch.query"},
 		{name: "neither", as: d.operator, call: batch(&v1.SendBatchJob{Sender: "pacs"}, ""), code: connect.CodeInvalidArgument, msg: "send_batch.targets"},
-		{name: "a level without a query", as: d.operator, call: batch(&v1.SendBatchJob{Sender: "pacs", Targets: targets, Level: "session"}, ""),
+		{name: "a level without a query", as: d.operator, call: batch(&v1.SendBatchJob{Sender: "pacs", Targets: targets, Level: "study"}, ""),
 			code: connect.CodeInvalidArgument, msg: "send_batch.level"},
-		{name: "a target not held", as: d.operator, call: batch(&v1.SendBatchJob{Sender: "pacs", Targets: []*v1.SendTarget{{SubjectLabel: sub}, {SubjectLabel: "nosuchsubject"}}}, ""),
+		{name: "a target not held", as: d.operator, call: batch(&v1.SendBatchJob{Sender: "pacs", Targets: []*v1.SendTarget{{PatientLabel: sub}, {PatientLabel: "nosuchsubject"}}}, ""),
 			code: connect.CodeNotFound, msg: "target 2"},
 		{name: "a search that matches nothing", as: d.operator, call: batch(&v1.SendBatchJob{Sender: "pacs", Query: `Modality == "XA"`}, ""),
 			code: connect.CodeNotFound, msg: "matches no row"},
 		{name: "targets", as: d.operator, call: batch(&v1.SendBatchJob{Sender: "pacs", Targets: targets}, "batch-1"),
 			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, details: map[string]string{"kind": "send_batch", "sender": "pacs", "source": "targets",
-				"jobs": "3", "targets": sub + "," + sub + "/" + ses + "," + sub + "/" + ses + "/" + scan}},
+				"jobs": "3", "targets": sub + "," + sub + "/" + ses + "," + sub + "/" + ses + "/" + series}},
 			check: func(t *testing.T, o outcome) {
 				res := o.res.(*v1.CreateJobResponse)
 				first = ids(o)
 				base, ok := strings.CutSuffix(res.GetJob().GetId(), "-1")
-				if len(first) != 3 || !ok || first[1] != base+"-2" || first[2] != base+"-3" || res.GetJobs()[2].GetSend().GetScanLabel() != scan ||
+				if len(first) != 3 || !ok || first[1] != base+"-2" || first[2] != base+"-3" || res.GetJobs()[2].GetSend().GetSeriesLabel() != series ||
 					res.GetJobs()[1].GetState() != v1.JobState_JOB_STATE_QUEUED {
 					t.Errorf("a batch of three targets made %v", res.GetJobs())
 				}
@@ -73,8 +73,8 @@ func TestCreateJobSendBatch(t *testing.T) {
 			}},
 		{name: "another batch under the same key", as: d.operator, call: batch(&v1.SendBatchJob{Sender: "spare", Targets: targets[:1]}, "batch-1"),
 			code: connect.CodeFailedPrecondition, msg: "IDEMPOTENCY_KEY_REUSED"},
-		{name: "a search", as: d.operator, call: batch(&v1.SendBatchJob{Sender: "pacs", Query: `has scan (Modality == "MR")`, Level: "session"}, ""),
-			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, details: map[string]string{"source": "search", "level": "session", "fields": "Modality",
+		{name: "a search", as: d.operator, call: batch(&v1.SendBatchJob{Sender: "pacs", Query: `has series (Modality == "MR")`, Level: "study"}, ""),
+			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, details: map[string]string{"source": "search", "level": "study", "fields": "Modality",
 				"jobs": "1", "targets": sub + "/" + ses}},
 			check: func(t *testing.T, o outcome) {
 				es := entriesOf(f.tenantLog("lab1"), o.requestID)
@@ -102,7 +102,7 @@ func TestPauseSendJob(t *testing.T) {
 	d := newJobData(t)
 	f := d.f
 	masked, _ := f.maskedKey(f.onTenant("lab1", master.RoleOperator))
-	job := mustCall[*v1.CreateJobResponse](t, "CreateJob", createJob(target("spare", d.scan.GetSubjectLabel()))(f.as(d.operator))).GetJob().GetId()
+	job := mustCall[*v1.CreateJobResponse](t, "CreateJob", createJob(target("spare", d.series.GetPatientLabel()))(f.as(d.operator))).GetJob().GetId()
 	pause := func(c clients) outcome { return call(c.jobs.PauseJob, &v1.PauseJobRequest{Tenant: "lab1", Id: job}) }
 	resume := func(c clients) outcome { return call(c.jobs.ResumeJob, &v1.ResumeJobRequest{Tenant: "lab1", Id: job}) }
 	f.run(t, []tcase{

@@ -24,7 +24,7 @@ func batchToken(req *v1.DeleteBatchRequest) string {
 	var b strings.Builder
 	b.WriteString(req.GetReason())
 	for _, t := range req.GetTargets() {
-		b.WriteString("\x00" + t.GetSubjectLabel() + "/" + t.GetSessionLabel() + "/" + t.GetScanLabel())
+		b.WriteString("\x00" + t.GetPatientLabel() + "/" + t.GetStudyLabel() + "/" + t.GetSeriesLabel())
 	}
 	sum := sha256.Sum256([]byte(b.String()))
 	return "fake-batch." + hex.EncodeToString(sum[:8])
@@ -46,8 +46,8 @@ func (h correctionHandler) DeleteBatch(_ context.Context, req *v1.DeleteBatchReq
 	}
 	p := &v1.DeleteBatchPreview{Counts: &v1.CorrectionCounts{}, PurgeTime: timestamppb.New(s.now().Add(7 * 24 * 3600e9))}
 	for _, t := range req.GetTargets() {
-		if t.GetSubjectLabel() == "" || t.GetInstanceId() != "" {
-			return nil, fault.New(fault.Invalid, "targets: each names a subject, a session or a scan")
+		if t.GetPatientLabel() == "" || t.GetInstanceId() != "" {
+			return nil, fault.New(fault.Invalid, "targets: each names a patient, a study or a series")
 		}
 		item := &v1.DeleteBatchItem{Target: proto.Clone(t).(*v1.CorrectionTarget), Counts: &v1.CorrectionCounts{Instances: 1, Bytes: 1000},
 			Storages: []string{"main"}}
@@ -73,7 +73,7 @@ func (h correctionHandler) DeleteBatch(_ context.Context, req *v1.DeleteBatchReq
 	}
 	j := &v1.Job{Id: s.newJobID(req.GetTenant()), Kind: &v1.Job_DeleteBatch{DeleteBatch: &v1.DeleteBatchJob{Reason: req.GetReason(),
 		Targets: int64(len(req.GetTargets()))}}, State: v1.JobState_JOB_STATE_QUEUED,
-		Counts:     &v1.JobCounts{Scans: int64(len(req.GetTargets())), Instances: p.GetCounts().GetInstances(), Bytes: p.GetCounts().GetBytes(), Listed: true},
+		Counts:     &v1.JobCounts{Series: int64(len(req.GetTargets())), Instances: p.GetCounts().GetInstances(), Bytes: p.GetCounts().GetBytes(), Listed: true},
 		CreateTime: timestamppb.New(s.now()), StateTime: timestamppb.New(s.now())}
 	s.arch.jobs[key(req.GetTenant(), j.GetId())] = j
 	if s.corr.batches == nil {

@@ -35,7 +35,7 @@ func nameChange(v string) []*v1.EditChange {
 func testEdit(t *testing.T) {
 	c := newCorrectionArchive(t)
 	masked, _ := c.maskedKey(c.onTenant("lab1", master.RoleAdmin))
-	target := subjectTarget(c.subject)
+	target := patientTarget(c.patient)
 	preview := func(changes []*v1.EditChange, show bool) *v1.EditRequest {
 		return &v1.EditRequest{Target: target, Changes: changes, Reason: "name typed wrongly", ValidateOnly: true, ShowValues: show}
 	}
@@ -48,7 +48,7 @@ func testEdit(t *testing.T) {
 				details: map[string]string{access.DetailMasked: "true"}}},
 		{name: "no reason", as: c.lab1Admin, call: editCall(&v1.EditRequest{Target: target, Changes: nameChange("x"), ValidateOnly: true}),
 			code: connect.CodeInvalidArgument, msg: "reason", audit: &wantAudit{log: "lab1", outcome: master.OutcomeFailed, object: "-",
-				details: map[string]string{"target": c.subject, "validate_only": "true", "attributes": "0010,0010", "changes": "1"}}},
+				details: map[string]string{"target": c.patient, "validate_only": "true", "attributes": "0010,0010", "changes": "1"}}},
 		{name: "no change", as: c.lab1Admin, call: editCall(preview(nil, false)), code: connect.CodeInvalidArgument, msg: "changes"},
 		{name: "an attribute no dictionary knows", as: c.lab1Admin, call: editCall(preview([]*v1.EditChange{{Attribute: "NoSuchThing", Value: "x"}}, false)),
 			code: connect.CodeInvalidArgument, msg: "changes[0].attribute", audit: &wantAudit{log: "lab1", outcome: master.OutcomeFailed,
@@ -61,7 +61,7 @@ func testEdit(t *testing.T) {
 			code: connect.CodeInvalidArgument, msg: "confirm"},
 		{name: "a token with a preview", as: c.lab1Admin, call: editCall(&v1.EditRequest{Target: target, Changes: nameChange("x"), Reason: "r",
 			ValidateOnly: true, Confirm: "c1.1.x"}), code: connect.CodeInvalidArgument, msg: "confirm"},
-		{name: "a subject the tenant does not hold", as: c.lab1Admin, call: editCall(&v1.EditRequest{Target: subjectTarget("nobody"),
+		{name: "a patient the tenant does not hold", as: c.lab1Admin, call: editCall(&v1.EditRequest{Target: patientTarget("nobody"),
 			Changes: nameChange("x"), Reason: "r", ValidateOnly: true}), code: connect.CodeNotFound},
 		{name: "preview", as: c.lab1Admin, call: editCall(preview(nameChange("Anon^One"), false)),
 			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: "-", details: map[string]string{"validate_only": "true",
@@ -70,7 +70,7 @@ func testEdit(t *testing.T) {
 				p := o.res.(*v1.EditResponse).GetPreview()
 				confirm = p.GetConfirm()
 				ins := p.GetInstances()
-				if confirm == "" || len(confirm) > 128 || len(ins) != 1 || ins[0].GetSubjectLabel() != c.subject || ins[0].GetRevision() != 1 ||
+				if confirm == "" || len(confirm) > 128 || len(ins) != 1 || ins[0].GetPatientLabel() != c.patient || ins[0].GetRevision() != 1 ||
 					len(ins[0].GetAttributes()) != 1 || p.GetIssueTime() == nil {
 					t.Fatalf("the preview is %v", p)
 				}

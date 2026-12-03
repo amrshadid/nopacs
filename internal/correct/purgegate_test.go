@@ -85,30 +85,30 @@ func (g *pausingGate) pause() <-chan struct{} {
 	return resumed
 }
 
-// TestAnInstancePurgeHoldsTheGateBeforeTheScanLock guards the order in
+// TestAnInstancePurgeHoldsTheGateBeforeTheSeriesLock guards the order in
 // which an instance delete's purge takes the storage's write gate and the
-// scan's lock, the order a reception takes them in (the gate, then the
-// lock): a switch pauses the gate while the purge holds the scan's lock and
+// series' lock, the order a reception takes them in (the gate, then the
+// lock): a switch pauses the gate while the purge holds the series' lock and
 // a reception admitted before the pause waits for that lock. The purge goes
 // on without asking the paused gate again, ends purged, and the reception
 // takes the lock once the purge lets it go; nothing waits until the gate
 // refuses. A purge that took the lock first and asked the gate after would
 // wait at the paused gate for the reception, which waits for the purge,
 // until the gate refused the purge's removal.
-func TestAnInstancePurgeHoldsTheGateBeforeTheScanLock(t *testing.T) {
+func TestAnInstancePurgeHoldsTheGateBeforeTheSeriesLock(t *testing.T) {
 	r := newRig(t, false)
 	r.archive(studyFiles...)
 	const wait = 3 * time.Second
 	gate := &pausingGate{wait: wait}
 	var locks keyLocks
-	lockScan := func(storage, key string) func() { return locks.lock(storage + "\x00" + key) }
+	lockSeries := func(storage, key string) func() { return locks.lock(storage + "\x00" + key) }
 	e := r.engineWith(func(c *Config) {
 		c.Pause = gate
-		c.LockScan = lockScan
+		c.LockSeries = lockSeries
 	})
-	s := r.scanWith(3)
+	s := r.seriesWith(3)
 	in := r.held(pathOf(s))[0]
-	d, err := r.deleteNow(e, tenant.CorrectionTarget{Subject: s.SubjectLabel, Session: s.SessionLabel, Scan: s.Label, Instance: in.SOPInstanceUID})
+	d, err := r.deleteNow(e, tenant.CorrectionTarget{Patient: s.PatientLabel, Study: s.StudyLabel, Series: s.Label, Instance: in.SOPInstanceUID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,9 +117,9 @@ func TestAnInstancePurgeHoldsTheGateBeforeTheScanLock(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Asked before the purge's first removal, under the scan's lock: a
+	// Asked before the purge's first removal, under the series' lock: a
 	// reception is admitted by the gate, the switch pauses it, and the
-	// reception then asks for the scan's lock.
+	// reception then asks for the series' lock.
 	var once sync.Once
 	var resumed <-chan struct{}
 	received := make(chan time.Duration, 1)
@@ -134,7 +134,7 @@ func TestAnInstancePurgeHoldsTheGateBeforeTheScanLock(t *testing.T) {
 			go func() {
 				defer release()
 				start := time.Now()
-				unlock := lockScan("main", mk)
+				unlock := lockSeries("main", mk)
 				received <- time.Since(start)
 				unlock()
 			}()
@@ -153,10 +153,10 @@ func TestAnInstancePurgeHoldsTheGateBeforeTheScanLock(t *testing.T) {
 	select {
 	case waited := <-received:
 		if waited >= wait {
-			t.Fatalf("the reception waited %s for the scan's lock", waited)
+			t.Fatalf("the reception waited %s for the series' lock", waited)
 		}
 	case <-time.After(wait):
-		t.Fatal("the reception never took the scan's lock")
+		t.Fatal("the reception never took the series' lock")
 	}
 	select {
 	case <-resumed:

@@ -5,7 +5,7 @@
 | Product name | NoPACs: the server `nopacs-server` |
 | Product version | unreleased: the development line before the first release; a build says which it is with `nopacs-server version` (the version and the commit it was built from) |
 | Date of this statement | 2026-12-02 |
-| Document version | 1.1 |
+| Document version | 1.0 |
 
 [Documentation index](docs/README.md) · [Query/Retrieve](docs/use/query-retrieve.md) · [Storage commitment](docs/use/commitment.md) · [Worklist and MPPS](docs/use/worklist.md) · [Pulling from other archives](docs/use/pulling.md) · [Sending data on](docs/use/sending.md) · [DICOMweb](docs/api/dicomweb.md)
 
@@ -72,8 +72,7 @@ DICOMweb (QIDO-RS, WADO-RS and STOW-RS, PS3.18) is described in
 
 | Document version | Date | Product version | Description |
 |---|---|---|---|
-| 1.0 | 2026-12-01 | unreleased (development line) | First statement: Verification, Storage, Query/Retrieve, Storage Commitment, Modality Worklist and MPPS, as SCP and SCU, checked against a running server |
-| 1.1 | 2026-12-02 | unreleased (development line) | JPEG Lossless Process 14 (1.2.840.10008.1.2.4.57) accepted; a 16 MiB bound on the data set of every request other than a store; a request on a context not accepted for its SOP class refused 0122 before its data set is read; an N-CREATE with no data set answered; the asynchronous operations window described as performed; NoPACs' own implementation class UID and version name; the storage commitment N-ACTION answered at once and its report sent later on the same association |
+| 1.0 | 2026-12-02 | unreleased (development line) | The statement of the development line before the first release: Verification, Storage, Query/Retrieve, Storage Commitment, Modality Worklist and MPPS, as SCP and SCU, checked against a running server. Until the first release this one row is kept true as the product changes; versions after it add rows |
 
 A test of the repository (`internal/receive/dimse/conformance_test.go`) reads
 the tables of Storage SOP classes, of transfer syntaxes and of DIMSE statuses
@@ -158,7 +157,7 @@ These are known, and stated plainly:
   a different file and is held in quarantine. A header past
   `receiver.header-limit` (64 MiB) is held. A file past the receiver's
   largest is answered A700.
-- **Sending.** One association per scan; a peer that refuses the stored
+- **Sending.** One association per series; a peer that refuses the stored
   syntax fails that instance, since nothing is transcoded. "Sent" is the
   peer's word.
 - **Pulling from a node.** Study Root only; a node that cannot be reached
@@ -176,7 +175,7 @@ These are known, and stated plainly:
 | Sender | a peer a tenant sends data to; a DIMSE sender is one Application Entity that calls it |
 | Node | another archive a tenant queries and pulls studies from |
 | Block | the part of a receiver's configuration that turns on one more service (Query/Retrieve, commitment, worklist) for the callers it lists |
-| Subject, session, scan | the archive's patient, study and series, under the archive's own labels |
+| Patient, study, series | the archive's patient, study and series, under the archive's own labels |
 | Application Entity (AE) | an end point of DICOM communication, named by its AE title |
 | Association | a connection on which two AEs agree what they will exchange |
 | Presentation context | one SOP class and the transfer syntaxes agreed for it on an association |
@@ -298,7 +297,7 @@ Every AE shares these:
 | Item | Value |
 |---|---|
 | Implementation Class UID | 2.25.244434108095642205602113645982811265327 (NoPACs' own, a UUID-derived UID, PS3.5 B.2; it does not change between releases) |
-| Implementation Version Name | `NOPACS_` and the release as major.minor.patch (`NOPACS_1.0.0`), at most 16 characters; `NOPACS-DEV` for a build that records no release |
+| Implementation Version Name | `NOPACS-` and the release as major.minor.patch (`NOPACS-1.0.0`), at most 16 characters; `NOPACS-DEV` for a build that records no release |
 
 Both are sent in every A-ASSOCIATE-RQ and A-ASSOCIATE-AC, as acceptor and as
 requestor (checked with dcmtk's `echoscu -d`).
@@ -723,7 +722,7 @@ negotiated.
 | SERIES | Series Instance UID | Series Instance UID, Modality, Series Number, Series Description, and every attribute of the tenant's search tables (`nopacs search attributes`: Protocol Name, Body Part Examined, Manufacturer, Manufacturer's Model Name, Station Name, Sequence Name, Image Type, Scanning Sequence, Operators' Name, Magnetic Field Strength, Slice Thickness, Repetition Time, Echo Time, Flip Angle, Acquisition Date, Acquisition DateTime, and the study's and patient's above); returned also: Number of Series Related Instances, Instance Availability |
 | IMAGE | SOP Instance UID | SOP Instance UID, SOP Class UID, Instance Number, Available Transfer Syntax UID, and the series' keys; returned also: Instance Availability |
 
-Instance Availability is always `ONLINE`. Patient ID is the subject's label
+Instance Availability is always `ONLINE`. Patient ID is the patient's label
 in the archive, the value a QIDO-RS search answers, not the Patient ID the
 modality sent. A key of a level above the one asked (which some viewers send)
 is answered from that level's values and matched against them; Modality at
@@ -1197,7 +1196,7 @@ Longitudinal Temporal Information Modified (0028,0303) saying which.
 #### 8.1.2 Usage of attributes from received IODs
 
 Patient ID and Patient's Name hold what the profile left (empty under the
-basic profile); the archive's own subject label is answered as Patient ID by
+basic profile); the archive's own patient label is answered as Patient ID by
 C-FIND and QIDO-RS. Icon images and pixel data inside sequences are always
 removed.
 

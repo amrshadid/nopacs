@@ -17,51 +17,51 @@ import (
 // catalogIndexes are the names SQLite gives the catalog's unique
 // constraints: the automatic index of each, in the order the table states
 // them.
-var catalogIndexes = testkit.CatalogIndexes{SubjectsFolded: "sqlite_autoindex_subjects_1",
-	SessionsFolded: "sqlite_autoindex_sessions_2", ScansFolded: "sqlite_autoindex_scans_2", InstancesKey: "instances_by_uid",
-	InstancesByScan: "PRIMARY KEY"}
+var catalogIndexes = testkit.CatalogIndexes{PatientsFolded: "sqlite_autoindex_patients_1",
+	StudiesFolded: "sqlite_autoindex_studies_2", SeriesFolded: "sqlite_autoindex_series_2", InstancesKey: "instances_by_uid",
+	InstancesBySeries: "PRIMARY KEY"}
 
-// fillCatalog writes a catalog of subjects subjects, five sessions each and
-// six scans a session with two instances each, straight through SQL into a
+// fillCatalog writes a catalog of patients patients, five studies each and
+// six series a study with two instances each, straight through SQL into a
 // migrated tenant database, with the values the reads filter by spread as
 // a real tenant's are, the rare values of testkit given to the oldest rows,
 // and runs ANALYZE.
-func fillCatalog(tb testing.TB, db *sql.DB, subjects int) {
+func fillCatalog(tb testing.TB, db *sql.DB, patients int) {
 	tb.Helper()
-	sessions, scans := subjects*5, subjects*30
-	subject := `'sub-' || printf('%06d', (i - 1) / 5 + 1)`
-	scanSubject := `'sub-' || printf('%06d', (i - 1) / 30 + 1)`
-	scanSession := `'ses-' || (((i - 1) / 6) % 5)`
+	studies, seriesList := patients*5, patients*30
+	patient := `'pat-' || printf('%06d', (i - 1) / 5 + 1)`
+	seriesPatient := `'pat-' || printf('%06d', (i - 1) / 30 + 1)`
+	seriesStudy := `'stu-' || (((i - 1) / 6) % 5)`
 	for _, stmt := range []string{
 		fmt.Sprintf(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < %d)
-		 INSERT INTO subjects (id, label, folded, created, updated, session_count, instance_count, bytes, ref)
-		 SELECT i, 'sub-' || printf('%%06d', i), 'sub-' || printf('%%06d', i), i * 5000000, i * 5000000, 5, 60, 60000,
-		   printf('sub_%%016d', i) FROM n`, subjects),
+		 INSERT INTO patients (id, label, folded, created, updated, study_count, instance_count, bytes, ref)
+		 SELECT i, 'pat-' || printf('%%06d', i), 'pat-' || printf('%%06d', i), i * 5000000, i * 5000000, 5, 60, 60000,
+		   printf('pat_%%016d', i) FROM n`, patients),
 		fmt.Sprintf(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < %d)
-		 INSERT INTO sessions (id, study_uid, subject_id, label, folded, storage, created, subject_label, subject_folded, study_date, receiver,
-		   scan_count, instance_count, bytes, updated, ref, subject_ref)
-		 SELECT i, '2.25.1.' || i, (i - 1) / 5 + 1, 'ses-' || ((i - 1) %% 5), 'ses-' || ((i - 1) %% 5), 'store', i * 1000000, %s, %s,
+		 INSERT INTO studies (id, study_uid, patient_id, label, folded, storage, created, patient_label, patient_folded, study_date, receiver,
+		   series_count, instance_count, bytes, updated, ref, patient_ref)
+		 SELECT i, '2.25.1.' || i, (i - 1) / 5 + 1, 'stu-' || ((i - 1) %% 5), 'stu-' || ((i - 1) %% 5), 'store', i * 1000000, %s, %s,
 		   CASE WHEN i %% 50 = 0 THEN '' ELSE printf('%%04d%%02d%%02d', 2010 + i %% 15, i %% 12 + 1, i %% 28 + 1) END,
-		   'recv' || (i %% 3), 6, 12, 12000, i * 1000000, printf('ses_%%016d', i), printf('sub_%%016d', (i - 1) / 5 + 1) FROM n`,
-			sessions, subject, subject),
+		   'recv' || (i %% 3), 6, 12, 12000, i * 1000000, printf('stu_%%016d', i), printf('pat_%%016d', (i - 1) / 5 + 1) FROM n`,
+			studies, patient, patient),
 		fmt.Sprintf(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < %d)
-		 INSERT INTO scans (id, session_id, series_uid, label, folded, instances, bytes, manifest_sha256, created, updated,
-		   subject_label, subject_folded, session_label, session_folded, storage, modality, series_description, description_folded,
-		   series_number, receiver, ref, session_ref, subject_ref)
-		 SELECT i, (i - 1) / 6 + 1, '2.25.2.' || i, 'scan-' || ((i - 1) %% 6), 'scan-' || ((i - 1) %% 6), 2, 2000, NULL,
+		 INSERT INTO series (id, study_id, series_uid, label, folded, instances, bytes, manifest_sha256, created, updated,
+		   patient_label, patient_folded, study_label, study_folded, storage, modality, series_description, description_folded,
+		   series_number, receiver, ref, study_ref, patient_ref)
+		 SELECT i, (i - 1) / 6 + 1, '2.25.2.' || i, 'ser-' || ((i - 1) %% 6), 'ser-' || ((i - 1) %% 6), 2, 2000, NULL,
 		   ((i - 1) / 6 + 1) * 1000000 + i, ((i - 1) / 6 + 1) * 1000000 + i, %s, %s, %s, %s, 'store',
 		   CASE i %% 4 WHEN 0 THEN 'MR' WHEN 1 THEN 'CT' WHEN 2 THEN 'PT' ELSE 'SR' END,
 		   CASE i %% 5 WHEN 0 THEN 'T1 MPRAGE ' || i WHEN 1 THEN 'Localizer' WHEN 2 THEN 'DWI b1000' WHEN 3 THEN '' ELSE 'Scout ' || i END,
 		   lower(CASE i %% 5 WHEN 0 THEN 'T1 MPRAGE ' || i WHEN 1 THEN 'Localizer' WHEN 2 THEN 'DWI b1000' WHEN 3 THEN '' ELSE 'Scout ' || i END),
-		   (i - 1) %% 6 + 1, 'recv' || (((i - 1) / 6 + 1) %% 3), printf('scn_%%016d', i), printf('ses_%%016d', (i - 1) / 6 + 1),
-		   printf('sub_%%016d', (i - 1) / 30 + 1) FROM n`, scans, scanSubject, scanSubject, scanSession, scanSession),
-		`UPDATE sessions SET receiver = '` + testkit.RareReceiver + `' WHERE id <= 10`,
-		`UPDATE scans SET receiver = '` + testkit.RareReceiver + `' WHERE session_id <= 10`,
-		`UPDATE scans SET modality = '` + testkit.RareModality + `' WHERE id <= 10`,
-		`INSERT INTO session_modalities (session_id, modality, created)
-		 SELECT DISTINCT c.session_id, c.modality, s.created FROM scans AS c JOIN sessions AS s ON s.id = c.session_id`,
+		   (i - 1) %% 6 + 1, 'recv' || (((i - 1) / 6 + 1) %% 3), printf('ser_%%016d', i), printf('stu_%%016d', (i - 1) / 6 + 1),
+		   printf('pat_%%016d', (i - 1) / 30 + 1) FROM n`, seriesList, seriesPatient, seriesPatient, seriesStudy, seriesStudy),
+		`UPDATE studies SET receiver = '` + testkit.RareReceiver + `' WHERE id <= 10`,
+		`UPDATE series SET receiver = '` + testkit.RareReceiver + `' WHERE study_id <= 10`,
+		`UPDATE series SET modality = '` + testkit.RareModality + `' WHERE id <= 10`,
+		`INSERT INTO study_modalities (study_id, modality, created)
+		 SELECT DISTINCT c.study_id, c.modality, s.created FROM series AS c JOIN studies AS s ON s.id = c.study_id`,
 		fmt.Sprintf(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < %d)
-		 INSERT INTO instances SELECT (i - 1) / 2 + 1, '2.25.3.' || i, 'rc', randomblob(32), NULL, '', 0, 1000, 1000, 0, NULL, 0 FROM n`, scans*2),
+		 INSERT INTO instances SELECT (i - 1) / 2 + 1, '2.25.3.' || i, 'rc', randomblob(32), NULL, '', 0, 1000, 1000, 0, NULL, 0 FROM n`, seriesList*2),
 		`ANALYZE`,
 	} {
 		if _, err := db.Exec(stmt); err != nil {
@@ -71,32 +71,32 @@ func fillCatalog(tb testing.TB, db *sql.DB, subjects int) {
 }
 
 // sampleCatalog reads the plan checks' arguments from the catalog: the
-// rows of the scan in the middle of its table, and of its session and
-// subject.
+// rows of the series in the middle of its table, and of its study and
+// patient.
 func sampleCatalog(tb testing.TB, db *sql.DB) testkit.CatalogSample {
 	tb.Helper()
 	var v testkit.CatalogSample
 	var created, sesCreated, subCreated int64
 	var n int64
-	if err := db.QueryRow(`SELECT count(*) FROM scans`).Scan(&n); err != nil {
+	if err := db.QueryRow(`SELECT count(*) FROM series`).Scan(&n); err != nil {
 		tb.Fatal(err)
 	}
-	err := db.QueryRow(`SELECT c.id, c.subject_label, c.session_label, c.label, c.subject_folded, c.session_folded, c.folded,
-		c.description_folded, c.created, c.modality, c.receiver, s.id, s.created, s.subject_id, s.study_date, s.folded, sub.created,
-		(SELECT min(sop_instance_uid) FROM instances WHERE scan_id = c.id)
-		FROM scans AS c JOIN sessions AS s ON s.id = c.session_id JOIN subjects AS sub ON sub.id = s.subject_id
+	err := db.QueryRow(`SELECT c.id, c.patient_label, c.study_label, c.label, c.patient_folded, c.study_folded, c.folded,
+		c.description_folded, c.created, c.modality, c.receiver, s.id, s.created, s.patient_id, s.study_date, s.folded, sub.created,
+		(SELECT min(sop_instance_uid) FROM instances WHERE series_id = c.id)
+		FROM series AS c JOIN studies AS s ON s.id = c.study_id JOIN patients AS sub ON sub.id = s.patient_id
 		WHERE c.id >= ? AND c.modality <> '' AND s.study_date <> '' ORDER BY c.id LIMIT 1`, n/2).Scan(
-		&v.ScanID, &v.Scan.Subject, &v.Scan.Session, &v.Scan.Scan, &v.ScanKey.SubjectFolded, &v.ScanKey.SessionFolded, &v.ScanKey.Folded,
-		&v.ScanKey.DescriptionFolded, &created, &v.Modality, &v.Receiver, &v.SessionID, &sesCreated, &v.SubjectID, &v.StudyDate,
-		&v.SessionKey.Folded, &subCreated, &v.UID)
+		&v.SeriesID, &v.Series.Patient, &v.Series.Study, &v.Series.Series, &v.SeriesKey.PatientFolded, &v.SeriesKey.StudyFolded, &v.SeriesKey.Folded,
+		&v.SeriesKey.DescriptionFolded, &created, &v.Modality, &v.Receiver, &v.StudyID, &sesCreated, &v.PatientID, &v.StudyDate,
+		&v.StudyKey.Folded, &subCreated, &v.UID)
 	if err != nil {
 		tb.Fatal(err)
 	}
-	v.Subject, v.Session = v.Scan.Subject, [2]string{v.Scan.Subject, v.Scan.Session}
-	v.ScanKey.ID, v.ScanKey.Created = v.ScanID, fromMicros(created)
-	v.SessionKey.ID, v.SessionKey.Created, v.SessionKey.SubjectFolded, v.SessionKey.StudyDate = v.SessionID, fromMicros(sesCreated),
-		label.Fold(v.Subject), v.StudyDate
-	v.SubjectKey = sqlkit.CatalogKey{ID: v.SubjectID, Created: fromMicros(subCreated), Folded: label.Fold(v.Subject)}
+	v.Patient, v.Study = v.Series.Patient, [2]string{v.Series.Patient, v.Series.Study}
+	v.SeriesKey.ID, v.SeriesKey.Created = v.SeriesID, fromMicros(created)
+	v.StudyKey.ID, v.StudyKey.Created, v.StudyKey.PatientFolded, v.StudyKey.StudyDate = v.StudyID, fromMicros(sesCreated),
+		label.Fold(v.Patient), v.StudyDate
+	v.PatientKey = sqlkit.CatalogKey{ID: v.PatientID, Created: fromMicros(subCreated), Folded: label.Fold(v.Patient)}
 	return v
 }
 
@@ -128,9 +128,9 @@ func sqlitePlanFault(plan []string, index string, paged bool) string {
 // TestCatalogPlans guards that every read of the catalog is a range of the
 // index named for it in the order the list answers, at a size where
 // SQLite's planner chooses as it would at millions of rows: a catalog of
-// thousands of subjects and tens of thousands of scans, analyzed, and every
+// thousands of patients and tens of thousands of series, analyzed, and every
 // line of SQLite's plan of the very statement the driver sends checked
-// (sqlitePlanFault). The statements of a modality's sessions read by id
+// (sqlitePlanFault). The statements of a modality's studies read by id
 // and of a page's modalities are checked too. Under the race detector it
 // is skipped: a plan does not change with it, and filling the tables under
 // it takes minutes of the package's five.
@@ -181,13 +181,13 @@ func tableRows(t *testing.T, db *sql.DB, statement string) int64 {
 // plans each one again. A read of a table of fewer than strictRows rows
 // has its faults logged, not failed: reading a few thousand rows whole is
 // the planner's right choice, as a tenant of ten million instances has
-// only that many subjects and sessions; TestCatalogPlans checks those
+// only that many patients and studies; TestCatalogPlans checks those
 // reads at a size where it is not.
 func checkCatalogPlans(t *testing.T, db *sql.DB, v testkit.CatalogSample, toolAndPath string, strictRows int64) {
 	t.Helper()
 	cases := testkit.CatalogPlanCases(catalogSQL, v, catalogIndexes, 101)
-	ids := []int64{v.SessionID, v.SessionID + 1, v.SessionID + 2}
-	byID, err := catalogSQL.SessionsByID(ids)
+	ids := []int64{v.StudyID, v.StudyID + 1, v.StudyID + 2}
+	byID, err := catalogSQL.StudiesByID(ids)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,7 +196,7 @@ func checkCatalogPlans(t *testing.T, db *sql.DB, v testkit.CatalogSample, toolAn
 		t.Fatal(err)
 	}
 	cases = append(cases,
-		testkit.CatalogPlanCase{Name: "a modality's sessions by id", Read: byID, Index: "INTEGER PRIMARY KEY", Paged: true},
+		testkit.CatalogPlanCase{Name: "a modality's studies by id", Read: byID, Index: "INTEGER PRIMARY KEY", Paged: true},
 		testkit.CatalogPlanCase{Name: "a page's modalities", Read: modalities, Index: "PRIMARY KEY", Paged: true})
 	for _, c := range cases {
 		plan := queryPlan(t, db, c.Read.SQL, c.Read.Args...)

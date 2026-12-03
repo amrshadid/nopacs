@@ -12,14 +12,14 @@ import (
 	"github.com/amrshadid/nopacs/internal/receive/sidecar"
 )
 
-// The scans of the tests' archive.
+// The series of the tests' archive.
 var (
-	scanA = label.Path{Subject: "S1", Session: "E1", Scan: "A"}
-	scanB = label.Path{Subject: "S1", Session: "E1", Scan: "B"}
-	scanC = label.Path{Subject: "S2", Session: "E1", Scan: "C"}
+	seriesA = label.Path{Patient: "S1", Study: "E1", Series: "A"}
+	seriesB = label.Path{Patient: "S1", Study: "E1", Series: "B"}
+	seriesC = label.Path{Patient: "S2", Study: "E1", Series: "C"}
 )
 
-// The files of scan A: RLE of two frames, JPEG of three frames of three
+// The files of series A: RLE of two frames, JPEG of three frames of three
 // fragments with an empty Basic Offset Table, JPEG 2000, and native.
 var filesA = []file{
 	{name: "SC_rgb_rle_2frame.dcm", uid: "1.2.3.1"},
@@ -28,41 +28,41 @@ var filesA = []file{
 	{name: "MR_small.dcm", uid: "1.2.3.4"},
 }
 
-// TestPassGivesOldScansTheirTables guards the pass over an archive made
-// before frame tables: each scan whose sidecar is version 1 becomes version
+// TestPassGivesOldSeriesTheirTables guards the pass over an archive made
+// before frame tables: each series whose sidecar is version 1 becomes version
 // 2 with every line's table equal to the one read from its file itself
 // (several frames, several fragments a frame, native), a file missing from
-// the storage gets an empty table, a scan already of this version is left
-// byte for byte, every rewrite is made under the scan's lock, and the
-// progress is one event a scan rewritten and one at the end.
-func TestPassGivesOldScansTheirTables(t *testing.T) {
+// the storage gets an empty table, a series already of this version is left
+// byte for byte, every rewrite is made under the series' lock, and the
+// progress is one event a series rewritten and one at the end.
+func TestPassGivesOldSeriesTheirTables(t *testing.T) {
 	a := newArchive(t)
 	filesC := []file{{name: "MR_small_RLE.dcm", uid: "1.2.5.1"}, {name: "MR_small.dcm", uid: "1.2.5.2", missing: true}}
-	a.scan(scanA, true, filesA...)
-	a.scan(scanB, false, file{name: "MR_small.dcm", uid: "1.2.4.1"})
-	a.scan(scanC, true, filesC...)
-	before, _, _ := a.sidecarOf(scanB)
+	a.series(seriesA, true, filesA...)
+	a.series(seriesB, false, file{name: "MR_small.dcm", uid: "1.2.4.1"})
+	a.series(seriesC, true, filesC...)
+	before, _, _ := a.sidecarOf(seriesB)
 	rep, err := Run(a.ctx, a.config())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rep != (Report{ScansChecked: 3, ScansDone: 2, InstancesDone: 6}) {
+	if rep != (Report{SeriesChecked: 3, SeriesDone: 2, InstancesDone: 6}) {
 		t.Errorf("report %+v", rep)
 	}
-	a.wantTables(scanA, filesA...)
-	a.wantTables(scanC, filesC...)
-	if after, _, _ := a.sidecarOf(scanB); !bytes.Equal(before, after) {
-		t.Errorf("a scan of this version was rewritten")
+	a.wantTables(seriesA, filesA...)
+	a.wantTables(seriesC, filesC...)
+	if after, _, _ := a.sidecarOf(seriesB); !bytes.Equal(before, after) {
+		t.Errorf("a series of this version was rewritten")
 	}
 	if a.store.unlocked != 0 {
-		t.Errorf("%d sidecars were written without the scan's lock", a.store.unlocked)
+		t.Errorf("%d sidecars were written without the series' lock", a.store.unlocked)
 	}
 	ev := a.feed.events
-	if len(ev) != 3 || ev[0].ScanLabel != "A" || ev[0].Instances != 4 || ev[1].ScanLabel != "C" || ev[1].ScansDone != 2 ||
+	if len(ev) != 3 || ev[0].SeriesLabel != "A" || ev[0].Instances != 4 || ev[1].SeriesLabel != "C" || ev[1].SeriesDone != 2 ||
 		!ev[2].Finished || ev[2].InstancesDone != 6 {
 		t.Errorf("events %+v", ev)
 	}
-	_, _, lines := a.sidecarOf(scanA)
+	_, _, lines := a.sidecarOf(seriesA)
 	if len(lines[1].Frames) != 3 || len(lines[1].Frames[0]) != 3 {
 		t.Errorf("the JPEG of three fragments a frame has the table %+v", lines[1].Frames)
 	}
@@ -70,23 +70,23 @@ func TestPassGivesOldScansTheirTables(t *testing.T) {
 
 // TestPassRunAgainChangesNothing guards that a pass is idempotent: a
 // second pass rewrites nothing, writes no event, and reads only the first
-// bytes of each scan's sidecar, never an instance file.
+// bytes of each series' sidecar, never an instance file.
 func TestPassRunAgainChangesNothing(t *testing.T) {
 	a := newArchive(t)
-	a.scan(scanA, true, filesA...)
-	a.scan(scanC, true, file{name: "MR_small_RLE.dcm", uid: "1.2.5.1"})
+	a.series(seriesA, true, filesA...)
+	a.series(seriesC, true, file{name: "MR_small_RLE.dcm", uid: "1.2.5.1"})
 	if _, err := Run(a.ctx, a.config()); err != nil {
 		t.Fatal(err)
 	}
-	firstA, _, _ := a.sidecarOf(scanA)
-	firstC, _, _ := a.sidecarOf(scanC)
+	firstA, _, _ := a.sidecarOf(seriesA)
+	firstC, _, _ := a.sidecarOf(seriesC)
 	events := len(a.feed.events)
 	a.store.reads, a.store.puts = map[string][]int64{}, map[string]int{}
 	rep, err := Run(a.ctx, a.config())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rep != (Report{ScansChecked: 2}) || len(a.feed.events) != events || len(a.store.puts) != 0 {
+	if rep != (Report{SeriesChecked: 2}) || len(a.feed.events) != events || len(a.store.puts) != 0 {
 		t.Fatalf("a second pass: %+v, %d events, puts %v", rep, len(a.feed.events)-events, a.store.puts)
 	}
 	for key, reads := range a.store.reads {
@@ -97,29 +97,29 @@ func TestPassRunAgainChangesNothing(t *testing.T) {
 	if len(a.store.reads) != 2 {
 		t.Errorf("a second pass read %d objects, want the 2 sidecars' first bytes", len(a.store.reads))
 	}
-	if b, _, _ := a.sidecarOf(scanA); !bytes.Equal(b, firstA) {
-		t.Error("scan A changed")
+	if b, _, _ := a.sidecarOf(seriesA); !bytes.Equal(b, firstA) {
+		t.Error("series A changed")
 	}
-	if b, _, _ := a.sidecarOf(scanC); !bytes.Equal(b, firstC) {
-		t.Error("scan C changed")
+	if b, _, _ := a.sidecarOf(seriesC); !bytes.Equal(b, firstC) {
+		t.Error("series C changed")
 	}
 }
 
 // TestPassStoppedMidwayResumes guards that a pass stopped in the middle of
-// a scan, by the end of its context while reading an instance or by a
+// a series, by the end of its context while reading an instance or by a
 // process cut off while its sidecar is written, leaves that sidecar as it
-// was (version 1), keeps the scans done before it, and that the next pass
-// finishes it without rewriting a scan done.
+// was (version 1), keeps the series done before it, and that the next pass
+// finishes it without rewriting a series done.
 func TestPassStoppedMidwayResumes(t *testing.T) {
 	for _, how := range []string{"while reading an instance", "while writing the sidecar"} {
 		t.Run(how, func(t *testing.T) {
 			a := newArchive(t)
 			filesC := []file{{name: "MR_small_RLE.dcm", uid: "1.2.5.1"}, {name: "SC_rgb_rle_2frame.dcm", uid: "1.2.5.2"}}
-			a.scan(scanA, true, filesA...)
-			a.scan(scanC, true, filesC...)
-			keyA, _ := layout.MetadataKey(scanA)
-			keyC, _ := layout.MetadataKey(scanC)
-			instC, _ := layout.InstanceKey(scanC, "1.2.5.2")
+			a.series(seriesA, true, filesA...)
+			a.series(seriesC, true, filesC...)
+			keyA, _ := layout.MetadataKey(seriesA)
+			keyC, _ := layout.MetadataKey(seriesC)
+			instC, _ := layout.InstanceKey(seriesC, "1.2.5.2")
 			ctx, cancel := context.WithCancel(a.ctx)
 			defer cancel()
 			switch how {
@@ -134,40 +134,40 @@ func TestPassStoppedMidwayResumes(t *testing.T) {
 			default:
 				a.store.failPut = func(key string) bool { return key == keyC }
 			}
-			oldC, _, _ := a.sidecarOf(scanC)
+			oldC, _, _ := a.sidecarOf(seriesC)
 			rep, err := Run(ctx, a.config())
 			if err == nil {
 				t.Fatal("the pass stopped midway reported no failure")
 			}
-			if rep.ScansDone != 1 {
-				t.Errorf("the stopped pass did %d scans, want 1", rep.ScansDone)
+			if rep.SeriesDone != 1 {
+				t.Errorf("the stopped pass did %d series, want 1", rep.SeriesDone)
 			}
-			if b, version, _ := a.sidecarOf(scanC); version != 1 || !bytes.Equal(b, oldC) {
-				t.Fatalf("the scan the pass stopped in is version %d and changed %v", version, !bytes.Equal(b, oldC))
+			if b, version, _ := a.sidecarOf(seriesC); version != 1 || !bytes.Equal(b, oldC) {
+				t.Fatalf("the series the pass stopped in is version %d and changed %v", version, !bytes.Equal(b, oldC))
 			}
-			a.wantTables(scanA, filesA...)
+			a.wantTables(seriesA, filesA...)
 			a.store.failRead, a.store.failPut = nil, nil
 			a.store.puts = map[string]int{}
 			rep, err = Run(a.ctx, a.config())
 			if err != nil {
 				t.Fatal(err)
 			}
-			if rep.ScansDone != 1 || a.store.puts[keyA] != 0 || a.store.puts[keyC] != 1 {
+			if rep.SeriesDone != 1 || a.store.puts[keyA] != 0 || a.store.puts[keyC] != 1 {
 				t.Errorf("the resumed pass: %+v, puts %v", rep, a.store.puts)
 			}
-			a.wantTables(scanC, filesC...)
+			a.wantTables(seriesC, filesC...)
 		})
 	}
 }
 
-// TestPassInBatches guards a scan done in several batches: a pass stopped
+// TestPassInBatches guards a series done in several batches: a pass stopped
 // after the first batch leaves the sidecar at version 1 with that batch's
 // lines given their tables and kept, and the next pass gives the others
 // theirs and makes the sidecar version 2.
 func TestPassInBatches(t *testing.T) {
 	a := newArchive(t)
-	a.scan(scanA, true, filesA...)
-	key, _ := layout.MetadataKey(scanA)
+	a.series(seriesA, true, filesA...)
+	key, _ := layout.MetadataKey(seriesA)
 	cfg := a.config()
 	cfg.seams.batchInstances = 1
 	puts := 0
@@ -180,7 +180,7 @@ func TestPassInBatches(t *testing.T) {
 	if _, err := Run(a.ctx, cfg); err == nil {
 		t.Fatal("the pass whose second rewrite failed reported no failure")
 	}
-	_, version, lines := a.sidecarOf(scanA)
+	_, version, lines := a.sidecarOf(seriesA)
 	if version != 1 || lines[0].Frames == nil || lines[1].Frames != nil {
 		t.Fatalf("after one batch: version %d, tables %v and %v", version, lines[0].Frames, lines[1].Frames)
 	}
@@ -193,22 +193,22 @@ func TestPassInBatches(t *testing.T) {
 	if rep.InstancesDone != 3 || a.store.puts[key] != 3 {
 		t.Errorf("the resumed pass: %+v, %d rewrites, want 3 and 3", rep, a.store.puts[key])
 	}
-	a.wantTables(scanA, filesA...)
+	a.wantTables(seriesA, filesA...)
 }
 
 // TestPassYieldsToReception guards the pace: while the pipeline is busy,
-// the pass waits at least busyFloor after each instance and each scan, so
+// the pass waits at least busyFloor after each instance and each series, so
 // reception has the larger share; while it is idle and the work takes no
 // time, it does not wait.
 func TestPassYieldsToReception(t *testing.T) {
 	a := newArchive(t)
-	a.scan(scanA, true, filesA...)
+	a.series(seriesA, true, filesA...)
 	a.busy = true
 	if _, err := Run(a.ctx, a.config()); err != nil {
 		t.Fatal(err)
 	}
 	if len(a.clock.waits) != len(filesA)+1 {
-		t.Fatalf("%d waits, want one after each of %d instances and one after the scan", len(a.clock.waits), len(filesA))
+		t.Fatalf("%d waits, want one after each of %d instances and one after the series", len(a.clock.waits), len(filesA))
 	}
 	for _, d := range a.clock.waits {
 		if d < busyFloor {
@@ -216,7 +216,7 @@ func TestPassYieldsToReception(t *testing.T) {
 		}
 	}
 	b := newArchive(t)
-	b.scan(scanA, true, filesA...)
+	b.series(seriesA, true, filesA...)
 	if _, err := Run(b.ctx, b.config()); err != nil {
 		t.Fatal(err)
 	}
@@ -227,19 +227,19 @@ func TestPassYieldsToReception(t *testing.T) {
 
 // TestPassLeavesAScanItCannotRead guards that a sidecar not in its form is
 // left as it is, for a person to look at, and the pass goes on to the next
-// scan; and that a storage failing on a sidecar stops the pass with that
+// series; and that a storage failing on a sidecar stops the pass with that
 // failure, to be run again.
 func TestPassLeavesAScanItCannotRead(t *testing.T) {
 	a := newArchive(t)
-	a.scan(scanA, true, filesA...)
-	a.scan(scanC, true, file{name: "MR_small_RLE.dcm", uid: "1.2.5.1"})
-	keyA, _ := layout.MetadataKey(scanA)
+	a.series(seriesA, true, filesA...)
+	a.series(seriesC, true, file{name: "MR_small_RLE.dcm", uid: "1.2.5.1"})
+	keyA, _ := layout.MetadataKey(seriesA)
 	broken := []byte(`{"version":1,"instances":[` + "\n" + `{"sop_instance_uid":"x"}` + "\n]}\n")
 	if _, err := a.store.Store.Put(a.ctx, keyA, bytes.NewReader(broken)); err != nil {
 		t.Fatal(err)
 	}
 	rep, err := Run(a.ctx, a.config())
-	if err != nil || rep.ScansDone != 1 {
+	if err != nil || rep.SeriesDone != 1 {
 		t.Fatalf("%+v, %v", rep, err)
 	}
 	rc, err := a.store.Store.Read(a.ctx, keyA, 0, -1)
@@ -253,7 +253,7 @@ func TestPassLeavesAScanItCannotRead(t *testing.T) {
 		t.Error("a sidecar not in its form was rewritten")
 	}
 	c := newArchive(t)
-	c.scan(scanA, true, filesA...)
+	c.series(seriesA, true, filesA...)
 	failure := errors.New("the storage does not answer")
 	c.store.failRead = func(string) error { return failure }
 	if _, err := Run(c.ctx, c.config()); !errors.Is(err, failure) {
@@ -270,9 +270,9 @@ func TestPassLeavesAScanItCannotRead(t *testing.T) {
 func TestPassChecksumsOnlyTheArchivedFile(t *testing.T) {
 	a := newArchive(t)
 	files := []file{{name: "MR_small_RLE.dcm", uid: "1.2.6.1", changed: true}, {name: "MR_small.dcm", uid: "1.2.6.2"}}
-	a.scan(scanA, true, files...)
+	a.series(seriesA, true, files...)
 	if _, err := Run(a.ctx, a.config()); err != nil {
 		t.Fatal(err)
 	}
-	a.wantTables(scanA, files...)
+	a.wantTables(seriesA, files...)
 }

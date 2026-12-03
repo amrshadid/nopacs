@@ -23,7 +23,7 @@ func (a *app) newRoute() *cobra.Command {
 	return group("route", "Make, read and try a receiver's routing rule sets",
 		`A receiver's routing is a rule set: a numbered version, never changed once
 made, which the receiver runs once it is activated. Archive rules run in order
-over the first file of a new session's first reception, as received: the first
+over the first file of a new study's first reception, as received: the first
 whose condition holds chooses the storage and, optionally, the profile version
 its files are de-identified with in place of the receiver's. Forward rules all
 run: each whose condition holds forwards the reception to its senders, whole
@@ -39,7 +39,7 @@ read who the patient is (Patient's Name and ID, birth date, any person's name).
 A rule set is written as a JSON file (the API's RuleSet): create reads one,
 export writes one to edit. explain shows, rule by rule, the comparison that
 decided it, its tag and VR, never the file's values unless --show-values;
-dry-run tries a version over the receiver's latest sessions; hits counts what
+dry-run tries a version over the receiver's latest studies; hits counts what
 each rule routed. Creating and activating need admin on the tenant; explain and
 dry-run operator; the rest reader.`,
 		a.newRouteCreate(), a.newRouteGet(), a.newRouteList(), a.newRouteActivate(), a.newRouteExport(),
@@ -280,7 +280,7 @@ func (a *app) newRouteActivate() *cobra.Command {
 		Short: "Make a receiver run one of its rule set versions, or none (0)",
 		Long: `Make a receiver run one of its rule set versions: an older one to go back to
 it, or 0 to run none, every study then going as the receiver says. It applies
-to receptions identified from then on; a session already made keeps where it
+to receptions identified from then on; a study already made keeps where it
 went. The activation is checked as "route create --activate" checks one,
 --force and --force-reason included.`,
 		Example: `  nopacs route activate lab1 scanner1 2

@@ -4,17 +4,17 @@
 
 A *correction* is a change to archived data made on purpose, with the reason a
 person gave, and kept as a record for as long as the tenant is: a **delete** of a
-subject, a session, a scan or one instance; a **relabel** of a subject, a
-session or a scan; a **replace** of an archived instance by the corrected file a
+patient, a study, a series or one instance; a **relabel** of a patient, a
+study or a series; a **replace** of an archived instance by the corrected file a
 sender sent again; an **edit** of named header values of every instance of a
-subject, a session, a scan or one instance; a **move** of a session under
-another subject, or of every session of a subject (a merge). Corrections are made with `nopacs correction` or
+patient, a study, a series or one instance; a **move** of a study under
+another patient, or of every study of a patient (a merge). Corrections are made with `nopacs correction` or
 `CorrectionService`; the rules are in the contract's comments on
 [`correction.proto`](../../api/proto/nopacs/v1/correction.proto) and in
 [correct](../../internal/correct/doc.go).
 
 Every reason is 1 to 1024 bytes in your own words ("consent withdrawn", "wrong
-subject id at the scanner"), never a value read from a file: the correction, its
+patient id at the scanner"), never a value read from a file: the correction, its
 audit entry and its record on the storage keep it.
 
 | What | Role on the tenant |
@@ -44,15 +44,15 @@ reader.
 ## Delete
 
 ```
-nopacs correction delete lab1 sub-3f9a --reason "consent withdrawn" --preview
-nopacs correction delete lab1 sub-3f9a --reason "consent withdrawn"
+nopacs correction delete lab1 pat-3f9a --reason "consent withdrawn" --preview
+nopacs correction delete lab1 pat-3f9a --reason "consent withdrawn"
 ```
 
 1. **The preview.** The command first asks the server what the delete would
-   remove and shows it: the subjects, sessions, scans, instances and bytes; the
+   remove and shows it: the patients, studies, series, instances and bytes; the
    storages that hold it and what each will do with a removed object; the
    senders it was sent to; the jobs that would meet it; the quarantined files
-   and the receptions its purge clears; the subject labels arrivals stay held
+   and the receptions its purge clears; the patient labels arrivals stay held
    under after the purge; and when its bytes would be purged.
 2. **The confirmation.** Without `--yes` it asks for the target to be typed
    again; with no terminal it deletes nothing and exits 2.
@@ -70,7 +70,7 @@ nopacs correction delete lab1 sub-3f9a --reason "consent withdrawn"
 The data is hidden from every read at once: the catalog, DICOMweb, reads and
 downloads answer as if it did not exist, and jobs that meet it count it as
 deleted and go on. An instance delete hides that instance alone; at its purge a
-new manifest of its scan without it is written.
+new manifest of its series without it is written.
 
 ### Many targets at once
 
@@ -80,12 +80,12 @@ nopacs correction delete-batch lab1 --file withdrawn.txt --reason "consent withd
 nopacs correction delete-batch lab1 --from-search "modality=SR receiver=old-gateway" --reason "test data sent by mistake"
 ```
 
-A batch deletes many subjects, sessions or scans with one reason. `--file`
-names them one `<subject>[/<session>[/<scan>]]` per line (blank lines and lines
+A batch deletes many patients, studies or series with one reason. `--file`
+names them one `<patient>[/<study>[/<series>]]` per line (blank lines and lines
 starting with `#` ignored; `-` reads standard input); `--from-search` takes the
-filters of `nopacs catalog scans` as `key=value` pairs (`modality`,
+filters of `nopacs catalog series` as `key=value` pairs (`modality`,
 `description-prefix`, `receiver`, `archived-since`, `archived-until`) and makes
-each scan found a target. A batch names at most the tenant's
+each series found a target. A batch names at most the tenant's
 `correction.batch-max` targets (10000, the most; an admin on the installation
 may set a tenant's lower), each once, none inside another, and never one
 instance.
@@ -97,8 +97,8 @@ instance.
    the reason, and what each target's own delete preview answered, for an hour.
    Other targets, another reason, or a target changed since (data arrived, a
    hold placed) refuse it (exit 5). What a target's preview answers includes
-   which rows of the catalog it takes and each scan's manifest checksum, so a
-   label that came to name other data of the same size (two sessions swapped
+   which rows of the catalog it takes and each series' manifest checksum, so a
+   label that came to name other data of the same size (two studies swapped
    by relabels, an instance replaced or edited) counts as changed; a single
    delete's token is bound the same way.
 2. **The job.** Confirmed (the tenant's name typed again, or `--yes`), the
@@ -174,7 +174,7 @@ later purges do; `nopacs storage show` says which applies.
   rewrote since the delete, are left where they are and counted as kept, never
   as removed. `objects_owned` is every object the correction owns;
   `objects_removed` and `objects_kept` together reach it when the purge is done.
-- **What names the deleted data**: the subject's label, each study's, series'
+- **What names the deleted data**: the patient's label, each study's, series'
   and instance's UID. A file that matches one later is quarantined as
   `was_deleted`, with none of its bytes kept, rather than archived: a withdrawal
   holds against the next re-send.
@@ -193,7 +193,7 @@ When a storage has [replicas](../operate/replicas.md), a correction reaches ever
 - **Records.** The correction's record is written to the primary and to each replica its
   target touches. A replica that cannot take it yet is owed it; until every record owed is
   put, no purge removes anything from that replica and a [switch](../operate/moving-off-a-storage.md) to it does not swap.
-- **Replace.** The publish queues the scan for each replica to be copied again.
+- **Replace.** The publish queues the series for each replica to be copied again.
 - **Relabel.** The new keys are copied to the primary and to each in-step replica before the
   one publish that makes the new labels visible.
 - A replica attached while a purge runs joins that purge's copies, and its backfill never
@@ -213,7 +213,7 @@ to come is refused (`RETENTION_MINIMUM`); an admin **on the installation** may l
 for one delete, with a reason:
 
 ```
-nopacs correction delete lab1 sub-3f9a --reason "consent withdrawn" \
+nopacs correction delete lab1 pat-3f9a --reason "consent withdrawn" \
   --override-retention --override-reason "court order of 2026-11-03"
 ```
 
@@ -225,21 +225,21 @@ When a withdrawn consent is given again:
 
 ```
 nopacs correction show lab1 <id>          # lists the values the delete holds
-nopacs correction allow lab1 <id> --subject sub-3f9a --reason "consent given again"
+nopacs correction allow lab1 <id> --patient pat-3f9a --reason "consent given again"
 nopacs correction allow lab1 <id> --study 2.25.1234 --reason "consent given again"
 ```
 
 One value at a time, once the delete is purged, so a withdrawal is never
 lifted wider than meant. A person does it: a masked key is refused, whatever
 its role. A file matches a delete while any value it holds
-matches the file, so a whole subject arrives again once each of its values is
+matches the file, so a whole patient arrives again once each of its values is
 allowed. Files quarantined as `was_deleted` before kept no bytes: the sender
 sends them again.
 
 ## Relabel
 
 ```
-nopacs correction relabel lab1 sub-3f9a --to sub-0042 --reason "wrong subject id at the scanner" --wait
+nopacs correction relabel lab1 pat-3f9a --to pat-0042 --reason "wrong patient id at the scanner" --wait
 ```
 
 Labels are part of every stored object's key, so a relabel copies each object
@@ -248,7 +248,7 @@ background; readers see the old label until the whole target switches at once.
 A lookup by the old label then answers not found. To a key with operator or
 more on the tenant (the role that reads corrections), its message starts
 `RELABELED:` and names the relabel and the labels the data has now (a catalog
-read, metadata, `ReadFiles` or a download, for a subject, a session or a scan
+read, metadata, `ReadFiles` or a download, for a patient, a study or a series
 under it); a reader is answered as for a label never used, since a relabel may
 have taken an identifying label out of use. Once a later delete has hidden the
 data, the old label answers a bare not found to everyone. The old objects stay,
@@ -281,27 +281,27 @@ file.
 ## Edit
 
 ```
-nopacs correction edit lab1 sub-3f9a/ses-81c2/scan-7 --set SeriesDescription="T1 axial" --reason "series named wrongly at the scanner" --preview
-nopacs correction edit lab1 sub-3f9a/ses-81c2 --remove StationName --reason "station named by the site"
+nopacs correction edit lab1 pat-3f9a/stu-81c2/ser-7 --set SeriesDescription="T1 axial" --reason "series named wrongly at the scanner" --preview
+nopacs correction edit lab1 pat-3f9a/stu-81c2 --remove StationName --reason "station named by the site"
 ```
 
 An edit sets, changes or removes named attributes (by keyword, or as
 `gggg,eeee`) of every instance of its target, at most 2000 instances and 64
-attributes; a larger target is edited a scan at a time. Each instance gets a
+attributes; a larger target is edited a series at a time. Each instance gets a
 later revision written by the DICOM library, through the path a replace takes:
 its bytes read and checked against the catalog, the changes made on its data
-set, the new file judged, put at its revision key and read back, each scan's
+set, the new file judged, put at its revision key and read back, each series'
 manifest and metadata written to name the new revisions, then one transaction
 publishes them all. The revisions it supersedes stay, unserved, until the purge,
 and `correction undo` puts every instance back at them until then (the new
 revisions removed from every copy). An edit being undone is never purged. An
 undo that may no longer be published (a hold placed over the edit meanwhile, a
-rebuild, a switch or a repair) is taken back: every scan names the new
+rebuild, a switch or a repair) is taken back: every series names the new
 revisions again, the edit stays committed, and the server's audit entry says
 why; ask for the undo again once that ends. A revision number is never used twice for
 an instance, so an edit made after an undone one numbers its revisions above
 the undone edit's. A catalog value an edit sets (Series Description, Modality,
-Series Number) is the scan's in the catalog from its publish. A new revision
+Series Number) is the series' in the catalog from its publish. A new revision
 is written in UTF-8 (Specific Character Set `ISO_IR 192`), as a de-identified
 file is; its text reads the same. An element the DICOM library cannot decode
 (VR UN, such as a private element of an implicit-VR file) keeps its bytes as
@@ -316,7 +316,7 @@ data, private attributes, binary VRs, and a value that does not fit its VR or is
 not printable ASCII. So is what records how a file was de-identified (Patient
 Identity Removed, De-identification Method, Longitudinal Temporal Information
 Modified), and, in an edit of one instance, a value the catalog keeps for the
-whole scan (Series Description, Modality, Series Number): edit the scan. The preview (`--preview`, or `validate_only`) lists every
+whole series (Series Description, Modality, Series Number): edit the series. The preview (`--preview`, or `validate_only`) lists every
 instance and attribute, its value now hidden unless `--show-values` (which the
 audit log records), and a token that holds an hour, and only while the target
 is unchanged. A masked key is refused an edit, its preview too: what the
@@ -341,73 +341,73 @@ description, a comment) is not a value the file held, so in a de-identified
 archive nothing tells it from any other text, and it is archived. Type no
 identifier into an edit; the reason and the audit entry say who made it.
 
-## Move a session; merge two subjects
+## Move a study; merge two patients
 
 ```
-nopacs correction move lab1 sub-3f9a/ses-81c2 --to sub-77c0 --reason "study filed under the wrong patient" --preview
-nopacs correction merge lab1 sub-3f9a --into sub-77c0 --reason "one patient under two ids"
+nopacs correction move lab1 pat-3f9a/stu-81c2 --to pat-77c0 --reason "study filed under the wrong patient" --preview
+nopacs correction merge lab1 pat-3f9a --into pat-77c0 --reason "one patient under two ids"
 ```
 
-A study filed under the wrong patient is moved, with its scans, under another
-subject the tenant holds; a patient archived under two subjects is merged, every
-session moving and the emptied subject hidden. Both are one correction, of kind
+A study filed under the wrong patient is moved, with its series, under another
+patient the tenant holds; a patient archived under two patients is merged, every
+study moving and the emptied patient hidden. Both are one correction, of kind
 `move`, built as a relabel is: every object is copied to its key under the other
-subject, read back and compared by SHA-256, on each primary and each replica in
+patient, read back and compared by SHA-256, on each primary and each replica in
 step; the whole move switches at once, with a `catalog_changed` event and a
-`session_moved` (or `subject_merged`) event; the old objects stay, unserved,
+`study_moved` (or `patient_merged`) event; the old objects stay, unserved,
 until the purge after the grace period. A lookup by the old labels answers
 `RELABELED` and the labels the data has now, as after a relabel. A merged
-subject's label is held for arrivals until the merge ends.
+patient's label is held for arrivals until the merge ends.
 
-`correction undo` takes a committed move back until its purge: each session is
-filed under its subject again (a merged subject made again), the catalog names
-the old manifests and keys, and the copies under the other subject are removed
+`correction undo` takes a committed move back until its purge: each study is
+filed under its patient again (a merged patient made again), the catalog names
+the old manifests and keys, and the copies under the other patient are removed
 from every copy. The undo is refused while a hold covers what moved, and once
-anything changed in it since the move (an instance or a scan arrived, an edit or
+anything changed in it since the move (an instance or a series arrived, an edit or
 another correction touched it): the old tree would not be what the catalog
 names. A move still copying is stopped with `correction undo`, as a relabel is.
 
-The preview (`--preview`, or `validate_only`) lists the sessions that move, the
-counts, the storages, the holds and the session labels that refuse it, and a
+The preview (`--preview`, or `validate_only`) lists the studies that move, the
+counts, the storages, the holds and the study labels that refuse it, and a
 token that holds an hour, and only while what moves (the catalog's rows and
-each scan's manifest) and the destination are unchanged. Refused: a session
-label the other subject already holds, compared case folded (relabel one
-first); a hold on either subject; a correction on either not ended; a reception
-of what moves in progress; a subject's last session (that is a merge); and a
+each series' manifest) and the destination are unchanged. Refused: a study
+label the other patient already holds, compared case folded (relabel one
+first); a hold on either patient; a correction on either not ended; a reception
+of what moves in progress; a patient's last study (that is a merge); and a
 masked key, its preview too: where archived data is filed is a person's choice.
 
 The identity in the moved files (Patient ID and Issuer of Patient ID) is not
 changed by a move. With `--rewrite-identity`, once the move is published, each
-moved session is edited (a correction of kind `edit` of its own, made in the
+moved study is edited (a correction of kind `edit` of its own, made in the
 name of the key that asked for the move, and recorded with the move so a
-restart still makes it): every instance is given the other subject's archived
-Patient ID, and its Issuer of Patient ID, or none when the other subject's files
-hold none. These values are read from the other subject's own archived files,
+restart still makes it): every instance is given the other patient's archived
+Patient ID, and its Issuer of Patient ID, or none when the other patient's files
+hold none. These values are read from the other patient's own archived files,
 their de-identified form, so the profile's judgment of a person's edit (never
 put back what de-identification takes out) does not refuse them; each new
 revision is still de-identified in memory and held if the profile or the check
-after would hold it. The rewrite is decided for each moved session from the
-identity its files hold now, so a restart part way edits only the sessions left.
+after would hold it. The rewrite is decided for each moved study from the
+identity its files hold now, so a restart part way edits only the studies left.
 It stays owed, and is tried again at each pass of the server's corrections (and
 at a start), while a storage or the database does not answer or a hold covers
-the destination or a session; it is made once the hold is released. An edit the
+the destination or a study; it is made once the hold is released. An edit the
 profile or its check after refuses for good (or whose character set would not be
 kept), or a destination whose files hold no Patient ID, ends the rewrite: the
 move stands, and `nopacs correction show` and the API's correction answer it
 with `Identity rewrite: refused` and the reason (a fixed phrase, never a value).
 Each edit is recorded with the id of its move, so the rewrite finds it again
 directly, however many other edits the tenant holds. An edit changes at most
-2000 instances (a transaction's size), so a session of more is rewritten a scan
-at a time, each scan its own edit and each decided from its own files; a scan of
+2000 instances (a transaction's size), so a study of more is rewritten a series
+at a time, each series its own edit and each decided from its own files; a series of
 more than 2000 instances is refused, and shown with that reason. A restore or a
 rebuild keeps the edits but not their link to the move, and no rewrite is owed
 after one, as before. Once the edit is made the move can no longer be undone,
 even after the edit's own undo: the way back is another move.
 
-The move changes which subject later files of the same study land under: a file
+The move changes which patient later files of the same study land under: a file
 of the moved study sent again still carries the old patient's identity, which
-names the old subject, and is quarantined as a label conflict (two subjects for
-one study) rather than archived beside the moved session.
+names the old patient, and is quarantined as a label conflict (two patients for
+one study) rather than archived beside the moved study.
 
 ## While the catalog is rebuilt
 
@@ -447,13 +447,13 @@ corrections that never finish) the receivers refuse until the job's attempts
 run out (30 attempts) and it ends failed, which takes about a day. Cancel it
 (`JobService.CancelJob`) to lift the pause at once. The pause is the job
 itself in the tenant's database, so a server restarted during the build
-keeps it, and the build goes on from the last scan it wrote. A directory
+keeps it, and the build goes on from the last series it wrote. A directory
 import waits and goes on after; a quarantined file is not released until the
 job ends.
 
-A replace that ends partial has left some scans out (each counted in a
+A replace that ends partial has left some series out (each counted in a
 `left_out|...` tally: unreadable, a profile version the tenant does not have,
-labels or a series held twice). It removes those scans from the catalog in
+labels or a series held twice). It removes those series from the catalog in
 use, though their files stay on the storage. Run a compare first and read its
 differences before a replace.
 
@@ -461,7 +461,7 @@ While a rebuild of either mode is queued or running, a new correction, the
 publish of one prepared before, an undo, and every step of a purge (its start,
 whether the server's own or an admin's, each page of objects, its end) are refused
 (failed precondition), and the server's corrections pass waits: the shadow
-would miss the change, or read a scan's manifest and metadata torn. A purge
+would miss the change, or read a series' manifest and metadata torn. A purge
 due meanwhile runs once the rebuild has ended.
 
 ## What the archive cannot reach

@@ -33,9 +33,9 @@ type ReadError struct {
 // Error returns the field and why.
 func (e *ReadError) Error() string { return "query: " + e.Field + ": " + e.Why }
 
-// Subject is what a condition is evaluated over: one file's data set, and
+// Input is what a condition is evaluated over: one file's data set, and
 // the facts about it that are not in the file.
-type Subject struct {
+type Input struct {
 	// Dataset is the file's data set as go-dicom reads it, text decoded
 	// into UTF-8.
 	Dataset *dataset.Dataset
@@ -54,7 +54,7 @@ type Subject struct {
 	Removed func(Field) bool
 	// Values, when not nil, gives an attribute's values as text in place of
 	// Dataset, which is then not read: a row a search already holds as text
-	// (the catalog's values, a line of a scan's metadata file in DICOM JSON)
+	// (the catalog's values, a line of a series' metadata file in DICOM JSON)
 	// is matched by the same comparisons as a file, so a QIDO-RS key means
 	// on such a row what it means in the search tables. It returns the
 	// attribute's values, empty when it has none.
@@ -64,7 +64,7 @@ type Subject struct {
 	Now time.Time
 }
 
-// Result is a condition's value over a subject.
+// Result is a condition's value over a patient.
 type Result struct {
 	// Truth is the condition's value.
 	Truth Truth
@@ -76,14 +76,14 @@ type Result struct {
 }
 
 // Eval evaluates a condition over one file. An attribute the file does not
-// hold makes a comparison false; one the subject says was removed makes a
+// hold makes a comparison false; one the patient says was removed makes a
 // leaf Unknown, and Unknown goes up the tree by Kleene's logic: false wins
 // an "and", true wins an "or", and "not" leaves it unknown. A field that
 // cannot be read is a *ReadError; a "has" or "every" is ErrSearchOnly. A
 // multi-valued attribute, or one inside a sequence, holds when any of its
 // values does, in any item of the sequences on its path (sequence matching
 // holds for an item that matches, PS3.4 C.2.2.2.6).
-func Eval(n Node, s Subject) (Result, error) {
+func Eval(n Node, s Input) (Result, error) {
 	if s.Dataset == nil && s.Values == nil {
 		return Result{}, errors.New("query: no data set to evaluate over")
 	}
@@ -93,7 +93,7 @@ func Eval(n Node, s Subject) (Result, error) {
 
 // evaluator holds one evaluation's state.
 type evaluator struct {
-	s Subject
+	s Input
 }
 
 // eval evaluates n.

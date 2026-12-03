@@ -9,7 +9,7 @@ import (
 
 // ProfileTrial is the record of a new profile version tried over a
 // receiver's last receptions before the receiver is pointed at it (change
-// control): when, by which key, and how many sessions and files it read,
+// control): when, by which key, and how many studies and files it read,
 // how many of those files the version would change and how many it would
 // hold. It holds counts only, never a value.
 type ProfileTrial struct {
@@ -19,8 +19,8 @@ type ProfileTrial struct {
 	// Tried is when; KeyID the key that asked, "" for the local operator.
 	Tried time.Time
 	KeyID string
-	// Sessions, Files, Changed and Held are what the trial counted.
-	Sessions, Files, Changed, Held int64
+	// Studies, Files, Changed and Held are what the trial counted.
+	Studies, Files, Changed, Held int64
 }
 
 // ProfileTrials is what the tenant's database keeps of change control: the
@@ -48,7 +48,7 @@ func (t ProfileTrial) Validate() error {
 	if err := t.Profile.Validate(); err != nil {
 		return err
 	}
-	if t.Sessions < 0 || t.Files < 0 || t.Changed < 0 || t.Held < 0 || t.Changed+t.Held > t.Files {
+	if t.Studies < 0 || t.Files < 0 || t.Changed < 0 || t.Held < 0 || t.Changed+t.Held > t.Files {
 		return invalid("a trial's counts are not negative and its changed and held files are among its files")
 	}
 	return master.ValidateTime("trial time", t.Tried)

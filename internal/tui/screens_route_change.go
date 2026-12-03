@@ -21,7 +21,7 @@ func newCreateRuleSetForm(c *ctx, tenant, receiver string) screen {
 		heading: "Make a rule set version for " + clean(receiver),
 		intro: []string{
 			"The file is the API's RuleSet as JSON: archiveRules, quarantineUnmatched, forwardRules and comment, as \"nopacs route export\" writes one. It is read when you say go.",
-			"The version is the receiver's next. Without activate it only exists; with activate the receiver runs it for receptions identified from then on, and a session already made keeps where it went.",
+			"The version is the receiver's next. Without activate it only exists; with activate the receiver runs it for receptions identified from then on, and a study already made keeps where it went.",
 		},
 		fields: []formField{
 			{label: "File", hint: "the path of the rule set's JSON file on this machine, up to 4 MiB"},

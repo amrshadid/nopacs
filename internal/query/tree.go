@@ -65,14 +65,14 @@ type Level string
 
 // The levels, from the top.
 const (
-	LevelSubject  Level = "subject"
-	LevelSession  Level = "session"
-	LevelScan     Level = "scan"
+	LevelPatient  Level = "patient"
+	LevelStudy    Level = "study"
+	LevelSeries   Level = "series"
 	LevelInstance Level = "instance"
 )
 
 // levels are the levels in order from the top.
-var levels = []Level{LevelSubject, LevelSession, LevelScan, LevelInstance}
+var levels = []Level{LevelPatient, LevelStudy, LevelSeries, LevelInstance}
 
 // depth returns the level's place from the top, or -1 for no level.
 func (l Level) depth() int {
@@ -199,7 +199,7 @@ type Value struct {
 // Field names what a leaf compares: a catalog field, or a DICOM attribute
 // by a path of one or more steps through sequences.
 type Field struct {
-	// Catalog is a catalog field's name ("calling_ae", "session.date"),
+	// Catalog is a catalog field's name ("calling_ae", "study.date"),
 	// empty for a DICOM attribute.
 	Catalog string
 	// Path is the attribute's steps: the last names the attribute, each

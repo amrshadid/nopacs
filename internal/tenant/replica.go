@@ -12,7 +12,7 @@ import (
 
 // Replication is what the tenant's database keeps of its replicas: which
 // storage is a replica of which primary, how far each replica is from its
-// primary scan by scan, and the queue of scans to copy, which is that same
+// primary series by series, and the queue of series to copy, which is that same
 // state.
 //
 // # A replica
@@ -26,35 +26,35 @@ import (
 // CheckStorageRemoval's, which every store applies in the transaction of
 // the change.
 //
-// # State per scan, keyed by UIDs
+// # State per series, keyed by UIDs
 //
-// Each replica has a row per scan of its primary that it has been asked to
-// hold, keyed by the replica's name and the scan's Series Instance UID,
+// Each replica has a row per series of its primary that it has been asked to
+// hold, keyed by the replica's name and the series' Series Instance UID,
 // never by an integer id, so the row survives a rebuild that makes the
 // catalog's ids again. A row is pending (to copy), copying (leased to the
 // replicator), in step (the replica holds, verified, every object the
-// scan's manifest names and that manifest, at the digest ManifestSHA256),
+// series' manifest names and that manifest, at the digest ManifestSHA256),
 // or damaged (a scrub or a read found an object of the replica missing or
 // wrong, ReplicaDamage, and the replicator copies it again from the
-// primary, unasked). A scan is in step for a read only when its row is in
+// primary, unasked). A series is in step for a read only when its row is in
 // step at the catalog's manifest digest now (InStepReplicas).
 //
 // # The copy is a job, behind the reception
 //
-// The transaction that publishes a change of a scan (a reception's commit,
-// a correction's publish or undo) makes the scan pending for each replica
+// The transaction that publishes a change of a series (a reception's commit,
+// a correction's publish or undo) makes the series pending for each replica
 // of its storage, or, when it is pending already, counts the change, so a
-// copy claimed before it never ends in step (EndReplicaScan). A delete's
-// publish drops the rows of the scans it hides whole. A crash between the
+// copy claimed before it never ends in step (EndReplicaSeries). A delete's
+// publish drops the rows of the series it hides whole. A crash between the
 // commit and the copy forgets nothing: the queue is these rows. The
-// replicator claims rows (ClaimReplicaScans), each under a lease fenced by
+// replicator claims rows (ClaimReplicaSeries), each under a lease fenced by
 // its attempt, as a unit of work is; a replica that does not answer keeps
-// its rows pending (FailReplicaScan), and never refuses a reception.
+// its rows pending (FailReplicaSeries), and never refuses a reception.
 //
 // # Counts
 //
-// A replica's counts of scans by state, of damaged objects, and of the
-// scans its backfill still owes are kept with every change of a row, so a
+// A replica's counts of series by state, of damaged objects, and of the
+// series its backfill still owes are kept with every change of a row, so a
 // status reads them without counting (ListReplicas).
 //
 // # Rebuilds and restores
@@ -62,17 +62,17 @@ import (
 // A replica's state is not part of the catalog: a rebuild neither builds
 // nor compares it. When a rebuild of replace mode makes its shadow the
 // catalog in use (and a restore ends with one), the rows are made to agree
-// with the new catalog in the same transaction: a row whose scan is gone is
+// with the new catalog in the same transaction: a row whose series is gone is
 // dropped, a row in step whose digest is not the new manifest's becomes
-// pending, and a scan of a primary with replicas that has no row gets a
+// pending, and a series of a primary with replicas that has no row gets a
 // pending one. A row in step at the new manifest's digest stays in step:
 // the replica's bytes did not change, and every read from a replica is
 // checked against the catalog's checksums all the same.
 type Replication interface {
 	// AttachReplica makes the storage replica a replica of primary under
-	// CheckAttach's rules, and makes every scan of the primary pending for
+	// CheckAttach's rules, and makes every series of the primary pending for
 	// it, marked as its backfill, in one transaction with its audit entry.
-	// It answers the replica as stored, the scans queued, and whether this
+	// It answers the replica as stored, the series queued, and whether this
 	// call attached it: a storage already a replica of primary is answered
 	// as it stands, queuing nothing, its audit entry written all the same.
 	// A replica or a primary the tenant does not have is NotFound and a
@@ -84,32 +84,32 @@ type Replication interface {
 	// correction records owed to it are dropped and ReplicaOf cleared, in
 	// one transaction with its audit entry, and nothing on any storage is
 	// touched. With an abandon, each committed or purging correction whose
-	// scans are on its primary (those that count the replica among their
+	// series are on its primary (those that count the replica among their
 	// copies) names the replica in its CopiesAbandoned, and each object it
 	// owns whose removal from the replica is not recorded is recorded
 	// unknown there, in the same transaction. It answers the storage as
 	// stored and those corrections' ids, in order. A storage that is not a
 	// replica is a precondition failure.
 	DetachReplica(ctx context.Context, d ReplicaDetach, audit master.AuditEntry, guard Guard) (Storage, []string, error)
-	// BackfillReplica makes every scan of the replica's primary pending for
+	// BackfillReplica makes every series of the replica's primary pending for
 	// it, marked as its backfill: those with no row, and those in step,
 	// whose objects the replicator verifies again (a replica restored from
-	// elsewhere); and makes a replicate job of b.JobID that counts the scans
+	// elsewhere); and makes a replicate job of b.JobID that counts the series
 	// marked (ReplicateJob), running, or done at once when it marked none,
 	// in one transaction with its audit entry. A replicate job of the
 	// replica queued or running is answered instead, marking nothing, its
 	// audit entry written all the same with that job's id as its detail
 	// "job". It answers the job and whether this call made it. A storage
 	// that is not a replica is a precondition failure. The copy never takes
-	// an object a correction in state purging hides (ClaimReplicaScans).
+	// an object a correction in state purging hides (ClaimReplicaSeries).
 	BackfillReplica(ctx context.Context, b ReplicaBackfill, audit master.AuditEntry, guard Guard) (Job, bool, error)
 	// ReplicateJob answers the replica's replicate job queued or running,
-	// and whether there is one. An attach that queued scans makes one
+	// and whether there is one. An attach that queued series makes one
 	// (ReplicateJobID), in its transaction.
 	ReplicateJob(ctx context.Context, replica string) (Job, bool, error)
-	// StorageObjects answers a page of the objects q names, by scan then
+	// StorageObjects answers a page of the objects q names, by series then
 	// SOP Instance UID: an instance's object on a primary, or on a replica
-	// for a scan in step on it at the catalog's manifest digest. A storage
+	// for a series in step on it at the catalog's manifest digest. A storage
 	// the tenant does not have is NotFound; a path the catalog does not hold
 	// answers none.
 	StorageObjects(ctx context.Context, q StorageObjectQuery, page master.Page) ([]StoredObject, string, error)
@@ -117,65 +117,65 @@ type Replication interface {
 	// counts, by primary then replica name; primary, when not empty, keeps
 	// those of that primary.
 	ListReplicas(ctx context.Context, primary string, page master.Page) ([]ReplicaStatus, string, error)
-	// ReplicaScan answers the row of the scan of the series on the replica,
+	// ReplicaSeries answers the row of the series of the Series Instance UID on the replica,
 	// or NotFound when it has none.
-	ReplicaScan(ctx context.Context, replica, seriesUID string) (ReplicaScan, error)
+	ReplicaSeries(ctx context.Context, replica, seriesUID string) (ReplicaSeries, error)
 	// InStepReplicas answers, for each series of uids (at most
-	// MaxReplicaLookup), the replicas in step for its scan at the catalog's
+	// MaxReplicaLookup), the replicas in step for its series at the catalog's
 	// manifest digest now, by name; a series none is in step for is absent.
 	// What a read that turns from its primary reads.
 	InStepReplicas(ctx context.Context, seriesUIDs []string) (map[string][]string, error)
-	// ClaimReplicaScans leases up to limit rows (1 to MaxReplicaClaim) to
+	// ClaimReplicaSeries leases up to limit rows (1 to MaxReplicaClaim) to
 	// owner until now + lease: those pending or damaged and due, earliest
 	// due first, then those copying whose lease ended. Each moves to
 	// copying with its attempt raised, and is answered with what the copy
-	// needs (ReplicaClaim). A row whose scan the catalog no longer holds is
-	// dropped on the way, not answered. A row of a scan an instance delete
+	// needs (ReplicaClaim). A row whose series the catalog no longer holds is
+	// dropped on the way, not answered. A row of a series an instance delete
 	// in state purging touches is not claimed, and stays as it is: until
 	// FinishPurge the catalog names the manifest the purge is replacing,
 	// and a copy of it landing after the purge wrote the replica's manifest
 	// and sidecar again would leave the replica naming the deleted instance;
-	// FinishPurge queues the scan again at its new manifest. Two claims at
+	// FinishPurge queues the series again at its new manifest. Two claims at
 	// once take different rows. Nothing due answers none.
-	ClaimReplicaScans(ctx context.Context, owner string, now time.Time, lease time.Duration, limit int) ([]ReplicaClaim, error)
-	// RenewReplicaScan extends a claim's lease to now + lease. A row whose
+	ClaimReplicaSeries(ctx context.Context, owner string, now time.Time, lease time.Duration, limit int) ([]ReplicaClaim, error)
+	// RenewReplicaSeries extends a claim's lease to now + lease. A row whose
 	// attempt is not the fence's, or that is not copying, changes nothing
 	// and is ErrLeaseLost.
-	RenewReplicaScan(ctx context.Context, fence ReplicaFence, now time.Time, lease time.Duration) error
-	// EndReplicaScan records the claim's copy done, the scan's objects and
+	RenewReplicaSeries(ctx context.Context, fence ReplicaFence, now time.Time, lease time.Duration) error
+	// EndReplicaSeries records the claim's copy done, the series' objects and
 	// manifest at digest manifest put on the replica and verified: the row
 	// becomes in step at that digest, its damage cleared and its backfill
-	// mark dropped, when no change of the scan was published since the
+	// mark dropped, when no change of the series was published since the
 	// claim (nor damage recorded) and manifest is the catalog's digest now;
 	// otherwise it is pending again (damaged, when damage is left), due at
-	// now. It answers the row's state after. Fenced as RenewReplicaScan.
-	EndReplicaScan(ctx context.Context, fence ReplicaFence, manifest SHA256, now time.Time) (ReplicaScanState, error)
-	// FailReplicaScan records a copy that could not be done: the row is
+	// now. It answers the row's state after. Fenced as RenewReplicaSeries.
+	EndReplicaSeries(ctx context.Context, fence ReplicaFence, manifest SHA256, now time.Time) (ReplicaSeriesState, error)
+	// FailReplicaSeries records a copy that could not be done: the row is
 	// pending (damaged, when damage is left) again, due at f.Retry, with the
 	// reason, and the replica's last fault is f.Fault at f.Now. No count of
-	// attempts gives up: a replica that does not answer keeps its scans
-	// pending. Fenced as RenewReplicaScan.
-	FailReplicaScan(ctx context.Context, f ReplicaFailure) error
+	// attempts gives up: a replica that does not answer keeps its series
+	// pending. Fenced as RenewReplicaSeries.
+	FailReplicaSeries(ctx context.Context, f ReplicaFailure) error
 	// RecordReplicaDamage records an object of the replica a scrub or a read
 	// found missing or wrong, under d.Fence when given (a scrub's unit):
-	// its damage row, and its scan's row damaged and due at once, counted
-	// as a change (EndReplicaScan). It answers whether the damage is new; a
-	// damage recorded already takes the newer values. A scan the replica
-	// has no row for is a precondition failure: a scan never copied holds
+	// its damage row, and its series' row damaged and due at once, counted
+	// as a change (EndReplicaSeries). It answers whether the damage is new; a
+	// damage recorded already takes the newer values. A series the replica
+	// has no row for is a precondition failure: a series never copied holds
 	// nothing to be damaged.
 	RecordReplicaDamage(ctx context.Context, d ReplicaDamageRecord) (bool, error)
 	// ClearReplicaDamage removes the damage of the object (sopUID empty for
-	// the scan's manifest or metadata) that a scrub read good again, under
-	// fence when given, and answers whether there was one. A scan left with
+	// the series' manifest or metadata) that a scrub read good again, under
+	// fence when given, and answers whether there was one. A series left with
 	// no damage is in step again when it holds the catalog's manifest
 	// digest, pending otherwise. The scrub finding recorded with the damage
 	// is cleared with it, by the job of the fence's unit when it is a scrub
 	// job's.
 	ClearReplicaDamage(ctx context.Context, fence *WorkFence, replica, seriesUID, sopUID string, now time.Time) (bool, error)
-	// ReplicaDamaged answers the replica's damaged objects of the scan of
-	// the series: by SOP Instance UID ("" for the scan's manifest or
+	// ReplicaDamaged answers the replica's damaged objects of the series of
+	// the series: by SOP Instance UID ("" for the series' manifest or
 	// metadata), the id of the scrub finding recorded with each ("" for
-	// none). What a scrub's unit reads once a scan, so an object read good
+	// none). What a scrub's unit reads once a series, so an object read good
 	// asks to clear its damage only when it has some.
 	ReplicaDamaged(ctx context.Context, replica, seriesUID string) (map[string]string, error)
 }
@@ -185,51 +185,51 @@ const MaxReplicas = 2
 
 // The bounds of replication.
 const (
-	// MaxReplicaClaim is the most rows one ClaimReplicaScans leases.
+	// MaxReplicaClaim is the most rows one ClaimReplicaSeries leases.
 	MaxReplicaClaim = 100
 	// MaxReplicaLookup is the most series one InStepReplicas looks up.
 	MaxReplicaLookup = 1000
-	// MaxReplicaDamage is the most damaged objects a claim names; a scan
+	// MaxReplicaDamage is the most damaged objects a claim names; a series
 	// with more is copied again whole (ReplicaClaim.RecopyAll).
 	MaxReplicaDamage = 1000
 	// MaxReplicaReason bounds the reason a failed copy keeps.
 	MaxReplicaReason = 256
 )
 
-// ReplicaScanState is where a replica's row of a scan is.
-type ReplicaScanState string
+// ReplicaSeriesState is where a replica's row of a series is.
+type ReplicaSeriesState string
 
 // The states.
 const (
-	// ReplicaPending is a scan to copy: never copied, or changed on the
+	// ReplicaPending is a series to copy: never copied, or changed on the
 	// primary since.
-	ReplicaPending ReplicaScanState = "pending"
-	// ReplicaCopying is a scan leased to the replicator.
-	ReplicaCopying ReplicaScanState = "copying"
-	// ReplicaInStep is a scan the replica holds, verified, at its
+	ReplicaPending ReplicaSeriesState = "pending"
+	// ReplicaCopying is a series leased to the replicator.
+	ReplicaCopying ReplicaSeriesState = "copying"
+	// ReplicaInStep is a series the replica holds, verified, at its
 	// manifest's digest.
-	ReplicaInStep ReplicaScanState = "in_step"
-	// ReplicaDamaged is a scan with an object of the replica found missing
+	ReplicaInStep ReplicaSeriesState = "in_step"
+	// ReplicaDamaged is a series with an object of the replica found missing
 	// or wrong, to copy again.
-	ReplicaDamaged ReplicaScanState = "damaged"
+	ReplicaDamaged ReplicaSeriesState = "damaged"
 )
 
-// ReplicaScanStates returns every state, in the order a status counts them.
-func ReplicaScanStates() []ReplicaScanState {
-	return []ReplicaScanState{ReplicaPending, ReplicaCopying, ReplicaInStep, ReplicaDamaged}
+// ReplicaSeriesStates returns every state, in the order a status counts them.
+func ReplicaSeriesStates() []ReplicaSeriesState {
+	return []ReplicaSeriesState{ReplicaPending, ReplicaCopying, ReplicaInStep, ReplicaDamaged}
 }
 
-// Valid reports whether s is one of ReplicaScanStates.
-func (s ReplicaScanState) Valid() bool { return slices.Contains(ReplicaScanStates(), s) }
+// Valid reports whether s is one of ReplicaSeriesStates.
+func (s ReplicaSeriesState) Valid() bool { return slices.Contains(ReplicaSeriesStates(), s) }
 
-// ReplicaScan is a replica's row of one scan.
-type ReplicaScan struct {
-	// Replica names the replica; SeriesUID the scan.
+// ReplicaSeries is a replica's row of one series.
+type ReplicaSeries struct {
+	// Replica names the replica; SeriesUID the series.
 	Replica, SeriesUID string
 	// State is where it is.
-	State ReplicaScanState
+	State ReplicaSeriesState
 	// ManifestSHA256 is the manifest digest the replica holds verified;
-	// zero until the scan was first in step.
+	// zero until the series was first in step.
 	ManifestSHA256 SHA256
 	// Queued is when it became pending, the start of its lag; zero while it
 	// is in step.
@@ -268,33 +268,33 @@ func (f ReplicaFence) Validate() error {
 	return nil
 }
 
-// ReplicaClaim is one row ClaimReplicaScans leased, with what its copy
+// ReplicaClaim is one row ClaimReplicaSeries leased, with what its copy
 // needs.
 type ReplicaClaim struct {
 	// Fence is the lease.
 	Fence ReplicaFence
 	// Primary names the replica's primary, the storage the copy reads.
 	Primary string
-	// StudyUID is the scan's study, Path its labels, as the catalog holds
+	// StudyUID is the series' Study Instance UID, Path its labels, as the catalog holds
 	// them at the claim.
 	StudyUID string
 	Path     label.Path
 	// ManifestSHA256 is the catalog's manifest digest at the claim: the
-	// digest EndReplicaScan must name for the scan to be in step.
+	// digest EndReplicaSeries must name for the series to be in step.
 	ManifestSHA256 SHA256
-	// SidecarSHA256 is the catalog's digest of the scan's metadata file at
-	// the claim, zero when it keeps none (CatalogScan.SidecarSHA256): the
+	// SidecarSHA256 is the catalog's digest of the series' metadata file at
+	// the claim, zero when it keeps none (CatalogSeries.SidecarSHA256): the
 	// copy puts the file against it.
 	SidecarSHA256 SHA256
 	// Backfill says it is owed to the replica's backfill.
 	Backfill bool
-	// Damaged are the replica's objects of the scan found missing or wrong,
+	// Damaged are the replica's objects of the series found missing or wrong,
 	// which the copy puts again even where an object is there, at most
 	// MaxReplicaDamage; RecopyAll says there are more, and every object is
 	// put again.
 	Damaged   []ReplicaDamage
 	RecopyAll bool
-	// Purging are the SOP Instance UIDs of the scan a correction in state
+	// Purging are the SOP Instance UIDs of the series a correction in state
 	// purging hides, in order: the copy skips their objects. The purge
 	// removes them from every copy and took its copies when it began, so
 	// an object put on the replica now would outlive the purge.
@@ -304,7 +304,7 @@ type ReplicaClaim struct {
 // ReplicaDamage is one object of a replica found missing or wrong.
 type ReplicaDamage struct {
 	// SOPInstanceUID is the instance whose object it is; empty for the
-	// scan's manifest or metadata.
+	// series' manifest or metadata.
 	SOPInstanceUID string
 	// Revision is the revision the object holds; 0 for a manifest.
 	Revision int
@@ -320,7 +320,7 @@ type ReplicaDamage struct {
 type ReplicaDamageRecord struct {
 	// Fence is the scrub unit's lease it is recorded under; nil for none.
 	Fence *WorkFence
-	// Replica names the replica; SeriesUID the scan.
+	// Replica names the replica; SeriesUID the series.
 	Replica, SeriesUID string
 	// Damage is what was found; its Found is the record's time.
 	Damage ReplicaDamage
@@ -341,7 +341,7 @@ type ReplicaFinding struct {
 	// names, manifest_damaged for the manifest, disagreeing for a metadata
 	// file not of the digest the catalog holds.
 	Kind ScrubFindingKind
-	// Key is the object's key; Path the scan's labels.
+	// Key is the object's key; Path the series' labels.
 	Key  string
 	Path label.Path
 	// ExpectedSize and ExpectedSHA256 are what the catalog or the manifest
@@ -368,7 +368,7 @@ func (r ReplicaDamageRecord) Validate() error {
 		if err := ValidateFindingKey(f.Key); err != nil {
 			return err
 		}
-		if err := ValidateScanPath(f.Path); err != nil {
+		if err := ValidateSeriesPath(f.Path); err != nil {
 			return err
 		}
 		if f.Kind.Marks() && f.ExpectedSize == nil {
@@ -405,7 +405,7 @@ func (r ReplicaDamageRecord) Validate() error {
 	return master.ValidateTime("damage time", d.Found)
 }
 
-// ReplicaFailure is what FailReplicaScan records.
+// ReplicaFailure is what FailReplicaSeries records.
 type ReplicaFailure struct {
 	// Fence is the claim's lease.
 	Fence ReplicaFence
@@ -452,13 +452,13 @@ type ReplicaStatus struct {
 	Pending, Copying, InStep, Damaged int64
 	// ObjectsDamaged counts its damaged objects not yet copied again.
 	ObjectsDamaged int64
-	// BackfillPending counts the scans its backfill still owes.
+	// BackfillPending counts the series its backfill still owes.
 	BackfillPending int64
 	// Attached is when it became a replica; BackfillDone when its last
 	// backfill was owed nothing more, zero while one is.
 	Attached, BackfillDone time.Time
-	// OldestQueued is when the oldest scan not in step became pending, zero
-	// when every scan is in step: the start of its lag.
+	// OldestQueued is when the oldest series not in step became pending, zero
+	// when every series is in step: the start of its lag.
 	OldestQueued time.Time
 	// LastFault is the fault of its last failed copy, empty after one that
 	// succeeded; LastFaultTime when it was seen.
@@ -492,7 +492,7 @@ func ValidateReplicaClaim(owner string, now time.Time, lease time.Duration, limi
 		return invalid("a replica's lease is longer than zero and at most a day")
 	}
 	if limit < 1 || limit > MaxReplicaClaim {
-		return invalid("a claim leases 1 to " + strconv.Itoa(MaxReplicaClaim) + " scans")
+		return invalid("a claim leases 1 to " + strconv.Itoa(MaxReplicaClaim) + " series")
 	}
 	return master.ValidateTime("time", now)
 }

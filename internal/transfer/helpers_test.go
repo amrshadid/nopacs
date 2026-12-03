@@ -143,39 +143,39 @@ func (f *fixture) audit() master.AuditEntry {
 // id returns a new id with prefix.
 func (f *fixture) id(prefix string) string { return fmt.Sprintf("%s%08d", prefix, f.seq.Add(1)) }
 
-// scanFiles are the files of one scan to archive, under its label.
-type scanFiles struct {
+// seriesFiles are the files of one series to archive, under its label.
+type seriesFiles struct {
 	label string
 	files [][]byte
 }
 
-// archive archives the scans into a session of subject sub-01 through the
+// archive archives the series into a study of patient pat-01 through the
 // tenant port, as a reception would, and puts each file on the storage under
 // its key. asReceived archives them with no profile version.
-func (f *fixture) archive(session string, asReceived bool, scans ...scanFiles) {
+func (f *fixture) archive(study string, asReceived bool, seriesList ...seriesFiles) {
 	f.t.Helper()
 	t := f.t
 	at := f.clock().Add(-time.Hour)
-	study := "1.2.826.0.1.3680043.10.543." + strconv.FormatInt(f.seq.Add(1), 10)
-	r, _, err := f.p.OpenReception(f.ctx, "recv", study, f.id("rc"), at)
+	studyUID := "1.2.826.0.1.3680043.10.543." + strconv.FormatInt(f.seq.Add(1), 10)
+	r, _, err := f.p.OpenReception(f.ctx, "recv", studyUID, f.id("rc"), at)
 	if err != nil {
 		t.Fatal(err)
 	}
 	type held struct {
-		scan int
-		uid  string
-		b    []byte
-		sum  tenant.SHA256
+		series int
+		uid    string
+		b      []byte
+		sum    tenant.SHA256
 	}
 	var all []held
 	var files []tenant.ReceivedFile
-	for si, sc := range scans {
+	for si, sc := range seriesList {
 		for _, b := range sc.files {
 			u := uidOf(t, b)
 			sum := tenant.SHA256(sha256.Sum256(b))
-			all = append(all, held{scan: si, uid: u, b: b, sum: sum})
-			files = append(files, tenant.ReceivedFile{ReceptionID: r.ID, SOPInstanceUID: u, SeriesUID: study + "." + strconv.Itoa(si+1),
-				StudyUID: study, SOPClassUID: "1.2.840.10008.5.1.4.1.1.4", TransferSyntaxUID: "1.2.840.10008.1.2.1",
+			all = append(all, held{series: si, uid: u, b: b, sum: sum})
+			files = append(files, tenant.ReceivedFile{ReceptionID: r.ID, SOPInstanceUID: u, SeriesUID: studyUID + "." + strconv.Itoa(si+1),
+				StudyUID: studyUID, SOPClassUID: "1.2.840.10008.5.1.4.1.1.4", TransferSyntaxUID: "1.2.840.10008.1.2.1",
 				Size: int64(len(b)), SHA256: sum, Incoming: r.ID + "/" + u + ".dcm",
 				Caller: tenant.Caller{CallingAETitle: "SCANNER1", CalledAETitle: "ARCHIVE", Address: "192.0.2.7:51234"}, Association: "assoc1"})
 		}
@@ -187,7 +187,7 @@ func (f *fixture) archive(session string, asReceived bool, scans ...scanFiles) {
 		t.Helper()
 		st := tenant.ReceptionStep{ID: r.ID, From: from, Event: ev, At: r.StepTime.Add(time.Second)}
 		if ev == reception.Identify {
-			st.SubjectLabel, st.SessionLabel, st.Storage = "sub-01", session, "main"
+			st.PatientLabel, st.StudyLabel, st.Storage = "pat-01", study, "main"
 		}
 		if r, err = f.p.StepReception(f.ctx, st, nil); err != nil {
 			t.Fatalf("step %s: %v", ev, err)
@@ -202,11 +202,11 @@ func (f *fixture) archive(session string, asReceived bool, scans ...scanFiles) {
 	if _, err := f.p.ClaimInstances(f.ctx, r.ID, claims, r.StepTime, nil); err != nil {
 		t.Fatal(err)
 	}
-	for si, sc := range scans {
-		p := label.Path{Subject: "sub-01", Session: session, Scan: sc.label}
+	for si, sc := range seriesList {
+		p := label.Path{Patient: "pat-01", Study: study, Series: sc.label}
 		var confirmed []tenant.ConfirmedInstance
 		for _, h := range all {
-			if h.scan != si {
+			if h.series != si {
 				continue
 			}
 			key, err := layout.InstanceKey(p, h.uid)
@@ -223,10 +223,10 @@ func (f *fixture) archive(session string, asReceived bool, scans ...scanFiles) {
 			}
 			confirmed = append(confirmed, ci)
 		}
-		c := tenant.ScanCommit{ReceptionID: r.ID, StudyUID: study, SeriesUID: study + "." + strconv.Itoa(si+1), SubjectLabel: p.Subject,
-			SessionLabel: p.Session, ScanLabel: p.Scan, Storage: "main", ManifestSHA256: tenant.SHA256(sha256.Sum256([]byte(p.Scan))), At: r.StepTime,
+		c := tenant.SeriesCommit{ReceptionID: r.ID, StudyUID: studyUID, SeriesUID: studyUID + "." + strconv.Itoa(si+1), PatientLabel: p.Patient,
+			StudyLabel: p.Study, SeriesLabel: p.Series, Storage: "main", ManifestSHA256: tenant.SHA256(sha256.Sum256([]byte(p.Series))), At: r.StepTime,
 			Instances: confirmed}
-		if _, err := f.p.CommitScan(f.ctx, c); err != nil {
+		if _, err := f.p.CommitSeries(f.ctx, c); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -243,7 +243,7 @@ type source struct {
 	mu          sync.Mutex
 	corrections map[string]record.State
 	// made are the corrections the fake deleter made, as ListCorrections
-	// answers them; gone says the source's subject is deleted, as the
+	// answers them; gone says the source's patient is deleted, as the
 	// catalog then answers it (not found), which the fake deleter sets.
 	made []tenant.Correction
 	gone atomic.Bool
@@ -267,20 +267,20 @@ func (s *source) RecordTransferDelete(ctx context.Context, id, correction string
 	return s.Pipeline.RecordTransferDelete(ctx, id, correction)
 }
 
-// ListSessions is the catalog's, or not found once the subject is deleted.
-func (s *source) ListSessions(ctx context.Context, f tenant.SessionFilter, p master.Page) (tenant.CatalogPage[tenant.CatalogSession], error) {
+// ListStudies is the catalog's, or not found once the patient is deleted.
+func (s *source) ListStudies(ctx context.Context, f tenant.StudyFilter, p master.Page) (tenant.CatalogPage[tenant.CatalogStudy], error) {
 	if s.gone.Load() {
-		return tenant.CatalogPage[tenant.CatalogSession]{}, fault.New(fault.NotFound, "the tenant holds no such subject")
+		return tenant.CatalogPage[tenant.CatalogStudy]{}, fault.New(fault.NotFound, "the tenant holds no such patient")
 	}
-	return s.Pipeline.ListSessions(ctx, f, p)
+	return s.Pipeline.ListStudies(ctx, f, p)
 }
 
-// ListScans is the catalog's, or not found once the subject is deleted.
-func (s *source) ListScans(ctx context.Context, f tenant.ScanFilter, p master.Page) (tenant.CatalogPage[tenant.CatalogScan], error) {
+// ListSeries is the catalog's, or not found once the patient is deleted.
+func (s *source) ListSeries(ctx context.Context, f tenant.SeriesFilter, p master.Page) (tenant.CatalogPage[tenant.CatalogSeries], error) {
 	if s.gone.Load() {
-		return tenant.CatalogPage[tenant.CatalogScan]{}, fault.New(fault.NotFound, "the tenant holds no such session")
+		return tenant.CatalogPage[tenant.CatalogSeries]{}, fault.New(fault.NotFound, "the tenant holds no such study")
 	}
-	return s.Pipeline.ListScans(ctx, f, p)
+	return s.Pipeline.ListSeries(ctx, f, p)
 }
 
 // Correction answers the correction the fake deleter made, or the store's.
@@ -408,7 +408,7 @@ func (t *fakeTarget) AcceptTransfer(ctx context.Context, a receive.Arrival) rece
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.accepted[uid]++
-	f := tenant.TransferFound{SHA256: row.SHA256, Path: label.Path{Subject: "t-sub", Session: "t-ses", Scan: "t-scan"}}
+	f := tenant.TransferFound{SHA256: row.SHA256, Path: label.Path{Patient: "t-sub", Study: "t-ses", Series: "t-series"}}
 	if t.wrongSum[uid] {
 		f.SHA256[0] ^= 0xff
 	}
@@ -506,12 +506,12 @@ func (d *fakeDeleter) Preview(ctx context.Context, t tenant.CorrectionTarget) (c
 		f()
 	}
 	// What the catalog holds now, as the real preview counts it.
-	pv, err := PreviewOf(ctx, d.src, tenant.JobTarget{SubjectLabel: t.Subject, SessionLabel: t.Session}, false)
+	pv, err := PreviewOf(ctx, d.src, tenant.JobTarget{PatientLabel: t.Patient, StudyLabel: t.Study}, false)
 	if err != nil {
 		return correct.Preview{}, err
 	}
-	return correct.Preview{DeletePreview: tenant.DeletePreview{Holds: d.holds, SessionsUnderMinimum: d.minimum, Confirm: "token",
-		Counts: tenant.CorrectionCounts{Scans: pv.Scans, Instances: pv.Instances}}}, nil
+	return correct.Preview{DeletePreview: tenant.DeletePreview{Holds: d.holds, StudiesUnderMinimum: d.minimum, Confirm: "token",
+		Counts: tenant.CorrectionCounts{Series: pv.Series, Instances: pv.Instances}}}, nil
 }
 
 // Delete records the call and checks every item was confirmed when it came.
@@ -550,14 +550,14 @@ type rig struct {
 	cfg     Config
 }
 
-// newRig archives two scans of one session of sub-01 (three instances), and
-// a second session of one, and returns the rig.
+// newRig archives two series of one study of pat-01 (three instances), and
+// a second study of one, and returns the rig.
 func newRig(t testing.TB, deid bool) *rig {
 	t.Helper()
 	f := newFixture(t)
 	files := generated(t, 4)
-	f.archive("ses-1", false, scanFiles{label: "scan-a", files: files[:2]}, scanFiles{label: "scan-b", files: files[2:3]})
-	f.archive("ses-2", false, scanFiles{label: "scan-a", files: files[3:]})
+	f.archive("stu-1", false, seriesFiles{label: "ser-a", files: files[:2]}, seriesFiles{label: "ser-b", files: files[2:3]})
+	f.archive("stu-2", false, seriesFiles{label: "ser-a", files: files[3:]})
 	r := &rig{t: t, src: &source{Pipeline: f.p, fixture: f, corrections: map[string]record.State{}}, tgt: newFakeTarget(deid), stores: &storages{s: f.store}}
 	r.deleter = &fakeDeleter{t: t, src: r.src}
 	r.cfg = Config{Source: r.src, SourceID: "T0000000000001",
@@ -573,12 +573,12 @@ func newRig(t testing.TB, deid bool) *rig {
 	return r
 }
 
-// queue queues a transfer of the session (or the subject, for an empty
-// session) to the tenant "other", at the rig's receiver.
-func (r *rig) queue(session string, move bool) string {
+// queue queues a transfer of the study (or the patient, for an empty
+// study) to the tenant "other", at the rig's receiver.
+func (r *rig) queue(study string, move bool) string {
 	r.t.Helper()
 	id := r.src.id("job")
-	_, err := r.src.QueueTransfer(r.src.ctx, tenant.TransferQueue{ID: id, Target: tenant.JobTarget{SubjectLabel: "sub-01", SessionLabel: session},
+	_, err := r.src.QueueTransfer(r.src.ctx, tenant.TransferQueue{ID: id, Target: tenant.JobTarget{PatientLabel: "pat-01", StudyLabel: study},
 		TargetTenant: "other", TargetTenantID: "T0000000000002", Receiver: "xfer", SourceTenant: "lab", Move: move, Reason: "moving a study",
 		KeyID: "k-admin", Now: r.src.clock()}, r.src.audit(), nil)
 	if err != nil {

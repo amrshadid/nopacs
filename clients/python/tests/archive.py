@@ -72,8 +72,8 @@ class Archive:
         from nopacs.v1 import catalog_pb2
 
         for _ in range(300):
-            subjects = list(client.pages(client.catalog.ListSubjects, catalog_pb2.ListSubjectsRequest(tenant=TENANT), "subjects"))
-            if sum(s.instance_count for s in subjects) == len(STUDY):
+            patients = list(client.pages(client.catalog.ListPatients, catalog_pb2.ListPatientsRequest(tenant=TENANT), "patients"))
+            if sum(s.instance_count for s in patients) == len(STUDY):
                 return
             time.sleep(0.1)
         raise RuntimeError("the study was not archived in 30 seconds")

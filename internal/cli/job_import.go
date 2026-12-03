@@ -41,7 +41,7 @@ func (a *app) newJobImport() *cobra.Command {
 receiver's root (the whole root when <path> is left out), segments joined by
 "/", and hands each DICOM file in it to the receiver, which archives it as any
 receiver does. Nothing in the directory is written, moved or deleted. A file
-that is not DICOM, outside the receiver's layout, of a session the map does not
+that is not DICOM, outside the receiver's layout, of a study the map does not
 list, a link or too large is skipped and listed ("job files").
 
 The map the receiver names is used unless the job gives its own: --map-file, a
@@ -52,12 +52,12 @@ when the job is made and kept with it, so a map file changed later changes
 nothing. A tree that is not there, or a map that names two values for one key,
 is refused at once; a refusal names the map's line by number, never a cell.
 
---retention-start gives the time retention counts from for every session the job
+--retention-start gives the time retention counts from for every study the job
 archives first, in place of the time the server archives it: an older archive's
 own date of archiving, as its keeper recorded it (a date, or a time with its
 offset). It needs the admin role on the tenant, must not lie before 1970 or
-after the time the job is made, and is recorded in the audit log. A session the
-tenant held before keeps its own start. Whatever the date, a session that takes
+after the time the job is made, and is recorded in the audit log. A study the
+tenant held before keeps its own start. Whatever the date, a study that takes
 its start from it is never due before the time it was archived plus the
 tenant's retention.shorten-notice.
 
@@ -66,7 +66,7 @@ job ends done when every file found has an outcome and none was held, partial
 otherwise. With --wait the command follows it, as "job watch" does, with its
 exit codes.`,
 		Example: `  nopacs job import lab1 old-tree proj1
-  nopacs job import lab1 old-tree proj1/sess-0017 --map-csv subjects.csv --wait
+  nopacs job import lab1 old-tree proj1/sess-0017 --map-csv patients.csv --wait
   nopacs job import lab1 old-tree proj1 --retention-start 2019-03-01
   nopacs job import lab1 plain-tree --json`,
 		Args: rangeArgs(2, 3),
@@ -124,7 +124,7 @@ exit codes.`,
 	fl.StringArrayVar(&keyParts, "map-key-part", nil, "a part of the receiver's layout that forms a file's key, in the order of --map-key-column; repeat")
 	fl.StringVar(&valueColumn, "map-value-column", "", "the map's column whose value fills --map-gives")
 	fl.StringVar(&gives, "map-gives", "", "the part the map fills, the one the receiver's naming rule takes from a map")
-	fl.StringVar(&retentionStart, "retention-start", "", "when retention counts from for the sessions the job archives: a date or a time with its offset (needs admin on the tenant)")
+	fl.StringVar(&retentionStart, "retention-start", "", "when retention counts from for the studies the job archives: a date or a time with its offset (needs admin on the tenant)")
 	cmd.MarkFlagsMutuallyExclusive("map-file", "map-csv")
 	return cmd
 }
@@ -240,7 +240,7 @@ func (a *app) newJobFiles() *cobra.Command {
 		Short: "List the files of an import job that did not reach the archive, by path",
 		Long: `List the files of an import job that did not reach the archive, in the order of
 the walk, each by its path under the root with why: skipped (and the skip
-code: not DICOM, outside the layout, of an unmapped session, a directory too
+code: not DICOM, outside the layout, of an unmapped study, a directory too
 wide, unreadable, not a regular file, too large, a path too long), quarantined
 (with the quarantined file's id, "nopacs quarantine show"), lost, failed (with
 its reception, "nopacs reception retry") or discarded. How many are kept is the

@@ -13,7 +13,7 @@ import (
 // every kind, held now. s starts a scrub of one storage or all of them, b a
 // rebuild of the catalog from the storages; both ask first.
 func newFindingList(c *ctx, tenant string) (screen, tea.Cmd) {
-	l := newList(c, topicFindings, "Scrub findings of "+clean(tenant), []column{{"ID", 8, 26}, {"KIND", 6, 18}, {"STORAGE", 7, 40}, {"SCAN", 8, 60}, {"INSTANCE", 8, 26}, {"FOUND", 8, 19}},
+	l := newList(c, topicFindings, "Scrub findings of "+clean(tenant), []column{{"ID", 8, 26}, {"KIND", 6, 18}, {"STORAGE", 7, 40}, {"SERIES", 8, 60}, {"INSTANCE", 8, 26}, {"FOUND", 8, 19}},
 		"no finding holds: every object read so far matched the catalog")
 	l.crumbText = "findings"
 	l.cmd = "nopacs job findings " + clean(tenant) + "     (what a scrub found: objects that do not match the catalog)"

@@ -20,10 +20,10 @@ import (
 // batchOutcomePrefix starts every name of a batch target's outcome.
 const batchOutcomePrefix = "DELETE_BATCH_OUTCOME_"
 
-// maxFilteredScans bounds the scans a catalog filter may select for a batch,
+// maxFilteredSeries bounds the series a catalog filter may select for a batch,
 // so a filter that matches the whole archive does not fill memory before the
 // server's own bound on a batch refuses it.
-const maxFilteredScans = 20000
+const maxFilteredSeries = 20000
 
 // batchPreviewMsg is the answer of a batch delete's preview: each target with
 // what keeps it from being deleted, and the token the batch must carry, with
@@ -44,22 +44,22 @@ type jobPausedMsg struct {
 	note string
 }
 
-// scanFilter is the filters of a catalog listing of scans, as a batch takes
+// seriesFilter is the filters of a catalog listing of series, as a batch takes
 // its targets from a search.
-type scanFilter struct {
+type seriesFilter struct {
 	modality, description, receiver string
 	since, until                    *timestamppb.Timestamp
 }
 
-// parseScanFilter reads what a person typed for a filter: space-separated
+// parseSeriesFilter reads what a person typed for a filter: space-separated
 // key=value pairs, each key once, among modality, description-prefix,
 // receiver, archived-since and archived-until (a date, or a date and time as
 // 2006-01-02T15:04). An empty text is no filter.
-func parseScanFilter(text string, loc *time.Location) (*scanFilter, error) {
+func parseSeriesFilter(text string, loc *time.Location) (*seriesFilter, error) {
 	if strings.TrimSpace(text) == "" {
 		return nil, nil
 	}
-	f := &scanFilter{}
+	f := &seriesFilter{}
 	seen := map[string]bool{}
 	for _, part := range strings.Fields(text) {
 		k, v, ok := strings.Cut(part, "=")
@@ -104,9 +104,9 @@ func parseFilterTime(s string, loc *time.Location) (time.Time, error) {
 	return time.Time{}, fault.New(fault.Invalid, fmt.Sprintf("%q is not a date as 2006-01-02 or 2006-01-02T15:04", clean(s)))
 }
 
-// filteredTargets lists every scan the filter selects, page after page, as
+// filteredTargets lists every series the filter selects, page after page, as
 // batch targets.
-func filteredTargets(ctx context.Context, cl *client.Client, tenant string, f *scanFilter) ([]*v1.CorrectionTarget, error) {
+func filteredTargets(ctx context.Context, cl *client.Client, tenant string, f *seriesFilter) ([]*v1.CorrectionTarget, error) {
 	order := v1.CatalogOrder_CATALOG_ORDER_UNSPECIFIED
 	if f.description != "" {
 		order = v1.CatalogOrder_CATALOG_ORDER_SERIES_DESCRIPTION
@@ -114,33 +114,33 @@ func filteredTargets(ctx context.Context, cl *client.Client, tenant string, f *s
 	var out []*v1.CorrectionTarget
 	token := ""
 	for {
-		res, err := client.Call(ctx, cl, "catalog scans", func(ctx context.Context) (*v1.ListScansResponse, error) {
-			return cl.Catalog.ListScans(ctx, &v1.ListScansRequest{Tenant: tenant, Modality: f.modality, SeriesDescriptionPrefix: f.description,
+		res, err := client.Call(ctx, cl, "catalog series", func(ctx context.Context) (*v1.ListSeriesResponse, error) {
+			return cl.Catalog.ListSeries(ctx, &v1.ListSeriesRequest{Tenant: tenant, Modality: f.modality, SeriesDescriptionPrefix: f.description,
 				Receiver: f.receiver, StartTime: f.since, EndTime: f.until, Order: order, PageSize: pageSize, PageToken: token})
 		})
 		if err != nil {
 			return nil, err
 		}
-		for _, s := range res.GetScans() {
-			out = append(out, &v1.CorrectionTarget{SubjectLabel: s.GetSubjectLabel(), SessionLabel: s.GetSessionLabel(), ScanLabel: s.GetLabel()})
+		for _, s := range res.GetSeries() {
+			out = append(out, &v1.CorrectionTarget{PatientLabel: s.GetPatientLabel(), StudyLabel: s.GetStudyLabel(), SeriesLabel: s.GetLabel()})
 		}
-		if len(out) > maxFilteredScans {
-			return nil, fault.New(fault.Invalid, fmt.Sprintf("the filter selects more than %d scans: narrow it", maxFilteredScans))
+		if len(out) > maxFilteredSeries {
+			return nil, fault.New(fault.Invalid, fmt.Sprintf("the filter selects more than %d series: narrow it", maxFilteredSeries))
 		}
 		if token = res.GetNextPageToken(); token == "" {
 			break
 		}
 	}
 	if len(out) == 0 {
-		return nil, fault.New(fault.NotFound, "no scan of the tenant matches the filter")
+		return nil, fault.New(fault.NotFound, "no series of the tenant matches the filter")
 	}
 	return out, nil
 }
 
 // previewBatch asks what a batch delete would remove and for the token it must
-// carry; nothing is deleted. The targets are those given, or the scans a
+// carry; nothing is deleted. The targets are those given, or the series a
 // filter selects.
-func previewBatch(c *ctx, owner int, tenant, reason string, targets []*v1.CorrectionTarget, filter *scanFilter) tea.Cmd {
+func previewBatch(c *ctx, owner int, tenant, reason string, targets []*v1.CorrectionTarget, filter *seriesFilter) tea.Cmd {
 	cl := c.client
 	return c.call(owner, func(ctx context.Context) tea.Msg {
 		ts := targets
@@ -209,7 +209,7 @@ func pauseJob(c *ctx, owner int, tenant, id string, resume bool) tea.Cmd {
 		return answer(res, err, func(r *v1.PauseJobResponse) tea.Msg {
 			note := "job " + r.GetJob().GetId() + " is paused; the target being deleted finishes"
 			if r.GetJob().GetSend() != nil {
-				note = "job " + r.GetJob().GetId() + " is paused; the scan being sent stops at its next record"
+				note = "job " + r.GetJob().GetId() + " is paused; the series being sent stops at its next record"
 			}
 			return jobPausedMsg{job: r.GetJob(), note: note}
 		})
@@ -243,7 +243,7 @@ func batchPreviewLines(c *ctx, ref any) []pair {
 		if len(it.GetHolds()) > 0 {
 			v += "; HELD by " + strings.Join(it.GetHolds(), ", ")
 		}
-		if it.GetSessionsUnderMinimum() > 0 {
+		if it.GetStudiesUnderMinimum() > 0 {
 			v += "; KEPT by a retention rule until " + output.Time(it.GetKeepUntil(), c.loc)
 		}
 		if len(it.GetReplicas()) > 0 {

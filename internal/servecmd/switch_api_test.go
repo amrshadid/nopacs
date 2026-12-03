@@ -104,7 +104,7 @@ func TestSwitchAndStatusThroughTheAPI(t *testing.T) {
 		var out v1.ListReplicasResponse
 		decode(t, post(t, hc, "/nopacs.v1.ReplicaService/ListReplicas", `{"tenant":"`+tn+`"}`), &out)
 		r := out.GetReplicas()
-		return len(r) == 1 && r[0].GetScansInStep() > 0 && r[0].GetScansPending() == 0 && r[0].GetScansCopying() == 0
+		return len(r) == 1 && r[0].GetSeriesInStep() > 0 && r[0].GetSeriesPending() == 0 && r[0].GetSeriesCopying() == 0
 	})
 
 	// The validation: what stands in the way, and the token.

@@ -25,8 +25,8 @@ type attrGuide struct {
 	meaning string
 	kind    string // "text", "number" or "date"
 	example string
-	// level is the catalog level the attribute belongs to; the scan's header
-	// attributes have none and are at the scan level.
+	// level is the catalog level the attribute belongs to; the series' header
+	// attributes have none and are at the series level.
 	level v1.SearchLevel
 }
 
@@ -34,20 +34,20 @@ type attrGuide struct {
 // catalog fields, with their meaning. An attribute not named here is a header
 // value of the file, a text.
 var attrGuides = map[string]attrGuide{
-	"Modality":              {"kind of scan, such as MR, CT or PT", "text", "MR", 0},
-	"BodyPartExamined":      {"body part the scan covers", "text", "BRAIN", 0},
+	"Modality":              {"kind of series, such as MR, CT or PT", "text", "MR", 0},
+	"BodyPartExamined":      {"body part the series covers", "text", "BRAIN", 0},
 	"Manufacturer":          {"maker of the scanner", "text", "Siemens", 0},
 	"ManufacturerModelName": {"model of the scanner", "text", "Prisma", 0},
 	"StationName":           {"name the site gave the scanner", "text", "MR01", 0},
 	"SequenceName":          {"name of the pulse sequence", "text", "tfl3d1", 0},
 	"SeriesDescription":     {"words the operator gave the series", "text", "t1 mprage", 0},
-	"ProtocolName":          {"name of the scan protocol", "text", "T1_MPRAGE", 0},
+	"ProtocolName":          {"name of the series protocol", "text", "T1_MPRAGE", 0},
 	"StudyDescription":      {"words the operator gave the study", "text", "brain research", 0},
 	"ImageType":             {"how the image was made (original, derived)", "text", "ORIGINAL", 0},
 	"ScanningSequence":      {"kind of acquisition sequence", "text", "GR", 0},
-	"OperatorsName":         {"who ran the scan, as the file holds it", "text", "tech1", 0},
-	"PatientSex":            {"sex recorded for the subject", "text", "F", 0},
-	"PatientAge":            {"age recorded for the subject, such as 034Y", "text", "034Y", 0},
+	"OperatorsName":         {"who ran the series, as the file holds it", "text", "tech1", 0},
+	"PatientSex":            {"sex recorded for the patient", "text", "F", 0},
+	"PatientAge":            {"age recorded for the patient, such as 034Y", "text", "034Y", 0},
 	"SeriesNumber":          {"number of the series in its study", "number", "3", 0},
 	"MagneticFieldStrength": {"field strength in tesla", "number", "3", 0},
 	"SliceThickness":        {"slice thickness in millimeters", "number", "1.5", 0},
@@ -56,16 +56,16 @@ var attrGuides = map[string]attrGuide{
 	"FlipAngle":             {"flip angle in degrees", "number", "9", 0},
 	"AcquisitionDate":       {"day the series was acquired", "date", "2024-01-31", 0},
 	"AcquisitionDateTime":   {"day and time the series was acquired", "date", "2024-01-31", 0},
-	"session.date":          {"day of the study (a session's date)", "date", "2024-01-31", v1.SearchLevel_SEARCH_LEVEL_SESSION},
-	"session.receiver":      {"receiver the session arrived through", "text", "scanner1", v1.SearchLevel_SEARCH_LEVEL_SESSION},
-	"calling_ae":            {"AE title of the sender that sent the session", "text", "SCANNER", v1.SearchLevel_SEARCH_LEVEL_SESSION},
-	"called_ae":             {"AE title the session was sent to", "text", "NOPACS", v1.SearchLevel_SEARCH_LEVEL_SESSION},
-	"subject.label":         {"the subject's label", "text", "sub-u7ltdkd4", v1.SearchLevel_SEARCH_LEVEL_SUBJECT},
+	"study.date":            {"the study's date", "date", "2024-01-31", v1.SearchLevel_SEARCH_LEVEL_STUDY},
+	"study.receiver":        {"receiver the study arrived through", "text", "scanner1", v1.SearchLevel_SEARCH_LEVEL_STUDY},
+	"calling_ae":            {"AE title of the sender that sent the study", "text", "SCANNER", v1.SearchLevel_SEARCH_LEVEL_STUDY},
+	"called_ae":             {"AE title the study was sent to", "text", "NOPACS", v1.SearchLevel_SEARCH_LEVEL_STUDY},
+	"patient.label":         {"the patient's label", "text", "pat-u7ltdkd4", v1.SearchLevel_SEARCH_LEVEL_PATIENT},
 }
 
 // catalogFields are the fields of the catalog a condition may name beside the
 // attributes of the files; the server does not list them as attributes.
-var catalogFields = []string{"session.date", "session.receiver", "calling_ae", "called_ae", "subject.label"}
+var catalogFields = []string{"study.date", "study.receiver", "calling_ae", "called_ae", "patient.label"}
 
 // guideOf is what is known of an attribute: the entry of the table above, or a header
 // value read as text.
@@ -142,10 +142,10 @@ type searchBuild struct {
 	ran   bool
 }
 
-// levelOrScan is the level a build lists, scans when none is set.
-func (b searchBuild) levelOrScan() v1.SearchLevel {
+// levelOrSeries is the level a build lists, series when none is set.
+func (b searchBuild) levelOrSeries() v1.SearchLevel {
 	if b.level == v1.SearchLevel_SEARCH_LEVEL_UNSPECIFIED {
-		return v1.SearchLevel_SEARCH_LEVEL_SCAN
+		return v1.SearchLevel_SEARCH_LEVEL_SERIES
 	}
 	return b.level
 }
@@ -153,20 +153,33 @@ func (b searchBuild) levelOrScan() v1.SearchLevel {
 // levelWord is a level's plural, as the screens say it.
 func levelWord(l v1.SearchLevel) string {
 	switch l {
-	case v1.SearchLevel_SEARCH_LEVEL_SESSION:
-		return "sessions"
-	case v1.SearchLevel_SEARCH_LEVEL_SUBJECT:
-		return "subjects"
+	case v1.SearchLevel_SEARCH_LEVEL_STUDY:
+		return "studies"
+	case v1.SearchLevel_SEARCH_LEVEL_PATIENT:
+		return "patients"
 	}
-	return "scans"
+	return "series"
 }
 
-// levelRank orders the levels from the smallest: scan, session, subject.
+// levelName is a level's singular, as the condition language and the
+// command line name it; series is its own plural, so it is not the plural
+// cut short.
+func levelName(l v1.SearchLevel) string {
+	switch l {
+	case v1.SearchLevel_SEARCH_LEVEL_STUDY:
+		return "study"
+	case v1.SearchLevel_SEARCH_LEVEL_PATIENT:
+		return "patient"
+	}
+	return "series"
+}
+
+// levelRank orders the levels from the smallest: series, study, patient.
 func levelRank(l v1.SearchLevel) int {
 	switch l {
-	case v1.SearchLevel_SEARCH_LEVEL_SESSION:
+	case v1.SearchLevel_SEARCH_LEVEL_STUDY:
 		return 1
-	case v1.SearchLevel_SEARCH_LEVEL_SUBJECT:
+	case v1.SearchLevel_SEARCH_LEVEL_PATIENT:
 		return 2
 	}
 	return 0
@@ -177,7 +190,7 @@ func condLevel(s searchCond) v1.SearchLevel {
 	if l := guideOf(s.attr).level; l != v1.SearchLevel_SEARCH_LEVEL_UNSPECIFIED {
 		return l
 	}
-	return v1.SearchLevel_SEARCH_LEVEL_SCAN
+	return v1.SearchLevel_SEARCH_LEVEL_SERIES
 }
 
 // queryText is the condition the whole build asks, in the condition language:
@@ -185,7 +198,7 @@ func condLevel(s searchCond) v1.SearchLevel {
 // level are reached with has, a level at a time and all of one level together,
 // as one row of that level must meet them all.
 func (b searchBuild) queryText() string {
-	lvl := b.levelOrScan()
+	lvl := b.levelOrSeries()
 	var direct []string
 	groups := map[v1.SearchLevel][]string{}
 	var order []v1.SearchLevel
@@ -203,10 +216,10 @@ func (b searchBuild) queryText() string {
 	parts := direct
 	for _, k := range order {
 		inner := strings.Join(groups[k], " and ")
-		name := strings.TrimSuffix(levelWord(k), "s")
+		name := levelName(k)
 		switch {
-		case k == v1.SearchLevel_SEARCH_LEVEL_SCAN && lvl == v1.SearchLevel_SEARCH_LEVEL_SUBJECT:
-			parts = append(parts, "has session (has scan ("+inner+"))")
+		case k == v1.SearchLevel_SEARCH_LEVEL_SERIES && lvl == v1.SearchLevel_SEARCH_LEVEL_PATIENT:
+			parts = append(parts, "has study (has series ("+inner+"))")
 		default:
 			parts = append(parts, "has "+name+" ("+inner+")")
 		}
@@ -216,7 +229,7 @@ func (b searchBuild) queryText() string {
 
 // wordsText is the whole search in words, before it is run.
 func (b searchBuild) wordsText() string {
-	lvl := b.levelOrScan()
+	lvl := b.levelOrSeries()
 	if len(b.conds) == 0 {
 		return levelWord(lvl) + ": every one, no condition yet"
 	}
@@ -227,7 +240,7 @@ func (b searchBuild) wordsText() string {
 			if levelRank(k) < levelRank(lvl) {
 				w += " (in one of its " + levelWord(k) + ")"
 			} else {
-				w += " (of its " + strings.TrimSuffix(levelWord(k), "s") + ")"
+				w += " (of its " + levelName(k) + ")"
 			}
 		}
 		parts[i] = w
@@ -241,8 +254,8 @@ func (b searchBuild) command(tenant string) string {
 	if q := b.queryText(); q != "" {
 		cmd += " '" + strings.ReplaceAll(clean(q), "'", `'\''`) + "'"
 	}
-	if b.levelOrScan() != v1.SearchLevel_SEARCH_LEVEL_SCAN {
-		cmd += " --level " + strings.TrimSuffix(levelWord(b.levelOrScan()), "s")
+	if b.levelOrSeries() != v1.SearchLevel_SEARCH_LEVEL_SERIES {
+		cmd += " --level " + levelName(b.levelOrSeries())
 	}
 	return cmd + " --count"
 }
@@ -256,7 +269,7 @@ func (b searchBuild) matches() string {
 	if b.lower {
 		n = "at least " + n
 	}
-	return "Matches: " + n + " " + levelWord(b.levelOrScan()) + "; r runs it again and lists them"
+	return "Matches: " + n + " " + levelWord(b.levelOrSeries()) + "; r runs it again and lists them"
 }
 
 // condAddedMsg tells the search screen a condition was built.
@@ -279,12 +292,12 @@ var searchExamples = []struct {
 	title string
 	b     searchBuild
 }{
-	{"MR scans", searchBuild{conds: []searchCond{{"Modality", opsFor("text")[0], []string{`"MR"`}}}}},
-	{"T1 weighted scans, by what the series is called", searchBuild{conds: []searchCond{{"SeriesDescription", opsFor("text")[4], []string{`"t1"`}}}}},
+	{"MR series", searchBuild{conds: []searchCond{{"Modality", opsFor("text")[0], []string{`"MR"`}}}}},
+	{"T1 weighted series, by what the series is called", searchBuild{conds: []searchCond{{"SeriesDescription", opsFor("text")[4], []string{`"t1"`}}}}},
 	{"Thin slices: under 1.5 mm", searchBuild{conds: []searchCond{{"SliceThickness", opsFor("number")[4], []string{"1.5"}}}}},
-	{"Sessions that hold a CT scan", searchBuild{level: v1.SearchLevel_SEARCH_LEVEL_SESSION, conds: []searchCond{{"Modality", opsFor("text")[0], []string{`"CT"`}}}}},
-	{"Sessions of 2024", searchBuild{level: v1.SearchLevel_SEARCH_LEVEL_SESSION, conds: []searchCond{{"session.date", opsFor("date")[3], []string{"2024-01-01", "2024-12-31"}}}}},
-	{"Subjects that have a PET scan", searchBuild{level: v1.SearchLevel_SEARCH_LEVEL_SUBJECT, conds: []searchCond{{"Modality", opsFor("text")[0], []string{`"PT"`}}}}},
+	{"Studies that hold a CT series", searchBuild{level: v1.SearchLevel_SEARCH_LEVEL_STUDY, conds: []searchCond{{"Modality", opsFor("text")[0], []string{`"CT"`}}}}},
+	{"Studies of 2024", searchBuild{level: v1.SearchLevel_SEARCH_LEVEL_STUDY, conds: []searchCond{{"study.date", opsFor("date")[3], []string{"2024-01-01", "2024-12-31"}}}}},
+	{"Patients that have a PET series", searchBuild{level: v1.SearchLevel_SEARCH_LEVEL_PATIENT, conds: []searchCond{{"Modality", opsFor("text")[0], []string{`"PT"`}}}}},
 }
 
 // valueFor turns what a person typed into the form the condition language
@@ -410,7 +423,7 @@ func newExamples(c *ctx, owner int) (screen, tea.Cmd) {
 
 // newSearchAttributes makes the search screen: the attributes the tenant's
 // search tables hold, each with what it means and an example and whether it is
-// filled for every scan (a search that names one before it is filled is
+// filled for every series (a search that names one before it is filled is
 // refused), and under them the condition being built, in words, with the
 // number of rows it matches. Enter adds a condition on the selected attribute
 // in steps; the keys remove one, change the level, run the search, take a ready
@@ -487,9 +500,9 @@ func newSearchAttributes(c *ctx, tenant string) (screen, tea.Cmd) {
 			case "clear":
 				b = searchBuild{level: b.level}
 			case "level":
-				b.level, b.ran = nextLevel(b.levelOrScan()), false
+				b.level, b.ran = nextLevel(b.levelOrSeries()), false
 			case "run":
-				p := searchParams{level: b.levelOrScan(), query: b.queryText(), count: true}
+				p := searchParams{level: b.levelOrSeries(), query: b.queryText(), count: true}
 				return l, searchPage(c, l.id, 0, "", tenant, p), true
 			}
 		case searchPageMsg:
@@ -498,7 +511,7 @@ func newSearchAttributes(c *ctx, tenant string) (screen, tea.Cmd) {
 			}
 			b.total, b.lower, b.ran = m.total, m.lower, true
 			l.params = b
-			rl := newSearchResults(c, tenant, searchParams{level: b.levelOrScan(), query: b.queryText(), count: true})
+			rl := newSearchResults(c, tenant, searchParams{level: b.levelOrSeries(), query: b.queryText(), count: true})
 			rl.gen++
 			rl.loading = true
 			m.page.gen = rl.gen
@@ -514,13 +527,13 @@ func newSearchAttributes(c *ctx, tenant string) (screen, tea.Cmd) {
 	return nl, cmd
 }
 
-// nextLevel is the level after l, from scans to sessions to subjects and round.
+// nextLevel is the level after l, from series to studies to patients and round.
 func nextLevel(l v1.SearchLevel) v1.SearchLevel {
 	switch l {
-	case v1.SearchLevel_SEARCH_LEVEL_SCAN:
-		return v1.SearchLevel_SEARCH_LEVEL_SESSION
-	case v1.SearchLevel_SEARCH_LEVEL_SESSION:
-		return v1.SearchLevel_SEARCH_LEVEL_SUBJECT
+	case v1.SearchLevel_SEARCH_LEVEL_SERIES:
+		return v1.SearchLevel_SEARCH_LEVEL_STUDY
+	case v1.SearchLevel_SEARCH_LEVEL_STUDY:
+		return v1.SearchLevel_SEARCH_LEVEL_PATIENT
 	}
-	return v1.SearchLevel_SEARCH_LEVEL_SCAN
+	return v1.SearchLevel_SEARCH_LEVEL_SERIES
 }

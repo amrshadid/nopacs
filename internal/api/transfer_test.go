@@ -14,18 +14,18 @@ import (
 )
 
 // transferCall is a call of CreateTransfer from lab1 to lab2.
-func transferCall(subject, session, target, receiver, reason string, move, validateOnly bool) func(clients) outcome {
+func transferCall(patient, study, target, receiver, reason string, move, validateOnly bool) func(clients) outcome {
 	return func(c clients) outcome {
-		return call(c.transfers.CreateTransfer, &v1.CreateTransferRequest{Tenant: "lab1", SubjectLabel: subject, SessionLabel: session,
+		return call(c.transfers.CreateTransfer, &v1.CreateTransferRequest{Tenant: "lab1", PatientLabel: patient, StudyLabel: study,
 			TargetTenant: target, Receiver: receiver, Move: move, Reason: reason, ValidateOnly: validateOnly})
 	}
 }
 
-// moveWithID is the move of subject to lab2, its reason "moving a study",
+// moveWithID is the move of patient to lab2, its reason "moving a study",
 // with the request id id.
-func moveWithID(subject, id string) func(clients) outcome {
+func moveWithID(patient, id string) func(clients) outcome {
 	return func(c clients) outcome {
-		return call(c.transfers.CreateTransfer, &v1.CreateTransferRequest{Tenant: "lab1", SubjectLabel: subject, TargetTenant: "lab2",
+		return call(c.transfers.CreateTransfer, &v1.CreateTransferRequest{Tenant: "lab1", PatientLabel: patient, TargetTenant: "lab2",
 			Move: true, Reason: "moving a study", IdempotencyKey: id})
 	}
 }
@@ -48,11 +48,11 @@ func (c *correctionArchive) addJobReceiver(t *testing.T, name string) {
 
 // testCreateTransfer guards CreateTransfer: admin on the source and writer
 // on the target (a target the caller holds no grant on is answered as no
-// grant, never as missing), never a masked key; each invalid line; a subject
+// grant, never as missing), never a masked key; each invalid line; a patient
 // the source does not hold; a target with no receiver of type job, or several
 // with none named; the preview, which makes nothing and counts what the
 // receiver would refuse; the job made, queued at its first step, with an
-// entry in each tenant's log; a second transfer of the subject while one has
+// entry in each tenant's log; a second transfer of the patient while one has
 // not ended.
 func testCreateTransfer(t *testing.T) {
 	c := newCorrectionArchive(t)
@@ -61,41 +61,41 @@ func testCreateTransfer(t *testing.T) {
 	lab2Reader, _ := c.key(c.onTenant("lab1", master.RoleAdmin), c.onTenant("lab2", master.RoleReader))
 	var job string
 	c.run(t, []tcase{
-		{name: "no grant", as: c.noGrant, call: transferCall(c.subject, "", "lab2", "", "x", false, true), code: connect.CodePermissionDenied},
-		{name: "operator on the source", as: c.lab1Operator, call: transferCall(c.subject, "", "lab2", "", "x", false, true), code: connect.CodePermissionDenied},
-		{name: "admin on the source and no grant on the target", as: c.lab1Admin, call: transferCall(c.subject, "", "lab2", "", "x", false, true),
+		{name: "no grant", as: c.noGrant, call: transferCall(c.patient, "", "lab2", "", "x", false, true), code: connect.CodePermissionDenied},
+		{name: "operator on the source", as: c.lab1Operator, call: transferCall(c.patient, "", "lab2", "", "x", false, true), code: connect.CodePermissionDenied},
+		{name: "admin on the source and no grant on the target", as: c.lab1Admin, call: transferCall(c.patient, "", "lab2", "", "x", false, true),
 			code: connect.CodePermissionDenied, msg: access.MessageDenied},
-		{name: "reader on the target", as: lab2Reader, call: transferCall(c.subject, "", "lab2", "", "x", false, true), code: connect.CodePermissionDenied},
-		{name: "a target that does not exist, for a caller with no grant on it", as: c.lab1Admin, call: transferCall(c.subject, "", "lab9", "", "x", false, true),
+		{name: "reader on the target", as: lab2Reader, call: transferCall(c.patient, "", "lab2", "", "x", false, true), code: connect.CodePermissionDenied},
+		{name: "a target that does not exist, for a caller with no grant on it", as: c.lab1Admin, call: transferCall(c.patient, "", "lab9", "", "x", false, true),
 			code: connect.CodePermissionDenied, msg: access.MessageDenied},
-		{name: "a target that does not exist, for the local operator", as: local, call: transferCall(c.subject, "", "lab9", "", "x", false, true),
+		{name: "a target that does not exist, for the local operator", as: local, call: transferCall(c.patient, "", "lab9", "", "x", false, true),
 			code: connect.CodeNotFound},
-		{name: "a masked key", as: masked, call: transferCall(c.subject, "", "lab2", "", "x", false, true), code: connect.CodePermissionDenied,
+		{name: "a masked key", as: masked, call: transferCall(c.patient, "", "lab2", "", "x", false, true), code: connect.CodePermissionDenied,
 			msg: access.MessageMaskedDestination, audit: &wantAudit{outcome: master.OutcomeRefused, reason: "masked key", details: map[string]string{access.DetailMasked: "true"}}},
-		{name: "no subject", as: both, call: transferCall("", "", "lab2", "", "x", false, true), code: connect.CodeInvalidArgument, msg: "subject_label"},
-		{name: "a subject label that is not one", as: both, call: transferCall("a b", "", "lab2", "", "x", false, true), code: connect.CodeInvalidArgument, msg: "subject_label"},
-		{name: "a session label that is not one", as: both, call: transferCall(c.subject, "a b", "lab2", "", "x", false, true), code: connect.CodeInvalidArgument, msg: "session_label"},
-		{name: "the source as the target", as: both, call: transferCall(c.subject, "", "lab1", "", "x", false, true), code: connect.CodeInvalidArgument, msg: "target_tenant"},
-		{name: "no reason", as: both, call: transferCall(c.subject, "", "lab2", "", "", false, true), code: connect.CodeInvalidArgument, msg: "reason"},
-		{name: "a subject the source does not hold", as: both, call: transferCall("nobody", "", "lab2", "", "x", false, true), code: connect.CodeFailedPrecondition,
+		{name: "no patient", as: both, call: transferCall("", "", "lab2", "", "x", false, true), code: connect.CodeInvalidArgument, msg: "patient_label"},
+		{name: "a patient label that is not one", as: both, call: transferCall("a b", "", "lab2", "", "x", false, true), code: connect.CodeInvalidArgument, msg: "patient_label"},
+		{name: "a study label that is not one", as: both, call: transferCall(c.patient, "a b", "lab2", "", "x", false, true), code: connect.CodeInvalidArgument, msg: "study_label"},
+		{name: "the source as the target", as: both, call: transferCall(c.patient, "", "lab1", "", "x", false, true), code: connect.CodeInvalidArgument, msg: "target_tenant"},
+		{name: "no reason", as: both, call: transferCall(c.patient, "", "lab2", "", "", false, true), code: connect.CodeInvalidArgument, msg: "reason"},
+		{name: "a patient the source does not hold", as: both, call: transferCall("nobody", "", "lab2", "", "x", false, true), code: connect.CodeFailedPrecondition,
 			msg: "enabled receiver of type job"},
 	})
 	// The target has no receiver of type job yet: the receiver is checked
-	// before the subject, which a caller with a grant on both may know.
+	// before the patient, which a caller with a grant on both may know.
 	c.addJobReceiver(t, "xfer")
 	c.run(t, []tcase{
-		{name: "a subject the source does not hold", as: both, call: transferCall("nobody", "", "lab2", "", "x", false, true), code: connect.CodeNotFound},
-		{name: "a receiver that does not exist", as: both, call: transferCall(c.subject, "", "lab2", "nothing", "x", false, true), code: connect.CodeFailedPrecondition,
+		{name: "a patient the source does not hold", as: both, call: transferCall("nobody", "", "lab2", "", "x", false, true), code: connect.CodeNotFound},
+		{name: "a receiver that does not exist", as: both, call: transferCall(c.patient, "", "lab2", "nothing", "x", false, true), code: connect.CodeFailedPrecondition,
 			msg: "enabled receiver of type job named nothing"},
-		{name: "the preview", as: both, call: transferCall(c.subject, "", "lab2", "", "moving a study", false, true),
+		{name: "the preview", as: both, call: transferCall(c.patient, "", "lab2", "", "moving a study", false, true),
 			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, details: map[string]string{"target_tenant": "lab2", "move": "false", "validate_only": "true",
 				"reason": "moving a study"}},
 			check: func(t *testing.T, o outcome) {
 				r := o.res.(*v1.CreateTransferResponse)
 				p := r.GetPreview()
-				if r.GetTransfer() != nil || p.GetInstances() != int64(c.instances) || p.GetSessions() != 1 || p.GetReceiver() != "xfer" || p.GetReceiverDeidentifies() ||
+				if r.GetTransfer() != nil || p.GetInstances() != int64(c.instances) || p.GetStudies() != 1 || p.GetReceiver() != "xfer" || p.GetReceiverDeidentifies() ||
 					!p.GetRefusalsCounted() || p.GetRefusedInstances() != int64(c.instances) || p.GetBytes() == 0 {
-					t.Fatalf("the preview is %v, want the subject's instances all refused (archived as received, a receiver that does not de-identify)", r)
+					t.Fatalf("the preview is %v, want the patient's instances all refused (archived as received, a receiver that does not de-identify)", r)
 				}
 				c.checkAudit(t, "the preview in the target's log", o.requestID, wantAudit{log: "lab2", outcome: master.OutcomeDone,
 					details: map[string]string{"target_tenant": "lab2", "validate_only": "true"}})
@@ -103,14 +103,14 @@ func testCreateTransfer(t *testing.T) {
 					t.Fatalf("a preview made a job: %v", jobs)
 				}
 			}},
-		{name: "the transfer", as: both, call: moveWithID(c.subject, "xfer-1"),
+		{name: "the transfer", as: both, call: moveWithID(c.patient, "xfer-1"),
 			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, details: map[string]string{"target_tenant": "lab2", "move": "true", "validate_only": "false",
 				"reason": "moving a study", "job": "*"}},
 			check: func(t *testing.T, o outcome) {
 				r := o.res.(*v1.CreateTransferResponse)
 				tr := r.GetTransfer()
 				job = tr.GetJob().GetId()
-				if job == "" || tr.GetSubjectLabel() != c.subject || tr.GetSessionLabel() != "" || tr.GetTargetTenant() != "lab2" || tr.GetReceiver() != "xfer" || !tr.GetMove() ||
+				if job == "" || tr.GetPatientLabel() != c.patient || tr.GetStudyLabel() != "" || tr.GetTargetTenant() != "lab2" || tr.GetReceiver() != "xfer" || !tr.GetMove() ||
 					tr.GetReason() != "moving a study" || tr.GetStep() != v1.TransferStep_TRANSFER_STEP_LISTING || tr.GetJob().GetState() != v1.JobState_JOB_STATE_QUEUED ||
 					tr.GetJob().GetKind() != nil || tr.GetItems().GetListed() != 0 {
 					t.Fatalf("the transfer is %v", r)
@@ -118,13 +118,13 @@ func testCreateTransfer(t *testing.T) {
 				c.checkAudit(t, "the transfer in the target's log", o.requestID, wantAudit{log: "lab2", outcome: master.OutcomeDone,
 					details: map[string]string{"target_tenant": "lab2", "move": "true", "job": job}})
 			}},
-		{name: "the transfer sent again with its request id", as: both, call: moveWithID(c.subject, "xfer-1"),
+		{name: "the transfer sent again with its request id", as: both, call: moveWithID(c.patient, "xfer-1"),
 			check: func(t *testing.T, o outcome) {
 				if got := o.res.(*v1.CreateTransferResponse).GetTransfer().GetJob().GetId(); got != job {
 					t.Errorf("the repeat answered job %q, want the first, %q", got, job)
 				}
 			}},
-		{name: "a second transfer of the subject", as: both, call: transferCall(c.subject, "", "lab2", "", "again", false, false), code: connect.CodeFailedPrecondition,
+		{name: "a second transfer of the patient", as: both, call: transferCall(c.patient, "", "lab2", "", "again", false, false), code: connect.CodeFailedPrecondition,
 			msg: "has not ended"},
 	})
 	// JobService shows the job, of a kind a client that does not know it shows
@@ -136,9 +136,9 @@ func testCreateTransfer(t *testing.T) {
 	// A second receiver of type job makes the choice the caller's.
 	c.addJobReceiver(t, "xfer2")
 	c.run(t, []tcase{
-		{name: "several receivers, none named", as: both, call: transferCall(c.subject, "", "lab2", "", "x", false, true), code: connect.CodeFailedPrecondition,
+		{name: "several receivers, none named", as: both, call: transferCall(c.patient, "", "lab2", "", "x", false, true), code: connect.CodeFailedPrecondition,
 			msg: "name one"},
-		{name: "several receivers, one named", as: both, call: transferCall(c.subject, "", "lab2", "xfer2", "x", false, true)},
+		{name: "several receivers, one named", as: both, call: transferCall(c.patient, "", "lab2", "xfer2", "x", false, true)},
 	})
 }
 
@@ -149,7 +149,7 @@ func testGetTransfer(t *testing.T) {
 	c := newCorrectionArchive(t)
 	c.addJobReceiver(t, "xfer")
 	both, _ := c.key(c.onTenant("lab1", master.RoleAdmin), c.onTenant("lab2", master.RoleWriter))
-	made := mustCall[*v1.CreateTransferResponse](t, "CreateTransfer", transferCall(c.subject, "", "lab2", "", "moving", false, false)(c.as(both)))
+	made := mustCall[*v1.CreateTransferResponse](t, "CreateTransfer", transferCall(c.patient, "", "lab2", "", "moving", false, false)(c.as(both)))
 	id := made.GetTransfer().GetJob().GetId()
 	get := func(tenantName, id string) func(clients) outcome {
 		return func(cl clients) outcome {
@@ -179,9 +179,9 @@ func testListTransfers(t *testing.T) {
 	c := newCorrectionArchive(t)
 	c.addJobReceiver(t, "xfer")
 	both, _ := c.key(c.onTenant("lab1", master.RoleAdmin), c.onTenant("lab2", master.RoleWriter))
-	first := mustCall[*v1.CreateTransferResponse](t, "first", transferCall(c.subject, "", "lab2", "", "one", false, false)(c.as(both)))
-	// One transfer of a subject runs at a time: end the first, so a second of
-	// another subject and a third of the same follow.
+	first := mustCall[*v1.CreateTransferResponse](t, "first", transferCall(c.patient, "", "lab2", "", "one", false, false)(c.as(both)))
+	// One transfer of a patient runs at a time: end the first, so a second of
+	// another patient and a third of the same follow.
 	second := mustCall[*v1.CreateTransferResponse](t, "second", transferCall(c.other, "", "lab2", "", "two", false, false)(c.as(both)))
 	list := func(size int32, token string) func(clients) outcome {
 		return func(cl clients) outcome {

@@ -16,17 +16,17 @@ import (
 // matched.
 const tagQueryRetrieveLevel uint32 = 0x00080052
 
-// catalogLevel returns the catalog's level of a Query/Retrieve level: a
-// patient is a subject, a study a session, a series a scan, an image an
+// catalogLevel returns the catalog's level of a Query/Retrieve level: each
+// Query/Retrieve level is the catalog level of the same name; an image is an
 // instance.
 func catalogLevel(l matching.Level) query.Level {
 	switch l {
 	case matching.LevelPatient:
-		return query.LevelSubject
+		return query.LevelPatient
 	case matching.LevelStudy:
-		return query.LevelSession
+		return query.LevelStudy
 	case matching.LevelSeries:
-		return query.LevelScan
+		return query.LevelSeries
 	}
 	return query.LevelInstance
 }
@@ -134,10 +134,10 @@ func without(parts []part, field string) []part {
 	return out
 }
 
-// labelIs is the condition that a subject's label is label, exactly: the
-// folded index finds the subject, the exact leaf keeps the answer exact.
+// labelIs is the condition that a patient's label is label, exactly: the
+// folded index finds the patient, the exact leaf keeps the answer exact.
 func labelIs(label string) query.Node {
-	n, _, _ := search.KeyCondition(query.LevelSubject, tagPatientID,
+	n, _, _ := search.KeyCondition(query.LevelPatient, tagPatientID,
 		&query.Leaf{Op: query.OpEqual, Values: []query.Value{{Kind: query.KindText, Text: label}}})
 	return n
 }

@@ -18,7 +18,7 @@ import (
 
 // downloadSet is the flags that choose what "download" fetches besides the
 // references named after the tenant: a file of references, and the filters of
-// "catalog scans". Every way of choosing ends as the same list of references
+// "catalog series". Every way of choosing ends as the same list of references
 // (download.ReadRefs's form), so a search that comes later adds a way of
 // making that list and changes nothing downstream.
 type downloadSet struct {
@@ -32,22 +32,22 @@ type downloadSet struct {
 // add registers the flags.
 func (s *downloadSet) add(cmd *cobra.Command) {
 	f := cmd.Flags()
-	f.StringVar(&s.refsFile, "refs-file", "", "a file of references to download, one <subject>[/<session>[/<scan>]] per line, blank lines and lines starting with # ignored; - reads standard input")
-	f.StringVar(&s.modality, "modality", "", "download every scan of this modality in the tenant, such as MR (the filter of catalog scans; names no reference)")
-	f.StringVar(&s.description, "description-prefix", "", "download every scan whose series description starts with this, ignoring case (the filter of catalog scans; names no reference)")
-	f.StringVar(&s.receiver, "receiver", "", "download every scan first archived through the receiver of this name (the filter of catalog scans; names no reference)")
-	f.StringVar(&s.archivedSince, "archived-since", "", "download only scans first archived at or after this time: a date, a time with its offset, or an age such as 7d (with a scan filter)")
-	f.StringVar(&s.archivedUntil, "archived-until", "", "download only scans first archived before this time, written like --archived-since (with a scan filter)")
+	f.StringVar(&s.refsFile, "refs-file", "", "a file of references to download, one <patient>[/<study>[/<series>]] per line, blank lines and lines starting with # ignored; - reads standard input")
+	f.StringVar(&s.modality, "modality", "", "download every series of this modality in the tenant, such as MR (the filter of catalog series; names no reference)")
+	f.StringVar(&s.description, "description-prefix", "", "download every series whose series description starts with this, ignoring case (the filter of catalog series; names no reference)")
+	f.StringVar(&s.receiver, "receiver", "", "download every series first archived through the receiver of this name (the filter of catalog series; names no reference)")
+	f.StringVar(&s.archivedSince, "archived-since", "", "download only series first archived at or after this time: a date, a time with its offset, or an age such as 7d (with a series filter)")
+	f.StringVar(&s.archivedUntil, "archived-until", "", "download only series first archived before this time, written like --archived-since (with a series filter)")
 	f.StringVar(&s.selection, "selection", "", "the file that records which files are whole and checked, written as the download goes; the same command with the same file skips them without reading them again")
 }
 
-// filtered says whether a scan filter was given.
+// filtered says whether a series filter was given.
 func (s *downloadSet) filtered() bool {
 	return s.modality != "" || s.description != "" || s.receiver != "" || s.archivedSince != "" || s.archivedUntil != ""
 }
 
 // refs resolves the references of a download: those named after the tenant,
-// those in the file, or the scans a filter selects, or, when none of these is
+// those in the file, or the series a filter selects, or, when none of these is
 // given, those a selection file already holds.
 func (a *app) downloadRefs(ctx context.Context, cmd *cobra.Command, c *client.Client, tenant string, named []string, s *downloadSet) ([][]string, error) {
 	var refs [][]string
@@ -67,9 +67,9 @@ func (a *app) downloadRefs(ctx context.Context, cmd *cobra.Command, c *client.Cl
 	}
 	if s.filtered() {
 		if len(refs) > 0 {
-			return nil, fault.New(fault.Invalid, "a scan filter selects scans of the whole tenant: name no references with it")
+			return nil, fault.New(fault.Invalid, "a series filter selects series of the whole tenant: name no references with it")
 		}
-		return a.filteredScans(ctx, cmd, c, tenant, s)
+		return a.filteredSeries(ctx, cmd, c, tenant, s)
 	}
 	if len(refs) > 0 {
 		return refs, nil
@@ -86,7 +86,7 @@ func (a *app) downloadRefs(ctx context.Context, cmd *cobra.Command, c *client.Cl
 			return saved, nil
 		}
 	}
-	return nil, fault.New(fault.Invalid, "name what to download: a <subject>[/<session>[/<scan>]], --refs-file, a scan filter such as --modality, or a --selection file from an earlier run")
+	return nil, fault.New(fault.Invalid, "name what to download: a <patient>[/<study>[/<series>]], --refs-file, a series filter such as --modality, or a --selection file from an earlier run")
 }
 
 // readRefsFile reads a list of references from a file, or from standard input
@@ -114,9 +114,9 @@ func (a *app) readRefsFile(path string) ([][]string, error) {
 	return refs, nil
 }
 
-// filteredScans lists every scan the filters of "catalog scans" select, page
+// filteredSeries lists every series the filters of "catalog series" select, page
 // after page, as references of three labels.
-func (a *app) filteredScans(ctx context.Context, cmd *cobra.Command, c *client.Client, tenant string, s *downloadSet) ([][]string, error) {
+func (a *app) filteredSeries(ctx context.Context, cmd *cobra.Command, c *client.Client, tenant string, s *downloadSet) ([][]string, error) {
 	var from, to *timestamppb.Timestamp
 	now := a.env.Now()
 	if s.archivedSince != "" {
@@ -136,13 +136,13 @@ func (a *app) filteredScans(ctx context.Context, cmd *cobra.Command, c *client.C
 	if from != nil && to != nil && !to.AsTime().After(from.AsTime()) {
 		return nil, fault.New(fault.Invalid, "--archived-until must be after --archived-since")
 	}
-	order := scansOrder("", "", s.modality, s.receiver, from != nil || to != nil)
+	order := seriesOrder("", "", s.modality, s.receiver, from != nil || to != nil)
 	if s.description != "" {
 		order = v1.CatalogOrder_CATALOG_ORDER_SERIES_DESCRIPTION
 	}
-	scans, _, err := fetchPages(ctx, listFlags{all: true}, func(ctx context.Context, size int32, token string) ([]*v1.Scan, string, error) {
-		res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.ListScansResponse, error) {
-			return c.Catalog.ListScans(ctx, &v1.ListScansRequest{
+	seriesList, _, err := fetchPages(ctx, listFlags{all: true}, func(ctx context.Context, size int32, token string) ([]*v1.Series, string, error) {
+		res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.ListSeriesResponse, error) {
+			return c.Catalog.ListSeries(ctx, &v1.ListSeriesRequest{
 				Tenant: tenant, Modality: s.modality, SeriesDescriptionPrefix: s.description, Receiver: s.receiver,
 				StartTime: from, EndTime: to, Order: order, PageSize: size, PageToken: token,
 			})
@@ -150,19 +150,19 @@ func (a *app) filteredScans(ctx context.Context, cmd *cobra.Command, c *client.C
 		if err != nil {
 			return nil, "", err
 		}
-		return res.GetScans(), res.GetNextPageToken(), nil
+		return res.GetSeries(), res.GetNextPageToken(), nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	if len(scans) == 0 {
-		return nil, fault.New(fault.NotFound, "no scan of the tenant matches the filters")
+	if len(seriesList) == 0 {
+		return nil, fault.New(fault.NotFound, "no series of the tenant matches the filters")
 	}
-	refs := make([][]string, 0, len(scans))
-	for _, sc := range scans {
-		ref := []string{sc.GetSubjectLabel(), sc.GetSessionLabel(), sc.GetLabel()}
+	refs := make([][]string, 0, len(seriesList))
+	for _, sc := range seriesList {
+		ref := []string{sc.GetPatientLabel(), sc.GetStudyLabel(), sc.GetLabel()}
 		if _, err := download.ParseRef(strings.Join(ref, "/")); err != nil {
-			return nil, fault.New(fault.Internal, "the server listed a scan under a name that is not a label: "+output.Clean(strings.Join(ref, "/")))
+			return nil, fault.New(fault.Internal, "the server listed a series under a name that is not a label: "+output.Clean(strings.Join(ref, "/")))
 		}
 		refs = append(refs, ref)
 	}

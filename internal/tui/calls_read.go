@@ -16,33 +16,33 @@ import (
 	"github.com/amrshadid/nopacs/internal/fault"
 )
 
-// subjectsPage asks for one page of a tenant's subjects, newest first.
-func subjectsPage(c *ctx, owner, gen int, token, tenant string, order v1.CatalogOrder) tea.Cmd {
+// patientsPage asks for one page of a tenant's patients, newest first.
+func patientsPage(c *ctx, owner, gen int, token, tenant string, order v1.CatalogOrder) tea.Cmd {
 	cl, loc := c.client, c.loc
 	return c.call(owner, func(ctx context.Context) tea.Msg {
-		res, err := client.Call(ctx, cl, "catalog subjects", func(ctx context.Context) (*v1.ListSubjectsResponse, error) {
-			return cl.Catalog.ListSubjects(ctx, &v1.ListSubjectsRequest{Tenant: tenant, PageSize: pageSize, PageToken: token, Order: order})
+		res, err := client.Call(ctx, cl, "catalog patients", func(ctx context.Context) (*v1.ListPatientsResponse, error) {
+			return cl.Catalog.ListPatients(ctx, &v1.ListPatientsRequest{Tenant: tenant, PageSize: pageSize, PageToken: token, Order: order})
 		})
-		return answer(res, err, func(r *v1.ListSubjectsResponse) tea.Msg {
-			rows := make([]row, 0, len(r.GetSubjects()))
-			for _, s := range r.GetSubjects() {
-				rows = append(rows, row{cells: []string{s.GetLabel(), num(s.GetSessionCount()), num(s.GetInstanceCount()), output.Human(s.GetSizeBytes()), listDate(s.GetArchiveTime(), loc, "-"), listDate(s.GetUpdateTime(), loc, "-")}, ref: s})
+		return answer(res, err, func(r *v1.ListPatientsResponse) tea.Msg {
+			rows := make([]row, 0, len(r.GetPatients()))
+			for _, s := range r.GetPatients() {
+				rows = append(rows, row{cells: []string{s.GetLabel(), num(s.GetStudyCount()), num(s.GetInstanceCount()), output.Human(s.GetSizeBytes()), listDate(s.GetArchiveTime(), loc, "-"), listDate(s.GetUpdateTime(), loc, "-")}, ref: s})
 			}
 			return pageMsg{gen: gen, rows: rows, next: r.GetNextPageToken()}
 		})
 	})
 }
 
-// sessionsPage asks for one page of a subject's sessions, newest first.
-func sessionsPage(c *ctx, owner, gen int, token, tenant, subject string, order v1.CatalogOrder) tea.Cmd {
+// studiesPage asks for one page of a patient's studies, newest first.
+func studiesPage(c *ctx, owner, gen int, token, tenant, patient string, order v1.CatalogOrder) tea.Cmd {
 	cl, loc := c.client, c.loc
 	return c.call(owner, func(ctx context.Context) tea.Msg {
-		res, err := client.Call(ctx, cl, "catalog sessions", func(ctx context.Context) (*v1.ListSessionsResponse, error) {
-			return cl.Catalog.ListSessions(ctx, &v1.ListSessionsRequest{Tenant: tenant, SubjectLabel: subject, PageSize: pageSize, PageToken: token, Order: order})
+		res, err := client.Call(ctx, cl, "catalog studies", func(ctx context.Context) (*v1.ListStudiesResponse, error) {
+			return cl.Catalog.ListStudies(ctx, &v1.ListStudiesRequest{Tenant: tenant, PatientLabel: patient, PageSize: pageSize, PageToken: token, Order: order})
 		})
-		return answer(res, err, func(r *v1.ListSessionsResponse) tea.Msg {
-			rows := make([]row, 0, len(r.GetSessions()))
-			for _, s := range r.GetSessions() {
+		return answer(res, err, func(r *v1.ListStudiesResponse) tea.Msg {
+			rows := make([]row, 0, len(r.GetStudies()))
+			for _, s := range r.GetStudies() {
 				mods := ""
 				for i, m := range s.GetModalities() {
 					if i > 0 {
@@ -50,35 +50,35 @@ func sessionsPage(c *ctx, owner, gen int, token, tenant, subject string, order v
 					}
 					mods += m
 				}
-				rows = append(rows, row{cells: []string{s.GetLabel(), output.Value(s.GetValuesWithheld(), s.GetStudyDate()), output.Value(s.GetValuesWithheld(), mods), num(s.GetScanCount()), num(s.GetInstanceCount()), output.Human(s.GetSizeBytes()), listDate(s.GetArchiveTime(), loc, "-")}, ref: s})
+				rows = append(rows, row{cells: []string{s.GetLabel(), output.Value(s.GetValuesWithheld(), s.GetStudyDate()), output.Value(s.GetValuesWithheld(), mods), num(s.GetSeriesCount()), num(s.GetInstanceCount()), output.Human(s.GetSizeBytes()), listDate(s.GetArchiveTime(), loc, "-")}, ref: s})
 			}
 			return pageMsg{gen: gen, rows: rows, next: r.GetNextPageToken()}
 		})
 	})
 }
 
-// scansPage asks for one page of a session's scans, newest first.
-func scansPage(c *ctx, owner, gen int, token, tenant, subject, session string) tea.Cmd {
+// seriesPage asks for one page of a study's series, newest first.
+func seriesPage(c *ctx, owner, gen int, token, tenant, patient, study string) tea.Cmd {
 	cl, loc := c.client, c.loc
 	return c.call(owner, func(ctx context.Context) tea.Msg {
-		res, err := client.Call(ctx, cl, "catalog scans", func(ctx context.Context) (*v1.ListScansResponse, error) {
-			return cl.Catalog.ListScans(ctx, &v1.ListScansRequest{Tenant: tenant, SubjectLabel: subject, SessionLabel: session, PageSize: pageSize, PageToken: token})
+		res, err := client.Call(ctx, cl, "catalog series", func(ctx context.Context) (*v1.ListSeriesResponse, error) {
+			return cl.Catalog.ListSeries(ctx, &v1.ListSeriesRequest{Tenant: tenant, PatientLabel: patient, StudyLabel: study, PageSize: pageSize, PageToken: token})
 		})
-		return answer(res, err, func(r *v1.ListScansResponse) tea.Msg {
-			rows := make([]row, 0, len(r.GetScans()))
-			for _, s := range r.GetScans() {
+		return answer(res, err, func(r *v1.ListSeriesResponse) tea.Msg {
+			rows := make([]row, 0, len(r.GetSeries()))
+			for _, s := range r.GetSeries() {
 				rows = append(rows, row{cells: []string{s.GetLabel(), output.Value(s.GetValuesWithheld(), s.GetModality()), seriesText(s), output.Value(s.GetValuesWithheld(), s.GetSeriesDescription()), num(s.GetInstanceCount()), output.Human(s.GetSizeBytes()), listDate(s.GetArchiveTime(), loc, "-")}, ref: s})
 			}
 			if token == "" && r.GetNextPageToken() == "" {
-				sortScans(rows)
+				sortSeries(rows)
 			}
 			return pageMsg{gen: gen, rows: rows, next: r.GetNextPageToken()}
 		})
 	})
 }
 
-// seriesText is a scan's Series Number, or a dash when it has none.
-func seriesText(s *v1.Scan) string {
+// seriesText is a series' Series Number, or a dash when it has none.
+func seriesText(s *v1.Series) string {
 	if s.GetValuesWithheld() {
 		return output.WithheldText
 	}
@@ -88,27 +88,27 @@ func seriesText(s *v1.Scan) string {
 	return strconv.Itoa(int(s.GetSeriesNumber()))
 }
 
-// getScan fetches one scan again.
-func getScan(c *ctx, owner int, tenant string, s *v1.Scan) tea.Cmd {
+// getSeries fetches one series again.
+func getSeries(c *ctx, owner int, tenant string, s *v1.Series) tea.Cmd {
 	cl := c.client
 	return c.call(owner, func(ctx context.Context) tea.Msg {
-		res, err := client.Call(ctx, cl, "scan show", func(ctx context.Context) (*v1.GetScanResponse, error) {
-			return cl.Catalog.GetScan(ctx, &v1.GetScanRequest{Tenant: tenant, SubjectLabel: s.GetSubjectLabel(), SessionLabel: s.GetSessionLabel(), ScanLabel: s.GetLabel()})
+		res, err := client.Call(ctx, cl, "series show", func(ctx context.Context) (*v1.GetSeriesResponse, error) {
+			return cl.Catalog.GetSeries(ctx, &v1.GetSeriesRequest{Tenant: tenant, PatientLabel: s.GetPatientLabel(), StudyLabel: s.GetStudyLabel(), SeriesLabel: s.GetLabel()})
 		})
-		return answer(res, err, func(r *v1.GetScanResponse) tea.Msg { return detailMsg{ref: r.GetScan()} })
+		return answer(res, err, func(r *v1.GetSeriesResponse) tea.Msg { return detailMsg{ref: r.GetSeries()} })
 	})
 }
 
-// metadataPage asks for one page of a scan's instance headers, by instance id.
-func metadataPage(c *ctx, owner, gen int, token, tenant string, s *v1.Scan) tea.Cmd {
+// metadataPage asks for one page of a series' instance headers, by instance id.
+func metadataPage(c *ctx, owner, gen int, token, tenant string, s *v1.Series) tea.Cmd {
 	cl := c.client
 	return c.call(owner, func(ctx context.Context) tea.Msg {
-		res, err := client.Call(ctx, cl, "scan show", func(ctx context.Context) (*v1.GetScanMetadataResponse, error) {
-			return cl.Metadata.GetScanMetadata(ctx, &v1.GetScanMetadataRequest{
-				Tenant: tenant, SubjectLabel: s.GetSubjectLabel(), SessionLabel: s.GetSessionLabel(), ScanLabel: s.GetLabel(), PageSize: pageSize, PageToken: token,
+		res, err := client.Call(ctx, cl, "series show", func(ctx context.Context) (*v1.GetSeriesMetadataResponse, error) {
+			return cl.Metadata.GetSeriesMetadata(ctx, &v1.GetSeriesMetadataRequest{
+				Tenant: tenant, PatientLabel: s.GetPatientLabel(), StudyLabel: s.GetStudyLabel(), SeriesLabel: s.GetLabel(), PageSize: pageSize, PageToken: token,
 			})
 		})
-		return answer(res, err, func(r *v1.GetScanMetadataResponse) tea.Msg {
+		return answer(res, err, func(r *v1.GetSeriesMetadataResponse) tea.Msg {
 			rows := make([]row, 0, len(r.GetInstances()))
 			for _, in := range r.GetInstances() {
 				number, class := instanceFacts(in)

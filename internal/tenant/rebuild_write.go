@@ -10,35 +10,35 @@ import (
 	"github.com/amrshadid/nopacs/internal/search"
 )
 
-// What a rebuild writes into its shadow (Rebuilding.RebuildScan), and what
+// What a rebuild writes into its shadow (Rebuilding.RebuildSeries), and what
 // a compare job keeps of its comparison (Rebuilding.EndRebuild), with the
 // checks a store makes of both before it writes anything.
 
-// RebuiltScan is a scan as its storage's manifest and metadata say: what a
-// RebuildScan writes into the shadow's subject, session and scan rows.
-type RebuiltScan struct {
+// RebuiltSeries is a series as its storage's manifest and metadata say: what a
+// RebuildSeries writes into the shadow's patient, study and series rows.
+type RebuiltSeries struct {
 	// Storage is the storage it is on.
 	Storage string
 	// Path is its labels.
 	Path label.Path
-	// StudyUID and SeriesUID are its session's and its own.
+	// StudyUID and SeriesUID are its study's and its own.
 	StudyUID, SeriesUID string
-	// IDs are its stable id and its session's and subject's, as its
+	// IDs are its stable id and its study's and patient's, as its
 	// metadata names them; zero for metadata written before it held them,
-	// whose rows are given new ids. A subject or session the shadow holds
+	// whose rows are given new ids. A patient or study the shadow holds
 	// already keeps the id it was given first.
 	IDs CatalogIDs
-	// SessionReceiver and Receiver name the receivers that first archived
-	// into its session and into it; empty for none known. Of the scans of
-	// one session, the shadow's session takes the SessionReceiver and Route
-	// of the scan created first (the earliest Created; of two created at
+	// StudyReceiver and Receiver name the receivers that first archived
+	// into its study and into it; empty for none known. Of the series of
+	// one study, the shadow's study takes the StudyReceiver and Route
+	// of the series created first (the earliest Created; of two created at
 	// once, the one written first), as the catalog keeps those of the
-	// reception that made the session.
-	SessionReceiver, Receiver string
-	// Route is its session's routing; zero for none.
+	// reception that made the study.
+	StudyReceiver, Receiver string
+	// Route is its study's routing; zero for none.
 	Route ReceptionRoute
 	// Values are what the catalog keeps from its files' headers.
-	Values ScanValues
+	Values SeriesValues
 	// Search is what the search table holds of it, read from the metadata
 	// of its file with the lowest SOP Instance UID.
 	Search search.Row
@@ -48,7 +48,7 @@ type RebuiltScan struct {
 	ManifestSHA256 SHA256
 }
 
-// RebuiltInstance is one instance as its scan's manifest and metadata say.
+// RebuiltInstance is one instance as its series' manifest and metadata say.
 type RebuiltInstance struct {
 	// SOPInstanceUID names it.
 	SOPInstanceUID string
@@ -71,32 +71,32 @@ type RebuiltInstance struct {
 	HeldAt    time.Time
 }
 
-// RebuildScanWrite is one write of a build (RebuildScan).
-type RebuildScanWrite struct {
+// RebuildSeriesWrite is one write of a build (RebuildSeries).
+type RebuildSeriesWrite struct {
 	// Fence is the unit's lease.
 	Fence WorkFence
 	// From is the cursor the write follows; it must be the build's.
 	From RebuildCursor
-	// Key is the key that orders the scan (RebuildCursor.After).
+	// Key is the key that orders the series (RebuildCursor.After).
 	Key string
-	// Scan is the scan's rows to write, nil when nothing of it is written
+	// Series is the series' rows to write, nil when nothing of it is written
 	// (it is left out whole).
-	Scan *RebuiltScan
-	// Instances are instances of the scan to write, in order of SOP
+	Series *RebuiltSeries
+	// Instances are instances of the series to write, in order of SOP
 	// Instance UID, after any written before; at most MaxRebuildBatch.
 	Instances []RebuiltInstance
-	// Done says the scan is written whole with this write, or left out:
-	// the cursor's After becomes Key. Otherwise the scan is written in part
+	// Done says the series is written whole with this write, or left out:
+	// the cursor's After becomes Key. Otherwise the series is written in part
 	// and the cursor's Partial becomes Key.
 	Done bool
-	// LeftOut and LeftOutBytes count the instances of the scan left out.
+	// LeftOut and LeftOutBytes count the instances of the series left out.
 	LeftOut, LeftOutBytes int64
 	// Tallies are added to the build's.
 	Tallies map[string]int64
 }
 
 // Validate returns an Invalid error unless w can be written.
-func (w RebuildScanWrite) Validate() error {
+func (w RebuildSeriesWrite) Validate() error {
 	if err := w.Fence.Validate(); err != nil {
 		return err
 	}
@@ -114,20 +114,20 @@ func (w RebuildScanWrite) Validate() error {
 			return err
 		}
 	}
-	if w.Scan == nil {
+	if w.Series == nil {
 		if len(w.Instances) > 0 {
-			return invalid("a rebuild's instances are written with their scan")
+			return invalid("a rebuild's instances are written with their series")
 		}
 		return nil
 	}
-	s := w.Scan
+	s := w.Series
 	if err := ValidateName("storage", s.Storage); err != nil {
 		return err
 	}
 	if w.From.Storage != s.Storage {
-		return invalid("a rebuild writes the scans of the storage its cursor is on")
+		return invalid("a rebuild writes the series of the storage its cursor is on")
 	}
-	if err := ValidateScanPath(s.Path); err != nil {
+	if err := ValidateSeriesPath(s.Path); err != nil {
 		return err
 	}
 	if err := validateUID("Study Instance UID", s.StudyUID); err != nil {
@@ -139,7 +139,7 @@ func (w RebuildScanWrite) Validate() error {
 	if err := s.IDs.Validate(); err != nil {
 		return err
 	}
-	for _, r := range []string{s.SessionReceiver, s.Receiver} {
+	for _, r := range []string{s.StudyReceiver, s.Receiver} {
 		if r != "" {
 			if err := ValidateName("receiver", r); err != nil {
 				return err
@@ -152,10 +152,10 @@ func (w RebuildScanWrite) Validate() error {
 	if err := s.Values.Validate(); err != nil {
 		return err
 	}
-	if err := master.ValidateTime("scan time", s.Created); err != nil {
+	if err := master.ValidateTime("series time", s.Created); err != nil {
 		return err
 	}
-	if err := master.ValidateTime("scan time", s.Updated); err != nil {
+	if err := master.ValidateTime("series time", s.Updated); err != nil {
 		return err
 	}
 	prev := w.From.PartialUID
@@ -167,14 +167,14 @@ func (w RebuildScanWrite) Validate() error {
 			return err
 		}
 		if in.SOPInstanceUID <= prev {
-			return invalid("a rebuild writes a scan's instances once each, in order of SOP Instance UID")
+			return invalid("a rebuild writes a series' instances once each, in order of SOP Instance UID")
 		}
 		prev = in.SOPInstanceUID
 	}
 	return nil
 }
 
-// validate returns an Invalid error unless in can be written in the scan at
+// validate returns an Invalid error unless in can be written in the series at
 // path.
 func (in RebuiltInstance) validate(path label.Path) error {
 	if err := ValidateInstanceUID(in.SOPInstanceUID); err != nil {
@@ -182,7 +182,7 @@ func (in RebuiltInstance) validate(path label.Path) error {
 	}
 	k, err := layout.Parse(in.Key)
 	if err != nil || k.Kind != layout.Instance || k.Path != path || k.SOPInstanceUID != in.SOPInstanceUID {
-		return invalid("a rebuilt instance's key is a key of the layout of its scan and its SOP Instance UID")
+		return invalid("a rebuilt instance's key is a key of the layout of its series and its SOP Instance UID")
 	}
 	if in.Size < 0 || in.Offset < 0 || in.Length < 0 {
 		return invalid("an instance's size, offset and length are not negative")
@@ -203,9 +203,9 @@ func (in RebuiltInstance) validate(path label.Path) error {
 	return master.ValidateTime("held time", in.HeldAt)
 }
 
-// validateRebuildKey returns an Invalid error unless key can order a scan.
+// validateRebuildKey returns an Invalid error unless key can order a series.
 func validateRebuildKey(key string) error {
-	return validateText("scan key", key, 1, layout.MaxKeyLength)
+	return validateText("series key", key, 1, layout.MaxKeyLength)
 }
 
 // ValidateShadowUIDs returns an Invalid error unless uids can be asked of a

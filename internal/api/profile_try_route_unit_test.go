@@ -10,18 +10,18 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// sessionsByStudy is a trial's catalog over a fixed list of sessions, by
+// studiesByUID is a trial's catalog over a fixed list of studies, by
 // Study Instance UID; it counts the lookups.
-type sessionsByStudy struct {
-	sessions map[string]tenant.SessionLabels
-	asked    []string
+type studiesByUID struct {
+	studies map[string]tenant.StudyLabels
+	asked   []string
 }
 
 // CatalogLabels implements trialCatalog.
-func (s *sessionsByStudy) CatalogLabels(_ context.Context, study string, _ []string) (tenant.CatalogLabels, error) {
-	s.asked = append(s.asked, study)
-	if x, ok := s.sessions[study]; ok {
-		return tenant.CatalogLabels{Session: &x}, nil
+func (s *studiesByUID) CatalogLabels(_ context.Context, studyUID string, _ []string) (tenant.CatalogLabels, error) {
+	s.asked = append(s.asked, studyUID)
+	if x, ok := s.studies[studyUID]; ok {
+		return tenant.CatalogLabels{Study: &x}, nil
 	}
 	return tenant.CatalogLabels{}, nil
 }
@@ -39,35 +39,35 @@ func routingCT(t *testing.T) []byte {
 // byCallingAE is a routing condition on the calling AE title.
 func byCallingAE(ae string) string { return `calling_ae == "` + ae + `"` }
 
-// TestATrialOfAHeldFileGoesByItsSessionsChoice guards a held file of a
-// study the catalog already has a session for: it is tried by the
-// session's recorded route, looked up by the study UID its record names,
+// TestATrialOfAHeldFileGoesByItsStudiesChoice guards a held file of a
+// study the catalog already has a study for: it is tried by the
+// study's recorded route, looked up by the study UID its record names,
 // and never by a fresh routing of the receiver's routes, which would hold
-// it as unrouted here; a file with no session (or one sent with the
+// it as unrouted here; a file with no study (or one sent with the
 // request) is routed by the receiver's routes.
-func TestATrialOfAHeldFileGoesByItsSessionsChoice(t *testing.T) {
-	const study = "2.25.1234"
+func TestATrialOfAHeldFileGoesByItsStudiesChoice(t *testing.T) {
+	const studyUID = "2.25.1234"
 	rcv := tenant.Receiver{Name: "deid", Profile: tenant.ProfileRef{Name: "research", Version: 1},
 		Routing: tenant.RuleSet{Receiver: "deid", Version: 1, QuarantineUnmatched: true, Archive: []tenant.ArchiveRule{{Name: "lab-a", Storage: "main",
 			When: byCallingAE("LAB-A")}}}}
-	cat := &sessionsByStudy{sessions: map[string]tenant.SessionLabels{study: {Storage: "main", Route: tenant.ReceptionRoute{Route: "lab-a"}}}}
+	cat := &studiesByUID{studies: map[string]tenant.StudyLabels{studyUID: {Storage: "main", Route: tenant.ReceptionRoute{Route: "lab-a"}}}}
 	tr := &trialRouting{catalog: cat, en: &engine.Engine{}, limit: 64 << 20, routed: map[tenant.ProfileRef]routedEngine{}}
-	in := trialInput{record: "q1", file: routingCT(t), study: study, receiver: &rcv, received: engine.Reception{CallingAETitle: "OTHER"}}
+	in := trialInput{record: "q1", file: routingCT(t), studyUID: studyUID, receiver: &rcv, received: engine.Reception{CallingAETitle: "OTHER"}}
 	got, err := tr.of(context.Background(), in)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got.unrouted != nil || got.routeName != "lab-a" || got.profile != nil {
-		t.Errorf("a held file whose study has a session: route %q, unrouted %v, profile %v; want lab-a, routed", got.routeName, got.unrouted, got.profile)
+		t.Errorf("a held file whose study is in the catalog: route %q, unrouted %v, profile %v; want lab-a, routed", got.routeName, got.unrouted, got.profile)
 	}
-	if len(cat.asked) != 1 || cat.asked[0] != study {
+	if len(cat.asked) != 1 || cat.asked[0] != studyUID {
 		t.Errorf("the catalog was asked for %v, want the record's study", cat.asked)
 	}
-	in.study = "2.25.999"
+	in.studyUID = "2.25.999"
 	if got, err = tr.of(context.Background(), in); err != nil || got.unrouted["cause"] != "no_match" {
-		t.Errorf("a held file whose study has no session: unrouted %v (%v), want no_match", got.unrouted, err)
+		t.Errorf("a held file whose study is not in the catalog: unrouted %v (%v), want no_match", got.unrouted, err)
 	}
-	in.study, in.record = "", ""
+	in.studyUID, in.record = "", ""
 	if got, err = tr.of(context.Background(), in); err != nil || got.unrouted["cause"] != "no_match" || len(cat.asked) != 2 {
 		t.Errorf("a file sent with the request: unrouted %v (%v), catalog asked %d times", got.unrouted, err, len(cat.asked))
 	}
@@ -76,21 +76,21 @@ func TestATrialOfAHeldFileGoesByItsSessionsChoice(t *testing.T) {
 // TestATrialAtAnAsReceivedReceiverUsesNoRouteProfile guards the trial's
 // agreement with reception (tenant.ReceptionRoute.ProfileFor): at a
 // receiver that archives as received, neither a route's profile nor a
-// session's recorded one is used; the file is tried with the profile
+// study's recorded one is used; the file is tried with the profile
 // asked for, and the route is still named.
 func TestATrialAtAnAsReceivedReceiverUsesNoRouteProfile(t *testing.T) {
-	const study = "2.25.1234"
+	const studyUID = "2.25.1234"
 	strict := tenant.ProfileRef{Name: "strict", Version: 1}
 	// Stored past the validation that refuses it, as a receiver changed
 	// meanwhile would be read.
 	rcv := tenant.Receiver{Name: "raw", Routing: tenant.RuleSet{Receiver: "raw", Version: 1, Archive: []tenant.ArchiveRule{{Name: "lab-a", Storage: "main",
 		When: byCallingAE("LAB-A"), Profile: strict}}}}
-	cat := &sessionsByStudy{sessions: map[string]tenant.SessionLabels{study: {Storage: "main", Route: tenant.ReceptionRoute{Route: "lab-a", Profile: strict}}}}
+	cat := &studiesByUID{studies: map[string]tenant.StudyLabels{studyUID: {Storage: "main", Route: tenant.ReceptionRoute{Route: "lab-a", Profile: strict}}}}
 	asked := &engine.Engine{}
 	tr := &trialRouting{catalog: cat, en: asked, limit: 64 << 20, routed: map[tenant.ProfileRef]routedEngine{}}
 	for what, in := range map[string]trialInput{
-		"a route's profile":   {file: routingCT(t), receiver: &rcv, received: engine.Reception{CallingAETitle: "LAB-A"}},
-		"a session's profile": {record: "q1", study: study, file: routingCT(t), receiver: &rcv},
+		"a route's profile": {file: routingCT(t), receiver: &rcv, received: engine.Reception{CallingAETitle: "LAB-A"}},
+		"a study's profile": {record: "q1", studyUID: studyUID, file: routingCT(t), receiver: &rcv},
 	} {
 		got, err := tr.of(context.Background(), in)
 		if err != nil {

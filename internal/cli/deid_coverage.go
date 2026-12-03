@@ -38,11 +38,11 @@ the file and is shown only when it is printable ASCII that held no value the
 profile removed; any other is shown as "(withheld)", its elements counted
 together. A key that is masked may read it.
 
-The report is built by a job (kind deid_coverage) that reads each scan's
+The report is built by a job (kind deid_coverage) that reads each series'
 metadata file once; nothing is read from an instance's file. Without
 --refresh the command shows the report of the latest job that ended, and says
 so when none has. With --refresh it makes the job, waits for it to end, and
-shows the new report: a scan whose metadata cannot be read is counted skipped
+shows the new report: a series whose metadata cannot be read is counted skipped
 and the report is marked partial. An instance archived before the metadata
 recorded this, or as received, is counted but contributes no element. It needs
 the operator role on the tenant.`,
@@ -140,13 +140,13 @@ func (a *app) coverageText(w io.Writer, tenantName string, r *v1.GetCoverageResp
 		return err
 	}
 	made := "complete"
-	if rep.GetScansSkipped() > 0 {
-		made = "partial: " + strconv.FormatInt(rep.GetScansSkipped(), 10) + " scan(s) could not be read"
+	if rep.GetSeriesSkipped() > 0 {
+		made = "partial: " + strconv.FormatInt(rep.GetSeriesSkipped(), 10) + " series could not be read"
 	}
 	pairs := []output.Pair{
 		{Label: "Made", Value: a.when(rep.GetEndTime()) + ", " + made},
 		{Label: "Job", Value: output.Clean(rep.GetJobId())},
-		{Label: "Scans read", Value: strconv.FormatInt(rep.GetScansRead(), 10)},
+		{Label: "Series read", Value: strconv.FormatInt(rep.GetSeriesRead(), 10)},
 		{Label: "Instances", Value: strconv.FormatInt(rep.GetInstances(), 10) + ", " + strconv.FormatInt(rep.GetInstancesRecorded(), 10) + " with a record"},
 		{Label: "Elements", Value: strconv.FormatInt(rep.GetDistinctElements(), 10)},
 	}
@@ -180,13 +180,13 @@ func (a *app) coverageText(w io.Writer, tenantName string, r *v1.GetCoverageResp
 
 // deidCoverageDetails returns the labeled values of a coverage job.
 func deidCoverageDetails(d *v1.DeidCoverageJob) []output.Pair {
-	pairs := []output.Pair{{Label: "Reads", Value: "the metadata of every scan, for the elements no rule named"}}
+	pairs := []output.Pair{{Label: "Reads", Value: "the metadata of every series, for the elements no rule named"}}
 	if d.GetInstancesRead() > 0 {
 		pairs = append(pairs, output.Pair{Label: "Instances read", Value: strconv.FormatInt(d.GetInstancesRead(), 10) + ", " +
 			strconv.FormatInt(d.GetInstancesRecorded(), 10) + " with a record"})
 	}
-	if d.GetScansSkipped() > 0 {
-		pairs = append(pairs, output.Pair{Label: "Scans skipped", Value: strconv.FormatInt(d.GetScansSkipped(), 10)})
+	if d.GetSeriesSkipped() > 0 {
+		pairs = append(pairs, output.Pair{Label: "Series skipped", Value: strconv.FormatInt(d.GetSeriesSkipped(), 10)})
 	}
 	return pairs
 }

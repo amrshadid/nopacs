@@ -48,24 +48,24 @@ const (
 	// finished units, however many, are not in it.
 	claimNextSQL = `SELECT ` + workColumns + ` FROM work
 		WHERE kind = ? AND state IN ('queued', 'leased') AND due <= ? ORDER BY due, id LIMIT ?`
-	// sessionLabelsSQL reads a study's session's labels and storage: the
-	// sessions' unique index on study_uid, and the subjects' primary key.
-	sessionLabelsSQL = `SELECT sub.label, s.label, s.storage, s.route FROM sessions AS s
-		JOIN subjects AS sub ON sub.id = s.subject_id WHERE s.study_uid = ?`
-	// scanLabelsSQL reads the labels of the scans of a list of series: the
-	// scans' unique index on series_uid.
-	scanLabelsSQL = `SELECT series_uid, label FROM scans WHERE series_uid IN (SELECT value FROM json_each(?))`
-	// receptionScansSQL reads the scans a reception confirmed instances in,
-	// with its running totals of each: reception_scans' primary key, and
-	// the scans' primary key.
-	receptionScansSQL = `SELECT s.label, s.series_uid, r.instances, r.bytes FROM reception_scans AS r
-		JOIN scans AS s ON s.id = r.scan_id WHERE r.reception_id = ? ORDER BY s.label LIMIT ?`
+	// studyLabelsSQL reads a Study Instance UID's study's labels and storage: the
+	// studies' unique index on study_uid, and the patients' primary key.
+	studyLabelsSQL = `SELECT sub.label, s.label, s.storage, s.route FROM studies AS s
+		JOIN patients AS sub ON sub.id = s.patient_id WHERE s.study_uid = ?`
+	// seriesLabelsSQL reads the labels of the series of a list of series: the
+	// series' unique index on series_uid.
+	seriesLabelsSQL = `SELECT series_uid, label FROM series WHERE series_uid IN (SELECT value FROM json_each(?))`
+	// receptionSeriesSQL reads the series a reception confirmed instances in,
+	// with its running totals of each: reception_series' primary key, and
+	// the series' primary key.
+	receptionSeriesSQL = `SELECT s.label, s.series_uid, r.instances, r.bytes FROM reception_series AS r
+		JOIN series AS s ON s.id = r.series_id WHERE r.reception_id = ? ORDER BY s.label LIMIT ?`
 	// storageHoldsSQL asks whether a storage holds an instance, which is
-	// whether a scan on it holds one: scans_by_storage.
-	storageHoldsSQL = `SELECT 1 FROM scans WHERE storage = ? AND instances > 0 LIMIT 1`
-	// sessionsOnStorageSQL asks whether a session names a storage, where
-	// every later arrival of it is archived: sessions_by_storage.
-	sessionsOnStorageSQL = `SELECT 1 FROM sessions WHERE storage = ? LIMIT 1`
+	// whether a series on it holds one: series_by_storage.
+	storageHoldsSQL = `SELECT 1 FROM series WHERE storage = ? AND instances > 0 LIMIT 1`
+	// studiesOnStorageSQL asks whether a study names a storage, where
+	// every later arrival of it is archived: studies_by_storage.
+	studiesOnStorageSQL = `SELECT 1 FROM studies WHERE storage = ? LIMIT 1`
 	// receptionsWithoutWorkSQL pages the receptions past receiving that
 	// have not ended and have no live unit of work: receptions_in_progress,
 	// and work_by_reception for each.

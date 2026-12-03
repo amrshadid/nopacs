@@ -148,14 +148,14 @@ func multipartBody(t *testing.T, parts []part) ([]byte, string) {
 
 // serve sends a STOW-RS request into study ("" for the root) through Serve
 // and returns the recorded answer and the result.
-func (r *rig) serve(study string, body []byte, contentType string) (*httptest.ResponseRecorder, Result) {
+func (r *rig) serve(studyUID string, body []byte, contentType string) (*httptest.ResponseRecorder, Result) {
 	r.t.Helper()
 	req := httptest.NewRequest(http.MethodPost, "http://archive.test/tenants/lab1/dicom-web/studies", bytes.NewReader(body))
 	req.Header.Set("Content-Type", contentType)
 	req.Header.Set("Accept", "application/dicom+json")
 	w := httptest.NewRecorder()
 	res := r.ep.Serve(context.Background(), w, req, Request{
-		Study: study, Base: "http://archive.test/tenants/lab1/dicom-web",
+		Study: studyUID, Base: "http://archive.test/tenants/lab1/dicom-web",
 		Caller: tenant.Caller{Address: "192.0.2.7:51234"}, Association: "req-1",
 	})
 	return w, res

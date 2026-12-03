@@ -14,9 +14,9 @@ import (
 )
 
 // TestRetryAfterRefusedCommitWritesTheCatalogsHeader guards the header of a
-// scan whose first commit was refused after its sidecar was put: the step
+// series whose first commit was refused after its sidecar was put: the step
 // tried again writes the times the catalog committed, not those of the
-// attempt that never committed, so the scan's created time is the earliest
+// attempt that never committed, so the series' created time is the earliest
 // time one of its lines was held.
 func TestRetryAfterRefusedCommitWritesTheCatalogsHeader(t *testing.T) {
 	e := newEnv(t, envOptions{db: func(s tenant.Pipeline) tenant.Pipeline {
@@ -29,22 +29,22 @@ func TestRetryAfterRefusedCommitWritesTheCatalogsHeader(t *testing.T) {
 	if !done(rs[0]) || rs[0].Counts.FilesArchived != int64(len(studyFiles)) {
 		t.Fatalf("reception %+v", rs[0])
 	}
-	checkAgainstCatalog(t, e, scanPaths(t, e, rs), sidecar.FormDIMSE)
+	checkAgainstCatalog(t, e, seriesPaths(t, e, rs), sidecar.FormDIMSE)
 }
 
-// TestSidecarOfAReceptionThatNeverCommittedIsNotKept guards a scan whose
+// TestSidecarOfAReceptionThatNeverCommittedIsNotKept guards a series whose
 // sidecar a reception that failed for good put on the storage, with another
-// receiver, routing and times: the reception that archives the scan later
+// receiver, routing and times: the reception that archives the series later
 // writes the header from the catalog, with its own receiver and times, and
 // keeps no line of the stale sidecar.
 func TestSidecarOfAReceptionThatNeverCommittedIsNotKept(t *testing.T) {
 	first := newEnv(t, envOptions{})
 	first.send(studyFiles...)
-	paths := scanPaths(t, first, first.settle(1))
+	paths := seriesPaths(t, first, first.settle(1))
 	stale := map[label.Path][]byte{}
 	for _, path := range paths {
 		h, lines := sidecarOf(t, first, path)
-		h.SessionReceiver, h.Receiver, h.Route = "stale-receiver", "stale-receiver", &sidecar.Route{Name: "stale"}
+		h.StudyReceiver, h.Receiver, h.Route = "stale-receiver", "stale-receiver", &sidecar.Route{Name: "stale"}
 		h.Created, h.Updated = t0.Add(-24*time.Hour), t0.Add(-24*time.Hour)
 		h.Values = sidecar.Values{Modality: "XA"}
 		var b bytes.Buffer
@@ -77,38 +77,38 @@ func TestSidecarOfAReceptionThatNeverCommittedIsNotKept(t *testing.T) {
 	for _, path := range paths {
 		h, lines := sidecarOf(t, e, path)
 		// The header's route is the catalog's: it holds the AE titles the
-		// session's first file came with, but no rule set or archive rule,
+		// study's first file came with, but no rule set or archive rule,
 		// which the stale sidecar's route named.
-		if h.Receiver != "dimse" || h.SessionReceiver != "dimse" || h.Values.Modality != "CT" ||
+		if h.Receiver != "dimse" || h.StudyReceiver != "dimse" || h.Values.Modality != "CT" ||
 			(h.Route != nil && (h.Route.Name != "" || h.Route.RuleSet != 0)) {
-			t.Errorf("scan %s: header %+v (route %+v) keeps the stale sidecar's", path.Scan, h, h.Route)
+			t.Errorf("series %s: header %+v (route %+v) keeps the stale sidecar's", path.Series, h, h.Route)
 		}
 		for _, in := range lines {
 			if in.Reception != rs[0].ID {
-				t.Errorf("scan %s: line %s keeps reception %q", path.Scan, in.SOPInstanceUID, in.Reception)
+				t.Errorf("series %s: line %s keeps reception %q", path.Series, in.SOPInstanceUID, in.Reception)
 			}
 		}
 	}
 }
 
 // labelClash is a naming rule that gives every series of one modality the
-// same scan label, so the two CT series of studyFiles meet in scan-CT.
-var labelClash = naming.Spec{Subject: "sub-{PatientID}", Session: "ses-{#StudyInstanceUID}", Scan: "scan-{Modality}"}
+// same series label, so the two CT series of studyFiles meet in ser-CT.
+var labelClash = naming.Spec{Patient: "pat-{PatientID}", Study: "stu-{#StudyInstanceUID}", Series: "ser-{Modality}"}
 
-// TestScanLabelClashHoldsTheFiles guards a series whose scan label the
+// TestSeriesLabelClashHoldsTheFiles guards a series whose series label the
 // catalog gives another series: its files are held as a label conflict
-// (held_by_another_scan) before anything is put, keeping their incoming
-// copies, and the other scan's sidecar, of the current version or of
+// (held_by_another_series) before anything is put, keeping their incoming
+// copies, and the other series' sidecar, of the current version or of
 // version 2, and its manifest are the same bytes after as before.
-func TestScanLabelClashHoldsTheFiles(t *testing.T) {
+func TestSeriesLabelClashHoldsTheFiles(t *testing.T) {
 	for name, v2 := range map[string]bool{"version 3": false, "version 2": true} {
 		t.Run(name, func(t *testing.T) {
 			e := newEnv(t, envOptions{naming: &labelClash})
 			e.send(studyFiles[:2]...)
 			rs := e.settle(1)
-			paths := scanPaths(t, e, rs)
-			if !done(rs[0]) || len(paths) != 1 || paths[0].Scan != "scan-CT" {
-				t.Fatalf("reception %+v, scans %v", rs[0], paths)
+			paths := seriesPaths(t, e, rs)
+			if !done(rs[0]) || len(paths) != 1 || paths[0].Series != "ser-CT" {
+				t.Fatalf("reception %+v, series %v", rs[0], paths)
 			}
 			if v2 {
 				downgrade(t, e, paths[0])
@@ -121,7 +121,7 @@ func TestScanLabelClashHoldsTheFiles(t *testing.T) {
 			rs = e.settle(2)
 			var second tenant.Reception
 			for _, r := range rs {
-				if r.ID != scanReception(t, e, paths[0]) {
+				if r.ID != seriesReception(t, e, paths[0]) {
 					second = r
 				}
 			}
@@ -134,7 +134,7 @@ func TestScanLabelClashHoldsTheFiles(t *testing.T) {
 					continue
 				}
 				n++
-				if q.Reason != tenant.QuarantineLabelConflict || q.Details["fault"] != tenant.FaultHeldByAnotherScan || q.Details["label"] != "scan" || q.Incoming == "" {
+				if q.Reason != tenant.QuarantineLabelConflict || q.Details["fault"] != tenant.FaultHeldByAnotherSeries || q.Details["label"] != "series" || q.Incoming == "" {
 					t.Errorf("held %+v", q)
 				}
 			}
@@ -142,21 +142,21 @@ func TestScanLabelClashHoldsTheFiles(t *testing.T) {
 				t.Errorf("%d files held, want %d", n, len(studyFiles[2:]))
 			}
 			if !bytes.Equal(readObject(t, e.storage, metaKey), metaBefore) || !bytes.Equal(readObject(t, e.storage, manifestKey), manifestBefore) {
-				t.Error("the other scan's sidecar or manifest changed")
+				t.Error("the other series' sidecar or manifest changed")
 			}
 			if rows := heldRows(t, e, paths[0]); len(rows) != 2 {
-				t.Errorf("the other scan holds %d instances, want 2", len(rows))
+				t.Errorf("the other series holds %d instances, want 2", len(rows))
 			}
 		})
 	}
 }
 
-// TestScanLabelClashInOneReception guards two series of one reception that
-// the naming rule gives one label: the first archived holds the scan, the
+// TestSeriesLabelClashInOneReception guards two series of one reception that
+// the naming rule gives one label: the first archived holds the series, the
 // other's files are held as a label conflict, the reception ends rather
-// than failing, and the scan's sidecar holds exactly the catalog's
+// than failing, and the series' sidecar holds exactly the catalog's
 // instances.
-func TestScanLabelClashInOneReception(t *testing.T) {
+func TestSeriesLabelClashInOneReception(t *testing.T) {
 	e := newEnv(t, envOptions{naming: &labelClash})
 	e.send(studyFiles...)
 	rs := e.settle(1)
@@ -165,23 +165,23 @@ func TestScanLabelClashInOneReception(t *testing.T) {
 		t.Fatalf("reception %+v", r)
 	}
 	for _, q := range e.held() {
-		if q.Reason != tenant.QuarantineLabelConflict || q.Details["fault"] != tenant.FaultHeldByAnotherScan {
+		if q.Reason != tenant.QuarantineLabelConflict || q.Details["fault"] != tenant.FaultHeldByAnotherSeries {
 			t.Errorf("held %+v", q)
 		}
 	}
-	paths := scanPaths(t, e, rs)
+	paths := seriesPaths(t, e, rs)
 	if n := checkAgainstCatalog(t, e, paths, sidecar.FormDIMSE); int64(n) != r.Counts.FilesArchived {
 		t.Errorf("%d lines, %d archived", n, r.Counts.FilesArchived)
 	}
 }
 
-// scanReception returns the reception of the first line of a scan's
+// seriesReception returns the reception of the first line of a series'
 // sidecar.
-func scanReception(t *testing.T, e *env, path label.Path) string {
+func seriesReception(t *testing.T, e *env, path label.Path) string {
 	t.Helper()
 	for _, row := range heldRows(t, e, path) {
 		return row.ReceptionID
 	}
-	t.Fatalf("scan %s holds no instance", path.Scan)
+	t.Fatalf("series %s holds no instance", path.Series)
 	return ""
 }

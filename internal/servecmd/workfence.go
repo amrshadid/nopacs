@@ -43,36 +43,36 @@ func fenceDB(st tenantDB, fence func() error) tenantDB {
 	return fencedDB{tenantDB: st, fence: fence}
 }
 
-// ClaimReplicaScans asks the fence, then claims.
-func (d fencedDB) ClaimReplicaScans(ctx context.Context, owner string, now time.Time, lease time.Duration, limit int) ([]tenant.ReplicaClaim, error) {
+// ClaimReplicaSeries asks the fence, then claims.
+func (d fencedDB) ClaimReplicaSeries(ctx context.Context, owner string, now time.Time, lease time.Duration, limit int) ([]tenant.ReplicaClaim, error) {
 	if err := d.fence(); err != nil {
 		return nil, err
 	}
-	return d.tenantDB.ClaimReplicaScans(ctx, owner, now, lease, limit)
+	return d.tenantDB.ClaimReplicaSeries(ctx, owner, now, lease, limit)
 }
 
-// RenewReplicaScan asks the fence, then renews.
-func (d fencedDB) RenewReplicaScan(ctx context.Context, fence tenant.ReplicaFence, now time.Time, lease time.Duration) error {
+// RenewReplicaSeries asks the fence, then renews.
+func (d fencedDB) RenewReplicaSeries(ctx context.Context, fence tenant.ReplicaFence, now time.Time, lease time.Duration) error {
 	if err := d.fence(); err != nil {
 		return err
 	}
-	return d.tenantDB.RenewReplicaScan(ctx, fence, now, lease)
+	return d.tenantDB.RenewReplicaSeries(ctx, fence, now, lease)
 }
 
-// EndReplicaScan asks the fence, then ends the scan.
-func (d fencedDB) EndReplicaScan(ctx context.Context, fence tenant.ReplicaFence, manifest tenant.SHA256, now time.Time) (tenant.ReplicaScanState, error) {
+// EndReplicaSeries asks the fence, then ends the series.
+func (d fencedDB) EndReplicaSeries(ctx context.Context, fence tenant.ReplicaFence, manifest tenant.SHA256, now time.Time) (tenant.ReplicaSeriesState, error) {
 	if err := d.fence(); err != nil {
 		return "", err
 	}
-	return d.tenantDB.EndReplicaScan(ctx, fence, manifest, now)
+	return d.tenantDB.EndReplicaSeries(ctx, fence, manifest, now)
 }
 
-// FailReplicaScan asks the fence, then records the failure.
-func (d fencedDB) FailReplicaScan(ctx context.Context, f tenant.ReplicaFailure) error {
+// FailReplicaSeries asks the fence, then records the failure.
+func (d fencedDB) FailReplicaSeries(ctx context.Context, f tenant.ReplicaFailure) error {
 	if err := d.fence(); err != nil {
 		return err
 	}
-	return d.tenantDB.FailReplicaScan(ctx, f)
+	return d.tenantDB.FailReplicaSeries(ctx, f)
 }
 
 // RecordReplicaDamage asks the fence, then records the damage.
@@ -203,7 +203,7 @@ func (d fencedDB) CheckRetentionClock(ctx context.Context, c tenant.RetentionClo
 	return d.tenantDB.CheckRetentionClock(ctx, c)
 }
 
-// NoteRetentionDue asks the fence, then writes the events of the sessions
+// NoteRetentionDue asks the fence, then writes the events of the studies
 // due.
 func (d fencedDB) NoteRetentionDue(ctx context.Context, now time.Time, limit int) (int, error) {
 	if err := d.fence(); err != nil {

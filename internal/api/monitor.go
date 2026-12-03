@@ -156,7 +156,7 @@ func (c *core) tenantStatus(ctx context.Context, name string, st tenant.Store) *
 // them.
 func countsMessage(s tenant.StatusSnapshot) *v1.TenantCounts {
 	m := &v1.TenantCounts{
-		Subjects: s.Catalog.Subjects, Sessions: s.Catalog.Sessions, Scans: s.Catalog.Scans, Instances: s.Catalog.Instances,
+		Patients: s.Catalog.Patients, Studies: s.Catalog.Studies, Series: s.Catalog.Series, Instances: s.Catalog.Instances,
 		QuarantinedFiles: s.QuarantinedFiles, QuarantinedBytes: s.QuarantinedBytes, IncomingBytes: s.IncomingBytes,
 	}
 	for _, sc := range s.InProgress {

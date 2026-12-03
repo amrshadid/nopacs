@@ -91,7 +91,7 @@ func (s *Server) findCorrection(tenant, id string) (*v1.Correction, error) {
 
 // tokenOf is the fake's confirm token of a target.
 func tokenOf(t *v1.CorrectionTarget) string {
-	return "fake." + t.GetSubjectLabel() + "/" + t.GetSessionLabel() + "/" + t.GetScanLabel() + "/" + t.GetInstanceId()
+	return "fake." + t.GetPatientLabel() + "/" + t.GetStudyLabel() + "/" + t.GetSeriesLabel() + "/" + t.GetInstanceId()
 }
 
 // Delete answers a preview, or makes the delete its token was given for.
@@ -103,13 +103,13 @@ func (h correctionHandler) Delete(_ context.Context, req *v1.DeleteRequest) (*v1
 		return nil, err
 	}
 	t := req.GetTarget()
-	if t.GetSubjectLabel() == "" {
-		return nil, fault.New(fault.Invalid, "target: names a subject")
+	if t.GetPatientLabel() == "" {
+		return nil, fault.New(fault.Invalid, "target: names a patient")
 	}
-	counts := &v1.CorrectionCounts{Subjects: 1, Sessions: 1, Scans: 1, Instances: 1, Bytes: 1024}
+	counts := &v1.CorrectionCounts{Patients: 1, Studies: 1, Series: 1, Instances: 1, Bytes: 1024}
 	prev := &v1.DeletePreview{Counts: counts, Storages: []string{"main"}, Confirm: tokenOf(t), PurgeTime: timestamppb.New(s.now().AddDate(0, 0, 7)),
 		StoragePurges:  []*v1.StoragePurge{{Storage: "main", Expected: v1.ObjectDisposition_OBJECT_DISPOSITION_REMOVED, Why: "directory"}},
-		HeldAfterPurge: []string{t.GetSubjectLabel()}}
+		HeldAfterPurge: []string{t.GetPatientLabel()}}
 	if req.GetValidateOnly() {
 		return &v1.DeleteResponse{Preview: prev}, nil
 	}
@@ -118,7 +118,7 @@ func (h correctionHandler) Delete(_ context.Context, req *v1.DeleteRequest) (*v1
 	}
 	c := s.newCorrection(req.GetTenant(), &v1.Correction{Kind: v1.CorrectionKind_CORRECTION_KIND_DELETE, State: v1.CorrectionState_CORRECTION_STATE_COMMITTED,
 		Target: t, Reason: req.GetReason(), Counts: counts, CommitTime: timestamppb.New(s.now()), PurgeTime: prev.GetPurgeTime(),
-		Holds:             []*v1.HeldValue{{Kind: v1.HeldValueKind_HELD_VALUE_KIND_SUBJECT, Value: t.GetSubjectLabel()}},
+		Holds:             []*v1.HeldValue{{Kind: v1.HeldValueKind_HELD_VALUE_KIND_PATIENT, Value: t.GetPatientLabel()}},
 		OverrideRetention: req.GetOverrideRetention(), OverrideReason: req.GetOverrideReason()})
 	prev.Confirm = ""
 	return &v1.DeleteResponse{Preview: prev, Correction: c}, nil
@@ -138,13 +138,13 @@ func (h correctionHandler) Edit(_ context.Context, req *v1.EditRequest) (*v1.Edi
 		return nil, err
 	}
 	t := req.GetTarget()
-	if t.GetSubjectLabel() == "" || len(req.GetChanges()) == 0 {
-		return nil, fault.New(fault.Invalid, "target: names a subject, and changes names an attribute")
+	if t.GetPatientLabel() == "" || len(req.GetChanges()) == 0 {
+		return nil, fault.New(fault.Invalid, "target: names a patient, and changes names an attribute")
 	}
 	if req.GetShowValues() && !req.GetValidateOnly() {
 		return nil, fault.New(fault.Invalid, "show_values: is asked only with validate_only")
 	}
-	in := &v1.EditPreviewInstance{SubjectLabel: t.GetSubjectLabel(), SessionLabel: t.GetSessionLabel(), ScanLabel: t.GetScanLabel(),
+	in := &v1.EditPreviewInstance{PatientLabel: t.GetPatientLabel(), StudyLabel: t.GetStudyLabel(), SeriesLabel: t.GetSeriesLabel(),
 		InstanceId: "1.2.3.4", Revision: 1}
 	for _, c := range req.GetChanges() {
 		a := &v1.EditPreviewAttribute{Attribute: c.GetAttribute(), Present: true, Known: true, NewValue: c.GetValue(), Remove: c.GetRemove()}
@@ -161,7 +161,7 @@ func (h correctionHandler) Edit(_ context.Context, req *v1.EditRequest) (*v1.Edi
 		return nil, fault.New(fault.Precondition, "the confirm token is not this server's preview of the same edit")
 	}
 	c := s.newCorrection(req.GetTenant(), &v1.Correction{Kind: v1.CorrectionKind_CORRECTION_KIND_EDIT, State: v1.CorrectionState_CORRECTION_STATE_COMMITTED,
-		Target: t, Reason: req.GetReason(), Counts: &v1.CorrectionCounts{Scans: 1, Instances: 1}, CommitTime: timestamppb.New(s.now()),
+		Target: t, Reason: req.GetReason(), Counts: &v1.CorrectionCounts{Series: 1, Instances: 1}, CommitTime: timestamppb.New(s.now()),
 		PurgeTime: timestamppb.New(s.now().AddDate(0, 0, 7))})
 	return &v1.EditResponse{Correction: c}, nil
 }
@@ -193,7 +193,7 @@ func (h correctionHandler) Replace(_ context.Context, req *v1.ReplaceRequest) (*
 	}
 	c := s.newCorrection(req.GetTenant(), &v1.Correction{Kind: v1.CorrectionKind_CORRECTION_KIND_REPLACE, State: v1.CorrectionState_CORRECTION_STATE_COMMITTED,
 		QuarantinedFile: f.GetId(), Reason: req.GetReason(), OldRevision: 1, NewRevision: 2, CommitTime: timestamppb.New(s.now()),
-		Target: &v1.CorrectionTarget{SubjectLabel: "S1", SessionLabel: "E1", ScanLabel: "T1", InstanceId: f.GetSopInstanceUid()}})
+		Target: &v1.CorrectionTarget{PatientLabel: "S1", StudyLabel: "E1", SeriesLabel: "T1", InstanceId: f.GetSopInstanceUid()}})
 	f.State = v1.QuarantineState_QUARANTINE_STATE_RELEASED
 	return &v1.ReplaceResponse{Correction: c}, nil
 }
@@ -323,7 +323,7 @@ func (h correctionHandler) AllowArrivals(_ context.Context, req *v1.AllowArrival
 }
 
 // ResolveInstances answers revision 1 of an instance the tenant's catalog
-// holds (AddScan) as current, with its checksum and labels, and every other
+// holds (AddSeries) as current, with its checksum and labels, and every other
 // pair unknown: the fake makes no revision past the first.
 func (h correctionHandler) ResolveInstances(_ context.Context, req *v1.ResolveInstancesRequest) (*v1.ResolveInstancesResponse, error) {
 	s := h.s
@@ -338,7 +338,7 @@ func (h correctionHandler) ResolveInstances(_ context.Context, req *v1.ResolveIn
 		r := &v1.ResolvedInstance{Member: m, Disposition: v1.InstanceDisposition_INSTANCE_DISPOSITION_UNKNOWN}
 		if f, ok := held[m.GetInstanceId()]; ok && m.GetRevision() == 1 {
 			r.Disposition, r.CurrentRevision, r.Sha256 = v1.InstanceDisposition_INSTANCE_DISPOSITION_CURRENT, 1, f.GetSha256()
-			r.SubjectLabel, r.SessionLabel, r.ScanLabel = f.GetSubjectLabel(), f.GetSessionLabel(), f.GetScanLabel()
+			r.PatientLabel, r.StudyLabel, r.SeriesLabel = f.GetPatientLabel(), f.GetStudyLabel(), f.GetSeriesLabel()
 		}
 		out.Instances = append(out.Instances, r)
 	}
@@ -352,10 +352,10 @@ func (s *Server) heldInstances(tenant string) map[string]*v1.ArchivedFile {
 	defer s.read.mu.Unlock()
 	s.read.ensure()
 	out := map[string]*v1.ArchivedFile{}
-	for _, sc := range s.read.scans[tenant] {
-		for _, in := range s.read.insts[tenant+"/"+sc.GetSubjectLabel()+"/"+sc.GetSessionLabel()+"/"+sc.GetLabel()] {
-			out[in.ID] = &v1.ArchivedFile{InstanceId: in.ID, SubjectLabel: sc.GetSubjectLabel(), SessionLabel: sc.GetSessionLabel(),
-				ScanLabel: sc.GetLabel(), Sha256: in.sha(), Revision: 1}
+	for _, sc := range s.read.seriesList[tenant] {
+		for _, in := range s.read.insts[tenant+"/"+sc.GetPatientLabel()+"/"+sc.GetStudyLabel()+"/"+sc.GetLabel()] {
+			out[in.ID] = &v1.ArchivedFile{InstanceId: in.ID, PatientLabel: sc.GetPatientLabel(), StudyLabel: sc.GetStudyLabel(),
+				SeriesLabel: sc.GetLabel(), Sha256: in.sha(), Revision: 1}
 		}
 	}
 	return out

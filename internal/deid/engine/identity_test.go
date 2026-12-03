@@ -40,13 +40,13 @@ func shiftedBy(t *testing.T, en *Engine, ds *dataset.Dataset, ns string) string 
 	return mustText(t, ds, tStudyDate)
 }
 
-// TestDateShiftFollowsTheSubjectIdentity guards the date shift's key: two
+// TestDateShiftFollowsThePatientIdentity guards the date shift's key: two
 // issuers of one Patient ID shift by two offsets; one issuer shifts alike
 // under any namespace; a Patient ID with no issuer shifts apart under two
 // namespaces; qualifiers alone are an issuer; and every shift is the one
-// ShiftDays gives the identity's key (naming.SubjectIdentity.Key), the
-// key the default subject label is the hash of.
-func TestDateShiftFollowsTheSubjectIdentity(t *testing.T) {
+// ShiftDays gives the identity's key (naming.PatientIdentity.Key), the
+// key the default patient label is the hash of.
+func TestDateShiftFollowsThePatientIdentity(t *testing.T) {
 	en := newTestEngine(t, testKeys, Options{}, rule("dates", vrSel("DA"), aShift))
 	a := shiftedBy(t, en, patient(t, "HOSP_A"), "")
 	b := shiftedBy(t, en, patient(t, "HOSP_B"), "")
@@ -67,11 +67,11 @@ func TestDateShiftFollowsTheSubjectIdentity(t *testing.T) {
 	for _, c := range []struct {
 		what string
 		got  string
-		id   naming.SubjectIdentity
+		id   naming.PatientIdentity
 	}{
-		{"issuer HOSP_A", a, naming.SubjectIdentity{PatientID: "PAT001", Issuer: "HOSP_A"}},
-		{"no issuer, site-b", plainB, naming.SubjectIdentity{PatientID: "PAT001", Namespace: "site-b"}},
-		{"qualifiers only", byUID, naming.SubjectIdentity{PatientID: "PAT001", Qualifiers: qual}},
+		{"issuer HOSP_A", a, naming.PatientIdentity{PatientID: "PAT001", Issuer: "HOSP_A"}},
+		{"no issuer, site-b", plainB, naming.PatientIdentity{PatientID: "PAT001", Namespace: "site-b"}},
+		{"qualifiers only", byUID, naming.PatientIdentity{PatientID: "PAT001", Qualifiers: qual}},
 	} {
 		want, err := shiftDA("20200610", ShiftDays(testKeys.Date, string(c.id.Key()), en.dec.DateShiftDays()))
 		if err != nil {
@@ -104,9 +104,9 @@ func TestDateShiftWithoutIssuerIsUnchanged(t *testing.T) {
 }
 
 // TestHashedPatientIDFollowsTheIssuer guards a profile's hash and lookup
-// of the Patient ID: each is taken over the subject identity, so two
+// of the Patient ID: each is taken over the patient identity, so two
 // issuers' patients of one Patient ID get two codes, a code equals the
-// default subject label's, and a Patient ID with no issuer under the
+// default patient label's, and a Patient ID with no issuer under the
 // default namespace keeps the code of its value alone.
 func TestHashedPatientIDFollowsTheIssuer(t *testing.T) {
 	en := newTestEngine(t, testKeys, Options{}, rule("pid", kw("PatientID"), aHash))
@@ -125,9 +125,9 @@ func TestHashedPatientIDFollowsTheIssuer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The default rule's subject template, with constant session and
-	// scan labels: the data set holds no UIDs.
-	r, err := naming.Parse(naming.Spec{Subject: naming.DefaultSpec().Subject, Session: "ses", Scan: "scan"})
+	// The default rule's patient template, with constant study and
+	// series labels: the data set holds no UIDs.
+	r, err := naming.Parse(naming.Spec{Patient: naming.DefaultSpec().Patient, Study: "ses", Series: "series"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,8 +135,8 @@ func TestHashedPatientIDFollowsTheIssuer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if "sub-"+a != label.Subject {
-		t.Errorf("the hashed Patient ID %s is not the default subject label's code (%s)", a, label.Subject)
+	if "pat-"+a != label.Patient {
+		t.Errorf("the hashed Patient ID %s is not the default patient label's code (%s)", a, label.Patient)
 	}
 	if got := hashed(patient(t, ""), ""); got != naming.HashText(testKeys.Hash, []byte("PAT001")) {
 		t.Errorf("no issuer, default namespace: hashed to %s, want the hash of the Patient ID alone", got)
@@ -156,6 +156,6 @@ func TestHashedPatientIDFollowsTheIssuer(t *testing.T) {
 		t.Errorf("two issuers' Patient IDs took %d lookup codes, want 2", len(tables.codes))
 	}
 	if _, ok := tables.codes["subjects/"+a]; !ok {
-		t.Errorf("issuer HOSP_A's code is not keyed by its subject identity's hash: %v", tables.codes)
+		t.Errorf("issuer HOSP_A's code is not keyed by its patient identity's hash: %v", tables.codes)
 	}
 }

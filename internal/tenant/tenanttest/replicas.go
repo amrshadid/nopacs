@@ -13,7 +13,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// runReplication runs the tests of replica storages, their state per scan
+// runReplication runs the tests of replica storages, their state per series
 // and the queue of copies, recalls, repairs and switches.
 func runReplication(t *testing.T, open OpenEvents, scratch Scratch) {
 	tests := []struct {
@@ -30,7 +30,7 @@ func runReplication(t *testing.T, open OpenEvents, scratch Scratch) {
 		{"ReplicaFollowsCorrections", testReplicaFollowsCorrections},
 		{"ReplicaFollowsPurge", testReplicaFollowsPurge},
 		{"PurgeEndsCopies", testPurgeEndsCopies},
-		{"PurgingScanClaimedWithoutItsManifest", testPurgingScanClaimedWithoutItsManifest},
+		{"PurgingSeriesClaimedWithoutItsManifest", testPurgingSeriesClaimedWithoutItsManifest},
 		{"DeletePublishEndsCopies", testDeletePublishEndsCopies},
 		{"ReplicaFollowsRestoreHide", testReplicaFollowsRestoreHide},
 		{"ReplicaFollowsRebuild", testReplicaFollowsRebuild},
@@ -47,7 +47,7 @@ func runReplication(t *testing.T, open OpenEvents, scratch Scratch) {
 		{"SwitchSecrets", testSwitchSecrets},
 		{"SwitchHoldsChanges", testSwitchHoldsChanges},
 		{"RepairAcrossSwap", testRepairAcrossSwap},
-		{"RepairHoldsScan", testRepairHoldsScan},
+		{"RepairHoldsSeries", testRepairHoldsSeries},
 		{"RepairHoldsCorrectionSteps", testRepairHoldsCorrectionSteps},
 		{"RepairReleasedAndCanceled", testRepairReleasedAndCanceled},
 		{"RepairWaitsForEarlierAttempt", testRepairWaitsForEarlierAttempt},
@@ -64,16 +64,16 @@ func runReplication(t *testing.T, open OpenEvents, scratch Scratch) {
 		{"DropRecordOwed", testDropRecordOwed},
 		{"DetachAbandonsUnseeded", testDetachAbandonsUnseeded},
 		{"ScrubOfAReplica", testScrubOfAReplica},
-		{"ScrubOfOneScan", testScrubOfOneScan},
-		{"ScrubOfOneScanLeavesTheSchedule", testScrubOfOneScanLeavesTheSchedule},
+		{"ScrubOfOneSeries", testScrubOfOneSeries},
+		{"ScrubOfOneSeriesLeavesTheSchedule", testScrubOfOneSeriesLeavesTheSchedule},
 		{"ScrubVerifications", testScrubVerifications},
 		{"ReplicaDamageFindings", testReplicaDamageFindings},
 		{"SidecarDigest", testSidecarDigest},
 		{"ForgetSidecar", testForgetSidecar},
 		{"PurgeKeepsNoMetadataDigest", testPurgeKeepsNoMetadataDigest},
 		{"PreparedKeepsTheMetadataDigest", testPreparedKeepsTheMetadataDigest},
-		{"VerifiedFollowsTheScan", testVerifiedFollowsTheScan},
-		{"ReplicaScanDamageKeepsBothFindings", testReplicaScanDamageKeepsBothFindings},
+		{"VerifiedFollowsTheSeries", testVerifiedFollowsTheSeries},
+		{"ReplicaSeriesDamageKeepsBothFindings", testReplicaSeriesDamageKeepsBothFindings},
 		{"RebuildFromStorage", testRebuildFromStorage},
 	}
 	for _, tt := range tests {
@@ -90,24 +90,24 @@ func runReplication(t *testing.T, open OpenEvents, scratch Scratch) {
 	}
 }
 
-// The series of the two scans replicaSetup archives.
+// The series of the two series replicaSetup archives.
 var (
 	seriesA = uidOf(2, 100)
 	seriesB = uidOf(2, 101)
 )
 
 // replicaSetup archives, on the storage "store" through the receiver recv,
-// one session of two scans of two instances (series seriesA and seriesB,
+// one study of two series of two instances (series seriesA and seriesB,
 // their manifests sum(0) and sum(1)), and adds the empty storage "copy".
 func (e *renv) replicaSetup() {
 	e.Helper()
 	e.createReceiver("recv", "store", 11112)
-	e.finish(e.archive("recv", 1, 2, 2, 0, at(0), "ses-1"))
+	e.finish(e.archive("recv", 1, 2, 2, 0, at(0), "stu-1"))
 	e.createStorage("copy")
 }
 
 // attach makes replica a replica of primary at second s, failing the test
-// on an error, and returns the scans it queued.
+// on an error, and returns the series it queued.
 func (e *renv) attach(replica, primary string, s int) int64 {
 	e.Helper()
 	_, n, attached, err := e.p.AttachReplica(e.ctx, replica, primary, at(s), e.audit(), nil)
@@ -145,21 +145,21 @@ func (e *renv) wantReplicaCounts(what, replica string, pending, copying, inStep,
 
 // rowState returns the state of the replica's row of the series, or "" when
 // it has none.
-func (e *renv) rowState(replica, series string) tenant.ReplicaScanState {
+func (e *renv) rowState(replica, seriesUID string) tenant.ReplicaSeriesState {
 	e.Helper()
-	r, err := e.p.ReplicaScan(e.ctx, replica, series)
+	r, err := e.p.ReplicaSeries(e.ctx, replica, seriesUID)
 	if fault.KindOf(err) == fault.NotFound {
 		return ""
 	}
-	e.ok("ReplicaScan", err)
+	e.ok("ReplicaSeries", err)
 	return r.State
 }
 
 // claimAll claims every row due at second s.
 func (e *renv) claimAll(s int) []tenant.ReplicaClaim {
 	e.Helper()
-	c, err := e.p.ClaimReplicaScans(e.ctx, "copier", at(s), time.Minute, tenant.MaxReplicaClaim)
-	e.ok("ClaimReplicaScans", err)
+	c, err := e.p.ClaimReplicaSeries(e.ctx, "copier", at(s), time.Minute, tenant.MaxReplicaClaim)
+	e.ok("ClaimReplicaSeries", err)
 	return c
 }
 
@@ -168,17 +168,17 @@ func (e *renv) claimAll(s int) []tenant.ReplicaClaim {
 func (e *renv) copyAll(s int) {
 	e.Helper()
 	for _, c := range e.claimAll(s) {
-		state, err := e.p.EndReplicaScan(e.ctx, c.Fence, c.ManifestSHA256, at(s+1))
-		e.ok("EndReplicaScan", err)
+		state, err := e.p.EndReplicaSeries(e.ctx, c.Fence, c.ManifestSHA256, at(s+1))
+		e.ok("EndReplicaSeries", err)
 		if state != tenant.ReplicaInStep {
-			e.Fatalf("a copy ended at its claim's manifest left the scan %s", state)
+			e.Fatalf("a copy ended at its claim's manifest left the series %s", state)
 		}
 	}
 }
 
 // testReplicaStorages guards the rules of replica storages that CreateStorage,
 // UpdateStorage, DeleteStorage and CreateReceiver keep: a storage added with
-// ReplicaOf is a replica from the start, with every scan of its primary
+// ReplicaOf is a replica from the start, with every series of its primary
 // pending for it as its backfill; a primary has at most two replicas; a
 // replica of a replica, and of a primary the tenant does not have, are
 // refused; a receiver may not name a replica; where a replica's files are,
@@ -199,10 +199,10 @@ func testReplicaStorages(e *renv) {
 		e.Errorf("the status of a replica added with data on its primary is %+v", st)
 	}
 	for _, s := range []string{seriesA, seriesB} {
-		row, err := e.p.ReplicaScan(e.ctx, "copy2", s)
-		e.ok("ReplicaScan", err)
+		row, err := e.p.ReplicaSeries(e.ctx, "copy2", s)
+		e.ok("ReplicaSeries", err)
 		if row.State != tenant.ReplicaPending || !row.Backfill || !row.Queued.Equal(at(10)) || !row.Due.Equal(at(10)) {
-			e.Errorf("a scan queued by an attach is %+v", row)
+			e.Errorf("a series queued by an attach is %+v", row)
 		}
 	}
 	c := s3Storage("cold", "cold/")
@@ -345,7 +345,7 @@ func testReplicaTiers(e *renv) {
 }
 
 // testReplicaAttachDetach guards AttachReplica and DetachReplica: a storage
-// that holds data never becomes a replica; an attach queues every scan of
+// that holds data never becomes a replica; an attach queues every series of
 // the primary as its backfill and a repeat answers the replica as it
 // stands, queuing nothing and writing its audit entry; a detach drops the
 // replica's rows and counts and touches nothing else, and a repeat finds a
@@ -361,7 +361,7 @@ func testReplicaAttachDetach(e *renv) {
 	_, _, _, err = e.p.AttachReplica(e.ctx, "copy", "copy", at(10), e.audit(), nil)
 	e.wantPrecondition("AttachReplica of a storage to itself", err)
 	if n := e.attach("copy", "store", 20); n != 2 {
-		e.Errorf("an attach queued %d scans, want the primary's 2", n)
+		e.Errorf("an attach queued %d series, want the primary's 2", n)
 	}
 	again := e.audit()
 	s, n, attached, err := e.p.AttachReplica(e.ctx, "copy", "store", at(30), again, nil)
@@ -392,7 +392,7 @@ func testReplicaAttachDetach(e *renv) {
 		e.Errorf("the attach's replicate job after the detach is %+v, %v; want canceled", j, err)
 	}
 	if st := e.rowState("copy", seriesA); st != "" {
-		e.Errorf("a detached replica keeps a row of a scan, %s", st)
+		e.Errorf("a detached replica keeps a row of a series, %s", st)
 	}
 	if list, _, err := e.p.ListReplicas(e.ctx, "", master.Page{Limit: 10}); err != nil || len(list) != 0 {
 		e.Errorf("ListReplicas after the detach = %+v, %v", list, err)
@@ -406,14 +406,14 @@ func testReplicaAttachDetach(e *renv) {
 }
 
 // testReplicaDetachCorrections guards that a detach is refused while a
-// committed correction of a scan on the primary counts the replica among
+// committed correction of a series on the primary counts the replica among
 // its copies, and goes ahead with abandon and a reason, answering that
 // correction; and that the delete's publish dropped the replica's row of
-// the scan it hid.
+// the series it hid.
 func testReplicaDetachCorrections(e *renv) {
 	e.replicaSetup()
 	e.attach("copy", "store", 10)
-	target := tenant.CorrectionTarget{Subject: "sub-01", Session: "ses-1", Scan: "scan-" + seriesB}
+	target := tenant.CorrectionTarget{Patient: "pat-01", Study: "stu-1", Series: "ser-" + seriesB}
 	p, err := e.p.PreviewDelete(e.ctx, target, at(20))
 	e.ok("PreviewDelete", err)
 	id, err := tenant.NewCorrectionID(at(20))
@@ -424,14 +424,14 @@ func testReplicaDetachCorrections(e *renv) {
 	_, err = e.p.CommitCorrection(e.ctx, tenant.CorrectionCommit{ID: id, Now: at(22), Grace: time.Hour})
 	e.ok("CommitCorrection", err)
 	if st := e.rowState("copy", seriesB); st != "" {
-		e.Errorf("the replica keeps a row, %s, of the scan a delete hid", st)
+		e.Errorf("the replica keeps a row, %s, of the series a delete hid", st)
 	}
 	if st := e.rowState("copy", seriesA); st != tenant.ReplicaPending {
-		e.Errorf("the replica's row of the scan kept is %s, want pending", st)
+		e.Errorf("the replica's row of the series kept is %s, want pending", st)
 	}
 	e.wantReplicaCounts("after the delete's publish", "copy", 1, 0, 0, 0, 0)
 	if st := e.status("copy"); st.BackfillPending != 1 {
-		e.Errorf("the backfill owes %d scans after the delete, want 1", st.BackfillPending)
+		e.Errorf("the backfill owes %d series after the delete, want 1", st.BackfillPending)
 	}
 	_, _, err = e.p.DetachReplica(e.ctx, tenant.ReplicaDetach{Replica: "copy", Now: at(30)}, e.audit(), nil)
 	e.wantPrecondition("DetachReplica while a committed delete counts it", err)

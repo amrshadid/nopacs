@@ -10,16 +10,16 @@ import (
 	"github.com/amrshadid/nopacs/internal/testkit"
 )
 
-// sqliteScanIDs answers each scan's integer id in the SQLite file at path,
+// sqliteSeriesIDs answers each series' integer id in the SQLite file at path,
 // by Series Instance UID.
-func sqliteScanIDs(t *testing.T, path string) map[string]int64 {
+func sqliteSeriesIDs(t *testing.T, path string) map[string]int64 {
 	t.Helper()
 	db, err := sql.Open("sqlite", "file:"+path+"?mode=ro")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = db.Close() }()
-	rows, err := db.Query(`SELECT series_uid, id FROM scans`)
+	rows, err := db.Query(`SELECT series_uid, id FROM series`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,14 +40,14 @@ func sqliteScanIDs(t *testing.T, path string) map[string]int64 {
 }
 
 // TestRebuildReplaceNeverReusesAnID guards the ids of a replace on SQLite:
-// with the scan of the largest id hidden by a committed delete and another
-// scan missing from the catalog in use, the replace removes the first and
-// adds the second, and the scan added takes an id no scan ever had, never
+// with the series of the largest id hidden by a committed delete and another
+// series missing from the catalog in use, the replace removes the first and
+// adds the second, and the series added takes an id no series ever had, never
 // the removed one's, which a send job's or a retry's rows may still name.
 func TestRebuildReplaceNeverReusesAnID(t *testing.T) {
 	r := newRig(t, false)
 	r.archive(studyFiles...)
-	ids := sqliteScanIDs(t, r.dbPath)
+	ids := sqliteSeriesIDs(t, r.dbPath)
 	var highest, lowest string
 	var top int64
 	for s, id := range ids {
@@ -59,29 +59,29 @@ func TestRebuildReplaceNeverReusesAnID(t *testing.T) {
 		}
 		top = max(top, id)
 	}
-	for _, p := range r.scanPaths() {
-		sc, err := r.p.CatalogScan(r.ctx, p)
+	for _, p := range r.seriesPaths() {
+		sc, err := r.p.CatalogSeries(r.ctx, p)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if sc.SeriesUID == highest {
-			r.putRecord(r.recordOf("01j00000000000000000000001", p, record.LevelScan, record.StateCommitted, nil))
+			r.putRecord(r.recordOf("01j00000000000000000000001", p, record.LevelSeries, record.StateCommitted, nil))
 		}
 	}
 	gone := itoa(ids[lowest])
-	sqliteExec(t, r.dbPath, "DELETE FROM instances WHERE scan_id = "+gone, "DELETE FROM reception_scans WHERE scan_id = "+gone,
-		"DELETE FROM scans WHERE id = "+gone)
+	sqliteExec(t, r.dbPath, "DELETE FROM instances WHERE series_id = "+gone, "DELETE FROM reception_series WHERE series_id = "+gone,
+		"DELETE FROM series WHERE id = "+gone)
 	var writes atomic.Int64
 	j, tallies := r.run(r.config(&writes), tenant.RebuildReplace)
 	if j.State != tenant.JobPartial || tallies[tenant.TallyActivated] != 1 {
 		t.Fatalf("the replace ended %+v with %v", j, tallies)
 	}
-	after := sqliteScanIDs(t, r.dbPath)
+	after := sqliteSeriesIDs(t, r.dbPath)
 	if _, there := after[highest]; there {
-		t.Errorf("the scan the delete hides is still in the catalog")
+		t.Errorf("the series the delete hides is still in the catalog")
 	}
 	if got := after[lowest]; got <= top {
-		t.Errorf("the scan added took the id %d; ids up to %d were given before (the removed scan's was %d)", got, top, ids[highest])
+		t.Errorf("the series added took the id %d; ids up to %d were given before (the removed series' was %d)", got, top, ids[highest])
 	}
 }
 
@@ -108,7 +108,7 @@ func (r *rig) catalogExec(stmts ...string) {
 }
 
 // TestRebuildReplaceTradesLabels guards a replace over a catalog in use
-// whose two scans of one session hold each other's labels, as the storage
+// whose two series of one study hold each other's labels, as the storage
 // does not: the activation, which keeps each row's id and changes its
 // label in place, meets no unique index of labels between its writes, so
 // it activates on its first attempt and the catalog is the storage's
@@ -118,26 +118,26 @@ func TestRebuildReplaceTradesLabels(t *testing.T) {
 		r := newRig(t, postgres)
 		r.archive(studyFiles...)
 		want := r.catalogText()
-		var a, b tenant.CatalogScan
-		paths := r.scanPaths()
+		var a, b tenant.CatalogSeries
+		paths := r.seriesPaths()
 		for i, p := range paths {
 			for _, q := range paths[i+1:] {
-				if p.Subject == q.Subject && p.Session == q.Session && a.SeriesUID == "" {
+				if p.Patient == q.Patient && p.Study == q.Study && a.SeriesUID == "" {
 					var err error
-					if a, err = r.p.CatalogScan(r.ctx, p); err != nil {
+					if a, err = r.p.CatalogSeries(r.ctx, p); err != nil {
 						t.Fatal(err)
 					}
-					if b, err = r.p.CatalogScan(r.ctx, q); err != nil {
+					if b, err = r.p.CatalogSeries(r.ctx, q); err != nil {
 						t.Fatal(err)
 					}
 				}
 			}
 		}
 		if a.SeriesUID == "" {
-			t.Fatal("the corpus has no session of two scans")
+			t.Fatal("the corpus has no study of two series")
 		}
-		set := func(series, to string) string {
-			return "UPDATE scans SET label = '" + to + "', folded = lower('" + to + "') WHERE series_uid = '" + series + "'"
+		set := func(seriesUID, to string) string {
+			return "UPDATE series SET label = '" + to + "', folded = lower('" + to + "') WHERE series_uid = '" + seriesUID + "'"
 		}
 		r.catalogExec(set(a.SeriesUID, "swapping"), set(b.SeriesUID, a.Label), set(a.SeriesUID, b.Label))
 		var writes atomic.Int64

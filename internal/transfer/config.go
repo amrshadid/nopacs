@@ -16,8 +16,8 @@ import (
 // its corrections.
 type Source interface {
 	tenant.Transfers
-	tenant.SessionReads
-	tenant.ScanReads
+	tenant.StudyReads
+	tenant.SeriesReads
 	tenant.InstanceReads
 	// Correction answers the correction with that id, which a move's delete
 	// made.

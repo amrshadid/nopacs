@@ -111,7 +111,7 @@ optional columns, in that order; JSON names the station `"station"`:
 manufacturer,model,rows,columns,sop_class,x,y,width,height,from_right,from_bottom
 ACME Imaging,Scan One,480,640,,0,0,640,40,,
 ACME Imaging,Scan One,480,640,,10,10,120,20,true,true
-ACME Imaging,Scan Two,512,512,1.2.840.10008.5.1.4.1.1.6.1,0,0,512,30,,
+ACME Imaging,Series Two,512,512,1.2.840.10008.5.1.4.1.1.6.1,0,0,512,30,,
 ```
 
 The command refuses a file with a ragged line, a field that is not a number where

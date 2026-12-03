@@ -312,26 +312,26 @@ func (r *rig) engine() *correct.Engine {
 	return e
 }
 
-// subjects returns the catalog's subjects' labels, in order.
-func (r *rig) subjects(p tenant.Pipeline) []string {
+// patients returns the catalog's patients' labels, in order.
+func (r *rig) patients(p tenant.Pipeline) []string {
 	r.t.Helper()
-	page, err := p.ListScans(r.ctx, tenant.ScanFilter{Order: tenant.OrderLabel}, master.Page{Limit: 1000})
+	page, err := p.ListSeries(r.ctx, tenant.SeriesFilter{Order: tenant.OrderLabel}, master.Page{Limit: 1000})
 	if err != nil {
 		r.t.Fatal(err)
 	}
 	var out []string
 	for _, s := range page.Items {
-		if len(out) == 0 || out[len(out)-1] != s.SubjectLabel {
-			out = append(out, s.SubjectLabel)
+		if len(out) == 0 || out[len(out)-1] != s.PatientLabel {
+			out = append(out, s.PatientLabel)
 		}
 	}
 	return out
 }
 
-// deleteSubject previews and deletes a subject, in its grace period.
-func (r *rig) deleteSubject(e *correct.Engine, label string) tenant.Correction {
+// deletePatient previews and deletes a patient, in its grace period.
+func (r *rig) deletePatient(e *correct.Engine, label string) tenant.Correction {
 	r.t.Helper()
-	target := tenant.CorrectionTarget{Subject: label}
+	target := tenant.CorrectionTarget{Patient: label}
 	p, err := r.p.PreviewDelete(r.ctx, target, time.Now())
 	if err != nil {
 		r.t.Fatal(err)

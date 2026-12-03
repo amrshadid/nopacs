@@ -33,7 +33,7 @@ type ReplaceRequest struct {
 	// Open opens the new bytes; it is called twice (to hash them, then to
 	// put them) and must give the same bytes each time.
 	Open func() (io.ReadCloser, error)
-	// Line is the new revision's line of the scan's metadata, as the
+	// Line is the new revision's line of the series' metadata, as the
 	// pipeline makes it for these bytes; the engine sets its key,
 	// revision, size and SHA-256, and its held time to the old line's (when
 	// the instance was first held, which a replace does not change).
@@ -47,7 +47,7 @@ type ReplaceRequest struct {
 
 // Replace puts the quarantined file in place of an archived instance at
 // the instance's next revision key, never at the key it has: its row, its
-// records, the new object read back, the scan's manifest and metadata
+// records, the new object read back, the series' manifest and metadata
 // naming it, then the publish, which also clears the instance's damage
 // mark. A failure before the publish writes the manifest and metadata
 // back, removes the new object, and abandons it. The same file asked again
@@ -165,24 +165,24 @@ func (e *Engine) Replace(ctx context.Context, r ReplaceRequest) (tenant.Correcti
 	if err := e.reached(c, "meta"); err != nil {
 		return c, err
 	}
-	scans, err := e.cfg.Store.CorrectionScans(ctx, c.ID)
-	if err != nil || len(scans) != 1 {
-		return abandon(reasonStopped, errors.Join(fault.New(fault.Internal, "a replace touches one scan"), err))
+	seriesList, err := e.cfg.Store.CorrectionSeries(ctx, c.ID)
+	if err != nil || len(seriesList) != 1 {
+		return abandon(reasonStopped, errors.Join(fault.New(fault.Internal, "a replace touches one series"), err))
 	}
 	// The metadata file's digest is kept with the new manifest, so the
-	// scan's metadata stays checked after the replace.
-	series := scans[0].SeriesUID
+	// series' metadata stays checked after the replace.
+	seriesUID := seriesList[0].SeriesUID
 	// The row takes the new revision's provenance from the line written for
 	// it, so the catalog and the metadata say the same of the bytes.
 	replaced := line.Provenance()
-	cc := tenant.CorrectionCommit{ID: c.ID, Manifests: map[string]tenant.SHA256{series: meta.after}, Replaced: &replaced}
+	cc := tenant.CorrectionCommit{ID: c.ID, Manifests: map[string]tenant.SHA256{seriesUID: meta.after}, Replaced: &replaced}
 	if !meta.metadata.IsZero() {
-		cc.Sidecars = map[string]tenant.SHA256{series: meta.metadata}
+		cc.Sidecars = map[string]tenant.SHA256{seriesUID: meta.metadata}
 	}
-	// The scan's search row takes the new header when it was read from this
+	// The series' search row takes the new header when it was read from this
 	// instance (or from one with a higher UID).
 	if len(line.Dataset) > 0 {
-		cc.Search = map[string]search.Row{series: search.ExtractJSON(line.Dataset, r.UID)}
+		cc.Search = map[string]search.Row{seriesUID: search.ExtractJSON(line.Dataset, r.UID)}
 	}
 	return e.published(ctx, c, func() (tenant.Correction, string, error) { return e.commit(ctx, cc) }, release)
 }
@@ -207,7 +207,7 @@ func hashReader(open func() (io.ReadCloser, error)) (int64, tenant.SHA256, error
 	return n, sum, nil
 }
 
-// lineOf returns the instance's line of the scan's metadata, as JSON: what
+// lineOf returns the instance's line of the series' metadata, as JSON: what
 // a replace stopped before its publish writes back.
 func lineOf(ctx context.Context, st interface {
 	Read(context.Context, string, int64, int64) (io.ReadCloser, error)
@@ -222,10 +222,10 @@ func lineOf(ctx context.Context, st interface {
 	for {
 		in, _, err := rd.Next()
 		if errors.Is(err, io.EOF) {
-			return nil, fault.New(fault.Precondition, "the scan's metadata holds no line of the instance")
+			return nil, fault.New(fault.Precondition, "the series' metadata holds no line of the instance")
 		}
 		if err != nil {
-			return nil, fault.Wrap(fault.Unavailable, err, "the scan's metadata cannot be read")
+			return nil, fault.Wrap(fault.Unavailable, err, "the series' metadata cannot be read")
 		}
 		if in.SOPInstanceUID == uid {
 			b, err := json.Marshal(in)
@@ -238,15 +238,15 @@ func lineOf(ctx context.Context, st interface {
 }
 
 // rollbackReplace writes back what a prepared replace changed on its
-// storage: the scan's manifest and metadata name the old revision again
+// storage: the series' manifest and metadata name the old revision again
 // (from the catalog's checksum and the line kept with the row), and the new
 // revision's object is removed.
 func (e *Engine) rollbackReplace(ctx context.Context, c tenant.Correction) error {
-	scans, err := e.cfg.Store.CorrectionScans(ctx, c.ID)
-	if err != nil || len(scans) != 1 {
-		return errors.Join(fault.New(fault.Internal, "a replace touches one scan"), err)
+	seriesList, err := e.cfg.Store.CorrectionSeries(ctx, c.ID)
+	if err != nil || len(seriesList) != 1 {
+		return errors.Join(fault.New(fault.Internal, "a replace touches one series"), err)
 	}
-	s := scans[0]
+	s := seriesList[0]
 	key, err := layout.RevisionKey(s.Path, c.Target.Instance, c.NewRevision)
 	if err != nil {
 		return fault.Wrap(fault.Internal, err, "a revision key cannot be made")
@@ -265,10 +265,10 @@ func (e *Engine) rollbackReplace(ctx context.Context, c tenant.Correction) error
 			if err != nil {
 				return fault.Wrap(fault.Internal, err, "a manifest's key cannot be made")
 			}
-			// Written and kept as the catalog's under the scan's lock
-			// (keepRolledBack): a reception may have committed the scan
+			// Written and kept as the catalog's under the series' lock
+			// (keepRolledBack): a reception may have committed the series
 			// since the replace wrote it.
-			unlock := e.lockScan(s.Storage, mk)
+			unlock := e.lockSeries(s.Storage, mk)
 			defer unlock()
 			w, err := e.rewriteMetaOn(ctx, st, s.Path, c.Target.Instance, &old, &file)
 			if err != nil {

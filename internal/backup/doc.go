@@ -70,8 +70,8 @@
 // generation, refused unless RestoreConfig.TakeOver), the correction
 // records adopted (tenant.Restoring: a record is not authenticated, so it
 // never moves a row the backup holds, and one with no row becomes an
-// unresolved correction an admin decides; a subject's delete then holds
-// every earlier label of its subject), any rebuild left not ended
+// unresolved correction an admin decides; a patient's delete then holds
+// every earlier label of its patient), any rebuild left not ended
 // canceled, the catalog rebuilt from the
 // storages through a rebuild job of replace mode (package rebuild; safe
 // with nothing running), each record applied as its row says, which begins

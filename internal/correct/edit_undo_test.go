@@ -16,13 +16,13 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// wantScanWhole fails unless the scan at p is whole on the storage as the
+// wantSeriesWhole fails unless the series at p is whole on the storage as the
 // catalog says: the catalog keeps the digest of the manifest the storage
 // holds, the manifest names each instance at the key the catalog holds it
 // at, and every key it names is on the storage.
-func (r *rig) wantScanWhole(t *testing.T, what string, p label.Path) {
+func (r *rig) wantSeriesWhole(t *testing.T, what string, p label.Path) {
 	t.Helper()
-	sc, err := r.p.CatalogScan(r.ctx, p)
+	sc, err := r.p.CatalogSeries(r.ctx, p)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,13 +56,13 @@ func (r *rig) wantScanWhole(t *testing.T, what string, p label.Path) {
 	}
 }
 
-// stoppedUndo makes an edit of a scan and undoes it, the undo stopped
-// after it wrote the scans' files naming the old revisions and before its
+// stoppedUndo makes an edit of a series and undoes it, the undo stopped
+// after it wrote the series' files naming the old revisions and before its
 // publish: the edit is committed and being undone.
-func (r *rig) stoppedUndo(t *testing.T, s tenant.CatalogScan) tenant.Correction {
+func (r *rig) stoppedUndo(t *testing.T, s tenant.CatalogSeries) tenant.Correction {
 	t.Helper()
 	e := r.editEngine()
-	c, err := r.editNow(e, scanTarget(s), setDescription("Scout view"))
+	c, err := r.editNow(e, seriesTarget(s), setDescription("Scout view"))
 	if err != nil || c.State != record.StateCommitted {
 		t.Fatalf("the edit = %s (%q), %v", c.State, c.StateReason, err)
 	}
@@ -77,9 +77,9 @@ func (r *rig) stoppedUndo(t *testing.T, s tenant.CatalogScan) tenant.Correction 
 }
 
 // TestEditBeingUndoneIsNotPurged guards an edit whose undo stopped after
-// its scans' files named the old revisions: neither an admin's purge nor
+// its series' files named the old revisions: neither an admin's purge nor
 // the server's purge of what is due removes the old revisions those files
-// name, and the next start finishes the undo, the scan whole.
+// name, and the next start finishes the undo, the series whole.
 func TestEditBeingUndoneIsNotPurged(t *testing.T) { onBoth(t, testEditBeingUndoneIsNotPurged) }
 
 // testEditBeingUndoneIsNotPurged is TestEditBeingUndoneIsNotPurged on one
@@ -87,7 +87,7 @@ func TestEditBeingUndoneIsNotPurged(t *testing.T) { onBoth(t, testEditBeingUndon
 func testEditBeingUndoneIsNotPurged(t *testing.T, pg bool) {
 	r := newRig(t, pg)
 	r.archive(studyFiles[:7]...)
-	s := r.scanWith(2)
+	s := r.seriesWith(2)
 	path := pathOf(s)
 	before := r.held(path)
 	c := r.stoppedUndo(t, s)
@@ -114,13 +114,13 @@ func testEditBeingUndoneIsNotPurged(t *testing.T, pg bool) {
 	if got := r.state(c.ID); got.State != record.StateUndone || !got.Swept {
 		t.Fatalf("after the start the edit is %s swept %v", got.State, got.Swept)
 	}
-	r.wantScanWhole(t, "after the undo", path)
+	r.wantSeriesWhole(t, "after the undo", path)
 }
 
 // TestEditUndoUnderAHoldIsWrittenBack guards an undo that may no longer be
-// published: a hold placed over the scan after the undo stopped part way
+// published: a hold placed over the series after the undo stopped part way
 // (its files naming the old revisions) makes the next start write each
-// scan back to name the edit's new revisions, as the catalog still does,
+// series back to name the edit's new revisions, as the catalog still does,
 // and abandon the undo, the edit committed and not being undone, with an
 // audit entry of the server saying the undo was taken back and why.
 func TestEditUndoUnderAHoldIsWrittenBack(t *testing.T) { onBoth(t, testEditUndoUnderAHold) }
@@ -130,17 +130,17 @@ func TestEditUndoUnderAHoldIsWrittenBack(t *testing.T) { onBoth(t, testEditUndoU
 func testEditUndoUnderAHold(t *testing.T, pg bool) {
 	r := newRig(t, pg)
 	r.archive(studyFiles[:7]...)
-	s := r.scanWith(2)
+	s := r.seriesWith(2)
 	path := pathOf(s)
 	c := r.stoppedUndo(t, s)
-	r.placeHold(t, s.SubjectLabel)
+	r.placeHold(t, s.PatientLabel)
 	if err := r.editEngine().Recover(r.ctx); err != nil {
 		t.Fatal(err)
 	}
 	if got := r.state(c.ID); got.State != record.StateCommitted || got.StateReason != "" {
 		t.Fatalf("after the start under a hold the edit is %s (%q), want committed and its undo abandoned", got.State, got.StateReason)
 	}
-	r.wantScanWhole(t, "an undo abandoned under a hold", path)
+	r.wantSeriesWhole(t, "an undo abandoned under a hold", path)
 	entries, _, err := r.p.(tenant.Store).ListAudit(r.ctx, master.AuditFilter{}, master.Page{Limit: 100})
 	if err != nil {
 		t.Fatal(err)
@@ -157,22 +157,22 @@ func testEditUndoUnderAHold(t *testing.T, pg bool) {
 }
 
 // TestEditUndoRefusedAtItsPublishIsWrittenBack guards an undo whose publish
-// is refused after it wrote the scans' files (a hold placed between its
-// check and its publish): each scan is written back to name the new
+// is refused after it wrote the series' files (a hold placed between its
+// check and its publish): each series is written back to name the new
 // revisions, the catalog keeping their digests, and the undo is abandoned.
 func TestEditUndoRefusedAtItsPublishIsWrittenBack(t *testing.T) {
 	r := newRig(t, false)
 	r.archive(studyFiles[:7]...)
-	s := r.scanWith(2)
+	s := r.seriesWith(2)
 	path := pathOf(s)
 	e := r.editEngine()
-	c, err := r.editNow(e, scanTarget(s), setDescription("Scout view"))
+	c, err := r.editNow(e, seriesTarget(s), setDescription("Scout view"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	e.SetCrashAt(func(step string) error {
 		if step == "undo-meta" {
-			r.placeHold(t, s.SubjectLabel)
+			r.placeHold(t, s.PatientLabel)
 		}
 		return nil
 	})
@@ -182,21 +182,21 @@ func TestEditUndoRefusedAtItsPublishIsWrittenBack(t *testing.T) {
 	if got := r.state(c.ID); got.State != record.StateCommitted || got.StateReason != "" {
 		t.Fatalf("the refused undo left the edit %s (%q)", got.State, got.StateReason)
 	}
-	r.wantScanWhole(t, "an undo refused at its publish", path)
+	r.wantSeriesWhole(t, "an undo refused at its publish", path)
 }
 
 // TestEditUndoAskedTwiceWritesNothingTheSecondTime guards two runs of one
 // edit's undo (a lost answer asked again): both read the edit being
 // undone; the first publishes and sweeps it; the second, once it holds the
-// scans' locks, finds it no longer being undone and writes nothing, so the
-// scans' files name the first revisions the catalog holds, not the swept
+// series' locks, finds it no longer being undone and writes nothing, so the
+// series' files name the first revisions the catalog holds, not the swept
 // new ones.
 func TestEditUndoAskedTwiceWritesNothingTheSecondTime(t *testing.T) {
 	r := newRig(t, false)
 	r.archive(studyFiles[:7]...)
-	s := r.scanWith(2)
+	s := r.seriesWith(2)
 	e := r.editEngine()
-	c, err := r.editNow(e, scanTarget(s), setDescription("Scout view"))
+	c, err := r.editNow(e, seriesTarget(s), setDescription("Scout view"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -215,42 +215,42 @@ func TestEditUndoAskedTwiceWritesNothingTheSecondTime(t *testing.T) {
 	if err != nil || second.State != record.StateUndone {
 		t.Fatalf("the second run of the undo = %s, %v; want the undone edit answered", second.State, err)
 	}
-	r.wantScanWhole(t, "an undo run twice", pathOf(s))
+	r.wantSeriesWhole(t, "an undo run twice", pathOf(s))
 }
 
-// placeHold places a hold over a subject.
-func (r *rig) placeHold(t *testing.T, subject string) {
+// placeHold places a hold over a patient.
+func (r *rig) placeHold(t *testing.T, patient string) {
 	t.Helper()
 	id, err := tenant.NewCorrectionID(time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := r.p.PlaceHold(r.ctx, tenant.HoldPlace{ID: id, Target: tenant.HoldTarget{Subject: subject}, Reason: "audit",
+	if _, _, err := r.p.PlaceHold(r.ctx, tenant.HoldPlace{ID: id, Target: tenant.HoldTarget{Patient: patient}, Reason: "audit",
 		Written: []string{"main"}, Now: time.Now()}, r.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
 }
 
-// TestEditUndoKeepsScansLockedUntilItsPublish guards an undo against a
-// reception of its scan: the scans stay locked from the write of their
+// TestEditUndoKeepsSeriesLockedUntilItsPublish guards an undo against a
+// reception of its series: the series stay locked from the write of their
 // files until the undo is published, so a reception (which builds the
 // manifest from the catalog, still naming the new revisions) waits, and
-// after both the scan is whole: every instance at its first revision, the
+// after both the series is whole: every instance at its first revision, the
 // reception's among them, the catalog keeping the digest of the manifest
 // the storage holds.
-func TestEditUndoKeepsScansLockedUntilItsPublish(t *testing.T) {
-	onBoth(t, testEditUndoKeepsScansLocked)
+func TestEditUndoKeepsSeriesLockedUntilItsPublish(t *testing.T) {
+	onBoth(t, testEditUndoKeepsSeriesLocked)
 }
 
-// testEditUndoKeepsScansLocked is TestEditUndoKeepsScansLockedUntilItsPublish
+// testEditUndoKeepsSeriesLocked is TestEditUndoKeepsSeriesLockedUntilItsPublish
 // on one database.
-func testEditUndoKeepsScansLocked(t *testing.T, pg bool) {
+func testEditUndoKeepsSeriesLocked(t *testing.T, pg bool) {
 	r := newRig(t, pg)
 	r.archive(studyFiles[:6]...)
-	s := r.scanWith(4)
+	s := r.seriesWith(4)
 	path := pathOf(s)
 	e := r.editEngine()
-	c, err := r.editNow(e, scanTarget(s), setDescription("Scout view"))
+	c, err := r.editNow(e, seriesTarget(s), setDescription("Scout view"))
 	if err != nil || c.State != record.StateCommitted {
 		t.Fatalf("the edit = %s, %v", c.State, err)
 	}
@@ -270,12 +270,12 @@ func testEditUndoKeepsScansLocked(t *testing.T, pg bool) {
 	}
 	r.waitEnded()
 	if n := len(r.held(path)); n != 5 {
-		t.Fatalf("the scan holds %d instances, want 5", n)
+		t.Fatalf("the series holds %d instances, want 5", n)
 	}
 	for _, in := range r.held(path) {
 		if plain, _ := layout.InstanceKey(path, in.SOPInstanceUID); in.Key != plain {
 			t.Fatalf("after the undo and the reception an instance is at %s, want its first revision", in.Key)
 		}
 	}
-	r.wantScanWhole(t, "an undo with a reception of its scan", path)
+	r.wantSeriesWhole(t, "an undo with a reception of its series", path)
 }

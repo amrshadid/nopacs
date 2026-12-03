@@ -46,7 +46,7 @@ const (
 	// MaskedSafeguard is what stands between a change and its effect, or
 	// between damage and its discovery: the notice before a retention rule
 	// makes data due sooner, how much one disposal pass removes, how far
-	// the clock may jump before retention pauses, how many sessions a
+	// the clock may jump before retention pauses, how many studies a
 	// profile's trial reads before change control lets the version in, how
 	// often and how much a scrub checks the storages, whether damage is
 	// repaired from a replica, and the free space kept on every store. A
@@ -102,14 +102,14 @@ var maskedRefusals = map[string]MaskedReason{
 	DeleteGrace:       MaskedRecord,
 	EventsRetention:   MaskedRecord,
 
-	RetentionShortenNotice:  MaskedSafeguard,
-	RetentionMaxPerPass:     MaskedSafeguard,
-	RetentionMaxClockStep:   MaskedSafeguard,
-	DeidChangeTrialSessions: MaskedSafeguard,
-	ScrubInterval:           MaskedSafeguard,
-	ScrubArchiveSample:      MaskedSafeguard,
-	ReplicaRepair:           MaskedSafeguard,
-	StorageReserve:          MaskedSafeguard,
+	RetentionShortenNotice: MaskedSafeguard,
+	RetentionMaxPerPass:    MaskedSafeguard,
+	RetentionMaxClockStep:  MaskedSafeguard,
+	DeidChangeTrialStudies: MaskedSafeguard,
+	ScrubInterval:          MaskedSafeguard,
+	ScrubArchiveSample:     MaskedSafeguard,
+	ReplicaRepair:          MaskedSafeguard,
+	StorageReserve:         MaskedSafeguard,
 }
 
 // MaskedRefusal says why a masked key may never set or unset the setting

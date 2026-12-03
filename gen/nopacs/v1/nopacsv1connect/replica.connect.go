@@ -134,7 +134,7 @@ type ReplicaServiceClient interface {
 	ListReplicas(context.Context, *v1.ListReplicasRequest) (*v1.ListReplicasResponse, error)
 	// AttachReplica makes an existing storage of the tenant a replica of a
 	// primary and queues a replicate job (ReplicateJob) that copies what the
-	// primary holds; scans archived from then on are copied as they come.
+	// primary holds; series archived from then on are copied as they come.
 	// The copy never takes an object of a correction whose purge has
 	// started, and a purge running when the replica is attached adds it to
 	// its set of copies, so a withdrawal in progress also covers whatever
@@ -164,7 +164,7 @@ type ReplicaServiceClient interface {
 	// database or the storage does not answer, or the tenant is not ready).
 	AttachReplica(context.Context, *v1.AttachReplicaRequest) (*v1.AttachReplicaResponse, error)
 	// DetachReplica makes a replica an ordinary storage again: copying to it
-	// stops, its replicate jobs are canceled, its state per scan and the
+	// stops, its replicate jobs are canceled, its state per series and the
 	// records owed to it are dropped, and reads no longer turn to it. It
 	// deletes nothing: the files it holds stay where they are, and since the
 	// catalog names none of them, StorageService.DeleteStorage may then
@@ -213,7 +213,7 @@ type ReplicaServiceClient interface {
 	BackfillReplica(context.Context, *v1.BackfillReplicaRequest) (*v1.BackfillReplicaResponse, error)
 	// Repair queues a repair job (RepairJob) that puts back on a primary the
 	// objects scrubs found missing or damaged there, each read whole from a
-	// replica in step for its scan and checked against the catalog's length
+	// replica in step for its series and checked against the catalog's length
 	// and SHA-256. The damaged object's size and found SHA-256 are recorded
 	// first (they stay on its finding); then exactly the bytes the catalog
 	// names are put at the same key, so no key ever holds bytes other than
@@ -245,7 +245,7 @@ type ReplicaServiceClient interface {
 	// answer, or the tenant is not ready).
 	Repair(context.Context, *v1.RepairRequest) (*v1.RepairResponse, error)
 	// Recall asks an archive-tier storage to bring back the objects of a
-	// subject, a session of it or a scan of that, for recall_days, so a
+	// patient, a study of it or a series of that, for recall_days, so a
 	// later read or job finds them online; or, with validate_only, answers
 	// how many objects and bytes it would recall and how many are online or
 	// being recalled already, and a confirm token, asking nothing of the
@@ -271,8 +271,8 @@ type ReplicaServiceClient interface {
 	// a storage's recall_days asked by an operator), invalid (also a label
 	// that does not pass the label rule, a level named without the one above
 	// it, days outside 0 to 365, a confirm token with validate_only or none
-	// without it), not found (the tenant holds no such subject, session or
-	// scan, or no storage of that name; a tenant that does not exist, for a
+	// without it), not found (the tenant holds no such patient, study or
+	// series, or no storage of that name; a tenant that does not exist, for a
 	// caller who may list every tenant), precondition (the confirm token
 	// does not match what the recall would now ask for, or is more than an
 	// hour old; a storage named that is not of the archive tier or holds
@@ -293,7 +293,7 @@ type ReplicaServiceClient interface {
 	// ReleaseHold that touch it wait or are answered UNAVAILABLE with the
 	// reason STORAGE_SWITCHING (access.proto). Reads go on: a read begun
 	// before the swap finishes on the old place, whole. Then the copy drains
-	// every scan pending for the replica and every record owed to it; then
+	// every series pending for the replica and every record owed to it; then
 	// the server takes the owner record on the replica's place; then one
 	// transaction swaps the two storages' places and raises both storages'
 	// switch_generation: the primary's name, which the catalog, the
@@ -303,11 +303,11 @@ type ReplicaServiceClient interface {
 	// of each name move with its place (the primary's become the replica's,
 	// and the replica's, if any, the primary's), the instance marks those
 	// findings set are lifted, since reads now go to the new place, which
-	// the switch's checks read whole, and every scan is recorded in step on
+	// the switch's checks read whole, and every series is recorded in step on
 	// the replica's new place, which held the primary's bytes until the
-	// pause. Every scan committed before the pause is in step on the new
+	// pause. Every series committed before the pause is in step on the new
 	// place before the swap, or the switch is refused and every write
-	// resumes on the old place as before; every scan after it lands on the
+	// resumes on the old place as before; every series after it lands on the
 	// new place; the associations refused meanwhile are counted.
 	//
 	// The switch is recorded in the tenant's database when it is accepted,
@@ -339,7 +339,7 @@ type ReplicaServiceClient interface {
 	// Role: admin on the tenant.
 	// Audit: one entry in the tenant's log, with the primary's name as its
 	// object, and the replica's name, validate_only, skip_verification and
-	// its reason, the scans drained and the associations refused in details;
+	// its reason, the series drained and the associations refused in details;
 	// a switch that ends after its call writes another, made by the server.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant), invalid
@@ -352,7 +352,7 @@ type ReplicaServiceClient interface {
 	// used token whose switch was refused, with that refusal's phrase; the
 	// replica is not a replica of the primary, or is of the archive tier;
 	// no clean scrub or no empty compare of the replica, without
-	// skip_verification; a scan or a record still not on it when
+	// skip_verification; a series or a record still not on it when
 	// drain_timeout passed; a correction of the primary prepared; a rebuild
 	// of the tenant or another switch running; a scrub finding that holds on
 	// the replica; the tenant moved or fenced, with the reason TENANT_MOVED
@@ -365,7 +365,7 @@ type ReplicaServiceClient interface {
 	// each with its key, size and SHA-256 as the catalog holds them, so a
 	// tool outside the server can read those objects straight from the
 	// storage, hash and decode them, and compare. For a replica, only the
-	// objects of scans in step on it are sampled. Each call draws a new
+	// objects of series in step on it are sampled. Each call draws a new
 	// sample unless it gives a seed: the same seed over the same population
 	// answers the same sample, so a check can be repeated. It reads no
 	// object itself.
@@ -405,7 +405,7 @@ type ReplicaServiceHandler interface {
 	ListReplicas(context.Context, *v1.ListReplicasRequest) (*v1.ListReplicasResponse, error)
 	// AttachReplica makes an existing storage of the tenant a replica of a
 	// primary and queues a replicate job (ReplicateJob) that copies what the
-	// primary holds; scans archived from then on are copied as they come.
+	// primary holds; series archived from then on are copied as they come.
 	// The copy never takes an object of a correction whose purge has
 	// started, and a purge running when the replica is attached adds it to
 	// its set of copies, so a withdrawal in progress also covers whatever
@@ -435,7 +435,7 @@ type ReplicaServiceHandler interface {
 	// database or the storage does not answer, or the tenant is not ready).
 	AttachReplica(context.Context, *v1.AttachReplicaRequest) (*v1.AttachReplicaResponse, error)
 	// DetachReplica makes a replica an ordinary storage again: copying to it
-	// stops, its replicate jobs are canceled, its state per scan and the
+	// stops, its replicate jobs are canceled, its state per series and the
 	// records owed to it are dropped, and reads no longer turn to it. It
 	// deletes nothing: the files it holds stay where they are, and since the
 	// catalog names none of them, StorageService.DeleteStorage may then
@@ -484,7 +484,7 @@ type ReplicaServiceHandler interface {
 	BackfillReplica(context.Context, *v1.BackfillReplicaRequest) (*v1.BackfillReplicaResponse, error)
 	// Repair queues a repair job (RepairJob) that puts back on a primary the
 	// objects scrubs found missing or damaged there, each read whole from a
-	// replica in step for its scan and checked against the catalog's length
+	// replica in step for its series and checked against the catalog's length
 	// and SHA-256. The damaged object's size and found SHA-256 are recorded
 	// first (they stay on its finding); then exactly the bytes the catalog
 	// names are put at the same key, so no key ever holds bytes other than
@@ -516,7 +516,7 @@ type ReplicaServiceHandler interface {
 	// answer, or the tenant is not ready).
 	Repair(context.Context, *v1.RepairRequest) (*v1.RepairResponse, error)
 	// Recall asks an archive-tier storage to bring back the objects of a
-	// subject, a session of it or a scan of that, for recall_days, so a
+	// patient, a study of it or a series of that, for recall_days, so a
 	// later read or job finds them online; or, with validate_only, answers
 	// how many objects and bytes it would recall and how many are online or
 	// being recalled already, and a confirm token, asking nothing of the
@@ -542,8 +542,8 @@ type ReplicaServiceHandler interface {
 	// a storage's recall_days asked by an operator), invalid (also a label
 	// that does not pass the label rule, a level named without the one above
 	// it, days outside 0 to 365, a confirm token with validate_only or none
-	// without it), not found (the tenant holds no such subject, session or
-	// scan, or no storage of that name; a tenant that does not exist, for a
+	// without it), not found (the tenant holds no such patient, study or
+	// series, or no storage of that name; a tenant that does not exist, for a
 	// caller who may list every tenant), precondition (the confirm token
 	// does not match what the recall would now ask for, or is more than an
 	// hour old; a storage named that is not of the archive tier or holds
@@ -564,7 +564,7 @@ type ReplicaServiceHandler interface {
 	// ReleaseHold that touch it wait or are answered UNAVAILABLE with the
 	// reason STORAGE_SWITCHING (access.proto). Reads go on: a read begun
 	// before the swap finishes on the old place, whole. Then the copy drains
-	// every scan pending for the replica and every record owed to it; then
+	// every series pending for the replica and every record owed to it; then
 	// the server takes the owner record on the replica's place; then one
 	// transaction swaps the two storages' places and raises both storages'
 	// switch_generation: the primary's name, which the catalog, the
@@ -574,11 +574,11 @@ type ReplicaServiceHandler interface {
 	// of each name move with its place (the primary's become the replica's,
 	// and the replica's, if any, the primary's), the instance marks those
 	// findings set are lifted, since reads now go to the new place, which
-	// the switch's checks read whole, and every scan is recorded in step on
+	// the switch's checks read whole, and every series is recorded in step on
 	// the replica's new place, which held the primary's bytes until the
-	// pause. Every scan committed before the pause is in step on the new
+	// pause. Every series committed before the pause is in step on the new
 	// place before the swap, or the switch is refused and every write
-	// resumes on the old place as before; every scan after it lands on the
+	// resumes on the old place as before; every series after it lands on the
 	// new place; the associations refused meanwhile are counted.
 	//
 	// The switch is recorded in the tenant's database when it is accepted,
@@ -610,7 +610,7 @@ type ReplicaServiceHandler interface {
 	// Role: admin on the tenant.
 	// Audit: one entry in the tenant's log, with the primary's name as its
 	// object, and the replica's name, validate_only, skip_verification and
-	// its reason, the scans drained and the associations refused in details;
+	// its reason, the series drained and the associations refused in details;
 	// a switch that ends after its call writes another, made by the server.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant), invalid
@@ -623,7 +623,7 @@ type ReplicaServiceHandler interface {
 	// used token whose switch was refused, with that refusal's phrase; the
 	// replica is not a replica of the primary, or is of the archive tier;
 	// no clean scrub or no empty compare of the replica, without
-	// skip_verification; a scan or a record still not on it when
+	// skip_verification; a series or a record still not on it when
 	// drain_timeout passed; a correction of the primary prepared; a rebuild
 	// of the tenant or another switch running; a scrub finding that holds on
 	// the replica; the tenant moved or fenced, with the reason TENANT_MOVED
@@ -636,7 +636,7 @@ type ReplicaServiceHandler interface {
 	// each with its key, size and SHA-256 as the catalog holds them, so a
 	// tool outside the server can read those objects straight from the
 	// storage, hash and decode them, and compare. For a replica, only the
-	// objects of scans in step on it are sampled. Each call draws a new
+	// objects of series in step on it are sampled. Each call draws a new
 	// sample unless it gives a seed: the same seed over the same population
 	// answers the same sample, so a check can be repeated. It reads no
 	// object itself.

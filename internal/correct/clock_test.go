@@ -28,8 +28,8 @@ func shifted(d time.Duration) func() time.Time { return func() time.Time { retur
 func TestPurgeGoesByTrustedClock(t *testing.T) {
 	r := newRig(t, false)
 	r.archive(crashFiles...)
-	subject := r.scanWith(2).SubjectLabel
-	c, err := r.deleteNow(r.engine(), tenant.CorrectionTarget{Subject: subject})
+	patient := r.seriesWith(2).PatientLabel
+	c, err := r.deleteNow(r.engine(), tenant.CorrectionTarget{Patient: patient})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,8 +94,8 @@ func confirmKey(t *testing.T) *secret.DerivedKey {
 func TestConfirmTokenIsTheServers(t *testing.T) {
 	r := newRig(t, false)
 	r.archive(crashFiles...)
-	subject := r.scanWith(2).SubjectLabel
-	target := tenant.CorrectionTarget{Subject: subject}
+	patient := r.seriesWith(2).PatientLabel
+	target := tenant.CorrectionTarget{Patient: patient}
 	e := r.engineWith(func(cfg *Config) { cfg.ConfirmKey = confirmKey(t) })
 	pv, err := e.Preview(r.ctx, target)
 	if err != nil {
@@ -171,11 +171,11 @@ func (s *retaining) PurgeVersion(ctx context.Context, key, version string) (blob
 func TestRetainedVersionsArePurgedLater(t *testing.T) {
 	r := newRig(t, false)
 	r.archive(crashFiles...)
-	s := r.scanWith(2)
+	s := r.seriesWith(2)
 	st := &retaining{Store: r.storage, until: time.Now().Add(time.Hour).UTC().Truncate(time.Second)}
 	open := func(context.Context, string) (blob.Store, error) { return st, nil }
 	e := r.engineWith(func(cfg *Config) { cfg.OpenStorage = open })
-	c, err := r.deleteNow(e, tenant.CorrectionTarget{Subject: s.SubjectLabel, Session: s.SessionLabel, Scan: s.Label})
+	c, err := r.deleteNow(e, tenant.CorrectionTarget{Patient: s.PatientLabel, Study: s.StudyLabel, Series: s.Label})
 	if err != nil {
 		t.Fatal(err)
 	}

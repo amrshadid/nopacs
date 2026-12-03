@@ -66,7 +66,7 @@ func base(more ...el) []el {
 		{0x00080016, "UI", testSOPClass},
 		{0x00080018, "UI", testSOPInstance},
 		{0x00080060, "CS", "OT"},
-		{0x00100010, "PN", "SUBJECT"},
+		{0x00100010, "PN", "PATIENT"},
 		{0x00100020, "LO", "HASHCODE"},
 	}, more...)
 }

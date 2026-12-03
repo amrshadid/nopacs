@@ -35,7 +35,7 @@ func TestCheckJob(t *testing.T) {
 	}
 	write("proj1/afile", "x")
 	write("proj1/map.csv", testMap)
-	write("proj1/twice.csv", "project,label,subject_label\nproj1,sessA,Secret-Subject\nproj1,sessA,Other-Subject\n")
+	write("proj1/twice.csv", "project,label,subject_label\nproj1,sessA,Secret-Patient\nproj1,sessA,Other-Patient\n")
 	if err := os.Symlink(filepath.Join(tree, "proj1", "sessA"), filepath.Join(tree, "proj1", "link")); err != nil {
 		t.Fatal(err)
 	}
@@ -72,10 +72,10 @@ func TestCheckJob(t *testing.T) {
 		{"a map with two values for a key", rcv, func(j *tenant.ImportJob) { j.MapCSV, j.MapFile = nil, "proj1/twice.csv" }, fault.Precondition},
 		{"a map with no configuration", noMap, func(*tenant.ImportJob) {}, fault.Precondition},
 		{"another part filled", rcv, func(j *tenant.ImportJob) {
-			j.Map = tenant.ImportMap{KeyColumns: []string{"label"}, ValueColumn: "subject_label", KeyParts: []string{"session"}, Gives: "visit"}
+			j.Map = tenant.ImportMap{KeyColumns: []string{"label"}, ValueColumn: "subject_label", KeyParts: []string{"study"}, Gives: "visit"}
 		}, fault.Precondition},
 		{"a key part the layout lacks", rcv, func(j *tenant.ImportJob) {
-			j.Map = tenant.ImportMap{KeyColumns: []string{"label"}, ValueColumn: "subject_label", KeyParts: []string{"site"}, Gives: "subject"}
+			j.Map = tenant.ImportMap{KeyColumns: []string{"label"}, ValueColumn: "subject_label", KeyParts: []string{"site"}, Gives: "patient"}
 		}, fault.Precondition},
 		{"not an import receiver", other, func(*tenant.ImportJob) {}, fault.Precondition},
 	}
@@ -87,7 +87,7 @@ func TestCheckJob(t *testing.T) {
 			t.Errorf("%s: %v, want %v", c.name, err, c.kind)
 			continue
 		}
-		for _, secret := range []string{"private-folder", "afile", "twice", "Secret-Subject", tree} {
+		for _, secret := range []string{"private-folder", "afile", "twice", "Secret-Patient", tree} {
 			if strings.Contains(fault.Message(err), secret) {
 				t.Errorf("%s: the message holds %q: %s", c.name, secret, fault.Message(err))
 			}

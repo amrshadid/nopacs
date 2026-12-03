@@ -45,7 +45,7 @@ type dimseConfig struct {
 	// Import is an import receiver's configuration; absent for every
 	// other type, so their rows read and write back as before.
 	Import *importConfig `json:"import,omitempty"`
-	// Namespace is the namespace of the subject identity of a file that
+	// Namespace is the namespace of the patient identity of a file that
 	// names no issuer; absent for the tenant's default.
 	Namespace string `json:"namespace,omitempty"`
 	// QueryRetrieve is a DIMSE receiver's Query/Retrieve block; absent
@@ -287,23 +287,23 @@ func ReadReceptionRoute(text string) (tenant.ReceptionRoute, error) {
 	return out, nil
 }
 
-// SessionRouting is what a new session keeps of the routing of the
+// StudyRouting is what a new study keeps of the routing of the
 // reception that makes it: its route column's text and its AE titles.
-type SessionRouting struct {
+type StudyRouting struct {
 	Text, CallingAE, CalledAE string
 }
 
-// SessionRoute returns what a new session keeps of the route column's text
+// StudyRoute returns what a new study keeps of the route column's text
 // of the reception that makes it: the archive choice a later arrival takes
 // (tenant.ReceptionRoute.Archived), never that reception's forwards, and
 // the AE titles of its first file.
-func SessionRoute(receptionRoute string) (SessionRouting, error) {
+func StudyRoute(receptionRoute string) (StudyRouting, error) {
 	r, err := ReadReceptionRoute(receptionRoute)
 	if err != nil {
-		return SessionRouting{}, err
+		return StudyRouting{}, err
 	}
 	text, err := ReceptionRouteText(r.Archived())
-	return SessionRouting{Text: text, CallingAE: r.CallingAE, CalledAE: r.CalledAE}, err
+	return StudyRouting{Text: text, CallingAE: r.CallingAE, CalledAE: r.CalledAE}, err
 }
 
 // ReleasedRoute returns the route a reception still receiving keeps once a
@@ -379,9 +379,9 @@ type tlsConfig struct {
 
 // namingConfig is a receiver's naming rule as its naming column holds it.
 type namingConfig struct {
-	Subject          string `json:"subject"`
-	Session          string `json:"session"`
-	Scan             string `json:"scan"`
+	Patient          string `json:"patient"`
+	Study            string `json:"study"`
+	Series           string `json:"series"`
 	PatternAttribute string `json:"pattern_attribute"`
 	Pattern          string `json:"pattern"`
 }

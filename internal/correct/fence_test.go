@@ -26,9 +26,9 @@ func TestFenceStopsEveryStorageWrite(t *testing.T) {
 			return nil
 		}
 	})
-	subject := r.scans()[0].SubjectLabel
+	patient := r.seriesList()[0].PatientLabel
 	before := r.objects()
-	target := tenant.CorrectionTarget{Subject: subject}
+	target := tenant.CorrectionTarget{Patient: patient}
 	if _, err := r.deleteNow(e, target); fault.KindOf(err) != fault.Precondition {
 		t.Fatalf("a delete while fenced: %v", err)
 	}

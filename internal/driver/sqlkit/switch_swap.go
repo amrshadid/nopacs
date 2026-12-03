@@ -146,45 +146,45 @@ func (k Sending) swapPlaces(ctx context.Context, tx SendingTx, primary, replica 
 	return nil
 }
 
-// recordInStep records every scan of the primary in step on the replica,
+// recordInStep records every series of the primary in step on the replica,
 // whose name now names the place that held the primary's bytes, at the
-// catalog's manifest digest; but the scans that the findings moved there
+// catalog's manifest digest; but the series that the findings moved there
 // name, which are damaged on it, each object named recorded as its damage
 // so the replicator copies it again from the primary's new place. Its
 // counts are then counted again.
 func (k Sending) recordInStep(ctx context.Context, tx SendingTx, primary, replica string, now time.Time) error {
-	for _, q := range []string{`DELETE FROM replica_damage WHERE replica = ?`, `DELETE FROM replica_scans WHERE replica = ?`} {
+	for _, q := range []string{`DELETE FROM replica_damage WHERE replica = ?`, `DELETE FROM replica_series WHERE replica = ?`} {
 		if _, err := tx.Exec(ctx, q, replica); err != nil {
 			return err
 		}
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO replica_scans (replica, series_uid, state, manifest_sha256, queued_at, due, seq, claimed_seq,
+	if _, err := tx.Exec(ctx, `INSERT INTO replica_series (replica, series_uid, state, manifest_sha256, queued_at, due, seq, claimed_seq,
 		attempt, owner, lease_until, verified_at, backfill, last_error)
-		SELECT ?, series_uid, 'in_step', manifest_sha256, NULL, ?, 1, 0, 0, '', NULL, ?, ?, '' FROM scans WHERE storage = ?`,
+		SELECT ?, series_uid, 'in_step', manifest_sha256, NULL, ?, 1, 0, 0, '', NULL, ?, ?, '' FROM series WHERE storage = ?`,
 		replica, k.D.Time(now), k.D.Time(now), k.D.Bool(false), primary); err != nil {
 		return err
 	}
 	type damage struct {
-		series, uid string
-		revision    int
-		size        *int64
-		sum         []byte
-		finding     string
-		kind        string
+		seriesUID, uid string
+		revision       int
+		size           *int64
+		sum            []byte
+		finding        string
+		kind           string
 	}
 	var found []damage
 	err := tx.Query(ctx, `SELECT coalesce(si.series_uid, sl.series_uid, ''), f.sop_instance_uid, f.revision, f.found_size, f.found_sha256,
 		f.id, f.kind
 		FROM scrub_findings AS f
 		LEFT JOIN instances AS i ON f.sop_instance_uid <> '' AND i.sop_instance_uid = f.sop_instance_uid
-		LEFT JOIN scans AS si ON si.id = i.scan_id AND si.storage = ?
-		LEFT JOIN scans AS sl ON f.sop_instance_uid = '' AND sl.storage = ? AND sl.subject_label = f.subject_label
-		AND sl.session_label = f.session_label AND sl.label = f.scan_label
+		LEFT JOIN series AS si ON si.id = i.series_id AND si.storage = ?
+		LEFT JOIN series AS sl ON f.sop_instance_uid = '' AND sl.storage = ? AND sl.patient_label = f.patient_label
+		AND sl.study_label = f.study_label AND sl.label = f.series_label
 		WHERE f.storage = ? AND f.cleared_at IS NULL AND f.kind <> 'orphan' ORDER BY f.id`, []any{primary, primary, replica},
 		func(r Row) error {
 			var d damage
-			err := r.Scan(&d.series, &d.uid, &d.revision, &d.size, &d.sum, &d.finding, &d.kind)
-			if d.series != "" {
+			err := r.Scan(&d.seriesUID, &d.uid, &d.revision, &d.size, &d.sum, &d.finding, &d.kind)
+			if d.seriesUID != "" {
 				found = append(found, d)
 			}
 			return err
@@ -194,7 +194,7 @@ func (k Sending) recordInStep(ctx context.Context, tx SendingTx, primary, replic
 	}
 	for _, d := range found {
 		// The damage keeps the finding it came from, so the copy that mends
-		// it clears that finding with it; the scan's row keeps its
+		// it clears that finding with it; the series' row keeps its
 		// manifest's finding and its metadata file's apart.
 		q := `INSERT INTO replica_damage (replica, series_uid, sop_instance_uid, revision, found_size, found_sha256, found_at, finding_id,
 			sidecar_finding_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '') ON CONFLICT (replica, series_uid, sop_instance_uid)
@@ -204,11 +204,11 @@ func (k Sending) recordInStep(ctx context.Context, tx SendingTx, primary, replic
 				sidecar_finding_id) VALUES (?, ?, ?, ?, ?, ?, ?, '', ?) ON CONFLICT (replica, series_uid, sop_instance_uid)
 				DO UPDATE SET sidecar_finding_id = excluded.sidecar_finding_id WHERE replica_damage.sidecar_finding_id = ''`
 		}
-		if _, err := tx.Exec(ctx, q, replica, d.series, d.uid, d.revision, nullInt(d.size), d.sum, k.D.Time(now), d.finding); err != nil {
+		if _, err := tx.Exec(ctx, q, replica, d.seriesUID, d.uid, d.revision, nullInt(d.size), d.sum, k.D.Time(now), d.finding); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `UPDATE replica_scans SET state = 'damaged', queued_at = ?, due = ? WHERE replica = ?
-			AND series_uid = ? AND state = 'in_step'`, k.D.Time(now), k.D.Time(now), replica, d.series); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE replica_series SET state = 'damaged', queued_at = ?, due = ? WHERE replica = ?
+			AND series_uid = ? AND state = 'in_step'`, k.D.Time(now), k.D.Time(now), replica, d.seriesUID); err != nil {
 			return err
 		}
 	}

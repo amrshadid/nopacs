@@ -38,7 +38,7 @@ func testBackfillAttribute(t *testing.T) {
 		failed("an attribute that is ready", d.f.lab1Admin, "Modality", connect.CodeFailedPrecondition, "nothing to backfill"),
 	})
 
-	// An attribute added after scans were archived is being filled: put in
+	// An attribute added after series were archived is being filled: put in
 	// that state by the statement a migration that adds a column would make.
 	db, err := sql.Open("sqlite", filepath.Join(d.f.data, "tenants", "lab1.db")+"?_pragma=busy_timeout(10000)")
 	if err != nil {
@@ -52,8 +52,8 @@ func testBackfillAttribute(t *testing.T) {
 	j := r.GetJob()
 	if j.GetState() != v1.JobState_JOB_STATE_QUEUED || j.GetSearchBackfill() == nil ||
 		len(j.GetSearchBackfill().GetFields()) != 2 || j.GetSearchBackfill().GetFields()[0] != "EchoTime" || j.GetSearchBackfill().GetFields()[1] != "FlipAngle" ||
-		j.GetCounts().GetInstances() != int64(len(d.scans)) {
-		t.Errorf("the job is %v, want queued, covering EchoTime and FlipAngle over %d scans", j, len(d.scans))
+		j.GetCounts().GetInstances() != int64(len(d.seriesList)) {
+		t.Errorf("the job is %v, want queued, covering EchoTime and FlipAngle over %d series", j, len(d.seriesList))
 	}
 	got := mustCall[*v1.GetJobResponse](t, "GetJob", call(d.f.as(d.f.lab1Reader).jobs.GetJob, &v1.GetJobRequest{Tenant: "lab1", Id: j.GetId()}))
 	if got.GetJob().GetSearchBackfill() == nil || got.GetJob().GetId() != j.GetId() {

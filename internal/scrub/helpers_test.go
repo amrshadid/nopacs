@@ -108,7 +108,7 @@ func (r readOnly) Delete(ctx context.Context, key string) error {
 }
 
 // fixture is a tenant's SQLite database with a directory storage and
-// archived instances on it, each scan with its manifest.
+// archived instances on it, each series with its manifest.
 type fixture struct {
 	t      testing.TB
 	ctx    context.Context
@@ -120,7 +120,7 @@ type fixture struct {
 	// files are the archived files by SOP Instance UID, keys their keys.
 	files map[string][]byte
 	keys  map[string]string
-	// editManifest, when set, changes a scan's manifest lines before the
+	// editManifest, when set, changes a series' manifest lines before the
 	// manifest is written and its checksum committed: a manifest whole by
 	// its checksum that says another thing than the catalog.
 	editManifest func(lines []manifest.File)
@@ -180,33 +180,33 @@ func (f *fixture) audit() master.AuditEntry {
 func (f *fixture) id(prefix string) string { return fmt.Sprintf("%s%08d", prefix, f.seq.Add(1)) }
 
 // uidsOf returns a file's study, series and instance UIDs.
-func uidsOf(t testing.TB, b []byte) (study, series, sop string) {
+func uidsOf(t testing.TB, b []byte) (studyUID, seriesUID, sop string) {
 	t.Helper()
 	h, err := header.Read(bytes.NewReader(b), int64(len(b)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	study, _ = h.UID(header.StudyUID)
-	series, _ = h.UID(header.SeriesUID)
+	studyUID, _ = h.UID(header.StudyUID)
+	seriesUID, _ = h.UID(header.SeriesUID)
 	sop, _ = h.UID(header.SOPInstanceUID)
-	return study, series, sop
+	return studyUID, seriesUID, sop
 }
 
-// archive archives files into one scan of subject sub-01, in a session of
-// its own named "ses-" and the scan's label (each scan's files may be of
+// archive archives files into one series of patient pat-01, in a study of
+// its own named "stu-" and the series' label (each series' files may be of
 // another study), through the tenant port, as a reception would: each file
 // put under its
-// key, the scan's manifest written, and its catalog rows committed with the
-// manifest's checksum. The scan's series UID is the first file's.
-func (f *fixture) archive(scan string, files ...[]byte) label.Path {
+// key, the series' manifest written, and its catalog rows committed with the
+// manifest's checksum. The series' Series Instance UID UID is the first file's.
+func (f *fixture) archive(series string, files ...[]byte) label.Path {
 	f.t.Helper()
-	study, series, _ := uidsOf(f.t, files[0])
+	studyUID, seriesUID, _ := uidsOf(f.t, files[0])
 	entries := make([]entry, len(files))
 	for i, b := range files {
 		_, _, u := uidsOf(f.t, b)
 		entries[i] = entry{uid: u, b: b}
 	}
-	return f.archiveEntries(scan, study, series, entries)
+	return f.archiveEntries(series, studyUID, seriesUID, entries)
 }
 
 // entry is one file a test archives: its SOP Instance UID and bytes.
@@ -217,7 +217,7 @@ type entry struct {
 
 // synthetic returns n files of a few bytes each, under UIDs made from
 // base: a scrub reads an instance's bytes and never parses them, so a
-// scan of many instances needs no DICOM file per instance.
+// series of many instances needs no DICOM file per instance.
 func synthetic(base string, n int) []entry {
 	out := make([]entry, n)
 	for i := range out {
@@ -226,20 +226,20 @@ func synthetic(base string, n int) []entry {
 	return out
 }
 
-// reception opens a reception of the study's files into the scan, records
+// reception opens a reception of the study's files into the series, records
 // them, names it and claims every instance: a reception in flight, its
 // files not yet put or committed.
-func (f *fixture) reception(scan, study, series string, files []entry) (tenant.Reception, []tenant.ReceivedFile, func(from reception.State, ev reception.Event)) {
+func (f *fixture) reception(series, studyUID, seriesUID string, files []entry) (tenant.Reception, []tenant.ReceivedFile, func(from reception.State, ev reception.Event)) {
 	f.t.Helper()
 	t := f.t
 	at := time.Now().Add(-time.Hour)
-	r, _, err := f.p.OpenReception(f.ctx, "recv", study, f.id("rc"), at)
+	r, _, err := f.p.OpenReception(f.ctx, "recv", studyUID, f.id("rc"), at)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var received []tenant.ReceivedFile
 	for _, e := range files {
-		received = append(received, tenant.ReceivedFile{ReceptionID: r.ID, SOPInstanceUID: e.uid, SeriesUID: series, StudyUID: study,
+		received = append(received, tenant.ReceivedFile{ReceptionID: r.ID, SOPInstanceUID: e.uid, SeriesUID: seriesUID, StudyUID: studyUID,
 			SOPClassUID: "1.2.840.10008.5.1.4.1.1.4", TransferSyntaxUID: "1.2.840.10008.1.2.1", Size: int64(len(e.b)),
 			SHA256: tenant.SHA256(sha256.Sum256(e.b)), Incoming: r.ID + "/" + e.uid + ".dcm",
 			Caller: tenant.Caller{CallingAETitle: "SCANNER1", CalledAETitle: "ARCHIVE", Address: "192.0.2.7:51234"}, Association: "assoc1"})
@@ -253,7 +253,7 @@ func (f *fixture) reception(scan, study, series string, files []entry) (tenant.R
 		t.Helper()
 		st := tenant.ReceptionStep{ID: r.ID, From: from, Event: ev, At: r.StepTime.Add(time.Second)}
 		if ev == reception.Identify {
-			st.SubjectLabel, st.SessionLabel, st.Storage = "sub-01", "ses-"+scan, "main"
+			st.PatientLabel, st.StudyLabel, st.Storage = "pat-01", "stu-"+series, "main"
 		}
 		if r, err = f.p.StepReception(f.ctx, st, nil); err != nil {
 			t.Fatalf("step %s: %v", ev, err)
@@ -273,7 +273,7 @@ func (f *fixture) reception(scan, study, series string, files []entry) (tenant.R
 	return r, received, step
 }
 
-// put puts each file under its key in the scan p and returns its
+// put puts each file under its key in the series p and returns its
 // confirmed instance and manifest line.
 func (f *fixture) put(p label.Path, files []entry) ([]tenant.ConfirmedInstance, []manifest.File) {
 	f.t.Helper()
@@ -296,7 +296,7 @@ func (f *fixture) put(p label.Path, files []entry) ([]tenant.ConfirmedInstance, 
 	return confirmed, lines
 }
 
-// putManifest writes the scan's manifest of lines and returns its SHA-256.
+// putManifest writes the series' manifest of lines and returns its SHA-256.
 func (f *fixture) putManifest(p label.Path, lines []manifest.File) tenant.SHA256 {
 	f.t.Helper()
 	m, err := manifest.Encode(manifest.Manifest{Files: lines})
@@ -310,23 +310,23 @@ func (f *fixture) putManifest(p label.Path, lines []manifest.File) tenant.SHA256
 	return tenant.SHA256(sha256.Sum256(m))
 }
 
-// archiveEntries archives files of the study and series into one scan, as
+// archiveEntries archives files of the study and series into one series, as
 // archive does.
-func (f *fixture) archiveEntries(scan, study, series string, files []entry) label.Path {
+func (f *fixture) archiveEntries(series, studyUID, seriesUID string, files []entry) label.Path {
 	f.t.Helper()
 	t := f.t
-	r, _, step := f.reception(scan, study, series, files)
-	p := label.Path{Subject: "sub-01", Session: "ses-" + scan, Scan: scan}
+	r, _, step := f.reception(series, studyUID, seriesUID, files)
+	p := label.Path{Patient: "pat-01", Study: "stu-" + series, Series: series}
 	confirmed, lines := f.put(p, files)
 	if f.editManifest != nil {
 		f.editManifest(lines)
 	}
 	sum := f.putManifest(p, lines)
-	for start := 0; start < len(confirmed); start += tenant.MaxScanCommit {
-		c := tenant.ScanCommit{ReceptionID: r.ID, StudyUID: study, SeriesUID: series, SubjectLabel: p.Subject, SessionLabel: p.Session,
-			ScanLabel: p.Scan, Storage: "main", ManifestSHA256: sum, At: r.StepTime,
-			Instances: confirmed[start:min(start+tenant.MaxScanCommit, len(confirmed))]}
-		if _, err := f.p.CommitScan(f.ctx, c); err != nil {
+	for start := 0; start < len(confirmed); start += tenant.MaxSeriesCommit {
+		c := tenant.SeriesCommit{ReceptionID: r.ID, StudyUID: studyUID, SeriesUID: seriesUID, PatientLabel: p.Patient, StudyLabel: p.Study,
+			SeriesLabel: p.Series, Storage: "main", ManifestSHA256: sum, At: r.StepTime,
+			Instances: confirmed[start:min(start+tenant.MaxSeriesCommit, len(confirmed))]}
+		if _, err := f.p.CommitSeries(f.ctx, c); err != nil {
 			t.Fatal(err)
 		}
 	}

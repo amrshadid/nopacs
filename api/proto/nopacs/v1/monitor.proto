@@ -162,14 +162,14 @@ message ReceptionStepCount {
 // running totals, updated in the transaction of each change, so they equal
 // what the catalog holds after every commit and are not counted per call.
 message TenantCounts {
-  // Subjects in the catalog.
-  int64 subjects = 1;
+  // Patients in the catalog.
+  int64 patients = 1;
 
-  // Sessions in the catalog.
-  int64 sessions = 2;
+  // Studies in the catalog.
+  int64 studies = 2;
 
-  // Scans in the catalog.
-  int64 scans = 3;
+  // Series in the catalog.
+  int64 series = 3;
 
   // Instances (archived files) in the catalog.
   int64 instances = 4;
@@ -241,7 +241,7 @@ message StorageStatus {
   string storage = 1;
 
   // Bytes of the archived files the catalog holds on it, in the status's
-  // snapshot: a running total kept with each commit. A scan's manifest and
+  // snapshot: a running total kept with each commit. A series' manifest and
   // metadata, a few kilobytes each, are not counted.
   int64 used_bytes = 2;
 
@@ -311,7 +311,7 @@ message StorageStatus {
 }
 
 // ScrubCoverage is how far scrubs keep up with one storage: of the objects
-// the catalog places on it (for a replica, those of its scans in step), the
+// the catalog places on it (for a replica, those of its series in step), the
 // share read whole within the tenant's scrub.interval, the oldest one
 // unread and those overdue. A scrub reading 64 MiB/s reads 300 TB in about
 // 52 days, so a storage larger than its interval allows shows here.
@@ -489,7 +489,7 @@ message TenantStatus {
   // them. Absent when its database did not answer.
   RecallCounts recalls = 20;
 
-  // Where its retention stands: rules, sessions due, the daily pass and its
+  // Where its retention stands: rules, studies due, the daily pass and its
   // clock, holds. Absent when its database did not answer.
   RetentionStatus retention = 21;
 
@@ -619,8 +619,8 @@ enum EventType {
   // A storage became nearly full, or recovered.
   EVENT_TYPE_STORAGE_SPACE = 6;
 
-  // The pass that gives frame tables to the metadata of scans archived
-  // before them rewrote a scan's metadata, or ended.
+  // The pass that gives frame tables to the metadata of series archived
+  // before them rewrote a series' metadata, or ended.
   EVENT_TYPE_FRAMES_ADDED = 7;
 
   // A job was made or reached a state.
@@ -670,17 +670,17 @@ enum EventType {
   // reached a bound, or fell back.
   EVENT_TYPE_QUOTA = 20;
 
-  // A session was filed under another subject (CorrectionService.Move),
+  // A study was filed under another patient (CorrectionService.Move),
   // or the move was undone.
-  EVENT_TYPE_SESSION_MOVED = 21;
+  EVENT_TYPE_STUDY_MOVED = 21;
 
-  // A subject was merged into another (CorrectionService.Merge), or the
+  // A patient was merged into another (CorrectionService.Merge), or the
   // merge was undone.
-  EVENT_TYPE_SUBJECT_MERGED = 22;
+  EVENT_TYPE_PATIENT_MERGED = 22;
 
   // A reception reached an end (done, quarantined or failed): what the
-  // arrival brought, once per arrival (SessionSettled).
-  EVENT_TYPE_SESSION_SETTLED = 23;
+  // arrival brought, once per arrival (StudySettled).
+  EVENT_TYPE_STUDY_SETTLED = 23;
 
   // A webhook's state changed (WebhookService): paused, expired or
   // disabled by its delivery or by a person, or active again
@@ -733,11 +733,11 @@ enum EventType {
   EVENT_TYPE_MPPS_DISCONTINUED = 36;
 
   // A completed MPPS's every instance is archived or quarantined: its
-  // session is complete (SessionCompleted).
-  EVENT_TYPE_SESSION_COMPLETED = 37;
+  // study is complete (StudyCompleted).
+  EVENT_TYPE_STUDY_COMPLETED = 37;
 
-  // A session became due under a retention rule (RetentionDue): once for a
-  // session under a rule.
+  // A study became due under a retention rule (RetentionDue): once for a
+  // study under a rule.
   EVENT_TYPE_RETENTION_DUE = 38;
 
   // A key was created, revoked, rotated, its rules changed, extended,
@@ -1030,22 +1030,22 @@ message ReceptionStepReached {
   // Its totals when it reached the step.
   ReceptionCounts counts = 5;
 
-  // Its subject's label. Empty before it is identified.
-  string subject_label = 6;
+  // Its patient's label. Empty before it is identified.
+  string patient_label = 6;
 
-  // Its session's label. Empty before it is identified.
-  string session_label = 7;
+  // Its study's label. Empty before it is identified.
+  string study_label = 7;
 
   // The id of the failed reception it runs again. Empty unless it was made
   // by RetryReception.
   string retry_of = 8;
 
-  // The stable ids of the subject and the session the reception archives into, beside their
+  // The stable ids of the patient and the study the reception archives into, beside their
   // labels: kept by every relabel and move, so a platform follows the data
   // by them. Empty when the catalog held none when the event was written.
-  string subject_id = 10;
-  // The session's stable id.
-  string session_id = 11;
+  string patient_id = 10;
+  // The study's stable id.
+  string study_id = 11;
 }
 
 // FileQuarantined is one file quarantined.
@@ -1121,42 +1121,42 @@ message StorageSpaceChanged {
 
 // FramesAdded is the progress of the pass that gives frame tables (where
 // each frame of an instance's pixel data lies in its file) to the metadata
-// of scans archived before such tables were recorded. The server runs it
-// once at each start; it reads only the metadata's first bytes for a scan
+// of series archived before such tables were recorded. The server runs it
+// once at each start; it reads only the metadata's first bytes for a series
 // already done, so a pass with nothing to do writes no event. One event
-// reports a scan's metadata rewritten; one with finished set reports the
+// reports a series' metadata rewritten; one with finished set reports the
 // end of a pass that rewrote any.
 message FramesAdded {
-  // The subject label of the scan rewritten; empty when finished.
-  string subject_label = 1;
+  // The patient label of the series rewritten; empty when finished.
+  string patient_label = 1;
 
-  // Its session's label; empty when finished.
-  string session_label = 2;
+  // Its study's label; empty when finished.
+  string study_label = 2;
 
   // Its label; empty when finished.
-  string scan_label = 3;
+  string series_label = 3;
 
-  // How many of the scan's instances were given a table; 0 when finished.
+  // How many of the series' instances were given a table; 0 when finished.
   int64 instances = 4;
 
-  // The pass's total so far of scans rewritten.
-  int64 scans_done = 5;
+  // The pass's total so far of series rewritten.
+  int64 series_done = 5;
 
   // The pass's total so far of instances given a table.
   int64 instances_done = 6;
 
-  // Set on the event that ends a pass, every scan of the tenant checked.
+  // Set on the event that ends a pass, every series of the tenant checked.
   bool finished = 7;
 
-  // The stable ids of the subject, the session and the scan rewritten, beside
+  // The stable ids of the patient, the study and the series rewritten, beside
   // their labels: kept by every relabel and move, so a platform follows the
   // data by them. Empty when the catalog held none when the event was
   // written.
-  string subject_id = 8;
-  // The session's stable id.
-  string session_id = 9;
-  // The scan's stable id.
-  string scan_id = 10;
+  string patient_id = 8;
+  // The study's stable id.
+  string study_id = 9;
+  // The series' stable id.
+  string series_id = 10;
 }
 
 // JobStepReached is a job made or reaching a state.
@@ -1218,7 +1218,7 @@ message SenderHealthChanged {
 }
 
 // ScrubFindingChanged is a scrub finding recorded or cleared. It names the
-// scan by labels, never the object's key or the instance's id, which hold
+// series by labels, never the object's key or the instance's id, which hold
 // a UID as received.
 message ScrubFindingChanged {
   // The finding's id (ListScrubFindings).
@@ -1230,15 +1230,15 @@ message ScrubFindingChanged {
   // The name of the storage it is on.
   string storage = 3;
 
-  // The label of the subject of the scan it belongs to; empty for an
-  // orphan that names no scan.
-  string subject_label = 4;
+  // The label of the patient of the series it belongs to; empty for an
+  // orphan that names no series.
+  string patient_label = 4;
 
-  // The label of that scan's session; empty as subject_label.
-  string session_label = 5;
+  // The label of that series' study; empty as patient_label.
+  string study_label = 5;
 
-  // The label of that scan; empty as subject_label.
-  string scan_label = 6;
+  // The label of that series; empty as patient_label.
+  string series_label = 6;
 
   // Set when a later scrub read it good again and cleared it.
   bool cleared = 7;
@@ -1246,15 +1246,15 @@ message ScrubFindingChanged {
   // The id of the scrub job.
   string job = 8;
 
-  // The stable ids of the subject, the session and the scan of the finding, beside
+  // The stable ids of the patient, the study and the series of the finding, beside
   // their labels: kept by every relabel and move, so a platform follows the
   // data by them. Empty when the catalog held none when the event was
   // written.
-  string subject_id = 9;
-  // The session's stable id.
-  string session_id = 10;
-  // The scan's stable id.
-  string scan_id = 11;
+  string patient_id = 9;
+  // The study's stable id.
+  string study_id = 10;
+  // The series' stable id.
+  string series_id = 11;
 }
 
 // CatalogChanged is a correction changing what the catalog shows.
@@ -1268,14 +1268,14 @@ message CatalogChanged {
   // The state it reached.
   CorrectionState state = 3;
 
-  // The label of the subject it acts on.
-  string subject_label = 4;
+  // The label of the patient it acts on.
+  string patient_label = 4;
 
-  // The label of the session it acts on; empty for a whole subject.
-  string session_label = 5;
+  // The label of the study it acts on; empty for a whole patient.
+  string study_label = 5;
 
-  // The label of the scan it acts on; empty for a whole session.
-  string scan_label = 6;
+  // The label of the series it acts on; empty for a whole study.
+  string series_label = 6;
 
   // For a relabel, the new label of the target's level.
   string to_label = 7;
@@ -1293,15 +1293,15 @@ message CatalogChanged {
   // beside its labels: a relabel or a move keeps them, so a platform
   // follows the data by them. Empty when the catalog held none when the
   // event was written.
-  string subject_id = 11;
-  // The session's stable id.
-  string session_id = 12;
-  // The scan's stable id.
-  string scan_id = 13;
+  string patient_id = 11;
+  // The study's stable id.
+  string study_id = 12;
+  // The series' stable id.
+  string series_id = 13;
 }
 
 // ReplicaBehind is a replica's lag passing the tenant's replica.lag-alert,
-// or falling back under it. One event each way, never one per scan.
+// or falling back under it. One event each way, never one per series.
 message ReplicaBehind {
   // The replica's name.
   string replica = 1;
@@ -1312,8 +1312,8 @@ message ReplicaBehind {
   // Its lag then (ReplicaStatus.lag).
   google.protobuf.Duration lag = 3;
 
-  // The scans not in step then: pending, copying or damaged.
-  int64 scans_behind = 4;
+  // The series not in step then: pending, copying or damaged.
+  int64 series_behind = 4;
 
   // Set on the event that says the lag fell back under the alert.
   bool recovered = 5;
@@ -1331,8 +1331,8 @@ message StorageSwitched {
   // The replica's name, now on the former primary's place.
   string replica = 2;
 
-  // The scans the drain copied before the swap.
-  int64 scans_drained = 3;
+  // The series the drain copied before the swap.
+  int64 series_drained = 3;
 
   // The associations and requests refused during the pause, each tried
   // again by its sender.
@@ -1366,14 +1366,14 @@ message HoldChanged {
   // Its state now.
   HoldState state = 2;
 
-  // The label of the subject it covers; empty for the whole tenant.
-  string subject_label = 3;
+  // The label of the patient it covers; empty for the whole tenant.
+  string patient_label = 3;
 
-  // The label of the session it covers; empty for a whole subject.
-  string session_label = 4;
+  // The label of the study it covers; empty for a whole patient.
+  string study_label = 4;
 
-  // The label of the scan it covers; empty for a whole session.
-  string scan_label = 5;
+  // The label of the series it covers; empty for a whole study.
+  string series_label = 5;
 
   // Whether it covers the whole tenant.
   bool whole_tenant = 6;
@@ -1398,28 +1398,28 @@ message RetentionClock {
   google.protobuf.Timestamp last_pass_time = 3;
 }
 
-// RetentionDue is a session becoming due under a retention rule: its due
-// time passed by the tenant's retention clock. Written once for a session
+// RetentionDue is a study becoming due under a retention rule: its due
+// time passed by the tenant's retention clock. Written once for a study
 // under a rule, by the hourly check of retention's clock, so within about an
-// hour of the due time; never while retention is paused. A session a hold
+// hour of the due time; never while retention is paused. A study a hold
 // keeps, or a review rule's, is due as well: the event says it may now be
 // disposed of or reviewed, not that it was.
 message RetentionDue {
-  // The session's subject label.
-  string subject_label = 1;
+  // The study's patient label.
+  string patient_label = 1;
 
-  // The session's label.
-  string session_label = 2;
+  // The study's label.
+  string study_label = 2;
 
   // The name of the rule it became due under.
   string rule = 3;
 
-  // The stable ids of the subject and the session due, beside their
+  // The stable ids of the patient and the study due, beside their
   // labels: kept by every relabel and move, so a platform follows the data
   // by them. Empty when the catalog held none when the event was written.
-  string subject_id = 4;
-  // The session's stable id.
-  string session_id = 5;
+  string patient_id = 4;
+  // The study's stable id.
+  string study_id = 5;
 }
 
 // QuarantineAging is what a tenant holds in quarantine passing one of its
@@ -1457,10 +1457,10 @@ message SenderAllowIdentifiedChanged {
   bool allow_identified = 2;
 }
 
-// SessionMoved is a session filed under another subject, or that move
+// StudyMoved is a study filed under another patient, or that move
 // undone, written in the transaction of the change. It names labels and
 // counts only.
-message SessionMoved {
+message StudyMoved {
   // The move's id (CorrectionService).
   string correction = 1;
 
@@ -1468,35 +1468,35 @@ message SessionMoved {
   // CORRECTION_STATE_UNDONE for it undone.
   CorrectionState state = 2;
 
-  // The subject the session was under.
-  string from_subject_label = 3;
+  // The patient the study was under.
+  string from_patient_label = 3;
 
-  // The subject it went under.
-  string to_subject_label = 4;
+  // The patient it went under.
+  string to_patient_label = 4;
 
-  // The session's label, the same under both subjects.
-  string session_label = 5;
+  // The study's label, the same under both patients.
+  string study_label = 5;
 
-  // The scans that moved.
-  int64 scans = 6;
+  // The series that moved.
+  int64 series = 6;
 
   // The instances that moved.
   int64 instances = 7;
 
-  // The stable ids of the subject the session left, the subject it was
-  // filed under, and the session, which keeps its own. Empty when the
+  // The stable ids of the patient the study left, the patient it was
+  // filed under, and the study, which keeps its own. Empty when the
   // catalog held none when the event was written.
-  string from_subject_id = 8;
-  // The stable id of the subject the data went to.
-  string to_subject_id = 9;
-  // The session's stable id.
-  string session_id = 10;
+  string from_patient_id = 8;
+  // The stable id of the patient the data went to.
+  string to_patient_id = 9;
+  // The study's stable id.
+  string study_id = 10;
 }
 
-// SubjectMerged is a subject merged into another, or that merge undone,
+// PatientMerged is a patient merged into another, or that merge undone,
 // written in the transaction of the change. It names labels and counts
 // only.
-message SubjectMerged {
+message PatientMerged {
   // The merge's id (CorrectionService).
   string correction = 1;
 
@@ -1504,30 +1504,30 @@ message SubjectMerged {
   // CORRECTION_STATE_UNDONE for it undone.
   CorrectionState state = 2;
 
-  // The subject merged.
-  string from_subject_label = 3;
+  // The patient merged.
+  string from_patient_label = 3;
 
-  // The subject it merged into.
-  string to_subject_label = 4;
+  // The patient it merged into.
+  string to_patient_label = 4;
 
-  // The sessions that moved.
-  int64 sessions = 5;
+  // The studies that moved.
+  int64 studies = 5;
 
-  // The scans that moved.
-  int64 scans = 6;
+  // The series that moved.
+  int64 series = 6;
 
   // The instances that moved.
   int64 instances = 7;
 
-  // The stable id of the subject merged, which then answers MERGED, and of
-  // the subject merged into, which the data keeps. Empty when the catalog
+  // The stable id of the patient merged, which then answers MERGED, and of
+  // the patient merged into, which the data keeps. Empty when the catalog
   // held none when the event was written.
-  string from_subject_id = 8;
-  // The stable id of the subject the data went to.
-  string to_subject_id = 9;
+  string from_patient_id = 8;
+  // The stable id of the patient the data went to.
+  string to_patient_id = 9;
 }
 
-// SessionSettled is a reception reaching an end, written in the transaction
+// StudySettled is a reception reaching an end, written in the transaction
 // of the step that ended it, right after that step's ReceptionStepReached: a
 // platform that waits for a study reads it to learn what the arrival brought
 // and how it ended. Settled is quiet, not whole: a sender that pauses past
@@ -1535,9 +1535,9 @@ message SubjectMerged {
 // first_arrival false. A retry of a failed reception is a new reception with
 // its own event, naming retry_of. It names labels, codes, ids and counts
 // only, never a UID, a Patient ID or a name, and none of the values read
-// from a file (modality, series number or description): GetScan answers
-// those, to the callers allowed them. GetSessionIngest reads the same facts.
-message SessionSettled {
+// from a file (modality, series number or description): GetSeries answers
+// those, to the callers allowed them. GetStudyIngest reads the same facts.
+message StudySettled {
   // The reception's id.
   string reception = 1;
 
@@ -1550,12 +1550,12 @@ message SessionSettled {
   // Whether it is the study's first arrival at the tenant.
   bool first_arrival = 4;
 
-  // Its session's labels; empty for a reception that ended before it was
+  // Its study's labels; empty for a reception that ended before it was
   // identified (every file quarantined).
-  string subject_label = 5;
+  string patient_label = 5;
 
-  // The session's label.
-  string session_label = 6;
+  // The study's label.
+  string study_label = 6;
 
   // The end it reached: RECEPTION_STEP_DONE, RECEPTION_STEP_QUARANTINED or
   // RECEPTION_STEP_FAILED.
@@ -1564,19 +1564,19 @@ message SessionSettled {
   // Its totals at the end. Duplicates are files_duplicate.
   ReceptionCounts counts = 8;
 
-  // The scans it archived into and the files it quarantined by reason.
+  // The series it archived into and the files it quarantined by reason.
   IngestSummary summary = 9;
 
   // The failed reception it runs again; empty unless made by
   // RetryReception.
   string retry_of = 10;
 
-  // The stable ids of the subject and the session named, beside their
+  // The stable ids of the patient and the study named, beside their
   // labels: kept by every relabel and move, so a platform follows the data
   // by them. Empty when the catalog held none when the event was written.
-  string subject_id = 11;
-  // The session's stable id.
-  string session_id = 12;
+  string patient_id = 11;
+  // The study's stable id.
+  string study_id = 12;
 }
 
 // QuotaChanged is what a tenant holds against its storage quota moving to
@@ -1657,7 +1657,7 @@ message Event {
     // A storage became nearly full or recovered.
     StorageSpaceChanged storage_space = 10;
 
-    // The pass of frame tables rewrote a scan's metadata, or ended.
+    // The pass of frame tables rewrote a series' metadata, or ended.
     FramesAdded frames_added = 11;
 
     // A job was made or reached a state.
@@ -1699,14 +1699,14 @@ message Event {
     // What the tenant holds against its storage quota changed state.
     QuotaChanged quota = 24;
 
-    // A session was filed under another subject, or the move undone.
-    SessionMoved session_moved = 25;
+    // A study was filed under another patient, or the move undone.
+    StudyMoved study_moved = 25;
 
-    // A subject was merged into another, or the merge undone.
-    SubjectMerged subject_merged = 26;
+    // A patient was merged into another, or the merge undone.
+    PatientMerged patient_merged = 26;
 
     // A reception reached an end; what the arrival brought.
-    SessionSettled session_settled = 27;
+    StudySettled study_settled = 27;
 
     // A webhook's state changed.
     WebhookHealthChanged webhook_health = 28;
@@ -1747,10 +1747,10 @@ message Event {
     // An MPPS was discontinued.
     MppsChanged mpps_discontinued = 40;
 
-    // A completed MPPS's session is complete.
-    SessionCompleted session_completed = 41;
+    // A completed MPPS's study is complete.
+    StudyCompleted study_completed = 41;
 
-    // A session became due under a retention rule.
+    // A study became due under a retention rule.
     RetentionDue retention_due = 42;
 
     // A key changed.
@@ -2201,7 +2201,7 @@ message WorklistRefused {
 
 // MppsChanged is an MPPS taken in progress, completed or discontinued,
 // written with the change. It names the MPPS by the archive's id and its
-// session by labels, never by a UID.
+// study by labels, never by a UID.
 message MppsChanged {
   // The receiver that took it.
   string receiver = 1;
@@ -2218,12 +2218,13 @@ message MppsChanged {
   // The worklist step it performs, empty for none found.
   string step = 5;
 
-  // The labels of the session of its first study the catalog holds; empty
-  // while it holds none (an N-CREATE usually comes before any image).
-  string subject_label = 6;
+  // The labels of the patient and study its first instance was archived
+  // under; empty while the catalog holds none (an N-CREATE usually comes
+  // before any image).
+  string patient_label = 6;
 
-  // The session's label.
-  string session_label = 7;
+  // The study's label.
+  string study_label = 7;
 
   // How many instances it names.
   int64 instances = 8;
@@ -2240,31 +2241,31 @@ message MppsChanged {
   // decides whether to delete or correct them.
   bool incorrect_worklist_entry = 11;
 
-  // The stable ids of the subject and the session of its first study, beside their
-  // labels: kept by every relabel and move, so a platform follows the data
+  // The stable ids of the patient and the study its first instance was
+  // archived under, beside their labels: kept by every relabel and move, so a platform follows the data
   // by them. Empty when the catalog held none when the event was written.
-  string subject_id = 12;
-  // The session's stable id.
-  string session_id = 13;
+  string patient_id = 12;
+  // The study's stable id.
+  string study_id = 13;
 }
 
-// SessionCompleted is a session whose completed MPPS's every instance is
+// StudyCompleted is a study whose completed MPPS's every instance is
 // archived (or a duplicate of one held) or quarantined, written once per
-// session and MPPS, when the final N-SET came or when the last image
+// study and MPPS, when the final N-SET came or when the last image
 // arrived after it.
-message SessionCompleted {
+message StudyCompleted {
   // The receiver that took the MPPS.
   string receiver = 1;
 
   // The MPPS's id in the archive.
   string mpps = 2;
 
-  // The session's labels; empty for a study of the MPPS every file of which
+  // The study's labels; empty for a study of the MPPS every file of which
   // was quarantined.
-  string subject_label = 3;
+  string patient_label = 3;
 
-  // The session's label.
-  string session_label = 4;
+  // The study's label.
+  string study_label = 4;
 
   // How many instances the MPPS names (series, for one that names series
   // alone).
@@ -2279,12 +2280,12 @@ message SessionCompleted {
   // How many are neither: 0.
   int64 missing = 8;
 
-  // The stable ids of the subject and the session named, beside their
+  // The stable ids of the patient and the study named, beside their
   // labels: kept by every relabel and move, so a platform follows the data
   // by them. Empty when the catalog held none when the event was written.
-  string subject_id = 9;
-  // The session's stable id.
-  string session_id = 10;
+  string patient_id = 9;
+  // The study's stable id.
+  string study_id = 10;
 }
 
 // WatchKeepAlive opens every stream, and is sent again when no event has

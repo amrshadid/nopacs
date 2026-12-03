@@ -10,11 +10,11 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// deletedStream reads a scan unit's whole list of deleted instances after
+// deletedStream reads a series unit's whole list of deleted instances after
 // the cursor given, a page of limit at a time.
-func (e *cenv) deletedStream(w tenant.Work, after string, limit int) []tenant.ScanInstance {
+func (e *cenv) deletedStream(w tenant.Work, after string, limit int) []tenant.SeriesInstance {
 	e.Helper()
-	var out []tenant.ScanInstance
+	var out []tenant.SeriesInstance
 	for range 1000 {
 		page, err := e.p.DeletedJobInstances(e.ctx, w.Fence(), after, limit)
 		e.ok("DeletedJobInstances", err)
@@ -28,10 +28,10 @@ func (e *cenv) deletedStream(w tenant.Work, after string, limit int) []tenant.Sc
 	return nil
 }
 
-// testJobMeetsDeletes guards a send job whose scans a delete reached
+// testJobMeetsDeletes guards a send job whose series a delete reached
 // after the job listed them, before their units started: one instance of
-// one scan deleted, and another scan deleted whole. Both units start
-// (the scan hidden whole is still its unit's, with its labels as they
+// one series deleted, and another series deleted whole. Both units start
+// (the series hidden whole is still its unit's, with its labels as they
 // were, rather than refused as no job's on every attempt); each unit's
 // stream shows what is held, and DeletedJobInstances lists, in their
 // order and over more than one page, the instances the delete hid that
@@ -44,25 +44,25 @@ func (e *cenv) deletedStream(w tenant.Work, after string, limit int) []tenant.Sc
 func testJobMeetsDeletes(e *cenv) {
 	e.createReceiver("recv", "store", 11112)
 	e.createSender("peer")
-	a := e.archive("recv", 1, 2, 3, 0, at(0), "ses-1")
+	a := e.archive("recv", 1, 2, 3, 0, at(0), "stu-1")
 	e.finish(a)
-	partly, whole := "scan-"+uidOf(2, 100), "scan-"+uidOf(2, 101)
+	partly, whole := "ser-"+uidOf(2, 100), "ser-"+uidOf(2, 101)
 	gone := a.files[1]
-	held, _, err := e.p.ScanInstances(e.ctx, uidOf(2, 101), master.Page{Limit: 1})
-	e.ok("ScanInstances", err)
+	held, _, err := e.p.SeriesInstances(e.ctx, uidOf(2, 101), master.Page{Limit: 1})
+	e.ok("SeriesInstances", err)
 	if len(held) != 1 {
-		e.Fatal("the scan to be deleted whole holds no instance")
+		e.Fatal("the series to be deleted whole holds no instance")
 	}
 	heldAt := held[0].Held
-	e.createJob("j1", "peer", tenant.JobTarget{SubjectLabel: "sub-01", SessionLabel: "ses-1"}, at(400))
+	e.createJob("j1", "peer", tenant.JobTarget{PatientLabel: "pat-01", StudyLabel: "stu-1"}, at(400))
 	e.list("peer", at(401))
-	// An instance of the whole scan's series archived after the job was
+	// An instance of the whole series' Series Instance UID archived after the job was
 	// made: in neither its stream nor its deleted list.
-	late := e.archive("recv", 1, 2, 1, 50, at(450), "ses-1")
+	late := e.archive("recv", 1, 2, 1, 50, at(450), "stu-1")
 	e.finish(late)
-	one := e.prepareDelete(tenant.CorrectionTarget{Subject: "sub-01", Session: "ses-1", Scan: partly, Instance: gone.SOPInstanceUID}, 500)
+	one := e.prepareDelete(tenant.CorrectionTarget{Patient: "pat-01", Study: "stu-1", Series: partly, Instance: gone.SOPInstanceUID}, 500)
 	e.commit(one.ID, 502, nil)
-	all := e.prepareDelete(tenant.CorrectionTarget{Subject: "sub-01", Session: "ses-1", Scan: whole}, 510)
+	all := e.prepareDelete(tenant.CorrectionTarget{Patient: "pat-01", Study: "stu-1", Series: whole}, 510)
 	e.commit(all.ID, 512, nil)
 
 	var j tenant.Job
@@ -70,16 +70,16 @@ func testJobMeetsDeletes(e *cenv) {
 	for range 2 {
 		w := e.claim("peer", "sender", at(600))
 		u, err := e.p.StartJobUnit(e.ctx, w.Fence(), at(600))
-		e.ok("StartJobUnit of a scan a delete reached", err)
-		if u.Listing || u.Scan.Path.Subject != "sub-01" || u.Scan.Path.Session != "ses-1" || u.Scan.Storage != "store" {
-			e.Fatalf("a scan's unit started as %+v, want the scan's labels and storage", u)
+		e.ok("StartJobUnit of a series a delete reached", err)
+		if u.Listing || u.Series.Path.Patient != "pat-01" || u.Series.Path.Study != "stu-1" || u.Series.Storage != "store" {
+			e.Fatalf("a series' unit started as %+v, want the series' labels and storage", u)
 		}
-		started[u.Scan.Path.Scan] = true
-		live := e.instances(w, u.Scan.Cursor)
-		deleted := e.deletedStream(w, u.Scan.Cursor, 2)
+		started[u.Series.Path.Series] = true
+		live := e.instances(w, u.Series.Cursor)
+		deleted := e.deletedStream(w, u.Series.Cursor, 2)
 		var wantLive, wantGone []string
 		var files []tenant.ReceivedFile
-		switch u.Scan.Path.Scan {
+		switch u.Series.Path.Series {
 		case partly:
 			files = a.files[0:3]
 			wantLive, wantGone = []string{a.files[0].SOPInstanceUID, a.files[2].SOPInstanceUID}, []string{gone.SOPInstanceUID}
@@ -87,26 +87,26 @@ func testJobMeetsDeletes(e *cenv) {
 			files = a.files[3:6]
 			wantGone = []string{a.files[3].SOPInstanceUID, a.files[4].SOPInstanceUID, a.files[5].SOPInstanceUID}
 		default:
-			e.Fatalf("a unit of scan %q, want one of the job's two", u.Scan.Path.Scan)
+			e.Fatalf("a unit of series %q, want one of the job's two", u.Series.Path.Series)
 		}
 		if got := uidsOf(live); !slices.Equal(got, wantLive) {
-			e.Errorf("%s: the stream shows %v, want %v", u.Scan.Path.Scan, got, wantLive)
+			e.Errorf("%s: the stream shows %v, want %v", u.Series.Path.Series, got, wantLive)
 		}
 		if got := uidsOf(deleted); !slices.Equal(got, wantGone) {
-			e.Errorf("%s: the deleted instances listed are %v, want %v", u.Scan.Path.Scan, got, wantGone)
+			e.Errorf("%s: the deleted instances listed are %v, want %v", u.Series.Path.Series, got, wantGone)
 		}
 		for _, d := range deleted {
 			i := slices.IndexFunc(files, func(f tenant.ReceivedFile) bool { return f.SOPInstanceUID == d.SOPInstanceUID })
 			if i < 0 || d.Size != files[i].Size || d.ReceptionID != a.r.ID || !d.Held.Equal(heldAt) {
-				e.Errorf("%s: deleted instance %+v, want its size, its reception %s and its held time %v", u.Scan.Path.Scan, d,
+				e.Errorf("%s: deleted instance %+v, want its size, its reception %s and its held time %v", u.Series.Path.Series, d,
 					a.r.ID, heldAt)
 			}
 		}
 		// The unit answers in the stream's order: what is held sent, what
 		// was deleted refused as deleted in the archive.
 		merged := append(slices.Clone(live), deleted...)
-		slices.SortFunc(merged, func(x, y tenant.ScanInstance) int { return strings.Compare(x.SOPInstanceUID, y.SOPInstanceUID) })
-		p := progress(w, u.Scan.Cursor, merged, 0, func(_ int, in tenant.ScanInstance) tenant.JobFailureCode {
+		slices.SortFunc(merged, func(x, y tenant.SeriesInstance) int { return strings.Compare(x.SOPInstanceUID, y.SOPInstanceUID) })
+		p := progress(w, u.Series.Cursor, merged, 0, func(_ int, in tenant.SeriesInstance) tenant.JobFailureCode {
 			if slices.Contains(wantGone, in.SOPInstanceUID) {
 				return tenant.FailureDeletedInArchive
 			}
@@ -114,19 +114,19 @@ func testJobMeetsDeletes(e *cenv) {
 		}, at(601))
 		_, err = e.p.RecordJobProgress(e.ctx, p)
 		e.ok("RecordJobProgress", err)
-		j, err = e.p.EndJobScan(e.ctx, tenant.JobProgress{Fence: w.Fence(), From: p.To, To: p.To,
+		j, err = e.p.EndJobSeries(e.ctx, tenant.JobProgress{Fence: w.Fence(), From: p.To, To: p.To,
 			FailuresKept: tenant.DefaultFailuresKept, Now: at(602)})
-		e.ok("EndJobScan", err)
+		e.ok("EndJobSeries", err)
 		_, err = e.p.DeletedJobInstances(e.ctx, w.Fence(), "", 0)
 		e.wantKind("DeletedJobInstances of a page of none", err, fault.Invalid)
 		_, err = e.p.DeletedJobInstances(e.ctx, w.Fence(), "", tenant.MaxJobInstancePage+1)
 		e.wantKind("DeletedJobInstances of a page past the most", err, fault.Invalid)
 	}
 	if !started[partly] || !started[whole] {
-		e.Fatalf("units of %v started, want both scans'", started)
+		e.Fatalf("units of %v started, want both series'", started)
 	}
 	if _, err := e.p.ClaimWork(e.ctx, tenant.SendKind("peer"), "sender", at(700), time.Minute); fault.KindOf(err) != fault.NotFound {
-		e.Fatalf("a unit is still due after both ended (%v): a unit of a scan deleted whole is tried again", err)
+		e.Fatalf("a unit is still due after both ended (%v): a unit of a series deleted whole is tried again", err)
 	}
 	e.wantCounts("a job over deleted instances", j, 6, 2, 0, 4, 2, 2, true)
 	if j.State != tenant.JobPartial || j.Counts.InstancesRemaining() != 0 {

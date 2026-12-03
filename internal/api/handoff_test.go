@@ -264,7 +264,7 @@ func testExportTenant(t *testing.T) {
 			return call(c.storages.ListStorages, &v1.ListStoragesRequest{Tenant: "lab1"})
 		}},
 		{name: "a catalog read of the moved tenant", as: f.lab1Reader, call: func(c clients) outcome {
-			return call(c.catalog.ListSubjects, &v1.ListSubjectsRequest{Tenant: "lab1"})
+			return call(c.catalog.ListPatients, &v1.ListPatientsRequest{Tenant: "lab1"})
 		}},
 	})
 }

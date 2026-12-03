@@ -39,8 +39,8 @@ const (
 	// sent twice, after a restart or to two receivers of the tenant, maps
 	// to the same UIDs, and two tenants never share one.
 	SecretUID SecretName = "uid"
-	// SecretDate is the key of a subject's date shift: the number of days
-	// is derived from HMAC-SHA-256 of the subject's identifier under it.
+	// SecretDate is the key of a patient's date shift: the number of days
+	// is derived from HMAC-SHA-256 of the patient's identifier under it.
 	// Kept apart from the others, so it can be destroyed alone when a
 	// data set is closed.
 	SecretDate SecretName = "date"
@@ -119,7 +119,7 @@ type Release struct {
 	// the tenant's, and the one an earlier release into the same reception
 	// named, if any (a precondition failure otherwise). It is kept with the
 	// record (QuarantinedFile.ReleaseStorage), so a file that joins no
-	// reception keeps it when it lands again. A session that already has
+	// reception keeps it when it lands again. A study that already has
 	// files on a storage keeps them there.
 	Storage string
 	// Profile, when not zero, is the profile version the reception the
@@ -231,25 +231,25 @@ type GaveUpWork struct {
 	ReceptionFailed bool
 }
 
-// ScanContents lists what a scan of the catalog holds.
-type ScanContents interface {
-	// ScanInstances returns a page of the instances held in the scan of
+// SeriesContents lists what a series of the catalog holds.
+type SeriesContents interface {
+	// SeriesInstances returns a page of the instances held in the series of
 	// the series, in order of SOP Instance UID, whichever reception
-	// confirmed each: the catalog's own list of the scan, from which a
+	// confirmed each: the catalog's own list of the series, from which a
 	// manifest is written and against which a reception checks that no
 	// instance is missing from it. A claim not confirmed is never listed.
-	// A series with no scan has none, and its list is empty. The cursor is
+	// A series with no series has none, and its list is empty. The cursor is
 	// bound to the series and the tenant.
-	ScanInstances(ctx context.Context, seriesUID string, page master.Page) ([]ScanInstance, string, error)
+	SeriesInstances(ctx context.Context, seriesUID string, page master.Page) ([]SeriesInstance, string, error)
 }
 
-// ScanInstance is one instance a scan holds, as the catalog keeps it.
-type ScanInstance struct {
+// SeriesInstance is one instance a series holds, as the catalog keeps it.
+type SeriesInstance struct {
 	// SOPInstanceUID names the instance.
 	SOPInstanceUID string
 	// ReceptionID is the reception that confirmed it.
 	ReceptionID string
-	// Storage is the storage its file is on, its session's.
+	// Storage is the storage its file is on, its study's.
 	Storage string
 	// Key, Offset and Length are where it is on the storage.
 	Key            string
@@ -263,69 +263,69 @@ type ScanInstance struct {
 	Held time.Time
 	// Profile is the profile version that de-identified it; the zero ref
 	// for one archived as received. Answered by a job's stream
-	// (JobWork.JobScanInstances) and the catalog's reads of instances
-	// (InstanceReads); zero in the pipeline's own ScanInstances.
+	// (JobWork.JobSeriesInstances) and the catalog's reads of instances
+	// (InstanceReads); zero in the pipeline's own SeriesInstances.
 	Profile ProfileRef
 	// PixelRiskAccepted says its image was at risk of burned-in text and a
 	// pixel rule accepted it as it is (SendRefusal). Answered where Profile
-	// is; false in the pipeline's own ScanInstances.
+	// is; false in the pipeline's own SeriesInstances.
 	PixelRiskAccepted bool
 	// Damaged says a scrub found the instance's bytes missing or not what
 	// was archived and marked it (Scrubbing): a reader answers data loss
 	// before it reads a byte. Answered by the catalog's reads of instances
-	// and a job's stream; false in the pipeline's own ScanInstances, which
+	// and a job's stream; false in the pipeline's own SeriesInstances, which
 	// writes manifests from the catalog's rows.
 	Damaged bool
 }
 
-// ScanValueFill gives the catalog the header values a scan was archived
+// SeriesValueFill gives the catalog the header values a series was archived
 // without.
-type ScanValueFill interface {
-	// FillScanValues gives the scan of the series, and its session, the
+type SeriesValueFill interface {
+	// FillSeriesValues gives the series of the Series Instance UID, and its study, the
 	// values of v they hold empty, by the rule a commit follows
-	// (ScanValues): a value held is never changed, so a call with values a
+	// (SeriesValues): a value held is never changed, so a call with values a
 	// row has already, or with none, changes nothing. A modality given to
-	// the scan is added to its session's modalities. No total and no
-	// update time moves: no instance is added. It is for a scan archived
+	// the series is added to its study's modalities. No total and no
+	// update time moves: no instance is added. It is for a series archived
 	// before the catalog kept these values, whose files still say them. A
-	// series with no scan is NotFound; v must pass ScanValues.Validate
+	// series with no series is NotFound; v must pass SeriesValues.Validate
 	// (Invalid otherwise).
-	FillScanValues(ctx context.Context, seriesUID string, v ScanValues) error
+	FillSeriesValues(ctx context.Context, seriesUID string, v SeriesValues) error
 }
 
-// SidecarRewrites records a scan's metadata file rewritten without a new
+// SidecarRewrites records a series' metadata file rewritten without a new
 // manifest: the pass that gives metadata files written before frame tables
 // their tables rewrites each such file whole, and nothing else tells the
 // catalog or the replicas.
 type SidecarRewrites interface {
-	// RecordSidecarRewritten records that the metadata file of the scan of
+	// RecordSidecarRewritten records that the metadata file of the series of
 	// the series, on the storage named, was rewritten as bytes of digest
-	// sidecar while its manifest was the scan's manifest digest now: the
-	// digest is kept with the scan (CatalogScan.SidecarSHA256), and every
-	// replica of the storage that holds a row of the scan is queued to copy
-	// it again, counted as a change of the scan, so a copy claimed before
+	// sidecar while its manifest was the series' manifest digest now: the
+	// digest is kept with the series (CatalogSeries.SidecarSHA256), and every
+	// replica of the storage that holds a row of the series is queued to copy
+	// it again, counted as a change of the series, so a copy claimed before
 	// does not end in step with the old file. It answers whether it
-	// recorded: a series the catalog does not hold, a scan now on another
+	// recorded: a series the catalog does not hold, a series now on another
 	// storage, or one with no manifest digest records nothing, and so does
-	// a scan an instance delete's purge is rewriting (its purge puts its own
-	// file next), and a scan a replace or relabel prepared touches (its
+	// a series an instance delete's purge is rewriting (its purge puts its own
+	// file next), and a series a replace or relabel prepared touches (its
 	// publish keeps the digest of the file it wrote).
 	RecordSidecarRewritten(ctx context.Context, seriesUID, storage string, sidecar SHA256, now time.Time) (bool, error)
-	// ForgetSidecar drops the digest kept of the metadata file of the scan
+	// ForgetSidecar drops the digest kept of the metadata file of the series
 	// of the series while it is on the storage named, and answers whether
 	// there was one: what a writer calls before it puts a new file whose
 	// digest it records after, so a record that fails leaves the file
 	// unchecked rather than checked against the file it replaced. While a
-	// replace or relabel prepared touches the scan it is refused
+	// replace or relabel prepared touches the series it is refused
 	// (Unavailable) and the writer puts nothing: the correction's publish
 	// keeps the digest of the file it wrote, which a file put between its
 	// write and its publish would no longer be.
 	ForgetSidecar(ctx context.Context, seriesUID, storage string) (bool, error)
 }
 
-// ValidateFillScanValues returns an Invalid error unless a FillScanValues
+// ValidateFillSeriesValues returns an Invalid error unless a FillSeriesValues
 // call is well formed.
-func ValidateFillScanValues(seriesUID string, v ScanValues) error {
+func ValidateFillSeriesValues(seriesUID string, v SeriesValues) error {
 	if err := ValidateSeriesUID(seriesUID); err != nil {
 		return err
 	}
@@ -344,10 +344,10 @@ type PipelineParts interface {
 	QuarantineReleases
 	WorkClaims
 	WorkReclaim
-	ScanContents
+	SeriesContents
 	CatalogReads
 	Searching
-	ScanValueFill
+	SeriesValueFill
 	SidecarRewrites
 	Sending
 	Routing

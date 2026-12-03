@@ -19,7 +19,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// outcome is how one scan's copy ended.
+// outcome is how one series' copy ended.
 type outcome int
 
 const (
@@ -35,7 +35,7 @@ const (
 	failed
 )
 
-// object is one object of a scan's manifest to copy: its key, its size,
+// object is one object of a series' manifest to copy: its key, its size,
 // and the manifest's lines of the files it holds.
 type object struct {
 	key  string
@@ -54,19 +54,19 @@ type object struct {
 // damage is recorded under.
 func (o object) uid() string { return o.lines[0].SOPInstanceUID }
 
-// copyScan copies one claimed scan to its replica and ends or fails its
+// copySeries copies one claimed series to its replica and ends or fails its
 // row, and returns how it ended and the bytes it put.
 // The copy runs under a context of its own, which a lease that ends
 // cancels with its failure as the cause; that cause, not the bare
 // cancellation the copy's steps saw, is how the copy ended.
 //
 // A copy that did not end (a change published under it, its lease lost, or
-// its scan gone) removes, before its row is written, what it put that the
+// its series gone) removes, before its row is written, what it put that the
 // catalog no longer names (sweep).
-func (w *Worker) copyScan(ctx context.Context, c tenant.ReplicaClaim, claimed time.Time, stores *storeSet) (outcome, int64) {
+func (w *Worker) copySeries(ctx context.Context, c tenant.ReplicaClaim, claimed time.Time, stores *storeSet) (outcome, int64) {
 	sctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
-	sc := &scanCopy{w: w, c: c, lease: &lease{w: w, fence: c.Fence, ctx: sctx, cancel: cancel, last: claimed}}
+	sc := &seriesCopy{w: w, c: c, lease: &lease{w: w, fence: c.Fence, ctx: sctx, cancel: cancel, last: claimed}}
 	stop := sc.lease.hold()
 	err := sc.run(sctx, stores)
 	stop()
@@ -76,8 +76,8 @@ func (w *Worker) copyScan(ctx context.Context, c tenant.ReplicaClaim, claimed ti
 	return sc.finish(ctx, err), sc.bytes.load()
 }
 
-// scanCopy is one scan's copy at work.
-type scanCopy struct {
+// seriesCopy is one series' copy at work.
+type seriesCopy struct {
 	w       *Worker
 	c       tenant.ReplicaClaim
 	lease   *lease
@@ -85,7 +85,7 @@ type scanCopy struct {
 	replica blob.Store
 	bytes   counter
 	// verified is, by key, the lines of the replica's own manifest of the
-	// scan when the replica's row holds that manifest as verified; nil
+	// series when the replica's row holds that manifest as verified; nil
 	// when nothing on the replica is vouched for (verifiedOnReplica).
 	verified map[string][]manifest.File
 	// mu guards putKeys.
@@ -96,10 +96,10 @@ type scanCopy struct {
 	putKeys []string
 }
 
-// run copies the scan: its objects, then its sidecar, then its manifest.
+// run copies the series: its objects, then its sidecar, then its manifest.
 // A nil error means every object the manifest names is on the replica,
 // verified, and the manifest last.
-func (s *scanCopy) run(ctx context.Context, stores *storeSet) error {
+func (s *seriesCopy) run(ctx context.Context, stores *storeSet) error {
 	var err error
 	if s.primary, err = stores.get(ctx, s.c.Primary); err != nil {
 		return onPrimary(err, "the primary storage could not be opened")
@@ -108,7 +108,7 @@ func (s *scanCopy) run(ctx context.Context, stores *storeSet) error {
 		return onReplica(err, "the replica storage could not be opened")
 	}
 	if s.c.ManifestSHA256.IsZero() {
-		return &copyError{fault: tenant.FaultWrongAnswer, reason: "the catalog holds no manifest digest for the scan, so no copy can be verified"}
+		return &copyError{fault: tenant.FaultWrongAnswer, reason: "the catalog holds no manifest digest for the series, so no copy can be verified"}
 	}
 	data, err := s.readManifest(ctx)
 	if err != nil {
@@ -116,7 +116,7 @@ func (s *scanCopy) run(ctx context.Context, stores *storeSet) error {
 	}
 	m, err := manifest.Decode(bytes.NewReader(data))
 	if err != nil {
-		return &copyError{fault: tenant.FaultWrongAnswer, reason: "the primary's manifest of the scan does not decode", err: err}
+		return &copyError{fault: tenant.FaultWrongAnswer, reason: "the primary's manifest of the series does not decode", err: err}
 	}
 	held, err := s.held(ctx)
 	if err != nil {
@@ -133,7 +133,7 @@ func (s *scanCopy) run(ctx context.Context, stores *storeSet) error {
 		return err
 	}
 	if len(s.c.Purging) > 0 {
-		// A purge of the scan is unfinished: the manifest claimed and its
+		// A purge of the series is unfinished: the manifest claimed and its
 		// sidecar still name what it removes, and put on the replica after
 		// the purge rewrote them there they would name the deleted
 		// instance again. The new objects are copied; the database keeps
@@ -147,32 +147,32 @@ func (s *scanCopy) run(ctx context.Context, stores *storeSet) error {
 	return s.putManifest(ctx, data)
 }
 
-// readManifest reads the primary's manifest of the scan whole and returns
+// readManifest reads the primary's manifest of the series whole and returns
 // it when its SHA-256 is the claim's digest. Another manifest is a change
 // in flight (a reception writes its next manifest before it commits) or a
 // damaged primary: either way nothing it names is copied.
-func (s *scanCopy) readManifest(ctx context.Context) ([]byte, error) {
+func (s *seriesCopy) readManifest(ctx context.Context) ([]byte, error) {
 	key, err := layout.ManifestKey(s.c.Path)
 	if err != nil {
-		return nil, fault.Wrap(fault.Internal, err, "the scan's labels make no key")
+		return nil, fault.Wrap(fault.Internal, err, "the series' labels make no key")
 	}
 	body, err := s.primary.Read(ctx, key, 0, -1)
 	if err != nil {
-		return nil, onPrimary(err, "the primary's manifest of the scan could not be read")
+		return nil, onPrimary(err, "the primary's manifest of the series could not be read")
 	}
 	defer func() { _ = body.Close() }() // only read from; nothing to lose
 	data, err := io.ReadAll(io.LimitReader(body, int64(manifest.MaxBytes)+1))
 	if err != nil {
-		return nil, onPrimary(err, "the primary's manifest of the scan could not be read")
+		return nil, onPrimary(err, "the primary's manifest of the series could not be read")
 	}
 	if tenant.SHA256(sha256.Sum256(data)) != s.c.ManifestSHA256 {
-		return nil, changed("the primary's manifest is not the one claimed: the scan changed, or the primary's manifest is damaged")
+		return nil, changed("the primary's manifest is not the one claimed: the series changed, or the primary's manifest is damaged")
 	}
 	return data, nil
 }
 
 // verifiedOnReplica returns, by key, the lines of the replica's own
-// manifest of the scan, when the replica's row holds that manifest's
+// manifest of the series, when the replica's row holds that manifest's
 // SHA-256 as the digest last verified: a copy puts the manifest last, only
 // once every object it names was put and verified, so each line vouches
 // for its object as long as the object keeps the line's size. It returns
@@ -181,7 +181,7 @@ func (s *scanCopy) readManifest(ctx context.Context) ([]byte, error) {
 // claim names the replica's manifest or sidecar damaged, and when the
 // replica's manifest is missing, cannot be read at once, does not decode,
 // or is another than the row's.
-func (s *scanCopy) verifiedOnReplica(ctx context.Context) (map[string][]manifest.File, error) {
+func (s *seriesCopy) verifiedOnReplica(ctx context.Context) (map[string][]manifest.File, error) {
 	if s.c.Backfill || s.c.RecopyAll {
 		return nil, nil
 	}
@@ -191,7 +191,7 @@ func (s *scanCopy) verifiedOnReplica(ctx context.Context) (map[string][]manifest
 		}
 	}
 	cctx, cancel := context.WithTimeout(ctx, opTimeout)
-	row, err := s.w.cfg.Queue.ReplicaScan(cctx, s.c.Fence.Replica, s.c.Fence.SeriesUID)
+	row, err := s.w.cfg.Queue.ReplicaSeries(cctx, s.c.Fence.Replica, s.c.Fence.SeriesUID)
 	cancel()
 	if err != nil {
 		return nil, &databaseError{err: err}
@@ -201,19 +201,19 @@ func (s *scanCopy) verifiedOnReplica(ctx context.Context) (map[string][]manifest
 	}
 	key, err := layout.ManifestKey(s.c.Path)
 	if err != nil {
-		return nil, fault.Wrap(fault.Internal, err, "the scan's labels make no key")
+		return nil, fault.Wrap(fault.Internal, err, "the series' labels make no key")
 	}
 	body, err := s.replica.Read(ctx, key, 0, -1)
 	switch {
 	case fault.KindOf(err) == fault.NotFound, errors.Is(err, blob.ErrNotOnline):
 		return nil, nil
 	case err != nil:
-		return nil, onReplica(err, "the replica's manifest of the scan could not be read")
+		return nil, onReplica(err, "the replica's manifest of the series could not be read")
 	}
 	defer func() { _ = body.Close() }() // only read from; nothing to lose
 	data, err := io.ReadAll(io.LimitReader(body, int64(manifest.MaxBytes)+1))
 	if err != nil {
-		return nil, onReplica(err, "the replica's manifest of the scan could not be read")
+		return nil, onReplica(err, "the replica's manifest of the series could not be read")
 	}
 	if tenant.SHA256(sha256.Sum256(data)) != row.ManifestSHA256 {
 		return nil, nil
@@ -229,17 +229,17 @@ func (s *scanCopy) verifiedOnReplica(ctx context.Context) (map[string][]manifest
 	return out, nil
 }
 
-// held returns the instances the catalog holds in the scan now, by SOP
-// Instance UID. A scan the catalog no longer holds is errScanGone.
-func (s *scanCopy) held(ctx context.Context) (map[string]tenant.ScanInstance, error) {
-	out := map[string]tenant.ScanInstance{}
+// held returns the instances the catalog holds in the series now, by SOP
+// Instance UID. A series the catalog no longer holds is errSeriesGone.
+func (s *seriesCopy) held(ctx context.Context) (map[string]tenant.SeriesInstance, error) {
+	out := map[string]tenant.SeriesInstance{}
 	page := master.Page{Limit: master.MaxPageLimit}
 	for range manifest.MaxFiles/master.MaxPageLimit + 2 {
 		cctx, cancel := context.WithTimeout(ctx, opTimeout)
 		rows, next, err := s.w.cfg.Catalog.ListHeldInstances(cctx, s.c.Path, page)
 		cancel()
 		if fault.KindOf(err) == fault.NotFound {
-			return nil, errScanGone
+			return nil, errSeriesGone
 		}
 		if err != nil {
 			return nil, &databaseError{err: err}
@@ -252,7 +252,7 @@ func (s *scanCopy) held(ctx context.Context) (map[string]tenant.ScanInstance, er
 		}
 		page.Cursor = next
 	}
-	return nil, fault.New(fault.Internal, "replicate: the catalog's instances of a scan did not end")
+	return nil, fault.New(fault.Internal, "replicate: the catalog's instances of a series did not end")
 }
 
 // databaseError is a read or a write of the tenant's database (a renewal
@@ -268,9 +268,9 @@ func (e *databaseError) Error() string {
 
 func (e *databaseError) Unwrap() error { return e.err }
 
-// errScanGone is a claimed scan the catalog no longer holds: its row is
+// errSeriesGone is a claimed series the catalog no longer holds: its row is
 // ended, and the database drops it.
-var errScanGone = errors.New("the catalog no longer holds the scan")
+var errSeriesGone = errors.New("the catalog no longer holds the series")
 
 // plan returns the objects of m to copy: every object it names, an
 // instance a delete hid among them. A replica is a faithful copy of its
@@ -282,14 +282,14 @@ var errScanGone = errors.New("the catalog no longer holds the scan")
 // committed digest), and each object's put checked against its manifest
 // lines' sizes and SHA-256. A line of an instance the catalog holds must
 // also agree with the catalog's row of it: one that does not is a change
-// of the scan published since the manifest was read, and fails the plan as
-// a change, so the scan is tried again soon.
+// of the series published since the manifest was read, and fails the plan as
+// a change, so the series is tried again soon.
 //
 // An object whose every file is an instance a purging correction hides
 // (the claim's Purging) is not copied: the purge removes it from every
 // copy it took when it began, so one put now would outlive the purge, and
-// the purge then writes the scan's manifest again without it.
-func plan(m manifest.Manifest, held map[string]tenant.ScanInstance, c tenant.ReplicaClaim) ([]object, error) {
+// the purge then writes the series' manifest again without it.
+func plan(m manifest.Manifest, held map[string]tenant.SeriesInstance, c tenant.ReplicaClaim) ([]object, error) {
 	damaged := make(map[string]bool, len(c.Damaged))
 	for _, d := range c.Damaged {
 		damaged[d.SOPInstanceUID] = true
@@ -346,7 +346,7 @@ func plan(m manifest.Manifest, held map[string]tenant.ScanInstance, c tenant.Rep
 // copyObjects copies the objects, each under one of the replica's copy
 // slots, and returns the first failure; a failure stops the copies not yet
 // started.
-func (s *scanCopy) copyObjects(ctx context.Context, objects []object) error {
+func (s *seriesCopy) copyObjects(ctx context.Context, objects []object) error {
 	cctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var wg sync.WaitGroup
@@ -386,7 +386,7 @@ func (s *scanCopy) copyObjects(ctx context.Context, objects []object) error {
 	return first
 }
 
-// copySidecar copies the scan's sidecar of headers. When the catalog keeps
+// copySidecar copies the series' sidecar of headers. When the catalog keeps
 // its digest (the claim's SidecarSHA256, written in the commit that wrote
 // the claimed manifest), the sidecar is put with blob.PutConfirmed against
 // that digest, its size from the primary's Stat: bytes of another sidecar
@@ -394,7 +394,7 @@ func (s *scanCopy) copyObjects(ctx context.Context, objects []object) error {
 // refused, and the copy fails as a change, so the replica never holds a
 // sidecar the catalog does not name beside the manifest it does.
 //
-// A scan whose digest the catalog does not keep (archived before it was
+// A series whose digest the catalog does not keep (archived before it was
 // kept, or changed since by a writer that did not tell it) is copied as it
 // always was: the sidecar is read once to learn its size and SHA-256, then
 // put with blob.PutConfirmed against them, so a sidecar rewritten between
@@ -404,12 +404,12 @@ func (s *scanCopy) copyObjects(ctx context.Context, objects []object) error {
 // primary's manifest is read again and its sidecar measured again, and the
 // copy goes on only when the manifest is still the claim's and the sidecar
 // still the bytes put. Otherwise a reception not yet committed is in
-// flight, and the copy fails as a change. A scan archived before sidecars
+// flight, and the copy fails as a change. A series archived before sidecars
 // has none, and none is copied.
-func (s *scanCopy) copySidecar(ctx context.Context) error {
+func (s *seriesCopy) copySidecar(ctx context.Context) error {
 	key, err := layout.MetadataKey(s.c.Path)
 	if err != nil {
-		return fault.Wrap(fault.Internal, err, "the scan's labels make no key")
+		return fault.Wrap(fault.Internal, err, "the series' labels make no key")
 	}
 	if !s.c.SidecarSHA256.IsZero() {
 		return s.copyKnownSidecar(ctx, key)
@@ -419,7 +419,7 @@ func (s *scanCopy) copySidecar(ctx context.Context) error {
 		return nil
 	}
 	if err != nil {
-		return onPrimary(err, "the primary's sidecar of the scan could not be read")
+		return onPrimary(err, "the primary's sidecar of the series could not be read")
 	}
 	release, err := s.w.slot(ctx, s.c.Fence.Replica)
 	if err != nil {
@@ -437,7 +437,7 @@ func (s *scanCopy) copySidecar(ctx context.Context) error {
 	case fault.KindOf(err) == fault.NotFound:
 		return changed("the primary's sidecar went while it was copied")
 	case err != nil:
-		return onPrimary(err, "the primary's sidecar of the scan could not be read")
+		return onPrimary(err, "the primary's sidecar of the series could not be read")
 	case again != size || againSum != sum:
 		return changed("the primary's sidecar changed while it was copied")
 	}
@@ -446,13 +446,13 @@ func (s *scanCopy) copySidecar(ctx context.Context) error {
 
 // copyKnownSidecar puts the primary's sidecar at key on the replica against
 // the catalog's digest of it (copySidecar).
-func (s *scanCopy) copyKnownSidecar(ctx context.Context, key string) error {
+func (s *seriesCopy) copyKnownSidecar(ctx context.Context, key string) error {
 	info, err := s.primary.Stat(ctx, key)
 	switch {
 	case fault.KindOf(err) == fault.NotFound:
 		return changed("the primary's sidecar is not there though the catalog keeps its digest")
 	case err != nil:
-		return onPrimary(err, "the primary's sidecar of the scan could not be read")
+		return onPrimary(err, "the primary's sidecar of the series could not be read")
 	}
 	release, err := s.w.slot(ctx, s.c.Fence.Replica)
 	if err != nil {
@@ -465,13 +465,13 @@ func (s *scanCopy) copyKnownSidecar(ctx context.Context, key string) error {
 
 // putManifest puts the manifest's bytes, read and checked against the
 // claim's digest, on the replica, last.
-func (s *scanCopy) putManifest(ctx context.Context, data []byte) error {
+func (s *seriesCopy) putManifest(ctx context.Context, data []byte) error {
 	if err := s.lease.keep(ctx); err != nil {
 		return err
 	}
 	key, err := layout.ManifestKey(s.c.Path)
 	if err != nil {
-		return fault.Wrap(fault.Internal, err, "the scan's labels make no key")
+		return fault.Wrap(fault.Internal, err, "the series' labels make no key")
 	}
 	release, err := s.w.slot(ctx, s.c.Fence.Replica)
 	if err != nil {
@@ -484,34 +484,34 @@ func (s *scanCopy) putManifest(ctx context.Context, data []byte) error {
 
 // finish writes the row's end or failure for err and returns the outcome.
 // A copy that did not end in step (a change published under it, its lease
-// lost, its scan gone) first removes what it put that the catalog no
+// lost, its series gone) first removes what it put that the catalog no
 // longer names (sweep).
-func (s *scanCopy) finish(ctx context.Context, err error) outcome {
+func (s *seriesCopy) finish(ctx context.Context, err error) outcome {
 	w, c := s.w, s.c
-	log := w.log.With("replica", c.Fence.Replica, "scan", scanPath(c.Path))
+	log := w.log.With("replica", c.Fence.Replica, "series", seriesPath(c.Path))
 	if sweeps(err) {
 		s.sweep(ctx)
 	}
 	switch {
 	case errors.Is(err, tenant.ErrLeaseLost):
-		log.Info("replicas: the lease of a scan was lost while it copied; another worker has it, and this copy stops")
+		log.Info("replicas: the lease of a series was lost while it copied; another worker has it, and this copy stops")
 		return stopped
 	case ctx.Err() != nil:
-		log.Info("replicas: the worker stopped while a scan copied; its lease runs out and the next claim copies it")
+		log.Info("replicas: the worker stopped while a series copied; its lease runs out and the next claim copies it")
 		return stopped
 	case errors.As(err, new(*databaseError)):
-		log.Warn("replicas: the catalog could not be read for a scan's copy; its lease runs out and it is copied again",
+		log.Warn("replicas: the catalog could not be read for a series' copy; its lease runs out and it is copied again",
 			"kind", fault.KindOf(err).String())
 		return stopped
-	case err == nil, errors.Is(err, errScanGone):
+	case err == nil, errors.Is(err, errSeriesGone):
 		cctx, cancel := context.WithTimeout(ctx, opTimeout)
 		defer cancel()
-		state, eerr := w.cfg.Queue.EndReplicaScan(cctx, c.Fence, c.ManifestSHA256, w.cfg.Now())
+		state, eerr := w.cfg.Queue.EndReplicaSeries(cctx, c.Fence, c.ManifestSHA256, w.cfg.Now())
 		if eerr != nil {
 			if !errors.Is(eerr, tenant.ErrLeaseLost) {
-				log.Warn("replicas: a scan's copy could not be recorded; its lease runs out and it is copied again", "kind", fault.KindOf(eerr).String())
+				log.Warn("replicas: a series' copy could not be recorded; its lease runs out and it is copied again", "kind", fault.KindOf(eerr).String())
 			} else if err == nil {
-				// The lease was ended under the copy (its scan deleted, a
+				// The lease was ended under the copy (its series deleted, a
 				// purge begun): what it put may be what the catalog dropped.
 				s.sweep(ctx)
 			}
@@ -523,7 +523,7 @@ func (s *scanCopy) finish(ctx context.Context, err error) outcome {
 		}
 		if err == nil && len(c.Purging) == 0 {
 			// A change was published while the copy ran. A copy that left
-			// out the manifest of a scan whose purge is unfinished ends
+			// out the manifest of a series whose purge is unfinished ends
 			// pending by design, and what it put the catalog names.
 			s.sweep(ctx)
 		}
@@ -538,15 +538,15 @@ func (s *scanCopy) finish(ctx context.Context, err error) outcome {
 	if !ce.changed {
 		retry = w.retryAfter(c.Fence.Replica, now)
 	}
-	log.Warn("replicas: a scan's copy failed; it is tried again", "fault", ce.fault, "reason", ce.reason,
+	log.Warn("replicas: a series' copy failed; it is tried again", "fault", ce.fault, "reason", ce.reason,
 		"kind", fault.KindOf(ce.err).String(), "retry", retry)
 	cctx, cancel := context.WithTimeout(ctx, opTimeout)
 	defer cancel()
-	ferr := w.cfg.Queue.FailReplicaScan(cctx, tenant.ReplicaFailure{Fence: c.Fence, Fault: ce.fault, Reason: clip(ce.reason),
+	ferr := w.cfg.Queue.FailReplicaSeries(cctx, tenant.ReplicaFailure{Fence: c.Fence, Fault: ce.fault, Reason: clip(ce.reason),
 		Retry: retry, Now: now})
 	if ferr != nil {
 		if !errors.Is(ferr, tenant.ErrLeaseLost) {
-			log.Warn("replicas: a scan's failed copy could not be recorded; its lease runs out", "kind", fault.KindOf(ferr).String())
+			log.Warn("replicas: a series' failed copy could not be recorded; its lease runs out", "kind", fault.KindOf(ferr).String())
 		} else if !ce.changed {
 			// The lease was ended under the copy, whose put then failed.
 			s.sweep(ctx)
@@ -564,6 +564,6 @@ func clip(s string) string {
 	return s
 }
 
-// scanPath names a scan in a log line by its labels, which are the
+// seriesPath names a series in a log line by its labels, which are the
 // archive's own after de-identification.
-func scanPath(p label.Path) string { return p.Subject + "/" + p.Session + "/" + p.Scan }
+func seriesPath(p label.Path) string { return p.Patient + "/" + p.Study + "/" + p.Series }

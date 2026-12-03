@@ -18,40 +18,40 @@ import (
 type routed struct {
 	// choice is what is kept with the reception (tenant.ReceptionRoute).
 	choice tenant.ReceptionRoute
-	// storage is the storage a new session goes to.
+	// storage is the storage a new study goes to.
 	storage string
 	// unrouted, when not nil, holds the study: the details of its records.
 	unrouted map[string]string
 }
 
-// RouteSubject returns what a routing condition reads of one file, the
+// RouteInput returns what a routing condition reads of one file, the
 // file's bytes in r, size long, received from caller: its data set as
 // received, its values read within headerLimit, and the AE titles. A file
 // whose header cannot be read is an error; the caller holds such a file
 // for that before any rule.
-func RouteSubject(r io.ReaderAt, size, headerLimit int64, caller tenant.Caller, now time.Time) (query.Subject, error) {
+func RouteInput(r io.ReaderAt, size, headerLimit int64, caller tenant.Caller, now time.Time) (query.Input, error) {
 	h, err := header.ReadWithin(r, size, headerLimit)
 	if err != nil {
-		return query.Subject{}, err
+		return query.Input{}, err
 	}
 	ds, _, little, err := h.Dataset(r)
 	if err != nil {
-		return query.Subject{}, err
+		return query.Input{}, err
 	}
-	return query.Subject{Dataset: ds, BigEndian: !little, Catalog: tenant.RouteCatalog(caller), Now: now}, nil
+	return query.Input{Dataset: ds, BigEndian: !little, Catalog: tenant.RouteCatalog(caller), Now: now}, nil
 }
 
-// routeSubjectOf returns what a routing condition reads of a received file
+// routeInputOf returns what a routing condition reads of a received file
 // in the incoming area.
-func (p *Pipeline) routeSubjectOf(ctx context.Context, f tenant.ReceivedFile) (query.Subject, error) {
+func (p *Pipeline) routeInputOf(ctx context.Context, f tenant.ReceivedFile) (query.Input, error) {
 	file, size, err := p.area.Open(f.Incoming)
 	if err != nil {
-		return query.Subject{}, err
+		return query.Input{}, err
 	}
 	defer func() { _ = file.Close() }()
-	s, err := RouteSubject(file, size, p.headerLimit(ctx), f.Caller, p.now())
+	s, err := RouteInput(file, size, p.headerLimit(ctx), f.Caller, p.now())
 	if err != nil {
-		return query.Subject{}, fault.Wrap(fault.Internal, err, "a recorded file's header cannot be read")
+		return query.Input{}, fault.Wrap(fault.Internal, err, "a recorded file's header cannot be read")
 	}
 	return s, nil
 }
@@ -60,11 +60,11 @@ func (p *Pipeline) routeSubjectOf(ctx context.Context, f tenant.ReceivedFile) (q
 // the naming rule reads them (the first file, by SOP Instance UID, of the
 // first series, by UID, whose bytes are here), whose header can be read:
 // the same file every run, so a run again chooses the same.
-func (p *Pipeline) routeFile(ctx context.Context, groups []series) (query.Subject, tenant.Caller, error) {
+func (p *Pipeline) routeFile(ctx context.Context, groups []seriesUID) (query.Input, tenant.Caller, error) {
 	var lastErr error
 	for _, g := range groups {
 		for _, f := range g.files {
-			s, err := p.routeSubjectOf(ctx, f)
+			s, err := p.routeInputOf(ctx, f)
 			if err != nil {
 				lastErr = err
 				continue
@@ -75,12 +75,12 @@ func (p *Pipeline) routeFile(ctx context.Context, groups []series) (query.Subjec
 	if lastErr == nil {
 		lastErr = fault.New(fault.Internal, "a reception has no file")
 	}
-	return query.Subject{}, tenant.Caller{}, fault.Wrap(fault.KindOf(lastErr), lastErr, "no file of the reception could be read to route it")
+	return query.Input{}, tenant.Caller{}, fault.Wrap(fault.KindOf(lastErr), lastErr, "no file of the reception could be read to route it")
 }
 
 // firstCaller returns the caller of the reception's first file, in the
-// naming rule's order: the AE titles a new session keeps.
-func firstCaller(groups []series) tenant.Caller {
+// naming rule's order: the AE titles a new study keeps.
+func firstCaller(groups []seriesUID) tenant.Caller {
 	for _, g := range groups {
 		for _, f := range g.files {
 			return f.Caller
@@ -90,7 +90,7 @@ func firstCaller(groups []series) tenant.Caller {
 }
 
 // route evaluates the archive phase of the receiver's rule set for the
-// first reception of a new session, in its identify step. The archive rules
+// first reception of a new study, in its identify step. The archive rules
 // run in order over the reception's first file (routeFile); the first that
 // holds chooses its storage and profile; none, and the rule set's default
 // decides: the receiver's storage and profile, or unrouted. A rule that
@@ -100,7 +100,7 @@ func firstCaller(groups []series) tenant.Caller {
 // person decided where it goes): the profile is still the rule's, or the
 // receiver's when none holds, and the default never holds it; a rule that
 // cannot be evaluated still does, since which profile applies is not known.
-func (p *Pipeline) route(ctx context.Context, r tenant.Reception, rcv tenant.Receiver, groups []series) (routed, error) {
+func (p *Pipeline) route(ctx context.Context, r tenant.Reception, rcv tenant.Receiver, groups []seriesUID) (routed, error) {
 	released := r.Route.ReleasedStorage
 	caller := firstCaller(groups)
 	out := routed{storage: rcv.Storage, choice: tenant.ReceptionRoute{CallingAE: caller.CallingAETitle, CalledAE: caller.CalledAETitle}}
@@ -137,7 +137,7 @@ func (p *Pipeline) route(ctx context.Context, r tenant.Reception, rcv tenant.Rec
 // header read per series. A rule that cannot be evaluated, or a series
 // filter that cannot, forwards nothing of what it could not judge: a copy
 // is sent only where a rule says so.
-func (p *Pipeline) forwards(ctx context.Context, rcv tenant.Receiver, groups []series) (int32, []tenant.ForwardChoice, error) {
+func (p *Pipeline) forwards(ctx context.Context, rcv tenant.Receiver, groups []seriesUID) (int32, []tenant.ForwardChoice, error) {
 	rs := rcv.Routing
 	if len(rs.Forward) == 0 {
 		return 0, nil, nil
@@ -149,7 +149,7 @@ func (p *Pipeline) forwards(ctx context.Context, rcv tenant.Receiver, groups []s
 	c := p.rules(rs)
 	ev := c.Evaluate(s)
 	var out []tenant.ForwardChoice
-	firsts := map[string]query.Subject{}
+	firsts := map[string]query.Input{}
 	for _, i := range ev.Forward {
 		f := rs.Forward[i]
 		choice := tenant.ForwardChoice{Rule: f.Name, Senders: append([]string(nil), f.Senders...), Profile: f.Profile}
@@ -161,7 +161,7 @@ func (p *Pipeline) forwards(ctx context.Context, rcv tenant.Receiver, groups []s
 				}
 				gs, ok := firsts[g.uid]
 				if !ok {
-					if gs, err = p.routeSubjectOf(ctx, g.files[0]); err != nil {
+					if gs, err = p.routeInputOf(ctx, g.files[0]); err != nil {
 						// A series whose first file cannot be read is not
 						// judged, and not forwarded by a filter.
 						continue
@@ -192,13 +192,13 @@ func (p *Pipeline) rules(rs tenant.RuleSet) *tenant.CompiledRules {
 
 // errStudyIdentifying is an identify step that must wait: another
 // reception of the study, which arrived first, is being identified, and
-// what is chosen for it is chosen for the session. It is tried again after
+// what is chosen for it is chosen for the study. It is tried again after
 // the unit's retry delay.
 var errStudyIdentifying = fault.New(fault.Unavailable, "another reception of this study is being identified; the step is tried again later")
 
 // routedInFlight returns another reception of r's study that is identified
-// and has not ended, the first by arrival, whose choice is the session's
-// before the session is in the catalog; or errStudyIdentifying when one
+// and has not ended, the first by arrival, whose choice is the study's
+// before the study is in the catalog; or errStudyIdentifying when one
 // that arrived before r is complete and not yet identified. One still
 // receiving is not waited for: it takes r's choice when it comes to be
 // identified.
@@ -238,7 +238,7 @@ func (p *Pipeline) unroutedBefore(ctx context.Context, receptionID string) (map[
 
 // holdUnrouted holds every file of the reception as unrouted, with the
 // details of the routing's decision, then ends it as quarantined.
-func (p *Pipeline) holdUnrouted(ctx context.Context, w tenant.Work, r tenant.Reception, groups []series, details map[string]string) error {
+func (p *Pipeline) holdUnrouted(ctx context.Context, w tenant.Work, r tenant.Reception, groups []seriesUID, details map[string]string) error {
 	var records []tenant.QuarantinedFile
 	for _, g := range groups {
 		for _, f := range g.files {
@@ -269,7 +269,7 @@ func (p *Pipeline) receiverFor(ctx context.Context, r tenant.Reception) (tenant.
 }
 
 // TrialRoute is what a receiver's rule set would decide for one file a
-// trial tries, as the first file of a new session: the archive rule chosen,
+// trial tries, as the first file of a new study: the archive rule chosen,
 // or nil for none; or, when the rules would not route it, the details of
 // the unrouted hold.
 type TrialRoute struct {
@@ -282,7 +282,7 @@ type TrialRoute struct {
 
 // RouteTrial evaluates rcv's archive rules over file, received in an
 // association with caller's AE titles, as route does for the first
-// reception of a new session. ok is false when the file's header cannot be
+// reception of a new study. ok is false when the file's header cannot be
 // read within headerLimit: the trial holds such a file for that, before any
 // rule.
 func RouteTrial(rcv tenant.Receiver, file []byte, headerLimit int64, caller tenant.Caller) (out TrialRoute, ok bool) {
@@ -290,7 +290,7 @@ func RouteTrial(rcv tenant.Receiver, file []byte, headerLimit int64, caller tena
 	if len(rs.Archive) == 0 && !rs.QuarantineUnmatched {
 		return TrialRoute{}, true
 	}
-	s, err := RouteSubject(bytes.NewReader(file), int64(len(file)), headerLimit, caller, time.Now())
+	s, err := RouteInput(bytes.NewReader(file), int64(len(file)), headerLimit, caller, time.Now())
 	if err != nil {
 		return TrialRoute{}, false
 	}

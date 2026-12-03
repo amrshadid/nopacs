@@ -59,7 +59,7 @@ func (h receptionHandler) ListReceptions(_ context.Context, req *v1.ListReceptio
 	return &v1.ListReceptionsResponse{Receptions: all[from:to], NextPageToken: next}, nil
 }
 
-// GetReception answers one reception with its arrivals; the scans are the
+// GetReception answers one reception with its arrivals; the series are the
 // ones a test gave through the reception's id, none in the fake.
 func (h receptionHandler) GetReception(_ context.Context, req *v1.GetReceptionRequest) (*v1.GetReceptionResponse, error) {
 	s := h.s
@@ -74,7 +74,7 @@ func (h receptionHandler) GetReception(_ context.Context, req *v1.GetReceptionRe
 	}
 	out := &v1.GetReceptionResponse{Reception: r}
 	if r.GetStep() == v1.ReceptionStep_RECEPTION_STEP_DONE {
-		out.Scans = []*v1.ReceptionScan{{Label: "scan-aaaa", SeriesInstanceUid: "1.2.3.4.1", Files: r.GetCounts().GetFilesArchived(), Bytes: r.GetCounts().GetBytesArchived()}}
+		out.Series = []*v1.ReceptionSeries{{Label: "ser-aaaa", SeriesInstanceUid: "1.2.3.4.1", Files: r.GetCounts().GetFilesArchived(), Bytes: r.GetCounts().GetBytesArchived()}}
 	}
 	for _, k := range forTenant(s.arch.receptions, req.GetTenant()) {
 		o := s.arch.receptions[k]
@@ -87,7 +87,7 @@ func (h receptionHandler) GetReception(_ context.Context, req *v1.GetReceptionRe
 }
 
 // SetIngestMpps sets what a reception's summary says of its study's latest
-// MPPS when GetSessionIngest answers it.
+// MPPS when GetStudyIngest answers it.
 func (s *Server) SetIngestMpps(tenant, reception string, m *v1.MppsSummary) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -97,19 +97,19 @@ func (s *Server) SetIngestMpps(tenant, reception string, m *v1.MppsSummary) {
 	s.mpps[key(tenant, reception)] = m
 }
 
-// GetSessionIngest answers the receptions of the study of the session with
-// the labels given, with one scan for a reception that is done.
-func (h receptionHandler) GetSessionIngest(_ context.Context, req *v1.GetSessionIngestRequest) (*v1.GetSessionIngestResponse, error) {
+// GetStudyIngest answers the receptions of the study with
+// the labels given, with one series for a reception that is done.
+func (h receptionHandler) GetStudyIngest(_ context.Context, req *v1.GetStudyIngestRequest) (*v1.GetStudyIngestResponse, error) {
 	s := h.s
 	err := s.begin(req.GetTenant())
 	defer s.mu.Unlock()
 	if err != nil {
 		return nil, err
 	}
-	out := &v1.GetSessionIngestResponse{Settled: true}
+	out := &v1.GetStudyIngestResponse{Settled: true}
 	for _, k := range forTenant(s.arch.receptions, req.GetTenant()) {
 		r := s.arch.receptions[k]
-		if r.GetSubjectLabel() != req.GetSubjectLabel() || r.GetSessionLabel() != req.GetSessionLabel() {
+		if r.GetPatientLabel() != req.GetPatientLabel() || r.GetStudyLabel() != req.GetStudyLabel() {
 			continue
 		}
 		switch r.GetStep() {
@@ -120,14 +120,14 @@ func (h receptionHandler) GetSessionIngest(_ context.Context, req *v1.GetSession
 		summary := &v1.IngestSummary{Mpps: s.mpps[k]}
 		if r.GetStep() == v1.ReceptionStep_RECEPTION_STEP_DONE {
 			n := r.GetCounts().GetFilesArchived()
-			summary.Scans = []*v1.IngestScan{{Label: "scan-aaaa", InstancesArchivedNow: n, InstancesInScanNow: n, Bytes: r.GetCounts().GetBytesArchived()}}
+			summary.Series = []*v1.IngestSeries{{Label: "ser-aaaa", InstancesArchivedNow: n, InstancesInSeriesNow: n, Bytes: r.GetCounts().GetBytesArchived()}}
 		}
-		out.Arrivals = append(out.Arrivals, &v1.SessionArrival{Reception: r.GetId(), Receiver: r.GetReceiver(), Arrival: r.GetArrival(),
+		out.Arrivals = append(out.Arrivals, &v1.StudyArrival{Reception: r.GetId(), Receiver: r.GetReceiver(), Arrival: r.GetArrival(),
 			FirstArrival: r.GetArrival() == 1, Step: r.GetStep(), Counts: r.GetCounts(), StartTime: r.GetStartTime(), EndTime: r.GetEndTime(),
 			Failure: r.GetFailure(), RetryOf: r.GetRetryOf(), Summary: summary})
 	}
 	if len(out.Arrivals) == 0 {
-		return nil, fault.New(fault.NotFound, "the tenant has no session with these labels")
+		return nil, fault.New(fault.NotFound, "the tenant has no study with these labels")
 	}
 	sort.SliceStable(out.Arrivals, func(i, j int) bool { return out.Arrivals[i].GetArrival() < out.Arrivals[j].GetArrival() })
 	return out, nil

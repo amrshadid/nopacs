@@ -18,88 +18,88 @@ import (
 
 // catalogIndexes are the names Postgres gives the catalog's unique
 // constraints, as the schema names them.
-var catalogIndexes = testkit.CatalogIndexes{SubjectsFolded: "subjects_folded_key", SessionsFolded: "sessions_folded_key",
-	ScansFolded: "scans_folded_key", InstancesKey: "instances_pkey",
-	InstancesByScan: "instances_by_scan"}
+var catalogIndexes = testkit.CatalogIndexes{PatientsFolded: "patients_folded_key", StudiesFolded: "studies_folded_key",
+	SeriesFolded: "series_folded_key", InstancesKey: "instances_pkey",
+	InstancesBySeries: "instances_by_series"}
 
-// fillCatalog writes a catalog of subjects subjects, five sessions each and
-// six scans a session with two instances each, straight through SQL into a
+// fillCatalog writes a catalog of patients patients, five studies each and
+// six series a study with two instances each, straight through SQL into a
 // migrated tenant schema, with the values the reads filter by spread as a
 // real tenant's are, the rare values of testkit given to the oldest rows,
-// and analyzes it. The scans are written in an order unrelated to their
-// subjects, as receptions of many subjects at once write them: a subject's
-// scans are then spread through the table, and the planner weighs an ordered
+// and analyzes it. The series are written in an order unrelated to their
+// patients, as receptions of many patients at once write them: a patient's
+// series are then spread through the table, and the planner weighs an ordered
 // walk of an index (a page read for each row) against sorting the rows.
-func fillCatalog(tb testing.TB, conn *pgx.Conn, subjects int) {
+func fillCatalog(tb testing.TB, conn *pgx.Conn, patients int) {
 	tb.Helper()
-	sessions, scans := subjects*5, subjects*30
+	studies, seriesList := patients*5, patients*30
 	at := func(expr string) string {
 		return `timestamptz 'epoch' + (` + expr + `)::bigint * interval '1 microsecond'`
 	}
-	subject := `'sub-' || lpad(((i - 1) / 5 + 1)::text, 6, '0')`
-	scanSubject := `'sub-' || lpad(((i - 1) / 30 + 1)::text, 6, '0')`
-	scanSession := `'ses-' || (((i - 1) / 6) % 5)`
+	patient := `'pat-' || lpad(((i - 1) / 5 + 1)::text, 6, '0')`
+	seriesPatient := `'pat-' || lpad(((i - 1) / 30 + 1)::text, 6, '0')`
+	seriesStudy := `'stu-' || (((i - 1) / 6) % 5)`
 	description := `CASE i % 5 WHEN 0 THEN 'T1 MPRAGE ' || i WHEN 1 THEN 'Localizer' WHEN 2 THEN 'DWI b1000' WHEN 3 THEN '' ELSE 'Scout ' || i END`
 	mustExec(tb, conn,
 		`SET maintenance_work_mem = '256MB'`,
-		fmt.Sprintf(`INSERT INTO subjects (id, label, folded, created, updated, session_count, instance_count, bytes, ref) OVERRIDING SYSTEM VALUE
-		 SELECT i, 'sub-' || lpad(i::text, 6, '0'), 'sub-' || lpad(i::text, 6, '0'), %s, %s, 5, 60, 60000, 'sub_' || lpad((i)::text, 16, '0')
+		fmt.Sprintf(`INSERT INTO patients (id, label, folded, created, updated, study_count, instance_count, bytes, ref) OVERRIDING SYSTEM VALUE
+		 SELECT i, 'pat-' || lpad(i::text, 6, '0'), 'pat-' || lpad(i::text, 6, '0'), %s, %s, 5, 60, 60000, 'pat_' || lpad((i)::text, 16, '0')
 		 FROM generate_series(1::bigint, %d) i`,
-			at("i * 5000000"), at("i * 5000000"), subjects),
-		fmt.Sprintf(`INSERT INTO sessions (id, study_uid, subject_id, label, folded, storage, created, subject_label, subject_folded, study_date,
-		   receiver, scan_count, instance_count, bytes, updated, ref, subject_ref) OVERRIDING SYSTEM VALUE
-		 SELECT i, '2.25.1.' || i, (i - 1) / 5 + 1, 'ses-' || ((i - 1) %% 5), 'ses-' || ((i - 1) %% 5), 'store', %s, %s, %s,
+			at("i * 5000000"), at("i * 5000000"), patients),
+		fmt.Sprintf(`INSERT INTO studies (id, study_uid, patient_id, label, folded, storage, created, patient_label, patient_folded, study_date,
+		   receiver, series_count, instance_count, bytes, updated, ref, patient_ref) OVERRIDING SYSTEM VALUE
+		 SELECT i, '2.25.1.' || i, (i - 1) / 5 + 1, 'stu-' || ((i - 1) %% 5), 'stu-' || ((i - 1) %% 5), 'store', %s, %s, %s,
 		   CASE WHEN i %% 50 = 0 THEN '' ELSE (2010 + i %% 15)::text || lpad((i %% 12 + 1)::text, 2, '0') || lpad((i %% 28 + 1)::text, 2, '0') END,
-		   'recv' || (i %% 3), 6, 12, 12000, %s, 'ses_' || lpad((i)::text, 16, '0'), 'sub_' || lpad(((i - 1) / 5 + 1)::text, 16, '0')
+		   'recv' || (i %% 3), 6, 12, 12000, %s, 'stu_' || lpad((i)::text, 16, '0'), 'pat_' || lpad(((i - 1) / 5 + 1)::text, 16, '0')
 		 FROM generate_series(1::bigint, %d) i`,
-			at("i * 1000000"), subject, subject, at("i * 1000000"), sessions),
-		fmt.Sprintf(`INSERT INTO scans (id, session_id, series_uid, label, folded, instances, bytes, manifest_sha256, created, updated,
-		   subject_label, subject_folded, session_label, session_folded, storage, modality, series_description, description_folded,
-		   series_number, receiver, ref, session_ref, subject_ref) OVERRIDING SYSTEM VALUE
-		 SELECT i, (i - 1) / 6 + 1, '2.25.2.' || i, 'scan-' || ((i - 1) %% 6), 'scan-' || ((i - 1) %% 6), 2, 2000, NULL, %s, %s,
+			at("i * 1000000"), patient, patient, at("i * 1000000"), studies),
+		fmt.Sprintf(`INSERT INTO series (id, study_id, series_uid, label, folded, instances, bytes, manifest_sha256, created, updated,
+		   patient_label, patient_folded, study_label, study_folded, storage, modality, series_description, description_folded,
+		   series_number, receiver, ref, study_ref, patient_ref) OVERRIDING SYSTEM VALUE
+		 SELECT i, (i - 1) / 6 + 1, '2.25.2.' || i, 'ser-' || ((i - 1) %% 6), 'ser-' || ((i - 1) %% 6), 2, 2000, NULL, %s, %s,
 		   %s, %s, %s, %s, 'store', CASE i %% 4 WHEN 0 THEN 'MR' WHEN 1 THEN 'CT' WHEN 2 THEN 'PT' ELSE 'SR' END, %s, lower(%s),
-		   (i - 1) %% 6 + 1, 'recv' || (((i - 1) / 6 + 1) %% 3), 'scn_' || lpad((i)::text, 16, '0'), 'ses_' || lpad(((i - 1) / 6 + 1)::text, 16, '0'),
-		   'sub_' || lpad(((i - 1) / 30 + 1)::text, 16, '0') FROM generate_series(1::bigint, %d) i ORDER BY hashint8(i)`,
-			at("((i - 1) / 6 + 1) * 1000000 + i"), at("((i - 1) / 6 + 1) * 1000000 + i"), scanSubject, scanSubject, scanSession, scanSession,
-			description, description, scans),
-		`UPDATE sessions SET receiver = '`+testkit.RareReceiver+`' WHERE id <= 10`,
-		`UPDATE scans SET receiver = '`+testkit.RareReceiver+`' WHERE session_id <= 10`,
-		`UPDATE scans SET modality = '`+testkit.RareModality+`' WHERE id <= 10`,
-		`INSERT INTO session_modalities (session_id, modality, created)
-		 SELECT DISTINCT c.session_id, c.modality, s.created FROM scans AS c JOIN sessions AS s ON s.id = c.session_id`,
+		   (i - 1) %% 6 + 1, 'recv' || (((i - 1) / 6 + 1) %% 3), 'ser_' || lpad((i)::text, 16, '0'), 'stu_' || lpad(((i - 1) / 6 + 1)::text, 16, '0'),
+		   'pat_' || lpad(((i - 1) / 30 + 1)::text, 16, '0') FROM generate_series(1::bigint, %d) i ORDER BY hashint8(i)`,
+			at("((i - 1) / 6 + 1) * 1000000 + i"), at("((i - 1) / 6 + 1) * 1000000 + i"), seriesPatient, seriesPatient, seriesStudy, seriesStudy,
+			description, description, seriesList),
+		`UPDATE studies SET receiver = '`+testkit.RareReceiver+`' WHERE id <= 10`,
+		`UPDATE series SET receiver = '`+testkit.RareReceiver+`' WHERE study_id <= 10`,
+		`UPDATE series SET modality = '`+testkit.RareModality+`' WHERE id <= 10`,
+		`INSERT INTO study_modalities (study_id, modality, created)
+		 SELECT DISTINCT c.study_id, c.modality, s.created FROM series AS c JOIN studies AS s ON s.id = c.study_id`,
 		fmt.Sprintf(`INSERT INTO instances SELECT '2.25.3.' || i, (i - 1) / 2 + 1, 'rc', sha256(i::text::bytea), NULL, '', 0, 1000, 1000, now()
-		   FROM generate_series(1::bigint, %d) i`, scans*2),
+		   FROM generate_series(1::bigint, %d) i`, seriesList*2),
 		`ANALYZE`)
 }
 
 // sampleCatalog reads the plan checks' arguments from the catalog: the
-// rows of the scan in the middle of its table, and of its session and
-// subject.
+// rows of the series in the middle of its table, and of its study and
+// patient.
 func sampleCatalog(tb testing.TB, conn *pgx.Conn) testkit.CatalogSample {
 	tb.Helper()
 	ctx := context.Background()
 	var v testkit.CatalogSample
 	var created, sesCreated, subCreated time.Time
 	var n int64
-	if err := conn.QueryRow(ctx, `SELECT count(*) FROM scans`).Scan(&n); err != nil {
+	if err := conn.QueryRow(ctx, `SELECT count(*) FROM series`).Scan(&n); err != nil {
 		tb.Fatal(err)
 	}
-	err := conn.QueryRow(ctx, `SELECT c.id, c.subject_label, c.session_label, c.label, c.subject_folded, c.session_folded, c.folded,
-		c.description_folded, c.created, c.modality, c.receiver, s.id, s.created, s.subject_id, s.study_date, s.folded, sub.created,
-		(SELECT min(sop_instance_uid) FROM instances WHERE scan_id = c.id)
-		FROM scans AS c JOIN sessions AS s ON s.id = c.session_id JOIN subjects AS sub ON sub.id = s.subject_id
+	err := conn.QueryRow(ctx, `SELECT c.id, c.patient_label, c.study_label, c.label, c.patient_folded, c.study_folded, c.folded,
+		c.description_folded, c.created, c.modality, c.receiver, s.id, s.created, s.patient_id, s.study_date, s.folded, sub.created,
+		(SELECT min(sop_instance_uid) FROM instances WHERE series_id = c.id)
+		FROM series AS c JOIN studies AS s ON s.id = c.study_id JOIN patients AS sub ON sub.id = s.patient_id
 		WHERE c.id >= $1 AND c.modality <> '' AND s.study_date <> '' ORDER BY c.id LIMIT 1`, n/2).Scan(
-		&v.ScanID, &v.Scan.Subject, &v.Scan.Session, &v.Scan.Scan, &v.ScanKey.SubjectFolded, &v.ScanKey.SessionFolded, &v.ScanKey.Folded,
-		&v.ScanKey.DescriptionFolded, &created, &v.Modality, &v.Receiver, &v.SessionID, &sesCreated, &v.SubjectID, &v.StudyDate,
-		&v.SessionKey.Folded, &subCreated, &v.UID)
+		&v.SeriesID, &v.Series.Patient, &v.Series.Study, &v.Series.Series, &v.SeriesKey.PatientFolded, &v.SeriesKey.StudyFolded, &v.SeriesKey.Folded,
+		&v.SeriesKey.DescriptionFolded, &created, &v.Modality, &v.Receiver, &v.StudyID, &sesCreated, &v.PatientID, &v.StudyDate,
+		&v.StudyKey.Folded, &subCreated, &v.UID)
 	if err != nil {
 		tb.Fatal(err)
 	}
-	v.Subject, v.Session = v.Scan.Subject, [2]string{v.Scan.Subject, v.Scan.Session}
-	v.ScanKey.ID, v.ScanKey.Created = v.ScanID, created.UTC()
-	v.SessionKey.ID, v.SessionKey.Created, v.SessionKey.SubjectFolded, v.SessionKey.StudyDate = v.SessionID, sesCreated.UTC(),
-		label.Fold(v.Subject), v.StudyDate
-	v.SubjectKey = sqlkit.CatalogKey{ID: v.SubjectID, Created: subCreated.UTC(), Folded: label.Fold(v.Subject)}
+	v.Patient, v.Study = v.Series.Patient, [2]string{v.Series.Patient, v.Series.Study}
+	v.SeriesKey.ID, v.SeriesKey.Created = v.SeriesID, created.UTC()
+	v.StudyKey.ID, v.StudyKey.Created, v.StudyKey.PatientFolded, v.StudyKey.StudyDate = v.StudyID, sesCreated.UTC(),
+		label.Fold(v.Patient), v.StudyDate
+	v.PatientKey = sqlkit.CatalogKey{ID: v.PatientID, Created: subCreated.UTC(), Folded: label.Fold(v.Patient)}
 	return v
 }
 
@@ -113,8 +113,8 @@ func sampleCatalog(tb testing.TB, conn *pgx.Conn) testkit.CatalogSample {
 // Index Cond on it, which walks rows the value does not hold: a value few
 // rows hold, or none, then reads the whole index.
 //
-// One sort is allowed: a list that keeps one value of a column (the scans of
-// one subject or one session) may find the value's rows by any index on that
+// One sort is allowed: a list that keeps one value of a column (the series of
+// one patient or one study) may find the value's rows by any index on that
 // column and sort them, when the sort takes fewer rows than a page (pageRows,
 // counted in the plan as it ran, or as the planner estimates it for a
 // generic plan). Sorting what one page would hold costs about what reading
@@ -208,13 +208,13 @@ func usesIndex(plan, index string) bool {
 
 // TestCatalogPlans guards that every read of the catalog is a range of the
 // index named for it in the order the list answers, on a catalog of tens of
-// thousands of subjects and hundreds of thousands of scans, analyzed: for
+// thousands of patients and hundreds of thousands of series, analyzed: for
 // each statement the driver sends, the plan Postgres makes for the values
 // used (EXPLAIN ANALYZE) and its generic plan (the one a prepared statement
 // keeps, made for any value) are checked (pgPlanFault), a read of another
 // index than the one named for it included. A list that keeps one value of
 // a column is checked with a value a third of the rows hold, one ten rows
-// hold and one no row holds. The statements of a modality's sessions read
+// hold and one no row holds. The statements of a modality's studies read
 // by id and of a page's modalities are checked too.
 func TestCatalogPlans(t *testing.T) {
 	skipScale(t)
@@ -250,14 +250,14 @@ func tableRows(t *testing.T, conn *pgx.Conn, statement string) int64 {
 // logs them. A read of a table of fewer than strictRows rows has its
 // faults logged, not failed: reading a few thousand rows whole and
 // sorting them is the planner's right choice, as a tenant of ten million
-// instances has only that many subjects and sessions; TestCatalogPlans
+// instances has only that many patients and studies; TestCatalogPlans
 // checks those reads at a size where it is not.
 func checkCatalogPlans(t *testing.T, conn *pgx.Conn, v testkit.CatalogSample, strictRows int64) {
 	t.Helper()
 	const pageRows = 101
 	cases := testkit.CatalogPlanCases(catalogSQL, v, catalogIndexes, pageRows)
-	ids := []int64{v.SessionID, v.SessionID + 1, v.SessionID + 2}
-	byID, err := catalogSQL.SessionsByID(ids)
+	ids := []int64{v.StudyID, v.StudyID + 1, v.StudyID + 2}
+	byID, err := catalogSQL.StudiesByID(ids)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -266,8 +266,8 @@ func checkCatalogPlans(t *testing.T, conn *pgx.Conn, v testkit.CatalogSample, st
 		t.Fatal(err)
 	}
 	cases = append(cases,
-		testkit.CatalogPlanCase{Name: "a modality's sessions by id", Read: byID, Index: "sessions_pkey", Paged: true},
-		testkit.CatalogPlanCase{Name: "a page's modalities", Read: modalities, Index: "session_modalities_pkey", Paged: true})
+		testkit.CatalogPlanCase{Name: "a modality's studies by id", Read: byID, Index: "studies_pkey", Paged: true},
+		testkit.CatalogPlanCase{Name: "a page's modalities", Read: modalities, Index: "study_modalities_pkey", Paged: true})
 	for _, c := range cases {
 		customFault := ""
 		for _, generic := range []bool{false, true} {
@@ -311,24 +311,24 @@ func checkCatalogPlans(t *testing.T, conn *pgx.Conn, v testkit.CatalogSample, st
 func TestPlanFaultSortAllowance(t *testing.T) {
 	plan := func(rows string, cond string) string {
 		return "Limit (actual rows=" + rows + ".00 loops=1)\n  ->  Sort (actual rows=" + rows + ".00 loops=1)\n" +
-			"        Sort Key: session_folded COLLATE \"C\", folded COLLATE \"C\"\n" +
-			"        ->  Bitmap Heap Scan on scans (actual rows=" + rows + ".00 loops=1)\n" +
+			"        Sort Key: study_folded COLLATE \"C\", folded COLLATE \"C\"\n" +
+			"        ->  Bitmap Heap Scan on series (actual rows=" + rows + ".00 loops=1)\n" +
 			"              Recheck Cond: " + cond + "\n" +
-			"              ->  Bitmap Index Scan on scans_by_label (actual rows=" + rows + ".00 loops=1)\n" +
+			"              ->  Bitmap Index Scan on series_by_label (actual rows=" + rows + ".00 loops=1)\n" +
 			"                    Index Cond: " + cond
 	}
-	one := testkit.CatalogPlanCase{Index: "scans_by_label", Column: "subject_folded"}
+	one := testkit.CatalogPlanCase{Index: "series_by_label", Column: "patient_folded"}
 	for _, c := range []struct {
 		name  string
 		plan  string
 		cs    testkit.CatalogPlanCase
 		fault bool
 	}{
-		{"a sort of fewer rows than a page", plan("30", "(subject_folded = 'a'::text)"), one, false},
-		{"a sort after a cursor", plan("30", "((subject_folded = 'a'::text) AND (ROW(a, b) > ROW(1, 2)))"), one, false},
-		{"a sort of a page's rows", plan("101", "(subject_folded = 'a'::text)"), one, true},
-		{"a sort in a list of no one value", plan("30", "(subject_folded = 'a'::text)"), testkit.CatalogPlanCase{Index: "other"}, true},
-		{"a sort not conditioned on the column", plan("30", "(session_id = 1)"), one, true},
+		{"a sort of fewer rows than a page", plan("30", "(patient_folded = 'a'::text)"), one, false},
+		{"a sort after a cursor", plan("30", "((patient_folded = 'a'::text) AND (ROW(a, b) > ROW(1, 2)))"), one, false},
+		{"a sort of a page's rows", plan("101", "(patient_folded = 'a'::text)"), one, true},
+		{"a sort in a list of no one value", plan("30", "(patient_folded = 'a'::text)"), testkit.CatalogPlanCase{Index: "other"}, true},
+		{"a sort not conditioned on the column", plan("30", "(study_id = 1)"), one, true},
 	} {
 		if got := pgPlanFault(c.plan, c.cs, 101); (got != "") != c.fault {
 			t.Errorf("%s: fault %q, want a fault: %v", c.name, got, c.fault)

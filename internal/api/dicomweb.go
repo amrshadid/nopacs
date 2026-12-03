@@ -57,7 +57,7 @@ func DICOMwebNeed(r *http.Request) (access.Requirement, access.Request) {
 // DICOMweb serves DICOMwebPattern once the server's check has allowed the
 // request and every value of its path has passed the server's rule of a
 // segment: a search answered from the catalog with real paging and from
-// the scans' metadata files for the page returned; a retrieve of
+// the series' metadata files for the page returned; a retrieve of
 // instances as they are stored, each checked against its SHA-256 as it is
 // sent; their metadata from the metadata files; frames and bulk values by
 // ranged reads of the stored file. Its errors before the answer starts are
@@ -197,40 +197,40 @@ func webBase(r *http.Request, tenantName string) string {
 	return scheme + "://" + r.Host + "/tenants/" + tenantName + "/dicom-web"
 }
 
-// session returns the session of the study, or NotFound.
-func (x *webRequest) session(ctx context.Context, study string) (tenant.CatalogSession, error) {
-	labels, err := x.p.CatalogLabels(ctx, study, nil)
+// study returns the study of the Study Instance UID, or NotFound.
+func (x *webRequest) study(ctx context.Context, studyUID string) (tenant.CatalogStudy, error) {
+	labels, err := x.p.CatalogLabels(ctx, studyUID, nil)
 	if err != nil {
-		return tenant.CatalogSession{}, err
+		return tenant.CatalogStudy{}, err
 	}
-	if labels.Session == nil {
-		return tenant.CatalogSession{}, fault.New(fault.NotFound, messageNoStudy)
+	if labels.Study == nil {
+		return tenant.CatalogStudy{}, fault.New(fault.NotFound, messageNoStudy)
 	}
-	s, err := x.p.CatalogSession(ctx, labels.Session.SubjectLabel, labels.Session.SessionLabel)
+	s, err := x.p.CatalogStudy(ctx, labels.Study.PatientLabel, labels.Study.StudyLabel)
 	if fault.KindOf(err) == fault.NotFound {
 		err = fault.Wrap(fault.NotFound, err, messageNoStudy)
 	}
 	return s, err
 }
 
-// scan returns the scan of the series of the study, or NotFound.
-func (x *webRequest) scan(ctx context.Context, study, series string) (tenant.CatalogScan, error) {
-	labels, err := x.p.CatalogLabels(ctx, study, []string{series})
+// series returns the series of the Series Instance UID of the study, or NotFound.
+func (x *webRequest) series(ctx context.Context, studyUID, seriesUID string) (tenant.CatalogSeries, error) {
+	labels, err := x.p.CatalogLabels(ctx, studyUID, []string{seriesUID})
 	if err != nil {
-		return tenant.CatalogScan{}, err
+		return tenant.CatalogSeries{}, err
 	}
-	scanLabel, ok := labels.Scans[series]
-	if labels.Session == nil || !ok {
-		return tenant.CatalogScan{}, fault.New(fault.NotFound, messageNoSeries)
+	seriesLabel, ok := labels.Series[seriesUID]
+	if labels.Study == nil || !ok {
+		return tenant.CatalogSeries{}, fault.New(fault.NotFound, messageNoSeries)
 	}
-	s, err := x.p.CatalogScan(ctx, label.Path{Subject: labels.Session.SubjectLabel, Session: labels.Session.SessionLabel, Scan: scanLabel})
+	s, err := x.p.CatalogSeries(ctx, label.Path{Patient: labels.Study.PatientLabel, Study: labels.Study.StudyLabel, Series: seriesLabel})
 	if fault.KindOf(err) == fault.NotFound {
 		err = fault.Wrap(fault.NotFound, err, messageNoSeries)
 	}
 	return s, err
 }
 
-// pathOf returns the labels of a scan.
-func pathOf(s tenant.CatalogScan) label.Path {
-	return label.Path{Subject: s.SubjectLabel, Session: s.SessionLabel, Scan: s.Label}
+// pathOf returns the labels of a series.
+func pathOf(s tenant.CatalogSeries) label.Path {
+	return label.Path{Patient: s.PatientLabel, Study: s.StudyLabel, Series: s.Label}
 }

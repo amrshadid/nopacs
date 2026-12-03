@@ -23,7 +23,7 @@ type TenantCoverage struct {
 }
 
 // coverageTimeout bounds the reading of one scrub's coverage: a page per
-// thousand scans of each storage it read.
+// thousand series of each storage it read.
 const coverageTimeout = 2 * time.Minute
 
 // coverages holds the coverage of each storage a scrub of this process

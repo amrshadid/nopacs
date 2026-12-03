@@ -105,7 +105,7 @@ func errorJSON(message string, err error) []byte {
 	if jerr != nil {
 		// Every field is a string, a number or a map of strings: this
 		// cannot fail, and the exit status still tells the kind.
-		return []byte(`{"schemaVersion":1,"error":{"message":"the error could not be written as JSON"}}`)
+		return []byte(`{"schemaVersion":2,"error":{"message":"the error could not be written as JSON"}}`)
 	}
 	return b
 }

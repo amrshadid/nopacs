@@ -8,7 +8,7 @@ import (
 )
 
 // The replicas' rows (tenant.Replication) as the transactions that publish a
-// scan's change write them, on the replica_scans, replica_damage and
+// series' change write them, on the replica_series, replica_damage and
 // replica_totals tables of each driver's tenant baseline schema. Every
 // change of a row moves its replica's counts in the same transaction
 // (addTotals), or counts them again from the rows (recountTotals) where a
@@ -17,13 +17,13 @@ import (
 // replicaRowColumns are a row's columns as the store reads them, with its
 // damaged objects counted.
 const replicaRowColumns = `replica, series_uid, state, manifest_sha256, queued_at, due, verified_at, backfill, attempt, last_error,
-	seq, claimed_seq, (SELECT count(*) FROM replica_damage AS d WHERE d.replica = replica_scans.replica
-	AND d.series_uid = replica_scans.series_uid), lease_until`
+	seq, claimed_seq, (SELECT count(*) FROM replica_damage AS d WHERE d.replica = replica_series.replica
+	AND d.series_uid = replica_series.series_uid), lease_until`
 
 // replicaRow is a row as the store reads it, with what only the store
 // needs.
 type replicaRow struct {
-	tenant.ReplicaScan
+	tenant.ReplicaSeries
 	seq, claimed int64
 	// leaseUntil is the due of a copying row's lease.
 	leaseUntil time.Time
@@ -37,18 +37,18 @@ func scanReplicaRow(r Row) (replicaRow, error) {
 	var queued, due, verified, lease DBTime
 	err := r.Scan(&out.Replica, &out.SeriesUID, &state, &manifest, &queued, &due, &verified, &out.Backfill, &out.Attempt,
 		&out.LastError, &out.seq, &out.claimed, &out.Damaged, &lease)
-	out.State, out.ManifestSHA256 = tenant.ReplicaScanState(state), ToSHA256(manifest)
+	out.State, out.ManifestSHA256 = tenant.ReplicaSeriesState(state), ToSHA256(manifest)
 	out.Queued, out.Due, out.Verified, out.leaseUntil = queued.T, due.T, verified.T, lease.T
 	return out, err
 }
 
 // replicaRowIn reads a replica's row of a series in tx, with the lock
 // given, and whether there is one.
-func replicaRowIn(ctx context.Context, tx SendingTx, replica, series, lock string) (replicaRow, bool, error) {
+func replicaRowIn(ctx context.Context, tx SendingTx, replica, seriesUID, lock string) (replicaRow, bool, error) {
 	var out replicaRow
 	found := false
-	err := tx.Query(ctx, `SELECT `+replicaRowColumns+` FROM replica_scans WHERE replica = ? AND series_uid = ?`+lock,
-		[]any{replica, series}, func(r Row) error {
+	err := tx.Query(ctx, `SELECT `+replicaRowColumns+` FROM replica_series WHERE replica = ? AND series_uid = ?`+lock,
+		[]any{replica, seriesUID}, func(r Row) error {
 			var err error
 			out, err = scanReplicaRow(r)
 			found = true
@@ -64,9 +64,9 @@ type totals struct {
 
 // move counts one row leaving state from and reaching state to; the empty
 // state is no row.
-func (t *totals) move(from, to tenant.ReplicaScanState) {
+func (t *totals) move(from, to tenant.ReplicaSeriesState) {
 	for _, s := range []struct {
-		state tenant.ReplicaScanState
+		state tenant.ReplicaSeriesState
 		by    int64
 	}{{from, -1}, {to, 1}} {
 		switch s.state {
@@ -103,12 +103,12 @@ func (k Sending) addTotals(ctx context.Context, tx SendingTx, replica string, t 
 // every replica), its backfill done at now when it owes nothing and was
 // not done already.
 func (k Sending) recountTotals(ctx context.Context, tx SendingTx, replica string, now time.Time) error {
-	const count = `(SELECT count(*) FROM replica_scans AS x WHERE x.replica = replica_totals.replica AND `
+	const count = `(SELECT count(*) FROM replica_series AS x WHERE x.replica = replica_totals.replica AND `
 	q := `UPDATE replica_totals SET pending = ` + count + `x.state = 'pending'), copying = ` + count + `x.state = 'copying'),
 		in_step = ` + count + `x.state = 'in_step'), damaged = ` + count + `x.state = 'damaged'),
 		objects_damaged = (SELECT count(*) FROM replica_damage AS d WHERE d.replica = replica_totals.replica),
 		backfill = ` + count + `x.backfill = ?),
-		backfill_done_at = CASE WHEN EXISTS (SELECT 1 FROM replica_scans AS x WHERE x.replica = replica_totals.replica
+		backfill_done_at = CASE WHEN EXISTS (SELECT 1 FROM replica_series AS x WHERE x.replica = replica_totals.replica
 		AND x.backfill = ?) THEN NULL ELSE coalesce(backfill_done_at, ?) END`
 	args := []any{k.D.Bool(true), k.D.Bool(true), k.D.Time(now)}
 	if replica != "" {
@@ -122,11 +122,11 @@ func (k Sending) recountTotals(ctx context.Context, tx SendingTx, replica string
 }
 
 // beginReplica begins what replica holds as a replica of primary: its
-// counts, every scan of the primary pending for it as its backfill, and
+// counts, every series of the primary pending for it as its backfill, and
 // the record owed to it of every committed or purging correction with a
-// scan on the primary, which the outbox writes and a switch to it waits
+// series on the primary, which the outbox writes and a switch to it waits
 // for: a rebuild from the replica alone would otherwise not know a delete
-// published before the attach, and show what it hid. It answers the scans
+// published before the attach, and show what it hid. It answers the series
 // queued.
 func (k Sending) beginReplica(ctx context.Context, tx SendingTx, replica, primary string, now time.Time) (int64, error) {
 	if _, err := tx.Exec(ctx, `INSERT INTO replica_totals (replica, pending, copying, in_step, damaged, objects_damaged, backfill,
@@ -136,7 +136,7 @@ func (k Sending) beginReplica(ctx context.Context, tx SendingTx, replica, primar
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO correction_records_owed (correction_id, storage, owed_at)
 		SELECT c.id, ?, ? FROM corrections AS c WHERE c.state IN ('committed', 'purging')
-		AND EXISTS (SELECT 1 FROM correction_scans AS cs WHERE cs.correction_id = c.id AND cs.storage = ?) ON CONFLICT DO NOTHING`,
+		AND EXISTS (SELECT 1 FROM correction_series AS cs WHERE cs.correction_id = c.id AND cs.storage = ?) ON CONFLICT DO NOTHING`,
 		replica, k.D.Time(now), primary); err != nil {
 		return 0, err
 	}
@@ -155,21 +155,21 @@ func (k Sending) beginReplica(ctx context.Context, tx SendingTx, replica, primar
 	return n, k.recountTotals(ctx, tx, replica, now)
 }
 
-// queueAll gives every scan of primary that has no row of replica's one,
-// pending and owed to its backfill, and answers how many. A scan a delete
-// hid is not in the catalog's scans, so it is never queued.
+// queueAll gives every series of primary that has no row of replica's one,
+// pending and owed to its backfill, and answers how many. A series a delete
+// hid is not in the catalog's series, so it is never queued.
 func (k Sending) queueAll(ctx context.Context, tx SendingTx, replica, primary string, now time.Time) (int64, error) {
-	return tx.Exec(ctx, `INSERT INTO replica_scans (replica, series_uid, state, manifest_sha256, queued_at, due, seq, claimed_seq,
+	return tx.Exec(ctx, `INSERT INTO replica_series (replica, series_uid, state, manifest_sha256, queued_at, due, seq, claimed_seq,
 		attempt, owner, lease_until, verified_at, backfill, last_error)
-		SELECT ?, s.series_uid, 'pending', NULL, ?, ?, 1, 0, 0, '', NULL, NULL, ?, '' FROM scans AS s
-		WHERE s.storage = ? AND NOT EXISTS (SELECT 1 FROM replica_scans AS x WHERE x.replica = ? AND x.series_uid = s.series_uid)`,
+		SELECT ?, s.series_uid, 'pending', NULL, ?, ?, 1, 0, 0, '', NULL, NULL, ?, '' FROM series AS s
+		WHERE s.storage = ? AND NOT EXISTS (SELECT 1 FROM replica_series AS x WHERE x.replica = ? AND x.series_uid = s.series_uid)`,
 		replica, k.D.Time(now), k.D.Time(now), k.D.Bool(true), primary, replica)
 }
 
 // QueueReplicaCopies is what the transaction that publishes a change of the
-// scan of seriesUID on storage does for its replicas: it refuses, as a
+// series of seriesUID on storage does for its replicas: it refuses, as a
 // precondition failure, a storage that is a replica or of the archive tier
-// (nothing is archived to one first), and makes the scan pending for each
+// (nothing is archived to one first), and makes the series pending for each
 // replica of the storage, or counts the change on a row pending, copying
 // or damaged already, so a copy claimed before it never ends in step. One
 // lookup of storages by name and one of its replicas by the partial index
@@ -177,12 +177,12 @@ func (k Sending) queueAll(ctx context.Context, tx SendingTx, replica, primary st
 // replica pays the two.
 //
 // The caller's transaction must already hold the storage's row against
-// every change (a commit reads it so, before it writes the scan), which an
+// every change (a commit reads it so, before it writes the series), which an
 // attach's or a new replica's lock of its primary's row (Lock) waits for,
 // and which waits for that lock: on a database with several writers at
-// read committed, an attach whose backfill could not see the scan, not yet
+// read committed, an attach whose backfill could not see the series, not yet
 // committed, would otherwise commit beside a commit whose read of the
-// replicas could not see the attach, and the scan would be owed to no
+// replicas could not see the attach, and the series would be owed to no
 // replica. Whichever takes the row second reads, once the first commits,
 // what the first wrote.
 func (k Sending) QueueReplicaCopies(ctx context.Context, tx SendingTx, storage, seriesUID string, now time.Time) error {
@@ -194,41 +194,41 @@ func (k Sending) QueueReplicaCopies(ctx context.Context, tx SendingTx, storage, 
 		return err
 	}
 	for _, r := range replicas {
-		if err := k.queueScan(ctx, tx, r, seriesUID, now); err != nil {
+		if err := k.queueSeries(ctx, tx, r, seriesUID, now); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// queueScan makes the scan of series pending for replica, or counts the
+// queueSeries makes the series of series pending for replica, or counts the
 // change on its row.
-func (k Sending) queueScan(ctx context.Context, tx SendingTx, replica, series string, now time.Time) error {
-	n, err := tx.Exec(ctx, `INSERT INTO replica_scans (replica, series_uid, state, manifest_sha256, queued_at, due, seq, claimed_seq,
+func (k Sending) queueSeries(ctx context.Context, tx SendingTx, replica, seriesUID string, now time.Time) error {
+	n, err := tx.Exec(ctx, `INSERT INTO replica_series (replica, series_uid, state, manifest_sha256, queued_at, due, seq, claimed_seq,
 		attempt, owner, lease_until, verified_at, backfill, last_error) VALUES (?, ?, 'pending', NULL, ?, ?, 1, 0, 0, '', NULL, NULL, ?, '')
-		ON CONFLICT (replica, series_uid) DO NOTHING`, replica, series, k.D.Time(now), k.D.Time(now), k.D.Bool(false))
+		ON CONFLICT (replica, series_uid) DO NOTHING`, replica, seriesUID, k.D.Time(now), k.D.Time(now), k.D.Bool(false))
 	if err != nil {
 		return err
 	}
 	if n == 1 {
 		return k.addTotals(ctx, tx, replica, totals{pending: 1}, now)
 	}
-	row, found, err := replicaRowIn(ctx, tx, replica, series, k.D.Lock)
+	row, found, err := replicaRowIn(ctx, tx, replica, seriesUID, k.D.Lock)
 	if err != nil || !found {
 		return err
 	}
 	if row.State != tenant.ReplicaInStep {
-		// A row waiting out a purge (EndReplicaScan: no failure, due
+		// A row waiting out a purge (EndReplicaSeries: no failure, due
 		// later) is due at once: the change is a new arrival to copy, or
-		// the purge's end giving the scan its new manifest. A row waiting
+		// the purge's end giving the series its new manifest. A row waiting
 		// after a failure keeps its retry time.
-		_, err := tx.Exec(ctx, `UPDATE replica_scans SET seq = seq + 1,
+		_, err := tx.Exec(ctx, `UPDATE replica_series SET seq = seq + 1,
 			due = CASE WHEN state IN ('pending', 'damaged') AND last_error = '' AND due > ? THEN ? ELSE due END
-			WHERE replica = ? AND series_uid = ?`, k.D.Time(now), k.D.Time(now), replica, series)
+			WHERE replica = ? AND series_uid = ?`, k.D.Time(now), k.D.Time(now), replica, seriesUID)
 		return err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE replica_scans SET state = 'pending', queued_at = ?, due = ?, seq = seq + 1
-		WHERE replica = ? AND series_uid = ?`, k.D.Time(now), k.D.Time(now), replica, series); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE replica_series SET state = 'pending', queued_at = ?, due = ?, seq = seq + 1
+		WHERE replica = ? AND series_uid = ?`, k.D.Time(now), k.D.Time(now), replica, seriesUID); err != nil {
 		return err
 	}
 	var t totals
@@ -236,15 +236,15 @@ func (k Sending) queueScan(ctx context.Context, tx SendingTx, replica, series st
 	return k.addTotals(ctx, tx, replica, t, now)
 }
 
-// dropScan removes every replica's row of the scan of series, and its
-// damage, with their counts: a scan the catalog no longer holds is nothing a
+// dropSeries removes every replica's row of the series of series, and its
+// damage, with their counts: a series the catalog no longer holds is nothing a
 // replica is asked to hold. A copy of a row it drops loses its lease (its
-// next renewal or write finds no row), and dropScan answers the latest due
+// next renewal or write finds no row), and dropSeries answers the latest due
 // among the leases of the rows that were being copied, zero for none: a put
 // of such a copy may land until then (tenant.ReplicaPutGrace after it).
-func (k Sending) dropScan(ctx context.Context, tx SendingTx, series string, now time.Time) (time.Time, error) {
+func (k Sending) dropSeries(ctx context.Context, tx SendingTx, seriesUID string, now time.Time) (time.Time, error) {
 	var rows []replicaRow
-	err := tx.Query(ctx, `SELECT `+replicaRowColumns+` FROM replica_scans WHERE series_uid = ?`+k.D.Lock, []any{series},
+	err := tx.Query(ctx, `SELECT `+replicaRowColumns+` FROM replica_series WHERE series_uid = ?`+k.D.Lock, []any{seriesUID},
 		func(r Row) error {
 			row, err := scanReplicaRow(r)
 			rows = append(rows, row)
@@ -266,15 +266,15 @@ func (k Sending) dropScan(ctx context.Context, tx SendingTx, series string, now 
 }
 
 // endCopies ends the lease of every replica's row being copied of the
-// scans a correction touches: the row's attempt moves on, so its copier's
+// series a correction touches: the row's attempt moves on, so its copier's
 // next renewal or write is tenant.ErrLeaseLost and it stops; the row is due
 // again now (damaged while damage is left), its change counted, and the
 // next claim copies it as the catalog says then. It answers the latest due
 // among the leases it ended, zero for none.
 func (k Sending) endCopies(ctx context.Context, tx SendingTx, correction string, now time.Time) (time.Time, error) {
 	var rows []replicaRow
-	err := tx.Query(ctx, `SELECT `+replicaRowColumns+` FROM replica_scans WHERE state = 'copying'
-		AND series_uid IN (SELECT series_uid FROM correction_scans WHERE correction_id = ?)
+	err := tx.Query(ctx, `SELECT `+replicaRowColumns+` FROM replica_series WHERE state = 'copying'
+		AND series_uid IN (SELECT series_uid FROM correction_series WHERE correction_id = ?)
 		ORDER BY replica, series_uid`+k.D.Lock, []any{correction}, func(r Row) error {
 		row, err := scanReplicaRow(r)
 		rows = append(rows, row)
@@ -289,7 +289,7 @@ func (k Sending) endCopies(ctx context.Context, tx SendingTx, correction string,
 			latest = row.leaseUntil
 		}
 		next := afterCopy(row)
-		if _, err := tx.Exec(ctx, `UPDATE replica_scans SET state = ?, seq = seq + 1, attempt = attempt + 1, owner = '',
+		if _, err := tx.Exec(ctx, `UPDATE replica_series SET state = ?, seq = seq + 1, attempt = attempt + 1, owner = '',
 			lease_until = NULL, due = ?, queued_at = coalesce(queued_at, ?) WHERE replica = ? AND series_uid = ?`, string(next),
 			k.D.Time(now), k.D.Time(now), row.Replica, row.SeriesUID); err != nil {
 			return time.Time{}, err
@@ -325,7 +325,7 @@ func (k Sending) dropRow(ctx context.Context, tx SendingTx, row replicaRow, now 
 	if _, err := tx.Exec(ctx, `DELETE FROM replica_damage WHERE replica = ? AND series_uid = ?`, row.Replica, row.SeriesUID); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `DELETE FROM replica_scans WHERE replica = ? AND series_uid = ?`, row.Replica, row.SeriesUID); err != nil {
+	if _, err := tx.Exec(ctx, `DELETE FROM replica_series WHERE replica = ? AND series_uid = ?`, row.Replica, row.SeriesUID); err != nil {
 		return err
 	}
 	t := totals{objects: -row.Damaged}
@@ -337,38 +337,38 @@ func (k Sending) dropRow(ctx context.Context, tx SendingTx, row replicaRow, now 
 }
 
 // QueueCorrectionCopies is what the transaction that publishes or undoes a
-// correction does for the replicas: each scan the correction touches that
+// correction does for the replicas: each series the correction touches that
 // the catalog still holds is queued again for the replicas of its storage
 // (a relabel's new keys, a replace's new revision, an instance deleted from
 // it), and each it hid whole is dropped from every replica's rows. kept
 // are, by replica then series, the manifests a relabel wrote under the new
 // labels on a replica in step (tenant.CorrectionCommit.ReplicaManifests):
-// such a row, in step still and at that digest the scan's manifest now, is
+// such a row, in step still and at that digest the series' manifest now, is
 // moved to it in step rather than queued, since the replica holds the new
 // keys verified before the publish, and a read may turn to it at once.
 func (k Sending) QueueCorrectionCopies(ctx context.Context, tx SendingTx, correction string, now time.Time,
 	kept map[string]map[string]tenant.SHA256) error {
-	var series []string
-	err := tx.Query(ctx, `SELECT series_uid FROM correction_scans WHERE correction_id = ? ORDER BY series_uid`, []any{correction},
+	var seriesUID []string
+	err := tx.Query(ctx, `SELECT series_uid FROM correction_series WHERE correction_id = ? ORDER BY series_uid`, []any{correction},
 		func(r Row) error {
 			var s string
 			err := r.Scan(&s)
-			series = append(series, s)
+			seriesUID = append(seriesUID, s)
 			return err
 		})
 	if err != nil {
 		return err
 	}
 	var latest time.Time
-	for _, s := range series {
+	for _, s := range seriesUID {
 		var storage string
 		var digest []byte
-		found, err := tx.QueryRow(ctx, `SELECT storage, manifest_sha256 FROM scans WHERE series_uid = ?`, []any{s}, &storage, &digest)
+		found, err := tx.QueryRow(ctx, `SELECT storage, manifest_sha256 FROM series WHERE series_uid = ?`, []any{s}, &storage, &digest)
 		if err != nil {
 			return err
 		}
 		if !found {
-			due, err := k.dropScan(ctx, tx, s, now)
+			due, err := k.dropSeries(ctx, tx, s, now)
 			if err != nil {
 				return err
 			}
@@ -383,7 +383,7 @@ func (k Sending) QueueCorrectionCopies(ctx context.Context, tx SendingTx, correc
 		}
 		for _, r := range replicas {
 			if sum, ok := kept[r][s]; ok && len(digest) > 0 && ToSHA256(digest) == sum {
-				moved, err := tx.Exec(ctx, `UPDATE replica_scans SET manifest_sha256 = ?, verified_at = ?
+				moved, err := tx.Exec(ctx, `UPDATE replica_series SET manifest_sha256 = ?, verified_at = ?
 					WHERE replica = ? AND series_uid = ? AND state = 'in_step'`, sum[:], k.D.Time(now), r, s)
 				if err != nil {
 					return err
@@ -392,35 +392,35 @@ func (k Sending) QueueCorrectionCopies(ctx context.Context, tx SendingTx, correc
 					continue
 				}
 			}
-			if err := k.queueScan(ctx, tx, r, s, now); err != nil {
+			if err := k.queueSeries(ctx, tx, r, s, now); err != nil {
 				return err
 			}
 		}
 	}
-	// A copy of a scan hidden whole may still be putting its objects: the
+	// A copy of a series hidden whole may still be putting its objects: the
 	// correction's purge waits until none can land.
 	return k.keepCopiesInFlight(ctx, tx, correction, latest)
 }
 
-// sameManifest is the condition that a row's manifest digest is its scan's
-// in the catalog (s), NULL equal to NULL: a scan committed without one is
+// sameManifest is the condition that a row's manifest digest is its series'
+// in the catalog (s), NULL equal to NULL: a series committed without one is
 // in step on a replica that holds it without one.
 const sameManifest = `(r.manifest_sha256 = s.manifest_sha256 OR (r.manifest_sha256 IS NULL AND s.manifest_sha256 IS NULL))`
 
 // ResyncReplicas makes the replicas' rows agree with the catalog in use, in
 // the caller's transaction, after a rebuild made it again
-// (tenant.Replication, "Rebuilds and restores"): a row whose scan is not on
+// (tenant.Replication, "Rebuilds and restores"): a row whose series is not on
 // its replica's primary is dropped with its damage, a row in step at
-// another digest than its scan's manifest is pending, and a scan of a
+// another digest than its series' manifest is pending, and a series of a
 // primary with replicas that has no row of one of them gets a pending row;
 // then every replica's counts are counted again.
 func (k Sending) ResyncReplicas(ctx context.Context, tx SendingTx, now time.Time) error {
-	if _, err := tx.Exec(ctx, `DELETE FROM replica_scans WHERE NOT EXISTS (SELECT 1 FROM scans AS s
-		JOIN storages AS p ON p.replica_of = s.storage WHERE s.series_uid = replica_scans.series_uid
-		AND p.name = replica_scans.replica)`); err != nil {
+	if _, err := tx.Exec(ctx, `DELETE FROM replica_series WHERE NOT EXISTS (SELECT 1 FROM series AS s
+		JOIN storages AS p ON p.replica_of = s.storage WHERE s.series_uid = replica_series.series_uid
+		AND p.name = replica_series.replica)`); err != nil {
 		return err
 	}
-	gone := `NOT EXISTS (SELECT 1 FROM replica_scans AS x WHERE x.replica = replica_damage.replica
+	gone := `NOT EXISTS (SELECT 1 FROM replica_series AS x WHERE x.replica = replica_damage.replica
 		AND x.series_uid = replica_damage.series_uid)`
 	if err := k.clearDamageFindings(ctx, tx, gone, nil, "", now); err != nil {
 		return err
@@ -428,16 +428,16 @@ func (k Sending) ResyncReplicas(ctx context.Context, tx SendingTx, now time.Time
 	if _, err := tx.Exec(ctx, `DELETE FROM replica_damage WHERE `+gone); err != nil { // #nosec G202 -- gone is a constant above.
 		return err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE replica_scans SET state = 'pending', queued_at = ?, due = ?, seq = seq + 1
-		WHERE state = 'in_step' AND NOT EXISTS (SELECT 1 FROM scans AS s WHERE s.series_uid = replica_scans.series_uid
-		AND (s.manifest_sha256 = replica_scans.manifest_sha256
-		OR (s.manifest_sha256 IS NULL AND replica_scans.manifest_sha256 IS NULL)))`, k.D.Time(now), k.D.Time(now)); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE replica_series SET state = 'pending', queued_at = ?, due = ?, seq = seq + 1
+		WHERE state = 'in_step' AND NOT EXISTS (SELECT 1 FROM series AS s WHERE s.series_uid = replica_series.series_uid
+		AND (s.manifest_sha256 = replica_series.manifest_sha256
+		OR (s.manifest_sha256 IS NULL AND replica_series.manifest_sha256 IS NULL)))`, k.D.Time(now), k.D.Time(now)); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO replica_scans (replica, series_uid, state, manifest_sha256, queued_at, due, seq,
+	if _, err := tx.Exec(ctx, `INSERT INTO replica_series (replica, series_uid, state, manifest_sha256, queued_at, due, seq,
 		claimed_seq, attempt, owner, lease_until, verified_at, backfill, last_error)
 		SELECT p.name, s.series_uid, 'pending', NULL, ?, ?, 1, 0, 0, '', NULL, NULL, ?, '' FROM storages AS p
-		JOIN scans AS s ON s.storage = p.replica_of WHERE p.replica_of <> '' AND NOT EXISTS (SELECT 1 FROM replica_scans AS x
+		JOIN series AS s ON s.storage = p.replica_of WHERE p.replica_of <> '' AND NOT EXISTS (SELECT 1 FROM replica_series AS x
 		WHERE x.replica = p.name AND x.series_uid = s.series_uid)`, k.D.Time(now), k.D.Time(now), k.D.Bool(false)); err != nil {
 		return err
 	}

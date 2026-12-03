@@ -20,14 +20,14 @@ var (
 )
 
 // head returns a valid scan header.
-func head() ScanHeader {
+func head() SeriesHeader {
 	n := int32(3)
-	return ScanHeader{StudyUID: "1.2.826.0.1", SeriesUID: "1.2.826.0.1.2", SessionReceiver: "scanner-a", Receiver: "scanner-b",
+	return SeriesHeader{StudyUID: "1.2.826.0.1", SeriesUID: "1.2.826.0.1.2", StudyReceiver: "scanner-a", Receiver: "scanner-b",
 		Route:  &Route{RuleSet: 2, Name: "trial", Profile: "research@3", CallingAE: "SCANNER1", CalledAE: "ARCHIVE"},
 		Values: Values{StudyDate: "20240131", Modality: "MR", SeriesDescription: "T1 axial", SeriesNumber: &n}, Created: t1, Updated: t2}
 }
 
-// v3inst returns an instance of the scan s/e/c with every field version 3
+// v3inst returns an instance of the series s/e/c with every field version 3
 // adds.
 func v3inst(t *testing.T, u string, withPixels bool) Instance {
 	t.Helper()
@@ -47,7 +47,7 @@ func full(t *testing.T, u string) Instance {
 }
 
 // v3sidecar writes a sidecar of version 3 of the given instances.
-func v3sidecar(t *testing.T, h ScanHeader, ins ...Instance) []byte {
+func v3sidecar(t *testing.T, h SeriesHeader, ins ...Instance) []byte {
 	t.Helper()
 	var b bytes.Buffer
 	w := NewWriterV3(&b, h)
@@ -64,23 +64,23 @@ func v3sidecar(t *testing.T, h ScanHeader, ins ...Instance) []byte {
 
 // drain reads a sidecar to its end, returning the version, the header and
 // the first error that is not io.EOF.
-func drain(b []byte) (int, *ScanHeader, []Instance, error) {
+func drain(b []byte) (int, *SeriesHeader, []Instance, error) {
 	r := NewReader(bytes.NewReader(b))
 	var out []Instance
 	for {
 		in, _, err := r.Next()
 		if errors.Is(err, io.EOF) {
-			return r.Version(), r.Scan(), out, nil
+			return r.Version(), r.Series(), out, nil
 		}
 		if err != nil {
-			return r.Version(), r.Scan(), out, err
+			return r.Version(), r.Series(), out, err
 		}
 		out = append(out, in)
 	}
 }
 
 // TestV3RoundTrip guards the form of version 3: its first line states the
-// scan's header, every field of a line reads back as written, the version
+// series' header, every field of a line reads back as written, the version
 // is known from the first bytes alone, and a line with only the required
 // fields has none of the optional ones in its text.
 func TestV3RoundTrip(t *testing.T) {
@@ -94,7 +94,7 @@ func TestV3RoundTrip(t *testing.T) {
 		t.Fatalf("read back %+v", got)
 	}
 	lines := strings.Split(string(b), "\n")
-	if !strings.HasPrefix(lines[0], `{"version":3,"scan":{"study_uid":"1.2.826.0.1","series_uid":"1.2.826.0.1.2","session_receiver":"scanner-a","receiver":"scanner-b","route":{"rule_set":2,"name":"trial","profile":"research@3","calling_ae":"SCANNER1","called_ae":"ARCHIVE"},`) ||
+	if !strings.HasPrefix(lines[0], `{"version":3,"series":{"study_uid":"1.2.826.0.1","series_uid":"1.2.826.0.1.2","study_receiver":"scanner-a","receiver":"scanner-b","route":{"rule_set":2,"name":"trial","profile":"research@3","calling_ae":"SCANNER1","called_ae":"ARCHIVE"},`) ||
 		!strings.HasSuffix(lines[0], `"values":{"study_date":"20240131","modality":"MR","series_description":"T1 axial","series_number":3},"created":"2026-11-20T08:30:00.123456Z","updated":"2026-11-20T11:30:00.123456Z"},"instances":[`) {
 		t.Fatalf("the first line is not the form:\n%s", lines[0])
 	}
@@ -114,19 +114,19 @@ func TestV3RoundTrip(t *testing.T) {
 	if got := h.Route.Tenant(); !reflect.DeepEqual(got, tenant.ReceptionRoute{RuleSet: 2, Route: "trial", Profile: tenant.ProfileRef{Name: "research", Version: 3}, CallingAE: "SCANNER1", CalledAE: "ARCHIVE"}) {
 		t.Errorf("route as the catalog keeps it: %+v", got)
 	}
-	if got := h.Values.Tenant(); got != (tenant.ScanValues{StudyDate: "20240131", Modality: "MR", SeriesDescription: "T1 axial", SeriesNumber: 3, HasSeriesNumber: true}) {
+	if got := h.Values.Tenant(); got != (tenant.SeriesValues{StudyDate: "20240131", Modality: "MR", SeriesDescription: "T1 axial", SeriesNumber: 3, HasSeriesNumber: true}) {
 		t.Errorf("values as the catalog keeps them: %+v", got)
 	}
-	// A scan the catalog holds no receivers or values for keeps none in its
+	// A series the catalog holds no receivers or values for keeps none in its
 	// header, and a series number of 0 is one the catalog holds.
 	bare := head()
-	bare.Receiver, bare.SessionReceiver, bare.Values = "", "", Values{}
+	bare.Receiver, bare.StudyReceiver, bare.Values = "", "", Values{}
 	b = v3sidecar(t, bare, plain)
-	if _, h, _, err := drain(b); err != nil || !reflect.DeepEqual(*h, bare) || !strings.Contains(string(b), `"session_receiver":"","receiver":"",`) || !strings.Contains(string(b), `"values":{},`) {
+	if _, h, _, err := drain(b); err != nil || !reflect.DeepEqual(*h, bare) || !strings.Contains(string(b), `"study_receiver":"","receiver":"",`) || !strings.Contains(string(b), `"values":{},`) {
 		t.Errorf("a header without receivers or values: %+v %v\n%s", h, err, b)
 	}
 	zero := head()
-	zero.Values = ValuesOf(tenant.ScanValues{SeriesNumber: 0, HasSeriesNumber: true})
+	zero.Values = ValuesOf(tenant.SeriesValues{SeriesNumber: 0, HasSeriesNumber: true})
 	if _, h, _, err := drain(v3sidecar(t, zero, plain)); err != nil || h.Values.SeriesNumber == nil || *h.Values.SeriesNumber != 0 {
 		t.Errorf("a series number of 0: %+v %v", h, err)
 	}
@@ -135,7 +135,7 @@ func TestV3RoundTrip(t *testing.T) {
 // TestV3RevisionKeys guards that a line of a later revision holds the
 // revision key and the revision, both or neither, and reads back.
 func TestV3RevisionKeys(t *testing.T) {
-	p := label.Path{Subject: "s", Session: "e", Scan: "c"}
+	p := label.Path{Patient: "s", Study: "e", Series: "c"}
 	k2, err := layout.RevisionKey(p, "1.2.3", 2)
 	if err != nil {
 		t.Fatal(err)
@@ -208,23 +208,23 @@ func TestV3Refuses(t *testing.T) {
 			t.Errorf("read of %s: %v, want ErrFormat", name, err)
 		}
 	}
-	hdr := map[string]func(*ScanHeader){
-		"study":         func(h *ScanHeader) { h.StudyUID = "1.02" },
-		"no study":      func(h *ScanHeader) { h.StudyUID = "" },
-		"series":        func(h *ScanHeader) { h.SeriesUID = "x" },
-		"receiver":      func(h *ScanHeader) { h.Receiver = "Bad Name" },
-		"session rcv":   func(h *ScanHeader) { h.SessionReceiver = "a/b" },
-		"study date":    func(h *ScanHeader) { h.Values.StudyDate = "20240230" },
-		"modality":      func(h *ScanHeader) { h.Values.Modality = "mr" },
-		"description":   func(h *ScanHeader) { h.Values.SeriesDescription = "T1 " },
-		"created":       func(h *ScanHeader) { h.Created = time.Time{} },
-		"created zone":  func(h *ScanHeader) { h.Created = t1.In(time.FixedZone("x", 60)) },
-		"updated early": func(h *ScanHeader) { h.Updated = t1.Add(-time.Second) },
-		"empty route":   func(h *ScanHeader) { h.Route = &Route{} },
-		"route profile": func(h *ScanHeader) { h.Route = &Route{Profile: "x"} },
-		"route name":    func(h *ScanHeader) { h.Route = &Route{Name: "A B"} },
-		"route caller":  func(h *ScanHeader) { h.Route = &Route{CallingAE: "A\\B"} },
-		"route version": func(h *ScanHeader) { h.Route = &Route{RuleSet: -1} },
+	hdr := map[string]func(*SeriesHeader){
+		"study":         func(h *SeriesHeader) { h.StudyUID = "1.02" },
+		"no study":      func(h *SeriesHeader) { h.StudyUID = "" },
+		"series":        func(h *SeriesHeader) { h.SeriesUID = "x" },
+		"receiver":      func(h *SeriesHeader) { h.Receiver = "Bad Name" },
+		"study rcv":     func(h *SeriesHeader) { h.StudyReceiver = "a/b" },
+		"study date":    func(h *SeriesHeader) { h.Values.StudyDate = "20240230" },
+		"modality":      func(h *SeriesHeader) { h.Values.Modality = "mr" },
+		"description":   func(h *SeriesHeader) { h.Values.SeriesDescription = "T1 " },
+		"created":       func(h *SeriesHeader) { h.Created = time.Time{} },
+		"created zone":  func(h *SeriesHeader) { h.Created = t1.In(time.FixedZone("x", 60)) },
+		"updated early": func(h *SeriesHeader) { h.Updated = t1.Add(-time.Second) },
+		"empty route":   func(h *SeriesHeader) { h.Route = &Route{} },
+		"route profile": func(h *SeriesHeader) { h.Route = &Route{Profile: "x"} },
+		"route name":    func(h *SeriesHeader) { h.Route = &Route{Name: "A B"} },
+		"route caller":  func(h *SeriesHeader) { h.Route = &Route{CallingAE: "A\\B"} },
+		"route version": func(h *SeriesHeader) { h.Route = &Route{RuleSet: -1} },
 	}
 	for name, mod := range hdr {
 		h := head()
@@ -236,20 +236,20 @@ func TestV3Refuses(t *testing.T) {
 	}
 	first := strings.SplitN(good, "\n", 2)
 	for name, line := range map[string]string{
-		"header unknown":  strings.Replace(first[0], `"receiver"`, `"other":1,"receiver"`, 1),
-		"header reorder":  strings.Replace(first[0], `"session_receiver":"scanner-a","receiver":"scanner-b","route"`, `"receiver":"scanner-b","session_receiver":"scanner-a","route"`, 1),
-		"header spaces":   strings.Replace(first[0], `"scan":{`, `"scan": {`, 1),
-		"header version":  strings.Replace(first[0], `"version":3`, `"version":4`, 1),
-		"header no tail":  strings.TrimSuffix(first[0], `,"instances":[`),
-		"header no scan":  `{"version":3,"instances":[`,
-		"header offset":   strings.Replace(first[0], `08:30:00.123456Z`, `09:30:00.123456+01:00`, 1),
-		"header trailing": strings.Replace(first[0], `},"instances"`, `}x,"instances"`, 1),
+		"header unknown":   strings.Replace(first[0], `"receiver"`, `"other":1,"receiver"`, 1),
+		"header reorder":   strings.Replace(first[0], `"study_receiver":"scanner-a","receiver":"scanner-b","route"`, `"receiver":"scanner-b","study_receiver":"scanner-a","route"`, 1),
+		"header spaces":    strings.Replace(first[0], `"series":{`, `"series": {`, 1),
+		"header version":   strings.Replace(first[0], `"version":3`, `"version":4`, 1),
+		"header no tail":   strings.TrimSuffix(first[0], `,"instances":[`),
+		"header no series": `{"version":3,"instances":[`,
+		"header offset":    strings.Replace(first[0], `08:30:00.123456Z`, `09:30:00.123456+01:00`, 1),
+		"header trailing":  strings.Replace(first[0], `},"instances"`, `}x,"instances"`, 1),
 	} {
 		if _, _, _, err := drain([]byte(line + "\n" + first[1])); !errors.Is(err, ErrFormat) {
 			t.Errorf("read of %s: %v, want ErrFormat", name, err)
 		}
 	}
-	if err := NewWriterV3(io.Discard, ScanHeader{}).Close(); !errors.Is(err, ErrFormat) {
+	if err := NewWriterV3(io.Discard, SeriesHeader{}).Close(); !errors.Is(err, ErrFormat) {
 		t.Errorf("a writer of an invalid header closed: %v", err)
 	}
 }
@@ -282,14 +282,14 @@ func TestOlderVersionsRefuseV3Fields(t *testing.T) {
 	}
 }
 
-// TestMergeScan guards the merges that write version 3: into nothing, with
+// TestMergeSeries guards the merges that write version 3: into nothing, with
 // the header given; into version 3, with the header given and nothing of
 // the old one's (whose attempt may never have committed); refusing another
 // series; and into an older version, which stays what it is, with the added
 // lines losing the fields it has no place for.
-func TestMergeScan(t *testing.T) {
+func TestMergeSeries(t *testing.T) {
 	var fresh bytes.Buffer
-	if n, err := MergeScan(&fresh, nil, head(), List([]Instance{v3inst(t, "1.2.3", true), v3inst(t, "1.2.5", false)}), nil); err != nil || n != 2 {
+	if n, err := MergeSeries(&fresh, nil, head(), List([]Instance{v3inst(t, "1.2.3", true), v3inst(t, "1.2.5", false)}), nil); err != nil || n != 2 {
 		t.Fatal(n, err)
 	}
 	if v, h, _, err := drain(fresh.Bytes()); err != nil || v != Version || !reflect.DeepEqual(*h, head()) {
@@ -297,10 +297,10 @@ func TestMergeScan(t *testing.T) {
 	}
 
 	later := head()
-	later.SessionReceiver, later.Receiver, later.Route = "other-receiver", "other-receiver", &Route{Name: "elsewhere"}
+	later.StudyReceiver, later.Receiver, later.Route = "other-receiver", "other-receiver", &Route{Name: "elsewhere"}
 	later.Created, later.Updated = t2.Add(time.Hour), t2.Add(2*time.Hour)
 	var merged bytes.Buffer
-	if _, err := MergeScan(&merged, bytes.NewReader(fresh.Bytes()), later, List([]Instance{v3inst(t, "1.2.4", false)}), func(u string) bool { return u == "1.2.5" }); err != nil {
+	if _, err := MergeSeries(&merged, bytes.NewReader(fresh.Bytes()), later, List([]Instance{v3inst(t, "1.2.4", false)}), func(u string) bool { return u == "1.2.5" }); err != nil {
 		t.Fatal(err)
 	}
 	v, h, got, err := drain(merged.Bytes())
@@ -315,13 +315,13 @@ func TestMergeScan(t *testing.T) {
 
 	other := head()
 	other.SeriesUID = "1.2.9"
-	if _, err := MergeScan(io.Discard, bytes.NewReader(fresh.Bytes()), other, List(nil), nil); !errors.Is(err, ErrFormat) {
+	if _, err := MergeSeries(io.Discard, bytes.NewReader(fresh.Bytes()), other, List(nil), nil); !errors.Is(err, ErrFormat) {
 		t.Errorf("another series: %v, want ErrFormat", err)
 	}
 
 	for name, old := range map[string][]byte{"version 2": []byte(header + lineOf(t, inst(t, "1.2.3", true)) + "\n" + footer), "version 1": v1Sidecar(t, "1.2.3")} {
 		var out bytes.Buffer
-		if _, err := MergeScan(&out, bytes.NewReader(old), head(), List([]Instance{full(t, "1.2.4")}), nil); err != nil {
+		if _, err := MergeSeries(&out, bytes.NewReader(old), head(), List([]Instance{full(t, "1.2.4")}), nil); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
 		v, h, got, err := drain(out.Bytes())
@@ -350,7 +350,7 @@ func lineOf(t *testing.T, in Instance) string {
 // version 2 goes through the filler and comes out in order with what it
 // added, the header is the one given, a second rewrite of the result
 // changes no byte, a filler that fails fails the rewrite, and an index is
-// written for a large scan and points at its lines.
+// written for a large series and points at its lines.
 func TestUpgrade(t *testing.T) {
 	const n = IndexEvery + 30
 	var old bytes.Buffer

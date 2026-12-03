@@ -14,14 +14,14 @@ import (
 )
 
 // correctionArchive is lab1 with three public corpus files archived (two
-// subjects: one MR instance, and two CT instances of one study), and the
-// labels of the subject whose instances are fewest.
+// patients: one MR instance, and two CT instances of one study), and the
+// labels of the patient whose instances are fewest.
 type correctionArchive struct {
 	*placeFixture
 	a *archive
-	// subject is the MR file's subject; others the CT subject's label.
-	subject, other string
-	// instances counts the subject's instances, keys their objects.
+	// patient is the MR file's patient; others the CT patient's label.
+	patient, other string
+	// instances counts the patient's instances, keys their objects.
 	instances int
 	keys      []string
 }
@@ -32,19 +32,19 @@ func newCorrectionArchive(t *testing.T) *correctionArchive {
 	f := newPlaceFixture(t)
 	a := receiveArchive(t, f, [][]byte{corpusFile(t, "MR_small.dcm"), corpusFile(t, "ct2n-6293.dcm"), corpusFile(t, "ct5n-2062.dcm")})
 	a.settle(t)
-	bySubject := map[string][]string{}
-	for _, p := range a.scans(t) {
+	byPatient := map[string][]string{}
+	for _, p := range a.seriesList(t) {
 		for _, h := range a.held(t, p) {
-			bySubject[p.Subject] = append(bySubject[p.Subject], h.Key)
+			byPatient[p.Patient] = append(byPatient[p.Patient], h.Key)
 		}
 	}
-	if len(bySubject) != 2 {
-		t.Fatalf("the archive holds %d subjects, want 2", len(bySubject))
+	if len(byPatient) != 2 {
+		t.Fatalf("the archive holds %d patients, want 2", len(byPatient))
 	}
 	c := &correctionArchive{placeFixture: f, a: a}
-	for s, keys := range bySubject {
+	for s, keys := range byPatient {
 		if len(keys) == 1 {
-			c.subject, c.keys, c.instances = s, keys, 1
+			c.patient, c.keys, c.instances = s, keys, 1
 		} else {
 			c.other = s
 		}
@@ -52,9 +52,9 @@ func newCorrectionArchive(t *testing.T) *correctionArchive {
 	return c
 }
 
-// subjectTarget names a whole subject.
-func subjectTarget(label string) *v1.CorrectionTarget {
-	return &v1.CorrectionTarget{SubjectLabel: label}
+// patientTarget names a whole patient.
+func patientTarget(label string) *v1.CorrectionTarget {
+	return &v1.CorrectionTarget{PatientLabel: label}
 }
 
 // deleteCall is a call of Delete.
@@ -64,19 +64,19 @@ func deleteCall(target *v1.CorrectionTarget, reason, confirm string, validateOnl
 	}
 }
 
-// deleteSubject previews and deletes a subject as lab1's admin and returns
+// deletePatient previews and deletes a patient as lab1's admin and returns
 // the delete.
-func (c *correctionArchive) deleteSubject(t *testing.T, label string) *v1.Correction {
+func (c *correctionArchive) deletePatient(t *testing.T, label string) *v1.Correction {
 	t.Helper()
-	prev := mustCall[*v1.DeleteResponse](t, "preview", deleteCall(subjectTarget(label), "consent withdrawn", "", true)(c.as(c.lab1Admin)))
-	res := mustCall[*v1.DeleteResponse](t, "delete", deleteCall(subjectTarget(label), "consent withdrawn", prev.GetPreview().GetConfirm(), false)(c.as(c.lab1Admin)))
+	prev := mustCall[*v1.DeleteResponse](t, "preview", deleteCall(patientTarget(label), "consent withdrawn", "", true)(c.as(c.lab1Admin)))
+	res := mustCall[*v1.DeleteResponse](t, "delete", deleteCall(patientTarget(label), "consent withdrawn", prev.GetPreview().GetConfirm(), false)(c.as(c.lab1Admin)))
 	return res.GetCorrection()
 }
 
-// subjectAnswers reports whether the catalog answers the subject.
-func (c *correctionArchive) subjectAnswers(t *testing.T, label string) bool {
+// patientAnswers reports whether the catalog answers the patient.
+func (c *correctionArchive) patientAnswers(t *testing.T, label string) bool {
 	t.Helper()
-	_, err := c.as(local).catalog.GetSubject(context.Background(), &v1.GetSubjectRequest{Tenant: "lab1", SubjectLabel: label})
+	_, err := c.as(local).catalog.GetPatient(context.Background(), &v1.GetPatientRequest{Tenant: "lab1", PatientLabel: label})
 	switch {
 	case err == nil:
 		return true
@@ -89,11 +89,11 @@ func (c *correctionArchive) subjectAnswers(t *testing.T, label string) bool {
 
 // testDelete guards Delete: admin on the tenant; every invalid line,
 // recorded in the tenant's log with the target's path (a label that is not
-// one recorded as "invalid"); a subject the tenant does not hold is not
+// one recorded as "invalid"); a patient the tenant does not hold is not
 // found; the preview hides nothing and answers the counts, the storage and
 // what it will do, the labels held after the purge and a token of at most
 // 128 bytes; a token this server did not make, or made for another target,
-// is refused; the delete with the token hides the subject alone, keeps its
+// is refused; the delete with the token hides the patient alone, keeps its
 // bytes until the purge, and writes one entry naming the correction; the
 // same token again answers the same correction, and with another target is
 // refused; override_retention is refused as not served while no retention
@@ -102,39 +102,39 @@ func testDelete(t *testing.T) {
 	c := newCorrectionArchive(t)
 	var confirm, id string
 	c.run(t, []tcase{
-		{name: "no grant", as: c.noGrant, call: deleteCall(subjectTarget(c.subject), "x", "", true), code: connect.CodePermissionDenied},
-		{name: "operator", as: c.lab1Operator, call: deleteCall(subjectTarget(c.subject), "x", "", true), code: connect.CodePermissionDenied},
-		{name: "no reason", as: c.lab1Admin, call: deleteCall(subjectTarget(c.subject), "", "", true), code: connect.CodeInvalidArgument, msg: "reason",
-			audit: &wantAudit{log: "lab1", outcome: master.OutcomeFailed, object: "-", details: map[string]string{"target": c.subject, "validate_only": "true"}}},
-		{name: "no token", as: c.lab1Admin, call: deleteCall(subjectTarget(c.subject), "x", "", false), code: connect.CodeInvalidArgument, msg: "confirm"},
-		{name: "a token with a preview", as: c.lab1Admin, call: deleteCall(subjectTarget(c.subject), "x", "c2.1.00", true), code: connect.CodeInvalidArgument, msg: "confirm"},
-		{name: "a scan without its session", as: c.lab1Admin, call: deleteCall(&v1.CorrectionTarget{SubjectLabel: c.subject, ScanLabel: "T1"}, "x", "", true),
+		{name: "no grant", as: c.noGrant, call: deleteCall(patientTarget(c.patient), "x", "", true), code: connect.CodePermissionDenied},
+		{name: "operator", as: c.lab1Operator, call: deleteCall(patientTarget(c.patient), "x", "", true), code: connect.CodePermissionDenied},
+		{name: "no reason", as: c.lab1Admin, call: deleteCall(patientTarget(c.patient), "", "", true), code: connect.CodeInvalidArgument, msg: "reason",
+			audit: &wantAudit{log: "lab1", outcome: master.OutcomeFailed, object: "-", details: map[string]string{"target": c.patient, "validate_only": "true"}}},
+		{name: "no token", as: c.lab1Admin, call: deleteCall(patientTarget(c.patient), "x", "", false), code: connect.CodeInvalidArgument, msg: "confirm"},
+		{name: "a token with a preview", as: c.lab1Admin, call: deleteCall(patientTarget(c.patient), "x", "c2.1.00", true), code: connect.CodeInvalidArgument, msg: "confirm"},
+		{name: "a series without its study", as: c.lab1Admin, call: deleteCall(&v1.CorrectionTarget{PatientLabel: c.patient, SeriesLabel: "T1"}, "x", "", true),
 			code: connect.CodeInvalidArgument, msg: "target"},
-		{name: "a label that is not one", as: c.lab1Admin, call: deleteCall(subjectTarget("Smith^John /x"), "x", "", true), code: connect.CodeInvalidArgument,
+		{name: "a label that is not one", as: c.lab1Admin, call: deleteCall(patientTarget("Smith^John /x"), "x", "", true), code: connect.CodeInvalidArgument,
 			audit: &wantAudit{log: "lab1", outcome: master.OutcomeFailed, details: map[string]string{"target": "invalid"}}},
-		{name: "a subject the tenant does not hold", as: c.lab1Admin, call: deleteCall(subjectTarget("nobody"), "x", "", true), code: connect.CodeNotFound},
-		{name: "preview", as: c.lab1Admin, call: deleteCall(subjectTarget(c.subject), "consent withdrawn", "", true),
+		{name: "a patient the tenant does not hold", as: c.lab1Admin, call: deleteCall(patientTarget("nobody"), "x", "", true), code: connect.CodeNotFound},
+		{name: "preview", as: c.lab1Admin, call: deleteCall(patientTarget(c.patient), "consent withdrawn", "", true),
 			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: "-", details: map[string]string{"validate_only": "true", "instances": "1",
-				"subjects": "1", "reason": "consent withdrawn", "target": c.subject}},
+				"patients": "1", "reason": "consent withdrawn", "target": c.patient}},
 			check: func(t *testing.T, o outcome) {
 				r := o.res.(*v1.DeleteResponse)
 				p := r.GetPreview()
 				confirm = p.GetConfirm()
 				if r.GetCorrection() != nil || confirm == "" || len(confirm) > 128 || p.GetCounts().GetInstances() != 1 || !slices.Equal(p.GetStorages(), []string{"main"}) ||
 					p.GetPurgeTime() == nil || len(p.GetStoragePurges()) != 1 || p.GetStoragePurges()[0].GetExpected() != v1.ObjectDisposition_OBJECT_DISPOSITION_REMOVED ||
-					!slices.Equal(p.GetHeldAfterPurge(), []string{c.subject}) {
+					!slices.Equal(p.GetHeldAfterPurge(), []string{c.patient}) {
 					t.Errorf("the preview is %v", r)
 				}
-				if !c.subjectAnswers(t, c.subject) {
-					t.Error("a preview hid the subject")
+				if !c.patientAnswers(t, c.patient) {
+					t.Error("a preview hid the patient")
 				}
 			}},
-		{name: "a token this server did not make", as: c.lab1Admin, call: deleteCall(subjectTarget(c.subject), "x", "c2.1700000000000000."+
+		{name: "a token this server did not make", as: c.lab1Admin, call: deleteCall(patientTarget(c.patient), "x", "c2.1700000000000000."+
 			"00000000000000000000000000000000000000000000000000000000000000ff", false), code: connect.CodeFailedPrecondition},
-		{name: "a token of another target", as: c.lab1Admin, call: func(cl clients) outcome { return deleteCall(subjectTarget(c.other), "x", confirm, false)(cl) },
+		{name: "a token of another target", as: c.lab1Admin, call: func(cl clients) outcome { return deleteCall(patientTarget(c.other), "x", confirm, false)(cl) },
 			code: connect.CodeFailedPrecondition},
 		{name: "delete", as: c.lab1Admin, call: func(cl clients) outcome {
-			return deleteCall(subjectTarget(c.subject), "consent withdrawn", confirm, false)(cl)
+			return deleteCall(patientTarget(c.patient), "consent withdrawn", confirm, false)(cl)
 		},
 			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, details: map[string]string{"validate_only": "false", "instances": "1", "reason": "consent withdrawn"}},
 			check: func(t *testing.T, o outcome) {
@@ -146,15 +146,15 @@ func testDelete(t *testing.T) {
 					cor.GetOrigin() != v1.CorrectionOrigin_CORRECTION_ORIGIN_PERSON || len(cor.GetHolds()) == 0 {
 					t.Errorf("the delete answered %v", r)
 				}
-				if c.subjectAnswers(t, c.subject) {
-					t.Error("the deleted subject still answers")
+				if c.patientAnswers(t, c.patient) {
+					t.Error("the deleted patient still answers")
 				}
-				if !c.subjectAnswers(t, c.other) {
-					t.Error("the other subject no longer answers")
+				if !c.patientAnswers(t, c.other) {
+					t.Error("the other patient no longer answers")
 				}
 				for _, k := range c.keys {
 					if len(c.a.object(t, k)) == 0 {
-						t.Errorf("the deleted subject's object %s is gone before its purge", k)
+						t.Errorf("the deleted patient's object %s is gone before its purge", k)
 					}
 				}
 				c.flush()
@@ -169,7 +169,7 @@ func testDelete(t *testing.T) {
 				}
 			}},
 		{name: "the same token again", as: c.lab1Admin, call: func(cl clients) outcome {
-			return deleteCall(subjectTarget(c.subject), "consent withdrawn", confirm, false)(cl)
+			return deleteCall(patientTarget(c.patient), "consent withdrawn", confirm, false)(cl)
 		},
 			check: func(t *testing.T, o outcome) {
 				if got := o.res.(*v1.DeleteResponse).GetCorrection().GetId(); got != id {
@@ -177,16 +177,16 @@ func testDelete(t *testing.T) {
 				}
 			}},
 		{name: "the used token with another target", as: c.lab1Admin, call: func(cl clients) outcome {
-			return deleteCall(subjectTarget(c.other), "consent withdrawn", confirm, false)(cl)
+			return deleteCall(patientTarget(c.other), "consent withdrawn", confirm, false)(cl)
 		}, code: connect.CodeFailedPrecondition},
 		{name: "override_retention", as: c.lab1Admin, call: func(cl clients) outcome {
-			return call(cl.corrections.Delete, &v1.DeleteRequest{Tenant: "lab1", Target: subjectTarget(c.other), Reason: "consent withdrawn",
+			return call(cl.corrections.Delete, &v1.DeleteRequest{Tenant: "lab1", Target: patientTarget(c.other), Reason: "consent withdrawn",
 				ValidateOnly: true, OverrideRetention: true, OverrideReason: "the participant asked"})
 		}, code: connect.CodePermissionDenied, msg: "only an admin on the installation, or the local operator",
 			audit: &wantAudit{outcome: master.OutcomeRefused, object: "-", tenant: "lab1", details: map[string]string{"override_retention": "true",
 				"override_reason": "the participant asked", "reason": "consent withdrawn"}}},
 		{name: "override_retention by the local operator", as: local, call: func(cl clients) outcome {
-			return call(cl.corrections.Delete, &v1.DeleteRequest{Tenant: "lab1", Target: subjectTarget(c.other), Reason: "consent withdrawn",
+			return call(cl.corrections.Delete, &v1.DeleteRequest{Tenant: "lab1", Target: patientTarget(c.other), Reason: "consent withdrawn",
 				ValidateOnly: true, OverrideRetention: true, OverrideReason: "the participant asked"})
 		}, audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, details: map[string]string{"override_retention": "true",
 			"override_reason": "the participant asked"}}},
@@ -202,32 +202,32 @@ func undoCall(id, reason string) func(clients) outcome {
 
 // testUndoCorrection guards UndoCorrection: admin on the tenant; the id
 // and the reason are required; an id of another form, or one no correction
-// has, is not found; the undo shows the subject again, ends the delete
+// has, is not found; the undo shows the patient again, ends the delete
 // undone with its reason and no purge time or holds, and a repeat answers
 // it as it stands.
 func testUndoCorrection(t *testing.T) {
 	c := newCorrectionArchive(t)
-	d := c.deleteSubject(t, c.subject)
+	d := c.deletePatient(t, c.patient)
 	c.run(t, []tcase{
 		{name: "operator", as: c.lab1Operator, call: undoCall(d.GetId(), "x"), code: connect.CodePermissionDenied},
 		{name: "no id", as: c.lab1Admin, call: undoCall("", "x"), code: connect.CodeInvalidArgument, msg: "id"},
 		{name: "no reason", as: c.lab1Admin, call: undoCall(d.GetId(), ""), code: connect.CodeInvalidArgument, msg: "reason"},
 		{name: "an id of another form", as: c.lab1Admin, call: undoCall("nope", "x"), code: connect.CodeNotFound, msg: "no correction"},
 		{name: "an id no correction has", as: c.lab1Admin, call: undoCall(correctionULID, "x"), code: connect.CodeNotFound, msg: "no correction"},
-		{name: "undo", as: c.lab1Admin, call: undoCall(d.GetId(), "wrong subject"),
-			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: d.GetId(), details: map[string]string{"reason": "wrong subject"}},
+		{name: "undo", as: c.lab1Admin, call: undoCall(d.GetId(), "wrong patient"),
+			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: d.GetId(), details: map[string]string{"reason": "wrong patient"}},
 			check: func(t *testing.T, o outcome) {
 				cor := o.res.(*v1.UndoCorrectionResponse).GetCorrection()
-				if cor.GetState() != v1.CorrectionState_CORRECTION_STATE_UNDONE || cor.GetUndoReason() != "wrong subject" || cor.GetEndTime() == nil ||
+				if cor.GetState() != v1.CorrectionState_CORRECTION_STATE_UNDONE || cor.GetUndoReason() != "wrong patient" || cor.GetEndTime() == nil ||
 					cor.GetPurgeTime() != nil || len(cor.GetHolds()) != 0 {
 					t.Errorf("the undo answered %v", cor)
 				}
-				if !c.subjectAnswers(t, c.subject) {
-					t.Error("the undone subject does not answer")
+				if !c.patientAnswers(t, c.patient) {
+					t.Error("the undone patient does not answer")
 				}
 			}},
 		{name: "undo again", as: c.lab1Admin, call: undoCall(d.GetId(), "again"), check: func(t *testing.T, o outcome) {
-			if o.res.(*v1.UndoCorrectionResponse).GetCorrection().GetUndoReason() != "wrong subject" {
+			if o.res.(*v1.UndoCorrectionResponse).GetCorrection().GetUndoReason() != "wrong patient" {
 				t.Error("a repeat changed the undo")
 			}
 		}},
@@ -248,12 +248,12 @@ func purged(c *v1.Correction) bool { return c.GetState() == v1.CorrectionState_C
 // undone delete is refused as a precondition; the purge starts at once,
 // before the grace ends, runs in the background to purged, says per
 // storage what it removed, counts every object it owns as removed or kept,
-// and leaves no byte of the subject on the storage; a repeat answers it as
+// and leaves no byte of the patient on the storage; a repeat answers it as
 // it stands.
 func testPurgeCorrection(t *testing.T) {
 	c := newCorrectionArchive(t)
-	d := c.deleteSubject(t, c.subject)
-	undone := c.deleteSubject(t, c.other)
+	d := c.deletePatient(t, c.patient)
+	undone := c.deletePatient(t, c.other)
 	mustCall[*v1.UndoCorrectionResponse](t, "undo", undoCall(undone.GetId(), "kept")(c.as(c.lab1Admin)))
 	c.run(t, []tcase{
 		{name: "reader", as: c.lab1Reader, call: purgeCall(d.GetId()), code: connect.CodePermissionDenied},
@@ -297,31 +297,31 @@ func allowCall(id string, v *v1.HeldValue) func(clients) outcome {
 // testAllowArrivals guards AllowArrivals: admin on the tenant; a value is
 // required, of a kind the contract names; a delete not yet purged is
 // refused (the entry names the value's kind, never the value); once purged
-// the delete holds its subject's label first, then its UIDs; a value it
+// the delete holds its patient's label first, then its UIDs; a value it
 // does not hold is refused; each value allowed leaves the holds, and once
 // none is left the delete's arrivals are allowed, and asked again answer
 // it as it stands.
 func testAllowArrivals(t *testing.T) {
 	c := newCorrectionArchive(t)
-	d := c.deleteSubject(t, c.subject)
-	subject := &v1.HeldValue{Kind: v1.HeldValueKind_HELD_VALUE_KIND_SUBJECT, Value: c.subject}
+	d := c.deletePatient(t, c.patient)
+	patient := &v1.HeldValue{Kind: v1.HeldValueKind_HELD_VALUE_KIND_PATIENT, Value: c.patient}
 	c.run(t, []tcase{
-		{name: "operator", as: c.lab1Operator, call: allowCall(d.GetId(), subject), code: connect.CodePermissionDenied},
+		{name: "operator", as: c.lab1Operator, call: allowCall(d.GetId(), patient), code: connect.CodePermissionDenied},
 		{name: "no value", as: c.lab1Admin, call: allowCall(d.GetId(), nil), code: connect.CodeInvalidArgument, msg: "value"},
-		{name: "an unspecified kind", as: c.lab1Admin, call: allowCall(d.GetId(), &v1.HeldValue{Value: c.subject}), code: connect.CodeInvalidArgument, msg: "value.kind"},
-		{name: "not yet purged", as: c.lab1Admin, call: allowCall(d.GetId(), subject), code: connect.CodeFailedPrecondition,
-			audit: &wantAudit{log: "lab1", outcome: master.OutcomeFailed, object: d.GetId(), details: map[string]string{"value_kind": "HELD_VALUE_KIND_SUBJECT"}}},
+		{name: "an unspecified kind", as: c.lab1Admin, call: allowCall(d.GetId(), &v1.HeldValue{Value: c.patient}), code: connect.CodeInvalidArgument, msg: "value.kind"},
+		{name: "not yet purged", as: c.lab1Admin, call: allowCall(d.GetId(), patient), code: connect.CodeFailedPrecondition,
+			audit: &wantAudit{log: "lab1", outcome: master.OutcomeFailed, object: d.GetId(), details: map[string]string{"value_kind": "HELD_VALUE_KIND_PATIENT"}}},
 	})
 	mustCall[*v1.PurgeCorrectionResponse](t, "purge", purgeCall(d.GetId())(c.as(c.lab1Admin)))
 	done := c.waitCorrection(t, d.GetId(), purged)
 	holds := done.GetHolds()
-	if len(holds) < 3 || holds[0].GetKind() != v1.HeldValueKind_HELD_VALUE_KIND_SUBJECT || holds[0].GetValue() != c.subject {
+	if len(holds) < 3 || holds[0].GetKind() != v1.HeldValueKind_HELD_VALUE_KIND_PATIENT || holds[0].GetValue() != c.patient {
 		t.Fatalf("the purged delete holds %v", holds)
 	}
 	c.run(t, []tcase{
-		{name: "a value it does not hold", as: c.lab1Admin, call: allowCall(d.GetId(), &v1.HeldValue{Kind: v1.HeldValueKind_HELD_VALUE_KIND_SUBJECT, Value: "other"}),
+		{name: "a value it does not hold", as: c.lab1Admin, call: allowCall(d.GetId(), &v1.HeldValue{Kind: v1.HeldValueKind_HELD_VALUE_KIND_PATIENT, Value: "other"}),
 			code: connect.CodeFailedPrecondition},
-		{name: "allow the subject", as: c.lab1Admin, call: allowCall(d.GetId(), subject),
+		{name: "allow the patient", as: c.lab1Admin, call: allowCall(d.GetId(), patient),
 			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: d.GetId(), details: map[string]string{"reason": "consent given again"}},
 			check: func(t *testing.T, o outcome) {
 				cor := o.res.(*v1.AllowArrivalsResponse).GetCorrection()
@@ -333,7 +333,7 @@ func testAllowArrivals(t *testing.T) {
 	for _, h := range holds[1:] {
 		mustCall[*v1.AllowArrivalsResponse](t, "allow "+h.GetKind().String(), allowCall(d.GetId(), h)(c.as(c.lab1Admin)))
 	}
-	c.run(t, []tcase{{name: "every value allowed, asked again", as: c.lab1Admin, call: allowCall(d.GetId(), subject), check: func(t *testing.T, o outcome) {
+	c.run(t, []tcase{{name: "every value allowed, asked again", as: c.lab1Admin, call: allowCall(d.GetId(), patient), check: func(t *testing.T, o outcome) {
 		if cor := o.res.(*v1.AllowArrivalsResponse).GetCorrection(); !cor.GetArrivalsAllowed() || len(cor.GetHolds()) != 0 {
 			t.Errorf("the delete is %v", cor)
 		}
@@ -343,38 +343,38 @@ func testAllowArrivals(t *testing.T) {
 // relabelCall is a call of Relabel.
 func relabelCall(target *v1.CorrectionTarget, to string) func(clients) outcome {
 	return func(c clients) outcome {
-		return call(c.corrections.Relabel, &v1.RelabelRequest{Tenant: "lab1", Target: target, ToLabel: to, Reason: "wrong subject id at the scanner"})
+		return call(c.corrections.Relabel, &v1.RelabelRequest{Tenant: "lab1", Target: target, ToLabel: to, Reason: "wrong patient id at the scanner"})
 	}
 }
 
 // testRelabel guards Relabel: admin on the tenant; an instance or a new
-// label that is not one is invalid; a label another subject holds is a
+// label that is not one is invalid; a label another patient holds is a
 // conflict; the relabel is answered at once and commits in the background,
-// the subject then under its new label alone; the same relabel asked again
+// the patient then under its new label alone; the same relabel asked again
 // answers the same correction.
 func testRelabel(t *testing.T) {
 	c := newCorrectionArchive(t)
 	var id string
 	c.run(t, []tcase{
-		{name: "operator", as: c.lab1Operator, call: relabelCall(subjectTarget(c.subject), "sub-renamed"), code: connect.CodePermissionDenied},
-		{name: "an instance", as: c.lab1Admin, call: relabelCall(&v1.CorrectionTarget{SubjectLabel: c.subject, SessionLabel: "E", ScanLabel: "T", InstanceId: "2.25.1"}, "x"),
+		{name: "operator", as: c.lab1Operator, call: relabelCall(patientTarget(c.patient), "pat-renamed"), code: connect.CodePermissionDenied},
+		{name: "an instance", as: c.lab1Admin, call: relabelCall(&v1.CorrectionTarget{PatientLabel: c.patient, StudyLabel: "E", SeriesLabel: "T", InstanceId: "2.25.1"}, "x"),
 			code: connect.CodeInvalidArgument, msg: "instance"},
-		{name: "a new label that is not one", as: c.lab1Admin, call: relabelCall(subjectTarget(c.subject), "a/b"), code: connect.CodeInvalidArgument, msg: "to_label"},
-		{name: "a label held", as: c.lab1Admin, call: relabelCall(subjectTarget(c.subject), c.other), code: connect.CodeAlreadyExists},
-		{name: "relabel", as: c.lab1Admin, call: relabelCall(subjectTarget(c.subject), "sub-renamed"),
-			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, details: map[string]string{"target": c.subject, "to_label": "sub-renamed"}},
+		{name: "a new label that is not one", as: c.lab1Admin, call: relabelCall(patientTarget(c.patient), "a/b"), code: connect.CodeInvalidArgument, msg: "to_label"},
+		{name: "a label held", as: c.lab1Admin, call: relabelCall(patientTarget(c.patient), c.other), code: connect.CodeAlreadyExists},
+		{name: "relabel", as: c.lab1Admin, call: relabelCall(patientTarget(c.patient), "pat-renamed"),
+			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, details: map[string]string{"target": c.patient, "to_label": "pat-renamed"}},
 			check: func(t *testing.T, o outcome) {
 				cor := o.res.(*v1.RelabelResponse).GetCorrection()
 				id = cor.GetId()
-				if cor.GetKind() != v1.CorrectionKind_CORRECTION_KIND_RELABEL || cor.GetToLabel() != "sub-renamed" {
+				if cor.GetKind() != v1.CorrectionKind_CORRECTION_KIND_RELABEL || cor.GetToLabel() != "pat-renamed" {
 					t.Errorf("the relabel answered %v", cor)
 				}
 				c.waitCorrection(t, id, func(cor *v1.Correction) bool { return cor.GetState() == v1.CorrectionState_CORRECTION_STATE_COMMITTED })
-				if c.subjectAnswers(t, c.subject) || !c.subjectAnswers(t, "sub-renamed") {
-					t.Error("the subject is not under its new label alone")
+				if c.patientAnswers(t, c.patient) || !c.patientAnswers(t, "pat-renamed") {
+					t.Error("the patient is not under its new label alone")
 				}
 			}},
-		{name: "the same relabel again", as: c.lab1Admin, call: relabelCall(subjectTarget(c.subject), "sub-renamed"), check: func(t *testing.T, o outcome) {
+		{name: "the same relabel again", as: c.lab1Admin, call: relabelCall(patientTarget(c.patient), "pat-renamed"), check: func(t *testing.T, o outcome) {
 			if got := o.res.(*v1.RelabelResponse).GetCorrection().GetId(); got != id {
 				t.Errorf("a repeat answered %s, the first %s", got, id)
 			}
@@ -440,7 +440,7 @@ func testReplace(t *testing.T) {
 // retention rule's; a list never answers holds.
 func testListCorrections(t *testing.T) {
 	c := newCorrectionArchive(t)
-	d := c.deleteSubject(t, c.subject)
+	d := c.deletePatient(t, c.patient)
 	list := func(r *v1.ListCorrectionsRequest) func(clients) outcome {
 		r.Tenant = "lab1"
 		return func(cl clients) outcome { return call(cl.corrections.ListCorrections, r) }
@@ -494,7 +494,7 @@ func testListCorrections(t *testing.T) {
 // object.
 func testGetCorrection(t *testing.T) {
 	c := newCorrectionArchive(t)
-	d := c.deleteSubject(t, c.subject)
+	d := c.deletePatient(t, c.patient)
 	get := func(id string) func(clients) outcome {
 		return func(cl clients) outcome {
 			return call(cl.corrections.GetCorrection, &v1.GetCorrectionRequest{Tenant: "lab1", Id: id})
@@ -509,7 +509,7 @@ func testGetCorrection(t *testing.T) {
 			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: d.GetId()},
 			check: func(t *testing.T, o outcome) {
 				cor := o.res.(*v1.GetCorrectionResponse).GetCorrection()
-				if cor.GetId() != d.GetId() || cor.GetCounts().GetInstances() != 1 || len(cor.GetHolds()) == 0 || cor.GetTarget().GetSubjectLabel() != c.subject {
+				if cor.GetId() != d.GetId() || cor.GetCounts().GetInstances() != 1 || len(cor.GetHolds()) == 0 || cor.GetTarget().GetPatientLabel() != c.patient {
 					t.Errorf("answered %v", cor)
 				}
 			}},
@@ -548,7 +548,7 @@ func testListScrubFindings(t *testing.T) {
 // the entry counts the pairs and the dispositions and holds no instance id.
 func testResolveInstances(t *testing.T) {
 	c := newCorrectionArchive(t)
-	held := c.a.held(t, c.a.scans(t)[0])[0]
+	held := c.a.held(t, c.a.seriesList(t)[0])[0]
 	resolve := func(members ...*v1.InstanceRef) func(clients) outcome {
 		return func(cl clients) outcome {
 			return call(cl.corrections.ResolveInstances, &v1.ResolveInstancesRequest{Tenant: "lab1", Members: members})
@@ -598,7 +598,7 @@ func testResolveInstances(t *testing.T) {
 // sha returns the SHA-256 of an object of the archive, in hexadecimal.
 func (a *archive) sha(t *testing.T, key string) string {
 	t.Helper()
-	for _, p := range a.scans(t) {
+	for _, p := range a.seriesList(t) {
 		for _, h := range a.held(t, p) {
 			if h.Key == key {
 				if !h.ArchivedSHA256.IsZero() {

@@ -32,9 +32,9 @@ type linksJSON struct {
 func (a *app) newLink() *cobra.Command {
 	var instance, lifetime string
 	cmd := &cobra.Command{
-		Use:   "link <tenant> <subject>/<session>/<scan> [--instance ID] [--lifetime 10m]",
-		Short: "Make download links that fetch a scan's files without a key, for a few minutes",
-		Long: `Make a download link for each instance of a scan, or for one instance
+		Use:   "link <tenant> <patient>/<study>/<series> [--instance ID] [--lifetime 10m]",
+		Short: "Make download links that fetch a series' files without a key, for a few minutes",
+		Long: `Make a download link for each instance of a series, or for one instance
 (--instance ID): a URL that any HTTP client fetches without a key, such as a
 browser, curl or a pipeline's node, until it ends. A link ends after
 --lifetime (at most the tenant's download.link-lifetime, 15 minutes by default
@@ -42,29 +42,29 @@ and never more; that setting when the flag is left out).
 
 A fetch is checked as the key this command used: revoking that key, or
 removing its grant, ends every link it made at once. A link fetches its one
-instance and nothing else, as a reader; a masked key makes none for a scan
+instance and nothing else, as a reader; a masked key makes none for a series
 archived as received. The local socket's caller holds no key to revoke, so
 this command needs --server and a key.
 
 Each link is printed whole: anyone who holds it fetches the file until it
 ends, so hand it only to whom the fetch is meant for. The SHA-256 beside it is
 what the fetched file must hash to. Needs the reader role on the tenant.`,
-		Example: `  nopacs link lab1 sub-3f9a/ses-81c2/scan-07d4
-  nopacs link lab1 sub-3f9a/ses-81c2/scan-07d4 --instance i-5b1e2c --lifetime 5m
-  nopacs link lab1 sub-3f9a/ses-81c2/scan-07d4 --json`,
+		Example: `  nopacs link lab1 pat-3f9a/stu-81c2/ser-07d4
+  nopacs link lab1 pat-3f9a/stu-81c2/ser-07d4 --instance i-5b1e2c --lifetime 5m
+  nopacs link lab1 pat-3f9a/stu-81c2/ser-07d4 --json`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
-			id, ref := refID(args[1], "scan"), []string{"", "", ""}
+			id, ref := refID(args[1], "series"), []string{"", "", ""}
 			var err error
 			if id == "" {
-				if ref, err = splitRef(args[1], 3, 3, "a scan: use <subject>/<session>/<scan>, or its id"); err != nil {
+				if ref, err = splitRef(args[1], 3, 3, "a series: use <patient>/<study>/<series>, or its id"); err != nil {
 					return err
 				}
 			}
 			if cmd.Flags().Changed("instance") && instance == "" {
 				return fault.New(fault.Invalid, "--instance names an instance's id; it cannot be empty")
 			}
-			req := &v1.MakeLinksRequest{Tenant: args[0], SubjectLabel: ref[0], SessionLabel: ref[1], ScanLabel: ref[2], InstanceId: instance, PageSize: 1000,
+			req := &v1.MakeLinksRequest{Tenant: args[0], PatientLabel: ref[0], StudyLabel: ref[1], SeriesLabel: ref[2], InstanceId: instance, PageSize: 1000,
 				Id: id}
 			if lifetime != "" {
 				if req.Lifetime, err = parseDuration("lifetime", lifetime); err != nil {

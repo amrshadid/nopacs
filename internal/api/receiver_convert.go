@@ -143,7 +143,7 @@ func receiverValues(field string, m *v1.Receiver) (r tenant.Receiver, quiet, ope
 		}
 	}
 	if n := m.GetNaming(); n != nil {
-		spec := naming.Spec{Subject: n.GetSubject(), Session: n.GetSession(), Scan: n.GetScan()}
+		spec := naming.Spec{Patient: n.GetPatient(), Study: n.GetStudy(), Series: n.GetSeries()}
 		if pt := n.GetPattern(); pt != nil {
 			spec.PatternAttribute, spec.Pattern = pt.GetAttribute(), pt.GetExpression()
 			if spec.PatternAttribute == "" || spec.Pattern == "" {
@@ -329,7 +329,7 @@ func receiverMessage(r tenant.Receiver, h Health) *v1.Receiver {
 		ForwardTo: r.ForwardTo, Namespace: r.Namespace,
 	}
 	if r.Naming != nil {
-		n := &v1.NamingRule{Subject: r.Naming.Subject, Session: r.Naming.Session, Scan: r.Naming.Scan}
+		n := &v1.NamingRule{Patient: r.Naming.Patient, Study: r.Naming.Study, Series: r.Naming.Series}
 		if r.Naming.Pattern != "" || r.Naming.PatternAttribute != "" {
 			n.Pattern = &v1.NamingPattern{Attribute: r.Naming.PatternAttribute, Expression: r.Naming.Pattern}
 		}

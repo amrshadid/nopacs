@@ -323,7 +323,7 @@ func shippedBases() []Base {
 	// studies survive.
 	out = append(out, Base{
 		Name:        "nopacs/longitudinal:1",
-		Description: "The basic profile with clean pixel data, clean descriptors, retain longitudinal temporal information with modified dates, retain patient characteristics, retain device identity and retain safe private: dates are shifted per subject, so intervals between studies survive.",
+		Description: "The basic profile with clean pixel data, clean descriptors, retain longitudinal temporal information with modified dates, retain patient characteristics, retain device identity and retain safe private: dates are shifted per patient, so intervals between studies survive.",
 		Document: &v1.ProfileDocument{Bases: []string{
 			AnnexE("basic"),
 			AnnexE("clean-pixel-data"),

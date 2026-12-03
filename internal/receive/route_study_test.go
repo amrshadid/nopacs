@@ -73,20 +73,20 @@ func (e *env) waitReal(what string, step time.Duration, cond func() bool) {
 
 // receptionState returns the state of the reception of study and arrival,
 // or "" when there is none yet.
-func (e *env) receptionState(study string, arrival int) reception.State {
+func (e *env) receptionState(studyUID string, arrival int) reception.State {
 	for _, r := range e.receptions() {
-		if r.StudyUID == study && r.Arrival == arrival {
+		if r.StudyUID == studyUID && r.Arrival == arrival {
 			return r.State
 		}
 	}
 	return ""
 }
 
-// TestRouteLateArrivalTakesSessionChoice guards that a study is routed once,
-// for its session: a later arrival from another AE title, which no route
-// holds for, goes by what was chosen for the session, so every instance of
-// the session is de-identified with the route's profile version.
-func TestRouteLateArrivalTakesSessionChoice(t *testing.T) {
+// TestRouteLateArrivalTakesStudyChoice guards that a study is routed once,
+// for its study: a later arrival from another AE title, which no route
+// holds for, goes by what was chosen for the study, so every instance of
+// the study is de-identified with the route's profile version.
+func TestRouteLateArrivalTakesStudyChoice(t *testing.T) {
 	strict := byAE("strict", "main", "LAB-A")
 	strict.Profile = strictRef
 	e := newEnv(t, envOptions{deid: &deidOptions{}, routing: &tenant.RuleSet{Archive: []tenant.ArchiveRule{strict}}})
@@ -97,14 +97,14 @@ func TestRouteLateArrivalTakesSessionChoice(t *testing.T) {
 	rs := e.settle(2)
 	late := receptionOf(t, rs, first.StudyUID, 2)
 	if !done(late) || late.Route.Profile != strictRef {
-		t.Fatalf("the late arrival: %s by %+v, want done by the session's choice", late.State, late.Route)
+		t.Fatalf("the late arrival: %s by %+v, want done by the study's choice", late.State, late.Route)
 	}
 	n := 0
 	for _, r := range rs {
 		for uid := range objectsOn(t, e, "main", r) {
 			n++
 			if ref, err := e.store.(tenant.Profiles).InstanceProfile(e.ctx, uid); err != nil || ref != strictRef {
-				t.Errorf("%s records %v (%v), want the session's %v", uid, ref, err, strictRef)
+				t.Errorf("%s records %v (%v), want the study's %v", uid, ref, err, strictRef)
 			}
 		}
 	}
@@ -134,7 +134,7 @@ func TestRouteReceptionsInFlightShareARoute(t *testing.T) {
 			}
 		}})
 	t.Cleanup(free)
-	study := studyOf(t, corpus(t, studyFiles[0]))
+	studyUID := studyOf(t, corpus(t, studyFiles[0]))
 	e.sendAs("LAB-A", studyFiles[:3]...)
 	e.waitReal("the first reception to reach its commit", time.Second, func() bool {
 		select {
@@ -146,7 +146,7 @@ func TestRouteReceptionsInFlightShareARoute(t *testing.T) {
 	})
 	e.sendAs("OTHER", studyFiles[3:]...)
 	e.waitReal("the second reception to be identified", time.Second, func() bool {
-		s := e.receptionState(study, 2)
+		s := e.receptionState(studyUID, 2)
 		return s != "" && s != reception.Receiving && s != reception.Complete
 	})
 	free()
@@ -166,12 +166,12 @@ func TestRouteReceptionsInFlightShareARoute(t *testing.T) {
 	}
 }
 
-// TestRouteSessionElsewhereHeld guards the last line against two
+// TestRouteStudyElsewhereHeld guards the last line against two
 // receptions of a study identified at once at two receivers, each by its
-// own routes: the second to commit finds the session on another storage
-// and holds its files (unrouted, session_elsewhere) before any is put,
+// own routes: the second to commit finds the study on another storage
+// and holds its files (unrouted, study_elsewhere) before any is put,
 // never failing in a loop or leaving an object nothing lists.
-func TestRouteSessionElsewhereHeld(t *testing.T) {
+func TestRouteStudyElsewhereHeld(t *testing.T) {
 	blocked, release := make(chan struct{}), make(chan struct{})
 	free := sync.OnceFunc(func() { close(release) })
 	var held atomic.Bool
@@ -206,7 +206,7 @@ func TestRouteSessionElsewhereHeld(t *testing.T) {
 		true, t0, e.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
-	study := studyOf(t, corpus(t, studyFiles[0]))
+	studyUID := studyOf(t, corpus(t, studyFiles[0]))
 	e.sendTo("dimse", "LAB-A", corpora(t, studyFiles[:3]...)...)
 	e.sendTo("second", "OTHER", corpora(t, studyFiles[3:5]...)...)
 	e.waitReal("the second reception's identify", time.Second, func() bool {
@@ -217,10 +217,10 @@ func TestRouteSessionElsewhereHeld(t *testing.T) {
 			return false
 		}
 	})
-	e.waitReal("the first reception to end", 2*time.Second, func() bool { return e.receptionState(study, 1) == reception.Done })
+	e.waitReal("the first reception to end", 2*time.Second, func() bool { return e.receptionState(studyUID, 1) == reception.Done })
 	free()
 	rs := e.settle(2)
-	first, second := receptionOf(t, rs, study, 1), receptionOf(t, rs, study, 2)
+	first, second := receptionOf(t, rs, studyUID, 1), receptionOf(t, rs, studyUID, 2)
 	if !done(first) || first.Storage != "lab-a" {
 		t.Errorf("the first reception: %s on %s, want done on lab-a", first.State, first.Storage)
 	}
@@ -228,7 +228,7 @@ func TestRouteSessionElsewhereHeld(t *testing.T) {
 		t.Errorf("the second reception: %s with %+v, want its 2 files held", second.State, second.Counts)
 	}
 	for _, q := range e.held() {
-		if q.ReceptionID == second.ID && (q.Reason != tenant.QuarantineUnrouted || q.Details["cause"] != "session_elsewhere") {
+		if q.ReceptionID == second.ID && (q.Reason != tenant.QuarantineUnrouted || q.Details["cause"] != "study_elsewhere") {
 			t.Errorf("a file of the second reception held as %s %v", q.Reason, q.Details)
 		}
 	}

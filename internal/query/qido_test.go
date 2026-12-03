@@ -131,7 +131,7 @@ func TestFromQIDOCompiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := Compiler{Registry: testRegistry(t), Dialect: Postgres}.Compile(n, LevelScan)
+	got, err := Compiler{Registry: testRegistry(t), Dialect: Postgres}.Compile(n, LevelSeries)
 	want := `(t0.modality = $1 AND (t0.series_description_folded LIKE $2 ESCAPE '\' AND t0.series_description LIKE $3 ESCAPE '\'))`
 	if err != nil || got.Where != want {
 		t.Errorf("got %s, %v\nwant %s", got.Where, err, want)

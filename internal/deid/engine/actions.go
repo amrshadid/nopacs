@@ -358,7 +358,7 @@ func (r *run) actHash(c *target) error {
 	}
 	in, ok := r.hashInput(c.ds, c.tag, orig)
 	if !ok {
-		return c.fail(CauseNoSubject)
+		return c.fail(CauseNoPatient)
 	}
 	out := hashValue(r.en.keys.Hash, c.vr, in)
 	if !validText(c.vr, out) {
@@ -387,7 +387,7 @@ func (r *run) actUID(c *target) error {
 	return r.write(c, out)
 }
 
-// actShift moves the dates of a DA or DT value back by the subject's
+// actShift moves the dates of a DA or DT value back by the patient's
 // shift.
 func (r *run) actShift(c *target) error {
 	if c.vr != "DA" && c.vr != "DT" {
@@ -461,7 +461,7 @@ func (r *run) actLookup(c *target, a Action) error {
 	}
 	in, ok := r.hashInput(c.ds, c.tag, orig)
 	if !ok {
-		return c.fail(CauseNoSubject)
+		return c.fail(CauseNoPatient)
 	}
 	key := hashValue(r.en.keys.Hash, "", in)
 	code, found, err := r.en.lookups.Code(r.ctx, a.Table, key)

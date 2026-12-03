@@ -292,7 +292,7 @@ func (s *stowSite) events(want ...string) []string {
 // does not list is refused 403. The server is then killed at once, before
 // the quiet period could end: the seven files acknowledged are in the
 // incoming area, and a new server archives them, byte for byte as sent,
-// each listed by its scan's manifest with its checksum, with the reception
+// each listed by its series' manifest with its checksum, with the reception
 // done and the part too large quarantined among the tenant's events, and
 // nothing left in the incoming area.
 func TestAStudyStoredBySTOWIsArchived(t *testing.T) {
@@ -383,7 +383,7 @@ const stowPythonEnv = "NOPACS_CHECK_STOW_PYTHON"
 // instance listed with its WADO-RS Retrieve URL; an instance of another
 // study refused 409 with A900H), and once the reception is done compares
 // the archived files with what was sent, byte for byte with hashlib
-// against each scan's manifest, and as data sets with pydicom. The key
+// against each series' manifest, and as data sets with pydicom. The key
 // reaches the script in its environment. The script's output is logged.
 func TestSTOWWithDicomwebClient(t *testing.T) {
 	python, asked := os.LookupEnv(stowPythonEnv)

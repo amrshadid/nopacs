@@ -9,7 +9,7 @@ import (
 
 // A webhook's body is the event as the API's JSON answers it, or an HL7
 // FHIR 4.0.1 ImagingStudy resource (hl7.org/fhir/r4/imagingstudy.html) of the
-// session an event names, built from the catalog when it is delivered. A
+// study an event names, built from the catalog when it is delivered. A
 // FHIR body is sent as a signed notification to the webhook's URL, or as a
 // conditional update of the study on a FHIR server whose base the URL is,
 // with a bearer credential the server keeps sealed.
@@ -24,7 +24,7 @@ const (
 	// as the API's JSON answers it.
 	WebhookFormatEventJSON WebhookFormat = "event_json"
 	// WebhookFormatFHIRImagingStudy is an HL7 FHIR 4.0.1 ImagingStudy of the
-	// session a completion event names.
+	// study a completion event names.
 	WebhookFormatFHIRImagingStudy WebhookFormat = "fhir_imagingstudy"
 )
 
@@ -61,12 +61,12 @@ func (m WebhookMode) OrDefault() WebhookMode {
 }
 
 // FHIRWebhookEventTypes are the events a FHIR webhook may deliver, and
-// delivers when it names none: the completion of a session, by its quiet
-// period (session_settled) or by its MPPS (session_completed). Each sends
-// the session as the catalog holds it then, so a study told complete twice
+// delivers when it names none: the completion of a study, by its quiet
+// period (study_settled) or by its MPPS (study_completed). Each sends
+// the study as the catalog holds it then, so a study told complete twice
 // is sent twice whole, and a conditional update on its identifier makes
 // the second an update.
-var FHIRWebhookEventTypes = []EventType{EventSessionSettled, EventSessionCompleted}
+var FHIRWebhookEventTypes = []EventType{EventStudySettled, EventStudyCompleted}
 
 // WebhookDeliveredTypes returns the types a webhook reads from the feed: its
 // own, or for a FHIR webhook that names none, FHIRWebhookEventTypes. Empty
@@ -109,8 +109,8 @@ func ValidateWebhookDelivery(rawURL string, types []EventType, f WebhookFormat, 
 	if f == WebhookFormatFHIRImagingStudy {
 		for _, t := range types {
 			if !slices.Contains(FHIRWebhookEventTypes, t) {
-				return invalid("a webhook of the format fhir_imagingstudy delivers session_settled and session_completed, " +
-					"which name a session; name either, both or none")
+				return invalid("a webhook of the format fhir_imagingstudy delivers study_settled and study_completed, " +
+					"which name a study; name either, both or none")
 			}
 		}
 	}

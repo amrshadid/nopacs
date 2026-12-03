@@ -11,22 +11,22 @@ import (
 )
 
 // TestMaskedKeyMakesNoLinkToAnInstanceAsReceived guards MakeLinks for a
-// masked key on a scan archived as received: refused for the whole scan and
+// masked key on a series archived as received: refused for the whole series and
 // for one instance of it named alone, as the masked key's own download is,
 // while a plain reader gets the instance's link.
 func TestMaskedKeyMakesNoLinkToAnInstanceAsReceived(t *testing.T) {
 	f := newPlaceFixture(t)
 	a := receiveArchive(t, f, [][]byte{corpusFile(t, "ct5n-2062.dcm")})
-	path := a.scans(t)[0]
+	path := a.seriesList(t)[0]
 	held := a.held(t, path)
 	if !held[0].Profile.IsZero() {
 		t.Fatal("the instance was de-identified; the test needs one archived as received")
 	}
 	masked, _ := f.maskedKey(f.onTenant("lab1", master.RoleReader))
 	req := func(instance string) *v1.MakeLinksRequest {
-		return &v1.MakeLinksRequest{Tenant: "lab1", SubjectLabel: path.Subject, SessionLabel: path.Session, ScanLabel: path.Scan, InstanceId: instance}
+		return &v1.MakeLinksRequest{Tenant: "lab1", PatientLabel: path.Patient, StudyLabel: path.Study, SeriesLabel: path.Series, InstanceId: instance}
 	}
-	for name, r := range map[string]*v1.MakeLinksRequest{"the scan": req(""), "one instance": req(held[0].SOPInstanceUID)} {
+	for name, r := range map[string]*v1.MakeLinksRequest{"the series": req(""), "one instance": req(held[0].SOPInstanceUID)} {
 		o := call(f.as(masked).data.MakeLinks, r)
 		if o.code() != connect.CodePermissionDenied || o.message() != access.MessageMasked {
 			t.Errorf("%s: %v, want permission denied with %q", name, o.err, access.MessageMasked)

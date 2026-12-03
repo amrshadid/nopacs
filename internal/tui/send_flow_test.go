@@ -11,8 +11,8 @@ import (
 )
 
 // TestSendASessionOpensItsJob guards sending from the catalog at three sizes:
-// S on a session asks for one of the tenant's senders, the job is made with
-// the session's labels, and its screen opens in place of the form, live.
+// S on a study asks for one of the tenant's senders, the job is made with
+// the study's labels, and its screen opens in place of the form, live.
 func TestSendASessionOpensItsJob(t *testing.T) {
 	forSizes3(t, func(t *testing.T, w, h int) {
 		r := newRig(t, w, h, func(f *fakeserver.Server) {
@@ -20,21 +20,21 @@ func TestSendASessionOpensItsJob(t *testing.T) {
 			f.CreateSender("lab1", &v1.Sender{Name: "pacs2", Type: &v1.Sender_Dimse{Dimse: &v1.DimseSender{Host: "h", Port: 104, CalledAeTitle: "P2", CallingAeTitle: "N"}}})
 		})
 		r.key("1", "enter", "c", "enter")
-		r.expect("Sessions of sub-u7ltdkd4")
+		r.expect("Studies of pat-u7ltdkd4")
 		r.key("S")
-		r.expect("Send sub-u7ltdkd4/ses-k9w0p4ra", "[pacs1]", "pacs2", "$ nopacs job create lab1 --sender S sub-u7ltdkd4/ses-k9w0p4ra --wait")
+		r.expect("Send pat-u7ltdkd4/stu-k9w0p4ra", "[pacs1]", "pacs2", "$ nopacs job create lab1 --sender S pat-u7ltdkd4/stu-k9w0p4ra --wait")
 		r.key("right", "enter")
-		r.expect("Job ", "sends sub-u7ltdkd4/ses-k9w0p4ra to pacs2")
+		r.expect("Job ", "sends pat-u7ltdkd4/stu-k9w0p4ra to pacs2")
 		if _, ok := r.m.top().(jobScreen); !ok {
 			t.Fatalf("the job's screen is not on top: %T", r.m.top())
 		}
 		var req v1.CreateJobRequest
 		lastRequest(t, r, "CreateJob", &req)
-		if s := req.GetSend(); s.GetSender() != "pacs2" || s.GetSubjectLabel() != "sub-u7ltdkd4" || s.GetSessionLabel() != "ses-k9w0p4ra" || s.GetScanLabel() != "" {
-			t.Errorf("the job sent is not the session chosen: %v", s)
+		if s := req.GetSend(); s.GetSender() != "pacs2" || s.GetPatientLabel() != "pat-u7ltdkd4" || s.GetStudyLabel() != "stu-k9w0p4ra" || s.GetSeriesLabel() != "" {
+			t.Errorf("the job sent is not the study chosen: %v", s)
 		}
 		r.key("esc")
-		r.expect("Sessions of sub-u7ltdkd4")
+		r.expect("Studies of pat-u7ltdkd4")
 	})
 }
 
@@ -45,7 +45,7 @@ func TestSendTakesTheMarkedRowsToo(t *testing.T) {
 	r := newRig(t, 120, 40, addPeers)
 	r.key("1", "enter", "c", "enter", "x", "down", "x")
 	r.key("enter")
-	r.expect("Scans of sub-u7ltdkd4")
+	r.expect("Series of pat-u7ltdkd4")
 	r.key("S")
 	r.expect("Marked too", "2 marked rows more")
 	r.key("tab", "right", "enter")
@@ -67,7 +67,7 @@ func TestSendStoppedPartWayIsNotArmedAgain(t *testing.T) {
 	})
 	r.key("1", "enter", "c", "enter", "x", "down", "x")
 	r.key("enter")
-	r.expect("Scans of sub-u7ltdkd4")
+	r.expect("Series of pat-u7ltdkd4")
 	marked := r.m.c.marked.marked("lab1")
 	r.key("S")
 	r.key("tab", "right", "enter")
@@ -84,7 +84,7 @@ func TestSendStoppedPartWayIsNotArmedAgain(t *testing.T) {
 		t.Errorf("the send asked %d jobs, want one made and one refused", got)
 	}
 	r.key("esc")
-	r.expect("Scans of sub-u7ltdkd4")
+	r.expect("Series of pat-u7ltdkd4")
 }
 
 // TestHoldStoppedPartWayUnmarksTheDoneRows guards holds of marked rows the
@@ -96,14 +96,14 @@ func TestHoldStoppedPartWayUnmarksTheDoneRows(t *testing.T) {
 		f.FailAfter(nopacsv1connect.RetentionServicePlaceHoldProcedure, 1, connect.CodeFailedPrecondition, "the tenant holds too many")
 	})
 	r.key("enter", "enter", "c")
-	r.expect("Subjects of t000", "sub-b")
+	r.expect("Patients of t000", "pat-b")
 	r.key("x", "down", "x", "up")
 	r.key("H")
 	r.put("Reason", "audit")
 	r.pick(lblMarkedToo, "yes: 1 marked row more, one hold each")
 	r.submit()
 	r.expect("Stopped part way: holds on t000", "hold_1", "the tenant holds too many")
-	if got := r.m.c.marked.marked("t000"); len(got) != 1 || got[0] != "sub-b" {
+	if got := r.m.c.marked.marked("t000"); len(got) != 1 || got[0] != "pat-b" {
 		t.Errorf("the marks left are %v, want only the row refused", got)
 	}
 	if _, ok := r.m.top().(formScreen); ok {
@@ -117,16 +117,16 @@ func TestSendIsNotOfferedWhereItIsRefused(t *testing.T) {
 	open := func(grants []keyGrant, setup func(*fakeserver.Server)) *rig {
 		r := newKeyRig(t, 120, 40, grants, setup)
 		r.key("enter", "enter", "c")
-		r.expect("Subjects of lab1")
+		r.expect("Patients of lab1")
 		return r
 	}
 	r := open([]keyGrant{{tenant: "lab1", role: v1.Role_ROLE_READER}}, addPeers)
 	r.key("S")
-	r.refuse("Send sub-")
+	r.refuse("Send pat-")
 	r = open([]keyGrant{{tenant: "lab1", role: v1.Role_ROLE_ADMIN}}, maskedKeySetup(addPeers))
 	r.key("S")
-	r.refuse("Send sub-")
+	r.refuse("Send pat-")
 	r = open([]keyGrant{{tenant: "lab1", role: v1.Role_ROLE_OPERATOR}}, addPeers)
 	r.key("S")
-	r.expect("Send sub-")
+	r.expect("Send pat-")
 }

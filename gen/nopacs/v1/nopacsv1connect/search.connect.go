@@ -65,7 +65,7 @@ var (
 
 // SearchServiceClient is a client for the nopacs.v1.SearchService service.
 type SearchServiceClient interface {
-	// Search answers a page of the subjects, sessions or scans of a tenant that
+	// Search answers a page of the patients, studies or series of a tenant that
 	// meet a condition, with a count and the values of one field when asked.
 	//
 	// Role: reader on the tenant.
@@ -93,8 +93,8 @@ type SearchServiceClient interface {
 	// ready).
 	ListSearchAttributes(context.Context, *v1.ListSearchAttributesRequest) (*v1.ListSearchAttributesResponse, error)
 	// BackfillAttribute makes the job (SearchBackfillJob) that fills the search
-	// tables for the scans archived before an attribute was added: it reads each
-	// scan's metadata file and writes the scan's search row as the archive
+	// tables for the series archived before an attribute was added: it reads each
+	// series' metadata file and writes the series' search row as the archive
 	// writes it, then makes every attribute still being filled ready to search
 	// and analyzes the table. The attribute named must be one of those being
 	// filled. The job is the tenant's one at a time, resumes where it stood
@@ -124,7 +124,7 @@ func NewSearchServiceClient(client *connect.Client) SearchServiceClient {
 
 // SearchServiceHandler is an implementation of the nopacs.v1.SearchService service.
 type SearchServiceHandler interface {
-	// Search answers a page of the subjects, sessions or scans of a tenant that
+	// Search answers a page of the patients, studies or series of a tenant that
 	// meet a condition, with a count and the values of one field when asked.
 	//
 	// Role: reader on the tenant.
@@ -152,8 +152,8 @@ type SearchServiceHandler interface {
 	// ready).
 	ListSearchAttributes(context.Context, *v1.ListSearchAttributesRequest) (*v1.ListSearchAttributesResponse, error)
 	// BackfillAttribute makes the job (SearchBackfillJob) that fills the search
-	// tables for the scans archived before an attribute was added: it reads each
-	// scan's metadata file and writes the scan's search row as the archive
+	// tables for the series archived before an attribute was added: it reads each
+	// series' metadata file and writes the series' search row as the archive
 	// writes it, then makes every attribute still being filled ready to search
 	// and analyzes the table. The attribute named must be one of those being
 	// filled. The job is the tenant's one at a time, resumes where it stood

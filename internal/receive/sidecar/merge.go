@@ -9,7 +9,7 @@ import (
 // Added yields the instances a merge adds, in increasing order of SOP
 // Instance UID, each once: false when there are no more. It is called once
 // per instance, as the merge reaches it, so an instance's data set is made
-// only when it is written and memory follows one line, not the scan.
+// only when it is written and memory follows one line, not the series.
 type Added func() (Instance, bool, error)
 
 // List returns an Added that yields the instances given, for a caller that
@@ -39,17 +39,17 @@ func Merge(w io.Writer, old io.Reader, added Added, drop func(sopUID string) boo
 	return merge(w, old, nil, added, drop, false)
 }
 
-// MergeScan is Merge for a scan whose header the caller knows. The sidecar
+// MergeSeries is Merge for a series whose header the caller knows. The sidecar
 // written is of version 3 when old is nil or of version 3, with the header
-// scan as it is given: the caller makes it from the catalog, which alone
+// series as it is given: the caller makes it from the catalog, which alone
 // says what was committed, and old's header, which an attempt that never
 // committed may have written, is not kept. An old header naming another
 // study or series is ErrFormat. When old is of an older version the header is not
 // written and the result is as Merge's, so no line of a sidecar that is
 // not rewritten lacks what version 3 requires: the instances added lose the
 // fields only version 3 has, which Upgrade gives back from the catalog.
-func MergeScan(w io.Writer, old io.Reader, scan ScanHeader, added Added, drop func(sopUID string) bool) (int, error) {
-	return merge(w, old, &scan, added, drop, false)
+func MergeSeries(w io.Writer, old io.Reader, series SeriesHeader, added Added, drop func(sopUID string) bool) (int, error) {
+	return merge(w, old, &series, added, drop, false)
 }
 
 // Complete is Merge for the rewrite that gives a sidecar of version 1 the
@@ -67,8 +67,8 @@ func Complete(w io.Writer, old io.Reader, added Added) (int, error) {
 // rewrite, and what was written to w is then not a sidecar. A line of old
 // that already has them is given to fill as it is. It returns how many
 // lines it wrote.
-func Upgrade(w io.Writer, old io.Reader, scan ScanHeader, fill func(Instance) (Instance, error)) (int, error) {
-	out := NewWriterV3(w, scan)
+func Upgrade(w io.Writer, old io.Reader, series SeriesHeader, fill func(Instance) (Instance, error)) (int, error) {
+	out := NewWriterV3(w, series)
 	rd := NewReader(old)
 	for {
 		in, _, err := rd.Next()
@@ -92,8 +92,8 @@ func Upgrade(w io.Writer, old io.Reader, scan ScanHeader, fill func(Instance) (I
 }
 
 // merge is Merge, writing VersionFrames whatever old's when complete, and
-// version 3 when scan is given and old allows it.
-func merge(w io.Writer, old io.Reader, scan *ScanHeader, added Added, drop func(sopUID string) bool, complete bool) (int, error) {
+// version 3 when series is given and old allows it.
+func merge(w io.Writer, old io.Reader, series *SeriesHeader, added Added, drop func(sopUID string) bool, complete bool) (int, error) {
 	out := NewWriter(w)
 	var rd *Reader
 	if old != nil {
@@ -115,23 +115,23 @@ func merge(w io.Writer, old io.Reader, scan *ScanHeader, added Added, drop func(
 	}
 	switch {
 	case rd == nil:
-		if scan != nil {
-			out.version, out.scan = Version, *scan
+		if series != nil {
+			out.version, out.series = Version, *series
 		}
 	case rd.version == 1 && !complete:
 		out.version = 1
 	case rd.version == Version:
-		h := *rd.scan
-		if scan != nil {
-			if scan.StudyUID != h.StudyUID || scan.SeriesUID != h.SeriesUID {
-				return 0, fmt.Errorf("%w: the sidecar names another study or series than the scan", ErrFormat)
+		h := *rd.series
+		if series != nil {
+			if series.StudyUID != h.StudyUID || series.SeriesUID != h.SeriesUID {
+				return 0, fmt.Errorf("%w: the sidecar names another study or series than the series", ErrFormat)
 			}
-			h = *scan
+			h = *series
 		}
-		out.version, out.scan = Version, h
+		out.version, out.series = Version, h
 	}
 	if out.version == Version {
-		if err := out.scan.Validate(); err != nil {
+		if err := out.series.Validate(); err != nil {
 			return 0, err
 		}
 	}

@@ -138,7 +138,7 @@ func (r *replicaRig) engine() *Engine {
 	return r.engineWith(func(c *Config) { c.OpenStorage = r.open })
 }
 
-// attach makes "copy" a replica of "main" and copies every scan to it.
+// attach makes "copy" a replica of "main" and copies every series to it.
 func (r *replicaRig) attach() {
 	r.t.Helper()
 	if _, _, _, err := r.p.AttachReplica(r.ctx, "copy", "main", time.Now(), r.audit(), nil); err != nil {
@@ -148,7 +148,7 @@ func (r *replicaRig) attach() {
 }
 
 // replicate runs the replicator until it claims nothing, failing the test
-// unless every scan of "main" is in step on "copy" then.
+// unless every series of "main" is in step on "copy" then.
 func (r *replicaRig) replicate() {
 	r.t.Helper()
 	r.runReplicator()
@@ -156,13 +156,13 @@ func (r *replicaRig) replicate() {
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	if facts.ScansNotInStep != 0 {
-		r.t.Fatalf("%d scans of main are not in step on copy after the replicator ran", facts.ScansNotInStep)
+	if facts.SeriesNotInStep != 0 {
+		r.t.Fatalf("%d series of main are not in step on copy after the replicator ran", facts.SeriesNotInStep)
 	}
 }
 
 // runReplicator runs the replicator until it claims nothing and returns
-// the scans it claimed in all.
+// the series it claimed in all.
 func (r *replicaRig) runReplicator() int {
 	r.t.Helper()
 	w, err := replicate.New(replicate.Config{Queue: r.p, Catalog: r.p, Owner: "replicator-test",
@@ -206,9 +206,9 @@ func (r *replicaRig) copyObjects() map[string][sha256.Size]byte {
 	return out
 }
 
-// scanKeys returns the keys of objs under the scan at p, its objects and
+// seriesKeys returns the keys of objs under the series at p, its objects and
 // its manifest and metadata.
-func scanKeys(t testing.TB, objs map[string][sha256.Size]byte, p label.Path) []string {
+func seriesKeys(t testing.TB, objs map[string][sha256.Size]byte, p label.Path) []string {
 	t.Helper()
 	prefix, err := layout.InstancePrefix(p)
 	if err != nil {
@@ -258,14 +258,14 @@ func disposition(c tenant.Correction, storage string) tenant.StorageDisposition 
 	return tenant.StorageDisposition{}
 }
 
-// deleteScanOf archives the study, copies it to the replica, and deletes
-// its scan of the most instances; it answers the delete and the scan.
-func (r *replicaRig) deleteScanOf(e *Engine) (tenant.Correction, tenant.CatalogScan) {
+// deleteSeriesOf archives the study, copies it to the replica, and deletes
+// its series of the most instances; it answers the delete and the series.
+func (r *replicaRig) deleteSeriesOf(e *Engine) (tenant.Correction, tenant.CatalogSeries) {
 	r.t.Helper()
 	r.archive(studyFiles[:7]...)
 	r.attach()
-	s := r.scanWith(3)
-	c, err := r.deleteNow(e, tenant.CorrectionTarget{Subject: s.SubjectLabel, Session: s.SessionLabel, Scan: s.Label})
+	s := r.seriesWith(3)
+	c, err := r.deleteNow(e, tenant.CorrectionTarget{Patient: s.PatientLabel, Study: s.StudyLabel, Series: s.Label})
 	if err != nil {
 		r.t.Fatal(err)
 	}
@@ -274,14 +274,14 @@ func (r *replicaRig) deleteScanOf(e *Engine) (tenant.Correction, tenant.CatalogS
 
 // TestPurgeRemovesFromEveryCopy guards the purge of a delete on a primary
 // with a replica: its record is on both before anything is removed; every
-// object of the scan leaves both, and the correction is purged with each
+// object of the series leaves both, and the correction is purged with each
 // storage's disposition counting every object removed, the replica naming
 // its primary. Then an instance's delete: its object leaves both, and the
 // replica's manifest and metadata no longer name it.
 func TestPurgeRemovesFromEveryCopy(t *testing.T) {
 	r := newReplicaRig(t)
 	e := r.engine()
-	c, s := r.deleteScanOf(e)
+	c, s := r.deleteSeriesOf(e)
 	path := pathOf(s)
 	if _, ok := r.recordOn(r.copy, c.ID); !ok {
 		t.Fatal("the replica holds no record of the delete after its publish")
@@ -289,9 +289,9 @@ func TestPurgeRemovesFromEveryCopy(t *testing.T) {
 	if got := r.state(c.ID); len(got.RecordsOwed) != 0 {
 		t.Fatalf("a replica that answered is still owed the record: %v", got.RecordsOwed)
 	}
-	owned := len(scanKeys(t, r.copyObjects(), path))
+	owned := len(seriesKeys(t, r.copyObjects(), path))
 	if owned != int(s.Instances)+2 {
-		t.Fatalf("the replica holds %d objects of the scan, want its %d instances, manifest and metadata", owned, s.Instances)
+		t.Fatalf("the replica holds %d objects of the series, want its %d instances, manifest and metadata", owned, s.Instances)
 	}
 	p, err := e.PurgeNow(r.ctx, c.ID, r.audit(), nil)
 	if err != nil {
@@ -300,10 +300,10 @@ func TestPurgeRemovesFromEveryCopy(t *testing.T) {
 	if p.State != record.StatePurged {
 		t.Fatalf("the purge ended %s (%s), want purged", p.State, p.StateReason)
 	}
-	if left := scanKeys(t, r.objects(), path); len(left) != 0 {
+	if left := seriesKeys(t, r.objects(), path); len(left) != 0 {
 		t.Errorf("the primary keeps %v after the purge", left)
 	}
-	if left := scanKeys(t, r.copyObjects(), path); len(left) != 0 {
+	if left := seriesKeys(t, r.copyObjects(), path); len(left) != 0 {
 		t.Errorf("the replica keeps %v after the purge said purged", left)
 	}
 	m, cp := disposition(p, "main"), disposition(p, "copy")
@@ -316,10 +316,10 @@ func TestPurgeRemovesFromEveryCopy(t *testing.T) {
 
 	// An instance's delete: the replica's manifest and metadata name it as
 	// the primary's did, and are written again without it.
-	other := r.scanWith(2)
+	other := r.seriesWith(2)
 	victim := r.held(pathOf(other))[0]
 	ik, _ := layout.InstanceKey(pathOf(other), victim.SOPInstanceUID)
-	ic, err := r.deleteNow(e, tenant.CorrectionTarget{Subject: other.SubjectLabel, Session: other.SessionLabel, Scan: other.Label,
+	ic, err := r.deleteNow(e, tenant.CorrectionTarget{Patient: other.PatientLabel, Study: other.StudyLabel, Series: other.Label,
 		Instance: victim.SOPInstanceUID})
 	if err != nil {
 		t.Fatal(err)
@@ -369,9 +369,9 @@ func readKey(t testing.TB, st blob.Store, key string) []byte {
 func TestPurgeWaitsForAReplicaThatDoesNotAnswer(t *testing.T) {
 	r := newReplicaRig(t)
 	e := r.engine()
-	c, s := r.deleteScanOf(e)
+	c, s := r.deleteSeriesOf(e)
 	path := pathOf(s)
-	owned := len(scanKeys(t, r.copyObjects(), path))
+	owned := len(seriesKeys(t, r.copyObjects(), path))
 	r.copy.purgeDown.Store(true)
 	p, err := e.PurgeNow(r.ctx, c.ID, r.audit(), nil)
 	if err == nil {
@@ -380,8 +380,8 @@ func TestPurgeWaitsForAReplicaThatDoesNotAnswer(t *testing.T) {
 	if p = r.state(c.ID); p.State != record.StatePurging || p.StateReason != tenant.StateReasonStorage {
 		t.Fatalf("the purge is %s (%q), want purging, waiting for a storage", p.State, p.StateReason)
 	}
-	if left := scanKeys(t, r.copyObjects(), path); len(left) != owned {
-		t.Fatalf("the replica that does not answer holds %d of the scan's %d objects", len(left), owned)
+	if left := seriesKeys(t, r.copyObjects(), path); len(left) != owned {
+		t.Fatalf("the replica that does not answer holds %d of the series' %d objects", len(left), owned)
 	}
 	if n, _ := e.PurgeDue(r.ctx); n != 0 || r.state(c.ID).State != record.StatePurging {
 		t.Fatalf("a later run while the replica does not answer purged %d, the correction %s", n, r.state(c.ID).State)
@@ -394,7 +394,7 @@ func TestPurgeWaitsForAReplicaThatDoesNotAnswer(t *testing.T) {
 	if p.State != record.StatePurged || p.StateReason != "" {
 		t.Fatalf("the purge ended %s (%q)", p.State, p.StateReason)
 	}
-	if left := append(scanKeys(t, r.objects(), path), scanKeys(t, r.copyObjects(), path)...); len(left) != 0 {
+	if left := append(seriesKeys(t, r.objects(), path), seriesKeys(t, r.copyObjects(), path)...); len(left) != 0 {
 		t.Errorf("the copies keep %v after the purge", left)
 	}
 	if m, cp := disposition(p, "main"), disposition(p, "copy"); m.Removed != int64(owned) || cp.Removed != int64(owned) {
@@ -409,9 +409,9 @@ func TestPurgeWaitsForAReplicaThatDoesNotAnswer(t *testing.T) {
 func TestPurgeHeldStopsOnEveryCopy(t *testing.T) {
 	r := newReplicaRig(t)
 	e := r.engine()
-	c, s := r.deleteScanOf(e)
+	c, s := r.deleteSeriesOf(e)
 	path := pathOf(s)
-	before := scanKeys(t, r.copyObjects(), path)
+	before := seriesKeys(t, r.copyObjects(), path)
 	var asked atomic.Int64
 	var released atomic.Bool
 	e.SetHeld(func(context.Context, tenant.Correction) bool {
@@ -426,7 +426,7 @@ func TestPurgeHeldStopsOnEveryCopy(t *testing.T) {
 	if p.State != record.StatePurging || p.StateReason != tenant.StateReasonHeld {
 		t.Fatalf("the held purge is %s (%q), want purging and held", p.State, p.StateReason)
 	}
-	onMain, onCopy := scanKeys(t, r.objects(), path), scanKeys(t, r.copyObjects(), path)
+	onMain, onCopy := seriesKeys(t, r.objects(), path), seriesKeys(t, r.copyObjects(), path)
 	if len(onMain) != len(before)-1 || !slices.Equal(onCopy, before) {
 		t.Fatalf("after the hold the primary keeps %d of %d objects and the replica %d; want one gone from the primary only",
 			len(onMain), len(before), len(onCopy))
@@ -435,7 +435,7 @@ func TestPurgeHeldStopsOnEveryCopy(t *testing.T) {
 	if p, err := e.ContinuePurge(r.ctx, c.ID); err != nil || p.State != record.StatePurged {
 		t.Fatalf("the purge once released = %s, %v", p.State, err)
 	}
-	if left := append(scanKeys(t, r.objects(), path), scanKeys(t, r.copyObjects(), path)...); len(left) != 0 {
+	if left := append(seriesKeys(t, r.objects(), path), seriesKeys(t, r.copyObjects(), path)...); len(left) != 0 {
 		t.Errorf("the copies keep %v after the purge", left)
 	}
 }
@@ -451,11 +451,11 @@ func TestRecordOwedBlocksPurgeAndSwitch(t *testing.T) {
 	e := r.engine()
 	r.archive(studyFiles[:7]...)
 	r.attach()
-	s := r.scanWith(3)
+	s := r.seriesWith(3)
 	path := pathOf(s)
-	before := scanKeys(t, r.objects(), path)
+	before := seriesKeys(t, r.objects(), path)
 	r.copy.down.Store(true)
-	c, err := r.deleteNow(e, tenant.CorrectionTarget{Subject: s.SubjectLabel, Session: s.SessionLabel, Scan: s.Label})
+	c, err := r.deleteNow(e, tenant.CorrectionTarget{Patient: s.PatientLabel, Study: s.StudyLabel, Series: s.Label})
 	if err != nil || c.State != record.StateCommitted {
 		t.Fatalf("a delete whose replica does not answer = %s, %v; want it published", c.State, err)
 	}
@@ -482,7 +482,7 @@ func TestRecordOwedBlocksPurgeAndSwitch(t *testing.T) {
 	if p := r.state(c.ID); p.State != record.StatePurging || p.StateReason != tenant.StateReasonStorage {
 		t.Fatalf("the purge is %s (%q), want purging, waiting for a storage", p.State, p.StateReason)
 	}
-	if left := scanKeys(t, r.objects(), path); !slices.Equal(left, before) {
+	if left := seriesKeys(t, r.objects(), path); !slices.Equal(left, before) {
 		t.Fatalf("the primary lost %d objects while the record was owed to the replica", len(before)-len(left))
 	}
 	r.copy.down.Store(false)
@@ -499,7 +499,7 @@ func TestRecordOwedBlocksPurgeAndSwitch(t *testing.T) {
 	if p, err := e.ContinuePurge(r.ctx, c.ID); err != nil || p.State != record.StatePurged {
 		t.Fatalf("the purge once the record is written = %s, %v", p.State, err)
 	}
-	if left := append(scanKeys(t, r.objects(), path), scanKeys(t, r.copyObjects(), path)...); len(left) != 0 {
+	if left := append(seriesKeys(t, r.objects(), path), seriesKeys(t, r.copyObjects(), path)...); len(left) != 0 {
 		t.Errorf("the copies keep %v after the purge", left)
 	}
 }
@@ -513,10 +513,10 @@ func TestRelabelCopiesToReplicaInStep(t *testing.T) {
 	e := r.engine()
 	r.archive(studyFiles[:7]...)
 	r.attach()
-	s := r.scanWith(3)
+	s := r.seriesWith(3)
 	from := pathOf(s)
-	to := label.Path{Subject: from.Subject, Session: from.Session, Scan: "renamed"}
-	c, err := e.Relabel(r.ctx, RelabelRequest{Target: tenant.CorrectionTarget{Subject: from.Subject, Session: from.Session, Scan: from.Scan},
+	to := label.Path{Patient: from.Patient, Study: from.Study, Series: "renamed"}
+	c, err := e.Relabel(r.ctx, RelabelRequest{Target: tenant.CorrectionTarget{Patient: from.Patient, Study: from.Study, Series: from.Series},
 		ToLabel: "renamed", Reason: "wrong series name", Audit: r.audit()})
 	if err != nil {
 		t.Fatal(err)
@@ -528,7 +528,7 @@ func TestRelabelCopiesToReplicaInStep(t *testing.T) {
 	if got := r.state(c.ID); got.State != record.StatePrepared {
 		t.Fatalf("the relabel stopped before its publish is %s", got.State)
 	}
-	newOnCopy := scanKeys(t, r.copyObjects(), to)
+	newOnCopy := seriesKeys(t, r.copyObjects(), to)
 	if len(newOnCopy) != int(s.Instances)+2 {
 		t.Fatalf("before the publish the replica holds %d objects under the new labels, want %d", len(newOnCopy), s.Instances+2)
 	}
@@ -537,7 +537,7 @@ func TestRelabelCopiesToReplicaInStep(t *testing.T) {
 	if err != nil || p.State != record.StateCommitted {
 		t.Fatalf("the relabel's publish = %s, %v", p.State, err)
 	}
-	row, err := r.p.ReplicaScan(r.ctx, "copy", s.SeriesUID)
+	row, err := r.p.ReplicaSeries(r.ctx, "copy", s.SeriesUID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -546,21 +546,21 @@ func TestRelabelCopiesToReplicaInStep(t *testing.T) {
 		t.Errorf("the replica's row after the publish is %s, want in step at the new manifest", row.State)
 	}
 	if in, err := r.p.InStepReplicas(r.ctx, []string{s.SeriesUID}); err != nil || !slices.Equal(in[s.SeriesUID], []string{"copy"}) {
-		t.Errorf("a read of the relabeled scan turns to %v, %v; want copy", in, err)
+		t.Errorf("a read of the relabeled series turns to %v, %v; want copy", in, err)
 	}
 	if pp, err := e.PurgeNow(r.ctx, c.ID, r.audit(), nil); err != nil || pp.State != record.StatePurged {
 		t.Fatalf("the relabel's purge = %s, %v", pp.State, err)
 	}
-	if left := append(scanKeys(t, r.objects(), from), scanKeys(t, r.copyObjects(), from)...); len(left) != 0 {
+	if left := append(seriesKeys(t, r.objects(), from), seriesKeys(t, r.copyObjects(), from)...); len(left) != 0 {
 		t.Errorf("the old keys %v are left after the relabel's purge", left)
 	}
-	if n := len(scanKeys(t, r.copyObjects(), to)); n != int(s.Instances)+2 {
+	if n := len(seriesKeys(t, r.copyObjects(), to)); n != int(s.Instances)+2 {
 		t.Errorf("after the purge the replica holds %d objects under the new labels, want %d", n, s.Instances+2)
 	}
 }
 
 // TestReplaceReachesEveryCopy guards a replace on a primary with a
-// replica: its publish queues the scan for the replica, which then copies
+// replica: its publish queues the series for the replica, which then copies
 // the new revision; its purge removes the old revision from both and keeps
 // the new one on both.
 func TestReplaceReachesEveryCopy(t *testing.T) {
@@ -568,7 +568,7 @@ func TestReplaceReachesEveryCopy(t *testing.T) {
 	e := r.engine()
 	r.archive(studyFiles[:7]...)
 	r.attach()
-	s := r.scanWith(2)
+	s := r.seriesWith(2)
 	path := pathOf(s)
 	in := r.held(path)[0]
 	old := readKey(t, r.storage, in.Key)
@@ -580,7 +580,7 @@ func TestReplaceReachesEveryCopy(t *testing.T) {
 	if err != nil || c.State != record.StateCommitted {
 		t.Fatalf("the replace = %s, %v", c.State, err)
 	}
-	if row, err := r.p.ReplicaScan(r.ctx, "copy", s.SeriesUID); err != nil || row.State != tenant.ReplicaPending {
+	if row, err := r.p.ReplicaSeries(r.ctx, "copy", s.SeriesUID); err != nil || row.State != tenant.ReplicaPending {
 		t.Fatalf("the replica's row after the replace's publish is %s, %v; want pending", row.State, err)
 	}
 	r.replicate()
@@ -606,9 +606,9 @@ func TestReplaceReachesEveryCopy(t *testing.T) {
 func TestDetachAbandonsAPurgesCopy(t *testing.T) {
 	r := newReplicaRig(t)
 	e := r.engine()
-	c, s := r.deleteScanOf(e)
+	c, s := r.deleteSeriesOf(e)
 	path := pathOf(s)
-	owned := len(scanKeys(t, r.copyObjects(), path))
+	owned := len(seriesKeys(t, r.copyObjects(), path))
 	_, _, err := r.p.DetachReplica(r.ctx, tenant.ReplicaDetach{Replica: "copy", Now: time.Now()}, r.audit(), nil)
 	if fault.KindOf(err) != fault.Precondition {
 		t.Fatalf("a detach while a delete counts the replica = %v, want refused", err)
@@ -628,7 +628,7 @@ func TestDetachAbandonsAPurgesCopy(t *testing.T) {
 	if m := disposition(p, "main"); m.Removed != int64(owned) {
 		t.Errorf("the primary's disposition is %+v, want %d removed", m, owned)
 	}
-	if left := scanKeys(t, r.copyObjects(), path); len(left) != owned {
+	if left := seriesKeys(t, r.copyObjects(), path); len(left) != owned {
 		t.Errorf("the detached storage holds %d of the %d objects; a purge must not touch a storage that is no copy", len(left), owned)
 	}
 }

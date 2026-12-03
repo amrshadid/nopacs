@@ -133,7 +133,7 @@ func testListReplicas(t *testing.T) {
 			check: func(t *testing.T, o outcome) {
 				rs := o.res.(*v1.ListReplicasResponse).GetReplicas()
 				if len(rs) != 1 || rs[0].GetReplica() != "copy" || rs[0].GetPrimary() != "main" || rs[0].GetTier() != v1.StorageTier_STORAGE_TIER_ONLINE ||
-					rs[0].GetScansPending() != 0 || rs[0].GetLag().AsDuration() != 0 {
+					rs[0].GetSeriesPending() != 0 || rs[0].GetLag().AsDuration() != 0 {
 					t.Errorf("replicas %v", rs)
 				}
 			}},
@@ -277,7 +277,7 @@ func testSwitchStorage(t *testing.T) {
 				Confirm: confirm, SkipVerification: skip, SkipReason: reason, DrainTimeout: drain})
 		}
 	}
-	fake := &fakeSwitcher{preview: storageswitch.Preview{Ready: false, Blockers: []string{"no empty compare from the replica"}, ScansPending: 3,
+	fake := &fakeSwitcher{preview: storageswitch.Preview{Ready: false, Blockers: []string{"no empty compare from the replica"}, SeriesPending: 3,
 		Receivers: []string{"scanner1"}, Confirm: "t1.token", Generation: 4}}
 	f.run(t, []tcase{
 		{name: "operator", as: f.lab1Operator, call: sw(true, "", false, "", nil), code: connect.CodePermissionDenied},
@@ -294,17 +294,17 @@ func testSwitchStorage(t *testing.T) {
 		}, audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: "main", details: map[string]string{"validate_only": "true", "replica": "copy"}},
 			check: func(t *testing.T, o outcome) {
 				r := o.res.(*v1.SwitchStorageResponse)
-				if r.GetReady() || len(r.GetBlockers()) != 1 || r.GetConfirm() != "t1.token" || r.GetScansPending() != 3 || r.GetSwitchGeneration() != 4 {
+				if r.GetReady() || len(r.GetBlockers()) != 1 || r.GetConfirm() != "t1.token" || r.GetSeriesPending() != 3 || r.GetSwitchGeneration() != 4 {
 					t.Errorf("preview %v", r)
 				}
 			}},
 		{name: "a switch made", as: f.lab1Admin, call: func(c clients) outcome {
-			fake.answer(nil, tenant.StorageSwitch{ID: "sw1", Primary: "main", Replica: "copy", State: tenant.SwitchDone, ScansDrained: 2,
+			fake.answer(nil, tenant.StorageSwitch{ID: "sw1", Primary: "main", Replica: "copy", State: tenant.SwitchDone, SeriesDrained: 2,
 				AssociationsRefused: 5, Pause: 3 * time.Second, Swapped: t0})
 			return sw(false, "t1.token", true, "compared by hand", durationpb.New(time.Minute))(c)
 		}, check: func(t *testing.T, o outcome) {
 			r := o.res.(*v1.SwitchStorageResponse)
-			if !r.GetReady() || r.GetScansPending() != 2 || r.GetAssociationsRefused() != 5 || r.GetPause().AsDuration() != 3*time.Second ||
+			if !r.GetReady() || r.GetSeriesPending() != 2 || r.GetAssociationsRefused() != 5 || r.GetPause().AsDuration() != 3*time.Second ||
 				r.GetPrimary().GetName() != "main" || r.GetReplica().GetName() != "copy" || r.GetSwitchTime() == nil {
 				t.Errorf("switch %v", r)
 			}

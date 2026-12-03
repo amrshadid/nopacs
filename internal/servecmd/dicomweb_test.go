@@ -19,7 +19,7 @@ import (
 // the real server's DICOMweb route on its local socket: a search of the
 // tenant's studies (QIDO-RS) and a retrieve of each study as stored
 // (WADO-RS), each part of which must have the SHA-256 of an instance of
-// the scans' manifests on the storage, every instance once. So the route
+// the series' manifests on the storage, every instance once. So the route
 // is registered, checked and served by the server itself, not a stand-in.
 func checkDICOMweb(t *testing.T, hc *http.Client, tenantName string, store blob.Store) {
 	t.Helper()
@@ -50,14 +50,14 @@ func checkDICOMweb(t *testing.T, hc *http.Client, tenantName string, store blob.
 		return res.StatusCode, res.Header, b
 	}
 	status, _, body := get("studies", "application/dicom+json")
-	var studies []map[string]struct {
+	var studyUIDs []map[string]struct {
 		Value []any `json:"Value"`
 	}
-	if status != http.StatusOK || json.Unmarshal(body, &studies) != nil || len(studies) == 0 {
+	if status != http.StatusOK || json.Unmarshal(body, &studyUIDs) != nil || len(studyUIDs) == 0 {
 		t.Fatalf("the search of studies: %d %q", status, body)
 	}
 	seen := map[string]bool{}
-	for _, s := range studies {
+	for _, s := range studyUIDs {
 		uid, _ := s["0020000D"].Value[0].(string)
 		status, h, body := get("studies/"+uid, `multipart/related; type="application/dicom"; transfer-syntax=*`)
 		media, params, err := mime.ParseMediaType(h.Get("Content-Type"))

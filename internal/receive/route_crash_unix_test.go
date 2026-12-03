@@ -146,8 +146,8 @@ func TestRouteCrash(t *testing.T) {
 					point, r.State, r.Storage, r.Route, r.Counts, want, want)
 			}
 			c, err := store.CatalogLabels(t.Context(), r.StudyUID, nil)
-			if err != nil || c.Session == nil || c.Session.Storage != want {
-				t.Errorf("the session after a kill at %s: %+v (%v), want on %s", point, c.Session, err, want)
+			if err != nil || c.Study == nil || c.Study.Storage != want {
+				t.Errorf("the study after a kill at %s: %+v (%v), want on %s", point, c.Study, err, want)
 			}
 		})
 	}

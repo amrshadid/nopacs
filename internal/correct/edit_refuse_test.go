@@ -13,9 +13,9 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// wantNoEdit fails unless the tenant holds no correction and the scan's
+// wantNoEdit fails unless the tenant holds no correction and the series'
 // instances are where they were.
-func (r *rig) wantNoEdit(t *testing.T, s tenant.CatalogScan, before []tenant.ScanInstance) {
+func (r *rig) wantNoEdit(t *testing.T, s tenant.CatalogSeries, before []tenant.SeriesInstance) {
 	t.Helper()
 	got, _, err := r.p.ListCorrections(r.ctx, tenant.CorrectionFilter{}, master.Page{Limit: 10})
 	if err != nil || len(got) != 0 {
@@ -38,7 +38,7 @@ func TestEditRefusesWhatNoEditChanges(t *testing.T) {
 	r := newRig(t, false)
 	r.archive(studyFiles[:7]...)
 	e := r.editEngine()
-	s := r.scanWith(2)
+	s := r.seriesWith(2)
 	before := r.held(pathOf(s))
 	for name, c := range map[string]EditChange{
 		"study uid":       {Tag: 0x0020000D, Value: "1.2.3"},
@@ -59,11 +59,11 @@ func TestEditRefusesWhatNoEditChanges(t *testing.T) {
 		"not ascii":       {Tag: 0x0008103E, Value: "Série"},
 		"removal's value": {Tag: 0x0008103E, Value: "x", Remove: true},
 	} {
-		_, err := e.PreviewEdit(r.ctx, EditPreviewRequest{Target: scanTarget(s), Changes: []EditChange{c}})
+		_, err := e.PreviewEdit(r.ctx, EditPreviewRequest{Target: seriesTarget(s), Changes: []EditChange{c}})
 		if fault.KindOf(err) != fault.Invalid {
 			t.Errorf("%s: the preview answered %v, want it refused as invalid", name, err)
 		}
-		_, err = e.Edit(r.ctx, EditRequest{Target: scanTarget(s), Changes: []EditChange{c}, Reason: "a test", Confirm: "c1.1.x", Audit: r.audit()})
+		_, err = e.Edit(r.ctx, EditRequest{Target: seriesTarget(s), Changes: []EditChange{c}, Reason: "a test", Confirm: "c1.1.x", Audit: r.audit()})
 		if fault.KindOf(err) != fault.Invalid {
 			t.Errorf("%s: the edit answered %v, want it refused as invalid", name, err)
 		}
@@ -72,22 +72,22 @@ func TestEditRefusesWhatNoEditChanges(t *testing.T) {
 }
 
 // TestEditOfOneInstanceRefusesAScanValue guards the values the catalog
-// keeps for a whole scan (Series Description, Modality, Series Number): an
-// edit of one instance would give the scan's catalog row the value while
+// keeps for a whole series (Series Description, Modality, Series Number): an
+// edit of one instance would give the series' catalog row the value while
 // its other instances keep theirs, so it is refused as invalid before
 // anything is recorded; another attribute of one instance may be edited.
 func TestEditOfOneInstanceRefusesAScanValue(t *testing.T) {
 	r := newRig(t, false)
 	r.archive(studyFiles[:7]...)
 	e := r.editEngine()
-	s := r.scanWith(2)
+	s := r.seriesWith(2)
 	before := r.held(pathOf(s))
-	one := tenant.CorrectionTarget{Subject: s.SubjectLabel, Session: s.SessionLabel, Scan: s.Label, Instance: before[0].SOPInstanceUID}
+	one := tenant.CorrectionTarget{Patient: s.PatientLabel, Study: s.StudyLabel, Series: s.Label, Instance: before[0].SOPInstanceUID}
 	for _, c := range []EditChange{setDescription("Scout view"), {Tag: 0x00080060, Value: "MR"}, {Tag: 0x00200011, Value: "9"}} {
 		c, err := r.editNow(e, one, c)
 		if fault.KindOf(err) != fault.Invalid {
-			sc, _ := r.p.CatalogScan(r.ctx, pathOf(s))
-			t.Fatalf("an edit of one instance's scan value answered %s (%v); the scan's catalog row now says %+v", c.State, err, sc.Values)
+			sc, _ := r.p.CatalogSeries(r.ctx, pathOf(s))
+			t.Fatalf("an edit of one instance's series value answered %s (%v); the series' catalog row now says %+v", c.State, err, sc.Values)
 		}
 	}
 	r.wantNoEdit(t, s, before)
@@ -138,12 +138,12 @@ func (manyTargets) AbandonEditUndo(context.Context, tenant.EditUndo) (tenant.Cor
 
 // TestEditRefusesMoreThanItsBound guards the bound of one edit: a target
 // of more than tenant.MaxEditInstances instances is refused, before any
-// of them is read, as one to edit a scan at a time.
+// of them is read, as one to edit a series at a time.
 func TestEditRefusesMoreThanItsBound(t *testing.T) {
 	r := newRig(t, false)
 	j := editJudge(t)
 	e := r.engineWith(func(c *Config) { c.Store, c.Judge = manyTargets{r.p}, j })
-	_, err := e.PreviewEdit(r.ctx, EditPreviewRequest{Target: tenant.CorrectionTarget{Subject: "S1"}, Changes: []EditChange{setDescription("x")}})
+	_, err := e.PreviewEdit(r.ctx, EditPreviewRequest{Target: tenant.CorrectionTarget{Patient: "S1"}, Changes: []EditChange{setDescription("x")}})
 	if fault.KindOf(err) != fault.Precondition || !strings.Contains(fault.Message(err), "more than 2000 instances") {
 		t.Fatalf("an edit of more instances than its bound answered %v", err)
 	}
@@ -163,9 +163,9 @@ func testEditRefusesWhatTheProfileTakesOut(t *testing.T, pg bool) {
 	r := newRig(t, pg)
 	r.archive(studyFiles[:7]...)
 	e := r.editEngine()
-	s := r.scanWith(2)
+	s := r.seriesWith(2)
 	before, objs := r.held(pathOf(s)), r.objects()
-	c, err := r.editNow(e, scanTarget(s), EditChange{Tag: 0x00080080, Value: "General Hospital"})
+	c, err := r.editNow(e, seriesTarget(s), EditChange{Tag: 0x00080080, Value: "General Hospital"})
 	if fault.KindOf(err) != fault.Precondition || !strings.Contains(fault.Message(err), "InstitutionName (0008,0080) out") {
 		t.Fatalf("the edit of a value the profile removes answered %v", err)
 	}
@@ -188,8 +188,8 @@ func TestEditCheckAfterRefusesARemovedIdentifier(t *testing.T) {
 	r := newRig(t, false)
 	r.archive(studyFiles[:7]...)
 	e := r.editEngine()
-	s := r.scanWith(2)
-	c, err := r.editNow(e, scanTarget(s), setDescription("Scout 98890234"))
+	s := r.seriesWith(2)
+	c, err := r.editNow(e, seriesTarget(s), setDescription("Scout 98890234"))
 	if fault.KindOf(err) != fault.Precondition || !strings.Contains(fault.Message(err), "the check after holds the edited file (residual_value") {
 		t.Fatalf("an edit that puts the Patient ID back answered %v", err)
 	}
@@ -210,17 +210,17 @@ func testEditRefusedWhileHeld(t *testing.T, pg bool) {
 	r := newRig(t, pg)
 	r.archive(studyFiles[:7]...)
 	e := r.editEngine()
-	s := r.scanWith(2)
+	s := r.seriesWith(2)
 	before := r.held(pathOf(s))
 	id, err := tenant.NewCorrectionID(time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := r.p.PlaceHold(r.ctx, tenant.HoldPlace{ID: id, Target: tenant.HoldTarget{Subject: s.SubjectLabel}, Reason: "audit",
+	if _, _, err := r.p.PlaceHold(r.ctx, tenant.HoldPlace{ID: id, Target: tenant.HoldTarget{Patient: s.PatientLabel}, Reason: "audit",
 		Written: []string{"main"}, Now: time.Now()}, r.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
-	_, err = r.editNow(e, scanTarget(s), setDescription("Scout view"))
+	_, err = r.editNow(e, seriesTarget(s), setDescription("Scout view"))
 	var held *tenant.HeldRefusal
 	if !errors.As(err, &held) || held.Hold != id {
 		t.Fatalf("an edit of held data answered %v, want the hold's refusal", err)
@@ -236,9 +236,9 @@ func TestEditAskedAgainAnswersTheSameEdit(t *testing.T) {
 	r := newRig(t, false)
 	r.archive(studyFiles[:7]...)
 	e := r.editEngine()
-	s := r.scanWith(2)
+	s := r.seriesWith(2)
 	change := setDescription("Scout view")
-	p, err := e.PreviewEdit(r.ctx, EditPreviewRequest{Target: scanTarget(s), Changes: []EditChange{change}})
+	p, err := e.PreviewEdit(r.ctx, EditPreviewRequest{Target: seriesTarget(s), Changes: []EditChange{change}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -246,18 +246,18 @@ func TestEditAskedAgainAnswersTheSameEdit(t *testing.T) {
 		return e.Edit(r.ctx, EditRequest{Target: target, Changes: []EditChange{c}, Reason: "series named wrongly", Confirm: p.Confirm,
 			Audit: r.audit()})
 	}
-	first, err := ask(scanTarget(s), change)
+	first, err := ask(seriesTarget(s), change)
 	if err != nil || first.State != record.StateCommitted {
 		t.Fatalf("the edit = %s, %v", first.State, err)
 	}
-	again, err := ask(scanTarget(s), change)
+	again, err := ask(seriesTarget(s), change)
 	if err != nil || again.ID != first.ID {
 		t.Fatalf("the edit asked again answered %q (%v), want %q", again.ID, err, first.ID)
 	}
-	if _, err := ask(scanTarget(s), setDescription("Other")); !errors.Is(err, errTokenMismatch) {
+	if _, err := ask(seriesTarget(s), setDescription("Other")); !errors.Is(err, errTokenMismatch) {
 		t.Fatalf("the token with other changes answered %v", err)
 	}
-	other := tenant.CorrectionTarget{Subject: s.SubjectLabel}
+	other := tenant.CorrectionTarget{Patient: s.PatientLabel}
 	if _, err := ask(other, change); fault.KindOf(err) != fault.Precondition {
 		t.Fatalf("the token for another target answered %v", err)
 	}
@@ -274,18 +274,18 @@ func TestEditRefusesAStaleToken(t *testing.T) {
 	r := newRig(t, false)
 	r.archive(studyFiles[:7]...)
 	e := r.editEngine()
-	s := r.scanWith(2)
+	s := r.seriesWith(2)
 	before := r.held(pathOf(s))
-	p, err := e.PreviewEdit(r.ctx, EditPreviewRequest{Target: scanTarget(s), Changes: []EditChange{setDescription("Scout view")}})
+	p, err := e.PreviewEdit(r.ctx, EditPreviewRequest{Target: seriesTarget(s), Changes: []EditChange{setDescription("Scout view")}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = e.Edit(r.ctx, EditRequest{Target: scanTarget(s), Changes: []EditChange{setDescription("Other")}, Reason: "a test",
+	_, err = e.Edit(r.ctx, EditRequest{Target: seriesTarget(s), Changes: []EditChange{setDescription("Other")}, Reason: "a test",
 		Confirm: p.Confirm, Audit: r.audit()})
 	if !errors.Is(err, errTokenMismatch) {
 		t.Fatalf("an edit carrying another edit's token answered %v", err)
 	}
-	_, err = r.engine().Edit(r.ctx, EditRequest{Target: scanTarget(s), Changes: []EditChange{setDescription("Scout view")}, Reason: "a test",
+	_, err = r.engine().Edit(r.ctx, EditRequest{Target: seriesTarget(s), Changes: []EditChange{setDescription("Scout view")}, Reason: "a test",
 		Confirm: p.Confirm, Audit: r.audit()})
 	if fault.KindOf(err) != fault.Unavailable {
 		t.Fatalf("an edit on an engine that judges none answered %v", err)

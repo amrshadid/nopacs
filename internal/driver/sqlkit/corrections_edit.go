@@ -15,13 +15,13 @@ import (
 )
 
 // An edit's rows (tenant.Edits): each instance it gives a new revision
-// (correction_edits), and the catalog values of each scan before it
-// (correction_edit_scans), which its undo gives back.
+// (correction_edits), and the catalog values of each series before it
+// (correction_edit_series), which its undo gives back.
 
-// editTargetSQL selects the instances of a target's scans, scope appended.
-const editTargetSQL = `SELECT s.storage, s.subject_label, s.session_label, s.label, s.study_uid, s.series_uid, s.receiver,
+// editTargetSQL selects the instances of a target's series, scope appended.
+const editTargetSQL = `SELECT s.storage, s.patient_label, s.study_label, s.label, s.study_uid, s.series_uid, s.receiver,
 	i.sop_instance_uid, i.storage_key, i.size, i.sha256, i.archived_sha256, coalesce(pv.name, ''), coalesce(pv.version, 0)
-	FROM instances AS i JOIN scans AS s ON s.id = i.scan_id LEFT JOIN profile_versions AS pv ON pv.id = i.profile_version_id
+	FROM instances AS i JOIN series AS s ON s.id = i.series_id LEFT JOIN profile_versions AS pv ON pv.id = i.profile_version_id
 	WHERE `
 
 // EditTargets implements tenant.Edits.
@@ -44,7 +44,7 @@ func (k Sending) EditTargets(ctx context.Context, t tenant.CorrectionTarget, lim
 	return out, err
 }
 
-// editTargetsIn reads at most limit instances of r's scans (one, for an
+// editTargetsIn reads at most limit instances of r's series (one, for an
 // instance's target), in order of storage, series and SOP Instance UID.
 func editTargetsIn(ctx context.Context, tx SendingTx, t tenant.CorrectionTarget, r targetRows, limit int) ([]tenant.EditTarget, error) {
 	q, args := editTargetSQL+r.scope, []any{r.scopeArg}
@@ -59,7 +59,7 @@ func editTargetsIn(ctx context.Context, tx SendingTx, t tenant.CorrectionTarget,
 		var e tenant.EditTarget
 		var raw string
 		var received, archived []byte
-		if err := row.Scan(&e.Storage, &e.Path.Subject, &e.Path.Session, &e.Path.Scan, &e.StudyUID, &e.SeriesUID, &e.Receiver, &e.UID,
+		if err := row.Scan(&e.Storage, &e.Path.Patient, &e.Path.Study, &e.Path.Series, &e.StudyUID, &e.SeriesUID, &e.Receiver, &e.UID,
 			&raw, &e.Size, &received, &archived, &e.Profile.Name, &e.Profile.Version); err != nil {
 			return err
 		}
@@ -80,8 +80,8 @@ func editTargetsIn(ctx context.Context, tx SendingTx, t tenant.CorrectionTarget,
 }
 
 // checkIdentityMove refuses an edit made for a move's identity rewrite
-// unless the move is held, committed, and filed its sessions under the
-// edit's subject.
+// unless the move is held, committed, and filed its studies under the
+// edit's patient.
 func checkIdentityMove(ctx context.Context, tx SendingTx, p tenant.CorrectionPrepare) error {
 	var kind, state, to string
 	found, err := tx.QueryRow(ctx, `SELECT kind, state, to_label FROM corrections WHERE id = ?`, []any{p.IdentityMove}, &kind, &state, &to)
@@ -94,8 +94,8 @@ func checkIdentityMove(ctx context.Context, tx SendingTx, p tenant.CorrectionPre
 	if kind != string(corr.KindMove) || state != string(corr.StateCommitted) {
 		return tenant.Precondition("an identity edit is made for a committed move only")
 	}
-	if label.Fold(to) != label.Fold(p.Target.Subject) {
-		return tenant.Precondition("an identity edit is made of the subject its move filed its sessions under")
+	if label.Fold(to) != label.Fold(p.Target.Patient) {
+		return tenant.Precondition("an identity edit is made of the patient its move filed its studies under")
 	}
 	return nil
 }
@@ -128,7 +128,7 @@ func (k Sending) prepareEdit(ctx context.Context, tx SendingTx, p tenant.Correct
 	if err != nil {
 		return err
 	}
-	if err := k.checkReceptions(ctx, tx, r, p.Target.Subject); err != nil {
+	if err := k.checkReceptions(ctx, tx, r, p.Target.Patient); err != nil {
 		return err
 	}
 	now, err := editTargetsIn(ctx, tx, p.Target, r, tenant.MaxEditInstances+1)
@@ -143,7 +143,7 @@ func (k Sending) prepareEdit(ctx context.Context, tx SendingTx, p tenant.Correct
 		byUID[e.UID] = e
 	}
 	var bytes int64
-	scans := map[string]bool{}
+	seriesList := map[string]bool{}
 	for _, e := range p.Edits {
 		cur, ok := byUID[e.UID]
 		if !ok || cur.SeriesUID != e.SeriesUID || cur.Revision != e.OldRevision || cur.SHA256 != e.OldSHA256 {
@@ -153,7 +153,7 @@ func (k Sending) prepareEdit(ctx context.Context, tx SendingTx, p tenant.Correct
 			return tenant.Precondition("an instance of the edit has reached its last revision")
 		}
 		bytes += cur.Size
-		scans[cur.SeriesUID] = true
+		seriesList[cur.SeriesUID] = true
 	}
 	next := make(map[string]int, len(p.Edits))
 	for _, e := range p.Edits {
@@ -163,14 +163,14 @@ func (k Sending) prepareEdit(ctx context.Context, tx SendingTx, p tenant.Correct
 		}
 		next[e.UID] = n
 	}
-	kept := r.scans[:0:0]
-	for _, s := range r.scans {
-		if scans[s.series] {
+	kept := r.seriesList[:0:0]
+	for _, s := range r.seriesList {
+		if seriesList[s.seriesUID] {
 			kept = append(kept, s)
 		}
 	}
-	r.scans = kept
-	c := tenant.CorrectionCounts{Scans: int64(len(kept)), Instances: int64(len(p.Edits)), Bytes: bytes}
+	r.seriesList = kept
+	c := tenant.CorrectionCounts{Series: int64(len(kept)), Instances: int64(len(p.Edits)), Bytes: bytes}
 	if err := k.insertCorrection(ctx, tx, p, p.Target.Level(), r, c, samePath, nil); err != nil {
 		return err
 	}
@@ -183,8 +183,8 @@ func (k Sending) prepareEdit(ctx context.Context, tx SendingTx, p tenant.Correct
 		}
 	}
 	for _, s := range kept {
-		if _, err := tx.Exec(ctx, `INSERT INTO correction_edit_scans (correction_id, series_uid, modality, series_description, series_number)
-			SELECT ?, series_uid, modality, series_description, series_number FROM scans WHERE id = ?`, p.ID, s.id); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO correction_edit_series (correction_id, series_uid, modality, series_description, series_number)
+			SELECT ?, series_uid, modality, series_description, series_number FROM series WHERE id = ?`, p.ID, s.id); err != nil {
 			return err
 		}
 	}
@@ -235,18 +235,18 @@ func (k Sending) CorrectionEdits(ctx context.Context, id string) ([]tenant.Edite
 func correctionEditsIn(ctx context.Context, tx SendingTx, id string) ([]tenant.EditedInstance, error) {
 	var out []tenant.EditedInstance
 	err := tx.Query(ctx, `SELECT e.sop_instance_uid, e.series_uid, e.old_revision, e.new_revision, e.old_sha256, e.new_sha256, e.old_key,
-		e.old_size, e.new_size, e.restore_line, e.new_line, cs.storage, cs.subject_label, cs.session_label, cs.scan_label,
+		e.old_size, e.new_size, e.restore_line, e.new_line, cs.storage, cs.patient_label, cs.study_label, cs.series_label,
 		coalesce(v.modality, ''), coalesce(v.series_description, ''), v.series_number,
 		coalesce(s.modality, ''), coalesce(s.series_description, ''), s.series_number
-		FROM correction_edits AS e JOIN correction_scans AS cs ON cs.correction_id = e.correction_id AND cs.series_uid = e.series_uid
-		LEFT JOIN correction_edit_scans AS v ON v.correction_id = e.correction_id AND v.series_uid = e.series_uid
-		LEFT JOIN scans AS s ON s.series_uid = e.series_uid
+		FROM correction_edits AS e JOIN correction_series AS cs ON cs.correction_id = e.correction_id AND cs.series_uid = e.series_uid
+		LEFT JOIN correction_edit_series AS v ON v.correction_id = e.correction_id AND v.series_uid = e.series_uid
+		LEFT JOIN series AS s ON s.series_uid = e.series_uid
 		WHERE e.correction_id = ? ORDER BY cs.storage, e.series_uid, e.sop_instance_uid`, []any{id}, func(r Row) error {
 		var e tenant.EditedInstance
 		var oldSum, newSum []byte
 		var number, now *int64
 		if err := r.Scan(&e.UID, &e.SeriesUID, &e.OldRevision, &e.NewRevision, &oldSum, &newSum, &e.OldKey, &e.OldSize, &e.NewSize,
-			&e.RestoreLine, &e.NewLine, &e.Storage, &e.Path.Subject, &e.Path.Session, &e.Path.Scan, &e.Before.Modality,
+			&e.RestoreLine, &e.NewLine, &e.Storage, &e.Path.Patient, &e.Path.Study, &e.Path.Series, &e.Before.Modality,
 			&e.Before.SeriesDescription, &number, &e.After.Modality, &e.After.SeriesDescription, &now); err != nil {
 			return err
 		}
@@ -266,7 +266,7 @@ func correctionEditsIn(ctx context.Context, tx SendingTx, id string) ([]tenant.E
 // editRow is one instance of an edit with the catalog's row of it now.
 type editRow struct {
 	tenant.EditedInstance
-	scanID, sessionID int64
+	seriesID, studyID int64
 	reception         string
 	key               string
 	received          tenant.SHA256
@@ -285,9 +285,9 @@ func editRowsIn(ctx context.Context, tx SendingTx, id string) ([]editRow, error)
 	for _, e := range edits {
 		row := editRow{EditedInstance: e}
 		var received, archived []byte
-		found, err := tx.QueryRow(ctx, `SELECT i.scan_id, s.session_id, i.reception_id, i.storage_key, i.sha256, i.archived_sha256, i.size
-			FROM instances AS i JOIN scans AS s ON s.id = i.scan_id WHERE s.series_uid = ? AND i.sop_instance_uid = ?`,
-			[]any{e.SeriesUID, e.UID}, &row.scanID, &row.sessionID, &row.reception, &row.key, &received, &archived, &row.size)
+		found, err := tx.QueryRow(ctx, `SELECT i.series_id, s.study_id, i.reception_id, i.storage_key, i.sha256, i.archived_sha256, i.size
+			FROM instances AS i JOIN series AS s ON s.id = i.series_id WHERE s.series_uid = ? AND i.sop_instance_uid = ?`,
+			[]any{e.SeriesUID, e.UID}, &row.seriesID, &row.studyID, &row.reception, &row.key, &received, &archived, &row.size)
 		if err != nil {
 			return nil, err
 		}
@@ -305,7 +305,7 @@ func editRowsIn(ctx context.Context, tx SendingTx, id string) ([]editRow, error)
 
 // setInstanceBytes points an instance's row at a revision: its key (raw,
 // "" for the layout's), its archived checksum (none kept when it is the
-// received one) and size, and moves its reception's, scan's and storage's
+// received one) and size, and moves its reception's, series' and storage's
 // bytes by the change.
 func (k Sending) setInstanceBytes(ctx context.Context, tx SendingTx, row editRow, storage, raw string, sum tenant.SHA256, size int64) error {
 	var archived any
@@ -313,19 +313,19 @@ func (k Sending) setInstanceBytes(ctx context.Context, tx SendingTx, row editRow
 		archived = sum[:]
 	}
 	if _, err := tx.Exec(ctx, `UPDATE instances SET storage_key = ?, archived_sha256 = ?, size = ?, byte_offset = 0, byte_length = ?
-		WHERE scan_id = ? AND sop_instance_uid = ?`, raw, archived, size, size, row.scanID, row.UID); err != nil {
+		WHERE series_id = ? AND sop_instance_uid = ?`, raw, archived, size, size, row.seriesID, row.UID); err != nil {
 		return err
 	}
 	delta := size - row.size
-	if _, err := tx.Exec(ctx, `UPDATE reception_scans SET bytes = bytes + ? WHERE reception_id = ? AND scan_id = ?`, delta, row.reception,
-		row.scanID); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE reception_series SET bytes = bytes + ? WHERE reception_id = ? AND series_id = ?`, delta, row.reception,
+		row.seriesID); err != nil {
 		return err
 	}
 	return moveStorageBytes(ctx, tx, storage, delta)
 }
 
 // publishEdit publishes an edit: each instance at its new revision, the
-// revision it supersedes kept and owned by the edit's purge, each scan's
+// revision it supersedes kept and owned by the edit's purge, each series'
 // manifest digest and the catalog values the edit set, the counts moved.
 func (k Sending) publishEdit(ctx context.Context, tx SendingTx, c tenant.Correction, cc tenant.CorrectionCommit) error {
 	if err := checkUnchanged(ctx, tx, c); err != nil {
@@ -361,7 +361,7 @@ func (k Sending) publishEdit(ctx context.Context, tx SendingTx, c tenant.Correct
 		if err := k.setInstanceBytes(ctx, tx, row, row.Storage, key, w.SHA256, w.Size); err != nil {
 			return err
 		}
-		if err := setProfileOfLine(ctx, tx, row.scanID, row.UID, w.Line); err != nil {
+		if err := setProfileOfLine(ctx, tx, row.seriesID, row.UID, w.Line); err != nil {
 			return err
 		}
 		var line any
@@ -373,13 +373,13 @@ func (k Sending) publishEdit(ctx context.Context, tx SendingTx, c tenant.Correct
 			return err
 		}
 	}
-	for series, v := range cc.Values {
-		if err := setEditValues(ctx, tx, series, v); err != nil {
+	for seriesUID, v := range cc.Values {
+		if err := setEditValues(ctx, tx, seriesUID, v); err != nil {
 			return err
 		}
 	}
-	for series, row := range cc.Search {
-		if err := ApplyEditSearch(ctx, tx, c.ID, series, row); err != nil {
+	for seriesUID, row := range cc.Search {
+		if err := ApplyEditSearch(ctx, tx, c.ID, seriesUID, row); err != nil {
 			return err
 		}
 	}
@@ -387,12 +387,12 @@ func (k Sending) publishEdit(ctx context.Context, tx SendingTx, c tenant.Correct
 }
 
 // setProfileOfLine points an instance's row at the profile version its line
-// of the scan's metadata names ("name@version"), when the tenant has it: a
+// of the series' metadata names ("name@version"), when the tenant has it: a
 // profile re-run's new revision is made by a newer version than the one
 // the row records, and an undo gives the older one back from the line it
 // kept. A line that names none (an instance archived as received), or one
 // the tenant does not hold, changes nothing.
-func setProfileOfLine(ctx context.Context, tx SendingTx, scanID int64, uid string, line []byte) error {
+func setProfileOfLine(ctx context.Context, tx SendingTx, seriesID int64, uid string, line []byte) error {
 	var in struct {
 		Profile string `json:"profile"`
 	}
@@ -406,21 +406,21 @@ func setProfileOfLine(ctx context.Context, tx SendingTx, scanID int64, uid strin
 	}
 	name := in.Profile[:at]
 	_, err = tx.Exec(ctx, `UPDATE instances SET profile_version_id = (SELECT id FROM profile_versions WHERE name = ? AND version = ?)
-		WHERE scan_id = ? AND sop_instance_uid = ? AND EXISTS (SELECT 1 FROM profile_versions WHERE name = ? AND version = ?)`,
-		name, version, scanID, uid, name, version)
+		WHERE series_id = ? AND sop_instance_uid = ? AND EXISTS (SELECT 1 FROM profile_versions WHERE name = ? AND version = ?)`,
+		name, version, seriesID, uid, name, version)
 	return err
 }
 
-// setEditValues gives a scan the catalog values an edit names.
-func setEditValues(ctx context.Context, tx SendingTx, series string, v tenant.EditValues) error {
+// setEditValues gives a series the catalog values an edit names.
+func setEditValues(ctx context.Context, tx SendingTx, seriesUID string, v tenant.EditValues) error {
 	if v.SetDescription {
-		if _, err := tx.Exec(ctx, `UPDATE scans SET series_description = ?, description_folded = ? WHERE series_uid = ?`, v.SeriesDescription,
-			tenant.FoldDescription(v.SeriesDescription), series); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE series SET series_description = ?, description_folded = ? WHERE series_uid = ?`, v.SeriesDescription,
+			tenant.FoldDescription(v.SeriesDescription), seriesUID); err != nil {
 			return err
 		}
 	}
 	if v.SetModality {
-		if _, err := tx.Exec(ctx, `UPDATE scans SET modality = ? WHERE series_uid = ?`, v.Modality, series); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE series SET modality = ? WHERE series_uid = ?`, v.Modality, seriesUID); err != nil {
 			return err
 		}
 	}
@@ -429,49 +429,49 @@ func setEditValues(ctx context.Context, tx SendingTx, series string, v tenant.Ed
 		if v.HasSeriesNumber {
 			n = v.SeriesNumber
 		}
-		if _, err := tx.Exec(ctx, `UPDATE scans SET series_number = ? WHERE series_uid = ?`, n, series); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE series SET series_number = ? WHERE series_uid = ?`, n, seriesUID); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// afterEditRows gives each scan of an edit's rows the manifest digest
-// given and its counts from its instances, then its sessions and subject
+// afterEditRows gives each series of an edit's rows the manifest digest
+// given and its counts from its instances, then its studies and patient
 // theirs (their modalities among them).
 func (k Sending) afterEditRows(ctx context.Context, tx SendingTx, c tenant.Correction, rows []editRow, manifests map[string]tenant.SHA256) error {
-	scans, sessions := map[int64]string{}, map[int64]bool{}
+	seriesList, studies := map[int64]string{}, map[int64]bool{}
 	for _, row := range rows {
-		scans[row.scanID] = row.SeriesUID
-		sessions[row.sessionID] = true
+		seriesList[row.seriesID] = row.SeriesUID
+		studies[row.studyID] = true
 	}
-	for id, series := range scans {
-		if m, ok := manifests[series]; ok && !m.IsZero() {
-			if _, err := tx.Exec(ctx, `UPDATE scans SET manifest_sha256 = ? WHERE id = ?`, m[:], id); err != nil {
+	for id, seriesUID := range seriesList {
+		if m, ok := manifests[seriesUID]; ok && !m.IsZero() {
+			if _, err := tx.Exec(ctx, `UPDATE series SET manifest_sha256 = ? WHERE id = ?`, m[:], id); err != nil {
 				return err
 			}
 		}
-		if err := recountScan(ctx, tx, id); err != nil {
+		if err := recountSeries(ctx, tx, id); err != nil {
 			return err
 		}
 	}
-	for id := range sessions {
-		if err := recountSession(ctx, tx, id); err != nil {
+	for id := range studies {
+		if err := recountStudy(ctx, tx, id); err != nil {
 			return err
 		}
 	}
-	var subject int64
-	found, err := tx.QueryRow(ctx, `SELECT id FROM subjects WHERE folded = ? AND label = ?`, []any{label.Fold(c.Target.Subject),
-		c.Target.Subject}, &subject)
+	var patient int64
+	found, err := tx.QueryRow(ctx, `SELECT id FROM patients WHERE folded = ? AND label = ?`, []any{label.Fold(c.Target.Patient),
+		c.Target.Patient}, &patient)
 	if err != nil || !found {
 		return err
 	}
-	return recountSubject(ctx, tx, subject)
+	return recountPatient(ctx, tx, patient)
 }
 
 // checkEditMayUndo refuses a step of an edit's undo while a rebuild runs,
-// a repair holds one of its scans, a switch of one of its storages runs, or
-// an active hold covers it: the undo writes the scans' manifests and
+// a repair holds one of its series, a switch of one of its storages runs, or
+// an active hold covers it: the undo writes the series' manifests and
 // metadata again and removes the edit's new revisions.
 func (k Sending) checkEditMayUndo(ctx context.Context, tx SendingTx, c tenant.Correction, now time.Time) error {
 	if c.Kind != corr.KindEdit {

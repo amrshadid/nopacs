@@ -15,8 +15,8 @@ It shows, on the built binary and not on a test double:
   * the program opens on a terminal with no arguments and draws its screens;
   * a quit key ends it with status 0, and the terminal is restored: the
     alternate screen entered, then left, and the cursor shown again after;
-  * a SIGTERM sent mid-session ends it with status 0 and the same restoration;
-    a SIGINT sent mid-session ends it with status 130 and the same;
+  * a SIGTERM sent mid-study ends it with status 0 and the same restoration;
+    a SIGINT sent mid-study ends it with status 130 and the same;
   * the list of tenants asks the server for a page at a time (the helper counts
     the calls the server really answered);
   * a batch delete form shows its preview and deletes nothing until the tenant's
@@ -212,7 +212,7 @@ def text_of(raw):
     return ANSI.sub(b"", raw).decode("utf-8", "replace")
 
 
-class Session:
+class Study:
     """The binary running on a pseudo-terminal of a given size."""
 
     def __init__(self, binary, datadir, cols=80, rows=24, env_extra=None):
@@ -321,7 +321,7 @@ def scenario_quit(binary, helper_path):
     print("-- quit with q")
     helper, datadir = start_helper(helper_path)
     try:
-        s = Session(binary, datadir)
+        s = Study(binary, datadir)
         check(s.wait_for("local operator"), "the header says who is connected")
         check(s.wait_for("Audit log"), "the menu is drawn")
         check(s.wait_for("nopacs | local operator (user 501) | "), "the header line reads whole on the screen")
@@ -338,10 +338,10 @@ def scenario_quit(binary, helper_path):
 
 
 def scenario_signal(binary, helper_path, sig, expect_code, name):
-    print("-- %s mid-session" % name)
+    print("-- %s mid-study" % name)
     helper, datadir = start_helper(helper_path)
     try:
-        s = Session(binary, datadir)
+        s = Study(binary, datadir)
         check(s.wait_for("local operator"), "the program is up")
         s.press("1")
         check(s.wait_for("t000"), "the list is on screen when the signal arrives")
@@ -357,7 +357,7 @@ def scenario_paging(binary, helper_path):
     print("-- paging on demand, 250 tenants")
     helper, datadir = start_helper(helper_path, "-tenants", "250")
     try:
-        s = Session(binary, datadir)
+        s = Study(binary, datadir)
         check(s.wait_for("local operator"), "the program is up")
         s.press("1")
         check(s.wait_for("[100+ rows]"), "the list says 100+ rows after the first page")
@@ -390,7 +390,7 @@ def scenario_small_and_resize(binary, helper_path):
     print("-- resize")
     helper, datadir = start_helper(helper_path)
     try:
-        s = Session(binary, datadir, cols=80, rows=24)
+        s = Study(binary, datadir, cols=80, rows=24)
         check(s.wait_for("local operator"), "the program is up at 80 by 24")
         s.resize(30, 30)
         check(s.wait_for("terminal too small"), "a terminal too small says so after a resize")
@@ -407,7 +407,7 @@ def scenario_batch_delete_preview(binary, helper_path):
     print("-- a batch delete shows its preview and deletes nothing until confirmed")
     helper, datadir = start_helper(helper_path)
     try:
-        s = Session(binary, datadir, cols=120, rows=40)
+        s = Study(binary, datadir, cols=120, rows=40)
         check(s.wait_for("local operator"), "the program is up")
         s.press("1")
         check(s.wait_for("t000"), "the tenant list is drawn")
@@ -417,10 +417,10 @@ def scenario_batch_delete_preview(binary, helper_path):
         check(s.wait_for("Corrections of t000"), "the corrections are listed")
         s.press("b")
         check(s.wait_for("Delete a batch in t000"), "the batch form is drawn")
-        s.press("sub-a/ses-1/scan-1\t\tduplicates of an earlier import\r")
+        s.press("pat-a/stu-1/ser-1\t\tduplicates of an earlier import\r")
         check(s.wait_for("Confirm token"), "the preview shows the token the batch must carry")
         text = s.screen.text()
-        check("sub-a/ses-1/scan-1" in text and "Targets:" in text and "fake-batch." in text, "the preview names the target and its totals")
+        check("pat-a/stu-1/ser-1" in text and "Targets:" in text and "fake-batch." in text, "the preview names the target and its totals")
         stats = helper_stats(helper)
         check(stats.get("DeleteBatch") == 1, "one call was made, the preview (got %r)" % stats.get("DeleteBatch"))
         s.press("c")

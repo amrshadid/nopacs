@@ -124,30 +124,30 @@ func (e *Engine) purge(ctx context.Context, c tenant.Correction) (tenant.Correct
 	if err := e.waitCopies(ctx, c); err != nil {
 		return c, err
 	}
-	// The copies are taken now: the primary of each scan and each replica
+	// The copies are taken now: the primary of each series and each replica
 	// attached to it, every one of which holds the correction's record
 	// before any object leaves any copy.
 	copies, err := e.purgeCopies(ctx, c)
 	if err != nil {
 		return c, err
 	}
-	scans, err := e.cfg.Store.CorrectionScans(ctx, c.ID)
+	seriesList, err := e.cfg.Store.CorrectionSeries(ctx, c.ID)
 	if err != nil {
 		return c, err
 	}
-	if err := e.seedTargets(ctx, c, scans); err != nil {
+	if err := e.seedTargets(ctx, c, seriesList); err != nil {
 		return c, err
 	}
 	if c.Kind == record.KindDelete && c.Level == record.LevelInstance {
-		return e.purgeInstance(ctx, c, scans[0], copies)
+		return e.purgeInstance(ctx, c, seriesList[0], copies)
 	}
 	if err := e.purgeTargets(ctx, c, copies); err != nil {
 		return c, err
 	}
 	if c.Kind == record.KindReplace || c.Kind == record.KindEdit {
-		// The older versions of each scan's manifest and metadata name the
+		// The older versions of each series' manifest and metadata name the
 		// superseded revisions, and an edit's hold the values it changed.
-		for _, s := range scans {
+		for _, s := range seriesList {
 			for _, name := range copies.of(s.Storage) {
 				if err := e.purgeOlderMeta(ctx, c, name, s.Path); err != nil {
 					return c, e.waitStorage(ctx, c, err)
@@ -155,7 +155,7 @@ func (e *Engine) purge(ctx context.Context, c tenant.Correction) (tenant.Correct
 			}
 		}
 	} else {
-		for _, s := range scans {
+		for _, s := range seriesList {
 			for _, name := range copies.of(s.Storage) {
 				e.pruneDirs(ctx, name, s.Path)
 			}
@@ -164,23 +164,23 @@ func (e *Engine) purge(ctx context.Context, c tenant.Correction) (tenant.Correct
 	return e.finish(ctx, c, tenant.SHA256{}, tenant.SHA256{})
 }
 
-// purgeInstance purges one instance's delete under its scan's lock: its
-// object from every copy, then the scan's manifest and metadata written
+// purgeInstance purges one instance's delete under its series' lock: its
+// object from every copy, then the series' manifest and metadata written
 // again without it on every copy and their older versions removed, then
-// the end, which gives the scan the new manifest's checksum while the lock
-// still keeps a reception of the scan from writing another. A replica's
+// the end, which gives the series the new manifest's checksum while the lock
+// still keeps a reception of the series from writing another. A replica's
 // manifest and metadata name the instance and its header as the primary's
 // did, so they are written again there too, from the replica's own (a
-// replica that holds none of the scan yet has nothing to write); the end
-// queues the scan for the replicas, which check them against the new
+// replica that holds none of the series yet has nothing to write); the end
+// queues the series for the replicas, which check them against the new
 // manifest.
 //
-// The write gates of every copy are held before the scan's lock is taken,
+// The write gates of every copy are held before the series' lock is taken,
 // and released after the last write: a reception, the frames pass and a
-// replace enter the gate first and then take the scan's lock, so a purge
+// replace enter the gate first and then take the series' lock, so a purge
 // that took the lock first and then waited at a gate a switch paused would
 // wait on a reception that waits on the purge, until the gate refused it.
-func (e *Engine) purgeInstance(ctx context.Context, c tenant.Correction, s tenant.CorrectionScan, copies copySet) (tenant.Correction, error) {
+func (e *Engine) purgeInstance(ctx context.Context, c tenant.Correction, s tenant.CorrectionSeries, copies copySet) (tenant.Correction, error) {
 	mk, err := layout.ManifestKey(s.Path)
 	if err != nil {
 		return c, fault.Wrap(fault.Internal, err, "a manifest's key cannot be made")
@@ -191,7 +191,7 @@ func (e *Engine) purgeInstance(ctx context.Context, c tenant.Correction, s tenan
 	}
 	defer release()
 	ctx = holding(ctx, copies.of(s.Storage))
-	unlock := e.lockScan(s.Storage, mk)
+	unlock := e.lockSeries(s.Storage, mk)
 	defer unlock()
 	if err := e.purgeTargets(ctx, c, copies); err != nil {
 		return c, err
@@ -430,14 +430,14 @@ func (e *Engine) record(ctx context.Context, id, storage, key string, size int64
 }
 
 // purgeOlderMeta removes, on a storage that keeps versions, the older
-// versions of a scan's manifest and metadata a correction wrote again in
+// versions of a series' manifest and metadata a correction wrote again in
 // place: they still list what it removed (an instance's UID and its
 // header).
 func (e *Engine) purgeOlderMeta(ctx context.Context, c tenant.Correction, storage string, p label.Path) error {
 	for _, k := range []func(label.Path) (string, error){layout.MetadataKey, layout.ManifestKey} {
 		key, err := k(p)
 		if err != nil {
-			return fault.Wrap(fault.Internal, err, "a scan's key cannot be made")
+			return fault.Wrap(fault.Internal, err, "a series' key cannot be made")
 		}
 		var removals []blob.Removal
 		err = e.gated(ctx, storage, func(st blob.Store) error {
@@ -505,17 +505,17 @@ func (e *Engine) repurge(ctx context.Context, now time.Time) error {
 
 // seedTargets records, for a correction whose publish fixed no objects (one
 // known only from its record, after a restore), the objects each of its
-// scans' manifests under the old labels names, with that manifest and the
+// series' manifests under the old labels names, with that manifest and the
 // metadata, read now; the purge's own checks (a live row, the bytes read)
-// then keep what is not its own. A scan a live scan sits at is the
+// then keep what is not its own. A series a live series sits at is the
 // catalog's, and nothing of it is taken.
-func (e *Engine) seedTargets(ctx context.Context, c tenant.Correction, scans []tenant.CorrectionScan) error {
-	// A replace's and an edit's scans stay in the catalog whole: only the
+func (e *Engine) seedTargets(ctx context.Context, c tenant.Correction, seriesList []tenant.CorrectionSeries) error {
+	// A replace's and an edit's series stay in the catalog whole: only the
 	// revisions their publish fixed are theirs.
 	if c.Kind == record.KindReplace || c.Kind == record.KindEdit || c.Level == record.LevelInstance || c.Counts.ObjectsOwned > 0 {
 		return nil
 	}
-	for _, s := range scans {
+	for _, s := range seriesList {
 		st, err := e.cfg.OpenStorage(ctx, s.Storage)
 		if err != nil {
 			return err
@@ -530,7 +530,7 @@ func (e *Engine) seedTargets(ctx context.Context, c tenant.Correction, scans []t
 		}
 		m, err := manifest.Decode(bytes.NewReader(raw))
 		if err != nil {
-			return fault.Wrap(fault.Unavailable, err, "a scan's manifest cannot be read")
+			return fault.Wrap(fault.Unavailable, err, "a series' manifest cannot be read")
 		}
 		targets := []tenant.PurgeTarget{{Ord: tenant.TargetManifest, Storage: s.Storage, Path: s.Path, Size: int64(len(raw)),
 			SHA256: sha256.Sum256(raw)}}
@@ -562,7 +562,7 @@ func (e *Engine) seedTargets(ctx context.Context, c tenant.Correction, scans []t
 }
 
 // pruneDirs removes, on the storage named, inside its write gate (gated),
-// the directories of a scan's path a purge left empty (pruneOn). A storage
+// the directories of a series' path a purge left empty (pruneOn). A storage
 // that cannot be opened or admitted keeps them: a directory is never
 // listed as an object, and the next purge or sweep of the path tries again.
 func (e *Engine) pruneDirs(ctx context.Context, storage string, p label.Path) {
@@ -573,8 +573,8 @@ func (e *Engine) pruneDirs(ctx context.Context, storage string, p label.Path) {
 }
 
 // pruneOn removes, on a storage whose directories outlive their objects,
-// the directories of a scan's path a purge or a sweep left empty, and those
-// above them left empty: a directory named for a withdrawn subject would
+// the directories of a series' path a purge or a sweep left empty, and those
+// above them left empty: a directory named for a withdrawn patient would
 // otherwise still name it. Only empty ones go; a failure is logged, since
 // the objects are gone and a directory is never listed as one. The caller
 // holds the storage's write gate.

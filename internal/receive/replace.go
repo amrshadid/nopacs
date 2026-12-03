@@ -17,7 +17,7 @@ import (
 // (correction.proto, Replace): the file as received, or its copy
 // de-identified by the profile version of the receiver it arrived at.
 type ReplaceFile struct {
-	// Storage and Path are where the tenant holds the instance's scan now,
+	// Storage and Path are where the tenant holds the instance's series now,
 	// found by the file's study and series.
 	Storage string
 	Path    label.Path
@@ -26,7 +26,7 @@ type ReplaceFile struct {
 	// Size and SHA256 are those bytes'.
 	Size   int64
 	SHA256 tenant.SHA256
-	// Line is the line of the scan's metadata for those bytes, as the
+	// Line is the line of the series' metadata for those bytes, as the
 	// archive step makes one: their header, frame table and data set, the
 	// profile version that made them, the version of this build. The
 	// replace sets its key, revision, size and checksums, and its held
@@ -166,7 +166,7 @@ func (p *Pipeline) replaceSource(ctx context.Context, q tenant.QuarantinedFile) 
 	return out, nil
 }
 
-// archivedPath returns the labels and the storage of the scan the tenant
+// archivedPath returns the labels and the storage of the series the tenant
 // holds q's series in: where the replace puts the new bytes, and what a
 // naming rule's residual check reads.
 func (p *Pipeline) archivedPath(ctx context.Context, q tenant.QuarantinedFile) (label.Path, string, error) {
@@ -174,11 +174,11 @@ func (p *Pipeline) archivedPath(ctx context.Context, q tenant.QuarantinedFile) (
 	if err != nil {
 		return label.Path{}, "", err
 	}
-	sc, ok := labels.Scans[q.SeriesUID]
-	if labels.Session == nil || !ok {
+	sc, ok := labels.Series[q.SeriesUID]
+	if labels.Study == nil || !ok {
 		return label.Path{}, "", fault.New(fault.Precondition, "the tenant no longer holds the instance the file would replace in that study and series")
 	}
-	return label.Path{Subject: labels.Session.SubjectLabel, Session: labels.Session.SessionLabel, Scan: sc}, labels.Session.Storage, nil
+	return label.Path{Patient: labels.Study.PatientLabel, Study: labels.Study.StudyLabel, Series: sc}, labels.Study.Storage, nil
 }
 
 // replaceLine returns the metadata line of the bytes wr puts, as the

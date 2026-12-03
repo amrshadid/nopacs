@@ -109,13 +109,13 @@ func scanListedAudit(row interface{ Scan(...any) error }) (master.AuditEntry, er
 }
 
 // prefixScanner reads a row of first's columns then the rest: first's into
-// first, the rest with the wrapped Scan's destinations.
+// first, the rest with the wrapped Series' destinations.
 type prefixScanner struct {
 	row   interface{ Scan(...any) error }
 	first []any
 }
 
-// Scan reads first, then dest.
+// Series reads first, then dest.
 func (s prefixScanner) Scan(dest ...any) error {
 	return s.row.Scan(append(append([]any{}, s.first...), dest...)...)
 }

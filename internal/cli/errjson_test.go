@@ -42,7 +42,7 @@ func decodeErrorJSON(t *testing.T, stderr string) errorDoc {
 	if err := dec.Decode(&doc); err != nil {
 		t.Fatalf("standard error %q is not the error document: %v", stderr, err)
 	}
-	if doc.SchemaVersion != 1 {
+	if doc.SchemaVersion != 2 {
 		t.Errorf("schemaVersion %d, want 1", doc.SchemaVersion)
 	}
 	return doc

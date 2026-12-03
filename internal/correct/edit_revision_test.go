@@ -11,13 +11,13 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// undoneUnswept makes an edit of a scan and undoes it, the undo stopped
+// undoneUnswept makes an edit of a series and undoes it, the undo stopped
 // after its publish and before its sweep: the edit is undone and its new
 // revisions are still on the storage.
-func (r *rig) undoneUnswept(t *testing.T, s tenant.CatalogScan) tenant.Correction {
+func (r *rig) undoneUnswept(t *testing.T, s tenant.CatalogSeries) tenant.Correction {
 	t.Helper()
 	e := r.editEngine()
-	c, err := r.editNow(e, scanTarget(s), setDescription("Scout view"))
+	c, err := r.editNow(e, seriesTarget(s), setDescription("Scout view"))
 	if err != nil || c.State != record.StateCommitted {
 		t.Fatalf("the edit = %s (%q), %v", c.State, c.StateReason, err)
 	}
@@ -34,8 +34,8 @@ func (r *rig) undoneUnswept(t *testing.T, s tenant.CatalogScan) tenant.Correctio
 
 // TestEditRefusedWhileAnUndoneEditIsUnswept guards the overlap of an edit
 // with an undone one whose new revisions are not yet removed: the undone
-// edit's sweep still removes objects under the scan's labels, so a new
-// edit of the scan is refused until the sweep ran, and is made after it.
+// edit's sweep still removes objects under the series' labels, so a new
+// edit of the series is refused until the sweep ran, and is made after it.
 func TestEditRefusedWhileAnUndoneEditIsUnswept(t *testing.T) {
 	onBoth(t, testEditRefusedWhileAnUndoneEditIsUnswept)
 }
@@ -45,9 +45,9 @@ func TestEditRefusedWhileAnUndoneEditIsUnswept(t *testing.T) {
 func testEditRefusedWhileAnUndoneEditIsUnswept(t *testing.T, pg bool) {
 	r := newRig(t, pg)
 	r.archive(studyFiles[:7]...)
-	s := r.scanWith(2)
+	s := r.seriesWith(2)
 	first := r.undoneUnswept(t, s)
-	_, err := r.editNow(r.editEngine(), scanTarget(s), setDescription("Localizer"))
+	_, err := r.editNow(r.editEngine(), seriesTarget(s), setDescription("Localizer"))
 	if fault.KindOf(err) != fault.Precondition {
 		t.Fatalf("an edit while an undone edit's sweep is owed answered %v, want a precondition failure", err)
 	}
@@ -57,7 +57,7 @@ func testEditRefusedWhileAnUndoneEditIsUnswept(t *testing.T, pg bool) {
 	if got := r.state(first.ID); !got.Swept {
 		t.Fatal("the start did not sweep the undone edit")
 	}
-	if c, err := r.editNow(r.editEngine(), scanTarget(s), setDescription("Localizer")); err != nil || c.State != record.StateCommitted {
+	if c, err := r.editNow(r.editEngine(), seriesTarget(s), setDescription("Localizer")); err != nil || c.State != record.StateCommitted {
 		t.Fatalf("an edit after the sweep = %s (%q), %v", c.State, c.StateReason, err)
 	}
 }
@@ -75,17 +75,17 @@ func TestEditAfterAnUndoneEditNumbersAboveIt(t *testing.T) {
 func testEditAfterAnUndoneEditNumbersAboveIt(t *testing.T, pg bool) {
 	r := newRig(t, pg)
 	r.archive(studyFiles[:7]...)
-	s := r.scanWith(2)
+	s := r.seriesWith(2)
 	path := pathOf(s)
 	e := r.editEngine()
-	first, err := r.editNow(e, scanTarget(s), setDescription("Scout view"))
+	first, err := r.editNow(e, seriesTarget(s), setDescription("Scout view"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if u, err := e.Undo(r.ctx, first.ID, "the description was right", r.audit(), nil); err != nil || !u.Swept {
 		t.Fatalf("the undo = %s swept %v, %v", u.State, u.Swept, err)
 	}
-	c, err := r.editNow(r.editEngine(), scanTarget(s), setDescription("Localizer"))
+	c, err := r.editNow(r.editEngine(), seriesTarget(s), setDescription("Localizer"))
 	if err != nil || c.State != record.StateCommitted {
 		t.Fatalf("the second edit = %s (%q), %v", c.State, c.StateReason, err)
 	}
@@ -113,7 +113,7 @@ func testEditAfterAnUndoneEditNumbersAboveIt(t *testing.T, pg bool) {
 func TestEditSweepLeavesBytesItDidNotWrite(t *testing.T) {
 	r := newRig(t, false)
 	r.archive(studyFiles[:7]...)
-	s := r.scanWith(2)
+	s := r.seriesWith(2)
 	c := r.undoneUnswept(t, s)
 	other := []byte("bytes the undone edit did not write")
 	key, err := layout.RevisionKey(c.Edits[0].Path, c.Edits[0].UID, c.Edits[0].NewRevision)

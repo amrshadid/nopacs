@@ -31,9 +31,9 @@ const (
 	EventMPPSCompleted EventType = "mpps_completed"
 	// EventMPPSDiscontinued is an MPPS discontinued (MPPSDiscontinued).
 	EventMPPSDiscontinued EventType = "mpps_discontinued"
-	// EventSessionCompleted is a session whose completed MPPS's every
-	// instance is accounted for (SessionCompleted).
-	EventSessionCompleted EventType = "session_completed"
+	// EventStudyCompleted is a study whose completed MPPS's every
+	// instance is accounted for (StudyCompleted).
+	EventStudyCompleted EventType = "study_completed"
 )
 
 // WorklistStepChanged is a step made, changed or canceled, the contract's
@@ -212,16 +212,16 @@ type MPPSEvent struct {
 	Modality string `json:"modality"`
 	// Step is the worklist step it performs, empty for none found.
 	Step string `json:"step"`
-	// SubjectLabel and SessionLabel name the session of its first study,
-	// empty while the catalog holds none.
-	SubjectLabel string `json:"subject_label"`
-	// SessionLabel is that session's label.
-	SessionLabel string `json:"session_label"`
-	// SubjectID and SessionID are the ids of the subject and the session
+	// PatientLabel and StudyLabel name the study its first instance was
+	// archived under, empty while the catalog holds none.
+	PatientLabel string `json:"patient_label"`
+	// StudyLabel is that study's label.
+	StudyLabel string `json:"study_label"`
+	// PatientID and StudyID are the ids of the patient and the study
 	// the labels name, empty when the catalog holds none when the event is
 	// written (the store fills them, FillEventIDs).
-	SubjectID string `json:"subject_id,omitempty"`
-	SessionID string `json:"session_id,omitempty"`
+	PatientID string `json:"patient_id,omitempty"`
+	StudyID   string `json:"study_id,omitempty"`
 	// Instances and Series count what it names.
 	Instances int64 `json:"instances"`
 	// Series counts the series it names.
@@ -237,7 +237,7 @@ type MPPSEvent struct {
 
 // validate checks an MPPS event's fields.
 func (p *MPPSEvent) validate() error {
-	if err := validateEventIDs(p.SubjectID, p.SessionID, ""); err != nil {
+	if err := validateEventIDs(p.PatientID, p.StudyID, ""); err != nil {
 		return err
 	}
 	if err := validateCommitmentRefs(p.Receiver, "", "", p.Caller); err != nil {
@@ -249,7 +249,7 @@ func (p *MPPSEvent) validate() error {
 	if err := validateMPPSFields(p.Modality, p.ReasonCode, nil, p.Step); err != nil {
 		return err
 	}
-	for _, l := range []string{p.SubjectLabel, p.SessionLabel} {
+	for _, l := range []string{p.PatientLabel, p.StudyLabel} {
 		if l != "" && !label.Valid(l) {
 			return invalid("an event's labels are valid labels")
 		}
@@ -296,25 +296,25 @@ func NewMPPSEvent(s MPPSStatus, e MPPSEvent, now time.Time) (EventRecord, error)
 	return EventRecord{}, invalid("an MPPS's event is of a status")
 }
 
-// SessionCompleted is a session whose completed MPPS's every instance is
+// StudyCompleted is a study whose completed MPPS's every instance is
 // accounted for: archived (or a duplicate of one held) or quarantined. One
-// is written per session and MPPS; a platform that receives MPPS waits for
+// is written per study and MPPS; a platform that receives MPPS waits for
 // it rather than for the quiet period.
-type SessionCompleted struct {
+type StudyCompleted struct {
 	// Receiver names the receiver that took the MPPS.
 	Receiver string `json:"receiver"`
 	// MPPS is the record's id.
 	MPPS string `json:"mpps"`
-	// SubjectLabel and SessionLabel name the session; empty for a study of
+	// PatientLabel and StudyLabel name the study; empty for a study of
 	// the MPPS every file of which was quarantined.
-	SubjectLabel string `json:"subject_label"`
-	// SessionLabel is the session's label.
-	SessionLabel string `json:"session_label"`
-	// SubjectID and SessionID are the ids of the subject and the session
+	PatientLabel string `json:"patient_label"`
+	// StudyLabel is the study's label.
+	StudyLabel string `json:"study_label"`
+	// PatientID and StudyID are the ids of the patient and the study
 	// the labels name, empty when the catalog holds none when the event is
 	// written (the store fills them, FillEventIDs).
-	SubjectID string `json:"subject_id,omitempty"`
-	SessionID string `json:"session_id,omitempty"`
+	PatientID string `json:"patient_id,omitempty"`
+	StudyID   string `json:"study_id,omitempty"`
 	// Expected is how many instances the MPPS names (series, for one that
 	// names series alone).
 	Expected int64 `json:"expected"`
@@ -327,11 +327,11 @@ type SessionCompleted struct {
 }
 
 // EventType implements EventPayload.
-func (*SessionCompleted) EventType() EventType { return EventSessionCompleted }
+func (*StudyCompleted) EventType() EventType { return EventStudyCompleted }
 
 // validate implements EventPayload.
-func (p *SessionCompleted) validate() error {
-	if err := validateEventIDs(p.SubjectID, p.SessionID, ""); err != nil {
+func (p *StudyCompleted) validate() error {
+	if err := validateEventIDs(p.PatientID, p.StudyID, ""); err != nil {
 		return err
 	}
 	if err := ValidateName("receiver", p.Receiver); err != nil {
@@ -340,13 +340,13 @@ func (p *SessionCompleted) validate() error {
 	if err := master.ValidateID("mpps id", p.MPPS); err != nil {
 		return err
 	}
-	for _, l := range []string{p.SubjectLabel, p.SessionLabel} {
+	for _, l := range []string{p.PatientLabel, p.StudyLabel} {
 		if l != "" && !label.Valid(l) {
 			return invalid("an event's labels are valid labels")
 		}
 	}
 	if p.Expected < 0 || p.Archived < 0 || p.Missing < 0 || p.Archived > p.Expected {
-		return invalid("a completed session's counts are not negative, and it archived no more than expected")
+		return invalid("a completed study's counts are not negative, and it archived no more than expected")
 	}
 	for _, q := range p.Quarantined {
 		if !q.Code.Valid() || q.Files < 1 {
@@ -356,7 +356,7 @@ func (p *SessionCompleted) validate() error {
 	return nil
 }
 
-// MPPSSummary is what a session's MPPS said when one of its receptions
+// MPPSSummary is what a study's MPPS said when one of its receptions
 // settled, the contract's message of that name: none, or the state of its
 // latest MPPS and how many of the instances it names have arrived.
 type MPPSSummary struct {

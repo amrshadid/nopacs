@@ -331,7 +331,7 @@ INSERT INTO key_expiry_marks (only_row, told_through) VALUES (true, NULL);
 -- The installation's webhooks, each a durable reader of the installation's
 -- event feed, as a tenant's webhooks are of its feed: the same columns, the
 -- same meaning (migrations/tenant/0001_baseline.sql). The installation's
--- feed holds no session, so format and mode keep their defaults here.
+-- feed holds no study, so format and mode keep their defaults here.
 CREATE TABLE webhooks (
     name                 text        COLLATE "C" NOT NULL,
     url                  text        COLLATE "C" NOT NULL,

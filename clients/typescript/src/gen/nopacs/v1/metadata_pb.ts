@@ -16,7 +16,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/metadata.proto.
  */
 export const file_nopacs_v1_metadata: GenFile = /*@__PURE__*/
-  fileDesc("Chhub3BhY3MvdjEvbWV0YWRhdGEucHJvdG8SCW5vcGFjcy52MSL7AQoQSW5zdGFuY2VNZXRhZGF0YRITCgtpbnN0YW5jZV9pZBgBIAEoCRIYChBzb3BfaW5zdGFuY2VfdWlkGAIgASgJEhIKCmRpY29tX2pzb24YAyABKAkSFgoOanNvbl90b29fbGFyZ2UYBCABKAgSGwoTdHJhbnNmZXJfc3ludGF4X3VpZBgFIAEoCRIZChFidWxrX2RhdGFfb21pdHRlZBgGIAEoCBIuCgdwcm9maWxlGAcgASgLMh0ubm9wYWNzLnYxLlByb2ZpbGVWZXJzaW9uTmFtZRIQCghyZXZpc2lvbhgIIAEoBRISCgpzaXplX2J5dGVzGAkgASgDIp0BChZHZXRTY2FuTWV0YWRhdGFSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIVCg1zdWJqZWN0X2xhYmVsGAIgASgJEhUKDXNlc3Npb25fbGFiZWwYAyABKAkSEgoKc2Nhbl9sYWJlbBgEIAEoCRIRCglwYWdlX3NpemUYBSABKAUSEgoKcGFnZV90b2tlbhgGIAEoCRIKCgJpZBgHIAEoCSJ7ChdHZXRTY2FuTWV0YWRhdGFSZXNwb25zZRIuCglpbnN0YW5jZXMYASADKAsyGy5ub3BhY3MudjEuSW5zdGFuY2VNZXRhZGF0YRIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkSFwoPbWFuaWZlc3Rfc2hhMjU2GAMgASgJIo8BChpHZXRJbnN0YW5jZU1ldGFkYXRhUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSFQoNc3ViamVjdF9sYWJlbBgCIAEoCRIVCg1zZXNzaW9uX2xhYmVsGAMgASgJEhIKCnNjYW5fbGFiZWwYBCABKAkSEwoLaW5zdGFuY2VfaWQYBSABKAkSCgoCaWQYBiABKAkiTAobR2V0SW5zdGFuY2VNZXRhZGF0YVJlc3BvbnNlEi0KCGluc3RhbmNlGAEgASgLMhsubm9wYWNzLnYxLkluc3RhbmNlTWV0YWRhdGEy2wEKD01ldGFkYXRhU2VydmljZRJdCg9HZXRTY2FuTWV0YWRhdGESIS5ub3BhY3MudjEuR2V0U2Nhbk1ldGFkYXRhUmVxdWVzdBoiLm5vcGFjcy52MS5HZXRTY2FuTWV0YWRhdGFSZXNwb25zZSIDkAIBEmkKE0dldEluc3RhbmNlTWV0YWRhdGESJS5ub3BhY3MudjEuR2V0SW5zdGFuY2VNZXRhZGF0YVJlcXVlc3QaJi5ub3BhY3MudjEuR2V0SW5zdGFuY2VNZXRhZGF0YVJlc3BvbnNlIgOQAgFiBnByb3RvMw", [file_nopacs_v1_profile]);
+  fileDesc("Chhub3BhY3MvdjEvbWV0YWRhdGEucHJvdG8SCW5vcGFjcy52MSL7AQoQSW5zdGFuY2VNZXRhZGF0YRITCgtpbnN0YW5jZV9pZBgBIAEoCRIYChBzb3BfaW5zdGFuY2VfdWlkGAIgASgJEhIKCmRpY29tX2pzb24YAyABKAkSFgoOanNvbl90b29fbGFyZ2UYBCABKAgSGwoTdHJhbnNmZXJfc3ludGF4X3VpZBgFIAEoCRIZChFidWxrX2RhdGFfb21pdHRlZBgGIAEoCBIuCgdwcm9maWxlGAcgASgLMh0ubm9wYWNzLnYxLlByb2ZpbGVWZXJzaW9uTmFtZRIQCghyZXZpc2lvbhgIIAEoBRISCgpzaXplX2J5dGVzGAkgASgDIp8BChhHZXRTZXJpZXNNZXRhZGF0YVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEhUKDXBhdGllbnRfbGFiZWwYAiABKAkSEwoLc3R1ZHlfbGFiZWwYAyABKAkSFAoMc2VyaWVzX2xhYmVsGAQgASgJEhEKCXBhZ2Vfc2l6ZRgFIAEoBRISCgpwYWdlX3Rva2VuGAYgASgJEgoKAmlkGAcgASgJIn0KGUdldFNlcmllc01ldGFkYXRhUmVzcG9uc2USLgoJaW5zdGFuY2VzGAEgAygLMhsubm9wYWNzLnYxLkluc3RhbmNlTWV0YWRhdGESFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJEhcKD21hbmlmZXN0X3NoYTI1NhgDIAEoCSKPAQoaR2V0SW5zdGFuY2VNZXRhZGF0YVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEhUKDXBhdGllbnRfbGFiZWwYAiABKAkSEwoLc3R1ZHlfbGFiZWwYAyABKAkSFAoMc2VyaWVzX2xhYmVsGAQgASgJEhMKC2luc3RhbmNlX2lkGAUgASgJEgoKAmlkGAYgASgJIkwKG0dldEluc3RhbmNlTWV0YWRhdGFSZXNwb25zZRItCghpbnN0YW5jZRgBIAEoCzIbLm5vcGFjcy52MS5JbnN0YW5jZU1ldGFkYXRhMuEBCg9NZXRhZGF0YVNlcnZpY2USYwoRR2V0U2VyaWVzTWV0YWRhdGESIy5ub3BhY3MudjEuR2V0U2VyaWVzTWV0YWRhdGFSZXF1ZXN0GiQubm9wYWNzLnYxLkdldFNlcmllc01ldGFkYXRhUmVzcG9uc2UiA5ACARJpChNHZXRJbnN0YW5jZU1ldGFkYXRhEiUubm9wYWNzLnYxLkdldEluc3RhbmNlTWV0YWRhdGFSZXF1ZXN0GiYubm9wYWNzLnYxLkdldEluc3RhbmNlTWV0YWRhdGFSZXNwb25zZSIDkAIBYgZwcm90bzM", [file_nopacs_v1_profile]);
 
 /**
  * InstanceMetadata is the header of one archived instance.
@@ -112,11 +112,11 @@ export const InstanceMetadataSchema: GenMessage<InstanceMetadata> = /*@__PURE__*
   messageDesc(file_nopacs_v1_metadata, 0);
 
 /**
- * GetScanMetadataRequest names a scan and the page of its instances.
+ * GetSeriesMetadataRequest names a series and the page of its instances.
  *
- * @generated from message nopacs.v1.GetScanMetadataRequest
+ * @generated from message nopacs.v1.GetSeriesMetadataRequest
  */
-export type GetScanMetadataRequest = Message<"nopacs.v1.GetScanMetadataRequest"> & {
+export type GetSeriesMetadataRequest = Message<"nopacs.v1.GetSeriesMetadataRequest"> & {
   /**
    * The tenant, by name. Required.
    *
@@ -125,25 +125,25 @@ export type GetScanMetadataRequest = Message<"nopacs.v1.GetScanMetadataRequest">
   tenant: string;
 
   /**
-   * The label of the scan's subject. Required.
+   * The label of the series' patient. Required.
    *
-   * @generated from field: string subject_label = 2;
+   * @generated from field: string patient_label = 2;
    */
-  subjectLabel: string;
+  patientLabel: string;
 
   /**
-   * The label of the scan's session. Required.
+   * The label of the series' study. Required.
    *
-   * @generated from field: string session_label = 3;
+   * @generated from field: string study_label = 3;
    */
-  sessionLabel: string;
+  studyLabel: string;
 
   /**
-   * The scan's label. Required.
+   * The series' label. Required.
    *
-   * @generated from field: string scan_label = 4;
+   * @generated from field: string series_label = 4;
    */
-  scanLabel: string;
+  seriesLabel: string;
 
   /**
    * The most instances to answer: zero means 100; at most 1000. A larger or
@@ -156,7 +156,7 @@ export type GetScanMetadataRequest = Message<"nopacs.v1.GetScanMetadataRequest">
 
   /**
    * The next_page_token of the previous page, or empty for the first page.
-   * Opaque; at most 1 KiB; refused as invalid with a tenant or a scan other
+   * Opaque; at most 1 KiB; refused as invalid with a tenant or a series other
    * than those it was made with.
    *
    * @generated from field: string page_token = 6;
@@ -164,7 +164,7 @@ export type GetScanMetadataRequest = Message<"nopacs.v1.GetScanMetadataRequest">
   pageToken: string;
 
   /**
-   * The stable id of the scan, instead of its labels: one or the other,
+   * The stable id of the series, instead of its labels: one or the other,
    * never both.
    *
    * @generated from field: string id = 7;
@@ -173,18 +173,18 @@ export type GetScanMetadataRequest = Message<"nopacs.v1.GetScanMetadataRequest">
 };
 
 /**
- * Describes the message nopacs.v1.GetScanMetadataRequest.
- * Use `create(GetScanMetadataRequestSchema)` to create a new message.
+ * Describes the message nopacs.v1.GetSeriesMetadataRequest.
+ * Use `create(GetSeriesMetadataRequestSchema)` to create a new message.
  */
-export const GetScanMetadataRequestSchema: GenMessage<GetScanMetadataRequest> = /*@__PURE__*/
+export const GetSeriesMetadataRequestSchema: GenMessage<GetSeriesMetadataRequest> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_metadata, 1);
 
 /**
- * GetScanMetadataResponse is a page of a scan's headers.
+ * GetSeriesMetadataResponse is a page of a series' headers.
  *
- * @generated from message nopacs.v1.GetScanMetadataResponse
+ * @generated from message nopacs.v1.GetSeriesMetadataResponse
  */
-export type GetScanMetadataResponse = Message<"nopacs.v1.GetScanMetadataResponse"> & {
+export type GetSeriesMetadataResponse = Message<"nopacs.v1.GetSeriesMetadataResponse"> & {
   /**
    * The headers of this page's instances, by instance id.
    *
@@ -200,12 +200,12 @@ export type GetScanMetadataResponse = Message<"nopacs.v1.GetScanMetadataResponse
   nextPageToken: string;
 
   /**
-   * The SHA-256 of the scan's manifest when this page was read, in
-   * lowercase hexadecimal, as Scan.manifest_sha256. A page token resumes
+   * The SHA-256 of the series' manifest when this page was read, in
+   * lowercase hexadecimal, as Series.manifest_sha256. A page token resumes
    * after the instance id last answered, so instances archived into the
-   * scan while it is paged appear on a later page only when they sort
+   * series while it is paged appear on a later page only when they sort
    * after it: a client that sees this change from one page to the next
-   * knows the scan changed, and reads it again from the first page to have
+   * knows the series changed, and reads it again from the first page to have
    * every instance.
    *
    * @generated from field: string manifest_sha256 = 3;
@@ -214,14 +214,14 @@ export type GetScanMetadataResponse = Message<"nopacs.v1.GetScanMetadataResponse
 };
 
 /**
- * Describes the message nopacs.v1.GetScanMetadataResponse.
- * Use `create(GetScanMetadataResponseSchema)` to create a new message.
+ * Describes the message nopacs.v1.GetSeriesMetadataResponse.
+ * Use `create(GetSeriesMetadataResponseSchema)` to create a new message.
  */
-export const GetScanMetadataResponseSchema: GenMessage<GetScanMetadataResponse> = /*@__PURE__*/
+export const GetSeriesMetadataResponseSchema: GenMessage<GetSeriesMetadataResponse> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_metadata, 2);
 
 /**
- * GetInstanceMetadataRequest names one instance of a scan.
+ * GetInstanceMetadataRequest names one instance of a series.
  *
  * @generated from message nopacs.v1.GetInstanceMetadataRequest
  */
@@ -234,25 +234,25 @@ export type GetInstanceMetadataRequest = Message<"nopacs.v1.GetInstanceMetadataR
   tenant: string;
 
   /**
-   * The label of the scan's subject. Required.
+   * The label of the series' patient. Required.
    *
-   * @generated from field: string subject_label = 2;
+   * @generated from field: string patient_label = 2;
    */
-  subjectLabel: string;
+  patientLabel: string;
 
   /**
-   * The label of the scan's session. Required.
+   * The label of the series' study. Required.
    *
-   * @generated from field: string session_label = 3;
+   * @generated from field: string study_label = 3;
    */
-  sessionLabel: string;
+  studyLabel: string;
 
   /**
-   * The scan's label. Required.
+   * The series' label. Required.
    *
-   * @generated from field: string scan_label = 4;
+   * @generated from field: string series_label = 4;
    */
-  scanLabel: string;
+  seriesLabel: string;
 
   /**
    * The instance's id, as ArchivedFile.instance_id. Required.
@@ -262,7 +262,7 @@ export type GetInstanceMetadataRequest = Message<"nopacs.v1.GetInstanceMetadataR
   instanceId: string;
 
   /**
-   * The stable id of the scan that holds the instance, instead of its labels: one or the other,
+   * The stable id of the series that holds the instance, instead of its labels: one or the other,
    * never both.
    *
    * @generated from field: string id = 6;
@@ -311,10 +311,10 @@ export const GetInstanceMetadataResponseSchema: GenMessage<GetInstanceMetadataRe
  * data included: names, dates, identifiers and free text, whatever the
  * sender wrote.
  *
- * Where the headers come from. A scan's headers are read from its metadata
- * file, written beside its manifest on the storage when the scan is
+ * Where the headers come from. A series' headers are read from its metadata
+ * file, written beside its manifest on the storage when the series is
  * archived and rewritten when files are added to it: one read answers
- * every instance of the scan, without opening a DICOM file. The metadata
+ * every instance of the series, without opening a DICOM file. The metadata
  * file holds at most 1 MiB of each instance's data set, without bulk data,
  * and the place of its Pixel Data element, and of no other value. What it
  * does not hold (the place of any other value answered as bulk data, or an
@@ -342,7 +342,7 @@ export const GetInstanceMetadataResponseSchema: GenMessage<GetInstanceMetadataRe
  * BulkDataURI is a relative reference (RFC 3986 4.2), resolved against the
  * API's address (RFC 3986 5.2), of the form
  *
- *   /tenants/<tenant>/instances/<subject>/<session>/<scan>/<instance id>?offset=<offset>&length=<length>
+ *   /tenants/<tenant>/instances/<patient>/<study>/<series>/<instance id>?offset=<offset>&length=<length>
  *
  * which names the length bytes from offset of the instance's file: the
  * value field of the element, as encoded in the file in its transfer
@@ -379,47 +379,47 @@ export const GetInstanceMetadataResponseSchema: GenMessage<GetInstanceMetadataRe
  */
 export const MetadataService: GenService<{
   /**
-   * GetScanMetadata answers the headers of a scan's instances, a page at a
+   * GetSeriesMetadata answers the headers of a series' instances, a page at a
    * time, by instance id in byte order (DataService's order, within one
-   * scan).
+   * series).
    *
    * Role: reader on the tenant.
-   * Audit: one entry in the tenant's log, with the scan's path,
-   * "<subject>/<session>/<scan>", as its object (a label that is not valid
+   * Audit: one entry in the tenant's log, with the series' path,
+   * "<patient>/<study>/<series>", as its object (a label that is not valid
    * is written "invalid" in it), and the count of instances answered in
    * details.
    * Errors: unauthenticated, permission denied (no grant; also a tenant that
    * does not exist, for a caller who may not list every tenant), invalid
-   * (also a page token made for another scan), not found (the tenant has
-   * no such subject, the subject no such session, or the session no scan
+   * (also a page token made for another series), not found (the tenant has
+   * no such patient, the patient no such study, or the study no series
    * with that label; a tenant that does not exist, for a caller who may
-   * list every tenant), unavailable (the tenant's database or the scan's
+   * list every tenant), unavailable (the tenant's database or the series'
    * storage does not answer, or the tenant is not ready), data loss (the
-   * scan's metadata file, or an instance's file the server had to read, is
+   * series' metadata file, or an instance's file the server had to read, is
    * missing from the storage or is not what was archived; or the page
    * holds an instance a scrub marked missing or damaged (ScrubJob)).
    *
-   * @generated from rpc nopacs.v1.MetadataService.GetScanMetadata
+   * @generated from rpc nopacs.v1.MetadataService.GetSeriesMetadata
    */
-  getScanMetadata: {
+  getSeriesMetadata: {
     methodKind: "unary";
-    input: typeof GetScanMetadataRequestSchema;
-    output: typeof GetScanMetadataResponseSchema;
+    input: typeof GetSeriesMetadataRequestSchema;
+    output: typeof GetSeriesMetadataResponseSchema;
   },
   /**
-   * GetInstanceMetadata answers the header of one instance of a scan.
+   * GetInstanceMetadata answers the header of one instance of a series.
    *
    * Role: reader on the tenant.
-   * Audit: one entry in the tenant's log, with the scan's path as its
+   * Audit: one entry in the tenant's log, with the series' path as its
    * object; the instance id is recorded only as present, since in this
    * version it is a SOP Instance UID as received, which no log holds.
    * Errors: unauthenticated, permission denied (no grant; also a tenant that
    * does not exist, for a caller who may not list every tenant), invalid,
-   * not found (the tenant has no such subject, session or scan, or the scan
+   * not found (the tenant has no such patient, study or series, or the series
    * no instance with that id; a tenant that does not exist, for a caller
    * who may list every tenant), unavailable (the tenant's database or the
-   * scan's storage does not answer, or the tenant is not ready), data loss
-   * (the scan's metadata file, or the instance's file when the server had
+   * series' storage does not answer, or the tenant is not ready), data loss
+   * (the series' metadata file, or the instance's file when the server had
    * to read it, is missing from the storage or is not what was archived;
    * or a scrub marked the instance missing or damaged (ScrubJob)).
    *

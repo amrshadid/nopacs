@@ -45,24 +45,24 @@ func newWebhooks(d Deps, reg *registry.Registry, wake func(tenantName string)) (
 		},
 		Keys:      d.Keys,
 		EventJSON: api.EventJSON,
-		Study:     webhookStudies{d: d, reg: reg}.study,
+		Study:     webhookStudies{d: d, reg: reg}.studyUID,
 		Wake:      feedWake,
 		UserAgent: "nopacs-webhook/" + version.Get().Version,
 		Logger:    d.Log,
 	})
 }
 
-// webhookStudies reads a session for a webhook of the FHIR format: the
-// catalog from the tenant's database in the registry, and each scan's SOP
+// webhookStudies reads a study for a webhook of the FHIR format: the
+// catalog from the tenant's database in the registry, and each series' SOP
 // classes from its metadata file, read from its storage or a replica in
-// step as the image level of a query reads them (qr.ScanInstanceClasses).
+// step as the image level of a query reads them (qr.SeriesInstanceClasses).
 type webhookStudies struct {
 	d   Deps
 	reg *registry.Registry
 }
 
-// study reads the session of the tenant named tenantName with these labels.
-func (w webhookStudies) study(ctx context.Context, tenantName, subjectLabel, sessionLabel string, identified bool) (fhir.Study, error) {
+// study reads the study of the tenant named tenantName with these labels.
+func (w webhookStudies) studyUID(ctx context.Context, tenantName, patientLabel, studyLabel string, identified bool) (fhir.Study, error) {
 	st, err := w.reg.Store(tenantName)
 	if err != nil {
 		return fhir.Study{}, err
@@ -78,14 +78,14 @@ func (w webhookStudies) study(ctx context.Context, tenantName, subjectLabel, ses
 		return row.ID, err
 	}
 	stores := checkedread.NewStores(opener, tenantID, p, tenantName)
-	facts := func(ctx context.Context, sc tenant.CatalogScan) (map[string]fhir.InstanceFacts, error) {
-		classes, found, err := qr.ScanInstanceClasses(ctx, stores, sc)
+	facts := func(ctx context.Context, sc tenant.CatalogSeries) (map[string]fhir.InstanceFacts, error) {
+		classes, found, err := qr.SeriesInstanceClasses(ctx, stores, sc)
 		if err != nil {
 			// The series is sent without its instances (fhir.Facts); the
-			// line names the scan by its labels only.
+			// line names the series by its labels only.
 			if w.d.Log != nil {
-				w.d.Log.Warn("webhooks: a scan's metadata file could not be read; its series is sent without instances",
-					"tenant", tenantName, "subject", sc.SubjectLabel, "session", sc.SessionLabel, "scan", sc.Label, "reason", fault.Message(err))
+				w.d.Log.Warn("webhooks: a series' metadata file could not be read; its series is sent without instances",
+					"tenant", tenantName, "patient", sc.PatientLabel, "study", sc.StudyLabel, "series", sc.Label, "reason", fault.Message(err))
 			}
 			return nil, err
 		}
@@ -98,7 +98,7 @@ func (w webhookStudies) study(ctx context.Context, tenantName, subjectLabel, ses
 		}
 		return out, nil
 	}
-	return fhir.Load(ctx, p, facts, tenantName, subjectLabel, sessionLabel, identified)
+	return fhir.Load(ctx, p, facts, tenantName, patientLabel, studyLabel, identified)
 }
 
 // webhookDeliveries answers the API's test of a webhook from the

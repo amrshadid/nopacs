@@ -165,9 +165,9 @@ func TestStowSendsTheArchivedFiles(t *testing.T) {
 	for _, n := range []string{"ct2n-6293.dcm", "ct2n-6924.dcm", "ct5n-2062.dcm", "MR_small_RLE.dcm", "liver_1frame.dcm"} {
 		files = append(files, corpus(t, n))
 	}
-	f.archive("ses-1", scanFiles{"a", files})
+	f.archive("stu-1", seriesFiles{"a", files})
 	f.addStow("pacs", url, func(s *tenant.Sender) { s.STOW.MaxInstancesPerRequest = 2 })
-	job := f.createJob("pacs", "ses-1")
+	job := f.createJob("pacs", "stu-1")
 	s := f.start(f.config())
 	j := f.waitJob(s, job.ID, 30*time.Second, ended)
 	if j.State != tenant.JobDone || j.Counts.InstancesSent != 5 {
@@ -221,9 +221,9 @@ func TestStowReadsTheAnswerPerInstance(t *testing.T) {
 		return http.StatusAccepted, storeAnswer(stored, map[string]uint16{uids[1]: 0xB000}, failed)
 	}}
 	url := startWebPeer(t, peer)
-	f.archive("ses-1", scanFiles{"mr", files})
+	f.archive("stu-1", seriesFiles{"mr", files})
 	f.addStow("pacs", url, func(s *tenant.Sender) { s.STOW.Authentication, s.STOW.SealedCredential = tenant.StowAuthNone, nil })
-	job := f.createJob("pacs", "ses-1")
+	job := f.createJob("pacs", "stu-1")
 	s := f.start(f.config())
 	j := f.waitJob(s, job.ID, 30*time.Second, ended)
 	c := j.Counts
@@ -283,10 +283,10 @@ func TestStowFailuresOfTheWholeRequest(t *testing.T) {
 			return http.StatusOK, storeAnswer(uids, nil, nil)
 		}
 		url := startWebPeer(t, peer)
-		f.archive("ses-1", scanFiles{"mr", generated(t, 2, 256)})
+		f.archive("stu-1", seriesFiles{"mr", generated(t, 2, 256)})
 		f.addStow("pacs", url, func(s *tenant.Sender) { s.STOW.Authentication, s.STOW.SealedCredential = tenant.StowAuthNone, nil })
 		rec := f.record()
-		job := f.createJob("pacs", "ses-1")
+		job := f.createJob("pacs", "stu-1")
 		s := f.start(f.config())
 		waitFor(t, 30*time.Second, "the first failed attempt", func() bool { _, failed := rec.counts(); return failed == 1 })
 		f.clock.add(15 * time.Second)
@@ -300,9 +300,9 @@ func TestStowFailuresOfTheWholeRequest(t *testing.T) {
 		f.inst.plain = true
 		peer := &webPeer{answer: func([]string, map[string]int) (int, []byte) { return http.StatusBadRequest, nil }}
 		url := startWebPeer(t, peer)
-		f.archive("ses-1", scanFiles{"mr", generated(t, 2, 256)})
+		f.archive("stu-1", seriesFiles{"mr", generated(t, 2, 256)})
 		f.addStow("pacs", url, func(s *tenant.Sender) { s.STOW.Authentication, s.STOW.SealedCredential = tenant.StowAuthNone, nil })
-		job := f.createJob("pacs", "ses-1")
+		job := f.createJob("pacs", "stu-1")
 		s := f.start(f.config())
 		j := f.waitJob(s, job.ID, 30*time.Second, ended)
 		if j.State != tenant.JobPartial || j.Counts.InstancesRefused != 2 {
@@ -319,10 +319,10 @@ func TestStowFailuresOfTheWholeRequest(t *testing.T) {
 		f.inst.plain = true
 		peer := &webPeer{answer: func([]string, map[string]int) (int, []byte) { return http.StatusNotFound, nil }}
 		url := startWebPeer(t, peer)
-		f.archive("ses-1", scanFiles{"mr", generated(t, 2, 256)})
+		f.archive("stu-1", seriesFiles{"mr", generated(t, 2, 256)})
 		f.addStow("pacs", url, func(s *tenant.Sender) { s.STOW.Authentication, s.STOW.SealedCredential = tenant.StowAuthNone, nil })
 		rec := f.record()
-		job := f.createJob("pacs", "ses-1")
+		job := f.createJob("pacs", "stu-1")
 		s := f.start(f.config())
 		waitFor(t, 30*time.Second, "a failed request", func() bool {
 			h, _ := s.Health("lab", "pacs")
@@ -347,11 +347,11 @@ func TestStowFailuresOfTheWholeRequest(t *testing.T) {
 			http.Redirect(w, r, targetURL+"/studies", http.StatusTemporaryRedirect)
 		}))
 		t.Cleanup(redirect.Close)
-		f.archive("ses-1", scanFiles{"mr", generated(t, 1, 256)})
+		f.archive("stu-1", seriesFiles{"mr", generated(t, 1, 256)})
 		f.addStow("pacs", redirect.URL+"/dicom-web", func(s *tenant.Sender) {
 			s.STOW.Authentication, s.STOW.SealedCredential = tenant.StowAuthNone, nil
 		})
-		f.createJob("pacs", "ses-1")
+		f.createJob("pacs", "stu-1")
 		s := f.start(f.config())
 		waitFor(t, 30*time.Second, "a failed request", func() bool {
 			h, _ := s.Health("lab", "pacs")
@@ -367,9 +367,9 @@ func TestStowFailuresOfTheWholeRequest(t *testing.T) {
 		f := newFixture(t)
 		peer := &webPeer{}
 		url := startWebPeer(t, peer)
-		f.archive("ses-1", scanFiles{"mr", generated(t, 1, 256)})
+		f.archive("stu-1", seriesFiles{"mr", generated(t, 1, 256)})
 		f.addStow("pacs", url)
-		f.createJob("pacs", "ses-1")
+		f.createJob("pacs", "stu-1")
 		s := f.start(f.config())
 		waitFor(t, 30*time.Second, "a refused connection", func() bool {
 			h, _ := s.Health("lab", "pacs")
@@ -394,7 +394,7 @@ func TestStowCutsTheRequestAtDamage(t *testing.T) {
 	peer := &webPeer{}
 	url := startWebPeer(t, peer)
 	files := generated(t, 3, 1<<20)
-	f.archive("ses-1", scanFiles{"mr", files})
+	f.archive("stu-1", seriesFiles{"mr", files})
 	uids := make([]string, len(files))
 	for i, b := range files {
 		uids[i] = uidOf(t, b)
@@ -406,7 +406,7 @@ func TestStowCutsTheRequestAtDamage(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.addStow("pacs", url, func(s *tenant.Sender) { s.STOW.Authentication, s.STOW.SealedCredential = tenant.StowAuthNone, nil })
-	job := f.createJob("pacs", "ses-1")
+	job := f.createJob("pacs", "stu-1")
 	s := f.start(f.config())
 	j := f.waitJob(s, job.ID, 30*time.Second, ended)
 	if j.State != tenant.JobPartial || j.Counts.InstancesSent != 2 || j.Counts.InstancesRefused != 1 {
@@ -431,12 +431,12 @@ func TestStowPeerDownUsesNoAttempts(t *testing.T) {
 	f := newFixture(t)
 	f.inst.plain = true
 	addr := freePort(t)
-	f.archive("ses-1", scanFiles{"mr", generated(t, 2, 256)})
+	f.archive("stu-1", seriesFiles{"mr", generated(t, 2, 256)})
 	f.addStow("pacs", "http://"+addr+"/dicom-web", func(s *tenant.Sender) {
 		s.STOW.Authentication, s.STOW.SealedCredential = tenant.StowAuthNone, nil
 	})
 	rec := f.record()
-	job := f.createJob("pacs", "ses-1")
+	job := f.createJob("pacs", "stu-1")
 	s := f.start(f.config())
 	f.stepOnEach(s, "the sender's going down", time.Minute, 2*time.Minute, failedConnections(s, "pacs"), func() bool {
 		h, _ := s.Health("lab", "pacs")
@@ -481,11 +481,11 @@ func TestStowTLSFailure(t *testing.T) {
 	peer.t, peer.parts, peer.count = t, map[string][]byte{}, map[string]int{}
 	srv := httptest.NewTLSServer(peer)
 	t.Cleanup(srv.Close)
-	f.archive("ses-1", scanFiles{"mr", generated(t, 1, 256)})
+	f.archive("stu-1", seriesFiles{"mr", generated(t, 1, 256)})
 	f.addStow("pacs", srv.URL+"/dicom-web", func(s *tenant.Sender) {
 		s.STOW.Authentication, s.STOW.SealedCredential = tenant.StowAuthNone, nil
 	})
-	f.createJob("pacs", "ses-1")
+	f.createJob("pacs", "stu-1")
 	s := f.start(f.config())
 	waitFor(t, 30*time.Second, "a failed handshake", func() bool {
 		h, _ := s.Health("lab", "pacs")
@@ -508,7 +508,7 @@ func TestStowCredentialGoesOnlyWithItsURL(t *testing.T) {
 	f.inst.plain = true
 	oldPeer, newPeer := &webPeer{}, &webPeer{auth: "Bearer token-new"}
 	oldURL, newURL := startWebPeer(t, oldPeer), startWebPeer(t, newPeer)
-	f.archive("ses-1", scanFiles{"mr", generated(t, 2, 256)})
+	f.archive("stu-1", seriesFiles{"mr", generated(t, 2, 256)})
 	row := f.addStow("pacs", oldURL)
 	cfg := f.config()
 	cfg.Interval = time.Hour
@@ -518,7 +518,7 @@ func TestStowCredentialGoesOnlyWithItsURL(t *testing.T) {
 	if _, err := f.p.UpdateSender(f.ctx, row, []tenant.SenderField{tenant.FieldSTOWURL, tenant.FieldSTOWCredential}, f.clock.Now(), f.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
-	job := f.createJob("pacs", "ses-1")
+	job := f.createJob("pacs", "stu-1")
 	if j := f.waitJob(nil, job.ID, 30*time.Second, ended); j.State != tenant.JobDone {
 		t.Fatalf("job %s, want done", j.State)
 	}

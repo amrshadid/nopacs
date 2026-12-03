@@ -48,7 +48,7 @@ func sendOldHello(t *testing.T, addr string) (recordType, alert byte) {
 	random := make([]byte, 32)
 	_, _ = rand.Read(random)
 	hello = append(hello, random...)
-	hello = append(hello, 0) // no session id
+	hello = append(hello, 0) // no study id
 	suites := []uint16{0xc009, 0xc00a, 0xc013, 0xc014, 0x002f, 0x0035}
 	hello = binary.BigEndian.AppendUint16(hello, u16(2*len(suites)))
 	for _, s := range suites {

@@ -3,7 +3,7 @@
 [Back to the project's README](../README.md)
 
 NoPACs is a research imaging archive: it receives DICOM, de-identifies it, catalogs it
-as subject, session and scan, keeps it whole, and serves it through an API with keys.
+as patient, study and series, keeps it whole, and serves it through an API with keys.
 These pages hold what no single package can say: how the parts meet, how to run and
 use the archive, and how to build on or extend it. What one package holds, and its
 rules and why, is in that package's `doc.go` (open the file, or run `go doc
@@ -52,13 +52,13 @@ and the guides: [a database driver](develop/guides/database-driver.md), [a stora
 |---|---|
 | install the programs | [Install the two programs](start/install.md) |
 | see the whole thing work once | [A first archive](start/first-archive.md) |
-| understand the words (installation, tenant, subject, session, scan) | [What an archive is made of](concepts/archive.md) |
+| understand the words (installation, tenant, patient, study, series) | [What an archive is made of](concepts/archive.md) |
 | make an installation and a server | [Running NoPACs](operate/running.md) |
 | run the server as a service or in a container | [Install: a systemd unit, a container](start/install.md#run-it-as-a-service-on-linux) |
 | tell whether the server is up, and takes my key | [Is the server up](operate/health.md) |
 | give a person or a program a key | [Running NoPACs: the first key](operate/running.md#the-first-key), [the security model](concepts/security.md) |
 | work with several installations from one computer | [Contexts](use/command-line.md#contexts) |
-| set a tenant up to receive scans | [Running NoPACs: make a tenant that receives](operate/running.md#make-a-tenant-that-receives) |
+| set a tenant up to receive series | [Running NoPACs: make a tenant that receives](operate/running.md#make-a-tenant-that-receives) |
 | remove identifying data on the way in | [De-identification](concepts/deidentification.md), [profiles](use/profiles.md) |
 | send each study to a storage by where it comes from | [Routing](use/routing.md) |
 | see what arrived, and why a file is held | [A reception, end to end](use/receiving.md) |
@@ -71,13 +71,13 @@ and the guides: [a database driver](develop/guides/database-driver.md), [a stora
 | tell a modality which instances the archive has taken responsibility for, so it may delete its copies | [Storage commitment](use/commitment.md) |
 | give modalities their scheduled patients and orders, and hear by MPPS what they performed and when a study is complete | [Worklist and MPPS](use/worklist.md) |
 | find studies on another PACS or DICOMweb service and pull them in | [Pulling studies from other archives](use/pulling.md) |
-| find scans, sessions or subjects by the values their files hold | [Searching a tenant](use/searching.md) |
+| find series, studies or patients by the values their files hold | [Searching a tenant](use/searching.md) |
 | load a tenant's catalog and header values into a spreadsheet, a notebook or a database | [Exporting metadata](use/export.md) |
 | let an AI assistant read the archive, de-identified, and help configure it, each change previewed first and approved in the assistant's host | [AI assistants over MCP](use/mcp.md) |
 | send archived data on to a PACS | [Sending data on](use/sending.md) |
 | run NoPACs beside XNAT, then in front of it, forwarding what it receives | [Recipe: NoPACs in front of XNAT](use/recipes/xnat-in-front.md) |
 | bring in a directory of existing files | [Importing a directory](use/importing.md) |
-| copy or move a subject or a session to another tenant | [Copying and moving data between tenants](use/transferring.md) |
+| copy or move a patient or a study to another tenant | [Copying and moving data between tenants](use/transferring.md) |
 | delete, relabel or replace archived data | [Correcting archived data](use/correcting.md) |
 | back up, restore, or move a tenant | [Backup, restore and moving a tenant](operate/backup.md) |
 | keep a second copy of a tenant's files | [Replica storages](operate/replicas.md) |

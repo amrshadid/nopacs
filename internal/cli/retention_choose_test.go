@@ -7,22 +7,22 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-// TestRetentionDisposeSession guards "retention dispose --session": the
-// preview names exactly the session given, and the command it prints to
-// confirm sends the same session with the token; a value that is not
-// SUBJECT/SESSION or an id, and --session with --max-sessions, are refused
-// before any request (exit 2); the confirmation with the session queues
+// TestRetentionDisposeStudy guards "retention dispose --study": the
+// preview names exactly the study given, and the command it prints to
+// confirm sends the same study with the token; a value that is not
+// PATIENT/STUDY or an id, and --study with --max-studies, are refused
+// before any request (exit 2); the confirmation with the study queues
 // the job.
-func TestRetentionDisposeSession(t *testing.T) {
+func TestRetentionDisposeStudy(t *testing.T) {
 	r := newArchiveRig(t)
 	r.must("retention", "rule", "add", "lab1", "seven-years", "--dispose-after", "10y", "--action", "delete")
-	r.fake.AddDueSession("lab1", dueSession("sub-1", "ses-1", "seven-years", false))
-	r.fake.AddDueSession("lab1", dueSession("sub-2", "ses-1", "seven-years", false))
+	r.fake.AddDueStudy("lab1", dueStudy("pat-1", "stu-1", "seven-years", false))
+	r.fake.AddDueStudy("lab1", dueStudy("pat-2", "stu-1", "seven-years", false))
 	before := r.fake.Requests()
 	for _, args := range [][]string{
-		{"retention", "dispose", "lab1", "--rule", "seven-years", "--reason", "x", "--preview", "--session", "a/b/c"},
-		{"retention", "dispose", "lab1", "--rule", "seven-years", "--reason", "x", "--preview", "--session", "/ses-1"},
-		{"retention", "dispose", "lab1", "--rule", "seven-years", "--reason", "x", "--preview", "--session", "sub-1/ses-1", "--max-sessions", "5"},
+		{"retention", "dispose", "lab1", "--rule", "seven-years", "--reason", "x", "--preview", "--study", "a/b/c"},
+		{"retention", "dispose", "lab1", "--rule", "seven-years", "--reason", "x", "--preview", "--study", "/stu-1"},
+		{"retention", "dispose", "lab1", "--rule", "seven-years", "--reason", "x", "--preview", "--study", "pat-1/stu-1", "--max-studies", "5"},
 	} {
 		if res := r.run(args...); res.code != 2 {
 			t.Errorf("nopacs %v: %+v, want exit 2", args, res)
@@ -31,37 +31,37 @@ func TestRetentionDisposeSession(t *testing.T) {
 	if r.fake.Requests() != before {
 		t.Errorf("refused commands sent %d requests", r.fake.Requests()-before)
 	}
-	res := r.run("retention", "dispose", "lab1", "--rule", "seven-years", "--reason", "withdrawn", "--preview", "--session", "sub-2/ses-1")
-	if res.code != 0 || !strings.Contains(res.stdout, "sub-2/ses-1") || strings.Contains(res.stdout, "sub-1/ses-1") ||
-		!strings.Contains(res.stdout, `--reason "withdrawn" --session sub-2/ses-1 --confirm dp.seven-years.1.chosen`) {
-		t.Errorf("a preview of one session: %+v", res)
+	res := r.run("retention", "dispose", "lab1", "--rule", "seven-years", "--reason", "withdrawn", "--preview", "--study", "pat-2/stu-1")
+	if res.code != 0 || !strings.Contains(res.stdout, "pat-2/stu-1") || strings.Contains(res.stdout, "pat-1/stu-1") ||
+		!strings.Contains(res.stdout, `--reason "withdrawn" --study pat-2/stu-1 --confirm dp.seven-years.1.chosen`) {
+		t.Errorf("a preview of one study: %+v", res)
 	}
-	if res := r.run("retention", "dispose", "lab1", "--rule", "seven-years", "--reason", "withdrawn", "--preview", "--session", "sub-3/ses-1"); res.code != 5 ||
+	if res := r.run("retention", "dispose", "lab1", "--rule", "seven-years", "--reason", "withdrawn", "--preview", "--study", "pat-3/stu-1"); res.code != 5 ||
 		!strings.Contains(res.stderr, "not due") {
-		t.Errorf("a session not due: %+v", res)
+		t.Errorf("a study not due: %+v", res)
 	}
-	res = r.run("retention", "dispose", "lab1", "--rule", "seven-years", "--reason", "withdrawn", "--session", "sub-2/ses-1", "--confirm", "dp.seven-years.1.chosen")
+	res = r.run("retention", "dispose", "lab1", "--rule", "seven-years", "--reason", "withdrawn", "--study", "pat-2/stu-1", "--confirm", "dp.seven-years.1.chosen")
 	if res.code != 0 || r.fake.Job("lab1", "job_1") == nil {
-		t.Errorf("the disposal of one session: %+v", res)
+		t.Errorf("the disposal of one study: %+v", res)
 	}
 }
 
 // TestRetentionDueBefore guards "retention due --before": a date lists the
-// sessions coming due by then and not those after; a value that is not a
+// studies coming due by then and not those after; a value that is not a
 // span, a date or a time is refused (exit 2).
 func TestRetentionDueBefore(t *testing.T) {
 	r := newArchiveRig(t)
 	r.must("retention", "rule", "add", "lab1", "seven-years", "--dispose-after", "10y", "--action", "delete")
-	r.fake.AddDueSession("lab1", dueSession("sub-1", "ses-1", "seven-years", false))
-	later := dueSession("sub-2", "ses-1", "seven-years", false)
+	r.fake.AddDueStudy("lab1", dueStudy("pat-1", "stu-1", "seven-years", false))
+	later := dueStudy("pat-2", "stu-1", "seven-years", false)
 	later.DueTime = timestamppb.New(fixedNow.AddDate(0, 3, 0))
-	r.fake.AddDueSession("lab1", later)
+	r.fake.AddDueStudy("lab1", later)
 	out := mustOut(r, "retention", "due", "lab1", "--before", fixedNow.AddDate(0, 1, 0).Format("2006-01-02"))
-	if !strings.Contains(out, "sub-1/ses-1") || strings.Contains(out, "sub-2") {
+	if !strings.Contains(out, "pat-1/stu-1") || strings.Contains(out, "pat-2") {
 		t.Errorf("due --before a month on:\n%s", out)
 	}
 	out = mustOut(r, "retention", "due", "lab1", "--before", fixedNow.AddDate(1, 0, 0).Format("2006-01-02T15:04:05Z07:00"))
-	if !strings.Contains(out, "sub-1/ses-1") || !strings.Contains(out, "sub-2/ses-1") {
+	if !strings.Contains(out, "pat-1/stu-1") || !strings.Contains(out, "pat-2/stu-1") {
 		t.Errorf("due --before a year on:\n%s", out)
 	}
 	if res := r.run("retention", "due", "lab1", "--before", "soon"); res.code != 2 || !strings.Contains(res.stderr, "--before") {

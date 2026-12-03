@@ -86,7 +86,7 @@ var ErrUnknownField = errors.New("query: the field is not searchable")
 // SQL is a compiled search: the table and alias to select from, the
 // condition, and its parameters in placeholder order.
 type SQL struct {
-	// From is the table and its alias: "scan_search t0".
+	// From is the table and its alias: "series_search t0".
 	From string
 	// Alias is the alias of the table in From.
 	Alias string

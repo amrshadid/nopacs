@@ -30,7 +30,7 @@ type selectionDoc struct {
 	Tenant string `json:"tenant"`
 	// Layout is "" for the plain layout or "bagit".
 	Layout string `json:"layout,omitempty"`
-	// Refs are the references the set was chosen by, as subject[/session[/scan]].
+	// Refs are the references the set was chosen by, as patient[/study[/series]].
 	Refs []string `json:"refs"`
 	// Files are the files known to be whole and checked, in path order.
 	Files []selFile `json:"files"`
@@ -263,5 +263,5 @@ func writeAtomic(path string, data []byte) error {
 	return nil
 }
 
-// refText writes a reference as subject[/session[/scan]].
+// refText writes a reference as patient[/study[/series]].
 func refText(ref []string) string { return strings.Join(ref, "/") }

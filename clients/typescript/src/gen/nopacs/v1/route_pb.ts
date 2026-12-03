@@ -18,7 +18,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/route.proto.
  */
 export const file_nopacs_v1_route: GenFile = /*@__PURE__*/
-  fileDesc("ChVub3BhY3MvdjEvcm91dGUucHJvdG8SCW5vcGFjcy52MSKSAgoHUnVsZVNldBIQCghyZWNlaXZlchgBIAEoCRIPCgd2ZXJzaW9uGAIgASgFEi0KDWFyY2hpdmVfcnVsZXMYAyADKAsyFi5ub3BhY3MudjEuQXJjaGl2ZVJ1bGUSHAoUcXVhcmFudGluZV91bm1hdGNoZWQYBCABKAgSLQoNZm9yd2FyZF9ydWxlcxgFIAMoCzIWLm5vcGFjcy52MS5Gb3J3YXJkUnVsZRIPCgdjb21tZW50GAYgASgJEi8KC2NyZWF0ZV90aW1lGAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIWCg5jcmVhdGVkX2J5X2tleRgIIAEoCRIOCgZhY3RpdmUYCSABKAgiaQoLQXJjaGl2ZVJ1bGUSDAoEbmFtZRgBIAEoCRIMCgR3aGVuGAIgASgJEg8KB3N0b3JhZ2UYAyABKAkSLQoHcHJvZmlsZRgEIAEoCzIcLm5vcGFjcy52MS5Qcm9maWxlVmVyc2lvblJlZiKFAQoLRm9yd2FyZFJ1bGUSDAoEbmFtZRgBIAEoCRIMCgR3aGVuGAIgASgJEg4KBnNlcmllcxgDIAEoCRIPCgdzZW5kZXJzGAQgAygJEjkKE2Rlc3RpbmF0aW9uX3Byb2ZpbGUYBSABKAsyHC5ub3BhY3MudjEuUHJvZmlsZVZlcnNpb25SZWYirgEKFENyZWF0ZVJ1bGVTZXRSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIQCghyZWNlaXZlchgCIAEoCRIkCghydWxlX3NldBgDIAEoCzISLm5vcGFjcy52MS5SdWxlU2V0EhAKCGFjdGl2YXRlGAQgASgIEg0KBWZvcmNlGAUgASgIEhQKDGZvcmNlX3JlYXNvbhgGIAEoCRIXCg9pZGVtcG90ZW5jeV9rZXkYByABKAkiPQoVQ3JlYXRlUnVsZVNldFJlc3BvbnNlEiQKCHJ1bGVfc2V0GAEgASgLMhIubm9wYWNzLnYxLlJ1bGVTZXQiRgoRR2V0UnVsZVNldFJlcXVlc3QSDgoGdGVuYW50GAEgASgJEhAKCHJlY2VpdmVyGAIgASgJEg8KB3ZlcnNpb24YAyABKAUiOgoSR2V0UnVsZVNldFJlc3BvbnNlEiQKCHJ1bGVfc2V0GAEgASgLMhIubm9wYWNzLnYxLlJ1bGVTZXQiXgoTTGlzdFJ1bGVTZXRzUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSEAoIcmVjZWl2ZXIYAiABKAkSEQoJcGFnZV9zaXplGAMgASgFEhIKCnBhZ2VfdG9rZW4YBCABKAkiVgoUTGlzdFJ1bGVTZXRzUmVzcG9uc2USJQoJcnVsZV9zZXRzGAEgAygLMhIubm9wYWNzLnYxLlJ1bGVTZXQSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJInAKFkFjdGl2YXRlUnVsZVNldFJlcXVlc3QSDgoGdGVuYW50GAEgASgJEhAKCHJlY2VpdmVyGAIgASgJEg8KB3ZlcnNpb24YAyABKAUSDQoFZm9yY2UYBCABKAgSFAoMZm9yY2VfcmVhc29uGAUgASgJIj8KF0FjdGl2YXRlUnVsZVNldFJlc3BvbnNlEiQKCHJ1bGVfc2V0GAEgASgLMhIubm9wYWNzLnYxLlJ1bGVTZXQi3QEKE0V4cGxhaW5Sb3V0ZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEhAKCHJlY2VpdmVyGAIgASgJEg8KB3ZlcnNpb24YAyABKAUSEwoEZmlsZRgEIAEoDEIDgAEBSAASLAoIaW5zdGFuY2UYBSABKAsyGC5ub3BhY3MudjEuUm91dGVJbnN0YW5jZUgAEhgKEGNhbGxpbmdfYWVfdGl0bGUYBiABKAkSFwoPY2FsbGVkX2FlX3RpdGxlGAcgASgJEhMKC3Nob3dfdmFsdWVzGAggASgIQggKBnNvdXJjZSJmCg1Sb3V0ZUluc3RhbmNlEhUKDXN1YmplY3RfbGFiZWwYASABKAkSFQoNc2Vzc2lvbl9sYWJlbBgCIAEoCRISCgpzY2FuX2xhYmVsGAMgASgJEhMKC2luc3RhbmNlX2lkGAQgASgJInkKFEV4cGxhaW5Sb3V0ZVJlc3BvbnNlEg8KB3ZlcnNpb24YASABKAUSKgoIZGVjaXNpb24YAiABKAsyGC5ub3BhY3MudjEuUm91dGVEZWNpc2lvbhIkCgVydWxlcxgDIAMoCzIVLm5vcGFjcy52MS5SdWxlUmVzdWx0IsABCg1Sb3V0ZURlY2lzaW9uEhQKDGFyY2hpdmVfcnVsZRgBIAEoCRIPCgdzdG9yYWdlGAIgASgJEi0KB3Byb2ZpbGUYAyABKAsyHC5ub3BhY3MudjEuUHJvZmlsZVZlcnNpb25SZWYSEAoIdW5yb3V0ZWQYBCABKAkSFwoPYXJjaGl2ZV91bmtub3duGAUgASgIEhUKDWZvcndhcmRfcnVsZXMYBiADKAkSFwoPZm9yd2FyZF91bmtub3duGAcgAygJIqoBCgpSdWxlUmVzdWx0EiMKBXBoYXNlGAEgASgOMhQubm9wYWNzLnYxLlJ1bGVQaGFzZRIMCgRydWxlGAIgASgJEiQKBXRydXRoGAMgASgOMhUubm9wYWNzLnYxLlJvdXRlVHJ1dGgSEAoIdW51c2FibGUYBCABKAkSMQoKZGVjaWRlZF9ieRgFIAEoCzIdLm5vcGFjcy52MS5EZWNpZGluZ0NvbXBhcmlzb24inAEKEkRlY2lkaW5nQ29tcGFyaXNvbhISCgpjb21wYXJpc29uGAEgASgJEg0KBWZpZWxkGAIgASgJEgsKA3RhZxgDIAEoCRIKCgJ2chgEIAEoCRIPCgdwcmVzZW50GAUgASgIEiQKBXRydXRoGAYgASgOMhUubm9wYWNzLnYxLlJvdXRlVHJ1dGgSEwoGdmFsdWVzGAcgAygJQgOAAQEiWgoTRHJ5UnVuUm91dGVzUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSEAoIcmVjZWl2ZXIYAiABKAkSDwoHdmVyc2lvbhgDIAEoBRIQCghzZXNzaW9ucxgEIAEoBSKDAQoURHJ5UnVuUm91dGVzUmVzcG9uc2USDwoHdmVyc2lvbhgBIAEoBRIqCghzZXNzaW9ucxgCIAMoCzIYLm5vcGFjcy52MS5EcnlSdW5TZXNzaW9uEgwKBHNhbWUYAyABKAUSDwoHY2hhbmdlZBgEIAEoBRIPCgd1bmtub3duGAUgASgFIrQCCg1EcnlSdW5TZXNzaW9uEhUKDXN1YmplY3RfbGFiZWwYASABKAkSFQoNc2Vzc2lvbl9sYWJlbBgCIAEoCRIYChByZWNvcmRlZF92ZXJzaW9uGAMgASgFEh0KFXJlY29yZGVkX2FyY2hpdmVfcnVsZRgEIAEoCRIeChZyZWNvcmRlZF9mb3J3YXJkX3J1bGVzGAUgAygJEhQKDGFyY2hpdmVfcnVsZRgGIAEoCRIXCg9hcmNoaXZlX3Vua25vd24YByABKAgSFQoNZm9yd2FyZF9ydWxlcxgIIAMoCRIXCg9mb3J3YXJkX3Vua25vd24YCSADKAkSKQoHb3V0Y29tZRgKIAEoDjIYLm5vcGFjcy52MS5EcnlSdW5PdXRjb21lEhIKCnVucmVhZGFibGUYCyABKAkiSAoTR2V0Um91dGVIaXRzUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSEAoIcmVjZWl2ZXIYAiABKAkSDwoHdmVyc2lvbhgDIAEoBSI5ChRHZXRSb3V0ZUhpdHNSZXNwb25zZRIhCgRoaXRzGAEgAygLMhMubm9wYWNzLnYxLlJvdXRlSGl0IqEBCghSb3V0ZUhpdBIPCgd2ZXJzaW9uGAEgASgFEiMKBXBoYXNlGAIgASgOMhQubm9wYWNzLnYxLlJ1bGVQaGFzZRIMCgRydWxlGAMgASgJEhIKCnJlY2VwdGlvbnMYBCABKAMSDgoGc2VyaWVzGAUgASgDEi0KCWxhc3RfdGltZRgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAqbgoJUnVsZVBoYXNlEhoKFlJVTEVfUEhBU0VfVU5TUEVDSUZJRUQQABIWChJSVUxFX1BIQVNFX0FSQ0hJVkUQARIWChJSVUxFX1BIQVNFX0ZPUldBUkQQAhIVChFSVUxFX1BIQVNFX1NFUklFUxADKokBCgpSb3V0ZVRydXRoEhsKF1JPVVRFX1RSVVRIX1VOU1BFQ0lGSUVEEAASFAoQUk9VVEVfVFJVVEhfVFJVRRABEhUKEVJPVVRFX1RSVVRIX0ZBTFNFEAISFwoTUk9VVEVfVFJVVEhfVU5LTk9XThADEhgKFFJPVVRFX1RSVVRIX1VOVVNBQkxFEAQqhAEKDURyeVJ1bk91dGNvbWUSHwobRFJZX1JVTl9PVVRDT01FX1VOU1BFQ0lGSUVEEAASGAoURFJZX1JVTl9PVVRDT01FX1NBTUUQARIbChdEUllfUlVOX09VVENPTUVfQ0hBTkdFRBACEhsKF0RSWV9SVU5fT1VUQ09NRV9VTktOT1dOEAMy6QQKDFJvdXRlU2VydmljZRJSCg1DcmVhdGVSdWxlU2V0Eh8ubm9wYWNzLnYxLkNyZWF0ZVJ1bGVTZXRSZXF1ZXN0GiAubm9wYWNzLnYxLkNyZWF0ZVJ1bGVTZXRSZXNwb25zZRJOCgpHZXRSdWxlU2V0Ehwubm9wYWNzLnYxLkdldFJ1bGVTZXRSZXF1ZXN0Gh0ubm9wYWNzLnYxLkdldFJ1bGVTZXRSZXNwb25zZSIDkAIBElQKDExpc3RSdWxlU2V0cxIeLm5vcGFjcy52MS5MaXN0UnVsZVNldHNSZXF1ZXN0Gh8ubm9wYWNzLnYxLkxpc3RSdWxlU2V0c1Jlc3BvbnNlIgOQAgESXQoPQWN0aXZhdGVSdWxlU2V0EiEubm9wYWNzLnYxLkFjdGl2YXRlUnVsZVNldFJlcXVlc3QaIi5ub3BhY3MudjEuQWN0aXZhdGVSdWxlU2V0UmVzcG9uc2UiA5ACAhJUCgxFeHBsYWluUm91dGUSHi5ub3BhY3MudjEuRXhwbGFpblJvdXRlUmVxdWVzdBofLm5vcGFjcy52MS5FeHBsYWluUm91dGVSZXNwb25zZSIDkAIBElQKDERyeVJ1blJvdXRlcxIeLm5vcGFjcy52MS5EcnlSdW5Sb3V0ZXNSZXF1ZXN0Gh8ubm9wYWNzLnYxLkRyeVJ1blJvdXRlc1Jlc3BvbnNlIgOQAgESVAoMR2V0Um91dGVIaXRzEh4ubm9wYWNzLnYxLkdldFJvdXRlSGl0c1JlcXVlc3QaHy5ub3BhY3MudjEuR2V0Um91dGVIaXRzUmVzcG9uc2UiA5ACAWIGcHJvdG8z", [file_google_protobuf_timestamp, file_nopacs_v1_receiver]);
+  fileDesc("ChVub3BhY3MvdjEvcm91dGUucHJvdG8SCW5vcGFjcy52MSKSAgoHUnVsZVNldBIQCghyZWNlaXZlchgBIAEoCRIPCgd2ZXJzaW9uGAIgASgFEi0KDWFyY2hpdmVfcnVsZXMYAyADKAsyFi5ub3BhY3MudjEuQXJjaGl2ZVJ1bGUSHAoUcXVhcmFudGluZV91bm1hdGNoZWQYBCABKAgSLQoNZm9yd2FyZF9ydWxlcxgFIAMoCzIWLm5vcGFjcy52MS5Gb3J3YXJkUnVsZRIPCgdjb21tZW50GAYgASgJEi8KC2NyZWF0ZV90aW1lGAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIWCg5jcmVhdGVkX2J5X2tleRgIIAEoCRIOCgZhY3RpdmUYCSABKAgiaQoLQXJjaGl2ZVJ1bGUSDAoEbmFtZRgBIAEoCRIMCgR3aGVuGAIgASgJEg8KB3N0b3JhZ2UYAyABKAkSLQoHcHJvZmlsZRgEIAEoCzIcLm5vcGFjcy52MS5Qcm9maWxlVmVyc2lvblJlZiKFAQoLRm9yd2FyZFJ1bGUSDAoEbmFtZRgBIAEoCRIMCgR3aGVuGAIgASgJEg4KBnNlcmllcxgDIAEoCRIPCgdzZW5kZXJzGAQgAygJEjkKE2Rlc3RpbmF0aW9uX3Byb2ZpbGUYBSABKAsyHC5ub3BhY3MudjEuUHJvZmlsZVZlcnNpb25SZWYirgEKFENyZWF0ZVJ1bGVTZXRSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIQCghyZWNlaXZlchgCIAEoCRIkCghydWxlX3NldBgDIAEoCzISLm5vcGFjcy52MS5SdWxlU2V0EhAKCGFjdGl2YXRlGAQgASgIEg0KBWZvcmNlGAUgASgIEhQKDGZvcmNlX3JlYXNvbhgGIAEoCRIXCg9pZGVtcG90ZW5jeV9rZXkYByABKAkiPQoVQ3JlYXRlUnVsZVNldFJlc3BvbnNlEiQKCHJ1bGVfc2V0GAEgASgLMhIubm9wYWNzLnYxLlJ1bGVTZXQiRgoRR2V0UnVsZVNldFJlcXVlc3QSDgoGdGVuYW50GAEgASgJEhAKCHJlY2VpdmVyGAIgASgJEg8KB3ZlcnNpb24YAyABKAUiOgoSR2V0UnVsZVNldFJlc3BvbnNlEiQKCHJ1bGVfc2V0GAEgASgLMhIubm9wYWNzLnYxLlJ1bGVTZXQiXgoTTGlzdFJ1bGVTZXRzUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSEAoIcmVjZWl2ZXIYAiABKAkSEQoJcGFnZV9zaXplGAMgASgFEhIKCnBhZ2VfdG9rZW4YBCABKAkiVgoUTGlzdFJ1bGVTZXRzUmVzcG9uc2USJQoJcnVsZV9zZXRzGAEgAygLMhIubm9wYWNzLnYxLlJ1bGVTZXQSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJInAKFkFjdGl2YXRlUnVsZVNldFJlcXVlc3QSDgoGdGVuYW50GAEgASgJEhAKCHJlY2VpdmVyGAIgASgJEg8KB3ZlcnNpb24YAyABKAUSDQoFZm9yY2UYBCABKAgSFAoMZm9yY2VfcmVhc29uGAUgASgJIj8KF0FjdGl2YXRlUnVsZVNldFJlc3BvbnNlEiQKCHJ1bGVfc2V0GAEgASgLMhIubm9wYWNzLnYxLlJ1bGVTZXQi3QEKE0V4cGxhaW5Sb3V0ZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEhAKCHJlY2VpdmVyGAIgASgJEg8KB3ZlcnNpb24YAyABKAUSEwoEZmlsZRgEIAEoDEIDgAEBSAASLAoIaW5zdGFuY2UYBSABKAsyGC5ub3BhY3MudjEuUm91dGVJbnN0YW5jZUgAEhgKEGNhbGxpbmdfYWVfdGl0bGUYBiABKAkSFwoPY2FsbGVkX2FlX3RpdGxlGAcgASgJEhMKC3Nob3dfdmFsdWVzGAggASgIQggKBnNvdXJjZSJmCg1Sb3V0ZUluc3RhbmNlEhUKDXBhdGllbnRfbGFiZWwYASABKAkSEwoLc3R1ZHlfbGFiZWwYAiABKAkSFAoMc2VyaWVzX2xhYmVsGAMgASgJEhMKC2luc3RhbmNlX2lkGAQgASgJInkKFEV4cGxhaW5Sb3V0ZVJlc3BvbnNlEg8KB3ZlcnNpb24YASABKAUSKgoIZGVjaXNpb24YAiABKAsyGC5ub3BhY3MudjEuUm91dGVEZWNpc2lvbhIkCgVydWxlcxgDIAMoCzIVLm5vcGFjcy52MS5SdWxlUmVzdWx0IsABCg1Sb3V0ZURlY2lzaW9uEhQKDGFyY2hpdmVfcnVsZRgBIAEoCRIPCgdzdG9yYWdlGAIgASgJEi0KB3Byb2ZpbGUYAyABKAsyHC5ub3BhY3MudjEuUHJvZmlsZVZlcnNpb25SZWYSEAoIdW5yb3V0ZWQYBCABKAkSFwoPYXJjaGl2ZV91bmtub3duGAUgASgIEhUKDWZvcndhcmRfcnVsZXMYBiADKAkSFwoPZm9yd2FyZF91bmtub3duGAcgAygJIqoBCgpSdWxlUmVzdWx0EiMKBXBoYXNlGAEgASgOMhQubm9wYWNzLnYxLlJ1bGVQaGFzZRIMCgRydWxlGAIgASgJEiQKBXRydXRoGAMgASgOMhUubm9wYWNzLnYxLlJvdXRlVHJ1dGgSEAoIdW51c2FibGUYBCABKAkSMQoKZGVjaWRlZF9ieRgFIAEoCzIdLm5vcGFjcy52MS5EZWNpZGluZ0NvbXBhcmlzb24inAEKEkRlY2lkaW5nQ29tcGFyaXNvbhISCgpjb21wYXJpc29uGAEgASgJEg0KBWZpZWxkGAIgASgJEgsKA3RhZxgDIAEoCRIKCgJ2chgEIAEoCRIPCgdwcmVzZW50GAUgASgIEiQKBXRydXRoGAYgASgOMhUubm9wYWNzLnYxLlJvdXRlVHJ1dGgSEwoGdmFsdWVzGAcgAygJQgOAAQEiWQoTRHJ5UnVuUm91dGVzUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSEAoIcmVjZWl2ZXIYAiABKAkSDwoHdmVyc2lvbhgDIAEoBRIPCgdzdHVkaWVzGAQgASgFIoABChREcnlSdW5Sb3V0ZXNSZXNwb25zZRIPCgd2ZXJzaW9uGAEgASgFEicKB3N0dWRpZXMYAiADKAsyFi5ub3BhY3MudjEuRHJ5UnVuU3R1ZHkSDAoEc2FtZRgDIAEoBRIPCgdjaGFuZ2VkGAQgASgFEg8KB3Vua25vd24YBSABKAUisAIKC0RyeVJ1blN0dWR5EhUKDXBhdGllbnRfbGFiZWwYASABKAkSEwoLc3R1ZHlfbGFiZWwYAiABKAkSGAoQcmVjb3JkZWRfdmVyc2lvbhgDIAEoBRIdChVyZWNvcmRlZF9hcmNoaXZlX3J1bGUYBCABKAkSHgoWcmVjb3JkZWRfZm9yd2FyZF9ydWxlcxgFIAMoCRIUCgxhcmNoaXZlX3J1bGUYBiABKAkSFwoPYXJjaGl2ZV91bmtub3duGAcgASgIEhUKDWZvcndhcmRfcnVsZXMYCCADKAkSFwoPZm9yd2FyZF91bmtub3duGAkgAygJEikKB291dGNvbWUYCiABKA4yGC5ub3BhY3MudjEuRHJ5UnVuT3V0Y29tZRISCgp1bnJlYWRhYmxlGAsgASgJIkgKE0dldFJvdXRlSGl0c1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEhAKCHJlY2VpdmVyGAIgASgJEg8KB3ZlcnNpb24YAyABKAUiOQoUR2V0Um91dGVIaXRzUmVzcG9uc2USIQoEaGl0cxgBIAMoCzITLm5vcGFjcy52MS5Sb3V0ZUhpdCKhAQoIUm91dGVIaXQSDwoHdmVyc2lvbhgBIAEoBRIjCgVwaGFzZRgCIAEoDjIULm5vcGFjcy52MS5SdWxlUGhhc2USDAoEcnVsZRgDIAEoCRISCgpyZWNlcHRpb25zGAQgASgDEg4KBnNlcmllcxgFIAEoAxItCglsYXN0X3RpbWUYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wKm4KCVJ1bGVQaGFzZRIaChZSVUxFX1BIQVNFX1VOU1BFQ0lGSUVEEAASFgoSUlVMRV9QSEFTRV9BUkNISVZFEAESFgoSUlVMRV9QSEFTRV9GT1JXQVJEEAISFQoRUlVMRV9QSEFTRV9TRVJJRVMQAyqJAQoKUm91dGVUcnV0aBIbChdST1VURV9UUlVUSF9VTlNQRUNJRklFRBAAEhQKEFJPVVRFX1RSVVRIX1RSVUUQARIVChFST1VURV9UUlVUSF9GQUxTRRACEhcKE1JPVVRFX1RSVVRIX1VOS05PV04QAxIYChRST1VURV9UUlVUSF9VTlVTQUJMRRAEKoQBCg1EcnlSdW5PdXRjb21lEh8KG0RSWV9SVU5fT1VUQ09NRV9VTlNQRUNJRklFRBAAEhgKFERSWV9SVU5fT1VUQ09NRV9TQU1FEAESGwoXRFJZX1JVTl9PVVRDT01FX0NIQU5HRUQQAhIbChdEUllfUlVOX09VVENPTUVfVU5LTk9XThADMukECgxSb3V0ZVNlcnZpY2USUgoNQ3JlYXRlUnVsZVNldBIfLm5vcGFjcy52MS5DcmVhdGVSdWxlU2V0UmVxdWVzdBogLm5vcGFjcy52MS5DcmVhdGVSdWxlU2V0UmVzcG9uc2USTgoKR2V0UnVsZVNldBIcLm5vcGFjcy52MS5HZXRSdWxlU2V0UmVxdWVzdBodLm5vcGFjcy52MS5HZXRSdWxlU2V0UmVzcG9uc2UiA5ACARJUCgxMaXN0UnVsZVNldHMSHi5ub3BhY3MudjEuTGlzdFJ1bGVTZXRzUmVxdWVzdBofLm5vcGFjcy52MS5MaXN0UnVsZVNldHNSZXNwb25zZSIDkAIBEl0KD0FjdGl2YXRlUnVsZVNldBIhLm5vcGFjcy52MS5BY3RpdmF0ZVJ1bGVTZXRSZXF1ZXN0GiIubm9wYWNzLnYxLkFjdGl2YXRlUnVsZVNldFJlc3BvbnNlIgOQAgISVAoMRXhwbGFpblJvdXRlEh4ubm9wYWNzLnYxLkV4cGxhaW5Sb3V0ZVJlcXVlc3QaHy5ub3BhY3MudjEuRXhwbGFpblJvdXRlUmVzcG9uc2UiA5ACARJUCgxEcnlSdW5Sb3V0ZXMSHi5ub3BhY3MudjEuRHJ5UnVuUm91dGVzUmVxdWVzdBofLm5vcGFjcy52MS5EcnlSdW5Sb3V0ZXNSZXNwb25zZSIDkAIBElQKDEdldFJvdXRlSGl0cxIeLm5vcGFjcy52MS5HZXRSb3V0ZUhpdHNSZXF1ZXN0Gh8ubm9wYWNzLnYxLkdldFJvdXRlSGl0c1Jlc3BvbnNlIgOQAgFiBnByb3RvMw", [file_google_protobuf_timestamp, file_nopacs_v1_receiver]);
 
 /**
  * RuleSet is one version of a receiver's routing rules.
@@ -49,7 +49,7 @@ export type RuleSet = Message<"nopacs.v1.RuleSet"> & {
   archiveRules: ArchiveRule[];
 
   /**
-   * What happens to a new session no archive rule chooses. False, the
+   * What happens to a new study no archive rule chooses. False, the
    * default: it goes as the receiver says, to its storage, with its
    * profile. True: every file of the study is held as
    * QUARANTINE_REASON_UNROUTED, and a person decides where it goes, by
@@ -129,7 +129,7 @@ export type ArchiveRule = Message<"nopacs.v1.ArchiveRule"> & {
   when: string;
 
   /**
-   * The tenant's storage a new session the rule chooses is archived to.
+   * The tenant's storage a new study the rule chooses is archived to.
    * Required.
    *
    * @generated from field: string storage = 3;
@@ -180,7 +180,7 @@ export type ForwardRule = Message<"nopacs.v1.ForwardRule"> & {
   /**
    * A condition over each series' first file, by SOP Instance UID: only the
    * series it holds for are forwarded, a send job each. Empty forwards the
-   * whole session in one job. A series filter forwards per series, so a
+   * whole study in one job. A series filter forwards per series, so a
    * destination can hold a study in part.
    *
    * @generated from field: string series = 3;
@@ -559,8 +559,8 @@ export type ExplainRouteRequest = Message<"nopacs.v1.ExplainRouteRequest"> & {
     case: "file";
   } | {
     /**
-     * An instance the archive holds, by its scan's labels and its SOP
-     * Instance UID; or the scan's first instance, by SOP Instance UID,
+     * An instance the archive holds, by its series' labels and its SOP
+     * Instance UID; or the series' first instance, by SOP Instance UID,
      * with no instance_id.
      *
      * @generated from field: nopacs.v1.RouteInstance instance = 5;
@@ -572,7 +572,7 @@ export type ExplainRouteRequest = Message<"nopacs.v1.ExplainRouteRequest"> & {
   /**
    * The calling AE title a file sent with the request is explained as
    * received with; empty for none. An instance of the archive is explained
-   * with its session's.
+   * with its study's.
    *
    * @generated from field: string calling_ae_title = 6;
    */
@@ -609,28 +609,28 @@ export const ExplainRouteRequestSchema: GenMessage<ExplainRouteRequest> = /*@__P
  */
 export type RouteInstance = Message<"nopacs.v1.RouteInstance"> & {
   /**
-   * The scan's subject label. Required.
+   * The series' patient label. Required.
    *
-   * @generated from field: string subject_label = 1;
+   * @generated from field: string patient_label = 1;
    */
-  subjectLabel: string;
+  patientLabel: string;
 
   /**
-   * The scan's session label. Required.
+   * The series' study label. Required.
    *
-   * @generated from field: string session_label = 2;
+   * @generated from field: string study_label = 2;
    */
-  sessionLabel: string;
+  studyLabel: string;
 
   /**
-   * The scan's label. Required.
+   * The series' label. Required.
    *
-   * @generated from field: string scan_label = 3;
+   * @generated from field: string series_label = 3;
    */
-  scanLabel: string;
+  seriesLabel: string;
 
   /**
-   * The instance's SOP Instance UID; empty for the scan's first.
+   * The instance's SOP Instance UID; empty for the series' first.
    *
    * @generated from field: string instance_id = 4;
    */
@@ -868,7 +868,7 @@ export const DecidingComparisonSchema: GenMessage<DecidingComparison> = /*@__PUR
   messageDesc(file_nopacs_v1_route, 16);
 
 /**
- * DryRunRoutesRequest names the rule set and how many sessions to try it
+ * DryRunRoutesRequest names the rule set and how many studies to try it
  * on.
  *
  * @generated from message nopacs.v1.DryRunRoutesRequest
@@ -896,11 +896,11 @@ export type DryRunRoutesRequest = Message<"nopacs.v1.DryRunRoutesRequest"> & {
   version: number;
 
   /**
-   * How many of the receiver's latest sessions: 1 to 1000; zero means 100.
+   * How many of the receiver's latest studies: 1 to 1000; zero means 100.
    *
-   * @generated from field: int32 sessions = 4;
+   * @generated from field: int32 studies = 4;
    */
-  sessions: number;
+  studies: number;
 };
 
 /**
@@ -911,7 +911,7 @@ export const DryRunRoutesRequestSchema: GenMessage<DryRunRoutesRequest> = /*@__P
   messageDesc(file_nopacs_v1_route, 17);
 
 /**
- * DryRunRoutesResponse is what a rule set would decide for the sessions.
+ * DryRunRoutesResponse is what a rule set would decide for the studies.
  *
  * @generated from message nopacs.v1.DryRunRoutesResponse
  */
@@ -924,14 +924,14 @@ export type DryRunRoutesResponse = Message<"nopacs.v1.DryRunRoutesResponse"> & {
   version: number;
 
   /**
-   * Each session, newest first.
+   * Each study, newest first.
    *
-   * @generated from field: repeated nopacs.v1.DryRunSession sessions = 2;
+   * @generated from field: repeated nopacs.v1.DryRunStudy studies = 2;
    */
-  sessions: DryRunSession[];
+  studies: DryRunStudy[];
 
   /**
-   * How many sessions would go as they went.
+   * How many studies would go as they went.
    *
    * @generated from field: int32 same = 3;
    */
@@ -960,24 +960,24 @@ export const DryRunRoutesResponseSchema: GenMessage<DryRunRoutesResponse> = /*@_
   messageDesc(file_nopacs_v1_route, 18);
 
 /**
- * DryRunSession is one session's routing, as it went and as it would go.
+ * DryRunStudy is one study's routing, as it went and as it would go.
  *
- * @generated from message nopacs.v1.DryRunSession
+ * @generated from message nopacs.v1.DryRunStudy
  */
-export type DryRunSession = Message<"nopacs.v1.DryRunSession"> & {
+export type DryRunStudy = Message<"nopacs.v1.DryRunStudy"> & {
   /**
-   * The session's subject label.
+   * The study's patient label.
    *
-   * @generated from field: string subject_label = 1;
+   * @generated from field: string patient_label = 1;
    */
-  subjectLabel: string;
+  patientLabel: string;
 
   /**
-   * The session's label.
+   * The study's label.
    *
-   * @generated from field: string session_label = 2;
+   * @generated from field: string study_label = 2;
    */
-  sessionLabel: string;
+  studyLabel: string;
 
   /**
    * The rule set version that chose its archive rule, from its record; 0
@@ -1017,7 +1017,7 @@ export type DryRunSession = Message<"nopacs.v1.DryRunSession"> & {
 
   /**
    * The forward rules of the version tried whose condition holds, with
-   * each series filter holding for at least one scan.
+   * each series filter holding for at least one series.
    *
    * @generated from field: repeated string forward_rules = 8;
    */
@@ -1031,14 +1031,14 @@ export type DryRunSession = Message<"nopacs.v1.DryRunSession"> & {
   forwardUnknown: string[];
 
   /**
-   * How the session compares: SAME, CHANGED or UNKNOWN.
+   * How the study compares: SAME, CHANGED or UNKNOWN.
    *
    * @generated from field: nopacs.v1.DryRunOutcome outcome = 10;
    */
   outcome: DryRunOutcome;
 
   /**
-   * Why a session could not be read (its metadata file missing or
+   * Why a study could not be read (its metadata file missing or
    * damaged), naming no value; empty when it was.
    *
    * @generated from field: string unreadable = 11;
@@ -1047,10 +1047,10 @@ export type DryRunSession = Message<"nopacs.v1.DryRunSession"> & {
 };
 
 /**
- * Describes the message nopacs.v1.DryRunSession.
- * Use `create(DryRunSessionSchema)` to create a new message.
+ * Describes the message nopacs.v1.DryRunStudy.
+ * Use `create(DryRunStudySchema)` to create a new message.
  */
-export const DryRunSessionSchema: GenMessage<DryRunSession> = /*@__PURE__*/
+export const DryRunStudySchema: GenMessage<DryRunStudy> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_route, 19);
 
 /**
@@ -1146,7 +1146,7 @@ export type RouteHit = Message<"nopacs.v1.RouteHit"> & {
 
   /**
    * How many series its forwards sent: 0 for an archive rule, and for a
-   * forward of whole sessions.
+   * forward of whole studies.
    *
    * @generated from field: int64 series = 5;
    */
@@ -1258,7 +1258,7 @@ export const RouteTruthSchema: GenEnum<RouteTruth> = /*@__PURE__*/
   enumDesc(file_nopacs_v1_route, 1);
 
 /**
- * How a session's routing by the version tried compares with how it went.
+ * How a study's routing by the version tried compares with how it went.
  *
  * @generated from enum nopacs.v1.DryRunOutcome
  */
@@ -1286,7 +1286,7 @@ export enum DryRunOutcome {
 
   /**
    * A result that depends on a value the archive's header does not hold,
-   * or a session that could not be read.
+   * or a study that could not be read.
    *
    * @generated from enum value: DRY_RUN_OUTCOME_UNKNOWN = 3;
    */
@@ -1303,7 +1303,7 @@ export const DryRunOutcomeSchema: GenEnum<DryRunOutcome> = /*@__PURE__*/
  * RouteService keeps each receiver's routing rule sets: which storage and
  * profile each study goes to, and which copies are forwarded to which
  * senders. It answers what the rules decide for a file (ExplainRoute), what
- * they would have decided for the receiver's latest sessions (DryRunRoutes),
+ * they would have decided for the receiver's latest studies (DryRunRoutes),
  * and how often each rule routed (GetRouteHits).
  *
  * A rule set is a version, numbered from 1 per receiver, never changed once
@@ -1312,12 +1312,12 @@ export const DryRunOutcomeSchema: GenEnum<DryRunOutcome> = /*@__PURE__*/
  * means the rules it was routed by. A version outlives its receiver.
  *
  * Two phases. Archive rules run in order over the first file of the first
- * reception of a new session (the first file, by SOP Instance UID, of its
+ * reception of a new study (the first file, by SOP Instance UID, of its
  * first series, by Series Instance UID), as received, before any byte of it
- * is de-identified: the first whose condition holds chooses the session's
+ * is de-identified: the first whose condition holds chooses the study's
  * storage, and the profile version its files are de-identified with in
- * place of the receiver's. A study is routed once, for its session: every
- * later arrival of the session goes where the first did, whatever the
+ * place of the receiver's. A study is routed once, at its first reception:
+ * every later arrival of the study goes where the first did, whatever the
  * rules say by then. None holds, and quarantine_unmatched decides: the
  * receiver's storage and profile, or every file held as
  * QUARANTINE_REASON_UNROUTED. An archive rule that cannot be evaluated
@@ -1325,7 +1325,7 @@ export const DryRunOutcomeSchema: GenEnum<DryRunOutcome> = /*@__PURE__*/
  * are each reception's own: every one is evaluated over the reception's
  * first file, and each whose condition holds makes, when the reception
  * reaches done, a send job (JobService) per sender it names, for the whole
- * session or, with a series filter, one per series whose first file the
+ * study or, with a series filter, one per series whose first file the
  * filter holds for; each copy is de-identified with the rule's destination
  * profile when it names one. Forwards never delay a reception or change how
  * it ends, and every send obeys the sender's own eligibility rule and byte
@@ -1461,7 +1461,7 @@ export const RouteService: GenService<{
    * rule: each rule's result, and the comparison that decided it, with the
    * attribute's tag and VR and whether it is present. The file is one sent
    * with the request (as the receiver would receive it), or an instance the
-   * archive holds, read from its scan's metadata file: that header is
+   * archive holds, read from its series' metadata file: that header is
    * de-identified, so a comparison on an attribute its profile removes or
    * replaces is unknown, and so is a rule it decides. The values the
    * comparison saw are left out unless show_values is set, which the audit
@@ -1490,21 +1490,21 @@ export const RouteService: GenService<{
   },
   /**
    * DryRunRoutes answers what a rule set would decide for the receiver's
-   * latest sessions, newest first, beside what the rules that routed them
-   * decided: one metadata file read per scan (its first instance, by SOP
-   * Instance UID: the study's first scan for the archive rules and the
-   * forward rules' conditions, each scan for the series filters), and the
-   * session's AE titles. The headers read are the archive's, de-identified,
-   * so a comparison on an attribute the session's profile removes or
-   * replaces is unknown, and a session whose result depends on one is
+   * latest studies, newest first, beside what the rules that routed them
+   * decided: one metadata file read per series (its first instance, by SOP
+   * Instance UID: the study's first series for the archive rules and the
+   * forward rules' conditions, each series for the series filters), and the
+   * study's AE titles. The headers read are the archive's, de-identified,
+   * so a comparison on an attribute the study's profile removes or
+   * replaces is unknown, and a study whose result depends on one is
    * counted as unknown, never as matching or not. Nothing changes.
    *
    * Role: operator on the tenant.
    * Audit: one entry in the tenant's log, with the receiver as its object,
-   * and the version and the number of sessions in details.
+   * and the version and the number of studies in details.
    * Errors: unauthenticated, permission denied (no grant; also a tenant that
    * does not exist, for a caller who may not list every tenant), invalid
-   * (sessions out of 1 to 1000), not found (the tenant has no such receiver
+   * (studies out of 1 to 1000), not found (the tenant has no such receiver
    * or version; a tenant that does not exist, for a caller who may list
    * every tenant), unavailable (the tenant's database or a storage does not
    * answer, or the tenant is not ready).

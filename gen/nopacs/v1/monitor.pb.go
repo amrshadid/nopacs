@@ -117,8 +117,8 @@ const (
 	EventType_EVENT_TYPE_RECEIVER_HEALTH EventType = 5
 	// A storage became nearly full, or recovered.
 	EventType_EVENT_TYPE_STORAGE_SPACE EventType = 6
-	// The pass that gives frame tables to the metadata of scans archived
-	// before them rewrote a scan's metadata, or ended.
+	// The pass that gives frame tables to the metadata of series archived
+	// before them rewrote a series' metadata, or ended.
 	EventType_EVENT_TYPE_FRAMES_ADDED EventType = 7
 	// A job was made or reached a state.
 	EventType_EVENT_TYPE_JOB_STEP EventType = 8
@@ -154,15 +154,15 @@ const (
 	// What the tenant holds against its storage quota passed quota.warn or
 	// reached a bound, or fell back.
 	EventType_EVENT_TYPE_QUOTA EventType = 20
-	// A session was filed under another subject (CorrectionService.Move),
+	// A study was filed under another patient (CorrectionService.Move),
 	// or the move was undone.
-	EventType_EVENT_TYPE_SESSION_MOVED EventType = 21
-	// A subject was merged into another (CorrectionService.Merge), or the
+	EventType_EVENT_TYPE_STUDY_MOVED EventType = 21
+	// A patient was merged into another (CorrectionService.Merge), or the
 	// merge was undone.
-	EventType_EVENT_TYPE_SUBJECT_MERGED EventType = 22
+	EventType_EVENT_TYPE_PATIENT_MERGED EventType = 22
 	// A reception reached an end (done, quarantined or failed): what the
-	// arrival brought, once per arrival (SessionSettled).
-	EventType_EVENT_TYPE_SESSION_SETTLED EventType = 23
+	// arrival brought, once per arrival (StudySettled).
+	EventType_EVENT_TYPE_STUDY_SETTLED EventType = 23
 	// A webhook's state changed (WebhookService): paused, expired or
 	// disabled by its delivery or by a person, or active again
 	// (WebhookHealthChanged).
@@ -201,10 +201,10 @@ const (
 	// An MPPS was discontinued (MppsChanged).
 	EventType_EVENT_TYPE_MPPS_DISCONTINUED EventType = 36
 	// A completed MPPS's every instance is archived or quarantined: its
-	// session is complete (SessionCompleted).
-	EventType_EVENT_TYPE_SESSION_COMPLETED EventType = 37
-	// A session became due under a retention rule (RetentionDue): once for a
-	// session under a rule.
+	// study is complete (StudyCompleted).
+	EventType_EVENT_TYPE_STUDY_COMPLETED EventType = 37
+	// A study became due under a retention rule (RetentionDue): once for a
+	// study under a rule.
 	EventType_EVENT_TYPE_RETENTION_DUE EventType = 38
 	// A key was created, revoked, rotated, its rules changed, extended,
 	// suspended, reinstated, or is expiring, expired or blocked
@@ -249,9 +249,9 @@ var (
 		18: "EVENT_TYPE_QUARANTINE_AGING",
 		19: "EVENT_TYPE_SENDER_ALLOW_IDENTIFIED",
 		20: "EVENT_TYPE_QUOTA",
-		21: "EVENT_TYPE_SESSION_MOVED",
-		22: "EVENT_TYPE_SUBJECT_MERGED",
-		23: "EVENT_TYPE_SESSION_SETTLED",
+		21: "EVENT_TYPE_STUDY_MOVED",
+		22: "EVENT_TYPE_PATIENT_MERGED",
+		23: "EVENT_TYPE_STUDY_SETTLED",
 		24: "EVENT_TYPE_WEBHOOK_HEALTH",
 		25: "EVENT_TYPE_QR_REFUSED",
 		26: "EVENT_TYPE_COMMITMENT_REQUESTED",
@@ -265,7 +265,7 @@ var (
 		34: "EVENT_TYPE_MPPS_IN_PROGRESS",
 		35: "EVENT_TYPE_MPPS_COMPLETED",
 		36: "EVENT_TYPE_MPPS_DISCONTINUED",
-		37: "EVENT_TYPE_SESSION_COMPLETED",
+		37: "EVENT_TYPE_STUDY_COMPLETED",
 		38: "EVENT_TYPE_RETENTION_DUE",
 		39: "EVENT_TYPE_KEY_CHANGED",
 		40: "EVENT_TYPE_GRANT_CHANGED",
@@ -294,9 +294,9 @@ var (
 		"EVENT_TYPE_QUARANTINE_AGING":        18,
 		"EVENT_TYPE_SENDER_ALLOW_IDENTIFIED": 19,
 		"EVENT_TYPE_QUOTA":                   20,
-		"EVENT_TYPE_SESSION_MOVED":           21,
-		"EVENT_TYPE_SUBJECT_MERGED":          22,
-		"EVENT_TYPE_SESSION_SETTLED":         23,
+		"EVENT_TYPE_STUDY_MOVED":             21,
+		"EVENT_TYPE_PATIENT_MERGED":          22,
+		"EVENT_TYPE_STUDY_SETTLED":           23,
 		"EVENT_TYPE_WEBHOOK_HEALTH":          24,
 		"EVENT_TYPE_QR_REFUSED":              25,
 		"EVENT_TYPE_COMMITMENT_REQUESTED":    26,
@@ -310,7 +310,7 @@ var (
 		"EVENT_TYPE_MPPS_IN_PROGRESS":        34,
 		"EVENT_TYPE_MPPS_COMPLETED":          35,
 		"EVENT_TYPE_MPPS_DISCONTINUED":       36,
-		"EVENT_TYPE_SESSION_COMPLETED":       37,
+		"EVENT_TYPE_STUDY_COMPLETED":         37,
 		"EVENT_TYPE_RETENTION_DUE":           38,
 		"EVENT_TYPE_KEY_CHANGED":             39,
 		"EVENT_TYPE_GRANT_CHANGED":           40,
@@ -1495,12 +1495,12 @@ func (x *ReceptionStepCount) GetReceptions() int64 {
 // what the catalog holds after every commit and are not counted per call.
 type TenantCounts struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Subjects in the catalog.
-	Subjects int64 `protobuf:"varint,1,opt,name=subjects,proto3" json:"subjects,omitempty"`
-	// Sessions in the catalog.
-	Sessions int64 `protobuf:"varint,2,opt,name=sessions,proto3" json:"sessions,omitempty"`
-	// Scans in the catalog.
-	Scans int64 `protobuf:"varint,3,opt,name=scans,proto3" json:"scans,omitempty"`
+	// Patients in the catalog.
+	Patients int64 `protobuf:"varint,1,opt,name=patients,proto3" json:"patients,omitempty"`
+	// Studies in the catalog.
+	Studies int64 `protobuf:"varint,2,opt,name=studies,proto3" json:"studies,omitempty"`
+	// Series in the catalog.
+	Series int64 `protobuf:"varint,3,opt,name=series,proto3" json:"series,omitempty"`
 	// Instances (archived files) in the catalog.
 	Instances int64 `protobuf:"varint,4,opt,name=instances,proto3" json:"instances,omitempty"`
 	// Quarantined files held now: not released or rejected.
@@ -1554,23 +1554,23 @@ func (*TenantCounts) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{1}
 }
 
-func (x *TenantCounts) GetSubjects() int64 {
+func (x *TenantCounts) GetPatients() int64 {
 	if x != nil {
-		return x.Subjects
+		return x.Patients
 	}
 	return 0
 }
 
-func (x *TenantCounts) GetSessions() int64 {
+func (x *TenantCounts) GetStudies() int64 {
 	if x != nil {
-		return x.Sessions
+		return x.Studies
 	}
 	return 0
 }
 
-func (x *TenantCounts) GetScans() int64 {
+func (x *TenantCounts) GetSeries() int64 {
 	if x != nil {
-		return x.Scans
+		return x.Series
 	}
 	return 0
 }
@@ -1817,7 +1817,7 @@ type StorageStatus struct {
 	// The storage's name.
 	Storage string `protobuf:"bytes,1,opt,name=storage,proto3" json:"storage,omitempty"`
 	// Bytes of the archived files the catalog holds on it, in the status's
-	// snapshot: a running total kept with each commit. A scan's manifest and
+	// snapshot: a running total kept with each commit. A series' manifest and
 	// metadata, a few kilobytes each, are not counted.
 	UsedBytes int64 `protobuf:"varint,2,opt,name=used_bytes,json=usedBytes,proto3" json:"used_bytes,omitempty"`
 	// Bytes it can still take: the smaller of what its file system reports
@@ -2011,7 +2011,7 @@ func (x *StorageStatus) GetCoverage() *ScrubCoverage {
 }
 
 // ScrubCoverage is how far scrubs keep up with one storage: of the objects
-// the catalog places on it (for a replica, those of its scans in step), the
+// the catalog places on it (for a replica, those of its series in step), the
 // share read whole within the tenant's scrub.interval, the oldest one
 // unread and those overdue. A scrub reading 64 MiB/s reads 300 TB in about
 // 52 days, so a storage larger than its interval allows shows here.
@@ -2330,7 +2330,7 @@ type TenantStatus struct {
 	// Its recalls from archive-tier storages, and the job units waiting for
 	// them. Absent when its database did not answer.
 	Recalls *RecallCounts `protobuf:"bytes,20,opt,name=recalls,proto3" json:"recalls,omitempty"`
-	// Where its retention stands: rules, sessions due, the daily pass and its
+	// Where its retention stands: rules, studies due, the daily pass and its
 	// clock, holds. Absent when its database did not answer.
 	Retention *RetentionStatus `protobuf:"bytes,21,opt,name=retention,proto3" json:"retention,omitempty"`
 	// What it holds in quarantine, and whether that passed the tenant's
@@ -3029,19 +3029,19 @@ type ReceptionStepReached struct {
 	PreviousStep ReceptionStep `protobuf:"varint,9,opt,name=previous_step,json=previousStep,proto3,enum=nopacs.v1.ReceptionStep" json:"previous_step,omitempty"`
 	// Its totals when it reached the step.
 	Counts *ReceptionCounts `protobuf:"bytes,5,opt,name=counts,proto3" json:"counts,omitempty"`
-	// Its subject's label. Empty before it is identified.
-	SubjectLabel string `protobuf:"bytes,6,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
-	// Its session's label. Empty before it is identified.
-	SessionLabel string `protobuf:"bytes,7,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
+	// Its patient's label. Empty before it is identified.
+	PatientLabel string `protobuf:"bytes,6,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
+	// Its study's label. Empty before it is identified.
+	StudyLabel string `protobuf:"bytes,7,opt,name=study_label,json=studyLabel,proto3" json:"study_label,omitempty"`
 	// The id of the failed reception it runs again. Empty unless it was made
 	// by RetryReception.
 	RetryOf string `protobuf:"bytes,8,opt,name=retry_of,json=retryOf,proto3" json:"retry_of,omitempty"`
-	// The stable ids of the subject and the session the reception archives into, beside their
+	// The stable ids of the patient and the study the reception archives into, beside their
 	// labels: kept by every relabel and move, so a platform follows the data
 	// by them. Empty when the catalog held none when the event was written.
-	SubjectId string `protobuf:"bytes,10,opt,name=subject_id,json=subjectId,proto3" json:"subject_id,omitempty"`
-	// The session's stable id.
-	SessionId     string `protobuf:"bytes,11,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	PatientId string `protobuf:"bytes,10,opt,name=patient_id,json=patientId,proto3" json:"patient_id,omitempty"`
+	// The study's stable id.
+	StudyId       string `protobuf:"bytes,11,opt,name=study_id,json=studyId,proto3" json:"study_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3118,16 +3118,16 @@ func (x *ReceptionStepReached) GetCounts() *ReceptionCounts {
 	return nil
 }
 
-func (x *ReceptionStepReached) GetSubjectLabel() string {
+func (x *ReceptionStepReached) GetPatientLabel() string {
 	if x != nil {
-		return x.SubjectLabel
+		return x.PatientLabel
 	}
 	return ""
 }
 
-func (x *ReceptionStepReached) GetSessionLabel() string {
+func (x *ReceptionStepReached) GetStudyLabel() string {
 	if x != nil {
-		return x.SessionLabel
+		return x.StudyLabel
 	}
 	return ""
 }
@@ -3139,16 +3139,16 @@ func (x *ReceptionStepReached) GetRetryOf() string {
 	return ""
 }
 
-func (x *ReceptionStepReached) GetSubjectId() string {
+func (x *ReceptionStepReached) GetPatientId() string {
 	if x != nil {
-		return x.SubjectId
+		return x.PatientId
 	}
 	return ""
 }
 
-func (x *ReceptionStepReached) GetSessionId() string {
+func (x *ReceptionStepReached) GetStudyId() string {
 	if x != nil {
-		return x.SessionId
+		return x.StudyId
 	}
 	return ""
 }
@@ -3476,36 +3476,36 @@ func (x *StorageSpaceChanged) GetFreeBytes() int64 {
 
 // FramesAdded is the progress of the pass that gives frame tables (where
 // each frame of an instance's pixel data lies in its file) to the metadata
-// of scans archived before such tables were recorded. The server runs it
-// once at each start; it reads only the metadata's first bytes for a scan
+// of series archived before such tables were recorded. The server runs it
+// once at each start; it reads only the metadata's first bytes for a series
 // already done, so a pass with nothing to do writes no event. One event
-// reports a scan's metadata rewritten; one with finished set reports the
+// reports a series' metadata rewritten; one with finished set reports the
 // end of a pass that rewrote any.
 type FramesAdded struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The subject label of the scan rewritten; empty when finished.
-	SubjectLabel string `protobuf:"bytes,1,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
-	// Its session's label; empty when finished.
-	SessionLabel string `protobuf:"bytes,2,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
+	// The patient label of the series rewritten; empty when finished.
+	PatientLabel string `protobuf:"bytes,1,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
+	// Its study's label; empty when finished.
+	StudyLabel string `protobuf:"bytes,2,opt,name=study_label,json=studyLabel,proto3" json:"study_label,omitempty"`
 	// Its label; empty when finished.
-	ScanLabel string `protobuf:"bytes,3,opt,name=scan_label,json=scanLabel,proto3" json:"scan_label,omitempty"`
-	// How many of the scan's instances were given a table; 0 when finished.
+	SeriesLabel string `protobuf:"bytes,3,opt,name=series_label,json=seriesLabel,proto3" json:"series_label,omitempty"`
+	// How many of the series' instances were given a table; 0 when finished.
 	Instances int64 `protobuf:"varint,4,opt,name=instances,proto3" json:"instances,omitempty"`
-	// The pass's total so far of scans rewritten.
-	ScansDone int64 `protobuf:"varint,5,opt,name=scans_done,json=scansDone,proto3" json:"scans_done,omitempty"`
+	// The pass's total so far of series rewritten.
+	SeriesDone int64 `protobuf:"varint,5,opt,name=series_done,json=seriesDone,proto3" json:"series_done,omitempty"`
 	// The pass's total so far of instances given a table.
 	InstancesDone int64 `protobuf:"varint,6,opt,name=instances_done,json=instancesDone,proto3" json:"instances_done,omitempty"`
-	// Set on the event that ends a pass, every scan of the tenant checked.
+	// Set on the event that ends a pass, every series of the tenant checked.
 	Finished bool `protobuf:"varint,7,opt,name=finished,proto3" json:"finished,omitempty"`
-	// The stable ids of the subject, the session and the scan rewritten, beside
+	// The stable ids of the patient, the study and the series rewritten, beside
 	// their labels: kept by every relabel and move, so a platform follows the
 	// data by them. Empty when the catalog held none when the event was
 	// written.
-	SubjectId string `protobuf:"bytes,8,opt,name=subject_id,json=subjectId,proto3" json:"subject_id,omitempty"`
-	// The session's stable id.
-	SessionId string `protobuf:"bytes,9,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
-	// The scan's stable id.
-	ScanId        string `protobuf:"bytes,10,opt,name=scan_id,json=scanId,proto3" json:"scan_id,omitempty"`
+	PatientId string `protobuf:"bytes,8,opt,name=patient_id,json=patientId,proto3" json:"patient_id,omitempty"`
+	// The study's stable id.
+	StudyId string `protobuf:"bytes,9,opt,name=study_id,json=studyId,proto3" json:"study_id,omitempty"`
+	// The series' stable id.
+	SeriesId      string `protobuf:"bytes,10,opt,name=series_id,json=seriesId,proto3" json:"series_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3540,23 +3540,23 @@ func (*FramesAdded) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{21}
 }
 
-func (x *FramesAdded) GetSubjectLabel() string {
+func (x *FramesAdded) GetPatientLabel() string {
 	if x != nil {
-		return x.SubjectLabel
+		return x.PatientLabel
 	}
 	return ""
 }
 
-func (x *FramesAdded) GetSessionLabel() string {
+func (x *FramesAdded) GetStudyLabel() string {
 	if x != nil {
-		return x.SessionLabel
+		return x.StudyLabel
 	}
 	return ""
 }
 
-func (x *FramesAdded) GetScanLabel() string {
+func (x *FramesAdded) GetSeriesLabel() string {
 	if x != nil {
-		return x.ScanLabel
+		return x.SeriesLabel
 	}
 	return ""
 }
@@ -3568,9 +3568,9 @@ func (x *FramesAdded) GetInstances() int64 {
 	return 0
 }
 
-func (x *FramesAdded) GetScansDone() int64 {
+func (x *FramesAdded) GetSeriesDone() int64 {
 	if x != nil {
-		return x.ScansDone
+		return x.SeriesDone
 	}
 	return 0
 }
@@ -3589,23 +3589,23 @@ func (x *FramesAdded) GetFinished() bool {
 	return false
 }
 
-func (x *FramesAdded) GetSubjectId() string {
+func (x *FramesAdded) GetPatientId() string {
 	if x != nil {
-		return x.SubjectId
+		return x.PatientId
 	}
 	return ""
 }
 
-func (x *FramesAdded) GetSessionId() string {
+func (x *FramesAdded) GetStudyId() string {
 	if x != nil {
-		return x.SessionId
+		return x.StudyId
 	}
 	return ""
 }
 
-func (x *FramesAdded) GetScanId() string {
+func (x *FramesAdded) GetSeriesId() string {
 	if x != nil {
-		return x.ScanId
+		return x.SeriesId
 	}
 	return ""
 }
@@ -3855,7 +3855,7 @@ func (x *SenderHealthChanged) GetHealth() *SenderHealth {
 }
 
 // ScrubFindingChanged is a scrub finding recorded or cleared. It names the
-// scan by labels, never the object's key or the instance's id, which hold
+// series by labels, never the object's key or the instance's id, which hold
 // a UID as received.
 type ScrubFindingChanged struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -3865,26 +3865,26 @@ type ScrubFindingChanged struct {
 	Kind ScrubFindingKind `protobuf:"varint,2,opt,name=kind,proto3,enum=nopacs.v1.ScrubFindingKind" json:"kind,omitempty"`
 	// The name of the storage it is on.
 	Storage string `protobuf:"bytes,3,opt,name=storage,proto3" json:"storage,omitempty"`
-	// The label of the subject of the scan it belongs to; empty for an
-	// orphan that names no scan.
-	SubjectLabel string `protobuf:"bytes,4,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
-	// The label of that scan's session; empty as subject_label.
-	SessionLabel string `protobuf:"bytes,5,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
-	// The label of that scan; empty as subject_label.
-	ScanLabel string `protobuf:"bytes,6,opt,name=scan_label,json=scanLabel,proto3" json:"scan_label,omitempty"`
+	// The label of the patient of the series it belongs to; empty for an
+	// orphan that names no series.
+	PatientLabel string `protobuf:"bytes,4,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
+	// The label of that series' study; empty as patient_label.
+	StudyLabel string `protobuf:"bytes,5,opt,name=study_label,json=studyLabel,proto3" json:"study_label,omitempty"`
+	// The label of that series; empty as patient_label.
+	SeriesLabel string `protobuf:"bytes,6,opt,name=series_label,json=seriesLabel,proto3" json:"series_label,omitempty"`
 	// Set when a later scrub read it good again and cleared it.
 	Cleared bool `protobuf:"varint,7,opt,name=cleared,proto3" json:"cleared,omitempty"`
 	// The id of the scrub job.
 	Job string `protobuf:"bytes,8,opt,name=job,proto3" json:"job,omitempty"`
-	// The stable ids of the subject, the session and the scan of the finding, beside
+	// The stable ids of the patient, the study and the series of the finding, beside
 	// their labels: kept by every relabel and move, so a platform follows the
 	// data by them. Empty when the catalog held none when the event was
 	// written.
-	SubjectId string `protobuf:"bytes,9,opt,name=subject_id,json=subjectId,proto3" json:"subject_id,omitempty"`
-	// The session's stable id.
-	SessionId string `protobuf:"bytes,10,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
-	// The scan's stable id.
-	ScanId        string `protobuf:"bytes,11,opt,name=scan_id,json=scanId,proto3" json:"scan_id,omitempty"`
+	PatientId string `protobuf:"bytes,9,opt,name=patient_id,json=patientId,proto3" json:"patient_id,omitempty"`
+	// The study's stable id.
+	StudyId string `protobuf:"bytes,10,opt,name=study_id,json=studyId,proto3" json:"study_id,omitempty"`
+	// The series' stable id.
+	SeriesId      string `protobuf:"bytes,11,opt,name=series_id,json=seriesId,proto3" json:"series_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3940,23 +3940,23 @@ func (x *ScrubFindingChanged) GetStorage() string {
 	return ""
 }
 
-func (x *ScrubFindingChanged) GetSubjectLabel() string {
+func (x *ScrubFindingChanged) GetPatientLabel() string {
 	if x != nil {
-		return x.SubjectLabel
+		return x.PatientLabel
 	}
 	return ""
 }
 
-func (x *ScrubFindingChanged) GetSessionLabel() string {
+func (x *ScrubFindingChanged) GetStudyLabel() string {
 	if x != nil {
-		return x.SessionLabel
+		return x.StudyLabel
 	}
 	return ""
 }
 
-func (x *ScrubFindingChanged) GetScanLabel() string {
+func (x *ScrubFindingChanged) GetSeriesLabel() string {
 	if x != nil {
-		return x.ScanLabel
+		return x.SeriesLabel
 	}
 	return ""
 }
@@ -3975,23 +3975,23 @@ func (x *ScrubFindingChanged) GetJob() string {
 	return ""
 }
 
-func (x *ScrubFindingChanged) GetSubjectId() string {
+func (x *ScrubFindingChanged) GetPatientId() string {
 	if x != nil {
-		return x.SubjectId
+		return x.PatientId
 	}
 	return ""
 }
 
-func (x *ScrubFindingChanged) GetSessionId() string {
+func (x *ScrubFindingChanged) GetStudyId() string {
 	if x != nil {
-		return x.SessionId
+		return x.StudyId
 	}
 	return ""
 }
 
-func (x *ScrubFindingChanged) GetScanId() string {
+func (x *ScrubFindingChanged) GetSeriesId() string {
 	if x != nil {
-		return x.ScanId
+		return x.SeriesId
 	}
 	return ""
 }
@@ -4005,12 +4005,12 @@ type CatalogChanged struct {
 	Kind CorrectionKind `protobuf:"varint,2,opt,name=kind,proto3,enum=nopacs.v1.CorrectionKind" json:"kind,omitempty"`
 	// The state it reached.
 	State CorrectionState `protobuf:"varint,3,opt,name=state,proto3,enum=nopacs.v1.CorrectionState" json:"state,omitempty"`
-	// The label of the subject it acts on.
-	SubjectLabel string `protobuf:"bytes,4,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
-	// The label of the session it acts on; empty for a whole subject.
-	SessionLabel string `protobuf:"bytes,5,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
-	// The label of the scan it acts on; empty for a whole session.
-	ScanLabel string `protobuf:"bytes,6,opt,name=scan_label,json=scanLabel,proto3" json:"scan_label,omitempty"`
+	// The label of the patient it acts on.
+	PatientLabel string `protobuf:"bytes,4,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
+	// The label of the study it acts on; empty for a whole patient.
+	StudyLabel string `protobuf:"bytes,5,opt,name=study_label,json=studyLabel,proto3" json:"study_label,omitempty"`
+	// The label of the series it acts on; empty for a whole study.
+	SeriesLabel string `protobuf:"bytes,6,opt,name=series_label,json=seriesLabel,proto3" json:"series_label,omitempty"`
 	// For a relabel, the new label of the target's level.
 	ToLabel string `protobuf:"bytes,7,opt,name=to_label,json=toLabel,proto3" json:"to_label,omitempty"`
 	// The instances the change covers.
@@ -4023,11 +4023,11 @@ type CatalogChanged struct {
 	// beside its labels: a relabel or a move keeps them, so a platform
 	// follows the data by them. Empty when the catalog held none when the
 	// event was written.
-	SubjectId string `protobuf:"bytes,11,opt,name=subject_id,json=subjectId,proto3" json:"subject_id,omitempty"`
-	// The session's stable id.
-	SessionId string `protobuf:"bytes,12,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
-	// The scan's stable id.
-	ScanId        string `protobuf:"bytes,13,opt,name=scan_id,json=scanId,proto3" json:"scan_id,omitempty"`
+	PatientId string `protobuf:"bytes,11,opt,name=patient_id,json=patientId,proto3" json:"patient_id,omitempty"`
+	// The study's stable id.
+	StudyId string `protobuf:"bytes,12,opt,name=study_id,json=studyId,proto3" json:"study_id,omitempty"`
+	// The series' stable id.
+	SeriesId      string `protobuf:"bytes,13,opt,name=series_id,json=seriesId,proto3" json:"series_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4083,23 +4083,23 @@ func (x *CatalogChanged) GetState() CorrectionState {
 	return CorrectionState_CORRECTION_STATE_UNSPECIFIED
 }
 
-func (x *CatalogChanged) GetSubjectLabel() string {
+func (x *CatalogChanged) GetPatientLabel() string {
 	if x != nil {
-		return x.SubjectLabel
+		return x.PatientLabel
 	}
 	return ""
 }
 
-func (x *CatalogChanged) GetSessionLabel() string {
+func (x *CatalogChanged) GetStudyLabel() string {
 	if x != nil {
-		return x.SessionLabel
+		return x.StudyLabel
 	}
 	return ""
 }
 
-func (x *CatalogChanged) GetScanLabel() string {
+func (x *CatalogChanged) GetSeriesLabel() string {
 	if x != nil {
-		return x.ScanLabel
+		return x.SeriesLabel
 	}
 	return ""
 }
@@ -4132,29 +4132,29 @@ func (x *CatalogChanged) GetOrigin() CorrectionOrigin {
 	return CorrectionOrigin_CORRECTION_ORIGIN_UNSPECIFIED
 }
 
-func (x *CatalogChanged) GetSubjectId() string {
+func (x *CatalogChanged) GetPatientId() string {
 	if x != nil {
-		return x.SubjectId
+		return x.PatientId
 	}
 	return ""
 }
 
-func (x *CatalogChanged) GetSessionId() string {
+func (x *CatalogChanged) GetStudyId() string {
 	if x != nil {
-		return x.SessionId
+		return x.StudyId
 	}
 	return ""
 }
 
-func (x *CatalogChanged) GetScanId() string {
+func (x *CatalogChanged) GetSeriesId() string {
 	if x != nil {
-		return x.ScanId
+		return x.SeriesId
 	}
 	return ""
 }
 
 // ReplicaBehind is a replica's lag passing the tenant's replica.lag-alert,
-// or falling back under it. One event each way, never one per scan.
+// or falling back under it. One event each way, never one per series.
 type ReplicaBehind struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The replica's name.
@@ -4163,8 +4163,8 @@ type ReplicaBehind struct {
 	Primary string `protobuf:"bytes,2,opt,name=primary,proto3" json:"primary,omitempty"`
 	// Its lag then (ReplicaStatus.lag).
 	Lag *durationpb.Duration `protobuf:"bytes,3,opt,name=lag,proto3" json:"lag,omitempty"`
-	// The scans not in step then: pending, copying or damaged.
-	ScansBehind int64 `protobuf:"varint,4,opt,name=scans_behind,json=scansBehind,proto3" json:"scans_behind,omitempty"`
+	// The series not in step then: pending, copying or damaged.
+	SeriesBehind int64 `protobuf:"varint,4,opt,name=series_behind,json=seriesBehind,proto3" json:"series_behind,omitempty"`
 	// Set on the event that says the lag fell back under the alert.
 	Recovered     bool `protobuf:"varint,5,opt,name=recovered,proto3" json:"recovered,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -4222,9 +4222,9 @@ func (x *ReplicaBehind) GetLag() *durationpb.Duration {
 	return nil
 }
 
-func (x *ReplicaBehind) GetScansBehind() int64 {
+func (x *ReplicaBehind) GetSeriesBehind() int64 {
 	if x != nil {
-		return x.ScansBehind
+		return x.SeriesBehind
 	}
 	return 0
 }
@@ -4247,8 +4247,8 @@ type StorageSwitched struct {
 	Primary string `protobuf:"bytes,1,opt,name=primary,proto3" json:"primary,omitempty"`
 	// The replica's name, now on the former primary's place.
 	Replica string `protobuf:"bytes,2,opt,name=replica,proto3" json:"replica,omitempty"`
-	// The scans the drain copied before the swap.
-	ScansDrained int64 `protobuf:"varint,3,opt,name=scans_drained,json=scansDrained,proto3" json:"scans_drained,omitempty"`
+	// The series the drain copied before the swap.
+	SeriesDrained int64 `protobuf:"varint,3,opt,name=series_drained,json=seriesDrained,proto3" json:"series_drained,omitempty"`
 	// The associations and requests refused during the pause, each tried
 	// again by its sender.
 	AssociationsRefused int64 `protobuf:"varint,4,opt,name=associations_refused,json=associationsRefused,proto3" json:"associations_refused,omitempty"`
@@ -4313,9 +4313,9 @@ func (x *StorageSwitched) GetReplica() string {
 	return ""
 }
 
-func (x *StorageSwitched) GetScansDrained() int64 {
+func (x *StorageSwitched) GetSeriesDrained() int64 {
 	if x != nil {
-		return x.ScansDrained
+		return x.SeriesDrained
 	}
 	return 0
 }
@@ -4364,12 +4364,12 @@ type HoldChanged struct {
 	Hold string `protobuf:"bytes,1,opt,name=hold,proto3" json:"hold,omitempty"`
 	// Its state now.
 	State HoldState `protobuf:"varint,2,opt,name=state,proto3,enum=nopacs.v1.HoldState" json:"state,omitempty"`
-	// The label of the subject it covers; empty for the whole tenant.
-	SubjectLabel string `protobuf:"bytes,3,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
-	// The label of the session it covers; empty for a whole subject.
-	SessionLabel string `protobuf:"bytes,4,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
-	// The label of the scan it covers; empty for a whole session.
-	ScanLabel string `protobuf:"bytes,5,opt,name=scan_label,json=scanLabel,proto3" json:"scan_label,omitempty"`
+	// The label of the patient it covers; empty for the whole tenant.
+	PatientLabel string `protobuf:"bytes,3,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
+	// The label of the study it covers; empty for a whole patient.
+	StudyLabel string `protobuf:"bytes,4,opt,name=study_label,json=studyLabel,proto3" json:"study_label,omitempty"`
+	// The label of the series it covers; empty for a whole study.
+	SeriesLabel string `protobuf:"bytes,5,opt,name=series_label,json=seriesLabel,proto3" json:"series_label,omitempty"`
 	// Whether it covers the whole tenant.
 	WholeTenant bool `protobuf:"varint,6,opt,name=whole_tenant,json=wholeTenant,proto3" json:"whole_tenant,omitempty"`
 	// Whether a rebuild or a restore found its record on a storage with no
@@ -4423,23 +4423,23 @@ func (x *HoldChanged) GetState() HoldState {
 	return HoldState_HOLD_STATE_UNSPECIFIED
 }
 
-func (x *HoldChanged) GetSubjectLabel() string {
+func (x *HoldChanged) GetPatientLabel() string {
 	if x != nil {
-		return x.SubjectLabel
+		return x.PatientLabel
 	}
 	return ""
 }
 
-func (x *HoldChanged) GetSessionLabel() string {
+func (x *HoldChanged) GetStudyLabel() string {
 	if x != nil {
-		return x.SessionLabel
+		return x.StudyLabel
 	}
 	return ""
 }
 
-func (x *HoldChanged) GetScanLabel() string {
+func (x *HoldChanged) GetSeriesLabel() string {
 	if x != nil {
-		return x.ScanLabel
+		return x.SeriesLabel
 	}
 	return ""
 }
@@ -4525,26 +4525,26 @@ func (x *RetentionClock) GetLastPassTime() *timestamppb.Timestamp {
 	return nil
 }
 
-// RetentionDue is a session becoming due under a retention rule: its due
-// time passed by the tenant's retention clock. Written once for a session
+// RetentionDue is a study becoming due under a retention rule: its due
+// time passed by the tenant's retention clock. Written once for a study
 // under a rule, by the hourly check of retention's clock, so within about an
-// hour of the due time; never while retention is paused. A session a hold
+// hour of the due time; never while retention is paused. A study a hold
 // keeps, or a review rule's, is due as well: the event says it may now be
 // disposed of or reviewed, not that it was.
 type RetentionDue struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The session's subject label.
-	SubjectLabel string `protobuf:"bytes,1,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
-	// The session's label.
-	SessionLabel string `protobuf:"bytes,2,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
+	// The study's patient label.
+	PatientLabel string `protobuf:"bytes,1,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
+	// The study's label.
+	StudyLabel string `protobuf:"bytes,2,opt,name=study_label,json=studyLabel,proto3" json:"study_label,omitempty"`
 	// The name of the rule it became due under.
 	Rule string `protobuf:"bytes,3,opt,name=rule,proto3" json:"rule,omitempty"`
-	// The stable ids of the subject and the session due, beside their
+	// The stable ids of the patient and the study due, beside their
 	// labels: kept by every relabel and move, so a platform follows the data
 	// by them. Empty when the catalog held none when the event was written.
-	SubjectId string `protobuf:"bytes,4,opt,name=subject_id,json=subjectId,proto3" json:"subject_id,omitempty"`
-	// The session's stable id.
-	SessionId     string `protobuf:"bytes,5,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	PatientId string `protobuf:"bytes,4,opt,name=patient_id,json=patientId,proto3" json:"patient_id,omitempty"`
+	// The study's stable id.
+	StudyId       string `protobuf:"bytes,5,opt,name=study_id,json=studyId,proto3" json:"study_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4579,16 +4579,16 @@ func (*RetentionDue) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{31}
 }
 
-func (x *RetentionDue) GetSubjectLabel() string {
+func (x *RetentionDue) GetPatientLabel() string {
 	if x != nil {
-		return x.SubjectLabel
+		return x.PatientLabel
 	}
 	return ""
 }
 
-func (x *RetentionDue) GetSessionLabel() string {
+func (x *RetentionDue) GetStudyLabel() string {
 	if x != nil {
-		return x.SessionLabel
+		return x.StudyLabel
 	}
 	return ""
 }
@@ -4600,16 +4600,16 @@ func (x *RetentionDue) GetRule() string {
 	return ""
 }
 
-func (x *RetentionDue) GetSubjectId() string {
+func (x *RetentionDue) GetPatientId() string {
 	if x != nil {
-		return x.SubjectId
+		return x.PatientId
 	}
 	return ""
 }
 
-func (x *RetentionDue) GetSessionId() string {
+func (x *RetentionDue) GetStudyId() string {
 	if x != nil {
-		return x.SessionId
+		return x.StudyId
 	}
 	return ""
 }
@@ -4765,52 +4765,52 @@ func (x *SenderAllowIdentifiedChanged) GetAllowIdentified() bool {
 	return false
 }
 
-// SessionMoved is a session filed under another subject, or that move
+// StudyMoved is a study filed under another patient, or that move
 // undone, written in the transaction of the change. It names labels and
 // counts only.
-type SessionMoved struct {
+type StudyMoved struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The move's id (CorrectionService).
 	Correction string `protobuf:"bytes,1,opt,name=correction,proto3" json:"correction,omitempty"`
 	// CORRECTION_STATE_COMMITTED for the move published,
 	// CORRECTION_STATE_UNDONE for it undone.
 	State CorrectionState `protobuf:"varint,2,opt,name=state,proto3,enum=nopacs.v1.CorrectionState" json:"state,omitempty"`
-	// The subject the session was under.
-	FromSubjectLabel string `protobuf:"bytes,3,opt,name=from_subject_label,json=fromSubjectLabel,proto3" json:"from_subject_label,omitempty"`
-	// The subject it went under.
-	ToSubjectLabel string `protobuf:"bytes,4,opt,name=to_subject_label,json=toSubjectLabel,proto3" json:"to_subject_label,omitempty"`
-	// The session's label, the same under both subjects.
-	SessionLabel string `protobuf:"bytes,5,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
-	// The scans that moved.
-	Scans int64 `protobuf:"varint,6,opt,name=scans,proto3" json:"scans,omitempty"`
+	// The patient the study was under.
+	FromPatientLabel string `protobuf:"bytes,3,opt,name=from_patient_label,json=fromPatientLabel,proto3" json:"from_patient_label,omitempty"`
+	// The patient it went under.
+	ToPatientLabel string `protobuf:"bytes,4,opt,name=to_patient_label,json=toPatientLabel,proto3" json:"to_patient_label,omitempty"`
+	// The study's label, the same under both patients.
+	StudyLabel string `protobuf:"bytes,5,opt,name=study_label,json=studyLabel,proto3" json:"study_label,omitempty"`
+	// The series that moved.
+	Series int64 `protobuf:"varint,6,opt,name=series,proto3" json:"series,omitempty"`
 	// The instances that moved.
 	Instances int64 `protobuf:"varint,7,opt,name=instances,proto3" json:"instances,omitempty"`
-	// The stable ids of the subject the session left, the subject it was
-	// filed under, and the session, which keeps its own. Empty when the
+	// The stable ids of the patient the study left, the patient it was
+	// filed under, and the study, which keeps its own. Empty when the
 	// catalog held none when the event was written.
-	FromSubjectId string `protobuf:"bytes,8,opt,name=from_subject_id,json=fromSubjectId,proto3" json:"from_subject_id,omitempty"`
-	// The stable id of the subject the data went to.
-	ToSubjectId string `protobuf:"bytes,9,opt,name=to_subject_id,json=toSubjectId,proto3" json:"to_subject_id,omitempty"`
-	// The session's stable id.
-	SessionId     string `protobuf:"bytes,10,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	FromPatientId string `protobuf:"bytes,8,opt,name=from_patient_id,json=fromPatientId,proto3" json:"from_patient_id,omitempty"`
+	// The stable id of the patient the data went to.
+	ToPatientId string `protobuf:"bytes,9,opt,name=to_patient_id,json=toPatientId,proto3" json:"to_patient_id,omitempty"`
+	// The study's stable id.
+	StudyId       string `protobuf:"bytes,10,opt,name=study_id,json=studyId,proto3" json:"study_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *SessionMoved) Reset() {
-	*x = SessionMoved{}
+func (x *StudyMoved) Reset() {
+	*x = StudyMoved{}
 	mi := &file_nopacs_v1_monitor_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *SessionMoved) String() string {
+func (x *StudyMoved) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*SessionMoved) ProtoMessage() {}
+func (*StudyMoved) ProtoMessage() {}
 
-func (x *SessionMoved) ProtoReflect() protoreflect.Message {
+func (x *StudyMoved) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_monitor_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -4822,125 +4822,125 @@ func (x *SessionMoved) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SessionMoved.ProtoReflect.Descriptor instead.
-func (*SessionMoved) Descriptor() ([]byte, []int) {
+// Deprecated: Use StudyMoved.ProtoReflect.Descriptor instead.
+func (*StudyMoved) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{34}
 }
 
-func (x *SessionMoved) GetCorrection() string {
+func (x *StudyMoved) GetCorrection() string {
 	if x != nil {
 		return x.Correction
 	}
 	return ""
 }
 
-func (x *SessionMoved) GetState() CorrectionState {
+func (x *StudyMoved) GetState() CorrectionState {
 	if x != nil {
 		return x.State
 	}
 	return CorrectionState_CORRECTION_STATE_UNSPECIFIED
 }
 
-func (x *SessionMoved) GetFromSubjectLabel() string {
+func (x *StudyMoved) GetFromPatientLabel() string {
 	if x != nil {
-		return x.FromSubjectLabel
+		return x.FromPatientLabel
 	}
 	return ""
 }
 
-func (x *SessionMoved) GetToSubjectLabel() string {
+func (x *StudyMoved) GetToPatientLabel() string {
 	if x != nil {
-		return x.ToSubjectLabel
+		return x.ToPatientLabel
 	}
 	return ""
 }
 
-func (x *SessionMoved) GetSessionLabel() string {
+func (x *StudyMoved) GetStudyLabel() string {
 	if x != nil {
-		return x.SessionLabel
+		return x.StudyLabel
 	}
 	return ""
 }
 
-func (x *SessionMoved) GetScans() int64 {
+func (x *StudyMoved) GetSeries() int64 {
 	if x != nil {
-		return x.Scans
+		return x.Series
 	}
 	return 0
 }
 
-func (x *SessionMoved) GetInstances() int64 {
+func (x *StudyMoved) GetInstances() int64 {
 	if x != nil {
 		return x.Instances
 	}
 	return 0
 }
 
-func (x *SessionMoved) GetFromSubjectId() string {
+func (x *StudyMoved) GetFromPatientId() string {
 	if x != nil {
-		return x.FromSubjectId
+		return x.FromPatientId
 	}
 	return ""
 }
 
-func (x *SessionMoved) GetToSubjectId() string {
+func (x *StudyMoved) GetToPatientId() string {
 	if x != nil {
-		return x.ToSubjectId
+		return x.ToPatientId
 	}
 	return ""
 }
 
-func (x *SessionMoved) GetSessionId() string {
+func (x *StudyMoved) GetStudyId() string {
 	if x != nil {
-		return x.SessionId
+		return x.StudyId
 	}
 	return ""
 }
 
-// SubjectMerged is a subject merged into another, or that merge undone,
+// PatientMerged is a patient merged into another, or that merge undone,
 // written in the transaction of the change. It names labels and counts
 // only.
-type SubjectMerged struct {
+type PatientMerged struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The merge's id (CorrectionService).
 	Correction string `protobuf:"bytes,1,opt,name=correction,proto3" json:"correction,omitempty"`
 	// CORRECTION_STATE_COMMITTED for the merge published,
 	// CORRECTION_STATE_UNDONE for it undone.
 	State CorrectionState `protobuf:"varint,2,opt,name=state,proto3,enum=nopacs.v1.CorrectionState" json:"state,omitempty"`
-	// The subject merged.
-	FromSubjectLabel string `protobuf:"bytes,3,opt,name=from_subject_label,json=fromSubjectLabel,proto3" json:"from_subject_label,omitempty"`
-	// The subject it merged into.
-	ToSubjectLabel string `protobuf:"bytes,4,opt,name=to_subject_label,json=toSubjectLabel,proto3" json:"to_subject_label,omitempty"`
-	// The sessions that moved.
-	Sessions int64 `protobuf:"varint,5,opt,name=sessions,proto3" json:"sessions,omitempty"`
-	// The scans that moved.
-	Scans int64 `protobuf:"varint,6,opt,name=scans,proto3" json:"scans,omitempty"`
+	// The patient merged.
+	FromPatientLabel string `protobuf:"bytes,3,opt,name=from_patient_label,json=fromPatientLabel,proto3" json:"from_patient_label,omitempty"`
+	// The patient it merged into.
+	ToPatientLabel string `protobuf:"bytes,4,opt,name=to_patient_label,json=toPatientLabel,proto3" json:"to_patient_label,omitempty"`
+	// The studies that moved.
+	Studies int64 `protobuf:"varint,5,opt,name=studies,proto3" json:"studies,omitempty"`
+	// The series that moved.
+	Series int64 `protobuf:"varint,6,opt,name=series,proto3" json:"series,omitempty"`
 	// The instances that moved.
 	Instances int64 `protobuf:"varint,7,opt,name=instances,proto3" json:"instances,omitempty"`
-	// The stable id of the subject merged, which then answers MERGED, and of
-	// the subject merged into, which the data keeps. Empty when the catalog
+	// The stable id of the patient merged, which then answers MERGED, and of
+	// the patient merged into, which the data keeps. Empty when the catalog
 	// held none when the event was written.
-	FromSubjectId string `protobuf:"bytes,8,opt,name=from_subject_id,json=fromSubjectId,proto3" json:"from_subject_id,omitempty"`
-	// The stable id of the subject the data went to.
-	ToSubjectId   string `protobuf:"bytes,9,opt,name=to_subject_id,json=toSubjectId,proto3" json:"to_subject_id,omitempty"`
+	FromPatientId string `protobuf:"bytes,8,opt,name=from_patient_id,json=fromPatientId,proto3" json:"from_patient_id,omitempty"`
+	// The stable id of the patient the data went to.
+	ToPatientId   string `protobuf:"bytes,9,opt,name=to_patient_id,json=toPatientId,proto3" json:"to_patient_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *SubjectMerged) Reset() {
-	*x = SubjectMerged{}
+func (x *PatientMerged) Reset() {
+	*x = PatientMerged{}
 	mi := &file_nopacs_v1_monitor_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *SubjectMerged) String() string {
+func (x *PatientMerged) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*SubjectMerged) ProtoMessage() {}
+func (*PatientMerged) ProtoMessage() {}
 
-func (x *SubjectMerged) ProtoReflect() protoreflect.Message {
+func (x *PatientMerged) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_monitor_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -4952,75 +4952,75 @@ func (x *SubjectMerged) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SubjectMerged.ProtoReflect.Descriptor instead.
-func (*SubjectMerged) Descriptor() ([]byte, []int) {
+// Deprecated: Use PatientMerged.ProtoReflect.Descriptor instead.
+func (*PatientMerged) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{35}
 }
 
-func (x *SubjectMerged) GetCorrection() string {
+func (x *PatientMerged) GetCorrection() string {
 	if x != nil {
 		return x.Correction
 	}
 	return ""
 }
 
-func (x *SubjectMerged) GetState() CorrectionState {
+func (x *PatientMerged) GetState() CorrectionState {
 	if x != nil {
 		return x.State
 	}
 	return CorrectionState_CORRECTION_STATE_UNSPECIFIED
 }
 
-func (x *SubjectMerged) GetFromSubjectLabel() string {
+func (x *PatientMerged) GetFromPatientLabel() string {
 	if x != nil {
-		return x.FromSubjectLabel
+		return x.FromPatientLabel
 	}
 	return ""
 }
 
-func (x *SubjectMerged) GetToSubjectLabel() string {
+func (x *PatientMerged) GetToPatientLabel() string {
 	if x != nil {
-		return x.ToSubjectLabel
+		return x.ToPatientLabel
 	}
 	return ""
 }
 
-func (x *SubjectMerged) GetSessions() int64 {
+func (x *PatientMerged) GetStudies() int64 {
 	if x != nil {
-		return x.Sessions
+		return x.Studies
 	}
 	return 0
 }
 
-func (x *SubjectMerged) GetScans() int64 {
+func (x *PatientMerged) GetSeries() int64 {
 	if x != nil {
-		return x.Scans
+		return x.Series
 	}
 	return 0
 }
 
-func (x *SubjectMerged) GetInstances() int64 {
+func (x *PatientMerged) GetInstances() int64 {
 	if x != nil {
 		return x.Instances
 	}
 	return 0
 }
 
-func (x *SubjectMerged) GetFromSubjectId() string {
+func (x *PatientMerged) GetFromPatientId() string {
 	if x != nil {
-		return x.FromSubjectId
+		return x.FromPatientId
 	}
 	return ""
 }
 
-func (x *SubjectMerged) GetToSubjectId() string {
+func (x *PatientMerged) GetToPatientId() string {
 	if x != nil {
-		return x.ToSubjectId
+		return x.ToPatientId
 	}
 	return ""
 }
 
-// SessionSettled is a reception reaching an end, written in the transaction
+// StudySettled is a reception reaching an end, written in the transaction
 // of the step that ended it, right after that step's ReceptionStepReached: a
 // platform that waits for a study reads it to learn what the arrival brought
 // and how it ended. Settled is quiet, not whole: a sender that pauses past
@@ -5028,9 +5028,9 @@ func (x *SubjectMerged) GetToSubjectId() string {
 // first_arrival false. A retry of a failed reception is a new reception with
 // its own event, naming retry_of. It names labels, codes, ids and counts
 // only, never a UID, a Patient ID or a name, and none of the values read
-// from a file (modality, series number or description): GetScan answers
-// those, to the callers allowed them. GetSessionIngest reads the same facts.
-type SessionSettled struct {
+// from a file (modality, series number or description): GetSeries answers
+// those, to the callers allowed them. GetStudyIngest reads the same facts.
+type StudySettled struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The reception's id.
 	Reception string `protobuf:"bytes,1,opt,name=reception,proto3" json:"reception,omitempty"`
@@ -5040,45 +5040,45 @@ type SessionSettled struct {
 	Arrival int32 `protobuf:"varint,3,opt,name=arrival,proto3" json:"arrival,omitempty"`
 	// Whether it is the study's first arrival at the tenant.
 	FirstArrival bool `protobuf:"varint,4,opt,name=first_arrival,json=firstArrival,proto3" json:"first_arrival,omitempty"`
-	// Its session's labels; empty for a reception that ended before it was
+	// Its study's labels; empty for a reception that ended before it was
 	// identified (every file quarantined).
-	SubjectLabel string `protobuf:"bytes,5,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
-	// The session's label.
-	SessionLabel string `protobuf:"bytes,6,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
+	PatientLabel string `protobuf:"bytes,5,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
+	// The study's label.
+	StudyLabel string `protobuf:"bytes,6,opt,name=study_label,json=studyLabel,proto3" json:"study_label,omitempty"`
 	// The end it reached: RECEPTION_STEP_DONE, RECEPTION_STEP_QUARANTINED or
 	// RECEPTION_STEP_FAILED.
 	End ReceptionStep `protobuf:"varint,7,opt,name=end,proto3,enum=nopacs.v1.ReceptionStep" json:"end,omitempty"`
 	// Its totals at the end. Duplicates are files_duplicate.
 	Counts *ReceptionCounts `protobuf:"bytes,8,opt,name=counts,proto3" json:"counts,omitempty"`
-	// The scans it archived into and the files it quarantined by reason.
+	// The series it archived into and the files it quarantined by reason.
 	Summary *IngestSummary `protobuf:"bytes,9,opt,name=summary,proto3" json:"summary,omitempty"`
 	// The failed reception it runs again; empty unless made by
 	// RetryReception.
 	RetryOf string `protobuf:"bytes,10,opt,name=retry_of,json=retryOf,proto3" json:"retry_of,omitempty"`
-	// The stable ids of the subject and the session named, beside their
+	// The stable ids of the patient and the study named, beside their
 	// labels: kept by every relabel and move, so a platform follows the data
 	// by them. Empty when the catalog held none when the event was written.
-	SubjectId string `protobuf:"bytes,11,opt,name=subject_id,json=subjectId,proto3" json:"subject_id,omitempty"`
-	// The session's stable id.
-	SessionId     string `protobuf:"bytes,12,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	PatientId string `protobuf:"bytes,11,opt,name=patient_id,json=patientId,proto3" json:"patient_id,omitempty"`
+	// The study's stable id.
+	StudyId       string `protobuf:"bytes,12,opt,name=study_id,json=studyId,proto3" json:"study_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *SessionSettled) Reset() {
-	*x = SessionSettled{}
+func (x *StudySettled) Reset() {
+	*x = StudySettled{}
 	mi := &file_nopacs_v1_monitor_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *SessionSettled) String() string {
+func (x *StudySettled) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*SessionSettled) ProtoMessage() {}
+func (*StudySettled) ProtoMessage() {}
 
-func (x *SessionSettled) ProtoReflect() protoreflect.Message {
+func (x *StudySettled) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_monitor_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -5090,91 +5090,91 @@ func (x *SessionSettled) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SessionSettled.ProtoReflect.Descriptor instead.
-func (*SessionSettled) Descriptor() ([]byte, []int) {
+// Deprecated: Use StudySettled.ProtoReflect.Descriptor instead.
+func (*StudySettled) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{36}
 }
 
-func (x *SessionSettled) GetReception() string {
+func (x *StudySettled) GetReception() string {
 	if x != nil {
 		return x.Reception
 	}
 	return ""
 }
 
-func (x *SessionSettled) GetReceiver() string {
+func (x *StudySettled) GetReceiver() string {
 	if x != nil {
 		return x.Receiver
 	}
 	return ""
 }
 
-func (x *SessionSettled) GetArrival() int32 {
+func (x *StudySettled) GetArrival() int32 {
 	if x != nil {
 		return x.Arrival
 	}
 	return 0
 }
 
-func (x *SessionSettled) GetFirstArrival() bool {
+func (x *StudySettled) GetFirstArrival() bool {
 	if x != nil {
 		return x.FirstArrival
 	}
 	return false
 }
 
-func (x *SessionSettled) GetSubjectLabel() string {
+func (x *StudySettled) GetPatientLabel() string {
 	if x != nil {
-		return x.SubjectLabel
+		return x.PatientLabel
 	}
 	return ""
 }
 
-func (x *SessionSettled) GetSessionLabel() string {
+func (x *StudySettled) GetStudyLabel() string {
 	if x != nil {
-		return x.SessionLabel
+		return x.StudyLabel
 	}
 	return ""
 }
 
-func (x *SessionSettled) GetEnd() ReceptionStep {
+func (x *StudySettled) GetEnd() ReceptionStep {
 	if x != nil {
 		return x.End
 	}
 	return ReceptionStep_RECEPTION_STEP_UNSPECIFIED
 }
 
-func (x *SessionSettled) GetCounts() *ReceptionCounts {
+func (x *StudySettled) GetCounts() *ReceptionCounts {
 	if x != nil {
 		return x.Counts
 	}
 	return nil
 }
 
-func (x *SessionSettled) GetSummary() *IngestSummary {
+func (x *StudySettled) GetSummary() *IngestSummary {
 	if x != nil {
 		return x.Summary
 	}
 	return nil
 }
 
-func (x *SessionSettled) GetRetryOf() string {
+func (x *StudySettled) GetRetryOf() string {
 	if x != nil {
 		return x.RetryOf
 	}
 	return ""
 }
 
-func (x *SessionSettled) GetSubjectId() string {
+func (x *StudySettled) GetPatientId() string {
 	if x != nil {
-		return x.SubjectId
+		return x.PatientId
 	}
 	return ""
 }
 
-func (x *SessionSettled) GetSessionId() string {
+func (x *StudySettled) GetStudyId() string {
 	if x != nil {
-		return x.SessionId
+		return x.StudyId
 	}
 	return ""
 }
@@ -5374,9 +5374,9 @@ type Event struct {
 	//	*Event_QuarantineAging
 	//	*Event_SenderAllowIdentified
 	//	*Event_Quota
-	//	*Event_SessionMoved
-	//	*Event_SubjectMerged
-	//	*Event_SessionSettled
+	//	*Event_StudyMoved
+	//	*Event_PatientMerged
+	//	*Event_StudySettled
 	//	*Event_WebhookHealth
 	//	*Event_QrRefused
 	//	*Event_CommitmentRequested
@@ -5390,7 +5390,7 @@ type Event struct {
 	//	*Event_MppsInProgress
 	//	*Event_MppsCompleted
 	//	*Event_MppsDiscontinued
-	//	*Event_SessionCompleted
+	//	*Event_StudyCompleted
 	//	*Event_RetentionDue
 	//	*Event_KeyChanged
 	//	*Event_GrantChanged
@@ -5646,28 +5646,28 @@ func (x *Event) GetQuota() *QuotaChanged {
 	return nil
 }
 
-func (x *Event) GetSessionMoved() *SessionMoved {
+func (x *Event) GetStudyMoved() *StudyMoved {
 	if x != nil {
-		if x, ok := x.Payload.(*Event_SessionMoved); ok {
-			return x.SessionMoved
+		if x, ok := x.Payload.(*Event_StudyMoved); ok {
+			return x.StudyMoved
 		}
 	}
 	return nil
 }
 
-func (x *Event) GetSubjectMerged() *SubjectMerged {
+func (x *Event) GetPatientMerged() *PatientMerged {
 	if x != nil {
-		if x, ok := x.Payload.(*Event_SubjectMerged); ok {
-			return x.SubjectMerged
+		if x, ok := x.Payload.(*Event_PatientMerged); ok {
+			return x.PatientMerged
 		}
 	}
 	return nil
 }
 
-func (x *Event) GetSessionSettled() *SessionSettled {
+func (x *Event) GetStudySettled() *StudySettled {
 	if x != nil {
-		if x, ok := x.Payload.(*Event_SessionSettled); ok {
-			return x.SessionSettled
+		if x, ok := x.Payload.(*Event_StudySettled); ok {
+			return x.StudySettled
 		}
 	}
 	return nil
@@ -5790,10 +5790,10 @@ func (x *Event) GetMppsDiscontinued() *MppsChanged {
 	return nil
 }
 
-func (x *Event) GetSessionCompleted() *SessionCompleted {
+func (x *Event) GetStudyCompleted() *StudyCompleted {
 	if x != nil {
-		if x, ok := x.Payload.(*Event_SessionCompleted); ok {
-			return x.SessionCompleted
+		if x, ok := x.Payload.(*Event_StudyCompleted); ok {
+			return x.StudyCompleted
 		}
 	}
 	return nil
@@ -5879,7 +5879,7 @@ type Event_StorageSpace struct {
 }
 
 type Event_FramesAdded struct {
-	// The pass of frame tables rewrote a scan's metadata, or ended.
+	// The pass of frame tables rewrote a series' metadata, or ended.
 	FramesAdded *FramesAdded `protobuf:"bytes,11,opt,name=frames_added,json=framesAdded,proto3,oneof"`
 }
 
@@ -5948,19 +5948,19 @@ type Event_Quota struct {
 	Quota *QuotaChanged `protobuf:"bytes,24,opt,name=quota,proto3,oneof"`
 }
 
-type Event_SessionMoved struct {
-	// A session was filed under another subject, or the move undone.
-	SessionMoved *SessionMoved `protobuf:"bytes,25,opt,name=session_moved,json=sessionMoved,proto3,oneof"`
+type Event_StudyMoved struct {
+	// A study was filed under another patient, or the move undone.
+	StudyMoved *StudyMoved `protobuf:"bytes,25,opt,name=study_moved,json=studyMoved,proto3,oneof"`
 }
 
-type Event_SubjectMerged struct {
-	// A subject was merged into another, or the merge undone.
-	SubjectMerged *SubjectMerged `protobuf:"bytes,26,opt,name=subject_merged,json=subjectMerged,proto3,oneof"`
+type Event_PatientMerged struct {
+	// A patient was merged into another, or the merge undone.
+	PatientMerged *PatientMerged `protobuf:"bytes,26,opt,name=patient_merged,json=patientMerged,proto3,oneof"`
 }
 
-type Event_SessionSettled struct {
+type Event_StudySettled struct {
 	// A reception reached an end; what the arrival brought.
-	SessionSettled *SessionSettled `protobuf:"bytes,27,opt,name=session_settled,json=sessionSettled,proto3,oneof"`
+	StudySettled *StudySettled `protobuf:"bytes,27,opt,name=study_settled,json=studySettled,proto3,oneof"`
 }
 
 type Event_WebhookHealth struct {
@@ -6028,13 +6028,13 @@ type Event_MppsDiscontinued struct {
 	MppsDiscontinued *MppsChanged `protobuf:"bytes,40,opt,name=mpps_discontinued,json=mppsDiscontinued,proto3,oneof"`
 }
 
-type Event_SessionCompleted struct {
-	// A completed MPPS's session is complete.
-	SessionCompleted *SessionCompleted `protobuf:"bytes,41,opt,name=session_completed,json=sessionCompleted,proto3,oneof"`
+type Event_StudyCompleted struct {
+	// A completed MPPS's study is complete.
+	StudyCompleted *StudyCompleted `protobuf:"bytes,41,opt,name=study_completed,json=studyCompleted,proto3,oneof"`
 }
 
 type Event_RetentionDue struct {
-	// A session became due under a retention rule.
+	// A study became due under a retention rule.
 	RetentionDue *RetentionDue `protobuf:"bytes,42,opt,name=retention_due,json=retentionDue,proto3,oneof"`
 }
 
@@ -6098,11 +6098,11 @@ func (*Event_SenderAllowIdentified) isEvent_Payload() {}
 
 func (*Event_Quota) isEvent_Payload() {}
 
-func (*Event_SessionMoved) isEvent_Payload() {}
+func (*Event_StudyMoved) isEvent_Payload() {}
 
-func (*Event_SubjectMerged) isEvent_Payload() {}
+func (*Event_PatientMerged) isEvent_Payload() {}
 
-func (*Event_SessionSettled) isEvent_Payload() {}
+func (*Event_StudySettled) isEvent_Payload() {}
 
 func (*Event_WebhookHealth) isEvent_Payload() {}
 
@@ -6130,7 +6130,7 @@ func (*Event_MppsCompleted) isEvent_Payload() {}
 
 func (*Event_MppsDiscontinued) isEvent_Payload() {}
 
-func (*Event_SessionCompleted) isEvent_Payload() {}
+func (*Event_StudyCompleted) isEvent_Payload() {}
 
 func (*Event_RetentionDue) isEvent_Payload() {}
 
@@ -7193,7 +7193,7 @@ func (x *WorklistRefused) GetCount() int64 {
 
 // MppsChanged is an MPPS taken in progress, completed or discontinued,
 // written with the change. It names the MPPS by the archive's id and its
-// session by labels, never by a UID.
+// study by labels, never by a UID.
 type MppsChanged struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The receiver that took it.
@@ -7206,11 +7206,12 @@ type MppsChanged struct {
 	Modality string `protobuf:"bytes,4,opt,name=modality,proto3" json:"modality,omitempty"`
 	// The worklist step it performs, empty for none found.
 	Step string `protobuf:"bytes,5,opt,name=step,proto3" json:"step,omitempty"`
-	// The labels of the session of its first study the catalog holds; empty
-	// while it holds none (an N-CREATE usually comes before any image).
-	SubjectLabel string `protobuf:"bytes,6,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
-	// The session's label.
-	SessionLabel string `protobuf:"bytes,7,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
+	// The labels of the patient and study its first instance was archived
+	// under; empty while the catalog holds none (an N-CREATE usually comes
+	// before any image).
+	PatientLabel string `protobuf:"bytes,6,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
+	// The study's label.
+	StudyLabel string `protobuf:"bytes,7,opt,name=study_label,json=studyLabel,proto3" json:"study_label,omitempty"`
 	// How many instances it names.
 	Instances int64 `protobuf:"varint,8,opt,name=instances,proto3" json:"instances,omitempty"`
 	// How many series it names.
@@ -7222,12 +7223,12 @@ type MppsChanged struct {
 	// belong to another order. The archive hides nothing; the platform
 	// decides whether to delete or correct them.
 	IncorrectWorklistEntry bool `protobuf:"varint,11,opt,name=incorrect_worklist_entry,json=incorrectWorklistEntry,proto3" json:"incorrect_worklist_entry,omitempty"`
-	// The stable ids of the subject and the session of its first study, beside their
-	// labels: kept by every relabel and move, so a platform follows the data
+	// The stable ids of the patient and the study its first instance was
+	// archived under, beside their labels: kept by every relabel and move, so a platform follows the data
 	// by them. Empty when the catalog held none when the event was written.
-	SubjectId string `protobuf:"bytes,12,opt,name=subject_id,json=subjectId,proto3" json:"subject_id,omitempty"`
-	// The session's stable id.
-	SessionId     string `protobuf:"bytes,13,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	PatientId string `protobuf:"bytes,12,opt,name=patient_id,json=patientId,proto3" json:"patient_id,omitempty"`
+	// The study's stable id.
+	StudyId       string `protobuf:"bytes,13,opt,name=study_id,json=studyId,proto3" json:"study_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7297,16 +7298,16 @@ func (x *MppsChanged) GetStep() string {
 	return ""
 }
 
-func (x *MppsChanged) GetSubjectLabel() string {
+func (x *MppsChanged) GetPatientLabel() string {
 	if x != nil {
-		return x.SubjectLabel
+		return x.PatientLabel
 	}
 	return ""
 }
 
-func (x *MppsChanged) GetSessionLabel() string {
+func (x *MppsChanged) GetStudyLabel() string {
 	if x != nil {
-		return x.SessionLabel
+		return x.StudyLabel
 	}
 	return ""
 }
@@ -7339,35 +7340,35 @@ func (x *MppsChanged) GetIncorrectWorklistEntry() bool {
 	return false
 }
 
-func (x *MppsChanged) GetSubjectId() string {
+func (x *MppsChanged) GetPatientId() string {
 	if x != nil {
-		return x.SubjectId
+		return x.PatientId
 	}
 	return ""
 }
 
-func (x *MppsChanged) GetSessionId() string {
+func (x *MppsChanged) GetStudyId() string {
 	if x != nil {
-		return x.SessionId
+		return x.StudyId
 	}
 	return ""
 }
 
-// SessionCompleted is a session whose completed MPPS's every instance is
+// StudyCompleted is a study whose completed MPPS's every instance is
 // archived (or a duplicate of one held) or quarantined, written once per
-// session and MPPS, when the final N-SET came or when the last image
+// study and MPPS, when the final N-SET came or when the last image
 // arrived after it.
-type SessionCompleted struct {
+type StudyCompleted struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The receiver that took the MPPS.
 	Receiver string `protobuf:"bytes,1,opt,name=receiver,proto3" json:"receiver,omitempty"`
 	// The MPPS's id in the archive.
 	Mpps string `protobuf:"bytes,2,opt,name=mpps,proto3" json:"mpps,omitempty"`
-	// The session's labels; empty for a study of the MPPS every file of which
+	// The study's labels; empty for a study of the MPPS every file of which
 	// was quarantined.
-	SubjectLabel string `protobuf:"bytes,3,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
-	// The session's label.
-	SessionLabel string `protobuf:"bytes,4,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
+	PatientLabel string `protobuf:"bytes,3,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
+	// The study's label.
+	StudyLabel string `protobuf:"bytes,4,opt,name=study_label,json=studyLabel,proto3" json:"study_label,omitempty"`
 	// How many instances the MPPS names (series, for one that names series
 	// alone).
 	Expected int64 `protobuf:"varint,5,opt,name=expected,proto3" json:"expected,omitempty"`
@@ -7377,30 +7378,30 @@ type SessionCompleted struct {
 	Quarantined []*IngestQuarantine `protobuf:"bytes,7,rep,name=quarantined,proto3" json:"quarantined,omitempty"`
 	// How many are neither: 0.
 	Missing int64 `protobuf:"varint,8,opt,name=missing,proto3" json:"missing,omitempty"`
-	// The stable ids of the subject and the session named, beside their
+	// The stable ids of the patient and the study named, beside their
 	// labels: kept by every relabel and move, so a platform follows the data
 	// by them. Empty when the catalog held none when the event was written.
-	SubjectId string `protobuf:"bytes,9,opt,name=subject_id,json=subjectId,proto3" json:"subject_id,omitempty"`
-	// The session's stable id.
-	SessionId     string `protobuf:"bytes,10,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
+	PatientId string `protobuf:"bytes,9,opt,name=patient_id,json=patientId,proto3" json:"patient_id,omitempty"`
+	// The study's stable id.
+	StudyId       string `protobuf:"bytes,10,opt,name=study_id,json=studyId,proto3" json:"study_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *SessionCompleted) Reset() {
-	*x = SessionCompleted{}
+func (x *StudyCompleted) Reset() {
+	*x = StudyCompleted{}
 	mi := &file_nopacs_v1_monitor_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *SessionCompleted) String() string {
+func (x *StudyCompleted) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*SessionCompleted) ProtoMessage() {}
+func (*StudyCompleted) ProtoMessage() {}
 
-func (x *SessionCompleted) ProtoReflect() protoreflect.Message {
+func (x *StudyCompleted) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_monitor_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -7412,77 +7413,77 @@ func (x *SessionCompleted) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SessionCompleted.ProtoReflect.Descriptor instead.
-func (*SessionCompleted) Descriptor() ([]byte, []int) {
+// Deprecated: Use StudyCompleted.ProtoReflect.Descriptor instead.
+func (*StudyCompleted) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_monitor_proto_rawDescGZIP(), []int{53}
 }
 
-func (x *SessionCompleted) GetReceiver() string {
+func (x *StudyCompleted) GetReceiver() string {
 	if x != nil {
 		return x.Receiver
 	}
 	return ""
 }
 
-func (x *SessionCompleted) GetMpps() string {
+func (x *StudyCompleted) GetMpps() string {
 	if x != nil {
 		return x.Mpps
 	}
 	return ""
 }
 
-func (x *SessionCompleted) GetSubjectLabel() string {
+func (x *StudyCompleted) GetPatientLabel() string {
 	if x != nil {
-		return x.SubjectLabel
+		return x.PatientLabel
 	}
 	return ""
 }
 
-func (x *SessionCompleted) GetSessionLabel() string {
+func (x *StudyCompleted) GetStudyLabel() string {
 	if x != nil {
-		return x.SessionLabel
+		return x.StudyLabel
 	}
 	return ""
 }
 
-func (x *SessionCompleted) GetExpected() int64 {
+func (x *StudyCompleted) GetExpected() int64 {
 	if x != nil {
 		return x.Expected
 	}
 	return 0
 }
 
-func (x *SessionCompleted) GetArchived() int64 {
+func (x *StudyCompleted) GetArchived() int64 {
 	if x != nil {
 		return x.Archived
 	}
 	return 0
 }
 
-func (x *SessionCompleted) GetQuarantined() []*IngestQuarantine {
+func (x *StudyCompleted) GetQuarantined() []*IngestQuarantine {
 	if x != nil {
 		return x.Quarantined
 	}
 	return nil
 }
 
-func (x *SessionCompleted) GetMissing() int64 {
+func (x *StudyCompleted) GetMissing() int64 {
 	if x != nil {
 		return x.Missing
 	}
 	return 0
 }
 
-func (x *SessionCompleted) GetSubjectId() string {
+func (x *StudyCompleted) GetPatientId() string {
 	if x != nil {
-		return x.SubjectId
+		return x.PatientId
 	}
 	return ""
 }
 
-func (x *SessionCompleted) GetSessionId() string {
+func (x *StudyCompleted) GetStudyId() string {
 	if x != nil {
-		return x.SessionId
+		return x.StudyId
 	}
 	return ""
 }
@@ -7826,9 +7827,9 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"receptions\x18\x02 \x01(\x03R\n" +
 	"receptions\"\x94\x03\n" +
 	"\fTenantCounts\x12\x1a\n" +
-	"\bsubjects\x18\x01 \x01(\x03R\bsubjects\x12\x1a\n" +
-	"\bsessions\x18\x02 \x01(\x03R\bsessions\x12\x14\n" +
-	"\x05scans\x18\x03 \x01(\x03R\x05scans\x12\x1c\n" +
+	"\bpatients\x18\x01 \x01(\x03R\bpatients\x12\x18\n" +
+	"\astudies\x18\x02 \x01(\x03R\astudies\x12\x16\n" +
+	"\x06series\x18\x03 \x01(\x03R\x06series\x12\x1c\n" +
 	"\tinstances\x18\x04 \x01(\x03R\tinstances\x12+\n" +
 	"\x11quarantined_files\x18\x05 \x01(\x03R\x10quarantinedFiles\x12+\n" +
 	"\x11quarantined_bytes\x18\x06 \x01(\x03R\x10quarantinedBytes\x12S\n" +
@@ -7959,7 +7960,7 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x06caller\x18\x02 \x01(\v2\x11.nopacs.v1.CallerR\x06caller\x127\n" +
 	"\afailure\x18\x03 \x01(\x0e2\x1d.nopacs.v1.AssociationFailureR\afailure\x12\x14\n" +
 	"\x05count\x18\x04 \x01(\x03R\x05count\x12\x14\n" +
-	"\x05hosts\x18\x05 \x01(\x03R\x05hosts\"\xae\x03\n" +
+	"\x05hosts\x18\x05 \x01(\x03R\x05hosts\"\xa6\x03\n" +
 	"\x14ReceptionStepReached\x12\x1c\n" +
 	"\treception\x18\x01 \x01(\tR\treception\x12\x1a\n" +
 	"\breceiver\x18\x02 \x01(\tR\breceiver\x12\x18\n" +
@@ -7967,14 +7968,14 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x04step\x18\x04 \x01(\x0e2\x18.nopacs.v1.ReceptionStepR\x04step\x12=\n" +
 	"\rprevious_step\x18\t \x01(\x0e2\x18.nopacs.v1.ReceptionStepR\fpreviousStep\x122\n" +
 	"\x06counts\x18\x05 \x01(\v2\x1a.nopacs.v1.ReceptionCountsR\x06counts\x12#\n" +
-	"\rsubject_label\x18\x06 \x01(\tR\fsubjectLabel\x12#\n" +
-	"\rsession_label\x18\a \x01(\tR\fsessionLabel\x12\x19\n" +
+	"\rpatient_label\x18\x06 \x01(\tR\fpatientLabel\x12\x1f\n" +
+	"\vstudy_label\x18\a \x01(\tR\n" +
+	"studyLabel\x12\x19\n" +
 	"\bretry_of\x18\b \x01(\tR\aretryOf\x12\x1d\n" +
 	"\n" +
-	"subject_id\x18\n" +
-	" \x01(\tR\tsubjectId\x12\x1d\n" +
-	"\n" +
-	"session_id\x18\v \x01(\tR\tsessionId\"\xf1\x01\n" +
+	"patient_id\x18\n" +
+	" \x01(\tR\tpatientId\x12\x19\n" +
+	"\bstudy_id\x18\v \x01(\tR\astudyId\"\xf1\x01\n" +
 	"\x0fFileQuarantined\x12\x12\n" +
 	"\x04file\x18\x01 \x01(\tR\x04file\x12\x1c\n" +
 	"\treception\x18\x02 \x01(\tR\treception\x12\x1a\n" +
@@ -8005,23 +8006,22 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"used_bytes\x18\x03 \x01(\x03R\tusedBytes\x12\"\n" +
 	"\n" +
 	"free_bytes\x18\x04 \x01(\x03H\x00R\tfreeBytes\x88\x01\x01B\r\n" +
-	"\v_free_bytes\"\xcd\x02\n" +
+	"\v_free_bytes\"\xcf\x02\n" +
 	"\vFramesAdded\x12#\n" +
-	"\rsubject_label\x18\x01 \x01(\tR\fsubjectLabel\x12#\n" +
-	"\rsession_label\x18\x02 \x01(\tR\fsessionLabel\x12\x1d\n" +
-	"\n" +
-	"scan_label\x18\x03 \x01(\tR\tscanLabel\x12\x1c\n" +
-	"\tinstances\x18\x04 \x01(\x03R\tinstances\x12\x1d\n" +
-	"\n" +
-	"scans_done\x18\x05 \x01(\x03R\tscansDone\x12%\n" +
+	"\rpatient_label\x18\x01 \x01(\tR\fpatientLabel\x12\x1f\n" +
+	"\vstudy_label\x18\x02 \x01(\tR\n" +
+	"studyLabel\x12!\n" +
+	"\fseries_label\x18\x03 \x01(\tR\vseriesLabel\x12\x1c\n" +
+	"\tinstances\x18\x04 \x01(\x03R\tinstances\x12\x1f\n" +
+	"\vseries_done\x18\x05 \x01(\x03R\n" +
+	"seriesDone\x12%\n" +
 	"\x0einstances_done\x18\x06 \x01(\x03R\rinstancesDone\x12\x1a\n" +
 	"\bfinished\x18\a \x01(\bR\bfinished\x12\x1d\n" +
 	"\n" +
-	"subject_id\x18\b \x01(\tR\tsubjectId\x12\x1d\n" +
-	"\n" +
-	"session_id\x18\t \x01(\tR\tsessionId\x12\x17\n" +
-	"\ascan_id\x18\n" +
-	" \x01(\tR\x06scanId\"\xbc\x02\n" +
+	"patient_id\x18\b \x01(\tR\tpatientId\x12\x19\n" +
+	"\bstudy_id\x18\t \x01(\tR\astudyId\x12\x1b\n" +
+	"\tseries_id\x18\n" +
+	" \x01(\tR\bseriesId\"\xbc\x02\n" +
 	"\x0eJobStepReached\x12\x10\n" +
 	"\x03job\x18\x01 \x01(\tR\x03job\x12)\n" +
 	"\x05state\x18\x02 \x01(\x0e2\x13.nopacs.v1.JobStateR\x05state\x12:\n" +
@@ -8043,48 +8043,46 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\afinding\x18\x01 \x01(\tR\afinding\x12/\n" +
 	"\x04kind\x18\x02 \x01(\x0e2\x1b.nopacs.v1.ScrubFindingKindR\x04kind\x12\x18\n" +
 	"\astorage\x18\x03 \x01(\tR\astorage\x12#\n" +
-	"\rsubject_label\x18\x04 \x01(\tR\fsubjectLabel\x12#\n" +
-	"\rsession_label\x18\x05 \x01(\tR\fsessionLabel\x12\x1d\n" +
-	"\n" +
-	"scan_label\x18\x06 \x01(\tR\tscanLabel\x12\x18\n" +
+	"\rpatient_label\x18\x04 \x01(\tR\fpatientLabel\x12\x1f\n" +
+	"\vstudy_label\x18\x05 \x01(\tR\n" +
+	"studyLabel\x12!\n" +
+	"\fseries_label\x18\x06 \x01(\tR\vseriesLabel\x12\x18\n" +
 	"\acleared\x18\a \x01(\bR\acleared\x12\x10\n" +
 	"\x03job\x18\b \x01(\tR\x03job\x12\x1d\n" +
 	"\n" +
-	"subject_id\x18\t \x01(\tR\tsubjectId\x12\x1d\n" +
-	"\n" +
-	"session_id\x18\n" +
-	" \x01(\tR\tsessionId\x12\x17\n" +
-	"\ascan_id\x18\v \x01(\tR\x06scanId\"\xdb\x03\n" +
+	"patient_id\x18\t \x01(\tR\tpatientId\x12\x19\n" +
+	"\bstudy_id\x18\n" +
+	" \x01(\tR\astudyId\x12\x1b\n" +
+	"\tseries_id\x18\v \x01(\tR\bseriesId\"\xdb\x03\n" +
 	"\x0eCatalogChanged\x12\x1e\n" +
 	"\n" +
 	"correction\x18\x01 \x01(\tR\n" +
 	"correction\x12-\n" +
 	"\x04kind\x18\x02 \x01(\x0e2\x19.nopacs.v1.CorrectionKindR\x04kind\x120\n" +
 	"\x05state\x18\x03 \x01(\x0e2\x1a.nopacs.v1.CorrectionStateR\x05state\x12#\n" +
-	"\rsubject_label\x18\x04 \x01(\tR\fsubjectLabel\x12#\n" +
-	"\rsession_label\x18\x05 \x01(\tR\fsessionLabel\x12\x1d\n" +
-	"\n" +
-	"scan_label\x18\x06 \x01(\tR\tscanLabel\x12\x19\n" +
+	"\rpatient_label\x18\x04 \x01(\tR\fpatientLabel\x12\x1f\n" +
+	"\vstudy_label\x18\x05 \x01(\tR\n" +
+	"studyLabel\x12!\n" +
+	"\fseries_label\x18\x06 \x01(\tR\vseriesLabel\x12\x19\n" +
 	"\bto_label\x18\a \x01(\tR\atoLabel\x12\x1c\n" +
 	"\tinstances\x18\b \x01(\x03R\tinstances\x12\x1a\n" +
 	"\brevision\x18\t \x01(\x05R\brevision\x123\n" +
 	"\x06origin\x18\n" +
 	" \x01(\x0e2\x1b.nopacs.v1.CorrectionOriginR\x06origin\x12\x1d\n" +
 	"\n" +
-	"subject_id\x18\v \x01(\tR\tsubjectId\x12\x1d\n" +
-	"\n" +
-	"session_id\x18\f \x01(\tR\tsessionId\x12\x17\n" +
-	"\ascan_id\x18\r \x01(\tR\x06scanId\"\xb1\x01\n" +
+	"patient_id\x18\v \x01(\tR\tpatientId\x12\x19\n" +
+	"\bstudy_id\x18\f \x01(\tR\astudyId\x12\x1b\n" +
+	"\tseries_id\x18\r \x01(\tR\bseriesId\"\xb3\x01\n" +
 	"\rReplicaBehind\x12\x18\n" +
 	"\areplica\x18\x01 \x01(\tR\areplica\x12\x18\n" +
 	"\aprimary\x18\x02 \x01(\tR\aprimary\x12+\n" +
-	"\x03lag\x18\x03 \x01(\v2\x19.google.protobuf.DurationR\x03lag\x12!\n" +
-	"\fscans_behind\x18\x04 \x01(\x03R\vscansBehind\x12\x1c\n" +
-	"\trecovered\x18\x05 \x01(\bR\trecovered\"\xaf\x02\n" +
+	"\x03lag\x18\x03 \x01(\v2\x19.google.protobuf.DurationR\x03lag\x12#\n" +
+	"\rseries_behind\x18\x04 \x01(\x03R\fseriesBehind\x12\x1c\n" +
+	"\trecovered\x18\x05 \x01(\bR\trecovered\"\xb1\x02\n" +
 	"\x0fStorageSwitched\x12\x18\n" +
 	"\aprimary\x18\x01 \x01(\tR\aprimary\x12\x18\n" +
-	"\areplica\x18\x02 \x01(\tR\areplica\x12#\n" +
-	"\rscans_drained\x18\x03 \x01(\x03R\fscansDrained\x121\n" +
+	"\areplica\x18\x02 \x01(\tR\areplica\x12%\n" +
+	"\x0eseries_drained\x18\x03 \x01(\x03R\rseriesDrained\x121\n" +
 	"\x14associations_refused\x18\x04 \x01(\x03R\x13associationsRefused\x12/\n" +
 	"\x05pause\x18\x05 \x01(\v2\x19.google.protobuf.DurationR\x05pause\x12\x18\n" +
 	"\arefused\x18\x06 \x01(\bR\arefused\x12\x18\n" +
@@ -8093,25 +8091,25 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\vHoldChanged\x12\x12\n" +
 	"\x04hold\x18\x01 \x01(\tR\x04hold\x12*\n" +
 	"\x05state\x18\x02 \x01(\x0e2\x14.nopacs.v1.HoldStateR\x05state\x12#\n" +
-	"\rsubject_label\x18\x03 \x01(\tR\fsubjectLabel\x12#\n" +
-	"\rsession_label\x18\x04 \x01(\tR\fsessionLabel\x12\x1d\n" +
-	"\n" +
-	"scan_label\x18\x05 \x01(\tR\tscanLabel\x12!\n" +
+	"\rpatient_label\x18\x03 \x01(\tR\fpatientLabel\x12\x1f\n" +
+	"\vstudy_label\x18\x04 \x01(\tR\n" +
+	"studyLabel\x12!\n" +
+	"\fseries_label\x18\x05 \x01(\tR\vseriesLabel\x12!\n" +
 	"\fwhole_tenant\x18\x06 \x01(\bR\vwholeTenant\x12(\n" +
 	"\x10found_on_storage\x18\a \x01(\bR\x0efoundOnStorage\"\xa4\x01\n" +
 	"\x0eRetentionClock\x12\x16\n" +
 	"\x06paused\x18\x01 \x01(\bR\x06paused\x128\n" +
 	"\n" +
 	"clock_step\x18\x02 \x01(\v2\x19.google.protobuf.DurationR\tclockStep\x12@\n" +
-	"\x0elast_pass_time\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\flastPassTime\"\xaa\x01\n" +
+	"\x0elast_pass_time\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\flastPassTime\"\xa2\x01\n" +
 	"\fRetentionDue\x12#\n" +
-	"\rsubject_label\x18\x01 \x01(\tR\fsubjectLabel\x12#\n" +
-	"\rsession_label\x18\x02 \x01(\tR\fsessionLabel\x12\x12\n" +
+	"\rpatient_label\x18\x01 \x01(\tR\fpatientLabel\x12\x1f\n" +
+	"\vstudy_label\x18\x02 \x01(\tR\n" +
+	"studyLabel\x12\x12\n" +
 	"\x04rule\x18\x03 \x01(\tR\x04rule\x12\x1d\n" +
 	"\n" +
-	"subject_id\x18\x04 \x01(\tR\tsubjectId\x12\x1d\n" +
-	"\n" +
-	"session_id\x18\x05 \x01(\tR\tsessionId\"\xe9\x01\n" +
+	"patient_id\x18\x04 \x01(\tR\tpatientId\x12\x19\n" +
+	"\bstudy_id\x18\x05 \x01(\tR\astudyId\"\xe9\x01\n" +
 	"\x0fQuarantineAging\x128\n" +
 	"\n" +
 	"oldest_age\x18\x01 \x01(\v2\x19.google.protobuf.DurationR\toldestAge\x12\x1d\n" +
@@ -8125,50 +8123,51 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\trecovered\x18\x06 \x01(\bR\trecovered\"a\n" +
 	"\x1cSenderAllowIdentifiedChanged\x12\x16\n" +
 	"\x06sender\x18\x01 \x01(\tR\x06sender\x12)\n" +
-	"\x10allow_identified\x18\x02 \x01(\bR\x0fallowIdentified\"\xfc\x02\n" +
-	"\fSessionMoved\x12\x1e\n" +
+	"\x10allow_identified\x18\x02 \x01(\bR\x0fallowIdentified\"\xf4\x02\n" +
+	"\n" +
+	"StudyMoved\x12\x1e\n" +
 	"\n" +
 	"correction\x18\x01 \x01(\tR\n" +
 	"correction\x120\n" +
 	"\x05state\x18\x02 \x01(\x0e2\x1a.nopacs.v1.CorrectionStateR\x05state\x12,\n" +
-	"\x12from_subject_label\x18\x03 \x01(\tR\x10fromSubjectLabel\x12(\n" +
-	"\x10to_subject_label\x18\x04 \x01(\tR\x0etoSubjectLabel\x12#\n" +
-	"\rsession_label\x18\x05 \x01(\tR\fsessionLabel\x12\x14\n" +
-	"\x05scans\x18\x06 \x01(\x03R\x05scans\x12\x1c\n" +
+	"\x12from_patient_label\x18\x03 \x01(\tR\x10fromPatientLabel\x12(\n" +
+	"\x10to_patient_label\x18\x04 \x01(\tR\x0etoPatientLabel\x12\x1f\n" +
+	"\vstudy_label\x18\x05 \x01(\tR\n" +
+	"studyLabel\x12\x16\n" +
+	"\x06series\x18\x06 \x01(\x03R\x06series\x12\x1c\n" +
 	"\tinstances\x18\a \x01(\x03R\tinstances\x12&\n" +
-	"\x0ffrom_subject_id\x18\b \x01(\tR\rfromSubjectId\x12\"\n" +
-	"\rto_subject_id\x18\t \x01(\tR\vtoSubjectId\x12\x1d\n" +
-	"\n" +
-	"session_id\x18\n" +
-	" \x01(\tR\tsessionId\"\xd5\x02\n" +
-	"\rSubjectMerged\x12\x1e\n" +
+	"\x0ffrom_patient_id\x18\b \x01(\tR\rfromPatientId\x12\"\n" +
+	"\rto_patient_id\x18\t \x01(\tR\vtoPatientId\x12\x19\n" +
+	"\bstudy_id\x18\n" +
+	" \x01(\tR\astudyId\"\xd5\x02\n" +
+	"\rPatientMerged\x12\x1e\n" +
 	"\n" +
 	"correction\x18\x01 \x01(\tR\n" +
 	"correction\x120\n" +
 	"\x05state\x18\x02 \x01(\x0e2\x1a.nopacs.v1.CorrectionStateR\x05state\x12,\n" +
-	"\x12from_subject_label\x18\x03 \x01(\tR\x10fromSubjectLabel\x12(\n" +
-	"\x10to_subject_label\x18\x04 \x01(\tR\x0etoSubjectLabel\x12\x1a\n" +
-	"\bsessions\x18\x05 \x01(\x03R\bsessions\x12\x14\n" +
-	"\x05scans\x18\x06 \x01(\x03R\x05scans\x12\x1c\n" +
+	"\x12from_patient_label\x18\x03 \x01(\tR\x10fromPatientLabel\x12(\n" +
+	"\x10to_patient_label\x18\x04 \x01(\tR\x0etoPatientLabel\x12\x18\n" +
+	"\astudies\x18\x05 \x01(\x03R\astudies\x12\x16\n" +
+	"\x06series\x18\x06 \x01(\x03R\x06series\x12\x1c\n" +
 	"\tinstances\x18\a \x01(\x03R\tinstances\x12&\n" +
-	"\x0ffrom_subject_id\x18\b \x01(\tR\rfromSubjectId\x12\"\n" +
-	"\rto_subject_id\x18\t \x01(\tR\vtoSubjectId\"\xc0\x03\n" +
-	"\x0eSessionSettled\x12\x1c\n" +
+	"\x0ffrom_patient_id\x18\b \x01(\tR\rfromPatientId\x12\"\n" +
+	"\rto_patient_id\x18\t \x01(\tR\vtoPatientId\"\xb6\x03\n" +
+	"\fStudySettled\x12\x1c\n" +
 	"\treception\x18\x01 \x01(\tR\treception\x12\x1a\n" +
 	"\breceiver\x18\x02 \x01(\tR\breceiver\x12\x18\n" +
 	"\aarrival\x18\x03 \x01(\x05R\aarrival\x12#\n" +
 	"\rfirst_arrival\x18\x04 \x01(\bR\ffirstArrival\x12#\n" +
-	"\rsubject_label\x18\x05 \x01(\tR\fsubjectLabel\x12#\n" +
-	"\rsession_label\x18\x06 \x01(\tR\fsessionLabel\x12*\n" +
+	"\rpatient_label\x18\x05 \x01(\tR\fpatientLabel\x12\x1f\n" +
+	"\vstudy_label\x18\x06 \x01(\tR\n" +
+	"studyLabel\x12*\n" +
 	"\x03end\x18\a \x01(\x0e2\x18.nopacs.v1.ReceptionStepR\x03end\x122\n" +
 	"\x06counts\x18\b \x01(\v2\x1a.nopacs.v1.ReceptionCountsR\x06counts\x122\n" +
 	"\asummary\x18\t \x01(\v2\x18.nopacs.v1.IngestSummaryR\asummary\x12\x19\n" +
 	"\bretry_of\x18\n" +
 	" \x01(\tR\aretryOf\x12\x1d\n" +
 	"\n" +
-	"subject_id\x18\v \x01(\tR\tsubjectId\x12\x1d\n" +
-	"\n" +
-	"session_id\x18\f \x01(\tR\tsessionId\"\xcb\x01\n" +
+	"patient_id\x18\v \x01(\tR\tpatientId\x12\x19\n" +
+	"\bstudy_id\x18\f \x01(\tR\astudyId\"\xcb\x01\n" +
 	"\fQuotaChanged\x12+\n" +
 	"\x05state\x18\x01 \x01(\x0e2\x15.nopacs.v1.QuotaStateR\x05state\x12\x1d\n" +
 	"\n" +
@@ -8181,7 +8180,7 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x03job\x18\x01 \x01(\tR\x03job\x12\x1c\n" +
 	"\tinstances\x18\x02 \x01(\x03R\tinstances\x12\x1f\n" +
 	"\vnew_history\x18\x03 \x01(\bR\n" +
-	"newHistory\"\xd6\x18\n" +
+	"newHistory\"\xc4\x18\n" +
 	"\x05Event\x12\x16\n" +
 	"\x06cursor\x18\x01 \x01(\tR\x06cursor\x12.\n" +
 	"\x04time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\x04time\x12\x16\n" +
@@ -8207,10 +8206,11 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x0fretention_clock\x18\x15 \x01(\v2\x19.nopacs.v1.RetentionClockH\x00R\x0eretentionClock\x12G\n" +
 	"\x10quarantine_aging\x18\x16 \x01(\v2\x1a.nopacs.v1.QuarantineAgingH\x00R\x0fquarantineAging\x12a\n" +
 	"\x17sender_allow_identified\x18\x17 \x01(\v2'.nopacs.v1.SenderAllowIdentifiedChangedH\x00R\x15senderAllowIdentified\x12/\n" +
-	"\x05quota\x18\x18 \x01(\v2\x17.nopacs.v1.QuotaChangedH\x00R\x05quota\x12>\n" +
-	"\rsession_moved\x18\x19 \x01(\v2\x17.nopacs.v1.SessionMovedH\x00R\fsessionMoved\x12A\n" +
-	"\x0esubject_merged\x18\x1a \x01(\v2\x18.nopacs.v1.SubjectMergedH\x00R\rsubjectMerged\x12D\n" +
-	"\x0fsession_settled\x18\x1b \x01(\v2\x19.nopacs.v1.SessionSettledH\x00R\x0esessionSettled\x12H\n" +
+	"\x05quota\x18\x18 \x01(\v2\x17.nopacs.v1.QuotaChangedH\x00R\x05quota\x128\n" +
+	"\vstudy_moved\x18\x19 \x01(\v2\x15.nopacs.v1.StudyMovedH\x00R\n" +
+	"studyMoved\x12A\n" +
+	"\x0epatient_merged\x18\x1a \x01(\v2\x18.nopacs.v1.PatientMergedH\x00R\rpatientMerged\x12>\n" +
+	"\rstudy_settled\x18\x1b \x01(\v2\x17.nopacs.v1.StudySettledH\x00R\fstudySettled\x12H\n" +
 	"\x0ewebhook_health\x18\x1c \x01(\v2\x1f.nopacs.v1.WebhookHealthChangedH\x00R\rwebhookHealth\x125\n" +
 	"\n" +
 	"qr_refused\x18\x1d \x01(\v2\x14.nopacs.v1.QrRefusedH\x00R\tqrRefused\x12S\n" +
@@ -8224,8 +8224,8 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x10worklist_refused\x18% \x01(\v2\x1a.nopacs.v1.WorklistRefusedH\x00R\x0fworklistRefused\x12B\n" +
 	"\x10mpps_in_progress\x18& \x01(\v2\x16.nopacs.v1.MppsChangedH\x00R\x0emppsInProgress\x12?\n" +
 	"\x0empps_completed\x18' \x01(\v2\x16.nopacs.v1.MppsChangedH\x00R\rmppsCompleted\x12E\n" +
-	"\x11mpps_discontinued\x18( \x01(\v2\x16.nopacs.v1.MppsChangedH\x00R\x10mppsDiscontinued\x12J\n" +
-	"\x11session_completed\x18) \x01(\v2\x1b.nopacs.v1.SessionCompletedH\x00R\x10sessionCompleted\x12>\n" +
+	"\x11mpps_discontinued\x18( \x01(\v2\x16.nopacs.v1.MppsChangedH\x00R\x10mppsDiscontinued\x12D\n" +
+	"\x0fstudy_completed\x18) \x01(\v2\x19.nopacs.v1.StudyCompletedH\x00R\x0estudyCompleted\x12>\n" +
 	"\rretention_due\x18* \x01(\v2\x17.nopacs.v1.RetentionDueH\x00R\fretentionDue\x128\n" +
 	"\vkey_changed\x18+ \x01(\v2\x15.nopacs.v1.KeyChangedH\x00R\n" +
 	"keyChanged\x12>\n" +
@@ -8317,15 +8317,16 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x06caller\x18\x02 \x01(\v2\x11.nopacs.v1.CallerR\x06caller\x12:\n" +
 	"\toperation\x18\x03 \x01(\x0e2\x1c.nopacs.v1.WorklistOperationR\toperation\x124\n" +
 	"\arefusal\x18\x04 \x01(\x0e2\x1a.nopacs.v1.WorklistRefusalR\arefusal\x12\x14\n" +
-	"\x05count\x18\x05 \x01(\x03R\x05count\"\xb1\x03\n" +
+	"\x05count\x18\x05 \x01(\x03R\x05count\"\xa9\x03\n" +
 	"\vMppsChanged\x12\x1a\n" +
 	"\breceiver\x18\x01 \x01(\tR\breceiver\x12\x12\n" +
 	"\x04mpps\x18\x02 \x01(\tR\x04mpps\x12)\n" +
 	"\x06caller\x18\x03 \x01(\v2\x11.nopacs.v1.CallerR\x06caller\x12\x1a\n" +
 	"\bmodality\x18\x04 \x01(\tR\bmodality\x12\x12\n" +
 	"\x04step\x18\x05 \x01(\tR\x04step\x12#\n" +
-	"\rsubject_label\x18\x06 \x01(\tR\fsubjectLabel\x12#\n" +
-	"\rsession_label\x18\a \x01(\tR\fsessionLabel\x12\x1c\n" +
+	"\rpatient_label\x18\x06 \x01(\tR\fpatientLabel\x12\x1f\n" +
+	"\vstudy_label\x18\a \x01(\tR\n" +
+	"studyLabel\x12\x1c\n" +
 	"\tinstances\x18\b \x01(\x03R\tinstances\x12\x16\n" +
 	"\x06series\x18\t \x01(\x03R\x06series\x12\x1f\n" +
 	"\vreason_code\x18\n" +
@@ -8333,23 +8334,22 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"reasonCode\x128\n" +
 	"\x18incorrect_worklist_entry\x18\v \x01(\bR\x16incorrectWorklistEntry\x12\x1d\n" +
 	"\n" +
-	"subject_id\x18\f \x01(\tR\tsubjectId\x12\x1d\n" +
-	"\n" +
-	"session_id\x18\r \x01(\tR\tsessionId\"\xdb\x02\n" +
-	"\x10SessionCompleted\x12\x1a\n" +
+	"patient_id\x18\f \x01(\tR\tpatientId\x12\x19\n" +
+	"\bstudy_id\x18\r \x01(\tR\astudyId\"\xd1\x02\n" +
+	"\x0eStudyCompleted\x12\x1a\n" +
 	"\breceiver\x18\x01 \x01(\tR\breceiver\x12\x12\n" +
 	"\x04mpps\x18\x02 \x01(\tR\x04mpps\x12#\n" +
-	"\rsubject_label\x18\x03 \x01(\tR\fsubjectLabel\x12#\n" +
-	"\rsession_label\x18\x04 \x01(\tR\fsessionLabel\x12\x1a\n" +
+	"\rpatient_label\x18\x03 \x01(\tR\fpatientLabel\x12\x1f\n" +
+	"\vstudy_label\x18\x04 \x01(\tR\n" +
+	"studyLabel\x12\x1a\n" +
 	"\bexpected\x18\x05 \x01(\x03R\bexpected\x12\x1a\n" +
 	"\barchived\x18\x06 \x01(\x03R\barchived\x12=\n" +
 	"\vquarantined\x18\a \x03(\v2\x1b.nopacs.v1.IngestQuarantineR\vquarantined\x12\x18\n" +
 	"\amissing\x18\b \x01(\x03R\amissing\x12\x1d\n" +
 	"\n" +
-	"subject_id\x18\t \x01(\tR\tsubjectId\x12\x1d\n" +
-	"\n" +
-	"session_id\x18\n" +
-	" \x01(\tR\tsessionId\"\x8b\x04\n" +
+	"patient_id\x18\t \x01(\tR\tpatientId\x12\x19\n" +
+	"\bstudy_id\x18\n" +
+	" \x01(\tR\astudyId\"\x8b\x04\n" +
 	"\x0eWatchKeepAlive\x12.\n" +
 	"\x04time\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x04time\x12\x16\n" +
 	"\x06cursor\x18\x02 \x01(\tR\x06cursor\x12S\n" +
@@ -8385,7 +8385,7 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x16STORAGE_VERSIONING_OFF\x10\x02\x12\x1e\n" +
 	"\x1aSTORAGE_VERSIONING_ENABLED\x10\x03\x12 \n" +
 	"\x1cSTORAGE_VERSIONING_SUSPENDED\x10\x04\x12\x1e\n" +
-	"\x1aSTORAGE_VERSIONING_UNKNOWN\x10\x05*\xed\n" +
+	"\x1aSTORAGE_VERSIONING_UNKNOWN\x10\x05*\xe7\n" +
 	"\n" +
 	"\tEventType\x12\x1a\n" +
 	"\x16EVENT_TYPE_UNSPECIFIED\x10\x00\x12!\n" +
@@ -8409,10 +8409,10 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x1aEVENT_TYPE_RETENTION_CLOCK\x10\x11\x12\x1f\n" +
 	"\x1bEVENT_TYPE_QUARANTINE_AGING\x10\x12\x12&\n" +
 	"\"EVENT_TYPE_SENDER_ALLOW_IDENTIFIED\x10\x13\x12\x14\n" +
-	"\x10EVENT_TYPE_QUOTA\x10\x14\x12\x1c\n" +
-	"\x18EVENT_TYPE_SESSION_MOVED\x10\x15\x12\x1d\n" +
-	"\x19EVENT_TYPE_SUBJECT_MERGED\x10\x16\x12\x1e\n" +
-	"\x1aEVENT_TYPE_SESSION_SETTLED\x10\x17\x12\x1d\n" +
+	"\x10EVENT_TYPE_QUOTA\x10\x14\x12\x1a\n" +
+	"\x16EVENT_TYPE_STUDY_MOVED\x10\x15\x12\x1d\n" +
+	"\x19EVENT_TYPE_PATIENT_MERGED\x10\x16\x12\x1c\n" +
+	"\x18EVENT_TYPE_STUDY_SETTLED\x10\x17\x12\x1d\n" +
 	"\x19EVENT_TYPE_WEBHOOK_HEALTH\x10\x18\x12\x19\n" +
 	"\x15EVENT_TYPE_QR_REFUSED\x10\x19\x12#\n" +
 	"\x1fEVENT_TYPE_COMMITMENT_REQUESTED\x10\x1a\x12\"\n" +
@@ -8425,8 +8425,8 @@ const file_nopacs_v1_monitor_proto_rawDesc = "" +
 	"\x1bEVENT_TYPE_WORKLIST_REFUSED\x10!\x12\x1f\n" +
 	"\x1bEVENT_TYPE_MPPS_IN_PROGRESS\x10\"\x12\x1d\n" +
 	"\x19EVENT_TYPE_MPPS_COMPLETED\x10#\x12 \n" +
-	"\x1cEVENT_TYPE_MPPS_DISCONTINUED\x10$\x12 \n" +
-	"\x1cEVENT_TYPE_SESSION_COMPLETED\x10%\x12\x1c\n" +
+	"\x1cEVENT_TYPE_MPPS_DISCONTINUED\x10$\x12\x1e\n" +
+	"\x1aEVENT_TYPE_STUDY_COMPLETED\x10%\x12\x1c\n" +
 	"\x18EVENT_TYPE_RETENTION_DUE\x10&\x12\x1a\n" +
 	"\x16EVENT_TYPE_KEY_CHANGED\x10'\x12\x1c\n" +
 	"\x18EVENT_TYPE_GRANT_CHANGED\x10(\x12\x1d\n" +
@@ -8616,9 +8616,9 @@ var file_nopacs_v1_monitor_proto_goTypes = []any{
 	(*RetentionDue)(nil),                 // 49: nopacs.v1.RetentionDue
 	(*QuarantineAging)(nil),              // 50: nopacs.v1.QuarantineAging
 	(*SenderAllowIdentifiedChanged)(nil), // 51: nopacs.v1.SenderAllowIdentifiedChanged
-	(*SessionMoved)(nil),                 // 52: nopacs.v1.SessionMoved
-	(*SubjectMerged)(nil),                // 53: nopacs.v1.SubjectMerged
-	(*SessionSettled)(nil),               // 54: nopacs.v1.SessionSettled
+	(*StudyMoved)(nil),                   // 52: nopacs.v1.StudyMoved
+	(*PatientMerged)(nil),                // 53: nopacs.v1.PatientMerged
+	(*StudySettled)(nil),                 // 54: nopacs.v1.StudySettled
 	(*QuotaChanged)(nil),                 // 55: nopacs.v1.QuotaChanged
 	(*CatalogRebuilt)(nil),               // 56: nopacs.v1.CatalogRebuilt
 	(*Event)(nil),                        // 57: nopacs.v1.Event
@@ -8635,7 +8635,7 @@ var file_nopacs_v1_monitor_proto_goTypes = []any{
 	(*WorklistStepRemoved)(nil),          // 68: nopacs.v1.WorklistStepRemoved
 	(*WorklistRefused)(nil),              // 69: nopacs.v1.WorklistRefused
 	(*MppsChanged)(nil),                  // 70: nopacs.v1.MppsChanged
-	(*SessionCompleted)(nil),             // 71: nopacs.v1.SessionCompleted
+	(*StudyCompleted)(nil),               // 71: nopacs.v1.StudyCompleted
 	(*WatchKeepAlive)(nil),               // 72: nopacs.v1.WatchKeepAlive
 	(*WatchRequest)(nil),                 // 73: nopacs.v1.WatchRequest
 	(*WatchResponse)(nil),                // 74: nopacs.v1.WatchResponse
@@ -8738,11 +8738,11 @@ var file_nopacs_v1_monitor_proto_depIdxs = []int32{
 	84,  // 60: nopacs.v1.RetentionClock.clock_step:type_name -> google.protobuf.Duration
 	82,  // 61: nopacs.v1.RetentionClock.last_pass_time:type_name -> google.protobuf.Timestamp
 	84,  // 62: nopacs.v1.QuarantineAging.oldest_age:type_name -> google.protobuf.Duration
-	101, // 63: nopacs.v1.SessionMoved.state:type_name -> nopacs.v1.CorrectionState
-	101, // 64: nopacs.v1.SubjectMerged.state:type_name -> nopacs.v1.CorrectionState
-	78,  // 65: nopacs.v1.SessionSettled.end:type_name -> nopacs.v1.ReceptionStep
-	95,  // 66: nopacs.v1.SessionSettled.counts:type_name -> nopacs.v1.ReceptionCounts
-	104, // 67: nopacs.v1.SessionSettled.summary:type_name -> nopacs.v1.IngestSummary
+	101, // 63: nopacs.v1.StudyMoved.state:type_name -> nopacs.v1.CorrectionState
+	101, // 64: nopacs.v1.PatientMerged.state:type_name -> nopacs.v1.CorrectionState
+	78,  // 65: nopacs.v1.StudySettled.end:type_name -> nopacs.v1.ReceptionStep
+	95,  // 66: nopacs.v1.StudySettled.counts:type_name -> nopacs.v1.ReceptionCounts
+	104, // 67: nopacs.v1.StudySettled.summary:type_name -> nopacs.v1.IngestSummary
 	105, // 68: nopacs.v1.QuotaChanged.state:type_name -> nopacs.v1.QuotaState
 	82,  // 69: nopacs.v1.Event.time:type_name -> google.protobuf.Timestamp
 	1,   // 70: nopacs.v1.Event.type:type_name -> nopacs.v1.EventType
@@ -8766,9 +8766,9 @@ var file_nopacs_v1_monitor_proto_depIdxs = []int32{
 	50,  // 88: nopacs.v1.Event.quarantine_aging:type_name -> nopacs.v1.QuarantineAging
 	51,  // 89: nopacs.v1.Event.sender_allow_identified:type_name -> nopacs.v1.SenderAllowIdentifiedChanged
 	55,  // 90: nopacs.v1.Event.quota:type_name -> nopacs.v1.QuotaChanged
-	52,  // 91: nopacs.v1.Event.session_moved:type_name -> nopacs.v1.SessionMoved
-	53,  // 92: nopacs.v1.Event.subject_merged:type_name -> nopacs.v1.SubjectMerged
-	54,  // 93: nopacs.v1.Event.session_settled:type_name -> nopacs.v1.SessionSettled
+	52,  // 91: nopacs.v1.Event.study_moved:type_name -> nopacs.v1.StudyMoved
+	53,  // 92: nopacs.v1.Event.patient_merged:type_name -> nopacs.v1.PatientMerged
+	54,  // 93: nopacs.v1.Event.study_settled:type_name -> nopacs.v1.StudySettled
 	62,  // 94: nopacs.v1.Event.webhook_health:type_name -> nopacs.v1.WebhookHealthChanged
 	63,  // 95: nopacs.v1.Event.qr_refused:type_name -> nopacs.v1.QrRefused
 	64,  // 96: nopacs.v1.Event.commitment_requested:type_name -> nopacs.v1.CommitmentRequested
@@ -8782,7 +8782,7 @@ var file_nopacs_v1_monitor_proto_depIdxs = []int32{
 	70,  // 104: nopacs.v1.Event.mpps_in_progress:type_name -> nopacs.v1.MppsChanged
 	70,  // 105: nopacs.v1.Event.mpps_completed:type_name -> nopacs.v1.MppsChanged
 	70,  // 106: nopacs.v1.Event.mpps_discontinued:type_name -> nopacs.v1.MppsChanged
-	71,  // 107: nopacs.v1.Event.session_completed:type_name -> nopacs.v1.SessionCompleted
+	71,  // 107: nopacs.v1.Event.study_completed:type_name -> nopacs.v1.StudyCompleted
 	49,  // 108: nopacs.v1.Event.retention_due:type_name -> nopacs.v1.RetentionDue
 	58,  // 109: nopacs.v1.Event.key_changed:type_name -> nopacs.v1.KeyChanged
 	59,  // 110: nopacs.v1.Event.grant_changed:type_name -> nopacs.v1.GrantChanged
@@ -8814,7 +8814,7 @@ var file_nopacs_v1_monitor_proto_depIdxs = []int32{
 	2,   // 136: nopacs.v1.WorklistRefused.operation:type_name -> nopacs.v1.WorklistOperation
 	3,   // 137: nopacs.v1.WorklistRefused.refusal:type_name -> nopacs.v1.WorklistRefusal
 	94,  // 138: nopacs.v1.MppsChanged.caller:type_name -> nopacs.v1.Caller
-	108, // 139: nopacs.v1.SessionCompleted.quarantined:type_name -> nopacs.v1.IngestQuarantine
+	108, // 139: nopacs.v1.StudyCompleted.quarantined:type_name -> nopacs.v1.IngestQuarantine
 	82,  // 140: nopacs.v1.WatchKeepAlive.time:type_name -> google.protobuf.Timestamp
 	75,  // 141: nopacs.v1.WatchKeepAlive.tenant_cursors:type_name -> nopacs.v1.WatchKeepAlive.TenantCursorsEntry
 	76,  // 142: nopacs.v1.WatchKeepAlive.tenant_event_histories:type_name -> nopacs.v1.WatchKeepAlive.TenantEventHistoriesEntry
@@ -8875,9 +8875,9 @@ func file_nopacs_v1_monitor_proto_init() {
 		(*Event_QuarantineAging)(nil),
 		(*Event_SenderAllowIdentified)(nil),
 		(*Event_Quota)(nil),
-		(*Event_SessionMoved)(nil),
-		(*Event_SubjectMerged)(nil),
-		(*Event_SessionSettled)(nil),
+		(*Event_StudyMoved)(nil),
+		(*Event_PatientMerged)(nil),
+		(*Event_StudySettled)(nil),
 		(*Event_WebhookHealth)(nil),
 		(*Event_QrRefused)(nil),
 		(*Event_CommitmentRequested)(nil),
@@ -8891,7 +8891,7 @@ func file_nopacs_v1_monitor_proto_init() {
 		(*Event_MppsInProgress)(nil),
 		(*Event_MppsCompleted)(nil),
 		(*Event_MppsDiscontinued)(nil),
-		(*Event_SessionCompleted)(nil),
+		(*Event_StudyCompleted)(nil),
 		(*Event_RetentionDue)(nil),
 		(*Event_KeyChanged)(nil),
 		(*Event_GrantChanged)(nil),

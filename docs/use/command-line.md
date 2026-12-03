@@ -43,27 +43,27 @@ This table says what each command is for. Every command and every flag, with its
 | `nopacs audit` | `list` (filters `--tenant`, `--key-id`, `--outcome done\|refused\|failed`, `--since`, `--until`); `verify [--tenant NAME] [--from SEQ] [--to SEQ] [--expect-seq N] [--expect-digest HEX]` (recomputes the hash chain and checks each signed checkpoint, calling again until the range is done; exits 1 with each problem listed when the log does not verify); `checkpoints [--tenant NAME]` (newest first, with each digest); `export [--tenant NAME] [--from SEQ] [--to SEQ] [--out FILE]` (JSON lines that `scripts/prove/audit_verify.py` checks with hashlib and openssl; with `--out` written to a new temporary beside `FILE`, mode 0600, and given the name `FILE` when whole, never replacing a file, one that appeared meanwhile included (exit 5), then a summary with the last digest to keep); `public-key [--version N [--installation ID]]` (the PEM of the key that checks the signatures, to keep outside the installation; `--json` lists every key; `--installation` names another installation's key, but this installation holds only its own keys, so another id is not found). See [Running NoPACs](../operate/running.md#check-that-the-audit-log-was-not-changed) |
 | `nopacs storage` | `create <tenant> <name> --type dir\|s3 ...`, `list`, `show`, `update`, `delete [--yes \| --dry-run]`, `test` |
 | `nopacs receiver` | `create <tenant> <name> [--type dimse\|stow\|import] ...` (an import receiver: `--root ROOT --layout plain\|pattern [--pattern RE --unit-depth N] [--map-file PATH --map-key-column C... --map-key-part P... --map-value-column C --map-gives PART]`, see [Importing a directory](importing.md)), `list`, `show`, `update`, `delete [--yes \| --dry-run]`; `--forward-to SENDER` (repeat for more) sends each reception on when it is archived; `--profile NAME@VERSION` de-identifies by that version, `--as-received` archives as received ([Running NoPACs](../operate/running.md)); `--qr-find --qr-move --qr-get --qr-caller TITLE@CIDR --qr-destination SENDER` (and `--no-qr` on set) set the receiver's Query/Retrieve block whole ([Query/Retrieve](query-retrieve.md)); `--commit-caller TITLE@CIDR --commit-destination SENDER --commit-wait 20s --commit-protected` (and `--no-commit` on set) set its storage commitment block whole ([Storage commitment](commitment.md)) |
-| `nopacs route` | `create <tenant> <receiver> FILE\|- [--activate] [--comment TEXT]` makes the receiver's next rule set version, `get`, `list`, `activate <tenant> <receiver> <version>` (0 for none), `export [--version N] [--to FILE]`, `explain (--file F --calling-aet AE \| --instance S/E/C[/UID]) [--show-values]`, `dry-run [--version N] [--sessions N]`, `hits [--version N]` ([Routing studies with rule sets](routing.md)) |
+| `nopacs route` | `create <tenant> <receiver> FILE\|- [--activate] [--comment TEXT]` makes the receiver's next rule set version, `get`, `list`, `activate <tenant> <receiver> <version>` (0 for none), `export [--version N] [--to FILE]`, `explain (--file F --calling-aet AE \| --instance PATIENT/STUDY/SERIES[/UID]) [--show-values]`, `dry-run [--version N] [--studies N]`, `hits [--version N]` ([Routing studies with rule sets](routing.md)) |
 | `nopacs profile` | `create <tenant> <name> (--document\|--from) FILE\|- [--expect-latest N]`, `get <tenant> <name>[@<version>]`, `list`, `bases` (every base a document may name, such as `annex-e/basic:2026d`, whether it is available and what it does; any key), `versions <tenant> <name>`, `export <tenant> <name>[@<version>] [--to FILE]`, `validate <tenant> --document FILE\|-`, `describe <tenant> (<name>[@<version>] \| --document FILE\|-) [--no-rules]` (what each class of element gets, in plain words, the method record a Conformance Statement needs: the PS3.16 CID 7050 codes and the (0012,0063) text; then every rule), `try <tenant> (--profile NAME[@VERSION] \| --document FILE\|-) [FILE\|DIR ...] [--record ID ...] [--changed-only] [--fail-on-held] [--show-values]` (no value shown without `--show-values`, which the server audits and refuses to a masked key; `--record`, here and in `explain`, is refused to a masked key too), `try --local --document FILE\|- FILE\|DIR ...` (the same trial in the command itself, with no server: a document or a version's export, keys made for the run, nothing sent), `explain <tenant> (--profile ... \| --document ...) (FILE \| --record ID)`, `diff <tenant> <name>[@<version>] <name>[@<version>]`, `lookup import <tenant> <table> FILE` (a CSV of value,code; all or nothing, conflicts answered by their count only; 10 an hour a key; admin), `lookup list <tenant>` (each table's count, no value). A document with a problem exits 2 with each problem listed; `try --fail-on-held` exits 5 when a file would be held. See [Running NoPACs](../operate/running.md) |
 | `nopacs sender` | `create <tenant> <name> --type dimse --host H --port N --called-aet T --calling-aet T`, or `--type stow --url URL --authentication none\|basic\|bearer\|header` with the credential from `--credential-file`, `--credential-stdin` or `--credential-env`; `list`, `show`, `update`, `delete [--yes \| --dry-run] [--cancel-jobs]`, `test` (exits 1 when the peer is not reached). See [Sending data on](sending.md) |
 | `nopacs worklist` | `create <tenant> --file STEP.json\|-` (a scheduled procedure step as DICOM JSON; prints its Study Instance UID), `update <tenant> <step> --file ...`, `cancel`, `list [--status S]` (no values), `show` (the step's values: operator, never a masked key). A DIMSE receiver answers the worklist and MPPS with `receiver update --wl-find --wl-mpps --wl-caller TITLE@CIDR=STATIONS` (and `--no-wl`). See [Worklist and MPPS](worklist.md) |
 | `nopacs webhook` | `create <tenant> <name> <url> [--type TYPE]...` (the secret alone on standard output, the one time it is shown), `list`, `show`, `update [--url URL] [--type TYPE]... [--all-types]`, `rotate [--overlap SPAN]` (the next secret, shown once), `pause`, `resume [--from-now]`, `skip [--yes \| --dry-run]` (past the one event the platform refuses), `test` (exits 1 when the platform does not answer 2xx), `deliveries <tenant> <name>` (the recent delivery attempts, newest first: the platform's answer or why none came, and how long each took; the newest 200 are kept), `delete [--yes \| --dry-run]`; every change refused to a masked key. See [Webhooks](webhooks.md) |
-| `nopacs job` | `create <tenant> --sender NAME (<subject>[/<session>[/<scan>]] \| --file LIST \| --from-search CONDITION [--level LEVEL]) [--wait]` (`--wait` follows the job as `watch` does, with its exit codes; `--file` and `--from-search` make one send job per target, all or none, at most `job.send-batch-max`), `show` (also `get`), `list` (filters `--state`, `--in-progress`, `--sender`, `--since`, `--until`), `watch` (follows the event feed until the job ends, across the streams the server ends; exits 0 only for done), `cancel`, `pause` and `resume` (a send job or a batch delete job; a batch delete's resume needs admin; resume is refused to a masked key), `retry` (a send job sends what was not sent; an import job walks again the units that failed, were canceled, lost a file or skipped one as unreadable, too large or in a directory too wide), `failures [--warnings]` (a DICOM status in hexadecimal, an HTTP status in decimal after `HTTP`); `import <tenant> <receiver> [<path>] [--map-file PATH \| --map-csv FILE] [--map-key-column C... --map-key-part P... --map-value-column C --map-gives PART] [--retention-start TIME] [--wait]` makes an import job (`--retention-start`, admin only, sets when retention counts from), `files <tenant> <id> [--kind KIND]... [--unit ID]` lists its files that did not reach the archive by path and why, `units <tenant> <id> [--state STATE]...` its units with their counts (both operator only, since they answer paths). See [Importing a directory](importing.md) |
-| `nopacs deid` | `check <tenant> [<subject>[/<session>[/<scan>]]] [--wait]` (verify archived instances against the profile version each records), `dry-run <tenant> (<profile>[@<version>] \| --own) [<target>] [--wait]` (what a version would archive and hold, and why); these two make a job of the kind deid that changes nothing, which `job show` (with its counts per rule and reason), `watch`, `failures`, `cancel` and `retry` work on. `code <tenant> (--patient-id VALUE\|- \| --attribute NAME --value VALUE\|-)` is the forward lookup, for a withdrawal of consent: the keyed hash of the value, the subject label each receiver gives it and whether the catalog holds it, and each lookup table's code; admin only, 60 a minute a key and 60 a minute a tenant (exit 7 past either), audited before the answer without the value; `-` reads the value from standard input |
+| `nopacs job` | `create <tenant> --sender NAME (<patient>[/<study>[/<series>]] \| --file LIST \| --from-search CONDITION [--level LEVEL]) [--wait]` (`--wait` follows the job as `watch` does, with its exit codes; `--file` and `--from-search` make one send job per target, all or none, at most `job.send-batch-max`), `show` (also `get`), `list` (filters `--state`, `--in-progress`, `--sender`, `--since`, `--until`), `watch` (follows the event feed until the job ends, across the streams the server ends; exits 0 only for done), `cancel`, `pause` and `resume` (a send job or a batch delete job; a batch delete's resume needs admin; resume is refused to a masked key), `retry` (a send job sends what was not sent; an import job walks again the units that failed, were canceled, lost a file or skipped one as unreadable, too large or in a directory too wide), `failures [--warnings]` (a DICOM status in hexadecimal, an HTTP status in decimal after `HTTP`); `import <tenant> <receiver> [<path>] [--map-file PATH \| --map-csv FILE] [--map-key-column C... --map-key-part P... --map-value-column C --map-gives PART] [--retention-start TIME] [--wait]` makes an import job (`--retention-start`, admin only, sets when retention counts from), `files <tenant> <id> [--kind KIND]... [--unit ID]` lists its files that did not reach the archive by path and why, `units <tenant> <id> [--state STATE]...` its units with their counts (both operator only, since they answer paths). See [Importing a directory](importing.md) |
+| `nopacs deid` | `check <tenant> [<patient>[/<study>[/<series>]]] [--wait]` (verify archived instances against the profile version each records), `dry-run <tenant> (<profile>[@<version>] \| --own) [<target>] [--wait]` (what a version would archive and hold, and why); these two make a job of the kind deid that changes nothing, which `job show` (with its counts per rule and reason), `watch`, `failures`, `cancel` and `retry` work on. `code <tenant> (--patient-id VALUE\|- \| --attribute NAME --value VALUE\|-)` is the forward lookup, for a withdrawal of consent: the keyed hash of the value, the patient label each receiver gives it and whether the catalog holds it, and each lookup table's code; admin only, 60 a minute a key and 60 a minute a tenant (exit 7 past either), audited before the answer without the value; `-` reads the value from standard input |
 | `nopacs watch` | `<tenant> [--type TYPE]... [--cursor CURSOR] [--count N]`: the tenant's events as they happen, following on when the server ends a stream, until interrupted or after N events |
 | `nopacs reception` | `list` (filters `--receiver`, `--step`, `--in-progress`, `--since`, `--until`, `--study-uid`), `show`, `retry [--wait]` (`--wait` follows the new reception until it is done, exit 0, or ends quarantined or failed, exit 1), `discard --reason TEXT` |
-| `nopacs subject` | `show <tenant> <subject>`: a subject with its sessions, instances, size and times |
-| `nopacs session` | `show <tenant> <subject>/<session>`: a session with its study, modalities, scans, instances, size, storage and receiver (the study's values withheld from a masked key); `ingest <tenant> <subject>/<session>`: every arrival of the session with its step, counts, the scans it archived into and the files it quarantined by reason; the same facts the `session_settled` event carries. See [Knowing a study has arrived](study-complete.md) |
+| `nopacs patient` | `show <tenant> <patient>`: a patient with its studies, instances, size and times |
+| `nopacs study` | `show <tenant> <patient>/<study>`: a study with its UID and date, modalities, series, instances, size, storage and receiver (the study's values withheld from a masked key); `ingest <tenant> <patient>/<study>`: every arrival of the study with its step, counts, the series it archived into and the files it quarantined by reason; the same facts the `study_settled` event carries. See [Knowing a study has arrived](study-complete.md) |
 | `nopacs quarantine` | `list` (filters `--state`, `--reason`, `--receiver`, `--reception`, `--sop-uid`, `--study-uid`, `--since`, `--until`), `show [--header [--show-values]]` (the header without values unless asked; refused to a masked key), `release [--storage NAME] [--profile NAME@VERSION]`, `reject --reason TEXT`; both take `--all` in place of an id, with the filters of `list` (`--state`, held by default; `--quarantine-reason`, `--from-receiver`, `--reception`, `--since`, `--until`, `--study-uid`, `--sop-uid`) and `--yes`: the files are listed, counted by reason, the tenant's name is typed (the confirmation words the chosen state: only held files are removed or released; a decision on a state that does not apply is refused file by file), the server decides the held files a thousand a call, a preview then its confirm (a release naming a storage or a profile version, or a state other than held, is one call a file), and a summary says how many were done, refused (and why) and failed; it stops on a server that does not answer or a tenant that was moved or fenced (exit 5 when a file was refused) |
-| `nopacs transfer` | `create <tenant> <subject>[/<session>] --to TENANT --reason TEXT [--move] [--via RECEIVER] [--preview] [--yes] [--wait]` (copies, or with `--move` moves, a subject or a session into another tenant through its receiver of type job, as a job of the source; shows the preview first, a move then asks for the source's name to be typed unless `--yes`; `--wait` follows the job as `job watch` does; refused to a masked key), `show <tenant> <id>`, `list <tenant>`. See [Copying and moving data between tenants](transferring.md) |
-| `nopacs correction` | `delete <tenant> <subject>[/<session>[/<scan>]] [--instance ID] --reason TEXT [--preview] [--yes]` (shows what the delete would remove first, then asks for the target to be typed again unless `--yes`; `--preview` stops after it), `delete-batch <tenant> (--file LIST \| --from-search QUERY) --reason TEXT [--preview] [--yes]` (many targets with one reason, made a job of kind delete_batch once the preview is confirmed; refused to a masked key), `batch-targets <tenant> <job>` (what became of each target of a batch), `relabel <tenant> <subject>[/<session>[/<scan>]] --to LABEL --reason TEXT [--wait]`, `replace <tenant> <quarantined-file-id> --reason TEXT`, `edit <tenant> <subject>[/<session>[/<scan>]] [--instance ID] (--set Tag=Value \| --remove Tag)... --reason TEXT [--preview] [--show-values]` (shows the preview first, values hidden unless `--show-values`, then edits with its token; refused to a masked key), `move <tenant> <subject>/<session> --to SUBJECT --reason TEXT [--preview] [--rewrite-identity]` and `merge <tenant> <subject> --into SUBJECT --reason TEXT [--preview] [--rewrite-identity]` (show the preview first, then move with its token; refused to a masked key), `list <tenant> [--kind KIND] [--state STATE]`, `show <tenant> <id>` (with what each storage did with each purged object, and the values a delete holds), `undo <tenant> <id> --reason TEXT`, `purge <tenant> <id> [--wait] [--yes]`, `allow <tenant> <id> (--subject LABEL \| --study UID \| --series UID \| --instance UID) --reason TEXT`. See [Correcting archived data](correcting.md) |
+| `nopacs transfer` | `create <tenant> <patient>[/<study>] --to TENANT --reason TEXT [--move] [--via RECEIVER] [--preview] [--yes] [--wait]` (copies, or with `--move` moves, a patient or a study into another tenant through its receiver of type job, as a job of the source; shows the preview first, a move then asks for the source's name to be typed unless `--yes`; `--wait` follows the job as `job watch` does; refused to a masked key), `show <tenant> <id>`, `list <tenant>`. See [Copying and moving data between tenants](transferring.md) |
+| `nopacs correction` | `delete <tenant> <patient>[/<study>[/<series>]] [--instance ID] --reason TEXT [--preview] [--yes]` (shows what the delete would remove first, then asks for the target to be typed again unless `--yes`; `--preview` stops after it), `delete-batch <tenant> (--file LIST \| --from-search QUERY) --reason TEXT [--preview] [--yes]` (many targets with one reason, made a job of kind delete_batch once the preview is confirmed; refused to a masked key), `batch-targets <tenant> <job>` (what became of each target of a batch), `relabel <tenant> <patient>[/<study>[/<series>]] --to LABEL --reason TEXT [--wait]`, `replace <tenant> <quarantined-file-id> --reason TEXT`, `edit <tenant> <patient>[/<study>[/<series>]] [--instance ID] (--set Tag=Value \| --remove Tag)... --reason TEXT [--preview] [--show-values]` (shows the preview first, values hidden unless `--show-values`, then edits with its token; refused to a masked key), `move <tenant> <patient>/<study> --to PATIENT --reason TEXT [--preview] [--rewrite-identity]` and `merge <tenant> <patient> --into PATIENT --reason TEXT [--preview] [--rewrite-identity]` (show the preview first, then move with its token; refused to a masked key), `list <tenant> [--kind KIND] [--state STATE]`, `show <tenant> <id>` (with what each storage did with each purged object, and the values a delete holds), `undo <tenant> <id> --reason TEXT`, `purge <tenant> <id> [--wait] [--yes]`, `allow <tenant> <id> (--patient LABEL \| --study UID \| --series UID \| --instance UID) --reason TEXT`. See [Correcting archived data](correcting.md) |
 | `nopacs backup` | `create --out FILE` (admin on the installation): a backup of the running installation over the API, encrypted by the server, written beside `FILE` and named when whole and its SHA-256 is the summary's, never replacing a file (exit 5); one backup or export at a time (exit 7 for another); `--json` prints the summary |
 | `nopacs-server backup` | `create --out FILE [--master-env VAR]`, `verify FILE [--key-file PATH]`, `restore FILE [--key-file PATH] [--master-env VAR] [--scratch-schema NAME] [--take-over]`: commands of `nopacs-server` that take `--data-dir`; create and restore need the server stopped. `nopacs tenant export <name> --out FILE --key-out FILE` (admin, `nopacs`), `nopacs-server tenant import FILE --transfer-key FILE [--db-env VAR] [--master-env VAR] [--scratch-schema NAME] [--take-over]` (on the server's machine, server stopped) and `nopacs tenant reclaim <name>` (local operator only, `nopacs`) move a tenant. See [Backup, restore and moving a tenant](../operate/backup.md) |
-| `nopacs catalog` | `subjects <tenant>`, `sessions <tenant> [<subject>]`, `scans <tenant> [<subject> [<session>]]`, with filters and `--order` |
-| `nopacs search` | `<tenant> [<condition>] [--level scan\|session\|subject] [--count] [--facet FIELD] [--limit N \| --all]`: the scans, sessions or subjects whose files hold the values a condition names, counted and faceted on request; a key that may not see original values is never shown a row archived as received; `attributes <tenant>` lists the fields a search can name with their kind, an example and what each holds. See [Searching a tenant](searching.md) |
-| `nopacs scan show` | `<tenant> <subject>/<session>/<scan> [--metadata] [--instance ID]`: a scan, and the DICOM header of every instance, or of the one `--instance` names, as JSON |
-| `nopacs download` | `<tenant> [<subject>[/<session>[/<scan>]]...] --to DIR [--refs-file FILE] [--modality M] [--description-prefix P] [--receiver R] [--archived-since T] [--archived-until T] [--parallel N] [--limit-rate RATE] [--selection FILE] [--layout plain\|bagit] [--progress auto\|text\|json\|none] [--quiet]`: a chosen set, several files at a time, checked as they arrive. See [Downloading a set](#downloading-a-set) |
-| `nopacs link` | `<tenant> <subject>/<session>/<scan> [--instance ID] [--lifetime 10m]`: download links, URLs that fetch each file without a key for a few minutes, checked as the key's at every fetch (needs `--server` and a key). See [Download links](links.md) |
+| `nopacs catalog` | `patients <tenant>`, `studies <tenant> [<patient>]`, `series <tenant> [<patient> [<study>]]`, with filters and `--order` |
+| `nopacs search` | `<tenant> [<condition>] [--level series\|study\|patient] [--count] [--facet FIELD] [--limit N \| --all]`: the series, studies or patients whose files hold the values a condition names, counted and faceted on request; a key that may not see original values is never shown a row archived as received; `attributes <tenant>` lists the fields a search can name with their kind, an example and what each holds. See [Searching a tenant](searching.md) |
+| `nopacs series show` | `<tenant> <patient>/<study>/<series> [--metadata] [--instance ID]`: a series, and the DICOM header of every instance, or of the one `--instance` names, as JSON |
+| `nopacs download` | `<tenant> [<patient>[/<study>[/<series>]]...] --to DIR [--refs-file FILE] [--modality M] [--description-prefix P] [--receiver R] [--archived-since T] [--archived-until T] [--parallel N] [--limit-rate RATE] [--selection FILE] [--layout plain\|bagit] [--progress auto\|text\|json\|none] [--quiet]`: a chosen set, several files at a time, checked as they arrive. See [Downloading a set](#downloading-a-set) |
+| `nopacs link` | `<tenant> <patient>/<study>/<series> [--instance ID] [--lifetime 10m]`: download links, URLs that fetch each file without a key for a few minutes, checked as the key's at every fetch (needs `--server` and a key). See [Download links](links.md) |
 | `nopacs dataset` | `check <tenant> <manifest>`: reads a bag's `manifest-sha256.txt` (or the bag's directory) that `download --layout bagit` wrote and asks the tenant, a thousand files a call, what became of each file: present (the same bytes are served; a relabel since is said), changed (a replace made other bytes current) or missing (deleted, or never held); exits 1 when any file is not present. The files on disk are not read: a BagIt tool checks them against the manifest |
 
 A command that removes, revokes or skips something for good (`tenant`,
@@ -92,11 +92,11 @@ nopacs job finding <tenant> <id>
   differences from the catalog in use and drops the shadow. `--from-storage NAME`, a
   compare only (a replace that names one is exit 2, a storage the tenant lacks exit 5),
   builds the shadow from that one storage alone, as if the tenant had no other, and
-  compares it with the catalog's scans on that storage, or, for a replica, on its
+  compares it with the catalog's series on that storage, or, for a replica, on its
   primary: an empty tally shows the storage alone could stand for the catalog, the
   check before a switch. `replace` (admin role, needs `--yes`; on a terminal the
   tenant's name is typed again) makes the shadow the catalog in use. Until the job
-  ends, receivers refuse new data, corrections and purges are refused, and scans the
+  ends, receivers refuse new data, corrections and purges are refused, and series the
   build leaves out are removed from the catalog in use (their files stay on the
   storage). Run a compare first. `--scratch-schema` is for Postgres only.
 - **`job findings`** and **`job finding`** list and show what scrubs found (reader
@@ -136,7 +136,7 @@ DONE, OK, NOT OK, REMAINING and CREATED.
   that works only with a TLS client certificate is used with `--tls-client-cert`
   and `--tls-client-key` (or `NOPACS_TLS_CLIENT_CERT` and `NOPACS_TLS_CLIENT_KEY`).
 - **Output.** A table, or with `--json` one document that starts with
-  `"schemaVersion": 1` ([internal/cli/output](../../internal/cli/output/doc.go)).
+  `"schemaVersion": 2` ([internal/cli/output](../../internal/cli/output/doc.go)).
   Times are shown in the local zone with their offset; there is no color when
   `NO_COLOR` is set or the output is not a terminal.
 - **Errors** are one line on standard error with the server's message and its
@@ -145,7 +145,7 @@ DONE, OK, NOT OK, REMAINING and CREATED.
   storage that holds files, a port not allotted, an etag another change made
   stale), 6 a position that can no longer
   be answered (an event cursor too old), 7 a bound of the server reached. With
-  `--json` the line is one JSON object, `{"schemaVersion":1,"error":{...}}`, with
+  `--json` the line is one JSON object, `{"schemaVersion":2,"error":{...}}`, with
   the message, the exit code, the API code, the `reason` to branch on (`HELD`,
   `NOT_ONLINE`, `NOT_FOUND`, ...), its `metadata`, `retryAfterSeconds` and the
   request id ([reasons and retry delays](../api/errors.md#how-the-command-line-shows-them)).
@@ -173,26 +173,26 @@ DONE, OK, NOT OK, REMAINING and CREATED.
   answers, and the server names them when it refuses one: newest first by
   default; a label prefix with `--order label`, a study date range with
   `--order study-date`, a description prefix with `--order series-description`.
-  `catalog scans` of a subject named alone lists by label.
-- **Downloads** are laid out `<dir>/<subject>/<session>/<scan>/<instance>.dcm`,
+  `catalog series` of a patient named alone lists by label.
+- **Downloads** are laid out `<dir>/<patient>/<study>/<series>/<instance>.dcm`,
   each written as `.part` and renamed only once its SHA-256 matches the one the
   server announced. Run again, a download skips what is complete and resumes a
   `.part` by range ([internal/cli/download](../../internal/cli/download/doc.go)).
-  A set of many scans is described under [Downloading a set](#downloading-a-set).
+  A set of many series is described under [Downloading a set](#downloading-a-set).
 
 ## Downloading a set
 
-`nopacs download` fetches a chosen set, not only one subject. The set is any
+`nopacs download` fetches a chosen set, not only one patient. The set is any
 mix of these, and a file two of them name is fetched once:
 
-- References after the tenant: a subject, `subject/session` or
-  `subject/session/scan`.
+- References after the tenant: a patient, `patient/study` or
+  `patient/study/series`.
 - `--refs-file FILE` (`-` for standard input): one reference a line; blank lines
   and lines starting with `#` are ignored; a line that is not a reference
   stops the command, naming its number. This is the one form every way of
   choosing a set ends in, so another way of choosing (a search) will produce
   the same list.
-- The scans a filter of `catalog scans` selects, over the whole tenant:
+- The series a filter of `catalog series` selects, over the whole tenant:
   `--modality`, `--description-prefix`, `--receiver`, `--archived-since`,
   `--archived-until`. A filter and references together are refused (exit 2); a
   filter that matches nothing exits 4.
@@ -201,7 +201,7 @@ mix of these, and a file two of them name is fetched once:
 The command lists what each reference holds (announcements only, no file
 bytes), skips the files already whole, and fetches the rest with
 `--parallel N` streams (default 4, at most 16), each stream a run of
-consecutive files of one scan, so one large scan is spread over several. A set
+consecutive files of one series, so one large series is spread over several. A set
 is what the archive held when the listing ran; run the command again for what
 was archived since.
 
@@ -233,7 +233,7 @@ left at that rate. `--progress text` shows it anywhere, `--progress none` or
 `--quiet` never. `--progress json` writes one JSON document per line to
 standard error, at most one a second and one at each change of phase; the
 result stays on standard output, as `--json` writes it (`--json` alone writes
-nothing to standard error). A line has `schemaVersion` (1) and `event`:
+nothing to standard error). A line has `schemaVersion` (2) and `event`:
 
 | `event` | Fields |
 |---|---|
@@ -242,12 +242,12 @@ nothing to standard error). A line has `schemaVersion` (1) and `event`:
 | `failed` | `message`: a file was removed because it did not match what the server announced |
 
 A field may be added in a later version; none is renamed or removed within
-`schemaVersion` 1. The result document of `--json` gains `total`, `seconds`,
+`schemaVersion` 2. The result document of `--json` gains `total`, `seconds`,
 and, when given, `selection` and `layout`.
 
 **BagIt.** `--layout bagit` makes `--to` a bag of
 [RFC 8493](https://www.rfc-editor.org/rfc/rfc8493): the files under `data/`
-(`data/<subject>/<session>/<scan>/<instance>.dcm`), `bagit.txt`,
+(`data/<patient>/<study>/<series>/<instance>.dcm`), `bagit.txt`,
 `bag-info.txt` (`Bagging-Date`, `Payload-Oxum`, `Bag-Software-Agent`,
 `External-Description`), `manifest-sha256.txt` (the SHA-256 the server
 announced and the command checked, a line each) and
@@ -308,14 +308,14 @@ secret, and a file with a field this program does not know is refused.
     a default tenant they act on the tenant instead; `--tenant ""` says the
     installation.
   - Where the tenant is the first argument (`storage list <tenant>`, `job show
-    <tenant> <id>`, `tenant show <name>`, `catalog subjects <tenant>`) it is filled
+    <tenant> <id>`, `tenant show <name>`, `catalog patients <tenant>`) it is filled
     when the arguments given are not a whole set and become one with the tenant
     put in front: `nopacs storage show main` is `storage show <default> main`.
     When the arguments given are already a whole set they are read as they
     always were, so a command with an optional argument after the tenant
-    (`catalog sessions <tenant> [<subject>]`, `search <tenant> [<condition>]`)
+    (`catalog studies <tenant> [<patient>]`, `search <tenant> [<condition>]`)
     reads its one argument as the tenant, and needs the tenant named to take no
-    subject or condition. Giving the tenant is always right.
+    patient or condition. Giving the tenant is always right.
   - A command that removes something or changes archived data never takes the
     default: `remove`, `delete`, `delete-batch`, `purge`, `cancel`, `discard`,
     `reject`, `detach`, `rebuild`, `dispose`, `switch`, `edit`, `move`, `merge`,
@@ -378,17 +378,17 @@ each tenant's grants, settings and audit log, its status that follows its events
 and its storages, receivers, senders with their health and a test of the peer,
 jobs with a progress bar that follows the events, a job's failures, with cancel
 and retry, receptions and quarantine, where a held file is released or
-rejected, replicas with their repair and switch, retention rules with the sessions
+rejected, replicas with their repair and switch, retention rules with the studies
 due and a disposal, holds, corrections with their previews, scrub findings, profiles
-and a receiver's routes, and the audit seal's verification), the subjects,
-sessions and scans of a tenant with a scan's headers and a download of what is
+and a receiver's routes, and the audit seal's verification), the patients,
+studies and series of a tenant with a series' headers and a download of what is
 shown, keys, settings and the audit log. The screens that change the archive
 follow the commands of the same names and show a preview before anything is
-changed: editing the headers of a subject, session, scan or instance (values hidden
-unless asked for, which is audited), moving a session and merging a subject (with
+changed: editing the headers of a patient, study, series or instance (values hidden
+unless asked for, which is audited), moving a study and merging a patient (with
 the state of the identity rewrite, a refusal included), a batch delete from rows
 marked in the catalog or from a catalog filter, with each target's outcome and the
-job's pause, resume and cancel, a transfer of a subject or a session into another
+job's pause, resume and cancel, a transfer of a patient or a study into another
 tenant, copy or move, with its steps, a receiver's rule set versions (view,
 make the next from a JSON file, activate, force an activation with a reason, run
 none, explain a file or an archived instance, dry run, hit counts), a tenant's
@@ -420,11 +420,11 @@ exits 2.
 - **Reading a screen.** The program opens on a home screen: the server and its
   version (with a warning when it differs from the program's), who is connected and
   what that caller may do, what the installation holds (for each tenant the
-  subjects, sessions, scans and instances, how many receivers are up, and how many
+  patients, studies, series and instances, how many receivers are up, and how many
   quarantined files wait for a decision, read with the caller's own grants), and the
   menu. The first line of every screen is the path to it (`NoPACs › Tenants › lab1 ›
   catalog › sub-… › ses-…`) with the server at the right; the line above the keys
-  is the `nopacs` command that does the same (`$ nopacs catalog sessions lab1
+  is the `nopacs` command that does the same (`$ nopacs catalog studies lab1
   sub-…`), so the screens teach the command line; and the last line lists the keys
   that fit the width, the most useful first, ending in `? more` when others do not
   fit (`?` lists them all). Counts are written with thousands separators, sizes in
@@ -475,12 +475,12 @@ exits 2.
   one under the cursor, `u` removes the tenant's own value, `a` shows the plain
   list. Storages and the tenant's own screen show space as a bar of used against
   capacity or quota, with the numbers beside it.
-- **Exploring the archive.** On a tenant, `c` opens the catalog: subjects, then
-  with enter a subject's sessions, a session's scans and a scan's instances, esc
-  going back one level. Each level has the columns a person needs (scans in series
+- **Exploring the archive.** On a tenant, `c` opens the catalog: patients, then
+  with enter a patient's studies, a study's series and a series' instances, esc
+  going back one level. Each level has the columns a person needs (series in series
   order, instances in instance number order with the name of their SOP class) and
   says under the table what the selected row holds and where it came from; `i` on a
-  scan shows its record and checksum, enter on an instance its header, `d`
+  series shows its record and checksum, enter on an instance its header, `d`
   downloads what the row stands for.
 - **Searching.** On a tenant, `m` opens a guided search. The attributes it can
   search on are listed with what each means and an example; enter adds a condition
@@ -492,9 +492,9 @@ exits 2.
   as how far off ("in 12 days", "expired 3 days ago") and when it was last used;
   and the roles each key holds (the server sends them with the list, `nopacs key list`
   shows them too); `x` gives a key more time as it is (30 days, 90 days or a year, by
-  `nopacs key extend`: its secret does not change); `s` on the subject and session
+  `nopacs key extend`: its secret does not change); `s` on the patient and study
   lists steps through the orders the server answers (newest first, by name, and for
-  sessions by study date); the instance level shows each file's size;
+  studies by study date); the instance level shows each file's size;
   `n` makes a key (expiry chosen from 30, 90 or 365 days, never, or a date; 90 is
   the default), which is shown once; `w` renews a key, making a successor with the
   same holder and roles while the old key works on for an overlap you choose; `r`
@@ -503,7 +503,7 @@ exits 2.
   transfers; on a job, `f` its failures, `c` cancels it and `r` retries it, and on
   a batch delete job `t` lists its targets, `p` pauses it and `u` resumes it. On
   a catalog row of an admin, `e` edits headers, `x` marks the row for a batch delete,
-  `b` starts the batch, `o` moves a session, `g` merges a subject and `t` transfers
+  `b` starts the batch, `o` moves a study, `g` merges a patient and `t` transfers
   it; on a receiver, `v` opens its rule set versions. On a tenant, `m` opens its
   search, `u` its coverage report and `z` its pixel templates; on the profiles, `t`
   tries one over a file, `x` explains it, `d` compares two versions and `u` re-runs
@@ -519,7 +519,7 @@ exits 2.
   deleting, relabeling, replacing, editing, moving, merging, transferring,
   recalling and undoing and purging data (each shows its preview first; a batch
   delete asks for the tenant's name), detaching a replica, repairing a primary, removing a rule,
-  releasing a hold and disposing of sessions. A switch is confirmed by typing the
+  releasing a hold and disposing of studies. A switch is confirmed by typing the
   first characters of the token its preview showed, or the primary's name.
 - **Terminal.** It fits 80 by 24 and redraws on resize; there is no color when
   `NO_COLOR` is set, with `TERM=dumb`, or on Windows. The terminal is restored

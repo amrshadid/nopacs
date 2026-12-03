@@ -134,7 +134,7 @@ func (f *webhookFixture) noWebhookSecretInLogs(t *testing.T, secrets ...string) 
 func testCreateWebhook(t *testing.T) {
 	f := newWebhookFixture(t)
 	f.downTenant("down")
-	ok := createWebhook("lab1", "platform", "https://hooks.lab.example/in?token=abc", v1.EventType_EVENT_TYPE_SESSION_SETTLED)
+	ok := createWebhook("lab1", "platform", "https://hooks.lab.example/in?token=abc", v1.EventType_EVENT_TYPE_STUDY_SETTLED)
 	f.run(t, []tcase{
 		{name: "no key", as: nobody, call: ok, code: connect.CodeUnauthenticated},
 		{name: "no grant", as: f.noGrant, call: ok, code: connect.CodePermissionDenied},
@@ -158,7 +158,7 @@ func testCreateWebhook(t *testing.T) {
 		{name: "a tenant not ready", as: local, call: createWebhook("down", "platform", "https://hooks.lab.example/"), code: connect.CodeUnavailable, audit: inMasterRerouted("down")},
 		{name: "made", as: f.lab1Admin, call: ok,
 			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: "platform", tenant: "lab1",
-				details: map[string]string{"url": tenant.WebhookAuditURL("https://hooks.lab.example/in?token=abc"), "event_types": "session_settled"}},
+				details: map[string]string{"url": tenant.WebhookAuditURL("https://hooks.lab.example/in?token=abc"), "event_types": "study_settled"}},
 			check: func(t *testing.T, o outcome) {
 				r := o.res.(*v1.CreateWebhookResponse)
 				w := r.GetWebhook()

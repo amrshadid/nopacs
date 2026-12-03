@@ -57,13 +57,13 @@ func driveHTTP(t *testing.T, s *site, w *world, known map[string]method, rec *re
 	T := "/tenants/" + w.tenant
 	for _, k := range callers {
 		a := newAPI(s.listen, k.secret, k.name, rec)
-		for _, x := range []scanRef{w.deid, w.raw} {
-			a.get("http/download", T+"/instances/"+x.subject+"/"+x.session+"/"+x.scan+"/"+x.instanceID)
-			a.get("http/download-range", T+"/instances/"+x.subject+"/"+x.session+"/"+x.scan+"/"+x.instanceID+"?x=1")
+		for _, x := range []seriesRef{w.deid, w.raw} {
+			a.get("http/download", T+"/instances/"+x.patient+"/"+x.study+"/"+x.series+"/"+x.instanceID)
+			a.get("http/download-range", T+"/instances/"+x.patient+"/"+x.study+"/"+x.series+"/"+x.instanceID+"?x=1")
 			a.get("http/dicomweb-series-search", T+"/dicom-web/series?SeriesInstanceUID="+x.seriesUID)
 			a.get("http/dicomweb-instance-metadata", T+"/dicom-web/instances?SOPInstanceUID="+x.sopUID)
 		}
-		a.get("http/download", T+"/instances/sub-nosuch/ses-nosuch/scan-nosuch/i-nosuch")
+		a.get("http/download", T+"/instances/pat-nosuch/stu-nosuch/ser-nosuch/i-nosuch")
 		for _, p := range []string{"/studies", "/series", "/instances", "/studies?PatientName=*", "/studies?PatientID=*", "/studies/1.2.3/metadata",
 			"/studies/1.2.3/series/1.2.4/instances/1.2.5", "/studies/1.2.3/series/1.2.4/instances/1.2.5/frames/1", "/nothing", "/studies?limit=zzz"} {
 			a.get("http/dicomweb"+p, T+"/dicom-web"+p)
@@ -76,12 +76,12 @@ func driveHTTP(t *testing.T, s *site, w *world, known map[string]method, rec *re
 		// Requests the server cannot read: bad JSON, a field the contract
 		// does not have, a wrong type, a wrong content type, a method that
 		// does not exist, a GET of a method.
-		get := known["GetScan"]
-		for _, body := range []string{"{bad json", `{"tenant":123}`, `{"tenant":"lab1","noSuchField":"x"}`, `{"tenant":"` + w.tenant + `","subjectLabel":"` + strings.Repeat("a", 5000) + `"}`, ""} {
+		get := known["GetSeries"]
+		for _, body := range []string{"{bad json", `{"tenant":123}`, `{"tenant":"lab1","noSuchField":"x"}`, `{"tenant":"` + w.tenant + `","patientLabel":"` + strings.Repeat("a", 5000) + `"}`, ""} {
 			a.unary(context.Background(), "http/bad-request", get, body, false)
 		}
 		for _, p := range []struct{ label, path, ctype string }{
-			{"http/no-such-method", "/nopacs.v1.ScanService/GetScan", "application/json"},
+			{"http/no-such-method", "/nopacs.v1.SeriesService/GetSeries", "application/json"},
 			{"http/wrong-content-type", get.procedure, "text/plain"},
 			{"http/no-such-service", "/nopacs.v1.Nothing/Nothing", "application/json"},
 		} {

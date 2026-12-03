@@ -35,9 +35,9 @@ type Config struct {
 	// Store is the tenant's database, each write fenced as the caller's
 	// background work fences it.
 	Store Store
-	// Storages opens the storages the scans' metadata is read from.
+	// Storages opens the storages the series' metadata is read from.
 	Storages func(ctx context.Context) (Storages, error)
-	// Page is how many scans one write holds, 1 to tenant.MaxDeidCoveragePage;
+	// Page is how many series one write holds, 1 to tenant.MaxDeidCoveragePage;
 	// zero is DefaultPage.
 	Page int
 	// Now is the clock the job's times come from.
@@ -46,8 +46,8 @@ type Config struct {
 	Log *slog.Logger
 }
 
-// DefaultPage is the scans one write holds when Config.Page is zero: a page
-// is one transaction, and the elements of its scans together.
+// DefaultPage is the series one write holds when Config.Page is zero: a page
+// is one transaction, and the elements of its series together.
 const DefaultPage = 100
 
 // Runner runs coverage jobs.
@@ -55,8 +55,8 @@ type Runner struct {
 	cfg Config
 	// seams is what a test reads of a pass.
 	seams struct {
-		// largestScan is the most distinct elements one scan held in memory.
-		largestScan int
+		// largestSeries is the most distinct elements one series held in memory.
+		largestSeries int
 	}
 }
 
@@ -81,12 +81,12 @@ func New(cfg Config) (*Runner, error) {
 type Result struct {
 	// Ended says the job has ended, by this pass or before it.
 	Ended bool
-	// Written counts the scans this pass counted or skipped.
+	// Written counts the series this pass counted or skipped.
 	Written int
 }
 
 // Run takes the job as far as it goes: page after page from the place it
-// stands at, until the last scan, then its end. It returns when ctx ends or
+// stands at, until the last series, then its end. It returns when ctx ends or
 // on the first error, the job left where the last page put it.
 func (r *Runner) Run(ctx context.Context, jobID string) (Result, error) {
 	var res Result
@@ -108,11 +108,11 @@ func (r *Runner) Run(ctx context.Context, jobID string) (Result, error) {
 		if err := ctx.Err(); err != nil {
 			return res, err
 		}
-		scans, err := r.cfg.Store.DeidCoverageScans(ctx, after, r.cfg.Page)
+		seriesList, err := r.cfg.Store.DeidCoverageSeries(ctx, after, r.cfg.Page)
 		if err != nil {
 			return res, err
 		}
-		if len(scans) == 0 {
+		if len(seriesList) == 0 {
 			ended, err := r.cfg.Store.EndDeidCoverage(ctx, jobID, r.cfg.Now())
 			if err != nil {
 				return res, err
@@ -121,15 +121,15 @@ func (r *Runner) Run(ctx context.Context, jobID string) (Result, error) {
 			return res, nil
 		}
 		page := newPage()
-		rows := make([]tenant.DeidCoverageScanRow, len(scans))
-		for i, s := range scans {
+		rows := make([]tenant.DeidCoverageSeriesRow, len(seriesList))
+		for i, s := range seriesList {
 			row, err := r.read(ctx, sts, s, page)
 			if err != nil {
 				return res, err
 			}
 			rows[i] = row
 		}
-		got, err := r.cfg.Store.ApplyDeidCoverage(ctx, tenant.DeidCoverageApply{JobID: jobID, After: after, Scans: rows, Elements: page.list(), Now: r.cfg.Now()})
+		got, err := r.cfg.Store.ApplyDeidCoverage(ctx, tenant.DeidCoverageApply{JobID: jobID, After: after, Series: rows, Elements: page.list(), Now: r.cfg.Now()})
 		if err != nil {
 			if fault.KindOf(err) == fault.Precondition {
 				// The job ended (canceled) or another runner wrote the page:
@@ -147,7 +147,7 @@ func (r *Runner) Run(ctx context.Context, jobID string) (Result, error) {
 	}
 }
 
-// page is the elements of the scans of one write added up.
+// page is the elements of the series of one write added up.
 type page struct {
 	elements map[tenant.CoverageKey]*tenant.CoverageElement
 }
@@ -156,7 +156,7 @@ type page struct {
 func newPage() *page { return &page{elements: map[tenant.CoverageKey]*tenant.CoverageElement{}} }
 
 // list returns the page's elements in order of tag, creator, withheld and
-// VR, so the same scans write the same page.
+// VR, so the same series write the same page.
 func (p *page) list() []tenant.CoverageElement {
 	keys := slices.SortedFunc(maps.Keys(p.elements), func(a, b tenant.CoverageKey) int {
 		switch {
@@ -198,14 +198,14 @@ func cmpBool(a, b bool) int {
 	return 1
 }
 
-// read counts the unnamed elements of every line of the scan's metadata file
-// into the page, and returns the scan's row. A scan whose metadata is missing
+// read counts the unnamed elements of every line of the series' metadata file
+// into the page, and returns the series' row. A series whose metadata is missing
 // or not in its form is skipped, and counts nothing: what was read of it
-// before the fault is dropped, so a scan is counted whole or not at all. A
+// before the fault is dropped, so a series is counted whole or not at all. A
 // storage that does not answer, or a metadata file that cannot be read, is an
 // error: the pass stops and the next goes on from the same place.
-func (r *Runner) read(ctx context.Context, sts Storages, s tenant.DeidCoverageScan, p *page) (tenant.DeidCoverageScanRow, error) {
-	skipped := tenant.DeidCoverageScanRow{ID: s.ID, Skipped: true}
+func (r *Runner) read(ctx context.Context, sts Storages, s tenant.DeidCoverageSeries, p *page) (tenant.DeidCoverageSeriesRow, error) {
+	skipped := tenant.DeidCoverageSeriesRow{ID: s.ID, Skipped: true}
 	key, err := layout.MetadataKey(s.Path)
 	if err != nil {
 		return skipped, nil
@@ -222,7 +222,7 @@ func (r *Runner) read(ctx context.Context, sts Storages, s tenant.DeidCoverageSc
 		return skipped, err
 	}
 	defer func() { _ = rc.Close() }()
-	row := tenant.DeidCoverageScanRow{ID: s.ID}
+	row := tenant.DeidCoverageSeriesRow{ID: s.ID}
 	local := map[tenant.CoverageKey]*tenant.CoverageElement{}
 	// fresh counts the elements of local the page does not hold yet.
 	fresh := 0
@@ -254,9 +254,9 @@ func (r *Runner) read(ctx context.Context, sts Storages, s tenant.DeidCoverageSc
 			k := tenant.CoverageKey{Tag: u.Tag, Creator: u.Creator, Withheld: u.Withheld, VR: u.VR}
 			e := local[k]
 			if e == nil {
-				// A scan's elements are held in memory until it is read
+				// A series' elements are held in memory until it is read
 				// whole, so they are bounded as a report is: what the page
-				// holds already, and the new elements of this scan, are at
+				// holds already, and the new elements of this series, are at
 				// most MaxCoverageElements. Occurrences past it are counted
 				// as not listed, as the page's are.
 				if _, held := p.elements[k]; !held {
@@ -273,8 +273,8 @@ func (r *Runner) read(ctx context.Context, sts Storages, s tenant.DeidCoverageSc
 			e.Occurrences += int64(u.Count)
 		}
 	}
-	r.seams.largestScan = max(r.seams.largestScan, len(local))
-	// The scan is read whole: its elements join the page's. A page holds at
+	r.seams.largestSeries = max(r.seams.largestSeries, len(local))
+	// The series is read whole: its elements join the page's. A page holds at
 	// most the bound of distinct elements; the occurrences of one past it are
 	// counted as not listed, never dropped without a trace.
 	for k, e := range local {

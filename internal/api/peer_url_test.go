@@ -55,7 +55,7 @@ func noTextIn(t *testing.T, en master.AuditEntry, text string) {
 func TestWebhookURLDigestIsKeyed(t *testing.T) {
 	f := newWebhookFixture(t)
 	const first, second = "https://hooks.lab.example/hook?token=123456", "https://hooks.lab.example/hook?token=654321"
-	made := createWebhook("lab1", "platform", first, v1.EventType_EVENT_TYPE_SESSION_SETTLED)(f.as(f.lab1Admin))
+	made := createWebhook("lab1", "platform", first, v1.EventType_EVENT_TYPE_STUDY_SETTLED)(f.as(f.lab1Admin))
 	if made.err != nil {
 		t.Fatal(made.err)
 	}

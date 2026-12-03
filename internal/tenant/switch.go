@@ -20,7 +20,7 @@ import (
 // comes to name the replica's place, and the replica's name the primary's
 // former place, still a replica of the primary: so no catalog row changes.
 // SwapStorages does it in one transaction, which also refuses it unless
-// every scan of the primary is in step on the replica at the catalog's
+// every series of the primary is in step on the replica at the catalog's
 // manifest digest, no finding holds on the replica and no correction's
 // record is owed to it (a precondition failure whose message is
 // RefusalRecordsOwed: the drain writes the records owed, and refuses the
@@ -33,7 +33,7 @@ import (
 // what belongs to the place (its owner record's generation, its open scrub
 // findings, the marks those findings set on instances, which are lifted,
 // since reads now go to the place the switch's checks read whole); raises
-// both names' switch generation; records every scan of the primary in step
+// both names' switch generation; records every series of the primary in step
 // on the replica's new place, which held the primary's bytes until the
 // pause, but those its moved findings name, which are damaged there; and
 // writes the switch's event and audit entry.
@@ -47,7 +47,7 @@ import (
 type Switching interface {
 	// SwitchFacts reads what a switch of primary to replica depends on in
 	// the tenant's database, for SwitchBlockers and for the confirm token:
-	// both storages as stored, the scans of the primary not in step on the
+	// both storages as stored, the series of the primary not in step on the
 	// replica, the findings holding on the replica, whether a correction of
 	// the primary is prepared, whether a rebuild is queued or running, the
 	// switch running if any, the receivers that pause, and when the
@@ -163,9 +163,9 @@ type StorageSwitch struct {
 	Accepted, Swapped, Ended time.Time
 	// Refusal is why it was refused, empty otherwise.
 	Refusal string
-	// ScansDrained, AssociationsRefused and Pause are its swap's counts.
-	ScansDrained, AssociationsRefused int64
-	Pause                             time.Duration
+	// SeriesDrained, AssociationsRefused and Pause are its swap's counts.
+	SeriesDrained, AssociationsRefused int64
+	Pause                              time.Duration
 }
 
 // SwitchStart is what BeginSwitch records.
@@ -219,10 +219,10 @@ func (s SwitchStart) Validate() error {
 type SwitchSwap struct {
 	// ID names the switch.
 	ID string
-	// ScansDrained, AssociationsRefused and Pause are the counts the
+	// SeriesDrained, AssociationsRefused and Pause are the counts the
 	// caller kept while the writes paused.
-	ScansDrained, AssociationsRefused int64
-	Pause                             time.Duration
+	SeriesDrained, AssociationsRefused int64
+	Pause                              time.Duration
 	// PrimarySecret and ReplicaSecret are the sealed secret access keys
 	// the two names hold after the swap when the place each comes to name
 	// is an S3 bucket: the replica's secret sealed again for the primary's
@@ -242,7 +242,7 @@ func (s SwitchSwap) Validate() error {
 	if err := master.ValidateID("switch id", s.ID); err != nil {
 		return err
 	}
-	if s.ScansDrained < 0 || s.AssociationsRefused < 0 || s.Pause < 0 {
+	if s.SeriesDrained < 0 || s.AssociationsRefused < 0 || s.Pause < 0 {
 		return invalid("a switch's counts are not negative")
 	}
 	if len(s.PrimarySecret) > MaxSealedSecretLength || len(s.ReplicaSecret) > MaxSealedSecretLength {
@@ -269,21 +269,21 @@ func ValidateRefusal(refusal string) error {
 type SwitchFacts struct {
 	// Primary and Replica are the storages as stored.
 	Primary, Replica Storage
-	// ScansNotInStep counts the primary's scans not in step on the replica
+	// SeriesNotInStep counts the primary's series not in step on the replica
 	// at the catalog's manifest digest.
-	ScansNotInStep int64
+	SeriesNotInStep int64
 	// ReplicaFindings counts the scrub findings holding on the replica.
 	ReplicaFindings int64
 	// RecordsOwed counts the correction records owed to the replica
-	// (Corrections.OweRecord). Like a scan not in step, it does not stop a
+	// (Corrections.OweRecord). Like a series not in step, it does not stop a
 	// switch being accepted, since the drain writes them, but it refuses
 	// the swap (RefusalRecordsOwed): the replica's place, which becomes the
 	// primary's, would not hold every correction's record.
 	RecordsOwed int64
-	// CorrectionPrepared says a correction with a scan on the primary is
+	// CorrectionPrepared says a correction with a series on the primary is
 	// prepared.
 	CorrectionPrepared bool
-	// PurgeUnfinished says a correction with a scan on either storage is
+	// PurgeUnfinished says a correction with a series on either storage is
 	// purging with an object not settled: its removals are recorded by
 	// storage name, which a swap would point at the other place.
 	PurgeUnfinished bool
@@ -313,9 +313,9 @@ const (
 	BlockerPurgeUnfinished    = "a purge on the storage is unfinished"
 )
 
-// BlockerNotInStep returns the blocker of n scans not in step.
+// BlockerNotInStep returns the blocker of n series not in step.
 func BlockerNotInStep(n int64) string {
-	return "replica not in step: " + strconv.FormatInt(n, 10) + " scans"
+	return "replica not in step: " + strconv.FormatInt(n, 10) + " series"
 }
 
 // SwitchBlockers returns, in a fixed order, what in f stands in the way of
@@ -330,8 +330,8 @@ func SwitchBlockers(f SwitchFacts) []string {
 	if f.Replica.Tier.Archive() {
 		out = append(out, BlockerArchive)
 	}
-	if f.ScansNotInStep > 0 {
-		out = append(out, BlockerNotInStep(f.ScansNotInStep))
+	if f.SeriesNotInStep > 0 {
+		out = append(out, BlockerNotInStep(f.SeriesNotInStep))
 	}
 	if f.ReplicaFindings > 0 {
 		out = append(out, BlockerFinding)
@@ -357,7 +357,7 @@ func SwitchBlockers(f SwitchFacts) []string {
 // which the swap checks again after the drain.
 func CheckSwitch(f SwitchFacts) error {
 	for _, b := range SwitchBlockers(f) {
-		if b == BlockerNotInStep(f.ScansNotInStep) || b == BlockerFinding {
+		if b == BlockerNotInStep(f.SeriesNotInStep) || b == BlockerFinding {
 			continue
 		}
 		return Precondition(b)
@@ -373,8 +373,8 @@ type StorageSwitched struct {
 	// Replica is the replica's name, on the former primary's place once
 	// made.
 	Replica string `json:"replica"`
-	// ScansDrained counts the scans the drain copied before the swap.
-	ScansDrained int64 `json:"scans_drained"`
+	// SeriesDrained counts the series the drain copied before the swap.
+	SeriesDrained int64 `json:"series_drained"`
 	// AssociationsRefused counts the associations refused during the pause.
 	AssociationsRefused int64 `json:"associations_refused"`
 	// PauseMicros is how long the receivers refused new data, in
@@ -398,7 +398,7 @@ func (p *StorageSwitched) validate() error {
 	if err := ValidateName("storage", p.Replica); err != nil {
 		return err
 	}
-	if p.ScansDrained < 0 || p.AssociationsRefused < 0 || p.PauseMicros < 0 || p.SwitchGeneration < 0 {
+	if p.SeriesDrained < 0 || p.AssociationsRefused < 0 || p.PauseMicros < 0 || p.SwitchGeneration < 0 {
 		return invalid("a switch's counts are not negative")
 	}
 	if p.Refused != (p.Refusal != "") {
@@ -413,7 +413,7 @@ func (p *StorageSwitched) validate() error {
 // SwitchEvent returns the event of switch s ending, at the time given, with
 // the primary's generation after.
 func SwitchEvent(s StorageSwitch, generation int64, at time.Time) (EventRecord, error) {
-	return NewEvent(&StorageSwitched{Primary: s.Primary, Replica: s.Replica, ScansDrained: s.ScansDrained,
+	return NewEvent(&StorageSwitched{Primary: s.Primary, Replica: s.Replica, SeriesDrained: s.SeriesDrained,
 		AssociationsRefused: s.AssociationsRefused, PauseMicros: s.Pause.Microseconds(), Refused: s.State == SwitchRefused,
 		Refusal: s.Refusal, SwitchGeneration: generation}, at)
 }

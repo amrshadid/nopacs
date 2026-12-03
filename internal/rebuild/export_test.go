@@ -8,13 +8,13 @@ func withRenew(c Config, d time.Duration) Config {
 	return c
 }
 
-// withAfterScan returns c calling fn after each scan's last write.
-func withAfterScan(c Config, fn func(key string)) Config {
-	c.seams.afterScan = fn
+// withAfterSeries returns c calling fn after each series' last write.
+func withAfterSeries(c Config, fn func(key string)) Config {
+	c.seams.afterSeries = fn
 	return c
 }
 
-// withBatch returns c writing at most n instances of a scan at a time.
+// withBatch returns c writing at most n instances of a series at a time.
 func withBatch(c Config, n int) Config {
 	c.seams.batch = n
 	return c

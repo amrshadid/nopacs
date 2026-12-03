@@ -29,12 +29,12 @@ func (k Sending) FinishPurge(ctx context.Context, f tenant.PurgeFinish) (tenant.
 		if c.State != corr.StatePurging {
 			return tenant.Precondition("the correction is " + string(c.State) + ", not purging")
 		}
-		// The end sets the manifest's checksum a scan's catalog row holds,
+		// The end sets the manifest's checksum a series' catalog row holds,
 		// which a shadow built meanwhile would overwrite with the one it read.
 		if err := k.checkNoRebuild(ctx, tx); err != nil {
 			return err
 		}
-		// The end gives the scan its rewritten manifest's checksum; a repair
+		// The end gives the series its rewritten manifest's checksum; a repair
 		// putting the old manifest back meanwhile would leave the storage
 		// holding other bytes than the catalog names.
 		if err := k.checkCorrectionNotHeld(ctx, tx, c.ID, f.Now); err != nil {
@@ -93,12 +93,12 @@ func (k Sending) FinishPurge(ctx context.Context, f tenant.PurgeFinish) (tenant.
 
 // dropDeleted drops a purged delete's hidden rows for good, keeping each
 // instance's revision and checksum, and the damage marks of its instances;
-// an instance delete's scan takes the SHA-256 of its manifest written
+// an instance delete's series takes the SHA-256 of its manifest written
 // without it, while the catalog still holds the one it was made from. Each
 // statement is one over the delete's own rows, whatever their number, and
 // touches no row another correction or the catalog owns: a revision
 // another correction recorded is left as it is, and a mark of a UID the
-// catalog holds again stays. An instance delete's scan is queued again for
+// catalog holds again stays. An instance delete's series is queued again for
 // its storage's replicas at now: they hold the manifest the purge replaces,
 // or none put while it ran.
 func (k Sending) dropDeleted(ctx context.Context, tx SendingTx, c tenant.Correction, manifest, before tenant.SHA256, now time.Time) error {
@@ -108,8 +108,8 @@ func (k Sending) dropDeleted(ctx context.Context, tx SendingTx, c tenant.Correct
 	if _, err := tx.Exec(ctx, `INSERT INTO instance_revisions (sop_instance_uid, revision, sha256, size, storage, storage_key,
 		correction_id, fate, purged)
 		SELECT h.sop_instance_uid, 1, coalesce(h.archived_sha256, h.sha256), h.size,
-			coalesce((SELECT storage FROM hidden_scans WHERE correction_id = h.correction_id AND id = h.scan_id),
-				(SELECT storage FROM scans WHERE id = h.scan_id), ''), '', h.correction_id, 'deleted', ?
+			coalesce((SELECT storage FROM hidden_series WHERE correction_id = h.correction_id AND id = h.series_id),
+				(SELECT storage FROM series WHERE id = h.series_id), ''), '', h.correction_id, 'deleted', ?
 		FROM hidden_instances AS h WHERE h.correction_id = ? AND h.storage_key = ''
 		ON CONFLICT (sop_instance_uid, revision) DO UPDATE SET purged = excluded.purged
 		WHERE instance_revisions.correction_id = excluded.correction_id`, k.D.Bool(true), c.ID); err != nil {
@@ -122,8 +122,8 @@ func (k Sending) dropDeleted(ctx context.Context, tx SendingTx, c tenant.Correct
 	}
 	var rows []row
 	err := tx.Query(ctx, `SELECT h.sop_instance_uid, h.storage_key, coalesce(h.archived_sha256, h.sha256), h.size,
-		coalesce((SELECT storage FROM hidden_scans WHERE correction_id = h.correction_id AND id = h.scan_id),
-			(SELECT storage FROM scans WHERE id = h.scan_id), '')
+		coalesce((SELECT storage FROM hidden_series WHERE correction_id = h.correction_id AND id = h.series_id),
+			(SELECT storage FROM series WHERE id = h.series_id), '')
 		FROM hidden_instances AS h WHERE h.correction_id = ? AND h.storage_key <> '' ORDER BY h.sop_instance_uid`, []any{c.ID},
 		func(r Row) error {
 			var x row
@@ -148,7 +148,7 @@ func (k Sending) dropDeleted(ctx context.Context, tx SendingTx, c tenant.Correct
 		return err
 	}
 	if c.Level == corr.LevelInstance && !manifest.IsZero() {
-		q, args := `UPDATE scans SET manifest_sha256 = ? WHERE id = (SELECT scan_id FROM hidden_instances WHERE correction_id = ?)`,
+		q, args := `UPDATE series SET manifest_sha256 = ? WHERE id = (SELECT series_id FROM hidden_instances WHERE correction_id = ?)`,
 			[]any{manifest[:], c.ID}
 		if !before.IsZero() {
 			q, args = q+` AND (manifest_sha256 = ? OR manifest_sha256 IS NULL)`, append(args, before[:])
@@ -161,7 +161,7 @@ func (k Sending) dropDeleted(ctx context.Context, tx SendingTx, c tenant.Correct
 		// Queued whether or not the manifest was set here: a copy made
 		// while the purge ran put no manifest and left the row waiting
 		// for this end, and an arrival committed meanwhile already gave
-		// the scan a manifest written without the instance.
+		// the series a manifest written without the instance.
 		if err := k.queueRewritten(ctx, tx, c.ID, now); err != nil {
 			return err
 		}
@@ -169,13 +169,13 @@ func (k Sending) dropDeleted(ctx context.Context, tx SendingTx, c tenant.Correct
 	return dropHidden(ctx, tx, c.ID)
 }
 
-// queueRewritten queues the scan of an instance delete's hidden instance,
+// queueRewritten queues the series of an instance delete's hidden instance,
 // whose manifest the delete's purge rewrote, for each replica of its
 // storage, so no replica is taken as in step at the manifest it replaced.
 func (k Sending) queueRewritten(ctx context.Context, tx SendingTx, correction string, now time.Time) error {
-	var storage, series string
-	found, err := tx.QueryRow(ctx, `SELECT storage, series_uid FROM scans WHERE id = (SELECT scan_id FROM hidden_instances
-		WHERE correction_id = ? LIMIT 1)`, []any{correction}, &storage, &series)
+	var storage, seriesUID string
+	found, err := tx.QueryRow(ctx, `SELECT storage, series_uid FROM series WHERE id = (SELECT series_id FROM hidden_instances
+		WHERE correction_id = ? LIMIT 1)`, []any{correction}, &storage, &seriesUID)
 	if err != nil || !found {
 		return err
 	}
@@ -184,7 +184,7 @@ func (k Sending) queueRewritten(ctx context.Context, tx SendingTx, correction st
 		return err
 	}
 	for _, r := range replicas {
-		if err := k.queueScan(ctx, tx, r, series, now); err != nil {
+		if err := k.queueSeries(ctx, tx, r, seriesUID, now); err != nil {
 			return err
 		}
 	}

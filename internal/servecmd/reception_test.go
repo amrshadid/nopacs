@@ -81,7 +81,7 @@ type receptionCase struct {
 // and the reception followed by ListReceptions to done. The tenant's
 // naming key names the labels (hashed, so no UID of the study is in a
 // path), the storage is opened by the same rules as the handlers', every
-// instance is on the storage listed by its scan's manifest with the
+// instance is on the storage listed by its series' manifest with the
 // checksum of its bytes, and nothing is left in the incoming area. It runs
 // on SQLite with a directory storage, and also on Postgres and on S3 when
 // their addresses are set.
@@ -227,7 +227,7 @@ func archiveThroughServe(t *testing.T, scu string, c receptionCase, n int) {
 	var list struct {
 		Receptions []struct {
 			Step         string `json:"step"`
-			SubjectLabel string `json:"subjectLabel"`
+			PatientLabel string `json:"patientLabel"`
 			Counts       struct {
 				FilesArchived string `json:"filesArchived"`
 			} `json:"counts"`
@@ -243,8 +243,8 @@ func archiveThroughServe(t *testing.T, scu string, c receptionCase, n int) {
 		return len(list.Receptions) == 1 && list.Receptions[0].Step == "RECEPTION_STEP_DONE"
 	})
 	r := list.Receptions[0]
-	if r.Counts.FilesArchived != strconv.Itoa(len(ctStudy)) || !strings.HasPrefix(r.SubjectLabel, "sub-") || len(r.SubjectLabel) != 4+16 {
-		t.Fatalf("reception %+v, want %d archived under a hashed subject label", r, len(ctStudy))
+	if r.Counts.FilesArchived != strconv.Itoa(len(ctStudy)) || !strings.HasPrefix(r.PatientLabel, "pat-") || len(r.PatientLabel) != 4+16 {
+		t.Fatalf("reception %+v, want %d archived under a hashed patient label", r, len(ctStudy))
 	}
 
 	// A removal is acted on at once too: the API answers a removed
@@ -310,10 +310,10 @@ func checkStored(t *testing.T, store blob.Store, want int) {
 	data := map[string]bool{}
 	for _, k := range keys("data/") {
 		data[k] = true
-		// data/<subject>/<session>/<scan>/<SOP Instance UID>.dcm, each label
+		// data/<patient>/<study>/<series>/<SOP Instance UID>.dcm, each label
 		// the default rule's: a prefix and 16 characters of a keyed hash.
 		parts := strings.Split(k, "/")
-		if len(parts) != 5 || !hashed(parts[1], "sub-") || !hashed(parts[2], "ses-") || !hashed(parts[3], "scan-") {
+		if len(parts) != 5 || !hashed(parts[1], "pat-") || !hashed(parts[2], "stu-") || !hashed(parts[3], "ser-") {
 			t.Errorf("a key's labels are not the default rule's hashed labels: %s", k)
 		}
 	}

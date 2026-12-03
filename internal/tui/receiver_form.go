@@ -253,7 +253,7 @@ func newCreateReceiverForm(c *ctx, tenant, name string, kind receiverKind, set c
 		fields = append(fields,
 			choiceOr(lblRoot, set.importRoots, 0, "the name of a root allotted to the tenant"),
 			formField{label: lblLayout, choices: layoutChoices},
-			formField{label: lblPattern, hint: "pattern only: a regular expression with named parts, such as ^(?P<session>[^/]+)/.+$"},
+			formField{label: lblPattern, hint: "pattern only: a regular expression with named parts, such as ^(?P<study>[^/]+)/.+$"},
 			formField{label: lblDepth, hint: "pattern only: how many folders from the root make a unit, 1 to 16"})
 	}
 	f := formScreen{

@@ -37,9 +37,9 @@ func routedArchive(t *testing.T, f *placeFixture) *archive {
 }
 
 // TestDryRunMatchesLiveRouting guards a dry run: over the receiver's
-// latest sessions, the version that routed them gives what live routing
+// latest studies, the version that routed them gives what live routing
 // did (the same archive rule and forward rules, from one metadata file per
-// scan and the session's AE titles), a version that routes otherwise is
+// series and the study's AE titles), a version that routes otherwise is
 // counted as changed, and the hits count what each rule routed.
 func TestDryRunMatchesLiveRouting(t *testing.T) {
 	f := newPlaceFixture(t)
@@ -47,22 +47,22 @@ func TestDryRunMatchesLiveRouting(t *testing.T) {
 	dry := func(version int32) *v1.DryRunRoutesResponse {
 		t.Helper()
 		return mustCall[*v1.DryRunRoutesResponse](t, "dry run", call(f.as(f.lab1Operator).routes.DryRunRoutes,
-			&v1.DryRunRoutesRequest{Tenant: "lab1", Receiver: "scanner1", Version: version, Sessions: 10}))
+			&v1.DryRunRoutesRequest{Tenant: "lab1", Receiver: "scanner1", Version: version, Studies: 10}))
 	}
 	same := dry(1)
-	if same.GetSame() != 1 || len(same.GetSessions()) != 1 {
-		t.Fatalf("the version that routed the session: %v", same)
+	if same.GetSame() != 1 || len(same.GetStudies()) != 1 {
+		t.Fatalf("the version that routed the study: %v", same)
 	}
-	s := same.GetSessions()[0]
+	s := same.GetStudies()[0]
 	if s.GetRecordedArchiveRule() != "ct" || s.GetArchiveRule() != "ct" || len(s.GetForwardRules()) != 1 || s.GetForwardRules()[0] != "smart" ||
 		len(s.GetRecordedForwardRules()) != 1 || s.GetRecordedVersion() != 1 {
-		t.Errorf("the session: %v", s)
+		t.Errorf("the study: %v", s)
 	}
 	mustCall[*v1.CreateRuleSetResponse](t, "version 2", createRuleSet("scanner1", &v1.RuleSet{
 		ArchiveRules: []*v1.ArchiveRule{{Name: "mr", Storage: "main", When: `Modality == "MR"`}},
 	}, false)(f.as(local)))
 	changed := dry(2)
-	if changed.GetChanged() != 1 || changed.GetSessions()[0].GetArchiveRule() != "" {
+	if changed.GetChanged() != 1 || changed.GetStudies()[0].GetArchiveRule() != "" {
 		t.Errorf("a version that routes otherwise: %v", changed)
 	}
 	f.run(t, []tcase{{name: "a reader dry-runs", as: f.lab1Reader, call: func(c clients) outcome {
@@ -83,7 +83,7 @@ func TestDryRunMatchesLiveRouting(t *testing.T) {
 // request, each rule's result and the comparison that decided it, with its
 // tag, VR and whether the file holds it, and no value unless show_values,
 // which the audit entry records; over an archived instance, the series
-// filter's result too, its AE titles the session's.
+// filter's result too, its AE titles the study's.
 func TestExplainRoute(t *testing.T) {
 	f := newPlaceFixture(t)
 	a := routedArchive(t, f)
@@ -118,23 +118,23 @@ func TestExplainRoute(t *testing.T) {
 			return call(c.routes.ExplainRoute, &v1.ExplainRouteRequest{Tenant: "lab1", Receiver: "scanner1"})
 		}, code: connect.CodeInvalidArgument},
 	})
-	var smartScan string
-	for _, p := range a.scans(t) {
+	var smartSeries string
+	for _, p := range a.seriesList(t) {
 		if len(a.held(t, p)) == 5 {
-			smartScan = p.Scan
+			smartSeries = p.Series
 			in := &v1.ExplainRouteRequest{Source: &v1.ExplainRouteRequest_Instance{Instance: &v1.RouteInstance{
-				SubjectLabel: p.Subject, SessionLabel: p.Session, ScanLabel: p.Scan}}}
+				PatientLabel: p.Patient, StudyLabel: p.Study, SeriesLabel: p.Series}}}
 			res := explain(false, in)
 			if res.GetDecision().GetArchiveRule() != "ct" || len(res.GetDecision().GetForwardRules()) != 1 {
-				t.Errorf("the SmartScore scan's instance: %v", res.GetDecision())
+				t.Errorf("the SmartScore series' instance: %v", res.GetDecision())
 			}
-			series := res.GetRules()[len(res.GetRules())-1]
-			if series.GetPhase() != v1.RulePhase_RULE_PHASE_SERIES || series.GetTruth() != v1.RouteTruth_ROUTE_TRUTH_TRUE {
-				t.Errorf("the series filter over it: %v", series)
+			seriesUID := res.GetRules()[len(res.GetRules())-1]
+			if seriesUID.GetPhase() != v1.RulePhase_RULE_PHASE_SERIES || seriesUID.GetTruth() != v1.RouteTruth_ROUTE_TRUTH_TRUE {
+				t.Errorf("the series filter over it: %v", seriesUID)
 			}
 		}
 	}
-	if smartScan == "" {
-		t.Fatal("no scan of 5 instances")
+	if smartSeries == "" {
+		t.Fatal("no series of 5 instances")
 	}
 }

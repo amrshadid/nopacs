@@ -13,17 +13,17 @@ import (
 	"github.com/amrshadid/nopacs/internal/version"
 )
 
-// sidecarMeta is what the scan's sidecar says beyond each file's header:
+// sidecarMeta is what the series' sidecar says beyond each file's header:
 // what a catalog made again from the storage needs and the tenant's
 // database alone holds. The same reading of the clock, at, is the time the
-// scan's commit gives every row it makes (tenant.ScanCommit.At), so a
-// line's held_at and the scan's created and updated times are the
+// series' commit gives every row it makes (tenant.SeriesCommit.At), so a
+// line's held_at and the series' created and updated times are the
 // database's own.
 type sidecarMeta struct {
-	// scan is the scan's header as the catalog will hold the scan and its
-	// session once the commit is made, but for its values, which the first
+	// series is the series' header as the catalog will hold the series and its
+	// study once the commit is made, but for its values, which the first
 	// file written gives (withValues).
-	scan sidecar.ScanHeader
+	series sidecar.SeriesHeader
 	// reception is the id of the reception that archives the files.
 	reception string
 	// at is when the commit holds them.
@@ -35,74 +35,74 @@ type sidecarMeta struct {
 	version string
 }
 
-// scanCatalog is what the catalog holds, read under the scan's lock, of the
-// scan at a path and of its session: the one source of the sidecar's
+// seriesCatalog is what the catalog holds, read under the series' lock, of the
+// series at a path and of its study: the one source of the sidecar's
 // header, since only what was committed is there. A header an earlier
 // attempt wrote to the storage and never committed says nothing.
-type scanCatalog struct {
-	// scan is the catalog's scan at the path, when hasScan.
-	scan    tenant.CatalogScan
-	hasScan bool
-	// session is the catalog's session at the path, when hasSession; route
+type seriesCatalog struct {
+	// series is the catalog's series at the path, when hasSeries.
+	series    tenant.CatalogSeries
+	hasSeries bool
+	// study is the catalog's study at the path, when hasStudy; route
 	// is its routing.
-	session    tenant.CatalogSession
-	hasSession bool
-	route      tenant.ReceptionRoute
-	// subjectID is the id of the subject at the path when the catalog holds
-	// it: its session's, or, for a session not yet made, the subject's own,
+	study    tenant.CatalogStudy
+	hasStudy bool
+	route    tenant.ReceptionRoute
+	// patientID is the id of the patient at the path when the catalog holds
+	// it: its study's, or, for a study not yet made, the patient's own,
 	// read only then.
-	subjectID string
+	patientID string
 }
 
-// ids returns the stable ids the scan's metadata names and its commit
+// ids returns the stable ids the series' metadata names and its commit
 // gives: those of the rows the catalog holds at the path, and new ones for
 // the rows the commit will make. A commit that meets a row another made
 // meanwhile is refused (tenant.ErrCatalogIDsMoved), and the catalog is read
 // again, so the metadata never names an id the catalog does not keep.
-func (c scanCatalog) ids() tenant.CatalogIDs {
+func (c seriesCatalog) ids() tenant.CatalogIDs {
 	var ids tenant.CatalogIDs
-	ids.Subject = c.subjectID
-	if c.hasSession {
-		ids.Session = c.session.ID
+	ids.Patient = c.patientID
+	if c.hasStudy {
+		ids.Study = c.study.ID
 	}
-	if c.hasScan {
-		ids.Scan = c.scan.ID
+	if c.hasSeries {
+		ids.Series = c.series.ID
 	}
 	return ids.Fill()
 }
 
-// catalogAt reads what the catalog holds at path: the scan (one read) and
-// its session (one read). known is the study's session as the archive step
-// read it before its first scan; its routing is taken when it is the
-// session at path, so the catalog's routing is read again only for a
-// session made since by another reception of the study.
-func (p *Pipeline) catalogAt(ctx context.Context, path label.Path, seriesUID string, known *tenant.SessionLabels) (scanCatalog, error) {
-	var c scanCatalog
-	sc, err := p.store.CatalogScan(ctx, path)
+// catalogAt reads what the catalog holds at path: the series (one read) and
+// its study (one read). known is the Study Instance UID's study as the archive step
+// read it before its first series; its routing is taken when it is the
+// study at path, so the catalog's routing is read again only for a
+// study made since by another reception of the study.
+func (p *Pipeline) catalogAt(ctx context.Context, path label.Path, seriesUID string, known *tenant.StudyLabels) (seriesCatalog, error) {
+	var c seriesCatalog
+	sc, err := p.store.CatalogSeries(ctx, path)
 	switch {
 	case fault.KindOf(err) == fault.NotFound:
 	case err != nil:
 		return c, err
 	default:
-		c.scan, c.hasScan = sc, true
+		c.series, c.hasSeries = sc, true
 	}
-	se, err := p.store.CatalogSession(ctx, path.Subject, path.Session)
+	se, err := p.store.CatalogStudy(ctx, path.Patient, path.Study)
 	switch {
 	case fault.KindOf(err) == fault.NotFound:
-		sub, err := p.store.CatalogSubject(ctx, path.Subject)
+		sub, err := p.store.CatalogPatient(ctx, path.Patient)
 		switch {
 		case fault.KindOf(err) == fault.NotFound:
 		case err != nil:
 			return c, err
 		default:
-			c.subjectID = sub.ID
+			c.patientID = sub.ID
 		}
 		return c, nil
 	case err != nil:
 		return c, err
 	}
-	c.session, c.hasSession, c.subjectID = se, true, se.SubjectID
-	if known != nil && known.SubjectLabel == path.Subject && known.SessionLabel == path.Session {
+	c.study, c.hasStudy, c.patientID = se, true, se.PatientID
+	if known != nil && known.PatientLabel == path.Patient && known.StudyLabel == path.Study {
 		c.route = known.Route
 		return c, nil
 	}
@@ -110,39 +110,39 @@ func (p *Pipeline) catalogAt(ctx context.Context, path label.Path, seriesUID str
 	if err != nil {
 		return c, err
 	}
-	if labels.Session != nil {
-		c.route = labels.Session.Route
+	if labels.Study != nil {
+		c.route = labels.Study.Route
 	}
 	return c, nil
 }
 
 // clash returns the details of a label conflict when the labels at the path
-// are another study's session or another series' scan, nil otherwise. The
+// are another Study Instance UID's study or another Series Instance UID's series, nil otherwise. The
 // commit would refuse the same files for the same reason; found before any
-// put, they are held without a byte written under another scan's keys, and
+// put, they are held without a byte written under another series' keys, and
 // its sidecar and manifest are left as they are.
-func (c scanCatalog) clash(studyUID, seriesUID string) map[string]string {
+func (c seriesCatalog) clash(studyUID, seriesUID string) map[string]string {
 	switch {
-	case c.hasSession && c.session.StudyUID != studyUID:
-		return map[string]string{"label": "session", "fault": tenant.FaultHeldByAnotherSession}
-	case c.hasScan && c.scan.SeriesUID != seriesUID:
-		return map[string]string{"label": "scan", "fault": tenant.FaultHeldByAnotherScan}
+	case c.hasStudy && c.study.StudyUID != studyUID:
+		return map[string]string{"label": "study", "fault": tenant.FaultHeldByAnotherStudy}
+	case c.hasSeries && c.series.SeriesUID != seriesUID:
+		return map[string]string{"label": "series", "fault": tenant.FaultHeldByAnotherSeries}
 	}
 	return nil
 }
 
-// sidecarMetaFor returns what a scan's sidecar says for the reception r
+// sidecarMetaFor returns what a series' sidecar says for the reception r
 // archiving series seriesUID at the time at, given what the catalog holds
-// at the scan's path (c). The header is the catalog's once the commit is
-// made: a scan the catalog holds keeps its created time and receiver, and
-// its updated time moves to at (the commit takes the later); a scan it does
-// not hold is created at at by r's receiver. A session the catalog holds
+// at the series' path (c). The header is the catalog's once the commit is
+// made: a series the catalog holds keeps its created time and receiver, and
+// its updated time moves to at (the commit takes the later); a series it does
+// not hold is created at at by r's receiver. A study the catalog holds
 // keeps its receiver and routing; a new one takes r's. ids are the ids the
-// commit gives (scanCatalog.ids).
-func (p *Pipeline) sidecarMetaFor(ctx context.Context, r tenant.Reception, c scanCatalog, seriesUID string, at time.Time,
+// commit gives (seriesCatalog.ids).
+func (p *Pipeline) sidecarMetaFor(ctx context.Context, r tenant.Reception, c seriesCatalog, seriesUID string, at time.Time,
 	ids tenant.CatalogIDs) sidecarMeta {
 	m := sidecarMeta{
-		scan: sidecar.ScanHeader{StudyUID: r.StudyUID, SeriesUID: seriesUID, IDs: sidecar.IDsOf(ids), SessionReceiver: r.Receiver,
+		series: sidecar.SeriesHeader{StudyUID: r.StudyUID, SeriesUID: seriesUID, IDs: sidecar.IDsOf(ids), StudyReceiver: r.Receiver,
 			Receiver: r.Receiver, Route: sidecar.RouteOf(r.Route), Created: at, Updated: at},
 		reception: r.ID,
 		at:        at,
@@ -156,15 +156,15 @@ func (p *Pipeline) sidecarMetaFor(ctx context.Context, r tenant.Reception, c sca
 			m.form = sidecar.FormPart10
 		}
 	}
-	if c.hasSession {
-		m.scan.SessionReceiver, m.scan.Route = c.session.Receiver, sidecar.RouteOf(c.route)
+	if c.hasStudy {
+		m.series.StudyReceiver, m.series.Route = c.study.Receiver, sidecar.RouteOf(c.route)
 	}
-	if c.hasScan {
-		m.scan.Receiver = c.scan.Receiver
-		m.scan.Created = c.scan.Created.UTC()
-		m.scan.Updated = laterOf(at, c.scan.Updated.UTC())
-		if m.scan.Updated.Before(m.scan.Created) {
-			m.scan.Updated = m.scan.Created
+	if c.hasSeries {
+		m.series.Receiver = c.series.Receiver
+		m.series.Created = c.series.Created.UTC()
+		m.series.Updated = laterOf(at, c.series.Updated.UTC())
+		if m.series.Updated.Before(m.series.Created) {
+			m.series.Updated = m.series.Created
 		}
 	}
 	return m
@@ -173,14 +173,14 @@ func (p *Pipeline) sidecarMetaFor(ctx context.Context, r tenant.Reception, c sca
 // withValues sets the header's values to what the catalog will hold once
 // the commit gives it v: a value the catalog holds is kept, and one it
 // does not is v's, as every driver's commit fills only what is empty
-// (tenant.ScanValues).
-func (m *sidecarMeta) withValues(c scanCatalog, v tenant.ScanValues) {
-	var held tenant.ScanValues
-	if c.hasScan {
-		held = c.scan.Values
+// (tenant.SeriesValues).
+func (m *sidecarMeta) withValues(c seriesCatalog, v tenant.SeriesValues) {
+	var held tenant.SeriesValues
+	if c.hasSeries {
+		held = c.series.Values
 	}
-	if c.hasSession {
-		held.StudyDate = c.session.StudyDate
+	if c.hasStudy {
+		held.StudyDate = c.study.StudyDate
 	}
 	if held.StudyDate == "" {
 		held.StudyDate = v.StudyDate
@@ -194,7 +194,7 @@ func (m *sidecarMeta) withValues(c scanCatalog, v tenant.ScanValues) {
 	if !held.HasSeriesNumber {
 		held.SeriesNumber, held.HasSeriesNumber = v.SeriesNumber, v.HasSeriesNumber
 	}
-	m.scan.Values = sidecar.ValuesOf(held)
+	m.series.Values = sidecar.ValuesOf(held)
 }
 
 // laterOf returns the later of two times.

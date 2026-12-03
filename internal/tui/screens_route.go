@@ -13,7 +13,7 @@ import (
 // first, with the one it runs marked. A version opens on its rules; the keys
 // activate one (n makes the next from a JSON file, f forces an activation past
 // an untried profile version, z runs none), explain what one decides for a file
-// or an archived instance, try one on the latest sessions and count the
+// or an archived instance, try one on the latest studies and count the
 // receptions each rule routed. The program does not edit the JSON file a rule
 // set is written in: it takes the path of one.
 func newRuleSetList(c *ctx, tenant, receiver string) (screen, tea.Cmd) {
@@ -78,11 +78,11 @@ func newRuleSetDetail(c *ctx, tenant string, rs *v1.RuleSet) screen {
 
 // newActivateForm asks for the version's number to be typed, then makes the
 // receiver run it, or none (0). It applies to receptions identified from then
-// on; a session already made keeps where it went.
+// on; a study already made keeps where it went.
 func newActivateForm(c *ctx, tenant, receiver string, version int32) screen {
 	word := strconv.Itoa(int(version))
 	heading := "Run rule set " + word + " on " + clean(receiver)
-	about := "The receiver runs this version for receptions identified from now on; a session already made keeps where it went."
+	about := "The receiver runs this version for receptions identified from now on; a study already made keeps where it went."
 	if version == 0 {
 		heading = "Run no rule set on " + clean(receiver)
 		about = "The receiver then runs no rule set: every study goes as the receiver says."
@@ -116,7 +116,7 @@ func newExplainForm(c *ctx, tenant, receiver string, version int32) screen {
 			"An archived header is de-identified, so a comparison on an attribute its profile removed is unknown. Give an instance or a file, one of the two.",
 		},
 		fields: []formField{
-			{label: "Instance", hint: "subject/session/scan or subject/session/scan/uid: an archived instance"},
+			{label: "Instance", hint: "patient/study/series or patient/study/series/uid: an archived instance"},
 			{label: "File", hint: "or the path of a DICOM file, up to 64 MiB"},
 			{label: "Calling AE", hint: "a file only: the AE title it is received from"},
 			{label: "Called AE", hint: "a file only: the AE title it is received with"},
@@ -134,10 +134,10 @@ func newExplainForm(c *ctx, tenant, receiver string, version int32) screen {
 		req := &v1.ExplainRouteRequest{Tenant: tenant, Receiver: receiver, Version: version, CallingAeTitle: f.value(2), CalledAeTitle: f.value(3), ShowValues: f.value(4) == "yes"}
 		if instance != "" {
 			t, err := parseTarget(instance, "")
-			if err != nil || t.GetScanLabel() == "" {
-				return nil, fault.New(fault.Invalid, "an instance is subject/session/scan, with /uid for one instance")
+			if err != nil || t.GetSeriesLabel() == "" {
+				return nil, fault.New(fault.Invalid, "an instance is patient/study/series, with /uid for one instance")
 			}
-			req.Source = &v1.ExplainRouteRequest_Instance{Instance: &v1.RouteInstance{SubjectLabel: t.GetSubjectLabel(), SessionLabel: t.GetSessionLabel(), ScanLabel: t.GetScanLabel()}}
+			req.Source = &v1.ExplainRouteRequest_Instance{Instance: &v1.RouteInstance{PatientLabel: t.GetPatientLabel(), StudyLabel: t.GetStudyLabel(), SeriesLabel: t.GetSeriesLabel()}}
 		}
 		return explainRoute(c, f.id, req, file), nil
 	}
@@ -152,23 +152,23 @@ func newExplainForm(c *ctx, tenant, receiver string, version int32) screen {
 	return f
 }
 
-// newDryRunForm asks how many of the latest sessions a version is tried on; a
+// newDryRunForm asks how many of the latest studies a version is tried on; a
 // dry run only reads.
 func newDryRunForm(c *ctx, tenant, receiver string, version int32) screen {
 	f := formScreen{
 		base:    base{c.newID()},
 		heading: "Try rule set " + strconv.Itoa(int(version)) + " of " + clean(receiver),
 		intro: []string{
-			"The version is tried on the receiver's latest sessions, and each is shown with the rules that routed it beside those the version would choose. Nothing is changed.",
-			"A session whose result depends on a value its profile removed is unknown, never counted as matching or not.",
+			"The version is tried on the receiver's latest studies, and each is shown with the rules that routed it beside those the version would choose. Nothing is changed.",
+			"A study whose result depends on a value its profile removed is unknown, never counted as matching or not.",
 		},
-		fields:  []formField{filled("Sessions", "how many of the latest, 1 to 1000", "100")},
+		fields:  []formField{filled("Studies", "how many of the latest, 1 to 1000", "100")},
 		verb:    "try",
 		pop:     1,
 		refusal: true,
 	}
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
-		n, err := wholeIn(f.value(0), "sessions", 1, 1000)
+		n, err := wholeIn(f.value(0), "studies", 1, 1000)
 		if err != nil {
 			return nil, err
 		}

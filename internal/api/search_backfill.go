@@ -25,9 +25,9 @@ func searchBackfills(st tenant.Store) (tenant.SearchBackfills, error) {
 	return sb, nil
 }
 
-// BackfillAttribute makes the job that fills the search tables for the scans
+// BackfillAttribute makes the job that fills the search tables for the series
 // archived before an attribute was added. The job's runner is the server's:
-// it reads each scan's metadata file and writes the scan's search row.
+// it reads each series' metadata file and writes the series' search row.
 func (s searchService) BackfillAttribute(ctx context.Context, req *v1.BackfillAttributeRequest) (*v1.BackfillAttributeResponse, error) {
 	c := s.c
 	d, err := c.changing(ctx, nopacsv1connect.SearchServiceBackfillAttributeProcedure)

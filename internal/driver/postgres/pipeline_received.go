@@ -65,7 +65,7 @@ const insertFlaggedReceivedSQL = `INSERT INTO received_files (` + receivedColumn
 func insertReceived(ctx context.Context, tx pgx.Tx, files []tenant.ReceivedFile, at time.Time) (map[fileKey]bool, error) {
 	n := len(files)
 	text := func() []string { return make([]string, 0, n) }
-	rids, uids, series, studies, classes, syntaxes, incoming, calling, called, addrs, assocs :=
+	rids, uids, seriesUID, studyUIDs, classes, syntaxes, incoming, calling, called, addrs, assocs :=
 		text(), text(), text(), text(), text(), text(), text(), text(), text(), text(), text()
 	sums := make([][]byte, 0, n)
 	sizes := make([]int64, 0, n)
@@ -73,13 +73,13 @@ func insertReceived(ctx context.Context, tx pgx.Tx, files []tenant.ReceivedFile,
 	times := make([]time.Time, 0, n)
 	for _, f := range files {
 		rids, uids, sums = append(rids, f.ReceptionID), append(uids, f.SOPInstanceUID), append(sums, sumBytes(f.SHA256))
-		series, studies, classes = append(series, f.SeriesUID), append(studies, f.StudyUID), append(classes, f.SOPClassUID)
+		seriesUID, studyUIDs, classes = append(seriesUID, f.SeriesUID), append(studyUIDs, f.StudyUID), append(classes, f.SOPClassUID)
 		syntaxes, sizes, incoming = append(syntaxes, f.TransferSyntaxUID), append(sizes, f.Size), append(incoming, f.Incoming)
 		calling, called, addrs = append(calling, f.Caller.CallingAETitle), append(called, f.Caller.CalledAETitle), append(addrs, f.Caller.Address)
 		assocs, released, times = append(assocs, f.Association), append(released, f.Released), append(times, micros(at))
 		deidentified, must = append(deidentified, f.Deidentified), append(must, f.MustDeidentify)
 	}
-	args := []any{rids, uids, sums, series, studies, classes, syntaxes, sizes, incoming, calling, called, addrs, assocs, released, times}
+	args := []any{rids, uids, sums, seriesUID, studyUIDs, classes, syntaxes, sizes, incoming, calling, called, addrs, assocs, released, times}
 	query := insertReceivedSQL
 	if slices.Contains(deidentified, true) || slices.Contains(must, true) {
 		query, args = insertFlaggedReceivedSQL, append(args, deidentified, must)
@@ -105,9 +105,9 @@ func insertReceived(ctx context.Context, tx pgx.Tx, files []tenant.ReceivedFile,
 // batchReception is what AddReceivedFiles read of one reception it locked:
 // its study and calling AE titles, or why it refuses the batch.
 type batchReception struct {
-	study, titles string
-	truncated     bool
-	refused       error
+	studyUID, titles string
+	truncated        bool
+	refused          error
 }
 
 // lockBatchReceptions locks each reception of ids that is receiving, FOR NO
@@ -121,7 +121,7 @@ func lockBatchReceptions(ctx context.Context, tx pgx.Tx, ids []string) (map[stri
 	for _, id := range ids {
 		var h batchReception
 		err := tx.QueryRow(ctx, `SELECT study_uid, calling_ae_titles, calling_truncated FROM receptions
-			WHERE id = $1 AND state = 'receiving' FOR NO KEY UPDATE`, id).Scan(&h.study, &h.titles, &h.truncated)
+			WHERE id = $1 AND state = 'receiving' FOR NO KEY UPDATE`, id).Scan(&h.studyUID, &h.titles, &h.truncated)
 		if isNoRow(err) {
 			has, err := exists(ctx, tx, `SELECT 1 FROM receptions WHERE id = $1`, id)
 			if err != nil {
@@ -211,7 +211,7 @@ func (t *Tenant) AddReceivedFiles(ctx context.Context, files []tenant.ReceivedFi
 				return h.refused
 			}
 			for _, f := range byReception[id] {
-				if f.StudyUID != h.study {
+				if f.StudyUID != h.studyUID {
 					return fault.New(fault.Invalid, "a received file's Study Instance UID is its reception's")
 				}
 			}

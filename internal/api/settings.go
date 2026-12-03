@@ -33,6 +33,9 @@ var _ nopacsv1connect.SettingsServiceHandler = settingsService{}
 func (c *core) definition(name string) (settings.Definition, error) {
 	def, ok := c.settings.Lookup(name)
 	if !ok {
+		if now, renamed := settings.RenamedTo(name); renamed {
+			return settings.Definition{}, fault.New(fault.NotFound, messageNoSetting+"; it is named "+now+" now")
+		}
 		return settings.Definition{}, fault.New(fault.NotFound, messageNoSetting)
 	}
 	return def, nil

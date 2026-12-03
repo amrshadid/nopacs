@@ -20,11 +20,11 @@ import (
 // the tenant's leased queue (Work), all of the kind SendKind(sender), so a
 // worker claims the units of one sender and a sender that is down or
 // disabled holds only its own jobs: first a listing unit, which lists the
-// job's scans a page at a time (ListJobScans) and queues one unit per scan,
-// so a subject of thousands of scans is never one transaction; then each
-// scan's unit, which sends the scan's instances in the catalog's order
-// (JobScanInstances) and records how far the peer answered (RecordJobProgress,
-// EndJobScan). Every write of a unit is fenced by its attempt (WorkFence): a
+// job's series a page at a time (ListJobSeries) and queues one unit per series,
+// so a patient of thousands of series is never one transaction; then each
+// series' unit, which sends the series' instances in the catalog's order
+// (JobSeriesInstances) and records how far the peer answered (RecordJobProgress,
+// EndJobSeries). Every write of a unit is fenced by its attempt (WorkFence): a
 // worker whose lease was taken over writes nothing and is answered
 // ErrLeaseLost. A unit's cursor is the last instance the peer answered for,
 // moved only forward and only from the cursor the write names, so a write
@@ -32,19 +32,19 @@ import (
 // takeover the next attempt goes on after the cursor, and at most the
 // instances answered since the last write are sent again.
 //
-// What a job sends is fixed when it is made. A job of a subject, a session
-// or a scan sends the instances its target's scans held at its create time:
-// each instance whose held time (ScanInstance.Held) is at or before it,
+// What a job sends is fixed when it is made. A job of a patient, a study
+// or a series sends the instances its target's series held at its create time:
+// each instance whose held time (SeriesInstance.Held) is at or before it,
 // whatever is archived later. A forward sends exactly the instances one
 // reception archived. A retry sends the ended job's refused instances and
 // those it never sent, of the instances that job sent, and nothing archived
 // since. The rule is a bound each read applies, never a copy of the catalog,
-// so a job of millions of instances costs one row per scan. The held time
+// so a job of millions of instances costs one row per series. The held time
 // is the caller's clock at the commit (see Pipeline's clocks), so a commit
 // may take its held time before a job's creation and land after the job
-// listed the scan: such an instance is in the scan's stream and is sent,
-// and the scan's and the job's totals grow by it when its unit records it
-// (ProgressExcess), so the job still ends done. A scan whose first commit
+// listed the series: such an instance is in the series' stream and is sent,
+// and the series' and the job's totals grow by it when its unit records it
+// (ProgressExcess), so the job still ends done. A series whose first commit
 // lands after the listing passed it is not listed, and is sent by its own
 // forward or a new job; on one server that takes a commit held across a
 // whole creation and listing.
@@ -54,7 +54,7 @@ import (
 // it all the same and keeps it owed to the unit (JobProgress.Owed), stored
 // with the cursor, so the cursor's promise holds: after a crash at most the
 // instances answered since the last write are sent again, and the owed ones
-// are tried again by name (StartJobUnit answers them, JobScan.Owed). The
+// are tried again by name (StartJobUnit answers them, JobSeries.Owed). The
 // worker tries an owed instance once more within the unit and records the
 // answer (JobProgress.Settled), refusing it as FailurePeerUnaccounted when
 // the peer leaves it unaccounted again. An instance still owed when its
@@ -65,7 +65,7 @@ import (
 // write, which is still recorded, since the peer holds what it answered: a
 // cancel takes effect within one batch. A listing unit whose attempts run
 // out ends its job failed and, in the same transaction, its queued units
-// and every scan of it, so the job's counts are final: a unit still held
+// and every series of it, so the job's counts are final: a unit still held
 // then records nothing more, and is answered with the job's state at its
 // next write. A retry of that job may send again what such a unit sends
 // before its next write, at most one batch per unit held when the listing
@@ -81,11 +81,11 @@ import (
 //   - CreateJob, RetryJob and a forward: the new job reaching queued;
 //   - StartJobUnit: the job reaching running, at its first unit;
 //   - CancelJob and DeleteSender with cancel: each job reaching canceled;
-//   - EndJobScan, and a scan's unit whose attempts ran out (FailWork,
+//   - EndJobSeries, and a series' unit whose attempts ran out (FailWork,
 //     ClaimWork): the job reaching its end when it was its last unit
 //     (EndState); a listing's unit whose attempts ran out: the job
 //     reaching failed;
-//   - RecordJobProgress and EndJobScan: the job's counts, at most one event
+//   - RecordJobProgress and EndJobSeries: the job's counts, at most one event
 //     per job every ProgressEventInterval, and none when its counts did not
 //     change since the last.
 //
@@ -169,14 +169,14 @@ type Jobs interface {
 	// RetryJob. A job retried already is answered as it stands with the
 	// one made then. A job not ended, one ended done with nothing to send
 	// again, and one whose sender was removed, are precondition failures.
-	// A scan whose refused instances were not all listed (past
+	// A series whose refused instances were not all listed (past
 	// job.failures-kept) is sent again whole, since the store no longer
 	// knows which of its instances were refused. The store adds the
 	// detail DetailRetryJob to the audit entry.
 	RetryJob(ctx context.Context, id, newID string, now time.Time, audit master.AuditEntry, guard Guard) (ended, retry Job, err error)
 	// ListJobFailures returns a page of a job's failures, those refused
 	// and, with includeWarnings, those sent with a warning, in byte order
-	// of subject label, session label, scan label, then SOP Instance UID.
+	// of patient label, study label, series label, then SOP Instance UID.
 	// A job not there is NotFound.
 	ListJobFailures(ctx context.Context, id string, includeWarnings bool, page master.Page) ([]JobFailure, string, error)
 	// JobTallies returns a deid job's tallies (JobProgress.Tallies), in
@@ -186,50 +186,50 @@ type Jobs interface {
 }
 
 // JobWork is the work of a job's units, each write fenced by the unit's
-// lease (JobScanInstances is a read, not fenced: what it reads changes
+// lease (JobSeriesInstances is a read, not fenced: what it reads changes
 // nothing, and a worker whose lease was taken learns of it at its next
-// write). A unit is one the store queued for a job (a listing or a scan);
+// write). A unit is one the store queued for a job (a listing or a series);
 // any other is a precondition failure.
 type JobWork interface {
 	// StartJobUnit says what the leased unit is and how far it got, and
 	// moves its job from queued to running (its event) at its first unit.
 	// A unit whose job has ended (canceled) is answered with the job's
-	// state: the worker ends it at once with EndJobScan, or, for a
+	// state: the worker ends it at once with EndJobSeries, or, for a
 	// listing, CompleteWork.
 	StartJobUnit(ctx context.Context, fence WorkFence, now time.Time) (JobUnit, error)
-	// ListJobScans lists the next page of a listing unit's job's scans,
+	// ListJobSeries lists the next page of a listing unit's job's series,
 	// up to JobListPage, queues a unit for each that holds an instance to
 	// send, and adds them to the job's counts; more says whether to call
-	// it again. The page that lists the last scan marks the job listed
+	// it again. The page that lists the last series marks the job listed
 	// and completes the listing unit in its transaction, and ends a job
 	// whose every unit has ended (EndState). A job canceled meanwhile
 	// lists nothing more and completes the unit.
-	ListJobScans(ctx context.Context, fence WorkFence, now time.Time) (job Job, more bool, err error)
-	// JobScanInstances returns up to limit (1 to MaxJobInstancePage) of
-	// the instances of a scan unit's stream after the SOP Instance UID
-	// after, in its order, each placed as ScanInstances places them. It
+	ListJobSeries(ctx context.Context, fence WorkFence, now time.Time) (job Job, more bool, err error)
+	// JobSeriesInstances returns up to limit (1 to MaxJobInstancePage) of
+	// the instances of a series unit's stream after the SOP Instance UID
+	// after, in its order, each placed as SeriesInstances places them. It
 	// reads; it is not fenced.
-	JobScanInstances(ctx context.Context, fence WorkFence, after string, limit int) ([]ScanInstance, error)
+	JobSeriesInstances(ctx context.Context, fence WorkFence, after string, limit int) ([]SeriesInstance, error)
 	// DeletedJobInstances returns up to limit (1 to MaxJobInstancePage) of
-	// the instances of a scan unit's stream that a committed delete hid,
+	// the instances of a series unit's stream that a committed delete hid,
 	// after the SOP Instance UID after, in its order: those the stream
 	// showed while they were held, by the same bound (its job's create
 	// time, its forward's reception, its retry's resends), which the job
-	// counted when it listed the scan. A unit merges them into its stream
+	// counted when it listed the series. A unit merges them into its stream
 	// in their places and refuses each with FailureDeletedInArchive, so
 	// its counts add up to what its job counted and its cursor never
-	// passes an instance it has not answered. A scan the delete hid whole
-	// is still its unit's: StartJobUnit and JobScanInstances answer it
+	// passes an instance it has not answered. A series the delete hid whole
+	// is still its unit's: StartJobUnit and JobSeriesInstances answer it
 	// (its labels as they were, its stream empty), and this lists its
 	// instances. Only SOPInstanceUID, ReceptionID, Size and Held are set;
-	// an instance hidden twice under one scan is listed once. A delete
+	// an instance hidden twice under one series is listed once. A delete
 	// undone shows its instances again in the stream and lists none here;
 	// one purged lists none either, and its instances not yet answered
 	// stay remaining. It reads; it is not fenced.
-	DeletedJobInstances(ctx context.Context, fence WorkFence, after string, limit int) ([]ScanInstance, error)
-	// RecordJobProgress records what a scan unit's peer answered since
+	DeletedJobInstances(ctx context.Context, fence WorkFence, after string, limit int) ([]SeriesInstance, error)
+	// RecordJobProgress records what a series unit's peer answered since
 	// the unit's cursor and returns the job as it is after: the counts
-	// added to the scan's and the job's (their totals grown by
+	// added to the series' and the job's (their totals grown by
 	// ProgressExcess), the failures listed while the job lists fewer than
 	// p.FailuresKept and counted past it (an instance's failure listed
 	// twice is a bug of the caller, and fails the write), p.Owed kept owed
@@ -243,11 +243,11 @@ type JobWork interface {
 	// recording, so the worker stops; a job that ended otherwise records
 	// nothing and is answered with its state (JobState.TakesProgress).
 	RecordJobProgress(ctx context.Context, p JobProgress) (Job, error)
-	// EndJobScan records p as RecordJobProgress does, ends the scan,
+	// EndJobSeries records p as RecordJobProgress does, ends the series,
 	// completes its unit, and ends the job when it was its last unit and
 	// the job is listed (EndState). Its instances not answered, and those
 	// still owed, stay remaining.
-	EndJobScan(ctx context.Context, p JobProgress) (Job, error)
+	EndJobSeries(ctx context.Context, p JobProgress) (Job, error)
 	// ReleaseJobUnit gives the leased unit back, due again at due (not
 	// before now), with reason as its last error, without spending an
 	// attempt: for a cause that is not the unit's own (its sender down or
@@ -255,11 +255,11 @@ type JobWork interface {
 	// job. Its lease ends, and a later write of that lease is
 	// ErrLeaseLost; its cursor and counts are kept. FailWork is the
 	// release that spends one. A unit whose job has ended (canceled while
-	// it sent) is not queued again: it is completed and its scan ended,
-	// counted in the job's scans done, in the same transaction.
+	// it sent) is not queued again: it is completed and its series ended,
+	// counted in the job's series done, in the same transaction.
 	ReleaseJobUnit(ctx context.Context, fence WorkFence, due time.Time, reason string, now time.Time) error
 	// SeenUIDs looks up UIDs among the catalog's Study Instance UIDs of
-	// sessions, Series Instance UIDs of scans and SOP Instance UIDs of
+	// studies, Series Instance UIDs of series and SOP Instance UIDs of
 	// instances, at most MaxSeenUIDs of each list, each answered once: which
 	// of keyed it holds at all, and which of plain it holds for an instance
 	// archived as received (one that records no profile version) and for
@@ -276,40 +276,40 @@ type JobWork interface {
 type JobUnit struct {
 	// Job is its job, as it is after the unit started.
 	Job Job
-	// Listing says the unit lists the job's scans; otherwise it sends
-	// Scan.
+	// Listing says the unit lists the job's series; otherwise it sends
+	// Series.
 	Listing bool
-	// Scan is the scan a scan unit sends, and how far it got.
-	Scan JobScan
+	// Series is the series a series unit sends, and how far it got.
+	Series JobSeries
 }
 
-// JobScan is one scan of a job and how far its unit got.
-type JobScan struct {
-	// Path is the scan's labels; Storage its storage.
+// JobSeries is one series of a job and how far its unit got.
+type JobSeries struct {
+	// Path is the series' labels; Storage its storage.
 	Path    label.Path
 	Storage string
 	// Cursor is the SOP Instance UID of the last instance the peer
 	// answered for, empty before the first.
 	Cursor string
-	// Counts are the scan's instances and bytes so far; Scans and
-	// ScansDone are 1 and 0 or 1.
+	// Counts are the series' instances and bytes so far; Series and
+	// SeriesDone are 1 and 0 or 1.
 	Counts JobCounts
 	// Ended says its unit ended.
 	Ended bool
-	// Owed are the instances of the scan the peer left unaccounted, owed
+	// Owed are the instances of the series the peer left unaccounted, owed
 	// to the unit: at or before the cursor, to be tried again by name, at
-	// most MaxJobOwed, in order, each placed as ScanInstances places them.
+	// most MaxJobOwed, in order, each placed as SeriesInstances places them.
 	// StartJobUnit answers them.
-	Owed []ScanInstance
+	Owed []SeriesInstance
 }
 
-// JobProgress is what a scan unit's peer answered since its cursor.
+// JobProgress is what a series unit's peer answered since its cursor.
 type JobProgress struct {
 	// Fence is the unit's lease.
 	Fence WorkFence
 	// From is the unit's cursor the instances counted follow; To the last
 	// of them, the new cursor. Equal, with nothing counted, for no
-	// progress (an EndJobScan of a unit that sends nothing more).
+	// progress (an EndJobSeries of a unit that sends nothing more).
 	From, To string
 	// Sent, Warned and Refused count the instances answered, each with
 	// its bytes.

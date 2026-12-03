@@ -26,14 +26,14 @@ var (
 	batchLateCT = studyFiles[6]
 )
 
-// batchRig is a rig holding four sessions: the CT study, MR_small and
+// batchRig is a rig holding four studies: the CT study, MR_small and
 // liver_1frame through "dimse", and SC_rgb_rle_2frame through "dimse2".
 type batchRig struct {
 	*rig
 	ct, mr, liver, sc tenant.CorrectionTarget
 }
 
-// newBatchRig archives the four sessions.
+// newBatchRig archives the four studies.
 func newBatchRig(t *testing.T, pg bool) *batchRig {
 	t.Helper()
 	r := newRig(t, pg)
@@ -50,8 +50,8 @@ func newBatchRig(t *testing.T, pg bool) *batchRig {
 		t.Fatal(err)
 	}
 	b := &batchRig{rig: r}
-	for _, s := range r.scans() {
-		target := tenant.CorrectionTarget{Subject: s.SubjectLabel, Session: s.SessionLabel}
+	for _, s := range r.seriesList() {
+		target := tenant.CorrectionTarget{Patient: s.PatientLabel, Study: s.StudyLabel}
 		switch s.Values.Modality {
 		case "CT":
 			b.ct = target
@@ -64,8 +64,8 @@ func newBatchRig(t *testing.T, pg bool) *batchRig {
 		}
 	}
 	for _, x := range []tenant.CorrectionTarget{b.ct, b.mr, b.liver, b.sc} {
-		if x.Subject == "" {
-			t.Fatalf("the rig's sessions are %+v", r.scans())
+		if x.Patient == "" {
+			t.Fatalf("the rig's studies are %+v", r.seriesList())
 		}
 	}
 	return b
@@ -139,10 +139,10 @@ func (b *batchRig) deletes() map[record.State][]tenant.Correction {
 	return out
 }
 
-// sessionHeld reports whether the catalog shows the session.
-func (b *batchRig) sessionHeld(t tenant.CorrectionTarget) bool {
+// studyHeld reports whether the catalog shows the study.
+func (b *batchRig) studyHeld(t tenant.CorrectionTarget) bool {
 	b.t.Helper()
-	_, err := b.p.CatalogSession(b.ctx, t.Subject, t.Session)
+	_, err := b.p.CatalogStudy(b.ctx, t.Patient, t.Study)
 	if err != nil && fault.KindOf(err) != fault.NotFound {
 		b.t.Fatal(err)
 	}
@@ -158,12 +158,12 @@ func (b *batchRig) sessionHeld(t tenant.CorrectionTarget) bool {
 func TestBatchSkipsAndDeletes(t *testing.T) {
 	onBoth(t, func(t *testing.T, pg bool) {
 		b := newBatchRig(t, pg)
-		hs, err := b.p.HoldStorages(b.ctx, tenant.HoldTarget{Subject: b.liver.Subject, Session: b.liver.Session})
+		hs, err := b.p.HoldStorages(b.ctx, tenant.HoldTarget{Patient: b.liver.Patient, Study: b.liver.Study})
 		if err != nil {
 			t.Fatal(err)
 		}
 		hid, _ := tenant.NewCorrectionID(time.Now())
-		if _, _, err := b.p.PlaceHold(b.ctx, tenant.HoldPlace{ID: hid, Target: tenant.HoldTarget{Subject: b.liver.Subject, Session: b.liver.Session},
+		if _, _, err := b.p.PlaceHold(b.ctx, tenant.HoldPlace{ID: hid, Target: tenant.HoldTarget{Patient: b.liver.Patient, Study: b.liver.Study},
 			Reason: "litigation", Written: []string{hs[0].Name}, Now: time.Now()}, b.audit(), nil); err != nil {
 			t.Fatal(err)
 		}
@@ -190,14 +190,14 @@ func TestBatchSkipsAndDeletes(t *testing.T) {
 		if c.Target != b.mr || c.Reason != "consent withdrawn" || c.KeyID != "K1234567890a" || c.Origin != tenant.OriginPerson {
 			t.Fatalf("the batch's delete is %+v", c)
 		}
-		if b.sessionHeld(b.mr) || !b.sessionHeld(b.ct) || !b.sessionHeld(b.liver) || !b.sessionHeld(b.sc) {
+		if b.studyHeld(b.mr) || !b.studyHeld(b.ct) || !b.studyHeld(b.liver) || !b.studyHeld(b.sc) {
 			t.Fatal("the catalog does not show exactly the targets not deleted")
 		}
 		j, err := b.p.Job(b.ctx, id)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if j.State != tenant.JobPartial || j.Counts.ScansDone != 4 || j.Counts.InstancesSent != 1 {
+		if j.State != tenant.JobPartial || j.Counts.SeriesDone != 4 || j.Counts.InstancesSent != 1 {
 			t.Fatalf("the ended job is %+v", j)
 		}
 	})
@@ -249,7 +249,7 @@ func TestBatchPauseResumeCancel(t *testing.T) {
 		t.Fatal(err)
 	}
 	res, err = b2.run(b2.engine(), id2, nil)
-	if err != nil || !res.Ended || len(b2.deletes()) != 0 || !b2.sessionHeld(b2.ct) {
+	if err != nil || !res.Ended || len(b2.deletes()) != 0 || !b2.studyHeld(b2.ct) {
 		t.Fatalf("a canceled batch's run answers %+v, %v, and made %+v", res, err, b2.deletes())
 	}
 	if got := b2.outcomes(id2); got[0] != tenant.BatchPending || got[1] != tenant.BatchPending {
@@ -313,7 +313,7 @@ func TestBatchRestart(t *testing.T) {
 }
 
 // TestBatchUndo guards that a delete a batch made is undone as any delete
-// is: its session shown again, the batch's record of it unchanged.
+// is: its study shown again, the batch's record of it unchanged.
 func TestBatchUndo(t *testing.T) {
 	b := newBatchRig(t, false)
 	id := b.queue(b.ct, b.mr)
@@ -329,8 +329,8 @@ func TestBatchUndo(t *testing.T) {
 	if err != nil || u.State != record.StateUndone {
 		t.Fatalf("the undo answers %+v, %v", u, err)
 	}
-	if !b.sessionHeld(b.mr) || b.sessionHeld(b.ct) {
-		t.Fatal("after the undo the catalog does not show the session undone alone")
+	if !b.studyHeld(b.mr) || b.studyHeld(b.ct) {
+		t.Fatal("after the undo the catalog does not show the study undone alone")
 	}
 	if got := b.outcomes(id); got[1] != tenant.BatchDeleted {
 		t.Fatalf("after the undo the batch's outcomes are %v", got)

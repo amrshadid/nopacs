@@ -66,15 +66,15 @@ func (r *rig) acceptBytes(p *receive.Pipeline, b []byte) {
 	}
 }
 
-// moveRig names what archiveForMove archived: the MR subject (two sessions)
-// and its second session, and the CT subject (one session).
+// moveRig names what archiveForMove archived: the MR patient (two studies)
+// and its second study, and the CT patient (one study).
 type moveRig struct {
-	from, session, to string
+	from, study, to string
 }
 
 // archiveForMove archives MR_small.dcm and its second study (secondStudy),
-// one subject of two sessions, and the two files of the CT study of
-// ct2n-*.dcm, another subject of one session.
+// one patient of two studies, and the two files of the CT study of
+// ct2n-*.dcm, another patient of one study.
 func (r *rig) archiveForMove() moveRig {
 	r.t.Helper()
 	p := r.pipeline()
@@ -85,18 +85,18 @@ func (r *rig) archiveForMove() moveRig {
 		r.t.Fatal(err)
 	}
 	var m moveRig
-	for _, s := range r.scans() {
+	for _, s := range r.seriesList() {
 		if s.SeriesUID == secondSeriesUID {
-			m.from, m.session = s.SubjectLabel, s.SessionLabel
+			m.from, m.study = s.PatientLabel, s.StudyLabel
 		}
 	}
-	for _, s := range r.scans() {
-		if s.SubjectLabel != m.from {
-			m.to = s.SubjectLabel
+	for _, s := range r.seriesList() {
+		if s.PatientLabel != m.from {
+			m.to = s.PatientLabel
 		}
 	}
 	if m.from == "" || m.to == "" {
-		r.t.Fatalf("the archive gives no two subjects to move between: %+v", r.scans())
+		r.t.Fatalf("the archive gives no two patients to move between: %+v", r.seriesList())
 	}
 	return m
 }
@@ -118,14 +118,14 @@ func (r *rig) moveNow(e *Engine, target tenant.CorrectionTarget, to string, rewr
 	return e.ContinueRelabel(r.ctx, c.ID)
 }
 
-// scanOf returns the catalog's scan of a series, failing when there is none.
-func (r *rig) scanOf(series string) tenant.CatalogScan {
+// seriesOf returns the catalog's series of a Series Instance UID, failing when there is none.
+func (r *rig) seriesOf(seriesUID string) tenant.CatalogSeries {
 	r.t.Helper()
-	for _, s := range r.scans() {
-		if s.SeriesUID == series {
+	for _, s := range r.seriesList() {
+		if s.SeriesUID == seriesUID {
 			return s
 		}
 	}
-	r.t.Fatalf("the catalog holds no scan of %s", series)
-	return tenant.CatalogScan{}
+	r.t.Fatalf("the catalog holds no series of %s", seriesUID)
+	return tenant.CatalogSeries{}
 }

@@ -8,7 +8,7 @@
 
 import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
-import type { Scan, Session, Subject } from "./catalog_pb.js";
+import type { Patient, Series, Study } from "./catalog_pb.js";
 import { file_nopacs_v1_catalog } from "./catalog_pb.js";
 import type { Job } from "./job_pb.js";
 import { file_nopacs_v1_job } from "./job_pb.js";
@@ -18,11 +18,11 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/search.proto.
  */
 export const file_nopacs_v1_search: GenFile = /*@__PURE__*/
-  fileDesc("ChZub3BhY3MvdjEvc2VhcmNoLnByb3RvEglub3BhY3MudjEiPQoYQmFja2ZpbGxBdHRyaWJ1dGVSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIRCglhdHRyaWJ1dGUYAiABKAkiOAoZQmFja2ZpbGxBdHRyaWJ1dGVSZXNwb25zZRIbCgNqb2IYASABKAsyDi5ub3BhY3MudjEuSm9iIp8BCg1TZWFyY2hSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIlCgVsZXZlbBgCIAEoDjIWLm5vcGFjcy52MS5TZWFyY2hMZXZlbBISCgVxdWVyeRgDIAEoCUIDgAEBEhEKCXBhZ2Vfc2l6ZRgEIAEoBRISCgpwYWdlX3Rva2VuGAUgASgJEg0KBWNvdW50GAYgASgIEg0KBWZhY2V0GAcgASgJIoMCCg5TZWFyY2hSZXNwb25zZRIkCghzdWJqZWN0cxgBIAMoCzISLm5vcGFjcy52MS5TdWJqZWN0EiQKCHNlc3Npb25zGAIgAygLMhIubm9wYWNzLnYxLlNlc3Npb24SHgoFc2NhbnMYAyADKAsyDy5ub3BhY3MudjEuU2NhbhIXCg9uZXh0X3BhZ2VfdG9rZW4YBCABKAkSGAoLdG90YWxfY291bnQYBSABKANIAIgBARIcChR0b3RhbF9pc19sb3dlcl9ib3VuZBgGIAEoCBIkCgVmYWNldBgHIAMoCzIVLm5vcGFjcy52MS5GYWNldFZhbHVlQg4KDF90b3RhbF9jb3VudCIvCgpGYWNldFZhbHVlEhIKBXZhbHVlGAEgASgJQgOAAQESDQoFY291bnQYAiABKAMiLQobTGlzdFNlYXJjaEF0dHJpYnV0ZXNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCSKFAQocTGlzdFNlYXJjaEF0dHJpYnV0ZXNSZXNwb25zZRIuCgphdHRyaWJ1dGVzGAEgAygLMhoubm9wYWNzLnYxLlNlYXJjaEF0dHJpYnV0ZRI1Cg5jYXRhbG9nX2ZpZWxkcxgCIAMoCzIdLm5vcGFjcy52MS5TZWFyY2hDYXRhbG9nRmllbGQiiQEKD1NlYXJjaEF0dHJpYnV0ZRINCgVmaWVsZBgBIAEoCRINCgVyZWFkeRgCIAEoCBIVCg1zY2Fuc19za2lwcGVkGAMgASgDEhMKC2Rlc2NyaXB0aW9uGAQgASgJEgwKBGtpbmQYBSABKAkSDwoHZXhhbXBsZRgGIAEoCRINCgVtdWx0aRgHIAEoCCJmChJTZWFyY2hDYXRhbG9nRmllbGQSDQoFZmllbGQYASABKAkSDQoFbGV2ZWwYAiABKAkSEwoLZGVzY3JpcHRpb24YAyABKAkSDAoEa2luZBgEIAEoCRIPCgdleGFtcGxlGAUgASgJKnYKC1NlYXJjaExldmVsEhwKGFNFQVJDSF9MRVZFTF9VTlNQRUNJRklFRBAAEhUKEVNFQVJDSF9MRVZFTF9TQ0FOEAESGAoUU0VBUkNIX0xFVkVMX1NFU1NJT04QAhIYChRTRUFSQ0hfTEVWRUxfU1VCSkVDVBADMqECCg1TZWFyY2hTZXJ2aWNlEkIKBlNlYXJjaBIYLm5vcGFjcy52MS5TZWFyY2hSZXF1ZXN0Ghkubm9wYWNzLnYxLlNlYXJjaFJlc3BvbnNlIgOQAgESbAoUTGlzdFNlYXJjaEF0dHJpYnV0ZXMSJi5ub3BhY3MudjEuTGlzdFNlYXJjaEF0dHJpYnV0ZXNSZXF1ZXN0Gicubm9wYWNzLnYxLkxpc3RTZWFyY2hBdHRyaWJ1dGVzUmVzcG9uc2UiA5ACARJeChFCYWNrZmlsbEF0dHJpYnV0ZRIjLm5vcGFjcy52MS5CYWNrZmlsbEF0dHJpYnV0ZVJlcXVlc3QaJC5ub3BhY3MudjEuQmFja2ZpbGxBdHRyaWJ1dGVSZXNwb25zZWIGcHJvdG8z", [file_nopacs_v1_catalog, file_nopacs_v1_job]);
+  fileDesc("ChZub3BhY3MvdjEvc2VhcmNoLnByb3RvEglub3BhY3MudjEiPQoYQmFja2ZpbGxBdHRyaWJ1dGVSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIRCglhdHRyaWJ1dGUYAiABKAkiOAoZQmFja2ZpbGxBdHRyaWJ1dGVSZXNwb25zZRIbCgNqb2IYASABKAsyDi5ub3BhY3MudjEuSm9iIp8BCg1TZWFyY2hSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIlCgVsZXZlbBgCIAEoDjIWLm5vcGFjcy52MS5TZWFyY2hMZXZlbBISCgVxdWVyeRgDIAEoCUIDgAEBEhEKCXBhZ2Vfc2l6ZRgEIAEoBRISCgpwYWdlX3Rva2VuGAUgASgJEg0KBWNvdW50GAYgASgIEg0KBWZhY2V0GAcgASgJIoMCCg5TZWFyY2hSZXNwb25zZRIkCghwYXRpZW50cxgBIAMoCzISLm5vcGFjcy52MS5QYXRpZW50EiEKB3N0dWRpZXMYAiADKAsyEC5ub3BhY3MudjEuU3R1ZHkSIQoGc2VyaWVzGAMgAygLMhEubm9wYWNzLnYxLlNlcmllcxIXCg9uZXh0X3BhZ2VfdG9rZW4YBCABKAkSGAoLdG90YWxfY291bnQYBSABKANIAIgBARIcChR0b3RhbF9pc19sb3dlcl9ib3VuZBgGIAEoCBIkCgVmYWNldBgHIAMoCzIVLm5vcGFjcy52MS5GYWNldFZhbHVlQg4KDF90b3RhbF9jb3VudCIvCgpGYWNldFZhbHVlEhIKBXZhbHVlGAEgASgJQgOAAQESDQoFY291bnQYAiABKAMiLQobTGlzdFNlYXJjaEF0dHJpYnV0ZXNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCSKFAQocTGlzdFNlYXJjaEF0dHJpYnV0ZXNSZXNwb25zZRIuCgphdHRyaWJ1dGVzGAEgAygLMhoubm9wYWNzLnYxLlNlYXJjaEF0dHJpYnV0ZRI1Cg5jYXRhbG9nX2ZpZWxkcxgCIAMoCzIdLm5vcGFjcy52MS5TZWFyY2hDYXRhbG9nRmllbGQiigEKD1NlYXJjaEF0dHJpYnV0ZRINCgVmaWVsZBgBIAEoCRINCgVyZWFkeRgCIAEoCBIWCg5zZXJpZXNfc2tpcHBlZBgDIAEoAxITCgtkZXNjcmlwdGlvbhgEIAEoCRIMCgRraW5kGAUgASgJEg8KB2V4YW1wbGUYBiABKAkSDQoFbXVsdGkYByABKAgiZgoSU2VhcmNoQ2F0YWxvZ0ZpZWxkEg0KBWZpZWxkGAEgASgJEg0KBWxldmVsGAIgASgJEhMKC2Rlc2NyaXB0aW9uGAMgASgJEgwKBGtpbmQYBCABKAkSDwoHZXhhbXBsZRgFIAEoCSp2CgtTZWFyY2hMZXZlbBIcChhTRUFSQ0hfTEVWRUxfVU5TUEVDSUZJRUQQABIXChNTRUFSQ0hfTEVWRUxfU0VSSUVTEAESFgoSU0VBUkNIX0xFVkVMX1NUVURZEAISGAoUU0VBUkNIX0xFVkVMX1BBVElFTlQQAzKhAgoNU2VhcmNoU2VydmljZRJCCgZTZWFyY2gSGC5ub3BhY3MudjEuU2VhcmNoUmVxdWVzdBoZLm5vcGFjcy52MS5TZWFyY2hSZXNwb25zZSIDkAIBEmwKFExpc3RTZWFyY2hBdHRyaWJ1dGVzEiYubm9wYWNzLnYxLkxpc3RTZWFyY2hBdHRyaWJ1dGVzUmVxdWVzdBonLm5vcGFjcy52MS5MaXN0U2VhcmNoQXR0cmlidXRlc1Jlc3BvbnNlIgOQAgESXgoRQmFja2ZpbGxBdHRyaWJ1dGUSIy5ub3BhY3MudjEuQmFja2ZpbGxBdHRyaWJ1dGVSZXF1ZXN0GiQubm9wYWNzLnYxLkJhY2tmaWxsQXR0cmlidXRlUmVzcG9uc2ViBnByb3RvMw", [file_nopacs_v1_catalog, file_nopacs_v1_job]);
 
 /**
  * BackfillAttributeRequest asks for the fill of an attribute added after
- * scans were archived.
+ * series were archived.
  *
  * @generated from message nopacs.v1.BackfillAttributeRequest
  */
@@ -85,7 +85,7 @@ export type SearchRequest = Message<"nopacs.v1.SearchRequest"> & {
   tenant: string;
 
   /**
-   * The level whose rows are listed. Unspecified is scans.
+   * The level whose rows are listed. Unspecified is series.
    *
    * @generated from field: nopacs.v1.SearchLevel level = 2;
    */
@@ -148,25 +148,25 @@ export const SearchRequestSchema: GenMessage<SearchRequest> = /*@__PURE__*/
  */
 export type SearchResponse = Message<"nopacs.v1.SearchResponse"> & {
   /**
-   * The page's subjects, when the level is subject.
+   * The page's patients, when the level is patient.
    *
-   * @generated from field: repeated nopacs.v1.Subject subjects = 1;
+   * @generated from field: repeated nopacs.v1.Patient patients = 1;
    */
-  subjects: Subject[];
+  patients: Patient[];
 
   /**
-   * The page's sessions, when the level is session.
+   * The page's studies, when the level is study.
    *
-   * @generated from field: repeated nopacs.v1.Session sessions = 2;
+   * @generated from field: repeated nopacs.v1.Study studies = 2;
    */
-  sessions: Session[];
+  studies: Study[];
 
   /**
-   * The page's scans, when the level is scan.
+   * The page's series, when the level is series.
    *
-   * @generated from field: repeated nopacs.v1.Scan scans = 3;
+   * @generated from field: repeated nopacs.v1.Series series = 3;
    */
-  scans: Scan[];
+  series: Series[];
 
   /**
    * The token of the next page, empty after the last.
@@ -272,8 +272,8 @@ export type ListSearchAttributesResponse = Message<"nopacs.v1.ListSearchAttribut
 
   /**
    * The catalog fields a condition can also name, each described as an
-   * attribute is: the session's date, receiver and application entity titles
-   * and the subject's label.
+   * attribute is: the study's date, receiver and application entity titles
+   * and the patient's label.
    *
    * @generated from field: repeated nopacs.v1.SearchCatalogField catalog_fields = 2;
    */
@@ -301,7 +301,7 @@ export type SearchAttribute = Message<"nopacs.v1.SearchAttribute"> & {
   field: string;
 
   /**
-   * Whether its column is filled for every scan: a search that names it
+   * Whether its column is filled for every series: a search that names it
    * before is refused.
    *
    * @generated from field: bool ready = 2;
@@ -309,14 +309,14 @@ export type SearchAttribute = Message<"nopacs.v1.SearchAttribute"> & {
   ready: boolean;
 
   /**
-   * How many scans the last search backfill that covered the attribute could
+   * How many series the last search backfill that covered the attribute could
    * not read (their metadata was missing or not in its form): they hold no
    * value for it, so a fill that ended partial shows here. Zero when none, or
    * when no backfill covered it.
    *
-   * @generated from field: int64 scans_skipped = 3;
+   * @generated from field: int64 series_skipped = 3;
    */
-  scansSkipped: bigint;
+  seriesSkipped: bigint;
 
   /**
    * What the attribute holds, in one line of plain words.
@@ -343,7 +343,7 @@ export type SearchAttribute = Message<"nopacs.v1.SearchAttribute"> & {
   example: string;
 
   /**
-   * Whether a scan may hold several values of it, a comparison holding when
+   * Whether a series may hold several values of it, a comparison holding when
    * one of them does (an image type, a person's name given in groups).
    *
    * @generated from field: bool multi = 7;
@@ -366,14 +366,14 @@ export const SearchAttributeSchema: GenMessage<SearchAttribute> = /*@__PURE__*/
  */
 export type SearchCatalogField = Message<"nopacs.v1.SearchCatalogField"> & {
   /**
-   * The field as a condition writes it, such as "session.date".
+   * The field as a condition writes it, such as "study.date".
    *
    * @generated from field: string field = 1;
    */
   field: string;
 
   /**
-   * The level that holds it: "session" or "subject".
+   * The level that holds it: "study" or "patient".
    *
    * @generated from field: string level = 2;
    */
@@ -415,32 +415,32 @@ export const SearchCatalogFieldSchema: GenMessage<SearchCatalogField> = /*@__PUR
  */
 export enum SearchLevel {
   /**
-   * Not given: scans.
+   * Not given: series.
    *
    * @generated from enum value: SEARCH_LEVEL_UNSPECIFIED = 0;
    */
   UNSPECIFIED = 0,
 
   /**
-   * The scans (series) that meet the condition.
+   * The series that meet the condition.
    *
-   * @generated from enum value: SEARCH_LEVEL_SCAN = 1;
+   * @generated from enum value: SEARCH_LEVEL_SERIES = 1;
    */
-  SCAN = 1,
+  SERIES = 1,
 
   /**
-   * The sessions (studies) that meet it.
+   * The studies that meet it.
    *
-   * @generated from enum value: SEARCH_LEVEL_SESSION = 2;
+   * @generated from enum value: SEARCH_LEVEL_STUDY = 2;
    */
-  SESSION = 2,
+  STUDY = 2,
 
   /**
-   * The subjects that meet it.
+   * The patients that meet it.
    *
-   * @generated from enum value: SEARCH_LEVEL_SUBJECT = 3;
+   * @generated from enum value: SEARCH_LEVEL_PATIENT = 3;
    */
-  SUBJECT = 3,
+  PATIENT = 3,
 }
 
 /**
@@ -450,7 +450,7 @@ export const SearchLevelSchema: GenEnum<SearchLevel> = /*@__PURE__*/
   enumDesc(file_nopacs_v1_search, 0);
 
 /**
- * SearchService finds the subjects, sessions and scans of a tenant by a
+ * SearchService finds the patients, studies and series of a tenant by a
  * condition on the values their files hold, in the condition language a
  * receiver's routing rules are written in. It reads the tenant's database
  * alone, never a storage.
@@ -461,29 +461,29 @@ export const SearchLevelSchema: GenEnum<SearchLevel> = /*@__PURE__*/
  * 	  and SliceThickness between 0.8 and 1.2
  *
  * Its leaves compare an attribute (a DICOM keyword or tag) or a catalog
- * field (session.date, subject.label, calling_ae, called_ae,
- * session.receiver) with a value: =, == (exact), !=, in, <, <=, >, >=,
+ * field (study.date, patient.label, calling_ae, called_ae,
+ * study.receiver) with a value: =, == (exact), !=, in, <, <=, >, >=,
  * between, prefix, like (with "*" and "?"), contains, words, present and
  * absent; "and", "or" and "not" join them. "has" and "every" reach across
- * levels: `has scan (Modality == "CT")` asks of a session that it holds a
- * scan of that modality, `every scan (...)` that all its scans meet a
- * condition, and the same of a subject's sessions. A text comparison with
+ * levels: `has series (Modality == "CT")` asks of a study that it holds a
+ * series of that modality, `every series (...)` that all its series meet a
+ * condition, and the same of a patient's studies. A text comparison with
  * "=" ignores case and accents; "==" does not.
  *
- * What is searchable. The search tables hold, for each scan, a column for
+ * What is searchable. The search tables hold, for each series, a column for
  * each attribute listed by ListSearchAttributes, read from the header of the
- * scan's file with the lowest SOP Instance UID as the archive keeps it (de-
+ * series' file with the lowest SOP Instance UID as the archive keeps it (de-
  * identified, never the original a profile changed), so a series is
  * described by one of its files: an attribute that varies inside a series
- * describes that file. A session's date, its receiver and AE titles, and a
- * subject's label are the catalog's.
+ * describes that file. A study's date, its receiver and AE titles, and a
+ * patient's label are the catalog's.
  *
  * Indexes. A search is refused as invalid, with a message that names the
  * attribute to index, unless an index serves it: an "and" is served when one
  * of its parts is, an "or" when every part is, and a "not" alone never; a
  * "contains", "words" or a "like" pattern needs three characters in a row
  * between its wildcards; "matches" is for routing and is never served. So a
- * page costs about the same at ten thousand scans as at ten million, and a
+ * page costs about the same at ten thousand series as at ten million, and a
  * client learns at once what cannot be asked.
  *
  * Pages, counts and facets. A page is of the rows of one level in the order
@@ -495,21 +495,21 @@ export const SearchLevelSchema: GenEnum<SearchLevel> = /*@__PURE__*/
  * precondition failure that names the setting.
  *
  * Masked keys. A key that may not learn original values (access.proto, masked
- * keys) never finds a scan archived as received, nor a session holding one:
+ * keys) never finds a series archived as received, nor a study holding one:
  * such rows match no condition, are in no count or facet, and are never
  * answered, since which rows a condition keeps would tell the values of the
  * files. Everything else is searched as for any key. The exclusion is of
  * whole rows, also for a condition on a label only.
  *
- * An attribute added to the search tables after scans were archived is
- * searchable once those scans have been read for it (a search job); a search
+ * An attribute added to the search tables after series were archived is
+ * searchable once those series have been read for it (a search job); a search
  * that names it before then is refused as a precondition failure.
  *
  * @generated from service nopacs.v1.SearchService
  */
 export const SearchService: GenService<{
   /**
-   * Search answers a page of the subjects, sessions or scans of a tenant that
+   * Search answers a page of the patients, studies or series of a tenant that
    * meet a condition, with a count and the values of one field when asked.
    *
    * Role: reader on the tenant.
@@ -553,8 +553,8 @@ export const SearchService: GenService<{
   },
   /**
    * BackfillAttribute makes the job (SearchBackfillJob) that fills the search
-   * tables for the scans archived before an attribute was added: it reads each
-   * scan's metadata file and writes the scan's search row as the archive
+   * tables for the series archived before an attribute was added: it reads each
+   * series' metadata file and writes the series' search row as the archive
    * writes it, then makes every attribute still being filled ready to search
    * and analyzes the table. The attribute named must be one of those being
    * filled. The job is the tenant's one at a time, resumes where it stood

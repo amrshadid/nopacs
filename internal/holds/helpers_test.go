@@ -49,8 +49,8 @@ type rig struct {
 	db     db
 	stores map[string]*testStore
 	seq    atomic.Int64
-	// subjects are the catalog's subjects' labels.
-	subjects []string
+	// patients are the catalog's patients' labels.
+	patients []string
 }
 
 // testStore is one storage of the rig: a directory, a switch to make its
@@ -80,7 +80,7 @@ func (s *testStore) Put(ctx context.Context, key string, r io.Reader) (blob.Writ
 func (s *testStore) Close() error { return nil }
 
 // openTenant opens and migrates a SQLite tenant in a new directory and
-// writes into it the synthetic catalog of seed, its scans on
+// writes into it the synthetic catalog of seed, its series on
 // testkit.GenStorage, with the replica attached.
 func openTenant(t *testing.T, seed uint64) db {
 	t.Helper()
@@ -105,7 +105,7 @@ func openTenant(t *testing.T, seed uint64) db {
 		}
 		profiles = append(profiles, testkit.ProfileOf(t, b))
 	}
-	// Two seeds, two studies of a subject each: a hold of one subject and
+	// Two seeds, two studies of a patient each: a hold of one patient and
 	// a record changed to name the other.
 	for _, s := range []uint64{seed, seed + 1000} {
 		if _, err := testkit.GenerateTenant(ctx, d, testkit.TenantShape{Instances: 20, Seed: s, Profiles: profiles}); err != nil {
@@ -141,15 +141,15 @@ func newRig(t *testing.T) *rig {
 		t.Cleanup(func() { _ = s.Close() })
 		r.stores[name] = &testStore{Store: s}
 	}
-	page, err := r.db.ListSubjects(r.ctx, tenant.SubjectFilter{Order: tenant.OrderLabel}, master.Page{Limit: 100})
+	page, err := r.db.ListPatients(r.ctx, tenant.PatientFilter{Order: tenant.OrderLabel}, master.Page{Limit: 100})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, s := range page.Items {
-		r.subjects = append(r.subjects, s.Label)
+		r.patients = append(r.patients, s.Label)
 	}
-	if len(r.subjects) < 2 {
-		t.Fatalf("the synthetic tenant has subjects %v, want two or more", r.subjects)
+	if len(r.patients) < 2 {
+		t.Fatalf("the synthetic tenant has patients %v, want two or more", r.patients)
 	}
 	return r
 }
@@ -183,11 +183,11 @@ func (r *rig) audit() master.AuditEntry {
 		TenantName: "lab", Outcome: master.OutcomeDone}
 }
 
-// place places a hold of the subject through w, failing the test on an
+// place places a hold of the patient through w, failing the test on an
 // error.
-func (r *rig) place(w *Writer, subject string) tenant.Hold {
+func (r *rig) place(w *Writer, patient string) tenant.Hold {
 	r.t.Helper()
-	h, made, err := w.Place(r.ctx, Placing{Target: tenant.HoldTarget{Subject: subject}, Reason: "litigation 2026-17", KeyID: "K1234567890a",
+	h, made, err := w.Place(r.ctx, Placing{Target: tenant.HoldTarget{Patient: patient}, Reason: "litigation 2026-17", KeyID: "K1234567890a",
 		Audit: r.audit()})
 	if err != nil || !made {
 		r.t.Fatalf("Place = %+v, %v, %v", h, made, err)

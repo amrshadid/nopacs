@@ -12,18 +12,18 @@ import "nopacs/v1/quarantine.proto";
 // piece of work a person or a rule asks for, kept in the tenant's database
 // until it ends, so it survives a restart of the server midway and goes on
 // from where it was. A job has a kind: send, the archived instances of a
-// subject, a session or a scan sent to one of the tenant's senders
-// (SenderService); or deid, the archived instances of a subject, a session,
-// a scan or the whole tenant read and judged against a de-identification
+// patient, a study or a series sent to one of the tenant's senders
+// (SenderService); or deid, the archived instances of a patient, a study,
+// a series or the whole tenant read and judged against a de-identification
 // profile version, changing nothing (DeidJob); scrub, every stored object of
-// the tenant read again and compared with what the catalog and the scan's
+// the tenant read again and compared with what the catalog and the series'
 // manifest say it should be (ScrubJob); or rebuild, the catalog made again
 // from what the tenant's storages hold (RebuildJob); or import, the files of
 // a directory under one of the installation's roots handed to an import
 // receiver (ImportJob); or replicate, what a primary storage holds copied to
 // a replica (ReplicateJob); or repair, objects a scrub found missing or
 // damaged on a primary put back from a replica (RepairJob); or dispose, a
-// retention rule's due sessions deleted (DisposeJob). A replicate or repair
+// retention rule's due studies deleted (DisposeJob). A replicate or repair
 // job is made by ReplicaService or by the server, and a dispose job by
 // RetentionService.Dispose or the server's daily retention pass, never by
 // CreateJob; once made it is read and canceled by these methods like any
@@ -33,9 +33,9 @@ import "nopacs/v1/quarantine.proto";
 //
 // What a send job sends. The instances the catalog held for its target when
 // the job was made: each instance archived at or before the job's
-// create_time. An instance archived later into the same session is sent by
+// create_time. An instance archived later into the same study is sent by
 // its own forward or by a new job, never by this one. An archive that began
-// before create_time and ended after the job listed its scan is the job's
+// before create_time and ended after the job listed its series is the job's
 // all the same: it is sent, and the counts grow by it when it is. A job
 // made by a receiver's forward_to (Receiver) sends exactly the instances
 // one reception archived, and names that reception and its receiver; the
@@ -44,8 +44,8 @@ import "nopacs/v1/quarantine.proto";
 // same reception and sender, so a step run again makes nothing twice.
 // Forwarding never delays a reception or changes how it ends.
 //
-// How a send job runs. Its work is one unit per scan of its target, each
-// sending the scan's instances in the catalog's order on one association
+// How a send job runs. Its work is one unit per series of its target, each
+// sending the series' instances in the catalog's order on one association
 // (for a stow sender, a series of requests). A unit records how far the
 // peer has answered, in batches of at most 64 instances or one second; a
 // unit taken over after a crash or a lost lease goes on after the last
@@ -78,7 +78,7 @@ import "nopacs/v1/quarantine.proto";
 // is made and none is used, so a peer down overnight does not fail a job. A
 // unit whose attempts run out ends with its instances not sent, and its job
 // ends failed once its other units end. When the unit that lists the job's
-// scans runs out, the job ends failed at once with its units that have not
+// series runs out, the job ends failed at once with its units that have not
 // started, and a unit still sending records nothing more: a job's counts
 // are final once it ends failed. RetryJob sends what was not sent; it may
 // send again at most one batch of each unit that was still sending.
@@ -101,7 +101,7 @@ import "nopacs/v1/quarantine.proto";
 // listed.
 //
 // What a deid job does. Its work is the same as a send job's: a listing
-// unit, then one unit per scan, each reading the scan's instances in the
+// unit, then one unit per series, each reading the series' instances in the
 // catalog's order after its cursor, every byte checked against the length
 // and SHA-256 the catalog holds as a send reads it, and recording how far
 // it got in batches of at most 64 instances or one second; a cancel takes
@@ -160,15 +160,15 @@ import "nopacs/v1/quarantine.proto";
 // What a scrub job does. A storage is the archive's truth, and a byte can
 // change on it without anyone writing it (a failing disk, an operator's
 // mistake, a bucket edited by hand); a scrub finds such a change before a
-// reader does. Its work is a unit per scan, which reads each instance of
-// the scan in full and compares its length and SHA-256 (FIPS 180-4) with
+// reader does. Its work is a unit per series, which reads each instance of
+// the series in full and compares its length and SHA-256 (FIPS 180-4) with
 // the catalog's, and the manifest's SHA-256 with the one the catalog holds
 // and its lines with the catalog's rows; and a unit that lists each
-// storage's keys one level at a time, for objects no scan names. A storage
+// storage's keys one level at a time, for objects no series names. A storage
 // that does not answer that listing is passed over and tallied
-// "unreadable|storage"; the others are listed and every scan is read. What
-// a reception has put and not yet committed (a scan's next manifest, a new
-// scan's files) is never a finding. A correction (CorrectionService) not
+// "unreadable|storage"; the others are listed and every series is read. What
+// a reception has put and not yet committed (a series' next manifest, a new
+// series' files) is never a finding. A correction (CorrectionService) not
 // yet purged is checked against what it is doing, so its work is never a
 // finding: a delete's objects kept for its grace (neither orphans nor
 // missing, and not read for damage, since the catalog no longer serves
@@ -179,7 +179,7 @@ import "nopacs/v1/quarantine.proto";
 // purge. An object beside them that none of this names is still an
 // orphan. The tenant's database says which corrections are pending; a
 // correction record on a storage whose correction has no row is tallied
-// "correction|record_only" and explains only objects that scan's own
+// "correction|record_only" and explains only objects that series' own
 // manifest names, never a difference. An object the storage answers as not online (held in
 // a tier it cannot read at once) is tallied "unreadable|not_online", never
 // a finding and never a mark: not readable now is not missing. Every
@@ -205,9 +205,9 @@ import "nopacs/v1/quarantine.proto";
 // with CreateJob. Its counts read: sent, the instances read good; refused,
 // those with a finding; and its tallies, "finding|<kind>" for the findings
 // recorded, "cleared" for those cleared, "orphan_objects" for the objects
-// no scan names, "unreadable|not_online" for the objects not online,
-// "sidecar|missing" for the scans whose metadata file is not on their
-// storage (a scan archived before metadata files were written has none;
+// no series names, "unreadable|not_online" for the objects not online,
+// "sidecar|missing" for the series whose metadata file is not on their
+// storage (a series archived before metadata files were written has none;
 // no finding), and "unreadable|storage" for the storages whose keys could
 // not be listed in this job, and "correction|record_only" for the
 // correction records on a storage whose correction the database holds no
@@ -221,7 +221,7 @@ import "nopacs/v1/quarantine.proto";
 // (ScrubFinding.replica_of says it is one). A finding on a replica marks
 // the replica's copy, never the instance, whose reads keep going to the
 // primary, and the server copies the object again from the primary,
-// verified, unasked. A scan still pending on a replica (its copy not yet
+// verified, unasked. A series still pending on a replica (its copy not yet
 // made) is not read there, and nothing of it is called missing. On a
 // storage of the archive tier, an object that cannot be read now is
 // checked by presence: listed, its size compared, and the store's own
@@ -237,16 +237,16 @@ import "nopacs/v1/quarantine.proto";
 //
 // What a rebuild job does. It reads the correction records on each of the
 // tenant's storages first, then lists their "meta/" keys and reads each
-// scan's manifest and metadata, and opens no DICOM file. In both modes it
+// series' manifest and metadata, and opens no DICOM file. In both modes it
 // builds a shadow catalog, in a scratch database of the tenant's database
-// type, scan by scan, each write fenced by its unit's attempt, so a crash
-// or a lost lease goes on from the last scan written to the shadow
+// type, series by series, each write fenced by its unit's attempt, so a crash
+// or a lost lease goes on from the last series written to the shadow
 // (RetryJob likewise) and the catalog in use is never touched while it is
-// built: it keeps answering reads and sends. A scan under a committed
+// built: it keeps answering reads and sends. A series under a committed
 // delete is left out and tallied; a correction record whose row the
 // tenant's database lacks is applied fail-closed (a delete as committed)
 // and tallied, and the correction listed as unresolved for an admin; a
-// scan whose metadata names a profile version the tenant does not have is
+// series whose metadata names a profile version the tenant does not have is
 // left out and tallied, never cataloged as archived as received; two
 // storages holding one Series Instance UID is a tally, not a choice the
 // job makes, except a relabel's two trees, which its record resolves. In
@@ -261,22 +261,22 @@ import "nopacs/v1/quarantine.proto";
 // goes on once the job has ended. While the receptions or corrections do
 // not stop for its build, each attempt fails and is tried again, about a
 // day in all at worst. A replace that ends partial removes from the catalog
-// in use the scans it left out, whose files stay on the storage; once the
+// in use the series it left out, whose files stay on the storage; once the
 // build is complete
 // (every key listed, every manifest read, the counts adding up) one
 // transaction makes the shadow the catalog in use, with an
 // EVENT_TYPE_CATALOG_REBUILT event, so every read sees the whole old
 // catalog or the whole new one, never part of either. Its counts read:
 // sent, the instances cataloged (or compared); refused, those left out.
-// Its tallies, each counting scans: "left_out|profile_unknown" (its
+// Its tallies, each counting series: "left_out|profile_unknown" (its
 // metadata names a profile version the tenant does not have),
 // "left_out|deleted" (a delete's correction record hides it, whole or
 // in part), "left_out|unreadable" (its manifest or metadata cannot be
 // read, is of a form older than the one a catalog is made from, or says
 // another thing of an instance than the other), "left_out|label_conflict"
-// (its labels are held by another scan the shadow already has),
-// "series_on_two_storages" (a scan of another storage holds its series or
-// one of its instances); "left_out|held_elsewhere" (another scan of the
+// (its labels are held by another series the shadow already has),
+// "series_on_two_storages" (a series of another storage holds its series or
+// one of its instances); "left_out|held_elsewhere" (another series of the
 // same storage holds its series or one of its instances);
 // "unresolved_correction", counting the delete
 // records applied with no row in the tenant's database to confirm them;
@@ -291,14 +291,14 @@ import "nopacs/v1/quarantine.proto";
 // a rebuild reads primaries, and compares replicas. A compare that names
 // from_storage builds its shadow from that one storage alone, as if it
 // were the only one the tenant had, and compares it with the catalog's
-// scans on that storage, or, for a replica, on its primary: the check
+// series on that storage, or, for a replica, on its primary: the check
 // before a switch (ReplicaService), which must find no difference.
 //
 // What a replicate job does. It copies to one replica every object of its
-// primary the replica does not hold verified: each scan's current objects,
+// primary the replica does not hold verified: each series' current objects,
 // the superseded revisions not yet purged, the correction records and the
 // hold records, by the same copy as the server's own (ReplicaService), one
-// unit per scan, each put verified and its manifest and metadata put last.
+// unit per series, each put verified and its manifest and metadata put last.
 // The server makes one when a replica is attached to a primary that holds
 // data; BackfillReplica makes one on a person's word. It never copies what
 // a delete hid, and it reads at most the tenant's replica.rate, behind
@@ -311,7 +311,7 @@ import "nopacs/v1/quarantine.proto";
 //
 // What a repair job does. It puts back on a primary the objects its scrub
 // findings name, each read whole from a replica in step for the object's
-// scan and checked against the catalog's length and SHA-256, and put at the
+// series and checked against the catalog's length and SHA-256, and put at the
 // same key after the damaged object's size and found SHA-256 are recorded
 // (ReplicaService.Repair says each step). Its counts read: sent, the
 // objects repaired; refused, those no replica holds good
@@ -321,24 +321,24 @@ import "nopacs/v1/quarantine.proto";
 // cleared). A replica's object not online is recalled, and the unit waits
 // with the reason "recalling".
 //
-// What a dispose job does. It deletes the sessions a disposal listed
+// What a dispose job does. It deletes the studies a disposal listed
 // (RetentionService.Dispose, or the daily pass for a delete rule), one at
 // a time, oldest due first, each through CorrectionService's ordinary
 // delete with origin retention, the rule's name, and the admin's reason
 // (Dispose) or the server's "retention rule <rule>, due <date>" (the daily
 // pass); the confirm token of a Dispose is recorded in the transaction
 // that makes the job, so a Dispose sent again with that token answers
-// this job and deletes nothing twice. Before each session it checks the
-// session again: one held, deleted already, no longer due since the
+// this job and deletes nothing twice. Before each study it checks the
+// study again: one held, deleted already, no longer due since the
 // preview, or, for the daily pass, exempt after a person undid its
 // retention delete, is skipped and counted refused, never deleted. Its
-// counts read: instances and bytes, those of the sessions listed; sent,
-// the instances of the sessions deleted; refused, those of the sessions
-// skipped; scans and scans_done count sessions. Its tallies: "deleted",
+// counts read: instances and bytes, those of the studies listed; sent,
+// the instances of the studies deleted; refused, those of the studies
+// skipped; series and series_done count studies. Its tallies: "deleted",
 // "skipped|held", "skipped|not_due", "skipped|already_deleted",
 // "skipped|undone", "skipped|overlap" (another correction holds the
-// session), "skipped|refused" (its delete was refused for a reason that does
-// not pass by itself). A cancel stops it within one session; the deletes made
+// study), "skipped|refused" (its delete was refused for a reason that does
+// not pass by itself). A cancel stops it within one study; the deletes made
 // stay, each undone by UndoCorrection during its grace. While the
 // tenant's retention is paused for a clock jump, a dispose job the daily
 // pass made waits with the reason "clock jumped". The daily pass queues no
@@ -348,14 +348,14 @@ import "nopacs/v1/quarantine.proto";
 // receiver's root (ImportReceiver) and hands each DICOM file in it to the
 // receiver, one at a time, as a file that arrived; it never writes, moves
 // or deletes anything in the root. For example, a tree kept as
-// <study>/<session>/series/<scan>/<file>, with a map from (study, session)
-// to subject, is read by an import receiver with the pattern layout
-// "^(?P<study>[^/]+)/(?P<session>[^/]+)/series/(?P<scan>[^/]+)/[^/]+$",
-// unit depth 2 (one unit per session folder), map_key_columns naming the
-// map's study and session columns, map_key_parts ["study", "session"],
-// map_value_column its subject column and map_gives "subject", and the
-// naming rule "{study}_{subject}", "{study}_{session}",
-// "{scan}". Its work is a listing unit and one unit
+// <trial>/<visit>/series/<series>/<file>, with a map from (trial, visit)
+// to patient, is read by an import receiver with the pattern layout
+// "^(?P<trial>[^/]+)/(?P<visit>[^/]+)/series/(?P<series>[^/]+)/[^/]+$",
+// unit depth 2 (one unit per visit folder), map_key_columns naming the
+// map's trial and visit columns, map_key_parts ["trial", "visit"],
+// map_value_column its patient column and map_gives "patient", and the
+// naming rule "{trial}_{patient}", "{trial}_{visit}",
+// "{series}". Its work is a listing unit and one unit
 // per folder. The listing unit lists the folders at the layout's unit depth
 // under the job's path, a page at a time, and queues one unit per folder
 // (one unit for a path at or below that depth); it also judges every file
@@ -449,7 +449,7 @@ import "nopacs/v1/quarantine.proto";
 // done, every file found has an outcome and none was quarantined, lost,
 // failed or discarded, or skipped as unreadable, too large, as a
 // directory too wide or as a path too long (files skipped by design, not
-// DICOM, outside the layout, of an unmapped session, or not regular files,
+// DICOM, outside the layout, of an unmapped study, or not regular files,
 // leave it done); partial, otherwise; failed, a unit's attempts ran out or
 // its root was unavailable, with what it had handed in still counted and
 // still settling; canceled, by CancelJob, which withdraws nothing already
@@ -471,7 +471,7 @@ import "nopacs/v1/quarantine.proto";
 // A job meets the archive as it is now, before each instance: an instance
 // deleted since the job was made is counted refused
 // (JOB_FAILURE_CODE_DELETED_IN_ARCHIVE), one marked damaged is read from a
-// replica in step for its scan when the tenant has one and fails as data
+// replica in step for its series when the tenant has one and fails as data
 // loss otherwise, and a replaced one is sent or read at its current revision, which
 // its outcome records. An instance whose transfer had started when a
 // correction committed finishes, since a store cannot be taken back, and
@@ -494,9 +494,9 @@ import "nopacs/v1/quarantine.proto";
 service JobService {
   // CreateJob makes a job and queues its work. A send job names a sender
   // the tenant has, enabled or not (a disabled sender's jobs wait), and a
-  // subject, a session of it or a scan of that, by labels. A deid job names
-  // its mode, a profile version for a dry run, and a subject, a session of
-  // it, a scan of that, or none for the whole tenant. A scrub job names a
+  // patient, a study of it or a series of that, by labels. A deid job names
+  // its mode, a profile version for a dry run, and a patient, a study of
+  // it, a series of that, or none for the whole tenant. A scrub job names a
   // storage, or none for every storage. A rebuild job names its mode; one
   // that replaces the catalog also needs admin on the tenant, checked after
   // the requirement below, since it empties the catalog and fills it again,
@@ -549,7 +549,7 @@ service JobService {
   // and a map configuration given in part or that breaks its rule; for a
   // batch send, both targets and a query, neither, a level without a query or
   // not one of the three words, and a query that does not parse or is longer
-  // than 4096 bytes), not found (the tenant holds no subject, session or scan
+  // than 4096 bytes), not found (the tenant holds no patient, study or series
   // with those labels, for a batch send naming the target's place, "target
   // 3"; a batch send's search that matches no row; the tenant has no profile
   // version of that name and number; a tenant that does not exist, for a
@@ -720,8 +720,8 @@ service JobService {
 
   // ListJobFailures answers the instances a job's peer refused, or that
   // were refused before they reached it, each with its reason; and, with
-  // include_warnings, those sent with a warning. Ordered by subject label,
-  // session label, scan label, then SOP Instance UID, each compared byte by
+  // include_warnings, those sent with a warning. Ordered by patient label,
+  // study label, series label, then SOP Instance UID, each compared byte by
   // byte. At most job.failures-kept are kept per job; the job's
   // failures_not_listed counts the others. An import job's files are listed
   // by ListImportFiles, to an operator, since they are named by path; this
@@ -785,8 +785,8 @@ service JobService {
   // keeps a report: a retrieve job (RetrieveReport), study by study, what
   // the node said each study held, what it said it sent, and what arrived
   // (received, archived, duplicate, quarantined by reason, missing by
-  // archived UID). A report names studies by archived UID and subjects and
-  // sessions by label only. A page never passes 4 MB, so it may hold fewer
+  // archived UID). A report names studies by archived UID and patients and
+  // studies by label only. A page never passes 4 MB, so it may hold fewer
   // studies than page_size, or none; only an empty next_page_token means
   // the last page.
   //
@@ -891,12 +891,12 @@ enum JobState {
 // skipped plus quarantined plus lost plus failed plus discarded;
 // instances_remaining is processing;
 // instances_warned is 0; so the identity above holds at every answer. Its
-// bytes are 0 (ImportCounts.bytes_handed_in has them); scans and
-// scans_done count its units; listed says every unit is queued.
+// bytes are 0 (ImportCounts.bytes_handed_in has them); series and
+// series_done count its units; listed says every unit is queued.
 message JobCounts {
   // The instances of the job's target. It grows while the job lists its
-  // scans, a page at a time, and by an instance whose archive ended after
-  // its scan was listed; listed says when every scan is listed.
+  // series, a page at a time, and by an instance whose archive ended after
+  // its series was listed; listed says when every series is listed.
   int64 instances = 1;
 
   // The bytes of those instances.
@@ -927,20 +927,20 @@ message JobCounts {
   // Bytes of the instances not sent.
   int64 bytes_remaining = 10;
 
-  // The scans of the job's target, one unit of work each.
-  int64 scans = 11;
+  // The series of the job's target, one unit of work each.
+  int64 series = 11;
 
-  // The scans whose unit has ended, whatever it sent.
-  int64 scans_done = 12;
+  // The series whose unit has ended, whatever it sent.
+  int64 series_done = 12;
 
-  // Whether every scan of the target is listed, so scans is final;
+  // Whether every series of the target is listed, so series is final;
   // instances and bytes are too, but for an archive that ended after its
-  // scan was listed.
+  // series was listed.
   bool listed = 13;
 }
 
 // SendJob is a job that sends archived instances to one sender: those of a
-// subject, of a session of it, or of a scan of that; or, for a job a
+// patient, of a study of it, or of a series of that; or, for a job a
 // receiver's forward made, those one reception archived.
 message SendJob {
   // The name of the tenant's sender it sends to. Required. A sender
@@ -948,19 +948,19 @@ message SendJob {
   // name while a job names it.
   string sender = 1;
 
-  // The label of the subject whose instances it sends. Required.
-  string subject_label = 2;
+  // The label of the patient whose instances it sends. Required.
+  string patient_label = 2;
 
-  // The label of the session of the subject whose instances it sends.
-  // Empty for every session of the subject.
-  string session_label = 3;
+  // The label of the study of the patient whose instances it sends.
+  // Empty for every study of the patient.
+  string study_label = 3;
 
-  // The label of the scan of the session whose instances it sends. Empty
-  // for every scan of the session; needs session_label.
-  string scan_label = 4;
+  // The label of the series of the study whose instances it sends. Empty
+  // for every series of the study; needs study_label.
+  string series_label = 4;
 
   // The id of the reception whose archived instances it sends, for a job a
-  // receiver's forward_to made; then subject_label and session_label are
+  // receiver's forward_to made; then patient_label and study_label are
   // that reception's. Answered by the server; must be empty in CreateJob.
   string reception = 5;
 
@@ -968,27 +968,27 @@ message SendJob {
   // reception. Answered by the server; must be empty in CreateJob.
   string receiver = 6;
 
-  // The stable id of the subject, session or scan to send, instead of its
+  // The stable id of the patient, study or series to send, instead of its
   // labels: one or the other, never both. Read when the job is made, which
   // keeps the labels it names; a job answered gives the labels and leaves
   // this empty.
   string id = 7;
 }
 
-// SendTarget is one target of a batch send (SendBatchJob): a subject, a
-// session of it, or a scan of that, by labels.
+// SendTarget is one target of a batch send (SendBatchJob): a patient, a
+// study of it, or a series of that, by labels.
 message SendTarget {
-  // The subject's label. Required.
-  string subject_label = 1;
+  // The patient's label. Required.
+  string patient_label = 1;
 
-  // The session's label; empty for every session of the subject.
-  string session_label = 2;
+  // The study's label; empty for every study of the patient.
+  string study_label = 2;
 
-  // The scan's label; empty for every scan of the session; needs
-  // session_label.
-  string scan_label = 3;
+  // The series' label; empty for every series of the study; needs
+  // study_label.
+  string series_label = 3;
 
-  // The stable id of the subject, session or scan sent, instead of its labels: one or the other,
+  // The stable id of the patient, study or series sent, instead of its labels: one or the other,
   // never both.
   string id = 4;
 }
@@ -1014,8 +1014,8 @@ message SendBatchJob {
   // The targets, in order. Empty when query is given.
   repeated SendTarget targets = 2;
 
-  // The level whose rows a query matches, each row one target: "subject",
-  // "session" or "scan"; empty is "scan". Empty unless query is given. A
+  // The level whose rows a query matches, each row one target: "patient",
+  // "study" or "series"; empty is "series". Empty unless query is given. A
   // word rather than SearchLevel, which this file cannot name, since the
   // search's file names this one.
   string level = 3;
@@ -1064,8 +1064,8 @@ enum DeidJobMode {
 }
 
 // DeidJob is a job that judges archived instances against a
-// de-identification profile version, changing nothing: those of a subject,
-// of a session of it, of a scan of that, or of the whole tenant.
+// de-identification profile version, changing nothing: those of a patient,
+// of a study of it, of a series of that, or of the whole tenant.
 message DeidJob {
   // What it does. Required.
   DeidJobMode mode = 1;
@@ -1080,17 +1080,17 @@ message DeidJob {
   // fixes when it is made and answers here. 0 when profile is empty.
   int32 profile_version = 3;
 
-  // The label of the subject whose instances it judges. Empty, with the
-  // session and scan empty, for every instance of the tenant.
-  string subject_label = 4;
+  // The label of the patient whose instances it judges. Empty, with the
+  // study and series empty, for every instance of the tenant.
+  string patient_label = 4;
 
-  // The label of the session of the subject whose instances it judges.
-  // Empty for every session of the subject.
-  string session_label = 5;
+  // The label of the study of the patient whose instances it judges.
+  // Empty for every study of the patient.
+  string study_label = 5;
 
-  // The label of the scan of the session whose instances it judges. Empty
-  // for every scan of the session; needs session_label.
-  string scan_label = 6;
+  // The label of the series of the study whose instances it judges. Empty
+  // for every series of the study; needs study_label.
+  string series_label = 6;
 
   // Why a profile is re-run over the archive (DEID_JOB_MODE_RERUN):
   // required then, 1 to 1,000 characters; recorded with the request in the
@@ -1098,7 +1098,7 @@ message DeidJob {
   // Empty in every other mode.
   string reason = 7;
 
-  // The stable id of the subject, session or scan to run over, instead of
+  // The stable id of the patient, study or series to run over, instead of
   // its labels: one or the other, never both. Read when the job is made,
   // which keeps the labels it names; a job answered gives the labels and
   // leaves this empty.
@@ -1107,7 +1107,7 @@ message DeidJob {
 
 // ScrubJob is a job that reads every stored object of the tenant, or of
 // one of its storages, and compares it with what the catalog and the
-// scan's manifest say it should be, changing no stored byte.
+// series' manifest say it should be, changing no stored byte.
 message ScrubJob {
   // The name of the tenant's storage it reads. Empty for every storage of
   // the tenant.
@@ -1133,7 +1133,7 @@ enum RebuildJobMode {
   // receivers refuse new data from the moment the job is queued until it
   // ends. Needs admin on the tenant; an operator is answered permission
   // denied. The activation is refused, and the job ends failed, while a
-  // job not ended names a scan the rebuilt catalog removes or changes.
+  // job not ended names a series the rebuilt catalog removes or changes.
   REBUILD_JOB_MODE_REPLACE = 2;
 }
 
@@ -1158,7 +1158,7 @@ message RebuildJob {
 
   // For a compare, the name of the one storage the shadow is built from,
   // as if the tenant had no other: its correction records, manifests and
-  // metadata alone. It is compared with the catalog's scans on that
+  // metadata alone. It is compared with the catalog's series on that
   // storage, or, for a replica, on its primary, so an empty difference
   // shows the storage alone could stand for the catalog. Empty to read
   // every storage of the tenant; must be empty in replace mode (invalid
@@ -1206,7 +1206,7 @@ message RepairJob {
   string storage = 1;
 
   // The name of the replica it reads from, when one was named; empty for
-  // any replica in step for each object's scan.
+  // any replica in step for each object's series.
   string from = 2;
 
   // The ids of the findings it mends (ListScrubFindings); empty when it
@@ -1222,12 +1222,12 @@ message RepairJob {
   bool automatic = 5;
 }
 
-// DisposeJob is a job that deletes a retention rule's due sessions, as a
+// DisposeJob is a job that deletes a retention rule's due studies, as a
 // disposal listed them. Made by RetentionService.Dispose, or by the
 // server's daily pass for a rule whose action is delete; never by
 // CreateJob.
 message DisposeJob {
-  // The name of the rule whose due sessions it deletes. A rule removed
+  // The name of the rule whose due studies it deletes. A rule removed
   // later keeps its name here.
   string rule = 1;
 
@@ -1237,18 +1237,18 @@ message DisposeJob {
   // Never a value read from a file.
   string reason = 2;
 
-  // The sessions it was made to delete.
-  int64 sessions = 3;
+  // The studies it was made to delete.
+  int64 studies = 3;
 
   // Whether the server's daily pass made it, rather than an admin's
   // Dispose.
   bool scheduled = 4;
 }
 
-// DeleteBatchJob is a job that deletes many subjects, sessions or scans,
+// DeleteBatchJob is a job that deletes many patients, studies or series,
 // one at a time in the order given, each by an ordinary delete with the
 // job's reason (CorrectionService.DeleteBatch, which makes it; never
-// CreateJob). Its counts read: scans, the targets; scans_done, those met;
+// CreateJob). Its counts read: series, the targets; series_done, those met;
 // instances and bytes sent, those of the targets deleted; refused, those
 // of the targets skipped. Its tallies count the targets by outcome
 // ("deleted", "skipped|held", "skipped|kept", "skipped|changed",
@@ -1326,8 +1326,8 @@ enum NodeRetrieveMethod {
 // of instances, as far as the archive can count them: instances is the sum
 // of what the node said each study holds, where it said; sent the
 // instances of those studies archived or found the same as one the tenant
-// holds; refused those held in quarantine; scans the studies and
-// scans_done those whose unit ended. Bytes are not counted. It ends done
+// holds; refused those held in quarantine; series the studies and
+// series_done those whose unit ended. Bytes are not counted. It ends done
 // when every study arrived as expected, partial when any differs (fewer
 // arrived than expected, the node reported failures, files were
 // quarantined, or instances are missing), and failed when no study could
@@ -1393,7 +1393,7 @@ message RetrieveQuarantineCount {
 }
 
 // RetrieveStudyReport is what became of one study of a retrieve job. It
-// names the study by its archived UID only, and its subject and session by
+// names the study by its archived UID only, and its patient and study by
 // their labels, never by an original.
 message RetrieveStudyReport {
   // The study's place in the job, from 0.
@@ -1451,12 +1451,12 @@ message RetrieveStudyReport {
   // The receptions that brought them.
   int64 receptions = 15;
 
-  // The subject and session the study was archived under, by label; empty
+  // The patient and study labels it was archived under; empty
   // until identified.
-  string subject_label = 16;
+  string patient_label = 16;
 
-  // The session's label.
-  string session_label = 17;
+  // The study's label.
+  string study_label = 17;
 
   // With verify_instances: the archived SOP Instance UIDs of the
   // instances the node holds and the catalog does not, at most 1000 per
@@ -1494,11 +1494,11 @@ message RetrieveReport {
 }
 
 // SearchBackfillJob is a job that fills the search tables' column of each
-// attribute added after scans were archived (SearchService.BackfillAttribute),
-// reading each scan's metadata file. Its counts are of scans: instances is the
-// scans it covers, sent the scans written, refused the scans whose metadata
+// attribute added after series were archived (SearchService.BackfillAttribute),
+// reading each series' metadata file. Its counts are of series: instances is the
+// series it covers, sent the series written, refused the series whose metadata
 // could not be read (they keep no value for the attributes). It ends done
-// when every scan was written, partial when any could not be read, and
+// when every series was written, partial when any could not be read, and
 // failed, with its reason, when it could not go on; the attributes are
 // ready to search once it ended done or partial.
 message SearchBackfillJob {
@@ -1506,20 +1506,20 @@ message SearchBackfillJob {
   // being filled when it was made.
   repeated string fields = 1;
 
-  // The scans whose metadata could not be read.
-  int64 scans_skipped = 2;
+  // The series whose metadata could not be read.
+  int64 series_skipped = 2;
 }
 
 // DeidCoverageJob is a job that builds the tenant's coverage report
-// (DeidService.RefreshCoverage), reading each scan's metadata file. Its
-// counts are of scans: instances is the scans it covers, sent the scans
-// read, refused the scans whose metadata could not be read. It ends done
-// when every scan was read, partial when any could not be, and failed, with
+// (DeidService.RefreshCoverage), reading each series' metadata file. Its
+// counts are of series: instances is the series it covers, sent the series
+// read, refused the series whose metadata could not be read. It ends done
+// when every series was read, partial when any could not be, and failed, with
 // its reason, when it could not go on; the report it built replaces the
 // one before when it ended done or partial.
 message DeidCoverageJob {
-  // The scans whose metadata could not be read.
-  int64 scans_skipped = 1;
+  // The series whose metadata could not be read.
+  int64 series_skipped = 1;
 
   // The instances' lines read so far.
   int64 instances_read = 2;
@@ -1557,7 +1557,7 @@ message ImportJob {
   // it is read. Answered and kept as path is.
   string map_file = 3 [debug_redact = true];
 
-  // Number 4 was a switch that took the subject from one fixed attribute
+  // Number 4 was a switch that took the patient from one fixed attribute
   // for one fixed layout. A label from a file's header is the naming
   // rule's (a template such as "{project}_{PatientName}"), so nothing
   // replaces it here.
@@ -1570,7 +1570,7 @@ message ImportJob {
 
   // The map itself, inline, in the form ImportReceiver describes, for a map
   // that is not in the root: at most 3 MiB. Kept with the job as given.
-  // It holds subjects' labels as the source system kept them, which can be
+  // It holds patients' labels as the source system kept them, which can be
   // names, so it is answered only to an operator or more on the tenant, in
   // GetJob alone (empty in every other answer, and to a reader), and never
   // written to a log, an event or an audit entry.
@@ -1594,15 +1594,15 @@ message ImportJob {
   // The part the map fills (ImportReceiver).
   string map_gives = 10;
 
-  // When retention counts from for every session this job archives
+  // When retention counts from for every study this job archives
   // (RetentionService), in place of the time the server archives it: an
   // older archive's own date of archiving, as its keeper recorded it.
   // Absent for the time of archiving, by the server's clock. Never read
   // from a file's header: no DICOM date sets it. Setting it needs admin on
   // the tenant (CreateJob), and it is recorded in the job's audit entry;
   // it must lie from 1970-01-01T00:00:00Z to the job's create_time
-  // (a precondition failure otherwise). A session the tenant held before keeps its own
-  // start. A session that takes its start from here is never due before
+  // (a precondition failure otherwise). A study the tenant held before keeps its own
+  // start. A study that takes its start from here is never due before
   // the time it was archived plus the tenant's retention.shorten-notice,
   // so an old date cannot make an import due the night it lands.
   google.protobuf.Timestamp retention_start = 11;
@@ -1624,8 +1624,8 @@ enum ImportSkipCode {
   IMPORT_SKIP_CODE_OUTSIDE_LAYOUT = 2;
 
   // Its key (its values of the parts map_key_parts names) is not a row of
-  // the job's map; most often a session folder its source no longer lists.
-  IMPORT_SKIP_CODE_UNMAPPED_SESSION = 3;
+  // the job's map; most often a study folder its source no longer lists.
+  IMPORT_SKIP_CODE_UNMAPPED_STUDY = 3;
 
   // A directory holding more entries than the setting
   // import.max-dir-entries, skipped whole without reading its files; it
@@ -1756,8 +1756,8 @@ message ImportCounts {
   // The bytes of the files handed in, as read from the root.
   int64 bytes_handed_in = 10;
 
-  // The files archived or already held into a session whose label differs
-  // from the one their path would make: a session keeps the label it was
+  // The files archived or already held into a study whose label differs
+  // from the one their path would make: a study keeps the label it was
   // first given.
   int64 label_differs = 11;
 
@@ -1841,17 +1841,17 @@ message Job {
     // Damaged or missing objects of a primary put back from a replica.
     RepairJob repair = 20;
 
-    // A retention rule's due sessions deleted.
+    // A retention rule's due studies deleted.
     DisposeJob dispose = 21;
 
-    // Many subjects, sessions or scans deleted with one reason.
+    // Many patients, studies or series deleted with one reason.
     DeleteBatchJob delete_batch = 22;
 
-    // The scans archived before a search attribute was added given its
-    // value, read from each scan's metadata file.
+    // The series archived before a search attribute was added given its
+    // value, read from each series' metadata file.
     SearchBackfillJob search_backfill = 25;
 
-    // The tenant's coverage report built again from each scan's metadata
+    // The tenant's coverage report built again from each series' metadata
     // file.
     DeidCoverageJob deid_coverage = 26;
 
@@ -1965,7 +1965,7 @@ enum JobFailureCode {
   // Not sent whole: its bytes on the storage are missing or are not what
   // was archived (their SHA-256 or length differ from the catalog's). For
   // a repair job, the object was not repaired: no replica in step for its
-  // scan holds a copy that reads whole with the catalog's length and
+  // series holds a copy that reads whole with the catalog's length and
   // SHA-256 (the detail "no good copy"). A
   // DIMSE association was aborted (A-ABORT, PS3.8 9.3.8) before its last
   // fragment, and a stow request was cut before its part ended, so the peer
@@ -2043,14 +2043,14 @@ message JobFailure {
   // The instance's id in the tenant, as DataService names it.
   string instance_id = 1;
 
-  // The label of its subject.
-  string subject_label = 2;
+  // The label of its patient.
+  string patient_label = 2;
 
-  // The label of its session.
-  string session_label = 3;
+  // The label of its study.
+  string study_label = 3;
 
-  // The label of its scan.
-  string scan_label = 4;
+  // The label of its series.
+  string series_label = 4;
 
   // Why it was refused, or that it was sent with a warning.
   JobFailureCode code = 5;
@@ -2103,11 +2103,11 @@ message CreateJobRequest {
 
   // The job's kind and what it acts on. Exactly one is required.
   oneof kind {
-    // Send a subject, a session or a scan to a sender. Its reception and
+    // Send a patient, a study or a series to a sender. Its reception and
     // receiver must be empty.
     SendJob send = 2;
 
-    // Judge a subject, a session, a scan or the whole tenant against a
+    // Judge a patient, a study, a series or the whole tenant against a
     // de-identification profile version.
     // Role: operator, as every job.
     DeidJob deid = 3;
@@ -2295,7 +2295,7 @@ message ListJobFailuresRequest {
 
 // ListJobFailuresResponse is a page of a job's failures.
 message ListJobFailuresResponse {
-  // The failures of this page, by scan label, then instance id.
+  // The failures of this page, by series label, then instance id.
   repeated JobFailure failures = 1;
 
   // The page_token that asks for the next page. Empty on the last page.

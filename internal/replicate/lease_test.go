@@ -17,7 +17,7 @@ import (
 // before its next try is not raised, since the replica did nothing wrong.
 func TestRenewalFailureIsLeftToItsLease(t *testing.T) {
 	f := newFixture(t)
-	s := f.archive(1, "scan-a", synthetic(1, 1, 4, 1000))
+	s := f.archive(1, "ser-a", synthetic(1, 1, 4, 1000))
 	f.attach()
 	q := f.newQueue()
 	q.set(func(q *queue) { q.renewErr = errors.New("the test's database does not answer") })
@@ -33,9 +33,9 @@ func TestRenewalFailureIsLeftToItsLease(t *testing.T) {
 	})
 	w := f.worker(cfg)
 	if p := f.runOnce(w); p.Stopped != 1 || p.Failed != 0 {
-		t.Fatalf("the pass is %+v, want the scan stopped and no failure recorded", p)
+		t.Fatalf("the pass is %+v, want the series stopped and no failure recorded", p)
 	}
-	if r := f.row("scan-a"); r.State != tenant.ReplicaCopying || r.LastError != "" {
+	if r := f.row("ser-a"); r.State != tenant.ReplicaCopying || r.LastError != "" {
 		t.Errorf("the row is %+v, want copying under its lease, untouched", r)
 	}
 	if n := w.failures["copy"]; n != 0 {
@@ -49,10 +49,10 @@ func TestRenewalFailureIsLeftToItsLease(t *testing.T) {
 // TestTimerKeepsTheLeaseThroughABlockedPut guards the renewal from a
 // timer: a put that reads nothing for longer than a third of the lease (a
 // storage buffering the body before it answers) still has its lease
-// renewed meanwhile, and the scan ends in step.
+// renewed meanwhile, and the series ends in step.
 func TestTimerKeepsTheLeaseThroughABlockedPut(t *testing.T) {
 	f := newFixture(t)
-	s := f.archive(1, "scan-a", synthetic(1, 1, 3, 1000))
+	s := f.archive(1, "ser-a", synthetic(1, 1, 3, 1000))
 	f.attach()
 	q := f.newQueue()
 	cfg := f.config()
@@ -69,7 +69,7 @@ func TestTimerKeepsTheLeaseThroughABlockedPut(t *testing.T) {
 		}
 	})
 	if p := f.runOnce(f.worker(cfg)); p.InStep != 1 {
-		t.Fatalf("the pass is %+v, want the scan in step", p)
+		t.Fatalf("the pass is %+v, want the series in step", p)
 	}
 	if during.Load() < 1 {
 		t.Errorf("no renewal while a put blocked past a third of the lease")
@@ -82,7 +82,7 @@ func TestTimerKeepsTheLeaseThroughABlockedPut(t *testing.T) {
 // sidecar or the manifest) and nothing is written to the row.
 func TestNoWriteAfterTheLeaseIsLost(t *testing.T) {
 	f := newFixture(t)
-	s := f.archive(1, "scan-a", synthetic(1, 1, 5, 1000))
+	s := f.archive(1, "ser-a", synthetic(1, 1, 5, 1000))
 	f.attach()
 	q := f.newQueue()
 	cfg := f.config()
@@ -95,11 +95,11 @@ func TestNoWriteAfterTheLeaseIsLost(t *testing.T) {
 			if key != s.confirmed[1].Key || !once.CompareAndSwap(false, true) {
 				return
 			}
-			// Another worker claims the scan once its lease ran out by the
+			// Another worker claims the series once its lease ran out by the
 			// database's clock; the worker's own clock is then set back, so
 			// only the timer can find the lease lost.
 			f.clock.Add(time.Second)
-			if c, err := f.p.ClaimReplicaScans(f.ctx, "another", f.clock.Now(), time.Hour, 1); err != nil || len(c) != 1 {
+			if c, err := f.p.ClaimReplicaSeries(f.ctx, "another", f.clock.Now(), time.Hour, 1); err != nil || len(c) != 1 {
 				t.Errorf("the takeover claimed %v, %v", c, err)
 			}
 			f.clock.Add(-time.Second)
@@ -112,7 +112,7 @@ func TestNoWriteAfterTheLeaseIsLost(t *testing.T) {
 		}
 	})
 	if p := f.runOnce(f.worker(cfg)); p.Stopped != 1 {
-		t.Fatalf("the pass is %+v, want the scan stopped", p)
+		t.Fatalf("the pass is %+v, want the series stopped", p)
 	}
 	if !noticed.Load() {
 		t.Fatal("the timer never found the lease lost")
@@ -125,7 +125,7 @@ func TestNoWriteAfterTheLeaseIsLost(t *testing.T) {
 			t.Error("the manifest was put after the lease was lost")
 		}
 	}
-	if r := f.row("scan-a"); r.Attempt != 2 || r.LastError != "" {
+	if r := f.row("ser-a"); r.Attempt != 2 || r.LastError != "" {
 		t.Errorf("the row is %+v, want the takeover's attempt, untouched", r)
 	}
 }

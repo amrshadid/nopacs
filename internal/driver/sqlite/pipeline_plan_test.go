@@ -45,16 +45,16 @@ func fillPipeline(tb testing.TB, path string) {
 		   '', '', '', 10, NULL, NULL, '', '2.25.3.' || i, '2.25.1.' || (i % 5000 + 1), '', '', '', 0, i * 1000000, NULL,
 		   '', '', '', '', '', '', 0, '', '', '', '', '', '', '', '' FROM n`,
 		`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 500)
-		 INSERT INTO subjects (id, label, folded, created, ref) SELECT i, 'sub-' || i, 'sub-' || i, 0, printf('sub_%016d', i) FROM n`,
+		 INSERT INTO patients (id, label, folded, created, ref) SELECT i, 'pat-' || i, 'pat-' || i, 0, printf('pat_%016d', i) FROM n`,
 		`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 5000)
-		 INSERT INTO sessions (id, study_uid, subject_id, label, folded, storage, created, ref, subject_ref)
-		 SELECT i, '2.25.1.' || i, i % 500 + 1, 'ses-' || i, 'ses-' || i, 'store' || (i % 200 + 1), 0, printf('ses_%016d', i),
-		   printf('sub_%016d', i % 500 + 1) FROM n`,
+		 INSERT INTO studies (id, study_uid, patient_id, label, folded, storage, created, ref, patient_ref)
+		 SELECT i, '2.25.1.' || i, i % 500 + 1, 'stu-' || i, 'stu-' || i, 'store' || (i % 200 + 1), 0, printf('stu_%016d', i),
+		   printf('pat_%016d', i % 500 + 1) FROM n`,
 		`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000)
-		 INSERT INTO scans (id, session_id, series_uid, label, folded, instances, bytes, manifest_sha256, created, updated, storage, study_uid,
-		   ref, session_ref, subject_ref)
-		 SELECT i, i % 5000 + 1, '2.25.2.' || i, 'scan-' || i, 'scan-' || i, 5, 5000, NULL, 0, 0, 'store' || (i % 200 + 1),
-		   '2.25.1.' || (i % 5000 + 1), printf('scn_%016d', i), printf('ses_%016d', i % 5000 + 1), printf('sub_%016d', 1) FROM n`,
+		 INSERT INTO series (id, study_id, series_uid, label, folded, instances, bytes, manifest_sha256, created, updated, storage, study_uid,
+		   ref, study_ref, patient_ref)
+		 SELECT i, i % 5000 + 1, '2.25.2.' || i, 'ser-' || i, 'ser-' || i, 5, 5000, NULL, 0, 0, 'store' || (i % 200 + 1),
+		   '2.25.1.' || (i % 5000 + 1), printf('ser_%016d', i), printf('stu_%016d', i % 5000 + 1), printf('pat_%016d', 1) FROM n`,
 		`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000)
 		 INSERT INTO instances SELECT i % 20000 + 1, '2.25.3.' || i, 'rc' || (i % 10000 + 1), randomblob(32), NULL, '', 0, 1000, 1000, 0, NULL, 0
 		 FROM n WHERE i % 100 <> 0`,
@@ -62,7 +62,7 @@ func fillPipeline(tb testing.TB, path string) {
 		 INSERT INTO instance_claims SELECT '2.25.3.' || i, 'rc' || (i % 10000 + 1), '2.25.1.' || (i % 5000 + 1),
 		   '2.25.2.' || (i % 20000 + 1), randomblob(32), 0 FROM n WHERE i % 100 = 0`,
 		`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000)
-		 INSERT INTO reception_scans SELECT 'rc' || (i % 10000 + 1), i % 20000 + 1, 1, 1000 FROM n WHERE i % 100 <> 0
+		 INSERT INTO reception_series SELECT 'rc' || (i % 10000 + 1), i % 20000 + 1, 1, 1000 FROM n WHERE i % 100 <> 0
 		 ON CONFLICT DO NOTHING`,
 		`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000)
 		 INSERT INTO work SELECT 'w' || i, 'reception', 'rc' || i, 'rc' || i, NULL, 'done', i, 1, 10, '', '', 0, 0 FROM n`,
@@ -152,13 +152,13 @@ func TestPipelinePlans(t *testing.T) {
 		{"an instance's claim, for a claim", "PRIMARY KEY", instanceRowSQL, []any{"2.25.3.5"}},
 		{"a claim confirmed", "PRIMARY KEY", takeClaimSQL, []any{"2.25.3.5", "rc5", "2.25.1.5", "2.25.2.5"}},
 		{"a reception's claims released", "instance_claims_by_reception", releaseClaimedSQL, []any{"rc5"}},
-		{"a storage a session names", "sessions_by_storage", sessionsOnStorageSQL, []any{"store5"}},
+		{"a storage a study names", "studies_by_storage", studiesOnStorageSQL, []any{"store5"}},
 		{"ReceptionsWithoutWork", "receptions_in_progress", receptionsWithoutWorkSQL, []any{int64(-1), "", 101}},
 		{"ReceptionsWithoutWork, a reception's live unit", "work_by_reception", receptionsWithoutWorkSQL, []any{int64(-1), "", 101}},
-		{"a storage that holds data", "scans_by_storage", storageHoldsSQL, []any{"store5"}},
-		{"ReceptionScans", "PRIMARY KEY", receptionScansSQL, []any{"rc5", 10001}},
-		{"CatalogLabels, the session", "sqlite_autoindex_sessions_1", sessionLabelsSQL, []any{"2.25.1.5"}},
-		{"CatalogLabels, the scans", "sqlite_autoindex_scans_1", scanLabelsSQL, []any{`["2.25.2.5","2.25.2.6"]`}},
+		{"a storage that holds data", "series_by_storage", storageHoldsSQL, []any{"store5"}},
+		{"ReceptionSeries", "PRIMARY KEY", receptionSeriesSQL, []any{"rc5", 10001}},
+		{"CatalogLabels, the study", "sqlite_autoindex_studies_1", studyLabelsSQL, []any{"2.25.1.5"}},
+		{"CatalogLabels, the series", "sqlite_autoindex_series_1", seriesLabelsSQL, []any{`["2.25.2.5","2.25.2.6"]`}},
 		{"DiscardedFiles", "quarantine_kept", discardedSQL, []any{"rc5", "", []byte{}, 101}},
 		{"a discard's count", "quarantine_kept", discardCountSQL, []any{"rc5"}},
 		{"ClaimWork", "work_claimable", claimNextSQL, []any{"reception", int64(50), claimCandidates}},
@@ -276,7 +276,7 @@ func TestPipelineSchemaWithSQLite(t *testing.T) {
 	}
 	tables := run(`SELECT name || ' ' || strict FROM pragma_table_list WHERE schema = 'main' AND name NOT LIKE 'sqlite_%' ORDER BY name`)
 	for _, want := range []string{"storages 1", "receivers 1", "receptions 1", "reception_associations 1", "received_files 1",
-		"quarantine 1", "quarantine_totals 1", "work 1", "subjects 1", "sessions 1", "scans 1", "instances 1", "catalog_totals 1",
+		"quarantine 1", "quarantine_totals 1", "work 1", "patients 1", "studies 1", "series 1", "instances 1", "catalog_totals 1",
 		"reception_steps 1", "events 1", "event_marks 1"} {
 		if !strings.Contains("\n"+tables+"\n", "\n"+want+"\n") {
 			t.Errorf("sqlite3 shows no STRICT table %q among:\n%s", want, tables)
@@ -291,7 +291,7 @@ func TestPipelineSchemaWithSQLite(t *testing.T) {
 		"receptions_receiver_in_progress", "receptions_by_receiver_state", "receptions_by_study_state",
 		"quarantine_by_state_reason", "quarantine_by_state_receiver", "quarantine_by_receiver_reason",
 		"quarantine_by_state_receiver_reason", "quarantine_kept", "instance_claims_by_reception", "instances_by_uid",
-		"scans_by_storage", "scans_by_session_created", "sessions_by_storage", "work_by_reception", "receptions_holding",
+		"series_by_storage", "series_by_study_created", "studies_by_storage", "work_by_reception", "receptions_holding",
 		"events_by_type", "events_by_key"} {
 		if !strings.Contains("\n"+indexes+"\n", "\n"+want+"\n") {
 			t.Errorf("sqlite3 shows no index %s", want)
@@ -300,7 +300,7 @@ func TestPipelineSchemaWithSQLite(t *testing.T) {
 	if got := run(`SELECT files || ' ' || bytes FROM quarantine_totals`); got != "0 0" {
 		t.Errorf("the quarantine's totals start at %q, want 0 0", got)
 	}
-	if got := run(`SELECT subjects || ' ' || sessions || ' ' || scans || ' ' || instances FROM catalog_totals`); got != "0 0 0 0" {
+	if got := run(`SELECT patients || ' ' || studies || ' ' || series || ' ' || instances FROM catalog_totals`); got != "0 0 0 0" {
 		t.Errorf("the catalog's totals start at %q, want 0 0 0 0", got)
 	}
 	// The CHECK constraints refuse what the driver never writes: a

@@ -14,32 +14,32 @@ import (
 	"github.com/amrshadid/nopacs/internal/fault"
 )
 
-// newSubject builds the subject noun.
-func (a *app) newSubject() *cobra.Command {
-	return group("subject", "Show a subject of the archive",
-		`A subject is one person or animal of a tenant, named by its label after
-de-identification. "catalog subjects" lists them; "subject show" shows one with
+// newPatient builds the patient noun.
+func (a *app) newPatient() *cobra.Command {
+	return group("patient", "Show a patient of the archive",
+		`A patient is one person or animal of a tenant, named by its label after
+de-identification. "catalog patients" lists them; "patient show" shows one with
 its counts. Every command takes the tenant first and needs the reader role on
 the tenant.`,
-		a.newSubjectShow())
+		a.newPatientShow())
 }
 
-// newSubjectShow builds "subject show".
-func (a *app) newSubjectShow() *cobra.Command {
+// newPatientShow builds "patient show".
+func (a *app) newPatientShow() *cobra.Command {
 	return &cobra.Command{
-		Use:   "show <tenant> <subject|id>",
-		Short: "Show one subject with its sessions, instances and size",
-		Long: `Show the catalog's row of one subject: how many sessions and instances it has,
-their size, when it was first archived and last changed. "catalog sessions
-<tenant> <subject>" lists its sessions.`,
-		Example: `  nopacs subject show lab1 sub-3f9a
-  nopacs subject show lab1 sub_7k2qx4m9a3hd5w6e
-  nopacs subject show lab1 sub-3f9a --json`,
+		Use:   "show <tenant> <patient|id>",
+		Short: "Show one patient with its studies, instances and size",
+		Long: `Show the catalog's row of one patient: how many studies and instances it has,
+their size, when it was first archived and last changed. "catalog studies
+<tenant> <patient>" lists its studies.`,
+		Example: `  nopacs patient show lab1 pat-3f9a
+  nopacs patient show lab1 pat_7k2qx4m9a3hd5w6e
+  nopacs patient show lab1 pat-3f9a --json`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
-			req := &v1.GetSubjectRequest{Tenant: args[0], SubjectLabel: args[1]}
-			if id := refID(args[1], "subject"); id != "" {
-				req.SubjectLabel, req.Id = "", id
+			req := &v1.GetPatientRequest{Tenant: args[0], PatientLabel: args[1]}
+			if id := refID(args[1], "patient"); id != "" {
+				req.PatientLabel, req.Id = "", id
 			} else if err := label.Check(args[1]); err != nil {
 				return fault.New(fault.Invalid, fmt.Sprintf("%q is not a label: %s", output.Clean(args[1]), err))
 			}
@@ -48,18 +48,18 @@ their size, when it was first archived and last changed. "catalog sessions
 				return err
 			}
 			defer closeClient()
-			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.GetSubjectResponse, error) {
-				return c.Catalog.GetSubject(ctx, req)
+			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.GetPatientResponse, error) {
+				return c.Catalog.GetPatient(ctx, req)
 			})
 			if err != nil {
 				return err
 			}
-			s := res.GetSubject()
+			s := res.GetPatient()
 			return messageOut(a, res, func(w io.Writer) error {
 				return output.Details(w, a.style(), []output.Pair{
-					{Label: "Subject", Value: s.GetLabel()},
+					{Label: "Patient", Value: s.GetLabel()},
 					{Label: "ID", Value: output.Dash(s.GetId())},
-					{Label: "Sessions", Value: count(s.GetSessionCount())},
+					{Label: "Studies", Value: count(s.GetStudyCount())},
 					{Label: "Instances", Value: count(s.GetInstanceCount())},
 					{Label: "Size", Value: output.Human(s.GetSizeBytes())},
 					{Label: "Archived", Value: a.when(s.GetArchiveTime())},
@@ -70,25 +70,25 @@ their size, when it was first archived and last changed. "catalog sessions
 	}
 }
 
-// newSessionShow builds "session show".
-func (a *app) newSessionShow() *cobra.Command {
+// newStudyShow builds "study show".
+func (a *app) newStudyShow() *cobra.Command {
 	return &cobra.Command{
-		Use:   "show <tenant> <subject>/<session>|<id>",
-		Short: "Show one session with its study, scans, instances and size",
-		Long: `Show the catalog's row of one session: its study's UID and date, the
-modalities of its scans, how many scans and instances it has, their size, its
+		Use:   "show <tenant> <patient>/<study>|<id>",
+		Short: "Show one study with its UID, series, instances and size",
+		Long: `Show the catalog's row of one study: its Study Instance UID and date, the
+modalities of its series, how many series and instances it has, their size, its
 storage and the receiver its first file came through. A key that sees only
 masked values is shown the labels and counts, the study's values withheld.
-"catalog scans <tenant> <subject>/<session>" lists its scans; "session ingest"
-shows how its study arrived.`,
-		Example: `  nopacs session show lab1 sub-3f9a/ses-81c2
-  nopacs session show lab1 sub-3f9a/ses-81c2 --json`,
+"catalog series <tenant> <patient>/<study>" lists its series; "study ingest"
+shows how it arrived.`,
+		Example: `  nopacs study show lab1 pat-3f9a/stu-81c2
+  nopacs study show lab1 pat-3f9a/stu-81c2 --json`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
-			req := &v1.GetSessionRequest{Tenant: args[0], Id: refID(args[1], "session")}
+			req := &v1.GetStudyRequest{Tenant: args[0], Id: refID(args[1], "study")}
 			if req.Id == "" {
 				var err error
-				if req.SubjectLabel, req.SessionLabel, err = sessionPath(args[1]); err != nil {
+				if req.PatientLabel, req.StudyLabel, err = studyPath(args[1]); err != nil {
 					return err
 				}
 			}
@@ -97,24 +97,24 @@ shows how its study arrived.`,
 				return err
 			}
 			defer closeClient()
-			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.GetSessionResponse, error) {
-				return c.Catalog.GetSession(ctx, req)
+			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.GetStudyResponse, error) {
+				return c.Catalog.GetStudy(ctx, req)
 			})
 			if err != nil {
 				return err
 			}
-			s := res.GetSession()
+			s := res.GetStudy()
 			withheld := s.GetValuesWithheld()
 			return messageOut(a, res, func(w io.Writer) error {
 				return output.Details(w, a.style(), []output.Pair{
-					{Label: "Subject", Value: s.GetSubjectLabel()},
-					{Label: "Session", Value: s.GetLabel()},
+					{Label: "Patient", Value: s.GetPatientLabel()},
+					{Label: "Study", Value: s.GetLabel()},
 					{Label: "ID", Value: output.Dash(s.GetId())},
-					{Label: "Subject ID", Value: output.Dash(s.GetSubjectId())},
+					{Label: "Patient id (archive)", Value: output.Dash(s.GetPatientId())},
 					{Label: "Study UID", Value: output.Value(withheld, s.GetStudyInstanceUid())},
 					{Label: "Study date", Value: output.Value(withheld, s.GetStudyDate())},
 					{Label: "Modalities", Value: output.Value(withheld, strings.Join(s.GetModalities(), ", "))},
-					{Label: "Scans", Value: count(s.GetScanCount())},
+					{Label: "Series", Value: count(s.GetSeriesCount())},
 					{Label: "Instances", Value: count(s.GetInstanceCount())},
 					{Label: "Size", Value: output.Human(s.GetSizeBytes())},
 					{Label: "Storage", Value: output.Dash(s.GetStorage())},

@@ -43,7 +43,7 @@ var removedKeywords = []string{"PatientName", "PatientID", "PatientBirthDate", "
 	"InstitutionName", "ReferringPhysicianName", "OperatorsName", "StationName"}
 
 // deidentifying makes the archive's receiver de-identify with Annex E's
-// basic profile, the device's maker and model, the scan's options and a
+// basic profile, the device's maker and model, the series' options and a
 // content label removed as a site's profile for these files does (each can
 // repeat a value the basic profile removes), through the check after of
 // package check.
@@ -160,11 +160,11 @@ func checkDeidentified(t *testing.T, py string, got map[string][]byte) {
 	if err != nil {
 		t.Fatalf("pydicom: %v", err)
 	}
-	study := engine.RemapUID(deidKeys.UID, studyUID(t, corpusBytes(t, studyFiles[0])))
+	studyUID := engine.RemapUID(deidKeys.UID, studyUID(t, corpusBytes(t, studyFiles[0])))
 	seen := map[string]bool{}
 	for _, line := range strings.Split(strings.TrimSpace(string(uids)), "\n") {
 		st, inst, _ := strings.Cut(line, " ")
-		if st != study {
+		if st != studyUID {
 			t.Errorf("pydicom reads the study %s, want the remapping of the original", st)
 		}
 		if seen[inst] || !strings.HasPrefix(inst, "2.25.") {

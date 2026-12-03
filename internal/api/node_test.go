@@ -456,14 +456,14 @@ func testQuery(t *testing.T) {
 func testRetrieve(t *testing.T) {
 	f := newNodeFixture(t)
 	f.added(t, f.peerNode("pacs", "scanner"))
-	r := func(studies []string, cond string) func(clients) outcome {
+	r := func(studyUIDs []string, cond string) func(clients) outcome {
 		return func(c clients) outcome {
-			return call(c.nodes.Retrieve, &v1.RetrieveRequest{Tenant: "lab1", Node: "pacs", StudyInstanceUids: studies, Condition: cond, Reason: "trial intake"})
+			return call(c.nodes.Retrieve, &v1.RetrieveRequest{Tenant: "lab1", Node: "pacs", StudyInstanceUids: studyUIDs, Condition: cond, Reason: "trial intake"})
 		}
 	}
-	withID := func(studies []string, cond, id string) func(clients) outcome {
+	withID := func(studyUIDs []string, cond, id string) func(clients) outcome {
 		return func(c clients) outcome {
-			return call(c.nodes.Retrieve, &v1.RetrieveRequest{Tenant: "lab1", Node: "pacs", StudyInstanceUids: studies, Condition: cond, Reason: "trial intake", IdempotencyKey: id})
+			return call(c.nodes.Retrieve, &v1.RetrieveRequest{Tenant: "lab1", Node: "pacs", StudyInstanceUids: studyUIDs, Condition: cond, Reason: "trial intake", IdempotencyKey: id})
 		}
 	}
 	var made string

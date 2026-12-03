@@ -154,7 +154,7 @@ func Stack(layers ...Layer) (*Effective, Problems) {
 // In the result, the layer's rules come after e's, so of rules of one
 // tier the layer's decides. A standard element no rule names is removed
 // when e or the layer says so; the largest date shift is e's, so a
-// subject's dates move by one offset whichever layers a file passes; an
+// patient's dates move by one offset whichever layers a file passes; an
 // image whose compressed segments are not searched is held unless both
 // keep it; the bases are e's, then the layer's not among them. A layer
 // above the first has no pixel rules (CodeLayerPixelRule).

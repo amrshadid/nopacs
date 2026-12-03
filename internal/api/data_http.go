@@ -28,7 +28,7 @@ const (
 )
 
 // messageNoDownload is every 404 of a download after the check: the same
-// whatever is missing (a label that is not one, a scan, an instance), so
+// whatever is missing (a label that is not one, a series, an instance), so
 // it tells the caller only that this tenant holds nothing at the path.
 const messageNoDownload = "the tenant holds no instance at this path"
 
@@ -83,9 +83,9 @@ func (c *core) downloadAnswer(ctx context.Context, w http.ResponseWriter, r *htt
 	if err != nil {
 		return err
 	}
-	// The check bound a link to its tenant, its scan and this route; its
+	// The check bound a link to its tenant, its series and this route; its
 	// instance is compared here, before the instance is looked up, so a
-	// link learns nothing of the scan's other instances.
+	// link learns nothing of the series' other instances.
 	link, isLink := d.Principal().Link()
 	query := r.URL.RawQuery
 	if isLink {
@@ -293,7 +293,7 @@ func (c *core) downloadAnswer(ctx context.Context, w http.ResponseWriter, r *htt
 	}
 	if checkedread.Mismatched(err) {
 		c.log.Error("api: a download was cut: an instance's bytes on its storage do not match its manifest",
-			"request_id", w.Header().Get(RequestIDHeader), "scan", path.Subject+"/"+path.Session+"/"+path.Scan, "error", err.Error())
+			"request_id", w.Header().Get(RequestIDHeader), "series", path.Patient+"/"+path.Study+"/"+path.Series, "error", err.Error())
 	}
 	// The answer has begun: its status and length are sent, so nothing
 	// else can be said. net/http closes the connection, or resets the
@@ -397,23 +397,23 @@ func unsatisfiable(w http.ResponseWriter, size int64) {
 }
 
 // downloadInstance returns the instance a download's path names, with its
-// scan's labels: each label must pass the label rule and the id the rule
-// of a UID, and the instance is looked up by its id in the scan with those
+// series' labels: each label must pass the label rule and the id the rule
+// of a UID, and the instance is looked up by its id in the series with those
 // labels, compared byte for byte, among the instances the tenant holds
 // archived and confirmed. Anything else is NotFound, with one message.
-func downloadInstance(ctx context.Context, p tenant.Pipeline, r *http.Request) (tenant.ScanInstance, label.Path, error) {
-	path := label.Path{Subject: r.PathValue("subject"), Session: r.PathValue("session"), Scan: r.PathValue("scan")}
+func downloadInstance(ctx context.Context, p tenant.Pipeline, r *http.Request) (tenant.SeriesInstance, label.Path, error) {
+	path := label.Path{Patient: r.PathValue("patient"), Study: r.PathValue("study"), Series: r.PathValue("series")}
 	id := r.PathValue("instance")
 	if path.Check() != nil || tenant.ValidateInstanceUID(id) != nil {
-		return tenant.ScanInstance{}, path, fault.New(fault.NotFound, messageNoDownload)
+		return tenant.SeriesInstance{}, path, fault.New(fault.NotFound, messageNoDownload)
 	}
 	in, err := p.HeldInstance(ctx, path, id)
 	if fault.KindOf(err) == fault.NotFound {
 		err = fault.Wrap(fault.NotFound, err, messageNoDownload)
-		// Only a scan the tenant does not hold under these labels is
+		// Only a series the tenant does not hold under these labels is
 		// pointed to where a relabel took it; an instance missing from a
-		// scan held is a bare not found.
-		if _, serr := p.CatalogScan(ctx, path); fault.KindOf(serr) == fault.NotFound {
+		// series held is a bare not found.
+		if _, serr := p.CatalogSeries(ctx, path); fault.KindOf(serr) == fault.NotFound {
 			err = relabeled(ctx, p, path, err)
 		}
 		return in, path, err

@@ -1,5 +1,5 @@
-// Package transfer runs a transfer job: the archived instances of a subject
-// or a session copied into another tenant, and for a move deleted from the
+// Package transfer runs a transfer job: the archived instances of a patient
+// or a study copied into another tenant, and for a move deleted from the
 // tenant they came from once every copy is confirmed.
 //
 // The job lives in the source tenant, in four steps its database saves, so a

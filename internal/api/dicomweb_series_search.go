@@ -20,8 +20,8 @@ import (
 // A search of series names, besides the study its path gives, keys the
 // search tables index (internal/search): each is matched by the same
 // condition tree and the same index the search service uses, which a
-// scan's one row holds, so a page costs the same at ten thousand series as
-// at ten million and no metadata file is read to find the series. A scan's
+// series' one row holds, so a page costs the same at ten thousand series as
+// at ten million and no metadata file is read to find the series. A series'
 // row is read from its file with the lowest SOP Instance UID; a value that
 // varies inside a series is matched per file at the instance level, which
 // still reads the metadata files.
@@ -31,14 +31,14 @@ import (
 var catalogSeriesKeys = []tag.Tag{dicomweb.TagModality, dicomweb.TagSeriesDescription, dicomweb.TagSeriesNumber}
 
 // indexedKey reports whether the search tables hold the attribute k names
-// for a scan.
+// for a series.
 func indexedKey(k dicomweb.Key) bool {
 	f, err := query.ParseField(k.Keyword)
 	if err != nil {
 		return false
 	}
 	col, ok := search.Registry().Column(f)
-	return ok && col.Level == query.LevelScan
+	return ok && col.Level == query.LevelSeries
 }
 
 // seriesSearch is the part of a search of series the search tables serve.
@@ -87,9 +87,9 @@ func seriesSearchOf(q dicomweb.Query, conds []keyCond) seriesSearch {
 	return out
 }
 
-// scanValues returns what a scan's row of the catalog holds of an
+// seriesValues returns what a series' row of the catalog holds of an
 // attribute a search of series matches from the catalog.
-func scanValues(s tenant.CatalogScan) func(tag.Tag) ([]string, error) {
+func seriesValues(s tenant.CatalogSeries) func(tag.Tag) ([]string, error) {
 	return func(t tag.Tag) ([]string, error) {
 		switch t {
 		case dicomweb.TagSeriesInstanceUID:
@@ -107,15 +107,15 @@ func scanValues(s tenant.CatalogScan) func(tag.Tag) ([]string, error) {
 	}
 }
 
-// searchedScans iterates the scans the search tables answer for cond, in
+// searchedSeries iterates the series the search tables answer for cond, in
 // order of their ids, of one study when studyUID is not empty. A key that
-// may not learn original values is never answered a scan archived as
+// may not learn original values is never answered a series archived as
 // received.
-func (x *webRequest) searchedScans(cond query.Node, studyUID string, size int) iterator[tenant.CatalogScan] {
-	return pagesOf(func(ctx context.Context, page master.Page) ([]tenant.CatalogScan, string, error) {
-		got, err := x.p.Search(ctx, tenant.SearchQuery{Level: query.LevelScan, Condition: cond, StudyUID: studyUID, Page: page,
+func (x *webRequest) searchedSeries(cond query.Node, studyUID string, size int) iterator[tenant.CatalogSeries] {
+	return pagesOf(func(ctx context.Context, page master.Page) ([]tenant.CatalogSeries, string, error) {
+		got, err := x.p.Search(ctx, tenant.SearchQuery{Level: query.LevelSeries, Condition: cond, StudyUID: studyUID, Page: page,
 			Hide: originalsFor(x.d) == tenant.OriginalsHidden, Now: x.c.now()})
-		return got.Scans, got.Next, err
+		return got.Series, got.Next, err
 	}, size)
 }
 

@@ -36,10 +36,10 @@ class TransferItemCounts(_message.Message):
     def __init__(self, listed: _Optional[int] = ..., copied: _Optional[int] = ..., confirmed: _Optional[int] = ..., failed: _Optional[int] = ...) -> None: ...
 
 class Transfer(_message.Message):
-    __slots__ = ("job", "subject_label", "session_label", "target_tenant", "receiver", "move", "reason", "step", "items", "delete_correction_id")
+    __slots__ = ("job", "patient_label", "study_label", "target_tenant", "receiver", "move", "reason", "step", "items", "delete_correction_id")
     JOB_FIELD_NUMBER: _ClassVar[int]
-    SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
-    SESSION_LABEL_FIELD_NUMBER: _ClassVar[int]
+    PATIENT_LABEL_FIELD_NUMBER: _ClassVar[int]
+    STUDY_LABEL_FIELD_NUMBER: _ClassVar[int]
     TARGET_TENANT_FIELD_NUMBER: _ClassVar[int]
     RECEIVER_FIELD_NUMBER: _ClassVar[int]
     MOVE_FIELD_NUMBER: _ClassVar[int]
@@ -48,8 +48,8 @@ class Transfer(_message.Message):
     ITEMS_FIELD_NUMBER: _ClassVar[int]
     DELETE_CORRECTION_ID_FIELD_NUMBER: _ClassVar[int]
     job: _job_pb2.Job
-    subject_label: str
-    session_label: str
+    patient_label: str
+    study_label: str
     target_tenant: str
     receiver: str
     move: bool
@@ -57,33 +57,33 @@ class Transfer(_message.Message):
     step: TransferStep
     items: TransferItemCounts
     delete_correction_id: str
-    def __init__(self, job: _Optional[_Union[_job_pb2.Job, _Mapping]] = ..., subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., target_tenant: _Optional[str] = ..., receiver: _Optional[str] = ..., move: _Optional[bool] = ..., reason: _Optional[str] = ..., step: _Optional[_Union[TransferStep, str]] = ..., items: _Optional[_Union[TransferItemCounts, _Mapping]] = ..., delete_correction_id: _Optional[str] = ...) -> None: ...
+    def __init__(self, job: _Optional[_Union[_job_pb2.Job, _Mapping]] = ..., patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., target_tenant: _Optional[str] = ..., receiver: _Optional[str] = ..., move: _Optional[bool] = ..., reason: _Optional[str] = ..., step: _Optional[_Union[TransferStep, str]] = ..., items: _Optional[_Union[TransferItemCounts, _Mapping]] = ..., delete_correction_id: _Optional[str] = ...) -> None: ...
 
 class TransferPreview(_message.Message):
-    __slots__ = ("sessions", "scans", "instances", "bytes", "receiver", "receiver_deidentifies", "refused_instances", "refusals_counted")
-    SESSIONS_FIELD_NUMBER: _ClassVar[int]
-    SCANS_FIELD_NUMBER: _ClassVar[int]
+    __slots__ = ("studies", "series", "instances", "bytes", "receiver", "receiver_deidentifies", "refused_instances", "refusals_counted")
+    STUDIES_FIELD_NUMBER: _ClassVar[int]
+    SERIES_FIELD_NUMBER: _ClassVar[int]
     INSTANCES_FIELD_NUMBER: _ClassVar[int]
     BYTES_FIELD_NUMBER: _ClassVar[int]
     RECEIVER_FIELD_NUMBER: _ClassVar[int]
     RECEIVER_DEIDENTIFIES_FIELD_NUMBER: _ClassVar[int]
     REFUSED_INSTANCES_FIELD_NUMBER: _ClassVar[int]
     REFUSALS_COUNTED_FIELD_NUMBER: _ClassVar[int]
-    sessions: int
-    scans: int
+    studies: int
+    series: int
     instances: int
     bytes: int
     receiver: str
     receiver_deidentifies: bool
     refused_instances: int
     refusals_counted: bool
-    def __init__(self, sessions: _Optional[int] = ..., scans: _Optional[int] = ..., instances: _Optional[int] = ..., bytes: _Optional[int] = ..., receiver: _Optional[str] = ..., receiver_deidentifies: _Optional[bool] = ..., refused_instances: _Optional[int] = ..., refusals_counted: _Optional[bool] = ...) -> None: ...
+    def __init__(self, studies: _Optional[int] = ..., series: _Optional[int] = ..., instances: _Optional[int] = ..., bytes: _Optional[int] = ..., receiver: _Optional[str] = ..., receiver_deidentifies: _Optional[bool] = ..., refused_instances: _Optional[int] = ..., refusals_counted: _Optional[bool] = ...) -> None: ...
 
 class CreateTransferRequest(_message.Message):
-    __slots__ = ("tenant", "subject_label", "session_label", "target_tenant", "receiver", "move", "reason", "validate_only", "idempotency_key", "id")
+    __slots__ = ("tenant", "patient_label", "study_label", "target_tenant", "receiver", "move", "reason", "validate_only", "idempotency_key", "id")
     TENANT_FIELD_NUMBER: _ClassVar[int]
-    SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
-    SESSION_LABEL_FIELD_NUMBER: _ClassVar[int]
+    PATIENT_LABEL_FIELD_NUMBER: _ClassVar[int]
+    STUDY_LABEL_FIELD_NUMBER: _ClassVar[int]
     TARGET_TENANT_FIELD_NUMBER: _ClassVar[int]
     RECEIVER_FIELD_NUMBER: _ClassVar[int]
     MOVE_FIELD_NUMBER: _ClassVar[int]
@@ -92,8 +92,8 @@ class CreateTransferRequest(_message.Message):
     IDEMPOTENCY_KEY_FIELD_NUMBER: _ClassVar[int]
     ID_FIELD_NUMBER: _ClassVar[int]
     tenant: str
-    subject_label: str
-    session_label: str
+    patient_label: str
+    study_label: str
     target_tenant: str
     receiver: str
     move: bool
@@ -101,7 +101,7 @@ class CreateTransferRequest(_message.Message):
     validate_only: bool
     idempotency_key: str
     id: str
-    def __init__(self, tenant: _Optional[str] = ..., subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., target_tenant: _Optional[str] = ..., receiver: _Optional[str] = ..., move: _Optional[bool] = ..., reason: _Optional[str] = ..., validate_only: _Optional[bool] = ..., idempotency_key: _Optional[str] = ..., id: _Optional[str] = ...) -> None: ...
+    def __init__(self, tenant: _Optional[str] = ..., patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., target_tenant: _Optional[str] = ..., receiver: _Optional[str] = ..., move: _Optional[bool] = ..., reason: _Optional[str] = ..., validate_only: _Optional[bool] = ..., idempotency_key: _Optional[str] = ..., id: _Optional[str] = ...) -> None: ...
 
 class CreateTransferResponse(_message.Message):
     __slots__ = ("preview", "transfer")

@@ -108,12 +108,12 @@ func (r *rig) reconcileConfig() ReconcileConfig {
 // databases a site restored by its own point-in-time recovery, on each
 // database type: an installation archives the corpus, its databases are
 // copied (SQLite files with the databases closed; every row of the two
-// Postgres schemas in one transaction each), then a subject is deleted
+// Postgres schemas in one transaction each), then a patient is deleted
 // (committed in its grace period, its record written) and a key revoked.
 // The copy is put back, and before the reconcile it still holds the
-// subject and the key unrevoked. The reconcile applies the delete from its
-// record (committed, unresolved for an admin, naming its subject so a
-// re-send is held), rebuilds the catalog from the storage (the subjects
+// patient and the key unrevoked. The reconcile applies the delete from its
+// record (committed, unresolved for an admin, naming its patient so a
+// re-send is held), rebuilds the catalog from the storage (the patients
 // those the storage holds, the catalog_dump.py dump equal to the one taken
 // before the copy was put back), suspends every key, the revoked one
 // included, takes the storage's owner record at generation 1, begins a new
@@ -126,9 +126,9 @@ func TestReconcileOnlyAppliesWhatFollowedTheCopy(t *testing.T) {
 		r := newRig(t, pg)
 		ctx := r.ctx
 		r.archive(studyFiles...)
-		all := r.subjects(r.p)
+		all := r.patients(r.p)
 		if len(all) < 2 {
-			t.Fatalf("the corpus gives fewer than two subjects: %v", all)
+			t.Fatalf("the corpus gives fewer than two patients: %v", all)
 		}
 		history, err := r.p.EventHistory(ctx)
 		if err != nil {
@@ -136,12 +136,12 @@ func TestReconcileOnlyAppliesWhatFollowedTheCopy(t *testing.T) {
 		}
 		cp := r.takeCopy()
 
-		later := r.deleteSubject(r.engine(), all[0])
+		later := r.deletePatient(r.engine(), all[0])
 		if _, err := r.m.RevokeKey(ctx, "K00000000001", time.Now().UTC(), r.masterAudit(), master.Server()); err != nil {
 			t.Fatal(err)
 		}
 		want := all[1:]
-		if got := r.subjects(r.p); !slices.Equal(got, want) {
+		if got := r.patients(r.p); !slices.Equal(got, want) {
 			t.Fatalf("after the delete the catalog holds %v, want %v", got, want)
 		}
 		tool, outside := newOutside(t)
@@ -153,7 +153,7 @@ func TestReconcileOnlyAppliesWhatFollowedTheCopy(t *testing.T) {
 		r.putBack(cp)
 		r.openMaster()
 		r.openTenant()
-		if got := r.subjects(r.p); !slices.Equal(got, all) {
+		if got := r.patients(r.p); !slices.Equal(got, all) {
 			t.Fatalf("the copy put back holds %v, want the catalog of before the delete %v", got, all)
 		}
 		if k, err := r.m.Key(ctx, "K00000000001"); err != nil || !k.Revoked.IsZero() || !k.Suspended.IsZero() {
@@ -200,7 +200,7 @@ func TestReconcileOnlyAppliesWhatFollowedTheCopy(t *testing.T) {
 
 		r.openMaster()
 		r.openTenant()
-		if got := r.subjects(r.p); !slices.Equal(got, want) {
+		if got := r.patients(r.p); !slices.Equal(got, want) {
 			t.Fatalf("the reconciled catalog holds %v, want %v", got, want)
 		}
 		c, err := r.p.Correction(ctx, later.ID)
@@ -210,8 +210,8 @@ func TestReconcileOnlyAppliesWhatFollowedTheCopy(t *testing.T) {
 		if c.State != record.StateCommitted || !c.Unresolved || c.StateReason != tenant.StateReasonUnresolved {
 			t.Fatalf("the delete adopted from its record is %+v", c)
 		}
-		if match, err := r.p.DeletedMatches(ctx, tenant.DeletedProbe{Subject: all[0], StudyUID: "1.2.3"}); err != nil || match.Subject != later.ID {
-			t.Fatalf("the adopted delete does not name its subject: %+v %v", match, err)
+		if match, err := r.p.DeletedMatches(ctx, tenant.DeletedProbe{Patient: all[0], StudyUID: "1.2.3"}); err != nil || match.Patient != later.ID {
+			t.Fatalf("the adopted delete does not name its patient: %+v %v", match, err)
 		}
 		keys, _, err := r.m.ListKeys(ctx, master.Page{Limit: 100})
 		if err != nil || len(keys) != 2 {
@@ -258,7 +258,7 @@ func TestReconcileOnlyAppliesWhatFollowedTheCopy(t *testing.T) {
 		}
 		r.openMaster()
 		r.openTenant()
-		if got := r.subjects(r.p); !slices.Equal(got, want) {
+		if got := r.patients(r.p); !slices.Equal(got, want) {
 			t.Fatalf("after a second reconcile the catalog holds %v, want %v", got, want)
 		}
 	})
@@ -355,7 +355,7 @@ func TestReconcileOnlyRefuses(t *testing.T) {
 
 	r.openMaster()
 	r.openTenant()
-	if got := r.subjects(r.p); len(got) != 1 {
+	if got := r.patients(r.p); len(got) != 1 {
 		t.Fatalf("after the refusals the catalog holds %v", got)
 	}
 	keys, _, err := r.m.ListKeys(ctx, master.Page{Limit: 100})

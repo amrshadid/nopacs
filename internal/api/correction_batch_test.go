@@ -66,8 +66,8 @@ func (c *correctionArchive) runBatch(t *testing.T, job string) correct.BatchResu
 func testDeleteBatch(t *testing.T) {
 	c := newCorrectionArchive(t)
 	masked, _ := c.maskedKey(c.onTenant("lab1", master.RoleAdmin))
-	both := []*v1.CorrectionTarget{subjectTarget(c.subject), subjectTarget(c.other)}
-	hold := mustCall[*v1.PlaceHoldResponse](t, "PlaceHold", placeCall(&v1.HoldTarget{SubjectLabel: c.other}, "litigation")(c.as(local)))
+	both := []*v1.CorrectionTarget{patientTarget(c.patient), patientTarget(c.other)}
+	hold := mustCall[*v1.PlaceHoldResponse](t, "PlaceHold", placeCall(&v1.HoldTarget{PatientLabel: c.other}, "litigation")(c.as(local)))
 	var confirm, job string
 	c.run(t, []tcase{
 		{name: "no grant", as: c.noGrant, call: batchCall(both, "x", "", true), code: connect.CodePermissionDenied},
@@ -77,9 +77,9 @@ func testDeleteBatch(t *testing.T) {
 		{name: "no target", as: c.lab1Admin, call: batchCall(nil, "x", "", true), code: connect.CodeInvalidArgument, msg: "targets",
 			audit: &wantAudit{log: "lab1", outcome: master.OutcomeFailed, details: map[string]string{"targets": "0", "validate_only": "true"}}},
 		{name: "no reason", as: c.lab1Admin, call: batchCall(both, "", "", true), code: connect.CodeInvalidArgument, msg: "reason"},
-		{name: "an instance", as: c.lab1Admin, call: batchCall([]*v1.CorrectionTarget{{SubjectLabel: c.subject, SessionLabel: "s", ScanLabel: "x",
+		{name: "an instance", as: c.lab1Admin, call: batchCall([]*v1.CorrectionTarget{{PatientLabel: c.patient, StudyLabel: "s", SeriesLabel: "x",
 			InstanceId: "1.2.3"}}, "x", "", true), code: connect.CodeInvalidArgument, msg: "targets"},
-		{name: "a target twice", as: c.lab1Admin, call: batchCall([]*v1.CorrectionTarget{subjectTarget(c.subject), subjectTarget(strings.ToUpper(c.subject))},
+		{name: "a target twice", as: c.lab1Admin, call: batchCall([]*v1.CorrectionTarget{patientTarget(c.patient), patientTarget(strings.ToUpper(c.patient))},
 			"x", "", true), code: connect.CodeInvalidArgument, msg: "targets"},
 		{name: "a token with a preview", as: c.lab1Admin, call: batchCall(both, "x", "k2.x", true), code: connect.CodeInvalidArgument, msg: "confirm"},
 		{name: "no token", as: c.lab1Admin, call: batchCall(both, "x", "", false), code: connect.CodeInvalidArgument, msg: "confirm"},
@@ -87,7 +87,7 @@ func testDeleteBatch(t *testing.T) {
 		{name: "over the tenant's bound", as: c.lab1Admin, call: batchCall(both, "x", "", true), code: connect.CodeInvalidArgument,
 			msg: "correction.batch-max"},
 		{name: "the bound lifted", as: local, call: unsetSetting("correction.batch-max", tenantScope("lab1"))},
-		{name: "a subject the tenant does not hold", as: c.lab1Admin, call: batchCall([]*v1.CorrectionTarget{subjectTarget(c.subject), subjectTarget("nobody")},
+		{name: "a patient the tenant does not hold", as: c.lab1Admin, call: batchCall([]*v1.CorrectionTarget{patientTarget(c.patient), patientTarget("nobody")},
 			"x", "", true), code: connect.CodeNotFound, msg: "target 2"},
 		{name: "preview", as: c.lab1Admin, call: batchCall(both, "consent withdrawn", "", true),
 			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, details: map[string]string{"targets": "2", "validate_only": "true",
@@ -101,13 +101,13 @@ func testDeleteBatch(t *testing.T) {
 					t.Fatalf("the preview is %v", r)
 				}
 				first, second := p.GetItems()[0], p.GetItems()[1]
-				if first.GetTarget().GetSubjectLabel() != c.subject || len(first.GetHolds()) != 0 || first.GetCounts().GetInstances() != 1 ||
-					len(first.GetStorages()) != 1 || second.GetTarget().GetSubjectLabel() != c.other || len(second.GetHolds()) != 1 ||
+				if first.GetTarget().GetPatientLabel() != c.patient || len(first.GetHolds()) != 0 || first.GetCounts().GetInstances() != 1 ||
+					len(first.GetStorages()) != 1 || second.GetTarget().GetPatientLabel() != c.other || len(second.GetHolds()) != 1 ||
 					second.GetHolds()[0] != hold.GetHold().GetId() {
 					t.Errorf("the preview's items are %v", p.GetItems())
 				}
-				if !c.subjectAnswers(t, c.subject) {
-					t.Error("a preview deleted the subject")
+				if !c.patientAnswers(t, c.patient) {
+					t.Error("a preview deleted the patient")
 				}
 			}},
 		{name: "the token with another reason", as: c.lab1Admin, call: func(cl clients) outcome { return batchCall(both, "another", confirm, false)(cl) },
@@ -123,7 +123,7 @@ func testDeleteBatch(t *testing.T) {
 				j := o.res.(*v1.DeleteBatchResponse).GetJob()
 				job = j.GetId()
 				if j.GetDeleteBatch().GetReason() != "consent withdrawn" || j.GetDeleteBatch().GetTargets() != 2 || j.GetState() != v1.JobState_JOB_STATE_QUEUED ||
-					j.GetCounts().GetScans() != 2 || j.GetPaused() {
+					j.GetCounts().GetSeries() != 2 || j.GetPaused() {
 					t.Errorf("the job is %v", j)
 				}
 			}},
@@ -142,8 +142,8 @@ func testDeleteBatch(t *testing.T) {
 	if res := c.runBatch(t, job); !res.Ended || res.Met[tenant.BatchDeleted] != 1 || res.Met[tenant.BatchSkippedHeld] != 1 {
 		t.Fatalf("the run answers %+v", res)
 	}
-	if c.subjectAnswers(t, c.subject) || !c.subjectAnswers(t, c.other) {
-		t.Fatal("after the run the catalog does not show the held subject alone")
+	if c.patientAnswers(t, c.patient) || !c.patientAnswers(t, c.other) {
+		t.Fatal("after the run the catalog does not show the held patient alone")
 	}
 	ts := mustCall[*v1.ListDeleteBatchTargetsResponse](t, "targets", batchTargetsCall(job, 0, "")(c.as(c.lab1Operator))).GetTargets()
 	if len(ts) != 2 || ts[0].GetOutcome() != v1.DeleteBatchOutcome_DELETE_BATCH_OUTCOME_DELETED || ts[0].GetCorrectionId() == "" ||
@@ -161,7 +161,7 @@ func testDeleteBatch(t *testing.T) {
 	}
 	u := mustCall[*v1.UndoCorrectionResponse](t, "undo", call(c.as(c.lab1Admin).corrections.UndoCorrection,
 		&v1.UndoCorrectionRequest{Tenant: "lab1", Id: ts[0].GetCorrectionId(), Reason: "deleted by mistake"}))
-	if u.GetCorrection().GetState() != v1.CorrectionState_CORRECTION_STATE_UNDONE || !c.subjectAnswers(t, c.subject) {
+	if u.GetCorrection().GetState() != v1.CorrectionState_CORRECTION_STATE_UNDONE || !c.patientAnswers(t, c.patient) {
 		t.Fatalf("the undo of the batch's delete answers %v", u.GetCorrection())
 	}
 	_ = mustCall[*v1.ReleaseHoldResponse](t, "ReleaseHold", releaseCall(hold.GetHold().GetId(), "done")(c.as(local)))
@@ -172,7 +172,7 @@ func testDeleteBatch(t *testing.T) {
 // a job the tenant does not have is not found.
 func testListDeleteBatchTargets(t *testing.T) {
 	c := newCorrectionArchive(t)
-	both := []*v1.CorrectionTarget{subjectTarget(c.subject), subjectTarget(c.other)}
+	both := []*v1.CorrectionTarget{patientTarget(c.patient), patientTarget(c.other)}
 	p := mustCall[*v1.DeleteBatchResponse](t, "preview", batchCall(both, "consent withdrawn", "", true)(c.as(c.lab1Admin)))
 	job := mustCall[*v1.DeleteBatchResponse](t, "confirm", batchCall(both, "consent withdrawn", p.GetPreview().GetConfirm(), false)(c.as(c.lab1Admin))).
 		GetJob().GetId()
@@ -184,7 +184,7 @@ func testListDeleteBatchTargets(t *testing.T) {
 			check: func(t *testing.T, o outcome) {
 				r := o.res.(*v1.ListDeleteBatchTargetsResponse)
 				token = r.GetNextPageToken()
-				if len(r.GetTargets()) != 1 || r.GetTargets()[0].GetPosition() != 1 || r.GetTargets()[0].GetTarget().GetSubjectLabel() != c.subject ||
+				if len(r.GetTargets()) != 1 || r.GetTargets()[0].GetPosition() != 1 || r.GetTargets()[0].GetTarget().GetPatientLabel() != c.patient ||
 					r.GetTargets()[0].GetOutcome() != v1.DeleteBatchOutcome_DELETE_BATCH_OUTCOME_PENDING || token == "" {
 					t.Errorf("the first page is %v", r)
 				}
@@ -192,7 +192,7 @@ func testListDeleteBatchTargets(t *testing.T) {
 		{name: "the next page", as: c.lab1Operator, call: func(cl clients) outcome { return batchTargetsCall(job, 1, token)(cl) },
 			check: func(t *testing.T, o outcome) {
 				r := o.res.(*v1.ListDeleteBatchTargetsResponse)
-				if len(r.GetTargets()) != 1 || r.GetTargets()[0].GetTarget().GetSubjectLabel() != c.other || r.GetNextPageToken() != "" {
+				if len(r.GetTargets()) != 1 || r.GetTargets()[0].GetTarget().GetPatientLabel() != c.other || r.GetNextPageToken() != "" {
 					t.Errorf("the last page is %v", r)
 				}
 			}},
@@ -212,10 +212,10 @@ func resumeCall(id string) func(clients) outcome {
 	return func(c clients) outcome { return call(c.jobs.ResumeJob, &v1.ResumeJobRequest{Tenant: "lab1", Id: id}) }
 }
 
-// pausedBatch makes a batch of lab1's two subjects and answers its job.
+// pausedBatch makes a batch of lab1's two patients and answers its job.
 func (c *correctionArchive) pausedBatch(t *testing.T) string {
 	t.Helper()
-	both := []*v1.CorrectionTarget{subjectTarget(c.subject), subjectTarget(c.other)}
+	both := []*v1.CorrectionTarget{patientTarget(c.patient), patientTarget(c.other)}
 	p := mustCall[*v1.DeleteBatchResponse](t, "preview", batchCall(both, "consent withdrawn", "", true)(c.as(c.lab1Admin)))
 	return mustCall[*v1.DeleteBatchResponse](t, "confirm", batchCall(both, "consent withdrawn", p.GetPreview().GetConfirm(), false)(c.as(c.lab1Admin))).
 		GetJob().GetId()
@@ -238,7 +238,7 @@ func testPauseJob(t *testing.T) {
 		{name: "again", as: c.lab1Operator, call: pauseCall(job)},
 		{name: "a job the tenant does not have", as: c.lab1Operator, call: pauseCall("nope"), code: connect.CodeNotFound},
 	})
-	if res := c.runBatch(t, job); !res.Stopped || !c.subjectAnswers(t, c.subject) {
+	if res := c.runBatch(t, job); !res.Stopped || !c.patientAnswers(t, c.patient) {
 		t.Fatalf("a paused batch's run answers %+v", res)
 	}
 	c.run(t, []tcase{
@@ -271,7 +271,7 @@ func testResumeJob(t *testing.T) {
 				}
 			}},
 	})
-	if res := c.runBatch(t, job); !res.Ended || c.subjectAnswers(t, c.subject) || c.subjectAnswers(t, c.other) {
+	if res := c.runBatch(t, job); !res.Ended || c.patientAnswers(t, c.patient) || c.patientAnswers(t, c.other) {
 		t.Fatalf("the resumed batch's run answers %+v", res)
 	}
 }

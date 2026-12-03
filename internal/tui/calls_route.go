@@ -170,12 +170,12 @@ func explainRoute(c *ctx, owner int, req *v1.ExplainRouteRequest, path string) t
 	})
 }
 
-// dryRunRoutes tries a version on a receiver's latest sessions.
-func dryRunRoutes(c *ctx, owner int, tenant, receiver string, version, sessions int32) tea.Cmd {
+// dryRunRoutes tries a version on a receiver's latest studies.
+func dryRunRoutes(c *ctx, owner int, tenant, receiver string, version, studies int32) tea.Cmd {
 	cl := c.client
 	return c.call(owner, func(ctx context.Context) tea.Msg {
 		res, err := client.Call(ctx, cl, "route dry-run", func(ctx context.Context) (*v1.DryRunRoutesResponse, error) {
-			return cl.Routes.DryRunRoutes(ctx, &v1.DryRunRoutesRequest{Tenant: tenant, Receiver: receiver, Version: version, Sessions: sessions})
+			return cl.Routes.DryRunRoutes(ctx, &v1.DryRunRoutesRequest{Tenant: tenant, Receiver: receiver, Version: version, Studies: studies})
 		})
 		return answer(res, err, func(r *v1.DryRunRoutesResponse) tea.Msg { return dryRunMsg{res: r} })
 	})
@@ -280,20 +280,20 @@ func explainLines(c *ctx, ref any) []pair {
 	return append(ps, pair{"Values", "hidden; ask for them on the form (audited, refused to a masked key)"})
 }
 
-// maxDryRunSessions is how many sessions of a dry run are drawn; the rest are
+// maxDryRunStudies is how many studies of a dry run are drawn; the rest are
 // counted in its totals.
-const maxDryRunSessions = 300
+const maxDryRunStudies = 300
 
 // dryRunLines are the labeled lines of a dry run: its totals, then each
-// session with the rules that routed it beside those the version would choose.
+// study with the rules that routed it beside those the version would choose.
 func dryRunLines(c *ctx, ref any) []pair {
 	m, _ := ref.(dryRunMsg)
 	r := m.res
 	ps := []pair{{"Version", strconv.Itoa(int(r.GetVersion()))},
 		{"Result", itoa(int64(r.GetSame())) + " the same, " + itoa(int64(r.GetChanged())) + " changed, " + itoa(int64(r.GetUnknown())) + " unknown"}}
-	for i, s := range r.GetSessions() {
-		if i == maxDryRunSessions {
-			ps = append(ps, pair{"More", itoa(int64(len(r.GetSessions())-i)) + " sessions not drawn here"})
+	for i, s := range r.GetStudies() {
+		if i == maxDryRunStudies {
+			ps = append(ps, pair{"More", itoa(int64(len(r.GetStudies())-i)) + " studies not drawn here"})
 			break
 		}
 		would := output.Dash(s.GetArchiveRule())
@@ -308,7 +308,7 @@ func dryRunLines(c *ctx, ref any) []pair {
 		if s.GetUnreadable() != "" {
 			outcome += ": " + s.GetUnreadable()
 		}
-		ps = append(ps, pair{s.GetSubjectLabel() + "/" + s.GetSessionLabel(), outcome + "; went by " + output.Dash(s.GetRecordedArchiveRule()) + " @" +
+		ps = append(ps, pair{s.GetPatientLabel() + "/" + s.GetStudyLabel(), outcome + "; went by " + output.Dash(s.GetRecordedArchiveRule()) + " @" +
 			strconv.Itoa(int(s.GetRecordedVersion())) + ", would go by " + would + ", would forward by " + output.Dash(fwd)})
 	}
 	return ps

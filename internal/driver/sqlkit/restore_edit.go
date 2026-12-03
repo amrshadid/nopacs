@@ -16,20 +16,20 @@ import (
 // committed (record.Correction.Alone) with what its publish writes outside
 // the catalog, each revision it superseded owned by its purge and in the
 // instance's history, so the purge removes what the edit replaced. The
-// rebuilt catalog reads the new revisions from each scan's manifest. No
+// rebuilt catalog reads the new revisions from each series' manifest. No
 // line of an old revision is kept, so such an edit is not undone.
 
 // adoptEdits writes the instances an edit's record on one storage names
 // into the edit's rows, for an edit known only from its records (a
 // restore): each one's revisions and checksums, its old revision's key
-// from its scan's labels; its sizes and line, which no record holds, left
+// from its series' labels; its sizes and line, which no record holds, left
 // empty (OwnAdoptedEdit fills the old size from the storage). A row
 // written already keeps what it holds but takes the record's new checksum
 // when it had none.
 func adoptEdits(ctx context.Context, tx SendingTx, rec corr.Correction) error {
-	paths := make(map[string]label.Path, len(rec.Scans))
-	for _, s := range rec.Scans {
-		paths[s.SeriesUID] = label.Path{Subject: s.Subject, Session: s.Session, Scan: s.Scan}
+	paths := make(map[string]label.Path, len(rec.Series))
+	for _, s := range rec.Series {
+		paths[s.SeriesUID] = label.Path{Patient: s.Patient, Study: s.Study, Series: s.Series}
 	}
 	for _, e := range rec.Edits {
 		key, err := oldEditKey(paths[e.SeriesUID], e.SOPInstanceUID, e.OldRevision)
@@ -54,7 +54,7 @@ func adoptEdits(ctx context.Context, tx SendingTx, rec corr.Correction) error {
 	return nil
 }
 
-// oldEditKey returns the key of an instance's revision rev in the scan at
+// oldEditKey returns the key of an instance's revision rev in the series at
 // p: the layout's plain key for the first, its revision key for a later.
 func oldEditKey(p label.Path, uid string, rev int) (string, error) {
 	key, err := layout.InstanceKey(p, uid)
@@ -68,7 +68,7 @@ func oldEditKey(p label.Path, uid string, rev int) (string, error) {
 }
 
 // rawKey returns the key the catalog holds for an instance's object at
-// key: none ("") for the layout's plain key of its scan at p.
+// key: none ("") for the layout's plain key of its series at p.
 func rawKey(p label.Path, uid, key string) string {
 	if plain, err := layout.InstanceKey(p, uid); err == nil && plain == key {
 		return ""
@@ -121,14 +121,14 @@ func (k Sending) OwnAdoptedEdit(ctx context.Context, rec corr.Correction, storag
 	var todo []editToOwn
 	err := k.Host.Read(ctx, "the adopted edit's instances cannot be read", func(tx SendingTx) error {
 		todo = nil
-		return tx.Query(ctx, `SELECT e.sop_instance_uid, e.old_key, e.old_revision, e.old_sha256, cs.subject_label, cs.session_label,
-			cs.scan_label FROM correction_edits AS e JOIN corrections AS c ON c.id = e.correction_id AND c.state = 'committed'
-			JOIN correction_scans AS cs ON cs.correction_id = e.correction_id AND cs.series_uid = e.series_uid AND cs.storage = ?
+		return tx.Query(ctx, `SELECT e.sop_instance_uid, e.old_key, e.old_revision, e.old_sha256, cs.patient_label, cs.study_label,
+			cs.series_label FROM correction_edits AS e JOIN corrections AS c ON c.id = e.correction_id AND c.state = 'committed'
+			JOIN correction_series AS cs ON cs.correction_id = e.correction_id AND cs.series_uid = e.series_uid AND cs.storage = ?
 			WHERE e.correction_id = ? AND NOT EXISTS (SELECT 1 FROM correction_keys AS ck WHERE ck.correction_id = e.correction_id
 				AND ck.sop_instance_uid = e.sop_instance_uid) ORDER BY e.sop_instance_uid`, []any{storage, rec.ID}, func(r Row) error {
 			var o editToOwn
 			var sum []byte
-			if err := r.Scan(&o.uid, &o.key, &o.revision, &sum, &o.path.Subject, &o.path.Session, &o.path.Scan); err != nil {
+			if err := r.Scan(&o.uid, &o.key, &o.revision, &sum, &o.path.Patient, &o.path.Study, &o.path.Series); err != nil {
 				return err
 			}
 			o.sum = ToSHA256(sum)

@@ -51,7 +51,7 @@ const (
 	// they were archived. It is the archive's failure, not the caller's,
 	// and sending the request again fails again until the file is mended
 	// from another copy; it is a kind of its own, apart from Internal, so
-	// the caller is told which file's scan to mend rather than "internal
+	// the caller is told which file's series to mend rather than "internal
 	// error".
 	DataLoss
 	// Aborted is a change refused because what it names changed after the

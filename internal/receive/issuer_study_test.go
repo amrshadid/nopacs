@@ -29,42 +29,42 @@ func archivedDate(t *testing.T, e *env, r tenant.Reception, u string) (string, b
 	return v, true
 }
 
-// TestStudyMixingIssuersHoldsTheMismatchingFile guards one subject, one
-// date shift per session: a study one of whose series carries Issuer of
+// TestStudyMixingIssuersHoldsTheMismatchingFile guards one patient, one
+// date shift per study: a study one of whose series carries Issuer of
 // Patient ID HOSP_A and the other none is named from one file of one
 // series (which one goes by the remapped Series Instance UIDs), and every
-// file whose own subject label is another is held (deid_failed,
-// subject_mismatch) rather than archived under the session's subject with
-// its dates shifted by another subject's offset; the files that agree are
+// file whose own patient label is another is held (deid_failed,
+// patient_mismatch) rather than archived under the study's patient with
+// its dates shifted by another patient's offset; the files that agree are
 // archived with one shift.
 func TestStudyMixingIssuersHoldsTheMismatchingFile(t *testing.T) {
 	e := newEnv(t, envOptions{deid: &deidOptions{doc: shiftingProfile()}})
-	const study = "2.25.301"
+	const studyUID = "2.25.301"
 	e.sendTo("dimse", "SCANNER",
-		issuedAs(t, study, "2.25.3011", "2.25.30111", "HOSP_A", "LO"),
-		issuedAs(t, study, "2.25.3011", "2.25.30112", "HOSP_A", "LO"),
-		issuedAs(t, study, "2.25.3012", "2.25.30121", "", "LO"))
+		issuedAs(t, studyUID, "2.25.3011", "2.25.30111", "HOSP_A", "LO"),
+		issuedAs(t, studyUID, "2.25.3011", "2.25.30112", "HOSP_A", "LO"),
+		issuedAs(t, studyUID, "2.25.3012", "2.25.30121", "", "LO"))
 	r := e.settle(1)[0]
-	hospA := "sub-" + e.cfg.Hasher.Hash((naming.SubjectIdentity{PatientID: issuerPatientID, Issuer: "HOSP_A"}).Key())
-	none := "sub-" + e.cfg.Hasher.Hash([]byte(issuerPatientID))
+	hospA := "pat-" + e.cfg.Hasher.Hash((naming.PatientIdentity{PatientID: issuerPatientID, Issuer: "HOSP_A"}).Key())
+	none := "pat-" + e.cfg.Hasher.Hash([]byte(issuerPatientID))
 	agree, mismatch := []string{"2.25.30111", "2.25.30112"}, []string{"2.25.30121"}
-	switch r.SubjectLabel {
+	switch r.PatientLabel {
 	case hospA:
 	case none:
 		agree, mismatch = mismatch, agree
 	default:
-		t.Fatalf("the session's subject %s is neither HOSP_A's nor the Patient ID's alone", r.SubjectLabel)
+		t.Fatalf("the study's patient %s is neither HOSP_A's nor the Patient ID's alone", r.PatientLabel)
 	}
 	dates := map[string]bool{}
 	for _, u := range agree {
 		d, ok := archivedDate(t, e, r, u)
 		if !ok {
-			t.Errorf("%s, whose subject is the session's, was not archived", u)
+			t.Errorf("%s, whose patient is the study's, was not archived", u)
 		}
 		dates[d] = true
 	}
 	if len(dates) != 1 {
-		t.Errorf("the files of the session's subject have %d date shifts", len(dates))
+		t.Errorf("the files of the study's patient have %d date shifts", len(dates))
 	}
 	held := map[string]tenant.QuarantinedFile{}
 	for _, q := range e.held() {
@@ -72,10 +72,10 @@ func TestStudyMixingIssuersHoldsTheMismatchingFile(t *testing.T) {
 	}
 	for _, u := range mismatch {
 		if _, ok := archivedDate(t, e, r, u); ok {
-			t.Errorf("%s, of another subject identity, was archived under the session's subject", u)
+			t.Errorf("%s, of another patient identity, was archived under the study's patient", u)
 		}
-		if q, ok := held[remapped(u)]; !ok || q.Reason != tenant.QuarantineDeidFailed || q.Details["cause"] != subjectMismatch {
-			t.Errorf("%s held as %+v, want deid_failed subject_mismatch", u, q)
+		if q, ok := held[remapped(u)]; !ok || q.Reason != tenant.QuarantineDeidFailed || q.Details["cause"] != patientMismatch {
+			t.Errorf("%s held as %+v, want deid_failed patient_mismatch", u, q)
 		}
 	}
 	if len(held) != len(mismatch) {
@@ -85,7 +85,7 @@ func TestStudyMixingIssuersHoldsTheMismatchingFile(t *testing.T) {
 
 // TestEngineTakesTheIdentityTheReceptionRead guards the identity the
 // pipeline hands the engine: a file with no issuer through a receiver of
-// namespace site-b is filed under the subject of its Patient ID in site-b,
+// namespace site-b is filed under the patient of its Patient ID in site-b,
 // and its dates are shifted by exactly the offset of that identity
 // (engine.ShiftDays over its key under the tenant's date key), never by the
 // Patient ID alone, which an engine left to read the identity itself
@@ -105,9 +105,9 @@ func TestEngineTakesTheIdentityTheReceptionRead(t *testing.T) {
 	e.clock.Advance(2 * time.Second)
 	e.sendTo("dimse", "SCANNER", b)
 	r := e.settle(1)[0]
-	id := naming.SubjectIdentity{PatientID: issuerPatientID, Namespace: "site-b"}
-	if want := "sub-" + e.cfg.Hasher.Hash(id.Key()); r.SubjectLabel != want {
-		t.Fatalf("the subject is %s, want site-b's %s", r.SubjectLabel, want)
+	id := naming.PatientIdentity{PatientID: issuerPatientID, Namespace: "site-b"}
+	if want := "pat-" + e.cfg.Hasher.Hash(id.Key()); r.PatientLabel != want {
+		t.Fatalf("the patient is %s, want site-b's %s", r.PatientLabel, want)
 	}
 	got, ok := archivedDate(t, e, r, "2.25.40111")
 	if !ok {
@@ -124,14 +124,14 @@ func TestEngineTakesTheIdentityTheReceptionRead(t *testing.T) {
 	}
 }
 
-// TestRelabeledSessionKeepsReceiving guards that a session whose subject
+// TestRelabeledStudyKeepsReceiving guards that a study whose patient
 // a committed relabel renamed keeps receiving its patient's files: a later
-// arrival's own subject label is the one the relabel moved away from, and
-// it is archived under the new one, not held as subject_mismatch.
-func TestRelabeledSessionKeepsReceiving(t *testing.T) {
+// arrival's own patient label is the one the relabel moved away from, and
+// it is archived under the new one, not held as patient_mismatch.
+func TestRelabeledStudyKeepsReceiving(t *testing.T) {
 	e := newEnv(t, envOptions{deid: &deidOptions{doc: shiftingProfile()}})
-	const study = "2.25.501"
-	e.sendTo("dimse", "SCANNER", issuedAs(t, study, "2.25.5011", "2.25.50111", "", "LO"))
+	const studyUID = "2.25.501"
+	e.sendTo("dimse", "SCANNER", issuedAs(t, studyUID, "2.25.5011", "2.25.50111", "", "LO"))
 	first := e.settle(1)[0]
 	c, ok := e.store.(tenant.Corrections)
 	if !ok {
@@ -141,31 +141,31 @@ func TestRelabeledSessionKeepsReceiving(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	target := tenant.CorrectionTarget{Subject: first.SubjectLabel}
+	target := tenant.CorrectionTarget{Patient: first.PatientLabel}
 	if _, _, err := c.PrepareCorrection(e.ctx, tenant.CorrectionPrepare{ID: id, Kind: record.KindRelabel, Target: target,
-		ToLabel: "sub-renamed", Reason: "the subject's code in the study", Now: e.clock.Now()}, e.audit(), nil); err != nil {
+		ToLabel: "pat-renamed", Reason: "the patient's code in the study", Now: e.clock.Now()}, e.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
-	scans, err := c.CorrectionScans(e.ctx, id)
+	seriesList, err := c.CorrectionSeries(e.ctx, id)
 	if err != nil {
 		t.Fatal(err)
 	}
 	manifests := map[string]tenant.SHA256{}
-	for _, s := range scans {
+	for _, s := range seriesList {
 		manifests[s.SeriesUID] = tenant.SHA256{1}
 	}
 	if _, err := c.CommitCorrection(e.ctx, tenant.CorrectionCommit{ID: id, Now: e.clock.Now(), Grace: time.Hour, Manifests: manifests}); err != nil {
 		t.Fatal(err)
 	}
 	e.clock.Advance(time.Minute)
-	e.sendTo("dimse", "SCANNER", issuedAs(t, study, "2.25.5012", "2.25.50121", "", "LO"))
+	e.sendTo("dimse", "SCANNER", issuedAs(t, studyUID, "2.25.5012", "2.25.50121", "", "LO"))
 	rs := e.settle(2)
 	for _, r := range rs {
 		if r.ID == first.ID {
 			continue
 		}
-		if !done(r) || r.SubjectLabel != "sub-renamed" || r.Counts.FilesArchived != 1 {
-			t.Errorf("the later arrival: %s under %s, %d archived; want done under sub-renamed", r.State, r.SubjectLabel, r.Counts.FilesArchived)
+		if !done(r) || r.PatientLabel != "pat-renamed" || r.Counts.FilesArchived != 1 {
+			t.Errorf("the later arrival: %s under %s, %d archived; want done under pat-renamed", r.State, r.PatientLabel, r.Counts.FilesArchived)
 		}
 	}
 	if held := e.held(); len(held) != 0 {
@@ -174,10 +174,10 @@ func TestRelabeledSessionKeepsReceiving(t *testing.T) {
 }
 
 // ownPath returns the labels a file filed by itself under the receiver's
-// rule gets for its subject, with the session and scan labels given: the
+// rule gets for its patient, with the study and series labels given: the
 // path a test hands a step that de-identifies, whose file must agree with
-// its session's subject (subjectAgrees).
-func ownPath(tb testing.TB, e *env, rcv tenant.Receiver, body []byte, session, scan string) label.Path {
+// its study's patient (patientAgrees).
+func ownPath(tb testing.TB, e *env, rcv tenant.Receiver, body []byte, study, series string) label.Path {
 	tb.Helper()
 	h, err := header.Read(bytes.NewReader(body), int64(len(body)))
 	if err != nil {
@@ -187,9 +187,9 @@ func ownPath(tb testing.TB, e *env, rcv tenant.Receiver, body []byte, session, s
 	if err != nil {
 		tb.Fatal(err)
 	}
-	subject, err := rule.SubjectWithParts(h, nil, e.cfg.Hasher)
+	patient, err := rule.PatientWithParts(h, nil, e.cfg.Hasher)
 	if err != nil {
 		tb.Fatal(err)
 	}
-	return label.Path{Subject: subject, Session: session, Scan: scan}
+	return label.Path{Patient: patient, Study: study, Series: series}
 }

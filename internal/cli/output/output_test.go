@@ -102,7 +102,7 @@ func TestJSONMessage(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	want := "{\n  \"schemaVersion\": 1,\n  \"tenant\": {\n    \"name\": \"lab1\",\n    \"databaseType\": \"DATABASE_TYPE_SQLITE\",\n    \"state\": \"TENANT_STATE_UNSPECIFIED\",\n    \"stateReason\": \"\",\n    \"createTime\": null,\n    \"stateTime\": null,\n    \"quota\": null\n  }\n}\n"
+	want := "{\n  \"schemaVersion\": 2,\n  \"tenant\": {\n    \"name\": \"lab1\",\n    \"databaseType\": \"DATABASE_TYPE_SQLITE\",\n    \"state\": \"TENANT_STATE_UNSPECIFIED\",\n    \"stateReason\": \"\",\n    \"createTime\": null,\n    \"stateTime\": null,\n    \"quota\": null\n  }\n}\n"
 	if a.String() != want || b.String() != want {
 		t.Errorf("document:\n%s\nwant:\n%s", a.String(), want)
 	}
@@ -110,7 +110,7 @@ func TestJSONMessage(t *testing.T) {
 	if err := output.JSONMessage(&empty, &v1.UnsetGrantResponse{}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(empty.String(), "{\n  \"schemaVersion\": 1,\n  \"previousRole\": \"ROLE_UNSPECIFIED\"") {
+	if !strings.HasPrefix(empty.String(), "{\n  \"schemaVersion\": 2,\n  \"previousRole\": \"ROLE_UNSPECIFIED\"") {
 		t.Errorf("empty-valued message: %s", empty.String())
 	}
 }
@@ -130,7 +130,7 @@ func TestJSONList(t *testing.T) {
 	if err := json.Unmarshal(b.Bytes(), &doc); err != nil {
 		t.Fatalf("%v\n%s", err, b.String())
 	}
-	if doc.SchemaVersion != 1 || doc.Tenants == nil || len(doc.Tenants) != 0 || !doc.More {
+	if doc.SchemaVersion != 2 || doc.Tenants == nil || len(doc.Tenants) != 0 || !doc.More {
 		t.Errorf("document %+v from\n%s", doc, b.String())
 	}
 }
@@ -145,7 +145,7 @@ func TestJSONValue(t *testing.T) {
 	}{"v1"}); err != nil {
 		t.Fatal(err)
 	}
-	if want := "{\n  \"schemaVersion\": 1,\n  \"version\": \"v1\"\n}\n"; b.String() != want {
+	if want := "{\n  \"schemaVersion\": 2,\n  \"version\": \"v1\"\n}\n"; b.String() != want {
 		t.Errorf("document %q, want %q", b.String(), want)
 	}
 	if err := output.JSONValue(&b, []int{1}); err == nil {

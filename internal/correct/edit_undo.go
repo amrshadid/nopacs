@@ -25,12 +25,12 @@ import (
 // An edit's manifests and metadata written again, and what is written
 // back: by a stop or a failure before its publish, and by its undo.
 
-// rewriteMetaMany writes a scan's manifest and metadata again on st, opened
-// by a caller that holds the storage's write gate, under the scan's lock:
+// rewriteMetaMany writes a series' manifest and metadata again on st, opened
+// by a caller that holds the storage's write gate, under the series' lock:
 // each instance of lines given its line and its manifest entry of files in
 // place of its own, and, when change is not nil, the scan header's values
 // changed by it (a sidecar of version 3; an older one has none). The
-// metadata is written first: the manifest names what the scan holds. When
+// metadata is written first: the manifest names what the series holds. When
 // keep is not nil it is given what was written before the lock is let go
 // (a rollback keeps the digests as the catalog's with it).
 func (e *Engine) rewriteMetaMany(ctx context.Context, st blob.Store, storage string, p label.Path, lines map[string]sidecar.Instance,
@@ -39,12 +39,12 @@ func (e *Engine) rewriteMetaMany(ctx context.Context, st blob.Store, storage str
 	if err != nil {
 		return metaWritten{}, fault.Wrap(fault.Internal, err, "a manifest's key cannot be made")
 	}
-	unlock := e.lockScan(storage, mk)
+	unlock := e.lockSeries(storage, mk)
 	defer unlock()
 	return e.rewriteMetaManyOn(ctx, st, p, lines, files, change, keep)
 }
 
-// rewriteMetaManyOn is rewriteMetaMany for a caller that holds the scan's
+// rewriteMetaManyOn is rewriteMetaMany for a caller that holds the series'
 // lock.
 func (e *Engine) rewriteMetaManyOn(ctx context.Context, st blob.Store, p label.Path, lines map[string]sidecar.Instance,
 	files map[string]manifest.File, change func(*sidecar.Values), keep func(metaWritten) error) (metaWritten, error) {
@@ -61,7 +61,7 @@ func (e *Engine) rewriteMetaManyOn(ctx context.Context, st blob.Store, p label.P
 	w.before = sha256.Sum256(raw)
 	m, err := manifest.Decode(bytes.NewReader(raw))
 	if err != nil {
-		return w, fault.Wrap(fault.Unavailable, err, "a scan's manifest cannot be read")
+		return w, fault.Wrap(fault.Unavailable, err, "a series' manifest cannot be read")
 	}
 	out := make([]manifest.File, 0, len(m.Files))
 	for _, f := range m.Files {
@@ -77,7 +77,7 @@ func (e *Engine) rewriteMetaManyOn(ctx context.Context, st blob.Store, p label.P
 	for _, uid := range uids {
 		out = append(out, files[uid])
 	}
-	scan, err := scanHeaderOf(ctx, st, sk)
+	series, err := seriesHeaderOf(ctx, st, sk)
 	if err != nil {
 		return w, err
 	}
@@ -96,16 +96,16 @@ func (e *Engine) rewriteMetaManyOn(ctx context.Context, st blob.Store, p label.P
 		var buf bytes.Buffer
 		var merr error
 		drop := func(uid string) bool { _, ok := lines[uid]; return ok }
-		if scan != nil && change != nil {
-			h := *scan
+		if series != nil && change != nil {
+			h := *series
 			change(&h.Values)
-			_, merr = sidecar.MergeScan(&buf, old, h, sidecar.List(added), drop)
+			_, merr = sidecar.MergeSeries(&buf, old, h, sidecar.List(added), drop)
 		} else {
 			_, merr = sidecar.Merge(&buf, old, sidecar.List(added), drop)
 		}
 		_ = old.Close()
 		if merr != nil {
-			return w, fault.Wrap(fault.Unavailable, merr, "a scan's metadata cannot be written again")
+			return w, fault.Wrap(fault.Unavailable, merr, "a series' metadata cannot be written again")
 		}
 		sum := sha256.Sum256(buf.Bytes())
 		if _, err := st.Put(ctx, sk, &buf); err != nil {
@@ -115,7 +115,7 @@ func (e *Engine) rewriteMetaManyOn(ctx context.Context, st blob.Store, p label.P
 	}
 	b, err := manifest.Encode(manifest.Manifest{Files: out})
 	if err != nil {
-		return w, fault.Wrap(fault.Internal, err, "a scan's manifest cannot be made")
+		return w, fault.Wrap(fault.Internal, err, "a series' manifest cannot be made")
 	}
 	if _, err := st.Put(ctx, mk, bytes.NewReader(b)); err != nil {
 		return w, err
@@ -129,7 +129,7 @@ func (e *Engine) rewriteMetaManyOn(ctx context.Context, st blob.Store, p label.P
 
 // scanHeaderOf reads the scan header of a sidecar of version 3; nil for an
 // older one, or none.
-func scanHeaderOf(ctx context.Context, st blob.Store, key string) (*sidecar.ScanHeader, error) {
+func seriesHeaderOf(ctx context.Context, st blob.Store, key string) (*sidecar.SeriesHeader, error) {
 	rc, err := st.Read(ctx, key, 0, -1)
 	if fault.KindOf(err) == fault.NotFound {
 		return nil, nil
@@ -140,36 +140,36 @@ func scanHeaderOf(ctx context.Context, st blob.Store, key string) (*sidecar.Scan
 	defer func() { _ = rc.Close() }()
 	rd := sidecar.NewReader(rc)
 	if _, _, err := rd.Next(); err != nil && !errors.Is(err, io.EOF) {
-		return nil, fault.Wrap(fault.Unavailable, err, "the scan's metadata cannot be read")
+		return nil, fault.Wrap(fault.Unavailable, err, "the series' metadata cannot be read")
 	}
-	return rd.Scan(), nil
+	return rd.Series(), nil
 }
 
-// oldScan is one scan of an edit's instances: the lines and manifest
-// entries that name the old revisions again and the scan's values as they
+// oldSeries is one series of an edit's instances: the lines and manifest
+// entries that name the old revisions again and the series' values as they
 // were, and those that name the new revisions and its values now, which an
 // undo that may not be published writes back.
-type oldScan struct {
-	storage string
-	path    label.Path
-	series  string
-	lines   map[string]sidecar.Instance
-	files   map[string]manifest.File
-	before  tenant.ScanValues
+type oldSeries struct {
+	storage   string
+	path      label.Path
+	seriesUID string
+	lines     map[string]sidecar.Instance
+	files     map[string]manifest.File
+	before    tenant.SeriesValues
 	// newLines, newFiles and after are the published side.
 	newLines map[string]sidecar.Instance
 	newFiles map[string]manifest.File
-	after    tenant.ScanValues
+	after    tenant.SeriesValues
 }
 
-// oldScans groups an edit's instances by scan, each with what names its
+// oldSeriesOf groups an edit's instances by series, each with what names its
 // old and its new revision; an instance whose line was cleared is left out
 // of lines (or newLines).
-func oldScans(edits []tenant.EditedInstance) ([]*oldScan, error) {
-	var out []*oldScan
+func oldSeriesOf(edits []tenant.EditedInstance) ([]*oldSeries, error) {
+	var out []*oldSeries
 	for _, in := range edits {
-		if n := len(out); n == 0 || out[n-1].series != in.SeriesUID {
-			out = append(out, &oldScan{storage: in.Storage, path: in.Path, series: in.SeriesUID, before: in.Before, after: in.After,
+		if n := len(out); n == 0 || out[n-1].seriesUID != in.SeriesUID {
+			out = append(out, &oldSeries{storage: in.Storage, path: in.Path, seriesUID: in.SeriesUID, before: in.Before, after: in.After,
 				lines: map[string]sidecar.Instance{}, files: map[string]manifest.File{},
 				newLines: map[string]sidecar.Instance{}, newFiles: map[string]manifest.File{}})
 		}
@@ -199,13 +199,13 @@ func oldScans(edits []tenant.EditedInstance) ([]*oldScan, error) {
 	return out, nil
 }
 
-// lockScans takes the lock of every scan, in one order (storage, then
+// lockEverySeries takes the lock of every series, in one order (storage, then
 // manifest key) so two callers never wait on each other, and returns the
 // release of them all.
-func (e *Engine) lockScans(scans []*oldScan) (func(), error) {
+func (e *Engine) lockEverySeries(seriesList []*oldSeries) (func(), error) {
 	type at struct{ storage, key string }
-	keys := make([]at, 0, len(scans))
-	for _, s := range scans {
+	keys := make([]at, 0, len(seriesList))
+	for _, s := range seriesList {
 		mk, err := layout.ManifestKey(s.path)
 		if err != nil {
 			return nil, fault.Wrap(fault.Internal, err, "a manifest's key cannot be made")
@@ -216,7 +216,7 @@ func (e *Engine) lockScans(scans []*oldScan) (func(), error) {
 	keys = slices.Compact(keys)
 	unlocks := make([]func(), 0, len(keys))
 	for _, k := range keys {
-		unlocks = append(unlocks, e.lockScan(k.storage, k.key))
+		unlocks = append(unlocks, e.lockSeries(k.storage, k.key))
 	}
 	var once sync.Once
 	return func() {
@@ -228,30 +228,30 @@ func (e *Engine) lockScans(scans []*oldScan) (func(), error) {
 	}, nil
 }
 
-// writeNewOn writes a scan's manifest and metadata naming an edit's new
-// revisions again, with the scan's values now, for a caller that holds the
-// scan's lock: what an undo that may not be published leaves.
-func (e *Engine) writeNewOn(ctx context.Context, st blob.Store, s *oldScan) (metaWritten, error) {
+// writeNewOn writes a series' manifest and metadata naming an edit's new
+// revisions again, with the series' values now, for a caller that holds the
+// series' lock: what an undo that may not be published leaves.
+func (e *Engine) writeNewOn(ctx context.Context, st blob.Store, s *oldSeries) (metaWritten, error) {
 	after := sidecar.ValuesOf(s.after)
 	return e.rewriteMetaManyOn(ctx, st, s.path, s.newLines, s.newFiles, func(v *sidecar.Values) {
 		v.Modality, v.SeriesDescription, v.SeriesNumber = after.Modality, after.SeriesDescription, after.SeriesNumber
 	}, nil)
 }
 
-// writeOld writes a scan's manifest and metadata naming an edit's old
-// revisions again, with the values the scan had; keep as rewriteMetaMany's.
-func (e *Engine) writeOld(ctx context.Context, st blob.Store, s *oldScan, keep func(metaWritten) error) (metaWritten, error) {
+// writeOld writes a series' manifest and metadata naming an edit's old
+// revisions again, with the values the series had; keep as rewriteMetaMany's.
+func (e *Engine) writeOld(ctx context.Context, st blob.Store, s *oldSeries, keep func(metaWritten) error) (metaWritten, error) {
 	mk, err := layout.ManifestKey(s.path)
 	if err != nil {
 		return metaWritten{}, fault.Wrap(fault.Internal, err, "a manifest's key cannot be made")
 	}
-	unlock := e.lockScan(s.storage, mk)
+	unlock := e.lockSeries(s.storage, mk)
 	defer unlock()
 	return e.writeOldOn(ctx, st, s, keep)
 }
 
-// writeOldOn is writeOld for a caller that holds the scan's lock.
-func (e *Engine) writeOldOn(ctx context.Context, st blob.Store, s *oldScan, keep func(metaWritten) error) (metaWritten, error) {
+// writeOldOn is writeOld for a caller that holds the series' lock.
+func (e *Engine) writeOldOn(ctx context.Context, st blob.Store, s *oldSeries, keep func(metaWritten) error) (metaWritten, error) {
 	before := sidecar.ValuesOf(s.before)
 	return e.rewriteMetaManyOn(ctx, st, s.path, s.lines, s.files, func(v *sidecar.Values) {
 		v.Modality, v.SeriesDescription, v.SeriesNumber = before.Modality, before.SeriesDescription, before.SeriesNumber
@@ -259,19 +259,19 @@ func (e *Engine) writeOldOn(ctx context.Context, st blob.Store, s *oldScan, keep
 }
 
 // keepRolledBack returns the keep of a prepared correction's rollback of
-// the scan of series: the digests of what it wrote kept as the catalog's,
-// under the scan's lock. A reception that committed the scan between the
+// the series of series: the digests of what it wrote kept as the catalog's,
+// under the series' lock. A reception that committed the series between the
 // correction's write and its rollback (and so made the publish refuse it,
-// the scan's instances changed) left the catalog naming the manifest the
+// the series' instances changed) left the catalog naming the manifest the
 // rollback wrote over.
-func (e *Engine) keepRolledBack(ctx context.Context, id, series string) func(metaWritten) error {
+func (e *Engine) keepRolledBack(ctx context.Context, id, seriesUID string) func(metaWritten) error {
 	return func(w metaWritten) error {
-		return e.cfg.Store.KeepRolledBack(ctx, id, series, w.after, w.metadata)
+		return e.cfg.Store.KeepRolledBack(ctx, id, seriesUID, w.after, w.metadata)
 	}
 }
 
 // rollbackEdit writes back what a prepared edit changed on its storages:
-// each scan's manifest and metadata name the old revisions again, kept as
+// each series' manifest and metadata name the old revisions again, kept as
 // the catalog's (keepRolledBack), and every new revision's object is
 // removed (one never written is not there).
 func (e *Engine) rollbackEdit(ctx context.Context, c tenant.Correction) error {
@@ -279,16 +279,16 @@ func (e *Engine) rollbackEdit(ctx context.Context, c tenant.Correction) error {
 	if err != nil {
 		return err
 	}
-	scans, err := oldScans(edits)
+	seriesList, err := oldSeriesOf(edits)
 	if err != nil {
 		return err
 	}
-	for _, s := range scans {
+	for _, s := range seriesList {
 		err := e.gated(ctx, s.storage, func(st blob.Store) error {
-			if _, err := e.writeOld(ctx, st, s, e.keepRolledBack(ctx, c.ID, s.series)); err != nil && fault.KindOf(err) != fault.NotFound {
+			if _, err := e.writeOld(ctx, st, s, e.keepRolledBack(ctx, c.ID, s.seriesUID)); err != nil && fault.KindOf(err) != fault.NotFound {
 				return err
 			}
-			return removeNew(ctx, st, edits, s.series)
+			return removeNew(ctx, st, edits, s.seriesUID)
 		})
 		if err != nil {
 			return err
@@ -298,10 +298,10 @@ func (e *Engine) rollbackEdit(ctx context.Context, c tenant.Correction) error {
 }
 
 // removeNew removes from st the new revision of each instance of an edit
-// in the scan of series; one not there is not an error.
-func removeNew(ctx context.Context, st blob.Store, edits []tenant.EditedInstance, series string) error {
+// in the series of series; one not there is not an error.
+func removeNew(ctx context.Context, st blob.Store, edits []tenant.EditedInstance, seriesUID string) error {
 	for _, in := range edits {
-		if in.SeriesUID != series {
+		if in.SeriesUID != seriesUID {
 			continue
 		}
 		key, err := layout.RevisionKey(in.Path, in.UID, in.NewRevision)
@@ -357,9 +357,9 @@ func (e *Engine) editsOf(ctx context.Context, c tenant.Correction) ([]tenant.Edi
 }
 
 // UndoEdit undoes a committed edit before its purge began: it is marked
-// being undone, each scan's manifest and metadata are written to name the
+// being undone, each series' manifest and metadata are written to name the
 // old revisions again, then the undo is published (the old revisions in
-// use, the scans' values as they were, the new revisions the edit's own),
+// use, the series' values as they were, the new revisions the edit's own),
 // its records rewritten undone, and the new revisions removed from every
 // copy (sweepEdit). A stop part way is taken up by Recover: an edit marked
 // being undone is undone, an undone one not swept is swept.
@@ -402,13 +402,13 @@ func (e *Engine) UndoEdit(ctx context.Context, id, reason string, audit master.A
 // continueUndo writes the manifests and metadata of an edit marked being
 // undone, publishes the undo and sweeps its new revisions.
 //
-// Every scan of the edit is locked from the first write of its old
+// Every series of the edit is locked from the first write of its old
 // manifest until the undo is published or written back: a reception of
-// the scan builds its manifest from the catalog, which names the new
+// the series builds its manifest from the catalog, which names the new
 // revisions until the publish, and the publish keeps the digest of the
 // manifest written here. An undo that may not be published (a hold placed,
 // a rebuild, a switch or a repair since it was asked; checked before the
-// first write and again by the publish) is written back: each scan's
+// first write and again by the publish) is written back: each series'
 // manifest and metadata name the new revisions again, their digests kept
 // as the catalog's, and the undo is abandoned, the edit committed as it
 // was. Abandoning it, rather than refusing the hold, keeps a hold what it
@@ -423,7 +423,7 @@ func (e *Engine) continueUndo(ctx context.Context, c tenant.Correction) (tenant.
 	if err != nil {
 		return c, err
 	}
-	scans, err := oldScans(edits)
+	seriesList, err := oldSeriesOf(edits)
 	if err != nil {
 		return c, err
 	}
@@ -432,13 +432,13 @@ func (e *Engine) continueUndo(ctx context.Context, c tenant.Correction) (tenant.
 		return c, err
 	}
 	defer release()
-	unlock, err := e.lockScans(scans)
+	unlock, err := e.lockEverySeries(seriesList)
 	if err != nil {
 		return c, err
 	}
 	defer unlock()
-	stores := make([]blob.Store, len(scans))
-	for i, s := range scans {
+	stores := make([]blob.Store, len(seriesList))
+	for i, s := range seriesList {
 		if stores[i], err = e.cfg.OpenStorage(ctx, s.storage); err != nil {
 			return c, err
 		}
@@ -446,24 +446,24 @@ func (e *Engine) continueUndo(ctx context.Context, c tenant.Correction) (tenant.
 	if err := ed.CheckEditUndo(ctx, c.ID, e.now()); err != nil {
 		if errors.Is(err, tenant.ErrNotBeingUndone) {
 			// Another run of its undo ended it (published, or abandoned)
-			// while this one waited for the scans: it writes nothing.
+			// while this one waited for the series: it writes nothing.
 			return e.cfg.Store.Correction(ctx, c.ID)
 		}
 		if fault.KindOf(err) != fault.Precondition {
 			return c, err
 		}
 		// A run stopped before may have written the old revisions' files.
-		return c, errors.Join(err, e.abandonUndo(ctx, ed, c, scans, stores, err))
+		return c, errors.Join(err, e.abandonUndo(ctx, ed, c, seriesList, stores, err))
 	}
 	u := tenant.EditUndo{ID: c.ID, Manifests: map[string]tenant.SHA256{}, Sidecars: map[string]tenant.SHA256{}}
-	for i, s := range scans {
+	for i, s := range seriesList {
 		meta, err := e.writeOldOn(ctx, stores[i], s, nil)
 		if err != nil {
 			return c, err
 		}
-		u.Manifests[s.series] = meta.after
+		u.Manifests[s.seriesUID] = meta.after
 		if !meta.metadata.IsZero() {
-			u.Sidecars[s.series] = meta.metadata
+			u.Sidecars[s.seriesUID] = meta.metadata
 		}
 	}
 	if err := e.reached(c, "undo-meta"); err != nil {
@@ -472,13 +472,13 @@ func (e *Engine) continueUndo(ctx context.Context, c tenant.Correction) (tenant.
 	u.Now = e.now()
 	done, err := ed.UndoEdit(ctx, u)
 	if errors.Is(err, tenant.ErrNotBeingUndone) {
-		// Ended since the check by what holds none of these scans' locks
+		// Ended since the check by what holds none of these series' locks
 		// (an admin settling it by hand): nothing is written back over what
 		// that left; the edit is answered as it stands.
 		return e.cfg.Store.Correction(ctx, c.ID)
 	}
 	if fault.KindOf(err) == fault.Precondition {
-		return c, errors.Join(err, e.abandonUndo(ctx, ed, c, scans, stores, err))
+		return c, errors.Join(err, e.abandonUndo(ctx, ed, c, seriesList, stores, err))
 	}
 	unlock()
 	release()
@@ -495,12 +495,12 @@ func (e *Engine) continueUndo(ctx context.Context, c tenant.Correction) (tenant.
 	return e.cfg.Store.Correction(ctx, done.ID)
 }
 
-// abandonUndo writes each scan of an edit back to name its new revisions,
-// for a caller that holds every scan's lock, and abandons the undo with the
+// abandonUndo writes each series of an edit back to name its new revisions,
+// for a caller that holds every series' lock, and abandons the undo with the
 // digests of what it wrote (tenant.Edits.AbandonEditUndo), the server's
 // audit entry saying why: cause's message, which names conditions (a hold,
 // a rebuild), never a value.
-func (e *Engine) abandonUndo(ctx context.Context, ed tenant.Edits, c tenant.Correction, scans []*oldScan, stores []blob.Store,
+func (e *Engine) abandonUndo(ctx context.Context, ed tenant.Edits, c tenant.Correction, seriesList []*oldSeries, stores []blob.Store,
 	cause error) error {
 	now := e.now()
 	audit := e.serverAudit("UndoCorrection", c.ID, now)
@@ -510,14 +510,14 @@ func (e *Engine) abandonUndo(ctx context.Context, ed tenant.Edits, c tenant.Corr
 		audit.Reason = strings.ToValidUTF8(audit.Reason[:master.MaxAuditReasonLength], "")
 	}
 	u := tenant.EditUndo{ID: c.ID, Now: now, Manifests: map[string]tenant.SHA256{}, Sidecars: map[string]tenant.SHA256{}, Audit: audit}
-	for i, s := range scans {
+	for i, s := range seriesList {
 		meta, err := e.writeNewOn(ctx, stores[i], s)
 		if err != nil {
 			return err
 		}
-		u.Manifests[s.series] = meta.after
+		u.Manifests[s.seriesUID] = meta.after
 		if !meta.metadata.IsZero() {
-			u.Sidecars[s.series] = meta.metadata
+			u.Sidecars[s.seriesUID] = meta.metadata
 		}
 	}
 	_, err := ed.AbandonEditUndo(ctx, u)
@@ -525,7 +525,7 @@ func (e *Engine) abandonUndo(ctx context.Context, ed tenant.Edits, c tenant.Corr
 }
 
 // sweepEdit removes an undone edit's new revisions from the primary of
-// each of its scans and from each replica of it, then records it swept. It
+// each of its series and from each replica of it, then records it swept. It
 // waits, leaving it to a later run, while a copy to a replica that the
 // undo ended can still put a new revision there (CopiesInFlightUntil).
 func (e *Engine) sweepEdit(ctx context.Context, c tenant.Correction) error {

@@ -47,8 +47,8 @@ func (w *mworker) answer(what string, err error) bool {
 // receivers, or finds one another worker opened, and records a few files drawn from a small set of UIDs shared
 // by every worker, sometimes twice, and sometimes holds one of them.
 func (w *mworker) receive() (tenant.Reception, bool) {
-	study := w.rng.IntN(2)
-	r, opened, err := w.store.OpenReception(w.e.ctx, []string{"a", "b"}[w.rng.IntN(2)], cUID(1, study), w.e.id("rc"), clock)
+	studyUID := w.rng.IntN(2)
+	r, opened, err := w.store.OpenReception(w.e.ctx, []string{"a", "b"}[w.rng.IntN(2)], cUID(1, studyUID), w.e.id("rc"), clock)
 	if !w.answer("open", err) {
 		return r, false
 	}
@@ -56,7 +56,7 @@ func (w *mworker) receive() (tenant.Reception, bool) {
 	seen := map[string]bool{}
 	for range 1 + w.rng.IntN(6) {
 		n := w.rng.IntN(24)
-		f := cFile(r, study*10+n%2, n)
+		f := cFile(r, studyUID*10+n%2, n)
 		f.SHA256 = cSum(n*10 + w.rng.IntN(2))
 		f.Size = int64(1000 + n*10 + int(f.SHA256[0]))
 		if seen[f.SOPInstanceUID+f.SHA256.String()] {
@@ -81,7 +81,7 @@ func (w *mworker) receive() (tenant.Reception, bool) {
 	if w.rng.IntN(4) == 0 {
 		f := files[0]
 		q := tenant.QuarantinedFile{ID: w.e.id("q"), Reason: tenant.QuarantineBadLabel,
-			Details: map[string]string{"label": "subject", "fault": tenant.FaultEmpty}, Receiver: r.Receiver, ReceptionID: r.ID,
+			Details: map[string]string{"label": "patient", "fault": tenant.FaultEmpty}, Receiver: r.Receiver, ReceptionID: r.ID,
 			SOPInstanceUID: f.SOPInstanceUID, StudyUID: f.StudyUID, SeriesUID: f.SeriesUID, SOPClassUID: f.SOPClassUID,
 			TransferSyntaxUID: f.TransferSyntaxUID, SHA256: f.SHA256, Size: f.Size, Incoming: f.Incoming, ContentKept: true, Quarantined: clock}
 		_, err := w.store.HoldFiles(w.e.ctx, []tenant.QuarantinedFile{q}, nil)
@@ -101,7 +101,7 @@ func (w *mworker) step(id string, ev reception.Event, counts *tenant.StepCounts)
 	case reception.Quiet:
 		st.LastFile = r.LastFile
 	case reception.Identify:
-		st.SubjectLabel, st.SessionLabel, st.Storage = "sub-01", "ses-"+r.StudyUID, "store"
+		st.PatientLabel, st.StudyLabel, st.Storage = "pat-01", "stu-"+r.StudyUID, "store"
 	case reception.Fail:
 		st.Failure = "storage unreachable"
 	}
@@ -190,13 +190,13 @@ func (w *mworker) run() {
 				w.errs = append(w.errs, fmt.Sprintf("claim answered %v", a.Kind))
 			}
 		}
-		for series, fs := range bySeries {
-			c := scanCommit(r, "sub-01", "ses-"+r.StudyUID, "scan-"+series, "store", fs)
-			if _, err := w.store.CommitScan(w.e.ctx, c); !w.answer("commit", err) {
+		for seriesUID, fs := range bySeries {
+			c := seriesCommit(r, "pat-01", "stu-"+r.StudyUID, "ser-"+seriesUID, "store", fs)
+			if _, err := w.store.CommitSeries(w.e.ctx, c); !w.answer("commit", err) {
 				return
 			}
 			if w.rng.IntN(4) == 0 {
-				_, err := w.e.stores[w.rng.IntN(len(w.e.stores))].CommitScan(w.e.ctx, c)
+				_, err := w.e.stores[w.rng.IntN(len(w.e.stores))].CommitSeries(w.e.ctx, c)
 				w.answer("commit again", err)
 			}
 		}
@@ -257,7 +257,7 @@ func (w *mworker) interfere() {
 // holding, finishing, and failing one another's receptions and deciding
 // held records at random. No call fails but with the port's own answers;
 // after each round the catalog's and the quarantine's totals equal the
-// rows, each scan's and each reception's archived counts equal the
+// rows, each series' and each reception's archived counts equal the
 // instances, no claim is left by a reception that ended, every reception
 // done holds received = archived + duplicate + quarantined, and each
 // study's arrivals are numbered 1 to n, each once.

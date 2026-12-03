@@ -39,7 +39,7 @@ func PixelTemplateProfile() *v1.ProfileDocument {
 	}
 	return &v1.ProfileDocument{Bases: []string{profile.AnnexE("basic")}, Rules: []*v1.ProfileRule{
 		{Name: "content-label", Selector: kw("ContentLabel"), Action: remove},
-		{Name: "scan-options", Selector: kw("ScanOptions"), Action: remove},
+		{Name: "series-options", Selector: kw("ScanOptions"), Action: remove},
 		{Name: "maker", Selector: kw("Manufacturer"), Action: remove},
 		{Name: "model", Selector: kw("ManufacturerModelName"), Action: remove},
 	}, PixelRules: []*v1.PixelRule{

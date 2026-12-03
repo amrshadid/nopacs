@@ -21,7 +21,7 @@ import (
 // under the stall rule of a download, and the end of the request recorded
 // as a download's is.
 //
-// The bytes are held so that a failure the answer meets early (a scan's
+// The bytes are held so that a failure the answer meets early (a series'
 // metadata file missing from its storage, a short instance) is answered
 // with its error status (PS3.18 8.6.1.2) and not as a 200 cut short: once
 // the status is given to net/http it cannot be taken back, and net/http
@@ -133,7 +133,7 @@ func (s *webStream) end(err error, results int) error {
 	}
 	if checkedread.Mismatched(err) {
 		x.c.log.Error("api: a DICOMweb answer was cut: an instance's bytes on its storage do not match its manifest",
-			"request_id", x.w.Header().Get(RequestIDHeader), "scan", x.object, "error", err.Error())
+			"request_id", x.w.Header().Get(RequestIDHeader), "series", x.object, "error", err.Error())
 	}
 	abortAnswer(err, reason)
 	return nil
@@ -141,12 +141,12 @@ func (s *webStream) end(err error, results int) error {
 
 // copyRange copies length bytes of the file of the instance held from
 // offset to out through checkedread.CopyChecked, checked against sum when
-// it is not nil, read from the scan's storage or a replica in step
+// it is not nil, read from the series' storage or a replica in step
 // (metaSource.file); a replica's bytes found wrong are recorded as its
 // damage. part, when not nil, is called before the first byte, so a part
 // of a multipart body starts only once its first piece is read and
 // checked.
-func (x *webRequest) copyRange(ctx context.Context, sl *scanLines, held tenant.ScanInstance, offset, length int64, sum *tenant.SHA256, part func() (io.Writer, error)) (int64, error) {
+func (x *webRequest) copyRange(ctx context.Context, sl *seriesLines, held tenant.SeriesInstance, offset, length int64, sum *tenant.SHA256, part func() (io.Writer, error)) (int64, error) {
 	src := sl.src.file(held)
 	body, err := src.Read(ctx, offset, length)
 	if err != nil {
@@ -169,32 +169,32 @@ func (x *webRequest) copyRange(ctx context.Context, sl *scanLines, held tenant.S
 	return n, err
 }
 
-// target is what a retrieve names, found in the catalog: the scans it
+// target is what a retrieve names, found in the catalog: the series it
 // reads, and the one instance when it names one.
 type target struct {
-	scans    iterator[tenant.CatalogScan]
-	instance *tenant.ScanInstance
-	scan     tenant.CatalogScan
+	seriesList iterator[tenant.CatalogSeries]
+	instance   *tenant.SeriesInstance
+	series     tenant.CatalogSeries
 }
 
-// locate finds what the resource names: a study's scans by label, one
-// scan, or one instance. Anything the tenant does not hold is NotFound.
+// locate finds what the resource names: a Study Instance UID's series by label, one
+// series, or one instance. Anything the tenant does not hold is NotFound.
 func (x *webRequest) locate(ctx context.Context) (target, error) {
 	res := x.res
 	if res.Series == "" {
-		sess, err := x.session(ctx, res.Study)
+		sess, err := x.study(ctx, res.Study)
 		if err != nil {
 			return target{}, err
 		}
-		x.object = labelPath(sess.SubjectLabel, sess.Label)
-		return target{scans: x.scans(tenant.ScanFilter{SubjectLabel: sess.SubjectLabel, SessionLabel: sess.Label, Order: tenant.OrderLabel}, master.MaxPageLimit)}, nil
+		x.object = labelPath(sess.PatientLabel, sess.Label)
+		return target{seriesList: x.seriesList(tenant.SeriesFilter{PatientLabel: sess.PatientLabel, StudyLabel: sess.Label, Order: tenant.OrderLabel}, master.MaxPageLimit)}, nil
 	}
-	s, err := x.scan(ctx, res.Study, res.Series)
+	s, err := x.series(ctx, res.Study, res.Series)
 	if err != nil {
 		return target{}, err
 	}
-	x.object = labelPath(s.SubjectLabel, s.SessionLabel, s.Label)
-	t := target{scans: &rowsOf[tenant.CatalogScan]{rows: []tenant.CatalogScan{s}}, scan: s}
+	x.object = labelPath(s.PatientLabel, s.StudyLabel, s.Label)
+	t := target{seriesList: &rowsOf[tenant.CatalogSeries]{rows: []tenant.CatalogSeries{s}}, series: s}
 	if res.Instance != "" {
 		in, err := x.heldInstance(ctx, s, res.Instance)
 		if fault.KindOf(err) == fault.NotFound {
@@ -215,12 +215,12 @@ func (x *webRequest) marked(ctx context.Context, t target) error {
 	if t.instance == nil {
 		return nil
 	}
-	return x.readable(ctx, t.scan, *t.instance)
+	return x.readable(ctx, t.series, *t.instance)
 }
 
 // allReadable returns the data loss of the first instance of a target that a
 // scrub marked and no replica in step serves, reading the catalog's rows
-// only. It consumes the target's scans: the caller locates it again.
+// only. It consumes the target's series: the caller locates it again.
 func (x *webRequest) allReadable(ctx context.Context, t target) error {
 	it := x.instancesOf(t)
 	for {
@@ -228,15 +228,15 @@ func (x *webRequest) allReadable(ctx context.Context, t target) error {
 		if err != nil || !ok {
 			return err
 		}
-		if err := x.readable(ctx, row.scan, row.held); err != nil {
+		if err := x.readable(ctx, row.series, row.held); err != nil {
 			return err
 		}
 	}
 }
 
-// readable returns the data loss of an instance of the scan s a scrub
+// readable returns the data loss of an instance of the series s a scrub
 // marked and that no replica in step serves; nil otherwise.
-func (x *webRequest) readable(ctx context.Context, s tenant.CatalogScan, in tenant.ScanInstance) error {
+func (x *webRequest) readable(ctx context.Context, s tenant.CatalogSeries, in tenant.SeriesInstance) error {
 	if err := x.stores.Readable(ctx, checkedread.InstanceObject(in, s.SeriesUID, pathOf(s))); err != nil {
 		return instanceFailure(err, pathOf(s))
 	}
@@ -246,15 +246,15 @@ func (x *webRequest) readable(ctx context.Context, s tenant.CatalogScan, in tena
 // instancesOf iterates the instances of a target.
 func (x *webRequest) instancesOf(t target) iterator[instanceRow] {
 	if t.instance != nil {
-		return &rowsOf[instanceRow]{rows: []instanceRow{{scan: t.scan, held: *t.instance}}}
+		return &rowsOf[instanceRow]{rows: []instanceRow{{series: t.series, held: *t.instance}}}
 	}
-	return &scanInstances{x: x, scans: t.scans, size: master.MaxPageLimit}
+	return &seriesInstances{x: x, seriesList: t.seriesList, size: master.MaxPageLimit}
 }
 
 // syntaxOf returns the transfer syntax of an instance's file: its line's,
 // or, for a line written before the field existed, the file's meta group,
 // read by a bounded ranged read.
-func syntaxOf(ctx context.Context, sl *scanLines, held tenant.ScanInstance) (string, error) {
+func syntaxOf(ctx context.Context, sl *seriesLines, held tenant.SeriesInstance) (string, error) {
 	in, err := sl.line(ctx, held.SOPInstanceUID)
 	if err != nil {
 		return "", err
@@ -310,7 +310,7 @@ func (x *webRequest) retrieve(ctx context.Context) error {
 		return x.fail(err)
 	}
 	if want.Bare {
-		return x.retrieveBare(ctx, *t.instance, t.scan, ls)
+		return x.retrieveBare(ctx, *t.instance, t.series, ls)
 	}
 	var mp *dicomweb.Multipart
 	stream, stop, err := x.openStream(ctx, func() {
@@ -336,7 +336,7 @@ func (x *webRequest) retrieve(ctx context.Context) error {
 		if !ok {
 			break
 		}
-		sl, err := ls.of(ctx, row.scan)
+		sl, err := ls.of(ctx, row.series)
 		if err != nil {
 			return stream.end(err, sent)
 		}
@@ -348,14 +348,14 @@ func (x *webRequest) retrieve(ctx context.Context) error {
 			continue
 		}
 		in, sum := row.held, row.held.ArchivedSHA256
-		if err := x.readable(ctx, row.scan, in); err != nil {
+		if err := x.readable(ctx, row.series, in); err != nil {
 			// Before the instance's part begins: none of its bytes is sent.
 			return stream.end(err, sent)
 		}
 		if _, err := x.copyRange(ctx, sl, in, in.Offset, in.Length, &sum, func() (io.Writer, error) {
 			return mp.Part(dicomweb.MediaDICOM, ts)
 		}); err != nil {
-			return stream.end(instanceFailure(err, pathOf(row.scan)), sent)
+			return stream.end(instanceFailure(err, pathOf(row.series)), sent)
 		}
 		sent++
 	}
@@ -382,7 +382,7 @@ func (x *webRequest) countAccepted(ctx context.Context, t target, want dicomweb.
 			return kept, left, err
 		}
 		if !want.Any {
-			sl, err := ls.of(ctx, row.scan)
+			sl, err := ls.of(ctx, row.series)
 			if err != nil {
 				return 0, 0, err
 			}
@@ -395,7 +395,7 @@ func (x *webRequest) countAccepted(ctx context.Context, t target, want dicomweb.
 				continue
 			}
 		}
-		if err := x.readable(ctx, row.scan, row.held); err != nil {
+		if err := x.readable(ctx, row.series, row.held); err != nil {
 			return 0, 0, err
 		}
 		kept++
@@ -404,7 +404,7 @@ func (x *webRequest) countAccepted(ctx context.Context, t target, want dicomweb.
 
 // retrieveBare answers one instance as application/dicom with no multipart
 // body around it, which a request that accepts only that form asks for.
-func (x *webRequest) retrieveBare(ctx context.Context, in tenant.ScanInstance, s tenant.CatalogScan, ls *lines) error {
+func (x *webRequest) retrieveBare(ctx context.Context, in tenant.SeriesInstance, s tenant.CatalogSeries, ls *lines) error {
 	sl, err := ls.of(ctx, s)
 	if err != nil {
 		return x.fail(err)
@@ -463,7 +463,7 @@ func (x *webRequest) bulkData(ctx context.Context) error {
 	}
 	ls := x.newLines()
 	defer ls.closeAll()
-	sl, err := ls.of(ctx, t.scan)
+	sl, err := ls.of(ctx, t.series)
 	if err != nil {
 		return x.fail(err)
 	}
@@ -491,7 +491,7 @@ func (x *webRequest) bulkData(ctx context.Context) error {
 		part = func() (io.Writer, error) { return mp.Part(dicomweb.MediaOctetStream, "") }
 	}
 	if _, err := x.copyRange(stream.ctx, sl, in, in.Offset+win.offset, win.length, nil, part); err != nil {
-		return stream.end(instanceFailure(err, pathOf(t.scan)), 0)
+		return stream.end(instanceFailure(err, pathOf(t.series)), 0)
 	}
 	if multi {
 		if err := mp.Close(); err != nil {

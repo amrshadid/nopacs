@@ -227,8 +227,8 @@ func (t *Tenant) StatusSnapshot(ctx context.Context) (tenant.StatusSnapshot, err
 			return err
 		}
 		c := &s.Catalog
-		if err := tx.QueryRow(ctx, `SELECT subjects, sessions, scans, instances FROM catalog_totals WHERE only_row`).
-			Scan(&c.Subjects, &c.Sessions, &c.Scans, &c.Instances); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT patients, studies, series, instances FROM catalog_totals WHERE only_row`).
+			Scan(&c.Patients, &c.Studies, &c.Series, &c.Instances); err != nil {
 			return err
 		}
 		var files, bytes, incoming int64

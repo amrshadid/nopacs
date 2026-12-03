@@ -30,11 +30,11 @@ const claimTries = 8
 // ordered; under read committed a lock that waited reads the row as the
 // other left it and tests the condition again. It refuses a reception not
 // there (NotFound) or not archiving (a precondition).
-func lockArchiving(ctx context.Context, tx pgx.Tx, receptionID, lock string) (study, receiver string, err error) {
+func lockArchiving(ctx context.Context, tx pgx.Tx, receptionID, lock string) (studyUID, receiver string, err error) {
 	err = tx.QueryRow(ctx, `SELECT study_uid, receiver FROM receptions WHERE id = $1 AND NOT ended AND storage <> '' `+lock,
-		receptionID).Scan(&study, &receiver)
+		receptionID).Scan(&studyUID, &receiver)
 	if err == nil || !isNoRow(err) {
-		return study, receiver, err
+		return studyUID, receiver, err
 	}
 	has, err := exists(ctx, tx, `SELECT 1 FROM receptions WHERE id = $1`, receptionID)
 	if err != nil {
@@ -139,7 +139,7 @@ func (t *Tenant) ClaimInstances(ctx context.Context, receptionID string, files [
 		if _, _, err := lockArchiving(ctx, tx, receptionID, "FOR SHARE"); err != nil {
 			return err
 		}
-		type asReceived struct{ study, series string }
+		type asReceived struct{ studyUID, seriesUID string }
 		rows, err := tx.Query(ctx, receivedOfClaimSQL, receptionID, uids, sums)
 		received, err := collect(rows, err, func(row scanner) (struct {
 			k fileKey
@@ -150,7 +150,7 @@ func (t *Tenant) ClaimInstances(ctx context.Context, receptionID string, files [
 				v asReceived
 			}
 			var sum []byte
-			err := row.Scan(&r.k.uid, &sum, &r.v.study, &r.v.series)
+			err := row.Scan(&r.k.uid, &sum, &r.v.studyUID, &r.v.seriesUID)
 			r.k.sum = sqlkit.ToSHA256(sum)
 			return r, err
 		})
@@ -163,7 +163,7 @@ func (t *Tenant) ClaimInstances(ctx context.Context, receptionID string, files [
 		}
 		for _, c := range files {
 			got, ok := byKey[fileKey{c.SOPInstanceUID, c.SHA256}]
-			if !ok || got.study != c.StudyUID || got.series != c.SeriesUID {
+			if !ok || got.studyUID != c.StudyUID || got.seriesUID != c.SeriesUID {
 				return tenant.Precondition("a claim names a file the reception did not receive, or not as it received it")
 			}
 		}
@@ -233,8 +233,8 @@ func (t *Tenant) ClaimInstances(ctx context.Context, receptionID string, files [
 // visible when the batch was judged). A UID is claimed or held, never both;
 // no constraint ties the two tables, so the probe after the insert is what
 // keeps a claim from sitting beside the instance that took its place.
-func writeClaims(ctx context.Context, tx pgx.Tx, receptionID string, now time.Time, uids, studies, series []string, sums [][]byte) ([]string, error) {
-	rows, err := tx.Query(ctx, insertClaimsSQL, receptionID, micros(now), uids, studies, series, sums)
+func writeClaims(ctx context.Context, tx pgx.Tx, receptionID string, now time.Time, uids, studyUIDs, seriesUID []string, sums [][]byte) ([]string, error) {
+	rows, err := tx.Query(ctx, insertClaimsSQL, receptionID, micros(now), uids, studyUIDs, seriesUID, sums)
 	written, err := collect(rows, err, func(row scanner) (string, error) {
 		var u string
 		err := row.Scan(&u)
@@ -307,11 +307,11 @@ func (t *Tenant) CatalogLabels(ctx context.Context, studyUID string, seriesUIDs 
 		return tenant.CatalogLabels{}, err
 	}
 	var out tenant.CatalogLabels
-	sessions, err := readRows(ctx, t, "the catalog's labels cannot be read", sessionLabelsSQL, []any{studyUID},
-		func(row scanner) (tenant.SessionLabels, error) {
-			var l tenant.SessionLabels
+	studies, err := readRows(ctx, t, "the catalog's labels cannot be read", studyLabelsSQL, []any{studyUID},
+		func(row scanner) (tenant.StudyLabels, error) {
+			var l tenant.StudyLabels
 			var route string
-			if err := row.Scan(&l.SubjectLabel, &l.SessionLabel, &l.Storage, &route); err != nil {
+			if err := row.Scan(&l.PatientLabel, &l.StudyLabel, &l.Storage, &route); err != nil {
 				return l, err
 			}
 			var err error
@@ -321,25 +321,25 @@ func (t *Tenant) CatalogLabels(ctx context.Context, studyUID string, seriesUIDs 
 	if err != nil {
 		return out, err
 	}
-	if len(sessions) == 1 {
-		out.Session = &sessions[0]
+	if len(studies) == 1 {
+		out.Study = &studies[0]
 	}
 	if len(seriesUIDs) == 0 {
 		return out, nil
 	}
-	type scanLabel struct{ series, label string }
-	scans, err := readRows(ctx, t, "the catalog's labels cannot be read", scanLabelsSQL, []any{seriesUIDs},
-		func(row scanner) (scanLabel, error) {
-			var l scanLabel
-			err := row.Scan(&l.series, &l.label)
+	type seriesLabel struct{ seriesUID, label string }
+	seriesList, err := readRows(ctx, t, "the catalog's labels cannot be read", seriesLabelsSQL, []any{seriesUIDs},
+		func(row scanner) (seriesLabel, error) {
+			var l seriesLabel
+			err := row.Scan(&l.seriesUID, &l.label)
 			return l, err
 		})
 	if err != nil {
 		return out, err
 	}
-	out.Scans = make(map[string]string, len(scans))
-	for _, s := range scans {
-		out.Scans[s.series] = s.label
+	out.Series = make(map[string]string, len(seriesList))
+	for _, s := range seriesList {
+		out.Series[s.seriesUID] = s.label
 	}
 	return out, nil
 }
@@ -347,55 +347,55 @@ func (t *Tenant) CatalogLabels(ctx context.Context, studyUID string, seriesUIDs 
 // CatalogTotals implements tenant.Pipeline.
 func (t *Tenant) CatalogTotals(ctx context.Context) (tenant.CatalogCounts, error) {
 	return readOne(ctx, t, "the catalog has no totals", "the catalog's totals cannot be read",
-		`SELECT subjects, sessions, scans, instances FROM catalog_totals WHERE only_row`, nil,
+		`SELECT patients, studies, series, instances FROM catalog_totals WHERE only_row`, nil,
 		func(row scanner) (tenant.CatalogCounts, error) {
 			var c tenant.CatalogCounts
-			err := row.Scan(&c.Subjects, &c.Sessions, &c.Scans, &c.Instances)
+			err := row.Scan(&c.Patients, &c.Studies, &c.Series, &c.Instances)
 			return c, err
 		})
 }
 
-// ReceptionScans implements tenant.Pipeline.
-func (t *Tenant) ReceptionScans(ctx context.Context, receptionID string) ([]tenant.ReceptionScan, bool, error) {
+// ReceptionSeries implements tenant.Pipeline.
+func (t *Tenant) ReceptionSeries(ctx context.Context, receptionID string) ([]tenant.ReceptionSeries, bool, error) {
 	if err := master.ValidateID("reception id", receptionID); err != nil {
 		return nil, false, err
 	}
-	out, err := readRows(ctx, t, "the reception's scans cannot be read", receptionScansSQL,
-		[]any{receptionID, tenant.MaxReceptionScans + 1}, func(row scanner) (tenant.ReceptionScan, error) {
-			var s tenant.ReceptionScan
+	out, err := readRows(ctx, t, "the reception's series cannot be read", receptionSeriesSQL,
+		[]any{receptionID, tenant.MaxReceptionSeries + 1}, func(row scanner) (tenant.ReceptionSeries, error) {
+			var s tenant.ReceptionSeries
 			err := row.Scan(&s.Label, &s.SeriesUID, &s.Instances, &s.Bytes)
 			return s, err
 		})
 	if err != nil {
 		return nil, false, err
 	}
-	if len(out) > tenant.MaxReceptionScans {
-		return out[:tenant.MaxReceptionScans], true, nil
+	if len(out) > tenant.MaxReceptionSeries {
+		return out[:tenant.MaxReceptionSeries], true, nil
 	}
 	return out, false, nil
 }
 
-// SessionIngest implements tenant.Pipeline.
-func (t *Tenant) SessionIngest(ctx context.Context, subjectLabel, sessionLabel string) (tenant.SessionIngest, error) {
-	s, err := t.CatalogSession(ctx, subjectLabel, sessionLabel)
+// StudyIngest implements tenant.Pipeline.
+func (t *Tenant) StudyIngest(ctx context.Context, patientLabel, studyLabel string) (tenant.StudyIngest, error) {
+	s, err := t.CatalogStudy(ctx, patientLabel, studyLabel)
 	if err != nil {
-		return tenant.SessionIngest{}, err
+		return tenant.StudyIngest{}, err
 	}
-	return t.sending().SessionIngest(ctx, s.StudyUID, receptionColumns,
+	return t.sending().StudyIngest(ctx, s.StudyUID, receptionColumns,
 		func(row sqlkit.Row) (tenant.Reception, error) { return scanReception(row) })
 }
 
-// scanInstancesSQL pages the instances held in the scan of a series: the
-// scans' unique key on series_uid, then instances_by_scan, in order of SOP
+// seriesInstancesSQL pages the instances held in the series of a Series Instance UID: the
+// series' unique key on series_uid, then instances_by_series, in order of SOP
 // Instance UID. The storage and the labels the key is made from are the
-// scan's (tenant.InstanceKey).
-const scanInstancesSQL = `SELECT i.sop_instance_uid, i.reception_id, s.storage, i.storage_key, s.subject_label, s.session_label, s.label,
+// series' (tenant.InstanceKey).
+const seriesInstancesSQL = `SELECT i.sop_instance_uid, i.reception_id, s.storage, i.storage_key, s.patient_label, s.study_label, s.label,
 	i.byte_offset, i.byte_length, i.size, i.sha256, coalesce(i.archived_sha256, i.sha256), i.held_at
-	FROM scans AS s JOIN instances AS i ON i.scan_id = s.id
+	FROM series AS s JOIN instances AS i ON i.series_id = s.id
 	WHERE s.series_uid = $1 AND i.sop_instance_uid > $2 ORDER BY i.sop_instance_uid LIMIT $3`
 
-// ScanInstances implements tenant.ScanContents.
-func (t *Tenant) ScanInstances(ctx context.Context, seriesUID string, page master.Page) ([]tenant.ScanInstance, string, error) {
+// SeriesInstances implements tenant.SeriesContents.
+func (t *Tenant) SeriesInstances(ctx context.Context, seriesUID string, page master.Page) ([]tenant.SeriesInstance, string, error) {
 	if err := tenant.ValidateSeriesUID(seriesUID); err != nil {
 		return nil, "", err
 	}
@@ -405,20 +405,20 @@ func (t *Tenant) ScanInstances(ctx context.Context, seriesUID string, page maste
 	binding := t.binding(seriesUID)
 	after := ""
 	if page.Cursor != "" {
-		f, err := sqlkit.DecodeCursor(page.Cursor, listScanInstances, binding, 1)
+		f, err := sqlkit.DecodeCursor(page.Cursor, listSeriesInstances, binding, 1)
 		if err != nil {
 			return nil, "", err
 		}
 		after = f[0]
 	}
-	out, err := readRows(ctx, t, "the scan's instances cannot be listed", scanInstancesSQL,
-		[]any{seriesUID, after, page.Limit + 1}, func(row scanner) (tenant.ScanInstance, error) {
-			var in tenant.ScanInstance
+	out, err := readRows(ctx, t, "the series' instances cannot be listed", seriesInstancesSQL,
+		[]any{seriesUID, after, page.Limit + 1}, func(row scanner) (tenant.SeriesInstance, error) {
+			var in tenant.SeriesInstance
 			var sum, archived []byte
 			var held time.Time
 			var stored string
 			var p label.Path
-			err := row.Scan(&in.SOPInstanceUID, &in.ReceptionID, &in.Storage, &stored, &p.Subject, &p.Session, &p.Scan,
+			err := row.Scan(&in.SOPInstanceUID, &in.ReceptionID, &in.Storage, &stored, &p.Patient, &p.Study, &p.Series,
 				&in.Offset, &in.Length, &in.Size, &sum, &archived, &held)
 			if err != nil {
 				return in, err
@@ -434,5 +434,5 @@ func (t *Tenant) ScanInstances(ctx context.Context, seriesUID string, page maste
 	if !more {
 		return out, "", nil
 	}
-	return out, sqlkit.EncodeCursor(listScanInstances, binding, last.SOPInstanceUID), nil
+	return out, sqlkit.EncodeCursor(listSeriesInstances, binding, last.SOPInstanceUID), nil
 }

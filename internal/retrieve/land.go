@@ -29,14 +29,14 @@ const (
 // is refused before a byte of it is kept and counted in foreign. A file
 // kept is placed by what its first bytes say, which the pipeline holds
 // against its whole header (receive.Arrival.StudyUID).
-func landChecked(ctx context.Context, accept func(context.Context, receive.Arrival) receive.Outcome, receiver, study string, maxFile int64,
+func landChecked(ctx context.Context, accept func(context.Context, receive.Arrival) receive.Outcome, receiver, studyUID string, maxFile int64,
 	a remote.Arrival, foreign *atomic.Int64) bool {
 	prefix, whole, err := readPrefix(a.Body, maxFile)
 	if err != nil {
 		return false
 	}
 	id, idErr := header.Identify(prefix, whole)
-	if idErr != nil || id.StudyUID != study {
+	if idErr != nil || id.StudyUID != studyUID {
 		foreign.Add(1)
 		_, _ = io.Copy(io.Discard, a.Body)
 		return false

@@ -256,7 +256,7 @@ func (e *Engine) meetBatchTarget(ctx context.Context, r BatchRun, bj tenant.Dele
 	switch {
 	case len(p.Holds) > 0:
 		return tenant.BatchSkippedHeld, "", nil
-	case p.SessionsUnderMinimum > 0:
+	case p.StudiesUnderMinimum > 0:
 		return tenant.BatchSkippedKept, "", nil
 	case tenant.DeleteFingerprint(p.DeletePreview) != t.Fingerprint:
 		return tenant.BatchSkippedChanged, "", nil

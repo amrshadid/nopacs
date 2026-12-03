@@ -5,7 +5,7 @@ import "context"
 // QuotaUse is what a tenant holds against its quota (quota.bytes,
 // quota.instances), read from its database's running totals, never from a
 // walk of its storages. Every part counts instance files only: the
-// manifests and metadata files a scan keeps beside them are the archive's,
+// manifests and metadata files a series keeps beside them are the archive's,
 // not the tenant's data.
 type QuotaUse struct {
 	// HeldInstances and HeldBytes are the instances the catalog holds, and

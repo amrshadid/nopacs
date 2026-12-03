@@ -120,7 +120,7 @@ func testReceiverDeidentification(e *penv) {
 		e.Errorf("UpdateReceiver to a profile kept %v on port %d", set.Profile, set.DIMSE.Port)
 	}
 
-	plainRule := naming.Spec{Subject: "sub-{PatientID}", Session: "ses-{#StudyInstanceUID}", Scan: "scan-{#SeriesInstanceUID}"}
+	plainRule := naming.Spec{Patient: "pat-{PatientID}", Study: "stu-{#StudyInstanceUID}", Series: "ser-{#SeriesInstanceUID}"}
 	_, err = e.p.UpdateReceiver(e.ctx, tenant.Receiver{Name: "plain", Naming: &plainRule}, []tenant.ReceiverField{tenant.FieldNaming}, at(3), e.audit(), nil)
 	e.wantKind("UpdateReceiver of a receiver that de-identifies to a naming rule with an unhashed placeholder", err, fault.Precondition)
 	_, err = e.p.UpdateReceiver(e.ctx, tenant.Receiver{Name: "deid", Naming: &plainRule}, []tenant.ReceiverField{tenant.FieldNaming}, at(3), e.audit(), nil)

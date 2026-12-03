@@ -28,23 +28,23 @@ func mustLayout(t testing.TB, k Kind, pattern string, depth int) *Layout {
 }
 
 // xnatExamplePattern is an example of a pattern describing a real tree:
-// XNAT's archive, <project>/arc<nnn>/<session>/SCANS/<scan>/DICOM/<file>,
-// which keeps no subject folder.
-const xnatExamplePattern = `^(?P<project>[^/]+)/arc[0-9]{3}/(?P<session>[^/]+)/SCANS/(?P<scan>[^/]+)/DICOM/[^/]+$`
+// XNAT's archive, <project>/arc<nnn>/<study>/SCANS/<series>/DICOM/<file>,
+// which keeps no patient folder.
+const xnatExamplePattern = `^(?P<project>[^/]+)/arc[0-9]{3}/(?P<study>[^/]+)/SCANS/(?P<series>[^/]+)/DICOM/[^/]+$`
 
-// xnatExampleUse is how a map fills that tree's missing subject: by
-// project and session.
-var xnatExampleUse = MapUse{Key: []string{"project", "session"}, Gives: "subject"}
+// xnatExampleUse is how a map fills that tree's missing patient: by
+// project and study.
+var xnatExampleUse = MapUse{Key: []string{"project", "study"}, Gives: "patient"}
 
 // TestPatternReadsXNATShapedTreeExample guards, on the example of an
 // XNAT-shaped tree, that a pattern and a map together give every part: a
-// file under a scan's DICOM folder gives project, session and scan, and
-// the subject by project and session; a file under a session's other
-// folders, another resource, or a session the map does not list is
+// file under a series' DICOM folder gives project, study and series, and
+// the patient by project and study; a file under a study's other
+// folders, another resource, or a study the map does not list is
 // skipped with the contract's code.
 func TestPatternReadsXNATShapedTreeExample(t *testing.T) {
 	l := mustLayout(t, Pattern, xnatExamplePattern, 3)
-	if !slices.Equal(l.Parts(), []string{"project", "session", "scan"}) {
+	if !slices.Equal(l.Parts(), []string{"project", "study", "series"}) {
 		t.Fatalf("parts %v", l.Parts())
 	}
 	r, err := l.Resolver(keyed{"P1/MR1": "S01", "P2/MR1": "S77"}, xnatExampleUse)
@@ -56,17 +56,17 @@ func TestPatternReadsXNATShapedTreeExample(t *testing.T) {
 		want map[string]string
 		skip Skip
 	}{
-		{"P1/arc001/MR1/SCANS/4/DICOM/1.dcm", map[string]string{"project": "P1", "session": "MR1", "scan": "4", "subject": "S01"}, NoSkip},
-		// Two projects sharing a session label get each its own subject.
-		{"P2/arc001/MR1/SCANS/1/DICOM/x", map[string]string{"project": "P2", "session": "MR1", "scan": "1", "subject": "S77"}, NoSkip},
+		{"P1/arc001/MR1/SCANS/4/DICOM/1.dcm", map[string]string{"project": "P1", "study": "MR1", "series": "4", "patient": "S01"}, NoSkip},
+		// Two projects sharing a study label get each its own patient.
+		{"P2/arc001/MR1/SCANS/1/DICOM/x", map[string]string{"project": "P2", "study": "MR1", "series": "1", "patient": "S77"}, NoSkip},
 		{"P1/arc001/MR1/RESOURCES/nii/a.nii", nil, OutsideLayout},
 		{"P1/arc001/MR1/SCANS/4/secondary/1.dcm", nil, OutsideLayout},
 		{"P1/arc001/MR1/SCANS/4/DICOM/sub/1.dcm", nil, OutsideLayout},
 		{"x/P1/arc001/MR1/SCANS/4/DICOM/1.dcm", nil, OutsideLayout},
 		{"P1/arc001/MR1/SCANS/4/DICOM/", nil, OutsideLayout},
-		{"P1/arc001/GONE/SCANS/4/DICOM/1.dcm", nil, UnmappedSession},
+		{"P1/arc001/GONE/SCANS/4/DICOM/1.dcm", nil, UnmappedStudy},
 		// The map is read by its whole key.
-		{"P3/arc001/MR1/SCANS/4/DICOM/1.dcm", nil, UnmappedSession},
+		{"P3/arc001/MR1/SCANS/4/DICOM/1.dcm", nil, UnmappedStudy},
 	} {
 		got, skip := r.Resolve(tc.path)
 		if skip != tc.skip || !maps.Equal(got, tc.want) {
@@ -85,17 +85,17 @@ func TestPatternReadsXNATShapedTreeExample(t *testing.T) {
 // part the layout does not give, when it would fill a part the layout
 // already gives, and when its use is malformed.
 func TestMapUseRefused(t *testing.T) {
-	l := mustLayout(t, Pattern, `(?P<project>[^/]+)/(?P<session>[^/]+)/.+`, 1)
+	l := mustLayout(t, Pattern, `(?P<project>[^/]+)/(?P<study>[^/]+)/.+`, 1)
 	for _, tc := range []struct {
 		use      MapUse
 		sentinel bool
 	}{
-		{MapUse{Key: []string{"project", "visit"}, Gives: "subject"}, true},
-		{MapUse{Key: []string{"project"}, Gives: "session"}, true},
+		{MapUse{Key: []string{"project", "visit"}, Gives: "patient"}, true},
+		{MapUse{Key: []string{"project"}, Gives: "study"}, true},
 		{MapUse{Key: []string{"project"}, Gives: "project"}, true},
-		{MapUse{Key: nil, Gives: "subject"}, false},
-		{MapUse{Key: []string{"project", "project"}, Gives: "subject"}, false},
-		{MapUse{Key: []string{"project"}, Gives: "Subject"}, false},
+		{MapUse{Key: nil, Gives: "patient"}, false},
+		{MapUse{Key: []string{"project", "project"}, Gives: "patient"}, false},
+		{MapUse{Key: []string{"project"}, Gives: "Patient"}, false},
 	} {
 		_, err := l.Resolver(keyed{}, tc.use)
 		var ce *ConfigError
@@ -106,7 +106,7 @@ func TestMapUseRefused(t *testing.T) {
 	if _, err := mustLayout(t, Plain, "", 0).Resolver(keyed{}, xnatExampleUse); !errors.Is(err, ErrMapParts) {
 		t.Errorf("a map with a plain layout: %v", err)
 	}
-	if err := l.CheckMap(MapUse{Key: []string{"session", "project"}, Gives: "subject"}); err != nil {
+	if err := l.CheckMap(MapUse{Key: []string{"study", "project"}, Gives: "patient"}); err != nil {
 		t.Errorf("a fitting use: %v", err)
 	}
 }
@@ -114,13 +114,13 @@ func TestMapUseRefused(t *testing.T) {
 // TestPatternLayout guards a pattern layout: anchored at both ends
 // whatever is written, parts as named, unit at the given depth.
 func TestPatternLayout(t *testing.T) {
-	l := mustLayout(t, Pattern, `(?P<study>[^/]+)/(?P<subject>[^/]+)/(?P<session>[^/]+)/.+`, 2)
+	l := mustLayout(t, Pattern, `(?P<project>[^/]+)/(?P<patient>[^/]+)/(?P<study>[^/]+)/.+`, 2)
 	r, err := l.Resolver(nil, MapUse{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	got, skip := r.Resolve("trial/s1/v1/a/b.dcm")
-	if skip != NoSkip || !maps.Equal(got, map[string]string{"study": "trial", "subject": "s1", "session": "v1"}) {
+	if skip != NoSkip || !maps.Equal(got, map[string]string{"project": "trial", "patient": "s1", "study": "v1"}) {
 		t.Fatalf("got %v %v", got, skip)
 	}
 	if _, skip := r.Resolve("trial/s1"); skip != OutsideLayout {
@@ -146,7 +146,7 @@ func TestPatternLayout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, skip := r4.Resolve("y"); skip != UnmappedSession {
+	if _, skip := r4.Resolve("y"); skip != UnmappedStudy {
 		t.Errorf("absent key part: %v", skip)
 	}
 }
@@ -204,7 +204,7 @@ func TestNewRefuses(t *testing.T) {
 
 // TestNamingRuleAgainstLayout guards the check made when an import
 // receiver is set: a naming rule may use the parts its layout and map
-// give (here with the project before the subject and session labels, as
+// give (here with the project before the patient and study labels, as
 // for a tree whose labels are unique only within a project), and is
 // refused when it uses a part they never give.
 func TestNamingRuleAgainstLayout(t *testing.T) {
@@ -212,7 +212,7 @@ func TestNamingRuleAgainstLayout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rule, err := naming.ParseWithParts(naming.Spec{Subject: "{project}_{subject}", Session: "{project}_{session}", Scan: "{scan}"}, r.Given())
+	rule, err := naming.ParseWithParts(naming.Spec{Patient: "{project}_{patient}", Study: "{project}_{study}", Series: "{series}"}, r.Given())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -221,11 +221,11 @@ func TestNamingRuleAgainstLayout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Subject != "P1_S01" || got.Session != "P1_MR1" || got.Scan != "4" {
+	if got.Patient != "P1_S01" || got.Study != "P1_MR1" || got.Series != "4" {
 		t.Errorf("labels %+v", got)
 	}
 	plain, _ := mustLayout(t, Plain, "", 0).Resolver(nil, MapUse{})
-	if _, err := naming.ParseWithParts(naming.Spec{Subject: "{subject}", Session: "s", Scan: "c"}, plain.Given()); err == nil {
+	if _, err := naming.ParseWithParts(naming.Spec{Patient: "{patient}", Study: "s", Series: "c"}, plain.Given()); err == nil {
 		t.Error("a plain layout's rule used a part nobody gives")
 	}
 }
@@ -268,4 +268,16 @@ func FuzzResolve(f *testing.F) {
 			}
 		}
 	})
+}
+
+// TestDocumentedTrialVisitLayoutIsValid guards that the example layout in
+// docs/use/importing.md and in the job and receiver API comments (outer
+// parts trial and visit, then series folders) is a pattern New accepts: a
+// part name used twice is refused, and an example once drifted into that.
+func TestDocumentedTrialVisitLayoutIsValid(t *testing.T) {
+	const pattern = `^(?P<trial>[^/]+)/(?P<visit>[^/]+)/series/(?P<series>[^/]+)/[^/]+$`
+	l := mustLayout(t, Pattern, pattern, 2)
+	if !slices.Equal(l.Parts(), []string{"trial", "visit", "series"}) {
+		t.Fatalf("parts %v", l.Parts())
+	}
 }

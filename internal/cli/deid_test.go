@@ -22,8 +22,8 @@ func TestDeidCommands(t *testing.T) {
 			t.Errorf("deid check: %s is %q, want %q:\n%s", label, got, want, check.stdout)
 		}
 	}
-	dry := r.run("deid", "dry-run", "lab1", "research@3", "sub-0017/ses-1")
-	for label, want := range map[string]string{"Judges": "sub-0017/ses-1", "Mode": "dry run", "Version": "research@3"} {
+	dry := r.run("deid", "dry-run", "lab1", "research@3", "pat-0017/stu-1")
+	for label, want := range map[string]string{"Judges": "pat-0017/stu-1", "Mode": "dry run", "Version": "research@3"} {
 		if got := field(dry.stdout, label); dry.code != 0 || got != want {
 			t.Errorf("deid dry-run: %s is %q, want %q:\n%s", label, got, want, dry.stdout)
 		}
@@ -33,14 +33,14 @@ func TestDeidCommands(t *testing.T) {
 	if dj["mode"] != "DEID_JOB_MODE_DRY_RUN" || dj["profile"] != "research" || dj["profileVersion"] != float64(1) {
 		t.Errorf("deid dry-run --json: %v", dj)
 	}
-	own := r.run("deid", "dry-run", "lab1", "--own", "sub-0017")
+	own := r.run("deid", "dry-run", "lab1", "--own", "pat-0017")
 	if got := field(own.stdout, "Version"); own.code != 0 || got != "each instance's own" {
 		t.Errorf("deid dry-run --own: Version %q:\n%s", got, own.stdout)
 	}
 	if res := r.run("deid", "dry-run", "lab1"); res.code == 0 || !strings.Contains(res.stderr, "--own") {
 		t.Errorf("a dry run naming no version: %+v", res)
 	}
-	if res := r.run("deid", "dry-run", "lab1", "research", "sub-1", "sub-2"); res.code == 0 {
+	if res := r.run("deid", "dry-run", "lab1", "research", "pat-1", "pat-2"); res.code == 0 {
 		t.Errorf("a dry run of two targets: %+v", res)
 	}
 	r.fake.SetJob("lab1", "job_2", v1.JobState_JOB_STATE_PARTIAL, counts(10, 8, 0, 2))

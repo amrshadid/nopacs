@@ -99,7 +99,7 @@ func catalogRows(t *testing.T, dump, table string) []map[string]any {
 // shadow, read before it is dropped, equals the catalog in use (whole, and
 // without times and receptions as the tool's documentation offers); every
 // catalog row is then removed, the storage kept, and a replace makes a
-// catalog equal to the dump taken before; last, a scan a prepared delete's
+// catalog equal to the dump taken before; last, a series a prepared delete's
 // correction record names is absent from a compare's shadow and nothing
 // else is.
 func TestRebuildChecksOutside(t *testing.T) {
@@ -147,8 +147,8 @@ func TestRebuildChecksOutside(t *testing.T) {
 			}
 		}
 		r.forgetCatalog()
-		if n := len(catalogRows(t, tool.dump(r.dbPath, r.address, tenantSchema), "scans")); n != 0 {
-			t.Fatalf("the catalog removed still dumps %d scans", n)
+		if n := len(catalogRows(t, tool.dump(r.dbPath, r.address, tenantSchema), "series")); n != 0 {
+			t.Fatalf("the catalog removed still dumps %d series", n)
 		}
 		r.run(r.config(&writes), tenant.RebuildReplace)
 		for i, what := range []string{"whole", "without times and receptions"} {
@@ -156,25 +156,25 @@ func TestRebuildChecksOutside(t *testing.T) {
 				t.Errorf("the replaced catalog differs from the dump before (%s):\n%s\nwant\n%s", what, got, live[i])
 			}
 		}
-		// A prepared delete of the first scan: the shadow lacks it.
-		paths := r.scanPaths()
-		gone, err := r.p.CatalogScan(r.ctx, paths[0])
+		// A prepared delete of the first series: the shadow lacks it.
+		paths := r.seriesPaths()
+		gone, err := r.p.CatalogSeries(r.ctx, paths[0])
 		if err != nil {
 			t.Fatal(err)
 		}
-		r.putRecord(r.recordOf("01j00000000000000000000001", paths[0], record.LevelScan, record.StatePrepared, nil))
+		r.putRecord(r.recordOf("01j00000000000000000000001", paths[0], record.LevelSeries, record.StatePrepared, nil))
 		r.run(cfg, tenant.RebuildCompare)
-		var series []string
-		for _, row := range catalogRows(t, shadow[0], "scans") {
-			series = append(series, row["series_uid"].(string))
+		var seriesUID []string
+		for _, row := range catalogRows(t, shadow[0], "series") {
+			seriesUID = append(seriesUID, row["series_uid"].(string))
 		}
-		liveScans := catalogRows(t, live[0], "scans")
-		if len(series) != len(liveScans)-1 {
-			t.Errorf("the shadow holds %d scans, want %d", len(series), len(liveScans)-1)
+		liveSeries := catalogRows(t, live[0], "series")
+		if len(seriesUID) != len(liveSeries)-1 {
+			t.Errorf("the shadow holds %d series, want %d", len(seriesUID), len(liveSeries)-1)
 		}
-		for _, s := range series {
+		for _, s := range seriesUID {
 			if s == gone.SeriesUID {
-				t.Errorf("the shadow holds the scan the delete's record names")
+				t.Errorf("the shadow holds the series the delete's record names")
 			}
 		}
 		if writes.Load() != 0 {

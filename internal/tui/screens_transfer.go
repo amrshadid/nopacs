@@ -10,7 +10,7 @@ import (
 )
 
 // transferAction is the key of a catalog list that opens the transfer form for
-// the row under the cursor; ref says the subject, then the session when it
+// the row under the cursor; ref says the patient, then the study when it
 // applies.
 func transferAction(tenant string, ref func(any) []string) action {
 	return action{key: "t", help: "transfer", needsRow: true, plain: true, do: func(c *ctx, _ screen, r any) tea.Cmd {
@@ -23,7 +23,7 @@ func transferAction(tenant string, ref func(any) []string) action {
 func newTransferList(c *ctx, tenant string) (screen, tea.Cmd) {
 	l := newList(c, topicTransfers, "Transfers of "+clean(tenant), []column{{"ID", 8, 26}, {"TRANSFERS", 8, 40}, {"MODE", 4, 4}, {"TO", 6, 40}, {"STATE", 5, 8},
 		{"STEP", 4, 10}, {"CONFIRMED", 9, 14}, {"MADE", 8, 19}},
-		"no transfer yet; n: copy or move a subject or a session into another tenant")
+		"no transfer yet; n: copy or move a patient or a study into another tenant")
 	l.live = true
 	l.crumbText = "transfers"
 	l.cmd = "nopacs transfer list " + clean(tenant)
@@ -66,24 +66,24 @@ func newTransferDetail(c *ctx, tenant string, t *v1.Transfer) screen {
 	return d
 }
 
-// newTransferForm asks which subject or session goes to which tenant, and
+// newTransferForm asks which patient or study goes to which tenant, and
 // whether it is copied or moved. Its answer is the preview of the transfer.
 func newTransferForm(c *ctx, tenant, source string) screen {
 	fields := []formField{
-		filled("Source", "subject or subject/session", source),
+		filled("Source", "patient or patient/study", source),
 		{label: "To tenant", hint: "the tenant to transfer into"},
 		{label: "Via receiver", hint: "optional: the target's receiver of type job; its only enabled one when empty"},
 		{label: "Reason", hint: "why, kept with the job and with a move's delete"},
 		{label: "Move", choices: []string{"no", "yes"}, hint: "yes: delete the source once every instance is confirmed in the target"},
 	}
 	if others := othersMarked(c, tenant, source); others > 0 {
-		fields = append(fields, markedChoice(others, "one transfer each, subjects and sessions only"))
+		fields = append(fields, markedChoice(others, "one transfer each, patients and studies only"))
 	}
 	f := formScreen{
 		base:    base{c.newID()},
 		heading: "Transfer data out of " + clean(tenant),
 		intro: []string{
-			"The archived bytes of a subject, or one session of it, are handed to a receiver of type job of another tenant, so its own routing, profile and checks apply.",
+			"The archived bytes of a patient, or one study of it, are handed to a receiver of type job of another tenant, so its own routing, profile and checks apply.",
 			"A copy leaves the source as it is. A move deletes the source, as an ordinary delete, once every instance is confirmed in the target.",
 			"Needs admin on this tenant and writer on the target; never a masked key.",
 		},
@@ -113,22 +113,22 @@ func newTransferForm(c *ctx, tenant, source string) screen {
 			}
 		}
 		if len(sources) == 0 {
-			return nil, fault.New(fault.Invalid, "name a subject or session, or choose the marked rows")
+			return nil, fault.New(fault.Invalid, "name a patient or study, or choose the marked rows")
 		}
 		var reqs []*v1.CreateTransferRequest
 		for _, src := range sources {
 			parts := strings.Split(src, "/")
 			if len(parts) > 2 {
-				return nil, fault.New(fault.Invalid, clean(src)+" is a scan: a transfer takes a subject or subject/session; unmark it or type a shorter one")
+				return nil, fault.New(fault.Invalid, clean(src)+" is a series: a transfer takes a patient or patient/study; unmark it or type a shorter one")
 			}
 			for _, p := range parts {
 				if _, err := labelOf(p, "the label"); err != nil {
 					return nil, err
 				}
 			}
-			req := &v1.CreateTransferRequest{Tenant: tenant, SubjectLabel: parts[0], TargetTenant: f.value(1), Receiver: f.value(2), Reason: f.value(3), Move: f.value(4) == "yes"}
+			req := &v1.CreateTransferRequest{Tenant: tenant, PatientLabel: parts[0], TargetTenant: f.value(1), Receiver: f.value(2), Reason: f.value(3), Move: f.value(4) == "yes"}
 			if len(parts) > 1 {
-				req.SessionLabel = parts[1]
+				req.StudyLabel = parts[1]
 			}
 			reqs = append(reqs, req)
 		}
@@ -152,7 +152,7 @@ func newTransferForm(c *ctx, tenant, source string) screen {
 // newTransferPreview shows what a transfer would cover, with the key that goes
 // on to the confirmation.
 func newTransferPreview(c *ctx, m transferPreviewMsg) screen {
-	d := detailScreen{base: base{c.newID()}, heading: "Transfer " + clean(m.req.GetSubjectLabel()) + " to " + clean(m.req.GetTargetTenant()), ref: m, panels: transferPreviewPanels}
+	d := detailScreen{base: base{c.newID()}, heading: "Transfer " + clean(m.req.GetPatientLabel()) + " to " + clean(m.req.GetTargetTenant()), ref: m, panels: transferPreviewPanels}
 	d.actions = []action{{key: "c", help: "confirm", do: func(c *ctx, _ screen, _ any) tea.Cmd { return push(newTransferConfirm(c, m), nil) }}}
 	return d
 }
@@ -163,7 +163,7 @@ func newTransferConfirm(c *ctx, m transferPreviewMsg) screen {
 	tenant := m.req.GetTenant()
 	f := formScreen{
 		base:    base{c.newID()},
-		heading: "Transfer " + clean(m.req.GetSubjectLabel()) + " to " + clean(m.req.GetTargetTenant()),
+		heading: "Transfer " + clean(m.req.GetPatientLabel()) + " to " + clean(m.req.GetTargetTenant()),
 		pop:     2,
 		verb:    "start",
 		refusal: true,

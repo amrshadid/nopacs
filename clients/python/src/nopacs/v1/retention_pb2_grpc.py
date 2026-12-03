@@ -33,42 +33,42 @@ class RetentionServiceStub:
     server makes no claim of it.
 
     Rules. A rule has a name, a selector (the whole tenant, or the receiver,
-    a route of it, or the primary storage a session's scans were archived
+    a route of it, or the primary storage a study's series were archived
     through), a keep_at_least period and a dispose_after period, either or
-    both, and an action: review (list the due sessions for a person) or
+    both, and an action: review (list the due studies for a person) or
     delete. A receiver, route or storage removed later keeps matching the
-    scans archived through it; a replica is never a selector's storage,
+    series archived through it; a replica is never a selector's storage,
     since nothing is archived to it first. There is no grouping above the
-    subject: a platform with its own collections places holds and deletes by
-    subject through the API.
+    patient: a platform with its own collections places holds and deletes by
+    patient through the API.
 
-    Which sessions a rule matches. A session's scans may have arrived
+    Which studies a rule matches. A study's series may have arrived
     through different receivers, routes or storages. The gentler reading
-    wins: a session matches a rule's keep_at_least when any of its scans
+    wins: a study matches a rule's keep_at_least when any of its series
     arrived through the rule's selector, and a rule's dispose_after only
-    when all of them did. A whole-tenant rule matches every session.
+    when all of them did. A whole-tenant rule matches every study.
 
-    Start time. A period counts from a session's start time: when the session
+    Start time. A period counts from a study's start time: when the study
     was first archived, by the server's clock, never a DICOM date, shifted or
     not; or the retention_start an admin gave the import job that archived
-    it (ImportJob), audited, and then the session is never due before the
+    it (ImportJob), audited, and then the study is never due before the
     time it was archived plus the notice below. A file's header never sets
-    it. A scan that arrives later joins its session's start time, and the
-    session's due and keep times are stored again with it.
+    it. A series that arrives later joins its study's start time, and the
+    study's due and keep times are stored again with it.
 
-    When a session is due. Of the rules that match a session, the latest
-    keep_at_least and the earliest dispose_after apply: the session is due
+    When a study is due. Of the rules that match a study, the latest
+    keep_at_least and the earliest dispose_after apply: the study is due
     once its start time plus that dispose_after has passed and no matching
-    rule still keeps it. A session no rule's dispose_after matches is never
+    rule still keeps it. A study no rule's dispose_after matches is never
     due. Its rule is the one with the earliest dispose_after (by name on a
     tie), and its action is delete only when every rule whose dispose_after
-    matches it says delete. Due and keep times are stored per session when
-    it is archived, when a scan joins it and when a rule changes, so a
+    matches it says delete. Due and keep times are stored per study when
+    it is archived, when a series joins it and when a rule changes, so a
     listing reads them and computes nothing.
 
     Changes, and the notice. Every change of a rule (adding, changing,
     removing) applies at once, and the due and keep times it stores are
-    clamped: a change that would make a session due sooner, or keep it for
+    clamped: a change that would make a study due sooner, or keep it for
     less, makes it due no sooner, and keeps it at least until, the change's
     time plus the tenant's setting retention.shorten-notice (a period such as
     "30d", from "1d" to "365d"; set on a tenant by the installation's admin
@@ -94,27 +94,27 @@ class RetentionServiceStub:
     clock moved back only delays, the safe direction. No time source outside
     the server is asked: that would send data out.
 
-    Disposal. The due sessions of a rule are deleted by a dispose job
+    Disposal. The due studies of a rule are deleted by a dispose job
     (DisposeJob): the daily pass queues one for each delete rule with due
-    sessions and no dispose job queued or running, and an admin's Dispose
-    queues one from the list the admin saw. Each session is deleted through
+    studies and no dispose job queued or running, and an admin's Dispose
+    queues one from the list the admin saw. Each study is deleted through
     CorrectionService's ordinary delete with origin retention and the rule's
     name; a delete an admin's Dispose made carries that admin's key and
     reason, and one the daily pass made carries no key and the reason the
     server writes, "retention rule <rule>, due <date>". It is then a delete
     in every way (records, publish, grace, undo, purge on every copy,
     arriving again). A person who undoes a retention delete exempts its
-    session from that rule's daily pass (DueSession.undone) until a person
+    study from that rule's daily pass (DueStudy.undone) until a person
     disposes of it with Dispose or the rule changes: the pass never deletes
     again what a person brought back. A hold is the other way to keep it,
     with a reason, against every rule. At most the tenant's setting
-    retention.max-per-pass sessions go per job (a whole number from 1 to
+    retention.max-per-pass studies go per job (a whole number from 1 to
     100000; set on a tenant by the installation's admin only, with an
     installation value; built-in default "1000"), the oldest due first. A
-    held session is never disposed of, and no DICOM date changes when
+    held study is never disposed of, and no DICOM date changes when
     anything goes.
 
-    Holds. A hold is a mark, with a reason, on a subject, a session, a scan
+    Holds. A hold is a mark, with a reason, on a patient, a study, a series
     or the whole tenant, placed and released by an admin. It has no expiry:
     it lasts until a person releases it. It covers what it names now and
     what arrives under it later, and follows a relabel. While it holds, a
@@ -139,8 +139,8 @@ class RetentionServiceStub:
 
     Who sees a hold. That a hold exists, its id and what it covers are
     shown wherever it stops something: a delete's refusal and preview, a due
-    session marked held, the EVENT_TYPE_HOLD_CHANGED event. Its reason, a
-    person's words about a subject, is answered only to an operator or more
+    study marked held, the EVENT_TYPE_HOLD_CHANGED event. Its reason, a
+    person's words about a patient, is answered only to an operator or more
     (GetHold, ListHolds).
 
     Every method acts inside one tenant, named by the request's tenant field
@@ -180,10 +180,10 @@ class RetentionServiceStub:
                 request_serializer=nopacs_dot_v1_dot_retention__pb2.DeleteRetentionRuleRequest.SerializeToString,
                 response_deserializer=nopacs_dot_v1_dot_retention__pb2.DeleteRetentionRuleResponse.FromString,
                 _registered_method=True)
-        self.ListDueSessions = channel.unary_unary(
-                '/nopacs.v1.RetentionService/ListDueSessions',
-                request_serializer=nopacs_dot_v1_dot_retention__pb2.ListDueSessionsRequest.SerializeToString,
-                response_deserializer=nopacs_dot_v1_dot_retention__pb2.ListDueSessionsResponse.FromString,
+        self.ListDueStudies = channel.unary_unary(
+                '/nopacs.v1.RetentionService/ListDueStudies',
+                request_serializer=nopacs_dot_v1_dot_retention__pb2.ListDueStudiesRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_retention__pb2.ListDueStudiesResponse.FromString,
                 _registered_method=True)
         self.Dispose = channel.unary_unary(
                 '/nopacs.v1.RetentionService/Dispose',
@@ -225,42 +225,42 @@ class RetentionServiceServicer:
     server makes no claim of it.
 
     Rules. A rule has a name, a selector (the whole tenant, or the receiver,
-    a route of it, or the primary storage a session's scans were archived
+    a route of it, or the primary storage a study's series were archived
     through), a keep_at_least period and a dispose_after period, either or
-    both, and an action: review (list the due sessions for a person) or
+    both, and an action: review (list the due studies for a person) or
     delete. A receiver, route or storage removed later keeps matching the
-    scans archived through it; a replica is never a selector's storage,
+    series archived through it; a replica is never a selector's storage,
     since nothing is archived to it first. There is no grouping above the
-    subject: a platform with its own collections places holds and deletes by
-    subject through the API.
+    patient: a platform with its own collections places holds and deletes by
+    patient through the API.
 
-    Which sessions a rule matches. A session's scans may have arrived
+    Which studies a rule matches. A study's series may have arrived
     through different receivers, routes or storages. The gentler reading
-    wins: a session matches a rule's keep_at_least when any of its scans
+    wins: a study matches a rule's keep_at_least when any of its series
     arrived through the rule's selector, and a rule's dispose_after only
-    when all of them did. A whole-tenant rule matches every session.
+    when all of them did. A whole-tenant rule matches every study.
 
-    Start time. A period counts from a session's start time: when the session
+    Start time. A period counts from a study's start time: when the study
     was first archived, by the server's clock, never a DICOM date, shifted or
     not; or the retention_start an admin gave the import job that archived
-    it (ImportJob), audited, and then the session is never due before the
+    it (ImportJob), audited, and then the study is never due before the
     time it was archived plus the notice below. A file's header never sets
-    it. A scan that arrives later joins its session's start time, and the
-    session's due and keep times are stored again with it.
+    it. A series that arrives later joins its study's start time, and the
+    study's due and keep times are stored again with it.
 
-    When a session is due. Of the rules that match a session, the latest
-    keep_at_least and the earliest dispose_after apply: the session is due
+    When a study is due. Of the rules that match a study, the latest
+    keep_at_least and the earliest dispose_after apply: the study is due
     once its start time plus that dispose_after has passed and no matching
-    rule still keeps it. A session no rule's dispose_after matches is never
+    rule still keeps it. A study no rule's dispose_after matches is never
     due. Its rule is the one with the earliest dispose_after (by name on a
     tie), and its action is delete only when every rule whose dispose_after
-    matches it says delete. Due and keep times are stored per session when
-    it is archived, when a scan joins it and when a rule changes, so a
+    matches it says delete. Due and keep times are stored per study when
+    it is archived, when a series joins it and when a rule changes, so a
     listing reads them and computes nothing.
 
     Changes, and the notice. Every change of a rule (adding, changing,
     removing) applies at once, and the due and keep times it stores are
-    clamped: a change that would make a session due sooner, or keep it for
+    clamped: a change that would make a study due sooner, or keep it for
     less, makes it due no sooner, and keeps it at least until, the change's
     time plus the tenant's setting retention.shorten-notice (a period such as
     "30d", from "1d" to "365d"; set on a tenant by the installation's admin
@@ -286,27 +286,27 @@ class RetentionServiceServicer:
     clock moved back only delays, the safe direction. No time source outside
     the server is asked: that would send data out.
 
-    Disposal. The due sessions of a rule are deleted by a dispose job
+    Disposal. The due studies of a rule are deleted by a dispose job
     (DisposeJob): the daily pass queues one for each delete rule with due
-    sessions and no dispose job queued or running, and an admin's Dispose
-    queues one from the list the admin saw. Each session is deleted through
+    studies and no dispose job queued or running, and an admin's Dispose
+    queues one from the list the admin saw. Each study is deleted through
     CorrectionService's ordinary delete with origin retention and the rule's
     name; a delete an admin's Dispose made carries that admin's key and
     reason, and one the daily pass made carries no key and the reason the
     server writes, "retention rule <rule>, due <date>". It is then a delete
     in every way (records, publish, grace, undo, purge on every copy,
     arriving again). A person who undoes a retention delete exempts its
-    session from that rule's daily pass (DueSession.undone) until a person
+    study from that rule's daily pass (DueStudy.undone) until a person
     disposes of it with Dispose or the rule changes: the pass never deletes
     again what a person brought back. A hold is the other way to keep it,
     with a reason, against every rule. At most the tenant's setting
-    retention.max-per-pass sessions go per job (a whole number from 1 to
+    retention.max-per-pass studies go per job (a whole number from 1 to
     100000; set on a tenant by the installation's admin only, with an
     installation value; built-in default "1000"), the oldest due first. A
-    held session is never disposed of, and no DICOM date changes when
+    held study is never disposed of, and no DICOM date changes when
     anything goes.
 
-    Holds. A hold is a mark, with a reason, on a subject, a session, a scan
+    Holds. A hold is a mark, with a reason, on a patient, a study, a series
     or the whole tenant, placed and released by an admin. It has no expiry:
     it lasts until a person releases it. It covers what it names now and
     what arrives under it later, and follows a relabel. While it holds, a
@@ -331,8 +331,8 @@ class RetentionServiceServicer:
 
     Who sees a hold. That a hold exists, its id and what it covers are
     shown wherever it stops something: a delete's refusal and preview, a due
-    session marked held, the EVENT_TYPE_HOLD_CHANGED event. Its reason, a
-    person's words about a subject, is answered only to an operator or more
+    study marked held, the EVENT_TYPE_HOLD_CHANGED event. Its reason, a
+    person's words about a patient, is answered only to an operator or more
     (GetHold, ListHolds).
 
     Every method acts inside one tenant, named by the request's tenant field
@@ -452,10 +452,10 @@ class RetentionServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def ListDueSessions(self, request, context):
-        """ListDueSessions answers the sessions due now, by rule, oldest due
-        first; it changes nothing. Held sessions are left out unless asked
-        for, and then marked. With due_before it answers the sessions coming
+    def ListDueStudies(self, request, context):
+        """ListDueStudies answers the studies due now, by rule, oldest due
+        first; it changes nothing. Held studies are left out unless asked
+        for, and then marked. With due_before it answers the studies coming
         due by then instead, those due now among them.
 
         Role: reader on the tenant.
@@ -471,50 +471,50 @@ class RetentionServiceServicer:
         raise NotImplementedError('Method not implemented!')
 
     def Dispose(self, request, context):
-        """Dispose queues a dispose job (DisposeJob) that deletes due sessions of
+        """Dispose queues a dispose job (DisposeJob) that deletes due studies of
         a rule as a preview listed them; or, with validate_only, answers which
-        sessions it would delete, at most max_sessions of them, the oldest due
+        studies it would delete, at most max_studies of them, the oldest due
         first, none held, and the confirm token a disposal must carry: a digest
-        of the rule, the sessions listed and their counts, and the time it was
+        of the rule, the studies listed and their counts, and the time it was
         issued. With the token, within an hour of its issue, it queues a job
-        that deletes exactly the sessions listed, and is refused when a preview
+        that deletes exactly the studies listed, and is refused when a preview
         made now would list others (data due since, a hold placed, a rule
         changed), so a disposal acts on what a person saw. The token is
         recorded in the transaction that makes the job: a Dispose that carries
         a token already used answers the job it made, whatever its state, so a
         client that lost the answer may send the same request again.
 
-        Sessions chosen. With sessions, the disposal takes exactly the
-        sessions named, of the rule's due sessions, and no other: the preview
+        Studies chosen. With studies, the disposal takes exactly the
+        studies named, of the rule's due studies, and no other: the preview
         lists those, its token binds that set, and the disposal sends the
-        same sessions with it (a token of a preview of other sessions, or of
-        the whole rule, is refused). A session named that is not due under
+        same studies with it (a token of a preview of other studies, or of
+        the whole rule, is refused). A study named that is not due under
         the rule now, or that a hold covers, refuses the whole request, so a
         person never disposes of less than they chose without being told.
 
         Role: admin on the tenant.
         Audit: one entry in the tenant's log, with the rule's name as its
-        object, and validate_only, the sessions, the number of sessions
+        object, and validate_only, the studies, the number of studies
         chosen, the job's id and the reason in details; and each delete's own
         entry, as CorrectionService writes it.
         Errors: unauthenticated, permission denied (no grant; also a tenant that
         does not exist, for a caller who may not list every tenant), invalid
         (also a missing or too long reason; a confirm token with validate_only,
-        or none without it; max_sessions outside 0 to 1000; more than 1000
-        sessions, a session named twice, a session by both its id and its
+        or none without it; max_studies outside 0 to 1000; more than 1000
+        studies, a study named twice, a study by both its id and its
         labels, a label that breaks the label rule, an id that is not a
-        session's), not found (the tenant has no rule with that name, or no
-        session a chosen id or labels name; a tenant that does not exist, for a
+        study's), not found (the tenant has no rule with that name, or no
+        study a chosen id or labels name; a tenant that does not exist, for a
         caller who may list every tenant), precondition (the confirm token does
         not match what the disposal would now delete, or is more than an hour
-        old; a chosen session not due under the rule now; a chosen session a
-        hold covers, with the reason HELD; more sessions chosen than the
+        old; a chosen study not due under the rule now; a chosen study a
+        hold covers, with the reason HELD; more studies chosen than the
         tenant's retention.max-per-pass; nothing is due under the rule; the
         tenant's retention is paused
         for a clock jump; a rebuild of the tenant is running; the tenant moved
         or fenced, with the reason TENANT_MOVED or TENANT_FENCED), unavailable
         (the tenant's database does not answer, or the tenant is not ready).
-        Limits: a preview lists at most max_sessions and never passes 4 MB; a
+        Limits: a preview lists at most max_studies and never passes 4 MB; a
         job deletes at most retention.max-per-pass.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
@@ -552,11 +552,11 @@ class RetentionServiceServicer:
         raise NotImplementedError('Method not implemented!')
 
     def PlaceHold(self, request, context):
-        """PlaceHold places a hold on a subject, a session of it, a scan of that,
+        """PlaceHold places a hold on a patient, a study of it, a series of that,
         or the whole tenant. Its record is put on the primary of everything the
         target touches before its row commits as active; a replica that does
         not answer is owed it (the service says how), so only a primary that
-        does not answer leaves no hold placed. A subject, session or scan
+        does not answer leaves no hold placed. A patient, study or series
         under a committed delete not yet purged can be held, by the labels it
         had: its purge then waits. An active hold with the same target and
         reason is answered instead, so a repeated call places nothing more.
@@ -570,7 +570,7 @@ class RetentionServiceServicer:
         (also a missing or too long reason; a label that does not pass the label
         rule; a level named without the one above it; no label and not
         whole_tenant, or labels with whole_tenant), not found (the tenant holds
-        no such subject, session or scan, nor one under a committed delete; a
+        no such patient, study or series, nor one under a committed delete; a
         tenant that does not exist, for a caller who may list every tenant),
         precondition (the target's data is purged already; the tenant moved or
         fenced), precondition (also IDEMPOTENCY_KEY_REUSED: the idempotency_key
@@ -621,7 +621,7 @@ class RetentionServiceServicer:
 
     def ListHolds(self, request, context):
         """ListHolds answers a tenant's holds, newest first, filtered by state and
-        subject, with their reasons.
+        patient, with their reasons.
 
         Role: operator on the tenant.
         Audit: one entry in the tenant's log, with the filters in details.
@@ -663,10 +663,10 @@ def add_RetentionServiceServicer_to_server(servicer, server):
                     request_deserializer=nopacs_dot_v1_dot_retention__pb2.DeleteRetentionRuleRequest.FromString,
                     response_serializer=nopacs_dot_v1_dot_retention__pb2.DeleteRetentionRuleResponse.SerializeToString,
             ),
-            'ListDueSessions': grpc.unary_unary_rpc_method_handler(
-                    servicer.ListDueSessions,
-                    request_deserializer=nopacs_dot_v1_dot_retention__pb2.ListDueSessionsRequest.FromString,
-                    response_serializer=nopacs_dot_v1_dot_retention__pb2.ListDueSessionsResponse.SerializeToString,
+            'ListDueStudies': grpc.unary_unary_rpc_method_handler(
+                    servicer.ListDueStudies,
+                    request_deserializer=nopacs_dot_v1_dot_retention__pb2.ListDueStudiesRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_retention__pb2.ListDueStudiesResponse.SerializeToString,
             ),
             'Dispose': grpc.unary_unary_rpc_method_handler(
                     servicer.Dispose,
@@ -714,42 +714,42 @@ class RetentionService:
     server makes no claim of it.
 
     Rules. A rule has a name, a selector (the whole tenant, or the receiver,
-    a route of it, or the primary storage a session's scans were archived
+    a route of it, or the primary storage a study's series were archived
     through), a keep_at_least period and a dispose_after period, either or
-    both, and an action: review (list the due sessions for a person) or
+    both, and an action: review (list the due studies for a person) or
     delete. A receiver, route or storage removed later keeps matching the
-    scans archived through it; a replica is never a selector's storage,
+    series archived through it; a replica is never a selector's storage,
     since nothing is archived to it first. There is no grouping above the
-    subject: a platform with its own collections places holds and deletes by
-    subject through the API.
+    patient: a platform with its own collections places holds and deletes by
+    patient through the API.
 
-    Which sessions a rule matches. A session's scans may have arrived
+    Which studies a rule matches. A study's series may have arrived
     through different receivers, routes or storages. The gentler reading
-    wins: a session matches a rule's keep_at_least when any of its scans
+    wins: a study matches a rule's keep_at_least when any of its series
     arrived through the rule's selector, and a rule's dispose_after only
-    when all of them did. A whole-tenant rule matches every session.
+    when all of them did. A whole-tenant rule matches every study.
 
-    Start time. A period counts from a session's start time: when the session
+    Start time. A period counts from a study's start time: when the study
     was first archived, by the server's clock, never a DICOM date, shifted or
     not; or the retention_start an admin gave the import job that archived
-    it (ImportJob), audited, and then the session is never due before the
+    it (ImportJob), audited, and then the study is never due before the
     time it was archived plus the notice below. A file's header never sets
-    it. A scan that arrives later joins its session's start time, and the
-    session's due and keep times are stored again with it.
+    it. A series that arrives later joins its study's start time, and the
+    study's due and keep times are stored again with it.
 
-    When a session is due. Of the rules that match a session, the latest
-    keep_at_least and the earliest dispose_after apply: the session is due
+    When a study is due. Of the rules that match a study, the latest
+    keep_at_least and the earliest dispose_after apply: the study is due
     once its start time plus that dispose_after has passed and no matching
-    rule still keeps it. A session no rule's dispose_after matches is never
+    rule still keeps it. A study no rule's dispose_after matches is never
     due. Its rule is the one with the earliest dispose_after (by name on a
     tie), and its action is delete only when every rule whose dispose_after
-    matches it says delete. Due and keep times are stored per session when
-    it is archived, when a scan joins it and when a rule changes, so a
+    matches it says delete. Due and keep times are stored per study when
+    it is archived, when a series joins it and when a rule changes, so a
     listing reads them and computes nothing.
 
     Changes, and the notice. Every change of a rule (adding, changing,
     removing) applies at once, and the due and keep times it stores are
-    clamped: a change that would make a session due sooner, or keep it for
+    clamped: a change that would make a study due sooner, or keep it for
     less, makes it due no sooner, and keeps it at least until, the change's
     time plus the tenant's setting retention.shorten-notice (a period such as
     "30d", from "1d" to "365d"; set on a tenant by the installation's admin
@@ -775,27 +775,27 @@ class RetentionService:
     clock moved back only delays, the safe direction. No time source outside
     the server is asked: that would send data out.
 
-    Disposal. The due sessions of a rule are deleted by a dispose job
+    Disposal. The due studies of a rule are deleted by a dispose job
     (DisposeJob): the daily pass queues one for each delete rule with due
-    sessions and no dispose job queued or running, and an admin's Dispose
-    queues one from the list the admin saw. Each session is deleted through
+    studies and no dispose job queued or running, and an admin's Dispose
+    queues one from the list the admin saw. Each study is deleted through
     CorrectionService's ordinary delete with origin retention and the rule's
     name; a delete an admin's Dispose made carries that admin's key and
     reason, and one the daily pass made carries no key and the reason the
     server writes, "retention rule <rule>, due <date>". It is then a delete
     in every way (records, publish, grace, undo, purge on every copy,
     arriving again). A person who undoes a retention delete exempts its
-    session from that rule's daily pass (DueSession.undone) until a person
+    study from that rule's daily pass (DueStudy.undone) until a person
     disposes of it with Dispose or the rule changes: the pass never deletes
     again what a person brought back. A hold is the other way to keep it,
     with a reason, against every rule. At most the tenant's setting
-    retention.max-per-pass sessions go per job (a whole number from 1 to
+    retention.max-per-pass studies go per job (a whole number from 1 to
     100000; set on a tenant by the installation's admin only, with an
     installation value; built-in default "1000"), the oldest due first. A
-    held session is never disposed of, and no DICOM date changes when
+    held study is never disposed of, and no DICOM date changes when
     anything goes.
 
-    Holds. A hold is a mark, with a reason, on a subject, a session, a scan
+    Holds. A hold is a mark, with a reason, on a patient, a study, a series
     or the whole tenant, placed and released by an admin. It has no expiry:
     it lasts until a person releases it. It covers what it names now and
     what arrives under it later, and follows a relabel. While it holds, a
@@ -820,8 +820,8 @@ class RetentionService:
 
     Who sees a hold. That a hold exists, its id and what it covers are
     shown wherever it stops something: a delete's refusal and preview, a due
-    session marked held, the EVENT_TYPE_HOLD_CHANGED event. Its reason, a
-    person's words about a subject, is answered only to an operator or more
+    study marked held, the EVENT_TYPE_HOLD_CHANGED event. Its reason, a
+    person's words about a patient, is answered only to an operator or more
     (GetHold, ListHolds).
 
     Every method acts inside one tenant, named by the request's tenant field
@@ -966,7 +966,7 @@ class RetentionService:
             _registered_method=True)
 
     @staticmethod
-    def ListDueSessions(request,
+    def ListDueStudies(request,
             target,
             options=(),
             channel_credentials=None,
@@ -979,9 +979,9 @@ class RetentionService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/nopacs.v1.RetentionService/ListDueSessions',
-            nopacs_dot_v1_dot_retention__pb2.ListDueSessionsRequest.SerializeToString,
-            nopacs_dot_v1_dot_retention__pb2.ListDueSessionsResponse.FromString,
+            '/nopacs.v1.RetentionService/ListDueStudies',
+            nopacs_dot_v1_dot_retention__pb2.ListDueStudiesRequest.SerializeToString,
+            nopacs_dot_v1_dot_retention__pb2.ListDueStudiesResponse.FromString,
             options,
             channel_credentials,
             insecure,

@@ -39,12 +39,12 @@ type catalogTable struct {
 // catalogTables are the catalog's tables, in the order an activation
 // writes them: each after the table its reference names.
 var catalogTables = []catalogTable{
-	{name: "subjects", key: []string{"folded"}, skip: []string{"id"}, merged: true},
-	{name: "sessions", key: []string{"study_uid"}, ref: "subject_id", refTable: "subjects", refKey: "folded", skip: []string{"id"}, merged: true},
-	{name: "scans", key: []string{"series_uid"}, ref: "session_id", refTable: "sessions", refKey: "study_uid", skip: []string{"id"}, merged: true},
-	{name: "instances", key: []string{"sop_instance_uid"}, ref: "scan_id", refTable: "scans", refKey: "series_uid"},
-	{name: "session_modalities", key: []string{"modality"}, ref: "session_id", refTable: "sessions", refKey: "study_uid", refInKey: true},
-	{name: "reception_scans", key: []string{"reception_id"}, ref: "scan_id", refTable: "scans", refKey: "series_uid", refInKey: true},
+	{name: "patients", key: []string{"folded"}, skip: []string{"id"}, merged: true},
+	{name: "studies", key: []string{"study_uid"}, ref: "patient_id", refTable: "patients", refKey: "folded", skip: []string{"id"}, merged: true},
+	{name: "series", key: []string{"series_uid"}, ref: "study_id", refTable: "studies", refKey: "study_uid", skip: []string{"id"}, merged: true},
+	{name: "instances", key: []string{"sop_instance_uid"}, ref: "series_id", refTable: "series", refKey: "series_uid"},
+	{name: "study_modalities", key: []string{"modality"}, ref: "study_id", refTable: "studies", refKey: "study_uid", refInKey: true},
+	{name: "reception_series", key: []string{"reception_id"}, ref: "series_id", refTable: "series", refKey: "series_uid", refInKey: true},
 	{name: "storage_totals", key: []string{"storage"}},
 	{name: "catalog_totals", skip: []string{"one", "only_row"}},
 }
@@ -83,8 +83,8 @@ func (c catalogTable) keys(a string) []string {
 // the row of alias o: a FROM clause and its condition. A table whose
 // reference names its rows is reached through the referenced table, by
 // that table's unique name and then by the table's own key, which begins
-// with the reference (session_modalities' (session_id, modality),
-// reception_scans' (reception_id, scan_id)), so each row of o costs index
+// with the reference (study_modalities' (study_id, modality),
+// reception_series' (reception_id, series_id)), so each row of o costs index
 // lookups, never a scan of the other side.
 func (c catalogTable) named(p, a, o string) (string, string) {
 	f := p + c.name + " AS " + a
@@ -169,7 +169,7 @@ func (k Rebuild) CompareCatalog(ctx context.Context, fence tenant.WorkFence) (te
 		scope := compareScope{}
 		if from := r.rebuild.FromStorage; from != "" {
 			// A replica is read for its primary, whose name the shadow's
-			// scans carry; another storage for itself.
+			// series carry; another storage for itself.
 			var primary string
 			if _, err := tx.QueryRow(ctx, `SELECT replica_of FROM storages WHERE name = ?`, []any{from}, &primary); err != nil {
 				return err
@@ -186,8 +186,8 @@ func (k Rebuild) CompareCatalog(ctx context.Context, fence tenant.WorkFence) (te
 
 // compareScope limits a comparison to the catalog of one storage: a
 // shadow built from one storage alone (tenant.RebuildJob.FromStorage)
-// holds that storage's scans only, and compared with the whole catalog
-// would answer every scan of the tenant's other storages as removed, so a
+// holds that storage's series only, and compared with the whole catalog
+// would answer every series of the tenant's other storages as removed, so a
 // switch's check that the compare is empty would never pass on a tenant
 // with a second primary. Its zero value compares everything.
 type compareScope struct {
@@ -196,9 +196,9 @@ type compareScope struct {
 }
 
 // in returns the condition that the row of alias a of table c, in the
-// tables of prefix p, is of the scope's storage, and its arguments: a scan
-// on it, and an instance, a reception's row and a session's modality of
-// such a scan, a session or subject that holds one. "1 = 1" when the scope
+// tables of prefix p, is of the scope's storage, and its arguments: a series
+// on it, and an instance, a reception's row and a study's modality of
+// such a series, a study or patient that holds one. "1 = 1" when the scope
 // is every storage. catalog_totals counts the whole tenant and has no row
 // of one storage: it is left out of a limited comparison (included is
 // false), while storage_totals' row of the storage is compared.
@@ -208,28 +208,28 @@ func (s compareScope) in(c catalogTable, p, a string) (cond string, args []any, 
 	}
 	one := []any{s.storage}
 	switch c.name {
-	case "subjects":
-		return "EXISTS (SELECT 1 FROM " + p + "sessions AS xe JOIN " + p + "scans AS xs ON xs.session_id = xe.id WHERE xe.subject_id = " +
+	case "patients":
+		return "EXISTS (SELECT 1 FROM " + p + "studies AS xe JOIN " + p + "series AS xs ON xs.study_id = xe.id WHERE xe.patient_id = " +
 			a + ".id AND xs.storage = ?)", one, true
-	case "sessions":
-		return "EXISTS (SELECT 1 FROM " + p + "scans AS xs WHERE xs.session_id = " + a + ".id AND xs.storage = ?)", one, true
-	case "scans", "storage_totals":
+	case "studies":
+		return "EXISTS (SELECT 1 FROM " + p + "series AS xs WHERE xs.study_id = " + a + ".id AND xs.storage = ?)", one, true
+	case "series", "storage_totals":
 		return a + ".storage = ?", one, true
-	case "instances", "reception_scans":
-		return "EXISTS (SELECT 1 FROM " + p + "scans AS xs WHERE xs.id = " + a + ".scan_id AND xs.storage = ?)", one, true
-	case "session_modalities":
-		// A session's modality is its own scans': kept only when a scan of
-		// the session on the storage has it.
-		return "EXISTS (SELECT 1 FROM " + p + "scans AS xs WHERE xs.session_id = " + a + ".session_id AND xs.storage = ? AND xs.modality = " +
+	case "instances", "reception_series":
+		return "EXISTS (SELECT 1 FROM " + p + "series AS xs WHERE xs.id = " + a + ".series_id AND xs.storage = ?)", one, true
+	case "study_modalities":
+		// A study's modality is its own series': kept only when a series of
+		// the study on the storage has it.
+		return "EXISTS (SELECT 1 FROM " + p + "series AS xs WHERE xs.study_id = " + a + ".study_id AND xs.storage = ? AND xs.modality = " +
 			a + ".modality)", one, true
 	}
 	return "", nil, false
 }
 
 // mixed returns the condition that the catalog's row of alias a of table c
-// also holds a scan on another storage than the scope's, and its
-// arguments: a subject or session whose counts and times are of every
-// storage's scans, so its values cannot equal those of a shadow of one
+// also holds a series on another storage than the scope's, and its
+// arguments: a patient or study whose counts and times are of every
+// storage's series, so its values cannot equal those of a shadow of one
 // storage and are not compared (its presence still is). "1 = 0" for any
 // other row, or when the scope is every storage.
 func (s compareScope) mixed(c catalogTable, a string) (string, []any) {
@@ -237,11 +237,11 @@ func (s compareScope) mixed(c catalogTable, a string) (string, []any) {
 		return "1 = 0", nil
 	}
 	switch c.name {
-	case "subjects":
-		return "EXISTS (SELECT 1 FROM sessions AS ye JOIN scans AS ys ON ys.session_id = ye.id WHERE ye.subject_id = " + a +
+	case "patients":
+		return "EXISTS (SELECT 1 FROM studies AS ye JOIN series AS ys ON ys.study_id = ye.id WHERE ye.patient_id = " + a +
 			".id AND ys.storage <> ?)", []any{s.storage}
-	case "sessions":
-		return "EXISTS (SELECT 1 FROM scans AS ys WHERE ys.session_id = " + a + ".id AND ys.storage <> ?)", []any{s.storage}
+	case "studies":
+		return "EXISTS (SELECT 1 FROM series AS ys WHERE ys.study_id = " + a + ".id AND ys.storage <> ?)", []any{s.storage}
 	}
 	return "1 = 0", nil
 }

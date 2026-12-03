@@ -11,7 +11,7 @@ import (
 )
 
 // TestRemoveEmptyDirs guards that only empty directories go: under a
-// purged scan's directory every empty one is removed, then each one above
+// purged series' directory every empty one is removed, then each one above
 // it left empty, up to but not the top level; a directory still holding an
 // object stays with the object, and one beside it is not touched; a Put
 // into a removed directory makes it again; the storage's own directories
@@ -41,7 +41,7 @@ func TestRemoveEmptyDirs(t *testing.T) {
 		return err == nil
 	}
 	if exists("data/sub/ses/a") {
-		t.Fatal("the emptied scan's directory stays")
+		t.Fatal("the emptied series' directory stays")
 	}
 	if !exists("data/sub/ses/b/2.dcm") || !exists("data/sub/ses") {
 		t.Fatal("a directory still holding an object went")
@@ -53,7 +53,7 @@ func TestRemoveEmptyDirs(t *testing.T) {
 		t.Fatal(err)
 	}
 	if exists("data/sub") || !exists("data") || !exists("data/other/ses/c/3.dcm") {
-		t.Fatal("the subject's directories were not removed up to the top level alone")
+		t.Fatal("the patient's directories were not removed up to the top level alone")
 	}
 	if _, err := s.Put(ctx, "data/sub/ses/b/4.dcm", strings.NewReader("y")); err != nil {
 		t.Fatalf("a Put into a removed directory: %v", err)

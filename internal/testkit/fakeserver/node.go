@@ -327,16 +327,16 @@ func (h nodeHandler) Retrieve(_ context.Context, req *v1.RetrieveRequest) (*v1.R
 	if !ok {
 		return nil, fault.New(fault.NotFound, "the tenant has no node with this name")
 	}
-	studies := int64(len(req.GetStudyInstanceUids()))
-	if studies == 0 {
-		studies = int64(len(s.nds.matches))
+	studyUIDs := int64(len(req.GetStudyInstanceUids()))
+	if studyUIDs == 0 {
+		studyUIDs = int64(len(s.nds.matches))
 	}
-	j := &v1.Job{Id: s.newJobID(req.GetTenant()), State: v1.JobState_JOB_STATE_QUEUED, Counts: &v1.JobCounts{Scans: studies},
+	j := &v1.Job{Id: s.newJobID(req.GetTenant()), State: v1.JobState_JOB_STATE_QUEUED, Counts: &v1.JobCounts{Series: studyUIDs},
 		CreateTime: timestamppb.New(s.now()), StateTime: timestamppb.New(s.now()),
-		Kind: &v1.Job_Retrieve{Retrieve: &v1.RetrieveJob{Node: n.GetName(), Receiver: n.GetReceiver(), Studies: studies,
+		Kind: &v1.Job_Retrieve{Retrieve: &v1.RetrieveJob{Node: n.GetName(), Receiver: n.GetReceiver(), Studies: studyUIDs,
 			VerifyInstances: req.GetVerifyInstances(), Reason: req.GetReason()}}}
 	s.arch.jobs[key(req.GetTenant(), j.GetId())] = j
-	return &v1.RetrieveResponse{Job: j, Studies: studies}, nil
+	return &v1.RetrieveResponse{Job: j, Studies: studyUIDs}, nil
 }
 
 // GetJobReport answers the report SetRetrieveReport set for a retrieve job,

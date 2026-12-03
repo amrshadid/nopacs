@@ -25,9 +25,9 @@ func routeSetup(f *fakeserver.Server) {
 					DecidedBy: &v1.DecidingComparison{Comparison: "PatientName = ?", Tag: "0010,0010", Vr: "PN", Present: true, Truth: v1.RouteTruth_ROUTE_TRUTH_TRUE, Values: []string{"Doe^Jane"}}},
 				{Phase: v1.RulePhase_RULE_PHASE_FORWARD, Rule: "to-pacs", Truth: v1.RouteTruth_ROUTE_TRUTH_TRUE},
 			}},
-		&v1.DryRunRoutesResponse{Version: 2, Same: 1, Changed: 1, Sessions: []*v1.DryRunSession{
-			{SubjectLabel: "sub-a", SessionLabel: "ses-1", RecordedVersion: 1, RecordedArchiveRule: "lab-a", ArchiveRule: "lab-a", Outcome: v1.DryRunOutcome_DRY_RUN_OUTCOME_SAME},
-			{SubjectLabel: "sub-b", SessionLabel: "ses-1", RecordedVersion: 1, RecordedArchiveRule: "lab-a", ArchiveRule: "lab-c", Outcome: v1.DryRunOutcome_DRY_RUN_OUTCOME_CHANGED},
+		&v1.DryRunRoutesResponse{Version: 2, Same: 1, Changed: 1, Studies: []*v1.DryRunStudy{
+			{PatientLabel: "pat-a", StudyLabel: "stu-1", RecordedVersion: 1, RecordedArchiveRule: "lab-a", ArchiveRule: "lab-a", Outcome: v1.DryRunOutcome_DRY_RUN_OUTCOME_SAME},
+			{PatientLabel: "pat-b", StudyLabel: "stu-1", RecordedVersion: 1, RecordedArchiveRule: "lab-a", ArchiveRule: "lab-c", Outcome: v1.DryRunOutcome_DRY_RUN_OUTCOME_CHANGED},
 		}},
 		[]*v1.RouteHit{{Version: 1, Phase: v1.RulePhase_RULE_PHASE_ARCHIVE, Rule: "lab-a", Receptions: 12, LastTime: timestamp(-3)},
 			{Version: 1, Phase: v1.RulePhase_RULE_PHASE_ARCHIVE, Receptions: 4, LastTime: timestamp(-1)}})
@@ -110,7 +110,7 @@ func TestExplainHidesValuesUnlessAskedAndSaysWhichSourceIsGiven(t *testing.T) {
 	r.key("enter", "enter", "enter", "enter", "enter")
 	r.expect("give an instance or a file, one of the two")
 	r.key("tab")
-	r.fill("sub-a/ses-1/scan-1", "/tmp/not-needed")
+	r.fill("pat-a/stu-1/ser-1", "/tmp/not-needed")
 	r.key("enter", "enter", "enter", "enter")
 	r.expect("give an instance or a file, one of the two")
 	if r.calls("ExplainRoute") != explains {
@@ -126,13 +126,13 @@ func TestExplainHidesValuesUnlessAskedAndSaysWhichSourceIsGiven(t *testing.T) {
 	r.expectRow("archive lab-c", "true, decided by")
 	r.expectRow("Values", "hidden")
 	r.refuse("Doe^Jane")
-	if got := r.fake.LastExplain(); got.GetShowValues() || got.GetInstance().GetScanLabel() != "scan-1" || got.GetVersion() != 2 {
+	if got := r.fake.LastExplain(); got.GetShowValues() || got.GetInstance().GetSeriesLabel() != "ser-1" || got.GetVersion() != 2 {
 		t.Errorf("the explanation asked: %v", got)
 	}
 
 	// Values asked for: drawn, and the screen says they were recorded.
 	r.key("esc", "x")
-	r.fill("sub-a/ses-1/scan-1", "", "", "", "")
+	r.fill("pat-a/stu-1/ser-1", "", "", "", "")
 	r.key("right", "enter")
 	r.expect("saw Doe^Jane", "shown, and recorded in the audit log")
 	if !r.fake.LastExplain().GetShowValues() {
@@ -177,14 +177,14 @@ func TestExplainShowingValuesIsRefusedToAMaskedKey(t *testing.T) {
 	openRuleSets(r)
 	r.fake.SetCallerMasked(true)
 	r.key("x")
-	r.fill("sub-a/ses-1/scan-1", "", "", "", "")
+	r.fill("pat-a/stu-1/ser-1", "", "", "", "")
 	r.key("right", "enter")
 	r.expect("a masked key is never answered an original value", "Explain rule set 2 of scanner1")
 	r.refuse("saw Doe^Jane")
 }
 
 // TestDryRunAndHitsShowWhatTheyCount guards the two reads of a rule set: a dry
-// run shows each session beside the rules that routed it and its totals, a bound
+// run shows each study beside the rules that routed it and its totals, a bound
 // outside 1 to 1000 refused on the form, and the hits list the receptions each rule
 // routed, "(default)" for none.
 func TestDryRunAndHitsShowWhatTheyCount(t *testing.T) {
@@ -192,22 +192,22 @@ func TestDryRunAndHitsShowWhatTheyCount(t *testing.T) {
 	makeRuleSets(t, r)
 	openRuleSets(r)
 	r.key("d")
-	r.expect("Try rule set 2 of scanner1", "Sessions")
+	r.expect("Try rule set 2 of scanner1", "Studies")
 	dry := r.calls("DryRunRoutes")
 	r.key("ctrl+u")
 	r.typeText("5000")
 	r.key("enter")
-	r.expect("sessions is a whole number from 1 to 1000")
+	r.expect("studies is a whole number from 1 to 1000")
 	if r.calls("DryRunRoutes") != dry {
 		t.Fatalf("a dry run was asked for with a bound out of range")
 	}
 	r.key("ctrl+u")
 	r.typeText("100")
 	r.key("enter")
-	r.expect("Dry run of scanner1@2", "─ Result ", "─ Sessions ", "would go by lab-c")
+	r.expect("Dry run of scanner1@2", "─ Result ", "─ Studies ", "would go by lab-c")
 	r.expectRow("Result", "1 the same, 1 changed, 0 unknown")
-	r.expectRow("sub-a/ses-1", "same; went by lab-a @1")
-	r.expectRow("sub-b/ses-1", "changed")
+	r.expectRow("pat-a/stu-1", "same; went by lab-a @1")
+	r.expectRow("pat-b/stu-1", "changed")
 	r.key("esc", "h")
 	r.expect("Route hits of scanner1@2", "lab-a", "12", "(default)", "4")
 }

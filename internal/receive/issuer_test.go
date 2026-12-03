@@ -33,7 +33,7 @@ func issued(t *testing.T, n, issuer string) []byte {
 // issuedAs returns a public CT file of the study, series and instance
 // UIDs given, of issuerPatientID, from issuer written with the VR vr, or
 // from no issuer when it is empty.
-func issuedAs(t *testing.T, study, series, instance, issuer, vr string) []byte {
+func issuedAs(t *testing.T, studyUID, seriesUID, instance, issuer, vr string) []byte {
 	t.Helper()
 	set := func(ds *dataset.Dataset, g, e uint16, vr, v string) {
 		ds.Remove(tag.New(g, e))
@@ -42,8 +42,8 @@ func issuedAs(t *testing.T, study, series, instance, issuer, vr string) []byte {
 		}
 	}
 	return rewrite(t, corpus(t, studyFiles[0]), "", func(ds *dataset.Dataset) {
-		set(ds, 0x0020, 0x000D, "UI", study)
-		set(ds, 0x0020, 0x000E, "UI", series)
+		set(ds, 0x0020, 0x000D, "UI", studyUID)
+		set(ds, 0x0020, 0x000E, "UI", seriesUID)
 		set(ds, 0x0008, 0x0018, "UI", instance)
 		set(ds, 0x0010, 0x0020, "LO", issuerPatientID)
 		ds.Remove(tag.New(0x0010, 0x0021))
@@ -63,16 +63,16 @@ func shiftingProfile() *v1.ProfileDocument {
 	return doc
 }
 
-// TestSubjectsAreIssuerAware guards the subject identity through the
+// TestPatientsAreIssuerAware guards the patient identity through the
 // pipeline, two receivers of a tenant that de-identifies: two issuers of
-// one Patient ID are two subjects with two date shifts; one issuer
+// one Patient ID are two patients with two date shifts; one issuer
 // through a receiver of the default namespace and one of another is one
-// subject with one shift; a Patient ID with no issuer through the two is
-// two subjects, the default namespace's labeled by its Patient ID alone,
-// as before issuers were told apart. A delete of one issuer's subject
+// patient with one shift; a Patient ID with no issuer through the two is
+// two patients, the default namespace's labeled by its Patient ID alone,
+// as before issuers were told apart. A delete of one issuer's patient
 // then holds, as was_deleted, a new study from that issuer only: the same
 // Patient ID from the other issuer is archived.
-func TestSubjectsAreIssuerAware(t *testing.T) {
+func TestPatientsAreIssuerAware(t *testing.T) {
 	e := newEnv(t, envOptions{deid: &deidOptions{doc: shiftingProfile()}})
 	if _, err := e.store.CreateReceiver(e.ctx, tenant.Receiver{
 		Name: "site-b", Type: tenant.ReceiverDIMSE, Enabled: true, Storage: "main", Namespace: "site-b", Profile: testProfile,
@@ -82,60 +82,60 @@ func TestSubjectsAreIssuerAware(t *testing.T) {
 		t.Fatal(err)
 	}
 	files := []struct {
-		study, issuer, receiver string
+		studyUID, issuer, receiver string
 	}{
 		{"101", "HOSP_A", "dimse"}, {"102", "HOSP_B", "dimse"}, {"103", "HOSP_A", "site-b"},
 		{"104", "", "dimse"}, {"105", "", "site-b"},
 	}
 	for _, f := range files {
-		e.sendTo(f.receiver, "SCANNER", issued(t, f.study, f.issuer))
+		e.sendTo(f.receiver, "SCANNER", issued(t, f.studyUID, f.issuer))
 	}
 	rs := e.settle(len(files))
-	subject, shifted := map[string]string{}, map[string]string{}
+	patient, shifted := map[string]string{}, map[string]string{}
 	for _, r := range rs {
 		if !done(r) {
 			t.Fatalf("reception of %s is %s", r.StudyUID, r.State)
 		}
 		for _, f := range files {
-			if r.StudyUID != remapped("2.25."+f.study) {
+			if r.StudyUID != remapped("2.25."+f.studyUID) {
 				continue
 			}
-			subject[f.study] = r.SubjectLabel
+			patient[f.studyUID] = r.PatientLabel
 			for k, obj := range archivedObjects(t, e, r) {
-				if k == remapped("2.25."+f.study+"2") {
+				if k == remapped("2.25."+f.studyUID+"2") {
 					h, err := header.Read(bytes.NewReader(obj), int64(len(obj)))
 					if err != nil {
 						t.Fatal(err)
 					}
-					shifted[f.study], _ = h.Lookup(0x00080020)
+					shifted[f.studyUID], _ = h.Lookup(0x00080020)
 				}
 			}
 		}
 	}
-	if len(subject) != len(files) || len(shifted) != len(files) {
-		t.Fatalf("subjects %v, dates %v: not one per study", subject, shifted)
+	if len(patient) != len(files) || len(shifted) != len(files) {
+		t.Fatalf("patients %v, dates %v: not one per study", patient, shifted)
 	}
-	if subject["101"] == subject["102"] || shifted["101"] == shifted["102"] {
-		t.Errorf("two issuers of one Patient ID: subjects %s and %s, dates %s and %s", subject["101"], subject["102"], shifted["101"], shifted["102"])
+	if patient["101"] == patient["102"] || shifted["101"] == shifted["102"] {
+		t.Errorf("two issuers of one Patient ID: patients %s and %s, dates %s and %s", patient["101"], patient["102"], shifted["101"], shifted["102"])
 	}
-	if subject["101"] != subject["103"] || shifted["101"] != shifted["103"] {
-		t.Errorf("one issuer through two receivers: subjects %s and %s, dates %s and %s", subject["101"], subject["103"], shifted["101"], shifted["103"])
+	if patient["101"] != patient["103"] || shifted["101"] != shifted["103"] {
+		t.Errorf("one issuer through two receivers: patients %s and %s, dates %s and %s", patient["101"], patient["103"], shifted["101"], shifted["103"])
 	}
-	if subject["104"] == subject["105"] {
-		t.Errorf("no issuer under two namespaces made one subject %s", subject["104"])
+	if patient["104"] == patient["105"] {
+		t.Errorf("no issuer under two namespaces made one patient %s", patient["104"])
 	}
-	if want := "sub-" + e.cfg.Hasher.Hash([]byte(issuerPatientID)); subject["104"] != want {
-		t.Errorf("no issuer, default namespace: %s, want the Patient ID's own label %s", subject["104"], want)
+	if want := "pat-" + e.cfg.Hasher.Hash([]byte(issuerPatientID)); patient["104"] != want {
+		t.Errorf("no issuer, default namespace: %s, want the Patient ID's own label %s", patient["104"], want)
 	}
-	if want := "sub-" + e.cfg.Hasher.Hash((naming.SubjectIdentity{PatientID: issuerPatientID, Issuer: "HOSP_A"}).Key()); subject["101"] != want {
-		t.Errorf("issuer HOSP_A: %s, want %s", subject["101"], want)
+	if want := "pat-" + e.cfg.Hasher.Hash((naming.PatientIdentity{PatientID: issuerPatientID, Issuer: "HOSP_A"}).Key()); patient["101"] != want {
+		t.Errorf("issuer HOSP_A: %s, want %s", patient["101"], want)
 	}
 
 	c, ok := e.store.(tenant.Corrections)
 	if !ok {
 		t.Fatal("the tenant store does not take corrections")
 	}
-	target := tenant.CorrectionTarget{Subject: subject["101"]}
+	target := tenant.CorrectionTarget{Patient: patient["101"]}
 	now := e.clock.Now()
 	preview, err := c.PreviewDelete(e.ctx, target, now)
 	if err != nil {
@@ -158,7 +158,7 @@ func TestSubjectsAreIssuerAware(t *testing.T) {
 		case remapped("2.25.106"):
 			heldA = !done(r) || r.Counts.FilesArchived == 0
 		case remapped("2.25.107"):
-			archivedB = done(r) && r.Counts.FilesArchived == 1 && r.SubjectLabel == subject["102"]
+			archivedB = done(r) && r.Counts.FilesArchived == 1 && r.PatientLabel == patient["102"]
 		}
 	}
 	var wasDeleted int
@@ -171,20 +171,20 @@ func TestSubjectsAreIssuerAware(t *testing.T) {
 		}
 	}
 	if !heldA || wasDeleted != 1 {
-		t.Errorf("a re-send from the deleted subject's issuer: held %v, %d was_deleted records", heldA, wasDeleted)
+		t.Errorf("a re-send from the deleted patient's issuer: held %v, %d was_deleted records", heldA, wasDeleted)
 	}
 	if !archivedB {
-		t.Error("the same Patient ID from the other issuer was not archived under its own subject")
+		t.Error("the same Patient ID from the other issuer was not archived under its own patient")
 	}
 }
 
-// TestRemovedReceiverHoldsItsNewSubjects guards the fail-closed naming of
+// TestRemovedReceiverHoldsItsNewPatients guards the fail-closed naming of
 // a reception whose receiver was removed while it was in flight: its study
-// has no session yet, its subject would be named under the receiver's
+// has no study yet, its patient would be named under the receiver's
 // namespace, gone with it, so every file is held as unrouted, cause
-// receiver_removed, and no subject is named under the default namespace.
+// receiver_removed, and no patient is named under the default namespace.
 // A receiver that has received data refuses a change of its namespace.
-func TestRemovedReceiverHoldsItsNewSubjects(t *testing.T) {
+func TestRemovedReceiverHoldsItsNewPatients(t *testing.T) {
 	e := newEnv(t, envOptions{deid: &deidOptions{}})
 	if _, err := e.store.CreateReceiver(e.ctx, tenant.Receiver{
 		Name: "site-b", Type: tenant.ReceiverDIMSE, Enabled: true, Storage: "main", Namespace: "site-b", Profile: testProfile,
@@ -202,8 +202,8 @@ func TestRemovedReceiverHoldsItsNewSubjects(t *testing.T) {
 		t.Fatal(err)
 	}
 	rs := e.settle(1)
-	if rs[0].SubjectLabel != "" || done(rs[0]) {
-		t.Errorf("the reception of a removed receiver is %s with subject %q", rs[0].State, rs[0].SubjectLabel)
+	if rs[0].PatientLabel != "" || done(rs[0]) {
+		t.Errorf("the reception of a removed receiver is %s with patient %q", rs[0].State, rs[0].PatientLabel)
 	}
 	held := e.held()
 	if len(held) != 1 || held[0].Reason != tenant.QuarantineUnrouted || held[0].Details["cause"] != tenant.UnroutedReceiverRemoved {

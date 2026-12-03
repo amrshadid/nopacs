@@ -34,7 +34,7 @@ const (
 
 // TestLongMethodHasNoDeadline guards that a call named a long method is not
 // cut at the maximum or the default deadline, while any other call is (the
-// same handler on a route not named): a subject's instances may take hours
+// same handler on a route not named): a patient's instances may take hours
 // to stream (PS3.18 10.4 retrieval has no bound either).
 func TestLongMethodHasNoDeadline(t *testing.T) {
 	// The handler waits 900ms or until its context ends, and says which.

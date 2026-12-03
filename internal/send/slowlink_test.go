@@ -90,10 +90,10 @@ func TestSlowSteadyLinksComplete(t *testing.T) {
 		t.Parallel()
 		f := newFixture(t)
 		peer := &dimsePeer{hash: true}
-		f.archive("ses-1", scanFiles{"mr", big})
+		f.archive("stu-1", seriesFiles{"mr", big})
 		f.addDIMSE("peer", startThrottle(t, startPeer(t, peer), 512<<10), func(s *tenant.Sender) { s.ResponseTimeout = 5 * time.Second })
 		rec := f.record()
-		job := f.createJob("peer", "ses-1")
+		job := f.createJob("peer", "stu-1")
 		s := f.start(f.config())
 		j := f.waitJob(s, job.ID, 90*time.Second, ended)
 		if _, failed := rec.counts(); j.State != tenant.JobDone || failed != 0 {
@@ -108,13 +108,13 @@ func TestSlowSteadyLinksComplete(t *testing.T) {
 		peer.t, peer.parts, peer.count = t, map[string][]byte{}, map[string]int{}
 		srv := httptest.NewServer(peer)
 		t.Cleanup(srv.Close)
-		f.archive("ses-1", scanFiles{"mr", big})
+		f.archive("stu-1", seriesFiles{"mr", big})
 		f.addStow("pacs", "http://"+startThrottle(t, srv.Listener.Addr().String(), 512<<10)+"/dicom-web", func(s *tenant.Sender) {
 			s.STOW.Authentication, s.STOW.SealedCredential = tenant.StowAuthNone, nil
 			s.ResponseTimeout = 5 * time.Second
 		})
 		rec := f.record()
-		job := f.createJob("pacs", "ses-1")
+		job := f.createJob("pacs", "stu-1")
 		s := f.start(f.config())
 		j := f.waitJob(s, job.ID, 90*time.Second, ended)
 		if _, failed := rec.counts(); j.State != tenant.JobDone || failed != 0 {
@@ -125,14 +125,14 @@ func TestSlowSteadyLinksComplete(t *testing.T) {
 		t.Parallel()
 		f := newFixture(t)
 		peer := &dimsePeer{hash: true}
-		f.archive("ses-1", scanFiles{"a", two[:1]}, scanFiles{"b", two[1:]})
+		f.archive("stu-1", seriesFiles{"a", two[:1]}, seriesFiles{"b", two[1:]})
 		f.addDIMSE("peer", startPeer(t, peer), func(s *tenant.Sender) {
 			s.ResponseTimeout = 5 * time.Second
 			s.MaxAssociations = 2
 			s.MaxBytesPerSecond = 256 << 10
 		})
 		rec := f.record()
-		job := f.createJob("peer", "ses-1")
+		job := f.createJob("peer", "stu-1")
 		s := f.start(f.config())
 		j := f.waitJob(s, job.ID, 90*time.Second, ended)
 		if _, failed := rec.counts(); j.State != tenant.JobDone || failed != 0 {

@@ -124,11 +124,11 @@ func whoMaySend(c *ctx, rc *v1.Receiver) func(inner int) []string {
 }
 
 // intoPairs say where a receiver puts what it takes: its storage, how it names
-// subjects, sessions and scans, its de-identification and its rule set.
+// patients, studies and series, its de-identification and its rule set.
 func intoPairs(rc *v1.Receiver) []pair {
 	naming := "the server's default naming"
 	if n := rc.GetNaming(); n != nil {
-		naming = "subject " + n.GetSubject() + ", session " + n.GetSession() + ", scan " + n.GetScan()
+		naming = "patient " + n.GetPatient() + ", study " + n.GetStudy() + ", series " + n.GetSeries()
 		if p := n.GetPattern(); p != nil {
 			naming += "; pattern " + p.GetExpression() + " on " + p.GetAttribute()
 		}

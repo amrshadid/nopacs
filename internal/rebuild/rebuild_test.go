@@ -64,7 +64,7 @@ func TestRebuildCompareEqualsTheCatalog(t *testing.T) {
 		var writes atomic.Int64
 		j, tallies := r.run(r.config(&writes), tenant.RebuildCompare)
 		if j.State != tenant.JobDone || j.Counts.InstancesSent != totals.Instances || j.Counts.InstancesRefused != 0 ||
-			j.Counts.Scans != totals.Scans {
+			j.Counts.Series != totals.Series {
 			t.Errorf("the compare ended %+v, the catalog holds %+v", j, totals)
 		}
 		if len(tallies) != 0 {
@@ -107,8 +107,8 @@ func TestRebuildReplaceMakesTheCatalogAgain(t *testing.T) {
 }
 
 // TestRebuildReplaceKeepsIDs guards that a replace over a catalog that
-// holds the same subjects, sessions and scans keeps their integer ids, so a
-// table that names one by id (a send job's scans) still names the same one
+// holds the same patients, studies and series keeps their integer ids, so a
+// table that names one by id (a send job's series) still names the same one
 // after the activation.
 func TestRebuildReplaceKeepsIDs(t *testing.T) {
 	r := newRig(t, false)
@@ -121,8 +121,8 @@ func TestRebuildReplaceKeepsIDs(t *testing.T) {
 		}
 		defer func() { _ = db.Close() }()
 		var out string
-		if err := db.QueryRow(`SELECT group_concat(k, ' ') FROM (SELECT 'subject ' || id || ' ' || label AS k FROM subjects
-			UNION ALL SELECT 'session ' || id || ' ' || study_uid FROM sessions UNION ALL SELECT 'scan ' || id || ' ' || series_uid FROM scans
+		if err := db.QueryRow(`SELECT group_concat(k, ' ') FROM (SELECT 'patient ' || id || ' ' || label AS k FROM patients
+			UNION ALL SELECT 'study ' || id || ' ' || study_uid FROM studies UNION ALL SELECT 'series ' || id || ' ' || series_uid FROM series
 			ORDER BY 1)`).Scan(&out); err != nil {
 			t.Fatal(err)
 		}
@@ -138,22 +138,22 @@ func TestRebuildReplaceKeepsIDs(t *testing.T) {
 	}
 }
 
-// recordOf returns a correction record of kind delete at level of the scan
+// recordOf returns a correction record of kind delete at level of the series
 // at p, in state.
 func (r *rig) recordOf(id string, p label.Path, level string, state record.State, instances []string) record.Correction {
 	r.t.Helper()
-	se, err := r.p.CatalogSession(r.ctx, p.Subject, p.Session)
+	se, err := r.p.CatalogStudy(r.ctx, p.Patient, p.Study)
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	sc, err := r.p.CatalogScan(r.ctx, p)
+	sc, err := r.p.CatalogSeries(r.ctx, p)
 	if err != nil {
 		r.t.Fatal(err)
 	}
 	created := time.Now().UTC().Add(-time.Hour)
 	c := record.Correction{Format: record.Format, ID: id, Kind: record.KindDelete, Level: level, State: state,
 		ReasonSHA256: record.ReasonDigest("consent withdrawn"), Created: created, Instances: instances,
-		Scans: []record.Scan{{Subject: p.Subject, Session: p.Session, Scan: p.Scan, StudyUID: se.StudyUID, SeriesUID: sc.SeriesUID}}}
+		Series: []record.Series{{Patient: p.Patient, Study: p.Study, Series: p.Series, StudyUID: se.StudyUID, SeriesUID: sc.SeriesUID}}}
 	if state != record.StatePrepared && state != record.StateAbandoned {
 		c.CommittedAt, c.PurgeAfter = created.Add(time.Minute), created.Add(time.Hour)
 	}
@@ -184,22 +184,22 @@ func (r *rig) putRaw(c record.Correction, b []byte) {
 }
 
 // TestRebuildHidesWhatACorrectionDeleted guards the correction records:
-// read before any scan, a delete still prepared hides its scan
+// read before any series, a delete still prepared hides its series
 // (fail-closed) and is tallied unresolved, an instance delete hides its
-// instance and keeps the scan's others, and a delete undone hides nothing.
+// instance and keeps the series' others, and a delete undone hides nothing.
 func TestRebuildHidesWhatACorrectionDeleted(t *testing.T) {
 	drivers(t, func(t *testing.T, postgres bool) {
 		r := newRig(t, postgres)
 		r.archive(studyFiles...)
-		paths := r.scanPaths()
+		paths := r.seriesPaths()
 		if len(paths) < 3 {
-			t.Fatalf("the corpus made %d scans, want at least 3", len(paths))
+			t.Fatalf("the corpus made %d series, want at least 3", len(paths))
 		}
-		whole, err := r.p.CatalogScan(r.ctx, paths[0])
+		whole, err := r.p.CatalogSeries(r.ctx, paths[0])
 		if err != nil {
 			t.Fatal(err)
 		}
-		var part []tenant.ScanInstance
+		var part []tenant.SeriesInstance
 		for _, p := range paths[1:] {
 			ins, _, err := r.p.ListHeldInstances(r.ctx, p, pageOf(1000))
 			if err != nil {
@@ -213,17 +213,17 @@ func TestRebuildHidesWhatACorrectionDeleted(t *testing.T) {
 			}
 		}
 		if part == nil {
-			t.Fatal("no scan of the corpus has two instances")
+			t.Fatal("no series of the corpus has two instances")
 		}
-		r.putRecord(r.recordOf("01j00000000000000000000001", paths[0], record.LevelScan, record.StatePrepared, nil))
-		r.putRecord(r.recordOf("01j00000000000000000000003", paths[len(paths)-1], record.LevelScan, record.StateUndone, nil))
+		r.putRecord(r.recordOf("01j00000000000000000000001", paths[0], record.LevelSeries, record.StatePrepared, nil))
+		r.putRecord(r.recordOf("01j00000000000000000000003", paths[len(paths)-1], record.LevelSeries, record.StateUndone, nil))
 		var writes atomic.Int64
 		j, tallies := r.run(r.config(&writes), tenant.RebuildCompare)
 		if tallies[tenant.TallyLeftOutDeleted] != 2 || tallies[tenant.TallyUnresolvedCorrection] != 2 {
-			t.Errorf("the tallies are %v, want two scans left out by deletes and two deletes unresolved", tallies)
+			t.Errorf("the tallies are %v, want two series left out by deletes and two deletes unresolved", tallies)
 		}
-		if got := tallies[tenant.DifferTally("scans", "removed")]; got != 1 {
-			t.Errorf("the compare found %d scans removed, want the one the prepared delete hides (tallies %v)", got, tallies)
+		if got := tallies[tenant.DifferTally("series", "removed")]; got != 1 {
+			t.Errorf("the compare found %d series removed, want the one the prepared delete hides (tallies %v)", got, tallies)
 		}
 		if got, want := tallies[tenant.DifferTally("instances", "removed")], whole.Instances+1; got != want {
 			t.Errorf("the compare found %d instances removed, want %d", got, want)
@@ -278,22 +278,22 @@ func (r *rig) forgedRecords(t *testing.T, c record.Correction) map[string][]byte
 
 // TestRebuildHidesNothingForAnUnauthenticatedRecord guards that a record on
 // a storage whose MAC is missing or does not verify for the tenant, here a
-// committed delete of each scan written five ways by someone without the
-// key file, hides nothing: no scan is left out, the compare finds the
+// committed delete of each series written five ways by someone without the
+// key file, hides nothing: no series is left out, the compare finds the
 // catalog whole, nothing is counted unresolved, and each record is tallied
 // unauthenticated.
 func TestRebuildHidesNothingForAnUnauthenticatedRecord(t *testing.T) {
 	drivers(t, func(t *testing.T, postgres bool) {
 		r := newRig(t, postgres)
 		r.archive(studyFiles...)
-		paths := r.scanPaths()
-		probe := r.recordOf("01j00000000000000000000010", paths[0], record.LevelScan, record.StateCommitted, nil)
+		paths := r.seriesPaths()
+		probe := r.recordOf("01j00000000000000000000010", paths[0], record.LevelSeries, record.StateCommitted, nil)
 		names := slices.Sorted(maps.Keys(r.forgedRecords(t, probe)))
 		n := 0
-		// Each way of forging on its own record, the scans taken in turn so
-		// every scan is named by at least one.
+		// Each way of forging on its own record, the series taken in turn so
+		// every series is named by at least one.
 		for k := 0; k < max(len(names), len(paths)); k++ {
-			c := r.recordOf(fmt.Sprintf("01j000000000000000000000%02d", k+10), paths[k%len(paths)], record.LevelScan, record.StateCommitted, nil)
+			c := r.recordOf(fmt.Sprintf("01j000000000000000000000%02d", k+10), paths[k%len(paths)], record.LevelSeries, record.StateCommitted, nil)
 			r.putRaw(c, r.forgedRecords(t, c)[names[k%len(names)]])
 			n++
 		}
@@ -331,14 +331,14 @@ func TestRebuildNeedsRecordKeys(t *testing.T) {
 	}
 }
 
-// TestRebuildLeavesOutAnUnknownProfile guards that a scan whose metadata
+// TestRebuildLeavesOutAnUnknownProfile guards that a series whose metadata
 // names a profile version the tenant does not have is left out and
-// tallied, never cataloged as archived as received; the other scans are
+// tallied, never cataloged as archived as received; the other series are
 // cataloged.
 func TestRebuildLeavesOutAnUnknownProfile(t *testing.T) {
 	r := newRig(t, false)
 	r.archive(studyFiles...)
-	p := r.scanPaths()[0]
+	p := r.seriesPaths()[0]
 	key, err := layout.MetadataKey(p)
 	if err != nil {
 		t.Fatal(err)
@@ -357,7 +357,7 @@ func TestRebuildLeavesOutAnUnknownProfile(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	if _, err := sidecar.Upgrade(&out, rc, *head.Scan(), func(in sidecar.Instance) (sidecar.Instance, error) {
+	if _, err := sidecar.Upgrade(&out, rc, *head.Series(), func(in sidecar.Instance) (sidecar.Instance, error) {
 		in.Profile, in.ProfileSHA256 = "gone@1", ""
 		return in, nil
 	}); err != nil {
@@ -367,15 +367,15 @@ func TestRebuildLeavesOutAnUnknownProfile(t *testing.T) {
 	if _, err := r.storage.Put(r.ctx, key, &out); err != nil {
 		t.Fatal(err)
 	}
-	sc, err := r.p.CatalogScan(r.ctx, p)
+	sc, err := r.p.CatalogSeries(r.ctx, p)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var writes atomic.Int64
 	j, tallies := r.run(r.config(&writes), tenant.RebuildCompare)
-	if tallies[tenant.TallyLeftOutProfileUnknown] != 1 || tallies[tenant.DifferTally("scans", "removed")] != 1 ||
+	if tallies[tenant.TallyLeftOutProfileUnknown] != 1 || tallies[tenant.DifferTally("series", "removed")] != 1 ||
 		tallies[tenant.DifferTally("instances", "removed")] != sc.Instances {
-		t.Errorf("the tallies are %v, want the scan of the unknown profile left out", tallies)
+		t.Errorf("the tallies are %v, want the series of the unknown profile left out", tallies)
 	}
 	if j.Counts.InstancesRefused != sc.Instances || j.Counts.InstancesSent == 0 {
 		t.Errorf("the job counts %+v", j.Counts)
@@ -383,7 +383,7 @@ func TestRebuildLeavesOutAnUnknownProfile(t *testing.T) {
 }
 
 // TestRebuildResumesAfterAStop guards that a build stopped between two
-// scans goes on, in another process's supervisor, from the last scan
+// series goes on, in another process's supervisor, from the last series
 // written to the shadow rather than from the first, and ends equal.
 func TestRebuildResumesAfterAStop(t *testing.T) {
 	r := newRig(t, false)
@@ -392,7 +392,7 @@ func TestRebuildResumesAfterAStop(t *testing.T) {
 	var writes atomic.Int64
 	var first []string
 	hold, held := make(chan struct{}), make(chan struct{})
-	cfg := withAfterScan(r.config(&writes), func(key string) {
+	cfg := withAfterSeries(r.config(&writes), func(key string) {
 		first = append(first, key)
 		if len(first) == 2 {
 			close(held)
@@ -402,7 +402,7 @@ func TestRebuildResumesAfterAStop(t *testing.T) {
 	s := r.start(cfg)
 	<-held
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
-	_ = s.Stop(ctx) // Cut short: the unit is held between two scans.
+	_ = s.Stop(ctx) // Cut short: the unit is held between two series.
 	cancel()
 	close(hold)
 	stopped, err := r.p.Job(r.ctx, j.ID)
@@ -413,7 +413,7 @@ func TestRebuildResumesAfterAStop(t *testing.T) {
 		t.Fatalf("the job ended though its unit was stopped: %+v", stopped)
 	}
 	var second []string
-	s2 := r.start(withAfterScan(r.config(&writes), func(key string) { second = append(second, key) }))
+	s2 := r.start(withAfterSeries(r.config(&writes), func(key string) { second = append(second, key) }))
 	end := r.waitEnded(s2, j.ID)
 	if end.State != tenant.JobDone || len(r.tallies(j.ID)) != 0 {
 		t.Errorf("the resumed compare ended %+v with %v", end, r.tallies(j.ID))
@@ -421,12 +421,12 @@ func TestRebuildResumesAfterAStop(t *testing.T) {
 	for _, k := range second {
 		for _, f := range first {
 			if k == f {
-				t.Errorf("the resumed build wrote the scan %q again", k)
+				t.Errorf("the resumed build wrote the series %q again", k)
 			}
 		}
 	}
-	if len(second) == 0 || len(first)+len(second) != len(r.scanPaths()) {
-		t.Errorf("the two runs wrote %d and %d scans of %d", len(first), len(second), len(r.scanPaths()))
+	if len(second) == 0 || len(first)+len(second) != len(r.seriesPaths()) {
+		t.Errorf("the two runs wrote %d and %d series of %d", len(first), len(second), len(r.seriesPaths()))
 	}
 }
 
@@ -435,26 +435,26 @@ func TestRebuildResumesAfterAStop(t *testing.T) {
 // new tree, which its copy may hold in part, is hidden; and a delete undone
 // or abandoned hides nothing.
 func TestHidesOfARelabel(t *testing.T) {
-	old := label.Path{Subject: "sub-01", Session: "ses-1", Scan: "t1"}
-	moved := label.Path{Subject: "sub-02", Session: "ses-1", Scan: "t1"}
-	rec := record.Correction{Kind: record.KindRelabel, Relabel: &record.Relabel{Level: record.LevelSubject, From: "sub-01", To: "sub-02"},
-		Scans: []record.Scan{{Subject: "sub-01", Session: "ses-1", Scan: "t1", StudyUID: "1.2.3", SeriesUID: "1.2.3.4"}}}
+	old := label.Path{Patient: "pat-01", Study: "stu-1", Series: "t1"}
+	moved := label.Path{Patient: "pat-02", Study: "stu-1", Series: "t1"}
+	rec := record.Correction{Kind: record.KindRelabel, Relabel: &record.Relabel{Level: record.LevelPatient, From: "pat-01", To: "pat-02"},
+		Series: []record.Series{{Patient: "pat-01", Study: "stu-1", Series: "t1", StudyUID: "1.2.3", SeriesUID: "1.2.3.4"}}}
 	for _, c := range []struct {
 		state  record.State
 		hidden label.Path
 	}{{record.StateCommitted, old}, {record.StatePurged, old}, {record.StatePrepared, moved}, {record.StateAbandoned, moved}} {
-		h := &hides{scans: map[string]bool{}, instances: map[string]map[string]bool{}}
+		h := &hides{seriesList: map[string]bool{}, instances: map[string]map[string]bool{}}
 		rec.State = c.state
 		h.add(rec)
-		if len(h.scans) != 1 || !h.scans[hideKey(c.hidden, "1.2.3.4")] || h.unresolved != 0 {
-			t.Errorf("a relabel %s hides %v, want %v", c.state, h.scans, c.hidden)
+		if len(h.seriesList) != 1 || !h.seriesList[hideKey(c.hidden, "1.2.3.4")] || h.unresolved != 0 {
+			t.Errorf("a relabel %s hides %v, want %v", c.state, h.seriesList, c.hidden)
 		}
 	}
 	for _, s := range []record.State{record.StateUndone, record.StateAbandoned} {
-		h := &hides{scans: map[string]bool{}, instances: map[string]map[string]bool{}}
-		h.add(record.Correction{Kind: record.KindDelete, Level: record.LevelScan, State: s, Scans: rec.Scans})
-		if len(h.scans) != 0 || h.unresolved != 0 {
-			t.Errorf("a delete %s hides %v", s, h.scans)
+		h := &hides{seriesList: map[string]bool{}, instances: map[string]map[string]bool{}}
+		h.add(record.Correction{Kind: record.KindDelete, Level: record.LevelSeries, State: s, Series: rec.Series})
+		if len(h.seriesList) != 0 || h.unresolved != 0 {
+			t.Errorf("a delete %s hides %v", s, h.seriesList)
 		}
 	}
 }
@@ -475,8 +475,8 @@ func TestUnreadableRecordStopsTheBuild(t *testing.T) {
 	}
 	j := r.createRebuild(tenant.RebuildCompare)
 	var writes atomic.Int64
-	var scans atomic.Int64
-	s := r.start(withAfterScan(r.config(&writes), func(string) { scans.Add(1) }))
+	var seriesList atomic.Int64
+	s := r.start(withAfterSeries(r.config(&writes), func(string) { seriesList.Add(1) }))
 	deadline := time.Now().Add(30 * time.Second)
 	for {
 		w, err := r.p.Work(r.ctx, tenantUnit(j.ID))
@@ -489,8 +489,8 @@ func TestUnreadableRecordStopsTheBuild(t *testing.T) {
 		s.Poke("lab")
 		time.Sleep(20 * time.Millisecond)
 	}
-	if scans.Load() != 0 {
-		t.Errorf("%d scans were written though a correction record could not be read", scans.Load())
+	if seriesList.Load() != 0 {
+		t.Errorf("%d series were written though a correction record could not be read", seriesList.Load())
 	}
 	if got, err := r.p.Job(r.ctx, j.ID); err != nil || got.State.Ended() {
 		t.Errorf("the job after the failed attempt: %+v %v", got, err)

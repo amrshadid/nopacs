@@ -12,7 +12,7 @@ import (
 // testStudy is a study of two series, one of them without a number or a
 // modality and with no instance listed.
 func testStudy() Study {
-	return Study{Tenant: "lab", SubjectLabel: "sub-01", SessionLabel: "ses-01", UID: "2.25.1", StudyDate: "20240102",
+	return Study{Tenant: "lab", PatientLabel: "pat-01", StudyLabel: "stu-01", UID: "2.25.1", StudyDate: "20240102",
 		Series: []Series{
 			{UID: "2.25.1.1", Number: 3, HasNumber: true, Modality: "MR", Description: "t1 mprage", Instances: 2, Listed: []Instance{
 				{UID: "2.25.1.1.1", SOPClass: "1.2.840.10008.5.1.4.1.1.4", Number: 1, HasNumber: true},
@@ -24,10 +24,10 @@ func testStudy() Study {
 
 // TestImagingStudyIsFHIR guards the resource's form, compared whole: the
 // Study Instance UID as the official identifier in urn:dicom:uid, the
-// session's label as a secondary one, status available, each modality
+// study's label as a secondary one, status available, each modality
 // once in DICOM's code system (OT for a series of none, since
-// series.modality is required), the subject as a logical reference to a
-// Patient by the subject's label, started as a FHIR date, the totals, each
+// series.modality is required), the patient as a logical reference to a
+// Patient by the patient's label, started as a FHIR date, the totals, each
 // series with what it has (a negative number left out), and each instance
 // with its SOP class as a URI (a number past unsignedInt left out).
 func TestImagingStudyIsFHIR(t *testing.T) {
@@ -37,10 +37,10 @@ func TestImagingStudyIsFHIR(t *testing.T) {
 	}
 	want := `{"resourceType":"ImagingStudy",` +
 		`"identifier":[{"use":"official","system":"urn:dicom:uid","value":"urn:oid:2.25.1"},` +
-		`{"use":"secondary","system":"urn:nopacs:lab:session","value":"sub-01/ses-01"}],` +
+		`{"use":"secondary","system":"urn:nopacs:lab:study","value":"pat-01/stu-01"}],` +
 		`"status":"available",` +
 		`"modality":[{"system":"http://dicom.nema.org/resources/ontology/DCM","code":"MR"},{"system":"http://dicom.nema.org/resources/ontology/DCM","code":"OT"}],` +
-		`"subject":{"type":"Patient","identifier":{"system":"urn:nopacs:lab:subject","value":"sub-01"}},` +
+		`"subject":{"type":"Patient","identifier":{"system":"urn:nopacs:lab:patient","value":"pat-01"}},` +
 		`"started":"2024-01-02","numberOfSeries":3,"numberOfInstances":8,` +
 		`"series":[{"uid":"2.25.1.1","number":3,"modality":{"system":"http://dicom.nema.org/resources/ontology/DCM","code":"MR"},` +
 		`"description":"t1 mprage","numberOfInstances":2,"instance":[` +
@@ -74,7 +74,7 @@ func TestImagingStudyWithoutInstancesOrDate(t *testing.T) {
 			t.Errorf("the totals are lost without instances: %s", b)
 		}
 	}
-	for _, bad := range []func(*Study){func(s *Study) { s.Tenant = "" }, func(s *Study) { s.SessionLabel = "" }} {
+	for _, bad := range []func(*Study){func(s *Study) { s.Tenant = "" }, func(s *Study) { s.StudyLabel = "" }} {
 		s := testStudy()
 		bad(&s)
 		if _, err := ImagingStudy(s, true); !errors.Is(err, errNoStudy) {
@@ -100,36 +100,36 @@ func TestBodyLeavesInstancesOutPastTheBound(t *testing.T) {
 	}
 }
 
-// TestSessionOf guards the events a study is written for: a settled
-// reception's and a completed MPPS's session, never one without labels or
+// TestStudyOf guards the events a study is written for: a settled
+// reception's and a completed MPPS's study, never one without labels or
 // another event.
-func TestSessionOf(t *testing.T) {
+func TestStudyOf(t *testing.T) {
 	cases := []struct {
 		ev   tenant.Event
 		ok   bool
 		want string
 	}{
-		{tenant.Event{Payload: &tenant.SessionSettled{SubjectLabel: "a", SessionLabel: "b"}}, true, "a/b"},
-		{tenant.Event{Payload: &tenant.SessionCompleted{SubjectLabel: "c", SessionLabel: "d"}}, true, "c/d"},
-		{tenant.Event{Payload: &tenant.SessionCompleted{}}, false, "/"},
+		{tenant.Event{Payload: &tenant.StudySettled{PatientLabel: "a", StudyLabel: "b"}}, true, "a/b"},
+		{tenant.Event{Payload: &tenant.StudyCompleted{PatientLabel: "c", StudyLabel: "d"}}, true, "c/d"},
+		{tenant.Event{Payload: &tenant.StudyCompleted{}}, false, "/"},
 		{tenant.Event{Payload: &tenant.StorageSpaceChanged{}}, false, "/"},
 	}
 	for i, c := range cases {
-		s, ss, ok := SessionOf(c.ev)
+		s, ss, ok := StudyOf(c.ev)
 		if ok != c.ok || (ok && s+"/"+ss != c.want) {
 			t.Errorf("case %d: %q %q %v", i, s, ss, ok)
 		}
 	}
-	if StudyCondition("1.2.3") != "urn:dicom:uid|urn:oid:1.2.3" {
-		t.Error(StudyCondition("1.2.3"))
+	if StudyUIDCondition("1.2.3") != "urn:dicom:uid|urn:oid:1.2.3" {
+		t.Error(StudyUIDCondition("1.2.3"))
 	}
 }
 
 // TestStudyWithoutItsUID guards a study whose Study Instance UID was left
-// out (a session archived as received): no DICOM identifier, the session's
-// label as its only one and the only condition of an update, and the scans
+// out (a study archived as received): no DICOM identifier, the study's
+// label as its only one and the only condition of an update, and the series
 // left out counted in the totals; with its UID, the conditions are the UID
-// and the tenant's session label, so one tenant's update never takes
+// and the tenant's study label, so one tenant's update never takes
 // another tenant's resource of the same UID.
 func TestStudyWithoutItsUID(t *testing.T) {
 	s := testStudy()
@@ -141,10 +141,10 @@ func TestStudyWithoutItsUID(t *testing.T) {
 	if strings.Contains(string(b), "urn:dicom:uid") || !strings.Contains(string(b), `"numberOfSeries":5,"numberOfInstances":48`) {
 		t.Errorf("resource %s", b)
 	}
-	if got := Conditions(s); len(got) != 1 || got[0] != "urn:nopacs:lab:session|sub-01/ses-01" {
+	if got := Conditions(s); len(got) != 1 || got[0] != "urn:nopacs:lab:study|pat-01/stu-01" {
 		t.Errorf("conditions without a UID: %v", got)
 	}
-	if got := Conditions(testStudy()); len(got) != 2 || got[0] != "urn:dicom:uid|urn:oid:2.25.1" || got[1] != "urn:nopacs:lab:session|sub-01/ses-01" {
+	if got := Conditions(testStudy()); len(got) != 2 || got[0] != "urn:dicom:uid|urn:oid:2.25.1" || got[1] != "urn:nopacs:lab:study|pat-01/stu-01" {
 		t.Errorf("conditions: %v", got)
 	}
 }

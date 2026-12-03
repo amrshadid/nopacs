@@ -199,7 +199,7 @@ func JoinKeys(uidKey []byte, studyUID string) (remapped, asReceived string) {
 }
 
 // JoinKey returns the join key of an archived Study Instance UID: what a
-// session's study, or an MPPS's, finds its step by. The prefix keeps it
+// study's Study Instance UID, or an MPPS's, finds its step by. The prefix keeps it
 // apart from a UID remapped under the same key.
 func JoinKey(uidKey []byte, archivedStudyUID string) string {
 	m := hmac.New(sha256.New, uidKey)

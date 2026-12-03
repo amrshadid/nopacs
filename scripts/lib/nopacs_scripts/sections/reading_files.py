@@ -47,7 +47,7 @@ def curl_range(state, hdr, url, spec, work_dir):
 class Slow:
     """A TCP relay to the server that passes the server's bytes at a
     steady rate, so that a client downloading through it can be stopped
-    while it is in the middle of a subject, at a moment the proof sees
+    while it is in the middle of a patient, at a moment the proof sees
     rather than guesses. TLS passes through it untouched."""
 
     def __init__(self, port, rate):
@@ -102,14 +102,14 @@ class Slow:
                 pass
 
 
-def check_tree(state, tenant, to, subject):
-    """What "nopacs download" left in to for a subject, against the storage's
+def check_tree(state, tenant, to, patient):
+    """What "nopacs download" left in to for a patient, against the storage's
     manifests: (files whole, files expected, .part files, problems), each
     file's SHA-256 by the system's sha256sum."""
     want = {}
     for path, (_, e) in rk.archived(state, tenant, "main").items():
         parts = e["key"].split("/")
-        if parts[1] == subject:
+        if parts[1] == patient:
             want[os.path.join(to, *parts[1:])] = e
     # A .part is a file still arriving; beside it, <name>.part.sha256 is
     # the checksum of the file it is the start of. Both are the command's
@@ -120,31 +120,31 @@ def check_tree(state, tenant, to, subject):
             (parts if n.endswith((".part", ".part.sha256")) else found).append(os.path.join(d, n))
     sums = rk.sha256_tool(found)
     whole = [p for p in found if p in want and sums.get(p) == want[p]["sha256"]]
-    problems = ["%s: not a file of the subject" % os.path.relpath(p, to) for p in found if p not in want]
+    problems = ["%s: not a file of the patient" % os.path.relpath(p, to) for p in found if p not in want]
     problems += ["%s: SHA-256 %s, the manifest has %s" % (os.path.relpath(p, to), sums.get(p), want[p]["sha256"])
                  for p in found if p in want and p not in whole]
     return len(whole), len(want), parts, problems
 
 
 def download_resumed(work, state, t):
-    """16.3: "nopacs download" of the subject that holds the largest file,
+    """16.3: "nopacs download" of the patient that holds the largest file,
     through a relay that passes 1 MiB a second, killed with signal 9 once
     that file's .part holds some of its bytes, then run again."""
     name = t["name"]
-    by_subject, largest = {}, None
+    by_patient, largest = {}, None
     for _, (_, e) in rk.archived(state, name, "main").items():
-        by_subject.setdefault(e["key"].split("/")[1], []).append(e)
+        by_patient.setdefault(e["key"].split("/")[1], []).append(e)
         if largest is None or e["length"] > largest["length"]:
             largest = e
-    subject = largest["key"].split("/")[1]
-    total = sum(e["length"] for e in by_subject[subject])
+    patient = largest["key"].split("/")[1]
+    total = sum(e["length"] for e in by_patient[patient])
     to = os.path.join(state.dir, "download-" + name)
     keyfile = os.path.join(state.dir, "keys", "reader")
     relay = Slow(state["port"], 1 << 20)
 
     def command(port):
         return [state["bin"], "--server", "https://127.0.0.1:%d" % port, "--key-file", keyfile, "--ca-file", state["ca"],
-                "download", name, subject, "--to", to, "--quiet"]
+                "download", name, patient, "--to", to, "--quiet"]
 
     large_part = os.path.join(to, *largest["key"].split("/")[1:]) + ".part"
 
@@ -162,21 +162,21 @@ def download_resumed(work, state, t):
     first.wait()
     passed = relay.passed
     relay.close()
-    before, n, parts, _ = check_tree(state, name, to, subject)
+    before, n, parts, _ = check_tree(state, name, to, patient)
     held_part = part_bytes()
     held_whole = sum(os.path.getsize(os.path.join(d, f)) for d, _, fs in os.walk(to) for f in fs if f.endswith(".dcm"))
     # Run again through a relay without a limit, which counts what the
-    # second run fetches: what was missing, not the whole subject again.
+    # second run fetches: what was missing, not the whole patient again.
     relay = Slow(state["port"], 1 << 40)
     second = subprocess.run(command(relay.addr), capture_output=True, text=True, timeout=300, env=env)
     fetched = relay.passed
     relay.close()
     missing = total - held_whole - held_part
-    after, n, left, problems = check_tree(state, name, to, subject)
+    after, n, left, problems = check_tree(state, name, to, patient)
     ok = (interrupted and 0 < held_part < largest["length"] and second.returncode == 0 and after == n and not left and not problems
           and fetched < missing + (64 << 10))
     work.result("16.3 nopacs download of %s, killed midway and run again, leaves every file whole" % name, ok,
-                "a subject of %d files, %d bytes, the largest file %d bytes, through a relay passing 1 MiB/s; killed by signal 9 "
+                "a patient of %d files, %d bytes, the largest file %d bytes, through a relay passing 1 MiB/s; killed by signal 9 "
                 "after %d bytes from the server: %d whole, %d .part and record files, the largest file's .part holding %d bytes; "
                 "run again: exit %d, %d bytes from the server "
                 "for the %d missing ('%s'), %d of %d whole by sha256sum against the manifests, %d .part or record files left" % (
@@ -245,28 +245,28 @@ def cmd_client(work, args):
             held = dict(rk.archived(state, name, "main"), **rk.archived(state, name, "web"))
             files = {uid: pydicom.dcmread(p, stop_before_pixels=True) for uid, (p, _) in held.items()}
 
-            # A search: the sessions of one modality, and the scans of each.
+            # A search: the studies of one modality, and the series of each.
             want = {}
             for ds in files.values():
                 if str(ds.get("Modality", "")) == "CT":
                     want.setdefault(str(ds.StudyInstanceUID), set()).add(str(ds.SeriesInstanceUID))
             got, problems = {}, []
-            req = catalog_pb2.ListSessionsRequest(tenant=name, modality="CT", page_size=1)
-            for se in client.pages(client.catalog.ListSessions, req, "sessions"):
-                scans = client.pages(client.catalog.ListScans, catalog_pb2.ListScansRequest(
-                    tenant=name, subject_label=se.subject_label, session_label=se.label, page_size=1), "scans")
-                got[se.study_instance_uid] = {s.series_instance_uid for s in scans}
-            work.result("18.1 the Python client searches %s: the CT sessions and their scans are pydicom's" % name,
-                        got == want and bool(want), "ListSessions modality CT and ListScans of each, a page of one at a time: "
+            req = catalog_pb2.ListStudiesRequest(tenant=name, modality="CT", page_size=1)
+            for se in client.pages(client.catalog.ListStudies, req, "studies"):
+                series = client.pages(client.catalog.ListSeries, catalog_pb2.ListSeriesRequest(
+                    tenant=name, patient_label=se.patient_label, study_label=se.label, page_size=1), "series")
+                got[se.study_instance_uid] = {s.series_instance_uid for s in series}
+            work.result("18.1 the Python client searches %s: the CT studies and their series are pydicom's" % name,
+                        got == want and bool(want), "ListStudies modality CT and ListSeries of each, a page of one at a time: "
                         "%d studies, %d series; pydicom reads %d and %d" % (
                             len(got), sum(map(len, got.values())), len(want), sum(map(len, want.values()))), [repr(got), repr(want)])
 
-            # A metadata read: every scan's headers, checked as section 15.
+            # A metadata read: every series' headers, checked as section 15.
             entries = []
-            for sc in client.pages(client.catalog.ListScans, catalog_pb2.ListScansRequest(tenant=name), "scans"):
-                req = metadata_pb2.GetScanMetadataRequest(tenant=name, subject_label=sc.subject_label, session_label=sc.session_label,
-                                                          scan_label=sc.label)
-                for i in client.pages(client.metadata.GetScanMetadata, req, "instances"):
+            for sc in client.pages(client.catalog.ListSeries, catalog_pb2.ListSeriesRequest(tenant=name), "series"):
+                req = metadata_pb2.GetSeriesMetadataRequest(tenant=name, patient_label=sc.patient_label, study_label=sc.study_label,
+                                                          series_label=sc.label)
+                for i in client.pages(client.metadata.GetSeriesMetadata, req, "instances"):
                     if i.sop_instance_uid in held:
                         entries.append({"file": held[i.sop_instance_uid][0], "id": i.sop_instance_uid, "json": i.dicom_json,
                                         "omitted": i.bulk_data_omitted})
@@ -275,12 +275,12 @@ def cmd_client(work, args):
                 json.dump(entries, f)
             rc, out, full = rk.run_check(work, sys.executable, "metadata-pydicom.py", [path])
             work.result("18.2 the Python client reads %s's metadata, equal to pydicom's" % name, rc == 0 and len(entries) == len(held),
-                        "GetScanMetadata of every scan: %d of %d instances; metadata-pydicom.py: %s" % (len(entries), len(held), rk.last_line(out)),
+                        "GetSeriesMetadata of every series: %d of %d instances; metadata-pydicom.py: %s" % (len(entries), len(held), rk.last_line(out)),
                         full.splitlines()[-20:])
 
-            # A download: every subject's files through DataService.ReadFiles.
+            # A download: every patient's files through DataService.ReadFiles.
             problems, n, nbytes = [], 0, 0
-            for su in client.pages(client.catalog.ListSubjects, catalog_pb2.ListSubjectsRequest(tenant=name), "subjects"):
+            for su in client.pages(client.catalog.ListPatients, catalog_pb2.ListPatientsRequest(tenant=name), "patients"):
                 current, buf = None, bytearray()
 
                 def finish():
@@ -294,7 +294,7 @@ def cmd_client(work, args):
                         problems.append("%s: %d bytes, SHA-256 %s; announced %s, manifest %s" % (
                             current.sop_instance_uid, len(buf), digest, current.sha256, entry["sha256"]))
 
-                for msg in client.data.ReadFiles(data_pb2.ReadFilesRequest(tenant=name, subject_label=su.label)):
+                for msg in client.data.ReadFiles(data_pb2.ReadFilesRequest(tenant=name, patient_label=su.label)):
                     part = msg.WhichOneof("part")
                     if part == "file":
                         finish()
@@ -307,6 +307,6 @@ def cmd_client(work, args):
                         nbytes += len(msg.chunk.data)
                 finish()
             work.result("18.3 the Python client downloads every file of %s whole" % name, not problems and n == len(held),
-                        "ReadFiles of each subject: %d of %d files, %d bytes, each equal to the archived file and to the SHA-256 "
+                        "ReadFiles of each patient: %d of %d files, %d bytes, each equal to the archived file and to the SHA-256 "
                         "announced and in the manifest (hashlib)" % (n, len(held), nbytes), problems)
     return 0

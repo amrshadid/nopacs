@@ -197,16 +197,16 @@ func TestMCPChangesActExactlyAsShown(t *testing.T) {
 	if res := r.run("retention", "rule", "add", "lab1", "seven", "--keep-at-least", "7y"); res.code != 0 {
 		t.Fatalf("rule add: %s", res.stderr)
 	}
-	r.fake.AddDueSession("lab1", &v1.DueSession{SubjectLabel: "sub-01", SessionLabel: "ses-01", Rule: "seven", Instances: 3})
+	r.fake.AddDueStudy("lab1", &v1.DueStudy{PatientLabel: "pat-01", StudyLabel: "stu-01", Rule: "seven", Instances: 3})
 	m := startMCP(t, r.env)
 
-	del := `{"action":"correction delete","args":["lab1","sub-01"],"flags":{"reason":"consent withdrawn"}}`
+	del := `{"action":"correction delete","args":["lab1","pat-01"],"flags":{"reason":"consent withdrawn"}}`
 	p := m.toolDoc("manage_corrections", del)
 	line, _ := p["commandLine"].(string)
 	// The fake's token is the target written out; the command line run
 	// carries the one the preview answered, and no --yes, under which the
 	// command would preview again on its own.
-	if line != "nopacs correction delete '--reason=consent withdrawn' --confirm=fake.sub-01/// -- lab1 sub-01" || p["serverPreview"] == nil {
+	if line != "nopacs correction delete '--reason=consent withdrawn' --confirm=fake.pat-01/// -- lab1 pat-01" || p["serverPreview"] == nil {
 		t.Errorf("delete preview: %v", p)
 	}
 	if done := m.toolDoc("manage_corrections", withToken(del, p["confirmToken"].(string))); done["done"] != true || done["commandLine"] != line {
@@ -214,7 +214,7 @@ func TestMCPChangesActExactlyAsShown(t *testing.T) {
 	}
 	// The token passed is the one sent: a stale one is the server's
 	// refusal, never a fresh preview acted on.
-	if res := r.run("correction", "delete", "lab1", "sub-01", "--reason", "r", "--confirm", "stale"); res.code != 5 || !strings.Contains(res.stderr, "does not match") {
+	if res := r.run("correction", "delete", "lab1", "pat-01", "--reason", "r", "--confirm", "stale"); res.code != 5 || !strings.Contains(res.stderr, "does not match") {
 		t.Errorf("a stale token: exit %d, %s", res.code, res.stderr)
 	}
 

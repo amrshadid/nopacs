@@ -32,7 +32,7 @@ const rebuildStateTable = `CREATE TABLE %srebuild_state (
 	partial_key    text        COLLATE "C" NOT NULL,
 	partial_uid    text        COLLATE "C" NOT NULL,
 	complete       boolean     NOT NULL,
-	scans          bigint      NOT NULL,
+	series         bigint      NOT NULL,
 	left_out       bigint      NOT NULL,
 	left_out_bytes bigint      NOT NULL,
 	instances      bigint      NOT NULL,
@@ -46,9 +46,9 @@ var shadowOwnTables = []string{
 		tally text   COLLATE "C" NOT NULL PRIMARY KEY,
 		count bigint NOT NULL
 	)`,
-	`INSERT INTO %scatalog_totals (only_row, subjects, sessions, scans, instances) VALUES (true, 0, 0, 0, 0)`,
-	// What the search table holds of each scan the build found, as JSON, by
-	// the scan's series: the activation writes it under the scan's id in
+	`INSERT INTO %scatalog_totals (only_row, patients, studies, series, instances) VALUES (true, 0, 0, 0, 0)`,
+	// What the search table holds of each series the build found, as JSON, by
+	// the series' Series Instance UID: the activation writes it under the series' id in
 	// the catalog in use.
 	`CREATE TABLE %ssearch_shadow (
 		series_uid text COLLATE "C" NOT NULL PRIMARY KEY,
@@ -110,7 +110,7 @@ func (h shadowHost) Claim(ctx context.Context, tx sqlkit.SendingTx, scratch, job
 	if _, err := tx.Exec(ctx, strings.Replace(rebuildStateTable, "%s", p, 1)); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO `+p+`rebuild_state (job_id, made, storage, after_key, partial_key, partial_uid, complete, scans,
+	if _, err := tx.Exec(ctx, `INSERT INTO `+p+`rebuild_state (job_id, made, storage, after_key, partial_key, partial_uid, complete, series,
 		left_out, left_out_bytes, instances, bytes) VALUES (?, false, '', '', '', '', false, 0, 0, 0, 0, 0)`, job); err != nil {
 		return err
 	}
@@ -286,7 +286,7 @@ func (h shadowHost) Create(ctx context.Context, scratch, job string, fenced func
 			return err
 		}
 		_, err = tx.Exec(ctx, `UPDATE `+p+`rebuild_state SET made = true, storage = '', after_key = '', partial_key = '', partial_uid = '',
-			complete = false, scans = 0, left_out = 0, left_out_bytes = 0, instances = 0, bytes = 0`)
+			complete = false, series = 0, left_out = 0, left_out_bytes = 0, instances = 0, bytes = 0`)
 		return err
 	})
 }
@@ -323,9 +323,9 @@ func (t *Tenant) PrepareShadow(ctx context.Context, fence tenant.WorkFence) (ten
 	return t.rebuild().PrepareShadow(ctx, fence)
 }
 
-// RebuildScan implements tenant.Rebuilding.
-func (t *Tenant) RebuildScan(ctx context.Context, w tenant.RebuildScanWrite) (tenant.RebuildProgress, error) {
-	return t.rebuild().RebuildScan(ctx, w)
+// RebuildSeries implements tenant.Rebuilding.
+func (t *Tenant) RebuildSeries(ctx context.Context, w tenant.RebuildSeriesWrite) (tenant.RebuildProgress, error) {
+	return t.rebuild().RebuildSeries(ctx, w)
 }
 
 // FinishRebuildStorage implements tenant.Rebuilding.

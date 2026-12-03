@@ -10,7 +10,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// markedIn counts the instances of the scan the catalog answers marked.
+// markedIn counts the instances of the series the catalog answers marked.
 func (f *fixture) markedIn(p label.Path) int {
 	f.t.Helper()
 	n := 0
@@ -34,17 +34,17 @@ func (f *fixture) markedIn(p label.Path) int {
 
 // TestScrubClearsEveryMarkReadGoodAgain guards that a scrub clears the
 // mark of every instance it reads good again, however many findings its
-// scan holds: 1003 instances' objects deleted are found missing and
+// series holds: 1003 instances' objects deleted are found missing and
 // marked; put back as they were, a later scrub reads each good, clears
 // every finding and removes every mark, past the bound of one read of a
-// scan's findings.
+// series' findings.
 func TestScrubClearsEveryMarkReadGoodAgain(t *testing.T) {
 	if testing.Short() {
 		t.Skip("about 3000 commits, each synced to the disk: not a short test")
 	}
 	f := newFixture(t)
-	files := synthetic("2.25.7", tenant.MaxScanFindings+3)
-	p := f.archiveEntries("scan-a", "2.25.100", "2.25.101", files)
+	files := synthetic("2.25.7", tenant.MaxSeriesFindings+3)
+	p := f.archiveEntries("ser-a", "2.25.100", "2.25.101", files)
 	for _, e := range files {
 		if err := f.store.Delete(f.ctx, f.keys[e.uid]); err != nil {
 			t.Fatal(err)
@@ -78,15 +78,15 @@ func TestScrubClearsEveryMarkReadGoodAgain(t *testing.T) {
 }
 
 // TestScrubClearsAMarkReadGoodBeforeTheUnitResumes guards that an instance
-// read good again is unmarked by that read, not at the scan's end: the
+// read good again is unmarked by that read, not at the series' end: the
 // unit stops (its tenant let go) after reading the repaired instance and
-// before the scan's end, and the unit that resumes after its cursor never
+// before the series' end, and the unit that resumes after its cursor never
 // reads the instance again; it is unmarked all the same, its finding
 // cleared by the job.
 func TestScrubClearsAMarkReadGoodBeforeTheUnitResumes(t *testing.T) {
 	f := newFixture(t)
 	files := synthetic("2.25.8", 3)
-	p := f.archiveEntries("scan-a", "2.25.100", "2.25.101", files)
+	p := f.archiveEntries("ser-a", "2.25.100", "2.25.101", files)
 	repaired := files[0]
 	if err := f.store.Delete(f.ctx, f.keys[repaired.uid]); err != nil {
 		t.Fatal(err)

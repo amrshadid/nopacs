@@ -24,10 +24,10 @@ func TestTrialShowsRedactionsAndPatterns(t *testing.T) {
 	if r.GetVerdict() != v1.TrialVerdict_TRIAL_VERDICT_PASSED {
 		t.Fatalf("result %v", r)
 	}
-	series := elementAt(r, "0008103E")
-	if series.GetAction() != "redact" || series.GetRedactions() != 1 || series.GetBefore() != "SmartScore - Gated 0.5 sec" ||
-		series.GetAfter() != "Gated 0.5 sec" || series.GetPatternMatches() != 0 {
-		t.Errorf("the series description %v", series)
+	seriesUID := elementAt(r, "0008103E")
+	if seriesUID.GetAction() != "redact" || seriesUID.GetRedactions() != 1 || seriesUID.GetBefore() != "SmartScore - Gated 0.5 sec" ||
+		seriesUID.GetAfter() != "Gated 0.5 sec" || seriesUID.GetPatternMatches() != 0 {
+		t.Errorf("the series description %v", seriesUID)
 	}
 	model := elementAt(r, "00081090")
 	if model.GetAction() != "remove" || model.GetPatternMatches() != 1 || model.GetRuleName() != "model" || model.GetPresentAfter() || model.GetRedactions() != 0 {

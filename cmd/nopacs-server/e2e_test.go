@@ -292,15 +292,15 @@ func selfSigned(t testing.TB, dir string) (certPath, keyPath string) {
 }
 
 // listDoc parses a list's --json document, fails unless it carries
-// schemaVersion 1, and returns its items under field.
+// schemaVersion 2, and returns its items under field.
 func (s *session) listDoc(out, field string) []any {
 	s.t.Helper()
 	var doc map[string]any
 	if err := json.Unmarshal([]byte(out), &doc); err != nil {
 		s.t.Fatalf("not JSON: %v\n%s", err, out)
 	}
-	if doc["schemaVersion"] != float64(1) {
-		s.t.Errorf("no schemaVersion 1: %v", doc)
+	if doc["schemaVersion"] != float64(2) {
+		s.t.Errorf("no schemaVersion 2: %v", doc)
 	}
 	items, _ := doc[field].([]any)
 	return items

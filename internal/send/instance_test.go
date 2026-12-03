@@ -62,7 +62,7 @@ func withBadClass(t *testing.T, file []byte) []byte {
 // TestMetaTheReadCannotPlace guards an instance whose file meta information
 // is longer than the bytes read for it, or names a malformed SOP class: it
 // is refused alone, with the phrase that says why, never sent as a data set
-// whose start is wrong and never counted sent, and the scan's other
+// whose start is wrong and never counted sent, and the series' other
 // instances are sent; the job ends partial without a failed attempt.
 func TestMetaTheReadCannotPlace(t *testing.T) {
 	f := newFixture(t)
@@ -71,10 +71,10 @@ func TestMetaTheReadCannotPlace(t *testing.T) {
 	files := generated(t, 3, 256)
 	long := withMetaElement(t, files[0], 100<<10)
 	bad := withBadClass(t, files[1])
-	f.archive("ses-1", scanFiles{"mr", [][]byte{long, bad, files[2]}})
+	f.archive("stu-1", seriesFiles{"mr", [][]byte{long, bad, files[2]}})
 	f.addDIMSE("peer", addr)
 	rec := f.record()
-	job := f.createJob("peer", "ses-1")
+	job := f.createJob("peer", "stu-1")
 	s := f.start(f.config())
 	j := f.waitJob(s, job.ID, time.Minute, ended)
 	if j.State != tenant.JobPartial || j.Counts.InstancesSent != 1 || j.Counts.InstancesRefused != 2 {
@@ -127,9 +127,9 @@ func TestSOPClassIsTheDataSets(t *testing.T) {
 	addr := startPeer(t, peer)
 	files := generated(t, 2, 256)
 	odd := withDataSetClass(t, files[0], '2')
-	f.archive("ses-1", scanFiles{"mr", [][]byte{odd, files[1]}})
+	f.archive("stu-1", seriesFiles{"mr", [][]byte{odd, files[1]}})
 	f.addDIMSE("peer", addr)
-	job := f.createJob("peer", "ses-1")
+	job := f.createJob("peer", "stu-1")
 	s := f.start(f.config())
 	j := f.waitJob(s, job.ID, 30*time.Second, ended)
 	if j.State != tenant.JobPartial || j.Counts.InstancesSent != 1 || j.Counts.InstancesRefused != 1 {

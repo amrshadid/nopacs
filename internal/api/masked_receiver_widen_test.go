@@ -75,9 +75,9 @@ func TestMaskedKeyPutsNoValueIntoLabelsNorClearsTLS(t *testing.T) {
 		}
 	}
 	plainRule := func() *v1.Receiver {
-		return &v1.Receiver{Naming: &v1.NamingRule{Subject: "{PatientID}", Session: "{StudyDate}", Scan: "{#SeriesInstanceUID}"}}
+		return &v1.Receiver{Naming: &v1.NamingRule{Patient: "{PatientID}", Study: "{StudyDate}", Series: "{#SeriesInstanceUID}"}}
 	}
-	hashedRule := &v1.Receiver{Naming: &v1.NamingRule{Subject: "sub-{#PatientID}", Session: "ses-{#StudyInstanceUID}", Scan: "scan-{#SeriesInstanceUID}"}}
+	hashedRule := &v1.Receiver{Naming: &v1.NamingRule{Patient: "pat-{#PatientID}", Study: "stu-{#StudyInstanceUID}", Series: "ser-{#SeriesInstanceUID}"}}
 	dimse := func(d *v1.DimseReceiver) *v1.Receiver { return &v1.Receiver{Type: &v1.Receiver_Dimse{Dimse: d}} }
 	withTLS := dimseReceiver("secure", "main", 11122)
 	withTLS.Deidentification = &v1.Receiver_Profile{Profile: profileRef("alpha")}

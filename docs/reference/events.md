@@ -7,8 +7,8 @@ A tenant's events are its live feed: `nopacs watch <tenant>` and `MonitorService
 change it reports, and is kept for the tenant's `events.retention`. A client skips an event of a type it does
 not know and takes its cursor, so a type added in a later version breaks no client.
 
-An event that names a subject, a session or a scan carries their stable ids beside the labels (`subject_id`,
-`session_id`, `scan_id`; a move's `from_subject_id` and `to_subject_id`), read from the catalog when the event is
+An event that names a patient, a study or a series carries their stable ids beside the labels (`patient_id`,
+`study_id`, `series_id`; a move's `from_patient_id` and `to_patient_id`), read from the catalog when the event is
 written: a relabel and a move keep them, so a platform follows the data by them, and an id is empty only when
 the catalog held no row under the labels then (a reception not yet identified).
 
@@ -26,7 +26,7 @@ settings and webhooks, and a copy of every tenant's `CONFIG_CHANGED`. It is kept
 | `QUARANTINE_DECIDED` | 4 | A quarantined file was released or rejected. |
 | `RECEIVER_HEALTH` | 5 | A receiver went up or down, or down for another reason. |
 | `STORAGE_SPACE` | 6 | A storage became nearly full, or recovered. |
-| `FRAMES_ADDED` | 7 | The pass that gives frame tables to the metadata of scans archived before them rewrote a scan's metadata, or ended. |
+| `FRAMES_ADDED` | 7 | The pass that gives frame tables to the metadata of series archived before them rewrote a series' metadata, or ended. |
 | `JOB_STEP` | 8 | A job was made or reached a state. |
 | `JOB_PROGRESS` | 9 | A running job's counts, at most once every 10 seconds per job. |
 | `SENDER_HEALTH` | 10 | A sender went up or down, or down for another reason. |
@@ -40,9 +40,9 @@ settings and webhooks, and a copy of every tenant's `CONFIG_CHANGED`. It is kept
 | `QUARANTINE_AGING` | 18 | What the tenant holds in quarantine passed quarantine.warn-age or quarantine.warn-bytes, or is no longer past one of them. |
 | `SENDER_ALLOW_IDENTIFIED` | 19 | A sender's allow_identified was set or cleared (SenderService), or a sender was added with it set. |
 | `QUOTA` | 20 | What the tenant holds against its storage quota passed quota.warn or reached a bound, or fell back. |
-| `SESSION_MOVED` | 21 | A session was filed under another subject (CorrectionService.Move), or the move was undone. |
-| `SUBJECT_MERGED` | 22 | A subject was merged into another (CorrectionService.Merge), or the merge was undone. |
-| `SESSION_SETTLED` | 23 | A reception reached an end (done, quarantined or failed): what the arrival brought, once per arrival (SessionSettled). |
+| `STUDY_MOVED` | 21 | A study was filed under another patient (CorrectionService.Move), or the move was undone. |
+| `PATIENT_MERGED` | 22 | A patient was merged into another (CorrectionService.Merge), or the merge was undone. |
+| `STUDY_SETTLED` | 23 | A reception reached an end (done, quarantined or failed): what the arrival brought, once per arrival (StudySettled). |
 | `WEBHOOK_HEALTH` | 24 | A webhook's state changed (WebhookService): paused, expired or disabled by its delivery or by a person, or active again (WebhookHealthChanged). |
 | `QR_REFUSED` | 25 | A DIMSE receiver refused Query/Retrieve attempts of a caller: one its block does not list, one on plain TCP where the block requires TLS, or one past a per-caller bound (QrRefused). At most one a minute for a caller's refusals of one kind. |
 | `COMMITMENT_REQUESTED` | 26 | A DIMSE receiver took a storage commitment request (CommitmentRequested). |
@@ -56,8 +56,8 @@ settings and webhooks, and a copy of every tenant's `CONFIG_CHANGED`. It is kept
 | `MPPS_IN_PROGRESS` | 34 | A DIMSE receiver took an N-CREATE of an MPPS (MppsChanged). |
 | `MPPS_COMPLETED` | 35 | An MPPS was completed (MppsChanged). |
 | `MPPS_DISCONTINUED` | 36 | An MPPS was discontinued (MppsChanged). |
-| `SESSION_COMPLETED` | 37 | A completed MPPS's every instance is archived or quarantined: its session is complete (SessionCompleted). |
-| `RETENTION_DUE` | 38 | A session became due under a retention rule (RetentionDue): once for a session under a rule. |
+| `STUDY_COMPLETED` | 37 | A completed MPPS's every instance is archived or quarantined: its study is complete (StudyCompleted). |
+| `RETENTION_DUE` | 38 | A study became due under a retention rule (RetentionDue): once for a study under a rule. |
 | `KEY_CHANGED` | 39 | A key was created, revoked, rotated, its rules changed, extended, suspended, reinstated, or is expiring, expired or blocked (KeyChanged). Only in the installation's feed. |
 | `GRANT_CHANGED` | 40 | A grant was set or removed (GrantChanged). Only in the installation's feed. |
 | `TENANT_CHANGED` | 41 | A tenant was created, removed or its state changed (TenantChanged). Only in the installation's feed. |

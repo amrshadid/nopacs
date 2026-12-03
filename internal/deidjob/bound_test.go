@@ -18,12 +18,12 @@ import (
 func TestDryRunTakesFromTheMemoryBound(t *testing.T) {
 	f := newFixture(t)
 	ref := f.storeVersion("research", basicProfile())
-	f.archive("ses-1", scanFiles{label: "mr", files: [][]byte{corpus(t, "MR_small.dcm")}})
+	f.archive("stu-1", seriesFiles{label: "mr", files: [][]byte{corpus(t, "MR_small.dcm")}})
 	bound := check.NewBudget(func(context.Context) (int64, error) { return 1024, nil }, time.Second)
 	cfg := f.config()
 	cfg.Memory = bound
 	s := f.start(cfg)
-	j := f.createDeid(tenant.DeidDryRun, ref, "ses-1")
+	j := f.createDeid(tenant.DeidDryRun, ref, "stu-1")
 	s.Poke("lab")
 	j = f.waitJob(s, j.ID, 30*time.Second, ended)
 	if j.Counts.InstancesRefused != 1 || j.Counts.InstancesSent != 0 {

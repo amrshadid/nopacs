@@ -172,11 +172,11 @@ type fixture struct {
 	keys map[string]string
 	// wakes counts the supervisor's wakes of the tenant's feed.
 	wakes atomic.Int64
-	// reception, study, series and scanOf are what the last archive made:
-	// its reception and study, each scan's series by label, and each
-	// instance's scan label by SOP Instance UID.
-	reception, study string
-	series, scanOf   map[string]string
+	// reception, study, series and seriesOf are what the last archive made:
+	// its reception and study, each series' Series Instance UID by label, and each
+	// instance's series label by SOP Instance UID.
+	reception, studyUID string
+	seriesUID, seriesOf map[string]string
 	// provenance is how archive records each instance, by SOP Instance UID:
 	// nil records every one de-identified by the fixture's profile version,
 	// with no pixel risk accepted, the default rule lets out.
@@ -192,7 +192,7 @@ func newFixture(t testing.TB) *fixture {
 	t.Helper()
 	f := &fixture{t: t, ctx: context.Background(), dir: t.TempDir(), clock: &clock{},
 		inst: &installation{max: 32, dests: mustDestinations(t, "127.0.0.0/8\n::1/128")}, reads: &checkedread.Slots{},
-		files: map[string][]byte{}, keys: map[string]string{}, series: map[string]string{}, scanOf: map[string]string{}}
+		files: map[string][]byte{}, keys: map[string]string{}, seriesUID: map[string]string{}, seriesOf: map[string]string{}}
 	s, err := (driver.SQLiteTenants{DataDir: f.dir}).Open(f.ctx, "T0000000000001", "lab", "")
 	if err != nil {
 		t.Fatal(err)
@@ -267,43 +267,43 @@ func uidOf(t testing.TB, b []byte) string {
 	return u
 }
 
-// scanFiles are the files of one scan to archive, under its label.
-type scanFiles struct {
+// seriesFiles are the files of one series to archive, under its label.
+type seriesFiles struct {
 	label string
 	files [][]byte
 }
 
-// archive archives the scans into a session of subject sub-01 through the
+// archive archives the series into a study of patient pat-01 through the
 // tenant port, as a reception would, and puts each file on the storage
 // under its key; the reception ends done an hour before the clock's now,
 // so a job made now sends every instance.
-func (f *fixture) archive(session string, scans ...scanFiles) {
+func (f *fixture) archive(study string, seriesList ...seriesFiles) {
 	f.t.Helper()
 	t := f.t
 	at := f.clock.Now().Add(-time.Hour)
-	study := "1.2.826.0.1.3680043.10.543." + strconv.FormatInt(f.seq.Add(1), 10)
-	r, _, err := f.p.OpenReception(f.ctx, "recv", study, f.id("rc"), at)
+	studyUID := "1.2.826.0.1.3680043.10.543." + strconv.FormatInt(f.seq.Add(1), 10)
+	r, _, err := f.p.OpenReception(f.ctx, "recv", studyUID, f.id("rc"), at)
 	if err != nil {
 		t.Fatal(err)
 	}
 	type held struct {
-		scan int
-		uid  string
-		b    []byte
-		sum  tenant.SHA256
+		series int
+		uid    string
+		b      []byte
+		sum    tenant.SHA256
 	}
 	var all []held
 	var files []tenant.ReceivedFile
-	f.reception, f.study = r.ID, study
-	for si, sc := range scans {
-		f.series[sc.label] = study + "." + strconv.Itoa(si+1)
+	f.reception, f.studyUID = r.ID, studyUID
+	for si, sc := range seriesList {
+		f.seriesUID[sc.label] = studyUID + "." + strconv.Itoa(si+1)
 		for _, b := range sc.files {
 			u := uidOf(t, b)
-			f.scanOf[u] = sc.label
+			f.seriesOf[u] = sc.label
 			sum := tenant.SHA256(sha256.Sum256(b))
-			all = append(all, held{scan: si, uid: u, b: b, sum: sum})
-			files = append(files, tenant.ReceivedFile{ReceptionID: r.ID, SOPInstanceUID: u, SeriesUID: study + "." + strconv.Itoa(si+1),
-				StudyUID: study, SOPClassUID: "1.2.840.10008.5.1.4.1.1.4", TransferSyntaxUID: "1.2.840.10008.1.2.1",
+			all = append(all, held{series: si, uid: u, b: b, sum: sum})
+			files = append(files, tenant.ReceivedFile{ReceptionID: r.ID, SOPInstanceUID: u, SeriesUID: studyUID + "." + strconv.Itoa(si+1),
+				StudyUID: studyUID, SOPClassUID: "1.2.840.10008.5.1.4.1.1.4", TransferSyntaxUID: "1.2.840.10008.1.2.1",
 				Size: int64(len(b)), SHA256: sum, Incoming: r.ID + "/" + u + ".dcm",
 				Caller: tenant.Caller{CallingAETitle: "SCANNER1", CalledAETitle: "ARCHIVE", Address: "192.0.2.7:51234"}, Association: "assoc1"})
 		}
@@ -317,7 +317,7 @@ func (f *fixture) archive(session string, scans ...scanFiles) {
 		t.Helper()
 		st := tenant.ReceptionStep{ID: r.ID, From: from, Event: ev, At: r.StepTime.Add(time.Second)}
 		if ev == reception.Identify {
-			st.SubjectLabel, st.SessionLabel, st.Storage = "sub-01", session, "main"
+			st.PatientLabel, st.StudyLabel, st.Storage = "pat-01", study, "main"
 		}
 		if r, err = f.p.StepReception(f.ctx, st, nil); err != nil {
 			t.Fatalf("step %s: %v", ev, err)
@@ -334,11 +334,11 @@ func (f *fixture) archive(session string, scans ...scanFiles) {
 			t.Fatal(err)
 		}
 	}
-	for si, sc := range scans {
-		p := label.Path{Subject: "sub-01", Session: session, Scan: sc.label}
+	for si, sc := range seriesList {
+		p := label.Path{Patient: "pat-01", Study: study, Series: sc.label}
 		var confirmed []tenant.ConfirmedInstance
 		for _, h := range all {
-			if h.scan != si {
+			if h.series != si {
 				continue
 			}
 			key, err := layout.InstanceKey(p, h.uid)
@@ -357,11 +357,11 @@ func (f *fixture) archive(session string, scans ...scanFiles) {
 				Size: int64(len(h.b)), ArchivedSHA256: h.sum, Profile: prov.Profile, PixelRiskAccepted: prov.PixelRiskAccepted})
 		}
 		for i := 0; i < len(confirmed); i += 500 {
-			c := tenant.ScanCommit{ReceptionID: r.ID, StudyUID: study, SeriesUID: study + "." + strconv.Itoa(si+1),
-				SubjectLabel: p.Subject, SessionLabel: p.Session, ScanLabel: p.Scan, Storage: "main",
-				ManifestSHA256: tenant.SHA256(sha256.Sum256([]byte(p.Scan))), At: r.StepTime,
+			c := tenant.SeriesCommit{ReceptionID: r.ID, StudyUID: studyUID, SeriesUID: studyUID + "." + strconv.Itoa(si+1),
+				PatientLabel: p.Patient, StudyLabel: p.Study, SeriesLabel: p.Series, Storage: "main",
+				ManifestSHA256: tenant.SHA256(sha256.Sum256([]byte(p.Series))), At: r.StepTime,
 				Instances: confirmed[i:min(i+500, len(confirmed))]}
-			if _, err := f.p.CommitScan(f.ctx, c); err != nil {
+			if _, err := f.p.CommitSeries(f.ctx, c); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -387,11 +387,11 @@ func (f *fixture) addDIMSE(name, addr string, mods ...func(*tenant.Sender)) tena
 	return out
 }
 
-// createJob makes a job sending the session to the sender.
-func (f *fixture) createJob(sender, session string) tenant.Job {
+// createJob makes a job sending the study to the sender.
+func (f *fixture) createJob(sender, study string) tenant.Job {
 	f.t.Helper()
 	j, err := f.p.CreateJob(f.ctx, tenant.NewJob{ID: f.id("job"), Sender: sender,
-		Target: tenant.JobTarget{SubjectLabel: "sub-01", SessionLabel: session}, Created: f.clock.Now()}, f.audit(), nil)
+		Target: tenant.JobTarget{PatientLabel: "pat-01", StudyLabel: study}, Created: f.clock.Now()}, f.audit(), nil)
 	if err != nil {
 		f.t.Fatal(err)
 	}

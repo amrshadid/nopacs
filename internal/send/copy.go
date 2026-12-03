@@ -45,7 +45,7 @@ func (u *unitRun) copies() bool { return !u.profile.IsZero() }
 // its copy, with the copy's length; or the result the instance is refused
 // with; or the outcome that ends the unit (a storage that failed, a copier
 // that did not answer). st is closed either way.
-func (s *dimseSession) copyOf(st *stream, in tenant.ScanInstance) (*stream, int64, *result, *outcome) {
+func (s *dimseAssociation) copyOf(st *stream, in tenant.SeriesInstance) (*stream, int64, *result, *outcome) {
 	u := s.u
 	defer func() { _ = st.Close() }()
 	if u.copier == nil {

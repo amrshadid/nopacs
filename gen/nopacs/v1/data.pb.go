@@ -27,33 +27,33 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// MakeLinksRequest names what to make links for: one instance of a scan, or
-// every instance of the scan, a page at a time.
+// MakeLinksRequest names what to make links for: one instance of a series, or
+// every instance of the series, a page at a time.
 type MakeLinksRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The tenant, by name. Required.
 	Tenant string `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
-	// The subject's label. Required.
-	SubjectLabel string `protobuf:"bytes,2,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
-	// The session's label. Required.
-	SessionLabel string `protobuf:"bytes,3,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
-	// The scan's label. Required.
-	ScanLabel string `protobuf:"bytes,4,opt,name=scan_label,json=scanLabel,proto3" json:"scan_label,omitempty"`
-	// The id of one instance of the scan. Empty for every instance of the
-	// scan, in order of instance id.
+	// The patient's label. Required.
+	PatientLabel string `protobuf:"bytes,2,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
+	// The study's label. Required.
+	StudyLabel string `protobuf:"bytes,3,opt,name=study_label,json=studyLabel,proto3" json:"study_label,omitempty"`
+	// The series' label. Required.
+	SeriesLabel string `protobuf:"bytes,4,opt,name=series_label,json=seriesLabel,proto3" json:"series_label,omitempty"`
+	// The id of one instance of the series. Empty for every instance of the
+	// series, in order of instance id.
 	InstanceId string `protobuf:"bytes,5,opt,name=instance_id,json=instanceId,proto3" json:"instance_id,omitempty"`
 	// How long the links live, from 1 second to the tenant's setting
 	// download.link-lifetime (15 minutes by default, and never more). Absent
 	// for the setting's value.
 	Lifetime *durationpb.Duration `protobuf:"bytes,6,opt,name=lifetime,proto3" json:"lifetime,omitempty"`
-	// The most links in one answer, for a scan, 1 to 1000; 0 for 100.
+	// The most links in one answer, for a series, 1 to 1000; 0 for 100.
 	PageSize int32 `protobuf:"varint,7,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
 	// The next_page_token of an earlier answer to the same request, to go on
 	// after its last instance; empty for the first page.
 	PageToken string `protobuf:"bytes,8,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
-	// The stable id of the subject, session or scan the links are of, instead of its labels: one or the other,
+	// The stable id of the patient, study or series the links are of, instead of its labels: one or the other,
 	// never both.
-	// With instance_id it is a scan's id.
+	// With instance_id it is a series' id.
 	Id            string `protobuf:"bytes,9,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -96,23 +96,23 @@ func (x *MakeLinksRequest) GetTenant() string {
 	return ""
 }
 
-func (x *MakeLinksRequest) GetSubjectLabel() string {
+func (x *MakeLinksRequest) GetPatientLabel() string {
 	if x != nil {
-		return x.SubjectLabel
+		return x.PatientLabel
 	}
 	return ""
 }
 
-func (x *MakeLinksRequest) GetSessionLabel() string {
+func (x *MakeLinksRequest) GetStudyLabel() string {
 	if x != nil {
-		return x.SessionLabel
+		return x.StudyLabel
 	}
 	return ""
 }
 
-func (x *MakeLinksRequest) GetScanLabel() string {
+func (x *MakeLinksRequest) GetSeriesLabel() string {
 	if x != nil {
-		return x.ScanLabel
+		return x.SeriesLabel
 	}
 	return ""
 }
@@ -305,48 +305,49 @@ func (x *MakeLinksResponse) GetNextPageToken() string {
 	return ""
 }
 
-// ScanMarker opens the instances of one scan in a stream of ReadFiles.
-type ScanMarker struct {
+// SeriesMarker opens the instances of one series in a stream of ReadFiles.
+type SeriesMarker struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The label of its subject.
-	SubjectLabel string `protobuf:"bytes,1,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
-	// The label of its session.
-	SessionLabel string `protobuf:"bytes,2,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
-	// The scan's label.
-	ScanLabel string `protobuf:"bytes,3,opt,name=scan_label,json=scanLabel,proto3" json:"scan_label,omitempty"`
-	// The SHA-256 of the manifest the stream reads the scan's instances
+	// The label of its patient.
+	PatientLabel string `protobuf:"bytes,1,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
+	// The label of its study.
+	StudyLabel string `protobuf:"bytes,2,opt,name=study_label,json=studyLabel,proto3" json:"study_label,omitempty"`
+	// The series' label.
+	SeriesLabel string `protobuf:"bytes,3,opt,name=series_label,json=seriesLabel,proto3" json:"series_label,omitempty"`
+	// The SHA-256 of the manifest the stream reads the series' instances
 	// from, in lowercase hexadecimal, 64 characters, as
-	// Scan.manifest_sha256.
+	// Series.manifest_sha256.
 	ManifestSha256 string `protobuf:"bytes,4,opt,name=manifest_sha256,json=manifestSha256,proto3" json:"manifest_sha256,omitempty"`
-	// How many instances that manifest lists: the scan's whole count,
+	// How many instances that manifest lists: the series' whole count,
 	// whatever start_after or an instance asked for leaves out of the
 	// stream.
 	InstanceCount int64 `protobuf:"varint,5,opt,name=instance_count,json=instanceCount,proto3" json:"instance_count,omitempty"`
-	// The scan's stable id, kept by every relabel and move; the files that
-	// follow the marker are this scan's.
-	ScanId string `protobuf:"bytes,6,opt,name=scan_id,json=scanId,proto3" json:"scan_id,omitempty"`
-	// The stable id of the scan's session.
-	SessionId string `protobuf:"bytes,7,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
-	// The stable id of the scan's subject.
-	SubjectId     string `protobuf:"bytes,8,opt,name=subject_id,json=subjectId,proto3" json:"subject_id,omitempty"`
+	// The archive's stable id of the series ("ser_..."), not a DICOM value,
+	// kept by every relabel and move; the files that
+	// follow the marker are this series'.
+	SeriesId string `protobuf:"bytes,6,opt,name=series_id,json=seriesId,proto3" json:"series_id,omitempty"`
+	// The archive's stable id of the series' study ("stu_...").
+	StudyId string `protobuf:"bytes,7,opt,name=study_id,json=studyId,proto3" json:"study_id,omitempty"`
+	// The archive's stable id of the series' patient ("pat_...").
+	PatientId     string `protobuf:"bytes,8,opt,name=patient_id,json=patientId,proto3" json:"patient_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ScanMarker) Reset() {
-	*x = ScanMarker{}
+func (x *SeriesMarker) Reset() {
+	*x = SeriesMarker{}
 	mi := &file_nopacs_v1_data_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ScanMarker) String() string {
+func (x *SeriesMarker) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ScanMarker) ProtoMessage() {}
+func (*SeriesMarker) ProtoMessage() {}
 
-func (x *ScanMarker) ProtoReflect() protoreflect.Message {
+func (x *SeriesMarker) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_data_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -358,69 +359,69 @@ func (x *ScanMarker) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ScanMarker.ProtoReflect.Descriptor instead.
-func (*ScanMarker) Descriptor() ([]byte, []int) {
+// Deprecated: Use SeriesMarker.ProtoReflect.Descriptor instead.
+func (*SeriesMarker) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_data_proto_rawDescGZIP(), []int{3}
 }
 
-func (x *ScanMarker) GetSubjectLabel() string {
+func (x *SeriesMarker) GetPatientLabel() string {
 	if x != nil {
-		return x.SubjectLabel
+		return x.PatientLabel
 	}
 	return ""
 }
 
-func (x *ScanMarker) GetSessionLabel() string {
+func (x *SeriesMarker) GetStudyLabel() string {
 	if x != nil {
-		return x.SessionLabel
+		return x.StudyLabel
 	}
 	return ""
 }
 
-func (x *ScanMarker) GetScanLabel() string {
+func (x *SeriesMarker) GetSeriesLabel() string {
 	if x != nil {
-		return x.ScanLabel
+		return x.SeriesLabel
 	}
 	return ""
 }
 
-func (x *ScanMarker) GetManifestSha256() string {
+func (x *SeriesMarker) GetManifestSha256() string {
 	if x != nil {
 		return x.ManifestSha256
 	}
 	return ""
 }
 
-func (x *ScanMarker) GetInstanceCount() int64 {
+func (x *SeriesMarker) GetInstanceCount() int64 {
 	if x != nil {
 		return x.InstanceCount
 	}
 	return 0
 }
 
-func (x *ScanMarker) GetScanId() string {
+func (x *SeriesMarker) GetSeriesId() string {
 	if x != nil {
-		return x.ScanId
+		return x.SeriesId
 	}
 	return ""
 }
 
-func (x *ScanMarker) GetSessionId() string {
+func (x *SeriesMarker) GetStudyId() string {
 	if x != nil {
-		return x.SessionId
+		return x.StudyId
 	}
 	return ""
 }
 
-func (x *ScanMarker) GetSubjectId() string {
+func (x *SeriesMarker) GetPatientId() string {
 	if x != nil {
-		return x.SubjectId
+		return x.PatientId
 	}
 	return ""
 }
 
 // ArchivedFile is the announcement of one archived instance, from its
-// scan's manifest.
+// series' manifest.
 type ArchivedFile struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The instance's id in the tenant: unique in it, at most 64 bytes of A-Z,
@@ -431,12 +432,12 @@ type ArchivedFile struct {
 	InstanceId string `protobuf:"bytes,1,opt,name=instance_id,json=instanceId,proto3" json:"instance_id,omitempty"`
 	// Its SOP Instance UID (0008,0018), as received.
 	SopInstanceUid string `protobuf:"bytes,2,opt,name=sop_instance_uid,json=sopInstanceUid,proto3" json:"sop_instance_uid,omitempty"`
-	// The label of its subject.
-	SubjectLabel string `protobuf:"bytes,3,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
-	// The label of its session.
-	SessionLabel string `protobuf:"bytes,4,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
-	// The label of its scan.
-	ScanLabel string `protobuf:"bytes,5,opt,name=scan_label,json=scanLabel,proto3" json:"scan_label,omitempty"`
+	// The label of its patient.
+	PatientLabel string `protobuf:"bytes,3,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
+	// The label of its study.
+	StudyLabel string `protobuf:"bytes,4,opt,name=study_label,json=studyLabel,proto3" json:"study_label,omitempty"`
+	// The label of its series.
+	SeriesLabel string `protobuf:"bytes,5,opt,name=series_label,json=seriesLabel,proto3" json:"series_label,omitempty"`
 	// The storage key of the object that holds it: opaque, at most 1024
 	// bytes, the same on every storage of the tenant. A key is written once:
 	// a replaced instance's later revision lies at a key of its own (in this
@@ -505,23 +506,23 @@ func (x *ArchivedFile) GetSopInstanceUid() string {
 	return ""
 }
 
-func (x *ArchivedFile) GetSubjectLabel() string {
+func (x *ArchivedFile) GetPatientLabel() string {
 	if x != nil {
-		return x.SubjectLabel
+		return x.PatientLabel
 	}
 	return ""
 }
 
-func (x *ArchivedFile) GetSessionLabel() string {
+func (x *ArchivedFile) GetStudyLabel() string {
 	if x != nil {
-		return x.SessionLabel
+		return x.StudyLabel
 	}
 	return ""
 }
 
-func (x *ArchivedFile) GetScanLabel() string {
+func (x *ArchivedFile) GetSeriesLabel() string {
 	if x != nil {
-		return x.ScanLabel
+		return x.SeriesLabel
 	}
 	return ""
 }
@@ -620,15 +621,15 @@ func (x *FileChunk) GetData() []byte {
 }
 
 // ReadPosition is a place in the order of ReadFiles: the instance id of an
-// instance and the labels of its session and scan.
+// instance and the labels of its study and series.
 type ReadPosition struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The label of the instance's session. Required when the request names
-	// a subject alone; otherwise empty or the session named.
-	SessionLabel string `protobuf:"bytes,1,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
-	// The label of the instance's scan. Required when the request names no
-	// scan; otherwise empty or the scan named.
-	ScanLabel string `protobuf:"bytes,2,opt,name=scan_label,json=scanLabel,proto3" json:"scan_label,omitempty"`
+	// The label of the instance's study. Required when the request names
+	// a patient alone; otherwise empty or the study named.
+	StudyLabel string `protobuf:"bytes,1,opt,name=study_label,json=studyLabel,proto3" json:"study_label,omitempty"`
+	// The label of the instance's series. Required when the request names no
+	// series; otherwise empty or the series named.
+	SeriesLabel string `protobuf:"bytes,2,opt,name=series_label,json=seriesLabel,proto3" json:"series_label,omitempty"`
 	// The instance's id. Required.
 	InstanceId    string `protobuf:"bytes,3,opt,name=instance_id,json=instanceId,proto3" json:"instance_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -665,16 +666,16 @@ func (*ReadPosition) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_data_proto_rawDescGZIP(), []int{6}
 }
 
-func (x *ReadPosition) GetSessionLabel() string {
+func (x *ReadPosition) GetStudyLabel() string {
 	if x != nil {
-		return x.SessionLabel
+		return x.StudyLabel
 	}
 	return ""
 }
 
-func (x *ReadPosition) GetScanLabel() string {
+func (x *ReadPosition) GetSeriesLabel() string {
 	if x != nil {
-		return x.ScanLabel
+		return x.SeriesLabel
 	}
 	return ""
 }
@@ -686,22 +687,22 @@ func (x *ReadPosition) GetInstanceId() string {
 	return ""
 }
 
-// ReadFilesRequest names what to stream: a subject, or a session of it, or
-// a scan of that, or one instance of the scan. The deepest level given is
+// ReadFilesRequest names what to stream: a patient, or a study of it, or
+// a series of that, or one instance of the series. The deepest level given is
 // what is streamed, and each level needs every level above it.
 type ReadFilesRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The tenant, by name. Required.
 	Tenant string `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
-	// The subject's label. Required.
-	SubjectLabel string `protobuf:"bytes,2,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
-	// The session's label. Empty for every session of the subject.
-	SessionLabel string `protobuf:"bytes,3,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
-	// The scan's label. Empty for every scan of the session; needs
-	// session_label.
-	ScanLabel string `protobuf:"bytes,4,opt,name=scan_label,json=scanLabel,proto3" json:"scan_label,omitempty"`
-	// The id of one instance of the scan. Empty for every instance of the
-	// scan; needs scan_label.
+	// The patient's label. Required.
+	PatientLabel string `protobuf:"bytes,2,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
+	// The study's label. Empty for every study of the patient.
+	StudyLabel string `protobuf:"bytes,3,opt,name=study_label,json=studyLabel,proto3" json:"study_label,omitempty"`
+	// The series' label. Empty for every series of the study; needs
+	// study_label.
+	SeriesLabel string `protobuf:"bytes,4,opt,name=series_label,json=seriesLabel,proto3" json:"series_label,omitempty"`
+	// The id of one instance of the series. Empty for every instance of the
+	// series; needs series_label.
 	InstanceId string `protobuf:"bytes,5,opt,name=instance_id,json=instanceId,proto3" json:"instance_id,omitempty"`
 	// The position of the last instance the client received whole, to
 	// resume after it, from an earlier stream of the same request. Absent to
@@ -712,9 +713,9 @@ type ReadFilesRequest struct {
 	// a listing of the instances with their places, lengths and checksums,
 	// which reads the manifests alone and no file.
 	AnnounceOnly bool `protobuf:"varint,7,opt,name=announce_only,json=announceOnly,proto3" json:"announce_only,omitempty"`
-	// The stable id of the subject, session or scan read, instead of its labels: one or the other,
+	// The stable id of the patient, study or series read, instead of its labels: one or the other,
 	// never both.
-	// With instance_id it is a scan's id.
+	// With instance_id it is a series' id.
 	Id            string `protobuf:"bytes,8,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -757,23 +758,23 @@ func (x *ReadFilesRequest) GetTenant() string {
 	return ""
 }
 
-func (x *ReadFilesRequest) GetSubjectLabel() string {
+func (x *ReadFilesRequest) GetPatientLabel() string {
 	if x != nil {
-		return x.SubjectLabel
+		return x.PatientLabel
 	}
 	return ""
 }
 
-func (x *ReadFilesRequest) GetSessionLabel() string {
+func (x *ReadFilesRequest) GetStudyLabel() string {
 	if x != nil {
-		return x.SessionLabel
+		return x.StudyLabel
 	}
 	return ""
 }
 
-func (x *ReadFilesRequest) GetScanLabel() string {
+func (x *ReadFilesRequest) GetSeriesLabel() string {
 	if x != nil {
-		return x.ScanLabel
+		return x.SeriesLabel
 	}
 	return ""
 }
@@ -806,7 +807,7 @@ func (x *ReadFilesRequest) GetId() string {
 	return ""
 }
 
-// ReadFilesResponse is one message of the stream: a scan's marker, an
+// ReadFilesResponse is one message of the stream: a series' marker, an
 // instance's announcement, or a part of its bytes.
 type ReadFilesResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -816,7 +817,7 @@ type ReadFilesResponse struct {
 	//
 	//	*ReadFilesResponse_File
 	//	*ReadFilesResponse_Chunk
-	//	*ReadFilesResponse_Scan
+	//	*ReadFilesResponse_Series
 	Part          isReadFilesResponse_Part `protobuf_oneof:"part"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -877,10 +878,10 @@ func (x *ReadFilesResponse) GetChunk() *FileChunk {
 	return nil
 }
 
-func (x *ReadFilesResponse) GetScan() *ScanMarker {
+func (x *ReadFilesResponse) GetSeries() *SeriesMarker {
 	if x != nil {
-		if x, ok := x.Part.(*ReadFilesResponse_Scan); ok {
-			return x.Scan
+		if x, ok := x.Part.(*ReadFilesResponse_Series); ok {
+			return x.Series
 		}
 	}
 	return nil
@@ -900,16 +901,16 @@ type ReadFilesResponse_Chunk struct {
 	Chunk *FileChunk `protobuf:"bytes,2,opt,name=chunk,proto3,oneof"`
 }
 
-type ReadFilesResponse_Scan struct {
-	// The next scan, before its instances.
-	Scan *ScanMarker `protobuf:"bytes,3,opt,name=scan,proto3,oneof"`
+type ReadFilesResponse_Series struct {
+	// The next series, before its instances.
+	Series *SeriesMarker `protobuf:"bytes,3,opt,name=series,proto3,oneof"`
 }
 
 func (*ReadFilesResponse_File) isReadFilesResponse_Part() {}
 
 func (*ReadFilesResponse_Chunk) isReadFilesResponse_Part() {}
 
-func (*ReadFilesResponse_Scan) isReadFilesResponse_Part() {}
+func (*ReadFilesResponse_Series) isReadFilesResponse_Part() {}
 
 var File_nopacs_v1_data_proto protoreflect.FileDescriptor
 
@@ -918,10 +919,10 @@ const file_nopacs_v1_data_proto_rawDesc = "" +
 	"\x14nopacs/v1/data.proto\x12\tnopacs.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xb7\x02\n" +
 	"\x10MakeLinksRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12#\n" +
-	"\rsubject_label\x18\x02 \x01(\tR\fsubjectLabel\x12#\n" +
-	"\rsession_label\x18\x03 \x01(\tR\fsessionLabel\x12\x1d\n" +
-	"\n" +
-	"scan_label\x18\x04 \x01(\tR\tscanLabel\x12\x1f\n" +
+	"\rpatient_label\x18\x02 \x01(\tR\fpatientLabel\x12\x1f\n" +
+	"\vstudy_label\x18\x03 \x01(\tR\n" +
+	"studyLabel\x12!\n" +
+	"\fseries_label\x18\x04 \x01(\tR\vseriesLabel\x12\x1f\n" +
 	"\vinstance_id\x18\x05 \x01(\tR\n" +
 	"instanceId\x125\n" +
 	"\blifetime\x18\x06 \x01(\v2\x19.google.protobuf.DurationR\blifetime\x12\x1b\n" +
@@ -940,28 +941,26 @@ const file_nopacs_v1_data_proto_rawDesc = "" +
 	"\x05links\x18\x01 \x03(\v2\x17.nopacs.v1.DownloadLinkR\x05links\x12;\n" +
 	"\vexpire_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"expireTime\x12&\n" +
-	"\x0fnext_page_token\x18\x03 \x01(\tR\rnextPageToken\"\x9c\x02\n" +
-	"\n" +
-	"ScanMarker\x12#\n" +
-	"\rsubject_label\x18\x01 \x01(\tR\fsubjectLabel\x12#\n" +
-	"\rsession_label\x18\x02 \x01(\tR\fsessionLabel\x12\x1d\n" +
-	"\n" +
-	"scan_label\x18\x03 \x01(\tR\tscanLabel\x12'\n" +
+	"\x0fnext_page_token\x18\x03 \x01(\tR\rnextPageToken\"\x9e\x02\n" +
+	"\fSeriesMarker\x12#\n" +
+	"\rpatient_label\x18\x01 \x01(\tR\fpatientLabel\x12\x1f\n" +
+	"\vstudy_label\x18\x02 \x01(\tR\n" +
+	"studyLabel\x12!\n" +
+	"\fseries_label\x18\x03 \x01(\tR\vseriesLabel\x12'\n" +
 	"\x0fmanifest_sha256\x18\x04 \x01(\tR\x0emanifestSha256\x12%\n" +
-	"\x0einstance_count\x18\x05 \x01(\x03R\rinstanceCount\x12\x17\n" +
-	"\ascan_id\x18\x06 \x01(\tR\x06scanId\x12\x1d\n" +
+	"\x0einstance_count\x18\x05 \x01(\x03R\rinstanceCount\x12\x1b\n" +
+	"\tseries_id\x18\x06 \x01(\tR\bseriesId\x12\x19\n" +
+	"\bstudy_id\x18\a \x01(\tR\astudyId\x12\x1d\n" +
 	"\n" +
-	"session_id\x18\a \x01(\tR\tsessionId\x12\x1d\n" +
-	"\n" +
-	"subject_id\x18\b \x01(\tR\tsubjectId\"\xb8\x02\n" +
+	"patient_id\x18\b \x01(\tR\tpatientId\"\xb8\x02\n" +
 	"\fArchivedFile\x12\x1f\n" +
 	"\vinstance_id\x18\x01 \x01(\tR\n" +
 	"instanceId\x12(\n" +
 	"\x10sop_instance_uid\x18\x02 \x01(\tR\x0esopInstanceUid\x12#\n" +
-	"\rsubject_label\x18\x03 \x01(\tR\fsubjectLabel\x12#\n" +
-	"\rsession_label\x18\x04 \x01(\tR\fsessionLabel\x12\x1d\n" +
-	"\n" +
-	"scan_label\x18\x05 \x01(\tR\tscanLabel\x12\x10\n" +
+	"\rpatient_label\x18\x03 \x01(\tR\fpatientLabel\x12\x1f\n" +
+	"\vstudy_label\x18\x04 \x01(\tR\n" +
+	"studyLabel\x12!\n" +
+	"\fseries_label\x18\x05 \x01(\tR\vseriesLabel\x12\x10\n" +
 	"\x03key\x18\x06 \x01(\tR\x03key\x12\x16\n" +
 	"\x06offset\x18\a \x01(\x03R\x06offset\x12\x16\n" +
 	"\x06length\x18\b \x01(\x03R\x06length\x12\x16\n" +
@@ -971,28 +970,28 @@ const file_nopacs_v1_data_proto_rawDesc = "" +
 	"\tFileChunk\x12\x16\n" +
 	"\x06offset\x18\x01 \x01(\x03R\x06offset\x12\x12\n" +
 	"\x04data\x18\x02 \x01(\fR\x04data\"s\n" +
-	"\fReadPosition\x12#\n" +
-	"\rsession_label\x18\x01 \x01(\tR\fsessionLabel\x12\x1d\n" +
-	"\n" +
-	"scan_label\x18\x02 \x01(\tR\tscanLabel\x12\x1f\n" +
+	"\fReadPosition\x12\x1f\n" +
+	"\vstudy_label\x18\x01 \x01(\tR\n" +
+	"studyLabel\x12!\n" +
+	"\fseries_label\x18\x02 \x01(\tR\vseriesLabel\x12\x1f\n" +
 	"\vinstance_id\x18\x03 \x01(\tR\n" +
 	"instanceId\"\xa3\x02\n" +
 	"\x10ReadFilesRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12#\n" +
-	"\rsubject_label\x18\x02 \x01(\tR\fsubjectLabel\x12#\n" +
-	"\rsession_label\x18\x03 \x01(\tR\fsessionLabel\x12\x1d\n" +
-	"\n" +
-	"scan_label\x18\x04 \x01(\tR\tscanLabel\x12\x1f\n" +
+	"\rpatient_label\x18\x02 \x01(\tR\fpatientLabel\x12\x1f\n" +
+	"\vstudy_label\x18\x03 \x01(\tR\n" +
+	"studyLabel\x12!\n" +
+	"\fseries_label\x18\x04 \x01(\tR\vseriesLabel\x12\x1f\n" +
 	"\vinstance_id\x18\x05 \x01(\tR\n" +
 	"instanceId\x128\n" +
 	"\vstart_after\x18\x06 \x01(\v2\x17.nopacs.v1.ReadPositionR\n" +
 	"startAfter\x12#\n" +
 	"\rannounce_only\x18\a \x01(\bR\fannounceOnly\x12\x0e\n" +
-	"\x02id\x18\b \x01(\tR\x02id\"\xa5\x01\n" +
+	"\x02id\x18\b \x01(\tR\x02id\"\xab\x01\n" +
 	"\x11ReadFilesResponse\x12-\n" +
 	"\x04file\x18\x01 \x01(\v2\x17.nopacs.v1.ArchivedFileH\x00R\x04file\x12,\n" +
-	"\x05chunk\x18\x02 \x01(\v2\x14.nopacs.v1.FileChunkH\x00R\x05chunk\x12+\n" +
-	"\x04scan\x18\x03 \x01(\v2\x15.nopacs.v1.ScanMarkerH\x00R\x04scanB\x06\n" +
+	"\x05chunk\x18\x02 \x01(\v2\x14.nopacs.v1.FileChunkH\x00R\x05chunk\x121\n" +
+	"\x06series\x18\x03 \x01(\v2\x17.nopacs.v1.SeriesMarkerH\x00R\x06seriesB\x06\n" +
 	"\x04part2\xa6\x01\n" +
 	"\vDataService\x12M\n" +
 	"\tReadFiles\x12\x1b.nopacs.v1.ReadFilesRequest\x1a\x1c.nopacs.v1.ReadFilesResponse\"\x03\x90\x02\x010\x01\x12H\n" +
@@ -1017,7 +1016,7 @@ var file_nopacs_v1_data_proto_goTypes = []any{
 	(*MakeLinksRequest)(nil),      // 0: nopacs.v1.MakeLinksRequest
 	(*DownloadLink)(nil),          // 1: nopacs.v1.DownloadLink
 	(*MakeLinksResponse)(nil),     // 2: nopacs.v1.MakeLinksResponse
-	(*ScanMarker)(nil),            // 3: nopacs.v1.ScanMarker
+	(*SeriesMarker)(nil),          // 3: nopacs.v1.SeriesMarker
 	(*ArchivedFile)(nil),          // 4: nopacs.v1.ArchivedFile
 	(*FileChunk)(nil),             // 5: nopacs.v1.FileChunk
 	(*ReadPosition)(nil),          // 6: nopacs.v1.ReadPosition
@@ -1033,7 +1032,7 @@ var file_nopacs_v1_data_proto_depIdxs = []int32{
 	6,  // 3: nopacs.v1.ReadFilesRequest.start_after:type_name -> nopacs.v1.ReadPosition
 	4,  // 4: nopacs.v1.ReadFilesResponse.file:type_name -> nopacs.v1.ArchivedFile
 	5,  // 5: nopacs.v1.ReadFilesResponse.chunk:type_name -> nopacs.v1.FileChunk
-	3,  // 6: nopacs.v1.ReadFilesResponse.scan:type_name -> nopacs.v1.ScanMarker
+	3,  // 6: nopacs.v1.ReadFilesResponse.series:type_name -> nopacs.v1.SeriesMarker
 	7,  // 7: nopacs.v1.DataService.ReadFiles:input_type -> nopacs.v1.ReadFilesRequest
 	0,  // 8: nopacs.v1.DataService.MakeLinks:input_type -> nopacs.v1.MakeLinksRequest
 	8,  // 9: nopacs.v1.DataService.ReadFiles:output_type -> nopacs.v1.ReadFilesResponse
@@ -1053,7 +1052,7 @@ func file_nopacs_v1_data_proto_init() {
 	file_nopacs_v1_data_proto_msgTypes[8].OneofWrappers = []any{
 		(*ReadFilesResponse_File)(nil),
 		(*ReadFilesResponse_Chunk)(nil),
-		(*ReadFilesResponse_Scan)(nil),
+		(*ReadFilesResponse_Series)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{

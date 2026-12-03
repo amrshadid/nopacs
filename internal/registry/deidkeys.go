@@ -10,7 +10,7 @@ import (
 
 // DeidKeys returns the keys the tenant named name de-identifies with: its
 // UID key, its date key and its naming key (the key of a hash action, so a
-// hashed Patient ID equals its subject's label code), each read sealed
+// hashed Patient ID equals its patient's label code), each read sealed
 // from its database and opened with the installation key, as NamingHasher
 // opens the naming key. The keys are never logged or put in an error. A
 // tenant not ready is Unavailable, as Store answers; one whose store keeps

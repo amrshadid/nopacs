@@ -23,8 +23,8 @@ const Format = 1
 const (
 	// MaxBytes is the most bytes a record is read from.
 	MaxBytes = 16 << 20
-	// MaxScans is the most scans a correction record names.
-	MaxScans = 100000
+	// MaxSeries is the most series a correction record names.
+	MaxSeries = 100000
 	// MaxInstances is the most instance UIDs an instance delete's record
 	// names.
 	MaxInstances = 100000
@@ -42,14 +42,14 @@ type Kind string
 
 // The kinds of correction.
 const (
-	// KindDelete hides and, after its grace, removes a subject, session,
-	// scan or instance.
+	// KindDelete hides and, after its grace, removes a patient, study,
+	// series or instance.
 	KindDelete Kind = "delete"
-	// KindRelabel gives a subject, session or scan another label.
+	// KindRelabel gives a patient, study or series another label.
 	KindRelabel Kind = "relabel"
 	// KindReplace swaps one instance's bytes for a later revision.
 	KindReplace Kind = "replace"
-	// KindEdit gives each instance of a subject, session, scan or instance
+	// KindEdit gives each instance of a patient, study, series or instance
 	// a later revision whose named attributes were set, changed or removed.
 	KindEdit Kind = "edit"
 )
@@ -144,30 +144,30 @@ func (s State) After(prev State, kind Kind) bool {
 // The levels a correction targets: Correction.Level for a delete,
 // Relabel.Level for a relabel.
 const (
-	LevelSubject  = "subject"
-	LevelSession  = "session"
-	LevelScan     = "scan"
+	LevelPatient  = "patient"
+	LevelStudy    = "study"
+	LevelSeries   = "series"
 	LevelInstance = "instance"
 )
 
-// Scan names a scan a correction touches, by the labels it had when the
-// correction was made, its Series Instance UID and its session's Study
+// Series names a series a correction touches, by the labels it had when the
+// correction was made, its Series Instance UID and its study's Study
 // Instance UID, which never change: a restore that applies the record
 // knows by them which arrivals are of what the correction removed.
-type Scan struct {
-	// Subject, Session and Scan are the labels.
-	Subject string `json:"subject"`
-	Session string `json:"session"`
-	Scan    string `json:"scan"`
-	// StudyUID is the Study Instance UID of the scan's session.
+type Series struct {
+	// Patient, Study and Series are the labels.
+	Patient string `json:"patient"`
+	Study   string `json:"study"`
+	Series  string `json:"series"`
+	// StudyUID is the Study Instance UID of the series' study.
 	StudyUID string `json:"study_uid"`
-	// SeriesUID is the scan's Series Instance UID.
+	// SeriesUID is the series' Series Instance UID.
 	SeriesUID string `json:"series_uid"`
 }
 
 // Relabel says which label a relabel changes.
 type Relabel struct {
-	// Level is LevelSubject, LevelSession or LevelScan.
+	// Level is LevelPatient, LevelStudy or LevelSeries.
 	Level string `json:"level"`
 	// From and To are the label before and after at that level.
 	From string `json:"from"`
@@ -187,7 +187,7 @@ type Replacement struct {
 	OldSHA256 string `json:"old_sha256"`
 	NewSHA256 string `json:"new_sha256"`
 	// SeriesUID is, for an edit, the Series Instance UID of the instance's
-	// scan, one of the record's; empty for a replace, which is of one scan.
+	// series, one of the record's; empty for a replace, which is of one series.
 	SeriesUID string `json:"series_uid,omitempty"`
 }
 
@@ -215,8 +215,8 @@ type Correction struct {
 	ID string `json:"id"`
 	// Kind says what the correction does.
 	Kind Kind `json:"kind"`
-	// Level is what a delete removes, or what an edit names: LevelSubject,
-	// LevelSession, LevelScan or LevelInstance. Empty for a relabel or a
+	// Level is what a delete removes, or what an edit names: LevelPatient,
+	// LevelStudy, LevelSeries or LevelInstance. Empty for a relabel or a
 	// move, whose level is its Relabel's or Move's, and for a replace, which
 	// is of one instance.
 	Level string `json:"level,omitempty"`
@@ -232,10 +232,10 @@ type Correction struct {
 	// PurgeAfter is when what it replaced may be removed, fixed when it was
 	// published.
 	PurgeAfter time.Time `json:"purge_after,omitzero"`
-	// Scans are the scans on this storage the correction touches.
-	Scans []Scan `json:"scans"`
+	// Series are the series on this storage the correction touches.
+	Series []Series `json:"series"`
 	// Instances are the SOP Instance UIDs an instance delete removes, in
-	// byte order; empty for a delete of a whole scan or more.
+	// byte order; empty for a delete of a whole series or more.
 	Instances []string `json:"instances,omitempty"`
 	// Relabel is set for a relabel.
 	Relabel *Relabel `json:"relabel,omitempty"`
@@ -243,7 +243,7 @@ type Correction struct {
 	Replace *Replacement `json:"replace,omitempty"`
 	// Move is set for a move.
 	Move *Move `json:"move,omitempty"`
-	// Edits are, for an edit, the instances of the record's scans it gives a
+	// Edits are, for an edit, the instances of the record's series it gives a
 	// new revision, in byte order of SOP Instance UID.
 	Edits []Replacement `json:"edits,omitempty"`
 	// Purge is what the purge did here, set once it has begun.
@@ -319,10 +319,10 @@ func (c Correction) Validate() error {
 	if err := c.validTimes(); err != nil {
 		return err
 	}
-	if len(c.Scans) == 0 || len(c.Scans) > MaxScans {
-		return bad("a correction names 1 to %d scans", MaxScans)
+	if len(c.Series) == 0 || len(c.Series) > MaxSeries {
+		return bad("a correction names 1 to %d series", MaxSeries)
 	}
-	if err := c.validScans(); err != nil {
+	if err := c.validSeries(); err != nil {
 		return err
 	}
 	if err := c.validTarget(); err != nil {
@@ -345,18 +345,19 @@ func (c Correction) validTimes() error {
 	return nil
 }
 
-// validScans checks each scan's labels and UIDs, and that they name one
-// archive: each series once, each scan label once in its session, and one
-// study per session and one session per study.
-func (c Correction) validScans() error {
-	series := make(map[string]bool, len(c.Scans))
-	scans := make(map[label.Path]bool, len(c.Scans))
-	studyOf := map[[2]string]string{}
-	sessionOf := map[string][2]string{}
-	for _, s := range c.Scans {
-		p := label.Path{Subject: s.Subject, Session: s.Session, Scan: s.Scan}
+// validSeries checks each series' labels and UIDs, and that they name one
+// archive: each Series Instance UID once, each series label once in its
+// study, one Study Instance UID per study and one study per Study Instance
+// UID.
+func (c Correction) validSeries() error {
+	seriesUID := make(map[string]bool, len(c.Series))
+	seriesList := make(map[label.Path]bool, len(c.Series))
+	studyUIDOf := map[[2]string]string{}
+	studyOf := map[string][2]string{}
+	for _, s := range c.Series {
+		p := label.Path{Patient: s.Patient, Study: s.Study, Series: s.Series}
 		if err := p.Check(); err != nil {
-			return bad("a scan's labels: %v", err)
+			return bad("a series' labels: %v", err)
 		}
 		if err := uid.Check(s.StudyUID); err != nil {
 			return bad("study_uid: %v", err)
@@ -364,48 +365,48 @@ func (c Correction) validScans() error {
 		if err := uid.Check(s.SeriesUID); err != nil {
 			return bad("series_uid: %v", err)
 		}
-		if series[s.SeriesUID] || scans[p] {
-			return bad("a correction names each scan once")
+		if seriesUID[s.SeriesUID] || seriesList[p] {
+			return bad("a correction names each series once")
 		}
-		series[s.SeriesUID], scans[p] = true, true
-		session := [2]string{s.Subject, s.Session}
-		if study, ok := studyOf[session]; ok && study != s.StudyUID {
-			return bad("a session has one study_uid")
+		seriesUID[s.SeriesUID], seriesList[p] = true, true
+		study := [2]string{s.Patient, s.Study}
+		if studyUID, ok := studyUIDOf[study]; ok && studyUID != s.StudyUID {
+			return bad("a study has one study_uid")
 		}
-		if other, ok := sessionOf[s.StudyUID]; ok && other != session {
-			return bad("a study is one session")
+		if other, ok := studyOf[s.StudyUID]; ok && other != study {
+			return bad("a study_uid is one study")
 		}
-		studyOf[session], sessionOf[s.StudyUID] = s.StudyUID, session
+		studyUIDOf[study], studyOf[s.StudyUID] = s.StudyUID, study
 	}
 	return nil
 }
 
-// within checks that the scans lie within one target at level: one subject,
-// one session, or one scan (for LevelScan and LevelInstance).
+// within checks that the series lie within one target at level: one patient,
+// one study, or one series (for LevelSeries and LevelInstance).
 func (c Correction) within(level string) error {
-	first := c.Scans[0]
-	for _, s := range c.Scans[1:] {
+	first := c.Series[0]
+	for _, s := range c.Series[1:] {
 		switch {
-		case s.Subject != first.Subject:
-			return bad("a correction at the %s level is of one subject", level)
-		case level != LevelSubject && s.Session != first.Session:
-			return bad("a correction at the %s level is of one session", level)
-		case level == LevelScan || level == LevelInstance:
-			return bad("a correction at the %s level is of one scan", level)
+		case s.Patient != first.Patient:
+			return bad("a correction at the %s level is of one patient", level)
+		case level != LevelPatient && s.Study != first.Study:
+			return bad("a correction at the %s level is of one study", level)
+		case level == LevelSeries || level == LevelInstance:
+			return bad("a correction at the %s level is of one series", level)
 		}
 	}
 	return nil
 }
 
-// labelAt returns the scan's label at level.
-func (s Scan) labelAt(level string) string {
+// labelAt returns the series' label at level.
+func (s Series) labelAt(level string) string {
 	switch level {
-	case LevelSubject:
-		return s.Subject
-	case LevelSession:
-		return s.Session
+	case LevelPatient:
+		return s.Patient
+	case LevelStudy:
+		return s.Study
 	}
-	return s.Scan
+	return s.Series
 }
 
 // validTarget checks what the kind needs and refuses what it does not.
@@ -416,9 +417,9 @@ func (c Correction) validTarget() error {
 			return bad("a delete has no relabel, replace, move or edits")
 		}
 		switch c.Level {
-		case LevelSubject, LevelSession, LevelScan, LevelInstance:
+		case LevelPatient, LevelStudy, LevelSeries, LevelInstance:
 		default:
-			return bad("a delete's level is subject, session, scan or instance")
+			return bad("a delete's level is patient, study, series or instance")
 		}
 		if (c.Level == LevelInstance) != (len(c.Instances) > 0) {
 			return bad("an instance delete, and only one, names its instances")
@@ -429,8 +430,8 @@ func (c Correction) validTarget() error {
 		if len(c.Instances) > MaxInstances {
 			return bad("an instance delete names at most %d instances", MaxInstances)
 		}
-		if len(c.Instances) > 0 && len(c.Scans) != 1 {
-			return bad("an instance delete is in one scan")
+		if len(c.Instances) > 0 && len(c.Series) != 1 {
+			return bad("an instance delete is in one series")
 		}
 		for i, u := range c.Instances {
 			if err := uid.Check(u); err != nil {
@@ -445,8 +446,8 @@ func (c Correction) validTarget() error {
 		if r == nil || c.Replace != nil || c.Move != nil || len(c.Edits) > 0 || len(c.Instances) > 0 || c.Level != "" {
 			return bad("a relabel has its relabel and nothing of a replace, an edit or a delete")
 		}
-		if r.Level != LevelSubject && r.Level != LevelSession && r.Level != LevelScan {
-			return bad("a relabel's level is subject, session or scan")
+		if r.Level != LevelPatient && r.Level != LevelStudy && r.Level != LevelSeries {
+			return bad("a relabel's level is patient, study or series")
 		}
 		if !label.Valid(r.From) || !label.Valid(r.To) || r.From == r.To {
 			return bad("a relabel changes one label to another valid one")
@@ -454,14 +455,14 @@ func (c Correction) validTarget() error {
 		if err := c.within(r.Level); err != nil {
 			return err
 		}
-		if c.Scans[0].labelAt(r.Level) != r.From {
-			return bad("a relabel's from is its scans' label at its level")
+		if c.Series[0].labelAt(r.Level) != r.From {
+			return bad("a relabel's from is its series' label at its level")
 		}
 	case KindReplace:
 		r := c.Replace
-		if r == nil || c.Relabel != nil || c.Move != nil || len(c.Edits) > 0 || len(c.Instances) > 0 || len(c.Scans) != 1 || c.Level != "" ||
+		if r == nil || c.Relabel != nil || c.Move != nil || len(c.Edits) > 0 || len(c.Instances) > 0 || len(c.Series) != 1 || c.Level != "" ||
 			r.SeriesUID != "" {
-			return bad("a replace has its replace, one scan, and nothing else")
+			return bad("a replace has its replace, one series, and nothing else")
 		}
 		if err := uid.Check(r.SOPInstanceUID); err != nil {
 			return bad("replace: %v", err)

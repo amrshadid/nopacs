@@ -107,7 +107,7 @@ const (
 	// SlotDelay is how long a unit given back for want of a read slot
 	// waits before it is due again.
 	SlotDelay = 5 * time.Second
-	// SettleDelay is how long a scan's unit waits before it reads a
+	// SettleDelay is how long a series' unit waits before it reads a
 	// manifest, a sidecar or the catalog's rows a second time, so a
 	// reception that wrote them between two reads has committed.
 	SettleDelay = 2 * time.Second
@@ -126,7 +126,7 @@ const (
 	// readBuffer is the size of each piece of a read.
 	readBuffer = 256 << 10
 	// instancePage is how many instances one read of a unit's stream, or of
-	// a scan's catalog rows, answers.
+	// a series' catalog rows, answers.
 	instancePage = 256
 	// maxListPages bounds the pages of one listing a unit reads, so a
 	// storage that never ends a listing cannot hold a unit for ever.
@@ -178,7 +178,7 @@ type Config struct {
 	// tenant; 0 is DefaultMaxRequests.
 	RequestRate int
 	MaxRequests int
-	// Verifications, when set, records when each scan was last read whole
+	// Verifications, when set, records when each series was last read whole
 	// on each storage, the ground of a storage's coverage (Coverage). Nil
 	// records nothing.
 	Verifications func(st tenant.Store) tenant.VerificationRecorder
@@ -194,7 +194,7 @@ type Config struct {
 type seams struct {
 	// renew is the interval of lease renewal; 0 is RenewInterval.
 	renew time.Duration
-	// settle is the wait before a second read of a scan's files; 0 is
+	// settle is the wait before a second read of a series' files; 0 is
 	// SettleDelay, negative none.
 	settle time.Duration
 	// sleep waits d or until ctx ends; nil is a timer.

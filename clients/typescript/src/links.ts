@@ -30,10 +30,10 @@ export interface MakeLinksOptions {
    */
   baseUrl: string;
   tenant: string;
-  subjectLabel: string;
-  sessionLabel: string;
-  scanLabel: string;
-  /** One instance of the scan; absent for every instance of it. */
+  patientLabel: string;
+  studyLabel: string;
+  seriesLabel: string;
+  /** One instance of the series; absent for every instance of it. */
   instanceId?: string;
   /**
    * Seconds the links live, from 1 to the tenant's `download.link-lifetime`
@@ -45,7 +45,7 @@ export interface MakeLinksOptions {
 /**
  * Makes download links: URLs any HTTP client (a browser, curl, a pipeline's
  * node) fetches without a key, for a short time. One link for the named
- * instance, or one for each instance of the scan, every page asked for. Each
+ * instance, or one for each instance of the series, every page asked for. Each
  * is the server's plain HTTP download of the instance with a signed token,
  * joined to `baseUrl`. A fetch is checked as the key of `clients`: revoking
  * it, or removing its grant, ends every link it made.
@@ -60,9 +60,9 @@ export async function makeLinks(clients: NopacsClients, options: MakeLinksOption
   for (;;) {
     const res = await clients.data.makeLinks({
       tenant: options.tenant,
-      subjectLabel: options.subjectLabel,
-      sessionLabel: options.sessionLabel,
-      scanLabel: options.scanLabel,
+      patientLabel: options.patientLabel,
+      studyLabel: options.studyLabel,
+      seriesLabel: options.seriesLabel,
       instanceId: options.instanceId ?? "",
       lifetime: options.lifetimeSeconds === undefined ? undefined : { seconds: BigInt(Math.trunc(options.lifetimeSeconds)), nanos: 0 },
       pageSize: 1000,

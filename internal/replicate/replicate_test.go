@@ -17,29 +17,29 @@ import (
 	"github.com/amrshadid/nopacs/internal/testkit"
 )
 
-// TestBackfillCopiesEverything guards a backfill: every scan of the primary
+// TestBackfillCopiesEverything guards a backfill: every series of the primary
 // is copied, each ends in step at its manifest, the two storages hold the
-// same keys with the same bytes, and the scan's manifest is the last object
-// of the scan put, after its sidecar.
+// same keys with the same bytes, and the series' manifest is the last object
+// of the series put, after its sidecar.
 func TestBackfillCopiesEverything(t *testing.T) {
 	f := newFixture(t)
-	a := f.archive(1, "scan-a", synthetic(1, 1, 5, 3000))
-	b := f.archive(2, "scan-b", synthetic(2, 1, 3, 70000))
+	a := f.archive(1, "ser-a", synthetic(1, 1, 5, 3000))
+	b := f.archive(2, "ser-b", synthetic(2, 1, 3, 70000))
 	f.attach()
 	w := f.worker(f.config())
 	p := f.runOnce(w)
 	if p.Claimed != 2 || p.InStep != 2 || p.Failed != 0 {
-		t.Fatalf("the pass is %+v, want two scans claimed and in step", p)
+		t.Fatalf("the pass is %+v, want two series claimed and in step", p)
 	}
-	for _, s := range []*scanInfo{a, b} {
-		r := f.row(s.path.Scan)
+	for _, s := range []*seriesInfo{a, b} {
+		r := f.row(s.path.Series)
 		if r.State != tenant.ReplicaInStep || r.ManifestSHA256 != s.manifestSHA256 || r.Backfill {
-			t.Errorf("the row of %s is %+v, want in step at its manifest", s.path.Scan, r)
+			t.Errorf("the row of %s is %+v, want in step at its manifest", s.path.Series, r)
 		}
 	}
 	f.wantSameTrees()
 	puts := f.replica.putKeys()
-	for _, s := range []*scanInfo{a, b} {
+	for _, s := range []*seriesInfo{a, b} {
 		mk, sk := mustKey(layout.ManifestKey(s.path)), mustKey(layout.MetadataKey(s.path))
 		last, side := -1, slices.Index(puts, sk)
 		for i, k := range puts {
@@ -48,33 +48,33 @@ func TestBackfillCopiesEverything(t *testing.T) {
 			}
 		}
 		if mi := slices.Index(puts, mk); mi < 0 || side < 0 || last >= side || side >= mi {
-			t.Errorf("the puts of %s are not its files, then its sidecar, then its manifest: %v", s.path.Scan, puts)
+			t.Errorf("the puts of %s are not its files, then its sidecar, then its manifest: %v", s.path.Series, puts)
 		}
 	}
 	if p := f.runOnce(w); p.Claimed != 0 {
-		t.Errorf("a pass after everything is in step claimed %d scans", p.Claimed)
+		t.Errorf("a pass after everything is in step claimed %d series", p.Claimed)
 	}
 }
 
-// TestArrivalAfterInStepCopiesOnlyWhatIsNew guards a scan copied again
+// TestArrivalAfterInStepCopiesOnlyWhatIsNew guards a series copied again
 // after an arrival: it ends in step at the new manifest, and only the new
 // file, the sidecar and the manifest are put, the files the replica holds
 // at their size being taken as copied.
 func TestArrivalAfterInStepCopiesOnlyWhatIsNew(t *testing.T) {
 	f := newFixture(t)
-	f.archive(1, "scan-a", synthetic(1, 1, 4, 1000))
+	f.archive(1, "ser-a", synthetic(1, 1, 4, 1000))
 	f.attach()
 	w := f.worker(f.config())
 	f.runOnce(w)
 	before := len(f.replica.putKeys())
-	s := f.archive(1, "scan-a", synthetic(1, 10, 1, 1000))
-	if r := f.row("scan-a"); r.State != tenant.ReplicaPending {
-		t.Fatalf("a scan committed into after it was in step is %s, want pending", r.State)
+	s := f.archive(1, "ser-a", synthetic(1, 10, 1, 1000))
+	if r := f.row("ser-a"); r.State != tenant.ReplicaPending {
+		t.Fatalf("a series committed into after it was in step is %s, want pending", r.State)
 	}
 	if p := f.runOnce(w); p.InStep != 1 {
-		t.Fatalf("the pass is %+v, want the scan in step", p)
+		t.Fatalf("the pass is %+v, want the series in step", p)
 	}
-	if r := f.row("scan-a"); r.State != tenant.ReplicaInStep || r.ManifestSHA256 != s.manifestSHA256 {
+	if r := f.row("ser-a"); r.State != tenant.ReplicaInStep || r.ManifestSHA256 != s.manifestSHA256 {
 		t.Errorf("the row is %+v, want in step at the new manifest", r)
 	}
 	if n := len(f.replica.putKeys()) - before; n != 3 {
@@ -83,20 +83,20 @@ func TestArrivalAfterInStepCopiesOnlyWhatIsNew(t *testing.T) {
 	f.wantSameTrees()
 }
 
-// TestRepublishDuringCopyNeverInStepAtOldManifest guards a scan committed
+// TestRepublishDuringCopyNeverInStepAtOldManifest guards a series committed
 // into while its copy runs: the copy that began at the old manifest finds
 // the primary's manifest changed when it reads it again after the sidecar,
 // fails as a change and is never recorded in step, and the next pass
 // copies the new manifest and ends in step at it.
 func TestRepublishDuringCopyNeverInStepAtOldManifest(t *testing.T) {
 	f := newFixture(t)
-	old := f.archive(1, "scan-a", synthetic(1, 1, 3, 2000)).manifestSHA256
+	old := f.archive(1, "ser-a", synthetic(1, 1, 3, 2000)).manifestSHA256
 	f.attach()
 	var once atomic.Bool
 	f.replica.set(func(s *store) {
 		s.onPut = func(string) {
 			if once.CompareAndSwap(false, true) {
-				f.archive(1, "scan-a", synthetic(1, 20, 2, 2000))
+				f.archive(1, "ser-a", synthetic(1, 20, 2, 2000))
 			}
 		}
 	})
@@ -105,7 +105,7 @@ func TestRepublishDuringCopyNeverInStepAtOldManifest(t *testing.T) {
 	if p.InStep != 0 || p.Failed != 1 {
 		t.Fatalf("the pass is %+v, want the copy failed as a change", p)
 	}
-	r := f.row("scan-a")
+	r := f.row("ser-a")
 	if r.State == tenant.ReplicaInStep {
 		t.Fatalf("a copy begun at the old manifest was recorded in step: %+v", r)
 	}
@@ -115,9 +115,9 @@ func TestRepublishDuringCopyNeverInStepAtOldManifest(t *testing.T) {
 	f.replica.set(func(s *store) { s.onPut = nil })
 	f.clock.Add(DefaultChangedDelay)
 	if p := f.runOnce(w); p.InStep != 1 {
-		t.Fatalf("the next pass is %+v, want the scan in step", p)
+		t.Fatalf("the next pass is %+v, want the series in step", p)
 	}
-	if r := f.row("scan-a"); r.ManifestSHA256 != f.scans["scan-a"].manifestSHA256 {
+	if r := f.row("ser-a"); r.ManifestSHA256 != f.seriesList["ser-a"].manifestSHA256 {
 		t.Errorf("the row is %+v, want in step at the new manifest", r)
 	}
 	f.wantSameTrees()
@@ -125,66 +125,66 @@ func TestRepublishDuringCopyNeverInStepAtOldManifest(t *testing.T) {
 
 // TestManifestInFlightIsNotCopied guards a reception in flight, its next
 // manifest and file on the primary and its rows not committed: nothing it
-// wrote reaches the replica, the scan is not in step, and once it commits
-// the scan is copied at the new manifest.
+// wrote reaches the replica, the series is not in step, and once it commits
+// the series is copied at the new manifest.
 func TestManifestInFlightIsNotCopied(t *testing.T) {
 	f := newFixture(t)
-	f.archive(1, "scan-a", synthetic(1, 1, 2, 500))
+	f.archive(1, "ser-a", synthetic(1, 1, 2, 500))
 	f.attach()
 	next := synthetic(1, 30, 1, 500)
-	commit := f.stage(1, "scan-a", next)
+	commit := f.stage(1, "ser-a", next)
 	w := f.worker(f.config())
 	if p := f.runOnce(w); p.Failed != 1 {
 		t.Fatalf("the pass is %+v, want the copy failed as a change", p)
 	}
-	r := f.row("scan-a")
+	r := f.row("ser-a")
 	if r.State == tenant.ReplicaInStep || !strings.Contains(r.LastError, "not the one claimed") {
 		t.Errorf("the row is %+v, want pending with the change as its reason", r)
 	}
 	if !r.Due.Equal(f.clock.Now().Add(DefaultChangedDelay)) {
 		t.Errorf("a change is due again at %v, want after the short delay", r.Due)
 	}
-	path := f.scans["scan-a"].path
+	path := f.seriesList["ser-a"].path
 	if f.replicaHas(mustKey(layout.InstanceKey(path, next[0].uid))) || f.replicaHas(mustKey(layout.ManifestKey(path))) {
 		t.Error("what a reception in flight wrote reached the replica")
 	}
 	commit()
 	f.clock.Add(DefaultChangedDelay)
 	if p := f.runOnce(w); p.InStep != 1 {
-		t.Fatalf("the pass after the commit is %+v, want the scan in step", p)
+		t.Fatalf("the pass after the commit is %+v, want the series in step", p)
 	}
 	f.wantSameTrees()
 }
 
 // TestHiddenInstanceIsCopiedAndInStep guards a manifest naming an instance
 // the catalog does not hold (as after a delete hid it, until its purge):
-// the replica is a copy of the storage, so the scan ends in step in one
+// the replica is a copy of the storage, so the series ends in step in one
 // pass, holding the same objects as the primary, the hidden one with them,
 // and no pass after claims it again.
 func TestHiddenInstanceIsCopiedAndInStep(t *testing.T) {
 	f := newFixture(t)
-	s := f.archive(1, "scan-a", synthetic(1, 1, 2, 800))
+	s := f.archive(1, "ser-a", synthetic(1, 1, 2, 800))
 	hidden := synthetic(1, 40, 1, 800)[0]
 	key := mustKey(layout.InstanceKey(s.path, hidden.uid))
 	w0, err := f.primary.Store.Put(f.ctx, key, pattern(hidden.seed, hidden.size))
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The scan's next manifest also names the hidden instance, and is
-	// committed as the scan's digest with one more instance of its own.
+	// The series' next manifest also names the hidden instance, and is
+	// committed as the series' digest with one more instance of its own.
 	f.editManifest = func(lines []manifest.File) []manifest.File {
 		lines = append(lines, manifest.File{Key: key, Length: hidden.size, Size: hidden.size,
 			SHA256: tenant.SHA256(w0.SHA256).String(), SOPInstanceUID: hidden.uid})
 		slices.SortFunc(lines, func(a, b manifest.File) int { return strings.Compare(a.Key, b.Key) })
 		return lines
 	}
-	f.archive(1, "scan-a", synthetic(1, 41, 1, 800))
+	f.archive(1, "ser-a", synthetic(1, 41, 1, 800))
 	f.attach()
 	w := f.worker(f.config())
 	if p := f.runOnce(w); p.InStep != 1 || p.Failed != 0 {
-		t.Fatalf("the pass is %+v, want the scan in step", p)
+		t.Fatalf("the pass is %+v, want the series in step", p)
 	}
-	if r := f.row("scan-a"); r.State != tenant.ReplicaInStep || r.ManifestSHA256 != f.scans["scan-a"].manifestSHA256 {
+	if r := f.row("ser-a"); r.State != tenant.ReplicaInStep || r.ManifestSHA256 != f.seriesList["ser-a"].manifestSHA256 {
 		t.Errorf("the row is %+v, want in step at the manifest naming the hidden instance", r)
 	}
 	if !f.replicaHas(key) {
@@ -193,21 +193,21 @@ func TestHiddenInstanceIsCopiedAndInStep(t *testing.T) {
 	f.wantSameTrees()
 	f.clock.Add(time.Hour)
 	if p := f.runOnce(w); p.Claimed != 0 {
-		t.Errorf("a pass after the scan was in step claimed it again: %+v", p)
+		t.Errorf("a pass after the series was in step claimed it again: %+v", p)
 	}
 }
 
 // TestManifestLineTheCatalogContradictsFails guards the check of the
 // manifest against the catalog: a line of an instance the catalog holds
-// with another SHA-256 than the catalog's row fails the copy, the scan is
+// with another SHA-256 than the catalog's row fails the copy, the series is
 // not in step, and the object is not put.
 func TestManifestLineTheCatalogContradictsFails(t *testing.T) {
 	f := newFixture(t)
-	s := f.archive(1, "scan-a", synthetic(1, 1, 2, 800))
+	s := f.archive(1, "ser-a", synthetic(1, 1, 2, 800))
 	f.attach()
 	victim := s.confirmed[0]
 	cfg := f.config()
-	cfg.Catalog = catalog{Catalog: f.p, edit: func(in *tenant.ScanInstance) {
+	cfg.Catalog = catalog{Catalog: f.p, edit: func(in *tenant.SeriesInstance) {
 		if in.SOPInstanceUID == victim.SOPInstanceUID {
 			in.ArchivedSHA256[0] ^= 0x01
 		}
@@ -215,7 +215,7 @@ func TestManifestLineTheCatalogContradictsFails(t *testing.T) {
 	if p := f.runOnce(f.worker(cfg)); p.Failed != 1 || p.InStep != 0 {
 		t.Fatalf("the pass is %+v, want the copy failed", p)
 	}
-	if r := f.row("scan-a"); r.State == tenant.ReplicaInStep || !strings.Contains(r.LastError, "catalog's row") {
+	if r := f.row("ser-a"); r.State == tenant.ReplicaInStep || !strings.Contains(r.LastError, "catalog's row") {
 		t.Errorf("the row is %+v, want not in step with the contradiction as its reason", r)
 	}
 	if f.replicaHas(victim.Key) {
@@ -223,12 +223,12 @@ func TestManifestLineTheCatalogContradictsFails(t *testing.T) {
 	}
 }
 
-// TestDamagedInstancesArePutAgain guards the copy of a scan with damage
+// TestDamagedInstancesArePutAgain guards the copy of a series with damage
 // recorded on the replica: the damaged object, there at its size but with
-// other bytes, is put again from the primary, and the scan ends in step.
+// other bytes, is put again from the primary, and the series ends in step.
 func TestDamagedInstancesArePutAgain(t *testing.T) {
 	f := newFixture(t)
-	s := f.archive(1, "scan-a", synthetic(1, 1, 3, 1500))
+	s := f.archive(1, "ser-a", synthetic(1, 1, 3, 1500))
 	f.attach()
 	w := f.worker(f.config())
 	f.runOnce(w)
@@ -237,16 +237,16 @@ func TestDamagedInstancesArePutAgain(t *testing.T) {
 	if _, err := f.replica.Store.Put(f.ctx, victim.Key, bytes.NewReader(bad)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.p.RecordReplicaDamage(f.ctx, tenant.ReplicaDamageRecord{Replica: "copy", SeriesUID: s.series,
+	if _, err := f.p.RecordReplicaDamage(f.ctx, tenant.ReplicaDamageRecord{Replica: "copy", SeriesUID: s.seriesUID,
 		Damage: tenant.ReplicaDamage{SOPInstanceUID: victim.SOPInstanceUID, Revision: 1, FoundSize: &victim.Size,
 			FoundSHA256: tenant.SHA256(sha256.Sum256(bad)), Found: f.clock.Now()}}); err != nil {
 		t.Fatal(err)
 	}
 	if p := f.runOnce(w); p.InStep != 1 {
-		t.Fatalf("the pass is %+v, want the scan in step", p)
+		t.Fatalf("the pass is %+v, want the series in step", p)
 	}
 	f.wantSameTrees()
-	if r := f.row("scan-a"); r.Damaged != 0 {
+	if r := f.row("ser-a"); r.Damaged != 0 {
 		t.Errorf("the row still counts damage: %+v", r)
 	}
 }
@@ -256,10 +256,10 @@ func TestDamagedInstancesArePutAgain(t *testing.T) {
 // again, and a claim naming damage puts exactly the damaged instances'.
 func TestPlanRecopiesEverythingWhenAsked(t *testing.T) {
 	f := newFixture(t)
-	s := f.archive(1, "scan-a", synthetic(1, 1, 3, 100))
-	held := map[string]tenant.ScanInstance{}
+	s := f.archive(1, "ser-a", synthetic(1, 1, 3, 100))
+	held := map[string]tenant.SeriesInstance{}
 	for _, c := range s.confirmed {
-		held[c.SOPInstanceUID] = tenant.ScanInstance{SOPInstanceUID: c.SOPInstanceUID, Key: c.Key, Length: c.Length, Size: c.Size,
+		held[c.SOPInstanceUID] = tenant.SeriesInstance{SOPInstanceUID: c.SOPInstanceUID, Key: c.Key, Length: c.Length, Size: c.Size,
 			ArchivedSHA256: c.ArchivedSHA256}
 	}
 	m := manifest.Manifest{Files: s.lines}
@@ -290,10 +290,10 @@ func TestPlanRecopiesEverythingWhenAsked(t *testing.T) {
 // out of the plan, and every other object of the manifest is in it.
 func TestPlanSkipsWhatAPurgeHides(t *testing.T) {
 	f := newFixture(t)
-	s := f.archive(1, "scan-a", synthetic(1, 1, 3, 100))
-	held := map[string]tenant.ScanInstance{}
+	s := f.archive(1, "ser-a", synthetic(1, 1, 3, 100))
+	held := map[string]tenant.SeriesInstance{}
 	for _, c := range s.confirmed[1:] {
-		held[c.SOPInstanceUID] = tenant.ScanInstance{SOPInstanceUID: c.SOPInstanceUID, Key: c.Key, Length: c.Length, Size: c.Size,
+		held[c.SOPInstanceUID] = tenant.SeriesInstance{SOPInstanceUID: c.SOPInstanceUID, Key: c.Key, Length: c.Length, Size: c.Size,
 			ArchivedSHA256: c.ArchivedSHA256}
 	}
 	m := manifest.Manifest{Files: s.lines}
@@ -313,11 +313,11 @@ func TestPlanSkipsWhatAPurgeHides(t *testing.T) {
 // TestFlippedSourceByteIsRefused guards the put against the catalog's
 // checksum on a replica that confirms checksums itself (so nothing is read
 // back): a byte flipped on the way from the primary fails the put, the
-// replica keeps nothing, the scan fails and is due later, never in step,
+// replica keeps nothing, the series fails and is due later, never in step,
 // and once the primary reads true the copy ends in step.
 func TestFlippedSourceByteIsRefused(t *testing.T) {
 	f := newFixture(t)
-	s := f.archive(1, "scan-a", synthetic(1, 1, 3, 4000))
+	s := f.archive(1, "ser-a", synthetic(1, 1, 3, 4000))
 	f.attach()
 	victim := s.confirmed[0].Key
 	f.primary.set(func(st *store) { st.flipRead = map[string]bool{victim: true} })
@@ -326,7 +326,7 @@ func TestFlippedSourceByteIsRefused(t *testing.T) {
 	if p := f.runOnce(w); p.Failed != 1 || p.InStep != 0 {
 		t.Fatalf("the pass is %+v, want the copy failed", p)
 	}
-	r := f.row("scan-a")
+	r := f.row("ser-a")
 	if r.State == tenant.ReplicaInStep || !r.Due.After(f.clock.Now()) || r.LastError == "" {
 		t.Errorf("the row after a refused put is %+v, want pending, due later, with a reason", r)
 	}
@@ -336,7 +336,7 @@ func TestFlippedSourceByteIsRefused(t *testing.T) {
 	f.primary.set(func(st *store) { st.flipRead = nil })
 	f.clock.Add(DefaultRetryMin)
 	if p := f.runOnce(w); p.InStep != 1 {
-		t.Fatalf("the retry is %+v, want the scan in step", p)
+		t.Fatalf("the retry is %+v, want the series in step", p)
 	}
 	f.wantSameTrees()
 }
@@ -344,35 +344,35 @@ func TestFlippedSourceByteIsRefused(t *testing.T) {
 // TestReadBackCatchesAReplicaThatKeepsOtherBytes guards the read back: a
 // replica that keeps other bytes than it is given, while reporting those
 // given, is caught when the copy is read back; the object is recorded as
-// damage, the scan fails and is never in step, and a retry against a true
+// damage, the series fails and is never in step, and a retry against a true
 // replica puts the object again and ends in step.
 func TestReadBackCatchesAReplicaThatKeepsOtherBytes(t *testing.T) {
 	f := newFixture(t)
-	f.archive(1, "scan-a", synthetic(1, 1, 2, 3000))
+	f.archive(1, "ser-a", synthetic(1, 1, 2, 3000))
 	f.attach()
 	f.replica.set(func(st *store) { st.lie = true })
 	w := f.worker(f.config())
 	if p := f.runOnce(w); p.Failed != 1 || p.InStep != 0 {
 		t.Fatalf("the pass is %+v, want the copy failed", p)
 	}
-	r := f.row("scan-a")
+	r := f.row("ser-a")
 	if r.State != tenant.ReplicaDamaged || r.Damaged == 0 {
 		t.Errorf("the row after a wrong read back is %+v, want damaged", r)
 	}
 	f.replica.set(func(st *store) { st.lie = false })
 	f.clock.Add(DefaultRetryMin)
 	if p := f.runOnce(w); p.InStep != 1 {
-		t.Fatalf("the retry is %+v, want the scan in step", p)
+		t.Fatalf("the retry is %+v, want the series in step", p)
 	}
 	f.wantSameTrees()
 }
 
-// TestLostLeaseWritesNothing guards a lease taken over while a scan copies:
+// TestLostLeaseWritesNothing guards a lease taken over while a series copies:
 // the copy notices at its next renewal, puts nothing more, and writes
 // nothing to the row, which stays the new holder's.
 func TestLostLeaseWritesNothing(t *testing.T) {
 	f := newFixture(t)
-	s := f.archive(1, "scan-a", synthetic(1, 1, 6, 2000))
+	s := f.archive(1, "ser-a", synthetic(1, 1, 6, 2000))
 	f.attach()
 	cfg := f.config()
 	cfg.Parallel, cfg.Lease = 1, time.Minute
@@ -384,7 +384,7 @@ func TestLostLeaseWritesNothing(t *testing.T) {
 			if key == s.confirmed[2].Key && stolen.CompareAndSwap(false, true) {
 				putBefore.Store(int64(len(f.replica.putKeys())))
 				f.clock.Add(2 * time.Minute)
-				c, err := f.p.ClaimReplicaScans(f.ctx, "another", f.clock.Now(), time.Hour, 1)
+				c, err := f.p.ClaimReplicaSeries(f.ctx, "another", f.clock.Now(), time.Hour, 1)
 				if err != nil || len(c) != 1 {
 					t.Errorf("the takeover claimed %v, %v", c, err)
 				}
@@ -394,7 +394,7 @@ func TestLostLeaseWritesNothing(t *testing.T) {
 	})
 	w := f.worker(cfg)
 	if p := f.runOnce(w); p.Stopped != 1 {
-		t.Fatalf("the pass is %+v, want the scan stopped", p)
+		t.Fatalf("the pass is %+v, want the series stopped", p)
 	}
 	if !stolen.Load() {
 		t.Fatal("the lease was never taken over")
@@ -402,23 +402,23 @@ func TestLostLeaseWritesNothing(t *testing.T) {
 	if n := int64(len(f.replica.putKeys())) - putBefore.Load(); n != 0 {
 		t.Errorf("%d objects were put after the lease was taken over", n)
 	}
-	r := f.row("scan-a")
+	r := f.row("ser-a")
 	if r.State != tenant.ReplicaCopying || r.Attempt != 2 || r.LastError != "" {
 		t.Errorf("the row after a lost lease is %+v, want copying under the takeover's attempt, untouched", r)
 	}
 	if len(thief) == 1 {
-		if err := f.p.RenewReplicaScan(f.ctx, thief[0].Fence, f.clock.Now(), time.Minute); err != nil {
+		if err := f.p.RenewReplicaSeries(f.ctx, thief[0].Fence, f.clock.Now(), time.Minute); err != nil {
 			t.Errorf("the takeover's lease does not hold: %v", err)
 		}
 	}
 }
 
-// TestStopMidCopyThenRestartFinishes guards a stop while a scan copies:
-// nothing is recorded, the scan is not in step, and once its lease has run
+// TestStopMidCopyThenRestartFinishes guards a stop while a series copies:
+// nothing is recorded, the series is not in step, and once its lease has run
 // out a new worker copies it to the end.
 func TestStopMidCopyThenRestartFinishes(t *testing.T) {
 	f := newFixture(t)
-	s := f.archive(1, "scan-a", synthetic(1, 1, 6, 2000))
+	s := f.archive(1, "ser-a", synthetic(1, 1, 6, 2000))
 	f.attach()
 	ctx, cancel := context.WithCancel(f.ctx)
 	defer cancel()
@@ -437,20 +437,20 @@ func TestStopMidCopyThenRestartFinishes(t *testing.T) {
 		t.Fatal(err)
 	}
 	if p.Stopped != 1 {
-		t.Fatalf("the pass is %+v, want the scan stopped", p)
+		t.Fatalf("the pass is %+v, want the series stopped", p)
 	}
-	r := f.row("scan-a")
+	r := f.row("ser-a")
 	if r.State == tenant.ReplicaInStep || r.LastError != "" {
 		t.Errorf("the row after a stop is %+v, want not in step and no failure recorded", r)
 	}
 	if f.replicaHas(mustKey(layout.ManifestKey(s.path))) {
-		t.Error("the manifest reached the replica before the scan's files")
+		t.Error("the manifest reached the replica before the series' files")
 	}
 	f.replica.set(func(st *store) { st.onPut = nil })
 	f.clock.Add(cfg.Lease + DefaultLease)
 	w2 := f.worker(f.config())
 	if p := f.runOnce(w2); p.InStep != 1 {
-		t.Fatalf("the restart's pass is %+v, want the scan in step", p)
+		t.Fatalf("the restart's pass is %+v, want the series in step", p)
 	}
 	f.wantSameTrees()
 }
@@ -459,7 +459,7 @@ func TestStopMidCopyThenRestartFinishes(t *testing.T) {
 // then returns nil once its context ends.
 func TestRunStopsWhenItsContextEnds(t *testing.T) {
 	f := newFixture(t)
-	f.archive(1, "scan-a", synthetic(1, 1, 2, 100))
+	f.archive(1, "ser-a", synthetic(1, 1, 2, 100))
 	f.attach()
 	cfg := f.config()
 	cfg.Idle = 10 * time.Millisecond
@@ -468,9 +468,9 @@ func TestRunStopsWhenItsContextEnds(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- w.Run(ctx) }()
 	deadline := time.Now().Add(30 * time.Second)
-	for f.row("scan-a").State != tenant.ReplicaInStep {
+	for f.row("ser-a").State != tenant.ReplicaInStep {
 		if time.Now().After(deadline) {
-			t.Fatal("Run did not copy the pending scan")
+			t.Fatal("Run did not copy the pending series")
 		}
 		w.Wake()
 		time.Sleep(10 * time.Millisecond)
@@ -482,21 +482,21 @@ func TestRunStopsWhenItsContextEnds(t *testing.T) {
 }
 
 // TestMemoryStaysBoundedOn64MiBInstance guards the streaming: copying a
-// scan whose one instance is 64 MiB keeps the live heap well under the
+// series whose one instance is 64 MiB keeps the live heap well under the
 // instance's size.
 func TestMemoryStaysBoundedOn64MiBInstance(t *testing.T) {
 	if testing.Short() {
 		t.Skip("writes 128 MiB of files")
 	}
 	f := newFixture(t)
-	f.archive(1, "scan-a", synthetic(1, 1, 1, 64<<20))
+	f.archive(1, "ser-a", synthetic(1, 1, 1, 64<<20))
 	f.attach()
 	w := f.worker(f.config())
 	stop := testkit.HeapPeak()
 	p := f.runOnce(w)
 	peak := stop()
 	if p.InStep != 1 || p.Bytes < 64<<20 {
-		t.Fatalf("the pass is %+v, want the scan in step", p)
+		t.Fatalf("the pass is %+v, want the series in step", p)
 	}
 	if peak > 24<<20 {
 		t.Errorf("the live heap reached %d MiB copying a 64 MiB instance", peak>>20)

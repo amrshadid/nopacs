@@ -14,7 +14,7 @@ const (
 	detailNotOnline = "its object is held in a tier the storage cannot read at once"
 )
 
-// recorder gathers what a scan's unit read, in the stream's order, and
+// recorder gathers what a series' unit read, in the stream's order, and
 // writes it as the job's progress in batches: at most MaxBatch instances,
 // or BatchInterval after the batch's first. A finding is recorded before
 // the write that moves the cursor past its instance, so a crash between
@@ -27,13 +27,13 @@ type recorder struct {
 	p      tenant.JobProgress
 	n      int
 	since  time.Time
-	// tallies are the scan's own tallies, which ride on the next write that
+	// tallies are the series' own tallies, which ride on the next write that
 	// counts an instance (a progress write that counts none adds to no
 	// tally), so they are counted once, with the cursor's move.
 	tallies map[string]int64
 }
 
-// tally adds the scan's own tallies to the next write.
+// tally adds the series' own tallies to the next write.
 func (r *recorder) tally(t map[string]int64) {
 	for k, v := range t {
 		if r.tallies == nil {
@@ -45,7 +45,7 @@ func (r *recorder) tally(t map[string]int64) {
 
 // add counts one instance: read good, or refused with the code and
 // detail, with the tallies its write adds to.
-func (r *recorder) add(in tenant.ScanInstance, code tenant.JobFailureCode, detail string, tallies map[string]int64) {
+func (r *recorder) add(in tenant.SeriesInstance, code tenant.JobFailureCode, detail string, tallies map[string]int64) {
 	if r.n == 0 {
 		r.p = tenant.JobProgress{From: r.cursor}
 		r.since = r.u.sup.cfg.Now()
@@ -106,9 +106,9 @@ func (r *recorder) flush(ctx context.Context) (tenant.Job, bool, error) {
 	return job, true, nil
 }
 
-// end writes the batch and ends the scan.
+// end writes the batch and ends the series.
 func (r *recorder) end(ctx context.Context) (tenant.Job, error) {
-	job, err := r.u.p.EndJobScan(ctx, r.progress())
+	job, err := r.u.p.EndJobSeries(ctx, r.progress())
 	if err == nil {
 		r.cursor, r.n, r.tallies = r.p.To, 0, nil
 	}

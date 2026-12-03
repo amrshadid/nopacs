@@ -3,7 +3,7 @@
 [Documentation index](../README.md) · [De-identification](../concepts/deidentification.md) · [Receiving](receiving.md) · [The command line](command-line.md)
 
 How to make a de-identification profile, try it before any data depends on it,
-describe what it does, find a subject from the identifier a site holds, fill a
+describe what it does, find a patient from the identifier a site holds, fill a
 lookup table, and check the archive against a profile. What de-identification is,
 and what a receiver does with it, is in [the concept page](../concepts/deidentification.md).
 
@@ -298,7 +298,7 @@ any size can be tried; the verdict is de-identification's alone, with
 `receiver.header-limit` and `deid.pixel-limit` at their defaults. The answer
 and `--json` are those of a server's trial with no receiver.
 
-## Find a subject from its identifier, and fill lookup tables
+## Find a patient from its identifier, and fill lookup tables
 
 The archive keeps no map from a label or a code back to the identifier it
 replaces. When a person withdraws consent, an admin finds their data the
@@ -310,9 +310,9 @@ nopacs deid code lab1 --value - --json < id.txt
 ```
 
 The answer is the keyed hash of the value under the tenant's naming key (what
-`{#PatientID}` writes into a label and a `hash` rule into a file), the subject
+`{#PatientID}` writes into a label and a `hash` rule into a file), the patient
 label each receiver whose naming rule makes it from that hash alone gives the
-value, whether the catalog holds that subject now, and the code each lookup
+value, whether the catalog holds that patient now, and the code each lookup
 table holds for the value. `--attribute` names another attribute (a keyword or
 eight hexadecimal digits); the value's padding is removed as its VR says,
 exactly as at reception. It needs the admin role on the tenant, takes one value
@@ -325,11 +325,11 @@ history and the process list. The call is never served over HTTP GET, so a
 value never travels in a URL.
 
 A Patient ID is unique only within the issuer that gave it, so the archive
-tells subjects apart by their **subject identity**: the Patient ID together with
+tells patients apart by their **patient identity**: the Patient ID together with
 its Issuer of Patient ID (0010,0021) and the identifying values of the Issuer of
-Patient ID Qualifiers Sequence (0010,0024). The default subject label, the date
+Patient ID Qualifiers Sequence (0010,0024). The default patient label, the date
 shift, a `hash` or `lookup` rule on the Patient ID, and the check against
-deleted subjects all key on it. Give the issuer as the files give it:
+deleted patients all key on it. Give the issuer as the files give it:
 
 ```
 nopacs deid code lab1 --patient-id - --issuer HOSPITAL_A
@@ -339,7 +339,7 @@ nopacs deid code lab1 --patient-id - --namespace site-b   # a Patient ID that ca
 ```
 
 A file with no issuer takes its receiver's namespace (`receiver create --namespace`)
-in the issuer's place; each receiver's subject label is answered under its own
+in the issuer's place; each receiver's patient label is answered under its own
 namespace, while `--namespace` chooses the one the keyed hash and lookup codes
 are answered under. A Patient ID with no issuer under the default namespace
 keeps the label, shift and codes of its value alone. A site's own naming rule
@@ -353,13 +353,13 @@ value and code:
 
 ```
 printf 'value,code\n98890234,SUBJ001\n' > cohort.csv
-nopacs profile lookup import lab1 subjects cohort.csv
+nopacs profile lookup import lab1 patients cohort.csv
 nopacs profile lookup list lab1
 ```
 
 Each value is stored as its keyed hash, never as given (its padding removed as
 an LO value's). For a table a `lookup` rule on the Patient ID reads, a third
-column `issuer` and a fourth `namespace` store each entry by its subject
+column `issuer` and a fourth `namespace` store each entry by its patient
 identity, which is what the rule meets in a file from that issuer (or with no
 issuer, through a receiver of that namespace); an entry with both empty is
 stored by its value alone:
@@ -382,7 +382,7 @@ table's count, nothing else) needs operator.
 
 ```
 nopacs deid check lab1 --wait
-nopacs deid dry-run lab1 research@2 sub-0017 --wait
+nopacs deid dry-run lab1 research@2 pat-0017 --wait
 nopacs job failures lab1 <job id> --warnings
 ```
 
@@ -402,8 +402,8 @@ none). Only Study, Series and SOP Instance UIDs the catalog holds are
 recognized: an original Frame of Reference UID, or a Referenced UID of an
 instance never archived, is not. An instance archived as received passes with
 a note. An archived file no longer holds the Patient ID a version that shifts
-dates keyed each subject's shift by, so both jobs give the engine the
-instance's subject label in its place; a check compares no shifted date, only
+dates keyed each patient's shift by, so both jobs give the engine the
+instance's patient label in its place; a check compares no shifted date, only
 which elements remain. `deid dry-run` runs a version (NAME alone is the latest, fixed when the
 job is made; `--own` runs each instance's own) over each archived file in
 memory, as `profile try` does: keys made for the job, never the tenant's; no
@@ -420,7 +420,7 @@ a note (`check|undecidable|<tag>`), not a finding; in a dry run, the version
 decides on what the archive says.
 
 With no target a job judges the whole tenant. `job watch`, `show`, `failures`,
-`cancel` and `retry` work on them as on send jobs: a unit per scan, progress
+`cancel` and `retry` work on them as on send jobs: a unit per series, progress
 recorded every 64 instances or second, a cancel seen within one batch, a
 restart judging again at most one batch per unit. `job show` adds the counts
 per rule and per reason (`rule|<rule>|<action>`, `hold|<reason>|<cause>`,
@@ -457,11 +457,11 @@ withheld only when the part of the name that matches is at least three
 characters long, so a very short name used as a creator may be shown.
 
 The report is built by a job of the kind `deid_coverage`, made by `--refresh`
-(operator on the tenant), which reads each scan's metadata file once, line by
+(operator on the tenant), which reads each series' metadata file once, line by
 line, and adds up what each line records of its unnamed elements, a page of
-scans at a time in the tenant's database: a restart goes on after the last
-page, and no scan is counted twice. It reads no instance's file and writes no
-storage. A scan whose metadata is missing or not in its form is counted skipped
+series at a time in the tenant's database: a restart goes on after the last
+page, and no series is counted twice. It reads no instance's file and writes no
+storage. A series whose metadata is missing or not in its form is counted skipped
 and the report is marked partial. A line records the elements only when it was
 written by a build that does, for a file a receiver de-identified; an instance
 archived as received, or before that, is counted as read but not as recorded.
@@ -477,8 +477,8 @@ A profile version that takes more from a file than the one that archived it
 the kind `deid` in the mode `rerun`:
 
 ```sh
-nopacs deid rerun lab1 sub-0017 --profile research@5 --reason "the site now removes KVP" --preview --wait
-nopacs deid rerun lab1 sub-0017 --profile research@5 --reason "the site now removes KVP" --wait
+nopacs deid rerun lab1 pat-0017 --profile research@5 --reason "the site now removes KVP" --preview --wait
+nopacs deid rerun lab1 pat-0017 --profile research@5 --reason "the site now removes KVP" --wait
 ```
 
 It needs the admin role on the tenant and is refused to a masked key. When the
@@ -486,7 +486,7 @@ tenant has a base profile, a version that does not stack over it is refused when
 the job is made (`loosens_lower_layer`), and the files are judged and the new
 revisions made by the version stacked over the base, as a reception runs it;
 each new revision's line records the base in force. A target
-is a subject, a session or a scan; with none it is the whole tenant. `--reason`
+is a patient, a study or a series; with none it is the whole tenant. `--reason`
 is recorded in the audit log with the request. `--preview` writes nothing: its
 tallies count what would change, by element and action
 (`rerun|element|00180060|remove`), the files left alone (`rerun|unchanged`) and
@@ -500,7 +500,7 @@ lets through less: an element it removes, empties, replaces by a constant,
 generalizes or cleans, or adds. Each file that changes becomes a new revision
 through the path `correction edit` uses: the superseded revision stays on every
 copy until the purge, `correction undo` gives it back before then (the file's
-profile version and the scan's catalog values with it), the scan's metadata and
+profile version and the series' catalog values with it), the series' metadata and
 checksums name the new revision, and the new revision's method record
 (De-identification Method, 0012,0063) names the newer version. The check after
 runs over each new revision before it is written, searching for the values the
@@ -542,8 +542,8 @@ nopacs receiver try-profile lab1 scanner1 --profile research@5
 nopacs receiver update lab1 scanner1 --profile research@5
 ```
 
-The trial runs the version over the first archived file of each scan of the
-receiver's newest sessions (the setting `deid.change-trial-sessions`, 20 by
+The trial runs the version over the first archived file of each series of the
+receiver's newest studies (the setting `deid.change-trial-studies`, 20 by
 default, 1 to 200), as `deid rerun --preview` does, and records how many files
 it would change and hold. It answers the counts, each element it changes with
 its action and in how many files, and why files would be held; no value of any
@@ -559,5 +559,5 @@ does not already run needs each such version tried, or `force` with a reason,
 audited alike. A change of the tenant's base profile (`deid.base-profile`) is
 not gated by trials, since a base applies to every receiver: it is checked
 for strictness against every receiver and rule set, and audited. The trial reads
-one file of each scan, not every instance: a file of the scan that differs
+one file of each series, not every instance: a file of the series that differs
 from the first is found by `deid rerun --preview` over the whole target.

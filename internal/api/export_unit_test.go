@@ -53,7 +53,7 @@ func TestExportSpreadsheetSafePrefixesExactlyFormulaCells(t *testing.T) {
 	values := []string{"=1+1", "+1", "-1", "@SUM(A1)", "a=b", "x-", " =1", "", "0", "'=1", "\t=1", "\tx", "\r=1", "a\tb"}
 	page := tenant.SearchResult{}
 	for i := range values {
-		page.Subjects = append(page.Subjects, tenant.CatalogSubject{Label: "s" + string(rune('a'+i))})
+		page.Patients = append(page.Patients, tenant.CatalogPatient{Label: "s" + string(rune('a'+i))})
 	}
 	for _, safe := range []bool{false, true} {
 		var pages []tenant.SearchResult
@@ -66,7 +66,7 @@ func TestExportSpreadsheetSafePrefixesExactlyFormulaCells(t *testing.T) {
 			page.Values = append(page.Values, vals)
 		}
 		pages = append(pages, page)
-		req := exportRequest{level: query.LevelSubject, csv: true, safe: safe, columns: []exportField{{name: "Manufacturer"}}}
+		req := exportRequest{level: query.LevelPatient, csv: true, safe: safe, columns: []exportField{{name: "Manufacturer"}}}
 		body := writeExport(t, req, pages...)
 		recs, err := csv.NewReader(strings.NewReader(body)).ReadAll()
 		if err != nil {
@@ -94,15 +94,15 @@ func TestExportSpreadsheetSafePrefixesExactlyFormulaCells(t *testing.T) {
 // the fixed columns (the labels, then the stable ids) and then the fields.
 func TestExportCSVIsRFC4180(t *testing.T) {
 	page := tenant.SearchResult{
-		Scans: []tenant.CatalogScan{{SubjectLabel: "sub", SessionLabel: "ses", Label: "s1", SubjectID: "sub_aaaaaaaaaaaaaaaa",
-			SessionID: "ses_bbbbbbbbbbbbbbbb", ID: "scn_cccccccccccccccc", SeriesUID: "1.2", Instances: 3, Bytes: 4096,
+		Series: []tenant.CatalogSeries{{PatientLabel: "sub", StudyLabel: "ses", Label: "s1", PatientID: "pat_aaaaaaaaaaaaaaaa",
+			StudyID: "stu_bbbbbbbbbbbbbbbb", ID: "ser_cccccccccccccccc", SeriesUID: "1.2", Instances: 3, Bytes: 4096,
 			Created: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)}},
 		Values: []tenant.SearchValues{{"SeriesDescription": {"a,b \"c\"\nd"}, "ImageType": {"ORIGINAL", "PRIMARY"}}},
 	}
-	req := exportRequest{level: query.LevelScan, csv: true, columns: []exportField{{name: "SeriesDescription"}, {name: "ImageType", multi: true}, {name: "EchoTime", number: true}}}
+	req := exportRequest{level: query.LevelSeries, csv: true, columns: []exportField{{name: "SeriesDescription"}, {name: "ImageType", multi: true}, {name: "EchoTime", number: true}}}
 	body := writeExport(t, req, page)
-	want := "subject,session,scan,subject_id,session_id,scan_id,series_uid,instances,bytes,created,updated,SeriesDescription,ImageType,EchoTime\r\n" +
-		"sub,ses,s1,sub_aaaaaaaaaaaaaaaa,ses_bbbbbbbbbbbbbbbb,scn_cccccccccccccccc,1.2,3,4096,2026-01-02T03:04:05Z,,\"a,b \"\"c\"\"\nd\",ORIGINAL\\PRIMARY,\r\n"
+	want := "patient,study,series,patient_id,study_id,series_id,series_uid,instances,bytes,created,updated,SeriesDescription,ImageType,EchoTime\r\n" +
+		"sub,ses,s1,pat_aaaaaaaaaaaaaaaa,stu_bbbbbbbbbbbbbbbb,ser_cccccccccccccccc,1.2,3,4096,2026-01-02T03:04:05Z,,\"a,b \"\"c\"\"\nd\",ORIGINAL\\PRIMARY,\r\n"
 	if body != want {
 		t.Errorf("the CSV is\n%q\nwant\n%q", body, want)
 	}
@@ -113,13 +113,13 @@ func TestExportCSVIsRFC4180(t *testing.T) {
 // array, and the last line {"_end": true, "rows": N} counting the rows.
 func TestExportJSONLines(t *testing.T) {
 	page := tenant.SearchResult{
-		Sessions: []tenant.CatalogSession{
-			{SubjectLabel: "sub", Label: "ses", StudyUID: "1.2.3", Modalities: []string{"CT", "MR"}, Scans: 2, Instances: 5, Bytes: 10},
-			{SubjectLabel: "sub", Label: "two", StudyUID: "1.2.4"},
+		Studies: []tenant.CatalogStudy{
+			{PatientLabel: "sub", Label: "ses", StudyUID: "1.2.3", Modalities: []string{"CT", "MR"}, Series: 2, Instances: 5, Bytes: 10},
+			{PatientLabel: "sub", Label: "two", StudyUID: "1.2.4"},
 		},
-		Values: []tenant.SearchValues{{"session.date": {"20240115"}}, {}},
+		Values: []tenant.SearchValues{{"study.date": {"20240115"}}, {}},
 	}
-	req := exportRequest{level: query.LevelSession, columns: []exportField{{name: "session.date"}, {name: "ImageType", multi: true}}}
+	req := exportRequest{level: query.LevelStudy, columns: []exportField{{name: "study.date"}, {name: "ImageType", multi: true}}}
 	lines := strings.Split(strings.TrimSuffix(writeExport(t, req, page), "\n"), "\n")
 	if len(lines) != 3 || lines[2] != `{"_end": true, "rows": 2}` {
 		t.Fatalf("the lines are %q, want two rows and the end line", lines)
@@ -131,14 +131,14 @@ func TestExportJSONLines(t *testing.T) {
 	if err := json.Unmarshal([]byte(lines[1]), &second); err != nil {
 		t.Fatalf("line 2 is not JSON: %v", err)
 	}
-	if first["scans"] != float64(2) || first["session.date"] != "20240115" || first["created"] != nil {
+	if first["series"] != float64(2) || first["study.date"] != "20240115" || first["created"] != nil {
 		t.Errorf("row one is %v", first)
 	}
 	if m, _ := first["modalities"].([]any); len(m) != 2 || m[0] != "CT" {
 		t.Errorf("row one's modalities are %v", first["modalities"])
 	}
-	if second["session.date"] != nil {
-		t.Errorf("a missing value is %v, want null", second["session.date"])
+	if second["study.date"] != nil {
+		t.Errorf("a missing value is %v, want null", second["study.date"])
 	}
 	if m, ok := second["ImageType"].([]any); !ok || len(m) != 0 {
 		t.Errorf("a field with no value is %v, want an empty list", second["ImageType"])
@@ -146,7 +146,7 @@ func TestExportJSONLines(t *testing.T) {
 }
 
 // TestParseExportChecksTheRequest guards the parameters of an export: the
-// defaults (scan, CSV, every indexed attribute of the level and above), the
+// defaults (series, CSV, every indexed attribute of the level and above), the
 // refusal of a parameter that is not one or is given twice, of a level or
 // format that is not one, of a field the search tables do not hold, and of
 // the spreadsheet guard asked of JSON Lines; and a tag written with a comma
@@ -156,20 +156,20 @@ func TestParseExportChecksTheRequest(t *testing.T) {
 		return parseExport(httptest.NewRequest("GET", "/tenants/lab1/export?"+q, nil))
 	}
 	x, err := get("")
-	if err != nil || x.level != query.LevelScan || !x.csv || x.safe {
+	if err != nil || x.level != query.LevelSeries || !x.csv || x.safe {
 		t.Fatalf("the defaults are %+v, %v", x, err)
 	}
-	want := len(sessionExportFields) + len(search.Attributes())
+	want := len(studyExportFields) + len(search.Attributes())
 	if len(x.columns) != want {
-		t.Errorf("a scan export writes %d fields by default, want the %d indexed attributes of the scan and above", len(x.columns), want)
+		t.Errorf("a series export writes %d fields by default, want the %d indexed attributes of the series and above", len(x.columns), want)
 	}
-	if s, _ := get("level=session"); len(s.columns) != len(sessionExportFields) {
-		t.Errorf("a session export writes %d fields by default, want %d", len(s.columns), len(sessionExportFields))
+	if s, _ := get("level=study"); len(s.columns) != len(studyExportFields) {
+		t.Errorf("a study export writes %d fields by default, want %d", len(s.columns), len(studyExportFields))
 	}
-	if s, _ := get("level=subject"); len(s.columns) != 0 {
-		t.Errorf("a subject export writes %d fields by default, want none", len(s.columns))
+	if s, _ := get("level=patient"); len(s.columns) != 0 {
+		t.Errorf("a patient export writes %d fields by default, want none", len(s.columns))
 	}
-	for _, f := range sessionExportFields {
+	for _, f := range studyExportFields {
 		if _, err := query.ParseField(f); err != nil {
 			t.Errorf("the default field %s does not parse: %v", f, err)
 		}

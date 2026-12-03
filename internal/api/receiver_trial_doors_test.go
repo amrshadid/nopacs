@@ -49,7 +49,7 @@ func doorsFixture(t *testing.T) *placeFixture {
 func recordTrial(t *testing.T, f *placeFixture, receiver, name string, files, held int64) {
 	t.Helper()
 	err := f.pipelineOf("lab1").(tenant.ProfileTrials).RecordProfileTrial(ctx, tenant.ProfileTrial{Receiver: receiver,
-		Profile: tenant.ProfileRef{Name: name, Version: 1}, Tried: f.now(), Sessions: 1, Files: files, Changed: files - held - 0, Held: held},
+		Profile: tenant.ProfileRef{Name: name, Version: 1}, Tried: f.now(), Studies: 1, Files: files, Changed: files - held - 0, Held: held},
 		f.setupEntry(), nil)
 	if err != nil {
 		t.Fatal(err)

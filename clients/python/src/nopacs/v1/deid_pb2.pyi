@@ -136,11 +136,11 @@ class GetCoverageResponse(_message.Message):
     def __init__(self, report: _Optional[_Union[CoverageReport, _Mapping]] = ..., refreshing: _Optional[_Union[_job_pb2.Job, _Mapping]] = ..., elements: _Optional[_Iterable[_Union[CoverageElement, _Mapping]]] = ..., next_page_token: _Optional[str] = ...) -> None: ...
 
 class CoverageReport(_message.Message):
-    __slots__ = ("job_id", "end_time", "scans_read", "scans_skipped", "instances", "instances_recorded", "instances_capped", "elements_not_listed", "distinct_elements")
+    __slots__ = ("job_id", "end_time", "series_read", "series_skipped", "instances", "instances_recorded", "instances_capped", "elements_not_listed", "distinct_elements")
     JOB_ID_FIELD_NUMBER: _ClassVar[int]
     END_TIME_FIELD_NUMBER: _ClassVar[int]
-    SCANS_READ_FIELD_NUMBER: _ClassVar[int]
-    SCANS_SKIPPED_FIELD_NUMBER: _ClassVar[int]
+    SERIES_READ_FIELD_NUMBER: _ClassVar[int]
+    SERIES_SKIPPED_FIELD_NUMBER: _ClassVar[int]
     INSTANCES_FIELD_NUMBER: _ClassVar[int]
     INSTANCES_RECORDED_FIELD_NUMBER: _ClassVar[int]
     INSTANCES_CAPPED_FIELD_NUMBER: _ClassVar[int]
@@ -148,14 +148,14 @@ class CoverageReport(_message.Message):
     DISTINCT_ELEMENTS_FIELD_NUMBER: _ClassVar[int]
     job_id: str
     end_time: _timestamp_pb2.Timestamp
-    scans_read: int
-    scans_skipped: int
+    series_read: int
+    series_skipped: int
     instances: int
     instances_recorded: int
     instances_capped: int
     elements_not_listed: int
     distinct_elements: int
-    def __init__(self, job_id: _Optional[str] = ..., end_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., scans_read: _Optional[int] = ..., scans_skipped: _Optional[int] = ..., instances: _Optional[int] = ..., instances_recorded: _Optional[int] = ..., instances_capped: _Optional[int] = ..., elements_not_listed: _Optional[int] = ..., distinct_elements: _Optional[int] = ...) -> None: ...
+    def __init__(self, job_id: _Optional[str] = ..., end_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., series_read: _Optional[int] = ..., series_skipped: _Optional[int] = ..., instances: _Optional[int] = ..., instances_recorded: _Optional[int] = ..., instances_capped: _Optional[int] = ..., elements_not_listed: _Optional[int] = ..., distinct_elements: _Optional[int] = ...) -> None: ...
 
 class CoverageElement(_message.Message):
     __slots__ = ("tag", "private", "private_creator", "creator_withheld", "vr", "instances", "occurrences")
@@ -242,26 +242,26 @@ class IssuerCode(_message.Message):
     def __init__(self, code_value: _Optional[str] = ..., coding_scheme_designator: _Optional[str] = ..., long_code_value: _Optional[str] = ..., urn_code_value: _Optional[str] = ...) -> None: ...
 
 class CodeResponse(_message.Message):
-    __slots__ = ("attribute", "code", "subjects", "lookups")
+    __slots__ = ("attribute", "code", "patients", "lookups")
     ATTRIBUTE_FIELD_NUMBER: _ClassVar[int]
     CODE_FIELD_NUMBER: _ClassVar[int]
-    SUBJECTS_FIELD_NUMBER: _ClassVar[int]
+    PATIENTS_FIELD_NUMBER: _ClassVar[int]
     LOOKUPS_FIELD_NUMBER: _ClassVar[int]
     attribute: str
     code: str
-    subjects: _containers.RepeatedCompositeFieldContainer[SubjectLabelCode]
+    patients: _containers.RepeatedCompositeFieldContainer[PatientLabelCode]
     lookups: _containers.RepeatedCompositeFieldContainer[LookupTableCode]
-    def __init__(self, attribute: _Optional[str] = ..., code: _Optional[str] = ..., subjects: _Optional[_Iterable[_Union[SubjectLabelCode, _Mapping]]] = ..., lookups: _Optional[_Iterable[_Union[LookupTableCode, _Mapping]]] = ...) -> None: ...
+    def __init__(self, attribute: _Optional[str] = ..., code: _Optional[str] = ..., patients: _Optional[_Iterable[_Union[PatientLabelCode, _Mapping]]] = ..., lookups: _Optional[_Iterable[_Union[LookupTableCode, _Mapping]]] = ...) -> None: ...
 
-class SubjectLabelCode(_message.Message):
-    __slots__ = ("receiver", "subject_label", "held")
+class PatientLabelCode(_message.Message):
+    __slots__ = ("receiver", "patient_label", "held")
     RECEIVER_FIELD_NUMBER: _ClassVar[int]
-    SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
+    PATIENT_LABEL_FIELD_NUMBER: _ClassVar[int]
     HELD_FIELD_NUMBER: _ClassVar[int]
     receiver: str
-    subject_label: str
+    patient_label: str
     held: bool
-    def __init__(self, receiver: _Optional[str] = ..., subject_label: _Optional[str] = ..., held: _Optional[bool] = ...) -> None: ...
+    def __init__(self, receiver: _Optional[str] = ..., patient_label: _Optional[str] = ..., held: _Optional[bool] = ...) -> None: ...
 
 class LookupTableCode(_message.Message):
     __slots__ = ("table", "code")

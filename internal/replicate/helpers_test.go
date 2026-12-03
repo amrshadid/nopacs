@@ -89,31 +89,31 @@ func sumOf(e entry) tenant.SHA256 {
 	return tenant.SHA256(h.Sum(nil))
 }
 
-// scanInfo is what the fixture archived of one scan.
-type scanInfo struct {
-	path           label.Path
-	study, series  string
-	lines          []manifest.File
-	confirmed      []tenant.ConfirmedInstance
-	manifestSHA256 tenant.SHA256
+// seriesInfo is what the fixture archived of one series.
+type seriesInfo struct {
+	path                label.Path
+	studyUID, seriesUID string
+	lines               []manifest.File
+	confirmed           []tenant.ConfirmedInstance
+	manifestSHA256      tenant.SHA256
 }
 
 // fixture is a tenant's SQLite database with a directory storage "main"
-// that holds archived scans, and a directory storage "copy", its replica
+// that holds archived series, and a directory storage "copy", its replica
 // once attach is called.
 type fixture struct {
-	t       testing.TB
-	ctx     context.Context
-	p       tenant.Pipeline
-	clock   *fakeClock
-	primary *store
-	replica *store
-	seq     atomic.Int64
-	scans   map[string]*scanInfo
-	// editManifest, when set, changes a scan's next manifest lines before
+	t          testing.TB
+	ctx        context.Context
+	p          tenant.Pipeline
+	clock      *fakeClock
+	primary    *store
+	replica    *store
+	seq        atomic.Int64
+	seriesList map[string]*seriesInfo
+	// editManifest, when set, changes a series' next manifest lines before
 	// the manifest is written and its checksum committed.
 	editManifest func(lines []manifest.File) []manifest.File
-	// sidecarDigest, when set, commits each scan with its sidecar's
+	// sidecarDigest, when set, commits each series with its sidecar's
 	// SHA-256, as a reception does.
 	sidecarDigest bool
 }
@@ -122,7 +122,7 @@ type fixture struct {
 // and a receiver into "main".
 func newFixture(t testing.TB) *fixture {
 	t.Helper()
-	f := &fixture{t: t, ctx: context.Background(), clock: &fakeClock{t: time.Now().UTC().Truncate(time.Second)}, scans: map[string]*scanInfo{}}
+	f := &fixture{t: t, ctx: context.Background(), clock: &fakeClock{t: time.Now().UTC().Truncate(time.Second)}, seriesList: map[string]*seriesInfo{}}
 	d := t.TempDir()
 	s, err := (driver.SQLiteTenants{DataDir: d}).Open(f.ctx, testTenantID, "lab", "")
 	if err != nil {
@@ -173,47 +173,47 @@ func (f *fixture) audit() master.AuditEntry {
 // id returns a new id with prefix.
 func (f *fixture) id(prefix string) string { return fmt.Sprintf("%s%08d", prefix, f.seq.Add(1)) }
 
-// synthetic returns n entries of the scan numbered scan, each of size
+// synthetic returns n entries of the series numbered series, each of size
 // bytes, their UIDs numbered from first.
-func synthetic(scan, first, n int, size int64) []entry {
+func synthetic(series, first, n int, size int64) []entry {
 	out := make([]entry, n)
 	for i := range out {
 		k := first + i
-		out[i] = entry{uid: fmt.Sprintf("1.2.826.0.1.3680043.2.1125.7.%d.%d", scan, k), size: size, seed: byte((scan*31 + k) & 0xff)}
+		out[i] = entry{uid: fmt.Sprintf("1.2.826.0.1.3680043.2.1125.7.%d.%d", series, k), size: size, seed: byte((series*31 + k) & 0xff)}
 	}
 	return out
 }
 
-// archive archives entries into the scan labeled scan (numbered n for its
-// UIDs) of subject sub-01 on "main" as a reception does: each file put,
-// the sidecar and manifest written, the catalog rows committed. A scan
+// archive archives entries into the series labeled series (numbered n for its
+// UIDs) of patient pat-01 on "main" as a reception does: each file put,
+// the sidecar and manifest written, the catalog rows committed. A series
 // archived before is added to.
-func (f *fixture) archive(n int, scan string, files []entry) *scanInfo {
+func (f *fixture) archive(n int, series string, files []entry) *seriesInfo {
 	f.t.Helper()
-	commit := f.stage(n, scan, files)
+	commit := f.stage(n, series, files)
 	commit()
-	return f.scans[scan]
+	return f.seriesList[series]
 }
 
 // stage is archive up to the commit: the files, the sidecar and the next
 // manifest are on "main", the instances claimed by a reception, and the
 // catalog not yet told. It returns the commit.
-func (f *fixture) stage(n int, scan string, files []entry) (commit func()) {
+func (f *fixture) stage(n int, series string, files []entry) (commit func()) {
 	f.t.Helper()
 	t := f.t
-	si := f.scans[scan]
+	si := f.seriesList[series]
 	if si == nil {
-		si = &scanInfo{path: label.Path{Subject: "sub-01", Session: "ses-" + scan, Scan: scan},
-			study: fmt.Sprintf("1.2.826.0.1.3680043.2.1125.8.%d", n), series: fmt.Sprintf("1.2.826.0.1.3680043.2.1125.9.%d", n)}
+		si = &seriesInfo{path: label.Path{Patient: "pat-01", Study: "stu-" + series, Series: series},
+			studyUID: fmt.Sprintf("1.2.826.0.1.3680043.2.1125.8.%d", n), seriesUID: fmt.Sprintf("1.2.826.0.1.3680043.2.1125.9.%d", n)}
 	}
 	at := time.Now().Add(-time.Hour)
-	r, _, err := f.p.OpenReception(f.ctx, "recv", si.study, f.id("rc"), at)
+	r, _, err := f.p.OpenReception(f.ctx, "recv", si.studyUID, f.id("rc"), at)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var received []tenant.ReceivedFile
 	for _, e := range files {
-		received = append(received, tenant.ReceivedFile{ReceptionID: r.ID, SOPInstanceUID: e.uid, SeriesUID: si.series, StudyUID: si.study,
+		received = append(received, tenant.ReceivedFile{ReceptionID: r.ID, SOPInstanceUID: e.uid, SeriesUID: si.seriesUID, StudyUID: si.studyUID,
 			SOPClassUID: "1.2.840.10008.5.1.4.1.1.4", TransferSyntaxUID: "1.2.840.10008.1.2.1", Size: e.size, SHA256: sumOf(e),
 			Incoming: r.ID + "/" + e.uid + ".dcm", Association: "assoc1",
 			Caller: tenant.Caller{CallingAETitle: "SCANNER1", CalledAETitle: "ARCHIVE", Address: "192.0.2.7:51234"}})
@@ -225,7 +225,7 @@ func (f *fixture) stage(n int, scan string, files []entry) (commit func()) {
 		t.Helper()
 		st := tenant.ReceptionStep{ID: r.ID, From: from, Event: ev, At: r.StepTime.Add(time.Second)}
 		if ev == reception.Identify {
-			st.SubjectLabel, st.SessionLabel, st.Storage = si.path.Subject, si.path.Session, "main"
+			st.PatientLabel, st.StudyLabel, st.Storage = si.path.Patient, si.path.Study, "main"
 		}
 		if r, err = f.p.StepReception(f.ctx, st, nil); err != nil {
 			t.Fatalf("step %s: %v", ev, err)
@@ -255,7 +255,7 @@ func (f *fixture) stage(n int, scan string, files []entry) (commit func()) {
 		confirmed = append(confirmed, tenant.ConfirmedInstance{SOPInstanceUID: e.uid, Key: key, Length: e.size, Size: e.size, ArchivedSHA256: sum})
 		lines = append(lines, manifest.File{Key: key, Length: e.size, Size: e.size, SHA256: sum.String(), SOPInstanceUID: e.uid})
 	}
-	sidecar := fmt.Appendf(nil, "sidecar of %s with %d files\n", scan, len(lines))
+	sidecar := fmt.Appendf(nil, "sidecar of %s with %d files\n", series, len(lines))
 	f.putPrimary(mustKey(layout.MetadataKey(si.path)), sidecar)
 	if f.editManifest != nil {
 		lines = f.editManifest(lines)
@@ -263,12 +263,12 @@ func (f *fixture) stage(n int, scan string, files []entry) (commit func()) {
 	sum := f.putManifest(si.path, lines)
 	return func() {
 		t.Helper()
-		c := tenant.ScanCommit{ReceptionID: r.ID, StudyUID: si.study, SeriesUID: si.series, SubjectLabel: si.path.Subject,
-			SessionLabel: si.path.Session, ScanLabel: si.path.Scan, Storage: "main", ManifestSHA256: sum, At: r.StepTime, Instances: confirmed}
+		c := tenant.SeriesCommit{ReceptionID: r.ID, StudyUID: si.studyUID, SeriesUID: si.seriesUID, PatientLabel: si.path.Patient,
+			StudyLabel: si.path.Study, SeriesLabel: si.path.Series, Storage: "main", ManifestSHA256: sum, At: r.StepTime, Instances: confirmed}
 		if f.sidecarDigest {
 			c.SidecarSHA256 = tenant.SHA256(sha256.Sum256(sidecar))
 		}
-		if _, err := f.p.CommitScan(f.ctx, c); err != nil {
+		if _, err := f.p.CommitSeries(f.ctx, c); err != nil {
 			t.Fatal(err)
 		}
 		step(reception.Identified, reception.Archive)
@@ -276,7 +276,7 @@ func (f *fixture) stage(n int, scan string, files []entry) (commit func()) {
 		step(reception.Verified, reception.Finish)
 		si.lines, si.manifestSHA256 = lines, sum
 		si.confirmed = append(si.confirmed, confirmed...)
-		f.scans[scan] = si
+		f.seriesList[series] = si
 	}
 }
 
@@ -309,7 +309,7 @@ func mustKey(k string, err error) string {
 	return k
 }
 
-// attach makes "copy" a replica of "main", queuing every scan.
+// attach makes "copy" a replica of "main", queuing every series.
 func (f *fixture) attach() {
 	f.t.Helper()
 	if _, _, _, err := f.p.AttachReplica(f.ctx, "copy", "main", f.clock.Now(), f.audit(), nil); err != nil {
@@ -319,7 +319,7 @@ func (f *fixture) attach() {
 
 // config returns a worker's configuration over the fixture.
 func (f *fixture) config() Config {
-	return Config{Queue: f.p, Catalog: f.p, Now: f.clock.Now, Owner: "replicator-test", Parallel: 2, Scans: 2,
+	return Config{Queue: f.p, Catalog: f.p, Now: f.clock.Now, Owner: "replicator-test", Parallel: 2, Series: 2,
 		Open: func(_ context.Context, name string) (blob.Store, error) {
 			switch name {
 			case "main":
@@ -351,10 +351,10 @@ func (f *fixture) runOnce(w *Worker) Pass {
 	return p
 }
 
-// row returns the replica's row of the scan.
-func (f *fixture) row(scan string) tenant.ReplicaScan {
+// row returns the replica's row of the series.
+func (f *fixture) row(series string) tenant.ReplicaSeries {
 	f.t.Helper()
-	r, err := f.p.ReplicaScan(f.ctx, "copy", f.scans[scan].series)
+	r, err := f.p.ReplicaSeries(f.ctx, "copy", f.seriesList[series].seriesUID)
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -444,9 +444,9 @@ func (q *queue) set(change func(q *queue)) {
 	change(q)
 }
 
-// ClaimReplicaScans claims, then applies the test's change to each claim.
-func (q *queue) ClaimReplicaScans(ctx context.Context, owner string, now time.Time, lease time.Duration, limit int) ([]tenant.ReplicaClaim, error) {
-	cs, err := q.Queue.ClaimReplicaScans(ctx, owner, now, lease, limit)
+// ClaimReplicaSeries claims, then applies the test's change to each claim.
+func (q *queue) ClaimReplicaSeries(ctx context.Context, owner string, now time.Time, lease time.Duration, limit int) ([]tenant.ReplicaClaim, error) {
+	cs, err := q.Queue.ClaimReplicaSeries(ctx, owner, now, lease, limit)
 	q.mu.Lock()
 	change := q.claim
 	q.mu.Unlock()
@@ -458,15 +458,15 @@ func (q *queue) ClaimReplicaScans(ctx context.Context, owner string, now time.Ti
 	return cs, err
 }
 
-// RenewReplicaScan answers the test's failure, or renews and counts it.
-func (q *queue) RenewReplicaScan(ctx context.Context, fence tenant.ReplicaFence, now time.Time, lease time.Duration) error {
+// RenewReplicaSeries answers the test's failure, or renews and counts it.
+func (q *queue) RenewReplicaSeries(ctx context.Context, fence tenant.ReplicaFence, now time.Time, lease time.Duration) error {
 	q.mu.Lock()
 	fail := q.renewErr
 	q.mu.Unlock()
 	if fail != nil {
 		return fail
 	}
-	err := q.Queue.RenewReplicaScan(ctx, fence, now, lease)
+	err := q.Queue.RenewReplicaSeries(ctx, fence, now, lease)
 	if err == nil {
 		q.renewed.Add(1)
 	}
@@ -491,11 +491,11 @@ func (q *queue) RecordReplicaDamage(ctx context.Context, d tenant.ReplicaDamageR
 // the test.
 type catalog struct {
 	Catalog
-	edit func(in *tenant.ScanInstance)
+	edit func(in *tenant.SeriesInstance)
 }
 
 // ListHeldInstances lists, then applies the test's change.
-func (c catalog) ListHeldInstances(ctx context.Context, path label.Path, page master.Page) ([]tenant.ScanInstance, string, error) {
+func (c catalog) ListHeldInstances(ctx context.Context, path label.Path, page master.Page) ([]tenant.SeriesInstance, string, error) {
 	rows, next, err := c.Catalog.ListHeldInstances(ctx, path, page)
 	for i := range rows {
 		c.edit(&rows[i])

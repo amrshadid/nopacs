@@ -76,7 +76,7 @@ func TestFrameOfALineWithoutATable(t *testing.T) {
 	}
 }
 
-// TestFrameFromTheMetadataFile guards the table in the scan's metadata
+// TestFrameFromTheMetadataFile guards the table in the series' metadata
 // file: a frame is answered from the line alone, the instance's file not
 // read at all, and is the frame the file's own table names, with the
 // checksum of its bytes.

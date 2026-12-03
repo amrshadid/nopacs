@@ -57,9 +57,9 @@ func WithdrawnRemoval(correctionID, path string) Removal {
 	return Removal{kind: removeWithdrawn, ref: correctionID, path: path}
 }
 
-// subject is what the unit keeps: the kind, the decision's id, and the
+// target is what the unit keeps: the kind, the decision's id, and the
 // path, separated by a space, which none of the three holds.
-func (r Removal) subject() string {
+func (r Removal) target() string {
 	if r.path == "" {
 		return r.kind + " " + r.ref
 	}
@@ -88,23 +88,23 @@ func (r Removal) validate() error {
 	return master.ValidateID("removal decision id", r.ref)
 }
 
-// parseRemoval reads a unit's subject back.
-func parseRemoval(subject string) (Removal, error) {
-	parts := strings.Split(subject, " ")
+// parseRemoval reads a unit's target back.
+func parseRemoval(target string) (Removal, error) {
+	parts := strings.Split(target, " ")
 	switch {
 	case len(parts) == 2 && parts[0] == removeDiscarded:
 		return Removal{kind: parts[0], ref: parts[1]}, nil
 	case len(parts) == 3 && (parts[0] == removeRejected || parts[0] == removeWithdrawn):
 		return Removal{kind: parts[0], ref: parts[1], path: parts[2]}, nil
 	}
-	return Removal{}, fault.New(fault.Internal, "a removal unit's subject is not of a known form")
+	return Removal{}, fault.New(fault.Internal, "a removal unit's target is not of a known form")
 }
 
-// unit returns the unit that does r, due now. Its unique key is its subject,
+// unit returns the unit that does r, due now. Its unique key is its target,
 // so queuing the same removal twice queues it once.
 func (r Removal) unit(now time.Time) tenant.Work {
-	s := r.subject()
-	return tenant.Work{ID: newID(), Kind: kindRemoval, Subject: s, UniqueKey: kindRemoval + ":" + s, Due: now}
+	s := r.target()
+	return tenant.Work{ID: newID(), Kind: kindRemoval, Target: s, UniqueKey: kindRemoval + ":" + s, Due: now}
 }
 
 // QueueRemoval queues r in the tenant's database as a unit of work, which
@@ -138,7 +138,7 @@ func (p *Pipeline) WakeWork() { p.wakeWorkers() }
 // Recover to remove. A database or disk that does not answer fails the
 // attempt, which is tried again after its delay.
 func (p *Pipeline) removal(ctx context.Context, w tenant.Work) error {
-	r, err := parseRemoval(w.Subject)
+	r, err := parseRemoval(w.Target)
 	if err != nil {
 		p.log.Error("a removal unit was not understood; it is dropped", "work", w.ID)
 		return p.complete(ctx, w, nil)

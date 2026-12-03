@@ -21,14 +21,14 @@ describe("makeLinks", () => {
   it("keeps a base URL's path before each link's path and asks for every page", async () => {
     const tokens: string[] = [];
     const links = await makeLinks(stub(tokens), {
-      baseUrl: "https://proxy.example.org/nopacs/", tenant: "t", subjectLabel: "s", sessionLabel: "e", scanLabel: "c",
+      baseUrl: "https://proxy.example.org/nopacs/", tenant: "t", patientLabel: "s", studyLabel: "e", seriesLabel: "c",
     });
     expect(links.map((l) => l.url)).toEqual([
       "https://proxy.example.org/nopacs/tenants/t/instances/s/e/c/1.2.1?link=T1",
       "https://proxy.example.org/nopacs/tenants/t/instances/s/e/c/1.2.2?link=T2",
     ]);
     expect(tokens).toEqual(["", "p2"]);
-    const plain = await makeLinks(stub([]), { baseUrl: "https://h:8443", tenant: "t", subjectLabel: "s", sessionLabel: "e", scanLabel: "c" });
+    const plain = await makeLinks(stub([]), { baseUrl: "https://h:8443", tenant: "t", patientLabel: "s", studyLabel: "e", seriesLabel: "c" });
     expect(plain[0]!.url).toBe("https://h:8443/tenants/t/instances/s/e/c/1.2.1?link=T1");
   });
 });

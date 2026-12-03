@@ -20,9 +20,9 @@ import (
 
 // reviseRequest reads an instance as archived, makes its next file by
 // removing KVP, and returns the request that publishes it.
-func (r *rig) reviseRequest(t *testing.T, e *Engine, s tenant.CatalogScan, uid string) (ReviseRequest, []byte) {
+func (r *rig) reviseRequest(t *testing.T, e *Engine, s tenant.CatalogSeries, uid string) (ReviseRequest, []byte) {
 	t.Helper()
-	target := tenant.CorrectionTarget{Subject: s.SubjectLabel, Session: s.SessionLabel, Scan: s.Label, Instance: uid}
+	target := tenant.CorrectionTarget{Patient: s.PatientLabel, Study: s.StudyLabel, Series: s.Label, Instance: uid}
 	targets, err := e.editTargets(r.ctx, target)
 	if err != nil || len(targets) != 1 {
 		t.Fatalf("the instance's targets = %d, %v", len(targets), err)
@@ -55,7 +55,7 @@ func hasKVP(t *testing.T, file []byte) bool {
 
 // TestReviseGivesOneInstanceItsNextRevision guards the publish of a file a
 // profile re-run made: only that instance moves to revision 2 and its bytes
-// are the ones given, the scan's catalog values are the ones named, the
+// are the ones given, the series' catalog values are the ones named, the
 // superseded revision stays on the storage for the purge, a stale checksum
 // is refused, and the undo puts the old revision and the old description
 // back.
@@ -69,7 +69,7 @@ func testReviseGivesOneInstanceItsNextRevision(t *testing.T, pg bool) {
 	r := newRig(t, pg)
 	e := r.editEngine()
 	r.archive(studyFiles[:7]...)
-	s := r.scanWith(2)
+	s := r.seriesWith(2)
 	path := pathOf(s)
 	before := r.held(path)
 	req, nb := r.reviseRequest(t, e, s, before[0].SOPInstanceUID)
@@ -104,7 +104,7 @@ func testReviseGivesOneInstanceItsNextRevision(t *testing.T, pg bool) {
 	if err != nil || !bytes.Equal(got, nb) || hasKVP(t, got) {
 		t.Fatalf("the new revision is not the file given (err %v)", err)
 	}
-	if sc, err := r.p.CatalogScan(r.ctx, path); err != nil || sc.Values.SeriesDescription != "Calcium score" {
+	if sc, err := r.p.CatalogSeries(r.ctx, path); err != nil || sc.Values.SeriesDescription != "Calcium score" {
 		t.Fatalf("the catalog's description is %q (%v)", sc.Values.SeriesDescription, err)
 	}
 	if _, err := e.Undo(r.ctx, c.ID, "the older version was right", r.audit(), nil); err != nil {
@@ -114,7 +114,7 @@ func testReviseGivesOneInstanceItsNextRevision(t *testing.T, pg bool) {
 	if back[0].Key != before[0].Key {
 		t.Fatalf("after the undo the instance is at %s, want %s", back[0].Key, before[0].Key)
 	}
-	if sc, err := r.p.CatalogScan(r.ctx, path); err != nil || sc.Values.SeriesDescription != s.Values.SeriesDescription {
+	if sc, err := r.p.CatalogSeries(r.ctx, path); err != nil || sc.Values.SeriesDescription != s.Values.SeriesDescription {
 		t.Fatalf("after the undo the description is %q (%v), want %q", sc.Values.SeriesDescription, err, s.Values.SeriesDescription)
 	}
 }
@@ -125,14 +125,14 @@ func TestReviseRefusesAHeldInstance(t *testing.T) {
 	r := newRig(t, false)
 	e := r.editEngine()
 	r.archive(studyFiles[:7]...)
-	s := r.scanWith(2)
+	s := r.seriesWith(2)
 	before := r.held(pathOf(s))
 	req, _ := r.reviseRequest(t, e, s, before[0].SOPInstanceUID)
 	id, err := tenant.NewCorrectionID(time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := r.p.PlaceHold(r.ctx, tenant.HoldPlace{ID: id, Target: tenant.HoldTarget{Subject: s.SubjectLabel}, Reason: "audit",
+	if _, _, err := r.p.PlaceHold(r.ctx, tenant.HoldPlace{ID: id, Target: tenant.HoldTarget{Patient: s.PatientLabel}, Reason: "audit",
 		Written: []string{"main"}, Now: time.Now()}, r.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +143,7 @@ func TestReviseRefusesAHeldInstance(t *testing.T) {
 	r.wantNoEdit(t, s, before)
 }
 
-// TestReviseLineDescribesTheRunThatMadeIt guards the line of the scan's
+// TestReviseLineDescribesTheRunThatMadeIt guards the line of the series'
 // metadata a profile's revision gets: the newer version's checksum, the base
 // in force and the elements no rule of the newer version named, not those of
 // the revision it replaces; the instance's other lines are untouched.
@@ -151,7 +151,7 @@ func TestReviseLineDescribesTheRunThatMadeIt(t *testing.T) {
 	r := newRig(t, false)
 	e := r.editEngine()
 	r.archive(studyFiles[:7]...)
-	s := r.scanWith(2)
+	s := r.seriesWith(2)
 	before := r.held(pathOf(s))
 	req, _ := r.reviseRequest(t, e, s, before[0].SOPInstanceUID)
 	req.ProfileSHA256 = strings.Repeat("ab", 32)

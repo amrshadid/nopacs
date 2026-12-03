@@ -30,10 +30,10 @@ func testRetentionClockSetBack(e *tenv) {
 		Action: tenant.RetentionDelete}
 	e.addRule(yearly, changeAt(t0))
 	back := t0.AddDate(-2, 0, 0)
-	e.archiveScans("recv", 1, []int{100}, 0, back, "ses-1", nil)
-	got := e.sessionTimes(1)
+	e.archiveSeries("recv", 1, []int{100}, 0, back, "stu-1", nil)
+	got := e.studyTimes(1)
 	if !got.Start.Equal(t0) || !got.Archived.Equal(t0) {
-		e.Fatalf("a session archived while the clock read two years back starts %v (archived %v), want the time trusted %v", got.Start,
+		e.Fatalf("a study archived while the clock read two years back starts %v (archived %v), want the time trusted %v", got.Start,
 			got.Archived, t0)
 	}
 	if want := t0.AddDate(1, 0, 0); !got.KeepUntil.Equal(want) || !got.Due.Equal(want) {
@@ -42,7 +42,7 @@ func testRetentionClockSetBack(e *tenv) {
 	right := t0.Add(time.Hour)
 	e.checkClock(right, tenant.DefaultMaxClockStep, 0)
 	if due := e.due("", right, true); len(due) != 0 {
-		e.Fatalf("once the clock is put right the sessions due are %+v, want none", due)
+		e.Fatalf("once the clock is put right the studies due are %+v, want none", due)
 	}
 	// Shortened while the clock reads two years back: clamped from the
 	// time trusted.
@@ -53,12 +53,12 @@ func testRetentionClockSetBack(e *tenv) {
 	if !changed.Updated.Equal(right) || !changed.NoticeUntil.Equal(want) {
 		e.Fatalf("a rule shortened while the clock is behind is %+v, want changed at %v with its notice ending %v", changed, right, want)
 	}
-	if got := e.sessionTimes(1); !got.KeepUntil.Equal(want) || !got.Due.Equal(want) {
-		e.Fatalf("after the rule is shortened while the clock is behind the session is kept until %v and due %v, want both %v",
+	if got := e.studyTimes(1); !got.KeepUntil.Equal(want) || !got.Due.Equal(want) {
+		e.Fatalf("after the rule is shortened while the clock is behind the study is kept until %v and due %v, want both %v",
 			got.KeepUntil, got.Due, want)
 	}
 	if due := e.due("", want.Add(-time.Second), true); len(due) != 0 {
-		e.Fatalf("the session is due before the notice from the time trusted ends: %+v", due)
+		e.Fatalf("the study is due before the notice from the time trusted ends: %+v", due)
 	}
 }
 

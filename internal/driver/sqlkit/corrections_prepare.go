@@ -12,27 +12,27 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// targetScan is one scan of a correction's target as the catalog holds it.
-type targetScan struct {
-	id, sessionID          int64
-	series, study, storage string
-	path                   label.Path
-	instances, bytes       int64
+// targetSeries is one series of a correction's target as the catalog holds it.
+type targetSeries struct {
+	id, studyID                  int64
+	seriesUID, studyUID, storage string
+	path                         label.Path
+	instances, bytes             int64
 }
 
 // targetRows is what a correction's target covers in the catalog, and what
-// a delete of it hides: subjectGone, the sessions and the scans removed
-// whole, or one instance of a scan that stays.
+// a delete of it hides: patientGone, the studies and the series removed
+// whole, or one instance of a series that stays.
 type targetRows struct {
-	level        string
-	subjectID    int64
-	subjectGone  bool
-	sessionID    int64
-	sessionsGone []int64
-	scans        []targetScan
-	instance     *targetInstance
-	// scope selects the target's scans from scans AS s, with scopeArg: a
-	// statement over a subject of many scans names them by this, never by
+	level       string
+	patientID   int64
+	patientGone bool
+	studyID     int64
+	studiesGone []int64
+	seriesList  []targetSeries
+	instance    *targetInstance
+	// scope selects the target's series from series AS s, with scopeArg: a
+	// statement over a patient of many series names them by this, never by
 	// a list of every id.
 	scope    string
 	scopeArg any
@@ -43,19 +43,19 @@ type targetRows struct {
 // is, for a replace, the revision it gives it (nextRevision).
 type targetInstance struct {
 	uid, key, raw, receptionID string
-	scanID, size               int64
+	seriesID, size             int64
 	archived, received         tenant.SHA256
 	revision, next             int
 }
 
-// scanScope returns the statement fragment that selects r's scans' ids,
+// seriesScope returns the statement fragment that selects r's series' ids,
 // and its argument.
-func (r targetRows) scanScope() (string, any) {
-	return `(SELECT s.id FROM scans AS s WHERE ` + r.scope + `)`, r.scopeArg
+func (r targetRows) seriesScope() (string, any) {
+	return `(SELECT s.id FROM series AS s WHERE ` + r.scope + `)`, r.scopeArg
 }
 
 // instanceKey returns the key of the instance's object: its own when the
-// catalog holds one, else the layout's for the scan at p.
+// catalog holds one, else the layout's for the series at p.
 func instanceKey(storageKey string, p label.Path, uid string) (string, error) {
 	if storageKey != "" {
 		return storageKey, nil
@@ -64,71 +64,71 @@ func instanceKey(storageKey string, p label.Path, uid string) (string, error) {
 }
 
 // resolveTarget reads what target covers; NotFound when the catalog holds
-// no such subject, session, scan or instance. With escalate, a delete of a
-// scan's last instance is a delete of the scan, of a session's last scan
-// takes the session, and of a subject's last session the subject.
+// no such patient, study, series or instance. With escalate, a delete of a
+// series' last instance is a delete of the series, of a study's last series
+// takes the study, and of a patient's last study the patient.
 func resolveTarget(ctx context.Context, tx SendingTx, t tenant.CorrectionTarget, escalate bool) (targetRows, error) {
 	out := targetRows{level: t.Level()}
-	found, err := tx.QueryRow(ctx, `SELECT id FROM subjects WHERE folded = ? AND label = ?`, []any{label.Fold(t.Subject), t.Subject},
-		&out.subjectID)
+	found, err := tx.QueryRow(ctx, `SELECT id FROM patients WHERE folded = ? AND label = ?`, []any{label.Fold(t.Patient), t.Patient},
+		&out.patientID)
 	if err != nil {
 		return out, err
 	}
 	if !found {
-		return out, notFound("the tenant holds no subject with this label")
+		return out, notFound("the tenant holds no patient with this label")
 	}
-	where, arg := `s.session_id IN (SELECT id FROM sessions WHERE subject_id = ?)`, any(out.subjectID)
-	if t.Session != "" {
-		found, err := tx.QueryRow(ctx, `SELECT id FROM sessions WHERE subject_id = ? AND folded = ? AND label = ?`,
-			[]any{out.subjectID, label.Fold(t.Session), t.Session}, &out.sessionID)
+	where, arg := `s.study_id IN (SELECT id FROM studies WHERE patient_id = ?)`, any(out.patientID)
+	if t.Study != "" {
+		found, err := tx.QueryRow(ctx, `SELECT id FROM studies WHERE patient_id = ? AND folded = ? AND label = ?`,
+			[]any{out.patientID, label.Fold(t.Study), t.Study}, &out.studyID)
 		if err != nil {
 			return out, err
 		}
 		if !found {
-			return out, notFound("the tenant holds no session with this label")
+			return out, notFound("the tenant holds no study with this label")
 		}
-		where, arg = `s.session_id = ?`, out.sessionID
+		where, arg = `s.study_id = ?`, out.studyID
 	}
-	if t.Scan != "" {
+	if t.Series != "" {
 		var id int64
-		found, err := tx.QueryRow(ctx, `SELECT id FROM scans WHERE session_id = ? AND folded = ? AND label = ?`,
-			[]any{out.sessionID, label.Fold(t.Scan), t.Scan}, &id)
+		found, err := tx.QueryRow(ctx, `SELECT id FROM series WHERE study_id = ? AND folded = ? AND label = ?`,
+			[]any{out.studyID, label.Fold(t.Series), t.Series}, &id)
 		if err != nil {
 			return out, err
 		}
 		if !found {
-			return out, notFound("the tenant holds no scan with this label")
+			return out, notFound("the tenant holds no series with this label")
 		}
 		where, arg = `s.id = ?`, id
 	}
 	out.scope, out.scopeArg = where, arg
-	err = tx.Query(ctx, `SELECT s.id, s.session_id, s.series_uid, s.study_uid, s.storage, s.subject_label, s.session_label,
-		s.label, s.instances, s.bytes FROM scans AS s WHERE `+where+` ORDER BY s.storage, s.series_uid`, []any{arg},
+	err = tx.Query(ctx, `SELECT s.id, s.study_id, s.series_uid, s.study_uid, s.storage, s.patient_label, s.study_label,
+		s.label, s.instances, s.bytes FROM series AS s WHERE `+where+` ORDER BY s.storage, s.series_uid`, []any{arg},
 		func(r Row) error {
-			var s targetScan
-			err := r.Scan(&s.id, &s.sessionID, &s.series, &s.study, &s.storage, &s.path.Subject, &s.path.Session, &s.path.Scan,
+			var s targetSeries
+			err := r.Scan(&s.id, &s.studyID, &s.seriesUID, &s.studyUID, &s.storage, &s.path.Patient, &s.path.Study, &s.path.Series,
 				&s.instances, &s.bytes)
-			out.scans = append(out.scans, s)
+			out.seriesList = append(out.seriesList, s)
 			return err
 		})
 	if err != nil {
 		return out, err
 	}
-	if len(out.scans) == 0 {
-		return out, notFound("the target holds no scan")
+	if len(out.seriesList) == 0 {
+		return out, notFound("the target holds no series")
 	}
 	if t.Instance != "" {
-		s := out.scans[0]
-		in := targetInstance{uid: t.Instance, scanID: s.id}
+		s := out.seriesList[0]
+		in := targetInstance{uid: t.Instance, seriesID: s.id}
 		var key string
 		var archived, received []byte
 		found, err := tx.QueryRow(ctx, `SELECT storage_key, size, sha256, archived_sha256, reception_id FROM instances
-			WHERE scan_id = ? AND sop_instance_uid = ?`, []any{s.id, t.Instance}, &key, &in.size, &received, &archived, &in.receptionID)
+			WHERE series_id = ? AND sop_instance_uid = ?`, []any{s.id, t.Instance}, &key, &in.size, &received, &archived, &in.receptionID)
 		if err != nil {
 			return out, err
 		}
 		if !found {
-			return out, notFound("the scan holds no instance with this id")
+			return out, notFound("the series holds no instance with this id")
 		}
 		in.received, in.archived = ToSHA256(received), ToSHA256(archived)
 		if in.archived.IsZero() {
@@ -142,7 +142,7 @@ func resolveTarget(ctx context.Context, tx SendingTx, t tenant.CorrectionTarget,
 		if !escalate || s.instances > 1 {
 			return out, nil
 		}
-		out.level, out.instance = corr.LevelScan, nil
+		out.level, out.instance = corr.LevelSeries, nil
 		out.scope, out.scopeArg = `s.id = ?`, s.id
 	}
 	if !escalate {
@@ -151,22 +151,22 @@ func resolveTarget(ctx context.Context, tx SendingTx, t tenant.CorrectionTarget,
 	return out, out.escalate(ctx, tx)
 }
 
-// escalate fills what a delete removes whole: the target's scans, and each
-// session left with none, and the subject left with none.
+// escalate fills what a delete removes whole: the target's series, and each
+// study left with none, and the patient left with none.
 func (r *targetRows) escalate(ctx context.Context, tx SendingTx) error {
 	gone := map[int64]int64{}
-	for _, s := range r.scans {
-		gone[s.sessionID]++
+	for _, s := range r.seriesList {
+		gone[s.studyID]++
 	}
 	left := int64(0)
-	err := tx.Query(ctx, `SELECT id, scan_count FROM sessions WHERE subject_id = ? ORDER BY id`, []any{r.subjectID},
+	err := tx.Query(ctx, `SELECT id, series_count FROM studies WHERE patient_id = ? ORDER BY id`, []any{r.patientID},
 		func(row Row) error {
 			var id, n int64
 			if err := row.Scan(&id, &n); err != nil {
 				return err
 			}
 			if g, ok := gone[id]; ok && g >= n {
-				r.sessionsGone = append(r.sessionsGone, id)
+				r.studiesGone = append(r.studiesGone, id)
 				return nil
 			}
 			left++
@@ -175,7 +175,7 @@ func (r *targetRows) escalate(ctx context.Context, tx SendingTx) error {
 	if err != nil {
 		return err
 	}
-	r.subjectGone = left == 0
+	r.patientGone = left == 0
 	return nil
 }
 
@@ -185,21 +185,21 @@ func (r targetRows) counts() tenant.CorrectionCounts {
 	if r.instance != nil {
 		return tenant.CorrectionCounts{Instances: 1, Bytes: r.instance.size}
 	}
-	if r.subjectGone {
-		c.Subjects = 1
+	if r.patientGone {
+		c.Patients = 1
 	}
-	c.Sessions, c.Scans = int64(len(r.sessionsGone)), int64(len(r.scans))
-	for _, s := range r.scans {
+	c.Studies, c.Series = int64(len(r.studiesGone)), int64(len(r.seriesList))
+	for _, s := range r.seriesList {
 		c.Instances += s.instances
 		c.Bytes += s.bytes
 	}
 	return c
 }
 
-// storages are the names of the storages r's scans are on, in order.
+// storages are the names of the storages r's series are on, in order.
 func (r targetRows) storages() []string {
 	var out []string
-	for _, s := range r.scans {
+	for _, s := range r.seriesList {
 		if len(out) == 0 || out[len(out)-1] != s.storage {
 			out = append(out, s.storage)
 		}
@@ -224,20 +224,20 @@ func existingCorrection(ctx context.Context, tx SendingTx, p tenant.CorrectionPr
 			ORDER BY id DESC LIMIT 1`, []any{p.Quarantine}, &id)
 	case corr.KindRelabel:
 		t := p.Target
-		_, err = tx.QueryRow(ctx, `SELECT id FROM corrections WHERE kind = 'relabel' AND state IN ('prepared', 'committed') AND subject_label = ?
-			AND session_label = ? AND scan_label = ? AND to_label = ? ORDER BY id DESC LIMIT 1`,
-			[]any{t.Subject, t.Session, t.Scan, p.ToLabel}, &id)
+		_, err = tx.QueryRow(ctx, `SELECT id FROM corrections WHERE kind = 'relabel' AND state IN ('prepared', 'committed') AND patient_label = ?
+			AND study_label = ? AND series_label = ? AND to_label = ? ORDER BY id DESC LIMIT 1`,
+			[]any{t.Patient, t.Study, t.Series, p.ToLabel}, &id)
 	}
 	return id, err
 }
 
 // checkReceptions refuses a delete or relabel while a reception of any of
-// the target's studies, or of its subject, has not ended: it would commit
+// the target's studies, or of its patient, has not ended: it would commit
 // into rows the correction moves.
-func (k Sending) checkReceptions(ctx context.Context, tx SendingTx, r targetRows, subject string) error {
+func (k Sending) checkReceptions(ctx context.Context, tx SendingTx, r targetRows, patient string) error {
 	// #nosec G202 -- the scope is a constant of resolveTarget; values are parameters.
-	busy, err := exists(ctx, tx, `SELECT 1 FROM receptions WHERE ended = ? AND (subject_label = ? OR study_uid IN
-		(SELECT s.study_uid FROM scans AS s WHERE `+r.scope+`))`, k.D.Bool(false), subject, r.scopeArg)
+	busy, err := exists(ctx, tx, `SELECT 1 FROM receptions WHERE ended = ? AND (patient_label = ? OR study_uid IN
+		(SELECT s.study_uid FROM series AS s WHERE `+r.scope+`))`, k.D.Bool(false), patient, r.scopeArg)
 	if err != nil {
 		return err
 	}
@@ -300,8 +300,8 @@ func (k Sending) PrepareCorrection(ctx context.Context, p tenant.CorrectionPrepa
 		if err := checkNoSwitch(ctx, tx, p.ID); err != nil {
 			return err
 		}
-		// A repair puts an object of a scan it touches meanwhile: what the
-		// correction read of the scan would not be what is on the storage.
+		// A repair puts an object of a series it touches meanwhile: what the
+		// correction read of the series would not be what is on the storage.
 		if err := k.checkCorrectionNotHeld(ctx, tx, p.ID, p.Now); err != nil {
 			return err
 		}
@@ -328,7 +328,7 @@ func withObject(audit master.AuditEntry, id string) master.AuditEntry {
 	return audit
 }
 
-// insertCorrection writes a correction's row, prepared, and its scans.
+// insertCorrection writes a correction's row, prepared, and its series.
 func (k Sending) insertCorrection(ctx context.Context, tx SendingTx, p tenant.CorrectionPrepare, level string, r targetRows,
 	c tenant.CorrectionCounts, newPath func(label.Path) label.Path, in *targetInstance) error {
 	var confirm, received, oldSum, newSum any
@@ -352,20 +352,20 @@ func (k Sending) insertCorrection(ctx context.Context, tx SendingTx, p tenant.Co
 	if _, err := tx.Exec(ctx, `INSERT INTO corrections (`+correctionColumns+`, confirm_token, identity_move)
 		VALUES (?, ?, ?, 'prepared', '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?,
 			?, ?, ?, ?, 0, ?, ?, ?)`,
-		p.ID, string(p.Kind), level, tenant.OriginPerson, t.Subject, t.Session, t.Scan, t.Instance, p.ToLabel, p.Quarantine,
+		p.ID, string(p.Kind), level, tenant.OriginPerson, t.Patient, t.Study, t.Series, t.Instance, p.ToLabel, p.Quarantine,
 		p.Reason, p.KeyID, k.D.Time(p.Now), oldRev, newRev, oldSum, newSum, received, p.NewSize, key, size, restore,
-		k.D.Bool(false), k.D.Bool(false), c.Subjects, c.Sessions, c.Scans, c.Instances, c.Bytes, superseded(p.Kind, r, c), confirm,
+		k.D.Bool(false), k.D.Bool(false), c.Patients, c.Studies, c.Series, c.Instances, c.Bytes, superseded(p.Kind, r, c), confirm,
 		p.IdentityMove); err != nil {
 		return err
 	}
 	if err := recordTargetIDs(ctx, tx, p); err != nil {
 		return err
 	}
-	for _, s := range r.scans {
+	for _, s := range r.seriesList {
 		np := newPath(s.path)
-		if _, err := tx.Exec(ctx, `INSERT INTO correction_scans (correction_id, series_uid, study_uid, storage, subject_label,
-			session_label, scan_label, new_subject, new_session, new_scan, instances, bytes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			p.ID, s.series, s.study, s.storage, s.path.Subject, s.path.Session, s.path.Scan, np.Subject, np.Session, np.Scan,
+		if _, err := tx.Exec(ctx, `INSERT INTO correction_series (correction_id, series_uid, study_uid, storage, patient_label,
+			study_label, series_label, new_patient, new_study, new_series, instances, bytes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			p.ID, s.seriesUID, s.studyUID, s.storage, s.path.Patient, s.path.Study, s.path.Series, np.Patient, np.Study, np.Series,
 			s.instances, s.bytes); err != nil {
 			return err
 		}
@@ -384,27 +384,27 @@ func (k Sending) insertCorrection(ctx context.Context, tx SendingTx, p tenant.Co
 func recordTargetIDs(ctx context.Context, tx SendingTx, p tenant.CorrectionPrepare) error {
 	var ids tenant.CatalogIDs
 	t := p.Target
-	fs := label.Fold(t.Subject)
+	fs := label.Fold(t.Patient)
 	switch {
-	case t.Scan != "":
-		if _, err := tx.QueryRow(ctx, `SELECT subject_ref, session_ref, ref FROM scans WHERE subject_folded = ? AND session_folded = ? AND folded = ?
-			AND subject_label = ? AND session_label = ? AND label = ?`, []any{fs, label.Fold(t.Session), label.Fold(t.Scan), t.Subject, t.Session,
-			t.Scan}, &ids.Subject, &ids.Session, &ids.Scan); err != nil {
+	case t.Series != "":
+		if _, err := tx.QueryRow(ctx, `SELECT patient_ref, study_ref, ref FROM series WHERE patient_folded = ? AND study_folded = ? AND folded = ?
+			AND patient_label = ? AND study_label = ? AND label = ?`, []any{fs, label.Fold(t.Study), label.Fold(t.Series), t.Patient, t.Study,
+			t.Series}, &ids.Patient, &ids.Study, &ids.Series); err != nil {
 			return err
 		}
-	case t.Session != "":
-		if _, err := tx.QueryRow(ctx, `SELECT subject_ref, ref FROM sessions WHERE subject_folded = ? AND folded = ? AND subject_label = ?
-			AND label = ?`, []any{fs, label.Fold(t.Session), t.Subject, t.Session}, &ids.Subject, &ids.Session); err != nil {
+	case t.Study != "":
+		if _, err := tx.QueryRow(ctx, `SELECT patient_ref, ref FROM studies WHERE patient_folded = ? AND folded = ? AND patient_label = ?
+			AND label = ?`, []any{fs, label.Fold(t.Study), t.Patient, t.Study}, &ids.Patient, &ids.Study); err != nil {
 			return err
 		}
-	case t.Subject != "":
-		if _, err := tx.QueryRow(ctx, `SELECT ref FROM subjects WHERE folded = ? AND label = ?`, []any{fs, t.Subject}, &ids.Subject); err != nil {
+	case t.Patient != "":
+		if _, err := tx.QueryRow(ctx, `SELECT ref FROM patients WHERE folded = ? AND label = ?`, []any{fs, t.Patient}, &ids.Patient); err != nil {
 			return err
 		}
 	}
 	to := ""
 	if p.Kind == corr.KindMove && p.ToLabel != "" {
-		if _, err := tx.QueryRow(ctx, `SELECT ref FROM subjects WHERE folded = ? AND label = ?`, []any{label.Fold(p.ToLabel), p.ToLabel},
+		if _, err := tx.QueryRow(ctx, `SELECT ref FROM patients WHERE folded = ? AND label = ?`, []any{label.Fold(p.ToLabel), p.ToLabel},
 			&to); err != nil {
 			return err
 		}
@@ -413,32 +413,32 @@ func recordTargetIDs(ctx context.Context, tx SendingTx, p tenant.CorrectionPrepa
 		return fault.Wrap(fault.Precondition, tenant.ErrTargetChanged, "the row at the target's labels no longer holds the id the request named")
 	}
 	if p.ToID != "" && to != p.ToID {
-		return fault.Wrap(fault.Precondition, tenant.ErrTargetChanged, "the subject at the destination's label no longer holds the id the request named")
+		return fault.Wrap(fault.Precondition, tenant.ErrTargetChanged, "the patient at the destination's label no longer holds the id the request named")
 	}
-	_, err := tx.Exec(ctx, `UPDATE corrections SET target_subject_ref = ?, target_session_ref = ?, target_scan_ref = ?, to_ref = ? WHERE id = ?`,
-		ids.Subject, ids.Session, ids.Scan, to, p.ID)
+	_, err := tx.Exec(ctx, `UPDATE corrections SET target_patient_ref = ?, target_study_ref = ?, target_series_ref = ?, to_ref = ? WHERE id = ?`,
+		ids.Patient, ids.Study, ids.Series, to, p.ID)
 	return err
 }
 
 // deepest returns the id of the deepest level ids names.
 func deepest(ids tenant.CatalogIDs) string {
 	switch {
-	case ids.Scan != "":
-		return ids.Scan
-	case ids.Session != "":
-		return ids.Session
+	case ids.Series != "":
+		return ids.Series
+	case ids.Study != "":
+		return ids.Study
 	}
-	return ids.Subject
+	return ids.Patient
 }
 
 // superseded counts the objects a relabel, move, replace or edit keeps
 // until its purge: a relabel's or a move's whole old tree (each instance
-// and each scan's two files), a replace's old revision, an edit's old
+// and each series' two files), a replace's old revision, an edit's old
 // revision of each of its instances.
 func superseded(kind corr.Kind, r targetRows, c tenant.CorrectionCounts) int64 {
 	switch kind {
 	case corr.KindRelabel, corr.KindMove:
-		return c.Instances + 2*int64(len(r.scans))
+		return c.Instances + 2*int64(len(r.seriesList))
 	case corr.KindReplace:
 		return 1
 	case corr.KindEdit:
@@ -485,7 +485,7 @@ func (k Sending) prepareDelete(ctx context.Context, tx SendingTx, p tenant.Corre
 	if err != nil {
 		return err
 	}
-	if err := k.checkReceptions(ctx, tx, r, p.Target.Subject); err != nil {
+	if err := k.checkReceptions(ctx, tx, r, p.Target.Patient); err != nil {
 		return err
 	}
 	if err := k.checkRetentionDelete(ctx, tx, p, r); err != nil {
@@ -515,47 +515,47 @@ func writeDeletedTargets(ctx context.Context, tx SendingTx, id string, t tenant.
 	if r.instance != nil {
 		return add("instance", r.instance.uid)
 	}
-	if t.Level() == corr.LevelSubject {
-		labels, err := subjectLabels(ctx, tx, t.Subject, "")
+	if t.Level() == corr.LevelPatient {
+		labels, err := patientLabels(ctx, tx, t.Patient, "")
 		if err != nil {
 			return err
 		}
 		for _, l := range labels {
-			if err := add("subject", l); err != nil {
+			if err := add("patient", l); err != nil {
 				return err
 			}
 		}
 	}
-	for _, s := range r.scans {
-		if t.Level() != corr.LevelScan && t.Level() != corr.LevelInstance {
-			if err := add("study", s.study); err != nil {
+	for _, s := range r.seriesList {
+		if t.Level() != corr.LevelSeries && t.Level() != corr.LevelInstance {
+			if err := add("study", s.studyUID); err != nil {
 				return err
 			}
 		}
-		if err := add("series", s.series); err != nil {
+		if err := add("series", s.seriesUID); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// maxEarlierLabels bounds how far back a subject's relabels are followed.
+// maxEarlierLabels bounds how far back a patient's relabels are followed.
 const maxEarlierLabels = 64
 
-// subjectLabels returns a subject's label, then each label it had before a
+// patientLabels returns a patient's label, then each label it had before a
 // relabel published since, newest first: a scanner or a peer that still
-// knows the subject by an earlier label would bring its data back under
+// knows the patient by an earlier label would bring its data back under
 // that label, which a withdrawal must hold as well. before, when not
 // empty, is the id of the delete the labels are for: only relabels whose
 // ids sort before it are followed, those a delete prepared then found
 // published (an id is made from the time its correction began, and a
-// subject with a relabel not yet purged cannot be deleted), so a relabel
-// that later gave the label to another subject is not taken for one.
-func subjectLabels(ctx context.Context, tx SendingTx, subject, before string) ([]string, error) {
-	out := []string{subject}
-	seen := map[string]bool{label.Fold(subject): true}
-	query := `SELECT r.old_subject FROM relabels AS r JOIN corrections AS c ON c.id = r.correction_id
-			WHERE r.level = 'subject' AND lower(r.new_label) = ? AND c.state IN ('committed', 'purging', 'purged')`
+// patient with a relabel not yet purged cannot be deleted), so a relabel
+// that later gave the label to another patient is not taken for one.
+func patientLabels(ctx context.Context, tx SendingTx, patient, before string) ([]string, error) {
+	out := []string{patient}
+	seen := map[string]bool{label.Fold(patient): true}
+	query := `SELECT r.old_patient FROM relabels AS r JOIN corrections AS c ON c.id = r.correction_id
+			WHERE r.level = 'patient' AND lower(r.new_label) = ? AND c.state IN ('committed', 'purging', 'purged')`
 	if before != "" {
 		query += ` AND r.correction_id < ?`
 	}
@@ -588,12 +588,12 @@ func subjectLabels(ctx context.Context, tx SendingTx, subject, before string) ([
 // relabeledPath returns p with its label at level changed to to.
 func relabeledPath(p label.Path, level, to string) label.Path {
 	switch level {
-	case corr.LevelSubject:
-		p.Subject = to
-	case corr.LevelSession:
-		p.Session = to
+	case corr.LevelPatient:
+		p.Patient = to
+	case corr.LevelStudy:
+		p.Study = to
 	default:
-		p.Scan = to
+		p.Series = to
 	}
 	return p
 }
@@ -616,41 +616,41 @@ func (k Sending) prepareRelabel(ctx context.Context, tx SendingTx, p tenant.Corr
 	if err := checkLabelFree(ctx, tx, r, level, p.ToLabel); err != nil {
 		return err
 	}
-	if err := k.checkReceptions(ctx, tx, r, p.Target.Subject); err != nil {
+	if err := k.checkReceptions(ctx, tx, r, p.Target.Patient); err != nil {
 		return err
 	}
 	c := r.counts()
-	c.Subjects, c.Sessions = 0, 0
+	c.Patients, c.Studies = 0, 0
 	if err := k.insertCorrection(ctx, tx, p, level, r, c, func(q label.Path) label.Path { return relabeledPath(q, level, p.ToLabel) },
 		nil); err != nil {
 		return err
 	}
 	t := p.Target
-	_, err = tx.Exec(ctx, `INSERT INTO relabels (correction_id, level, old_subject, old_session, old_scan, new_label)
-		VALUES (?, ?, ?, ?, ?, ?)`, p.ID, level, t.Subject, t.Session, t.Scan, p.ToLabel)
+	_, err = tx.Exec(ctx, `INSERT INTO relabels (correction_id, level, old_patient, old_study, old_series, new_label)
+		VALUES (?, ?, ?, ?, ?, ?)`, p.ID, level, t.Patient, t.Study, t.Series, p.ToLabel)
 	return err
 }
 
 // checkLabelFree refuses a relabel whose new label, folded, is held at its
-// level: by another subject, another session of the subject, another scan
-// of the session.
+// level: by another patient, another study of the patient, another series
+// of the study.
 func checkLabelFree(ctx context.Context, tx SendingTx, r targetRows, level, to string) error {
 	// The target's own label, or one that differs from it in case alone,
 	// is held at its level by the target itself.
-	p := r.scans[0].path
-	cur := map[string]string{corr.LevelSubject: p.Subject, corr.LevelSession: p.Session, corr.LevelScan: p.Scan}[level]
+	p := r.seriesList[0].path
+	cur := map[string]string{corr.LevelPatient: p.Patient, corr.LevelStudy: p.Study, corr.LevelSeries: p.Series}[level]
 	if label.Fold(to) == label.Fold(cur) {
 		return tenant.LabelConflictError(level, tenant.FaultCaseCollision)
 	}
 	var q string
 	var args []any
 	switch level {
-	case corr.LevelSubject:
-		q, args = `SELECT 1 FROM subjects WHERE folded = ? AND id <> ?`, []any{label.Fold(to), r.subjectID}
-	case corr.LevelSession:
-		q, args = `SELECT 1 FROM sessions WHERE subject_id = ? AND folded = ? AND id <> ?`, []any{r.subjectID, label.Fold(to), r.sessionID}
+	case corr.LevelPatient:
+		q, args = `SELECT 1 FROM patients WHERE folded = ? AND id <> ?`, []any{label.Fold(to), r.patientID}
+	case corr.LevelStudy:
+		q, args = `SELECT 1 FROM studies WHERE patient_id = ? AND folded = ? AND id <> ?`, []any{r.patientID, label.Fold(to), r.studyID}
 	default:
-		q, args = `SELECT 1 FROM scans WHERE session_id = ? AND folded = ? AND id <> ?`, []any{r.sessionID, label.Fold(to), r.scans[0].id}
+		q, args = `SELECT 1 FROM series WHERE study_id = ? AND folded = ? AND id <> ?`, []any{r.studyID, label.Fold(to), r.seriesList[0].id}
 	}
 	held, err := exists(ctx, tx, q, args...)
 	if err != nil {
@@ -666,11 +666,11 @@ func checkLabelFree(ctx context.Context, tx SendingTx, r targetRows, level, to s
 // names, of reason different file or repairs damaged, in the same study and
 // series; p's target is filled from it.
 func (k Sending) prepareReplace(ctx context.Context, tx SendingTx, p *tenant.CorrectionPrepare) error {
-	var state, reason, uid, study, series string
+	var state, reason, uid, studyUID, seriesUID string
 	var kept bool
 	var received []byte
 	found, err := tx.QueryRow(ctx, `SELECT state, reason, sop_instance_uid, study_uid, series_uid, content_kept, sha256 FROM quarantine
-		WHERE id = ?`, []any{p.Quarantine}, &state, &reason, &uid, &study, &series, &kept, &received)
+		WHERE id = ?`, []any{p.Quarantine}, &state, &reason, &uid, &studyUID, &seriesUID, &kept, &received)
 	if err != nil {
 		return err
 	}
@@ -686,17 +686,17 @@ func (k Sending) prepareReplace(ctx context.Context, tx SendingTx, p *tenant.Cor
 		return tenant.Precondition("the quarantined file's content was never kept")
 	}
 	var path label.Path
-	var scanSeries, scanStudy string
-	found, err = tx.QueryRow(ctx, `SELECT s.subject_label, s.session_label, s.label, s.series_uid, s.study_uid FROM instances AS i
-		JOIN scans AS s ON s.id = i.scan_id WHERE i.sop_instance_uid = ?`, []any{uid}, &path.Subject, &path.Session, &path.Scan,
-		&scanSeries, &scanStudy)
+	var gotSeries, gotStudy string
+	found, err = tx.QueryRow(ctx, `SELECT s.patient_label, s.study_label, s.label, s.series_uid, s.study_uid FROM instances AS i
+		JOIN series AS s ON s.id = i.series_id WHERE i.sop_instance_uid = ?`, []any{uid}, &path.Patient, &path.Study, &path.Series,
+		&gotSeries, &gotStudy)
 	if err != nil {
 		return err
 	}
-	if !found || scanSeries != series || scanStudy != study {
+	if !found || gotSeries != seriesUID || gotStudy != studyUID {
 		return tenant.Precondition("the tenant does not hold the file's instance in the same study and series")
 	}
-	p.Target = tenant.CorrectionTarget{Subject: path.Subject, Session: path.Session, Scan: path.Scan, Instance: uid}
+	p.Target = tenant.CorrectionTarget{Patient: path.Patient, Study: path.Study, Series: path.Series, Instance: uid}
 	if err := checkOverlap(ctx, tx, path, p.ID); err != nil {
 		return err
 	}
@@ -710,8 +710,8 @@ func (k Sending) prepareReplace(ctx context.Context, tx SendingTx, p *tenant.Cor
 	if r.instance.next, err = nextRevision(ctx, tx, uid, r.instance.revision); err != nil {
 		return err
 	}
-	c := tenant.CorrectionCounts{Scans: 1, Instances: 1, Bytes: p.NewSize}
-	r.scans = r.scans[:1]
+	c := tenant.CorrectionCounts{Series: 1, Instances: 1, Bytes: p.NewSize}
+	r.seriesList = r.seriesList[:1]
 	if err := k.insertCorrection(ctx, tx, *p, corr.LevelInstance, r, c, samePath, r.instance); err != nil {
 		return err
 	}

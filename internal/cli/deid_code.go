@@ -25,12 +25,12 @@ func (a *app) newDeidCode() *cobra.Command {
 	var qualifiers []string
 	cmd := &cobra.Command{
 		Use:   "code <tenant> (--patient-id VALUE|- | --attribute NAME --value VALUE|-)",
-		Short: "Find the codes the archive gives one value, such as a subject's label from its Patient ID",
+		Short: "Find the codes the archive gives one value, such as a patient's label from its Patient ID",
 		Long: `The forward lookup: from a value a person already has to where its data is in
 the archive, for a withdrawal of consent. It answers the keyed hash of the value
 under the tenant's naming key (what a naming rule's {#X} writes into a label and
 a profile's hash action writes into a file); for each receiver whose naming rule
-makes the subject label from that hash alone, the subject label it gives the
+makes the patient label from that hash alone, the patient label it gives the
 value and whether the catalog holds it; and the code each lookup table holds
 for the value. The archive keeps no way back from a code to a value; this is
 the only way from a value to its code.
@@ -43,7 +43,7 @@ shell's history and the list of processes: prefer them to a value written on
 the command line.
 
 A Patient ID is unique only within the issuer that gave it, and the default
-naming rule's subject label is the keyed hash of the Patient ID with its issuer.
+naming rule's patient label is the keyed hash of the Patient ID with its issuer.
 Give the issuer as the files give it: --issuer for the Issuer of Patient ID
 (0010,0021), and --issuer-qualifier NAME=VALUE for a value of the Issuer of
 Patient ID Qualifiers Sequence (0010,0024), NAME one of UniversalEntityID,
@@ -55,7 +55,7 @@ CodingSchemeDesignator, LongCodeValue or URNCodeValue after
 AssigningJurisdictionCodeSequence. or AssigningAgencyOrDepartmentCodeSequence.
 For a Patient ID that comes with no issuer, --namespace names the receiver
 namespace the code and lookups are answered under (the tenant's default when
-left out); each receiver's subject label is answered under its own namespace.
+left out); each receiver's patient label is answered under its own namespace.
 
 It needs the admin role on the tenant. One value per call, at most 60 calls a
 minute by one key and 60 a minute into one tenant (exit 7 past either). Every
@@ -175,21 +175,21 @@ func (a *app) codeText(w io.Writer, res *v1.CodeResponse) error {
 	}); err != nil {
 		return err
 	}
-	if len(res.GetSubjects()) > 0 {
-		rows := make([][]string, 0, len(res.GetSubjects()))
-		for _, s := range res.GetSubjects() {
+	if len(res.GetPatients()) > 0 {
+		rows := make([][]string, 0, len(res.GetPatients()))
+		for _, s := range res.GetPatients() {
 			held := "no"
 			if s.GetHeld() {
 				held = "yes"
 			}
-			rows = append(rows, []string{s.GetReceiver(), s.GetSubjectLabel(), held})
+			rows = append(rows, []string{s.GetReceiver(), s.GetPatientLabel(), held})
 		}
 		_, _ = fmt.Fprintln(w)
-		if err := output.Table(w, a.style(), []string{"RECEIVER", "SUBJECT LABEL", "IN THE CATALOG"}, rows); err != nil {
+		if err := output.Table(w, a.style(), []string{"RECEIVER", "PATIENT LABEL", "IN THE CATALOG"}, rows); err != nil {
 			return err
 		}
 	} else {
-		_, _ = fmt.Fprintln(w, "\nNo receiver makes its subject label from this attribute's keyed hash alone.")
+		_, _ = fmt.Fprintln(w, "\nNo receiver makes its patient label from this attribute's keyed hash alone.")
 	}
 	if len(res.GetLookups()) > 0 {
 		rows := make([][]string, 0, len(res.GetLookups()))

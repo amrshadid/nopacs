@@ -36,7 +36,7 @@ written alone on standard output: the only time it is shown.
 
 ```sh
 nopacs webhook create lab1 platform https://platform.lab.example/nopacs \
-    --type session-settled > platform.secret
+    --type study-settled > platform.secret
 nopacs webhook test lab1 platform      # one test delivery, recorded nowhere
 nopacs webhook show lab1 platform
 ```
@@ -83,10 +83,10 @@ webhook-id: evt_k5t2u3g3wqycy2c6yj2gq4dvhe
 webhook-timestamp: 1764410400
 webhook-signature: v1,K5oZfzN95Z9UVu1EsfQmfVNQhnkZ2pj9o9NDN/H/pI4=
 
-{"type":"nopacs.session_settled","timestamp":"2026-11-29T10:00:00Z",
+{"type":"nopacs.study_settled","timestamp":"2026-11-29T10:00:00Z",
  "data":{"tenant":"lab1","history":"7b10cc6465348b797560b0f15a5eb549",
          "event":{"cursor":"...","time":"2026-11-29T10:00:00Z","tenant":"lab1",
-                  "type":"EVENT_TYPE_SESSION_SETTLED","sessionSettled":{...}}}}
+                  "type":"EVENT_TYPE_STUDY_SETTLED","studySettled":{...}}}}
 ```
 
 - `webhook-id`: `evt_` and 26 characters derived from the feed's history and
@@ -107,7 +107,7 @@ webhook-signature: v1,K5oZfzN95Z9UVu1EsfQmfVNQhnkZ2pj9o9NDN/H/pI4=
 Answer `2xx` once the event is safely kept. Anything else is a failure, a
 redirect included.
 
-A webhook may carry an HL7 FHIR 4.0.1 ImagingStudy of each completed session in
+A webhook may carry an HL7 FHIR 4.0.1 ImagingStudy of each completed study in
 place of the event (`--format fhir-imagingstudy`), posted as above or put on a
 FHIR server by a conditional update (`--fhir-server`): see
 [FHIR ImagingStudy](fhir.md).

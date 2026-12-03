@@ -84,14 +84,14 @@ type judge struct {
 	headerLimit, pixelLimit int64
 	// tried is the test seam of the same name; nil for none.
 	tried func(t receive.Trial)
-	// subject is the subject label of the unit's scan, from the catalog,
-	// which the engine identifies each file's subject by
-	// (engine.Reception.Subject): an archived file no longer holds the
+	// patient is the patient label of the unit's series, from the catalog,
+	// which the engine identifies each file's patient by
+	// (engine.Reception.Patient): an archived file no longer holds the
 	// Patient ID a date-shifting version keyed its shift by. In a dry run
 	// the keys are the unit's own, so the shift it gives is throwaway; a
 	// check compares no shifted value, only which elements remain. The
 	// label is never written into a file or a verdict.
-	subject string
+	patient string
 	// memory is Config.Memory.
 	memory check.Memory
 	// expanded are the expanded profiles of the versions compiled, which a
@@ -223,7 +223,7 @@ func (j *judge) engineFor(ctx context.Context, ref tenant.ProfileRef) (*engine.E
 // judgeFile judges one archived file. An error is a cause that is not the
 // file's (a canceled unit, a database that does not answer): the unit is
 // tried again later.
-func (j *judge) judgeFile(ctx context.Context, in tenant.ScanInstance, file []byte) (verdict, error) {
+func (j *judge) judgeFile(ctx context.Context, in tenant.SeriesInstance, file []byte) (verdict, error) {
 	v := verdict{tallies: map[string]int64{}}
 	h, herr := header.ReadWithin(bytes.NewReader(file), int64(len(file)), j.headerLimit)
 	if herr == nil {
@@ -238,7 +238,7 @@ func (j *judge) judgeFile(ctx context.Context, in tenant.ScanInstance, file []by
 	if err != nil {
 		return verdict{}, err
 	}
-	facts.rec.Subject = j.subject
+	facts.rec.Patient = j.patient
 	switch {
 	case j.mode == tenant.DeidCheck:
 		err = j.check(ctx, in, file, h, herr, facts, &v)
@@ -287,7 +287,7 @@ func capTallies(m map[string]int64, limit int) {
 // memory as a trial run does (receive.TryFile), with no receiver's checks,
 // its conditions reading the facts of the instance's reception. It builds
 // no copy of a value (TrialOptions.NoValues): a job answers none.
-func (j *judge) dryRun(ctx context.Context, in tenant.ScanInstance, file []byte, facts receptionFacts, v *verdict) error {
+func (j *judge) dryRun(ctx context.Context, in tenant.SeriesInstance, file []byte, facts receptionFacts, v *verdict) error {
 	ref := j.profile
 	if ref.IsZero() {
 		ref = in.Profile

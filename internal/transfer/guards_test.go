@@ -20,7 +20,7 @@ func TestMoveReadsTheTargetAgainBeforeDeleting(t *testing.T) {
 		// copies are lost once every instance is confirmed.
 		clear(r.tgt.held)
 	}
-	id := r.queue("ses-1", true)
+	id := r.queue("stu-1", true)
 	tj := r.runUntilEnded(id)
 	if tj.Job.State != tenant.JobPartial || tj.Job.Reason != reasonTargetChanged || tj.DeleteCorrection != "" ||
 		r.deleter.previews.Load() != 0 || r.deleter.deletes.Load() != 0 {
@@ -36,14 +36,14 @@ func TestMoveReadsTheTargetAgainBeforeDeleting(t *testing.T) {
 func TestReceiverChangedMidCopyTakesNoMoreAsReceived(t *testing.T) {
 	r := newRig(t, true)
 	r.cfg.Workers = 1
-	r.src.archive("ses-3", true, scanFiles{label: "scan-a", files: generated(t, 12)[8:11]})
+	r.src.archive("stu-3", true, seriesFiles{label: "ser-a", files: generated(t, 12)[8:11]})
 	r.tgt.afterAccept = func(n int) {
 		if n == 1 {
 			// Called with the target's lock held, after the first file.
 			r.tgt.rcv.Profile = tenant.ProfileRef{}
 		}
 	}
-	id := r.queue("ses-3", false)
+	id := r.queue("stu-3", false)
 	tj := r.runUntilEnded(id)
 	if n := r.tgt.timesAccepted(); n != 1 {
 		t.Fatalf("the target took %d files, want only the one before the change", n)
@@ -64,7 +64,7 @@ func TestReceiverChangedMidCopyTakesNoMoreAsReceived(t *testing.T) {
 func TestStopAfterTheDeleteIsFoundByTheJobsReason(t *testing.T) {
 	r := newRig(t, false)
 	r.src.failRecord.Store(true)
-	id := r.queue("ses-1", true)
+	id := r.queue("stu-1", true)
 	run := r.runner()
 	if _, err := run.Run(r.src.ctx, id); err == nil {
 		t.Fatal("the first pass was not stopped at the record of the delete")
@@ -78,9 +78,9 @@ func TestStopAfterTheDeleteIsFoundByTheJobsReason(t *testing.T) {
 	}
 
 	other := newRig(t, false)
-	oid := other.queue("ses-1", true)
+	oid := other.queue("stu-1", true)
 	other.cfg.Deleter = nil
-	// Everything is copied and confirmed; then the subject goes without the job.
+	// Everything is copied and confirmed; then the patient goes without the job.
 	other.tgt.afterProvenance = func() { other.src.gone.Store(true) }
 	other.cfg.Deleter = func(context.Context) (Deleter, func(), error) { return other.deleter, func() {}, nil }
 	got := other.runUntilEnded(oid)
@@ -97,7 +97,7 @@ func TestDeletePreviewMustCoverWhatWasCopied(t *testing.T) {
 	r := newRig(t, false)
 	id := r.queue("", true)
 	r.deleter.beforePreview = func() {
-		r.src.archive("ses-9", false, scanFiles{label: "scan-c", files: [][]byte{generated(t, 7)[6]}})
+		r.src.archive("stu-9", false, seriesFiles{label: "ser-c", files: [][]byte{generated(t, 7)[6]}})
 	}
 	tj := r.runUntilEnded(id)
 	if tj.Job.State != tenant.JobPartial || tj.Job.Reason != reasonPreviewDiffer || r.deleter.deletes.Load() != 0 {
@@ -107,13 +107,13 @@ func TestDeletePreviewMustCoverWhatWasCopied(t *testing.T) {
 
 // TestWaitingPastTransferWaitEndsTheJobFailed guards the bound on retrying:
 // a target that refuses every file keeps the job waiting until transfer.wait
-// has passed on the clock, and then the job ends failed, so its subject is
+// has passed on the clock, and then the job ends failed, so its patient is
 // free again.
 func TestWaitingPastTransferWaitEndsTheJobFailed(t *testing.T) {
 	r := newRig(t, false)
 	r.tgt.busy.Store(true)
 	r.cfg.Wait = func(context.Context) (time.Duration, error) { return 2 * time.Hour, nil }
-	id := r.queue("ses-1", false)
+	id := r.queue("stu-1", false)
 	run := r.runner()
 	res, err := run.Run(r.src.ctx, id)
 	if err != nil || !res.Waiting || res.Ended {
@@ -132,9 +132,9 @@ func TestWaitingPastTransferWaitEndsTheJobFailed(t *testing.T) {
 	if tj.Job.State != tenant.JobFailed || tj.Job.Reason != reasonWaited {
 		t.Fatalf("the job is %+v, want failed %q", tj.Job, reasonWaited)
 	}
-	// The subject is free: another transfer of it can be made.
-	if _, err := r.src.QueueTransfer(r.src.ctx, tenant.TransferQueue{ID: r.src.id("job"), Target: tenant.JobTarget{SubjectLabel: "sub-01"}, TargetTenant: "other",
+	// The patient is free: another transfer of it can be made.
+	if _, err := r.src.QueueTransfer(r.src.ctx, tenant.TransferQueue{ID: r.src.id("job"), Target: tenant.JobTarget{PatientLabel: "pat-01"}, TargetTenant: "other",
 		TargetTenantID: "T0000000000002", Receiver: "xfer", SourceTenant: "lab", Reason: "again", Now: r.src.clock()}, r.src.audit(), nil); err != nil {
-		t.Fatalf("a transfer of the subject after the first failed: %v", err)
+		t.Fatalf("a transfer of the patient after the first failed: %v", err)
 	}
 }

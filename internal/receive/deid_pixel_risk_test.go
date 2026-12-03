@@ -32,14 +32,14 @@ func pixelRiskOf(t *testing.T, rule *v1.PixelRule) (catalog, line bool, refusal 
 	if !done(r) || r.Counts.FilesArchived != 1 {
 		t.Fatalf("reception %s %+v, held %v", r.State, r.Counts, e.held())
 	}
-	scans, _, err := e.store.ReceptionScans(e.ctx, r.ID)
-	if err != nil || len(scans) != 1 {
-		t.Fatalf("the reception's scans: %v, %v", scans, err)
+	seriesList, _, err := e.store.ReceptionSeries(e.ctx, r.ID)
+	if err != nil || len(seriesList) != 1 {
+		t.Fatalf("the reception's series: %v, %v", seriesList, err)
 	}
-	path := label.Path{Subject: r.SubjectLabel, Session: r.SessionLabel, Scan: scans[0].Label}
+	path := label.Path{Patient: r.PatientLabel, Study: r.StudyLabel, Series: seriesList[0].Label}
 	held, _, err := e.store.ListHeldInstances(e.ctx, path, master.Page{Limit: 10})
 	if err != nil || len(held) != 1 {
-		t.Fatalf("the scan's instances: %v, %v", held, err)
+		t.Fatalf("the series' instances: %v, %v", held, err)
 	}
 	if held[0].Profile.IsZero() {
 		t.Fatal("the instance records no profile version")
@@ -47,7 +47,7 @@ func pixelRiskOf(t *testing.T, rule *v1.PixelRule) (catalog, line bool, refusal 
 	catalog = held[0].PixelRiskAccepted
 
 	objects := archivedObjects(t, e, r)
-	rd := sidecar.NewReader(bytes.NewReader(objects["sidecar:"+scans[0].Label]))
+	rd := sidecar.NewReader(bytes.NewReader(objects["sidecar:"+seriesList[0].Label]))
 	lines := 0
 	for {
 		in, _, err := rd.Next()
@@ -73,7 +73,7 @@ func pixelRiskOf(t *testing.T, rule *v1.PixelRule) (catalog, line bool, refusal 
 	}
 	now := e.clock.Now()
 	if _, err := e.store.CreateJob(e.ctx, tenant.NewJob{ID: "job00000001", Sender: plain.Name,
-		Target: tenant.JobTarget{SubjectLabel: r.SubjectLabel, SessionLabel: r.SessionLabel}, Created: now}, e.audit(), nil); err != nil {
+		Target: tenant.JobTarget{PatientLabel: r.PatientLabel, StudyLabel: r.StudyLabel}, Created: now}, e.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
 	claim := func() tenant.Work {
@@ -89,11 +89,11 @@ func pixelRiskOf(t *testing.T, rule *v1.PixelRule) (catalog, line bool, refusal 
 	}
 	lister := claim()
 	for more := true; more; {
-		if _, more, err = e.store.ListJobScans(e.ctx, lister.Fence(), now); err != nil {
+		if _, more, err = e.store.ListJobSeries(e.ctx, lister.Fence(), now); err != nil {
 			t.Fatal(err)
 		}
 	}
-	stream, err := e.store.JobScanInstances(e.ctx, claim().Fence(), "", 10)
+	stream, err := e.store.JobSeriesInstances(e.ctx, claim().Fence(), "", 10)
 	if err != nil || len(stream) != 1 {
 		t.Fatalf("the job's stream: %v, %v", stream, err)
 	}

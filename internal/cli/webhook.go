@@ -170,7 +170,7 @@ time it is shown; the platform keeps it to verify each delivery. With --json
 the whole answer, the secret included, is written.
 
 --format fhir-imagingstudy makes each body an HL7 FHIR 4.0.1 ImagingStudy of the
-session a completion event names (session-settled, session-completed; without
+study a completion event names (study-settled, study-completed; without
 --type, both), built from the catalog when it is delivered, with the archived
 UIDs and labels only. With --fhir-server the URL is a FHIR server's base, and
 each study is put there by a conditional update on its Study Instance UID, so
@@ -179,7 +179,7 @@ token, if it needs one, comes from --credential-file, --credential-env or
 --credential-stdin, never from an argument.
 
 A TYPE is one of: ` + strings.Join(enumNames(v1.EventType_name, eventTypePrefix), ", ") + `.`,
-		Example: `  nopacs webhook create lab1 platform https://platform.lab.example/nopacs --type session-settled
+		Example: `  nopacs webhook create lab1 platform https://platform.lab.example/nopacs --type study-settled
   nopacs webhook create lab1 everything https://hooks.lab.example/in
   nopacs webhook create lab1 studies https://platform.lab.example/fhir-in --format fhir-imagingstudy
   nopacs webhook create lab1 fhir https://fhir.lab.example/fhir --format fhir-imagingstudy --fhir-server --credential-file ./fhir.token`,
@@ -317,7 +317,7 @@ against the installation's settings as at creation. A webhook that holds a
 token takes a new URL only with a credential flag or --no-credential, so a
 token is never sent where it was not given.`,
 		Example: `  nopacs webhook update lab1 platform --url https://platform2.lab.example/nopacs
-  nopacs webhook update lab1 platform --type session-settled --type job-step
+  nopacs webhook update lab1 platform --type study-settled --type job-step
   nopacs webhook update lab1 platform --all-types
   nopacs webhook update lab1 fhir --credential-file ./fhir.token`,
 		Args: exactArgs(2),

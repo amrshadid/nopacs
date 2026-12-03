@@ -6,14 +6,14 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// The catalog holds, beside a scan's labels, counts and times, the values
+// The catalog holds, beside a series' labels, counts and times, the values
 // read from its files: the Study and Series Instance UIDs, the study date,
-// the modality, the series description and number. For a scan a receiver
+// the modality, the series description and number. For a series a receiver
 // that keeps files as received archived they are the sender's originals,
-// and a masked key is refused the same values in the scan's metadata and
+// and a masked key is refused the same values in the series' metadata and
 // downloads (refuseAsReceived). So a masked key reading the catalog is
-// answered such a scan or session with those values left out and
-// values_withheld set; every other caller, and a masked key reading a scan
+// answered such a series or study with those values left out and
+// values_withheld set; every other caller, and a masked key reading a series
 // archived de-identified, gets them.
 
 // originalsFor returns how the catalog's lists treat the rows archived as
@@ -39,39 +39,39 @@ func omittedFor(d access.Decision) tenant.Originals {
 	return tenant.OriginalsAll
 }
 
-// withholdScan removes from m the values read from the scan's files and
+// withholdSeries removes from m the values read from the series' files and
 // says so.
-func withholdScan(m *v1.Scan) {
+func withholdSeries(m *v1.Series) {
 	m.SeriesInstanceUid, m.Modality, m.SeriesDescription, m.SeriesNumber = "", "", "", nil
 	m.ValuesWithheld = true
 }
 
-// withholdSession removes from m the values read from the session's files
+// withholdStudy removes from m the values read from the study's files
 // and says so.
-func withholdSession(m *v1.Session) {
+func withholdStudy(m *v1.Study) {
 	m.StudyInstanceUid, m.StudyDate, m.Modalities = "", "", nil
 	m.ValuesWithheld = true
 }
 
-// scanMessageFor returns s as the contract writes it for the caller: for a
-// masked key, without the values of a scan archived as received. A scan
+// seriesMessageFor returns s as the contract writes it for the caller: for a
+// masked key, without the values of a series archived as received. A series
 // whose instances are mixed counts: its values come from whichever file the
 // catalog read them from first, which may be the unprotected one. The row
-// says whether it was (CatalogScan.AsReceived), so no instance is read.
-func scanMessageFor(masked bool, s tenant.CatalogScan) *v1.Scan {
-	m := scanMessage(s)
+// says whether it was (CatalogSeries.AsReceived), so no instance is read.
+func seriesMessageFor(masked bool, s tenant.CatalogSeries) *v1.Series {
+	m := seriesMessage(s)
 	if masked && s.AsReceived {
-		withholdScan(m)
+		withholdSeries(m)
 	}
 	return m
 }
 
-// sessionMessageFor is scanMessageFor for a session: one with a scan archived
+// studyMessageFor is seriesMessageFor for a study: one with a series archived
 // as received counts.
-func sessionMessageFor(masked bool, s tenant.CatalogSession) *v1.Session {
-	m := sessionMessage(s)
+func studyMessageFor(masked bool, s tenant.CatalogStudy) *v1.Study {
+	m := studyMessage(s)
 	if masked && s.AsReceived {
-		withholdSession(m)
+		withholdStudy(m)
 	}
 	return m
 }

@@ -14,10 +14,10 @@ import (
 
 // deidSetup is tenant t000 with the report the next refresh makes: three
 // elements no rule named, one of a private creator the server withheld, from a
-// run that could not read one scan.
+// run that could not read one series.
 func deidSetup(f *fakeserver.Server) {
 	addTenants(f, 1)
-	f.SetCoverageRefresh("t000", &v1.CoverageReport{ScansRead: 4, ScansSkipped: 1, Instances: 40, InstancesRecorded: 38, DistinctElements: 3},
+	f.SetCoverageRefresh("t000", &v1.CoverageReport{SeriesRead: 4, SeriesSkipped: 1, Instances: 40, InstancesRecorded: 38, DistinctElements: 3},
 		[]*v1.CoverageElement{
 			{Tag: "0008,0080", Vr: "LO", Instances: 40, Occurrences: 40},
 			{Tag: "0029,xx10", Vr: "LO", PrivateCreator: "ACME CSA", Instances: 12, Occurrences: 24},
@@ -37,7 +37,7 @@ func TestCoverageShowsTheReportAndRefreshAsksFirst(t *testing.T) {
 		r.expect("De-identification coverage of t000", "No coverage report yet; r builds one")
 
 		r.key("r")
-		r.expect("Build the coverage report of t000", "reads the metadata file of every scan once")
+		r.expect("Build the coverage report of t000", "reads the metadata file of every series once")
 		before := r.calls("RefreshCoverage")
 		r.key("enter")
 		r.expect("choose yes to build the report")
@@ -50,8 +50,8 @@ func TestCoverageShowsTheReportAndRefreshAsksFirst(t *testing.T) {
 		}
 		r.expect("coverage job job_1 queued; the report follows it")
 		r.expect("De-identification coverage of t000", "0008,0080", "0029,xx10", "ACME CSA", "(withheld)", "40", "24",
-			"─ report ", "made 2026-11-17 15:00:00,", "partial: 1 scan(s) could not be read",
-			"Scans      ████████░░ 80%  4 of 5 read", "Instances  40 (38 with a record)", "Elements   3 without a rule")
+			"─ report ", "made 2026-11-17 15:00:00,", "partial: 1 series could not be read",
+			"Series     ████████░░ 80%  4 of 5 read", "Instances  40 (38 with a record)", "Elements   3 without a rule")
 		r.refuse("No coverage report yet")
 	})
 }
@@ -195,7 +195,7 @@ func TestRerunAsksForTheTenantAndSendsWhatTheCommandSends(t *testing.T) {
 	r.key("tab", "ctrl+u")
 	r.typeText("research@5")
 	r.key("tab")
-	r.typeText("sub-a/ses-1")
+	r.typeText("pat-a/stu-1")
 	r.key("tab", "right", "tab", "enter")
 	r.expect("say why the profile is re-run")
 	if len(jobs()) != 0 {
@@ -210,7 +210,7 @@ func TestRerunAsksForTheTenantAndSendsWhatTheCommandSends(t *testing.T) {
 	}
 	d := got[0].GetDeid()
 	if d.GetMode() != v1.DeidJobMode_DEID_JOB_MODE_RERUN || d.GetProfile() != "research" || d.GetProfileVersion() != 5 ||
-		d.GetSubjectLabel() != "sub-a" || d.GetSessionLabel() != "ses-1" || d.GetScanLabel() != "" || d.GetReason() != "the site now removes KVP" {
+		d.GetPatientLabel() != "pat-a" || d.GetStudyLabel() != "stu-1" || d.GetSeriesLabel() != "" || d.GetReason() != "the site now removes KVP" {
 		t.Fatalf("the job made: %v", got)
 	}
 
@@ -230,7 +230,7 @@ func TestRerunAsksForTheTenantAndSendsWhatTheCommandSends(t *testing.T) {
 	r.key("tab", "tab")
 	r.typeText("a/b/c/d")
 	r.key("enter", "enter", "enter")
-	r.expect("type subject, subject/session or subject/session/scan")
+	r.expect("type patient, patient/study or patient/study/series")
 	if len(jobs()) != 2 {
 		t.Fatalf("a job was made for a target that is not one")
 	}

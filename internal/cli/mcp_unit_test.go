@@ -53,7 +53,7 @@ func TestMCPFailHidesWhereTheServerIs(t *testing.T) {
 func TestExportRowsBounds(t *testing.T) {
 	var b strings.Builder
 	for i := range 10 {
-		fmt.Fprintf(&b, `{"scan":"%d","pad":"%s"}`+"\n", i, strings.Repeat("x", 90))
+		fmt.Fprintf(&b, `{"series":"%d","pad":"%s"}`+"\n", i, strings.Repeat("x", 90))
 	}
 	body := b.String()
 	got, err := exportRows(strings.NewReader(body+`{"_end": true, "rows": 10, "more": true}`+"\n"), 10, 350)

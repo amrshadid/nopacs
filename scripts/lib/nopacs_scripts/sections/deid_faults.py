@@ -64,7 +64,7 @@ CASES = [
     ("residual", "residual_value", ("kind", "name")),
     ("refused", "profile_refused", ("rule", "refuse-flagged")),
     ("burned", "burned_in_risk", ("cause", "burned_in_annotation")),
-    ("no-subject", "deid_failed", ("cause", "no_subject")),
+    ("no-patient", "deid_failed", ("cause", "no_patient")),
     ("outside", "deid_failed", ("cause", "pixel_region_outside")),
     ("frames", "deid_failed", ("cause", "frames_mismatch")),
 ]
@@ -83,7 +83,7 @@ def fail_closed(p):
     def refused(ds):
         ds.private_block(0x0029, "PROVE REFUSE", create=True).add_new(0x01, "LO", "do not archive")
 
-    def no_subject(ds):
+    def no_patient(ds):
         del ds.PatientID
 
     def no_institution(ds):
@@ -96,7 +96,7 @@ def fail_closed(p):
         "refused": ct(p, d, "refused", 1, "Refusa^Flaggard", "PRV-FAULT-0002", refused),
         "burned": deidkit.burned_in(os.path.join(d, "burned.dcm"), generate_uid(), generate_uid(), 1, manufacturer="OTHER US",
                                     patient="Burnley^Inscribed", patient_id="PRV-FAULT-0003"),
-        "no-subject": ct(p, d, "no-subject", 1, "Nobody^Withoutid", "PRV-FAULT-0004", no_subject),
+        "no-patient": ct(p, d, "no-patient", 1, "Nobody^Withoutid", "PRV-FAULT-0004", no_patient),
         "outside": deidkit.burned_in(os.path.join(d, "outside.dcm"), generate_uid(), generate_uid(), 1, manufacturer="PROVE OUTSIDE",
                                      patient="Outsider^Farbeyond", patient_id="PRV-FAULT-0005"),
         "jpeg2000": deidkit.rewrite(p.corpus("MR_small_jp2klossless.dcm"), os.path.join(d, "jpeg2000.dcm"), generate_uid(),
@@ -108,11 +108,11 @@ def fail_closed(p):
     }
     for path in sent.values():
         p.needles.from_file(path, "fault")
-    # The file with no patient ID goes to a receiver whose subject label is
+    # The file with no patient ID goes to a receiver whose patient label is
     # made from the study, since the default label, from the patient's ID,
     # would hold it first as bad_label.
     before, before_study = p.receptions("deid"), p.receptions("bystudy")
-    statuses = p.send("deid", [v for k, v in sent.items() if k != "no-subject"]) + p.send("bystudy", [sent["no-subject"]])
+    statuses = p.send("deid", [v for k, v in sent.items() if k != "no-patient"]) + p.send("bystudy", [sent["no-patient"]])
     recs = p.settle("deid", before) | p.settle("bystudy", before_study)
     held = held_by_name(p, recs, sent)
     archived = p.archived(recs)

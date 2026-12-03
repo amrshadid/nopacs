@@ -263,7 +263,7 @@ func Contract() Table {
 			},
 		),
 		nopacsv1connect.ReceptionServiceGetReceptionProcedure:     onTenant(func() *nopacsv1.GetReceptionRequest { return &nopacsv1.GetReceptionRequest{} }, master.RoleReader),
-		nopacsv1connect.ReceptionServiceGetSessionIngestProcedure: onTenant(func() *nopacsv1.GetSessionIngestRequest { return &nopacsv1.GetSessionIngestRequest{} }, master.RoleReader),
+		nopacsv1connect.ReceptionServiceGetStudyIngestProcedure:   onTenant(func() *nopacsv1.GetStudyIngestRequest { return &nopacsv1.GetStudyIngestRequest{} }, master.RoleReader),
 		nopacsv1connect.ReceptionServiceRetryReceptionProcedure:   onTenant(func() *nopacsv1.RetryReceptionRequest { return &nopacsv1.RetryReceptionRequest{} }, master.RoleOperator),
 		nopacsv1connect.ReceptionServiceDiscardReceptionProcedure: onTenant(func() *nopacsv1.DiscardReceptionRequest { return &nopacsv1.DiscardReceptionRequest{} }, master.RoleOperator),
 
@@ -297,18 +297,18 @@ func Contract() Table {
 		nopacsv1connect.QuarantineServiceRejectQuarantinedFileProcedure:  onTenant(func() *nopacsv1.RejectQuarantinedFileRequest { return &nopacsv1.RejectQuarantinedFileRequest{} }, master.RoleOperator),
 		nopacsv1connect.QuarantineServiceDecideQuarantinedFilesProcedure: onTenant(func() *nopacsv1.DecideQuarantinedFilesRequest { return &nopacsv1.DecideQuarantinedFilesRequest{} }, master.RoleOperator),
 
-		// MetadataService: reader on the tenant for a scan's or an
+		// MetadataService: reader on the tenant for a series' or an
 		// instance's header.
-		nopacsv1connect.MetadataServiceGetScanMetadataProcedure:     onTenant(func() *nopacsv1.GetScanMetadataRequest { return &nopacsv1.GetScanMetadataRequest{} }, master.RoleReader),
+		nopacsv1connect.MetadataServiceGetSeriesMetadataProcedure:   onTenant(func() *nopacsv1.GetSeriesMetadataRequest { return &nopacsv1.GetSeriesMetadataRequest{} }, master.RoleReader),
 		nopacsv1connect.MetadataServiceGetInstanceMetadataProcedure: onTenant(func() *nopacsv1.GetInstanceMetadataRequest { return &nopacsv1.GetInstanceMetadataRequest{} }, master.RoleReader),
 
 		// CatalogService: reader on the tenant for every list and get.
-		nopacsv1connect.CatalogServiceListSubjectsProcedure: onTenant(func() *nopacsv1.ListSubjectsRequest { return &nopacsv1.ListSubjectsRequest{} }, master.RoleReader),
-		nopacsv1connect.CatalogServiceGetSubjectProcedure:   onTenant(func() *nopacsv1.GetSubjectRequest { return &nopacsv1.GetSubjectRequest{} }, master.RoleReader),
-		nopacsv1connect.CatalogServiceListSessionsProcedure: onTenant(func() *nopacsv1.ListSessionsRequest { return &nopacsv1.ListSessionsRequest{} }, master.RoleReader),
-		nopacsv1connect.CatalogServiceGetSessionProcedure:   onTenant(func() *nopacsv1.GetSessionRequest { return &nopacsv1.GetSessionRequest{} }, master.RoleReader),
-		nopacsv1connect.CatalogServiceListScansProcedure:    onTenant(func() *nopacsv1.ListScansRequest { return &nopacsv1.ListScansRequest{} }, master.RoleReader),
-		nopacsv1connect.CatalogServiceGetScanProcedure:      onTenant(func() *nopacsv1.GetScanRequest { return &nopacsv1.GetScanRequest{} }, master.RoleReader),
+		nopacsv1connect.CatalogServiceListPatientsProcedure: onTenant(func() *nopacsv1.ListPatientsRequest { return &nopacsv1.ListPatientsRequest{} }, master.RoleReader),
+		nopacsv1connect.CatalogServiceGetPatientProcedure:   onTenant(func() *nopacsv1.GetPatientRequest { return &nopacsv1.GetPatientRequest{} }, master.RoleReader),
+		nopacsv1connect.CatalogServiceListStudiesProcedure:  onTenant(func() *nopacsv1.ListStudiesRequest { return &nopacsv1.ListStudiesRequest{} }, master.RoleReader),
+		nopacsv1connect.CatalogServiceGetStudyProcedure:     onTenant(func() *nopacsv1.GetStudyRequest { return &nopacsv1.GetStudyRequest{} }, master.RoleReader),
+		nopacsv1connect.CatalogServiceListSeriesProcedure:   onTenant(func() *nopacsv1.ListSeriesRequest { return &nopacsv1.ListSeriesRequest{} }, master.RoleReader),
+		nopacsv1connect.CatalogServiceGetSeriesProcedure:    onTenant(func() *nopacsv1.GetSeriesRequest { return &nopacsv1.GetSeriesRequest{} }, master.RoleReader),
 
 		// SearchService: reader on the tenant for a search and its attributes.
 		nopacsv1connect.SearchServiceSearchProcedure:               onTenant(func() *nopacsv1.SearchRequest { return &nopacsv1.SearchRequest{} }, master.RoleReader),
@@ -439,14 +439,14 @@ func Contract() Table {
 
 		// RetentionService: "admin on the tenant." for rules, disposal and
 		// holds' placing and release; "reader on the tenant." for rules and
-		// due sessions; "operator on the tenant." to read holds; "admin on
+		// due studies; "operator on the tenant." to read holds; "admin on
 		// the scope." to confirm the clock.
 		nopacsv1connect.RetentionServiceCreateRetentionRuleProcedure: onTenant(func() *nopacsv1.CreateRetentionRuleRequest { return &nopacsv1.CreateRetentionRuleRequest{} }, master.RoleAdmin),
 		nopacsv1connect.RetentionServiceGetRetentionRuleProcedure:    onTenant(func() *nopacsv1.GetRetentionRuleRequest { return &nopacsv1.GetRetentionRuleRequest{} }, master.RoleReader),
 		nopacsv1connect.RetentionServiceListRetentionRulesProcedure:  onTenant(func() *nopacsv1.ListRetentionRulesRequest { return &nopacsv1.ListRetentionRulesRequest{} }, master.RoleReader),
 		nopacsv1connect.RetentionServiceUpdateRetentionRuleProcedure: onTenant(func() *nopacsv1.UpdateRetentionRuleRequest { return &nopacsv1.UpdateRetentionRuleRequest{} }, master.RoleAdmin),
 		nopacsv1connect.RetentionServiceDeleteRetentionRuleProcedure: onTenant(func() *nopacsv1.DeleteRetentionRuleRequest { return &nopacsv1.DeleteRetentionRuleRequest{} }, master.RoleAdmin),
-		nopacsv1connect.RetentionServiceListDueSessionsProcedure:     onTenant(func() *nopacsv1.ListDueSessionsRequest { return &nopacsv1.ListDueSessionsRequest{} }, master.RoleReader),
+		nopacsv1connect.RetentionServiceListDueStudiesProcedure:      onTenant(func() *nopacsv1.ListDueStudiesRequest { return &nopacsv1.ListDueStudiesRequest{} }, master.RoleReader),
 		nopacsv1connect.RetentionServiceDisposeProcedure:             onTenant(func() *nopacsv1.DisposeRequest { return &nopacsv1.DisposeRequest{} }, master.RoleAdmin),
 		nopacsv1connect.RetentionServiceConfirmClockProcedure: byMessage(
 			func() *nopacsv1.ConfirmClockRequest { return &nopacsv1.ConfirmClockRequest{} },

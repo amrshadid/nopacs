@@ -15,8 +15,8 @@ import (
 // them is read, changed, checked and written again before the edit is
 // published, the line of each as it was is kept in the database until the
 // edit ends (a few KiB each: about 20 MiB for 2,000 lines of 10 KiB), and
-// the publish moves every instance's row in one transaction. A session of
-// a few thousand images is edited a scan at a time.
+// the publish moves every instance's row in one transaction. A study of
+// a few thousand images is edited a series at a time.
 const MaxEditInstances = 2000
 
 // Edits is what the tenant's database keeps of edits beyond what every
@@ -26,7 +26,7 @@ const MaxEditInstances = 2000
 // with CommitCorrection (CorrectionCommit.Edits): the publish gives each
 // instance its new revision at its revision key, keeps the revision it
 // superseded (instance_revisions, owned by the edit's purge), and gives
-// each scan the manifest's and metadata's digests and the catalog values
+// each series the manifest's and metadata's digests and the catalog values
 // the edit set. An edit is refused (precondition) while an active hold
 // covers its target, as a delete is, and while another correction not
 // ended overlaps it.
@@ -36,11 +36,11 @@ const MaxEditInstances = 2000
 // A committed edit is undone in two steps. BeginEditUndo marks it, so a
 // stop between the two is taken up at the next start, and while it is
 // marked it is never purged; the caller then checks it may be undone
-// (CheckEditUndo), writes each scan's manifest and metadata naming the old
-// revisions again, holding every scan's lock until the publish, and
+// (CheckEditUndo), writes each series' manifest and metadata naming the old
+// revisions again, holding every series' lock until the publish, and
 // UndoEdit publishes the old revisions in one transaction (an undo that
 // may not be published is written back and abandoned, AbandonEditUndo): each
-// instance's row back at its old revision, the catalog values the scans
+// instance's row back at its old revision, the catalog values the series
 // had before, the edit's new revisions the objects it owns (removed by the
 // caller from every copy, then MarkSwept). An undone edit not swept is
 // among PendingCorrections.
@@ -55,7 +55,7 @@ type Edits interface {
 	CorrectionEdits(ctx context.Context, id string) ([]EditedInstance, error)
 	// BeginEditUndo marks a committed edit as being undone, with the
 	// reason given, and writes the audit entry. A rebuild running, a
-	// switch of one of its storages, a repair of one of its scans, or an
+	// switch of one of its storages, a repair of one of its series, or an
 	// edit that is not committed is a precondition failure; one marked
 	// already is answered as it stands.
 	BeginEditUndo(ctx context.Context, id, reason string, now time.Time, audit master.AuditEntry, guard Guard) (Correction, error)
@@ -65,16 +65,16 @@ type Edits interface {
 	UndoEdit(ctx context.Context, u EditUndo) (Correction, error)
 	// CheckEditUndo answers, as UndoEdit would, whether the undo of an edit
 	// BeginEditUndo marked may be published now (no rebuild, no switch of
-	// its storages, no repair of its scans, no active hold over it): a
+	// its storages, no repair of its series, no active hold over it): a
 	// precondition failure when not, wrapping ErrNotBeingUndone for an edit
 	// no longer being undone. It changes nothing.
 	CheckEditUndo(ctx context.Context, id string, now time.Time) error
 	// AbandonEditUndo ends the undo of an edit BeginEditUndo marked without
 	// publishing it, when it may not be (CheckEditUndo, UndoEdit refused):
 	// the edit stays committed, its mark and undo reason cleared, and each
-	// scan keeps, as the catalog's, the digests of the manifest and metadata
+	// series keeps, as the catalog's, the digests of the manifest and metadata
 	// the caller wrote back naming the edit's new revisions (u.Manifests,
-	// u.Sidecars), under each scan's lock; the server's audit entry
+	// u.Sidecars), under each series' lock; the server's audit entry
 	// (u.Audit) and an EventCatalogChanged are written in the same
 	// transaction, so an undo the server took back is seen. An edit not
 	// being undone is answered as it stands.
@@ -83,10 +83,10 @@ type Edits interface {
 
 // EditTarget is one instance an edit would change, as the catalog holds it.
 type EditTarget struct {
-	// Storage is its scan's storage; Path its scan's labels.
+	// Storage is its series' storage; Path its series' labels.
 	Storage string
 	Path    label.Path
-	// StudyUID and SeriesUID name its session and scan.
+	// StudyUID and SeriesUID name its study and series.
 	StudyUID, SeriesUID string
 	// UID is its SOP Instance UID; Revision its revision now.
 	UID      string
@@ -98,20 +98,20 @@ type EditTarget struct {
 	// Profile is the profile version that de-identified it; zero for an
 	// instance archived as received.
 	Profile ProfileRef
-	// Receiver is the receiver its scan was received through.
+	// Receiver is the receiver its series was received through.
 	Receiver string
 }
 
 // EditPrepared is one instance of an edit as it is prepared: what the
-// catalog held of it when the edit read it, and its line of the scan's
+// catalog held of it when the edit read it, and its line of the series'
 // metadata then, which a stop before the publish, and an undo, write back.
 type EditPrepared struct {
-	// UID is its SOP Instance UID; SeriesUID its scan's.
+	// UID is its SOP Instance UID; SeriesUID its series'.
 	UID, SeriesUID string
 	// OldRevision and OldSHA256 are its revision and archived checksum.
 	OldRevision int
 	OldSHA256   SHA256
-	// RestoreLine is its line of the scan's metadata, as JSON.
+	// RestoreLine is its line of the series' metadata, as JSON.
 	RestoreLine []byte
 }
 
@@ -122,12 +122,12 @@ type EditWritten struct {
 	// SHA256 and Size are the new revision's bytes'.
 	SHA256 SHA256
 	Size   int64
-	// Line is the new revision's line of the scan's metadata, as JSON,
+	// Line is the new revision's line of the series' metadata, as JSON,
 	// which an undo that may not be published writes back.
 	Line []byte
 }
 
-// EditValues are the values the catalog holds of a scan (ScanValues) that
+// EditValues are the values the catalog holds of a series (SeriesValues) that
 // an edit sets: each applied only when its Set field says the edit names
 // it, the others left as they are.
 type EditValues struct {
@@ -154,18 +154,18 @@ type EditedInstance struct {
 	// OldKey is the old revision's object's whole key, OldSize its size.
 	OldKey  string
 	OldSize int64
-	// Storage and Path are its scan's when the edit was made.
+	// Storage and Path are its series' when the edit was made.
 	Storage string
 	Path    label.Path
-	// Before are the catalog values of its scan before the edit (its study
+	// Before are the catalog values of its series before the edit (its study
 	// date left empty: an edit never changes it), which an undo, and a
-	// stop before the publish, write back into the scan's metadata.
-	Before ScanValues
-	// NewLine is the new revision's line of the scan's metadata, as JSON,
+	// stop before the publish, write back into the series' metadata.
+	Before SeriesValues
+	// NewLine is the new revision's line of the series' metadata, as JSON,
 	// from the edit's publish until it ends; After the catalog values of
-	// the scan now. An undo that may not be published writes both back.
+	// the series now. An undo that may not be published writes both back.
 	NewLine []byte
-	After   ScanValues
+	After   SeriesValues
 }
 
 // EditUndo is the undo of an edit to publish.

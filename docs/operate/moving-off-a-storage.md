@@ -16,7 +16,7 @@ refuses until the checks of steps 2 and 4 have been made.
 
 | Step | Command | You are told |
 |---|---|---|
-| 1. Copy | `replica attach`, then `replica list` | every scan in step on the new storage |
+| 1. Copy | `replica attach`, then `replica list` | every series in step on the new storage |
 | 2. Scrub the replica | `job scrub --storage NEW` | every object read there, no finding |
 | 3. Check without NoPACs | a script reading straight from the store | sizes, SHA-256 and DICOM parse equal |
 | 4. Rebuild compare from it alone | `job rebuild --mode compare --from-storage NEW` | no difference from the catalog |
@@ -37,7 +37,7 @@ nopacs replica list lab1
 The attach copies every current object, every superseded revision not yet purged, and every
 correction and hold record, so the new storage can be read alone by a rebuild
 ([replicas](replicas.md#attach-a-replica) says what is copied and how it is verified). Wait
-until `replica list` shows `WAITING` and `DAMAGED` at 0 and `OLDEST WAIT` empty. New scans
+until `replica list` shows `WAITING` and `DAMAGED` at 0 and `OLDEST WAIT` empty. New series
 keep arriving on `main` and are copied as they come, so run `replica list` again just before
 the switch.
 
@@ -63,7 +63,7 @@ NoPACs checking its own copy is not proof enough for a move, so read a sample wi
 that are not NoPACs: hash each object, parse it as DICOM, and compare with the size and
 SHA-256 the catalog holds. `nopacs replica verify` draws the sample
 (`ReplicaService.VerifySample`): a random sample of the instances the storage holds (for a
-replica, those of its scans in step), each with its key relative to the storage's directory
+replica, those of its series in step), each with its key relative to the storage's directory
 or prefix, its size and its SHA-256, as a tab-separated table. The server reads no object
 for it. `--seed` makes the sample repeatable: the same seed over the same storage draws the
 same objects again.
@@ -167,7 +167,7 @@ First ask what would happen, changing nothing:
 nopacs switch lab1 main newb --validate
 ```
 
-It lists `blockers` in words, such as `replica not in step: 12 scans`, `records owed to the
+It lists `blockers` in words, such as `replica not in step: 12 series`, `records owed to the
 replica`, `no clean scrub of the replica since its backfill`, `no empty compare from the
 replica` or `correction prepared`, the receivers that would pause, and a **confirm token**.
 The command exits 5 when the switch is not ready. When it is:
@@ -201,7 +201,7 @@ From the moment the switch is accepted every write to the primary pauses; reads 
   seconds ([errors](../api/errors.md)).
 - A read begun before the swap finishes on the old place, whole.
 
-Then the copy drains every scan still pending and every record owed to the replica; the
+Then the copy drains every series still pending and every record owed to the replica; the
 server takes the owner record of the new place; and one transaction swaps the two storages'
 places and raises both storages' switch generation. The name `main`, which the catalog,
 receivers and routes use, now names the new place; `newb` now names the old place, as a
@@ -220,7 +220,7 @@ A refused switch resumes every write on the old place, and nothing changed. The 
 | the confirm token does not match, or is over an hour old | run `--validate` again |
 | the replica is not a replica of that primary, or is of the archive tier | a cold replica cannot become a primary |
 | no clean scrub, or no empty compare, of the replica | do steps 2 and 4, or skip with a reason |
-| a scan or record still not on the replica when the drain timed out | wait for `replica list` to settle, or lengthen `--drain-timeout` |
+| a series or record still not on the replica when the drain timed out | wait for `replica list` to settle, or lengthen `--drain-timeout` |
 | a correction of the primary is prepared, or a purge of either storage is unfinished | let it finish; a purge and a switch exclude each other |
 | a rebuild of the tenant, or another switch, is running | wait |
 | a scrub finding that holds on the replica | repair or look into it |

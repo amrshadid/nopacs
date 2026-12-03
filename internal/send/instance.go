@@ -48,15 +48,15 @@ type stream struct {
 	err  error
 }
 
-// openStream opens the instance in of the scan at path from st, its bytes
+// openStream opens the instance in of the series at path from st, its bytes
 // checked against its length and archived SHA-256 as they are read into
 // bufs: from its storage, or from a replica in step when that storage
-// cannot serve it (checkedread.Stores.Open), so a scan whose primary lost
+// cannot serve it (checkedread.Stores.Open), so a series whose primary lost
 // an instance is still sent whole. An instance no storage holds is
 // errMissing; an instance a scrub marked that no replica serves is
 // checkedread.ErrMarked, its primary not read. A replica's bytes found
 // wrong are recorded as its damage, a record that fails logged to log.
-func openStream(ctx context.Context, st Storages, path label.Path, in tenant.ScanInstance, bufs [2][]byte, log *slog.Logger) (*stream, error) {
+func openStream(ctx context.Context, st Storages, path label.Path, in tenant.SeriesInstance, bufs [2][]byte, log *slog.Logger) (*stream, error) {
 	o, err := st.Open(ctx, checkedread.InstanceObject(in, "", path), in.Offset, in.Length)
 	switch {
 	case checkedread.StorageFailed(err):

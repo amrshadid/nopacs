@@ -100,7 +100,7 @@ export interface NopacsClients {
   readonly auditSeal: Client<typeof AuditSealService>;
   /** Encrypted backups of the installation and exports of a tenant. */
   readonly backups: Client<typeof BackupService>;
-  /** Subjects, sessions and scans of a tenant. */
+  /** Patients, studies and series of a tenant. */
   readonly catalog: Client<typeof CatalogService>;
   /** Deletes, relabels and replaces of archived data, and scrub findings. */
   readonly corrections: Client<typeof CorrectionService>;
@@ -108,7 +108,7 @@ export interface NopacsClients {
   readonly data: Client<typeof DataService>;
   /** The forward lookup of a value's codes, and the lookup tables of a tenant. */
   readonly deid: Client<typeof DeidService>;
-  /** Jobs of a tenant, such as sending a session to a sender or importing a directory, and their failures. */
+  /** Jobs of a tenant, such as sending a study to a sender or importing a directory, and their failures. */
   readonly jobs: Client<typeof JobService>;
   /** DICOM metadata of a tenant. */
   readonly metadata: Client<typeof MetadataService>;
@@ -126,11 +126,11 @@ export interface NopacsClients {
   readonly receptions: Client<typeof ReceptionService>;
   /** Replica storages: their state, repair, recall and the switch. */
   readonly replicas: Client<typeof ReplicaService>;
-  /** Retention rules, due sessions, disposal and holds. */
+  /** Retention rules, due studies, disposal and holds. */
   readonly retention: Client<typeof RetentionService>;
   /** Routing rule sets of each receiver: what the rules decide for a file, a dry run and the hits. */
   readonly routes: Client<typeof RouteService>;
-  /** Subjects, sessions and scans of a tenant found by a condition on their values. */
+  /** Patients, studies and series of a tenant found by a condition on their values. */
   readonly search: Client<typeof SearchService>;
   /** The senders of a tenant: the destinations its data may be sent to. */
   readonly senders: Client<typeof SenderService>;
@@ -140,7 +140,7 @@ export interface NopacsClients {
   readonly storages: Client<typeof StorageService>;
   /** Tenants. */
   readonly tenants: Client<typeof TenantService>;
-  /** Copies or moves a subject or a session into another tenant of the installation. */
+  /** Copies or moves a patient or a study into another tenant of the installation. */
   readonly transfers: Client<typeof TransferService>;
   /** Webhooks: where a tenant's events are delivered, and their control. */
   readonly webhooks: Client<typeof WebhookService>;

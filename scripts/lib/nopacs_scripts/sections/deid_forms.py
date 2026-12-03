@@ -84,7 +84,7 @@ def decomposed_name(p):
     def plant(ds):
         ds.SpecificCharacterSet = "ISO_IR 192"
         ds.StudyDescription = "Follow-up of %s, seen twice" % nfd
-        ds.ImageComments = "Patient %s asked to repeat the scan" % nfd
+        ds.ImageComments = "Patient %s asked to repeat the series" % nfd
 
     path = deidkit.rewrite(p.corpus("CT_small.dcm"), os.path.join(d, "nfd.dcm"), generate_uid(), generate_uid(), 1,
                            patient="%s^Renee" % FAMILY, patient_id="PRV-NFD-0001", extra=plant)[0]

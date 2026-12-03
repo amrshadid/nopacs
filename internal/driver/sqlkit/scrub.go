@@ -24,7 +24,7 @@ import (
 const ListScrubFindings = "tenant-scrub-findings"
 
 // findingColumns are a finding's columns as the store reads them.
-const findingColumns = `id, kind, storage, object_key, subject_label, session_label, scan_label, sop_instance_uid, revision,
+const findingColumns = `id, kind, storage, object_key, patient_label, study_label, series_label, sop_instance_uid, revision,
 	expected_size, found_size, expected_sha256, found_sha256, job_id, found_at, last_job, last_seen, cleared_at, clear_job, replica_of`
 
 // The statements of scrubs that read tables which grow, each a range or a
@@ -36,10 +36,10 @@ const (
 		AND cleared_at IS NULL`
 	// findingByIDSQL reads a finding by its id: the key.
 	findingByIDSQL = `SELECT ` + findingColumns + ` FROM scrub_findings WHERE id = ?`
-	// scanFindingsSQL reads a page of the findings that hold of a scan's
-	// files, after a key and kind: a range of scrub_findings_of_scan.
-	scanFindingsSQL = `SELECT ` + findingColumns + ` FROM scrub_findings WHERE storage = ? AND subject_label = ?
-		AND session_label = ? AND scan_label = ? AND cleared_at IS NULL AND kind NOT IN ('missing', 'damaged')
+	// seriesFindingsSQL reads a page of the findings that hold of a series'
+	// files, after a key and kind: a range of scrub_findings_of_series.
+	seriesFindingsSQL = `SELECT ` + findingColumns + ` FROM scrub_findings WHERE storage = ? AND patient_label = ?
+		AND study_label = ? AND series_label = ? AND cleared_at IS NULL AND kind NOT IN ('missing', 'damaged')
 		AND (object_key, kind) > (?, ?) ORDER BY object_key, kind LIMIT ?`
 	// markingFindingSQL reads the first other finding that holds of an
 	// instance and marks it: scrub_findings_marking. A finding of a
@@ -47,17 +47,17 @@ const (
 	markingFindingSQL = `SELECT id FROM scrub_findings WHERE sop_instance_uid = ? AND cleared_at IS NULL
 		AND kind IN ('missing', 'damaged') AND replica_of = '' ORDER BY id LIMIT 1`
 	// lastScrubSQL reads the scrub of a whole storage made last (a scrub of
-	// one scan names its scan): scrub_jobs_by_storage, whose rows are few
+	// one series names its series): scrub_jobs_by_storage, whose rows are few
 	// (one per scrub), each joined to its job by the key.
 	lastScrubSQL = `SELECT s.job_id FROM scrub_jobs AS s JOIN jobs AS j ON j.id = s.job_id WHERE s.storage = ?
-		AND j.scan_label = '' ORDER BY j.created DESC, j.id DESC LIMIT 1`
+		AND j.series_label = '' ORDER BY j.created DESC, j.id DESC LIMIT 1`
 	// openFindingCountsSQL counts the findings that hold by kind: the
 	// partial index scrub_findings_open, which holds those alone.
 	openFindingCountsSQL = `SELECT kind, count(*) FROM scrub_findings WHERE cleared_at IS NULL GROUP BY kind`
 	// scrubJobsInProgressSQL reads the storages of the scrub jobs not
 	// ended, before its condition on ended: few rows of jobs, then
 	// scrub_jobs' key.
-	scrubJobsInProgressSQL = `SELECT s.storage, j.scan_label FROM jobs AS j JOIN scrub_jobs AS s ON s.job_id = j.id
+	scrubJobsInProgressSQL = `SELECT s.storage, j.series_label FROM jobs AS j JOIN scrub_jobs AS s ON s.job_id = j.id
 		WHERE j.kind = 'scrub' AND `
 	// damageSQL reads the marks of instances: instance_damage's key.
 	damageSQL = `SELECT sop_instance_uid, finding_id FROM instance_damage WHERE sop_instance_uid IN (`
@@ -65,14 +65,14 @@ const (
 
 // checkScrubJob refuses a scrub of a storage the tenant does not have, and
 // one while another scrub of the same storage, or of every storage, is
-// queued or running. A scrub of one scan queued or running never refuses a
+// queued or running. A scrub of one series queued or running never refuses a
 // whole scrub: the two run together, each paced by the storage's rate, so
 // the scrub a read asked for cannot hold back the storage's scheduled one.
-// A scrub of one scan is still refused while any scrub of its storage
-// runs, which reads the scan's requests as well. It serializes with the
+// A scrub of one series is still refused while any scrub of its storage
+// runs, which reads the series' requests as well. It serializes with the
 // tenant's changes of configuration, so two scrubs made at once on several
 // writers cannot both pass.
-func (k Sending) checkScrubJob(ctx context.Context, tx SendingTx, storage string, oneScan bool) error {
+func (k Sending) checkScrubJob(ctx context.Context, tx SendingTx, storage string, oneSeries bool) error {
 	if err := tx.LockConfig(ctx); err != nil {
 		return err
 	}
@@ -87,11 +87,11 @@ func (k Sending) checkScrubJob(ctx context.Context, tx SendingTx, storage string
 	}
 	busy := false
 	err := tx.Query(ctx, scrubJobsInProgressSQL+"j.ended = ?", []any{k.D.Bool(false)}, func(r Row) error {
-		var s, scan string
-		if err := r.Scan(&s, &scan); err != nil {
+		var s, series string
+		if err := r.Scan(&s, &series); err != nil {
 			return err
 		}
-		if scan != "" && !oneScan {
+		if series != "" && !oneSeries {
 			return nil
 		}
 		if s == "" || storage == "" || s == storage {
@@ -146,7 +146,7 @@ func scanFinding(row Row) (tenant.ScrubFinding, error) {
 	var kind string
 	var expected, found []byte
 	var foundAt, lastSeen, cleared DBTime
-	err := row.Scan(&f.ID, &kind, &f.Storage, &f.Key, &f.Path.Subject, &f.Path.Session, &f.Path.Scan, &f.SOPInstanceUID,
+	err := row.Scan(&f.ID, &kind, &f.Storage, &f.Key, &f.Path.Patient, &f.Path.Study, &f.Path.Series, &f.SOPInstanceUID,
 		&f.Revision, &f.ExpectedSize, &f.FoundSize, &expected, &found, &f.Job, &foundAt, &f.LastJob, &lastSeen, &cleared,
 		&f.ClearJob, &f.ReplicaOf)
 	f.Kind = tenant.ScrubFindingKind(kind)
@@ -170,18 +170,18 @@ func findingIn(ctx context.Context, tx SendingTx, query string, args ...any) (te
 }
 
 // scrubJobOfUnit returns the scrub job whose unit holds the fence, locked,
-// after checking the fence: a scan's unit, or the job's listing unit. A
+// after checking the fence: a series' unit, or the job's listing unit. A
 // unit of another job, or of none, is a precondition failure.
 func (k Sending) scrubJobOfUnit(ctx context.Context, tx SendingTx, fence tenant.WorkFence) (jobRow, error) {
 	if err := tx.CheckFence(ctx, fence); err != nil {
 		return jobRow{}, err
 	}
-	scan, isScan, err := jobScanOf(ctx, tx, fence.ID, "")
+	series, isSeries, err := jobSeriesOf(ctx, tx, fence.ID, "")
 	if err != nil {
 		return jobRow{}, err
 	}
-	jobID := scan.jobID
-	if !isScan {
+	jobID := series.jobID
+	if !isSeries {
 		if jobID, err = listingJobOf(ctx, tx, fence.ID); err != nil {
 			return jobRow{}, err
 		}
@@ -269,7 +269,7 @@ func (k Sending) recordFindingInTx(ctx context.Context, tx SendingTx, r jobRow, 
 		insert := func(id string) (int64, error) {
 			return tx.Exec(ctx, `INSERT INTO scrub_findings (`+findingColumns+`)
 				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, '', ?) ON CONFLICT (id) DO NOTHING`,
-				id, string(f.Kind), f.Storage, f.Key, f.Path.Subject, f.Path.Session, f.Path.Scan, f.SOPInstanceUID,
+				id, string(f.Kind), f.Storage, f.Key, f.Path.Patient, f.Path.Study, f.Path.Series, f.SOPInstanceUID,
 				f.Revision, nullInt(f.ExpectedSize), nullInt(f.FoundSize), nullSHA(f.ExpectedSHA256), nullSHA(f.FoundSHA256),
 				job, k.D.Time(rec.Now), job, k.D.Time(rec.Now), replicaOf)
 		}
@@ -514,13 +514,13 @@ func ClearDamageInTx(ctx context.Context, tx SendingTx, uid string) (bool, error
 	return n > 0, err
 }
 
-// ScanScrubFindings implements tenant.Scrubbing.
-func (k Sending) ScanScrubFindings(ctx context.Context, storage string, path label.Path, afterKey string,
+// SeriesScrubFindings implements tenant.Scrubbing.
+func (k Sending) SeriesScrubFindings(ctx context.Context, storage string, path label.Path, afterKey string,
 	afterKind tenant.ScrubFindingKind) ([]tenant.ScrubFinding, error) {
 	if err := tenant.ValidateName("storage", storage); err != nil {
 		return nil, err
 	}
-	if err := tenant.ValidateScanPath(path); err != nil {
+	if err := tenant.ValidateSeriesPath(path); err != nil {
 		return nil, err
 	}
 	if afterKey != "" || afterKind != "" {
@@ -532,10 +532,10 @@ func (k Sending) ScanScrubFindings(ctx context.Context, storage string, path lab
 		}
 	}
 	var out []tenant.ScrubFinding
-	err := k.Host.Read(ctx, "the scan's scrub findings cannot be read", func(tx SendingTx) error {
+	err := k.Host.Read(ctx, "the series' scrub findings cannot be read", func(tx SendingTx) error {
 		out = nil
-		args := []any{storage, path.Subject, path.Session, path.Scan, afterKey, string(afterKind), tenant.MaxScanFindings}
-		return tx.Query(ctx, scanFindingsSQL, args,
+		args := []any{storage, path.Patient, path.Study, path.Series, afterKey, string(afterKind), tenant.MaxSeriesFindings}
+		return tx.Query(ctx, seriesFindingsSQL, args,
 			func(r Row) error {
 				f, err := scanFinding(r)
 				out = append(out, f)
@@ -555,8 +555,8 @@ func (k Sending) findingBinding(f tenant.ScrubFindingFilter) string {
 	for i, kind := range f.Kinds {
 		kinds[i] = string(kind)
 	}
-	return k.Host.Binding(strings.Join(kinds, ","), f.Storage, strconv.FormatBool(f.IncludeCleared), f.Path.Subject, f.Path.Session,
-		f.Path.Scan)
+	return k.Host.Binding(strings.Join(kinds, ","), f.Storage, strconv.FormatBool(f.IncludeCleared), f.Path.Patient, f.Path.Study,
+		f.Path.Series)
 }
 
 // FindingsQuery returns the statement and arguments of one page of
@@ -570,8 +570,8 @@ func (d SendingDialect) FindingsQuery(f tenant.ScrubFindingFilter, after []strin
 		where, args = append(where, "storage = ?"), append(args, f.Storage)
 	}
 	if f.Path != (label.Path{}) {
-		where = append(where, "subject_label = ? AND session_label = ? AND scan_label = ?")
-		args = append(args, f.Path.Subject, f.Path.Session, f.Path.Scan)
+		where = append(where, "patient_label = ? AND study_label = ? AND series_label = ?")
+		args = append(args, f.Path.Patient, f.Path.Study, f.Path.Series)
 	}
 	if !f.IncludeCleared {
 		where = append(where, "cleared_at IS NULL")

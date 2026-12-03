@@ -16,11 +16,11 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/data.proto.
  */
 export const file_nopacs_v1_data: GenFile = /*@__PURE__*/
-  fileDesc("ChRub3BhY3MvdjEvZGF0YS5wcm90bxIJbm9wYWNzLnYxItkBChBNYWtlTGlua3NSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIVCg1zdWJqZWN0X2xhYmVsGAIgASgJEhUKDXNlc3Npb25fbGFiZWwYAyABKAkSEgoKc2Nhbl9sYWJlbBgEIAEoCRITCgtpbnN0YW5jZV9pZBgFIAEoCRIrCghsaWZldGltZRgGIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhIRCglwYWdlX3NpemUYByABKAUSEgoKcGFnZV90b2tlbhgIIAEoCRIKCgJpZBgJIAEoCSJlCgxEb3dubG9hZExpbmsSEwoLaW5zdGFuY2VfaWQYASABKAkSEAoDdXJsGAIgASgJQgOAAQESDgoGbGVuZ3RoGAMgASgDEg4KBnNoYTI1NhgEIAEoCRIOCgZkaXJlY3QYBSABKAgihQEKEU1ha2VMaW5rc1Jlc3BvbnNlEiYKBWxpbmtzGAEgAygLMhcubm9wYWNzLnYxLkRvd25sb2FkTGluaxIvCgtleHBpcmVfdGltZRgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFwoPbmV4dF9wYWdlX3Rva2VuGAMgASgJIrgBCgpTY2FuTWFya2VyEhUKDXN1YmplY3RfbGFiZWwYASABKAkSFQoNc2Vzc2lvbl9sYWJlbBgCIAEoCRISCgpzY2FuX2xhYmVsGAMgASgJEhcKD21hbmlmZXN0X3NoYTI1NhgEIAEoCRIWCg5pbnN0YW5jZV9jb3VudBgFIAEoAxIPCgdzY2FuX2lkGAYgASgJEhIKCnNlc3Npb25faWQYByABKAkSEgoKc3ViamVjdF9pZBgIIAEoCSLOAQoMQXJjaGl2ZWRGaWxlEhMKC2luc3RhbmNlX2lkGAEgASgJEhgKEHNvcF9pbnN0YW5jZV91aWQYAiABKAkSFQoNc3ViamVjdF9sYWJlbBgDIAEoCRIVCg1zZXNzaW9uX2xhYmVsGAQgASgJEhIKCnNjYW5fbGFiZWwYBSABKAkSCwoDa2V5GAYgASgJEg4KBm9mZnNldBgHIAEoAxIOCgZsZW5ndGgYCCABKAMSDgoGc2hhMjU2GAkgASgJEhAKCHJldmlzaW9uGAogASgFIikKCUZpbGVDaHVuaxIOCgZvZmZzZXQYASABKAMSDAoEZGF0YRgCIAEoDCJOCgxSZWFkUG9zaXRpb24SFQoNc2Vzc2lvbl9sYWJlbBgBIAEoCRISCgpzY2FuX2xhYmVsGAIgASgJEhMKC2luc3RhbmNlX2lkGAMgASgJIsoBChBSZWFkRmlsZXNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIVCg1zdWJqZWN0X2xhYmVsGAIgASgJEhUKDXNlc3Npb25fbGFiZWwYAyABKAkSEgoKc2Nhbl9sYWJlbBgEIAEoCRITCgtpbnN0YW5jZV9pZBgFIAEoCRIsCgtzdGFydF9hZnRlchgGIAEoCzIXLm5vcGFjcy52MS5SZWFkUG9zaXRpb24SFQoNYW5ub3VuY2Vfb25seRgHIAEoCBIKCgJpZBgIIAEoCSKSAQoRUmVhZEZpbGVzUmVzcG9uc2USJwoEZmlsZRgBIAEoCzIXLm5vcGFjcy52MS5BcmNoaXZlZEZpbGVIABIlCgVjaHVuaxgCIAEoCzIULm5vcGFjcy52MS5GaWxlQ2h1bmtIABIlCgRzY2FuGAMgASgLMhUubm9wYWNzLnYxLlNjYW5NYXJrZXJIAEIGCgRwYXJ0MqYBCgtEYXRhU2VydmljZRJNCglSZWFkRmlsZXMSGy5ub3BhY3MudjEuUmVhZEZpbGVzUmVxdWVzdBocLm5vcGFjcy52MS5SZWFkRmlsZXNSZXNwb25zZSIDkAIBMAESSAoJTWFrZUxpbmtzEhsubm9wYWNzLnYxLk1ha2VMaW5rc1JlcXVlc3QaHC5ub3BhY3MudjEuTWFrZUxpbmtzUmVzcG9uc2UiAGIGcHJvdG8z", [file_google_protobuf_duration, file_google_protobuf_timestamp]);
+  fileDesc("ChRub3BhY3MvdjEvZGF0YS5wcm90bxIJbm9wYWNzLnYxItkBChBNYWtlTGlua3NSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIVCg1wYXRpZW50X2xhYmVsGAIgASgJEhMKC3N0dWR5X2xhYmVsGAMgASgJEhQKDHNlcmllc19sYWJlbBgEIAEoCRITCgtpbnN0YW5jZV9pZBgFIAEoCRIrCghsaWZldGltZRgGIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhIRCglwYWdlX3NpemUYByABKAUSEgoKcGFnZV90b2tlbhgIIAEoCRIKCgJpZBgJIAEoCSJlCgxEb3dubG9hZExpbmsSEwoLaW5zdGFuY2VfaWQYASABKAkSEAoDdXJsGAIgASgJQgOAAQESDgoGbGVuZ3RoGAMgASgDEg4KBnNoYTI1NhgEIAEoCRIOCgZkaXJlY3QYBSABKAgihQEKEU1ha2VMaW5rc1Jlc3BvbnNlEiYKBWxpbmtzGAEgAygLMhcubm9wYWNzLnYxLkRvd25sb2FkTGluaxIvCgtleHBpcmVfdGltZRgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFwoPbmV4dF9wYWdlX3Rva2VuGAMgASgJIroBCgxTZXJpZXNNYXJrZXISFQoNcGF0aWVudF9sYWJlbBgBIAEoCRITCgtzdHVkeV9sYWJlbBgCIAEoCRIUCgxzZXJpZXNfbGFiZWwYAyABKAkSFwoPbWFuaWZlc3Rfc2hhMjU2GAQgASgJEhYKDmluc3RhbmNlX2NvdW50GAUgASgDEhEKCXNlcmllc19pZBgGIAEoCRIQCghzdHVkeV9pZBgHIAEoCRISCgpwYXRpZW50X2lkGAggASgJIs4BCgxBcmNoaXZlZEZpbGUSEwoLaW5zdGFuY2VfaWQYASABKAkSGAoQc29wX2luc3RhbmNlX3VpZBgCIAEoCRIVCg1wYXRpZW50X2xhYmVsGAMgASgJEhMKC3N0dWR5X2xhYmVsGAQgASgJEhQKDHNlcmllc19sYWJlbBgFIAEoCRILCgNrZXkYBiABKAkSDgoGb2Zmc2V0GAcgASgDEg4KBmxlbmd0aBgIIAEoAxIOCgZzaGEyNTYYCSABKAkSEAoIcmV2aXNpb24YCiABKAUiKQoJRmlsZUNodW5rEg4KBm9mZnNldBgBIAEoAxIMCgRkYXRhGAIgASgMIk4KDFJlYWRQb3NpdGlvbhITCgtzdHVkeV9sYWJlbBgBIAEoCRIUCgxzZXJpZXNfbGFiZWwYAiABKAkSEwoLaW5zdGFuY2VfaWQYAyABKAkiygEKEFJlYWRGaWxlc1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEhUKDXBhdGllbnRfbGFiZWwYAiABKAkSEwoLc3R1ZHlfbGFiZWwYAyABKAkSFAoMc2VyaWVzX2xhYmVsGAQgASgJEhMKC2luc3RhbmNlX2lkGAUgASgJEiwKC3N0YXJ0X2FmdGVyGAYgASgLMhcubm9wYWNzLnYxLlJlYWRQb3NpdGlvbhIVCg1hbm5vdW5jZV9vbmx5GAcgASgIEgoKAmlkGAggASgJIpYBChFSZWFkRmlsZXNSZXNwb25zZRInCgRmaWxlGAEgASgLMhcubm9wYWNzLnYxLkFyY2hpdmVkRmlsZUgAEiUKBWNodW5rGAIgASgLMhQubm9wYWNzLnYxLkZpbGVDaHVua0gAEikKBnNlcmllcxgDIAEoCzIXLm5vcGFjcy52MS5TZXJpZXNNYXJrZXJIAEIGCgRwYXJ0MqYBCgtEYXRhU2VydmljZRJNCglSZWFkRmlsZXMSGy5ub3BhY3MudjEuUmVhZEZpbGVzUmVxdWVzdBocLm5vcGFjcy52MS5SZWFkRmlsZXNSZXNwb25zZSIDkAIBMAESSAoJTWFrZUxpbmtzEhsubm9wYWNzLnYxLk1ha2VMaW5rc1JlcXVlc3QaHC5ub3BhY3MudjEuTWFrZUxpbmtzUmVzcG9uc2UiAGIGcHJvdG8z", [file_google_protobuf_duration, file_google_protobuf_timestamp]);
 
 /**
- * MakeLinksRequest names what to make links for: one instance of a scan, or
- * every instance of the scan, a page at a time.
+ * MakeLinksRequest names what to make links for: one instance of a series, or
+ * every instance of the series, a page at a time.
  *
  * @generated from message nopacs.v1.MakeLinksRequest
  */
@@ -33,29 +33,29 @@ export type MakeLinksRequest = Message<"nopacs.v1.MakeLinksRequest"> & {
   tenant: string;
 
   /**
-   * The subject's label. Required.
+   * The patient's label. Required.
    *
-   * @generated from field: string subject_label = 2;
+   * @generated from field: string patient_label = 2;
    */
-  subjectLabel: string;
+  patientLabel: string;
 
   /**
-   * The session's label. Required.
+   * The study's label. Required.
    *
-   * @generated from field: string session_label = 3;
+   * @generated from field: string study_label = 3;
    */
-  sessionLabel: string;
+  studyLabel: string;
 
   /**
-   * The scan's label. Required.
+   * The series' label. Required.
    *
-   * @generated from field: string scan_label = 4;
+   * @generated from field: string series_label = 4;
    */
-  scanLabel: string;
+  seriesLabel: string;
 
   /**
-   * The id of one instance of the scan. Empty for every instance of the
-   * scan, in order of instance id.
+   * The id of one instance of the series. Empty for every instance of the
+   * series, in order of instance id.
    *
    * @generated from field: string instance_id = 5;
    */
@@ -71,7 +71,7 @@ export type MakeLinksRequest = Message<"nopacs.v1.MakeLinksRequest"> & {
   lifetime?: Duration | undefined;
 
   /**
-   * The most links in one answer, for a scan, 1 to 1000; 0 for 100.
+   * The most links in one answer, for a series, 1 to 1000; 0 for 100.
    *
    * @generated from field: int32 page_size = 7;
    */
@@ -86,9 +86,9 @@ export type MakeLinksRequest = Message<"nopacs.v1.MakeLinksRequest"> & {
   pageToken: string;
 
   /**
-   * The stable id of the subject, session or scan the links are of, instead of its labels: one or the other,
+   * The stable id of the patient, study or series the links are of, instead of its labels: one or the other,
    * never both.
-   * With instance_id it is a scan's id.
+   * With instance_id it is a series' id.
    *
    * @generated from field: string id = 9;
    */
@@ -194,43 +194,43 @@ export const MakeLinksResponseSchema: GenMessage<MakeLinksResponse> = /*@__PURE_
   messageDesc(file_nopacs_v1_data, 2);
 
 /**
- * ScanMarker opens the instances of one scan in a stream of ReadFiles.
+ * SeriesMarker opens the instances of one series in a stream of ReadFiles.
  *
- * @generated from message nopacs.v1.ScanMarker
+ * @generated from message nopacs.v1.SeriesMarker
  */
-export type ScanMarker = Message<"nopacs.v1.ScanMarker"> & {
+export type SeriesMarker = Message<"nopacs.v1.SeriesMarker"> & {
   /**
-   * The label of its subject.
+   * The label of its patient.
    *
-   * @generated from field: string subject_label = 1;
+   * @generated from field: string patient_label = 1;
    */
-  subjectLabel: string;
+  patientLabel: string;
 
   /**
-   * The label of its session.
+   * The label of its study.
    *
-   * @generated from field: string session_label = 2;
+   * @generated from field: string study_label = 2;
    */
-  sessionLabel: string;
+  studyLabel: string;
 
   /**
-   * The scan's label.
+   * The series' label.
    *
-   * @generated from field: string scan_label = 3;
+   * @generated from field: string series_label = 3;
    */
-  scanLabel: string;
+  seriesLabel: string;
 
   /**
-   * The SHA-256 of the manifest the stream reads the scan's instances
+   * The SHA-256 of the manifest the stream reads the series' instances
    * from, in lowercase hexadecimal, 64 characters, as
-   * Scan.manifest_sha256.
+   * Series.manifest_sha256.
    *
    * @generated from field: string manifest_sha256 = 4;
    */
   manifestSha256: string;
 
   /**
-   * How many instances that manifest lists: the scan's whole count,
+   * How many instances that manifest lists: the series' whole count,
    * whatever start_after or an instance asked for leaves out of the
    * stream.
    *
@@ -239,38 +239,39 @@ export type ScanMarker = Message<"nopacs.v1.ScanMarker"> & {
   instanceCount: bigint;
 
   /**
-   * The scan's stable id, kept by every relabel and move; the files that
-   * follow the marker are this scan's.
+   * The archive's stable id of the series ("ser_..."), not a DICOM value,
+   * kept by every relabel and move; the files that
+   * follow the marker are this series'.
    *
-   * @generated from field: string scan_id = 6;
+   * @generated from field: string series_id = 6;
    */
-  scanId: string;
+  seriesId: string;
 
   /**
-   * The stable id of the scan's session.
+   * The archive's stable id of the series' study ("stu_...").
    *
-   * @generated from field: string session_id = 7;
+   * @generated from field: string study_id = 7;
    */
-  sessionId: string;
+  studyId: string;
 
   /**
-   * The stable id of the scan's subject.
+   * The archive's stable id of the series' patient ("pat_...").
    *
-   * @generated from field: string subject_id = 8;
+   * @generated from field: string patient_id = 8;
    */
-  subjectId: string;
+  patientId: string;
 };
 
 /**
- * Describes the message nopacs.v1.ScanMarker.
- * Use `create(ScanMarkerSchema)` to create a new message.
+ * Describes the message nopacs.v1.SeriesMarker.
+ * Use `create(SeriesMarkerSchema)` to create a new message.
  */
-export const ScanMarkerSchema: GenMessage<ScanMarker> = /*@__PURE__*/
+export const SeriesMarkerSchema: GenMessage<SeriesMarker> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_data, 3);
 
 /**
  * ArchivedFile is the announcement of one archived instance, from its
- * scan's manifest.
+ * series' manifest.
  *
  * @generated from message nopacs.v1.ArchivedFile
  */
@@ -294,25 +295,25 @@ export type ArchivedFile = Message<"nopacs.v1.ArchivedFile"> & {
   sopInstanceUid: string;
 
   /**
-   * The label of its subject.
+   * The label of its patient.
    *
-   * @generated from field: string subject_label = 3;
+   * @generated from field: string patient_label = 3;
    */
-  subjectLabel: string;
+  patientLabel: string;
 
   /**
-   * The label of its session.
+   * The label of its study.
    *
-   * @generated from field: string session_label = 4;
+   * @generated from field: string study_label = 4;
    */
-  sessionLabel: string;
+  studyLabel: string;
 
   /**
-   * The label of its scan.
+   * The label of its series.
    *
-   * @generated from field: string scan_label = 5;
+   * @generated from field: string series_label = 5;
    */
-  scanLabel: string;
+  seriesLabel: string;
 
   /**
    * The storage key of the object that holds it: opaque, at most 1024
@@ -400,26 +401,26 @@ export const FileChunkSchema: GenMessage<FileChunk> = /*@__PURE__*/
 
 /**
  * ReadPosition is a place in the order of ReadFiles: the instance id of an
- * instance and the labels of its session and scan.
+ * instance and the labels of its study and series.
  *
  * @generated from message nopacs.v1.ReadPosition
  */
 export type ReadPosition = Message<"nopacs.v1.ReadPosition"> & {
   /**
-   * The label of the instance's session. Required when the request names
-   * a subject alone; otherwise empty or the session named.
+   * The label of the instance's study. Required when the request names
+   * a patient alone; otherwise empty or the study named.
    *
-   * @generated from field: string session_label = 1;
+   * @generated from field: string study_label = 1;
    */
-  sessionLabel: string;
+  studyLabel: string;
 
   /**
-   * The label of the instance's scan. Required when the request names no
-   * scan; otherwise empty or the scan named.
+   * The label of the instance's series. Required when the request names no
+   * series; otherwise empty or the series named.
    *
-   * @generated from field: string scan_label = 2;
+   * @generated from field: string series_label = 2;
    */
-  scanLabel: string;
+  seriesLabel: string;
 
   /**
    * The instance's id. Required.
@@ -437,8 +438,8 @@ export const ReadPositionSchema: GenMessage<ReadPosition> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_data, 6);
 
 /**
- * ReadFilesRequest names what to stream: a subject, or a session of it, or
- * a scan of that, or one instance of the scan. The deepest level given is
+ * ReadFilesRequest names what to stream: a patient, or a study of it, or
+ * a series of that, or one instance of the series. The deepest level given is
  * what is streamed, and each level needs every level above it.
  *
  * @generated from message nopacs.v1.ReadFilesRequest
@@ -452,30 +453,30 @@ export type ReadFilesRequest = Message<"nopacs.v1.ReadFilesRequest"> & {
   tenant: string;
 
   /**
-   * The subject's label. Required.
+   * The patient's label. Required.
    *
-   * @generated from field: string subject_label = 2;
+   * @generated from field: string patient_label = 2;
    */
-  subjectLabel: string;
+  patientLabel: string;
 
   /**
-   * The session's label. Empty for every session of the subject.
+   * The study's label. Empty for every study of the patient.
    *
-   * @generated from field: string session_label = 3;
+   * @generated from field: string study_label = 3;
    */
-  sessionLabel: string;
+  studyLabel: string;
 
   /**
-   * The scan's label. Empty for every scan of the session; needs
-   * session_label.
+   * The series' label. Empty for every series of the study; needs
+   * study_label.
    *
-   * @generated from field: string scan_label = 4;
+   * @generated from field: string series_label = 4;
    */
-  scanLabel: string;
+  seriesLabel: string;
 
   /**
-   * The id of one instance of the scan. Empty for every instance of the
-   * scan; needs scan_label.
+   * The id of one instance of the series. Empty for every instance of the
+   * series; needs series_label.
    *
    * @generated from field: string instance_id = 5;
    */
@@ -501,9 +502,9 @@ export type ReadFilesRequest = Message<"nopacs.v1.ReadFilesRequest"> & {
   announceOnly: boolean;
 
   /**
-   * The stable id of the subject, session or scan read, instead of its labels: one or the other,
+   * The stable id of the patient, study or series read, instead of its labels: one or the other,
    * never both.
-   * With instance_id it is a scan's id.
+   * With instance_id it is a series' id.
    *
    * @generated from field: string id = 8;
    */
@@ -518,7 +519,7 @@ export const ReadFilesRequestSchema: GenMessage<ReadFilesRequest> = /*@__PURE__*
   messageDesc(file_nopacs_v1_data, 7);
 
 /**
- * ReadFilesResponse is one message of the stream: a scan's marker, an
+ * ReadFilesResponse is one message of the stream: a series' marker, an
  * instance's announcement, or a part of its bytes.
  *
  * @generated from message nopacs.v1.ReadFilesResponse
@@ -547,12 +548,12 @@ export type ReadFilesResponse = Message<"nopacs.v1.ReadFilesResponse"> & {
     case: "chunk";
   } | {
     /**
-     * The next scan, before its instances.
+     * The next series, before its instances.
      *
-     * @generated from field: nopacs.v1.ScanMarker scan = 3;
+     * @generated from field: nopacs.v1.SeriesMarker series = 3;
      */
-    value: ScanMarker;
-    case: "scan";
+    value: SeriesMarker;
+    case: "series";
   } | { case: undefined; value?: undefined };
 };
 
@@ -565,7 +566,7 @@ export const ReadFilesResponseSchema: GenMessage<ReadFilesResponse> = /*@__PURE_
 
 /**
  * DataService answers the archived instances of a tenant: the DICOM files
- * of an instance, a scan, a session or a subject, each as it was archived,
+ * of an instance, a series, a study or a patient, each as it was archived,
  * byte for byte.
  *
  * What a reader reads. Until a later version de-identifies files at
@@ -573,13 +574,13 @@ export const ReadFilesResponseSchema: GenMessage<ReadFilesResponse> = /*@__PURE_
  * tenant downloads it as it was received, identifying data included.
  *
  * Instances, keys and places. An instance is named by the labels of its
- * scan and its instance id, unique in the tenant. Its bytes are a place in
+ * series and its instance id, unique in the tenant. Its bytes are a place in
  * a stored object: the length bytes from offset in the object at its
- * storage key, and its SHA-256 is that of those bytes, as its scan's
+ * storage key, and its SHA-256 is that of those bytes, as its series'
  * manifest records them (the manifest is the list, kept on the storage
- * beside the scan's files, of every file of the scan with its key, place,
+ * beside the series' files, of every file of the series with its key, place,
  * size and SHA-256). In this version every instance is its own object,
- * "data/<subject>/<session>/<scan>/<SOP Instance UID>.dcm", so offset is 0
+ * "data/<patient>/<study>/<series>/<SOP Instance UID>.dcm", so offset is 0
  * and length is the object's size; a later version may place several
  * instances in one object, and an instance keeps its own place, length,
  * SHA-256 and download path. A key is opaque to a client, which compares
@@ -598,7 +599,7 @@ export const ReadFilesResponseSchema: GenMessage<ReadFilesResponse> = /*@__PURE_
  * resumed where it stopped, or a value a BulkDataURI names
  * (MetadataService), with any HTTP client:
  *
- *   GET /tenants/<tenant>/instances/<subject>/<session>/<scan>/<instance id>
+ *   GET /tenants/<tenant>/instances/<patient>/<study>/<series>/<instance id>
  *   Authorization: Bearer nopacs_<id>_<secret>
  *
  * on the API's port, with the same key, grants and audit as every method.
@@ -618,7 +619,7 @@ export const ReadFilesResponseSchema: GenMessage<ReadFilesResponse> = /*@__PURE_
  *     answered 404, never redirected (301), so no form of a path reaches
  *     what another form names. Each label must pass the label rule and the
  *     id its own; the instance is looked up by its id, the catalog's
- *     primary key, and its subject, session and scan labels are compared
+ *     primary key, and its patient, study and series labels are compared
  *     byte for byte with the path's, or the answer is 404. Only an
  *     instance the tenant holds, archived and confirmed by its reception,
  *     is found: one a reception has claimed and not yet archived is
@@ -685,11 +686,11 @@ export const ReadFilesResponseSchema: GenMessage<ReadFilesResponse> = /*@__PURE_
  *     answered. No deadline is applied; a
  *     download whose client reads nothing for 5 minutes is ended by
  *     closing its connection. A client that fetches the BulkDataURIs of a
- *     scan in parallel keeps a small pool of downloads, a few at once:
+ *     series in parallel keeps a small pool of downloads, a few at once:
  *     they share the caller's 16 with its streams and its DICOMweb
  *     requests, and the seventeenth is refused rather than queued.
- *   - Logs. The audit entry of a download has the scan's path,
- *     "<subject>/<session>/<scan>", as its object (a label that is not
+ *   - Logs. The audit entry of a download has the series' path,
+ *     "<patient>/<study>/<series>", as its object (a label that is not
  *     valid is written "invalid" in it), and in details whether a range
  *     and a window were asked for and how many bytes were sent; never the
  *     instance id or a key, since in this version each holds a SOP
@@ -708,13 +709,13 @@ export const ReadFilesResponseSchema: GenMessage<ReadFilesResponse> = /*@__PURE_
  */
 export const DataService: GenService<{
   /**
-   * ReadFiles streams the instances of one instance, one scan, one session
-   * or one subject, in the order of the tuple (session label, scan label,
+   * ReadFiles streams the instances of one instance, one series, one study
+   * or one patient, in the order of the tuple (study label, series label,
    * instance id), each label folded (ASCII letters in lower case) and each
    * part compared in byte order; the levels a request names are the same
-   * for every instance, so a scan's instances come by instance id. The
-   * instances of each scan are preceded by a marker of the scan (a
-   * ReadFilesResponse with scan set), and each instance by its
+   * for every instance, so a series' instances come by instance id. The
+   * instances of each series are preceded by a marker of the series (a
+   * ReadFilesResponse with series set), and each instance by its
    * announcement (with file set), then its bytes in order (each with chunk
    * set). An instance's chunks hold its bytes from the first to the last,
    * their offsets following on with no gap, and the last ends at its
@@ -723,13 +724,13 @@ export const DataService: GenService<{
    * the server may send larger ones later without a change of the
    * contract, always under the 4 MB a stock gRPC client accepts.
    *
-   * The instances of a scan are those its manifest lists when the stream
-   * reaches the scan, every one of them held by the tenant (an instance a
+   * The instances of a series are those its manifest lists when the stream
+   * reaches the series, every one of them held by the tenant (an instance a
    * reception has claimed and not yet archived is in no manifest; named
-   * by instance_id, it is not found, as one that does not exist), and the scan's marker carries that manifest's
+   * by instance_id, it is not found, as one that does not exist), and the series' marker carries that manifest's
    * SHA-256: a client that compares it with the one it held, or with
-   * Scan.manifest_sha256 of a listing, sees when a scan changed behind its
-   * position, and reads that scan again. A stream that ends before the
+   * Series.manifest_sha256 of a listing, sees when a series changed behind its
+   * position, and reads that series again. A stream that ends before the
    * last instance (the client went away, the server stopped, a storage
    * stopped answering) is resumed by a new call with start_after set to the
    * position of the last instance the client received whole and checked:
@@ -744,8 +745,8 @@ export const DataService: GenService<{
    *
    * Role: reader on the tenant.
    * Audit: one entry in the tenant's log when the stream opens, with the
-   * path asked for ("<subject>", "<subject>/<session>" or
-   * "<subject>/<session>/<scan>", a label that is not valid written
+   * path asked for ("<patient>", "<patient>/<study>" or
+   * "<patient>/<study>/<series>", a label that is not valid written
    * "invalid") as its object, and in details whether an instance and
    * start_after were given, and announce_only (an instance id is recorded
    * only as present, since in this version it holds an identifier as
@@ -755,7 +756,7 @@ export const DataService: GenService<{
    * does not exist, for a caller who may not list every tenant), invalid
    * (also a level named without the levels above it, a start_after that
    * does not name a position inside what is asked for), not found (the
-   * tenant has no such subject, session or scan, or the scan no instance
+   * tenant has no such patient, study or series, or the series no instance
    * with that id; a tenant that does not exist, for a caller who may list
    * every tenant), unavailable (the tenant's database or a storage does
    * not answer, when the stream opens or while it is open, or the tenant
@@ -764,13 +765,13 @@ export const DataService: GenService<{
    * SHA-256 of its manifest, or a scrub found it missing or damaged and
    * marked it (ScrubJob), when the instance is announced and the stream
    * ends before any of its bytes, so a call with start_after at that
-   * instance goes on past it; the message names its scan, and the bytes of
+   * instance goes on past it; the message names its series, and the bytes of
    * that instance already sent are not to be kept), resource exhausted
    * (the caller, a key or the local operator, already holds 16 open
    * reads, shared by the streams of this method, downloads and the
    * DICOMweb requests that read the archive, or the server holds 256).
    * Limits: no deadline is applied to the stream when the client sends
-   * none, since a subject's instances may take hours; the 30-second
+   * none, since a patient's instances may take hours; the 30-second
    * default of other calls does not hold here. A stream whose client reads
    * nothing for 5 minutes is ended as deadline exceeded, so a client that
    * stalls does not hold a storage's connection for ever.
@@ -784,16 +785,16 @@ export const DataService: GenService<{
   },
   /**
    * MakeLinks makes download links: for one instance, or for each instance
-   * of a scan, a URL that any HTTP client fetches without a key (a
+   * of a series, a URL that any HTTP client fetches without a key (a
    * browser, a tool, a pipeline's node) for a short time. A link is the
    * plain HTTP download above with a signed token in its query,
    *
-   * 	GET /tenants/<tenant>/instances/<subject>/<session>/<scan>/<instance id>?link=<token>
+   * 	GET /tenants/<tenant>/instances/<patient>/<study>/<series>/<instance id>?link=<token>
    *
    * fetched on the API's port with no Authorization header (a request that
    * carries both a link and a key is refused as a malformed key). The token
    * is signed with a key derived from the installation key file, names the
-   * key that made it, the tenant, the scan, the instance, the SHA-256 of the
+   * key that made it, the tenant, the series, the instance, the SHA-256 of the
    * instance's bytes and the moment it ends, and holds nothing secret beyond
    * what the path and the answer already say; it is kept nowhere, so a link
    * cannot be withdrawn on its own. The parameter is read only when its key
@@ -807,7 +808,7 @@ export const DataService: GenService<{
    * 403 for the grant), and a download in progress is ended as a
    * download's is. The link lets its holder fetch the one instance it
    * names, as a reader, and nothing else: its token on another instance,
-   * scan or tenant is refused (403), and on any other route it is not read,
+   * series or tenant is refused (403), and on any other route it is not read,
    * so such a request carries no key (401). Past its end it is refused
    * (401). A masked key's link to an instance archived as received is
    * refused, as the masked key's own download is. An instance deleted, or
@@ -843,20 +844,20 @@ export const DataService: GenService<{
    *
    * The URLs in the answer are relative to the API's address: the path
    * and query only, to be joined to the address the client called; the
-   * clients do so. Each instance's link ends at expire_time; a scan's
+   * clients do so. Each instance's link ends at expire_time; a series'
    * instances are answered a page at a time, each page made when it is
    * asked for.
    *
    * Role: reader on the tenant.
-   * Audit: one entry in the tenant's log, with the scan's path
-   * ("<subject>/<session>/<scan>") as its object, and in details whether
+   * Audit: one entry in the tenant's log, with the series' path
+   * ("<patient>/<study>/<series>") as its object, and in details whether
    * an instance was named, how many links were made, and their lifetime
    * in seconds; never a token.
    * Errors: unauthenticated, permission denied (no grant; a masked key and
-   * an instance, or a scan, archived as received), invalid (a label or an
+   * an instance, or a series, archived as received), invalid (a label or an
    * id that is not one; a lifetime below 1 second or over the setting
    * download.link-lifetime, at most 15 minutes; a page_token not from this
-   * request), not found (the tenant has no such scan, or the scan no such
+   * request), not found (the tenant has no such series, or the series no such
    * instance), failed precondition (the local socket's operator, which
    * holds no key to revoke: it makes links with a key), unavailable.
    *

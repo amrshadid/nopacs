@@ -24,7 +24,7 @@ the peer (a PACS, an Orthanc, another archive), and how to reach it. A dimse
 sender opens associations with a DICOM peer and sends each instance by C-STORE;
 a stow sender stores instances into a DICOMweb service by STOW-RS. Both send the
 archived bytes as they are stored. A sender sends nothing by itself: a job asks
-for a subject, a session or a scan to be sent (nopacs job create), or a receiver
+for a patient, a study or a series to be sent (nopacs job create), or a receiver
 that lists the sender in its forward-to sends what each reception archives.
 Where a sender may send is the installation's to decide (the settings
 sender.destinations, sender.allow-plain-http), since a sender moves patient data

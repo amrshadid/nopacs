@@ -42,7 +42,7 @@ func TestParallelCallsEachIndexWithinTheBound(t *testing.T) {
 }
 
 // TestParallelStopsAtTheFirstError guards that a failed put or read-back
-// ends its scan's work: the first error is returned, the calls still
+// ends its series' work: the first error is returned, the calls still
 // running see their context end, and no call starts after it.
 func TestParallelStopsAtTheFirstError(t *testing.T) {
 	boom := errors.New("the storage refused")

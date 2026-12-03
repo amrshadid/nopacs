@@ -11,13 +11,13 @@ import (
 
 // JobDeidCoverage is the kind of a coverage job: the report of the elements
 // archived files held that no rule of their profile named is built again,
-// from what each scan's metadata file records of each instance
+// from what each series' metadata file records of each instance
 // (DeidCoverages).
 const JobDeidCoverage JobKind = "deid_coverage"
 
 // The bounds of a coverage report.
 const (
-	// MaxDeidCoveragePage is the most scans one DeidCoverageScans call
+	// MaxDeidCoveragePage is the most series one DeidCoverageSeries call
 	// answers and one ApplyDeidCoverage call writes.
 	MaxDeidCoveragePage = 500
 	// MaxCoverageElements is the most distinct elements a report holds, and a
@@ -37,10 +37,10 @@ const (
 // report is the elements, by tag (or private creator and element), VR and
 // counts, that files held as received and no rule named; it holds no value,
 // and a private creator only where it is printable ASCII a vendor wrote and
-// held no value the profile removed. The job reads each scan's metadata file
+// held no value the profile removed. The job reads each series' metadata file
 // (outside the database, in the runner), and ApplyDeidCoverage adds the
-// counts of a page of scans and moves the job's place past it in one
-// transaction, so a restart goes on after the last page written and no scan
+// counts of a page of series and moves the job's place past it in one
+// transaction, so a restart goes on after the last page written and no series
 // is counted twice. The report is the elements of the latest job that ended
 // done or partial; the end of a job drops the elements of the ones before.
 type DeidCoverages interface {
@@ -50,24 +50,24 @@ type DeidCoverages interface {
 	// while a rebuild runs.
 	QueueDeidCoverage(ctx context.Context, q DeidCoverageQueue, audit master.AuditEntry, guard Guard) (Job, error)
 	// DeidCoverageJob answers the coverage job of that id: the job, the last
-	// scan it counted and its counts; NotFound for none.
+	// series it counted and its counts; NotFound for none.
 	DeidCoverageJob(ctx context.Context, id string) (DeidCoverageJob, error)
 	// DeidCoverageInProgress answers the coverage job that has not ended, and
 	// whether there is one.
 	DeidCoverageInProgress(ctx context.Context) (Job, bool, error)
-	// DeidCoverageScans returns at most limit (1 to MaxDeidCoveragePage) scans
+	// DeidCoverageSeries returns at most limit (1 to MaxDeidCoveragePage) series
 	// with an id after the one given, in order of id.
-	DeidCoverageScans(ctx context.Context, after int64, limit int) ([]DeidCoverageScan, error)
-	// ApplyDeidCoverage adds the elements of a page of scans to the job's and
-	// moves its place past the page, in one transaction, counting each scan
+	DeidCoverageSeries(ctx context.Context, after int64, limit int) ([]DeidCoverageSeries, error)
+	// ApplyDeidCoverage adds the elements of a page of series to the job's and
+	// moves its place past the page, in one transaction, counting each series
 	// read or skipped; a job queued becomes running, with its event. The page
 	// must begin where the job stands (A.After is the job's place), or it is
 	// refused as a precondition failure and nothing is written, so a second
 	// runner or a restart never counts a page twice. A job ended refuses it.
 	ApplyDeidCoverage(ctx context.Context, a DeidCoverageApply) (DeidCoverageJob, error)
-	// EndDeidCoverage ends the job once no scan lies past its place: the
+	// EndDeidCoverage ends the job once no series lies past its place: the
 	// elements of the jobs before are dropped, so its are the report, and the
-	// job ends done, or partial when any scan was skipped; one ended already
+	// job ends done, or partial when any series was skipped; one ended already
 	// is answered as it is.
 	EndDeidCoverage(ctx context.Context, id string, now time.Time) (Job, error)
 	// StopDeidCoverage ends the job failed with reason (1 to
@@ -111,10 +111,10 @@ func (q DeidCoverageQueue) Validate() error {
 type DeidCoverageJob struct {
 	// Job is the job.
 	Job Job
-	// After is the id of the last scan the job counted: the next page begins
+	// After is the id of the last series the job counted: the next page begins
 	// after it. Zero before the first.
 	After int64
-	// Skipped counts the scans whose metadata could not be read.
+	// Skipped counts the series whose metadata could not be read.
 	Skipped int64
 	// Instances counts the instances' lines read, Recorded those that recorded
 	// their unnamed elements, Capped those that recorded only the first of
@@ -128,9 +128,9 @@ type DeidCoverageJob struct {
 	Elements int64
 }
 
-// DeidCoverageScan is a scan the job reads.
-type DeidCoverageScan struct {
-	// ID is the scan's id in the catalog.
+// DeidCoverageSeries is a series the job reads.
+type DeidCoverageSeries struct {
+	// ID is the series' id in the catalog.
 	ID int64
 	// Path is its labels; Storage the storage its files are on.
 	Path    label.Path
@@ -186,14 +186,14 @@ type CoverageElement struct {
 	Instances, Occurrences int64
 }
 
-// DeidCoverageScanRow is what the runner read of one scan of a page.
-type DeidCoverageScanRow struct {
-	// ID is the scan's id.
+// DeidCoverageSeriesRow is what the runner read of one series of a page.
+type DeidCoverageSeriesRow struct {
+	// ID is the series' id.
 	ID int64
-	// Skipped says the scan's metadata could not be read (it is missing or not
+	// Skipped says the series' metadata could not be read (it is missing or not
 	// in its form); the other fields are then zero.
 	Skipped bool
-	// Instances, Recorded, Capped and NotListed are the scan's counts, as
+	// Instances, Recorded, Capped and NotListed are the series' counts, as
 	// DeidCoverageJob names them.
 	Instances, Recorded, Capped, NotListed int64
 }
@@ -204,11 +204,11 @@ type DeidCoverageApply struct {
 	JobID string
 	// After is the place the page begins at: the job's After.
 	After int64
-	// Scans are the scans of the page in order of id, each past After, the
+	// Series are the series of the page in order of id, each past After, the
 	// last being the place the job reaches.
-	Scans []DeidCoverageScanRow
+	Series []DeidCoverageSeriesRow
 	// Elements are the page's elements, each once, with the counts of every
-	// scan of the page together. At most MaxCoverageElements.
+	// series of the page together. At most MaxCoverageElements.
 	Elements []CoverageElement
 	// Now is when.
 	Now time.Time
@@ -219,18 +219,18 @@ func (a DeidCoverageApply) Validate() error {
 	if err := master.ValidateID("job id", a.JobID); err != nil {
 		return err
 	}
-	if len(a.Scans) == 0 || len(a.Scans) > MaxDeidCoveragePage {
-		return invalid("a page of a coverage job holds 1 to " + strconv.Itoa(MaxDeidCoveragePage) + " scans")
+	if len(a.Series) == 0 || len(a.Series) > MaxDeidCoveragePage {
+		return invalid("a page of a coverage job holds 1 to " + strconv.Itoa(MaxDeidCoveragePage) + " series")
 	}
 	last := a.After
-	for _, s := range a.Scans {
+	for _, s := range a.Series {
 		switch {
 		case s.ID <= last:
-			return invalid("the scans of a page of a coverage job are in order of id, past its start")
+			return invalid("the series of a page of a coverage job are in order of id, past its start")
 		case s.Instances < 0 || s.Recorded < 0 || s.Capped < 0 || s.NotListed < 0 || s.Recorded > s.Instances || s.Capped > s.Recorded:
-			return invalid("a scan's coverage counts are not negative, and recorded and capped are within instances")
+			return invalid("a series' coverage counts are not negative, and recorded and capped are within instances")
 		case s.Skipped && (s.Instances != 0 || s.Recorded != 0 || s.Capped != 0 || s.NotListed != 0):
-			return invalid("a scan skipped has no counts")
+			return invalid("a series skipped has no counts")
 		}
 		last = s.ID
 	}
@@ -250,19 +250,19 @@ func (a DeidCoverageApply) Validate() error {
 	return master.ValidateTime("time", a.Now)
 }
 
-// Reached returns the id of the last scan of the page: where the job stands
+// Reached returns the id of the last series of the page: where the job stands
 // once it is written.
-func (a DeidCoverageApply) Reached() int64 { return a.Scans[len(a.Scans)-1].ID }
+func (a DeidCoverageApply) Reached() int64 { return a.Series[len(a.Series)-1].ID }
 
 // DeidCoverageReport says what the stored report was made from.
 type DeidCoverageReport struct {
 	// JobID is the job that made it and Ended when it ended.
 	JobID string
 	Ended time.Time
-	// Partial says some scan could not be read.
+	// Partial says some series could not be read.
 	Partial bool
-	// Scans is how many scans the job read, ScansSkipped how many it could not.
-	Scans, ScansSkipped int64
+	// Series is how many series the job read, SeriesSkipped how many it could not.
+	Series, SeriesSkipped int64
 	// Instances, Recorded, Capped and NotListed are the report's counts, as
 	// DeidCoverageJob names them.
 	Instances, Recorded, Capped, NotListed int64

@@ -342,7 +342,7 @@ func (in *pgInstallation) everything(names ...string) string {
 // creation is whole or not at all. It creates two tenants, each in a database
 // of its own, and sees both ready. It then stops one tenant's database by
 // forbidding connections to it (ALTER DATABASE ... ALLOW_CONNECTIONS false,
-// which stops everyone, superusers too) and ending the sessions already open
+// which stops everyone, superusers too) and ending the studies already open
 // to it, and sees that tenant unreachable alone, the other still served, and
 // the master told. When connections are allowed again it returns to ready
 // with no restart, and what it held is still there. A creation against a

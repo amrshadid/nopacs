@@ -11,7 +11,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// A request names a subject, a session or a scan by its labels or by its
+// A request names a patient, a study or a series by its labels or by its
 // stable id (tenant.CatalogIDs), one or the other. byID turns an id into
 // the labels it names now, read from the tenant's catalog, so every handler
 // goes on by labels as before; the request's field says which it gives,
@@ -81,44 +81,44 @@ func levelWords(levels []string) string {
 
 // The levels a field takes.
 var (
-	anyLevel     = []string{"subject", "session", "scan"}
-	subjectLevel = []string{"subject"}
-	sessionLevel = []string{"session"}
-	scanLevel    = []string{"scan"}
+	anyLevel     = []string{"patient", "study", "series"}
+	patientLevel = []string{"patient"}
+	studyLevel   = []string{"study"}
+	seriesLevel  = []string{"series"}
 )
 
-// labelsOf returns labels at the depth they are given: a subject alone, a
-// session with its subject, or all three.
-func labelsOf(subject, session, scan string) label.Path {
-	return label.Path{Subject: subject, Session: session, Scan: scan}
+// labelsOf returns labels at the depth they are given: a patient alone, a
+// study with its patient, or all three.
+func labelsOf(patient, study, series string) label.Path {
+	return label.Path{Patient: patient, Study: study, Series: series}
 }
 
 // fillLabels sets a request's label fields from its id field, then clears
 // the id, so the handler goes on by labels as for a request that gave them:
 // the fields are the request's own (the caller clones a request it must not
-// change), and session and scan are nil for a request that has no such
+// change), and study and series are nil for a request that has no such
 // field. Nothing changes when the id is empty.
-func fillLabels(ctx context.Context, r tenant.CatalogIDReads, field string, id, subject, session, scan *string, levels ...string) error {
+func fillLabels(ctx context.Context, r tenant.CatalogIDReads, field string, id, patient, study, series *string, levels ...string) error {
 	if *id == "" {
 		return nil
 	}
-	cur := label.Path{Subject: *subject}
-	if session != nil {
-		cur.Session = *session
+	cur := label.Path{Patient: *patient}
+	if study != nil {
+		cur.Study = *study
 	}
-	if scan != nil {
-		cur.Scan = *scan
+	if series != nil {
+		cur.Series = *series
 	}
 	path, err := byID(ctx, r, field, *id, cur, levels...)
 	if err != nil {
 		return err
 	}
-	*subject = path.Subject
-	if session != nil {
-		*session = path.Session
+	*patient = path.Patient
+	if study != nil {
+		*study = path.Study
 	}
-	if scan != nil {
-		*scan = path.Scan
+	if series != nil {
+		*series = path.Series
 	}
 	*id = ""
 	return nil

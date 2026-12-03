@@ -27,92 +27,92 @@ var searchCases = []struct {
 	query string
 	facet string
 }{
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, "", "Modality"},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `Modality = "mr"`, "Manufacturer"},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `Modality == "MR"`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `Modality == "mr"`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `Modality nocase in ("ct", "pt")`, "Modality"},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `SeriesDescription = "t1_mprage"`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `SeriesDescription = "muller strasse"`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `SeriesDescription == "Müller Straße"`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `Manufacturer = "SIEMENS"`, "Manufacturer"},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `PatientSex == "F"`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `ImageType == "AXIAL"`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `ImageType == "ORIGINAL" and ScanningSequence = "se"`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `ScanningSequence in ("SE", "EP")`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `OperatorsName == "Roe^Ann"`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `PatientName = "doe^peter"`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `PatientName == "Müller^Hans"`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `PatientName like "Roe*"`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `PatientName present`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `PatientID == "SRCH-02"`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `PatientID = "srch-03"`, "PatientID"},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `PatientID in ("SRCH-01", "SRCH-04")`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `AccessionNumber prefix "ACC-0" and StudyTime >= 06:00`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `AccessionNumber absent`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `StudyID = "s11"`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `StudyTime >= 12:00:00`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `StudyTime between 06:00 and 18:00:00`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `StudyTime < 09:30`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `SliceThickness < 1.5`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `SliceThickness between 1 and 2.5`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `SliceThickness == 3.3`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `SeriesNumber >= 3`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `MagneticFieldStrength == 3`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `EchoTime > 20`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `RepetitionTime <= 500`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `FlipAngle != 90 and Modality == "MR"`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `AcquisitionDate between 2023-06-01 and 2024-12-31`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `AcquisitionDate >= 2025-01-01`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `AcquisitionDateTime >= 2024-01-01T12:00:00`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `AcquisitionDateTime < 2023-12-01T00:00`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `SeriesDescription contains "mpr"`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `ProtocolName contains "SAG"`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `StudyDescription contains "brain"`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `StudyDescription contains "cérébrale"`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `ProtocolName like "T1W*"`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `SeriesDescription nocase prefix "t1"`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `ProtocolName present`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `Modality == "MR" and ProtocolName absent`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `OperatorsName present`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `Modality = "ct" or Manufacturer = "ge medical systems"`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `Modality == "MR" and not SliceThickness < 1.5`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `Modality == "MR" and (BodyPartExamined = "head" or BodyPartExamined = "brain")`, "BodyPartExamined"},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `Modality == "MR" and has session (session.date between 2024-01-01 and 2025-12-31)`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `has session (every scan (Modality == "MR")) and SliceThickness < 2`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SCAN, `every session (session.date >= 2023-01-01) and Modality == "US"`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SESSION, "", ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SESSION, `session.date between 2023-06-01 and 2024-12-31`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SESSION, `session.date > 2025-01-01`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SESSION, `has scan (Modality == "CT")`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SESSION, `has scan (AccessionNumber present) and has scan (StudyTime >= 12:00:00)`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SESSION, `has scan (PatientName = "doe^peter")`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SESSION, `every scan (Modality == "MR")`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SESSION, `every scan (SeriesDescription present)`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SESSION, `has scan (Modality == "MR" and SliceThickness < 1.5)`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SESSION, `has scan (ImageType == "LOCALIZER") and session.date >= 2024-01-01`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SESSION, `has scan (SeriesDescription contains "fmri") and has scan (Modality == "CT")`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SESSION, `has scan (Manufacturer = "siemens") or has scan (Manufacturer = "philips")`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SESSION, `has scan (Modality == "MR") and not every scan (Modality == "MR")`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SUBJECT, "", ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SUBJECT, `has session (has scan (Modality == "PT"))`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SUBJECT, `has scan (SliceThickness > 4)`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SUBJECT, `every session (has scan (Modality == "MR"))`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SUBJECT, `every session (every scan (Manufacturer = "siemens"))`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SUBJECT, `has session (session.date < 2024-01-01)`, ""},
-	{v1.SearchLevel_SEARCH_LEVEL_SUBJECT, `every session (session.date >= 2023-01-01) and has scan (PatientSex == "F")`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, "", "Modality"},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `Modality = "mr"`, "Manufacturer"},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `Modality == "MR"`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `Modality == "mr"`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `Modality nocase in ("ct", "pt")`, "Modality"},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `SeriesDescription = "t1_mprage"`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `SeriesDescription = "muller strasse"`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `SeriesDescription == "Müller Straße"`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `Manufacturer = "SIEMENS"`, "Manufacturer"},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `PatientSex == "F"`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `ImageType == "AXIAL"`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `ImageType == "ORIGINAL" and ScanningSequence = "se"`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `ScanningSequence in ("SE", "EP")`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `OperatorsName == "Roe^Ann"`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `PatientName = "doe^peter"`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `PatientName == "Müller^Hans"`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `PatientName like "Roe*"`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `PatientName present`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `PatientID == "SRCH-02"`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `PatientID = "srch-03"`, "PatientID"},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `PatientID in ("SRCH-01", "SRCH-04")`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `AccessionNumber prefix "ACC-0" and StudyTime >= 06:00`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `AccessionNumber absent`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `StudyID = "s11"`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `StudyTime >= 12:00:00`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `StudyTime between 06:00 and 18:00:00`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `StudyTime < 09:30`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `SliceThickness < 1.5`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `SliceThickness between 1 and 2.5`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `SliceThickness == 3.3`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `SeriesNumber >= 3`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `MagneticFieldStrength == 3`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `EchoTime > 20`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `RepetitionTime <= 500`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `FlipAngle != 90 and Modality == "MR"`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `AcquisitionDate between 2023-06-01 and 2024-12-31`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `AcquisitionDate >= 2025-01-01`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `AcquisitionDateTime >= 2024-01-01T12:00:00`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `AcquisitionDateTime < 2023-12-01T00:00`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `SeriesDescription contains "mpr"`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `ProtocolName contains "SAG"`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `StudyDescription contains "brain"`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `StudyDescription contains "cérébrale"`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `ProtocolName like "T1W*"`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `SeriesDescription nocase prefix "t1"`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `ProtocolName present`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `Modality == "MR" and ProtocolName absent`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `OperatorsName present`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `Modality = "ct" or Manufacturer = "ge medical systems"`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `Modality == "MR" and not SliceThickness < 1.5`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `Modality == "MR" and (BodyPartExamined = "head" or BodyPartExamined = "brain")`, "BodyPartExamined"},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `Modality == "MR" and has study (study.date between 2024-01-01 and 2025-12-31)`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `has study (every series (Modality == "MR")) and SliceThickness < 2`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_SERIES, `every study (study.date >= 2023-01-01) and Modality == "US"`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_STUDY, "", ""},
+	{v1.SearchLevel_SEARCH_LEVEL_STUDY, `study.date between 2023-06-01 and 2024-12-31`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_STUDY, `study.date > 2025-01-01`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_STUDY, `has series (Modality == "CT")`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_STUDY, `has series (AccessionNumber present) and has series (StudyTime >= 12:00:00)`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_STUDY, `has series (PatientName = "doe^peter")`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_STUDY, `every series (Modality == "MR")`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_STUDY, `every series (SeriesDescription present)`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_STUDY, `has series (Modality == "MR" and SliceThickness < 1.5)`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_STUDY, `has series (ImageType == "LOCALIZER") and study.date >= 2024-01-01`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_STUDY, `has series (SeriesDescription contains "fmri") and has series (Modality == "CT")`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_STUDY, `has series (Manufacturer = "siemens") or has series (Manufacturer = "philips")`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_STUDY, `has series (Modality == "MR") and not every series (Modality == "MR")`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_PATIENT, "", ""},
+	{v1.SearchLevel_SEARCH_LEVEL_PATIENT, `has study (has series (Modality == "PT"))`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_PATIENT, `has series (SliceThickness > 4)`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_PATIENT, `every study (has series (Modality == "MR"))`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_PATIENT, `every study (every series (Manufacturer = "siemens"))`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_PATIENT, `has study (study.date < 2024-01-01)`, ""},
+	{v1.SearchLevel_SEARCH_LEVEL_PATIENT, `every study (study.date >= 2023-01-01) and has series (PatientSex == "F")`, ""},
 }
 
 // levelName is how the reference names a level.
 var levelName = map[v1.SearchLevel]string{
-	v1.SearchLevel_SEARCH_LEVEL_SCAN: "scan", v1.SearchLevel_SEARCH_LEVEL_SESSION: "session", v1.SearchLevel_SEARCH_LEVEL_SUBJECT: "subject",
+	v1.SearchLevel_SEARCH_LEVEL_SERIES: "series", v1.SearchLevel_SEARCH_LEVEL_STUDY: "study", v1.SearchLevel_SEARCH_LEVEL_PATIENT: "patient",
 }
 
 // TestSearchEqualsPydicom guards that what Search answers over a tenant
 // archived by reception equals a reference filter that shares nothing with
 // the archive: the files are made with go-dicom (values drawn from pools of
 // case, accents, ranges, dates, lists and absences, the second file of a
-// scan with the lower SOP Instance UID and other values), archived through
+// series with the lower SOP Instance UID and other values), archived through
 // the reception pipeline, and searched through the service by pages of
 // seven rows with a count and, for some queries, a facet; then pydicom reads
 // the same files and scripts/check/search-pydicom.py evaluates the same
@@ -146,12 +146,12 @@ func TestSearchEqualsPydicom(t *testing.T) {
 	}
 	slices.Sort(paths)
 
-	// A subject's key is its sessions' study UIDs, sorted and joined.
-	sessions := mustCall[*v1.ListSessionsResponse](t, "ListSessions", call(reader.catalog.ListSessions,
-		&v1.ListSessionsRequest{Tenant: "lab1", PageSize: 1000})).GetSessions()
+	// A patient's key is its studies' Study Instance UIDs UIDs, sorted and joined.
+	studies := mustCall[*v1.ListStudiesResponse](t, "ListStudies", call(reader.catalog.ListStudies,
+		&v1.ListStudiesRequest{Tenant: "lab1", PageSize: 1000})).GetStudies()
 	studiesOf := map[string][]string{}
-	for _, s := range sessions {
-		studiesOf[s.GetSubjectLabel()] = append(studiesOf[s.GetSubjectLabel()], s.GetStudyInstanceUid())
+	for _, s := range studies {
+		studiesOf[s.GetPatientLabel()] = append(studiesOf[s.GetPatientLabel()], s.GetStudyInstanceUid())
 	}
 	for _, s := range studiesOf {
 		slices.Sort(s)
@@ -176,13 +176,13 @@ func TestSearchEqualsPydicom(t *testing.T) {
 					counts[fv.GetValue()] = fv.GetCount()
 				}
 			}
-			for _, s := range r.GetScans() {
+			for _, s := range r.GetSeries() {
 				keys = append(keys, s.GetSeriesInstanceUid())
 			}
-			for _, s := range r.GetSessions() {
+			for _, s := range r.GetStudies() {
 				keys = append(keys, s.GetStudyInstanceUid())
 			}
-			for _, s := range r.GetSubjects() {
+			for _, s := range r.GetPatients() {
 				keys = append(keys, strings.Join(studiesOf[s.GetLabel()], ","))
 			}
 			if token = r.GetNextPageToken(); token == "" {

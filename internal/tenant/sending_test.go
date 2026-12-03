@@ -179,9 +179,9 @@ func TestJobProgressValidate(t *testing.T) {
 	}
 }
 
-// TestRetryRules guards the rules a retry is listed by: a job or scan
+// TestRetryRules guards the rules a retry is listed by: a job or series
 // with nothing refused or remaining has nothing to retry, a job not fully
-// listed always has; a retried scan starts after its cursor, or at its own
+// listed always has; a retried series starts after its cursor, or at its own
 // start when its refused were not all listed.
 func TestRetryRules(t *testing.T) {
 	if !(JobCounts{Instances: 2, InstancesSent: 1, InstancesWarned: 1, Listed: true}).NothingToRetry() {
@@ -197,14 +197,14 @@ func TestRetryRules(t *testing.T) {
 		t.Errorf("RetryStart after a cursor = %q", got)
 	}
 	if got := RetryStart("2.25.1", "", 0); got != "2.25.1" {
-		t.Errorf("RetryStart of a scan never started = %q", got)
+		t.Errorf("RetryStart of a series never started = %q", got)
 	}
 	if got := RetryStart("2.25.1", "2.25.5", 3); got != "2.25.1" {
-		t.Errorf("RetryStart of a scan whose refused were not all listed = %q", got)
+		t.Errorf("RetryStart of a series whose refused were not all listed = %q", got)
 	}
 }
 
-// TestProgressExcess guards the growth of a scan's totals: none while a
+// TestProgressExcess guards the growth of a series' totals: none while a
 // write fits the count, the instances and bytes past it otherwise.
 func TestProgressExcess(t *testing.T) {
 	c := JobCounts{Instances: 3, Bytes: 300, InstancesSent: 2, BytesSent: 200}

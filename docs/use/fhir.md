@@ -7,7 +7,7 @@ way FHIR describes one: as an
 [ImagingStudy](https://hl7.org/fhir/r4/imagingstudy.html) resource (FHIR
 4.0.1). A
 [webhook](webhooks.md) of the format `fhir-imagingstudy` sends one, built from
-the catalog, each time a session completes; it either posts the resource to a
+the catalog, each time a study completes; it either posts the resource to a
 URL the platform serves, signed as every webhook is, or puts it on a FHIR
 server, where one study stays one resource however often it completes.
 
@@ -15,21 +15,21 @@ server, where one study stays one resource however often it completes.
 
 A FHIR webhook delivers two events, the two that say a study is complete:
 
-- `session_settled`: a reception reached its end after the receiver's quiet
+- `study_settled`: a reception reached its end after the receiver's quiet
   period (see [knowing a study has arrived](study-complete.md));
-- `session_completed`: the modality's MPPS said it was done and every instance
+- `study_completed`: the modality's MPPS said it was done and every instance
   it names has arrived (see [the worklist and MPPS](worklist.md)).
 
 Both are delivered when the webhook names no `--type`; naming one keeps only
-it. A site with MPPS may keep only `session-completed`; one without keeps
-`session-settled`, which also comes when a sender pauses past the quiet period
-and sends more (a second arrival). Each delivery reads the session as the
+it. A site with MPPS may keep only `study-completed`; one without keeps
+`study-settled`, which also comes when a sender pauses past the quiet period
+and sends more (a second arrival). Each delivery reads the study as the
 catalog holds it at that moment and sends the study whole, so the same study
 is sent once per completion; on a FHIR server the second is an update of the
 same resource, and a platform that receives notifications keeps the latest by
-the study's identifier. A completion of a session the catalog no longer holds
+the study's identifier. A completion of a study the catalog no longer holds
 (moved or purged since) is passed without a request. Any other event type is
-refused for this format: only these two name a session.
+refused for this format: only these two name a study.
 
 ## Making one
 
@@ -61,7 +61,7 @@ needs the token again (`--credential-file`) or `--no-credential`, so a token is
 never sent to a place it was not given for; `--fhir-server=false` removes it.
 In the interactive program the webhook form offers the three bodies; the token
 is set on the command line. The installation's own webhooks (`@installation`)
-always carry event JSON: the installation's feed names no session.
+always carry event JSON: the installation's feed names no study.
 
 ## What is sent
 
@@ -79,14 +79,14 @@ webhook-id: evt_...
 
 The server creates the resource the first time (`201`) and updates it after
 (`200`). The condition names both identifiers, which the server joins with
-AND: the Study Instance UID and the session's [stable id](../concepts/archive.md#stable-ids)
+AND: the Study Instance UID and the study's [stable id](../concepts/archive.md#stable-ids)
 in the tenant, so two tenants that archive one Study Instance UID on the same
 server never overwrite each other's resource, and a relabel or a move of the
-session updates the resource it made rather than making another (a session
+study updates the resource it made rather than making another (a study
 whose UID is left out, below, is named by its id alone). Resources made by a
-development build before stable ids hold no session-id identifier, so the
+development build before stable ids hold no study-id identifier, so the
 first update of each after an upgrade matches none and the server makes a
-second resource: remove the older one, found by its `urn:nopacs:<tenant>:session`
+second resource: remove the older one, found by its `urn:nopacs:<tenant>:study`
 identifier, or start from an empty FHIR server. An answer of `4xx` (a refused token, a resource the server will
 not take, `412` for a condition that matches more than one resource) is a
 failure as for every webhook: tried again on the schedule, about three days,
@@ -98,11 +98,11 @@ body:
 ```json
 {"resourceType":"ImagingStudy",
  "identifier":[{"use":"official","system":"urn:dicom:uid","value":"urn:oid:2.25.2486..."},
-               {"use":"usual","system":"urn:nopacs:lab1:session-id","value":"ses_t3n2ga37btqrofyp"},
-               {"use":"secondary","system":"urn:nopacs:lab1:session","value":"sub-oujj.../ses-gnkd..."}],
+               {"use":"usual","system":"urn:nopacs:lab1:study-id","value":"stu_t3n2ga37btqrofyp"},
+               {"use":"secondary","system":"urn:nopacs:lab1:study","value":"pat-oujj.../stu-gnkd..."}],
  "status":"available",
  "modality":[{"system":"http://dicom.nema.org/resources/ontology/DCM","code":"CT"}],
- "subject":{"type":"Patient","identifier":{"system":"urn:nopacs:lab1:subject","value":"sub-oujj..."}},
+ "subject":{"type":"Patient","identifier":{"system":"urn:nopacs:lab1:patient","value":"pat-oujj..."}},
  "started":"2024-01-02",
  "numberOfSeries":2,"numberOfInstances":7,
  "series":[{"uid":"2.25.1089...","number":4,
@@ -116,30 +116,30 @@ body:
   the study date, modality, series description and numbers are what the
   tenant archives: in a tenant that de-identifies, the de-identified UIDs and
   the shifted or removed date, never what the modality sent. The labels are
-  the archive's subject and session labels, and the session's stable id
-  (`urn:nopacs:<tenant>:session-id`, random, never a value of the data), in
+  the archive's patient and study labels, and the study's stable id
+  (`urn:nopacs:<tenant>:study-id`, random, never a value of the data), in
   systems named after the tenant, so one tenant's labels are never taken for
   another's. `started` is
   the study date when it is a date that exists; a series of no modality is
   written `OT` (Other), since FHIR requires one.
 - **Values archived as received stay unless the installation says.** A
   receiver without a profile archives files as received, so their UIDs, date
-  and descriptions are the sender's own. A webhook leaves them out: a session
-  holding any such scan is sent without its Study Instance UID and date, each
-  such scan is left out of `series` and only counted in `numberOfSeries` and
-  `numberOfInstances`, and a session with nothing de-identified is not sent
+  and descriptions are the sender's own. A webhook leaves them out: a study
+  holding any such series is sent without its Study Instance UID and date, each
+  such series is left out of `series` and only counted in `numberOfSeries` and
+  `numberOfInstances`, and a study with nothing de-identified is not sent
   at all. Only an admin on the installation (or the local operator) may mark
   a webhook `--allow-identified`, as for a sender, and only they may change
   the URL of a marked webhook; a tenant's admin and a masked key are refused,
   the refusal recorded in the installation's log.
-- **The subject is a reference by identifier**, to a Patient, holding the
-  subject's label; no Patient resource is made or named, since the archive
+- **The patient is a reference by identifier**, to a Patient, holding the
+  patient's label; no Patient resource is made or named, since the archive
   holds no person's record. A platform joins the study to its own Patient by
   that identifier.
-- **Instances are listed while the session holds at most 10,000 in at most
-  500 scans**, each with its SOP class and number read from the scan's
-  metadata file. A larger session is sent with its series and their counts
-  only, as is a scan whose metadata file cannot be read for any reason (the
+- **Instances are listed while the study holds at most 10,000 in at most
+  500 series**, each with its SOP class and number read from the series'
+  metadata file. A larger study is sent with its series and their counts
+  only, as is a series whose metadata file cannot be read for any reason (the
   server logs which); a study is never held back for its instances. A body is at most 4 MiB: past it the
   instances are left out; past it even so, the webhook is paused as a body
   too large, as for an event.

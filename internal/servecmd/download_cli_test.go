@@ -85,7 +85,7 @@ func checkCLIDownload(t *testing.T, dataDir, tenantName string, store blob.Store
 	if len(files) == 0 {
 		t.Fatal("the storage lists no instance")
 	}
-	subject := strings.Split(firstKey(files), "/")[1]
+	patient := strings.Split(firstKey(files), "/")[1]
 	dest := filepath.Join(shortDir(t), "dl")
 
 	// check holds every file in dest to the storage, byte for byte and by
@@ -117,7 +117,7 @@ func checkCLIDownload(t *testing.T, dataDir, tenantName string, store blob.Store
 		}
 	}
 
-	code, out, errOut := nopacs(t.Context(), dataDir, "download", tenantName, subject, "--to", dest, "--json")
+	code, out, errOut := nopacs(t.Context(), dataDir, "download", tenantName, patient, "--to", dest, "--json")
 	if code != 0 {
 		t.Fatalf("download: exit %d\n%s\n%s", code, out, errOut)
 	}
@@ -156,10 +156,10 @@ func checkCLIDownload(t *testing.T, dataDir, tenantName string, store blob.Store
 			time.Sleep(time.Millisecond)
 		}
 	}()
-	_, _, _ = nopacs(ctx, dataDir, "download", tenantName, subject, "--to", dest, "--quiet")
+	_, _, _ = nopacs(ctx, dataDir, "download", tenantName, patient, "--to", dest, "--quiet")
 	cancel()
 	<-stopped
-	if code, out, errOut := nopacs(t.Context(), dataDir, "download", tenantName, subject, "--to", dest, "--quiet"); code != 0 {
+	if code, out, errOut := nopacs(t.Context(), dataDir, "download", tenantName, patient, "--to", dest, "--quiet"); code != 0 {
 		t.Fatalf("download after a cancel: exit %d\n%s\n%s", code, out, errOut)
 	}
 	check("after a cancel")
@@ -196,7 +196,7 @@ func checkCLIDownload(t *testing.T, dataDir, tenantName string, store blob.Store
 	if err := os.WriteFile(cut+".part.sha256", []byte(hex.EncodeToString(wholeSum[:])+"\n"), 0o600); err != nil { //nolint:gosec // G703: a path under the test's own temporary directory.
 		t.Fatal(err)
 	}
-	code, out, errOut = nopacs(t.Context(), dataDir, "download", tenantName, subject, "--to", dest, "--json")
+	code, out, errOut = nopacs(t.Context(), dataDir, "download", tenantName, patient, "--to", dest, "--json")
 	if code != 0 {
 		t.Fatalf("download after a kill: exit %d\n%s\n%s", code, out, errOut)
 	}

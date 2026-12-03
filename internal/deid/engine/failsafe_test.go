@@ -271,12 +271,12 @@ func TestCreatorsAndContentItemsAnywhere(t *testing.T) {
 	}
 }
 
-// TestHashedPatientIDIsTheSubjectsCode guards that the engine's hash of
-// Patient ID and the subject label's code, made by the naming rule from
+// TestHashedPatientIDIsThePatientsCode guards that the engine's hash of
+// Patient ID and the patient label's code, made by the naming rule from
 // the header the receiver reads, are made of the same text and so are
 // equal, padding and leading spaces included (PS3.5 6.2: an LO's leading
 // and trailing spaces are not part of its value).
-func TestHashedPatientIDIsTheSubjectsCode(t *testing.T) {
+func TestHashedPatientIDIsThePatientsCode(t *testing.T) {
 	for _, id := range []string{"PAT001", " PAT001  ", "PAT 001", "pat-001\x00"} {
 		ds := build(t,
 			el{tSOPClass, "UI", ctImageStorage}, el{tSOPInstance, "UI", "1.2.3.4"},
@@ -299,20 +299,20 @@ func TestHashedPatientIDIsTheSubjectsCode(t *testing.T) {
 		en := newTestEngine(t, testKeys, Options{}, rule("id", kw("PatientID"), aHash))
 		got := readFile(t, b)
 		apply(t, en, got)
-		if want := strings.TrimPrefix(labels.Subject, "sub-"); mustText(t, got, tPatientID) != want {
-			t.Errorf("%q: hashed %q, the subject's code %q", id, mustText(t, got, tPatientID), want)
+		if want := strings.TrimPrefix(labels.Patient, "pat-"); mustText(t, got, tPatientID) != want {
+			t.Errorf("%q: hashed %q, the patient's code %q", id, mustText(t, got, tPatientID), want)
 		}
 	}
 }
 
 // TestASubjectsLabelAndShiftAgree guards that the date shift is keyed by
-// exactly what the subject label is, the label read from the file's
+// exactly what the patient label is, the label read from the file's
 // header and the shift from its data set, two readers of one file: files
-// the default naming rule puts under one subject (one Patient ID, its
+// the default naming rule puts under one patient (one Patient ID, its
 // padding and leading spaces aside, one issuer, or no issuer and one
 // namespace) get one shift; two issuers of one Patient ID, an issuer
 // named only by its qualifiers, and no issuer under two namespaces are
-// each another subject.
+// each another patient.
 func TestASubjectsLabelAndShiftAgree(t *testing.T) {
 	en := newTestEngine(t, testKeys, Options{}, rule("dates", vrSel("DA"), aShift))
 	hasher, err := naming.NewHasher(testKeys.Hash)
@@ -356,17 +356,17 @@ func TestASubjectsLabelAndShiftAgree(t *testing.T) {
 		if _, err := en.Apply(context.Background(), got, Reception{Namespace: f.ns}); err != nil {
 			t.Fatal(err)
 		}
-		if shifts[labels.Subject] == nil {
-			shifts[labels.Subject] = map[string]bool{}
+		if shifts[labels.Patient] == nil {
+			shifts[labels.Patient] = map[string]bool{}
 		}
-		shifts[labels.Subject][mustText(t, got, tStudyDate)] = true
+		shifts[labels.Patient][mustText(t, got, tStudyDate)] = true
 	}
 	if len(shifts) != 6 {
-		t.Fatalf("%d subjects, want 6", len(shifts))
+		t.Fatalf("%d patients, want 6", len(shifts))
 	}
-	for subject, dates := range shifts {
+	for patient, dates := range shifts {
 		if len(dates) != 1 {
-			t.Errorf("subject %s has %d shifts", subject, len(dates))
+			t.Errorf("patient %s has %d shifts", patient, len(dates))
 		}
 	}
 }

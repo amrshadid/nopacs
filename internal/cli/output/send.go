@@ -143,14 +143,14 @@ func JobEnded(s v1.JobState) bool {
 	return false
 }
 
-// JobTarget is what a send job sends, as a path of labels: the subject, the
-// session of it and the scan of that, as far as the job names them.
+// JobTarget is what a send job sends, as a path of labels: the patient, the
+// study of it and the series of that, as far as the job names them.
 func JobTarget(s *v1.SendJob) string {
-	parts := []string{s.GetSubjectLabel()}
-	if s.GetSessionLabel() != "" {
-		parts = append(parts, s.GetSessionLabel())
-		if s.GetScanLabel() != "" {
-			parts = append(parts, s.GetScanLabel())
+	parts := []string{s.GetPatientLabel()}
+	if s.GetStudyLabel() != "" {
+		parts = append(parts, s.GetStudyLabel())
+		if s.GetSeriesLabel() != "" {
+			parts = append(parts, s.GetSeriesLabel())
 		}
 	}
 	return strings.Join(parts, "/")
@@ -164,7 +164,7 @@ func JobDone(c *v1.JobCounts) int64 {
 
 // JobPercent is the share of a job's instances that have an answer, from 0 to
 // 100. It is 0 for a job with no instance counted yet, which is a job still
-// listing its scans, so the figure is not final until the counts say listed.
+// listing its series, so the figure is not final until the counts say listed.
 func JobPercent(c *v1.JobCounts) int {
 	n := c.GetInstances()
 	if n <= 0 {
@@ -195,7 +195,7 @@ func JobBar(c *v1.JobCounts, width int) string {
 }
 
 // JobProgress words a job's counts in one line: how many instances have an
-// answer of those counted, with the warned and refused ones and the scans.
+// answer of those counted, with the warned and refused ones and the series.
 func JobProgress(c *v1.JobCounts) string { return jobProgress(c, "sent", "refused") }
 
 // JobProgressOf is JobProgress in the words of the job's kind: a scrub's
@@ -237,11 +237,11 @@ func jobProgress(c *v1.JobCounts, sentWord, refusedWord string) string {
 		s += fmt.Sprintf(", %d %s", c.GetInstancesRefused(), refusedWord)
 	}
 	s += fmt.Sprintf("; %d remaining", c.GetInstancesRemaining())
-	if c.GetScans() > 0 {
-		s += fmt.Sprintf("; scans %d of %d done", c.GetScansDone(), c.GetScans())
+	if c.GetSeries() > 0 {
+		s += fmt.Sprintf("; series %d of %d done", c.GetSeriesDone(), c.GetSeries())
 	}
 	if !c.GetListed() {
-		s += "; still listing the scans, so the total grows"
+		s += "; still listing the series, so the total grows"
 	}
 	return s
 }

@@ -18,7 +18,7 @@ import (
 // not as a failed export; a limit out of range is refused.
 func TestExportLimit(t *testing.T) {
 	f := newPlaceFixture(t)
-	generateScans(t, f, exportScanCount)
+	generateSeries(t, f, exportSeriesCount)
 	s := serveExport(t, f.env, exportPageRows)
 	reader := f.lab1Reader
 	for _, c := range []struct {
@@ -27,8 +27,8 @@ func TestExportLimit(t *testing.T) {
 	}{
 		{250, 250, true},
 		{exportPageRows, exportPageRows, true},
-		{exportScanCount, exportScanCount, false},
-		{exportScanCount + 1, exportScanCount, false},
+		{exportSeriesCount, exportSeriesCount, false},
+		{exportSeriesCount + 1, exportSeriesCount, false},
 		{1, 1, true},
 	} {
 		a := s.export(t, reader, "format=jsonl&limit="+strconv.Itoa(c.limit))
@@ -63,7 +63,7 @@ func TestExportLimit(t *testing.T) {
 		t.Errorf("a CSV export of 3: %d rows, trailers %v", len(rows), a.trailer)
 	}
 	whole := s.export(t, reader, "format=jsonl")
-	if !strings.HasSuffix(strings.TrimSpace(string(whole.body)), `{"_end": true, "rows": `+strconv.Itoa(exportScanCount)+"}") || whole.trailer.Get(api.ExportMoreTrailer) != "false" {
+	if !strings.HasSuffix(strings.TrimSpace(string(whole.body)), `{"_end": true, "rows": `+strconv.Itoa(exportSeriesCount)+"}") || whole.trailer.Get(api.ExportMoreTrailer) != "false" {
 		t.Errorf("an export without a limit ends %q, trailers %v", whole.body[max(0, len(whole.body)-60):], whole.trailer)
 	}
 	for _, bad := range []string{"0", "-1", "x", "1000000001"} {

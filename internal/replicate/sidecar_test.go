@@ -8,20 +8,20 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// TestSidecarIsPutAgainstTheCatalogsDigest guards a scan whose sidecar's
+// TestSidecarIsPutAgainstTheCatalogsDigest guards a series whose sidecar's
 // digest the catalog keeps: its copy puts the sidecar the catalog names
 // and ends in step; and a sidecar on the primary that is not the catalog's
 // (a reception's next one, put before its commit, its manifest not yet
 // written) is refused as a change, so the replica keeps the sidecar that
-// goes with its manifest and the scan is not recorded in step with another.
+// goes with its manifest and the series is not recorded in step with another.
 func TestSidecarIsPutAgainstTheCatalogsDigest(t *testing.T) {
 	f := newFixture(t)
 	f.sidecarDigest = true
-	s := f.archive(1, "scan-a", synthetic(1, 1, 2, 700))
+	s := f.archive(1, "ser-a", synthetic(1, 1, 2, 700))
 	f.attach()
 	w := f.worker(f.config())
 	if p := f.runOnce(w); p.InStep != 1 {
-		t.Fatalf("the pass is %+v, want the scan in step", p)
+		t.Fatalf("the pass is %+v, want the series in step", p)
 	}
 	sk := mustKey(layout.MetadataKey(s.path))
 	committed := f.read(f.replica, sk)
@@ -34,8 +34,8 @@ func TestSidecarIsPutAgainstTheCatalogsDigest(t *testing.T) {
 	if p := f.runOnce(w); p.InStep != 0 || p.Failed != 1 {
 		t.Fatalf("the pass over a sidecar not the catalog's is %+v, want the copy failed as a change", p)
 	}
-	if r := f.row("scan-a"); r.State == tenant.ReplicaInStep {
-		t.Errorf("the scan was recorded in step with a sidecar the catalog does not name: %+v", r)
+	if r := f.row("ser-a"); r.State == tenant.ReplicaInStep {
+		t.Errorf("the series was recorded in step with a sidecar the catalog does not name: %+v", r)
 	}
 	if got := f.read(f.replica, sk); !bytes.Equal(got, committed) {
 		t.Errorf("the replica's sidecar is %q; want the committed one kept", got)

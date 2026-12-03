@@ -102,7 +102,7 @@ func mcpLabel(args mcp.Args, name string) (string, error) {
 }
 
 // mcpID reads an argument that names a row by its stable id (as every row
-// a tool answers carries it: id, subject_id, session_id), of one of levels;
+// a tool answers carries it: id, patient_id, study_id), of one of levels;
 // "" when it is not given.
 func mcpID(args mcp.Args, name string, levels ...string) (string, error) {
 	s, err := args.String(name, mcpMaxText)
@@ -114,7 +114,7 @@ func mcpID(args mcp.Args, name string, levels ...string) (string, error) {
 	}
 	if level, ok := tenant.CatalogIDLevel(s); !ok || !slices.Contains(levels, level) {
 		return "", mcpInvalid("%q is not a %s's id: an id is %s_ and 16 of a-z and 2-7, as the rows answer it", name, levels[0],
-			map[string]string{"subject": "sub", "session": "ses", "scan": "scn"}[levels[0]])
+			map[string]string{"patient": "pat", "study": "stu", "series": "ser"}[levels[0]])
 	}
 	return s, nil
 }
@@ -228,8 +228,8 @@ func (t *mcpTools) listTenants(ctx context.Context, args mcp.Args) (string, erro
 	return rowsAnswer("tenants", rows, res.GetNextPageToken(), nil)
 }
 
-// listSubjects answers list_subjects.
-func (t *mcpTools) listSubjects(ctx context.Context, args mcp.Args) (string, error) {
+// listPatients answers list_patients.
+func (t *mcpTools) listPatients(ctx context.Context, args mcp.Args) (string, error) {
 	tenant, prefix, err := tenantAnd(args, "label_prefix")
 	if err != nil {
 		return "", err
@@ -242,17 +242,17 @@ func (t *mcpTools) listSubjects(ctx context.Context, args mcp.Args) (string, err
 	if prefix != "" {
 		order = v1.CatalogOrder_CATALOG_ORDER_LABEL
 	}
-	res, err := mcpCall(ctx, t, "list subjects", func(ctx context.Context) (*v1.ListSubjectsResponse, error) {
-		return t.c.Catalog.ListSubjects(ctx, &v1.ListSubjectsRequest{Tenant: tenant, LabelPrefix: prefix, Order: order, PageSize: size, PageToken: token})
+	res, err := mcpCall(ctx, t, "list patients", func(ctx context.Context) (*v1.ListPatientsResponse, error) {
+		return t.c.Catalog.ListPatients(ctx, &v1.ListPatientsRequest{Tenant: tenant, LabelPrefix: prefix, Order: order, PageSize: size, PageToken: token})
 	})
 	if err != nil {
 		return "", err
 	}
-	rows, err := rowsOf(res.GetSubjects())
+	rows, err := rowsOf(res.GetPatients())
 	if err != nil {
 		return "", err
 	}
-	return rowsAnswer("subjects", rows, res.GetNextPageToken(), nil)
+	return rowsAnswer("patients", rows, res.GetNextPageToken(), nil)
 }
 
 // tenantAnd reads the tenant and one more text argument.
@@ -268,17 +268,17 @@ func tenantAnd(args mcp.Args, other string) (string, string, error) {
 	return tenant, o, err
 }
 
-// listSessions answers list_sessions.
-func (t *mcpTools) listSessions(ctx context.Context, args mcp.Args) (string, error) {
+// listStudies answers list_studies.
+func (t *mcpTools) listStudies(ctx context.Context, args mcp.Args) (string, error) {
 	tenant, prefix, err := tenantAnd(args, "label_prefix")
 	if err != nil {
 		return "", err
 	}
-	subject, err := mcpLabel(args, "subject")
+	patient, err := mcpLabel(args, "patient")
 	if err != nil {
 		return "", err
 	}
-	subjectID, err := mcpID(args, "subject_id", "subject")
+	patientID, err := mcpID(args, "patient_id", "patient")
 	if err != nil {
 		return "", err
 	}
@@ -299,42 +299,42 @@ func (t *mcpTools) listSessions(ctx context.Context, args mcp.Args) (string, err
 	case from != "" || to != "":
 		order = v1.CatalogOrder_CATALOG_ORDER_STUDY_DATE
 	}
-	res, err := mcpCall(ctx, t, "list sessions", func(ctx context.Context) (*v1.ListSessionsResponse, error) {
-		return t.c.Catalog.ListSessions(ctx, &v1.ListSessionsRequest{Tenant: tenant, SubjectLabel: subject, SubjectId: subjectID, LabelPrefix: prefix,
+	res, err := mcpCall(ctx, t, "list studies", func(ctx context.Context) (*v1.ListStudiesResponse, error) {
+		return t.c.Catalog.ListStudies(ctx, &v1.ListStudiesRequest{Tenant: tenant, PatientLabel: patient, PatientId: patientID, LabelPrefix: prefix,
 			StudyDateStart: from, StudyDateEnd: to, Modality: modality, Order: order, PageSize: size, PageToken: token})
 	})
 	if err != nil {
 		return "", err
 	}
-	rows, err := rowsOf(res.GetSessions())
+	rows, err := rowsOf(res.GetStudies())
 	if err != nil {
 		return "", err
 	}
-	return rowsAnswer("sessions", rows, res.GetNextPageToken(), nil)
+	return rowsAnswer("studies", rows, res.GetNextPageToken(), nil)
 }
 
-// listScans answers list_scans.
-func (t *mcpTools) listScans(ctx context.Context, args mcp.Args) (string, error) {
+// listSeries answers list_series.
+func (t *mcpTools) listSeries(ctx context.Context, args mcp.Args) (string, error) {
 	tenant, modality, err := tenantAnd(args, "modality")
 	if err != nil {
 		return "", err
 	}
-	subject, err := mcpLabel(args, "subject")
+	patient, err := mcpLabel(args, "patient")
 	if err != nil {
 		return "", err
 	}
-	session, err := mcpLabel(args, "session")
+	study, err := mcpLabel(args, "study")
 	if err != nil {
 		return "", err
 	}
-	if session != "" && subject == "" {
-		return "", mcpInvalid(`"session" needs "subject": a session's label is unique only within its subject`)
+	if study != "" && patient == "" {
+		return "", mcpInvalid(`"study" needs "patient": a study's label is unique only within its patient`)
 	}
-	subjectID, err := mcpID(args, "subject_id", "subject")
+	patientID, err := mcpID(args, "patient_id", "patient")
 	if err != nil {
 		return "", err
 	}
-	sessionID, err := mcpID(args, "session_id", "session")
+	studyID, err := mcpID(args, "study_id", "study")
 	if err != nil {
 		return "", err
 	}
@@ -346,40 +346,40 @@ func (t *mcpTools) listScans(ctx context.Context, args mcp.Args) (string, error)
 	if err != nil {
 		return "", err
 	}
-	res, err := mcpCall(ctx, t, "list scans", func(ctx context.Context) (*v1.ListScansResponse, error) {
-		return t.c.Catalog.ListScans(ctx, &v1.ListScansRequest{Tenant: tenant, SubjectLabel: subject, SessionLabel: session, SubjectId: subjectID, SessionId: sessionID,
+	res, err := mcpCall(ctx, t, "list series", func(ctx context.Context) (*v1.ListSeriesResponse, error) {
+		return t.c.Catalog.ListSeries(ctx, &v1.ListSeriesRequest{Tenant: tenant, PatientLabel: patient, StudyLabel: study, PatientId: patientID, StudyId: studyID,
 			Modality: modality, SeriesDescriptionPrefix: description, PageSize: size, PageToken: token})
 	})
 	if err != nil {
 		return "", err
 	}
-	rows, err := rowsOf(res.GetScans())
+	rows, err := rowsOf(res.GetSeries())
 	if err != nil {
 		return "", err
 	}
-	return rowsAnswer("scans", rows, res.GetNextPageToken(), nil)
+	return rowsAnswer("series", rows, res.GetNextPageToken(), nil)
 }
 
-// sessionCompletion answers session_completion.
-func (t *mcpTools) sessionCompletion(ctx context.Context, args mcp.Args) (string, error) {
+// studyCompletion answers study_completion.
+func (t *mcpTools) studyCompletion(ctx context.Context, args mcp.Args) (string, error) {
 	tenant, _, err := tenantAnd(args, "tenant")
 	if err != nil {
 		return "", err
 	}
-	subject, err := mcpLabel(args, "subject")
+	patient, err := mcpLabel(args, "patient")
 	if err != nil {
 		return "", err
 	}
-	session, err := mcpLabel(args, "session")
+	study, err := mcpLabel(args, "study")
 	if err != nil {
 		return "", err
 	}
-	id, err := mcpID(args, "id", "session")
+	id, err := mcpID(args, "id", "study")
 	if err != nil {
 		return "", err
 	}
-	res, err := mcpCall(ctx, t, "session ingest", func(ctx context.Context) (*v1.GetSessionIngestResponse, error) {
-		return t.c.Receptions.GetSessionIngest(ctx, &v1.GetSessionIngestRequest{Tenant: tenant, SubjectLabel: subject, SessionLabel: session, Id: id})
+	res, err := mcpCall(ctx, t, "study ingest", func(ctx context.Context) (*v1.GetStudyIngestResponse, error) {
+		return t.c.Receptions.GetStudyIngest(ctx, &v1.GetStudyIngestRequest{Tenant: tenant, PatientLabel: patient, StudyLabel: study, Id: id})
 	})
 	if err != nil {
 		return "", err

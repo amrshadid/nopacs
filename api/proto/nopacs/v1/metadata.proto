@@ -19,10 +19,10 @@ import "nopacs/v1/profile.proto";
 // data included: names, dates, identifiers and free text, whatever the
 // sender wrote.
 //
-// Where the headers come from. A scan's headers are read from its metadata
-// file, written beside its manifest on the storage when the scan is
+// Where the headers come from. A series' headers are read from its metadata
+// file, written beside its manifest on the storage when the series is
 // archived and rewritten when files are added to it: one read answers
-// every instance of the scan, without opening a DICOM file. The metadata
+// every instance of the series, without opening a DICOM file. The metadata
 // file holds at most 1 MiB of each instance's data set, without bulk data,
 // and the place of its Pixel Data element, and of no other value. What it
 // does not hold (the place of any other value answered as bulk data, or an
@@ -50,7 +50,7 @@ import "nopacs/v1/profile.proto";
 // BulkDataURI is a relative reference (RFC 3986 4.2), resolved against the
 // API's address (RFC 3986 5.2), of the form
 //
-//   /tenants/<tenant>/instances/<subject>/<session>/<scan>/<instance id>?offset=<offset>&length=<length>
+//   /tenants/<tenant>/instances/<patient>/<study>/<series>/<instance id>?offset=<offset>&length=<length>
 //
 // which names the length bytes from offset of the instance's file: the
 // value field of the element, as encoded in the file in its transfer
@@ -83,42 +83,42 @@ import "nopacs/v1/profile.proto";
 // Every method acts inside one tenant, named by the request's tenant field,
 // so a request into a tenant that is not ready is answered UNAVAILABLE.
 service MetadataService {
-  // GetScanMetadata answers the headers of a scan's instances, a page at a
+  // GetSeriesMetadata answers the headers of a series' instances, a page at a
   // time, by instance id in byte order (DataService's order, within one
-  // scan).
+  // series).
   //
   // Role: reader on the tenant.
-  // Audit: one entry in the tenant's log, with the scan's path,
-  // "<subject>/<session>/<scan>", as its object (a label that is not valid
+  // Audit: one entry in the tenant's log, with the series' path,
+  // "<patient>/<study>/<series>", as its object (a label that is not valid
   // is written "invalid" in it), and the count of instances answered in
   // details.
   // Errors: unauthenticated, permission denied (no grant; also a tenant that
   // does not exist, for a caller who may not list every tenant), invalid
-  // (also a page token made for another scan), not found (the tenant has
-  // no such subject, the subject no such session, or the session no scan
+  // (also a page token made for another series), not found (the tenant has
+  // no such patient, the patient no such study, or the study no series
   // with that label; a tenant that does not exist, for a caller who may
-  // list every tenant), unavailable (the tenant's database or the scan's
+  // list every tenant), unavailable (the tenant's database or the series'
   // storage does not answer, or the tenant is not ready), data loss (the
-  // scan's metadata file, or an instance's file the server had to read, is
+  // series' metadata file, or an instance's file the server had to read, is
   // missing from the storage or is not what was archived; or the page
   // holds an instance a scrub marked missing or damaged (ScrubJob)).
-  rpc GetScanMetadata(GetScanMetadataRequest) returns (GetScanMetadataResponse) {
+  rpc GetSeriesMetadata(GetSeriesMetadataRequest) returns (GetSeriesMetadataResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
 
-  // GetInstanceMetadata answers the header of one instance of a scan.
+  // GetInstanceMetadata answers the header of one instance of a series.
   //
   // Role: reader on the tenant.
-  // Audit: one entry in the tenant's log, with the scan's path as its
+  // Audit: one entry in the tenant's log, with the series' path as its
   // object; the instance id is recorded only as present, since in this
   // version it is a SOP Instance UID as received, which no log holds.
   // Errors: unauthenticated, permission denied (no grant; also a tenant that
   // does not exist, for a caller who may not list every tenant), invalid,
-  // not found (the tenant has no such subject, session or scan, or the scan
+  // not found (the tenant has no such patient, study or series, or the series
   // no instance with that id; a tenant that does not exist, for a caller
   // who may list every tenant), unavailable (the tenant's database or the
-  // scan's storage does not answer, or the tenant is not ready), data loss
-  // (the scan's metadata file, or the instance's file when the server had
+  // series' storage does not answer, or the tenant is not ready), data loss
+  // (the series' metadata file, or the instance's file when the server had
   // to read it, is missing from the storage or is not what was archived;
   // or a scrub marked the instance missing or damaged (ScrubJob)).
   rpc GetInstanceMetadata(GetInstanceMetadataRequest) returns (GetInstanceMetadataResponse) {
@@ -172,19 +172,19 @@ message InstanceMetadata {
   int64 size_bytes = 9;
 }
 
-// GetScanMetadataRequest names a scan and the page of its instances.
-message GetScanMetadataRequest {
+// GetSeriesMetadataRequest names a series and the page of its instances.
+message GetSeriesMetadataRequest {
   // The tenant, by name. Required.
   string tenant = 1;
 
-  // The label of the scan's subject. Required.
-  string subject_label = 2;
+  // The label of the series' patient. Required.
+  string patient_label = 2;
 
-  // The label of the scan's session. Required.
-  string session_label = 3;
+  // The label of the series' study. Required.
+  string study_label = 3;
 
-  // The scan's label. Required.
-  string scan_label = 4;
+  // The series' label. Required.
+  string series_label = 4;
 
   // The most instances to answer: zero means 100; at most 1000. A larger or
   // negative value is invalid. A page also ends before its DICOM JSON
@@ -192,51 +192,51 @@ message GetScanMetadataRequest {
   int32 page_size = 5;
 
   // The next_page_token of the previous page, or empty for the first page.
-  // Opaque; at most 1 KiB; refused as invalid with a tenant or a scan other
+  // Opaque; at most 1 KiB; refused as invalid with a tenant or a series other
   // than those it was made with.
   string page_token = 6;
 
-  // The stable id of the scan, instead of its labels: one or the other,
+  // The stable id of the series, instead of its labels: one or the other,
   // never both.
   string id = 7;
 }
 
-// GetScanMetadataResponse is a page of a scan's headers.
-message GetScanMetadataResponse {
+// GetSeriesMetadataResponse is a page of a series' headers.
+message GetSeriesMetadataResponse {
   // The headers of this page's instances, by instance id.
   repeated InstanceMetadata instances = 1;
 
   // The page_token that asks for the next page. Empty on the last page.
   string next_page_token = 2;
 
-  // The SHA-256 of the scan's manifest when this page was read, in
-  // lowercase hexadecimal, as Scan.manifest_sha256. A page token resumes
+  // The SHA-256 of the series' manifest when this page was read, in
+  // lowercase hexadecimal, as Series.manifest_sha256. A page token resumes
   // after the instance id last answered, so instances archived into the
-  // scan while it is paged appear on a later page only when they sort
+  // series while it is paged appear on a later page only when they sort
   // after it: a client that sees this change from one page to the next
-  // knows the scan changed, and reads it again from the first page to have
+  // knows the series changed, and reads it again from the first page to have
   // every instance.
   string manifest_sha256 = 3;
 }
 
-// GetInstanceMetadataRequest names one instance of a scan.
+// GetInstanceMetadataRequest names one instance of a series.
 message GetInstanceMetadataRequest {
   // The tenant, by name. Required.
   string tenant = 1;
 
-  // The label of the scan's subject. Required.
-  string subject_label = 2;
+  // The label of the series' patient. Required.
+  string patient_label = 2;
 
-  // The label of the scan's session. Required.
-  string session_label = 3;
+  // The label of the series' study. Required.
+  string study_label = 3;
 
-  // The scan's label. Required.
-  string scan_label = 4;
+  // The series' label. Required.
+  string series_label = 4;
 
   // The instance's id, as ArchivedFile.instance_id. Required.
   string instance_id = 5;
 
-  // The stable id of the scan that holds the instance, instead of its labels: one or the other,
+  // The stable id of the series that holds the instance, instead of its labels: one or the other,
   // never both.
   string id = 6;
 }

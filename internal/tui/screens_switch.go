@@ -75,7 +75,7 @@ func switchPairs(c *ctx, ref any) []pair {
 		ps = append(ps, pair{label, b})
 	}
 	return append(ps,
-		pair{"Scans not in step", itoa(p.GetScansPending())},
+		pair{"Series not in step", itoa(p.GetSeriesPending())},
 		pair{"Writes pause for", output.Dash(strings.Join(p.GetReceivers(), ", ")) + " (each sender tries again)"},
 		pair{"Generation", itoa(p.GetSwitchGeneration())},
 		pair{"Confirm token", p.GetConfirm()})
@@ -129,7 +129,7 @@ func newSwitchConfirm(c *ctx, tenant, primary, replica string, p *v1.SwitchStora
 
 // switchProgress is the screen of a switch under way and after it: the call
 // that makes the switch, and beside it the tenant's status, which shows the
-// storage switching and how many scans the replica still waits for. A call
+// storage switching and how many series the replica still waits for. A call
 // that the deadline or esc ended stops nothing in the server; the status says
 // when the switch is over.
 type switchProgress struct {
@@ -219,7 +219,7 @@ func (s switchProgress) view(c *ctx) []string {
 			pause = s.res.GetPause().AsDuration().Round(time.Millisecond).String()
 		}
 		add("Writes paused for", pause)
-		add("Scans drained", itoa(s.res.GetScansPending()))
+		add("Series drained", itoa(s.res.GetSeriesPending()))
 		add("Associations refused", itoa(s.res.GetAssociationsRefused())+" (each is tried again by its sender)")
 		add("Generation", itoa(s.res.GetSwitchGeneration()))
 	case "refused":
@@ -242,7 +242,7 @@ func (s switchProgress) view(c *ctx) []string {
 		}
 		for _, r := range s.status.GetReplicas() {
 			if r.GetReplica() == s.replica {
-				add("Replica waits for", itoa(r.GetScansPending())+" scans")
+				add("Replica waits for", itoa(r.GetSeriesPending())+" series")
 			}
 		}
 	}

@@ -5,9 +5,9 @@ import (
 	"github.com/amrshadid/nopacs/internal/core/uid"
 )
 
-// validEdits checks an edit: its level and scans as a delete's at that
+// validEdits checks an edit: its level and series as a delete's at that
 // level, and each instance it names once, in byte order, in one of its
-// scans, at a later revision (above every one the instance had, an undone
+// series, at a later revision (above every one the instance had, an undone
 // edit's among them, so not always the next), with its old checksum and,
 // once it is published, its new one.
 func (c Correction) validEdits() error {
@@ -15,9 +15,9 @@ func (c Correction) validEdits() error {
 		return bad("an edit has its edits and nothing of a relabel, a replace or a delete")
 	}
 	switch c.Level {
-	case LevelSubject, LevelSession, LevelScan, LevelInstance:
+	case LevelPatient, LevelStudy, LevelSeries, LevelInstance:
 	default:
-		return bad("an edit's level is subject, session, scan or instance")
+		return bad("an edit's level is patient, study, series or instance")
 	}
 	if err := c.within(c.Level); err != nil {
 		return err
@@ -25,9 +25,9 @@ func (c Correction) validEdits() error {
 	if len(c.Edits) == 0 || len(c.Edits) > MaxEdits {
 		return bad("an edit names 1 to %d instances", MaxEdits)
 	}
-	series := make(map[string]bool, len(c.Scans))
-	for _, s := range c.Scans {
-		series[s.SeriesUID] = true
+	seriesUID := make(map[string]bool, len(c.Series))
+	for _, s := range c.Series {
+		seriesUID[s.SeriesUID] = true
 	}
 	written := c.State.Published() || c.State == StateUndone
 	for i, e := range c.Edits {
@@ -37,8 +37,8 @@ func (c Correction) validEdits() error {
 		if i > 0 && e.SOPInstanceUID <= c.Edits[i-1].SOPInstanceUID {
 			return bad("an edit's instances are in byte order, each once")
 		}
-		if !series[e.SeriesUID] {
-			return bad("an edit's instance is in one of its scans")
+		if !seriesUID[e.SeriesUID] {
+			return bad("an edit's instance is in one of its series")
 		}
 		if e.OldRevision < 1 || e.NewRevision <= e.OldRevision || e.NewRevision > layout.MaxRevision {
 			return bad("an edit adds a later revision, within 1 to %d", layout.MaxRevision)

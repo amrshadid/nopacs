@@ -12,7 +12,7 @@ import (
 )
 
 // What a purge may remove (correction_keys), what else it clears of a
-// withdrawn subject, and what a correction not ended holds for arrivals.
+// withdrawn patient, and what a correction not ended holds for arrivals.
 // The clock a purge trusts is corrections_clock.go's.
 
 // PurgeTargets implements tenant.Corrections.
@@ -45,20 +45,20 @@ func (k Sending) PurgeTargets(ctx context.Context, id string, limit int) ([]tena
 		// An instance's object is shared when a live row resolves to its
 		// key: the same UID on the same storage, by the key the catalog
 		// holds whole, or by the layout's key under the same labels.
-		err = tx.Query(ctx, `SELECT ck.ord, ck.storage, ck.subject_label, ck.session_label, ck.scan_label, ck.sop_instance_uid,
+		err = tx.Query(ctx, `SELECT ck.ord, ck.storage, ck.patient_label, ck.study_label, ck.series_label, ck.sop_instance_uid,
 			ck.storage_key, ck.size, ck.sha256, ck.copies_done,
-			EXISTS (SELECT 1 FROM instances AS i JOIN scans AS s ON s.id = i.scan_id WHERE ck.ord = 1
+			EXISTS (SELECT 1 FROM instances AS i JOIN series AS s ON s.id = i.series_id WHERE ck.ord = 1
 				AND i.sop_instance_uid = ck.sop_instance_uid AND s.storage = ck.storage
 				AND ((ck.storage_key <> '' AND i.storage_key = ck.storage_key)
-					OR (ck.storage_key = '' AND i.storage_key = '' AND s.subject_label = ck.subject_label
-						AND s.session_label = ck.session_label AND s.label = ck.scan_label)))
+					OR (ck.storage_key = '' AND i.storage_key = '' AND s.patient_label = ck.patient_label
+						AND s.study_label = ck.study_label AND s.label = ck.series_label)))
 			FROM correction_keys AS ck WHERE ck.correction_id = ? AND ck.outcome = ''
-			ORDER BY ck.ord, ck.storage, ck.subject_label, ck.session_label, ck.scan_label, ck.sop_instance_uid LIMIT ?`,
+			ORDER BY ck.ord, ck.storage, ck.patient_label, ck.study_label, ck.series_label, ck.sop_instance_uid LIMIT ?`,
 			[]any{id, limit}, func(r Row) error {
 				var t tenant.PurgeTarget
 				var sum []byte
 				var done string
-				if err := r.Scan(&t.Ord, &t.Storage, &t.Path.Subject, &t.Path.Session, &t.Path.Scan, &t.UID, &t.StorageKey, &t.Size,
+				if err := r.Scan(&t.Ord, &t.Storage, &t.Path.Patient, &t.Path.Study, &t.Path.Series, &t.UID, &t.StorageKey, &t.Size,
 					&sum, &done, &t.Shared); err != nil {
 					return err
 				}
@@ -76,15 +76,15 @@ func (k Sending) PurgeTargets(ctx context.Context, id string, limit int) ([]tena
 				return err
 			}
 		}
-		// A scan's manifest or metadata is shared when a live scan is at
+		// A series' manifest or metadata is shared when a live series is at
 		// its labels on its storage.
 		for i := range out {
 			t := &out[i]
 			if t.Ord == tenant.TargetInstance {
 				continue
 			}
-			live, err := exists(ctx, tx, `SELECT 1 FROM scans WHERE subject_folded = ? AND session_folded = ? AND folded = ? AND storage = ?`,
-				label.Fold(t.Path.Subject), label.Fold(t.Path.Session), label.Fold(t.Path.Scan), t.Storage)
+			live, err := exists(ctx, tx, `SELECT 1 FROM series WHERE patient_folded = ? AND study_folded = ? AND folded = ? AND storage = ?`,
+				label.Fold(t.Path.Patient), label.Fold(t.Path.Study), label.Fold(t.Path.Series), t.Storage)
 			if err != nil {
 				return err
 			}
@@ -119,9 +119,9 @@ func (k Sending) AddPurgeTargets(ctx context.Context, id string, targets []tenan
 			if !t.SHA256.IsZero() {
 				sum = t.SHA256[:]
 			}
-			added, err := tx.Exec(ctx, `INSERT INTO correction_keys (correction_id, ord, storage, subject_label, session_label, scan_label,
+			added, err := tx.Exec(ctx, `INSERT INTO correction_keys (correction_id, ord, storage, patient_label, study_label, series_label,
 				sop_instance_uid, storage_key, size, sha256, outcome) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '') ON CONFLICT DO NOTHING`,
-				id, t.Ord, t.Storage, t.Path.Subject, t.Path.Session, t.Path.Scan, t.UID, t.StorageKey, t.Size, sum)
+				id, t.Ord, t.Storage, t.Path.Patient, t.Path.Study, t.Path.Series, t.UID, t.StorageKey, t.Size, sum)
 			if err != nil {
 				return err
 			}
@@ -165,7 +165,7 @@ func (k Sending) SettlePurgeTargets(ctx context.Context, id string, settled []te
 		}
 		places := map[string]purgePlace{}
 		gens := &generations{tx: tx}
-		const where = ` WHERE correction_id = ? AND ord = ? AND storage = ? AND subject_label = ? AND session_label = ? AND scan_label = ?
+		const where = ` WHERE correction_id = ? AND ord = ? AND storage = ? AND patient_label = ? AND study_label = ? AND series_label = ?
 			AND sop_instance_uid = ? AND outcome = ''`
 		for _, s := range settled {
 			for _, o := range s.Removals {
@@ -174,7 +174,7 @@ func (k Sending) SettlePurgeTargets(ctx context.Context, id string, settled []te
 				}
 			}
 			t := s.Target
-			key := []any{id, t.Ord, t.Storage, t.Path.Subject, t.Path.Session, t.Path.Scan, t.UID}
+			key := []any{id, t.Ord, t.Storage, t.Path.Patient, t.Path.Study, t.Path.Series, t.UID}
 			if s.Outcome != tenant.OutcomePending {
 				// The object's size as the correction recorded it, which
 				// leaves what corrections own with the outcome.
@@ -338,7 +338,7 @@ func (k Sending) RetainedDue(ctx context.Context, now time.Time, limit int) ([]t
 
 // withdrawnQuarantine is the condition on quarantine AS q of the files a
 // delete of each level clears, with its arguments: its target's instance;
-// its scans' series; its sessions' studies; and for a subject, the files of
+// its series' Series Instance UIDs; its studies' Study Instance UIDs; and for a patient, the files of
 // the receptions under any label it held. A file of a reception not ended
 // is left to that reception.
 func withdrawnQuarantine(c tenant.Correction) (string, []any) {
@@ -347,30 +347,30 @@ func withdrawnQuarantine(c tenant.Correction) (string, []any) {
 	switch c.Level {
 	case corr.LevelInstance:
 		where, args = `q.sop_instance_uid = ?`, []any{c.Target.Instance}
-	case corr.LevelScan:
-		where, args = `q.series_uid IN (SELECT series_uid FROM correction_scans WHERE correction_id = ?)`, []any{c.ID}
-	case corr.LevelSession:
-		where, args = `q.study_uid IN (SELECT study_uid FROM correction_scans WHERE correction_id = ?)`, []any{c.ID}
+	case corr.LevelSeries:
+		where, args = `q.series_uid IN (SELECT series_uid FROM correction_series WHERE correction_id = ?)`, []any{c.ID}
+	case corr.LevelStudy:
+		where, args = `q.study_uid IN (SELECT study_uid FROM correction_series WHERE correction_id = ?)`, []any{c.ID}
 	default:
-		where = `(q.study_uid IN (SELECT study_uid FROM correction_scans WHERE correction_id = ?)
-			OR q.reception_id IN (SELECT r.id FROM receptions AS r WHERE r.subject_label IN
-				(SELECT value FROM deleted_targets WHERE correction_id = ? AND kind = 'subject')))`
+		where = `(q.study_uid IN (SELECT study_uid FROM correction_series WHERE correction_id = ?)
+			OR q.reception_id IN (SELECT r.id FROM receptions AS r WHERE r.patient_label IN
+				(SELECT value FROM deleted_targets WHERE correction_id = ? AND kind = 'patient')))`
 		args = []any{c.ID, c.ID}
 	}
 	return `(` + where + `) AND NOT EXISTS (SELECT 1 FROM receptions AS rr WHERE rr.id = q.reception_id AND rr.ended = ?)`, args
 }
 
 // withdrawnReceptions is the condition on receptions AS r of the ended
-// receptions a delete of a session or a subject blanks, with its
-// arguments; a delete of a scan or an instance blanks none, since the
+// receptions a delete of a study or a patient blanks, with its
+// arguments; a delete of a series or an instance blanks none, since the
 // study stays.
 func withdrawnReceptions(c tenant.Correction) (string, []any, bool) {
 	switch c.Level {
-	case corr.LevelSession:
-		return `r.study_uid IN (SELECT study_uid FROM correction_scans WHERE correction_id = ?)`, []any{c.ID}, true
-	case corr.LevelSubject:
-		return `(r.study_uid IN (SELECT study_uid FROM correction_scans WHERE correction_id = ?) OR r.subject_label IN
-			(SELECT value FROM deleted_targets WHERE correction_id = ? AND kind = 'subject'))`, []any{c.ID, c.ID}, true
+	case corr.LevelStudy:
+		return `r.study_uid IN (SELECT study_uid FROM correction_series WHERE correction_id = ?)`, []any{c.ID}, true
+	case corr.LevelPatient:
+		return `(r.study_uid IN (SELECT study_uid FROM correction_series WHERE correction_id = ?) OR r.patient_label IN
+			(SELECT value FROM deleted_targets WHERE correction_id = ? AND kind = 'patient'))`, []any{c.ID, c.ID}, true
 	}
 	return "", nil, false
 }
@@ -448,7 +448,7 @@ func (k Sending) ClearWithdrawn(ctx context.Context, id string) ([]string, error
 			}
 			// The study's UID is unique with its arrival number, so each
 			// reception's is the correction's id and its own.
-			if _, err := tx.Exec(ctx, `UPDATE receptions SET subject_label = ?, session_label = ?, study_uid = ? WHERE id = ?`,
+			if _, err := tx.Exec(ctx, `UPDATE receptions SET patient_label = ?, study_label = ?, study_uid = ? WHERE id = ?`,
 				c.ID, c.ID, c.ID+"-"+rid, rid); err != nil {
 				return err
 			}
@@ -487,22 +487,22 @@ func (k Sending) MarkSwept(ctx context.Context, id string) error {
 	})
 }
 
-// SweepableScans implements tenant.Corrections.
-func (k Sending) SweepableScans(ctx context.Context, id string) (map[string]bool, error) {
+// SweepableSeries implements tenant.Corrections.
+func (k Sending) SweepableSeries(ctx context.Context, id string) (map[string]bool, error) {
 	if err := tenant.ValidateCorrectionID(id); err != nil {
 		return nil, err
 	}
 	out := map[string]bool{}
-	err := k.Host.Read(ctx, "the relabel's scans cannot be read", func(tx SendingTx) error {
+	err := k.Host.Read(ctx, "the relabel's series cannot be read", func(tx SendingTx) error {
 		clear(out)
-		scans, err := correctionScansIn(ctx, tx, id)
+		seriesList, err := correctionSeriesIn(ctx, tx, id)
 		if err != nil {
 			return err
 		}
-		for _, s := range scans {
+		for _, s := range seriesList {
 			np := s.NewPath
-			live, err := exists(ctx, tx, `SELECT 1 FROM scans WHERE subject_folded = ? AND session_folded = ? AND folded = ?`,
-				label.Fold(np.Subject), label.Fold(np.Session), label.Fold(np.Scan))
+			live, err := exists(ctx, tx, `SELECT 1 FROM series WHERE patient_folded = ? AND study_folded = ? AND folded = ?`,
+				label.Fold(np.Patient), label.Fold(np.Study), label.Fold(np.Series))
 			if err != nil {
 				return err
 			}
@@ -528,7 +528,7 @@ func (k Sending) SweepableScans(ctx context.Context, id string) (map[string]bool
 // HeldByCorrection implements tenant.Corrections.
 func (k Sending) HeldByCorrection(ctx context.Context, p label.Path, studyUID, seriesUID string) (tenant.CorrectionHold, error) {
 	if err := p.Check(); err != nil {
-		return tenant.CorrectionHold{}, fault.Wrap(fault.Invalid, err, "a scan's labels pass the label rule")
+		return tenant.CorrectionHold{}, fault.Wrap(fault.Invalid, err, "a series' labels pass the label rule")
 	}
 	var out tenant.CorrectionHold
 	err := k.Host.Read(ctx, "what the corrections hold cannot be read", func(tx SendingTx) error {
@@ -539,16 +539,16 @@ func (k Sending) HeldByCorrection(ctx context.Context, p label.Path, studyUID, s
 	return out, err
 }
 
-// CheckCorrectionHolds refuses, in a scan's commit, labels or UIDs a
+// CheckCorrectionHolds refuses, in a series' commit, labels or UIDs a
 // correction not ended holds, as the label conflict HeldError makes: the
 // archive step looked before it put anything (HeldByCorrection), and the
 // commit decides in its own transaction.
-func CheckCorrectionHolds(ctx context.Context, tx SendingTx, c tenant.ScanCommit) error {
+func CheckCorrectionHolds(ctx context.Context, tx SendingTx, c tenant.SeriesCommit) error {
 	uids := make([]string, len(c.Instances))
 	for i, in := range c.Instances {
 		uids[i] = in.SOPInstanceUID
 	}
-	h, err := correctionHold(ctx, tx, label.Path{Subject: c.SubjectLabel, Session: c.SessionLabel, Scan: c.ScanLabel}, c.StudyUID,
+	h, err := correctionHold(ctx, tx, label.Path{Patient: c.PatientLabel, Study: c.StudyLabel, Series: c.SeriesLabel}, c.StudyUID,
 		c.SeriesUID, uids)
 	if err != nil || h.Correction == "" {
 		return err
@@ -556,24 +556,24 @@ func CheckCorrectionHolds(ctx context.Context, tx SendingTx, c tenant.ScanCommit
 	return tenant.HeldError(h)
 }
 
-// correctionHold answers the correction not ended that holds the scan path
+// correctionHold answers the correction not ended that holds the series path
 // p, its study, its series or one of the instances, and at which level: a
 // delete's hidden rows, by label at each level and by UID; a relabel's old
 // labels at its level, and its new ones while it is prepared (its copies
 // are being written there). A relabel published owns the new labels' rows
 // as the catalog's: what lands there is never in its purge.
-func correctionHold(ctx context.Context, tx SendingTx, p label.Path, study, series string, uids []string) (tenant.CorrectionHold, error) {
-	fs, fe, fc := label.Fold(p.Subject), label.Fold(p.Session), label.Fold(p.Scan)
+func correctionHold(ctx context.Context, tx SendingTx, p label.Path, studyUID, seriesUID string, uids []string) (tenant.CorrectionHold, error) {
+	fs, fe, fc := label.Fold(p.Patient), label.Fold(p.Study), label.Fold(p.Series)
 	var id string
 	for _, q := range []struct {
 		level, query string
 		args         []any
 	}{
-		{corr.LevelSubject, `SELECT correction_id FROM hidden_subjects WHERE folded = ? LIMIT 1`, []any{fs}},
-		{corr.LevelSession, `SELECT correction_id FROM hidden_sessions WHERE study_uid = ? OR (subject_folded = ? AND folded = ?) LIMIT 1`,
-			[]any{study, fs, fe}},
-		{corr.LevelScan, `SELECT correction_id FROM hidden_scans WHERE series_uid = ?
-			OR (subject_folded = ? AND session_folded = ? AND folded = ?) LIMIT 1`, []any{series, fs, fe, fc}},
+		{corr.LevelPatient, `SELECT correction_id FROM hidden_patients WHERE folded = ? LIMIT 1`, []any{fs}},
+		{corr.LevelStudy, `SELECT correction_id FROM hidden_studies WHERE study_uid = ? OR (patient_folded = ? AND folded = ?) LIMIT 1`,
+			[]any{studyUID, fs, fe}},
+		{corr.LevelSeries, `SELECT correction_id FROM hidden_series WHERE series_uid = ?
+			OR (patient_folded = ? AND study_folded = ? AND folded = ?) LIMIT 1`, []any{seriesUID, fs, fe, fc}},
 	} {
 		found, err := tx.QueryRow(ctx, q.query, q.args, &id)
 		if err != nil {
@@ -598,22 +598,22 @@ func correctionHold(ctx context.Context, tx SendingTx, p label.Path, study, seri
 		}
 	}
 	var out tenant.CorrectionHold
-	err := tx.Query(ctx, `SELECT c.id, c.kind, c.level, c.state, cs.subject_label, cs.session_label, cs.scan_label, cs.new_subject,
-		cs.new_session, cs.new_scan FROM correction_scans AS cs JOIN corrections AS c ON c.id = cs.correction_id
+	err := tx.Query(ctx, `SELECT c.id, c.kind, c.level, c.state, cs.patient_label, cs.study_label, cs.series_label, cs.new_patient,
+		cs.new_study, cs.new_series FROM correction_series AS cs JOIN corrections AS c ON c.id = cs.correction_id
 		WHERE c.kind IN ('relabel', 'move') AND c.state IN ('prepared', 'committed', 'purging')
-		AND (lower(cs.subject_label) = ? OR lower(cs.new_subject) = ?) ORDER BY c.id`, []any{fs, fs}, func(r Row) error {
+		AND (lower(cs.patient_label) = ? OR lower(cs.new_patient) = ?) ORDER BY c.id`, []any{fs, fs}, func(r Row) error {
 		var cid, kind, level, state string
 		var old, nw label.Path
-		if err := r.Scan(&cid, &kind, &level, &state, &old.Subject, &old.Session, &old.Scan, &nw.Subject, &nw.Session,
-			&nw.Scan); err != nil {
+		if err := r.Scan(&cid, &kind, &level, &state, &old.Patient, &old.Study, &old.Series, &nw.Patient, &nw.Study,
+			&nw.Series); err != nil {
 			return err
 		}
-		// A move's new labels are each session it files under the
+		// A move's new labels are each study it files under the
 		// destination, never the whole destination, which takes its own
 		// arrivals meanwhile.
 		newLevel := level
 		if kind == string(corr.KindMove) {
-			newLevel = corr.LevelSession
+			newLevel = corr.LevelStudy
 		}
 		if out.Correction == "" && (atLevel(old, p, level) || state == string(corr.StatePrepared) && atLevel(nw, p, newLevel)) {
 			out = tenant.CorrectionHold{Correction: cid, Level: level}
@@ -623,16 +623,16 @@ func correctionHold(ctx context.Context, tx SendingTx, p label.Path, study, seri
 	return out, err
 }
 
-// atLevel reports whether the scan path p lies under a's label at level,
-// case folded: a subject's relabel holds its whole subject, a session's its
-// session, a scan's its scan.
+// atLevel reports whether the series path p lies under a's label at level,
+// case folded: a patient's relabel holds its whole patient, a study's its
+// study, a series' its series.
 func atLevel(a, p label.Path, level string) bool {
 	same := func(x, y string) bool { return label.Fold(x) == label.Fold(y) }
 	switch level {
-	case corr.LevelSubject:
-		return same(a.Subject, p.Subject)
-	case corr.LevelSession:
-		return same(a.Subject, p.Subject) && same(a.Session, p.Session)
+	case corr.LevelPatient:
+		return same(a.Patient, p.Patient)
+	case corr.LevelStudy:
+		return same(a.Patient, p.Patient) && same(a.Study, p.Study)
 	}
-	return same(a.Subject, p.Subject) && same(a.Session, p.Session) && same(a.Scan, p.Scan)
+	return same(a.Patient, p.Patient) && same(a.Study, p.Study) && same(a.Series, p.Series)
 }

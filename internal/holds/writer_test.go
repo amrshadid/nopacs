@@ -71,13 +71,13 @@ func TestPlaceWritesTheRecordBeforeTheRow(t *testing.T) {
 			}
 		}
 	}
-	h := r.place(w, r.subjects[0])
+	h := r.place(w, r.patients[0])
 	for _, s := range r.stores {
 		s.beforeP = nil
 	}
 	for _, storage := range []string{testkit.GenStorage, replica} {
 		rec := r.record(storage, h.ID)
-		if !rec.Active() || rec.Level != record.LevelSubject || rec.Subject != r.subjects[0] || rec.PlacedBy != "K1234567890a" ||
+		if !rec.Active() || rec.Level != record.LevelPatient || rec.Patient != r.patients[0] || rec.PlacedBy != "K1234567890a" ||
 			rec.ReasonSHA256 != record.ReasonDigest("litigation 2026-17") || rec.Seq != 1 || !rec.Placed.Equal(h.Placed) {
 			t.Fatalf("the record on %s is %+v, the hold %+v", storage, rec, h)
 		}
@@ -88,7 +88,7 @@ func TestPlaceWritesTheRecordBeforeTheRow(t *testing.T) {
 	if !slices.Equal(h.Storages, []string{replica, testkit.GenStorage}) || len(h.StoragesPending) != 0 {
 		t.Fatalf("the hold's records stand %v, pending %v", h.Storages, h.StoragesPending)
 	}
-	again, made, err := w.Place(r.ctx, Placing{Target: tenant.HoldTarget{Subject: r.subjects[0]}, Reason: "litigation 2026-17", Audit: r.audit()})
+	again, made, err := w.Place(r.ctx, Placing{Target: tenant.HoldTarget{Patient: r.patients[0]}, Reason: "litigation 2026-17", Audit: r.audit()})
 	if err != nil || made || again.ID != h.ID {
 		t.Fatalf("the same hold placed again answers %+v, %v, %v", again, made, err)
 	}
@@ -105,7 +105,7 @@ func TestAPrimaryThatFailsRefusesTheHold(t *testing.T) {
 	r := newRig(t)
 	w := r.writer()
 	r.stores[testkit.GenStorage].fail.Store(true)
-	_, _, err := w.Place(r.ctx, Placing{Target: tenant.HoldTarget{Subject: r.subjects[0]}, Reason: "litigation", Audit: r.audit()})
+	_, _, err := w.Place(r.ctx, Placing{Target: tenant.HoldTarget{Patient: r.patients[0]}, Reason: "litigation", Audit: r.audit()})
 	if fault.KindOf(err) != fault.Unavailable {
 		t.Fatalf("Place with its primary down = %v, want the storage's unavailable", err)
 	}
@@ -127,7 +127,7 @@ func TestAHoldRefusedByTheStoreLeavesNoActiveRecord(t *testing.T) {
 	r := newRig(t)
 	w := r.writer()
 	denied := func(context.Context) error { return fault.New(fault.Denied, "the caller may not place a hold") }
-	_, _, err := w.Place(r.ctx, Placing{Target: tenant.HoldTarget{Subject: r.subjects[0]}, Reason: "litigation", Audit: r.audit(), Guard: denied})
+	_, _, err := w.Place(r.ctx, Placing{Target: tenant.HoldTarget{Patient: r.patients[0]}, Reason: "litigation", Audit: r.audit(), Guard: denied})
 	if fault.KindOf(err) != fault.Denied {
 		t.Fatalf("Place under a guard that refuses = %v", err)
 	}
@@ -145,7 +145,7 @@ func TestTheWorkerWritesWhatAReplicaIsOwed(t *testing.T) {
 	r := newRig(t)
 	w := r.writer()
 	r.stores[replica].fail.Store(true)
-	h := r.place(w, r.subjects[0])
+	h := r.place(w, r.patients[0])
 	if !slices.Equal(h.StoragesPending, []string{replica}) || r.hasRecord(replica, h.ID) {
 		t.Fatalf("a hold whose replica did not answer: pending %v", h.StoragesPending)
 	}
@@ -156,7 +156,7 @@ func TestTheWorkerWritesWhatAReplicaIsOwed(t *testing.T) {
 	if n, err := w.WriteOwed(r.ctx); err != nil || n != 1 {
 		t.Fatalf("the pass wrote %d, %v, want 1", n, err)
 	}
-	if rec := r.record(replica, h.ID); !rec.Active() || rec.Seq != 1 || rec.Subject != r.subjects[0] {
+	if rec := r.record(replica, h.ID); !rec.Active() || rec.Seq != 1 || rec.Patient != r.patients[0] {
 		t.Fatalf("the record written on the replica is %+v", rec)
 	}
 	if owed, err := r.db.HoldRecordsOwed(r.ctx, tenant.HoldOwedPage{Limit: 10}); err != nil || len(owed) != 0 {
@@ -173,7 +173,7 @@ func TestTheWorkerWritesWhatAReplicaIsOwed(t *testing.T) {
 func TestReleaseRewritesTheRecordWithItsTime(t *testing.T) {
 	r := newRig(t)
 	w := r.writer()
-	h := r.place(w, r.subjects[0])
+	h := r.place(w, r.patients[0])
 	r.stores[testkit.GenStorage].fail.Store(true)
 	if _, err := w.Release(r.ctx, Releasing{ID: h.ID, Reason: "settled", Audit: r.audit()}); fault.KindOf(err) != fault.Unavailable {
 		t.Fatalf("a release with its primary down = %v", err)
@@ -191,7 +191,7 @@ func TestReleaseRewritesTheRecordWithItsTime(t *testing.T) {
 	}
 	for _, storage := range []string{testkit.GenStorage, replica} {
 		rec := r.record(storage, h.ID)
-		if rec.Active() || !rec.Released.Equal(out.Released) || rec.Seq != 4 || rec.Subject != r.subjects[0] {
+		if rec.Active() || !rec.Released.Equal(out.Released) || rec.Seq != 4 || rec.Patient != r.patients[0] {
 			t.Fatalf("the record on %s after the release is %+v, the hold %+v", storage, rec, out)
 		}
 	}
@@ -211,13 +211,13 @@ func TestReleaseRewritesTheRecordWithItsTime(t *testing.T) {
 func TestARelabeledHoldsRecordIsRewritten(t *testing.T) {
 	r := newRig(t)
 	w := r.writer()
-	h := r.place(w, r.subjects[0])
+	h := r.place(w, r.patients[0])
 	id, err := tenant.NewCorrectionID(time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
 	c, _, err := r.db.PrepareCorrection(r.ctx, tenant.CorrectionPrepare{ID: id, Kind: record.KindRelabel,
-		Target: tenant.CorrectionTarget{Subject: r.subjects[0]}, ToLabel: "sub-moved", Reason: "wrong subject id", Now: time.Now()}, r.audit(), nil)
+		Target: tenant.CorrectionTarget{Patient: r.patients[0]}, ToLabel: "pat-moved", Reason: "wrong patient id", Now: time.Now()}, r.audit(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -228,7 +228,7 @@ func TestARelabeledHoldsRecordIsRewritten(t *testing.T) {
 		t.Fatalf("the pass after the relabel wrote %d, %v, want the primary's and the replica's", n, err)
 	}
 	for _, storage := range []string{testkit.GenStorage, replica} {
-		if rec := r.record(storage, h.ID); rec.Subject != "sub-moved" || rec.Seq != 2 || !rec.Active() {
+		if rec := r.record(storage, h.ID); rec.Patient != "pat-moved" || rec.Seq != 2 || !rec.Active() {
 			t.Fatalf("the record on %s after the relabel is %+v", storage, rec)
 		}
 	}
@@ -241,7 +241,7 @@ func TestARelabeledHoldsRecordIsRewritten(t *testing.T) {
 // covers is then refused as held.
 func TestALostHoldIsAdoptedFromItsRecord(t *testing.T) {
 	r := newRig(t)
-	h := r.place(r.writer(), r.subjects[0])
+	h := r.place(r.writer(), r.patients[0])
 	fresh := openTenant(t, 1)
 	w, err := New(r.config(fresh))
 	if err != nil {
@@ -256,7 +256,7 @@ func TestALostHoldIsAdoptedFromItsRecord(t *testing.T) {
 		got.Seq != 1 || !got.Placed.Equal(h.Placed) {
 		t.Fatalf("the hold adopted is %+v (%v), placed %+v", got, err, h)
 	}
-	p, err := fresh.PreviewDelete(r.ctx, tenant.CorrectionTarget{Subject: r.subjects[0]}, time.Now())
+	p, err := fresh.PreviewDelete(r.ctx, tenant.CorrectionTarget{Patient: r.patients[0]}, time.Now())
 	if err != nil || !slices.Equal(p.Holds, []string{h.ID}) {
 		t.Fatalf("a delete's preview after the adoption names the holds %v (%v)", p.Holds, err)
 	}
@@ -279,9 +279,9 @@ func TestALostHoldIsAdoptedFromItsRecord(t *testing.T) {
 // than passed over; a released record that verifies makes no hold either.
 func TestATamperedRecordIsRefusedNotAdopted(t *testing.T) {
 	r := newRig(t)
-	h := r.place(r.writer(), r.subjects[0])
+	h := r.place(r.writer(), r.patients[0])
 	for _, storage := range []string{testkit.GenStorage, replica} {
-		b := bytes.Replace(r.rawRecord(storage, h.ID), []byte(r.subjects[0]), []byte(r.subjects[1]), 1)
+		b := bytes.Replace(r.rawRecord(storage, h.ID), []byte(r.patients[0]), []byte(r.patients[1]), 1)
 		r.putRaw(storage, h.ID, b)
 	}
 	fresh := openTenant(t, 1)
@@ -304,7 +304,7 @@ func TestATamperedRecordIsRefusedNotAdopted(t *testing.T) {
 // record of the same count as a released one does, the lesser error.
 func TestTheLatestRecordDecides(t *testing.T) {
 	active := record.Hold{Format: record.Format, Kind: record.HoldKind, ID: "01jd5x7k2m3n4p5q6r7s8t9v0w", Tenant: rigTenantID,
-		Level: record.LevelSubject, Subject: "sub-1", State: record.HoldActive, ReasonSHA256: record.ReasonDigest("x"),
+		Level: record.LevelPatient, Patient: "pat-1", State: record.HoldActive, ReasonSHA256: record.ReasonDigest("x"),
 		Placed: time.Now().UTC(), Seq: 1}
 	released := active
 	released.State, released.Released, released.Seq = record.HoldReleased, active.Placed.Add(time.Hour), 2
@@ -339,7 +339,7 @@ func TestWritesWaitAtTheSwitchGate(t *testing.T) {
 	var h tenant.Hold
 	go func() {
 		var err error
-		h, _, err = w.Place(r.ctx, Placing{Target: tenant.HoldTarget{Subject: r.subjects[0]}, Reason: "litigation", Audit: r.audit()})
+		h, _, err = w.Place(r.ctx, Placing{Target: tenant.HoldTarget{Patient: r.patients[0]}, Reason: "litigation", Audit: r.audit()})
 		done <- err
 	}()
 	select {
@@ -359,7 +359,7 @@ func TestWritesWaitAtTheSwitchGate(t *testing.T) {
 	}
 	cfg.Pause = refusingGate{}
 	w, _ = New(cfg)
-	_, _, err = w.Place(r.ctx, Placing{Target: tenant.HoldTarget{Subject: r.subjects[1]}, Reason: "litigation", Audit: r.audit()})
+	_, _, err = w.Place(r.ctx, Placing{Target: tenant.HoldTarget{Patient: r.patients[1]}, Reason: "litigation", Audit: r.audit()})
 	if !errors.Is(err, errSwitching) {
 		t.Fatalf("Place through a gate that refuses = %v", err)
 	}

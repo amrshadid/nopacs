@@ -13,7 +13,7 @@ import (
 
 // TestSwapRefusesChangesSinceBegin guards that a swap checks again, in its
 // own transaction, what the begin of its switch checked: a correction of a
-// scan on the primary prepared, or a rebuild queued, since the switch began
+// series on the primary prepared, or a rebuild queued, since the switch began
 // refuses the swap, the places and the switch left as they were. The port
 // refuses both while a switch runs, so the test makes each in a window it
 // opens in the database: the switch marked refused while the change is
@@ -26,16 +26,16 @@ func TestSwapRefusesChangesSinceBegin(t *testing.T) {
 		want   string
 	}{
 		{"a correction prepared", func(t *testing.T, ts *Tenant) {
-			mustExecTenant(t, ts, `INSERT INTO corrections (id, kind, level, state, records_state, origin, subject_label, session_label,
-				scan_label, instance_uid, to_label, quarantine_id, reason, key_id, confirm_token, created, committed_at, purge_after, ended_at,
+			mustExecTenant(t, ts, `INSERT INTO corrections (id, kind, level, state, records_state, origin, patient_label, study_label,
+				series_label, instance_uid, to_label, quarantine_id, reason, key_id, confirm_token, created, committed_at, purge_after, ended_at,
 				state_reason, old_revision, new_revision, old_sha256, new_sha256, received_sha256, new_size, instance_key, instance_size,
-				restore_line, arrivals_allowed, undo_reason, unresolved, subjects, sessions, scans, instances, bytes, objects_copied,
-				objects_superseded) VALUES ('01ARZ3NDEKTSV4RRFFQ69G5FAV', 'relabel', 'scan', 'prepared', '', 'person', 'sub-01', 'ses-1',
-				'scan-1', '', 'scan-2', '', 'wrong label', '', NULL, 0, NULL, NULL, NULL, '', 0, 0, NULL, NULL, NULL, 0, '', 0, NULL, 0, '',
+				restore_line, arrivals_allowed, undo_reason, unresolved, patients, studies, series, instances, bytes, objects_copied,
+				objects_superseded) VALUES ('01ARZ3NDEKTSV4RRFFQ69G5FAV', 'relabel', 'series', 'prepared', '', 'person', 'pat-01', 'stu-1',
+				'ser-1', '', 'ser-2', '', 'wrong label', '', NULL, 0, NULL, NULL, NULL, '', 0, 0, NULL, NULL, NULL, 0, '', 0, NULL, 0, '',
 				0, 0, 0, 1, 0, 0, 0, 0)`,
-				`INSERT INTO correction_scans (correction_id, series_uid, study_uid, storage, subject_label, session_label, scan_label,
-				new_subject, new_session, new_scan, instances, bytes) VALUES ('01ARZ3NDEKTSV4RRFFQ69G5FAV', '2.25.2.1', '2.25.1.1', 'store',
-				'sub-01', 'ses-1', 'scan-1', 'sub-01', 'ses-1', 'scan-2', 0, 0)`)
+				`INSERT INTO correction_series (correction_id, series_uid, study_uid, storage, patient_label, study_label, series_label,
+				new_patient, new_study, new_series, instances, bytes) VALUES ('01ARZ3NDEKTSV4RRFFQ69G5FAV', '2.25.2.1', '2.25.1.1', 'store',
+				'pat-01', 'stu-1', 'ser-1', 'pat-01', 'stu-1', 'ser-2', 0, 0)`)
 		}, tenant.BlockerCorrectionPrepared},
 		{"a rebuild queued", func(t *testing.T, ts *Tenant) {
 			_, err := ts.CreateJob(context.Background(), tenant.NewJob{ID: "rb-1", Kind: tenant.JobRebuild,
@@ -96,15 +96,15 @@ func TestCopiesDoneAtAnotherGeneration(t *testing.T) {
 		}
 	}
 	const id = "01arz3ndektsv4rrffq69g5fav"
-	mustExecTenant(t, ts, `INSERT INTO corrections (id, kind, level, state, records_state, origin, subject_label, session_label,
-		scan_label, instance_uid, to_label, quarantine_id, reason, key_id, confirm_token, created, committed_at, purge_after, ended_at,
+	mustExecTenant(t, ts, `INSERT INTO corrections (id, kind, level, state, records_state, origin, patient_label, study_label,
+		series_label, instance_uid, to_label, quarantine_id, reason, key_id, confirm_token, created, committed_at, purge_after, ended_at,
 		state_reason, old_revision, new_revision, old_sha256, new_sha256, received_sha256, new_size, instance_key, instance_size,
-		restore_line, arrivals_allowed, undo_reason, unresolved, subjects, sessions, scans, instances, bytes, objects_copied,
-		objects_superseded) VALUES ('`+id+`', 'delete', 'scan', 'purging', 'purging', 'person', 'sub-01', 'ses-1',
-		'scan-1', '', '', '', 'consent withdrawn', '', NULL, 0, 0, 0, NULL, '', 0, 0, NULL, NULL, NULL, 0, '', 0, NULL, 0, '',
+		restore_line, arrivals_allowed, undo_reason, unresolved, patients, studies, series, instances, bytes, objects_copied,
+		objects_superseded) VALUES ('`+id+`', 'delete', 'series', 'purging', 'purging', 'person', 'pat-01', 'stu-1',
+		'ser-1', '', '', '', 'consent withdrawn', '', NULL, 0, 0, 0, NULL, '', 0, 0, NULL, NULL, NULL, 0, '', 0, NULL, 0, '',
 		0, 0, 0, 1, 1, 10, 0, 0)`,
-		`INSERT INTO correction_keys (correction_id, ord, storage, subject_label, session_label, scan_label, sop_instance_uid,
-		storage_key, size, sha256, outcome) VALUES ('`+id+`', 1, 'store', 'sub-01', 'ses-1', 'scan-1', '2.25.3.1', '', 10, NULL, '')`)
+		`INSERT INTO correction_keys (correction_id, ord, storage, patient_label, study_label, series_label, sop_instance_uid,
+		storage_key, size, sha256, outcome) VALUES ('`+id+`', 1, 'store', 'pat-01', 'stu-1', 'ser-1', '2.25.3.1', '', 10, NULL, '')`)
 	targets, err := ts.PurgeTargets(ctx, id, 10)
 	if err != nil || len(targets) != 1 {
 		t.Fatalf("PurgeTargets = %+v, %v", targets, err)

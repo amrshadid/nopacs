@@ -20,7 +20,7 @@ func TestQuarantineWarningIsReportedAndMeasured(t *testing.T) {
 	r.w.wakeFeed = func(string) { woken++ }
 	q := tenant.QuarantinedFile{
 		ID: "id-held", Reason: tenant.QuarantineBadLabel, Receiver: "dimse",
-		Details: map[string]string{"label": "subject", "attribute": "PatientID", "fault": "missing"},
+		Details: map[string]string{"label": "patient", "attribute": "PatientID", "fault": "missing"},
 		Caller:  tenant.Caller{CallingAETitle: "PRISMA1", CalledAETitle: "NOPACS", Address: "10.20.0.31:50288"},
 		Size:    4096, SHA256: sha256.Sum256([]byte("held")), SOPClassUID: "1.2.840.10008.5.1.4.1.1.4", SOPInstanceUID: "2.25.91",
 		StudyUID: "2.25.1234567890", SeriesUID: "2.25.222", TransferSyntaxUID: "1.2.840.10008.1.2.1",

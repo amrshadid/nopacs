@@ -10,10 +10,10 @@ import (
 )
 
 // refuseOriginals returns the refusal of a masked key reading what the query
-// names when a scan the read will go through holds an instance archived as
+// names when a series the read will go through holds an instance archived as
 // received, from the catalog's flags alone and before the first message: the
 // instances are refused one at a time as the stream meets them, which for a
-// subject that holds de-identified sessions before the one as received would
+// patient that holds de-identified studies before the one as received would
 // end the stream with a refusal after it had sent files. Any other caller
 // reads whatever the query names.
 func (q readQuery) refuseOriginals(ctx context.Context, p tenant.Pipeline, d access.Decision) error {
@@ -22,37 +22,37 @@ func (q readQuery) refuseOriginals(ctx context.Context, p tenant.Pipeline, d acc
 	}
 	switch {
 	case q.instance != "":
-		in, err := p.HeldInstance(ctx, label.Path{Subject: q.subject, Session: q.session, Scan: q.scan}, q.instance)
+		in, err := p.HeldInstance(ctx, label.Path{Patient: q.patient, Study: q.study, Series: q.series}, q.instance)
 		if err != nil {
 			return err
 		}
 		return refuseAsReceived(d, in)
-	case q.scan != "":
-		scan, err := lookupScan(ctx, p, label.Path{Subject: q.subject, Session: q.session, Scan: q.scan})
+	case q.series != "":
+		series, err := lookupSeries(ctx, p, label.Path{Patient: q.patient, Study: q.study, Series: q.series})
 		if err != nil {
 			return err
 		}
-		if scan.AsReceived {
+		if series.AsReceived {
 			return d.RefuseOriginals()
 		}
 		return nil
-	case q.session != "":
-		return q.refuseSession(ctx, p, d, q.session)
+	case q.study != "":
+		return q.refuseStudy(ctx, p, d, q.study)
 	}
 	page := master.Page{Limit: master.MaxPageLimit}
 	for {
-		got, err := p.ListSessions(ctx, tenant.SessionFilter{SubjectLabel: q.subject, Order: tenant.OrderLabel}, page)
+		got, err := p.ListStudies(ctx, tenant.StudyFilter{PatientLabel: q.patient, Order: tenant.OrderLabel}, page)
 		if err != nil {
 			return err
 		}
 		for _, se := range got.Items {
-			if q.after != nil && label.Fold(se.Label) < q.after.session {
+			if q.after != nil && label.Fold(se.Label) < q.after.study {
 				continue
 			}
 			if !se.AsReceived {
 				continue
 			}
-			if err := q.refuseSession(ctx, p, d, se.Label); err != nil {
+			if err := q.refuseStudy(ctx, p, d, se.Label); err != nil {
 				return err
 			}
 		}
@@ -63,18 +63,18 @@ func (q readQuery) refuseOriginals(ctx context.Context, p tenant.Pipeline, d acc
 	}
 }
 
-// refuseSession returns the refusal of a masked key reading the scans of a
-// session from the position the query resumes after, when one holds an
+// refuseStudy returns the refusal of a masked key reading the series of a
+// study from the position the query resumes after, when one holds an
 // instance archived as received.
-func (q readQuery) refuseSession(ctx context.Context, p tenant.Pipeline, d access.Decision, session string) error {
+func (q readQuery) refuseStudy(ctx context.Context, p tenant.Pipeline, d access.Decision, study string) error {
 	page := master.Page{Limit: master.MaxPageLimit}
 	for {
-		got, err := p.ListScans(ctx, tenant.ScanFilter{SubjectLabel: q.subject, SessionLabel: session, Order: tenant.OrderLabel}, page)
+		got, err := p.ListSeries(ctx, tenant.SeriesFilter{PatientLabel: q.patient, StudyLabel: study, Order: tenant.OrderLabel}, page)
 		if err != nil {
 			return err
 		}
 		for _, sc := range got.Items {
-			if a := q.after; a != nil && label.Fold(sc.SessionLabel) == a.session && label.Fold(sc.Label) < a.scan {
+			if a := q.after; a != nil && label.Fold(sc.StudyLabel) == a.study && label.Fold(sc.Label) < a.series {
 				continue
 			}
 			if sc.AsReceived {

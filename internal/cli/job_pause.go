@@ -19,7 +19,7 @@ func (a *app) newJobPause() *cobra.Command {
 		Short: "Pause a send job or a batch delete job until it is resumed",
 		Long: `Pause a queued or running job: it stays in its state, starts no more work,
 and goes on from where it stopped once resumed ("job resume"); its reason reads
-"paused". A send job's scan being sent stops at its next record of progress
+"paused". A send job's series being sent stops at its next record of progress
 (at most 64 instances or a second), what the peer answered kept; a batch
 delete's target being deleted finishes. Only a send job and a batch delete job
 pause in this version; another kind, or a job that ended, is refused (exit 5).

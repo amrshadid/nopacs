@@ -8,13 +8,13 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// eachScanInstance calls fn for each instance the catalog holds in the scan
+// eachSeriesInstance calls fn for each instance the catalog holds in the series
 // of the series, whichever reception confirmed it, a page at a time
-// (tenant.ScanContents).
-func (p *Pipeline) eachScanInstance(ctx context.Context, series string, fn func(tenant.ScanInstance) error) error {
+// (tenant.SeriesContents).
+func (p *Pipeline) eachSeriesInstance(ctx context.Context, seriesUID string, fn func(tenant.SeriesInstance) error) error {
 	page := master.Page{Limit: master.MaxPageLimit}
 	for {
-		ins, next, err := p.store.ScanInstances(ctx, series, page)
+		ins, next, err := p.store.SeriesInstances(ctx, seriesUID, page)
 		if err != nil {
 			return err
 		}
@@ -32,12 +32,12 @@ func (p *Pipeline) eachScanInstance(ctx context.Context, series string, fn func(
 
 // manifestFile is a catalog instance as a manifest lists it: the checksum
 // is that of what was written and read back.
-func manifestFile(in tenant.ScanInstance) manifest.File {
+func manifestFile(in tenant.SeriesInstance) manifest.File {
 	return manifest.File{Key: in.Key, Offset: in.Offset, Length: in.Length, Size: in.Size, SHA256: in.ArchivedSHA256.String(), SOPInstanceUID: in.SOPInstanceUID}
 }
 
-// scanManifest returns the manifest of the scan of the series as it is to
-// be written now: every instance the catalog holds in the scan, whichever
+// seriesManifest returns the manifest of the series of the Series Instance UID as it is to
+// be written now: every instance the catalog holds in the series, whichever
 // reception confirmed it, with this reception's files added. It is made
 // from the catalog, never from what is on the storage, so a manifest a
 // crash or another process left short is made whole by the next one
@@ -45,13 +45,13 @@ func manifestFile(in tenant.ScanInstance) manifest.File {
 // the catalog lists only what was confirmed. A UID this reception writes is
 // claimed by it, so the catalog holds none under it; its file is listed
 // once.
-func (p *Pipeline) scanManifest(ctx context.Context, series string, files []manifest.File) (manifest.Manifest, error) {
+func (p *Pipeline) seriesManifest(ctx context.Context, seriesUID string, files []manifest.File) (manifest.Manifest, error) {
 	ours := make(map[string]bool, len(files))
 	for _, f := range files {
 		ours[f.SOPInstanceUID] = true
 	}
 	var held []manifest.File
-	if err := p.eachScanInstance(ctx, series, func(in tenant.ScanInstance) error {
+	if err := p.eachSeriesInstance(ctx, seriesUID, func(in tenant.SeriesInstance) error {
 		if !ours[in.SOPInstanceUID] {
 			held = append(held, manifestFile(in))
 		}
@@ -63,18 +63,18 @@ func (p *Pipeline) scanManifest(ctx context.Context, series string, files []mani
 	return m, err
 }
 
-// scanListed checks that every instance the catalog holds in the scan of
-// the series, confirmed by this reception or by another, is in the scan's
+// seriesListed checks that every instance the catalog holds in the series of
+// the series, confirmed by this reception or by another, is in the series'
 // manifest with its key, place, size and checksum: an instance missing
 // from a manifest is unreachable to a reader of the storage alone, whoever
 // archived it.
-// It returns the catalog's instances of the scan by UID, which the
+// It returns the catalog's instances of the series by UID, which the
 // verification reads again (manifestHeld, and each file confirmed).
-func (p *Pipeline) scanListed(ctx context.Context, series string, listed map[string]manifest.File) (map[string]tenant.ScanInstance, error) {
-	held := make(map[string]tenant.ScanInstance, len(listed))
-	err := p.eachScanInstance(ctx, series, func(in tenant.ScanInstance) error {
+func (p *Pipeline) seriesListed(ctx context.Context, seriesUID string, listed map[string]manifest.File) (map[string]tenant.SeriesInstance, error) {
+	held := make(map[string]tenant.SeriesInstance, len(listed))
+	err := p.eachSeriesInstance(ctx, seriesUID, func(in tenant.SeriesInstance) error {
 		if e, ok := listed[in.SOPInstanceUID]; !ok || e != manifestFile(in) {
-			return notWhole("the scan's manifest does not list an instance the catalog holds in the scan")
+			return notWhole("the series' manifest does not list an instance the catalog holds in the series")
 		}
 		held[in.SOPInstanceUID] = in
 		return nil

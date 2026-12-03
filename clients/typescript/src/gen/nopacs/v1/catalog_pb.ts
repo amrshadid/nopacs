@@ -16,14 +16,14 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/catalog.proto.
  */
 export const file_nopacs_v1_catalog: GenFile = /*@__PURE__*/
-  fileDesc("Chdub3BhY3MvdjEvY2F0YWxvZy5wcm90bxIJbm9wYWNzLnYxIsoBCgdTdWJqZWN0Eg0KBWxhYmVsGAEgASgJEhUKDXNlc3Npb25fY291bnQYAiABKAMSFgoOaW5zdGFuY2VfY291bnQYAyABKAMSEgoKc2l6ZV9ieXRlcxgEIAEoAxIwCgxhcmNoaXZlX3RpbWUYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC3VwZGF0ZV90aW1lGAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIKCgJpZBgHIAEoCSLyAgoHU2Vzc2lvbhIVCg1zdWJqZWN0X2xhYmVsGAEgASgJEg0KBWxhYmVsGAIgASgJEhoKEnN0dWR5X2luc3RhbmNlX3VpZBgDIAEoCRISCgpzdHVkeV9kYXRlGAQgASgJEhIKCm1vZGFsaXRpZXMYBSADKAkSEgoKc2Nhbl9jb3VudBgGIAEoAxIWCg5pbnN0YW5jZV9jb3VudBgHIAEoAxISCgpzaXplX2J5dGVzGAggASgDEg8KB3N0b3JhZ2UYCSABKAkSEAoIcmVjZWl2ZXIYCiABKAkSMAoMYXJjaGl2ZV90aW1lGAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgt1cGRhdGVfdGltZRgMIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFwoPdmFsdWVzX3dpdGhoZWxkGA0gASgIEgoKAmlkGA4gASgJEhIKCnN1YmplY3RfaWQYDyABKAki1AMKBFNjYW4SFQoNc3ViamVjdF9sYWJlbBgBIAEoCRIVCg1zZXNzaW9uX2xhYmVsGAIgASgJEg0KBWxhYmVsGAMgASgJEhsKE3Nlcmllc19pbnN0YW5jZV91aWQYBCABKAkSEAoIbW9kYWxpdHkYBSABKAkSGgoSc2VyaWVzX2Rlc2NyaXB0aW9uGAYgASgJEhoKDXNlcmllc19udW1iZXIYByABKAVIAIgBARIWCg5pbnN0YW5jZV9jb3VudBgIIAEoAxISCgpzaXplX2J5dGVzGAkgASgDEg8KB3N0b3JhZ2UYCiABKAkSFwoPbWFuaWZlc3Rfc2hhMjU2GAsgASgJEhAKCHJlY2VpdmVyGAwgASgJEjAKDGFyY2hpdmVfdGltZRgNIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoLdXBkYXRlX3RpbWUYDiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhcKD3ZhbHVlc193aXRoaGVsZBgPIAEoCBIKCgJpZBgQIAEoCRISCgpzZXNzaW9uX2lkGBEgASgJEhIKCnN1YmplY3RfaWQYEiABKAlCEAoOX3Nlcmllc19udW1iZXIi6AEKE0xpc3RTdWJqZWN0c1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEhQKDGxhYmVsX3ByZWZpeBgCIAEoCRIuCgpzdGFydF90aW1lGAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIsCghlbmRfdGltZRgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASJgoFb3JkZXIYBSABKA4yFy5ub3BhY3MudjEuQ2F0YWxvZ09yZGVyEhEKCXBhZ2Vfc2l6ZRgGIAEoBRISCgpwYWdlX3Rva2VuGAcgASgJIn8KFExpc3RTdWJqZWN0c1Jlc3BvbnNlEiQKCHN1YmplY3RzGAEgAygLMhIubm9wYWNzLnYxLlN1YmplY3QSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJEhgKC3RvdGFsX2NvdW50GAMgASgDSACIAQFCDgoMX3RvdGFsX2NvdW50IkYKEUdldFN1YmplY3RSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIVCg1zdWJqZWN0X2xhYmVsGAIgASgJEgoKAmlkGAMgASgJIjkKEkdldFN1YmplY3RSZXNwb25zZRIjCgdzdWJqZWN0GAEgASgLMhIubm9wYWNzLnYxLlN1YmplY3Qi6QIKE0xpc3RTZXNzaW9uc1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEhUKDXN1YmplY3RfbGFiZWwYAiABKAkSEgoKc3ViamVjdF9pZBgNIAEoCRIUCgxsYWJlbF9wcmVmaXgYAyABKAkSGAoQc3R1ZHlfZGF0ZV9zdGFydBgEIAEoCRIWCg5zdHVkeV9kYXRlX2VuZBgFIAEoCRIQCghtb2RhbGl0eRgGIAEoCRIQCghyZWNlaXZlchgHIAEoCRIuCgpzdGFydF90aW1lGAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIsCghlbmRfdGltZRgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASJgoFb3JkZXIYCiABKA4yFy5ub3BhY3MudjEuQ2F0YWxvZ09yZGVyEhEKCXBhZ2Vfc2l6ZRgLIAEoBRISCgpwYWdlX3Rva2VuGAwgASgJIn8KFExpc3RTZXNzaW9uc1Jlc3BvbnNlEiQKCHNlc3Npb25zGAEgAygLMhIubm9wYWNzLnYxLlNlc3Npb24SFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJEhgKC3RvdGFsX2NvdW50GAMgASgDSACIAQFCDgoMX3RvdGFsX2NvdW50Il0KEUdldFNlc3Npb25SZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIVCg1zdWJqZWN0X2xhYmVsGAIgASgJEhUKDXNlc3Npb25fbGFiZWwYAyABKAkSCgoCaWQYBCABKAkiOQoSR2V0U2Vzc2lvblJlc3BvbnNlEiMKB3Nlc3Npb24YASABKAsyEi5ub3BhY3MudjEuU2Vzc2lvbiKCAwoQTGlzdFNjYW5zUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSFQoNc3ViamVjdF9sYWJlbBgCIAEoCRIVCg1zZXNzaW9uX2xhYmVsGAMgASgJEhIKCnN1YmplY3RfaWQYDSABKAkSEgoKc2Vzc2lvbl9pZBgOIAEoCRIUCgxsYWJlbF9wcmVmaXgYBCABKAkSEAoIbW9kYWxpdHkYBSABKAkSIQoZc2VyaWVzX2Rlc2NyaXB0aW9uX3ByZWZpeBgGIAEoCRIQCghyZWNlaXZlchgHIAEoCRIuCgpzdGFydF90aW1lGAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIsCghlbmRfdGltZRgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASJgoFb3JkZXIYCiABKA4yFy5ub3BhY3MudjEuQ2F0YWxvZ09yZGVyEhEKCXBhZ2Vfc2l6ZRgLIAEoBRISCgpwYWdlX3Rva2VuGAwgASgJInYKEUxpc3RTY2Fuc1Jlc3BvbnNlEh4KBXNjYW5zGAEgAygLMg8ubm9wYWNzLnYxLlNjYW4SFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJEhgKC3RvdGFsX2NvdW50GAMgASgDSACIAQFCDgoMX3RvdGFsX2NvdW50Im4KDkdldFNjYW5SZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIVCg1zdWJqZWN0X2xhYmVsGAIgASgJEhUKDXNlc3Npb25fbGFiZWwYAyABKAkSEgoKc2Nhbl9sYWJlbBgEIAEoCRIKCgJpZBgFIAEoCSIwCg9HZXRTY2FuUmVzcG9uc2USHQoEc2NhbhgBIAEoCzIPLm5vcGFjcy52MS5TY2FuKqQBCgxDYXRhbG9nT3JkZXISHQoZQ0FUQUxPR19PUkRFUl9VTlNQRUNJRklFRBAAEhgKFENBVEFMT0dfT1JERVJfTkVXRVNUEAESFwoTQ0FUQUxPR19PUkRFUl9MQUJFTBACEhwKGENBVEFMT0dfT1JERVJfU1RVRFlfREFURRADEiQKIENBVEFMT0dfT1JERVJfU0VSSUVTX0RFU0NSSVBUSU9OEAQy8AMKDkNhdGFsb2dTZXJ2aWNlElQKDExpc3RTdWJqZWN0cxIeLm5vcGFjcy52MS5MaXN0U3ViamVjdHNSZXF1ZXN0Gh8ubm9wYWNzLnYxLkxpc3RTdWJqZWN0c1Jlc3BvbnNlIgOQAgESTgoKR2V0U3ViamVjdBIcLm5vcGFjcy52MS5HZXRTdWJqZWN0UmVxdWVzdBodLm5vcGFjcy52MS5HZXRTdWJqZWN0UmVzcG9uc2UiA5ACARJUCgxMaXN0U2Vzc2lvbnMSHi5ub3BhY3MudjEuTGlzdFNlc3Npb25zUmVxdWVzdBofLm5vcGFjcy52MS5MaXN0U2Vzc2lvbnNSZXNwb25zZSIDkAIBEk4KCkdldFNlc3Npb24SHC5ub3BhY3MudjEuR2V0U2Vzc2lvblJlcXVlc3QaHS5ub3BhY3MudjEuR2V0U2Vzc2lvblJlc3BvbnNlIgOQAgESSwoJTGlzdFNjYW5zEhsubm9wYWNzLnYxLkxpc3RTY2Fuc1JlcXVlc3QaHC5ub3BhY3MudjEuTGlzdFNjYW5zUmVzcG9uc2UiA5ACARJFCgdHZXRTY2FuEhkubm9wYWNzLnYxLkdldFNjYW5SZXF1ZXN0Ghoubm9wYWNzLnYxLkdldFNjYW5SZXNwb25zZSIDkAIBYgZwcm90bzM", [file_google_protobuf_timestamp]);
+  fileDesc("Chdub3BhY3MvdjEvY2F0YWxvZy5wcm90bxIJbm9wYWNzLnYxIsgBCgdQYXRpZW50Eg0KBWxhYmVsGAEgASgJEhMKC3N0dWR5X2NvdW50GAIgASgDEhYKDmluc3RhbmNlX2NvdW50GAMgASgDEhIKCnNpemVfYnl0ZXMYBCABKAMSMAoMYXJjaGl2ZV90aW1lGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgt1cGRhdGVfdGltZRgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASCgoCaWQYByABKAki8gIKBVN0dWR5EhUKDXBhdGllbnRfbGFiZWwYASABKAkSDQoFbGFiZWwYAiABKAkSGgoSc3R1ZHlfaW5zdGFuY2VfdWlkGAMgASgJEhIKCnN0dWR5X2RhdGUYBCABKAkSEgoKbW9kYWxpdGllcxgFIAMoCRIUCgxzZXJpZXNfY291bnQYBiABKAMSFgoOaW5zdGFuY2VfY291bnQYByABKAMSEgoKc2l6ZV9ieXRlcxgIIAEoAxIPCgdzdG9yYWdlGAkgASgJEhAKCHJlY2VpdmVyGAogASgJEjAKDGFyY2hpdmVfdGltZRgLIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoLdXBkYXRlX3RpbWUYDCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhcKD3ZhbHVlc193aXRoaGVsZBgNIAEoCBIKCgJpZBgOIAEoCRISCgpwYXRpZW50X2lkGA8gASgJItIDCgZTZXJpZXMSFQoNcGF0aWVudF9sYWJlbBgBIAEoCRITCgtzdHVkeV9sYWJlbBgCIAEoCRINCgVsYWJlbBgDIAEoCRIbChNzZXJpZXNfaW5zdGFuY2VfdWlkGAQgASgJEhAKCG1vZGFsaXR5GAUgASgJEhoKEnNlcmllc19kZXNjcmlwdGlvbhgGIAEoCRIaCg1zZXJpZXNfbnVtYmVyGAcgASgFSACIAQESFgoOaW5zdGFuY2VfY291bnQYCCABKAMSEgoKc2l6ZV9ieXRlcxgJIAEoAxIPCgdzdG9yYWdlGAogASgJEhcKD21hbmlmZXN0X3NoYTI1NhgLIAEoCRIQCghyZWNlaXZlchgMIAEoCRIwCgxhcmNoaXZlX3RpbWUYDSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC3VwZGF0ZV90aW1lGA4gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIXCg92YWx1ZXNfd2l0aGhlbGQYDyABKAgSCgoCaWQYECABKAkSEAoIc3R1ZHlfaWQYESABKAkSEgoKcGF0aWVudF9pZBgSIAEoCUIQCg5fc2VyaWVzX251bWJlciLoAQoTTGlzdFBhdGllbnRzUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSFAoMbGFiZWxfcHJlZml4GAIgASgJEi4KCnN0YXJ0X3RpbWUYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiwKCGVuZF90aW1lGAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBImCgVvcmRlchgFIAEoDjIXLm5vcGFjcy52MS5DYXRhbG9nT3JkZXISEQoJcGFnZV9zaXplGAYgASgFEhIKCnBhZ2VfdG9rZW4YByABKAkifwoUTGlzdFBhdGllbnRzUmVzcG9uc2USJAoIcGF0aWVudHMYASADKAsyEi5ub3BhY3MudjEuUGF0aWVudBIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkSGAoLdG90YWxfY291bnQYAyABKANIAIgBAUIOCgxfdG90YWxfY291bnQiRgoRR2V0UGF0aWVudFJlcXVlc3QSDgoGdGVuYW50GAEgASgJEhUKDXBhdGllbnRfbGFiZWwYAiABKAkSCgoCaWQYAyABKAkiOQoSR2V0UGF0aWVudFJlc3BvbnNlEiMKB3BhdGllbnQYASABKAsyEi5ub3BhY3MudjEuUGF0aWVudCLoAgoSTGlzdFN0dWRpZXNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIVCg1wYXRpZW50X2xhYmVsGAIgASgJEhIKCnBhdGllbnRfaWQYDSABKAkSFAoMbGFiZWxfcHJlZml4GAMgASgJEhgKEHN0dWR5X2RhdGVfc3RhcnQYBCABKAkSFgoOc3R1ZHlfZGF0ZV9lbmQYBSABKAkSEAoIbW9kYWxpdHkYBiABKAkSEAoIcmVjZWl2ZXIYByABKAkSLgoKc3RhcnRfdGltZRgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLAoIZW5kX3RpbWUYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiYKBW9yZGVyGAogASgOMhcubm9wYWNzLnYxLkNhdGFsb2dPcmRlchIRCglwYWdlX3NpemUYCyABKAUSEgoKcGFnZV90b2tlbhgMIAEoCSJ7ChNMaXN0U3R1ZGllc1Jlc3BvbnNlEiEKB3N0dWRpZXMYASADKAsyEC5ub3BhY3MudjEuU3R1ZHkSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJEhgKC3RvdGFsX2NvdW50GAMgASgDSACIAQFCDgoMX3RvdGFsX2NvdW50IlkKD0dldFN0dWR5UmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSFQoNcGF0aWVudF9sYWJlbBgCIAEoCRITCgtzdHVkeV9sYWJlbBgDIAEoCRIKCgJpZBgEIAEoCSIzChBHZXRTdHVkeVJlc3BvbnNlEh8KBXN0dWR5GAEgASgLMhAubm9wYWNzLnYxLlN0dWR5Iv8CChFMaXN0U2VyaWVzUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSFQoNcGF0aWVudF9sYWJlbBgCIAEoCRITCgtzdHVkeV9sYWJlbBgDIAEoCRISCgpwYXRpZW50X2lkGA0gASgJEhAKCHN0dWR5X2lkGA4gASgJEhQKDGxhYmVsX3ByZWZpeBgEIAEoCRIQCghtb2RhbGl0eRgFIAEoCRIhChlzZXJpZXNfZGVzY3JpcHRpb25fcHJlZml4GAYgASgJEhAKCHJlY2VpdmVyGAcgASgJEi4KCnN0YXJ0X3RpbWUYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiwKCGVuZF90aW1lGAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBImCgVvcmRlchgKIAEoDjIXLm5vcGFjcy52MS5DYXRhbG9nT3JkZXISEQoJcGFnZV9zaXplGAsgASgFEhIKCnBhZ2VfdG9rZW4YDCABKAkiegoSTGlzdFNlcmllc1Jlc3BvbnNlEiEKBnNlcmllcxgBIAMoCzIRLm5vcGFjcy52MS5TZXJpZXMSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJEhgKC3RvdGFsX2NvdW50GAMgASgDSACIAQFCDgoMX3RvdGFsX2NvdW50InAKEEdldFNlcmllc1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEhUKDXBhdGllbnRfbGFiZWwYAiABKAkSEwoLc3R1ZHlfbGFiZWwYAyABKAkSFAoMc2VyaWVzX2xhYmVsGAQgASgJEgoKAmlkGAUgASgJIjYKEUdldFNlcmllc1Jlc3BvbnNlEiEKBnNlcmllcxgBIAEoCzIRLm5vcGFjcy52MS5TZXJpZXMqpAEKDENhdGFsb2dPcmRlchIdChlDQVRBTE9HX09SREVSX1VOU1BFQ0lGSUVEEAASGAoUQ0FUQUxPR19PUkRFUl9ORVdFU1QQARIXChNDQVRBTE9HX09SREVSX0xBQkVMEAISHAoYQ0FUQUxPR19PUkRFUl9TVFVEWV9EQVRFEAMSJAogQ0FUQUxPR19PUkRFUl9TRVJJRVNfREVTQ1JJUFRJT04QBDLwAwoOQ2F0YWxvZ1NlcnZpY2USVAoMTGlzdFBhdGllbnRzEh4ubm9wYWNzLnYxLkxpc3RQYXRpZW50c1JlcXVlc3QaHy5ub3BhY3MudjEuTGlzdFBhdGllbnRzUmVzcG9uc2UiA5ACARJOCgpHZXRQYXRpZW50Ehwubm9wYWNzLnYxLkdldFBhdGllbnRSZXF1ZXN0Gh0ubm9wYWNzLnYxLkdldFBhdGllbnRSZXNwb25zZSIDkAIBElEKC0xpc3RTdHVkaWVzEh0ubm9wYWNzLnYxLkxpc3RTdHVkaWVzUmVxdWVzdBoeLm5vcGFjcy52MS5MaXN0U3R1ZGllc1Jlc3BvbnNlIgOQAgESSAoIR2V0U3R1ZHkSGi5ub3BhY3MudjEuR2V0U3R1ZHlSZXF1ZXN0Ghsubm9wYWNzLnYxLkdldFN0dWR5UmVzcG9uc2UiA5ACARJOCgpMaXN0U2VyaWVzEhwubm9wYWNzLnYxLkxpc3RTZXJpZXNSZXF1ZXN0Gh0ubm9wYWNzLnYxLkxpc3RTZXJpZXNSZXNwb25zZSIDkAIBEksKCUdldFNlcmllcxIbLm5vcGFjcy52MS5HZXRTZXJpZXNSZXF1ZXN0Ghwubm9wYWNzLnYxLkdldFNlcmllc1Jlc3BvbnNlIgOQAgFiBnByb3RvMw", [file_google_protobuf_timestamp]);
 
 /**
- * Subject is a person or an animal studied, as the catalog holds it.
+ * Patient is a person or an animal studied, as the catalog holds it.
  *
- * @generated from message nopacs.v1.Subject
+ * @generated from message nopacs.v1.Patient
  */
-export type Subject = Message<"nopacs.v1.Subject"> & {
+export type Patient = Message<"nopacs.v1.Patient"> & {
   /**
    * Its label, unique in the tenant.
    *
@@ -32,14 +32,14 @@ export type Subject = Message<"nopacs.v1.Subject"> & {
   label: string;
 
   /**
-   * How many sessions it has.
+   * How many studies it has.
    *
-   * @generated from field: int64 session_count = 2;
+   * @generated from field: int64 study_count = 2;
    */
-  sessionCount: bigint;
+  studyCount: bigint;
 
   /**
-   * How many instances (one file each) its sessions hold.
+   * How many instances (one file each) its studies hold.
    *
    * @generated from field: int64 instance_count = 3;
    */
@@ -54,7 +54,7 @@ export type Subject = Message<"nopacs.v1.Subject"> & {
   sizeBytes: bigint;
 
   /**
-   * When its first file was archived: when the subject was cataloged.
+   * When its first file was archived: when the patient was cataloged.
    *
    * @generated from field: google.protobuf.Timestamp archive_time = 5;
    */
@@ -69,10 +69,10 @@ export type Subject = Message<"nopacs.v1.Subject"> & {
   updateTime?: Timestamp | undefined;
 
   /**
-   * Its stable id: "sub_" and 16 characters of a-z and 2-7, given when it
+   * Its stable id: "pat_" and 16 characters of a-z and 2-7, given when it
    * was first cataloged and kept by every relabel, move and edit, so a
    * platform keeps it as its reference where a label may change. Random,
-   * never a value of the data. A merge keeps the surviving subject's id; the
+   * never a value of the data. A merge keeps the surviving patient's id; the
    * merged one's then answers not found with the reason MERGED.
    *
    * @generated from field: string id = 7;
@@ -81,27 +81,27 @@ export type Subject = Message<"nopacs.v1.Subject"> & {
 };
 
 /**
- * Describes the message nopacs.v1.Subject.
- * Use `create(SubjectSchema)` to create a new message.
+ * Describes the message nopacs.v1.Patient.
+ * Use `create(PatientSchema)` to create a new message.
  */
-export const SubjectSchema: GenMessage<Subject> = /*@__PURE__*/
+export const PatientSchema: GenMessage<Patient> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_catalog, 0);
 
 /**
- * Session is one study of a subject, as the catalog holds it.
+ * Study is one study of a patient, as the catalog holds it.
  *
- * @generated from message nopacs.v1.Session
+ * @generated from message nopacs.v1.Study
  */
-export type Session = Message<"nopacs.v1.Session"> & {
+export type Study = Message<"nopacs.v1.Study"> & {
   /**
-   * The label of its subject.
+   * The label of its patient.
    *
-   * @generated from field: string subject_label = 1;
+   * @generated from field: string patient_label = 1;
    */
-  subjectLabel: string;
+  patientLabel: string;
 
   /**
-   * Its label, unique in its subject.
+   * Its label, unique in its patient.
    *
    * @generated from field: string label = 2;
    */
@@ -125,7 +125,7 @@ export type Session = Message<"nopacs.v1.Session"> & {
   studyDate: string;
 
   /**
-   * The Modality (0008,0060) values of its scans, each once, in byte
+   * The Modality (0008,0060) values of its series, each once, in byte
    * order, such as ["MR", "SR"].
    *
    * @generated from field: repeated string modalities = 5;
@@ -133,14 +133,14 @@ export type Session = Message<"nopacs.v1.Session"> & {
   modalities: string[];
 
   /**
-   * How many scans it has.
+   * How many series it has.
    *
-   * @generated from field: int64 scan_count = 6;
+   * @generated from field: int64 series_count = 6;
    */
-  scanCount: bigint;
+  seriesCount: bigint;
 
   /**
-   * How many instances its scans hold.
+   * How many instances its series hold.
    *
    * @generated from field: int64 instance_count = 7;
    */
@@ -154,7 +154,7 @@ export type Session = Message<"nopacs.v1.Session"> & {
   sizeBytes: bigint;
 
   /**
-   * The name of the storage its files are on. Every file of a session is on
+   * The name of the storage its files are on. Every file of a study is on
    * one storage.
    *
    * @generated from field: string storage = 9;
@@ -186,7 +186,7 @@ export type Session = Message<"nopacs.v1.Session"> & {
   /**
    * True when this answer leaves out the values read from its files:
    * study_instance_uid, study_date and modalities are empty. It is set for
-   * a masked key (a key made for an AI agent) reading a session a receiver
+   * a masked key (a key made for an AI agent) reading a study a receiver
    * that keeps files as received archived, where those values are the
    * sender's originals and are in no de-identified form. An empty value
    * with this false means the files held none.
@@ -196,50 +196,51 @@ export type Session = Message<"nopacs.v1.Session"> & {
   valuesWithheld: boolean;
 
   /**
-   * Its stable id: "ses_" and 16 characters of a-z and 2-7, kept by every
-   * relabel, move and edit (Subject.id says more).
+   * Its stable id: "stu_" and 16 characters of a-z and 2-7, kept by every
+   * relabel, move and edit (Patient.id says more).
    *
    * @generated from field: string id = 14;
    */
   id: string;
 
   /**
-   * The stable id of its subject; a move to another subject changes it.
+   * The archive's stable id of its patient ("pat_..."), not a DICOM Patient
+   * ID; a move to another patient changes it.
    *
-   * @generated from field: string subject_id = 15;
+   * @generated from field: string patient_id = 15;
    */
-  subjectId: string;
+  patientId: string;
 };
 
 /**
- * Describes the message nopacs.v1.Session.
- * Use `create(SessionSchema)` to create a new message.
+ * Describes the message nopacs.v1.Study.
+ * Use `create(StudySchema)` to create a new message.
  */
-export const SessionSchema: GenMessage<Session> = /*@__PURE__*/
+export const StudySchema: GenMessage<Study> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_catalog, 1);
 
 /**
- * Scan is one series of a session, as the catalog holds it.
+ * Series is one series of a study, as the catalog holds it.
  *
- * @generated from message nopacs.v1.Scan
+ * @generated from message nopacs.v1.Series
  */
-export type Scan = Message<"nopacs.v1.Scan"> & {
+export type Series = Message<"nopacs.v1.Series"> & {
   /**
-   * The label of its subject.
+   * The label of its patient.
    *
-   * @generated from field: string subject_label = 1;
+   * @generated from field: string patient_label = 1;
    */
-  subjectLabel: string;
+  patientLabel: string;
 
   /**
-   * The label of its session.
+   * The label of its study.
    *
-   * @generated from field: string session_label = 2;
+   * @generated from field: string study_label = 2;
    */
-  sessionLabel: string;
+  studyLabel: string;
 
   /**
-   * Its label, unique in its session.
+   * Its label, unique in its study.
    *
    * @generated from field: string label = 3;
    */
@@ -293,7 +294,7 @@ export type Scan = Message<"nopacs.v1.Scan"> & {
   sizeBytes: bigint;
 
   /**
-   * The name of the storage its files are on, its session's.
+   * The name of the storage its files are on, its study's.
    *
    * @generated from field: string storage = 10;
    */
@@ -302,9 +303,9 @@ export type Scan = Message<"nopacs.v1.Scan"> & {
   /**
    * The SHA-256 of its manifest as last written, in lowercase hexadecimal,
    * 64 characters. The manifest is the list, kept on the storage beside the
-   * scan's files, of every file of the scan with its key, size and SHA-256.
-   * It changes only when the scan's files do, so a client that holds a copy
-   * of the scan knows from this alone whether its copy is still whole.
+   * series' files, of every file of the series with its key, size and SHA-256.
+   * It changes only when the series' files do, so a client that holds a copy
+   * of the series knows from this alone whether its copy is still whole.
    *
    * @generated from field: string manifest_sha256 = 11;
    */
@@ -335,7 +336,7 @@ export type Scan = Message<"nopacs.v1.Scan"> & {
    * True when this answer leaves out the values read from its files:
    * series_instance_uid, modality, series_description and series_number
    * are empty or absent. It is set for a masked key (a key made for an AI
-   * agent) reading a scan a receiver that keeps files as received
+   * agent) reading a series a receiver that keeps files as received
    * archived, where those values are the sender's originals and are in no
    * de-identified form. An empty value with this false means the files
    * held none.
@@ -345,37 +346,38 @@ export type Scan = Message<"nopacs.v1.Scan"> & {
   valuesWithheld: boolean;
 
   /**
-   * Its stable id: "scn_" and 16 characters of a-z and 2-7, kept by every
-   * relabel, move and edit (Subject.id says more).
+   * Its stable id: "ser_" and 16 characters of a-z and 2-7, kept by every
+   * relabel, move and edit (Patient.id says more).
    *
    * @generated from field: string id = 16;
    */
   id: string;
 
   /**
-   * The stable id of its session.
+   * The archive's stable id of its study ("stu_..."), not a DICOM Study ID.
    *
-   * @generated from field: string session_id = 17;
+   * @generated from field: string study_id = 17;
    */
-  sessionId: string;
+  studyId: string;
 
   /**
-   * The stable id of its subject; a move of its session changes it.
+   * The archive's stable id of its patient ("pat_..."), not a DICOM Patient
+   * ID; a move of its study changes it.
    *
-   * @generated from field: string subject_id = 18;
+   * @generated from field: string patient_id = 18;
    */
-  subjectId: string;
+  patientId: string;
 };
 
 /**
- * Describes the message nopacs.v1.Scan.
- * Use `create(ScanSchema)` to create a new message.
+ * Describes the message nopacs.v1.Series.
+ * Use `create(SeriesSchema)` to create a new message.
  */
-export const ScanSchema: GenMessage<Scan> = /*@__PURE__*/
+export const SeriesSchema: GenMessage<Series> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_catalog, 2);
 
 /**
- * ListSubjectsRequest asks for a page of a tenant's subjects. The
+ * ListPatientsRequest asks for a page of a tenant's patients. The
  * combinations an index serves:
  *
  *   - order newest (or unspecified), with start_time and end_time or
@@ -384,9 +386,9 @@ export const ScanSchema: GenMessage<Scan> = /*@__PURE__*/
  *
  * Any other combination is invalid.
  *
- * @generated from message nopacs.v1.ListSubjectsRequest
+ * @generated from message nopacs.v1.ListPatientsRequest
  */
-export type ListSubjectsRequest = Message<"nopacs.v1.ListSubjectsRequest"> & {
+export type ListPatientsRequest = Message<"nopacs.v1.ListPatientsRequest"> & {
   /**
    * The tenant, by name. Required.
    *
@@ -395,7 +397,7 @@ export type ListSubjectsRequest = Message<"nopacs.v1.ListSubjectsRequest"> & {
   tenant: string;
 
   /**
-   * Only the subjects whose folded label starts with the folded form of
+   * Only the patients whose folded label starts with the folded form of
    * this. Empty for every label; when given, a label or the start of one,
    * under the label rule. Order label only.
    *
@@ -404,7 +406,7 @@ export type ListSubjectsRequest = Message<"nopacs.v1.ListSubjectsRequest"> & {
   labelPrefix: string;
 
   /**
-   * Only the subjects first archived at or after this time. Absent for no
+   * Only the patients first archived at or after this time. Absent for no
    * lower bound. Order newest only.
    *
    * @generated from field: google.protobuf.Timestamp start_time = 3;
@@ -412,7 +414,7 @@ export type ListSubjectsRequest = Message<"nopacs.v1.ListSubjectsRequest"> & {
   startTime?: Timestamp | undefined;
 
   /**
-   * Only the subjects first archived before this time. Absent for no upper
+   * Only the patients first archived before this time. Absent for no upper
    * bound. Must be after start_time when both are set. Order newest only.
    *
    * @generated from field: google.protobuf.Timestamp end_time = 4;
@@ -427,7 +429,7 @@ export type ListSubjectsRequest = Message<"nopacs.v1.ListSubjectsRequest"> & {
   order: CatalogOrder;
 
   /**
-   * The most subjects to answer: zero means 100; at most 1000. A larger or
+   * The most patients to answer: zero means 100; at most 1000. A larger or
    * negative value is invalid.
    *
    * @generated from field: int32 page_size = 6;
@@ -445,24 +447,24 @@ export type ListSubjectsRequest = Message<"nopacs.v1.ListSubjectsRequest"> & {
 };
 
 /**
- * Describes the message nopacs.v1.ListSubjectsRequest.
- * Use `create(ListSubjectsRequestSchema)` to create a new message.
+ * Describes the message nopacs.v1.ListPatientsRequest.
+ * Use `create(ListPatientsRequestSchema)` to create a new message.
  */
-export const ListSubjectsRequestSchema: GenMessage<ListSubjectsRequest> = /*@__PURE__*/
+export const ListPatientsRequestSchema: GenMessage<ListPatientsRequest> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_catalog, 3);
 
 /**
- * ListSubjectsResponse is a page of subjects.
+ * ListPatientsResponse is a page of patients.
  *
- * @generated from message nopacs.v1.ListSubjectsResponse
+ * @generated from message nopacs.v1.ListPatientsResponse
  */
-export type ListSubjectsResponse = Message<"nopacs.v1.ListSubjectsResponse"> & {
+export type ListPatientsResponse = Message<"nopacs.v1.ListPatientsResponse"> & {
   /**
-   * The subjects of this page, in the order asked for.
+   * The patients of this page, in the order asked for.
    *
-   * @generated from field: repeated nopacs.v1.Subject subjects = 1;
+   * @generated from field: repeated nopacs.v1.Patient patients = 1;
    */
-  subjects: Subject[];
+  patients: Patient[];
 
   /**
    * The page_token that asks for the next page. Empty on the last page.
@@ -472,9 +474,9 @@ export type ListSubjectsResponse = Message<"nopacs.v1.ListSubjectsResponse"> & {
   nextPageToken: string;
 
   /**
-   * How many subjects match the request, on every page alike. Answered
+   * How many patients match the request, on every page alike. Answered
    * only when no filter is given, from the tenant's running total of its
-   * subjects; absent, meaning not known, when a filter is given, since
+   * patients; absent, meaning not known, when a filter is given, since
    * only a count of the rows could tell.
    *
    * @generated from field: optional int64 total_count = 3;
@@ -483,18 +485,18 @@ export type ListSubjectsResponse = Message<"nopacs.v1.ListSubjectsResponse"> & {
 };
 
 /**
- * Describes the message nopacs.v1.ListSubjectsResponse.
- * Use `create(ListSubjectsResponseSchema)` to create a new message.
+ * Describes the message nopacs.v1.ListPatientsResponse.
+ * Use `create(ListPatientsResponseSchema)` to create a new message.
  */
-export const ListSubjectsResponseSchema: GenMessage<ListSubjectsResponse> = /*@__PURE__*/
+export const ListPatientsResponseSchema: GenMessage<ListPatientsResponse> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_catalog, 4);
 
 /**
- * GetSubjectRequest names a subject.
+ * GetPatientRequest names a patient.
  *
- * @generated from message nopacs.v1.GetSubjectRequest
+ * @generated from message nopacs.v1.GetPatientRequest
  */
-export type GetSubjectRequest = Message<"nopacs.v1.GetSubjectRequest"> & {
+export type GetPatientRequest = Message<"nopacs.v1.GetPatientRequest"> & {
   /**
    * The tenant, by name. Required.
    *
@@ -503,16 +505,16 @@ export type GetSubjectRequest = Message<"nopacs.v1.GetSubjectRequest"> & {
   tenant: string;
 
   /**
-   * The subject's label. Required unless id is given.
+   * The patient's label. Required unless id is given.
    *
-   * @generated from field: string subject_label = 2;
+   * @generated from field: string patient_label = 2;
    */
-  subjectLabel: string;
+  patientLabel: string;
 
   /**
-   * The subject's stable id, instead of its label: one or the other, never
-   * both. A merged subject's id answers not found with the reason MERGED
-   * and the id of the subject it was merged into.
+   * The patient's stable id, instead of its label: one or the other, never
+   * both. A merged patient's id answers not found with the reason MERGED
+   * and the id of the patient it was merged into.
    *
    * @generated from field: string id = 3;
    */
@@ -520,52 +522,52 @@ export type GetSubjectRequest = Message<"nopacs.v1.GetSubjectRequest"> & {
 };
 
 /**
- * Describes the message nopacs.v1.GetSubjectRequest.
- * Use `create(GetSubjectRequestSchema)` to create a new message.
+ * Describes the message nopacs.v1.GetPatientRequest.
+ * Use `create(GetPatientRequestSchema)` to create a new message.
  */
-export const GetSubjectRequestSchema: GenMessage<GetSubjectRequest> = /*@__PURE__*/
+export const GetPatientRequestSchema: GenMessage<GetPatientRequest> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_catalog, 5);
 
 /**
- * GetSubjectResponse is the subject named.
+ * GetPatientResponse is the patient named.
  *
- * @generated from message nopacs.v1.GetSubjectResponse
+ * @generated from message nopacs.v1.GetPatientResponse
  */
-export type GetSubjectResponse = Message<"nopacs.v1.GetSubjectResponse"> & {
+export type GetPatientResponse = Message<"nopacs.v1.GetPatientResponse"> & {
   /**
-   * The subject.
+   * The patient.
    *
-   * @generated from field: nopacs.v1.Subject subject = 1;
+   * @generated from field: nopacs.v1.Patient patient = 1;
    */
-  subject?: Subject | undefined;
+  patient?: Patient | undefined;
 };
 
 /**
- * Describes the message nopacs.v1.GetSubjectResponse.
- * Use `create(GetSubjectResponseSchema)` to create a new message.
+ * Describes the message nopacs.v1.GetPatientResponse.
+ * Use `create(GetPatientResponseSchema)` to create a new message.
  */
-export const GetSubjectResponseSchema: GenMessage<GetSubjectResponse> = /*@__PURE__*/
+export const GetPatientResponseSchema: GenMessage<GetPatientResponse> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_catalog, 6);
 
 /**
- * ListSessionsRequest asks for a page of a tenant's sessions. The
+ * ListStudiesRequest asks for a page of a tenant's studies. The
  * combinations an index serves:
  *
- *   - order newest (or unspecified), with at most one of subject_label,
+ *   - order newest (or unspecified), with at most one of patient_label,
  *     modality and receiver, and with start_time and end_time or without
  *     them;
- *   - order label, with subject_label or without it, and label_prefix
- *     only with subject_label;
- *   - order study date, with subject_label or without it, and with
+ *   - order label, with patient_label or without it, and label_prefix
+ *     only with patient_label;
+ *   - order study date, with patient_label or without it, and with
  *     study_date_start and study_date_end or without them.
  *
  * Any other combination is invalid: a study date range comes with the
  * study date order, a time range with the newest order, and two of
- * subject, modality and receiver together are not served.
+ * patient, modality and receiver together are not served.
  *
- * @generated from message nopacs.v1.ListSessionsRequest
+ * @generated from message nopacs.v1.ListStudiesRequest
  */
-export type ListSessionsRequest = Message<"nopacs.v1.ListSessionsRequest"> & {
+export type ListStudiesRequest = Message<"nopacs.v1.ListStudiesRequest"> & {
   /**
    * The tenant, by name. Required.
    *
@@ -574,32 +576,32 @@ export type ListSessionsRequest = Message<"nopacs.v1.ListSessionsRequest"> & {
   tenant: string;
 
   /**
-   * Only the sessions of the subject with this label. Empty for every
-   * subject.
+   * Only the studies of the patient with this label. Empty for every
+   * patient.
    *
-   * @generated from field: string subject_label = 2;
+   * @generated from field: string patient_label = 2;
    */
-  subjectLabel: string;
+  patientLabel: string;
 
   /**
-   * Only the sessions of the subject with this stable id, instead of
-   * subject_label: one or the other, never both. Empty for none.
+   * Only the studies of the patient with this stable id, instead of
+   * patient_label: one or the other, never both. Empty for none.
    *
-   * @generated from field: string subject_id = 13;
+   * @generated from field: string patient_id = 13;
    */
-  subjectId: string;
+  patientId: string;
 
   /**
-   * Only the sessions whose folded label starts with the folded form of
+   * Only the studies whose folded label starts with the folded form of
    * this. Empty for every label; when given, a label or the start of one,
-   * under the label rule. Order label with subject_label only.
+   * under the label rule. Order label with patient_label only.
    *
    * @generated from field: string label_prefix = 3;
    */
   labelPrefix: string;
 
   /**
-   * Only the sessions whose study_date is on or after this date, in the
+   * Only the studies whose study_date is on or after this date, in the
    * form "YYYYMMDD". Empty for no lower bound. Order study date only.
    *
    * @generated from field: string study_date_start = 4;
@@ -607,7 +609,7 @@ export type ListSessionsRequest = Message<"nopacs.v1.ListSessionsRequest"> & {
   studyDateStart: string;
 
   /**
-   * Only the sessions whose study_date is on or before this date, in the
+   * Only the studies whose study_date is on or before this date, in the
    * form "YYYYMMDD": both bounds are inclusive, as a DICOM date range is
    * (PS3.4 C.2.2.2.5). Empty for no upper bound. Must not be before
    * study_date_start when both are given. Order study date only.
@@ -617,7 +619,7 @@ export type ListSessionsRequest = Message<"nopacs.v1.ListSessionsRequest"> & {
   studyDateEnd: string;
 
   /**
-   * Only the sessions with a scan of this Modality (0008,0060), compared
+   * Only the studies with a series of this Modality (0008,0060), compared
    * exactly, such as "MR": 1 to 16 characters of A-Z, 0-9, "_" and space
    * (the CS value representation, PS3.5 6.2). Empty for every modality.
    * Order newest only.
@@ -627,16 +629,16 @@ export type ListSessionsRequest = Message<"nopacs.v1.ListSessionsRequest"> & {
   modality: string;
 
   /**
-   * Only the sessions first archived through the receiver of this name.
+   * Only the studies first archived through the receiver of this name.
    * Empty for every receiver. A name no receiver holds is not invalid: a
-   * removed receiver's sessions keep its name. Order newest only.
+   * removed receiver's studies keep its name. Order newest only.
    *
    * @generated from field: string receiver = 7;
    */
   receiver: string;
 
   /**
-   * Only the sessions first archived at or after this time. Absent for no
+   * Only the studies first archived at or after this time. Absent for no
    * lower bound. Order newest only.
    *
    * @generated from field: google.protobuf.Timestamp start_time = 8;
@@ -644,7 +646,7 @@ export type ListSessionsRequest = Message<"nopacs.v1.ListSessionsRequest"> & {
   startTime?: Timestamp | undefined;
 
   /**
-   * Only the sessions first archived before this time. Absent for no upper
+   * Only the studies first archived before this time. Absent for no upper
    * bound. Must be after start_time when both are set. Order newest only.
    *
    * @generated from field: google.protobuf.Timestamp end_time = 9;
@@ -659,7 +661,7 @@ export type ListSessionsRequest = Message<"nopacs.v1.ListSessionsRequest"> & {
   order: CatalogOrder;
 
   /**
-   * The most sessions to answer: zero means 100; at most 1000. A larger or
+   * The most studies to answer: zero means 100; at most 1000. A larger or
    * negative value is invalid.
    *
    * @generated from field: int32 page_size = 11;
@@ -677,24 +679,24 @@ export type ListSessionsRequest = Message<"nopacs.v1.ListSessionsRequest"> & {
 };
 
 /**
- * Describes the message nopacs.v1.ListSessionsRequest.
- * Use `create(ListSessionsRequestSchema)` to create a new message.
+ * Describes the message nopacs.v1.ListStudiesRequest.
+ * Use `create(ListStudiesRequestSchema)` to create a new message.
  */
-export const ListSessionsRequestSchema: GenMessage<ListSessionsRequest> = /*@__PURE__*/
+export const ListStudiesRequestSchema: GenMessage<ListStudiesRequest> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_catalog, 7);
 
 /**
- * ListSessionsResponse is a page of sessions.
+ * ListStudiesResponse is a page of studies.
  *
- * @generated from message nopacs.v1.ListSessionsResponse
+ * @generated from message nopacs.v1.ListStudiesResponse
  */
-export type ListSessionsResponse = Message<"nopacs.v1.ListSessionsResponse"> & {
+export type ListStudiesResponse = Message<"nopacs.v1.ListStudiesResponse"> & {
   /**
-   * The sessions of this page, in the order asked for.
+   * The studies of this page, in the order asked for.
    *
-   * @generated from field: repeated nopacs.v1.Session sessions = 1;
+   * @generated from field: repeated nopacs.v1.Study studies = 1;
    */
-  sessions: Session[];
+  studies: Study[];
 
   /**
    * The page_token that asks for the next page. Empty on the last page.
@@ -704,10 +706,10 @@ export type ListSessionsResponse = Message<"nopacs.v1.ListSessionsResponse"> & {
   nextPageToken: string;
 
   /**
-   * How many sessions match the request, on every page alike. Answered
-   * only in the newest or label order with no filter but subject_label:
-   * from the tenant's running total of its sessions with no filter, and
-   * from the subject's session_count with subject_label. Absent, meaning
+   * How many studies match the request, on every page alike. Answered
+   * only in the newest or label order with no filter but patient_label:
+   * from the tenant's running total of its studies with no filter, and
+   * from the patient's study_count with patient_label. Absent, meaning
    * not known, otherwise.
    *
    * @generated from field: optional int64 total_count = 3;
@@ -716,18 +718,18 @@ export type ListSessionsResponse = Message<"nopacs.v1.ListSessionsResponse"> & {
 };
 
 /**
- * Describes the message nopacs.v1.ListSessionsResponse.
- * Use `create(ListSessionsResponseSchema)` to create a new message.
+ * Describes the message nopacs.v1.ListStudiesResponse.
+ * Use `create(ListStudiesResponseSchema)` to create a new message.
  */
-export const ListSessionsResponseSchema: GenMessage<ListSessionsResponse> = /*@__PURE__*/
+export const ListStudiesResponseSchema: GenMessage<ListStudiesResponse> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_catalog, 8);
 
 /**
- * GetSessionRequest names a session.
+ * GetStudyRequest names a study.
  *
- * @generated from message nopacs.v1.GetSessionRequest
+ * @generated from message nopacs.v1.GetStudyRequest
  */
-export type GetSessionRequest = Message<"nopacs.v1.GetSessionRequest"> & {
+export type GetStudyRequest = Message<"nopacs.v1.GetStudyRequest"> & {
   /**
    * The tenant, by name. Required.
    *
@@ -736,21 +738,21 @@ export type GetSessionRequest = Message<"nopacs.v1.GetSessionRequest"> & {
   tenant: string;
 
   /**
-   * The label of the session's subject. Required unless id is given.
+   * The label of the study's patient. Required unless id is given.
    *
-   * @generated from field: string subject_label = 2;
+   * @generated from field: string patient_label = 2;
    */
-  subjectLabel: string;
+  patientLabel: string;
 
   /**
-   * The session's label. Required unless id is given.
+   * The study's label. Required unless id is given.
    *
-   * @generated from field: string session_label = 3;
+   * @generated from field: string study_label = 3;
    */
-  sessionLabel: string;
+  studyLabel: string;
 
   /**
-   * The session's stable id, instead of its labels: one or the other,
+   * The study's stable id, instead of its labels: one or the other,
    * never both.
    *
    * @generated from field: string id = 4;
@@ -759,52 +761,52 @@ export type GetSessionRequest = Message<"nopacs.v1.GetSessionRequest"> & {
 };
 
 /**
- * Describes the message nopacs.v1.GetSessionRequest.
- * Use `create(GetSessionRequestSchema)` to create a new message.
+ * Describes the message nopacs.v1.GetStudyRequest.
+ * Use `create(GetStudyRequestSchema)` to create a new message.
  */
-export const GetSessionRequestSchema: GenMessage<GetSessionRequest> = /*@__PURE__*/
+export const GetStudyRequestSchema: GenMessage<GetStudyRequest> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_catalog, 9);
 
 /**
- * GetSessionResponse is the session named.
+ * GetStudyResponse is the study named.
  *
- * @generated from message nopacs.v1.GetSessionResponse
+ * @generated from message nopacs.v1.GetStudyResponse
  */
-export type GetSessionResponse = Message<"nopacs.v1.GetSessionResponse"> & {
+export type GetStudyResponse = Message<"nopacs.v1.GetStudyResponse"> & {
   /**
-   * The session.
+   * The study.
    *
-   * @generated from field: nopacs.v1.Session session = 1;
+   * @generated from field: nopacs.v1.Study study = 1;
    */
-  session?: Session | undefined;
+  study?: Study | undefined;
 };
 
 /**
- * Describes the message nopacs.v1.GetSessionResponse.
- * Use `create(GetSessionResponseSchema)` to create a new message.
+ * Describes the message nopacs.v1.GetStudyResponse.
+ * Use `create(GetStudyResponseSchema)` to create a new message.
  */
-export const GetSessionResponseSchema: GenMessage<GetSessionResponse> = /*@__PURE__*/
+export const GetStudyResponseSchema: GenMessage<GetStudyResponse> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_catalog, 10);
 
 /**
- * ListScansRequest asks for a page of a tenant's scans. The combinations
+ * ListSeriesRequest asks for a page of a tenant's series. The combinations
  * an index serves:
  *
- *   - order newest (or unspecified), with at most one of a session
- *     (subject_label and session_label), modality and receiver, and with
+ *   - order newest (or unspecified), with at most one of a study
+ *     (patient_label and study_label), modality and receiver, and with
  *     start_time and end_time or without them;
- *   - order label, with a subject, a session or neither, and label_prefix
- *     only with a session;
+ *   - order label, with a patient, a study or neither, and label_prefix
+ *     only with a study;
  *   - order series description, with series_description_prefix or without
  *     it, and no other filter.
  *
- * Any other combination is invalid: a subject alone comes with the label
+ * Any other combination is invalid: a patient alone comes with the label
  * order, a time range with the newest order, a description prefix with
  * the series description order.
  *
- * @generated from message nopacs.v1.ListScansRequest
+ * @generated from message nopacs.v1.ListSeriesRequest
  */
-export type ListScansRequest = Message<"nopacs.v1.ListScansRequest"> & {
+export type ListSeriesRequest = Message<"nopacs.v1.ListSeriesRequest"> & {
   /**
    * The tenant, by name. Required.
    *
@@ -813,49 +815,49 @@ export type ListScansRequest = Message<"nopacs.v1.ListScansRequest"> & {
   tenant: string;
 
   /**
-   * Only the scans of the subject with this label. Empty for every
-   * subject.
+   * Only the series of the patient with this label. Empty for every
+   * patient.
    *
-   * @generated from field: string subject_label = 2;
+   * @generated from field: string patient_label = 2;
    */
-  subjectLabel: string;
+  patientLabel: string;
 
   /**
-   * Only the scans of the session with this label, in the subject named by
-   * subject_label, which it needs. Empty for every session.
+   * Only the series of the study with this label, in the patient named by
+   * patient_label, which it needs. Empty for every study.
    *
-   * @generated from field: string session_label = 3;
+   * @generated from field: string study_label = 3;
    */
-  sessionLabel: string;
+  studyLabel: string;
 
   /**
-   * Only the scans of the subject with this stable id, instead of
-   * subject_label. Empty for none. Never with a label or session_id.
+   * Only the series of the patient with this stable id, instead of
+   * patient_label. Empty for none. Never with a label or study_id.
    *
-   * @generated from field: string subject_id = 13;
+   * @generated from field: string patient_id = 13;
    */
-  subjectId: string;
+  patientId: string;
 
   /**
-   * Only the scans of the session with this stable id, instead of
-   * subject_label and session_label. Empty for none. Never with a label or
-   * subject_id.
+   * Only the series of the study with this stable id, instead of
+   * patient_label and study_label. Empty for none. Never with a label or
+   * patient_id.
    *
-   * @generated from field: string session_id = 14;
+   * @generated from field: string study_id = 14;
    */
-  sessionId: string;
+  studyId: string;
 
   /**
-   * Only the scans whose folded label starts with the folded form of this.
+   * Only the series whose folded label starts with the folded form of this.
    * Empty for every label; when given, a label or the start of one, under
-   * the label rule. Order label with a session only.
+   * the label rule. Order label with a study only.
    *
    * @generated from field: string label_prefix = 4;
    */
   labelPrefix: string;
 
   /**
-   * Only the scans of this Modality (0008,0060), compared exactly: 1 to 16
+   * Only the series of this Modality (0008,0060), compared exactly: 1 to 16
    * characters of A-Z, 0-9, "_" and space. Empty for every modality. Order
    * newest only.
    *
@@ -864,7 +866,7 @@ export type ListScansRequest = Message<"nopacs.v1.ListScansRequest"> & {
   modality: string;
 
   /**
-   * Only the scans whose Series Description (0008,103E), folded (ASCII
+   * Only the series whose Series Description (0008,103E), folded (ASCII
    * letters in lower case), starts with the folded form of this; at most
    * 64 characters. Empty for every description. A start, not a part
    * anywhere in the text: an index finds a start, and only a reading of
@@ -875,7 +877,7 @@ export type ListScansRequest = Message<"nopacs.v1.ListScansRequest"> & {
   seriesDescriptionPrefix: string;
 
   /**
-   * Only the scans first archived through the receiver of this name. Empty
+   * Only the series first archived through the receiver of this name. Empty
    * for every receiver. Order newest only.
    *
    * @generated from field: string receiver = 7;
@@ -883,7 +885,7 @@ export type ListScansRequest = Message<"nopacs.v1.ListScansRequest"> & {
   receiver: string;
 
   /**
-   * Only the scans first archived at or after this time. Absent for no
+   * Only the series first archived at or after this time. Absent for no
    * lower bound. Order newest only.
    *
    * @generated from field: google.protobuf.Timestamp start_time = 8;
@@ -891,7 +893,7 @@ export type ListScansRequest = Message<"nopacs.v1.ListScansRequest"> & {
   startTime?: Timestamp | undefined;
 
   /**
-   * Only the scans first archived before this time. Absent for no upper
+   * Only the series first archived before this time. Absent for no upper
    * bound. Must be after start_time when both are set. Order newest only.
    *
    * @generated from field: google.protobuf.Timestamp end_time = 9;
@@ -906,7 +908,7 @@ export type ListScansRequest = Message<"nopacs.v1.ListScansRequest"> & {
   order: CatalogOrder;
 
   /**
-   * The most scans to answer: zero means 100; at most 1000. A larger or
+   * The most series to answer: zero means 100; at most 1000. A larger or
    * negative value is invalid.
    *
    * @generated from field: int32 page_size = 11;
@@ -924,24 +926,24 @@ export type ListScansRequest = Message<"nopacs.v1.ListScansRequest"> & {
 };
 
 /**
- * Describes the message nopacs.v1.ListScansRequest.
- * Use `create(ListScansRequestSchema)` to create a new message.
+ * Describes the message nopacs.v1.ListSeriesRequest.
+ * Use `create(ListSeriesRequestSchema)` to create a new message.
  */
-export const ListScansRequestSchema: GenMessage<ListScansRequest> = /*@__PURE__*/
+export const ListSeriesRequestSchema: GenMessage<ListSeriesRequest> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_catalog, 11);
 
 /**
- * ListScansResponse is a page of scans.
+ * ListSeriesResponse is a page of series.
  *
- * @generated from message nopacs.v1.ListScansResponse
+ * @generated from message nopacs.v1.ListSeriesResponse
  */
-export type ListScansResponse = Message<"nopacs.v1.ListScansResponse"> & {
+export type ListSeriesResponse = Message<"nopacs.v1.ListSeriesResponse"> & {
   /**
-   * The scans of this page, in the order asked for.
+   * The series of this page, in the order asked for.
    *
-   * @generated from field: repeated nopacs.v1.Scan scans = 1;
+   * @generated from field: repeated nopacs.v1.Series series = 1;
    */
-  scans: Scan[];
+  series: Series[];
 
   /**
    * The page_token that asks for the next page. Empty on the last page.
@@ -951,11 +953,11 @@ export type ListScansResponse = Message<"nopacs.v1.ListScansResponse"> & {
   nextPageToken: string;
 
   /**
-   * How many scans match the request, on every page alike. Answered only
+   * How many series match the request, on every page alike. Answered only
    * in the newest or label order with no filter, from the tenant's running
-   * total of its scans, or with a session alone, from the session's
-   * scan_count. Absent, meaning not known, otherwise, a subject alone
-   * included: a subject keeps no count of its scans.
+   * total of its series, or with a study alone, from the study's
+   * series_count. Absent, meaning not known, otherwise, a patient alone
+   * included: a patient keeps no count of its series.
    *
    * @generated from field: optional int64 total_count = 3;
    */
@@ -963,18 +965,18 @@ export type ListScansResponse = Message<"nopacs.v1.ListScansResponse"> & {
 };
 
 /**
- * Describes the message nopacs.v1.ListScansResponse.
- * Use `create(ListScansResponseSchema)` to create a new message.
+ * Describes the message nopacs.v1.ListSeriesResponse.
+ * Use `create(ListSeriesResponseSchema)` to create a new message.
  */
-export const ListScansResponseSchema: GenMessage<ListScansResponse> = /*@__PURE__*/
+export const ListSeriesResponseSchema: GenMessage<ListSeriesResponse> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_catalog, 12);
 
 /**
- * GetScanRequest names a scan.
+ * GetSeriesRequest names a series.
  *
- * @generated from message nopacs.v1.GetScanRequest
+ * @generated from message nopacs.v1.GetSeriesRequest
  */
-export type GetScanRequest = Message<"nopacs.v1.GetScanRequest"> & {
+export type GetSeriesRequest = Message<"nopacs.v1.GetSeriesRequest"> & {
   /**
    * The tenant, by name. Required.
    *
@@ -983,28 +985,28 @@ export type GetScanRequest = Message<"nopacs.v1.GetScanRequest"> & {
   tenant: string;
 
   /**
-   * The label of the scan's subject. Required unless id is given.
+   * The label of the series' patient. Required unless id is given.
    *
-   * @generated from field: string subject_label = 2;
+   * @generated from field: string patient_label = 2;
    */
-  subjectLabel: string;
+  patientLabel: string;
 
   /**
-   * The label of the scan's session. Required unless id is given.
+   * The label of the series' study. Required unless id is given.
    *
-   * @generated from field: string session_label = 3;
+   * @generated from field: string study_label = 3;
    */
-  sessionLabel: string;
+  studyLabel: string;
 
   /**
-   * The scan's label. Required unless id is given.
+   * The series' label. Required unless id is given.
    *
-   * @generated from field: string scan_label = 4;
+   * @generated from field: string series_label = 4;
    */
-  scanLabel: string;
+  seriesLabel: string;
 
   /**
-   * The scan's stable id, instead of its labels: one or the other, never
+   * The series' stable id, instead of its labels: one or the other, never
    * both.
    *
    * @generated from field: string id = 5;
@@ -1013,31 +1015,31 @@ export type GetScanRequest = Message<"nopacs.v1.GetScanRequest"> & {
 };
 
 /**
- * Describes the message nopacs.v1.GetScanRequest.
- * Use `create(GetScanRequestSchema)` to create a new message.
+ * Describes the message nopacs.v1.GetSeriesRequest.
+ * Use `create(GetSeriesRequestSchema)` to create a new message.
  */
-export const GetScanRequestSchema: GenMessage<GetScanRequest> = /*@__PURE__*/
+export const GetSeriesRequestSchema: GenMessage<GetSeriesRequest> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_catalog, 13);
 
 /**
- * GetScanResponse is the scan named.
+ * GetSeriesResponse is the series named.
  *
- * @generated from message nopacs.v1.GetScanResponse
+ * @generated from message nopacs.v1.GetSeriesResponse
  */
-export type GetScanResponse = Message<"nopacs.v1.GetScanResponse"> & {
+export type GetSeriesResponse = Message<"nopacs.v1.GetSeriesResponse"> & {
   /**
-   * The scan.
+   * The series.
    *
-   * @generated from field: nopacs.v1.Scan scan = 1;
+   * @generated from field: nopacs.v1.Series series = 1;
    */
-  scan?: Scan | undefined;
+  series?: Series | undefined;
 };
 
 /**
- * Describes the message nopacs.v1.GetScanResponse.
- * Use `create(GetScanResponseSchema)` to create a new message.
+ * Describes the message nopacs.v1.GetSeriesResponse.
+ * Use `create(GetSeriesResponseSchema)` to create a new message.
  */
-export const GetScanResponseSchema: GenMessage<GetScanResponse> = /*@__PURE__*/
+export const GetSeriesResponseSchema: GenMessage<GetSeriesResponse> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_catalog, 14);
 
 /**
@@ -1070,7 +1072,7 @@ export enum CatalogOrder {
 
   /**
    * Parent first, the order a person reads a tree in: by the folded label
-   * of the subject, then of the session, then of the scan, down to the
+   * of the patient, then of the study, then of the series, down to the
    * level listed, each in byte order (digits, then letters, with "-", "."
    * and "_" where their bytes place them). Folded labels are unique at each
    * level, so the order is total.
@@ -1080,8 +1082,8 @@ export enum CatalogOrder {
   LABEL = 2,
 
   /**
-   * Sessions only: by study_date, latest first, then by the server's id of
-   * the session, highest first. Sessions with no study date are not listed
+   * Studies only: by study_date, latest first, then by the server's id of
+   * the study, highest first. Studies with no study date are not listed
    * in this order.
    *
    * @generated from enum value: CATALOG_ORDER_STUDY_DATE = 3;
@@ -1089,9 +1091,9 @@ export enum CatalogOrder {
   STUDY_DATE = 3,
 
   /**
-   * Scans only: by the folded form of series_description (ASCII letters in
-   * lower case), in byte order, then by the server's id of the scan,
-   * lowest first. Scans with no series description are not listed in this
+   * Series only: by the folded form of series_description (ASCII letters in
+   * lower case), in byte order, then by the server's id of the series,
+   * lowest first. Series with no series description are not listed in this
    * order.
    *
    * @generated from enum value: CATALOG_ORDER_SERIES_DESCRIPTION = 4;
@@ -1106,19 +1108,19 @@ export const CatalogOrderSchema: GenEnum<CatalogOrder> = /*@__PURE__*/
   enumDesc(file_nopacs_v1_catalog, 0);
 
 /**
- * CatalogService reads what a tenant holds: its subjects, their sessions
- * and the scans of each session, the three levels every archived file is
- * placed under (a subject is a person or an animal studied, a session one
- * visit of it, one DICOM study; a scan one series of the session). It
+ * CatalogService reads what a tenant holds: its patients, their studies
+ * and the series of each study, the three levels every archived file is
+ * placed under (a patient is a person or an animal studied, a study one
+ * visit of it, one DICOM study; a scan one series of the study). It
  * reads the tenant's database alone, never a storage, so an answer costs
  * the same whether the files are on a disk or in a bucket, and a storage
  * that does not answer does not stop the catalog.
  *
- * A subject, a session and a scan are named by their labels, the archive's
+ * A patient, a study and a series are named by their labels, the archive's
  * own names, made by the receiver's naming rule when they were first
- * archived: a subject by its label, unique in the tenant; a session by its
- * subject's label and its own, unique in the subject; a scan by those two
- * and its own, unique in the session. A label is 1 to 128 bytes of A-Z,
+ * archived: a patient by its label, unique in the tenant; a study by its
+ * patient's label and its own, unique in the patient; a series by those two
+ * and its own, unique in the study. A label is 1 to 128 bytes of A-Z,
  * a-z, 0-9, ".", "_" and "-", and is compared exactly: two labels at one
  * level never differ only in the case of their letters, so a label asked
  * for in another case is not found rather than taken as another's. A
@@ -1152,7 +1154,7 @@ export const CatalogOrderSchema: GenEnum<CatalogOrder> = /*@__PURE__*/
  * Counts. A list answers how many rows match only when a running total
  * gives that number without counting rows (total_count); otherwise the
  * number is absent, which means not known, never zero. The counts and
- * sizes on a subject, a session and a scan are such running totals, kept
+ * sizes on a patient, a study and a series are such running totals, kept
  * in the transaction that archives each file, so they are read, never
  * counted, and equal a count of the files after each archive.
  *
@@ -1163,7 +1165,7 @@ export const CatalogOrderSchema: GenEnum<CatalogOrder> = /*@__PURE__*/
  */
 export const CatalogService: GenService<{
   /**
-   * ListSubjects answers a page of a tenant's subjects, newest first or by
+   * ListPatients answers a page of a tenant's patients, newest first or by
    * label, filtered by label or by when they were first archived.
    *
    * Role: reader on the tenant.
@@ -1177,121 +1179,121 @@ export const CatalogService: GenService<{
    * unavailable (the tenant's database does not answer, or the tenant is
    * not ready).
    *
-   * @generated from rpc nopacs.v1.CatalogService.ListSubjects
+   * @generated from rpc nopacs.v1.CatalogService.ListPatients
    */
-  listSubjects: {
+  listPatients: {
     methodKind: "unary";
-    input: typeof ListSubjectsRequestSchema;
-    output: typeof ListSubjectsResponseSchema;
+    input: typeof ListPatientsRequestSchema;
+    output: typeof ListPatientsResponseSchema;
   },
   /**
-   * GetSubject answers one subject.
+   * GetPatient answers one patient.
    *
    * Role: reader on the tenant.
-   * Audit: one entry in the tenant's log, with the subject's label as its
+   * Audit: one entry in the tenant's log, with the patient's label as its
    * object, or "invalid" for a value that is not a valid label.
    * Errors: unauthenticated, permission denied (no grant; also a tenant that
    * does not exist, for a caller who may not list every tenant), invalid,
-   * not found (the tenant has no subject with that label; a tenant that
+   * not found (the tenant has no patient with that label; a tenant that
    * does not exist, for a caller who may list every tenant), unavailable
    * (the tenant's database does not answer, or the tenant is not ready).
    *
-   * @generated from rpc nopacs.v1.CatalogService.GetSubject
+   * @generated from rpc nopacs.v1.CatalogService.GetPatient
    */
-  getSubject: {
+  getPatient: {
     methodKind: "unary";
-    input: typeof GetSubjectRequestSchema;
-    output: typeof GetSubjectResponseSchema;
+    input: typeof GetPatientRequestSchema;
+    output: typeof GetPatientResponseSchema;
   },
   /**
-   * ListSessions answers a page of a tenant's sessions, newest first, by
-   * label or by study date, of one subject or of every subject, filtered
-   * as ListSessionsRequest says.
+   * ListStudies answers a page of a tenant's studies, newest first, by
+   * label or by study date, of one patient or of every patient, filtered
+   * as ListStudiesRequest says.
    *
    * Role: reader on the tenant.
-   * Audit: one entry in the tenant's log, with the subject's label as its
+   * Audit: one entry in the tenant's log, with the patient's label as its
    * object when one is given, and the filters and the order in details; a
    * label or a label prefix that is not valid is recorded as "invalid".
    * Errors: unauthenticated, permission denied (no grant; also a tenant that
    * does not exist, for a caller who may not list every tenant), invalid
    * (also a combination of filters and order no index serves), not found
-   * (the tenant has no subject with the label given; a tenant that does not
+   * (the tenant has no patient with the label given; a tenant that does not
    * exist, for a caller who may list every tenant), unavailable (the
    * tenant's database does not answer, or the tenant is not ready).
    *
-   * @generated from rpc nopacs.v1.CatalogService.ListSessions
+   * @generated from rpc nopacs.v1.CatalogService.ListStudies
    */
-  listSessions: {
+  listStudies: {
     methodKind: "unary";
-    input: typeof ListSessionsRequestSchema;
-    output: typeof ListSessionsResponseSchema;
+    input: typeof ListStudiesRequestSchema;
+    output: typeof ListStudiesResponseSchema;
   },
   /**
-   * GetSession answers one session.
+   * GetStudy answers one study.
    *
    * Role: reader on the tenant.
-   * Audit: one entry in the tenant's log, with the session's path,
-   * "<subject>/<session>", as its object; a label that is not valid is
+   * Audit: one entry in the tenant's log, with the study's path,
+   * "<patient>/<study>", as its object; a label that is not valid is
    * written "invalid" in it.
    * Errors: unauthenticated, permission denied (no grant; also a tenant that
    * does not exist, for a caller who may not list every tenant), invalid,
-   * not found (the tenant has no such subject, or the subject no session
+   * not found (the tenant has no such patient, or the patient no study
    * with that label; a tenant that does not exist, for a caller who may
    * list every tenant), unavailable (the tenant's database does not answer,
    * or the tenant is not ready).
    *
-   * @generated from rpc nopacs.v1.CatalogService.GetSession
+   * @generated from rpc nopacs.v1.CatalogService.GetStudy
    */
-  getSession: {
+  getStudy: {
     methodKind: "unary";
-    input: typeof GetSessionRequestSchema;
-    output: typeof GetSessionResponseSchema;
+    input: typeof GetStudyRequestSchema;
+    output: typeof GetStudyResponseSchema;
   },
   /**
-   * ListScans answers a page of a tenant's scans, newest first, by label
-   * or by series description, of one session, of one subject or of every
-   * subject, filtered as ListScansRequest says.
+   * ListSeries answers a page of a tenant's series, newest first, by label
+   * or by series description, of one study, of one patient or of every
+   * patient, filtered as ListSeriesRequest says.
    *
    * Role: reader on the tenant.
-   * Audit: one entry in the tenant's log, with the path of the subject or
-   * session given as its object, and the filters and the order in details;
+   * Audit: one entry in the tenant's log, with the path of the patient or
+   * study given as its object, and the filters and the order in details;
    * a label or a label prefix that is not valid is recorded as "invalid",
    * and a series description prefix only as present.
    * Errors: unauthenticated, permission denied (no grant; also a tenant that
    * does not exist, for a caller who may not list every tenant), invalid
-   * (also a session label without a subject label, and a combination of
+   * (also a study label without a patient label, and a combination of
    * filters and order no index serves), not found (the tenant has no such
-   * subject, or the subject no such session; a tenant that does not exist,
+   * patient, or the patient no such study; a tenant that does not exist,
    * for a caller who may list every tenant), unavailable (the tenant's
    * database does not answer, or the tenant is not ready).
    *
-   * @generated from rpc nopacs.v1.CatalogService.ListScans
+   * @generated from rpc nopacs.v1.CatalogService.ListSeries
    */
-  listScans: {
+  listSeries: {
     methodKind: "unary";
-    input: typeof ListScansRequestSchema;
-    output: typeof ListScansResponseSchema;
+    input: typeof ListSeriesRequestSchema;
+    output: typeof ListSeriesResponseSchema;
   },
   /**
-   * GetScan answers one scan.
+   * GetSeries answers one series.
    *
    * Role: reader on the tenant.
-   * Audit: one entry in the tenant's log, with the scan's path,
-   * "<subject>/<session>/<scan>", as its object; a label that is not valid
+   * Audit: one entry in the tenant's log, with the series' path,
+   * "<patient>/<study>/<series>", as its object; a label that is not valid
    * is written "invalid" in it.
    * Errors: unauthenticated, permission denied (no grant; also a tenant that
    * does not exist, for a caller who may not list every tenant), invalid,
-   * not found (the tenant has no such subject, the subject no such session,
-   * or the session no scan with that label; a tenant that does not exist,
+   * not found (the tenant has no such patient, the patient no such study,
+   * or the study no series with that label; a tenant that does not exist,
    * for a caller who may list every tenant), unavailable (the tenant's
    * database does not answer, or the tenant is not ready).
    *
-   * @generated from rpc nopacs.v1.CatalogService.GetScan
+   * @generated from rpc nopacs.v1.CatalogService.GetSeries
    */
-  getScan: {
+  getSeries: {
     methodKind: "unary";
-    input: typeof GetScanRequestSchema;
-    output: typeof GetScanResponseSchema;
+    input: typeof GetSeriesRequestSchema;
+    output: typeof GetSeriesResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_nopacs_v1_catalog, 0);

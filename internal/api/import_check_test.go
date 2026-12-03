@@ -82,7 +82,7 @@ func TestImportJobCheckBounded(t *testing.T) {
 	}
 	mustCall[*v1.UpdateReceiverResponse](t, "change the receiver during the check", call(f.as(local).receivers.UpdateReceiver, &v1.UpdateReceiverRequest{
 		Tenant: "lab1", Receiver: &v1.Receiver{Name: "from-tree", Type: &v1.Receiver_Importer{Importer: &v1.ImportReceiver{
-			PathPattern: `^(?P<project>[^/]+)/(?P<session>[^/]+)/.+$`}}}, UpdateMask: mask("importer.path_pattern")}))
+			PathPattern: `^(?P<project>[^/]+)/(?P<study>[^/]+)/.+$`}}}, UpdateMask: mask("importer.path_pattern")}))
 	close(gate.release)
 	wantCode(t, "a receiver changed during the check", <-made, connect.CodeUnavailable, "changed while the job was checked")
 

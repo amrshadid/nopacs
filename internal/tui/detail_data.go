@@ -117,7 +117,7 @@ func receptionPanels(c *ctx, rc *v1.Reception) []panelSpec {
 			{"Failure", rc.GetFailure()}, {"Discarded", discarded}, {"Retry of", rc.GetRetryOf()}, {"Retried as", rc.GetRetryReception()}}),
 		rowsPanel(c, "Timing", timing),
 		rowsPanel(c, "Source", []pair{{"Receiver", rc.GetReceiver()}, {"Calling AE", callers}, {"Associations", assoc},
-			{"Subject", rc.GetSubjectLabel()}, {"Session", rc.GetSessionLabel()}, {"Storage", rc.GetStorage()}}),
+			{"Patient", rc.GetPatientLabel()}, {"Study", rc.GetStudyLabel()}, {"Storage", rc.GetStorage()}}),
 	}
 }
 

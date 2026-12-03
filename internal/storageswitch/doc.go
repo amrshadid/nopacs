@@ -53,7 +53,7 @@
 //     one that comes later waits, and is refused with UNAVAILABLE and the
 //     reason STORAGE_SWITCHING once its wait runs out. Reads go on.
 //  2. The writers in flight leave, then the replicator drains, woken,
-//     until every scan of the primary is in step on the replica and no
+//     until every series of the primary is in step on the replica and no
 //     finding holds on it, within the drain timeout.
 //  3. The owner record of the replica's place is taken one generation
 //     further, under the replica's name, the database first.

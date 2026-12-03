@@ -96,10 +96,10 @@ func (r *rig) compare(t *testing.T) map[string]int64 {
 
 // TestRebuildAgreesAfterCorrections guards that the catalog a rebuild
 // makes from the storage alone (its correction records read first) is the
-// catalog in use after each correction: a scan's delete in its grace, its
+// catalog in use after each correction: a series' delete in its grace, its
 // bytes all still there, left out by its record and counted unresolved (no
 // row confirms it to a rebuild); an instance's delete in its grace, and
-// after its purge rewrote the scan's manifest; a replace whose new line was
+// after its purge rewrote the series' manifest; a replace whose new line was
 // made after the instance was first held, in its grace and after its purge,
 // the instance's held time compared with the rest; a relabel in its grace,
 // both label trees on the storage, and after its purge.
@@ -107,26 +107,26 @@ func TestRebuildAgreesAfterCorrections(t *testing.T) {
 	r := newRig(t, false)
 	r.archive(crashFiles...)
 	e := r.engine()
-	scans := r.scans()
-	var two []tenant.CatalogScan
-	for _, s := range scans {
+	seriesList := r.seriesList()
+	var two []tenant.CatalogSeries
+	for _, s := range seriesList {
 		if s.Instances >= 2 {
 			two = append(two, s)
 		}
 	}
 	if len(two) < 2 {
-		t.Fatalf("the corpus gives %d scans of two instances or more, want two", len(two))
+		t.Fatalf("the corpus gives %d series of two instances or more, want two", len(two))
 	}
 	s := two[0]
-	if _, err := r.deleteNow(e, tenant.CorrectionTarget{Subject: s.SubjectLabel, Session: s.SessionLabel, Scan: s.Label}); err != nil {
+	if _, err := r.deleteNow(e, tenant.CorrectionTarget{Patient: s.PatientLabel, Study: s.StudyLabel, Series: s.Label}); err != nil {
 		t.Fatal(err)
 	}
 	if by := r.compare(t); by[tenant.TallyUnresolvedCorrection] != 1 || by[tenant.TallyLeftOutDeleted] != 1 {
-		t.Fatalf("after a scan's delete the rebuild's tallies are %v, want it unresolved and its scan left out", by)
+		t.Fatalf("after a series' delete the rebuild's tallies are %v, want it unresolved and its series left out", by)
 	}
 	o := two[1]
 	in := r.held(pathOf(o))[0]
-	c, err := r.deleteNow(e, tenant.CorrectionTarget{Subject: o.SubjectLabel, Session: o.SessionLabel, Scan: o.Label,
+	c, err := r.deleteNow(e, tenant.CorrectionTarget{Patient: o.PatientLabel, Study: o.StudyLabel, Series: o.Label,
 		Instance: in.SOPInstanceUID})
 	if err != nil {
 		t.Fatal(err)
@@ -161,17 +161,17 @@ func TestRebuildAgreesAfterCorrections(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.compare(t)
-	var other tenant.CatalogScan
-	for _, x := range r.scans() {
-		if x.SubjectLabel != o.SubjectLabel {
+	var other tenant.CatalogSeries
+	for _, x := range r.seriesList() {
+		if x.PatientLabel != o.PatientLabel {
 			other = x
 		}
 	}
-	if other.SubjectLabel == "" {
-		t.Skip("the corpus gives one subject left")
+	if other.PatientLabel == "" {
+		t.Skip("the corpus gives one patient left")
 	}
-	rc, err := e.Relabel(r.ctx, RelabelRequest{Target: tenant.CorrectionTarget{Subject: other.SubjectLabel}, ToLabel: "renamed-2",
-		Reason: "wrong subject id", Audit: r.audit()})
+	rc, err := e.Relabel(r.ctx, RelabelRequest{Target: tenant.CorrectionTarget{Patient: other.PatientLabel}, ToLabel: "renamed-2",
+		Reason: "wrong patient id", Audit: r.audit()})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -13,7 +13,7 @@ import (
 )
 
 // This file holds what is done with a failed reception, run again or its
-// files discarded, and the screen that says how a session arrived: each of its
+// files discarded, and the screen that says how a study arrived: each of its
 // receptions in order, with what each archived.
 
 // receptionFailed says whether a reception failed and still holds its files,
@@ -159,29 +159,29 @@ func newReceptionDetail(c *ctx, tenant string, rc *v1.Reception) detailScreen {
 	return d
 }
 
-// ingest is how a session arrived, as the server answered it.
+// ingest is how a study arrived, as the server answered it.
 type ingest struct {
-	subject, session string
-	res              *v1.GetSessionIngestResponse
+	patient, study string
+	res            *v1.GetStudyIngestResponse
 }
 
-// newSessionIngest makes the screen that says how a session arrived: each
+// newStudyIngest makes the screen that says how a study arrived: each
 // reception of its study in order, by which receiver, how far it went and
 // what it archived, and whether the study has settled.
-func newSessionIngest(c *ctx, tenant, subject, session string) (screen, tea.Cmd) {
-	d := detailScreen{base: base{c.newID()}, heading: "How " + clean(subject) + "/" + clean(session) + " arrived", ref: ingest{subject: subject, session: session}, loading: true}
+func newStudyIngest(c *ctx, tenant, patient, study string) (screen, tea.Cmd) {
+	d := detailScreen{base: base{c.newID()}, heading: "How " + clean(patient) + "/" + clean(study) + " arrived", ref: ingest{patient: patient, study: study}, loading: true}
 	d.topic = topicReceptions
 	d.crumbText = "arrivals"
-	d.cmd = "nopacs session ingest " + clean(tenant) + " " + clean(subject) + "/" + clean(session)
+	d.cmd = "nopacs study ingest " + clean(tenant) + " " + clean(patient) + "/" + clean(study)
 	d.panels = ingestPanels
 	cl := c.client
 	d.refetch = func(c *ctx, owner int, _ any) tea.Cmd {
 		return c.call(owner, func(ctx context.Context) tea.Msg {
-			res, err := client.Call(ctx, cl, "session ingest", func(ctx context.Context) (*v1.GetSessionIngestResponse, error) {
-				return cl.Receptions.GetSessionIngest(ctx, &v1.GetSessionIngestRequest{Tenant: tenant, SubjectLabel: subject, SessionLabel: session})
+			res, err := client.Call(ctx, cl, "study ingest", func(ctx context.Context) (*v1.GetStudyIngestResponse, error) {
+				return cl.Receptions.GetStudyIngest(ctx, &v1.GetStudyIngestRequest{Tenant: tenant, PatientLabel: patient, StudyLabel: study})
 			})
-			return answer(res, err, func(r *v1.GetSessionIngestResponse) tea.Msg {
-				return detailMsg{ref: ingest{subject: subject, session: session, res: r}}
+			return answer(res, err, func(r *v1.GetStudyIngestResponse) tea.Msg {
+				return detailMsg{ref: ingest{patient: patient, study: study, res: r}}
 			})
 		})
 	}
@@ -201,7 +201,7 @@ func newSessionIngest(c *ctx, tenant, subject, session string) (screen, tea.Cmd)
 	return d, d.refetch(c, d.id, nil)
 }
 
-// newPickArrival asks which arrival of a session to open, the last one
+// newPickArrival asks which arrival of a study to open, the last one
 // chosen first: a study that came in several receptions has one to open for
 // each, and the one that failed or held files is often not the last.
 func newPickArrival(c *ctx, tenant string, in ingest) screen {
@@ -212,8 +212,8 @@ func newPickArrival(c *ctx, tenant string, in ingest) screen {
 	}
 	f := formScreen{
 		base:    base{c.newID()},
-		heading: "Open an arrival of " + clean(in.subject) + "/" + clean(in.session),
-		intro:   []string{"Each arrival is one reception of the session's study; left and right choose which to open."},
+		heading: "Open an arrival of " + clean(in.patient) + "/" + clean(in.study),
+		intro:   []string{"Each arrival is one reception of the study's Study Instance UID; left and right choose which to open."},
 		fields:  []formField{{label: "Arrival", choices: words, sel: len(words) - 1}},
 		verb:    "open",
 		topic:   topicReceptions,
@@ -227,7 +227,7 @@ func newPickArrival(c *ctx, tenant string, in ingest) screen {
 }
 
 // mppsWords says what a study's latest MPPS (PS3.4 Annex F) said and how much
-// of it has arrived: a platform that receives MPPS waits for the session to
+// of it has arrived: a platform that receives MPPS waits for the study to
 // be complete by it; empty when nothing is known.
 func mppsWords(m *v1.MppsSummary) string {
 	switch m.GetState() {
@@ -236,14 +236,14 @@ func mppsWords(m *v1.MppsSummary) string {
 	case v1.MppsState_MPPS_STATE_IN_PROGRESS:
 		return "in progress: " + num(m.GetArrived()) + " of " + num(m.GetExpected()) + " instance(s) it names arrived so far"
 	case v1.MppsState_MPPS_STATE_COMPLETED:
-		return "completed: " + num(m.GetArrived()) + " of " + num(m.GetExpected()) + " instance(s) it names arrived; the event session-completed says when every one is archived or quarantined"
+		return "completed: " + num(m.GetArrived()) + " of " + num(m.GetExpected()) + " instance(s) it names arrived; the event study-completed says when every one is archived or quarantined"
 	case v1.MppsState_MPPS_STATE_DISCONTINUED:
 		return "discontinued: " + num(m.GetArrived()) + " of " + num(m.GetExpected()) + " instance(s) it names arrived"
 	}
 	return ""
 }
 
-// ingestPanels draws how a session arrived: whether its study settled, then
+// ingestPanels draws how a study arrived: whether its study settled, then
 // one panel per arrival.
 func ingestPanels(c *ctx, ref any) []panelSpec {
 	in, _ := ref.(ingest)
@@ -286,8 +286,8 @@ func ingestPanels(c *ctx, ref any) []panelSpec {
 		if p := sum.GetProfile(); p != "" {
 			ps = append(ps, pair{"Profile", p + "@" + itoa(int64(sum.GetProfileVersion()))})
 		}
-		for _, s := range sum.GetScans() {
-			ps = append(ps, pair{"Scan " + s.GetLabel(), num(s.GetInstancesArchivedNow()) + " archived now, " + num(s.GetInstancesInScanNow()) + " in the scan, " + output.Human(s.GetBytes())})
+		for _, s := range sum.GetSeries() {
+			ps = append(ps, pair{"Series " + s.GetLabel(), num(s.GetInstancesArchivedNow()) + " archived now, " + num(s.GetInstancesInSeriesNow()) + " in the series, " + output.Human(s.GetBytes())})
 		}
 		if m := sum.GetMpps(); m.GetState() != v1.MppsState_MPPS_STATE_UNSPECIFIED {
 			ps = append(ps, pair{"MPPS", mppsWords(m)})

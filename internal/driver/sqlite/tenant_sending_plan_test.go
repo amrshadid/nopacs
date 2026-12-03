@@ -12,9 +12,9 @@ import (
 // database at path, beside fillPipeline's, and runs ANALYZE: 20,000 jobs,
 // made at i seconds, one in a hundred of sender s1 and one in a hundred
 // failed, a tenth running; 20,000
-// scans of jobs; 20,000 failures, half of them of job j1, one in seven
+// series of jobs; 20,000 failures, half of them of job j1, one in seven
 // refused; 20,000 instances owed; 20,000 tallies of 200 jobs; 40,000 rows
-// of a replica's queue; 40,000 sessions' retention times.
+// of a replica's queue; 40,000 studies' retention times.
 func fillSending(tb testing.TB, path string) {
 	tb.Helper()
 	db, err := sql.Open("sqlite", path)
@@ -24,16 +24,16 @@ func fillSending(tb testing.TB, path string) {
 	defer func() { _ = db.Close() }()
 	for _, stmt := range []string{
 		`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000)
-		 INSERT INTO jobs SELECT 'j' || i, 'send', CASE i % 100 WHEN 7 THEN 's1' ELSE 's' || (i % 50 + 2) END, 'sub-1', 'ses-1', '', '', '',
+		 INSERT INTO jobs SELECT 'j' || i, 'send', CASE i % 100 WHEN 7 THEN 's1' ELSE 's' || (i % 50 + 2) END, 'pat-1', 'stu-1', '', '', '',
 		   NULL, CASE WHEN i % 100 = 5 THEN 'failed' WHEN i % 100 = 9 THEN 'queued' WHEN i % 10 = 3 THEN 'running' ELSE 'done' END,
 		   CASE WHEN i % 100 <> 9 AND i % 10 <> 3 THEN 1 ELSE 0 END, '', '', i * 1000000, NULL, i * 1000000, NULL,
 		   i * 1000000, '', '', 'l' || i, 1, 1, 1, 0, '', '', 0, 1, 1, 10, 100, 10, 100, 0, 0, 0, 0, 0, 0, NULL, 0, '', '', 0 FROM n`,
 		`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000)
 		 INSERT INTO job_tallies SELECT 'j' || (i % 200 + 1), 'rule|r' || i || '|remove', i FROM n`,
 		`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000)
-		 INSERT INTO job_scans SELECT 'j' || (i % 2000 + 1), i, 'u' || i, '', '', 10, 100, 0, 0, 0, 0, 0, 0, 0, 0 FROM n`,
+		 INSERT INTO job_series SELECT 'j' || (i % 2000 + 1), i, 'u' || i, '', '', 10, 100, 0, 0, 0, 0, 0, 0, 0, 0 FROM n`,
 		`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000)
-		 INSERT INTO job_failures SELECT CASE i % 2 WHEN 0 THEN 'j1' ELSE 'j' || (i % 200 + 2) END, 'sub-1', 'ses-1', 'scan-' || (i % 50), '2.25.3.' || i, i % 50,
+		 INSERT INTO job_failures SELECT CASE i % 2 WHEN 0 THEN 'j1' ELSE 'j' || (i % 200 + 2) END, 'pat-1', 'stu-1', 'ser-' || (i % 50), '2.25.3.' || i, i % 50,
 		   CASE i % 7 WHEN 0 THEN 0 ELSE 1 END, 'peer_refused', 49152, '', '', '', 0 FROM n`,
 		`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000)
 		 INSERT INTO job_resends SELECT 'j' || (i % 2000 + 1), i % 2000, '2.25.3.' || i FROM n`,
@@ -44,13 +44,13 @@ func fillSending(tb testing.TB, path string) {
 		// seconds, so many rows share a time and the claim's order goes on
 		// to the replica and the series.
 		`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 40000)
-		 INSERT INTO replica_scans SELECT 'copy', '2.25.2.' || i, s, NULL, CASE s WHEN 'in_step' THEN NULL ELSE 0 END,
+		 INSERT INTO replica_series SELECT 'copy', '2.25.2.' || i, s, NULL, CASE s WHEN 'in_step' THEN NULL ELSE 0 END,
 		   (i % 1000) * 1000000, 1, 0, 0, '', CASE s WHEN 'copying' THEN (i % 1000) * 1000000 END, NULL, 0, ''
 		 FROM (SELECT i, CASE WHEN i % 4 = 0 THEN 'pending' WHEN i % 4 = 1 THEN 'copying' ELSE 'in_step' END AS s FROM n)`,
-		// The sessions' retention times: under four rules, due within a
+		// The studies' retention times: under four rules, due within a
 		// thousand seconds, one in ten due under none; most noted as due.
 		`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 40000)
-		 INSERT INTO retention_sessions SELECT '2.25.1.' || i, 0, 0, NULL, NULL,
+		 INSERT INTO retention_studies SELECT '2.25.1.' || i, 0, 0, NULL, NULL,
 		   CASE WHEN i % 10 = 0 THEN NULL ELSE (i % 1000) * 1000000 END, CASE WHEN i % 10 = 0 THEN '' ELSE 'r' || (i % 4) END,
 		   CASE WHEN i % 10 = 0 THEN '' ELSE 'review' END, '', CASE WHEN i % 10 IN (0, 1) THEN '' ELSE 'r' || (i % 4) END FROM n`,
 		`ANALYZE`,
@@ -93,7 +93,7 @@ func TestSendingPlans(t *testing.T) {
 			if name, ok := strings.CutPrefix(line, "CO-ROUTINE "); ok {
 				coroutines[name] = true
 			}
-			// A scan of a co-routine's rows, each bounded by its own LIMIT,
+			// A series of a co-routine's rows, each bounded by its own LIMIT,
 			// is not a scan of a table.
 			if name, ok := strings.CutPrefix(line, "SCAN "); ok && !strings.Contains(line, "USING ") && !coroutines[name] &&
 				!strings.Contains(line, "CONSTANT ROW") {

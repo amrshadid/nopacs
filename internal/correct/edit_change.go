@@ -44,8 +44,8 @@ type EditChange struct {
 // read; and the attributes that say how the pixel data's bytes are laid
 // out would leave the pixels read as something else (PS3.3 C.7.6.3).
 var editRefused = map[uint32]string{
-	0x0020000D: "the Study Instance UID names the instance's session in the catalog",
-	0x0020000E: "the Series Instance UID names the instance's scan in the catalog",
+	0x0020000D: "the Study Instance UID names the instance's study in the catalog",
+	0x0020000E: "the Series Instance UID names the instance's series in the catalog",
 	0x00080018: "the SOP Instance UID names the instance in the catalog",
 	0x00080016: "the SOP Class UID names what the instance is",
 	0x00080005: "the Specific Character Set says how every text value of the file is read",
@@ -59,10 +59,10 @@ var editRefused = map[uint32]string{
 	0x00280101: "it says how the pixel data's bytes are laid out",
 	0x00280102: "it says how the pixel data's bytes are laid out",
 	0x00280103: "it says how the pixel data's bytes are laid out",
-	// The study's date is the session's in the catalog and in every scan's
-	// metadata of the session; an edit of some of its instances would leave
+	// The study's date is the study's in the catalog and in every series'
+	// metadata of the study; an edit of some of its instances would leave
 	// them disagreeing.
-	0x00080020: "the Study Date is the session's in the catalog, kept by a reception",
+	0x00080020: "the Study Date is the study's in the catalog, kept by a reception",
 	// What de-identification wrote of itself (PS3.15 E.1, PS3.3 C.12.1): a
 	// reader of the archive tells a de-identified file by them.
 	0x00120062: "it records that the patient's identity was removed (PS3.15 E.1)",
@@ -70,21 +70,21 @@ var editRefused = map[uint32]string{
 	0x00280303: "it records whether dates were modified by de-identification (PS3.15 E.1)",
 }
 
-// scanValueTags are the attributes whose value the catalog keeps for a
-// whole scan (tenant.ScanValues): an edit of one instance would give the
-// scan the value while its other instances keep theirs.
-var scanValueTags = map[uint32]bool{0x0008103E: true, 0x00080060: true, 0x00200011: true}
+// seriesValueTags are the attributes whose value the catalog keeps for a
+// whole series (tenant.SeriesValues): an edit of one instance would give the
+// series the value while its other instances keep theirs.
+var seriesValueTags = map[uint32]bool{0x0008103E: true, 0x00080060: true, 0x00200011: true}
 
 // checkTargetChanges returns an Invalid error naming a change an edit of
-// target may not make: a value the catalog keeps for a whole scan, by an
+// target may not make: a value the catalog keeps for a whole series, by an
 // edit of one instance.
 func checkTargetChanges(target tenant.CorrectionTarget, changes []EditChange) error {
 	if target.Instance == "" {
 		return nil
 	}
 	for _, c := range changes {
-		if scanValueTags[c.Tag] {
-			return fault.New(fault.Invalid, tagText(c.Tag)+": the catalog keeps it for the whole scan; edit the scan, not one instance")
+		if seriesValueTags[c.Tag] {
+			return fault.New(fault.Invalid, tagText(c.Tag)+": the catalog keeps it for the whole series; edit the series, not one instance")
 		}
 	}
 	return nil
@@ -248,7 +248,7 @@ func applyChanges(ds *dataset.Dataset, changes []EditChange) error {
 
 // editValues returns the catalog values the changes set (tenant.EditValues),
 // and whether they name any: each value as a reception takes it from a
-// file's header (tenant.ScanValuesOf), so the catalog holds what a rebuild
+// file's header (tenant.SeriesValuesOf), so the catalog holds what a rebuild
 // would read from the new revision.
 func editValues(changes []EditChange) (tenant.EditValues, bool) {
 	var v tenant.EditValues
@@ -264,7 +264,7 @@ func editValues(changes []EditChange) (tenant.EditValues, bool) {
 			number, v.SetSeriesNumber, named = c.Value, true, true
 		}
 	}
-	sv := tenant.ScanValuesOf("", modality, description, number)
+	sv := tenant.SeriesValuesOf("", modality, description, number)
 	v.SeriesDescription, v.Modality = sv.SeriesDescription, sv.Modality
 	v.SeriesNumber, v.HasSeriesNumber = sv.SeriesNumber, sv.HasSeriesNumber
 	return v, named

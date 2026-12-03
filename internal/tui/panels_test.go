@@ -80,7 +80,7 @@ func TestTenantScreenSaysNoQuotaAndWhenNothingWaits(t *testing.T) {
 // panels stand one under the other, the whole width, and none is cut.
 func TestPanelsStackOnANarrowTerminal(t *testing.T) {
 	c := &ctx{w: 70, h: 40}
-	st := &v1.TenantStatus{Counts: &v1.TenantCounts{Subjects: 1, Instances: 9}, Storages: []*v1.StorageStatus{{Storage: "main", UsedBytes: 1 << 30, CapacityBytes: 4 << 30}}}
+	st := &v1.TenantStatus{Counts: &v1.TenantCounts{Patients: 1, Instances: 9}, Storages: []*v1.StorageStatus{{Storage: "main", UsedBytes: 1 << 30, CapacityBytes: 4 << 30}}}
 	lines := panelGrid(c, []panelSpec{holdsPanel(c, st), spacePanel(c, st, nil, false)}, c.w)
 	frame := strings.Join(lines, "\n")
 	if lineWith(frame, "─ Holds ", "─ Space ") != "" {
@@ -235,18 +235,18 @@ func TestFramesFillTheTerminal(t *testing.T) {
 	})
 }
 
-// TestReplicaScreenDrawsItsStepAsABar guards a replica's screen: the scans in
+// TestReplicaScreenDrawsItsStepAsABar guards a replica's screen: the series in
 // step as a bar out of all it should hold, with the numbers beside it.
 func TestReplicaScreenDrawsItsStepAsABar(t *testing.T) {
 	c := &ctx{w: 100, h: 30}
-	ps := replicaPairs(c, &v1.ReplicaStatus{Replica: "copy", Primary: "main", ScansInStep: 3, ScansPending: 1})
+	ps := replicaPairs(c, &v1.ReplicaStatus{Replica: "copy", Primary: "main", SeriesInStep: 3, SeriesPending: 1})
 	got := ""
 	for _, p := range ps {
 		if p.label == "In step" {
 			got = p.value
 		}
 	}
-	if got != "████████░░ 75%  3 of 4 scans" {
+	if got != "████████░░ 75%  3 of 4 series" {
 		t.Errorf("the replica's step is %q", got)
 	}
 }

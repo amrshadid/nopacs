@@ -83,7 +83,7 @@ print(json.dumps({"missing": sorted(missing), "damaged": sorted(damaged)}))
 
 // outsideHashes runs hashCheck over the objects of the storage at root, or
 // skips the test when no Python is there.
-func outsideHashes(t *testing.T, root string, held []tenant.ScanInstance) (missing, damaged []string) {
+func outsideHashes(t *testing.T, root string, held []tenant.SeriesInstance) (missing, damaged []string) {
 	t.Helper()
 	py := os.Getenv("NOPACS_PYTHON")
 	if py == "" {
@@ -143,9 +143,9 @@ func TestScrubOfARealArchiveAgreesWithHashlib(t *testing.T) {
 	f := newPlaceFixture(t)
 	a := receiveArchive(t, f, [][]byte{corpusFile(t, "MR_small.dcm"), corpusFile(t, "ct2n-6293.dcm"), corpusFile(t, "ct5n-2062.dcm")})
 	ctx := context.Background()
-	var held []tenant.ScanInstance
+	var held []tenant.SeriesInstance
 	paths := map[string]label.Path{}
-	for _, p := range a.scans(t) {
+	for _, p := range a.seriesList(t) {
 		for _, h := range a.held(t, p) {
 			held = append(held, h)
 			paths[h.SOPInstanceUID] = p
@@ -251,11 +251,11 @@ func TestScrubOfARealArchiveAgreesWithHashlib(t *testing.T) {
 		t.Errorf("a download of the instance read good: %d, %d bytes", good.status, len(good.body))
 	}
 	p := paths[damagedIn.SOPInstanceUID]
-	sc, err := a.p.CatalogScan(ctx, p)
+	sc, err := a.p.CatalogSeries(ctx, p)
 	if err != nil {
 		t.Fatal(err)
 	}
-	se, err := a.p.CatalogSession(ctx, p.Subject, p.Session)
+	se, err := a.p.CatalogStudy(ctx, p.Patient, p.Study)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -271,8 +271,8 @@ func TestScrubOfARealArchiveAgreesWithHashlib(t *testing.T) {
 			t.Errorf("a DICOMweb retrieve of %s: %d, %d bytes; want data loss before its first byte", r.path, got.status, len(got.body))
 		}
 	}
-	stream := s.readFiles(f.lab1Reader, &v1.ReadFilesRequest{Tenant: "lab1", SubjectLabel: p.Subject, SessionLabel: p.Session,
-		ScanLabel: p.Scan, InstanceId: damagedIn.SOPInstanceUID})
+	stream := s.readFiles(f.lab1Reader, &v1.ReadFilesRequest{Tenant: "lab1", PatientLabel: p.Patient, StudyLabel: p.Study,
+		SeriesLabel: p.Series, InstanceId: damagedIn.SOPInstanceUID})
 	if connect.CodeOf(stream.err) != connect.CodeDataLoss {
 		t.Errorf("a read of files naming the marked instance ended with %v, want data loss", stream.err)
 	}
@@ -293,30 +293,30 @@ func TestScrubOfARealArchiveAgreesWithHashlib(t *testing.T) {
 	}
 	var whole []string
 	endings := 0
-	subjects := map[string]bool{}
+	patients := map[string]bool{}
 	for _, sp := range paths {
-		subjects[sp.Subject] = true
+		patients[sp.Patient] = true
 	}
-	for sub := range subjects {
+	for sub := range patients {
 		w, n := resumeThrough(t, s, f, sub)
 		whole, endings = append(whole, w...), endings+n
 	}
 	if !slices.Equal(whole, []string{wholeIn.SOPInstanceUID}) || endings != 2 {
-		t.Errorf("reading the subject, resumed after each marked instance announced, received %v whole after %d data losses; "+
+		t.Errorf("reading the patient, resumed after each marked instance announced, received %v whole after %d data losses; "+
 			"want the instance read good, after one data loss for each marked instance", whole, endings)
 	}
 
 	// The headers of a marked instance are not answered as the archive's
 	// either: data loss, by the metadata service and by DICOMweb.
 	_, err = f.as(f.lab1Reader).metadata.GetInstanceMetadata(ctx, &v1.GetInstanceMetadataRequest{Tenant: "lab1",
-		SubjectLabel: p.Subject, SessionLabel: p.Session, ScanLabel: p.Scan, InstanceId: damagedIn.SOPInstanceUID})
+		PatientLabel: p.Patient, StudyLabel: p.Study, SeriesLabel: p.Series, InstanceId: damagedIn.SOPInstanceUID})
 	if connect.CodeOf(err) != connect.CodeDataLoss {
 		t.Errorf("the metadata of the marked instance answered %v, want data loss", err)
 	}
-	_, err = f.as(f.lab1Reader).metadata.GetScanMetadata(ctx, &v1.GetScanMetadataRequest{Tenant: "lab1",
-		SubjectLabel: p.Subject, SessionLabel: p.Session, ScanLabel: p.Scan})
+	_, err = f.as(f.lab1Reader).metadata.GetSeriesMetadata(ctx, &v1.GetSeriesMetadataRequest{Tenant: "lab1",
+		PatientLabel: p.Patient, StudyLabel: p.Study, SeriesLabel: p.Series})
 	if connect.CodeOf(err) != connect.CodeDataLoss {
-		t.Errorf("the metadata of the marked instance's scan answered %v, want data loss", err)
+		t.Errorf("the metadata of the marked instance's series answered %v, want data loss", err)
 	}
 	meta := web.get(t, http.MethodGet, webPath(instance+"/metadata"), f.lab1Reader, "Accept", "application/dicom+json")
 	if meta.status != http.StatusInternalServerError || len(meta.body) != 0 {
@@ -324,22 +324,22 @@ func TestScrubOfARealArchiveAgreesWithHashlib(t *testing.T) {
 	}
 	wp := paths[wholeIn.SOPInstanceUID]
 	if _, err := f.as(f.lab1Reader).metadata.GetInstanceMetadata(ctx, &v1.GetInstanceMetadataRequest{Tenant: "lab1",
-		SubjectLabel: wp.Subject, SessionLabel: wp.Session, ScanLabel: wp.Scan, InstanceId: wholeIn.SOPInstanceUID}); err != nil {
+		PatientLabel: wp.Patient, StudyLabel: wp.Study, SeriesLabel: wp.Series, InstanceId: wholeIn.SOPInstanceUID}); err != nil {
 		t.Errorf("the metadata of the instance read good: %v", err)
 	}
 }
 
-// resumeThrough reads every instance of the subject with ReadFiles,
+// resumeThrough reads every instance of the patient with ReadFiles,
 // calling again with start_after at the last instance announced each time
 // a stream ends as data loss, and returns the instances received whole and
 // the number of streams that ended so.
-func resumeThrough(t *testing.T, s *dataServer, f *placeFixture, subject string) ([]string, int) {
+func resumeThrough(t *testing.T, s *dataServer, f *placeFixture, patient string) ([]string, int) {
 	t.Helper()
 	var whole []string
 	endings := 0
 	var after *v1.ReadPosition
 	for range 10 {
-		st := s.readFiles(f.lab1Reader, &v1.ReadFilesRequest{Tenant: "lab1", SubjectLabel: subject, StartAfter: after})
+		st := s.readFiles(f.lab1Reader, &v1.ReadFilesRequest{Tenant: "lab1", PatientLabel: patient, StartAfter: after})
 		var last *v1.ArchivedFile
 		var got int64
 		for _, m := range st.msgs {
@@ -363,7 +363,7 @@ func resumeThrough(t *testing.T, s *dataServer, f *placeFixture, subject string)
 			t.Fatalf("a read of files ended with %v after %d bytes of the last instance announced", st.err, got)
 		}
 		endings++
-		after = &v1.ReadPosition{SessionLabel: last.GetSessionLabel(), ScanLabel: last.GetScanLabel(), InstanceId: last.GetInstanceId()}
+		after = &v1.ReadPosition{StudyLabel: last.GetStudyLabel(), SeriesLabel: last.GetSeriesLabel(), InstanceId: last.GetInstanceId()}
 	}
 	t.Fatal("the reads of files did not end")
 	return nil, 0

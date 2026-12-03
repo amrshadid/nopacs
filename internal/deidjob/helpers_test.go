@@ -72,20 +72,20 @@ func withRules(rules ...*v1.ProfileRule) *v1.ProfileDocument {
 }
 
 // keepWhen is a rule keeping the element of keyword k when the condition
-// on subject equals value holds (negated with negate).
+// on patient equals value holds (negated with negate).
 func keepWhen(name, k string, subject v1.ConditionSubject, value string, negate bool) *v1.ProfileRule {
 	return &v1.ProfileRule{Name: name, Selector: kw(k), Action: &v1.ProfileAction{Kind: &v1.ProfileAction_Keep{Keep: &v1.KeepAction{}}},
 		When: []*v1.ProfileCondition{{Subject: subject, Test: &v1.ProfileCondition_Equals{Equals: value}, Negate: negate}}}
 }
 
 // basicProfile is the basic profile with the removals a reception of the
-// corpus needs to archive it (the device's maker and model, the scan's
+// corpus needs to archive it (the device's maker and model, the series'
 // options, a segmentation's content label).
 func basicProfile() *v1.ProfileDocument {
 	remove := &v1.ProfileAction{Kind: &v1.ProfileAction_Remove{Remove: &v1.RemoveAction{}}}
 	return &v1.ProfileDocument{Bases: []string{profile.AnnexE("basic")}, Rules: []*v1.ProfileRule{
 		{Name: "content-label", Selector: kw("ContentLabel"), Action: remove},
-		{Name: "scan-options", Selector: kw("ScanOptions"), Action: remove},
+		{Name: "series-options", Selector: kw("ScanOptions"), Action: remove},
 		{Name: "maker", Selector: kw("Manufacturer"), Action: remove},
 		{Name: "model", Selector: kw("ManufacturerModelName"), Action: remove},
 	}}
@@ -259,16 +259,16 @@ func deidentifyAt(t testing.TB, file []byte, doc *v1.ProfileDocument, ref tenant
 }
 
 // uidsOf returns a file's study, series and instance UIDs.
-func uidsOf(t testing.TB, b []byte) (study, series, sop string) {
+func uidsOf(t testing.TB, b []byte) (studyUID, seriesUID, sop string) {
 	t.Helper()
 	h, err := header.Read(bytes.NewReader(b), int64(len(b)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	study, _ = h.UID(header.StudyUID)
-	series, _ = h.UID(header.SeriesUID)
+	studyUID, _ = h.UID(header.StudyUID)
+	seriesUID, _ = h.UID(header.SeriesUID)
 	sop, _ = h.UID(header.SOPInstanceUID)
-	return study, series, sop
+	return studyUID, seriesUID, sop
 }
 
 // rewrite reads a file whole, lets change change its data set, and writes
@@ -311,45 +311,45 @@ func rewrite(t testing.TB, b []byte, change func(ds *dataset.Dataset)) []byte {
 	return got
 }
 
-// scanFiles are the files of one scan to archive, under its label, each
+// seriesFiles are the files of one series to archive, under its label, each
 // recording profile (zero: archived as received).
-type scanFiles struct {
+type seriesFiles struct {
 	label   string
 	files   [][]byte
 	profile tenant.ProfileRef
 }
 
-// archive archives the scans into a session of subject sub-01 through the
+// archive archives the series into a study of patient pat-01 through the
 // tenant port, as a reception would, and puts each file on the storage
 // under its key; the reception ends done an hour before the clock's now.
-// Each scan's series UID is its first file's; the session's study UID is
+// Each series' Series Instance UID UID is its first file's; the study's Study Instance UID UID is
 // the first file's.
-func (f *fixture) archive(session string, scans ...scanFiles) {
+func (f *fixture) archive(study string, seriesList ...seriesFiles) {
 	f.t.Helper()
 	t := f.t
 	at := f.clock.Now().Add(-time.Hour)
-	study, _, _ := uidsOf(t, scans[0].files[0])
-	r, _, err := f.p.OpenReception(f.ctx, "recv", study, f.id("rc"), at)
+	studyUID, _, _ := uidsOf(t, seriesList[0].files[0])
+	r, _, err := f.p.OpenReception(f.ctx, "recv", studyUID, f.id("rc"), at)
 	if err != nil {
 		t.Fatal(err)
 	}
 	type held struct {
-		scan        int
-		uid, series string
-		b           []byte
-		sum         tenant.SHA256
+		series         int
+		uid, seriesUID string
+		b              []byte
+		sum            tenant.SHA256
 	}
 	var all []held
 	var files []tenant.ReceivedFile
-	series := make([]string, len(scans))
-	for si, sc := range scans {
-		_, series[si], _ = uidsOf(t, sc.files[0])
+	seriesUID := make([]string, len(seriesList))
+	for si, sc := range seriesList {
+		_, seriesUID[si], _ = uidsOf(t, sc.files[0])
 		for _, b := range sc.files {
 			_, _, u := uidsOf(t, b)
 			sum := tenant.SHA256(sha256.Sum256(b))
-			all = append(all, held{scan: si, uid: u, series: series[si], b: b, sum: sum})
-			files = append(files, tenant.ReceivedFile{ReceptionID: r.ID, SOPInstanceUID: u, SeriesUID: series[si],
-				StudyUID: study, SOPClassUID: "1.2.840.10008.5.1.4.1.1.4", TransferSyntaxUID: "1.2.840.10008.1.2.1",
+			all = append(all, held{series: si, uid: u, seriesUID: seriesUID[si], b: b, sum: sum})
+			files = append(files, tenant.ReceivedFile{ReceptionID: r.ID, SOPInstanceUID: u, SeriesUID: seriesUID[si],
+				StudyUID: studyUID, SOPClassUID: "1.2.840.10008.5.1.4.1.1.4", TransferSyntaxUID: "1.2.840.10008.1.2.1",
 				Size: int64(len(b)), SHA256: sum, Incoming: r.ID + "/" + u + ".dcm",
 				Caller: tenant.Caller{CallingAETitle: "SCANNER1", CalledAETitle: "ARCHIVE", Address: "192.0.2.7:51234"}, Association: "assoc1"})
 		}
@@ -361,7 +361,7 @@ func (f *fixture) archive(session string, scans ...scanFiles) {
 		t.Helper()
 		st := tenant.ReceptionStep{ID: r.ID, From: from, Event: ev, At: r.StepTime.Add(time.Second)}
 		if ev == reception.Identify {
-			st.SubjectLabel, st.SessionLabel, st.Storage = "sub-01", session, "main"
+			st.PatientLabel, st.StudyLabel, st.Storage = "pat-01", study, "main"
 		}
 		if r, err = f.p.StepReception(f.ctx, st, nil); err != nil {
 			t.Fatalf("step %s: %v", ev, err)
@@ -376,11 +376,11 @@ func (f *fixture) archive(session string, scans ...scanFiles) {
 	if _, err := f.p.ClaimInstances(f.ctx, r.ID, claims, r.StepTime, nil); err != nil {
 		t.Fatal(err)
 	}
-	for si, sc := range scans {
-		p := label.Path{Subject: "sub-01", Session: session, Scan: sc.label}
+	for si, sc := range seriesList {
+		p := label.Path{Patient: "pat-01", Study: study, Series: sc.label}
 		var confirmed []tenant.ConfirmedInstance
 		for _, h := range all {
-			if h.scan != si {
+			if h.series != si {
 				continue
 			}
 			key, err := layout.InstanceKey(p, h.uid)
@@ -394,10 +394,10 @@ func (f *fixture) archive(session string, scans ...scanFiles) {
 			confirmed = append(confirmed, tenant.ConfirmedInstance{SOPInstanceUID: h.uid, Key: key, Length: int64(len(h.b)),
 				Size: int64(len(h.b)), ArchivedSHA256: h.sum, Profile: sc.profile})
 		}
-		c := tenant.ScanCommit{ReceptionID: r.ID, StudyUID: study, SeriesUID: series[si], SubjectLabel: p.Subject,
-			SessionLabel: p.Session, ScanLabel: p.Scan, Storage: "main", ManifestSHA256: tenant.SHA256(sha256.Sum256([]byte(p.Scan))),
+		c := tenant.SeriesCommit{ReceptionID: r.ID, StudyUID: studyUID, SeriesUID: seriesUID[si], PatientLabel: p.Patient,
+			StudyLabel: p.Study, SeriesLabel: p.Series, Storage: "main", ManifestSHA256: tenant.SHA256(sha256.Sum256([]byte(p.Series))),
 			At: r.StepTime, Instances: confirmed}
-		if _, err := f.p.CommitScan(f.ctx, c); err != nil {
+		if _, err := f.p.CommitSeries(f.ctx, c); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -406,13 +406,13 @@ func (f *fixture) archive(session string, scans ...scanFiles) {
 	step(reception.Verified, reception.Finish)
 }
 
-// createDeid makes a deid job of the session, or of the whole tenant when
-// session is empty.
-func (f *fixture) createDeid(mode tenant.DeidMode, ref tenant.ProfileRef, session string) tenant.Job {
+// createDeid makes a deid job of the study, or of the whole tenant when
+// study is empty.
+func (f *fixture) createDeid(mode tenant.DeidMode, ref tenant.ProfileRef, study string) tenant.Job {
 	f.t.Helper()
 	target := tenant.JobTarget{}
-	if session != "" {
-		target = tenant.JobTarget{SubjectLabel: "sub-01", SessionLabel: session}
+	if study != "" {
+		target = tenant.JobTarget{PatientLabel: "pat-01", StudyLabel: study}
 	}
 	j, err := f.p.CreateJob(f.ctx, tenant.NewJob{ID: f.id("job"), Kind: tenant.JobDeid, Mode: mode, Profile: ref, Target: target,
 		Created: f.clock.Now()}, f.audit(), nil)

@@ -12,20 +12,20 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// wantMovedIdentity fails the test unless every scan the move moved holds
+// wantMovedIdentity fails the test unless every series the move moved holds
 // the destination's Patient ID, by its metadata and, when pydicom is named,
 // by the files themselves (the current revision of each instance).
 func (r *rig) wantMovedIdentity(t *testing.T, e *Engine, id string) {
 	t.Helper()
-	scans, err := r.p.CorrectionScans(r.ctx, id)
-	if err != nil || len(scans) == 0 {
-		t.Fatalf("the move's scans = %d, %v", len(scans), err)
+	seriesList, err := r.p.CorrectionSeries(r.ctx, id)
+	if err != nil || len(seriesList) == 0 {
+		t.Fatalf("the move's series = %d, %v", len(seriesList), err)
 	}
 	var files []string
-	for _, s := range scans {
+	for _, s := range seriesList {
 		got, err := e.identityOf(r.ctx, s.Storage, s.NewPath)
 		if err != nil || got.id != ctPatientID {
-			t.Fatalf("session %s scan %s holds the identity %+v (%v), want Patient ID %s", s.NewPath.Session, s.NewPath.Scan, got, err, ctPatientID)
+			t.Fatalf("study %s series %s holds the identity %+v (%v), want Patient ID %s", s.NewPath.Study, s.NewPath.Series, got, err, ctPatientID)
 		}
 		for _, in := range r.held(s.NewPath) {
 			files = append(files, pathUnder(r.root, in.Key))
@@ -38,54 +38,54 @@ func (r *rig) wantMovedIdentity(t *testing.T, e *Engine, id string) {
 	}
 }
 
-// mergeRig archives two sessions of one subject and another subject, and
+// mergeRig archives two studies of one patient and another patient, and
 // merges the first under the second without making the identity rewrite.
 func (r *rig) mergeRig(e *Engine) (tenant.Correction, moveRig) {
 	r.t.Helper()
 	m := r.archiveForMove()
-	c, err := r.moveNow(e, tenant.CorrectionTarget{Subject: m.from}, m.to, true)
+	c, err := r.moveNow(e, tenant.CorrectionTarget{Patient: m.from}, m.to, true)
 	if err != nil || c.State != record.StateCommitted || !c.RewriteIdentity {
 		r.t.Fatalf("the merge = %+v, %v", c, err)
 	}
 	return c, m
 }
 
-// TestMoveRewriteAfterPartialRewrite guards a merge of two sessions whose
-// identity rewrite stopped after the first session's edit: the next pass
-// decides per session, so the second is rewritten too, and the rewrite is
-// recorded made only then. Deciding from the first session alone left the
+// TestMoveRewriteAfterPartialRewrite guards a merge of two studies whose
+// identity rewrite stopped after the first study's edit: the next pass
+// decides per study, so the second is rewritten too, and the rewrite is
+// recorded made only then. Deciding from the first study alone left the
 // second with the source's Patient ID.
 func TestMoveRewriteAfterPartialRewrite(t *testing.T) {
 	r := newRig(t, false)
 	e := r.editEngine()
 	c, _ := r.mergeRig(e)
-	scans, err := r.p.CorrectionScans(r.ctx, c.ID)
-	if err != nil || len(scans) < 2 {
-		t.Fatalf("the merge moved %d scans, %v", len(scans), err)
+	seriesList, err := r.p.CorrectionSeries(r.ctx, c.ID)
+	if err != nil || len(seriesList) < 2 {
+		t.Fatalf("the merge moved %d series, %v", len(seriesList), err)
 	}
-	dest, err := e.destinationIdentity(r.ctx, c.ToLabel, scans)
+	dest, err := e.destinationIdentity(r.ctx, c.ToLabel, seriesList)
 	if err != nil {
 		t.Fatal(err)
 	}
 	changes := []EditChange{{Tag: tagPatientID, Value: dest.id}, {Tag: tagIssuer, Remove: true}}
-	// A stop after the first session's edit committed.
-	if _, err := e.editIdentity(r.ctx, c, tenant.CorrectionTarget{Subject: c.ToLabel, Session: scans[0].NewPath.Session}, changes); err != nil {
+	// A stop after the first study's edit committed.
+	if _, err := e.editIdentity(r.ctx, c, tenant.CorrectionTarget{Patient: c.ToLabel, Study: seriesList[0].NewPath.Study}, changes); err != nil {
 		t.Fatal(err)
 	}
 	if !r.state(c.ID).RewriteIdentity {
-		t.Fatal("the rewrite is recorded made after one of two sessions")
+		t.Fatal("the rewrite is recorded made after one of two studies")
 	}
 	edits, err := e.RewriteIdentity(r.ctx, c.ID)
 	if err != nil || len(edits) != 1 {
-		t.Fatalf("the rewrite after the stop made %d edits, %v; want the one session left", len(edits), err)
+		t.Fatalf("the rewrite after the stop made %d edits, %v; want the one study left", len(edits), err)
 	}
 	if r.state(c.ID).RewriteIdentity {
-		t.Fatal("every session holds the identity and the rewrite is still owed")
+		t.Fatal("every study holds the identity and the rewrite is still owed")
 	}
 	r.wantMovedIdentity(t, e, c.ID)
 }
 
-// TestMoveRewriteOwedAfterUnavailable guards that an edit of a session that
+// TestMoveRewriteOwedAfterUnavailable guards that an edit of a study that
 // stops unavailable after it was prepared leaves the rewrite owed, and that
 // the next pass (the start's Recover that abandons the prepared edit, then
 // the pass's RewriteOwed) finishes it.
@@ -131,7 +131,7 @@ func TestMoveRewriteOwedUnderAHold(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := r.p.PlaceHold(r.ctx, tenant.HoldPlace{ID: id, Target: tenant.HoldTarget{Subject: m.to}, Reason: "audit",
+	if _, _, err := r.p.PlaceHold(r.ctx, tenant.HoldPlace{ID: id, Target: tenant.HoldTarget{Patient: m.to}, Reason: "audit",
 		Written: []string{"main"}, Now: time.Now()}, r.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
@@ -199,49 +199,49 @@ func TestMoveRewriteRefusedForGoodIsRecorded(t *testing.T) {
 	if err := e.RewriteOwed(r.ctx); err != nil || edits() != before {
 		t.Fatalf("the pass after a refusal made %d more edits, %v; want none", edits()-before, err)
 	}
-	scans, err := r.p.CorrectionScans(r.ctx, c.ID)
+	seriesList, err := r.p.CorrectionSeries(r.ctx, c.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if id, err := e.identityOf(r.ctx, scans[0].Storage, scans[0].NewPath); err != nil || id.id == ctPatientID {
+	if id, err := e.identityOf(r.ctx, seriesList[0].Storage, seriesList[0].NewPath); err != nil || id.id == ctPatientID {
 		t.Fatalf("a refused rewrite changed the identity to %+v, %v", id, err)
 	}
 }
 
-// sessionRefusingJudge refuses, as the check after does, the edits of the
-// instances of one session and judges no others.
-type sessionRefusingJudge struct{ session string }
+// studyRefusingJudge refuses, as the check after does, the edits of the
+// instances of one study and judges no others.
+type studyRefusingJudge struct{ study string }
 
 // JudgeEdit implements EditJudge.
-func (j sessionRefusingJudge) JudgeEdit(_ context.Context, f EditedFile) error {
-	if f.Target.Path.Session == j.session {
+func (j studyRefusingJudge) JudgeEdit(_ context.Context, f EditedFile) error {
+	if f.Target.Path.Study == j.study {
 		return fault.New(fault.Precondition, "the check after refuses the new revision")
 	}
 	return nil
 }
 
-// TestMoveRewriteDoesNotRetryASettledSession guards the passes that run
-// while a merge's identity rewrite stays owed (a hold on one session): the
-// session whose edit was refused for good is settled by that edit, so it is
+// TestMoveRewriteDoesNotRetryASettledStudy guards the passes that run
+// while a merge's identity rewrite stays owed (a hold on one study): the
+// study whose edit was refused for good is settled by that edit, so it is
 // edited once, not again at every pass. Once the hold is released the other
-// session is rewritten and the refusal is recorded.
-func TestMoveRewriteDoesNotRetryASettledSession(t *testing.T) {
+// study is rewritten and the refusal is recorded.
+func TestMoveRewriteDoesNotRetryASettledStudy(t *testing.T) {
 	r := newRig(t, false)
 	c, m := r.mergeRig(r.editEngine())
-	scans, err := r.p.CorrectionScans(r.ctx, c.ID)
-	if err != nil || len(scans) < 2 {
-		t.Fatalf("the merge moved %d scans, %v", len(scans), err)
+	seriesList, err := r.p.CorrectionSeries(r.ctx, c.ID)
+	if err != nil || len(seriesList) < 2 {
+		t.Fatalf("the merge moved %d series, %v", len(seriesList), err)
 	}
-	refused, held := scans[0].NewPath.Session, scans[len(scans)-1].NewPath.Session
+	refused, held := seriesList[0].NewPath.Study, seriesList[len(seriesList)-1].NewPath.Study
 	if refused == held {
-		t.Fatalf("the merge moved one session, %s", refused)
+		t.Fatalf("the merge moved one study, %s", refused)
 	}
-	e := r.engineWith(func(cfg *Config) { cfg.Judge = sessionRefusingJudge{session: refused} })
+	e := r.engineWith(func(cfg *Config) { cfg.Judge = studyRefusingJudge{study: refused} })
 	id, err := tenant.NewCorrectionID(time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := r.p.PlaceHold(r.ctx, tenant.HoldPlace{ID: id, Target: tenant.HoldTarget{Subject: m.to, Session: held}, Reason: "audit",
+	if _, _, err := r.p.PlaceHold(r.ctx, tenant.HoldPlace{ID: id, Target: tenant.HoldTarget{Patient: m.to, Study: held}, Reason: "audit",
 		Written: []string{"main"}, Now: time.Now()}, r.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
@@ -256,12 +256,12 @@ func TestMoveRewriteDoesNotRetryASettledSession(t *testing.T) {
 	}
 	n := 0
 	for _, ed := range list {
-		if ed.Target.Session == refused {
+		if ed.Target.Study == refused {
 			n++
 		}
 	}
 	if n != 1 {
-		t.Fatalf("%d passes made %d edits of the refused session, want exactly one", 4, n)
+		t.Fatalf("%d passes made %d edits of the refused study, want exactly one", 4, n)
 	}
 	if got := r.state(c.ID); !got.RewriteIdentity || got.IdentityRefused != "" {
 		t.Fatalf("under a hold the move is owed %v, refused for %q; want owed, nothing recorded", got.RewriteIdentity, got.IdentityRefused)
@@ -277,39 +277,39 @@ func TestMoveRewriteDoesNotRetryASettledSession(t *testing.T) {
 		t.Fatalf("after the release the move is owed %v, refused for %q; want not owed, refused for %q", got.RewriteIdentity,
 			got.IdentityRefused, tenant.IdentityRefusedProfile)
 	}
-	for _, s := range scans {
+	for _, s := range seriesList {
 		id, err := e.identityOf(r.ctx, s.Storage, s.NewPath)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if (id.id == ctPatientID) != (s.NewPath.Session == held) {
-			t.Fatalf("session %s holds the Patient ID %q after the rewrite; the other session's is %s", s.NewPath.Session, id.id, ctPatientID)
+		if (id.id == ctPatientID) != (s.NewPath.Study == held) {
+			t.Fatalf("study %s holds the Patient ID %q after the rewrite; the other study's is %s", s.NewPath.Study, id.id, ctPatientID)
 		}
 	}
 }
 
-// TestSessionTooLargeCountsASeriesOnce guards the size a move's identity
-// rewrite checks before it edits a session: more instances than one edit
-// changes is refused for good, a scan held on two storages counts once, and
-// another session's scans do not count.
-func TestSessionTooLargeCountsASeriesOnce(t *testing.T) {
+// TestStudyTooLargeCountsASeriesOnce guards the size a move's identity
+// rewrite checks before it edits a study: more instances than one edit
+// changes is refused for good, a series held on two storages counts once, and
+// another study's series do not count.
+func TestStudyTooLargeCountsASeriesOnce(t *testing.T) {
 	half := int64(tenant.MaxEditInstances/2 + 1)
-	scans := []tenant.CorrectionScan{
-		{NewPath: label.Path{Subject: "s", Session: "a", Scan: "1"}, SeriesUID: "1", Instances: half},
-		{NewPath: label.Path{Subject: "s", Session: "a", Scan: "1"}, SeriesUID: "1", Instances: half, Storage: "replica"},
-		{NewPath: label.Path{Subject: "s", Session: "b", Scan: "2"}, SeriesUID: "2", Instances: half},
+	seriesList := []tenant.CorrectionSeries{
+		{NewPath: label.Path{Patient: "s", Study: "a", Series: "1"}, SeriesUID: "1", Instances: half},
+		{NewPath: label.Path{Patient: "s", Study: "a", Series: "1"}, SeriesUID: "1", Instances: half, Storage: "replica"},
+		{NewPath: label.Path{Patient: "s", Study: "b", Series: "2"}, SeriesUID: "2", Instances: half},
 	}
-	if unitTooLarge(scans, "a", "", tenant.MaxEditInstances) {
-		t.Fatal("a scan held twice was counted twice")
+	if unitTooLarge(seriesList, "a", "", tenant.MaxEditInstances) {
+		t.Fatal("a series held twice was counted twice")
 	}
-	scans = append(scans, tenant.CorrectionScan{NewPath: label.Path{Subject: "s", Session: "a", Scan: "3"}, SeriesUID: "3", Instances: half})
-	if !unitTooLarge(scans, "a", "", tenant.MaxEditInstances) {
-		t.Fatal("a session of more instances than one edit changes was not refused")
+	seriesList = append(seriesList, tenant.CorrectionSeries{NewPath: label.Path{Patient: "s", Study: "a", Series: "3"}, SeriesUID: "3", Instances: half})
+	if !unitTooLarge(seriesList, "a", "", tenant.MaxEditInstances) {
+		t.Fatal("a study of more instances than one edit changes was not refused")
 	}
-	if unitTooLarge(scans, "a", "3", tenant.MaxEditInstances) {
-		t.Fatal("one scan of a large session was counted with its siblings")
+	if unitTooLarge(seriesList, "a", "3", tenant.MaxEditInstances) {
+		t.Fatal("one series of a large study was counted with its siblings")
 	}
-	if unitTooLarge(scans, "b", "", tenant.MaxEditInstances) {
-		t.Fatal("another session's scans were counted")
+	if unitTooLarge(seriesList, "b", "", tenant.MaxEditInstances) {
+		t.Fatal("another study's series were counted")
 	}
 }

@@ -26,7 +26,7 @@ import (
 func testCreateJob(t *testing.T) {
 	d := newJobData(t)
 	f := d.f
-	s0 := d.scan
+	s0 := d.series
 	create := func(j *v1.SendJob) func(clients) outcome { return createJob(j) }
 	f.run(t, []tcase{
 		{name: "no key", as: nobody, call: create(target("pacs", "x")), code: connect.CodeUnauthenticated},
@@ -41,20 +41,20 @@ func testCreateJob(t *testing.T) {
 		}, code: connect.CodeInvalidArgument, msg: "send", audit: &wantAudit{log: "lab1", outcome: master.OutcomeFailed, details: map[string]string{"kind": "none"}}},
 		{name: "a bad sender name", as: d.operator, call: create(target("Pacs", "x")), code: connect.CodeInvalidArgument, msg: "send.sender"},
 		{name: "no sender", as: d.operator, call: create(target("", "x")), code: connect.CodeInvalidArgument, msg: "send.sender"},
-		{name: "no subject", as: d.operator, call: create(&v1.SendJob{Sender: "pacs"}), code: connect.CodeInvalidArgument, msg: "label"},
+		{name: "no patient", as: d.operator, call: create(&v1.SendJob{Sender: "pacs"}), code: connect.CodeInvalidArgument, msg: "label"},
 		{name: "a bad label", as: d.operator, call: create(target("pacs", "Smith^John")), code: connect.CodeInvalidArgument, msg: "label",
 			audit: &wantAudit{log: "lab1", outcome: master.OutcomeFailed, details: map[string]string{"kind": "send", "sender": "pacs", "target": "invalid"}}},
-		{name: "a scan without its session", as: d.operator, call: create(&v1.SendJob{Sender: "pacs", SubjectLabel: s0.GetSubjectLabel(), ScanLabel: s0.GetLabel()}), code: connect.CodeInvalidArgument, msg: "session"},
-		{name: "a reception given", as: d.operator, call: create(&v1.SendJob{Sender: "pacs", SubjectLabel: s0.GetSubjectLabel(), Reception: "r1"}), code: connect.CodeInvalidArgument, msg: "reception"},
-		{name: "a receiver given", as: d.operator, call: create(&v1.SendJob{Sender: "pacs", SubjectLabel: s0.GetSubjectLabel(), Receiver: "scanner1"}), code: connect.CodeInvalidArgument, msg: "receiver"},
-		{name: "a sender the tenant does not have", as: d.operator, call: create(target("none", s0.GetSubjectLabel())), code: connect.CodeFailedPrecondition},
-		{name: "a subject the tenant does not hold", as: d.operator, call: create(target("pacs", "nosuchsubject")), code: connect.CodeNotFound},
-		{name: "a session the tenant does not hold", as: d.operator, call: create(target("pacs", s0.GetSubjectLabel(), "nosuchsession")), code: connect.CodeNotFound},
-		{name: "a subject", as: d.operator, call: create(target("pacs", s0.GetSubjectLabel())),
-			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, tenant: "lab1", details: map[string]string{"kind": "send", "sender": "pacs", "target": s0.GetSubjectLabel()}},
+		{name: "a series without its study", as: d.operator, call: create(&v1.SendJob{Sender: "pacs", PatientLabel: s0.GetPatientLabel(), SeriesLabel: s0.GetLabel()}), code: connect.CodeInvalidArgument, msg: "study"},
+		{name: "a reception given", as: d.operator, call: create(&v1.SendJob{Sender: "pacs", PatientLabel: s0.GetPatientLabel(), Reception: "r1"}), code: connect.CodeInvalidArgument, msg: "reception"},
+		{name: "a receiver given", as: d.operator, call: create(&v1.SendJob{Sender: "pacs", PatientLabel: s0.GetPatientLabel(), Receiver: "scanner1"}), code: connect.CodeInvalidArgument, msg: "receiver"},
+		{name: "a sender the tenant does not have", as: d.operator, call: create(target("none", s0.GetPatientLabel())), code: connect.CodeFailedPrecondition},
+		{name: "a patient the tenant does not hold", as: d.operator, call: create(target("pacs", "nosuchsubject")), code: connect.CodeNotFound},
+		{name: "a study the tenant does not hold", as: d.operator, call: create(target("pacs", s0.GetPatientLabel(), "nosuchsession")), code: connect.CodeNotFound},
+		{name: "a patient", as: d.operator, call: create(target("pacs", s0.GetPatientLabel())),
+			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, tenant: "lab1", details: map[string]string{"kind": "send", "sender": "pacs", "target": s0.GetPatientLabel()}},
 			check: func(t *testing.T, o outcome) {
 				j := o.res.(*v1.CreateJobResponse).GetJob()
-				if j.GetId() == "" || j.GetState() != v1.JobState_JOB_STATE_QUEUED || j.GetSend().GetSender() != "pacs" || j.GetSend().GetSubjectLabel() != s0.GetSubjectLabel() ||
+				if j.GetId() == "" || j.GetState() != v1.JobState_JOB_STATE_QUEUED || j.GetSend().GetSender() != "pacs" || j.GetSend().GetPatientLabel() != s0.GetPatientLabel() ||
 					j.GetCreatedByKeyId() != d.operatorID || j.GetCreateTime() == nil || j.GetCounts() == nil || j.GetCounts().GetListed() || j.GetReason() != "" {
 					t.Errorf("the job made: %v", j)
 				}
@@ -63,17 +63,17 @@ func testCreateJob(t *testing.T) {
 					t.Errorf("the entry's object is not the job's id %q: %+v", j.GetId(), entries)
 				}
 			}},
-		{name: "a session", as: f.lab1Admin, call: create(target("pacs", s0.GetSubjectLabel(), s0.GetSessionLabel())),
-			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, details: map[string]string{"target": s0.GetSubjectLabel() + "/" + s0.GetSessionLabel()}}},
-		{name: "a scan, to a disabled sender", as: d.operator, call: create(target("spare", s0.GetSubjectLabel(), s0.GetSessionLabel(), s0.GetLabel())),
-			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, details: map[string]string{"target": s0.GetSubjectLabel() + "/" + s0.GetSessionLabel() + "/" + s0.GetLabel()}},
+		{name: "a study", as: f.lab1Admin, call: create(target("pacs", s0.GetPatientLabel(), s0.GetStudyLabel())),
+			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, details: map[string]string{"target": s0.GetPatientLabel() + "/" + s0.GetStudyLabel()}}},
+		{name: "a series, to a disabled sender", as: d.operator, call: create(target("spare", s0.GetPatientLabel(), s0.GetStudyLabel(), s0.GetLabel())),
+			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, details: map[string]string{"target": s0.GetPatientLabel() + "/" + s0.GetStudyLabel() + "/" + s0.GetLabel()}},
 			check: func(t *testing.T, o outcome) {
 				j := o.res.(*v1.CreateJobResponse).GetJob()
 				if j.GetState() != v1.JobState_JOB_STATE_QUEUED || j.GetReason() != "sender disabled" {
 					t.Errorf("a job to a disabled sender waits and says why: %v", j)
 				}
 			}},
-		{name: "the local operator leaves no key id", as: local, call: create(target("pacs", s0.GetSubjectLabel())),
+		{name: "the local operator leaves no key id", as: local, call: create(target("pacs", s0.GetPatientLabel())),
 			check: func(t *testing.T, o outcome) {
 				if id := o.res.(*v1.CreateJobResponse).GetJob().GetCreatedByKeyId(); id != "" {
 					t.Errorf("key id %q", id)
@@ -90,11 +90,11 @@ func testGetJob(t *testing.T) {
 	d := newJobData(t)
 	f := d.f
 	sending := f.sending()
-	subject := d.session.GetSubjectLabel()
-	ran := d.makeJob(t, "pacs", subject)
+	patient := d.study.GetPatientLabel()
+	ran := d.makeJob(t, "pacs", patient)
 	d.work(t, "pacs", true, true)
-	held := d.makeJob(t, "pacs", subject)
-	disabled := d.makeJob(t, "spare", subject)
+	held := d.makeJob(t, "pacs", patient)
+	disabled := d.makeJob(t, "spare", patient)
 	f.run(t, []tcase{
 		{name: "no key", as: nobody, call: getJob(ran.GetId()), code: connect.CodeUnauthenticated},
 		{name: "no grant", as: f.noGrant, call: getJob(ran.GetId()), code: connect.CodePermissionDenied},
@@ -106,7 +106,7 @@ func testGetJob(t *testing.T) {
 				c := j.GetCounts()
 				if j.GetState() != v1.JobState_JOB_STATE_PARTIAL || j.GetStartTime() == nil || j.GetEndTime() == nil || !c.GetListed() ||
 					c.GetInstances() == 0 || c.GetInstancesWarned() != 1 || c.GetInstancesRefused() != c.GetInstances()-1 || c.GetInstancesSent() != 0 ||
-					c.GetInstancesRemaining() != 0 || c.GetScansDone() != c.GetScans() {
+					c.GetInstancesRemaining() != 0 || c.GetSeriesDone() != c.GetSeries() {
 					t.Errorf("the counts of a job refused by its peer: %v", j)
 				}
 				if c.GetInstances() != c.GetInstancesSent()+c.GetInstancesWarned()+c.GetInstancesRefused()+c.GetInstancesRemaining() ||
@@ -149,13 +149,13 @@ func testGetJob(t *testing.T) {
 func testListJobs(t *testing.T) {
 	d := newJobData(t)
 	f := d.f
-	subject := d.session.GetSubjectLabel()
-	first := d.makeJob(t, "pacs", subject)
+	patient := d.study.GetPatientLabel()
+	first := d.makeJob(t, "pacs", patient)
 	mid := first.GetCreateTime().AsTime().Add(30 * time.Minute)
 	d.work(t, "pacs", false, true)
 	f.advance(time.Hour)
-	second := d.makeJob(t, "pacs", subject)
-	third := d.makeJob(t, "spare", subject)
+	second := d.makeJob(t, "pacs", patient)
+	third := d.makeJob(t, "spare", patient)
 	list := func(r *v1.ListJobsRequest) func(clients) outcome {
 		return func(c clients) outcome {
 			r.Tenant = "lab1"
@@ -219,10 +219,10 @@ func testListJobs(t *testing.T) {
 func testCancelJob(t *testing.T) {
 	d := newJobData(t)
 	f := d.f
-	subject := d.session.GetSubjectLabel()
-	ended := d.makeJob(t, "pacs", subject)
+	patient := d.study.GetPatientLabel()
+	ended := d.makeJob(t, "pacs", patient)
 	d.work(t, "pacs", false, true)
-	queued := d.makeJob(t, "pacs", subject)
+	queued := d.makeJob(t, "pacs", patient)
 	f.run(t, []tcase{
 		{name: "no key", as: nobody, call: cancelJob(queued.GetId()), code: connect.CodeUnauthenticated},
 		{name: "no grant", as: f.noGrant, call: cancelJob(queued.GetId()), code: connect.CodePermissionDenied},
@@ -260,12 +260,12 @@ func testCancelJob(t *testing.T) {
 func testRetryJob(t *testing.T) {
 	d := newJobData(t)
 	f := d.f
-	subject := d.session.GetSubjectLabel()
-	partial := d.makeJob(t, "pacs", subject)
+	patient := d.study.GetPatientLabel()
+	partial := d.makeJob(t, "pacs", patient)
 	d.work(t, "pacs", false, true)
-	done := d.makeJob(t, "pacs", subject)
+	done := d.makeJob(t, "pacs", patient)
 	d.work(t, "pacs", false, false)
-	running := d.makeJob(t, "pacs", subject)
+	running := d.makeJob(t, "pacs", patient)
 	var retryID string
 	f.run(t, []tcase{
 		{name: "no key", as: nobody, call: retryJob(partial.GetId()), code: connect.CodeUnauthenticated},
@@ -281,7 +281,7 @@ func testRetryJob(t *testing.T) {
 				r := o.res.(*v1.RetryJobResponse)
 				if r.GetJob().GetId() != partial.GetId() || r.GetJob().GetRetryJob() != r.GetRetry().GetId() || r.GetRetry().GetRetryOf() != partial.GetId() ||
 					r.GetRetry().GetState() != v1.JobState_JOB_STATE_QUEUED || r.GetJob().GetState() != v1.JobState_JOB_STATE_PARTIAL ||
-					r.GetRetry().GetSend().GetSender() != "pacs" || r.GetRetry().GetSend().GetSubjectLabel() != subject {
+					r.GetRetry().GetSend().GetSender() != "pacs" || r.GetRetry().GetSend().GetPatientLabel() != patient {
 					t.Errorf("%v", r)
 				}
 				retryID = r.GetRetry().GetId()
@@ -311,7 +311,7 @@ func testRetryJob(t *testing.T) {
 func testListJobFailures(t *testing.T) {
 	d := newJobData(t)
 	f := d.f
-	sj := d.session.GetSubjectLabel()
+	sj := d.study.GetPatientLabel()
 	job := d.makeJob(t, "pacs", sj)
 	d.work(t, "pacs", true, true)
 	list := func(id string, warnings bool, size int32, token string) func(clients) outcome {
@@ -335,7 +335,7 @@ func testListJobFailures(t *testing.T) {
 				}
 				for _, x := range fs {
 					if x.GetCode() != v1.JobFailureCode_JOB_FAILURE_CODE_PEER_REFUSED || x.GetPeerStatus() != 0xC000 || x.GetInstanceId() == "" ||
-						x.GetSubjectLabel() != sj || x.GetSessionLabel() == "" || x.GetScanLabel() == "" || x.GetTime() == nil || x.GetDetail() == "" {
+						x.GetPatientLabel() != sj || x.GetStudyLabel() == "" || x.GetSeriesLabel() == "" || x.GetTime() == nil || x.GetDetail() == "" {
 						t.Errorf("a failure: %v", x)
 					}
 				}
@@ -352,7 +352,7 @@ func testListJobFailures(t *testing.T) {
 				}
 				if i > 0 {
 					a, b := all[i-1], x
-					ka, kb := a.GetSubjectLabel()+"\x00"+a.GetSessionLabel()+"\x00"+a.GetScanLabel()+"\x00"+a.GetInstanceId(), b.GetSubjectLabel()+"\x00"+b.GetSessionLabel()+"\x00"+b.GetScanLabel()+"\x00"+b.GetInstanceId()
+					ka, kb := a.GetPatientLabel()+"\x00"+a.GetStudyLabel()+"\x00"+a.GetSeriesLabel()+"\x00"+a.GetInstanceId(), b.GetPatientLabel()+"\x00"+b.GetStudyLabel()+"\x00"+b.GetSeriesLabel()+"\x00"+b.GetInstanceId()
 					if strings.Compare(ka, kb) >= 0 {
 						t.Errorf("not in order of labels then instance: %q then %q", ka, kb)
 					}
@@ -379,7 +379,7 @@ func testListJobFailures(t *testing.T) {
 func TestJobChangesWakeTheSenders(t *testing.T) {
 	d := newJobData(t)
 	sending := d.f.sending()
-	j := d.makeJob(t, "pacs", d.session.GetSubjectLabel())
+	j := d.makeJob(t, "pacs", d.study.GetPatientLabel())
 	if n := sending.changes(); n != 1 {
 		t.Fatalf("%d notices after CreateJob, want 1", n)
 	}

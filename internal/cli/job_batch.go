@@ -34,12 +34,12 @@ func (a *app) createSendBatch(ctx context.Context, cmd *cobra.Command, args []st
 			return err
 		}
 		for _, r := range refs {
-			t := &v1.SendTarget{SubjectLabel: r[0]}
+			t := &v1.SendTarget{PatientLabel: r[0]}
 			if len(r) > 1 {
-				t.SessionLabel = r[1]
+				t.StudyLabel = r[1]
 			}
 			if len(r) > 2 {
-				t.ScanLabel = r[2]
+				t.SeriesLabel = r[2]
 			}
 			b.Targets = append(b.Targets, t)
 		}

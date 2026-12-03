@@ -24,7 +24,7 @@ func testForward(e *senv) {
 	_, err := e.p.UpdateReceiver(e.ctx, tenant.Receiver{Name: "recv", ForwardTo: []string{"orthanc", "pacs"}},
 		[]tenant.ReceiverField{tenant.FieldForwardTo}, T0, e.audit(), nil)
 	e.ok("UpdateReceiver forward_to", err)
-	first := e.archive("recv", 1, 1, 3, 0, at(0), "ses-1")
+	first := e.archive("recv", 1, 1, 3, 0, at(0), "stu-1")
 	start := e.now()
 	r := e.finish(first)
 	jobs := allPages(e.penv, 10, func(p master.Page) ([]tenant.Job, string, error) {
@@ -35,7 +35,7 @@ func testForward(e *senv) {
 	}
 	for _, j := range jobs {
 		if j.ID != tenant.ForwardJobID(r.ID, j.Sender) || j.ReceptionID != r.ID || j.Receiver != "recv" ||
-			j.Target.SessionLabel != "ses-1" || j.CreatedByKeyID != "" || !j.Created.Equal(r.StepTime) {
+			j.Target.StudyLabel != "stu-1" || j.CreatedByKeyID != "" || !j.Created.Equal(r.StepTime) {
 			e.Errorf("a forward reads %+v", j)
 		}
 	}
@@ -48,9 +48,9 @@ func testForward(e *senv) {
 	if !errors.Is(err, tenant.ErrStateChanged) && fault.KindOf(err) != fault.Conflict {
 		e.Errorf("a step taken again: %v", err)
 	}
-	second := e.archive("recv", 1, 1, 2, 500, at(7200), "ses-1")
+	second := e.archive("recv", 1, 1, 2, 500, at(7200), "stu-1")
 	e.finish(second)
-	failed := e.archive("recv", 1, 1, 1, 800, at(9000), "ses-1")
+	failed := e.archive("recv", 1, 1, 1, 800, at(9000), "stu-1")
 	_, err = e.p.StepReception(e.ctx, tenant.ReceptionStep{ID: failed.r.ID, From: reception.Archived, Event: reception.Fail,
 		At: failed.r.StepTime.Add(time.Minute), Failure: "storage unreachable"}, nil)
 	e.ok("StepReception fail", err)
@@ -82,7 +82,7 @@ func testForwardNothingArchived(e *senv) {
 	_, err := e.p.UpdateReceiver(e.ctx, tenant.Receiver{Name: "recv", ForwardTo: []string{"orthanc"}},
 		[]tenant.ReceiverField{tenant.FieldForwardTo}, T0, e.audit(), nil)
 	e.ok("UpdateReceiver forward_to", err)
-	first := e.finish(e.archive("recv", 1, 1, 2, 0, at(0), "ses-1"))
+	first := e.finish(e.archive("recv", 1, 1, 2, 0, at(0), "stu-1"))
 	r, _, err := e.p.OpenReception(e.ctx, "recv", uidOf(1, 1), e.id("rc"), at(600))
 	e.ok("OpenReception", err)
 	again := file(r, 1, 0)
@@ -96,7 +96,7 @@ func testForwardNothingArchived(e *senv) {
 		{reception.Archived, reception.Verify}, {reception.Verified, reception.Finish}} {
 		st := tenant.ReceptionStep{ID: r.ID, From: s.from, Event: s.ev, At: r.StepTime.Add(time.Minute)}
 		if s.ev == reception.Identify {
-			st.SubjectLabel, st.SessionLabel, st.Storage = "sub-01", "ses-1", "store"
+			st.PatientLabel, st.StudyLabel, st.Storage = "pat-01", "stu-1", "store"
 		}
 		r, err = e.p.StepReception(e.ctx, st, nil)
 		e.ok("StepReception "+string(s.ev), err)
@@ -125,7 +125,7 @@ func testSenderRemovedWhileForwarding(e *senv) {
 	_, err := e.p.UpdateReceiver(e.ctx, tenant.Receiver{Name: "recv", ForwardTo: []string{"orthanc"}},
 		[]tenant.ReceiverField{tenant.FieldForwardTo}, T0, e.audit(), nil)
 	e.ok("UpdateReceiver forward_to", err)
-	a := e.archive("recv", 1, 1, 2, 0, at(0), "ses-1")
+	a := e.archive("recv", 1, 1, 2, 0, at(0), "stu-1")
 	r, err := e.p.StepReception(e.ctx, tenant.ReceptionStep{ID: a.r.ID, From: reception.Archived, Event: reception.Verify,
 		At: a.r.StepTime.Add(time.Minute)}, nil)
 	e.ok("StepReception verify", err)

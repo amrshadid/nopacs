@@ -28,17 +28,17 @@ import (
 )
 
 // archivedObjects returns every DICOM object of a done reception on the
-// storage by its SOP Instance UID, read through the scans' manifests, each
+// storage by its SOP Instance UID, read through the series' manifests, each
 // manifest entry checked against its object's bytes.
 func archivedObjects(t *testing.T, e *env, r tenant.Reception) map[string][]byte {
 	t.Helper()
-	scans, _, err := e.store.ReceptionScans(e.ctx, r.ID)
+	seriesList, _, err := e.store.ReceptionSeries(e.ctx, r.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	out := map[string][]byte{}
-	for _, sc := range scans {
-		path := label.Path{Subject: r.SubjectLabel, Session: r.SessionLabel, Scan: sc.Label}
+	for _, sc := range seriesList {
+		path := label.Path{Patient: r.PatientLabel, Study: r.StudyLabel, Series: sc.Label}
 		mk, _ := layout.ManifestKey(path)
 		m, err := manifest.Decode(bytes.NewReader(readObject(t, e.storage, mk)))
 		if err != nil {
@@ -88,8 +88,8 @@ func tenantFiles(t *testing.T, e *env) []byte {
 // TestDeidentifyingReceiverArchivesNoOriginal guards a receiver that
 // de-identifies: a study of two series is archived with every object, the
 // metadata and the manifests holding the keyed remapping of its UIDs and
-// none of its patient's name, identifier or study date; one subject and
-// session, a scan per series; each instance recording the profile version;
+// none of its patient's name, identifier or study date; one patient and
+// study, a series per Series Instance UID; each instance recording the profile version;
 // the tenant's database holding none of the original UIDs, the name or the
 // received checksums; the incoming area empty once done, no de-identified
 // copy left; and the check after (package check) given each file's
@@ -103,12 +103,12 @@ func TestDeidentifyingReceiverArchivesNoOriginal(t *testing.T) {
 		t.Fatalf("reception %s, counts %+v", r.State, r.Counts)
 	}
 	first := corpus(t, studyFiles[0])
-	study, _, _ := fileUIDs(t, first)
-	if r.StudyUID != remapped(study) {
+	studyUID, _, _ := fileUIDs(t, first)
+	if r.StudyUID != remapped(studyUID) {
 		t.Errorf("the reception holds study %s, want the remapping of the original", r.StudyUID)
 	}
 	objs := archivedObjects(t, e, r)
-	originals := []string{"Doe^Peter", "98890234", "20010101", study}
+	originals := []string{"Doe^Peter", "98890234", "20010101", studyUID}
 	sums := []tenant.SHA256{}
 	for _, n := range studyFiles {
 		b := corpus(t, n)
@@ -176,9 +176,9 @@ func TestDeidentifyingReceiverArchivesNoOriginal(t *testing.T) {
 // holds, besides the instances' lines (sorted by SOP Instance UID, so
 // independent of arrival order), four things that name the run: the
 // reception that archived each line, an id made at random for each tenant,
-// the stable ids of the scan, its session and its subject (random, made
+// the stable ids of the series, its study and its patient (random, made
 // in each tenant), and the times the catalog read from its clock (each
-// line's held_at, the scan's created and updated), which are the commit's
+// line's held_at, the series' created and updated), which are the commit's
 // own time. Sidecars are compared with those left out; the second tenant's clock is an hour and a
 // half later, and its files arrive in reverse order, so the times differ for
 // certain and a sidecar that kept the arrival order would too.
@@ -234,7 +234,7 @@ func firstDifference(a, b []byte) string {
 }
 
 // withoutReceptions returns a sidecar written again with the reception id
-// and the clock's times of each line and of the scan, and the scan's stable
+// and the clock's times of each line and of the series, and the series' stable
 // ids, left out.
 func withoutReceptions(t *testing.T, b []byte) []byte {
 	t.Helper()
@@ -250,7 +250,7 @@ func withoutReceptions(t *testing.T, b []byte) []byte {
 			t.Fatal(err)
 		}
 		if w == nil {
-			h := *rd.Scan()
+			h := *rd.Series()
 			h.Created, h.Updated, h.IDs = t0, t0, nil
 			w = sidecar.NewWriterV3(&out, h)
 		}
@@ -268,7 +268,7 @@ func withoutReceptions(t *testing.T, b []byte) []byte {
 // TestDeidentificationHoldsWhatItCannotProcess guards that a file the
 // profile cannot process is held with its reason and never archived: a
 // rule whose action is quarantine (profile_refused, the rule's name), a
-// date to shift in a file without a Patient ID (deid_failed, no_subject,
+// date to shift in a file without a Patient ID (deid_failed, no_patient,
 // with the element), and a value the check after finds (residual_value,
 // the element and the kind of value, never the value). Every record holds
 // remapped UIDs only and keeps the original bytes, and a release once the
@@ -282,8 +282,8 @@ func TestDeidentificationHoldsWhatItCannotProcess(t *testing.T) {
 			Action: &v1.ProfileAction{Kind: &v1.ProfileAction_Shift{Shift: &v1.ShiftAction{}}}},
 	}...)
 	checker := &recordingCheck{}
-	e := newEnv(t, envOptions{naming: &naming.Spec{Subject: "sub-{#StudyInstanceUID}", Session: "ses-{#StudyInstanceUID}",
-		Scan: "scan-{#SeriesInstanceUID}"}, deid: &deidOptions{doc: doc, check: checker}})
+	e := newEnv(t, envOptions{naming: &naming.Spec{Patient: "pat-{#StudyInstanceUID}", Study: "stu-{#StudyInstanceUID}",
+		Series: "ser-{#SeriesInstanceUID}"}, deid: &deidOptions{doc: doc, check: checker}})
 	ct := corpus(t, studyFiles[0])
 	_, _, ctUID := fileUIDs(t, ct)
 	checker.setFind(func(u string) *check.Residual {
@@ -312,7 +312,7 @@ func TestDeidentificationHoldsWhatItCannotProcess(t *testing.T) {
 	}{
 		{remapped(ctUID), tenant.QuarantineResidualValue, map[string]string{"path": "00100010", "kind": "name"}},
 		{remapped(mrUID), tenant.QuarantineProfileRefused, map[string]string{"rule": "refuse-mr"}},
-		{remapped(liverUID), tenant.QuarantineDeidFailed, map[string]string{"cause": "no_subject", "path": "00080023", "rule": "shift-dates"}},
+		{remapped(liverUID), tenant.QuarantineDeidFailed, map[string]string{"cause": "no_patient", "path": "00080023", "rule": "shift-dates"}},
 	} {
 		q, ok := byUID[c.uid]
 		if !ok {
@@ -404,7 +404,7 @@ func TestDeflatedFileIsHeldByTheCheck(t *testing.T) {
 }
 
 // plainLabels is a tenant database whose receiver reads back with a naming
-// rule that puts the Patient ID into the subject label unhashed: a row no
+// rule that puts the Patient ID into the patient label unhashed: a row no
 // store keeps for a receiver that de-identifies (Receiver.Validate refuses
 // it), made here to reach the pipeline's own guard.
 type plainLabels struct {
@@ -414,14 +414,14 @@ type plainLabels struct {
 // Receiver returns the receiver with the plain naming rule.
 func (s plainLabels) Receiver(ctx context.Context, name string) (tenant.Receiver, error) {
 	r, err := s.Pipeline.Receiver(ctx, name)
-	r.Naming = &naming.Spec{Subject: "sub-{PatientID}", Session: "ses-{#StudyInstanceUID}", Scan: "scan-{#SeriesInstanceUID}"}
+	r.Naming = &naming.Spec{Patient: "pat-{PatientID}", Study: "stu-{#StudyInstanceUID}", Series: "ser-{#SeriesInstanceUID}"}
 	return r, err
 }
 
 // TestALabelHoldingARemovedValueIsHeld guards the labels of a receiver
 // that de-identifies whose naming rule puts a value into a label as
 // received (a rule the store refuses for such a receiver, read here from a
-// database that answers it anyway): the subject label made of the Patient
+// database that answers it anyway): the patient label made of the Patient
 // ID, which the profile removes, holds the file as residual_value with the
 // label's level, never its value, and nothing is archived.
 func TestALabelHoldingARemovedValueIsHeld(t *testing.T) {
@@ -432,7 +432,7 @@ func TestALabelHoldingARemovedValueIsHeld(t *testing.T) {
 	r := e.settle(1)[0]
 	qs := e.held()
 	if r.State != "quarantined" || len(qs) != 1 || qs[0].Reason != tenant.QuarantineResidualValue ||
-		!equalDetails(qs[0].Details, map[string]string{"path": "subject", "kind": "identifier"}) {
+		!equalDetails(qs[0].Details, map[string]string{"path": "patient", "kind": "identifier"}) {
 		t.Fatalf("reception %s, held %+v", r.State, qs)
 	}
 	if objs, err := e.storage.List(e.ctx, blob.ListOptions{Prefix: "data/"}); err != nil || len(objs.Keys) != 0 {

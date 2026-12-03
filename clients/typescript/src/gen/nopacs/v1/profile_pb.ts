@@ -105,9 +105,9 @@ export type ProfileDocument = Message<"nopacs.v1.ProfileDocument"> & {
   unnamed: UnnamedElements;
 
   /**
-   * The largest date shift, in days: each subject's dates move back by a
+   * The largest date shift, in days: each patient's dates move back by a
    * whole number of days from 1 to this number, the same for every file of
-   * that subject. Zero takes it from the last base that says, and 365 when
+   * that patient. Zero takes it from the last base that says, and 365 when
    * none does. At most 3650.
    *
    * @generated from field: int32 date_shift_days = 4;
@@ -880,7 +880,7 @@ export type ProfileAction = Message<"nopacs.v1.ProfileAction"> & {
     case: "uid";
   } | {
     /**
-     * A date is moved back by the subject's date shift
+     * A date is moved back by the patient's date shift
      * (ProfileDocument.date_shift_days); the time of day is kept. VR DA or
      * DT only.
      *
@@ -1138,7 +1138,7 @@ export const UidActionSchema: GenMessage<UidAction> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_profile, 16);
 
 /**
- * ShiftAction moves a date back by the subject's shift. It has no fields.
+ * ShiftAction moves a date back by the patient's shift. It has no fields.
  *
  * @generated from message nopacs.v1.ShiftAction
  */
@@ -2955,7 +2955,7 @@ export type TrialResult = Message<"nopacs.v1.TrialResult"> & {
 
   /**
    * For a held file, the fixed cause: the engine's (such as "bad_value",
-   * "lookup_missing", "too_large", "no_subject", "uid_not_remapped",
+   * "lookup_missing", "too_large", "no_patient", "uid_not_remapped",
    * "redact_invalid", "too_many_matches",
    * "unreadable", "after_unreadable": the file the check passed could not
    * be read back to answer its values, "pixels_too_large" and the other
@@ -3050,7 +3050,7 @@ export type TrialResult = Message<"nopacs.v1.TrialResult"> & {
 
   /**
    * With a receiver that routes (Receiver.routing), the route its routing
-   * would choose for the file, tried as the first file of a new session;
+   * would choose for the file, tried as the first file of a new study;
    * empty when none would, or with no receiver. A file the routing would
    * not route is held, reason "unrouted", cause "no_match" or
    * "route_unusable".

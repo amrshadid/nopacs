@@ -27,68 +27,67 @@ const (
 // reflection-formatted method names, remove the leading slash and convert the remaining slash to a
 // period.
 const (
-	// CatalogServiceListSubjectsProcedure is the procedure name of the CatalogService's ListSubjects
+	// CatalogServiceListPatientsProcedure is the procedure name of the CatalogService's ListPatients
 	// RPC.
-	CatalogServiceListSubjectsProcedure = "/nopacs.v1.CatalogService/ListSubjects"
-	// CatalogServiceGetSubjectProcedure is the procedure name of the CatalogService's GetSubject RPC.
-	CatalogServiceGetSubjectProcedure = "/nopacs.v1.CatalogService/GetSubject"
-	// CatalogServiceListSessionsProcedure is the procedure name of the CatalogService's ListSessions
-	// RPC.
-	CatalogServiceListSessionsProcedure = "/nopacs.v1.CatalogService/ListSessions"
-	// CatalogServiceGetSessionProcedure is the procedure name of the CatalogService's GetSession RPC.
-	CatalogServiceGetSessionProcedure = "/nopacs.v1.CatalogService/GetSession"
-	// CatalogServiceListScansProcedure is the procedure name of the CatalogService's ListScans RPC.
-	CatalogServiceListScansProcedure = "/nopacs.v1.CatalogService/ListScans"
-	// CatalogServiceGetScanProcedure is the procedure name of the CatalogService's GetScan RPC.
-	CatalogServiceGetScanProcedure = "/nopacs.v1.CatalogService/GetScan"
+	CatalogServiceListPatientsProcedure = "/nopacs.v1.CatalogService/ListPatients"
+	// CatalogServiceGetPatientProcedure is the procedure name of the CatalogService's GetPatient RPC.
+	CatalogServiceGetPatientProcedure = "/nopacs.v1.CatalogService/GetPatient"
+	// CatalogServiceListStudiesProcedure is the procedure name of the CatalogService's ListStudies RPC.
+	CatalogServiceListStudiesProcedure = "/nopacs.v1.CatalogService/ListStudies"
+	// CatalogServiceGetStudyProcedure is the procedure name of the CatalogService's GetStudy RPC.
+	CatalogServiceGetStudyProcedure = "/nopacs.v1.CatalogService/GetStudy"
+	// CatalogServiceListSeriesProcedure is the procedure name of the CatalogService's ListSeries RPC.
+	CatalogServiceListSeriesProcedure = "/nopacs.v1.CatalogService/ListSeries"
+	// CatalogServiceGetSeriesProcedure is the procedure name of the CatalogService's GetSeries RPC.
+	CatalogServiceGetSeriesProcedure = "/nopacs.v1.CatalogService/GetSeries"
 )
 
 var (
-	catalogServiceListSubjectsSpec = sync.OnceValue(func() connect.Spec {
+	catalogServiceListPatientsSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType:       connect.StreamTypeUnary,
-			Schema:           v1.File_nopacs_v1_catalog_proto.Services().ByName("CatalogService").Methods().ByName("ListSubjects"),
-			Procedure:        CatalogServiceListSubjectsProcedure,
+			Schema:           v1.File_nopacs_v1_catalog_proto.Services().ByName("CatalogService").Methods().ByName("ListPatients"),
+			Procedure:        CatalogServiceListPatientsProcedure,
 			IdempotencyLevel: connect.IdempotencyNoSideEffects,
 		}
 	})
-	catalogServiceGetSubjectSpec = sync.OnceValue(func() connect.Spec {
+	catalogServiceGetPatientSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType:       connect.StreamTypeUnary,
-			Schema:           v1.File_nopacs_v1_catalog_proto.Services().ByName("CatalogService").Methods().ByName("GetSubject"),
-			Procedure:        CatalogServiceGetSubjectProcedure,
+			Schema:           v1.File_nopacs_v1_catalog_proto.Services().ByName("CatalogService").Methods().ByName("GetPatient"),
+			Procedure:        CatalogServiceGetPatientProcedure,
 			IdempotencyLevel: connect.IdempotencyNoSideEffects,
 		}
 	})
-	catalogServiceListSessionsSpec = sync.OnceValue(func() connect.Spec {
+	catalogServiceListStudiesSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType:       connect.StreamTypeUnary,
-			Schema:           v1.File_nopacs_v1_catalog_proto.Services().ByName("CatalogService").Methods().ByName("ListSessions"),
-			Procedure:        CatalogServiceListSessionsProcedure,
+			Schema:           v1.File_nopacs_v1_catalog_proto.Services().ByName("CatalogService").Methods().ByName("ListStudies"),
+			Procedure:        CatalogServiceListStudiesProcedure,
 			IdempotencyLevel: connect.IdempotencyNoSideEffects,
 		}
 	})
-	catalogServiceGetSessionSpec = sync.OnceValue(func() connect.Spec {
+	catalogServiceGetStudySpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType:       connect.StreamTypeUnary,
-			Schema:           v1.File_nopacs_v1_catalog_proto.Services().ByName("CatalogService").Methods().ByName("GetSession"),
-			Procedure:        CatalogServiceGetSessionProcedure,
+			Schema:           v1.File_nopacs_v1_catalog_proto.Services().ByName("CatalogService").Methods().ByName("GetStudy"),
+			Procedure:        CatalogServiceGetStudyProcedure,
 			IdempotencyLevel: connect.IdempotencyNoSideEffects,
 		}
 	})
-	catalogServiceListScansSpec = sync.OnceValue(func() connect.Spec {
+	catalogServiceListSeriesSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType:       connect.StreamTypeUnary,
-			Schema:           v1.File_nopacs_v1_catalog_proto.Services().ByName("CatalogService").Methods().ByName("ListScans"),
-			Procedure:        CatalogServiceListScansProcedure,
+			Schema:           v1.File_nopacs_v1_catalog_proto.Services().ByName("CatalogService").Methods().ByName("ListSeries"),
+			Procedure:        CatalogServiceListSeriesProcedure,
 			IdempotencyLevel: connect.IdempotencyNoSideEffects,
 		}
 	})
-	catalogServiceGetScanSpec = sync.OnceValue(func() connect.Spec {
+	catalogServiceGetSeriesSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType:       connect.StreamTypeUnary,
-			Schema:           v1.File_nopacs_v1_catalog_proto.Services().ByName("CatalogService").Methods().ByName("GetScan"),
-			Procedure:        CatalogServiceGetScanProcedure,
+			Schema:           v1.File_nopacs_v1_catalog_proto.Services().ByName("CatalogService").Methods().ByName("GetSeries"),
+			Procedure:        CatalogServiceGetSeriesProcedure,
 			IdempotencyLevel: connect.IdempotencyNoSideEffects,
 		}
 	})
@@ -96,7 +95,7 @@ var (
 
 // CatalogServiceClient is a client for the nopacs.v1.CatalogService service.
 type CatalogServiceClient interface {
-	// ListSubjects answers a page of a tenant's subjects, newest first or by
+	// ListPatients answers a page of a tenant's patients, newest first or by
 	// label, filtered by label or by when they were first archived.
 	//
 	// Role: reader on the tenant.
@@ -109,76 +108,76 @@ type CatalogServiceClient interface {
 	// (a tenant that does not exist, for a caller who may list every tenant),
 	// unavailable (the tenant's database does not answer, or the tenant is
 	// not ready).
-	ListSubjects(context.Context, *v1.ListSubjectsRequest) (*v1.ListSubjectsResponse, error)
-	// GetSubject answers one subject.
+	ListPatients(context.Context, *v1.ListPatientsRequest) (*v1.ListPatientsResponse, error)
+	// GetPatient answers one patient.
 	//
 	// Role: reader on the tenant.
-	// Audit: one entry in the tenant's log, with the subject's label as its
+	// Audit: one entry in the tenant's log, with the patient's label as its
 	// object, or "invalid" for a value that is not a valid label.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant), invalid,
-	// not found (the tenant has no subject with that label; a tenant that
+	// not found (the tenant has no patient with that label; a tenant that
 	// does not exist, for a caller who may list every tenant), unavailable
 	// (the tenant's database does not answer, or the tenant is not ready).
-	GetSubject(context.Context, *v1.GetSubjectRequest) (*v1.GetSubjectResponse, error)
-	// ListSessions answers a page of a tenant's sessions, newest first, by
-	// label or by study date, of one subject or of every subject, filtered
-	// as ListSessionsRequest says.
+	GetPatient(context.Context, *v1.GetPatientRequest) (*v1.GetPatientResponse, error)
+	// ListStudies answers a page of a tenant's studies, newest first, by
+	// label or by study date, of one patient or of every patient, filtered
+	// as ListStudiesRequest says.
 	//
 	// Role: reader on the tenant.
-	// Audit: one entry in the tenant's log, with the subject's label as its
+	// Audit: one entry in the tenant's log, with the patient's label as its
 	// object when one is given, and the filters and the order in details; a
 	// label or a label prefix that is not valid is recorded as "invalid".
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant), invalid
 	// (also a combination of filters and order no index serves), not found
-	// (the tenant has no subject with the label given; a tenant that does not
+	// (the tenant has no patient with the label given; a tenant that does not
 	// exist, for a caller who may list every tenant), unavailable (the
 	// tenant's database does not answer, or the tenant is not ready).
-	ListSessions(context.Context, *v1.ListSessionsRequest) (*v1.ListSessionsResponse, error)
-	// GetSession answers one session.
+	ListStudies(context.Context, *v1.ListStudiesRequest) (*v1.ListStudiesResponse, error)
+	// GetStudy answers one study.
 	//
 	// Role: reader on the tenant.
-	// Audit: one entry in the tenant's log, with the session's path,
-	// "<subject>/<session>", as its object; a label that is not valid is
+	// Audit: one entry in the tenant's log, with the study's path,
+	// "<patient>/<study>", as its object; a label that is not valid is
 	// written "invalid" in it.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant), invalid,
-	// not found (the tenant has no such subject, or the subject no session
+	// not found (the tenant has no such patient, or the patient no study
 	// with that label; a tenant that does not exist, for a caller who may
 	// list every tenant), unavailable (the tenant's database does not answer,
 	// or the tenant is not ready).
-	GetSession(context.Context, *v1.GetSessionRequest) (*v1.GetSessionResponse, error)
-	// ListScans answers a page of a tenant's scans, newest first, by label
-	// or by series description, of one session, of one subject or of every
-	// subject, filtered as ListScansRequest says.
+	GetStudy(context.Context, *v1.GetStudyRequest) (*v1.GetStudyResponse, error)
+	// ListSeries answers a page of a tenant's series, newest first, by label
+	// or by series description, of one study, of one patient or of every
+	// patient, filtered as ListSeriesRequest says.
 	//
 	// Role: reader on the tenant.
-	// Audit: one entry in the tenant's log, with the path of the subject or
-	// session given as its object, and the filters and the order in details;
+	// Audit: one entry in the tenant's log, with the path of the patient or
+	// study given as its object, and the filters and the order in details;
 	// a label or a label prefix that is not valid is recorded as "invalid",
 	// and a series description prefix only as present.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant), invalid
-	// (also a session label without a subject label, and a combination of
+	// (also a study label without a patient label, and a combination of
 	// filters and order no index serves), not found (the tenant has no such
-	// subject, or the subject no such session; a tenant that does not exist,
+	// patient, or the patient no such study; a tenant that does not exist,
 	// for a caller who may list every tenant), unavailable (the tenant's
 	// database does not answer, or the tenant is not ready).
-	ListScans(context.Context, *v1.ListScansRequest) (*v1.ListScansResponse, error)
-	// GetScan answers one scan.
+	ListSeries(context.Context, *v1.ListSeriesRequest) (*v1.ListSeriesResponse, error)
+	// GetSeries answers one series.
 	//
 	// Role: reader on the tenant.
-	// Audit: one entry in the tenant's log, with the scan's path,
-	// "<subject>/<session>/<scan>", as its object; a label that is not valid
+	// Audit: one entry in the tenant's log, with the series' path,
+	// "<patient>/<study>/<series>", as its object; a label that is not valid
 	// is written "invalid" in it.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant), invalid,
-	// not found (the tenant has no such subject, the subject no such session,
-	// or the session no scan with that label; a tenant that does not exist,
+	// not found (the tenant has no such patient, the patient no such study,
+	// or the study no series with that label; a tenant that does not exist,
 	// for a caller who may list every tenant), unavailable (the tenant's
 	// database does not answer, or the tenant is not ready).
-	GetScan(context.Context, *v1.GetScanRequest) (*v1.GetScanResponse, error)
+	GetSeries(context.Context, *v1.GetSeriesRequest) (*v1.GetSeriesResponse, error)
 }
 
 // NewCatalogServiceClient constructs a client for the nopacs.v1.CatalogService service. Multiple
@@ -189,7 +188,7 @@ func NewCatalogServiceClient(client *connect.Client) CatalogServiceClient {
 
 // CatalogServiceHandler is an implementation of the nopacs.v1.CatalogService service.
 type CatalogServiceHandler interface {
-	// ListSubjects answers a page of a tenant's subjects, newest first or by
+	// ListPatients answers a page of a tenant's patients, newest first or by
 	// label, filtered by label or by when they were first archived.
 	//
 	// Role: reader on the tenant.
@@ -202,76 +201,76 @@ type CatalogServiceHandler interface {
 	// (a tenant that does not exist, for a caller who may list every tenant),
 	// unavailable (the tenant's database does not answer, or the tenant is
 	// not ready).
-	ListSubjects(context.Context, *v1.ListSubjectsRequest) (*v1.ListSubjectsResponse, error)
-	// GetSubject answers one subject.
+	ListPatients(context.Context, *v1.ListPatientsRequest) (*v1.ListPatientsResponse, error)
+	// GetPatient answers one patient.
 	//
 	// Role: reader on the tenant.
-	// Audit: one entry in the tenant's log, with the subject's label as its
+	// Audit: one entry in the tenant's log, with the patient's label as its
 	// object, or "invalid" for a value that is not a valid label.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant), invalid,
-	// not found (the tenant has no subject with that label; a tenant that
+	// not found (the tenant has no patient with that label; a tenant that
 	// does not exist, for a caller who may list every tenant), unavailable
 	// (the tenant's database does not answer, or the tenant is not ready).
-	GetSubject(context.Context, *v1.GetSubjectRequest) (*v1.GetSubjectResponse, error)
-	// ListSessions answers a page of a tenant's sessions, newest first, by
-	// label or by study date, of one subject or of every subject, filtered
-	// as ListSessionsRequest says.
+	GetPatient(context.Context, *v1.GetPatientRequest) (*v1.GetPatientResponse, error)
+	// ListStudies answers a page of a tenant's studies, newest first, by
+	// label or by study date, of one patient or of every patient, filtered
+	// as ListStudiesRequest says.
 	//
 	// Role: reader on the tenant.
-	// Audit: one entry in the tenant's log, with the subject's label as its
+	// Audit: one entry in the tenant's log, with the patient's label as its
 	// object when one is given, and the filters and the order in details; a
 	// label or a label prefix that is not valid is recorded as "invalid".
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant), invalid
 	// (also a combination of filters and order no index serves), not found
-	// (the tenant has no subject with the label given; a tenant that does not
+	// (the tenant has no patient with the label given; a tenant that does not
 	// exist, for a caller who may list every tenant), unavailable (the
 	// tenant's database does not answer, or the tenant is not ready).
-	ListSessions(context.Context, *v1.ListSessionsRequest) (*v1.ListSessionsResponse, error)
-	// GetSession answers one session.
+	ListStudies(context.Context, *v1.ListStudiesRequest) (*v1.ListStudiesResponse, error)
+	// GetStudy answers one study.
 	//
 	// Role: reader on the tenant.
-	// Audit: one entry in the tenant's log, with the session's path,
-	// "<subject>/<session>", as its object; a label that is not valid is
+	// Audit: one entry in the tenant's log, with the study's path,
+	// "<patient>/<study>", as its object; a label that is not valid is
 	// written "invalid" in it.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant), invalid,
-	// not found (the tenant has no such subject, or the subject no session
+	// not found (the tenant has no such patient, or the patient no study
 	// with that label; a tenant that does not exist, for a caller who may
 	// list every tenant), unavailable (the tenant's database does not answer,
 	// or the tenant is not ready).
-	GetSession(context.Context, *v1.GetSessionRequest) (*v1.GetSessionResponse, error)
-	// ListScans answers a page of a tenant's scans, newest first, by label
-	// or by series description, of one session, of one subject or of every
-	// subject, filtered as ListScansRequest says.
+	GetStudy(context.Context, *v1.GetStudyRequest) (*v1.GetStudyResponse, error)
+	// ListSeries answers a page of a tenant's series, newest first, by label
+	// or by series description, of one study, of one patient or of every
+	// patient, filtered as ListSeriesRequest says.
 	//
 	// Role: reader on the tenant.
-	// Audit: one entry in the tenant's log, with the path of the subject or
-	// session given as its object, and the filters and the order in details;
+	// Audit: one entry in the tenant's log, with the path of the patient or
+	// study given as its object, and the filters and the order in details;
 	// a label or a label prefix that is not valid is recorded as "invalid",
 	// and a series description prefix only as present.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant), invalid
-	// (also a session label without a subject label, and a combination of
+	// (also a study label without a patient label, and a combination of
 	// filters and order no index serves), not found (the tenant has no such
-	// subject, or the subject no such session; a tenant that does not exist,
+	// patient, or the patient no such study; a tenant that does not exist,
 	// for a caller who may list every tenant), unavailable (the tenant's
 	// database does not answer, or the tenant is not ready).
-	ListScans(context.Context, *v1.ListScansRequest) (*v1.ListScansResponse, error)
-	// GetScan answers one scan.
+	ListSeries(context.Context, *v1.ListSeriesRequest) (*v1.ListSeriesResponse, error)
+	// GetSeries answers one series.
 	//
 	// Role: reader on the tenant.
-	// Audit: one entry in the tenant's log, with the scan's path,
-	// "<subject>/<session>/<scan>", as its object; a label that is not valid
+	// Audit: one entry in the tenant's log, with the series' path,
+	// "<patient>/<study>/<series>", as its object; a label that is not valid
 	// is written "invalid" in it.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant), invalid,
-	// not found (the tenant has no such subject, the subject no such session,
-	// or the session no scan with that label; a tenant that does not exist,
+	// not found (the tenant has no such patient, the patient no such study,
+	// or the study no series with that label; a tenant that does not exist,
 	// for a caller who may list every tenant), unavailable (the tenant's
 	// database does not answer, or the tenant is not ready).
-	GetScan(context.Context, *v1.GetScanRequest) (*v1.GetScanResponse, error)
+	GetSeries(context.Context, *v1.GetSeriesRequest) (*v1.GetSeriesResponse, error)
 }
 
 // RegisterCatalogServiceHandler registers svc as the nopacs.v1.CatalogService implementation on
@@ -279,89 +278,89 @@ type CatalogServiceHandler interface {
 func RegisterCatalogServiceHandler(server *connect.Server, svc CatalogServiceHandler) {
 	adapter := catalogServiceHandler{svc: svc}
 	server.Register(
-		connect.Method{Spec: catalogServiceListSubjectsSpec(), Handler: adapter.listSubjects},
-		connect.Method{Spec: catalogServiceGetSubjectSpec(), Handler: adapter.getSubject},
-		connect.Method{Spec: catalogServiceListSessionsSpec(), Handler: adapter.listSessions},
-		connect.Method{Spec: catalogServiceGetSessionSpec(), Handler: adapter.getSession},
-		connect.Method{Spec: catalogServiceListScansSpec(), Handler: adapter.listScans},
-		connect.Method{Spec: catalogServiceGetScanSpec(), Handler: adapter.getScan},
+		connect.Method{Spec: catalogServiceListPatientsSpec(), Handler: adapter.listPatients},
+		connect.Method{Spec: catalogServiceGetPatientSpec(), Handler: adapter.getPatient},
+		connect.Method{Spec: catalogServiceListStudiesSpec(), Handler: adapter.listStudies},
+		connect.Method{Spec: catalogServiceGetStudySpec(), Handler: adapter.getStudy},
+		connect.Method{Spec: catalogServiceListSeriesSpec(), Handler: adapter.listSeries},
+		connect.Method{Spec: catalogServiceGetSeriesSpec(), Handler: adapter.getSeries},
 	)
 }
 
 // UnimplementedCatalogServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedCatalogServiceHandler struct{}
 
-func (UnimplementedCatalogServiceHandler) ListSubjects(context.Context, *v1.ListSubjectsRequest) (*v1.ListSubjectsResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.CatalogService.ListSubjects is not implemented")
+func (UnimplementedCatalogServiceHandler) ListPatients(context.Context, *v1.ListPatientsRequest) (*v1.ListPatientsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.CatalogService.ListPatients is not implemented")
 }
 
-func (UnimplementedCatalogServiceHandler) GetSubject(context.Context, *v1.GetSubjectRequest) (*v1.GetSubjectResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.CatalogService.GetSubject is not implemented")
+func (UnimplementedCatalogServiceHandler) GetPatient(context.Context, *v1.GetPatientRequest) (*v1.GetPatientResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.CatalogService.GetPatient is not implemented")
 }
 
-func (UnimplementedCatalogServiceHandler) ListSessions(context.Context, *v1.ListSessionsRequest) (*v1.ListSessionsResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.CatalogService.ListSessions is not implemented")
+func (UnimplementedCatalogServiceHandler) ListStudies(context.Context, *v1.ListStudiesRequest) (*v1.ListStudiesResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.CatalogService.ListStudies is not implemented")
 }
 
-func (UnimplementedCatalogServiceHandler) GetSession(context.Context, *v1.GetSessionRequest) (*v1.GetSessionResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.CatalogService.GetSession is not implemented")
+func (UnimplementedCatalogServiceHandler) GetStudy(context.Context, *v1.GetStudyRequest) (*v1.GetStudyResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.CatalogService.GetStudy is not implemented")
 }
 
-func (UnimplementedCatalogServiceHandler) ListScans(context.Context, *v1.ListScansRequest) (*v1.ListScansResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.CatalogService.ListScans is not implemented")
+func (UnimplementedCatalogServiceHandler) ListSeries(context.Context, *v1.ListSeriesRequest) (*v1.ListSeriesResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.CatalogService.ListSeries is not implemented")
 }
 
-func (UnimplementedCatalogServiceHandler) GetScan(context.Context, *v1.GetScanRequest) (*v1.GetScanResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.CatalogService.GetScan is not implemented")
+func (UnimplementedCatalogServiceHandler) GetSeries(context.Context, *v1.GetSeriesRequest) (*v1.GetSeriesResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.CatalogService.GetSeries is not implemented")
 }
 
 type catalogServiceClient struct {
 	client *connect.Client
 }
 
-func (c *catalogServiceClient) ListSubjects(ctx context.Context, req *v1.ListSubjectsRequest) (*v1.ListSubjectsResponse, error) {
-	var res v1.ListSubjectsResponse
-	if err := c.client.CallUnary(ctx, catalogServiceListSubjectsSpec(), req, &res); err != nil {
+func (c *catalogServiceClient) ListPatients(ctx context.Context, req *v1.ListPatientsRequest) (*v1.ListPatientsResponse, error) {
+	var res v1.ListPatientsResponse
+	if err := c.client.CallUnary(ctx, catalogServiceListPatientsSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
 }
 
-func (c *catalogServiceClient) GetSubject(ctx context.Context, req *v1.GetSubjectRequest) (*v1.GetSubjectResponse, error) {
-	var res v1.GetSubjectResponse
-	if err := c.client.CallUnary(ctx, catalogServiceGetSubjectSpec(), req, &res); err != nil {
+func (c *catalogServiceClient) GetPatient(ctx context.Context, req *v1.GetPatientRequest) (*v1.GetPatientResponse, error) {
+	var res v1.GetPatientResponse
+	if err := c.client.CallUnary(ctx, catalogServiceGetPatientSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
 }
 
-func (c *catalogServiceClient) ListSessions(ctx context.Context, req *v1.ListSessionsRequest) (*v1.ListSessionsResponse, error) {
-	var res v1.ListSessionsResponse
-	if err := c.client.CallUnary(ctx, catalogServiceListSessionsSpec(), req, &res); err != nil {
+func (c *catalogServiceClient) ListStudies(ctx context.Context, req *v1.ListStudiesRequest) (*v1.ListStudiesResponse, error) {
+	var res v1.ListStudiesResponse
+	if err := c.client.CallUnary(ctx, catalogServiceListStudiesSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
 }
 
-func (c *catalogServiceClient) GetSession(ctx context.Context, req *v1.GetSessionRequest) (*v1.GetSessionResponse, error) {
-	var res v1.GetSessionResponse
-	if err := c.client.CallUnary(ctx, catalogServiceGetSessionSpec(), req, &res); err != nil {
+func (c *catalogServiceClient) GetStudy(ctx context.Context, req *v1.GetStudyRequest) (*v1.GetStudyResponse, error) {
+	var res v1.GetStudyResponse
+	if err := c.client.CallUnary(ctx, catalogServiceGetStudySpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
 }
 
-func (c *catalogServiceClient) ListScans(ctx context.Context, req *v1.ListScansRequest) (*v1.ListScansResponse, error) {
-	var res v1.ListScansResponse
-	if err := c.client.CallUnary(ctx, catalogServiceListScansSpec(), req, &res); err != nil {
+func (c *catalogServiceClient) ListSeries(ctx context.Context, req *v1.ListSeriesRequest) (*v1.ListSeriesResponse, error) {
+	var res v1.ListSeriesResponse
+	if err := c.client.CallUnary(ctx, catalogServiceListSeriesSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
 }
 
-func (c *catalogServiceClient) GetScan(ctx context.Context, req *v1.GetScanRequest) (*v1.GetScanResponse, error) {
-	var res v1.GetScanResponse
-	if err := c.client.CallUnary(ctx, catalogServiceGetScanSpec(), req, &res); err != nil {
+func (c *catalogServiceClient) GetSeries(ctx context.Context, req *v1.GetSeriesRequest) (*v1.GetSeriesResponse, error) {
+	var res v1.GetSeriesResponse
+	if err := c.client.CallUnary(ctx, catalogServiceGetSeriesSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -369,72 +368,72 @@ func (c *catalogServiceClient) GetScan(ctx context.Context, req *v1.GetScanReque
 
 type catalogServiceHandler struct{ svc CatalogServiceHandler }
 
-func (h catalogServiceHandler) listSubjects(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.ListSubjectsRequest
+func (h catalogServiceHandler) listPatients(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListPatientsRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.ListSubjects(ctx, &req)
+	res, err := h.svc.ListPatients(ctx, &req)
 	if err != nil {
 		return err
 	}
 	return stream.Send(res)
 }
 
-func (h catalogServiceHandler) getSubject(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.GetSubjectRequest
+func (h catalogServiceHandler) getPatient(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetPatientRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.GetSubject(ctx, &req)
+	res, err := h.svc.GetPatient(ctx, &req)
 	if err != nil {
 		return err
 	}
 	return stream.Send(res)
 }
 
-func (h catalogServiceHandler) listSessions(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.ListSessionsRequest
+func (h catalogServiceHandler) listStudies(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListStudiesRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.ListSessions(ctx, &req)
+	res, err := h.svc.ListStudies(ctx, &req)
 	if err != nil {
 		return err
 	}
 	return stream.Send(res)
 }
 
-func (h catalogServiceHandler) getSession(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.GetSessionRequest
+func (h catalogServiceHandler) getStudy(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetStudyRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.GetSession(ctx, &req)
+	res, err := h.svc.GetStudy(ctx, &req)
 	if err != nil {
 		return err
 	}
 	return stream.Send(res)
 }
 
-func (h catalogServiceHandler) listScans(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.ListScansRequest
+func (h catalogServiceHandler) listSeries(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListSeriesRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.ListScans(ctx, &req)
+	res, err := h.svc.ListSeries(ctx, &req)
 	if err != nil {
 		return err
 	}
 	return stream.Send(res)
 }
 
-func (h catalogServiceHandler) getScan(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.GetScanRequest
+func (h catalogServiceHandler) getSeries(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetSeriesRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.GetScan(ctx, &req)
+	res, err := h.svc.GetSeries(ctx, &req)
 	if err != nil {
 		return err
 	}

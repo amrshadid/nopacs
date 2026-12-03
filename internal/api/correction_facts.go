@@ -69,7 +69,7 @@ func tagWord(t uint32) string {
 // path of labels, with an instance recorded only as present, since its id
 // holds a SOP Instance UID as received.
 func targetDetail(t *v1.CorrectionTarget) string {
-	p := labelPath(t.GetSubjectLabel(), t.GetSessionLabel(), t.GetScanLabel())
+	p := labelPath(t.GetPatientLabel(), t.GetStudyLabel(), t.GetSeriesLabel())
 	if t.GetInstanceId() != "" {
 		p = clip(p, 200) + " (one instance)"
 	}

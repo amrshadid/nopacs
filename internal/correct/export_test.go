@@ -10,8 +10,8 @@ import (
 // answers an error, as a crash there would, nothing after it run.
 func (e *Engine) SetCrashAt(at func(step string) error) { e.seams.at = at }
 
-// SetEditBound makes a move's identity rewrite split a session of more than n
-// instances into one edit per scan, and refuse a scan of more than n.
+// SetEditBound makes a move's identity rewrite split a study of more than n
+// instances into one edit per series, and refuse a series of more than n.
 func (e *Engine) SetEditBound(n int64) { e.seams.editBound = n }
 
 // SetHeld makes the engine's purge ask held before each object.

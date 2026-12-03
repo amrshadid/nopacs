@@ -3,7 +3,7 @@
 [Documentation index](../README.md) · [The command line](command-line.md) · [Settings](../operate/settings.md) · [A reception, end to end](receiving.md)
 
 A *sender* is a place archived data may be sent to: a PACS, an Orthanc, another
-NoPACs. A *job* is the work of sending one subject, session or scan to a sender.
+NoPACs. A *job* is the work of sending one patient, study or series to a sender.
 Nothing is sent by itself: a person makes a job, or a receiver that lists the
 sender in its `forward-to` makes one for each reception it completes. The rules
 are in [send](../../internal/send/doc.go) (how the work is carried out and made safe
@@ -91,9 +91,9 @@ the installation points
 a marked sender elsewhere, and the mark is never cleared to let such a change
 through. Each change is written to the tenant's audit log with the detail
 `allow_identified` and is an event (`SENDER_ALLOW_IDENTIFIED`) in the tenant's
-feed. A mark taken back while a scan is being sent stops at that scan's next
+feed. A mark taken back while a series is being sent stops at that series' next
 instance once the server reads the change, which `sender update` makes at once; a
-mark given starts at the next scan. `sender show` prints `Allow identified: yes`
+mark given starts at the next series. `sender show` prints `Allow identified: yes`
 for a marked sender.
 
 ## The steps
@@ -116,7 +116,7 @@ for a marked sender.
 3. An operator makes a job and follows it to its end.
 
    ```sh
-   nopacs job create lab1 --sender pacs sub-0017/ses-2026-03-02
+   nopacs job create lab1 --sender pacs pat-0017/stu-2026-03-02
    nopacs job watch lab1 <job id>
    ```
 
@@ -149,7 +149,7 @@ stateDiagram-v2
 ```
 
 A job sends the instances the catalog held when it was made. Its work is one unit
-per scan. A unit that fails for a temporary cause is tried again after a wait that
+per series. A unit that fails for a temporary cause is tried again after a wait that
 doubles from 10 seconds to an hour. A sender is marked down after three
 connections in a row fail; the units that met the first two of those failures
 spend an attempt each, so up to two attempts per unit are spent before the
@@ -177,8 +177,8 @@ health, so a URL or credential that is mended sends what was held back.
 ends one that is queued or running.
 
 Many targets at once: `nopacs job create lab1 --sender pacs --file cohort.txt`
-(one `<subject>[/<session>[/<scan>]]` a line) or `--from-search 'has scan
-(Modality == "MR")' --level session` (a condition as `nopacs search` takes it,
+(one `<patient>[/<study>[/<series>]]` a line) or `--from-search 'has series
+(Modality == "MR")' --level study` (a condition as `nopacs search` takes it,
 matched by the server when it makes the jobs) makes one ordinary send job per
 target, all in one transaction or none, at most the tenant's
 `job.send-batch-max` (10,000 by default; set on a tenant by the installation's
@@ -187,8 +187,8 @@ entry names the number of targets and their list, or, for a long one, its count
 and SHA-256; a search's fields, never its values. A masked key is refused, as
 for one send.
 
-`nopacs job pause lab1 <id>` pauses a send job: its scans not started wait,
-spending no attempt, and a scan being sent stops at its next record of progress
+`nopacs job pause lab1 <id>` pauses a send job: its series not started wait,
+spending no attempt, and a series being sent stops at its next record of progress
 (at most 64 instances or a second), keeping what the peer answered;
 `job resume` lets it go on from there. Both need the operator role; a masked
 key cannot resume.

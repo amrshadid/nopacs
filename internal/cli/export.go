@@ -52,9 +52,9 @@ func (a *app) newExport() *cobra.Command {
 	var safe bool
 	var limit int
 	cmd := &cobra.Command{
-		Use:   "export <tenant> [<condition>] [--level scan|session|subject] [--format csv|jsonl] [--fields A,B] [--spreadsheet-safe] [--limit N] [--to FILE]",
+		Use:   "export <tenant> [<condition>] [--level series|study|patient] [--format csv|jsonl] [--fields A,B] [--spreadsheet-safe] [--limit N] [--to FILE]",
 		Short: "Write the rows of a search, with their values, as CSV or JSON Lines",
-		Long: `Write one row for each subject, session or scan a condition finds (every row
+		Long: `Write one row for each patient, study or series a condition finds (every row
 of the level when there is none), with the labels that place it, its counts
 and the search fields asked, as CSV (RFC 4180, a header line, several values of
 one field joined by a backslash) or JSON Lines. The condition is the one
@@ -78,14 +78,15 @@ and a line on standard error says when rows that match were left out.
 A key that may not see original values is exported what its search finds: no
 row archived as received. Needs the reader role on the tenant.`,
 		Example: `  nopacs export lab1 'Modality == "MR"' --to mr.csv
-  nopacs export lab1 --level session --format jsonl --fields session.date,calling_ae
+  nopacs export lab1 --level study --format jsonl --fields study.date,calling_ae
   nopacs export lab1 'SliceThickness < 1.5' --spreadsheet-safe --to thin.csv`,
 		Args: rangeArgs(1, 2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
+			level = renamedLevel(level)
 			switch level {
-			case "", "scan", "session", "subject":
+			case "", "series", "study", "patient":
 			default:
-				return fault.New(fault.Invalid, fmt.Sprintf("--level is scan, session or subject, not %q", output.Clean(level)))
+				return fault.New(fault.Invalid, fmt.Sprintf("--level is series, study or patient, not %q", output.Clean(level)))
 			}
 			switch format {
 			case "", "csv", "jsonl":
@@ -140,13 +141,13 @@ row archived as received. Needs the reader role on the tenant.`,
 			return nil
 		}),
 	}
-	cmd.Flags().StringVar(&level, "level", "", "what each row is: scan (default), session or subject")
+	cmd.Flags().StringVar(&level, "level", "", "what each row is: series (default), study or patient")
 	cmd.Flags().StringVar(&format, "format", "", "csv (default) or jsonl")
 	cmd.Flags().StringVar(&fields, "fields", "", "the search fields to write, comma separated (default: every indexed attribute of the level and above)")
 	cmd.Flags().BoolVar(&safe, "spreadsheet-safe", false, "write a CSV cell that starts with = + - @, a tab or a carriage return with a leading apostrophe")
 	cmd.Flags().IntVar(&limit, "limit", 0, "write at most this many rows; the server stops there and the export is still whole (default: every row that matches)")
 	cmd.Flags().StringVar(&to, "to", "", "write to this file, kept only when the export is whole (default: standard output)")
-	_ = cmd.RegisterFlagCompletionFunc("level", cobra.FixedCompletions([]string{"scan", "session", "subject"}, cobra.ShellCompDirectiveNoFileComp))
+	_ = cmd.RegisterFlagCompletionFunc("level", cobra.FixedCompletions([]string{"series", "study", "patient"}, cobra.ShellCompDirectiveNoFileComp))
 	_ = cmd.RegisterFlagCompletionFunc("format", cobra.FixedCompletions([]string{"csv", "jsonl"}, cobra.ShellCompDirectiveNoFileComp))
 	return cmd
 }

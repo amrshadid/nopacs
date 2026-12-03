@@ -232,7 +232,7 @@ func TestRestoreLeavesATenantAnotherInstallationWrites(t *testing.T) {
 		!strings.Contains(out.String(), "run the restore again with --take-over") {
 		t.Fatalf("the report reads %q (%v)", out.String(), err)
 	}
-	if got := r.subjects(r.p); len(got) != 1 {
+	if got := r.patients(r.p); len(got) != 1 {
 		t.Fatalf("the restored tenant's catalog holds %v", got)
 	}
 	o, err := readOwner(r.ctx, handed, "main")

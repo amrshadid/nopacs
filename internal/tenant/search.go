@@ -21,26 +21,26 @@ type Searching interface {
 	// value of another type, or is served by no index (an "and" is served
 	// when one child is, an "or" when every child is, and a negation alone
 	// never); as a precondition failure when it names an attribute still
-	// being filled for the scans already archived (SearchAttributeState).
+	// being filled for the series already archived (SearchAttributeState).
 	// The page is of the rows of the condition's level in order of their
 	// ids, a keyset cursor resuming after the last, so a row archived or
 	// removed meanwhile neither shifts a page nor repeats a row.
 	Search(ctx context.Context, q SearchQuery) (SearchResult, error)
 	// SearchAttributes lists each attribute the search tables hold and
-	// whether its column is filled for every scan.
+	// whether its column is filled for every series.
 	SearchAttributes(ctx context.Context) ([]SearchAttributeState, error)
 }
 
 // SearchQuery is a search.
 type SearchQuery struct {
-	// Level is the level whose rows are listed: subject, session or scan.
+	// Level is the level whose rows are listed: patient, study or series.
 	Level query.Level
 	// Condition is the checked condition (query.Parse), nil for every row.
 	Condition query.Node
-	// StudyUID, when not empty, keeps only the scans of the session with
+	// StudyUID, when not empty, keeps only the series of the study with
 	// this Study Instance UID, as an addition to Condition that needs no
-	// index (the session is found by its unique UID). Only a search of
-	// scans takes it. It is how a search of the series of one study (PS3.18
+	// index (the study is found by its unique UID). Only a search of
+	// series takes it. It is how a search of the series of one study (PS3.18
 	// 10.6) reads the same rows as the search service.
 	StudyUID string
 	// Page bounds the answer.
@@ -60,12 +60,12 @@ type SearchQuery struct {
 	// at Level or at a level above it. They come back in SearchResult.Values.
 	// A field that is not a search field, or is held below Level, is Invalid.
 	Fields []string
-	// Hide keeps from the search every scan with a file archived as
-	// received, and every session with such a scan, so what a condition
+	// Hide keeps from the search every series with a file archived as
+	// received, and every study with such a series, so what a condition
 	// matches says nothing of a value read from those files: for a caller
-	// that may not learn the original values. A subject with no session
+	// that may not learn the original values. A patient with no study
 	// left is hidden too, and one with some is answered the totals of
-	// those sessions alone; a scan's fields of a session archived as
+	// those studies alone; a series' fields of a study archived as
 	// received are left out of its Values.
 	Hide bool
 	// Now is when the search runs: relative dates count back from its day.
@@ -75,10 +75,10 @@ type SearchQuery struct {
 // SearchResult is the answer to a search: the rows of the page, of the
 // level asked.
 type SearchResult struct {
-	// Subjects, Sessions or Scans hold the page, whichever Level names.
-	Subjects []CatalogSubject
-	Sessions []CatalogSession
-	Scans    []CatalogScan
+	// Patients, Studies or Series hold the page, whichever Level names.
+	Patients []CatalogPatient
+	Studies  []CatalogStudy
+	Series   []CatalogSeries
 	// Values holds, when SearchQuery.Fields asked, one entry for each row of
 	// the page, in its order.
 	Values []SearchValues
@@ -110,16 +110,16 @@ type FacetCount struct {
 }
 
 // SearchAttributeState says whether the search tables' column of an
-// attribute is filled for every scan.
+// attribute is filled for every series.
 type SearchAttributeState struct {
 	// Field is the attribute's keyword.
 	Field string
-	// Ready is false while the scans archived before the attribute was
+	// Ready is false while the series archived before the attribute was
 	// added are still being filled.
 	Ready bool
-	// ScansSkipped is how many scans the last backfill that covered the
+	// SeriesSkipped is how many series the last backfill that covered the
 	// attribute could not read (their metadata was missing or not in its
 	// form), which keep no value for it: a fill that ended partial is
 	// visible here. Zero for an attribute no backfill covered.
-	ScansSkipped int64
+	SeriesSkipped int64
 }

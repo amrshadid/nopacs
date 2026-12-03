@@ -36,8 +36,9 @@ type Work struct {
 	// Kind says what sort of work it is, such as a reception's step; a
 	// claim names the kind it takes. Under the rule of a tenant's name.
 	Kind string
-	// Subject is what it works on, for a unit that belongs to no reception.
-	Subject string
+	// Target is what it works on: a job id, "jobid/part", or a reception id, for
+	// a unit that belongs to no reception.
+	Target string
 	// ReceptionID names the reception the unit carries through its steps,
 	// empty for a unit of no reception. When the unit is held as failed,
 	// its reception takes the Fail step in the same transaction, so a
@@ -74,7 +75,7 @@ func (w Work) Validate() error {
 	if err := ValidateName("work kind", w.Kind); err != nil {
 		return err
 	}
-	if err := validateText("work subject", w.Subject, 0, MaxWorkTextLength); err != nil {
+	if err := validateText("work target", w.Target, 0, MaxWorkTextLength); err != nil {
 		return err
 	}
 	if err := validateText("work unique key", w.UniqueKey, 0, MaxWorkTextLength); err != nil {

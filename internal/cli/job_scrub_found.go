@@ -22,13 +22,13 @@ func findingWord(k v1.ScrubFindingKind) string {
 	return output.FindingKind(k)
 }
 
-// findingScan writes the labels of the scan a finding belongs to, "-" for an
+// findingSeries writes the labels of the series a finding belongs to, "-" for an
 // orphan that names none.
-func findingScan(f *v1.ScrubFinding) string {
-	if f.GetSubjectLabel() == "" {
+func findingSeries(f *v1.ScrubFinding) string {
+	if f.GetPatientLabel() == "" {
 		return "-"
 	}
-	return f.GetSubjectLabel() + "/" + f.GetSessionLabel() + "/" + f.GetScanLabel()
+	return f.GetPatientLabel() + "/" + f.GetStudyLabel() + "/" + f.GetSeriesLabel()
 }
 
 // newJobFindings builds "job findings".
@@ -41,8 +41,8 @@ func (a *app) newJobFindings() *cobra.Command {
 		Use:   "findings <tenant> [--kind KIND]... [--storage NAME] [--cleared]",
 		Short: "List what scrubs found wrong with the stored objects",
 		Long: `List the scrub findings of a tenant: the stored objects that are missing, damaged,
-named by no scan, or that disagree with the catalog, by storage, then key, each
-with the scan it belongs to. By default only the findings that hold now are
+named by no series, or that disagree with the catalog, by storage, then key, each
+with the series it belongs to. By default only the findings that hold now are
 listed; --cleared adds those a later scrub read good again. An empty list means
 no scrub has found anything wrong that still holds: "job scrub" makes one.
 
@@ -51,7 +51,7 @@ A KIND is one of: ` + strings.Join(enumNames(v1.ScrubFindingKind_name, scrubKind
   orphan              an object under the tenant's keys that nothing names
   damaged             an object's length or SHA-256 is not what was archived
   disagreeing         a manifest line disagrees with the catalog's row
-  manifest-damaged    a scan's manifest is missing or is not the one the catalog holds
+  manifest-damaged    a series' manifest is missing or is not the one the catalog holds
 
 A missing or damaged instance is marked, and a read of it answers data loss
 until a later scrub reads it good, a repair puts good bytes back, or a replace
@@ -91,11 +91,11 @@ reader role on the tenant is enough.`,
 			return listOut(a, "findings", findings, more, func() error {
 				rows := make([][]string, 0, len(findings))
 				for _, f := range findings {
-					rows = append(rows, []string{f.GetId(), findingWord(f.GetKind()), output.Clean(f.GetStorage()), output.Clean(findingScan(f)),
+					rows = append(rows, []string{f.GetId(), findingWord(f.GetKind()), output.Clean(f.GetStorage()), output.Clean(findingSeries(f)),
 						output.Dash(f.GetInstanceId()), a.when(f.GetFindTime()), a.whenOr(f.GetClearTime(), "holds")})
 				}
 				return a.write(func(w io.Writer) error {
-					return output.Table(w, a.style(), []string{"ID", "KIND", "STORAGE", "SCAN", "INSTANCE", "FOUND", "CLEARED"}, rows)
+					return output.Table(w, a.style(), []string{"ID", "KIND", "STORAGE", "SERIES", "INSTANCE", "FOUND", "CLEARED"}, rows)
 				})
 			})
 		}),
@@ -127,7 +127,7 @@ func (a *app) newJobFinding() *cobra.Command {
 	return &cobra.Command{
 		Use:   "finding <tenant> <id>",
 		Short: "Show one scrub finding: what was expected and what was found",
-		Long: `Show one scrub finding, held or cleared: its kind, the storage and the scan it
+		Long: `Show one scrub finding, held or cleared: its kind, the storage and the series it
 belongs to, the size and SHA-256 the catalog or manifest holds and those of
 the bytes found, the scrub jobs that found it and cleared it, and the repair
 that mended it, if one did. The id is the one "job findings" lists.
@@ -197,7 +197,7 @@ func (a *app) findingDetails(f *v1.ScrubFinding) []output.Pair {
 		pairs = append(pairs, output.Pair{Label: "Replica of", Value: f.GetReplicaOf()})
 	}
 	pairs = append(pairs,
-		output.Pair{Label: "Scan", Value: output.Clean(findingScan(f))},
+		output.Pair{Label: "Series", Value: output.Clean(findingSeries(f))},
 		output.Pair{Label: "Instance", Value: output.Dash(f.GetInstanceId())},
 		output.Pair{Label: "Revision", Value: fmt.Sprintf("%d", f.GetRevision())},
 		output.Pair{Label: "Expected size", Value: size(f.ExpectedSize != nil, f.GetExpectedSize())},

@@ -12,23 +12,23 @@ import (
 
 // The tests of batch deletes.
 
-// batchTargets are the three sessions batchSetup archives, in order.
-var batchTargets = []tenant.CorrectionTarget{{Subject: "sub-01", Session: "ses-1"}, {Subject: "sub-01", Session: "ses-2"},
-	{Subject: "sub-01", Session: "ses-3"}}
+// batchTargets are the three studies batchSetup archives, in order.
+var batchTargets = []tenant.CorrectionTarget{{Patient: "pat-01", Study: "stu-1"}, {Patient: "pat-01", Study: "stu-2"},
+	{Patient: "pat-01", Study: "stu-3"}}
 
-// batchSetup archives three sessions of one scan each: ses-1 and ses-2
-// through recv, ses-3 through recv2, which a rule keeps for ten years; it
-// places a hold on ses-2 and attaches the replica "copy" to "store".
+// batchSetup archives three studies of one series each: stu-1 and stu-2
+// through recv, stu-3 through recv2, which a rule keeps for ten years; it
+// places a hold on stu-2 and attaches the replica "copy" to "store".
 func (e *tenv) batchSetup() {
 	e.Helper()
 	e.createReceiver("recv", "store", 11112)
 	e.createReceiver("recv2", "store", 11113)
-	e.archiveScans("recv", 1, []int{100}, 100, at(1), "ses-1", nil)
-	e.archiveScans("recv", 2, []int{200}, 200, at(2), "ses-2", nil)
-	e.archiveScans("recv2", 3, []int{300}, 300, at(3), "ses-3", nil)
+	e.archiveSeries("recv", 1, []int{100}, 100, at(1), "stu-1", nil)
+	e.archiveSeries("recv", 2, []int{200}, 200, at(2), "stu-2", nil)
+	e.archiveSeries("recv2", 3, []int{300}, 300, at(3), "stu-3", nil)
 	e.addRule(tenant.RetentionRule{Name: "k", Selector: tenant.RetentionSelector{Receiver: "recv2"}, KeepAtLeast: tenant.RetentionPeriod{Years: 10},
 		Action: tenant.RetentionReview}, change(5))
-	e.place(tenant.HoldTarget{Subject: "sub-01", Session: "ses-2"}, "litigation", 10)
+	e.place(tenant.HoldTarget{Patient: "pat-01", Study: "stu-2"}, "litigation", 10)
 	e.createStorage("copy")
 	if _, _, _, err := e.p.AttachReplica(e.ctx, "copy", "store", at(11), e.audit(), nil); err != nil {
 		e.Fatalf("AttachReplica: %v", err)
@@ -71,7 +71,7 @@ func testBatchPreview(e *tenv) {
 	e.batchSetup()
 	p, err := e.p.PreviewDeleteBatch(e.ctx, batchTargets, "consent withdrawn", at(100))
 	e.ok("PreviewDeleteBatch", err)
-	if len(p.Items) != 3 || p.Held != 1 || p.Kept != 1 || p.Counts.Sessions != 3 || p.Counts.Instances != 3 || p.Reason != "consent withdrawn" ||
+	if len(p.Items) != 3 || p.Held != 1 || p.Kept != 1 || p.Counts.Studies != 3 || p.Counts.Instances != 3 || p.Reason != "consent withdrawn" ||
 		!strings.HasPrefix(p.Confirm, "b1.") {
 		e.Fatalf("the preview is %+v", p)
 	}
@@ -81,20 +81,20 @@ func testBatchPreview(e *tenv) {
 			e.Fatalf("item %d is %+v", i+1, it)
 		}
 	}
-	if len(p.Items[0].Holds) != 0 || p.Items[0].SessionsUnderMinimum != 0 || len(p.Items[1].Holds) != 1 ||
-		p.Items[2].SessionsUnderMinimum != 1 || p.Items[2].KeepUntil.IsZero() {
+	if len(p.Items[0].Holds) != 0 || p.Items[0].StudiesUnderMinimum != 0 || len(p.Items[1].Holds) != 1 ||
+		p.Items[2].StudiesUnderMinimum != 1 || p.Items[2].KeepUntil.IsZero() {
 		e.Fatalf("the items' holds and keeps are %+v", p.Items)
 	}
-	_, err = e.p.PreviewDeleteBatch(e.ctx, []tenant.CorrectionTarget{batchTargets[0], {Subject: "sub-01", Session: "ses-9"}}, "consent withdrawn",
+	_, err = e.p.PreviewDeleteBatch(e.ctx, []tenant.CorrectionTarget{batchTargets[0], {Patient: "pat-01", Study: "stu-9"}}, "consent withdrawn",
 		at(101))
 	if fault.KindOf(err) != fault.NotFound || !strings.Contains(fault.Message(err), "target 2") {
-		e.Fatalf("a batch naming a session not held answers %v, want not found naming target 2", err)
+		e.Fatalf("a batch naming a study not held answers %v, want not found naming target 2", err)
 	}
-	_, err = e.p.PreviewDeleteBatch(e.ctx, []tenant.CorrectionTarget{batchTargets[0], {Subject: "SUB-01", Session: "SES-1"}}, "x", at(102))
-	e.wantKind("a batch naming one session twice", err, fault.Invalid)
-	_, err = e.p.PreviewDeleteBatch(e.ctx, []tenant.CorrectionTarget{batchTargets[0], {Subject: "sub-01"}}, "x", at(103))
-	e.wantKind("a batch naming a session inside a subject it names", err, fault.Invalid)
-	_, err = e.p.PreviewDeleteBatch(e.ctx, []tenant.CorrectionTarget{{Subject: "sub-01", Session: "ses-1", Scan: "s", Instance: uidOf(3, 1)}}, "x",
+	_, err = e.p.PreviewDeleteBatch(e.ctx, []tenant.CorrectionTarget{batchTargets[0], {Patient: "PAT-01", Study: "STU-1"}}, "x", at(102))
+	e.wantKind("a batch naming one study twice", err, fault.Invalid)
+	_, err = e.p.PreviewDeleteBatch(e.ctx, []tenant.CorrectionTarget{batchTargets[0], {Patient: "pat-01"}}, "x", at(103))
+	e.wantKind("a batch naming a study inside a patient it names", err, fault.Invalid)
+	_, err = e.p.PreviewDeleteBatch(e.ctx, []tenant.CorrectionTarget{{Patient: "pat-01", Study: "stu-1", Series: "s", Instance: uidOf(3, 1)}}, "x",
 		at(104))
 	e.wantKind("a batch naming one instance", err, fault.Invalid)
 }
@@ -122,7 +122,7 @@ func testBatchQueue(e *tenv) {
 	e.wantKind("a batch over its bound", err, fault.Invalid)
 	j, made, err := e.queueBatch(e.id("j"), batchTargets, reason, p.Confirm, at(102))
 	e.ok("QueueDeleteBatch", err)
-	if !made || j.Kind != tenant.JobDeleteBatch || j.State != tenant.JobQueued || j.Counts.Scans != 3 || j.Counts.Instances != 3 ||
+	if !made || j.Kind != tenant.JobDeleteBatch || j.State != tenant.JobQueued || j.Counts.Series != 3 || j.Counts.Instances != 3 ||
 		!j.Counts.Listed || j.CreatedByKeyID != "k-admin" {
 		e.Fatalf("the batch job is %+v (made %v)", j, made)
 	}
@@ -153,10 +153,10 @@ func testBatchQueue(e *tenv) {
 	if _, err := e.p.CancelJob(e.ctx, j.ID, at(106), e.audit(), nil); err != nil {
 		e.Fatalf("CancelJob: %v", err)
 	}
-	// ses-1 changes between the preview and the queue: an instance arrives.
+	// stu-1 changes between the preview and the queue: an instance arrives.
 	p3, err := e.p.PreviewDeleteBatch(e.ctx, batchTargets[:1], reason, at(107))
 	e.ok("PreviewDeleteBatch", err)
-	e.archiveScans("recv", 1, []int{101}, 110, at(108), "ses-1", nil)
+	e.archiveSeries("recv", 1, []int{101}, 110, at(108), "stu-1", nil)
 	_, _, err = e.queueBatch(e.id("j"), batchTargets[:1], reason, p3.Confirm, at(109))
 	e.wantKind("a token of before a target changed", err, fault.Precondition)
 	p4, err := e.p.PreviewDeleteBatch(e.ctx, batchTargets[:1], reason, at(110))
@@ -198,7 +198,7 @@ func testBatchDeletes(e *tenv) {
 	e.wantKind("an outcome naming another delete", err, fault.Precondition)
 	run, err := e.p.RecordBatchTarget(e.ctx, tenant.BatchRecord{JobID: j.ID, Ord: 1, Outcome: tenant.BatchDeleted, Correction: c.ID, Now: at(117)})
 	e.ok("RecordBatchTarget", err)
-	if run.State != tenant.JobRunning || run.Counts.ScansDone != 1 || run.Counts.InstancesSent != 1 || run.Started.IsZero() {
+	if run.State != tenant.JobRunning || run.Counts.SeriesDone != 1 || run.Counts.InstancesSent != 1 || run.Started.IsZero() {
 		e.Fatalf("after its first outcome the job is %+v", run)
 	}
 	if _, err := e.p.RecordBatchTarget(e.ctx, tenant.BatchRecord{JobID: j.ID, Ord: 2, Outcome: tenant.BatchSkippedHeld, Now: at(118)}); err != nil {
@@ -211,7 +211,7 @@ func testBatchDeletes(e *tenv) {
 	if !paused.Paused || paused.Job.State != tenant.JobRunning {
 		e.Fatalf("the paused job is %+v", paused)
 	}
-	// ses-3 is kept by a rule, so its delete is refused by retention once
+	// stu-3 is kept by a rule, so its delete is refused by retention once
 	// the pause no longer refuses it first.
 	_, err = e.prepareBatchDelete(j.ID, 3, batchTargets[2], 121)
 	if !errors.Is(err, tenant.ErrBatchStopped) || fault.KindOf(err) != fault.Precondition {
@@ -229,7 +229,7 @@ func testBatchDeletes(e *tenv) {
 	}
 	ended, err := e.p.EndDeleteBatchJob(e.ctx, j.ID, at(125))
 	e.ok("EndDeleteBatchJob", err)
-	if ended.State != tenant.JobPartial || ended.Counts.ScansDone != 3 || ended.Counts.InstancesSent != 1 || ended.Counts.InstancesRefused != 2 {
+	if ended.State != tenant.JobPartial || ended.Counts.SeriesDone != 3 || ended.Counts.InstancesSent != 1 || ended.Counts.InstancesRefused != 2 {
 		e.Fatalf("the ended batch job is %+v, want partial with one deleted and two skipped", ended)
 	}
 	tallies, err := e.p.JobTallies(e.ctx, j.ID)

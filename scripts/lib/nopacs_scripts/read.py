@@ -207,7 +207,7 @@ def watch_until(state, want, timeout=60):
 
 
 def manifests(state, tenant, storage):
-    """Every scan manifest of a directory storage, as the storage holds it."""
+    """Every series manifest of a directory storage, as the storage holds it."""
     out = []
     for p in sorted(glob.glob(os.path.join(state.storage_dir(tenant, storage), "meta", "**", "manifest.json"), recursive=True)):
         with open(p) as f:
@@ -256,9 +256,9 @@ def last_line(text):
 
 def instance_path(tenant, key):
     """The download route of an archived file, from its key on the storage
-    (data/<subject>/<session>/<scan>/<SOP Instance UID>.dcm)."""
-    _, subject, session, scan, name = key.split("/")
-    return "/tenants/%s/instances/%s/%s/%s/%s" % (tenant, subject, session, scan, name[:-len(".dcm")])
+    (data/<patient>/<study>/<series>/<SOP Instance UID>.dcm)."""
+    _, patient, study, series, name = key.split("/")
+    return "/tenants/%s/instances/%s/%s/%s/%s" % (tenant, patient, study, series, name[:-len(".dcm")])
 
 
 def receptions(state, tenant, receiver):

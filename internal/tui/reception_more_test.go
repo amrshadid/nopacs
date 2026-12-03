@@ -8,15 +8,15 @@ import (
 )
 
 // receptionSetup is the lab with a failed reception and a done one of the
-// session ses-k9w0p4ra.
+// study stu-k9w0p4ra.
 func receptionSetup(f *fakeserver.Server) {
 	addPeers(f)
 	f.CreateReceiver("lab1", &v1.Receiver{Name: "scanner2", Storage: "main", Enabled: true, Type: &v1.Receiver_Dimse{Dimse: &v1.DimseReceiver{Port: 11198, AeTitle: "N2"}}})
 	f.AddReception("lab1", &v1.Reception{Id: "rc-fail", Receiver: "scanner1", Step: v1.ReceptionStep_RECEPTION_STEP_FAILED, Arrival: 2,
-		SubjectLabel: "sub-u7ltdkd4", SessionLabel: "ses-k9w0p4ra", Failure: "storage main did not answer",
+		PatientLabel: "pat-u7ltdkd4", StudyLabel: "stu-k9w0p4ra", Failure: "storage main did not answer",
 		Counts: &v1.ReceptionCounts{FilesReceived: 10, FilesArchived: 4}, StartTime: timestamp(-2)})
 	f.AddReception("lab1", &v1.Reception{Id: "rc-done", Receiver: "scanner1", Step: v1.ReceptionStep_RECEPTION_STEP_DONE, Arrival: 1,
-		SubjectLabel: "sub-u7ltdkd4", SessionLabel: "ses-k9w0p4ra", Counts: &v1.ReceptionCounts{FilesReceived: 6, FilesArchived: 6}, StartTime: timestamp(-5)})
+		PatientLabel: "pat-u7ltdkd4", StudyLabel: "stu-k9w0p4ra", Counts: &v1.ReceptionCounts{FilesReceived: 6, FilesArchived: 6}, StartTime: timestamp(-5)})
 }
 
 // TestFailedReceptionRetriedOnAnotherReceiver guards the retry at three
@@ -65,21 +65,21 @@ func TestFailedReceptionDiscardedAfterItsIdIsTyped(t *testing.T) {
 	}
 }
 
-// TestSessionShowsHowItArrived guards the arrivals screen at three sizes:
-// each reception of the session in order, its receiver, step and files, the
+// TestStudyShowsHowItArrived guards the arrivals screen at three sizes:
+// each reception of the study in order, its receiver, step and files, the
 // failure of the one that failed, and whether the study settled; o asks which
 // arrival to open, the last first, and opens the one chosen.
-func TestSessionShowsHowItArrived(t *testing.T) {
+func TestStudyShowsHowItArrived(t *testing.T) {
 	forSizes3(t, func(t *testing.T, w, h int) {
 		r := newRig(t, w, h, receptionSetup)
 		r.key("1", "enter", "c", "enter")
-		r.expect("Sessions of sub-u7ltdkd4")
+		r.expect("Studies of pat-u7ltdkd4")
 		r.key("i")
-		r.expect("How sub-u7ltdkd4/ses-k9w0p4ra arrived", "Arrival 1 (first)", "rc-done", "$ nopacs session ingest lab1 sub-u7ltdkd4/ses-k9w0p4ra")
+		r.expect("How pat-u7ltdkd4/stu-k9w0p4ra arrived", "Arrival 1 (first)", "rc-done", "$ nopacs study ingest lab1 pat-u7ltdkd4/stu-k9w0p4ra")
 		r.key("end")
 		r.expect("Arrival 2", "storage main did not answer")
 		r.key("o")
-		r.expect("Open an arrival of sub-u7ltdkd4/ses-k9w0p4ra", "[arrival 2: rc-fail")
+		r.expect("Open an arrival of pat-u7ltdkd4/stu-k9w0p4ra", "[arrival 2: rc-fail")
 		r.key("enter")
 		r.expect("Reception rc-fail")
 		r.key("esc", "o", "left", "enter")

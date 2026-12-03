@@ -14,9 +14,9 @@ import (
 // scrub believed, and the marks on the instances whose bytes are missing or
 // damaged. A scrub job itself is a job (Job, kind JobScrub), made with
 // CreateJob and worked through JobWork like a deid job: a listing unit that
-// queues one unit per scan of its storage, then each scan's unit, fenced by
+// queues one unit per series of its storage, then each series' unit, fenced by
 // its attempt, its counts and tallies written by RecordJobProgress and
-// EndJobScan.
+// EndJobSeries.
 //
 // # Findings
 //
@@ -37,7 +37,7 @@ import (
 // # Marks
 //
 // An instance is marked while a finding of kind missing or damaged holds of
-// it. The catalog's reads of instances answer the mark (ScanInstance.Damaged),
+// it. The catalog's reads of instances answer the mark (SeriesInstance.Damaged),
 // so every reader of archived bytes fails it as data loss before its first
 // byte, without reading the storage: a download, a read of files, a
 // DICOMweb retrieve of an instance or a frame, a send. Nothing is deleted,
@@ -73,20 +73,20 @@ type Scrubbing interface {
 	// kinds given that holds of the object at key on storage, which the unit
 	// of the fence read good (or, for a kind it no longer is, read as
 	// something else), and removes the marks they made; it returns how many
-	// it cleared. What a scan's unit calls on an instance it reads whole
+	// it cleared. What a series' unit calls on an instance it reads whole
 	// while the catalog answers it marked, so the mark goes with the read
 	// that disproves it, whatever the unit's cursor and however many
-	// findings the scan has. A unit not of a scrub job is a precondition
+	// findings the series has. A unit not of a scrub job is a precondition
 	// failure.
 	ClearObjectFindings(ctx context.Context, fence WorkFence, storage, key string, kinds []ScrubFindingKind, now time.Time) (int, error)
-	// ScanScrubFindings returns the findings that hold of the scan at path
+	// SeriesScrubFindings returns the findings that hold of the series at path
 	// on storage and are about its files rather than its instances' bytes
-	// (kinds that do not mark), at most MaxScanFindings, by key then kind,
-	// after the key and kind given ("" for the first page): what a scan's
+	// (kinds that do not mark), at most MaxSeriesFindings, by key then kind,
+	// after the key and kind given ("" for the first page): what a series'
 	// unit reads, page by page, to clear those it reads good again at the
-	// scan's end. A finding of a kind that marks is cleared by the read of
+	// series' end. A finding of a kind that marks is cleared by the read of
 	// its instance (ClearObjectFindings).
-	ScanScrubFindings(ctx context.Context, storage string, path label.Path, afterKey string, afterKind ScrubFindingKind) ([]ScrubFinding, error)
+	SeriesScrubFindings(ctx context.Context, storage string, path label.Path, afterKey string, afterKind ScrubFindingKind) ([]ScrubFinding, error)
 	// AddScrubTallies adds to the tallies of the scrub job whose unit holds
 	// the fence (a job not taking progress any more adds nothing): for what
 	// a listing unit finds, which rides on no instance's write. A unit not
@@ -102,8 +102,8 @@ type Scrubbing interface {
 	SetScrubTallies(ctx context.Context, fence WorkFence, tallies map[string]int64) error
 	// LastScrub returns the scrub job of the whole storage named, or of
 	// every storage, made last, and whether there is one: the scrub a
-	// scheduled one follows. A scrub of one scan is never it, so a storage
-	// whose reads ask for a scan's scrub each interval is still scrubbed
+	// scheduled one follows. A scrub of one series is never it, so a storage
+	// whose reads ask for a series' scrub each interval is still scrubbed
 	// whole on time.
 	LastScrub(ctx context.Context, storage string) (Job, bool, error)
 	// ListScrubFindings returns a page of the findings the filter keeps, by
@@ -116,7 +116,7 @@ type Scrubbing interface {
 	// MaxDamageLookup), those marked, each with the id of the finding that
 	// marked it.
 	DamagedInstances(ctx context.Context, uids []string) (map[string]string, error)
-	// VerificationRecorder records when each scan was last read whole on
+	// VerificationRecorder records when each series was last read whole on
 	// each storage, and VerificationSource answers it: the ground of a
 	// storage's coverage.
 	VerificationRecorder
@@ -139,16 +139,16 @@ const (
 	// FindingMissing is an object the catalog and the manifest name that
 	// the storage does not hold.
 	FindingMissing ScrubFindingKind = "missing"
-	// FindingOrphan is an object under the tenant's keys that no scan, no
+	// FindingOrphan is an object under the tenant's keys that no series, no
 	// manifest and no claim names.
 	FindingOrphan ScrubFindingKind = "orphan"
 	// FindingDamaged is an object whose length or SHA-256 is not what was
 	// archived.
 	FindingDamaged ScrubFindingKind = "damaged"
-	// FindingDisagreeing is a scan whose manifest or sidecar is whole but
+	// FindingDisagreeing is a series whose manifest or sidecar is whole but
 	// says of an instance what the catalog does not.
 	FindingDisagreeing ScrubFindingKind = "disagreeing"
-	// FindingManifestDamaged is a scan's manifest missing, unreadable, or
+	// FindingManifestDamaged is a series' manifest missing, unreadable, or
 	// not of the SHA-256 the catalog holds.
 	FindingManifestDamaged ScrubFindingKind = "manifest_damaged"
 )
@@ -172,17 +172,17 @@ func ScrubTally(k ScrubFindingKind) string { return "finding|" + string(k) }
 const (
 	// TallyCleared counts the findings a job cleared.
 	TallyCleared = "cleared"
-	// TallyOrphanObjects counts the objects no scan names.
+	// TallyOrphanObjects counts the objects no series names.
 	TallyOrphanObjects = "orphan_objects"
 	// TallyNotOnline counts the objects the storage answered as not
 	// readable at once (held in a tier it cannot read now).
 	TallyNotOnline = "unreadable|not_online"
-	// TallySidecarMissing counts the scans whose metadata file is not on
-	// their storage: a scan archived before metadata files were written has
+	// TallySidecarMissing counts the series whose metadata file is not on
+	// their storage: a series archived before metadata files were written has
 	// none, which is not a finding.
 	TallySidecarMissing = "sidecar|missing"
 	// TallyStorageUnreadable counts the storages whose keys could not be
-	// listed for objects outside every scan: that look was not made on
+	// listed for objects outside every series: that look was not made on
 	// them in this job.
 	TallyStorageUnreadable = "unreadable|storage"
 	// TallyCorrectionRecordOnly counts the correction records on a storage
@@ -199,8 +199,8 @@ const (
 const (
 	// MaxScrubKeyLength is the longest key a finding names, the contract's.
 	MaxScrubKeyLength = 1024
-	// MaxScanFindings is the most findings ScanScrubFindings answers.
-	MaxScanFindings = 1000
+	// MaxSeriesFindings is the most findings SeriesScrubFindings answers.
+	MaxSeriesFindings = 1000
 	// MaxDamageLookup is the most UIDs one DamagedInstances looks up.
 	MaxDamageLookup = 1000
 	// MaxFindingKinds is the most kinds a list's filter names, the
@@ -217,8 +217,8 @@ type ScrubFinding struct {
 	// Storage is the storage the object is on; Key its key there, at most
 	// MaxScrubKeyLength bytes.
 	Storage, Key string
-	// Path is the scan it belongs to; zero for an orphan whose key names no
-	// scan the catalog holds.
+	// Path is the series it belongs to; zero for an orphan whose key names no
+	// series the catalog holds.
 	Path label.Path
 	// SOPInstanceUID is the instance of an instance's object, as the
 	// catalog holds it; empty for a manifest, a sidecar or an orphan.
@@ -353,18 +353,18 @@ func (r ScrubFindingRecord) Validate() error {
 		return err
 	}
 	if f.Path != (label.Path{}) {
-		if err := ValidateScanPath(f.Path); err != nil {
+		if err := ValidateSeriesPath(f.Path); err != nil {
 			return err
 		}
 	} else if f.Kind != FindingOrphan {
-		return invalid("only an orphan's finding names no scan")
+		return invalid("only an orphan's finding names no series")
 	}
 	if f.SOPInstanceUID != "" {
 		if err := ValidateInstanceUID(f.SOPInstanceUID); err != nil {
 			return err
 		}
 		if f.Path == (label.Path{}) {
-			return invalid("a finding of an instance names its scan")
+			return invalid("a finding of an instance names its series")
 		}
 	}
 	if f.Kind.Marks() && f.ExpectedSize == nil {
@@ -402,7 +402,7 @@ type ScrubFindingFilter struct {
 	Kinds []ScrubFindingKind
 	// Storage keeps the findings on the storage of this name.
 	Storage string
-	// Path, when not zero, keeps the findings of the scan with these
+	// Path, when not zero, keeps the findings of the series with these
 	// labels.
 	Path label.Path
 	// IncludeCleared keeps the findings cleared too; false keeps only those
@@ -421,7 +421,7 @@ func (f ScrubFindingFilter) Validate() error {
 		}
 	}
 	if f.Path != (label.Path{}) {
-		if err := ValidateScanPath(f.Path); err != nil {
+		if err := ValidateSeriesPath(f.Path); err != nil {
 			return err
 		}
 	}
@@ -447,17 +447,17 @@ func ValidateDamageLookup(uids []string) error {
 
 // validateScrubJob returns an Invalid error unless a scrub job's fields can
 // be made: no sender, mode or profile; a storage by its name, or none for
-// every storage; the whole tenant, or one scan by its labels. A scrub of
-// one scan reads only that scan, on the storage named or on every copy:
+// every storage; the whole tenant, or one series by its labels. A scrub of
+// one series reads only that series, on the storage named or on every copy:
 // what a request to scrub one instance makes, so a read that found its
-// bytes wrong costs a scan's read, not a whole storage's.
+// bytes wrong costs a series' read, not a whole storage's.
 func validateScrubJob(j NewJob) error {
 	if j.Sender != "" || j.Mode != "" || !j.Profile.IsZero() {
 		return invalid("a scrub job names no sender, mode or profile")
 	}
 	if t := j.Target; !t.Whole() {
-		if t.ScanLabel == "" {
-			return invalid("a scrub job names the whole tenant or one scan")
+		if t.SeriesLabel == "" {
+			return invalid("a scrub job names the whole tenant or one series")
 		}
 		if err := t.Validate(); err != nil {
 			return err
@@ -470,7 +470,7 @@ func validateScrubJob(j NewJob) error {
 }
 
 // ScrubFindingChanged is a scrub finding recorded or cleared, the
-// contract's message of that name. It names the scan by labels, never the
+// contract's message of that name. It names the series by labels, never the
 // object's key or the instance's UID.
 type ScrubFindingChanged struct {
 	// Finding is the finding's id.
@@ -479,19 +479,19 @@ type ScrubFindingChanged struct {
 	Kind ScrubFindingKind `json:"kind"`
 	// Storage is the storage the object is on.
 	Storage string `json:"storage"`
-	// SubjectLabel, SessionLabel and ScanLabel place the scan; empty for an
+	// PatientLabel, StudyLabel and SeriesLabel place the series; empty for an
 	// orphan that names none.
-	SubjectLabel string `json:"subject_label"`
-	// SessionLabel is the scan's session's label.
-	SessionLabel string `json:"session_label"`
-	// ScanLabel is the scan's label.
-	ScanLabel string `json:"scan_label"`
-	// SubjectID, SessionID and ScanID are the ids of the rows the labels
+	PatientLabel string `json:"patient_label"`
+	// StudyLabel is the series' study's label.
+	StudyLabel string `json:"study_label"`
+	// SeriesLabel is the series' label.
+	SeriesLabel string `json:"series_label"`
+	// PatientID, StudyID and SeriesID are the ids of the rows the labels
 	// name, empty when the catalog holds none when the event is written (the
 	// store fills them, FillEventIDs).
-	SubjectID string `json:"subject_id,omitempty"`
-	SessionID string `json:"session_id,omitempty"`
-	ScanID    string `json:"scan_id,omitempty"`
+	PatientID string `json:"patient_id,omitempty"`
+	StudyID   string `json:"study_id,omitempty"`
+	SeriesID  string `json:"series_id,omitempty"`
 	// Cleared says a later scrub read it good and cleared it.
 	Cleared bool `json:"cleared"`
 	// Job is the scrub job that recorded or cleared it.
@@ -503,7 +503,7 @@ func (*ScrubFindingChanged) EventType() EventType { return EventScrubFinding }
 
 // validate implements EventPayload.
 func (p *ScrubFindingChanged) validate() error {
-	if err := validateEventIDs(p.SubjectID, p.SessionID, p.ScanID); err != nil {
+	if err := validateEventIDs(p.PatientID, p.StudyID, p.SeriesID); err != nil {
 		return err
 	}
 	if err := master.ValidateID("finding id", p.Finding); err != nil {
@@ -515,8 +515,8 @@ func (p *ScrubFindingChanged) validate() error {
 	if err := ValidateName("storage", p.Storage); err != nil {
 		return err
 	}
-	if p.SubjectLabel != "" || p.SessionLabel != "" || p.ScanLabel != "" {
-		if err := ValidateScanPath(label.Path{Subject: p.SubjectLabel, Session: p.SessionLabel, Scan: p.ScanLabel}); err != nil {
+	if p.PatientLabel != "" || p.StudyLabel != "" || p.SeriesLabel != "" {
+		if err := ValidateSeriesPath(label.Path{Patient: p.PatientLabel, Study: p.StudyLabel, Series: p.SeriesLabel}); err != nil {
 			return err
 		}
 	}
@@ -526,6 +526,6 @@ func (p *ScrubFindingChanged) validate() error {
 // ScrubFindingEvent returns the event of finding f recorded, or cleared, by
 // job, at the time given.
 func ScrubFindingEvent(f ScrubFinding, cleared bool, job string, at time.Time) (EventRecord, error) {
-	return NewEvent(&ScrubFindingChanged{Finding: f.ID, Kind: f.Kind, Storage: f.Storage, SubjectLabel: f.Path.Subject,
-		SessionLabel: f.Path.Session, ScanLabel: f.Path.Scan, Cleared: cleared, Job: job}, at)
+	return NewEvent(&ScrubFindingChanged{Finding: f.ID, Kind: f.Kind, Storage: f.Storage, PatientLabel: f.Path.Patient,
+		StudyLabel: f.Path.Study, SeriesLabel: f.Path.Series, Cleared: cleared, Job: job}, at)
 }

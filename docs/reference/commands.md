@@ -146,61 +146,61 @@ Usage: `nopacs backup create --out FILE [flags]`
 
 ### `nopacs catalog`
 
-List a tenant's subjects, sessions and scans
+List a tenant's patients, studies and series
 
 Usage: `nopacs catalog`
 
-#### `nopacs catalog scans`
+#### `nopacs catalog patients`
 
-List a tenant's scans, a subject's, or a session's
+List a tenant's patients, newest first or by label
 
-Usage: `nopacs catalog scans <tenant> [<subject> [<session>] | <id>] [--modality M] [--description-prefix P] [--receiver R] [--order O] [--limit N | --all] [flags]`
-
-| Flag | Type | Default | What it does |
-|---|---|---|---|
-| `--all` | bool |  | fetch every item, page after page |
-| `--description-prefix` | string |  | only scans whose series description starts with this, ignoring case (order series-description) |
-| `--from` | string |  | only the scans first archived at or after this time: a date, a time with its offset, or an age such as 7d (order newest) |
-| `--label-prefix` | string |  | only the scans whose label starts with this, ignoring case (order label) |
-| `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
-| `--modality` | string |  | only scans of this modality, such as MR (order newest) |
-| `--order` | string |  | how to order the scans: newest, label, study-date, series-description (default newest) |
-| `--receiver` | string |  | only scans first archived through the receiver of this name (order newest) |
-| `--to` | string |  | only the scans first archived before this time, written like --from (order newest) |
-
-#### `nopacs catalog sessions`
-
-List a tenant's sessions, or one subject's
-
-Usage: `nopacs catalog sessions <tenant> [<subject>|<id>] [--study-date-from D --study-date-to D] [--modality M] [--receiver R] [--order O] [--limit N | --all] [flags]`
+Usage: `nopacs catalog patients <tenant> [--label-prefix P] [--from T --to T] [--order O] [--limit N | --all] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--all` | bool |  | fetch every item, page after page |
-| `--from` | string |  | only the sessions first archived at or after this time: a date, a time with its offset, or an age such as 7d (order newest) |
-| `--label-prefix` | string |  | only the sessions whose label starts with this, ignoring case (order label) |
+| `--from` | string |  | only the patients first archived at or after this time: a date, a time with its offset, or an age such as 7d (order newest) |
+| `--label-prefix` | string |  | only the patients whose label starts with this, ignoring case (order label) |
 | `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
-| `--modality` | string |  | only sessions with a scan of this modality, such as MR (order newest) |
-| `--order` | string |  | how to order the sessions: newest, label, study-date, series-description (default newest) |
-| `--receiver` | string |  | only sessions first archived through the receiver of this name (order newest) |
-| `--study-date-from` | string |  | only sessions whose study date is on or after this date, YYYYMMDD (order study-date) |
-| `--study-date-to` | string |  | only sessions whose study date is on or before this date, YYYYMMDD (order study-date) |
-| `--to` | string |  | only the sessions first archived before this time, written like --from (order newest) |
+| `--order` | string |  | how to order the patients: newest, label, study-date, series-description (default newest) |
+| `--to` | string |  | only the patients first archived before this time, written like --from (order newest) |
 
-#### `nopacs catalog subjects`
+#### `nopacs catalog series`
 
-List a tenant's subjects, newest first or by label
+List a tenant's series, a patient's, or a study's
 
-Usage: `nopacs catalog subjects <tenant> [--label-prefix P] [--from T --to T] [--order O] [--limit N | --all] [flags]`
+Usage: `nopacs catalog series <tenant> [<patient> [<study>] | <id>] [--modality M] [--description-prefix P] [--receiver R] [--order O] [--limit N | --all] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--all` | bool |  | fetch every item, page after page |
-| `--from` | string |  | only the subjects first archived at or after this time: a date, a time with its offset, or an age such as 7d (order newest) |
-| `--label-prefix` | string |  | only the subjects whose label starts with this, ignoring case (order label) |
+| `--description-prefix` | string |  | only series whose series description starts with this, ignoring case (order series-description) |
+| `--from` | string |  | only the series first archived at or after this time: a date, a time with its offset, or an age such as 7d (order newest) |
+| `--label-prefix` | string |  | only the series whose label starts with this, ignoring case (order label) |
 | `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
-| `--order` | string |  | how to order the subjects: newest, label, study-date, series-description (default newest) |
-| `--to` | string |  | only the subjects first archived before this time, written like --from (order newest) |
+| `--modality` | string |  | only series of this modality, such as MR (order newest) |
+| `--order` | string |  | how to order the series: newest, label, study-date, series-description (default newest) |
+| `--receiver` | string |  | only series first archived through the receiver of this name (order newest) |
+| `--to` | string |  | only the series first archived before this time, written like --from (order newest) |
+
+#### `nopacs catalog studies`
+
+List a tenant's studies, or one patient's
+
+Usage: `nopacs catalog studies <tenant> [<patient>|<id>] [--study-date-from D --study-date-to D] [--modality M] [--receiver R] [--order O] [--limit N | --all] [flags]`
+
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--all` | bool |  | fetch every item, page after page |
+| `--from` | string |  | only the studies first archived at or after this time: a date, a time with its offset, or an age such as 7d (order newest) |
+| `--label-prefix` | string |  | only the studies whose label starts with this, ignoring case (order label) |
+| `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
+| `--modality` | string |  | only studies with a series of this modality, such as MR (order newest) |
+| `--order` | string |  | how to order the studies: newest, label, study-date, series-description (default newest) |
+| `--receiver` | string |  | only studies first archived through the receiver of this name (order newest) |
+| `--study-date-from` | string |  | only studies whose study date is on or after this date, YYYYMMDD (order study-date) |
+| `--study-date-to` | string |  | only studies whose study date is on or before this date, YYYYMMDD (order study-date) |
+| `--to` | string |  | only the studies first archived before this time, written like --from (order newest) |
 
 ### `nopacs context`
 
@@ -257,15 +257,15 @@ Usage: `nopacs correction`
 
 Let one value a purged delete holds arrive again
 
-Usage: `nopacs correction allow <tenant> <id> (--subject LABEL | --study UID | --series UID | --instance UID) --reason TEXT [flags]`
+Usage: `nopacs correction allow <tenant> <id> (--patient LABEL | --study UID | --series UID | --instance UID) --reason TEXT [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--instance` | string |  | the SOP Instance UID to let arrive again |
+| `--patient` | string |  | the patient label to let arrive again |
 | `--reason` | string |  | why, kept with the correction (required) |
 | `--series` | string |  | the Series Instance UID to let arrive again |
 | `--study` | string |  | the Study Instance UID to let arrive again |
-| `--subject` | string |  | the subject label to let arrive again |
 
 #### `nopacs correction batch-targets`
 
@@ -280,13 +280,13 @@ Usage: `nopacs correction batch-targets <tenant> <job> [flags]`
 
 #### `nopacs correction delete`
 
-Delete a subject, a session, a scan or one instance, after a preview
+Delete a patient, a study, a series or one instance, after a preview
 
-Usage: `nopacs correction delete <tenant> <subject>[/<session>[/<scan>]] [--instance UID] --reason TEXT [--preview] [--yes] [flags]`
+Usage: `nopacs correction delete <tenant> <patient>[/<study>[/<series>]] [--instance UID] --reason TEXT [--preview] [--yes] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
-| `--instance` | string |  | delete only this instance of the scan, by its id |
+| `--instance` | string |  | delete only this instance of the series, by its id |
 | `--override-reason` | string |  | why the retention rule is lifted, in your own words, kept with the correction and in the audit entry (with --override-retention) |
 | `--override-retention` | bool |  | delete data a retention rule keeps at least until a time to come; needs --override-reason and an admin on the installation |
 | `--preview` | bool |  | show what the delete would remove, and delete nothing |
@@ -295,14 +295,14 @@ Usage: `nopacs correction delete <tenant> <subject>[/<session>[/<scan>]] [--inst
 
 #### `nopacs correction delete-batch`
 
-Delete many subjects, sessions or scans with one reason, as a job
+Delete many patients, studies or series with one reason, as a job
 
 Usage: `nopacs correction delete-batch <tenant> (--file LIST | --from-search QUERY) --reason TEXT [--preview] [--yes] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
-| `--file` | string |  | a file of targets, one <subject>[/<session>[/<scan>]] per line; - reads standard input |
-| `--from-search` | string |  | the scans the filters of "catalog scans" select, as key=value pairs, such as "modality=MR archived-until=2024-01-01" |
+| `--file` | string |  | a file of targets, one <patient>[/<study>[/<series>]] per line; - reads standard input |
+| `--from-search` | string |  | the series the filters of "catalog series" select, as key=value pairs, such as "modality=MR archived-until=2024-01-01" |
 | `--preview` | bool |  | show what the batch would delete, and delete nothing |
 | `--reason` | string |  | why, in your own words, kept with each delete (required) |
 | `--yes` | bool |  | do not ask for the tenant's name to be typed |
@@ -311,11 +311,11 @@ Usage: `nopacs correction delete-batch <tenant> (--file LIST | --from-search QUE
 
 Set, change or remove header values of archived instances
 
-Usage: `nopacs correction edit <tenant> <subject>[/<session>[/<scan>]] [--instance UID] (--set Tag=Value | --remove Tag)... --reason TEXT [--preview] [--show-values] [flags]`
+Usage: `nopacs correction edit <tenant> <patient>[/<study>[/<series>]] [--instance UID] (--set Tag=Value | --remove Tag)... --reason TEXT [--preview] [--show-values] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
-| `--instance` | string |  | edit only this instance of the scan, by its id |
+| `--instance` | string |  | edit only this instance of the series, by its id |
 | `--preview` | bool |  | show what the edit would change, and change nothing |
 | `--reason` | string |  | why, in your own words, kept with the correction (required) |
 | `--remove` | stringArray |  | Tag to remove, by keyword or gggg,eeee (repeatable) |
@@ -337,29 +337,29 @@ Usage: `nopacs correction list <tenant> [--kind KIND] [--state STATE] [flags]`
 
 #### `nopacs correction merge`
 
-Merge a subject into another
+Merge a patient into another
 
-Usage: `nopacs correction merge <tenant> <subject> --into <subject> --reason TEXT [--preview] [--rewrite-identity] [flags]`
+Usage: `nopacs correction merge <tenant> <patient> --into <patient> --reason TEXT [--preview] [--rewrite-identity] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
-| `--into` | string |  | the label or id of the subject it merges into (required) |
+| `--into` | string |  | the label or id of the patient it merges into (required) |
 | `--preview` | bool |  | show what the merge would do, and change nothing |
 | `--reason` | string |  | why, in your own words, kept with the correction (required) |
-| `--rewrite-identity` | bool |  | give the moved instances the other subject's archived Patient ID and issuer |
+| `--rewrite-identity` | bool |  | give the moved instances the other patient's archived Patient ID and issuer |
 
 #### `nopacs correction move`
 
-File a session under another subject
+File a study under another patient
 
-Usage: `nopacs correction move <tenant> <subject>/<session> --to <subject> --reason TEXT [--preview] [--rewrite-identity] [flags]`
+Usage: `nopacs correction move <tenant> <patient>/<study> --to <patient> --reason TEXT [--preview] [--rewrite-identity] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--preview` | bool |  | show what the move would do, and change nothing |
 | `--reason` | string |  | why, in your own words, kept with the correction (required) |
-| `--rewrite-identity` | bool |  | give the moved instances the other subject's archived Patient ID and issuer |
-| `--to` | string |  | the label or id of the subject the session goes under (required) |
+| `--rewrite-identity` | bool |  | give the moved instances the other patient's archived Patient ID and issuer |
+| `--to` | string |  | the label or id of the patient the study goes under (required) |
 
 #### `nopacs correction purge`
 
@@ -374,9 +374,9 @@ Usage: `nopacs correction purge <tenant> <id> [--wait] [--yes] [flags]`
 
 #### `nopacs correction relabel`
 
-Give a subject, a session or a scan a new label
+Give a patient, a study or a series a new label
 
-Usage: `nopacs correction relabel <tenant> <subject>[/<session>[/<scan>]] --to LABEL --reason TEXT [--wait] [flags]`
+Usage: `nopacs correction relabel <tenant> <patient>[/<study>[/<series>]] --to LABEL --reason TEXT [--wait] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -432,7 +432,7 @@ Usage: `nopacs deid`
 
 Verify archived instances against the profile version each records
 
-Usage: `nopacs deid check <tenant> [<subject>[/<session>[/<scan>]]] [--wait] [flags]`
+Usage: `nopacs deid check <tenant> [<patient>[/<study>[/<series>]]] [--wait] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -440,7 +440,7 @@ Usage: `nopacs deid check <tenant> [<subject>[/<session>[/<scan>]]] [--wait] [fl
 
 #### `nopacs deid code`
 
-Find the codes the archive gives one value, such as a subject's label from its Patient ID
+Find the codes the archive gives one value, such as a patient's label from its Patient ID
 
 Usage: `nopacs deid code <tenant> (--patient-id VALUE|- | --attribute NAME --value VALUE|-) [flags]`
 
@@ -467,7 +467,7 @@ Usage: `nopacs deid coverage <tenant> [--refresh] [flags]`
 
 Run a profile version over archived instances and say what it would hold
 
-Usage: `nopacs deid dry-run <tenant> (<profile>[@<version>] | --own) [<subject>[/<session>[/<scan>]]] [--wait] [flags]`
+Usage: `nopacs deid dry-run <tenant> (<profile>[@<version>] | --own) [<patient>[/<study>[/<series>]]] [--wait] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -478,7 +478,7 @@ Usage: `nopacs deid dry-run <tenant> (<profile>[@<version>] | --own) [<subject>[
 
 Run a newer profile version over archived data, a new revision of each file it changes
 
-Usage: `nopacs deid rerun <tenant> [<subject>[/<session>[/<scan>]]] --profile <name>[@<version>] --reason TEXT [--preview] [--wait] [flags]`
+Usage: `nopacs deid rerun <tenant> [<patient>[/<study>[/<series>]]] --profile <name>[@<version>] --reason TEXT [--preview] [--wait] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -565,23 +565,23 @@ Usage: `nopacs deid template update <tenant> --manufacturer M --model M --rows N
 
 ### `nopacs download`
 
-Download chosen subjects, sessions or scans, checked as they arrive
+Download chosen patients, studies or series, checked as they arrive
 
-Usage: `nopacs download <tenant> [<subject>[/<session>[/<scan>]]...] --to <dir> [--refs-file F | scan filters] [--parallel N] [--limit-rate R] [--selection F] [--layout bagit] [flags]`
+Usage: `nopacs download <tenant> [<patient>[/<study>[/<series>]]...] --to <dir> [--refs-file F | series filters] [--parallel N] [--limit-rate R] [--selection F] [--layout bagit] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
-| `--archived-since` | string |  | download only scans first archived at or after this time: a date, a time with its offset, or an age such as 7d (with a scan filter) |
-| `--archived-until` | string |  | download only scans first archived before this time, written like --archived-since (with a scan filter) |
-| `--description-prefix` | string |  | download every scan whose series description starts with this, ignoring case (the filter of catalog scans; names no reference) |
-| `--layout` | string | `plain` | plain: <subject>/<session>/<scan>/<id>.dcm under --to; bagit: a BagIt bag (RFC 8493) in --to |
+| `--archived-since` | string |  | download only series first archived at or after this time: a date, a time with its offset, or an age such as 7d (with a series filter) |
+| `--archived-until` | string |  | download only series first archived before this time, written like --archived-since (with a series filter) |
+| `--description-prefix` | string |  | download every series whose series description starts with this, ignoring case (the filter of catalog series; names no reference) |
+| `--layout` | string | `plain` | plain: <patient>/<study>/<series>/<id>.dcm under --to; bagit: a BagIt bag (RFC 8493) in --to |
 | `--limit-rate` | string |  | the most bytes per second all streams receive together, such as 10MiB (default: no bound) |
-| `--modality` | string |  | download every scan of this modality in the tenant, such as MR (the filter of catalog scans; names no reference) |
+| `--modality` | string |  | download every series of this modality in the tenant, such as MR (the filter of catalog series; names no reference) |
 | `--parallel` | int | `4` | how many streams to hold open at once, from 1 to 16; lowered by itself when the server refuses one |
 | `--progress` | string | `auto` | auto (a line on a terminal), text, json (one JSON document per line on standard error) or none |
 | `--quiet` | bool |  | show no progress on standard error (the same as --progress none) |
-| `--receiver` | string |  | download every scan first archived through the receiver of this name (the filter of catalog scans; names no reference) |
-| `--refs-file` | string |  | a file of references to download, one <subject>[/<session>[/<scan>]] per line, blank lines and lines starting with # ignored; - reads standard input |
+| `--receiver` | string |  | download every series first archived through the receiver of this name (the filter of catalog series; names no reference) |
+| `--refs-file` | string |  | a file of references to download, one <patient>[/<study>[/<series>]] per line, blank lines and lines starting with # ignored; - reads standard input |
 | `--selection` | string |  | the file that records which files are whole and checked, written as the download goes; the same command with the same file skips them without reading them again |
 | `--to` | string |  | the directory to download into (made when missing) |
 
@@ -589,13 +589,13 @@ Usage: `nopacs download <tenant> [<subject>[/<session>[/<scan>]]...] --to <dir> 
 
 Write the rows of a search, with their values, as CSV or JSON Lines
 
-Usage: `nopacs export <tenant> [<condition>] [--level scan|session|subject] [--format csv|jsonl] [--fields A,B] [--spreadsheet-safe] [--limit N] [--to FILE] [flags]`
+Usage: `nopacs export <tenant> [<condition>] [--level series|study|patient] [--format csv|jsonl] [--fields A,B] [--spreadsheet-safe] [--limit N] [--to FILE] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--fields` | string |  | the search fields to write, comma separated (default: every indexed attribute of the level and above) |
 | `--format` | string |  | csv (default) or jsonl |
-| `--level` | string |  | what each row is: scan (default), session or subject |
+| `--level` | string |  | what each row is: series (default), study or patient |
 | `--limit` | int |  | write at most this many rows; the server stops there and the export is still whole (default: every row that matches) |
 | `--spreadsheet-safe` | bool |  | write a CSV cell that starts with = + - @, a tab or a carriage return with a leading apostrophe |
 | `--to` | string |  | write to this file, kept only when the export is whole (default: standard output) |
@@ -665,20 +665,20 @@ Usage: `nopacs hold`
 
 List a tenant's holds, newest first
 
-Usage: `nopacs hold list <tenant> [--state active|released]... [--subject LABEL] [flags]`
+Usage: `nopacs hold list <tenant> [--state active|released]... [--patient LABEL] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--all` | bool |  | fetch every item, page after page |
 | `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
+| `--patient` | string |  | only the holds on this patient's label |
 | `--state` | stringArray |  | only holds in this state: active or released; repeat for both |
-| `--subject` | string |  | only the holds on this subject's label |
 
 #### `nopacs hold place`
 
-Place a hold on a subject, a session, a scan or the whole tenant
+Place a hold on a patient, a study, a series or the whole tenant
 
-Usage: `nopacs hold place <tenant> (<subject>[/<session>[/<scan>]] | --whole-tenant) --reason TEXT [flags]`
+Usage: `nopacs hold place <tenant> (<patient>[/<study>[/<series>]] | --whole-tenant) --reason TEXT [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -717,16 +717,16 @@ Usage: `nopacs job cancel <tenant> <id>`
 
 #### `nopacs job create`
 
-Send a subject, a session or a scan, or many of them, to a sender
+Send a patient, a study or a series, or many of them, to a sender
 
-Usage: `nopacs job create <tenant> --sender NAME (<subject>[/<session>[/<scan>]] | --file LIST | --from-search CONDITION [--level LEVEL]) [--wait] [--idempotency-key KEY] [flags]`
+Usage: `nopacs job create <tenant> --sender NAME (<patient>[/<study>[/<series>]] | --file LIST | --from-search CONDITION [--level LEVEL]) [--wait] [--idempotency-key KEY] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
-| `--file` | string |  | send many targets: a file of them, one <subject>[/<session>[/<scan>]] per line; - reads standard input |
+| `--file` | string |  | send many targets: a file of them, one <patient>[/<study>[/<series>]] per line; - reads standard input |
 | `--from-search` | string |  | send many targets: the rows a search condition matches, as "search" takes it |
 | `--idempotency-key` | string |  | a key of your own (1 to 64 of A-Z, a-z, 0-9, . _ : -): run again with it within a day, the command answers what the first run made |
-| `--level` | string |  | with --from-search, the level whose rows are the targets: subject, session or scan (the default) |
+| `--level` | string |  | with --from-search, the level whose rows are the targets: patient, study or series (the default) |
 | `--sender` | string |  | the name of the tenant's sender to send to (required) |
 | `--wait` | bool |  | follow the job until it ends, as "job watch" does, with its exit codes |
 
@@ -789,7 +789,7 @@ Usage: `nopacs job import <tenant> <receiver> [<path>] [--map-file PATH | --map-
 | `--map-key-column` | stringArray |  | a column of the map's header that forms a row's key; repeat, in order (replaces the receiver's map configuration) |
 | `--map-key-part` | stringArray |  | a part of the receiver's layout that forms a file's key, in the order of --map-key-column; repeat |
 | `--map-value-column` | string |  | the map's column whose value fills --map-gives |
-| `--retention-start` | string |  | when retention counts from for the sessions the job archives: a date or a time with its offset (needs admin on the tenant) |
+| `--retention-start` | string |  | when retention counts from for the studies the job archives: a date or a time with its offset (needs admin on the tenant) |
 | `--wait` | bool |  | follow the job until it ends, as "job watch" does, with its exit codes |
 
 #### `nopacs job list`
@@ -986,9 +986,9 @@ Usage: `nopacs key show <id>`
 
 ### `nopacs link`
 
-Make download links that fetch a scan's files without a key, for a few minutes
+Make download links that fetch a series' files without a key, for a few minutes
 
-Usage: `nopacs link <tenant> <subject>/<session>/<scan> [--instance ID] [--lifetime 10m] [flags]`
+Usage: `nopacs link <tenant> <patient>/<study>/<series> [--instance ID] [--lifetime 10m] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -1104,6 +1104,18 @@ Usage: `nopacs node update <tenant> <name> [flags]`
 | `--tls-server-name` | string |  | the name the node's certificate must be issued for, when it is not the node's host |
 | `--url` | string |  | dicomweb: the base URL of the node's DICOMweb service, such as https://pacs2.lab.example/dicom-web |
 | `--username` | string |  | dicomweb: the user name of basic authentication; it is not a secret |
+
+### `nopacs patient`
+
+Show a patient of the archive
+
+Usage: `nopacs patient`
+
+#### `nopacs patient show`
+
+Show one patient with its studies, instances and size
+
+Usage: `nopacs patient show <tenant> <patient|id>`
 
 ### `nopacs profile`
 
@@ -1365,9 +1377,9 @@ Usage: `nopacs query <tenant> <node> ['<condition>'] [--level study|series|image
 
 ### `nopacs recall`
 
-Bring a subject's, session's or scan's objects back from an archive tier
+Bring a patient's, study's or series' objects back from an archive tier
 
-Usage: `nopacs recall <tenant> <subject>[/<session>[/<scan>]] [--storage NAME] [--days N] [--dry-run] [--yes] [flags]`
+Usage: `nopacs recall <tenant> <patient>[/<study>[/<series>]] [--storage NAME] [--days N] [--dry-run] [--yes] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -1408,20 +1420,20 @@ Usage: `nopacs receiver create <tenant> <name> --storage NAME [--port N] --aet T
 | `--idempotency-key` | string |  | a key of your own (1 to 64 of A-Z, a-z, 0-9, . _ : -): run again with it within a day, the command answers what the first run made |
 | `--layout` | string |  | import: how a file's path is read for labels: plain (not read) or pattern (--pattern and --unit-depth) |
 | `--map-file` | string |  | import: the map file, a CSV under the root, by its path under the root (shown to operators only) |
-| `--map-gives` | string |  | import: the part the map fills, such as subject, which the naming templates use as {subject} |
+| `--map-gives` | string |  | import: the part the map fills, such as patient, which the naming templates use as {patient} |
 | `--map-key-column` | stringArray |  | import: a column of the map's header that forms a row's key; repeat, in order, 1 to 8 |
 | `--map-key-part` | stringArray |  | import: a part of the layout that forms a file's key, in the order of --map-key-column; repeat |
 | `--map-value-column` | string |  | import: the map's column whose value fills --map-gives |
 | `--max-file-size` | string |  | the largest file it accepts, a size such as 4GiB, from 1KiB to 256GiB (default 4GiB) |
 | `--max-open-time` | string |  | the longest a reception stays receiving: a number and s, m or h, from 1m to 24h, not less than the quiet period (default 1h) |
 | `--max-request-size` | string |  | stow: the largest request it reads, a size such as 16GiB, from 1KiB to 1TiB (default 16GiB) |
-| `--namespace` | string |  | the namespace of a Patient ID that comes with no Issuer of Patient ID: receivers of two namespaces make two subjects of it; empty, the default, is the tenant's one default namespace; fixed once the receiver has received data |
+| `--namespace` | string |  | the namespace of a Patient ID that comes with no Issuer of Patient ID: receivers of two namespaces make two patients of it; empty, the default, is the tenant's one default namespace; fixed once the receiver has received data |
 | `--naming-attribute` | string |  | the attribute whose value the naming pattern reads, such as PatientComments or (0010,4000) |
-| `--naming-expression` | string |  | the RE2 pattern with named parts that the templates may use, such as (?P<project>[^^]+)\^(?P<subject>[^^]+) |
-| `--naming-scan` | string |  | the template of a new scan's label, such as scan-{#SeriesInstanceUID} |
-| `--naming-session` | string |  | the template of a new session's label, such as ses-{#StudyInstanceUID} |
-| `--naming-subject` | string |  | the template of a new subject's label, such as sub-{#SubjectIdentity} (the Patient ID with its issuer, the default) or sub-{#PatientID} |
-| `--pattern` | string |  | import: the RE2 pattern over a file's path under the root with named parts the naming templates use, such as ^(?P<project>[^/]+)/(?P<session>[^/]+)/.+$ |
+| `--naming-expression` | string |  | the RE2 pattern with named parts that the templates may use, such as (?P<project>[^^]+)\^(?P<patient>[^^]+) |
+| `--naming-patient` | string |  | the template of a new patient's label, such as pat-{#PatientIdentity} (the Patient ID with its issuer, the default) or pat-{#PatientID} |
+| `--naming-series` | string |  | the template of a new series' label, such as ser-{#SeriesInstanceUID} |
+| `--naming-study` | string |  | the template of a new study's label, such as stu-{#StudyInstanceUID} |
+| `--pattern` | string |  | import: the RE2 pattern over a file's path under the root with named parts the naming templates use, such as ^(?P<project>[^/]+)/(?P<study>[^/]+)/.+$ |
 | `--port` | int |  | the TCP port to listen on, one of the ports the installation allotted to the tenant; on add, left out, the server gives the lowest of them that is free |
 | `--profile` | string |  | de-identify what it receives by this version of one of the tenant's profiles, written NAME@VERSION, such as research@3 |
 | `--qr-allow-identified` | bool |  | answer and send what the tenant archived as received too; without it such data is left out of every answer |
@@ -1516,26 +1528,26 @@ Usage: `nopacs receiver update <tenant> <name> [flags of the fields to change] [
 | `--if-match` | string |  | the etag a read printed (show, or list --json): change only that version, refused (exit 5) when another change came since |
 | `--layout` | string |  | import: how a file's path is read for labels: plain (not read) or pattern (--pattern and --unit-depth) |
 | `--map-file` | string |  | import: the map file, a CSV under the root, by its path under the root (shown to operators only) |
-| `--map-gives` | string |  | import: the part the map fills, such as subject, which the naming templates use as {subject} |
+| `--map-gives` | string |  | import: the part the map fills, such as patient, which the naming templates use as {patient} |
 | `--map-key-column` | stringArray |  | import: a column of the map's header that forms a row's key; repeat, in order, 1 to 8 |
 | `--map-key-part` | stringArray |  | import: a part of the layout that forms a file's key, in the order of --map-key-column; repeat |
 | `--map-value-column` | string |  | import: the map's column whose value fills --map-gives |
 | `--max-file-size` | string |  | the largest file it accepts, a size such as 4GiB, from 1KiB to 256GiB (default 4GiB) |
 | `--max-open-time` | string |  | the longest a reception stays receiving: a number and s, m or h, from 1m to 24h, not less than the quiet period (default 1h) |
 | `--max-request-size` | string |  | stow: the largest request it reads, a size such as 16GiB, from 1KiB to 1TiB (default 16GiB) |
-| `--namespace` | string |  | the namespace of a Patient ID that comes with no Issuer of Patient ID: receivers of two namespaces make two subjects of it; empty, the default, is the tenant's one default namespace; fixed once the receiver has received data |
+| `--namespace` | string |  | the namespace of a Patient ID that comes with no Issuer of Patient ID: receivers of two namespaces make two patients of it; empty, the default, is the tenant's one default namespace; fixed once the receiver has received data |
 | `--naming-attribute` | string |  | the attribute whose value the naming pattern reads, such as PatientComments or (0010,4000) |
-| `--naming-expression` | string |  | the RE2 pattern with named parts that the templates may use, such as (?P<project>[^^]+)\^(?P<subject>[^^]+) |
-| `--naming-scan` | string |  | the template of a new scan's label, such as scan-{#SeriesInstanceUID} |
-| `--naming-session` | string |  | the template of a new session's label, such as ses-{#StudyInstanceUID} |
-| `--naming-subject` | string |  | the template of a new subject's label, such as sub-{#SubjectIdentity} (the Patient ID with its issuer, the default) or sub-{#PatientID} |
+| `--naming-expression` | string |  | the RE2 pattern with named parts that the templates may use, such as (?P<project>[^^]+)\^(?P<patient>[^^]+) |
+| `--naming-patient` | string |  | the template of a new patient's label, such as pat-{#PatientIdentity} (the Patient ID with its issuer, the default) or pat-{#PatientID} |
+| `--naming-series` | string |  | the template of a new series' label, such as ser-{#SeriesInstanceUID} |
+| `--naming-study` | string |  | the template of a new study's label, such as stu-{#StudyInstanceUID} |
 | `--no-callers` | bool |  | admit nobody: the receiver stays closed until callers are listed again |
 | `--no-commit` | bool |  | remove the storage commitment block: the receiver answers no commitment request |
 | `--no-keys` | bool |  | stow: take requests from no key; the receiver stays closed until keys are listed again |
 | `--no-qr` | bool |  | remove the Query/Retrieve block: the receiver answers no query or retrieve |
 | `--no-tls` | bool |  | turn TLS off |
 | `--no-wl` | bool |  | remove the worklist block: the receiver answers neither the worklist nor MPPS |
-| `--pattern` | string |  | import: the RE2 pattern over a file's path under the root with named parts the naming templates use, such as ^(?P<project>[^/]+)/(?P<session>[^/]+)/.+$ |
+| `--pattern` | string |  | import: the RE2 pattern over a file's path under the root with named parts the naming templates use, such as ^(?P<project>[^/]+)/(?P<study>[^/]+)/.+$ |
 | `--port` | int |  | the TCP port to listen on, one of the ports the installation allotted to the tenant; on add, left out, the server gives the lowest of them that is free |
 | `--profile` | string |  | de-identify what it receives by this version of one of the tenant's profiles, written NAME@VERSION, such as research@3 |
 | `--qr-allow-identified` | bool |  | answer and send what the tenant archived as received too; without it such data is left out of every answer |
@@ -1609,7 +1621,7 @@ Usage: `nopacs reception retry <tenant> <id> [--receiver NAME] [--wait] [flags]`
 
 #### `nopacs reception show`
 
-Show one reception, the scans it archived and the other arrivals of its study
+Show one reception, the series it archived and the other arrivals of its study
 
 Usage: `nopacs reception show <tenant> <id>`
 
@@ -1711,23 +1723,23 @@ Usage: `nopacs retention clock <tenant> [--confirm TIME --reason TEXT] [flags]`
 
 #### `nopacs retention dispose`
 
-Delete the sessions due under a rule, exactly as a preview listed them
+Delete the studies due under a rule, exactly as a preview listed them
 
-Usage: `nopacs retention dispose <tenant> --rule NAME --reason TEXT (--preview | --confirm TOKEN) [--session SUBJECT/SESSION ...] [--max-sessions N] [--wait] [flags]`
+Usage: `nopacs retention dispose <tenant> --rule NAME --reason TEXT (--preview | --confirm TOKEN) [--study PATIENT/STUDY ...] [--max-studies N] [--wait] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--confirm` | string |  | the confirm token the preview showed, to queue the deletion |
-| `--max-sessions` | int |  | the most sessions to list and delete; the server's bound when 0 |
+| `--max-studies` | int |  | the most studies to list and delete; the server's bound when 0 |
 | `--preview` | bool |  | list what would be deleted and show the confirm token; delete nothing |
 | `--reason` | string |  | why, in your own words, kept with every delete (required) |
-| `--rule` | string |  | the name of the rule whose due sessions to delete (required) |
-| `--session` | stringArray |  | dispose of exactly this due session of the rule, SUBJECT/SESSION or its id; give once per session |
+| `--rule` | string |  | the name of the rule whose due studies to delete (required) |
+| `--study` | stringArray |  | dispose of exactly this due study of the rule, PATIENT/STUDY or its id; give once per study |
 | `--wait` | bool |  | with --confirm: follow the job until it ends, as "job watch" does, with its exit codes |
 
 #### `nopacs retention due`
 
-List the sessions that are due now, or coming due by a date, oldest due first
+List the studies that are due now, or coming due by a date, oldest due first
 
 Usage: `nopacs retention due <tenant> [--rule NAME] [--held] [--before WHEN] [flags]`
 
@@ -1735,9 +1747,9 @@ Usage: `nopacs retention due <tenant> [--rule NAME] [--held] [--before WHEN] [fl
 |---|---|---|---|
 | `--all` | bool |  | fetch every item, page after page |
 | `--before` | string |  | list what comes due by then instead: a span from now (90d, 1y), a date or a time with its offset |
-| `--held` | bool |  | list the held sessions too, marked |
+| `--held` | bool |  | list the held studies too, marked |
 | `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
-| `--rule` | string |  | only the sessions whose rule has this name |
+| `--rule` | string |  | only the studies whose rule has this name |
 
 #### `nopacs retention rule`
 
@@ -1753,14 +1765,14 @@ Usage: `nopacs retention rule create <tenant> <name> [--receiver R [--route RT] 
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
-| `--action` | string |  | what is done with due sessions: review (list them for a person, the default) or delete (the daily pass deletes them) |
-| `--dispose-after` | string |  | how long after its start a matched session is due, such as 10y; not shorter than --keep-at-least; "none" to only keep |
+| `--action` | string |  | what is done with due studies: review (list them for a person, the default) or delete (the daily pass deletes them) |
+| `--dispose-after` | string |  | how long after its start a matched study is due, such as 10y; not shorter than --keep-at-least; "none" to only keep |
 | `--idempotency-key` | string |  | a key of your own (1 to 64 of A-Z, a-z, 0-9, . _ : -): run again with it within a day, the command answers what the first run made |
-| `--keep-at-least` | string |  | how long a matched session is kept at least, such as 7y or 90d; "none" for no minimum |
-| `--receiver` | string |  | match the sessions archived through this receiver; empty for every session |
-| `--route` | string |  | with --receiver: match only the scans archived by this route of it |
-| `--storage` | string |  | match the sessions archived first to this primary storage (not with --receiver) |
-| `--test-only` | bool |  | check the change and show what it would make due now and over the next 12 months, by month, and the first sessions whose due time it moves; save nothing |
+| `--keep-at-least` | string |  | how long a matched study is kept at least, such as 7y or 90d; "none" for no minimum |
+| `--receiver` | string |  | match the studies archived through this receiver; empty for every study |
+| `--route` | string |  | with --receiver: match only the series archived by this route of it |
+| `--storage` | string |  | match the studies archived first to this primary storage (not with --receiver) |
+| `--test-only` | bool |  | check the change and show what it would make due now and over the next 12 months, by month, and the first studies whose due time it moves; save nothing |
 
 ##### `nopacs retention rule delete`
 
@@ -1770,7 +1782,7 @@ Usage: `nopacs retention rule delete <tenant> <name> [--yes] [--test-only] [flag
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
-| `--test-only` | bool |  | check the change and show what it would make due now and over the next 12 months, by month, and the first sessions whose due time it moves; save nothing |
+| `--test-only` | bool |  | check the change and show what it would make due now and over the next 12 months, by month, and the first studies whose due time it moves; save nothing |
 | `--yes` | bool |  | do not ask for the rule's name to be typed again |
 
 ##### `nopacs retention rule list`
@@ -1798,14 +1810,14 @@ Usage: `nopacs retention rule update <tenant> <name> [--receiver R [--route RT] 
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
-| `--action` | string |  | what is done with due sessions: review (list them for a person, the default) or delete (the daily pass deletes them) |
-| `--dispose-after` | string |  | how long after its start a matched session is due, such as 10y; not shorter than --keep-at-least; "none" to only keep |
+| `--action` | string |  | what is done with due studies: review (list them for a person, the default) or delete (the daily pass deletes them) |
+| `--dispose-after` | string |  | how long after its start a matched study is due, such as 10y; not shorter than --keep-at-least; "none" to only keep |
 | `--if-match` | string |  | the etag a read printed (show, or list --json): change only that version, refused (exit 5) when another change came since |
-| `--keep-at-least` | string |  | how long a matched session is kept at least, such as 7y or 90d; "none" for no minimum |
-| `--receiver` | string |  | match the sessions archived through this receiver; empty for every session |
-| `--route` | string |  | with --receiver: match only the scans archived by this route of it |
-| `--storage` | string |  | match the sessions archived first to this primary storage (not with --receiver) |
-| `--test-only` | bool |  | check the change and show what it would make due now and over the next 12 months, by month, and the first sessions whose due time it moves; save nothing |
+| `--keep-at-least` | string |  | how long a matched study is kept at least, such as 7y or 90d; "none" for no minimum |
+| `--receiver` | string |  | match the studies archived through this receiver; empty for every study |
+| `--route` | string |  | with --receiver: match only the series archived by this route of it |
+| `--storage` | string |  | match the studies archived first to this primary storage (not with --receiver) |
+| `--test-only` | bool |  | check the change and show what it would make due now and over the next 12 months, by month, and the first studies whose due time it moves; save nothing |
 
 ### `nopacs retrieve`
 
@@ -1853,26 +1865,26 @@ Usage: `nopacs route create <tenant> <receiver> FILE|- [--activate] [--comment T
 
 #### `nopacs route dry-run`
 
-Try a rule set version on a receiver's latest sessions
+Try a rule set version on a receiver's latest studies
 
-Usage: `nopacs route dry-run <tenant> <receiver> [--version N] [--sessions N] [flags]`
+Usage: `nopacs route dry-run <tenant> <receiver> [--version N] [--studies N] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
-| `--sessions` | int | `100` | how many of the latest sessions to try it on, 1 to 1000 |
+| `--studies` | int | `100` | how many of the latest studies to try it on, 1 to 1000 |
 
 #### `nopacs route explain`
 
 Show what a rule set decides for one file, rule by rule
 
-Usage: `nopacs route explain <tenant> <receiver> (--file FILE.dcm [--calling-aet AE] [--called-aet AE] | --instance SUBJECT/SESSION/SCAN[/UID]) [--version N] [--show-values] [flags]`
+Usage: `nopacs route explain <tenant> <receiver> (--file FILE.dcm [--calling-aet AE] [--called-aet AE] | --instance PATIENT/STUDY/SERIES[/UID]) [--version N] [--show-values] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--called-aet` | string |  | the called AE title --file is explained as received with |
 | `--calling-aet` | string |  | the calling AE title --file is explained as received from |
 | `--file` | string |  | a DICOM file to explain, as the receiver would receive it |
-| `--instance` | string |  | an archived instance: SUBJECT/SESSION/SCAN, or with /UID |
+| `--instance` | string |  | an archived instance: PATIENT/STUDY/SERIES, or with /UID |
 | `--show-values` | bool |  | show the values each deciding comparison saw (audited; refused to a masked key) |
 
 #### `nopacs route export`
@@ -1908,35 +1920,18 @@ Usage: `nopacs route list <tenant> <receiver> [--limit N | --all] [flags]`
 | `--all` | bool |  | fetch every item, page after page |
 | `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
 
-### `nopacs scan`
-
-Show a scan of the archive, and its DICOM headers
-
-Usage: `nopacs scan`
-
-#### `nopacs scan show`
-
-Show a scan's catalog row, and its instances' DICOM headers on request
-
-Usage: `nopacs scan show <tenant> <subject>/<session>/<scan> [--metadata] [--instance ID] [flags]`
-
-| Flag | Type | Default | What it does |
-|---|---|---|---|
-| `--instance` | string |  | show the DICOM header of this one instance of the scan, by its id |
-| `--metadata` | bool |  | also show the DICOM header of every instance of the scan, as JSON |
-
 ### `nopacs search`
 
-Find scans, sessions or subjects by the values their files hold
+Find series, studies or patients by the values their files hold
 
-Usage: `nopacs search <tenant> [<condition>] [--level scan|session|subject] [--count] [--facet FIELD] [--limit N | --all] [flags]`
+Usage: `nopacs search <tenant> [<condition>] [--level series|study|patient] [--count] [--facet FIELD] [--limit N | --all] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--all` | bool |  | fetch every item, page after page |
 | `--count` | bool |  | also count the rows that match, up to the tenant's search.facet-rows |
 | `--facet` | string |  | list the values of this field with how many rows have each |
-| `--level` | string |  | what to list: scan (default), session or subject |
+| `--level` | string |  | what to list: series (default), study or patient |
 | `--limit` | int | `100` | the most items to fetch; when more exist the command says so |
 
 #### `nopacs search attributes`
@@ -1947,7 +1942,7 @@ Usage: `nopacs search attributes <tenant>`
 
 #### `nopacs search backfill`
 
-Fill a search attribute added after scans were archived
+Fill a search attribute added after series were archived
 
 Usage: `nopacs search backfill <tenant> <attribute> [--wait] [flags]`
 
@@ -2066,23 +2061,22 @@ Usage: `nopacs sender update <tenant> <name> [flags of the fields to change] [fl
 | `--url` | string |  | stow: the base URL of the peer's DICOMweb service, such as https://pacs2.lab.example/dicom-web; requests go to <url>/studies |
 | `--username` | string |  | stow: the user name of basic authentication; it is not a secret |
 
-### `nopacs session`
+### `nopacs series`
 
-Show a session, and how its study arrived
+Show a series of the archive, and its DICOM headers
 
-Usage: `nopacs session`
+Usage: `nopacs series`
 
-#### `nopacs session ingest`
+#### `nopacs series show`
 
-List every arrival of a session, with its step and what it brought
+Show a series' catalog row, and its instances' DICOM headers on request
 
-Usage: `nopacs session ingest <tenant> <subject>/<session>`
+Usage: `nopacs series show <tenant> <patient>/<study>/<series> [--metadata] [--instance ID] [flags]`
 
-#### `nopacs session show`
-
-Show one session with its study, scans, instances and size
-
-Usage: `nopacs session show <tenant> <subject>/<session>|<id>`
+| Flag | Type | Default | What it does |
+|---|---|---|---|
+| `--instance` | string |  | show the DICOM header of this one instance of the series, by its id |
+| `--metadata` | bool |  | also show the DICOM header of every instance of the series, as JSON |
 
 ### `nopacs setting`
 
@@ -2236,17 +2230,23 @@ Usage: `nopacs storage update <tenant> <name> [--capacity SIZE] [directory or S3
 | `--test-only` | bool |  | check everything the change checks and run the write, read, compare and remove test on the storage as it would be, and save nothing; exits 1 when a step fails |
 | `--tier` | string |  | online (every object reads at once, the default) or archive (some objects must be recalled first; a replica on S3 only) |
 
-### `nopacs subject`
+### `nopacs study`
 
-Show a subject of the archive
+Show a study, and how it arrived
 
-Usage: `nopacs subject`
+Usage: `nopacs study`
 
-#### `nopacs subject show`
+#### `nopacs study ingest`
 
-Show one subject with its sessions, instances and size
+List every arrival of a study, with its step and what it brought
 
-Usage: `nopacs subject show <tenant> <subject|id>`
+Usage: `nopacs study ingest <tenant> <patient>/<study>`
+
+#### `nopacs study show`
+
+Show one study with its UID, series, instances and size
+
+Usage: `nopacs study show <tenant> <patient>/<study>|<id>`
 
 ### `nopacs switch`
 
@@ -2334,15 +2334,15 @@ Usage: `nopacs tenant status <tenant>`
 
 ### `nopacs transfer`
 
-Copy or move a subject or a session into another tenant
+Copy or move a patient or a study into another tenant
 
 Usage: `nopacs transfer`
 
 #### `nopacs transfer create`
 
-Copy or move a subject or a session into another tenant, as a job
+Copy or move a patient or a study into another tenant, as a job
 
-Usage: `nopacs transfer create <tenant> <subject>[/<session>] --to TENANT --reason TEXT [--move] [--via RECEIVER] [--preview] [--yes] [--wait] [flags]`
+Usage: `nopacs transfer create <tenant> <patient>[/<study>] --to TENANT --reason TEXT [--move] [--via RECEIVER] [--preview] [--yes] [--wait] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -2405,12 +2405,12 @@ Usage: `nopacs webhook create <tenant> <name> <url> [--type TYPE]... [--format f
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
-| `--allow-identified` | bool |  | let a FHIR body carry the values of sessions archived as received (their UIDs, date and descriptions, the sender's own); needs admin on the installation, never a masked key (--allow-identified=false clears it) |
+| `--allow-identified` | bool |  | let a FHIR body carry the values of studies archived as received (their UIDs, date and descriptions, the sender's own); needs admin on the installation, never a masked key (--allow-identified=false clears it) |
 | `--credential-env` | string |  | fhir-server: name of the environment variable that holds the server's bearer token |
 | `--credential-file` | string |  | fhir-server: path of a file, readable only by you, that holds the bearer token |
 | `--credential-stdin` | bool |  | fhir-server: read the bearer token from standard input, up to its end |
 | `--fhir-server` | bool |  | the URL is a FHIR server's base: each study is put there by a conditional update on its Study Instance UID, rather than posted as a notification (needs --format fhir-imagingstudy) |
-| `--format` | string |  | what each delivery's body holds: event-json (the default: the event in the Standard Webhooks envelope) or fhir-imagingstudy (an HL7 FHIR 4.0.1 ImagingStudy of the session a completion event names) |
+| `--format` | string |  | what each delivery's body holds: event-json (the default: the event in the Standard Webhooks envelope) or fhir-imagingstudy (an HL7 FHIR 4.0.1 ImagingStudy of the study a completion event names) |
 | `--idempotency-key` | string |  | a key of your own (1 to 64 of A-Z, a-z, 0-9, . _ : -): run again with it within a day, the command answers what the first run made |
 | `--test-only` | bool |  | check everything the change checks and make one test delivery to the URL, signed with a secret made for it alone (no secret is shown), and save nothing; exits 1 when a step fails |
 | `--type` | stringArray |  | deliver only events of this type; repeat for more types (default: every type) |
@@ -2506,12 +2506,12 @@ Usage: `nopacs webhook update <tenant> <name> [--url URL] [--type TYPE]... [--al
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--all-types` | bool |  | deliver every type |
-| `--allow-identified` | bool |  | let a FHIR body carry the values of sessions archived as received (their UIDs, date and descriptions, the sender's own); needs admin on the installation, never a masked key (--allow-identified=false clears it) |
+| `--allow-identified` | bool |  | let a FHIR body carry the values of studies archived as received (their UIDs, date and descriptions, the sender's own); needs admin on the installation, never a masked key (--allow-identified=false clears it) |
 | `--credential-env` | string |  | fhir-server: name of the environment variable that holds the server's bearer token |
 | `--credential-file` | string |  | fhir-server: path of a file, readable only by you, that holds the bearer token |
 | `--credential-stdin` | bool |  | fhir-server: read the bearer token from standard input, up to its end |
 | `--fhir-server` | bool |  | the URL is a FHIR server's base: each study is put there by a conditional update on its Study Instance UID, rather than posted as a notification (needs --format fhir-imagingstudy) |
-| `--format` | string |  | what each delivery's body holds: event-json (the default: the event in the Standard Webhooks envelope) or fhir-imagingstudy (an HL7 FHIR 4.0.1 ImagingStudy of the session a completion event names) |
+| `--format` | string |  | what each delivery's body holds: event-json (the default: the event in the Standard Webhooks envelope) or fhir-imagingstudy (an HL7 FHIR 4.0.1 ImagingStudy of the study a completion event names) |
 | `--if-match` | string |  | the etag a read printed (show, or list --json): change only that version, refused (exit 5) when another change came since |
 | `--no-credential` | bool |  | remove the bearer token held |
 | `--test-only` | bool |  | check everything the change checks and make one test delivery to the webhook as the change would leave it, and save nothing; exits 1 when a step fails |

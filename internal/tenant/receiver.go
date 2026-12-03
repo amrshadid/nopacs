@@ -79,11 +79,11 @@ type Receiver struct {
 	Storage string
 	// Naming is its naming rule, nil for the default (naming.DefaultSpec).
 	Naming *naming.Spec
-	// Namespace is the namespace of the subject identity of a file it
+	// Namespace is the namespace of the patient identity of a file it
 	// receives that names no issuer of its Patient ID
-	// (naming.SubjectIdentity): empty for the tenant's default, or a name
+	// (naming.PatientIdentity): empty for the tenant's default, or a name
 	// under the rule of a tenant's name. Two receivers of two namespaces
-	// make two subjects of one Patient ID that comes with no issuer.
+	// make two patients of one Patient ID that comes with no issuer.
 	Namespace string
 	// QuietPeriod is how long without a file before a reception is
 	// complete: whole seconds, 5 seconds to 1 hour.
@@ -321,13 +321,13 @@ func NamespaceChanges(stored, next Receiver) bool { return stored.Namespace != n
 
 // NamespaceFixed is the refusal of a namespace change on a receiver that
 // has received data. The namespace is who a Patient ID that comes with no
-// issuer belongs to: changed under a receiver that has named subjects by
-// it, the same patient's next study would be a new subject, and a delete
-// of the old subject would no longer hold a re-sent file. A receiver for
+// issuer belongs to: changed under a receiver that has named patients by
+// it, the same patient's next study would be a new patient, and a delete
+// of the old patient would no longer hold a re-sent file. A receiver for
 // another population is a new receiver.
 func NamespaceFixed(receiver string) error {
 	return Precondition("receiver.namespace: the receiver " + receiver + " has received data, so its namespace is fixed: " +
-		"a Patient ID that comes with no issuer is named by it, and changed, the same patient's next study would become a new subject; " +
+		"a Patient ID that comes with no issuer is named by it, and changed, the same patient's next study would become a new patient; " +
 		"add a new receiver with the other namespace for the other population")
 }
 

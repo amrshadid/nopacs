@@ -53,8 +53,8 @@ func (a *app) receptionDetails(r *v1.Reception) []output.Pair {
 		output.Pair{Label: "Duplicate", Value: filesText(cn.GetFilesDuplicate(), cn.GetBytesDuplicate())},
 		output.Pair{Label: "Quarantined", Value: filesText(cn.GetFilesQuarantined(), cn.GetBytesQuarantined())},
 		output.Pair{Label: "Released in", Value: strconv.FormatInt(cn.GetFilesReleased(), 10) + " files"},
-		output.Pair{Label: "Subject", Value: output.Dash(r.GetSubjectLabel())},
-		output.Pair{Label: "Session", Value: output.Dash(r.GetSessionLabel())},
+		output.Pair{Label: "Patient", Value: output.Dash(r.GetPatientLabel())},
+		output.Pair{Label: "Study", Value: output.Dash(r.GetStudyLabel())},
 		output.Pair{Label: "Storage", Value: output.Dash(r.GetStorage())},
 		output.Pair{Label: "Associations", Value: strconv.FormatInt(r.GetAssociations(), 10)})
 	titles := strings.Join(r.GetCallingAeTitles(), ", ")
@@ -83,7 +83,7 @@ func (a *app) receptionDetails(r *v1.Reception) []output.Pair {
 
 // newReceptionList builds "reception list".
 func (a *app) newReceptionList() *cobra.Command {
-	var receiver, study, since, until string
+	var receiver, studyUID, since, until string
 	var steps []string
 	var inProgress bool
 	var l listFlags
@@ -111,7 +111,7 @@ its value.`,
 			if err := l.check(); err != nil {
 				return err
 			}
-			req := &v1.ListReceptionsRequest{Tenant: args[0], Receiver: receiver, StudyInstanceUid: study, InProgress: inProgress}
+			req := &v1.ListReceptionsRequest{Tenant: args[0], Receiver: receiver, StudyInstanceUid: studyUID, InProgress: inProgress}
 			for _, s := range steps {
 				st, err := parseEnum[v1.ReceptionStep]("step", s, v1.ReceptionStep_name, receptionStepPrefix)
 				if err != nil {
@@ -151,17 +151,17 @@ its value.`,
 					rows = append(rows, []string{
 						r.GetId(), r.GetReceiver(), output.ReceptionStep(r.GetStep()),
 						strconv.FormatInt(cn.GetFilesReceived(), 10), strconv.FormatInt(cn.GetFilesArchived(), 10), strconv.FormatInt(cn.GetFilesQuarantined(), 10),
-						a.when(r.GetStartTime()), output.Dash(r.GetSessionLabel()),
+						a.when(r.GetStartTime()), output.Dash(r.GetStudyLabel()),
 					})
 				}
 				return a.write(func(w io.Writer) error {
-					return output.Table(w, a.style(), []string{"ID", "RECEIVER", "STEP", "RECEIVED", "ARCHIVED", "QUARANTINED", "STARTED", "SESSION"}, rows)
+					return output.Table(w, a.style(), []string{"ID", "RECEIVER", "STEP", "RECEIVED", "ARCHIVED", "QUARANTINED", "STARTED", "STUDY"}, rows)
 				})
 			})
 		}),
 	}
 	cmd.Flags().StringVar(&receiver, "receiver", "", "only the receptions that arrived at the receiver of this name")
-	cmd.Flags().StringVar(&study, "study-uid", "", "only the receptions of this Study Instance UID, as received (needs the operator role)")
+	cmd.Flags().StringVar(&studyUID, "study-uid", "", "only the receptions of this Study Instance UID, as received (needs the operator role)")
 	cmd.Flags().StringArrayVar(&steps, "step", nil, "only the receptions in this step; repeat to include more steps")
 	cmd.Flags().BoolVar(&inProgress, "in-progress", false, "only the receptions that have not ended")
 	cmd.Flags().StringVar(&since, "since", "", "only receptions whose first file arrived at or after this time: a date, a time with its offset, or an age such as 24h")
@@ -175,10 +175,10 @@ its value.`,
 func (a *app) newReceptionShow() *cobra.Command {
 	return &cobra.Command{
 		Use:   "show <tenant> <id>",
-		Short: "Show one reception, the scans it archived and the other arrivals of its study",
+		Short: "Show one reception, the series it archived and the other arrivals of its study",
 		Long: `Show one reception: its step and why it failed when it did, what was received,
-archived, ignored as a duplicate and quarantined, the subject and session it
-belongs to, the callers that brought it, the scans it archived into, and every
+archived, ignored as a duplicate and quarantined, the patient and study it
+belongs to, the callers that brought it, the series it archived into, and every
 other reception of the same study in the tenant, in the order of their arrival.`,
 		Example: `  nopacs reception show lab1 rcp_8Qm2`,
 		Args:    exactArgs(2),
@@ -198,19 +198,19 @@ other reception of the same study in the tenant, in the order of their arrival.`
 				if err := output.Details(w, a.style(), a.receptionDetails(res.GetReception())); err != nil {
 					return err
 				}
-				if len(res.GetScans()) > 0 {
-					rows := make([][]string, 0, len(res.GetScans()))
-					for _, s := range res.GetScans() {
+				if len(res.GetSeries()) > 0 {
+					rows := make([][]string, 0, len(res.GetSeries()))
+					for _, s := range res.GetSeries() {
 						rows = append(rows, []string{s.GetLabel(), s.GetSeriesInstanceUid(), strconv.FormatInt(s.GetFiles(), 10), strconv.FormatInt(s.GetBytes(), 10)})
 					}
-					if _, err := fmt.Fprintln(w, "\nScans:"); err != nil {
+					if _, err := fmt.Fprintln(w, "\nSeries:"); err != nil {
 						return err
 					}
 					if err := output.Table(w, a.style(), []string{"LABEL", "SERIES", "FILES", "BYTES"}, rows); err != nil {
 						return err
 					}
-					if res.GetScansTruncated() {
-						if _, err := fmt.Fprintln(w, "(only the first scans are listed)"); err != nil {
+					if res.GetSeriesTruncated() {
+						if _, err := fmt.Fprintln(w, "(only the first series are listed)"); err != nil {
 							return err
 						}
 					}

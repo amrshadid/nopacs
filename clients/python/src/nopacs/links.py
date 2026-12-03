@@ -49,14 +49,14 @@ def make_links(
     client,
     target: HttpTarget,
     tenant: str,
-    subject_label: str,
-    session_label: str,
-    scan_label: str,
+    patient_label: str,
+    study_label: str,
+    series_label: str,
     instance_id: str = "",
     lifetime: Optional[timedelta] = None,
     base: Optional[str] = None,
 ) -> list:
-    """Make the download links of one instance, or of every instance of a scan, page after page.
+    """Make the download links of one instance, or of every instance of a series, page after page.
 
     See ``Client.make_links``. ``base``, when given, is the address the
     links are joined to, its path kept (a proxy that serves the API under a
@@ -64,9 +64,9 @@ def make_links(
     """
     request = data_pb2.MakeLinksRequest(
         tenant=tenant,
-        subject_label=subject_label,
-        session_label=session_label,
-        scan_label=scan_label,
+        patient_label=patient_label,
+        study_label=study_label,
+        series_label=series_label,
         instance_id=instance_id,
         page_size=1000,
     )

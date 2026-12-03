@@ -1,9 +1,9 @@
-// Package sidecar is the format of a scan's metadata sidecar: one file on the
-// storage beside the scan's manifest (layout.MetadataKey) that holds, for
-// each instance of the scan, its header as the DICOM JSON Model (PS3.18
+// Package sidecar is the format of a series' metadata sidecar: one file on the
+// storage beside the series' manifest (layout.MetadataKey) that holds, for
+// each instance of the series, its header as the DICOM JSON Model (PS3.18
 // Annex F) without its bulk data, and where its pixel data starts in the
 // instance's file and how long it is. With it a client can search and show a
-// scan, and fetch the pixels of one frame by range, without opening a DICOM
+// series, and fetch the pixels of one frame by range, without opening a DICOM
 // file.
 //
 // # The format
@@ -11,7 +11,7 @@
 // A sidecar is JSON, written in one form only:
 //
 //	{"version":2,"instances":[
-//	{"sop_instance_uid":"1.2.3","key":"data/S/E/C/1.2.3.dcm","size":1234,"sha256":"<64 hex>","transfer_syntax":"1.2.840.10008.1.2.4.50","profile":"research@3","pixel_data":{"offset":1100,"length":134},"frames":[[[1120,60]],[[1188,30],[1226,8]]],"frame_sha256":["<64 hex>","<64 hex>"],"dataset":{...}},
+//	{"sop_instance_uid":"1.2.3","key":"data/<patient>/<study>/<series>/1.2.3.dcm","size":1234,"sha256":"<64 hex>","transfer_syntax":"1.2.840.10008.1.2.4.50","profile":"research@3","pixel_data":{"offset":1100,"length":134},"frames":[[[1120,60]],[[1188,30],[1226,8]]],"frame_sha256":["<64 hex>","<64 hex>"],"dataset":{...}},
 //	...
 //	]}
 //
@@ -30,7 +30,7 @@
 // the element. dataset is the data set's DICOM JSON, its members in the
 // order of their tags; when that text is longer than MaxDataset it is null
 // and "dataset_omitted":true follows it, so one instance with a huge header
-// cannot make the sidecar unbounded or keep its scan from being archived.
+// cannot make the sidecar unbounded or keep its series from being archived.
 //
 // # Frame tables
 //
@@ -44,7 +44,7 @@
 // read by range without the file's header. Its offsets count from the
 // first byte of the instance's file, never from the object that holds it:
 // while each instance is one object the two are the same, and a reader
-// adds the instance's offset in its object (tenant.ScanInstance.Offset),
+// adds the instance's offset in its object (tenant.SeriesInstance.Offset),
 // so a layout that packs instances into one object keeps every table
 // right. It is [] for an instance whose
 // frames are not byte ranges of the file (a 1-bit image whose frames start
@@ -67,7 +67,7 @@
 // reader reads both. A merge of new instances into a sidecar of version 1
 // stays version 1, since the lines it keeps have no tables; Complete is the
 // rewrite that gives those lines theirs and makes it version 2, which is
-// how a reader learns, from the first line alone, that a scan's tables are
+// how a reader learns, from the first line alone, that a series' tables are
 // all there. The index that follows the footer is written again by every
 // merge, so it names where each indexed line is after a rewrite that made
 // lines longer.
@@ -75,21 +75,21 @@
 // # Version 3
 //
 // Version 3 holds what a catalog made again from the storage alone needs and
-// only the tenant's database held before. Its first line states the scan:
+// only the tenant's database held before. Its first line states the series:
 //
-//	{"version":3,"scan":{"study_uid":"1.2.3","series_uid":"1.2.3.4","ids":{"subject":"sub_...","session":"ses_...","scan":"scn_..."},"session_receiver":"scanner-a","receiver":"scanner-b","route":{"name":"trial","profile":"research@3"},"values":{"study_date":"20240131","modality":"MR","series_description":"T1 axial","series_number":3},"created":"2026-11-20T08:30:00.123456Z","updated":"2026-11-20T11:30:00.123456Z"},"instances":[
+//	{"version":3,"series":{"study_uid":"1.2.3","series_uid":"1.2.3.4","ids":{"patient":"pat_...","study":"stu_...","series":"ser_..."},"study_receiver":"scanner-a","receiver":"scanner-b","route":{"name":"trial","profile":"research@3"},"values":{"study_date":"20240131","modality":"MR","series_description":"T1 axial","series_number":3},"created":"2026-11-20T08:30:00.123456Z","updated":"2026-11-20T11:30:00.123456Z"},"instances":[
 //
 // the study and series UIDs as the catalog holds them (a line's data set may
 // be omitted, so they cannot be read from one), the stable ids the catalog
-// gives the subject, the session and the scan (each a kind prefix and 16
+// gives the patient, the study and the series (each a kind prefix and 16
 // random characters, never a value of the data; left out of a header
 // written before they were kept), the receiver whose reception
-// first archived into the session and the one that first archived into the
-// scan (each "" when the catalog holds none), the session's routing when it
+// first archived into the study and the one that first archived into the
+// series (each "" when the catalog holds none), the study's routing when it
 // chose anything, the values the catalog keeps from the files' headers (the
-// session's study date, the scan's modality, series description and series
+// study's study date, the series' modality, series description and series
 // number, each left out when the catalog holds none), and the times of the
-// first and the latest commit into the scan, in UTC to the microsecond. Every
+// first and the latest commit into the series, in UTC to the microsecond. Every
 // value of the header is the catalog's after the commit that wrote it. Each
 // line then also has, after the fields of version 2 and in this order (each
 // but the first two left out when it has no value): "revision" (2 or more,
@@ -122,7 +122,7 @@
 // is of version 3.
 //
 // Because the form is fixed and sorted, a sidecar is written and merged as a
-// stream, one line at a time: memory follows the longest line, not the scan.
+// stream, one line at a time: memory follows the longest line, not the series.
 //
 // # What this package must never do
 //

@@ -13,10 +13,10 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// instancesHeld returns how many instances the catalog's scans hold.
+// instancesHeld returns how many instances the catalog's series hold.
 func (r *rig) instancesHeld() int64 {
 	r.t.Helper()
-	page, err := r.p.ListScans(r.ctx, tenant.ScanFilter{Order: tenant.OrderLabel}, master.Page{Limit: 1000})
+	page, err := r.p.ListSeries(r.ctx, tenant.SeriesFilter{Order: tenant.OrderLabel}, master.Page{Limit: 1000})
 	if err != nil {
 		r.t.Fatal(err)
 	}
@@ -27,53 +27,53 @@ func (r *rig) instancesHeld() int64 {
 	return n
 }
 
-// levelTarget returns a delete's target at level: a scan of a session of
-// two or more scans, or an instance of a scan of two or more.
+// levelTarget returns a delete's target at level: a series of a study of
+// two or more series, or an instance of a series of two or more.
 func (r *rig) levelTarget(level string) tenant.CorrectionTarget {
 	r.t.Helper()
-	page, err := r.p.ListScans(r.ctx, tenant.ScanFilter{Order: tenant.OrderLabel}, master.Page{Limit: 1000})
+	page, err := r.p.ListSeries(r.ctx, tenant.SeriesFilter{Order: tenant.OrderLabel}, master.Page{Limit: 1000})
 	if err != nil {
 		r.t.Fatal(err)
 	}
 	per := map[[2]string]int{}
 	for _, s := range page.Items {
-		per[[2]string{s.SubjectLabel, s.SessionLabel}]++
+		per[[2]string{s.PatientLabel, s.StudyLabel}]++
 	}
 	for _, s := range page.Items {
 		switch {
-		case level == record.LevelScan && per[[2]string{s.SubjectLabel, s.SessionLabel}] >= 2:
-			return tenant.CorrectionTarget{Subject: s.SubjectLabel, Session: s.SessionLabel, Scan: s.Label}
+		case level == record.LevelSeries && per[[2]string{s.PatientLabel, s.StudyLabel}] >= 2:
+			return tenant.CorrectionTarget{Patient: s.PatientLabel, Study: s.StudyLabel, Series: s.Label}
 		case level == record.LevelInstance && s.Instances >= 2:
-			p := label.Path{Subject: s.SubjectLabel, Session: s.SessionLabel, Scan: s.Label}
+			p := label.Path{Patient: s.PatientLabel, Study: s.StudyLabel, Series: s.Label}
 			held, _, err := r.p.ListHeldInstances(r.ctx, p, master.Page{Limit: 10})
 			if err != nil {
 				r.t.Fatal(err)
 			}
-			return tenant.CorrectionTarget{Subject: s.SubjectLabel, Session: s.SessionLabel, Scan: s.Label, Instance: held[0].SOPInstanceUID}
+			return tenant.CorrectionTarget{Patient: s.PatientLabel, Study: s.StudyLabel, Series: s.Label, Instance: held[0].SOPInstanceUID}
 		}
 	}
 	r.t.Fatalf("the corpus gives no %s target", level)
 	return tenant.CorrectionTarget{}
 }
 
-// keysUnder returns the keys on the rig's storage that name a subject.
-func (r *rig) keysUnder(subject string) []string {
+// keysUnder returns the keys on the rig's storage that name a patient.
+func (r *rig) keysUnder(patient string) []string {
 	r.t.Helper()
 	var out []string
 	for _, k := range r.storedKeys() {
-		if strings.Contains(k, subject) {
+		if strings.Contains(k, patient) {
 			out = append(out, k)
 		}
 	}
 	return out
 }
 
-// TestRestoreAdoptedDeleteAtEachLevelIsUndoneWhole guards a scan delete and
+// TestRestoreAdoptedDeleteAtEachLevelIsUndoneWhole guards a series delete and
 // an instance delete made after the backup and adopted from their records:
 // the rebuilt catalog leaves their data out, and an undo after the restore
 // puts back every instance, on each database type.
 func TestRestoreAdoptedDeleteAtEachLevelIsUndoneWhole(t *testing.T) {
-	for _, level := range []string{record.LevelScan, record.LevelInstance} {
+	for _, level := range []string{record.LevelSeries, record.LevelInstance} {
 		t.Run(level, func(t *testing.T) {
 			onBoth(t, func(t *testing.T, pg bool) {
 				r := newRig(t, pg)
@@ -100,12 +100,12 @@ func TestRestoreAdoptedDeleteAtEachLevelIsUndoneWhole(t *testing.T) {
 	}
 }
 
-// TestRestoreUndoesADeleteAtEachLevelUndoneAfterItsBackup guards a scan
+// TestRestoreUndoesADeleteAtEachLevelUndoneAfterItsBackup guards a series
 // delete and an instance delete committed in the backup and undone after
 // it: the rebuilt catalog holds every instance, and neither the start nor
 // the purge pass after the grace removes anything, on each database type.
 func TestRestoreUndoesADeleteAtEachLevelUndoneAfterItsBackup(t *testing.T) {
-	for _, level := range []string{record.LevelScan, record.LevelInstance} {
+	for _, level := range []string{record.LevelSeries, record.LevelInstance} {
 		t.Run(level, func(t *testing.T) {
 			onBoth(t, func(t *testing.T, pg bool) {
 				r := newRig(t, pg)
@@ -142,7 +142,7 @@ func TestRestoreUndoesADeleteAtEachLevelUndoneAfterItsBackup(t *testing.T) {
 // delete a restore made committed from its record removes: a delete made
 // after the backup (adopted) and one the backup holds prepared (moved),
 // each purged by an admin after the restore, leave nothing of their
-// subject on the storage, its scans' manifest and metadata included, as a
+// patient on the storage, its series' manifest and metadata included, as a
 // purge of a delete never restored leaves, on each database type.
 func TestRestorePurgesAnAdoptedOrMovedDeleteWhole(t *testing.T) {
 	for _, way := range []string{"adopted", "moved"} {
@@ -150,18 +150,18 @@ func TestRestorePurgesAnAdoptedOrMovedDeleteWhole(t *testing.T) {
 			onBoth(t, func(t *testing.T, pg bool) {
 				r := newRig(t, pg)
 				r.archive(studyFiles...)
-				all := r.subjects(r.p)
+				all := r.patients(r.p)
 				var path string
 				var c tenant.Correction
 				if way == "adopted" {
 					path, _ = r.backup()
-					c = r.deleteSubject(r.engine(), all[0])
+					c = r.deletePatient(r.engine(), all[0])
 				} else {
 					e := r.engineOver(beforeCommit{Corrections: r.p, step: func() error {
 						path, _ = r.backup()
 						return nil
 					}})
-					c = r.deleteSubject(e, all[0])
+					c = r.deletePatient(e, all[0])
 				}
 				if _, err := r.restoreFresh(path); err != nil {
 					t.Fatalf("the restore failed: %v", err)
@@ -174,7 +174,7 @@ func TestRestorePurgesAnAdoptedOrMovedDeleteWhole(t *testing.T) {
 					t.Fatalf("the purge is %s (%v), want purged", got.State, err)
 				}
 				if left := r.keysUnder(all[0]); len(left) > 0 {
-					t.Fatalf("the purge left under the subject: %v", left)
+					t.Fatalf("the purge left under the patient: %v", left)
 				}
 			})
 		})
@@ -185,19 +185,19 @@ func TestRestorePurgesAnAdoptedOrMovedDeleteWhole(t *testing.T) {
 // delete the backup holds prepared, published after it and answered, whose
 // record's rewrite to committed failed, so the record still says prepared:
 // the restore takes it as committed and unresolved, as a record with no row
-// is read, and after the start its subject stays hidden, on each database
+// is read, and after the start its patient stays hidden, on each database
 // type.
 func TestRestoreTakesADeleteWhoseRecordStayedPreparedAsCommitted(t *testing.T) {
 	onBoth(t, func(t *testing.T, pg bool) {
 		r := newRig(t, pg)
 		r.archive(studyFiles...)
-		all := r.subjects(r.p)
+		all := r.patients(r.p)
 		var path string
 		e := r.engineOver(beforeCommit{Corrections: r.p, step: func() error {
 			path, _ = r.backup()
 			return nil
 		}})
-		c := r.deleteSubject(e, all[0])
+		c := r.deletePatient(e, all[0])
 		r.forgeRecord(c.ID, func(rc *record.Correction) {
 			rc.State, rc.CommittedAt, rc.PurgeAfter = record.StatePrepared, time.Time{}, time.Time{}
 		})
@@ -212,8 +212,8 @@ func TestRestoreTakesADeleteWhoseRecordStayedPreparedAsCommitted(t *testing.T) {
 			t.Fatalf("after the restore and the start the delete is %s, unresolved %v (%v); want committed, unresolved", got.State,
 				got.Unresolved, err)
 		}
-		if subs := r.subjects(r.p); slices.Contains(subs, all[0]) {
-			t.Fatalf("the subject a delete withdrew is shown after the restore: %v", subs)
+		if subs := r.patients(r.p); slices.Contains(subs, all[0]) {
+			t.Fatalf("the patient a delete withdrew is shown after the restore: %v", subs)
 		}
 	})
 }
@@ -221,14 +221,14 @@ func TestRestoreTakesADeleteWhoseRecordStayedPreparedAsCommitted(t *testing.T) {
 // TestRestoreUndoesAnAdoptedDeleteUndoneAfterASecondBackup guards a delete
 // a first restore adopted from its record (unresolved), backed up again,
 // then undone: a second restore from that backup undoes it as its record
-// says, and every subject is shown, on each database type.
+// says, and every patient is shown, on each database type.
 func TestRestoreUndoesAnAdoptedDeleteUndoneAfterASecondBackup(t *testing.T) {
 	onBoth(t, func(t *testing.T, pg bool) {
 		r := newRig(t, pg)
 		r.archive(studyFiles...)
-		all := r.subjects(r.p)
+		all := r.patients(r.p)
 		path, _ := r.backup()
-		c := r.deleteSubject(r.engine(), all[0])
+		c := r.deletePatient(r.engine(), all[0])
 		if _, err := r.restoreFresh(path); err != nil {
 			t.Fatalf("the first restore failed: %v", err)
 		}
@@ -248,8 +248,8 @@ func TestRestoreUndoesAnAdoptedDeleteUndoneAfterASecondBackup(t *testing.T) {
 			t.Fatalf("after the second restore the delete is %s, unresolved %v (%v), the reconcile %+v; want undone", got.State,
 				got.Unresolved, err, rep.Tenants[0])
 		}
-		if subs := r.subjects(r.p); !slices.Equal(subs, all) {
-			t.Fatalf("after the second restore the catalog holds %v, want every subject %v", subs, all)
+		if subs := r.patients(r.p); !slices.Equal(subs, all) {
+			t.Fatalf("after the second restore the catalog holds %v, want every patient %v", subs, all)
 		}
 	})
 }
@@ -264,9 +264,9 @@ func TestRestoreHoldsEveryCommittedDeleteItKeeps(t *testing.T) {
 	onBoth(t, func(t *testing.T, pg bool) {
 		r := newRig(t, pg)
 		r.archive(studyFiles...)
-		all := r.subjects(r.p)
+		all := r.patients(r.p)
 		e := r.engine()
-		c := r.deleteSubject(e, all[0])
+		c := r.deletePatient(e, all[0])
 		path, _ := r.backup()
 		var committed []byte
 		r.rewriteRecord(c.ID, func(rc record.Correction) []byte {

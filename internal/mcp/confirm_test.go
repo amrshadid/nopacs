@@ -12,8 +12,8 @@ import (
 )
 
 // redeem is Confirmations.Redeem's error alone.
-func redeem(c *Confirmations, token, subject string) error {
-	_, err := c.Redeem(token, subject)
+func redeem(c *Confirmations, token, patient string) error {
+	_, err := c.Redeem(token, patient)
 	return err
 }
 

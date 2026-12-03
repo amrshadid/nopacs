@@ -73,7 +73,7 @@ func TestMaskedInstallationAdminChangesNoTrustOrTransportSetting(t *testing.T) {
 		{"retention.shorten-notice", "1d", safeguard},
 		{"retention.max-per-pass", "100000", safeguard},
 		{"retention.max-clock-step", "30d", safeguard},
-		{"deid.change-trial-sessions", "1", safeguard},
+		{"deid.change-trial-studies", "1", safeguard},
 		{"scrub.interval", "0", safeguard},
 		{"scrub.archive-sample", "0%", safeguard},
 		{"replica.repair", "manual", safeguard},

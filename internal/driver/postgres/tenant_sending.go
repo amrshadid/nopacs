@@ -16,7 +16,7 @@ import (
 // implementation, run here in Postgres's transactions at read committed,
 // each change through Tenant.pipe, so a deadlock or a serialization failure
 // runs it again. The rows are locked in the package's order (doc.go): a
-// unit's row (its fence), a sender's, a job's, then its scan's; a cancel
+// unit's row (its fence), a sender's, a job's, then its series'; a cancel
 // skips a unit's row a transaction holds rather than wait for it, since a
 // worker locks its unit's row before its job's.
 
@@ -197,18 +197,18 @@ func (t *Tenant) StartJobUnit(ctx context.Context, fence tenant.WorkFence, now t
 	return t.sending().StartJobUnit(ctx, fence, now)
 }
 
-// ListJobScans implements tenant.JobWork.
-func (t *Tenant) ListJobScans(ctx context.Context, fence tenant.WorkFence, now time.Time) (tenant.Job, bool, error) {
-	return t.sending().ListJobScans(ctx, fence, now)
+// ListJobSeries implements tenant.JobWork.
+func (t *Tenant) ListJobSeries(ctx context.Context, fence tenant.WorkFence, now time.Time) (tenant.Job, bool, error) {
+	return t.sending().ListJobSeries(ctx, fence, now)
 }
 
-// JobScanInstances implements tenant.JobWork.
-func (t *Tenant) JobScanInstances(ctx context.Context, fence tenant.WorkFence, after string, limit int) ([]tenant.ScanInstance, error) {
-	return t.sending().JobScanInstances(ctx, fence, after, limit)
+// JobSeriesInstances implements tenant.JobWork.
+func (t *Tenant) JobSeriesInstances(ctx context.Context, fence tenant.WorkFence, after string, limit int) ([]tenant.SeriesInstance, error) {
+	return t.sending().JobSeriesInstances(ctx, fence, after, limit)
 }
 
 // DeletedJobInstances implements tenant.JobWork.
-func (t *Tenant) DeletedJobInstances(ctx context.Context, fence tenant.WorkFence, after string, limit int) ([]tenant.ScanInstance, error) {
+func (t *Tenant) DeletedJobInstances(ctx context.Context, fence tenant.WorkFence, after string, limit int) ([]tenant.SeriesInstance, error) {
 	return t.sending().DeletedJobInstances(ctx, fence, after, limit)
 }
 
@@ -217,9 +217,9 @@ func (t *Tenant) RecordJobProgress(ctx context.Context, p tenant.JobProgress) (t
 	return t.sending().RecordJobProgress(ctx, p)
 }
 
-// EndJobScan implements tenant.JobWork.
-func (t *Tenant) EndJobScan(ctx context.Context, p tenant.JobProgress) (tenant.Job, error) {
-	return t.sending().EndJobScan(ctx, p)
+// EndJobSeries implements tenant.JobWork.
+func (t *Tenant) EndJobSeries(ctx context.Context, p tenant.JobProgress) (tenant.Job, error) {
+	return t.sending().EndJobSeries(ctx, p)
 }
 
 // ReleaseJobUnit implements tenant.JobWork.

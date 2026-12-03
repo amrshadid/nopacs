@@ -183,7 +183,7 @@ func testRuleSetNamesWhatExists(e *senv) {
 // reaches done each forward rule makes a job per sender beside the
 // receiver's own senders, one per series the reception brought for a rule
 // with no series filter, one per series its filter chose for a rule with one
-// (each naming that series' scan, never a series it did not choose or an
+// (each naming that Series Instance UID's series, never a series it did not choose or an
 // earlier arrival's), each with the
 // rule's destination profile; two rules to one sender make a job each.
 func testForwardByRule(e *senv) {
@@ -200,7 +200,7 @@ func testForwardByRule(e *senv) {
 			{Rule: "t1", Senders: []string{"pacs"}, Filtered: true, Series: []string{chosen}},
 			{Rule: "all", Senders: []string{"pacs"}, Profile: dest},
 		}}
-	a := e.archiveRouted("recv", 1, 2, 2, 0, at(0), "ses-1", route)
+	a := e.archiveRouted("recv", 1, 2, 2, 0, at(0), "stu-1", route)
 	if !reflect.DeepEqual(a.r.Route, route) {
 		e.Errorf("the step answered the route %+v, want %+v", a.r.Route, route)
 	}
@@ -216,14 +216,14 @@ func testForwardByRule(e *senv) {
 	for _, uid := range []string{uidOf(2, 100), chosen} {
 		all, err := e.p.Job(e.ctx, tenant.RuleForwardJobID(r.ID, "all", "pacs", uid))
 		e.ok("Job all", err)
-		if all.Target.ScanLabel != "scan-"+uid || all.Target.SessionLabel != "ses-1" || all.Profile != dest {
-			e.Errorf("the forward of a rule with no filter targets %+v with profile %v, want the scan of series %s with %v", all.Target, all.Profile, uid, dest)
+		if all.Target.SeriesLabel != "ser-"+uid || all.Target.StudyLabel != "stu-1" || all.Profile != dest {
+			e.Errorf("the forward of a rule with no filter targets %+v with profile %v, want the series of series %s with %v", all.Target, all.Profile, uid, dest)
 		}
 	}
 	t1, err := e.p.Job(e.ctx, tenant.RuleForwardJobID(r.ID, "t1", "pacs", chosen))
 	e.ok("Job t1", err)
-	if t1.Target.ScanLabel != "scan-"+chosen || !t1.Profile.IsZero() {
-		e.Errorf("the forward of the filtered rule targets %+v with profile %v, want the scan of the series it chose", t1.Target, t1.Profile)
+	if t1.Target.SeriesLabel != "ser-"+chosen || !t1.Profile.IsZero() {
+		e.Errorf("the forward of the filtered rule targets %+v with profile %v, want the series of the Series Instance UID it chose", t1.Target, t1.Profile)
 	}
 	if _, err := e.p.Job(e.ctx, tenant.RuleForwardJobID(r.ID, "t1", "pacs", uidOf(2, 100))); fault.KindOf(err) != fault.NotFound {
 		e.Errorf("a series the filter did not choose has a forward (%v)", err)
@@ -245,16 +245,16 @@ func testForwardByRule(e *senv) {
 // its identify step writes its archive rule (the default when none held)
 // and each forward, by version; hit counts group them by rule, of one
 // version or every version, counting receptions and the series forwards
-// sent; and a session's receptions' records come with it in RecentSessions,
+// sent; and a study's receptions' records come with it in RecentStudies,
 // beside the AE titles its first file came with.
 func testRouteMatches(e *senv) {
 	e.createReceiver("recv", "store", 11112)
 	e.createSender("pacs")
 	first := tenant.ReceptionRoute{RuleSet: 3, Route: "lab-a", ForwardRuleSet: 3, CallingAE: "SCANNER1", CalledAE: "ARCHIVE",
 		Forwards: []tenant.ForwardChoice{{Rule: "t1", Senders: []string{"pacs"}, Filtered: true, Series: []string{uidOf(2, 100)}}}}
-	e.finish(e.archiveRouted("recv", 1, 1, 1, 0, at(0), "ses-1", first))
-	e.finish(e.archiveRouted("recv", 2, 1, 1, 100, at(600), "ses-2", tenant.ReceptionRoute{RuleSet: 3, CallingAE: "OTHER"}))
-	e.finish(e.archiveRouted("recv", 3, 1, 1, 200, at(1200), "ses-3", tenant.ReceptionRoute{RuleSet: 4, Route: "lab-a"}))
+	e.finish(e.archiveRouted("recv", 1, 1, 1, 0, at(0), "stu-1", first))
+	e.finish(e.archiveRouted("recv", 2, 1, 1, 100, at(600), "stu-2", tenant.ReceptionRoute{RuleSet: 3, CallingAE: "OTHER"}))
+	e.finish(e.archiveRouted("recv", 3, 1, 1, 200, at(1200), "stu-3", tenant.ReceptionRoute{RuleSet: 4, Route: "lab-a"}))
 	hits, err := e.p.RouteHits(e.ctx, "recv", 3)
 	e.ok("RouteHits", err)
 	want := []tenant.RouteHit{
@@ -282,23 +282,23 @@ func testRouteMatches(e *senv) {
 	if len(none) != 0 {
 		e.Errorf("a version that routed nothing has hits %+v", none)
 	}
-	sessions, err := e.p.RecentSessions(e.ctx, "recv", 2)
-	e.ok("RecentSessions", err)
-	if len(sessions) != 2 || sessions[0].SessionLabel != "ses-3" || sessions[1].SessionLabel != "ses-2" {
-		e.Fatalf("the latest two sessions: %+v, want ses-3 then ses-2", sessions)
+	studies, err := e.p.RecentStudies(e.ctx, "recv", 2)
+	e.ok("RecentStudies", err)
+	if len(studies) != 2 || studies[0].StudyLabel != "stu-3" || studies[1].StudyLabel != "stu-2" {
+		e.Fatalf("the latest two studies: %+v, want stu-3 then stu-2", studies)
 	}
-	all, err := e.p.RecentSessions(e.ctx, "recv", 10)
-	e.ok("RecentSessions", err)
+	all, err := e.p.RecentStudies(e.ctx, "recv", 10)
+	e.ok("RecentStudies", err)
 	s1 := all[len(all)-1]
-	if s1.SessionLabel != "ses-1" || s1.Route.Route != "lab-a" || s1.Route.RuleSet != 3 || s1.Route.CallingAE != "SCANNER1" ||
+	if s1.StudyLabel != "stu-1" || s1.Route.Route != "lab-a" || s1.Route.RuleSet != 3 || s1.Route.CallingAE != "SCANNER1" ||
 		s1.Route.CalledAE != "ARCHIVE" || len(s1.Route.Forwards) != 0 {
-		e.Errorf("the first session reads %+v, want lab-a of version 3 with its AE titles and no forwards", s1)
+		e.Errorf("the first study reads %+v, want lab-a of version 3 with its AE titles and no forwards", s1)
 	}
 	if len(s1.Matches) != 2 || s1.Matches[0].Phase != tenant.PhaseArchive || s1.Matches[1].Rule != "t1" || s1.Matches[1].Series != 1 {
-		e.Errorf("the first session's records: %+v, want lab-a and t1", s1.Matches)
+		e.Errorf("the first study's records: %+v, want lab-a and t1", s1.Matches)
 	}
-	if _, err := e.p.RecentSessions(e.ctx, "recv", 0); fault.KindOf(err) != fault.Invalid {
-		e.Errorf("a dry run of no sessions: %v, want Invalid", err)
+	if _, err := e.p.RecentStudies(e.ctx, "recv", 0); fault.KindOf(err) != fault.Invalid {
+		e.Errorf("a dry run of no studies: %v, want Invalid", err)
 	}
 }
 
@@ -355,27 +355,27 @@ func testReleaseNamesStorage(e *senv) {
 	}
 	joined = e.stepTo(joined, reception.Complete, "other")
 	identified, err := e.p.StepReception(e.ctx, tenant.ReceptionStep{ID: joined.ID, From: reception.Complete, Event: reception.Identify,
-		At: at(9), SubjectLabel: "sub-01", SessionLabel: "ses-1", Storage: "other"}, nil)
+		At: at(9), PatientLabel: "pat-01", StudyLabel: "stu-1", Storage: "other"}, nil)
 	e.ok("StepReception identify", err)
 	if identified.Route.ReleasedStorage != "other" || identified.Storage != "other" {
 		e.Errorf("after the identify step the reception reads %+v on %s", identified.Route, identified.Storage)
 	}
 }
 
-// testSessionKeepsRoute guards what the routing chose for a session: the
-// commit that makes the session keeps the archive choice and AE titles of
+// testStudyKeepsRoute guards what the routing chose for a study: the
+// commit that makes the study keeps the archive choice and AE titles of
 // the reception that made it, never that reception's forwards, and
 // CatalogLabels answers it, so a later arrival goes by it.
-func testSessionKeepsRoute(e *senv) {
+func testStudyKeepsRoute(e *senv) {
 	e.createReceiver("recv", "store", 11112)
 	e.createSender("pacs")
 	chosen := tenant.ReceptionRoute{RuleSet: 2, Route: "lab-a", Profile: tenant.ProfileRef{Name: "strict", Version: 2},
 		ForwardRuleSet: 2, Forwards: []tenant.ForwardChoice{{Rule: "all", Senders: []string{"pacs"}}}, CallingAE: "SCANNER1", CalledAE: "ARCHIVE"}
-	a := e.archiveRouted("recv", 1, 1, 1, 0, at(0), "ses-1", chosen)
+	a := e.archiveRouted("recv", 1, 1, 1, 0, at(0), "stu-1", chosen)
 	c, err := e.p.CatalogLabels(e.ctx, a.r.StudyUID, nil)
 	e.ok("CatalogLabels", err)
-	if c.Session == nil || !reflect.DeepEqual(c.Session.Route, chosen.Archived()) {
-		e.Errorf("the session reads %+v, want the archive choice of the reception that made it, %+v", c.Session, chosen.Archived())
+	if c.Study == nil || !reflect.DeepEqual(c.Study.Route, chosen.Archived()) {
+		e.Errorf("the study reads %+v, want the archive choice of the reception that made it, %+v", c.Study, chosen.Archived())
 	}
 }
 
@@ -392,7 +392,7 @@ func testRetryKeepsRoute(e *senv) {
 	r = e.stepTo(r, reception.Complete, "store")
 	chosen := tenant.ReceptionRoute{RuleSet: 1, Route: "lab-a"}
 	r, err = e.p.StepReception(e.ctx, tenant.ReceptionStep{ID: r.ID, From: reception.Complete, Event: reception.Identify,
-		At: at(4), SubjectLabel: "sub-01", SessionLabel: "ses-1", Storage: "other", Route: chosen}, nil)
+		At: at(4), PatientLabel: "pat-01", StudyLabel: "stu-1", Storage: "other", Route: chosen}, nil)
 	e.ok("StepReception identify", err)
 	r = e.failReception(r)
 	_, retry, err := e.p.RetryReception(e.ctx, r.ID, e.id("rr"), "", at(7200), e.audit(), nil)
@@ -408,9 +408,9 @@ func testRetryKeepsRoute(e *senv) {
 func testForwardAfterReceiverRemoved(e *senv) {
 	e.createReceiver("recv", "store", 11112)
 	e.createSender("pacs")
-	routed := e.archiveRouted("recv", 1, 1, 1, 0, at(0), "ses-1", tenant.ReceptionRoute{ForwardRuleSet: 1,
+	routed := e.archiveRouted("recv", 1, 1, 1, 0, at(0), "stu-1", tenant.ReceptionRoute{ForwardRuleSet: 1,
 		Forwards: []tenant.ForwardChoice{{Rule: "all", Senders: []string{"pacs"}}}})
-	plain := e.archive("recv", 2, 1, 1, 100, at(10), "ses-2")
+	plain := e.archive("recv", 2, 1, 1, 100, at(10), "stu-2")
 	_, err := e.p.DeleteReceiver(e.ctx, "recv", e.audit(), nil)
 	e.ok("DeleteReceiver", err)
 	r := e.finish(routed)

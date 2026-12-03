@@ -26,19 +26,19 @@ if _version_not_supported:
 
 
 class CatalogServiceStub:
-    """CatalogService reads what a tenant holds: its subjects, their sessions
-    and the scans of each session, the three levels every archived file is
-    placed under (a subject is a person or an animal studied, a session one
-    visit of it, one DICOM study; a scan one series of the session). It
+    """CatalogService reads what a tenant holds: its patients, their studies
+    and the series of each study, the three levels every archived file is
+    placed under (a patient is a person or an animal studied, a study one
+    visit of it, one DICOM study; a scan one series of the study). It
     reads the tenant's database alone, never a storage, so an answer costs
     the same whether the files are on a disk or in a bucket, and a storage
     that does not answer does not stop the catalog.
 
-    A subject, a session and a scan are named by their labels, the archive's
+    A patient, a study and a series are named by their labels, the archive's
     own names, made by the receiver's naming rule when they were first
-    archived: a subject by its label, unique in the tenant; a session by its
-    subject's label and its own, unique in the subject; a scan by those two
-    and its own, unique in the session. A label is 1 to 128 bytes of A-Z,
+    archived: a patient by its label, unique in the tenant; a study by its
+    patient's label and its own, unique in the patient; a series by those two
+    and its own, unique in the study. A label is 1 to 128 bytes of A-Z,
     a-z, 0-9, ".", "_" and "-", and is compared exactly: two labels at one
     level never differ only in the case of their letters, so a label asked
     for in another case is not found rather than taken as another's. A
@@ -72,7 +72,7 @@ class CatalogServiceStub:
     Counts. A list answers how many rows match only when a running total
     gives that number without counting rows (total_count); otherwise the
     number is absent, which means not known, never zero. The counts and
-    sizes on a subject, a session and a scan are such running totals, kept
+    sizes on a patient, a study and a series are such running totals, kept
     in the transaction that archives each file, so they are read, never
     counted, and equal a count of the files after each archive.
 
@@ -86,52 +86,52 @@ class CatalogServiceStub:
         Args:
             channel: A grpc.Channel.
         """
-        self.ListSubjects = channel.unary_unary(
-                '/nopacs.v1.CatalogService/ListSubjects',
-                request_serializer=nopacs_dot_v1_dot_catalog__pb2.ListSubjectsRequest.SerializeToString,
-                response_deserializer=nopacs_dot_v1_dot_catalog__pb2.ListSubjectsResponse.FromString,
+        self.ListPatients = channel.unary_unary(
+                '/nopacs.v1.CatalogService/ListPatients',
+                request_serializer=nopacs_dot_v1_dot_catalog__pb2.ListPatientsRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_catalog__pb2.ListPatientsResponse.FromString,
                 _registered_method=True)
-        self.GetSubject = channel.unary_unary(
-                '/nopacs.v1.CatalogService/GetSubject',
-                request_serializer=nopacs_dot_v1_dot_catalog__pb2.GetSubjectRequest.SerializeToString,
-                response_deserializer=nopacs_dot_v1_dot_catalog__pb2.GetSubjectResponse.FromString,
+        self.GetPatient = channel.unary_unary(
+                '/nopacs.v1.CatalogService/GetPatient',
+                request_serializer=nopacs_dot_v1_dot_catalog__pb2.GetPatientRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_catalog__pb2.GetPatientResponse.FromString,
                 _registered_method=True)
-        self.ListSessions = channel.unary_unary(
-                '/nopacs.v1.CatalogService/ListSessions',
-                request_serializer=nopacs_dot_v1_dot_catalog__pb2.ListSessionsRequest.SerializeToString,
-                response_deserializer=nopacs_dot_v1_dot_catalog__pb2.ListSessionsResponse.FromString,
+        self.ListStudies = channel.unary_unary(
+                '/nopacs.v1.CatalogService/ListStudies',
+                request_serializer=nopacs_dot_v1_dot_catalog__pb2.ListStudiesRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_catalog__pb2.ListStudiesResponse.FromString,
                 _registered_method=True)
-        self.GetSession = channel.unary_unary(
-                '/nopacs.v1.CatalogService/GetSession',
-                request_serializer=nopacs_dot_v1_dot_catalog__pb2.GetSessionRequest.SerializeToString,
-                response_deserializer=nopacs_dot_v1_dot_catalog__pb2.GetSessionResponse.FromString,
+        self.GetStudy = channel.unary_unary(
+                '/nopacs.v1.CatalogService/GetStudy',
+                request_serializer=nopacs_dot_v1_dot_catalog__pb2.GetStudyRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_catalog__pb2.GetStudyResponse.FromString,
                 _registered_method=True)
-        self.ListScans = channel.unary_unary(
-                '/nopacs.v1.CatalogService/ListScans',
-                request_serializer=nopacs_dot_v1_dot_catalog__pb2.ListScansRequest.SerializeToString,
-                response_deserializer=nopacs_dot_v1_dot_catalog__pb2.ListScansResponse.FromString,
+        self.ListSeries = channel.unary_unary(
+                '/nopacs.v1.CatalogService/ListSeries',
+                request_serializer=nopacs_dot_v1_dot_catalog__pb2.ListSeriesRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_catalog__pb2.ListSeriesResponse.FromString,
                 _registered_method=True)
-        self.GetScan = channel.unary_unary(
-                '/nopacs.v1.CatalogService/GetScan',
-                request_serializer=nopacs_dot_v1_dot_catalog__pb2.GetScanRequest.SerializeToString,
-                response_deserializer=nopacs_dot_v1_dot_catalog__pb2.GetScanResponse.FromString,
+        self.GetSeries = channel.unary_unary(
+                '/nopacs.v1.CatalogService/GetSeries',
+                request_serializer=nopacs_dot_v1_dot_catalog__pb2.GetSeriesRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_catalog__pb2.GetSeriesResponse.FromString,
                 _registered_method=True)
 
 
 class CatalogServiceServicer:
-    """CatalogService reads what a tenant holds: its subjects, their sessions
-    and the scans of each session, the three levels every archived file is
-    placed under (a subject is a person or an animal studied, a session one
-    visit of it, one DICOM study; a scan one series of the session). It
+    """CatalogService reads what a tenant holds: its patients, their studies
+    and the series of each study, the three levels every archived file is
+    placed under (a patient is a person or an animal studied, a study one
+    visit of it, one DICOM study; a scan one series of the study). It
     reads the tenant's database alone, never a storage, so an answer costs
     the same whether the files are on a disk or in a bucket, and a storage
     that does not answer does not stop the catalog.
 
-    A subject, a session and a scan are named by their labels, the archive's
+    A patient, a study and a series are named by their labels, the archive's
     own names, made by the receiver's naming rule when they were first
-    archived: a subject by its label, unique in the tenant; a session by its
-    subject's label and its own, unique in the subject; a scan by those two
-    and its own, unique in the session. A label is 1 to 128 bytes of A-Z,
+    archived: a patient by its label, unique in the tenant; a study by its
+    patient's label and its own, unique in the patient; a series by those two
+    and its own, unique in the study. A label is 1 to 128 bytes of A-Z,
     a-z, 0-9, ".", "_" and "-", and is compared exactly: two labels at one
     level never differ only in the case of their letters, so a label asked
     for in another case is not found rather than taken as another's. A
@@ -165,7 +165,7 @@ class CatalogServiceServicer:
     Counts. A list answers how many rows match only when a running total
     gives that number without counting rows (total_count); otherwise the
     number is absent, which means not known, never zero. The counts and
-    sizes on a subject, a session and a scan are such running totals, kept
+    sizes on a patient, a study and a series are such running totals, kept
     in the transaction that archives each file, so they are read, never
     counted, and equal a count of the files after each archive.
 
@@ -173,8 +173,8 @@ class CatalogServiceServicer:
     so a request into a tenant that is not ready is answered UNAVAILABLE.
     """
 
-    def ListSubjects(self, request, context):
-        """ListSubjects answers a page of a tenant's subjects, newest first or by
+    def ListPatients(self, request, context):
+        """ListPatients answers a page of a tenant's patients, newest first or by
         label, filtered by label or by when they were first archived.
 
         Role: reader on the tenant.
@@ -192,15 +192,15 @@ class CatalogServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def GetSubject(self, request, context):
-        """GetSubject answers one subject.
+    def GetPatient(self, request, context):
+        """GetPatient answers one patient.
 
         Role: reader on the tenant.
-        Audit: one entry in the tenant's log, with the subject's label as its
+        Audit: one entry in the tenant's log, with the patient's label as its
         object, or "invalid" for a value that is not a valid label.
         Errors: unauthenticated, permission denied (no grant; also a tenant that
         does not exist, for a caller who may not list every tenant), invalid,
-        not found (the tenant has no subject with that label; a tenant that
+        not found (the tenant has no patient with that label; a tenant that
         does not exist, for a caller who may list every tenant), unavailable
         (the tenant's database does not answer, or the tenant is not ready).
         """
@@ -208,19 +208,19 @@ class CatalogServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def ListSessions(self, request, context):
-        """ListSessions answers a page of a tenant's sessions, newest first, by
-        label or by study date, of one subject or of every subject, filtered
-        as ListSessionsRequest says.
+    def ListStudies(self, request, context):
+        """ListStudies answers a page of a tenant's studies, newest first, by
+        label or by study date, of one patient or of every patient, filtered
+        as ListStudiesRequest says.
 
         Role: reader on the tenant.
-        Audit: one entry in the tenant's log, with the subject's label as its
+        Audit: one entry in the tenant's log, with the patient's label as its
         object when one is given, and the filters and the order in details; a
         label or a label prefix that is not valid is recorded as "invalid".
         Errors: unauthenticated, permission denied (no grant; also a tenant that
         does not exist, for a caller who may not list every tenant), invalid
         (also a combination of filters and order no index serves), not found
-        (the tenant has no subject with the label given; a tenant that does not
+        (the tenant has no patient with the label given; a tenant that does not
         exist, for a caller who may list every tenant), unavailable (the
         tenant's database does not answer, or the tenant is not ready).
         """
@@ -228,16 +228,16 @@ class CatalogServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def GetSession(self, request, context):
-        """GetSession answers one session.
+    def GetStudy(self, request, context):
+        """GetStudy answers one study.
 
         Role: reader on the tenant.
-        Audit: one entry in the tenant's log, with the session's path,
-        "<subject>/<session>", as its object; a label that is not valid is
+        Audit: one entry in the tenant's log, with the study's path,
+        "<patient>/<study>", as its object; a label that is not valid is
         written "invalid" in it.
         Errors: unauthenticated, permission denied (no grant; also a tenant that
         does not exist, for a caller who may not list every tenant), invalid,
-        not found (the tenant has no such subject, or the subject no session
+        not found (the tenant has no such patient, or the patient no study
         with that label; a tenant that does not exist, for a caller who may
         list every tenant), unavailable (the tenant's database does not answer,
         or the tenant is not ready).
@@ -246,21 +246,21 @@ class CatalogServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def ListScans(self, request, context):
-        """ListScans answers a page of a tenant's scans, newest first, by label
-        or by series description, of one session, of one subject or of every
-        subject, filtered as ListScansRequest says.
+    def ListSeries(self, request, context):
+        """ListSeries answers a page of a tenant's series, newest first, by label
+        or by series description, of one study, of one patient or of every
+        patient, filtered as ListSeriesRequest says.
 
         Role: reader on the tenant.
-        Audit: one entry in the tenant's log, with the path of the subject or
-        session given as its object, and the filters and the order in details;
+        Audit: one entry in the tenant's log, with the path of the patient or
+        study given as its object, and the filters and the order in details;
         a label or a label prefix that is not valid is recorded as "invalid",
         and a series description prefix only as present.
         Errors: unauthenticated, permission denied (no grant; also a tenant that
         does not exist, for a caller who may not list every tenant), invalid
-        (also a session label without a subject label, and a combination of
+        (also a study label without a patient label, and a combination of
         filters and order no index serves), not found (the tenant has no such
-        subject, or the subject no such session; a tenant that does not exist,
+        patient, or the patient no such study; a tenant that does not exist,
         for a caller who may list every tenant), unavailable (the tenant's
         database does not answer, or the tenant is not ready).
         """
@@ -268,17 +268,17 @@ class CatalogServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def GetScan(self, request, context):
-        """GetScan answers one scan.
+    def GetSeries(self, request, context):
+        """GetSeries answers one series.
 
         Role: reader on the tenant.
-        Audit: one entry in the tenant's log, with the scan's path,
-        "<subject>/<session>/<scan>", as its object; a label that is not valid
+        Audit: one entry in the tenant's log, with the series' path,
+        "<patient>/<study>/<series>", as its object; a label that is not valid
         is written "invalid" in it.
         Errors: unauthenticated, permission denied (no grant; also a tenant that
         does not exist, for a caller who may not list every tenant), invalid,
-        not found (the tenant has no such subject, the subject no such session,
-        or the session no scan with that label; a tenant that does not exist,
+        not found (the tenant has no such patient, the patient no such study,
+        or the study no series with that label; a tenant that does not exist,
         for a caller who may list every tenant), unavailable (the tenant's
         database does not answer, or the tenant is not ready).
         """
@@ -289,35 +289,35 @@ class CatalogServiceServicer:
 
 def add_CatalogServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
-            'ListSubjects': grpc.unary_unary_rpc_method_handler(
-                    servicer.ListSubjects,
-                    request_deserializer=nopacs_dot_v1_dot_catalog__pb2.ListSubjectsRequest.FromString,
-                    response_serializer=nopacs_dot_v1_dot_catalog__pb2.ListSubjectsResponse.SerializeToString,
+            'ListPatients': grpc.unary_unary_rpc_method_handler(
+                    servicer.ListPatients,
+                    request_deserializer=nopacs_dot_v1_dot_catalog__pb2.ListPatientsRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_catalog__pb2.ListPatientsResponse.SerializeToString,
             ),
-            'GetSubject': grpc.unary_unary_rpc_method_handler(
-                    servicer.GetSubject,
-                    request_deserializer=nopacs_dot_v1_dot_catalog__pb2.GetSubjectRequest.FromString,
-                    response_serializer=nopacs_dot_v1_dot_catalog__pb2.GetSubjectResponse.SerializeToString,
+            'GetPatient': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetPatient,
+                    request_deserializer=nopacs_dot_v1_dot_catalog__pb2.GetPatientRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_catalog__pb2.GetPatientResponse.SerializeToString,
             ),
-            'ListSessions': grpc.unary_unary_rpc_method_handler(
-                    servicer.ListSessions,
-                    request_deserializer=nopacs_dot_v1_dot_catalog__pb2.ListSessionsRequest.FromString,
-                    response_serializer=nopacs_dot_v1_dot_catalog__pb2.ListSessionsResponse.SerializeToString,
+            'ListStudies': grpc.unary_unary_rpc_method_handler(
+                    servicer.ListStudies,
+                    request_deserializer=nopacs_dot_v1_dot_catalog__pb2.ListStudiesRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_catalog__pb2.ListStudiesResponse.SerializeToString,
             ),
-            'GetSession': grpc.unary_unary_rpc_method_handler(
-                    servicer.GetSession,
-                    request_deserializer=nopacs_dot_v1_dot_catalog__pb2.GetSessionRequest.FromString,
-                    response_serializer=nopacs_dot_v1_dot_catalog__pb2.GetSessionResponse.SerializeToString,
+            'GetStudy': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetStudy,
+                    request_deserializer=nopacs_dot_v1_dot_catalog__pb2.GetStudyRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_catalog__pb2.GetStudyResponse.SerializeToString,
             ),
-            'ListScans': grpc.unary_unary_rpc_method_handler(
-                    servicer.ListScans,
-                    request_deserializer=nopacs_dot_v1_dot_catalog__pb2.ListScansRequest.FromString,
-                    response_serializer=nopacs_dot_v1_dot_catalog__pb2.ListScansResponse.SerializeToString,
+            'ListSeries': grpc.unary_unary_rpc_method_handler(
+                    servicer.ListSeries,
+                    request_deserializer=nopacs_dot_v1_dot_catalog__pb2.ListSeriesRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_catalog__pb2.ListSeriesResponse.SerializeToString,
             ),
-            'GetScan': grpc.unary_unary_rpc_method_handler(
-                    servicer.GetScan,
-                    request_deserializer=nopacs_dot_v1_dot_catalog__pb2.GetScanRequest.FromString,
-                    response_serializer=nopacs_dot_v1_dot_catalog__pb2.GetScanResponse.SerializeToString,
+            'GetSeries': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetSeries,
+                    request_deserializer=nopacs_dot_v1_dot_catalog__pb2.GetSeriesRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_catalog__pb2.GetSeriesResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -328,19 +328,19 @@ def add_CatalogServiceServicer_to_server(servicer, server):
 
  # This class is part of an EXPERIMENTAL API.
 class CatalogService:
-    """CatalogService reads what a tenant holds: its subjects, their sessions
-    and the scans of each session, the three levels every archived file is
-    placed under (a subject is a person or an animal studied, a session one
-    visit of it, one DICOM study; a scan one series of the session). It
+    """CatalogService reads what a tenant holds: its patients, their studies
+    and the series of each study, the three levels every archived file is
+    placed under (a patient is a person or an animal studied, a study one
+    visit of it, one DICOM study; a scan one series of the study). It
     reads the tenant's database alone, never a storage, so an answer costs
     the same whether the files are on a disk or in a bucket, and a storage
     that does not answer does not stop the catalog.
 
-    A subject, a session and a scan are named by their labels, the archive's
+    A patient, a study and a series are named by their labels, the archive's
     own names, made by the receiver's naming rule when they were first
-    archived: a subject by its label, unique in the tenant; a session by its
-    subject's label and its own, unique in the subject; a scan by those two
-    and its own, unique in the session. A label is 1 to 128 bytes of A-Z,
+    archived: a patient by its label, unique in the tenant; a study by its
+    patient's label and its own, unique in the patient; a series by those two
+    and its own, unique in the study. A label is 1 to 128 bytes of A-Z,
     a-z, 0-9, ".", "_" and "-", and is compared exactly: two labels at one
     level never differ only in the case of their letters, so a label asked
     for in another case is not found rather than taken as another's. A
@@ -374,7 +374,7 @@ class CatalogService:
     Counts. A list answers how many rows match only when a running total
     gives that number without counting rows (total_count); otherwise the
     number is absent, which means not known, never zero. The counts and
-    sizes on a subject, a session and a scan are such running totals, kept
+    sizes on a patient, a study and a series are such running totals, kept
     in the transaction that archives each file, so they are read, never
     counted, and equal a count of the files after each archive.
 
@@ -383,7 +383,7 @@ class CatalogService:
     """
 
     @staticmethod
-    def ListSubjects(request,
+    def ListPatients(request,
             target,
             options=(),
             channel_credentials=None,
@@ -396,9 +396,9 @@ class CatalogService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/nopacs.v1.CatalogService/ListSubjects',
-            nopacs_dot_v1_dot_catalog__pb2.ListSubjectsRequest.SerializeToString,
-            nopacs_dot_v1_dot_catalog__pb2.ListSubjectsResponse.FromString,
+            '/nopacs.v1.CatalogService/ListPatients',
+            nopacs_dot_v1_dot_catalog__pb2.ListPatientsRequest.SerializeToString,
+            nopacs_dot_v1_dot_catalog__pb2.ListPatientsResponse.FromString,
             options,
             channel_credentials,
             insecure,
@@ -410,7 +410,7 @@ class CatalogService:
             _registered_method=True)
 
     @staticmethod
-    def GetSubject(request,
+    def GetPatient(request,
             target,
             options=(),
             channel_credentials=None,
@@ -423,9 +423,9 @@ class CatalogService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/nopacs.v1.CatalogService/GetSubject',
-            nopacs_dot_v1_dot_catalog__pb2.GetSubjectRequest.SerializeToString,
-            nopacs_dot_v1_dot_catalog__pb2.GetSubjectResponse.FromString,
+            '/nopacs.v1.CatalogService/GetPatient',
+            nopacs_dot_v1_dot_catalog__pb2.GetPatientRequest.SerializeToString,
+            nopacs_dot_v1_dot_catalog__pb2.GetPatientResponse.FromString,
             options,
             channel_credentials,
             insecure,
@@ -437,7 +437,7 @@ class CatalogService:
             _registered_method=True)
 
     @staticmethod
-    def ListSessions(request,
+    def ListStudies(request,
             target,
             options=(),
             channel_credentials=None,
@@ -450,9 +450,9 @@ class CatalogService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/nopacs.v1.CatalogService/ListSessions',
-            nopacs_dot_v1_dot_catalog__pb2.ListSessionsRequest.SerializeToString,
-            nopacs_dot_v1_dot_catalog__pb2.ListSessionsResponse.FromString,
+            '/nopacs.v1.CatalogService/ListStudies',
+            nopacs_dot_v1_dot_catalog__pb2.ListStudiesRequest.SerializeToString,
+            nopacs_dot_v1_dot_catalog__pb2.ListStudiesResponse.FromString,
             options,
             channel_credentials,
             insecure,
@@ -464,7 +464,7 @@ class CatalogService:
             _registered_method=True)
 
     @staticmethod
-    def GetSession(request,
+    def GetStudy(request,
             target,
             options=(),
             channel_credentials=None,
@@ -477,9 +477,9 @@ class CatalogService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/nopacs.v1.CatalogService/GetSession',
-            nopacs_dot_v1_dot_catalog__pb2.GetSessionRequest.SerializeToString,
-            nopacs_dot_v1_dot_catalog__pb2.GetSessionResponse.FromString,
+            '/nopacs.v1.CatalogService/GetStudy',
+            nopacs_dot_v1_dot_catalog__pb2.GetStudyRequest.SerializeToString,
+            nopacs_dot_v1_dot_catalog__pb2.GetStudyResponse.FromString,
             options,
             channel_credentials,
             insecure,
@@ -491,7 +491,7 @@ class CatalogService:
             _registered_method=True)
 
     @staticmethod
-    def ListScans(request,
+    def ListSeries(request,
             target,
             options=(),
             channel_credentials=None,
@@ -504,9 +504,9 @@ class CatalogService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/nopacs.v1.CatalogService/ListScans',
-            nopacs_dot_v1_dot_catalog__pb2.ListScansRequest.SerializeToString,
-            nopacs_dot_v1_dot_catalog__pb2.ListScansResponse.FromString,
+            '/nopacs.v1.CatalogService/ListSeries',
+            nopacs_dot_v1_dot_catalog__pb2.ListSeriesRequest.SerializeToString,
+            nopacs_dot_v1_dot_catalog__pb2.ListSeriesResponse.FromString,
             options,
             channel_credentials,
             insecure,
@@ -518,7 +518,7 @@ class CatalogService:
             _registered_method=True)
 
     @staticmethod
-    def GetScan(request,
+    def GetSeries(request,
             target,
             options=(),
             channel_credentials=None,
@@ -531,9 +531,9 @@ class CatalogService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/nopacs.v1.CatalogService/GetScan',
-            nopacs_dot_v1_dot_catalog__pb2.GetScanRequest.SerializeToString,
-            nopacs_dot_v1_dot_catalog__pb2.GetScanResponse.FromString,
+            '/nopacs.v1.CatalogService/GetSeries',
+            nopacs_dot_v1_dot_catalog__pb2.GetSeriesRequest.SerializeToString,
+            nopacs_dot_v1_dot_catalog__pb2.GetSeriesResponse.FromString,
             options,
             channel_credentials,
             insecure,

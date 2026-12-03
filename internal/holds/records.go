@@ -158,7 +158,7 @@ func Adopt(ctx context.Context, db Adopter, found []Found, now time.Time, audit 
 // foundOf returns what a record found on the storage says, as AdoptHold
 // takes it.
 func foundOf(r record.Hold, storage string, now time.Time) tenant.HoldFound {
-	return tenant.HoldFound{ID: r.ID, Target: tenant.HoldTarget{Subject: r.Subject, Session: r.Session, Scan: r.Scan, WholeTenant: r.Level == record.LevelTenant},
+	return tenant.HoldFound{ID: r.ID, Target: tenant.HoldTarget{Patient: r.Patient, Study: r.Study, Series: r.Series, WholeTenant: r.Level == record.LevelTenant},
 		Reason: FoundReason(storage, r.ReasonSHA256), PlacedBy: r.PlacedBy, Placed: r.Placed, Seq: r.Seq, SealVersion: r.KeyVersion,
 		Storage: storage, Now: now}
 }
@@ -198,8 +198,8 @@ func digestOf(h tenant.Hold) string {
 
 // recordOf returns the record of the hold as it stands.
 func recordOf(h tenant.Hold) record.Hold {
-	r := record.Hold{Format: record.Format, Kind: record.HoldKind, ID: h.ID, Level: h.Target.Level(), Subject: h.Target.Subject,
-		Session: h.Target.Session, Scan: h.Target.Scan, State: record.HoldActive, ReasonSHA256: digestOf(h), PlacedBy: h.PlacedBy,
+	r := record.Hold{Format: record.Format, Kind: record.HoldKind, ID: h.ID, Level: h.Target.Level(), Patient: h.Target.Patient,
+		Study: h.Target.Study, Series: h.Target.Series, State: record.HoldActive, ReasonSHA256: digestOf(h), PlacedBy: h.PlacedBy,
 		Placed: h.Placed, Seq: h.Seq}
 	if h.State == tenant.HoldReleased {
 		r.State, r.Released = record.HoldReleased, h.Released

@@ -597,9 +597,9 @@ func (c *core) toAPI(d access.Decision, err error) error {
 // read does not know of. Inside the precondition kind: a delete a hold
 // covers, HELD with the hold's id; a person's delete a retention rule keeps,
 // RETENTION_MINIMUM with the time it keeps it until; a disposal that names
-// a session not due under its rule now, NOT_DUE, so a client tells it from
+// a study not due under its rule now, NOT_DUE, so a client tells it from
 // the other preconditions of a disposal (a paused retention, too many
-// sessions) without reading the message. An error already marked keeps its
+// studies) without reading the message. An error already marked keeps its
 // mark.
 func withReason(err error) error {
 	if _, _, ok := codes.ReasonOf(err); ok {
@@ -785,7 +785,7 @@ func readsOnly(ctx context.Context, d access.Decision) bool {
 }
 
 // noSideEffects reports whether procedure, a full procedure name such as
-// "/nopacs.v1.CatalogService/ListSubjects", is a method of the contract
+// "/nopacs.v1.CatalogService/ListPatients", is a method of the contract
 // marked idempotency_level NO_SIDE_EFFECTS.
 func noSideEffects(procedure string) bool {
 	service, method, ok := strings.Cut(strings.TrimPrefix(procedure, "/"), "/")

@@ -81,10 +81,10 @@ func (s *Switcher) run(sw tenant.StorageSwitch, drain time.Duration) {
 	}
 }
 
-// drain waits until every scan of sw's primary is in step on its replica
+// drain waits until every series of sw's primary is in step on its replica
 // and no finding holds on it, waking the replicator, and answers the facts
 // then; or answers the refusal's phrase once deadline passes. drained is
-// set, once, to the scans not in step when the drain began.
+// set, once, to the series not in step when the drain began.
 func (s *Switcher) drain(sw tenant.StorageSwitch, deadline time.Time, drained *int64) (tenant.SwitchFacts, string) {
 	for {
 		if s.cfg.WriteRecordsOwed != nil {
@@ -99,9 +99,9 @@ func (s *Switcher) drain(sw tenant.StorageSwitch, deadline time.Time, drained *i
 			return f, tenant.RefusalRestarted
 		case err == nil:
 			if *drained < 0 {
-				*drained = f.ScansNotInStep
+				*drained = f.SeriesNotInStep
 			}
-			if f.ScansNotInStep == 0 && f.ReplicaFindings == 0 {
+			if f.SeriesNotInStep == 0 && f.ReplicaFindings == 0 {
 				return f, ""
 			}
 		}
@@ -109,7 +109,7 @@ func (s *Switcher) drain(sw tenant.StorageSwitch, deadline time.Time, drained *i
 			switch {
 			case err != nil:
 				return f, tenant.RefusalStorageNoAnswer
-			case f.ScansNotInStep > 0:
+			case f.SeriesNotInStep > 0:
 				return f, tenant.RefusalNotInStep
 			}
 			return f, tenant.RefusalFindingHolds
@@ -127,7 +127,7 @@ func (s *Switcher) drain(sw tenant.StorageSwitch, deadline time.Time, drained *i
 
 // swapQuiet swaps (swap) once no write admitted to the replica is left:
 // the replica's gate is paused for the swap, so a copy's put or removal
-// admitted before it (a copy whose scan was already in step again, its
+// admitted before it (a copy whose series was already in step again, its
 // lease lost, still streaming) ends on the place it opened before that
 // place changes names, and none begins until the swap committed or failed.
 // The drain needs the replicator's writes to the replica, so the gate is
@@ -158,7 +158,7 @@ func (s *Switcher) swap(sw tenant.StorageSwitch, f tenant.SwitchFacts, drained, 
 		}
 	}
 	now := s.now()
-	done, err := s.cfg.DB.SwapStorages(ctx, tenant.SwitchSwap{ID: sw.ID, ScansDrained: drained,
+	done, err := s.cfg.DB.SwapStorages(ctx, tenant.SwitchSwap{ID: sw.ID, SeriesDrained: drained,
 		AssociationsRefused: s.gate.refusedCount(sw.Primary) - refused0, Pause: max(s.cfg.Clock.Now().Sub(start), 0),
 		PrimarySecret: forPrimary, ReplicaSecret: forReplica, Now: now}, s.audit(sw, "swapped"))
 	if err == nil {
@@ -178,7 +178,7 @@ func (s *Switcher) finish(sw tenant.StorageSwitch, log *slog.Logger) {
 	if _, err := s.cfg.DB.FinishSwitch(ctx, sw.ID, s.now()); err != nil {
 		log.Warn("a swapped switch could not be finished; the next start finishes it", "reason", fault.Message(err))
 	}
-	log.Info("a switch was made: the primary's name now names the replica's place", "scans_drained", sw.ScansDrained,
+	log.Info("a switch was made: the primary's name now names the replica's place", "series_drained", sw.SeriesDrained,
 		"associations_refused", sw.AssociationsRefused, "pause", sw.Pause)
 }
 

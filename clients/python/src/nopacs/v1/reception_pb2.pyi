@@ -68,15 +68,15 @@ class ReceptionCounts(_message.Message):
     def __init__(self, files_received: _Optional[int] = ..., bytes_received: _Optional[int] = ..., files_archived: _Optional[int] = ..., bytes_archived: _Optional[int] = ..., files_duplicate: _Optional[int] = ..., bytes_duplicate: _Optional[int] = ..., files_quarantined: _Optional[int] = ..., bytes_quarantined: _Optional[int] = ..., files_released: _Optional[int] = ...) -> None: ...
 
 class Reception(_message.Message):
-    __slots__ = ("id", "receiver", "study_instance_uid", "arrival", "step", "counts", "subject_label", "session_label", "storage", "failure", "start_time", "last_file_time", "step_time", "end_time", "associations", "calling_ae_titles", "calling_ae_titles_truncated", "retry_of", "retry_reception", "discard_reason", "discard_time")
+    __slots__ = ("id", "receiver", "study_instance_uid", "arrival", "step", "counts", "patient_label", "study_label", "storage", "failure", "start_time", "last_file_time", "step_time", "end_time", "associations", "calling_ae_titles", "calling_ae_titles_truncated", "retry_of", "retry_reception", "discard_reason", "discard_time")
     ID_FIELD_NUMBER: _ClassVar[int]
     RECEIVER_FIELD_NUMBER: _ClassVar[int]
     STUDY_INSTANCE_UID_FIELD_NUMBER: _ClassVar[int]
     ARRIVAL_FIELD_NUMBER: _ClassVar[int]
     STEP_FIELD_NUMBER: _ClassVar[int]
     COUNTS_FIELD_NUMBER: _ClassVar[int]
-    SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
-    SESSION_LABEL_FIELD_NUMBER: _ClassVar[int]
+    PATIENT_LABEL_FIELD_NUMBER: _ClassVar[int]
+    STUDY_LABEL_FIELD_NUMBER: _ClassVar[int]
     STORAGE_FIELD_NUMBER: _ClassVar[int]
     FAILURE_FIELD_NUMBER: _ClassVar[int]
     START_TIME_FIELD_NUMBER: _ClassVar[int]
@@ -96,8 +96,8 @@ class Reception(_message.Message):
     arrival: int
     step: ReceptionStep
     counts: ReceptionCounts
-    subject_label: str
-    session_label: str
+    patient_label: str
+    study_label: str
     storage: str
     failure: str
     start_time: _timestamp_pb2.Timestamp
@@ -111,9 +111,9 @@ class Reception(_message.Message):
     retry_reception: str
     discard_reason: str
     discard_time: _timestamp_pb2.Timestamp
-    def __init__(self, id: _Optional[str] = ..., receiver: _Optional[str] = ..., study_instance_uid: _Optional[str] = ..., arrival: _Optional[int] = ..., step: _Optional[_Union[ReceptionStep, str]] = ..., counts: _Optional[_Union[ReceptionCounts, _Mapping]] = ..., subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., storage: _Optional[str] = ..., failure: _Optional[str] = ..., start_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., last_file_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., step_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., end_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., associations: _Optional[int] = ..., calling_ae_titles: _Optional[_Iterable[str]] = ..., calling_ae_titles_truncated: _Optional[bool] = ..., retry_of: _Optional[str] = ..., retry_reception: _Optional[str] = ..., discard_reason: _Optional[str] = ..., discard_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...
+    def __init__(self, id: _Optional[str] = ..., receiver: _Optional[str] = ..., study_instance_uid: _Optional[str] = ..., arrival: _Optional[int] = ..., step: _Optional[_Union[ReceptionStep, str]] = ..., counts: _Optional[_Union[ReceptionCounts, _Mapping]] = ..., patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., storage: _Optional[str] = ..., failure: _Optional[str] = ..., start_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., last_file_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., step_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., end_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., associations: _Optional[int] = ..., calling_ae_titles: _Optional[_Iterable[str]] = ..., calling_ae_titles_truncated: _Optional[bool] = ..., retry_of: _Optional[str] = ..., retry_reception: _Optional[str] = ..., discard_reason: _Optional[str] = ..., discard_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...
 
-class ReceptionScan(_message.Message):
+class ReceptionSeries(_message.Message):
     __slots__ = ("label", "series_instance_uid", "files", "bytes")
     LABEL_FIELD_NUMBER: _ClassVar[int]
     SERIES_INSTANCE_UID_FIELD_NUMBER: _ClassVar[int]
@@ -176,28 +176,28 @@ class GetReceptionRequest(_message.Message):
     def __init__(self, tenant: _Optional[str] = ..., id: _Optional[str] = ...) -> None: ...
 
 class GetReceptionResponse(_message.Message):
-    __slots__ = ("reception", "scans", "scans_truncated", "arrivals")
+    __slots__ = ("reception", "series", "series_truncated", "arrivals")
     RECEPTION_FIELD_NUMBER: _ClassVar[int]
-    SCANS_FIELD_NUMBER: _ClassVar[int]
-    SCANS_TRUNCATED_FIELD_NUMBER: _ClassVar[int]
+    SERIES_FIELD_NUMBER: _ClassVar[int]
+    SERIES_TRUNCATED_FIELD_NUMBER: _ClassVar[int]
     ARRIVALS_FIELD_NUMBER: _ClassVar[int]
     reception: Reception
-    scans: _containers.RepeatedCompositeFieldContainer[ReceptionScan]
-    scans_truncated: bool
+    series: _containers.RepeatedCompositeFieldContainer[ReceptionSeries]
+    series_truncated: bool
     arrivals: _containers.RepeatedCompositeFieldContainer[ReceptionArrival]
-    def __init__(self, reception: _Optional[_Union[Reception, _Mapping]] = ..., scans: _Optional[_Iterable[_Union[ReceptionScan, _Mapping]]] = ..., scans_truncated: _Optional[bool] = ..., arrivals: _Optional[_Iterable[_Union[ReceptionArrival, _Mapping]]] = ...) -> None: ...
+    def __init__(self, reception: _Optional[_Union[Reception, _Mapping]] = ..., series: _Optional[_Iterable[_Union[ReceptionSeries, _Mapping]]] = ..., series_truncated: _Optional[bool] = ..., arrivals: _Optional[_Iterable[_Union[ReceptionArrival, _Mapping]]] = ...) -> None: ...
 
-class IngestScan(_message.Message):
-    __slots__ = ("label", "instances_archived_now", "instances_in_scan_now", "bytes")
+class IngestSeries(_message.Message):
+    __slots__ = ("label", "instances_archived_now", "instances_in_series_now", "bytes")
     LABEL_FIELD_NUMBER: _ClassVar[int]
     INSTANCES_ARCHIVED_NOW_FIELD_NUMBER: _ClassVar[int]
-    INSTANCES_IN_SCAN_NOW_FIELD_NUMBER: _ClassVar[int]
+    INSTANCES_IN_SERIES_NOW_FIELD_NUMBER: _ClassVar[int]
     BYTES_FIELD_NUMBER: _ClassVar[int]
     label: str
     instances_archived_now: int
-    instances_in_scan_now: int
+    instances_in_series_now: int
     bytes: int
-    def __init__(self, label: _Optional[str] = ..., instances_archived_now: _Optional[int] = ..., instances_in_scan_now: _Optional[int] = ..., bytes: _Optional[int] = ...) -> None: ...
+    def __init__(self, label: _Optional[str] = ..., instances_archived_now: _Optional[int] = ..., instances_in_series_now: _Optional[int] = ..., bytes: _Optional[int] = ...) -> None: ...
 
 class IngestQuarantine(_message.Message):
     __slots__ = ("code", "files")
@@ -208,22 +208,22 @@ class IngestQuarantine(_message.Message):
     def __init__(self, code: _Optional[_Union[_quarantine_pb2.QuarantineReason, str]] = ..., files: _Optional[int] = ...) -> None: ...
 
 class IngestSummary(_message.Message):
-    __slots__ = ("scans", "scans_truncated", "quarantined", "rule_set", "profile", "profile_version", "mpps")
-    SCANS_FIELD_NUMBER: _ClassVar[int]
-    SCANS_TRUNCATED_FIELD_NUMBER: _ClassVar[int]
+    __slots__ = ("series", "series_truncated", "quarantined", "rule_set", "profile", "profile_version", "mpps")
+    SERIES_FIELD_NUMBER: _ClassVar[int]
+    SERIES_TRUNCATED_FIELD_NUMBER: _ClassVar[int]
     QUARANTINED_FIELD_NUMBER: _ClassVar[int]
     RULE_SET_FIELD_NUMBER: _ClassVar[int]
     PROFILE_FIELD_NUMBER: _ClassVar[int]
     PROFILE_VERSION_FIELD_NUMBER: _ClassVar[int]
     MPPS_FIELD_NUMBER: _ClassVar[int]
-    scans: _containers.RepeatedCompositeFieldContainer[IngestScan]
-    scans_truncated: bool
+    series: _containers.RepeatedCompositeFieldContainer[IngestSeries]
+    series_truncated: bool
     quarantined: _containers.RepeatedCompositeFieldContainer[IngestQuarantine]
     rule_set: int
     profile: str
     profile_version: int
     mpps: MppsSummary
-    def __init__(self, scans: _Optional[_Iterable[_Union[IngestScan, _Mapping]]] = ..., scans_truncated: _Optional[bool] = ..., quarantined: _Optional[_Iterable[_Union[IngestQuarantine, _Mapping]]] = ..., rule_set: _Optional[int] = ..., profile: _Optional[str] = ..., profile_version: _Optional[int] = ..., mpps: _Optional[_Union[MppsSummary, _Mapping]] = ...) -> None: ...
+    def __init__(self, series: _Optional[_Iterable[_Union[IngestSeries, _Mapping]]] = ..., series_truncated: _Optional[bool] = ..., quarantined: _Optional[_Iterable[_Union[IngestQuarantine, _Mapping]]] = ..., rule_set: _Optional[int] = ..., profile: _Optional[str] = ..., profile_version: _Optional[int] = ..., mpps: _Optional[_Union[MppsSummary, _Mapping]] = ...) -> None: ...
 
 class MppsSummary(_message.Message):
     __slots__ = ("state", "expected", "arrived")
@@ -235,7 +235,7 @@ class MppsSummary(_message.Message):
     arrived: int
     def __init__(self, state: _Optional[_Union[MppsState, str]] = ..., expected: _Optional[int] = ..., arrived: _Optional[int] = ...) -> None: ...
 
-class SessionArrival(_message.Message):
+class StudyArrival(_message.Message):
     __slots__ = ("reception", "receiver", "arrival", "first_arrival", "step", "counts", "start_time", "end_time", "failure", "retry_of", "summary")
     RECEPTION_FIELD_NUMBER: _ClassVar[int]
     RECEIVER_FIELD_NUMBER: _ClassVar[int]
@@ -261,27 +261,27 @@ class SessionArrival(_message.Message):
     summary: IngestSummary
     def __init__(self, reception: _Optional[str] = ..., receiver: _Optional[str] = ..., arrival: _Optional[int] = ..., first_arrival: _Optional[bool] = ..., step: _Optional[_Union[ReceptionStep, str]] = ..., counts: _Optional[_Union[ReceptionCounts, _Mapping]] = ..., start_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., end_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., failure: _Optional[str] = ..., retry_of: _Optional[str] = ..., summary: _Optional[_Union[IngestSummary, _Mapping]] = ...) -> None: ...
 
-class GetSessionIngestRequest(_message.Message):
-    __slots__ = ("tenant", "subject_label", "session_label", "id")
+class GetStudyIngestRequest(_message.Message):
+    __slots__ = ("tenant", "patient_label", "study_label", "id")
     TENANT_FIELD_NUMBER: _ClassVar[int]
-    SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
-    SESSION_LABEL_FIELD_NUMBER: _ClassVar[int]
+    PATIENT_LABEL_FIELD_NUMBER: _ClassVar[int]
+    STUDY_LABEL_FIELD_NUMBER: _ClassVar[int]
     ID_FIELD_NUMBER: _ClassVar[int]
     tenant: str
-    subject_label: str
-    session_label: str
+    patient_label: str
+    study_label: str
     id: str
-    def __init__(self, tenant: _Optional[str] = ..., subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., id: _Optional[str] = ...) -> None: ...
+    def __init__(self, tenant: _Optional[str] = ..., patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., id: _Optional[str] = ...) -> None: ...
 
-class GetSessionIngestResponse(_message.Message):
+class GetStudyIngestResponse(_message.Message):
     __slots__ = ("arrivals", "arrivals_truncated", "settled")
     ARRIVALS_FIELD_NUMBER: _ClassVar[int]
     ARRIVALS_TRUNCATED_FIELD_NUMBER: _ClassVar[int]
     SETTLED_FIELD_NUMBER: _ClassVar[int]
-    arrivals: _containers.RepeatedCompositeFieldContainer[SessionArrival]
+    arrivals: _containers.RepeatedCompositeFieldContainer[StudyArrival]
     arrivals_truncated: bool
     settled: bool
-    def __init__(self, arrivals: _Optional[_Iterable[_Union[SessionArrival, _Mapping]]] = ..., arrivals_truncated: _Optional[bool] = ..., settled: _Optional[bool] = ...) -> None: ...
+    def __init__(self, arrivals: _Optional[_Iterable[_Union[StudyArrival, _Mapping]]] = ..., arrivals_truncated: _Optional[bool] = ..., settled: _Optional[bool] = ...) -> None: ...
 
 class RetryReceptionRequest(_message.Message):
     __slots__ = ("tenant", "id", "receiver")

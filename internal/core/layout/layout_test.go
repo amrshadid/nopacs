@@ -9,7 +9,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/core/label"
 )
 
-var scan = label.Path{Subject: "SUB-001", Session: "20240131-1.2.3", Scan: "3-1.2.4"}
+var series = label.Path{Patient: "SUB-001", Study: "20240131-1.2.3", Series: "3-1.2.4"}
 
 // TestBuild guards the three key forms and the prefix, exactly as the
 // layout states them.
@@ -18,10 +18,10 @@ func TestBuild(t *testing.T) {
 		got  func() (string, error)
 		want string
 	}{
-		{func() (string, error) { return InstanceKey(scan, "1.2.5.6") }, "data/SUB-001/20240131-1.2.3/3-1.2.4/1.2.5.6.dcm"},
-		{func() (string, error) { return ManifestKey(scan) }, "meta/SUB-001/20240131-1.2.3/3-1.2.4/manifest.json"},
-		{func() (string, error) { return MetadataKey(scan) }, "meta/SUB-001/20240131-1.2.3/3-1.2.4/metadata.json"},
-		{func() (string, error) { return InstancePrefix(scan) }, "data/SUB-001/20240131-1.2.3/3-1.2.4/"},
+		{func() (string, error) { return InstanceKey(series, "1.2.5.6") }, "data/SUB-001/20240131-1.2.3/3-1.2.4/1.2.5.6.dcm"},
+		{func() (string, error) { return ManifestKey(series) }, "meta/SUB-001/20240131-1.2.3/3-1.2.4/manifest.json"},
+		{func() (string, error) { return MetadataKey(series) }, "meta/SUB-001/20240131-1.2.3/3-1.2.4/metadata.json"},
+		{func() (string, error) { return InstancePrefix(series) }, "data/SUB-001/20240131-1.2.3/3-1.2.4/"},
 	} {
 		got, err := c.got()
 		if err != nil || got != c.want {
@@ -34,16 +34,16 @@ func TestBuild(t *testing.T) {
 // valid: each label, the UID, the kind, and a UID on a meta key.
 func TestBuildRefuses(t *testing.T) {
 	bad := []Key{
-		{Kind: Instance, Path: label.Path{Subject: "..", Session: "a", Scan: "b"}, SOPInstanceUID: "1.2"},
-		{Kind: Instance, Path: label.Path{Subject: "a", Session: "b/c", Scan: "d"}, SOPInstanceUID: "1.2"},
-		{Kind: Instance, Path: label.Path{Subject: "a", Session: "b", Scan: ""}, SOPInstanceUID: "1.2"},
-		{Kind: Instance, Path: label.Path{Subject: "a", Session: "b", Scan: "NUL"}, SOPInstanceUID: "1.2"},
-		{Kind: Instance, Path: scan, SOPInstanceUID: ""},
-		{Kind: Instance, Path: scan, SOPInstanceUID: "1.02"},
-		{Kind: Instance, Path: scan, SOPInstanceUID: "../../x"},
-		{Kind: Manifest, Path: scan, SOPInstanceUID: "1.2"},
-		{Kind: 0, Path: scan},
-		{Kind: 9, Path: scan},
+		{Kind: Instance, Path: label.Path{Patient: "..", Study: "a", Series: "b"}, SOPInstanceUID: "1.2"},
+		{Kind: Instance, Path: label.Path{Patient: "a", Study: "b/c", Series: "d"}, SOPInstanceUID: "1.2"},
+		{Kind: Instance, Path: label.Path{Patient: "a", Study: "b", Series: ""}, SOPInstanceUID: "1.2"},
+		{Kind: Instance, Path: label.Path{Patient: "a", Study: "b", Series: "NUL"}, SOPInstanceUID: "1.2"},
+		{Kind: Instance, Path: series, SOPInstanceUID: ""},
+		{Kind: Instance, Path: series, SOPInstanceUID: "1.02"},
+		{Kind: Instance, Path: series, SOPInstanceUID: "../../x"},
+		{Kind: Manifest, Path: series, SOPInstanceUID: "1.2"},
+		{Kind: 0, Path: series},
+		{Kind: 9, Path: series},
 	}
 	for _, k := range bad {
 		if s, err := k.String(); err == nil || !errors.Is(err, ErrKey) {
@@ -59,15 +59,15 @@ func TestBuildRefuses(t *testing.T) {
 // must refuse because they do not build back to themselves.
 func TestParse(t *testing.T) {
 	k, err := Parse("data/SUB-001/20240131-1.2.3/3-1.2.4/1.2.5.6.dcm")
-	if err != nil || k != (Key{Kind: Instance, Path: scan, SOPInstanceUID: "1.2.5.6"}) {
+	if err != nil || k != (Key{Kind: Instance, Path: series, SOPInstanceUID: "1.2.5.6"}) {
 		t.Fatalf("%+v %v", k, err)
 	}
 	k, err = Parse("meta/SUB-001/20240131-1.2.3/3-1.2.4/manifest.json")
-	if err != nil || k != (Key{Kind: Manifest, Path: scan}) {
+	if err != nil || k != (Key{Kind: Manifest, Path: series}) {
 		t.Fatalf("%+v %v", k, err)
 	}
 	k, err = Parse("meta/SUB-001/20240131-1.2.3/3-1.2.4/metadata.json")
-	if err != nil || k != (Key{Kind: Metadata, Path: scan}) {
+	if err != nil || k != (Key{Kind: Metadata, Path: series}) {
 		t.Fatalf("%+v %v", k, err)
 	}
 	for _, s := range []string{
@@ -141,7 +141,7 @@ func TestRoundTrip(t *testing.T) {
 	}
 	longest := 0
 	for range 20000 {
-		k := Key{Kind: Kind(1 + r.IntN(3)), Path: label.Path{Subject: lab(), Session: lab(), Scan: lab()}}
+		k := Key{Kind: Kind(1 + r.IntN(3)), Path: label.Path{Patient: lab(), Study: lab(), Series: lab()}}
 		if k.Kind == Instance {
 			k.SOPInstanceUID = id()
 		}
@@ -195,21 +195,21 @@ func TestRevisionKey(t *testing.T) {
 		{37, "data/SUB-001/20240131-1.2.3/3-1.2.4/1.2.5.6.r37.dcm", 37},
 		{MaxRevision, "data/SUB-001/20240131-1.2.3/3-1.2.4/1.2.5.6.r1000000.dcm", MaxRevision},
 	} {
-		got, err := RevisionKey(scan, "1.2.5.6", c.n)
+		got, err := RevisionKey(series, "1.2.5.6", c.n)
 		if err != nil || got != c.want {
 			t.Fatalf("revision %d: got %q %v, want %q", c.n, got, err, c.want)
 		}
 		k, err := Parse(got)
-		if err != nil || k != (Key{Kind: Instance, Path: scan, SOPInstanceUID: "1.2.5.6", Revision: c.rev}) || k.Rev() != max(c.n, 1) {
+		if err != nil || k != (Key{Kind: Instance, Path: series, SOPInstanceUID: "1.2.5.6", Revision: c.rev}) || k.Rev() != max(c.n, 1) {
 			t.Fatalf("%q: parsed as %+v, %v", got, k, err)
 		}
 	}
 	for _, n := range []int{0, -1, MaxRevision + 1} {
-		if s, err := RevisionKey(scan, "1.2.5.6", n); err == nil || !errors.Is(err, ErrKey) {
+		if s, err := RevisionKey(series, "1.2.5.6", n); err == nil || !errors.Is(err, ErrKey) {
 			t.Errorf("revision %d: built %q, %v", n, s, err)
 		}
 	}
-	if s, err := (Key{Kind: Manifest, Path: scan, Revision: 2}).String(); err == nil {
+	if s, err := (Key{Kind: Manifest, Path: series, Revision: 2}).String(); err == nil {
 		t.Errorf("a manifest key with a revision was built: %q", s)
 	}
 }
@@ -236,7 +236,7 @@ func TestParseRefusesBadRevisions(t *testing.T) {
 // TestRevisionKeyLongest guards MaxKeyLength: the longest revision key of
 // the longest parts still parses.
 func TestRevisionKeyLongest(t *testing.T) {
-	long := label.Path{Subject: strings.Repeat("a", label.MaxLength), Session: strings.Repeat("b", label.MaxLength), Scan: strings.Repeat("c", label.MaxLength)}
+	long := label.Path{Patient: strings.Repeat("a", label.MaxLength), Study: strings.Repeat("b", label.MaxLength), Series: strings.Repeat("c", label.MaxLength)}
 	u := "1" + strings.Repeat(".2", 31)
 	got, err := RevisionKey(long, u, MaxRevision)
 	if err != nil || len(got) > MaxKeyLength {
@@ -279,10 +279,10 @@ func TestCorrectionKey(t *testing.T) {
 			t.Errorf("%q parsed as %q", s, id)
 		}
 	}
-	// Neither record's key is a scan's key.
+	// Neither record's key is a series' key.
 	for _, s := range []string{OwnerKey, got} {
 		if k, err := Parse(s); err == nil {
-			t.Errorf("%q parsed as a scan file: %+v", s, k)
+			t.Errorf("%q parsed as a series file: %+v", s, k)
 		}
 	}
 }
@@ -316,6 +316,6 @@ func TestHoldKey(t *testing.T) {
 		t.Errorf("a hold record's key %q parsed as a correction record's", got)
 	}
 	if k, err := Parse(got); err == nil {
-		t.Errorf("%q parsed as a scan file: %+v", got, k)
+		t.Errorf("%q parsed as a series file: %+v", got, k)
 	}
 }

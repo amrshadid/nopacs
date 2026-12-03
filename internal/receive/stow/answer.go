@@ -32,9 +32,9 @@ var (
 // UIDs is not retrieved by the ones the sender sent; a URL by the remapped
 // ones would hand the sender the mapping. The answer then lists each
 // stored instance by its class and the SOP Instance UID the sender sent.
-func answer(base, study string, outcomes []outcome, retrieve bool) ([]byte, error) {
+func answer(base, studyUID string, outcomes []outcome, retrieve bool) ([]byte, error) {
 	stored, failed := sequence.New(), sequence.New()
-	studies := map[string]bool{}
+	studyUIDs := map[string]bool{}
 	for _, o := range outcomes {
 		if !o.listed {
 			continue
@@ -55,14 +55,14 @@ func answer(base, study string, outcomes []outcome, retrieve bool) ([]byte, erro
 			}
 			continue
 		}
-		studies[o.study] = true
+		studyUIDs[o.studyUID] = true
 		if !retrieve {
 			if err := stored.Append(item); err != nil {
 				return nil, err
 			}
 			continue
 		}
-		if err := add(item, tagRetrieveURL, dataelem.UR, base+"/studies/"+o.study+"/series/"+o.series+"/instances/"+o.instance); err != nil {
+		if err := add(item, tagRetrieveURL, dataelem.UR, base+"/studies/"+o.studyUID+"/series/"+o.seriesUID+"/instances/"+o.instance); err != nil {
 			return nil, err
 		}
 		if err := stored.Append(item); err != nil {
@@ -70,13 +70,13 @@ func answer(base, study string, outcomes []outcome, retrieve bool) ([]byte, erro
 		}
 	}
 	ds := dataset.NewDataset()
-	if study == "" && len(studies) == 1 {
-		for only := range studies {
-			study = only
+	if studyUID == "" && len(studyUIDs) == 1 {
+		for only := range studyUIDs {
+			studyUID = only
 		}
 	}
-	if retrieve && study != "" && stored.Length() > 0 {
-		if err := add(ds, tagRetrieveURL, dataelem.UR, base+"/studies/"+study); err != nil {
+	if retrieve && studyUID != "" && stored.Length() > 0 {
+		if err := add(ds, tagRetrieveURL, dataelem.UR, base+"/studies/"+studyUID); err != nil {
 			return nil, err
 		}
 	}

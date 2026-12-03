@@ -24,7 +24,7 @@ func jobRig(t *testing.T) *rig {
 func counts(n, sent, warned, refused int64) *v1.JobCounts {
 	return &v1.JobCounts{Instances: n, Bytes: n * 1000, InstancesSent: sent, BytesSent: sent * 1000, InstancesWarned: warned, BytesWarned: warned * 1000,
 		InstancesRefused: refused, BytesRefused: refused * 1000, InstancesRemaining: n - sent - warned - refused, BytesRemaining: (n - sent - warned - refused) * 1000,
-		Scans: 2, ScansDone: 1, Listed: true}
+		Series: 2, SeriesDone: 1, Listed: true}
 }
 
 // jobStep is the event of a job reaching a state with counts.
@@ -39,25 +39,25 @@ func jobStep(job string, state v1.JobState, c *v1.JobCounts) *v1.Event {
 func TestJobCommands(t *testing.T) {
 	r := jobRig(t)
 
-	create := r.run("job", "create", "lab1", "--sender", "pacs", "sub-0017/ses-1/scan-4")
-	for label, want := range map[string]string{"ID": "job_1", "State": "queued", "Sends": "sub-0017/ses-1/scan-4", "Sender": "pacs",
-		"Progress": "[                    ] 0 of 0 instances answered (0%): 0 sent; 0 remaining; still listing the scans, so the total grows"} {
+	create := r.run("job", "create", "lab1", "--sender", "pacs", "pat-0017/stu-1/ser-4")
+	for label, want := range map[string]string{"ID": "job_1", "State": "queued", "Sends": "pat-0017/stu-1/ser-4", "Sender": "pacs",
+		"Progress": "[                    ] 0 of 0 instances answered (0%): 0 sent; 0 remaining; still listing the series, so the total grows"} {
 		if got := field(create.stdout, label); create.code != 0 || got != want {
 			t.Errorf("job create: %s is %q, want %q:\n%s", label, got, want, create.stdout)
 		}
 	}
-	r.must("job", "create", "lab1", "--sender", "pacs", "sub-0017/ses-1")
-	r.must("job", "create", "lab1", "--sender", "pacs", "sub-0017")
-	doc := document(t, r.run("job", "create", "lab1", "--sender", "pacs", "sub-0018", "--json"))
+	r.must("job", "create", "lab1", "--sender", "pacs", "pat-0017/stu-1")
+	r.must("job", "create", "lab1", "--sender", "pacs", "pat-0017")
+	doc := document(t, r.run("job", "create", "lab1", "--sender", "pacs", "pat-0018", "--json"))
 	send := doc["job"].(map[string]any)["send"].(map[string]any)
-	if send["subjectLabel"] != "sub-0018" || send["sessionLabel"] != "" || send["sender"] != "pacs" {
+	if send["patientLabel"] != "pat-0018" || send["studyLabel"] != "" || send["sender"] != "pacs" {
 		t.Errorf("create --json: %v", send)
 	}
 
 	r.fake.SetJob("lab1", "job_1", v1.JobState_JOB_STATE_RUNNING, counts(100, 40, 2, 3))
 	got := r.run("job", "show", "lab1", "job_1")
 	for label, want := range map[string]string{"State": "running", "Refused": "3, 2.9 KiB", "Remaining": "55, 53.7 KiB",
-		"Progress": "[=========>          ] 45 of 100 instances answered (45%): 40 sent, 2 with a warning, 3 refused; 55 remaining; scans 1 of 2 done"} {
+		"Progress": "[=========>          ] 45 of 100 instances answered (45%): 40 sent, 2 with a warning, 3 refused; 55 remaining; series 1 of 2 done"} {
 		if g := field(got.stdout, label); got.code != 0 || g != want {
 			t.Errorf("job show: %s is %q, want %q:\n%s", label, g, want, got.stdout)
 		}
@@ -104,12 +104,12 @@ func TestJobCommands(t *testing.T) {
 	if res := r.run("job", "retry", "lab1", "job_3"); res.code != 5 {
 		t.Errorf("retry a job that sent everything: %+v", res)
 	}
-	if res := r.run("job", "create", "lab1", "--sender", "ghost", "sub-1"); res.code != 5 || !strings.Contains(res.stderr, "no sender with that name") {
+	if res := r.run("job", "create", "lab1", "--sender", "ghost", "pat-1"); res.code != 5 || !strings.Contains(res.stderr, "no sender with that name") {
 		t.Errorf("create for a sender that is not there: %+v", res)
 	}
 	for name, args := range map[string][]string{
-		"no sender":     {"job", "create", "lab1", "sub-1"},
-		"empty part":    {"job", "create", "lab1", "--sender", "pacs", "sub-1//scan"},
+		"no sender":     {"job", "create", "lab1", "pat-1"},
+		"empty part":    {"job", "create", "lab1", "--sender", "pacs", "pat-1//series"},
 		"too deep":      {"job", "create", "lab1", "--sender", "pacs", "a/b/c/d"},
 		"no target":     {"job", "create", "lab1", "--sender", "pacs"},
 		"watch no id":   {"job", "watch", "lab1"},
@@ -127,20 +127,20 @@ func TestJobCommands(t *testing.T) {
 // asked for, and the document.
 func TestJobFailures(t *testing.T) {
 	r := jobRig(t)
-	r.must("job", "create", "lab1", "--sender", "pacs", "sub-0017")
+	r.must("job", "create", "lab1", "--sender", "pacs", "pat-0017")
 	r.fake.SetJob("lab1", "job_1", v1.JobState_JOB_STATE_PARTIAL, counts(10, 7, 1, 2))
 	at := timestamppb.New(fixedNow)
-	r.fake.AddJobFailure("lab1", "job_1", &v1.JobFailure{InstanceId: "i-1", SubjectLabel: "sub-0017", SessionLabel: "ses-1", ScanLabel: "scan-4",
+	r.fake.AddJobFailure("lab1", "job_1", &v1.JobFailure{InstanceId: "i-1", PatientLabel: "pat-0017", StudyLabel: "stu-1", SeriesLabel: "ser-4",
 		Code: v1.JobFailureCode_JOB_FAILURE_CODE_PEER_REFUSED, PeerStatus: 0xA900, Detail: "cannot understand", Time: at})
-	r.fake.AddJobFailure("lab1", "job_1", &v1.JobFailure{InstanceId: "i-2", SubjectLabel: "sub-0017", SessionLabel: "ses-1", ScanLabel: "scan-5",
+	r.fake.AddJobFailure("lab1", "job_1", &v1.JobFailure{InstanceId: "i-2", PatientLabel: "pat-0017", StudyLabel: "stu-1", SeriesLabel: "ser-5",
 		Code: v1.JobFailureCode_JOB_FAILURE_CODE_CLASS_NOT_ACCEPTED, Time: at})
-	r.fake.AddJobFailure("lab1", "job_1", &v1.JobFailure{InstanceId: "i-3", SubjectLabel: "sub-0017", SessionLabel: "ses-1", ScanLabel: "scan-5",
+	r.fake.AddJobFailure("lab1", "job_1", &v1.JobFailure{InstanceId: "i-3", PatientLabel: "pat-0017", StudyLabel: "stu-1", SeriesLabel: "ser-5",
 		Code: v1.JobFailureCode_JOB_FAILURE_CODE_PEER_WARNING, PeerStatus: 0xB000, Detail: "coerced", Time: at})
 
 	expect(t, r.run("job", "failures", "lab1", "job_1"), 0,
-		"SCAN                   INSTANCE  WHY                 PEER STATUS  DETAIL             TIME\n"+
-			"sub-0017/ses-1/scan-4  i-1       peer refused        A900         cannot understand  2026-11-17 15:00:00 +03:00\n"+
-			"sub-0017/ses-1/scan-5  i-2       class not accepted  -            -                  2026-11-17 15:00:00 +03:00\n", "")
+		"SERIES                INSTANCE  WHY                 PEER STATUS  DETAIL             TIME\n"+
+			"pat-0017/stu-1/ser-4  i-1       peer refused        A900         cannot understand  2026-11-17 15:00:00 +03:00\n"+
+			"pat-0017/stu-1/ser-5  i-2       class not accepted  -            -                  2026-11-17 15:00:00 +03:00\n", "")
 	with := r.run("job", "failures", "lab1", "job_1", "--warnings")
 	if with.code != 0 || !strings.Contains(with.stdout, "peer warning") || !strings.Contains(with.stdout, "B000") {
 		t.Errorf("--warnings: %+v", with)
@@ -155,7 +155,7 @@ func TestJobFailures(t *testing.T) {
 
 	// An HTTP status, of a stow request refused whole, is shown in decimal
 	// after "HTTP"; a DICOM status stays hexadecimal.
-	r.fake.AddJobFailure("lab1", "job_1", &v1.JobFailure{InstanceId: "i-3", SubjectLabel: "sub-0017", SessionLabel: "ses-1", ScanLabel: "scan-6",
+	r.fake.AddJobFailure("lab1", "job_1", &v1.JobFailure{InstanceId: "i-3", PatientLabel: "pat-0017", StudyLabel: "stu-1", SeriesLabel: "ser-6",
 		Code: v1.JobFailureCode_JOB_FAILURE_CODE_PEER_REFUSED, PeerStatus: 415, PeerStatusHttp: true, Detail: "the peer refused the whole request", Time: at})
 	http := r.run("job", "failures", "lab1", "job_1")
 	if http.code != 0 || !strings.Contains(http.stdout, "HTTP 415") || strings.Contains(http.stdout, "019F") || !strings.Contains(http.stdout, "A900") {
@@ -169,8 +169,8 @@ func TestJobFailures(t *testing.T) {
 // exit code says whether everything was sent.
 func TestJobWatch(t *testing.T) {
 	r := jobRig(t)
-	r.must("job", "create", "lab1", "--sender", "pacs", "sub-0017")
-	r.must("job", "create", "lab1", "--sender", "pacs", "sub-0018")
+	r.must("job", "create", "lab1", "--sender", "pacs", "pat-0017")
+	r.must("job", "create", "lab1", "--sender", "pacs", "pat-0018")
 	r.fake.SetJob("lab1", "job_1", v1.JobState_JOB_STATE_RUNNING, counts(100, 0, 0, 0))
 	progress := func(job string, c *v1.JobCounts) *v1.Event {
 		return &v1.Event{Cursor: "p-" + job + "-" + itoa(c.GetInstancesSent()), Time: timestamppb.New(fixedNow), Type: v1.EventType_EVENT_TYPE_JOB_PROGRESS,
@@ -188,9 +188,9 @@ func TestJobWatch(t *testing.T) {
 		t.Fatalf("watch: %+v", res)
 	}
 	for i, want := range []string{
-		"2026-11-17 15:00:00 +03:00  running   [                    ] 0 of 100 instances answered (0%): 0 sent; 100 remaining; scans 1 of 2 done",
-		"2026-11-17 15:00:00 +03:00  running   [==========>         ] 50 of 100 instances answered (50%): 50 sent; 50 remaining; scans 1 of 2 done",
-		"2026-11-17 15:00:00 +03:00  done      [====================] 100 of 100 instances answered (100%): 100 sent; 0 remaining; scans 1 of 2 done",
+		"2026-11-17 15:00:00 +03:00  running   [                    ] 0 of 100 instances answered (0%): 0 sent; 100 remaining; series 1 of 2 done",
+		"2026-11-17 15:00:00 +03:00  running   [==========>         ] 50 of 100 instances answered (50%): 50 sent; 50 remaining; series 1 of 2 done",
+		"2026-11-17 15:00:00 +03:00  done      [====================] 100 of 100 instances answered (100%): 100 sent; 0 remaining; series 1 of 2 done",
 	} {
 		if lines[i] != want {
 			t.Errorf("line %d:\n%s\nwant:\n%s", i, lines[i], want)
@@ -219,11 +219,11 @@ func TestJobWatch(t *testing.T) {
 	}
 
 	// With --json each update is one document, the last the job as read.
-	r.must("job", "create", "lab1", "--sender", "pacs", "sub-0019")
+	r.must("job", "create", "lab1", "--sender", "pacs", "pat-0019")
 	r.fake.SetJob("lab1", "job_3", v1.JobState_JOB_STATE_RUNNING, counts(4, 0, 0, 0))
 	r.fake.QueueEvent("lab1", jobStep("job_3", v1.JobState_JOB_STATE_DONE, counts(4, 4, 0, 0)))
 	js := r.run("job", "watch", "lab1", "job_3", "--json")
-	if js.code != 0 || strings.Count(js.stdout, "\"schemaVersion\": 1") != 3 || !strings.Contains(js.stdout, "\"state\": \"JOB_STATE_DONE\"") {
+	if js.code != 0 || strings.Count(js.stdout, "\"schemaVersion\": 2") != 3 || !strings.Contains(js.stdout, "\"state\": \"JOB_STATE_DONE\"") {
 		t.Errorf("watch --json: %+v", js)
 	}
 }

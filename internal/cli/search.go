@@ -16,7 +16,7 @@ import (
 
 // searchLevels are the levels "search --level" names.
 var searchLevels = map[string]v1.SearchLevel{
-	"scan": v1.SearchLevel_SEARCH_LEVEL_SCAN, "session": v1.SearchLevel_SEARCH_LEVEL_SESSION, "subject": v1.SearchLevel_SEARCH_LEVEL_SUBJECT,
+	"series": v1.SearchLevel_SEARCH_LEVEL_SERIES, "study": v1.SearchLevel_SEARCH_LEVEL_STUDY, "patient": v1.SearchLevel_SEARCH_LEVEL_PATIENT,
 }
 
 // newSearch builds "search".
@@ -25,40 +25,41 @@ func (a *app) newSearch() *cobra.Command {
 	var count bool
 	var l listFlags
 	cmd := &cobra.Command{
-		Use:   "search <tenant> [<condition>] [--level scan|session|subject] [--count] [--facet FIELD] [--limit N | --all]",
-		Short: "Find scans, sessions or subjects by the values their files hold",
+		Use:   "search <tenant> [<condition>] [--level series|study|patient] [--count] [--facet FIELD] [--limit N | --all]",
+		Short: "Find series, studies or patients by the values their files hold",
 		Long: `Search a tenant by a condition on the header values of its archived files, in
 the condition language the routing rules of a receiver are written in:
 
   Modality in ("MR", "CT") and SeriesDescription contains "mprage"
-  has scan (SliceThickness between 0.8 and 1.2)
+  has series (SliceThickness between 0.8 and 1.2)
 
-Leaves compare a DICOM keyword or tag, or a catalog field (session.date,
-subject.label, calling_ae, called_ae, session.receiver), with =, == (exact),
+Leaves compare a DICOM keyword or tag, or a catalog field (study.date,
+patient.label, calling_ae, called_ae, study.receiver), with =, == (exact),
 !=, in, <, <=, >, >=, between, prefix, like, contains, words, present or
 absent; and, or and not join them; has and every reach across levels. A
 condition no index serves is refused, naming the attribute to index. Quote the
 condition for the shell.
 
---level chooses what is listed (scans by default). --count adds how many rows
+--level chooses what is listed (series by default). --count adds how many rows
 match, counted up to the tenant's search.facet-rows; --facet FIELD lists the
 values of a field of the rows listed with how many rows have each, and is
 refused when more rows match than search.facet-rows. A key that may not see
 original values is never shown a row archived as received. Without a condition
 every row of the level is listed.`,
 		Example: `  nopacs search lab1 'Modality == "MR" and SliceThickness < 1.5' --count
-  nopacs search lab1 'has scan (Modality == "CT")' --level session --json
-  nopacs search lab1 'session.date last 30 days' --facet Modality`,
+  nopacs search lab1 'has series (Modality == "CT")' --level study --json
+  nopacs search lab1 'study.date last 30 days' --facet Modality`,
 		Args: rangeArgs(1, 2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			if err := l.check(); err != nil {
 				return err
 			}
-			lv := v1.SearchLevel_SEARCH_LEVEL_SCAN
+			lv := v1.SearchLevel_SEARCH_LEVEL_SERIES
+			level = renamedLevel(level)
 			if level != "" {
 				var ok bool
 				if lv, ok = searchLevels[level]; !ok {
-					return fault.New(fault.Invalid, fmt.Sprintf("--level is scan, session or subject, not %q", output.Clean(level)))
+					return fault.New(fault.Invalid, fmt.Sprintf("--level is series, study or patient, not %q", output.Clean(level)))
 				}
 			}
 			cond := ""
@@ -86,13 +87,13 @@ every row of the level is listed.`,
 				}
 				facets = res.GetFacet()
 				var rows []proto.Message
-				for _, s := range res.GetSubjects() {
+				for _, s := range res.GetPatients() {
 					rows = append(rows, s)
 				}
-				for _, s := range res.GetSessions() {
+				for _, s := range res.GetStudies() {
 					rows = append(rows, s)
 				}
-				for _, s := range res.GetScans() {
+				for _, s := range res.GetSeries() {
 					rows = append(rows, s)
 				}
 				return rows, res.GetNextPageToken(), nil
@@ -100,8 +101,8 @@ every row of the level is listed.`,
 			if err != nil {
 				return err
 			}
-			field := map[v1.SearchLevel]string{v1.SearchLevel_SEARCH_LEVEL_SCAN: "scans", v1.SearchLevel_SEARCH_LEVEL_SESSION: "sessions",
-				v1.SearchLevel_SEARCH_LEVEL_SUBJECT: "subjects"}[lv]
+			field := map[v1.SearchLevel]string{v1.SearchLevel_SEARCH_LEVEL_SERIES: "series", v1.SearchLevel_SEARCH_LEVEL_STUDY: "studies",
+				v1.SearchLevel_SEARCH_LEVEL_PATIENT: "patients"}[lv]
 			if a.opts.json {
 				return a.write(func(w io.Writer) error {
 					if err := output.JSONListTotal(w, field, items, more, total); err != nil {
@@ -137,10 +138,10 @@ every row of the level is listed.`,
 			return nil
 		}),
 	}
-	cmd.Flags().StringVar(&level, "level", "", "what to list: scan (default), session or subject")
+	cmd.Flags().StringVar(&level, "level", "", "what to list: series (default), study or patient")
 	cmd.Flags().BoolVar(&count, "count", false, "also count the rows that match, up to the tenant's search.facet-rows")
 	cmd.Flags().StringVar(&facet, "facet", "", "list the values of this field with how many rows have each")
-	_ = cmd.RegisterFlagCompletionFunc("level", cobra.FixedCompletions([]string{"scan", "session", "subject"}, cobra.ShellCompDirectiveNoFileComp))
+	_ = cmd.RegisterFlagCompletionFunc("level", cobra.FixedCompletions([]string{"series", "study", "patient"}, cobra.ShellCompDirectiveNoFileComp))
 	l.add(cmd)
 	cmd.AddCommand(a.newSearchBackfill())
 	cmd.AddCommand(a.newSearchAttributes())
@@ -165,26 +166,26 @@ func facetJSON(f []*v1.FacetValue) string {
 
 // searchTable writes the rows of a search, each of the level it is.
 func searchTable(a *app, w io.Writer, items []proto.Message) error {
-	var scans, sessions, subjects [][]string
+	var seriesList, studies, patients [][]string
 	for _, it := range items {
 		switch s := it.(type) {
-		case *v1.Scan:
-			scans = append(scans, []string{s.GetSubjectLabel(), s.GetSessionLabel(), s.GetLabel(), output.Value(s.GetValuesWithheld(), s.GetModality()),
+		case *v1.Series:
+			seriesList = append(seriesList, []string{s.GetPatientLabel(), s.GetStudyLabel(), s.GetLabel(), output.Value(s.GetValuesWithheld(), s.GetModality()),
 				seriesNumber(s), output.Value(s.GetValuesWithheld(), s.GetSeriesDescription()), count(s.GetInstanceCount()), output.Human(s.GetSizeBytes())})
-		case *v1.Session:
-			sessions = append(sessions, []string{s.GetSubjectLabel(), s.GetLabel(), output.Value(s.GetValuesWithheld(), s.GetStudyDate()),
-				count(s.GetScanCount()), count(s.GetInstanceCount()), output.Human(s.GetSizeBytes())})
-		case *v1.Subject:
-			subjects = append(subjects, []string{s.GetLabel(), count(s.GetSessionCount()), count(s.GetInstanceCount()), output.Human(s.GetSizeBytes())})
+		case *v1.Study:
+			studies = append(studies, []string{s.GetPatientLabel(), s.GetLabel(), output.Value(s.GetValuesWithheld(), s.GetStudyDate()),
+				count(s.GetSeriesCount()), count(s.GetInstanceCount()), output.Human(s.GetSizeBytes())})
+		case *v1.Patient:
+			patients = append(patients, []string{s.GetLabel(), count(s.GetStudyCount()), count(s.GetInstanceCount()), output.Human(s.GetSizeBytes())})
 		}
 	}
 	switch {
-	case len(scans) > 0:
-		return output.Table(w, a.style(), []string{"SUBJECT", "SESSION", "SCAN", "MODALITY", "SERIES", "DESCRIPTION", "INSTANCES", "SIZE"}, scans)
-	case len(sessions) > 0:
-		return output.Table(w, a.style(), []string{"SUBJECT", "SESSION", "DATE", "SCANS", "INSTANCES", "SIZE"}, sessions)
-	case len(subjects) > 0:
-		return output.Table(w, a.style(), []string{"SUBJECT", "SESSIONS", "INSTANCES", "SIZE"}, subjects)
+	case len(seriesList) > 0:
+		return output.Table(w, a.style(), []string{"PATIENT", "STUDY", "SERIES", "MODALITY", "NUMBER", "DESCRIPTION", "INSTANCES", "SIZE"}, seriesList)
+	case len(studies) > 0:
+		return output.Table(w, a.style(), []string{"PATIENT", "STUDY", "DATE", "SERIES", "INSTANCES", "SIZE"}, studies)
+	case len(patients) > 0:
+		return output.Table(w, a.style(), []string{"PATIENT", "STUDIES", "INSTANCES", "SIZE"}, patients)
 	}
 	return output.Table(w, a.style(), []string{"MATCHES"}, nil)
 }

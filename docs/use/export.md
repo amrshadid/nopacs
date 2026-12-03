@@ -11,33 +11,33 @@ file from a storage, and it needs the reader role on the tenant.
 
 ```sh
 nopacs export lab1 'Modality == "MR" and SliceThickness < 1.5' --to thin-mr.csv
-nopacs export lab1 --level session --format jsonl --to sessions.jsonl
+nopacs export lab1 --level study --format jsonl --to studies.jsonl
 ```
 
 ## What a row holds
 
-`--level` chooses what a row is: a `scan` (the default), a `session` or a
-`subject`. The condition is the one `nopacs search` takes, and the rows are the
+`--level` chooses what a row is: a `series` (the default), a `study` or a
+`patient`. The condition is the one `nopacs search` takes, and the rows are the
 ones a search of the same level finds for it.
 
 Every row starts with the columns of its level:
 
 | Level | Columns |
 |---|---|
-| subject | `subject`, `sessions`, `instances`, `bytes`, `created`, `updated` |
-| session | `subject`, `session`, `study_uid`, `modalities`, `scans`, `instances`, `bytes`, `created`, `updated` |
-| scan | `subject`, `session`, `scan`, `series_uid`, `instances`, `bytes`, `created`, `updated` |
+| patient | `patient`, `studies`, `instances`, `bytes`, `created`, `updated` |
+| study | `patient`, `study`, `study_uid`, `modalities`, `series`, `instances`, `bytes`, `created`, `updated` |
+| series | `patient`, `study`, `series`, `series_uid`, `instances`, `bytes`, `created`, `updated` |
 
 Times are RFC 3339 in UTC. After them come the search fields, named as a
 condition names them. With no `--fields`, a row holds every indexed attribute of
-its level and of the levels above it: for a session `session.date`,
-`session.receiver`, `calling_ae` and `called_ae`; for a scan those and every
-[attribute the search tables hold](searching.md#what-a-search-can-name). A subject
-has none besides its label. `--fields Modality,session.date` names the ones
-wanted (a field held below the level, such as `Modality` on a session, is
-refused). A field a scan's files do not hold is an empty cell.
+its level and of the levels above it: for a study `study.date`,
+`study.receiver`, `calling_ae` and `called_ae`; for a series those and every
+[attribute the search tables hold](searching.md#what-a-search-can-name). A patient
+has none besides its label. `--fields Modality,study.date` names the ones
+wanted (a field held below the level, such as `Modality` on a study, is
+refused). A field a series' files do not hold is an empty cell.
 
-In CSV a field with several values (`ImageType`, `OperatorsName`, a session's
+In CSV a field with several values (`ImageType`, `OperatorsName`, a study's
 `modalities`) is one cell with its values joined by a backslash, as DICOM
 joins them. In JSON Lines it is an array; a field with one value is a string or,
 for a number, a number, and a missing one is `null`.
@@ -85,13 +85,13 @@ archived, moved or deleted while the export runs may appear twice or not at all;
 it when the tenant is quiet, or compare `Nopacs-Rows` with a search count.
 
 A key that may not learn original values is exported what its search finds: no
-scan or session archived as received, and nothing that says how many there are.
-A subject whose sessions are all archived as received is not listed, and one
-with some is listed with the `sessions`, `instances` and `bytes` of the sessions
-the key may see alone. A scan archived de-identified in a session that also holds
-a scan archived as received is listed, but its session's values (`session.date`,
-`session.receiver`, `calling_ae`, `called_ae`) are empty cells, as the catalog
-withholds them; its `subject.label` stays.
+series or study archived as received, and nothing that says how many there are.
+A patient whose studies are all archived as received is not listed, and one
+with some is listed with the `studies`, `instances` and `bytes` of the studies
+the key may see alone. A series archived de-identified in a study that also holds
+a series archived as received is listed, but its study's values (`study.date`,
+`study.receiver`, `calling_ae`, `called_ae`) are empty cells, as the catalog
+withholds them; its `patient.label` stays.
 
 An export is audited as a read: the level, the format, the fields the condition
 compares and the number of rows, never a value.
@@ -133,13 +133,13 @@ Python, with the standard library, checking the trailers:
 import csv, http.client, io, json
 
 conn = http.client.HTTPSConnection("nopacs.example.org")
-conn.request("GET", "/tenants/lab1/export?format=jsonl&level=session",
+conn.request("GET", "/tenants/lab1/export?format=jsonl&level=study",
              headers={"Authorization": "Bearer " + key})
 res = conn.getresponse()
 lines = res.read().decode().splitlines()      # reading to the end gathers the trailers
 end = json.loads(lines[-1])
 assert end.get("_end") is True and end["rows"] == len(lines) - 1, "the export is not whole"
-sessions = [json.loads(l) for l in lines[:-1]]
+studies = [json.loads(l) for l in lines[:-1]]
 ```
 
 Python's `http.client` does not hand trailers to the caller, which is why the end
@@ -150,5 +150,5 @@ DuckDB reads the file `nopacs export` wrote:
 
 ```sql
 SELECT Modality, count(*) FROM read_csv('thin-mr.csv', header = true) GROUP BY Modality;
-SELECT count(*) FROM read_json('sessions.jsonl', format = 'newline_delimited') WHERE _end IS NULL;
+SELECT count(*) FROM read_json('studies.jsonl', format = 'newline_delimited') WHERE _end IS NULL;
 ```

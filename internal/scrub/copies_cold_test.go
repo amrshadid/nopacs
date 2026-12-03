@@ -74,7 +74,7 @@ func (c *archiveStore) Recall(context.Context, string, blob.RecallRequest) (blob
 }
 
 // addColdReplica adds an S3 storage of the archive tier as a replica of
-// "main", held by a archiveStore, and queues every scan of "main" for it.
+// "main", held by a archiveStore, and queues every series of "main" for it.
 func (r *replicaRig) addColdReplica(name string) *archiveStore {
 	r.t.Helper()
 	root := filepath.Join(r.t.TempDir(), name)
@@ -112,7 +112,7 @@ func TestArchiveTierIsCheckedByPresence(t *testing.T) {
 	r := newReplicaRig(t)
 	files := synthetic("1.2.826.0.1.3680043.10.504", 4)
 	p := r.archiveEntries("s1", "1.2.826.0.1.3680043.10.504.90", "1.2.826.0.1.3680043.10.504.80", files)
-	series := "1.2.826.0.1.3680043.10.504.80"
+	seriesUID := "1.2.826.0.1.3680043.10.504.80"
 	cold := r.addColdReplica("cold")
 	r.copyAll()
 	k := func(i int) string { return r.keys[files[i].uid] }
@@ -142,7 +142,7 @@ func TestArchiveTierIsCheckedByPresence(t *testing.T) {
 	if tallies[TallyPresenceChecked] != 4 || tallies[TallyReplicaDamaged] != 2 {
 		t.Errorf("the scrub tallied %v; want 4 objects checked by presence, 2 of them damaged", tallies)
 	}
-	if row := r.row("cold", series); row.State != tenant.ReplicaDamaged || row.Damaged != 2 {
+	if row := r.row("cold", seriesUID); row.State != tenant.ReplicaDamaged || row.Damaged != 2 {
 		t.Errorf("the archive-tier replica's row is %s with %d damaged; want damaged with 2", row.State, row.Damaged)
 	}
 	for _, in := range r.held(p) {

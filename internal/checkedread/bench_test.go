@@ -24,7 +24,7 @@ func BenchmarkOpenFromPrimary(b *testing.B) {
 			}
 			s, _ := f.stores()
 			in := f.held(uid(1))
-			obj := checkedread.InstanceObject(in, f.series, f.path)
+			obj := checkedread.InstanceObject(in, f.seriesUID, f.path)
 			bufs := [2][]byte{make([]byte, 32<<10), make([]byte, 32<<10)}
 			sum := in.ArchivedSHA256
 			b.SetBytes(in.Length)
@@ -70,7 +70,7 @@ func BenchmarkOpenFromReplica(b *testing.B) {
 		b.Fatal(err)
 	}
 	s, _ := f.stores()
-	obj := checkedread.InstanceObject(in, f.series, f.path)
+	obj := checkedread.InstanceObject(in, f.seriesUID, f.path)
 	bufs := [2][]byte{make([]byte, 32<<10), make([]byte, 32<<10)}
 	sum := in.ArchivedSHA256
 	b.SetBytes(in.Length)

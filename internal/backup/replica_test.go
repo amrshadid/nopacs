@@ -16,8 +16,8 @@ import (
 // TestRestoreBringsReplicaState guards that what the tenant's database
 // keeps of a replica comes through a backup and its restore, on each
 // database type: the replica, under its primary, as stored, and a row per
-// scan of its primary; and that the restore's rebuild, which makes the
-// catalog from the primary alone, leaves the catalog's scans on the primary
+// series of its primary; and that the restore's rebuild, which makes the
+// catalog from the primary alone, leaves the catalog's series on the primary
 // and every one of them with a row on the replica, pending, since nothing
 // was copied to it.
 func TestRestoreBringsReplicaState(t *testing.T) {
@@ -81,21 +81,21 @@ func TestRestoreBringsReplicaState(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(list) != 1 || list[0].Replica != "copy" || list[0].Primary != "main" || list[0].Pending != totals.Scans ||
-			list[0].InStep != 0 || list[0].BackfillPending != totals.Scans {
-			t.Fatalf("the restored replicas are %+v; want copy with the primary's %d scans pending", list, totals.Scans)
+		if len(list) != 1 || list[0].Replica != "copy" || list[0].Primary != "main" || list[0].Pending != totals.Series ||
+			list[0].InStep != 0 || list[0].BackfillPending != totals.Series {
+			t.Fatalf("the restored replicas are %+v; want copy with the primary's %d series pending", list, totals.Series)
 		}
-		page, err := r.p.ListScans(ctx, tenant.ScanFilter{Order: tenant.OrderLabel}, master.Page{Limit: 1000})
+		page, err := r.p.ListSeries(ctx, tenant.SeriesFilter{Order: tenant.OrderLabel}, master.Page{Limit: 1000})
 		if err != nil {
 			t.Fatal(err)
 		}
 		for _, s := range page.Items {
 			if s.Storage != "main" {
-				t.Errorf("the restored catalog holds the scan %s on %s, want the primary", s.Label, s.Storage)
+				t.Errorf("the restored catalog holds the series %s on %s, want the primary", s.Label, s.Storage)
 			}
-			row, err := r.p.ReplicaScan(ctx, "copy", s.SeriesUID)
+			row, err := r.p.ReplicaSeries(ctx, "copy", s.SeriesUID)
 			if err != nil || row.State != tenant.ReplicaPending {
-				t.Errorf("the replica's row of the scan %s after the restore is %+v (%v), want pending", s.Label, row, err)
+				t.Errorf("the replica's row of the series %s after the restore is %+v (%v), want pending", s.Label, row, err)
 			}
 		}
 	})

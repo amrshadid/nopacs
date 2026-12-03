@@ -1,4 +1,4 @@
-"""Downloading one scan: every file checked against its announced checksum as it arrives."""
+"""Downloading one series: every file checked against its announced checksum as it arrives."""
 
 import hashlib
 import os
@@ -33,9 +33,9 @@ class DownloadedFile:
 
 @dataclass(frozen=True)
 class Download:
-    """A scan written and checked."""
+    """A series written and checked."""
 
-    #: The SHA-256 of the manifest the server read the scan from, lowercase hex.
+    #: The SHA-256 of the manifest the server read the series from, lowercase hex.
     manifest_sha256: str
     files: list
 
@@ -44,32 +44,32 @@ def _bad(message: str) -> Error:
     return Error(grpc.StatusCode.DATA_LOSS, message)
 
 
-def download_scan(
+def download_series(
     client,
     tenant: str,
-    subject_label: str,
-    session_label: str,
-    scan_label: str,
+    patient_label: str,
+    study_label: str,
+    series_label: str,
     directory: "os.PathLike[str] | str",
     *,
     timeout: Optional[float] = None,
 ) -> Download:
-    """Write the instances of one scan into ``directory``, each checked as it arrives.
+    """Write the instances of one series into ``directory``, each checked as it arrives.
 
     The files come from ``DataService.ReadFiles``, which announces each with
     its length and SHA-256 before its bytes. Each is written beside its final
     name (``<instance id>.dcm.part``) while its bytes are hashed, and renamed
     only when its length and SHA-256 are the announced ones; one that differs
     is deleted and the call raises ``nopacs.Error`` with ``DATA_LOSS``, as does a
-    stream that ends inside an instance or short of the scan's instance
+    stream that ends inside an instance or short of the series' instance
     count. Nothing is left under a name that looks whole unless it was
     checked; a file already checked stays when a later one fails, and with no
-    ``manifest-sha256.txt`` beside it the scan is known to be incomplete. After every file is in, ``manifest-sha256.txt`` lists them in the
+    ``manifest-sha256.txt`` beside it the series is known to be incomplete. After every file is in, ``manifest-sha256.txt`` lists them in the
     format ``sha256sum -c`` (or ``shasum -a 256 -c``) reads, which checks them
     again with a tool that is not this client.
 
-    A scan is downloaded whole each time: a call that failed is made again.
-    Whole sessions and subjects, resuming, and a BagIt bag are the
+    A series is downloaded whole each time: a call that failed is made again.
+    Whole studies and patients, resuming, and a BagIt bag are the
     ``nopacs download`` command's.
 
     Args:
@@ -85,7 +85,7 @@ def download_scan(
     root = pathlib.Path(directory)
     root.mkdir(parents=True, exist_ok=True)
     request = data_pb2.ReadFilesRequest(
-        tenant=tenant, subject_label=subject_label, session_label=session_label, scan_label=scan_label
+        tenant=tenant, patient_label=patient_label, study_label=study_label, series_label=series_label
     )
     kwargs = {} if timeout is None else {"timeout": timeout}
     done: list = []
@@ -113,14 +113,14 @@ def download_scan(
     try:
         for message in client.data.ReadFiles(request, **kwargs):
             part_kind = message.WhichOneof("part")
-            if part_kind == "scan":
+            if part_kind == "series":
                 finish()
-                manifest, expected = message.scan.manifest_sha256, message.scan.instance_count
+                manifest, expected = message.series.manifest_sha256, message.series.instance_count
             elif part_kind == "file":
                 finish()
                 ann = message.file
                 if expected < 0:
-                    raise _bad("an instance was announced before its scan's marker")
+                    raise _bad("an instance was announced before its series' marker")
                 if not _INSTANCE_ID.fullmatch(ann.instance_id) or ann.instance_id in (".", ".."):
                     raise _bad("the server announced an instance id that is not a safe file name")
                 if not re.fullmatch(r"[0-9a-f]{64}", ann.sha256) or ann.length < 0:
@@ -146,9 +146,9 @@ def download_scan(
             current[4].unlink(missing_ok=True)
         raise
     if expected < 0:
-        raise _bad("the scan's marker never arrived")
+        raise _bad("the series' marker never arrived")
     if len(done) != expected:
-        raise _bad(f"the scan has {expected} instances and {len(done)} arrived")
+        raise _bad(f"the series has {expected} instances and {len(done)} arrived")
     lines = "".join(f"{f.sha256}  {f.path.name}\n" for f in sorted(done, key=lambda f: f.instance_id))
     tmp = root / (MANIFEST_NAME + ".part")
     tmp.write_text(lines, encoding="utf-8")

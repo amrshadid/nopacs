@@ -104,7 +104,7 @@ func TestRestoreSuspendsKeyWhateverItHeld(t *testing.T) {
 // TestRestoreDoesNotTrustAPurgedRecord guards that a record on a storage
 // saying a delete the backup has no row of was purged (one that verifies
 // under the key file: what the installation could have written after the
-// backup, or anyone holding its key file) purges nothing: the subject,
+// backup, or anyone holding its key file) purges nothing: the patient,
 // whose data is still on the storage, is hidden as the record says, its
 // data kept, and the delete is committed and unresolved for an admin to
 // undo or purge, on each database type.
@@ -112,9 +112,9 @@ func TestRestoreDoesNotTrustAPurgedRecord(t *testing.T) {
 	onBoth(t, func(t *testing.T, pg bool) {
 		r := newRig(t, pg)
 		r.archive(studyFiles...)
-		all := r.subjects(r.p)
+		all := r.patients(r.p)
 		path, _ := r.backup()
-		forged := r.deleteSubject(r.engine(), all[0])
+		forged := r.deletePatient(r.engine(), all[0])
 		r.forgeRecord(forged.ID, func(c *record.Correction) {
 			c.State, c.Purge = record.StatePurged, &record.Purge{Removed: 3}
 		})
@@ -123,8 +123,8 @@ func TestRestoreDoesNotTrustAPurgedRecord(t *testing.T) {
 		if err != nil {
 			t.Fatalf("the restore failed: %v", err)
 		}
-		if got := r.subjects(r.p); slices.Contains(got, all[0]) || len(got) != len(all)-1 {
-			t.Fatalf("the restored catalog holds %v, want every subject but %s", got, all[0])
+		if got := r.patients(r.p); slices.Contains(got, all[0]) || len(got) != len(all)-1 {
+			t.Fatalf("the restored catalog holds %v, want every patient but %s", got, all[0])
 		}
 		kept := r.storedKeys()
 		for _, k := range stored {
@@ -150,15 +150,15 @@ func TestRestoreDoesNotTrustAPurgedRecord(t *testing.T) {
 // TestRestoreKeepsACommittedRowUnderAPurgedRecord guards that a record
 // saying a delete the backup holds in its grace period was purged leaves
 // the delete as the backup holds it: committed, held unresolved for an
-// admin as every delete the restore keeps, its subject hidden and still
+// admin as every delete the restore keeps, its patient hidden and still
 // named so an arrival of it is held, the record reported as disagreeing
 // and marked to be written again from the row, on each database type.
 func TestRestoreKeepsACommittedRowUnderAPurgedRecord(t *testing.T) {
 	onBoth(t, func(t *testing.T, pg bool) {
 		r := newRig(t, pg)
 		r.archive(studyFiles...)
-		all := r.subjects(r.p)
-		gone := r.deleteSubject(r.engine(), all[0])
+		all := r.patients(r.p)
+		gone := r.deletePatient(r.engine(), all[0])
 		path, _ := r.backup()
 		r.forgeRecord(gone.ID, func(c *record.Correction) {
 			c.State, c.Purge = record.StatePurged, &record.Purge{Removed: 3}
@@ -167,17 +167,17 @@ func TestRestoreKeepsACommittedRowUnderAPurgedRecord(t *testing.T) {
 		if err != nil {
 			t.Fatalf("the restore failed: %v", err)
 		}
-		if got := r.subjects(r.p); slices.Contains(got, all[0]) || len(got) != len(all)-1 {
-			t.Fatalf("the restored catalog holds %v, want every subject but %s", got, all[0])
+		if got := r.patients(r.p); slices.Contains(got, all[0]) || len(got) != len(all)-1 {
+			t.Fatalf("the restored catalog holds %v, want every patient but %s", got, all[0])
 		}
 		c, err := r.p.Correction(r.ctx, gone.ID)
 		if err != nil || c.State != record.StateCommitted || !c.Unresolved || c.StateReason != tenant.StateReasonRestoreHeld ||
 			c.RecordsState != record.StatePurged {
 			t.Fatalf("the delete is %+v (%v), want committed as the backup holds it, held unresolved for an admin, its records to be written again", c, err)
 		}
-		match, err := r.p.DeletedMatches(r.ctx, tenant.DeletedProbe{Subject: all[0], StudyUID: "1.2.3"})
-		if err != nil || match.Subject != gone.ID {
-			t.Fatalf("the delete no longer names its subject: %+v %v", match, err)
+		match, err := r.p.DeletedMatches(r.ctx, tenant.DeletedProbe{Patient: all[0], StudyUID: "1.2.3"})
+		if err != nil || match.Patient != gone.ID {
+			t.Fatalf("the delete no longer names its patient: %+v %v", match, err)
 		}
 		res := rep.Tenants[0]
 		if res.Disagreed != 1 || !slices.Equal(res.Disagreements, []string{gone.ID}) || res.Added != 0 {

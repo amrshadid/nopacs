@@ -9,7 +9,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/fault"
 )
 
-// newRecallForm asks which subject, session or scan to bring back from an
+// newRecallForm asks which patient, study or series to bring back from an
 // archive tier. Its answer is the preview of the recall, which says how many
 // objects it would ask the store for; recalling costs what the store charges, so
 // nothing is asked until it is confirmed there.
@@ -22,7 +22,7 @@ func newRecallForm(c *ctx, tenant string) screen {
 			"The next screen shows what would be asked for. Days above a storage's own need admin on the tenant.",
 		},
 		fields: []formField{
-			{label: "Target", hint: "subject[/session[/scan]]"},
+			{label: "Target", hint: "patient[/study[/series]]"},
 			{label: "Storage", hint: "optional: one archive-tier storage; every one that holds the target when empty"},
 			{label: "Days", hint: "optional: how long the objects stay readable, 1 to 365; each storage's own when empty"},
 		},
@@ -41,7 +41,7 @@ func newRecallForm(c *ctx, tenant string) screen {
 				return nil, err
 			}
 		}
-		req := &v1.RecallRequest{Tenant: tenant, SubjectLabel: t.GetSubjectLabel(), SessionLabel: t.GetSessionLabel(), ScanLabel: t.GetScanLabel(), Storage: f.value(1), Days: days}
+		req := &v1.RecallRequest{Tenant: tenant, PatientLabel: t.GetPatientLabel(), StudyLabel: t.GetStudyLabel(), SeriesLabel: t.GetSeriesLabel(), Storage: f.value(1), Days: days}
 		return previewRecall(c, f.id, req, f.value(0)), nil
 	}
 	f.result = func(c *ctx, f formScreen, msg tea.Msg) (screen, tea.Cmd, bool) {
@@ -142,7 +142,7 @@ type startSampleMsg struct {
 
 // newSampleList makes the list of a sample of a storage's objects.
 func newSampleList(c *ctx, tenant, storage string, count int32, seed *int64) (screen, tea.Cmd) {
-	l := newList(c, topicRecall, "Sample of "+clean(storage), []column{{"KEY", 8, 70}, {"SIZE", 4, 12}, {"SHA-256", 8, 64}, {"REV", 3, 4}, {"SCAN", 8, 60}},
+	l := newList(c, topicRecall, "Sample of "+clean(storage), []column{{"KEY", 8, 70}, {"SIZE", 4, 12}, {"SHA-256", 8, 64}, {"REV", 3, 4}, {"SERIES", 8, 60}},
 		"the storage holds no object to sample")
 	l.fetch = func(c *ctx, l listScreen, _ string) tea.Cmd {
 		return samplePage(c, l.id, l.gen, tenant, storage, count, seed)

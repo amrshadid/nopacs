@@ -23,7 +23,7 @@ import (
 // metaFiles are the files the metadata tests have lab1 receive: a native
 // and two encapsulated images of one series (the same public file with its
 // pixels stored three ways), CT slices of two series, an image of another
-// subject, and an image that holds a binary value over 1 KiB and a text
+// patient, and an image that holds a binary value over 1 KiB and a text
 // value over 64 KiB before its pixel data and trailing padding after it,
 // none of which the metadata file keeps the place of.
 func metaFiles(t *testing.T) (files [][]byte, synthetic []byte) {
@@ -77,26 +77,26 @@ func bulkOf(t testing.TB, el map[string]any, p label.Path, id string, file []byt
 }
 
 // TestMetadataAnswersEveryInstanceOfAScan guards the whole answer on an
-// archive made by reception: each scan's page holds exactly the instances
+// archive made by reception: each series' page holds exactly the instances
 // the catalog holds, in order, with the transfer syntax its file states,
 // the DICOM JSON of its header with a BulkDataURI in place of its pixel
 // data (whose bytes, read at that offset of the file that was received,
 // start where the contract says), no file meta information and no trailing
-// padding, and the checksum of the scan's manifest on the storage.
+// padding, and the checksum of the series' manifest on the storage.
 func TestMetadataAnswersEveryInstanceOfAScan(t *testing.T) {
 	f := newPlaceFixture(t)
 	files, _ := metaFiles(t)
 	a := receiveArchive(t, f, files)
 	md := f.as(f.lab1Reader).metadata
-	if len(a.scans(t)) < 3 {
-		t.Fatalf("lab1 holds %d scans, want at least 3", len(a.scans(t)))
+	if len(a.seriesList(t)) < 3 {
+		t.Fatalf("lab1 holds %d series, want at least 3", len(a.seriesList(t)))
 	}
-	for _, path := range a.scans(t) {
-		o := call(md.GetScanMetadata, scanRequest(path))
+	for _, path := range a.seriesList(t) {
+		o := call(md.GetSeriesMetadata, seriesRequest(path))
 		if o.err != nil {
 			t.Fatalf("%v: %v", path, o.err)
 		}
-		res := o.res.(*v1.GetScanMetadataResponse)
+		res := o.res.(*v1.GetSeriesMetadataResponse)
 		held := a.held(t, path)
 		if len(res.GetInstances()) != len(held) || res.GetNextPageToken() != "" {
 			t.Fatalf("%v: %d instances and token %q, want %d and none", path, len(res.GetInstances()), res.GetNextPageToken(), len(held))
@@ -139,7 +139,7 @@ func TestMetadataAnswersEveryInstanceOfAScan(t *testing.T) {
 	}
 }
 
-// mustKey returns the key of a scan's manifest.
+// mustKey returns the key of a series' manifest.
 func mustKey(t testing.TB, p label.Path) string {
 	t.Helper()
 	k, err := layout.ManifestKey(p)
@@ -188,7 +188,7 @@ func TestMetadataReadsFromTheFileWhatTheSidecarDoesNotHold(t *testing.T) {
 	_, bin, text := privateBulk()
 	id := uidOf(t, synthetic)
 	var path label.Path
-	for _, p := range a.scans(t) {
+	for _, p := range a.seriesList(t) {
 		for _, h := range a.held(t, p) {
 			if h.SOPInstanceUID == id {
 				path = p
@@ -224,8 +224,8 @@ func TestMetadataReadsFromTheFileWhatTheSidecarDoesNotHold(t *testing.T) {
 }
 
 // TestMetadataPagesAreWholeAndOrdered guards paging: pages of three over a
-// scan of four join, in order of instance id, to the one answer of the
-// scan, a page token made for another scan is invalid, and a page size of
+// series of four join, in order of instance id, to the one answer of the
+// series, a page token made for another series is invalid, and a page size of
 // 1001 is refused.
 func TestMetadataPagesAreWholeAndOrdered(t *testing.T) {
 	f := newPlaceFixture(t)
@@ -233,7 +233,7 @@ func TestMetadataPagesAreWholeAndOrdered(t *testing.T) {
 	a := receiveArchive(t, f, files)
 	md := f.as(f.lab1Reader).metadata
 	var big, other label.Path
-	for _, p := range a.scans(t) {
+	for _, p := range a.seriesList(t) {
 		if len(a.held(t, p)) == 4 {
 			big = p
 		} else {
@@ -241,18 +241,18 @@ func TestMetadataPagesAreWholeAndOrdered(t *testing.T) {
 		}
 	}
 	if big == (label.Path{}) {
-		t.Fatal("no scan holds four instances")
+		t.Fatal("no series holds four instances")
 	}
-	whole := mustCall[*v1.GetScanMetadataResponse](t, "whole", call(md.GetScanMetadata, scanRequest(big)))
+	whole := mustCall[*v1.GetSeriesMetadataResponse](t, "whole", call(md.GetSeriesMetadata, seriesRequest(big)))
 	var got []*v1.InstanceMetadata
-	req := scanRequest(big)
+	req := seriesRequest(big)
 	req.PageSize = 3
 	for i := 0; ; i++ {
-		res := mustCall[*v1.GetScanMetadataResponse](t, "page", call(md.GetScanMetadata, req))
+		res := mustCall[*v1.GetSeriesMetadataResponse](t, "page", call(md.GetSeriesMetadata, req))
 		got = append(got, res.GetInstances()...)
 		if res.GetNextPageToken() == "" {
 			if i != 1 {
-				t.Errorf("the scan ended after %d pages, want 2", i+1)
+				t.Errorf("the series ended after %d pages, want 2", i+1)
 			}
 			break
 		}
@@ -274,62 +274,62 @@ func TestMetadataPagesAreWholeAndOrdered(t *testing.T) {
 	if !slices.IsSorted(ids) {
 		t.Errorf("instance ids %v are not in byte order", ids)
 	}
-	first := scanRequest(big)
+	first := seriesRequest(big)
 	first.PageSize = 1
-	token := mustCall[*v1.GetScanMetadataResponse](t, "first", call(md.GetScanMetadata, first)).GetNextPageToken()
-	foreign := scanRequest(other)
+	token := mustCall[*v1.GetSeriesMetadataResponse](t, "first", call(md.GetSeriesMetadata, first)).GetNextPageToken()
+	foreign := seriesRequest(other)
 	foreign.PageToken = token
-	if o := call(md.GetScanMetadata, foreign); o.code() != connect.CodeInvalidArgument || !strings.Contains(o.message(), "page_token") {
-		t.Errorf("a token made for another scan: %v, want invalid_argument naming page_token", o.err)
+	if o := call(md.GetSeriesMetadata, foreign); o.code() != connect.CodeInvalidArgument || !strings.Contains(o.message(), "page_token") {
+		t.Errorf("a token made for another series: %v, want invalid_argument naming page_token", o.err)
 	}
 	for _, size := range []int32{1001, -1} {
-		r := scanRequest(big)
+		r := seriesRequest(big)
 		r.PageSize = size
-		if o := call(md.GetScanMetadata, r); o.code() != connect.CodeInvalidArgument || !strings.Contains(o.message(), "page_size") {
+		if o := call(md.GetSeriesMetadata, r); o.code() != connect.CodeInvalidArgument || !strings.Contains(o.message(), "page_size") {
 			t.Errorf("page_size %d: %v, want invalid_argument naming page_size", size, o.err)
 		}
 	}
 }
 
 // testGetInstanceMetadata guards GetInstanceMetadata: the
-// header of one instance is what its scan's page holds for it, and the
-// instance named by its id in another scan is not found.
+// header of one instance is what its series' page holds for it, and the
+// instance named by its id in another series is not found.
 func testGetInstanceMetadata(t *testing.T) {
 	f := newPlaceFixture(t)
 	files, _ := metaFiles(t)
 	a := receiveArchive(t, f, files)
 	md := f.as(f.lab1Reader).metadata
-	scans := a.scans(t)
-	for _, path := range scans {
-		whole := mustCall[*v1.GetScanMetadataResponse](t, "scan", call(md.GetScanMetadata, scanRequest(path)))
+	seriesList := a.seriesList(t)
+	for _, path := range seriesList {
+		whole := mustCall[*v1.GetSeriesMetadataResponse](t, "series", call(md.GetSeriesMetadata, seriesRequest(path)))
 		for _, want := range whole.GetInstances() {
 			got := mustCall[*v1.GetInstanceMetadataResponse](t, "instance", call(md.GetInstanceMetadata, instanceRequest(path, want.GetInstanceId())))
 			if got.GetInstance().GetDicomJson() != want.GetDicomJson() || got.GetInstance().GetTransferSyntaxUid() != want.GetTransferSyntaxUid() {
-				t.Errorf("%v %s: the instance's answer differs from its entry in the scan's", path, want.GetInstanceId())
+				t.Errorf("%v %s: the instance's answer differs from its entry in the series'", path, want.GetInstanceId())
 			}
 		}
 	}
-	other := a.held(t, scans[1])[0].SOPInstanceUID
-	if o := call(md.GetInstanceMetadata, instanceRequest(scans[0], other)); o.code() != connect.CodeNotFound {
-		t.Errorf("an instance of another scan: %v, want not_found", o.err)
+	other := a.held(t, seriesList[1])[0].SOPInstanceUID
+	if o := call(md.GetInstanceMetadata, instanceRequest(seriesList[0], other)); o.code() != connect.CodeNotFound {
+		t.Errorf("an instance of another series: %v, want not_found", o.err)
 	}
 }
 
-// testGetScanMetadata guards what is not answered: no key, no grant, a
-// scan or an instance the tenant does not hold, and a request that is not
+// testGetSeriesMetadata guards what is not answered: no key, no grant, a
+// series or an instance the tenant does not hold, and a request that is not
 // valid; and that a read that answers is audited in the tenant's log with
-// the scan's path and the count of instances.
-func testGetScanMetadata(t *testing.T) {
+// the series' path and the count of instances.
+func testGetSeriesMetadata(t *testing.T) {
 	f := newPlaceFixture(t)
 	files, _ := metaFiles(t)
 	a := receiveArchive(t, f, files)
-	path := a.scans(t)[0]
+	path := a.seriesList(t)[0]
 	id := a.held(t, path)[0].SOPInstanceUID
-	scan := func(mod func(*v1.GetScanMetadataRequest)) func(caller) outcome {
+	series := func(mod func(*v1.GetSeriesMetadataRequest)) func(caller) outcome {
 		return func(c caller) outcome {
-			r := scanRequest(path)
+			r := seriesRequest(path)
 			mod(r)
-			return call(f.as(c).metadata.GetScanMetadata, r)
+			return call(f.as(c).metadata.GetSeriesMetadata, r)
 		}
 	}
 	instance := func(mod func(*v1.GetInstanceMetadataRequest)) func(caller) outcome {
@@ -339,7 +339,7 @@ func testGetScanMetadata(t *testing.T) {
 			return call(f.as(c).metadata.GetInstanceMetadata, r)
 		}
 	}
-	none := func(*v1.GetScanMetadataRequest) {}
+	none := func(*v1.GetSeriesMetadataRequest) {}
 	for _, c := range []struct {
 		name string
 		as   caller
@@ -347,25 +347,25 @@ func testGetScanMetadata(t *testing.T) {
 		code connect.Code
 		msg  string
 	}{
-		{"scan without a key", nobody, scan(none), connect.CodeUnauthenticated, ""},
-		{"scan without a grant", f.noGrant, scan(none), connect.CodePermissionDenied, ""},
-		{"scan with a grant on another tenant", f.lab2Admin, scan(none), connect.CodePermissionDenied, ""},
+		{"series without a key", nobody, series(none), connect.CodeUnauthenticated, ""},
+		{"series without a grant", f.noGrant, series(none), connect.CodePermissionDenied, ""},
+		{"series with a grant on another tenant", f.lab2Admin, series(none), connect.CodePermissionDenied, ""},
 		{"instance without a grant", f.noGrant, instance(func(*v1.GetInstanceMetadataRequest) {}), connect.CodePermissionDenied, ""},
-		{"a scan that is not there", f.lab1Reader, scan(func(r *v1.GetScanMetadataRequest) { r.ScanLabel = "nothere" }), connect.CodeNotFound, "no scan"},
-		{"a session that is not there", f.lab1Reader, scan(func(r *v1.GetScanMetadataRequest) { r.SessionLabel = "nothere" }), connect.CodeNotFound, "no scan"},
-		{"a subject that is not there", f.lab1Reader, scan(func(r *v1.GetScanMetadataRequest) { r.SubjectLabel = "nothere" }), connect.CodeNotFound, "no scan"},
-		{"a label in another case", f.lab1Reader, scan(func(r *v1.GetScanMetadataRequest) { r.SubjectLabel = strings.ToLower(r.SubjectLabel) + "x" }), connect.CodeNotFound, "no scan"},
+		{"a series that is not there", f.lab1Reader, series(func(r *v1.GetSeriesMetadataRequest) { r.SeriesLabel = "nothere" }), connect.CodeNotFound, "no series"},
+		{"a study that is not there", f.lab1Reader, series(func(r *v1.GetSeriesMetadataRequest) { r.StudyLabel = "nothere" }), connect.CodeNotFound, "no series"},
+		{"a patient that is not there", f.lab1Reader, series(func(r *v1.GetSeriesMetadataRequest) { r.PatientLabel = "nothere" }), connect.CodeNotFound, "no series"},
+		{"a label in another case", f.lab1Reader, series(func(r *v1.GetSeriesMetadataRequest) { r.PatientLabel = strings.ToLower(r.PatientLabel) + "x" }), connect.CodeNotFound, "no series"},
 		{"an instance that is not there", f.lab1Reader, instance(func(r *v1.GetInstanceMetadataRequest) { r.InstanceId = "1.2.3.4.5" }), connect.CodeNotFound, "no instance"},
-		{"a scan label that is not one", f.lab1Reader, scan(func(r *v1.GetScanMetadataRequest) { r.ScanLabel = "Smith^John" }), connect.CodeInvalidArgument, "label"},
-		{"no subject", f.lab1Reader, scan(func(r *v1.GetScanMetadataRequest) { r.SubjectLabel = "" }), connect.CodeInvalidArgument, "label"},
+		{"a series label that is not one", f.lab1Reader, series(func(r *v1.GetSeriesMetadataRequest) { r.SeriesLabel = "Smith^John" }), connect.CodeInvalidArgument, "label"},
+		{"no patient", f.lab1Reader, series(func(r *v1.GetSeriesMetadataRequest) { r.PatientLabel = "" }), connect.CodeInvalidArgument, "label"},
 		{"an instance id that is not a UID", f.lab1Reader, instance(func(r *v1.GetInstanceMetadataRequest) { r.InstanceId = "../x" }), connect.CodeInvalidArgument, "instance_id"},
 		{"no instance id", f.lab1Reader, instance(func(r *v1.GetInstanceMetadataRequest) { r.InstanceId = "" }), connect.CodeInvalidArgument, "instance_id"},
-		{"a page token that is not one", f.lab1Reader, scan(func(r *v1.GetScanMetadataRequest) { r.PageToken = "x" }), connect.CodeInvalidArgument, "page_token"},
-		{"a page token over 1 KiB", f.lab1Reader, scan(func(r *v1.GetScanMetadataRequest) { r.PageToken = strings.Repeat("x", 1025) }), connect.CodeInvalidArgument, "page_token"},
+		{"a page token that is not one", f.lab1Reader, series(func(r *v1.GetSeriesMetadataRequest) { r.PageToken = "x" }), connect.CodeInvalidArgument, "page_token"},
+		{"a page token over 1 KiB", f.lab1Reader, series(func(r *v1.GetSeriesMetadataRequest) { r.PageToken = strings.Repeat("x", 1025) }), connect.CodeInvalidArgument, "page_token"},
 		{"a tenant that is not a name", f.lab1Reader, func(c caller) outcome {
-			r := scanRequest(path)
+			r := seriesRequest(path)
 			r.Tenant = "Lab 1"
-			return call(f.as(c).metadata.GetScanMetadata, r)
+			return call(f.as(c).metadata.GetSeriesMetadata, r)
 		}, connect.CodePermissionDenied, ""},
 	} {
 		o := c.do(c.as)
@@ -374,20 +374,20 @@ func testGetScanMetadata(t *testing.T) {
 		}
 	}
 	// An admin who may list every tenant is told a tenant does not exist.
-	r := scanRequest(path)
+	r := seriesRequest(path)
 	r.Tenant = "nolab"
-	if o := call(f.as(f.instAdmin).metadata.GetScanMetadata, r); o.code() != connect.CodeNotFound {
+	if o := call(f.as(f.instAdmin).metadata.GetSeriesMetadata, r); o.code() != connect.CodeNotFound {
 		t.Errorf("a tenant that does not exist, for an installation admin: %v, want not_found", o.err)
 	}
 
-	o := scan(none)(f.lab1Reader)
-	n := len(mustCall[*v1.GetScanMetadataResponse](t, "scan", o).GetInstances())
-	f.checkAudit(t, "GetScanMetadata", o.requestID, wantAudit{log: "lab1", outcome: master.OutcomeDone, tenant: "lab1",
-		object: path.Subject + "/" + path.Session + "/" + path.Scan, details: map[string]string{"instances": strconv.Itoa(n)}})
+	o := series(none)(f.lab1Reader)
+	n := len(mustCall[*v1.GetSeriesMetadataResponse](t, "series", o).GetInstances())
+	f.checkAudit(t, "GetSeriesMetadata", o.requestID, wantAudit{log: "lab1", outcome: master.OutcomeDone, tenant: "lab1",
+		object: path.Patient + "/" + path.Study + "/" + path.Series, details: map[string]string{"instances": strconv.Itoa(n)}})
 	o = instance(func(*v1.GetInstanceMetadataRequest) {})(f.lab1Reader)
 	mustCall[*v1.GetInstanceMetadataResponse](t, "instance", o)
 	f.checkAudit(t, "GetInstanceMetadata", o.requestID, wantAudit{log: "lab1", outcome: master.OutcomeDone, tenant: "lab1",
-		object: path.Subject + "/" + path.Session + "/" + path.Scan, details: map[string]string{"instance": "present"}})
+		object: path.Patient + "/" + path.Study + "/" + path.Series, details: map[string]string{"instance": "present"}})
 	for _, en := range f.tenantLog("lab1") {
 		for k, v := range en.Details {
 			if strings.Contains(v, id) {

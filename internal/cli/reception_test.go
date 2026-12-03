@@ -20,7 +20,7 @@ func seedReceptions(r *rig) {
 	})
 	r.fake.AddReception("lab1", &v1.Reception{
 		Id: "rcp-done", Receiver: "scanner1", StudyInstanceUid: "1.2.3.2", Arrival: 1, Step: v1.ReceptionStep_RECEPTION_STEP_DONE,
-		Counts: &v1.ReceptionCounts{FilesReceived: 3, BytesReceived: 300, FilesArchived: 3, BytesArchived: 300}, SessionLabel: "ses-abc", SubjectLabel: "sub-xyz",
+		Counts: &v1.ReceptionCounts{FilesReceived: 3, BytesReceived: 300, FilesArchived: 3, BytesArchived: 300}, StudyLabel: "stu-abc", PatientLabel: "pat-xyz",
 		StartTime: timestamppb.New(fixedNow.Add(-time.Hour)),
 	})
 	r.fake.AddReception("lab1", &v1.Reception{
@@ -31,15 +31,15 @@ func seedReceptions(r *rig) {
 
 // TestReceptionListAndShow guards the two read commands: the table of what
 // became of each reception, every filter that narrows it, and what show adds
-// (the failure, the scans, the other arrivals of the study).
+// (the failure, the series, the other arrivals of the study).
 func TestReceptionListAndShow(t *testing.T) {
 	r := newArchiveRig(t)
 	seedReceptions(r)
 
 	expect(t, r.run("reception", "list", "lab1"), 0,
-		"ID          RECEIVER  STEP       RECEIVED  ARCHIVED  QUARANTINED  STARTED                     SESSION\n"+
+		"ID          RECEIVER  STEP       RECEIVED  ARCHIVED  QUARANTINED  STARTED                     STUDY\n"+
 			"rcp-failed  scanner1  failed     10        4         0            2026-11-17 15:00:00 +03:00  -\n"+
-			"rcp-done    scanner1  done       3         3         0            2026-11-17 14:00:00 +03:00  ses-abc\n"+
+			"rcp-done    scanner1  done       3         3         0            2026-11-17 14:00:00 +03:00  stu-abc\n"+
 			"rcp-open    other     receiving  1         0         0            2026-11-17 13:00:00 +03:00  -\n", "")
 	ids := func(args ...string) string {
 		t.Helper()
@@ -77,11 +77,11 @@ func TestReceptionListAndShow(t *testing.T) {
 		}
 	}
 	done := r.run("reception", "show", "lab1", "rcp-done")
-	if !strings.Contains(done.stdout, "Scans:\nLABEL      SERIES     FILES  BYTES\nscan-aaaa  1.2.3.4.1  3      300\n") || !strings.Contains(done.stdout, "Session:           ses-abc\n") {
+	if !strings.Contains(done.stdout, "Series:\nLABEL     SERIES     FILES  BYTES\nser-aaaa  1.2.3.4.1  3      300\n") || !strings.Contains(done.stdout, "Study:             stu-abc\n") {
 		t.Errorf("show of a finished reception:\n%s", done.stdout)
 	}
 	doc := document(t, r.run("reception", "show", "lab1", "rcp-done", "--json"))
-	if len(doc["scans"].([]any)) != 1 || len(doc["arrivals"].([]any)) != 1 || doc["reception"].(map[string]any)["step"] != "RECEPTION_STEP_DONE" {
+	if len(doc["series"].([]any)) != 1 || len(doc["arrivals"].([]any)) != 1 || doc["reception"].(map[string]any)["step"] != "RECEPTION_STEP_DONE" {
 		t.Errorf("show --json: %v", doc)
 	}
 }

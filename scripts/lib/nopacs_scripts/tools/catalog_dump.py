@@ -6,16 +6,16 @@ catalogs (the live one and one rebuilt from the storages) are compared with
     catalog_dump.py --postgres DSN [--schema NAME] [--out FILE] [...]
     catalog_dump.py --self-test
 
-The catalog is the subjects, sessions, scans and instances the archive keeps
-(subjects, sessions, scans, instances), the lists derived from them
-(session_modalities) and the running totals (catalog_totals, storage_totals,
-reception_scans). A table the database does not have is left out. Every
+The catalog is the patients, studies, series and instances the archive keeps
+(patients, studies, series, instances), the lists derived from them
+(study_modalities) and the running totals (catalog_totals, storage_totals,
+reception_series). A table the database does not have is left out. Every
 column is dumped, so a column a later version adds is compared too. Rows are
 matched by what names them and not by integer ids, which differ between two
 databases: the database's own id columns (and catalog_totals' one-row key) are dropped, and a reference by id
-becomes the label or UID it points at (subject_id becomes "subject", the
-subject's label; session_id becomes "session", the Study Instance UID; scan_id
-becomes "scan", the Series Instance UID; profile_version_id becomes "profile",
+becomes the label or UID it points at (patient_id becomes "patient", the
+patient's label; study_id becomes "study", the Study Instance UID; series_id
+becomes "series", the Series Instance UID; profile_version_id becomes "profile",
 name@version). Rows are sorted by their JSON text, one row a line, keys
 sorted, so equal catalogs give equal bytes. Byte columns are lowercase hex;
 times are whole microseconds since 1970-01-01T00:00:00Z in either database; the
@@ -24,7 +24,7 @@ Postgres one compare too.
 
 --skip-times drops every time column (created, updated, held_at, claimed_at,
 latest_created): a rebuilt catalog is made at another time. --skip-receptions
-drops reception_id and the reception_scans table: a rebuild has no reception.
+drops reception_id and the reception_series table: a rebuild has no reception.
 The database is opened read-only; SQLite through the sqlite3 module, Postgres
 through the psql command ($PSQL, else psql, and it may carry arguments such as
 a container's exec; give the password in $PGPASSWORD, not in the DSN, which a
@@ -43,8 +43,8 @@ import subprocess
 import sys
 import urllib.parse
 
-CATALOG = ("catalog_totals", "instances", "reception_scans", "scans", "session_modalities", "sessions",
-           "storage_totals", "subjects")
+CATALOG = ("catalog_totals", "instances", "reception_series", "series", "study_modalities", "studies",
+           "storage_totals", "patients")
 # The tables read to resolve a reference, not dumped.
 LOOKUP = ("profile_versions",)
 # The column that holds catalog_totals to one row, named differently by the two databases.
@@ -127,17 +127,17 @@ def canonical(source, skip_times=False, skip_receptions=False):
     """The catalog of source as the canonical text."""
     found = {}
     for name in CATALOG + LOOKUP:
-        if skip_receptions and name == "reception_scans":
+        if skip_receptions and name == "reception_series":
             continue
         got = source.table(name)
         if got is not None:
             found[name] = got
     as_dicts = {name: [dict(zip(cols, row)) for row in rows] for name, (cols, rows) in found.items()}
-    subjects = {r["id"]: r["label"] for r in as_dicts.get("subjects", [])}
-    sessions = {r["id"]: r["study_uid"] for r in as_dicts.get("sessions", [])}
-    scans = {r["id"]: r["series_uid"] for r in as_dicts.get("scans", [])}
+    patients = {r["id"]: r["label"] for r in as_dicts.get("patients", [])}
+    studies = {r["id"]: r["study_uid"] for r in as_dicts.get("studies", [])}
+    series = {r["id"]: r["series_uid"] for r in as_dicts.get("series", [])}
     profiles = {r["id"]: "%s@%d" % (r["name"], r["version"]) for r in as_dicts.get("profile_versions", [])}
-    refs = {"subject_id": ("subject", subjects), "session_id": ("session", sessions), "scan_id": ("scan", scans),
+    refs = {"patient_id": ("patient", patients), "study_id": ("study", studies), "series_id": ("series", series),
             "profile_version_id": ("profile", profiles)}
     out = {}
     for name in CATALOG:
@@ -175,7 +175,7 @@ def main(argv):
     p.add_argument("--schema", help="the Postgres schema holding the tenant's tables (default: the DSN's search path)")
     p.add_argument("--out", help="write the JSON here instead of standard output")
     p.add_argument("--skip-times", action="store_true", help="leave out every time column")
-    p.add_argument("--skip-receptions", action="store_true", help="leave out reception ids and the reception_scans table")
+    p.add_argument("--skip-receptions", action="store_true", help="leave out reception ids and the reception_series table")
     p.add_argument("--self-test", action="store_true", help="check the tool against catalogs it builds")
     args = p.parse_args(argv)
     if args.self_test:

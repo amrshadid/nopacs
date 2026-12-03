@@ -28,12 +28,12 @@ func hangUpAt(step string, cancel context.CancelFunc) func(string) error {
 	}
 }
 
-// replaceRequest holds a corrected copy of a scan's first instance as a
+// replaceRequest holds a corrected copy of a series' first instance as a
 // different file and returns the replace of it, and the instance's new
 // revision key.
 func (r *rig) replaceRequest() (ReplaceRequest, string) {
 	r.t.Helper()
-	s := r.scanWith(2)
+	s := r.seriesWith(2)
 	path := pathOf(s)
 	in := r.held(path)[0]
 	old, err := readAll(r.ctx, r.storage, in.Key, 1<<30)
@@ -77,7 +77,7 @@ func TestADeleteWhoseClientHangsUpAfterItsPrepareIsPublished(t *testing.T) {
 	ctx, cancel := context.WithCancel(r.ctx)
 	defer cancel()
 	e.SetCrashAt(hangUpAt("prepared", cancel))
-	target := tenant.CorrectionTarget{Subject: r.scanWith(2).SubjectLabel}
+	target := tenant.CorrectionTarget{Patient: r.seriesWith(2).PatientLabel}
 	p, err := r.p.PreviewDelete(r.ctx, target, time.Now())
 	if err != nil {
 		t.Fatal(err)
@@ -135,7 +135,7 @@ func TestThePassAbandonsADeleteARequestLeftPrepared(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.SetCrashAt(crashAt("prepared"))
-	target := tenant.CorrectionTarget{Subject: r.scanWith(2).SubjectLabel}
+	target := tenant.CorrectionTarget{Patient: r.seriesWith(2).PatientLabel}
 	c, err := r.deleteNow(e, target)
 	release()
 	if err == nil || c.State != record.StatePrepared {
@@ -217,7 +217,7 @@ func TestThePassLeavesARequestsPreparedDeleteAlone(t *testing.T) {
 		}
 		return nil
 	})
-	c, err := r.deleteNow(e, tenant.CorrectionTarget{Subject: r.scanWith(2).SubjectLabel})
+	c, err := r.deleteNow(e, tenant.CorrectionTarget{Patient: r.seriesWith(2).PatientLabel})
 	if err != nil || c.State != record.StateCommitted {
 		t.Fatalf("a delete slow after its prepare: %s (%s), %v; want committed", c.State, c.StateReason, err)
 	}
@@ -233,7 +233,7 @@ func TestARequestWaitsForTheTenantsFirstRecover(t *testing.T) {
 	r.archive(studyFiles...)
 	left := r.engine()
 	left.SetCrashAt(crashAt("prepared"))
-	if _, err := r.deleteNow(left, tenant.CorrectionTarget{Subject: r.scanWith(2).SubjectLabel}); err == nil {
+	if _, err := r.deleteNow(left, tenant.CorrectionTarget{Patient: r.seriesWith(2).PatientLabel}); err == nil {
 		t.Fatal("the delete was not left prepared")
 	}
 	gate := make(chan struct{})
@@ -373,7 +373,7 @@ func TestAUsedTokenWithAnotherTargetIsRefused(t *testing.T) {
 	r := newRig(t, false)
 	r.archive(studyFiles...)
 	e := r.use(r.engines(time.Hour, time.Hour, keyedConfirm(t)))
-	target := tenant.CorrectionTarget{Subject: r.scanWith(2).SubjectLabel}
+	target := tenant.CorrectionTarget{Patient: r.seriesWith(2).PatientLabel}
 	p, err := e.Preview(r.ctx, target)
 	if err != nil {
 		t.Fatal(err)
@@ -382,7 +382,7 @@ func TestAUsedTokenWithAnotherTargetIsRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	other := tenant.CorrectionTarget{Subject: "sub-nobody"}
+	other := tenant.CorrectionTarget{Patient: "pat-nobody"}
 	got, err := e.Delete(r.ctx, DeleteRequest{Target: other, Reason: "x", Confirm: p.Confirm, Audit: r.audit()})
 	if fault.KindOf(err) != fault.Precondition || got.ID == first.ID {
 		t.Fatalf("the used token with another target: %q, %v; want the precondition", got.ID, err)

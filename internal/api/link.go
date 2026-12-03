@@ -32,7 +32,7 @@ const (
 	detailDirect = "direct"
 )
 
-// The page sizes of MakeLinks for a scan (data.proto).
+// The page sizes of MakeLinks for a series (data.proto).
 const (
 	defaultLinkPage = 100
 	maxLinkPage     = master.MaxPageLimit
@@ -54,7 +54,7 @@ func makeLinksDetails(r *v1.MakeLinksRequest) map[string]string {
 }
 
 // MakeLinks makes the download links of an instance or of a page of a
-// scan's instances (data.proto, MakeLinks): each signed for the caller's
+// series' instances (data.proto, MakeLinks): each signed for the caller's
 // key by access.MintLink, to end at one moment the tenant's
 // download.link-lifetime bounds.
 func (s dataService) MakeLinks(ctx context.Context, req *v1.MakeLinksRequest) (*v1.MakeLinksResponse, error) {
@@ -74,14 +74,14 @@ func (s dataService) MakeLinks(ctx context.Context, req *v1.MakeLinksRequest) (*
 	if req.GetId() != "" {
 		levels := anyLevel
 		if req.GetInstanceId() != "" {
-			levels = scanLevel
+			levels = seriesLevel
 		}
 		req = proto.CloneOf(req)
-		if err := fillLabels(ctx, p, "id", &req.Id, &req.SubjectLabel, &req.SessionLabel, &req.ScanLabel, levels...); err != nil {
+		if err := fillLabels(ctx, p, "id", &req.Id, &req.PatientLabel, &req.StudyLabel, &req.SeriesLabel, levels...); err != nil {
 			return nil, c.failIn(d, st, err)
 		}
 	}
-	path := label.Path{Subject: req.GetSubjectLabel(), Session: req.GetSessionLabel(), Scan: req.GetScanLabel()}
+	path := label.Path{Patient: req.GetPatientLabel(), Study: req.GetStudyLabel(), Series: req.GetSeriesLabel()}
 	if err := linkRequestValid(req); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
@@ -108,15 +108,15 @@ func (s dataService) MakeLinks(ctx context.Context, req *v1.MakeLinksRequest) (*
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
-	scan, err := lookupScan(ctx, p, path)
+	series, err := lookupSeries(ctx, p, path)
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
-	if d.Masked() && scan.AsReceived && req.GetInstanceId() == "" {
+	if d.Masked() && series.AsReceived && req.GetInstanceId() == "" {
 		return nil, c.failIn(d, st, d.RefuseOriginals())
 	}
 	var (
-		ins  []tenant.ScanInstance
+		ins  []tenant.SeriesInstance
 		next string
 	)
 	if id := req.GetInstanceId(); id != "" {
@@ -127,7 +127,7 @@ func (s dataService) MakeLinks(ctx context.Context, req *v1.MakeLinksRequest) (*
 		if err != nil {
 			return nil, c.failIn(d, st, err)
 		}
-		ins = []tenant.ScanInstance{in}
+		ins = []tenant.SeriesInstance{in}
 	} else {
 		ins, next, err = p.ListHeldInstances(ctx, path, master.Page{Cursor: req.GetPageToken(), Limit: size})
 		if fault.KindOf(err) == fault.Invalid {
@@ -148,7 +148,7 @@ func (s dataService) MakeLinks(ctx context.Context, req *v1.MakeLinksRequest) (*
 	s3s := map[string]bool{}
 	out := &v1.MakeLinksResponse{ExpireTime: timestamppb.New(expires), NextPageToken: next}
 	for _, in := range ins {
-		target := access.LinkTarget{Tenant: name, Path: path.Subject + "/" + path.Session + "/" + path.Scan,
+		target := access.LinkTarget{Tenant: name, Path: path.Patient + "/" + path.Study + "/" + path.Series,
 			Instance: in.SOPInstanceUID, SHA256: in.ArchivedSHA256.String(), Method: DownloadPattern}
 		tok, err := c.access.MintLink(d, target, expires)
 		if err != nil {
@@ -181,7 +181,7 @@ func (s dataService) MakeLinks(ctx context.Context, req *v1.MakeLinksRequest) (*
 // links: each a label, and the id the rule of a UID.
 func linkRequestValid(req *v1.MakeLinksRequest) error {
 	for _, f := range []struct{ field, value string }{
-		{"subject_label", req.GetSubjectLabel()}, {"session_label", req.GetSessionLabel()}, {"scan_label", req.GetScanLabel()},
+		{"patient_label", req.GetPatientLabel()}, {"study_label", req.GetStudyLabel()}, {"series_label", req.GetSeriesLabel()},
 	} {
 		if f.value == "" {
 			return invalid(f.field, "is required")
@@ -202,12 +202,12 @@ func linkRequestValid(req *v1.MakeLinksRequest) error {
 // whose every segment is a name or id that a path carries as it is, and the
 // token, which is base64url and needs no escaping either.
 func linkURL(tenantName string, path label.Path, instance, token string) string {
-	return "/tenants/" + tenantName + "/instances/" + path.Subject + "/" + path.Session + "/" + path.Scan + "/" + instance + "?" + linkParam + "=" + token
+	return "/tenants/" + tenantName + "/instances/" + path.Patient + "/" + path.Study + "/" + path.Series + "/" + instance + "?" + linkParam + "=" + token
 }
 
 // linkInstance refuses a link's fetch of another instance than the one the
-// link names, as the check refuses another scan: before the instance is
-// looked up, so the answer says nothing of the scan's other instances.
+// link names, as the check refuses another series: before the instance is
+// looked up, so the answer says nothing of the series' other instances.
 func linkInstance(l access.Link, instance string) error {
 	if l.Target.Instance != instance {
 		return fault.New(fault.Denied, access.MessageDenied)
@@ -219,7 +219,7 @@ func linkInstance(l access.Link, instance string) error {
 // longer those the link was made for (a replace or an edit gave it others
 // since), as the download answers an instance not held: the link named
 // those bytes, which the tenant no longer holds at the path.
-func linkBytes(l access.Link, in tenant.ScanInstance) error {
+func linkBytes(l access.Link, in tenant.SeriesInstance) error {
 	if l.Target.SHA256 != in.ArchivedSHA256.String() {
 		return fault.New(fault.NotFound, messageNoDownload)
 	}

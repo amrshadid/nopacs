@@ -180,7 +180,7 @@ func (s *Service) find(ctx context.Context, r Request, emit func(*dataset.Datase
 		}
 	}
 	if len(f.names) > 0 {
-		// A row's names are read from its scan's metadata file, the dearest
+		// A row's names are read from its series' metadata file, the dearest
 		// value it has: they are read only for a row the other keys match.
 		f.cheap, err = matching.Compile(r.Identifier, matching.Options{Skip: func(parent tag.Tag, e *dataelem.DataElement) bool {
 			t, ok := e.Tag()
@@ -190,7 +190,7 @@ func (s *Service) find(ctx context.Context, r Request, emit func(*dataset.Datase
 			return level, &Refusal{Status: StatusIdentifierDoesNotMatch, Comment: "the identifier cannot be read"}
 		}
 	}
-	f.needScan = len(f.names) > 0 || asksScanValues(level, keys, skipped)
+	f.needSeries = len(f.names) > 0 || asksSeriesValues(level, keys, skipped)
 	if level == matching.LevelImage {
 		return level, f.images(ctx, keys)
 	}
@@ -216,10 +216,10 @@ func tooManyExamined() error {
 	return &Refusal{Status: StatusOutOfResources, Comment: "too many rows examined; narrow the query"}
 }
 
-// asksScanValues reports whether a patient's or a study's answer needs a
-// search value held on its scans: a key, matched or universal, on one of
-// the level's search attributes. Without one no scan is read for a row.
-func asksScanValues(level matching.Level, keys []matching.Key, skipped map[uint32]bool) bool {
+// asksSeriesValues reports whether a patient's or a study's answer needs a
+// search value held on its series: a key, matched or universal, on one of
+// the level's search attributes. Without one no series is read for a row.
+func asksSeriesValues(level matching.Level, keys []matching.Key, skipped map[uint32]bool) bool {
 	var names []string
 	switch level {
 	case matching.LevelPatient:
@@ -261,15 +261,15 @@ type finder struct {
 	max int
 	// examined counts the rows read, against examineMax.
 	examined, examineMax int
-	// needScan says a patient's or a study's answer reads one of its scans
-	// (asksScanValues, or a person name).
-	needScan bool
+	// needSeries says a patient's or a study's answer reads one of its series
+	// (asksSeriesValues, or a person name).
+	needSeries bool
 	// cheap is the identifier without its person-name keys, matched before
 	// a row's names are read; nil when the query asks for none.
 	cheap *matching.Identifier
 	emit  func(candidate) error
 	// names are the person-name attributes the query asks for that a row's
-	// answer reads from its scan's metadata file; stores, opened at the
+	// answer reads from its series' metadata file; stores, opened at the
 	// first such read, serve it.
 	names  []uint32
 	stores *checkedread.Stores
@@ -299,8 +299,8 @@ func (f *finder) search(ctx context.Context, sq tenant.SearchQuery, parts []part
 func (f *finder) rows(ctx context.Context, parts []part) error {
 	lv := catalogLevel(f.level)
 	sq := tenant.SearchQuery{Level: lv, Hide: f.hide, Now: f.s.cfg.Now(), Page: master.Page{Limit: searchPage}}
-	if lv == query.LevelScan {
-		sq.Fields = scanFields()
+	if lv == query.LevelSeries {
+		sq.Fields = seriesFields()
 	}
 	for {
 		if err := ctx.Err(); err != nil {
@@ -331,25 +331,25 @@ func (f *finder) examine() error {
 }
 
 // page hands each row of a page over as a candidate. A patient's or a
-// study's answer that needs one of its scans has it from one search of the
-// page's rows together (firstScans), not one search a row.
+// study's answer that needs one of its series has it from one search of the
+// page's rows together (firstSeries), not one search a row.
 func (f *finder) page(ctx context.Context, res tenant.SearchResult) error {
-	var firsts map[string]scanAt
+	var firsts map[string]seriesAt
 	var err error
-	if f.needScan && len(res.Subjects) > 0 {
-		labels := make([]string, len(res.Subjects))
-		for i, sub := range res.Subjects {
+	if f.needSeries && len(res.Patients) > 0 {
+		labels := make([]string, len(res.Patients))
+		for i, sub := range res.Patients {
 			labels[i] = sub.Label
 		}
-		if firsts, err = f.firstScans(ctx, tagPatientID, labels, func(a scanAt) string { return a.scan.SubjectLabel }); err != nil {
+		if firsts, err = f.firstSeries(ctx, tagPatientID, labels, func(a seriesAt) string { return a.series.PatientLabel }); err != nil {
 			return err
 		}
 	}
-	for _, sub := range res.Subjects {
+	for _, sub := range res.Patients {
 		if err := f.examine(); err != nil {
 			return err
 		}
-		sc, v, err := f.scanOf(ctx, firsts, sub.Label, tenant.SearchQuery{Condition: &query.Has{Level: query.LevelSubject, Child: labelIs(sub.Label)}})
+		sc, v, err := f.seriesOf(ctx, firsts, sub.Label, tenant.SearchQuery{Condition: &query.Has{Level: query.LevelPatient, Child: labelIs(sub.Label)}})
 		if err != nil {
 			return err
 		}
@@ -357,20 +357,20 @@ func (f *finder) page(ctx context.Context, res tenant.SearchResult) error {
 			return err
 		}
 	}
-	if f.needScan && len(res.Sessions) > 0 {
-		uids := make([]string, len(res.Sessions))
-		for i, sess := range res.Sessions {
+	if f.needSeries && len(res.Studies) > 0 {
+		uids := make([]string, len(res.Studies))
+		for i, sess := range res.Studies {
 			uids[i] = sess.StudyUID
 		}
-		if firsts, err = f.firstScans(ctx, tagStudyInstanceUID, uids, func(a scanAt) string { return first(a.values["session.study_uid"]) }); err != nil {
+		if firsts, err = f.firstSeries(ctx, tagStudyInstanceUID, uids, func(a seriesAt) string { return first(a.values["study.study_uid"]) }); err != nil {
 			return err
 		}
 	}
-	for _, sess := range res.Sessions {
+	for _, sess := range res.Studies {
 		if err := f.examine(); err != nil {
 			return err
 		}
-		sc, v, err := f.scanOf(ctx, firsts, sess.StudyUID, tenant.SearchQuery{StudyUID: sess.StudyUID})
+		sc, v, err := f.seriesOf(ctx, firsts, sess.StudyUID, tenant.SearchQuery{StudyUID: sess.StudyUID})
 		if err != nil {
 			return err
 		}
@@ -378,7 +378,7 @@ func (f *finder) page(ctx context.Context, res tenant.SearchResult) error {
 			return err
 		}
 	}
-	for i, sc := range res.Scans {
+	for i, sc := range res.Series {
 		if err := f.examine(); err != nil {
 			return err
 		}
@@ -396,7 +396,7 @@ func (f *finder) page(ctx context.Context, res tenant.SearchResult) error {
 // emitNamed hands a candidate over with its person names as the archived
 // header of sc holds them, when the query asks for one (personNames): the
 // search tables' values of a name are its component groups apart.
-func (f *finder) emitNamed(ctx context.Context, c candidate, sc *tenant.CatalogScan) error {
+func (f *finder) emitNamed(ctx context.Context, c candidate, sc *tenant.CatalogSeries) error {
 	if len(f.names) > 0 && sc != nil {
 		if !f.cheap.MatchDataset(c.dataset()) {
 			return nil
@@ -416,9 +416,9 @@ func (f *finder) emitNamed(ctx context.Context, c candidate, sc *tenant.CatalogS
 	return f.emit(c)
 }
 
-// personNames reads a scan's person names under a read slot; a metadata
+// personNames reads a series' person names under a read slot; a metadata
 // file that cannot be read is an archive that cannot answer now.
-func (f *finder) personNames(ctx context.Context, sc tenant.CatalogScan) (map[uint32]string, error) {
+func (f *finder) personNames(ctx context.Context, sc tenant.CatalogSeries) (map[uint32]string, error) {
 	release, err := f.s.cfg.Reads.Take(f.s.owner())
 	if err != nil {
 		return nil, &Refusal{Status: StatusOutOfResources, Comment: "too many reads open; try again later"}
@@ -429,7 +429,7 @@ func (f *finder) personNames(ctx context.Context, sc tenant.CatalogScan) (map[ui
 	}
 	names, err := personNames(ctx, f.stores, sc, f.names)
 	if err != nil {
-		f.s.log.Warn("qr: a scan's metadata file cannot be read", "kind", fault.KindOf(err).String())
+		f.s.log.Warn("qr: a series' metadata file cannot be read", "kind", fault.KindOf(err).String())
 		return nil, &Refusal{Status: StatusUnableToProcess, Comment: "a series' metadata cannot be read now"}
 	}
 	return names, nil
@@ -437,32 +437,32 @@ func (f *finder) personNames(ctx context.Context, sc tenant.CatalogScan) (map[ui
 
 // images answers the image level: the instances of the one series the
 // identifier names, under the study (and patient) it names, each made a
-// candidate from the catalog's row and its line of the scan's metadata
+// candidate from the catalog's row and its line of the series' metadata
 // file.
 func (f *finder) images(ctx context.Context, keys []matching.Key) error {
-	scans, err := scansOf(ctx, f.p, f.hide, keys, f.s.cfg.Now(), f.max, tooManyMatches(f.max))
+	seriesList, err := seriesOf(ctx, f.p, f.hide, keys, f.s.cfg.Now(), f.max, tooManyMatches(f.max))
 	if err != nil {
 		return err
 	}
-	if len(scans) == 0 {
+	if len(seriesList) == 0 {
 		return nil
 	}
 	stores := f.s.cfg.Stores(f.p)
 	defer stores.Close()
-	for _, sc := range scans {
-		lines, err := f.readLines(ctx, stores, sc.scan)
+	for _, sc := range seriesList {
+		lines, err := f.readLines(ctx, stores, sc.series)
 		if err != nil {
 			return err
 		}
-		series := seriesCandidate(sc.scan, sc.values)
-		err = eachInstance(ctx, f.p, sc.scan, func(in tenant.ScanInstance) error {
+		seriesUID := seriesCandidate(sc.series, sc.values)
+		err = eachInstance(ctx, f.p, sc.series, func(in tenant.SeriesInstance) error {
 			if f.hide && in.Profile.IsZero() {
 				return nil
 			}
 			if err := f.examine(); err != nil {
 				return err
 			}
-			return f.emit(imageCandidate(series, in, lines[in.SOPInstanceUID]))
+			return f.emit(imageCandidate(seriesUID, in, lines[in.SOPInstanceUID]))
 		})
 		if err != nil {
 			return err
@@ -471,23 +471,23 @@ func (f *finder) images(ctx context.Context, keys []matching.Key) error {
 	return nil
 }
 
-// readLines reads a scan's metadata file under a read slot; one that
+// readLines reads a series' metadata file under a read slot; one that
 // cannot be read is an archive that cannot answer now.
-func (f *finder) readLines(ctx context.Context, stores *checkedread.Stores, sc tenant.CatalogScan) (map[string]instanceLine, error) {
+func (f *finder) readLines(ctx context.Context, stores *checkedread.Stores, sc tenant.CatalogSeries) (map[string]instanceLine, error) {
 	return f.s.readLines(ctx, stores, sc)
 }
 
-// readLines reads a scan's metadata file under a read slot; one that
+// readLines reads a series' metadata file under a read slot; one that
 // cannot be read is an archive that cannot answer now.
-func (s *Service) readLines(ctx context.Context, stores *checkedread.Stores, sc tenant.CatalogScan) (map[string]instanceLine, error) {
+func (s *Service) readLines(ctx context.Context, stores *checkedread.Stores, sc tenant.CatalogSeries) (map[string]instanceLine, error) {
 	release, err := s.cfg.Reads.Take(s.owner())
 	if err != nil {
 		return nil, &Refusal{Status: StatusOutOfResources, Comment: "too many reads open; try again later"}
 	}
 	defer release()
-	lines, err := scanLines(ctx, stores, sc)
+	lines, err := seriesLines(ctx, stores, sc)
 	if err != nil {
-		s.log.Warn("qr: a scan's metadata file cannot be read", "kind", fault.KindOf(err).String())
+		s.log.Warn("qr: a series' metadata file cannot be read", "kind", fault.KindOf(err).String())
 		return nil, &Refusal{Status: StatusUnableToProcess, Comment: "a series' metadata cannot be read now"}
 	}
 	return lines, nil

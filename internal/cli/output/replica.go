@@ -158,7 +158,7 @@ func RetentionAction(a v1.RetentionAction) string {
 	return "unknown"
 }
 
-// RetentionSelector says which sessions a rule matches, in words.
+// RetentionSelector says which studies a rule matches, in words.
 func RetentionSelector(s *v1.RetentionSelector) string {
 	switch {
 	case s.GetStorage() != "":
@@ -168,7 +168,7 @@ func RetentionSelector(s *v1.RetentionSelector) string {
 	case s.GetReceiver() != "":
 		return "receiver " + s.GetReceiver()
 	}
-	return "every session"
+	return "every study"
 }
 
 // HoldState is a hold's state as a word.
@@ -187,11 +187,11 @@ func HoldTarget(t *v1.HoldTarget) string {
 	if t.GetWholeTenant() {
 		return "whole tenant"
 	}
-	parts := []string{t.GetSubjectLabel()}
-	if t.GetSessionLabel() != "" {
-		parts = append(parts, t.GetSessionLabel())
-		if t.GetScanLabel() != "" {
-			parts = append(parts, t.GetScanLabel())
+	parts := []string{t.GetPatientLabel()}
+	if t.GetStudyLabel() != "" {
+		parts = append(parts, t.GetStudyLabel())
+		if t.GetSeriesLabel() != "" {
+			parts = append(parts, t.GetSeriesLabel())
 		}
 	}
 	return strings.Join(parts, "/")
@@ -242,7 +242,7 @@ func ReplicationJobPairs(j *v1.Job) []Pair {
 		}
 		return []Pair{
 			{Label: "Disposes by rule", Value: Clean(d.GetRule())},
-			{Label: "Sessions", Value: strconv.FormatInt(d.GetSessions(), 10)},
+			{Label: "Studies", Value: strconv.FormatInt(d.GetStudies(), 10)},
 			{Label: "Disposal reason", Value: Clean(strings.TrimSpace(d.GetReason()))},
 			{Label: "Origin", Value: how},
 		}

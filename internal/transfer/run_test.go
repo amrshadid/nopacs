@@ -16,11 +16,11 @@ import (
 )
 
 // sourceUIDs returns the SOP Instance UIDs the source archived in the
-// session ("" for the whole subject), in order.
-func (r *rig) sourceUIDs(session string) []string {
+// study ("" for the whole patient), in order.
+func (r *rig) sourceUIDs(study string) []string {
 	r.t.Helper()
 	var out []string
-	err := EachScan(r.src.ctx, r.src, tenant.JobTarget{SubjectLabel: "sub-01", SessionLabel: session}, func(p label.Path, _ tenant.CatalogScan) error {
+	err := EachSeries(r.src.ctx, r.src, tenant.JobTarget{PatientLabel: "pat-01", StudyLabel: study}, func(p label.Path, _ tenant.CatalogSeries) error {
 		held, _, err := r.src.ListHeldInstances(r.src.ctx, p, master.Page{Limit: 100})
 		for _, in := range held {
 			out = append(out, in.SOPInstanceUID)
@@ -34,7 +34,7 @@ func (r *rig) sourceUIDs(session string) []string {
 	return out
 }
 
-// TestCopyArrivesThroughTheJobReceiver guards a copy of a session: every
+// TestCopyArrivesThroughTheJobReceiver guards a copy of a study: every
 // archived file goes to the target's receiver of type job with exactly the
 // bytes the source archived, the instance is found in the target by the UID
 // and the checksum the target's own mapping gives, confirmed, and recorded in
@@ -42,7 +42,7 @@ func (r *rig) sourceUIDs(session string) []string {
 // the source keeps its data and the job ends done.
 func TestCopyArrivesThroughTheJobReceiver(t *testing.T) {
 	r := newRig(t, true)
-	id := r.queue("ses-1", false)
+	id := r.queue("stu-1", false)
 	tj := r.runUntilEnded(id)
 	if tj.Job.State != tenant.JobDone || tj.Step != tenant.TransferEnded || tj.Items.Confirmed != 3 || tj.Items.Total() != 3 ||
 		tj.Job.Counts.InstancesSent != 3 || tj.Job.Counts.Instances != 3 {
@@ -51,9 +51,9 @@ func TestCopyArrivesThroughTheJobReceiver(t *testing.T) {
 	if n := r.tgt.timesAccepted(); n != 3 {
 		t.Fatalf("the target took %d files, want 3", n)
 	}
-	want := r.sourceUIDs("ses-1")
+	want := r.sourceUIDs("stu-1")
 	if len(want) != 3 {
-		t.Fatalf("the source holds %d instances in the session, want 3", len(want))
+		t.Fatalf("the source holds %d instances in the study, want 3", len(want))
 	}
 	for _, src := range want {
 		row, _ := r.tgt.TransferRow(context.Background(), "xfer", src, tenant.SHA256(sha256.Sum256(r.src.files[src])))
@@ -67,7 +67,7 @@ func TestCopyArrivesThroughTheJobReceiver(t *testing.T) {
 		if err != nil || !ok {
 			t.Fatalf("provenance of %s: %v, %v", row.SOPInstanceUID, ok, err)
 		}
-		if p.SourceTenantID != "T0000000000001" || p.JobID != id || p.Revision != 1 || p.Path.Subject != "sub-01" || p.Path.Session != "ses-1" {
+		if p.SourceTenantID != "T0000000000001" || p.JobID != id || p.Revision != 1 || p.Path.Patient != "pat-01" || p.Path.Study != "stu-1" {
 			t.Errorf("the provenance is %+v, want the source tenant, job, revision and labels", p)
 		}
 		if p.SOPInstanceUID == src {
@@ -79,7 +79,7 @@ func TestCopyArrivesThroughTheJobReceiver(t *testing.T) {
 			t.Errorf("the target holds provenance under the source's UID %s", uid)
 		}
 	}
-	if got := r.sourceUIDs("ses-1"); !slices.Equal(got, want) {
+	if got := r.sourceUIDs("stu-1"); !slices.Equal(got, want) {
 		t.Errorf("a copy changed the source: %v, was %v", got, want)
 	}
 	if r.deleter.previews.Load() != 0 || r.deleter.deletes.Load() != 0 {
@@ -94,7 +94,7 @@ func TestCopyArrivesThroughTheJobReceiver(t *testing.T) {
 // done.
 func TestMoveDeletesTheSourceAfterConfirmation(t *testing.T) {
 	r := newRig(t, false)
-	id := r.queue("ses-1", true)
+	id := r.queue("stu-1", true)
 	r.tgt.delay = 2 // the target's catalog shows each file only on its third lookup
 	tj := r.runUntilEnded(id)
 	if tj.Job.State != tenant.JobDone || tj.Items.Confirmed != 3 || tj.DeleteCorrection == "" {
@@ -117,7 +117,7 @@ func TestHeldMoveEndsPartialAndKeepsTheCopy(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			r := newRig(t, false)
 			set(r.deleter)
-			id := r.queue("ses-1", true)
+			id := r.queue("stu-1", true)
 			tj := r.runUntilEnded(id)
 			if tj.Job.State != tenant.JobPartial || tj.Items.Confirmed != 3 || tj.DeleteCorrection != "" {
 				t.Fatalf("the move ended %+v, want partial with the copy confirmed and no delete", tj)
@@ -141,9 +141,9 @@ func TestHeldMoveEndsPartialAndKeepsTheCopy(t *testing.T) {
 // the move does not delete the source, and the job ends partial.
 func TestChecksumMismatchIsNotConfirmed(t *testing.T) {
 	r := newRig(t, true)
-	uids := r.sourceUIDs("ses-1")
+	uids := r.sourceUIDs("stu-1")
 	r.tgt.wrongSum[uids[1]] = true
-	id := r.queue("ses-1", true)
+	id := r.queue("stu-1", true)
 	tj := r.runUntilEnded(id)
 	if tj.Job.State != tenant.JobPartial || tj.Items.Confirmed != 2 || tj.Items.Failed != 1 || tj.DeleteCorrection != "" || r.deleter.deletes.Load() != 0 {
 		t.Fatalf("the move ended %+v (deletes %d), want partial, two confirmed, one failed, the source kept", tj, r.deleter.deletes.Load())
@@ -167,7 +167,7 @@ func TestChecksumMismatchIsNotConfirmed(t *testing.T) {
 func TestUnaccountedCopyFails(t *testing.T) {
 	r := newRig(t, false)
 	r.tgt.delay = 1 << 30
-	id := r.queue("ses-1", false)
+	id := r.queue("stu-1", false)
 	run := r.runner()
 	res, err := run.Run(r.src.ctx, id)
 	if err != nil || !res.Waiting || res.Step != tenant.TransferConfirming {
@@ -216,7 +216,7 @@ func TestRestartLosesNothingAndCopiesNothingTwice(t *testing.T) {
 	for _, s := range stops {
 		t.Run(s.name, func(t *testing.T) {
 			r := newRig(t, true)
-			id := r.queue("ses-1", true)
+			id := r.queue("stu-1", true)
 			ctx, cancel := context.WithCancel(r.src.ctx)
 			defer cancel()
 			s.setup(r, cancel)
@@ -243,7 +243,7 @@ func TestRestartLosesNothingAndCopiesNothingTwice(t *testing.T) {
 	}
 }
 
-// failingSource is a source whose listing is stopped after its first scan is
+// failingSource is a source whose listing is stopped after its first series is
 // listed.
 type failingSource struct {
 	*source
@@ -263,7 +263,7 @@ func (s *failingSource) AddTransferItems(ctx context.Context, id string, items [
 }
 
 // TestSourceChangedKeepsTheSource guards the move's check that the source
-// holds exactly what was copied: an instance that arrived in the subject
+// holds exactly what was copied: an instance that arrived in the patient
 // after the listing ends the job partial, the source's delete never asked.
 func TestSourceChangedKeepsTheSource(t *testing.T) {
 	r := newRig(t, false)
@@ -272,9 +272,9 @@ func TestSourceChangedKeepsTheSource(t *testing.T) {
 		if n != 3 {
 			return
 		}
-		// A session reaches the subject while the job copies.
+		// A study reaches the patient while the job copies.
 		extra := generated(t, 6)[5]
-		r.src.archive("ses-9", false, scanFiles{label: "scan-c", files: [][]byte{extra}})
+		r.src.archive("stu-9", false, seriesFiles{label: "ser-c", files: [][]byte{extra}})
 	}
 	tj := r.runUntilEnded(id)
 	if tj.Job.State != tenant.JobPartial || tj.Job.Reason != reasonSourceChanged || r.deleter.deletes.Load() != 0 || tj.Items.Confirmed != 4 {
@@ -291,8 +291,8 @@ func TestSourceChangedKeepsTheSource(t *testing.T) {
 func TestAsReceivedFollowsTheSendRule(t *testing.T) {
 	t.Run("not de-identifying", func(t *testing.T) {
 		r := newRig(t, false)
-		r.src.archive("ses-3", true, scanFiles{label: "scan-a", files: generated(t, 8)[6:]})
-		id := r.queue("ses-3", true)
+		r.src.archive("stu-3", true, seriesFiles{label: "ser-a", files: generated(t, 8)[6:]})
+		id := r.queue("stu-3", true)
 		tj := r.runUntilEnded(id)
 		if tj.Job.State != tenant.JobPartial || tj.Items.Failed != 2 || r.tgt.timesAccepted() != 0 || r.deleter.deletes.Load() != 0 {
 			t.Fatalf("the transfer ended %+v (target took %d), want partial, two failed, nothing sent", tj, r.tgt.timesAccepted())
@@ -304,8 +304,8 @@ func TestAsReceivedFollowsTheSendRule(t *testing.T) {
 	})
 	t.Run("de-identifying", func(t *testing.T) {
 		r := newRig(t, true)
-		r.src.archive("ses-3", true, scanFiles{label: "scan-a", files: generated(t, 8)[6:]})
-		id := r.queue("ses-3", false)
+		r.src.archive("stu-3", true, seriesFiles{label: "ser-a", files: generated(t, 8)[6:]})
+		id := r.queue("stu-3", false)
 		tj := r.runUntilEnded(id)
 		if tj.Job.State != tenant.JobDone || tj.Items.Confirmed != 2 || r.tgt.timesAccepted() != 2 {
 			t.Fatalf("the transfer ended %+v (target took %d), want done with both copied", tj, r.tgt.timesAccepted())
@@ -323,13 +323,13 @@ func TestAsReceivedFollowsTheSendRule(t *testing.T) {
 // target is never given a whole file of it.
 func TestDamagedSourceIsNotCopied(t *testing.T) {
 	r := newRig(t, false)
-	uid := r.sourceUIDs("ses-1")[0]
+	uid := r.sourceUIDs("stu-1")[0]
 	bad := bytes.Clone(r.src.files[uid])
 	bad[len(bad)-1] ^= 0xff
 	if _, err := r.src.store.Put(r.src.ctx, r.src.keys[uid], bytes.NewReader(bad)); err != nil {
 		t.Fatal(err)
 	}
-	id := r.queue("ses-1", false)
+	id := r.queue("stu-1", false)
 	tj := r.runUntilEnded(id)
 	if tj.Job.State != tenant.JobPartial || tj.Items.Confirmed != 2 || tj.Items.Failed != 1 || r.tgt.accepted[uid] != 0 {
 		t.Fatalf("the job ended %+v (target took %d of the damaged file), want partial with two confirmed", tj, r.tgt.accepted[uid])
@@ -351,7 +351,7 @@ func TestKeyNoLongerAdminStopsTheJob(t *testing.T) {
 		}
 		return &correct.KeyRefused{Why: "key revoked", Err: errors.New("revoked")}
 	}
-	id := r.queue("ses-1", false)
+	id := r.queue("stu-1", false)
 	tj := r.runUntilEnded(id)
 	if tj.Job.State != tenant.JobFailed || r.tgt.timesAccepted() != 0 || tj.Job.Reason == "" || tj.Step != tenant.TransferEnded {
 		t.Fatalf("the job ended %+v (target took %d), want failed with a reason and nothing copied", tj, r.tgt.timesAccepted())
@@ -364,7 +364,7 @@ func TestKeyNoLongerAdminStopsTheJob(t *testing.T) {
 func TestTargetWithoutJobReceiverFails(t *testing.T) {
 	r := newRig(t, false)
 	r.tgt.rcv.Enabled = false
-	id := r.queue("ses-1", false)
+	id := r.queue("stu-1", false)
 	tj := r.runUntilEnded(id)
 	if tj.Job.State != tenant.JobFailed || tj.Job.Reason != reasonNoReceiver || r.stores.opened.Load() != 0 {
 		t.Fatalf("the job ended %+v (opened %d objects), want failed %q before any read", tj, r.stores.opened.Load(), reasonNoReceiver)
@@ -376,7 +376,7 @@ func TestTargetWithoutJobReceiverFails(t *testing.T) {
 func TestTargetBusyWaits(t *testing.T) {
 	r := newRig(t, false)
 	r.tgt.busy.Store(true)
-	id := r.queue("ses-1", false)
+	id := r.queue("stu-1", false)
 	res, err := r.runner().Run(r.src.ctx, id)
 	if err != nil || !res.Waiting || res.Step != tenant.TransferCopying {
 		t.Fatalf("a pass against a busy target: %+v, %v, want waiting at copying", res, err)
@@ -391,13 +391,13 @@ func TestTargetBusyWaits(t *testing.T) {
 	}
 }
 
-// TestSubjectTransferListsEverySession guards the listing: a transfer of the
-// subject copies the instances of each of its sessions.
-func TestSubjectTransferListsEverySession(t *testing.T) {
+// TestPatientTransferListsEveryStudy guards the listing: a transfer of the
+// patient copies the instances of each of its studies.
+func TestPatientTransferListsEveryStudy(t *testing.T) {
 	r := newRig(t, false)
 	id := r.queue("", false)
 	tj := r.runUntilEnded(id)
 	if tj.Job.State != tenant.JobDone || tj.Items.Confirmed != 4 || len(r.tgt.held) != 4 {
-		t.Fatalf("the transfer ended %+v with %d held in the target, want four of both sessions", tj, len(r.tgt.held))
+		t.Fatalf("the transfer ended %+v with %d held in the target, want four of both studies", tj, len(r.tgt.held))
 	}
 }

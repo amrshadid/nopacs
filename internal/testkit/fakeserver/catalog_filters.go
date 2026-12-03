@@ -48,24 +48,24 @@ func validated(err error) error {
 	return fault.Wrap(fault.Invalid, err, "filters: "+fault.Message(err))
 }
 
-// checkSubjectFilter validates ListSubjects' filters.
-func checkSubjectFilter(req *v1.ListSubjectsRequest) error {
+// checkPatientFilter validates ListPatients' filters.
+func checkPatientFilter(req *v1.ListPatientsRequest) error {
 	order, err := filterOrder(req.GetOrder())
 	if err != nil {
 		return err
 	}
-	f := tenant.SubjectFilter{LabelPrefix: req.GetLabelPrefix(), Order: order, Range: filterRange(req.GetStartTime(), req.GetEndTime())}
+	f := tenant.PatientFilter{LabelPrefix: req.GetLabelPrefix(), Order: order, Range: filterRange(req.GetStartTime(), req.GetEndTime())}
 	return validated(f.Validate())
 }
 
-// checkSessionFilter validates ListSessions' filters.
-func checkSessionFilter(req *v1.ListSessionsRequest) error {
+// checkStudyFilter validates ListStudies' filters.
+func checkStudyFilter(req *v1.ListStudiesRequest) error {
 	order, err := filterOrder(req.GetOrder())
 	if err != nil {
 		return err
 	}
-	f := tenant.SessionFilter{
-		SubjectLabel: req.GetSubjectLabel(), LabelPrefix: req.GetLabelPrefix(),
+	f := tenant.StudyFilter{
+		PatientLabel: req.GetPatientLabel(), LabelPrefix: req.GetLabelPrefix(),
 		StudyDateStart: req.GetStudyDateStart(), StudyDateEnd: req.GetStudyDateEnd(),
 		Modality: req.GetModality(), Receiver: req.GetReceiver(),
 		Order: order, Range: filterRange(req.GetStartTime(), req.GetEndTime()),
@@ -73,14 +73,14 @@ func checkSessionFilter(req *v1.ListSessionsRequest) error {
 	return validated(f.Validate())
 }
 
-// checkScanFilter validates ListScans' filters.
-func checkScanFilter(req *v1.ListScansRequest) error {
+// checkSeriesFilter validates ListSeries' filters.
+func checkSeriesFilter(req *v1.ListSeriesRequest) error {
 	order, err := filterOrder(req.GetOrder())
 	if err != nil {
 		return err
 	}
-	f := tenant.ScanFilter{
-		SubjectLabel: req.GetSubjectLabel(), SessionLabel: req.GetSessionLabel(), LabelPrefix: req.GetLabelPrefix(),
+	f := tenant.SeriesFilter{
+		PatientLabel: req.GetPatientLabel(), StudyLabel: req.GetStudyLabel(), LabelPrefix: req.GetLabelPrefix(),
 		Modality: req.GetModality(), DescriptionPrefix: tenant.FoldDescriptionPrefix(req.GetSeriesDescriptionPrefix()),
 		Receiver: req.GetReceiver(),
 		Order:    order, Range: filterRange(req.GetStartTime(), req.GetEndTime()),

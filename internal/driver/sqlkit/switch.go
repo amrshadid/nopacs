@@ -18,7 +18,7 @@ import (
 
 // switchColumns are a switch's columns as the store reads them.
 const switchColumns = `id, primary_name, replica_name, state, step, confirm_token, generation, skip_verification, skip_reason,
-	key_id, accepted_at, swapped_at, ended_at, refusal, scans_drained, associations_refused, pause_us`
+	key_id, accepted_at, swapped_at, ended_at, refusal, series_drained, associations_refused, pause_us`
 
 // scanSwitch reads one row of switchColumns.
 func scanSwitch(r Row) (tenant.StorageSwitch, error) {
@@ -27,7 +27,7 @@ func scanSwitch(r Row) (tenant.StorageSwitch, error) {
 	var pause int64
 	var accepted, swapped, ended DBTime
 	err := r.Scan(&s.ID, &s.Primary, &s.Replica, &state, &step, &s.Token, &s.Generation, &s.SkipVerification, &s.SkipReason,
-		&s.KeyID, &accepted, &swapped, &ended, &s.Refusal, &s.ScansDrained, &s.AssociationsRefused, &pause)
+		&s.KeyID, &accepted, &swapped, &ended, &s.Refusal, &s.SeriesDrained, &s.AssociationsRefused, &pause)
 	s.State, s.Step, s.Pause = tenant.SwitchState(state), tenant.SwitchStepName(step), time.Duration(pause)*time.Microsecond
 	s.Accepted, s.Swapped, s.Ended = accepted.T, swapped.T, ended.T
 	return s, err
@@ -87,9 +87,9 @@ func (k Sending) switchFactsIn(ctx context.Context, tx SendingTx, primary, repli
 			return f, notFound("the tenant has no storage named " + x.name)
 		}
 	}
-	if _, err := tx.QueryRow(ctx, `SELECT count(*) FROM scans AS s LEFT JOIN replica_scans AS r ON r.replica = ?
+	if _, err := tx.QueryRow(ctx, `SELECT count(*) FROM series AS s LEFT JOIN replica_series AS r ON r.replica = ?
 		AND r.series_uid = s.series_uid WHERE s.storage = ? AND (r.series_uid IS NULL OR r.state <> 'in_step' OR NOT `+sameManifest+`)`,
-		[]any{replica, primary}, &f.ScansNotInStep); err != nil {
+		[]any{replica, primary}, &f.SeriesNotInStep); err != nil {
 		return f, err
 	}
 	if _, err := tx.QueryRow(ctx, `SELECT count(*) FROM scrub_findings WHERE storage = ? AND cleared_at IS NULL`, []any{replica},
@@ -100,11 +100,11 @@ func (k Sending) switchFactsIn(ctx context.Context, tx SendingTx, primary, repli
 		&f.RecordsOwed); err != nil {
 		return f, err
 	}
-	if f.CorrectionPrepared, err = exists(ctx, tx, `SELECT 1 FROM corrections AS c JOIN correction_scans AS cs ON cs.correction_id = c.id
+	if f.CorrectionPrepared, err = exists(ctx, tx, `SELECT 1 FROM corrections AS c JOIN correction_series AS cs ON cs.correction_id = c.id
 		WHERE c.state = 'prepared' AND cs.storage = ?`, primary); err != nil {
 		return f, err
 	}
-	if f.PurgeUnfinished, err = exists(ctx, tx, `SELECT 1 FROM corrections AS c JOIN correction_scans AS cs ON cs.correction_id = c.id
+	if f.PurgeUnfinished, err = exists(ctx, tx, `SELECT 1 FROM corrections AS c JOIN correction_series AS cs ON cs.correction_id = c.id
 		WHERE c.state = 'purging' AND cs.storage IN (?, ?)
 		AND EXISTS (SELECT 1 FROM correction_keys AS ck WHERE ck.correction_id = c.id AND ck.outcome = '')`, primary, replica); err != nil {
 		return f, err
@@ -130,14 +130,14 @@ func (k Sending) switchFactsIn(ctx context.Context, tx SendingTx, primary, repli
 	return f, nil
 }
 
-// checkNoSwitch refuses the correction of id, its scans written in tx, while
+// checkNoSwitch refuses the correction of id, its series written in tx, while
 // a switch of the storage of one of them runs (accepted or swapped): a
 // relabel's copies, a replace's new revision, made on the primary's place
 // while the switch drains, would stay on the place the swap gives the
 // replica's name. The caller holds the tenant's configuration lock, which
 // BeginSwitch takes too, so the two never pass each other.
 func checkNoSwitch(ctx context.Context, tx SendingTx, id string) error {
-	busy, err := exists(ctx, tx, `SELECT 1 FROM correction_scans AS cs JOIN storage_switches AS w ON w.primary_name = cs.storage
+	busy, err := exists(ctx, tx, `SELECT 1 FROM correction_series AS cs JOIN storage_switches AS w ON w.primary_name = cs.storage
 		OR w.replica_name = cs.storage WHERE cs.correction_id = ? AND w.state IN ('accepted', 'swapped')`, id)
 	if err != nil {
 		return err
@@ -296,8 +296,8 @@ func (k Sending) SwapStorages(ctx context.Context, sw tenant.SwitchSwap, audit m
 			return tenant.Precondition(tenant.BlockerArchive)
 		case f.Primary.SwitchGeneration != s.Generation:
 			return tenant.Precondition("the primary's place changed since the switch was accepted")
-		case f.ScansNotInStep > 0:
-			return tenant.Precondition(tenant.BlockerNotInStep(f.ScansNotInStep))
+		case f.SeriesNotInStep > 0:
+			return tenant.Precondition(tenant.BlockerNotInStep(f.SeriesNotInStep))
 		case f.ReplicaFindings > 0:
 			return tenant.Precondition(tenant.BlockerFinding)
 		// The replica's place becomes the primary's: a correction whose
@@ -326,8 +326,8 @@ func (k Sending) SwapStorages(ctx context.Context, sw tenant.SwitchSwap, audit m
 		if err := k.recordInStep(ctx, tx, s.Primary, s.Replica, sw.Now); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `UPDATE storage_switches SET state = 'swapped', swapped_at = ?, scans_drained = ?,
-			associations_refused = ?, pause_us = ? WHERE id = ?`, k.D.Time(sw.Now), sw.ScansDrained, sw.AssociationsRefused,
+		if _, err := tx.Exec(ctx, `UPDATE storage_switches SET state = 'swapped', swapped_at = ?, series_drained = ?,
+			associations_refused = ?, pause_us = ? WHERE id = ?`, k.D.Time(sw.Now), sw.SeriesDrained, sw.AssociationsRefused,
 			sw.Pause.Microseconds(), sw.ID); err != nil {
 			return err
 		}

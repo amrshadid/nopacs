@@ -128,7 +128,7 @@ func testQRJobs(e *penv) {
 		e.Errorf("QRJob answered %+v", qj)
 	}
 
-	failure := tenant.JobFailure{SOPInstanceUID: "1.2.3.4", Path: label.Path{Subject: "sub-1", Session: "ses-1", Scan: "scan-1"},
+	failure := tenant.JobFailure{SOPInstanceUID: "1.2.3.4", Path: label.Path{Patient: "pat-1", Study: "stu-1", Series: "ser-1"},
 		Code: tenant.FailureDamagedInStorage, SOPClassUID: "1.2.840.10008.5.1.4.1.1.4", TransferSyntaxUID: "1.2.840.10008.1.2.1", Time: at(1)}
 	j, err = e.p.RecordQRJob(e.ctx, tenant.QRJobProgress{ID: "qrm1", Sent: 1, SentBytes: 100, Refused: 1, RefusedBytes: 100,
 		Failures: []tenant.JobFailure{failure}, Kept: 100, Now: at(1)})

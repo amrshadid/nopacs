@@ -207,7 +207,7 @@ const (
 	// receivers refuse new data from the moment the job is queued until it
 	// ends. Needs admin on the tenant; an operator is answered permission
 	// denied. The activation is refused, and the job ends failed, while a
-	// job not ended names a scan the rebuilt catalog removes or changes.
+	// job not ended names a series the rebuilt catalog removes or changes.
 	RebuildJobMode_REBUILD_JOB_MODE_REPLACE RebuildJobMode = 2
 )
 
@@ -448,8 +448,8 @@ const (
 	// Its path does not match the receiver's layout.
 	ImportSkipCode_IMPORT_SKIP_CODE_OUTSIDE_LAYOUT ImportSkipCode = 2
 	// Its key (its values of the parts map_key_parts names) is not a row of
-	// the job's map; most often a session folder its source no longer lists.
-	ImportSkipCode_IMPORT_SKIP_CODE_UNMAPPED_SESSION ImportSkipCode = 3
+	// the job's map; most often a study folder its source no longer lists.
+	ImportSkipCode_IMPORT_SKIP_CODE_UNMAPPED_STUDY ImportSkipCode = 3
 	// A directory holding more entries than the setting
 	// import.max-dir-entries, skipped whole without reading its files; it
 	// counts once, as one entry found. Raising the setting and retrying the
@@ -497,7 +497,7 @@ var (
 		0:  "IMPORT_SKIP_CODE_UNSPECIFIED",
 		1:  "IMPORT_SKIP_CODE_NOT_PART10",
 		2:  "IMPORT_SKIP_CODE_OUTSIDE_LAYOUT",
-		3:  "IMPORT_SKIP_CODE_UNMAPPED_SESSION",
+		3:  "IMPORT_SKIP_CODE_UNMAPPED_STUDY",
 		4:  "IMPORT_SKIP_CODE_DIRECTORY_TOO_WIDE",
 		5:  "IMPORT_SKIP_CODE_UNREADABLE",
 		6:  "IMPORT_SKIP_CODE_NOT_REGULAR",
@@ -509,7 +509,7 @@ var (
 		"IMPORT_SKIP_CODE_UNSPECIFIED":        0,
 		"IMPORT_SKIP_CODE_NOT_PART10":         1,
 		"IMPORT_SKIP_CODE_OUTSIDE_LAYOUT":     2,
-		"IMPORT_SKIP_CODE_UNMAPPED_SESSION":   3,
+		"IMPORT_SKIP_CODE_UNMAPPED_STUDY":     3,
 		"IMPORT_SKIP_CODE_DIRECTORY_TOO_WIDE": 4,
 		"IMPORT_SKIP_CODE_UNREADABLE":         5,
 		"IMPORT_SKIP_CODE_NOT_REGULAR":        6,
@@ -578,7 +578,7 @@ const (
 	// Not sent whole: its bytes on the storage are missing or are not what
 	// was archived (their SHA-256 or length differ from the catalog's). For
 	// a repair job, the object was not repaired: no replica in step for its
-	// scan holds a copy that reads whole with the catalog's length and
+	// series holds a copy that reads whole with the catalog's length and
 	// SHA-256 (the detail "no good copy"). A
 	// DIMSE association was aborted (A-ABORT, PS3.8 9.3.8) before its last
 	// fragment, and a stow request was cut before its part ended, so the peer
@@ -1029,13 +1029,13 @@ func (*GetJobReportResponse_Retrieve) isGetJobReportResponse_Report() {}
 // skipped plus quarantined plus lost plus failed plus discarded;
 // instances_remaining is processing;
 // instances_warned is 0; so the identity above holds at every answer. Its
-// bytes are 0 (ImportCounts.bytes_handed_in has them); scans and
-// scans_done count its units; listed says every unit is queued.
+// bytes are 0 (ImportCounts.bytes_handed_in has them); series and
+// series_done count its units; listed says every unit is queued.
 type JobCounts struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The instances of the job's target. It grows while the job lists its
-	// scans, a page at a time, and by an instance whose archive ended after
-	// its scan was listed; listed says when every scan is listed.
+	// series, a page at a time, and by an instance whose archive ended after
+	// its series was listed; listed says when every series is listed.
 	Instances int64 `protobuf:"varint,1,opt,name=instances,proto3" json:"instances,omitempty"`
 	// The bytes of those instances.
 	Bytes int64 `protobuf:"varint,2,opt,name=bytes,proto3" json:"bytes,omitempty"`
@@ -1056,13 +1056,13 @@ type JobCounts struct {
 	InstancesRemaining int64 `protobuf:"varint,9,opt,name=instances_remaining,json=instancesRemaining,proto3" json:"instances_remaining,omitempty"`
 	// Bytes of the instances not sent.
 	BytesRemaining int64 `protobuf:"varint,10,opt,name=bytes_remaining,json=bytesRemaining,proto3" json:"bytes_remaining,omitempty"`
-	// The scans of the job's target, one unit of work each.
-	Scans int64 `protobuf:"varint,11,opt,name=scans,proto3" json:"scans,omitempty"`
-	// The scans whose unit has ended, whatever it sent.
-	ScansDone int64 `protobuf:"varint,12,opt,name=scans_done,json=scansDone,proto3" json:"scans_done,omitempty"`
-	// Whether every scan of the target is listed, so scans is final;
+	// The series of the job's target, one unit of work each.
+	Series int64 `protobuf:"varint,11,opt,name=series,proto3" json:"series,omitempty"`
+	// The series whose unit has ended, whatever it sent.
+	SeriesDone int64 `protobuf:"varint,12,opt,name=series_done,json=seriesDone,proto3" json:"series_done,omitempty"`
+	// Whether every series of the target is listed, so series is final;
 	// instances and bytes are too, but for an archive that ended after its
-	// scan was listed.
+	// series was listed.
 	Listed        bool `protobuf:"varint,13,opt,name=listed,proto3" json:"listed,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1168,16 +1168,16 @@ func (x *JobCounts) GetBytesRemaining() int64 {
 	return 0
 }
 
-func (x *JobCounts) GetScans() int64 {
+func (x *JobCounts) GetSeries() int64 {
 	if x != nil {
-		return x.Scans
+		return x.Series
 	}
 	return 0
 }
 
-func (x *JobCounts) GetScansDone() int64 {
+func (x *JobCounts) GetSeriesDone() int64 {
 	if x != nil {
-		return x.ScansDone
+		return x.SeriesDone
 	}
 	return 0
 }
@@ -1190,7 +1190,7 @@ func (x *JobCounts) GetListed() bool {
 }
 
 // SendJob is a job that sends archived instances to one sender: those of a
-// subject, of a session of it, or of a scan of that; or, for a job a
+// patient, of a study of it, or of a series of that; or, for a job a
 // receiver's forward made, those one reception archived.
 type SendJob struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -1198,22 +1198,22 @@ type SendJob struct {
 	// removed later keeps its name here, and no other sender is given that
 	// name while a job names it.
 	Sender string `protobuf:"bytes,1,opt,name=sender,proto3" json:"sender,omitempty"`
-	// The label of the subject whose instances it sends. Required.
-	SubjectLabel string `protobuf:"bytes,2,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
-	// The label of the session of the subject whose instances it sends.
-	// Empty for every session of the subject.
-	SessionLabel string `protobuf:"bytes,3,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
-	// The label of the scan of the session whose instances it sends. Empty
-	// for every scan of the session; needs session_label.
-	ScanLabel string `protobuf:"bytes,4,opt,name=scan_label,json=scanLabel,proto3" json:"scan_label,omitempty"`
+	// The label of the patient whose instances it sends. Required.
+	PatientLabel string `protobuf:"bytes,2,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
+	// The label of the study of the patient whose instances it sends.
+	// Empty for every study of the patient.
+	StudyLabel string `protobuf:"bytes,3,opt,name=study_label,json=studyLabel,proto3" json:"study_label,omitempty"`
+	// The label of the series of the study whose instances it sends. Empty
+	// for every series of the study; needs study_label.
+	SeriesLabel string `protobuf:"bytes,4,opt,name=series_label,json=seriesLabel,proto3" json:"series_label,omitempty"`
 	// The id of the reception whose archived instances it sends, for a job a
-	// receiver's forward_to made; then subject_label and session_label are
+	// receiver's forward_to made; then patient_label and study_label are
 	// that reception's. Answered by the server; must be empty in CreateJob.
 	Reception string `protobuf:"bytes,5,opt,name=reception,proto3" json:"reception,omitempty"`
 	// The name of the receiver whose forward_to made the job, with
 	// reception. Answered by the server; must be empty in CreateJob.
 	Receiver string `protobuf:"bytes,6,opt,name=receiver,proto3" json:"receiver,omitempty"`
-	// The stable id of the subject, session or scan to send, instead of its
+	// The stable id of the patient, study or series to send, instead of its
 	// labels: one or the other, never both. Read when the job is made, which
 	// keeps the labels it names; a job answered gives the labels and leaves
 	// this empty.
@@ -1259,23 +1259,23 @@ func (x *SendJob) GetSender() string {
 	return ""
 }
 
-func (x *SendJob) GetSubjectLabel() string {
+func (x *SendJob) GetPatientLabel() string {
 	if x != nil {
-		return x.SubjectLabel
+		return x.PatientLabel
 	}
 	return ""
 }
 
-func (x *SendJob) GetSessionLabel() string {
+func (x *SendJob) GetStudyLabel() string {
 	if x != nil {
-		return x.SessionLabel
+		return x.StudyLabel
 	}
 	return ""
 }
 
-func (x *SendJob) GetScanLabel() string {
+func (x *SendJob) GetSeriesLabel() string {
 	if x != nil {
-		return x.ScanLabel
+		return x.SeriesLabel
 	}
 	return ""
 }
@@ -1301,18 +1301,18 @@ func (x *SendJob) GetId() string {
 	return ""
 }
 
-// SendTarget is one target of a batch send (SendBatchJob): a subject, a
-// session of it, or a scan of that, by labels.
+// SendTarget is one target of a batch send (SendBatchJob): a patient, a
+// study of it, or a series of that, by labels.
 type SendTarget struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The subject's label. Required.
-	SubjectLabel string `protobuf:"bytes,1,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
-	// The session's label; empty for every session of the subject.
-	SessionLabel string `protobuf:"bytes,2,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
-	// The scan's label; empty for every scan of the session; needs
-	// session_label.
-	ScanLabel string `protobuf:"bytes,3,opt,name=scan_label,json=scanLabel,proto3" json:"scan_label,omitempty"`
-	// The stable id of the subject, session or scan sent, instead of its labels: one or the other,
+	// The patient's label. Required.
+	PatientLabel string `protobuf:"bytes,1,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
+	// The study's label; empty for every study of the patient.
+	StudyLabel string `protobuf:"bytes,2,opt,name=study_label,json=studyLabel,proto3" json:"study_label,omitempty"`
+	// The series' label; empty for every series of the study; needs
+	// study_label.
+	SeriesLabel string `protobuf:"bytes,3,opt,name=series_label,json=seriesLabel,proto3" json:"series_label,omitempty"`
+	// The stable id of the patient, study or series sent, instead of its labels: one or the other,
 	// never both.
 	Id            string `protobuf:"bytes,4,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -1349,23 +1349,23 @@ func (*SendTarget) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{4}
 }
 
-func (x *SendTarget) GetSubjectLabel() string {
+func (x *SendTarget) GetPatientLabel() string {
 	if x != nil {
-		return x.SubjectLabel
+		return x.PatientLabel
 	}
 	return ""
 }
 
-func (x *SendTarget) GetSessionLabel() string {
+func (x *SendTarget) GetStudyLabel() string {
 	if x != nil {
-		return x.SessionLabel
+		return x.StudyLabel
 	}
 	return ""
 }
 
-func (x *SendTarget) GetScanLabel() string {
+func (x *SendTarget) GetSeriesLabel() string {
 	if x != nil {
-		return x.ScanLabel
+		return x.SeriesLabel
 	}
 	return ""
 }
@@ -1397,8 +1397,8 @@ type SendBatchJob struct {
 	Sender string `protobuf:"bytes,1,opt,name=sender,proto3" json:"sender,omitempty"`
 	// The targets, in order. Empty when query is given.
 	Targets []*SendTarget `protobuf:"bytes,2,rep,name=targets,proto3" json:"targets,omitempty"`
-	// The level whose rows a query matches, each row one target: "subject",
-	// "session" or "scan"; empty is "scan". Empty unless query is given. A
+	// The level whose rows a query matches, each row one target: "patient",
+	// "study" or "series"; empty is "series". Empty unless query is given. A
 	// word rather than SearchLevel, which this file cannot name, since the
 	// search's file names this one.
 	Level string `protobuf:"bytes,3,opt,name=level,proto3" json:"level,omitempty"`
@@ -1470,8 +1470,8 @@ func (x *SendBatchJob) GetQuery() string {
 }
 
 // DeidJob is a job that judges archived instances against a
-// de-identification profile version, changing nothing: those of a subject,
-// of a session of it, of a scan of that, or of the whole tenant.
+// de-identification profile version, changing nothing: those of a patient,
+// of a study of it, of a series of that, or of the whole tenant.
 type DeidJob struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// What it does. Required.
@@ -1484,21 +1484,21 @@ type DeidJob struct {
 	// The version of profile: 0 in CreateJob for its latest, which the job
 	// fixes when it is made and answers here. 0 when profile is empty.
 	ProfileVersion int32 `protobuf:"varint,3,opt,name=profile_version,json=profileVersion,proto3" json:"profile_version,omitempty"`
-	// The label of the subject whose instances it judges. Empty, with the
-	// session and scan empty, for every instance of the tenant.
-	SubjectLabel string `protobuf:"bytes,4,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
-	// The label of the session of the subject whose instances it judges.
-	// Empty for every session of the subject.
-	SessionLabel string `protobuf:"bytes,5,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
-	// The label of the scan of the session whose instances it judges. Empty
-	// for every scan of the session; needs session_label.
-	ScanLabel string `protobuf:"bytes,6,opt,name=scan_label,json=scanLabel,proto3" json:"scan_label,omitempty"`
+	// The label of the patient whose instances it judges. Empty, with the
+	// study and series empty, for every instance of the tenant.
+	PatientLabel string `protobuf:"bytes,4,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
+	// The label of the study of the patient whose instances it judges.
+	// Empty for every study of the patient.
+	StudyLabel string `protobuf:"bytes,5,opt,name=study_label,json=studyLabel,proto3" json:"study_label,omitempty"`
+	// The label of the series of the study whose instances it judges. Empty
+	// for every series of the study; needs study_label.
+	SeriesLabel string `protobuf:"bytes,6,opt,name=series_label,json=seriesLabel,proto3" json:"series_label,omitempty"`
 	// Why a profile is re-run over the archive (DEID_JOB_MODE_RERUN):
 	// required then, 1 to 1,000 characters; recorded with the request in the
 	// audit log. The new revisions the job writes say which job made them.
 	// Empty in every other mode.
 	Reason string `protobuf:"bytes,7,opt,name=reason,proto3" json:"reason,omitempty"`
-	// The stable id of the subject, session or scan to run over, instead of
+	// The stable id of the patient, study or series to run over, instead of
 	// its labels: one or the other, never both. Read when the job is made,
 	// which keeps the labels it names; a job answered gives the labels and
 	// leaves this empty.
@@ -1558,23 +1558,23 @@ func (x *DeidJob) GetProfileVersion() int32 {
 	return 0
 }
 
-func (x *DeidJob) GetSubjectLabel() string {
+func (x *DeidJob) GetPatientLabel() string {
 	if x != nil {
-		return x.SubjectLabel
+		return x.PatientLabel
 	}
 	return ""
 }
 
-func (x *DeidJob) GetSessionLabel() string {
+func (x *DeidJob) GetStudyLabel() string {
 	if x != nil {
-		return x.SessionLabel
+		return x.StudyLabel
 	}
 	return ""
 }
 
-func (x *DeidJob) GetScanLabel() string {
+func (x *DeidJob) GetSeriesLabel() string {
 	if x != nil {
-		return x.ScanLabel
+		return x.SeriesLabel
 	}
 	return ""
 }
@@ -1595,7 +1595,7 @@ func (x *DeidJob) GetId() string {
 
 // ScrubJob is a job that reads every stored object of the tenant, or of
 // one of its storages, and compares it with what the catalog and the
-// scan's manifest say it should be, changing no stored byte.
+// series' manifest say it should be, changing no stored byte.
 type ScrubJob struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The name of the tenant's storage it reads. Empty for every storage of
@@ -1673,7 +1673,7 @@ type RebuildJob struct {
 	ScratchSchema string `protobuf:"bytes,2,opt,name=scratch_schema,json=scratchSchema,proto3" json:"scratch_schema,omitempty"`
 	// For a compare, the name of the one storage the shadow is built from,
 	// as if the tenant had no other: its correction records, manifests and
-	// metadata alone. It is compared with the catalog's scans on that
+	// metadata alone. It is compared with the catalog's series on that
 	// storage, or, for a replica, on its primary, so an empty difference
 	// shows the storage alone could stand for the catalog. Empty to read
 	// every storage of the tenant; must be empty in replace mode (invalid
@@ -1820,7 +1820,7 @@ type RepairJob struct {
 	// The name of the primary it repairs.
 	Storage string `protobuf:"bytes,1,opt,name=storage,proto3" json:"storage,omitempty"`
 	// The name of the replica it reads from, when one was named; empty for
-	// any replica in step for each object's scan.
+	// any replica in step for each object's series.
 	From string `protobuf:"bytes,2,opt,name=from,proto3" json:"from,omitempty"`
 	// The ids of the findings it mends (ListScrubFindings); empty when it
 	// mends every finding that held when it was made.
@@ -1900,13 +1900,13 @@ func (x *RepairJob) GetAutomatic() bool {
 	return false
 }
 
-// DisposeJob is a job that deletes a retention rule's due sessions, as a
+// DisposeJob is a job that deletes a retention rule's due studies, as a
 // disposal listed them. Made by RetentionService.Dispose, or by the
 // server's daily pass for a rule whose action is delete; never by
 // CreateJob.
 type DisposeJob struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The name of the rule whose due sessions it deletes. A rule removed
+	// The name of the rule whose due studies it deletes. A rule removed
 	// later keeps its name here.
 	Rule string `protobuf:"bytes,1,opt,name=rule,proto3" json:"rule,omitempty"`
 	// The reason each delete carries: the admin's, for Dispose; empty for
@@ -1914,8 +1914,8 @@ type DisposeJob struct {
 	// "retention rule <rule>, due <date>" (Correction.created_by_key_id).
 	// Never a value read from a file.
 	Reason string `protobuf:"bytes,2,opt,name=reason,proto3" json:"reason,omitempty"`
-	// The sessions it was made to delete.
-	Sessions int64 `protobuf:"varint,3,opt,name=sessions,proto3" json:"sessions,omitempty"`
+	// The studies it was made to delete.
+	Studies int64 `protobuf:"varint,3,opt,name=studies,proto3" json:"studies,omitempty"`
 	// Whether the server's daily pass made it, rather than an admin's
 	// Dispose.
 	Scheduled     bool `protobuf:"varint,4,opt,name=scheduled,proto3" json:"scheduled,omitempty"`
@@ -1967,9 +1967,9 @@ func (x *DisposeJob) GetReason() string {
 	return ""
 }
 
-func (x *DisposeJob) GetSessions() int64 {
+func (x *DisposeJob) GetStudies() int64 {
 	if x != nil {
-		return x.Sessions
+		return x.Studies
 	}
 	return 0
 }
@@ -1981,10 +1981,10 @@ func (x *DisposeJob) GetScheduled() bool {
 	return false
 }
 
-// DeleteBatchJob is a job that deletes many subjects, sessions or scans,
+// DeleteBatchJob is a job that deletes many patients, studies or series,
 // one at a time in the order given, each by an ordinary delete with the
 // job's reason (CorrectionService.DeleteBatch, which makes it; never
-// CreateJob). Its counts read: scans, the targets; scans_done, those met;
+// CreateJob). Its counts read: series, the targets; series_done, those met;
 // instances and bytes sent, those of the targets deleted; refused, those
 // of the targets skipped. Its tallies count the targets by outcome
 // ("deleted", "skipped|held", "skipped|kept", "skipped|changed",
@@ -2151,8 +2151,8 @@ func (x *QueryRetrieveJob) GetLevel() string {
 // of instances, as far as the archive can count them: instances is the sum
 // of what the node said each study holds, where it said; sent the
 // instances of those studies archived or found the same as one the tenant
-// holds; refused those held in quarantine; scans the studies and
-// scans_done those whose unit ended. Bytes are not counted. It ends done
+// holds; refused those held in quarantine; series the studies and
+// series_done those whose unit ended. Bytes are not counted. It ends done
 // when every study arrived as expected, partial when any differs (fewer
 // arrived than expected, the node reported failures, files were
 // quarantined, or instances are missing), and failed when no study could
@@ -2318,7 +2318,7 @@ func (x *RetrieveQuarantineCount) GetFiles() int64 {
 }
 
 // RetrieveStudyReport is what became of one study of a retrieve job. It
-// names the study by its archived UID only, and its subject and session by
+// names the study by its archived UID only, and its patient and study by
 // their labels, never by an original.
 type RetrieveStudyReport struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -2362,11 +2362,11 @@ type RetrieveStudyReport struct {
 	QuarantinedByReason []*RetrieveQuarantineCount `protobuf:"bytes,14,rep,name=quarantined_by_reason,json=quarantinedByReason,proto3" json:"quarantined_by_reason,omitempty"`
 	// The receptions that brought them.
 	Receptions int64 `protobuf:"varint,15,opt,name=receptions,proto3" json:"receptions,omitempty"`
-	// The subject and session the study was archived under, by label; empty
+	// The patient and study labels it was archived under; empty
 	// until identified.
-	SubjectLabel string `protobuf:"bytes,16,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
-	// The session's label.
-	SessionLabel string `protobuf:"bytes,17,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
+	PatientLabel string `protobuf:"bytes,16,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
+	// The study's label.
+	StudyLabel string `protobuf:"bytes,17,opt,name=study_label,json=studyLabel,proto3" json:"study_label,omitempty"`
 	// With verify_instances: the archived SOP Instance UIDs of the
 	// instances the node holds and the catalog does not, at most 1000 per
 	// study; missing_not_listed counts those past it.
@@ -2528,16 +2528,16 @@ func (x *RetrieveStudyReport) GetReceptions() int64 {
 	return 0
 }
 
-func (x *RetrieveStudyReport) GetSubjectLabel() string {
+func (x *RetrieveStudyReport) GetPatientLabel() string {
 	if x != nil {
-		return x.SubjectLabel
+		return x.PatientLabel
 	}
 	return ""
 }
 
-func (x *RetrieveStudyReport) GetSessionLabel() string {
+func (x *RetrieveStudyReport) GetStudyLabel() string {
 	if x != nil {
-		return x.SessionLabel
+		return x.StudyLabel
 	}
 	return ""
 }
@@ -2631,11 +2631,11 @@ func (x *RetrieveReport) GetStudies() []*RetrieveStudyReport {
 }
 
 // SearchBackfillJob is a job that fills the search tables' column of each
-// attribute added after scans were archived (SearchService.BackfillAttribute),
-// reading each scan's metadata file. Its counts are of scans: instances is the
-// scans it covers, sent the scans written, refused the scans whose metadata
+// attribute added after series were archived (SearchService.BackfillAttribute),
+// reading each series' metadata file. Its counts are of series: instances is the
+// series it covers, sent the series written, refused the series whose metadata
 // could not be read (they keep no value for the attributes). It ends done
-// when every scan was written, partial when any could not be read, and
+// when every series was written, partial when any could not be read, and
 // failed, with its reason, when it could not go on; the attributes are
 // ready to search once it ended done or partial.
 type SearchBackfillJob struct {
@@ -2643,8 +2643,8 @@ type SearchBackfillJob struct {
 	// The attributes, by keyword, the job makes ready: every attribute still
 	// being filled when it was made.
 	Fields []string `protobuf:"bytes,1,rep,name=fields,proto3" json:"fields,omitempty"`
-	// The scans whose metadata could not be read.
-	ScansSkipped  int64 `protobuf:"varint,2,opt,name=scans_skipped,json=scansSkipped,proto3" json:"scans_skipped,omitempty"`
+	// The series whose metadata could not be read.
+	SeriesSkipped int64 `protobuf:"varint,2,opt,name=series_skipped,json=seriesSkipped,proto3" json:"series_skipped,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2686,24 +2686,24 @@ func (x *SearchBackfillJob) GetFields() []string {
 	return nil
 }
 
-func (x *SearchBackfillJob) GetScansSkipped() int64 {
+func (x *SearchBackfillJob) GetSeriesSkipped() int64 {
 	if x != nil {
-		return x.ScansSkipped
+		return x.SeriesSkipped
 	}
 	return 0
 }
 
 // DeidCoverageJob is a job that builds the tenant's coverage report
-// (DeidService.RefreshCoverage), reading each scan's metadata file. Its
-// counts are of scans: instances is the scans it covers, sent the scans
-// read, refused the scans whose metadata could not be read. It ends done
-// when every scan was read, partial when any could not be, and failed, with
+// (DeidService.RefreshCoverage), reading each series' metadata file. Its
+// counts are of series: instances is the series it covers, sent the series
+// read, refused the series whose metadata could not be read. It ends done
+// when every series was read, partial when any could not be, and failed, with
 // its reason, when it could not go on; the report it built replaces the
 // one before when it ended done or partial.
 type DeidCoverageJob struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The scans whose metadata could not be read.
-	ScansSkipped int64 `protobuf:"varint,1,opt,name=scans_skipped,json=scansSkipped,proto3" json:"scans_skipped,omitempty"`
+	// The series whose metadata could not be read.
+	SeriesSkipped int64 `protobuf:"varint,1,opt,name=series_skipped,json=seriesSkipped,proto3" json:"series_skipped,omitempty"`
 	// The instances' lines read so far.
 	InstancesRead int64 `protobuf:"varint,2,opt,name=instances_read,json=instancesRead,proto3" json:"instances_read,omitempty"`
 	// How many of those lines recorded their unnamed elements.
@@ -2742,9 +2742,9 @@ func (*DeidCoverageJob) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_job_proto_rawDescGZIP(), []int{19}
 }
 
-func (x *DeidCoverageJob) GetScansSkipped() int64 {
+func (x *DeidCoverageJob) GetSeriesSkipped() int64 {
 	if x != nil {
-		return x.ScansSkipped
+		return x.SeriesSkipped
 	}
 	return 0
 }
@@ -2795,7 +2795,7 @@ type ImportJob struct {
 	Counts *ImportCounts `protobuf:"bytes,5,opt,name=counts,proto3" json:"counts,omitempty"`
 	// The map itself, inline, in the form ImportReceiver describes, for a map
 	// that is not in the root: at most 3 MiB. Kept with the job as given.
-	// It holds subjects' labels as the source system kept them, which can be
+	// It holds patients' labels as the source system kept them, which can be
 	// names, so it is answered only to an operator or more on the tenant, in
 	// GetJob alone (empty in every other answer, and to a reader), and never
 	// written to a log, an event or an audit entry.
@@ -2814,15 +2814,15 @@ type ImportJob struct {
 	MapKeyParts []string `protobuf:"bytes,9,rep,name=map_key_parts,json=mapKeyParts,proto3" json:"map_key_parts,omitempty"`
 	// The part the map fills (ImportReceiver).
 	MapGives string `protobuf:"bytes,10,opt,name=map_gives,json=mapGives,proto3" json:"map_gives,omitempty"`
-	// When retention counts from for every session this job archives
+	// When retention counts from for every study this job archives
 	// (RetentionService), in place of the time the server archives it: an
 	// older archive's own date of archiving, as its keeper recorded it.
 	// Absent for the time of archiving, by the server's clock. Never read
 	// from a file's header: no DICOM date sets it. Setting it needs admin on
 	// the tenant (CreateJob), and it is recorded in the job's audit entry;
 	// it must lie from 1970-01-01T00:00:00Z to the job's create_time
-	// (a precondition failure otherwise). A session the tenant held before keeps its own
-	// start. A session that takes its start from here is never due before
+	// (a precondition failure otherwise). A study the tenant held before keeps its own
+	// start. A study that takes its start from here is never due before
 	// the time it was archived plus the tenant's retention.shorten-notice,
 	// so an old date cannot make an import due the night it lands.
 	RetentionStart *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=retention_start,json=retentionStart,proto3" json:"retention_start,omitempty"`
@@ -3089,8 +3089,8 @@ type ImportCounts struct {
 	Processing int64 `protobuf:"varint,9,opt,name=processing,proto3" json:"processing,omitempty"`
 	// The bytes of the files handed in, as read from the root.
 	BytesHandedIn int64 `protobuf:"varint,10,opt,name=bytes_handed_in,json=bytesHandedIn,proto3" json:"bytes_handed_in,omitempty"`
-	// The files archived or already held into a session whose label differs
-	// from the one their path would make: a session keeps the label it was
+	// The files archived or already held into a study whose label differs
+	// from the one their path would make: a study keeps the label it was
 	// first given.
 	LabelDiffers int64 `protobuf:"varint,11,opt,name=label_differs,json=labelDiffers,proto3" json:"label_differs,omitempty"`
 	// The job's units: the listing unit, and one per folder at the layout's
@@ -3696,23 +3696,23 @@ type Job_Repair struct {
 }
 
 type Job_Dispose struct {
-	// A retention rule's due sessions deleted.
+	// A retention rule's due studies deleted.
 	Dispose *DisposeJob `protobuf:"bytes,21,opt,name=dispose,proto3,oneof"`
 }
 
 type Job_DeleteBatch struct {
-	// Many subjects, sessions or scans deleted with one reason.
+	// Many patients, studies or series deleted with one reason.
 	DeleteBatch *DeleteBatchJob `protobuf:"bytes,22,opt,name=delete_batch,json=deleteBatch,proto3,oneof"`
 }
 
 type Job_SearchBackfill struct {
-	// The scans archived before a search attribute was added given its
-	// value, read from each scan's metadata file.
+	// The series archived before a search attribute was added given its
+	// value, read from each series' metadata file.
 	SearchBackfill *SearchBackfillJob `protobuf:"bytes,25,opt,name=search_backfill,json=searchBackfill,proto3,oneof"`
 }
 
 type Job_DeidCoverage struct {
-	// The tenant's coverage report built again from each scan's metadata
+	// The tenant's coverage report built again from each series' metadata
 	// file.
 	DeidCoverage *DeidCoverageJob `protobuf:"bytes,26,opt,name=deid_coverage,json=deidCoverage,proto3,oneof"`
 }
@@ -3769,12 +3769,12 @@ type JobFailure struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The instance's id in the tenant, as DataService names it.
 	InstanceId string `protobuf:"bytes,1,opt,name=instance_id,json=instanceId,proto3" json:"instance_id,omitempty"`
-	// The label of its subject.
-	SubjectLabel string `protobuf:"bytes,2,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
-	// The label of its session.
-	SessionLabel string `protobuf:"bytes,3,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
-	// The label of its scan.
-	ScanLabel string `protobuf:"bytes,4,opt,name=scan_label,json=scanLabel,proto3" json:"scan_label,omitempty"`
+	// The label of its patient.
+	PatientLabel string `protobuf:"bytes,2,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
+	// The label of its study.
+	StudyLabel string `protobuf:"bytes,3,opt,name=study_label,json=studyLabel,proto3" json:"study_label,omitempty"`
+	// The label of its series.
+	SeriesLabel string `protobuf:"bytes,4,opt,name=series_label,json=seriesLabel,proto3" json:"series_label,omitempty"`
 	// Why it was refused, or that it was sent with a warning.
 	Code JobFailureCode `protobuf:"varint,5,opt,name=code,proto3,enum=nopacs.v1.JobFailureCode" json:"code,omitempty"`
 	// The peer's code for it: a DIMSE peer's C-STORE status (PS3.7 Annex C),
@@ -3850,23 +3850,23 @@ func (x *JobFailure) GetInstanceId() string {
 	return ""
 }
 
-func (x *JobFailure) GetSubjectLabel() string {
+func (x *JobFailure) GetPatientLabel() string {
 	if x != nil {
-		return x.SubjectLabel
+		return x.PatientLabel
 	}
 	return ""
 }
 
-func (x *JobFailure) GetSessionLabel() string {
+func (x *JobFailure) GetStudyLabel() string {
 	if x != nil {
-		return x.SessionLabel
+		return x.StudyLabel
 	}
 	return ""
 }
 
-func (x *JobFailure) GetScanLabel() string {
+func (x *JobFailure) GetSeriesLabel() string {
 	if x != nil {
-		return x.ScanLabel
+		return x.SeriesLabel
 	}
 	return ""
 }
@@ -4073,13 +4073,13 @@ type isCreateJobRequest_Kind interface {
 }
 
 type CreateJobRequest_Send struct {
-	// Send a subject, a session or a scan to a sender. Its reception and
+	// Send a patient, a study or a series to a sender. Its reception and
 	// receiver must be empty.
 	Send *SendJob `protobuf:"bytes,2,opt,name=send,proto3,oneof"`
 }
 
 type CreateJobRequest_Deid struct {
-	// Judge a subject, a session, a scan or the whole tenant against a
+	// Judge a patient, a study, a series or the whole tenant against a
 	// de-identification profile version.
 	// Role: operator, as every job.
 	Deid *DeidJob `protobuf:"bytes,3,opt,name=deid,proto3,oneof"`
@@ -4951,7 +4951,7 @@ func (x *ListJobFailuresRequest) GetPageToken() string {
 // ListJobFailuresResponse is a page of a job's failures.
 type ListJobFailuresResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The failures of this page, by scan label, then instance id.
+	// The failures of this page, by series label, then instance id.
 	Failures []*JobFailure `protobuf:"bytes,1,rep,name=failures,proto3" json:"failures,omitempty"`
 	// The page_token that asks for the next page. Empty on the last page.
 	NextPageToken string `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
@@ -5558,7 +5558,7 @@ const file_nopacs_v1_job_proto_rawDesc = "" +
 	"\x03job\x18\x01 \x01(\v2\x0e.nopacs.v1.JobR\x03job\x127\n" +
 	"\bretrieve\x18\x02 \x01(\v2\x19.nopacs.v1.RetrieveReportH\x00R\bretrieve\x12&\n" +
 	"\x0fnext_page_token\x18\x03 \x01(\tR\rnextPageTokenB\b\n" +
-	"\x06report\"\xcc\x03\n" +
+	"\x06report\"\xd0\x03\n" +
 	"\tJobCounts\x12\x1c\n" +
 	"\tinstances\x18\x01 \x01(\x03R\tinstances\x12\x14\n" +
 	"\x05bytes\x18\x02 \x01(\x03R\x05bytes\x12%\n" +
@@ -5571,26 +5571,26 @@ const file_nopacs_v1_job_proto_rawDesc = "" +
 	"\rbytes_refused\x18\b \x01(\x03R\fbytesRefused\x12/\n" +
 	"\x13instances_remaining\x18\t \x01(\x03R\x12instancesRemaining\x12'\n" +
 	"\x0fbytes_remaining\x18\n" +
-	" \x01(\x03R\x0ebytesRemaining\x12\x14\n" +
-	"\x05scans\x18\v \x01(\x03R\x05scans\x12\x1d\n" +
-	"\n" +
-	"scans_done\x18\f \x01(\x03R\tscansDone\x12\x16\n" +
+	" \x01(\x03R\x0ebytesRemaining\x12\x16\n" +
+	"\x06series\x18\v \x01(\x03R\x06series\x12\x1f\n" +
+	"\vseries_done\x18\f \x01(\x03R\n" +
+	"seriesDone\x12\x16\n" +
 	"\x06listed\x18\r \x01(\bR\x06listed\"\xd4\x01\n" +
 	"\aSendJob\x12\x16\n" +
 	"\x06sender\x18\x01 \x01(\tR\x06sender\x12#\n" +
-	"\rsubject_label\x18\x02 \x01(\tR\fsubjectLabel\x12#\n" +
-	"\rsession_label\x18\x03 \x01(\tR\fsessionLabel\x12\x1d\n" +
-	"\n" +
-	"scan_label\x18\x04 \x01(\tR\tscanLabel\x12\x1c\n" +
+	"\rpatient_label\x18\x02 \x01(\tR\fpatientLabel\x12\x1f\n" +
+	"\vstudy_label\x18\x03 \x01(\tR\n" +
+	"studyLabel\x12!\n" +
+	"\fseries_label\x18\x04 \x01(\tR\vseriesLabel\x12\x1c\n" +
 	"\treception\x18\x05 \x01(\tR\treception\x12\x1a\n" +
 	"\breceiver\x18\x06 \x01(\tR\breceiver\x12\x0e\n" +
 	"\x02id\x18\a \x01(\tR\x02id\"\x85\x01\n" +
 	"\n" +
 	"SendTarget\x12#\n" +
-	"\rsubject_label\x18\x01 \x01(\tR\fsubjectLabel\x12#\n" +
-	"\rsession_label\x18\x02 \x01(\tR\fsessionLabel\x12\x1d\n" +
-	"\n" +
-	"scan_label\x18\x03 \x01(\tR\tscanLabel\x12\x0e\n" +
+	"\rpatient_label\x18\x01 \x01(\tR\fpatientLabel\x12\x1f\n" +
+	"\vstudy_label\x18\x02 \x01(\tR\n" +
+	"studyLabel\x12!\n" +
+	"\fseries_label\x18\x03 \x01(\tR\vseriesLabel\x12\x0e\n" +
 	"\x02id\x18\x04 \x01(\tR\x02id\"\x88\x01\n" +
 	"\fSendBatchJob\x12\x16\n" +
 	"\x06sender\x18\x01 \x01(\tR\x06sender\x12/\n" +
@@ -5601,10 +5601,10 @@ const file_nopacs_v1_job_proto_rawDesc = "" +
 	"\x04mode\x18\x01 \x01(\x0e2\x16.nopacs.v1.DeidJobModeR\x04mode\x12\x18\n" +
 	"\aprofile\x18\x02 \x01(\tR\aprofile\x12'\n" +
 	"\x0fprofile_version\x18\x03 \x01(\x05R\x0eprofileVersion\x12#\n" +
-	"\rsubject_label\x18\x04 \x01(\tR\fsubjectLabel\x12#\n" +
-	"\rsession_label\x18\x05 \x01(\tR\fsessionLabel\x12\x1d\n" +
-	"\n" +
-	"scan_label\x18\x06 \x01(\tR\tscanLabel\x12\x16\n" +
+	"\rpatient_label\x18\x04 \x01(\tR\fpatientLabel\x12\x1f\n" +
+	"\vstudy_label\x18\x05 \x01(\tR\n" +
+	"studyLabel\x12!\n" +
+	"\fseries_label\x18\x06 \x01(\tR\vseriesLabel\x12\x16\n" +
 	"\x06reason\x18\a \x01(\tR\x06reason\x12\x0e\n" +
 	"\x02id\x18\b \x01(\tR\x02id\"B\n" +
 	"\bScrubJob\x12\x18\n" +
@@ -5625,12 +5625,12 @@ const file_nopacs_v1_job_proto_rawDesc = "" +
 	"\x04from\x18\x02 \x01(\tR\x04from\x12\x1a\n" +
 	"\bfindings\x18\x03 \x03(\tR\bfindings\x12\x10\n" +
 	"\x03all\x18\x04 \x01(\bR\x03all\x12\x1c\n" +
-	"\tautomatic\x18\x05 \x01(\bR\tautomatic\"r\n" +
+	"\tautomatic\x18\x05 \x01(\bR\tautomatic\"p\n" +
 	"\n" +
 	"DisposeJob\x12\x12\n" +
 	"\x04rule\x18\x01 \x01(\tR\x04rule\x12\x16\n" +
-	"\x06reason\x18\x02 \x01(\tR\x06reason\x12\x1a\n" +
-	"\bsessions\x18\x03 \x01(\x03R\bsessions\x12\x1c\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason\x12\x18\n" +
+	"\astudies\x18\x03 \x01(\x03R\astudies\x12\x1c\n" +
 	"\tscheduled\x18\x04 \x01(\bR\tscheduled\"B\n" +
 	"\x0eDeleteBatchJob\x12\x16\n" +
 	"\x06reason\x18\x01 \x01(\tR\x06reason\x12\x18\n" +
@@ -5652,7 +5652,7 @@ const file_nopacs_v1_job_proto_rawDesc = "" +
 	"asReceived\"d\n" +
 	"\x17RetrieveQuarantineCount\x123\n" +
 	"\x06reason\x18\x01 \x01(\x0e2\x1b.nopacs.v1.QuarantineReasonR\x06reason\x12\x14\n" +
-	"\x05files\x18\x02 \x01(\x03R\x05files\"\xf3\x06\n" +
+	"\x05files\x18\x02 \x01(\x03R\x05files\"\xef\x06\n" +
 	"\x13RetrieveStudyReport\x12\x12\n" +
 	"\x04unit\x18\x01 \x01(\x05R\x04unit\x12=\n" +
 	"\x1barchived_study_instance_uid\x18\x02 \x01(\tR\x18archivedStudyInstanceUid\x123\n" +
@@ -5674,8 +5674,9 @@ const file_nopacs_v1_job_proto_rawDesc = "" +
 	"\n" +
 	"receptions\x18\x0f \x01(\x03R\n" +
 	"receptions\x12#\n" +
-	"\rsubject_label\x18\x10 \x01(\tR\fsubjectLabel\x12#\n" +
-	"\rsession_label\x18\x11 \x01(\tR\fsessionLabel\x122\n" +
+	"\rpatient_label\x18\x10 \x01(\tR\fpatientLabel\x12\x1f\n" +
+	"\vstudy_label\x18\x11 \x01(\tR\n" +
+	"studyLabel\x122\n" +
 	"\x15missing_instance_uids\x18\x12 \x03(\tR\x13missingInstanceUids\x12,\n" +
 	"\x12missing_not_listed\x18\x13 \x01(\x03R\x10missingNotListed\x12\x18\n" +
 	"\adiffers\x18\x14 \x01(\bR\adiffers\x12\x16\n" +
@@ -5683,12 +5684,12 @@ const file_nopacs_v1_job_proto_rawDesc = "" +
 	"\aforeign\x18\x16 \x01(\x03R\aforeign\x12\x1a\n" +
 	"\bwithheld\x18\x17 \x01(\bR\bwithheld\"J\n" +
 	"\x0eRetrieveReport\x128\n" +
-	"\astudies\x18\x01 \x03(\v2\x1e.nopacs.v1.RetrieveStudyReportR\astudies\"P\n" +
+	"\astudies\x18\x01 \x03(\v2\x1e.nopacs.v1.RetrieveStudyReportR\astudies\"R\n" +
 	"\x11SearchBackfillJob\x12\x16\n" +
-	"\x06fields\x18\x01 \x03(\tR\x06fields\x12#\n" +
-	"\rscans_skipped\x18\x02 \x01(\x03R\fscansSkipped\"\x8c\x01\n" +
-	"\x0fDeidCoverageJob\x12#\n" +
-	"\rscans_skipped\x18\x01 \x01(\x03R\fscansSkipped\x12%\n" +
+	"\x06fields\x18\x01 \x03(\tR\x06fields\x12%\n" +
+	"\x0eseries_skipped\x18\x02 \x01(\x03R\rseriesSkipped\"\x8e\x01\n" +
+	"\x0fDeidCoverageJob\x12%\n" +
+	"\x0eseries_skipped\x18\x01 \x01(\x03R\rseriesSkipped\x12%\n" +
 	"\x0einstances_read\x18\x02 \x01(\x03R\rinstancesRead\x12-\n" +
 	"\x12instances_recorded\x18\x03 \x01(\x03R\x11instancesRecorded\"\xa3\x03\n" +
 	"\tImportJob\x12\x1a\n" +
@@ -5771,10 +5772,10 @@ const file_nopacs_v1_job_proto_rawDesc = "" +
 	"JobFailure\x12\x1f\n" +
 	"\vinstance_id\x18\x01 \x01(\tR\n" +
 	"instanceId\x12#\n" +
-	"\rsubject_label\x18\x02 \x01(\tR\fsubjectLabel\x12#\n" +
-	"\rsession_label\x18\x03 \x01(\tR\fsessionLabel\x12\x1d\n" +
-	"\n" +
-	"scan_label\x18\x04 \x01(\tR\tscanLabel\x12-\n" +
+	"\rpatient_label\x18\x02 \x01(\tR\fpatientLabel\x12\x1f\n" +
+	"\vstudy_label\x18\x03 \x01(\tR\n" +
+	"studyLabel\x12!\n" +
+	"\fseries_label\x18\x04 \x01(\tR\vseriesLabel\x12-\n" +
 	"\x04code\x18\x05 \x01(\x0e2\x19.nopacs.v1.JobFailureCodeR\x04code\x12\x1f\n" +
 	"\vpeer_status\x18\x06 \x01(\x05R\n" +
 	"peerStatus\x12\"\n" +
@@ -5928,12 +5929,12 @@ const file_nopacs_v1_job_proto_rawDesc = "" +
 	"\x1fRETRIEVE_STUDY_STATE_RETRIEVING\x10\x02\x12!\n" +
 	"\x1dRETRIEVE_STUDY_STATE_ARRIVING\x10\x03\x12\x1d\n" +
 	"\x19RETRIEVE_STUDY_STATE_DONE\x10\x04\x12\x1f\n" +
-	"\x1bRETRIEVE_STUDY_STATE_FAILED\x10\x05*\x93\x03\n" +
+	"\x1bRETRIEVE_STUDY_STATE_FAILED\x10\x05*\x91\x03\n" +
 	"\x0eImportSkipCode\x12 \n" +
 	"\x1cIMPORT_SKIP_CODE_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bIMPORT_SKIP_CODE_NOT_PART10\x10\x01\x12#\n" +
-	"\x1fIMPORT_SKIP_CODE_OUTSIDE_LAYOUT\x10\x02\x12%\n" +
-	"!IMPORT_SKIP_CODE_UNMAPPED_SESSION\x10\x03\x12'\n" +
+	"\x1fIMPORT_SKIP_CODE_OUTSIDE_LAYOUT\x10\x02\x12#\n" +
+	"\x1fIMPORT_SKIP_CODE_UNMAPPED_STUDY\x10\x03\x12'\n" +
 	"#IMPORT_SKIP_CODE_DIRECTORY_TOO_WIDE\x10\x04\x12\x1f\n" +
 	"\x1bIMPORT_SKIP_CODE_UNREADABLE\x10\x05\x12 \n" +
 	"\x1cIMPORT_SKIP_CODE_NOT_REGULAR\x10\x06\x12\x1e\n" +

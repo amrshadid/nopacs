@@ -10,9 +10,9 @@ import (
 
 // A replica's damage (tenant.Replication): the objects of a replica a scrub
 // or a read found missing or wrong, on the replica_damage table, each
-// recorded with its scan's row and counts in one transaction. Damage a
+// recorded with its series' row and counts in one transaction. Damage a
 // scrub found is also a scrub finding on the replica's name, whose id the
-// damage row keeps (finding_id; on the scan's row, the metadata file's in
+// damage row keeps (finding_id; on the series' row, the metadata file's in
 // sidecar_finding_id beside the manifest's), so a list of findings shows
 // it; those findings are cleared in the transaction that removes the
 // damage, whoever removes it (a scrub that read it good, the replicator's
@@ -43,7 +43,7 @@ func (k Sending) RecordReplicaDamage(ctx context.Context, d tenant.ReplicaDamage
 			return err
 		}
 		if !found {
-			return tenant.Precondition("the replica holds no row of this scan; a scan never copied holds nothing damaged")
+			return tenant.Precondition("the replica holds no row of this series; a series never copied holds nothing damaged")
 		}
 		dm := d.Damage
 		var finding, sidecarFinding string
@@ -73,7 +73,7 @@ func (k Sending) RecordReplicaDamage(ctx context.Context, d tenant.ReplicaDamage
 			if err != nil {
 				return err
 			}
-			// The scan's row ('') is the damage of its manifest and of its
+			// The series' row ('') is the damage of its manifest and of its
 			// metadata file at once: each keeps its own finding, so the end
 			// of the damage clears both.
 			if dm.SOPInstanceUID == "" && f.Kind == tenant.FindingDisagreeing {
@@ -99,7 +99,7 @@ func (k Sending) RecordReplicaDamage(ctx context.Context, d tenant.ReplicaDamage
 		if next != tenant.ReplicaCopying {
 			next = tenant.ReplicaDamaged
 		}
-		if _, err := tx.Exec(ctx, `UPDATE replica_scans SET state = ?, seq = seq + 1, due = ?, queued_at = coalesce(queued_at, ?)
+		if _, err := tx.Exec(ctx, `UPDATE replica_series SET state = ?, seq = seq + 1, due = ?, queued_at = coalesce(queued_at, ?)
 			WHERE replica = ? AND series_uid = ?`, string(next), k.D.Time(dm.Found), k.D.Time(dm.Found), d.Replica, d.SeriesUID); err != nil {
 			return err
 		}
@@ -166,17 +166,17 @@ func (k Sending) ClearReplicaDamage(ctx context.Context, fence *tenant.WorkFence
 		t := totals{objects: -1}
 		if row.Damaged == 1 && row.State == tenant.ReplicaDamaged {
 			next := tenant.ReplicaPending
-			s, held, err := scanOfSeries(ctx, tx, seriesUID)
+			s, held, err := seriesOfUID(ctx, tx, seriesUID)
 			if err != nil {
 				return err
 			}
 			if held && !row.Verified.IsZero() && ToSHA256(s.manifest) == row.ManifestSHA256 {
 				next = tenant.ReplicaInStep
 			}
-			q, args := `UPDATE replica_scans SET state = 'in_step', queued_at = NULL WHERE replica = ? AND series_uid = ?`,
+			q, args := `UPDATE replica_series SET state = 'in_step', queued_at = NULL WHERE replica = ? AND series_uid = ?`,
 				[]any{replica, seriesUID}
 			if next != tenant.ReplicaInStep {
-				q, args = `UPDATE replica_scans SET state = 'pending', queued_at = coalesce(queued_at, ?) WHERE replica = ?
+				q, args = `UPDATE replica_series SET state = 'pending', queued_at = coalesce(queued_at, ?) WHERE replica = ?
 					AND series_uid = ?`, []any{k.D.Time(now), replica, seriesUID}
 			}
 			if _, err := tx.Exec(ctx, q, args...); err != nil {
@@ -203,7 +203,7 @@ func (k Sending) ReplicaDamaged(ctx context.Context, replica, seriesUID string) 
 	out := map[string]string{}
 	err := k.Host.Read(ctx, "the replica's damage cannot be read", func(tx SendingTx) error {
 		clear(out)
-		// The scan's row answers the manifest's finding, or the metadata
+		// The series' row answers the manifest's finding, or the metadata
 		// file's when it has only that one.
 		return tx.Query(ctx, `SELECT sop_instance_uid, CASE WHEN finding_id <> '' THEN finding_id ELSE sidecar_finding_id END
 			FROM replica_damage WHERE replica = ? AND series_uid = ?`,
@@ -223,12 +223,12 @@ func (k Sending) ReplicaDamaged(ctx context.Context, replica, seriesUID string) 
 // scrubJobOfFence returns the id of the scrub job whose unit holds the
 // fence, already checked, or "" when the unit is no scrub job's.
 func scrubJobOfFence(ctx context.Context, tx SendingTx, fence tenant.WorkFence) (string, error) {
-	scan, isScan, err := jobScanOf(ctx, tx, fence.ID, "")
+	series, isSeries, err := jobSeriesOf(ctx, tx, fence.ID, "")
 	if err != nil {
 		return "", err
 	}
-	job := scan.jobID
-	if !isScan {
+	job := series.jobID
+	if !isSeries {
 		if job, err = listingJobOf(ctx, tx, fence.ID); err != nil || job == "" {
 			return "", err
 		}

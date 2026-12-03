@@ -17,7 +17,7 @@ key must hold writer or more) to store.
 | Store | `POST .../studies` into a STOW-RS receiver | STOW-RS, PS3.18 10.5 |
 
 Search answers come from the catalog, and the metadata from files kept beside each
-scan; retrieved instances are sent as they are stored and compared with their SHA-256
+series; retrieved instances are sent as they are stored and compared with their SHA-256
 as they go out.
 
 ## What a search matches
@@ -33,9 +33,9 @@ with `400` at every level.
 
 | Level | Keys |
 |---|---|
-| Studies | `StudyInstanceUID`, `PatientID` (the subject's label), `StudyDate`, `ModalitiesInStudy` from the catalog; `PatientName`, `PatientSex`, `PatientAge`, `StudyDescription`, `StudyTime`, `AccessionNumber`, `StudyID` from the [search tables](../use/searching.md), on the same columns a C-FIND's keys are matched on, so one identifier finds the same studies by both |
+| Studies | `StudyInstanceUID`, `PatientID` (the patient's label), `StudyDate`, `ModalitiesInStudy` from the catalog; `PatientName`, `PatientSex`, `PatientAge`, `StudyDescription`, `StudyTime`, `AccessionNumber`, `StudyID` from the [search tables](../use/searching.md), on the same columns a C-FIND's keys are matched on, so one identifier finds the same studies by both |
 | Series | the study's and series' UIDs, `Modality`, `SeriesDescription`, `SeriesNumber`, and every attribute the search tables index |
-| Instances | any attribute, matched on each instance's line of its scan's metadata file |
+| Instances | any attribute, matched on each instance's line of its series' metadata file |
 
 A search of studies by a key only the search tables hold lists its studies in the
 order they were archived; one by the catalog's keys alone, newest first.

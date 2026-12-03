@@ -30,11 +30,11 @@ const TallySupersededDuringSend = "superseded_during_send"
 type Archive interface {
 	// ResolveInstances answers what became of each instance revision.
 	ResolveInstances(ctx context.Context, refs []tenant.InstanceRef) ([]tenant.ResolvedInstance, error)
-	// JobScanInstances reads a page of the unit's stream.
-	JobScanInstances(ctx context.Context, fence tenant.WorkFence, after string, limit int) ([]tenant.ScanInstance, error)
+	// JobSeriesInstances reads a page of the unit's stream.
+	JobSeriesInstances(ctx context.Context, fence tenant.WorkFence, after string, limit int) ([]tenant.SeriesInstance, error)
 	// DeletedJobInstances reads a page of the instances of the unit's
 	// stream a committed delete hid, which the stream no longer shows.
-	DeletedJobInstances(ctx context.Context, fence tenant.WorkFence, after string, limit int) ([]tenant.ScanInstance, error)
+	DeletedJobInstances(ctx context.Context, fence tenant.WorkFence, after string, limit int) ([]tenant.SeriesInstance, error)
 }
 
 // Meeting is how an instance stands now.
@@ -46,7 +46,7 @@ type Meeting struct {
 	// Instance is the instance as the catalog holds it now: the row the
 	// stream gave when its revision is still current, else the current
 	// row.
-	Instance tenant.ScanInstance
+	Instance tenant.SeriesInstance
 	// Revision is the revision Instance's file is, the one to read.
 	Revision int
 }
@@ -62,7 +62,7 @@ const refreshTries = 8
 // answered as the stream gave it, still whole on its storage until the
 // replace's purge, with its own revision, so Superseded counts it after the
 // transfer.
-func Meet(ctx context.Context, a Archive, fence tenant.WorkFence, in tenant.ScanInstance) (Meeting, error) {
+func Meet(ctx context.Context, a Archive, fence tenant.WorkFence, in tenant.SeriesInstance) (Meeting, error) {
 	rev := tenant.RevisionOfKey(in.Key)
 	got, err := a.ResolveInstances(ctx, []tenant.InstanceRef{{UID: in.SOPInstanceUID, Revision: rev}})
 	if err != nil {
@@ -103,22 +103,22 @@ func Superseded(ctx context.Context, a Archive, uid string, rev int) (bool, erro
 
 // refresh reads the current row of the instance uid from the unit's stream,
 // by a read of one row just before its place.
-func refresh(ctx context.Context, a Archive, fence tenant.WorkFence, uid string) (tenant.ScanInstance, bool, error) {
+func refresh(ctx context.Context, a Archive, fence tenant.WorkFence, uid string) (tenant.SeriesInstance, bool, error) {
 	after := before(uid)
 	for range refreshTries {
-		page, err := a.JobScanInstances(ctx, fence, after, 1)
+		page, err := a.JobSeriesInstances(ctx, fence, after, 1)
 		if err != nil {
-			return tenant.ScanInstance{}, false, err
+			return tenant.SeriesInstance{}, false, err
 		}
 		if len(page) == 0 || page[0].SOPInstanceUID > uid {
-			return tenant.ScanInstance{}, false, nil
+			return tenant.SeriesInstance{}, false, nil
 		}
 		if page[0].SOPInstanceUID == uid {
 			return page[0], true, nil
 		}
 		after = page[0].SOPInstanceUID
 	}
-	return tenant.ScanInstance{}, false, nil
+	return tenant.SeriesInstance{}, false, nil
 }
 
 // maxUIDLen is the longest UID (PS3.5 9.1).

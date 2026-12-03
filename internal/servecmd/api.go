@@ -173,10 +173,10 @@ func APIServices(d Deps) (Built, error) {
 	// server: every tenant's reception pipeline and the API's trial runs
 	// take from it.
 	deidMemory := check.NewBudget(settingvalue.Reader{Master: d.Master}.DeidMemory, check.BoundInterval)
-	// Each tenant's scan locks, shared by its pipelines and its corrections
+	// Each tenant's series locks, shared by its pipelines and its corrections
 	// engine, and its running pipeline, which a replace makes its file
 	// through.
-	scanLocks, pipes := &tenantScanLocks{}, &runningPipelines{}
+	seriesLocks, pipes := &tenantSeriesLocks{}, &runningPipelines{}
 	// Each tenant's background work that keeps its copies whole, and the
 	// switcher whose gate every write to a primary asks: made before the
 	// reception, whose pipelines ask the gate, and the corrections, whose
@@ -198,7 +198,7 @@ func APIServices(d Deps) (Built, error) {
 	// metrics, counted by the API, the senders and the deid jobs alike, and
 	// warned of in the server's log at most once a minute a primary storage.
 	readCounts := &checkedread.Counts{Log: d.Log}
-	sup, err := newReception(d, reg, feeds.Wake, pokeSenders, stowReceivers, deidMemory, scanLocks, pipes, cleanups, work,
+	sup, err := newReception(d, reg, feeds.Wake, pokeSenders, stowReceivers, deidMemory, seriesLocks, pipes, cleanups, work,
 		qrWiring{d: d, reg: reg, reads: reads, counts: readCounts, senders: &sending})
 	if err != nil {
 		_ = feeds.Close()
@@ -207,7 +207,7 @@ func APIServices(d Deps) (Built, error) {
 	}
 	// Every tenant's corrections engine, and the pass that takes up what a
 	// stop left and purges what is due.
-	engines, err := newCorrections(d, reg, sup, scanLocks, cleanups, work, deidMemory)
+	engines, err := newCorrections(d, reg, sup, seriesLocks, cleanups, work, deidMemory)
 	if err != nil {
 		_ = feeds.Close()
 		closeRegistry(reg)
@@ -337,7 +337,7 @@ func APIServices(d Deps) (Built, error) {
 			// stow receiver that lists the caller's key.
 			{Pattern: api.STOWPattern, Need: api.STOWNeed, Handler: h.STOW},
 		},
-		// No deadline applies to a read of a subject's instances, whose
+		// No deadline applies to a read of a patient's instances, whose
 		// stream may take hours; a client that stops reading is cut by the
 		// server's stall bound instead. DICOMweb's one route carries both
 		// retrieval, which may stream a whole study, and search, which is

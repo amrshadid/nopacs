@@ -13,15 +13,15 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// levelRank is a level's place from the top: subject 0, session 1, scan 2,
+// levelRank is a level's place from the top: patient 0, study 1, series 2,
 // and -1 for any other.
 func levelRank(l query.Level) int {
 	switch l {
-	case query.LevelSubject:
+	case query.LevelPatient:
 		return 0
-	case query.LevelSession:
+	case query.LevelStudy:
 		return 1
-	case query.LevelScan:
+	case query.LevelSeries:
 		return 2
 	}
 	return -1
@@ -62,12 +62,12 @@ func wantedFields(level query.Level, fields []string) ([]wantedField, error) {
 
 // values reads the values the search tables hold of the fields asked, for
 // the rows of a page: keys are their ids at level, in the page's order, and
-// the answer holds one entry for each. A scan's fields of its session or
-// subject are read from that row, once for every scan that shares it. With
-// hide, a scan's fields of its session are left out when the session is
-// archived as received (a scan archived de-identified may sit in a session
-// whose date and AE titles were read from another scan's original file), as
-// the catalog withholds a session's values.
+// the answer holds one entry for each. A series' fields of its study or
+// patient are read from that row, once for every series that shares it. With
+// hide, a series' fields of its study are left out when the study is
+// archived as received (a series archived de-identified may sit in a study
+// whose date and AE titles were read from another series' original file), as
+// the catalog withholds a study's values.
 func (r SearchReader[T]) values(ctx context.Context, level query.Level, keys []int64, fields []string, hide bool) ([]tenant.SearchValues, error) {
 	want, err := wantedFields(level, fields)
 	if err != nil {
@@ -84,7 +84,7 @@ func (r SearchReader[T]) values(ctx context.Context, level query.Level, keys []i
 	if err != nil {
 		return nil, err
 	}
-	for _, lv := range []query.Level{query.LevelSubject, query.LevelSession, query.LevelScan} {
+	for _, lv := range []query.Level{query.LevelPatient, query.LevelStudy, query.LevelSeries} {
 		var here []wantedField
 		for _, w := range want {
 			if w.col.Level == lv {
@@ -97,7 +97,7 @@ func (r SearchReader[T]) values(ctx context.Context, level query.Level, keys []i
 		ids := slices.Clone(owners[lv])
 		slices.Sort(ids)
 		ids = slices.Compact(ids)
-		if hide && lv == query.LevelSession {
+		if hide && lv == query.LevelStudy {
 			if ids, err = r.notAsReceived(ctx, ids); err != nil {
 				return nil, err
 			}
@@ -115,7 +115,7 @@ func (r SearchReader[T]) values(ctx context.Context, level query.Level, keys []i
 	return out, nil
 }
 
-// notAsReceived returns the sessions among ids that are not archived as
+// notAsReceived returns the studies among ids that are not archived as
 // received.
 func (r SearchReader[T]) notAsReceived(ctx context.Context, ids []int64) ([]int64, error) {
 	ids = slices.DeleteFunc(slices.Clone(ids), func(id int64) bool { return id == 0 })
@@ -130,7 +130,7 @@ func (r SearchReader[T]) notAsReceived(ctx context.Context, ids []int64) ([]int6
 	b.where(r.SQL.InIDs("id", "%s"), list)
 	b.cond = append(b.cond, "NOT as_received")
 	var out []int64
-	err = r.Run.Rows(ctx, "the sessions cannot be read", b.one("id", "sessions"), func(row Row) error {
+	err = r.Run.Rows(ctx, "the studies cannot be read", b.one("id", "studies"), func(row Row) error {
 		var id int64
 		if err := row.Scan(&id); err != nil {
 			return err
@@ -145,7 +145,7 @@ func (r SearchReader[T]) notAsReceived(ctx context.Context, ids []int64) ([]int6
 // row's ancestor at that level, in the order of keys; 0 where there is none.
 func (r SearchReader[T]) ancestors(ctx context.Context, level query.Level, keys []int64) (map[query.Level][]int64, error) {
 	owners := map[query.Level][]int64{level: keys}
-	if level == query.LevelSubject {
+	if level == query.LevelPatient {
 		return owners, nil
 	}
 	list, err := r.SQL.IDs(keys)
@@ -154,38 +154,38 @@ func (r SearchReader[T]) ancestors(ctx context.Context, level query.Level, keys 
 	}
 	b := &builder{c: r.SQL}
 	var read CatalogRead
-	if level == query.LevelScan {
-		b.where(r.SQL.InIDs("scan_id", "%s"), list)
-		read = b.one("scan_id, session_id, subject_id", search.ScanView)
+	if level == query.LevelSeries {
+		b.where(r.SQL.InIDs("series_id", "%s"), list)
+		read = b.one("series_id, parent_study_id, parent_patient_id", search.SeriesView)
 	} else {
 		b.where(r.SQL.InIDs("id", "%s"), list)
-		read = b.one("id, subject_id", "sessions")
+		read = b.one("id, patient_id", "studies")
 	}
-	session, subject := map[int64]int64{}, map[int64]int64{}
+	study, patient := map[int64]int64{}, map[int64]int64{}
 	err = r.Run.Rows(ctx, "the search rows' parents cannot be read", read, func(row Row) error {
 		var id int64
 		var ses, sub sql.NullInt64
-		if level == query.LevelScan {
+		if level == query.LevelSeries {
 			if err := row.Scan(&id, &ses, &sub); err != nil {
 				return err
 			}
-			session[id], subject[id] = ses.Int64, sub.Int64
+			study[id], patient[id] = ses.Int64, sub.Int64
 			return nil
 		}
 		if err := row.Scan(&id, &sub); err != nil {
 			return err
 		}
-		subject[id] = sub.Int64
+		patient[id] = sub.Int64
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
 	for _, k := range keys {
-		if level == query.LevelScan {
-			owners[query.LevelSession] = append(owners[query.LevelSession], session[k])
+		if level == query.LevelSeries {
+			owners[query.LevelStudy] = append(owners[query.LevelStudy], study[k])
 		}
-		owners[query.LevelSubject] = append(owners[query.LevelSubject], subject[k])
+		owners[query.LevelPatient] = append(owners[query.LevelPatient], patient[k])
 	}
 	return owners, nil
 }

@@ -118,7 +118,7 @@ func DescribeNotes(e *v1.ExpandedProfile) []string {
 			"identifiers, dates, UIDs); a file where one is found again is held, never archived.",
 	}
 	if usesAction(e, "shift") {
-		out = append(out, "A shifted date is moved back by one offset per subject, 1 to "+strconv.Itoa(int(e.GetDateShiftDays()))+
+		out = append(out, "A shifted date is moved back by one offset per patient, 1 to "+strconv.Itoa(int(e.GetDateShiftDays()))+
 			" days, kept with the tenant's key and never written in a file; times of day are kept, so ages and intervals survive.")
 	}
 	if usesAction(e, "uid") {
@@ -126,7 +126,7 @@ func DescribeNotes(e *v1.ExpandedProfile) []string {
 			"between files still match; a UID the standard registers is kept.")
 	}
 	if usesAction(e, "hash") || usesAction(e, "lookup") {
-		out = append(out, "A hashed value is the keyed hash of the original under the tenant's naming key, the code a subject's label "+
+		out = append(out, "A hashed value is the keyed hash of the original under the tenant's naming key, the code a patient's label "+
 			"takes; a looked-up value is the code the tenant's table gives it. Neither can be reversed from the archive.")
 	}
 	out = append(out, "An image at risk of burned-in text (Burned In Annotation YES, or absent on a modality or SOP class commonly "+

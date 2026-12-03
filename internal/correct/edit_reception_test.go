@@ -15,7 +15,7 @@ import (
 
 // arriveAt returns a seam that, at the step named, once, archives the
 // corpus file named through the reception pipeline (a reception of the
-// scan committing while a correction of it is prepared) and stops
+// series committing while a correction of it is prepared) and stops
 // nothing.
 func (r *rig) arriveAt(step, name string) func(string) error {
 	var done atomic.Bool
@@ -27,12 +27,12 @@ func (r *rig) arriveAt(step, name string) func(string) error {
 	}
 }
 
-// wantDigestsOfStorage fails unless the catalog keeps, for the scan at p,
+// wantDigestsOfStorage fails unless the catalog keeps, for the series at p,
 // the digests of the manifest and metadata file the storage holds, and the
-// scan holds n instances, each at its first revision.
+// series holds n instances, each at its first revision.
 func (r *rig) wantDigestsOfStorage(t *testing.T, what string, p label.Path, n int) {
 	t.Helper()
-	sc, err := r.p.CatalogScan(r.ctx, p)
+	sc, err := r.p.CatalogSeries(r.ctx, p)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +49,7 @@ func (r *rig) wantDigestsOfStorage(t *testing.T, what string, p label.Path, n in
 	}
 	held := r.held(p)
 	if len(held) != n {
-		t.Fatalf("after %s the scan holds %d instances, want %d", what, len(held), n)
+		t.Fatalf("after %s the series holds %d instances, want %d", what, len(held), n)
 	}
 	for _, in := range held {
 		if plain, _ := layout.InstanceKey(p, in.SOPInstanceUID); in.Key != plain {
@@ -59,9 +59,9 @@ func (r *rig) wantDigestsOfStorage(t *testing.T, what string, p label.Path, n in
 }
 
 // TestEditRolledBackAfterAReceptionKeepsTheDigestsItWrote guards an edit
-// whose scan a reception commits between the edit's write of the scan's
+// whose series a reception commits between the edit's write of the series'
 // manifest and metadata and its publish: the publish is refused (the
-// scan's instances changed), the rollback writes the files naming the old
+// series' instances changed), the rollback writes the files naming the old
 // revisions and the reception's instance, and the catalog keeps the
 // digests of what the rollback wrote, not of the reception's manifest,
 // which the rollback wrote over.
@@ -74,18 +74,18 @@ func TestEditRolledBackAfterAReceptionKeepsTheDigestsItWrote(t *testing.T) {
 func testEditRolledBackAfterAReception(t *testing.T, pg bool) {
 	r := newRig(t, pg)
 	r.archive(studyFiles[:6]...)
-	s := r.scanWith(4)
+	s := r.seriesWith(4)
 	e := r.editEngine()
 	e.SetCrashAt(r.arriveAt("meta", studyFiles[6]))
-	c, err := r.editNow(e, scanTarget(s), setDescription("Scout view"))
+	c, err := r.editNow(e, seriesTarget(s), setDescription("Scout view"))
 	if err == nil || c.State != record.StateAbandoned || c.StateReason != reasonChanged {
-		t.Fatalf("the edit whose scan a reception changed = %s (%q), %v; want abandoned as changed", c.State, c.StateReason, err)
+		t.Fatalf("the edit whose series a reception changed = %s (%q), %v; want abandoned as changed", c.State, c.StateReason, err)
 	}
 	r.wantDigestsOfStorage(t, "an edit's rollback", pathOf(s), 5)
 }
 
 // TestReplaceRolledBackAfterAReceptionKeepsTheDigestsItWrote guards the
-// same window of a replace: a reception of its scan commits between the
+// same window of a replace: a reception of its series commits between the
 // replace's write of the manifest and metadata and its publish, the
 // publish is refused, and the catalog keeps the digests of what the
 // rollback wrote.
@@ -99,7 +99,7 @@ func TestReplaceRolledBackAfterAReceptionKeepsTheDigestsItWrote(t *testing.T) {
 func testReplaceRolledBackAfterAReception(t *testing.T, pg bool) {
 	r := newRig(t, pg)
 	r.archive(studyFiles[:6]...)
-	s := r.scanWith(4)
+	s := r.seriesWith(4)
 	path := pathOf(s)
 	in := r.held(path)[0]
 	old, err := readAll(r.ctx, r.storage, in.Key, 1<<30)
@@ -114,7 +114,7 @@ func testReplaceRolledBackAfterAReception(t *testing.T, pg bool) {
 		Open: func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(corrected)), nil }, Line: r.lineFor(path, in.SOPInstanceUID),
 		Reason: "corrected re-send", Audit: r.audit()})
 	if err == nil || c.State != record.StateAbandoned {
-		t.Fatalf("the replace whose scan a reception changed = %s (%q), %v; want abandoned", c.State, c.StateReason, err)
+		t.Fatalf("the replace whose series a reception changed = %s (%q), %v; want abandoned", c.State, c.StateReason, err)
 	}
 	r.wantDigestsOfStorage(t, "a replace's rollback", path, 5)
 	if got := r.objects()[in.Key]; got != sha256.Sum256(old) {

@@ -19,7 +19,7 @@ import (
 // reads.
 const Version = 1
 
-// MaxFiles is the most files one manifest may list. One scan holding more
+// MaxFiles is the most files one manifest may list. One series holding more
 // than 131072 instance files is far past any acquisition stored one file per
 // instance; the bound keeps a manifest's size, and the memory a read of one
 // takes, known.
@@ -40,7 +40,7 @@ const (
 	footer = "]}\n"
 )
 
-// File is one file of a scan.
+// File is one file of a series.
 type File struct {
 	// Key is the key of the object that holds the file, in the layout's
 	// data/ tree.
@@ -57,9 +57,9 @@ type File struct {
 	SOPInstanceUID string `json:"sop_instance_uid"`
 }
 
-// Manifest is the files of one scan.
+// Manifest is the files of one series.
 type Manifest struct {
-	// Files is the scan's files. Encode sorts a copy; Decode returns them
+	// Files is the series' files. Encode sorts a copy; Decode returns them
 	// sorted.
 	Files []File
 }
@@ -80,7 +80,7 @@ var (
 	ErrConflict = errors.New("manifest: a different file under a UID already listed")
 )
 
-// Path returns the scan the manifest's files belong to, from its first
+// Path returns the series the manifest's files belong to, from its first
 // file's key, or an error if it has no files or its first key is not one of
 // the layout's.
 func (m Manifest) Path() (label.Path, error) {
@@ -94,7 +94,7 @@ func (m Manifest) Path() (label.Path, error) {
 	return k.Path, nil
 }
 
-// checkFile returns nil if f obeys the format and belongs to the scan at p.
+// checkFile returns nil if f obeys the format and belongs to the series at p.
 func checkFile(f File, p label.Path) error {
 	k, err := layout.Parse(f.Key)
 	switch {
@@ -103,7 +103,7 @@ func checkFile(f File, p label.Path) error {
 	case k.Kind != layout.Instance:
 		return errors.New("key is not an instance's file")
 	case k.Path != p:
-		return errors.New("key is in another scan")
+		return errors.New("key is in another series")
 	}
 	if err := uid.Check(f.SOPInstanceUID); err != nil {
 		return err
@@ -143,7 +143,7 @@ func compareFiles(a, b File) int {
 }
 
 // check returns nil if m is a valid manifest: 1 to MaxFiles files, each
-// valid, all of one scan, no SOP Instance UID twice. m.Files must be sorted.
+// valid, all of one series, no SOP Instance UID twice. m.Files must be sorted.
 func check(m Manifest) error {
 	if len(m.Files) > MaxFiles {
 		return fmt.Errorf("%w: more than %d files", ErrTooLarge, MaxFiles)
@@ -248,13 +248,13 @@ func Decode(r io.Reader) (Manifest, error) {
 	return m, nil
 }
 
-// Merge returns m with the files of a later arrival to the same scan added,
+// Merge returns m with the files of a later arrival to the same series added,
 // and the files that were added, both sorted. A file already listed with
 // the same entry is not added again, so a step that is run again after a
 // crash merges to the same manifest. A file whose SOP Instance UID is
 // listed with a different entry is refused with ErrConflict: the reception
 // decides what a different file under a known UID means before it reaches
-// here. m may have no files, for a new scan. Neither m nor late is changed.
+// here. m may have no files, for a new series. Neither m nor late is changed.
 func Merge(m Manifest, late []File) (Manifest, []File, error) {
 	byUID := make(map[string]File, len(m.Files)+len(late))
 	for _, f := range m.Files {

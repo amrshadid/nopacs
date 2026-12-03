@@ -46,16 +46,16 @@ func transfersOf(st tenant.Store) (tenant.Transfers, error) {
 // checkTransfer returns the Invalid error of a transfer request, or what it
 // transfers.
 func checkTransfer(req *v1.CreateTransferRequest) (tenant.JobTarget, error) {
-	t := tenant.JobTarget{SubjectLabel: req.GetSubjectLabel(), SessionLabel: req.GetSessionLabel()}
-	if req.GetSubjectLabel() == "" {
-		return t, invalid("subject_label", "is required")
+	t := tenant.JobTarget{PatientLabel: req.GetPatientLabel(), StudyLabel: req.GetStudyLabel()}
+	if req.GetPatientLabel() == "" {
+		return t, invalid("patient_label", "is required")
 	}
-	if err := tenant.ValidateLabel("subject", t.SubjectLabel); err != nil {
-		return t, fieldOf("subject_label", err)
+	if err := tenant.ValidateLabel("patient", t.PatientLabel); err != nil {
+		return t, fieldOf("patient_label", err)
 	}
-	if t.SessionLabel != "" {
-		if err := tenant.ValidateLabel("session", t.SessionLabel); err != nil {
-			return t, fieldOf("session_label", err)
+	if t.StudyLabel != "" {
+		if err := tenant.ValidateLabel("study", t.StudyLabel); err != nil {
+			return t, fieldOf("study_label", err)
 		}
 	}
 	if err := itemName("target_tenant", req.GetTargetTenant()); err != nil {
@@ -131,7 +131,7 @@ func (s transferService) serveCreateTransfer(ctx context.Context, req *v1.Create
 	}
 	if req.GetId() != "" {
 		req = proto.CloneOf(req)
-		if err := fillLabels(ctx, p, "id", &req.Id, &req.SubjectLabel, &req.SessionLabel, nil, "subject", "session"); err != nil {
+		if err := fillLabels(ctx, p, "id", &req.Id, &req.PatientLabel, &req.StudyLabel, nil, "patient", "study"); err != nil {
 			return nil, c.failWith(d, st, facts, err)
 		}
 	}
@@ -220,13 +220,13 @@ func (s transferService) serveCreateTransfer(ctx context.Context, req *v1.Create
 
 // transferPreviewMessage returns a preview as the contract writes it.
 func transferPreviewMessage(p transfer.Preview, rcv tenant.Receiver) *v1.TransferPreview {
-	return &v1.TransferPreview{Sessions: p.Sessions, Scans: p.Scans, Instances: p.Instances, Bytes: p.Bytes, Receiver: rcv.Name,
+	return &v1.TransferPreview{Studies: p.Studies, Series: p.Series, Instances: p.Instances, Bytes: p.Bytes, Receiver: rcv.Name,
 		ReceiverDeidentifies: rcv.Deidentifies(), RefusedInstances: p.Refused, RefusalsCounted: p.RefusalsCounted}
 }
 
 // transferMessage returns a transfer as the contract writes it.
 func transferMessage(tj tenant.TransferJob) *v1.Transfer {
-	return &v1.Transfer{Job: jobMessage(tj.Job, ""), SubjectLabel: tj.Job.Target.SubjectLabel, SessionLabel: tj.Job.Target.SessionLabel,
+	return &v1.Transfer{Job: jobMessage(tj.Job, ""), PatientLabel: tj.Job.Target.PatientLabel, StudyLabel: tj.Job.Target.StudyLabel,
 		TargetTenant: tj.TargetTenant, Receiver: tj.Receiver, Move: tj.Move, Reason: tj.Reason,
 		Step:               enumOf[v1.TransferStep](v1.TransferStep_value, "TRANSFER_STEP_", string(tj.Step)),
 		Items:              &v1.TransferItemCounts{Listed: tj.Items.Listed, Copied: tj.Items.Copied, Confirmed: tj.Items.Confirmed, Failed: tj.Items.Failed},

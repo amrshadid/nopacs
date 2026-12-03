@@ -127,22 +127,22 @@ write it back then never undo each other unseen. An `Update` without an `etag`
 changes whatever is stored. On the command line the flag is `--if-match ETAG`, and a
 `show` prints the etag.
 
-## Naming a subject, session or scan
+## Naming a patient, study or series
 
-A request names a row by its labels (`subject_label`, `session_label`,
-`scan_label`) or by its [stable id](../concepts/archive.md#stable-ids) (`id`, or
-`subject_id` and `session_id` on a list), one or the other: both together are
+A request names a row by its labels (`patient_label`, `study_label`,
+`series_label`) or by its [stable id](../concepts/archive.md#stable-ids) (`id`, or
+`patient_id` and `study_id` on a list), one or the other: both together are
 `INVALID_ARGUMENT`, and so is an id of another level than the field takes. Every
-answer that names a row gives the ids beside the labels (`id`, `session_id`,
-`subject_id`). A label may change on a relabel, a move or a merge; an id does not,
-so a platform keeps the id. The id of a subject a merge absorbed answers
-`NOT_FOUND` with the reason `MERGED` and the surviving subject's id
+answer that names a row gives the ids beside the labels (`id`, `study_id`,
+`patient_id`). A label may change on a relabel, a move or a merge; an id does not,
+so a platform keeps the id. The id of a patient a merge absorbed answers
+`NOT_FOUND` with the reason `MERGED` and the surviving patient's id
 ([errors](errors.md)).
 
 ```sh
 curl -s -H "Authorization: Bearer $NOPACS_KEY" -H 'Content-Type: application/json' \
-  -d '{"tenant": "lab1", "id": "scn_4fh2k7x9q3m5w8ze"}' \
-  https://archive.example.org/nopacs.v1.CatalogService/GetScan
+  -d '{"tenant": "lab1", "id": "ser_4fh2k7x9q3m5w8ze"}' \
+  https://archive.example.org/nopacs.v1.CatalogService/GetSeries
 ```
 
 ## Values withheld from a masked key
@@ -153,7 +153,7 @@ an instance archived as received, or one the catalog no longer vouches for, its
 message says so with `withheld: true`: a job's failures (`JobFailure`), a scrub's
 findings (`ScrubFinding`), a sample of a storage (`SampledObject`) and a correction's
 target (`CorrectionTarget`, also in a delete batch's targets). A correction whose
-target's values are withheld lists only the subject's labels among the values it holds
+target's values are withheld lists only the patient's labels among the values it holds
 arrivals by, and says so with `holds_withheld: true`. A client can then tell a value
 withheld from one the record never had. `withheld` is always false for a key that is not
 masked. `ResolveInstances` is the exception: it answers such an instance as unknown, with
@@ -211,9 +211,9 @@ The 27 services, one per `*.proto` file:
 | audit | the audit log, read and exported |
 | audit seal | the signed seals that make the audit log tamper-evident |
 | backup | a backup of the installation while it runs, and a tenant's export |
-| catalog | subjects, sessions and scans |
+| catalog | patients, studies and series |
 | correction | delete, relabel and replace, with a record |
-| data | the files of a scan |
+| data | the files of a series |
 | deid | de-identification of data, checked after |
 | job | long work: checks, sends, imports and the like |
 | metadata | each instance's DICOM header |
@@ -226,12 +226,12 @@ The 27 services, one per `*.proto` file:
 | replica | copies of a storage, failover and repair |
 | retention | retention periods and holds |
 | route | each receiver's routing rules: which storage, profile and sender a study goes to |
-| search | finding subjects, sessions and scans by the values their files hold |
+| search | finding patients, studies and series by the values their files hold |
 | sender | where archived studies are sent |
 | settings | the installation's and a tenant's settings |
 | storage | a tenant's storages |
 | tenant | tenants |
-| transfer | copying or moving a subject or session into another tenant |
+| transfer | copying or moving a patient or study into another tenant |
 | webhook | pushing events to a URL, for a tenant or for the installation |
 | worklist | the scheduled steps a receiver answers to modalities |
 

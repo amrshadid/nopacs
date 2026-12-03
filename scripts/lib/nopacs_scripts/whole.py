@@ -42,12 +42,12 @@ def listing(root):
 
 
 # Each held instance with its labels and the key of its object on the storage:
-# a row keeps its key only when it is not the layout's key of its scan and UID.
-HELD = """SELECT i.sop_instance_uid AS uid, s.study_uid AS study, s.subject_label AS subject, s.session_label AS session,
-    s.label AS scan, lower(hex(coalesce(i.archived_sha256, i.sha256))) AS sha256,
-    CASE WHEN i.storage_key = '' THEN 'data/' || s.subject_label || '/' || s.session_label || '/' || s.label || '/'
+# a row keeps its key only when it is not the layout's key of its series and UID.
+HELD = """SELECT i.sop_instance_uid AS uid, s.study_uid AS study, s.patient_label AS patient, s.study_label AS study,
+    s.label AS series, lower(hex(coalesce(i.archived_sha256, i.sha256))) AS sha256,
+    CASE WHEN i.storage_key = '' THEN 'data/' || s.patient_label || '/' || s.study_label || '/' || s.label || '/'
         || i.sop_instance_uid || '.dcm' ELSE i.storage_key END AS storage_key
-    FROM instances AS i JOIN scans AS s ON s.id = i.scan_id ORDER BY 1"""
+    FROM instances AS i JOIN series AS s ON s.id = i.series_id ORDER BY 1"""
 
 
 def make_study(corpus, out_dir, name, pid, sources, series_per=1):

@@ -19,7 +19,7 @@ func testProfileTrials(e *penv) {
 	ref := got.Ref()
 	_, err := trials.ProfileTrial(e.ctx, "dimse", ref)
 	e.wantKind("a version never tried", err, fault.NotFound)
-	first := tenant.ProfileTrial{Receiver: "dimse", Profile: ref, Tried: at(10), KeyID: "K1234567890a", Sessions: 3, Files: 12, Changed: 5, Held: 1}
+	first := tenant.ProfileTrial{Receiver: "dimse", Profile: ref, Tried: at(10), KeyID: "K1234567890a", Studies: 3, Files: 12, Changed: 5, Held: 1}
 	e.wantKind("a trial of an unknown version", trials.RecordProfileTrial(e.ctx,
 		tenant.ProfileTrial{Receiver: "dimse", Profile: tenant.ProfileRef{Name: "research", Version: 9}, Tried: at(10)}, e.audit(), nil), fault.NotFound)
 	e.ok("RecordProfileTrial", trials.RecordProfileTrial(e.ctx, first, e.audit(), nil))

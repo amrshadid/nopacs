@@ -17,7 +17,7 @@ import (
 // commitments per request and a row of commitment_instances per instance it
 // names, by the UID the receiver archives it under. A request is decided
 // from the catalog itself (instances, instance_damage, and for a protected
-// one the replicas' state of the scan), so nothing is told of an arrival:
+// one the replicas' state of the series), so nothing is told of an arrival:
 // whatever made the instance whole, a reception or a released quarantine
 // record, counts.
 
@@ -31,12 +31,12 @@ const heldWholeSQL = `EXISTS (SELECT 1 FROM instances i WHERE i.sop_instance_uid
 	AND NOT EXISTS (SELECT 1 FROM instance_damage dm WHERE dm.sop_instance_uid = commitment_instances.sop_instance_uid)`
 
 // protectedSQL is the further condition of a protected commitment: every
-// replica of the instance's storage holds its scan in step, and none has
+// replica of the instance's storage holds its series in step, and none has
 // the instance marked damaged.
-const protectedSQL = ` AND NOT EXISTS (SELECT 1 FROM instances i JOIN scans s ON s.id = i.scan_id
+const protectedSQL = ` AND NOT EXISTS (SELECT 1 FROM instances i JOIN series s ON s.id = i.series_id
 		JOIN storages r ON r.replica_of = s.storage AND r.replica_of <> ''
 		WHERE i.sop_instance_uid = commitment_instances.sop_instance_uid
-		AND NOT EXISTS (SELECT 1 FROM replica_scans rs WHERE rs.replica = r.name AND rs.series_uid = s.series_uid AND rs.state = 'in_step'))
+		AND NOT EXISTS (SELECT 1 FROM replica_series rs WHERE rs.replica = r.name AND rs.series_uid = s.series_uid AND rs.state = 'in_step'))
 	AND NOT EXISTS (SELECT 1 FROM replica_damage rd WHERE rd.sop_instance_uid = commitment_instances.sop_instance_uid)`
 
 // commitmentColumns are the columns commitmentIn reads, in its order.

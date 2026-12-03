@@ -81,7 +81,7 @@ func TestRelativeTimes(t *testing.T) {
 func TestStatusDrawsBarsBesideNumbers(t *testing.T) {
 	r := newRig(t, 100, 40, func(f *fakeserver.Server) {
 		addLab(f)
-		f.SetStatusCounts("lab1", &v1.TenantCounts{Subjects: 2, Sessions: 3, Scans: 5, Instances: 12345,
+		f.SetStatusCounts("lab1", &v1.TenantCounts{Patients: 2, Studies: 3, Series: 5, Instances: 12345,
 			ReceptionsInProgress: []*v1.ReceptionStepCount{
 				{Step: v1.ReceptionStep_RECEPTION_STEP_RECEIVING, Receptions: 4},
 				{Step: v1.ReceptionStep_RECEPTION_STEP_ARCHIVED, Receptions: 1}}})

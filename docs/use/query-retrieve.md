@@ -192,7 +192,7 @@ is compared to the second the archive keeps.
 
 | Level | Matched on |
 |---|---|
-| PATIENT (Patient Root) | Patient ID (the subject's label), Patient's Name, Patient's Sex |
+| PATIENT (Patient Root) | Patient ID (the patient's label), Patient's Name, Patient's Sex |
 | STUDY | Study Instance UID, Study Date, Study Time, Accession Number, Study ID, Patient ID, Patient's Name, Modalities in Study, Study Description, Patient's Sex and Age |
 | SERIES | Series Instance UID, Modality, Series Number, Series Description, and every attribute `nopacs search attributes` lists |
 | IMAGE | SOP Instance UID, SOP Class UID, Instance Number |
@@ -205,7 +205,7 @@ Instances) and Modalities in Study come from the catalog.
 
 What is answered is what the archive holds: the values after
 de-identification, and the archived (remapped) UIDs. **Patient ID is the
-subject's label**, as a QIDO-RS search answers it, so the two services agree
+patient's label**, as a QIDO-RS search answers it, so the two services agree
 on what a patient is. A query by an original Patient ID, name or UID matches
 nothing: no DIMSE path reaches an original value (the forward lookup of a
 code stays `nopacs deid code`).
@@ -223,7 +223,7 @@ A viewer queries and retrieves as any DIMSE caller does: its AE title and
 address are a `--qr-caller` of the receiver, and for C-MOVE its listener is a
 DIMSE sender of the tenant that the block lists as a `--qr-destination`. On
 an archive that de-identifies, a viewer's search by name or Patient ID
-searches the archived values: the subject's label is the Patient ID.
+searches the archived values: the patient's label is the Patient ID.
 
 **Horos** (and OsiriX). In Preferences, Locations, add a node:
 

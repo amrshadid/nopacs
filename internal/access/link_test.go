@@ -12,7 +12,7 @@ import (
 )
 
 // linkRoute is the route the tests' links name.
-const linkRoute = "GET /tenants/{tenant}/instances/{subject}/{session}/{scan}/{instance}"
+const linkRoute = "GET /tenants/{tenant}/instances/{patient}/{study}/{series}/{instance}"
 
 // linkTarget is the target the tests' links name, in the tenant "lab".
 var linkTarget = access.LinkTarget{Tenant: "lab", Path: "S1/E1/C1", Instance: "1.2.3", SHA256: strings.Repeat("ab", 32), Method: linkRoute}
@@ -99,8 +99,8 @@ func TestLinkRefusals(t *testing.T) {
 		t.Errorf("another tenant: reason %q", got)
 	}
 	_, err = e.fetch(tok, "lab", "S1/E1/C2")
-	wantErr(t, "another scan", err, fault.Denied, access.MessageDenied)
-	// The audit object the link's scan would have, but another path: an
+	wantErr(t, "another series", err, fault.Denied, access.MessageDenied)
+	// The audit object the link's series would have, but another path: an
 	// object is cut and its invalid labels replaced, so two paths can share
 	// one; the target never does.
 	same := facts(linkRoute)

@@ -12,29 +12,29 @@ import (
 )
 
 // TestHoldListAndShow guards the holds a server serves today: listing by
-// state and subject, and showing one with its reason and the storages that
+// state and patient, and showing one with its reason and the storages that
 // hold or are owed its record.
 func TestHoldListAndShow(t *testing.T) {
 	r := newArchiveRig(t)
-	r.fake.AddHold("lab1", &v1.Hold{Id: "hold_a", Target: &v1.HoldTarget{SubjectLabel: "sub-1", SessionLabel: "ses-1"}, Reason: "litigation 114",
+	r.fake.AddHold("lab1", &v1.Hold{Id: "hold_a", Target: &v1.HoldTarget{PatientLabel: "pat-1", StudyLabel: "stu-1"}, Reason: "litigation 114",
 		State: v1.HoldState_HOLD_STATE_ACTIVE, PlacedByKeyId: "k1", PlaceTime: timestamppb.New(fixedNow), Storages: []string{"main"}, StoragesPending: []string{"copy"}})
 	r.fake.AddHold("lab1", &v1.Hold{Id: "hold_b", Target: &v1.HoldTarget{WholeTenant: true}, Reason: "audit", State: v1.HoldState_HOLD_STATE_RELEASED,
 		PlacedByKeyId: "k1", PlaceTime: timestamppb.New(fixedNow), ReleaseReason: "done", ReleaseTime: timestamppb.New(fixedNow), ReleasedByKeyId: "k2"})
 	out := mustOut(r, "hold", "list", "lab1")
-	if !strings.Contains(out, "hold_a  sub-1/ses-1") || !strings.Contains(out, "hold_b  whole tenant") || !strings.Contains(out, "litigation 114") {
+	if !strings.Contains(out, "hold_a  pat-1/stu-1") || !strings.Contains(out, "hold_b  whole tenant") || !strings.Contains(out, "litigation 114") {
 		t.Errorf("list:\n%s", out)
 	}
 	if out := mustOut(r, "hold", "list", "lab1", "--state", "active"); strings.Contains(out, "hold_b") || !strings.Contains(out, "hold_a") {
 		t.Errorf("list --state active:\n%s", out)
 	}
-	if out := mustOut(r, "hold", "list", "lab1", "--subject", "sub-1"); strings.Contains(out, "hold_b") {
-		t.Errorf("list --subject:\n%s", out)
+	if out := mustOut(r, "hold", "list", "lab1", "--patient", "pat-1"); strings.Contains(out, "hold_b") {
+		t.Errorf("list --patient:\n%s", out)
 	}
 	if res := r.run("hold", "list", "lab1", "--state", "gone"); res.code != 2 {
 		t.Errorf("an unknown state: %+v", res)
 	}
 	show := mustOut(r, "hold", "show", "lab1", "hold_a")
-	if field(show, "Covers") != "sub-1/ses-1" || field(show, "Record owed to") != "copy" || field(show, "Reason") != "litigation 114" {
+	if field(show, "Covers") != "pat-1/stu-1" || field(show, "Record owed to") != "copy" || field(show, "Reason") != "litigation 114" {
 		t.Errorf("show:\n%s", show)
 	}
 	if out := mustOut(r, "hold", "show", "lab1", "hold_b"); field(out, "Released by") != "k2" || field(out, "Release reason") != "done" {
@@ -57,9 +57,9 @@ func TestHoldPlaceAndRelease(t *testing.T) {
 	before := r.fake.Requests()
 	for _, args := range [][]string{
 		{"hold", "place", "lab1", "--reason", "x"},
-		{"hold", "place", "lab1", "sub-1", "--whole-tenant", "--reason", "x"},
-		{"hold", "place", "lab1", "sub-1//scan", "--reason", "x"},
-		{"hold", "place", "lab1", "sub-1", "--reason", " "},
+		{"hold", "place", "lab1", "pat-1", "--whole-tenant", "--reason", "x"},
+		{"hold", "place", "lab1", "pat-1//series", "--reason", "x"},
+		{"hold", "place", "lab1", "pat-1", "--reason", " "},
 	} {
 		if res := r.run(args...); res.code != 2 {
 			t.Errorf("nopacs %v: %+v, want exit 2", args, res)
@@ -68,8 +68,8 @@ func TestHoldPlaceAndRelease(t *testing.T) {
 	if r.fake.Requests() != before {
 		t.Errorf("refused commands sent %d requests", r.fake.Requests()-before)
 	}
-	res := r.run("hold", "place", "lab1", "sub-1/ses-1", "--reason", "litigation")
-	if res.code != 0 || !strings.Contains(res.stdout, "hold hold_1 placed on sub-1/ses-1") {
+	res := r.run("hold", "place", "lab1", "pat-1/stu-1", "--reason", "litigation")
+	if res.code != 0 || !strings.Contains(res.stdout, "hold hold_1 placed on pat-1/stu-1") {
 		t.Fatalf("place: %+v", res)
 	}
 	if res := r.run("hold", "place", "lab1", "--whole-tenant", "--reason", "audit"); res.code != 0 || !strings.Contains(res.stdout, "placed on whole tenant") {
@@ -97,7 +97,7 @@ func TestHoldPlaceAndRelease(t *testing.T) {
 func TestStorageStatusShowsTheNewFields(t *testing.T) {
 	r := replicaRig(t)
 	r.must("replica", "attach", "lab1", "copy", "--primary", "main")
-	r.fake.SetReplicaLag("lab1", &v1.ReplicaStatus{Replica: "copy", ScansInStep: 40, ScansPending: 2, Lag: durationpb.New(90 * time.Minute)})
+	r.fake.SetReplicaLag("lab1", &v1.ReplicaStatus{Replica: "copy", SeriesInStep: 40, SeriesPending: 2, Lag: durationpb.New(90 * time.Minute)})
 	r.fake.SetStorageStatus("lab1", "main", func(s *v1.StorageStatus) {
 		s.Switching = true
 		s.EncryptionAtRest = v1.EncryptionAtRest_ENCRYPTION_AT_REST_DECLARED
@@ -116,7 +116,7 @@ func TestStorageStatusShowsTheNewFields(t *testing.T) {
 	copyOut := mustOut(r, "storage", "status", "lab1", "copy")
 	for label, want := range map[string]string{
 		"Replica of":         "main",
-		"Behind its primary": "40 scans in step, 2 waiting, behind by 1h",
+		"Behind its primary": "40 series in step, 2 waiting, behind by 1h",
 		"Encrypted at rest":  "yes, aws:kms (the storage says so)",
 		"Scrub coverage":     "20.0% of 500 objects read within the interval, 50 checked by presence only, 7 overdue, the oldest unread for 40d",
 	} {

@@ -37,7 +37,7 @@ class Model:
     def __init__(self):
         self.entries = []
         self.source = {}  # SOP Instance UID -> path of the file the archive must equal
-        self.labels = {}  # SOP Instance UID -> (subject, session, scan) its path and map give
+        self.labels = {}  # SOP Instance UID -> (patient, study, series) its path and map give
         self.original = set()  # every value of the sources that names a patient or an object
 
     def add(self, job, listed, expect):
@@ -95,16 +95,16 @@ def put(path, data):
 
 def build_xnat(model, root, corpus, mapping):
     """The XNAT-shaped trees projA and projB with their traps; mapping gets
-    {(project, session): subject} for the map file. The shape is the public
+    {(project, study): patient} for the map file. The shape is the public
     description of an XNAT archive's folders; nothing here is XNAT's code."""
     ct, mr, rle, jpg = (os.path.join(corpus, n) for n in ("CT_small.dcm", "MR_small.dcm", "MR_small_RLE.dcm", "JPEG-lossy.dcm"))
 
-    def series(project, session, scan, files, name, pid, study):
+    def series(project, study, series, files, name, pid, study):
         sd = generate_uid()
-        label = ("%s_%s" % (project, mapping[(project, session)]), "%s_%s" % (project, session), scan)
+        label = ("%s_%s" % (project, mapping[(project, study)]), "%s_%s" % (project, study), series)
         out = []
         for i, src in enumerate(files):
-            rel = "%s/arc001/%s/SCANS/%s/DICOM/%05d.dcm" % (project, session, scan, i)
+            rel = "%s/arc001/%s/SCANS/%s/DICOM/%05d.dcm" % (project, study, series, i)
             sop = write(model, src, os.path.join(root, rel), study, sd, name, pid, i + 1, labels=label)
             model.add(project, rel, "hand")
             out.append((rel, sop))
@@ -115,7 +115,7 @@ def build_xnat(model, root, corpus, mapping):
     first = series("projA", "s1", "1", [ct, ct, ct], "Treeman^Alpha", "TREE-A1", s1)
     series("projA", "s1", "2", [mr, mr], "Treeman^Alpha", "TREE-A1", s1)
     base = "projA/arc001/s1"
-    # The same instance in a second folder of the session: handed in, already held.
+    # The same instance in a second folder of the study: handed in, already held.
     put(os.path.join(root, base, "SCANS/9/DICOM/dup.dcm"), open(os.path.join(root, first[0][0]), "rb").read())
     model.add("projA", base + "/SCANS/9/DICOM/dup.dcm", "dup")
     # Not DICOM, in a DICOM folder: counted not_part10 and never quarantined.
@@ -143,25 +143,25 @@ def build_xnat(model, root, corpus, mapping):
     # A folder whose name carries a colon: not a valid segment, not entered.
     put(os.path.join(root, base, "SCANS/ct:9/DICOM/x.dcm"), open(mr, "rb").read())
     model.add("projA", base + "/SCANS", "bad_name")
-    # A second session of the project, with compressed data.
+    # A second study of the project, with compressed data.
     sd = generate_uid()
     for i, src in enumerate([mr, mr]):
         rel = "projA/arc001/s2/SCANS/1/DICOM/%05d.dcm" % i
         sop = write(model, src, os.path.join(root, rel), s2, sd, "Treeman^Beta", "TREE-B1", i + 1,
                     labels=("projA_P-BETA", "projA_s2", "1"))
         model.add("projA", rel, "hand")
-    for scan, src in (("3", rle), ("4", jpg)):
-        rel = "projA/arc001/s2/SCANS/%s/DICOM/00000.dcm" % scan
+    for series, src in (("3", rle), ("4", jpg)):
+        rel = "projA/arc001/s2/SCANS/%s/DICOM/00000.dcm" % series
         write(model, src, os.path.join(root, rel), s2, generate_uid(), "Treeman^Beta", "TREE-B1", 5,
-              labels=("projA_P-BETA", "projA_s2", scan))
+              labels=("projA_P-BETA", "projA_s2", series))
         model.add("projA", rel, "hand")
-    # A session the map does not list: skipped, not revived.
+    # A study the map does not list: skipped, not revived.
     s3, sd = generate_uid(), generate_uid()
     for i in range(2):
         rel = "projA/arc001/s3/SCANS/1/DICOM/%05d.dcm" % i
         write(model, mr, os.path.join(root, rel), s3, sd, "Treeman^Delta", "TREE-DELTA", i + 1)
-        model.add("projA", rel, "unmapped_session")
-    # The other project shares the session label s1.
+        model.add("projA", rel, "unmapped_study")
+    # The other project shares the study label s1.
     sd = generate_uid()
     for i in range(2):
         rel = "projB/arc001/s1/SCANS/1/DICOM/%05d.dcm" % i
@@ -193,27 +193,27 @@ def build_xnat(model, root, corpus, mapping):
     os.close(ffd)
     os.close(fd)
     model.add("projB", listed, "path_too_long")
-    put(os.path.join(root, "maps/sessions.csv"),
+    put(os.path.join(root, "maps/studies.csv"),
         ("project,label,subject_label,ignored\n" + "".join("%s,%s,%s,x\n" % (p, s, v) for (p, s), v in sorted(mapping.items()))).encode())
 
 
 def build_generic(model, root, corpus):
-    """The tree <study>/<visit>/series/<scan>/<file>, with its own map given
+    """The tree <study>/<visit>/series/<series>/<file>, with its own map given
     with the job; returns the map as CSV text."""
     ct, mr = (os.path.join(corpus, n) for n in ("CT_small.dcm", "MR_small.dcm"))
     plan = [("trial-a", "visit1", "3", ct, 3, "Generic^One", "GEN-1", "P-017"),
             ("trial-a", "visit2", "3", mr, 2, "Generic^One", "GEN-1", "P-017"),
             ("trial-b", "visit1", "4", mr, 2, "Generic^Two", "GEN-2", "P-018")]
     rows = "trial,visit,participant\n"
-    for study, visit, scan, src, n, name, pid, who in plan:
+    for study, visit, series, src, n, name, pid, who in plan:
         st, sd = generate_uid(), generate_uid()
         rows += "%s,%s,%s\n" % (study, visit, who)
         for i in range(n):
-            rel = "%s/%s/series/%s/%04d.dcm" % (study, visit, scan, i + 1)
-            write(model, src, os.path.join(root, rel), st, sd, name, pid, i + 1, labels=("%s_%s" % (study, who), "%s_%s" % (study, visit), scan))
+            rel = "%s/%s/series/%s/%04d.dcm" % (study, visit, series, i + 1)
+            write(model, src, os.path.join(root, rel), st, sd, name, pid, i + 1, labels=("%s_%s" % (study, who), "%s_%s" % (study, visit), series))
             model.add(study, rel, "hand")
     put(os.path.join(root, "trial-a/visit3/series/1/0001.dcm"), open(mr, "rb").read())
-    model.add("trial-a", "trial-a/visit3/series/1/0001.dcm", "unmapped_session")
+    model.add("trial-a", "trial-a/visit3/series/1/0001.dcm", "unmapped_study")
     return rows
 
 
@@ -279,7 +279,7 @@ def sr(path, name, pid, evidence, dangling=False):
 
 
 def build_refs(root, corpus):
-    """projR: a CT series in one session folder, and in another folder an SR
+    """projR: a CT series in one study folder, and in another folder an SR
     of its own study that refers to two of its images and an SR that refers
     to an instance that is in neither folder. Returns the CT's (study,
     series, SOP UIDs), the SR's UID, the dangling SR's UID, the dangling
@@ -352,24 +352,24 @@ def diff(before, after):
 # ---- the archive ----
 
 # Each held instance with its labels and where its bytes are on the storage:
-# a row keeps its key only when it is not the layout's key of its scan and UID.
-HELD = """SELECT i.sop_instance_uid AS uid, s.study_uid AS study, s.subject_label AS subject, s.session_label AS session,
-    s.label AS scan,
-    CASE WHEN i.storage_key = '' THEN 'data/' || s.subject_label || '/' || s.session_label || '/' || s.label || '/'
+# a row keeps its key only when it is not the layout's key of its series and UID.
+HELD = """SELECT i.sop_instance_uid AS uid, s.study_uid AS study, s.subject_label AS patient, s.study_label AS study,
+    s.label AS series,
+    CASE WHEN i.storage_key = '' THEN 'data/' || s.subject_label || '/' || s.study_label || '/' || s.label || '/'
         || i.sop_instance_uid || '.dcm' ELSE i.storage_key END AS storage_key,
     i.byte_offset AS byte_offset, i.byte_length AS byte_length
-    FROM instances AS i JOIN scans AS s ON s.id = i.scan_id"""
+    FROM instances AS i JOIN series AS s ON s.id = i.series_id"""
 
 
 def archived(db_path, storage_root):
     """{SOP Instance UID: (the archived file's bytes read from the storage
-    directory, subject, session, scan, study UID)} for every held instance."""
+    directory, patient, study, series, study UID)} for every held instance."""
     out = {}
     for r in query(db_path, HELD):
         with open(os.path.join(storage_root, r["storage_key"]), "rb") as f:
             f.seek(r["byte_offset"])
             data = f.read(r["byte_length"]) if r["byte_length"] else f.read()
-        out[r["uid"]] = (data, r["subject"], r["session"], r["scan"], r["study"])
+        out[r["uid"]] = (data, r["patient"], r["study"], r["series"], r["study"])
     return out
 
 

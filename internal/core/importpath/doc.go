@@ -28,15 +28,15 @@
 //
 // A layout is either plain, reading nothing of a path, or an RE2 regular
 // expression over a file's path, matched whole, whose named groups are
-// parts ({project}, {session}, {scan}) a naming rule's templates use as
+// parts ({project}, {study}, {series}) a naming rule's templates use as
 // they use a header pattern's parts. One pattern describes any tree. A
 // tree that does not hold every part a site's labels need (one with no
-// subject folder, say) takes the missing part from a map: a table, read by
+// patient folder, say) takes the missing part from a map: a table, read by
 // package dirimport/mapping, that gives one part's value by the values of
 // others. A path the layout does not match is skipped as outside the
 // layout; a path whose key the map does not list is skipped as unmapped,
 // so a folder the source system no longer knows is not brought back. The
-// path and the map only name: which session and scan a file belongs to is
+// path and the map only name: which study and series a file belongs to is
 // still its UIDs.
 //
 // # What this package must never do

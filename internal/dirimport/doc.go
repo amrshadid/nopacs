@@ -29,7 +29,7 @@
 // resumes after it. A directory with more names is skipped whole as
 // directory_too_wide. For each regular file, in order: a path longer than
 // importpath.MaxPathLength is skipped as path_too_long; the layout and the
-// map give its parts or skip it (outside_layout, unmapped_session); a file
+// map give its parts or skip it (outside_layout, unmapped_study); a file
 // larger than the receiver's largest file is skipped as too_large; its first
 // 132 bytes must be the Part 10 preamble and "DICM" (PS3.10 7.1) or it is
 // skipped as not_part10. Every other file is handed in with its arrival

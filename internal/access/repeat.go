@@ -29,7 +29,7 @@ const maxRepeatFolds = 4096
 
 // repeatFolds is the reads folded so far, by what makes two reads the same:
 // the caller, the method, the tenant, the object and every detail. Two reads
-// that differ in any of these (another subject, another filter, another
+// that differ in any of these (another patient, another filter, another
 // page) are never folded together, so a folded entry hides only how often
 // the same thing was read, which its count tells. The counts are kept in
 // memory, as the counts of failed calls are, and those of a read not repeated

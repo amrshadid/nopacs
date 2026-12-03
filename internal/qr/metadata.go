@@ -17,7 +17,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// instanceLine is what an instance's line of its scan's metadata file says
+// instanceLine is what an instance's line of its series' metadata file says
 // that the catalog's row does not: its SOP class and Instance Number, as
 // its archived header holds them, the transfer syntax its file is stored
 // in, and the size of its pixels decoded.
@@ -29,18 +29,18 @@ type instanceLine struct {
 	decoded int64
 }
 
-// errNoMetadata is a scan whose metadata file is missing or not in its
+// errNoMetadata is a series whose metadata file is missing or not in its
 // form: data loss, which the image level and a retrieve plan answer as an
 // archive that cannot answer now.
-var errNoMetadata = errors.New("qr: the scan's metadata file cannot be read")
+var errNoMetadata = errors.New("qr: the series' metadata file cannot be read")
 
-// scanLines reads a scan's metadata file once, from its storage or a
+// seriesLines reads a series' metadata file once, from its storage or a
 // replica in step, and returns each instance's line by SOP Instance UID.
-func scanLines(ctx context.Context, stores *checkedread.Stores, sc tenant.CatalogScan) (map[string]instanceLine, error) {
-	path := label.Path{Subject: sc.SubjectLabel, Session: sc.SessionLabel, Scan: sc.Label}
+func seriesLines(ctx context.Context, stores *checkedread.Stores, sc tenant.CatalogSeries) (map[string]instanceLine, error) {
+	path := label.Path{Patient: sc.PatientLabel, Study: sc.StudyLabel, Series: sc.Label}
 	key, err := layout.MetadataKey(path)
 	if err != nil {
-		return nil, fault.Wrap(fault.Internal, err, "qr: the scan's metadata key cannot be made")
+		return nil, fault.Wrap(fault.Internal, err, "qr: the series' metadata key cannot be made")
 	}
 	src := stores.Source(checkedread.Object{Storage: sc.Storage, Key: key, SeriesUID: sc.SeriesUID, Path: path, SHA256: sc.SidecarSHA256})
 	rc, err := src.Read(ctx, 0, -1)
@@ -68,7 +68,7 @@ func scanLines(ctx context.Context, stores *checkedread.Stores, sc tenant.Catalo
 }
 
 // InstanceClass is the SOP Class UID and Instance Number of an instance as
-// its scan's metadata file holds them, each empty when absent.
+// its series' metadata file holds them, each empty when absent.
 type InstanceClass struct {
 	// SOPClassUID is its SOP Class UID (0008,0016).
 	SOPClassUID string
@@ -76,12 +76,12 @@ type InstanceClass struct {
 	InstanceNumber string
 }
 
-// ScanInstanceClasses returns each instance's class and number by SOP
-// Instance UID, from one read of the scan's metadata file, as the image
+// SeriesInstanceClasses returns each instance's class and number by SOP
+// Instance UID, from one read of the series' metadata file, as the image
 // level reads them. found is false for a metadata file that is missing or
 // not in its form; an error is a failure to read now.
-func ScanInstanceClasses(ctx context.Context, stores *checkedread.Stores, sc tenant.CatalogScan) (classes map[string]InstanceClass, found bool, err error) {
-	lines, err := scanLines(ctx, stores, sc)
+func SeriesInstanceClasses(ctx context.Context, stores *checkedread.Stores, sc tenant.CatalogSeries) (classes map[string]InstanceClass, found bool, err error) {
+	lines, err := seriesLines(ctx, stores, sc)
 	if errors.Is(err, errNoMetadata) {
 		return nil, false, nil
 	}
@@ -143,17 +143,17 @@ func decodedSize(rows, columns, frames, samples, bits int64) int64 {
 	return n
 }
 
-// personNames reads the first line of a scan's metadata file and returns
+// personNames reads the first line of a series' metadata file and returns
 // the values of the person-name attributes tags as the archived header
 // holds them: each value's component groups joined by "=" (PS3.5 6.2,
 // PS3.18 F.2.2), several values by "\". The search tables keep each group
 // apart, without their order, so an answer of a name is read here. An
 // attribute the line lacks is left out.
-func personNames(ctx context.Context, stores *checkedread.Stores, sc tenant.CatalogScan, tags []uint32) (map[uint32]string, error) {
-	path := label.Path{Subject: sc.SubjectLabel, Session: sc.SessionLabel, Scan: sc.Label}
+func personNames(ctx context.Context, stores *checkedread.Stores, sc tenant.CatalogSeries, tags []uint32) (map[uint32]string, error) {
+	path := label.Path{Patient: sc.PatientLabel, Study: sc.StudyLabel, Series: sc.Label}
 	key, err := layout.MetadataKey(path)
 	if err != nil {
-		return nil, fault.Wrap(fault.Internal, err, "qr: the scan's metadata key cannot be made")
+		return nil, fault.Wrap(fault.Internal, err, "qr: the series' metadata key cannot be made")
 	}
 	rc, err := stores.Source(checkedread.Object{Storage: sc.Storage, Key: key, SeriesUID: sc.SeriesUID, Path: path, SHA256: sc.SidecarSHA256}).Read(ctx, 0, -1)
 	if err != nil {

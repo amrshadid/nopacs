@@ -91,7 +91,7 @@ func checkQueryRetrieve(t *testing.T, python, scu, corpus, tenantFields string) 
 		}
 		paths = append(paths, p)
 	}
-	// Synthetic files made from public ones, of five subjects with studies
+	// Synthetic files made from public ones, of five patients with studies
 	// of several series, accession numbers, study IDs and times, so every
 	// required key matches some rows and not others.
 	for _, f := range testkit.SearchFiles(t, filepath.Join("..", "receive", "testdata"), 2) {
@@ -169,18 +169,18 @@ func checkQueryRetrieve(t *testing.T, python, scu, corpus, tenantFields string) 
 	}
 	waitArchived(t, hc, tenantName, len(paths), child)
 
-	var sessions struct {
-		Sessions []struct {
-			SubjectLabel     string `json:"subjectLabel"`
+	var studies struct {
+		Studies []struct {
+			PatientLabel     string `json:"patientLabel"`
 			StudyInstanceUID string `json:"studyInstanceUid"`
-		} `json:"sessions"`
+		} `json:"studies"`
 	}
-	if err := json.Unmarshal(post(t, hc, "/nopacs.v1.CatalogService/ListSessions", `{"tenant":"`+tenantName+`","pageSize":1000}`), &sessions); err != nil {
+	if err := json.Unmarshal(post(t, hc, "/nopacs.v1.CatalogService/ListStudies", `{"tenant":"`+tenantName+`","pageSize":1000}`), &studies); err != nil {
 		t.Fatal(err)
 	}
 	labels := map[string]string{}
-	for _, s := range sessions.Sessions {
-		labels[s.StudyInstanceUID] = s.SubjectLabel
+	for _, s := range studies.Studies {
+		labels[s.StudyInstanceUID] = s.PatientLabel
 	}
 	spec["labels"] = labels
 	writeSpec()
@@ -228,8 +228,8 @@ func checkQueryRetrieve(t *testing.T, python, scu, corpus, tenantFields string) 
 			t.Errorf("the server's log names the AE title %s", s)
 		}
 	}
-	for study := range labels {
-		if strings.Contains(log, study) {
+	for studyUID := range labels {
+		if strings.Contains(log, studyUID) {
 			t.Errorf("the server's log names a Study Instance UID")
 		}
 	}

@@ -1,13 +1,13 @@
 /**
  * Create a send job and follow its events until it ends.
  *
- * Sends a subject (or a session or a scan of it) of a tenant to one of the
+ * Sends a patient (or a study or a series of it) of a tenant to one of the
  * tenant's senders, then reads the tenant's event feed and reports each change
  * of state and each report of progress of that job, until the job is done,
  * partial, failed or canceled.
  *
  *     NOPACS_URL=http://127.0.0.1:8443 NOPACS_KEY=nopacs_... \
- *       node follow-job.js lab1 pacs sub-0017
+ *       node follow-job.js lab1 pacs pat-0017
  *
  * The key needs the operator role on the tenant. In your own project import
  * the client from "nopacs/node".
@@ -29,9 +29,9 @@ export const hasEnded = (job: Pick<Job, "state">): boolean => ENDED.has(job.stat
 export interface FollowOptions {
   tenant: string;
   sender: string;
-  subject: string;
-  session?: string;
-  scan?: string;
+  patient: string;
+  study?: string;
+  series?: string;
   /** Aborting it stops the following; the job goes on. */
   signal?: AbortSignal;
 }
@@ -62,7 +62,7 @@ export async function* followJob(client: ReturnType<typeof createNopacsClient>, 
 
   const { job: made } = await client.jobs.createJob({
     tenant: o.tenant,
-    kind: { case: "send", value: { sender: o.sender, subjectLabel: o.subject, sessionLabel: o.session ?? "", scanLabel: o.scan ?? "" } },
+    kind: { case: "send", value: { sender: o.sender, patientLabel: o.patient, studyLabel: o.study ?? "", seriesLabel: o.series ?? "" } },
   });
   let job = made!;
   yield job;
@@ -110,17 +110,17 @@ export async function* followJob(client: ReturnType<typeof createNopacsClient>, 
   }
 }
 
-/** Runs the example from the command line: tenant, sender, subject[/session[/scan]]. */
+/** Runs the example from the command line: tenant, sender, patient[/study[/series]]. */
 export async function main(argv: string[], env: NodeJS.ProcessEnv, out: (line: string) => void): Promise<number> {
   const [tenant, sender, target] = argv;
   const parts = (target ?? "").split("/");
   if (argv.length !== 3 || parts.length > 3 || parts.includes("")) {
-    out("usage: follow-job <tenant> <sender> <subject>[/<session>[/<scan>]]");
+    out("usage: follow-job <tenant> <sender> <patient>[/<study>[/<series>]]");
     return 2;
   }
   const client = createNopacsClient({ baseUrl: env.NOPACS_URL!, key: env.NOPACS_KEY! });
   let last: Job | undefined;
-  for await (const job of followJob(client, { tenant: tenant!, sender: sender!, subject: parts[0]!, session: parts[1], scan: parts[2] })) {
+  for await (const job of followJob(client, { tenant: tenant!, sender: sender!, patient: parts[0]!, study: parts[1], series: parts[2] })) {
     last = job;
     out(`${job.id} ${describe(job)}`);
   }

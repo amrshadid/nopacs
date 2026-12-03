@@ -19,7 +19,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// endlessStore answers a search of sessions with pages that never end, so
+// endlessStore answers a search of studies with pages that never end, so
 // a C-FIND always has another answer to hand over.
 type endlessStore struct {
 	tenant.Pipeline
@@ -30,7 +30,7 @@ func (endlessStore) Search(_ context.Context, q tenant.SearchQuery) (tenant.Sear
 	from, _ := strconv.Atoi(q.Page.Cursor)
 	var out tenant.SearchResult
 	for i := from; i < from+q.Page.Limit; i++ {
-		out.Sessions = append(out.Sessions, tenant.CatalogSession{StudyUID: "1.2.3." + strconv.Itoa(i+1), SubjectLabel: "S1", Scans: 1})
+		out.Studies = append(out.Studies, tenant.CatalogStudy{StudyUID: "1.2.3." + strconv.Itoa(i+1), PatientLabel: "S1", Series: 1})
 	}
 	out.Next = strconv.Itoa(from + q.Page.Limit)
 	return out, nil

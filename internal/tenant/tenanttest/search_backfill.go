@@ -22,7 +22,7 @@ const backfillField = "EchoTime"
 type SearchHooks struct {
 	// Building puts an attribute of the store's search tables in state
 	// building, as a migration that added its column to a tenant holding
-	// scans does.
+	// series does.
 	Building func(tb testing.TB, p tenant.Pipeline, field string)
 	// Exec runs a statement written with "?" placeholders.
 	Exec func(tb testing.TB, p tenant.Pipeline, query string, args ...any)
@@ -49,7 +49,7 @@ func RunSearchBackfill(t *testing.T, open OpenPipeline, h SearchHooks) {
 		{"SearchBackfillResumes", old(testSearchBackfillResumes)},
 		{"SearchBackfillKeepsNewerRows", old(testSearchBackfillKeepsNewerRows)},
 		{"SearchBackfillEnds", old(testSearchBackfillEnds)},
-		{"SearchBackfillHiddenScans", old(testSearchBackfillHiddenScans)},
+		{"SearchBackfillHiddenSeries", old(testSearchBackfillHiddenSeries)},
 		{"SearchBackfillRacesADelete", testSearchBackfillRacesADelete},
 		{"SearchPurgeLeavesNoOldValue", testSearchPurgeLeavesNoOldValue},
 		{"SearchUndoAfterLowerArrival", testSearchUndoAfterLowerArrival},
@@ -64,7 +64,7 @@ func RunSearchBackfill(t *testing.T, open OpenPipeline, h SearchHooks) {
 	}
 }
 
-// echoOf returns the Echo Time of the i-th scan of the search fixture: ten
+// echoOf returns the Echo Time of the i-th series of the search fixture: ten
 // times its place from one, none for the last two.
 func echoOf(i int) (string, bool) {
 	if i >= len(searchFixture)-2 {
@@ -73,39 +73,39 @@ func echoOf(i int) (string, bool) {
 	return strconv.Itoa((i + 1) * 10), true
 }
 
-// backfillTenant archives the search fixture, each scan with the row of its
+// backfillTenant archives the search fixture, each series with the row of its
 // header, which holds the Echo Time as the header does when withEcho, and
 // lacks it otherwise, as a row written before the attribute was added does.
 // It returns the fixture.
-func (e *penv) backfillTenant(withEcho bool) []fixtureScan {
+func (e *penv) backfillTenant(withEcho bool) []fixtureSeries {
 	e.Helper()
 	e.createReceiver("recv-a", "store", 11112)
-	fx := make([]fixtureScan, len(searchFixture))
+	fx := make([]fixtureSeries, len(searchFixture))
 	copy(fx, searchFixture)
-	type key struct{ subject, session string }
+	type key struct{ patient, study string }
 	var order []key
-	scans := map[key][]int{}
+	seriesList := map[key][]int{}
 	for i := range fx {
 		fx[i].vals = maps(fx[i].vals)
 		if v, ok := echoOf(i); ok {
 			fx[i].vals[backfillField] = v
 		}
 		fx[i].ds = dataSetOf(e, fx[i].vals)
-		k := key{fx[i].subject, fx[i].session}
-		if _, ok := scans[k]; !ok {
+		k := key{fx[i].patient, fx[i].study}
+		if _, ok := seriesList[k]; !ok {
 			order = append(order, k)
 		}
-		scans[k] = append(scans[k], i)
+		seriesList[k] = append(seriesList[k], i)
 	}
 	for n, k := range order {
-		spec := studySpec{receiver: "recv-a", subject: k.subject, session: k.session, study: n + 1, at: 10 + 10*n, date: fx[scans[k][0]].date}
-		for _, i := range scans[k] {
+		spec := studySpec{receiver: "recv-a", patient: k.patient, study: k.study, studyUID: n + 1, at: 10 + 10*n, date: fx[seriesList[k][0]].date}
+		for _, i := range seriesList[k] {
 			vals := maps(fx[i].vals)
 			if !withEcho {
 				delete(vals, backfillField)
 			}
-			spec.scans = append(spec.scans, scanSpec{label: fx[i].label, modality: fx[i].vals["Modality"], description: fx[i].vals["SeriesDescription"],
-				instances: 1, row: search.Extract(dataSetOf(e, vals), instanceOf(n+1, len(spec.scans), 0))})
+			spec.seriesList = append(spec.seriesList, seriesSpec{label: fx[i].label, modality: fx[i].vals["Modality"], description: fx[i].vals["SeriesDescription"],
+				instances: 1, row: search.Extract(dataSetOf(e, vals), instanceOf(n+1, len(spec.seriesList), 0))})
 		}
 		e.archiveStudy(spec)
 	}
@@ -122,33 +122,33 @@ func maps(m map[string]string) map[string]string {
 }
 
 // backfillRows returns the rows a runner would read for the next limit
-// scans after the place given: each scan's complete row, read from its
+// series after the place given: each series' complete row, read from its
 // header as the archive step reads a file, with the SOP Instance UID of the
-// scan's one instance as its source.
-func (e *penv) backfillRows(fx []fixtureScan, after int64, limit int) []tenant.SearchBackfillRow {
+// series' one instance as its source.
+func (e *penv) backfillRows(fx []fixtureSeries, after int64, limit int) []tenant.SearchBackfillRow {
 	e.Helper()
-	scans, err := e.p.SearchBackfillScans(e.ctx, after, limit)
-	e.ok("SearchBackfillScans", err)
+	seriesList, err := e.p.SearchBackfillSeries(e.ctx, after, limit)
+	e.ok("SearchBackfillSeries", err)
 	var rows []tenant.SearchBackfillRow
-	for _, s := range scans {
-		where := s.Path.Subject + "/" + s.Path.Session + "/" + s.Path.Scan
-		i := slices.IndexFunc(fx, func(f fixtureScan) bool { return f.path() == where })
+	for _, s := range seriesList {
+		where := s.Path.Patient + "/" + s.Path.Study + "/" + s.Path.Series
+		i := slices.IndexFunc(fx, func(f fixtureSeries) bool { return f.path() == where })
 		if i < 0 {
-			e.Fatalf("the archive holds scan %s the fixture does not", where)
+			e.Fatalf("the archive holds series %s the fixture does not", where)
 		}
 		rows = append(rows, tenant.SearchBackfillRow{ID: s.ID, Manifest: s.Manifest, Row: search.Extract(fx[i].ds, e.sourceOf(s))})
 	}
 	return rows
 }
 
-// sourceOf returns the SOP Instance UID of the one instance of the scan, the
+// sourceOf returns the SOP Instance UID of the one instance of the series, the
 // source its row was written from.
-func (e *penv) sourceOf(s tenant.SearchBackfillScan) string {
+func (e *penv) sourceOf(s tenant.SearchBackfillSeries) string {
 	e.Helper()
 	held, _, err := e.p.ListHeldInstances(e.ctx, s.Path, master.Page{Limit: 5})
 	e.ok("ListHeldInstances", err)
 	if len(held) != 1 {
-		e.Fatalf("scan %v holds %d instances, want 1", s.Path, len(held))
+		e.Fatalf("series %v holds %d instances, want 1", s.Path, len(held))
 	}
 	return held[0].SOPInstanceUID
 }
@@ -161,8 +161,8 @@ func (e *penv) queueBackfill(id string) tenant.Job {
 	return j
 }
 
-// scanQuery is a search of scans at the level, in pages of one hundred.
-func (e *penv) scanQuery(cond string, level query.Level) (tenant.SearchResult, []string, error) {
+// seriesQuery is a search of series at the level, in pages of one hundred.
+func (e *penv) seriesQuery(cond string, level query.Level) (tenant.SearchResult, []string, error) {
 	e.Helper()
 	q := tenant.SearchQuery{Level: level, Condition: e.searchCondition(cond), Page: master.Page{Limit: 100}, Now: T0, Count: true, CountRows: 1000}
 	r, err := e.p.Search(e.ctx, q)
@@ -179,20 +179,20 @@ var backfillConditions = []struct {
 	cond  string
 	level query.Level
 }{
-	{`EchoTime == 30`, query.LevelScan},
-	{`EchoTime between 25 and 55`, query.LevelScan},
-	{`EchoTime > 70`, query.LevelScan},
-	{`Modality == "MR" and EchoTime >= 40`, query.LevelScan},
-	{`EchoTime present`, query.LevelScan},
-	{`EchoTime absent`, query.LevelScan},
-	{`has scan (EchoTime >= 60)`, query.LevelSession},
-	{`has scan (EchoTime < 20)`, query.LevelSubject},
+	{`EchoTime == 30`, query.LevelSeries},
+	{`EchoTime between 25 and 55`, query.LevelSeries},
+	{`EchoTime > 70`, query.LevelSeries},
+	{`Modality == "MR" and EchoTime >= 40`, query.LevelSeries},
+	{`EchoTime present`, query.LevelSeries},
+	{`EchoTime absent`, query.LevelSeries},
+	{`has series (EchoTime >= 60)`, query.LevelStudy},
+	{`has series (EchoTime < 20)`, query.LevelPatient},
 }
 
 // testSearchBackfillQueue guards the making of a search backfill job: an
 // attribute the search tables do not hold is invalid, one already ready has
 // nothing to fill, one being filled makes a queued job that covers it and
-// counts the scans, a second job is refused while the first has not ended,
+// counts the series, a second job is refused while the first has not ended,
 // and a job id taken is a conflict.
 func testSearchBackfillQueue(e *penv, building func(testing.TB, tenant.Pipeline, string)) {
 	e.backfillTenant(false)
@@ -206,8 +206,8 @@ func testSearchBackfillQueue(e *penv, building func(testing.TB, tenant.Pipeline,
 	building(e.T, e.p, backfillField)
 	j, err := ask("sb-1", backfillField)
 	e.ok("QueueSearchBackfill", err)
-	if j.Kind != tenant.JobSearchBackfill || j.State != tenant.JobQueued || j.Counts.Scans != int64(len(searchFixture)) {
-		e.Fatalf("the job is %+v, want a queued search_backfill job over %d scans", j, len(searchFixture))
+	if j.Kind != tenant.JobSearchBackfill || j.State != tenant.JobQueued || j.Counts.Series != int64(len(searchFixture)) {
+		e.Fatalf("the job is %+v, want a queued search_backfill job over %d series", j, len(searchFixture))
 	}
 	bj, err := e.p.SearchBackfillJob(e.ctx, "sb-1")
 	e.ok("SearchBackfillJob", err)
@@ -224,8 +224,8 @@ func testSearchBackfillQueue(e *penv, building func(testing.TB, tenant.Pipeline,
 }
 
 // testSearchBackfillFills guards the fill: a tenant whose attribute was
-// added after its scans were archived refuses a search on it while it is
-// building, and, once a job has read every scan and ended, answers every
+// added after its series were archived refuses a search on it while it is
+// building, and, once a job has read every series and ended, answers every
 // condition as a tenant archived with the attribute from the start does,
 // in rows, order and counts, at the three levels; a search that does not
 // name the attribute is answered throughout.
@@ -234,9 +234,9 @@ func testSearchBackfillFills(e *penv, building func(testing.TB, tenant.Pipeline,
 	building(e.T, e.p, backfillField)
 	fresh := e.fresh()
 	fresh.backfillTenant(true)
-	_, _, err := e.scanQuery(`EchoTime == 30`, query.LevelScan)
+	_, _, err := e.seriesQuery(`EchoTime == 30`, query.LevelSeries)
 	e.wantKind("a search on an attribute being filled", err, fault.Precondition)
-	if _, _, err := e.scanQuery(`Modality == "MR"`, query.LevelScan); err != nil {
+	if _, _, err := e.seriesQuery(`Modality == "MR"`, query.LevelSeries); err != nil {
 		e.Errorf("a search that does not name the attribute: %v", err)
 	}
 	states, err := e.p.SearchAttributes(e.ctx)
@@ -256,15 +256,15 @@ func testSearchBackfillFills(e *penv, building func(testing.TB, tenant.Pipeline,
 		bj, err := e.p.ApplySearchBackfill(e.ctx, tenant.SearchBackfillApply{JobID: j.ID, After: after, Rows: rows, Now: at(501 + pages)})
 		e.ok("ApplySearchBackfill", err)
 		if bj.After != rows[len(rows)-1].ID || bj.Job.State != tenant.JobRunning {
-			e.Fatalf("after a page the job is %+v, want running at scan %d", bj, rows[len(rows)-1].ID)
+			e.Fatalf("after a page the job is %+v, want running at series %d", bj, rows[len(rows)-1].ID)
 		}
 		after = bj.After
 	}
 	ended, err := e.p.EndSearchBackfill(e.ctx, j.ID, at(600))
 	e.ok("EndSearchBackfill", err)
 	if ended.State != tenant.JobDone || ended.Counts.InstancesSent != int64(len(searchFixture)) || ended.Counts.InstancesRefused != 0 ||
-		ended.Counts.ScansDone != int64(len(searchFixture)) {
-		e.Fatalf("the ended job is %+v, want done with %d scans written", ended, len(searchFixture))
+		ended.Counts.SeriesDone != int64(len(searchFixture)) {
+		e.Fatalf("the ended job is %+v, want done with %d series written", ended, len(searchFixture))
 	}
 	states, err = e.p.SearchAttributes(e.ctx)
 	e.ok("SearchAttributes", err)
@@ -275,9 +275,9 @@ func testSearchBackfillFills(e *penv, building func(testing.TB, tenant.Pipeline,
 	}
 	nonEmpty := 0
 	for _, c := range backfillConditions {
-		got, gotPaths, err := e.scanQuery(c.cond, c.level)
+		got, gotPaths, err := e.seriesQuery(c.cond, c.level)
 		e.ok("Search "+c.cond, err)
-		want, wantPaths, err := fresh.scanQuery(c.cond, c.level)
+		want, wantPaths, err := fresh.seriesQuery(c.cond, c.level)
 		fresh.ok("fresh Search "+c.cond, err)
 		if !slices.Equal(gotPaths, wantPaths) || got.Total != want.Total || got.AtLeast != want.AtLeast {
 			e.Errorf("%s: backfilled %v (%d), fresh %v (%d)", c.cond, gotPaths, got.Total, wantPaths, want.Total)
@@ -290,9 +290,9 @@ func testSearchBackfillFills(e *penv, building func(testing.TB, tenant.Pipeline,
 		e.Errorf("only %d of %d conditions matched a row: the comparison proves little", nonEmpty, len(backfillConditions))
 	}
 	// A row's other values are as the archive wrote them.
-	a, apaths := e.searchAll(tenant.SearchQuery{Level: query.LevelScan, Condition: e.searchCondition(`SeriesDescription contains "mprage" and Manufacturer == "SIEMENS"`), Now: T0}, 50)
-	b, bpaths := fresh.searchAll(tenant.SearchQuery{Level: query.LevelScan, Condition: fresh.searchCondition(`SeriesDescription contains "mprage" and Manufacturer == "SIEMENS"`), Now: T0}, 50)
-	if !slices.Equal(apaths, bpaths) || len(a.Scans) != len(b.Scans) {
+	a, apaths := e.searchAll(tenant.SearchQuery{Level: query.LevelSeries, Condition: e.searchCondition(`SeriesDescription contains "mprage" and Manufacturer == "SIEMENS"`), Now: T0}, 50)
+	b, bpaths := fresh.searchAll(tenant.SearchQuery{Level: query.LevelSeries, Condition: fresh.searchCondition(`SeriesDescription contains "mprage" and Manufacturer == "SIEMENS"`), Now: T0}, 50)
+	if !slices.Equal(apaths, bpaths) || len(a.Series) != len(b.Series) {
 		e.Errorf("a search on other attributes answers %v after the backfill, %v fresh", apaths, bpaths)
 	}
 }
@@ -322,7 +322,7 @@ func testSearchBackfillResumes(e *penv, building func(testing.TB, tenant.Pipelin
 	got, err := e.p.SearchBackfillJob(e.ctx, j.ID)
 	e.ok("SearchBackfillJob", err)
 	if got.After != bj.After || got.After != first[len(first)-1].ID {
-		e.Fatalf("the job stands at scan %d, want %d", got.After, first[len(first)-1].ID)
+		e.Fatalf("the job stands at series %d, want %d", got.After, first[len(first)-1].ID)
 	}
 	// The same page again, as a runner that never saw its answer would write
 	// it, carrying values that would be wrong: refused, and nothing changes.
@@ -339,31 +339,31 @@ func testSearchBackfillResumes(e *penv, building func(testing.TB, tenant.Pipelin
 	e.wantKind("an empty page", err, fault.Invalid)
 	_, err = e.p.ApplySearchBackfill(e.ctx, tenant.SearchBackfillApply{JobID: j.ID, After: 0, Rows: []tenant.SearchBackfillRow{first[1], first[0]}, Now: at(502)})
 	e.wantKind("a page out of order", err, fault.Invalid)
-	// A scan whose manifest is no longer the one its row was read under was
+	// A series whose manifest is no longer the one its row was read under was
 	// changed meanwhile: the page is refused whole, writing nothing.
 	changed := slices.Clone(rest)
 	changed[len(changed)-1].Manifest = sum(4242)
 	_, err = e.p.ApplySearchBackfill(e.ctx, tenant.SearchBackfillApply{JobID: j.ID, After: got.After, Rows: changed, Now: at(502)})
-	e.wantIs("a page with a scan changed after it was read", err, tenant.ErrSearchBackfillStale, fault.Precondition)
+	e.wantIs("a page with a series changed after it was read", err, tenant.ErrSearchBackfillStale, fault.Precondition)
 	if again, err := e.p.SearchBackfillJob(e.ctx, j.ID); err != nil || again.After != got.After || again.Job.Counts.InstancesSent != int64(len(first)) {
 		e.Errorf("a refused page moved the job to %+v (%v)", again, err)
 	}
 	_, err = e.p.EndSearchBackfill(e.ctx, j.ID, at(503))
-	e.wantKind("an end with scans left to read", err, fault.Precondition)
+	e.wantKind("an end with series left to read", err, fault.Precondition)
 	if st, _ := e.p.SearchAttributes(e.ctx); !slices.ContainsFunc(st, func(s tenant.SearchAttributeState) bool { return s.Field == backfillField && !s.Ready }) {
-		e.Errorf("%s is ready while its backfill has scans left", backfillField)
+		e.Errorf("%s is ready while its backfill has series left", backfillField)
 	}
 	_, err = e.p.ApplySearchBackfill(e.ctx, tenant.SearchBackfillApply{JobID: j.ID, After: got.After, Rows: rest, Now: at(504)})
-	e.ok("the rest of the scans", err)
+	e.ok("the rest of the series", err)
 	ended, err := e.p.EndSearchBackfill(e.ctx, j.ID, at(505))
 	e.ok("EndSearchBackfill", err)
 	if ended.State != tenant.JobDone || ended.Counts.InstancesSent != int64(len(searchFixture)) {
-		e.Errorf("the resumed job is %+v, want done with every scan written once", ended)
+		e.Errorf("the resumed job is %+v, want done with every series written once", ended)
 	}
-	r, _, err := e.scanQuery(`EchoTime present`, query.LevelScan)
+	r, _, err := e.seriesQuery(`EchoTime present`, query.LevelSeries)
 	e.ok("Search", err)
 	if r.Total != int64(len(searchFixture)-2) {
-		e.Errorf("%d scans have an Echo Time after the resumed backfill, want %d", r.Total, len(searchFixture)-2)
+		e.Errorf("%d series have an Echo Time after the resumed backfill, want %d", r.Total, len(searchFixture)-2)
 	}
 	again, err := e.p.EndSearchBackfill(e.ctx, j.ID, at(506))
 	e.ok("EndSearchBackfill again", err)
@@ -386,8 +386,8 @@ func testSearchBackfillKeepsNewerRows(e *penv, building func(testing.TB, tenant.
 	with := func(echo, source string) search.Row {
 		return search.Extract(dataSetOf(e, map[string]string{backfillField: echo, "Modality": "MR"}), source)
 	}
-	// The archived rows' sources are the scans' own instances, "2.25.3.…".
-	// The first scan's page row was read from a file higher than the row's
+	// The archived rows' sources are the series' own instances, "2.25.3.…".
+	// The first series' page row was read from a file higher than the row's
 	// (the archive wrote a lower one meanwhile): kept as it is. The second's
 	// was read from the row's own file: replaced. The third's from a lower
 	// file than the row's: replaced.
@@ -399,19 +399,19 @@ func testSearchBackfillKeepsNewerRows(e *penv, building func(testing.TB, tenant.
 	_, err = e.p.EndSearchBackfill(e.ctx, j.ID, at(502))
 	e.ok("EndSearchBackfill", err)
 	for echo, want := range map[string]int{"777": 0, "555": 1, "333": 1} {
-		_, paths, err := e.scanQuery("EchoTime == "+echo, query.LevelScan)
+		_, paths, err := e.seriesQuery("EchoTime == "+echo, query.LevelSeries)
 		e.ok("Search", err)
 		if len(paths) != want {
-			e.Errorf("EchoTime == %s finds %v, want %d scans", echo, paths, want)
+			e.Errorf("EchoTime == %s finds %v, want %d series", echo, paths, want)
 		}
 	}
 }
 
-// testSearchBackfillEnds guards the ends of a job: a scan whose metadata
+// testSearchBackfillEnds guards the ends of a job: a series whose metadata
 // could not be read is skipped, counted refused, keeps no value, and the job
 // ends partial with the attribute ready; a job canceled writes nothing more
 // and leaves the attribute being filled; a job stopped ends failed, with its
-// reason, and leaves it too; and a scan deleted since the page was listed
+// reason, and leaves it too; and a series deleted since the page was listed
 // is not written.
 func testSearchBackfillEnds(e *penv, building func(testing.TB, tenant.Pipeline, string)) {
 	fx := e.backfillTenant(false)
@@ -425,24 +425,24 @@ func testSearchBackfillEnds(e *penv, building func(testing.TB, tenant.Pipeline, 
 	ended, err := e.p.EndSearchBackfill(e.ctx, j.ID, at(502))
 	e.ok("EndSearchBackfill", err)
 	if ended.State != tenant.JobPartial || ended.Counts.InstancesRefused != 1 || ended.Counts.InstancesSent != int64(len(searchFixture)-1) {
-		e.Fatalf("the job is %+v, want partial with one scan refused", ended)
+		e.Fatalf("the job is %+v, want partial with one series refused", ended)
 	}
 	states, err := e.p.SearchAttributes(e.ctx)
 	e.ok("SearchAttributes", err)
 	for _, st := range states {
-		if want := map[bool]int64{true: 1}[st.Field == backfillField]; st.ScansSkipped != want {
-			e.Errorf("attribute %s says %d scans skipped, want %d", st.Field, st.ScansSkipped, want)
+		if want := map[bool]int64{true: 1}[st.Field == backfillField]; st.SeriesSkipped != want {
+			e.Errorf("attribute %s says %d series skipped, want %d", st.Field, st.SeriesSkipped, want)
 		}
 	}
 	bj, err := e.p.SearchBackfillJob(e.ctx, j.ID)
 	e.ok("SearchBackfillJob", err)
 	if bj.Skipped != 1 {
-		e.Errorf("the job skipped %d scans, want 1", bj.Skipped)
+		e.Errorf("the job skipped %d series, want 1", bj.Skipped)
 	}
-	r, _, err := e.scanQuery(`EchoTime present`, query.LevelScan)
+	r, _, err := e.seriesQuery(`EchoTime present`, query.LevelSeries)
 	e.ok("Search", err)
 	if r.Total != int64(len(searchFixture)-3) {
-		e.Errorf("%d scans have an Echo Time, want %d: the skipped scan has none", r.Total, len(searchFixture)-3)
+		e.Errorf("%d series have an Echo Time, want %d: the skipped series has none", r.Total, len(searchFixture)-3)
 	}
 
 	// A canceled job, and one stopped.
@@ -461,7 +461,7 @@ func testSearchBackfillEnds(e *penv, building func(testing.TB, tenant.Pipeline, 
 	rest := e2.backfillRows(fx2, first[len(first)-1].ID, 100)
 	_, err = e2.p.ApplySearchBackfill(e2.ctx, tenant.SearchBackfillApply{JobID: j2.ID, After: first[len(first)-1].ID, Rows: rest, Now: at(503)})
 	e2.wantKind("a page for a canceled job", err, fault.Precondition)
-	_, _, err = e2.scanQuery(`EchoTime == 30`, query.LevelScan)
+	_, _, err = e2.seriesQuery(`EchoTime == 30`, query.LevelSeries)
 	e2.wantKind("a search on an attribute whose backfill was canceled", err, fault.Precondition)
 	// A new job takes the attribute over from the canceled one.
 	j3 := e2.queueBackfill("sb-3")
@@ -470,18 +470,18 @@ func testSearchBackfillEnds(e *penv, building func(testing.TB, tenant.Pipeline, 
 	if stopped.State != tenant.JobFailed || stopped.Reason != "the storage did not answer" {
 		e2.Errorf("the job is %s (%q), want failed with the reason", stopped.State, stopped.Reason)
 	}
-	_, _, err = e2.scanQuery(`EchoTime == 30`, query.LevelScan)
+	_, _, err = e2.seriesQuery(`EchoTime == 30`, query.LevelSeries)
 	e2.wantKind("a search on an attribute whose backfill failed", err, fault.Precondition)
 	_, err = e2.p.StopSearchBackfill(e2.ctx, j3.ID, "", at(505))
 	e2.wantKind("a stop with no reason", err, fault.Invalid)
 }
 
-// testSearchBackfillHiddenScans guards the scans a delete hid and has not
+// testSearchBackfillHiddenSeries guards the series a delete hid and has not
 // purged: the job lists them with the delete that hid them, writes their
 // hidden rows (never a live row, which they have none of), and the undo of
-// the delete then brings back a scan whose new column is filled, found by a
+// the delete then brings back a series whose new column is filled, found by a
 // search on it.
-func testSearchBackfillHiddenScans(e *penv, building func(testing.TB, tenant.Pipeline, string)) {
+func testSearchBackfillHiddenSeries(e *penv, building func(testing.TB, tenant.Pipeline, string)) {
 	ev, ok := e.p.(EventStore)
 	if !ok {
 		e.Fatal("the store is not an event store")
@@ -489,24 +489,24 @@ func testSearchBackfillHiddenScans(e *penv, building func(testing.TB, tenant.Pip
 	c := &cenv{senv: &senv{eenv: &eenv{penv: e, ev: ev}}}
 	c.setSearchRows()
 	c.setupTwo()
-	s1, s2, s3 := "sub-01/ses-1/scan-"+uidOf(2, 100), "sub-01/ses-1/scan-"+uidOf(2, 101), "sub-01/ses-2/scan-"+uidOf(2, 200)
+	s1, s2, s3 := "pat-01/stu-1/ser-"+uidOf(2, 100), "pat-01/stu-1/ser-"+uidOf(2, 101), "pat-01/stu-2/ser-"+uidOf(2, 200)
 	building(e.T, e.p, backfillField)
-	del := c.prepareDelete(tenant.CorrectionTarget{Subject: "sub-01", Session: "ses-1", Scan: "scan-" + uidOf(2, 100)}, 500)
+	del := c.prepareDelete(tenant.CorrectionTarget{Patient: "pat-01", Study: "stu-1", Series: "ser-" + uidOf(2, 100)}, 500)
 	del = c.commit(del.ID, 600, nil)
 	j := e.queueBackfill("sb-1")
-	if j.Counts.Scans != 3 {
-		e.Errorf("the job covers %d scans, want the 2 held and the 1 hidden", j.Counts.Scans)
+	if j.Counts.Series != 3 {
+		e.Errorf("the job covers %d series, want the 2 held and the 1 hidden", j.Counts.Series)
 	}
-	scans, err := e.p.SearchBackfillScans(e.ctx, 0, 100)
-	e.ok("SearchBackfillScans", err)
-	if len(scans) != 3 {
-		e.Fatalf("the job lists %d scans, want 3", len(scans))
+	seriesList, err := e.p.SearchBackfillSeries(e.ctx, 0, 100)
+	e.ok("SearchBackfillSeries", err)
+	if len(seriesList) != 3 {
+		e.Fatalf("the job lists %d series, want 3", len(seriesList))
 	}
 	var rows []tenant.SearchBackfillRow
 	hidden := 0
-	for _, s := range scans {
+	for _, s := range seriesList {
 		echo := "10"
-		switch s.Path.Subject + "/" + s.Path.Session + "/" + s.Path.Scan {
+		switch s.Path.Patient + "/" + s.Path.Study + "/" + s.Path.Series {
 		case s1:
 			echo = "11"
 		case s2:
@@ -516,37 +516,37 @@ func testSearchBackfillHiddenScans(e *penv, building func(testing.TB, tenant.Pip
 		}
 		if s.Correction != "" {
 			hidden++
-			if s.Correction != del.ID || s.Path.Scan != "scan-"+uidOf(2, 100) {
-				e.Errorf("the hidden scan is %+v, want the scan the delete %s hid", s, del.ID)
+			if s.Correction != del.ID || s.Path.Series != "ser-"+uidOf(2, 100) {
+				e.Errorf("the hidden series is %+v, want the series the delete %s hid", s, del.ID)
 			}
 		}
 		rows = append(rows, tenant.SearchBackfillRow{ID: s.ID, Correction: s.Correction, Manifest: s.Manifest,
 			Row: search.Extract(dataSetOf(e, map[string]string{backfillField: echo, "Modality": "MR"}), "2.25.0")})
 	}
 	if hidden != 1 {
-		e.Fatalf("%d of the job's scans are hidden, want 1", hidden)
+		e.Fatalf("%d of the job's series are hidden, want 1", hidden)
 	}
 	_, err = e.p.ApplySearchBackfill(e.ctx, tenant.SearchBackfillApply{JobID: j.ID, After: 0, Rows: rows, Now: at(650)})
 	e.ok("ApplySearchBackfill", err)
 	ended, err := e.p.EndSearchBackfill(e.ctx, j.ID, at(660))
 	e.ok("EndSearchBackfill", err)
 	if ended.State != tenant.JobDone || ended.Counts.InstancesSent != 3 {
-		e.Fatalf("the job is %+v, want done with 3 scans written", ended)
+		e.Fatalf("the job is %+v, want done with 3 series written", ended)
 	}
 	found := func(cond string) []string {
-		_, paths := e.searchAll(tenant.SearchQuery{Level: query.LevelScan, Condition: e.searchCondition(cond), Now: T0}, 100)
+		_, paths := e.searchAll(tenant.SearchQuery{Level: query.LevelSeries, Condition: e.searchCondition(cond), Now: T0}, 100)
 		slices.Sort(paths)
 		return paths
 	}
 	if got := found("EchoTime == 11"); len(got) != 0 {
-		e.Errorf("the hidden scan is found while it is deleted: %v", got)
+		e.Errorf("the hidden series is found while it is deleted: %v", got)
 	}
 	if got := found("EchoTime == 12"); !slices.Equal(got, []string{s2}) {
 		e.Errorf("EchoTime == 12 finds %v, want %s", got, s2)
 	}
-	_, err = e.p.UndoCorrection(e.ctx, del.ID, "the wrong scan", at(700), e.audit(), nil)
+	_, err = e.p.UndoCorrection(e.ctx, del.ID, "the wrong series", at(700), e.audit(), nil)
 	e.ok("UndoCorrection", err)
 	if got := found("EchoTime == 11"); !slices.Equal(got, []string{s1}) {
-		e.Errorf("after the undo EchoTime == 11 finds %v, want the scan brought back, %s", got, s1)
+		e.Errorf("after the undo EchoTime == 11 finds %v, want the series brought back, %s", got, s1)
 	}
 }

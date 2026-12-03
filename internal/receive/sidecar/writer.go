@@ -16,26 +16,26 @@ type Writer struct {
 	// version is the version written: Version with a scan header,
 	// VersionFrames, or 1 for a merge into a sidecar of version 1 (Merge).
 	version int
-	// scan is the header of a sidecar of version 3.
-	scan ScanHeader
+	// series is the header of a sidecar of version 3.
+	series SeriesHeader
 	// off counts the bytes written; idx holds the index entries so far.
 	off int64
 	idx []IndexEntry
 }
 
 // NewWriter returns a writer of a sidecar of version VersionFrames to w: the
-// form without the scan's header, for a caller that does not know the
-// catalog's values of the scan. A scan that is archived is written with
+// form without the series' header, for a caller that does not know the
+// catalog's values of the series. A series that is archived is written with
 // NewWriterV3.
 func NewWriter(w io.Writer) *Writer {
 	return &Writer{w: bufio.NewWriterSize(w, 64<<10), version: VersionFrames}
 }
 
-// NewWriterV3 returns a writer of a sidecar of version 3 to w, with the scan
+// NewWriterV3 returns a writer of a sidecar of version 3 to w, with the series
 // header h. A header that is not valid is ErrFormat from the first Add, and
 // from Close.
-func NewWriterV3(w io.Writer, h ScanHeader) *Writer {
-	wr := &Writer{w: bufio.NewWriterSize(w, 64<<10), version: Version, scan: h}
+func NewWriterV3(w io.Writer, h SeriesHeader) *Writer {
+	wr := &Writer{w: bufio.NewWriterSize(w, 64<<10), version: Version, series: h}
 	if err := h.Validate(); err != nil {
 		wr.err = err
 	}
@@ -85,9 +85,9 @@ func (w *Writer) addLine(sopUID string, line []byte) error {
 		case VersionFrames:
 			w.write([]byte(header))
 		default:
-			enc, err := json.Marshal(w.scan)
+			enc, err := json.Marshal(w.series)
 			if err != nil {
-				w.err = fmt.Errorf("%w: the scan's header cannot be encoded", ErrFormat)
+				w.err = fmt.Errorf("%w: the series' header cannot be encoded", ErrFormat)
 				return w.err
 			}
 			w.write([]byte(headV3 + string(enc) + tailV3 + "\n"))
@@ -114,7 +114,7 @@ func (w *Writer) write(b []byte) {
 }
 
 // Close ends the sidecar and flushes it. A sidecar with no instance is an
-// error: a scan is made with what it holds.
+// error: a series is made with what it holds.
 func (w *Writer) Close() error {
 	if w.err != nil {
 		return w.err

@@ -164,14 +164,14 @@ type Config struct {
 	// together. On a store whose StepReception writes the step's event
 	// itself it is nil, and passes through as nil.
 	StepHook tenant.StepHook
-	// ScanLocks, when not nil, are the locks a scan's manifest and sidecar
-	// are rewritten under (LockScan), shared with the tenant's other
+	// SeriesLocks, when not nil, are the locks a series' manifest and sidecar
+	// are rewritten under (LockSeries), shared with the tenant's other
 	// writers of them (a correction's purge or replace) and with the
 	// pipelines that follow this one: a lock of the pipeline's own would
 	// end with it, and a correction holding one across a restart would no
-	// longer keep the next pipeline from the same scan. Nil gives the
+	// longer keep the next pipeline from the same series. Nil gives the
 	// pipeline locks of its own.
-	ScanLocks *ScanLocks
+	SeriesLocks *SeriesLocks
 	// Pause, when not nil, is asked by the archive step before it opens
 	// the reception's storage, and released after its last put and its
 	// commit: a reception admitted finishes on the place it opened, and one
@@ -179,7 +179,7 @@ type Config struct {
 	// with the pause's refusal and is tried again after its retry delay.
 	// Every reception, release and import hand-off archives through this
 	// one step. The passes a start runs over older sidecars ask it too,
-	// before each rewrite of a scan's sidecar, and open the storage once
+	// before each rewrite of a series' sidecar, and open the storage once
 	// admitted. Nil admits every write.
 	Pause WritePause
 }

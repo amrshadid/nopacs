@@ -48,7 +48,7 @@ func TestMarkedWebhookURLIsReadOnlyToATenantAdmin(t *testing.T) {
 	r.typeText("x")
 	r.focus(lblHookIdent)
 	r.expect("read only: yes")
-	r.mark(lblHookTypes, "session-settled")
+	r.mark(lblHookTypes, "study-settled")
 	r.submit()
 	var req v1.UpdateWebhookRequest
 	lastRequest(t, r, "UpdateWebhook", &req)

@@ -41,17 +41,17 @@ type editsBeforeCommit struct {
 	tenant.Edits
 }
 
-// editScan returns the labels of a scan of at least two instances and
+// editSeries returns the labels of a series of at least two instances and
 // those instances.
-func (r *rig) editScan() (label.Path, []tenant.ScanInstance) {
+func (r *rig) editSeries() (label.Path, []tenant.SeriesInstance) {
 	r.t.Helper()
-	page, err := r.p.ListScans(r.ctx, tenant.ScanFilter{Order: tenant.OrderLabel}, master.Page{Limit: 1000})
+	page, err := r.p.ListSeries(r.ctx, tenant.SeriesFilter{Order: tenant.OrderLabel}, master.Page{Limit: 1000})
 	if err != nil {
 		r.t.Fatal(err)
 	}
 	for _, s := range page.Items {
 		if s.Instances >= 2 {
-			p := label.Path{Subject: s.SubjectLabel, Session: s.SessionLabel, Scan: s.Label}
+			p := label.Path{Patient: s.PatientLabel, Study: s.StudyLabel, Series: s.Label}
 			ins, _, err := r.p.ListHeldInstances(r.ctx, p, master.Page{Limit: 1000})
 			if err != nil {
 				r.t.Fatal(err)
@@ -59,15 +59,15 @@ func (r *rig) editScan() (label.Path, []tenant.ScanInstance) {
 			return p, ins
 		}
 	}
-	r.t.Fatal("no scan holds two instances")
+	r.t.Fatal("no series holds two instances")
 	return label.Path{}, nil
 }
 
-// editNow previews an edit of the scan at p's series description and
+// editNow previews an edit of the series at p's series description and
 // makes it with the preview's token.
 func (r *rig) editNow(e *correct.Engine, p label.Path) tenant.Correction {
 	r.t.Helper()
-	target := tenant.CorrectionTarget{Subject: p.Subject, Session: p.Session, Scan: p.Scan}
+	target := tenant.CorrectionTarget{Patient: p.Patient, Study: p.Study, Series: p.Series}
 	changes := []correct.EditChange{{Tag: 0x0008103E, Value: "Scout view"}}
 	pv, err := e.PreviewEdit(r.ctx, correct.EditPreviewRequest{Target: target, Changes: changes})
 	if err != nil {
@@ -85,7 +85,7 @@ func (r *rig) editNow(e *correct.Engine, p label.Path) tenant.Correction {
 // unresolved, each revision it superseded resolves as superseded, an
 // admin's purge removes those revisions' objects, and the new revisions
 // stay.
-func (r *rig) wantEditOwned(id string, p label.Path, before []tenant.ScanInstance) {
+func (r *rig) wantEditOwned(id string, p label.Path, before []tenant.SeriesInstance) {
 	r.t.Helper()
 	if err := r.engine().Recover(r.ctx); err != nil {
 		r.t.Fatal(err)
@@ -124,7 +124,7 @@ func TestRestoreAdoptsAnEditWithWhatItsPublishWrites(t *testing.T) {
 	onBoth(t, func(t *testing.T, pg bool) {
 		r := newRig(t, pg)
 		r.archive(studyFiles...)
-		p, before := r.editScan()
+		p, before := r.editSeries()
 		path, _ := r.backup()
 		c := r.editNow(r.editEngineOver(r.p), p)
 		if _, err := r.restoreFresh(path); err != nil {
@@ -143,7 +143,7 @@ func TestRestoreMovesAnEditWithWhatItsPublishWrites(t *testing.T) {
 	onBoth(t, func(t *testing.T, pg bool) {
 		r := newRig(t, pg)
 		r.archive(studyFiles...)
-		p, before := r.editScan()
+		p, before := r.editSeries()
 		var path string
 		e := r.editEngineOver(editsBeforeCommit{beforeCommit: beforeCommit{Corrections: r.p, step: func() error {
 			path, _ = r.backup()

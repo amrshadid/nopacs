@@ -17,7 +17,7 @@ import (
 func TestCheckJudgesByTheProfileStackedOverTheBase(t *testing.T) {
 	f := newFixture(t)
 	ref := f.storeVersion("research", basicProfile())
-	files := f.deidSession("ses-1", ref, map[string][]string{"ct": {"ct5n-2062.dcm"}}, nil)
+	files := f.deidStudy("stu-1", ref, map[string][]string{"ct": {"ct5n-2062.dcm"}}, nil)
 	s := f.start(f.config())
 	run := func() tenant.Job {
 		j := f.createDeid(tenant.DeidCheck, tenant.ProfileRef{}, "")

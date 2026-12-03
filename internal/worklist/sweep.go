@@ -26,12 +26,12 @@ const (
 // calls Sweep periodically.
 func Sweep(ctx context.Context, p tenant.Pipeline, uidKey []byte, keep time.Duration, now time.Time, after tenant.SettledCursor) (tenant.SettledCursor, error) {
 	for range sweepPages {
-		studies, next, err := p.SettledReceptionsSince(ctx, after, sweepPage)
+		studyUIDs, next, err := p.SettledReceptionsSince(ctx, after, sweepPage)
 		if err != nil {
 			return after, err
 		}
 		var arrivals []tenant.WorklistArrival
-		for _, s := range studies {
+		for _, s := range studyUIDs {
 			steps, err := p.WorklistStepsByJoin(ctx, JoinKey(uidKey, s))
 			if err != nil {
 				return after, err
@@ -46,7 +46,7 @@ func Sweep(ctx context.Context, p tenant.Pipeline, uidKey []byte, keep time.Dura
 			return after, err
 		}
 		after = next
-		if len(studies) == 0 || next == (tenant.SettledCursor{}) {
+		if len(studyUIDs) == 0 || next == (tenant.SettledCursor{}) {
 			break
 		}
 	}

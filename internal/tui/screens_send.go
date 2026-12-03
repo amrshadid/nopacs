@@ -107,7 +107,7 @@ func newJobList(c *ctx, tenant string) (screen, tea.Cmd) {
 // one is named: the server filters them, so a sender's jobs are all found
 // however many other jobs come before them.
 func newJobListOf(c *ctx, tenant, sender string) (screen, tea.Cmd) {
-	heading, empty := "Jobs of "+clean(tenant), "no job yet: S on a subject, session or scan sends it"
+	heading, empty := "Jobs of "+clean(tenant), "no job yet: S on a patient, study or series sends it"
 	if sender != "" {
 		heading, empty = "Jobs of "+clean(tenant)+" to "+clean(sender), "no job sends to "+clean(sender)+" yet"
 	}
@@ -361,7 +361,7 @@ func (s jobScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 // newJobFailureList makes the list of what a job did not send, with the
 // instances the peer kept with a warning.
 func newJobFailureList(c *ctx, tenant, id string) (screen, tea.Cmd) {
-	l := newList(c, topicJobs, "Failures of job "+clean(id), []column{{"SCAN", 8, 40}, {"INSTANCE", 8, 26}, {"WHY", 8, 20}, {"STATUS", 6, 6}, {"DETAIL", 8, 60}, {"TIME", 8, 19}},
+	l := newList(c, topicJobs, "Failures of job "+clean(id), []column{{"SERIES", 8, 40}, {"INSTANCE", 8, 26}, {"WHY", 8, 20}, {"STATUS", 6, 6}, {"DETAIL", 8, 60}, {"TIME", 8, 19}},
 		"the job has no failure and no warning")
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd {
 		return jobFailuresPage(c, l.id, l.gen, token, tenant, id)

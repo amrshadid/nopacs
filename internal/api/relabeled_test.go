@@ -29,7 +29,7 @@ func downloadError(t *testing.T, e *env, c caller, path string) error {
 	}
 	r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
 	segs := strings.Split(path, "/")
-	for i, name := range map[int]string{2: "tenant", 4: "subject", 5: "session", 6: "scan", 7: "instance"} {
+	for i, name := range map[int]string{2: "tenant", 4: "patient", 5: "study", 6: "series", 7: "instance"} {
 		r.SetPathValue(name, segs[i])
 	}
 	need, facts := api.DownloadNeed(r)
@@ -69,46 +69,46 @@ type labelRead struct {
 func labelReads(t *testing.T, c *correctionArchive, p label.Path, uid string) []labelRead {
 	ctx := context.Background()
 	return []labelRead{
-		{"GetSubject", func(who caller) error {
-			_, err := c.as(who).catalog.GetSubject(ctx, &v1.GetSubjectRequest{Tenant: "lab1", SubjectLabel: p.Subject})
+		{"GetPatient", func(who caller) error {
+			_, err := c.as(who).catalog.GetPatient(ctx, &v1.GetPatientRequest{Tenant: "lab1", PatientLabel: p.Patient})
 			return err
-		}, "subject sub-renamed"},
-		{"GetSession", func(who caller) error {
-			_, err := c.as(who).catalog.GetSession(ctx, &v1.GetSessionRequest{Tenant: "lab1", SubjectLabel: p.Subject, SessionLabel: p.Session})
+		}, "patient pat-renamed"},
+		{"GetStudy", func(who caller) error {
+			_, err := c.as(who).catalog.GetStudy(ctx, &v1.GetStudyRequest{Tenant: "lab1", PatientLabel: p.Patient, StudyLabel: p.Study})
 			return err
-		}, "subject sub-renamed, session " + p.Session},
-		{"GetScan", func(who caller) error {
-			_, err := c.as(who).catalog.GetScan(ctx, &v1.GetScanRequest{Tenant: "lab1", SubjectLabel: p.Subject, SessionLabel: p.Session, ScanLabel: p.Scan})
+		}, "patient pat-renamed, study " + p.Study},
+		{"GetSeries", func(who caller) error {
+			_, err := c.as(who).catalog.GetSeries(ctx, &v1.GetSeriesRequest{Tenant: "lab1", PatientLabel: p.Patient, StudyLabel: p.Study, SeriesLabel: p.Series})
 			return err
-		}, "subject sub-renamed, session " + p.Session + ", scan " + p.Scan},
-		{"ListSessions", func(who caller) error {
-			_, err := c.as(who).catalog.ListSessions(ctx, &v1.ListSessionsRequest{Tenant: "lab1", SubjectLabel: p.Subject})
+		}, "patient pat-renamed, study " + p.Study + ", series " + p.Series},
+		{"ListStudies", func(who caller) error {
+			_, err := c.as(who).catalog.ListStudies(ctx, &v1.ListStudiesRequest{Tenant: "lab1", PatientLabel: p.Patient})
 			return err
-		}, "subject sub-renamed"},
-		{"ListScans", func(who caller) error {
-			_, err := c.as(who).catalog.ListScans(ctx, &v1.ListScansRequest{Tenant: "lab1", SubjectLabel: p.Subject, SessionLabel: p.Session})
+		}, "patient pat-renamed"},
+		{"ListSeries", func(who caller) error {
+			_, err := c.as(who).catalog.ListSeries(ctx, &v1.ListSeriesRequest{Tenant: "lab1", PatientLabel: p.Patient, StudyLabel: p.Study})
 			return err
-		}, "subject sub-renamed, session " + p.Session},
-		{"GetScanMetadata", func(who caller) error {
-			_, err := c.as(who).metadata.GetScanMetadata(ctx, &v1.GetScanMetadataRequest{Tenant: "lab1", SubjectLabel: p.Subject, SessionLabel: p.Session, ScanLabel: p.Scan})
+		}, "patient pat-renamed, study " + p.Study},
+		{"GetSeriesMetadata", func(who caller) error {
+			_, err := c.as(who).metadata.GetSeriesMetadata(ctx, &v1.GetSeriesMetadataRequest{Tenant: "lab1", PatientLabel: p.Patient, StudyLabel: p.Study, SeriesLabel: p.Series})
 			return err
-		}, "scan " + p.Scan},
+		}, "series " + p.Series},
 		{"GetInstanceMetadata", func(who caller) error {
-			_, err := c.as(who).metadata.GetInstanceMetadata(ctx, &v1.GetInstanceMetadataRequest{Tenant: "lab1", SubjectLabel: p.Subject, SessionLabel: p.Session,
-				ScanLabel: p.Scan, InstanceId: uid})
+			_, err := c.as(who).metadata.GetInstanceMetadata(ctx, &v1.GetInstanceMetadataRequest{Tenant: "lab1", PatientLabel: p.Patient, StudyLabel: p.Study,
+				SeriesLabel: p.Series, InstanceId: uid})
 			return err
-		}, "scan " + p.Scan},
+		}, "series " + p.Series},
 		{"ReadFiles", func(who caller) error {
-			st, err := c.as(who).data.ReadFiles(ctx, &v1.ReadFilesRequest{Tenant: "lab1", SubjectLabel: p.Subject})
+			st, err := c.as(who).data.ReadFiles(ctx, &v1.ReadFilesRequest{Tenant: "lab1", PatientLabel: p.Patient})
 			if err != nil {
 				return err
 			}
 			defer func() { _ = st.Close() }()
 			_, err = st.Receive()
 			return err
-		}, "subject sub-renamed"},
+		}, "patient pat-renamed"},
 		{"download", func(who caller) error { return downloadError(t, c.env, who, downloadPath(p, uid)) },
-			"subject sub-renamed, session " + p.Session + ", scan " + p.Scan},
+			"patient pat-renamed, study " + p.Study + ", series " + p.Series},
 	}
 }
 
@@ -116,34 +116,34 @@ func labelReads(t *testing.T, c *correctionArchive, p label.Path, uid string) []
 // relabel id or of its new label.
 func bare(err error, id string) bool {
 	msg := messageOf(err)
-	return isNotFound(err) && !strings.Contains(msg, "RELABELED") && !strings.Contains(msg, id) && !strings.Contains(msg, "sub-renamed")
+	return isNotFound(err) && !strings.Contains(msg, "RELABELED") && !strings.Contains(msg, id) && !strings.Contains(msg, "pat-renamed")
 }
 
 // TestOldLabelsPointToTheNewOnes guards the answer to a lookup by labels a
-// relabel moved: after a subject's relabel, the old label asked by an
+// relabel moved: after a patient's relabel, the old label asked by an
 // operator of the tenant (who may read its corrections) of every read that
-// names labels (GetSubject, GetSession, GetScan, ListSessions, ListScans,
-// GetScanMetadata, GetInstanceMetadata, ReadFiles and the plain download)
+// names labels (GetPatient, GetStudy, GetSeries, ListStudies, ListSeries,
+// GetSeriesMetadata, GetInstanceMetadata, ReadFiles and the plain download)
 // is NOT_FOUND with the reason RELABELED, the relabel's id and the labels
 // the data has now, and the new labels answer. A reader asking the same is
 // answered a bare not found on every path, the same answer as for a label
 // never relabeled, so a relabel that took an identifying label out of use
 // is not undone for readers. A label no relabel moved, an instance missing
-// from a scan the tenant holds, and the same old label asked of another
+// from a series the tenant holds, and the same old label asked of another
 // tenant are bare not founds for an operator too.
 func TestOldLabelsPointToTheNewOnes(t *testing.T) {
 	c := newCorrectionArchive(t)
 	var old label.Path
 	var instance string
-	for _, p := range c.a.scans(t) {
-		if p.Subject == c.subject {
+	for _, p := range c.a.seriesList(t) {
+		if p.Patient == c.patient {
 			old, instance = p, c.a.held(t, p)[0].SOPInstanceUID
 		}
 	}
-	res := mustCall[*v1.RelabelResponse](t, "relabel", relabelCall(subjectTarget(c.subject), "sub-renamed")(c.as(c.lab1Admin)))
+	res := mustCall[*v1.RelabelResponse](t, "relabel", relabelCall(patientTarget(c.patient), "pat-renamed")(c.as(c.lab1Admin)))
 	id := res.GetCorrection().GetId()
 	c.waitCorrection(t, id, func(cor *v1.Correction) bool { return cor.GetState() == v1.CorrectionState_CORRECTION_STATE_COMMITTED })
-	now := label.Path{Subject: "sub-renamed", Session: old.Session, Scan: old.Scan}
+	now := label.Path{Patient: "pat-renamed", Study: old.Study, Series: old.Series}
 
 	for _, r := range labelReads(t, c, old, instance) {
 		err := r.call(c.lab1Operator)
@@ -174,9 +174,9 @@ func TestOldLabelsPointToTheNewOnes(t *testing.T) {
 		}
 	}
 	ctx := context.Background()
-	never := label.Path{Subject: "sub-never"}
-	_, neverErr := c.as(c.lab1Reader).catalog.GetSubject(ctx, &v1.GetSubjectRequest{Tenant: "lab1", SubjectLabel: never.Subject})
-	_, oldErr := c.as(c.lab1Reader).catalog.GetSubject(ctx, &v1.GetSubjectRequest{Tenant: "lab1", SubjectLabel: old.Subject})
+	never := label.Path{Patient: "pat-never"}
+	_, neverErr := c.as(c.lab1Reader).catalog.GetPatient(ctx, &v1.GetPatientRequest{Tenant: "lab1", PatientLabel: never.Patient})
+	_, oldErr := c.as(c.lab1Reader).catalog.GetPatient(ctx, &v1.GetPatientRequest{Tenant: "lab1", PatientLabel: old.Patient})
 	if !isNotFound(neverErr) || messageOf(oldErr) != messageOf(neverErr) {
 		t.Errorf("a reader's answer for the old label (%v) differs from that for a label never relabeled (%v)", oldErr, neverErr)
 	}
@@ -186,12 +186,12 @@ func TestOldLabelsPointToTheNewOnes(t *testing.T) {
 		err  error
 	}{
 		{"a label no relabel moved", func() error {
-			_, err := c.as(c.lab1Operator).catalog.GetSubject(ctx, &v1.GetSubjectRequest{Tenant: "lab1", SubjectLabel: never.Subject})
+			_, err := c.as(c.lab1Operator).catalog.GetPatient(ctx, &v1.GetPatientRequest{Tenant: "lab1", PatientLabel: never.Patient})
 			return err
 		}()},
-		{"an instance missing from a scan held", downloadError(t, c.env, c.lab1Operator, downloadPath(now, "2.25.1"))},
+		{"an instance missing from a series held", downloadError(t, c.env, c.lab1Operator, downloadPath(now, "2.25.1"))},
 		{"the old label in another tenant", func() error {
-			_, err := c.as(c.lab2Admin).catalog.GetSubject(ctx, &v1.GetSubjectRequest{Tenant: "lab2", SubjectLabel: old.Subject})
+			_, err := c.as(c.lab2Admin).catalog.GetPatient(ctx, &v1.GetPatientRequest{Tenant: "lab2", PatientLabel: old.Patient})
 			return err
 		}()},
 	}

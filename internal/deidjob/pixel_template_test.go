@@ -34,10 +34,10 @@ func TestDryRunJudgesATemplateRuleByTheTenantsTemplates(t *testing.T) {
 	ref := f.storeVersion("research", testkit.PixelTemplateProfile())
 	b := corpus(t, testkit.PixelTemplateImage)
 	_, _, sop := uidsOf(t, b)
-	f.archive("ses-us", scanFiles{label: "us", files: [][]byte{b}})
+	f.archive("stu-us", seriesFiles{label: "us", files: [][]byte{b}})
 	s := f.start(f.config())
 
-	j := f.createDeid(tenant.DeidDryRun, ref, "ses-us")
+	j := f.createDeid(tenant.DeidDryRun, ref, "stu-us")
 	s.Poke("lab")
 	j = f.waitJob(s, j.ID, 30*time.Second, ended)
 	if j.State != tenant.JobPartial || j.Counts.InstancesSent != 0 || j.Counts.InstancesRefused != 1 {
@@ -49,7 +49,7 @@ func TestDryRunJudgesATemplateRuleByTheTenantsTemplates(t *testing.T) {
 	}
 
 	f.addUltrasoundTemplate()
-	j = f.createDeid(tenant.DeidDryRun, ref, "ses-us")
+	j = f.createDeid(tenant.DeidDryRun, ref, "stu-us")
 	s.Poke("lab")
 	j = f.waitJob(s, j.ID, 30*time.Second, ended)
 	if j.State != tenant.JobDone || j.Counts.InstancesSent != 1 || j.Counts.InstancesRefused != 0 {

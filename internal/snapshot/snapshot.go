@@ -4,9 +4,9 @@
 // read transaction, and the recovery point that says which moment they
 // stand for.
 //
-// The catalog (subjects, sessions, scans, instances and what is derived
-// from them: session_modalities, catalog_totals, storage_totals,
-// reception_scans) is never in a snapshot: a restore rebuilds it from the
+// The catalog (patients, studies, series, instances and what is derived
+// from them: study_modalities, catalog_totals, storage_totals,
+// reception_series) is never in a snapshot: a restore rebuilds it from the
 // storages, so a catalog can never be older than the bytes it points at.
 //
 // # Values
@@ -66,8 +66,8 @@ func (k Kind) Valid() bool {
 
 // Catalog lists the tables a snapshot leaves out: the catalog, which a
 // restore rebuilds from the storages.
-var Catalog = []string{"subjects", "sessions", "scans", "instances", "session_modalities", "catalog_totals",
-	"storage_totals", "reception_scans"}
+var Catalog = []string{"patients", "studies", "series", "instances", "study_modalities", "catalog_totals",
+	"storage_totals", "reception_series"}
 
 // IsCatalog reports whether the table named name is one of Catalog.
 func IsCatalog(name string) bool {

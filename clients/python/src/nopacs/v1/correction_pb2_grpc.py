@@ -27,15 +27,15 @@ if _version_not_supported:
 
 class CorrectionServiceStub:
     """CorrectionService changes archived data on purpose, and keeps the record
-    of each change: delete a subject, a session, a scan or an instance;
-    relabel a subject, a session or a scan; replace an archived instance with
+    of each change: delete a patient, a study, a series or an instance;
+    relabel a patient, a study or a series; replace an archived instance with
     the corrected file that was quarantined as a different file under its
     UID. It also lists what a scrub found (ListScrubFindings), the other way
     archived data comes to differ from what was archived.
 
     Every correction has a reason a person gives, 1 to 1024 bytes of UTF-8
     with no control characters, in their own words, such as "consent
-    withdrawn" or "wrong subject id at the scanner". The reason is kept on
+    withdrawn" or "wrong patient id at the scanner". The reason is kept on
     the correction, in its audit entry and in its correction record on the
     storage (which holds patient data already), and is shown to whoever
     reads the correction; it must never hold a value read from a file (a
@@ -51,7 +51,7 @@ class CorrectionServiceStub:
     "meta/.corrections/<operation id>.json", is put on each storage the
     target touches, naming the operation, its kind and state, its reason,
     the key that made it, the senders its data was sent to, and the target's
-    scans (labels never start with a dot, so this is never a subject's
+    series (labels never start with a dot, so this is never a patient's
     tree). Then one publishing transaction makes the change visible, the row
     committed, with an EVENT_TYPE_CATALOG_CHANGED event; then each record is
     rewritten with the new state, as at every later step. The database is
@@ -83,7 +83,7 @@ class CorrectionServiceStub:
     the senders it was sent to and the jobs that would meet it, and a
     confirm token: a digest of the target, the counts and bytes, the
     storages, the senders, the jobs, the purge expectations, the holds and
-    what retention keeps (holds, sessions_under_minimum, keep_until) and the
+    what retention keeps (holds, studies_under_minimum, keep_until) and the
     time it was issued (not purge_time, which moves with the clock). (2) Act: a
     Delete with the same target and that token, within an hour of its issue.
     When the answer would differ (data archived under the target since the
@@ -100,10 +100,10 @@ class CorrectionServiceStub:
     catalog, DICOMweb, reads and downloads answer as if they did not exist)
     and moves the totals. Queued and running jobs that target the data meet
     it as deleted (JOB_FAILURE_CODE_DELETED_IN_ARCHIVE) and go on. An
-    instance delete hides that instance alone; the scan and its other
+    instance delete hides that instance alone; the series and its other
     instances stay as they are, and at purge a new manifest without it is
     published in one transaction, so the others never leave the catalog. A
-    scan whose last instance is deleted is deleted as a scan.
+    series whose last instance is deleted is deleted as a series.
 
     The grace period and the purge. The bytes stay on the storage, unserved,
     for the tenant's setting delete.grace (a period such as "7d", from "0d"
@@ -131,12 +131,12 @@ class CorrectionServiceStub:
     hour, and pauses as the daily pass does when the clock has jumped.
 
     Arriving again. What names the deleted data is kept after the purge: a
-    subject's label, a session's Study Instance UID, a scan's Series
+    patient's label, a study's Study Instance UID, a series' Series
     Instance UID, an instance's SOP Instance UID. A file that matches one
     later is quarantined as QUARANTINE_REASON_WAS_DELETED rather than
     archived, until an admin allows that target to arrive again
     (AllowArrivals), one value at a time, once the delete is purged. The
-    preview says which subject labels stay held (held_after_purge); the
+    preview says which patient labels stay held (held_after_purge); the
     correction lists every value it holds (Correction.holds). Undone and
     abandoned deletes keep nothing.
 
@@ -163,7 +163,7 @@ class CorrectionServiceStub:
     metadata; this is the long part, and it runs in the background and goes
     on after a restart, readers seeing only the old labels throughout. Then
     one publishing transaction switches the whole target: no reader ever
-    sees part of a subject under one label and part under the other. The
+    sees part of a patient under one label and part under the other. The
     old tree is purged after the grace period. A lookup by an old label
     answers not found; to a caller with operator or more on the tenant, with
     the reason RELABELED, naming the new label (a reader is answered as for a
@@ -196,7 +196,7 @@ class CorrectionServiceStub:
     the record (ReplicaService), written in the publishing transaction, and
     gets it as soon as it answers, so a replica down never stops a
     correction. A delete's publish also drops what the copy still owes the
-    replicas of its target's scans. Its purge takes the set of copies when
+    replicas of its target's series. Its purge takes the set of copies when
     it starts: the primary and each replica attached then, so a replica
     attached after the commit, which holds the record and was never sent
     the hidden data, is checked too; a replica attached while the purge
@@ -209,14 +209,14 @@ class CorrectionServiceStub:
     owed the record, keeps the correction purging, with the state reason
     "storage does not answer", never skipped; only DetachReplica with
     abandon_purges ends that wait, and the replica is then named in
-    copies_abandoned. A replace's publish queues the scan for each replica,
+    copies_abandoned. A replace's publish queues the series for each replica,
     and its old revision is purged from every copy after the grace period.
     A relabel copies to the new keys on the primary and on each replica in
     step for the target that answers, and rewrites the hold records of what
     it moves (RetentionService), before its publishing transaction, so a
     read can turn to a replica the moment the labels switch; a replica not
     in step or not answering is not waited for: it is copied afterwards,
-    under the new labels, as any pending scan. The preview lists every copy
+    under the new labels, as any pending series. The preview lists every copy
     (storage_purges). A withdrawal is not true while any copy the server
     wrote still holds the bytes.
 
@@ -232,7 +232,7 @@ class CorrectionServiceStub:
     Retention and holds. A delete may come from a person (origin person) or
     from a retention rule (origin retention, RetentionService): the latter
     is made by a dispose job (DisposeJob), which the server's daily pass or
-    an admin's Dispose queues from a rule's due sessions, and is then an
+    an admin's Dispose queues from a rule's due studies, and is then an
     ordinary delete in every way above
     (records, publish, grace, undo, purge on every copy, dispositions,
     arriving again). A hold (RetentionService) on what a delete would cover
@@ -342,15 +342,15 @@ class CorrectionServiceStub:
 
 class CorrectionServiceServicer:
     """CorrectionService changes archived data on purpose, and keeps the record
-    of each change: delete a subject, a session, a scan or an instance;
-    relabel a subject, a session or a scan; replace an archived instance with
+    of each change: delete a patient, a study, a series or an instance;
+    relabel a patient, a study or a series; replace an archived instance with
     the corrected file that was quarantined as a different file under its
     UID. It also lists what a scrub found (ListScrubFindings), the other way
     archived data comes to differ from what was archived.
 
     Every correction has a reason a person gives, 1 to 1024 bytes of UTF-8
     with no control characters, in their own words, such as "consent
-    withdrawn" or "wrong subject id at the scanner". The reason is kept on
+    withdrawn" or "wrong patient id at the scanner". The reason is kept on
     the correction, in its audit entry and in its correction record on the
     storage (which holds patient data already), and is shown to whoever
     reads the correction; it must never hold a value read from a file (a
@@ -366,7 +366,7 @@ class CorrectionServiceServicer:
     "meta/.corrections/<operation id>.json", is put on each storage the
     target touches, naming the operation, its kind and state, its reason,
     the key that made it, the senders its data was sent to, and the target's
-    scans (labels never start with a dot, so this is never a subject's
+    series (labels never start with a dot, so this is never a patient's
     tree). Then one publishing transaction makes the change visible, the row
     committed, with an EVENT_TYPE_CATALOG_CHANGED event; then each record is
     rewritten with the new state, as at every later step. The database is
@@ -398,7 +398,7 @@ class CorrectionServiceServicer:
     the senders it was sent to and the jobs that would meet it, and a
     confirm token: a digest of the target, the counts and bytes, the
     storages, the senders, the jobs, the purge expectations, the holds and
-    what retention keeps (holds, sessions_under_minimum, keep_until) and the
+    what retention keeps (holds, studies_under_minimum, keep_until) and the
     time it was issued (not purge_time, which moves with the clock). (2) Act: a
     Delete with the same target and that token, within an hour of its issue.
     When the answer would differ (data archived under the target since the
@@ -415,10 +415,10 @@ class CorrectionServiceServicer:
     catalog, DICOMweb, reads and downloads answer as if they did not exist)
     and moves the totals. Queued and running jobs that target the data meet
     it as deleted (JOB_FAILURE_CODE_DELETED_IN_ARCHIVE) and go on. An
-    instance delete hides that instance alone; the scan and its other
+    instance delete hides that instance alone; the series and its other
     instances stay as they are, and at purge a new manifest without it is
     published in one transaction, so the others never leave the catalog. A
-    scan whose last instance is deleted is deleted as a scan.
+    series whose last instance is deleted is deleted as a series.
 
     The grace period and the purge. The bytes stay on the storage, unserved,
     for the tenant's setting delete.grace (a period such as "7d", from "0d"
@@ -446,12 +446,12 @@ class CorrectionServiceServicer:
     hour, and pauses as the daily pass does when the clock has jumped.
 
     Arriving again. What names the deleted data is kept after the purge: a
-    subject's label, a session's Study Instance UID, a scan's Series
+    patient's label, a study's Study Instance UID, a series' Series
     Instance UID, an instance's SOP Instance UID. A file that matches one
     later is quarantined as QUARANTINE_REASON_WAS_DELETED rather than
     archived, until an admin allows that target to arrive again
     (AllowArrivals), one value at a time, once the delete is purged. The
-    preview says which subject labels stay held (held_after_purge); the
+    preview says which patient labels stay held (held_after_purge); the
     correction lists every value it holds (Correction.holds). Undone and
     abandoned deletes keep nothing.
 
@@ -478,7 +478,7 @@ class CorrectionServiceServicer:
     metadata; this is the long part, and it runs in the background and goes
     on after a restart, readers seeing only the old labels throughout. Then
     one publishing transaction switches the whole target: no reader ever
-    sees part of a subject under one label and part under the other. The
+    sees part of a patient under one label and part under the other. The
     old tree is purged after the grace period. A lookup by an old label
     answers not found; to a caller with operator or more on the tenant, with
     the reason RELABELED, naming the new label (a reader is answered as for a
@@ -511,7 +511,7 @@ class CorrectionServiceServicer:
     the record (ReplicaService), written in the publishing transaction, and
     gets it as soon as it answers, so a replica down never stops a
     correction. A delete's publish also drops what the copy still owes the
-    replicas of its target's scans. Its purge takes the set of copies when
+    replicas of its target's series. Its purge takes the set of copies when
     it starts: the primary and each replica attached then, so a replica
     attached after the commit, which holds the record and was never sent
     the hidden data, is checked too; a replica attached while the purge
@@ -524,14 +524,14 @@ class CorrectionServiceServicer:
     owed the record, keeps the correction purging, with the state reason
     "storage does not answer", never skipped; only DetachReplica with
     abandon_purges ends that wait, and the replica is then named in
-    copies_abandoned. A replace's publish queues the scan for each replica,
+    copies_abandoned. A replace's publish queues the series for each replica,
     and its old revision is purged from every copy after the grace period.
     A relabel copies to the new keys on the primary and on each replica in
     step for the target that answers, and rewrites the hold records of what
     it moves (RetentionService), before its publishing transaction, so a
     read can turn to a replica the moment the labels switch; a replica not
     in step or not answering is not waited for: it is copied afterwards,
-    under the new labels, as any pending scan. The preview lists every copy
+    under the new labels, as any pending series. The preview lists every copy
     (storage_purges). A withdrawal is not true while any copy the server
     wrote still holds the bytes.
 
@@ -547,7 +547,7 @@ class CorrectionServiceServicer:
     Retention and holds. A delete may come from a person (origin person) or
     from a retention rule (origin retention, RetentionService): the latter
     is made by a dispose job (DisposeJob), which the server's daily pass or
-    an admin's Dispose queues from a rule's due sessions, and is then an
+    an admin's Dispose queues from a rule's due studies, and is then an
     ordinary delete in every way above
     (records, publish, grace, undo, purge on every copy, dispositions,
     arriving again). A hold (RetentionService) on what a delete would cover
@@ -573,7 +573,7 @@ class CorrectionServiceServicer:
     """
 
     def Delete(self, request, context):
-        """Delete hides a subject, a session, a scan or one instance from every
+        """Delete hides a patient, a study, a series or one instance from every
         read, and removes its bytes after the grace period; or, with
         validate_only, answers what it would delete and the confirm token a
         delete must carry.
@@ -586,7 +586,7 @@ class CorrectionServiceServicer:
         Role: admin on the tenant.
         Audit: one entry in the tenant's log, with the new correction's id as
         its object (none for validate_only), and the target's path of labels
-        (an instance as its scan's path, never its id, which holds a UID as
+        (an instance as its series' path, never its id, which holds a UID as
         received), validate_only, the counts and the reason in details; with
         override_retention, that and its reason too.
         Errors: unauthenticated, permission denied (no grant; also a tenant that
@@ -599,7 +599,7 @@ class CorrectionServiceServicer:
         label rule; a level named without the one above it; a confirm token
         with validate_only, or none without it; override_retention without an
         override_reason, or an override_reason without it), not found (the tenant holds no
-        such subject, session, scan or instance; a tenant that does not exist,
+        such patient, study, series or instance; a tenant that does not exist,
         for a caller who may list every tenant), precondition (the confirm
         token does not match what the delete would now remove, or is more than
         an hour old; a hold covers any of the target, with the reason HELD and
@@ -620,7 +620,7 @@ class CorrectionServiceServicer:
         raise NotImplementedError('Method not implemented!')
 
     def DeleteBatch(self, request, context):
-        """DeleteBatch deletes many subjects, sessions or scans with one reason:
+        """DeleteBatch deletes many patients, studies or series with one reason:
         with validate_only it answers each target's preview (its counts, the
         storages and replicas that hold it, the holds that cover it and what
         retention keeps) and one confirm token; with that token it makes a job
@@ -685,7 +685,7 @@ class CorrectionServiceServicer:
         raise NotImplementedError('Method not implemented!')
 
     def Relabel(self, request, context):
-        """Relabel gives a subject, a session or a scan a new label, moving its
+        """Relabel gives a patient, a study or a series a new label, moving its
         stored objects to keys under that label. A Relabel with the same
         target and new label as a correction not abandoned answers that
         correction, so a lost answer is safe to ask again.
@@ -698,7 +698,7 @@ class CorrectionServiceServicer:
         does not exist, for a caller who may not list every tenant), invalid
         (also a missing or too long reason; a label or a new label that does
         not pass the label rule; an instance named), not found (the tenant
-        holds no such subject, session or scan; a tenant that does not exist,
+        holds no such patient, study or series; a tenant that does not exist,
         for a caller who may list every tenant), conflict (the new label is
         held at that level, or differs from one held there only in the case of
         its letters), precondition (the target is deleted, or a correction on
@@ -727,7 +727,7 @@ class CorrectionServiceServicer:
 
         Role: admin on the tenant.
         Audit: one entry in the tenant's log, with the new correction's id as
-        its object, and the quarantined file's id, the scan's path of labels,
+        its object, and the quarantined file's id, the series' path of labels,
         the old and new SHA-256 and the reason in details.
         Errors: unauthenticated, permission denied (no grant; also a tenant that
         does not exist, for a caller who may not list every tenant), invalid
@@ -751,7 +751,7 @@ class CorrectionServiceServicer:
 
     def Edit(self, request, context):
         """Edit sets, changes or removes named attributes of every instance of a
-        subject, session, scan or instance, each instance given a later
+        patient, study, series or instance, each instance given a later
         revision through the path a replace takes; the revisions it supersedes
         are kept until its purge, and UndoCorrection takes it back until then.
         Each new revision is judged by the tenant's profile and its check after
@@ -780,11 +780,11 @@ class CorrectionServiceServicer:
         Patient Identity Removed, De-identification Method or Longitudinal
         Temporal Information Modified; in an edit of one instance, Series
         Description, Modality or Series Number, which the catalog keeps for the
-        whole scan;
+        whole series;
         an attribute of a binary VR; a value that does not fit its VR or is not
         printable ASCII; a removal with a value; a confirm token with
         validate_only, or none without it; show_values without validate_only),
-        not found (the tenant holds no such subject, session, scan or instance;
+        not found (the tenant holds no such patient, study, series or instance;
         a tenant that does not exist, for a caller who may list every tenant),
         precondition (the confirm token is not this server's preview of the
         same edit, the target changed since, or it is more than an hour old;
@@ -801,21 +801,21 @@ class CorrectionServiceServicer:
         raise NotImplementedError('Method not implemented!')
 
     def Move(self, request, context):
-        """Move files a session, with its scans, under another subject the tenant
+        """Move files a study, with its series, under another patient the tenant
         holds: the study filed under the wrong patient. With validate_only it
         answers the preview (what moves, the storages and replicas it reaches,
-        the holds and the session labels that refuse it) and the token to
+        the holds and the study labels that refuse it) and the token to
         confirm it; with that token it records the move and answers it
         prepared, then copies every object to its key under the destination
         in the background, each read back and compared by SHA-256, and
         publishes it at once (CORRECTION_STATE_COMMITTED, with
-        EVENT_TYPE_CATALOG_CHANGED and EVENT_TYPE_SESSION_MOVED). The old
+        EVENT_TYPE_CATALOG_CHANGED and EVENT_TYPE_STUDY_MOVED). The old
         objects are kept until its purge after the grace period, and
-        UndoCorrection files the session back until then. A lookup by the
-        session's old labels answers not found with the reason RELABELED,
+        UndoCorrection files the study back until then. A lookup by the
+        study's old labels answers not found with the reason RELABELED,
         naming the new ones. With rewrite_identity, once published, every moved
         instance is given the destination's archived Patient ID and Issuer of
-        Patient ID by an edit of the session (CORRECTION_KIND_EDIT, its own
+        Patient ID by an edit of the study (CORRECTION_KIND_EDIT, its own
         correction), each new revision judged by the profile and its check
         after; an edit refused is abandoned with its reason and the move
         stands. A token used once answers the move it made.
@@ -823,22 +823,22 @@ class CorrectionServiceServicer:
         Role: admin on the tenant, never a masked key: where archived data is
         filed is a person's choice.
         Audit: one entry in the tenant's log, with the move's id as its object
-        (none for validate_only), and the session's path of labels, the
+        (none for validate_only), and the study's path of labels, the
         destination, validate_only, rewrite_identity and the reason in details.
         Errors: unauthenticated, permission denied (no grant; also a tenant
         that does not exist, for a caller who may not list every tenant; a
         masked key), invalid (also a missing or too long reason; a label that
-        does not pass the label rule; a destination that is the session's own
-        subject; a confirm token with validate_only, or none without it), not
-        found (the tenant holds no such subject, session or destination; a
+        does not pass the label rule; a destination that is the study's own
+        patient; a confirm token with validate_only, or none without it), not
+        found (the tenant holds no such patient, study or destination; a
         tenant that does not exist, for a caller who may list every tenant),
-        conflict (the destination holds a session of the same label, compared
+        conflict (the destination holds a study of the same label, compared
         case folded: relabel one first), precondition (the confirm token is
         not this server's preview of the same move, what it moves changed
-        since, or it is more than an hour old; the session is its subject's
-        last, which is a merge; a hold covers the session or the destination,
+        since, or it is more than an hour old; the study is its patient's
+        last, which is a merge; a hold covers the study or the destination,
         with the reason HELD; a correction on either is prepared or not yet
-        purged; a reception of the session is in progress; a rebuild of the
+        purged; a reception of the study is in progress; a rebuild of the
         tenant is running; the tenant is moved or fenced, with the reason
         TENANT_MOVED or TENANT_FENCED), unavailable (the tenant's database or
         a storage does not answer before anything is written; the server runs
@@ -849,24 +849,24 @@ class CorrectionServiceServicer:
         raise NotImplementedError('Method not implemented!')
 
     def Merge(self, request, context):
-        """Merge merges a whole subject into another the tenant holds: every
-        session moves as Move moves one, in one correction published at once
-        (with EVENT_TYPE_SUBJECT_MERGED), and the emptied subject is hidden;
+        """Merge merges a whole patient into another the tenant holds: every
+        study moves as Move moves one, in one correction published at once
+        (with EVENT_TYPE_PATIENT_MERGED), and the emptied patient is hidden;
         its label is held for arrivals until the merge ends, and a lookup by
         it answers not found with the reason RELABELED, naming the
-        destination. UndoCorrection makes the subject again with every
-        session until the purge. validate_only, the token and rewrite_identity
+        destination. UndoCorrection makes the patient again with every
+        study until the purge. validate_only, the token and rewrite_identity
         are Move's.
 
         Role: admin on the tenant, never a masked key: where archived data is
         filed is a person's choice.
-        Audit: one entry in the tenant's log, as Move's, with the subject's
+        Audit: one entry in the tenant's log, as Move's, with the patient's
         label and the destination in details.
-        Errors: those of Move, but for a session: invalid (also a destination
-        that is the subject itself), conflict (the destination holds a session
-        of the label of one of the subject's), precondition (a hold covers the
-        subject or the destination; a correction on either is prepared or not
-        yet purged; a reception of the subject is in progress).
+        Errors: those of Move, but for a study: invalid (also a destination
+        that is the patient itself), conflict (the destination holds a study
+        of the label of one of the patient's), precondition (a hold covers the
+        patient or the destination; a correction on either is prepared or not
+        yet purged; a reception of the patient is in progress).
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -912,13 +912,13 @@ class CorrectionServiceServicer:
         applied fail-closed, and how a prepared relabel is stopped: it is
         abandoned and its copies removed, nothing having changed for any
         reader. A committed edit is undone the same way before its purge: each
-        instance back at the revision it superseded, the scans' values as they
+        instance back at the revision it superseded, the series' values as they
         were, its new revisions removed from every copy; while it is being
         undone it is never purged, and an undo that may no longer be published
         (a hold placed over it meanwhile) is taken back, the edit committed as
         it was, to be asked for again. A committed move or merge is undone
-        before its purge too: its sessions filed back under their subject (a
-        merged subject made again), the old manifests named again, its copies
+        before its purge too: its studies filed back under their patient (a
+        merged patient made again), the old manifests named again, its copies
         under the destination removed from every copy; a prepared one is
         stopped as a relabel is. A correction already
         undone, or a relabel already abandoned, is answered as it stands, so a
@@ -975,7 +975,7 @@ class CorrectionServiceServicer:
 
     def AllowArrivals(self, request, context):
         """AllowArrivals lets data a delete named arrive again, one held value at
-        a time (Correction.holds): a file whose subject label or Study, Series
+        a time (Correction.holds): a file whose patient label or Study, Series
         or SOP Instance UID is that value is archived from then on instead of
         quarantined as was deleted, as when a consent withdrawn is given
         again, unless another value a delete holds still matches it. A file
@@ -1009,7 +1009,7 @@ class CorrectionServiceServicer:
 
     def ListScrubFindings(self, request, context):
         """ListScrubFindings answers what scrubs found in a tenant (ScrubJob):
-        the stored objects that are missing, damaged, not named by any scan,
+        the stored objects that are missing, damaged, not named by any series,
         or that disagree with the catalog, ordered by storage, then key, each
         compared byte by byte.
 
@@ -1140,15 +1140,15 @@ def add_CorrectionServiceServicer_to_server(servicer, server):
  # This class is part of an EXPERIMENTAL API.
 class CorrectionService:
     """CorrectionService changes archived data on purpose, and keeps the record
-    of each change: delete a subject, a session, a scan or an instance;
-    relabel a subject, a session or a scan; replace an archived instance with
+    of each change: delete a patient, a study, a series or an instance;
+    relabel a patient, a study or a series; replace an archived instance with
     the corrected file that was quarantined as a different file under its
     UID. It also lists what a scrub found (ListScrubFindings), the other way
     archived data comes to differ from what was archived.
 
     Every correction has a reason a person gives, 1 to 1024 bytes of UTF-8
     with no control characters, in their own words, such as "consent
-    withdrawn" or "wrong subject id at the scanner". The reason is kept on
+    withdrawn" or "wrong patient id at the scanner". The reason is kept on
     the correction, in its audit entry and in its correction record on the
     storage (which holds patient data already), and is shown to whoever
     reads the correction; it must never hold a value read from a file (a
@@ -1164,7 +1164,7 @@ class CorrectionService:
     "meta/.corrections/<operation id>.json", is put on each storage the
     target touches, naming the operation, its kind and state, its reason,
     the key that made it, the senders its data was sent to, and the target's
-    scans (labels never start with a dot, so this is never a subject's
+    series (labels never start with a dot, so this is never a patient's
     tree). Then one publishing transaction makes the change visible, the row
     committed, with an EVENT_TYPE_CATALOG_CHANGED event; then each record is
     rewritten with the new state, as at every later step. The database is
@@ -1196,7 +1196,7 @@ class CorrectionService:
     the senders it was sent to and the jobs that would meet it, and a
     confirm token: a digest of the target, the counts and bytes, the
     storages, the senders, the jobs, the purge expectations, the holds and
-    what retention keeps (holds, sessions_under_minimum, keep_until) and the
+    what retention keeps (holds, studies_under_minimum, keep_until) and the
     time it was issued (not purge_time, which moves with the clock). (2) Act: a
     Delete with the same target and that token, within an hour of its issue.
     When the answer would differ (data archived under the target since the
@@ -1213,10 +1213,10 @@ class CorrectionService:
     catalog, DICOMweb, reads and downloads answer as if they did not exist)
     and moves the totals. Queued and running jobs that target the data meet
     it as deleted (JOB_FAILURE_CODE_DELETED_IN_ARCHIVE) and go on. An
-    instance delete hides that instance alone; the scan and its other
+    instance delete hides that instance alone; the series and its other
     instances stay as they are, and at purge a new manifest without it is
     published in one transaction, so the others never leave the catalog. A
-    scan whose last instance is deleted is deleted as a scan.
+    series whose last instance is deleted is deleted as a series.
 
     The grace period and the purge. The bytes stay on the storage, unserved,
     for the tenant's setting delete.grace (a period such as "7d", from "0d"
@@ -1244,12 +1244,12 @@ class CorrectionService:
     hour, and pauses as the daily pass does when the clock has jumped.
 
     Arriving again. What names the deleted data is kept after the purge: a
-    subject's label, a session's Study Instance UID, a scan's Series
+    patient's label, a study's Study Instance UID, a series' Series
     Instance UID, an instance's SOP Instance UID. A file that matches one
     later is quarantined as QUARANTINE_REASON_WAS_DELETED rather than
     archived, until an admin allows that target to arrive again
     (AllowArrivals), one value at a time, once the delete is purged. The
-    preview says which subject labels stay held (held_after_purge); the
+    preview says which patient labels stay held (held_after_purge); the
     correction lists every value it holds (Correction.holds). Undone and
     abandoned deletes keep nothing.
 
@@ -1276,7 +1276,7 @@ class CorrectionService:
     metadata; this is the long part, and it runs in the background and goes
     on after a restart, readers seeing only the old labels throughout. Then
     one publishing transaction switches the whole target: no reader ever
-    sees part of a subject under one label and part under the other. The
+    sees part of a patient under one label and part under the other. The
     old tree is purged after the grace period. A lookup by an old label
     answers not found; to a caller with operator or more on the tenant, with
     the reason RELABELED, naming the new label (a reader is answered as for a
@@ -1309,7 +1309,7 @@ class CorrectionService:
     the record (ReplicaService), written in the publishing transaction, and
     gets it as soon as it answers, so a replica down never stops a
     correction. A delete's publish also drops what the copy still owes the
-    replicas of its target's scans. Its purge takes the set of copies when
+    replicas of its target's series. Its purge takes the set of copies when
     it starts: the primary and each replica attached then, so a replica
     attached after the commit, which holds the record and was never sent
     the hidden data, is checked too; a replica attached while the purge
@@ -1322,14 +1322,14 @@ class CorrectionService:
     owed the record, keeps the correction purging, with the state reason
     "storage does not answer", never skipped; only DetachReplica with
     abandon_purges ends that wait, and the replica is then named in
-    copies_abandoned. A replace's publish queues the scan for each replica,
+    copies_abandoned. A replace's publish queues the series for each replica,
     and its old revision is purged from every copy after the grace period.
     A relabel copies to the new keys on the primary and on each replica in
     step for the target that answers, and rewrites the hold records of what
     it moves (RetentionService), before its publishing transaction, so a
     read can turn to a replica the moment the labels switch; a replica not
     in step or not answering is not waited for: it is copied afterwards,
-    under the new labels, as any pending scan. The preview lists every copy
+    under the new labels, as any pending series. The preview lists every copy
     (storage_purges). A withdrawal is not true while any copy the server
     wrote still holds the bytes.
 
@@ -1345,7 +1345,7 @@ class CorrectionService:
     Retention and holds. A delete may come from a person (origin person) or
     from a retention rule (origin retention, RetentionService): the latter
     is made by a dispose job (DisposeJob), which the server's daily pass or
-    an admin's Dispose queues from a rule's due sessions, and is then an
+    an admin's Dispose queues from a rule's due studies, and is then an
     ordinary delete in every way above
     (records, publish, grace, undo, purge on every copy, dispositions,
     arriving again). A hold (RetentionService) on what a delete would cover

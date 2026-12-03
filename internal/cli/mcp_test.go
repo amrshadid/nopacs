@@ -131,18 +131,18 @@ func maskedRig(t *testing.T) *rig {
 	r.fake.SetCallerMasked(true)
 	r.fake.AddTenant(&v1.Tenant{Name: "lab1", DatabaseType: v1.DatabaseType_DATABASE_TYPE_SQLITE, State: v1.TenantState_TENANT_STATE_READY})
 	r.fake.AddGrant("k00000000001", &v1.Scope{Kind: &v1.Scope_Tenant{Tenant: "lab1"}}, v1.Role_ROLE_READER)
-	r.fake.AddSubject("lab1", &v1.Subject{Label: "sub-01", SessionCount: 1})
-	r.fake.AddSession("lab1", &v1.Session{SubjectLabel: "sub-01", Label: "ses-01", StudyDate: "20240131", ScanCount: 1})
-	r.fake.AddScan("lab1", &v1.Scan{SubjectLabel: "sub-01", SessionLabel: "ses-01", Label: "3", Modality: "MR", SeriesDescription: "t1 mprage", InstanceCount: 1},
+	r.fake.AddPatient("lab1", &v1.Patient{Label: "pat-01", StudyCount: 1})
+	r.fake.AddStudy("lab1", &v1.Study{PatientLabel: "pat-01", Label: "stu-01", StudyDate: "20240131", SeriesCount: 1})
+	r.fake.AddSeries("lab1", &v1.Series{PatientLabel: "pat-01", StudyLabel: "stu-01", Label: "3", Modality: "MR", SeriesDescription: "t1 mprage", InstanceCount: 1},
 		&fakeserver.Instance{ID: "i1", JSON: `{"00080060":{"vr":"CS","Value":["MR"]},"0008103E":{"vr":"LO","Value":["t1 mprage"]},"00180050":{"vr":"DS","Value":[1]}}`})
-	r.fake.SetSearchRows(nil, nil, []*v1.Scan{{SubjectLabel: "sub-01", SessionLabel: "ses-01", Label: "3", Modality: "MR"}})
+	r.fake.SetSearchRows(nil, nil, []*v1.Series{{PatientLabel: "pat-01", StudyLabel: "stu-01", Label: "3", Modality: "MR"}})
 	r.fake.SetSearchCount(1, false)
 	r.fake.SetSearchAttributes(&v1.SearchAttribute{Field: "Modality", Ready: true, Kind: "code", Example: "MR"})
 	r.fake.ExportHandler = func(w http.ResponseWriter, req *http.Request) {
 		// As the server does: at most limit rows, and "more" when rows
 		// were left.
 		w.Header().Set("Trailer", "Nopacs-Rows, Nopacs-Complete, Nopacs-More")
-		rows := []string{`{"subject":"sub-01","session":"ses-01","scan":"3","Modality":"MR"}`, `{"subject":"sub-01","session":"ses-01","scan":"4","Modality":"MR"}`}
+		rows := []string{`{"patient":"pat-01","study":"stu-01","series":"3","Modality":"MR"}`, `{"patient":"pat-01","study":"stu-01","series":"4","Modality":"MR"}`}
 		n, more := len(rows), false
 		if l, err := strconv.Atoi(req.URL.Query().Get("limit")); err == nil && l < n {
 			n, more = l, true
@@ -160,11 +160,11 @@ func maskedRig(t *testing.T) *rig {
 		w.Header().Set("Nopacs-More", strconv.FormatBool(more))
 	}
 	r.fake.AddJob("lab1", &v1.Job{Id: "retrieve_1", Kind: &v1.Job_Retrieve{Retrieve: &v1.RetrieveJob{}}, State: v1.JobState_JOB_STATE_DONE, Counts: &v1.JobCounts{}})
-	var studies []*v1.RetrieveStudyReport
+	var studyUIDs []*v1.RetrieveStudyReport
 	for i := range 4000 {
-		studies = append(studies, &v1.RetrieveStudyReport{Unit: int32(i), ArchivedStudyInstanceUid: "2.25." + strings.Repeat("7", 60)})
+		studyUIDs = append(studyUIDs, &v1.RetrieveStudyReport{Unit: int32(i), ArchivedStudyInstanceUid: "2.25." + strings.Repeat("7", 60)})
 	}
-	r.fake.SetRetrieveReport("lab1", "retrieve_1", &v1.RetrieveReport{Studies: studies})
+	r.fake.SetRetrieveReport("lab1", "retrieve_1", &v1.RetrieveReport{Studies: studyUIDs})
 	return r
 }
 
@@ -201,12 +201,12 @@ func TestMCPSession(t *testing.T) {
 	}
 	checks := []struct{ tool, args, want string }{
 		{"list_tenants", `{}`, `"name":"lab1"`},
-		{"list_subjects", `{"tenant":"lab1"}`, `"label":"sub-01"`},
-		{"list_sessions", `{"tenant":"lab1","subject":"sub-01"}`, `"studyDate":"20240131"`},
-		{"list_scans", `{"tenant":"lab1","subject":"sub-01","session":"ses-01"}`, `"seriesDescription":"t1 mprage"`},
+		{"list_patients", `{"tenant":"lab1"}`, `"label":"pat-01"`},
+		{"list_studies", `{"tenant":"lab1","patient":"pat-01"}`, `"studyDate":"20240131"`},
+		{"list_series", `{"tenant":"lab1","patient":"pat-01","study":"stu-01"}`, `"seriesDescription":"t1 mprage"`},
 		{"search", `{"tenant":"lab1","condition":"Modality == \"MR\"","count":true}`, `"totalCount":1`},
 		{"search_attributes", `{"tenant":"lab1"}`, `"field":"Modality"`},
-		{"scan_metadata", `{"tenant":"lab1","subject":"sub-01","session":"ses-01","scan":"3","attributes":["SeriesDescription","(0018,0050)"]}`, `"0008103E"`},
+		{"series_metadata", `{"tenant":"lab1","patient":"pat-01","study":"stu-01","series":"3","attributes":["SeriesDescription","(0018,0050)"]}`, `"0008103E"`},
 		{"export_search", `{"tenant":"lab1","limit":1}`, `"more":true`},
 		{"export_search", `{"tenant":"lab1"}`, `"more":false`},
 		{"agent_guide", `{}`, "nopacs agent guide"},
@@ -219,22 +219,22 @@ func TestMCPSession(t *testing.T) {
 			t.Errorf("%s %s: error %v, answer %s; want %s", c.tool, c.args, isErr, text, c.want)
 		}
 	}
-	if text, _ := m.tool("scan_metadata", `{"tenant":"lab1","subject":"sub-01","session":"ses-01","scan":"3","attributes":["SeriesDescription"]}`); strings.Contains(text, "00080060") || strings.Contains(text, "dicomJson") {
-		t.Errorf("scan_metadata kept an attribute not asked, or the raw text: %s", text)
+	if text, _ := m.tool("series_metadata", `{"tenant":"lab1","patient":"pat-01","study":"stu-01","series":"3","attributes":["SeriesDescription"]}`); strings.Contains(text, "00080060") || strings.Contains(text, "dicomJson") {
+		t.Errorf("series_metadata kept an attribute not asked, or the raw text: %s", text)
 	}
-	if text, _ := m.tool("export_search", `{"tenant":"lab1","limit":1}`); strings.Contains(text, `"scan":"4"`) {
+	if text, _ := m.tool("export_search", `{"tenant":"lab1","limit":1}`); strings.Contains(text, `"series":"4"`) {
 		t.Errorf("export_search answered past its limit: %s", text)
 	}
 	if reqs := r.fake.SearchRequests(); len(reqs) == 0 || reqs[0].GetQuery() != `Modality == "MR"` || !reqs[0].GetCount() {
 		t.Errorf("the search request: %v", reqs)
 	}
-	if text, isErr := m.tool("list_subjects", `{"tenant":"nope"}`); !isErr || !strings.HasPrefix(text, "NOT_FOUND: list subjects: ") || !strings.Contains(text, "request id") {
+	if text, isErr := m.tool("list_patients", `{"tenant":"nope"}`); !isErr || !strings.HasPrefix(text, "NOT_FOUND: list patients: ") || !strings.Contains(text, "request id") {
 		t.Errorf("a refusal: error %v, %q", isErr, text)
 	}
-	if text, isErr := m.tool("list_scans", `{"tenant":"lab1","session":"ses-01"}`); !isErr || !strings.HasPrefix(text, "INVALID_ARGUMENT: ") {
-		t.Errorf("a session without its subject: error %v, %q", isErr, text)
+	if text, isErr := m.tool("list_series", `{"tenant":"lab1","study":"stu-01"}`); !isErr || !strings.HasPrefix(text, "INVALID_ARGUMENT: ") {
+		t.Errorf("a study without its patient: error %v, %q", isErr, text)
 	}
-	if text, isErr := m.tool("scan_metadata", `{"tenant":"lab1","subject":"../x","session":"s","scan":"3"}`); !isErr || !strings.Contains(text, "not a label") {
+	if text, isErr := m.tool("series_metadata", `{"tenant":"lab1","patient":"../x","study":"s","series":"3"}`); !isErr || !strings.Contains(text, "not a label") {
 		t.Errorf("a path as a label: error %v, %q", isErr, text)
 	}
 	res := m.request("resources/list", "")["resources"].([]any)
@@ -242,7 +242,7 @@ func TestMCPSession(t *testing.T) {
 		t.Errorf("resources: %v", res)
 	}
 	for uri, want := range map[string]string{
-		"nopacs://guide/conditions":               "has scan (",
+		"nopacs://guide/conditions":               "has series (",
 		"nopacs://guide/agent":                    "Exit codes",
 		"nopacs://tenants/lab1/search-attributes": `"field":"Modality"`,
 	} {
@@ -258,7 +258,7 @@ func TestMCPSession(t *testing.T) {
 	if !strings.Contains(logs, "serving with masked key k00000000001") || !strings.Contains(logs, "tools/call search: done") {
 		t.Errorf("stderr lacks the start or a request line:\n%s", logs)
 	}
-	for _, value := range []string{"mprage", "sub-01", "Modality =="} {
+	for _, value := range []string{"mprage", "pat-01", "Modality =="} {
 		if strings.Contains(logs, value) {
 			t.Errorf("stderr holds %q:\n%s", value, logs)
 		}

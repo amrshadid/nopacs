@@ -15,8 +15,8 @@ import (
 
 // mppsCreateDS returns an N-CREATE's attribute list of PS3.4 Table F.7.2-1
 // for a study and its SPS ID, IN PROGRESS, its patient values invented.
-func mppsCreateDS(study, sps, modality, status string) map[string]any {
-	item := map[string]any{"0020000D": v("UI", study), "00400009": v("SH", sps), "00080050": v("SH", ""), "00401001": v("SH", ""),
+func mppsCreateDS(studyUID, sps, modality, status string) map[string]any {
+	item := map[string]any{"0020000D": v("UI", studyUID), "00400009": v("SH", sps), "00080050": v("SH", ""), "00401001": v("SH", ""),
 		"00400007": v("LO", ""), "00081110": map[string]any{"vr": "SQ"}}
 	ds := map[string]any{
 		"00400270": map[string]any{"vr": "SQ", "Value": []map[string]any{item}},
@@ -35,10 +35,10 @@ func mppsCreateDS(study, sps, modality, status string) map[string]any {
 // instance, at status (none for an intermediate N-SET).
 func performedDS(u wlUIDs, status string) map[string]any {
 	ref := map[string]any{"00081150": v("UI", u.Class), "00081155": v("UI", u.SOP)}
-	series := map[string]any{"0020000E": v("UI", u.Series), "00181030": v("LO", "invented protocol"),
+	seriesUID := map[string]any{"0020000E": v("UI", u.Series), "00181030": v("LO", "invented protocol"),
 		"00081140": map[string]any{"vr": "SQ", "Value": []map[string]any{ref}}, "00400220": map[string]any{"vr": "SQ"},
 		"0008103E": v("LO", ""), "00081050": v("PN", ""), "00081070": v("PN", ""), "00080054": v("AE", "")}
-	ds := map[string]any{"00400340": map[string]any{"vr": "SQ", "Value": []map[string]any{series}}}
+	ds := map[string]any{"00400340": map[string]any{"vr": "SQ", "Value": []map[string]any{seriesUID}}}
 	if status != "" {
 		ds["00400252"] = v("CS", status)
 		ds["00400250"] = v("DA", "20261201")
@@ -48,7 +48,7 @@ func performedDS(u wlUIDs, status string) map[string]any {
 }
 
 // mppsFlows guards MPPS through pynetdicom, the steps following their
-// MPPS, and session_completed once the images named arrive after the final
+// MPPS, and study_completed once the images named arrive after the final
 // N-SET, at the receiver that archives as received and at the one that
 // de-identifies.
 func (w *worklistSite) mppsFlows(t *testing.T) {
@@ -148,21 +148,21 @@ func (w *worklistSite) mppsFlows(t *testing.T) {
 		t.Errorf("the steps by status after the MPPS: %v; want 2 completed and 1 discontinued", counts)
 	}
 
-	// The images come after the final N-SET; each completed MPPS's session
+	// The images come after the final N-SET; each completed MPPS's study
 	// is then complete.
 	storeSpec := w.writeSpec(t, "store-plain", w.plainPort, map[string]any{"files": []string{w.ct}})
 	w.runScript(t, nil, "store", storeSpec)
 	storeSpec = w.writeSpec(t, "store-deid", w.deidPort, map[string]any{"files": []string{w.mr}})
 	w.runScript(t, nil, "store", storeSpec)
 	waitArchived(t, w.hc, worklistTenant, 2, w.child)
-	events := watchAll(t, w.hc, `"sessionCompleted"`, 2)
+	events := watchAll(t, w.hc, `"studyCompleted"`, 2)
 	all := strings.Join(events, "\n")
-	if n := strings.Count(all, `"sessionCompleted"`); n != 2 {
-		t.Errorf("session_completed events: %d, want 2 (one per completed MPPS)", n)
+	if n := strings.Count(all, `"studyCompleted"`); n != 2 {
+		t.Errorf("study_completed events: %d, want 2 (one per completed MPPS)", n)
 	}
 	for _, e := range events {
-		if strings.Contains(e, `"sessionCompleted"`) && (!strings.Contains(e, `"expected":"1"`) || !strings.Contains(e, `"archived":"1"`)) {
-			t.Errorf("a session_completed event does not count the one instance named as archived: %s", e)
+		if strings.Contains(e, `"studyCompleted"`) && (!strings.Contains(e, `"expected":"1"`) || !strings.Contains(e, `"archived":"1"`)) {
+			t.Errorf("a study_completed event does not count the one instance named as archived: %s", e)
 		}
 		if strings.Contains(e, `"mppsDiscontinued"`) && !strings.Contains(e, `"incorrectWorklistEntry":true`) {
 			t.Errorf("the discontinued MPPS's event does not say the worklist entry was incorrect: %s", e)
@@ -173,7 +173,7 @@ func (w *worklistSite) mppsFlows(t *testing.T) {
 		t.Errorf("the feed lacks an MPPS or a step event")
 	}
 	if !strings.Contains(all, `"state":"MPPS_STATE_COMPLETED"`) {
-		t.Errorf("no session_settled event says its study's MPPS completed")
+		t.Errorf("no study_settled event says its study's MPPS completed")
 	}
 }
 

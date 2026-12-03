@@ -13,12 +13,12 @@ import (
 // (data.proto, DataService), as an http.ServeMux pattern. It is also what
 // the download's audit entry and log line name as the method: the route,
 // never the request's path, which holds an instance id.
-const DownloadPattern = "GET /tenants/{tenant}/instances/{subject}/{session}/{scan}/{instance}"
+const DownloadPattern = "GET /tenants/{tenant}/instances/{patient}/{study}/{series}/{instance}"
 
 // DownloadNeed is the requirement and the audit facts of a request to
 // DownloadPattern, read from the path values the server sets on r before
 // the check: "tenant" (empty when the path's name is not a valid tenant
-// name), "subject", "session", "scan" and "instance", each the path's
+// name), "patient", "study", "series" and "instance", each the path's
 // segment as sent, never decoded and not yet checked. It reads nothing
 // else of the request but whether it carries a Range header and whether
 // its query names a window.
@@ -33,9 +33,9 @@ func DownloadNeed(r *http.Request) (access.Requirement, access.Request) {
 	}
 	return downloadNeed(download{
 		Tenant:   r.PathValue("tenant"),
-		Subject:  r.PathValue("subject"),
-		Session:  r.PathValue("session"),
-		Scan:     r.PathValue("scan"),
+		Patient:  r.PathValue("patient"),
+		Study:    r.PathValue("study"),
+		Series:   r.PathValue("series"),
 		Instance: r.PathValue("instance"),
 		Ranged:   r.Header.Get("Range") != "",
 		Window:   window,
@@ -46,8 +46,8 @@ func DownloadNeed(r *http.Request) (access.Requirement, access.Request) {
 // download is the parts of the path and query of a plain HTTP download of
 // an instance, as the route has read them, unchecked.
 type download struct {
-	// Tenant, Subject, Session and Scan are the path's names.
-	Tenant, Subject, Session, Scan string
+	// Tenant, Patient, Study and Series are the path's names.
+	Tenant, Patient, Study, Series string
 	// Instance is the path's instance id.
 	Instance string
 	// Ranged is whether the request carries a Range header; Window is
@@ -74,9 +74,9 @@ func downloadNeed(d download) (access.Requirement, access.Request) {
 		details[detailLink] = presentValue
 	}
 	var target string
-	if d.Subject != "" && d.Session != "" && d.Scan != "" {
-		// The path as sent, whole, which a link's scan must equal.
-		target = d.Subject + "/" + d.Session + "/" + d.Scan
+	if d.Patient != "" && d.Study != "" && d.Series != "" {
+		// The path as sent, whole, which a link's series must equal.
+		target = d.Patient + "/" + d.Study + "/" + d.Series
 	}
-	return onTenantNamed(d.Tenant, master.RoleReader), access.Request{Object: labelPath(d.Subject, d.Session, d.Scan), Target: target, Details: details}
+	return onTenantNamed(d.Tenant, master.RoleReader), access.Request{Object: labelPath(d.Patient, d.Study, d.Series), Target: target, Details: details}
 }

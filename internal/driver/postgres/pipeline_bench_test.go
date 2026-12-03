@@ -129,25 +129,25 @@ func BenchmarkReceivedBatch(b *testing.B) {
 }
 
 // fillHeld writes a million held instances into a tenant's catalog (1000
-// sessions of one scan of 1000 instances) and sixteen identified receptions
+// studies of one series of 1000 instances) and sixteen identified receptions
 // to claim with, straight through SQL, and runs ANALYZE.
 func fillHeld(b *testing.B, conn *pgx.Conn) {
 	b.Helper()
 	mustExec(b, conn,
-		`INSERT INTO subjects (label, folded, created, ref) VALUES ('sub-01', 'sub-01', now(), 'sub_aaaaaaaaaaaaaaaa')`,
-		`INSERT INTO sessions (study_uid, subject_id, label, folded, storage, created, ref, subject_ref)
-		 SELECT '2.25.1.' || i, 1, 'ses-' || i, 'ses-' || i, 'store', now(), 'ses_' || lpad((i)::text, 16, '0'), 'sub_aaaaaaaaaaaaaaaa'
+		`INSERT INTO patients (label, folded, created, ref) VALUES ('pat-01', 'pat-01', now(), 'pat_aaaaaaaaaaaaaaaa')`,
+		`INSERT INTO studies (study_uid, patient_id, label, folded, storage, created, ref, patient_ref)
+		 SELECT '2.25.1.' || i, 1, 'stu-' || i, 'stu-' || i, 'store', now(), 'stu_' || lpad((i)::text, 16, '0'), 'pat_aaaaaaaaaaaaaaaa'
 		 FROM generate_series(1, 1000) i`,
-		`INSERT INTO scans (session_id, series_uid, label, folded, instances, bytes, manifest_sha256, created, updated, storage, study_uid,
-		   ref, session_ref, subject_ref)
-		 SELECT i, '2.25.2.' || i, 'scan-' || i, 'scan-' || i, 1000, 524288000, NULL, now(), now(), 'store', '2.25.1.' || i,
-		   'scn_' || lpad((i)::text, 16, '0'), 'ses_' || lpad((i)::text, 16, '0'), 'sub_aaaaaaaaaaaaaaaa'
+		`INSERT INTO series (study_id, series_uid, label, folded, instances, bytes, manifest_sha256, created, updated, storage, study_uid,
+		   ref, study_ref, patient_ref)
+		 SELECT i, '2.25.2.' || i, 'ser-' || i, 'ser-' || i, 1000, 524288000, NULL, now(), now(), 'store', '2.25.1.' || i,
+		   'ser_' || lpad((i)::text, 16, '0'), 'stu_' || lpad((i)::text, 16, '0'), 'pat_aaaaaaaaaaaaaaaa'
 		 FROM generate_series(1, 1000) i`,
 		`INSERT INTO instances SELECT '2.25.3.' || (i + 1), i / 1000 + 1, 'held' || (i / 1000), sha256(i::text::bytea), NULL, '', 0, 524288,
 		   524288, now() FROM generate_series(0, 999999) i`,
-		`UPDATE catalog_totals SET subjects = 1, sessions = 1000, scans = 1000, instances = 1000000`,
+		`UPDATE catalog_totals SET patients = 1, studies = 1000, series = 1000, instances = 1000000`,
 		`INSERT INTO receptions SELECT 'claimer' || c, 'dimse', '2.25.1.' || (5000 + c), 1, 'identified', false, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-		   'sub-01', 'ses-' || (5000 + c), 'store', '', now(), now(), now(), NULL, 0, '[]', false, '', '', '', NULL, '' FROM generate_series(0, 15) c`,
+		   'pat-01', 'stu-' || (5000 + c), 'store', '', now(), now(), now(), NULL, 0, '[]', false, '', '', '', NULL, '' FROM generate_series(0, 15) c`,
 		`ANALYZE`)
 }
 
@@ -156,16 +156,16 @@ func fillHeld(b *testing.B, conn *pgx.Conn) {
 func claimsOf(c, n, size int) []tenant.InstanceClaim {
 	out := make([]tenant.InstanceClaim, size)
 	for i := range out {
-		held, study := (n*size+i)*997%1000000, 0
+		held, studyUID := (n*size+i)*997%1000000, 0
 		uid := fmt.Sprintf("2.25.3.%d", held+1)
 		if i%2 == 1 {
 			uid = fmt.Sprintf("2.25.9.%d.%d.%d", c, n, i)
-			study = 5000 + c - 1
+			studyUID = 5000 + c - 1
 		} else {
-			study = held / 1000
+			studyUID = held / 1000
 		}
-		out[i] = tenant.InstanceClaim{SOPInstanceUID: uid, StudyUID: fmt.Sprintf("2.25.1.%d", study+1),
-			SeriesUID: fmt.Sprintf("2.25.2.%d", study+1), SHA256: tenant.SHA256{1}}
+		out[i] = tenant.InstanceClaim{SOPInstanceUID: uid, StudyUID: fmt.Sprintf("2.25.1.%d", studyUID+1),
+			SeriesUID: fmt.Sprintf("2.25.2.%d", studyUID+1), SHA256: tenant.SHA256{1}}
 	}
 	return out
 }
@@ -187,20 +187,20 @@ func BenchmarkClaimInstances(b *testing.B) {
 				// The claims are first recorded as files their reception
 				// received, outside the timed part: a claim names only those.
 				all := make([][]tenant.InstanceClaim, b.N)
-				var rids, uids, studies, series []string
+				var rids, uids, studyUIDs, seriesUID []string
 				var sums [][]byte
 				for n := range all {
 					c := n % callers
 					all[n] = claimsOf(c, n+size*1000000, size)
 					for _, cl := range all[n] {
 						rids, uids = append(rids, fmt.Sprintf("claimer%d", c)), append(uids, cl.SOPInstanceUID)
-						studies, series, sums = append(studies, cl.StudyUID), append(series, cl.SeriesUID), append(sums, sumBytes(cl.SHA256))
+						studyUIDs, seriesUID, sums = append(studyUIDs, cl.StudyUID), append(seriesUID, cl.SeriesUID), append(sums, sumBytes(cl.SHA256))
 					}
 				}
 				if _, err := conn.Exec(ctx, `INSERT INTO received_files SELECT r, u, h, se, st, '1.2.840.10008.5.1.4.1.1.4',
 					'1.2.840.10008.1.2.1', 524288, 'x', '', '', '', '', false, now(), false, false
 					FROM unnest($1::text[], $2::text[], $3::bytea[], $4::text[], $5::text[]) AS t(r, u, h, se, st) ON CONFLICT DO NOTHING`,
-					rids, uids, sums, series, studies); err != nil {
+					rids, uids, sums, seriesUID, studyUIDs); err != nil {
 					b.Fatal(err)
 				}
 				b.ReportAllocs()
@@ -214,12 +214,12 @@ func BenchmarkClaimInstances(b *testing.B) {
 	}
 }
 
-// BenchmarkCommitScan measures one scan's catalog commit of 100 and 1000
-// instances (a new session and scan of one subject, and the confirmation of
+// BenchmarkCommitSeries measures one series' catalog commit of 100 and 1000
+// instances (a new study and series of one patient, and the confirmation of
 // each instance), one transaction each, against a catalog of one million
 // held instances, each operation a reception of its own; it reports
 // instances a second. Skipped under -short.
-func BenchmarkCommitScan(b *testing.B) {
+func BenchmarkCommitSeries(b *testing.B) {
 	if testing.Short() {
 		b.Skip("builds a table of one million rows")
 	}
@@ -232,15 +232,15 @@ func BenchmarkCommitScan(b *testing.B) {
 			b.Run(fmt.Sprintf("callers=%d/instances=%d", callers, size), func(b *testing.B) {
 				// Each operation's reception, identified, with its claims,
 				// made straight through SQL outside the timed part.
-				commits := make([]tenant.ScanCommit, b.N)
+				commits := make([]tenant.SeriesCommit, b.N)
 				var ids, rstudies []string
 				var uids, istudies, iseries, irecs []string
 				for n := range commits {
 					seq++
-					id, study, series := fmt.Sprintf("commit%d", seq), fmt.Sprintf("2.25.11.%d", seq), fmt.Sprintf("2.25.12.%d", seq)
-					p := label.Path{Subject: "sub-01", Session: fmt.Sprintf("ses-b%d", seq), Scan: "scan-1"}
-					c := tenant.ScanCommit{ReceptionID: id, StudyUID: study, SeriesUID: series, SubjectLabel: p.Subject,
-						SessionLabel: p.Session, ScanLabel: p.Scan, Storage: "store", ManifestSHA256: tenant.SHA256{9}, At: benchTime}
+					id, studyUID, seriesUID := fmt.Sprintf("commit%d", seq), fmt.Sprintf("2.25.11.%d", seq), fmt.Sprintf("2.25.12.%d", seq)
+					p := label.Path{Patient: "pat-01", Study: fmt.Sprintf("stu-b%d", seq), Series: "ser-1"}
+					c := tenant.SeriesCommit{ReceptionID: id, StudyUID: studyUID, SeriesUID: seriesUID, PatientLabel: p.Patient,
+						StudyLabel: p.Study, SeriesLabel: p.Series, Storage: "store", ManifestSHA256: tenant.SHA256{9}, At: benchTime}
 					for i := range size {
 						uid := fmt.Sprintf("2.25.13.%d.%d", seq, i+1)
 						key, err := layout.InstanceKey(p, uid)
@@ -249,13 +249,13 @@ func BenchmarkCommitScan(b *testing.B) {
 						}
 						c.Instances = append(c.Instances, tenant.ConfirmedInstance{SOPInstanceUID: uid, Key: key, Length: 524288, Size: 524288,
 							ArchivedSHA256: tenant.SHA256{2}})
-						uids, istudies, iseries, irecs = append(uids, uid), append(istudies, study), append(iseries, series), append(irecs, id)
+						uids, istudies, iseries, irecs = append(uids, uid), append(istudies, studyUID), append(iseries, seriesUID), append(irecs, id)
 					}
 					commits[n] = c
-					ids, rstudies = append(ids, id), append(rstudies, study)
+					ids, rstudies = append(ids, id), append(rstudies, studyUID)
 				}
 				if _, err := conn.Exec(ctx, `INSERT INTO receptions SELECT id, 'dimse', st, 1, 'identified', false, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-					'sub-01', 'ses', 'store', '', now(), now(), now(), NULL, 0, '[]', false, '', '', '', NULL, ''
+					'pat-01', 'ses', 'store', '', now(), now(), now(), NULL, 0, '[]', false, '', '', '', NULL, ''
 					FROM unnest($1::text[], $2::text[]) AS t(id, st)`, ids, rstudies); err != nil {
 					b.Fatal(err)
 				}
@@ -266,7 +266,7 @@ func BenchmarkCommitScan(b *testing.B) {
 				}
 				b.ReportAllocs()
 				runCallers(b, callers, func(_, n int) error {
-					_, err := s.CommitScan(ctx, commits[n])
+					_, err := s.CommitSeries(ctx, commits[n])
 					return err
 				})
 				b.ReportMetric(float64(size*b.N)/b.Elapsed().Seconds(), "instances/s")

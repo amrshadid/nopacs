@@ -60,7 +60,7 @@ $ nopacs health --server https://127.0.0.1:18443 --ca-file /srv/demo/cert.pem
 serving
 $ nopacs health --server https://127.0.0.1:18443 --ca-file /srv/demo/cert.pem --json
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "status": "serving",
   "serving": true,
   "target": "https://127.0.0.1:18443"
@@ -288,7 +288,7 @@ It needs the reader role on the tenant.
 $ nopacs tenant status lab1 --data-dir /srv/demo/data
 Tenant:      lab1
 Database:    ready since 2026-11-29 14:54:29 +02:00
-Catalog:     0 subjects, 0 sessions, 0 scans, 0 instances
+Catalog:     0 patients, 0 studies, 0 series, 0 instances
 Receptions:  none in progress
 Jobs:        none in progress
 Quarantined: 0 files, 0 B

@@ -11,7 +11,7 @@ func pagesCare() map[topic]helpPage {
 				"\"Due\" means the keep period has passed. Nothing is disposed of unless you ask for it, a hold stops disposal of what it covers, and a paused clock (see the retention clocks on the home screen) stops everything until the time is confirmed.",
 			},
 			keys: []keyHelp{
-				{"u", "the sessions due now for the rule, with the reason each is or is not disposable; reads only"},
+				{"u", "the studies due now for the rule, with the reason each is or is not disposable; reads only"},
 				{"t", "the tenant's retention state and clock"},
 				{"a", "create a rule (an admin): a form, checked by the server"},
 				{"e", "changes the selected rule in a form the server checks"},
@@ -28,7 +28,7 @@ func pagesCare() map[topic]helpPage {
 		topicHolds: {
 			name: "holds",
 			what: []string{
-				"A hold stops disposal of the data it covers (a subject, a session, a scan, or the whole tenant) for as long as it is active, whatever a retention rule says. Placing and releasing a hold both record a reason.",
+				"A hold stops disposal of the data it covers (a patient, a study, a series, or the whole tenant) for as long as it is active, whatever a retention rule says. Placing and releasing a hold both record a reason.",
 			},
 			keys: []keyHelp{
 				{"p", "place a hold: asks what it covers and why"},
@@ -37,7 +37,7 @@ func pagesCare() map[topic]helpPage {
 			},
 			cmds: []keyHelp{
 				cmd("nopacs hold list <tenant>", "the holds"),
-				cmd("nopacs hold place <tenant> <subject>[/<session>] --reason TEXT", "place one"),
+				cmd("nopacs hold place <tenant> <patient>[/<study>] --reason TEXT", "place one"),
 				cmd("nopacs hold release <tenant> <id> --reason TEXT", "release one"),
 			},
 			more: "docs/use/retention.md",
@@ -46,7 +46,7 @@ func pagesCare() map[topic]helpPage {
 			name: "replicas and storages in step",
 			what: []string{
 				"A replica is a second storage that keeps a copy of a primary one. If the primary fails, a replica can take over; a scrub compares the copies and a repair fixes what differs.",
-				"The columns say how many scans are in step and how many are waiting. Switch makes a replica the primary; its receivers refuse new data while it switches.",
+				"The columns say how many series are in step and how many are waiting. Switch makes a replica the primary; its receivers refuse new data while it switches.",
 			},
 			keys: []keyHelp{
 				{"a", "attach a replica to a storage: asks for the primary and the tier"},
@@ -94,7 +94,7 @@ func pagesCare() map[topic]helpPage {
 		topicTransfers: {
 			name: "transfers",
 			what: []string{
-				"A transfer copies or moves a subject or session from this tenant to another, keeping the archive whole on both sides. The preview says what would move; nothing happens until you confirm.",
+				"A transfer copies or moves a patient or study from this tenant to another, keeping the archive whole on both sides. The preview says what would move; nothing happens until you confirm.",
 			},
 			keys: []keyHelp{
 				{"n", "start a transfer: asks what and to which tenant, shows a preview, then asks you to confirm; rows marked in the catalog go too if you choose, one transfer each, with one preview and one confirmation"},
@@ -103,7 +103,7 @@ func pagesCare() map[topic]helpPage {
 			},
 			cmds: []keyHelp{
 				cmd("nopacs transfer list <tenant>", "the transfers"),
-				cmd("nopacs transfer create <tenant> <subject> --to TENANT --reason TEXT --preview", "see what one would do"),
+				cmd("nopacs transfer create <tenant> <patient> --to TENANT --reason TEXT --preview", "see what one would do"),
 			},
 			more: "docs/use/transferring.md",
 		},
@@ -114,19 +114,19 @@ func pagesCare() map[topic]helpPage {
 			},
 			keys: []keyHelp{
 				{"n", "asks what and why, previews, then asks you to confirm"},
-				{"l", "gives a subject, session or scan a new label; previews and asks"},
+				{"l", "gives a patient, study or series a new label; previews and asks"},
 				{"m", "replaces a file with another; previews and asks"},
 				{"e", "changes headers; previews and asks"},
-				{"o", "moves a session to another subject; previews and asks"},
-				{"g", "merges a subject into another; previews and asks"},
+				{"o", "moves a study to another patient; previews and asks"},
+				{"g", "merges a patient into another; previews and asks"},
 				{"u", "undo the selected correction while its originals are kept; asks first"},
 				{"p", "purge the originals: cannot be undone; asks you to type the id"},
 				{"enter", "open the correction; a delete shows the values it still holds arrivals by"},
-				{"a", "on a purged delete: lets one held value arrive again (a subject label, a study, series or instance); you choose the value, type the id and give a reason"},
+				{"a", "on a purged delete: lets one held value arrive again (a patient label, a study, series or instance); you choose the value, type the id and give a reason"},
 			},
 			cmds: []keyHelp{
 				cmd("nopacs correction list <tenant>", "the corrections"),
-				cmd("nopacs correction relabel <tenant> <subject> --to LABEL --reason TEXT --preview", "see one before doing it"),
+				cmd("nopacs correction relabel <tenant> <patient> --to LABEL --reason TEXT --preview", "see one before doing it"),
 				cmd("nopacs correction undo <tenant> <id> --reason TEXT", "undo one"),
 			},
 			more: "docs/use/correcting.md",
@@ -179,7 +179,7 @@ func pagesCare() map[topic]helpPage {
 				{"a", "activate the selected version: it starts routing new files; asks first"},
 				{"f", "force activate: activates even when the check warns; asks first"},
 				{"x", "says which rule a file would take, and why; reads only"},
-				{"d", "runs the version over archived sessions to see what it would have done; reads only"},
+				{"d", "runs the version over archived studies to see what it would have done; reads only"},
 				{"z", "run none: stops routing by rules; asks first"},
 			},
 			cmds: []keyHelp{

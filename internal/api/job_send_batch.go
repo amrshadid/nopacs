@@ -41,18 +41,18 @@ func sendBatchDetails(b *v1.SendBatchJob) map[string]string {
 	return d
 }
 
-// sendBatchLevel reads a batch's level word: "subject", "session" or
-// "scan"; empty is "scan".
+// sendBatchLevel reads a batch's level word: "patient", "study" or
+// "series"; empty is "series".
 func sendBatchLevel(l string) (query.Level, error) {
 	switch l {
-	case "", "scan":
-		return query.LevelScan, nil
-	case "session":
-		return query.LevelSession, nil
-	case "subject":
-		return query.LevelSubject, nil
+	case "", "series":
+		return query.LevelSeries, nil
+	case "study":
+		return query.LevelStudy, nil
+	case "patient":
+		return query.LevelPatient, nil
 	}
-	return "", invalid("send_batch.level", `is "subject", "session" or "scan"`)
+	return "", invalid("send_batch.level", `is "patient", "study" or "series"`)
 }
 
 // createSendBatch makes one send job per target of a batch send, in one
@@ -85,7 +85,7 @@ func (s jobService) createSendBatch(ctx context.Context, d access.Decision, p te
 			return nil, c.failIn(d, st, fault.New(fault.Internal, "api: the id source made a job id that is not valid"))
 		}
 		jobs[i] = tenant.NewJob{ID: id, Sender: b.GetSender(), Created: now, Target: t}
-		paths[i] = labelPath(t.SubjectLabel, t.SessionLabel, t.ScanLabel)
+		paths[i] = labelPath(t.PatientLabel, t.StudyLabel, t.SeriesLabel)
 	}
 	details := access.WithLists(sendBatchDetails(b), access.DetailList{Key: detailTargets, Items: paths})
 	details[detailJobs] = strconv.Itoa(len(jobs))
@@ -130,16 +130,16 @@ func (s jobService) batchTargets(ctx context.Context, d access.Decision, p tenan
 		}
 		for i, t := range b.GetTargets() {
 			path, err := byID(ctx, p, "send_batch.targets["+strconv.Itoa(i)+"].id", t.GetId(),
-				labelsOf(t.GetSubjectLabel(), t.GetSessionLabel(), t.GetScanLabel()), anyLevel...)
+				labelsOf(t.GetPatientLabel(), t.GetStudyLabel(), t.GetSeriesLabel()), anyLevel...)
 			if err != nil {
 				return nil, err
 			}
-			jt := tenant.JobTarget{SubjectLabel: path.Subject, SessionLabel: path.Session, ScanLabel: path.Scan}
+			jt := tenant.JobTarget{PatientLabel: path.Patient, StudyLabel: path.Study, SeriesLabel: path.Series}
 			if err := jt.Validate(); err != nil {
 				return nil, fieldOf("send_batch.targets["+strconv.Itoa(i)+"]", err)
 			}
 			if jt.Whole() {
-				return nil, invalid("send_batch.targets["+strconv.Itoa(i)+"].subject_label", "is required")
+				return nil, invalid("send_batch.targets["+strconv.Itoa(i)+"].patient_label", "is required")
 			}
 			if err := add(jt); err != nil {
 				return nil, err
@@ -179,18 +179,18 @@ func (s jobService) searchTargets(ctx context.Context, d access.Decision, p tena
 		if err != nil {
 			return err
 		}
-		for _, it := range got.Subjects {
-			if err := add(tenant.JobTarget{SubjectLabel: it.Label}); err != nil {
+		for _, it := range got.Patients {
+			if err := add(tenant.JobTarget{PatientLabel: it.Label}); err != nil {
 				return err
 			}
 		}
-		for _, it := range got.Sessions {
-			if err := add(tenant.JobTarget{SubjectLabel: it.SubjectLabel, SessionLabel: it.Label}); err != nil {
+		for _, it := range got.Studies {
+			if err := add(tenant.JobTarget{PatientLabel: it.PatientLabel, StudyLabel: it.Label}); err != nil {
 				return err
 			}
 		}
-		for _, it := range got.Scans {
-			if err := add(tenant.JobTarget{SubjectLabel: it.SubjectLabel, SessionLabel: it.SessionLabel, ScanLabel: it.Label}); err != nil {
+		for _, it := range got.Series {
+			if err := add(tenant.JobTarget{PatientLabel: it.PatientLabel, StudyLabel: it.StudyLabel, SeriesLabel: it.Label}); err != nil {
 				return err
 			}
 		}

@@ -103,7 +103,7 @@ func (k Sending) AdoptCorrection(ctx context.Context, rec corr.Correction, stora
 				return err
 			}
 			state, _ := rec.Alone()
-			return k.adoptScans(ctx, tx, rec, storage, state)
+			return k.adoptSeries(ctx, tx, rec, storage, state)
 		case row.kind != rec.Kind:
 			// The backup's row wins; the record is answered as one that
 			// disagrees with it, and changes nothing.
@@ -127,8 +127,8 @@ func (k Sending) AdoptCorrection(ctx context.Context, rec corr.Correction, stora
 			_, err = tx.Exec(ctx, `UPDATE corrections SET records_state = ? WHERE id = ?`, string(rec.State), rec.ID)
 			return err
 		case row.stateReason == tenant.StateReasonUnresolved:
-			out = tenant.AdoptedScans
-			return k.adoptScans(ctx, tx, rec, storage, row.state)
+			out = tenant.AdoptedSeries
+			return k.adoptSeries(ctx, tx, rec, storage, row.state)
 		case row.state == corr.StatePrepared && (rec.State.After(row.state, rec.Kind) ||
 			rec.Kind == corr.KindDelete && rec.State == corr.StatePrepared):
 			// The backup was taken before the correction's request was
@@ -198,7 +198,7 @@ func (k Sending) moveAdopted(ctx context.Context, tx SendingTx, rec corr.Correct
 		_, err := tx.Exec(ctx, `DELETE FROM deleted_targets WHERE correction_id = ?`, rec.ID)
 		return err
 	}
-	return k.adoptScans(ctx, tx, rec, storage, state)
+	return k.adoptSeries(ctx, tx, rec, storage, state)
 }
 
 // publishMovedReplace writes, for a replace the backup holds prepared that
@@ -234,7 +234,7 @@ func (k Sending) publishMovedReplace(ctx context.Context, tx SendingTx, id, stor
 // OwnAdoptedReplace implements tenant.Restoring: a replace made committed
 // from its record alone gets what its publish writes outside the catalog
 // (ownSuperseded, releaseOverwritten), from the record: the superseded
-// revision's key from the scan's labels, the UID and the old revision, its
+// revision's key from the series' labels, the UID and the old revision, its
 // checksum the record's, its size the storage's (sizeOf; a revision gone
 // from the storage owns nothing); the quarantined file the one still held
 // of that UID and the new revision's checksum, when the backup holds it.
@@ -246,8 +246,8 @@ func (k Sending) OwnAdoptedReplace(ctx context.Context, rec corr.Correction, sto
 	if state, _ := rec.Alone(); state != corr.StateCommitted {
 		return nil
 	}
-	s := rec.Scans[0]
-	p := label.Path{Subject: s.Subject, Session: s.Session, Scan: s.Scan}
+	s := rec.Series[0]
+	p := label.Path{Patient: s.Patient, Study: s.Study, Series: s.Series}
 	uid := rec.Replace.SOPInstanceUID
 	plain, err := layout.InstanceKey(p, uid)
 	if err != nil {
@@ -318,7 +318,7 @@ func (k Sending) HoldCommittedDeletes(ctx context.Context) (int64, error) {
 // restore made committed from their records, whose data the backup's
 // catalog-less load hid nowhere.
 const unhiddenDeletes = `SELECT id FROM corrections AS c WHERE kind = 'delete' AND state = 'committed'
-	AND NOT EXISTS (SELECT 1 FROM hidden_scans AS h WHERE h.correction_id = c.id)
+	AND NOT EXISTS (SELECT 1 FROM hidden_series AS h WHERE h.correction_id = c.id)
 	AND NOT EXISTS (SELECT 1 FROM hidden_instances AS h WHERE h.correction_id = c.id) ORDER BY id`
 
 // UnhiddenDeletes implements tenant.Restoring.
@@ -338,7 +338,7 @@ func (k Sending) UnhiddenDeletes(ctx context.Context) ([]string, error) {
 
 // HideDeletes implements tenant.Restoring: each delete hides what the
 // rebuilt catalog holds of its target, as its publish does (hideTarget),
-// owning its scans' manifest and metadata as their snapshots say, so an
+// owning its series' manifest and metadata as their snapshots say, so an
 // undo shows it again from what was hidden and its purge removes what a
 // purge of a delete removes. A target the catalog does not hold hides
 // nothing.
@@ -362,7 +362,7 @@ func (k Sending) HideDeletes(ctx context.Context, deletes []tenant.DeleteToHide)
 				// The rebuild cataloged the delete's data to be hidden here:
 				// one that holds what it names under other labels would be
 				// left shown, so the restore fails rather than show it.
-				q, arg := `SELECT 1 FROM scans AS s JOIN correction_scans AS c ON c.series_uid = s.series_uid WHERE c.correction_id = ?`, any(id)
+				q, arg := `SELECT 1 FROM series AS s JOIN correction_series AS c ON c.series_uid = s.series_uid WHERE c.correction_id = ?`, any(id)
 				if c.Target.Instance != "" {
 					q, arg = `SELECT 1 FROM instances WHERE sop_instance_uid = ?`, c.Target.Instance
 				}
@@ -378,7 +378,7 @@ func (k Sending) HideDeletes(ctx context.Context, deletes []tenant.DeleteToHide)
 			if err := k.hideTarget(ctx, tx, id, r, d.Snapshots); err != nil {
 				return err
 			}
-			// As the delete's publish does: a scan hidden whole leaves the
+			// As the delete's publish does: a series hidden whole leaves the
 			// replicas' rows, one an instance delete changed is queued
 			// again. The restore's step carries no time; a replica's
 			// backfill is recorded done at the clock's.
@@ -386,15 +386,15 @@ func (k Sending) HideDeletes(ctx context.Context, deletes []tenant.DeleteToHide)
 				return err
 			}
 			var whole, part int64
-			if _, err := tx.QueryRow(ctx, `SELECT (SELECT count(*) FROM hidden_scans WHERE correction_id = ?),
-				(SELECT count(DISTINCT scan_id) FROM hidden_instances WHERE correction_id = ?
-					AND scan_id NOT IN (SELECT id FROM hidden_scans WHERE correction_id = ?))`, []any{id, id, id}, &whole, &part); err != nil {
+			if _, err := tx.QueryRow(ctx, `SELECT (SELECT count(*) FROM hidden_series WHERE correction_id = ?),
+				(SELECT count(DISTINCT series_id) FROM hidden_instances WHERE correction_id = ?
+					AND series_id NOT IN (SELECT id FROM hidden_series WHERE correction_id = ?))`, []any{id, id, id}, &whole, &part); err != nil {
 				return err
 			}
 			if c.Unresolved {
 				out.Unresolved++
 			}
-			out.Scans += whole + part
+			out.Series += whole + part
 			return nil
 		})
 		if err != nil {
@@ -412,9 +412,9 @@ func ended(s corr.State) bool {
 // insertAdopted writes the row of a correction known only from its record.
 func (k Sending) insertAdopted(ctx context.Context, tx SendingTx, rec corr.Correction, now time.Time) error {
 	state, unresolved := rec.Alone()
-	first := rec.Scans[0]
+	first := rec.Series[0]
 	level := rec.Level
-	subject, session, scan, instance, to := first.Subject, "", "", "", ""
+	patient, study, series, instance, to := first.Patient, "", "", "", ""
 	oldRev, newRev := 0, 0
 	var oldSum, newSum any
 	switch rec.Kind {
@@ -445,11 +445,11 @@ func (k Sending) insertAdopted(ctx context.Context, tx SendingTx, rec corr.Corre
 			instance = rec.Instances[0]
 		}
 	}
-	if level != corr.LevelSubject {
-		session = first.Session
+	if level != corr.LevelPatient {
+		study = first.Study
 	}
-	if level == corr.LevelScan || level == corr.LevelInstance {
-		scan = first.Scan
+	if level == corr.LevelSeries || level == corr.LevelInstance {
+		series = first.Series
 	}
 	var committed, purgeAfter, endedAt any
 	switch {
@@ -463,56 +463,56 @@ func (k Sending) insertAdopted(ctx context.Context, tx SendingTx, rec corr.Corre
 	if ended(state) {
 		endedAt = k.D.Time(now)
 	}
-	subjects, sessions := map[string]bool{}, map[string]bool{}
-	for _, s := range rec.Scans {
-		subjects[s.Subject] = true
-		sessions[s.StudyUID] = true
+	patients, studies := map[string]bool{}, map[string]bool{}
+	for _, s := range rec.Series {
+		patients[s.Patient] = true
+		studies[s.StudyUID] = true
 	}
 	_, err := tx.Exec(ctx, `INSERT INTO corrections (`+correctionColumns+`, confirm_token)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', '', '', ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 0, '', 0, NULL, ?, '', ?, ?, ?, ?, 0, 0, 0, 0, NULL)`,
-		rec.ID, string(rec.Kind), level, string(state), string(rec.State), tenant.OriginPerson, subject, session, scan, instance, to,
+		rec.ID, string(rec.Kind), level, string(state), string(rec.State), tenant.OriginPerson, patient, study, series, instance, to,
 		k.D.Time(rec.Created), committed, purgeAfter, endedAt, tenant.StateReasonUnresolved, oldRev, newRev, oldSum, newSum,
-		k.D.Bool(false), k.D.Bool(unresolved), len(subjects), len(sessions), len(rec.Scans))
+		k.D.Bool(false), k.D.Bool(unresolved), len(patients), len(studies), len(rec.Series))
 	if err != nil {
 		return err
 	}
 	switch {
 	case rec.Kind == corr.KindRelabel:
-		_, err = tx.Exec(ctx, `INSERT INTO relabels (correction_id, level, old_subject, old_session, old_scan, new_label)
-			VALUES (?, ?, ?, ?, ?, ?)`, rec.ID, level, subject, session, scan, to)
-	case rec.Kind == corr.KindMove && level == corr.LevelSession:
+		_, err = tx.Exec(ctx, `INSERT INTO relabels (correction_id, level, old_patient, old_study, old_series, new_label)
+			VALUES (?, ?, ?, ?, ?, ?)`, rec.ID, level, patient, study, series, to)
+	case rec.Kind == corr.KindMove && level == corr.LevelStudy:
 		// The pointer as the move's prepare writes it (prepareMove).
-		_, err = tx.Exec(ctx, `INSERT INTO relabels (correction_id, level, old_subject, old_session, old_scan, new_label, new_subject)
-			VALUES (?, ?, ?, ?, '', ?, ?)`, rec.ID, level, subject, session, session, to)
+		_, err = tx.Exec(ctx, `INSERT INTO relabels (correction_id, level, old_patient, old_study, old_series, new_label, new_patient)
+			VALUES (?, ?, ?, ?, '', ?, ?)`, rec.ID, level, patient, study, study, to)
 	case rec.Kind == corr.KindMove:
-		_, err = tx.Exec(ctx, `INSERT INTO relabels (correction_id, level, old_subject, old_session, old_scan, new_label, new_subject)
-			VALUES (?, ?, ?, '', '', ?, '')`, rec.ID, level, subject, to)
+		_, err = tx.Exec(ctx, `INSERT INTO relabels (correction_id, level, old_patient, old_study, old_series, new_label, new_patient)
+			VALUES (?, ?, ?, '', '', ?, '')`, rec.ID, level, patient, to)
 	}
 	return err
 }
 
-// adoptScans writes the scans of rec on one storage into its row, and for a
-// delete in state what names its data. A scan already written is left.
-func (k Sending) adoptScans(ctx context.Context, tx SendingTx, rec corr.Correction, storage string, state corr.State) error {
-	for _, s := range rec.Scans {
-		np := corr.Scan{Subject: s.Subject, Session: s.Session, Scan: s.Scan}
+// adoptSeries writes the series of rec on one storage into its row, and for a
+// delete in state what names its data. A series already written is left.
+func (k Sending) adoptSeries(ctx context.Context, tx SendingTx, rec corr.Correction, storage string, state corr.State) error {
+	for _, s := range rec.Series {
+		np := corr.Series{Patient: s.Patient, Study: s.Study, Series: s.Series}
 		if rec.Kind == corr.KindRelabel {
 			switch rec.Relabel.Level {
-			case corr.LevelSubject:
-				np.Subject = rec.Relabel.To
-			case corr.LevelSession:
-				np.Session = rec.Relabel.To
+			case corr.LevelPatient:
+				np.Patient = rec.Relabel.To
+			case corr.LevelStudy:
+				np.Study = rec.Relabel.To
 			default:
-				np.Scan = rec.Relabel.To
+				np.Series = rec.Relabel.To
 			}
 		}
 		if rec.Kind == corr.KindMove {
-			np.Subject = rec.Move.To
+			np.Patient = rec.Move.To
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO correction_scans (correction_id, series_uid, study_uid, storage, subject_label,
-			session_label, scan_label, new_subject, new_session, new_scan, instances, bytes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)
-			ON CONFLICT DO NOTHING`, rec.ID, s.SeriesUID, s.StudyUID, storage, s.Subject, s.Session, s.Scan, np.Subject, np.Session,
-			np.Scan); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO correction_series (correction_id, series_uid, study_uid, storage, patient_label,
+			study_label, series_label, new_patient, new_study, new_series, instances, bytes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)
+			ON CONFLICT DO NOTHING`, rec.ID, s.SeriesUID, s.StudyUID, storage, s.Patient, s.Study, s.Series, np.Patient, np.Study,
+			np.Series); err != nil {
 			return err
 		}
 	}
@@ -535,13 +535,13 @@ func (k Sending) adoptScans(ctx context.Context, tx SendingTx, rec corr.Correcti
 		}
 		return nil
 	}
-	for _, s := range rec.Scans {
-		if rec.Level == corr.LevelSubject {
-			if err := add("subject", s.Subject); err != nil {
+	for _, s := range rec.Series {
+		if rec.Level == corr.LevelPatient {
+			if err := add("patient", s.Patient); err != nil {
 				return err
 			}
 		}
-		if rec.Level != corr.LevelScan {
+		if rec.Level != corr.LevelSeries {
 			if err := add("study", s.StudyUID); err != nil {
 				return err
 			}
@@ -557,35 +557,35 @@ func (k Sending) adoptScans(ctx context.Context, tx SendingTx, rec corr.Correcti
 // rows they hang from, by name, after a restore rebuilt the catalog under
 // new ids: a hidden row whose parent the same delete hid keeps its id (the
 // parent comes back with it at an undo); one whose parent stayed in the
-// catalog (a session's subject, a scan's session, an instance's scan, a
-// session's modalities and a reception's counts of a scan that stayed)
+// catalog (a study's patient, a series' study, an instance's series, a
+// study's modalities and a reception's counts of a series that stayed)
 // takes the id that parent has now. The modalities go first, while the
-// hidden scans still hold the old session ids that name their study.
+// hidden series still hold the old study ids that name their study.
 var relinkStatements = []string{
-	`UPDATE hidden_session_modalities SET session_id = (SELECT s.id FROM sessions AS s WHERE s.study_uid =
-		(SELECT min(h.study_uid) FROM hidden_scans AS h WHERE h.correction_id = hidden_session_modalities.correction_id
-			AND h.session_id = hidden_session_modalities.session_id))
-	WHERE session_id NOT IN (SELECT h.id FROM hidden_sessions AS h WHERE h.correction_id = hidden_session_modalities.correction_id)
-		AND EXISTS (SELECT 1 FROM sessions AS s WHERE s.study_uid = (SELECT min(h.study_uid) FROM hidden_scans AS h
-			WHERE h.correction_id = hidden_session_modalities.correction_id AND h.session_id = hidden_session_modalities.session_id))`,
-	`UPDATE hidden_instances SET scan_id = (SELECT s.id FROM scans AS s WHERE s.series_uid =
-		(SELECT min(c.series_uid) FROM correction_scans AS c WHERE c.correction_id = hidden_instances.correction_id))
-	WHERE scan_id NOT IN (SELECT h.id FROM hidden_scans AS h WHERE h.correction_id = hidden_instances.correction_id)
-		AND (SELECT count(*) FROM correction_scans AS c WHERE c.correction_id = hidden_instances.correction_id) = 1
-		AND EXISTS (SELECT 1 FROM scans AS s WHERE s.series_uid = (SELECT min(c.series_uid) FROM correction_scans AS c
+	`UPDATE hidden_study_modalities SET study_id = (SELECT s.id FROM studies AS s WHERE s.study_uid =
+		(SELECT min(h.study_uid) FROM hidden_series AS h WHERE h.correction_id = hidden_study_modalities.correction_id
+			AND h.study_id = hidden_study_modalities.study_id))
+	WHERE study_id NOT IN (SELECT h.id FROM hidden_studies AS h WHERE h.correction_id = hidden_study_modalities.correction_id)
+		AND EXISTS (SELECT 1 FROM studies AS s WHERE s.study_uid = (SELECT min(h.study_uid) FROM hidden_series AS h
+			WHERE h.correction_id = hidden_study_modalities.correction_id AND h.study_id = hidden_study_modalities.study_id))`,
+	`UPDATE hidden_instances SET series_id = (SELECT s.id FROM series AS s WHERE s.series_uid =
+		(SELECT min(c.series_uid) FROM correction_series AS c WHERE c.correction_id = hidden_instances.correction_id))
+	WHERE series_id NOT IN (SELECT h.id FROM hidden_series AS h WHERE h.correction_id = hidden_instances.correction_id)
+		AND (SELECT count(*) FROM correction_series AS c WHERE c.correction_id = hidden_instances.correction_id) = 1
+		AND EXISTS (SELECT 1 FROM series AS s WHERE s.series_uid = (SELECT min(c.series_uid) FROM correction_series AS c
 			WHERE c.correction_id = hidden_instances.correction_id))`,
-	`UPDATE hidden_reception_scans SET scan_id = (SELECT s.id FROM scans AS s WHERE s.series_uid =
-		(SELECT min(c.series_uid) FROM correction_scans AS c WHERE c.correction_id = hidden_reception_scans.correction_id))
-	WHERE scan_id NOT IN (SELECT h.id FROM hidden_scans AS h WHERE h.correction_id = hidden_reception_scans.correction_id)
-		AND (SELECT count(*) FROM correction_scans AS c WHERE c.correction_id = hidden_reception_scans.correction_id) = 1
-		AND EXISTS (SELECT 1 FROM scans AS s WHERE s.series_uid = (SELECT min(c.series_uid) FROM correction_scans AS c
-			WHERE c.correction_id = hidden_reception_scans.correction_id))`,
-	`UPDATE hidden_scans SET session_id = (SELECT s.id FROM sessions AS s WHERE s.study_uid = hidden_scans.study_uid)
-	WHERE session_id NOT IN (SELECT h.id FROM hidden_sessions AS h WHERE h.correction_id = hidden_scans.correction_id)
-		AND EXISTS (SELECT 1 FROM sessions AS s WHERE s.study_uid = hidden_scans.study_uid)`,
-	`UPDATE hidden_sessions SET subject_id = (SELECT s.id FROM subjects AS s WHERE s.folded = hidden_sessions.subject_folded)
-	WHERE subject_id NOT IN (SELECT h.id FROM hidden_subjects AS h WHERE h.correction_id = hidden_sessions.correction_id)
-		AND EXISTS (SELECT 1 FROM subjects AS s WHERE s.folded = hidden_sessions.subject_folded)`,
+	`UPDATE hidden_reception_series SET series_id = (SELECT s.id FROM series AS s WHERE s.series_uid =
+		(SELECT min(c.series_uid) FROM correction_series AS c WHERE c.correction_id = hidden_reception_series.correction_id))
+	WHERE series_id NOT IN (SELECT h.id FROM hidden_series AS h WHERE h.correction_id = hidden_reception_series.correction_id)
+		AND (SELECT count(*) FROM correction_series AS c WHERE c.correction_id = hidden_reception_series.correction_id) = 1
+		AND EXISTS (SELECT 1 FROM series AS s WHERE s.series_uid = (SELECT min(c.series_uid) FROM correction_series AS c
+			WHERE c.correction_id = hidden_reception_series.correction_id))`,
+	`UPDATE hidden_series SET study_id = (SELECT s.id FROM studies AS s WHERE s.study_uid = hidden_series.study_uid)
+	WHERE study_id NOT IN (SELECT h.id FROM hidden_studies AS h WHERE h.correction_id = hidden_series.correction_id)
+		AND EXISTS (SELECT 1 FROM studies AS s WHERE s.study_uid = hidden_series.study_uid)`,
+	`UPDATE hidden_studies SET patient_id = (SELECT s.id FROM patients AS s WHERE s.folded = hidden_studies.patient_folded)
+	WHERE patient_id NOT IN (SELECT h.id FROM hidden_patients AS h WHERE h.correction_id = hidden_studies.correction_id)
+		AND EXISTS (SELECT 1 FROM patients AS s WHERE s.folded = hidden_studies.patient_folded)`,
 }
 
 // RelinkHidden implements tenant.Restoring.

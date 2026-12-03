@@ -330,7 +330,7 @@ func claimOfFile(f tenant.ReceivedFile) tenant.InstanceClaim {
 
 // identified opens a reception of study at receiver, records files, and
 // identifies it to storage with the labels given.
-func (e *cenv) identified(receiver, studyUID, storage, subject, session string, files func(tenant.Reception) []tenant.ReceivedFile) (tenant.Reception, []tenant.ReceivedFile) {
+func (e *cenv) identified(receiver, studyUID, storage, patient, study string, files func(tenant.Reception) []tenant.ReceivedFile) (tenant.Reception, []tenant.ReceivedFile) {
 	e.t.Helper()
 	r, _, err := e.p().OpenReception(e.ctx, receiver, studyUID, e.id("rc"), cT0)
 	e.ok("OpenReception", err)
@@ -342,16 +342,16 @@ func (e *cenv) identified(receiver, studyUID, storage, subject, session string, 
 	r, err = e.p().StepReception(e.ctx, tenant.ReceptionStep{ID: r.ID, From: reception.Receiving, Event: reception.Quiet, At: cT0.Add(time.Minute)}, nil)
 	e.ok("quiet", err)
 	r, err = e.p().StepReception(e.ctx, tenant.ReceptionStep{ID: r.ID, From: reception.Complete, Event: reception.Identify, At: cT0.Add(2 * time.Minute),
-		SubjectLabel: subject, SessionLabel: session, Storage: storage}, nil)
+		PatientLabel: patient, StudyLabel: study, Storage: storage}, nil)
 	e.ok("identify", err)
 	return r, fs
 }
 
-// scanCommit is the commit of files (of one series) of r into scan.
-func scanCommit(r tenant.Reception, subject, session, scan, storage string, files []tenant.ReceivedFile) tenant.ScanCommit {
-	p := label.Path{Subject: subject, Session: session, Scan: scan}
-	c := tenant.ScanCommit{ReceptionID: r.ID, StudyUID: r.StudyUID, SeriesUID: files[0].SeriesUID, SubjectLabel: subject,
-		SessionLabel: session, ScanLabel: scan, Storage: storage, At: cT0.Add(3 * time.Minute)}
+// seriesCommit is the commit of files (of one series) of r into series.
+func seriesCommit(r tenant.Reception, patient, study, series, storage string, files []tenant.ReceivedFile) tenant.SeriesCommit {
+	p := label.Path{Patient: patient, Study: study, Series: series}
+	c := tenant.SeriesCommit{ReceptionID: r.ID, StudyUID: r.StudyUID, SeriesUID: files[0].SeriesUID, PatientLabel: patient,
+		StudyLabel: study, SeriesLabel: series, Storage: storage, At: cT0.Add(3 * time.Minute)}
 	for _, f := range files {
 		key, _ := layout.InstanceKey(p, f.SOPInstanceUID)
 		c.Instances = append(c.Instances, tenant.ConfirmedInstance{SOPInstanceUID: f.SOPInstanceUID, Key: key, Length: f.Size,
@@ -395,32 +395,32 @@ func (e *cenv) scalar(query string, args ...any) int64 {
 }
 
 // checkTotals fails unless the catalog's and the quarantine's running
-// totals equal counts over their rows, each scan's counts equal its
-// instances, each session's its scans and their instances, each subject's
-// its sessions and their instances, a session's modalities are exactly
-// those of its scans, and no claim is held by a reception that ended, is
+// totals equal counts over their rows, each series' counts equal its
+// instances, each study's its series and their instances, each patient's
+// its studies and their instances, a study's modalities are exactly
+// those of its series, and no claim is held by a reception that ended, is
 // not identified, or is not there.
 func (e *cenv) checkTotals(when string) {
 	e.t.Helper()
 	for _, c := range []struct{ what, query string }{
 		{"the catalog's totals disagree with its rows", `SELECT count(*) FROM catalog_totals WHERE
-			subjects <> (SELECT count(*) FROM subjects) OR sessions <> (SELECT count(*) FROM sessions) OR
-			scans <> (SELECT count(*) FROM scans) OR instances <> (SELECT count(*) FROM instances)`},
-		{"scans' counts disagree with their instances", `SELECT count(*) FROM scans s WHERE
-			instances <> (SELECT count(*) FROM instances i WHERE i.scan_id = s.id) OR
-			bytes <> (SELECT coalesce(sum(size), 0) FROM instances i WHERE i.scan_id = s.id)`},
-		{"sessions' counts disagree with their scans", `SELECT count(*) FROM sessions s WHERE
-			scan_count <> (SELECT count(*) FROM scans c WHERE c.session_id = s.id) OR
-			instance_count <> (SELECT count(*) FROM instances i JOIN scans c ON c.id = i.scan_id WHERE c.session_id = s.id) OR
-			bytes <> (SELECT coalesce(sum(i.size), 0) FROM instances i JOIN scans c ON c.id = i.scan_id WHERE c.session_id = s.id)`},
-		{"subjects' counts disagree with their sessions", `SELECT count(*) FROM subjects u WHERE
-			session_count <> (SELECT count(*) FROM sessions s WHERE s.subject_id = u.id) OR
-			instance_count <> (SELECT coalesce(sum(instance_count), 0) FROM sessions s WHERE s.subject_id = u.id) OR
-			bytes <> (SELECT coalesce(sum(bytes), 0) FROM sessions s WHERE s.subject_id = u.id)`},
-		{"a session lacks a modality of its scans", `SELECT count(*) FROM (SELECT DISTINCT session_id, modality FROM scans
-			WHERE modality <> '') AS d WHERE NOT EXISTS (SELECT 1 FROM session_modalities m WHERE m.session_id = d.session_id AND m.modality = d.modality)`},
-		{"a session has a modality none of its scans has", `SELECT count(*) FROM session_modalities m
-			WHERE NOT EXISTS (SELECT 1 FROM scans c WHERE c.session_id = m.session_id AND c.modality = m.modality)`},
+			patients <> (SELECT count(*) FROM patients) OR studies <> (SELECT count(*) FROM studies) OR
+			series <> (SELECT count(*) FROM series) OR instances <> (SELECT count(*) FROM instances)`},
+		{"series' counts disagree with their instances", `SELECT count(*) FROM series s WHERE
+			instances <> (SELECT count(*) FROM instances i WHERE i.series_id = s.id) OR
+			bytes <> (SELECT coalesce(sum(size), 0) FROM instances i WHERE i.series_id = s.id)`},
+		{"studies' counts disagree with their series", `SELECT count(*) FROM studies s WHERE
+			series_count <> (SELECT count(*) FROM series c WHERE c.study_id = s.id) OR
+			instance_count <> (SELECT count(*) FROM instances i JOIN series c ON c.id = i.series_id WHERE c.study_id = s.id) OR
+			bytes <> (SELECT coalesce(sum(i.size), 0) FROM instances i JOIN series c ON c.id = i.series_id WHERE c.study_id = s.id)`},
+		{"patients' counts disagree with their studies", `SELECT count(*) FROM patients u WHERE
+			study_count <> (SELECT count(*) FROM studies s WHERE s.patient_id = u.id) OR
+			instance_count <> (SELECT coalesce(sum(instance_count), 0) FROM studies s WHERE s.patient_id = u.id) OR
+			bytes <> (SELECT coalesce(sum(bytes), 0) FROM studies s WHERE s.patient_id = u.id)`},
+		{"a study lacks a modality of its series", `SELECT count(*) FROM (SELECT DISTINCT study_id, modality FROM series
+			WHERE modality <> '') AS d WHERE NOT EXISTS (SELECT 1 FROM study_modalities m WHERE m.study_id = d.study_id AND m.modality = d.modality)`},
+		{"a study has a modality none of its series has", `SELECT count(*) FROM study_modalities m
+			WHERE NOT EXISTS (SELECT 1 FROM series c WHERE c.study_id = m.study_id AND c.modality = m.modality)`},
 		{"the quarantine's totals disagree with its records", `SELECT count(*) FROM quarantine_totals WHERE
 			files <> (SELECT count(*) FROM quarantine WHERE state = 'held') OR
 			bytes <> (SELECT coalesce(sum(size), 0) FROM quarantine WHERE state = 'held' AND content_kept)`},

@@ -20,16 +20,15 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// A search (QIDO-RS, PS3.18 10.6) maps the levels of DICOM onto the
-// catalog: a study is a session, a series a scan, an instance an instance
-// a scan holds. A key is matched by an index where the catalog has one,
+// A search (QIDO-RS, PS3.18 10.6) reads the catalog at DICOM's own levels:
+// the catalog's studies, its series, and the instances a series holds. A key is matched by an index where the catalog has one,
 // and every key is matched on each row read, so a key the index does not
 // serve narrows what the index served.
 //
-// PatientID is the subject's label. On an archive that de-identifies, the
+// PatientID is the patient's label. On an archive that de-identifies, the
 // label is the identifier the archive gives the person, and the files'
 // own Patient ID was replaced; the label is what the catalog holds and
-// indexes, so a search by PatientID is a search by subject, and every
+// indexes, so a search by PatientID is a search by patient, and every
 // result answers the label as its PatientID.
 
 // The keys each level matches, beyond the UIDs of its path. A key outside
@@ -46,7 +45,7 @@ const instanceAvailability = "ONLINE"
 
 // searchAnswer is what a search answers: how many results, whether more match
 // than it holds, and the results themselves, each made from the catalog
-// and its scan's metadata file only as it is written, so an answer is
+// and its series' metadata file only as it is written, so an answer is
 // never held whole.
 type searchAnswer struct {
 	n    int
@@ -56,7 +55,7 @@ type searchAnswer struct {
 
 // search answers a search: its results as a JSON array streamed one result
 // at a time (PS3.18 10.6.3.3), under one of the caller's open reads, which
-// it holds from its first read of the catalog and the scans' metadata
+// it holds from its first read of the catalog and the series' metadata
 // files to its last byte. Everything that decides the answer's head (its
 // status, its Warnings) is known before the first result is written: the
 // rows are found first, from the catalog and the lines matched, and the
@@ -101,7 +100,7 @@ func (x *webRequest) search(ctx context.Context) error {
 		return x.refuse(perr)
 	}
 	if fault.KindOf(err) == fault.NotFound {
-		// A study, a series or a subject the search names that the tenant
+		// A study, a series or a patient the search names that the tenant
 		// does not hold matches nothing.
 		ans, err = searchAnswer{}, nil
 	}
@@ -203,21 +202,21 @@ func checkKeys(q dicomweb.Query) *dicomweb.Error {
 	return nil
 }
 
-// searchScans iterates a list of scans a search answers whole: a masked key
+// seriesPages iterates a list of series a search answers whole: a masked key
 // is listed none archived as received (tenant.OriginalsOmitted).
-func (x *webRequest) searchScans(f tenant.ScanFilter, size int) iterator[tenant.CatalogScan] {
-	return pagesOf(func(ctx context.Context, page master.Page) ([]tenant.CatalogScan, string, error) {
+func (x *webRequest) seriesPages(f tenant.SeriesFilter, size int) iterator[tenant.CatalogSeries] {
+	return pagesOf(func(ctx context.Context, page master.Page) ([]tenant.CatalogSeries, string, error) {
 		f.Originals = omittedFor(x.d)
-		got, err := x.p.ListScans(ctx, f, page)
+		got, err := x.p.ListSeries(ctx, f, page)
 		return got.Items, got.Next, err
 	}, size)
 }
 
-// scans iterates a list of scans.
-func (x *webRequest) scans(f tenant.ScanFilter, size int) iterator[tenant.CatalogScan] {
-	return pagesOf(func(ctx context.Context, page master.Page) ([]tenant.CatalogScan, string, error) {
+// series iterates a list of series.
+func (x *webRequest) seriesList(f tenant.SeriesFilter, size int) iterator[tenant.CatalogSeries] {
+	return pagesOf(func(ctx context.Context, page master.Page) ([]tenant.CatalogSeries, string, error) {
 		f.Originals = originalsFor(x.d)
-		got, err := x.p.ListScans(ctx, f, page)
+		got, err := x.p.ListSeries(ctx, f, page)
 		return got.Items, got.Next, err
 	}, size)
 }
@@ -230,33 +229,33 @@ func uidsOf(k dicomweb.Key) []string {
 	return []string{k.Value}
 }
 
-// studyAttributes puts what the catalog holds of a session's study.
-func (x *webRequest) studyAttributes(r *dicomweb.Result, s tenant.CatalogSession, want map[tag.Tag]bool) {
+// studyAttributes puts what the catalog holds of a study's Study Instance UID.
+func (x *webRequest) studyAttributes(r *dicomweb.Result, s tenant.CatalogStudy, want map[tag.Tag]bool) {
 	set := func(t tag.Tag, vr dataelem.VR, v any) {
 		if want[t] {
 			r.Set(t, vr, v)
 		}
 	}
 	set(dicomweb.TagStudyInstanceUID, dataelem.UI, s.StudyUID)
-	set(dicomweb.TagPatientID, dataelem.LO, s.SubjectLabel)
+	set(dicomweb.TagPatientID, dataelem.LO, s.PatientLabel)
 	if s.StudyDate != "" {
 		set(dicomweb.TagStudyDate, dataelem.DA, s.StudyDate)
 	}
 	if len(s.Modalities) > 0 {
 		set(dicomweb.TagModalitiesInStudy, dataelem.CS, s.Modalities)
 	}
-	set(dicomweb.TagNumberOfStudyRelatedSeries, dataelem.IS, strconv.FormatInt(s.Scans, 10))
+	set(dicomweb.TagNumberOfStudyRelatedSeries, dataelem.IS, strconv.FormatInt(s.Series, 10))
 	set(dicomweb.TagNumberOfStudyRelatedInstances, dataelem.IS, strconv.FormatInt(s.Instances, 10))
 	set(dicomweb.TagInstanceAvailability, dataelem.CS, instanceAvailability)
 	set(dicomweb.TagRetrieveURL, dataelem.UR, x.base()+"/studies/"+s.StudyUID)
 }
 
 // fillStudy puts the attributes a search returns that the catalog does
-// not hold, from the first line of the metadata file of the session's
-// first scan by label: attributes of the study and the patient, the same
+// not hold, from the first line of the metadata file of the study's
+// first series by label: attributes of the study and the patient, the same
 // in each of its files.
-func (x *webRequest) fillStudy(ctx context.Context, r *dicomweb.Result, s tenant.CatalogSession, want map[tag.Tag]bool, ls *lines) error {
-	got, err := x.p.ListScans(ctx, tenant.ScanFilter{SubjectLabel: s.SubjectLabel, SessionLabel: s.Label, Order: tenant.OrderLabel}, master.Page{Limit: 1})
+func (x *webRequest) fillStudy(ctx context.Context, r *dicomweb.Result, s tenant.CatalogStudy, want map[tag.Tag]bool, ls *lines) error {
+	got, err := x.p.ListSeries(ctx, tenant.SeriesFilter{PatientLabel: s.PatientLabel, StudyLabel: s.Label, Order: tenant.OrderLabel}, master.Page{Limit: 1})
 	if err != nil || len(got.Items) == 0 {
 		return err
 	}
@@ -264,8 +263,8 @@ func (x *webRequest) fillStudy(ctx context.Context, r *dicomweb.Result, s tenant
 }
 
 // fillFrom puts the attributes want names that r does not hold, from the
-// first line of the scan's metadata file.
-func (x *webRequest) fillFrom(ctx context.Context, r *dicomweb.Result, s tenant.CatalogScan, want map[tag.Tag]bool, ls *lines) error {
+// first line of the series' metadata file.
+func (x *webRequest) fillFrom(ctx context.Context, r *dicomweb.Result, s tenant.CatalogSeries, want map[tag.Tag]bool, ls *lines) error {
 	if x.d.Masked() {
 		// The first line is the first instance's, in order of UID, as the
 		// catalog lists them: one archived as received holds the sender's
@@ -309,7 +308,7 @@ func (x *webRequest) searchSeries(ctx context.Context, q dicomweb.Query, ls *lin
 		return searchAnswer{}, &dicomweb.Error{Status: http.StatusBadRequest, Message: "a search of series names one study"}
 	}
 	// The keys the search tables index are matched by them, in order of the
-	// scans' ids, so no row is read to be set aside; every other request is
+	// series' ids, so no row is read to be set aside; every other request is
 	// served from the catalog's lists.
 	conds, perr := keyConditions(q)
 	if perr != nil {
@@ -317,22 +316,22 @@ func (x *webRequest) searchSeries(ctx context.Context, q dicomweb.Query, ls *lin
 	}
 	ss := seriesSearchOf(q, conds)
 	viaSearch := ss.used && (ss.extended || !x.c.seams.seriesFromCatalog)
-	fromCatalog := func() (iterator[tenant.CatalogScan], error) {
+	fromCatalog := func() (iterator[tenant.CatalogSeries], error) {
 		switch {
 		case byStudy:
-			sess, err := x.session(ctx, studyKey.Value)
+			sess, err := x.study(ctx, studyKey.Value)
 			if err != nil {
 				return nil, err
 			}
 			if bySeries {
-				rows, err := x.scansOfStudy(ctx, studyKey.Value, uidsOf(seriesKey))
-				return &rowsOf[tenant.CatalogScan]{rows: rows}, err
+				rows, err := x.seriesOfStudy(ctx, studyKey.Value, uidsOf(seriesKey))
+				return &rowsOf[tenant.CatalogSeries]{rows: rows}, err
 			}
-			return x.searchScans(tenant.ScanFilter{SubjectLabel: sess.SubjectLabel, SessionLabel: sess.Label, Order: tenant.OrderLabel}, pageSize(q)), nil
+			return x.seriesPages(tenant.SeriesFilter{PatientLabel: sess.PatientLabel, StudyLabel: sess.Label, Order: tenant.OrderLabel}, pageSize(q)), nil
 		case bySeries:
-			var rows []tenant.CatalogScan
+			var rows []tenant.CatalogSeries
 			for _, u := range uidsOf(seriesKey) {
-				s, ok, err := x.scanBySeries(ctx, u)
+				s, ok, err := x.seriesByUID(ctx, u)
 				if err != nil {
 					return nil, err
 				}
@@ -340,26 +339,26 @@ func (x *webRequest) searchSeries(ctx context.Context, q dicomweb.Query, ls *lin
 					rows = append(rows, s)
 				}
 			}
-			return &rowsOf[tenant.CatalogScan]{rows: rows}, nil
+			return &rowsOf[tenant.CatalogSeries]{rows: rows}, nil
 		case byModality && modality.Match == dicomweb.MatchSingle:
 			if tenant.ValidateModality(modality.Value) != nil {
-				return none[tenant.CatalogScan]{}, nil
+				return none[tenant.CatalogSeries]{}, nil
 			}
-			return x.searchScans(tenant.ScanFilter{Modality: modality.Value}, pageSize(q)), nil
+			return x.seriesPages(tenant.SeriesFilter{Modality: modality.Value}, pageSize(q)), nil
 		case byDesc && (desc.Match == dicomweb.MatchSingle || dicomweb.LiteralPrefix(desc.Value) != ""):
 			prefix := desc.Value
 			if desc.Match == dicomweb.MatchWildcard {
 				prefix = dicomweb.LiteralPrefix(desc.Value)
 			}
 			if len([]rune(prefix)) > tenant.MaxSeriesDescriptionLength {
-				return none[tenant.CatalogScan]{}, nil
+				return none[tenant.CatalogSeries]{}, nil
 			}
-			return x.searchScans(tenant.ScanFilter{DescriptionPrefix: prefix, Order: tenant.OrderSeriesDescription}, pageSize(q)), nil
+			return x.seriesPages(tenant.SeriesFilter{DescriptionPrefix: prefix, Order: tenant.OrderSeriesDescription}, pageSize(q)), nil
 		}
-		return x.searchScans(tenant.ScanFilter{}, pageSize(q)), nil
+		return x.seriesPages(tenant.SeriesFilter{}, pageSize(q)), nil
 	}
 	var (
-		it  iterator[tenant.CatalogScan]
+		it  iterator[tenant.CatalogSeries]
 		err error
 	)
 	if viaSearch {
@@ -367,17 +366,17 @@ func (x *webRequest) searchSeries(ctx context.Context, q dicomweb.Query, ls *lin
 		if byStudy {
 			// A study the tenant does not hold matches nothing, as it does
 			// through the catalog's lists.
-			if _, err := x.session(ctx, studyKey.Value); err != nil {
+			if _, err := x.study(ctx, studyKey.Value); err != nil {
 				return searchAnswer{}, err
 			}
 			studyUID = studyKey.Value
 		}
-		it = x.searchedScans(ss.cond, studyUID, pageSize(q))
+		it = x.searchedSeries(ss.cond, studyUID, pageSize(q))
 	} else if it, err = fromCatalog(); err != nil {
 		return searchAnswer{}, err
 	}
-	sessions := sessionsOf(x)
-	keep := func(s tenant.CatalogScan) (bool, error) {
+	studies := studiesOf(x)
+	keep := func(s tenant.CatalogSeries) (bool, error) {
 		if x.d.Masked() {
 			// A series that holds an instance archived as received, or sits
 			// in a study that does, is left out of a masked key's search: the
@@ -387,7 +386,7 @@ func (x *webRequest) searchSeries(ctx context.Context, q dicomweb.Query, ls *lin
 			if s.AsReceived {
 				return false, nil
 			}
-			sess, err := sessions(ctx, s)
+			sess, err := studies(ctx, s)
 			if err != nil {
 				return false, err
 			}
@@ -396,9 +395,9 @@ func (x *webRequest) searchSeries(ctx context.Context, q dicomweb.Query, ls *lin
 			}
 		}
 		// The keys the search tables matched, which every row of the search
-		// is of, and the study's, whose session every row of a study's
+		// is of, and the study's, whose study every row of a study's
 		// search is in, are set aside.
-		return rowMatches(conds, func(k dicomweb.Key) bool { return skipStudy(k) || (viaSearch && indexedKey(k)) }, scanValues(s))
+		return rowMatches(conds, func(k dicomweb.Key) bool { return skipStudy(k) || (viaSearch && indexedKey(k)) }, seriesValues(s))
 	}
 	rows, more, err := walk(ctx, it, keep, q.Offset, q.Limit)
 	if err != nil && viaSearch {
@@ -427,7 +426,7 @@ func (x *webRequest) searchSeries(ctx context.Context, q dicomweb.Query, ls *lin
 	want := q.Returned()
 	return searchAnswer{n: len(rows), more: more, each: func(ctx context.Context, yield func(*dicomweb.Result) error) error {
 		for _, s := range rows {
-			sess, err := sessions(ctx, s)
+			sess, err := studies(ctx, s)
 			if err != nil {
 				return err
 			}
@@ -445,16 +444,16 @@ func (x *webRequest) searchSeries(ctx context.Context, q dicomweb.Query, ls *lin
 	}}, nil
 }
 
-// sessionsOf returns what finds the session of a scan, each session read
+// studiesOf returns what finds the study of a series, each study read
 // from the catalog once for a request's results.
-func sessionsOf(x *webRequest) func(ctx context.Context, s tenant.CatalogScan) (tenant.CatalogSession, error) {
-	held := map[[2]string]tenant.CatalogSession{}
-	return func(ctx context.Context, s tenant.CatalogScan) (tenant.CatalogSession, error) {
-		key := [2]string{s.SubjectLabel, s.SessionLabel}
+func studiesOf(x *webRequest) func(ctx context.Context, s tenant.CatalogSeries) (tenant.CatalogStudy, error) {
+	held := map[[2]string]tenant.CatalogStudy{}
+	return func(ctx context.Context, s tenant.CatalogSeries) (tenant.CatalogStudy, error) {
+		key := [2]string{s.PatientLabel, s.StudyLabel}
 		if sess, ok := held[key]; ok {
 			return sess, nil
 		}
-		sess, err := x.p.CatalogSession(ctx, s.SubjectLabel, s.SessionLabel)
+		sess, err := x.p.CatalogStudy(ctx, s.PatientLabel, s.StudyLabel)
 		if err != nil {
 			return sess, err
 		}
@@ -463,20 +462,20 @@ func sessionsOf(x *webRequest) func(ctx context.Context, s tenant.CatalogScan) (
 	}
 }
 
-// scansOfStudy returns the scans of the series of a study the tenant
+// seriesOfStudy returns the series of the Series Instance UID of a study the tenant
 // holds, in the order of the UIDs.
-func (x *webRequest) scansOfStudy(ctx context.Context, study string, series []string) ([]tenant.CatalogScan, error) {
-	labels, err := x.p.CatalogLabels(ctx, study, series)
-	if err != nil || labels.Session == nil {
+func (x *webRequest) seriesOfStudy(ctx context.Context, studyUID string, seriesUID []string) ([]tenant.CatalogSeries, error) {
+	labels, err := x.p.CatalogLabels(ctx, studyUID, seriesUID)
+	if err != nil || labels.Study == nil {
 		return nil, err
 	}
-	var out []tenant.CatalogScan
-	for _, u := range series {
-		l, ok := labels.Scans[u]
+	var out []tenant.CatalogSeries
+	for _, u := range seriesUID {
+		l, ok := labels.Series[u]
 		if !ok {
 			continue
 		}
-		s, err := x.p.CatalogScan(ctx, label.Path{Subject: labels.Session.SubjectLabel, Session: labels.Session.SessionLabel, Scan: l})
+		s, err := x.p.CatalogSeries(ctx, label.Path{Patient: labels.Study.PatientLabel, Study: labels.Study.StudyLabel, Series: l})
 		if fault.KindOf(err) == fault.NotFound {
 			continue
 		}
@@ -488,27 +487,27 @@ func (x *webRequest) scansOfStudy(ctx context.Context, study string, series []st
 	return out, nil
 }
 
-// scanBySeries returns the scan of a Series Instance UID, found by the
+// seriesByUID returns the series of a Series Instance UID, found by the
 // catalog's list of a series' instances: the key of its first instance
-// names the scan's labels (package layout).
-func (x *webRequest) scanBySeries(ctx context.Context, series string) (tenant.CatalogScan, bool, error) {
-	held, _, err := x.p.ScanInstances(ctx, series, master.Page{Limit: 1})
+// names the series' labels (package layout).
+func (x *webRequest) seriesByUID(ctx context.Context, seriesUID string) (tenant.CatalogSeries, bool, error) {
+	held, _, err := x.p.SeriesInstances(ctx, seriesUID, master.Page{Limit: 1})
 	if err != nil || len(held) == 0 {
-		return tenant.CatalogScan{}, false, err
+		return tenant.CatalogSeries{}, false, err
 	}
 	k, err := layout.Parse(held[0].Key)
 	if err != nil {
-		return tenant.CatalogScan{}, false, fault.Wrap(fault.Internal, err, "api: an instance's key is not a key of the layout")
+		return tenant.CatalogSeries{}, false, fault.Wrap(fault.Internal, err, "api: an instance's key is not a key of the layout")
 	}
-	s, err := x.p.CatalogScan(ctx, k.Path)
+	s, err := x.p.CatalogSeries(ctx, k.Path)
 	if fault.KindOf(err) == fault.NotFound {
 		return s, false, nil
 	}
 	return s, err == nil, err
 }
 
-// seriesAttributes puts what the catalog holds of a scan's series.
-func (x *webRequest) seriesAttributes(r *dicomweb.Result, sess tenant.CatalogSession, s tenant.CatalogScan, want map[tag.Tag]bool) {
+// seriesAttributes puts what the catalog holds of a series' Series Instance UID.
+func (x *webRequest) seriesAttributes(r *dicomweb.Result, sess tenant.CatalogStudy, s tenant.CatalogSeries, want map[tag.Tag]bool) {
 	set := func(t tag.Tag, vr dataelem.VR, v any) {
 		if want[t] {
 			r.Set(t, vr, v)

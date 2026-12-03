@@ -19,17 +19,17 @@ import (
 // detailRewriteIdentity says whether a move asks its identity rewrite.
 const detailRewriteIdentity = "rewrite_identity"
 
-// moveDetails returns a move's audit details: the session's path of
+// moveDetails returns a move's audit details: the study's path of
 // labels, the destination, whether it is a preview and whether it asks the
 // identity rewrite.
 func moveDetails(r *v1.MoveRequest) map[string]string {
-	return map[string]string{detailTarget: labelPath(r.GetSubjectLabel(), r.GetSessionLabel()), detailToLabel: labelPath(r.GetToSubjectLabel()),
+	return map[string]string{detailTarget: labelPath(r.GetPatientLabel(), r.GetStudyLabel()), detailToLabel: labelPath(r.GetToPatientLabel()),
 		detailValidateOnly: strconv.FormatBool(r.GetValidateOnly()), detailRewriteIdentity: strconv.FormatBool(r.GetRewriteIdentity())}
 }
 
 // mergeDetails returns a merge's audit details, as moveDetails.
 func mergeDetails(r *v1.MergeRequest) map[string]string {
-	return map[string]string{detailTarget: labelPath(r.GetSubjectLabel()), detailToLabel: labelPath(r.GetIntoSubjectLabel()),
+	return map[string]string{detailTarget: labelPath(r.GetPatientLabel()), detailToLabel: labelPath(r.GetIntoPatientLabel()),
 		detailValidateOnly: strconv.FormatBool(r.GetValidateOnly()), detailRewriteIdentity: strconv.FormatBool(r.GetRewriteIdentity())}
 }
 
@@ -44,7 +44,7 @@ type moveAsk struct {
 	details           map[string]string
 	// id and toID are the stable ids the request gives instead of the
 	// target's labels and the destination's (byID), with their fields'
-	// names; level is the level the target is, session or subject.
+	// names; level is the level the target is, study or patient.
 	id, toID           string
 	idField, toIDField string
 	level              []string
@@ -54,9 +54,9 @@ type moveAsk struct {
 // for and leaves its copy and its publish to the background.
 func (s correctionService) Move(ctx context.Context, req *v1.MoveRequest) (*v1.MoveResponse, error) {
 	p, c, err := s.move(ctx, moveAsk{procedure: nopacsv1connect.CorrectionServiceMoveProcedure, tenant: req.GetTenant(),
-		target: tenant.CorrectionTarget{Subject: req.GetSubjectLabel(), Session: req.GetSessionLabel()}, to: req.GetToSubjectLabel(),
+		target: tenant.CorrectionTarget{Patient: req.GetPatientLabel(), Study: req.GetStudyLabel()}, to: req.GetToPatientLabel(),
 		reason: req.GetReason(), validateOnly: req.GetValidateOnly(), confirm: req.GetConfirm(), rewrite: req.GetRewriteIdentity(),
-		details: moveDetails(req), id: req.GetId(), toID: req.GetToSubjectId(), idField: "id", toIDField: "to_subject_id", level: sessionLevel})
+		details: moveDetails(req), id: req.GetId(), toID: req.GetToPatientId(), idField: "id", toIDField: "to_patient_id", level: studyLevel})
 	if err != nil {
 		return nil, err
 	}
@@ -67,9 +67,9 @@ func (s correctionService) Move(ctx context.Context, req *v1.MoveRequest) (*v1.M
 // for and leaves its copy and its publish to the background.
 func (s correctionService) Merge(ctx context.Context, req *v1.MergeRequest) (*v1.MergeResponse, error) {
 	p, c, err := s.move(ctx, moveAsk{procedure: nopacsv1connect.CorrectionServiceMergeProcedure, tenant: req.GetTenant(),
-		target: tenant.CorrectionTarget{Subject: req.GetSubjectLabel()}, to: req.GetIntoSubjectLabel(), reason: req.GetReason(),
+		target: tenant.CorrectionTarget{Patient: req.GetPatientLabel()}, to: req.GetIntoPatientLabel(), reason: req.GetReason(),
 		validateOnly: req.GetValidateOnly(), confirm: req.GetConfirm(), rewrite: req.GetRewriteIdentity(), details: mergeDetails(req),
-		id: req.GetId(), toID: req.GetIntoSubjectId(), idField: "id", toIDField: "into_subject_id", level: subjectLevel})
+		id: req.GetId(), toID: req.GetIntoPatientId(), idField: "id", toIDField: "into_patient_id", level: patientLevel})
 	if err != nil {
 		return nil, err
 	}
@@ -82,7 +82,7 @@ func checkMove(a moveAsk) error {
 		return fieldOf("reason", err)
 	}
 	if err := tenant.ValidateMove(a.target, a.to); err != nil {
-		return fieldOf("to_subject_label", err)
+		return fieldOf("to_patient_label", err)
 	}
 	switch {
 	case a.validateOnly && a.confirm != "":
@@ -110,16 +110,16 @@ func (s correctionService) move(ctx context.Context, a moveAsk) (*v1.MovePreview
 	}
 	// The ids given instead of labels name what the catalog holds under
 	// them now; the move itself goes by those labels.
-	from, err := byID(ctx, p, a.idField, a.id, labelsOf(a.target.Subject, a.target.Session, ""), a.level...)
+	from, err := byID(ctx, p, a.idField, a.id, labelsOf(a.target.Patient, a.target.Study, ""), a.level...)
 	if err != nil {
 		return nil, nil, c.failWith(d, st, facts, err)
 	}
-	a.target.Subject, a.target.Session = from.Subject, from.Session
-	to, err := byID(ctx, p, a.toIDField, a.toID, labelsOf(a.to, "", ""), subjectLevel...)
+	a.target.Patient, a.target.Study = from.Patient, from.Study
+	to, err := byID(ctx, p, a.toIDField, a.toID, labelsOf(a.to, "", ""), patientLevel...)
 	if err != nil {
 		return nil, nil, c.failWith(d, st, facts, err)
 	}
-	a.to = to.Subject
+	a.to = to.Patient
 	if err := checkMove(a); err != nil {
 		return nil, nil, c.failWith(d, st, facts, err)
 	}
@@ -166,10 +166,10 @@ func (s correctionService) move(ctx context.Context, a moveAsk) (*v1.MovePreview
 
 // movePreviewMessage returns a move's preview as the contract writes it.
 func movePreviewMessage(p correct.MovePreview) *v1.MovePreview {
-	m := &v1.MovePreview{Counts: correctionCounts(p.Counts), Sessions: p.Sessions, Storages: p.Storages, Holds: p.Holds,
+	m := &v1.MovePreview{Counts: correctionCounts(p.Counts), Studies: p.Studies, Storages: p.Storages, Holds: p.Holds,
 		Clashes: p.Clashes, IssueTime: timestamppb.New(p.Issued), PurgeTime: timestamp(p.PurgeAfter), Confirm: p.Confirm}
-	if m.Sessions == nil {
-		m.Sessions = []string{}
+	if m.Studies == nil {
+		m.Studies = []string{}
 	}
 	if m.Storages == nil {
 		m.Storages = []string{}

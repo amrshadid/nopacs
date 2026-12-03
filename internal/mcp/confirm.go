@@ -82,16 +82,16 @@ type pendingToken struct {
 	kept string
 }
 
-// Issue returns a token for the change subject and when it expires.
-func (c *Confirmations) Issue(subject string) (string, time.Time, error) {
-	return c.IssueKeeping(subject, "")
+// Issue returns a token for the change patient and when it expires.
+func (c *Confirmations) Issue(patient string) (string, time.Time, error) {
+	return c.IssueKeeping(patient, "")
 }
 
 // IssueKeeping is Issue that keeps a value with the token, which Redeem
 // gives back: a server's own confirm token that a preview showed, so the
 // confirmed change carries exactly it. The value stays in this process and
 // is never part of the token.
-func (c *Confirmations) IssueKeeping(subject, kept string) (string, time.Time, error) {
+func (c *Confirmations) IssueKeeping(patient, kept string) (string, time.Time, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := c.ready(); err != nil {
@@ -123,18 +123,18 @@ func (c *Confirmations) IssueKeeping(subject, kept string) (string, time.Time, e
 	raw := make([]byte, 0, tokenLen)
 	raw = append(raw, nonce[:]...)
 	raw = binary.BigEndian.AppendUint64(raw, uint64(exp.Unix())) // #nosec G115 -- a time after 1970, from the clock
-	raw = append(raw, c.mac(raw, subject)...)
+	raw = append(raw, c.mac(raw, patient)...)
 	c.pending[nonce] = pendingToken{exp: exp, kept: kept}
 	return base64.RawURLEncoding.EncodeToString(raw), exp, nil
 }
 
-// Redeem accepts token for the change subject once, or returns why not: a
+// Redeem accepts token for the change patient once, or returns why not: a
 // token not of this form, one issued for another change or by another
 // process, one already used, or one past its expiry. A token refused for
 // another change stays usable for its own, so a call with arguments that
 // differ by mistake does not cost the person the preview they read. It
 // returns what IssueKeeping kept with the token.
-func (c *Confirmations) Redeem(token, subject string) (string, error) {
+func (c *Confirmations) Redeem(token, patient string) (string, error) {
 	raw, err := base64.RawURLEncoding.DecodeString(token)
 	if err != nil || len(raw) != tokenLen {
 		return "", ErrTokenMalformed
@@ -145,7 +145,7 @@ func (c *Confirmations) Redeem(token, subject string) (string, error) {
 		return "", err
 	}
 	body := raw[:nonceLen+8]
-	if !hmac.Equal(raw[nonceLen+8:], c.mac(body, subject)) {
+	if !hmac.Equal(raw[nonceLen+8:], c.mac(body, patient)) {
 		return "", ErrTokenMismatch
 	}
 	var nonce [nonceLen]byte
@@ -179,14 +179,14 @@ func (c *Confirmations) ready() error {
 	return nil
 }
 
-// mac is the HMAC of a token's nonce and expiry and the change. The subject
-// is written after its length, so no two pairs of body and subject are read
+// mac is the HMAC of a token's nonce and expiry and the change. The patient
+// is written after its length, so no two pairs of body and patient are read
 // as one.
-func (c *Confirmations) mac(body []byte, subject string) []byte {
+func (c *Confirmations) mac(body []byte, patient string) []byte {
 	h := hmac.New(sha256.New, c.key)
 	_, _ = h.Write(body)
-	_, _ = h.Write(binary.BigEndian.AppendUint64(nil, uint64(len(subject))))
-	_, _ = h.Write([]byte(subject))
+	_, _ = h.Write(binary.BigEndian.AppendUint64(nil, uint64(len(patient))))
+	_, _ = h.Write([]byte(patient))
 	return h.Sum(nil)
 }
 

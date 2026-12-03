@@ -16,12 +16,12 @@ func correctionSetup(f *fakeserver.Server) {
 	addTenants(f, 1)
 	f.CreateStorage("t000", &v1.Storage{Name: "main"})
 	f.AddCorrection("t000", &v1.Correction{Id: "cor_1", Kind: v1.CorrectionKind_CORRECTION_KIND_DELETE, State: v1.CorrectionState_CORRECTION_STATE_COMMITTED,
-		Target: &v1.CorrectionTarget{SubjectLabel: "sub-1"}, Reason: "consent withdrawn", Counts: &v1.CorrectionCounts{Instances: 4, Bytes: 4096},
+		Target: &v1.CorrectionTarget{PatientLabel: "pat-1"}, Reason: "consent withdrawn", Counts: &v1.CorrectionCounts{Instances: 4, Bytes: 4096},
 		CreateTime: timestamp(-24), PurgeTime: timestamp(24 * 6),
 		Dispositions:    []*v1.StorageDisposition{{Storage: "main", ObjectsRemoved: 4}, {Storage: "copy", ReplicaOf: "main", ObjectsUnknown: 4}},
 		CopiesAbandoned: []string{"copy"}, OverrideRetention: true, OverrideReason: "consent withdrawn in writing"})
 	f.AddCorrection("t000", &v1.Correction{Id: "cor_2", Kind: v1.CorrectionKind_CORRECTION_KIND_RELABEL, State: v1.CorrectionState_CORRECTION_STATE_COMMITTED,
-		Target: &v1.CorrectionTarget{SubjectLabel: "sub-2"}, ToLabel: "sub-3", Counts: &v1.CorrectionCounts{Instances: 2}, CreateTime: timestamp(-2)})
+		Target: &v1.CorrectionTarget{PatientLabel: "pat-2"}, ToLabel: "pat-3", Counts: &v1.CorrectionCounts{Instances: 2}, CreateTime: timestamp(-2)})
 }
 
 // TestCorrectionsListAndDetail guards the list and the detail of a
@@ -32,7 +32,7 @@ func TestCorrectionsListAndDetail(t *testing.T) {
 	forSizes(t, func(t *testing.T, w, h int) {
 		r := newRig(t, w, h, correctionSetup)
 		r.key("enter", "enter", "x")
-		r.expect("Corrections of t000", "cor_1", "delete", "committed", "sub-1", "cor_2", "relabel")
+		r.expect("Corrections of t000", "cor_1", "delete", "committed", "pat-1", "cor_2", "relabel")
 		r.key("down", "enter")
 		r.expect("Correction cor_1", "─ What it changes ")
 		r.expectWhole("─ Storages ", "On main", "4 removed:", "On copy (replica of main)", "4 unknown", "Abandoned", "detached before")
@@ -51,7 +51,7 @@ func TestDeleteShowsItsPreviewAndNeedsTheTargetTyped(t *testing.T) {
 		r.expect("Delete data in t000", "Nothing is deleted until you")
 		deletes := r.calls("Delete")
 		// A target and no reason: refused before anything is sent.
-		r.typeText("sub-9/ses-1")
+		r.typeText("pat-9/stu-1")
 		r.key("enter", "enter", "enter", "enter", "enter")
 		r.expect("say why the data is deleted")
 		// An override without its reason.
@@ -65,32 +65,32 @@ func TestDeleteShowsItsPreviewAndNeedsTheTargetTyped(t *testing.T) {
 		}
 		r.typeText("consent withdrawn in writing")
 		r.key("enter")
-		r.expect("Delete sub-9/ses-1", "─ Delete ")
+		r.expect("Delete pat-9/stu-1", "─ Delete ")
 		r.expectWhole("─ Per storage ", "─ Confirm ", "overridden: consent withdrawn")
-		r.expectRow("Removes", "1 subjects, 1")
+		r.expectRow("Removes", "1 patients, 1")
 		r.expectRow("On main", "removed (directory)")
 		r.expectRow("Retention", "overridden:")
-		r.expectRow("Confirm token", "fake.sub-9/ses-1")
+		r.expectRow("Confirm token", "fake.pat-9/stu-1")
 		if got := r.calls("Delete"); got != deletes+1 {
 			t.Fatalf("Delete was called %d times for the preview", got-deletes)
 		}
 
 		r.key("c")
-		r.expect("Delete sub-9/ses-1", "This hides 1 instances from every read")
+		r.expect("Delete pat-9/stu-1", "This hides 1 instances from every read")
 		r.key("enter")
-		r.expect("not done: type sub-9/ses-1 exactly")
-		r.typeText("sub-9")
+		r.expect("not done: type pat-9/stu-1 exactly")
+		r.typeText("pat-9")
 		r.key("enter")
 		if r.calls("Delete") != deletes+1 {
 			t.Fatalf("a delete was sent with the target half typed")
 		}
 		r.key("ctrl+u")
-		r.typeText("sub-9/ses-1")
+		r.typeText("pat-9/stu-1")
 		r.key("enter")
 		if r.calls("Delete") != deletes+2 {
 			t.Fatalf("the delete was not sent")
 		}
-		r.expect("Corrections of t000", "deleted sub-9/ses-1: correction")
+		r.expect("Corrections of t000", "deleted pat-9/stu-1: correction")
 		if cs := r.fake.Corrections("t000"); len(cs) != 3 || !cs[2].GetOverrideRetention() || cs[2].GetOverrideReason() != "consent withdrawn in writing" {
 			t.Errorf("the correction: %v", cs)
 		}
@@ -109,15 +109,15 @@ func TestRelabelReplaceUndoPurgeNeedTheirTypedConfirmation(t *testing.T) {
 	r.key("l")
 	r.expect("Relabel data in t000", "undo stops a relabel still copying")
 	relabels := r.calls("Relabel")
-	r.typeText("sub-5")
+	r.typeText("pat-5")
 	r.key("tab")
-	r.typeText("sub-6")
+	r.typeText("pat-6")
 	r.key("tab")
 	r.typeText("wrong label")
 	r.key("tab")
-	r.typeText("sub-")
+	r.typeText("pat-")
 	r.key("enter")
-	r.expect("not done: type sub-5 again, exactly, to go ahead")
+	r.expect("not done: type pat-5 again, exactly, to go ahead")
 	if r.calls("Relabel") != relabels {
 		t.Fatalf("a relabel was sent with the confirmation wrong")
 	}
@@ -179,8 +179,8 @@ func TestFindingsAreListedAndScrubAndRebuildAskFirst(t *testing.T) {
 	r := newRig(t, 120, 30, func(f *fakeserver.Server) {
 		correctionSetup(f)
 		f.AddScrubFinding("t000", &v1.ScrubFinding{Id: "fnd_9", Kind: v1.ScrubFindingKind_SCRUB_FINDING_KIND_ORPHAN, Storage: "main", Key: "k", FindTime: timestamp(-1)})
-		f.AddScrubFinding("t000", &v1.ScrubFinding{Id: "fnd_8", Kind: v1.ScrubFindingKind_SCRUB_FINDING_KIND_MANIFEST_DAMAGED, Storage: "main", SubjectLabel: "sub-1",
-			SessionLabel: "ses-1", ScanLabel: "scan-1", ExpectedSize: proto.Int64(5), FindTime: timestamp(-2)})
+		f.AddScrubFinding("t000", &v1.ScrubFinding{Id: "fnd_8", Kind: v1.ScrubFindingKind_SCRUB_FINDING_KIND_MANIFEST_DAMAGED, Storage: "main", PatientLabel: "pat-1",
+			StudyLabel: "stu-1", SeriesLabel: "ser-1", ExpectedSize: proto.Int64(5), FindTime: timestamp(-2)})
 	})
 	r.key("enter", "enter", "f")
 	r.expect("Scrub findings of t000", "fnd_9", "orphan", "fnd_8", "manifest-damaged")

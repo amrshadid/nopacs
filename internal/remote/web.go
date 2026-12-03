@@ -113,23 +113,23 @@ func (c *Client) qido(ctx context.Context, r Request, limit int, onMatch func(Ma
 		return FindResult{}, err
 	}
 	match, include := r.QIDO()
-	study, series := match["StudyInstanceUID"], match["SeriesInstanceUID"]
+	studyUID, seriesUID := match["StudyInstanceUID"], match["SeriesInstanceUID"]
 	q := dicomweb.Query{Match: match, IncludeFields: include, Limit: limit + 1}
 	level := dicomweb.SearchStudies
 	switch r.Level {
 	case LevelSeries:
 		delete(q.Match, "StudyInstanceUID")
-		level, series = dicomweb.SearchSeries, ""
+		level, seriesUID = dicomweb.SearchSeries, ""
 	case LevelImage:
 		delete(q.Match, "StudyInstanceUID")
 		delete(q.Match, "SeriesInstanceUID")
 		level = dicomweb.SearchInstances
 	default:
-		study, series = "", ""
+		studyUID, seriesUID = "", ""
 	}
 	var out FindResult
 	var handed error
-	err = client.SearchEach(ctx, level, study, series, q, maxMatchBytes, func(ds *dataset.Dataset) error {
+	err = client.SearchEach(ctx, level, studyUID, seriesUID, q, maxMatchBytes, func(ds *dataset.Dataset) error {
 		if out.Total >= int64(limit) {
 			out.Truncated = true
 			return errStopSearch

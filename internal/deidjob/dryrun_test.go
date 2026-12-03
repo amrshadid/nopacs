@@ -14,32 +14,32 @@ import (
 	"github.com/amrshadid/nopacs/internal/testkit"
 )
 
-// rawSession archives public files as received into session ses-raw: an
+// rawStudy archives public files as received into study stu-raw: an
 // MR image, two CT images of one series, a secondary capture and an
 // ultrasound cine; and returns their SOP Instance UIDs by name.
-func (f *fixture) rawSession() map[string]string {
+func (f *fixture) rawStudy() map[string]string {
 	f.t.Helper()
 	names := map[string]string{}
-	var scans []scanFiles
+	var seriesList []seriesFiles
 	for _, sc := range []struct {
 		label string
 		files []string
 	}{{"mr", []string{"MR_small.dcm"}}, {"ct", []string{"ct5n-2062.dcm", "ct5n-2392.dcm"}},
 		{"sc", []string{"SC_rgb_rle_2frame.dcm"}}, {"us", []string{"jpeg_3frame_nobot.dcm"}}} {
-		s := scanFiles{label: sc.label}
+		s := seriesFiles{label: sc.label}
 		for _, n := range sc.files {
 			b := corpus(f.t, n)
 			_, _, names[n] = uidsOf(f.t, b)
 			s.files = append(s.files, b)
 		}
-		scans = append(scans, s)
+		seriesList = append(seriesList, s)
 	}
-	f.archive("ses-raw", scans...)
+	f.archive("stu-raw", seriesList...)
 	return names
 }
 
 // TestDryRunReportsHoldsAndChangesNothing guards a dry run over an
-// archived session: a profile version run over files archived as received
+// archived study: a profile version run over files archived as received
 // passes the MR and CT images and reports the secondary capture and the
 // ultrasound cine as files it would hold, each with its reason and cause,
 // listed as would_hold; its tallies count what each rule did, the holds by
@@ -49,10 +49,10 @@ func (f *fixture) rawSession() map[string]string {
 func TestDryRunReportsHoldsAndChangesNothing(t *testing.T) {
 	f := newFixture(t)
 	ref := f.storeVersion("research", basicProfile())
-	names := f.rawSession()
+	names := f.rawStudy()
 	before := f.snapshot()
 	s := f.start(f.config())
-	j := f.createDeid(tenant.DeidDryRun, ref, "ses-raw")
+	j := f.createDeid(tenant.DeidDryRun, ref, "stu-raw")
 	s.Poke("lab")
 	j = f.waitJob(s, j.ID, 30*time.Second, ended)
 	if j.State != tenant.JobPartial || j.Counts.Instances != 5 || j.Counts.InstancesSent != 3 || j.Counts.InstancesRefused != 2 ||
@@ -101,7 +101,7 @@ func TestDryRunReportsHoldsAndChangesNothing(t *testing.T) {
 func TestDryRunUsesNoTenantSecret(t *testing.T) {
 	f := newFixture(t)
 	ref := f.storeVersion("research", basicProfile())
-	names := f.rawSession()
+	names := f.rawStudy()
 	var mu sync.Mutex
 	var unitKeys []engine.Keys
 	values := 0
@@ -120,7 +120,7 @@ func TestDryRunUsesNoTenantSecret(t *testing.T) {
 		}
 	})
 	s := f.start(cfg)
-	j := f.createDeid(tenant.DeidDryRun, ref, "ses-raw")
+	j := f.createDeid(tenant.DeidDryRun, ref, "stu-raw")
 	s.Poke("lab")
 	f.waitJob(s, j.ID, 30*time.Second, ended)
 	if n := f.keyCalls.Load(); n != 0 {
@@ -149,14 +149,14 @@ func TestDryRunOfEachInstancesOwnVersion(t *testing.T) {
 	f := newFixture(t)
 	ref := f.storeVersion("research", basicProfile())
 	mr := corpus(t, "MR_small.dcm")
-	f.archive("ses-1", scanFiles{label: "mr", files: [][]byte{deidentify(t, mr, basicProfile(), ref)}, profile: ref})
+	f.archive("stu-1", seriesFiles{label: "mr", files: [][]byte{deidentify(t, mr, basicProfile(), ref)}, profile: ref})
 	g := testkit.NewGenerator(t, mr)
 	r, _ := g.File(1, 0)
 	raw, err := io.ReadAll(r)
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.archive("ses-2", scanFiles{label: "raw", files: [][]byte{raw}})
+	f.archive("stu-2", seriesFiles{label: "raw", files: [][]byte{raw}})
 	s := f.start(f.config())
 	j := f.createDeid(tenant.DeidDryRun, tenant.ProfileRef{}, "")
 	s.Poke("lab")

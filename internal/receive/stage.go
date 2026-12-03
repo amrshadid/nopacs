@@ -23,7 +23,7 @@ import (
 // larger than the file received, which the receiver's bound held.
 const checkHeadroom = 1 << 20
 
-// prepare makes each file of a scan ready to be put on the storage, by how
+// prepare makes each file of a series ready to be put on the storage, by how
 // its row says it was recorded (tenant.ReceivedFile.Deidentified), never by
 // the receiver's choice now or by what its UIDs look like: a file recorded
 // as received goes as it is, unless its receiver de-identifies now, when it
@@ -182,9 +182,9 @@ func (p *Pipeline) deidentify(ctx context.Context, r tenant.Reception, rcv tenan
 	if p.cfg.Check == nil {
 		return wr, nil, errNoCheck
 	}
-	// The file's own subject must be its session's: the engine keys its
+	// The file's own patient must be its study's: the engine keys its
 	// date shift and hashed Patient ID by the file's own identity.
-	reason, details, err := p.subjectAgrees(ctx, rcv, path, wr.f, h)
+	reason, details, err := p.patientAgrees(ctx, rcv, path, wr.f, h)
 	if err != nil {
 		return wr, nil, err
 	}
@@ -352,7 +352,7 @@ func labelResidual(rcv tenant.Receiver, path label.Path, needles engine.Needles)
 	if len(rcv.PlainPlaceholders()) == 0 {
 		return "", ""
 	}
-	for _, l := range []struct{ level, label string }{{"subject", path.Subject}, {"session", path.Session}, {"scan", path.Scan}} {
+	for _, l := range []struct{ level, label string }{{"patient", path.Patient}, {"study", path.Study}, {"series", path.Series}} {
 		low := strings.ToLower(l.label)
 		for _, n := range needles {
 			if n.Kind == engine.NeedleList {

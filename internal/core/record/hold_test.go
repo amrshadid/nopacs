@@ -15,9 +15,9 @@ import (
 	"github.com/amrshadid/nopacs/internal/secret"
 )
 
-// holdRec returns an active hold record of a session.
+// holdRec returns an active hold record of a study.
 func holdRec() Hold {
-	return Hold{Format: Format, Kind: HoldKind, ID: opID, Level: LevelSession, Subject: "SUB-001", Session: "ses-1", State: HoldActive,
+	return Hold{Format: Format, Kind: HoldKind, ID: opID, Level: LevelStudy, Patient: "SUB-001", Study: "stu-1", State: HoldActive,
 		ReasonSHA256: ReasonDigest("litigation 2026-17"), PlacedBy: "K1234567890a", Placed: t0, Seq: 1}
 }
 
@@ -56,17 +56,17 @@ func TestHoldRecordRoundTrip(t *testing.T) {
 	}
 	for _, x := range []Hold{
 		{Level: LevelTenant},
-		{Level: LevelSubject, Subject: "SUB-001"},
-		{Level: LevelScan, Subject: "SUB-001", Session: "ses-1", Scan: "T1w"},
+		{Level: LevelPatient, Patient: "SUB-001"},
+		{Level: LevelSeries, Patient: "SUB-001", Study: "stu-1", Series: "T1w"},
 	} {
 		h := holdRec()
-		h.Level, h.Subject, h.Session, h.Scan = x.Level, x.Subject, x.Session, x.Scan
+		h.Level, h.Patient, h.Study, h.Series = x.Level, x.Patient, x.Study, x.Series
 		b, err := EncodeHold(h, tenantA, testKeys)
 		if err != nil {
 			t.Fatalf("%s: %v", x.Level, err)
 		}
 		got, err := DecodeHold(bytes.NewReader(b), tenantA, testKeys)
-		if err != nil || got.Level != x.Level || got.Subject != x.Subject || got.Session != x.Session || got.Scan != x.Scan {
+		if err != nil || got.Level != x.Level || got.Patient != x.Patient || got.Study != x.Study || got.Series != x.Series {
 			t.Fatalf("%s: read back %+v, %v", x.Level, got, err)
 		}
 	}
@@ -83,10 +83,10 @@ func TestHoldRecordRefusesWhatItWouldNotWrite(t *testing.T) {
 		"format":           func(h *Hold) { h.Format = 2 },
 		"id":               func(h *Hold) { h.ID = "op-1" },
 		"level":            func(h *Hold) { h.Level = "instance" },
-		"label below":      func(h *Hold) { h.Scan = "T1w" },
-		"no label":         func(h *Hold) { h.Session = "" },
+		"label below":      func(h *Hold) { h.Series = "T1w" },
+		"no label":         func(h *Hold) { h.Study = "" },
 		"tenant labels":    func(h *Hold) { h.Level = LevelTenant },
-		"bad label":        func(h *Hold) { h.Subject = ".corrections" },
+		"bad label":        func(h *Hold) { h.Patient = ".corrections" },
 		"reason":           func(h *Hold) { h.ReasonSHA256 = "litigation" },
 		"key id":           func(h *Hold) { h.PlacedBy = "a key" },
 		"no placed":        func(h *Hold) { h.Placed = time.Time{} },
@@ -134,7 +134,7 @@ func TestHoldRecordAuthenticated(t *testing.T) {
 	for name, in := range map[string]string{
 		"active again": strings.Replace(strings.Replace(s, `"state":"released"`, `"state":"active"`, 1),
 			`,"released":"2026-11-20T09:30:00.123456Z"`, "", 1),
-		"subject": strings.Replace(s, `"subject":"SUB-001"`, `"subject":"SUB-002"`, 1),
+		"patient": strings.Replace(s, `"patient":"SUB-001"`, `"patient":"SUB-002"`, 1),
 		"seq":     strings.Replace(s, `"seq":2`, `"seq":3`, 1),
 		"no mac":  macField.ReplaceAllString(s, "}\n"),
 		"tenant":  strings.Replace(s, tenantA, tenantB, 1),

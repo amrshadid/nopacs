@@ -17,7 +17,7 @@ import (
 // as invalid, and doing either takes a bounded amount of memory, for both
 // databases.
 func TestEveryInsideEveryStaysWithinTheBounds(t *testing.T) {
-	levels := []string{"session", "scan"}
+	levels := []string{"study", "series"}
 	for _, d := range []struct {
 		name string
 		d    query.Dialect
@@ -28,8 +28,8 @@ func TestEveryInsideEveryStaysWithinTheBounds(t *testing.T) {
 			for i := 0; i < depth; i++ {
 				b.WriteString("every " + levels[i%2] + " (")
 			}
-			if levels[(depth-1)%2] == "session" {
-				b.WriteString(`session.receiver == "x"`)
+			if levels[(depth-1)%2] == "study" {
+				b.WriteString(`study.receiver == "x"`)
 			} else {
 				b.WriteString(strings.TrimSuffix(strings.Repeat(`Modality == "MR" and `, 10), " and "))
 			}
@@ -41,7 +41,7 @@ func TestEveryInsideEveryStaysWithinTheBounds(t *testing.T) {
 			c := query.Compiler{Registry: search.Registry(), Dialect: d.d, Now: time.Now()}
 			var m0, m1 runtime.MemStats
 			runtime.ReadMemStats(&m0)
-			q, err := c.Compile(n, query.LevelScan)
+			q, err := c.Compile(n, query.LevelSeries)
 			runtime.ReadMemStats(&m1)
 			if mb := (m1.TotalAlloc - m0.TotalAlloc) >> 20; mb > 16 {
 				t.Errorf("%s depth %d: compiling allocated %d MB", d.name, depth, mb)

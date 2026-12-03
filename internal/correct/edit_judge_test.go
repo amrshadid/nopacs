@@ -54,9 +54,9 @@ func (noCodes) Assign(_ context.Context, keys []engine.LookupKey) ([]string, err
 func lookupJudge(t *testing.T, l engine.Lookups) ProfileJudge {
 	t.Helper()
 	doc := editProfileDoc()
-	doc.Rules = append(doc.Rules, &v1.ProfileRule{Name: "subject",
+	doc.Rules = append(doc.Rules, &v1.ProfileRule{Name: "patient",
 		Selector: &v1.ProfileSelector{Kind: &v1.ProfileSelector_Keyword{Keyword: "PatientID"}},
-		Action: &v1.ProfileAction{Kind: &v1.ProfileAction_Lookup{Lookup: &v1.LookupAction{Table: "subjects",
+		Action: &v1.ProfileAction{Kind: &v1.ProfileAction_Lookup{Lookup: &v1.LookupAction{Table: "patients",
 			OnMissing: v1.LookupMissing_LOOKUP_MISSING_QUARANTINE}}}})
 	v, err := profile.New(editProfile.Name, editProfile.Version, doc, profile.Shipped())
 	if err != nil {

@@ -200,7 +200,7 @@ func jobFailuresPage(c *ctx, owner, gen int, token, tenant, id string) tea.Cmd {
 				if f.GetPeerStatus() != 0 {
 					status = fmt.Sprintf("%04X", f.GetPeerStatus())
 				}
-				rows = append(rows, row{cells: []string{f.GetSubjectLabel() + "/" + f.GetSessionLabel() + "/" + f.GetScanLabel(), f.GetInstanceId(),
+				rows = append(rows, row{cells: []string{f.GetPatientLabel() + "/" + f.GetStudyLabel() + "/" + f.GetSeriesLabel(), f.GetInstanceId(),
 					output.JobFailureCode(f.GetCode()), status, output.Dash(f.GetDetail()), listTime(f.GetTime(), loc)}, ref: f})
 			}
 			return pageMsg{gen: gen, rows: rows, next: r.GetNextPageToken()}

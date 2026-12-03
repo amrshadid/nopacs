@@ -49,7 +49,7 @@ func testQuotaCounts(e *cenv) {
 	a, b := e.setupTwo()
 	all := append(append([]tenant.ReceivedFile{}, a.files...), b.files...)
 	use := tenant.QuotaUse{HeldInstances: 8, HeldBytes: sizes(all...)}
-	e.wantUse("after two sessions archived", use)
+	e.wantUse("after two studies archived", use)
 
 	// Recorded and not archived: counted as receiving from the record on.
 	r := e.openReception("recv", 3, at(200))
@@ -86,13 +86,13 @@ func testQuotaCounts(e *cenv) {
 	use.PurgeInstances, use.PurgeBytes = 1, in.Size
 	e.wantUse("after a replace", use)
 
-	// An edit of the other scan of the first session: three new revisions
+	// An edit of the other series of the first study: three new revisions
 	// of 900 bytes held, the three it supersedes awaiting their purge.
-	target := tenant.CorrectionTarget{Subject: "sub-01", Session: "ses-1", Scan: "scan-" + uidOf(2, 101)}
+	target := tenant.CorrectionTarget{Patient: "pat-01", Study: "stu-1", Series: "ser-" + uidOf(2, 101)}
 	ed, targets, err := e.prepareEdit(target, 700)
 	e.ok("PrepareCorrection of an edit", err)
 	if len(targets) != 3 {
-		e.Fatalf("the edit's targets are %+v, want the scan's three instances", targets)
+		e.Fatalf("the edit's targets are %+v, want the series' three instances", targets)
 	}
 	e.commitEdit(ed, targets, 710)
 	old := sizes(a.files[3:]...)
@@ -102,7 +102,7 @@ func testQuotaCounts(e *cenv) {
 
 	// A delete of one instance: from held to awaiting purge.
 	gone := b.files[0]
-	del := e.prepareDelete(tenant.CorrectionTarget{Subject: "sub-01", Session: "ses-2", Scan: "scan-" + uidOf(2, 200),
+	del := e.prepareDelete(tenant.CorrectionTarget{Patient: "pat-01", Study: "stu-2", Series: "ser-" + uidOf(2, 200),
 		Instance: gone.SOPInstanceUID}, 800)
 	e.wantUse("with a delete prepared", use)
 	e.commit(del.ID, 810, nil)
@@ -142,16 +142,16 @@ func testQuotaCounts(e *cenv) {
 	use.PurgeInstances, use.PurgeBytes = use.PurgeInstances-1, use.PurgeBytes-in.Size
 	e.wantUse("after the replace's purge", use)
 
-	// A session's delete and its undo: everything back where it was.
-	ses := e.prepareDelete(tenant.CorrectionTarget{Subject: "sub-01", Session: "ses-2"}, 900)
+	// A study's delete and its undo: everything back where it was.
+	ses := e.prepareDelete(tenant.CorrectionTarget{Patient: "pat-01", Study: "stu-2"}, 900)
 	e.commit(ses.ID, 910, nil)
 	moved := use
 	moved.HeldInstances, moved.HeldBytes = moved.HeldInstances-1, moved.HeldBytes-b.files[1].Size
 	moved.PurgeInstances, moved.PurgeBytes = moved.PurgeInstances+1, moved.PurgeBytes+b.files[1].Size
-	e.wantUse("after a session's delete", moved)
-	_, err = e.p.UndoCorrection(e.ctx, ses.ID, "the wrong session", at(920), e.audit(), nil)
+	e.wantUse("after a study's delete", moved)
+	_, err = e.p.UndoCorrection(e.ctx, ses.ID, "the wrong study", at(920), e.audit(), nil)
 	e.ok("UndoCorrection", err)
-	e.wantUse("after the session's delete was undone", use)
+	e.wantUse("after the study's delete was undone", use)
 
 	// The edit's purge: its three old revisions stop counting.
 	_, err = e.p.StartPurge(e.ctx, ed.ID, at(930), &master.AuditEntry{ID: e.id("a"), Time: at(930), Method: "PurgeCorrection",
@@ -162,11 +162,11 @@ func testQuotaCounts(e *cenv) {
 	use.PurgeInstances, use.PurgeBytes = 0, 0
 	e.wantUse("after every purge", use)
 	e.wantTotalsRecounted("after every purge")
-	held := allPages(e.penv, 1000, func(pg master.Page) ([]tenant.ScanInstance, string, error) {
-		return e.p.ListHeldInstances(e.ctx, label.Path{Subject: "sub-01", Session: "ses-1", Scan: "scan-" + uidOf(2, 101)}, pg)
+	held := allPages(e.penv, 1000, func(pg master.Page) ([]tenant.SeriesInstance, string, error) {
+		return e.p.ListHeldInstances(e.ctx, label.Path{Patient: "pat-01", Study: "stu-1", Series: "ser-" + uidOf(2, 101)}, pg)
 	})
 	if len(held) != 3 || held[0].Size != 900 {
-		e.Fatalf("the edited scan holds %+v, want three instances of 900 bytes", held)
+		e.Fatalf("the edited series holds %+v, want three instances of 900 bytes", held)
 	}
 }
 
@@ -175,7 +175,7 @@ func testQuotaCounts(e *cenv) {
 // hold, the deleted instance still awaiting its purge.
 func testQuotaRebuilt(e *renv) {
 	e.rebuildSetup()
-	before := e.liveScans()
+	before := e.liveSeries()
 	var heldBytes int64
 	for _, s := range before {
 		for _, in := range s.instances {
@@ -183,14 +183,14 @@ func testQuotaRebuilt(e *renv) {
 		}
 	}
 	gone := before[0].instances[0]
-	c := (&cenv{senv: e.senv}).prepareDelete(tenant.CorrectionTarget{Subject: before[0].scan.Path.Subject,
-		Session: before[0].scan.Path.Session, Scan: before[0].scan.Path.Scan, Instance: gone.SOPInstanceUID}, 50)
+	c := (&cenv{senv: e.senv}).prepareDelete(tenant.CorrectionTarget{Patient: before[0].series.Path.Patient,
+		Study: before[0].series.Path.Study, Series: before[0].series.Path.Series, Instance: gone.SOPInstanceUID}, 50)
 	(&cenv{senv: e.senv}).commit(c.ID, 60, nil)
 	want := tenant.QuotaUse{HeldInstances: 7, HeldBytes: heldBytes - gone.Size, PurgeInstances: 1, PurgeBytes: gone.Size}
 	e.wantUse("after a delete", want)
 	e.createRebuild("rb-q", tenant.RebuildReplace)
 	w := e.claimRebuild(at(100))
-	e.build(w, e.liveScans(), 1000)
+	e.build(w, e.liveSeries(), 1000)
 	_, err := e.p.ActivateCatalog(e.ctx, w.Fence(), at(110))
 	e.ok("ActivateCatalog", err)
 	e.wantUse("after the rebuild", want)

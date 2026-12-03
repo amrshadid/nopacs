@@ -182,7 +182,7 @@ func (k Sending) CommitmentReady(ctx context.Context, id string, protected bool,
 }
 
 // CommitmentMark implements tenant.Commitments: the newest event's id,
-// which every reception step and correction writes, and the scans the
+// which every reception step and correction writes, and the series the
 // replicas hold in step, which a protected commitment waits on. Two equal
 // marks mean nothing a decision reads has been added between them.
 func (k Sending) CommitmentMark(ctx context.Context) (string, error) {

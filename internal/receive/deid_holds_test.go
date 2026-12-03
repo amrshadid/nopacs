@@ -24,7 +24,7 @@ import (
 // placing UID it names, never the original.
 func TestHoldsAtLandingHoldNoOriginal(t *testing.T) {
 	ct := corpus(t, studyFiles[0])
-	study, series, inst := fileUIDs(t, ct)
+	studyUID, seriesUID, inst := fileUIDs(t, ct)
 	class := "1.2.840.10008.5.1.4.1.1.2"
 	noSeries := rewrite(t, ct, "", func(ds *dataset.Dataset) { ds.Remove(tag.New(0x0020, 0x000E)) })
 	for _, c := range []struct {
@@ -35,15 +35,15 @@ func TestHoldsAtLandingHoldNoOriginal(t *testing.T) {
 		reason tenant.QuarantineReason
 		// uids are the placing UIDs the record holds, remapped; empty
 		// for one the record cannot read.
-		study, series, inst string
+		studyUID, seriesUID, inst string
 		// keyed says the record keeps a checksum, keyed.
 		keyed bool
 	}{
 		{name: "SOP class not accepted", opts: envOptions{sopClasses: []string{"1.2.3.4"}}, body: ct,
-			reason: tenant.QuarantineSOPClassNotAccepted, study: study, series: series, inst: inst, keyed: true},
-		{name: "UIDs told otherwise", body: ct, told: Arrival{SOPClassUID: class, SOPInstanceUID: inst, StudyUID: "1.2.3", SeriesUID: series},
-			reason: tenant.QuarantineUIDMismatch, study: study, series: series, inst: inst, keyed: true},
-		{name: "a placing UID missing", body: noSeries, reason: tenant.QuarantineBadUID, study: study, inst: inst, keyed: true},
+			reason: tenant.QuarantineSOPClassNotAccepted, studyUID: studyUID, seriesUID: seriesUID, inst: inst, keyed: true},
+		{name: "UIDs told otherwise", body: ct, told: Arrival{SOPClassUID: class, SOPInstanceUID: inst, StudyUID: "1.2.3", SeriesUID: seriesUID},
+			reason: tenant.QuarantineUIDMismatch, studyUID: studyUID, seriesUID: seriesUID, inst: inst, keyed: true},
+		{name: "a placing UID missing", body: noSeries, reason: tenant.QuarantineBadUID, studyUID: studyUID, inst: inst, keyed: true},
 		{name: "not DICOM", body: []byte("plain text that a sender called a DICOM file\n"), reason: tenant.QuarantineNotDICOM, keyed: true},
 		{name: "a header past the bound", opts: envOptions{headerLimit: func(context.Context) (int64, error) { return 256, nil }}, body: ct,
 			reason: tenant.QuarantineHeaderTooLarge, keyed: true},
@@ -65,7 +65,7 @@ func TestHoldsAtLandingHoldNoOriginal(t *testing.T) {
 			if !q.Deidentified {
 				t.Error("the record is not marked de-identified")
 			}
-			want := map[string][2]string{"study": {q.StudyUID, c.study}, "series": {q.SeriesUID, c.series}, "instance": {q.SOPInstanceUID, c.inst}}
+			want := map[string][2]string{"study": {q.StudyUID, c.studyUID}, "series": {q.SeriesUID, c.seriesUID}, "instance": {q.SOPInstanceUID, c.inst}}
 			for what, v := range want {
 				got, orig := v[0], v[1]
 				switch {

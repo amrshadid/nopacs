@@ -384,9 +384,9 @@ message ProfileDocument {
   // list).
   UnnamedElements unnamed = 3;
 
-  // The largest date shift, in days: each subject's dates move back by a
+  // The largest date shift, in days: each patient's dates move back by a
   // whole number of days from 1 to this number, the same for every file of
-  // that subject. Zero takes it from the last base that says, and 365 when
+  // that patient. Zero takes it from the last base that says, and 365 when
   // none does. At most 3650.
   int32 date_shift_days = 4;
 
@@ -897,7 +897,7 @@ message ProfileAction {
     // transfer syntax) is kept.
     UidAction uid = 7;
 
-    // A date is moved back by the subject's date shift
+    // A date is moved back by the patient's date shift
     // (ProfileDocument.date_shift_days); the time of day is kept. VR DA or
     // DT only.
     ShiftAction shift = 8;
@@ -998,7 +998,7 @@ message HashAction {}
 // UidAction replaces a UID by its keyed remapping. It has no fields.
 message UidAction {}
 
-// ShiftAction moves a date back by the subject's shift. It has no fields.
+// ShiftAction moves a date back by the patient's shift. It has no fields.
 message ShiftAction {}
 
 // GeneralizeAction makes a value less precise. It has no fields.
@@ -1872,7 +1872,7 @@ message TrialResult {
   string reason = 4;
 
   // For a held file, the fixed cause: the engine's (such as "bad_value",
-  // "lookup_missing", "too_large", "no_subject", "uid_not_remapped",
+  // "lookup_missing", "too_large", "no_patient", "uid_not_remapped",
   // "redact_invalid", "too_many_matches",
   // "unreadable", "after_unreadable": the file the check passed could not
   // be read back to answer its values, "pixels_too_large" and the other
@@ -1923,7 +1923,7 @@ message TrialResult {
   TrialPixels pixels = 15;
 
   // With a receiver that routes (Receiver.routing), the route its routing
-  // would choose for the file, tried as the first file of a new session;
+  // would choose for the file, tried as the first file of a new study;
   // empty when none would, or with no receiver. A file the routing would
   // not route is held, reason "unrouted", cause "no_match" or
   // "route_unusable".

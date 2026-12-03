@@ -382,8 +382,8 @@ that can no longer be answered, 7 a bound of the server reached.`,
 		a.newReceiver(),
 		a.newRoute(),
 		a.newReception(),
-		a.newSubject(),
-		a.newSession(),
+		a.newPatient(),
+		a.newStudy(),
 		a.newSender(),
 		a.newWebhook(),
 		a.newJob(),
@@ -398,7 +398,7 @@ that can no longer be answered, 7 a bound of the server reached.`,
 		a.newQuery(),
 		a.newRetrieve(),
 		a.newCatalog(),
-		a.newScan(),
+		a.newSeries(),
 		a.newSearch(),
 		a.newExport(),
 		a.newDownload(),
@@ -406,6 +406,8 @@ that can no longer be answered, 7 a bound of the server reached.`,
 		a.newDataset(),
 		a.newBackup(),
 	)
+	root.AddCommand(hiddenAs(a.newPatient(), "subject"), hiddenAs(a.newStudy(), "session"), hiddenAs(a.newSeries(), "scan"))
+	root.SetGlobalNormalizationFunc(renamedFlagName)
 	// A run through a shared client names every argument itself, so the
 	// command shown for it is the one that runs, with no tenant taken from
 	// a context.

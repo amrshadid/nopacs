@@ -30,7 +30,7 @@ class SenderServiceStub:
     A sender is a way for archived data to leave a tenant: one named
     destination, the peer (a PACS, an Orthanc, another archive), and how to
     reach it. What a sender sends, and when, is a job (JobService): a person
-    asks for a subject, a session or a scan to be sent, or a receiver that
+    asks for a patient, a study or a series to be sent, or a receiver that
     names the sender in its forward_to sends each reception it completes. A
     sender sends nothing by itself.
 
@@ -118,10 +118,10 @@ class SenderServiceStub:
     marked sender sends (its host, port, AE titles, URL, TLS or account);
     each change of the mark is audited with the detail
     allow_identified and reported as an event
-    (EVENT_TYPE_SENDER_ALLOW_IDENTIFIED). A mark cleared while a scan is
+    (EVENT_TYPE_SENDER_ALLOW_IDENTIFIED). A mark cleared while a series is
     being sent takes effect at its next instance once the server has read
     the change (at once after UpdateSender); a mark set takes effect at the
-    next scan.
+    next series.
 
     Every method acts inside one tenant, named by the request's tenant field,
     so a request into a tenant that is not ready is answered UNAVAILABLE. No
@@ -171,7 +171,7 @@ class SenderServiceServicer:
     A sender is a way for archived data to leave a tenant: one named
     destination, the peer (a PACS, an Orthanc, another archive), and how to
     reach it. What a sender sends, and when, is a job (JobService): a person
-    asks for a subject, a session or a scan to be sent, or a receiver that
+    asks for a patient, a study or a series to be sent, or a receiver that
     names the sender in its forward_to sends each reception it completes. A
     sender sends nothing by itself.
 
@@ -259,10 +259,10 @@ class SenderServiceServicer:
     marked sender sends (its host, port, AE titles, URL, TLS or account);
     each change of the mark is audited with the detail
     allow_identified and reported as an event
-    (EVENT_TYPE_SENDER_ALLOW_IDENTIFIED). A mark cleared while a scan is
+    (EVENT_TYPE_SENDER_ALLOW_IDENTIFIED). A mark cleared while a series is
     being sent takes effect at its next instance once the server has read
     the change (at once after UpdateSender); a mark set takes effect at the
-    next scan.
+    next series.
 
     Every method acts inside one tenant, named by the request's tenant field,
     so a request into a tenant that is not ready is answered UNAVAILABLE. No
@@ -515,7 +515,7 @@ class SenderService:
     A sender is a way for archived data to leave a tenant: one named
     destination, the peer (a PACS, an Orthanc, another archive), and how to
     reach it. What a sender sends, and when, is a job (JobService): a person
-    asks for a subject, a session or a scan to be sent, or a receiver that
+    asks for a patient, a study or a series to be sent, or a receiver that
     names the sender in its forward_to sends each reception it completes. A
     sender sends nothing by itself.
 
@@ -603,10 +603,10 @@ class SenderService:
     marked sender sends (its host, port, AE titles, URL, TLS or account);
     each change of the mark is audited with the detail
     allow_identified and reported as an event
-    (EVENT_TYPE_SENDER_ALLOW_IDENTIFIED). A mark cleared while a scan is
+    (EVENT_TYPE_SENDER_ALLOW_IDENTIFIED). A mark cleared while a series is
     being sent takes effect at its next instance once the server has read
     the change (at once after UpdateSender); a mark set takes effect at the
-    next scan.
+    next series.
 
     Every method acts inside one tenant, named by the request's tenant field,
     so a request into a tenant that is not ready is answered UNAVAILABLE. No

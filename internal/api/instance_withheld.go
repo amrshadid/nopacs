@@ -13,10 +13,10 @@ import (
 // under, and an object's storage key is made from it. For an instance a
 // receiver archived as received that UID is the sender's own, an original
 // value that can be traced to the site and the scanner, which a masked key
-// is never answered (the catalog withholds the same scan's values,
+// is never answered (the catalog withholds the same series' values,
 // catalog_withheld.go; a job's report its missing UIDs; a reception its
 // Study UID). A list that answers instance ids or keys beside the labels of
-// their scan (a job's failures, scrub findings, corrections and their
+// their series (a job's failures, scrub findings, corrections and their
 // holds, a sample of a storage, an instance's resolution) asks an
 // idWithholder, built once per request, whether to leave them out. What it
 // leaves empty it marks withheld, so a client tells a value withheld from
@@ -26,10 +26,10 @@ import (
 //
 // These records outlive what they name: a failure, a finding or a
 // correction stays after its instance is deleted, and a delete recounts the
-// scan's mark (a scan whose last instance archived as received is deleted
+// series' mark (a series whose last instance archived as received is deleted
 // is no longer marked). So a record that names an instance is judged by
 // that instance, which must still be held with the profile version that
-// de-identified it, and never by its scan's mark alone: an instance the
+// de-identified it, and never by its series' mark alone: an instance the
 // catalog no longer holds is withheld, failing closed. An instance's
 // provenance does not change under its UID: de-identification gives every
 // instance a UID of its own (2.25, keyed by the tenant's UID key), a re-run
@@ -39,7 +39,7 @@ import (
 
 // idWithholder judges, for the caller of one request, whether instance ids
 // and storage keys are withheld. For every other caller than a masked key
-// nothing is withheld and the catalog is never read. Each scan and each
+// nothing is withheld and the catalog is never read. Each series and each
 // instance is read once per request.
 type idWithholder struct {
 	ctx       context.Context
@@ -49,7 +49,7 @@ type idWithholder struct {
 	instances map[instanceAt]bool
 }
 
-// instanceAt names one instance by its scan and its SOP Instance UID.
+// instanceAt names one instance by its series and its SOP Instance UID.
 type instanceAt struct {
 	path label.Path
 	uid  string
@@ -57,8 +57,8 @@ type instanceAt struct {
 
 // catalogPlaces is what an idWithholder reads of the catalog.
 type catalogPlaces interface {
-	tenant.SessionReads
-	tenant.ScanReads
+	tenant.StudyReads
+	tenant.SeriesReads
 	tenant.InstanceReads
 }
 
@@ -69,12 +69,12 @@ func withholderFor(ctx context.Context, d access.Decision, reads catalogPlaces) 
 }
 
 // withholds reports whether the ids under path, a record that names no one
-// instance, are withheld from a masked key: those of a scan or session the
+// instance, are withheld from a masked key: those of a series or study the
 // catalog marks as holding an instance archived as received
-// (tenant.CatalogScan.AsReceived, mixed scans included), and, failing
-// closed, of any place the catalog cannot vouch for: a scan or session it
-// no longer holds, a subject or nothing at all (the catalog keeps no such
-// mark for a subject), or a read that fails.
+// (tenant.CatalogSeries.AsReceived, mixed series included), and, failing
+// closed, of any place the catalog cannot vouch for: a series or study it
+// no longer holds, a patient or nothing at all (the catalog keeps no such
+// mark for a patient), or a read that fails.
 func (w *idWithholder) withholds(path label.Path) bool {
 	if w == nil || !w.masked {
 		return false
@@ -84,12 +84,12 @@ func (w *idWithholder) withholds(path label.Path) bool {
 	}
 	v := true
 	switch {
-	case path.Subject != "" && path.Session != "" && path.Scan != "":
-		if s, err := w.reads.CatalogScan(w.ctx, path); err == nil {
+	case path.Patient != "" && path.Study != "" && path.Series != "":
+		if s, err := w.reads.CatalogSeries(w.ctx, path); err == nil {
 			v = s.AsReceived
 		}
-	case path.Subject != "" && path.Session != "":
-		if s, err := w.reads.CatalogSession(w.ctx, path.Subject, path.Session); err == nil {
+	case path.Patient != "" && path.Study != "":
+		if s, err := w.reads.CatalogStudy(w.ctx, path.Patient, path.Study); err == nil {
 			v = s.AsReceived
 		}
 	}
@@ -97,10 +97,10 @@ func (w *idWithholder) withholds(path label.Path) bool {
 	return v
 }
 
-// withholdsInstance reports whether the id of the instance uid in the scan
+// withholdsInstance reports whether the id of the instance uid in the series
 // path, and the keys made from it, are withheld from a masked key: unless
 // the catalog holds that instance there now with the profile version that
-// de-identified it, and its scan's mark does not withhold the scan's ids
+// de-identified it, and its series' mark does not withhold the series' ids
 // (withholds). An instance deleted, moved, or never held is withheld.
 func (w *idWithholder) withholdsInstance(path label.Path, uid string) bool {
 	if w == nil || !w.masked {
@@ -132,7 +132,7 @@ func (w *idWithholder) jobFailure(f tenant.JobFailure) *v1.JobFailure {
 }
 
 // finding returns a scrub finding as the contract writes it for the caller:
-// without its instance id and key when withheld. A finding with no scan or
+// without its instance id and key when withheld. A finding with no series or
 // no instance (an object the catalog does not hold) fails closed.
 func (w *idWithholder) finding(f tenant.ScrubFinding) *v1.ScrubFinding {
 	m := findingMessage(f)
@@ -153,10 +153,10 @@ func (w *idWithholder) sampled(o tenant.StoredObject) *v1.SampledObject {
 }
 
 // targetWithheld reports whether the ids a correction of target holds are
-// withheld: judged by the instance it names, or by its scan or session when
+// withheld: judged by the instance it names, or by its series or study when
 // it names none.
 func (w *idWithholder) targetWithheld(t tenant.CorrectionTarget) bool {
-	path := label.Path{Subject: t.Subject, Session: t.Session, Scan: t.Scan}
+	path := label.Path{Patient: t.Patient, Study: t.Study, Series: t.Series}
 	if t.Instance != "" {
 		return w.withholdsInstance(path, t.Instance)
 	}
@@ -187,7 +187,7 @@ func (w *idWithholder) correction(c tenant.Correction, withHolds bool) *v1.Corre
 	}
 	kept := m.Holds[:0]
 	for _, h := range m.Holds {
-		if h.GetKind() == v1.HeldValueKind_HELD_VALUE_KIND_SUBJECT {
+		if h.GetKind() == v1.HeldValueKind_HELD_VALUE_KIND_PATIENT {
 			kept = append(kept, h)
 		}
 	}
@@ -200,7 +200,7 @@ func (w *idWithholder) correction(c tenant.Correction, withHolds bool) *v1.Corre
 }
 
 // resolved returns what became of one pair as the contract writes it for
-// the caller: an answer that would place a UID the caller named in a scan
+// the caller: an answer that would place a UID the caller named in a series
 // as an instance whose id is withheld, or say it was deleted, which the
 // catalog can no longer vouch for, is answered as unknown, as a UID the
 // tenant never held is. Otherwise a masked key could learn, UID by UID,

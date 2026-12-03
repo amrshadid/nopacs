@@ -17,18 +17,18 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// commitRuns counts the runs of BenchCommitScan in this process.
+// commitRuns counts the runs of BenchCommitSeries in this process.
 var commitRuns atomic.Uint64
 
-// BenchCommitScan measures the catalog commit of one scan of one instance
-// (a new session and scan of one subject, the confirmation of the instance
-// and, when withSearch is set, the row a search table holds of the scan:
+// BenchCommitSeries measures the catalog commit of one series of one instance
+// (a new study and series of one patient, the confirmation of the instance
+// and, when withSearch is set, the row a search table holds of the series:
 // every attribute filled), one transaction each, b.N times, into the tenant
 // p as it is. The reception that leads to the commit is made with the timer
-// stopped; only CommitScan is timed. The same benchmark with and without
+// stopped; only CommitSeries is timed. The same benchmark with and without
 // the row is the cost of keeping a search table. seed makes the UIDs and
 // labels, so two runs into one tenant use different seeds.
-func BenchCommitScan(b *testing.B, p tenant.Pipeline, withSearch bool, seed uint64) {
+func BenchCommitSeries(b *testing.B, p tenant.Pipeline, withSearch bool, seed uint64) {
 	b.Helper()
 	ctx := context.Background()
 	if err := ensureReceiver(ctx, p); err != nil {
@@ -45,9 +45,9 @@ func BenchCommitScan(b *testing.B, p tenant.Pipeline, withSearch bool, seed uint
 	for i := range b.N {
 		b.StopTimer()
 		studyUID, seriesUID, sop, rid := uid25(r), uid25(r), uid25(r), hexOf(r, 16)
-		subjectLabel := "sub-bench"
-		sessionLabel := "ses-" + naming.HashText(key, []byte(studyUID))
-		scanLabel := "scan-" + naming.HashText(key, []byte(seriesUID))
+		patientLabel := "pat-bench"
+		studyLabel := "stu-" + naming.HashText(key, []byte(studyUID))
+		seriesLabel := "ser-" + naming.HashText(key, []byte(seriesUID))
 		rc, _, err := p.OpenReception(ctx, GenReceiver, studyUID, rid, at)
 		if err != nil {
 			b.Fatal(err)
@@ -61,7 +61,7 @@ func BenchCommitScan(b *testing.B, p tenant.Pipeline, withSearch bool, seed uint
 		for _, ev := range []reception.Event{reception.Quiet, reception.Identify} {
 			st := tenant.ReceptionStep{ID: rid, From: rc.State, Event: ev, At: at}
 			if ev == reception.Identify {
-				st.SubjectLabel, st.SessionLabel, st.Storage = subjectLabel, sessionLabel, GenStorage
+				st.PatientLabel, st.StudyLabel, st.Storage = patientLabel, studyLabel, GenStorage
 			}
 			if rc, err = p.StepReception(ctx, st, nil); err != nil {
 				b.Fatal(err)
@@ -71,14 +71,14 @@ func BenchCommitScan(b *testing.B, p tenant.Pipeline, withSearch bool, seed uint
 		if _, err := p.ClaimInstances(ctx, rid, claims, at, nil); err != nil {
 			b.Fatal(err)
 		}
-		path := label.Path{Subject: subjectLabel, Session: sessionLabel, Scan: scanLabel}
+		path := label.Path{Patient: patientLabel, Study: studyLabel, Series: seriesLabel}
 		instanceKey, err := layout.InstanceKey(path, sop)
 		if err != nil {
 			b.Fatal(err)
 		}
-		c := tenant.ScanCommit{ReceptionID: rid, StudyUID: studyUID, SeriesUID: seriesUID, SubjectLabel: subjectLabel, SessionLabel: sessionLabel,
-			ScanLabel: scanLabel, Storage: GenStorage, At: at, ManifestSHA256: tenant.SHA256(sha256.Sum256([]byte(seriesUID))),
-			Values:    tenant.ScanValuesOf("20190101", "MR", "T1 MPRAGE", fmt.Sprint(i+1)),
+		c := tenant.SeriesCommit{ReceptionID: rid, StudyUID: studyUID, SeriesUID: seriesUID, PatientLabel: patientLabel, StudyLabel: studyLabel,
+			SeriesLabel: seriesLabel, Storage: GenStorage, At: at, ManifestSHA256: tenant.SHA256(sha256.Sum256([]byte(seriesUID))),
+			Values:    tenant.SeriesValuesOf("20190101", "MR", "T1 MPRAGE", fmt.Sprint(i+1)),
 			Instances: []tenant.ConfirmedInstance{{SOPInstanceUID: sop, Key: instanceKey, Length: f.Size, Size: f.Size, ArchivedSHA256: f.SHA256}}}
 		if withSearch {
 			c.Search = SearchRowOf(r, sop, "20190101", i+1)
@@ -87,7 +87,7 @@ func BenchCommitScan(b *testing.B, p tenant.Pipeline, withSearch bool, seed uint
 		}
 		at = at.Add(time.Second)
 		b.StartTimer()
-		if _, err := p.CommitScan(ctx, c); err != nil {
+		if _, err := p.CommitSeries(ctx, c); err != nil {
 			b.Fatal(err)
 		}
 	}

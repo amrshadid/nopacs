@@ -21,7 +21,7 @@ contract in `api/proto/nopacs/v1`.
 | precondition | `FAILED_PRECONDITION` | 400 | 5 | What the request names is in a state that forbids the change: a storage that still holds files, a port the installation has not allotted. It fails again until that state changes. |
 | out of range | `OUT_OF_RANGE` | 400 | 6 | A position that can no longer be answered, such as an event cursor older than the oldest event kept. Start over from a status. |
 | exhausted | `RESOURCE_EXHAUSTED` | 429 | 7 | A bound of the server is reached: a message over the size limit, too many streams or reads open. Send less, or later. |
-| data loss | `DATA_LOSS` | 500 | 1 | Archived data is missing or damaged: a file gone from its storage, or bytes that do not match the SHA-256 recorded when they were archived. The message names the scan to mend. |
+| data loss | `DATA_LOSS` | 500 | 1 | Archived data is missing or damaged: a file gone from its storage, or bytes that do not match the SHA-256 recorded when they were archived. The message names the series to mend. |
 | aborted | `ABORTED` | 409 | 5 | The change named an etag the thing it changes no longer has: another change came after the caller read it. Read it again and make the change on what it holds now. |
 
 ## Every code
@@ -64,9 +64,9 @@ the retry delays some carry: [Reasons and retry delays](../api/errors.md).
 | `TENANT_FENCED` | precondition | `FAILED_PRECONDITION` | none | A change to, or a read of the data of, a tenant whose storages name another installation or a later generation; it serves no data here. |
 | `HELD` | precondition | `FAILED_PRECONDITION` | `hold` | A delete of data a hold covers. |
 | `RETENTION_MINIMUM` | precondition | `FAILED_PRECONDITION` | `keep_until` | A person's delete of data a retention rule keeps at least until a time to come. |
-| `NOT_DUE` | precondition | `FAILED_PRECONDITION` | none | A retention disposal that chooses a session not due under its rule now; the message names the session. |
-| `RELABELED` | not found | `NOT_FOUND` | `correction`, `to_label` | A subject, session or scan asked for by a label a relabel moved, asked by a caller who may read the tenant's corrections. |
-| `MERGED` | not found | `NOT_FOUND` | `correction`, `into_id` | A subject asked for by the stable id of a subject a merge absorbed; into_id is the id of the subject that holds its data now. |
+| `NOT_DUE` | precondition | `FAILED_PRECONDITION` | none | A retention disposal that chooses a study not due under its rule now; the message names the study. |
+| `RELABELED` | not found | `NOT_FOUND` | `correction`, `to_label` | A patient, study or series asked for by a label a relabel moved, asked by a caller who may read the tenant's corrections. |
+| `MERGED` | not found | `NOT_FOUND` | `correction`, `into_id` | A patient asked for by the stable id of a patient a merge absorbed; into_id is the id of the patient that holds its data now. |
 | `TENANT_RESTORING` | unavailable | `UNAVAILABLE` | none | The tenant is being reconciled after a restore; retry with a backoff. |
 | `NOT_ONLINE` | unavailable | `UNAVAILABLE` | `recall_state` | The storage holds the object in a tier it cannot read at once, and no copy in step on another storage is online. A retry delay comes only while a recall runs. |
 | `STORAGE_SWITCHING` | unavailable | `UNAVAILABLE` | none | A write to a storage being switched to its replica waits for the swap; it carries a retry delay. |

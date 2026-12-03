@@ -59,7 +59,7 @@ func TestTrialAgreesWithTheReceiver(t *testing.T) {
 		}
 	}
 	files := map[string][]byte{
-		// No Patient ID: the default naming rule cannot name its subject.
+		// No Patient ID: the default naming rule cannot name its patient.
 		"no-patient-id": rewrite(t, ct, "", func(ds *dataset.Dataset) { ds.Remove(tag.New(0x0010, 0x0020)); newUID(ds, "1") }),
 		// The Patient ID copied into an element the profile keeps: the
 		// check after finds it.
@@ -172,8 +172,8 @@ func TestTryFileWithAndWithoutAReceiver(t *testing.T) {
 	if err != nil || tr.Hold != nil || tr.Receiver != "" || tr.Record == nil || tr.After == nil || len(tr.Written) == 0 {
 		t.Fatalf("with no receiver: %+v %v", tr.Hold, err)
 	}
-	study, _ := tr.After.Get(dsStudyUID)
-	if v, _ := study.Bytes(); !strings.HasPrefix(string(v), "2.25.") {
+	studyUID, _ := tr.After.Get(dsStudyUID)
+	if v, _ := studyUID.Bytes(); !strings.HasPrefix(string(v), "2.25.") {
 		t.Errorf("the study UID after: %q", v)
 	}
 }

@@ -12,8 +12,8 @@ import (
 
 // The tenant's coverage reports (tenant.DeidCoverages), as SQL both drivers
 // run: the job's row of jobs, its own row of deid_coverage_jobs (the last
-// scan counted and what was read), and the elements it counted in
-// deid_coverage_elements. The scans are counted as the job's instances, one
+// series counted and what was read), and the elements it counted in
+// deid_coverage_elements. The series are counted as the job's instances, one
 // each, so its counts say how far it is.
 
 // QueueDeidCoverage implements tenant.DeidCoverages.
@@ -45,22 +45,22 @@ func (k Sending) QueueDeidCoverage(ctx context.Context, q tenant.DeidCoverageQue
 			}
 			return fault.New(fault.Conflict, "a job with this id exists")
 		}
-		var scans int64
-		if _, err := tx.QueryRow(ctx, `SELECT count(*) FROM scans`, nil, &scans); err != nil {
+		var seriesList int64
+		if _, err := tx.QueryRow(ctx, `SELECT count(*) FROM series`, nil, &seriesList); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO jobs (id, kind, sender, subject_label, session_label, scan_label, reception_id,
+		if _, err := tx.Exec(ctx, `INSERT INTO jobs (id, kind, sender, patient_label, study_label, series_label, reception_id,
 			receiver, unique_key, state, ended, reason, created_by_key, created, started, state_at, ended_at, bound_at, retry_of,
-			retry_job, list_work, listed, retry_listed, target_listed, retry_after, list_session, list_scan, list_id, scans,
-			scans_done, instances, bytes, sent, sent_bytes, warned, warned_bytes, refused, refused_bytes, failures_listed,
+			retry_job, list_work, listed, retry_listed, target_listed, retry_after, list_study, list_series, list_id, series,
+			series_done, instances, bytes, sent, sent_bytes, warned, warned_bytes, refused, refused_bytes, failures_listed,
 			failures_not_listed, progress_at, progress_mark, deid_mode, profile_name, profile_version)
 			VALUES (?, 'deid_coverage', '', '', '', '', '', '', NULL, 'queued', ?, '', ?, ?, NULL, ?, NULL, ?, '', '', '', ?, ?, ?, 0, '', '', 0,
 			?, 0, ?, 0, 0, 0, 0, 0, 0, 0, 0, 0, NULL, 0, '', '', 0)`,
 			q.ID, k.D.Bool(false), q.KeyID, k.D.Time(q.Now), k.D.Time(q.Now), k.D.Time(q.Now), k.D.Bool(true), k.D.Bool(true), k.D.Bool(true),
-			scans, scans); err != nil {
+			seriesList, seriesList); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO deid_coverage_jobs (job_id, after_scan_id, skipped, instances, recorded, capped, not_listed, elements, reported)
+		if _, err := tx.Exec(ctx, `INSERT INTO deid_coverage_jobs (job_id, after_series_id, skipped, instances, recorded, capped, not_listed, elements, reported)
 			VALUES (?, 0, 0, 0, 0, 0, 0, 0, 0)`, q.ID); err != nil {
 			return err
 		}
@@ -85,7 +85,7 @@ func (k Sending) QueueDeidCoverage(ctx context.Context, q tenant.DeidCoverageQue
 // NotFound.
 func (k Sending) coverageIn(ctx context.Context, tx SendingTx, id, lock string) (tenant.DeidCoverageJob, error) {
 	var out tenant.DeidCoverageJob
-	found, err := tx.QueryRow(ctx, `SELECT after_scan_id, skipped, instances, recorded, capped, not_listed, elements FROM deid_coverage_jobs WHERE job_id = ?`+lock,
+	found, err := tx.QueryRow(ctx, `SELECT after_series_id, skipped, instances, recorded, capped, not_listed, elements FROM deid_coverage_jobs WHERE job_id = ?`+lock,
 		[]any{id}, &out.After, &out.Skipped, &out.Instances, &out.Recorded, &out.Capped, &out.NotListed, &out.Elements)
 	if err != nil {
 		return out, err
@@ -133,18 +133,18 @@ func (k Sending) DeidCoverageInProgress(ctx context.Context) (tenant.Job, bool, 
 	return out, found, err
 }
 
-// DeidCoverageScans implements tenant.DeidCoverages.
-func (k Sending) DeidCoverageScans(ctx context.Context, after int64, limit int) ([]tenant.DeidCoverageScan, error) {
+// DeidCoverageSeries implements tenant.DeidCoverages.
+func (k Sending) DeidCoverageSeries(ctx context.Context, after int64, limit int) ([]tenant.DeidCoverageSeries, error) {
 	if limit < 1 || limit > tenant.MaxDeidCoveragePage {
-		return nil, fault.New(fault.Invalid, "a page of scans holds 1 to "+strconv.Itoa(tenant.MaxDeidCoveragePage))
+		return nil, fault.New(fault.Invalid, "a page of series holds 1 to "+strconv.Itoa(tenant.MaxDeidCoveragePage))
 	}
-	var out []tenant.DeidCoverageScan
-	err := k.Host.Read(ctx, "the scans cannot be listed", func(tx SendingTx) error {
+	var out []tenant.DeidCoverageSeries
+	err := k.Host.Read(ctx, "the series cannot be listed", func(tx SendingTx) error {
 		out = nil
-		return tx.Query(ctx, `SELECT id, subject_label, session_label, label, storage FROM scans WHERE id > ? ORDER BY id LIMIT ?`,
+		return tx.Query(ctx, `SELECT id, patient_label, study_label, label, storage FROM series WHERE id > ? ORDER BY id LIMIT ?`,
 			[]any{after, limit}, func(r Row) error {
-				var s tenant.DeidCoverageScan
-				err := r.Scan(&s.ID, &s.Path.Subject, &s.Path.Session, &s.Path.Scan, &s.Storage)
+				var s tenant.DeidCoverageSeries
+				err := r.Scan(&s.ID, &s.Path.Patient, &s.Path.Study, &s.Path.Series, &s.Storage)
 				out = append(out, s)
 				return err
 			})
@@ -167,11 +167,11 @@ func (k Sending) ApplyDeidCoverage(ctx context.Context, a tenant.DeidCoverageApp
 			return tenant.Precondition("the coverage job has ended " + string(cj.Job.State) + "; it counts nothing more")
 		}
 		if cj.After != a.After {
-			return tenant.Precondition("the page begins at scan " + strconv.FormatInt(a.After, 10) + " and the job stands at scan " +
+			return tenant.Precondition("the page begins at series " + strconv.FormatInt(a.After, 10) + " and the job stands at series " +
 				strconv.FormatInt(cj.After, 10) + "; another runner wrote it")
 		}
 		var read, skipped, instances, recorded, capped, notListed int64
-		for _, s := range a.Scans {
+		for _, s := range a.Series {
 			if s.Skipped {
 				skipped++
 				continue
@@ -205,16 +205,16 @@ func (k Sending) ApplyDeidCoverage(ctx context.Context, a tenant.DeidCoverageApp
 			}
 			elements++
 		}
-		if _, err := tx.Exec(ctx, `UPDATE deid_coverage_jobs SET after_scan_id = ?, skipped = skipped + ?, instances = instances + ?, recorded = recorded + ?,
+		if _, err := tx.Exec(ctx, `UPDATE deid_coverage_jobs SET after_series_id = ?, skipped = skipped + ?, instances = instances + ?, recorded = recorded + ?,
 			capped = capped + ?, not_listed = not_listed + ?, elements = ? WHERE job_id = ?`,
 			a.Reached(), skipped, instances, recorded, capped, notListed, elements, a.JobID); err != nil {
 			return err
 		}
 		c := cj.Job.Counts
-		done := c.ScansDone + int64(len(a.Scans))
+		done := c.SeriesDone + int64(len(a.Series))
 		sent, refused := c.InstancesSent+read, c.InstancesRefused+skipped
-		if _, err := tx.Exec(ctx, `UPDATE jobs SET scans_done = ?, scans = ?, sent = ?, refused = ?, instances = ? WHERE id = ?`,
-			done, max(c.Scans, done), sent, refused, max(c.Instances, sent+refused), a.JobID); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE jobs SET series_done = ?, series = ?, sent = ?, refused = ?, instances = ? WHERE id = ?`,
+			done, max(c.Series, done), sent, refused, max(c.Instances, sent+refused), a.JobID); err != nil {
 			return err
 		}
 		events, err := k.batchProgressed(ctx, tx, cj.Job, a.Now)
@@ -255,14 +255,14 @@ func (k Sending) EndDeidCoverage(ctx context.Context, id string, now time.Time) 
 		if cj.Job.State.Ended() {
 			return nil
 		}
-		if more, err := exists(ctx, tx, `SELECT 1 FROM scans WHERE id > ?`, cj.After); err != nil || more {
+		if more, err := exists(ctx, tx, `SELECT 1 FROM series WHERE id > ?`, cj.After); err != nil || more {
 			if err != nil {
 				return err
 			}
-			return tenant.Precondition("the coverage job has scans past its place left to read")
+			return tenant.Precondition("the coverage job has series past its place left to read")
 		}
 		c := cj.Job.Counts
-		if _, err := tx.Exec(ctx, `UPDATE jobs SET instances = ?, scans = ? WHERE id = ?`, c.InstancesSent+c.InstancesRefused, c.ScansDone, id); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE jobs SET instances = ?, series = ? WHERE id = ?`, c.InstancesSent+c.InstancesRefused, c.SeriesDone, id); err != nil {
 			return err
 		}
 		after, err := jobInTx(ctx, tx, id, "")
@@ -349,7 +349,7 @@ func (k Sending) DeidCoverageReport(ctx context.Context) (tenant.DeidCoverageRep
 		}
 		out = tenant.DeidCoverageReport{
 			JobID: id, Ended: cj.Job.Ended, Partial: cj.Job.State == tenant.JobPartial,
-			Scans: cj.Job.Counts.InstancesSent, ScansSkipped: cj.Skipped,
+			Series: cj.Job.Counts.InstancesSent, SeriesSkipped: cj.Skipped,
 			Instances: cj.Instances, Recorded: cj.Recorded, Capped: cj.Capped, NotListed: cj.NotListed, Elements: cj.Elements,
 		}
 		return nil

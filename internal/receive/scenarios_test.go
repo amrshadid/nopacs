@@ -31,11 +31,11 @@ func byArrival(rs []tenant.Reception) []tenant.Reception {
 	return out
 }
 
-// TestTwoArrivalsMakeOneSession guards the quiet period: the same study in
+// TestTwoArrivalsMakeOneStudy guards the quiet period: the same study in
 // two parts with a gap longer than the quiet period is two receptions, two
-// arrivals of one study, in one session, the second's scan beside the
+// arrivals of one study, in one study, the second's series beside the
 // first's.
-func TestTwoArrivalsMakeOneSession(t *testing.T) {
+func TestTwoArrivalsMakeOneStudy(t *testing.T) {
 	e := newEnv(t, envOptions{})
 	e.send(studyFiles[:2]...)
 	first := e.settle(1)
@@ -45,23 +45,23 @@ func TestTwoArrivalsMakeOneSession(t *testing.T) {
 	if len(rs) != 2 || !done(rs[0]) || !done(rs[1]) || rs[0].Arrival != 1 || rs[1].Arrival != 2 {
 		t.Fatalf("receptions %+v", rs)
 	}
-	if rs[0].SessionLabel != rs[1].SessionLabel || rs[0].SubjectLabel != rs[1].SubjectLabel || rs[0].ID != first[0].ID {
-		t.Fatalf("the two arrivals are not one session: %+v", rs)
+	if rs[0].StudyLabel != rs[1].StudyLabel || rs[0].PatientLabel != rs[1].PatientLabel || rs[0].ID != first[0].ID {
+		t.Fatalf("the two arrivals are not one study: %+v", rs)
 	}
 	if rs[0].Counts.FilesArchived != 2 || rs[1].Counts.FilesArchived != 5 {
 		t.Fatalf("counts %+v / %+v", rs[0].Counts, rs[1].Counts)
 	}
 	totals, _ := e.store.CatalogTotals(e.ctx)
-	if totals.Sessions != 1 || totals.Scans != 2 || totals.Instances != 7 {
+	if totals.Studies != 1 || totals.Series != 2 || totals.Instances != 7 {
 		t.Fatalf("totals %+v", totals)
 	}
 	checkArchive(t, e, rs[1], sentMap(t, studyFiles[2:]...))
 }
 
 // TestVerifySeesAManifestMissingAnotherReceptionsInstance guards the whole
-// check of verify (scanListed): two arrivals of one series write one scan;
-// when the scan's manifest on the storage is left without the instance the
-// first arrival confirmed (as another process writing the scan could leave
+// check of verify (seriesListed): two arrivals of one series write one series;
+// when the series' manifest on the storage is left without the instance the
+// first arrival confirmed (as another process writing the series could leave
 // it), the second arrival's verify fails rather than let its incoming
 // copies go, though every instance it confirmed itself is listed.
 func TestVerifySeesAManifestMissingAnotherReceptionsInstance(t *testing.T) {
@@ -113,7 +113,7 @@ func TestVerifySeesAManifestMissingAnotherReceptionsInstance(t *testing.T) {
 	e.waitFor("the second arrival's verify to fail", time.Second, func() bool { return failed.Load() > 0 })
 	for _, r := range e.receptions() {
 		if r.Arrival == 2 && done(r) {
-			t.Fatalf("the second arrival was finished with a manifest that misses an instance of its scan: %+v", r)
+			t.Fatalf("the second arrival was finished with a manifest that misses an instance of its series: %+v", r)
 		}
 	}
 }
@@ -215,7 +215,7 @@ func TestFileTooLargeIsRefusedAndRecorded(t *testing.T) {
 // that names an attribute the files lack holds every file with the label
 // reason and its fault, and the reception ends quarantined.
 func TestLabelsThatCannotBeMadeAreHeld(t *testing.T) {
-	spec := naming.Spec{Subject: "{(0010,4000)}", Session: "ses-{#StudyInstanceUID}", Scan: "scan-{#SeriesInstanceUID}"}
+	spec := naming.Spec{Patient: "{(0010,4000)}", Study: "stu-{#StudyInstanceUID}", Series: "ser-{#SeriesInstanceUID}"}
 	e := newEnv(t, envOptions{naming: &spec})
 	e.send(studyFiles...)
 	rs := e.settle(1)
@@ -227,7 +227,7 @@ func TestLabelsThatCannotBeMadeAreHeld(t *testing.T) {
 		t.Fatalf("%d held", len(held))
 	}
 	for _, q := range held {
-		if q.Reason != tenant.QuarantineBadLabel || q.Details["label"] != "subject" || q.Details["fault"] != tenant.FaultMissing || q.Details["attribute"] != "(0010,4000)" {
+		if q.Reason != tenant.QuarantineBadLabel || q.Details["label"] != "patient" || q.Details["fault"] != tenant.FaultMissing || q.Details["attribute"] != "(0010,4000)" {
 			t.Fatalf("held %+v", q)
 		}
 	}

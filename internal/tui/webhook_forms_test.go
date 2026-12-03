@@ -10,7 +10,7 @@ import (
 )
 
 // TestWebhookOnAFHIRServerMarkedAllowIdentified guards making a webhook that
-// puts each completed session on a FHIR server, marked allow identified by
+// puts each completed study on a FHIR server, marked allow identified by
 // the local operator: the request carries the format, the mode and the mark,
 // the command shown has their flags, and the form says the bearer token is
 // the command line's.

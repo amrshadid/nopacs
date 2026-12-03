@@ -59,7 +59,7 @@ func attachReplicaOffline(t *testing.T, dataDir, roots, tenantName string) {
 // in a real server process: a tenant whose storage main has the replica
 // copy receives the CT study from dcmtk's storescu, the reception passing
 // the switch gate, and within a minute of the reception's end the replica
-// holds every object and every scan's manifest and metadata of the
+// holds every object and every series' manifest and metadata of the
 // primary, byte for byte, as Python's hashlib reads both directories.
 func TestAReplicaIsFilledThroughServe(t *testing.T) {
 	if testing.Short() {
@@ -107,21 +107,21 @@ func TestAReplicaIsFilledThroughServe(t *testing.T) {
 	waitBody(t, "the reception to be done", func() bool {
 		return bytes.Contains(post(t, hc, "/nopacs.v1.ReceptionService/ListReceptions", `{"tenant":"`+tn+`"}`), []byte(`"RECEPTION_STEP_DONE"`))
 	})
-	scans := func(tree map[string]string) map[string]string {
+	seriesList := func(tree map[string]string) map[string]string {
 		out := map[string]string{}
 		for k, v := range tree {
-			if strings.HasPrefix(k, "data/") || strings.HasPrefix(k, "meta/sub-") {
+			if strings.HasPrefix(k, "data/") || strings.HasPrefix(k, "meta/pat-") {
 				out[k] = v
 			}
 		}
 		return out
 	}
-	mainTree := scans(outsideTree(t, filepath.Join(roots, tn, "main")))
+	mainTree := seriesList(outsideTree(t, filepath.Join(roots, tn, "main")))
 	if n := len(mainTree); n < len(ctStudy) {
 		t.Fatalf("the primary holds %d objects, want at least %d", n, len(ctStudy))
 	}
 	waitBody(t, "the replica to hold the primary's objects", func() bool {
-		cp := scans(outsideTree(t, filepath.Join(roots, tn, "copy")))
+		cp := seriesList(outsideTree(t, filepath.Join(roots, tn, "copy")))
 		if len(cp) != len(mainTree) {
 			return false
 		}

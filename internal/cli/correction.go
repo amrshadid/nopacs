@@ -28,17 +28,17 @@ const (
 func (a *app) newCorrection() *cobra.Command {
 	return group("correction", "Delete, relabel, replace or edit archived data, and follow, undo or purge each change",
 		`Change archived data on purpose, each change kept as a correction with the
-reason a person gave: delete a subject, a session, a scan or one instance;
-relabel a subject, a session or a scan; replace an archived instance with the
+reason a person gave: delete a patient, a study, a series or one instance;
+relabel a patient, a study or a series; replace an archived instance with the
 corrected file a sender sent again, held in quarantine; edit header values of
-every instance of a subject, a session, a scan or one instance.
+every instance of a patient, a study, a series or one instance.
 
 A delete hides its data from every read at once and keeps its bytes, unserved,
 for the tenant's grace period (the setting delete.grace, 7d by default), during
 which "correction undo" shows the data again as it was. Then the server purges
 the bytes from every storage that holds them and records what each storage did
 with each object. "correction purge" purges at once. What names deleted data
-(a subject's label, a study's, a series' or an instance's UID) is kept after the
+(a patient's label, a study's, a series' or an instance's UID) is kept after the
 purge, and a file that matches it later is quarantined, not archived, until
 "correction allow" lets that value arrive again.
 
@@ -51,13 +51,13 @@ a value read from a file.`,
 		a.newCorrectionShow(), a.newCorrectionUndo(), a.newCorrectionPurge(), a.newCorrectionAllow())
 }
 
-// correctionTarget reads a target given as <subject>[/<session>[/<scan>]],
+// correctionTarget reads a target given as <patient>[/<study>[/<series>]],
 // with one instance named by instance.
 func correctionTarget(arg, instance string) (*v1.CorrectionTarget, error) {
-	if id := refID(arg, "subject", "session", "scan"); id != "" {
+	if id := refID(arg, "patient", "study", "series"); id != "" {
 		return &v1.CorrectionTarget{Id: id, InstanceId: instance}, nil
 	}
-	ref, err := splitRef(arg, 1, 3, "a subject, session or scan: use <subject>[/<session>[/<scan>]], or its id")
+	ref, err := splitRef(arg, 1, 3, "a patient, study or series: use <patient>[/<study>[/<series>]], or its id")
 	if err != nil {
 		return nil, err
 	}
@@ -66,23 +66,23 @@ func correctionTarget(arg, instance string) (*v1.CorrectionTarget, error) {
 			return nil, fault.New(fault.Invalid, fmt.Sprintf("%q is not a label: %s", output.Clean(p), err))
 		}
 	}
-	t := &v1.CorrectionTarget{SubjectLabel: ref[0], InstanceId: instance}
+	t := &v1.CorrectionTarget{PatientLabel: ref[0], InstanceId: instance}
 	if len(ref) > 1 {
-		t.SessionLabel = ref[1]
+		t.StudyLabel = ref[1]
 	}
 	if len(ref) > 2 {
-		t.ScanLabel = ref[2]
+		t.SeriesLabel = ref[2]
 	}
-	if instance != "" && t.ScanLabel == "" {
-		return nil, fault.New(fault.Invalid, "--instance names an instance of a scan: give <subject>/<session>/<scan>")
+	if instance != "" && t.SeriesLabel == "" {
+		return nil, fault.New(fault.Invalid, "--instance names an instance of a series: give <patient>/<study>/<series>")
 	}
 	return t, nil
 }
 
 // targetText writes a target as a person reads it.
 func targetText(t *v1.CorrectionTarget) string {
-	parts := []string{t.GetSubjectLabel()}
-	for _, p := range []string{t.GetSessionLabel(), t.GetScanLabel()} {
+	parts := []string{t.GetPatientLabel()}
+	for _, p := range []string{t.GetStudyLabel(), t.GetSeriesLabel()} {
 		if p != "" {
 			parts = append(parts, p)
 		}
@@ -208,9 +208,9 @@ func (a *app) newCorrectionRelabel() *cobra.Command {
 	var reason, to string
 	var wait bool
 	cmd := &cobra.Command{
-		Use:   "relabel <tenant> <subject>[/<session>[/<scan>]] --to LABEL --reason TEXT [--wait]",
-		Short: "Give a subject, a session or a scan a new label",
-		Long: `Give a subject, one session of it, or one scan a new label. Every stored
+		Use:   "relabel <tenant> <patient>[/<study>[/<series>]] --to LABEL --reason TEXT [--wait]",
+		Short: "Give a patient, a study or a series a new label",
+		Long: `Give a patient, one study of it, or one series a new label. Every stored
 object of it is copied to its key under the new label and checked, in the
 background; readers see the old label until the whole target switches at once.
 The old objects stay, unserved, until the correction is purged after the grace
@@ -218,8 +218,8 @@ period. A lookup by the old label then answers not found, naming the new one.
 
 The command answers once the relabel is recorded; --wait waits until it is
 switched or abandoned. "correction undo" stops a relabel still copying.`,
-		Example: `  nopacs correction relabel lab1 sub-3f9a --to sub-0042 --reason "wrong subject id at the scanner"
-  nopacs correction relabel lab1 sub-3f9a/ses-81c2 --to ses-baseline --reason "session named by mistake" --wait`,
+		Example: `  nopacs correction relabel lab1 pat-3f9a --to pat-0042 --reason "wrong patient id at the scanner"
+  nopacs correction relabel lab1 pat-3f9a/stu-81c2 --to stu-baseline --reason "study named by mistake" --wait`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			if err := checkReason(reason); err != nil {
@@ -418,7 +418,7 @@ every instance a committed edit changed back at the revision it superseded,
 removing its new revisions; or stop a relabel that is still copying, removing its
 copies. A correction already undone is answered as it stands. A delete or an
 edit whose purge has started cannot be undone (exit 5).`,
-		Example: `  nopacs correction undo lab1 01jd2k9w6m3x4c5v6b7n8p9q0r --reason "wrong subject was deleted"`,
+		Example: `  nopacs correction undo lab1 01jd2k9w6m3x4c5v6b7n8p9q0r --reason "wrong patient was deleted"`,
 		Args:    exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			if err := checkReason(reason); err != nil {
@@ -496,17 +496,17 @@ again on a terminal; with no terminal it sends nothing and exits 2.`,
 
 // newCorrectionAllow builds "correction allow".
 func (a *app) newCorrectionAllow() *cobra.Command {
-	var reason, subject, study, series, instance string
+	var reason, patient, studyUID, seriesUID, instance string
 	cmd := &cobra.Command{
-		Use:   "allow <tenant> <id> (--subject LABEL | --study UID | --series UID | --instance UID) --reason TEXT",
+		Use:   "allow <tenant> <id> (--patient LABEL | --study UID | --series UID | --instance UID) --reason TEXT",
 		Short: "Let one value a purged delete holds arrive again",
 		Long: `Let one value a purged delete holds arrive again ("correction show" lists
-them): a file whose subject label, or Study, Series or SOP Instance UID, is that
+them): a file whose patient label, or Study, Series or SOP Instance UID, is that
 value is archived from then on instead of quarantined as deleted, as when a
 consent withdrawn is given again. A file quarantined as deleted kept none of its
 bytes, so the sender sends it again once its values are allowed. One value at a
 time, so a withdrawal is never lifted wider than meant.`,
-		Example: `  nopacs correction allow lab1 01jd2k9w6m3x4c5v6b7n8p9q0r --subject sub-3f9a --reason "consent given again"
+		Example: `  nopacs correction allow lab1 01jd2k9w6m3x4c5v6b7n8p9q0r --patient pat-3f9a --reason "consent given again"
   nopacs correction allow lab1 01jd2k9w6m3x4c5v6b7n8p9q0r --study 2.25.1234 --reason "consent given again"`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
@@ -517,14 +517,14 @@ time, so a withdrawal is never lifted wider than meant.`,
 			for _, v := range []struct {
 				s string
 				k v1.HeldValueKind
-			}{{subject, v1.HeldValueKind_HELD_VALUE_KIND_SUBJECT}, {study, v1.HeldValueKind_HELD_VALUE_KIND_STUDY},
-				{series, v1.HeldValueKind_HELD_VALUE_KIND_SERIES}, {instance, v1.HeldValueKind_HELD_VALUE_KIND_INSTANCE}} {
+			}{{patient, v1.HeldValueKind_HELD_VALUE_KIND_PATIENT}, {studyUID, v1.HeldValueKind_HELD_VALUE_KIND_STUDY},
+				{seriesUID, v1.HeldValueKind_HELD_VALUE_KIND_SERIES}, {instance, v1.HeldValueKind_HELD_VALUE_KIND_INSTANCE}} {
 				if v.s != "" {
 					values = append(values, &v1.HeldValue{Kind: v.k, Value: v.s})
 				}
 			}
 			if len(values) != 1 {
-				return fault.New(fault.Invalid, "name exactly one value: --subject, --study, --series or --instance")
+				return fault.New(fault.Invalid, "name exactly one value: --patient, --study, --series or --instance")
 			}
 			c, closeClient, err := a.open(cmd)
 			if err != nil {
@@ -540,9 +540,9 @@ time, so a withdrawal is never lifted wider than meant.`,
 			return a.correctionOut(res, res.GetCorrection(), "the value may arrive again")
 		}),
 	}
-	cmd.Flags().StringVar(&subject, "subject", "", "the subject label to let arrive again")
-	cmd.Flags().StringVar(&study, "study", "", "the Study Instance UID to let arrive again")
-	cmd.Flags().StringVar(&series, "series", "", "the Series Instance UID to let arrive again")
+	cmd.Flags().StringVar(&patient, "patient", "", "the patient label to let arrive again")
+	cmd.Flags().StringVar(&studyUID, "study", "", "the Study Instance UID to let arrive again")
+	cmd.Flags().StringVar(&seriesUID, "series", "", "the Series Instance UID to let arrive again")
 	cmd.Flags().StringVar(&instance, "instance", "", "the SOP Instance UID to let arrive again")
 	cmd.Flags().StringVar(&reason, "reason", "", "why, kept with the correction (required)")
 	_ = cmd.MarkFlagRequired("reason")

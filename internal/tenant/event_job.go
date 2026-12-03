@@ -20,8 +20,8 @@ type EventJobCounts struct {
 	BytesRefused       int64 `json:"bytes_refused"`
 	InstancesRemaining int64 `json:"instances_remaining"`
 	BytesRemaining     int64 `json:"bytes_remaining"`
-	Scans              int64 `json:"scans"`
-	ScansDone          int64 `json:"scans_done"`
+	Series             int64 `json:"series"`
+	SeriesDone         int64 `json:"series_done"`
 	Listed             bool  `json:"listed"`
 }
 
@@ -30,19 +30,19 @@ func eventJobCounts(c JobCounts) EventJobCounts {
 	return EventJobCounts{Instances: c.Instances, Bytes: c.Bytes, InstancesSent: c.InstancesSent, BytesSent: c.BytesSent,
 		InstancesWarned: c.InstancesWarned, BytesWarned: c.BytesWarned, InstancesRefused: c.InstancesRefused,
 		BytesRefused: c.BytesRefused, InstancesRemaining: c.InstancesRemaining(), BytesRemaining: c.BytesRemaining(),
-		Scans: c.Scans, ScansDone: c.ScansDone, Listed: c.Listed}
+		Series: c.Series, SeriesDone: c.SeriesDone, Listed: c.Listed}
 }
 
 // validate returns an Invalid error unless every count is one a job has.
 func (c EventJobCounts) validate() error {
 	for _, n := range []int64{c.Instances, c.Bytes, c.InstancesSent, c.BytesSent, c.InstancesWarned, c.BytesWarned,
-		c.InstancesRefused, c.BytesRefused, c.InstancesRemaining, c.BytesRemaining, c.Scans, c.ScansDone} {
+		c.InstancesRefused, c.BytesRefused, c.InstancesRemaining, c.BytesRemaining, c.Series, c.SeriesDone} {
 		if n < 0 {
 			return invalid("a job's counts are not negative")
 		}
 	}
 	if c.Instances != c.InstancesSent+c.InstancesWarned+c.InstancesRefused+c.InstancesRemaining ||
-		c.Bytes != c.BytesSent+c.BytesWarned+c.BytesRefused+c.BytesRemaining || c.ScansDone > c.Scans {
+		c.Bytes != c.BytesSent+c.BytesWarned+c.BytesRefused+c.BytesRemaining || c.SeriesDone > c.Series {
 		return invalid("a job's instances are each sent, warned, refused or remaining")
 	}
 	return nil

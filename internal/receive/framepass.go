@@ -15,18 +15,18 @@ import (
 
 // framePassRetry is how long the pass of frame tables waits after a pass
 // that stopped on a failure (a storage or the database not answering)
-// before it passes again from the first scan.
+// before it passes again from the first series.
 const framePassRetry = time.Minute
 
 // framePass gives the metadata sidecars written before frame tables
-// existed their tables, and the scans archived before the catalog kept
+// existed their tables, and the series archived before the catalog kept
 // their header values those values (frames.Run), once a start: every
-// sidecar written after it starts has its tables already, and every scan
+// sidecar written after it starts has its tables already, and every series
 // committed after it its values, because the archive step writes them, so
 // one pass that ends leaves none to do. A pass that stops on a
 // failure is run again after framePassRetry, and the next start runs one
-// again, which finds the scans done by reading one small range of each.
-// When it has ended the sidecars of the form before the scan's header and
+// again, which finds the series done by reading one small range of each.
+// When it has ended the sidecars of the form before the series' header and
 // the catalog's values are rewritten from the catalog (upgradePass), in the
 // same goroutine, so a sidecar has its tables before it is rewritten.
 // It runs while the workers run and ends with them.
@@ -60,12 +60,12 @@ func (p *Pipeline) frameTables(ctx context.Context) {
 	}
 	for ctx.Err() == nil {
 		rep, err := frames.Run(ctx, cfg)
-		if rep.ScansDone > 0 {
-			p.log.Info("frame tables were added to scans archived before them", "scans", rep.ScansDone,
-				"instances", rep.InstancesDone, "checked", rep.ScansChecked)
+		if rep.SeriesDone > 0 {
+			p.log.Info("frame tables were added to series archived before them", "series", rep.SeriesDone,
+				"instances", rep.InstancesDone, "checked", rep.SeriesChecked)
 		}
-		if rep.ScansFilled > 0 {
-			p.log.Info("the catalog's header values were filled in for scans archived before it kept them", "scans", rep.ScansFilled)
+		if rep.SeriesFilled > 0 {
+			p.log.Info("the catalog's header values were filled in for series archived before it kept them", "series", rep.SeriesFilled)
 		}
 		if err == nil {
 			return
@@ -83,7 +83,7 @@ func (p *Pipeline) frameTables(ctx context.Context) {
 }
 
 // enterWrite asks the pipeline's write gate (Config.Pause) before a pass
-// rewrites a scan's sidecar on storage, as the archive step asks it before
+// rewrites a series' sidecar on storage, as the archive step asks it before
 // it writes: a switch of the storage to its replica then waits for the
 // rewrite, or the rewrite for the switch. No gate admits every write.
 func (p *Pipeline) enterWrite(ctx context.Context, storage string) (func(), error) {
@@ -93,26 +93,26 @@ func (p *Pipeline) enterWrite(ctx context.Context, storage string) (func(), erro
 	return p.cfg.Pause.Enter(ctx, storage)
 }
 
-// passLock takes the lock the archive step holds while it writes the scan's
+// passLock takes the lock the archive step holds while it writes the series'
 // metadata and manifest on a storage, and returns its release.
 func (p *Pipeline) passLock(storage string, path label.Path) func() {
 	key, err := layout.ManifestKey(path)
 	if err != nil {
-		// A scan the catalog lists has labels that make keys; the lock is
+		// A series the catalog lists has labels that make keys; the lock is
 		// then still a lock of its own, by the labels.
-		key = path.Subject + "/" + path.Session + "/" + path.Scan
+		key = path.Patient + "/" + path.Study + "/" + path.Series
 	}
-	return p.lockScan(storage, key)
+	return p.lockSeries(storage, key)
 }
 
-// upgradePass rewrites the sidecars of the form before the scan's header and
+// upgradePass rewrites the sidecars of the form before the series' header and
 // the catalog's values (version 2) as version 3 from the catalog's rows
 // (frames.Upgrade), once a start: the archive step writes version 3 for every
-// scan it makes after it starts, and for one it merges into a version 3
-// sidecar, so a pass that ends leaves none to do. A scan whose sidecar the
+// series it makes after it starts, and for one it merges into a version 3
+// sidecar, so a pass that ends leaves none to do. A series whose sidecar the
 // catalog does not agree with is left as it is and reported in the log. A
 // pass that stops on a failure is run again after framePassRetry, from the
-// first scan, which finds the scans done by reading the first bytes of
+// first series, which finds the series done by reading the first bytes of
 // each, and the next start runs one again.
 func (p *Pipeline) upgradePass(ctx context.Context) {
 	cfg := frames.UpgradeConfig{
@@ -128,12 +128,12 @@ func (p *Pipeline) upgradePass(ctx context.Context) {
 	}
 	for ctx.Err() == nil {
 		rep, err := frames.Upgrade(ctx, cfg)
-		if rep.ScansDone > 0 {
-			p.log.Info("scans archived before the catalog's values were kept in their metadata were rewritten with them",
-				"scans", rep.ScansDone, "instances", rep.InstancesDone, "checked", rep.ScansChecked)
+		if rep.SeriesDone > 0 {
+			p.log.Info("series archived before the catalog's values were kept in their metadata were rewritten with them",
+				"series", rep.SeriesDone, "instances", rep.InstancesDone, "checked", rep.SeriesChecked)
 		}
-		if rep.ScansLeft > 0 || rep.ScansWaiting > 0 {
-			p.log.Warn("some scans' metadata was left as it is", "disagreeing", rep.ScansLeft, "waiting for frame tables", rep.ScansWaiting)
+		if rep.SeriesLeft > 0 || rep.SeriesWaiting > 0 {
+			p.log.Warn("some series' metadata was left as it is", "disagreeing", rep.SeriesLeft, "waiting for frame tables", rep.SeriesWaiting)
 		}
 		if err == nil {
 			return

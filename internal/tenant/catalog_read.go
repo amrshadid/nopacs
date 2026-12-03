@@ -9,8 +9,8 @@ import (
 	"github.com/amrshadid/nopacs/internal/master"
 )
 
-// The catalog's reads: its subjects, sessions and scans listed and got by
-// their labels, and the instances a scan holds. Each list answers only the
+// The catalog's reads: its patients, studies and series listed and got by
+// their labels, and the instances a series holds. Each list answers only the
 // combinations of filters and order that an index of the tenant's database
 // serves in that order, which each filter's Validate states; any other is
 // Invalid, with a message naming the ones served, never answered by
@@ -33,17 +33,17 @@ const (
 	// latest first, then by the row's id, highest first. The zero value,
 	// which a list takes when none is asked for.
 	OrderNewest CatalogOrder = iota
-	// OrderLabel is parent first: by the folded label of the subject, then
-	// of the session, then of the scan, down to the level listed, each in
+	// OrderLabel is parent first: by the folded label of the patient, then
+	// of the study, then of the series, down to the level listed, each in
 	// byte order. Folded labels are unique at each level (label.Fold), so
 	// the order is total.
 	OrderLabel
-	// OrderStudyDate lists sessions by study date, latest first, then by
-	// id, highest first. Sessions with no study date are not listed in it.
+	// OrderStudyDate lists studies by study date, latest first, then by
+	// id, highest first. Studies with no study date are not listed in it.
 	OrderStudyDate
-	// OrderSeriesDescription lists scans by their folded series
+	// OrderSeriesDescription lists series by their folded series
 	// description (FoldDescription), in byte order, then by id, lowest
-	// first. Scans with no series description are not listed in it.
+	// first. Series with no series description are not listed in it.
 	OrderSeriesDescription
 )
 
@@ -102,8 +102,8 @@ const (
 	TotalUnknown TotalSource = iota
 	// TotalTenant is the tenant's running total of the rows listed.
 	TotalTenant
-	// TotalParent is the running total of the subject's sessions, or of
-	// the session's scans, the filter names.
+	// TotalParent is the running total of the patient's studies, or of
+	// the study's series, the filter names.
 	TotalParent
 )
 
@@ -118,16 +118,16 @@ type CatalogPage[T any] struct {
 	Total *int64
 }
 
-// SubjectFilter is what ListSubjects keeps and its order. The
+// PatientFilter is what ListPatients keeps and its order. The
 // combinations served:
 //
 //   - OrderNewest, with Range or without it;
 //   - OrderLabel, with LabelPrefix or without it.
-type SubjectFilter struct {
-	// LabelPrefix keeps the subjects whose folded label starts with its
+type PatientFilter struct {
+	// LabelPrefix keeps the patients whose folded label starts with its
 	// folded form: a label or the start of one. OrderLabel only.
 	LabelPrefix string
-	// Range keeps the subjects first archived in it. OrderNewest only.
+	// Range keeps the patients first archived in it. OrderNewest only.
 	Range TimeRange
 	// Order is the order of the answer: OrderNewest or OrderLabel.
 	Order CatalogOrder
@@ -135,8 +135,8 @@ type SubjectFilter struct {
 
 // Validate returns an Invalid error unless the filter is one an index
 // serves, each value well formed.
-func (f SubjectFilter) Validate() error {
-	const served = "subjects are listed newest first with a time range or without one, or by label with a label prefix or without one"
+func (f PatientFilter) Validate() error {
+	const served = "patients are listed newest first with a time range or without one, or by label with a label prefix or without one"
 	switch f.Order {
 	case OrderNewest:
 		if f.LabelPrefix != "" {
@@ -153,8 +153,8 @@ func (f SubjectFilter) Validate() error {
 }
 
 // Total says where the list's count comes from: the tenant's total of its
-// subjects with no filter, and none otherwise.
-func (f SubjectFilter) Total() TotalSource {
+// patients with no filter, and none otherwise.
+func (f PatientFilter) Total() TotalSource {
 	if f.LabelPrefix == "" && f.Range.IsZero() {
 		return TotalTenant
 	}
@@ -189,34 +189,34 @@ const (
 	OriginalsOmitted
 )
 
-// SessionFilter is what ListSessions keeps and its order. The
+// StudyFilter is what ListStudies keeps and its order. The
 // combinations served:
 //
-//   - OrderNewest, with at most one of SubjectLabel, Modality and
+//   - OrderNewest, with at most one of PatientLabel, Modality and
 //     Receiver, and with Range or without it;
-//   - OrderLabel, with SubjectLabel or without it, and LabelPrefix only
-//     with SubjectLabel;
-//   - OrderStudyDate, with SubjectLabel or without it, and with
+//   - OrderLabel, with PatientLabel or without it, and LabelPrefix only
+//     with PatientLabel;
+//   - OrderStudyDate, with PatientLabel or without it, and with
 //     StudyDateStart and StudyDateEnd or without them.
-type SessionFilter struct {
-	// SubjectLabel keeps the sessions of the subject with this label,
+type StudyFilter struct {
+	// PatientLabel keeps the studies of the patient with this label,
 	// which must exist (NotFound otherwise).
-	SubjectLabel string
-	// LabelPrefix keeps the sessions whose folded label starts with its
-	// folded form. OrderLabel with SubjectLabel only.
+	PatientLabel string
+	// LabelPrefix keeps the studies whose folded label starts with its
+	// folded form. OrderLabel with PatientLabel only.
 	LabelPrefix string
-	// StudyDateStart and StudyDateEnd keep the sessions whose study date
+	// StudyDateStart and StudyDateEnd keep the studies whose study date
 	// is on or after the start and on or before the end, each "YYYYMMDD"
 	// or empty for no bound; the end is not before the start.
 	// OrderStudyDate only.
 	StudyDateStart, StudyDateEnd string
-	// Modality keeps the sessions with a scan of this Modality, compared
+	// Modality keeps the studies with a series of this Modality, compared
 	// exactly (ValidateModality). OrderNewest only.
 	Modality string
-	// Receiver keeps the sessions first archived through the receiver of
+	// Receiver keeps the studies first archived through the receiver of
 	// this name, whether or not it still exists. OrderNewest only.
 	Receiver string
-	// Range keeps the sessions first archived in it. OrderNewest only.
+	// Range keeps the studies first archived in it. OrderNewest only.
 	Range TimeRange
 	// Order is the order of the answer: OrderNewest, OrderLabel or
 	// OrderStudyDate.
@@ -227,19 +227,19 @@ type SessionFilter struct {
 
 // Validate returns an Invalid error unless the filter is one an index
 // serves, each value well formed.
-func (f SessionFilter) Validate() error {
-	const served = "sessions are listed newest first with at most one of a subject, a modality and a receiver, and a time range or none; " +
-		"by label, of one subject (with a label prefix or without one) or of all; " +
-		"or by study date, of one subject or of all, with a range of study dates or without one"
-	if f.SubjectLabel != "" {
-		if err := ValidateLabel("subject", f.SubjectLabel); err != nil {
+func (f StudyFilter) Validate() error {
+	const served = "studies are listed newest first with at most one of a patient, a modality and a receiver, and a time range or none; " +
+		"by label, of one patient (with a label prefix or without one) or of all; " +
+		"or by study date, of one patient or of all, with a range of study dates or without one"
+	if f.PatientLabel != "" {
+		if err := ValidateLabel("patient", f.PatientLabel); err != nil {
 			return err
 		}
 	}
 	switch f.Order {
 	case OrderNewest:
 		filters := 0
-		for _, s := range []string{f.SubjectLabel, f.Modality, f.Receiver} {
+		for _, s := range []string{f.PatientLabel, f.Modality, f.Receiver} {
 			if s != "" {
 				filters++
 			}
@@ -260,7 +260,7 @@ func (f SessionFilter) Validate() error {
 		return f.Range.validate()
 	case OrderLabel:
 		if f.Modality != "" || f.Receiver != "" || !f.Range.IsZero() || f.StudyDateStart != "" || f.StudyDateEnd != "" ||
-			(f.LabelPrefix != "" && f.SubjectLabel == "") {
+			(f.LabelPrefix != "" && f.PatientLabel == "") {
 			return invalid(served)
 		}
 		return validateLabelPrefix(f.LabelPrefix)
@@ -282,52 +282,52 @@ func (f SessionFilter) Validate() error {
 }
 
 // Total says where the list's count comes from: in the newest or label
-// order with no filter, the tenant's total of its sessions; with only a
-// subject, the subject's count of its sessions; none otherwise.
-func (f SessionFilter) Total() TotalSource {
+// order with no filter, the tenant's total of its studies; with only a
+// patient, the patient's count of its studies; none otherwise.
+func (f StudyFilter) Total() TotalSource {
 	if f.Order != OrderNewest && f.Order != OrderLabel || f.Originals == OriginalsOnly || f.Originals == OriginalsOmitted {
 		return TotalUnknown
 	}
 	if f.LabelPrefix != "" || f.Modality != "" || f.Receiver != "" || !f.Range.IsZero() {
 		return TotalUnknown
 	}
-	if f.SubjectLabel != "" {
+	if f.PatientLabel != "" {
 		return TotalParent
 	}
 	return TotalTenant
 }
 
-// ScanFilter is what ListScans keeps and its order. The combinations
+// SeriesFilter is what ListSeries keeps and its order. The combinations
 // served:
 //
-//   - OrderNewest, with at most one of a session (SubjectLabel and
-//     SessionLabel), Modality and Receiver, and with Range or without it;
-//   - OrderLabel, with a subject, a session or neither, and LabelPrefix
-//     only with a session;
+//   - OrderNewest, with at most one of a study (PatientLabel and
+//     StudyLabel), Modality and Receiver, and with Range or without it;
+//   - OrderLabel, with a patient, a study or neither, and LabelPrefix
+//     only with a study;
 //   - OrderSeriesDescription, with DescriptionPrefix or without it, and
 //     no other filter.
-type ScanFilter struct {
-	// SubjectLabel keeps the scans of the subject with this label, which
+type SeriesFilter struct {
+	// PatientLabel keeps the series of the patient with this label, which
 	// must exist (NotFound otherwise).
-	SubjectLabel string
-	// SessionLabel keeps the scans of the session with this label in the
-	// subject SubjectLabel names, which it needs; the session must exist.
-	SessionLabel string
-	// LabelPrefix keeps the scans whose folded label starts with its
-	// folded form. OrderLabel with a session only.
+	PatientLabel string
+	// StudyLabel keeps the series of the study with this label in the
+	// patient PatientLabel names, which it needs; the study must exist.
+	StudyLabel string
+	// LabelPrefix keeps the series whose folded label starts with its
+	// folded form. OrderLabel with a study only.
 	LabelPrefix string
-	// Modality keeps the scans of this Modality, compared exactly.
+	// Modality keeps the series of this Modality, compared exactly.
 	// OrderNewest only.
 	Modality string
-	// DescriptionPrefix keeps the scans whose folded series description
+	// DescriptionPrefix keeps the series whose folded series description
 	// starts with its folded form (FoldDescriptionPrefix: ASCII letters in
 	// lower case, spaces kept), at most 64 characters of UTF-8.
 	// OrderSeriesDescription only.
 	DescriptionPrefix string
-	// Receiver keeps the scans first archived through the receiver of
+	// Receiver keeps the series first archived through the receiver of
 	// this name. OrderNewest only.
 	Receiver string
-	// Range keeps the scans first archived in it. OrderNewest only.
+	// Range keeps the series first archived in it. OrderNewest only.
 	Range TimeRange
 	// Order is the order of the answer: OrderNewest, OrderLabel or
 	// OrderSeriesDescription.
@@ -338,28 +338,28 @@ type ScanFilter struct {
 
 // Validate returns an Invalid error unless the filter is one an index
 // serves, each value well formed.
-func (f ScanFilter) Validate() error {
-	const served = "scans are listed newest first with at most one of a session, a modality and a receiver, and a time range or none; " +
-		"by label, of one session (with a label prefix or without one), of one subject or of all; " +
+func (f SeriesFilter) Validate() error {
+	const served = "series are listed newest first with at most one of a study, a modality and a receiver, and a time range or none; " +
+		"by label, of one study (with a label prefix or without one), of one patient or of all; " +
 		"or by series description, with a description prefix or without one and no other filter"
-	if f.SessionLabel != "" && f.SubjectLabel == "" {
-		return invalid("a session is named with its subject's label")
+	if f.StudyLabel != "" && f.PatientLabel == "" {
+		return invalid("a study is named with its patient's label")
 	}
-	if f.SubjectLabel != "" {
-		if err := ValidateLabel("subject", f.SubjectLabel); err != nil {
+	if f.PatientLabel != "" {
+		if err := ValidateLabel("patient", f.PatientLabel); err != nil {
 			return err
 		}
 	}
-	if f.SessionLabel != "" {
-		if err := ValidateLabel("session", f.SessionLabel); err != nil {
+	if f.StudyLabel != "" {
+		if err := ValidateLabel("study", f.StudyLabel); err != nil {
 			return err
 		}
 	}
 	switch f.Order {
 	case OrderNewest:
 		filters := 0
-		if f.SubjectLabel != "" {
-			if f.SessionLabel == "" {
+		if f.PatientLabel != "" {
+			if f.StudyLabel == "" {
 				return invalid(served)
 			}
 			filters++
@@ -385,12 +385,12 @@ func (f ScanFilter) Validate() error {
 		return f.Range.validate()
 	case OrderLabel:
 		if f.Modality != "" || f.Receiver != "" || !f.Range.IsZero() || f.DescriptionPrefix != "" ||
-			(f.LabelPrefix != "" && f.SessionLabel == "") {
+			(f.LabelPrefix != "" && f.StudyLabel == "") {
 			return invalid(served)
 		}
 		return validateLabelPrefix(f.LabelPrefix)
 	case OrderSeriesDescription:
-		if f.SubjectLabel != "" || f.Modality != "" || f.Receiver != "" || !f.Range.IsZero() || f.LabelPrefix != "" {
+		if f.PatientLabel != "" || f.Modality != "" || f.Receiver != "" || !f.Range.IsZero() || f.LabelPrefix != "" {
 			return invalid(served)
 		}
 		if !utf8.ValidString(f.DescriptionPrefix) || utf8.RuneCountInString(f.DescriptionPrefix) > MaxSeriesDescriptionLength {
@@ -402,10 +402,10 @@ func (f ScanFilter) Validate() error {
 }
 
 // Total says where the list's count comes from: in the newest or label
-// order with no filter, the tenant's total of its scans; with only a
-// session, the session's count of its scans; none otherwise, a subject
-// alone included, since a subject keeps no count of its scans.
-func (f ScanFilter) Total() TotalSource {
+// order with no filter, the tenant's total of its series; with only a
+// study, the study's count of its series; none otherwise, a patient
+// alone included, since a patient keeps no count of its series.
+func (f SeriesFilter) Total() TotalSource {
 	if f.Order != OrderNewest && f.Order != OrderLabel || f.Originals == OriginalsOnly || f.Originals == OriginalsOmitted {
 		return TotalUnknown
 	}
@@ -413,19 +413,19 @@ func (f ScanFilter) Total() TotalSource {
 		return TotalUnknown
 	}
 	switch {
-	case f.SessionLabel != "":
+	case f.StudyLabel != "":
 		return TotalParent
-	case f.SubjectLabel != "":
+	case f.PatientLabel != "":
 		return TotalUnknown
 	}
 	return TotalTenant
 }
 
 // ValidateLabel returns an Invalid error unless s is a label (label.Check)
-// of the level named ("subject", "session" or "scan").
+// of the level named ("patient", "study" or "series").
 func ValidateLabel(level, s string) error {
 	if label.IDShaped(s) {
-		return invalid("a " + level + "'s label never has the shape of a stable id (sub_, ses_ or scn_ and 16 of a-z and 2-7): give the id as an id")
+		return invalid("a " + level + "'s label never has the shape of a stable id (pat_, stu_ or ser_ and 16 of a-z and 2-7): give the id as an id")
 	}
 	if !label.Valid(s) {
 		return invalid("a " + level + "'s label is 1 to 128 of A-Z, a-z, 0-9, \".\", \"_\" and \"-\"")
@@ -447,51 +447,51 @@ func validateLabelPrefix(p string) error {
 	return nil
 }
 
-// ValidateScanPath returns an Invalid error unless each of the three labels
+// ValidateSeriesPath returns an Invalid error unless each of the three labels
 // is a label.
-func ValidateScanPath(p label.Path) error {
-	for _, l := range []string{p.Subject, p.Session, p.Scan} {
+func ValidateSeriesPath(p label.Path) error {
+	for _, l := range []string{p.Patient, p.Study, p.Series} {
 		if label.IDShaped(l) {
-			return invalid("a label never has the shape of a stable id (sub_, ses_ or scn_ and 16 of a-z and 2-7): give the id as an id")
+			return invalid("a label never has the shape of a stable id (pat_, stu_ or ser_ and 16 of a-z and 2-7): give the id as an id")
 		}
 	}
 	if err := p.Check(); err != nil {
-		return invalid("a scan is named by three labels, each 1 to 128 of A-Z, a-z, 0-9, \".\", \"_\" and \"-\"")
+		return invalid("a series is named by three labels, each 1 to 128 of A-Z, a-z, 0-9, \".\", \"_\" and \"-\"")
 	}
 	return nil
 }
 
-// CatalogSubject is a subject as the catalog's reads answer it.
-type CatalogSubject struct {
+// CatalogPatient is a patient as the catalog's reads answer it.
+type CatalogPatient struct {
 	// ID is its stable id (catalog_ids.go), which no correction changes.
 	ID string
 	// Label is its label, unique in the tenant.
 	Label string
-	// Sessions, Instances and Bytes are its running totals: its sessions,
+	// Studies, Instances and Bytes are its running totals: its studies,
 	// the instances they hold and the bytes of those files.
-	Sessions, Instances, Bytes int64
+	Studies, Instances, Bytes int64
 	// Created is when its first file was archived: the earliest held time
-	// (ScanInstance.Held) of the instances beneath it, whatever the order
+	// (SeriesInstance.Held) of the instances beneath it, whatever the order
 	// their commits landed in, so a rebuild from the storage gives the
 	// same; Updated when a file was last archived into it.
 	Created, Updated time.Time
 }
 
-// CatalogSession is a session as the catalog's reads answer it.
-type CatalogSession struct {
-	// ID is its stable id, SubjectID its subject's (catalog_ids.go).
-	ID, SubjectID string
-	// SubjectLabel and Label place it.
-	SubjectLabel, Label string
+// CatalogStudy is a study as the catalog's reads answer it.
+type CatalogStudy struct {
+	// ID is its stable id, PatientID its patient's (catalog_ids.go).
+	ID, PatientID string
+	// PatientLabel and Label place it.
+	PatientLabel, Label string
 	// StudyUID is its Study Instance UID, as received.
 	StudyUID string
-	// StudyDate is its study date (ScanValues.StudyDate), or empty.
+	// StudyDate is its study date (SeriesValues.StudyDate), or empty.
 	StudyDate string
-	// Modalities are its scans' modalities, each once, in byte order.
+	// Modalities are its series' modalities, each once, in byte order.
 	Modalities []string
-	// Scans, Instances and Bytes are its running totals.
-	Scans, Instances, Bytes int64
-	// AsReceived says a scan of it holds an instance archived as received
+	// Series, Instances and Bytes are its running totals.
+	Series, Instances, Bytes int64
+	// AsReceived says a series of it holds an instance archived as received
 	// (no profile version de-identified it): the values read from its files
 	// are then the sender's originals. Kept on the row, in the transaction
 	// of every write that changes it, so a reader never reads the instances
@@ -502,38 +502,38 @@ type CatalogSession struct {
 	// Receiver is the receiver whose reception first archived into it.
 	Receiver string
 	// Created is when its first file was archived, the earliest held time
-	// beneath it as CatalogSubject's; Updated when a file was last
+	// beneath it as CatalogPatient's; Updated when a file was last
 	// archived into it.
 	Created, Updated time.Time
 }
 
-// CatalogScan is a scan as the catalog's reads answer it.
-type CatalogScan struct {
-	// ID is its stable id, SessionID and SubjectID its session's and its
-	// subject's (catalog_ids.go).
-	ID, SessionID, SubjectID string
-	// SubjectLabel, SessionLabel and Label place it.
-	SubjectLabel, SessionLabel, Label string
+// CatalogSeries is a series as the catalog's reads answer it.
+type CatalogSeries struct {
+	// ID is its stable id, StudyID and PatientID its study's and its
+	// patient's (catalog_ids.go).
+	ID, StudyID, PatientID string
+	// PatientLabel, StudyLabel and Label place it.
+	PatientLabel, StudyLabel, Label string
 	// SeriesUID is its Series Instance UID, as received.
 	SeriesUID string
 	// Values are its modality, series description and series number;
-	// StudyDate is left empty (it is its session's).
-	Values ScanValues
+	// StudyDate is left empty (it is its study's).
+	Values SeriesValues
 	// Instances and Bytes are its running totals.
 	Instances, Bytes int64
 	// AsReceived says an instance it holds was archived as received (no
 	// profile version de-identified it): the values read from its files are
-	// then the sender's originals, and one mixed scan counts, since its
+	// then the sender's originals, and one mixed series counts, since its
 	// values come from whichever file was read first. Kept on the row, in
 	// the transaction of every write that changes it, so a reader never
 	// reads the instances to learn it.
 	AsReceived bool
-	// Storage is its session's storage.
+	// Storage is its study's storage.
 	Storage string
 	// ManifestSHA256 is the checksum of its manifest as last written.
 	ManifestSHA256 SHA256
 	// SidecarSHA256 is the checksum of its metadata file as written with
-	// that manifest; zero when the catalog keeps none for it (a scan
+	// that manifest; zero when the catalog keeps none for it (a series
 	// archived before the digest was kept, or changed since by a writer
 	// that did not tell it), whose metadata file is then not checked
 	// against one.
@@ -541,55 +541,55 @@ type CatalogScan struct {
 	// Receiver is the receiver whose reception first archived into it.
 	Receiver string
 	// Created is when its first file was archived, the earliest held time
-	// of its instances as CatalogSubject's; Updated when a file was last
+	// of its instances as CatalogPatient's; Updated when a file was last
 	// archived into it.
 	Created, Updated time.Time
 }
 
-// SubjectReads reads the catalog's subjects.
-type SubjectReads interface {
-	// CatalogSubject returns the subject with this label, compared
+// PatientReads reads the catalog's patients.
+type PatientReads interface {
+	// CatalogPatient returns the patient with this label, compared
 	// exactly, or NotFound: a label asked for in another case is not
 	// found.
-	CatalogSubject(ctx context.Context, subjectLabel string) (CatalogSubject, error)
-	// ListSubjects returns a page of the subjects the filter keeps, in its
+	CatalogPatient(ctx context.Context, patientLabel string) (CatalogPatient, error)
+	// ListPatients returns a page of the patients the filter keeps, in its
 	// order.
-	ListSubjects(ctx context.Context, filter SubjectFilter, page master.Page) (CatalogPage[CatalogSubject], error)
+	ListPatients(ctx context.Context, filter PatientFilter, page master.Page) (CatalogPage[CatalogPatient], error)
 }
 
-// SessionReads reads the catalog's sessions.
-type SessionReads interface {
-	// CatalogSession returns the session with these labels, or NotFound.
-	CatalogSession(ctx context.Context, subjectLabel, sessionLabel string) (CatalogSession, error)
-	// ListSessions returns a page of the sessions the filter keeps, in its
-	// order. A subject the filter names that the tenant does not have is
+// StudyReads reads the catalog's studies.
+type StudyReads interface {
+	// CatalogStudy returns the study with these labels, or NotFound.
+	CatalogStudy(ctx context.Context, patientLabel, studyLabel string) (CatalogStudy, error)
+	// ListStudies returns a page of the studies the filter keeps, in its
+	// order. A patient the filter names that the tenant does not have is
 	// NotFound.
-	ListSessions(ctx context.Context, filter SessionFilter, page master.Page) (CatalogPage[CatalogSession], error)
+	ListStudies(ctx context.Context, filter StudyFilter, page master.Page) (CatalogPage[CatalogStudy], error)
 }
 
-// ScanReads reads the catalog's scans.
-type ScanReads interface {
-	// CatalogScan returns the scan with these labels, or NotFound.
-	CatalogScan(ctx context.Context, path label.Path) (CatalogScan, error)
-	// ListScans returns a page of the scans the filter keeps, in its
-	// order. A subject or session the filter names that the tenant does
+// SeriesReads reads the catalog's series.
+type SeriesReads interface {
+	// CatalogSeries returns the series with these labels, or NotFound.
+	CatalogSeries(ctx context.Context, path label.Path) (CatalogSeries, error)
+	// ListSeries returns a page of the series the filter keeps, in its
+	// order. A patient or study the filter names that the tenant does
 	// not have is NotFound.
-	ListScans(ctx context.Context, filter ScanFilter, page master.Page) (CatalogPage[CatalogScan], error)
+	ListSeries(ctx context.Context, filter SeriesFilter, page master.Page) (CatalogPage[CatalogSeries], error)
 }
 
-// InstanceReads reads the instances a scan holds, by the scan's labels.
+// InstanceReads reads the instances a series holds, by the series' labels.
 type InstanceReads interface {
-	// ListHeldInstances returns a page of the instances held in the scan
+	// ListHeldInstances returns a page of the instances held in the series
 	// with these labels, in order of SOP Instance UID, whichever reception
-	// confirmed each; a claim not confirmed is never listed. A scan the
-	// tenant does not have is NotFound. The cursor is bound to the scan's
+	// confirmed each; a claim not confirmed is never listed. A series the
+	// tenant does not have is NotFound. The cursor is bound to the series'
 	// labels and the tenant. Each instance carries the profile version
-	// that de-identified it (ScanInstance.Profile).
-	ListHeldInstances(ctx context.Context, path label.Path, page master.Page) ([]ScanInstance, string, error)
+	// that de-identified it (SeriesInstance.Profile).
+	ListHeldInstances(ctx context.Context, path label.Path, page master.Page) ([]SeriesInstance, string, error)
 	// HeldInstance returns the instance held under the SOP Instance UID in
-	// the scan with these labels, or NotFound: a UID the tenant holds in
-	// another scan, or only claims, is not found.
-	HeldInstance(ctx context.Context, path label.Path, sopInstanceUID string) (ScanInstance, error)
+	// the series with these labels, or NotFound: a UID the tenant holds in
+	// another series, or only claims, is not found.
+	HeldInstance(ctx context.Context, path label.Path, sopInstanceUID string) (SeriesInstance, error)
 }
 
 // InstanceSizes reads the bounds of what the catalog's instances take on a
@@ -605,9 +605,9 @@ type InstanceSizes interface {
 
 // CatalogReads is every read of the catalog, which PipelineParts embeds.
 type CatalogReads interface {
-	SubjectReads
-	SessionReads
-	ScanReads
+	PatientReads
+	StudyReads
+	SeriesReads
 	InstanceReads
 	InstanceSizes
 	CatalogIDReads

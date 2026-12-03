@@ -52,7 +52,7 @@ func HashText(key, value []byte) string {
 // is the one trimming of an attribute's value before HashText: the header
 // a label is made from and the de-identification engine that hashes or
 // keys a value both call it, so one value always gives one code and one
-// subject.
+// patient.
 func TrimValue(vr, s string) string {
 	s = strings.TrimRight(s, " \x00")
 	switch vr {

@@ -30,10 +30,10 @@ func (f found) matches(in sidecar.Instance) bool {
 	return f.key == in.Key && f.size == in.Size && f.sha256 == in.SHA256
 }
 
-// scan checks one scan and, when its sidecar is of version 1, gives every
+// series checks one series and, when its sidecar is of version 1, gives every
 // line that lacks a table its table, a batch at a time, the last batch
 // making the sidecar complete.
-func (r *runner) scan(ctx context.Context, storage string, path label.Path, series string) error {
+func (r *runner) series(ctx context.Context, storage string, path label.Path, seriesUID string) error {
 	store, err := r.storage(ctx, storage)
 	if err != nil {
 		return err
@@ -47,14 +47,14 @@ func (r *runner) scan(ctx context.Context, storage string, path label.Path, seri
 	if err != nil {
 		return err
 	}
-	r.rep.ScansChecked++
+	r.rep.SeriesChecked++
 	if err := r.pause(ctx, r.cfg.Clock.Now().Sub(at)); err != nil {
 		return err
 	}
 	if !ok {
-		// The metadata service reports a scan without its metadata as data
+		// The metadata service reports a series without its metadata as data
 		// loss; there is nothing here to give tables to.
-		r.cfg.Logger.Warn("frames: a scan has no metadata on its storage", "subject", path.Subject, "session", path.Session, "scan", path.Scan)
+		r.cfg.Logger.Warn("frames: a series has no metadata on its storage", "patient", path.Patient, "study", path.Study, "series", path.Series)
 		return nil
 	}
 	switch sidecar.VersionOf(head) {
@@ -62,8 +62,8 @@ func (r *runner) scan(ctx context.Context, storage string, path label.Path, seri
 		return r.settleDigest(ctx, r.cfg.Catalog, storage, path, key)
 	case 1:
 	default:
-		r.cfg.Logger.Warn("frames: a scan's metadata is not in a form this version reads; it is left as it is",
-			"subject", path.Subject, "session", path.Session, "scan", path.Scan)
+		r.cfg.Logger.Warn("frames: a series' metadata is not in a form this version reads; it is left as it is",
+			"patient", path.Patient, "study", path.Study, "series", path.Series)
 		return nil
 	}
 	total := int64(0)
@@ -72,7 +72,7 @@ func (r *runner) scan(ctx context.Context, storage string, path label.Path, seri
 		if err != nil {
 			return r.leave(path, err)
 		}
-		n, err := r.rewrite(ctx, storage, path, series, key, tables, last)
+		n, err := r.rewrite(ctx, storage, path, seriesUID, key, tables, last)
 		if err != nil {
 			if err := r.leave(path, err); err != nil {
 				return err
@@ -87,37 +87,37 @@ func (r *runner) scan(ctx context.Context, storage string, path label.Path, seri
 		}
 		if n == 0 {
 			// A batch that gave no line a table would be read again and
-			// again; the next pass tries the scan anew.
+			// again; the next pass tries the series anew.
 			return nil
 		}
 	}
-	r.rep.ScansDone++
+	r.rep.SeriesDone++
 	r.rep.InstancesDone += total
-	r.event(ctx, &tenant.FramesAdded{SubjectLabel: path.Subject, SessionLabel: path.Session, ScanLabel: path.Scan,
-		Instances: total, ScansDone: r.rep.ScansDone, InstancesDone: r.rep.InstancesDone}, key)
+	r.event(ctx, &tenant.FramesAdded{PatientLabel: path.Patient, StudyLabel: path.Study, SeriesLabel: path.Series,
+		Instances: total, SeriesDone: r.rep.SeriesDone, InstancesDone: r.rep.InstancesDone}, key)
 	return nil
 }
 
-// leave returns a scan's failure for the pass to stop on, or nil for one
-// that leaves only this scan for the next pass: a sidecar not in its form,
+// leave returns a series' failure for the pass to stop on, or nil for one
+// that leaves only this series for the next pass: a sidecar not in its form,
 // or one that changed under the pass so a line it was to complete has no
 // table.
 func (r *runner) leave(path label.Path, err error) error {
 	if errors.Is(err, sidecar.ErrFormat) || errors.Is(err, sidecar.ErrOrder) || errors.Is(err, sidecar.ErrIncomplete) {
-		r.cfg.Logger.Warn("frames: a scan's metadata is left as it is for the next pass", "subject", path.Subject,
-			"session", path.Session, "scan", path.Scan, "reason", err.Error())
+		r.cfg.Logger.Warn("frames: a series' metadata is left as it is for the next pass", "patient", path.Patient,
+			"study", path.Study, "series", path.Series, "reason", err.Error())
 		return nil
 	}
 	return err
 }
 
-// collect reads the scan's sidecar and, for its lines that lack a table,
+// collect reads the series' sidecar and, for its lines that lack a table,
 // up to a batch of them, reads each one's table from its file. last says
 // the batch holds every line that lacks one.
 func (r *runner) collect(ctx context.Context, store blob.Store, key string) (map[string]found, bool, error) {
 	rc, err := store.Read(ctx, key, 0, -1)
 	if err != nil {
-		return nil, false, storageError(err, "the scan's metadata cannot be read")
+		return nil, false, storageError(err, "the series' metadata cannot be read")
 	}
 	defer func() { _ = rc.Close() }()
 	rd := sidecar.NewReader(rc)
@@ -237,8 +237,8 @@ func (c *countReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// rewrite gives the lines of the scan's sidecar the tables found, admitted
-// by the gate of writes to the storage and under the scan's lock: through
+// rewrite gives the lines of the series' sidecar the tables found, admitted
+// by the gate of writes to the storage and under the series' lock: through
 // sidecar.Complete when the tables are the last batch, which makes the
 // sidecar complete, and through sidecar.Merge otherwise, which keeps it at
 // version 1 with this batch's lines done. It returns how many lines took a
@@ -250,8 +250,8 @@ func (c *countReader) Read(p []byte) (int, error) {
 // place they were read from). The digest of the file it replaces is
 // dropped before the put (forgetDigest), and the file put is recorded with
 // the catalog (recordRewrite) before the lock is let go, so no reception's
-// commit of the scan comes between the two.
-func (r *runner) rewrite(ctx context.Context, storage string, path label.Path, series, key string,
+// commit of the series comes between the two.
+func (r *runner) rewrite(ctx context.Context, storage string, path label.Path, seriesUID, key string,
 	tables map[string]found, last bool) (int64, error) {
 	store, release, err := r.admit(ctx, storage)
 	if err != nil {
@@ -270,12 +270,12 @@ func (r *runner) rewrite(ctx context.Context, storage string, path label.Path, s
 	}
 	old, err := store.Read(ctx, key, 0, -1)
 	if err != nil {
-		return 0, storageError(err, "the scan's metadata cannot be read")
+		return 0, storageError(err, "the series' metadata cannot be read")
 	}
 	defer func() { _ = old.Close() }()
 	lines, err := store.Read(ctx, key, 0, -1)
 	if err != nil {
-		return 0, storageError(err, "the scan's metadata cannot be read")
+		return 0, storageError(err, "the series' metadata cannot be read")
 	}
 	defer func() { _ = lines.Close() }()
 	rd := sidecar.NewReader(lines)
@@ -297,7 +297,7 @@ func (r *runner) rewrite(ctx context.Context, storage string, path label.Path, s
 			}
 		}
 	}
-	if err := forgetDigest(ctx, r.cfg.Catalog, series, storage); err != nil {
+	if err := forgetDigest(ctx, r.cfg.Catalog, seriesUID, storage); err != nil {
 		return 0, err
 	}
 	pr, pw := io.Pipe()
@@ -318,9 +318,9 @@ func (r *runner) rewrite(ctx context.Context, storage string, path label.Path, s
 		return 0, merr
 	}
 	if perr != nil {
-		return 0, storageError(perr, "the scan's metadata cannot be written")
+		return 0, storageError(perr, "the series' metadata cannot be written")
 	}
-	if err := recordRewrite(ctx, r.cfg.Catalog, r.cfg.Clock.Now(), series, storage, w); err != nil {
+	if err := recordRewrite(ctx, r.cfg.Catalog, r.cfg.Clock.Now(), seriesUID, storage, w); err != nil {
 		return 0, err
 	}
 	return given, nil

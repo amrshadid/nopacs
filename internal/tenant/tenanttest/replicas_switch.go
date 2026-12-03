@@ -50,9 +50,9 @@ func testRepairs(e *renv) {
 	e.attach("cold", "store", 50)
 	e.createScrub("sj-1", "store", at(100))
 	e.listScrub(at(100))
-	w, scan, ins := e.scrubScan(at(110))
-	f, _ := e.record(w, finding("sj-1", tenant.FindingDamaged, scan.Path, ins[0]), at(120))
-	if got := fmt.Sprint(e.marked(scan.Path, ins[:1])); got != "[true]" {
+	w, series, ins := e.scrubSeries(at(110))
+	f, _ := e.record(w, finding("sj-1", tenant.FindingDamaged, series.Path, ins[0]), at(120))
+	if got := fmt.Sprint(e.marked(series.Path, ins[:1])); got != "[true]" {
 		e.Fatalf("the damaged instance reads marked %s", got)
 	}
 	found := ins[0].Size + 1
@@ -91,7 +91,7 @@ func testRepairs(e *renv) {
 	if c := e.findingOf(f.ID); c.Holds() || c.ClearJob != "rj-1" || !c.Cleared.Equal(at(140)) {
 		e.Errorf("the finding a repair mended reads %+v", c)
 	}
-	if got := fmt.Sprint(e.marked(scan.Path, ins[:1])); got != "[false]" {
+	if got := fmt.Sprint(e.marked(series.Path, ins[:1])); got != "[false]" {
 		e.Errorf("the repaired instance reads marked %s", got)
 	}
 	if events, _ := e.readAll(start, 100, tenant.EventScrubFinding); len(events) != 1 ||
@@ -118,7 +118,7 @@ func testRepairs(e *renv) {
 // name on the replica's former place, the replica's on the primary's),
 // their owner records' generations and the primary's open findings with
 // them, the marks those findings set lifted, both generations raised, every
-// scan in step on the replica's new place but the one a moved finding names,
+// series in step on the replica's new place but the one a moved finding names,
 // which is damaged there, and its event; and the switch finished once.
 func testSwitchSwaps(e *renv) {
 	e.replicaSetup()
@@ -130,14 +130,14 @@ func testSwitchSwaps(e *renv) {
 	}
 	e.ok("SetStorageOwner", rs.SetStorageOwner(e.ctx, "store", 3, at(21)))
 	e.ok("SetStorageOwner", rs.SetStorageOwner(e.ctx, "copy", 5, at(22)))
-	// The scrub after the scans' commits, which are at their step time.
+	// The scrub after the series' commits, which are at their step time.
 	e.createScrub("sj-1", "store", at(200))
 	e.listScrub(at(200))
-	w, scan, ins := e.scrubScan(at(210))
-	f, _ := e.record(w, finding("sj-1", tenant.FindingDamaged, scan.Path, ins[0]), at(220))
+	w, series, ins := e.scrubSeries(at(210))
+	f, _ := e.record(w, finding("sj-1", tenant.FindingDamaged, series.Path, ins[0]), at(220))
 	facts, err := e.p.SwitchFacts(e.ctx, "store", "copy")
 	e.ok("SwitchFacts", err)
-	if facts.ScansNotInStep != 0 || facts.ReplicaFindings != 0 || facts.Running != nil || !slices.Equal(facts.Receivers, []string{"recv"}) ||
+	if facts.SeriesNotInStep != 0 || facts.ReplicaFindings != 0 || facts.Running != nil || !slices.Equal(facts.Receivers, []string{"recv"}) ||
 		!facts.BackfillDone.Equal(at(21)) || len(tenant.SwitchBlockers(facts)) != 0 {
 		e.Errorf("the facts of a switch that could start are %+v, blockers %v", facts, tenant.SwitchBlockers(facts))
 	}
@@ -162,10 +162,10 @@ func testSwitchSwaps(e *renv) {
 	}
 	_, _, err = e.p.DetachReplica(e.ctx, tenant.ReplicaDetach{Replica: "copy", Now: at(33)}, e.audit(), nil)
 	e.wantPrecondition("DetachReplica while a switch of its primary runs", err)
-	sw, err = e.p.SwapStorages(e.ctx, tenant.SwitchSwap{ID: "sw-1", ScansDrained: 2, AssociationsRefused: 3, Pause: 2 * time.Second,
+	sw, err = e.p.SwapStorages(e.ctx, tenant.SwitchSwap{ID: "sw-1", SeriesDrained: 2, AssociationsRefused: 3, Pause: 2 * time.Second,
 		Now: at(40)}, e.serverAudit())
 	e.ok("SwapStorages", err)
-	if sw.State != tenant.SwitchSwapped || !sw.Swapped.Equal(at(40)) || sw.ScansDrained != 2 || sw.AssociationsRefused != 3 ||
+	if sw.State != tenant.SwitchSwapped || !sw.Swapped.Equal(at(40)) || sw.SeriesDrained != 2 || sw.AssociationsRefused != 3 ||
 		sw.Pause != 2*time.Second {
 		e.Errorf("a switch swapped reads %+v", sw)
 	}
@@ -186,19 +186,19 @@ func testSwitchSwaps(e *renv) {
 	if moved := e.findingOf(f.ID); moved.Storage != "copy" || !moved.Holds() {
 		e.Errorf("the primary's finding after the swap reads %+v; want it on the replica's name", moved)
 	}
-	if got := fmt.Sprint(e.marked(scan.Path, ins[:1])); got != "[false]" {
+	if got := fmt.Sprint(e.marked(series.Path, ins[:1])); got != "[false]" {
 		e.Errorf("the mark of a finding moved with its place still reads %s", got)
 	}
-	damaged := scan.Path.Scan[len("scan-"):]
+	damaged := series.Path.Series[len("ser-"):]
 	if st := e.rowState("copy", damaged); st != tenant.ReplicaDamaged {
-		e.Errorf("the scan a moved finding names is %s on the replica, want damaged", st)
+		e.Errorf("the series a moved finding names is %s on the replica, want damaged", st)
 	}
 	e.wantReplicaCounts("after the swap", "copy", 0, 0, 1, 1, 1)
 	events, _ := e.readAll(start, 100, tenant.EventStorageSwitched)
 	if len(events) != 1 {
 		e.Fatalf("the swap wrote %d switch events, want 1", len(events))
 	}
-	if p := events[0].Payload.(*tenant.StorageSwitched); p.Refused || p.SwitchGeneration != 1 || p.ScansDrained != 2 ||
+	if p := events[0].Payload.(*tenant.StorageSwitched); p.Refused || p.SwitchGeneration != 1 || p.SeriesDrained != 2 ||
 		p.PauseMicros != 2e6 || p.Primary != "store" || p.Replica != "copy" {
 		e.Errorf("the switch's event is %+v", p)
 	}
@@ -306,7 +306,7 @@ func testSwitchSecrets(e *renv) {
 
 // testSwitchHoldsChanges guards that a switch, once begun, holds what
 // would write to its primary's place or read the catalog from it until it
-// ends: a correction of a scan on the primary and a rebuild are refused
+// ends: a correction of a series on the primary and a rebuild are refused
 // while it runs, and taken again once it is refused.
 func testSwitchHoldsChanges(e *renv) {
 	e.replicaSetup()
@@ -314,15 +314,15 @@ func testSwitchHoldsChanges(e *renv) {
 	_, _, err := e.p.BeginSwitch(e.ctx, tenant.SwitchStart{ID: "sw-1", Primary: "store", Replica: "copy", Token: "tok-1", Now: at(20)},
 		e.audit(), nil)
 	e.ok("BeginSwitch", err)
-	target := tenant.CorrectionTarget{Subject: "sub-01", Session: "ses-1", Scan: "scan-" + seriesB}
+	target := tenant.CorrectionTarget{Patient: "pat-01", Study: "stu-1", Series: "ser-" + seriesB}
 	relabel := func(s int) error {
 		id, err := tenant.NewCorrectionID(at(s))
 		e.ok("NewCorrectionID", err)
 		_, _, err = e.p.PrepareCorrection(e.ctx, tenant.CorrectionPrepare{ID: id, Kind: record.KindRelabel, Target: target,
-			ToLabel: "scan-new", Reason: "wrong label at the scanner", Now: at(s)}, e.audit(), nil)
+			ToLabel: "ser-new", Reason: "wrong label at the scanner", Now: at(s)}, e.audit(), nil)
 		return err
 	}
-	e.wantPrecondition("PrepareCorrection of a scan on the primary while a switch runs", relabel(21))
+	e.wantPrecondition("PrepareCorrection of a series on the primary while a switch runs", relabel(21))
 	_, err = e.p.CreateJob(e.ctx, tenant.NewJob{ID: "rb-1", Kind: tenant.JobRebuild, Rebuild: &tenant.RebuildJob{Mode: tenant.RebuildCompare,
 		Scratch: e.scratch}, Created: at(22)}, e.audit(), nil)
 	e.wantPrecondition("CreateJob of a rebuild while a switch runs", err)
@@ -343,8 +343,8 @@ func testRepairAcrossSwap(e *renv) {
 	e.copyAll(20)
 	e.createScrub("sj-1", "store", at(200))
 	e.listScrub(at(200))
-	w, scan, ins := e.scrubScan(at(210))
-	f, _ := e.record(w, finding("sj-1", tenant.FindingDamaged, scan.Path, ins[0]), at(220))
+	w, series, ins := e.scrubSeries(at(210))
+	f, _ := e.record(w, finding("sj-1", tenant.FindingDamaged, series.Path, ins[0]), at(220))
 	rec := tenant.Repair{ID: tenant.RepairID("rj-1", f.ID), Finding: f.ID, Storage: "store", From: "copy", Job: "rj-1",
 		ExpectedSize: ins[0].Size, ExpectedSHA256: ins[0].ArchivedSHA256}
 	_, _, err := e.p.RecordRepair(e.ctx, tenant.RepairRecord{Repair: rec, Now: at(230)})

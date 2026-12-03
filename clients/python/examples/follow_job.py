@@ -1,12 +1,12 @@
 """Create a send job and follow its events until it ends.
 
-Sends a subject (or a session or a scan of it) of a tenant to one of the
+Sends a patient (or a study or a series of it) of a tenant to one of the
 tenant's senders, then reads the tenant's event feed and prints a line for each
 change of state and each report of progress of that job, until the job is done,
 partial, failed or canceled.
 
     NOPACS_ADDRESS=127.0.0.1:8443 NOPACS_KEY=nopacs_... \\
-        python follow_job.py lab1 pacs sub-0017
+        python follow_job.py lab1 pacs pat-0017
 
 The key needs the operator role on the tenant. Without TLS only an address on
 this machine is accepted (NOPACS_INSECURE=1 says the server has none).
@@ -50,9 +50,9 @@ def follow_job(
     client: nopacs.Client,
     tenant: str,
     sender: str,
-    subject: str,
-    session: str = "",
-    scan: str = "",
+    patient: str,
+    study: str = "",
+    series: str = "",
     deadline: Optional[float] = None,
 ) -> Iterator[job_pb2.Job]:
     """Make a send job and yield it as it was made, then at each event of the feed
@@ -70,7 +70,7 @@ def follow_job(
 
     made = client.jobs.CreateJob(job_pb2.CreateJobRequest(
         tenant=tenant,
-        send=job_pb2.SendJob(sender=sender, subject_label=subject, session_label=session, scan_label=scan),
+        send=job_pb2.SendJob(sender=sender, patient_label=patient, study_label=study, series_label=series),
     )).job
     job = made
     yield job
@@ -114,14 +114,14 @@ def follow_job(
 
 
 def main(argv: list) -> int:
-    """Run the example from the command line: tenant, sender, subject[/session[/scan]]."""
+    """Run the example from the command line: tenant, sender, patient[/study[/series]]."""
     if len(argv) != 4:
         print(__doc__, file=sys.stderr)
         return 2
     _, tenant, sender, target = argv
     parts = target.split("/")
     if not 1 <= len(parts) <= 3 or "" in parts:
-        print("the target is <subject>[/<session>[/<scan>]]", file=sys.stderr)
+        print("the target is <patient>[/<study>[/<series>]]", file=sys.stderr)
         return 2
     address, key = os.environ["NOPACS_ADDRESS"], os.environ["NOPACS_KEY"]
     last = None

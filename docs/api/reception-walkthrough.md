@@ -145,11 +145,11 @@ What the answer shows:
 
 - `quietPeriod: "60s"`, `maxOpenTime: "3600s"` and `maxFileBytes: "4294967296"`:
   the defaults, filled in and stored as the receiver's own values.
-- `naming` absent: the default rule, subject `sub-{#SubjectIdentity}` (the
+- `naming` absent: the default rule, patient `pat-{#PatientIdentity}` (the
   Patient ID with its Issuer of Patient ID, or with the receiver's
   `namespace` when the file names no issuer; with neither, the Patient ID
-  alone), session
-  `ses-{#StudyInstanceUID}`, scan `scan-{#SeriesInstanceUID}`. `{#...}` is a
+  alone), study
+  `stu-{#StudyInstanceUID}`, series `ser-{#SeriesInstanceUID}`. `{#...}` is a
   keyed hash of the value under a secret the tenant's server keeps, so no
   label (and so no list, event or directory name on the storage) carries what
   the scanner sent. A file's own name on the storage is its SOP Instance UID,
@@ -306,7 +306,7 @@ POST /nopacs.v1.MonitorService/GetStatus
 
 {"tenants": [{"tenant": "lab",
               "eventCursor": "c1",
-              "counts": {"subjects": "41", "sessions": "57", "scans": "612",
+              "counts": {"patients": "41", "studies": "57", "series": "612",
                          "instances": "88310", "quarantinedFiles": "0"}, ...}]}
 ```
 
@@ -403,7 +403,7 @@ on each event, whatever step a reception fails from:
            "counts": {"filesReceived": "480", "bytesReceived": "253771776"}}}}
 {"event": {"cursor": "c4", "receptionStep": {"reception": "r-7f3a", "arrival": 1,
            "step": "RECEPTION_STEP_IDENTIFIED", "previousStep": "RECEPTION_STEP_COMPLETE",
-           "subjectLabel": "sub-k2m7q4xwacb3ndfa", "sessionLabel": "ses-pzt2vz6yh4jr5wem", ...}}}
+           "patientLabel": "pat-k2m7q4xwacb3ndfa", "studyLabel": "stu-pzt2vz6yh4jr5wem", ...}}}
 {"event": {"cursor": "c5", "receptionStep": {..., "step": "RECEPTION_STEP_ARCHIVED", "previousStep": "RECEPTION_STEP_IDENTIFIED",
            "counts": {"filesReceived": "480", "filesArchived": "480", ...}}}}
 {"event": {"cursor": "c6", "receptionStep": {..., "step": "RECEPTION_STEP_VERIFIED", "previousStep": "RECEPTION_STEP_ARCHIVED", ...}}}
@@ -417,20 +417,20 @@ archived file was read back from the storage and its SHA-256 matched the one
 computed when it was received. At `RECEPTION_STEP_DONE`,
 `filesReceived = filesArchived + filesDuplicate + filesQuarantined`.
 
-The scans it archived:
+The series it archived:
 
 ```
 POST /nopacs.v1.ReceptionService/GetReception
 {"tenant": "lab", "id": "r-7f3a"}
 
 {"reception": {..., "step": "RECEPTION_STEP_DONE", "storage": "main"},
- "scans": [{"label": "scan-a4c7...", "seriesInstanceUid": "2.25.111", "files": "1"},
-           {"label": "scan-f2r6...", "seriesInstanceUid": "2.25.222", "files": "176"},
-           {"label": "scan-w7k3...", "seriesInstanceUid": "2.25.333", "files": "303"}]}
+ "series": [{"label": "ser-a4c7...", "seriesInstanceUid": "2.25.111", "files": "1"},
+           {"label": "ser-f2r6...", "seriesInstanceUid": "2.25.222", "files": "176"},
+           {"label": "ser-w7k3...", "seriesInstanceUid": "2.25.333", "files": "303"}]}
 ```
 
-`files` counts instances. A new `GetStatus` shows `sessions` up by one,
-`scans` by three and `instances` by 480, and an event replayed at the
+`files` counts instances. A new `GetStatus` shows `studies` up by one,
+`series` by three and `instances` by 480, and an event replayed at the
 boundary counts nothing twice, because a reception's events carry totals,
 not changes.
 
@@ -444,7 +444,7 @@ them instead.
 
 Forty minutes later the scanner sends one more series of the same study. The
 first reception has ended, so these files start a new reception: the second
-arrival of the same session.
+arrival of the same study.
 
 ```
 {"event": {"cursor": "c11", "receptionStep": {"reception": "r-80c1", "receiver": "scanner1",
@@ -452,15 +452,15 @@ arrival of the same session.
 ...
 {"event": {"cursor": "c13", "receptionStep": {"reception": "r-80c1", "arrival": 2,
            "step": "RECEPTION_STEP_IDENTIFIED",
-           "subjectLabel": "sub-k2m7q4xwacb3ndfa", "sessionLabel": "ses-pzt2vz6yh4jr5wem", ...}}}
+           "patientLabel": "pat-k2m7q4xwacb3ndfa", "studyLabel": "stu-pzt2vz6yh4jr5wem", ...}}}
 ...
 {"event": {"cursor": "c16", "receptionStep": {"reception": "r-80c1", "arrival": 2,
            "step": "RECEPTION_STEP_DONE",
            "counts": {"filesReceived": "96", "filesArchived": "96", ...}}}}
 ```
 
-The session label is the same as the first arrival's: a file is matched to its
-session by its Study Instance UID before any naming rule runs, so a late file
+The study label is the same as the first arrival's: a file is matched to its
+study by its Study Instance UID before any naming rule runs, so a late file
 always lands where the first ones did, on the same storage, even if the
 receiver has been pointed at another storage since. `arrival: 2` tells a
 consumer that this is an addition, and the counts are this arrival's own, so
@@ -471,7 +471,7 @@ POST /nopacs.v1.ReceptionService/GetReception
 {"tenant": "lab", "id": "r-80c1"}
 
 {"reception": {"id": "r-80c1", "arrival": 2, "step": "RECEPTION_STEP_DONE", ...},
- "scans": [{"label": "scan-m5d2...", "seriesInstanceUid": "2.25.444", "files": "96"}],
+ "series": [{"label": "ser-m5d2...", "seriesInstanceUid": "2.25.444", "files": "96"}],
  "arrivals": [{"id": "r-7f3a", "arrival": 1, "step": "RECEPTION_STEP_DONE"},
               {"id": "r-80c1", "arrival": 2, "step": "RECEPTION_STEP_DONE"}]}
 ```

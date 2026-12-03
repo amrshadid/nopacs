@@ -142,8 +142,8 @@ func (rv *Retrieval) Count() int { return len(rv.items) }
 // planned is one instance of a plan.
 type planned struct {
 	path          label.Path
-	series        string
-	in            tenant.ScanInstance
+	seriesUID     string
+	in            tenant.SeriesInstance
 	class, syntax string
 	// decoded is the size of its pixels decoded, as its metadata line's
 	// image attributes give it; zero when they do not.
@@ -157,7 +157,7 @@ func (pl planned) held() int64 { return max(pl.in.Size, pl.decoded) }
 
 // Plan plans a C-MOVE or C-GET: the instances the identifier names, at the
 // level it names, each with the SOP class and transfer syntax it is stored
-// in, read from its scan's metadata file. It refuses, before anything is
+// in, read from its series' metadata file. It refuses, before anything is
 // read, a caller not permitted, an identifier the model does not allow
 // (A900), a C-MOVE destination the receiver's block does not list (A801),
 // and, once listed, a retrieve of more than qr.max-matches instances
@@ -217,7 +217,7 @@ func (s *Service) plan(ctx context.Context, r RetrieveRequest) (*Retrieval, erro
 	}
 	hide := !q.AllowIdentified
 	tooMany := &Refusal{Status: StatusOutOfResources, Comment: "more than " + strconv.Itoa(max) + " instances; retrieve a narrower level"}
-	scans, err := scansOf(ctx, p, hide, keys, s.cfg.Now(), max, tooMany)
+	seriesList, err := seriesOf(ctx, p, hide, keys, s.cfg.Now(), max, tooMany)
 	if err != nil {
 		return rv, err
 	}
@@ -225,8 +225,8 @@ func (s *Service) plan(ctx context.Context, r RetrieveRequest) (*Retrieval, erro
 	// the model there: it is checked against the patient of what the
 	// identifier names, and a mismatch refused, never ignored.
 	if id.patientID != "" {
-		for _, sc := range scans {
-			if sc.scan.SubjectLabel != id.patientID {
+		for _, sc := range seriesList {
+			if sc.series.PatientLabel != id.patientID {
 				return rv, &Refusal{Status: StatusIdentifierDoesNotMatch, Comment: "Patient ID (0010,0020) is not the patient of what the identifier names"}
 			}
 		}
@@ -252,13 +252,13 @@ func (s *Service) plan(ctx context.Context, r RetrieveRequest) (*Retrieval, erro
 	stores := s.cfg.Stores(p)
 	defer stores.Close()
 	seen := map[Context]bool{}
-	for _, sc := range scans {
-		lines, err := s.readLines(ctx, stores, sc.scan)
+	for _, sc := range seriesList {
+		lines, err := s.readLines(ctx, stores, sc.series)
 		if err != nil {
 			return rv, err
 		}
-		path := label.Path{Subject: sc.scan.SubjectLabel, Session: sc.scan.SessionLabel, Scan: sc.scan.Label}
-		err = eachInstance(ctx, p, sc.scan, func(in tenant.ScanInstance) error {
+		path := label.Path{Patient: sc.series.PatientLabel, Study: sc.series.StudyLabel, Series: sc.series.Label}
+		err = eachInstance(ctx, p, sc.series, func(in tenant.SeriesInstance) error {
 			if (hide && in.Profile.IsZero()) || (only != nil && !only[in.SOPInstanceUID]) {
 				return nil
 			}
@@ -266,7 +266,7 @@ func (s *Service) plan(ctx context.Context, r RetrieveRequest) (*Retrieval, erro
 				return tooMany
 			}
 			line := lines[in.SOPInstanceUID]
-			it := planned{path: path, series: sc.scan.SeriesUID, in: in, class: line.sopClass, syntax: line.syntax, decoded: line.decoded}
+			it := planned{path: path, seriesUID: sc.series.SeriesUID, in: in, class: line.sopClass, syntax: line.syntax, decoded: line.decoded}
 			if it.class == "" || it.syntax == "" {
 				// A line written without its data set, or before the
 				// transfer syntax was recorded: the file's own meta

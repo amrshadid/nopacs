@@ -16,28 +16,28 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// The bounds of a dry run: the sessions asked for by default, and the
-// metadata files one run reads at most (one per scan), so what one request
-// costs is bounded whatever the sessions hold. A session past the bound is
+// The bounds of a dry run: the studies asked for by default, and the
+// metadata files one run reads at most (one per series), so what one request
+// costs is bounded whatever the studies hold. A study past the bound is
 // answered unreadable, never judged in part.
 const (
-	DefaultDryRunSessions = 100
-	MaxDryRunScans        = 20000
+	DefaultDryRunStudies = 100
+	MaxDryRunSeries      = 20000
 )
 
 // DryRunRoutes answers what a rule set would decide for the receiver's
-// latest sessions beside what routed them.
+// latest studies beside what routed them.
 func (s routeService) DryRunRoutes(ctx context.Context, req *v1.DryRunRoutesRequest) (*v1.DryRunRoutesResponse, error) {
 	c := s.c
 	d, err := c.decision(ctx, nopacsv1connect.RouteServiceDryRunRoutesProcedure)
 	if err != nil {
 		return nil, err
 	}
-	n := int(req.GetSessions())
+	n := int(req.GetStudies())
 	if n == 0 {
-		n = DefaultDryRunSessions
+		n = DefaultDryRunStudies
 	}
-	details := map[string]string{detailVersion: strconv.Itoa(int(req.GetVersion())), detailSessions: strconv.Itoa(n)}
+	details := map[string]string{detailVersion: strconv.Itoa(int(req.GetVersion())), detailStudies: strconv.Itoa(n)}
 	p, st, err := c.inTenant(ctx, d, req.GetTenant(), details)
 	if err != nil {
 		return nil, err
@@ -50,8 +50,8 @@ func (s routeService) DryRunRoutes(ctx context.Context, req *v1.DryRunRoutesRequ
 	if err := ruleVersion("version", req.GetVersion()); err != nil {
 		return nil, fail(err)
 	}
-	if n < 1 || n > tenant.MaxDryRunSessions {
-		return nil, fail(invalid("sessions", "is from 1 to "+strconv.Itoa(tenant.MaxDryRunSessions)+"; 0 asks for "+strconv.Itoa(DefaultDryRunSessions)))
+	if n < 1 || n > tenant.MaxDryRunStudies {
+		return nil, fail(invalid("studies", "is from 1 to "+strconv.Itoa(tenant.MaxDryRunStudies)+"; 0 asks for "+strconv.Itoa(DefaultDryRunStudies)))
 	}
 	if _, err := lookupReceiver(ctx, p, req.GetReceiver()); err != nil {
 		return nil, fail(err)
@@ -60,17 +60,17 @@ func (s routeService) DryRunRoutes(ctx context.Context, req *v1.DryRunRoutesRequ
 	if err != nil {
 		return nil, fail(err)
 	}
-	sessions, err := p.RecentSessions(ctx, req.GetReceiver(), n)
+	studies, err := p.RecentStudies(ctx, req.GetReceiver(), n)
 	if err != nil {
 		return nil, fail(err)
 	}
 	stores := c.newReadStores(p, req.GetTenant())
 	defer stores.Close()
-	run := dryRun{c: c, p: p, d: d, tenant: req.GetTenant(), rs: rs, rules: rs.Compile(), stores: stores, budget: MaxDryRunScans,
+	run := dryRun{c: c, p: p, d: d, tenant: req.GetTenant(), rs: rs, rules: rs.Compile(), stores: stores, budget: MaxDryRunSeries,
 		removed: map[tenant.ProfileRef]func(query.Field) bool{}}
 	out := &v1.DryRunRoutesResponse{Version: rs.Version}
-	for _, sess := range sessions {
-		m, err := run.session(ctx, sess)
+	for _, sess := range studies {
+		m, err := run.study(ctx, sess)
 		if err != nil {
 			return nil, fail(err)
 		}
@@ -82,7 +82,7 @@ func (s routeService) DryRunRoutes(ctx context.Context, req *v1.DryRunRoutesRequ
 		default:
 			out.Unknown++
 		}
-		out.Sessions = append(out.Sessions, m)
+		out.Studies = append(out.Studies, m)
 	}
 	c.record(d, st, master.OutcomeDone, "", facts)
 	return out, nil
@@ -102,8 +102,8 @@ type dryRun struct {
 	removed map[tenant.ProfileRef]func(query.Field) bool
 }
 
-// readable reports whether err is a failure of one session's files (its
-// metadata file missing, damaged or not online), which makes that session
+// readable reports whether err is a failure of one study's files (its
+// metadata file missing, damaged or not online), which makes that study
 // unreadable rather than the whole run a failure.
 func readable(err error) bool {
 	switch fault.KindOf(err) {
@@ -113,11 +113,11 @@ func readable(err error) bool {
 	return true
 }
 
-// session tries the rules on one session: its first scan's first instance,
+// study tries the rules on one study: its first series' first instance,
 // by Series and SOP Instance UID, as live routing reads a reception's first
-// file, and each scan's first instance for a series filter.
-func (r *dryRun) session(ctx context.Context, sess tenant.RoutedSession) (*v1.DryRunSession, error) {
-	m := &v1.DryRunSession{SubjectLabel: sess.SubjectLabel, SessionLabel: sess.SessionLabel, RecordedVersion: sess.Route.RuleSet,
+// file, and each series' first instance for a series filter.
+func (r *dryRun) study(ctx context.Context, sess tenant.RoutedStudy) (*v1.DryRunStudy, error) {
+	m := &v1.DryRunStudy{PatientLabel: sess.PatientLabel, StudyLabel: sess.StudyLabel, RecordedVersion: sess.Route.RuleSet,
 		RecordedArchiveRule: sess.Route.Route}
 	for _, x := range sess.Matches {
 		if x.Phase == tenant.PhaseForward {
@@ -125,33 +125,33 @@ func (r *dryRun) session(ctx context.Context, sess tenant.RoutedSession) (*v1.Dr
 		}
 	}
 	slices.Sort(m.RecordedForwardRules)
-	unreadable := func(why string) (*v1.DryRunSession, error) {
+	unreadable := func(why string) (*v1.DryRunStudy, error) {
 		m.Unreadable, m.Outcome = why, v1.DryRunOutcome_DRY_RUN_OUTCOME_UNKNOWN
 		return m, nil
 	}
-	scans, err := r.scans(ctx, sess)
+	seriesList, err := r.seriesList(ctx, sess)
 	if err != nil {
 		return nil, err
 	}
-	if len(scans) == 0 {
-		return unreadable("the session holds no scan")
+	if len(seriesList) == 0 {
+		return unreadable("the study holds no series")
 	}
-	if len(scans) > r.budget {
-		return unreadable("the run's bound of " + strconv.Itoa(MaxDryRunScans) + " metadata files is reached")
+	if len(seriesList) > r.budget {
+		return unreadable("the run's bound of " + strconv.Itoa(MaxDryRunSeries) + " metadata files is reached")
 	}
 	caller := tenant.Caller{CallingAETitle: sess.Route.CallingAE, CalledAETitle: sess.Route.CalledAE}
-	firsts := make([]*query.Subject, len(scans))
-	subject := func(i int) (*query.Subject, error) {
+	firsts := make([]*query.Input, len(seriesList))
+	inputOf := func(i int) (*query.Input, error) {
 		if firsts[i] != nil {
 			return firsts[i], nil
 		}
 		r.budget--
-		path := label.Path{Subject: sess.SubjectLabel, Session: sess.SessionLabel, Scan: scans[i].Label}
+		path := label.Path{Patient: sess.PatientLabel, Study: sess.StudyLabel, Series: seriesList[i].Label}
 		h, err := r.c.archivedFirst(ctx, r.p, r.tenant, path, "", r.stores)
 		if err != nil {
 			return nil, err
 		}
-		// The header read is the original when the session was archived as
+		// The header read is the original when the study was archived as
 		// received, which a masked key may not learn through the answer.
 		if err := refuseAsReceived(r.d, h.held); err != nil {
 			return nil, err
@@ -160,16 +160,16 @@ func (r *dryRun) session(ctx context.Context, sess tenant.RoutedSession) (*v1.Dr
 		if err != nil {
 			return nil, err
 		}
-		s := query.Subject{Dataset: h.ds, Catalog: tenant.RouteCatalog(caller), Removed: removed, Now: r.c.now()}
+		s := query.Input{Dataset: h.ds, Catalog: tenant.RouteCatalog(caller), Removed: removed, Now: r.c.now()}
 		firsts[i] = &s
 		return &s, nil
 	}
-	first, err := subject(0)
+	first, err := inputOf(0)
 	if err != nil {
 		if readable(err) {
 			return nil, err
 		}
-		return unreadable("its first scan's metadata file cannot be read")
+		return unreadable("its first series' metadata file cannot be read")
 	}
 	ev := r.rules.Evaluate(*first)
 	switch {
@@ -189,8 +189,8 @@ func (r *dryRun) session(ctx context.Context, sess tenant.RoutedSession) (*v1.Dr
 			continue
 		}
 		held, unknown := false, false
-		for j := range scans {
-			s, err := subject(j)
+		for j := range seriesList {
+			s, err := inputOf(j)
 			if err != nil {
 				if readable(err) {
 					return nil, err
@@ -228,16 +228,16 @@ func (r *dryRun) session(ctx context.Context, sess tenant.RoutedSession) (*v1.Dr
 	return m, nil
 }
 
-// scans returns the session's scans in order of Series Instance UID, the
+// series returns the study's series in order of Series Instance UID, the
 // order a reception's series are routed in, at most the run's reads left
-// and one more (so a session past the bound is seen to be).
-func (r *dryRun) scans(ctx context.Context, sess tenant.RoutedSession) ([]tenant.CatalogScan, error) {
-	var out []tenant.CatalogScan
+// and one more (so a study past the bound is seen to be).
+func (r *dryRun) seriesList(ctx context.Context, sess tenant.RoutedStudy) ([]tenant.CatalogSeries, error) {
+	var out []tenant.CatalogSeries
 	page := master.Page{Limit: MaxPageSize}
 	for {
-		got, err := r.p.ListScans(ctx, tenant.ScanFilter{SubjectLabel: sess.SubjectLabel, SessionLabel: sess.SessionLabel, Order: tenant.OrderLabel}, page)
+		got, err := r.p.ListSeries(ctx, tenant.SeriesFilter{PatientLabel: sess.PatientLabel, StudyLabel: sess.StudyLabel, Order: tenant.OrderLabel}, page)
 		if fault.KindOf(err) == fault.NotFound {
-			// The session was deleted or relabeled since it was listed.
+			// The study was deleted or relabeled since it was listed.
 			return nil, nil
 		}
 		if err != nil {
@@ -249,7 +249,7 @@ func (r *dryRun) scans(ctx context.Context, sess tenant.RoutedSession) ([]tenant
 		}
 		page.Cursor = got.Next
 	}
-	slices.SortFunc(out, func(a, b tenant.CatalogScan) int {
+	slices.SortFunc(out, func(a, b tenant.CatalogSeries) int {
 		switch {
 		case a.SeriesUID < b.SeriesUID:
 			return -1

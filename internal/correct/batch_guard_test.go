@@ -26,10 +26,10 @@ import (
 // twin is a study of its own of the same patient, byte for byte as long.
 const twinUIDTail = ".20040826185059.5457"
 
-// archiveTwins archives n studies of one subject made from MR_small.dcm,
+// archiveTwins archives n studies of one patient made from MR_small.dcm,
 // each with its own Study, Series and SOP Instance UID and the same size,
-// and answers their sessions with their scans' series, in the order made.
-func (r *rig) archiveTwins(n int) []tenant.CatalogScan {
+// and answers their studies with their series' Series Instance UIDs, in the order made.
+func (r *rig) archiveTwins(n int) []tenant.CatalogSeries {
 	r.t.Helper()
 	src, err := os.ReadFile(filepath.Join(corpusDir, "MR_small.dcm")) // #nosec G304 -- a test's own file name.
 	if err != nil {
@@ -51,22 +51,22 @@ func (r *rig) archiveTwins(n int) []tenant.CatalogScan {
 	if err := p.Stop(context.Background()); err != nil {
 		r.t.Fatal(err)
 	}
-	scans := r.scans()
-	if len(scans) != n {
-		r.t.Fatalf("the twins made %d scans, want %d", len(scans), n)
+	seriesList := r.seriesList()
+	if len(seriesList) != n {
+		r.t.Fatalf("the twins made %d series, want %d", len(seriesList), n)
 	}
-	for _, s := range scans[1:] {
-		if s.SubjectLabel != scans[0].SubjectLabel {
-			r.t.Fatalf("the twins are under subjects %s and %s, want one", scans[0].SubjectLabel, s.SubjectLabel)
+	for _, s := range seriesList[1:] {
+		if s.PatientLabel != seriesList[0].PatientLabel {
+			r.t.Fatalf("the twins are under patients %s and %s, want one", seriesList[0].PatientLabel, s.PatientLabel)
 		}
 	}
-	return scans
+	return seriesList
 }
 
 // relabelNow relabels target to label and purges the relabel at once.
 func (r *rig) relabelNow(e *Engine, target tenant.CorrectionTarget, label string) {
 	r.t.Helper()
-	c, err := e.Relabel(r.ctx, RelabelRequest{Target: target, ToLabel: label, Reason: "sessions swapped at the scanner", Audit: r.audit()})
+	c, err := e.Relabel(r.ctx, RelabelRequest{Target: target, ToLabel: label, Reason: "studies swapped at the scanner", Audit: r.audit()})
 	if err != nil {
 		r.t.Fatal(err)
 	}
@@ -79,16 +79,16 @@ func (r *rig) relabelNow(e *Engine, target tenant.CorrectionTarget, label string
 }
 
 // TestBatchSkipsASessionSwappedIn guards that a batch's target is the data
-// the person previewed, not its labels: two sessions of one subject, of
+// the person previewed, not its labels: two studies of one patient, of
 // the same size, swapped by three relabels after the job was made, so the
-// target's label now names the other session, which has the same counts.
-// The batch skips the target as changed and deletes neither session; a
+// target's label now names the other study, which has the same counts.
+// The batch skips the target as changed and deletes neither study; a
 // single delete's token of before the swap is refused the same way.
 func TestBatchSkipsASessionSwappedIn(t *testing.T) {
 	r := newRig(t, false)
-	scans := r.archiveTwins(2)
-	a := tenant.CorrectionTarget{Subject: scans[0].SubjectLabel, Session: scans[0].SessionLabel}
-	other := tenant.CorrectionTarget{Subject: scans[1].SubjectLabel, Session: scans[1].SessionLabel}
+	seriesList := r.archiveTwins(2)
+	a := tenant.CorrectionTarget{Patient: seriesList[0].PatientLabel, Study: seriesList[0].StudyLabel}
+	other := tenant.CorrectionTarget{Patient: seriesList[1].PatientLabel, Study: seriesList[1].StudyLabel}
 	e := r.engine()
 	before, err := r.p.PreviewDelete(r.ctx, a, time.Now())
 	if err != nil {
@@ -98,14 +98,14 @@ func TestBatchSkipsASessionSwappedIn(t *testing.T) {
 	id := b.queue(a)
 
 	r.relabelNow(e, a, "swap-tmp")
-	r.relabelNow(e, other, a.Session)
-	r.relabelNow(e, tenant.CorrectionTarget{Subject: a.Subject, Session: "swap-tmp"}, other.Session)
+	r.relabelNow(e, other, a.Study)
+	r.relabelNow(e, tenant.CorrectionTarget{Patient: a.Patient, Study: "swap-tmp"}, other.Study)
 	after, err := r.p.PreviewDelete(r.ctx, a, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if after.Counts != before.Counts {
-		t.Fatalf("the swapped session counts %+v, the previewed one %+v: the case needs equal counts", after.Counts, before.Counts)
+		t.Fatalf("the swapped study counts %+v, the previewed one %+v: the case needs equal counts", after.Counts, before.Counts)
 	}
 
 	_, err = e.Delete(r.ctx, DeleteRequest{Target: a, Reason: "consent withdrawn", Confirm: before.Confirm, Audit: r.audit()})
@@ -119,10 +119,10 @@ func TestBatchSkipsASessionSwappedIn(t *testing.T) {
 		t.Fatalf("the swapped target is %q, want skipped as changed", got[0])
 	}
 	held := map[string]bool{}
-	for _, s := range r.scans() {
+	for _, s := range r.seriesList() {
 		held[s.SeriesUID] = true
 	}
-	if !held[scans[0].SeriesUID] || !held[scans[1].SeriesUID] || len(b.deletes()) != 0 {
+	if !held[seriesList[0].SeriesUID] || !held[seriesList[1].SeriesUID] || len(b.deletes()) != 0 {
 		t.Fatalf("after the run the catalog holds %v and the deletes are %+v; want both series and no delete", held, b.deletes())
 	}
 }

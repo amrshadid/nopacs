@@ -24,7 +24,7 @@ func TestRetentionRuleCommands(t *testing.T) {
 	if res.code != 0 {
 		t.Fatalf("add: %+v", res)
 	}
-	for label, want := range map[string]string{"Name": "seven-years", "Matches": "every session", "Keep at least": "7y", "Due after": "10y 30d", "Action": "delete"} {
+	for label, want := range map[string]string{"Name": "seven-years", "Matches": "every study", "Keep at least": "7y", "Due after": "10y 30d", "Action": "delete"} {
 		if got := field(res.stdout, label); got != want {
 			t.Errorf("add: %s is %q, want %q:\n%s", label, got, want, res.stdout)
 		}
@@ -37,7 +37,7 @@ func TestRetentionRuleCommands(t *testing.T) {
 	expect(t, r.run("retention", "rule", "list", "lab1"), 0,
 		"NAME          MATCHES            KEEP AT LEAST  DUE AFTER  ACTION  DUE NOW\n"+
 			"scanner-days  receiver scanner1  180d           -          review  0\n"+
-			"seven-years   every session      7y             10y 30d    delete  0\n", "")
+			"seven-years   every study        7y             10y 30d    delete  0\n", "")
 
 	// A change names only what a flag changed: the action stays delete.
 	res = r.run("retention", "rule", "set", "lab1", "seven-years", "--dispose-after", "12y")
@@ -45,9 +45,9 @@ func TestRetentionRuleCommands(t *testing.T) {
 		t.Errorf("set one period: %+v", res)
 	}
 	// "none" removes a period; the selector is changed as a whole, and an
-	// empty --receiver returns to every session.
+	// empty --receiver returns to every study.
 	res = r.run("retention", "rule", "set", "lab1", "scanner-days", "--receiver", "", "--keep-at-least", "none", "--dispose-after", "20y")
-	if res.code != 0 || field(res.stdout, "Matches") != "every session" || field(res.stdout, "Keep at least") != "-" || field(res.stdout, "Due after") != "20y" {
+	if res.code != 0 || field(res.stdout, "Matches") != "every study" || field(res.stdout, "Keep at least") != "-" || field(res.stdout, "Due after") != "20y" {
 		t.Errorf("set the selector and two periods: %+v", res)
 	}
 	for _, args := range [][]string{
@@ -93,31 +93,31 @@ func TestRetentionRuleCommands(t *testing.T) {
 	}
 }
 
-// dueSession is a due session for the tests of the due commands.
-func dueSession(subject, session, rule string, held bool) *v1.DueSession {
-	return &v1.DueSession{SubjectLabel: subject, SessionLabel: session, Rule: rule, Action: v1.RetentionAction_RETENTION_ACTION_DELETE,
+// dueStudy is a due study for the tests of the due commands.
+func dueStudy(patient, study, rule string, held bool) *v1.DueStudy {
+	return &v1.DueStudy{PatientLabel: patient, StudyLabel: study, Rule: rule, Action: v1.RetentionAction_RETENTION_ACTION_DELETE,
 		StartTime: timestamppb.New(fixedNow.AddDate(-11, 0, 0)), DueTime: timestamppb.New(fixedNow.AddDate(0, -1, 0)), Held: held, Instances: 120, Bytes: 50 << 20}
 }
 
-// TestRetentionDue guards the due listing: held sessions are left out unless
+// TestRetentionDue guards the due listing: held studies are left out unless
 // --held, and then marked; a rule that is not there is refused (exit 4).
 func TestRetentionDue(t *testing.T) {
 	r := newArchiveRig(t)
 	r.must("retention", "rule", "add", "lab1", "seven-years", "--dispose-after", "10y", "--action", "delete")
-	r.fake.AddDueSession("lab1", dueSession("sub-1", "ses-1", "seven-years", false))
-	r.fake.AddDueSession("lab1", dueSession("sub-2", "ses-1", "seven-years", true))
+	r.fake.AddDueStudy("lab1", dueStudy("pat-1", "stu-1", "seven-years", false))
+	r.fake.AddDueStudy("lab1", dueStudy("pat-2", "stu-1", "seven-years", true))
 	out := mustOut(r, "retention", "due", "lab1")
-	if !strings.Contains(out, "sub-1/ses-1") || strings.Contains(out, "sub-2") || !strings.Contains(out, "50.0 MiB") {
+	if !strings.Contains(out, "pat-1/stu-1") || strings.Contains(out, "pat-2") || !strings.Contains(out, "50.0 MiB") {
 		t.Errorf("due:\n%s", out)
 	}
 	out = mustOut(r, "retention", "due", "lab1", "--held", "--rule", "seven-years")
-	if !strings.Contains(out, "sub-2/ses-1") || !strings.Contains(out, "held") {
+	if !strings.Contains(out, "pat-2/stu-1") || !strings.Contains(out, "held") {
 		t.Errorf("due --held:\n%s", out)
 	}
 	if res := r.run("retention", "due", "lab1", "--rule", "nope"); res.code != 4 {
 		t.Errorf("due of a rule that is not there: %+v", res)
 	}
-	if ss, _ := document(t, r.run("retention", "due", "lab1", "--json"))["sessions"].([]any); len(ss) != 1 {
+	if ss, _ := document(t, r.run("retention", "due", "lab1", "--json"))["studies"].([]any); len(ss) != 1 {
 		t.Errorf("due --json: %v", ss)
 	}
 }
@@ -129,8 +129,8 @@ func TestRetentionDue(t *testing.T) {
 func TestRetentionDisposeNeedsItsPreviewsToken(t *testing.T) {
 	r := newArchiveRig(t)
 	r.must("retention", "rule", "add", "lab1", "seven-years", "--dispose-after", "10y", "--action", "delete")
-	r.fake.AddDueSession("lab1", dueSession("sub-1", "ses-1", "seven-years", false))
-	r.fake.AddDueSession("lab1", dueSession("sub-2", "ses-1", "seven-years", true))
+	r.fake.AddDueStudy("lab1", dueStudy("pat-1", "stu-1", "seven-years", false))
+	r.fake.AddDueStudy("lab1", dueStudy("pat-2", "stu-1", "seven-years", true))
 	before := r.fake.Requests()
 	for _, args := range [][]string{
 		{"retention", "dispose", "lab1", "--rule", "seven-years", "--reason", "period over"},
@@ -149,7 +149,7 @@ func TestRetentionDisposeNeedsItsPreviewsToken(t *testing.T) {
 	if res.code != 0 {
 		t.Fatalf("preview: %+v", res)
 	}
-	for _, want := range []string{"Sessions listed", "Sessions held (skipped)", "Confirm token", "dp.seven-years.1", "sub-1/ses-1",
+	for _, want := range []string{"Studies listed", "Studies held (skipped)", "Confirm token", "dp.seven-years.1", "pat-1/stu-1",
 		`--reason "period over" --confirm dp.seven-years.1`} {
 		if !strings.Contains(res.stdout, want) {
 			t.Errorf("the preview lacks %q:\n%s", want, res.stdout)
@@ -158,8 +158,8 @@ func TestRetentionDisposeNeedsItsPreviewsToken(t *testing.T) {
 	if r.fake.Job("lab1", "job_1") != nil {
 		t.Errorf("a preview queued a job")
 	}
-	// A session falls due after the preview: its token no longer matches.
-	r.fake.AddDueSession("lab1", dueSession("sub-3", "ses-1", "seven-years", false))
+	// A study falls due after the preview: its token no longer matches.
+	r.fake.AddDueStudy("lab1", dueStudy("pat-3", "stu-1", "seven-years", false))
 	if res := r.run("retention", "dispose", "lab1", "--rule", "seven-years", "--reason", "period over", "--confirm", "dp.seven-years.1"); res.code != 5 || !strings.Contains(res.stderr, "does not match") {
 		t.Errorf("a stale token: %+v", res)
 	}
@@ -176,7 +176,7 @@ func TestRetentionDisposeNeedsItsPreviewsToken(t *testing.T) {
 // the server finds wrong is refused (exit 5).
 func TestRetentionClock(t *testing.T) {
 	r := newArchiveRig(t)
-	r.fake.SetRetentionStatus("lab1", &v1.RetentionStatus{Rules: 2, SessionsDue: 5, SessionsDueHeld: 1, Paused: true, PauseReason: "clock jumped",
+	r.fake.SetRetentionStatus("lab1", &v1.RetentionStatus{Rules: 2, StudiesDue: 5, StudiesDueHeld: 1, Paused: true, PauseReason: "clock jumped",
 		ClockStep: durationpb.New(72 * time.Hour), ActiveHolds: 3, LastPassTime: timestamppb.New(fixedNow.Add(-24 * time.Hour))})
 	res := r.run("retention", "clock", "lab1")
 	if res.code != 0 || !strings.Contains(res.stdout, "Paused:") || !strings.Contains(res.stdout, "yes: clock jumped") ||
@@ -214,27 +214,27 @@ func TestRetentionClock(t *testing.T) {
 // retention minimum shows the server's reason, with exit 5.
 func TestDeleteOverrideAndRefusals(t *testing.T) {
 	r := newArchiveRig(t)
-	if res := r.run("correction", "delete", "lab1", "sub-1", "--reason", "consent withdrawn", "--override-retention", "--yes"); res.code != 2 || !strings.Contains(res.stderr, "go together") {
+	if res := r.run("correction", "delete", "lab1", "pat-1", "--reason", "consent withdrawn", "--override-retention", "--yes"); res.code != 2 || !strings.Contains(res.stderr, "go together") {
 		t.Errorf("an override without its reason: %+v", res)
 	}
-	if res := r.run("correction", "delete", "lab1", "sub-1", "--reason", "consent withdrawn", "--override-reason", "x", "--yes"); res.code != 2 {
+	if res := r.run("correction", "delete", "lab1", "pat-1", "--reason", "consent withdrawn", "--override-reason", "x", "--yes"); res.code != 2 {
 		t.Errorf("a reason without the override: %+v", res)
 	}
-	out := mustOut(r, "correction", "delete", "lab1", "sub-1", "--reason", "consent withdrawn", "--override-retention",
+	out := mustOut(r, "correction", "delete", "lab1", "pat-1", "--reason", "consent withdrawn", "--override-retention",
 		"--override-reason", "participant withdrew consent in writing", "--yes")
 	id := fakeCorrection(1)
-	if !strings.Contains(out, "deleted sub-1: correction "+id) {
+	if !strings.Contains(out, "deleted pat-1: correction "+id) {
 		t.Fatalf("the delete said %q", out)
 	}
 	if out := mustOut(r, "correction", "show", "lab1", id); field(out, "Retention overridden") == "" || !strings.Contains(out, "participant withdrew consent in writing") {
 		t.Errorf("show lacks the override:\n%s", out)
 	}
 	for _, c := range []struct{ reason, want string }{
-		{"HELD", "correction delete: HELD: a hold covers this subject"},
-		{"RETENTION_MINIMUM", "correction delete: RETENTION_MINIMUM: a hold covers this subject"},
+		{"HELD", "correction delete: HELD: a hold covers this patient"},
+		{"RETENTION_MINIMUM", "correction delete: RETENTION_MINIMUM: a hold covers this patient"},
 	} {
-		r.fake.FailWithReason(nopacsv1connect.CorrectionServiceDeleteProcedure, fault.Precondition, "a hold covers this subject", c.reason, 0)
-		if res := r.run("correction", "delete", "lab1", "sub-2", "--reason", "consent withdrawn", "--yes"); res.code != 5 || !strings.Contains(res.stderr, c.want) {
+		r.fake.FailWithReason(nopacsv1connect.CorrectionServiceDeleteProcedure, fault.Precondition, "a hold covers this patient", c.reason, 0)
+		if res := r.run("correction", "delete", "lab1", "pat-2", "--reason", "consent withdrawn", "--yes"); res.code != 5 || !strings.Contains(res.stderr, c.want) {
 			t.Errorf("%s: %+v", c.reason, res)
 		}
 	}

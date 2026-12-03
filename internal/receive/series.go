@@ -23,9 +23,9 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// scanResult is what archiving one scan decided.
-type scanResult struct {
-	// kept counts the instances this reception holds in the scan after
+// seriesResult is what archiving one series decided.
+type seriesResult struct {
+	// kept counts the instances this reception holds in the series after
 	// the run: confirmed now or before.
 	kept int
 	// dupFiles and dupBytes count the files ignored as the same file the
@@ -63,7 +63,7 @@ type written struct {
 	unnamedOver int
 }
 
-// archiveScan archives the files of one series into its scan. A file is
+// archiveSeries archives the files of one series into its series. A file is
 // written to the storage and read back before its catalog row is committed:
 // the catalog never says an instance is held before its bytes on the storage
 // were found to be the bytes received.
@@ -81,10 +81,10 @@ type written struct {
 //  2. Hold the files the claims decided to hold, under the unit's fence. A
 //     record's id is made from the reception and the file, so a run again
 //     writes nothing new.
-//  3. Under the scan's lock (below), read the catalog's scan and session at
-//     the path. When they are another series' scan or another study's
-//     session, every file to be written is held as a label conflict and
-//     nothing is put: the other scan's objects, sidecar and manifest stay
+//  3. Under the series' lock (below), read the catalog's series and study at
+//     the path. When they are another Series Instance UID's series or another study's
+//     study, every file to be written is held as a label conflict and
+//     nothing is put: the other series' objects, sidecar and manifest stay
 //     as they are. Otherwise put each file to be written to its layout key, up to archiveParallel
 //     at once, every put ended before step 4 starts. A key already holding
 //     an object (a run again) is replaced whole by the port's rule, with the
@@ -101,20 +101,20 @@ type written struct {
 //     from a storage without a recorded reason and a checksum proving the
 //     copy that replaces it), and a later correct file of the same instance,
 //     by a retry or a release, is put to the same key and replaces it whole.
-//  5. Put the scan's metadata sidecar, then its manifest, with the files that
+//  5. Put the series' metadata sidecar, then its manifest, with the files that
 //     read back equal, each replaced whole by the port. The manifest is made
-//     from the catalog's list of the scan (ScanInstances: every instance
+//     from the catalog's list of the series (SeriesInstances: every instance
 //     confirmed, by any reception) with this reception's files added; the
 //     sidecar, which holds headers the catalog does not, from what the
-//     storage holds for a scan the catalog holds, every entry under a UID
+//     storage holds for a series the catalog holds, every entry under a UID
 //     this reception claims, or that the manifest does not list, taken out,
-//     and with a scan header made from the catalog's scan and session as
-//     the commit leaves them. Before either is put, a scan the catalog
-//     holds that a repair holds (tenant.Repairs.ScanRepairHeld) fails the
+//     and with a scan header made from the catalog's scan and study as
+//     the commit leaves them. Before either is put, a series the catalog
+//     holds that a repair holds (tenant.Repairs.SeriesRepairHeld) fails the
 //     step, which is tried again, so its manifest is never replaced for a
 //     commit the hold would refuse.
-//  6. Commit the scan's catalog rows with the instances that read back equal
-//     (CommitScan, under the fence, at most MaxScanCommit per call).
+//  6. Commit the series' catalog rows with the instances that read back equal
+//     (CommitSeries, under the fence, at most MaxSeriesCommit per call).
 //
 // A crash after 3, 4 or 5 and before 6 leaves objects on the storage that the
 // catalog does not list: the data objects of instances this reception still
@@ -125,20 +125,20 @@ type written struct {
 // released and the objects stay unlisted until the retry of the reception
 // writes them again.
 //
-// The sidecar and manifest are made and replaced, and the scan committed,
-// under a lock held by this process per storage and scan, so a reception
-// writing a scan sees the commit of another of this process that wrote it
+// The sidecar and manifest are made and replaced, and the series committed,
+// under a lock held by this process per storage and series, so a reception
+// writing a series sees the commit of another of this process that wrote it
 // before, and the two never lose each other's entries. Two processes on one
 // tenant (a database with several writers) are not serialized here: the
 // catalog then holds every instance, a manifest can miss one confirmed by
-// the other process meanwhile, the verify step finds it (scanListed), and
-// the scan's next manifest, made from the catalog, lists it.
+// the other process meanwhile, the verify step finds it (seriesListed), and
+// the series' next manifest, made from the catalog, lists it.
 //
-// session is the study's session as the archive step read it before its
-// first scan, nil when the catalog had none.
-func (p *Pipeline) archiveScan(ctx context.Context, w tenant.Work, r tenant.Reception, store blob.Store, path label.Path, g series, kept map[string]bool,
-	session *tenant.SessionLabels) (scanResult, error) {
-	var res scanResult
+// study is the Study Instance UID's study as the archive step read it before its
+// first series, nil when the catalog had none.
+func (p *Pipeline) archiveSeries(ctx context.Context, w tenant.Work, r tenant.Reception, store blob.Store, path label.Path, g seriesUID, kept map[string]bool,
+	study *tenant.StudyLabels) (seriesResult, error) {
+	var res seriesResult
 	fence := w.Fence()
 	var toWrite []tenant.ReceivedFile
 	var holds []tenant.QuarantinedFile
@@ -214,11 +214,11 @@ func (p *Pipeline) archiveScan(ctx context.Context, w tenant.Work, r tenant.Rece
 	}
 	manifestKey, err := layout.ManifestKey(path)
 	if err != nil {
-		return res, fault.Wrap(fault.Internal, err, "the scan's labels make no key")
+		return res, fault.Wrap(fault.Internal, err, "the series' labels make no key")
 	}
 	metadataKey, err := layout.MetadataKey(path)
 	if err != nil {
-		return res, fault.Wrap(fault.Internal, err, "the scan's labels make no key")
+		return res, fault.Wrap(fault.Internal, err, "the series' labels make no key")
 	}
 	puts := make([]written, len(toWrite))
 	for i, f := range toWrite {
@@ -236,7 +236,7 @@ func (p *Pipeline) archiveScan(ctx context.Context, w tenant.Work, r tenant.Rece
 	for _, wr := range puts {
 		ours[wr.f.SOPInstanceUID] = true
 	}
-	// Each file is made ready to put before the scan is locked: as it was
+	// Each file is made ready to put before the series is locked: as it was
 	// received, or de-identified and checked (prepare); one that cannot be
 	// is held now, and goes no further.
 	puts, unready, err := p.prepare(ctx, r, path, puts)
@@ -250,15 +250,15 @@ func (p *Pipeline) archiveScan(ctx context.Context, w tenant.Work, r tenant.Rece
 	if len(puts) == 0 {
 		return res, nil
 	}
-	unlock := p.lockScan(r.Storage, manifestKey)
+	unlock := p.lockSeries(r.Storage, manifestKey)
 	defer unlock()
 
 	// What the catalog holds at the path, read under the lock so no
-	// reception of this process commits the scan meanwhile. Labels that are
-	// another study's session or another series' scan (a naming rule that
+	// reception of this process commits the series meanwhile. Labels that are
+	// another Study Instance UID's study or another Series Instance UID's series (a naming rule that
 	// gives two series one label) hold the files before any put, so the
-	// other scan's objects, sidecar and manifest are never touched.
-	cat, err := p.catalogAt(ctx, path, g.uid, session)
+	// other series' objects, sidecar and manifest are never touched.
+	cat, err := p.catalogAt(ctx, path, g.uid, study)
 	if err != nil {
 		return res, err
 	}
@@ -329,39 +329,39 @@ func (p *Pipeline) archiveScan(ctx context.Context, w tenant.Work, r tenant.Rece
 	for i, wr := range puts {
 		files[i] = manifest.File{Key: wr.key, Length: wr.size, Size: wr.size, SHA256: wr.sum.String(), SOPInstanceUID: wr.f.SOPInstanceUID}
 	}
-	merged, err := p.scanManifest(ctx, g.uid, files)
+	merged, err := p.seriesManifest(ctx, g.uid, files)
 	if err != nil {
-		return res, fault.Wrap(fault.KindOf(err), err, "the scan's manifest cannot be made")
+		return res, fault.Wrap(fault.KindOf(err), err, "the series' manifest cannot be made")
 	}
 	encoded, err := manifest.Encode(merged)
 	if err != nil {
-		return res, fault.Wrap(fault.Internal, err, "the scan's manifest cannot be written")
+		return res, fault.Wrap(fault.Internal, err, "the series' manifest cannot be written")
 	}
 	inManifest := make(map[string]bool, len(merged.Files))
 	for _, mf := range merged.Files {
 		inManifest[mf.SOPInstanceUID] = true
 	}
 	// One reading of the clock for the sidecar's times and for every row the
-	// commits below make, so a line's held_at and the scan's created and
+	// commits below make, so a line's held_at and the series' created and
 	// updated times are the catalog's own.
 	at := p.now()
-	// A repair holding the scan refuses its commit; were the sidecar and
+	// A repair holding the series refuses its commit; were the sidecar and
 	// manifest put first, the catalog would keep naming the old manifest's
 	// digest while the object is the new one (or the repair put the old one
 	// back over it). So a hold is looked for before either is written, and
 	// the step is tried again once the repair ends; the commit still checks,
 	// for a repair recorded between here and there.
-	if cat.hasScan {
-		held, err := p.store.ScanRepairHeld(ctx, g.uid, at)
+	if cat.hasSeries {
+		held, err := p.store.SeriesRepairHeld(ctx, g.uid, at)
 		if err != nil {
 			return res, err
 		}
 		if held {
-			return res, tenant.ScanRepairingError()
+			return res, tenant.SeriesRepairingError()
 		}
 	}
 	p.at("archive.before-sidecar")
-	var values tenant.ScanValues
+	var values tenant.SeriesValues
 	var searched search.Row
 	drop := func(u string) bool { return !inManifest[u] || ours[u] }
 	ids := cat.ids()
@@ -371,17 +371,17 @@ func (p *Pipeline) archiveScan(ctx context.Context, w tenant.Work, r tenant.Rece
 	}
 	p.at("archive.before-manifest")
 	if _, err := store.Put(ctx, manifestKey, bytes.NewReader(encoded)); err != nil {
-		return res, storageError(err, "the scan's manifest cannot be written")
+		return res, storageError(err, "the series' manifest cannot be written")
 	}
 	p.at("archive.after-manifest")
 	manifestSum := tenant.SHA256(sha256.Sum256(encoded))
 
 	moved := 0
-	for start := 0; start < len(puts); start += tenant.MaxScanCommit {
-		part := puts[start:min(start+tenant.MaxScanCommit, len(puts))]
-		c := tenant.ScanCommit{
+	for start := 0; start < len(puts); start += tenant.MaxSeriesCommit {
+		part := puts[start:min(start+tenant.MaxSeriesCommit, len(puts))]
+		c := tenant.SeriesCommit{
 			ReceptionID: r.ID, StudyUID: r.StudyUID, SeriesUID: g.uid,
-			SubjectLabel: path.Subject, SessionLabel: path.Session, ScanLabel: path.Scan, IDs: ids,
+			PatientLabel: path.Patient, StudyLabel: path.Study, SeriesLabel: path.Series, IDs: ids,
 			Storage: r.Storage, ManifestSHA256: manifestSum, SidecarSHA256: sidecarSum, Values: values, Search: searched, At: at, Fence: &fence,
 		}
 		for _, wr := range part {
@@ -391,15 +391,15 @@ func (p *Pipeline) archiveScan(ctx context.Context, w tenant.Work, r tenant.Rece
 			})
 		}
 		p.at("archive.before-commit")
-		_, err := p.store.CommitScan(ctx, c)
+		_, err := p.store.CommitSeries(ctx, c)
 		if errors.Is(err, tenant.ErrCatalogIDsMoved) && start == 0 && moved < maxIDRetries {
-			// Another reception of this process or another made the scan's
-			// subject or session after the catalog was read, with ids of its
+			// Another reception of this process or another made the series'
+			// patient or study after the catalog was read, with ids of its
 			// own. The catalog is read again under the same lock, and the
 			// metadata written again with the ids it holds, before the commit
 			// is tried again: no metadata file names an id the catalog lacks.
 			moved++
-			if cat, err = p.catalogAt(ctx, path, g.uid, session); err != nil {
+			if cat, err = p.catalogAt(ctx, path, g.uid, study); err != nil {
 				return res, err
 			}
 			if details := cat.clash(r.StudyUID, g.uid); details != nil {
@@ -409,7 +409,7 @@ func (p *Pipeline) archiveScan(ctx context.Context, w tenant.Work, r tenant.Rece
 			if sidecarSum, err = p.putSidecar(ctx, store, metadataKey, cat, g.uid, r, at, puts, drop, ids, &values, &searched); err != nil {
 				return res, err
 			}
-			start -= tenant.MaxScanCommit
+			start -= tenant.MaxSeriesCommit
 			continue
 		}
 		var lc *tenant.LabelConflict
@@ -496,7 +496,7 @@ func (p *Pipeline) openPut(wr written) (*os.File, error) {
 	return f, err
 }
 
-// readManifest reads a scan's manifest from the storage, or an empty one
+// readManifest reads a series' manifest from the storage, or an empty one
 // when there is none. One that cannot be decoded is an error: it is not
 // replaced by a manifest that would drop what it lists.
 func readManifest(ctx context.Context, store blob.Store, key string) (manifest.Manifest, error) {
@@ -505,61 +505,61 @@ func readManifest(ctx context.Context, store blob.Store, key string) (manifest.M
 		return manifest.Manifest{}, nil
 	}
 	if err != nil {
-		return manifest.Manifest{}, storageError(err, "the scan's manifest cannot be read")
+		return manifest.Manifest{}, storageError(err, "the series' manifest cannot be read")
 	}
 	defer func() { _ = rc.Close() }()
 	m, err := manifest.Decode(rc)
 	if err != nil {
-		return manifest.Manifest{}, fault.Wrap(fault.Internal, err, "the scan's manifest on the storage cannot be read; it is left as it is")
+		return manifest.Manifest{}, fault.Wrap(fault.Internal, err, "the series' manifest on the storage cannot be read; it is left as it is")
 	}
 	return m, nil
 }
 
-// lockScan takes the lock held while a scan's metadata sidecar and manifest
+// lockSeries takes the lock held while a series' metadata sidecar and manifest
 // on a storage are made and replaced, by the archive step and by the pass
 // that gives old sidecars their frame tables (frames.Run), and returns its
 // release.
-func (p *Pipeline) lockScan(storage, manifestKey string) func() {
-	if p.cfg.ScanLocks != nil {
-		return p.cfg.ScanLocks.Lock(storage, manifestKey)
+func (p *Pipeline) lockSeries(storage, manifestKey string) func() {
+	if p.cfg.SeriesLocks != nil {
+		return p.cfg.SeriesLocks.Lock(storage, manifestKey)
 	}
-	return p.scanLocks.lock(storage + "\x00" + manifestKey)
+	return p.seriesLocks.lock(storage + "\x00" + manifestKey)
 }
 
-// LockScan takes the same lock for another writer of a scan's manifest and
+// LockSeries takes the same lock for another writer of a series' manifest and
 // sidecar in this process (a correction's purge or replace, which rewrites
 // them in place), and returns its release: the two never lose each other's
 // entries.
-func (p *Pipeline) LockScan(storage, manifestKey string) func() {
-	return p.lockScan(storage, manifestKey)
+func (p *Pipeline) LockSeries(storage, manifestKey string) func() {
+	return p.lockSeries(storage, manifestKey)
 }
 
-// putSidecar writes the scan's metadata sidecar: the sidecar the storage
+// putSidecar writes the series' metadata sidecar: the sidecar the storage
 // holds, merged with this reception's instances, streamed to the storage as
 // it is made, each instance's header and frame table read from its
 // incoming copy only when its line is written. It returns the SHA-256 of
 // the bytes put, which the commit keeps with the manifest's, so a replica's
 // copy and a read of the file are checked against it. It sets values to what the
-// first of those headers says of the scan and its session (scanValues),
+// first of those headers says of the series and its study (seriesValues),
 // which the commit gives the catalog, so no header is read twice; that
 // first line is made before the sidecar's header is written, which holds
 // the values the catalog will keep.
 //
 // The header and the lines kept come from what the catalog holds (c): for
-// a scan the catalog does not hold, a sidecar on the storage is one an
+// a series the catalog does not hold, a sidecar on the storage is one an
 // attempt that never committed wrote, and nothing of it is kept, since
 // every line it holds is one the manifest does not list.
-func (p *Pipeline) putSidecar(ctx context.Context, store blob.Store, key string, c scanCatalog, seriesUID string, r tenant.Reception,
-	at time.Time, puts []written, drop func(string) bool, ids tenant.CatalogIDs, values *tenant.ScanValues, searched *search.Row) (tenant.SHA256, error) {
+func (p *Pipeline) putSidecar(ctx context.Context, store blob.Store, key string, c seriesCatalog, seriesUID string, r tenant.Reception,
+	at time.Time, puts []written, drop func(string) bool, ids tenant.CatalogIDs, values *tenant.SeriesValues, searched *search.Row) (tenant.SHA256, error) {
 	var old io.Reader
-	if c.hasScan {
+	if c.hasSeries {
 		rc, err := store.Read(ctx, key, 0, -1)
 		switch {
 		case err == nil:
 			old = rc
 			defer func() { _ = rc.Close() }()
 		case fault.KindOf(err) != fault.NotFound:
-			return tenant.SHA256{}, storageError(err, "the scan's metadata cannot be read")
+			return tenant.SHA256{}, storageError(err, "the series' metadata cannot be read")
 		}
 	}
 	meta := p.sidecarMetaFor(ctx, r, c, seriesUID, at, ids)
@@ -567,7 +567,7 @@ func (p *Pipeline) putSidecar(ctx context.Context, store blob.Store, key string,
 	if err != nil {
 		return tenant.SHA256{}, err
 	}
-	*values = scanValues(h)
+	*values = seriesValues(h)
 	*searched = p.searchRow(ctx, puts, h)
 	meta.withValues(c, *values)
 	i := 0
@@ -589,7 +589,7 @@ func (p *Pipeline) putSidecar(ctx context.Context, store blob.Store, key string,
 	pr, pw := io.Pipe()
 	done := make(chan error, 1)
 	go func() {
-		_, err := sidecar.MergeScan(pw, old, meta.scan, added, drop)
+		_, err := sidecar.MergeSeries(pw, old, meta.series, added, drop)
 		_ = pw.CloseWithError(err)
 		done <- err
 	}()
@@ -598,12 +598,12 @@ func (p *Pipeline) putSidecar(ctx context.Context, store blob.Store, key string,
 	merr := <-done
 	if merr != nil && !errors.Is(merr, io.ErrClosedPipe) {
 		if fault.KindOf(merr) == fault.Internal {
-			return tenant.SHA256{}, fault.Wrap(fault.Internal, merr, "the scan's metadata cannot be made")
+			return tenant.SHA256{}, fault.Wrap(fault.Internal, merr, "the series' metadata cannot be made")
 		}
 		return tenant.SHA256{}, merr
 	}
 	if perr != nil {
-		return tenant.SHA256{}, storageError(perr, "the scan's metadata cannot be written")
+		return tenant.SHA256{}, storageError(perr, "the series' metadata cannot be written")
 	}
 	return tenant.SHA256(w.SHA256), nil
 }
@@ -618,7 +618,7 @@ func (p *Pipeline) sidecarLine(ctx context.Context, meta sidecarMeta, wr written
 	in := p.lineOf(meta, wr)
 	in.TransferSyntax = h.TransferSyntaxUID
 	// A deflated data set's positions count inflated bytes (PS3.5 A.5), so
-	// the sidecar's check would refuse them as outside the file and the scan
+	// the sidecar's check would refuse them as outside the file and the series
 	// could never be made; such a file has no place for its pixels.
 	if h.HasPixelData && h.TransferSyntaxUID != header.TransferSyntaxDeflated {
 		in.PixelData = &sidecar.PixelData{Offset: h.PixelData.Offset, Length: h.PixelData.Length}
@@ -726,8 +726,8 @@ func (p *Pipeline) repairHeld(ctx context.Context, r tenant.Reception, f tenant.
 	}
 }
 
-// maxIDRetries bounds how many times one scan's commit reads the catalog
-// again after another commit made its subject or session first: each time
+// maxIDRetries bounds how many times one series' commit reads the catalog
+// again after another commit made its patient or study first: each time
 // another reception won a race that is rare, and the rows it made stay.
 const maxIDRetries = 3
 
@@ -741,9 +741,9 @@ func storageError(err error, message string) error {
 	return fault.Wrap(k, err, message+": "+safe(err))
 }
 
-// scanValues returns what a file's header says of its scan and session, as
-// the catalog keeps it (tenant.ScanValuesOf of header.CatalogText): one
+// seriesValues returns what a file's header says of its series and study, as
+// the catalog keeps it (tenant.SeriesValuesOf of header.CatalogText): one
 // absent or not of its kind is left empty.
-func scanValues(h *header.Header) tenant.ScanValues {
-	return tenant.ScanValuesOf(h.CatalogText())
+func seriesValues(h *header.Header) tenant.SeriesValues {
+	return tenant.SeriesValuesOf(h.CatalogText())
 }

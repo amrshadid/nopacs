@@ -480,8 +480,8 @@ func (h jobHandler) CreateJob(_ context.Context, req *v1.CreateJobRequest) (*v1.
 	if in == nil {
 		return nil, fault.New(fault.Invalid, "send: a kind is required")
 	}
-	if in.GetSubjectLabel() == "" || (in.GetSessionLabel() == "" && in.GetScanLabel() != "") || in.GetReception() != "" || in.GetReceiver() != "" {
-		return nil, fault.New(fault.Invalid, "send: a subject is required, a scan needs its session, and a reception is the server's to set")
+	if in.GetPatientLabel() == "" || (in.GetStudyLabel() == "" && in.GetSeriesLabel() != "") || in.GetReception() != "" || in.GetReceiver() != "" {
+		return nil, fault.New(fault.Invalid, "send: a patient is required, a series needs its study, and a reception is the server's to set")
 	}
 	if _, ok := s.arch.senders[key(req.GetTenant(), in.GetSender())]; !ok {
 		return nil, fault.New(fault.Precondition, "the tenant has no sender with that name")
@@ -511,7 +511,7 @@ func (s *Server) createSendBatch(tenant string, b *v1.SendBatchJob) (*v1.CreateJ
 	for i, t := range b.GetTargets() {
 		j := &v1.Job{
 			Id:    base + "-" + strconv.Itoa(i+1),
-			Kind:  &v1.Job_Send{Send: &v1.SendJob{Sender: b.GetSender(), SubjectLabel: t.GetSubjectLabel(), SessionLabel: t.GetSessionLabel(), ScanLabel: t.GetScanLabel()}},
+			Kind:  &v1.Job_Send{Send: &v1.SendJob{Sender: b.GetSender(), PatientLabel: t.GetPatientLabel(), StudyLabel: t.GetStudyLabel(), SeriesLabel: t.GetSeriesLabel()}},
 			State: v1.JobState_JOB_STATE_QUEUED, Counts: &v1.JobCounts{},
 			CreateTime: timestamppb.New(s.now()), StateTime: timestamppb.New(s.now()),
 		}

@@ -1067,7 +1067,7 @@ def cmd_tui(work, args):
     for var in ("NOPACS_SERVER", "NOPACS_KEY", "NOPACS_CA_FILE"):
         os.environ.pop(var, None)
     start = datetime.datetime.now().timestamp()
-    s = tui.Session(args.binary, args.data_dir, cols=120, rows=40)
+    s = tui.Study(args.binary, args.data_dir, cols=120, rows=40)
     seen = {"local operator": s.wait_for("local operator")}
     s.press("1")
     for name in args.tenant:
@@ -1100,10 +1100,10 @@ def cmd_json(work, args):
         except ValueError as e:
             evidence.append("%s: does not parse: %s" % (os.path.basename(path), e))
             continue
-        if doc.get("schemaVersion") != 1 or not isinstance(doc.get(field), list):
+        if doc.get("schemaVersion") != 2 or not isinstance(doc.get(field), list):
             evidence.append("%s: schemaVersion %r, %s %r" % (os.path.basename(path), doc.get("schemaVersion"), field, type(doc.get(field)).__name__))
     work.result("10.1 every list command's --json parses", not evidence,
-                "%d documents parsed by Python's json, each with schemaVersion 1 and its list" % n, evidence)
+                "%d documents parsed by Python's json, each with schemaVersion 2 and its list" % n, evidence)
     return 1 if work.failed else 0
 
 

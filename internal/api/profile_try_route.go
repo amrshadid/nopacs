@@ -15,9 +15,9 @@ import (
 // not route is held as unrouted, and a file whose route names a profile
 // version other than the one tried is tried with that version, under keys
 // of its own made for the request, as every trial's are. A held file of a
-// study the catalog already has a session for goes by the session's
+// study the catalog already has a study for goes by the study's
 // recorded choice, as its reception would (a study is routed once, for its
-// session), never by a fresh routing.
+// study), never by a fresh routing.
 type trialRouting struct {
 	p          tenant.Profiles
 	catalog    trialCatalog
@@ -33,7 +33,7 @@ type trialRouting struct {
 	routed map[tenant.ProfileRef]routedEngine
 }
 
-// trialCatalog is where a trial finds the session a held file's study
+// trialCatalog is where a trial finds the study a held file's study
 // already has: tenant.Pipeline is one.
 type trialCatalog interface {
 	CatalogLabels(ctx context.Context, studyUID string, seriesUIDs []string) (tenant.CatalogLabels, error)
@@ -56,7 +56,7 @@ type trialFile struct {
 
 // of returns how in is tried: with the profile tried, or the version its
 // route names; and what its routing decided. A held file whose study has a
-// session takes the session's choice (its route and profile; never
+// study takes the study's choice (its route and profile; never
 // unrouted); any other file tried at a receiver is routed by the
 // receiver's routes. A route's profile replaces the one tried only while
 // the receiver de-identifies (tenant.ReceptionRoute.ProfileFor): a file
@@ -68,12 +68,12 @@ func (tr *trialRouting) of(ctx context.Context, in trialInput) (trialFile, error
 		return out, nil
 	}
 	var ref tenant.ProfileRef
-	session, err := tr.session(ctx, in)
+	study, err := tr.study(ctx, in)
 	switch {
 	case err != nil:
 		return out, err
-	case session != nil:
-		out.routeName, ref = session.Route.Route, session.Route.Profile
+	case study != nil:
+		out.routeName, ref = study.Route.Route, study.Route.Profile
 	case in.receiver.Routing.IsZero():
 		return out, nil
 	default:
@@ -112,19 +112,19 @@ func (tr *trialRouting) of(ctx context.Context, in trialInput) (trialFile, error
 	return out, nil
 }
 
-// session returns the session the catalog has for a held file's study, as
+// study returns the study the catalog has for a held file's study, as
 // its record names the study (remapped when it was made de-identified, as
 // the catalog then holds it), or nil: for a file sent with the request, for
-// a record with no study, and for a study with no session yet.
-func (tr *trialRouting) session(ctx context.Context, in trialInput) (*tenant.SessionLabels, error) {
-	if in.study == "" || tr.catalog == nil {
+// a record with no study, and for a study with no study yet.
+func (tr *trialRouting) study(ctx context.Context, in trialInput) (*tenant.StudyLabels, error) {
+	if in.studyUID == "" || tr.catalog == nil {
 		return nil, nil
 	}
-	labels, err := tr.catalog.CatalogLabels(ctx, in.study, nil)
+	labels, err := tr.catalog.CatalogLabels(ctx, in.studyUID, nil)
 	if err != nil {
 		return nil, err
 	}
-	return labels.Session, nil
+	return labels.Study, nil
 }
 
 // hold makes t held as unrouted when the routing would not route its file,

@@ -21,25 +21,25 @@ import (
 func testOpenReception(e *penv) {
 	e.createReceiver("a", "store", 11112)
 	e.createReceiver("b", "store", 11113)
-	study := uidOf(1, 1)
-	first, opened, err := e.p.OpenReception(e.ctx, "a", study, "rc-1", at(1))
+	studyUID := uidOf(1, 1)
+	first, opened, err := e.p.OpenReception(e.ctx, "a", studyUID, "rc-1", at(1))
 	e.ok("OpenReception", err)
 	if !opened || first.ID != "rc-1" || first.Arrival != 1 || first.State != reception.Receiving || !first.Started.Equal(at(1)) ||
-		!first.LastFile.Equal(at(1)) || first.Receiver != "a" || first.StudyUID != study || !first.Ended.IsZero() {
+		!first.LastFile.Equal(at(1)) || first.Receiver != "a" || first.StudyUID != studyUID || !first.Ended.IsZero() {
 		e.Errorf("the first open = %+v, %v", first, opened)
 	}
-	again, opened, err := e.p.OpenReception(e.ctx, "a", study, "rc-2", at(2))
+	again, opened, err := e.p.OpenReception(e.ctx, "a", studyUID, "rc-2", at(2))
 	e.ok("OpenReception again", err)
 	if opened || again.ID != "rc-1" {
 		e.Errorf("an open of a study receiving opened %v, %s; want the one receiving", opened, again.ID)
 	}
-	other, opened, err := e.p.OpenReception(e.ctx, "b", study, "rc-3", at(3))
+	other, opened, err := e.p.OpenReception(e.ctx, "b", studyUID, "rc-3", at(3))
 	e.ok("OpenReception at another receiver", err)
 	if !opened || other.Arrival != 2 {
 		e.Errorf("the study at another receiver opened %v with arrival %d, want a new reception, arrival 2", opened, other.Arrival)
 	}
 	e.stepTo(first, reception.Complete, "store")
-	next, opened, err := e.p.OpenReception(e.ctx, "a", study, "rc-4", at(4))
+	next, opened, err := e.p.OpenReception(e.ctx, "a", studyUID, "rc-4", at(4))
 	e.ok("OpenReception after complete", err)
 	if !opened || next.ID != "rc-4" || next.Arrival != 3 {
 		e.Errorf("an open after complete = %s arrival %d (%v), want rc-4 arrival 3", next.ID, next.Arrival, opened)
@@ -57,7 +57,7 @@ func testOpenReception(e *penv) {
 	if arrivals[0].ID != "rc-1" || arrivals[0].State != reception.Complete {
 		e.Errorf("the first arrival is %+v", arrivals[0])
 	}
-	_, _, err = e.p.OpenReception(e.ctx, "nobody", study, "rc-5", at(5))
+	_, _, err = e.p.OpenReception(e.ctx, "nobody", studyUID, "rc-5", at(5))
 	e.wantPrecondition("OpenReception at a receiver the tenant does not have", err)
 	_, _, err = e.p.OpenReception(e.ctx, "a", "1.02", "rc-6", at(5))
 	e.wantKind("OpenReception of a bad UID", err, fault.Invalid)
@@ -76,13 +76,13 @@ func testOpenReception(e *penv) {
 func testOpenReceptionSameID(e *penv) {
 	e.createReceiver("a", "store", 11112)
 	e.createReceiver("b", "store", 11113)
-	study := uidOf(1, 3)
-	first, opened, err := e.p.OpenReception(e.ctx, "a", study, "same-1", at(1))
+	studyUID := uidOf(1, 3)
+	first, opened, err := e.p.OpenReception(e.ctx, "a", studyUID, "same-1", at(1))
 	e.ok("OpenReception", err)
 	if !opened {
 		e.Error("the first open did not open")
 	}
-	again, opened, err := e.p.OpenReception(e.ctx, "a", study, "same-1", at(2))
+	again, opened, err := e.p.OpenReception(e.ctx, "a", studyUID, "same-1", at(2))
 	e.ok("OpenReception again with the same id", err)
 	if opened || again.ID != first.ID || !again.Started.Equal(at(1)) {
 		e.Errorf("an open again with the same id = %s started %v (opened %v), want %s as it was", again.ID, again.Started, opened, first.ID)
@@ -108,13 +108,13 @@ func testOpenReceptionSameID(e *penv) {
 		}
 	}
 	e.stepTo(first, reception.Complete, "store")
-	_, _, err = e.p.OpenReception(e.ctx, "a", study, "same-1", at(4))
+	_, _, err = e.p.OpenReception(e.ctx, "a", studyUID, "same-1", at(4))
 	e.wantKind("OpenReception with the id of a reception that ended", err, fault.Conflict)
-	gone, _, err := e.p.OpenReception(e.ctx, "b", study, "same-3", at(5))
+	gone, _, err := e.p.OpenReception(e.ctx, "b", studyUID, "same-3", at(5))
 	e.ok("OpenReception", err)
 	_, err = e.p.DeleteReceiver(e.ctx, "b", e.audit(), nil)
 	e.ok("DeleteReceiver", err)
-	_, _, err = e.p.OpenReception(e.ctx, "b", study, gone.ID, at(6))
+	_, _, err = e.p.OpenReception(e.ctx, "b", studyUID, gone.ID, at(6))
 	e.wantPrecondition("OpenReception at a removed receiver whose reception is open", err)
 	list, _, err := e.p.ListReceptions(e.ctx, tenant.ReceptionFilter{}, master.Page{Limit: 100})
 	e.ok("ListReceptions", err)
@@ -158,7 +158,7 @@ func testOpenReceptionConcurrent(e *penv) {
 // testReceptionSteps guards the steps along the main line: each is the
 // state the core's table gives, with its time, the labels and storage with
 // identify, the duplicate counts a step decides, the archived counts a
-// scan's commit adds, and the end time at the end; the counts a step does
+// series' commit adds, and the end time at the end; the counts a step does
 // not decide are kept.
 func testReceptionSteps(e *penv) {
 	e.createReceiver("a", "store", 11112)
@@ -173,9 +173,9 @@ func testReceptionSteps(e *penv) {
 		e.Errorf("after quiet: %+v", r)
 	}
 	r, err = e.p.StepReception(e.ctx, tenant.ReceptionStep{ID: r.ID, From: reception.Complete, Event: reception.Identify, At: at(71),
-		SubjectLabel: "sub-x", SessionLabel: "ses-y", Storage: "store"}, nil)
+		PatientLabel: "pat-x", StudyLabel: "stu-y", Storage: "store"}, nil)
 	e.ok("StepReception identify", err)
-	if r.SubjectLabel != "sub-x" || r.SessionLabel != "ses-y" || r.Storage != "store" {
+	if r.PatientLabel != "pat-x" || r.StudyLabel != "stu-y" || r.Storage != "store" {
 		e.Errorf("identify kept no labels: %+v", r)
 	}
 	e.commit(r, file(r, 1, 1))
@@ -187,7 +187,7 @@ func testReceptionSteps(e *penv) {
 		e.Errorf("counts after archive = %+v, want %+v", r.Counts, want)
 	}
 	r = e.stepTo(r, reception.Done, "store")
-	if !r.State.Ended() || r.Ended.IsZero() || r.SessionLabel != "ses-y" || r.Counts != want {
+	if !r.State.Ended() || r.Ended.IsZero() || r.StudyLabel != "stu-y" || r.Counts != want {
 		e.Errorf("at the end: %+v", r)
 	}
 	failed := e.failReception(e.openReception("a", 2, at(100)))
@@ -223,19 +223,19 @@ func testReceptionStepRefusals(e *penv) {
 	}
 	_, err = e.p.StepReception(e.ctx, tenant.ReceptionStep{ID: r.ID, From: reception.Complete, Event: reception.File, At: at(71)}, nil)
 	e.wantKind("a file as a step", err, fault.Invalid)
-	_, err = e.p.StepReception(e.ctx, tenant.ReceptionStep{ID: r.ID, From: reception.Complete, Event: reception.Identify, At: at(71), SessionLabel: "s", Storage: "store"}, nil)
-	e.wantKind("identify with no subject label", err, fault.Invalid)
+	_, err = e.p.StepReception(e.ctx, tenant.ReceptionStep{ID: r.ID, From: reception.Complete, Event: reception.Identify, At: at(71), StudyLabel: "s", Storage: "store"}, nil)
+	e.wantKind("identify with no patient label", err, fault.Invalid)
 	_, err = e.p.StepReception(e.ctx, tenant.ReceptionStep{ID: "missing", From: reception.Complete, Event: reception.Fail, At: at(71), Failure: "x"}, nil)
 	e.wantKind("a step of a reception not there", err, fault.NotFound)
 
-	_, _, err = e.p.EnqueueWork(e.ctx, tenant.Work{ID: "w1", Kind: "reception", Subject: r.ID, Due: at(1)}, at(1))
+	_, _, err = e.p.EnqueueWork(e.ctx, tenant.Work{ID: "w1", Kind: "reception", Target: r.ID, Due: at(1)}, at(1))
 	e.ok("EnqueueWork", err)
 	first, err := e.p.ClaimWork(e.ctx, "reception", "worker-1", at(72), time.Minute)
 	e.ok("ClaimWork", err)
 	_, err = e.p.ClaimWork(e.ctx, "reception", "worker-2", at(72+61), time.Minute)
 	e.ok("ClaimWork after the lease ended", err)
 	step := tenant.ReceptionStep{ID: r.ID, From: reception.Complete, Event: reception.Identify, At: at(140),
-		SubjectLabel: "sub-1", SessionLabel: "ses-1", Storage: "store", Fence: &tenant.WorkFence{ID: "w1", Attempt: first.Attempt}}
+		PatientLabel: "pat-1", StudyLabel: "stu-1", Storage: "store", Fence: &tenant.WorkFence{ID: "w1", Attempt: first.Attempt}}
 	_, err = e.p.StepReception(e.ctx, step, nil)
 	e.wantIs("a step under a lease taken over", err, tenant.ErrLeaseLost, fault.Conflict)
 	if got, _, _ := e.p.Reception(e.ctx, r.ID); got.State != reception.Complete {

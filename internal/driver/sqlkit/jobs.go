@@ -20,10 +20,10 @@ const (
 
 // jobColumns are a job's columns as the store reads them: what a read
 // answers, then what only the store's own work reads.
-const jobColumns = `id, kind, sender, subject_label, session_label, scan_label, reception_id, receiver, state, reason,
-	created_by_key, created, started, state_at, ended_at, retry_of, retry_job, listed, scans, scans_done, instances, bytes,
+const jobColumns = `id, kind, sender, patient_label, study_label, series_label, reception_id, receiver, state, reason,
+	created_by_key, created, started, state_at, ended_at, retry_of, retry_job, listed, series, series_done, instances, bytes,
 	sent, sent_bytes, warned, warned_bytes, refused, refused_bytes, failures_not_listed,
-	bound_at, list_work, retry_listed, target_listed, retry_after, list_session, list_scan, list_id, failures_listed,
+	bound_at, list_work, retry_listed, target_listed, retry_after, list_study, list_series, list_id, failures_listed,
 	progress_at, progress_mark, deid_mode, profile_name, profile_version`
 
 // jobRow is a job as its row holds it: what a read answers, and how far its
@@ -35,8 +35,8 @@ type jobRow struct {
 	retryListed  bool
 	targetListed bool
 	retryAfter   int64
-	listSession  string
-	listScan     string
+	listStudy    string
+	listSeries   string
 	listID       int64
 	listed       int64 // failures listed
 	progressAt   time.Time
@@ -50,11 +50,11 @@ func scanJob(row Row) (jobRow, error) {
 	c := &j.Counts
 	var kind, state, mode string
 	var created, started, stateAt, endedAt, bound, progressAt DBTime
-	err := row.Scan(&j.ID, &kind, &j.Sender, &j.Target.SubjectLabel, &j.Target.SessionLabel, &j.Target.ScanLabel,
+	err := row.Scan(&j.ID, &kind, &j.Sender, &j.Target.PatientLabel, &j.Target.StudyLabel, &j.Target.SeriesLabel,
 		&j.ReceptionID, &j.Receiver, &state, &j.Reason, &j.CreatedByKeyID, &created, &started, &stateAt, &endedAt,
-		&j.RetryOf, &j.RetryJob, &c.Listed, &c.Scans, &c.ScansDone, &c.Instances, &c.Bytes, &c.InstancesSent, &c.BytesSent,
+		&j.RetryOf, &j.RetryJob, &c.Listed, &c.Series, &c.SeriesDone, &c.Instances, &c.Bytes, &c.InstancesSent, &c.BytesSent,
 		&c.InstancesWarned, &c.BytesWarned, &c.InstancesRefused, &c.BytesRefused, &j.FailuresNotListed,
-		&bound, &r.listWork, &r.retryListed, &r.targetListed, &r.retryAfter, &r.listSession, &r.listScan, &r.listID,
+		&bound, &r.listWork, &r.retryListed, &r.targetListed, &r.retryAfter, &r.listStudy, &r.listSeries, &r.listID,
 		&r.listed, &progressAt, &r.progressMark, &mode, &j.Profile.Name, &j.Profile.Version)
 	j.Kind, j.State, j.Mode = tenant.JobKind(kind), tenant.JobState(state), tenant.DeidMode(mode)
 	j.Created, j.Started, j.StateTime, j.Ended = created.T, started.T, stateAt.T, endedAt.T
@@ -94,7 +94,7 @@ type newJob struct {
 	created, bound            time.Time
 	retryOf                   string
 	retryListed, targetListed bool
-	listSession, listScan     string
+	listStudy, listSeries     string
 	listID                    int64
 }
 
@@ -107,21 +107,21 @@ func (k Sending) insertJob(ctx context.Context, tx SendingTx, n newJob) (tenant.
 		key = n.uniqueKey
 	}
 	listWork := tenant.JobUnitID(n.id, "")
-	changed, err := tx.Exec(ctx, `INSERT INTO jobs (id, kind, sender, subject_label, session_label, scan_label, reception_id,
+	changed, err := tx.Exec(ctx, `INSERT INTO jobs (id, kind, sender, patient_label, study_label, series_label, reception_id,
 		receiver, unique_key, state, ended, reason, created_by_key, created, started, state_at, ended_at, bound_at, retry_of,
-		retry_job, list_work, listed, retry_listed, target_listed, retry_after, list_session, list_scan, list_id, scans,
-		scans_done, instances, bytes, sent, sent_bytes, warned, warned_bytes, refused, refused_bytes, failures_listed,
+		retry_job, list_work, listed, retry_listed, target_listed, retry_after, list_study, list_series, list_id, series,
+		series_done, instances, bytes, sent, sent_bytes, warned, warned_bytes, refused, refused_bytes, failures_listed,
 		failures_not_listed, progress_at, progress_mark, deid_mode, profile_name, profile_version)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, '', ?, ?, NULL, ?, NULL, ?, ?, '', ?, ?, ?, ?, 0, ?, ?, ?,
 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, NULL, 0, ?, ?, ?) ON CONFLICT (unique_key) DO NOTHING`,
-		n.id, string(n.kind), n.sender, n.target.SubjectLabel, n.target.SessionLabel, n.target.ScanLabel, n.receptionID, n.receiver, key,
+		n.id, string(n.kind), n.sender, n.target.PatientLabel, n.target.StudyLabel, n.target.SeriesLabel, n.receptionID, n.receiver, key,
 		k.D.Bool(false), n.keyID, k.D.Time(n.created), k.D.Time(n.created), k.D.Time(n.bound), n.retryOf, listWork,
-		k.D.Bool(false), k.D.Bool(n.retryListed), k.D.Bool(n.targetListed), n.listSession, n.listScan, n.listID,
+		k.D.Bool(false), k.D.Bool(n.retryListed), k.D.Bool(n.targetListed), n.listStudy, n.listSeries, n.listID,
 		string(n.mode), n.profile.Name, n.profile.Version)
 	if err != nil || changed == 0 {
 		return tenant.Job{}, nil, err
 	}
-	if _, _, err := tx.Enqueue(ctx, tenant.Work{ID: listWork, Kind: tenant.JobWorkKind(n.kind, n.sender), Subject: n.id,
+	if _, _, err := tx.Enqueue(ctx, tenant.Work{ID: listWork, Kind: tenant.JobWorkKind(n.kind, n.sender), Target: n.id,
 		UniqueKey: tenant.JobListKey(n.id), Due: n.created, MaxAttempts: tenant.JobUnitAttempts}, n.created); err != nil {
 		return tenant.Job{}, nil, err
 	}
@@ -142,22 +142,22 @@ func (k Sending) lockSender(ctx context.Context, tx SendingTx, name string) (boo
 	return exists(ctx, tx, `SELECT 1 FROM senders WHERE name = ?`+k.D.Share, name)
 }
 
-// targetExists reports whether the catalog holds the target: its subject,
-// its session, or its scan, by the unique indexes on folded labels with the
+// targetExists reports whether the catalog holds the target: its patient,
+// its study, or its series, by the unique indexes on folded labels with the
 // labels then compared exactly.
 func targetExists(ctx context.Context, tx SendingTx, t tenant.JobTarget) (bool, error) {
 	switch {
 	case t.Whole():
 		return true, nil
-	case t.ScanLabel != "":
-		return exists(ctx, tx, `SELECT 1 FROM scans WHERE subject_folded = ? AND session_folded = ? AND folded = ?
-			AND subject_label = ? AND session_label = ? AND label = ?`, label.Fold(t.SubjectLabel), label.Fold(t.SessionLabel),
-			label.Fold(t.ScanLabel), t.SubjectLabel, t.SessionLabel, t.ScanLabel)
-	case t.SessionLabel != "":
-		return exists(ctx, tx, `SELECT 1 FROM sessions WHERE subject_folded = ? AND folded = ? AND subject_label = ? AND label = ?`,
-			label.Fold(t.SubjectLabel), label.Fold(t.SessionLabel), t.SubjectLabel, t.SessionLabel)
+	case t.SeriesLabel != "":
+		return exists(ctx, tx, `SELECT 1 FROM series WHERE patient_folded = ? AND study_folded = ? AND folded = ?
+			AND patient_label = ? AND study_label = ? AND label = ?`, label.Fold(t.PatientLabel), label.Fold(t.StudyLabel),
+			label.Fold(t.SeriesLabel), t.PatientLabel, t.StudyLabel, t.SeriesLabel)
+	case t.StudyLabel != "":
+		return exists(ctx, tx, `SELECT 1 FROM studies WHERE patient_folded = ? AND folded = ? AND patient_label = ? AND label = ?`,
+			label.Fold(t.PatientLabel), label.Fold(t.StudyLabel), t.PatientLabel, t.StudyLabel)
 	}
-	return exists(ctx, tx, `SELECT 1 FROM subjects WHERE folded = ? AND label = ?`, label.Fold(t.SubjectLabel), t.SubjectLabel)
+	return exists(ctx, tx, `SELECT 1 FROM patients WHERE folded = ? AND label = ?`, label.Fold(t.PatientLabel), t.PatientLabel)
 }
 
 // CreateJob implements tenant.Jobs.
@@ -253,12 +253,12 @@ func (k Sending) CreateJob(ctx context.Context, j tenant.NewJob, audit master.Au
 // targetLevel names the level a target names.
 func targetLevel(t tenant.JobTarget) string {
 	switch {
-	case t.ScanLabel != "":
-		return "scan"
-	case t.SessionLabel != "":
-		return "session"
+	case t.SeriesLabel != "":
+		return "series"
+	case t.StudyLabel != "":
+		return "study"
 	}
-	return "subject"
+	return "patient"
 }
 
 // Job implements tenant.Jobs.
@@ -444,7 +444,7 @@ func jobKind(ctx context.Context, tx SendingTx, id string) (tenant.JobKind, erro
 // that are queued and no transaction holds (endQueuedUnits), and returns it
 // with its event; one canceled already is returned as it stands with no
 // event, and one ended otherwise is a precondition failure. A unit a
-// worker holds keeps its scan open: its next write is recorded and tells
+// worker holds keeps its series open: its next write is recorded and tells
 // it of the cancel.
 func (k Sending) cancelInTx(ctx context.Context, tx SendingTx, id, reason string, now time.Time) (tenant.Job, *tenant.EventRecord, error) {
 	r, err := jobInTx(ctx, tx, id, k.D.Lock)
@@ -463,14 +463,14 @@ func (k Sending) cancelInTx(ctx context.Context, tx SendingTx, id, reason string
 	}
 	var ended int64
 	for _, u := range units {
-		n, err := tx.Exec(ctx, `UPDATE job_scans SET ended = ? WHERE work_id = ? AND ended = ?`, k.D.Bool(true), u, k.D.Bool(false))
+		n, err := tx.Exec(ctx, `UPDATE job_series SET ended = ? WHERE work_id = ? AND ended = ?`, k.D.Bool(true), u, k.D.Bool(false))
 		if err != nil {
 			return tenant.Job{}, nil, err
 		}
 		ended += n
 	}
 	if _, err := tx.Exec(ctx, `UPDATE jobs SET state = 'canceled', ended = ?, reason = ?, state_at = ?, ended_at = ?,
-		scans_done = scans_done + ? WHERE id = ?`, k.D.Bool(true), reason, k.D.Time(now), k.D.Time(now), ended, id); err != nil {
+		series_done = series_done + ? WHERE id = ?`, k.D.Bool(true), reason, k.D.Time(now), k.D.Time(now), ended, id); err != nil {
 		return tenant.Job{}, nil, err
 	}
 	after, err := jobInTx(ctx, tx, id, "")
@@ -530,10 +530,10 @@ func (k Sending) RetryJob(ctx context.Context, id, newID string, now time.Time, 
 			return tenant.Precondition("a batch delete job is not retried; a new preview and batch delete what is still to delete")
 		}
 		if first.job.Kind == tenant.JobDeidCoverage {
-			return tenant.Precondition("a coverage job is not retried; a new refresh reads every scan again")
+			return tenant.Precondition("a coverage job is not retried; a new refresh reads every series again")
 		}
 		if first.job.Kind == tenant.JobDispose {
-			return tenant.Precondition("a dispose job is not retried; a new preview and Dispose list the sessions that are still due")
+			return tenant.Precondition("a dispose job is not retried; a new preview and Dispose list the studies that are still due")
 		}
 		if first.job.Kind.IsQR() {
 			return tenant.Precondition("a retrieve a receiver answered is not retried here; its requestor asks for it again")
@@ -583,7 +583,7 @@ func (k Sending) RetryJob(ctx context.Context, id, newID string, now time.Time, 
 		job, e, err := k.insertJob(ctx, tx, newJob{kind: old.job.Kind, mode: old.job.Mode, profile: old.job.Profile,
 			id: newID, sender: old.job.Sender, keyID: audit.KeyID,
 			target: old.job.Target, receptionID: old.job.ReceptionID, receiver: old.job.Receiver, created: now,
-			bound: old.bound, retryOf: id, targetListed: c.Listed, listSession: old.listSession, listScan: old.listScan,
+			bound: old.bound, retryOf: id, targetListed: c.Listed, listStudy: old.listStudy, listSeries: old.listSeries,
 			listID: old.listID})
 		if err != nil {
 			return err
@@ -609,7 +609,7 @@ func (k Sending) RetryJob(ctx context.Context, id, newID string, now time.Time, 
 }
 
 // failureColumns are a failure's columns as a list reads them.
-const failureColumns = `subject_label, session_label, scan_label, sop_instance_uid, code, peer_status, sop_class_uid,
+const failureColumns = `patient_label, study_label, series_label, sop_instance_uid, code, peer_status, sop_class_uid,
 	transfer_syntax_uid, detail, at`
 
 // ListJobFailures implements tenant.Jobs.
@@ -643,7 +643,7 @@ func (k Sending) ListJobFailures(ctx context.Context, id string, includeWarnings
 			var f tenant.JobFailure
 			var code string
 			var at DBTime
-			err := r.Scan(&f.Path.Subject, &f.Path.Session, &f.Path.Scan, &f.SOPInstanceUID, &code, &f.PeerStatus,
+			err := r.Scan(&f.Path.Patient, &f.Path.Study, &f.Path.Series, &f.SOPInstanceUID, &code, &f.PeerStatus,
 				&f.SOPClassUID, &f.TransferSyntaxUID, &f.Detail, &at)
 			f.Code, f.Time = tenant.JobFailureCode(code), at.T
 			out = append(out, f)
@@ -657,11 +657,11 @@ func (k Sending) ListJobFailures(ctx context.Context, id string, includeWarnings
 	if !more {
 		return out, "", nil
 	}
-	return out, EncodeCursor(ListJobFailures, binding, last.Path.Subject, last.Path.Session, last.Path.Scan, last.SOPInstanceUID), nil
+	return out, EncodeCursor(ListJobFailures, binding, last.Path.Patient, last.Path.Study, last.Path.Series, last.SOPInstanceUID), nil
 }
 
 // FailuresQuery returns the statement and arguments of one page of a job's
-// failures after the (subject, session, scan, instance) given: a range of
+// failures after the (patient, study, series, instance) given: a range of
 // the table's key, or of job_failures_by_kind for the refused alone.
 func (d SendingDialect) FailuresQuery(id string, includeWarnings bool, after []string, limit int) (string, []any) {
 	where := "job_id = ?"
@@ -670,8 +670,8 @@ func (d SendingDialect) FailuresQuery(id string, includeWarnings bool, after []s
 		where += " AND warning = ?"
 		args = append(args, d.Bool(false))
 	}
-	where += " AND (subject_label, session_label, scan_label, sop_instance_uid) > (?, ?, ?, ?)"
+	where += " AND (patient_label, study_label, series_label, sop_instance_uid) > (?, ?, ?, ?)"
 	args = append(args, after[0], after[1], after[2], after[3], limit)
 	return `SELECT ` + failureColumns + ` FROM job_failures WHERE ` + where +
-		` ORDER BY subject_label, session_label, scan_label, sop_instance_uid LIMIT ?`, args
+		` ORDER BY patient_label, study_label, series_label, sop_instance_uid LIMIT ?`, args
 }

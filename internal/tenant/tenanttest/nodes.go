@@ -148,7 +148,7 @@ func testRetrieveLifecycle(e *tenv) {
 	e.wantKind("a second retrieve of a study a retrieve not ended asks for", err, fault.Precondition)
 	_, err = e.p.DeleteReceiver(e.ctx, "scanner", e.audit(), nil)
 	e.wantKind("removing a receiver a node names", err, fault.Precondition)
-	if j.Kind != tenant.JobRetrieve || j.State != tenant.JobQueued || j.Counts.Instances != 6 || j.Counts.Scans != 3 || j.Receiver != "scanner" {
+	if j.Kind != tenant.JobRetrieve || j.State != tenant.JobQueued || j.Counts.Instances != 6 || j.Counts.Series != 3 || j.Receiver != "scanner" {
 		e.Fatalf("the retrieve job is %+v", j)
 	}
 	rj, err := e.p.RetrieveJob(e.ctx, id)
@@ -184,25 +184,25 @@ func testRetrieveLifecycle(e *tenv) {
 	e.wantKind("an arrival without its archived UID", err, fault.Invalid)
 	e.ok("FinishRetrieveStudy", e.p.FinishRetrieveStudy(e.ctx, tenant.RetrieveArrival{JobID: id, Unit: 1, ArchivedStudyUID: archived, Received: 3, Archived: 1, Duplicate: 1,
 		Quarantined: 1, Receptions: 1, QuarantinedByReason: map[tenant.QuarantineReason]int64{tenant.QuarantineReason("burned_in_risk"): 1},
-		SubjectLabel: "sub-01", SessionLabel: "ses-1", Missing: []string{"2.25.9"}, Differs: true, Detail: tenant.RetrieveDetailNodeFailed, Now: at(6)}))
+		PatientLabel: "pat-01", StudyLabel: "stu-1", Missing: []string{"2.25.9"}, Differs: true, Detail: tenant.RetrieveDetailNodeFailed, Now: at(6)}))
 	e.ok("FinishRetrieveStudy again", e.p.FinishRetrieveStudy(e.ctx, tenant.RetrieveArrival{JobID: id, Unit: 1, Now: at(7)}))
 	e.ok("RecordRetrieveAnswer failed from queued", e.p.RecordRetrieveAnswer(e.ctx, tenant.RetrieveAnswer{JobID: id, Unit: 2, Failed: true,
 		Detail: tenant.RetrieveDetailNoReceiver, Now: at(7)}))
-	studies, err := e.p.RetrieveStudies(e.ctx, id, -1, 10)
+	studyUIDs, err := e.p.RetrieveStudies(e.ctx, id, -1, 10)
 	e.ok("RetrieveStudies", err)
-	if len(studies) != 3 {
-		e.Fatalf("%d studies", len(studies))
+	if len(studyUIDs) != 3 {
+		e.Fatalf("%d studies", len(studyUIDs))
 	}
-	s := studies[1]
+	s := studyUIDs[1]
 	if s.State != tenant.RetrieveDone || s.ArchivedStudyUID != archived || s.Expected != 2 || s.NodeCompleted != 2 || s.NodeFailed != 1 ||
-		s.NodeStatus != 0xB000 || s.Received != 3 || s.Archived != 1 || s.Duplicate != 1 || s.Quarantined != 1 || s.SubjectLabel != "sub-01" ||
+		s.NodeStatus != 0xB000 || s.Received != 3 || s.Archived != 1 || s.Duplicate != 1 || s.Quarantined != 1 || s.PatientLabel != "pat-01" ||
 		len(s.Missing) != 1 || s.Missing[0] != "2.25.9" || s.QuarantinedByReason["burned_in_risk"] != 1 || !s.Differs || !s.Started.Equal(at(4)) ||
 		!s.Answered.Equal(at(5)) || s.Foreign != 2 {
 		e.Fatalf("the finished study is %+v", s)
 	}
-	if studies[2].State != tenant.RetrieveFailed || studies[2].ArchivedStudyUID != "" || studies[0].State != tenant.RetrieveQueued ||
-		studies[0].Expected != tenant.UnknownExpected {
-		e.Fatalf("the other studies are %+v and %+v", studies[0], studies[2])
+	if studyUIDs[2].State != tenant.RetrieveFailed || studyUIDs[2].ArchivedStudyUID != "" || studyUIDs[0].State != tenant.RetrieveQueued ||
+		studyUIDs[0].Expected != tenant.UnknownExpected {
+		e.Fatalf("the other studies are %+v and %+v", studyUIDs[0], studyUIDs[2])
 	}
 	page, next, err := e.p.ListRetrieveStudies(e.ctx, id, master.Page{Limit: 2})
 	e.ok("ListRetrieveStudies", err)
@@ -214,7 +214,7 @@ func testRetrieveLifecycle(e *tenv) {
 		e.Fatalf("the second page is %+v, %q, %v", page, next, err)
 	}
 	j, _ = e.p.Job(e.ctx, id)
-	if j.Counts.InstancesSent != 2 || j.Counts.InstancesRefused != 1 || j.Counts.ScansDone != 2 {
+	if j.Counts.InstancesSent != 2 || j.Counts.InstancesRefused != 1 || j.Counts.SeriesDone != 2 {
 		e.Fatalf("the job's counts are %+v", j.Counts)
 	}
 	ended, err := e.p.EndRetrieve(e.ctx, id, tenant.JobPartial, "some studies differ", at(8))

@@ -33,7 +33,7 @@ Groups, each with its own installation:
   delete   a delete, its purge and its undo killed after each step: after the
            restart the live catalog and a rebuild compare from the storages
            agree; then a backup from before the deletes restored, with one
-           delete left prepared: no deleted subject comes back, an abandoned
+           delete left prepared: no deleted patient comes back, an abandoned
            or undone one shows, the prepared one is hidden and unresolved
 
 Every group ends with two checks of its server logs: no put lost its
@@ -92,7 +92,7 @@ REPLACE_STEPS = ["prepared", "records", "object", "meta", "committed"]
 
 def group_replace(p):
     setup(p)
-    # Two scans: a correction of a scan is refused while another of it is
+    # Two series: a correction of a series is refused while another of it is
     # not yet purged, and the replace published at "committed" is not; the
     # purge rounds each purge theirs before the next.
     ((files, uids),) = studies(p, "Replace", 1, ["CT_small.dcm"] * len(REPLACE_STEPS))
@@ -166,7 +166,7 @@ def replace_round(p, step, path, uid):
     p.arm("correction:replace:" + step)
     first = curl_range(p, route, 0, 1023)
     with Loop(lambda: whole(p, route)) as wl, Loop(lambda: wado(p, study, series, uid)) as wd, \
-            Loop(lambda: read_files(p, row["subject"]), pause=0.05) as rf:
+            Loop(lambda: read_files(p, row["patient"]), pause=0.05) as rf:
         time.sleep(0.3)  # reads before the request, so some are read before the kill whatever step it is
         r = p.run("correction", "replace", "lab", qid, "--reason", "corrected file sent again")
         killed, seen = p.died()
@@ -232,7 +232,7 @@ def replace_round(p, step, path, uid):
     now = row_of(p, uid)
     entry = p.manifest_entry(now, uid)
     root = p.storage_root()
-    objs = sorted(k for k in listing(root) if k.startswith("data/%s/%s/%s/%s." % (now["subject"], now["session"], now["scan"], uid)))
+    objs = sorted(k for k in listing(root) if k.startswith("data/%s/%s/%s/%s." % (now["patient"], now["study"], now["series"], uid)))
     want_objs = sorted([key_of(now, uid)] + ([key_of(now, uid, int(corr.get("newRevision", 2)))] if step == "committed" else []))
     obj_sha = sha256_file(os.path.join(root, entry["key"])) if entry and os.path.exists(os.path.join(root, entry["key"])) else ""
     w = whole(p, route)
@@ -255,7 +255,7 @@ RELABEL_STEPS = ["prepared", "records", "relabel-object", "relabel-metadata", "r
 def group_relabel(p):
     setup(p)
     made = studies(p, "Relabel", len(RELABEL_STEPS), ["CT_small.dcm", "MR_small.dcm"])
-    done = [relabel_round(p, step, uids, "sub-moved-%d" % j) for j, (step, (files, uids)) in enumerate(zip(RELABEL_STEPS, made))]
+    done = [relabel_round(p, step, uids, "pat-moved-%d" % j) for j, (step, (files, uids)) in enumerate(zip(RELABEL_STEPS, made))]
     for step, (cid, old, new) in zip(PURGE_STEPS, [d for d in done if d[0]]):
         relabel_purge_round(p, step, cid, old, new)
 
@@ -289,10 +289,10 @@ def relabel_round(p, step, uids, new):
     when it ended published, the old label, the new)."""
     name = "relabel killed at %s" % step
     rows = [row_of(p, u) for u in uids]
-    old = rows[0]["subject"]
+    old = rows[0]["patient"]
     shas = {r["uid"]: r["sha256"] for r in rows}
     db = p.catalog()
-    moved = dict(rows[0], subject=new)
+    moved = dict(rows[0], patient=new)
 
     def pair():
         a, b = whole(p, instance_route(rows[0])), whole(p, instance_route(moved))
@@ -303,7 +303,7 @@ def relabel_round(p, step, uids, new):
     p.arm("correction:relabel:" + step)
     with Loop(lambda: labels_of(db, uids), pause=0.005) as cat, Loop(pair) as http:
         time.sleep(0.3)  # reads before the request, so some are read before the kill whatever step it is
-        r = p.run("correction", "relabel", "lab", old, "--to", new, "--reason", "wrong subject id at the scanner")
+        r = p.run("correction", "relabel", "lab", old, "--to", new, "--reason", "wrong patient id at the scanner")
         killed, seen = p.died()
         p.restart()
         mine = [c for c in p.corrections("relabel") if c.get("toLabel") == new]
@@ -340,7 +340,7 @@ def relabel_round(p, step, uids, new):
              "(SHA-256 = ETag = the instance's) in %d pairs (%d before the kill, %d after the restart), never both labels not found"
              % (len(cat.answers), olds, n, old, news, new, whole_reads, len(pairs), before, after_restart), bad)
     after = listing(p.storage_root())
-    unchanged = [u for u in uids if after.get(key_of(dict(rows[0], subject=new, session=row_of(p, u)["session"], scan=row_of(p, u)["scan"]), u),
+    unchanged = [u for u in uids if after.get(key_of(dict(rows[0], patient=new, study=row_of(p, u)["study"], series=row_of(p, u)["series"]), u),
                                               (0, ""))[1] == shas[u]]
     st = state_of(corr)
     rec = p.records(corr.get("id", "")) if corr else None

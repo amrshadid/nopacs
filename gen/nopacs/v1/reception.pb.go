@@ -45,11 +45,11 @@ const (
 	// receiver's longest open time was reached. Complete means quiet, not
 	// whole.
 	ReceptionStep_RECEPTION_STEP_COMPLETE ReceptionStep = 2
-	// Each file has its subject, session and scan, matched by UID or labeled
+	// Each file has its patient, study and series, matched by UID or labeled
 	// by the receiver's naming rule.
 	ReceptionStep_RECEPTION_STEP_IDENTIFIED ReceptionStep = 3
 	// Every file not ignored or quarantined is written to the storage, with
-	// each scan's manifest and metadata, and cataloged.
+	// each series' manifest and metadata, and cataloged.
 	ReceptionStep_RECEPTION_STEP_ARCHIVED ReceptionStep = 4
 	// Every archived file was read back from the storage and its SHA-256
 	// matched the one computed when it was received. A file that did not
@@ -330,18 +330,18 @@ type Reception struct {
 	StudyInstanceUid string `protobuf:"bytes,3,opt,name=study_instance_uid,json=studyInstanceUid,proto3" json:"study_instance_uid,omitempty"`
 	// Its place among the receptions of the same study in the tenant, from 1,
 	// in the order of their first file: 1 for the first, 2 for a later
-	// arrival of files of the same session, and so on.
+	// arrival of files of the same study, and so on.
 	Arrival int32 `protobuf:"varint,4,opt,name=arrival,proto3" json:"arrival,omitempty"`
 	// Where it is in its handling.
 	Step ReceptionStep `protobuf:"varint,5,opt,name=step,proto3,enum=nopacs.v1.ReceptionStep" json:"step,omitempty"`
 	// Its files and bytes so far.
 	Counts *ReceptionCounts `protobuf:"bytes,6,opt,name=counts,proto3" json:"counts,omitempty"`
-	// The label of the subject its session belongs to. Empty until the
+	// The label of the patient its study belongs to. Empty until the
 	// reception is identified.
-	SubjectLabel string `protobuf:"bytes,7,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
-	// The label of its session. Empty until the reception is identified; the
+	PatientLabel string `protobuf:"bytes,7,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
+	// The label of its study. Empty until the reception is identified; the
 	// same for every arrival of the study.
-	SessionLabel string `protobuf:"bytes,8,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
+	StudyLabel string `protobuf:"bytes,8,opt,name=study_label,json=studyLabel,proto3" json:"study_label,omitempty"`
 	// The name of the storage its files are archived to. Empty until the
 	// reception is identified.
 	Storage string `protobuf:"bytes,9,opt,name=storage,proto3" json:"storage,omitempty"`
@@ -457,16 +457,16 @@ func (x *Reception) GetCounts() *ReceptionCounts {
 	return nil
 }
 
-func (x *Reception) GetSubjectLabel() string {
+func (x *Reception) GetPatientLabel() string {
 	if x != nil {
-		return x.SubjectLabel
+		return x.PatientLabel
 	}
 	return ""
 }
 
-func (x *Reception) GetSessionLabel() string {
+func (x *Reception) GetStudyLabel() string {
 	if x != nil {
-		return x.SessionLabel
+		return x.StudyLabel
 	}
 	return ""
 }
@@ -562,15 +562,15 @@ func (x *Reception) GetDiscardTime() *timestamppb.Timestamp {
 	return nil
 }
 
-// ReceptionScan is one scan a reception archived files into.
-type ReceptionScan struct {
+// ReceptionSeries is one series a reception archived files into.
+type ReceptionSeries struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The scan's label.
+	// The series' label.
 	Label string `protobuf:"bytes,1,opt,name=label,proto3" json:"label,omitempty"`
-	// The scan's Series Instance UID (0020,000E), as received (PS3.3
+	// The series' Series Instance UID (0020,000E), as received (PS3.3
 	// C.7.3.1). Empty for a masked key (Key.masked): it is an original value.
 	SeriesInstanceUid string `protobuf:"bytes,2,opt,name=series_instance_uid,json=seriesInstanceUid,proto3" json:"series_instance_uid,omitempty"`
-	// The instances this reception archived into the scan. A scan that a
+	// The instances this reception archived into the series. A series that a
 	// later arrival added to holds instances of each arrival; this counts
 	// this reception's.
 	Files int64 `protobuf:"varint,3,opt,name=files,proto3" json:"files,omitempty"`
@@ -580,20 +580,20 @@ type ReceptionScan struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ReceptionScan) Reset() {
-	*x = ReceptionScan{}
+func (x *ReceptionSeries) Reset() {
+	*x = ReceptionSeries{}
 	mi := &file_nopacs_v1_reception_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ReceptionScan) String() string {
+func (x *ReceptionSeries) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ReceptionScan) ProtoMessage() {}
+func (*ReceptionSeries) ProtoMessage() {}
 
-func (x *ReceptionScan) ProtoReflect() protoreflect.Message {
+func (x *ReceptionSeries) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_reception_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -605,33 +605,33 @@ func (x *ReceptionScan) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ReceptionScan.ProtoReflect.Descriptor instead.
-func (*ReceptionScan) Descriptor() ([]byte, []int) {
+// Deprecated: Use ReceptionSeries.ProtoReflect.Descriptor instead.
+func (*ReceptionSeries) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_reception_proto_rawDescGZIP(), []int{2}
 }
 
-func (x *ReceptionScan) GetLabel() string {
+func (x *ReceptionSeries) GetLabel() string {
 	if x != nil {
 		return x.Label
 	}
 	return ""
 }
 
-func (x *ReceptionScan) GetSeriesInstanceUid() string {
+func (x *ReceptionSeries) GetSeriesInstanceUid() string {
 	if x != nil {
 		return x.SeriesInstanceUid
 	}
 	return ""
 }
 
-func (x *ReceptionScan) GetFiles() int64 {
+func (x *ReceptionSeries) GetFiles() int64 {
 	if x != nil {
 		return x.Files
 	}
 	return 0
 }
 
-func (x *ReceptionScan) GetBytes() int64 {
+func (x *ReceptionSeries) GetBytes() int64 {
 	if x != nil {
 		return x.Bytes
 	}
@@ -957,12 +957,12 @@ type GetReceptionResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The reception.
 	Reception *Reception `protobuf:"bytes,1,opt,name=reception,proto3" json:"reception,omitempty"`
-	// The scans it archived files into, ordered by label. Empty until it is
-	// archived. At most 10000; a reception into more scans than that answers
-	// the first 10000 and sets scans_truncated.
-	Scans []*ReceptionScan `protobuf:"bytes,2,rep,name=scans,proto3" json:"scans,omitempty"`
-	// Whether scans holds only the first 10000.
-	ScansTruncated bool `protobuf:"varint,3,opt,name=scans_truncated,json=scansTruncated,proto3" json:"scans_truncated,omitempty"`
+	// The series it archived files into, ordered by label. Empty until it is
+	// archived. At most 10000; a reception into more series than that answers
+	// the first 10000 and sets series_truncated.
+	Series []*ReceptionSeries `protobuf:"bytes,2,rep,name=series,proto3" json:"series,omitempty"`
+	// Whether series holds only the first 10000.
+	SeriesTruncated bool `protobuf:"varint,3,opt,name=series_truncated,json=seriesTruncated,proto3" json:"series_truncated,omitempty"`
 	// Every reception of the same study in the tenant, this one included,
 	// in the order of their arrival number. At most the 100 latest; the
 	// others are listed by ListReceptions with study_instance_uid, which
@@ -1009,16 +1009,16 @@ func (x *GetReceptionResponse) GetReception() *Reception {
 	return nil
 }
 
-func (x *GetReceptionResponse) GetScans() []*ReceptionScan {
+func (x *GetReceptionResponse) GetSeries() []*ReceptionSeries {
 	if x != nil {
-		return x.Scans
+		return x.Series
 	}
 	return nil
 }
 
-func (x *GetReceptionResponse) GetScansTruncated() bool {
+func (x *GetReceptionResponse) GetSeriesTruncated() bool {
 	if x != nil {
-		return x.ScansTruncated
+		return x.SeriesTruncated
 	}
 	return false
 }
@@ -1030,36 +1030,36 @@ func (x *GetReceptionResponse) GetArrivals() []*ReceptionArrival {
 	return nil
 }
 
-// IngestScan is what one reception did to one scan. It holds the scan's
+// IngestSeries is what one reception did to one series. It holds the series'
 // label and counts, never a value read from a file.
-type IngestScan struct {
+type IngestSeries struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The scan's label.
+	// The series' label.
 	Label string `protobuf:"bytes,1,opt,name=label,proto3" json:"label,omitempty"`
-	// The instances the reception confirmed in the scan.
+	// The instances the reception confirmed in the series.
 	InstancesArchivedNow int64 `protobuf:"varint,2,opt,name=instances_archived_now,json=instancesArchivedNow,proto3" json:"instances_archived_now,omitempty"`
-	// The instances the scan holds now, whichever arrival brought them.
-	InstancesInScanNow int64 `protobuf:"varint,3,opt,name=instances_in_scan_now,json=instancesInScanNow,proto3" json:"instances_in_scan_now,omitempty"`
-	// The bytes the reception archived into the scan.
+	// The instances the series holds now, whichever arrival brought them.
+	InstancesInSeriesNow int64 `protobuf:"varint,3,opt,name=instances_in_series_now,json=instancesInSeriesNow,proto3" json:"instances_in_series_now,omitempty"`
+	// The bytes the reception archived into the series.
 	Bytes         int64 `protobuf:"varint,4,opt,name=bytes,proto3" json:"bytes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *IngestScan) Reset() {
-	*x = IngestScan{}
+func (x *IngestSeries) Reset() {
+	*x = IngestSeries{}
 	mi := &file_nopacs_v1_reception_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *IngestScan) String() string {
+func (x *IngestSeries) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*IngestScan) ProtoMessage() {}
+func (*IngestSeries) ProtoMessage() {}
 
-func (x *IngestScan) ProtoReflect() protoreflect.Message {
+func (x *IngestSeries) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_reception_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1071,33 +1071,33 @@ func (x *IngestScan) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use IngestScan.ProtoReflect.Descriptor instead.
-func (*IngestScan) Descriptor() ([]byte, []int) {
+// Deprecated: Use IngestSeries.ProtoReflect.Descriptor instead.
+func (*IngestSeries) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_reception_proto_rawDescGZIP(), []int{8}
 }
 
-func (x *IngestScan) GetLabel() string {
+func (x *IngestSeries) GetLabel() string {
 	if x != nil {
 		return x.Label
 	}
 	return ""
 }
 
-func (x *IngestScan) GetInstancesArchivedNow() int64 {
+func (x *IngestSeries) GetInstancesArchivedNow() int64 {
 	if x != nil {
 		return x.InstancesArchivedNow
 	}
 	return 0
 }
 
-func (x *IngestScan) GetInstancesInScanNow() int64 {
+func (x *IngestSeries) GetInstancesInSeriesNow() int64 {
 	if x != nil {
-		return x.InstancesInScanNow
+		return x.InstancesInSeriesNow
 	}
 	return 0
 }
 
-func (x *IngestScan) GetBytes() int64 {
+func (x *IngestSeries) GetBytes() int64 {
 	if x != nil {
 		return x.Bytes
 	}
@@ -1163,11 +1163,11 @@ func (x *IngestQuarantine) GetFiles() int64 {
 // labels, codes and counts only: no UID, Patient ID or name.
 type IngestSummary struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The scans it archived into, in the order they were made. At most 1000;
-	// a reception into more sets scans_truncated.
-	Scans []*IngestScan `protobuf:"bytes,1,rep,name=scans,proto3" json:"scans,omitempty"`
-	// Whether scans holds only the first 1000.
-	ScansTruncated bool `protobuf:"varint,2,opt,name=scans_truncated,json=scansTruncated,proto3" json:"scans_truncated,omitempty"`
+	// The series it archived into, in the order they were made. At most 1000;
+	// a reception into more sets series_truncated.
+	Series []*IngestSeries `protobuf:"bytes,1,rep,name=series,proto3" json:"series,omitempty"`
+	// Whether series holds only the first 1000.
+	SeriesTruncated bool `protobuf:"varint,2,opt,name=series_truncated,json=seriesTruncated,proto3" json:"series_truncated,omitempty"`
 	// The files it quarantined, by reason, each reason once, in the order of
 	// the reasons' codes' names.
 	Quarantined []*IngestQuarantine `protobuf:"bytes,3,rep,name=quarantined,proto3" json:"quarantined,omitempty"`
@@ -1176,14 +1176,14 @@ type IngestSummary struct {
 	// The profile its files were de-identified with, and its version; empty
 	// and 0 when the receiver archives as received. In a settled event this
 	// is what the arrival was de-identified with when it ended. In a read of
-	// a session's arrivals it is worked out when asked, from the arrival's
+	// a study's arrivals it is worked out when asked, from the arrival's
 	// routing and the receiver's present configuration, so it names the
 	// present profile if the receiver's was changed or removed since.
 	Profile string `protobuf:"bytes,5,opt,name=profile,proto3" json:"profile,omitempty"`
 	// The version of profile.
 	ProfileVersion int32 `protobuf:"varint,6,opt,name=profile_version,json=profileVersion,proto3" json:"profile_version,omitempty"`
 	// What the study's latest MPPS said when it was read: a platform that
-	// receives MPPS waits for its SessionCompleted, one without keeps to the
+	// receives MPPS waits for its StudyCompleted, one without keeps to the
 	// quiet period.
 	Mpps          *MppsSummary `protobuf:"bytes,7,opt,name=mpps,proto3" json:"mpps,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -1220,16 +1220,16 @@ func (*IngestSummary) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_reception_proto_rawDescGZIP(), []int{10}
 }
 
-func (x *IngestSummary) GetScans() []*IngestScan {
+func (x *IngestSummary) GetSeries() []*IngestSeries {
 	if x != nil {
-		return x.Scans
+		return x.Series
 	}
 	return nil
 }
 
-func (x *IngestSummary) GetScansTruncated() bool {
+func (x *IngestSummary) GetSeriesTruncated() bool {
 	if x != nil {
-		return x.ScansTruncated
+		return x.SeriesTruncated
 	}
 	return false
 }
@@ -1334,8 +1334,8 @@ func (x *MppsSummary) GetArrived() int64 {
 	return 0
 }
 
-// SessionArrival is one arrival of a session, as GetSessionIngest lists it.
-type SessionArrival struct {
+// StudyArrival is one arrival of a study, as GetStudyIngest lists it.
+type StudyArrival struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The reception's id.
 	Reception string `protobuf:"bytes,1,opt,name=reception,proto3" json:"reception,omitempty"`
@@ -1363,20 +1363,20 @@ type SessionArrival struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *SessionArrival) Reset() {
-	*x = SessionArrival{}
+func (x *StudyArrival) Reset() {
+	*x = StudyArrival{}
 	mi := &file_nopacs_v1_reception_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *SessionArrival) String() string {
+func (x *StudyArrival) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*SessionArrival) ProtoMessage() {}
+func (*StudyArrival) ProtoMessage() {}
 
-func (x *SessionArrival) ProtoReflect() protoreflect.Message {
+func (x *StudyArrival) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_reception_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1388,118 +1388,118 @@ func (x *SessionArrival) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SessionArrival.ProtoReflect.Descriptor instead.
-func (*SessionArrival) Descriptor() ([]byte, []int) {
+// Deprecated: Use StudyArrival.ProtoReflect.Descriptor instead.
+func (*StudyArrival) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_reception_proto_rawDescGZIP(), []int{12}
 }
 
-func (x *SessionArrival) GetReception() string {
+func (x *StudyArrival) GetReception() string {
 	if x != nil {
 		return x.Reception
 	}
 	return ""
 }
 
-func (x *SessionArrival) GetReceiver() string {
+func (x *StudyArrival) GetReceiver() string {
 	if x != nil {
 		return x.Receiver
 	}
 	return ""
 }
 
-func (x *SessionArrival) GetArrival() int32 {
+func (x *StudyArrival) GetArrival() int32 {
 	if x != nil {
 		return x.Arrival
 	}
 	return 0
 }
 
-func (x *SessionArrival) GetFirstArrival() bool {
+func (x *StudyArrival) GetFirstArrival() bool {
 	if x != nil {
 		return x.FirstArrival
 	}
 	return false
 }
 
-func (x *SessionArrival) GetStep() ReceptionStep {
+func (x *StudyArrival) GetStep() ReceptionStep {
 	if x != nil {
 		return x.Step
 	}
 	return ReceptionStep_RECEPTION_STEP_UNSPECIFIED
 }
 
-func (x *SessionArrival) GetCounts() *ReceptionCounts {
+func (x *StudyArrival) GetCounts() *ReceptionCounts {
 	if x != nil {
 		return x.Counts
 	}
 	return nil
 }
 
-func (x *SessionArrival) GetStartTime() *timestamppb.Timestamp {
+func (x *StudyArrival) GetStartTime() *timestamppb.Timestamp {
 	if x != nil {
 		return x.StartTime
 	}
 	return nil
 }
 
-func (x *SessionArrival) GetEndTime() *timestamppb.Timestamp {
+func (x *StudyArrival) GetEndTime() *timestamppb.Timestamp {
 	if x != nil {
 		return x.EndTime
 	}
 	return nil
 }
 
-func (x *SessionArrival) GetFailure() string {
+func (x *StudyArrival) GetFailure() string {
 	if x != nil {
 		return x.Failure
 	}
 	return ""
 }
 
-func (x *SessionArrival) GetRetryOf() string {
+func (x *StudyArrival) GetRetryOf() string {
 	if x != nil {
 		return x.RetryOf
 	}
 	return ""
 }
 
-func (x *SessionArrival) GetSummary() *IngestSummary {
+func (x *StudyArrival) GetSummary() *IngestSummary {
 	if x != nil {
 		return x.Summary
 	}
 	return nil
 }
 
-// GetSessionIngestRequest names a session.
-type GetSessionIngestRequest struct {
+// GetStudyIngestRequest names a study.
+type GetStudyIngestRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The tenant, by name. Required.
 	Tenant string `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
-	// The subject's label. Required.
-	SubjectLabel string `protobuf:"bytes,2,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
-	// The session's label. Required.
-	SessionLabel string `protobuf:"bytes,3,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
-	// The stable id of the session, instead of its labels: one or the other,
+	// The patient's label. Required.
+	PatientLabel string `protobuf:"bytes,2,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
+	// The study's label. Required.
+	StudyLabel string `protobuf:"bytes,3,opt,name=study_label,json=studyLabel,proto3" json:"study_label,omitempty"`
+	// The stable id of the study, instead of its labels: one or the other,
 	// never both.
 	Id            string `protobuf:"bytes,4,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *GetSessionIngestRequest) Reset() {
-	*x = GetSessionIngestRequest{}
+func (x *GetStudyIngestRequest) Reset() {
+	*x = GetStudyIngestRequest{}
 	mi := &file_nopacs_v1_reception_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *GetSessionIngestRequest) String() string {
+func (x *GetStudyIngestRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*GetSessionIngestRequest) ProtoMessage() {}
+func (*GetStudyIngestRequest) ProtoMessage() {}
 
-func (x *GetSessionIngestRequest) ProtoReflect() protoreflect.Message {
+func (x *GetStudyIngestRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_reception_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1511,45 +1511,45 @@ func (x *GetSessionIngestRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetSessionIngestRequest.ProtoReflect.Descriptor instead.
-func (*GetSessionIngestRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use GetStudyIngestRequest.ProtoReflect.Descriptor instead.
+func (*GetStudyIngestRequest) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_reception_proto_rawDescGZIP(), []int{13}
 }
 
-func (x *GetSessionIngestRequest) GetTenant() string {
+func (x *GetStudyIngestRequest) GetTenant() string {
 	if x != nil {
 		return x.Tenant
 	}
 	return ""
 }
 
-func (x *GetSessionIngestRequest) GetSubjectLabel() string {
+func (x *GetStudyIngestRequest) GetPatientLabel() string {
 	if x != nil {
-		return x.SubjectLabel
+		return x.PatientLabel
 	}
 	return ""
 }
 
-func (x *GetSessionIngestRequest) GetSessionLabel() string {
+func (x *GetStudyIngestRequest) GetStudyLabel() string {
 	if x != nil {
-		return x.SessionLabel
+		return x.StudyLabel
 	}
 	return ""
 }
 
-func (x *GetSessionIngestRequest) GetId() string {
+func (x *GetStudyIngestRequest) GetId() string {
 	if x != nil {
 		return x.Id
 	}
 	return ""
 }
 
-// GetSessionIngestResponse is every arrival of a session.
-type GetSessionIngestResponse struct {
+// GetStudyIngestResponse is every arrival of a study.
+type GetStudyIngestResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The arrivals, the earliest first. At most the first 50.
-	Arrivals []*SessionArrival `protobuf:"bytes,1,rep,name=arrivals,proto3" json:"arrivals,omitempty"`
-	// Whether the session was received more than 50 times and arrivals holds
+	Arrivals []*StudyArrival `protobuf:"bytes,1,rep,name=arrivals,proto3" json:"arrivals,omitempty"`
+	// Whether the study was received more than 50 times and arrivals holds
 	// only the first 50.
 	ArrivalsTruncated bool `protobuf:"varint,2,opt,name=arrivals_truncated,json=arrivalsTruncated,proto3" json:"arrivals_truncated,omitempty"`
 	// Whether every arrival listed has ended. A later arrival can still
@@ -1559,20 +1559,20 @@ type GetSessionIngestResponse struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *GetSessionIngestResponse) Reset() {
-	*x = GetSessionIngestResponse{}
+func (x *GetStudyIngestResponse) Reset() {
+	*x = GetStudyIngestResponse{}
 	mi := &file_nopacs_v1_reception_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *GetSessionIngestResponse) String() string {
+func (x *GetStudyIngestResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*GetSessionIngestResponse) ProtoMessage() {}
+func (*GetStudyIngestResponse) ProtoMessage() {}
 
-func (x *GetSessionIngestResponse) ProtoReflect() protoreflect.Message {
+func (x *GetStudyIngestResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_reception_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1584,26 +1584,26 @@ func (x *GetSessionIngestResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetSessionIngestResponse.ProtoReflect.Descriptor instead.
-func (*GetSessionIngestResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use GetStudyIngestResponse.ProtoReflect.Descriptor instead.
+func (*GetStudyIngestResponse) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_reception_proto_rawDescGZIP(), []int{14}
 }
 
-func (x *GetSessionIngestResponse) GetArrivals() []*SessionArrival {
+func (x *GetStudyIngestResponse) GetArrivals() []*StudyArrival {
 	if x != nil {
 		return x.Arrivals
 	}
 	return nil
 }
 
-func (x *GetSessionIngestResponse) GetArrivalsTruncated() bool {
+func (x *GetStudyIngestResponse) GetArrivalsTruncated() bool {
 	if x != nil {
 		return x.ArrivalsTruncated
 	}
 	return false
 }
 
-func (x *GetSessionIngestResponse) GetSettled() bool {
+func (x *GetStudyIngestResponse) GetSettled() bool {
 	if x != nil {
 		return x.Settled
 	}
@@ -1858,7 +1858,7 @@ const file_nopacs_v1_reception_proto_rawDesc = "" +
 	"\x0fbytes_duplicate\x18\x06 \x01(\x03R\x0ebytesDuplicate\x12+\n" +
 	"\x11files_quarantined\x18\a \x01(\x03R\x10filesQuarantined\x12+\n" +
 	"\x11bytes_quarantined\x18\b \x01(\x03R\x10bytesQuarantined\x12%\n" +
-	"\x0efiles_released\x18\t \x01(\x03R\rfilesReleased\"\x85\a\n" +
+	"\x0efiles_released\x18\t \x01(\x03R\rfilesReleased\"\x81\a\n" +
 	"\tReception\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1a\n" +
 	"\breceiver\x18\x02 \x01(\tR\breceiver\x12,\n" +
@@ -1866,8 +1866,9 @@ const file_nopacs_v1_reception_proto_rawDesc = "" +
 	"\aarrival\x18\x04 \x01(\x05R\aarrival\x12,\n" +
 	"\x04step\x18\x05 \x01(\x0e2\x18.nopacs.v1.ReceptionStepR\x04step\x122\n" +
 	"\x06counts\x18\x06 \x01(\v2\x1a.nopacs.v1.ReceptionCountsR\x06counts\x12#\n" +
-	"\rsubject_label\x18\a \x01(\tR\fsubjectLabel\x12#\n" +
-	"\rsession_label\x18\b \x01(\tR\fsessionLabel\x12\x18\n" +
+	"\rpatient_label\x18\a \x01(\tR\fpatientLabel\x12\x1f\n" +
+	"\vstudy_label\x18\b \x01(\tR\n" +
+	"studyLabel\x12\x18\n" +
 	"\astorage\x18\t \x01(\tR\astorage\x12\x18\n" +
 	"\afailure\x18\n" +
 	" \x01(\tR\afailure\x129\n" +
@@ -1882,8 +1883,8 @@ const file_nopacs_v1_reception_proto_rawDesc = "" +
 	"\bretry_of\x18\x12 \x01(\tR\aretryOf\x12'\n" +
 	"\x0fretry_reception\x18\x13 \x01(\tR\x0eretryReception\x12%\n" +
 	"\x0ediscard_reason\x18\x14 \x01(\tR\rdiscardReason\x12=\n" +
-	"\fdiscard_time\x18\x15 \x01(\v2\x1a.google.protobuf.TimestampR\vdiscardTime\"\x81\x01\n" +
-	"\rReceptionScan\x12\x14\n" +
+	"\fdiscard_time\x18\x15 \x01(\v2\x1a.google.protobuf.TimestampR\vdiscardTime\"\x83\x01\n" +
+	"\x0fReceptionSeries\x12\x14\n" +
 	"\x05label\x18\x01 \x01(\tR\x05label\x12.\n" +
 	"\x13series_instance_uid\x18\x02 \x01(\tR\x11seriesInstanceUid\x12\x14\n" +
 	"\x05files\x18\x03 \x01(\x03R\x05files\x12\x14\n" +
@@ -1914,24 +1915,23 @@ const file_nopacs_v1_reception_proto_rawDesc = "" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"=\n" +
 	"\x13GetReceptionRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x0e\n" +
-	"\x02id\x18\x02 \x01(\tR\x02id\"\xdc\x01\n" +
+	"\x02id\x18\x02 \x01(\tR\x02id\"\xe2\x01\n" +
 	"\x14GetReceptionResponse\x122\n" +
-	"\treception\x18\x01 \x01(\v2\x14.nopacs.v1.ReceptionR\treception\x12.\n" +
-	"\x05scans\x18\x02 \x03(\v2\x18.nopacs.v1.ReceptionScanR\x05scans\x12'\n" +
-	"\x0fscans_truncated\x18\x03 \x01(\bR\x0escansTruncated\x127\n" +
-	"\barrivals\x18\x04 \x03(\v2\x1b.nopacs.v1.ReceptionArrivalR\barrivals\"\xa1\x01\n" +
-	"\n" +
-	"IngestScan\x12\x14\n" +
+	"\treception\x18\x01 \x01(\v2\x14.nopacs.v1.ReceptionR\treception\x122\n" +
+	"\x06series\x18\x02 \x03(\v2\x1a.nopacs.v1.ReceptionSeriesR\x06series\x12)\n" +
+	"\x10series_truncated\x18\x03 \x01(\bR\x0fseriesTruncated\x127\n" +
+	"\barrivals\x18\x04 \x03(\v2\x1b.nopacs.v1.ReceptionArrivalR\barrivals\"\xa7\x01\n" +
+	"\fIngestSeries\x12\x14\n" +
 	"\x05label\x18\x01 \x01(\tR\x05label\x124\n" +
-	"\x16instances_archived_now\x18\x02 \x01(\x03R\x14instancesArchivedNow\x121\n" +
-	"\x15instances_in_scan_now\x18\x03 \x01(\x03R\x12instancesInScanNow\x12\x14\n" +
+	"\x16instances_archived_now\x18\x02 \x01(\x03R\x14instancesArchivedNow\x125\n" +
+	"\x17instances_in_series_now\x18\x03 \x01(\x03R\x14instancesInSeriesNow\x12\x14\n" +
 	"\x05bytes\x18\x04 \x01(\x03R\x05bytes\"Y\n" +
 	"\x10IngestQuarantine\x12/\n" +
 	"\x04code\x18\x01 \x01(\x0e2\x1b.nopacs.v1.QuarantineReasonR\x04code\x12\x14\n" +
-	"\x05files\x18\x02 \x01(\x03R\x05files\"\xae\x02\n" +
-	"\rIngestSummary\x12+\n" +
-	"\x05scans\x18\x01 \x03(\v2\x15.nopacs.v1.IngestScanR\x05scans\x12'\n" +
-	"\x0fscans_truncated\x18\x02 \x01(\bR\x0escansTruncated\x12=\n" +
+	"\x05files\x18\x02 \x01(\x03R\x05files\"\xb4\x02\n" +
+	"\rIngestSummary\x12/\n" +
+	"\x06series\x18\x01 \x03(\v2\x17.nopacs.v1.IngestSeriesR\x06series\x12)\n" +
+	"\x10series_truncated\x18\x02 \x01(\bR\x0fseriesTruncated\x12=\n" +
 	"\vquarantined\x18\x03 \x03(\v2\x1b.nopacs.v1.IngestQuarantineR\vquarantined\x12\x19\n" +
 	"\brule_set\x18\x04 \x01(\x05R\aruleSet\x12\x18\n" +
 	"\aprofile\x18\x05 \x01(\tR\aprofile\x12'\n" +
@@ -1940,8 +1940,8 @@ const file_nopacs_v1_reception_proto_rawDesc = "" +
 	"\vMppsSummary\x12*\n" +
 	"\x05state\x18\x01 \x01(\x0e2\x14.nopacs.v1.MppsStateR\x05state\x12\x1a\n" +
 	"\bexpected\x18\x02 \x01(\x03R\bexpected\x12\x18\n" +
-	"\aarrived\x18\x03 \x01(\x03R\aarrived\"\xc6\x03\n" +
-	"\x0eSessionArrival\x12\x1c\n" +
+	"\aarrived\x18\x03 \x01(\x03R\aarrived\"\xc4\x03\n" +
+	"\fStudyArrival\x12\x1c\n" +
 	"\treception\x18\x01 \x01(\tR\treception\x12\x1a\n" +
 	"\breceiver\x18\x02 \x01(\tR\breceiver\x12\x18\n" +
 	"\aarrival\x18\x03 \x01(\x05R\aarrival\x12#\n" +
@@ -1954,14 +1954,15 @@ const file_nopacs_v1_reception_proto_rawDesc = "" +
 	"\afailure\x18\t \x01(\tR\afailure\x12\x19\n" +
 	"\bretry_of\x18\n" +
 	" \x01(\tR\aretryOf\x122\n" +
-	"\asummary\x18\v \x01(\v2\x18.nopacs.v1.IngestSummaryR\asummary\"\x8b\x01\n" +
-	"\x17GetSessionIngestRequest\x12\x16\n" +
+	"\asummary\x18\v \x01(\v2\x18.nopacs.v1.IngestSummaryR\asummary\"\x85\x01\n" +
+	"\x15GetStudyIngestRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12#\n" +
-	"\rsubject_label\x18\x02 \x01(\tR\fsubjectLabel\x12#\n" +
-	"\rsession_label\x18\x03 \x01(\tR\fsessionLabel\x12\x0e\n" +
-	"\x02id\x18\x04 \x01(\tR\x02id\"\x9a\x01\n" +
-	"\x18GetSessionIngestResponse\x125\n" +
-	"\barrivals\x18\x01 \x03(\v2\x19.nopacs.v1.SessionArrivalR\barrivals\x12-\n" +
+	"\rpatient_label\x18\x02 \x01(\tR\fpatientLabel\x12\x1f\n" +
+	"\vstudy_label\x18\x03 \x01(\tR\n" +
+	"studyLabel\x12\x0e\n" +
+	"\x02id\x18\x04 \x01(\tR\x02id\"\x96\x01\n" +
+	"\x16GetStudyIngestResponse\x123\n" +
+	"\barrivals\x18\x01 \x03(\v2\x17.nopacs.v1.StudyArrivalR\barrivals\x12-\n" +
 	"\x12arrivals_truncated\x18\x02 \x01(\bR\x11arrivalsTruncated\x12\x18\n" +
 	"\asettled\x18\x03 \x01(\bR\asettled\"[\n" +
 	"\x15RetryReceptionRequest\x12\x16\n" +
@@ -1992,11 +1993,11 @@ const file_nopacs_v1_reception_proto_rawDesc = "" +
 	"\x0fMPPS_STATE_NONE\x10\x01\x12\x1a\n" +
 	"\x16MPPS_STATE_IN_PROGRESS\x10\x02\x12\x18\n" +
 	"\x14MPPS_STATE_COMPLETED\x10\x03\x12\x1b\n" +
-	"\x17MPPS_STATE_DISCONTINUED\x10\x042\xe4\x03\n" +
+	"\x17MPPS_STATE_DISCONTINUED\x10\x042\xde\x03\n" +
 	"\x10ReceptionService\x12Z\n" +
 	"\x0eListReceptions\x12 .nopacs.v1.ListReceptionsRequest\x1a!.nopacs.v1.ListReceptionsResponse\"\x03\x90\x02\x01\x12T\n" +
-	"\fGetReception\x12\x1e.nopacs.v1.GetReceptionRequest\x1a\x1f.nopacs.v1.GetReceptionResponse\"\x03\x90\x02\x01\x12`\n" +
-	"\x10GetSessionIngest\x12\".nopacs.v1.GetSessionIngestRequest\x1a#.nopacs.v1.GetSessionIngestResponse\"\x03\x90\x02\x01\x12Z\n" +
+	"\fGetReception\x12\x1e.nopacs.v1.GetReceptionRequest\x1a\x1f.nopacs.v1.GetReceptionResponse\"\x03\x90\x02\x01\x12Z\n" +
+	"\x0eGetStudyIngest\x12 .nopacs.v1.GetStudyIngestRequest\x1a!.nopacs.v1.GetStudyIngestResponse\"\x03\x90\x02\x01\x12Z\n" +
 	"\x0eRetryReception\x12 .nopacs.v1.RetryReceptionRequest\x1a!.nopacs.v1.RetryReceptionResponse\"\x03\x90\x02\x02\x12`\n" +
 	"\x10DiscardReception\x12\".nopacs.v1.DiscardReceptionRequest\x1a#.nopacs.v1.DiscardReceptionResponse\"\x03\x90\x02\x02B\x98\x01\n" +
 	"\rcom.nopacs.v1B\x0eReceptionProtoP\x01Z2github.com/amrshadid/nopacs/gen/nopacs/v1;nopacsv1\xa2\x02\x03NXX\xaa\x02\tNopacs.V1\xca\x02\tNopacs\\V1\xe2\x02\x15Nopacs\\V1\\GPBMetadata\xea\x02\n" +
@@ -2021,19 +2022,19 @@ var file_nopacs_v1_reception_proto_goTypes = []any{
 	(MppsState)(0),                   // 1: nopacs.v1.MppsState
 	(*ReceptionCounts)(nil),          // 2: nopacs.v1.ReceptionCounts
 	(*Reception)(nil),                // 3: nopacs.v1.Reception
-	(*ReceptionScan)(nil),            // 4: nopacs.v1.ReceptionScan
+	(*ReceptionSeries)(nil),          // 4: nopacs.v1.ReceptionSeries
 	(*ReceptionArrival)(nil),         // 5: nopacs.v1.ReceptionArrival
 	(*ListReceptionsRequest)(nil),    // 6: nopacs.v1.ListReceptionsRequest
 	(*ListReceptionsResponse)(nil),   // 7: nopacs.v1.ListReceptionsResponse
 	(*GetReceptionRequest)(nil),      // 8: nopacs.v1.GetReceptionRequest
 	(*GetReceptionResponse)(nil),     // 9: nopacs.v1.GetReceptionResponse
-	(*IngestScan)(nil),               // 10: nopacs.v1.IngestScan
+	(*IngestSeries)(nil),             // 10: nopacs.v1.IngestSeries
 	(*IngestQuarantine)(nil),         // 11: nopacs.v1.IngestQuarantine
 	(*IngestSummary)(nil),            // 12: nopacs.v1.IngestSummary
 	(*MppsSummary)(nil),              // 13: nopacs.v1.MppsSummary
-	(*SessionArrival)(nil),           // 14: nopacs.v1.SessionArrival
-	(*GetSessionIngestRequest)(nil),  // 15: nopacs.v1.GetSessionIngestRequest
-	(*GetSessionIngestResponse)(nil), // 16: nopacs.v1.GetSessionIngestResponse
+	(*StudyArrival)(nil),             // 14: nopacs.v1.StudyArrival
+	(*GetStudyIngestRequest)(nil),    // 15: nopacs.v1.GetStudyIngestRequest
+	(*GetStudyIngestResponse)(nil),   // 16: nopacs.v1.GetStudyIngestResponse
 	(*RetryReceptionRequest)(nil),    // 17: nopacs.v1.RetryReceptionRequest
 	(*RetryReceptionResponse)(nil),   // 18: nopacs.v1.RetryReceptionResponse
 	(*DiscardReceptionRequest)(nil),  // 19: nopacs.v1.DiscardReceptionRequest
@@ -2056,30 +2057,30 @@ var file_nopacs_v1_reception_proto_depIdxs = []int32{
 	21, // 11: nopacs.v1.ListReceptionsRequest.end_time:type_name -> google.protobuf.Timestamp
 	3,  // 12: nopacs.v1.ListReceptionsResponse.receptions:type_name -> nopacs.v1.Reception
 	3,  // 13: nopacs.v1.GetReceptionResponse.reception:type_name -> nopacs.v1.Reception
-	4,  // 14: nopacs.v1.GetReceptionResponse.scans:type_name -> nopacs.v1.ReceptionScan
+	4,  // 14: nopacs.v1.GetReceptionResponse.series:type_name -> nopacs.v1.ReceptionSeries
 	5,  // 15: nopacs.v1.GetReceptionResponse.arrivals:type_name -> nopacs.v1.ReceptionArrival
 	22, // 16: nopacs.v1.IngestQuarantine.code:type_name -> nopacs.v1.QuarantineReason
-	10, // 17: nopacs.v1.IngestSummary.scans:type_name -> nopacs.v1.IngestScan
+	10, // 17: nopacs.v1.IngestSummary.series:type_name -> nopacs.v1.IngestSeries
 	11, // 18: nopacs.v1.IngestSummary.quarantined:type_name -> nopacs.v1.IngestQuarantine
 	13, // 19: nopacs.v1.IngestSummary.mpps:type_name -> nopacs.v1.MppsSummary
 	1,  // 20: nopacs.v1.MppsSummary.state:type_name -> nopacs.v1.MppsState
-	0,  // 21: nopacs.v1.SessionArrival.step:type_name -> nopacs.v1.ReceptionStep
-	2,  // 22: nopacs.v1.SessionArrival.counts:type_name -> nopacs.v1.ReceptionCounts
-	21, // 23: nopacs.v1.SessionArrival.start_time:type_name -> google.protobuf.Timestamp
-	21, // 24: nopacs.v1.SessionArrival.end_time:type_name -> google.protobuf.Timestamp
-	12, // 25: nopacs.v1.SessionArrival.summary:type_name -> nopacs.v1.IngestSummary
-	14, // 26: nopacs.v1.GetSessionIngestResponse.arrivals:type_name -> nopacs.v1.SessionArrival
+	0,  // 21: nopacs.v1.StudyArrival.step:type_name -> nopacs.v1.ReceptionStep
+	2,  // 22: nopacs.v1.StudyArrival.counts:type_name -> nopacs.v1.ReceptionCounts
+	21, // 23: nopacs.v1.StudyArrival.start_time:type_name -> google.protobuf.Timestamp
+	21, // 24: nopacs.v1.StudyArrival.end_time:type_name -> google.protobuf.Timestamp
+	12, // 25: nopacs.v1.StudyArrival.summary:type_name -> nopacs.v1.IngestSummary
+	14, // 26: nopacs.v1.GetStudyIngestResponse.arrivals:type_name -> nopacs.v1.StudyArrival
 	3,  // 27: nopacs.v1.RetryReceptionResponse.reception:type_name -> nopacs.v1.Reception
 	3,  // 28: nopacs.v1.RetryReceptionResponse.retry:type_name -> nopacs.v1.Reception
 	3,  // 29: nopacs.v1.DiscardReceptionResponse.reception:type_name -> nopacs.v1.Reception
 	6,  // 30: nopacs.v1.ReceptionService.ListReceptions:input_type -> nopacs.v1.ListReceptionsRequest
 	8,  // 31: nopacs.v1.ReceptionService.GetReception:input_type -> nopacs.v1.GetReceptionRequest
-	15, // 32: nopacs.v1.ReceptionService.GetSessionIngest:input_type -> nopacs.v1.GetSessionIngestRequest
+	15, // 32: nopacs.v1.ReceptionService.GetStudyIngest:input_type -> nopacs.v1.GetStudyIngestRequest
 	17, // 33: nopacs.v1.ReceptionService.RetryReception:input_type -> nopacs.v1.RetryReceptionRequest
 	19, // 34: nopacs.v1.ReceptionService.DiscardReception:input_type -> nopacs.v1.DiscardReceptionRequest
 	7,  // 35: nopacs.v1.ReceptionService.ListReceptions:output_type -> nopacs.v1.ListReceptionsResponse
 	9,  // 36: nopacs.v1.ReceptionService.GetReception:output_type -> nopacs.v1.GetReceptionResponse
-	16, // 37: nopacs.v1.ReceptionService.GetSessionIngest:output_type -> nopacs.v1.GetSessionIngestResponse
+	16, // 37: nopacs.v1.ReceptionService.GetStudyIngest:output_type -> nopacs.v1.GetStudyIngestResponse
 	18, // 38: nopacs.v1.ReceptionService.RetryReception:output_type -> nopacs.v1.RetryReceptionResponse
 	20, // 39: nopacs.v1.ReceptionService.DiscardReception:output_type -> nopacs.v1.DiscardReceptionResponse
 	35, // [35:40] is the sub-list for method output_type

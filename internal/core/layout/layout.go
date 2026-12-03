@@ -17,7 +17,7 @@ const (
 	MetaRoot = "meta/"
 )
 
-// The names of the two files of a scan's meta directory, and the extension
+// The names of the two files of a series' meta directory, and the extension
 // of an instance's file.
 const (
 	ManifestName = "manifest.json"
@@ -40,16 +40,16 @@ const (
 // bytes. Parse refuses a longer string before looking into it.
 const MaxKeyLength = len(DataRoot) + 3*(label.MaxLength+1) + uid.MaxLength + len(RevisionMark) + len("1000000") + len(InstanceExt)
 
-// Kind says which of the three files of a scan a key names.
+// Kind says which of the three files of a series a key names.
 type Kind int
 
 // The kinds.
 const (
 	// Instance is an instance's DICOM file under data/.
 	Instance Kind = iota + 1
-	// Manifest is a scan's manifest under meta/.
+	// Manifest is a series' manifest under meta/.
 	Manifest
-	// Metadata is a scan's sidecar of headers under meta/.
+	// Metadata is a series' sidecar of headers under meta/.
 	Metadata
 )
 
@@ -70,7 +70,7 @@ func (k Kind) String() string {
 type Key struct {
 	// Kind is which file it names.
 	Kind Kind
-	// Path is the scan the file belongs to.
+	// Path is the series the file belongs to.
 	Path label.Path
 	// SOPInstanceUID is the instance's UID for Instance, and empty
 	// otherwise.
@@ -93,7 +93,7 @@ func (k Key) String() (string, error) {
 	if err := k.Path.Check(); err != nil {
 		return "", fmt.Errorf("%w: %w", ErrKey, err)
 	}
-	dir := k.Path.Subject + "/" + k.Path.Session + "/" + k.Path.Scan + "/"
+	dir := k.Path.Patient + "/" + k.Path.Study + "/" + k.Path.Series + "/"
 	switch k.Kind {
 	case Instance:
 		if err := uid.Check(k.SOPInstanceUID); err != nil {
@@ -120,13 +120,13 @@ func (k Key) String() (string, error) {
 	return "", fmt.Errorf("%w: unknown kind", ErrKey)
 }
 
-// InstanceKey returns the key of an instance's file in the scan at p.
+// InstanceKey returns the key of an instance's file in the series at p.
 func InstanceKey(p label.Path, sopInstanceUID string) (string, error) {
 	return Key{Kind: Instance, Path: p, SOPInstanceUID: sopInstanceUID}.String()
 }
 
 // RevisionKey returns the key of revision n of an instance's file in the
-// scan at p: the instance's key for revision 1, and <UID>.r<n>.dcm from 2.
+// series at p: the instance's key for revision 1, and <UID>.r<n>.dcm from 2.
 func RevisionKey(p label.Path, sopInstanceUID string, n int) (string, error) {
 	if n < 1 {
 		return "", fmt.Errorf("%w: a revision is 1 to %d", ErrKey, MaxRevision)
@@ -137,19 +137,19 @@ func RevisionKey(p label.Path, sopInstanceUID string, n int) (string, error) {
 	return Key{Kind: Instance, Path: p, SOPInstanceUID: sopInstanceUID, Revision: n}.String()
 }
 
-// ManifestKey returns the key of the manifest of the scan at p.
+// ManifestKey returns the key of the manifest of the series at p.
 func ManifestKey(p label.Path) (string, error) { return Key{Kind: Manifest, Path: p}.String() }
 
-// MetadataKey returns the key of the sidecar of headers of the scan at p.
+// MetadataKey returns the key of the sidecar of headers of the series at p.
 func MetadataKey(p label.Path) (string, error) { return Key{Kind: Metadata, Path: p}.String() }
 
 // InstancePrefix returns the prefix, ending in "/", under which a storage
-// lists the instance files of the scan at p.
+// lists the instance files of the series at p.
 func InstancePrefix(p label.Path) (string, error) {
 	if err := p.Check(); err != nil {
 		return "", fmt.Errorf("%w: %w", ErrKey, err)
 	}
-	return DataRoot + p.Subject + "/" + p.Session + "/" + p.Scan + "/", nil
+	return DataRoot + p.Patient + "/" + p.Study + "/" + p.Series + "/", nil
 }
 
 // Parse returns the parts of key, or an error wrapping ErrKey if key is not
@@ -162,7 +162,7 @@ func Parse(key string) (Key, error) {
 	if len(f) != 5 {
 		return Key{}, fmt.Errorf("%w: not five segments", ErrKey)
 	}
-	k := Key{Path: label.Path{Subject: f[1], Session: f[2], Scan: f[3]}}
+	k := Key{Path: label.Path{Patient: f[1], Study: f[2], Series: f[3]}}
 	switch root, name := f[0]+"/", f[4]; {
 	case root == DataRoot && strings.HasSuffix(name, InstanceExt):
 		k.Kind, k.SOPInstanceUID = Instance, strings.TrimSuffix(name, InstanceExt)
@@ -182,7 +182,7 @@ func Parse(key string) (Key, error) {
 	case root == MetaRoot && name == MetadataName:
 		k.Kind = Metadata
 	default:
-		return Key{}, fmt.Errorf("%w: neither an instance under data/ nor a scan file under meta/", ErrKey)
+		return Key{}, fmt.Errorf("%w: neither an instance under data/ nor a series file under meta/", ErrKey)
 	}
 	// The round trip is the check: whatever Parse took apart must build
 	// back to the same bytes, so Parse can never accept a form String
@@ -197,10 +197,10 @@ func Parse(key string) (Key, error) {
 	return k, nil
 }
 
-// The keys of the records a storage holds apart from the scans' trees. A
+// The keys of the records a storage holds apart from the series' trees. A
 // label never starts with a dot (package label), so nothing under
 // meta/.corrections/ or meta/.holds/, or at meta/.owner.json, is ever a
-// subject's tree.
+// patient's tree.
 const (
 	// CorrectionsPrefix is the prefix under which a storage lists the
 	// correction records.

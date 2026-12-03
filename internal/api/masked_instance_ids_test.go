@@ -18,7 +18,7 @@ func TestMaskedReaderGetsNoReceivedUIDFromJobFailures(t *testing.T) {
 	d := newJobData(t)
 	f := d.f
 	masked, _ := f.maskedKey(f.onTenant("lab1", master.RoleReader))
-	job := d.makeJob(t, "pacs", d.session.GetSubjectLabel())
+	job := d.makeJob(t, "pacs", d.study.GetPatientLabel())
 	d.work(t, "pacs", true, true)
 	list := func(as caller) []*v1.JobFailure {
 		req := &v1.ListJobFailuresRequest{Tenant: "lab1", Id: job.GetId(), IncludeWarnings: true}
@@ -46,7 +46,7 @@ func TestMaskedReaderGetsNoReceivedUIDFromJobFailures(t *testing.T) {
 		if !x.GetWithheld() {
 			t.Errorf("the masked key's failure leaves its instance id empty without marking it withheld: %v", x)
 		}
-		if x.GetScanLabel() == "" || x.GetCode() == v1.JobFailureCode_JOB_FAILURE_CODE_UNSPECIFIED {
+		if x.GetSeriesLabel() == "" || x.GetCode() == v1.JobFailureCode_JOB_FAILURE_CODE_UNSPECIFIED {
 			t.Errorf("the masked key lost more than the instance id: %v", x)
 		}
 	}
@@ -55,21 +55,21 @@ func TestMaskedReaderGetsNoReceivedUIDFromJobFailures(t *testing.T) {
 // TestMaskedKeyGetsNoReceivedUIDAfterItsInstanceIsDeleted guards that a
 // record naming an instance archived as received keeps its UID from a
 // masked key after a person deletes that instance, though the delete of the
-// last such instance of a scan clears the scan's mark: the correction's
+// last such instance of a series clears the series' mark: the correction's
 // target and the UIDs it holds arrivals by, and a scrub's finding of the
 // instance, are judged by the instance, which the catalog no longer holds.
 func TestMaskedKeyGetsNoReceivedUIDAfterItsInstanceIsDeleted(t *testing.T) {
-	f, a, path, _ := mixedScan(t)
-	received := a.held(t, path)[1] // held[0] was given a profile by mixedScan
+	f, a, path, _ := mixedSeries(t)
+	received := a.held(t, path)[1] // held[0] was given a profile by mixedSeries
 	a.markDamaged(t, path, received)
 	masked, _ := f.maskedKey(f.onTenant("lab1", master.RoleOperator))
-	target := &v1.CorrectionTarget{SubjectLabel: path.Subject, SessionLabel: path.Session, ScanLabel: path.Scan, InstanceId: received.SOPInstanceUID}
+	target := &v1.CorrectionTarget{PatientLabel: path.Patient, StudyLabel: path.Study, SeriesLabel: path.Series, InstanceId: received.SOPInstanceUID}
 	prev := mustCall[*v1.DeleteResponse](t, "preview", deleteCall(target, "consent withdrawn", "", true)(f.as(f.lab1Admin)))
 	made := mustCall[*v1.DeleteResponse](t, "delete", deleteCall(target, "consent withdrawn", prev.GetPreview().GetConfirm(), false)(f.as(f.lab1Admin))).GetCorrection()
-	sc := mustCall[*v1.GetScanResponse](t, "scan", call(f.as(local).catalog.GetScan, &v1.GetScanRequest{Tenant: "lab1",
-		SubjectLabel: path.Subject, SessionLabel: path.Session, ScanLabel: path.Scan})).GetScan()
+	sc := mustCall[*v1.GetSeriesResponse](t, "series", call(f.as(local).catalog.GetSeries, &v1.GetSeriesRequest{Tenant: "lab1",
+		PatientLabel: path.Patient, StudyLabel: path.Study, SeriesLabel: path.Series})).GetSeries()
 	if sc.GetValuesWithheld() || sc.GetInstanceCount() != 1 {
-		t.Fatalf("the scan after the delete: %v; the test needs its mark cleared", sc)
+		t.Fatalf("the series after the delete: %v; the test needs its mark cleared", sc)
 	}
 	get := func(as caller) *v1.Correction {
 		return mustCall[*v1.GetCorrectionResponse](t, "get", call(f.as(as).corrections.GetCorrection,
@@ -83,7 +83,7 @@ func TestMaskedKeyGetsNoReceivedUIDAfterItsInstanceIsDeleted(t *testing.T) {
 		t.Errorf("the masked key is answered the deleted instance's received UID %q", m.GetTarget().GetInstanceId())
 	}
 	for _, h := range m.GetHolds() {
-		if h.GetValue() == received.SOPInstanceUID || h.GetKind() != v1.HeldValueKind_HELD_VALUE_KIND_SUBJECT {
+		if h.GetValue() == received.SOPInstanceUID || h.GetKind() != v1.HeldValueKind_HELD_VALUE_KIND_PATIENT {
 			t.Errorf("the masked key is answered the hold %s %s", h.GetKind(), h.GetValue())
 		}
 	}
@@ -98,7 +98,7 @@ func TestMaskedKeyGetsNoReceivedUIDAfterItsInstanceIsDeleted(t *testing.T) {
 
 // TestMaskedKeyGetsNoReceivedUIDFromInstanceLists guards that the other
 // lists that answer an instance id or a storage key withhold them from a
-// masked key for a scan archived as received, marking each left out
+// masked key for a series archived as received, marking each left out
 // withheld, and answer them to a person, unmarked: a scrub's findings (id
 // and key), a sample of a storage (key and id), a correction's target and
 // the UIDs it holds arrivals by, and a resolution
@@ -107,13 +107,13 @@ func TestMaskedKeyGetsNoReceivedUIDAfterItsInstanceIsDeleted(t *testing.T) {
 func TestMaskedKeyGetsNoReceivedUIDFromInstanceLists(t *testing.T) {
 	c := newCorrectionArchive(t)
 	masked, _ := c.maskedKey(c.onTenant("lab1", master.RoleOperator))
-	// A scan of the MR subject, which a person deletes below, and one of the
-	// CT subject, which a scrub finds damaged; both archived as received.
+	// A series of the MR patient, which a person deletes below, and one of the
+	// CT patient, which a scrub finds damaged; both archived as received.
 	var mrPath, ctPath label.Path
-	for _, p := range c.a.scans(t) {
-		if p.Subject == c.subject {
+	for _, p := range c.a.seriesList(t) {
+		if p.Patient == c.patient {
 			mrPath = p
-		} else if ctPath.Subject == "" {
+		} else if ctPath.Patient == "" {
 			ctPath = p
 		}
 	}
@@ -129,7 +129,7 @@ func TestMaskedKeyGetsNoReceivedUIDFromInstanceLists(t *testing.T) {
 		got[0].GetWithheld() {
 		t.Errorf("a person's findings: %v", got)
 	}
-	if got := findings(masked); len(got) != 1 || got[0].GetInstanceId() != "" || got[0].GetKey() != "" || got[0].GetScanLabel() != ctPath.Scan ||
+	if got := findings(masked); len(got) != 1 || got[0].GetInstanceId() != "" || got[0].GetKey() != "" || got[0].GetSeriesLabel() != ctPath.Series ||
 		!got[0].GetWithheld() {
 		t.Errorf("the masked key's findings hold a received id or key, or do not mark them withheld: %v", got)
 	}
@@ -162,7 +162,7 @@ func TestMaskedKeyGetsNoReceivedUIDFromInstanceLists(t *testing.T) {
 		if len(r) != 1 {
 			t.Fatalf("resolve answered %v", r)
 		}
-		if as == masked && (r[0].GetSubjectLabel() != "" || r[0].GetSha256() != "") {
+		if as == masked && (r[0].GetPatientLabel() != "" || r[0].GetSha256() != "") {
 			t.Errorf("the masked key's resolution places the instance: %v", r[0])
 		}
 		return r[0].GetDisposition()
@@ -176,8 +176,8 @@ func TestMaskedKeyGetsNoReceivedUIDFromInstanceLists(t *testing.T) {
 
 	// A correction of one instance, made by a person.
 	mrHeld := c.a.held(t, mrPath)[0]
-	scan := mrPath.Scan
-	target := &v1.CorrectionTarget{SubjectLabel: mrPath.Subject, SessionLabel: mrPath.Session, ScanLabel: scan, InstanceId: mrHeld.SOPInstanceUID}
+	series := mrPath.Series
+	target := &v1.CorrectionTarget{PatientLabel: mrPath.Patient, StudyLabel: mrPath.Study, SeriesLabel: series, InstanceId: mrHeld.SOPInstanceUID}
 	prev := mustCall[*v1.DeleteResponse](t, "preview", deleteCall(target, "consent withdrawn", "", true)(c.as(c.lab1Admin)))
 	made := mustCall[*v1.DeleteResponse](t, "delete", deleteCall(target, "consent withdrawn", prev.GetPreview().GetConfirm(), false)(c.as(c.lab1Admin))).GetCorrection()
 	get := func(as caller) *v1.Correction {
@@ -187,7 +187,7 @@ func TestMaskedKeyGetsNoReceivedUIDFromInstanceLists(t *testing.T) {
 	uidHolds := func(cor *v1.Correction) int {
 		n := 0
 		for _, h := range cor.GetHolds() {
-			if h.GetKind() != v1.HeldValueKind_HELD_VALUE_KIND_SUBJECT {
+			if h.GetKind() != v1.HeldValueKind_HELD_VALUE_KIND_PATIENT {
 				n++
 			}
 		}
@@ -197,7 +197,7 @@ func TestMaskedKeyGetsNoReceivedUIDFromInstanceLists(t *testing.T) {
 		p.GetHoldsWithheld() {
 		t.Errorf("a person's correction: target %v, holds %v, holds withheld %v", p.GetTarget(), p.GetHolds(), p.GetHoldsWithheld())
 	}
-	if m := get(masked); m.GetTarget().GetInstanceId() != "" || uidHolds(m) != 0 || m.GetTarget().GetScanLabel() != scan ||
+	if m := get(masked); m.GetTarget().GetInstanceId() != "" || uidHolds(m) != 0 || m.GetTarget().GetSeriesLabel() != series ||
 		!m.GetTarget().GetWithheld() || !m.GetHoldsWithheld() {
 		t.Errorf("the masked key's correction holds a received UID, or does not mark it withheld: target %v, holds %v, holds withheld %v",
 			m.GetTarget(), m.GetHolds(), m.GetHoldsWithheld())

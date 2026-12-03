@@ -12,8 +12,8 @@ NoPACs is a research imaging archive in Go, built on the go-dicom library,
 as two static binaries (pure Go, `CGO_ENABLED=0`): `nopacs-server`, which runs
 an installation, and `nopacs`, the command line, an API client that links no
 database or storage driver. It receives DICOM,
-de-identifies it, routes it to a storage, catalogs it as subject / session /
-scan, keeps it whole, and serves it through an API with keys.
+de-identifies it, routes it to a storage, catalogs it as patient / study /
+series, keeps it whole, and serves it through an API with keys.
 
 #### Installation, tenants and databases
 
@@ -71,8 +71,8 @@ scan, keeps it whole, and serves it through an API with keys.
   to every DICOM peer, as acceptor and as requestor, with its own
   implementation class UID and the version name `NOPACS-<version>`), STOW-RS receivers (PS3.18 10.5) for the keys they list, and
   import of a directory as a job.
-- Each study archived as subject / session / scan with a manifest and
-  SHA-256 checksums, verified against what was sent, and scan metadata
+- Each DICOM study archived under its patient, as a study of series, with a
+  manifest and SHA-256 checksums, verified against what was sent, and series metadata
   sidecars that record each instance's syntax and each frame's place. A
   crash at any step loses no file a sender was told was received; what
   cannot be archived is quarantined with its reason, and can be released.
@@ -94,7 +94,7 @@ scan, keeps it whole, and serves it through an API with keys.
 - Routing of each study per receiver, a status and a live event stream per
   tenant (`MonitorService`, `nopacs watch`), and metrics (`nopacs_*`).
 - Routing rule sets: each receiver runs an immutable, numbered rule set version
-  (RouteService, `nopacs route`). Archive rules choose a new session's storage
+  (RouteService, `nopacs route`). Archive rules choose a new study's storage
   and profile, the first that holds; forward rules all fire, each with senders,
   an optional series filter and an optional destination profile applied to each
   copy and checked after (DIMSE senders); an archive rule's or destination's
@@ -106,27 +106,27 @@ scan, keeps it whole, and serves it through an API with keys.
   patient identifier. Each reception records the version and rules that routed
   it (hit counts); `route explain` shows the deciding comparison (values hidden
   unless --show-values, audited, refused to a masked key); `route dry-run` tries
-  a version over the latest sessions, refused to a masked key over sessions
+  a version over the latest studies, refused to a masked key over studies
   archived as received. Replaces `receiver route` and Receiver.routing.
 
 #### De-identification
 
-- A subject is the Patient ID with its issuer. The default subject label
-  (`sub-{#SubjectIdentity}`), the date shift, a profile's `hash`, `lookup` or
+- A patient is the Patient ID with its issuer. The default patient label
+  (`pat-{#PatientIdentity}`), the date shift, a profile's `hash`, `lookup` or
   template of the Patient ID, the forward lookup and the hold of a deleted
-  subject's re-sent files key on the Patient ID with its Issuer of Patient ID
+  patient's re-sent files key on the Patient ID with its Issuer of Patient ID
   (0010,0021) and the identifying values of the Issuer of Patient ID
   Qualifiers Sequence (0010,0024), or, when a file names no issuer, with its
   receiver's new `namespace`: two hospitals' patients sharing a Patient ID are
-  two subjects. Each file's identity is read once from its header (an item's
+  two patients. Each file's identity is read once from its header (an item's
   text under its own character set); a file whose identity cannot be read is
   held, never keyed by its Patient ID alone; at a de-identifying receiver a
-  file whose own subject is not its session's (one file of a study carrying
-  the issuer and another not, or two Patient IDs) is held `subject_mismatch`,
-  so one subject never holds dates moved by two offsets (a subject a committed
+  file whose own patient is not its study's (one file of a study carrying
+  the issuer and another not, or two Patient IDs) is held `patient_mismatch`,
+  so one patient never holds dates moved by two offsets (a patient a committed
   relabel renamed keeps receiving its files). A receiver's namespace is fixed
   once it has received data; a study whose receiver was removed before it had
-  a session is held (`unrouted`, `receiver_removed`). New: `Receiver.namespace`
+  a study is held (`unrouted`, `receiver_removed`). New: `Receiver.namespace`
   (`receiver add --namespace`), `CodeRequest.issuer`/`namespace` (`deid code
   --issuer --issuer-qualifier --namespace`), `LookupEntry.issuer`/`namespace`
   (columns of `profile lookup import`). On upgrade a file with no issuer,
@@ -219,7 +219,7 @@ scan, keeps it whole, and serves it through an API with keys.
 - `nopacs deid coverage` lists the standard and private elements archived
   files held that no rule named, with VR and counts and never a value (a
   private creator that held a removed value or a list term is withheld), from
-  a job that reads each scan's metadata once and resumes after a restart.
+  a job that reads each series' metadata once and resumes after a restart.
 - Profile re-run over the archive (`nopacs deid rerun`): a newer profile
   version runs over data already archived de-identified, and each file it
   takes more from becomes a new revision (the superseded one kept until the
@@ -228,7 +228,7 @@ scan, keeps it whole, and serves it through an API with keys.
   stack over the base, a file that would need the original, and a held file
   are refused with a fixed reason.
 - Change control: `nopacs receiver try-profile` tries a version over a
-  receiver's newest `deid.change-trial-sessions` sessions. Giving a receiver
+  receiver's newest `deid.change-trial-studies` studies. Giving a receiver
   another profile version, its first one, or an archive rule's version needs
   that version tried over files with none held, or `--force` with a reason,
   which is audited.
@@ -245,7 +245,7 @@ scan, keeps it whole, and serves it through an API with keys.
 
 #### Reading and sending
 
-- The catalog of subjects, sessions and scans (`CatalogService`), each
+- The catalog of patients, studies and series (`CatalogService`), each
   instance's header as DICOM JSON (`MetadataService`), the files streamed and
   checked against their manifest (`DataService`), a plain HTTP download, and
   DICOMweb (QIDO-RS, WADO-RS, STOW-RS) under `/tenants/<name>/dicom-web`,
@@ -268,18 +268,18 @@ scan, keeps it whole, and serves it through an API with keys.
   sender sends (host, port, AE titles, URL, TLS or account). A replace gives the
   instance its new revision's profile version and pixel risk, so the rule
   judges the bytes the catalog points to.
-- Search: find subjects, sessions or scans by the header values their files
+- Search: find patients, studies or series by the header values their files
   hold, in the routing condition language over 27 indexed attributes kept in
   step with the catalog by every correction and rebuild, with `has` and `every`
   across levels (`SearchService`, `nopacs search`, series-level QIDO-RS, and study-level QIDO-RS for the patient's and the study's attributes). A
   query must be served by an index, `contains` needs three characters, and a
   query compiling past 64 KiB of SQL or 999 values is refused; counts stop at
   `search.facet-rows` and say "at least", and facets are refused above it; a
-  masked key never sees a row archived as received, and a subject's totals
-  count only the sessions it may see. A new attribute is filled
+  masked key never sees a row archived as received, and a patient's totals
+  count only the studies it may see. A new attribute is filled
   by a backfill job (`nopacs search backfill`) that resumes after a restart.
   Search names the patient's name, patient ID, accession number, study ID and
-  study time of a scan as the archive holds them after de-identification.
+  study time of a series as the archive holds them after de-identification.
   `SearchService.ListSearchAttributes` and `nopacs search attributes`
   describe every field a search can name: its kind, one line of what it holds
   and an example value, the catalog fields included. Checked against a
@@ -306,7 +306,7 @@ scan, keeps it whole, and serves it through an API with keys.
   images with a universal series, Patient ID in a Study Root retrieve
   checked); relational shapes are refused C000, every refusal with an Error
   Comment. Answers hold archived values and UIDs only, Patient ID as the
-  subject's label; `qr.max-matches` ends a C-FIND A700. A C-MOVE goes only
+  patient's label; `qr.max-matches` ends a C-FIND A700. A C-MOVE goes only
   to a DIMSE sender the block lists, found by its called AE title (A801
   otherwise), and connects as that sender; every instance is sent as
   archived, read through the checked reads, in its stored syntax when the
@@ -352,7 +352,7 @@ scan, keeps it whole, and serves it through an API with keys.
   pynetdicom requestor on both paths, the stored files searched afterwards
   for the UIDs sent.
 - Download links: `DataService.MakeLinks` (`nopacs link`, `client.make_links`,
-  `makeLinks`) makes, for one instance or each instance of a scan, a URL any
+  `makeLinks`) makes, for one instance or each instance of a series, a URL any
   HTTP client fetches without a key for up to 15 minutes (tenant setting
   `download.link-lifetime`). A link is the plain HTTP download with a token
   signed by a key derived from the installation key; each fetch is checked as
@@ -381,18 +381,18 @@ scan, keeps it whole, and serves it through an API with keys.
   `worklist.max-matches`, answers in `worklist.charset`. MPPS joined to its
   study by the receiver's remapped UIDs, no data set kept, statuses 0106,
   0111, 0112, 0120 and 0110 with A710, a UID assigned to an N-CREATE that
-  names none; the step follows its MPPS; `session_completed` once every
+  names none; the step follows its MPPS; `study_completed` once every
   instance a completed MPPS names is archived or quarantined, and an `mpps`
-  summary in `session_settled`. Events `worklist_step_created`, `_updated`,
+  summary in `study_settled`. Events `worklist_step_created`, `_updated`,
   `_canceled`, `_removed`, `worklist_refused`, `mpps_in_progress`,
-  `mpps_completed`, `mpps_discontinued`, `session_completed` carry ids,
+  `mpps_completed`, `mpps_discontinued`, `study_completed` carry ids,
   labels, codes and counts only. Checked with pynetdicom and with dcmtk's
   findscu against wlmscpfs serving the same steps. A step's making and
   removal times are answered only to an operator whose key is not masked;
   `worklist.keep` and `worklist.expire` are refused to a masked key;
   `worklist_step_removed` says whether the step was canceled, expired or
   kept; an MPPS whose SOP Instance UID is not a UID is refused 0117, and an
-  N-SET reaches only an MPPS its own receiver took; `session_completed` is
+  N-SET reaches only an MPPS its own receiver took; `study_completed` is
   checked again when a reception of the study settles and, until then, less
   and less often.
 - Pulling studies from other archives: a tenant's nodes, DICOM peers asked by
@@ -424,29 +424,29 @@ scan, keeps it whole, and serves it through an API with keys.
 
 #### Keeping the archive whole
 
-- Corrections: delete a subject, session, scan or instance after a preview
+- Corrections: delete a patient, study, series or instance after a preview
   with a grace period (`delete.grace`), relabel, replace, undo and purge, each
   kept as a signed record on the storage (`CorrectionService`,
   `nopacs correction`).
 - Edit a header value as a correction (`CorrectionService.Edit`, `nopacs
   correction edit`): set, change or remove named attributes of every
-  instance of a subject, session, scan or instance, after a preview whose
+  instance of a patient, study, series or instance, after a preview whose
   values are hidden unless asked (audited). Each instance gets a later
   revision written by go-dicom, judged first by the tenant's profile and its
   check after; the UIDs the catalog is built on, Pixel Data and what lays out
   its bytes, private attributes, binary VRs, the de-identification markers,
-  a value the profile takes out or writes, a scan's values below the scan,
+  a value the profile takes out or writes, a series' values below the series,
   and a file whose character set could not be kept are refused, and so is a
   masked key. The superseded revisions are kept until the purge and an undo
   puts them back; an undo that may not be published (a hold placed since) is
   taken back, audited, and the edit stays; a revision number is never used twice, a
   restore adopts an edit with what its publish owns, and a scrub expects what
   an edit keeps. A replace or an edit rolled back after a reception committed
-  its scan keeps the digests of what the rollback wrote.
+  its series keeps the digests of what the rollback wrote.
 - Batch delete (`CorrectionService.DeleteBatch`, `nopacs correction
   delete-batch <tenant> (--file LIST | --from-search QUERY) --reason TEXT
-  [--preview]`): up to the tenant's `correction.batch-max` (10000) subjects,
-  sessions or scans with one reason. One preview lists every target with its
+  [--preview]`): up to the tenant's `correction.batch-max` (10000) patients,
+  studies or series with one reason. One preview lists every target with its
   holds, retention minimums, replicas and senders under one token, bound to
   the targets, their order, the reason and what each held. Confirmed, a job
   of kind `delete_batch` deletes each target in turn by an ordinary delete
@@ -461,10 +461,10 @@ scan, keeps it whole, and serves it through an API with keys.
   tried again after a wait that doubles from 5 seconds to 10 minutes. One
   batch runs per tenant at a time, and a masked key is refused. A delete's
   confirm token, and each batch target's check, also name the catalog's rows
-  the delete takes and each scan's manifest checksum, so sessions of the
+  the delete takes and each series' manifest checksum, so studies of the
   same size swapped by relabels, or an instance replaced or edited, never
   pass as the data a person previewed.
-- Move a session to another subject, or merge two subjects (`CorrectionService.Move` and `Merge`; `nopacs correction move <tenant> <subject>/<session> --to <subject>` and `nopacs correction merge <tenant> <subject> --into <subject>`, each `--reason TEXT [--preview] [--rewrite-identity]`): a correction of kind `move` built on the relabel's copy, every object copied under the other subject, read back and compared by SHA-256 on each primary and replica in step, the move switched at once with a `session_moved` or `subject_merged` event, the old tree kept until the purge; a merge hides the emptied subject and holds its label until it ends, and a lookup by old labels answers RELABELED. Its preview's token binds the rows and manifests that move and the destination; refused are a session label the destination holds, a hold on either subject, a correction on either not ended, a subject's last session and a masked key. It is undone until its purge (refused once what moved changed), and rebuild, restore and scrub read it from its records. With --rewrite-identity each moved session is edited after the publish to carry the destination's archived Patient ID and issuer, decided per session and tried again each pass until done or refused for good, a refusal recorded on the move and shown by `correction show`. Each edit the rewrite makes records the move's id, so a session's edit is found directly however many other edits the tenant holds, and a session of more instances than one edit changes is rewritten a scan at a time, each scan its own edit that a restart resumes.
+- Move a study to another patient, or merge two patients (`CorrectionService.Move` and `Merge`; `nopacs correction move <tenant> <patient>/<study> --to <patient>` and `nopacs correction merge <tenant> <patient> --into <patient>`, each `--reason TEXT [--preview] [--rewrite-identity]`): a correction of kind `move` built on the relabel's copy, every object copied under the other patient, read back and compared by SHA-256 on each primary and replica in step, the move switched at once with a `study_moved` or `patient_merged` event, the old tree kept until the purge; a merge hides the emptied patient and holds its label until it ends, and a lookup by old labels answers RELABELED. Its preview's token binds the rows and manifests that move and the destination; refused are a study label the destination holds, a hold on either patient, a correction on either not ended, a patient's last study and a masked key. It is undone until its purge (refused once what moved changed), and rebuild, restore and scrub read it from its records. With --rewrite-identity each moved study is edited after the publish to carry the destination's archived Patient ID and issuer, decided per study and tried again each pass until done or refused for good, a refusal recorded on the move and shown by `correction show`. Each edit the rewrite makes records the move's id, so a study's edit is found directly however many other edits the tenant holds, and a study of more instances than one edit changes is rewritten a series at a time, each series its own edit that a restart resumes.
 - Scrub jobs read every stored object back against its checksum. Rebuild
   jobs make a tenant's catalog again from its storages into a shadow
   catalog, reading each correction record as the tenant's database says it
@@ -518,24 +518,24 @@ scan, keeps it whole, and serves it through an API with keys.
   and may not filter by one.
 - A peer's URL answered shortened to its origin is marked `url_withheld`,
   and the command line and the interactive program show "(shortened)"
-  beside it. A retention disposal that names a session not due under its
+  beside it. A retention disposal that names a study not due under its
   rule is refused with the reason `NOT_DUE`. A validated change's audit
   entry names where the test reached (the URL's keyed digest, a host and
   port, an S3 endpoint), never a secret.
 - Retention shows what a change does before it is made: `validate_only` on
   CreateRetentionRule, UpdateRetentionRule and DeleteRetentionRule (`nopacs
   retention rule add|set|remove --test-only`) answers, saving nothing, the
-  sessions due now and coming due in each of the next 12 months after the
+  studies due now and coming due in each of the next 12 months after the
   change and as the rules stand, how many the notice holds back and until
-  when, and the first sessions whose due time moves, computed by the same
-  rules and clamp the change applies. ListDueSessions takes `due_before`
+  when, and the first studies whose due time moves, computed by the same
+  rules and clamp the change applies. ListDueStudies takes `due_before`
   (`retention due --before 90d|DATE|TIME`), and the retention status answers
-  `next_pass_time`, when the daily pass runs next. Dispose takes `sessions`
-  (`retention dispose --session SUBJECT/SESSION|ID`, repeatable) to dispose
-  of exactly the sessions named, by labels or stable id: its preview lists
-  those, its token binds them, and a session named that is not due or is
+  `next_pass_time`, when the daily pass runs next. Dispose takes `studies`
+  (`retention dispose --study PATIENT/STUDY|ID`, repeatable) to dispose
+  of exactly the studies named, by labels or stable id: its preview lists
+  those, its token binds them, and a study named that is not due or is
   held refuses the request; in the interactive program `x` on a due row
-  disposes of that session and `X` of the rule's whole due set.
+  disposes of that study and `X` of the rule's whole due set.
 - WorklistService.CreateStep takes an `idempotency_key` (`nopacs worklist
   create --idempotency-key`), under CreateJob's rule: the same id from the same caller
   within 24 hours answers the step the first request made, so a system that
@@ -564,29 +564,29 @@ scan, keeps it whole, and serves it through an API with keys.
   --template-file` sends candidates. `ListPixelTemplates` answers where
   templates are in force (`used_by`): each profile version a receiver runs,
   directly or through a route, that fills by template, with its receivers.
-- Stable ids: every subject, session and scan has an id (`sub_`, `ses_` or
-  `scn_` and 16 random characters of a-z and 2-7), given when it is first
+- Stable ids: every patient, study and series has an id (`pat_`, `stu_` or
+  `ser_` and 16 random characters of a-z and 2-7), given when it is first
   cataloged, unique in the tenant and never made from a label, a UID or a
   value of the files, so every key sees it, masked keys included. A relabel,
-  a move and an edit keep it (a moved session or scan keeps its own and takes
-  the other subject's as its `subject_id`); a merge keeps the surviving
-  subject's, and the merged subject's id answers NOT_FOUND with a message
-  starting "MERGED:" and ErrorInfo `into_id` (the surviving subject's id) and
+  a move and an edit keep it (a moved study or series keeps its own and takes
+  the other patient's as its `patient_id`); a merge keeps the surviving
+  patient's, and the merged patient's id answers NOT_FOUND with a message
+  starting "MERGED:" and ErrorInfo `into_id` (the surviving patient's id) and
   `correction`, to anyone who may read the tenant, until an undo gives it
-  back; a delete hides it and an undo brings it back. Each scan's metadata
-  file holds its id and its session's and subject's, so a rebuild from the
+  back; a delete hides it and an undo brings it back. Each series' metadata
+  file holds its id and its study's and patient's, so a rebuild from the
   storage gives every row its id again; a commit whose ids are not the rows'
   is refused and its metadata written again, so the file never names an id
   the catalog lacks. The ids are answered beside the labels by the catalog,
-  search, export (`subject_id`, `session_id`, `scan_id` columns), ReadFiles'
-  scan markers, events and webhooks (`subject_id`, `session_id`, `scan_id`;
-  a move's `from_subject_id` and `to_subject_id`), and a FHIR ImagingStudy
-  carries the session's as an identifier of system
-  `urn:nopacs:<tenant>:session-id`, which its conditional update names in
+  search, export (`patient_id`, `study_id`, `series_id` columns), ReadFiles'
+  series markers, events and webhooks (`patient_id`, `study_id`, `series_id`;
+  a move's `from_patient_id` and `to_patient_id`), and a FHIR ImagingStudy
+  carries the study's as an identifier of system
+  `urn:nopacs:<tenant>:study-id`, which its conditional update names in
   place of the label. Every request that names a row takes its labels or its
-  id (`id`, `subject_id`, `session_id`, `to_subject_id`, `into_subject_id`),
+  id (`id`, `patient_id`, `study_id`, `to_patient_id`, `into_patient_id`),
   never both; the command line takes an id wherever it takes
-  `<subject>/<session>/<scan>` and shows the ids in `show` and `--json`, the
+  `<patient>/<study>/<series>` and shows the ids in `show` and `--json`, the
   interactive program on its detail panels, and the assistant's tools answer
   and take them. An old label still gives a reader no pointer to the new
   one; the id is how a platform follows data through corrections. A correction
@@ -594,10 +594,10 @@ scan, keeps it whole, and serves it through an API with keys.
   prepared: its events (publish, undo and purge) name the rows by them
   whatever the labels are when each is written, and a delete, relabel,
   edit, move or merge asked for by an id is refused unless the rows at its
-  labels still hold that id. A reception's events name the session of their
-  own study, found by its Study Instance UID, and the live subject alone
-  until that session is made; no event names a row a delete hid or a merge
-  absorbed. A label never has the shape of an id (sub_, ses_ or scn_ and 16
+  labels still hold that id. A reception's events name the study found by
+  the Study Instance UID of their own files, and the live patient alone
+  until that study is made; no event names a row a delete hid or a merge
+  absorbed. A label never has the shape of an id (pat_, stu_ or ser_ and 16
   of a-z and 2-7): a naming rule, a relabel or an import that would make one
   is refused as invalid, so the command line reads such a text as an id
   without doubt.
@@ -636,7 +636,7 @@ scan, keeps it whole, and serves it through an API with keys.
   directory is known by its identity, not the spelling of its root; an S3
   sweep of old uploads that was refused, cut short or left an abort failed
   runs again at the next open.
-- A DICOMweb answer that fails within its first 64 KiB (a scan's metadata
+- A DICOMweb answer that fails within its first 64 KiB (a series' metadata
   file missing from its storage, an instance's file short or changed) is
   answered with its error status (500 data_loss) instead of a connection
   closed with no answer; one cut after it began ends short; the server logs
@@ -696,7 +696,7 @@ scan, keeps it whole, and serves it through an API with keys.
   TENANT_MOVED or TENANT_FENCED. An installation setting whose check visits
   every tenant is checked against such a tenant like a ready one, not refused
   outright.
-- A subject, session or scan asked for by a label a committed relabel moved
+- A patient, study or series asked for by a label a committed relabel moved
   answers NOT_FOUND with a message starting "RELABELED:" that names the relabel
   and the labels the data has now, to callers with operator or more on the
   tenant (who may read corrections); a reader gets the same not found as for a
@@ -724,7 +724,7 @@ scan, keeps it whole, and serves it through an API with keys.
   clock.
 - A fenced tenant serves no data. After a hand-off the old installation kept
   serving its catalog, downloads, DICOMweb and ReadFiles from what it held at
-  the export, including subjects the new owner had since deleted, whose files
+  the export, including patients the new owner had since deleted, whose files
   stay on the shared storage until that purge. Every read of a fenced tenant
   is refused FAILED_PRECONDITION with a message beginning TENANT_FENCED that
   names the installation owning the storage; only its state and reason stay
@@ -745,8 +745,8 @@ scan, keeps it whole, and serves it through an API with keys.
   data, and the others are restored or reconciled; any other refusal stops the
   run before any key is suspended or storage taken; `--take-over` is offered
   for another installation's record only when its claim is known to be stale.
-  A subject's delete brought back from its record holds data arriving under
-  every label the subject had before a relabel made before the delete. A
+  A patient's delete brought back from its record holds data arriving under
+  every label the patient had before a relabel made before the delete. A
   rebuild job a server had not ended no longer blocks a restore, a reconcile or
   an import: it is canceled and its shadow removed. `serve`, `backup create` and
   `tenant import` check the restore and reconcile markers again under the lock.
@@ -762,33 +762,33 @@ scan, keeps it whole, and serves it through an API with keys.
   they are the size and SHA-256 expected, and reports an S3 bucket's default
   encryption.
 - The tenant database keeps replica storages (at most two per primary, named
-  with `replica_of`) and each replica's state per scan, keyed by Series Instance
+  with `replica_of`) and each replica's state per series, keyed by Series Instance
   UID, with the queue of copies written in the same transaction that publishes,
-  corrects, purges or restores a scan; one shared recall per archive-tier
+  corrects, purges or restores a series; one shared recall per archive-tier
   object; the record of a primary's repair from a replica; and the switch that
   swaps a primary's and a replica's places in one transaction, refusing while
   a correction or a rebuild is open and taking each moved S3 secret sealed
   again for its new name. Storages gain a tier, recall days and speed, a
   directory's declared encryption at rest and a switch generation. Both
   database drivers.
-- The replicator copies each queued scan of a primary to its replicas: every
+- The replicator copies each queued series of a primary to its replicas: every
   object the committed manifest names is streamed through a put checked
   against its SHA-256 and read back when the replica cannot confirm it; an
   object already there counts only when the replica's own verified manifest
   lists it; the sidecar and the manifest go last and are checked again on the
   primary; the lease is renewed on a timer and a lost lease writes nothing;
-  a scan is recorded in step only at the manifest it copied.
-- The tenant database keeps retention rules and each session's keep and due
+  a series is recorded in step only at the manifest it copied.
+- The tenant database keeps retention rules and each study's keep and due
   times, stored and indexed, clamped by `retention.shorten-notice`, on a clock
   that pauses on a forward jump until an admin confirms it (a step back only
   delays); holds that refuse deletes, stop purges (a relabel's too) and are
   owed as records on every storage their target reaches; and dispose jobs that
-  delete due sessions through the ordinary delete. A rule change and a commit
+  delete due studies through the ordinary delete. A rule change and a commit
   are ordered, so a keep is never lost; a delete a rule keeps needs
   `override_retention` with its own reason.
 - Reads of archived instances (downloads, ReadFiles, DICOMweb with frames and
   metadata, senders, de-identification jobs) turn, before their first byte, to
-  a replica in step for the scan when the primary's object is missing, marked
+  a replica in step for the series when the primary's object is missing, marked
   damaged, not online, or its storage does not answer; the replica's bytes are
   checked against the catalog as the primary's are, and wrong or missing
   instance bytes are recorded as that replica's damage while the revision is
@@ -804,11 +804,11 @@ scan, keeps it whole, and serves it through an API with keys.
 - `nopacs replica backfill` (ReplicaService.BackfillReplica) queues a
   replicate job that copies to a replica every object of its primary it does
   not hold verified, never one a purging delete withdraws; the job counts the
-  scans its backfill owes, ends done once each is in step, says "replica not
+  series its backfill owes, ends done once each is in step, says "replica not
   answering" while copies to the replica fail, and is answered again to a
   repeated call. Attaching a replica makes the same job for what the primary
-  held. `nopacs recall` (ReplicaService.Recall) brings a subject's, session's
-  or scan's objects back from archive-tier storages after a preview and its
+  held. `nopacs recall` (ReplicaService.Recall) brings a patient's, study's
+  or series' objects back from archive-tier storages after a preview and its
   confirm token, joining recalls already asked for and asking nothing twice;
   days above a storage's own need an admin. `nopacs replica verify`
   (ReplicaService.VerifySample) lists a random sample of a storage's objects
@@ -820,7 +820,7 @@ scan, keeps it whole, and serves it through an API with keys.
   confirm token bound to the tenant, both storages and the generation; once
   accepted it pauses every archive step and sidecar rewrite on the primary at
   one gate (UNAVAILABLE `STORAGE_SWITCHING`, reads go on), waits for writers in
-  flight, drains until every scan is in step, takes the owner record, seals
+  flight, drains until every series is in step, takes the owner record, seals
   moved S3 secrets again for their new names and swaps both places in one
   transaction; a restart refuses an accepted switch and finishes a swapped one.
  
@@ -841,33 +841,33 @@ scan, keeps it whole, and serves it through an API with keys.
   as strays, never removed; an archive-tier storage is checked by presence
   (sizes and the store's own SHA-256) with no recall; requests to scrub one
   instance are deduplicated, bounded and rate-limited, and a request that
-  cannot be read never holds a scrub back; coverage counts only scans read
+  cannot be read never holds a scrub back; coverage counts only series read
   whole.
 - The repair job puts objects a scrub found missing or damaged back on a
   primary from a replica in step: each replica object is read whole and
   checked against the catalog's size and SHA-256, the damaged state is
   recorded before the put, the put goes through the storage's write gate and
   is read back, and the finding is cleared with an audit entry. While it runs
-  a repair holds the object's scan, so a correction or a reception's commit
-  to that scan is refused as retryable, and the repair is refused while a
-  correction of the scan or a switch is under way; if the catalog changed by
+  a repair holds the object's series, so a correction or a reception's commit
+  to that series is refused as retryable, and the repair is refused while a
+  correction of the series or a switch is under way; if the catalog changed by
   the end, the finding stays open. One repair per storage at a time, with
   counts, tallies and cancel like other jobs.
-- A scrub of a replica reads its primary's scans on the replica; a scrub can
-  name one scan, and a read that finds an instance's bytes wrong makes a scrub
-  of that scan without moving the storage's scheduled scrub; when each scan
+- A scrub of a replica reads its primary's series on the replica; a scrub can
+  name one series, and a read that finds an instance's bytes wrong makes a scrub
+  of that series without moving the storage's scheduled scrub; when each series
   was last read whole on each storage is kept for coverage; damage a scrub
   finds on a replica is listed among the scrub findings, naming its primary,
   and cleared with it.
-- Each scan's metadata file keeps its SHA-256 beside the manifest's: replicas
+- Each series' metadata file keeps its SHA-256 beside the manifest's: replicas
   copy the file against it, scrubs and reads served by a replica check it,
   the pass that adds frame tables records the file it rewrites (a record
   lost is recovered on the next pass), and a delete's purge leaves the file
   unchecked rather than wrongly checked.
 - A rebuild hides what a correction withdrew by the tenant's own rows as well
   as by the correction records on the storages, each storage by the rows
-  whose scans it holds: a record that was removed, or never written, cannot
-  bring a deleted scan back, and a replayed old record cannot change what its
+  whose series it holds: a record that was removed, or never written, cannot
+  bring a deleted series back, and a replayed old record cannot change what its
   row says. A relabel or move whose request was cut after its prepare is
   taken up by the running server's pass, in the background, as a start
   would, instead of staying prepared until the next restart.
@@ -876,7 +876,7 @@ scan, keeps it whole, and serves it through an API with keys.
   with `storage_switching` while their storage switches, each counted.
 - The server runs each tenant's replicator, recall worker, repair jobs (by
   hand, or automatically with `replica.repair = auto`), storage switches and
-  retention: the clock checked hourly, due sessions disposed of daily through
+  retention: the clock checked hourly, due studies disposed of daily through
   the ordinary delete, a failed pass tried again the next hour. Every write of
   this background work asks whether the tenant may still write, and an
   export's or rebuild's drain stops it first. A storage switch pauses every
@@ -886,7 +886,7 @@ scan, keeps it whole, and serves it through an API with keys.
   `retention.max-clock-step`, `retention.max-per-pass`, `quarantine.warn-age`,
   `quarantine.warn-bytes`.
 - The API serves replicas (list, attach, detach, repair, switch with its
-  preview and token) and retention (rules, due sessions, disposal with a
+  preview and token) and retention (rules, due studies, disposal with a
   server-keyed token bound to its rule, clock confirmation that names the
   tenants it left paused, hold reads); storages take a replica, the archive
   tier, recall settings and a directory's declared encryption; storage status
@@ -905,7 +905,7 @@ scan, keeps it whole, and serves it through an API with keys.
   installation admin or the local operator, checked again when the delete
   commits.
 - The command line gains `replica`, `repair`, `switch`, `retention` (rules,
-  due sessions, disposal, clock), `hold` and `storage status`; storages take
+  due studies, disposal, clock), `hold` and `storage status`; storages take
   tier, recall and declared-encryption flags; a delete takes a retention
   override; `key list --tenant` serves a tenant's admin; errors show the
   server's reason and when to try again, and with `--json` are one JSON
@@ -944,8 +944,8 @@ scan, keeps it whole, and serves it through an API with keys.
   themselves refresh from the event stream or a timer (`● live`, `ctrl+p`
   pauses) and keep the selected row. Every state has a colored dot with its
   word beside it. Tables run to the footer with the row's position and the
-  same paging keys everywhere. A tenant is browsed as subjects, sessions,
-  scans and instances; a search is built condition by condition and read
+  same paging keys everywhere. A tenant is browsed as patients, studies,
+  series and instances; a search is built condition by condition and read
   back in words; keys show their roles and expiry as a date and how far off,
   with renew and extend; a tenant has a DICOM nodes screen (receivers and
   senders together, with test, switch on or off and a guided add) and its
@@ -963,12 +963,12 @@ scan, keeps it whole, and serves it through an API with keys.
   and lengths of time in words, defaults said in words, and the screen's
   keys grouped under the panels. The program adds a receiver of any type and
   changes or removes one, choosing its storage and profile version from what
-  the tenant has; sends a subject, session, scan or the marked rows to a
+  the tenant has; sends a patient, study, series or the marked rows to a
   sender and follows the job live; has a webhooks screen (make, test, pause
   or resume, rotate, skip, delete); releases a held file to a chosen
   storage, profile version or receiver, shows its header, tries a profile on
   it or replaces with it; retries or discards a failed reception and shows
-  how a session arrived; makes keys with networks, a client certificate or a
+  how a study arrived; makes keys with networks, a client certificate or a
   mask, edits key rules and reinstates suspended keys; creates tenants,
   adds, tests and removes storages, and checks and creates profile versions.
   A node's receptions and jobs are filtered by the server, and live lists
@@ -994,10 +994,10 @@ scan, keeps it whole, and serves it through an API with keys.
   status filter, a step made or replaced from DICOM JSON, cancel, and an
   operator's view of a step's values behind a warning), sets a DICOM
   receiver's worklist and storage commitment blocks and shows its commitment
-  events, makes download links of a scan or an instance and copies the first
+  events, makes download links of a series or an instance and copies the first
   to the clipboard, follows the installation's own events with a jump to
   their audit entries, manages the installation's webhooks and a webhook's
-  FHIR body and allow-identified mark, shows a session's MPPS, and offers a
+  FHIR body and allow-identified mark, shows a study's MPPS, and offers a
   masked key nothing that would let identified data into the archive, give
   power over people's keys and grants, or remove a tenant.
 - The API gives each instance's size (`InstanceMetadata.size_bytes`), each
@@ -1037,9 +1037,9 @@ scan, keeps it whole, and serves it through an API with keys.
   Protocol server over stdio (revision 2026-07-28, and 2025-11-25 back to
   2024-11-05 by their initialize handshake), read-only and only with a masked
   key: the local operator and a key that is not masked are refused at start.
-  Tools list tenants, subjects, sessions and scans, search (with counts and
-  facets) and its fields, read a scan's archived header cut to the attributes
-  named, say whether a session has settled, follow jobs and their reports,
+  Tools list tenants, patients, studies and series, search (with counts and
+  facets) and its fields, read a series' archived header cut to the attributes
+  named, say whether a study has settled, follow jobs and their reports,
   answer up to 1,000 rows of a search, which the server itself stops at, so
   the export is recorded whole, and give the agent guide; resources
   hold the agent guide, the condition language and a tenant's search fields.
@@ -1070,7 +1070,7 @@ scan, keeps it whole, and serves it through an API with keys.
   its values. Refused to a masked key.
 - Send jobs pause and resume (`JobService.PauseJob`/`ResumeJob`, `nopacs job
   pause|resume`, `p`/`u` on a send job's screen). Units not started wait
-  without spending an attempt; a scan being sent stops at its next progress
+  without spending an attempt; a series being sent stops at its next progress
   record and goes on from there. Resume needs operator for a send job and
   admin for a batch delete, and is never allowed to a masked key.
 - `QuarantineService.DecideQuarantinedFiles` releases or rejects the held
@@ -1079,8 +1079,8 @@ scan, keeps it whole, and serves it through an API with keys.
   file with its own audit entry. `nopacs quarantine release|reject --all` let
   the server decide, a thousand a call; the interactive program's quarantine
   list gets "decide all shown" (`a`).
-- `nopacs subject show`, `nopacs session show` (catalog rows with their
-  counts), `nopacs scan show ... --instance ID` (one instance's header),
+- `nopacs patient show`, `nopacs study show` (catalog rows with their
+  counts), `nopacs series show ... --instance ID` (one instance's header),
   `nopacs profile bases`, and `nopacs dataset check <tenant> <bag>`: a bag
   written by `download --layout bagit` checked against the tenant through
   `ResolveInstances`, each file present, changed or missing, exit 1 when any
@@ -1092,8 +1092,8 @@ scan, keeps it whole, and serves it through an API with keys.
   without a terminal (exit 2, nothing sent); `--dry-run` says what would
   happen and sends nothing. `nopacs` alone in a terminal opens the
   interactive program, as the root help and `agent-guide` say.
-- Event `retention_due` (`RetentionDue`: the session's labels and the rule):
-  written once for a session under a rule by the hourly check of retention's
+- Event `retention_due` (`RetentionDue`: the study's labels and the rule):
+  written once for a study under a rule by the hourly check of retention's
   clock, never while retention is paused; `nopacs watch` prints it and a
   webhook delivers it.
 - The installation's event feed: key, grant, tenant and configuration
@@ -1119,24 +1119,24 @@ scan, keeps it whole, and serves it through an API with keys.
   installation's admin's alone. A restore of the master begins a new history
   of the feed.
 - FHIR ImagingStudy webhooks: a tenant's webhook may carry, in place of the
-  event, an HL7 FHIR 4.0.1 ImagingStudy of the session each completion names
-  (`session_settled`, `session_completed`), built from the catalog when it is
-  delivered, with the archived UIDs, date and labels only (the subject a reference by
-  identifier to its label, no Patient made); the values of sessions and scans
+  event, an HL7 FHIR 4.0.1 ImagingStudy of the study each completion names
+  (`study_settled`, `study_completed`), built from the catalog when it is
+  delivered, with the archived UIDs, date and labels only (the patient a
+  reference by identifier to its label, no Patient made); the values of studies and series
   archived as received (their UIDs, date and descriptions) are left out, such
-  scans only counted and a session with nothing de-identified not sent, unless
+  series only counted and a study with nothing de-identified not sent, unless
   the webhook is marked `allow_identified`, which only an admin on the
   installation sets or redirects, never a masked key (`--allow-identified`). `format`
   (`event_json`, `fhir_imagingstudy`) and `mode` (`notify`: a signed POST of
   `application/fhir+json`; `fhir_server`: a conditional update `PUT
-  <base>/ImagingStudy?identifier=urn:dicom:uid|urn:oid:<uid>&identifier=urn:nopacs:<tenant>:session|<labels>`,
+  <base>/ImagingStudy?identifier=urn:dicom:uid|urn:oid:<uid>&identifier=urn:nopacs:<tenant>:study|<labels>`,
   one resource per study and tenant, a 4xx retried and then pausing the
   webhook, with a bearer token sealed with the installation key and shown
   only as `credential_set`) on `WebhookService`, `nopacs webhook create|update
   --format fhir-imagingstudy [--fhir-server] [--credential-file|-env|-stdin]
   [--no-credential]`, and the webhook form of the interactive program.
-  Instances listed while a session holds at most 10,000 in at most 500 scans
-  (a scan whose metadata file cannot be read is sent without them); bodies at most 4 MiB.
+  Instances listed while a study holds at most 10,000 in at most 500 series
+  (a series whose metadata file cannot be read is sent without them); bodies at most 4 MiB.
   A test of a FHIR server reads its `/metadata`. Checked against HAPI FHIR
   (`make check-fhir`).
 - A masked key, even an admin's, is refused whatever decides whether
@@ -1153,7 +1153,7 @@ scan, keeps it whole, and serves it through an API with keys.
   key.default-lifetime, receiver.bind-addresses, receiver.ports,
   qr.caller-associations, qr.caller-finds-per-minute, storage.s3-endpoints,
   events.retention, retention.shorten-notice, retention.max-per-pass,
-  retention.max-clock-step, deid.change-trial-sessions, scrub.interval,
+  retention.max-clock-step, deid.change-trial-studies, scrub.interval,
   scrub.archive-sample, replica.repair, storage.reserve). On a receiver that keeps files as received it may not turn it on or change
   its callers, the AE title they call, storage, listening address, port,
   accepted SOP classes and transfer syntaxes, size bounds, STOW-RS keys or
@@ -1175,7 +1175,7 @@ scan, keeps it whole, and serves it through an API with keys.
 - Both clients wire every service of the contract, with a test that
   compares them with `api/proto`; they stream the bulk export's rows (CSV or
   JSON Lines) and fail unless the server's trailers prove it whole, download
-  one scan with each file checked against its announced SHA-256 and a
+  one series with each file checked against its announced SHA-256 and a
   `sha256sum -c` manifest, verify webhook signatures (Standard Webhooks), and
   name the error reasons as constants, checked against the server's table by
   a test.
@@ -1192,19 +1192,19 @@ scan, keeps it whole, and serves it through an API with keys.
   made without one for it. A page, "Is the server up", and the install page
   (a systemd unit, a Dockerfile with a health check, where each kind of
   configuration lives) show how to run and watch the server.
-- Learn when a study arrived: a tenant event `session_settled` (read by
-  `MonitorService.Watch` and `nopacs watch --type session-settled`) is
+- Learn when a study arrived: a tenant event `study_settled` (read by
+  `MonitorService.Watch` and `nopacs watch --type study-settled`) is
   written in the same transaction as the step that ends a reception (done,
   quarantined, or failed after its retries). It names the reception,
-  receiver, arrival number and whether it is the first, the session's labels,
-  the end reached, the reception's counts, the scans it archived into (label,
-  instances archived now, instances in the scan now, bytes), the files it
+  receiver, arrival number and whether it is the first, the study's labels,
+  the end reached, the reception's counts, the series it archived into (label,
+  instances archived now, instances in the series now, bytes), the files it
   quarantined by reason, the rule set and profile version, and `retry_of` for
   a retry; never a UID, a Patient ID, a name or a value read from a file.
   Settled means quiet, not whole: a later arrival writes its own event with
-  `first_arrival` false. `ReceptionService.GetSessionIngest` and `nopacs
-  session ingest <tenant> <subject>/<session>` read every arrival of a
-  session with its step, counts and summary, and whether all have ended; a
+  `first_arrival` false. `ReceptionService.GetStudyIngest` and `nopacs
+  study ingest <tenant> <patient>/<study>` read every arrival of a
+  study with its step, counts and summary, and whether all have ended; a
   masked key may call it.
 - Webhooks: a tenant's events pushed to a platform. `WebhookService`
   (Create, Get, List, Update, Delete, RotateWebhookSecret, Pause, Resume,
@@ -1237,7 +1237,7 @@ scan, keeps it whole, and serves it through an API with keys.
   gets its scheme, host and port, since a platform may put a token in the
   path or query.
 - Bulk metadata export: `GET /tenants/<tenant>/export` and `nopacs export
-  <tenant> ['<condition>'] [--level scan|session|subject] [--format csv|jsonl]
+  <tenant> ['<condition>'] [--level series|study|patient] [--format csv|jsonl]
   [--fields ...] [--spreadsheet-safe] [--limit N] [--to FILE]` write the rows of a search
   (labels, counts and the indexed header values of the level and above) as
   RFC 4180 CSV or JSON Lines, read in pages of 1,000 and streamed, the end
@@ -1248,9 +1248,9 @@ scan, keeps it whole, and serves it through an API with keys.
   trailer `Nopacs-More` (and `"more": true` on the JSON Lines end line) says
   when rows that match were left out, and the audit entry records the limit
   and the rows written. A key that may not learn original values is exported what
-  its search finds: subjects and sessions archived as received are left out,
-  a subject's totals count only the sessions the key may see, and a scan in a
-  session archived as received has no session values. `--spreadsheet-safe`
+  its search finds: patients and studies archived as received are left out,
+  a patient's totals count only the studies the key may see, and a series in a
+  study archived as received has no study values. `--spreadsheet-safe`
   also guards cells that start with a tab or a carriage return.
 - Holds outlive a lost database: placing a hold writes a sealed record,
   `meta/.holds/<id>.json` (under its own derived key, never the reason's
@@ -1261,14 +1261,14 @@ scan, keeps it whole, and serves it through an API with keys.
   installation's key version changes; a rebuild, a restore and every start
   make an active hold again of a record found with no row, and a record that
   does not verify is refused and reported, never adopted.
-- A dispose job always ends: a session another correction holds, or whose
+- A dispose job always ends: a study another correction holds, or whose
   delete is refused, is skipped with its reason; a canceled job deletes
-  nothing more; a retention delete is refused when the session's labels name
+  nothing more; a retention delete is refused when the study's labels name
   another study since it was listed. The repair lease is checked against the
   largest instance the tenant holds.
 - Every write of a correction to a storage enters the storage's switch gate
   (a relabel and a replace hold it until their publish, an instance purge
-  before the scan's lock), and replace, relabel and an instance purge keep
+  before the series' lock), and replace, relabel and an instance purge keep
   the metadata file's digest. A switch's empty-compare check reads a
   rebuild compare made from the replica.
 - PlaceHold and ReleaseHold are served (`nopacs hold place`, `hold release`):
@@ -1279,7 +1279,7 @@ scan, keeps it whole, and serves it through an API with keys.
   a restore adopts holds from every storage it can read.
 - `replica.lag-alert` (1h): one replica-behind event when a replica's oldest
   queued copy passes it and one when it catches up, with the metrics
-  `nopacs_replica_lag_seconds` and `nopacs_replica_scans_behind`;
+  `nopacs_replica_lag_seconds` and `nopacs_replica_series_behind`;
   `replica.rate` paces the bytes put on each replica (default no bound);
   `recall.wait` (48h) records a recall that never comes online as failed;
   `scrub.archive-sample` applies without a restart; NOT_ONLINE carries the
@@ -1310,17 +1310,17 @@ scan, keeps it whole, and serves it through an API with keys.
   audited. `nopacs agent-guide` describes the commands and their JSON for an
   agent.
 - `nopacs download` fetches a chosen set: references after the tenant, a file of
-  references (`--refs-file`, one `subject[/session[/scan]]` a line), or the scans
+  references (`--refs-file`, one `patient[/study[/series]]` a line), or the series
   a catalog filter selects (`--modality`, `--description-prefix`, `--receiver`,
   `--archived-since`, `--archived-until`). It holds `--parallel` streams open
-  (default 4, at most 16), each a run of consecutive files of one scan, and
+  (default 4, at most 16), each a run of consecutive files of one series, and
   treats the server's refusal past its per-caller read bound as a cue to wait,
   hold fewer streams and try again, not as a failure. `--limit-rate` bounds the
   bytes per second of all streams together. One overall progress (files, bytes,
   rate, time left) shows on a terminal, and `--progress json` writes it as one
   JSON document per line on standard error. `--selection FILE` records the
   files that are whole and checked, replaced atomically, so a stopped download
-  of thousands of scans resumes with the same command and skips them without
+  of thousands of series resumes with the same command and skips them without
   reading them again. `--layout bagit` writes a BagIt bag (RFC 8493) with a
   SHA-256 manifest and tag manifest. The interactive program's download screen
   shows the same overall progress.
@@ -1333,9 +1333,9 @@ scan, keeps it whole, and serves it through an API with keys.
   one-file call, with a summary of done, refused by reason and failed; they
   stop on a server that does not answer or a tenant moved or fenced.
 - An import job can carry a retention start (`job import --retention-start`,
-  admin only, from 1970 to the job's own time, audited): the sessions it
+  admin only, from 1970 to the job's own time, audited): the studies it
   archives first count retention from it, never due before their archive time
-  plus the shorten-notice, and a session two jobs share takes the later
+  plus the shorten-notice, and a study two jobs share takes the later
   start. An ended import job is retried (`job retry`): a new job walks again
   the units that failed, were canceled, lost a file or skipped one as
   unreadable, too large or in a directory too wide, with the kept map and the
@@ -1352,8 +1352,8 @@ scan, keeps it whole, and serves it through an API with keys.
   progress finishes; an unreadable count refuses. `quota.warn` (90%) writes one
   `QUOTA` event per crossing and keeps the gauges `nopacs_quota_*`; `nopacs
   tenant show`, `tenant status`, `GetTenant` and `GetStatus` show use and bound.
-- The catalog answers a masked key a session or scan archived as received without the values read from its files (UIDs, dates, modality, descriptions), with `values_withheld` set; a filter or order on such a value never matches or leads with those rows, and a DICOMweb search never finds them. A masked key's DICOMweb search of studies and series leaves out every study that holds an instance archived as received, and every series in or of one; the list is cut in the query, so pages and counts never show what was left out. A masked key's ReadFiles read of such data is refused before its first message. A DICOMweb retrieve or metadata answer of a study or series checks every instance before its first byte: an instance a scrub marked damaged gives data loss (500) with no partial body. Each scan and session row keeps whether it was archived as received: the commit that adds such an instance sets it, and every delete, undo, replace, edit and rebuild works it out again from the rows beneath in the same transaction, so these lists, the withheld marks and the search read no instance. The server's log carries no request or answer content at any level. A test starts a real server, receives synthetic files with unmistakable identifiers and drives the API, the DICOMweb and download routes and the command line as masked keys of every grant level, and requires that no original value appears in any answer, error, log, audit entry, event or command output.
-- Copy or move a subject or a session to another tenant (`TransferService`,
+- The catalog answers a masked key a study or series archived as received without the values read from its files (UIDs, dates, modality, descriptions), with `values_withheld` set; a filter or order on such a value never matches or leads with those rows, and a DICOMweb search never finds them. A masked key's DICOMweb search of studies and series leaves out every study that holds an instance archived as received, and every series in or of one; the list is cut in the query, so pages and counts never show what was left out. A masked key's ReadFiles read of such data is refused before its first message. A DICOMweb retrieve or metadata answer of a study or series checks every instance before its first byte: an instance a scrub marked damaged gives data loss (500) with no partial body. Each series and study row keeps whether it was archived as received: the commit that adds such an instance sets it, and every delete, undo, replace, edit and rebuild works it out again from the rows beneath in the same transaction, so these lists, the withheld marks and the search read no instance. The server's log carries no request or answer content at any level. A test starts a real server, receives synthetic files with unmistakable identifiers and drives the API, the DICOMweb and download routes and the command line as masked keys of every grant level, and requires that no original value appears in any answer, error, log, audit entry, event or command output.
+- Copy or move a patient or a study to another tenant (`TransferService`,
   `nopacs transfer`): a job in the source tenant reads the archived bytes
   through the checked read and hands them to the target's receiver of type
   `job`, so the target's routing, profile, checks and quota apply; each

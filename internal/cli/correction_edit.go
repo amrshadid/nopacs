@@ -64,7 +64,7 @@ func editPreviewDetails(t *v1.CorrectionTarget, p *v1.EditPreview, show bool) []
 		{Label: "Confirm", Value: output.Clean(p.GetConfirm())},
 	}
 	for _, in := range p.GetInstances() {
-		where := output.Clean(in.GetSubjectLabel()+"/"+in.GetSessionLabel()+"/"+in.GetScanLabel()) + " " + output.Clean(in.GetInstanceId())
+		where := output.Clean(in.GetPatientLabel()+"/"+in.GetStudyLabel()+"/"+in.GetSeriesLabel()) + " " + output.Clean(in.GetInstanceId())
 		pairs = append(pairs, output.Pair{Label: where, Value: "revision " + strconv.Itoa(int(in.GetRevision()))})
 		for _, a := range in.GetAttributes() {
 			pairs = append(pairs, output.Pair{Label: "  " + output.Clean(a.GetAttribute()), Value: editAttributeText(a, show)})
@@ -79,10 +79,10 @@ func (a *app) newCorrectionEdit() *cobra.Command {
 	var set, remove []string
 	var preview, showValues bool
 	cmd := &cobra.Command{
-		Use:   "edit <tenant> <subject>[/<session>[/<scan>]] [--instance UID] (--set Tag=Value | --remove Tag)... --reason TEXT [--preview] [--show-values]",
+		Use:   "edit <tenant> <patient>[/<study>[/<series>]] [--instance UID] (--set Tag=Value | --remove Tag)... --reason TEXT [--preview] [--show-values]",
 		Short: "Set, change or remove header values of archived instances",
-		Long: `Set, change or remove named attributes of every instance of a subject, a
-session, a scan or, with --instance, one instance of a scan. Each instance gets
+		Long: `Set, change or remove named attributes of every instance of a patient, a
+study, a series or, with --instance, one instance of a series. Each instance gets
 a later revision written by the DICOM library; the revision it supersedes stays,
 unserved, until the correction is purged after the grace period, and "correction
 undo" takes the edit back until then.
@@ -101,9 +101,9 @@ The command first asks the server for a preview: every instance and attribute,
 values hidden unless --show-values (recorded in the audit log). --preview shows
 it and stops; without it the command shows it and edits with its token, which
 holds only while the target is unchanged. A masked key is refused.`,
-		Example: `  nopacs correction edit lab1 sub-3f9a/ses-81c2/scan-7 --set SeriesDescription="T1 axial" --reason "series named wrongly at the scanner" --preview
-  nopacs correction edit lab1 sub-3f9a/ses-81c2 --remove StationName --reason "station named by the site"
-  nopacs correction edit lab1 sub-3f9a --set 0020,0011=12 --reason "series number typed wrongly" --json`,
+		Example: `  nopacs correction edit lab1 pat-3f9a/stu-81c2/ser-7 --set SeriesDescription="T1 axial" --reason "series named wrongly at the scanner" --preview
+  nopacs correction edit lab1 pat-3f9a/stu-81c2 --remove StationName --reason "station named by the site"
+  nopacs correction edit lab1 pat-3f9a --set 0020,0011=12 --reason "series number typed wrongly" --json`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			if err := checkReason(reason); err != nil {
@@ -153,7 +153,7 @@ holds only while the target is unchanged. A masked key is refused.`,
 	}
 	cmd.Flags().StringArrayVar(&set, "set", nil, "Tag=Value to set or change, by keyword or gggg,eeee (repeatable)")
 	cmd.Flags().StringArrayVar(&remove, "remove", nil, "Tag to remove, by keyword or gggg,eeee (repeatable)")
-	cmd.Flags().StringVar(&instance, "instance", "", "edit only this instance of the scan, by its id")
+	cmd.Flags().StringVar(&instance, "instance", "", "edit only this instance of the series, by its id")
 	cmd.Flags().StringVar(&reason, "reason", "", "why, in your own words, kept with the correction (required)")
 	cmd.Flags().BoolVar(&preview, "preview", false, "show what the edit would change, and change nothing")
 	cmd.Flags().BoolVar(&showValues, "show-values", false, "show each attribute's value now in the preview (recorded in the audit log)")

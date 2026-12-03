@@ -18,7 +18,7 @@ func TestReplicaBehindEvent(t *testing.T) {
 		t.Fatalf("a filter of replica_behind: %v", err)
 	}
 	at := time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)
-	want := ReplicaBehind{Replica: "copy", Primary: "main", LagMicros: (90 * time.Minute).Microseconds(), ScansBehind: 3}
+	want := ReplicaBehind{Replica: "copy", Primary: "main", LagMicros: (90 * time.Minute).Microseconds(), SeriesBehind: 3}
 	e, err := NewEvent(&want, at)
 	if err != nil {
 		t.Fatal(err)
@@ -29,7 +29,7 @@ func TestReplicaBehindEvent(t *testing.T) {
 		t.Errorf("read back %+v %v from %s; want %+v", p, ok, e.Payload(), want)
 	}
 	for _, bad := range []ReplicaBehind{{Replica: "", Primary: "main"}, {Replica: "copy", Primary: "main", LagMicros: -1},
-		{Replica: "copy", Primary: "main", ScansBehind: -1}} {
+		{Replica: "copy", Primary: "main", SeriesBehind: -1}} {
 		if _, err := NewEvent(&bad, at); fault.KindOf(err) != fault.Invalid {
 			t.Errorf("%+v: %v, want invalid", bad, err)
 		}

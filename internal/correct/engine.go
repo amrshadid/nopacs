@@ -51,12 +51,12 @@ type Config struct {
 	// The server sets it; nil leaves the token unkeyed, the store's own,
 	// which only a test that drives the store directly wants.
 	ConfirmKey *secret.DerivedKey
-	// LockScan takes the lock the reception pipeline holds while it
-	// rewrites a scan's manifest and sidecar (receive.Pipeline.LockScan),
+	// LockSeries takes the lock the reception pipeline holds while it
+	// rewrites a series' manifest and sidecar (receive.Pipeline.LockSeries),
 	// by storage and manifest key, and returns its release; a purge or a
 	// replace that rewrites them in place holds it too. Nil uses a lock of
 	// the engine's own, which serializes only the engine's writers.
-	LockScan func(storage, manifestKey string) func()
+	LockSeries func(storage, manifestKey string) func()
 	// RemoveIncoming removes, from the incoming area, the bytes of the
 	// files a delete's purge cleared (tenant.Corrections.ClearWithdrawn);
 	// nil leaves them to the reception pipeline's start, which removes
@@ -197,7 +197,7 @@ type Engine struct {
 	cfg Config
 	// seams are the test's.
 	seams seams
-	// locks is the engine's own scan lock, when Config.LockScan is nil.
+	// locks is the engine's own series lock, when Config.LockSeries is nil.
 	locks keyLocks
 	// copying holds the relabels whose copy runs in this process: a stop
 	// asked meanwhile leaves the removal of the copies to the copy, which
@@ -223,7 +223,7 @@ type seams struct {
 	// the store when it answers holds (holdAsker), false otherwise.
 	held func(ctx context.Context, c tenant.Correction) bool
 	// editBound, when above zero, replaces tenant.MaxEditInstances as the
-	// size past which a move's identity rewrite edits a session a scan at a
+	// size past which a move's identity rewrite edits a study one series at a
 	// time.
 	editBound int64
 }
@@ -273,10 +273,10 @@ func (k *keyLocks) lock(name string) func() {
 	}
 }
 
-// lockScan takes the scan lock of the manifest key on a storage.
-func (e *Engine) lockScan(storage, manifestKey string) func() {
-	if e.cfg.LockScan != nil {
-		return e.cfg.LockScan(storage, manifestKey)
+// lockSeries takes the series lock of the manifest key on a storage.
+func (e *Engine) lockSeries(storage, manifestKey string) func() {
+	if e.cfg.LockSeries != nil {
+		return e.cfg.LockSeries(storage, manifestKey)
 	}
 	return e.locks.lock(storage + "\x00" + manifestKey)
 }
@@ -372,17 +372,17 @@ const (
 // whole.
 var errCopy = errors.New("an object could not be read whole")
 
-// recordOf returns the record of c on the storage named, naming the scans
+// recordOf returns the record of c on the storage named, naming the series
 // given (a replica's are its primary's) and, for a purge, what that storage
 // did.
-func recordOf(c tenant.Correction, scans []tenant.CorrectionScan, storage string) record.Correction {
+func recordOf(c tenant.Correction, seriesList []tenant.CorrectionSeries, storage string) record.Correction {
 	r := record.Correction{Format: record.Format, ID: c.ID, Kind: c.Kind, State: c.State, ReasonSHA256: record.ReasonDigest(c.Reason),
 		Created: c.Created}
 	if c.State.Published() || c.State == record.StateUndone {
 		r.CommittedAt, r.PurgeAfter = c.CommitTime, c.PurgeAfter
 	}
-	for _, s := range scans {
-		r.Scans = append(r.Scans, record.Scan{Subject: s.Path.Subject, Session: s.Path.Session, Scan: s.Path.Scan,
+	for _, s := range seriesList {
+		r.Series = append(r.Series, record.Series{Patient: s.Path.Patient, Study: s.Path.Study, Series: s.Path.Series,
 			StudyUID: s.StudyUID, SeriesUID: s.SeriesUID})
 	}
 	switch c.Kind {
@@ -392,16 +392,16 @@ func recordOf(c tenant.Correction, scans []tenant.CorrectionScan, storage string
 			r.Instances = []string{c.Target.Instance}
 		}
 	case record.KindRelabel:
-		from := map[string]string{record.LevelSubject: c.Target.Subject, record.LevelSession: c.Target.Session,
-			record.LevelScan: c.Target.Scan}[c.Level]
+		from := map[string]string{record.LevelPatient: c.Target.Patient, record.LevelStudy: c.Target.Study,
+			record.LevelSeries: c.Target.Series}[c.Level]
 		r.Relabel = &record.Relabel{Level: c.Level, From: from, To: c.ToLabel}
 	case record.KindMove:
-		r.Move = &record.Move{Level: c.Level, From: c.Target.Subject, To: c.ToLabel}
+		r.Move = &record.Move{Level: c.Level, From: c.Target.Patient, To: c.ToLabel}
 	case record.KindReplace:
 		r.Replace = &record.Replacement{SOPInstanceUID: c.Target.Instance, OldRevision: c.OldRevision, NewRevision: c.NewRevision,
 			OldSHA256: hex.EncodeToString(c.OldSHA256[:]), NewSHA256: hex.EncodeToString(c.NewSHA256[:])}
 	case record.KindEdit:
-		r.Level, r.Edits = c.Level, editRecords(c.Edits, scans)
+		r.Level, r.Edits = c.Level, editRecords(c.Edits, seriesList)
 	}
 	if c.State == record.StatePurging || c.State == record.StatePurged {
 		r.Purge = &record.Purge{}
@@ -415,11 +415,11 @@ func recordOf(c tenant.Correction, scans []tenant.CorrectionScan, storage string
 	return r
 }
 
-// byStorage groups scans by their storage, in order of storage.
-func byStorage(scans []tenant.CorrectionScan) ([]string, map[string][]tenant.CorrectionScan) {
+// byStorage groups series by their storage, in order of storage.
+func byStorage(seriesList []tenant.CorrectionSeries) ([]string, map[string][]tenant.CorrectionSeries) {
 	var names []string
-	out := map[string][]tenant.CorrectionScan{}
-	for _, s := range scans {
+	out := map[string][]tenant.CorrectionSeries{}
+	for _, s := range seriesList {
 		if _, ok := out[s.Storage]; !ok {
 			names = append(names, s.Storage)
 		}
@@ -435,11 +435,11 @@ func byStorage(scans []tenant.CorrectionScan) ([]string, map[string][]tenant.Cor
 // records that lag their rows through here too, so every record on a
 // storage carries a MAC this installation made.
 func (e *Engine) writeRecords(ctx context.Context, c tenant.Correction) error {
-	scans, err := e.cfg.Store.CorrectionScans(ctx, c.ID)
+	seriesList, err := e.cfg.Store.CorrectionSeries(ctx, c.ID)
 	if err != nil {
 		return err
 	}
-	names, groups := byStorage(scans)
+	names, groups := byStorage(seriesList)
 	for _, name := range names {
 		if err := e.putRecord(ctx, c, groups[name], name); err != nil {
 			return err
@@ -451,10 +451,10 @@ func (e *Engine) writeRecords(ctx context.Context, c tenant.Correction) error {
 	return e.writeReplicaRecords(ctx, c, groups)
 }
 
-// putRecord puts c's record on the storage named, naming scans, inside the
+// putRecord puts c's record on the storage named, naming series, inside the
 // storage's write gate (gated): a record put on a place a switch swapped
 // away would be on the old store only.
-func (e *Engine) putRecord(ctx context.Context, c tenant.Correction, scans []tenant.CorrectionScan, storage string) error {
+func (e *Engine) putRecord(ctx context.Context, c tenant.Correction, seriesList []tenant.CorrectionSeries, storage string) error {
 	if c.Kind == record.KindEdit && len(c.Edits) == 0 {
 		// A correction read with a list carries no edits; its record names
 		// them.
@@ -464,7 +464,7 @@ func (e *Engine) putRecord(ctx context.Context, c tenant.Correction, scans []ten
 		}
 		c.Edits = edits
 	}
-	b, err := record.EncodeCorrection(recordOf(c, scans, storage), e.cfg.TenantID, e.cfg.Keys)
+	b, err := record.EncodeCorrection(recordOf(c, seriesList, storage), e.cfg.TenantID, e.cfg.Keys)
 	if err != nil {
 		return fault.Wrap(fault.Internal, err, "a correction record cannot be made")
 	}

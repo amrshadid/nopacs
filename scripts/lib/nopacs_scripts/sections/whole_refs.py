@@ -1,8 +1,8 @@
 """The groups of the proof of keeping the archive whole that follow an
 instance through its corrections: what ResolveInstances answers for each
 revision a platform kept, whether the references inside a segmentation
-still resolve after its subject is relabeled and a referenced instance
-replaced, and what a scan's sidecar says of the bytes it received. Each is
+still resolve after its patient is relabeled and a referenced instance
+replaced, and what a series' sidecar says of the bytes it received. Each is
 judged by hashlib, pydicom, curl, sqlite3 and dcmtk, never by NoPACs.
 
   resolve     current, superseded, deleted and unknown revisions; an old label
@@ -74,9 +74,9 @@ def group_resolve(p):
     replaced, current, deleted = s.uids["be1"][0], s.uids["be1"][1], s.uids["al1"][0]
     be, al = row_of(p, replaced), row_of(p, deleted)
     corr = replace_by(p, p.raw_port, corrected_copy(s.files["be1"][0], os.path.join(p.work, "corrected.dcm")))
-    dele = p.mj("correction", "delete", "lab", al["subject"], "--reason", "consent withdrawn", "--yes")["correction"]["id"]
+    dele = p.mj("correction", "delete", "lab", al["patient"], "--reason", "consent withdrawn", "--yes")["correction"]["id"]
     root = p.storage_root()
-    r2 = "data/%s/%s/%s/%s.r2.dcm" % (be["subject"], be["session"], be["scan"], replaced)
+    r2 = "data/%s/%s/%s/%s.r2.dcm" % (be["patient"], be["study"], be["series"], replaced)
     sha_r2 = hashlib.sha256(open(os.path.join(root, r2), "rb").read()).hexdigest()
     cur = row_of(p, current)
     sha_cur = hashlib.sha256(open(os.path.join(root, cur["storage_key"]), "rb").read()).hexdigest()
@@ -92,19 +92,19 @@ def group_resolve(p):
                        for (u, r), g in zip([(replaced, 1), (replaced, 2), (current, 1), (deleted, 1), (unknown, 1), (current, 3)], d)),
              ["answered %s" % json.dumps(got)[:600], "the .r2.dcm object's SHA-256 %s, the current one's %s, the replace %s, the delete %s"
               % (sha_r2[:12], sha_cur[:12], corr["id"][-8:], dele[-8:])])
-    old = be["subject"]
+    old = be["patient"]
     # A correction on a target waits for the one before to be purged.
     p.m("correction", "purge", "lab", corr["id"], "--wait", "--yes")
-    p.m("correction", "relabel", "lab", old, "--to", "sub-beta-new", "--reason", "wrong subject id at the scanner", "--wait")
+    p.m("correction", "relabel", "lab", old, "--to", "pat-beta-new", "--reason", "wrong patient id at the scanner", "--wait")
     after = resolve(p, [(current, 1)])
     p.result("12 after a relabel the revision is still current, and names the new label", after and after[0].get("disposition") == DISP + "CURRENT"
-             and after[0].get("subjectLabel") == "sub-beta-new", "answered %s, subject label %s" % (after[0].get("disposition") if after else None,
-                                                                                                 after[0].get("subjectLabel") if after else None))
+             and after[0].get("patientLabel") == "pat-beta-new", "answered %s, patient label %s" % (after[0].get("disposition") if after else None,
+                                                                                                 after[0].get("patientLabel") if after else None))
     code, _, body, _ = p.curl(instance_route(cur))
-    st, a = p.call("nopacs.v1.CatalogService/ListSessions", {"tenant": "lab", "subjectLabel": old})
+    st, a = p.call("nopacs.v1.CatalogService/ListStudies", {"tenant": "lab", "patientLabel": old})
     msgs = [body.decode("latin-1"), a.get("message", "")]
-    p.result("12 the old label answers not found naming the new one (curl of the instance, ListSessions)", code == 404 and st == 404
-             and all("sub-beta-new" in m for m in msgs), "GET HTTP %d %s; ListSessions HTTP %d %s" % (code, msgs[0][:120], st, msgs[1][:120]))
+    p.result("12 the old label answers not found naming the new one (curl of the instance, ListStudies)", code == 404 and st == 404
+             and all("pat-beta-new" in m for m in msgs), "GET HTTP %d %s; ListStudies HTTP %d %s" % (code, msgs[0][:120], st, msgs[1][:120]))
 
 
 # ---- group: references ----
@@ -179,12 +179,12 @@ def group_references(p):
     sent_refs = referenced_uids(dcmread(seg))
     # The basic profile removes the Source Image Sequence (PS3.15 E.1-1, X),
     # so the references kept are the Referenced Series Sequence's.
-    p.result("13 the SEG and its CT series, de-identified in two receptions, are held under one subject, the SEG's references the CT's new UIDs (pydicom)",
-             len({r["subject"] for r in rows}) == 1 and set(refs) == ct_uids and not (set(refs) & sent_uids),
+    p.result("13 the SEG and its CT series, de-identified in two receptions, are held under one patient, the SEG's references the CT's new UIDs (pydicom)",
+             len({r["patient"] for r in rows}) == 1 and set(refs) == ct_uids and not (set(refs) & sent_uids),
              "%d Referenced SOP Instance UIDs kept in the archived SEG (of %d sent; the profile removes the frames' Source Image Sequence) naming %d distinct "
-             "instances, all among the %d CT instances held, none a UID as sent; subject %s"
-             % (len(refs), len(sent_refs), len(set(refs)), len(ct_uids), rows[0]["subject"]), ["refs %s" % sorted(set(refs))[:3], "held %s" % sorted(ct_uids)[:3]])
-    rel = p.mj("correction", "relabel", "lab", rows[0]["subject"], "--to", "sub-seg-fixed", "--reason", "wrong subject id at the scanner", "--wait")
+             "instances, all among the %d CT instances held, none a UID as sent; patient %s"
+             % (len(refs), len(sent_refs), len(set(refs)), len(ct_uids), rows[0]["patient"]), ["refs %s" % sorted(set(refs))[:3], "held %s" % sorted(ct_uids)[:3]])
+    rel = p.mj("correction", "relabel", "lab", rows[0]["patient"], "--to", "pat-seg-fixed", "--reason", "wrong patient id at the scanner", "--wait")
     # A correction on a target waits for the one before to be purged.
     p.m("correction", "purge", "lab", rel["correction"]["id"], "--wait", "--yes")
     corr = replace_by(p, p.deid_port, corrected_copy(cts[1], os.path.join(sd, "ct-corrected.dcm")))

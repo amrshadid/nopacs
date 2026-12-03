@@ -14,7 +14,7 @@ import "nopacs/v1/quarantine.proto";
 // carried through its steps until every file is archived and verified,
 // ignored as a duplicate, or quarantined. Files of the same study that come
 // after a reception is complete start a new reception: the next arrival of
-// the same session, with the same labels. A reception is made by the
+// the same study, with the same labels. A reception is made by the
 // server, never by a call; its record stays after it ends, and its history
 // is never rewritten.
 //
@@ -46,7 +46,7 @@ service ReceptionService {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
 
-  // GetReception answers one reception, with the scans it archived into and
+  // GetReception answers one reception, with the series it archived into and
   // the other arrivals of its study.
   //
   // Role: reader on the tenant.
@@ -61,29 +61,29 @@ service ReceptionService {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
 
-  // GetSessionIngest answers every arrival of a session, the earliest first,
-  // each with its step, its counts and what it brought: the scans it
+  // GetStudyIngest answers every arrival of a study, the earliest first,
+  // each with its step, its counts and what it brought: the series it
   // archived into and the files it quarantined, by reason. It is the read
-  // behind the session_settled event (EVENT_TYPE_SESSION_SETTLED): a platform
+  // behind the study_settled event (EVENT_TYPE_STUDY_SETTLED): a platform
   // that missed the event, or started after it, reads the same facts here.
   // An arrival that has not ended shows what it holds so far, and settled
-  // says whether every arrival has ended. The session is found by its
+  // says whether every arrival has ended. The study is found by its
   // present labels; the arrivals are those of its study, so one that failed
-  // before anything was archived has no session to name and is read through
+  // before anything was archived has no study to name and is read through
   // ListReceptions. It answers labels, codes and counts only, so a masked
   // key (Key.masked) may call it.
   //
   // Role: reader on the tenant.
-  // Audit: one entry in the tenant's log, with the session's labels as its
+  // Audit: one entry in the tenant's log, with the study's labels as its
   // object.
   // Errors: unauthenticated, permission denied (no grant; also a tenant that
   // does not exist, for a caller who may not list every tenant), invalid,
-  // not found (the tenant has no session with those labels, or the session
+  // not found (the tenant has no study with those labels, or the study
   // was renamed or moved, in which case the error names its present
   // labels; a tenant that does not exist, for a caller who may list every
   // tenant), unavailable (the tenant's database does not answer, or the tenant is
   // not ready).
-  rpc GetSessionIngest(GetSessionIngestRequest) returns (GetSessionIngestResponse) {
+  rpc GetStudyIngest(GetStudyIngestRequest) returns (GetStudyIngestResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
 
@@ -154,12 +154,12 @@ enum ReceptionStep {
   // whole.
   RECEPTION_STEP_COMPLETE = 2;
 
-  // Each file has its subject, session and scan, matched by UID or labeled
+  // Each file has its patient, study and series, matched by UID or labeled
   // by the receiver's naming rule.
   RECEPTION_STEP_IDENTIFIED = 3;
 
   // Every file not ignored or quarantined is written to the storage, with
-  // each scan's manifest and metadata, and cataloged.
+  // each series' manifest and metadata, and cataloged.
   RECEPTION_STEP_ARCHIVED = 4;
 
   // Every archived file was read back from the storage and its SHA-256
@@ -243,7 +243,7 @@ message Reception {
 
   // Its place among the receptions of the same study in the tenant, from 1,
   // in the order of their first file: 1 for the first, 2 for a later
-  // arrival of files of the same session, and so on.
+  // arrival of files of the same study, and so on.
   int32 arrival = 4;
 
   // Where it is in its handling.
@@ -252,13 +252,13 @@ message Reception {
   // Its files and bytes so far.
   ReceptionCounts counts = 6;
 
-  // The label of the subject its session belongs to. Empty until the
+  // The label of the patient its study belongs to. Empty until the
   // reception is identified.
-  string subject_label = 7;
+  string patient_label = 7;
 
-  // The label of its session. Empty until the reception is identified; the
+  // The label of its study. Empty until the reception is identified; the
   // same for every arrival of the study.
-  string session_label = 8;
+  string study_label = 8;
 
   // The name of the storage its files are archived to. Empty until the
   // reception is identified.
@@ -313,16 +313,16 @@ message Reception {
   google.protobuf.Timestamp discard_time = 21;
 }
 
-// ReceptionScan is one scan a reception archived files into.
-message ReceptionScan {
-  // The scan's label.
+// ReceptionSeries is one series a reception archived files into.
+message ReceptionSeries {
+  // The series' label.
   string label = 1;
 
-  // The scan's Series Instance UID (0020,000E), as received (PS3.3
+  // The series' Series Instance UID (0020,000E), as received (PS3.3
   // C.7.3.1). Empty for a masked key (Key.masked): it is an original value.
   string series_instance_uid = 2;
 
-  // The instances this reception archived into the scan. A scan that a
+  // The instances this reception archived into the series. A series that a
   // later arrival added to holds instances of each arrival; this counts
   // this reception's.
   int64 files = 3;
@@ -412,13 +412,13 @@ message GetReceptionResponse {
   // The reception.
   Reception reception = 1;
 
-  // The scans it archived files into, ordered by label. Empty until it is
-  // archived. At most 10000; a reception into more scans than that answers
-  // the first 10000 and sets scans_truncated.
-  repeated ReceptionScan scans = 2;
+  // The series it archived files into, ordered by label. Empty until it is
+  // archived. At most 10000; a reception into more series than that answers
+  // the first 10000 and sets series_truncated.
+  repeated ReceptionSeries series = 2;
 
-  // Whether scans holds only the first 10000.
-  bool scans_truncated = 3;
+  // Whether series holds only the first 10000.
+  bool series_truncated = 3;
 
   // Every reception of the same study in the tenant, this one included,
   // in the order of their arrival number. At most the 100 latest; the
@@ -427,19 +427,19 @@ message GetReceptionResponse {
   repeated ReceptionArrival arrivals = 4;
 }
 
-// IngestScan is what one reception did to one scan. It holds the scan's
+// IngestSeries is what one reception did to one series. It holds the series'
 // label and counts, never a value read from a file.
-message IngestScan {
-  // The scan's label.
+message IngestSeries {
+  // The series' label.
   string label = 1;
 
-  // The instances the reception confirmed in the scan.
+  // The instances the reception confirmed in the series.
   int64 instances_archived_now = 2;
 
-  // The instances the scan holds now, whichever arrival brought them.
-  int64 instances_in_scan_now = 3;
+  // The instances the series holds now, whichever arrival brought them.
+  int64 instances_in_series_now = 3;
 
-  // The bytes the reception archived into the scan.
+  // The bytes the reception archived into the series.
   int64 bytes = 4;
 }
 
@@ -455,12 +455,12 @@ message IngestQuarantine {
 // IngestSummary is what a reception brought, from its own records. It names
 // labels, codes and counts only: no UID, Patient ID or name.
 message IngestSummary {
-  // The scans it archived into, in the order they were made. At most 1000;
-  // a reception into more sets scans_truncated.
-  repeated IngestScan scans = 1;
+  // The series it archived into, in the order they were made. At most 1000;
+  // a reception into more sets series_truncated.
+  repeated IngestSeries series = 1;
 
-  // Whether scans holds only the first 1000.
-  bool scans_truncated = 2;
+  // Whether series holds only the first 1000.
+  bool series_truncated = 2;
 
   // The files it quarantined, by reason, each reason once, in the order of
   // the reasons' codes' names.
@@ -472,7 +472,7 @@ message IngestSummary {
   // The profile its files were de-identified with, and its version; empty
   // and 0 when the receiver archives as received. In a settled event this
   // is what the arrival was de-identified with when it ended. In a read of
-  // a session's arrivals it is worked out when asked, from the arrival's
+  // a study's arrivals it is worked out when asked, from the arrival's
   // routing and the receiver's present configuration, so it names the
   // present profile if the receiver's was changed or removed since.
   string profile = 5;
@@ -481,7 +481,7 @@ message IngestSummary {
   int32 profile_version = 6;
 
   // What the study's latest MPPS said when it was read: a platform that
-  // receives MPPS waits for its SessionCompleted, one without keeps to the
+  // receives MPPS waits for its StudyCompleted, one without keeps to the
   // quiet period.
   MppsSummary mpps = 7;
 }
@@ -518,8 +518,8 @@ message MppsSummary {
   int64 arrived = 3;
 }
 
-// SessionArrival is one arrival of a session, as GetSessionIngest lists it.
-message SessionArrival {
+// StudyArrival is one arrival of a study, as GetStudyIngest lists it.
+message StudyArrival {
   // The reception's id.
   string reception = 1;
 
@@ -554,28 +554,28 @@ message SessionArrival {
   IngestSummary summary = 11;
 }
 
-// GetSessionIngestRequest names a session.
-message GetSessionIngestRequest {
+// GetStudyIngestRequest names a study.
+message GetStudyIngestRequest {
   // The tenant, by name. Required.
   string tenant = 1;
 
-  // The subject's label. Required.
-  string subject_label = 2;
+  // The patient's label. Required.
+  string patient_label = 2;
 
-  // The session's label. Required.
-  string session_label = 3;
+  // The study's label. Required.
+  string study_label = 3;
 
-  // The stable id of the session, instead of its labels: one or the other,
+  // The stable id of the study, instead of its labels: one or the other,
   // never both.
   string id = 4;
 }
 
-// GetSessionIngestResponse is every arrival of a session.
-message GetSessionIngestResponse {
+// GetStudyIngestResponse is every arrival of a study.
+message GetStudyIngestResponse {
   // The arrivals, the earliest first. At most the first 50.
-  repeated SessionArrival arrivals = 1;
+  repeated StudyArrival arrivals = 1;
 
-  // Whether the session was received more than 50 times and arrivals holds
+  // Whether the study was received more than 50 times and arrivals holds
   // only the first 50.
   bool arrivals_truncated = 2;
 

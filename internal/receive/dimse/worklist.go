@@ -140,7 +140,7 @@ func (h *handler) HandleNSet(ctx context.Context, req *network.NSetRequest) (*ne
 }
 
 // completeEvery is how often the listener checks its completed MPPS whose
-// session is not yet whole: a study is told complete within seconds of its
+// study is not yet whole: a study is told complete within seconds of its
 // last image, while a receiver with none owed reads one small index.
 const completeEvery = 5 * time.Second
 

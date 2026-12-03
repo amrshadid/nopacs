@@ -52,7 +52,7 @@ describe.skipIf(!storescu || !storescp)("following a send job", () => {
   let peer: ChildProcess;
   let received: string;
   let roots: string;
-  let subject = "";
+  let patient = "";
 
   beforeAll(async () => {
     // The server ends a stream whose call set no deadline after STREAM_DEADLINE
@@ -93,17 +93,17 @@ describe.skipIf(!storescu || !storescp)("following a send job", () => {
       // The study is archived as received, which a sender sends only when marked.
       "--allow-identified");
     client = createNopacsClient({ baseUrl: `http://${server.address}`, key: server.key });
-    for (let i = 0; i < 300 && !subject; i++) {
+    for (let i = 0; i < 300 && !patient; i++) {
       let n = 0n;
       let first = "";
-      for await (const s of pages(client.catalog.listSubjects, { tenant: TENANT }, "subjects")) {
+      for await (const s of pages(client.catalog.listPatients, { tenant: TENANT }, "patients")) {
         n += s.instanceCount;
         first ||= s.label;
       }
-      if (n === BigInt(STUDY.length)) subject = first;
+      if (n === BigInt(STUDY.length)) patient = first;
       else await sleep(100);
     }
-    if (!subject) throw new Error("the study was not archived in 30 seconds");
+    if (!patient) throw new Error("the study was not archived in 30 seconds");
   });
 
   afterAll(async () => {
@@ -114,7 +114,7 @@ describe.skipIf(!storescu || !storescp)("following a send job", () => {
 
   it("follows a job to its end, and the peer holds the data sets that were archived", async () => {
     const updates: Job[] = [];
-    for await (const job of followJob(client, { tenant: TENANT, sender: "peer", subject })) updates.push(job);
+    for await (const job of followJob(client, { tenant: TENANT, sender: "peer", patient })) updates.push(job);
     expect(updates[0]!.state).toBe(JobState.QUEUED);
     const last = updates.at(-1)!;
     expect(last.state).toBe(JobState.DONE);
@@ -140,7 +140,7 @@ describe.skipIf(!storescu || !storescp)("following a send job", () => {
     const started = Date.now();
     const updates: Job[] = [];
     try {
-      for await (const job of followJob(client, { tenant: TENANT, sender: "peer", subject })) updates.push(job);
+      for await (const job of followJob(client, { tenant: TENANT, sender: "peer", patient })) updates.push(job);
     } finally {
       clearTimeout(enable);
     }
@@ -153,14 +153,14 @@ describe.skipIf(!storescu || !storescp)("following a send job", () => {
   it("run as a program prints each step and ends zero; a target that is not one is refused", async () => {
     const lines: string[] = [];
     const env = { NOPACS_URL: `http://${server.address}`, NOPACS_KEY: server.key };
-    expect(await main([TENANT, "peer", subject], env, (l) => lines.push(l))).toBe(0);
+    expect(await main([TENANT, "peer", patient], env, (l) => lines.push(l))).toBe(0);
     expect(lines[0]).toContain("queued");
     expect(lines.at(-1)).toContain("done");
     expect(lines.at(-1)).toContain(`${STUDY.length} of ${STUDY.length} instances answered`);
     expect(lines.join("\n")).not.toContain(server.key);
 
     const refused: string[] = [];
-    expect(await main([TENANT, "peer", "sub//scan"], env, (l) => refused.push(l))).toBe(2);
+    expect(await main([TENANT, "peer", "sub//series"], env, (l) => refused.push(l))).toBe(2);
     expect(refused[0]).toContain("usage:");
   });
 

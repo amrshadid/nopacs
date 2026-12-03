@@ -217,9 +217,9 @@ func TestStudyAndInstanceKeysMatchAsCFind(t *testing.T) {
 
 	t.Run("Instances", func(t *testing.T) {
 		images, tried := 0, 0
-		for _, se := range st.series {
-			study := st.study[se]
-			base := "studies/" + study + "/series/" + se + "/instances"
+		for _, se := range st.seriesUID {
+			studyUID := st.studyUID[se]
+			base := "studies/" + studyUID + "/series/" + se + "/instances"
 			inst := results(t, st.get(t, reader, base))
 			if len(inst) < 2 {
 				continue
@@ -238,7 +238,7 @@ func TestStudyAndInstanceKeysMatchAsCFind(t *testing.T) {
 				for _, v := range vs {
 					hex := tag.Tag(k).Hex()
 					a := st.get(t, reader, base+"?"+tag.Tag(k).GetKeyword()+"="+url.QueryEscape(v))
-					got, err := f.find(t, "IMAGE", map[uint32]string{0x0020000D: study, 0x0020000E: se, k: v}, 0x00080018)
+					got, err := f.find(t, "IMAGE", map[uint32]string{0x0020000D: studyUID, 0x0020000E: se, k: v}, 0x00080018)
 					if err != nil {
 						t.Errorf("%s=%s: C-FIND %v", hex, v, err)
 						continue
@@ -277,8 +277,8 @@ func TestStudyAndInstanceKeysMatchAsCFind(t *testing.T) {
 func TestQIDOKeysReadAsCFindReadsThem(t *testing.T) {
 	st := newSeriesTenant(t)
 	reader := st.f.lab1Reader
-	se := st.series[0]
-	base := "studies/" + st.study[se] + "/series/" + se + "/instances"
+	se := st.seriesUID[0]
+	base := "studies/" + st.studyUID[se] + "/series/" + se + "/instances"
 
 	for _, rest := range []string{
 		"studies?StudyDate=2024", "instances?StudyDate=2024",
@@ -320,8 +320,8 @@ func TestQIDOKeysReadAsCFindReadsThem(t *testing.T) {
 	// (HHMM): the bound is HHMM00, so a time later in that minute is past
 	// it, at the instance level as in the search tables.
 	timed := 0
-	for _, se := range st.series {
-		path := "studies/" + st.study[se] + "/series/" + se + "/instances"
+	for _, se := range st.seriesUID {
+		path := "studies/" + st.studyUID[se] + "/series/" + se + "/instances"
 		one := results(t, st.get(t, reader, path+"?includefield=StudyTime"))[0]
 		tm := value(one, "00080030")
 		if len(tm) < 6 || tm[4:6] == "00" {

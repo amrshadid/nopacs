@@ -24,11 +24,11 @@ func runCorrections(t *testing.T, open OpenEvents) {
 		name string
 		fn   func(*cenv)
 	}{
-		{"DeleteSubjectAndUndo", testDeleteSubjectAndUndo},
+		{"DeletePatientAndUndo", testDeletePatientAndUndo},
 		{"DeleteUndoKeepsAETitles", testDeleteUndoKeepsAETitles},
 		{"DeleteRefusals", testDeleteRefusals},
 		{"DeleteInstance", testDeleteInstance},
-		{"DeleteLastInstanceIsTheScan", testDeleteLastInstance},
+		{"DeleteLastInstanceIsTheSeries", testDeleteLastInstance},
 		{"UndoAfterItsIDsWereTaken", testUndoAfterIDsTaken},
 		{"PurgeRecordsObjects", testPurgeRecordsObjects},
 		{"AbandonAndPending", testAbandonAndPending},
@@ -46,8 +46,8 @@ func runCorrections(t *testing.T, open OpenEvents) {
 		{"DeleteHoldsItsLabels", testDeleteHoldsItsLabels},
 		{"ClockAndPurgeTargets", testClockAndPurgeTargets},
 		{"JobMeetsDeletes", testJobMeetsDeletes},
-		{"MoveSession", testMoveSession},
-		{"MergeSubjects", testMergeSubjects},
+		{"MoveStudy", testMoveStudy},
+		{"MergePatients", testMergePatients},
 		{"MergeUndo", testMergeUndo},
 		{"IDsThroughCorrections", testIDsThroughCorrections},
 		{"IDsOfMerge", testIDsOfMerge},
@@ -108,15 +108,15 @@ func (e *cenv) wantRetainedDue(now time.Time, versions []string) {
 	}
 }
 
-// setupTwo archives two sessions of the subject sub-01 at the receiver
-// recv: ses-1 of study 1 with two scans of three instances, ses-2 of study
-// 2 with one scan of two, both receptions done.
+// setupTwo archives two studies of the patient pat-01 at the receiver
+// recv: stu-1 of study 1 with two series of three instances, stu-2 of study
+// 2 with one series of two, both receptions done.
 func (e *cenv) setupTwo() (archived, archived) {
 	e.Helper()
 	e.createReceiver("recv", "store", 11112)
-	a := e.archive("recv", 1, 2, 3, 0, at(0), "ses-1")
+	a := e.archive("recv", 1, 2, 3, 0, at(0), "stu-1")
 	e.finish(a)
-	b := e.archive("recv", 2, 1, 2, 10000, at(100), "ses-2")
+	b := e.archive("recv", 2, 1, 2, 10000, at(100), "stu-2")
 	e.finish(b)
 	return a, b
 }
@@ -186,18 +186,18 @@ func (e *cenv) changedEvents() []*tenant.CatalogChanged {
 	return out
 }
 
-// testDeleteSubjectAndUndo guards a subject's delete: the preview's counts;
+// testDeletePatientAndUndo guards a patient's delete: the preview's counts;
 // nothing hidden while prepared, though its arrivals already match; every
 // row hidden and every total moved by the publish, with its event; a
 // publish run again changes nothing; the undo shows every row again as it
 // was, totals recounted, and its targets stop matching.
-func testDeleteSubjectAndUndo(e *cenv) {
+func testDeletePatientAndUndo(e *cenv) {
 	a, _ := e.setupTwo()
 	before := e.totals()
-	target := tenant.CorrectionTarget{Subject: "sub-01"}
+	target := tenant.CorrectionTarget{Patient: "pat-01"}
 	p, err := e.p.PreviewDelete(e.ctx, target, at(500))
 	e.ok("PreviewDelete", err)
-	if want := (tenant.CorrectionCounts{Subjects: 1, Sessions: 2, Scans: 3, Instances: 8, Bytes: p.Counts.Bytes}); p.Counts != want ||
+	if want := (tenant.CorrectionCounts{Patients: 1, Studies: 2, Series: 3, Instances: 8, Bytes: p.Counts.Bytes}); p.Counts != want ||
 		p.Counts.Bytes <= 0 || len(p.Storages) != 1 || p.Storages[0] != "store" {
 		e.Fatalf("the preview is %+v, want %+v on store", p, want)
 	}
@@ -205,15 +205,15 @@ func testDeleteSubjectAndUndo(e *cenv) {
 	if e.totals() != before {
 		e.Fatal("a prepared delete changed the catalog")
 	}
-	m := e.matches(tenant.DeletedProbe{Subject: "sub-01", StudyUID: uidOf(1, 1), Series: []string{uidOf(2, 100)},
+	m := e.matches(tenant.DeletedProbe{Patient: "pat-01", StudyUID: uidOf(1, 1), Series: []string{uidOf(2, 100)},
 		Instances: []string{a.files[0].SOPInstanceUID}})
-	if m.Subject != c.ID || m.Study != c.ID || m.Series[uidOf(2, 100)] != c.ID || m.Of(uidOf(2, 100), a.files[0].SOPInstanceUID) != c.ID {
-		e.Fatalf("a prepared subject's delete matches %+v, want its id %s for the subject, study and series", m, c.ID)
+	if m.Patient != c.ID || m.Study != c.ID || m.Series[uidOf(2, 100)] != c.ID || m.Of(uidOf(2, 100), a.files[0].SOPInstanceUID) != c.ID {
+		e.Fatalf("a prepared patient's delete matches %+v, want its id %s for the patient, study and series", m, c.ID)
 	}
-	scans, err := e.p.CorrectionScans(e.ctx, c.ID)
-	e.ok("CorrectionScans", err)
-	if len(scans) != 3 || scans[0].Storage != "store" || scans[0].NewPath != scans[0].Path {
-		e.Fatalf("the delete's scans are %+v, want three on store", scans)
+	seriesList, err := e.p.CorrectionSeries(e.ctx, c.ID)
+	e.ok("CorrectionSeries", err)
+	if len(seriesList) != 3 || seriesList[0].Storage != "store" || seriesList[0].NewPath != seriesList[0].Path {
+		e.Fatalf("the delete's series are %+v, want three on store", seriesList)
 	}
 	c = e.commit(c.ID, 600, nil)
 	if !c.CommitTime.Equal(at(600)) || !c.PurgeAfter.Equal(at(600).Add(grace)) {
@@ -223,66 +223,66 @@ func testDeleteSubjectAndUndo(e *cenv) {
 		e.Fatalf("after the publish the catalog totals %+v, want nothing", got)
 	}
 	e.wantTotalsRecounted("after the publish")
-	if _, err := e.p.CatalogScan(e.ctx, label.Path{Subject: "sub-01", Session: "ses-1", Scan: "scan-" + uidOf(2, 100)}); fault.KindOf(err) != fault.NotFound {
-		e.Fatalf("a hidden scan is read: %v", err)
+	if _, err := e.p.CatalogSeries(e.ctx, label.Path{Patient: "pat-01", Study: "stu-1", Series: "ser-" + uidOf(2, 100)}); fault.KindOf(err) != fault.NotFound {
+		e.Fatalf("a hidden series is read: %v", err)
 	}
 	if again := e.commit(c.ID, 700, nil); !again.CommitTime.Equal(c.CommitTime) {
 		e.Fatal("a publish run again moved the commit time")
 	}
 	ev := e.changedEvents()
-	if len(ev) != 1 || ev[0].Correction != c.ID || ev[0].State != record.StateCommitted || ev[0].Instances != 8 || ev[0].SubjectLabel != "sub-01" {
+	if len(ev) != 1 || ev[0].Correction != c.ID || ev[0].State != record.StateCommitted || ev[0].Instances != 8 || ev[0].PatientLabel != "pat-01" {
 		e.Fatalf("the publish's events are %+v, want one committed of 8 instances", ev)
 	}
-	c, err = e.p.UndoCorrection(e.ctx, c.ID, "the wrong subject", at(800), e.audit(), nil)
+	c, err = e.p.UndoCorrection(e.ctx, c.ID, "the wrong patient", at(800), e.audit(), nil)
 	e.ok("UndoCorrection", err)
-	if c.State != record.StateUndone || c.UndoReason != "the wrong subject" || !c.Ended.Equal(at(800)) {
+	if c.State != record.StateUndone || c.UndoReason != "the wrong patient" || !c.Ended.Equal(at(800)) {
 		e.Fatalf("an undone delete is %+v", c)
 	}
 	if got := e.totals(); got != before {
 		e.Fatalf("after the undo the catalog totals %+v, want %+v", got, before)
 	}
 	e.wantTotalsRecounted("after the undo")
-	held := allPages(e.penv, 1000, func(pg master.Page) ([]tenant.ScanInstance, string, error) {
-		return e.p.ListHeldInstances(e.ctx, label.Path{Subject: "sub-01", Session: "ses-1", Scan: "scan-" + uidOf(2, 100)}, pg)
+	held := allPages(e.penv, 1000, func(pg master.Page) ([]tenant.SeriesInstance, string, error) {
+		return e.p.ListHeldInstances(e.ctx, label.Path{Patient: "pat-01", Study: "stu-1", Series: "ser-" + uidOf(2, 100)}, pg)
 	})
 	if len(held) != 3 || held[0].Key == "" {
-		e.Fatalf("after the undo the scan lists %+v, want its three instances", held)
+		e.Fatalf("after the undo the series lists %+v, want its three instances", held)
 	}
-	if m := e.matches(tenant.DeletedProbe{Subject: "sub-01"}); m.Subject != "" {
+	if m := e.matches(tenant.DeletedProbe{Patient: "pat-01"}); m.Patient != "" {
 		e.Fatal("an undone delete still matches")
 	}
 	again, err := e.p.UndoCorrection(e.ctx, c.ID, "again", at(900), e.audit(), nil)
 	e.ok("UndoCorrection again", err)
-	if again.State != record.StateUndone || again.UndoReason != "the wrong subject" {
+	if again.State != record.StateUndone || again.UndoReason != "the wrong patient" {
 		e.Fatalf("an undo asked again answers %+v", again)
 	}
 	_, err = e.p.StartPurge(e.ctx, c.ID, at(900), nil, nil)
 	e.wantKind("StartPurge of an undone delete", err, fault.Precondition)
 }
 
-// testDeleteUndoKeepsAETitles guards the AE titles a session keeps from the
-// first file that made it: a delete hides the session with them and its
+// testDeleteUndoKeepsAETitles guards the AE titles a study keeps from the
+// first file that made it: a delete hides the study with them and its
 // undo shows them again, so a dry run of routing reads the same titles
 // before and after.
 func testDeleteUndoKeepsAETitles(e *cenv) {
 	e.createReceiver("recv", "store", 11112)
 	route := tenant.ReceptionRoute{CallingAE: "SCANNER1", CalledAE: "ARCHIVE"}
-	e.finish(e.archiveRouted("recv", 1, 1, 1, 0, at(0), "ses-1", route))
+	e.finish(e.archiveRouted("recv", 1, 1, 1, 0, at(0), "stu-1", route))
 	titles := func(when string) {
 		e.Helper()
-		got, err := e.p.RecentSessions(e.ctx, "recv", 10)
-		e.ok("RecentSessions", err)
+		got, err := e.p.RecentStudies(e.ctx, "recv", 10)
+		e.ok("RecentStudies", err)
 		if len(got) != 1 || got[0].Route.CallingAE != "SCANNER1" || got[0].Route.CalledAE != "ARCHIVE" {
-			e.Fatalf("%s the session reads %+v, want the AE titles SCANNER1 and ARCHIVE", when, got)
+			e.Fatalf("%s the study reads %+v, want the AE titles SCANNER1 and ARCHIVE", when, got)
 		}
 	}
 	titles("before the delete")
-	c := e.prepareDelete(tenant.CorrectionTarget{Subject: "sub-01"}, 500)
+	c := e.prepareDelete(tenant.CorrectionTarget{Patient: "pat-01"}, 500)
 	c = e.commit(c.ID, 600, nil)
-	if got, err := e.p.RecentSessions(e.ctx, "recv", 10); err != nil || len(got) != 0 {
-		e.Fatalf("after the delete the receiver's sessions are %+v (%v), want none", got, err)
+	if got, err := e.p.RecentStudies(e.ctx, "recv", 10); err != nil || len(got) != 0 {
+		e.Fatalf("after the delete the receiver's studies are %+v (%v), want none", got, err)
 	}
-	_, err := e.p.UndoCorrection(e.ctx, c.ID, "the wrong subject", at(800), e.audit(), nil)
+	_, err := e.p.UndoCorrection(e.ctx, c.ID, "the wrong patient", at(800), e.audit(), nil)
 	e.ok("UndoCorrection", err)
 	titles("after the undo")
 }
@@ -294,7 +294,7 @@ func testDeleteUndoKeepsAETitles(e *cenv) {
 // token used again answers the delete it made.
 func testDeleteRefusals(e *cenv) {
 	e.setupTwo()
-	target := tenant.CorrectionTarget{Subject: "sub-01", Session: "ses-1"}
+	target := tenant.CorrectionTarget{Patient: "pat-01", Study: "stu-1"}
 	prep := func(confirm string, s int) (tenant.Correction, bool, error) {
 		return e.p.PrepareCorrection(e.ctx, tenant.CorrectionPrepare{ID: e.newID(s), Kind: record.KindDelete, Target: target,
 			Reason: "consent withdrawn", Confirm: confirm, Now: at(s)}, e.audit(), nil)
@@ -305,13 +305,13 @@ func testDeleteRefusals(e *cenv) {
 	e.ok("PreviewDelete", err)
 	_, _, err = prep(p.Confirm, 500+3601)
 	e.wantKind("a token more than an hour old", err, fault.Precondition)
-	_, err = e.p.PreviewDelete(e.ctx, tenant.CorrectionTarget{Subject: "sub-09"}, at(500))
-	e.wantKind("a preview of a subject not held", err, fault.NotFound)
-	_, err = e.p.PreviewDelete(e.ctx, tenant.CorrectionTarget{Subject: "sub-01", Scan: "x"}, at(500))
+	_, err = e.p.PreviewDelete(e.ctx, tenant.CorrectionTarget{Patient: "pat-09"}, at(500))
+	e.wantKind("a preview of a patient not held", err, fault.NotFound)
+	_, err = e.p.PreviewDelete(e.ctx, tenant.CorrectionTarget{Patient: "pat-01", Series: "x"}, at(500))
 	e.wantKind("a target that skips a level", err, fault.Invalid)
 	// Data archived under the target since the preview: the token no
 	// longer matches.
-	late := e.archive("recv", 1, 1, 1, 50000, at(510), "ses-1")
+	late := e.archive("recv", 1, 1, 1, 50000, at(510), "stu-1")
 	_, _, err = prep(p.Confirm, 520)
 	e.wantKind("a token that no longer matches", err, fault.Precondition)
 	p, err = e.p.PreviewDelete(e.ctx, target, at(530))
@@ -328,10 +328,10 @@ func testDeleteRefusals(e *cenv) {
 	if !made || made2 || again.ID != c.ID {
 		e.Fatalf("a token used again answers %s (made %v), want %s", again.ID, made2, c.ID)
 	}
-	other, err := e.p.PreviewDelete(e.ctx, tenant.CorrectionTarget{Subject: "sub-01"}, at(550))
-	e.ok("PreviewDelete of the subject", err)
+	other, err := e.p.PreviewDelete(e.ctx, tenant.CorrectionTarget{Patient: "pat-01"}, at(550))
+	e.ok("PreviewDelete of the patient", err)
 	_, _, err = e.p.PrepareCorrection(e.ctx, tenant.CorrectionPrepare{ID: e.newID(551), Kind: record.KindDelete,
-		Target: tenant.CorrectionTarget{Subject: "sub-01"}, Reason: "r", Confirm: other.Confirm, Now: at(551)}, e.audit(), nil)
+		Target: tenant.CorrectionTarget{Patient: "pat-01"}, Reason: "r", Confirm: other.Confirm, Now: at(551)}, e.audit(), nil)
 	e.wantKind("a delete overlapping one prepared", err, fault.Precondition)
 	_, err = e.p.UndoCorrection(e.ctx, c.ID, "r", at(552), e.audit(), nil)
 	e.wantKind("an undo of a prepared delete", err, fault.Precondition)
@@ -348,27 +348,27 @@ func testDeleteRefusals(e *cenv) {
 }
 
 // testDeleteInstance guards one instance's delete: only that instance
-// hidden, its scan's other instances listed throughout and its counts
-// moved; its purge gives the scan the manifest written without it, and
+// hidden, its series' other instances listed throughout and its counts
+// moved; its purge gives the series the manifest written without it, and
 // ResolveInstances answers it deleted, its bytes gone.
 func testDeleteInstance(e *cenv) {
 	a, _ := e.setupTwo()
 	in := a.files[1]
-	scan := label.Path{Subject: "sub-01", Session: "ses-1", Scan: "scan-" + uidOf(2, 100)}
-	target := tenant.CorrectionTarget{Subject: scan.Subject, Session: scan.Session, Scan: scan.Scan, Instance: in.SOPInstanceUID}
+	series := label.Path{Patient: "pat-01", Study: "stu-1", Series: "ser-" + uidOf(2, 100)}
+	target := tenant.CorrectionTarget{Patient: series.Patient, Study: series.Study, Series: series.Series, Instance: in.SOPInstanceUID}
 	c := e.prepareDelete(target, 500)
 	if c.Level != record.LevelInstance || c.Counts.Instances != 1 || c.InstanceKey == "" || c.InstanceSize != in.Size {
 		e.Fatalf("an instance's delete is %+v", c)
 	}
 	before := e.totals()
 	e.commit(c.ID, 600, nil)
-	held := allPages(e.penv, 1000, func(pg master.Page) ([]tenant.ScanInstance, string, error) {
-		return e.p.ListHeldInstances(e.ctx, scan, pg)
+	held := allPages(e.penv, 1000, func(pg master.Page) ([]tenant.SeriesInstance, string, error) {
+		return e.p.ListHeldInstances(e.ctx, series, pg)
 	})
 	if len(held) != 2 || held[0].SOPInstanceUID == in.SOPInstanceUID || held[1].SOPInstanceUID == in.SOPInstanceUID {
-		e.Fatalf("after the publish the scan lists %d instances, want the two others", len(held))
+		e.Fatalf("after the publish the series lists %d instances, want the two others", len(held))
 	}
-	if got := e.totals(); got.Instances != before.Instances-1 || got.Scans != before.Scans {
+	if got := e.totals(); got.Instances != before.Instances-1 || got.Series != before.Series {
 		e.Fatalf("after the publish the totals are %+v, want one instance fewer of %+v", got, before)
 	}
 	e.wantTotalsRecounted("after an instance's delete")
@@ -376,7 +376,7 @@ func testDeleteInstance(e *cenv) {
 		Revision: 1}, {UID: a.files[0].SOPInstanceUID, Revision: 2}, {UID: uidOf(3, 99999), Revision: 1}})
 	e.ok("ResolveInstances", err)
 	if r[0].Disposition != tenant.ResolvedDeleted || r[0].Correction != c.ID || !r[0].BytesKept ||
-		r[1].Disposition != tenant.ResolvedCurrent || r[1].Path != scan || r[1].CurrentRevision != 1 ||
+		r[1].Disposition != tenant.ResolvedCurrent || r[1].Path != series || r[1].CurrentRevision != 1 ||
 		r[2].Disposition != tenant.ResolvedUnknown || r[3].Disposition != tenant.ResolvedUnknown {
 		e.Fatalf("resolve answers %+v", r)
 	}
@@ -385,18 +385,18 @@ func testDeleteInstance(e *cenv) {
 	e.ok("StartPurge by an admin", err)
 	e.ok("RecordPurgedObject", e.p.RecordPurgedObject(e.ctx, tenant.PurgedObject{ID: c.ID, Storage: "store", Key: c.InstanceKey,
 		Size: c.InstanceSize, SHA256: in.SHA256, Disposition: tenant.DispositionRemoved, Now: at(701)}))
-	read, err := e.p.CatalogScan(e.ctx, scan)
-	e.ok("CatalogScan", err)
+	read, err := e.p.CatalogSeries(e.ctx, series)
+	e.ok("CatalogSeries", err)
 	f, err := e.p.FinishPurge(e.ctx, tenant.PurgeFinish{ID: c.ID, Now: at(702), Manifest: sum(77), ManifestBefore: read.ManifestSHA256})
 	e.ok("FinishPurge", err)
 	if f.State != record.StatePurged || f.Counts.ObjectsRemoved != 1 || f.Counts.BytesRemoved != in.Size ||
 		len(f.Dispositions) != 1 || f.Dispositions[0].Removed != 1 {
 		e.Fatalf("a purged instance's delete is %+v", f)
 	}
-	sc, err := e.p.CatalogScan(e.ctx, scan)
-	e.ok("CatalogScan", err)
+	sc, err := e.p.CatalogSeries(e.ctx, series)
+	e.ok("CatalogSeries", err)
 	if sc.ManifestSHA256 != sum(77) || sc.Instances != 2 {
-		e.Fatalf("after the purge the scan is %+v, want the new manifest and two instances", sc)
+		e.Fatalf("after the purge the series is %+v, want the new manifest and two instances", sc)
 	}
 	r, err = e.p.ResolveInstances(e.ctx, []tenant.InstanceRef{{UID: in.SOPInstanceUID, Revision: 1}})
 	e.ok("ResolveInstances after the purge", err)
@@ -408,41 +408,41 @@ func testDeleteInstance(e *cenv) {
 	}
 	e.wantTotalsRecounted("after an instance's purge")
 	// A second instance's purge whose manifest the catalog no longer holds
-	// (a reception wrote the scan since the purge read it): the scan keeps
+	// (a reception wrote the series since the purge read it): the series keeps
 	// the newer manifest's checksum.
 	other := a.files[2]
-	d := e.prepareDelete(tenant.CorrectionTarget{Subject: scan.Subject, Session: scan.Session, Scan: scan.Scan, Instance: other.SOPInstanceUID}, 800)
+	d := e.prepareDelete(tenant.CorrectionTarget{Patient: series.Patient, Study: series.Study, Series: series.Series, Instance: other.SOPInstanceUID}, 800)
 	e.commit(d.ID, 801, nil)
 	_, err = e.p.StartPurge(e.ctx, d.ID, at(802), &master.AuditEntry{ID: e.id("a"), Time: at(802), Method: "PurgeCorrection",
 		Outcome: master.OutcomeDone}, nil)
 	e.ok("StartPurge by an admin", err)
 	_, err = e.p.FinishPurge(e.ctx, tenant.PurgeFinish{ID: d.ID, Now: at(803), Manifest: sum(78), ManifestBefore: sum(76)})
 	e.ok("FinishPurge", err)
-	if sc, _ := e.p.CatalogScan(e.ctx, scan); sc.ManifestSHA256 != sum(77) {
-		e.Fatalf("a purge's end gave the scan %x though the catalog no longer held the manifest the purge read", sc.ManifestSHA256)
+	if sc, _ := e.p.CatalogSeries(e.ctx, series); sc.ManifestSHA256 != sum(77) {
+		e.Fatalf("a purge's end gave the series %x though the catalog no longer held the manifest the purge read", sc.ManifestSHA256)
 	}
 }
 
-// testDeleteLastInstance guards that a delete of a scan's last instance is
-// the delete of the scan, and of a session's last scan takes the session.
+// testDeleteLastInstance guards that a delete of a series' last instance is
+// the delete of the series, and of a study's last series takes the study.
 func testDeleteLastInstance(e *cenv) {
 	e.createReceiver("recv", "store", 11112)
-	a := e.archive("recv", 1, 1, 1, 0, at(0), "ses-1")
+	a := e.archive("recv", 1, 1, 1, 0, at(0), "stu-1")
 	e.finish(a)
-	b := e.archive("recv", 2, 1, 1, 10000, at(100), "ses-2")
+	b := e.archive("recv", 2, 1, 1, 10000, at(100), "stu-2")
 	e.finish(b)
-	target := tenant.CorrectionTarget{Subject: "sub-01", Session: "ses-1", Scan: "scan-" + uidOf(2, 100), Instance: a.files[0].SOPInstanceUID}
+	target := tenant.CorrectionTarget{Patient: "pat-01", Study: "stu-1", Series: "ser-" + uidOf(2, 100), Instance: a.files[0].SOPInstanceUID}
 	c := e.prepareDelete(target, 500)
-	if c.Level != record.LevelScan || c.Counts.Scans != 1 || c.Counts.Sessions != 1 || c.Counts.Subjects != 0 {
-		e.Fatalf("a delete of a scan's last instance is %+v, want its scan and session", c)
+	if c.Level != record.LevelSeries || c.Counts.Series != 1 || c.Counts.Studies != 1 || c.Counts.Patients != 0 {
+		e.Fatalf("a delete of a series' last instance is %+v, want its series and study", c)
 	}
 	e.commit(c.ID, 600, nil)
-	if got := e.totals(); got != (tenant.CatalogCounts{Subjects: 1, Sessions: 1, Scans: 1, Instances: 1}) {
+	if got := e.totals(); got != (tenant.CatalogCounts{Patients: 1, Studies: 1, Series: 1, Instances: 1}) {
 		e.Fatalf("after the publish the totals are %+v", got)
 	}
 	e.wantTotalsRecounted("after a last instance's delete")
 	if m := e.matches(tenant.DeletedProbe{Series: []string{uidOf(2, 100)}}); m.Series[uidOf(2, 100)] != c.ID {
-		e.Fatal("a delete of a scan's last instance does not match its series")
+		e.Fatal("a delete of a series' last instance does not match its series")
 	}
 }
 
@@ -452,29 +452,29 @@ func testDeleteLastInstance(e *cenv) {
 // beneath it, and the rows archived meanwhile keep theirs.
 func testUndoAfterIDsTaken(e *cenv) {
 	e.setupTwo()
-	target := tenant.CorrectionTarget{Subject: "sub-01", Session: "ses-2"}
+	target := tenant.CorrectionTarget{Patient: "pat-01", Study: "stu-2"}
 	c := e.prepareDelete(target, 500)
 	e.commit(c.ID, 600, nil)
-	late := e.archive("recv", 3, 1, 4, 20000, at(700), "ses-3")
+	late := e.archive("recv", 3, 1, 4, 20000, at(700), "stu-3")
 	e.finish(late)
 	before := e.totals()
-	_, err := e.p.UndoCorrection(e.ctx, c.ID, "the wrong session", at(800), e.audit(), nil)
+	_, err := e.p.UndoCorrection(e.ctx, c.ID, "the wrong study", at(800), e.audit(), nil)
 	e.ok("UndoCorrection", err)
-	if got, want := e.totals(), (tenant.CatalogCounts{Subjects: 1, Sessions: before.Sessions + 1, Scans: before.Scans + 1,
+	if got, want := e.totals(), (tenant.CatalogCounts{Patients: 1, Studies: before.Studies + 1, Series: before.Series + 1,
 		Instances: before.Instances + 2}); got != want {
 		e.Fatalf("after the undo the totals are %+v, want %+v", got, want)
 	}
 	for _, x := range []struct {
-		session string
-		series  int
-		n       int
-	}{{"ses-2", 200, 2}, {"ses-3", 300, 4}} {
-		p := label.Path{Subject: "sub-01", Session: x.session, Scan: "scan-" + uidOf(2, x.series)}
-		held := allPages(e.penv, 1000, func(pg master.Page) ([]tenant.ScanInstance, string, error) {
+		study     string
+		seriesUID int
+		n         int
+	}{{"stu-2", 200, 2}, {"stu-3", 300, 4}} {
+		p := label.Path{Patient: "pat-01", Study: x.study, Series: "ser-" + uidOf(2, x.seriesUID)}
+		held := allPages(e.penv, 1000, func(pg master.Page) ([]tenant.SeriesInstance, string, error) {
 			return e.p.ListHeldInstances(e.ctx, p, pg)
 		})
 		if len(held) != x.n {
-			e.Fatalf("after the undo %s lists %d instances, want %d", p.Session, len(held), x.n)
+			e.Fatalf("after the undo %s lists %d instances, want %d", p.Study, len(held), x.n)
 		}
 	}
 	e.wantTotalsRecounted("after an undo whose ids were taken")
@@ -486,7 +486,7 @@ func testUndoAfterIDsTaken(e *cenv) {
 // refused after; the targets go on matching until arrivals are allowed.
 func testPurgeRecordsObjects(e *cenv) {
 	e.setupTwo()
-	c := e.prepareDelete(tenant.CorrectionTarget{Subject: "sub-01", Session: "ses-2"}, 500)
+	c := e.prepareDelete(tenant.CorrectionTarget{Patient: "pat-01", Study: "stu-2"}, 500)
 	c = e.commit(c.ID, 600, nil)
 	due, err := e.p.DueCorrections(e.ctx, at(601), 10)
 	e.ok("DueCorrections", err)
@@ -512,12 +512,12 @@ func testPurgeRecordsObjects(e *cenv) {
 		e.Fatalf("a purge started is %s", p.State)
 	}
 	objects := []tenant.PurgedObject{
-		{Key: "data/sub-01/ses-2/a/1.dcm", Size: 10, Disposition: tenant.DispositionRemoved},
-		{Key: "data/sub-01/ses-2/a/2.dcm", Size: 20, Disposition: tenant.DispositionHidden},
-		{Key: "data/sub-01/ses-2/a/3.dcm", Version: "v1", Size: 30, Disposition: tenant.DispositionRemoved},
-		{Key: "data/sub-01/ses-2/a/3.dcm", Version: "v2", Size: 30, Disposition: tenant.DispositionRetained, RetainUntil: at(99999)},
+		{Key: "data/pat-01/stu-2/a/1.dcm", Size: 10, Disposition: tenant.DispositionRemoved},
+		{Key: "data/pat-01/stu-2/a/2.dcm", Size: 20, Disposition: tenant.DispositionHidden},
+		{Key: "data/pat-01/stu-2/a/3.dcm", Version: "v1", Size: 30, Disposition: tenant.DispositionRemoved},
+		{Key: "data/pat-01/stu-2/a/3.dcm", Version: "v2", Size: 30, Disposition: tenant.DispositionRetained, RetainUntil: at(99999)},
 		// A legal hold: retained, with no end to the retention stated.
-		{Key: "data/sub-01/ses-2/a/4.dcm", Version: "v3", Size: 40, Disposition: tenant.DispositionRetained},
+		{Key: "data/pat-01/stu-2/a/4.dcm", Version: "v3", Size: 40, Disposition: tenant.DispositionRetained},
 	}
 	for _, o := range append(objects, objects[0]) {
 		o.ID, o.Storage, o.SHA256, o.Now = c.ID, "store", sum(int(o.Size)), at(800)
@@ -544,22 +544,22 @@ func testPurgeRecordsObjects(e *cenv) {
 	e.wantRetainedDue(at(800).Add(tenant.RetainedRetryInterval-time.Second), nil)
 	e.wantRetainedDue(at(800).Add(tenant.RetainedRetryInterval), []string{"v3"})
 	e.wantRetainedDue(at(100000).Add(tenant.RetainedRetryInterval), []string{"v2", "v3"})
-	held3 := tenant.PurgedObject{ID: c.ID, Storage: "store", Key: "data/sub-01/ses-2/a/4.dcm", Version: "v3", Size: 40,
+	held3 := tenant.PurgedObject{ID: c.ID, Storage: "store", Key: "data/pat-01/stu-2/a/4.dcm", Version: "v3", Size: 40,
 		Disposition: tenant.DispositionRetained, Now: at(800).Add(tenant.RetainedRetryInterval)}
 	e.ok("RecordPurgedObject of a version still held", e.p.RecordPurgedObject(e.ctx, held3))
 	e.wantRetainedDue(at(800).Add(tenant.RetainedRetryInterval+time.Minute), nil)
 	e.wantRetainedDue(at(800).Add(2*tenant.RetainedRetryInterval), []string{"v3"})
-	e.wantTotalsRecounted("after a session's purge")
+	e.wantTotalsRecounted("after a study's purge")
 	if m := e.matches(tenant.DeletedProbe{StudyUID: uidOf(1, 2)}); m.Study != c.ID {
-		e.Fatal("a purged session's delete no longer matches its study")
+		e.Fatal("a purged study's delete no longer matches its study")
 	}
 	held := e.wantState(c.ID, record.StatePurged).Holds
 	if len(held) != 2 || held[0] != (tenant.HeldValue{Kind: tenant.HeldSeries, Value: uidOf(2, 200)}) ||
 		held[1] != (tenant.HeldValue{Kind: tenant.HeldStudy, Value: uidOf(1, 2)}) {
-		e.Fatalf("a purged session's delete holds %+v, want its series and its study", held)
+		e.Fatalf("a purged study's delete holds %+v, want its series and its study", held)
 	}
-	study := tenant.HeldValue{Kind: tenant.HeldStudy, Value: uidOf(1, 2)}
-	if _, err := e.p.AllowArrivals(e.ctx, c.ID, study, "consent given again", at(950), e.audit(), nil); err != nil {
+	studyUID := tenant.HeldValue{Kind: tenant.HeldStudy, Value: uidOf(1, 2)}
+	if _, err := e.p.AllowArrivals(e.ctx, c.ID, studyUID, "consent given again", at(950), e.audit(), nil); err != nil {
 		e.Fatalf("AllowArrivals: %v", err)
 	}
 	if m := e.matches(tenant.DeletedProbe{StudyUID: uidOf(1, 2), Series: []string{uidOf(2, 200)}}); m.Study != "" || m.Series[uidOf(2, 200)] != c.ID {
@@ -568,7 +568,7 @@ func testPurgeRecordsObjects(e *cenv) {
 	if c := e.wantState(c.ID, record.StatePurged); c.ArrivalsAllowed {
 		e.Fatal("the delete says its arrivals are allowed while it still holds its series")
 	}
-	_, err = e.p.AllowArrivals(e.ctx, c.ID, study, "again", at(951), e.audit(), nil)
+	_, err = e.p.AllowArrivals(e.ctx, c.ID, studyUID, "again", at(951), e.audit(), nil)
 	e.wantKind("an allow of a value no longer held", err, fault.Precondition)
 	if _, err := e.p.AllowArrivals(e.ctx, c.ID, held[0], "consent given again", at(952), e.audit(), nil); err != nil {
 		e.Fatalf("AllowArrivals of the series: %v", err)
@@ -589,8 +589,8 @@ func testPurgeRecordsObjects(e *cenv) {
 func testAbandonAndPending(e *cenv) {
 	e.setupTwo()
 	before := e.totals()
-	c := e.prepareDelete(tenant.CorrectionTarget{Subject: "sub-01", Session: "ses-1"}, 500)
-	d := e.prepareDelete(tenant.CorrectionTarget{Subject: "sub-01", Session: "ses-2"}, 510)
+	c := e.prepareDelete(tenant.CorrectionTarget{Patient: "pat-01", Study: "stu-1"}, 500)
+	d := e.prepareDelete(tenant.CorrectionTarget{Patient: "pat-01", Study: "stu-2"}, 510)
 	pending, err := e.p.PendingCorrections(e.ctx, "", 10)
 	e.ok("PendingCorrections", err)
 	if len(pending) != 2 || pending[0].ID != c.ID || pending[1].ID != d.ID {
@@ -630,8 +630,8 @@ func testAbandonAndPending(e *cenv) {
 // state, paged with a cursor bound to its filter.
 func testListCorrections(e *cenv) {
 	e.setupTwo()
-	c := e.prepareDelete(tenant.CorrectionTarget{Subject: "sub-01", Session: "ses-1"}, 500)
-	d := e.prepareDelete(tenant.CorrectionTarget{Subject: "sub-01", Session: "ses-2"}, 510)
+	c := e.prepareDelete(tenant.CorrectionTarget{Patient: "pat-01", Study: "stu-1"}, 500)
+	d := e.prepareDelete(tenant.CorrectionTarget{Patient: "pat-01", Study: "stu-2"}, 510)
 	e.commit(d.ID, 600, nil)
 	list, next, err := e.p.ListCorrections(e.ctx, tenant.CorrectionFilter{}, master.Page{Limit: 1})
 	e.ok("ListCorrections", err)

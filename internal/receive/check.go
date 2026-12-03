@@ -137,20 +137,20 @@ func (p *Pipeline) check(ctx context.Context, l landed) (decision, error) {
 		return holdAtReceive(l, reason, details, h), nil
 	}
 	class, _ := h.UID(header.SOPClassUID)
-	study, _ := h.UID(header.StudyUID)
+	studyUID, _ := h.UID(header.StudyUID)
 	inst, _ := h.UID(header.SOPInstanceUID)
-	series, _ := h.UID(header.SeriesUID)
+	seriesUID, _ := h.UID(header.SeriesUID)
 	sum := tenant.SHA256(l.file.SHA256)
 	if deidentifies {
-		study, series, inst = remapPlacingUID(keys, study), remapPlacingUID(keys, series), remapPlacingUID(keys, inst)
+		studyUID, seriesUID, inst = remapPlacingUID(keys, studyUID), remapPlacingUID(keys, seriesUID), remapPlacingUID(keys, inst)
 		sum = keyedSum(keys, sum)
 	}
-	receptionID, err := p.receptionFor(ctx, l.receiver, study)
+	receptionID, err := p.receptionFor(ctx, l.receiver, studyUID)
 	if err != nil {
 		return decision{}, err
 	}
 	rf := &tenant.ReceivedFile{
-		ReceptionID: receptionID, SOPInstanceUID: inst, SeriesUID: series, StudyUID: study,
+		ReceptionID: receptionID, SOPInstanceUID: inst, SeriesUID: seriesUID, StudyUID: studyUID,
 		SOPClassUID: class, TransferSyntaxUID: h.TransferSyntaxUID, Size: l.file.Size,
 		SHA256: sum, Incoming: l.file.Path, Caller: l.caller, Association: l.association,
 		Released: l.releasedFrom != "", Deidentified: deidentifies, MustDeidentify: l.told.RequireDeidentified,
@@ -278,13 +278,13 @@ func (p *Pipeline) holdAtReceive(l landed, reason tenant.QuarantineReason, detai
 // receptionFor returns the reception the study's files at the receiver go
 // into now: the one cached, or the one the store finds or opens. A reception
 // it opens is given its quiet unit at once.
-func (p *Pipeline) receptionFor(ctx context.Context, receiver, study string) (string, error) {
-	key := receptionKey{receiver, study}
+func (p *Pipeline) receptionFor(ctx context.Context, receiver, studyUID string) (string, error) {
+	key := receptionKey{receiver, studyUID}
 	if id, ok := p.receptions.get(key); ok {
 		return id, nil
 	}
 	now := p.now()
-	r, opened, err := p.store.OpenReception(ctx, receiver, study, newID(), now)
+	r, opened, err := p.store.OpenReception(ctx, receiver, studyUID, newID(), now)
 	if err != nil {
 		return "", err
 	}

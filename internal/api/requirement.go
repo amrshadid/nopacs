@@ -397,7 +397,7 @@ var rules = map[string]rule{
 	}),
 	nopacsv1connect.RouteServiceDryRunRoutesProcedure: byMessage(func(r *v1.DryRunRoutesRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleOperator), access.Request{Object: receiverObject(r.GetReceiver()),
-			Details: map[string]string{detailVersion: strconv.Itoa(int(r.GetVersion())), detailSessions: strconv.Itoa(int(r.GetSessions()))}}
+			Details: map[string]string{detailVersion: strconv.Itoa(int(r.GetVersion())), detailStudies: strconv.Itoa(int(r.GetStudies()))}}
 	}),
 	nopacsv1connect.RouteServiceGetRouteHitsProcedure: byMessage(func(r *v1.GetRouteHitsRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: receiverObject(r.GetReceiver())}
@@ -417,8 +417,8 @@ var rules = map[string]rule{
 	nopacsv1connect.ReceptionServiceGetReceptionProcedure: byMessage(func(r *v1.GetReceptionRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: r.GetId()}
 	}),
-	nopacsv1connect.ReceptionServiceGetSessionIngestProcedure: byMessage(func(r *v1.GetSessionIngestRequest) (access.Requirement, access.Request) {
-		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: idOr(labelPath(r.GetSubjectLabel(), r.GetSessionLabel()), r.GetId())}
+	nopacsv1connect.ReceptionServiceGetStudyIngestProcedure: byMessage(func(r *v1.GetStudyIngestRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: idOr(labelPath(r.GetPatientLabel(), r.GetStudyLabel()), r.GetId())}
 	}),
 	nopacsv1connect.ReceptionServiceRetryReceptionProcedure: byMessage(func(r *v1.RetryReceptionRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleOperator), access.Request{Object: r.GetId()}
@@ -467,41 +467,41 @@ var rules = map[string]rule{
 		return onTenantNamed(r.GetTenant(), master.RoleOperator).DeletesInBulk(), access.Request{Details: decideDetails(r)}
 	}),
 
-	// MetadataService: reader on the tenant. The object is the scan's path
+	// MetadataService: reader on the tenant. The object is the series' path
 	// of labels, and an instance id is recorded only as present, since it
 	// holds a SOP Instance UID as received in this version.
-	nopacsv1connect.MetadataServiceGetScanMetadataProcedure: byMessage(func(r *v1.GetScanMetadataRequest) (access.Requirement, access.Request) {
-		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: idOr(labelPath(r.GetSubjectLabel(), r.GetSessionLabel(), r.GetScanLabel()), r.GetId())}
+	nopacsv1connect.MetadataServiceGetSeriesMetadataProcedure: byMessage(func(r *v1.GetSeriesMetadataRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: idOr(labelPath(r.GetPatientLabel(), r.GetStudyLabel(), r.GetSeriesLabel()), r.GetId())}
 	}),
 	nopacsv1connect.MetadataServiceGetInstanceMetadataProcedure: byMessage(func(r *v1.GetInstanceMetadataRequest) (access.Requirement, access.Request) {
 		d := map[string]string{}
 		if r.GetInstanceId() != "" {
 			d[detailInstance] = presentValue
 		}
-		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: idOr(labelPath(r.GetSubjectLabel(), r.GetSessionLabel(), r.GetScanLabel()), r.GetId()), Details: d}
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: idOr(labelPath(r.GetPatientLabel(), r.GetStudyLabel(), r.GetSeriesLabel()), r.GetId()), Details: d}
 	}),
 
 	// CatalogService: reader on the tenant. The object is the path of
 	// labels the request names, and the filters are in the details.
-	nopacsv1connect.CatalogServiceListSubjectsProcedure: byMessage(func(r *v1.ListSubjectsRequest) (access.Requirement, access.Request) {
+	nopacsv1connect.CatalogServiceListPatientsProcedure: byMessage(func(r *v1.ListPatientsRequest) (access.Requirement, access.Request) {
 		d := catalogFilterDetails(r.GetLabelPrefix(), r.GetOrder())
 		timeDetails(d, r.GetStartTime().AsTime(), r.GetStartTime() != nil, r.GetEndTime().AsTime(), r.GetEndTime() != nil)
 		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Details: d}
 	}),
-	nopacsv1connect.CatalogServiceGetSubjectProcedure: byMessage(func(r *v1.GetSubjectRequest) (access.Requirement, access.Request) {
-		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: idOr(labelPath(r.GetSubjectLabel()), r.GetId())}
+	nopacsv1connect.CatalogServiceGetPatientProcedure: byMessage(func(r *v1.GetPatientRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: idOr(labelPath(r.GetPatientLabel()), r.GetId())}
 	}),
-	nopacsv1connect.CatalogServiceListSessionsProcedure: byMessage(func(r *v1.ListSessionsRequest) (access.Requirement, access.Request) {
-		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: idOr(labelPath(r.GetSubjectLabel()), r.GetSubjectId()), Details: sessionFilterDetails(r)}
+	nopacsv1connect.CatalogServiceListStudiesProcedure: byMessage(func(r *v1.ListStudiesRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: idOr(labelPath(r.GetPatientLabel()), r.GetPatientId()), Details: studyFilterDetails(r)}
 	}),
-	nopacsv1connect.CatalogServiceGetSessionProcedure: byMessage(func(r *v1.GetSessionRequest) (access.Requirement, access.Request) {
-		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: idOr(labelPath(r.GetSubjectLabel(), r.GetSessionLabel()), r.GetId())}
+	nopacsv1connect.CatalogServiceGetStudyProcedure: byMessage(func(r *v1.GetStudyRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: idOr(labelPath(r.GetPatientLabel(), r.GetStudyLabel()), r.GetId())}
 	}),
-	nopacsv1connect.CatalogServiceListScansProcedure: byMessage(func(r *v1.ListScansRequest) (access.Requirement, access.Request) {
-		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: idOr(labelPath(r.GetSubjectLabel(), r.GetSessionLabel()), r.GetSessionId(), r.GetSubjectId()), Details: scanFilterDetails(r)}
+	nopacsv1connect.CatalogServiceListSeriesProcedure: byMessage(func(r *v1.ListSeriesRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: idOr(labelPath(r.GetPatientLabel(), r.GetStudyLabel()), r.GetStudyId(), r.GetPatientId()), Details: seriesFilterDetails(r)}
 	}),
-	nopacsv1connect.CatalogServiceGetScanProcedure: byMessage(func(r *v1.GetScanRequest) (access.Requirement, access.Request) {
-		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: idOr(labelPath(r.GetSubjectLabel(), r.GetSessionLabel(), r.GetScanLabel()), r.GetId())}
+	nopacsv1connect.CatalogServiceGetSeriesProcedure: byMessage(func(r *v1.GetSeriesRequest) (access.Requirement, access.Request) {
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: idOr(labelPath(r.GetPatientLabel(), r.GetStudyLabel(), r.GetSeriesLabel()), r.GetId())}
 	}),
 
 	// SearchService: reader on the tenant for a search and for the list of
@@ -523,12 +523,12 @@ var rules = map[string]rule{
 	// the request names; an instance id and a position are recorded only
 	// as present.
 	nopacsv1connect.DataServiceReadFilesProcedure: byMessage(func(r *v1.ReadFilesRequest) (access.Requirement, access.Request) {
-		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: idOr(labelPath(r.GetSubjectLabel(), r.GetSessionLabel(), r.GetScanLabel()), r.GetId()), Details: readFilesDetails(r)}
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: idOr(labelPath(r.GetPatientLabel(), r.GetStudyLabel(), r.GetSeriesLabel()), r.GetId()), Details: readFilesDetails(r)}
 	}),
 	// A download link lets its holder fetch what the key that made it may
 	// read, so making one needs what the fetch does: reader on the tenant.
 	nopacsv1connect.DataServiceMakeLinksProcedure: byMessage(func(r *v1.MakeLinksRequest) (access.Requirement, access.Request) {
-		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: idOr(labelPath(r.GetSubjectLabel(), r.GetSessionLabel(), r.GetScanLabel()), r.GetId()), Details: makeLinksDetails(r)}
+		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: idOr(labelPath(r.GetPatientLabel(), r.GetStudyLabel(), r.GetSeriesLabel()), r.GetId()), Details: makeLinksDetails(r)}
 	}),
 
 	// SenderService: admin on the tenant to change or test a sender, reader
@@ -652,7 +652,7 @@ var rules = map[string]rule{
 	nopacsv1connect.JobServiceListImportUnitsProcedure: byMessage(func(r *v1.ListImportUnitsRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleOperator).AnswersOriginals(), access.Request{Object: jobObject(r.GetId())}
 	}),
-	// A report names studies by archived UID and sessions by label only, so
+	// A report names studies by archived UID and studies by label only, so
 	// a reader reads it, as a job's failures.
 	nopacsv1connect.JobServiceGetJobReportProcedure: byMessage(func(r *v1.GetJobReportRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{Object: jobObject(r.GetId())}
@@ -812,7 +812,7 @@ var rules = map[string]rule{
 
 	// CorrectionService: admin on the tenant for every change (delete,
 	// relabel, replace, undo, purge, allowing arrivals), operator to read the
-	// corrections, whose reasons are a person's words about a subject, and
+	// corrections, whose reasons are a person's words about a patient, and
 	// reader for the scrub findings and to resolve revisions. A change to a
 	// target records its path of labels in the details, never an instance
 	// id, which holds a SOP Instance UID as received; its object is the
@@ -849,7 +849,7 @@ var rules = map[string]rule{
 	nopacsv1connect.CorrectionServiceRelabelProcedure: byMessage(func(r *v1.RelabelRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleAdmin), access.Request{Details: relabelDetails(r)}
 	}),
-	// A move or a merge chooses which subject archived data is filed under,
+	// A move or a merge chooses which patient archived data is filed under,
 	// which a masked key may not (access.Requirement.ChoosesDestination);
 	// its preview is the same request, so it is refused the preview too.
 	nopacsv1connect.CorrectionServiceMoveProcedure: byMessage(func(r *v1.MoveRequest) (access.Requirement, access.Request) {
@@ -898,8 +898,8 @@ var rules = map[string]rule{
 	// to list replicas. RetentionService: admin for every change of rules
 	// and for disposal, and admin on the scope (a tenant, or the
 	// installation for every tenant) to confirm the clock; reader for rules
-	// and due sessions; operator for holds, whose reasons are a person's
-	// words about a subject. The object of a storage, rule or hold method is
+	// and due studies; operator for holds, whose reasons are a person's
+	// words about a patient. The object of a storage, rule or hold method is
 	// its name or id. Attaching a replica decides where copies of the
 	// archive's bytes go, which a masked key may not choose
 	// (access.Requirement.ChoosesDestination).
@@ -935,7 +935,7 @@ var rules = map[string]rule{
 		return onTenantNamed(r.GetTenant(), master.RoleOperator).ChoosesDestination(), access.Request{Object: r.GetReplica()}
 	}),
 	nopacsv1connect.ReplicaServiceRecallProcedure: byMessage(func(r *v1.RecallRequest) (access.Requirement, access.Request) {
-		return onTenantNamed(r.GetTenant(), master.RoleOperator), access.Request{Object: idOr(labelPath(r.GetSubjectLabel(), r.GetSessionLabel(), r.GetScanLabel()), r.GetId()),
+		return onTenantNamed(r.GetTenant(), master.RoleOperator), access.Request{Object: idOr(labelPath(r.GetPatientLabel(), r.GetStudyLabel(), r.GetSeriesLabel()), r.GetId()),
 			Details: map[string]string{detailValidateOnly: strconv.FormatBool(r.GetValidateOnly())}}
 	}),
 	nopacsv1connect.ReplicaServiceVerifySampleProcedure: byMessage(func(r *v1.VerifySampleRequest) (access.Requirement, access.Request) {
@@ -961,12 +961,12 @@ var rules = map[string]rule{
 		return onTenantNamed(r.GetTenant(), master.RoleAdmin), access.Request{Object: r.GetName(),
 			Details: map[string]string{detailValidateOnly: strconv.FormatBool(r.GetValidateOnly())}}
 	}),
-	nopacsv1connect.RetentionServiceListDueSessionsProcedure: byMessage(func(r *v1.ListDueSessionsRequest) (access.Requirement, access.Request) {
+	nopacsv1connect.RetentionServiceListDueStudiesProcedure: byMessage(func(r *v1.ListDueStudiesRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleReader), access.Request{}
 	}),
 	nopacsv1connect.RetentionServiceDisposeProcedure: byMessage(func(r *v1.DisposeRequest) (access.Requirement, access.Request) {
 		return onTenantNamed(r.GetTenant(), master.RoleAdmin), access.Request{Object: r.GetRule(),
-			Details: map[string]string{detailValidateOnly: strconv.FormatBool(r.GetValidateOnly()), detailChosen: strconv.Itoa(len(r.GetSessions()))}}
+			Details: map[string]string{detailValidateOnly: strconv.FormatBool(r.GetValidateOnly()), detailChosen: strconv.Itoa(len(r.GetStudies()))}}
 	}),
 	nopacsv1connect.RetentionServiceConfirmClockProcedure: byMessage(func(r *v1.ConfirmClockRequest) (access.Requirement, access.Request) {
 		return onScope(r.GetScope(), master.RoleAdmin), access.Request{Details: map[string]string{detailScope: scopeDetail(r.GetScope())}}
@@ -1111,8 +1111,8 @@ func idOr(path string, ids ...string) string {
 	return ""
 }
 
-// labelPath returns the path of labels a request names, "<subject>",
-// "<subject>/<session>" or "<subject>/<session>/<scan>", as an audit
+// labelPath returns the path of labels a request names, "<patient>",
+// "<patient>/<study>" or "<patient>/<study>/<series>", as an audit
 // entry's object writes it: the labels given from the top, up to the first
 // empty one, so a level named without the one above it (which the handler
 // refuses as invalid) is not recorded as if it were placed. A label that
@@ -1190,9 +1190,9 @@ func catalogFilterDetails(prefix string, order v1.CatalogOrder) map[string]strin
 	return d
 }
 
-// sessionFilterDetails returns the filters of a listing of sessions, as
-// its entry's details record them (catalog.proto, ListSessions).
-func sessionFilterDetails(r *v1.ListSessionsRequest) map[string]string {
+// studyFilterDetails returns the filters of a listing of studies, as
+// its entry's details record them (catalog.proto, ListStudies).
+func studyFilterDetails(r *v1.ListStudiesRequest) map[string]string {
 	d := catalogFilterDetails(r.GetLabelPrefix(), r.GetOrder())
 	if r.GetStudyDateStart() != "" {
 		d[detailStudyDateStart] = studyDate(r.GetStudyDateStart())
@@ -1210,11 +1210,11 @@ func sessionFilterDetails(r *v1.ListSessionsRequest) map[string]string {
 	return d
 }
 
-// scanFilterDetails returns the filters of a listing of scans, as its
-// entry's details record them (catalog.proto, ListScans). A series
+// seriesFilterDetails returns the filters of a listing of series, as its
+// entry's details record them (catalog.proto, ListSeries). A series
 // description is recorded only as present: it is text the sender wrote,
 // which can hold anything, a name included.
-func scanFilterDetails(r *v1.ListScansRequest) map[string]string {
+func seriesFilterDetails(r *v1.ListSeriesRequest) map[string]string {
 	d := catalogFilterDetails(r.GetLabelPrefix(), r.GetOrder())
 	if r.GetModality() != "" {
 		d[detailModality] = modality(r.GetModality())

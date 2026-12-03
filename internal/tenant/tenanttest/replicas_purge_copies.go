@@ -140,7 +140,7 @@ func testDropRecordOwed(e *renv) {
 
 // testDetachAbandonsUnseeded guards a detach with abandon_purges of a
 // replica a delete counts whose objects its purge has not yet fixed (one
-// known only from its record): the scan's manifest and metadata are
+// known only from its record): the series' manifest and metadata are
 // recorded unknown on the replica, so nothing claims the replica held none
 // of the delete.
 func testDetachAbandonsUnseeded(e *renv) {
@@ -152,9 +152,9 @@ func testDetachAbandonsUnseeded(e *renv) {
 	}
 	id, err := tenant.NewCorrectionID(at(30))
 	e.ok("NewCorrectionID", err)
-	rec := record.Correction{ID: id, Format: record.Format, Kind: record.KindDelete, Level: record.LevelScan, State: record.StateCommitted,
+	rec := record.Correction{ID: id, Format: record.Format, Kind: record.KindDelete, Level: record.LevelSeries, State: record.StateCommitted,
 		ReasonSHA256: record.ReasonDigest("consent withdrawn"), Created: at(30), CommittedAt: at(31), PurgeAfter: at(31).Add(time.Hour),
-		Scans: []record.Scan{{Subject: "sub-01", Session: "ses-1", Scan: "scan-gone", StudyUID: uidOf(1, 1), SeriesUID: uidOf(2, 900)}}}
+		Series: []record.Series{{Patient: "pat-01", Study: "stu-1", Series: "ser-gone", StudyUID: uidOf(1, 1), SeriesUID: uidOf(2, 900)}}}
 	_, err = rs.AdoptCorrection(e.ctx, rec, "store", at(32))
 	e.ok("AdoptCorrection", err)
 	_, abandoned, err := e.p.DetachReplica(e.ctx, tenant.ReplicaDetach{Replica: "copy", Abandon: true, Reason: "the disk is gone",

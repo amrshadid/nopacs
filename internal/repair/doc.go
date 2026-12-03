@@ -1,6 +1,6 @@
 // Package repair is the repair job (kind tenant.JobRepair): it puts back on
 // a primary storage the objects scrubs found missing or damaged there, each
-// read from a replica in step for the object's scan.
+// read from a replica in step for the object's series.
 //
 // # One object
 //
@@ -8,11 +8,11 @@
 //     storage, and is of a kind a copy mends; the storage is a primary and
 //     the source a replica of it. The bytes expected are the catalog's now:
 //     the instance's row (its key, size and SHA-256, FIPS 180-4) or the
-//     scan's manifest digest, never the finding's copy of them, so a key
+//     series' manifest digest, never the finding's copy of them, so a key
 //     the catalog no longer names is left alone, and so is a key that is
 //     not the layout's own key of its instance (an object other files may
 //     share, of which the catalog names no checksum whole).
-//  2. A replica in step for the scan at the catalog's manifest digest
+//  2. A replica in step for the series at the catalog's manifest digest
 //     (tenant.Replication.InStepReplicas) is read whole and its bytes
 //     hashed. A replica whose object is missing or not the catalog's bytes
 //     is recorded as that replica's damage (the replicator copies it again
@@ -23,11 +23,11 @@
 //  4. The repair is recorded (tenant.Repairs.RecordRepair) with the damaged
 //     object's size and SHA-256 as found, before anything is written, so
 //     what was there is known whatever happens next. The record checks the
-//     catalog again in its transaction and holds the scan still until the
-//     repair ends: while a correction of the scan is under way, or a switch
+//     catalog again in its transaction and holds the series still until the
+//     repair ends: while a correction of the series is under way, or a switch
 //     of the storage, it is refused and the object skipped; while it
-//     holds, a correction's steps and a reception's commit to the scan are
-//     refused as retryable (tenant.ErrScanRepairing). A put cannot share a
+//     holds, a correction's steps and a reception's commit to the series are
+//     refused as retryable (tenant.ErrSeriesRepairing). A put cannot share a
 //     transaction with the catalog, so this is what keeps a delete's object
 //     from being put back after its purge, and an old manifest from being
 //     put over a new one. The hold runs out by itself a grace

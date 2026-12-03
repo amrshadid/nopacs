@@ -29,14 +29,14 @@ var _ tenant.Pipeline = (*Tenant)(nil)
 // and from the settings and audit lists. They are the SQLite driver's, so a
 // cursor means the same list in both.
 const (
-	listStorages      = "tenant-storages"
-	listReceivers     = "tenant-receivers"
-	listReceptions    = "tenant-receptions"
-	listReceivedFiles = "tenant-received-files"
-	listQuarantine    = "tenant-quarantine"
-	listDiscarded     = "tenant-discarded-files"
-	listWithoutWork   = "tenant-receptions-without-work"
-	listScanInstances = "tenant-scan-instances"
+	listStorages        = "tenant-storages"
+	listReceivers       = "tenant-receivers"
+	listReceptions      = "tenant-receptions"
+	listReceivedFiles   = "tenant-received-files"
+	listQuarantine      = "tenant-quarantine"
+	listDiscarded       = "tenant-discarded-files"
+	listWithoutWork     = "tenant-receptions-without-work"
+	listSeriesInstances = "tenant-series-instances"
 )
 
 // SQLSTATEs a change is tried again for (appendix A of the Postgres manual).
@@ -206,7 +206,7 @@ func inUse(ctx context.Context, tx pgx.Tx, query string, args ...any) (bool, err
 	return exists(ctx, tx, query, append([]any{pgx.QueryExecModeExec}, args...)...)
 }
 
-// readRows runs query on the pool and scans every row.
+// readRows runs query on the pool and series every row.
 func readRows[T any](ctx context.Context, t *Tenant, message, query string, args []any, scan func(scanner) (T, error)) ([]T, error) {
 	if err := t.open(); err != nil {
 		return nil, err

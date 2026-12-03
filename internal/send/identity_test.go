@@ -63,9 +63,9 @@ func TestOutsideStorescpSeesOwnIdentity(t *testing.T) {
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	f.archive("ses-1", scanFiles{"a", outsideFiles(t)[:1]})
+	f.archive("stu-1", seriesFiles{"a", outsideFiles(t)[:1]})
 	f.addDIMSE("peer", addr)
-	job := f.createJob("peer", "ses-1")
+	job := f.createJob("peer", "stu-1")
 	s := f.start(f.config())
 	if j := f.waitJob(s, job.ID, 60*time.Second, ended); j.State != tenant.JobDone {
 		t.Fatalf("job %s %+v, want done", j.State, j.Counts)

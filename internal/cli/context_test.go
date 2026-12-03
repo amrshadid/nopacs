@@ -94,7 +94,7 @@ func TestContextLifecycle(t *testing.T) {
 		Current       string
 		Contexts      []struct{ Name string }
 	}
-	if err := json.Unmarshal([]byte(res.stdout), &doc); err != nil || doc.SchemaVersion != 1 || doc.Current != "lab1" || len(doc.Contexts) != 2 {
+	if err := json.Unmarshal([]byte(res.stdout), &doc); err != nil || doc.SchemaVersion != 2 || doc.Current != "lab1" || len(doc.Contexts) != 2 {
 		t.Errorf("list --json: %v %+v", err, res)
 	}
 
@@ -387,9 +387,9 @@ func TestContextDefaultTenantArgument(t *testing.T) {
 	if res.code != 0 || !strings.Contains(res.stdout, "lab1") || res.stderr != say {
 		t.Errorf("tenant show: %+v", res)
 	}
-	res = runWith(env, "catalog", "subjects")
+	res = runWith(env, "catalog", "patients")
 	if res.code != 0 || !strings.HasPrefix(res.stderr, say) {
-		t.Errorf("catalog subjects: %+v", res)
+		t.Errorf("catalog patients: %+v", res)
 	}
 
 	// Named: the named tenant is used, and nothing is said about a default.
@@ -402,10 +402,10 @@ func TestContextDefaultTenantArgument(t *testing.T) {
 		t.Errorf("storage show lab1 main: %+v", res)
 	}
 
-	// One argument that could be the tenant or the subject stays the tenant.
-	res = runWith(env, "catalog", "sessions", "subject1")
+	// One argument that could be the tenant or the patient stays the tenant.
+	res = runWith(env, "catalog", "studies", "patient1")
 	if res.code == 0 || strings.Contains(res.stderr, "using tenant") {
-		t.Errorf("catalog sessions subject1 took the default: %+v", res)
+		t.Errorf("catalog studies patient1 took the default: %+v", res)
 	}
 
 	// Destructive commands name their tenant: with the default they refuse
@@ -414,11 +414,11 @@ func TestContextDefaultTenantArgument(t *testing.T) {
 		{"storage", "remove", "main", "--yes"},
 		{"receiver", "remove", "scanner1", "--yes"},
 		{"correction", "purge", "7", "--yes"},
-		{"correction", "delete", "subject1", "--reason", "x", "--yes"},
+		{"correction", "delete", "patient1", "--reason", "x", "--yes"},
 		{"job", "cancel", "7"},
-		{"transfer", "create", "subject1", "--to", "lab2", "--reason", "x", "--move", "--yes"},
-		{"correction", "edit", "subject1", "--set", "StudyDescription=x", "--reason", "x"},
-		{"correction", "move", "subject1/session1", "--to", "subject2", "--reason", "x"},
+		{"transfer", "create", "patient1", "--to", "lab2", "--reason", "x", "--move", "--yes"},
+		{"correction", "edit", "patient1", "--set", "StudyDescription=x", "--reason", "x"},
+		{"correction", "move", "patient1/study1", "--to", "patient2", "--reason", "x"},
 		{"correction", "undo", "7", "--reason", "x"},
 		{"deid", "rerun", "--reason", "x"},
 		{"quarantine", "release", "7"},

@@ -72,7 +72,7 @@ func runPipeline(t *testing.T, open OpenPipeline) {
 		{"ReceivedFilesAtEnd", testReceivedFilesAtEnd},
 		{"Claims", testClaims},
 		{"ClaimsOutliveTheirReception", testClaimsOutliveTheirReception},
-		{"CommitScan", testCommitScan},
+		{"CommitSeries", testCommitSeries},
 		{"InstanceUIDOncePerTenant", testInstanceUIDOncePerTenant},
 		{"ReleaseIntoSameReception", testReleaseIntoSameReception},
 		{"DiscardKeepsQuarantined", testDiscardKeepsQuarantined},
@@ -95,7 +95,7 @@ func runPipeline(t *testing.T, open OpenPipeline) {
 		{"WorkChain", testWorkChain},
 		{"WorkGivesUpItsReception", testWorkGivesUpItsReception},
 		{"ReceptionsWithoutWork", testReceptionsWithoutWork},
-		{"CommitSharesSubject", testCommitSharesSubject},
+		{"CommitSharesPatient", testCommitSharesPatient},
 		{"CreatedIsEarliestHeld", testCreatedIsEarliestHeld},
 		{"PipelineBounds", testPipelineBounds},
 		{"StorageSecret", testStorageSecret},
@@ -105,7 +105,7 @@ func runPipeline(t *testing.T, open OpenPipeline) {
 		{"IncomingNamed", testIncomingNamed},
 		{"ClaimNextWork", testClaimNextWork},
 		{"ReclaimWorkOfKinds", testReclaimWorkOfKinds},
-		{"ScanInstances", testScanInstances},
+		{"SeriesInstances", testSeriesInstances},
 		{"NewQuarantineReasons", testNewQuarantineReasons},
 		{"PipelineTenantsApart", testPipelineTenantsApart},
 		{"CatalogGets", testCatalogGets},
@@ -168,7 +168,7 @@ type penv struct {
 	p    tenant.Pipeline
 	open OpenPipeline
 	// row is the search row the next commits of the catalog fixtures give
-	// their scans; the zero row gives none.
+	// their series; the zero row gives none.
 	row search.Row
 }
 
@@ -250,17 +250,17 @@ func (e *penv) createReceiver(name, storage string, port int) tenant.Receiver {
 }
 
 // openReception opens a reception of study n at the receiver.
-func (e *penv) openReception(receiver string, study int, when time.Time) tenant.Reception {
+func (e *penv) openReception(receiver string, studyUID int, when time.Time) tenant.Reception {
 	e.Helper()
-	r, _, err := e.p.OpenReception(e.ctx, receiver, uidOf(1, study), e.id("rc"), when)
+	r, _, err := e.p.OpenReception(e.ctx, receiver, uidOf(1, studyUID), e.id("rc"), when)
 	e.ok("OpenReception", err)
 	return r
 }
 
 // file returns received file n of study for the reception.
-func file(r tenant.Reception, study, n int) tenant.ReceivedFile {
+func file(r tenant.Reception, studyUID, n int) tenant.ReceivedFile {
 	return tenant.ReceivedFile{
-		ReceptionID: r.ID, SOPInstanceUID: uidOf(3, n), SeriesUID: uidOf(2, study), StudyUID: r.StudyUID,
+		ReceptionID: r.ID, SOPInstanceUID: uidOf(3, n), SeriesUID: uidOf(2, studyUID), StudyUID: r.StudyUID,
 		SOPClassUID: "1.2.840.10008.5.1.4.1.1.4", TransferSyntaxUID: "1.2.840.10008.1.2.1",
 		Size: int64(1000 + n), SHA256: sum(n), Incoming: fmt.Sprintf("%s/f%06d.dcm", r.ID, n),
 		Caller:      tenant.Caller{CallingAETitle: "SCANNER1", CalledAETitle: "ARCHIVE", Address: "192.0.2.7:51234"},
@@ -294,7 +294,7 @@ func (e *penv) stepTo(r tenant.Reception, to reception.State, storage string) te
 		from = s.to
 		step := tenant.ReceptionStep{ID: r.ID, From: r.State, Event: s.event, At: r.LastFile.Add(time.Minute)}
 		if s.event == reception.Identify {
-			step.SubjectLabel, step.SessionLabel, step.Storage = "sub-01", "ses-"+r.ID, storage
+			step.PatientLabel, step.StudyLabel, step.Storage = "pat-01", "stu-"+r.ID, storage
 		}
 		var err error
 		r, err = e.p.StepReception(e.ctx, step, nil)
@@ -322,18 +322,18 @@ func (e *penv) labelsOf(studyUID, seriesUID string) label.Path {
 	e.Helper()
 	l, err := e.p.CatalogLabels(e.ctx, studyUID, []string{seriesUID})
 	e.ok("CatalogLabels", err)
-	p := label.Path{Subject: "sub-01", Session: "ses-" + studyUID, Scan: "scan-" + seriesUID}
-	if l.Session != nil {
-		p.Subject, p.Session = l.Session.SubjectLabel, l.Session.SessionLabel
+	p := label.Path{Patient: "pat-01", Study: "stu-" + studyUID, Series: "ser-" + seriesUID}
+	if l.Study != nil {
+		p.Patient, p.Study = l.Study.PatientLabel, l.Study.StudyLabel
 	}
-	if v, ok := l.Scans[seriesUID]; ok {
-		p.Scan = v
+	if v, ok := l.Series[seriesUID]; ok {
+		p.Series = v
 	}
 	return p
 }
 
 // commit claims files of an identified reception (all of one series) and
-// commits those it claimed into their scan, as the archive step does once
+// commits those it claimed into their series, as the archive step does once
 // they are on the storage; it returns the claim's answers.
 func (e *penv) commit(r tenant.Reception, files ...tenant.ReceivedFile) []tenant.Duplicate {
 	e.Helper()
@@ -347,7 +347,7 @@ func (e *penv) commit(r tenant.Reception, files ...tenant.ReceivedFile) []tenant
 	return answers
 }
 
-// confirm commits into their scans the files whose claim answered claimed
+// confirm commits into their series the files whose claim answered claimed
 // now or before, grouped by series, in one commit per series.
 func (e *penv) confirm(r tenant.Reception, files []tenant.ReceivedFile, answers []tenant.Duplicate) {
 	e.Helper()
@@ -362,22 +362,22 @@ func (e *penv) confirm(r tenant.Reception, files []tenant.ReceivedFile, answers 
 		}
 		bySeries[f.SeriesUID] = append(bySeries[f.SeriesUID], f)
 	}
-	for _, series := range order {
-		p := e.labelsOf(r.StudyUID, series)
+	for _, seriesUID := range order {
+		p := e.labelsOf(r.StudyUID, seriesUID)
 		storage := r.Storage
-		if l, err := e.p.CatalogLabels(e.ctx, r.StudyUID, nil); err == nil && l.Session != nil {
-			storage = l.Session.Storage
+		if l, err := e.p.CatalogLabels(e.ctx, r.StudyUID, nil); err == nil && l.Study != nil {
+			storage = l.Study.Storage
 		}
-		c := tenant.ScanCommit{ReceptionID: r.ID, StudyUID: r.StudyUID, SeriesUID: series, SubjectLabel: p.Subject,
-			SessionLabel: p.Session, ScanLabel: p.Scan, Storage: storage, ManifestSHA256: sum(len(series)), At: r.StepTime}
-		for _, f := range bySeries[series] {
+		c := tenant.SeriesCommit{ReceptionID: r.ID, StudyUID: r.StudyUID, SeriesUID: seriesUID, PatientLabel: p.Patient,
+			StudyLabel: p.Study, SeriesLabel: p.Series, Storage: storage, ManifestSHA256: sum(len(seriesUID)), At: r.StepTime}
+		for _, f := range bySeries[seriesUID] {
 			key, err := layout.InstanceKey(p, f.SOPInstanceUID)
 			e.ok("InstanceKey", err)
 			c.Instances = append(c.Instances, tenant.ConfirmedInstance{SOPInstanceUID: f.SOPInstanceUID, Key: key,
 				Length: f.Size, Size: f.Size, ArchivedSHA256: f.SHA256})
 		}
-		_, err := e.p.CommitScan(e.ctx, c)
-		e.ok("CommitScan", err)
+		_, err := e.p.CommitSeries(e.ctx, c)
+		e.ok("CommitSeries", err)
 	}
 }
 

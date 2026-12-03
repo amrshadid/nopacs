@@ -31,7 +31,7 @@ import (
 // check was asked for, and a missing interpreter or curl fails it.
 const downloadPythonEnv = "NOPACS_CHECK_DOWNLOAD_PYTHON"
 
-// manifestFile is a file as a scan's manifest on the storage lists it.
+// manifestFile is a file as a series' manifest on the storage lists it.
 type manifestFile struct {
 	Key            string `json:"key"`
 	Offset         int64  `json:"offset"`
@@ -40,7 +40,7 @@ type manifestFile struct {
 	SOPInstanceUID string `json:"sop_instance_uid"`
 }
 
-// storedManifests returns every scan manifest the storage holds, by key,
+// storedManifests returns every series manifest the storage holds, by key,
 // as the bytes stored.
 func storedManifests(t *testing.T, store blob.Store) map[string][]byte {
 	t.Helper()
@@ -74,11 +74,11 @@ func storedManifests(t *testing.T, store blob.Store) map[string][]byte {
 }
 
 // checkDownloads reads every instance a reception archived back through
-// the real server's local socket, and holds each to its scan's manifest
+// the real server's local socket, and holds each to its series' manifest
 // on the storage: the plain HTTP download whole (200, its ETag the
 // manifest's SHA-256, a body with that SHA-256), a range of it (206, the
 // same bytes) and a range past its end (416); and ReadFiles of each
-// subject, whose announcements are the manifests' entries and whose bytes
+// patient, whose announcements are the manifests' entries and whose bytes
 // have their SHA-256. With downloadPythonEnv set it runs
 // scripts/check/download-curl.py on the same socket, which downloads each
 // instance with curl and checks it with Python's hashlib.
@@ -86,7 +86,7 @@ func checkDownloads(t *testing.T, hc *http.Client, dataDir, tenantName string, s
 	t.Helper()
 	manifests := storedManifests(t, store)
 	files := map[string]manifestFile{}
-	subjects := map[string]bool{}
+	patients := map[string]bool{}
 	for k, b := range manifests {
 		var m struct {
 			Files []manifestFile `json:"files"`
@@ -100,7 +100,7 @@ func checkDownloads(t *testing.T, hc *http.Client, dataDir, tenantName string, s
 			if len(parts) != 5 {
 				t.Fatalf("%s lists a key not of the data tree: %s", k, f.Key)
 			}
-			subjects[parts[1]] = true
+			patients[parts[1]] = true
 		}
 	}
 	if len(files) == 0 {
@@ -142,8 +142,8 @@ func checkDownloads(t *testing.T, hc *http.Client, dataDir, tenantName string, s
 
 	data := nopacsv1connect.NewDataServiceClient(connect.NewClient(connecthttp.NewTransport(hc, "http://local")))
 	streamed := 0
-	for subject := range subjects {
-		st, err := data.ReadFiles(t.Context(), &v1.ReadFilesRequest{Tenant: tenantName, SubjectLabel: subject})
+	for patient := range patients {
+		st, err := data.ReadFiles(t.Context(), &v1.ReadFilesRequest{Tenant: tenantName, PatientLabel: patient})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -183,7 +183,7 @@ func checkDownloads(t *testing.T, hc *http.Client, dataDir, tenantName string, s
 		_ = st.Close()
 	}
 	if streamed != len(files) {
-		t.Errorf("ReadFiles of every subject carried %d instances, the manifests list %d", streamed, len(files))
+		t.Errorf("ReadFiles of every patient carried %d instances, the manifests list %d", streamed, len(files))
 	}
 
 	python, asked := os.LookupEnv(downloadPythonEnv)

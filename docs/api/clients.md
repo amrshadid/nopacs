@@ -38,7 +38,7 @@ key, and return whether it is serving; no answer raises the client's own error
 
 Both also have what a script needs beyond the calls: `export` and `download`
 helpers (the [export](../use/export.md) route's rows, with its proof of an
-answer that is whole checked, and one scan's files checked against their
+answer that is whole checked, and one series' files checked against their
 announced checksums), a check of a [webhook delivery's signature](../use/webhooks.md#verifying-a-delivery),
 and the words of an error's `reason` as constants. In TypeScript these are on
 `nopacs/node`.

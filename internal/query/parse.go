@@ -14,14 +14,14 @@ import (
 //	and      = unary { "and" unary }
 //	unary    = "not" unary | "(" expr ")" | has | leaf
 //	has      = ( "has" | "every" ) level "(" expr ")"
-//	level    = "subject" | "session" | "scan" | "instance"
+//	level    = "patient" | "study" | "series" | "instance"
 //	leaf     = field ( "present" | "absent" )
 //	         | field [ "nocase" ] op value
 //	         | field [ "nocase" ] "in" "(" value { "," value } ")"
 //	         | field "between" value "and" value
 //	         | field "last" count ( "days" | "weeks" | "months" | "years" )
 //	field    = catalog | step { "." step } [ "[" index "]" ]
-//	catalog  = name { "." name }          ; lower case: calling_ae, session.date
+//	catalog  = name { "." name }          ; lower case: calling_ae, study.date
 //	step     = Keyword                    ; a PS3.6 keyword: SeriesDescription
 //	         | "(" gggg "," eeee ")"      ; a tag: (0018,0050)
 //	         | "(" gggg "," string "," ee ")" ; private, by creator: (0029,"SIEMENS CSA HEADER",10)
@@ -233,7 +233,7 @@ func (p *parser) has() (Node, int, error) {
 	}
 	lv := Level(p.tok.text)
 	if p.tok.kind != tokIdent || lv.depth() < 0 {
-		return nil, 0, fail(p.tok.pos, "expected a level: subject, session, scan or instance")
+		return nil, 0, fail(p.tok.pos, "expected a level: patient, study, series or instance")
 	}
 	if err := p.advance(); err != nil {
 		return nil, 0, err

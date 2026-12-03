@@ -53,7 +53,7 @@ type ctx struct {
 	// marked holds the catalog rows marked for a batch delete.
 	marked basket
 	// echoes are the results of the tries of the tenant's nodes in this
-	// session, so the nodes list shows which answered.
+	// study, so the nodes list shows which answered.
 	echoes echoBook
 	// paused stops every live screen from refreshing itself, until the person
 	// resumes it with ctrl+p.

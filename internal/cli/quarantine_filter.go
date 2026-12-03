@@ -11,8 +11,8 @@ import (
 // reject --all" take beside it: one definition and one request, so the
 // three select the same files by the same words.
 type quarantineFilter struct {
-	state, reason, receiver, reception, since, until, study, sop string
-	cause, manufacturer, model, station                          string
+	state, reason, receiver, reception, since, until, studyUID, sop string
+	cause, manufacturer, model, station                             string
 }
 
 // add defines the filter's flags on cmd. reasonFlag and receiverFlag are
@@ -26,7 +26,7 @@ func (f *quarantineFilter) add(cmd *cobra.Command, reasonFlag, receiverFlag stri
 	cmd.Flags().StringVar(&f.reception, "reception", "", "only the files of the reception with this id")
 	cmd.Flags().StringVar(&f.since, "since", "", "only files quarantined at or after this time: a date, a time with its offset, or an age such as 24h")
 	cmd.Flags().StringVar(&f.until, "until", "", "only files quarantined before this time, written like --since")
-	cmd.Flags().StringVar(&f.study, "study-uid", "", "only the files of this Study Instance UID, as received (needs the operator role)")
+	cmd.Flags().StringVar(&f.studyUID, "study-uid", "", "only the files of this Study Instance UID, as received (needs the operator role)")
 	cmd.Flags().StringVar(&f.sop, "sop-uid", "", "only the files of this SOP Instance UID, as received (needs the operator role)")
 	cmd.Flags().StringVar(&f.cause, "cause", "", "only the files of this fixed cause, such as no_pixel_template")
 	cmd.Flags().StringVar(&f.manufacturer, "manufacturer", "", "only the files of this device manufacturer (Manufacturer, compared in any case, as a pixel template is)")
@@ -41,7 +41,7 @@ func (f *quarantineFilter) add(cmd *cobra.Command, reasonFlag, receiverFlag stri
 // An unset state is defaultState.
 func (f *quarantineFilter) request(a *app, tenant string, defaultState v1.QuarantineState) (*v1.ListQuarantinedFilesRequest, error) {
 	req := &v1.ListQuarantinedFilesRequest{Tenant: tenant, State: defaultState, Receiver: f.receiver, Reception: f.reception,
-		StudyInstanceUid: f.study, SopInstanceUid: f.sop, Cause: f.cause, DeviceManufacturer: f.manufacturer, DeviceModel: f.model, DeviceStation: f.station}
+		StudyInstanceUid: f.studyUID, SopInstanceUid: f.sop, Cause: f.cause, DeviceManufacturer: f.manufacturer, DeviceModel: f.model, DeviceStation: f.station}
 	var err error
 	if f.state != "" {
 		if req.State, err = parseEnum[v1.QuarantineState]("state", f.state, v1.QuarantineState_name, quarantineStatePrefix); err != nil {

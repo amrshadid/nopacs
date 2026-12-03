@@ -65,9 +65,9 @@ type rig struct {
 	seq     atomic.Int64
 	// keys authenticate the correction records the engines write.
 	keys *secret.Keys
-	// scanLocks are the scans' locks the pipeline and every engine take,
+	// seriesLocks are the series' locks the pipeline and every engine take,
 	// as the server's share one tenant's.
-	scanLocks receive.ScanLocks
+	seriesLocks receive.SeriesLocks
 }
 
 // rigTenantID is the rig's tenant's id, which its records are written for.
@@ -137,7 +137,7 @@ func (r *rig) engine() *Engine {
 func (r *rig) engineWith(change func(*Config)) *Engine {
 	r.t.Helper()
 	cfg := Config{Tenant: "lab", TenantID: rigTenantID, Keys: r.keys, Store: r.p, OpenStorage: func(context.Context, string) (blob.Store, error) { return r.storage, nil },
-		Grace: func(context.Context) (time.Duration, error) { return 24 * time.Hour, nil }, LockScan: r.scanLocks.Lock}
+		Grace: func(context.Context) (time.Duration, error) { return 24 * time.Hour, nil }, LockSeries: r.seriesLocks.Lock}
 	if change != nil {
 		change(&cfg)
 	}
@@ -215,7 +215,7 @@ func (r *rig) pipeline() *receive.Pipeline {
 	p, err := receive.New(receive.Config{Tenant: "lab", Store: r.p, Hasher: hasher, Clock: r.clock,
 		OpenStorage:  func(context.Context, string) (blob.Store, error) { return r.storage, nil },
 		IncomingRoot: filepath.Join(r.dataDir, "incoming"), Workers: 2, Lease: 30 * time.Second, PollInterval: time.Second,
-		BatchInterval: time.Second, RetryInterval: 5 * time.Second, ScanLocks: &r.scanLocks})
+		BatchInterval: time.Second, RetryInterval: 5 * time.Second, SeriesLocks: &r.seriesLocks})
 	if err != nil {
 		r.t.Fatal(err)
 	}
@@ -266,30 +266,30 @@ func (r *rig) waitEnded() {
 	}
 }
 
-// scans returns the catalog's scans, by labels.
-func (r *rig) scans() []tenant.CatalogScan {
+// series returns the catalog's series, by labels.
+func (r *rig) seriesList() []tenant.CatalogSeries {
 	r.t.Helper()
-	page, err := r.p.ListScans(r.ctx, tenant.ScanFilter{Order: tenant.OrderLabel}, master.Page{Limit: 1000})
+	page, err := r.p.ListSeries(r.ctx, tenant.SeriesFilter{Order: tenant.OrderLabel}, master.Page{Limit: 1000})
 	if err != nil {
 		r.t.Fatal(err)
 	}
 	return page.Items
 }
 
-// scanWith returns a scan of at least n instances.
-func (r *rig) scanWith(n int64) tenant.CatalogScan {
+// seriesWith returns a series of at least n instances.
+func (r *rig) seriesWith(n int64) tenant.CatalogSeries {
 	r.t.Helper()
-	for _, s := range r.scans() {
+	for _, s := range r.seriesList() {
 		if s.Instances >= n {
 			return s
 		}
 	}
-	r.t.Fatalf("no scan holds %d instances", n)
-	return tenant.CatalogScan{}
+	r.t.Fatalf("no series holds %d instances", n)
+	return tenant.CatalogSeries{}
 }
 
-// held returns a scan's instances.
-func (r *rig) held(p label.Path) []tenant.ScanInstance {
+// held returns a series' instances.
+func (r *rig) held(p label.Path) []tenant.SeriesInstance {
 	r.t.Helper()
 	ins, _, err := r.p.ListHeldInstances(r.ctx, p, master.Page{Limit: 1000})
 	if err != nil {
@@ -410,9 +410,9 @@ func (r *rig) state(id string) tenant.Correction {
 	return c
 }
 
-// pathOf returns a catalog scan's labels.
-func pathOf(s tenant.CatalogScan) label.Path {
-	return label.Path{Subject: s.SubjectLabel, Session: s.SessionLabel, Scan: s.Label}
+// pathOf returns a catalog series' labels.
+func pathOf(s tenant.CatalogSeries) label.Path {
+	return label.Path{Patient: s.PatientLabel, Study: s.StudyLabel, Series: s.Label}
 }
 
 // receptionsByState counts the receptions by their state.

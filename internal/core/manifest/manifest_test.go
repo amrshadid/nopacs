@@ -10,11 +10,11 @@ import (
 	"github.com/amrshadid/nopacs/internal/core/layout"
 )
 
-var scan = label.Path{Subject: "SUB-001", Session: "20240131-1.2.3", Scan: "3-1.2.4"}
+var series = label.Path{Patient: "SUB-001", Study: "20240131-1.2.3", Series: "3-1.2.4"}
 
 func file(t testing.TB, id string, size int64) File {
 	t.Helper()
-	k, err := layout.InstanceKey(scan, id)
+	k, err := layout.InstanceKey(series, id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,12 +54,12 @@ func TestEncodeGolden(t *testing.T) {
 func TestEncodeRefuses(t *testing.T) {
 	ok := file(t, "1.2.5.9", 10)
 	other := ok
-	other.Key, _ = layout.InstanceKey(label.Path{Subject: "x", Session: "y", Scan: "z"}, "1.2.5.8")
+	other.Key, _ = layout.InstanceKey(label.Path{Patient: "x", Study: "y", Series: "z"}, "1.2.5.8")
 	other.SOPInstanceUID = "1.2.5.8"
 	mod := func(f func(*File)) File { g := ok; f(&g); return g }
 	for name, files := range map[string][]File{
 		"no files":       {},
-		"meta key":       {mod(func(f *File) { f.Key, _ = layout.ManifestKey(scan) })},
+		"meta key":       {mod(func(f *File) { f.Key, _ = layout.ManifestKey(series) })},
 		"bad key":        {mod(func(f *File) { f.Key = "data/a//b/1.2.dcm" })},
 		"uid mismatch":   {mod(func(f *File) { f.SOPInstanceUID = "1.2.5.7" })},
 		"bad uid":        {mod(func(f *File) { f.SOPInstanceUID = "1.02" })},
@@ -70,7 +70,7 @@ func TestEncodeRefuses(t *testing.T) {
 		"sha upper":      {mod(func(f *File) { f.SHA256 = strings.Repeat("AB", 32) })},
 		"sha short":      {mod(func(f *File) { f.SHA256 = "ab" })},
 		"duplicate":      {ok, ok},
-		"two scans":      {ok, other},
+		"two series":     {ok, other},
 		"dup uid differ": {ok, mod(func(f *File) { f.Length, f.Size = 11, 11 })},
 	} {
 		if b, err := Encode(Manifest{Files: files}); err == nil {
@@ -148,7 +148,7 @@ func (c *countingReader) Read(p []byte) (int, error) {
 
 // TestMerge guards merging a late arrival: new files are added and listed,
 // a file already listed the same is not added twice, a different file under
-// a listed UID is a conflict, a file of another scan is refused, and the
+// a listed UID is a conflict, a file of another series is refused, and the
 // result encodes the same whatever order the files came in.
 func TestMerge(t *testing.T) {
 	a, b, c := file(t, "1.2.5.1", 10), file(t, "1.2.5.2", 20), file(t, "1.2.5.3", 30)
@@ -185,10 +185,10 @@ func TestMerge(t *testing.T) {
 		t.Errorf("conflict within late: %v", err)
 	}
 	other := a
-	other.Key, _ = layout.InstanceKey(label.Path{Subject: "x", Session: "y", Scan: "z"}, "1.2.5.9")
+	other.Key, _ = layout.InstanceKey(label.Path{Patient: "x", Study: "y", Series: "z"}, "1.2.5.9")
 	other.SOPInstanceUID = "1.2.5.9"
 	if _, _, err := Merge(m2, []File{other}); !errors.Is(err, ErrInvalid) {
-		t.Errorf("other scan: %v", err)
+		t.Errorf("other series: %v", err)
 	}
 }
 

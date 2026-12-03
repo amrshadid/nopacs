@@ -22,7 +22,7 @@ func valuesChoices(c *ctx) []string {
 	return []string{"no", "yes"}
 }
 
-// newEditForm asks which subject, session, scan or instance to edit, what to
+// newEditForm asks which patient, study, series or instance to edit, what to
 // set or remove and why. Its answer is the preview of the edit, which says what
 // would change and lets the person confirm it. Values are hidden in it unless
 // they are asked for, and asking is audited.
@@ -36,8 +36,8 @@ func newEditForm(c *ctx, tenant, target, instance string) screen {
 			"An attribute is a keyword (SeriesDescription) or gggg,eeee. Separate several with semicolons: a value holds none. The UIDs, pixel data, private attributes and what the tenant's profile removes are refused.",
 		},
 		fields: []formField{
-			filled("Target", "subject[/session[/scan]]", target),
-			filled("Instance", "optional: one instance of the scan, by its id", instance),
+			filled("Target", "patient[/study[/series]]", target),
+			filled("Instance", "optional: one instance of the series, by its id", instance),
 			{label: "Set", hint: "Tag=Value; Tag=Value (a value is printable ASCII, several values joined by a backslash)"},
 			{label: "Remove", hint: "Tag; Tag"},
 			{label: "Reason", hint: "why, kept with the correction"},

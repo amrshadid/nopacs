@@ -390,7 +390,7 @@ check-fhir:
 # The worklist and MPPS against pynetdicom and dcmtk on a real server process:
 # a synthetic worklist queried by pynetdicom and by findscu -W, compared with
 # dcmtk's wlmscpfs serving the same steps; MPPS with every status; the steps
-# following their MPPS; session_completed once the images arrive; the join
+# following their MPPS; study_completed once the images arrive; the join
 # through de-identification searched for originals (DCMTK=dir names dcmtk's programs).
 .PHONY: check-worklist
 check-worklist:
@@ -550,7 +550,7 @@ prove-reception:
 # API, PROVE_ORTHANC_DIMSE its AET@HOST:PORT), dcmtk (DCMTK=dir), and a PYTHON
 # with scripts/requirements/prove-reception.txt. PROVE_ORTHANC_LOGS, a command
 # that prints Orthanc's log, counts what was sent twice; without it that
-# check skips. PROVE_SEND_MANY is the size of the session stopped midway.
+# check skips. PROVE_SEND_MANY is the size of the study stopped midway.
 PROVE_ORTHANC       ?= http://127.0.0.1:8042
 PROVE_ORTHANC_DIMSE ?= ORTHANC@127.0.0.1:4242
 PROVE_ORTHANC_LOGS  ?=
@@ -573,7 +573,7 @@ prove-sending:
 # installed pydicom lacks some files). The whole proof runs several minutes;
 # PROVE_DEID_ONLY (groups: faults rules trial check crash numbers more memory
 # forward nowhere) runs a part. PROVE_DEID_ORTHANC=1 adds the last step, a
-# session read back from the empty Orthanc of PROVE_ORTHANC.
+# study read back from the empty Orthanc of PROVE_ORTHANC.
 PROVE_DEID_ONLY    ?=
 PROVE_DEID_ORTHANC ?=
 .PHONY: prove-deid
@@ -605,7 +605,7 @@ prove-viewer:
 # built from the public corpus with traps planted (a link, two names of one
 # file, files that are not DICOM, a folder wider than import.max-dir-entries, a
 # path over 2048 bytes, a folder named "ct:9", a file outside the layout, an
-# unmapped session, a file over the largest file, an instance in two folders)
+# unmapped study, a file over the largest file, an instance in two folders)
 # are imported through the job commands; the counts and both identities, every
 # skip listed, the archive read back with pydicom and SHA-256 equal to the
 # tree, the tree unchanged, a second run that holds everything, roots refused,
@@ -629,7 +629,7 @@ prove-import:
 # made again from the storages by a restore compared with catalog_dump.py
 # (diff); a stored byte flipped, an object removed and one added, found by a
 # scrub that changes nothing, with curl refused the damaged instance; a deleted
-# subject gone from the storage and the catalog, its audit entry, a re-send
+# patient gone from the storage and the catalog, its audit entry, a re-send
 # quarantined as was_deleted and arriving again once allowed; a backup restored
 # into a destroyed data directory (a changed backup restores nothing, keys
 # suspended, a later delete held as unresolved); a correction record written by
@@ -691,7 +691,7 @@ check-prove-tools:
 	"$(PYTHON)" scripts/prove/tree_compare.py --self-test
 	GO="$(GO)" "$(PYTHON)" scripts/prove/clock_offset.py --self-test
 
-# Sending's speed: a scan of 64 small instances to an in-process DIMSE and
+# Sending's speed: a series of 64 small instances to an in-process DIMSE and
 # STOW-RS peer, three runs of twenty jobs each.
 .PHONY: bench-send
 bench-send:

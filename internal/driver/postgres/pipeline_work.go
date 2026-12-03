@@ -13,7 +13,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-const workColumns = `id, kind, subject, reception_id, coalesce(unique_key, ''), state, due, attempt, max_attempts, owner, last_error, created, updated`
+const workColumns = `id, kind, target, reception_id, coalesce(unique_key, ''), state, due, attempt, max_attempts, owner, last_error, created, updated`
 
 // claimRounds bounds how many transactions one ClaimWork runs. Each round
 // takes one unit; a unit whose last attempt's lease ended is held as failed
@@ -26,7 +26,7 @@ func scanWork(row scanner) (tenant.Work, error) {
 	var w tenant.Work
 	var state string
 	var due, created, updated time.Time
-	err := row.Scan(&w.ID, &w.Kind, &w.Subject, &w.ReceptionID, &w.UniqueKey, &state, &due, &w.Attempt, &w.MaxAttempts, &w.Owner,
+	err := row.Scan(&w.ID, &w.Kind, &w.Target, &w.ReceptionID, &w.UniqueKey, &state, &due, &w.Attempt, &w.MaxAttempts, &w.Owner,
 		&w.LastError, &created, &updated)
 	w.State = tenant.WorkState(state)
 	w.Due, w.Created, w.Updated = due.UTC(), created.UTC(), updated.UTC()
@@ -83,10 +83,10 @@ func enqueueInTx(ctx context.Context, tx pgx.Tx, w tenant.Work, now time.Time) (
 			}
 			checked = true
 		}
-		out, err := scanWork(tx.QueryRow(ctx, `INSERT INTO work (id, kind, subject, reception_id, unique_key, state, due, attempt,
+		out, err := scanWork(tx.QueryRow(ctx, `INSERT INTO work (id, kind, target, reception_id, unique_key, state, due, attempt,
 			max_attempts, owner, last_error, created, updated) VALUES ($1, $2, $3, $4, $5, 'queued', $6, 0, $7, '', '', $8, $8)
 			ON CONFLICT DO NOTHING RETURNING `+workColumns,
-			w.ID, w.Kind, w.Subject, w.ReceptionID, sqlkit.NullText(w.UniqueKey), micros(w.Due), attempts, micros(now)))
+			w.ID, w.Kind, w.Target, w.ReceptionID, sqlkit.NullText(w.UniqueKey), micros(w.Due), attempts, micros(now)))
 		if err == nil {
 			return out, true, nil
 		}

@@ -103,7 +103,7 @@ func (r *rig) ownerCheck() OwnerCheck {
 // the same bytes there and not under the source's), takes the storage over
 // with an owner record naming the target at generation 2 that verifies
 // under the target's key file, writes the correction record again under
-// that key, rebuilds the catalog with the deleted subject still hidden, and
+// that key, rebuilds the catalog with the deleted patient still hidden, and
 // registers the tenant ready with its audit entry; then the source's own
 // owner check fences its tenant and refuses to take it back, naming the
 // target.
@@ -118,11 +118,11 @@ func TestExportImportHandsTheTenantOver(t *testing.T) {
 	if _, err := r.st.(tenant.Secrets).KeepTenantSecret(r.ctx, tenant.SecretNaming, sealed, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	all := r.subjects(r.p)
+	all := r.patients(r.p)
 	if len(all) < 2 {
-		t.Fatalf("the corpus gives %d subjects", len(all))
+		t.Fatalf("the corpus gives %d patients", len(all))
 	}
-	del := r.deleteSubject(r.engine(), all[0])
+	del := r.deletePatient(r.engine(), all[0])
 	if found, err := r.ownerCheck().Fence(r.ctx, tenantID, "lab", r.st); err != nil || found != "" {
 		t.Fatalf("the source's tenant before the hand-off: fence %q, %v", found, err)
 	}
@@ -182,8 +182,8 @@ func TestExportImportHandsTheTenantOver(t *testing.T) {
 	if _, err := r.keys.Open(registry.SecretContext(tenantID, tenant.SecretNaming), got); err == nil {
 		t.Fatal("the imported secret still opens with the source's key file")
 	}
-	if subs := r.subjects(st.(tenant.Pipeline)); !slices.Equal(subs, all[1:]) {
-		t.Fatalf("the target's catalog holds %v, want %v (the deleted subject hidden)", subs, all[1:])
+	if subs := r.patients(st.(tenant.Pipeline)); !slices.Equal(subs, all[1:]) {
+		t.Fatalf("the target's catalog holds %v, want %v (the deleted patient hidden)", subs, all[1:])
 	}
 	o := r.ownerRecord()
 	if o.Installation != tg.id || o.Tenant != tenantID || o.Generation != 2 || record.VerifyOwner(o, tg.keys) != nil {
@@ -218,17 +218,17 @@ func TestExportImportHandsTheTenantOver(t *testing.T) {
 
 // TestImportRefusesAnExportOlderThanAReclaim guards a hand-off undone: the
 // source reclaims its tenant after an export no import followed and goes on
-// writing (a subject deleted), so the export no longer says what the tenant
+// writing (a patient deleted), so the export no longer says what the tenant
 // holds. The reclaim takes the owner record one generation past the one the
 // export holds, and an import of that export is then refused, naming
-// --take-over, and registers nothing, rather than bring the deleted subject
+// --take-over, and registers nothing, rather than bring the deleted patient
 // back on the other installation.
 func TestImportRefusesAnExportOlderThanAReclaim(t *testing.T) {
 	r := newRig(t, false)
 	r.archive(studyFiles...)
-	all := r.subjects(r.p)
+	all := r.patients(r.p)
 	if len(all) < 2 {
-		t.Fatalf("the corpus gives %d subjects", len(all))
+		t.Fatalf("the corpus gives %d patients", len(all))
 	}
 	path, sum, key := r.export()
 	if !slices.Equal(sum.Sections[0].Point.Owners, []Owner{{Storage: "main", Generation: 1}}) {
@@ -244,7 +244,7 @@ func TestImportRefusesAnExportOlderThanAReclaim(t *testing.T) {
 	if reason, err := r.ownerCheck().Fence(r.ctx, tenantID, "lab", r.st); err != nil || reason != "" {
 		t.Fatalf("the source's fence after its reclaim: %q, %v", reason, err)
 	}
-	r.deleteSubject(r.engine(), all[0])
+	r.deletePatient(r.engine(), all[0])
 	tg := newTarget(t, r)
 	rep, err := tg.importInto(r, path, key, false)
 	if fault.KindOf(err) != fault.Conflict || !strings.Contains(fault.Message(err), "--take-over") || !strings.Contains(fault.Message(err), "generation 2") {

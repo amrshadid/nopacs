@@ -10,7 +10,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// What a correction does on the replicas of its scans' storages
+// What a correction does on the replicas of its series' storages
 // (tenant.Corrections, "Every copy"): its record put on each replica, or
 // owed to one that does not take it and written later; the copies its
 // purge removes each object from; and why a purge waits.
@@ -28,11 +28,11 @@ func (s copySet) of(primary string) []string {
 func (s copySet) replicas(primary string) []string { return s[primary] }
 
 // writeReplicaRecords puts c's record on each replica of the storages of
-// its scans (groups, by storage), as on the primary, and records it
+// its series (groups, by storage), as on the primary, and records it
 // written; a replica that does not take it is owed it (OweRecord), and is
 // written again later (WriteOwedRecords). A replica down never stops a
 // correction: only its purge, which waits for the record (purgeCopies).
-func (e *Engine) writeReplicaRecords(ctx context.Context, c tenant.Correction, groups map[string][]tenant.CorrectionScan) error {
+func (e *Engine) writeReplicaRecords(ctx context.Context, c tenant.Correction, groups map[string][]tenant.CorrectionSeries) error {
 	copies, err := e.cfg.Store.CorrectionCopies(ctx, c.ID)
 	if err != nil {
 		return err
@@ -99,11 +99,11 @@ func (e *Engine) writeOwed(ctx context.Context, o tenant.RecordOwed) (bool, erro
 		if cp.Replica != o.Replica {
 			continue
 		}
-		scans, err := e.cfg.Store.CorrectionScans(ctx, c.ID)
+		seriesList, err := e.cfg.Store.CorrectionSeries(ctx, c.ID)
 		if err != nil {
 			return false, err
 		}
-		_, groups := byStorage(scans)
+		_, groups := byStorage(seriesList)
 		if err := e.putRecord(ctx, c, groups[cp.Primary], cp.Replica); err != nil {
 			return false, err
 		}
@@ -223,7 +223,7 @@ func (e *Engine) checkGone(ctx context.Context, c tenant.Correction) error {
 // a copy had under way when its lease was ended may land after a removal
 // the purge made, and a removal made before that moment would leave the
 // object on the replica after "purged". Every removal of the purge (its
-// objects, a rewrite of a scan's manifest and metadata, the older versions
+// objects, a rewrite of a series' manifest and metadata, the older versions
 // of those, the last check on every copy) is therefore made after it.
 func (e *Engine) waitCopies(ctx context.Context, c tenant.Correction) error {
 	if c.CopiesInFlightUntil.IsZero() || !e.now().Before(c.CopiesInFlightUntil) {

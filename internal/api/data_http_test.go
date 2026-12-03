@@ -22,7 +22,7 @@ type downloadFixture struct {
 	a    *archive
 	s    *dataServer
 	path label.Path
-	in   tenant.ScanInstance
+	in   tenant.SeriesInstance
 	file []byte
 }
 
@@ -34,7 +34,7 @@ func newDownloadFixture(t *testing.T) *downloadFixture {
 	big := largeFile(t, 5<<19, '5')
 	a := receiveArchive(t, f, [][]byte{big, corpusFile(t, "MR_small.dcm"), corpusFile(t, "ct2n-6293.dcm")})
 	d := &downloadFixture{f: f, a: a, s: serveData(t, f.env), file: big}
-	for _, p := range a.scans(t) {
+	for _, p := range a.seriesList(t) {
 		for _, h := range a.held(t, p) {
 			if h.Size == int64(len(big)) {
 				d.path, d.in = p, h
@@ -185,7 +185,7 @@ func TestDownloadServesTheArchivedBytes(t *testing.T) {
 	}
 
 	// Every instance of the archive, whole, is the file received.
-	for _, p := range d.a.scans(t) {
+	for _, p := range d.a.seriesList(t) {
 		for _, in := range d.a.held(t, p) {
 			got := s.get(t, http.MethodGet, downloadPath(p, in.SOPInstanceUID), c)
 			if got.status != http.StatusOK || !bytes.Equal(got.body, d.a.sent[in.SOPInstanceUID]) {
@@ -201,7 +201,7 @@ func TestDownloadServesTheArchivedBytes(t *testing.T) {
 // tenant), and after the check a path that names nothing the tenant holds
 // 404, never a redirect; and that each
 // download is audited once in the tenant's log with the route as its
-// method, the scan's path as its object, whether a range and a window were
+// method, the series' path as its object, whether a range and a window were
 // asked for and the bytes sent, and never the instance id.
 func TestDownloadRefusesAndAudits(t *testing.T) {
 	d := newDownloadFixture(t)
@@ -223,8 +223,8 @@ func TestDownloadRefusesAndAudits(t *testing.T) {
 		{"a tenant that does not exist, to an installation admin", f.instAdmin, nolab, http.StatusNotFound},
 		{"an instance not held", f.lab1Reader, downloadPath(d.path, "1.2.3.4.5"), http.StatusNotFound},
 		{"an instance of lab1 asked of lab2 by its admin", f.lab2Admin, other, http.StatusNotFound},
-		{"a scan not held", f.lab1Reader, downloadPath(label.Path{Subject: d.path.Subject, Session: d.path.Session, Scan: "nothere"}, id), http.StatusNotFound},
-		{"a label in another case", f.lab1Reader, downloadPath(label.Path{Subject: strings.ToUpper(d.path.Subject), Session: d.path.Session, Scan: d.path.Scan}, id), http.StatusNotFound},
+		{"a series not held", f.lab1Reader, downloadPath(label.Path{Patient: d.path.Patient, Study: d.path.Study, Series: "nothere"}, id), http.StatusNotFound},
+		{"a label in another case", f.lab1Reader, downloadPath(label.Path{Patient: strings.ToUpper(d.path.Patient), Study: d.path.Study, Series: d.path.Series}, id), http.StatusNotFound},
 		{"an id that is not a UID", f.lab1Reader, downloadPath(d.path, "abc"), http.StatusNotFound},
 	} {
 		got := s.get(t, http.MethodGet, c.path, c.as)
@@ -242,7 +242,7 @@ func TestDownloadRefusesAndAudits(t *testing.T) {
 	}
 	whole := s.get(t, http.MethodGet, d.url(""), f.lab1Reader)
 	log := f.tenantLog("lab1")
-	object := d.path.Subject + "/" + d.path.Session + "/" + d.path.Scan
+	object := d.path.Patient + "/" + d.path.Study + "/" + d.path.Series
 	for _, c := range []struct {
 		requestID   string
 		ranged, win string

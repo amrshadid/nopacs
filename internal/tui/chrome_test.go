@@ -21,19 +21,19 @@ func TestHeaderShowsThePathAndTheServer(t *testing.T) {
 		t.Errorf("the header of the tenant list: %q", got)
 	}
 	r.key("enter", "c", "enter", "enter")
-	want := "NoPACs › Tenants › lab1 › catalog › sub-u7ltdkd4 › ses-k9w0p4ra"
+	want := "NoPACs › Tenants › lab1 › catalog › pat-u7ltdkd4 › stu-k9w0p4ra"
 	if got := strings.TrimRight(first(), " "); got != want {
-		t.Errorf("the header of the scans: %q, want %q", got, want)
+		t.Errorf("the header of the series: %q, want %q", got, want)
 	}
 	r.key("enter")
-	if got := first(); !strings.HasSuffix(strings.TrimRight(got, " "), "› scan-f1abc") || strings.Contains(got, r.m.c.where) {
+	if got := first(); !strings.HasSuffix(strings.TrimRight(got, " "), "› ser-f1abc") || strings.Contains(got, r.m.c.where) {
 		t.Errorf("the header of the instances: %q", got)
 	}
 	// On a narrow terminal the middle goes and the nearest parts stay.
 	r = newRig(t, 60, 24, addLab)
 	r.key("enter", "enter", "c", "enter", "enter", "enter")
 	got := strings.Split(r.screen(), "\n")[0]
-	if !strings.HasPrefix(got, "NoPACs › … › ") || !strings.Contains(got, "› scan-f1abc") || width(got) > 80 {
+	if !strings.HasPrefix(got, "NoPACs › … › ") || !strings.Contains(got, "› ser-f1abc") || width(got) > 80 {
 		t.Errorf("the narrow header: %q", got)
 	}
 }
@@ -41,12 +41,12 @@ func TestHeaderShowsThePathAndTheServer(t *testing.T) {
 // TestFitPath guards the path cut: whole when it fits, the first part and the
 // nearest parts with an ellipsis between when not.
 func TestFitPath(t *testing.T) {
-	parts := []string{"NoPACs", "Tenants", "lab1", "catalog", "sub-aaaa", "ses-bbbb"}
+	parts := []string{"NoPACs", "Tenants", "lab1", "catalog", "pat-aaaa", "stu-bbbb"}
 	if got := fitPath(parts, 80); got != strings.Join(parts, pathSep) {
 		t.Errorf("fitPath(80) = %q", got)
 	}
 	got := fitPath(parts, 40)
-	if width(got) > 40 || !strings.HasPrefix(got, "NoPACs › … › ") || !strings.HasSuffix(got, "ses-bbbb") {
+	if width(got) > 40 || !strings.HasPrefix(got, "NoPACs › … › ") || !strings.HasSuffix(got, "stu-bbbb") {
 		t.Errorf("fitPath(40) = %q", got)
 	}
 }
@@ -113,13 +113,13 @@ func TestCommandHintShowsTheCommandLineWay(t *testing.T) {
 	r.key("enter", "enter")
 	r.expect("$ nopacs tenant show lab1")
 	r.key("c")
-	r.expect("$ nopacs catalog subjects lab1")
+	r.expect("$ nopacs catalog patients lab1")
 	r.key("enter")
-	r.expect("$ nopacs catalog sessions lab1 sub-u7ltdkd4")
+	r.expect("$ nopacs catalog studies lab1 pat-u7ltdkd4")
 	r.key("enter")
-	r.expect("$ nopacs catalog scans lab1 sub-u7ltdkd4 ses-k9w0p4ra")
+	r.expect("$ nopacs catalog series lab1 pat-u7ltdkd4 stu-k9w0p4ra")
 	r.key("enter")
-	r.expect("$ nopacs scan show lab1 sub-u7ltdkd4/ses-k9w0p4ra/scan-f1abc --metadata")
+	r.expect("$ nopacs series show lab1 pat-u7ltdkd4/stu-k9w0p4ra/ser-f1abc --metadata")
 	r.key("esc", "esc", "esc", "esc", "t")
 	r.expect("$ nopacs tenant status lab1")
 }

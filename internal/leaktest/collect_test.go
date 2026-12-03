@@ -89,7 +89,7 @@ func readDatabases(t *testing.T, s *site, rec *recorder) {
 }
 
 // checkReached requires that the run reached what it means to search: the
-// calls were answered (a reader of the tenant was told a scan's labels), the
+// calls were answered (a reader of the tenant was told a series' labels), the
 // log holds the receptions, the audit log holds the keys' calls, and the
 // command line printed something.
 func checkReached(t *testing.T, items []surface) {
@@ -103,15 +103,15 @@ func checkReached(t *testing.T, items []surface) {
 		return false
 	}
 	for _, c := range []struct{ label, who, text string }{
-		{"api/GetScan", "tenant-reader", `"subjectLabel"`},
-		{"api/GetScanMetadata", "tenant-reader", `dicomJson`},
+		{"api/GetSeries", "tenant-reader", `"patientLabel"`},
+		{"api/GetSeriesMetadata", "tenant-reader", `dicomJson`},
 		{"api/ListQuarantinedFiles", "tenant-operator", `"files"`},
 		{"api/GetQuarantinedFile", "tenant-operator", `"reason"`},
 		{"audit-api", "installation-admin", `"entries"`},
 		{"events-feed", "installation-admin", `"type"`},
-		{"audit-db", "", `GetScan`},
+		{"audit-db", "", `GetSeries`},
 		{"events-db", "", `reception_step`},
-		{"cli/catalog scans", "tenant-reader", "sub-"},
+		{"cli/catalog series", "tenant-reader", "pat-"},
 		{"cli/quarantine list --json", "tenant-operator", `"schemaVersion"`},
 		{"log", "", `"msg"`},
 	} {

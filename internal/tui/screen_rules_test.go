@@ -122,7 +122,7 @@ func TestInstallationWebhookOffersTheFeedsTypes(t *testing.T) {
 	r.key("8", "a")
 	r.focus(lblHookTypes)
 	r.expect("key-changed", "grant-changed", "tenant-changed", "config-changed")
-	r.refuse("session-settled", "job-step")
+	r.refuse("study-settled", "job-step")
 }
 
 // TestInstallationEventsCursorKeepsItsRowUnderAFilter guards the cursor

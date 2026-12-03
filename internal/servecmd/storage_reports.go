@@ -131,7 +131,7 @@ func (r *storageReports) ask(ctx context.Context, tenantName string, s tenant.St
 }
 
 // Coverage answers the scrub coverage of the storage named storage over
-// the tenant's scrub.interval now, from when each of its scans was last
+// the tenant's scrub.interval now, from when each of its series was last
 // read whole (tenant.VerificationSource). A tenant database that keeps no
 // verifications has none to tell: the error leaves the status without it.
 func (r *storageReports) Coverage(ctx context.Context, _ string, st tenant.Store, storage string) (api.StorageCoverage, error) {

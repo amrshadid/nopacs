@@ -14,8 +14,8 @@ import (
 
 // The tenant's search backfills (tenant.SearchBackfills), as SQL both
 // drivers run: the job's row of jobs, its own row of search_backfill_jobs
-// (the attributes it covers, the last scan written, the scans skipped),
-// and the writes of the search tables of search_write.go. The scans are
+// (the attributes it covers, the last series written, the series skipped),
+// and the writes of the search tables of search_write.go. The series are
 // counted as the job's instances, one each, so its counts say how far it is.
 
 // QueueSearchBackfill implements tenant.SearchBackfills.
@@ -43,7 +43,7 @@ func (k Sending) QueueSearchBackfill(ctx context.Context, q tenant.SearchBackfil
 		case !found:
 			return fault.New(fault.Invalid, "the tenant's search tables hold no attribute named "+strconv.Quote(q.Field)+"; it is added by a migration first")
 		case state == "ready":
-			return tenant.Precondition(q.Field + " is filled for every scan already; there is nothing to backfill")
+			return tenant.Precondition(q.Field + " is filled for every series already; there is nothing to backfill")
 		}
 		busy, err := exists(ctx, tx, `SELECT 1 FROM jobs WHERE kind = 'search_backfill' AND `+k.D.NotEnded)
 		if err != nil {
@@ -70,26 +70,26 @@ func (k Sending) QueueSearchBackfill(ctx context.Context, q tenant.SearchBackfil
 		if err != nil {
 			return err
 		}
-		var scans, hidden int64
-		if _, err := tx.QueryRow(ctx, `SELECT count(*) FROM scans`, nil, &scans); err != nil {
+		var seriesList, hidden int64
+		if _, err := tx.QueryRow(ctx, `SELECT count(*) FROM series`, nil, &seriesList); err != nil {
 			return err
 		}
-		if _, err := tx.QueryRow(ctx, `SELECT count(*) FROM hidden_scans`, nil, &hidden); err != nil {
+		if _, err := tx.QueryRow(ctx, `SELECT count(*) FROM hidden_series`, nil, &hidden); err != nil {
 			return err
 		}
-		scans += hidden
-		if _, err := tx.Exec(ctx, `INSERT INTO jobs (id, kind, sender, subject_label, session_label, scan_label, reception_id,
+		seriesList += hidden
+		if _, err := tx.Exec(ctx, `INSERT INTO jobs (id, kind, sender, patient_label, study_label, series_label, reception_id,
 			receiver, unique_key, state, ended, reason, created_by_key, created, started, state_at, ended_at, bound_at, retry_of,
-			retry_job, list_work, listed, retry_listed, target_listed, retry_after, list_session, list_scan, list_id, scans,
-			scans_done, instances, bytes, sent, sent_bytes, warned, warned_bytes, refused, refused_bytes, failures_listed,
+			retry_job, list_work, listed, retry_listed, target_listed, retry_after, list_study, list_series, list_id, series,
+			series_done, instances, bytes, sent, sent_bytes, warned, warned_bytes, refused, refused_bytes, failures_listed,
 			failures_not_listed, progress_at, progress_mark, deid_mode, profile_name, profile_version)
 			VALUES (?, 'search_backfill', '', '', '', '', '', '', NULL, 'queued', ?, '', ?, ?, NULL, ?, NULL, ?, '', '', '', ?, ?, ?, 0, '', '', 0,
 			?, 0, ?, 0, 0, 0, 0, 0, 0, 0, 0, 0, NULL, 0, '', '', 0)`,
 			q.ID, k.D.Bool(false), q.KeyID, k.D.Time(q.Now), k.D.Time(q.Now), k.D.Time(q.Now), k.D.Bool(true), k.D.Bool(true), k.D.Bool(true),
-			scans, scans); err != nil {
+			seriesList, seriesList); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO search_backfill_jobs (job_id, fields, after_scan_id, skipped) VALUES (?, ?, 0, 0)`,
+		if _, err := tx.Exec(ctx, `INSERT INTO search_backfill_jobs (job_id, fields, after_series_id, skipped) VALUES (?, ?, 0, 0)`,
 			q.ID, strings.Join(fields, ",")); err != nil {
 			return err
 		}
@@ -115,7 +115,7 @@ func (k Sending) QueueSearchBackfill(ctx context.Context, q tenant.SearchBackfil
 func (k Sending) backfillIn(ctx context.Context, tx SendingTx, id, lock string) (tenant.SearchBackfillJob, error) {
 	var out tenant.SearchBackfillJob
 	var fields string
-	found, err := tx.QueryRow(ctx, `SELECT fields, after_scan_id, skipped FROM search_backfill_jobs WHERE job_id = ?`+lock, []any{id},
+	found, err := tx.QueryRow(ctx, `SELECT fields, after_series_id, skipped FROM search_backfill_jobs WHERE job_id = ?`+lock, []any{id},
 		&fields, &out.After, &out.Skipped)
 	if err != nil {
 		return out, err
@@ -148,21 +148,21 @@ func (k Sending) SearchBackfillJob(ctx context.Context, id string) (tenant.Searc
 	return out, err
 }
 
-// SearchBackfillScans implements tenant.SearchBackfills.
-func (k Sending) SearchBackfillScans(ctx context.Context, after int64, limit int) ([]tenant.SearchBackfillScan, error) {
+// SearchBackfillSeries implements tenant.SearchBackfills.
+func (k Sending) SearchBackfillSeries(ctx context.Context, after int64, limit int) ([]tenant.SearchBackfillSeries, error) {
 	if limit < 1 || limit > tenant.MaxSearchBackfillPage {
-		return nil, fault.New(fault.Invalid, "a page of scans holds 1 to "+strconv.Itoa(tenant.MaxSearchBackfillPage))
+		return nil, fault.New(fault.Invalid, "a page of series holds 1 to "+strconv.Itoa(tenant.MaxSearchBackfillPage))
 	}
-	var out []tenant.SearchBackfillScan
-	err := k.Host.Read(ctx, "the scans cannot be listed", func(tx SendingTx) error {
+	var out []tenant.SearchBackfillSeries
+	err := k.Host.Read(ctx, "the series cannot be listed", func(tx SendingTx) error {
 		out = nil
-		return tx.Query(ctx, `SELECT id, subject_label, session_label, label, storage, manifest_sha256, '' AS correction_id FROM scans WHERE id > ?
-			UNION ALL SELECT id, subject_label, session_label, label, storage, manifest_sha256, correction_id FROM hidden_scans WHERE id > ?
+		return tx.Query(ctx, `SELECT id, patient_label, study_label, label, storage, manifest_sha256, '' AS correction_id FROM series WHERE id > ?
+			UNION ALL SELECT id, patient_label, study_label, label, storage, manifest_sha256, correction_id FROM hidden_series WHERE id > ?
 			ORDER BY id, correction_id LIMIT ?`,
 			[]any{after, after, limit}, func(r Row) error {
-				var s tenant.SearchBackfillScan
+				var s tenant.SearchBackfillSeries
 				var manifest []byte
-				err := r.Scan(&s.ID, &s.Path.Subject, &s.Path.Session, &s.Path.Scan, &s.Storage, &manifest, &s.Correction)
+				err := r.Scan(&s.ID, &s.Path.Patient, &s.Path.Study, &s.Path.Series, &s.Storage, &manifest, &s.Correction)
 				s.Manifest = ToSHA256(manifest)
 				out = append(out, s)
 				return err
@@ -186,7 +186,7 @@ func (k Sending) ApplySearchBackfill(ctx context.Context, a tenant.SearchBackfil
 			return tenant.Precondition("the search backfill job has ended " + string(bj.Job.State) + "; it writes nothing more")
 		}
 		if bj.After != a.After {
-			return tenant.Precondition("the page begins at scan " + strconv.FormatInt(a.After, 10) + " and the job stands at scan " +
+			return tenant.Precondition("the page begins at series " + strconv.FormatInt(a.After, 10) + " and the job stands at series " +
 				strconv.FormatInt(bj.After, 10) + "; another runner wrote it")
 		}
 		var filled, skipped int64
@@ -195,22 +195,22 @@ func (k Sending) ApplySearchBackfill(ctx context.Context, a tenant.SearchBackfil
 			var held bool
 			var err error
 			if r.Correction != "" {
-				held, err = tx.QueryRow(ctx, `SELECT manifest_sha256 FROM hidden_scans WHERE correction_id = ? AND id = ?`, []any{r.Correction, r.ID}, &manifest)
+				held, err = tx.QueryRow(ctx, `SELECT manifest_sha256 FROM hidden_series WHERE correction_id = ? AND id = ?`, []any{r.Correction, r.ID}, &manifest)
 			} else {
-				held, err = tx.QueryRow(ctx, `SELECT manifest_sha256 FROM scans WHERE id = ?`, []any{r.ID}, &manifest)
+				held, err = tx.QueryRow(ctx, `SELECT manifest_sha256 FROM series WHERE id = ?`, []any{r.ID}, &manifest)
 			}
 			if err != nil {
 				return err
 			}
 			if !held {
-				// The scan was listed and is gone: deleted (its row is now in
+				// The series was listed and is gone: deleted (its row is now in
 				// the hidden tables), undone, or purged since. The page is read
 				// again, which lists it where it is, or no more; skipping it
-				// would end the job with its attribute ready and the scan's
+				// would end the job with its attribute ready and the series'
 				// column empty.
 				return tenant.SearchBackfillStaleError(r.ID)
 			}
-			// The metadata was read under a manifest: a scan that has another
+			// The metadata was read under a manifest: a series that has another
 			// now was changed by an edit or an arrival, which wrote its own
 			// row, and the one read would undo it.
 			if ToSHA256(manifest) != r.Manifest {
@@ -230,14 +230,14 @@ func (k Sending) ApplySearchBackfill(ctx context.Context, a tenant.SearchBackfil
 			filled++
 		}
 		c := bj.Job.Counts
-		done := c.ScansDone + int64(len(a.Rows))
+		done := c.SeriesDone + int64(len(a.Rows))
 		sent, refused := c.InstancesSent+filled, c.InstancesRefused+skipped
-		if _, err := tx.Exec(ctx, `UPDATE search_backfill_jobs SET after_scan_id = ?, skipped = skipped + ? WHERE job_id = ?`,
+		if _, err := tx.Exec(ctx, `UPDATE search_backfill_jobs SET after_series_id = ?, skipped = skipped + ? WHERE job_id = ?`,
 			a.Reached(), skipped, a.JobID); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `UPDATE jobs SET scans_done = ?, scans = ?, sent = ?, refused = ?, instances = ? WHERE id = ?`,
-			done, max(c.Scans, done), sent, refused, max(c.Instances, sent+refused), a.JobID); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE jobs SET series_done = ?, series = ?, sent = ?, refused = ?, instances = ? WHERE id = ?`,
+			done, max(c.Series, done), sent, refused, max(c.Instances, sent+refused), a.JobID); err != nil {
 			return err
 		}
 		events, err := k.batchProgressed(ctx, tx, bj.Job, a.Now)
@@ -270,11 +270,11 @@ func (k Sending) EndSearchBackfill(ctx context.Context, id string, now time.Time
 		if bj.Job.State.Ended() {
 			return nil
 		}
-		if more, err := exists(ctx, tx, `SELECT 1 FROM scans WHERE id > ? UNION ALL SELECT 1 FROM hidden_scans WHERE id > ?`, bj.After, bj.After); err != nil || more {
+		if more, err := exists(ctx, tx, `SELECT 1 FROM series WHERE id > ? UNION ALL SELECT 1 FROM hidden_series WHERE id > ?`, bj.After, bj.After); err != nil || more {
 			if err != nil {
 				return err
 			}
-			return tenant.Precondition("the search backfill job has scans past its place left to read")
+			return tenant.Precondition("the search backfill job has series past its place left to read")
 		}
 		for _, f := range bj.Fields {
 			if _, err := tx.Exec(ctx, `UPDATE search_attributes SET state = 'ready' WHERE field = ?`, f); err != nil {
@@ -283,13 +283,13 @@ func (k Sending) EndSearchBackfill(ctx context.Context, id string, now time.Time
 		}
 		// The planner counts rows from the statistics, and the column is new:
 		// without them an index on it is chosen blind.
-		if _, err := tx.Exec(ctx, `ANALYZE `+search.ScanTable); err != nil {
+		if _, err := tx.Exec(ctx, `ANALYZE `+search.SeriesTable); err != nil {
 			return err
 		}
-		// The scans a page found gone are not the job's; its counts are of
-		// the scans it wrote or could not read.
+		// The series a page found gone are not the job's; its counts are of
+		// the series it wrote or could not read.
 		c := bj.Job.Counts
-		if _, err := tx.Exec(ctx, `UPDATE jobs SET instances = ?, scans = ? WHERE id = ?`, c.InstancesSent+c.InstancesRefused, c.ScansDone, id); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE jobs SET instances = ?, series = ? WHERE id = ?`, c.InstancesSent+c.InstancesRefused, c.SeriesDone, id); err != nil {
 			return err
 		}
 		after, err := jobInTx(ctx, tx, id, "")
@@ -344,27 +344,27 @@ func (k Sending) StopSearchBackfill(ctx context.Context, id, reason string, now 
 	return out, nil
 }
 
-// writeHiddenSearch gives the row a delete hid, of the scan with the id, the
-// values of row, as LowestOrSame gives a held scan's (search.UpdateHiddenSQL),
-// with the rows of its values tables. A scan with no hidden row has nothing
+// writeHiddenSearch gives the row a delete hid, of the series with the id, the
+// values of row, as LowestOrSame gives a held series' (search.UpdateHiddenSQL),
+// with the rows of its values tables. A series with no hidden row has nothing
 // to give.
-func writeHiddenSearch(ctx context.Context, tx SendingTx, correction string, scanID int64, row search.Row) error {
+func writeHiddenSearch(ctx context.Context, tx SendingTx, correction string, seriesID int64, row search.Row) error {
 	if row.IsZero() {
 		row = search.Empty()
 	}
-	args := search.Args(scanID, row)[1:]
-	args = append(args, correction, scanID, row.Source)
+	args := search.Args(seriesID, row)[1:]
+	args = append(args, correction, seriesID, row.Source)
 	n, err := tx.Exec(ctx, search.UpdateHiddenSQL(), args...)
 	if err != nil || n == 0 {
 		return err
 	}
 	for _, q := range search.DeleteHiddenValuesSQL() {
-		if _, err := tx.Exec(ctx, q, correction, scanID); err != nil {
+		if _, err := tx.Exec(ctx, q, correction, seriesID); err != nil {
 			return err
 		}
 	}
 	for _, v := range search.Values(row) {
-		if _, err := tx.Exec(ctx, search.InsertHiddenValueSQL(v), correction, scanID, v.Text, v.FoldedText); err != nil {
+		if _, err := tx.Exec(ctx, search.InsertHiddenValueSQL(v), correction, seriesID, v.Text, v.FoldedText); err != nil {
 			return err
 		}
 	}

@@ -61,7 +61,7 @@ func TestBuiltin(t *testing.T) {
 		SenderTenantMaxAssociations: {SetByInstallation, "8", false},
 		JobFailuresKept:             {Ordinary, "10000", false},
 		JobSendBatchMax:             {SetByInstallation, "10000", false},
-		DeidChangeTrialSessions:     {Ordinary, "20", false},
+		DeidChangeTrialStudies:      {Ordinary, "20", false},
 
 		AuditSealInterval: {InstallationOnly, "10m", false},
 		AuditRetention:    {InstallationOnly, "0", false},

@@ -97,38 +97,38 @@ func metadataPuts(c *counted) int {
 // TestPassWritesOnlyWhereTheGateAdmits guards the pass of frame tables
 // during a switch of a storage to its replica: while the gate of writes
 // refuses, the pass stops before any sidecar is written and leaves the
-// scan at version 1; when the gate holds a rewrite through the swap, the
+// series at version 1; when the gate holds a rewrite through the swap, the
 // pass writes the sidecar on the place the storage's name names after it,
 // never on the old place it read from, and releases every entry.
 func TestPassWritesOnlyWhereTheGateAdmits(t *testing.T) {
 	a := newArchive(t)
-	a.scan(scanA, true, filesA...)
+	a.series(seriesA, true, filesA...)
 	b := copyPlace(t, a)
 	sw := &switching{current: a.store, next: b.store, closed: true}
 	cfg := a.config()
 	cfg.OpenStorage, cfg.Enter = sw.open, sw.enter
 	rep, err := Run(a.ctx, cfg)
-	if fault.KindOf(err) != fault.Unavailable || rep.ScansDone != 0 || metadataPuts(a.store) != 0 || metadataPuts(b.store) != 0 {
+	if fault.KindOf(err) != fault.Unavailable || rep.SeriesDone != 0 || metadataPuts(a.store) != 0 || metadataPuts(b.store) != 0 {
 		t.Fatalf("a pass the gate refuses: %+v, %v, %d and %d sidecar puts", rep, err, metadataPuts(a.store), metadataPuts(b.store))
 	}
-	if _, version, _ := a.sidecarOf(scanA); version != 1 {
+	if _, version, _ := a.sidecarOf(seriesA); version != 1 {
 		t.Fatalf("a refused pass left the sidecar at version %d", version)
 	}
 	sw.mu.Lock()
 	sw.closed, sw.swapping = false, true
 	sw.mu.Unlock()
-	if rep, err = Run(a.ctx, cfg); err != nil || rep.ScansDone != 1 {
+	if rep, err = Run(a.ctx, cfg); err != nil || rep.SeriesDone != 1 {
 		t.Fatalf("a pass held through the swap: %+v, %v", rep, err)
 	}
 	if n := metadataPuts(a.store); n != 0 {
 		t.Errorf("the pass wrote %d sidecars on the place the switch left", n)
 	}
-	if _, version, _ := a.sidecarOf(scanA); version != 1 {
+	if _, version, _ := a.sidecarOf(seriesA); version != 1 {
 		t.Errorf("the old place's sidecar is at version %d", version)
 	}
-	b.wantTables(scanA, filesA...)
+	b.wantTables(seriesA, filesA...)
 	if b.store.unlocked != 0 {
-		t.Errorf("%d sidecars were written without the scan's lock", b.store.unlocked)
+		t.Errorf("%d sidecars were written without the series' lock", b.store.unlocked)
 	}
 	if sw.entered == 0 || sw.released != sw.entered {
 		t.Errorf("the gate was entered %d times and released %d", sw.entered, sw.released)
@@ -146,13 +146,13 @@ func TestUpgradeWritesOnlyWhereTheGateAdmits(t *testing.T) {
 	cfg := u.config()
 	cfg.OpenStorage, cfg.Enter = sw.open, sw.enter
 	rep, err := Upgrade(u.ctx, cfg)
-	if fault.KindOf(err) != fault.Unavailable || rep.ScansDone != 0 || metadataPuts(u.store) != 0 || metadataPuts(nb.store) != 0 {
+	if fault.KindOf(err) != fault.Unavailable || rep.SeriesDone != 0 || metadataPuts(u.store) != 0 || metadataPuts(nb.store) != 0 {
 		t.Fatalf("a rewrite the gate refuses: %+v, %v", rep, err)
 	}
 	sw.mu.Lock()
 	sw.closed, sw.swapping = false, true
 	sw.mu.Unlock()
-	if rep, err = Upgrade(u.ctx, cfg); err != nil || rep.ScansDone != 2 {
+	if rep, err = Upgrade(u.ctx, cfg); err != nil || rep.SeriesDone != 2 {
 		t.Fatalf("a rewrite held through the swap: %+v, %v", rep, err)
 	}
 	if n := metadataPuts(u.store); n != 0 {
@@ -160,8 +160,8 @@ func TestUpgradeWritesOnlyWhereTheGateAdmits(t *testing.T) {
 	}
 	for i := 1; i <= 2; i++ {
 		nb.wantV3(i)
-		if _, version, _ := u.sidecarOf(label.Path{Subject: "SUB", Session: "SES", Scan: scanLabel(i)}); version != sidecar.VersionFrames {
-			t.Errorf("scan %d on the old place is at version %d", i, version)
+		if _, version, _ := u.sidecarOf(label.Path{Patient: "SUB", Study: "SES", Series: seriesLabel(i)}); version != sidecar.VersionFrames {
+			t.Errorf("series %d on the old place is at version %d", i, version)
 		}
 	}
 	if sw.entered == 0 || sw.released != sw.entered {

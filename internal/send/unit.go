@@ -30,7 +30,7 @@ const (
 	reasonInternal    = "the unit could not be worked"
 )
 
-// outcome is how a scan's sending ended, short of its end: given back with
+// outcome is how a series' sending ended, short of its end: given back with
 // an attempt spent (temporary), without one (release), or with nothing
 // more to write (stopped: the lease is lost, or the job ended).
 type outcome struct {
@@ -57,9 +57,9 @@ type unitRun struct {
 	// sealed is the sender's sealed credential, read with row as one
 	// (storedSender); nil for none.
 	sealed []byte
-	// stores and bufs serve the unit's reads; scan is the labels of the
-	// scan it sends, which a read that turns to a replica looks up.
-	scan   label.Path
+	// stores and bufs serve the unit's reads; series is the labels of the
+	// series it sends, which a read that turns to a replica looks up.
+	series label.Path
 	stores Storages
 	bufs   [2][]byte
 	prefix []byte
@@ -125,9 +125,9 @@ func (w *worker) work(p tenant.Pipeline, unit tenant.Work) {
 		if start.Listing {
 			u.write("CompleteWork", p.CompleteWork(ctx, u.fence, sup.cfg.Now(), nil))
 		} else {
-			_, err := p.EndJobScan(ctx, tenant.JobProgress{Fence: u.fence, From: start.Scan.Cursor, To: start.Scan.Cursor,
+			_, err := p.EndJobSeries(ctx, tenant.JobProgress{Fence: u.fence, From: start.Series.Cursor, To: start.Series.Cursor,
 				FailuresKept: int(sr.t.kept.Load()), Now: sup.cfg.Now()})
-			u.write("EndJobScan", err)
+			u.write("EndJobSeries", err)
 		}
 		return
 	}
@@ -145,17 +145,17 @@ func (w *worker) work(p tenant.Pipeline, unit tenant.Work) {
 	defer u.stores.Close()
 	u.bufs = [2][]byte{make([]byte, readBuffer), make([]byte, readBuffer)}
 	u.prefix = make([]byte, metaPrefix)
-	u.scan = start.Scan.Path
+	u.series = start.Series.Path
 	if u.profile = start.Job.Profile; u.copies() && sup.cfg.Copies != nil {
 		u.copier = sup.cfg.Copies(sr.t.name, p)
 	}
-	u.log = u.log.With("scan", start.Scan.Path.Subject+"/"+start.Scan.Path.Session+"/"+start.Scan.Path.Scan)
-	rec := newRecorder(p, u.fence, start.Scan.Cursor, int(sr.t.kept.Load()), sup.cfg.Now, func() { sup.cfg.Wake(sr.t.name) })
+	u.log = u.log.With("series", start.Series.Path.Patient+"/"+start.Series.Path.Study+"/"+start.Series.Path.Series)
+	rec := newRecorder(p, u.fence, start.Series.Cursor, int(sr.t.kept.Load()), sup.cfg.Now, func() { sup.cfg.Wake(sr.t.name) })
 	var out outcome
 	if row.Type == tenant.SenderSTOW {
-		out = u.sendStow(start.Scan, rec)
+		out = u.sendStow(start.Series, rec)
 	} else {
-		out = u.sendDIMSE(start.Scan, rec)
+		out = u.sendDIMSE(start.Series, rec)
 	}
 	u.finish(rec, out)
 }
@@ -197,7 +197,7 @@ func (u *unitRun) write(what string, err error) bool {
 		u.log.Info("sender: the unit's lease was lost; it writes nothing more", "write", what)
 	case fault.KindOf(err) == fault.Invalid:
 		u.invalid.Store(true)
-		u.log.Error("sender: the store refused a write of the unit as malformed; the unit's scan is ended without it, never sent again in a loop",
+		u.log.Error("sender: the store refused a write of the unit as malformed; the unit's series is ended without it, never sent again in a loop",
 			"write", what, "reason", fault.Message(err))
 	case u.ctx.Err() != nil:
 	default:
@@ -206,8 +206,8 @@ func (u *unitRun) write(what string, err error) bool {
 	return false
 }
 
-// abandon ends the scan of a unit whose progress the store refused as
-// malformed: the batch is dropped and the scan ended from the cursor last
+// abandon ends the series of a unit whose progress the store refused as
+// malformed: the batch is dropped and the series ended from the cursor last
 // written, so its instances after it stay remaining (a retry sends them)
 // and the unit does not resend the same batch for each of its attempts.
 func (u *unitRun) abandon(rec *recorder) {
@@ -215,7 +215,7 @@ func (u *unitRun) abandon(rec *recorder) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(u.ctx), opTimeout)
 	defer cancel()
 	_, err := rec.end(ctx)
-	u.write("EndJobScan", err)
+	u.write("EndJobSeries", err)
 }
 
 // failStart handles a unit that could not start: a lease lost writes
@@ -230,19 +230,19 @@ func (u *unitRun) failStart(err error) {
 }
 
 // list works a listing unit: each page lists up to tenant.JobListPage of
-// the job's scans and queues their units, and the last completes it.
+// the job's series and queues their units, and the last completes it.
 func (u *unitRun) list() {
 	for range 1 << 20 {
-		_, more, err := u.p.ListJobScans(u.ctx, u.fence, u.sup.cfg.Now())
-		if !u.write("ListJobScans", err) || !more {
+		_, more, err := u.p.ListJobSeries(u.ctx, u.fence, u.sup.cfg.Now())
+		if !u.write("ListJobSeries", err) || !more {
 			return
 		}
 		u.sr.nudge()
 	}
 }
 
-// finish ends the scan's unit as out says: writes what was answered, then
-// ends the scan, or gives the unit back with or without an attempt spent.
+// finish ends the series' unit as out says: writes what was answered, then
+// ends the series, or gives the unit back with or without an attempt spent.
 func (u *unitRun) finish(rec *recorder, out outcome) {
 	if u.lost.Load() || out.stopped {
 		return
@@ -278,7 +278,7 @@ func (u *unitRun) finish(rec *recorder, out outcome) {
 		u.write("ReleaseJobUnit", u.p.ReleaseJobUnit(ctx, u.fence, due, out.reason, now))
 	default:
 		_, err := rec.end(ctx)
-		if !u.write("EndJobScan", err) && u.invalid.Load() {
+		if !u.write("EndJobSeries", err) && u.invalid.Load() {
 			u.abandon(rec)
 		}
 	}
@@ -319,13 +319,13 @@ func (u *unitRun) checkpoint(rec *recorder, force bool) (outcome, bool) {
 	}
 	if wrote && job.State.Ended() {
 		u.log.Info("sender: the job ended while the unit sent; the unit ends", "state", string(job.State))
-		// The scan is ended as its job's state allows; a write refused is
+		// The series is ended as its job's state allows; a write refused is
 		// only logged.
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(u.ctx), opTimeout)
 		defer cancel()
 		_, err := rec.end(ctx)
 		if err != nil && !errors.Is(err, tenant.ErrLeaseLost) {
-			u.log.Info("sender: the scan of an ended job could not be ended; its lease runs out", "reason", fault.Message(err))
+			u.log.Info("sender: the series of an ended job could not be ended; its lease runs out", "reason", fault.Message(err))
 		}
 		return outcome{stopped: true}, true
 	}
@@ -379,7 +379,7 @@ func (u *unitRun) takeSlot() (func(), error) {
 	return u.sup.takeRead("send:" + u.sr.t.name + "/" + u.sr.name)
 }
 
-// instances iterates a scan unit's stream after its cursor, in the
+// instances iterates a series unit's stream after its cursor, in the
 // catalog's order, a page at a time: the instances the catalog holds and,
 // merged into their places, those a correction deleted since the job
 // counted them (jobmeet.Stream).
@@ -395,7 +395,7 @@ func newInstances(u *unitRun, after string) *instances {
 
 // next returns the next instance of the stream, and whether a correction
 // deleted it; false at its end.
-func (it *instances) next() (tenant.ScanInstance, bool, bool, error) {
+func (it *instances) next() (tenant.SeriesInstance, bool, bool, error) {
 	ctx, cancel := context.WithTimeout(it.u.ctx, opTimeout)
 	defer cancel()
 	item, ok, err := it.stream.Next(ctx)

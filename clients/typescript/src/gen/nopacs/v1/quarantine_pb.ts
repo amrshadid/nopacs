@@ -788,9 +788,9 @@ export type ReleaseQuarantinedFileRequest = Message<"nopacs.v1.ReleaseQuarantine
    * tenant does not have is a precondition failure, and so is a replica, a
    * storage of the archive tier, and a storage
    * other than the one an earlier release into the same reception named.
-   * A study whose session the archive already holds stays on that
-   * session's storage. A file that joins no reception (it lands again, as
-   * a file recorded as received at a receiver that de-identifies now does)
+   * A study the archive already holds stays on its storage. A file that
+   * joins no reception (it lands again, as a file recorded as received at a
+   * receiver that de-identifies now does)
    * keeps the storage through its new landing: the reception it joins then
    * is archived there. The storage is recorded with the record
    * (QuarantinedFile.release_storage) and in the release's audit entry.
@@ -811,7 +811,7 @@ export type ReleaseQuarantinedFileRequest = Message<"nopacs.v1.ReleaseQuarantine
    * file runs by must de-identify; each is a precondition failure
    * otherwise, and so is a version other than the one an earlier release
    * into the same reception named. It applies to that reception's files
-   * only: a later arrival of the session goes by the session's choice. A
+   * only: a later arrival of the study goes by the study's choice. A
    * file that joins no reception keeps it through its new landing. The
    * version is recorded with the record (QuarantinedFile.release_profile)
    * and in the release's audit entry.
@@ -1003,7 +1003,7 @@ export enum QuarantineReason {
 
   /**
    * The naming rule could not make a label (NamingRule). Details: "label",
-   * which one ("subject", "session" or "scan"); "attribute", the keyword or
+   * which one ("patient", "study" or "series"); "attribute", the keyword or
    * tag of the attribute (or the part of the pattern) that gave it, empty
    * when the fault is in the label as a whole; and "fault": "missing",
    * "empty", "too_long", "bad_character", "bad_uid", "no_match" or
@@ -1014,12 +1014,12 @@ export enum QuarantineReason {
   BAD_LABEL = 5,
 
   /**
-   * The label made for a new subject, session or scan is held by another
-   * one. Details: "label" ("subject", "session" or "scan") and "fault":
-   * "held_by_another_session" (a session label held by another study of
-   * the subject), "held_by_another_scan" (a scan label held by another
-   * series of the session), "two_subjects_for_one_study" (files of one
-   * study gave two subject labels), or "case_collision" (a label that
+   * The label made for a new patient, study or series is held by another
+   * one. Details: "label" ("patient", "study" or "series") and "fault":
+   * "held_by_another_study" (a study label held by another study of
+   * the patient), "held_by_another_series" (a series label held by another
+   * series of the study), "two_patients_for_one_study" (files of one
+   * study gave two patient labels), or "case_collision" (a label that
    * differs from one held at the same level only in the case of its
    * letters, which a file system that ignores case would make one
    * directory), or "held_by_correction" (a label or UID a correction not
@@ -1117,8 +1117,8 @@ export enum QuarantineReason {
   /**
    * The receiver's de-identification profile cannot process the file, so
    * it was never archived; its original bytes are kept. Details: "cause",
-   * a fixed word: "no_subject" (a date to shift and no Patient ID to find
-   * the subject's shift by), "lookup_missing" (a lookup table holds no
+   * a fixed word: "no_patient" (a date to shift and no Patient ID to find
+   * the patient's shift by), "lookup_missing" (a lookup table holds no
    * code for a value and its rule says to quarantine), "bad_value" (a value
    * the action reads or writes is not one of its VR, PS3.5 6.2),
    * "too_deep", "too_large", "internal" (a fault of the server's own, every
@@ -1145,11 +1145,11 @@ export enum QuarantineReason {
    * "no_pixel_template" (a pixel rule fills by the tenant's template for
    * the device and size, the image's pixels may carry burned-in text and the
    * tenant has no template that fits; a release once one is added fills
-   * it) or "subject_mismatch" (the subject label the receiver's naming rule
-   * makes from the file itself is not the subject its session is filed
+   * it) or "patient_mismatch" (the patient label the receiver's naming rule
+   * makes from the file itself is not the patient its study is filed
    * under, nor one a committed relabel moved to it: one file of a study
    * carries an Issuer of Patient ID another lacks, or another Patient ID,
-   * and its dates would be shifted by another subject's offset; a release
+   * and its dates would be shifted by another patient's offset; a release
    * checks it again and holds it again unless it now agrees, as a file sent
    * again with the issuer its study's files carry does);
    * "path", the element where it
@@ -1190,17 +1190,17 @@ export enum QuarantineReason {
   PROFILE_REFUSED = 16,
 
   /**
-   * The study's receiver routes each study by the archive rules of the
+   * The reception's receiver routes each study by the archive rules of the
    * rule set it runs (RouteService), and this one was not routed: no rule
    * chose it and the rule set holds what none chooses
    * (RuleSet.quarantine_unmatched), a rule could not be evaluated, or another
-   * reception of the study made its session on another storage while this
-   * one was in flight, or the reception's receiver was removed before its
-   * study had a session: a new subject is named under the receiver's
+   * reception of the study archived the study on another storage while this
+   * one was in flight, or the reception's receiver was removed before the
+   * study was in the catalog: a new patient is named under the receiver's
    * namespace (Receiver.namespace), which is gone with it, and naming it
-   * under another would make the same patient two subjects. Every file of
+   * under another would make the same patient two patients. Every file of
    * the reception is held, its bytes kept. Details: "cause", "no_match",
-   * "route_unusable", "session_elsewhere" or "receiver_removed", and
+   * "route_unusable", "study_elsewhere" or "receiver_removed", and
    * "route", the route's name, for "route_unusable". A file held as
    * "receiver_removed" is held again by every release (no receiver can
    * name it); it is rejected, or sent again through a receiver that
@@ -1234,9 +1234,9 @@ export enum QuarantineReason {
   /**
    * The file belongs to data a person deleted from the archive
    * (CorrectionService.Delete): its SOP Instance UID is that of a deleted
-   * instance, its Series Instance UID that of a deleted scan, its Study
-   * Instance UID that of a deleted session, or, after a subject was
-   * deleted, the naming rule gave it that subject's label. It is held, not
+   * instance, its Series Instance UID that of a deleted series, its Study
+   * Instance UID that of a deleted study, or, after a patient was
+   * deleted, the naming rule gave it that patient's label. It is held, not
    * archived, so that a consent withdrawn
    * is not undone by the next time a scanner or a peer sends the study
    * again. The C-STORE was answered success, so the sender does not send it

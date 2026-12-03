@@ -42,13 +42,13 @@ func (f *importFlags) add(cmd *cobra.Command) {
 	fl := cmd.Flags()
 	fl.StringVar(&f.root, "root", "", "import: the name of the import root, among those the installation allotted to the tenant (the setting import.allowed-roots), whose directory its jobs read")
 	fl.StringVar(&f.layout, "layout", "", "import: how a file's path is read for labels: plain (not read) or pattern (--pattern and --unit-depth)")
-	fl.StringVar(&f.pattern, "pattern", "", "import: the RE2 pattern over a file's path under the root with named parts the naming templates use, such as ^(?P<project>[^/]+)/(?P<session>[^/]+)/.+$")
+	fl.StringVar(&f.pattern, "pattern", "", "import: the RE2 pattern over a file's path under the root with named parts the naming templates use, such as ^(?P<project>[^/]+)/(?P<study>[^/]+)/.+$")
 	fl.IntVar(&f.unitDepth, "unit-depth", 0, "import: how many folders from the root make one unit of work, 1 to 16 (the pattern layout's)")
 	fl.StringVar(&f.mapFile, "map-file", "", "import: the map file, a CSV under the root, by its path under the root (shown to operators only)")
 	fl.StringArrayVar(&f.mapKeyColumns, "map-key-column", nil, "import: a column of the map's header that forms a row's key; repeat, in order, 1 to 8")
 	fl.StringArrayVar(&f.mapKeyParts, "map-key-part", nil, "import: a part of the layout that forms a file's key, in the order of --map-key-column; repeat")
 	fl.StringVar(&f.mapValueColumn, "map-value-column", "", "import: the map's column whose value fills --map-gives")
-	fl.StringVar(&f.mapGives, "map-gives", "", "import: the part the map fills, such as subject, which the naming templates use as {subject}")
+	fl.StringVar(&f.mapGives, "map-gives", "", "import: the part the map fills, such as patient, which the naming templates use as {patient}")
 	enumCompletion(cmd, "layout", v1.ImportLayout_name, importLayoutPrefix)
 }
 

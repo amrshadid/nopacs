@@ -181,9 +181,9 @@ which lease would do, and no repair runs until it is lengthened. No speed of the
 storage is measured yet; the check assumes that floor.
 
 `replica.lag-alert` (an hour by default, from `1m` to `30d`) is how long a replica's
-oldest scan not in step may wait before the server writes one `REPLICA_BEHIND` event,
+oldest series not in step may wait before the server writes one `REPLICA_BEHIND` event,
 and one more when the replica is back under it; the same lag is in the metrics
-`nopacs_replica_lag_seconds` and `nopacs_replica_scans_behind`. `replica.rate` is the
+`nopacs_replica_lag_seconds` and `nopacs_replica_series_behind`. `replica.rate` is the
 most bytes a second the replicator puts on one replica; `0`, the default, is no bound.
 `recall.wait` (48 hours by default, from `1h` to `30d`) is how long a recall may stay
 requested or in progress; past it the recall is recorded as failed. `scrub.archive-sample`
@@ -194,7 +194,7 @@ overridden for a tenant, by that tenant's admin too.
 `transfer.wait` (24 hours by default, from `1h` to `30d`) is how long a
 [transfer](../use/transferring.md) between tenants may wait on refusals that pass by
 themselves (the target's receiver busy or over its quota); past it the transfer's job
-ends failed and its subject is free for another. A tenant's admin may set it for the
+ends failed and its patient is free for another. A tenant's admin may set it for the
 tenant.
 
 `retrieve.max-study-bytes` (16 GiB by default, from `1MiB` to `1TiB`) bounds the bytes a
@@ -207,7 +207,7 @@ mistyped rule and a clock set wrong. `retention.max-clock-step` has one value, t
 installation's, since the clock is the server's. `retention.shorten-notice` and
 `retention.max-per-pass` may be set for one tenant, by an admin on the installation
 only. Once a day the server disposes of what each delete rule makes due,
-at most `retention.max-per-pass` sessions a rule, each through an ordinary delete, and
+at most `retention.max-per-pass` studies a rule, each through an ordinary delete, and
 works the disposals a person queued within the hour. `quarantine.warn-age` and
 `quarantine.warn-bytes` make a tenant's status warn of files held too long, or too
 many bytes held. They warn and nothing more: only a quarantine retention rule
@@ -222,7 +222,7 @@ tenant's default) or for one tenant; a tenant's own admin cannot, and neither ca
 masked key, whatever its grants.
 
 What a tenant holds is counted in its database as files are recorded and purged,
-never by reading the storages: the instance files only (a scan's manifest and
+never by reading the storages: the instance files only (a series' manifest and
 metadata files are the archive's own), each revision of an instance its own file. A
 file counts from the moment its reception records it, so files received and not yet
 archived count, and until its purge removes it, so a deleted instance, a revision a
@@ -297,7 +297,7 @@ when it starts do not change until it is started again.
 | `replica.repair-lease` | At the next claim of a repair job; a job running keeps the lease it claimed with |
 | `replica.repair` | Within five minutes, at the next look for damage a scrub found |
 | `replica.lag-alert` | At the next look at the replicas, at most a minute away |
-| `replica.rate` | At the next claim of scans to copy |
+| `replica.rate` | At the next claim of series to copy |
 | `recall.wait` | At the next pass of the recall worker |
 | `transfer.wait` | At the next pass of the tenant's transfers, at most five seconds away |
 | `retrieve.max-study-bytes` | At the next study a retrieve reads from a DICOMweb node |

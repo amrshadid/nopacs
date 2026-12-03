@@ -100,7 +100,7 @@ func BenchmarkRead(b *testing.B) {
 	}
 }
 
-// BenchmarkPutFirstIntoDirectory measures a 256 KB Put into a new scan's
+// BenchmarkPutFirstIntoDirectory measures a 256 KB Put into a new series'
 // directory, three levels below directories that exist: it pays the syncs
 // that make the new directories durable, which the Puts that follow into
 // the same directory (BenchmarkPut) do not.
@@ -113,7 +113,7 @@ func BenchmarkPutFirstIntoDirectory(b *testing.B) {
 	i := 0
 	for b.Loop() {
 		i++
-		key := fmt.Sprintf("data/subject/session%d/scan/object.dcm", i)
+		key := fmt.Sprintf("data/patient/study%d/series/object.dcm", i)
 		if _, err := s.Put(ctx, key, &repeat{buf: buf, left: size}); err != nil {
 			b.Fatal(err)
 		}
@@ -165,12 +165,12 @@ func BenchmarkListDirectory(b *testing.B) {
 	}
 }
 
-// BenchmarkPackedScan measures reading a scan of 500 small instances kept
+// BenchmarkPackedSeries measures reading a series of 500 small instances kept
 // one object per instance against one packed object read by ranges
-// (blobtest.BenchPackedScan), so the layout of a scan on this storage is
+// (blobtest.BenchPackedSeries), so the layout of a series on this storage is
 // chosen by its numbers.
-func BenchmarkPackedScan(b *testing.B) {
-	blobtest.BenchPackedScan(b, openTemp(b))
+func BenchmarkPackedSeries(b *testing.B) {
+	blobtest.BenchPackedSeries(b, openTemp(b))
 }
 
 // BenchmarkReadSmallDeep measures opening and reading 8 KiB of an object
@@ -180,7 +180,7 @@ func BenchmarkPackedScan(b *testing.B) {
 func BenchmarkReadSmallDeep(b *testing.B) {
 	s := openTemp(b)
 	ctx := context.Background()
-	const key = "data/sub-tsf7ij4iejwvlbvq/ses-6jsgvunfrtp5bsyj/scan-vgb3rmyj3qagwfly/1.2.840.99.1.dcm"
+	const key = "data/pat-tsf7ij4iejwvlbvq/stu-6jsgvunfrtp5bsyj/ser-vgb3rmyj3qagwfly/1.2.840.99.1.dcm"
 	if _, err := s.Put(ctx, key, bytes.NewReader(blobtest.PatternBytes(3, 64<<10))); err != nil {
 		b.Fatal(err)
 	}

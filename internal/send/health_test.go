@@ -21,10 +21,10 @@ import (
 func TestPeerDownUsesNoAttempts(t *testing.T) {
 	f := newFixture(t)
 	addr := freePort(t)
-	f.archive("ses-1", scanFiles{"mr", generated(t, 2, 256)})
+	f.archive("stu-1", seriesFiles{"mr", generated(t, 2, 256)})
 	f.addDIMSE("peer", addr)
 	rec := f.record()
-	job := f.createJob("peer", "ses-1")
+	job := f.createJob("peer", "stu-1")
 	s := f.start(f.config())
 	f.stepOnEach(s, "the sender's going down", time.Minute, 2*time.Minute, failedConnections(s, "peer"), func() bool {
 		h, _ := s.Health("lab", "peer")
@@ -106,7 +106,7 @@ func TestDamagedBytesNeverReachThePeerWhole(t *testing.T) {
 	peer := &dimsePeer{}
 	addr := startPeer(t, peer)
 	files := generated(t, 4, 1<<20)
-	f.archive("ses-1", scanFiles{"mr", files})
+	f.archive("stu-1", seriesFiles{"mr", files})
 	uids := make([]string, len(files))
 	for i, b := range files {
 		uids[i] = uidOf(t, b)
@@ -121,7 +121,7 @@ func TestDamagedBytesNeverReachThePeerWhole(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.addDIMSE("peer", addr)
-	job := f.createJob("peer", "ses-1")
+	job := f.createJob("peer", "stu-1")
 	s := f.start(f.config())
 	j := f.waitJob(s, job.ID, 30*time.Second, ended)
 	if j.State != tenant.JobPartial || j.Counts.InstancesSent != 2 || j.Counts.InstancesRefused != 2 {
@@ -153,10 +153,10 @@ func TestStowCredentialRefusedHoldsBack(t *testing.T) {
 	f.inst.plain = true
 	peer := &webPeer{auth: "Bearer token-right"}
 	url := startWebPeer(t, peer)
-	f.archive("ses-1", scanFiles{"mr", generated(t, 2, 256)})
+	f.archive("stu-1", seriesFiles{"mr", generated(t, 2, 256)})
 	row := f.addStow("pacs", url)
 	rec := f.record()
-	job := f.createJob("pacs", "ses-1")
+	job := f.createJob("pacs", "stu-1")
 	s := f.start(f.config())
 	f.stepOnEach(s, "the sender's going down", time.Minute, 2*time.Minute, failedConnections(s, "pacs"), func() bool {
 		h, _ := s.Health("lab", "pacs")

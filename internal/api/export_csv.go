@@ -40,13 +40,13 @@ func fixedExportColumns(level query.Level) []exportColumn {
 	}
 	var cols []exportColumn
 	switch level {
-	case query.LevelSubject:
-		cols = append(text("subject", "subject_id"), num("sessions", "instances", "bytes")...)
-	case query.LevelSession:
-		cols = append(text("subject", "session", "subject_id", "session_id", "study_uid"), exportColumn{name: "modalities", multi: true})
-		cols = append(cols, num("scans", "instances", "bytes")...)
+	case query.LevelPatient:
+		cols = append(text("patient", "patient_id"), num("studies", "instances", "bytes")...)
+	case query.LevelStudy:
+		cols = append(text("patient", "study", "patient_id", "study_id", "study_uid"), exportColumn{name: "modalities", multi: true})
+		cols = append(cols, num("series", "instances", "bytes")...)
 	default:
-		cols = append(text("subject", "session", "scan", "subject_id", "session_id", "scan_id", "series_uid"), num("instances", "bytes")...)
+		cols = append(text("patient", "study", "series", "patient_id", "study_id", "series_id", "series_uid"), num("instances", "bytes")...)
 	}
 	return append(cols, text("created", "updated")...)
 }
@@ -77,29 +77,29 @@ func exportCells(level query.Level, res tenant.SearchResult, i int) [][]string {
 		return []string{exportTime(t)}
 	}
 	switch level {
-	case query.LevelSubject:
-		s := res.Subjects[i]
-		return append(one(s.Label, s.ID, n(s.Sessions), n(s.Instances), n(s.Bytes)), when(s.Created), when(s.Updated))
-	case query.LevelSession:
-		s := res.Sessions[i]
-		cells := one(s.SubjectLabel, s.Label, s.SubjectID, s.ID, s.StudyUID)
+	case query.LevelPatient:
+		s := res.Patients[i]
+		return append(one(s.Label, s.ID, n(s.Studies), n(s.Instances), n(s.Bytes)), when(s.Created), when(s.Updated))
+	case query.LevelStudy:
+		s := res.Studies[i]
+		cells := one(s.PatientLabel, s.Label, s.PatientID, s.ID, s.StudyUID)
 		cells = append(cells, append([]string(nil), s.Modalities...))
-		return append(append(cells, one(n(s.Scans), n(s.Instances), n(s.Bytes))...), when(s.Created), when(s.Updated))
+		return append(append(cells, one(n(s.Series), n(s.Instances), n(s.Bytes))...), when(s.Created), when(s.Updated))
 	}
-	s := res.Scans[i]
-	return append(one(s.SubjectLabel, s.SessionLabel, s.Label, s.SubjectID, s.SessionID, s.ID, s.SeriesUID, n(s.Instances), n(s.Bytes)),
+	s := res.Series[i]
+	return append(one(s.PatientLabel, s.StudyLabel, s.Label, s.PatientID, s.StudyID, s.ID, s.SeriesUID, n(s.Instances), n(s.Bytes)),
 		when(s.Created), when(s.Updated))
 }
 
 // exportRows returns how many rows a page holds at a level.
 func exportRows(level query.Level, res tenant.SearchResult) int {
 	switch level {
-	case query.LevelSubject:
-		return len(res.Subjects)
-	case query.LevelSession:
-		return len(res.Sessions)
+	case query.LevelPatient:
+		return len(res.Patients)
+	case query.LevelStudy:
+		return len(res.Studies)
 	}
-	return len(res.Scans)
+	return len(res.Series)
 }
 
 // exportWriter writes the rows of an export in its format.

@@ -72,8 +72,8 @@ func (a *app) tenantStatusText(w io.Writer, st *v1.TenantStatus) error {
 			incoming += " of " + output.Human(st.GetIncomingLimitBytes()) + " allowed"
 		}
 		pairs = append(pairs,
-			output.Pair{Label: "Catalog", Value: fmt.Sprintf("%d subjects, %d sessions, %d scans, %d instances",
-				cn.GetSubjects(), cn.GetSessions(), cn.GetScans(), cn.GetInstances())},
+			output.Pair{Label: "Catalog", Value: fmt.Sprintf("%d patients, %d studies, %d series, %d instances",
+				cn.GetPatients(), cn.GetStudies(), cn.GetSeries(), cn.GetInstances())},
 			output.Pair{Label: "Receptions", Value: orNone(receptions, "none in progress")},
 			output.Pair{Label: "Jobs", Value: orNone(jobs, "none in progress")},
 			output.Pair{Label: "Quarantined", Value: fmt.Sprintf("%d files, %s", cn.GetQuarantinedFiles(), output.Human(cn.GetQuarantinedBytes()))},

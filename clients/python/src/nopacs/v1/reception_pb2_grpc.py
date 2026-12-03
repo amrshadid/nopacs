@@ -32,7 +32,7 @@ class ReceptionServiceStub:
     carried through its steps until every file is archived and verified,
     ignored as a duplicate, or quarantined. Files of the same study that come
     after a reception is complete start a new reception: the next arrival of
-    the same session, with the same labels. A reception is made by the
+    the same study, with the same labels. A reception is made by the
     server, never by a call; its record stays after it ends, and its history
     is never rewritten.
 
@@ -61,10 +61,10 @@ class ReceptionServiceStub:
                 request_serializer=nopacs_dot_v1_dot_reception__pb2.GetReceptionRequest.SerializeToString,
                 response_deserializer=nopacs_dot_v1_dot_reception__pb2.GetReceptionResponse.FromString,
                 _registered_method=True)
-        self.GetSessionIngest = channel.unary_unary(
-                '/nopacs.v1.ReceptionService/GetSessionIngest',
-                request_serializer=nopacs_dot_v1_dot_reception__pb2.GetSessionIngestRequest.SerializeToString,
-                response_deserializer=nopacs_dot_v1_dot_reception__pb2.GetSessionIngestResponse.FromString,
+        self.GetStudyIngest = channel.unary_unary(
+                '/nopacs.v1.ReceptionService/GetStudyIngest',
+                request_serializer=nopacs_dot_v1_dot_reception__pb2.GetStudyIngestRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_reception__pb2.GetStudyIngestResponse.FromString,
                 _registered_method=True)
         self.RetryReception = channel.unary_unary(
                 '/nopacs.v1.ReceptionService/RetryReception',
@@ -85,7 +85,7 @@ class ReceptionServiceServicer:
     carried through its steps until every file is archived and verified,
     ignored as a duplicate, or quarantined. Files of the same study that come
     after a reception is complete start a new reception: the next arrival of
-    the same session, with the same labels. A reception is made by the
+    the same study, with the same labels. A reception is made by the
     server, never by a call; its record stays after it ends, and its history
     is never rewritten.
 
@@ -121,7 +121,7 @@ class ReceptionServiceServicer:
         raise NotImplementedError('Method not implemented!')
 
     def GetReception(self, request, context):
-        """GetReception answers one reception, with the scans it archived into and
+        """GetReception answers one reception, with the series it archived into and
         the other arrivals of its study.
 
         Role: reader on the tenant.
@@ -137,25 +137,25 @@ class ReceptionServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
-    def GetSessionIngest(self, request, context):
-        """GetSessionIngest answers every arrival of a session, the earliest first,
-        each with its step, its counts and what it brought: the scans it
+    def GetStudyIngest(self, request, context):
+        """GetStudyIngest answers every arrival of a study, the earliest first,
+        each with its step, its counts and what it brought: the series it
         archived into and the files it quarantined, by reason. It is the read
-        behind the session_settled event (EVENT_TYPE_SESSION_SETTLED): a platform
+        behind the study_settled event (EVENT_TYPE_STUDY_SETTLED): a platform
         that missed the event, or started after it, reads the same facts here.
         An arrival that has not ended shows what it holds so far, and settled
-        says whether every arrival has ended. The session is found by its
+        says whether every arrival has ended. The study is found by its
         present labels; the arrivals are those of its study, so one that failed
-        before anything was archived has no session to name and is read through
+        before anything was archived has no study to name and is read through
         ListReceptions. It answers labels, codes and counts only, so a masked
         key (Key.masked) may call it.
 
         Role: reader on the tenant.
-        Audit: one entry in the tenant's log, with the session's labels as its
+        Audit: one entry in the tenant's log, with the study's labels as its
         object.
         Errors: unauthenticated, permission denied (no grant; also a tenant that
         does not exist, for a caller who may not list every tenant), invalid,
-        not found (the tenant has no session with those labels, or the session
+        not found (the tenant has no study with those labels, or the study
         was renamed or moved, in which case the error names its present
         labels; a tenant that does not exist, for a caller who may list every
         tenant), unavailable (the tenant's database does not answer, or the tenant is
@@ -228,10 +228,10 @@ def add_ReceptionServiceServicer_to_server(servicer, server):
                     request_deserializer=nopacs_dot_v1_dot_reception__pb2.GetReceptionRequest.FromString,
                     response_serializer=nopacs_dot_v1_dot_reception__pb2.GetReceptionResponse.SerializeToString,
             ),
-            'GetSessionIngest': grpc.unary_unary_rpc_method_handler(
-                    servicer.GetSessionIngest,
-                    request_deserializer=nopacs_dot_v1_dot_reception__pb2.GetSessionIngestRequest.FromString,
-                    response_serializer=nopacs_dot_v1_dot_reception__pb2.GetSessionIngestResponse.SerializeToString,
+            'GetStudyIngest': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetStudyIngest,
+                    request_deserializer=nopacs_dot_v1_dot_reception__pb2.GetStudyIngestRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_reception__pb2.GetStudyIngestResponse.SerializeToString,
             ),
             'RetryReception': grpc.unary_unary_rpc_method_handler(
                     servicer.RetryReception,
@@ -258,7 +258,7 @@ class ReceptionService:
     carried through its steps until every file is archived and verified,
     ignored as a duplicate, or quarantined. Files of the same study that come
     after a reception is complete start a new reception: the next arrival of
-    the same session, with the same labels. A reception is made by the
+    the same study, with the same labels. A reception is made by the
     server, never by a call; its record stays after it ends, and its history
     is never rewritten.
 
@@ -326,7 +326,7 @@ class ReceptionService:
             _registered_method=True)
 
     @staticmethod
-    def GetSessionIngest(request,
+    def GetStudyIngest(request,
             target,
             options=(),
             channel_credentials=None,
@@ -339,9 +339,9 @@ class ReceptionService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/nopacs.v1.ReceptionService/GetSessionIngest',
-            nopacs_dot_v1_dot_reception__pb2.GetSessionIngestRequest.SerializeToString,
-            nopacs_dot_v1_dot_reception__pb2.GetSessionIngestResponse.FromString,
+            '/nopacs.v1.ReceptionService/GetStudyIngest',
+            nopacs_dot_v1_dot_reception__pb2.GetStudyIngestRequest.SerializeToString,
+            nopacs_dot_v1_dot_reception__pb2.GetStudyIngestResponse.FromString,
             options,
             channel_credentials,
             insecure,

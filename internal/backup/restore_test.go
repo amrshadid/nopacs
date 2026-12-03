@@ -82,27 +82,27 @@ func readState(t *testing.T, ctx context.Context, m master.Store, st tenant.Stor
 // TestRestoreRoundTrip guards a backup and its restore whole, on each
 // database type: an installation with a tenant (a storage, a receiver,
 // profiles, a setting), two keys with grants, an archive made by the real
-// pipeline, a subject deleted and an instance deleted, both in their grace
-// period, is backed up; a second subject is deleted after the backup; the
+// pipeline, a patient deleted and an instance deleted, both in their grace
+// period, is backed up; a second patient is deleted after the backup; the
 // restore into an empty
 // data directory brings back the settings, keys (each suspended), grants,
 // receivers, storages and profiles as they were, takes the storage's
 // owner record at generation 1, adopts the later delete from its record
-// (unresolved, and naming its subject so an arrival of it is held), and
-// rebuilds the catalog from the storage, with both deleted subjects hidden
-// and every other subject there, under a new event history; the
+// (unresolved, and naming its patient so an arrival of it is held), and
+// rebuilds the catalog from the storage, with both deleted patients hidden
+// and every other patient there, under a new event history; the
 // installation's id file is written; and the instance's delete, undone
-// after the restore, puts the instance back into its scan, which the
+// after the restore, puts the instance back into its series, which the
 // rebuilt catalog holds under a new id.
 func TestRestoreRoundTrip(t *testing.T) {
 	onBoth(t, func(t *testing.T, pg bool) {
 		r := newRig(t, pg)
 		ctx := r.ctx
 		r.archive(studyFiles...)
-		// One instance of a scan of two or more is deleted, and two subjects
-		// apart from that scan's.
-		var two tenant.CatalogScan
-		page, err := r.p.ListScans(ctx, tenant.ScanFilter{Order: tenant.OrderLabel}, master.Page{Limit: 1000})
+		// One instance of a series of two or more is deleted, and two patients
+		// apart from that series'.
+		var two tenant.CatalogSeries
+		page, err := r.p.ListSeries(ctx, tenant.SeriesFilter{Order: tenant.OrderLabel}, master.Page{Limit: 1000})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -112,24 +112,24 @@ func TestRestoreRoundTrip(t *testing.T) {
 				break
 			}
 		}
-		all := r.subjects(r.p)
+		all := r.patients(r.p)
 		var subs []string
 		for _, s := range all {
-			if s != two.SubjectLabel {
+			if s != two.PatientLabel {
 				subs = append(subs, s)
 			}
 		}
 		if two.Label == "" || len(subs) < 2 {
-			t.Fatalf("the corpus gives no scan of two instances (%+v) or fewer than three subjects (%v)", two, all)
+			t.Fatalf("the corpus gives no series of two instances (%+v) or fewer than three patients (%v)", two, all)
 		}
-		twoPath := label.Path{Subject: two.SubjectLabel, Session: two.SessionLabel, Scan: two.Label}
+		twoPath := label.Path{Patient: two.PatientLabel, Study: two.StudyLabel, Series: two.Label}
 		held, _, err := r.p.ListHeldInstances(ctx, twoPath, master.Page{Limit: 1000})
 		if err != nil {
 			t.Fatal(err)
 		}
 		e := r.engine()
-		r.deleteSubject(e, subs[0])
-		gone := r.deleteNow(e, tenant.CorrectionTarget{Subject: two.SubjectLabel, Session: two.SessionLabel, Scan: two.Label,
+		r.deletePatient(e, subs[0])
+		gone := r.deleteNow(e, tenant.CorrectionTarget{Patient: two.PatientLabel, Study: two.StudyLabel, Series: two.Label,
 			Instance: held[0].SOPInstanceUID})
 		history, err := r.p.EventHistory(ctx)
 		if err != nil {
@@ -154,7 +154,7 @@ func TestRestoreRoundTrip(t *testing.T) {
 			sum.Sections[1].Point.LastCorrection == "" || sum.Sections[1].Point.LastReception == "" {
 			t.Fatalf("the backup's sections are %+v", sum.Sections)
 		}
-		later := r.deleteSubject(e, subs[1])
+		later := r.deletePatient(e, subs[1])
 		before := readState(t, ctx, r.m, r.st)
 		var want []string
 		for _, s := range all {
@@ -162,7 +162,7 @@ func TestRestoreRoundTrip(t *testing.T) {
 				want = append(want, s)
 			}
 		}
-		if got := r.subjects(r.p); !slices.Equal(got, want) {
+		if got := r.patients(r.p); !slices.Equal(got, want) {
 			t.Fatalf("before the restore the catalog holds %v, want %v", got, want)
 		}
 		tool, outside := newOutside(t)
@@ -224,7 +224,7 @@ func TestRestoreRoundTrip(t *testing.T) {
 		if !reflect.DeepEqual(before, after) {
 			t.Fatalf("the restored configuration differs:\nbefore %+v\nafter  %+v", before, after)
 		}
-		if got := r.subjects(r.p); !slices.Equal(got, want) {
+		if got := r.patients(r.p); !slices.Equal(got, want) {
 			t.Fatalf("the restored catalog holds %v, want %v", got, want)
 		}
 		c, err := r.p.Correction(ctx, later.ID)
@@ -234,9 +234,9 @@ func TestRestoreRoundTrip(t *testing.T) {
 		if c.State != record.StateCommitted || !c.Unresolved || c.StateReason != tenant.StateReasonUnresolved {
 			t.Fatalf("the adopted delete is %+v", c)
 		}
-		match, err := r.p.DeletedMatches(ctx, tenant.DeletedProbe{Subject: subs[1], StudyUID: "1.2.3"})
-		if err != nil || match.Subject != later.ID {
-			t.Fatalf("the adopted delete does not name its subject: %+v %v", match, err)
+		match, err := r.p.DeletedMatches(ctx, tenant.DeletedProbe{Patient: subs[1], StudyUID: "1.2.3"})
+		if err != nil || match.Patient != later.ID {
+			t.Fatalf("the adopted delete does not name its patient: %+v %v", match, err)
 		}
 		if h, err := r.p.EventHistory(ctx); err != nil || h == history {
 			t.Fatalf("the restored feed's history is %q (%v), the backup's was %q: a new one was not begun", h, err, history)
@@ -251,7 +251,7 @@ func TestRestoreRoundTrip(t *testing.T) {
 			}
 		}
 		// The instance's delete, in its grace period at the backup, is undone
-		// after the restore: the instance comes back into its scan, which the
+		// after the restore: the instance comes back into its series, which the
 		// rebuilt catalog holds under a new id.
 		if res.Relinked == 0 {
 			t.Fatalf("the restore pointed no hidden row at the rebuilt catalog: %+v", res)
@@ -261,7 +261,7 @@ func TestRestoreRoundTrip(t *testing.T) {
 		}
 		back, _, err := r.p.ListHeldInstances(ctx, twoPath, master.Page{Limit: 1000})
 		if err != nil || len(back) != len(held) {
-			t.Fatalf("after the undo the scan holds %d instances (%v), want %d", len(back), err, len(held))
+			t.Fatalf("after the undo the series holds %d instances (%v), want %d", len(back), err, len(held))
 		}
 	})
 }

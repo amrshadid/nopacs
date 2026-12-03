@@ -10,7 +10,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// TestEditMakesNewRevisionsOnEveryCopy guards an edit of a scan's series
+// TestEditMakesNewRevisionsOnEveryCopy guards an edit of a series' Series Instance UID
 // description through its whole life with a replica: the preview lists
 // every instance and the attribute, its old value only when asked; the
 // edit gives every instance its next revision on the primary, the catalog
@@ -25,10 +25,10 @@ func TestEditMakesNewRevisionsOnEveryCopy(t *testing.T) {
 	e := r.editEngine()
 	r.archive(studyFiles[:7]...)
 	r.attach()
-	s := r.scanWith(5)
+	s := r.seriesWith(5)
 	path := pathOf(s)
 	before := r.held(path)
-	target := scanTarget(s)
+	target := seriesTarget(s)
 	change := setDescription("Calcium score")
 
 	hidden, err := e.PreviewEdit(r.ctx, EditPreviewRequest{Target: target, Changes: []EditChange{change}})
@@ -36,7 +36,7 @@ func TestEditMakesNewRevisionsOnEveryCopy(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(hidden.Instances) != len(before) || hidden.Confirm == "" {
-		t.Fatalf("the preview lists %d instances (token %q), want the scan's %d and a token", len(hidden.Instances), hidden.Confirm, len(before))
+		t.Fatalf("the preview lists %d instances (token %q), want the series' %d and a token", len(hidden.Instances), hidden.Confirm, len(before))
 	}
 	for _, in := range hidden.Instances {
 		a := in.Attributes[0]
@@ -49,7 +49,7 @@ func TestEditMakesNewRevisionsOnEveryCopy(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := shown.Instances[0].Attributes[0].Old; got != s.Values.SeriesDescription || got == "" {
-		t.Fatalf("a preview with values answers the old value %q, want the scan's %q", got, s.Values.SeriesDescription)
+		t.Fatalf("a preview with values answers the old value %q, want the series' %q", got, s.Values.SeriesDescription)
 	}
 
 	c, err := e.Edit(r.ctx, EditRequest{Target: target, Changes: []EditChange{change}, Reason: "series named wrongly at the scanner",
@@ -66,12 +66,12 @@ func TestEditMakesNewRevisionsOnEveryCopy(t *testing.T) {
 		}
 		newKeys, oldKeys = append(newKeys, in.Key), append(oldKeys, before[i].Key)
 	}
-	sc, err := r.p.CatalogScan(r.ctx, path)
+	sc, err := r.p.CatalogSeries(r.ctx, path)
 	if err != nil || sc.Values.SeriesDescription != "Calcium score" {
 		t.Fatalf("the catalog's series description after the edit is %q (%v)", sc.Values.SeriesDescription, err)
 	}
 	rec := r.correctionRecord(c.ID)
-	if rec.Kind != record.KindEdit || len(rec.Edits) != len(before) || rec.Edits[0].NewSHA256 == "" || rec.Level != record.LevelScan {
+	if rec.Kind != record.KindEdit || len(rec.Edits) != len(before) || rec.Edits[0].NewSHA256 == "" || rec.Level != record.LevelSeries {
 		t.Fatalf("the edit's record is %+v", rec)
 	}
 	if onCopy, ok := r.recordOn(r.copy, c.ID); !ok || onCopy.State != record.StateCommitted || len(onCopy.Edits) != len(before) {
@@ -104,7 +104,7 @@ func TestEditMakesNewRevisionsOnEveryCopy(t *testing.T) {
 			t.Fatalf("after the undo an instance is at %s, want its old revision at %s", in.Key, before[i].Key)
 		}
 	}
-	if sc, err := r.p.CatalogScan(r.ctx, path); err != nil || sc.Values.SeriesDescription != s.Values.SeriesDescription {
+	if sc, err := r.p.CatalogSeries(r.ctx, path); err != nil || sc.Values.SeriesDescription != s.Values.SeriesDescription {
 		t.Fatalf("the catalog's series description after the undo is %q, want %q (%v)", sc.Values.SeriesDescription, s.Values.SeriesDescription, err)
 	}
 	r.wantMetaDigest(t, "an edit's undo", path)
@@ -130,26 +130,26 @@ func TestEditMakesNewRevisionsOnEveryCopy(t *testing.T) {
 // two values and a removal, and its purge: pydicom reads each new revision
 // as its old one with only those changes; each superseded revision is
 // removed from the primary and the replica, the new revisions stay, the
-// scan reads the new value, and the edit ends purged with its records
+// series reads the new value, and the edit ends purged with its records
 // saying so on both copies.
 func TestEditPurgeRemovesTheSupersededRevisionEverywhere(t *testing.T) {
 	r := newReplicaRig(t)
 	e := r.editEngine()
 	r.archive(studyFiles[:7]...)
 	r.attach()
-	s := r.scanWith(2)
+	s := r.seriesWith(2)
 	if s.Instances != 2 {
-		s = r.scans()[0]
+		s = r.seriesList()[0]
 	}
 	path := pathOf(s)
 	before := r.held(path)
-	c, err := r.editNow(e, scanTarget(s), setDescription("Localizer"), EditChange{Tag: 0x00200011, Value: "41"},
+	c, err := r.editNow(e, seriesTarget(s), setDescription("Localizer"), EditChange{Tag: 0x00200011, Value: "41"},
 		EditChange{Tag: 0x00181210, Remove: true})
 	if err != nil || c.State != record.StateCommitted {
 		t.Fatalf("the edit = %s (%q), %v", c.State, c.StateReason, err)
 	}
 	r.replicate()
-	if sc, _ := r.p.CatalogScan(r.ctx, path); sc.Values.SeriesNumber != 41 || !sc.Values.HasSeriesNumber {
+	if sc, _ := r.p.CatalogSeries(r.ctx, path); sc.Values.SeriesNumber != 41 || !sc.Values.HasSeriesNumber {
 		t.Fatalf("the catalog's series number after the edit is %d (%v), want 41", sc.Values.SeriesNumber, sc.Values.HasSeriesNumber)
 	}
 	for i, in := range r.held(path) {
@@ -202,9 +202,9 @@ func testEditUndoneAfterAStop(t *testing.T, pg bool) {
 	r := newRig(t, pg)
 	r.archive(studyFiles[:7]...)
 	e := r.editEngine()
-	s := r.scanWith(2)
+	s := r.seriesWith(2)
 	before := r.held(pathOf(s))
-	c, err := r.editNow(e, scanTarget(s), setDescription("Scout view"))
+	c, err := r.editNow(e, seriesTarget(s), setDescription("Scout view"))
 	if err != nil {
 		t.Fatal(err)
 	}

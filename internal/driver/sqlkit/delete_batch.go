@@ -31,14 +31,14 @@ func (k Sending) batchPreviewIn(ctx context.Context, tx SendingTx, targets []ten
 		}
 		p.Items = append(p.Items, tenant.BatchItem{DeletePreview: dp, Fingerprint: tenant.DeleteFingerprint(dp)})
 		c := dp.Counts
-		p.Counts.Subjects += c.Subjects
-		p.Counts.Sessions += c.Sessions
-		p.Counts.Scans += c.Scans
+		p.Counts.Patients += c.Patients
+		p.Counts.Studies += c.Studies
+		p.Counts.Series += c.Series
 		p.Counts.Instances += c.Instances
 		p.Counts.Bytes += c.Bytes
 		if len(dp.Holds) > 0 {
 			p.Held++
-		} else if dp.SessionsUnderMinimum > 0 {
+		} else if dp.StudiesUnderMinimum > 0 {
 			p.Kept++
 		}
 	}
@@ -180,10 +180,10 @@ func (k Sending) batchJobOfToken(ctx context.Context, tx SendingTx, q tenant.Del
 	}
 	same := reason == q.Reason
 	n := 0
-	err := tx.Query(ctx, `SELECT subject_label, session_label, scan_label FROM delete_batch_targets WHERE job_id = ? ORDER BY ord`, []any{id},
+	err := tx.Query(ctx, `SELECT patient_label, study_label, series_label FROM delete_batch_targets WHERE job_id = ? ORDER BY ord`, []any{id},
 		func(row Row) error {
 			var t tenant.CorrectionTarget
-			if err := row.Scan(&t.Subject, &t.Session, &t.Scan); err != nil {
+			if err := row.Scan(&t.Patient, &t.Study, &t.Series); err != nil {
 				return err
 			}
 			if n >= len(q.Targets) || q.Targets[n] != t {
@@ -204,10 +204,10 @@ func (k Sending) batchJobOfToken(ctx context.Context, tx SendingTx, q tenant.Del
 // insertBatchJob writes a batch delete job of the preview's targets,
 // queued and every target listed, with its event.
 func (k Sending) insertBatchJob(ctx context.Context, tx SendingTx, q tenant.DeleteBatchQueue, p tenant.DeleteBatchPreview) (tenant.Job, error) {
-	if _, err := tx.Exec(ctx, `INSERT INTO jobs (id, kind, sender, subject_label, session_label, scan_label, reception_id,
+	if _, err := tx.Exec(ctx, `INSERT INTO jobs (id, kind, sender, patient_label, study_label, series_label, reception_id,
 		receiver, unique_key, state, ended, reason, created_by_key, created, started, state_at, ended_at, bound_at, retry_of,
-		retry_job, list_work, listed, retry_listed, target_listed, retry_after, list_session, list_scan, list_id, scans,
-		scans_done, instances, bytes, sent, sent_bytes, warned, warned_bytes, refused, refused_bytes, failures_listed,
+		retry_job, list_work, listed, retry_listed, target_listed, retry_after, list_study, list_series, list_id, series,
+		series_done, instances, bytes, sent, sent_bytes, warned, warned_bytes, refused, refused_bytes, failures_listed,
 		failures_not_listed, progress_at, progress_mark, deid_mode, profile_name, profile_version)
 		VALUES (?, 'delete_batch', '', '', '', '', '', '', NULL, 'queued', ?, '', ?, ?, NULL, ?, NULL, ?, '', '', '', ?, ?, ?, 0, '', '', 0,
 		?, 0, ?, ?, 0, 0, 0, 0, 0, 0, 0, 0, NULL, 0, '', '', 0)`,
@@ -221,8 +221,8 @@ func (k Sending) insertBatchJob(ctx context.Context, tx SendingTx, q tenant.Dele
 	}
 	for i, it := range p.Items {
 		t := it.Target
-		if _, err := tx.Exec(ctx, `INSERT INTO delete_batch_targets (job_id, ord, subject_label, session_label, scan_label, fingerprint,
-			instances, bytes, outcome, correction_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', '')`, q.ID, i+1, t.Subject, t.Session, t.Scan,
+		if _, err := tx.Exec(ctx, `INSERT INTO delete_batch_targets (job_id, ord, patient_label, study_label, series_label, fingerprint,
+			instances, bytes, outcome, correction_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', '')`, q.ID, i+1, t.Patient, t.Study, t.Series,
 			it.Fingerprint, it.Counts.Instances, it.Counts.Bytes); err != nil {
 			return tenant.Job{}, err
 		}
@@ -253,7 +253,7 @@ func (k Sending) batchJobIn(ctx context.Context, tx SendingTx, id, lock string) 
 	if err != nil {
 		return out, err
 	}
-	out.Job, out.Targets = r.job, r.job.Counts.Scans
+	out.Job, out.Targets = r.job, r.job.Counts.Series
 	return out, nil
 }
 
@@ -289,11 +289,11 @@ func (k Sending) DeleteBatchTargets(ctx context.Context, id string, after, limit
 			}
 			return notFound("the tenant has no batch delete job with this id")
 		}
-		return tx.Query(ctx, `SELECT ord, subject_label, session_label, scan_label, fingerprint, instances, bytes, outcome, correction_id
+		return tx.Query(ctx, `SELECT ord, patient_label, study_label, series_label, fingerprint, instances, bytes, outcome, correction_id
 			FROM delete_batch_targets WHERE job_id = ? AND ord > ? ORDER BY ord LIMIT ?`, []any{id, after, limit}, func(row Row) error {
 			var t tenant.DeleteBatchTarget
 			var outcome string
-			err := row.Scan(&t.Ord, &t.Target.Subject, &t.Target.Session, &t.Target.Scan, &t.Fingerprint, &t.Instances, &t.Bytes, &outcome,
+			err := row.Scan(&t.Ord, &t.Target.Patient, &t.Target.Study, &t.Target.Series, &t.Fingerprint, &t.Instances, &t.Bytes, &outcome,
 				&t.Correction)
 			t.Outcome = tenant.BatchOutcome(outcome)
 			out = append(out, t)
@@ -327,8 +327,8 @@ func (k Sending) checkBatchTarget(ctx context.Context, tx SendingTx, p tenant.Co
 	}
 	var t tenant.CorrectionTarget
 	var outcome, correction string
-	found, err := tx.QueryRow(ctx, `SELECT subject_label, session_label, scan_label, outcome, correction_id FROM delete_batch_targets
-		WHERE job_id = ? AND ord = ?`+k.D.Lock, []any{b.JobID, b.Ord}, &t.Subject, &t.Session, &t.Scan, &outcome, &correction)
+	found, err := tx.QueryRow(ctx, `SELECT patient_label, study_label, series_label, outcome, correction_id FROM delete_batch_targets
+		WHERE job_id = ? AND ord = ?`+k.D.Lock, []any{b.JobID, b.Ord}, &t.Patient, &t.Study, &t.Series, &outcome, &correction)
 	if err != nil {
 		return err
 	}
@@ -414,7 +414,7 @@ func (k Sending) RecordBatchTarget(ctx context.Context, r tenant.BatchRecord) (t
 		} else {
 			refused, refusedBytes = instances, bytes
 		}
-		if _, err := tx.Exec(ctx, `UPDATE jobs SET scans_done = scans_done + 1, sent = sent + ?, sent_bytes = sent_bytes + ?,
+		if _, err := tx.Exec(ctx, `UPDATE jobs SET series_done = series_done + 1, sent = sent + ?, sent_bytes = sent_bytes + ?,
 			refused = refused + ?, refused_bytes = refused_bytes + ? WHERE id = ?`, sent, sentBytes, refused, refusedBytes, r.JobID); err != nil {
 			return err
 		}

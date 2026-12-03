@@ -86,7 +86,7 @@ def group_room(p):
     a = make_study(p.args.pydicom_corpus, sd, "Grace^Nine", "GR-9", ["CT_small.dcm"])
     p.storescu(p.raw_port, a)
     p.wait_held(3)
-    subj = [r for r in p.held() if r["uid"] == str(dcmread(a[0], stop_before_pixels=True).SOPInstanceUID)][0]["subject"]
+    subj = [r for r in p.held() if r["uid"] == str(dcmread(a[0], stop_before_pixels=True).SOPInstanceUID)][0]["patient"]
     first = p.mj("correction", "delete", "lab", subj, "--reason", "consent withdrawn", "--yes")["correction"]
     t1, _ = purge_time(p, first["id"])
     p.m("setting", "set", "delete.grace", "1d", "--tenant", "lab")
@@ -115,12 +115,12 @@ def group_room(p):
     u_old = str(dcmread(old[0], stop_before_pixels=True).SOPInstanceUID)
     new = [r for u, r in held.items() if u not in before and u != u_old]
     if len(new) != 1 or u_old not in held:
-        raise Failure("the clock scene: held %s" % sorted((r["subject"], r["uid"][-6:]) for r in held.values()))
+        raise Failure("the clock scene: held %s" % sorted((r["patient"], r["uid"][-6:]) for r in held.values()))
     archived = dcmread(os.path.join(p.storage_root(), new[0]["storage_key"]), stop_before_pixels=True)
     sent = dcmread(shifted[0], stop_before_pixels=True)
     cids = {}
     for name, r in (("shifted", new[0]), ("ten years back", held[u_old])):
-        cids[name] = p.mj("correction", "delete", "lab", r["subject"], "--reason", "consent withdrawn", "--yes")["correction"]["id"]
+        cids[name] = p.mj("correction", "delete", "lab", r["patient"], "--reason", "consent withdrawn", "--yes")["correction"]["id"]
     times = {k: purge_time(p, v) for k, v in cids.items()}
     spans = {k: (ts(t) - ts(c.get("createTime") or c.get("commitTime"))).total_seconds() / 86400 for k, (t, c) in times.items()}
     p.result("17 a study date shifted by the profile and one ten years back purge on one clock: each purge time is the delete's time plus the grace (correction show)",

@@ -216,35 +216,35 @@ func (r *Runner) afterConfirm(ctx context.Context, tj tenant.TransferJob) (Resul
 }
 
 // list reads the catalog's instances of the job's target into its items,
-// scan by scan; it may run again over a job part listed, which adds only
+// series by series; it may run again over a job part listed, which adds only
 // what is missing.
 func (r *Runner) list(ctx context.Context, tj tenant.TransferJob) error {
-	return EachScan(ctx, r.cfg.Source, tj.Job.Target, func(path label.Path, _ tenant.CatalogScan) error {
-		return r.listScan(ctx, tj.Job.ID, path)
+	return EachSeries(ctx, r.cfg.Source, tj.Job.Target, func(path label.Path, _ tenant.CatalogSeries) error {
+		return r.listSeries(ctx, tj.Job.ID, path)
 	})
 }
 
-// ScanLister is the catalog's reads of sessions and scans.
-type ScanLister interface {
-	tenant.SessionReads
-	tenant.ScanReads
+// SeriesLister is the catalog's reads of studies and series.
+type SeriesLister interface {
+	tenant.StudyReads
+	tenant.SeriesReads
 }
 
-// EachScan calls fn with the labels and row of each scan of the subject or
-// session t names, in the catalog's order. A subject or session the catalog
+// EachSeries calls fn with the labels and row of each series of the patient or
+// study t names, in the catalog's order. A patient or study the catalog
 // does not hold is NotFound.
-func EachScan(ctx context.Context, src ScanLister, t tenant.JobTarget, fn func(label.Path, tenant.CatalogScan) error) error {
-	sessions := []string{t.SessionLabel}
-	if t.SessionLabel == "" {
-		sessions = sessions[:0]
+func EachSeries(ctx context.Context, src SeriesLister, t tenant.JobTarget, fn func(label.Path, tenant.CatalogSeries) error) error {
+	studies := []string{t.StudyLabel}
+	if t.StudyLabel == "" {
+		studies = studies[:0]
 		page := master.Page{Limit: master.MaxPageLimit}
 		for {
-			out, err := src.ListSessions(ctx, tenant.SessionFilter{SubjectLabel: t.SubjectLabel, Order: tenant.OrderLabel}, page)
+			out, err := src.ListStudies(ctx, tenant.StudyFilter{PatientLabel: t.PatientLabel, Order: tenant.OrderLabel}, page)
 			if err != nil {
 				return err
 			}
 			for _, s := range out.Items {
-				sessions = append(sessions, s.Label)
+				studies = append(studies, s.Label)
 			}
 			if out.Next == "" {
 				break
@@ -252,29 +252,29 @@ func EachScan(ctx context.Context, src ScanLister, t tenant.JobTarget, fn func(l
 			page.Cursor = out.Next
 		}
 	}
-	for _, session := range sessions {
-		scans := master.Page{Limit: master.MaxPageLimit}
+	for _, study := range studies {
+		seriesList := master.Page{Limit: master.MaxPageLimit}
 		for {
-			out, err := src.ListScans(ctx, tenant.ScanFilter{SubjectLabel: t.SubjectLabel, SessionLabel: session, Order: tenant.OrderLabel}, scans)
+			out, err := src.ListSeries(ctx, tenant.SeriesFilter{PatientLabel: t.PatientLabel, StudyLabel: study, Order: tenant.OrderLabel}, seriesList)
 			if err != nil {
 				return err
 			}
 			for _, sc := range out.Items {
-				if err := fn(label.Path{Subject: sc.SubjectLabel, Session: sc.SessionLabel, Scan: sc.Label}, sc); err != nil {
+				if err := fn(label.Path{Patient: sc.PatientLabel, Study: sc.StudyLabel, Series: sc.Label}, sc); err != nil {
 					return err
 				}
 			}
 			if out.Next == "" {
 				break
 			}
-			scans.Cursor = out.Next
+			seriesList.Cursor = out.Next
 		}
 	}
 	return nil
 }
 
-// listScan adds the instances of one scan to the job's items.
-func (r *Runner) listScan(ctx context.Context, jobID string, path label.Path) error {
+// listSeries adds the instances of one series to the job's items.
+func (r *Runner) listSeries(ctx context.Context, jobID string, path label.Path) error {
 	page := master.Page{Limit: tenant.MaxTransferItemBatch}
 	for {
 		held, next, err := r.cfg.Source.ListHeldInstances(ctx, path, page)
@@ -298,7 +298,7 @@ func (r *Runner) listScan(ctx context.Context, jobID string, path label.Path) er
 
 // holdUp answers a pass that did not go on, for refusals that pass by
 // themselves or an error: the job keeps waiting, until it has waited longer
-// than transfer.wait, when it ends failed so its subject is free again. The
+// than transfer.wait, when it ends failed so its patient is free again. The
 // end of ctx is not a wait.
 func (r *Runner) holdUp(ctx context.Context, tj tenant.TransferJob, res Result, err error) (Result, error) {
 	if ctx.Err() != nil {

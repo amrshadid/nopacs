@@ -26,9 +26,9 @@ func (t *Tenant) DeidCoverageInProgress(ctx context.Context) (tenant.Job, bool, 
 	return t.sending().DeidCoverageInProgress(ctx)
 }
 
-// DeidCoverageScans implements tenant.DeidCoverages.
-func (t *Tenant) DeidCoverageScans(ctx context.Context, after int64, limit int) ([]tenant.DeidCoverageScan, error) {
-	return t.sending().DeidCoverageScans(ctx, after, limit)
+// DeidCoverageSeries implements tenant.DeidCoverages.
+func (t *Tenant) DeidCoverageSeries(ctx context.Context, after int64, limit int) ([]tenant.DeidCoverageSeries, error) {
+	return t.sending().DeidCoverageSeries(ctx, after, limit)
 }
 
 // ApplyDeidCoverage implements tenant.DeidCoverages.

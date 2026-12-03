@@ -22,16 +22,16 @@ type ReceptionStepReached struct {
 	PreviousStep reception.State `json:"previous_step"`
 	// Counts are its totals when it reached the step.
 	Counts EventCounts `json:"counts"`
-	// SubjectLabel and SessionLabel are its labels, empty before it is
+	// PatientLabel and StudyLabel are its labels, empty before it is
 	// identified.
-	SubjectLabel string `json:"subject_label"`
-	// SessionLabel is its session's label, empty before it is identified.
-	SessionLabel string `json:"session_label"`
-	// SubjectID and SessionID are the ids of the subject and the session
+	PatientLabel string `json:"patient_label"`
+	// StudyLabel is its study's label, empty before it is identified.
+	StudyLabel string `json:"study_label"`
+	// PatientID and StudyID are the ids of the patient and the study
 	// the labels name, empty when the catalog holds none when the event is
 	// written (the store fills them, FillEventIDs).
-	SubjectID string `json:"subject_id,omitempty"`
-	SessionID string `json:"session_id,omitempty"`
+	PatientID string `json:"patient_id,omitempty"`
+	StudyID   string `json:"study_id,omitempty"`
 	// RetryOf is the failed reception it runs again, empty unless it was
 	// made by RetryReception.
 	RetryOf string `json:"retry_of"`
@@ -58,7 +58,7 @@ func (*ReceptionStepReached) EventType() EventType { return EventReceptionStep }
 
 // validate implements EventPayload.
 func (p *ReceptionStepReached) validate() error {
-	if err := validateEventIDs(p.SubjectID, p.SessionID, ""); err != nil {
+	if err := validateEventIDs(p.PatientID, p.StudyID, ""); err != nil {
 		return err
 	}
 	if err := master.ValidateID("reception id", p.Reception); err != nil {
@@ -80,7 +80,7 @@ func (p *ReceptionStepReached) validate() error {
 			return invalid("a reception's counts are not negative")
 		}
 	}
-	for _, l := range []string{p.SubjectLabel, p.SessionLabel} {
+	for _, l := range []string{p.PatientLabel, p.StudyLabel} {
 		if l != "" && !label.Valid(l) {
 			return invalid("an event's labels are valid labels")
 		}
@@ -97,7 +97,7 @@ func (p *ReceptionStepReached) validate() error {
 func ReceptionStepEvent(previous reception.State, r Reception) (EventRecord, error) {
 	return NewEvent(&ReceptionStepReached{
 		Reception: r.ID, Receiver: r.Receiver, Arrival: r.Arrival, Step: r.State, PreviousStep: previous, Counts: EventCounts(r.Counts),
-		SubjectLabel: r.SubjectLabel, SessionLabel: r.SessionLabel, RetryOf: r.RetryOf,
+		PatientLabel: r.PatientLabel, StudyLabel: r.StudyLabel, RetryOf: r.RetryOf,
 	}, r.StepTime)
 }
 

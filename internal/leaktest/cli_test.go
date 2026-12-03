@@ -26,7 +26,7 @@ type cliCase struct {
 // cliFiles are the files the commands read: made once, in a directory of the
 // test's own.
 type cliFiles struct {
-	dir, basic, lists, own, subjects, lookup, templates, step, home, out string
+	dir, basic, lists, own, patients, lookup, templates, step, home, out string
 }
 
 // writeCLIFiles makes the files the commands name.
@@ -44,7 +44,7 @@ func writeCLIFiles(t *testing.T, w *world, files []seedFile) cliFiles {
 	f.basic = write("basic.json", `{"bases":["annex-e/basic:2026d"]}`)
 	f.lists = write("lists.json", w.profile)
 	f.own = write("own.dcm", string(w.own))
-	f.subjects = write("subjects.txt", w.deid.subject+"\n")
+	f.patients = write("patients.txt", w.deid.patient+"\n")
 	f.lookup = write("lookup.csv", "alpha,A\n")
 	f.templates = write("templates.csv", "manufacturer,model,rows,columns,sop_class,x,y,width,height\nAgent Co,A2,32,32,,0,0,32,4\n")
 	f.step = write("step.json", `{"00100020":{"vr":"LO","Value":["`+seedIDForCode+`"]}}`)
@@ -64,7 +64,7 @@ func writeCLIFiles(t *testing.T, w *world, files []seedFile) cliFiles {
 // appear.
 func cliCases(w *world, f cliFiles, key string) map[string][]cliCase {
 	T, s, r := w.tenant, w.deid, w.raw
-	path := func(x scanRef) string { return x.subject + "/" + x.session + "/" + x.scan }
+	path := func(x seriesRef) string { return x.patient + "/" + x.study + "/" + x.series }
 	ulid := "01jd0000000000000000000000"
 	c := func(args ...string) cliCase { return cliCase{args: args} }
 	last := func(args ...string) cliCase { return cliCase{args: args, last: true} }
@@ -79,24 +79,24 @@ func cliCases(w *world, f cliFiles, key string) map[string][]cliCase {
 		"audit public-key":         {c("audit", "public-key")},
 		"audit verify":             {c("audit", "verify"), c("audit", "verify", "--tenant", T)},
 		"backup create":            {c("backup", "create", "--out", filepath.Join(f.out, "backup-"+key+".bak"))},
-		"catalog scans":            {c("catalog", "scans", T), c("catalog", "scans", T, s.subject, s.session), c("catalog", "scans", T, r.subject, "--receiver", "scan-raw")},
-		"catalog sessions":         {c("catalog", "sessions", T), c("catalog", "sessions", T, s.subject)},
-		"catalog subjects":         {c("catalog", "subjects", T), c("catalog", "subjects", "nosuch")},
+		"catalog series":           {c("catalog", "series", T), c("catalog", "series", T, s.patient, s.study), c("catalog", "series", T, r.patient, "--receiver", "ser-raw")},
+		"catalog studies":          {c("catalog", "studies", T), c("catalog", "studies", T, s.patient)},
+		"catalog patients":         {c("catalog", "patients", T), c("catalog", "patients", "nosuch")},
 		"context add":              {c("context", "add", "agent-"+key, "--server", "http://"+"127.0.0.1:1", "--key-file", f.basic, "--replace")},
 		"context list":             {c("context", "list")},
 		"context remove":           {c("context", "remove", "agent-"+key)},
 		"context show":             {c("context", "show", "agent-"+key)},
 		"context use":              {c("context", "use", "agent-"+key)},
-		"correction allow":         {c("correction", "allow", T, ulid, "--subject", "sub-nosuchsubject", "--reason", "x")},
+		"correction allow":         {c("correction", "allow", T, ulid, "--patient", "pat-nosuchsubject", "--reason", "x")},
 		"correction batch-targets": {c("correction", "batch-targets", T, w.jobID)},
-		"correction delete": {c("correction", "delete", T, path(s), "--reason", "x", "--preview"), c("correction", "delete", T, "sub-nosuchsubject", "--reason", "x", "--yes"),
+		"correction delete": {c("correction", "delete", T, path(s), "--reason", "x", "--preview"), c("correction", "delete", T, "pat-nosuchsubject", "--reason", "x", "--yes"),
 			c("correction", "delete", T, path(r), "--reason", "x")},
-		"correction delete-batch": {c("correction", "delete-batch", T, "--file", f.subjects, "--reason", "x", "--preview"), c("correction", "delete-batch", T, "--from-search", "x", "--reason", "x")},
+		"correction delete-batch": {c("correction", "delete-batch", T, "--file", f.patients, "--reason", "x", "--preview"), c("correction", "delete-batch", T, "--from-search", "x", "--reason", "x")},
 		"correction edit": {c("correction", "edit", T, path(s), "--set", "SeriesDescription=x", "--reason", "x", "--preview"),
 			c("correction", "edit", T, path(s), "--remove", "PatientComments", "--reason", "x", "--preview", "--show-values")},
 		"correction list":    {c("correction", "list", T), c("correction", "list", T, "--kind", "delete")},
 		"correction purge":   {c("correction", "purge", T, ulid, "--yes")},
-		"correction relabel": {c("correction", "relabel", T, "sub-nosuchsubject", "--to", "sub-other", "--reason", "x")},
+		"correction relabel": {c("correction", "relabel", T, "pat-nosuchsubject", "--to", "pat-other", "--reason", "x")},
 		"correction replace": {last("correction", "replace", T, w.quarantined[0], "--reason", "x")},
 		"correction show":    {c("correction", "show", T, ulid)},
 		"correction undo":    {c("correction", "undo", T, ulid, "--reason", "x")},
@@ -126,7 +126,7 @@ func cliCases(w *world, f cliFiles, key string) map[string][]cliCase {
 		"job files":            {c("job", "files", T, w.jobID)},
 		"job finding":          {c("job", "finding", T, ulid)},
 		"job findings":         {c("job", "findings", T)},
-		"job import":           {c("job", "import", T, "scan-deid", f.out)},
+		"job import":           {c("job", "import", T, "ser-deid", f.out)},
 		"job list":             {c("job", "list", T), c("job", "list", T, "--in-progress")},
 		"job pause":            {c("job", "pause", T, w.jobID)},
 		"job rebuild":          {c("job", "rebuild", T, "--mode", "compare")},
@@ -168,24 +168,24 @@ func cliCases(w *world, f cliFiles, key string) map[string][]cliCase {
 		"receiver list":   {c("receiver", "list", T)},
 		"receiver delete": {c("receiver", "remove", T, "no-such-receiver", "--yes")},
 		"route create":    {c("route", "create", T, "no-such-receiver", f.basic)},
-		"route get":       {c("route", "get", T, "scan-deid")},
-		"route list":      {c("route", "list", T, "scan-deid")},
+		"route get":       {c("route", "get", T, "ser-deid")},
+		"route list":      {c("route", "list", T, "ser-deid")},
 		"route activate":  {c("route", "activate", T, "no-such-receiver", "1")},
-		"route export":    {c("route", "export", T, "scan-deid")},
-		"route explain": {c("route", "explain", T, "scan-deid", "--file", f.own, "--calling-aet", "STORESCU"),
-			c("route", "explain", T, "scan-deid", "--instance", path(s)+"/"+s.instanceID), c("route", "explain", T, "scan-deid", "--file", f.own, "--show-values")},
-		"route dry-run":         {c("route", "dry-run", T, "scan-deid")},
-		"route hits":            {c("route", "hits", T, "scan-deid")},
-		"transfer create":       {c("transfer", "create", T, s.subject, "--to", w.other, "--reason", "x", "--preview"), c("transfer", "create", T, s.subject, "--to", w.other, "--reason", "x", "--move")},
+		"route export":    {c("route", "export", T, "ser-deid")},
+		"route explain": {c("route", "explain", T, "ser-deid", "--file", f.own, "--calling-aet", "STORESCU"),
+			c("route", "explain", T, "ser-deid", "--instance", path(s)+"/"+s.instanceID), c("route", "explain", T, "ser-deid", "--file", f.own, "--show-values")},
+		"route dry-run":         {c("route", "dry-run", T, "ser-deid")},
+		"route hits":            {c("route", "hits", T, "ser-deid")},
+		"transfer create":       {c("transfer", "create", T, s.patient, "--to", w.other, "--reason", "x", "--preview"), c("transfer", "create", T, s.patient, "--to", w.other, "--reason", "x", "--move")},
 		"transfer show":         {c("transfer", "show", T, ulid)},
 		"transfer list":         {c("transfer", "list", T)},
-		"correction move":       {c("correction", "move", T, s.subject+"/"+s.session, "--to", "sub-nosuchsubject", "--reason", "x", "--preview")},
-		"correction merge":      {c("correction", "merge", T, s.subject, "--into", "sub-nosuchsubject", "--reason", "x", "--preview")},
-		"receiver update":       {c("receiver", "set", T, "scan-deid", "--enabled=true")},
-		"receiver try-profile":  {c("receiver", "try-profile", T, "scan-deid", "--profile", "research@1")},
-		"receiver show":         {c("receiver", "show", T, "scan-deid"), c("receiver", "show", T, "scan-raw"), c("receiver", "show", T, "web-deid")},
+		"correction move":       {c("correction", "move", T, s.patient+"/"+s.study, "--to", "pat-nosuchsubject", "--reason", "x", "--preview")},
+		"correction merge":      {c("correction", "merge", T, s.patient, "--into", "pat-nosuchsubject", "--reason", "x", "--preview")},
+		"receiver update":       {c("receiver", "set", T, "ser-deid", "--enabled=true")},
+		"receiver try-profile":  {c("receiver", "try-profile", T, "ser-deid", "--profile", "research@1")},
+		"receiver show":         {c("receiver", "show", T, "ser-deid"), c("receiver", "show", T, "ser-raw"), c("receiver", "show", T, "web-deid")},
 		"reception discard":     {last("reception", "discard", T, w.receptions[0], "--reason", "x", "--yes")},
-		"reception list":        {c("reception", "list", T), c("reception", "list", T, "--receiver", "scan-raw")},
+		"reception list":        {c("reception", "list", T), c("reception", "list", T, "--receiver", "ser-raw")},
 		"reception retry":       {last("reception", "retry", T, w.receptions[0])},
 		"reception show":        {c("reception", "show", T, w.receptions[0]), c("reception", "show", T, w.receptions[len(w.receptions)-1]), c("reception", "show", T, "r1")},
 		"repair":                {c("repair", T, "main", "--all")},
@@ -208,8 +208,8 @@ func cliCases(w *world, f cliFiles, key string) map[string][]cliCase {
 		"search attributes": {c("search", "attributes", T)},
 		"export":            {c("export", T, "--to", filepath.Join(f.out, "export-"+key+".csv")), c("export", T, "--format", "jsonl")},
 		"key extend":        {c("key", "extend", w.victim.id, "--by", "30d")},
-		"session show":      {c("session", "show", T, s.subject+"/"+s.session), c("session", "show", T, r.subject+"/"+r.session), c("session", "show", T, "sub-nosuch/ses-nosuch")},
-		"subject show":      {c("subject", "show", T, s.subject), c("subject", "show", T, r.subject), c("subject", "show", T, "sub-nosuchsubject")},
+		"study show":        {c("study", "show", T, s.patient+"/"+s.study), c("study", "show", T, r.patient+"/"+r.study), c("study", "show", T, "pat-nosuch/stu-nosuch")},
+		"patient show":      {c("patient", "show", T, s.patient), c("patient", "show", T, r.patient), c("patient", "show", T, "pat-nosuchsubject")},
 		"dataset check":     {c("dataset", "check", T, filepath.Join(f.out, "no-such-manifest.json"))},
 		"job report":        {c("job", "report", T, w.jobID)},
 		"link":              {c("link", T, path(s)), c("link", T, path(r)), c("link", T, path(s), "--lifetime", "1m")},
@@ -217,7 +217,7 @@ func cliCases(w *world, f cliFiles, key string) map[string][]cliCase {
 		"profile bases":     {c("profile", "bases")},
 		"query":             {c("query", T, "peer", "PatientName = X")},
 		"retrieve":          {c("retrieve", T, "peer", "--study", "1.2.3", "--reason", "x")},
-		"node create": {c("node", "create", T, "peer", "--receiver", "scan-deid", "--host", "127.0.0.1", "--port", "1", "--called-aet", "PACS",
+		"node create": {c("node", "create", T, "peer", "--receiver", "ser-deid", "--host", "127.0.0.1", "--port", "1", "--called-aet", "PACS",
 			"--calling-aet", "NOPACS")},
 		"node list":          {c("node", "list", T)},
 		"node show":          {c("node", "show", T, "peer")},
@@ -230,16 +230,16 @@ func cliCases(w *world, f cliFiles, key string) map[string][]cliCase {
 		"worklist cancel":    {c("worklist", "cancel", T, ulid)},
 		"worklist show":      {c("worklist", "show", T, ulid)},
 		"worklist list":      {c("worklist", "list", T), c("worklist", "list", T, "--status", "scheduled")},
-		"session ingest":     {c("session", "ingest", T, s.subject+"/"+s.session), c("session", "ingest", T, r.subject+"/"+r.session), c("session", "ingest", T, "sub-nosuch/ses-nosuch")},
+		"study ingest":       {c("study", "ingest", T, s.patient+"/"+s.study), c("study", "ingest", T, r.patient+"/"+r.study), c("study", "ingest", T, "pat-nosuch/stu-nosuch")},
 		"health":             {c("health")},
-		"scan show":          {c("scan", "show", T, path(s)), c("scan", "show", T, path(s), "--metadata"), c("scan", "show", T, path(r), "--metadata")},
+		"series show":        {c("series", "show", T, path(s)), c("series", "show", T, path(s), "--metadata"), c("series", "show", T, path(r), "--metadata")},
 		"sender create":      {c("sender", "add", T, "pacs2", "--type", "dimse", "--host", "127.0.0.1", "--port", "1", "--called-aet", "PACS", "--calling-aet", "NOPACS")},
 		"sender list":        {c("sender", "list", T)},
 		"sender delete":      {c("sender", "remove", T, "no-such-sender", "--yes")},
 		"sender update":      {c("sender", "set", T, "pacs", "--enabled=true")},
 		"sender show":        {c("sender", "show", T, "pacs")},
 		"sender test":        {c("sender", "test", T, "pacs")},
-		"webhook create":     {c("webhook", "create", T, "hook", "https://127.0.0.1:1/in", "--type", "session-settled")},
+		"webhook create":     {c("webhook", "create", T, "hook", "https://127.0.0.1:1/in", "--type", "study-settled")},
 		"webhook list":       {c("webhook", "list", T)},
 		"webhook show":       {c("webhook", "show", T, "hook")},
 		"webhook update":     {c("webhook", "update", T, "hook", "--all-types")},

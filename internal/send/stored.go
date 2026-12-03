@@ -63,7 +63,7 @@ func StoredFailure(err error) tenant.JobFailureCode {
 	return tenant.FailureNotOnline
 }
 
-// OpenStored opens the instance in of the scan at path from st, from its
+// OpenStored opens the instance in of the series at path from st, from its
 // storage or a replica in step (Storages.Open), and reads its file meta
 // information, so the reader that comes back holds the data set alone. An
 // instance no storage holds, or one a scrub marked, is ErrStoredMissing; a
@@ -71,7 +71,7 @@ func StoredFailure(err error) tenant.JobFailureCode {
 // another instance, is ErrStoredMeta; any other error is the storage's. A
 // replica's bytes found wrong are recorded as its damage, a record that
 // fails logged to log.
-func OpenStored(ctx context.Context, st Storages, path label.Path, in tenant.ScanInstance, log *slog.Logger) (*Stored, error) {
+func OpenStored(ctx context.Context, st Storages, path label.Path, in tenant.SeriesInstance, log *slog.Logger) (*Stored, error) {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}

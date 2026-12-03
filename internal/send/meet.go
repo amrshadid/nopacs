@@ -18,7 +18,7 @@ const reasonDatabase = "the tenant's database did not answer"
 // and one replaced since the stream was read is sent at its current
 // revision. It returns the instance to send and its revision, or the result
 // that settles it without a transfer, or the outcome that ends the unit.
-func (u *unitRun) meet(in tenant.ScanInstance) (jobmeet.Meeting, *result, *outcome) {
+func (u *unitRun) meet(in tenant.SeriesInstance) (jobmeet.Meeting, *result, *outcome) {
 	ctx, cancel := context.WithTimeout(u.ctx, opTimeout)
 	defer cancel()
 	m, err := jobmeet.Meet(ctx, u.p, u.fence, in)

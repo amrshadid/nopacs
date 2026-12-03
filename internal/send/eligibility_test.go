@@ -36,7 +36,7 @@ func (r *readCounter) count(uid string) int {
 	return r.reads[uid]
 }
 
-// eligibilityFiles archives three instances in session ses-1, one of each
+// eligibilityFiles archives three instances in study stu-1, one of each
 // kind the default rule judges, and returns their UIDs: archived as
 // received, de-identified with an accepted pixel risk, and de-identified.
 func eligibilityFiles(t *testing.T, f *fixture) (asIs, risky, clean string) {
@@ -52,7 +52,7 @@ func eligibilityFiles(t *testing.T, f *fixture) (asIs, risky, clean string) {
 		}
 		return tenant.InstanceProvenance{Profile: fixtureProfile}
 	}
-	f.archive("ses-1", scanFiles{"mr", files})
+	f.archive("stu-1", seriesFiles{"mr", files})
 	return asIs, risky, clean
 }
 
@@ -122,8 +122,8 @@ func TestAnUnmarkedSenderSendsOnlyDeidentified(t *testing.T) {
 	asIs, risky, clean := eligibilityFiles(t, f)
 	f.addDIMSE("plain", startPeer(t, plainPeer))
 	f.addDIMSE("open", startPeer(t, openPeer), func(s *tenant.Sender) { s.AllowIdentified = true })
-	refused := f.createJob("plain", "ses-1")
-	all := f.createJob("open", "ses-1")
+	refused := f.createJob("plain", "stu-1")
+	all := f.createJob("open", "stu-1")
 	// The marked sender reads every instance, so the reads are not counted
 	// here; the tests below count them with an unmarked sender alone.
 	s := f.start(f.config())
@@ -170,7 +170,7 @@ func TestARetryAppliesTheRuleWhenItSends(t *testing.T) {
 	peer := &dimsePeer{}
 	asIs, risky, clean := eligibilityFiles(t, f)
 	f.addDIMSE("plain", startPeer(t, peer))
-	first := f.createJob("plain", "ses-1")
+	first := f.createJob("plain", "stu-1")
 	s := f.start(f.config())
 	wantRefused(t, f, "first", f.waitJob(s, first.ID, 30*time.Second, ended), peer, nil, asIs, risky, clean)
 	_, retry, err := f.p.RetryJob(f.ctx, first.ID, f.id("job"), f.clock.Now(), f.audit(), nil)
@@ -214,7 +214,7 @@ func TestAJobIsJudgedWhenItSends(t *testing.T) {
 	peer := &dimsePeer{}
 	asIs, risky, clean := eligibilityFiles(t, f)
 	f.addDIMSE("plain", startPeer(t, peer), func(s *tenant.Sender) { s.AllowIdentified = true })
-	j := f.createJob("plain", "ses-1")
+	j := f.createJob("plain", "stu-1")
 	f.setMark("plain", false)
 	// The database is closed and opened again by a new store, as the
 	// process that starts on a restored database opens it.

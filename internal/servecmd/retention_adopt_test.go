@@ -44,8 +44,8 @@ func (a *activatedDB) ListStorages(ctx context.Context, page master.Page) ([]ten
 // the catalog again (its history id moves) whose database lacks a hold
 // that a record on the storage holds, and reading the storages' records
 // fails. While it fails, no check disposes of anything, though both
-// sessions are due; once the records are read, the hold is adopted and
-// only the unheld session is deleted.
+// studies are due; once the records are read, the hold is adopted and
+// only the unheld study is deleted.
 func TestRetentionWaitsForAnAdoptionAfterEachActivation(t *testing.T) {
 	r := newWorkRig(t)
 	p := r.pipeline()
@@ -71,11 +71,11 @@ func TestRetentionWaitsForAnAdoptionAfterEachActivation(t *testing.T) {
 	if fenced, err := holds.ActivationOf(r.ctx, fenceDB(r.db, func() error { return nil })); err != nil || fenced == "" {
 		t.Fatalf("the fenced database answers the history id %q (%v), want the database's", fenced, err)
 	}
-	scans, err := r.db.ListScans(r.ctx, tenant.ScanFilter{Order: tenant.OrderLabel}, master.Page{Limit: 1000})
+	seriesList, err := r.db.ListSeries(r.ctx, tenant.SeriesFilter{Order: tenant.OrderLabel}, master.Page{Limit: 1000})
 	if err != nil {
 		t.Fatal(err)
 	}
-	held := scans.Items[0].SubjectLabel
+	held := seriesList.Items[0].PatientLabel
 	lost := putLostHoldRecord(t, r, "main", held)
 	db.history.Store("a-history-made-by-the-replace")
 	db.fail.Store(true)
@@ -95,9 +95,9 @@ func TestRetentionWaitsForAnAdoptionAfterEachActivation(t *testing.T) {
 	}
 	deleted := 0
 	for _, dj := range disposeJobs(t, r) {
-		for _, s := range dj.Sessions {
-			if s.SubjectLabel == held && s.Outcome == tenant.DisposeDeleted {
-				t.Fatalf("the held subject's session was deleted: %+v", s)
+		for _, s := range dj.Studies {
+			if s.PatientLabel == held && s.Outcome == tenant.DisposeDeleted {
+				t.Fatalf("the held patient's study was deleted: %+v", s)
 			}
 			if s.Outcome == tenant.DisposeDeleted {
 				deleted++
@@ -105,6 +105,6 @@ func TestRetentionWaitsForAnAdoptionAfterEachActivation(t *testing.T) {
 		}
 	}
 	if deleted != 1 {
-		t.Fatalf("%d sessions were deleted, want the unheld one", deleted)
+		t.Fatalf("%d studies were deleted, want the unheld one", deleted)
 	}
 }

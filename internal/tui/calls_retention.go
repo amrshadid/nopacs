@@ -23,16 +23,16 @@ import (
 type disposePreviewMsg struct {
 	res          *v1.DisposalPreview
 	rule, reason string
-	// chosen are the sessions a person chose to dispose of, sent again with
+	// chosen are the studies a person chose to dispose of, sent again with
 	// the confirmation, whose token binds them; empty for the rule's whole
 	// due set.
-	chosen []*v1.ChosenSession
+	chosen []*v1.ChosenStudy
 }
 
 // ruleRow is a retention rule as the cells of a row.
 func ruleRow(r *v1.RetentionRule) row {
 	return row{cells: []string{r.GetName(), output.RetentionSelector(r.GetSelector()), output.RetentionPeriod(r.GetKeepAtLeast()),
-		output.RetentionPeriod(r.GetDisposeAfter()), output.RetentionAction(r.GetAction()), itoa(r.GetSessionsDue())}, ref: r}
+		output.RetentionPeriod(r.GetDisposeAfter()), output.RetentionAction(r.GetAction()), itoa(r.GetStudiesDue())}, ref: r}
 }
 
 // rulesPage asks for one page of a tenant's retention rules.
@@ -91,8 +91,8 @@ func removeRule(c *ctx, owner int, tenant, name string) tea.Cmd {
 	})
 }
 
-// dueRow is a due session as the cells of a row.
-func dueRow(s *v1.DueSession, loc *time.Location) row {
+// dueRow is a due study as the cells of a row.
+func dueRow(s *v1.DueStudy, loc *time.Location) row {
 	note := "-"
 	switch {
 	case s.GetHeld():
@@ -100,20 +100,20 @@ func dueRow(s *v1.DueSession, loc *time.Location) row {
 	case s.GetUndone():
 		note = "undone by a person"
 	}
-	return row{cells: []string{s.GetSubjectLabel() + "/" + s.GetSessionLabel(), s.GetRule(), output.RetentionAction(s.GetAction()),
+	return row{cells: []string{s.GetPatientLabel() + "/" + s.GetStudyLabel(), s.GetRule(), output.RetentionAction(s.GetAction()),
 		listDate(s.GetDueTime(), loc, "-"), itoa(s.GetInstances()), output.Human(s.GetBytes()), note}, ref: s}
 }
 
-// duePage asks for one page of a tenant's due sessions, oldest due first.
+// duePage asks for one page of a tenant's due studies, oldest due first.
 func duePage(c *ctx, owner, gen int, token, tenant, rule string) tea.Cmd {
 	cl, loc := c.client, c.loc
 	return c.call(owner, func(ctx context.Context) tea.Msg {
-		res, err := client.Call(ctx, cl, "retention due", func(ctx context.Context) (*v1.ListDueSessionsResponse, error) {
-			return cl.Retention.ListDueSessions(ctx, &v1.ListDueSessionsRequest{Tenant: tenant, Rule: rule, IncludeHeld: true, PageSize: pageSize, PageToken: token})
+		res, err := client.Call(ctx, cl, "retention due", func(ctx context.Context) (*v1.ListDueStudiesResponse, error) {
+			return cl.Retention.ListDueStudies(ctx, &v1.ListDueStudiesRequest{Tenant: tenant, Rule: rule, IncludeHeld: true, PageSize: pageSize, PageToken: token})
 		})
-		return answer(res, err, func(r *v1.ListDueSessionsResponse) tea.Msg {
-			rows := make([]row, 0, len(r.GetSessions()))
-			for _, s := range r.GetSessions() {
+		return answer(res, err, func(r *v1.ListDueStudiesResponse) tea.Msg {
+			rows := make([]row, 0, len(r.GetStudies()))
+			for _, s := range r.GetStudies() {
 				rows = append(rows, dueRow(s, loc))
 			}
 			return pageMsg{gen: gen, rows: rows, next: r.GetNextPageToken()}
@@ -122,12 +122,12 @@ func duePage(c *ctx, owner, gen int, token, tenant, rule string) tea.Cmd {
 }
 
 // previewDispose asks what a disposal would delete and for the token it must
-// carry; nothing is deleted. With chosen, of exactly those sessions.
-func previewDispose(c *ctx, owner int, tenant, rule, reason string, chosen []*v1.ChosenSession) tea.Cmd {
+// carry; nothing is deleted. With chosen, of exactly those studies.
+func previewDispose(c *ctx, owner int, tenant, rule, reason string, chosen []*v1.ChosenStudy) tea.Cmd {
 	cl := c.client
 	return c.call(owner, func(ctx context.Context) tea.Msg {
 		res, err := client.Call(ctx, cl, "retention dispose", func(ctx context.Context) (*v1.DisposeResponse, error) {
-			return cl.Retention.Dispose(ctx, &v1.DisposeRequest{Tenant: tenant, Rule: rule, Reason: reason, ValidateOnly: true, Sessions: chosen})
+			return cl.Retention.Dispose(ctx, &v1.DisposeRequest{Tenant: tenant, Rule: rule, Reason: reason, ValidateOnly: true, Studies: chosen})
 		})
 		return answer(res, err, func(r *v1.DisposeResponse) tea.Msg {
 			return disposePreviewMsg{res: r.GetPreview(), rule: rule, reason: reason, chosen: chosen}
@@ -135,13 +135,13 @@ func previewDispose(c *ctx, owner int, tenant, rule, reason string, chosen []*v1
 	})
 }
 
-// dispose queues the job that deletes exactly the sessions a preview listed;
-// chosen are the sessions the preview was asked for, if any.
-func dispose(c *ctx, owner int, tenant, rule, reason, token string, chosen []*v1.ChosenSession) tea.Cmd {
+// dispose queues the job that deletes exactly the studies a preview listed;
+// chosen are the studies the preview was asked for, if any.
+func dispose(c *ctx, owner int, tenant, rule, reason, token string, chosen []*v1.ChosenStudy) tea.Cmd {
 	cl := c.client
 	return c.call(owner, func(ctx context.Context) tea.Msg {
 		res, err := client.Call(ctx, cl, "retention dispose", func(ctx context.Context) (*v1.DisposeResponse, error) {
-			return cl.Retention.Dispose(ctx, &v1.DisposeRequest{Tenant: tenant, Rule: rule, Reason: reason, Confirm: token, Sessions: chosen})
+			return cl.Retention.Dispose(ctx, &v1.DisposeRequest{Tenant: tenant, Rule: rule, Reason: reason, Confirm: token, Studies: chosen})
 		})
 		return answer(res, err, func(r *v1.DisposeResponse) tea.Msg {
 			return actionDoneMsg{note: "disposal queued as job " + r.GetJob().GetId()}
@@ -178,7 +178,7 @@ func clockRow(t *v1.TenantStatus, loc *time.Location) row {
 	if rs.GetPaused() {
 		state = "PAUSED: " + rs.GetPauseReason()
 	}
-	return row{cells: []string{t.GetTenant(), state, itoa(rs.GetRules()), itoa(rs.GetSessionsDue()), listTime(rs.GetLastPassTime(), loc)}, ref: t}
+	return row{cells: []string{t.GetTenant(), state, itoa(rs.GetRules()), itoa(rs.GetStudiesDue()), listTime(rs.GetLastPassTime(), loc)}, ref: t}
 }
 
 // clocksPage asks for one page of every tenant's retention state, from the

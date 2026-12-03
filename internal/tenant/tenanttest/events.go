@@ -37,9 +37,9 @@ func runEvents(t *testing.T, open OpenEvents) {
 	}{
 		{"EventsWithTheirChanges", testEventsWithTheirChanges},
 		{"StepEventBothOrNeither", testStepEventBothOrNeither},
-		{"SessionSettled", testSessionSettled},
-		{"SessionSettledOnGiveUpAndRetry", testSessionSettledOnGiveUpAndRetry},
-		{"SessionIngest", testSessionIngest},
+		{"StudySettled", testStudySettled},
+		{"StudySettledOnGiveUpAndRetry", testStudySettledOnGiveUpAndRetry},
+		{"StudyIngest", testStudyIngest},
 		{"EventPayloadsHoldNoUID", testEventPayloadsHoldNoUID},
 		{"EventPaging", testEventPaging},
 		{"EventFilterAdvances", testEventFilterAdvances},
@@ -195,7 +195,7 @@ func testEventsWithTheirChanges(e *eenv) {
 		func(context.Context, tenant.Reception, tenant.Reception) error { return nil })
 	e.ok("StepReception with a hook", err)
 	r, err = e.p.StepReception(e.ctx, tenant.ReceptionStep{ID: r.ID, From: reception.Complete, Event: reception.Identify, At: at(80),
-		SubjectLabel: "sub-01", SessionLabel: "ses-01", Storage: "store"}, nil)
+		PatientLabel: "pat-01", StudyLabel: "stu-01", Storage: "store"}, nil)
 	e.ok("StepReception identify, without a hook", err)
 	_, err = e.p.StepReception(e.ctx, tenant.ReceptionStep{ID: r.ID, From: reception.Identified, Event: reception.Fail, At: at(90),
 		Failure: "storage unreachable"}, nil)
@@ -234,11 +234,11 @@ func testEventsWithTheirChanges(e *eenv) {
 	got, end := e.readAll(start, 3)
 	want := []tenant.EventType{
 		tenant.EventReceptionStep, tenant.EventReceptionStep, tenant.EventReceptionStep, tenant.EventReceptionStep, // open, quiet, identify, fail
-		tenant.EventSessionSettled,                                                              // the failure settles the arrival
+		tenant.EventStudySettled,                                                                // the failure settles the arrival
 		tenant.EventFileQuarantined, tenant.EventFileQuarantined, tenant.EventQuarantineDecided, // hold, hold, reject
 		tenant.EventFileQuarantined, tenant.EventReceptionStep, tenant.EventQuarantineDecided, // hold, release opens, release
 		tenant.EventReceptionStep, tenant.EventReceptionStep, // retry, gives up
-		tenant.EventSessionSettled, // the give-up settles the retry
+		tenant.EventStudySettled, // the give-up settles the retry
 	}
 	if fmt.Sprint(types(got)) != fmt.Sprint(want) {
 		e.Fatalf("the events are %v, want %v", types(got), want)
@@ -257,10 +257,10 @@ func testEventsWithTheirChanges(e *eenv) {
 			quiet.PreviousStep, ident.PreviousStep, fail.PreviousStep, fail.Step)
 	}
 	if quiet.Step != reception.Complete || quiet.Counts.FilesReceived != 2 || quiet.Counts.BytesReceived != 2003 ||
-		quiet.SubjectLabel != "" || !got[1].Time.Equal(at(70)) {
+		quiet.PatientLabel != "" || !got[1].Time.Equal(at(70)) {
 		e.Errorf("the quiet step's event = %+v at %v, want complete with 2 files of 2003 bytes", quiet, got[1].Time)
 	}
-	if ident.Step != reception.Identified || ident.SubjectLabel != "sub-01" || ident.SessionLabel != "ses-01" {
+	if ident.Step != reception.Identified || ident.PatientLabel != "pat-01" || ident.StudyLabel != "stu-01" {
 		e.Errorf("the identify step's event = %+v", ident)
 	}
 	for i, wantFiles := range map[int]int64{5: 1, 6: 2} {
@@ -292,12 +292,12 @@ func testEventsWithTheirChanges(e *eenv) {
 	if p := e.stepOf(got[12]); p.Reception != retry.ID || p.Step != reception.Failed || p.PreviousStep != reception.Complete || !got[12].Time.Equal(at(141)) {
 		e.Errorf("the event of the unit that gave up = %+v at %v", p, got[12].Time)
 	}
-	if p, ok := got[4].Payload.(*tenant.SessionSettled); !ok || p.Reception != r.ID || !p.FirstArrival || p.Arrival != 1 ||
-		p.State != reception.Failed || p.SubjectLabel != "sub-01" || p.SessionLabel != "ses-01" || p.Counts.FilesReceived != 2 ||
-		len(p.Scans) != 0 || len(p.Quarantined) != 0 || p.RetryOf != "" || !got[4].Time.Equal(at(90)) {
+	if p, ok := got[4].Payload.(*tenant.StudySettled); !ok || p.Reception != r.ID || !p.FirstArrival || p.Arrival != 1 ||
+		p.State != reception.Failed || p.PatientLabel != "pat-01" || p.StudyLabel != "stu-01" || p.Counts.FilesReceived != 2 ||
+		len(p.Series) != 0 || len(p.Quarantined) != 0 || p.RetryOf != "" || !got[4].Time.Equal(at(90)) {
 		e.Errorf("the failed arrival's settled event = %+v at %v, want the first arrival failed with 2 files and nothing archived", got[4].Payload, got[4].Time)
 	}
-	if p, ok := got[13].Payload.(*tenant.SessionSettled); !ok || p.Reception != retry.ID || p.FirstArrival || p.Arrival != 3 ||
+	if p, ok := got[13].Payload.(*tenant.StudySettled); !ok || p.Reception != retry.ID || p.FirstArrival || p.Arrival != 3 ||
 		p.State != reception.Failed || p.RetryOf != failed.ID || !got[13].Time.Equal(at(141)) {
 		e.Errorf("the retry's settled event = %+v at %v, want arrival 3, not the first, failed, naming the reception it retries", got[13].Payload, got[13].Time)
 	}
@@ -317,7 +317,7 @@ func testStepEventBothOrNeither(e *eenv) {
 		e.Errorf("a step whose hook fails = %v, want that hook's error", err)
 	}
 	_, err = e.p.StepReception(e.ctx, tenant.ReceptionStep{ID: r.ID, From: reception.Complete, Event: reception.Identify, At: at(70),
-		SubjectLabel: "sub-01", SessionLabel: "ses-01", Storage: "store"}, nil)
+		PatientLabel: "pat-01", StudyLabel: "stu-01", Storage: "store"}, nil)
 	e.wantIs("a step from a state the reception is not in", err, tenant.ErrStateChanged, fault.Conflict)
 	if got, _, _ := e.p.Reception(e.ctx, r.ID); got.State != reception.Receiving {
 		e.Errorf("the step whose hook failed left the reception %s", got.State)

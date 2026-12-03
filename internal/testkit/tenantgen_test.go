@@ -54,13 +54,13 @@ func migrated(t *testing.T, tenants interface {
 	return p
 }
 
-// scanContents returns every instance of the scan of seriesUID.
-func scanContents(t *testing.T, s tenant.Pipeline, seriesUID string) []tenant.ScanInstance {
+// seriesContents returns every instance of the series of seriesUID.
+func seriesContents(t *testing.T, s tenant.Pipeline, seriesUID string) []tenant.SeriesInstance {
 	t.Helper()
-	var out []tenant.ScanInstance
+	var out []tenant.SeriesInstance
 	page := master.Page{Limit: 1000}
 	for {
-		got, next, err := s.ScanInstances(context.Background(), seriesUID, page)
+		got, next, err := s.SeriesInstances(context.Background(), seriesUID, page)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -116,8 +116,8 @@ func TestGenerateTenant(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if totals.Instances != shape.Instances || totals.Sessions != int64(got.Studies) || totals.Scans != got.Scans || totals.Subjects < 1 ||
-		totals.Subjects > totals.Sessions {
+	if totals.Instances != shape.Instances || totals.Studies != int64(got.Studies) || totals.Series != got.Series || totals.Patients < 1 ||
+		totals.Patients > totals.Studies {
 		t.Errorf("catalog totals %+v, generator reported %+v", totals, got)
 	}
 	recs := receptionsOf(t, whole)
@@ -158,7 +158,7 @@ func TestGenerateTenant(t *testing.T) {
 	cut := 0
 	for _, r := range receptionsOf(t, parts) {
 		w, ok := byID[r.ID]
-		if !ok || w.StudyUID != r.StudyUID || w.SubjectLabel != r.SubjectLabel || w.SessionLabel != r.SessionLabel {
+		if !ok || w.StudyUID != r.StudyUID || w.PatientLabel != r.PatientLabel || w.StudyLabel != r.StudyLabel {
 			t.Fatalf("reception %s of the tenant made in parts is not the one made at once", r.ID)
 		}
 		if w.Counts.FilesArchived != r.Counts.FilesArchived {
@@ -184,31 +184,31 @@ func TestGenerateTenant(t *testing.T) {
 	}
 	for i, r := range recs {
 		p := pgRecs[i]
-		if p.ID != r.ID || p.StudyUID != r.StudyUID || p.SubjectLabel != r.SubjectLabel || p.SessionLabel != r.SessionLabel {
+		if p.ID != r.ID || p.StudyUID != r.StudyUID || p.PatientLabel != r.PatientLabel || p.StudyLabel != r.StudyLabel {
 			t.Fatalf("reception %d differs: %+v on Postgres, %+v on SQLite", i, p, r)
 		}
-		scans, _, err := whole.ReceptionScans(ctx, r.ID)
+		seriesList, _, err := whole.ReceptionSeries(ctx, r.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
-		pgScans, _, err := pg.ReceptionScans(ctx, r.ID)
+		pgSeries, _, err := pg.ReceptionSeries(ctx, r.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(scans) != len(pgScans) {
-			t.Fatalf("reception %s has %d scans on SQLite, %d on Postgres", r.ID, len(scans), len(pgScans))
+		if len(seriesList) != len(pgSeries) {
+			t.Fatalf("reception %s has %d series on SQLite, %d on Postgres", r.ID, len(seriesList), len(pgSeries))
 		}
-		for j, sc := range scans {
-			if pgScans[j] != sc {
-				t.Fatalf("scan %+v on Postgres, %+v on SQLite", pgScans[j], sc)
+		for j, sc := range seriesList {
+			if pgSeries[j] != sc {
+				t.Fatalf("series %+v on Postgres, %+v on SQLite", pgSeries[j], sc)
 			}
-			a, b := scanContents(t, whole, sc.SeriesUID), scanContents(t, pg, sc.SeriesUID)
+			a, b := seriesContents(t, whole, sc.SeriesUID), seriesContents(t, pg, sc.SeriesUID)
 			if len(a) != len(b) {
-				t.Fatalf("scan %s holds %d instances on SQLite, %d on Postgres", sc.Label, len(a), len(b))
+				t.Fatalf("series %s holds %d instances on SQLite, %d on Postgres", sc.Label, len(a), len(b))
 			}
 			for n := range a {
 				if a[n].SOPInstanceUID != b[n].SOPInstanceUID || a[n].Key != b[n].Key || a[n].SHA256 != b[n].SHA256 {
-					t.Fatalf("instance %d of scan %s differs between the databases", n, sc.Label)
+					t.Fatalf("instance %d of series %s differs between the databases", n, sc.Label)
 				}
 			}
 		}

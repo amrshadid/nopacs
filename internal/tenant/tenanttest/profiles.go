@@ -368,15 +368,15 @@ func testInstanceProfile(e *penv) {
 	// commits commits files, the i-th recording profiles[i], in one commit.
 	commits := func(files []tenant.ReceivedFile, profiles ...tenant.ProfileRef) error {
 		p := e.labelsOf(r.StudyUID, files[0].SeriesUID)
-		c := tenant.ScanCommit{ReceptionID: r.ID, StudyUID: r.StudyUID, SeriesUID: files[0].SeriesUID,
-			SubjectLabel: p.Subject, SessionLabel: p.Session, ScanLabel: p.Scan, Storage: "store", At: r.StepTime}
+		c := tenant.SeriesCommit{ReceptionID: r.ID, StudyUID: r.StudyUID, SeriesUID: files[0].SeriesUID,
+			PatientLabel: p.Patient, StudyLabel: p.Study, SeriesLabel: p.Series, Storage: "store", At: r.StepTime}
 		for i, f := range files {
 			key, err := layout.InstanceKey(p, f.SOPInstanceUID)
 			e.ok("InstanceKey", err)
 			c.Instances = append(c.Instances, tenant.ConfirmedInstance{SOPInstanceUID: f.SOPInstanceUID, Key: key, Length: f.Size,
 				Size: f.Size, ArchivedSHA256: f.SHA256, Profile: profiles[i]})
 		}
-		_, err := e.p.CommitScan(e.ctx, c)
+		_, err := e.p.CommitSeries(e.ctx, c)
 		return err
 	}
 	commit := func(f tenant.ReceivedFile, profile tenant.ProfileRef) error {

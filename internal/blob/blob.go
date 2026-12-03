@@ -145,7 +145,7 @@ type PurgeExpecter interface {
 }
 
 // VersionPurger is a Store that keeps versions of an object and can remove
-// them one by one. A correction that rewrites an object in place (a scan's
+// them one by one. A correction that rewrites an object in place (a series'
 // manifest and metadata after one instance is deleted) leaves the older
 // versions holding what it removed; PurgeOlder removes them. A version a
 // storage's retention kept is tried again after its retention ends, by
@@ -175,7 +175,7 @@ type Presigner interface {
 // their last object is removed (a directory storage). RemoveEmptyDirs
 // removes the directory of dir, every directory beneath it, and then each
 // directory above it up to the top level, when and only when it holds
-// nothing: a directory named for a subject a purge removed would otherwise
+// nothing: a directory named for a patient a purge removed would otherwise
 // still name it.
 type DirPruner interface {
 	RemoveEmptyDirs(ctx context.Context, dir string) error

@@ -83,11 +83,11 @@ func TestStatusAnswersJobsAndSenders(t *testing.T) {
 	d := newJobData(t)
 	f := d.f
 	sending := f.sending()
-	subject := d.session.GetSubjectLabel()
-	d.makeJob(t, "pacs", subject)
+	patient := d.study.GetPatientLabel()
+	d.makeJob(t, "pacs", patient)
 	d.work(t, "pacs", false, false)
-	d.makeJob(t, "pacs", subject)
-	d.makeJob(t, "pacs", subject)
+	d.makeJob(t, "pacs", patient)
+	d.makeJob(t, "pacs", patient)
 	sending.setHealth("lab1", "pacs", api.SenderHealth{State: tenant.SenderUp, Since: t0, LastSuccess: t0, OpenAssociations: 2})
 	status := mustCall[*v1.GetStatusResponse](t, "status", call(f.as(f.lab1Reader).monitor.GetStatus, &v1.GetStatusRequest{Scope: tenantScope("lab1")}))
 	s := status.GetTenants()[0]

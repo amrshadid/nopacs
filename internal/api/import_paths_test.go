@@ -16,7 +16,7 @@ import (
 )
 
 // importPathFields are the fields that carry a path under an import root,
-// or an import's map: what a folder named after a patient, or a subject's
+// or an import's map: what a folder named after a patient, or a patient's
 // label as the source system kept it, can reach a client through.
 var importPathFields = map[protoreflect.FullName]bool{
 	"nopacs.v1.ImportReceiver.map_file":     true,
@@ -65,12 +65,12 @@ func TestReaderAnswersCarryNoImportPaths(t *testing.T) {
 		Name: "from-tree", Storage: "main", Enabled: true,
 		Type: &v1.Receiver_Importer{Importer: &v1.ImportReceiver{
 			Root: "src", Layout: v1.ImportLayout_IMPORT_LAYOUT_PATTERN,
-			PathPattern: `^(?P<project>[^/]+)/(?P<session>[^/]+)/[^/]+$`, UnitDepth: 1,
+			PathPattern: `^(?P<project>[^/]+)/(?P<study>[^/]+)/[^/]+$`, UnitDepth: 1,
 			MapFile:        importFolder + "/map.csv",
 			MapKeyColumns:  []string{"project", "label"},
-			MapKeyParts:    []string{"project", "session"},
+			MapKeyParts:    []string{"project", "study"},
 			MapValueColumn: "subject_label",
-			MapGives:       "subject",
+			MapGives:       "patient",
 		}},
 		Deidentification: &v1.Receiver_AsReceived{AsReceived: &v1.AsReceived{}},
 	})(f.as(local)))

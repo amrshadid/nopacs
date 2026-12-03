@@ -39,10 +39,10 @@ type Description struct {
 	Text string
 	// Example is a value of the field as a condition writes it.
 	Example string
-	// Level is the level that holds the field: "scan" for an attribute, the
+	// Level is the level that holds the field: "series" for an attribute, the
 	// catalog field's own level otherwise.
 	Level string
-	// Multi says a scan or row may hold several values of the field.
+	// Multi says a series or row may hold several values of the field.
 	Multi bool
 }
 
@@ -77,13 +77,13 @@ func columnKind(t query.ColumnType) string {
 // catalogFields describe the fields of the catalog a search can name, in
 // the order Descriptions lists them; each is a column of the registry.
 var catalogFields = []Description{
-	{Field: "session.date", Kind: KindDate, Level: "session", Text: "The day the session's study was done.", Example: "2024-03-15"},
-	{Field: "session.receiver", Kind: KindText, Level: "session", Text: "The name of the receiver the session arrived through.", Example: "scanner-a"},
-	{Field: "calling_ae", Kind: KindText, Level: "session", Text: "The application entity title of the sender of the session's files.", Example: "MR_SCANNER_1"},
-	{Field: "called_ae", Kind: KindText, Level: "session", Text: "The application entity title the files were sent to.", Example: "NOPACS"},
-	{Field: "subject.label", Kind: KindText, Level: "subject", Text: "The subject's label in the archive.", Example: "SUBJ-0042"},
-	{Field: "session.study_uid", Kind: KindText, Level: "session", Text: "The Study Instance UID of the session's study, as archived.", Example: "1.2.826.0.1.3680043.8.498.1"},
-	{Field: "scan.series_uid", Kind: KindText, Level: "scan", Text: "The Series Instance UID of the scan's series, as archived.", Example: "1.2.826.0.1.3680043.8.498.2"},
+	{Field: "study.date", Kind: KindDate, Level: "study", Text: "The day of the study (its Study Date).", Example: "2024-03-15"},
+	{Field: "study.receiver", Kind: KindText, Level: "study", Text: "The name of the receiver the study arrived through.", Example: "scanner-a"},
+	{Field: "calling_ae", Kind: KindText, Level: "study", Text: "The application entity title of the sender of the study's files.", Example: "MR_SCANNER_1"},
+	{Field: "called_ae", Kind: KindText, Level: "study", Text: "The application entity title the files were sent to.", Example: "NOPACS"},
+	{Field: "patient.label", Kind: KindText, Level: "patient", Text: "The patient's label in the archive.", Example: "pat-0042"},
+	{Field: "study.study_uid", Kind: KindText, Level: "study", Text: "The study's Study Instance UID, as archived.", Example: "1.2.826.0.1.3680043.8.498.1"},
+	{Field: "series.series_uid", Kind: KindText, Level: "series", Text: "The series' Series Instance UID, as archived.", Example: "1.2.826.0.1.3680043.8.498.2"},
 }
 
 // Descriptions returns what every field a search can name holds: the
@@ -93,7 +93,7 @@ var catalogFields = []Description{
 func Descriptions() []Description {
 	out := append([]Description(nil), catalogFields...)
 	for _, a := range attributes {
-		out = append(out, Description{Field: a.Keyword, Kind: a.Kind(), Level: "scan", Text: a.Description, Example: a.Example, Multi: a.Multi})
+		out = append(out, Description{Field: a.Keyword, Kind: a.Kind(), Level: "series", Text: a.Description, Example: a.Example, Multi: a.Multi})
 	}
 	return out
 }

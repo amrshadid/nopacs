@@ -29,7 +29,7 @@ class RouteServiceStub:
     """RouteService keeps each receiver's routing rule sets: which storage and
     profile each study goes to, and which copies are forwarded to which
     senders. It answers what the rules decide for a file (ExplainRoute), what
-    they would have decided for the receiver's latest sessions (DryRunRoutes),
+    they would have decided for the receiver's latest studies (DryRunRoutes),
     and how often each rule routed (GetRouteHits).
 
     A rule set is a version, numbered from 1 per receiver, never changed once
@@ -38,12 +38,12 @@ class RouteServiceStub:
     means the rules it was routed by. A version outlives its receiver.
 
     Two phases. Archive rules run in order over the first file of the first
-    reception of a new session (the first file, by SOP Instance UID, of its
+    reception of a new study (the first file, by SOP Instance UID, of its
     first series, by Series Instance UID), as received, before any byte of it
-    is de-identified: the first whose condition holds chooses the session's
+    is de-identified: the first whose condition holds chooses the study's
     storage, and the profile version its files are de-identified with in
-    place of the receiver's. A study is routed once, for its session: every
-    later arrival of the session goes where the first did, whatever the
+    place of the receiver's. A study is routed once, at its first reception:
+    every later arrival of the study goes where the first did, whatever the
     rules say by then. None holds, and quarantine_unmatched decides: the
     receiver's storage and profile, or every file held as
     QUARANTINE_REASON_UNROUTED. An archive rule that cannot be evaluated
@@ -51,7 +51,7 @@ class RouteServiceStub:
     are each reception's own: every one is evaluated over the reception's
     first file, and each whose condition holds makes, when the reception
     reaches done, a send job (JobService) per sender it names, for the whole
-    session or, with a series filter, one per series whose first file the
+    study or, with a series filter, one per series whose first file the
     filter holds for; each copy is de-identified with the rule's destination
     profile when it names one. Forwards never delay a reception or change how
     it ends, and every send obeys the sender's own eligibility rule and byte
@@ -124,7 +124,7 @@ class RouteServiceServicer:
     """RouteService keeps each receiver's routing rule sets: which storage and
     profile each study goes to, and which copies are forwarded to which
     senders. It answers what the rules decide for a file (ExplainRoute), what
-    they would have decided for the receiver's latest sessions (DryRunRoutes),
+    they would have decided for the receiver's latest studies (DryRunRoutes),
     and how often each rule routed (GetRouteHits).
 
     A rule set is a version, numbered from 1 per receiver, never changed once
@@ -133,12 +133,12 @@ class RouteServiceServicer:
     means the rules it was routed by. A version outlives its receiver.
 
     Two phases. Archive rules run in order over the first file of the first
-    reception of a new session (the first file, by SOP Instance UID, of its
+    reception of a new study (the first file, by SOP Instance UID, of its
     first series, by Series Instance UID), as received, before any byte of it
-    is de-identified: the first whose condition holds chooses the session's
+    is de-identified: the first whose condition holds chooses the study's
     storage, and the profile version its files are de-identified with in
-    place of the receiver's. A study is routed once, for its session: every
-    later arrival of the session goes where the first did, whatever the
+    place of the receiver's. A study is routed once, at its first reception:
+    every later arrival of the study goes where the first did, whatever the
     rules say by then. None holds, and quarantine_unmatched decides: the
     receiver's storage and profile, or every file held as
     QUARANTINE_REASON_UNROUTED. An archive rule that cannot be evaluated
@@ -146,7 +146,7 @@ class RouteServiceServicer:
     are each reception's own: every one is evaluated over the reception's
     first file, and each whose condition holds makes, when the reception
     reaches done, a send job (JobService) per sender it names, for the whole
-    session or, with a series filter, one per series whose first file the
+    study or, with a series filter, one per series whose first file the
     filter holds for; each copy is de-identified with the rule's destination
     profile when it names one. Forwards never delay a reception or change how
     it ends, and every send obeys the sender's own eligibility rule and byte
@@ -268,7 +268,7 @@ class RouteServiceServicer:
         rule: each rule's result, and the comparison that decided it, with the
         attribute's tag and VR and whether it is present. The file is one sent
         with the request (as the receiver would receive it), or an instance the
-        archive holds, read from its scan's metadata file: that header is
+        archive holds, read from its series' metadata file: that header is
         de-identified, so a comparison on an attribute its profile removes or
         replaces is unknown, and so is a rule it decides. The values the
         comparison saw are left out unless show_values is set, which the audit
@@ -294,21 +294,21 @@ class RouteServiceServicer:
 
     def DryRunRoutes(self, request, context):
         """DryRunRoutes answers what a rule set would decide for the receiver's
-        latest sessions, newest first, beside what the rules that routed them
-        decided: one metadata file read per scan (its first instance, by SOP
-        Instance UID: the study's first scan for the archive rules and the
-        forward rules' conditions, each scan for the series filters), and the
-        session's AE titles. The headers read are the archive's, de-identified,
-        so a comparison on an attribute the session's profile removes or
-        replaces is unknown, and a session whose result depends on one is
+        latest studies, newest first, beside what the rules that routed them
+        decided: one metadata file read per series (its first instance, by SOP
+        Instance UID: the study's first series for the archive rules and the
+        forward rules' conditions, each series for the series filters), and the
+        study's AE titles. The headers read are the archive's, de-identified,
+        so a comparison on an attribute the study's profile removes or
+        replaces is unknown, and a study whose result depends on one is
         counted as unknown, never as matching or not. Nothing changes.
 
         Role: operator on the tenant.
         Audit: one entry in the tenant's log, with the receiver as its object,
-        and the version and the number of sessions in details.
+        and the version and the number of studies in details.
         Errors: unauthenticated, permission denied (no grant; also a tenant that
         does not exist, for a caller who may not list every tenant), invalid
-        (sessions out of 1 to 1000), not found (the tenant has no such receiver
+        (studies out of 1 to 1000), not found (the tenant has no such receiver
         or version; a tenant that does not exist, for a caller who may list
         every tenant), unavailable (the tenant's database or a storage does not
         answer, or the tenant is not ready).
@@ -384,7 +384,7 @@ class RouteService:
     """RouteService keeps each receiver's routing rule sets: which storage and
     profile each study goes to, and which copies are forwarded to which
     senders. It answers what the rules decide for a file (ExplainRoute), what
-    they would have decided for the receiver's latest sessions (DryRunRoutes),
+    they would have decided for the receiver's latest studies (DryRunRoutes),
     and how often each rule routed (GetRouteHits).
 
     A rule set is a version, numbered from 1 per receiver, never changed once
@@ -393,12 +393,12 @@ class RouteService:
     means the rules it was routed by. A version outlives its receiver.
 
     Two phases. Archive rules run in order over the first file of the first
-    reception of a new session (the first file, by SOP Instance UID, of its
+    reception of a new study (the first file, by SOP Instance UID, of its
     first series, by Series Instance UID), as received, before any byte of it
-    is de-identified: the first whose condition holds chooses the session's
+    is de-identified: the first whose condition holds chooses the study's
     storage, and the profile version its files are de-identified with in
-    place of the receiver's. A study is routed once, for its session: every
-    later arrival of the session goes where the first did, whatever the
+    place of the receiver's. A study is routed once, at its first reception:
+    every later arrival of the study goes where the first did, whatever the
     rules say by then. None holds, and quarantine_unmatched decides: the
     receiver's storage and profile, or every file held as
     QUARANTINE_REASON_UNROUTED. An archive rule that cannot be evaluated
@@ -406,7 +406,7 @@ class RouteService:
     are each reception's own: every one is evaluated over the reception's
     first file, and each whose condition holds makes, when the reception
     reaches done, a send job (JobService) per sender it names, for the whole
-    session or, with a series filter, one per series whose first file the
+    study or, with a series filter, one per series whose first file the
     filter holds for; each copy is de-identified with the rule's destination
     profile when it names one. Forwards never delay a reception or change how
     it ends, and every send obeys the sender's own eligibility rule and byte

@@ -100,7 +100,7 @@ func (r *replicaRig) purgeAcross(e *Engine, clock *movable, id string, until tim
 }
 
 // TestPurgeWaitsForCopiesInFlight guards the purge's wait: a delete whose
-// scan a replicator has claimed is purged, and the purge removes nothing
+// series a replicator has claimed is purged, and the purge removes nothing
 // from any copy while a put of that claim may still land; the put that
 // lands then is removed with the rest once the purge runs after that
 // moment, and the correction is purged only then.
@@ -109,12 +109,12 @@ func TestPurgeWaitsForCopiesInFlight(t *testing.T) {
 	clock := &movable{}
 	e := r.inFlightEngine(clock)
 	c, s, victim, key := r.instanceDelete(e, true)
-	if claims, err := r.p.ClaimReplicaScans(r.ctx, "copier", time.Now(), time.Minute, 10); err != nil || len(claims) != 1 {
-		t.Fatalf("the claim of the scan after the delete's publish = %+v, %v", claims, err)
+	if claims, err := r.p.ClaimReplicaSeries(r.ctx, "copier", time.Now(), time.Minute, 10); err != nil || len(claims) != 1 {
+		t.Fatalf("the claim of the series after the delete's publish = %+v, %v", claims, err)
 	}
 	body := readKey(t, r.storage, key)
 	_, err := e.PurgeNow(r.ctx, c.ID, r.audit(), nil)
-	until := r.wantWaitingForCopies("the purge of a scan being copied", c.ID, err)
+	until := r.wantWaitingForCopies("the purge of a series being copied", c.ID, err)
 	if _, ok := r.objects()[key]; !ok {
 		t.Error("the purge removed the instance from the primary while a copy's put could still land")
 	}
@@ -131,7 +131,7 @@ func TestPurgeWaitsForCopiesInFlight(t *testing.T) {
 }
 
 // TestPurgeStartStopsACopysPuts guards the lease a purge's start ends: a
-// copy of the scan claimed before it, whose first put waits while the
+// copy of the series claimed before it, whose first put waits while the
 // purge starts, puts nothing more once its next renewal is refused (its
 // other objects, its sidecar and its manifest stay unput), and does not
 // end in step.
@@ -174,7 +174,7 @@ func TestPurgeStartStopsACopysPuts(t *testing.T) {
 		t.Errorf("the pass is %+v; want the copy stopped, not in step", p)
 	}
 	if _, ok := r.copyObjects()[mk]; ok {
-		t.Error("the copy put the scan's manifest after its lease was ended")
+		t.Error("the copy put the series' manifest after its lease was ended")
 	}
 }
 
@@ -203,7 +203,7 @@ func TestPurgeDuringAPutOfAnInstance(t *testing.T) {
 	if _, ok := r.copyObjects()[key]; !ok {
 		t.Fatal("the put the purge waited on did not land")
 	}
-	if row, err := r.p.ReplicaScan(r.ctx, "copy", s.SeriesUID); err != nil || row.State == tenant.ReplicaInStep {
+	if row, err := r.p.ReplicaSeries(r.ctx, "copy", s.SeriesUID); err != nil || row.State == tenant.ReplicaInStep {
 		t.Errorf("the copy whose lease the purge ended is %s, %v; want it not in step", row.State, err)
 	}
 	r.purgeAcross(e, clock, c.ID, until)
@@ -217,13 +217,13 @@ func TestPurgeDuringAPutOfAnInstance(t *testing.T) {
 }
 
 // deleteDuringBackfill archives the study, attaches the replica with its
-// backfill queued, and makes the first put of the scan of three instances
-// wait while during runs; it answers that scan and the replicator's pass,
-// run with every object of the scan put in parallel.
-func (r *replicaRig) deleteDuringBackfill(during func(s tenant.CatalogScan)) (tenant.CatalogScan, replicate.Pass) {
+// backfill queued, and makes the first put of the series of three instances
+// wait while during runs; it answers that series and the replicator's pass,
+// run with every object of the series put in parallel.
+func (r *replicaRig) deleteDuringBackfill(during func(s tenant.CatalogSeries)) (tenant.CatalogSeries, replicate.Pass) {
 	r.t.Helper()
 	r.archive(studyFiles[:7]...)
-	s := r.scanWith(3)
+	s := r.seriesWith(3)
 	if _, _, _, err := r.p.AttachReplica(r.ctx, "copy", "main", time.Now(), r.audit(), nil); err != nil {
 		r.t.Fatal(err)
 	}
@@ -250,62 +250,62 @@ func (r *replicaRig) deleteDuringBackfill(during func(s tenant.CatalogScan)) (te
 }
 
 // TestCopyKeepsWhatItPutOfAScanADeleteHides guards the copy's own guard
-// against a delete still undoable: a backfill's puts of a scan, each under
-// way when the scan is deleted, land, and the copy, whose lease the
+// against a delete still undoable: a backfill's puts of a series, each under
+// way when the series is deleted, land, and the copy, whose lease the
 // delete's publish ended, keeps them, since the delete is committed and
-// an undo shows the scan again; removing them, every version, would take
+// an undo shows the series again; removing them, every version, would take
 // from the replica what the primary still holds. The delete's purge then
-// removes the scan from every copy, and nothing of it is left on the
-// replica; the other scan of the study stays.
+// removes the series from every copy, and nothing of it is left on the
+// replica; the other series of the Study Instance UID stays.
 func TestCopyKeepsWhatItPutOfAScanADeleteHides(t *testing.T) {
 	r := newReplicaRig(t)
 	clock := &movable{}
 	e := r.inFlightEngine(clock)
 	var c tenant.Correction
-	s, _ := r.deleteDuringBackfill(func(s tenant.CatalogScan) {
+	s, _ := r.deleteDuringBackfill(func(s tenant.CatalogSeries) {
 		var err error
-		if c, err = r.deleteNow(e, tenant.CorrectionTarget{Subject: s.SubjectLabel, Session: s.SessionLabel, Scan: s.Label}); err != nil {
+		if c, err = r.deleteNow(e, tenant.CorrectionTarget{Patient: s.PatientLabel, Study: s.StudyLabel, Series: s.Label}); err != nil {
 			r.t.Error(err)
 		}
 	})
 	if c.ID == "" {
-		t.Fatal("the scan was not deleted")
+		t.Fatal("the series was not deleted")
 	}
-	left := scanKeys(t, r.copyObjects(), pathOf(s))
+	left := seriesKeys(t, r.copyObjects(), pathOf(s))
 	if len(left) == 0 {
-		t.Error("the replica keeps nothing a copy put of a scan a delete still undoable hides")
+		t.Error("the replica keeps nothing a copy put of a series a delete still undoable hides")
 	}
 	for _, k := range left {
 		if want, ok := r.objects()[k]; !ok || r.copyObjects()[k] != want {
-			t.Errorf("the replica keeps %s, which is not the primary's object of the hidden scan", k)
+			t.Errorf("the replica keeps %s, which is not the primary's object of the hidden series", k)
 		}
 	}
 	_, purgeErr := e.PurgeNow(r.ctx, c.ID, r.audit(), nil)
 	until := r.wantWaitingForCopies("the purge after the copy kept what it put", c.ID, purgeErr)
 	r.purgeAcross(e, clock, c.ID, until)
-	if left := scanKeys(t, r.copyObjects(), pathOf(s)); len(left) != 0 {
-		t.Errorf("the replica keeps %v of the scan after its purge", left)
+	if left := seriesKeys(t, r.copyObjects(), pathOf(s)); len(left) != 0 {
+		t.Errorf("the replica keeps %v of the series after its purge", left)
 	}
-	for _, other := range r.scans() {
-		if left := scanKeys(t, r.copyObjects(), pathOf(other)); len(left) == 0 {
-			t.Errorf("the replica holds nothing of the scan %s, which was not deleted", other.Label)
+	for _, other := range r.seriesList() {
+		if left := seriesKeys(t, r.copyObjects(), pathOf(other)); len(left) == 0 {
+			t.Errorf("the replica holds nothing of the series %s, which was not deleted", other.Label)
 		}
 	}
 }
 
-// TestPurgeDuringABackfillOfAScan guards a scan deleted and purged while a
+// TestPurgeDuringABackfillOfAScan guards a series deleted and purged while a
 // backfill's parallel puts of its objects stream to the replica: the purge
-// waits until none of them can land, then removes the scan from every
-// copy and ends purged, and no object of the scan is left on any copy.
+// waits until none of them can land, then removes the series from every
+// copy and ends purged, and no object of the series is left on any copy.
 func TestPurgeDuringABackfillOfAScan(t *testing.T) {
 	r := newReplicaRig(t)
 	clock := &movable{}
 	e := r.inFlightEngine(clock)
 	var c tenant.Correction
 	var purgeErr error
-	s, _ := r.deleteDuringBackfill(func(s tenant.CatalogScan) {
+	s, _ := r.deleteDuringBackfill(func(s tenant.CatalogSeries) {
 		var err error
-		c, err = r.deleteNow(e, tenant.CorrectionTarget{Subject: s.SubjectLabel, Session: s.SessionLabel, Scan: s.Label})
+		c, err = r.deleteNow(e, tenant.CorrectionTarget{Patient: s.PatientLabel, Study: s.StudyLabel, Series: s.Label})
 		if err != nil {
 			r.t.Error(err)
 			return
@@ -313,12 +313,12 @@ func TestPurgeDuringABackfillOfAScan(t *testing.T) {
 		_, purgeErr = e.PurgeNow(r.ctx, c.ID, r.audit(), nil)
 	})
 	if c.ID == "" {
-		t.Fatal("the scan was not deleted")
+		t.Fatal("the series was not deleted")
 	}
-	until := r.wantWaitingForCopies("the purge run while the backfill put the scan", c.ID, purgeErr)
+	until := r.wantWaitingForCopies("the purge run while the backfill put the series", c.ID, purgeErr)
 	r.purgeAcross(e, clock, c.ID, until)
-	if left := append(scanKeys(t, r.objects(), pathOf(s)), scanKeys(t, r.copyObjects(), pathOf(s))...); len(left) != 0 {
-		t.Errorf("the copies keep %v after the purge of the scan", left)
+	if left := append(seriesKeys(t, r.objects(), pathOf(s)), seriesKeys(t, r.copyObjects(), pathOf(s))...); len(left) != 0 {
+		t.Errorf("the copies keep %v after the purge of the series", left)
 	}
 	if _, err := e.ContinuePurge(context.Background(), c.ID); err != nil {
 		t.Errorf("the purged correction asked again = %v", err)

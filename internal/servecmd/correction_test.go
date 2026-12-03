@@ -119,21 +119,21 @@ func sendFiles(t *testing.T, scu string, port int, files ...string) {
 	}
 }
 
-// subjectCounts returns each subject of the tenant and its instances, as
-// ListSubjects answers.
-func subjectCounts(t *testing.T, hc *http.Client, tenantName string) map[string]int {
+// patientCounts returns each patient of the tenant and its instances, as
+// ListPatients answers.
+func patientCounts(t *testing.T, hc *http.Client, tenantName string) map[string]int {
 	t.Helper()
 	var res struct {
-		Subjects []struct {
+		Patients []struct {
 			Label         string `json:"label"`
 			InstanceCount string `json:"instanceCount"`
-		} `json:"subjects"`
+		} `json:"patients"`
 	}
-	if err := json.Unmarshal(post(t, hc, "/nopacs.v1.CatalogService/ListSubjects", `{"tenant":"`+tenantName+`"}`), &res); err != nil {
+	if err := json.Unmarshal(post(t, hc, "/nopacs.v1.CatalogService/ListPatients", `{"tenant":"`+tenantName+`"}`), &res); err != nil {
 		t.Fatal(err)
 	}
 	out := map[string]int{}
-	for _, s := range res.Subjects {
+	for _, s := range res.Patients {
 		n, _ := strconv.Atoi(s.InstanceCount)
 		out[s.Label] = n
 	}
@@ -162,14 +162,14 @@ func heldFiles(t *testing.T, hc *http.Client, tenantName, reason string) []strin
 
 // TestCorrectionsThroughServe guards corrections as serve wires them, in a
 // real server process, through the command line: the CT study and an MR
-// file archived by dcmtk's storescu; the CT subject deleted after its
+// file archived by dcmtk's storescu; the CT patient deleted after its
 // preview (hidden from the catalog, its files still on the storage), undone
 // (shown again), deleted again, and purged once its grace period (3s,
 // delete.grace on the tenant) has passed, after which find(1) finds none of
 // its files and Python's hashlib finds every other file of the storage
 // unchanged; a corrected MR file sent again and quarantined as a different
 // file replaces the archived instance as revision 2, the bytes hashlib
-// reads being those sent; the MR subject relabeled, its files under the new
+// reads being those sent; the MR patient relabeled, its files under the new
 // label with the same bytes; and the deleted study sent again quarantined
 // as deleted, keeping none of its bytes, until every value the delete holds
 // is allowed, after which the study sent once more is archived again.
@@ -211,19 +211,19 @@ func TestCorrectionsThroughServe(t *testing.T) {
 	}
 	mrFile := filepath.Join(testdata, "MR_small.dcm")
 	sendFiles(t, scu, port, append(ct, mrFile)...)
-	var ctSubject, mrSubject string
-	waitBody(t, "both subjects to be archived", func() bool {
-		counts := subjectCounts(t, hc, tn)
-		ctSubject, mrSubject = "", ""
+	var ctPatient, mrPatient string
+	waitBody(t, "both patients to be archived", func() bool {
+		counts := patientCounts(t, hc, tn)
+		ctPatient, mrPatient = "", ""
 		for s, n := range counts {
 			switch n {
 			case len(ctStudy):
-				ctSubject = s
+				ctPatient = s
 			case 1:
-				mrSubject = s
+				mrPatient = s
 			}
 		}
-		return len(counts) == 2 && ctSubject != "" && mrSubject != ""
+		return len(counts) == 2 && ctPatient != "" && mrPatient != ""
 	})
 	// Every reception ended, so nothing moves under the preview's token.
 	waitBody(t, "the receptions to end", func() bool {
@@ -231,35 +231,35 @@ func TestCorrectionsThroughServe(t *testing.T) {
 	})
 	root := filepath.Join(roots, tn, "main")
 	before := outsideTree(t, root)
-	if n := len(found(t, root, "data/"+ctSubject+"/")); n != len(ctStudy) {
-		t.Fatalf("find finds %d files of the CT subject, want %d", n, len(ctStudy))
+	if n := len(found(t, root, "data/"+ctPatient+"/")); n != len(ctStudy) {
+		t.Fatalf("find finds %d files of the CT patient, want %d", n, len(ctStudy))
 	}
 
 	// The preview, then the delete with its token, then the undo.
-	prev := cliJSON(t, dataDir, "correction", "delete", tn, ctSubject, "--reason", "consent withdrawn", "--preview")
+	prev := cliJSON(t, dataDir, "correction", "delete", tn, ctPatient, "--reason", "consent withdrawn", "--preview")
 	if str(prev, "preview", "counts", "instances") != strconv.Itoa(len(ctStudy)) || str(prev, "preview", "confirm") == "" {
 		t.Fatalf("the preview is %v", prev)
 	}
-	del := cliJSON(t, dataDir, "correction", "delete", tn, ctSubject, "--reason", "consent withdrawn", "--yes")
+	del := cliJSON(t, dataDir, "correction", "delete", tn, ctPatient, "--reason", "consent withdrawn", "--yes")
 	id := str(del, "correction", "id")
 	if str(del, "correction", "state") != "CORRECTION_STATE_COMMITTED" || id == "" {
 		t.Fatalf("the delete answered %v", del)
 	}
-	if _, ok := subjectCounts(t, hc, tn)[ctSubject]; ok {
-		t.Fatal("the deleted subject is still in the catalog")
+	if _, ok := patientCounts(t, hc, tn)[ctPatient]; ok {
+		t.Fatal("the deleted patient is still in the catalog")
 	}
-	if n := len(found(t, root, "data/"+ctSubject+"/")); n != len(ctStudy) {
-		t.Fatalf("find finds %d files of the deleted subject before its purge, want %d", n, len(ctStudy))
+	if n := len(found(t, root, "data/"+ctPatient+"/")); n != len(ctStudy) {
+		t.Fatalf("find finds %d files of the deleted patient before its purge, want %d", n, len(ctStudy))
 	}
-	if und := cliJSON(t, dataDir, "correction", "undo", tn, id, "--reason", "deleted the wrong subject"); str(und, "correction", "state") != "CORRECTION_STATE_UNDONE" {
+	if und := cliJSON(t, dataDir, "correction", "undo", tn, id, "--reason", "deleted the wrong patient"); str(und, "correction", "state") != "CORRECTION_STATE_UNDONE" {
 		t.Fatalf("the undo answered %v", und)
 	}
-	if n := subjectCounts(t, hc, tn)[ctSubject]; n != len(ctStudy) {
-		t.Fatalf("the undone subject holds %d instances, want %d", n, len(ctStudy))
+	if n := patientCounts(t, hc, tn)[ctPatient]; n != len(ctStudy) {
+		t.Fatalf("the undone patient holds %d instances, want %d", n, len(ctStudy))
 	}
 
 	// Deleted again, then purged once its grace has passed.
-	del = cliJSON(t, dataDir, "correction", "delete", tn, ctSubject, "--reason", "consent withdrawn", "--yes")
+	del = cliJSON(t, dataDir, "correction", "delete", tn, ctPatient, "--reason", "consent withdrawn", "--yes")
 	id = str(del, "correction", "id")
 	if p, _ := time.Parse(time.RFC3339Nano, str(del, "correction", "purgeTime")); time.Until(p) > 4*time.Second {
 		t.Fatalf("the purge time %v is not 3s away", p)
@@ -271,17 +271,17 @@ func TestCorrectionsThroughServe(t *testing.T) {
 		t.Fatalf("the purge answered %v", pur)
 	}
 	// Every object the delete owned removed: each instance, and each of the
-	// study's two scans' manifest and metadata.
+	// study's two series' manifest and metadata.
 	if d := disp[0].(map[string]any); d["storage"] != "main" || fmt.Sprint(d["objectsRemoved"]) != strconv.Itoa(len(ctStudy)+4) ||
 		fmt.Sprint(d["objectsHidden"]) != "0" || fmt.Sprint(d["objectsUnknown"]) != "0" || fmt.Sprint(d["objectsRetained"]) != "0" {
 		t.Fatalf("the purge says of the storage %v", d)
 	}
-	if left := found(t, root, "/"+ctSubject+"/"); len(left) != 0 {
-		t.Fatalf("find finds the purged subject's files: %v", left)
+	if left := found(t, root, "/"+ctPatient+"/"); len(left) != 0 {
+		t.Fatalf("find finds the purged patient's files: %v", left)
 	}
 	after := outsideTree(t, root)
 	for path, sum := range before {
-		if strings.Contains(path, "/"+ctSubject+"/") {
+		if strings.Contains(path, "/"+ctPatient+"/") {
 			if _, ok := after[path]; ok {
 				t.Errorf("hashlib reads the purged %s", path)
 			}
@@ -324,21 +324,21 @@ func TestCorrectionsThroughServe(t *testing.T) {
 	}
 	cliJSON(t, dataDir, "correction", "purge", tn, str(rep, "correction", "id"), "--yes", "--wait")
 
-	// The MR subject relabeled: the same bytes under the new label.
+	// The MR patient relabeled: the same bytes under the new label.
 	mrBefore := map[string]string{}
 	for path, s := range outsideTree(t, root) {
-		if strings.HasPrefix(path, "data/"+mrSubject+"/") {
-			mrBefore[strings.TrimPrefix(path, "data/"+mrSubject+"/")] = s
+		if strings.HasPrefix(path, "data/"+mrPatient+"/") {
+			mrBefore[strings.TrimPrefix(path, "data/"+mrPatient+"/")] = s
 		}
 	}
-	rel := cliJSON(t, dataDir, "correction", "relabel", tn, mrSubject, "--to", "sub-renamed", "--reason", "wrong subject id at the scanner", "--wait")
+	rel := cliJSON(t, dataDir, "correction", "relabel", tn, mrPatient, "--to", "pat-renamed", "--reason", "wrong patient id at the scanner", "--wait")
 	if str(rel, "correction", "state") != "CORRECTION_STATE_COMMITTED" {
 		t.Fatalf("the relabel answered %v", rel)
 	}
-	if counts := subjectCounts(t, hc, tn); counts["sub-renamed"] != 1 || counts[mrSubject] != 0 {
+	if counts := patientCounts(t, hc, tn); counts["pat-renamed"] != 1 || counts[mrPatient] != 0 {
 		t.Fatalf("after the relabel the catalog holds %v", counts)
 	}
-	renamed := outsideTree(t, filepath.Join(root, "data", "sub-renamed"))
+	renamed := outsideTree(t, filepath.Join(root, "data", "pat-renamed"))
 	for path, s := range mrBefore {
 		if renamed[path] != s {
 			t.Errorf("hashlib reads %s under the new label as %q, under the old %q", path, renamed[path], s)
@@ -351,7 +351,7 @@ func TestCorrectionsThroughServe(t *testing.T) {
 	waitBody(t, "the re-sent study to be held as deleted", func() bool {
 		return len(heldFiles(t, hc, tn, "QUARANTINE_REASON_WAS_DELETED")) == len(ctStudy)
 	})
-	if _, ok := subjectCounts(t, hc, tn)[ctSubject]; ok {
+	if _, ok := patientCounts(t, hc, tn)[ctPatient]; ok {
 		t.Fatal("the re-sent deleted study was archived")
 	}
 	show := cliJSON(t, dataDir, "correction", "show", tn, id)
@@ -359,7 +359,7 @@ func TestCorrectionsThroughServe(t *testing.T) {
 	if len(holds) < 3 {
 		t.Fatalf("the purged delete holds %v", holds)
 	}
-	flags := map[string]string{"HELD_VALUE_KIND_SUBJECT": "--subject", "HELD_VALUE_KIND_STUDY": "--study", "HELD_VALUE_KIND_SERIES": "--series", "HELD_VALUE_KIND_INSTANCE": "--instance"}
+	flags := map[string]string{"HELD_VALUE_KIND_PATIENT": "--patient", "HELD_VALUE_KIND_STUDY": "--study", "HELD_VALUE_KIND_SERIES": "--series", "HELD_VALUE_KIND_INSTANCE": "--instance"}
 	var last map[string]any
 	for _, h := range holds {
 		m := h.(map[string]any)
@@ -372,6 +372,6 @@ func TestCorrectionsThroughServe(t *testing.T) {
 	// nothing of what arrives again), so the sender sends the study again.
 	sendFiles(t, scu, port, ct...)
 	waitBody(t, "the allowed study to be archived again", func() bool {
-		return subjectCounts(t, hc, tn)[ctSubject] == len(ctStudy)
+		return patientCounts(t, hc, tn)[ctPatient] == len(ctStudy)
 	})
 }

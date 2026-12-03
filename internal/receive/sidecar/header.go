@@ -25,58 +25,58 @@ const (
 // MaxVersionText is the longest Instance.NopacsVersion.
 const MaxVersionText = 64
 
-// ScanHeader is what a version 3 sidecar says of its scan and its session
-// that the instances' lines and the scan's keys do not: with it a catalog
+// SeriesHeader is what a version 3 sidecar says of its series and its study
+// that the instances' lines and the series' keys do not: with it a catalog
 // is made again from the storage alone.
-type ScanHeader struct {
-	// StudyUID and SeriesUID are the session's Study Instance UID and the
-	// scan's Series Instance UID as the catalog holds them (the archive's
+type SeriesHeader struct {
+	// StudyUID and SeriesUID are the study's Study Instance UID and the
+	// series' Series Instance UID as the catalog holds them (the archive's
 	// own after de-identification), kept here because every line's data set
 	// may have been omitted.
 	StudyUID  string `json:"study_uid"`
 	SeriesUID string `json:"series_uid"`
-	// IDs are the stable ids the catalog gives the scan, its session and
-	// its subject (tenant.CatalogIDs), so a catalog made again from the
+	// IDs are the stable ids the catalog gives the series, its study and
+	// its patient (tenant.CatalogIDs), so a catalog made again from the
 	// storage gives each row its id again; nil in a header written before
 	// they were kept, whose rows a rebuild gives new ones.
 	IDs *IDs `json:"ids,omitempty"`
-	// SessionReceiver names the receiver whose reception first archived
-	// into the scan's session, and Receiver the one whose reception first
-	// archived into the scan itself. Each is empty when the catalog holds
-	// none, as for a scan archived before the catalog kept its receiver:
+	// StudyReceiver names the receiver whose reception first archived
+	// into the series' study, and Receiver the one whose reception first
+	// archived into the series itself. Each is empty when the catalog holds
+	// none, as for a series archived before the catalog kept its receiver:
 	// the header says what the catalog says, and no more.
-	SessionReceiver string `json:"session_receiver"`
-	Receiver        string `json:"receiver"`
-	// Route is what the routing chose for the session, nil when it chose
+	StudyReceiver string `json:"study_receiver"`
+	Receiver      string `json:"receiver"`
+	// Route is what the routing chose for the study, nil when it chose
 	// nothing of its own.
 	Route *Route `json:"route,omitempty"`
-	// Values are what the catalog keeps of the scan and its session from
+	// Values are what the catalog keeps of the series and its study from
 	// the files' headers, as the catalog holds them after the commit that
 	// wrote this header: a line's data set may be omitted, so a catalog
 	// made again from the storage cannot always read them from the lines.
 	Values Values `json:"values"`
-	// Created is when the scan's first file was archived; Updated when a
+	// Created is when the series' first file was archived; Updated when a
 	// file was last archived into it. They are the times of the commits
 	// that archived them.
 	Created time.Time `json:"created"`
 	Updated time.Time `json:"updated"`
 }
 
-// IDs are a scan's stable ids and its session's and subject's, as the
+// IDs are a series' stable ids and its study's and patient's, as the
 // catalog gives them: random, never a value of the data.
 type IDs struct {
-	Subject string `json:"subject"`
-	Session string `json:"session"`
-	Scan    string `json:"scan"`
+	Patient string `json:"patient"`
+	Study   string `json:"study"`
+	Series  string `json:"series"`
 }
 
 // IDsOf returns the ids as a header holds them; nil unless every level has
 // its id.
 func IDsOf(ids tenant.CatalogIDs) *IDs {
-	if ids.Subject == "" || ids.Session == "" || ids.Scan == "" {
+	if ids.Patient == "" || ids.Study == "" || ids.Series == "" {
 		return nil
 	}
-	return &IDs{Subject: ids.Subject, Session: ids.Session, Scan: ids.Scan}
+	return &IDs{Patient: ids.Patient, Study: ids.Study, Series: ids.Series}
 }
 
 // Tenant returns the ids as the catalog keeps them; zero for nil.
@@ -84,10 +84,10 @@ func (x *IDs) Tenant() tenant.CatalogIDs {
 	if x == nil {
 		return tenant.CatalogIDs{}
 	}
-	return tenant.CatalogIDs{Subject: x.Subject, Session: x.Session, Scan: x.Scan}
+	return tenant.CatalogIDs{Patient: x.Patient, Study: x.Study, Series: x.Series}
 }
 
-// Route is a session's routing as the catalog keeps it
+// Route is a study's routing as the catalog keeps it
 // (tenant.ReceptionRoute), with each profile version written
 // "name@version".
 type Route struct {
@@ -100,29 +100,29 @@ type Route struct {
 	RuleSet int32  `json:"rule_set,omitempty"`
 	Name    string `json:"name,omitempty"`
 	Profile string `json:"profile,omitempty"`
-	// CallingAE and CalledAE are the AE titles the session's first file
+	// CallingAE and CalledAE are the AE titles the study's first file
 	// came with (PS3.8 9.3.2).
 	CallingAE string `json:"calling_ae,omitempty"`
 	CalledAE  string `json:"called_ae,omitempty"`
 }
 
-// Values are a scan's values as the catalog keeps them (tenant.ScanValues):
-// the session's Study Date, and the scan's Modality, Series Description and
+// Values are a series' values as the catalog keeps them (tenant.SeriesValues):
+// the study's Study Date, and the series' Modality, Series Description and
 // Series Number. Each is left out when the catalog holds none.
 type Values struct {
-	// StudyDate is the session's Study Date (0008,0020), YYYYMMDD.
+	// StudyDate is the study's Study Date (0008,0020), YYYYMMDD.
 	StudyDate string `json:"study_date,omitempty"`
-	// Modality is the scan's Modality (0008,0060).
+	// Modality is the series' Modality (0008,0060).
 	Modality string `json:"modality,omitempty"`
-	// SeriesDescription is the scan's Series Description (0008,103E).
+	// SeriesDescription is the series' Series Description (0008,103E).
 	SeriesDescription string `json:"series_description,omitempty"`
-	// SeriesNumber is the scan's Series Number (0020,0011), nil when the
+	// SeriesNumber is the series' Series Number (0020,0011), nil when the
 	// catalog holds none.
 	SeriesNumber *int32 `json:"series_number,omitempty"`
 }
 
 // ValuesOf returns the values as the sidecar holds them.
-func ValuesOf(v tenant.ScanValues) Values {
+func ValuesOf(v tenant.SeriesValues) Values {
 	out := Values{StudyDate: v.StudyDate, Modality: v.Modality, SeriesDescription: v.SeriesDescription}
 	if v.HasSeriesNumber {
 		n := v.SeriesNumber
@@ -132,22 +132,22 @@ func ValuesOf(v tenant.ScanValues) Values {
 }
 
 // Tenant returns the values as the catalog keeps them.
-func (v Values) Tenant() tenant.ScanValues {
-	out := tenant.ScanValues{StudyDate: v.StudyDate, Modality: v.Modality, SeriesDescription: v.SeriesDescription}
+func (v Values) Tenant() tenant.SeriesValues {
+	out := tenant.SeriesValues{StudyDate: v.StudyDate, Modality: v.Modality, SeriesDescription: v.SeriesDescription}
 	if v.SeriesNumber != nil {
 		out.SeriesNumber, out.HasSeriesNumber = *v.SeriesNumber, true
 	}
 	return out
 }
 
-// RouteOf returns the route of the session as the sidecar holds it, or nil
+// RouteOf returns the route of the study as the sidecar holds it, or nil
 // for a routing that chose nothing of its own.
 func RouteOf(r tenant.ReceptionRoute) *Route {
 	if r.IsZero() {
 		return nil
 	}
-	// A session's forwards were its first reception's own, never the
-	// session's: the sidecar keeps its archive choice.
+	// A study's forwards were its first reception's own, never the
+	// study's: the sidecar keeps its archive choice.
 	if len(r.Forwards) > 0 || r.ForwardRuleSet != 0 {
 		r.Forwards, r.ForwardRuleSet = nil, 0
 		if r.IsZero() {
@@ -196,38 +196,38 @@ func utcTime(t time.Time) bool {
 func validName(s string) bool { return tenant.ValidateName("name", s) == nil }
 
 // Validate returns an error wrapping ErrFormat unless h may be written.
-func (h ScanHeader) Validate() error {
+func (h SeriesHeader) Validate() error {
 	if err := uid.Check(h.StudyUID); err != nil {
-		return fmt.Errorf("%w: scan.study_uid: %w", ErrFormat, err)
+		return fmt.Errorf("%w: series.study_uid: %w", ErrFormat, err)
 	}
 	if err := uid.Check(h.SeriesUID); err != nil {
-		return fmt.Errorf("%w: scan.series_uid: %w", ErrFormat, err)
+		return fmt.Errorf("%w: series.series_uid: %w", ErrFormat, err)
 	}
 	if h.IDs != nil {
 		if ids := h.IDs.Tenant(); ids.IsZero() || ids.Validate() != nil {
-			return fmt.Errorf("%w: scan.ids holds an id of each level, or is left out", ErrFormat)
+			return fmt.Errorf("%w: series.ids holds an id of each level, or is left out", ErrFormat)
 		}
 	}
-	if (h.Receiver != "" && !validName(h.Receiver)) || (h.SessionReceiver != "" && !validName(h.SessionReceiver)) {
-		return fmt.Errorf("%w: scan.receiver and scan.session_receiver are names, or empty", ErrFormat)
+	if (h.Receiver != "" && !validName(h.Receiver)) || (h.StudyReceiver != "" && !validName(h.StudyReceiver)) {
+		return fmt.Errorf("%w: series.receiver and series.study_receiver are names, or empty", ErrFormat)
 	}
 	if err := h.Values.Tenant().Validate(); err != nil {
-		return fmt.Errorf("%w: scan.values: %w", ErrFormat, err)
+		return fmt.Errorf("%w: series.values: %w", ErrFormat, err)
 	}
 	if !utcTime(h.Created) || !utcTime(h.Updated) || h.Updated.Before(h.Created) {
-		return fmt.Errorf("%w: scan.created and scan.updated are times in UTC, in order", ErrFormat)
+		return fmt.Errorf("%w: series.created and series.updated are times in UTC, in order", ErrFormat)
 	}
 	if r := h.Route; r != nil {
 		if r.IsZero() {
-			return fmt.Errorf("%w: scan.route is left out when it chose nothing", ErrFormat)
+			return fmt.Errorf("%w: series.route is left out when it chose nothing", ErrFormat)
 		}
 		for _, s := range []string{r.ReleasedProfile, r.Profile} {
 			if !validProfile(s) {
-				return fmt.Errorf("%w: scan.route holds a profile that is not name@version", ErrFormat)
+				return fmt.Errorf("%w: series.route holds a profile that is not name@version", ErrFormat)
 			}
 		}
 		if r.Tenant().Validate() != nil {
-			return fmt.Errorf("%w: scan.route is not a route the catalog keeps", ErrFormat)
+			return fmt.Errorf("%w: series.route is not a route the catalog keeps", ErrFormat)
 		}
 	}
 	return nil
@@ -258,7 +258,7 @@ func validVersionText(s string) bool {
 
 // SafeVersion returns s when it is a build's version a line may hold, and ""
 // otherwise, so a version string that is not one is left out of a line
-// rather than keeping its scan from being archived.
+// rather than keeping its series from being archived.
 func SafeVersion(s string) string {
 	if validVersionText(s) {
 		return s

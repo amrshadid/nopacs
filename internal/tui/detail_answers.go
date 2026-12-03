@@ -8,7 +8,7 @@ import (
 // (a preview before a change, a trial, an explanation, a dry run, a
 // verification) into panels. Each answer's rows are already in the order a
 // person reads them; the cuts say where one group ends and the next begins,
-// and the long lists (targets, instances, rules, sessions) take the whole
+// and the long lists (targets, instances, rules, studies) take the whole
 // width so their rows are not cut.
 
 var (
@@ -18,7 +18,7 @@ var (
 	// movePreviewPanels: what moves where, its size, what stands in its way,
 	// what follows it.
 	movePreviewPanels = splitBy("Move", movePreviewLines,
-		cut{at: "Scans", title: "Size"}, cut{at: "Storages", title: "Checks"}, cut{at: "Rewrite identity", title: "Then"})
+		cut{at: "Series", title: "Size"}, cut{at: "Storages", title: "Checks"}, cut{at: "Rewrite identity", title: "Then"})
 	// editPreviewPanels: the edit, then every instance and its attributes.
 	editPreviewPanels = splitBy("Edit", editPreviewLines,
 		cut{at: "Confirm token", after: true, title: "Instances", wide: true})
@@ -32,22 +32,22 @@ var (
 		cut{at: "Objects", title: "Objects"}, cut{at: "Confirm token", title: "Confirm"})
 	// transferPreviewPanels: what a transfer copies, its size, its receiver.
 	transferPreviewPanels = splitBy("Transfer", transferPreviewLines,
-		cut{at: "Sessions", title: "Size"}, cut{at: "Through the receiver", title: "Receiver"})
-	// disposePreviewPanels: a disposal's counts, then every session listed.
+		cut{at: "Studies", title: "Size"}, cut{at: "Through the receiver", title: "Receiver"})
+	// disposePreviewPanels: a disposal's counts, then every study listed.
 	disposePreviewPanels = splitBy("Disposal", disposePairs,
-		cut{at: "Sessions listed", title: "Sessions listed", wide: true})
+		cut{at: "Studies listed", title: "Studies listed", wide: true})
 	// sealPanels: whether the log is intact, its last checkpoint, problems.
 	sealPanels = splitBy("Seal", sealLines,
 		cut{at: "Last checkpoint", title: "Last checkpoint", wide: true}, cut{at: "Problem", title: "Problems", wide: true})
 	// switchPanels: whether a switch is ready, then what it does.
-	switchPanels = splitBy("Ready", switchPairs, cut{at: "Scans not in step", title: "What it does"})
+	switchPanels = splitBy("Ready", switchPairs, cut{at: "Series not in step", title: "What it does"})
 	// ruleSetPanels: a version, its archive rules, its forward rules.
 	ruleSetPanels = splitBy("Version", ruleSetLines,
 		cut{at: "Archive rule", title: "Archive rules", wide: true}, cut{at: "Forward rule", title: "Forward rules", wide: true})
 	// explainPanels: the decision, then each rule's result.
 	explainPanels = splitBy("Decision", explainLines, cut{at: "Forward rules", after: true, title: "Rules", wide: true})
-	// dryRunPanels: the totals, then each session.
-	dryRunPanels = splitBy("Result", dryRunLines, cut{at: "Result", after: true, title: "Sessions", wide: true})
+	// dryRunPanels: the totals, then each study.
+	dryRunPanels = splitBy("Result", dryRunLines, cut{at: "Result", after: true, title: "Studies", wide: true})
 	// trialPanels: the profile, each file, the summary.
 	trialPanels = splitBy("Profile", trialLines,
 		cut{at: "File ", title: "Files", wide: true}, cut{at: "Summary", title: "Summary", wide: true})

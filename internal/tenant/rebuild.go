@@ -14,13 +14,13 @@ import (
 // beside the catalog in use, never into it. The shadow has the catalog's
 // tables in the same shape (on SQLite a database file beside the tenant's,
 // on Postgres the scratch schema the job names) and also holds how far
-// its build got, written in the transaction that writes each scan's rows
-// there, so a build stopped anywhere goes on from the last scan written and
+// its build got, written in the transaction that writes each series' rows
+// there, so a build stopped anywhere goes on from the last series written and
 // never touches the catalog in use.
 //
 // A rebuild job is a job (Job, kind JobRebuild), made with CreateJob, with
 // one unit of work (kind RebuildWorkKind) that does the whole of it in
-// order: StartRebuildUnit, PrepareShadow, RebuildScan for each scan of each
+// order: StartRebuildUnit, PrepareShadow, RebuildSeries for each series of each
 // storage, FinishRebuildStorage after each storage, then CompareCatalog
 // and EndRebuild (compare), or ActivateCatalog (replace); last
 // DropShadow. Every write is fenced by the unit's lease: a worker whose
@@ -29,8 +29,8 @@ import (
 // # Identical
 //
 // Two catalogs are identical when every catalog table holds the same rows,
-// each row matched by what names it (a subject by its label, a session by
-// its Study Instance UID, a scan by its Series Instance UID, an instance by
+// each row matched by what names it (a patient by its label, a study by
+// its Study Instance UID, a series by its Series Instance UID, an instance by
 // its SOP Instance UID; a reference by integer id compared as the label or
 // UID it points at) and every column equal but the integer ids, which
 // differ between two databases. CompareCatalog counts the differences so.
@@ -40,7 +40,7 @@ import (
 // ActivateCatalog makes the shadow the catalog in use in one transaction:
 // the rows of the catalog in use that the shadow does not hold are removed,
 // those it holds take the shadow's values (keeping their integer ids, so a
-// table that names a subject, session or scan by id still names the same
+// table that names a patient, study or series by id still names the same
 // one), and those only the shadow holds are added; the instances and the
 // derived tables are copied whole. A reader sees the whole old catalog or
 // the whole new one, never part of either. The feed's history id is made
@@ -61,32 +61,32 @@ type Rebuilding interface {
 	// another role: otherwise the refusal holds ErrRebuildRefused, changes
 	// nothing, and the worker ends the job (FailRebuild).
 	PrepareShadow(ctx context.Context, fence WorkFence) (RebuildProgress, error)
-	// RebuildScan writes into the shadow what w says of one scan (its rows,
+	// RebuildSeries writes into the shadow what w says of one series (its rows,
 	// or what was left out of it, or both) and moves the build's cursor, in
 	// one transaction, and answers the progress after. A write whose From is
 	// not the build's cursor is a precondition failure that changes nothing
 	// (ErrRebuildMoved). A label held by another row of the shadow is a
-	// LabelConflict, a series held by a scan of another session holds
-	// ErrSeriesElsewhere, an instance held by another scan holds
-	// ErrInstanceElsewhere (each with ErrOtherStorage too when the scan
+	// LabelConflict, a series held by a series of another study holds
+	// ErrSeriesElsewhere, an instance held by another series holds
+	// ErrInstanceElsewhere (each with ErrOtherStorage too when the series
 	// that holds it is on another storage), and a profile version the
 	// tenant does not have holds ErrProfileUnknown: each a refusal that
-	// writes nothing, and the worker leaves the scan out.
-	RebuildScan(ctx context.Context, w RebuildScanWrite) (RebuildProgress, error)
-	// ShadowHolder answers the storage of a scan of the unit's shadow that
+	// writes nothing, and the worker leaves the series out.
+	RebuildSeries(ctx context.Context, w RebuildSeriesWrite) (RebuildProgress, error)
+	// ShadowHolder answers the storage of a series of the unit's shadow that
 	// holds one of the instances uids names (at most MaxRebuildBatch), or ""
-	// when none does: the worker asks it of a scan's every instance before
-	// the scan's first write, so a scan is never written in part and then
+	// when none does: the worker asks it of a series' every instance before
+	// the series' first write, so a series is never written in part and then
 	// refused. It reads; the unit is the shadow's one writer, so what it
 	// answers stays true while the lease holds.
 	ShadowHolder(ctx context.Context, fence WorkFence, uids []string) (string, error)
 	// FinishRebuildStorage ends the build of the storage the cursor is on,
-	// adding tallies (what was found on that storage outside its scans,
+	// adding tallies (what was found on that storage outside its series,
 	// such as its correction records) to the build's, and moves the cursor
 	// to the storage next, or, when next is empty, marks
 	// the build complete after giving every row its derived values (the
-	// scans', sessions' and subjects' counts, times and totals, the
-	// sessions' modalities, the receptions' scans, and the totals of the
+	// series', studies' and patients' counts, times and totals, the
+	// studies' modalities, the receptions' series, and the totals of the
 	// catalog and of each storage), computed from the rows the shadow
 	// holds. A storage other than the cursor's is a precondition failure.
 	FinishRebuildStorage(ctx context.Context, fence WorkFence, storage, next string, tallies map[string]int64) (RebuildProgress, error)
@@ -112,7 +112,7 @@ type Rebuilding interface {
 	// EventCatalogRebuilt and the job's event, in one transaction. A build
 	// not complete, and a job of compare mode, are precondition failures. A
 	// job activated already is answered as it stands. While a job not ended
-	// names a scan (to send, resend or retry) that the shadow lacks or
+	// names a series (to send, resend or retry) that the shadow lacks or
 	// changes, the activation is refused with ErrRebuildRefused, changing
 	// nothing: that job would send what the catalog no longer says.
 	ActivateCatalog(ctx context.Context, fence WorkFence, now time.Time) (Job, error)
@@ -182,7 +182,7 @@ type RebuildJob struct {
 	// SQLite.
 	Scratch string
 	// FromStorage, when not empty, names the one storage the rebuild reads
-	// every scan from, whatever storage the catalog places it on: the new
+	// every series from, whatever storage the catalog places it on: the new
 	// store a move is about to switch to, read alone so its compare says
 	// whether it holds the whole catalog by itself. It may name a replica,
 	// and only a compare names one: a replace makes its shadow the catalog
@@ -195,16 +195,16 @@ type RebuildJob struct {
 
 // The tallies of a rebuild job, the contract's.
 const (
-	// TallyLeftOutProfileUnknown counts the instances of scans whose
+	// TallyLeftOutProfileUnknown counts the instances of series whose
 	// metadata names a profile version the tenant does not have.
 	TallyLeftOutProfileUnknown = "left_out|profile_unknown"
 	// TallyLeftOutDeleted counts the instances a correction record hides.
 	TallyLeftOutDeleted = "left_out|deleted"
-	// TallyLeftOutUnreadable counts the instances of scans whose manifest
+	// TallyLeftOutUnreadable counts the instances of series whose manifest
 	// or metadata cannot be read, is of a form older than the one a
 	// catalog is made from, or says another thing than the other.
 	TallyLeftOutUnreadable = "left_out|unreadable"
-	// TallyLeftOutLabelConflict counts the instances of scans whose labels
+	// TallyLeftOutLabelConflict counts the instances of series whose labels
 	// another row of the shadow holds.
 	TallyLeftOutLabelConflict = "left_out|label_conflict"
 	// TallyUnresolvedCorrection counts the correction records applied
@@ -214,11 +214,11 @@ const (
 	// form whose MAC is missing or does not verify under the installation
 	// key for the tenant: each hides nothing.
 	TallyUnauthenticatedCorrection = "unauthenticated_correction"
-	// TallySeriesOnTwoStorages counts the scans left out because a scan of
+	// TallySeriesOnTwoStorages counts the series left out because a series of
 	// another storage holds their series or one of their instances.
 	TallySeriesOnTwoStorages = "series_on_two_storages"
-	// TallyLeftOutHeldElsewhere counts the scans left out because another
-	// scan of the same storage holds their series or one of their
+	// TallyLeftOutHeldElsewhere counts the series left out because another
+	// series of the same storage holds their series or one of their
 	// instances: not two storages, but one storage that names an instance
 	// twice.
 	TallyLeftOutHeldElsewhere = "left_out|held_elsewhere"
@@ -232,7 +232,7 @@ func DifferTally(table, kind string) string { return "differs|" + table + "|" + 
 
 // The bounds of rebuilds.
 const (
-	// MaxRebuildBatch is the most instances one RebuildScan writes.
+	// MaxRebuildBatch is the most instances one RebuildSeries writes.
 	MaxRebuildBatch = 1000
 	// MaxCatalogDifferences is the most differences CompareCatalog answers
 	// by name, and a compare job keeps.
@@ -250,22 +250,22 @@ const (
 // CatalogTables are the catalog's tables, those a rebuild makes again and
 // compares, in the order a comparison answers them.
 func CatalogTables() []string {
-	return []string{"subjects", "sessions", "scans", "instances", "session_modalities", "reception_scans", "storage_totals",
+	return []string{"patients", "studies", "series", "instances", "study_modalities", "reception_series", "storage_totals",
 		"catalog_totals"}
 }
 
-// RebuildCursor is where a build is: the storage it reads, the scans of it
-// written whole, and the scan written in part.
+// RebuildCursor is where a build is: the storage it reads, the series of it
+// written whole, and the series written in part.
 type RebuildCursor struct {
 	// Storage is the storage being read; empty before the first.
 	Storage string
-	// After is the key that orders the last scan of Storage written whole
-	// or left out (the first key of the scan a listing of meta/ answers);
+	// After is the key that orders the last series of Storage written whole
+	// or left out (the first key of the series a listing of meta/ answers);
 	// empty before the first.
 	After string
-	// Partial is the key of the scan written in part, PartialUID the SOP
+	// Partial is the key of the series written in part, PartialUID the SOP
 	// Instance UID of the last instance of it written; both empty when no
-	// scan is written in part.
+	// series is written in part.
 	Partial, PartialUID string
 }
 
@@ -277,10 +277,10 @@ type RebuildProgress struct {
 	Cursor RebuildCursor
 	// Complete says every storage was read and the derived values made.
 	Complete bool
-	// Scans counts the scans met; LeftOut and LeftOutBytes the instances
+	// Series counts the series met; LeftOut and LeftOutBytes the instances
 	// left out and their bytes. Instances and Bytes count those the shadow
 	// holds, known once Complete.
-	Scans, LeftOut, LeftOutBytes, Instances, Bytes int64
+	Series, LeftOut, LeftOutBytes, Instances, Bytes int64
 	// Tallies are the build's tallies so far.
 	Tallies map[string]int64
 }
@@ -369,20 +369,20 @@ func validateRebuildJob(j NewJob) error {
 	return nil
 }
 
-// The errors of a rebuild, each in the chain of the refusal of a scan the
+// The errors of a rebuild, each in the chain of the refusal of a series the
 // worker leaves out, or of a write sent from a cursor the build has left.
 var (
 	// ErrRebuildMoved is a write whose From is not the build's cursor.
 	ErrRebuildMoved = errors.New("the build's cursor has moved")
-	// ErrProfileUnknown is a scan whose metadata names a profile version
+	// ErrProfileUnknown is a series whose metadata names a profile version
 	// the tenant does not have.
-	ErrProfileUnknown = errors.New("the tenant has no profile version the scan's metadata names")
-	// ErrInstanceElsewhere is an instance another scan of the shadow holds.
-	ErrInstanceElsewhere = errors.New("another scan holds the instance")
+	ErrProfileUnknown = errors.New("the tenant has no profile version the series' metadata names")
+	// ErrInstanceElsewhere is an instance another series of the shadow holds.
+	ErrInstanceElsewhere = errors.New("another series holds the instance")
 	// ErrOtherStorage is beside ErrSeriesElsewhere or ErrInstanceElsewhere
-	// when the scan that holds the series or the instance is on another
+	// when the series that holds the series or the instance is on another
 	// storage.
-	ErrOtherStorage = errors.New("the scan that holds it is on another storage")
+	ErrOtherStorage = errors.New("the series that holds it is on another storage")
 	// ErrRebuildRefused is a refusal no later attempt gets past: the job is
 	// ended failed with its message (FailRebuild) rather than tried again.
 	ErrRebuildRefused = errors.New("the rebuild cannot go on")

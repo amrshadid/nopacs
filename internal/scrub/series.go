@@ -16,14 +16,14 @@ type findingKey struct {
 	kind tenant.ScrubFindingKind
 }
 
-// scanCheck is one scan's unit at work: the scan, its storage, the
+// seriesCheck is one series' unit at work: the series, its storage, the
 // findings of its files that held when the unit started, and what this
 // unit found again and found good.
-type scanCheck struct {
-	u     *unitRun
-	scan  tenant.JobScan
-	store Storage
-	// open are the findings of the scan's files (kinds that do not mark)
+type seriesCheck struct {
+	u      *unitRun
+	series tenant.JobSeries
+	store  Storage
+	// open are the findings of the series' files (kinds that do not mark)
 	// that held when the unit started, every one of them. A finding of an
 	// instance's bytes is cleared by the read of the instance instead
 	// (instance), so neither the unit's cursor nor the number of findings
@@ -31,38 +31,38 @@ type scanCheck struct {
 	open map[findingKey]tenant.ScrubFinding
 	// found are the differences this unit found and recorded; good those it
 	// checked and found gone. A finding that held and is good, and was not
-	// found again, is cleared at the scan's end.
+	// found again, is cleared at the series' end.
 	found, good map[findingKey]bool
-	// tallies are counted with the scan's last progress write.
+	// tallies are counted with the series' last progress write.
 	tallies map[string]int64
-	// exp is what the scan's corrections not yet purged make expected, and
+	// exp is what the series' corrections not yet purged make expected, and
 	// recs the objects the records of corrections with no row keep, each
 	// read at most once a look and only when the look needs it (expect).
-	exp  *scanExpect
+	exp  *seriesExpect
 	recs map[string]bool
 	// short says an instance or the manifest was not online when read:
-	// the scan was not read whole, and is not recorded verified.
+	// the series was not read whole, and is not recorded verified.
 	short bool
 }
 
-// scrubScan reads every instance of the scan's stream after the unit's
-// cursor and compares each with the catalog, on the scan's storage and on
-// each of its replicas the job reads (planCopies); then the scan's
+// scrubSeries reads every instance of the series' stream after the unit's
+// cursor and compares each with the catalog, on the series' storage and on
+// each of its replicas the job reads (planCopies); then the series'
 // manifest, its sidecar and the objects under its keys (files) on each;
 // then clears the findings of its files it read good again. It returns how
-// it ended; the zero outcome is the scan's end.
-func (u *unitRun) scrubScan(scan tenant.JobScan, rec *recorder) outcome {
-	plan, out := u.planCopies(scan)
+// it ended; the zero outcome is the series' end.
+func (u *unitRun) scrubSeries(series tenant.JobSeries, rec *recorder) outcome {
+	plan, out := u.planCopies(series)
 	if out != (outcome{}) {
 		return out
 	}
-	var s *scanCheck
+	var s *seriesCheck
 	if plan.primary {
-		store, err := u.stores.Get(u.ctx, scan.Storage)
+		store, err := u.stores.Get(u.ctx, series.Storage)
 		if err != nil {
 			return u.failure(err, reasonStorage)
 		}
-		s = &scanCheck{u: u, scan: scan, store: store, open: map[findingKey]tenant.ScrubFinding{}, found: map[findingKey]bool{},
+		s = &seriesCheck{u: u, series: series, store: store, open: map[findingKey]tenant.ScrubFinding{}, found: map[findingKey]bool{},
 			good: map[findingKey]bool{}, tallies: map[string]int64{}}
 		if err := s.loadOpen(); err != nil {
 			return u.failure(err, reasonDatabase)
@@ -73,13 +73,13 @@ func (u *unitRun) scrubScan(scan tenant.JobScan, rec *recorder) outcome {
 			return out
 		}
 	}
-	after := scan.Cursor
+	after := series.Cursor
 	for {
 		if out, stop := u.stopping(); stop {
 			return out
 		}
 		ctx, cancel := context.WithTimeout(u.ctx, opTimeout)
-		page, err := u.p.JobScanInstances(ctx, u.fence, after, instancePage)
+		page, err := u.p.JobSeriesInstances(ctx, u.fence, after, instancePage)
 		cancel()
 		if err != nil {
 			return u.failure(err, reasonDatabase)
@@ -89,8 +89,8 @@ func (u *unitRun) scrubScan(scan tenant.JobScan, rec *recorder) outcome {
 				return out
 			}
 			// The batch is written before the next instance is read, never
-			// after the last: the scan's last write then counts at least
-			// one instance, and can carry the scan's tallies.
+			// after the last: the series' last write then counts at least
+			// one instance, and can carry the series' tallies.
 			if out, stop := u.checkpoint(rec); stop {
 				return out
 			}
@@ -126,9 +126,9 @@ func (u *unitRun) scrubScan(scan tenant.JobScan, rec *recorder) outcome {
 		}
 		rec.tally(s.tallies)
 		if !s.short {
-			// Coverage counts a scan read whole: one with an object not
+			// Coverage counts a series read whole: one with an object not
 			// online now was not, and is read again by a later scrub.
-			if out := u.verified(scan.Storage, scan.Path, false); out != (outcome{}) {
+			if out := u.verified(series.Storage, series.Path, false); out != (outcome{}) {
 				return out
 			}
 		}
@@ -141,7 +141,7 @@ func (u *unitRun) scrubScan(scan tenant.JobScan, rec *recorder) outcome {
 		if c.dropped || c.tallies[tenant.TallyNotOnline] > 0 {
 			continue // changed while read, failed a read, or an object not online: not read whole at one digest
 		}
-		if out := u.verified(c.name, scan.Path, c.byPresence); out != (outcome{}) {
+		if out := u.verified(c.name, series.Path, c.byPresence); out != (outcome{}) {
 			return out
 		}
 	}
@@ -176,14 +176,14 @@ func (v verdict) with(c verdict, refuse bool) verdict {
 	return v
 }
 
-// loadOpen reads every finding of the scan's files that holds, page by
+// loadOpen reads every finding of the series' files that holds, page by
 // page.
-func (s *scanCheck) loadOpen() error {
+func (s *seriesCheck) loadOpen() error {
 	u := s.u
 	afterKey, afterKind := "", tenant.ScrubFindingKind("")
 	for range maxListPages {
 		ctx, cancel := context.WithTimeout(u.ctx, opTimeout)
-		held, err := u.p.ScanScrubFindings(ctx, s.scan.Storage, s.scan.Path, afterKey, afterKind)
+		held, err := u.p.SeriesScrubFindings(ctx, s.series.Storage, s.series.Path, afterKey, afterKind)
 		cancel()
 		if err != nil {
 			return err
@@ -191,13 +191,13 @@ func (s *scanCheck) loadOpen() error {
 		for _, f := range held {
 			s.open[findingKey{f.Key, f.Kind}] = f
 		}
-		if len(held) < tenant.MaxScanFindings {
+		if len(held) < tenant.MaxSeriesFindings {
 			return nil
 		}
 		last := held[len(held)-1]
 		afterKey, afterKind = last.Key, last.Kind
 	}
-	return fault.New(fault.Internal, "scrub: a scan's findings did not end")
+	return fault.New(fault.Internal, "scrub: a series' findings did not end")
 }
 
 // instance reads one instance's object, twice when the first read differs
@@ -207,14 +207,14 @@ func (s *scanCheck) loadOpen() error {
 // answers marked whose object reads whole has its findings cleared at
 // once, with its mark; one found damaged has a finding that it was missing
 // cleared.
-func (s *scanCheck) instance(in tenant.ScanInstance) (verdict, outcome) {
-	return s.u.checkInstance(s.store, s.scan.Storage, s.scan.Path, in)
+func (s *seriesCheck) instance(in tenant.SeriesInstance) (verdict, outcome) {
+	return s.u.checkInstance(s.store, s.series.Storage, s.series.Path, in)
 }
 
-// checkInstance reads the instance in of the scan at path on store, the
+// checkInstance reads the instance in of the series at path on store, the
 // storage named storage that holds it in the catalog, as instance says, and
 // returns how it counts.
-func (u *unitRun) checkInstance(store Storage, storage string, path label.Path, in tenant.ScanInstance) (verdict, outcome) {
+func (u *unitRun) checkInstance(store Storage, storage string, path label.Path, in tenant.SeriesInstance) (verdict, outcome) {
 	offset, length, size := ownBytes(in)
 	m, err := u.measureTwice(store, storage, in.Key, offset, length, size, in.ArchivedSHA256)
 	if err != nil {
@@ -226,7 +226,7 @@ func (u *unitRun) checkInstance(store Storage, storage string, path label.Path, 
 // judgeInstance records what a read of the instance in, of size own bytes,
 // found (m) on the storage named storage, as checkInstance says, and
 // returns how it counts.
-func (u *unitRun) judgeInstance(storage string, path label.Path, in tenant.ScanInstance, size int64, m measured) (verdict, outcome) {
+func (u *unitRun) judgeInstance(storage string, path label.Path, in tenant.SeriesInstance, size int64, m measured) (verdict, outcome) {
 	switch {
 	case m.presence == notOnline:
 		return verdict{code: tenant.FailureNotOnline, detail: detailNotOnline, tallies: map[string]int64{tenant.TallyNotOnline: 1}}, outcome{}
@@ -266,7 +266,7 @@ func (u *unitRun) judgeInstance(storage string, path label.Path, in tenant.ScanI
 // ownBytes returns the range of an instance's own bytes in its object and
 // their size: the whole object, or one instance's part of an object that
 // holds several.
-func ownBytes(in tenant.ScanInstance) (offset, length, size int64) {
+func ownBytes(in tenant.SeriesInstance) (offset, length, size int64) {
 	if in.Offset != 0 || in.Size != in.Length {
 		return in.Offset, in.Length, in.Length
 	}
@@ -290,7 +290,7 @@ func (u *unitRun) clearObject(storage, key string, kinds ...tenant.ScrubFindingK
 }
 
 // record records a finding under the unit's lease.
-func (s *scanCheck) record(f tenant.ScrubFinding) outcome {
+func (s *seriesCheck) record(f tenant.ScrubFinding) outcome {
 	if out := s.u.recordFinding(f); out != (outcome{}) {
 		return out
 	}
@@ -326,16 +326,16 @@ func (u *unitRun) checkpoint(rec *recorder) (outcome, bool) {
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(u.ctx), opTimeout)
 		defer cancel()
 		if _, err := rec.end(ctx); err != nil && !errors.Is(err, tenant.ErrLeaseLost) {
-			u.log.Info("scrubs: the scan of an ended job could not be ended; its lease runs out")
+			u.log.Info("scrubs: the series of an ended job could not be ended; its lease runs out")
 		}
 		return outcome{stopped: true}, true
 	}
 	return outcome{}, false
 }
 
-// clear clears each finding of the scan's files that held when the unit
+// clear clears each finding of the series' files that held when the unit
 // started and that this unit checked and found good, not found again.
-func (s *scanCheck) clear() outcome {
+func (s *seriesCheck) clear() outcome {
 	u := s.u
 	for k, f := range s.open {
 		if !s.good[k] || s.found[k] {

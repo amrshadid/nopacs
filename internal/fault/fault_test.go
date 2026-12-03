@@ -20,7 +20,7 @@ func TestKindOf(t *testing.T) {
 	}{
 		{"nil", nil, Internal},
 		{"no kind", plain, Internal},
-		{"new", New(NotFound, "no such session"), NotFound},
+		{"new", New(NotFound, "no such study"), NotFound},
 		{"wrap", Wrap(Unavailable, plain, "the database is down"), Unavailable},
 		{"under fmt.Errorf", fmt.Errorf("context: %w", New(Conflict, "exists")), Conflict},
 		{"outermost wins", Wrap(Denied, New(NotFound, "inner"), "outer"), Denied},

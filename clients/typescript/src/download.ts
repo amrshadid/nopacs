@@ -25,19 +25,19 @@ export interface DownloadedFile {
   revision: number;
 }
 
-/** A scan written and checked. */
+/** A series written and checked. */
 export interface Download {
-  /** The SHA-256 of the manifest the server read the scan from, lowercase hexadecimal. */
+  /** The SHA-256 of the manifest the server read the series from, lowercase hexadecimal. */
   manifestSha256: string;
   files: DownloadedFile[];
 }
 
-/** What {@link downloadScan} takes. */
-export interface DownloadScanOptions {
+/** What {@link downloadSeries} takes. */
+export interface DownloadSeriesOptions {
   tenant: string;
-  subjectLabel: string;
-  sessionLabel: string;
-  scanLabel: string;
+  patientLabel: string;
+  studyLabel: string;
+  seriesLabel: string;
   /** The directory the files are written into; made when absent. */
   directory: string;
   /** Cancels the download. */
@@ -58,7 +58,7 @@ interface Open {
 }
 
 /**
- * Writes the instances of one scan into a directory, each checked as it
+ * Writes the instances of one series into a directory, each checked as it
  * arrives.
  *
  * The files come from `data.readFiles`, which announces each with its length
@@ -66,26 +66,26 @@ interface Open {
  * (`<instance id>.dcm.part`) while its bytes are hashed, and renamed only when
  * its length and SHA-256 are the announced ones; one that differs is deleted
  * and the call throws a {@link NopacsError} with `Code.DataLoss`, as does a
- * stream that ends inside an instance or short of the scan's instance count.
+ * stream that ends inside an instance or short of the series' instance count.
  * Nothing is left under a name that looks whole unless it was checked; a file
  * already checked stays when a later one fails, and with no
- * `manifest-sha256.txt` beside it the scan is known to be incomplete. After
+ * `manifest-sha256.txt` beside it the series is known to be incomplete. After
  * every file is in, the manifest lists them in the format `sha256sum -c` (or
  * `shasum -a 256 -c`) reads, which checks them again with a tool that is not
  * this client.
  *
- * A scan is downloaded whole each time: a call that failed is made again.
- * Whole sessions and subjects, resuming and a BagIt bag are the `nopacs
+ * A series is downloaded whole each time: a call that failed is made again.
+ * Whole studies and patients, resuming and a BagIt bag are the `nopacs
  * download` command's.
  */
-export async function downloadScan(clients: NopacsClients, options: DownloadScanOptions): Promise<Download> {
+export async function downloadSeries(clients: NopacsClients, options: DownloadSeriesOptions): Promise<Download> {
   await mkdir(options.directory, { recursive: true });
   const stream = clients.data.readFiles(
     {
       tenant: options.tenant,
-      subjectLabel: options.subjectLabel,
-      sessionLabel: options.sessionLabel,
-      scanLabel: options.scanLabel,
+      patientLabel: options.patientLabel,
+      studyLabel: options.studyLabel,
+      seriesLabel: options.seriesLabel,
     },
     { signal: options.signal },
   );
@@ -115,14 +115,14 @@ export async function downloadScan(clients: NopacsClients, options: DownloadScan
   try {
     for await (const message of stream) {
       const part = message.part;
-      if (part.case === "scan") {
+      if (part.case === "series") {
         await finish();
         manifestSha256 = part.value.manifestSha256;
         expected = part.value.instanceCount;
       } else if (part.case === "file") {
         await finish();
         const ann = part.value;
-        if (expected < 0n) throw bad("an instance was announced before its scan's marker");
+        if (expected < 0n) throw bad("an instance was announced before its series' marker");
         if (!INSTANCE_ID.test(ann.instanceId) || ann.instanceId === "." || ann.instanceId === "..") {
           throw bad("the server announced an instance id that is not a safe file name");
         }
@@ -159,8 +159,8 @@ export async function downloadScan(clients: NopacsClients, options: DownloadScan
     }
     throw err;
   }
-  if (expected < 0n) throw bad("the scan's marker never arrived");
-  if (BigInt(done.length) !== expected) throw bad(`the scan has ${expected} instances and ${done.length} arrived`);
+  if (expected < 0n) throw bad("the series' marker never arrived");
+  if (BigInt(done.length) !== expected) throw bad(`the series has ${expected} instances and ${done.length} arrived`);
   const sorted = [...done].sort((a, b) => (a.instanceId < b.instanceId ? -1 : a.instanceId > b.instanceId ? 1 : 0));
   const listing = sorted.map((f) => `${f.sha256}  ${basename(f.path)}\n`).join("");
   const tmp = join(options.directory, `${MANIFEST_NAME}.part`);

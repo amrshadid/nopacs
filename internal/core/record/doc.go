@@ -1,5 +1,5 @@
 // Package record is the form of the three small records a storage holds
-// beside the scans' trees, so that the catalog, its holds and the right to
+// beside the series' trees, so that the catalog, its holds and the right to
 // write can be found again from the storage alone, without the tenant's
 // database:
 //
@@ -10,8 +10,8 @@
 // A correction (a delete, a relabel, a replace) is made and committed in the
 // database under an operation id before anything is written to a storage; the
 // record on each storage it touches says which correction that is, what it
-// targets by labels and UIDs (a delete's level, and each scan's series and
-// session's study, so a restore knows which later arrivals are of what was
+// targets by labels and UIDs (a delete's level, and each series' Series Instance UID and
+// study's Study Instance UID, so a restore knows which later arrivals are of what was
 // removed), and its state. A record names no instance
 // beyond what an instance delete or a replace needs, and never carries the
 // reason: only its SHA-256, so the reason stays in the audit entry of the

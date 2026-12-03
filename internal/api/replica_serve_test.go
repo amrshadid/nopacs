@@ -23,7 +23,7 @@ import (
 // reader refused and a masked key refused as choosing where the archive's
 // bytes go; a storage the tenant does not have is not found and one that is
 // not a replica a precondition failure; a backfill of a replica in step
-// queues a running replicate job of every scan, named by the entry's
+// queues a running replicate job of every series, named by the entry's
 // details, and a repeat answers that job and queues nothing more; the job
 // is read back with its replica and primary.
 func testBackfillReplica(t *testing.T) {
@@ -35,7 +35,7 @@ func testBackfillReplica(t *testing.T) {
 			return call(c.replicas.BackfillReplica, &v1.BackfillReplicaRequest{Tenant: "lab1", Replica: replica})
 		}
 	}
-	scans := int64(len(r.a.scans(t)))
+	seriesList := int64(len(r.a.seriesList(t)))
 	var first string
 	f.run(t, []tcase{
 		{name: "unauthenticated", as: nobody, call: backfill("copy"), code: connect.CodeUnauthenticated},
@@ -51,8 +51,8 @@ func testBackfillReplica(t *testing.T) {
 				j := o.res.(*v1.BackfillReplicaResponse).GetJob()
 				rj := j.GetReplicate()
 				if j.GetId() == "" || j.GetState() != v1.JobState_JOB_STATE_RUNNING || rj.GetReplica() != "copy" || rj.GetPrimary() != "main" ||
-					rj.GetScheduled() || rj.GetMode() != v1.ReplicateJobMode_REPLICATE_JOB_MODE_BACKFILL || j.GetCounts().GetScans() != scans {
-					t.Errorf("the backfill's job is %v, want a running job of copy counting %d scans", j, scans)
+					rj.GetScheduled() || rj.GetMode() != v1.ReplicateJobMode_REPLICATE_JOB_MODE_BACKFILL || j.GetCounts().GetSeries() != seriesList {
+					t.Errorf("the backfill's job is %v, want a running job of copy counting %d series", j, seriesList)
 				}
 				first = j.GetId()
 			}},
@@ -84,11 +84,11 @@ func testBackfillReplica(t *testing.T) {
 	// not moving.
 	ctx := context.Background()
 	now := time.Now()
-	claims, err := r.a.p.ClaimReplicaScans(ctx, "test", now, time.Minute, 1)
+	claims, err := r.a.p.ClaimReplicaSeries(ctx, "test", now, time.Minute, 1)
 	if err != nil || len(claims) != 1 {
 		t.Fatalf("claims: %d, %v", len(claims), err)
 	}
-	if err := r.a.p.FailReplicaScan(ctx, tenant.ReplicaFailure{Fence: claims[0].Fence, Fault: tenant.FaultUnreachable,
+	if err := r.a.p.FailReplicaSeries(ctx, tenant.ReplicaFailure{Fence: claims[0].Fence, Fault: tenant.FaultUnreachable,
 		Reason: "the storage does not answer", Retry: now.Add(time.Minute), Now: now}); err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +102,7 @@ func testBackfillReplica(t *testing.T) {
 }
 
 // coldFixture is the replica fixture with an archive-tier S3 replica
-// "cold" of "main" (recall_days 3) in step for every scan.
+// "cold" of "main" (recall_days 3) in step for every series.
 func coldFixture(t *testing.T) *replicaFixture {
 	t.Helper()
 	r := newReplicaFixture(t)
@@ -116,12 +116,12 @@ func coldFixture(t *testing.T) *replicaFixture {
 		t.Fatal(err)
 	}
 	now := time.Now()
-	claims, err := r.a.p.ClaimReplicaScans(ctx, "test", now, time.Minute, tenant.MaxReplicaClaim)
+	claims, err := r.a.p.ClaimReplicaSeries(ctx, "test", now, time.Minute, tenant.MaxReplicaClaim)
 	if err != nil || len(claims) == 0 {
 		t.Fatalf("claims: %d, %v", len(claims), err)
 	}
 	for _, c := range claims {
-		if state, err := r.a.p.EndReplicaScan(ctx, c.Fence, c.ManifestSHA256, now); err != nil || state != tenant.ReplicaInStep {
+		if state, err := r.a.p.EndReplicaSeries(ctx, c.Fence, c.ManifestSHA256, now); err != nil || state != tenant.ReplicaInStep {
 			t.Fatalf("in step: %s, %v", state, err)
 		}
 	}
@@ -130,7 +130,7 @@ func coldFixture(t *testing.T) *replicaFixture {
 
 // testRecall guards Recall: operator on the tenant, a reader refused; a
 // confirm token with validate_only or none without it, days outside 0 to
-// 365, and a scan without its session are invalid; a subject the tenant
+// 365, and a series without its study are invalid; a patient the tenant
 // does not hold is not found; an online storage named is a precondition
 // failure; days above the storage's recall_days are refused to an operator
 // and previewed for an admin; a preview counts the target's objects on the
@@ -142,23 +142,23 @@ func testRecall(t *testing.T) {
 	r := coldFixture(t)
 	f := r.f
 	ctx := context.Background()
-	// The subject that holds the most objects: two files of the fixture are
+	// The patient that holds the most objects: two files of the fixture are
 	// of one patient.
 	keysOf := map[string][]string{}
 	bytesOf := map[string]int64{}
-	subject := ""
-	for _, p := range r.a.scans(t) {
+	patient := ""
+	for _, p := range r.a.seriesList(t) {
 		for _, h := range r.a.held(t, p) {
-			keysOf[p.Subject] = append(keysOf[p.Subject], h.Key)
-			bytesOf[p.Subject] += h.Size
+			keysOf[p.Patient] = append(keysOf[p.Patient], h.Key)
+			bytesOf[p.Patient] += h.Size
 		}
-		if len(keysOf[p.Subject]) > len(keysOf[subject]) {
-			subject = p.Subject
+		if len(keysOf[p.Patient]) > len(keysOf[patient]) {
+			patient = p.Patient
 		}
 	}
-	keys, total := keysOf[subject], bytesOf[subject]
+	keys, total := keysOf[patient], bytesOf[patient]
 	if len(keys) < 2 {
-		t.Fatalf("the fixture's subjects hold %v; the test needs one with two objects", keysOf)
+		t.Fatalf("the fixture's patients hold %v; the test needs one with two objects", keysOf)
 	}
 	// A job unit met one object cold and asked for it, the server's own.
 	if _, err := r.a.p.RequestRecalls(ctx, tenant.RecallAsk{Storage: "cold", Keys: keys[:1], Days: 3, Now: time.Now()}); err != nil {
@@ -166,29 +166,29 @@ func testRecall(t *testing.T) {
 	}
 	recall := func(sub string, days int32, validate bool, confirm, storage string) func(clients) outcome {
 		return func(c clients) outcome {
-			return call(c.replicas.Recall, &v1.RecallRequest{Tenant: "lab1", SubjectLabel: sub, Days: days, ValidateOnly: validate, Confirm: confirm, Storage: storage})
+			return call(c.replicas.Recall, &v1.RecallRequest{Tenant: "lab1", PatientLabel: sub, Days: days, ValidateOnly: validate, Confirm: confirm, Storage: storage})
 		}
 	}
 	n := int64(len(keys))
 	var token string
 	var asked []string
 	f.run(t, []tcase{
-		{name: "unauthenticated", as: nobody, call: recall(subject, 0, true, "", ""), code: connect.CodeUnauthenticated},
-		{name: "reader", as: f.lab1Reader, call: recall(subject, 0, true, "", ""), code: connect.CodePermissionDenied},
-		{name: "a token with validate_only", as: f.lab1Operator, call: recall(subject, 0, true, "x", ""), code: connect.CodeInvalidArgument, msg: "confirm"},
-		{name: "no token without validate_only", as: f.lab1Operator, call: recall(subject, 0, false, "", ""), code: connect.CodeInvalidArgument, msg: "confirm"},
-		{name: "days past 365", as: f.lab1Operator, call: recall(subject, 366, true, "", ""), code: connect.CodeInvalidArgument, msg: "days"},
-		{name: "a scan without its session", as: f.lab1Operator, call: func(c clients) outcome {
-			return call(c.replicas.Recall, &v1.RecallRequest{Tenant: "lab1", SubjectLabel: subject, ScanLabel: "s1", ValidateOnly: true})
+		{name: "unauthenticated", as: nobody, call: recall(patient, 0, true, "", ""), code: connect.CodeUnauthenticated},
+		{name: "reader", as: f.lab1Reader, call: recall(patient, 0, true, "", ""), code: connect.CodePermissionDenied},
+		{name: "a token with validate_only", as: f.lab1Operator, call: recall(patient, 0, true, "x", ""), code: connect.CodeInvalidArgument, msg: "confirm"},
+		{name: "no token without validate_only", as: f.lab1Operator, call: recall(patient, 0, false, "", ""), code: connect.CodeInvalidArgument, msg: "confirm"},
+		{name: "days past 365", as: f.lab1Operator, call: recall(patient, 366, true, "", ""), code: connect.CodeInvalidArgument, msg: "days"},
+		{name: "a series without its study", as: f.lab1Operator, call: func(c clients) outcome {
+			return call(c.replicas.Recall, &v1.RecallRequest{Tenant: "lab1", PatientLabel: patient, SeriesLabel: "s1", ValidateOnly: true})
 		}, code: connect.CodeInvalidArgument},
-		{name: "a subject the tenant does not hold", as: f.lab1Operator, call: recall("nobody-here", 0, true, "", ""), code: connect.CodeNotFound},
-		{name: "an online storage named", as: f.lab1Operator, call: recall(subject, 0, true, "", "copy"), code: connect.CodeFailedPrecondition,
+		{name: "a patient the tenant does not hold", as: f.lab1Operator, call: recall("nobody-here", 0, true, "", ""), code: connect.CodeNotFound},
+		{name: "an online storage named", as: f.lab1Operator, call: recall(patient, 0, true, "", "copy"), code: connect.CodeFailedPrecondition,
 			msg: "not of the archive tier"},
-		{name: "days above recall_days, operator", as: f.lab1Operator, call: recall(subject, 30, true, "", ""), code: connect.CodePermissionDenied,
+		{name: "days above recall_days, operator", as: f.lab1Operator, call: recall(patient, 30, true, "", ""), code: connect.CodePermissionDenied,
 			msg: "recall_days", audit: inTenant("lab1", master.OutcomeRefused)},
-		{name: "days above recall_days, admin's preview", as: f.lab1Admin, call: recall(subject, 30, true, "", "")},
-		{name: "the preview", as: f.lab1Operator, call: recall(subject, 0, true, "", ""),
-			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: subject,
+		{name: "days above recall_days, admin's preview", as: f.lab1Admin, call: recall(patient, 30, true, "", "")},
+		{name: "the preview", as: f.lab1Operator, call: recall(patient, 0, true, "", ""),
+			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: patient,
 				details: map[string]string{"validate_only": "true", "storages": "cold", "days": "cold:3", "objects": strconv.FormatInt(n-1, 10)}},
 			check: func(t *testing.T, o outcome) {
 				res := o.res.(*v1.RecallResponse)
@@ -199,10 +199,10 @@ func testRecall(t *testing.T) {
 				token = res.GetConfirm()
 			}},
 		{name: "a token of other days", as: f.lab1Operator, call: func(c clients) outcome {
-			return call(c.replicas.Recall, &v1.RecallRequest{Tenant: "lab1", SubjectLabel: subject, Days: 2, Confirm: token})
+			return call(c.replicas.Recall, &v1.RecallRequest{Tenant: "lab1", PatientLabel: patient, Days: 2, Confirm: token})
 		}, code: connect.CodeFailedPrecondition, msg: "confirm token"},
-		{name: "the recall", as: f.lab1Operator, call: func(c clients) outcome { return recall(subject, 0, false, token, "")(c) },
-			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: subject,
+		{name: "the recall", as: f.lab1Operator, call: func(c clients) outcome { return recall(patient, 0, false, token, "")(c) },
+			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: patient,
 				details: map[string]string{"validate_only": "false", "objects": strconv.FormatInt(n-1, 10)}},
 			check: func(t *testing.T, o outcome) {
 				res := o.res.(*v1.RecallResponse)
@@ -210,7 +210,7 @@ func testRecall(t *testing.T) {
 					t.Errorf("the recall answered %v, want %d asked and the one recalling joined", res, n-1)
 				}
 			}},
-		{name: "the same token again", as: f.lab1Operator, call: func(c clients) outcome { return recall(subject, 0, false, token, "")(c) },
+		{name: "the same token again", as: f.lab1Operator, call: func(c clients) outcome { return recall(patient, 0, false, token, "")(c) },
 			check: func(t *testing.T, o outcome) {
 				res := o.res.(*v1.RecallResponse)
 				if res.GetObjectsRequested() != n-1 || res.GetObjectsRecalling() != n {
@@ -255,8 +255,8 @@ func testVerifySample(t *testing.T) {
 		}
 	}
 	seed := int64(42)
-	held := map[string]tenant.ScanInstance{}
-	for _, p := range r.a.scans(t) {
+	held := map[string]tenant.SeriesInstance{}
+	for _, p := range r.a.seriesList(t) {
 		for _, h := range r.a.held(t, p) {
 			held[h.Key] = h
 		}
@@ -279,7 +279,7 @@ func testVerifySample(t *testing.T) {
 				for _, s := range drawn {
 					h, ok := held[s.GetKey()]
 					if !ok || s.GetSizeBytes() != h.Size || s.GetSha256() != h.ArchivedSHA256.String() || s.GetInstanceId() != h.SOPInstanceUID ||
-						s.GetRevision() != 1 || s.GetSubjectLabel() == "" || s.GetScanLabel() == "" {
+						s.GetRevision() != 1 || s.GetPatientLabel() == "" || s.GetSeriesLabel() == "" {
 						t.Errorf("a sampled object %v is not as the catalog holds it", s)
 					}
 				}

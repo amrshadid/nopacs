@@ -32,11 +32,11 @@ func (a *replacedArchive) ResolveInstances(_ context.Context, refs []tenant.Inst
 	return out, nil
 }
 
-func (a *replacedArchive) JobScanInstances(_ context.Context, _ tenant.WorkFence, after string, limit int) ([]tenant.ScanInstance, error) {
-	var out []tenant.ScanInstance
+func (a *replacedArchive) JobSeriesInstances(_ context.Context, _ tenant.WorkFence, after string, limit int) ([]tenant.SeriesInstance, error) {
+	var out []tenant.SeriesInstance
 	for _, u := range a.uids {
 		if u > after && len(out) < limit {
-			in := tenant.ScanInstance{SOPInstanceUID: u}
+			in := tenant.SeriesInstance{SOPInstanceUID: u}
 			if u == a.replaced {
 				in.Key = a.key
 			}
@@ -46,7 +46,7 @@ func (a *replacedArchive) JobScanInstances(_ context.Context, _ tenant.WorkFence
 	return out, nil
 }
 
-func (a *replacedArchive) DeletedJobInstances(context.Context, tenant.WorkFence, string, int) ([]tenant.ScanInstance, error) {
+func (a *replacedArchive) DeletedJobInstances(context.Context, tenant.WorkFence, string, int) ([]tenant.SeriesInstance, error) {
 	return nil, nil
 }
 
@@ -64,13 +64,13 @@ func TestMeetFindsTheReplacedRowAmongUIDsOfOneStem(t *testing.T) {
 	sorted := append([]string(nil), all...)
 	sort.Strings(sorted)
 	for _, uid := range []string{"1.2.3.19", "1.2.3.100", "1.2.3.199", "1.2.3.10", "1.2.3.1", "1.2.3.300", "1.2.3.299"} {
-		k, err := layout.RevisionKey(label.Path{Subject: "sub-01", Session: "ses-1", Scan: "a"}, uid, 2)
+		k, err := layout.RevisionKey(label.Path{Patient: "pat-01", Study: "stu-1", Series: "a"}, uid, 2)
 		if err != nil {
 			t.Fatal(err)
 		}
 		a := &replacedArchive{uids: sorted, replaced: uid, key: k}
 		// The stream gave the row as it was before the replace: revision 1.
-		old := tenant.ScanInstance{SOPInstanceUID: uid}
+		old := tenant.SeriesInstance{SOPInstanceUID: uid}
 		m, err := Meet(context.Background(), a, tenant.WorkFence{}, old)
 		if err != nil {
 			t.Fatal(err)

@@ -80,12 +80,12 @@ func (s jobService) createDeidJob(ctx context.Context, d access.Decision, p tena
 	if master.ValidateID("job id", id) != nil {
 		return nil, c.failIn(d, st, fault.New(fault.Internal, "api: the id source made a job id that is not valid"))
 	}
-	target, err := byID(ctx, p, "deid.id", dj.GetId(), labelsOf(dj.GetSubjectLabel(), dj.GetSessionLabel(), dj.GetScanLabel()), anyLevel...)
+	target, err := byID(ctx, p, "deid.id", dj.GetId(), labelsOf(dj.GetPatientLabel(), dj.GetStudyLabel(), dj.GetSeriesLabel()), anyLevel...)
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
 	nj := tenant.NewJob{ID: id, Kind: tenant.JobDeid, Mode: mode, Profile: ref, Created: c.now(),
-		Target: tenant.JobTarget{SubjectLabel: target.Subject, SessionLabel: target.Session, ScanLabel: target.Scan}}
+		Target: tenant.JobTarget{PatientLabel: target.Patient, StudyLabel: target.Study, SeriesLabel: target.Series}}
 	if !nj.Target.Whole() {
 		if err := nj.Target.Validate(); err != nil {
 			return nil, c.failIn(d, st, fieldOf("deid", err))

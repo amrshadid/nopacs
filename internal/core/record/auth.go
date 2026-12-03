@@ -11,7 +11,7 @@ import (
 
 // A correction record is authenticated: anyone who can write to a storage
 // can put an object under meta/.corrections/, and a record is what a
-// rebuild hides by, so a record planted there could hide a live subject
+// rebuild hides by, so a record planted there could hide a live patient
 // for good, or a record changed there could bring withdrawn data back. Each
 // record carries an HMAC-SHA-256 (RFC 2104) under a key derived from the
 // installation key for this use alone, which only the installation that
@@ -43,7 +43,7 @@ import (
 var ErrUnauthenticated = errors.New("record: not authenticated by the installation key")
 
 // Keyring makes the MACs of the records a tenant's storages hold beside its
-// scans, correction records and hold records, each kind under a key derived
+// series, correction records and hold records, each kind under a key derived
 // for it alone: package secret's Keys is one. The core states it as an
 // interface so it holds no key and does no key derivation itself.
 type Keyring interface {
@@ -87,7 +87,7 @@ func checkAuth(tenantID string, keys Keyring) error {
 // sealBody returns the MAC, in lowercase hex, of a record's body (encoded
 // with its key version set and without its "mac" field) under that version
 // of the kind's key (macOf), for the tenant and the record's id: the one
-// sealing of every record a tenant's storages hold beside its scans but the
+// sealing of every record a tenant's storages hold beside its series but the
 // owner record.
 func sealBody(macOf macFunc, version uint32, tenantID, id string, body []byte) (string, error) {
 	mac, err := macOf(version, macMessage(tenantID, id, body))

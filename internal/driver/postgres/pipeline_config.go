@@ -237,7 +237,7 @@ func (t *Tenant) UpdateStorage(ctx context.Context, s tenant.Storage, fields []t
 }
 
 // storageInUse says why a storage's files may not move or its configuration
-// go, or "" when nothing holds it: it holds an instance, a session names it,
+// go, or "" when nothing holds it: it holds an instance, a study names it,
 // or a reception that has not ended names it. The caller has locked the
 // storage's row, so each read here, a statement of its own under read
 // committed, sees every commit and identify that held the row before.
@@ -246,9 +246,9 @@ func storageInUse(ctx context.Context, tx pgx.Tx, name string) (string, error) {
 	if err != nil || holds {
 		return "it holds archived files", err
 	}
-	named, err := inUse(ctx, tx, sessionsOnStorageSQL, name)
+	named, err := inUse(ctx, tx, studiesOnStorageSQL, name)
 	if err != nil || named {
-		return "a session's files are on it, where every arrival of the session is archived", err
+		return "a study's files are on it, where every arrival of the study is archived", err
 	}
 	used, err := inUse(ctx, tx, storageUsedSQL, name)
 	if err != nil || used {
@@ -322,8 +322,8 @@ func (t *Tenant) DeleteStorage(ctx context.Context, name string, audit master.Au
 // UPDATE) and a change of where its files are (FOR NO KEY UPDATE) wait for
 // it, or it waits for them and then sees what they did. An attach of a
 // replica locks its primary's row so too: a commit's read of the replicas
-// then sees an attach committed first, and an attach's backfill a scan
-// committed first, so no scan is owed to no replica. A storage not there
+// then sees an attach committed first, and an attach's backfill a series
+// committed first, so no series is owed to no replica. A storage not there
 // is a precondition failure.
 func lockStorageShared(ctx context.Context, tx pgx.Tx, name string) error {
 	found, err := exists(ctx, tx, `SELECT 1 FROM storages WHERE name = $1 FOR SHARE`, name)

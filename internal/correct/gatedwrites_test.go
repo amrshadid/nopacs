@@ -54,10 +54,10 @@ func TestEveryCorrectionWriteLandsOnThePlaceTheGateAdmitted(t *testing.T) {
 	e, _, seen := gatedEngine(r)
 
 	// An instance delete: its records, then its purge's rewrite of the
-	// scan's manifest and metadata.
-	s := r.scanWith(3)
+	// series' manifest and metadata.
+	s := r.seriesWith(3)
 	in := r.held(pathOf(s))[0]
-	d, err := r.deleteNow(e, tenant.CorrectionTarget{Subject: s.SubjectLabel, Session: s.SessionLabel, Scan: s.Label, Instance: in.SOPInstanceUID})
+	d, err := r.deleteNow(e, tenant.CorrectionTarget{Patient: s.PatientLabel, Study: s.StudyLabel, Series: s.Label, Instance: in.SOPInstanceUID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,8 +69,8 @@ func TestEveryCorrectionWriteLandsOnThePlaceTheGateAdmitted(t *testing.T) {
 	// A relabel: its copies and its publish, then its purge, which removes
 	// the old keys and the directories it empties.
 	seen.forget()
-	s = r.scanWith(2)
-	c, err := e.Relabel(r.ctx, RelabelRequest{Target: tenant.CorrectionTarget{Subject: s.SubjectLabel, Session: s.SessionLabel, Scan: s.Label},
+	s = r.seriesWith(2)
+	c, err := e.Relabel(r.ctx, RelabelRequest{Target: tenant.CorrectionTarget{Patient: s.PatientLabel, Study: s.StudyLabel, Series: s.Label},
 		ToLabel: "renamed", Reason: "wrong series name", Audit: r.audit()})
 	if err != nil {
 		t.Fatal(err)
@@ -85,7 +85,7 @@ func TestEveryCorrectionWriteLandsOnThePlaceTheGateAdmitted(t *testing.T) {
 
 	// A replace: its new revision, the manifest and metadata naming it.
 	seen.forget()
-	s = r.scanWith(2)
+	s = r.seriesWith(2)
 	path := pathOf(s)
 	in = r.held(path)[0]
 	old, err := readAll(r.ctx, r.storage, in.Key, 1<<30)
@@ -104,9 +104,9 @@ func TestEveryCorrectionWriteLandsOnThePlaceTheGateAdmitted(t *testing.T) {
 
 	// A relabel stopped after its copy: the copies it removes.
 	seen.forget()
-	s = r.scans()[0]
-	c, err = e.Relabel(r.ctx, RelabelRequest{Target: tenant.CorrectionTarget{Subject: s.SubjectLabel}, ToLabel: "sub-moved",
-		Reason: "wrong subject id", Audit: r.audit()})
+	s = r.seriesList()[0]
+	c, err = e.Relabel(r.ctx, RelabelRequest{Target: tenant.CorrectionTarget{Patient: s.PatientLabel}, ToLabel: "pat-moved",
+		Reason: "wrong patient id", Audit: r.audit()})
 	if err != nil {
 		t.Fatal(err)
 	}

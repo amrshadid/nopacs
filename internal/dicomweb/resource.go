@@ -32,9 +32,9 @@ type Level int
 
 // The levels (PS3.4 C.6.2.1).
 const (
-	// Study is a study, which is a session of the catalog.
+	// Study is a study of the catalog.
 	Study Level = iota + 1
-	// Series is a series, which is a scan.
+	// Series is a series of the catalog.
 	Series
 	// Instance is an instance.
 	Instance

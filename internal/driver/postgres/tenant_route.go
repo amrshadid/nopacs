@@ -40,7 +40,7 @@ func (t *Tenant) RouteHits(ctx context.Context, receiver string, version int32) 
 	return t.sending().RouteHits(ctx, receiver, version)
 }
 
-// RecentSessions implements tenant.Routing.
-func (t *Tenant) RecentSessions(ctx context.Context, receiver string, limit int) ([]tenant.RoutedSession, error) {
-	return t.sending().RecentSessions(ctx, receiver, limit)
+// RecentStudies implements tenant.Routing.
+func (t *Tenant) RecentStudies(ctx context.Context, receiver string, limit int) ([]tenant.RoutedStudy, error) {
+	return t.sending().RecentStudies(ctx, receiver, limit)
 }

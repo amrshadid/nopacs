@@ -50,7 +50,7 @@ func (r *profileReviser) Revise(ctx context.Context, rv deidjob.Revision) error 
 	now := r.w.now()
 	audit := serverAudit(r.tenant, rerunMethod, rv.JobID, now)
 	audit.Details = map[string]string{"job": rv.JobID, "profile": rv.Profile.String(),
-		"target": strings.Join(nonEmpty(rv.Target.Subject, rv.Target.Session, rv.Target.Scan), "/")}
+		"target": strings.Join(nonEmpty(rv.Target.Patient, rv.Target.Study, rv.Target.Series), "/")}
 	if rv.KeyID != "" {
 		audit.Details["key"] = rv.KeyID
 	}

@@ -325,8 +325,8 @@ func (w *walker) file(dir *os.Root, name, p string, info fs.FileInfo) (outcome, 
 	switch why {
 	case importpath.OutsideLayout:
 		return w.skip(p, tenant.SkipOutsideLayout, info.Size(), "")
-	case importpath.UnmappedSession:
-		return w.skip(p, tenant.SkipUnmappedSession, info.Size(), "")
+	case importpath.UnmappedStudy:
+		return w.skip(p, tenant.SkipUnmappedStudy, info.Size(), "")
 	}
 	if info.Size() > w.rcv.MaxFileBytes {
 		return w.skip(p, tenant.SkipTooLarge, info.Size(), tenant.ImportDetailMaxFileBytes)

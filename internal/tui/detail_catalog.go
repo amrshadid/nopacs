@@ -9,12 +9,12 @@ import (
 )
 
 // This file draws the screens of what the archive holds and who reaches it as
-// panels: a scan, a key, a pixel template, a transfer and the values of a
+// panels: a series, a key, a pixel template, a transfer and the values of a
 // search's facet.
 
-// scanPanels are the panels of a scan: the series it is, its size, where it
+// seriesPanels are the panels of a series: the series it is, its size, where it
 // is kept and when, and its identifiers, which take the whole width.
-func scanPanels(c *ctx, s *v1.Scan) []panelSpec {
+func seriesPanels(c *ctx, s *v1.Series) []panelSpec {
 	w := s.GetValuesWithheld()
 	// The stable id first: what a platform keeps, since a label may change;
 	// a masked key is shown it too, as it is never a value of the data.

@@ -57,8 +57,8 @@ func renderEvents(root string) (string, error) {
 		"`--type` (`types` in the call) keeps only the types named. An event is written in the same transaction as the\n" +
 		"change it reports, and is kept for the tenant's `events.retention`. A client skips an event of a type it does\n" +
 		"not know and takes its cursor, so a type added in a later version breaks no client.\n\n" +
-		"An event that names a subject, a session or a scan carries their stable ids beside the labels (`subject_id`,\n" +
-		"`session_id`, `scan_id`; a move's `from_subject_id` and `to_subject_id`), read from the catalog when the event is\n" +
+		"An event that names a patient, a study or a series carries their stable ids beside the labels (`patient_id`,\n" +
+		"`study_id`, `series_id`; a move's `from_patient_id` and `to_patient_id`), read from the catalog when the event is\n" +
 		"written: a relabel and a move keep them, so a platform follows the data by them, and an id is empty only when\n" +
 		"the catalog held no row under the labels then (a reception not yet identified).\n\n" +
 		"The installation has a feed of its own, which `nopacs watch --installation` and `MonitorService.Watch` with\n" +

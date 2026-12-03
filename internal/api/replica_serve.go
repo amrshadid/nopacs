@@ -56,7 +56,7 @@ func (s replicaService) BackfillReplica(ctx context.Context, req *v1.BackfillRep
 
 // reasonReplicaNotAnswering is why a replicate job is not moving: the last
 // copy to its replica failed, as the replica's status says (its
-// last_fault), so the scans its backfill owes stay pending until the
+// last_fault), so the series its backfill owes stay pending until the
 // replica answers.
 const reasonReplicaNotAnswering = "replica not answering"
 
@@ -190,5 +190,5 @@ func sampledMessage(o tenant.StoredObject) *v1.SampledObject {
 		rev = k.Rev()
 	}
 	return &v1.SampledObject{Key: o.Key, SizeBytes: o.Size, Sha256: o.ArchivedSHA256.String(), InstanceId: o.SOPInstanceUID,
-		Revision: int32(rev), SubjectLabel: o.Path.Subject, SessionLabel: o.Path.Session, ScanLabel: o.Path.Scan} // #nosec G115 -- a revision is at most layout.MaxRevision.
+		Revision: int32(rev), PatientLabel: o.Path.Patient, StudyLabel: o.Path.Study, SeriesLabel: o.Path.Series} // #nosec G115 -- a revision is at most layout.MaxRevision.
 }

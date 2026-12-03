@@ -15,22 +15,22 @@ import (
 func TestJobCreateBatch(t *testing.T) {
 	r := jobRig(t)
 	list := filepath.Join(t.TempDir(), "cohort.txt")
-	if err := os.WriteFile(list, []byte("# the cohort\nsub-0017\n\nsub-0018/ses-1\nsub-0019/ses-1/scan-2\n"), 0o600); err != nil {
+	if err := os.WriteFile(list, []byte("# the cohort\npat-0017\n\npat-0018/stu-1\npat-0019/stu-1/ser-2\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	res := r.run("job", "create", "lab1", "--sender", "pacs", "--file", list)
-	if res.code != 0 || !strings.Contains(res.stdout, "3 send jobs to pacs") || !strings.Contains(res.stdout, "sub-0018/ses-1") ||
-		!strings.Contains(res.stdout, "sub-0019/ses-1/scan-2") || !strings.Contains(res.stdout, "-3") {
+	if res.code != 0 || !strings.Contains(res.stdout, "3 send jobs to pacs") || !strings.Contains(res.stdout, "pat-0018/stu-1") ||
+		!strings.Contains(res.stdout, "pat-0019/stu-1/ser-2") || !strings.Contains(res.stdout, "-3") {
 		t.Fatalf("job create --file: %+v", res)
 	}
 	js := r.run("job", "create", "lab1", "--sender", "pacs", "--file", list, "--json")
-	if js.code != 0 || strings.Count(js.stdout, `"subjectLabel"`) < 3 {
+	if js.code != 0 || strings.Count(js.stdout, `"patientLabel"`) < 3 {
 		t.Errorf("job create --file --json: %+v", js)
 	}
 	for _, args := range [][]string{
-		{"sub-0017", "--file", list},
+		{"pat-0017", "--file", list},
 		{"--file", list, "--from-search", `Modality == "MR"`},
-		{"--file", list, "--level", "session"},
+		{"--file", list, "--level", "study"},
 		{"--file", list, "--wait"},
 	} {
 		got := r.run(append([]string{"job", "create", "lab1", "--sender", "pacs"}, args...)...)

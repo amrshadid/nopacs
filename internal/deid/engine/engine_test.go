@@ -262,14 +262,14 @@ func TestEveryUIDRemappedIsValidAndKeyed(t *testing.T) {
 	}
 }
 
-// TestDatesShiftConsistentlyPerSubject guards the date shift: one subject
+// TestDatesShiftConsistentlyPerPatient guards the date shift: one patient
 // gets one shift in every file, within the profile's bound and never zero;
 // DT keeps its time, fraction and offset; partial dates keep their
 // precision and are shifted from the middle of their period, so a year is
 // not always the year before, and one the shift leaves as it was is
 // emptied rather than kept as received; an impossible date fails; and a
-// file without a Patient ID fails as no_subject.
-func TestDatesShiftConsistentlyPerSubject(t *testing.T) {
+// file without a Patient ID fails as no_patient.
+func TestDatesShiftConsistentlyPerPatient(t *testing.T) {
 	for _, most := range []int32{1, 7, 365, 3650} {
 		for i := range 500 {
 			d := ShiftDays(testKeys.Date, fmt.Sprint("P", i), most)
@@ -334,12 +334,12 @@ func TestDatesShiftConsistentlyPerSubject(t *testing.T) {
 	apply(t, en, a)
 	apply(t, en, b)
 	if x, y := mustText(t, a, tStudyDate), mustText(t, b, tStudyDate); x != y || x == "20200610" {
-		t.Errorf("one subject's dates: %s and %s", x, y)
+		t.Errorf("one patient's dates: %s and %s", x, y)
 	}
 	noID := build(t, el{tStudyDate, "DA", "20200610"})
 	_, err := en.Apply(context.Background(), noID, Reception{})
 	var f *Failure
-	if !errors.As(err, &f) || f.Cause != CauseNoSubject || f.Reason() != ReasonFailed || f.Detail() != "no_subject" {
+	if !errors.As(err, &f) || f.Cause != CauseNoPatient || f.Reason() != ReasonFailed || f.Detail() != "no_patient" {
 		t.Fatalf("no Patient ID: %v", err)
 	}
 	if got := mustText(t, noID, tStudyDate); got != "20200610" {
@@ -368,7 +368,7 @@ func TestAgesAndDatesGeneralize(t *testing.T) {
 
 // TestHashEqualsTheLabelCode guards that a hashed identifier is the code
 // the naming rule's {#...} gives the same value, padding removed, so a
-// file's Patient ID equals its subject's label; and that a CS value's
+// file's Patient ID equals its patient's label; and that a CS value's
 // code is in upper case, as CS requires.
 func TestHashEqualsTheLabelCode(t *testing.T) {
 	en := newTestEngine(t, testKeys, Options{}, rule("id", kw("PatientID"), aHash), rule("mod", kw("Modality"), aHash))

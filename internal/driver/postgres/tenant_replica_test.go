@@ -7,23 +7,23 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// TestCommitBesideAttachQueuesTheScan guards a scan committed while a
+// TestCommitBesideAttachQueuesTheSeries guards a series committed while a
 // replica of its storage is being attached: the attach's backfill cannot
-// see the scan, not yet committed, so the commit's read of the replicas
+// see the series, not yet committed, so the commit's read of the replicas
 // must see the attach, which it does because the commit reads its
-// storage's row FOR SHARE before anything else of the scan, which waits for
+// storage's row FOR SHARE before anything else of the series, which waits for
 // the attach's lock of that row. The order is made so on
 // every run: the attach is held, after its backfill, at its audit entry,
 // whose id an open transaction of the test has written; the commit is
 // started then, and the test lets the attach go once the commit waits (or
-// has ended, as it would if it took no lock). The scan must then be owed
+// has ended, as it would if it took no lock). The series must then be owed
 // to the replica.
-func TestCommitBesideAttachQueuesTheScan(t *testing.T) {
+func TestCommitBesideAttachQueuesTheSeries(t *testing.T) {
 	e := newCenv(t, 2, 4)
 	e.storage("store")
 	e.storage("copy")
 	e.receiver("a", "store", 11112)
-	r, fs := e.identified("a", cUID(1, 0), "store", "sub-01", "ses-1", func(r tenant.Reception) []tenant.ReceivedFile {
+	r, fs := e.identified("a", cUID(1, 0), "store", "pat-01", "stu-1", func(r tenant.Reception) []tenant.ReceivedFile {
 		return []tenant.ReceivedFile{cFile(r, 0, 0), cFile(r, 0, 1), cFile(r, 0, 2)}
 	})
 	claims := make([]tenant.InstanceClaim, len(fs))
@@ -49,7 +49,7 @@ func TestCommitBesideAttachQueuesTheScan(t *testing.T) {
 	e.waitBlocked(1)
 	committed := make(chan error, 1)
 	go func() {
-		_, err := e.stores[1].CommitScan(e.ctx, scanCommit(r, "sub-01", "ses-1", "scan-1", "store", fs))
+		_, err := e.stores[1].CommitSeries(e.ctx, seriesCommit(r, "pat-01", "stu-1", "ser-1", "store", fs))
 		committed <- err
 	}()
 	var commitErr error
@@ -76,8 +76,8 @@ func TestCommitBesideAttachQueuesTheScan(t *testing.T) {
 	if !commitEnded {
 		commitErr = <-committed
 	}
-	e.ok("CommitScan", commitErr)
-	if n := e.scalar(`SELECT count(*) FROM replica_scans WHERE replica = 'copy' AND series_uid = $1`, cUID(2, 0)); n != 1 {
-		t.Errorf("the scan committed beside the attach has %d rows on the replica, want 1: it is owed to no replica", n)
+	e.ok("CommitSeries", commitErr)
+	if n := e.scalar(`SELECT count(*) FROM replica_series WHERE replica = 'copy' AND series_uid = $1`, cUID(2, 0)); n != 1 {
+		t.Errorf("the series committed beside the attach has %d rows on the replica, want 1: it is owed to no replica", n)
 	}
 }

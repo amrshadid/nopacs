@@ -50,7 +50,7 @@ const (
 	detailMissing       = "its file is missing from the storage"
 	detailMetaDisagrees = "not sent: its file meta information and its data set name different SOP classes or instances"
 	detailNoMeta        = "not sent: its file meta information cannot be read, so what its data set is and where it starts are not known"
-	detailTooManyKinds  = "not sent: the scan holds more kinds of instance than one association proposes"
+	detailTooManyKinds  = "not sent: the series holds more kinds of instance than one association proposes"
 	detailDeleted       = "not sent: a correction deleted it after the job was made"
 	detailAsReceived    = "not sent: archived as received, and the sender is not allowed identified data"
 	detailNoProvenance  = "not sent: its profile version is not recorded whole, and the sender is not allowed identified data"
@@ -72,7 +72,7 @@ func refused(code tenant.JobFailureCode, status int32, detail string) result {
 
 func owed() result { return result{kind: resultOwed} }
 
-// recorder holds a scan unit's answers since its cursor and writes them,
+// recorder holds a series unit's answers since its cursor and writes them,
 // fenced by the unit's lease, in batches of at most MaxBatch instances or
 // BatchInterval.
 type recorder struct {
@@ -105,7 +105,7 @@ func (r *recorder) reset() {
 }
 
 // count adds res of in to the batch's counts and failures.
-func (r *recorder) tally(in tenant.ScanInstance, res result) {
+func (r *recorder) tally(in tenant.SeriesInstance, res result) {
 	b := &r.batch
 	switch res.kind {
 	case resultSent:
@@ -133,7 +133,7 @@ func (r *recorder) tally(in tenant.ScanInstance, res result) {
 
 // add records res of in, the next instance of the unit's stream after
 // those added before it.
-func (r *recorder) add(in tenant.ScanInstance, res result) {
+func (r *recorder) add(in tenant.SeriesInstance, res result) {
 	if res.kind == resultOwed {
 		r.batch.Owed = append(r.batch.Owed, in.SOPInstanceUID)
 		if r.count == 0 {
@@ -148,7 +148,7 @@ func (r *recorder) add(in tenant.ScanInstance, res result) {
 
 // settle records res of in, an instance owed to the unit tried again by
 // name: never owed again.
-func (r *recorder) settle(in tenant.ScanInstance, res result) {
+func (r *recorder) settle(in tenant.SeriesInstance, res result) {
 	if res.kind == resultOwed {
 		res = refused(tenant.FailurePeerUnaccounted, 0, detailUnaccounted)
 	}
@@ -177,9 +177,9 @@ func (r *recorder) flush(ctx context.Context) (job tenant.Job, ok bool, err erro
 	return job, true, nil
 }
 
-// end writes what the batch holds and ends the scan (EndJobScan).
+// end writes what the batch holds and ends the series (EndJobSeries).
 func (r *recorder) end(ctx context.Context) (tenant.Job, error) {
-	job, err := r.p.EndJobScan(ctx, r.progress())
+	job, err := r.p.EndJobSeries(ctx, r.progress())
 	if err == nil {
 		r.cursor = r.to
 		r.reset()

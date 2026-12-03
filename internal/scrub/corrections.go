@@ -14,10 +14,10 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// A correction (tenant.Corrections) changes a scan's files on its storage
+// A correction (tenant.Corrections) changes a series' files on its storage
 // before and after the catalog shows the change: a relabel copies a tree
 // to its new labels before its publish and keeps the old one until its
-// purge, a replace puts its new revision and rewrites the scan's manifest
+// purge, a replace puts its new revision and rewrites the series' manifest
 // and metadata before its publish and keeps the superseded revision until
 // its purge, and a delete hides the catalog's rows at its publish and
 // removes the objects only at its purge. What a correction not yet purged
@@ -28,7 +28,7 @@ import (
 // A correction record under meta/.corrections/ whose correction has no
 // row (the database restored from before it, or lost) is counted
 // (tenant.TallyCorrectionRecordOnly) and explains only objects nothing
-// names, by what the scan's own manifest lists; it never explains a
+// names, by what the series' own manifest lists; it never explains a
 // manifest, a metadata line or an instance that differs, since a record
 // on a storage can be damaged or written by hand like any other object. A
 // record whose MAC does not verify under the installation key for the
@@ -42,10 +42,10 @@ import (
 // storage and not yet purged.
 var pendingStates = []record.State{record.StatePrepared, record.StateCommitted, record.StatePurging}
 
-// scanExpect is what the corrections not yet purged of one scan, by the
+// seriesExpect is what the corrections not yet purged of one series, by the
 // database's rows, make expected of its files although the catalog does
 // not name it.
-type scanExpect struct {
+type seriesExpect struct {
 	// hidden are the instances a committed instance delete hides: their
 	// objects and lines stay until the purge rewrites the manifest and
 	// metadata without them.
@@ -60,8 +60,8 @@ type scanExpect struct {
 	keys map[string]bool
 }
 
-// any reports whether a correction of the scan is pending.
-func (e *scanExpect) any() bool { return len(e.hidden)+len(e.next)+len(e.keys) > 0 }
+// any reports whether a correction of the series is pending.
+func (e *seriesExpect) any() bool { return len(e.hidden)+len(e.next)+len(e.keys) > 0 }
 
 // listCorrections calls fn with every correction of the kinds given not
 // yet purged, by the database's rows.
@@ -107,18 +107,18 @@ func (u *unitRun) listFiltered(filter tenant.CorrectionFilter, fn func(tenant.Co
 }
 
 // expect reads, once a look, what the corrections not yet purged of the
-// scan make expected; read only when a look found something they may
-// explain, so a scan with no difference costs no read of them.
-func (s *scanCheck) expect() (*scanExpect, error) {
+// series make expected; read only when a look found something they may
+// explain, so a series with no difference costs no read of them.
+func (s *seriesCheck) expect() (*seriesExpect, error) {
 	if s.exp != nil {
 		return s.exp, nil
 	}
-	e := &scanExpect{hidden: map[string]bool{}, next: map[string]manifest.File{}, keys: map[string]bool{}}
+	e := &seriesExpect{hidden: map[string]bool{}, next: map[string]manifest.File{}, keys: map[string]bool{}}
 	err := s.u.listCorrections([]record.Kind{record.KindDelete, record.KindReplace, record.KindEdit}, func(c tenant.Correction) error {
 		if c.Kind == record.KindEdit {
 			return s.expectEdit(e, c)
 		}
-		if c.Target.Path() != s.scan.Path || c.Target.Instance == "" {
+		if c.Target.Path() != s.series.Path || c.Target.Instance == "" {
 			return nil
 		}
 		uid := c.Target.Instance
@@ -128,7 +128,7 @@ func (s *scanCheck) expect() (*scanExpect, error) {
 				e.hidden[uid] = true
 			}
 		case record.KindReplace:
-			key, err := layout.RevisionKey(s.scan.Path, uid, c.NewRevision)
+			key, err := layout.RevisionKey(s.series.Path, uid, c.NewRevision)
 			if err != nil {
 				return nil // a revision no key names: nothing it can explain
 			}
@@ -154,7 +154,7 @@ func (s *scanCheck) expect() (*scanExpect, error) {
 
 // hiddenOf returns the instances a committed delete hides, read only when
 // uids, the instances the catalog lacks, is not empty.
-func (s *scanCheck) hiddenOf(uids []string) (map[string]bool, error) {
+func (s *seriesCheck) hiddenOf(uids []string) (map[string]bool, error) {
 	if len(uids) == 0 {
 		return nil, nil
 	}
@@ -168,7 +168,7 @@ func (s *scanCheck) hiddenOf(uids []string) (map[string]bool, error) {
 // sidecarLineExpected reports whether a metadata line that is not as the
 // catalog holds its instance is the one a prepared replace wrote for its
 // new revision.
-func (s *scanCheck) sidecarLineExpected(uid, key, sum string, size int64) (bool, error) {
+func (s *seriesCheck) sidecarLineExpected(uid, key, sum string, size int64) (bool, error) {
 	e, err := s.expect()
 	if err != nil {
 		return false, err
@@ -177,28 +177,28 @@ func (s *scanCheck) sidecarLineExpected(uid, key, sum string, size int64) (bool,
 	return ok && nextAgrees(n, key, size, size, sum), nil
 }
 
-// expectedObject reports whether an object under the scan's keys that
+// expectedObject reports whether an object under the series' keys that
 // nothing names is one a correction not yet purged keeps there: a
 // replace's new or superseded revision, by the database's rows or, for a
 // replace with no row, by its record on the storage.
-func (s *scanCheck) expectedObject(key string) (bool, error) {
+func (s *seriesCheck) expectedObject(key string) (bool, error) {
 	e, err := s.expect()
 	if err != nil || e.keys[key] {
 		return err == nil, err
 	}
 	if s.recs == nil {
-		recs, _, err := s.u.recordsOnly(s.store, s.scan.Storage)
+		recs, _, err := s.u.recordsOnly(s.store, s.series.Storage)
 		if err != nil {
 			return false, err
 		}
 		s.recs = map[string]bool{}
 		for _, r := range recs {
-			editRecordKeys(s.recs, r, s.scan.Path)
-			if r.Kind != record.KindReplace || r.Replace == nil || !pending(r.State) || len(r.Scans) != 1 || pathOfScan(r.Scans[0]) != s.scan.Path {
+			editRecordKeys(s.recs, r, s.series.Path)
+			if r.Kind != record.KindReplace || r.Replace == nil || !pending(r.State) || len(r.Series) != 1 || pathOfSeries(r.Series[0]) != s.series.Path {
 				continue
 			}
 			for _, n := range []int{r.Replace.OldRevision, r.Replace.NewRevision} {
-				if k, err := layout.RevisionKey(s.scan.Path, r.Replace.SOPInstanceUID, n); err == nil {
+				if k, err := layout.RevisionKey(s.series.Path, r.Replace.SOPInstanceUID, n); err == nil {
 					s.recs[k] = true
 				}
 			}
@@ -208,7 +208,7 @@ func (s *scanCheck) expectedObject(key string) (bool, error) {
 }
 
 // manifestCorrected reports whether a manifest that is not of the checksum
-// the catalog holds is the one a correction not yet purged of the scan
+// the catalog holds is the one a correction not yet purged of the series
 // wrote: a prepared replace's, naming its new revision before the publish
 // gives the catalog the new checksum, or an instance delete's purge's,
 // written without the hidden instance before the purge ends. It is when
@@ -216,7 +216,7 @@ func (s *scanCheck) expectedObject(key string) (bool, error) {
 // catalog holds as the catalog holds it or as a prepared replace wrote it,
 // and lists nothing else but instances a delete hides. It returns the keys
 // the manifest lists then.
-func (s *scanCheck) manifestCorrected(v catalogView, data []byte) (map[string]bool, bool, error) {
+func (s *seriesCheck) manifestCorrected(v catalogView, data []byte) (map[string]bool, bool, error) {
 	m, err := manifest.Decode(bytes.NewReader(data))
 	if err != nil {
 		return nil, false, nil
@@ -253,7 +253,7 @@ func (s *scanCheck) manifestCorrected(v catalogView, data []byte) (map[string]bo
 
 // lineAgrees reports whether a manifest's line says of its instance what
 // the catalog's row says.
-func lineAgrees(f manifest.File, in tenant.ScanInstance) bool {
+func lineAgrees(f manifest.File, in tenant.SeriesInstance) bool {
 	return f.Key == in.Key && f.Offset == in.Offset && f.Length == in.Length && f.Size == in.Size && f.SHA256 == in.ArchivedSHA256.String()
 }
 
@@ -262,9 +262,9 @@ func pending(st record.State) bool {
 	return st == record.StatePrepared || st == record.StateCommitted || st == record.StatePurging
 }
 
-// pathOfScan returns a record's scan's labels.
-func pathOfScan(s record.Scan) label.Path {
-	return label.Path{Subject: s.Subject, Session: s.Session, Scan: s.Scan}
+// pathOfSeries returns a record's series' labels.
+func pathOfSeries(s record.Series) label.Path {
+	return label.Path{Patient: s.Patient, Study: s.Study, Series: s.Series}
 }
 
 // recordCount counts the correction records of a storage a scrub reads.
@@ -347,8 +347,8 @@ func (u *unitRun) recordsOnly(store Storage, storage string) ([]record.Correctio
 	return out, n, nil
 }
 
-// coverage is, by a scan's labels, what corrections not yet purged leave
-// under them on one storage while the catalog holds no scan there: each
+// coverage is, by a series' labels, what corrections not yet purged leave
+// under them on one storage while the catalog holds no series there: each
 // path whose own manifest names what is expected, and the paths whose
 // manifests' objects a relabel copies to it.
 type coverage map[label.Path][]label.Path
@@ -365,9 +365,9 @@ func (c coverage) add(to, from label.Path) {
 }
 
 // coverageOf reads what the corrections not yet purged leave on the
-// storage: by the database's rows, a published delete's scans and a
+// storage: by the database's rows, a published delete's series and a
 // relabel's or a move's old and new trees; by the records with no row that
-// verify, the same. A correction's scans are those of catalog, the storage whose scans
+// verify, the same. A correction's series are those of catalog, the storage whose series
 // the catalog holds for this one (its primary, for a replica, which holds
 // the same keys). It returns how many records have no row, and how many of
 // those do not verify.
@@ -376,15 +376,15 @@ func (u *unitRun) coverageOf(store Storage, storage, catalog string) (coverage, 
 	err := u.listCorrections(nil, func(c tenant.Correction) error {
 		if c.Kind == record.KindReplace || c.Kind == record.KindEdit ||
 			c.Kind == record.KindDelete && (c.State == record.StatePrepared || c.Level == record.LevelInstance) {
-			return nil // a replace's and an edit's scans, and an instance delete's, stay in the catalog
+			return nil // a replace's and an edit's series, and an instance delete's, stay in the catalog
 		}
 		ctx, cancel := context.WithTimeout(u.ctx, opTimeout)
-		scans, err := u.p.CorrectionScans(ctx, c.ID)
+		seriesList, err := u.p.CorrectionSeries(ctx, c.ID)
 		cancel()
 		if err != nil {
 			return err
 		}
-		for _, s := range scans {
+		for _, s := range seriesList {
 			if s.Storage != catalog {
 				continue
 			}
@@ -408,8 +408,8 @@ func (u *unitRun) coverageOf(store Storage, storage, catalog string) (coverage, 
 			r.Kind == record.KindDelete && (r.State == record.StatePrepared || r.Level == record.LevelInstance) {
 			continue
 		}
-		for _, s := range r.Scans {
-			p := pathOfScan(s)
+		for _, s := range r.Series {
+			p := pathOfSeries(s)
 			cov.add(p, p)
 			if r.Relabel != nil {
 				if to, ok := relabeled(p, *r.Relabel); ok {
@@ -427,22 +427,22 @@ func (u *unitRun) coverageOf(store Storage, storage, catalog string) (coverage, 
 	return cov, n, nil
 }
 
-// relabeled returns the labels a relabel gives the scan at p.
+// relabeled returns the labels a relabel gives the series at p.
 func relabeled(p label.Path, r record.Relabel) (label.Path, bool) {
 	switch r.Level {
-	case record.LevelSubject:
-		p.Subject = r.To
-	case record.LevelSession:
-		p.Session = r.To
-	case record.LevelScan:
-		p.Scan = r.To
+	case record.LevelPatient:
+		p.Patient = r.To
+	case record.LevelStudy:
+		p.Study = r.To
+	case record.LevelSeries:
+		p.Series = r.To
 	default:
 		return label.Path{}, false
 	}
 	return p, true
 }
 
-// expectedUnder returns the keys under the scan path p that the
+// expectedUnder returns the keys under the series path p that the
 // corrections covering it (from) leave there: p's manifest and metadata,
 // each object p's own manifest lists, and each object a manifest under a
 // path a relabel copies from lists, at its key under p.

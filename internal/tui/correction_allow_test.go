@@ -7,13 +7,13 @@ import (
 	"github.com/amrshadid/nopacs/internal/testkit/fakeserver"
 )
 
-// purgedDelete is a tenant with a purged delete that still holds a subject and
+// purgedDelete is a tenant with a purged delete that still holds a patient and
 // a study, and a committed one that does not allow anything yet.
 func purgedDelete(f *fakeserver.Server) {
 	correctionSetup(f)
 	f.AddCorrection("t000", &v1.Correction{Id: "cor_3", Kind: v1.CorrectionKind_CORRECTION_KIND_DELETE, State: v1.CorrectionState_CORRECTION_STATE_PURGED,
-		Target: &v1.CorrectionTarget{SubjectLabel: "sub-7"}, Reason: "consent withdrawn", Counts: &v1.CorrectionCounts{Instances: 2}, CreateTime: timestamp(-48),
-		Holds: []*v1.HeldValue{{Kind: v1.HeldValueKind_HELD_VALUE_KIND_SUBJECT, Value: "sub-7"}, {Kind: v1.HeldValueKind_HELD_VALUE_KIND_STUDY, Value: "2.25.1234"}}})
+		Target: &v1.CorrectionTarget{PatientLabel: "pat-7"}, Reason: "consent withdrawn", Counts: &v1.CorrectionCounts{Instances: 2}, CreateTime: timestamp(-48),
+		Holds: []*v1.HeldValue{{Kind: v1.HeldValueKind_HELD_VALUE_KIND_PATIENT, Value: "pat-7"}, {Kind: v1.HeldValueKind_HELD_VALUE_KIND_STUDY, Value: "2.25.1234"}}})
 }
 
 // TestAllowArrivalsLiftsOneValueAfterTheIdIsTyped guards a purged delete's
@@ -26,7 +26,7 @@ func TestAllowArrivalsLiftsOneValueAfterTheIdIsTyped(t *testing.T) {
 		r := newRig(t, w, h, purgedDelete)
 		r.key("enter", "enter", "x")
 		r.key("enter")
-		r.expect("Correction cor_3", "Arrivals held", "subject sub-7", "study 2.25.1234", "allow arrivals")
+		r.expect("Correction cor_3", "Arrivals held", "patient pat-7", "study 2.25.1234", "allow arrivals")
 		r.key("a")
 		r.expect("Allow arrivals of cor_3", "$ nopacs correction allow t000 cor_3")
 		r.submit()
@@ -43,7 +43,7 @@ func TestAllowArrivalsLiftsOneValueAfterTheIdIsTyped(t *testing.T) {
 		if req.GetId() != "cor_3" || req.GetValue().GetKind() != v1.HeldValueKind_HELD_VALUE_KIND_STUDY || req.GetValue().GetValue() != "2.25.1234" || req.GetReason() != "consent given again" {
 			t.Errorf("the request is not the one value chosen: %v", &req)
 		}
-		r.expect("subject sub-7")
+		r.expect("patient pat-7")
 		r.refuse("study 2.25.1234")
 	})
 }

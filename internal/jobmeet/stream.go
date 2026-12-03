@@ -10,7 +10,7 @@ import (
 type Item struct {
 	// Instance is the instance as the stream gave it; for a deleted one
 	// only its UID, size and reception are known.
-	Instance tenant.ScanInstance
+	Instance tenant.SeriesInstance
 	// Deleted says a correction deleted the instance since the job was
 	// made: it is to be refused, never read.
 	Deleted bool
@@ -37,7 +37,7 @@ type Stream struct {
 // source is one ordered source of a Stream: a page, where it is in it, the
 // last UID read and whether the source has no more.
 type source struct {
-	page  []tenant.ScanInstance
+	page  []tenant.SeriesInstance
 	i     int
 	after string
 	done  bool
@@ -54,12 +54,12 @@ func NewStream(a Archive, fence tenant.WorkFence, after string) *Stream {
 // bounds the database reads it makes.
 func (s *Stream) Next(ctx context.Context) (Item, bool, error) {
 	for {
-		if err := s.fill(&s.live, func() ([]tenant.ScanInstance, error) {
-			return s.a.JobScanInstances(ctx, s.fence, s.live.after, Page)
+		if err := s.fill(&s.live, func() ([]tenant.SeriesInstance, error) {
+			return s.a.JobSeriesInstances(ctx, s.fence, s.live.after, Page)
 		}); err != nil {
 			return Item{}, false, err
 		}
-		if err := s.fill(&s.gone, func() ([]tenant.ScanInstance, error) {
+		if err := s.fill(&s.gone, func() ([]tenant.SeriesInstance, error) {
 			return s.a.DeletedJobInstances(ctx, s.fence, s.gone.after, Page)
 		}); err != nil {
 			return Item{}, false, err
@@ -90,7 +90,7 @@ func (s *Stream) Next(ctx context.Context) (Item, bool, error) {
 }
 
 // fill reads the next page of src when it is used up and not done.
-func (s *Stream) fill(src *source, read func() ([]tenant.ScanInstance, error)) error {
+func (s *Stream) fill(src *source, read func() ([]tenant.SeriesInstance, error)) error {
 	if src.i < len(src.page) || src.done {
 		return nil
 	}
@@ -106,9 +106,9 @@ func (s *Stream) fill(src *source, read func() ([]tenant.ScanInstance, error)) e
 }
 
 // peek returns the next instance of src without taking it.
-func (src *source) peek() (tenant.ScanInstance, bool) {
+func (src *source) peek() (tenant.SeriesInstance, bool) {
 	if src.i < len(src.page) {
 		return src.page[src.i], true
 	}
-	return tenant.ScanInstance{}, false
+	return tenant.SeriesInstance{}, false
 }

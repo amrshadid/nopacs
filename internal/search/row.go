@@ -8,22 +8,22 @@ import (
 	"github.com/amrshadid/nopacs/internal/query"
 )
 
-// Cell is what a scan's row holds of one attribute.
+// Cell is what a series' row holds of one attribute.
 type Cell struct {
 	// Texts are the attribute's values written as its column holds them
-	// (query.ColumnValue): at most one for an attribute held in the scan's
+	// (query.ColumnValue): at most one for an attribute held in the series'
 	// row, every distinct value for a multi-valued one. Empty when the
-	// scan's file has none, or none of the attribute's type.
+	// series' file has none, or none of the attribute's type.
 	Texts []string `json:"t,omitempty"`
 	// Number is a number attribute's value, nil for none.
 	Number *float64 `json:"n,omitempty"`
 }
 
-// Row is what the search table holds of one scan: one Cell for each
+// Row is what the search table holds of one series: one Cell for each
 // attribute, in the order of Attributes.
 type Row struct {
 	// Source is the SOP Instance UID of the file the values were read
-	// from: the scan's file with the lowest UID, so the row is the same
+	// from: the series' file with the lowest UID, so the row is the same
 	// whichever order the files arrived in and a rebuild from the metadata
 	// file makes the row an archive step made. Empty for a row with no
 	// header (the zero Row).
@@ -46,7 +46,7 @@ func (r Row) Cell(keyword string) (Cell, bool) {
 	return Cell{}, false
 }
 
-// Extract reads the row of a scan from the data set of its file source (the
+// Extract reads the row of a series from the data set of its file source (the
 // file's SOP Instance UID): each attribute's values as routing reads them
 // (query.Values) in the form its column holds (query.ColumnValue). An
 // attribute the file does not hold, holds only empty values, or holds
@@ -101,7 +101,7 @@ func ExtractJSON(js []byte, source string) Row {
 	return Extract(ds, source)
 }
 
-// Empty returns the row of a scan whose header gave no value: every cell
+// Empty returns the row of a series whose header gave no value: every cell
 // empty, from the source NoSource.
 func Empty() Row { return Row{Source: NoSource, Cells: make([]Cell, len(attributes))} }
 

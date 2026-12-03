@@ -18,17 +18,17 @@ import (
 	"github.com/amrshadid/nopacs/internal/testkit"
 )
 
-// ghostDeleted puts on the storage a scan tree the catalog does not hold,
+// ghostDeleted puts on the storage a series tree the catalog does not hold,
 // two instances and the manifest naming them, a committed delete's record
-// of that scan with no row, as encode writes it, and an object beside them
+// of that series with no row, as encode writes it, and an object beside them
 // that the manifest does not name. It returns the two instances' keys and
 // the stray object's key.
 func (r *corrRig) ghostDeleted(encode func(record.Correction) []byte) ([]string, string) {
 	r.t.Helper()
-	ghost := label.Path{Subject: "sub-ghost", Session: "ses-ghost", Scan: "scan-ghost"}
+	ghost := label.Path{Patient: "pat-ghost", Study: "stu-ghost", Series: "ser-ghost"}
 	var lines []manifest.File
 	var keys []string
-	for i, b := range [][]byte{[]byte("first instance of a scan deleted"), []byte("second instance of a scan deleted")} {
+	for i, b := range [][]byte{[]byte("first instance of a series deleted"), []byte("second instance of a series deleted")} {
 		uid := "1.2.826.0.1.3680043.2.1125.77." + string(rune('1'+i))
 		key, err := layout.InstanceKey(ghost, uid)
 		if err != nil {
@@ -48,9 +48,9 @@ func (r *corrRig) ghostDeleted(encode func(record.Correction) []byte) ([]string,
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	b := encode(record.Correction{Format: record.Format, ID: id, Kind: record.KindDelete, Level: record.LevelScan,
+	b := encode(record.Correction{Format: record.Format, ID: id, Kind: record.KindDelete, Level: record.LevelSeries,
 		State: record.StateCommitted, ReasonSHA256: record.ReasonDigest("consent withdrawn"), Created: now, CommittedAt: now,
-		PurgeAfter: now.Add(24 * time.Hour), Scans: []record.Scan{{Subject: ghost.Subject, Session: ghost.Session, Scan: ghost.Scan,
+		PurgeAfter: now.Add(24 * time.Hour), Series: []record.Series{{Patient: ghost.Patient, Study: ghost.Study, Series: ghost.Series,
 			StudyUID: "1.2.826.0.1.3680043.2.1125.77", SeriesUID: "1.2.826.0.1.3680043.2.1125.77.0"}}})
 	rk, _ := layout.CorrectionKey(id)
 	if _, err := r.store.Put(r.ctx, rk, bytes.NewReader(b)); err != nil {
@@ -68,7 +68,7 @@ var macField = regexp.MustCompile(`,"mac":"[0-9a-f]{64}"`)
 // with no row whose MAC is missing or does not verify for the tenant (one
 // with no MAC, one of another tenant, one of another installation's key
 // file, one with a byte changed after signing) explains nothing: the
-// objects its scan's manifest names are orphans as the stray beside them
+// objects its series' manifest names are orphans as the stray beside them
 // is, and the record is tallied unauthenticated as well as with no row.
 func TestScrubTrustsNoUnauthenticatedRecord(t *testing.T) {
 	other := testkit.InstallationKeys(t)

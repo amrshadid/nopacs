@@ -17,8 +17,8 @@ import (
 // start: the host shows them to the model with the tool list.
 const mcpInstructions = `Access to a NoPACs research imaging archive through a masked key: ` +
 	`every value answered is the archived, de-identified one, and the key is refused whatever chooses where data goes or answers original values. ` +
-	`The archive holds tenants; a tenant holds subjects, a subject sessions (studies), a session scans (series), each named by a label. ` +
-	`Start with list_tenants, then list_subjects or search. Read the resource nopacs://guide/conditions before writing a search condition, ` +
+	`The archive holds tenants; a tenant holds patients, a patient holds studies, a study holds series, each named by a label. ` +
+	`Start with list_tenants, then list_patients or search. Read the resource nopacs://guide/conditions before writing a search condition, ` +
 	`and call search_attributes for the fields a tenant can search. Every list answers at most "limit" rows and a "nextPageToken" when more exist: ` +
 	`pass it back as "page_token" for the next page. ` +
 	`The manage_ tools run the nopacs command line's configuration commands (settings, receivers, profiles, retention, quarantine, jobs, ...); ` +
@@ -35,8 +35,8 @@ func (a *app) newMCP() *cobra.Command {
 		Long: `Serve this installation to an AI assistant as a Model Context Protocol (MCP)
 server: the assistant's host starts "nopacs mcp" and speaks JSON-RPC to it on
 standard input and output. It offers tools that read the archive (tenants, the
-catalog of subjects, sessions and scans, search and its fields, a scan's
-metadata, a session's arrivals, jobs and their reports, the rows of a search)
+catalog of patients, studies and series, search and its fields, a series'
+metadata, a study's arrivals, jobs and their reports, the rows of a search)
 and resources (the agent guide, the condition language, a tenant's search
 fields).
 

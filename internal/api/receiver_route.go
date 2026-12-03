@@ -89,7 +89,7 @@ func (c *core) checkRuleSetProfiles(ctx context.Context, p tenant.Pipeline, rcv 
 			return err
 		}
 		// Pixel rules are left out of both layers (layerOf): a route's profile
-		// runs in place of the receiver's for a session, so its own pixel rules
+		// runs in place of the receiver's for a study, so its own pixel rules
 		// decide its images, and only the element rules are judged.
 		if _, problems := profile.Stack(layerOf(profile.LayerReceiver, rcv.Profile, below), layerOf(profile.LayerRoute, a.Profile, upper)); len(problems) > 0 {
 			return &layerRefusal{err: fault.New(fault.Precondition, field+": its profile "+a.Profile.String()+

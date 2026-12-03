@@ -38,10 +38,10 @@ class MetadataServiceStub:
     data included: names, dates, identifiers and free text, whatever the
     sender wrote.
 
-    Where the headers come from. A scan's headers are read from its metadata
-    file, written beside its manifest on the storage when the scan is
+    Where the headers come from. A series' headers are read from its metadata
+    file, written beside its manifest on the storage when the series is
     archived and rewritten when files are added to it: one read answers
-    every instance of the scan, without opening a DICOM file. The metadata
+    every instance of the series, without opening a DICOM file. The metadata
     file holds at most 1 MiB of each instance's data set, without bulk data,
     and the place of its Pixel Data element, and of no other value. What it
     does not hold (the place of any other value answered as bulk data, or an
@@ -69,7 +69,7 @@ class MetadataServiceStub:
     BulkDataURI is a relative reference (RFC 3986 4.2), resolved against the
     API's address (RFC 3986 5.2), of the form
 
-    /tenants/<tenant>/instances/<subject>/<session>/<scan>/<instance id>?offset=<offset>&length=<length>
+    /tenants/<tenant>/instances/<patient>/<study>/<series>/<instance id>?offset=<offset>&length=<length>
 
     which names the length bytes from offset of the instance's file: the
     value field of the element, as encoded in the file in its transfer
@@ -109,10 +109,10 @@ class MetadataServiceStub:
         Args:
             channel: A grpc.Channel.
         """
-        self.GetScanMetadata = channel.unary_unary(
-                '/nopacs.v1.MetadataService/GetScanMetadata',
-                request_serializer=nopacs_dot_v1_dot_metadata__pb2.GetScanMetadataRequest.SerializeToString,
-                response_deserializer=nopacs_dot_v1_dot_metadata__pb2.GetScanMetadataResponse.FromString,
+        self.GetSeriesMetadata = channel.unary_unary(
+                '/nopacs.v1.MetadataService/GetSeriesMetadata',
+                request_serializer=nopacs_dot_v1_dot_metadata__pb2.GetSeriesMetadataRequest.SerializeToString,
+                response_deserializer=nopacs_dot_v1_dot_metadata__pb2.GetSeriesMetadataResponse.FromString,
                 _registered_method=True)
         self.GetInstanceMetadata = channel.unary_unary(
                 '/nopacs.v1.MetadataService/GetInstanceMetadata',
@@ -134,10 +134,10 @@ class MetadataServiceServicer:
     data included: names, dates, identifiers and free text, whatever the
     sender wrote.
 
-    Where the headers come from. A scan's headers are read from its metadata
-    file, written beside its manifest on the storage when the scan is
+    Where the headers come from. A series' headers are read from its metadata
+    file, written beside its manifest on the storage when the series is
     archived and rewritten when files are added to it: one read answers
-    every instance of the scan, without opening a DICOM file. The metadata
+    every instance of the series, without opening a DICOM file. The metadata
     file holds at most 1 MiB of each instance's data set, without bulk data,
     and the place of its Pixel Data element, and of no other value. What it
     does not hold (the place of any other value answered as bulk data, or an
@@ -165,7 +165,7 @@ class MetadataServiceServicer:
     BulkDataURI is a relative reference (RFC 3986 4.2), resolved against the
     API's address (RFC 3986 5.2), of the form
 
-    /tenants/<tenant>/instances/<subject>/<session>/<scan>/<instance id>?offset=<offset>&length=<length>
+    /tenants/<tenant>/instances/<patient>/<study>/<series>/<instance id>?offset=<offset>&length=<length>
 
     which names the length bytes from offset of the instance's file: the
     value field of the element, as encoded in the file in its transfer
@@ -199,24 +199,24 @@ class MetadataServiceServicer:
     so a request into a tenant that is not ready is answered UNAVAILABLE.
     """
 
-    def GetScanMetadata(self, request, context):
-        """GetScanMetadata answers the headers of a scan's instances, a page at a
+    def GetSeriesMetadata(self, request, context):
+        """GetSeriesMetadata answers the headers of a series' instances, a page at a
         time, by instance id in byte order (DataService's order, within one
-        scan).
+        series).
 
         Role: reader on the tenant.
-        Audit: one entry in the tenant's log, with the scan's path,
-        "<subject>/<session>/<scan>", as its object (a label that is not valid
+        Audit: one entry in the tenant's log, with the series' path,
+        "<patient>/<study>/<series>", as its object (a label that is not valid
         is written "invalid" in it), and the count of instances answered in
         details.
         Errors: unauthenticated, permission denied (no grant; also a tenant that
         does not exist, for a caller who may not list every tenant), invalid
-        (also a page token made for another scan), not found (the tenant has
-        no such subject, the subject no such session, or the session no scan
+        (also a page token made for another series), not found (the tenant has
+        no such patient, the patient no such study, or the study no series
         with that label; a tenant that does not exist, for a caller who may
-        list every tenant), unavailable (the tenant's database or the scan's
+        list every tenant), unavailable (the tenant's database or the series'
         storage does not answer, or the tenant is not ready), data loss (the
-        scan's metadata file, or an instance's file the server had to read, is
+        series' metadata file, or an instance's file the server had to read, is
         missing from the storage or is not what was archived; or the page
         holds an instance a scrub marked missing or damaged (ScrubJob)).
         """
@@ -225,19 +225,19 @@ class MetadataServiceServicer:
         raise NotImplementedError('Method not implemented!')
 
     def GetInstanceMetadata(self, request, context):
-        """GetInstanceMetadata answers the header of one instance of a scan.
+        """GetInstanceMetadata answers the header of one instance of a series.
 
         Role: reader on the tenant.
-        Audit: one entry in the tenant's log, with the scan's path as its
+        Audit: one entry in the tenant's log, with the series' path as its
         object; the instance id is recorded only as present, since in this
         version it is a SOP Instance UID as received, which no log holds.
         Errors: unauthenticated, permission denied (no grant; also a tenant that
         does not exist, for a caller who may not list every tenant), invalid,
-        not found (the tenant has no such subject, session or scan, or the scan
+        not found (the tenant has no such patient, study or series, or the series
         no instance with that id; a tenant that does not exist, for a caller
         who may list every tenant), unavailable (the tenant's database or the
-        scan's storage does not answer, or the tenant is not ready), data loss
-        (the scan's metadata file, or the instance's file when the server had
+        series' storage does not answer, or the tenant is not ready), data loss
+        (the series' metadata file, or the instance's file when the server had
         to read it, is missing from the storage or is not what was archived;
         or a scrub marked the instance missing or damaged (ScrubJob)).
         """
@@ -248,10 +248,10 @@ class MetadataServiceServicer:
 
 def add_MetadataServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
-            'GetScanMetadata': grpc.unary_unary_rpc_method_handler(
-                    servicer.GetScanMetadata,
-                    request_deserializer=nopacs_dot_v1_dot_metadata__pb2.GetScanMetadataRequest.FromString,
-                    response_serializer=nopacs_dot_v1_dot_metadata__pb2.GetScanMetadataResponse.SerializeToString,
+            'GetSeriesMetadata': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetSeriesMetadata,
+                    request_deserializer=nopacs_dot_v1_dot_metadata__pb2.GetSeriesMetadataRequest.FromString,
+                    response_serializer=nopacs_dot_v1_dot_metadata__pb2.GetSeriesMetadataResponse.SerializeToString,
             ),
             'GetInstanceMetadata': grpc.unary_unary_rpc_method_handler(
                     servicer.GetInstanceMetadata,
@@ -279,10 +279,10 @@ class MetadataService:
     data included: names, dates, identifiers and free text, whatever the
     sender wrote.
 
-    Where the headers come from. A scan's headers are read from its metadata
-    file, written beside its manifest on the storage when the scan is
+    Where the headers come from. A series' headers are read from its metadata
+    file, written beside its manifest on the storage when the series is
     archived and rewritten when files are added to it: one read answers
-    every instance of the scan, without opening a DICOM file. The metadata
+    every instance of the series, without opening a DICOM file. The metadata
     file holds at most 1 MiB of each instance's data set, without bulk data,
     and the place of its Pixel Data element, and of no other value. What it
     does not hold (the place of any other value answered as bulk data, or an
@@ -310,7 +310,7 @@ class MetadataService:
     BulkDataURI is a relative reference (RFC 3986 4.2), resolved against the
     API's address (RFC 3986 5.2), of the form
 
-    /tenants/<tenant>/instances/<subject>/<session>/<scan>/<instance id>?offset=<offset>&length=<length>
+    /tenants/<tenant>/instances/<patient>/<study>/<series>/<instance id>?offset=<offset>&length=<length>
 
     which names the length bytes from offset of the instance's file: the
     value field of the element, as encoded in the file in its transfer
@@ -345,7 +345,7 @@ class MetadataService:
     """
 
     @staticmethod
-    def GetScanMetadata(request,
+    def GetSeriesMetadata(request,
             target,
             options=(),
             channel_credentials=None,
@@ -358,9 +358,9 @@ class MetadataService:
         return grpc.experimental.unary_unary(
             request,
             target,
-            '/nopacs.v1.MetadataService/GetScanMetadata',
-            nopacs_dot_v1_dot_metadata__pb2.GetScanMetadataRequest.SerializeToString,
-            nopacs_dot_v1_dot_metadata__pb2.GetScanMetadataResponse.FromString,
+            '/nopacs.v1.MetadataService/GetSeriesMetadata',
+            nopacs_dot_v1_dot_metadata__pb2.GetSeriesMetadataRequest.SerializeToString,
+            nopacs_dot_v1_dot_metadata__pb2.GetSeriesMetadataResponse.FromString,
             options,
             channel_credentials,
             insecure,

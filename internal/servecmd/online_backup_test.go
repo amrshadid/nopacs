@@ -171,9 +171,9 @@ var comparedTables = map[string]string{
 	"grants":    "key_id, scope, role",
 	"storages":  "name, type, dir_root, dir_path",
 	"receivers": "name, type, enabled, storage",
-	"subjects":  "label",
-	"sessions":  "label, study_uid",
-	"scans":     "label, series_uid",
+	"patients":  "label",
+	"studies":   "label, study_uid",
+	"series":    "label, series_uid",
 	"instances": "sop_instance_uid, hex(sha256)",
 }
 

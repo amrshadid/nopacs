@@ -26,7 +26,7 @@ if _version_not_supported:
 
 
 class TransferServiceStub:
-    """TransferService copies or moves a subject or a session of a tenant into
+    """TransferService copies or moves a patient or a study of a tenant into
     another tenant of the installation.
 
     The bytes go through the target's own door. The server reads each archived
@@ -112,7 +112,7 @@ class TransferServiceStub:
 
 
 class TransferServiceServicer:
-    """TransferService copies or moves a subject or a session of a tenant into
+    """TransferService copies or moves a patient or a study of a tenant into
     another tenant of the installation.
 
     The bytes go through the target's own door. The server reads each archived
@@ -175,13 +175,13 @@ class TransferServiceServicer:
     """
 
     def CreateTransfer(self, request, context):
-        """CreateTransfer previews, or makes, a transfer of a subject or a session
+        """CreateTransfer previews, or makes, a transfer of a patient or a study
         of the tenant into another tenant, as a copy or, with move, as a move.
         With validate_only it answers what would be transferred and whether the
         target's receiver would take it, and makes nothing. Otherwise it makes
         the job, which the server runs in the background (watch it with
         GetTransfer, JobService.GetJob or the event feed) and answers it queued.
-        One transfer of a subject runs at a time.
+        One transfer of a patient runs at a time.
 
         The target's receiver is the one named by receiver, or, when it is
         empty, the only enabled receiver of type job the target has.
@@ -195,12 +195,12 @@ class TransferServiceServicer:
         a tenant that does not exist, for a caller who may not list every tenant;
         no writer grant on the target, which is never told apart from a target
         that does not exist; a masked key), invalid (a label that does not pass
-        the label rule, a session named without its subject, a scan, a target
+        the label rule, a study named without its patient, a series, a target
         tenant that is the source, a missing or too long reason), not found (the
-        subject or session is not held by the source; for a caller who may list
+        patient or study is not held by the source; for a caller who may list
         every tenant, a tenant that does not exist), precondition (the target has
         no enabled receiver of type job, or none by that name, or several and
-        none is named; a transfer of the subject has not ended; a rebuild is
+        none is named; a transfer of the patient has not ended; a rebuild is
         running; either tenant is moved or fenced, with the reason TENANT_MOVED
         or TENANT_FENCED), precondition (also IDEMPOTENCY_KEY_REUSED: the
         idempotency_key was given with another request within the last day),
@@ -270,7 +270,7 @@ def add_TransferServiceServicer_to_server(servicer, server):
 
  # This class is part of an EXPERIMENTAL API.
 class TransferService:
-    """TransferService copies or moves a subject or a session of a tenant into
+    """TransferService copies or moves a patient or a study of a tenant into
     another tenant of the installation.
 
     The bytes go through the target's own door. The server reads each archived

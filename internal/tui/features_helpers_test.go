@@ -42,11 +42,11 @@ func helpOf(r *rig, heading string) {
 	r.expect("Help: " + heading)
 }
 
-// catalogSetup is tenant t000 with one subject holding one session of two
-// scans, of modalities MR and SR.
+// catalogSetup is tenant t000 with one patient holding one study of two
+// series, of modalities MR and SR.
 func catalogSetup(f *fakeserver.Server) {
 	seedReading(f)
-	f.AddScan("t000", &v1.Scan{SubjectLabel: "sub-a", SessionLabel: "ses-1", Label: "scan-2", Modality: "SR", SeriesDescription: "report", InstanceCount: 1, SizeBytes: 100, ArchiveTime: timestamp(-2)})
+	f.AddSeries("t000", &v1.Series{PatientLabel: "pat-a", StudyLabel: "stu-1", Label: "ser-2", Modality: "SR", SeriesDescription: "report", InstanceCount: 1, SizeBytes: 100, ArchiveTime: timestamp(-2)})
 }
 
 // openKeyTenant opens the first tenant on a rig whose caller holds a key.

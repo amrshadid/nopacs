@@ -7,7 +7,7 @@ package nopacs.v1;
 
 import "nopacs/v1/job.proto";
 
-// TransferService copies or moves a subject or a session of a tenant into
+// TransferService copies or moves a patient or a study of a tenant into
 // another tenant of the installation.
 //
 // The bytes go through the target's own door. The server reads each archived
@@ -68,13 +68,13 @@ import "nopacs/v1/job.proto";
 // its name. A masked key never makes one: where archived data goes is a
 // person's choice. Each tenant's audit log gets its own entry.
 service TransferService {
-  // CreateTransfer previews, or makes, a transfer of a subject or a session
+  // CreateTransfer previews, or makes, a transfer of a patient or a study
   // of the tenant into another tenant, as a copy or, with move, as a move.
   // With validate_only it answers what would be transferred and whether the
   // target's receiver would take it, and makes nothing. Otherwise it makes
   // the job, which the server runs in the background (watch it with
   // GetTransfer, JobService.GetJob or the event feed) and answers it queued.
-  // One transfer of a subject runs at a time.
+  // One transfer of a patient runs at a time.
   //
   // The target's receiver is the one named by receiver, or, when it is
   // empty, the only enabled receiver of type job the target has.
@@ -88,12 +88,12 @@ service TransferService {
   // a tenant that does not exist, for a caller who may not list every tenant;
   // no writer grant on the target, which is never told apart from a target
   // that does not exist; a masked key), invalid (a label that does not pass
-  // the label rule, a session named without its subject, a scan, a target
+  // the label rule, a study named without its patient, a series, a target
   // tenant that is the source, a missing or too long reason), not found (the
-  // subject or session is not held by the source; for a caller who may list
+  // patient or study is not held by the source; for a caller who may list
   // every tenant, a tenant that does not exist), precondition (the target has
   // no enabled receiver of type job, or none by that name, or several and
-  // none is named; a transfer of the subject has not ended; a rebuild is
+  // none is named; a transfer of the patient has not ended; a rebuild is
   // running; either tenant is moved or fenced, with the reason TENANT_MOVED
   // or TENANT_FENCED), precondition (also IDEMPOTENCY_KEY_REUSED: the
   // idempotency_key was given with another request within the last day),
@@ -156,18 +156,18 @@ message TransferItemCounts {
   int64 failed = 4;
 }
 
-// Transfer is a transfer of a subject or a session into another tenant.
+// Transfer is a transfer of a patient or a study into another tenant.
 message Transfer {
   // The job, of the source tenant: its id, state, counts (instances and
   // bytes listed; sent are those confirmed in the target; refused those that
   // failed), reason, key and times. It has no kind-specific part.
   Job job = 1;
 
-  // The subject transferred, by its label in the source.
-  string subject_label = 2;
+  // The patient transferred, by its label in the source.
+  string patient_label = 2;
 
-  // Its session when one is named; empty for every session of the subject.
-  string session_label = 3;
+  // Its study when one is named; empty for every study of the patient.
+  string study_label = 3;
 
   // The tenant it goes to.
   string target_tenant = 4;
@@ -195,11 +195,11 @@ message Transfer {
 // TransferPreview is what a transfer would do, as the catalog and the
 // target's receiver stand now.
 message TransferPreview {
-  // The sessions it covers in the source.
-  int64 sessions = 1;
+  // The studies it covers in the source.
+  int64 studies = 1;
 
-  // The scans it covers.
-  int64 scans = 2;
+  // The series it covers.
+  int64 series = 2;
 
   // The instances it covers.
   int64 instances = 3;
@@ -228,12 +228,12 @@ message CreateTransferRequest {
   // The source tenant, by name. Required.
   string tenant = 1;
 
-  // The subject, by label. Required.
-  string subject_label = 2;
+  // The patient, by label. Required.
+  string patient_label = 2;
 
-  // One of its sessions, by label; empty transfers every session of the
-  // subject.
-  string session_label = 3;
+  // One of its studies, by label; empty transfers every study of the
+  // patient.
+  string study_label = 3;
 
   // The tenant to transfer into, by name. Required; not the source.
   string target_tenant = 4;
@@ -261,7 +261,7 @@ message CreateTransferRequest {
   // with the key at once are each answered what the first made.
   string idempotency_key = 9;
 
-  // The stable id of the subject or session transferred, instead of its labels: one or the other,
+  // The stable id of the patient or study transferred, instead of its labels: one or the other,
   // never both.
   string id = 10;
 }

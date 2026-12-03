@@ -10,7 +10,7 @@ import (
 
 // What a restore asks of a tenant's database around its rebuild
 // (tenant.Restoring): the quarantined files whose bytes are gone, the
-// labels a subject's delete holds, the rebuilds a copy left not ended.
+// labels a patient's delete holds, the rebuilds a copy left not ended.
 
 // MarkQuarantineLost implements tenant.Restoring: every record held whose
 // bytes were kept, but those keep names, becomes incoming lost, with no
@@ -74,17 +74,17 @@ func (k Sending) MarkQuarantineLost(ctx context.Context, keep []string) (int64, 
 	return n, err
 }
 
-// HoldEarlierSubjectLabels implements tenant.Restoring, by the rule a
-// delete's publish names a subject's labels by (subjectLabels), following
+// HoldEarlierPatientLabels implements tenant.Restoring, by the rule a
+// delete's publish names a patient's labels by (patientLabels), following
 // only the relabels that came before each delete.
-func (k Sending) HoldEarlierSubjectLabels(ctx context.Context) (int64, error) {
+func (k Sending) HoldEarlierPatientLabels(ctx context.Context) (int64, error) {
 	var n int64
-	err := k.Host.Write(ctx, "the labels a subject's delete holds cannot be completed", func(tx SendingTx) error {
+	err := k.Host.Write(ctx, "the labels a patient's delete holds cannot be completed", func(tx SendingTx) error {
 		n = 0
 		type named struct{ id, label string }
 		var targets []named
 		if err := tx.Query(ctx, `SELECT t.correction_id, t.value FROM deleted_targets AS t JOIN corrections AS c ON c.id = t.correction_id
-			WHERE t.kind = 'subject' AND c.kind = 'delete' AND c.state = 'committed' ORDER BY t.correction_id, t.value`, nil, func(r Row) error {
+			WHERE t.kind = 'patient' AND c.kind = 'delete' AND c.state = 'committed' ORDER BY t.correction_id, t.value`, nil, func(r Row) error {
 			var x named
 			err := r.Scan(&x.id, &x.label)
 			targets = append(targets, x)
@@ -93,12 +93,12 @@ func (k Sending) HoldEarlierSubjectLabels(ctx context.Context) (int64, error) {
 			return err
 		}
 		for _, x := range targets {
-			labels, err := subjectLabels(ctx, tx, x.label, x.id)
+			labels, err := patientLabels(ctx, tx, x.label, x.id)
 			if err != nil {
 				return err
 			}
 			for _, l := range labels[1:] {
-				added, err := tx.Exec(ctx, `INSERT INTO deleted_targets (kind, value, correction_id) VALUES ('subject', ?, ?) ON CONFLICT DO NOTHING`,
+				added, err := tx.Exec(ctx, `INSERT INTO deleted_targets (kind, value, correction_id) VALUES ('patient', ?, ?) ON CONFLICT DO NOTHING`,
 					l, x.id)
 				if err != nil {
 					return err

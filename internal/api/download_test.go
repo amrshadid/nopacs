@@ -13,17 +13,17 @@ import (
 // TestDownloadNeedReadsThePathValues guards the requirement of the plain
 // HTTP download as the server computes it per request: reader on the
 // tenant the path value names, reader on the installation when the server
-// left that value empty (a name that is not a tenant's), the scan's path as
+// left that value empty (a name that is not a tenant's), the series' path as
 // the object with an invalid label written "invalid", and the Range header
 // and the window recorded only as given or not, never the instance id.
 func TestDownloadNeedReadsThePathValues(t *testing.T) {
 	const uid = "1.2.826.0.1.3680043.8.498.1"
-	req := func(tenant, subject, query, rng string) (access.Requirement, access.Request) {
+	req := func(tenant, patient, query, rng string) (access.Requirement, access.Request) {
 		r := httptest.NewRequest("GET", "/x?"+query, nil)
 		if rng != "" {
 			r.Header.Set("Range", rng)
 		}
-		for k, v := range map[string]string{"tenant": tenant, "subject": subject, "session": "E01", "scan": "T1", "instance": uid} {
+		for k, v := range map[string]string{"tenant": tenant, "patient": patient, "study": "E01", "series": "T1", "instance": uid} {
 			r.SetPathValue(k, v)
 		}
 		return api.DownloadNeed(r)

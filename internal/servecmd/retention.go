@@ -24,7 +24,7 @@ const (
 	// (tenant.RetentionClock.NextPass) is the one this loop makes.
 	retentionCheckInterval = tenant.RetentionCheckInterval
 	// retentionPassInterval is how often the check is the daily pass, which
-	// queues a dispose job for each delete rule with sessions due and works
+	// queues a dispose job for each delete rule with studies due and works
 	// the dispose jobs not ended.
 	retentionPassInterval = tenant.RetentionPassInterval
 	// disposeMethod is the method of the audit entry of a disposal the
@@ -34,7 +34,7 @@ const (
 
 // tenantRetention runs one tenant's retention: the clock checked every
 // retentionCheckInterval, and once a day the pass that disposes of what
-// the tenant's delete rules make due, each session through the ordinary
+// the tenant's delete rules make due, each study through the ordinary
 // delete of the corrections engine (records, grace, undo, a purge on every
 // copy), never a second path.
 type tenantRetention struct {
@@ -161,7 +161,7 @@ func (r *tenantRetention) once(ctx context.Context) error {
 	if !r.anchor.set {
 		r.anchor = retentionAnchor{trusted: rc.StoreTime(now), mono: mono, set: true}
 	}
-	// Every check notes the sessions that became due since the last, so a
+	// Every check notes the studies that became due since the last, so a
 	// platform hears of one within the hour; a failure here holds back no
 	// disposal, and the next check notes what this one did not.
 	noteErr := r.noteDue(ctx, now)
@@ -195,11 +195,11 @@ func (r *tenantRetention) once(ctx context.Context) error {
 
 // maxDueNoteRounds bounds the notes of one check: a rule that made a
 // backlog due at once is noted maxDueNoteRounds times
-// tenant.MaxRetentionDueNotes sessions an hour, each round a short
+// tenant.MaxRetentionDueNotes studies an hour, each round a short
 // transaction, rather than one long one.
 const maxDueNoteRounds = 10
 
-// noteDue writes the retention_due events of the sessions that became due
+// noteDue writes the retention_due events of the studies that became due
 // (tenant.Retention.NoteRetentionDue), a round at a time until a round
 // writes fewer than it may or the rounds run out.
 func (r *tenantRetention) noteDue(ctx context.Context, now time.Time) error {
@@ -237,8 +237,8 @@ func (r *tenantRetention) adoptHolds(ctx context.Context) error {
 	return err
 }
 
-// pass queues a dispose job for each delete rule with sessions due: one per
-// rule at a time, at most retention.max-per-pass sessions.
+// pass queues a dispose job for each delete rule with studies due: one per
+// rule at a time, at most retention.max-per-pass studies.
 func (r *tenantRetention) pass(ctx context.Context, now time.Time) error {
 	max, err := r.w.values.OnTenant(r.st).MaxPerPass(ctx)
 	if err != nil {
@@ -277,7 +277,7 @@ func (r *tenantRetention) pass(ctx context.Context, now time.Time) error {
 	return errors.Join(errs...)
 }
 
-// workDisposals works every dispose job not ended: each session it lists
+// workDisposals works every dispose job not ended: each study it lists
 // whose outcome is not recorded yet is deleted through the engine, or
 // skipped for the store's reason.
 func (r *tenantRetention) workDisposals(ctx context.Context, es *correct.Engines) error {
@@ -302,8 +302,8 @@ func (r *tenantRetention) workDisposals(ctx context.Context, es *correct.Engines
 }
 
 // workDisposal works one dispose job. The job is read again before each
-// session, and the work stops once it has ended: a cancel stops the job
-// within one session, and the delete's prepare refuses, in its own
+// study, and the work stops once it has ended: a cancel stops the job
+// within one study, and the delete's prepare refuses, in its own
 // transaction, a job that ended after this read (RetentionOrigin.JobID).
 func (r *tenantRetention) workDisposal(ctx context.Context, es *correct.Engines, id string) error {
 	dj, err := r.st.DisposeJob(ctx, id)
@@ -311,11 +311,11 @@ func (r *tenantRetention) workDisposal(ctx context.Context, es *correct.Engines,
 		return err
 	}
 	var errs []error
-	for i := range dj.Sessions {
+	for i := range dj.Studies {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if dj.Sessions[i].Outcome != tenant.DisposePending {
+		if dj.Studies[i].Outcome != tenant.DisposePending {
 			continue
 		}
 		if i > 0 {
@@ -326,7 +326,7 @@ func (r *tenantRetention) workDisposal(ctx context.Context, es *correct.Engines,
 		if dj.Job.State.Ended() {
 			return nil
 		}
-		s := dj.Sessions[i]
+		s := dj.Studies[i]
 		if s.Outcome != tenant.DisposePending {
 			continue
 		}
@@ -337,7 +337,7 @@ func (r *tenantRetention) workDisposal(ctx context.Context, es *correct.Engines,
 		var gone *disposerRefused
 		if errors.As(err, &gone) {
 			// Its creator may no longer delete: the job ends with the
-			// reason, the sessions not reached left without an outcome.
+			// reason, the studies not reached left without an outcome.
 			_, err := r.st.StopDisposeJob(ctx, id, gone.reason(), r.w.now())
 			if err == nil {
 				r.log.Warn("retention: a person's disposal stopped: the key that confirmed it may no longer delete", "job", id,
@@ -360,7 +360,7 @@ func (r *tenantRetention) workDisposal(ctx context.Context, es *correct.Engines,
 	if len(errs) > 0 {
 		return errors.Join(errs...)
 	}
-	// Every session has its outcome: the job ends, so the rule's next
+	// Every study has its outcome: the job ends, so the rule's next
 	// daily pass may queue another (QueueDispose refuses one while a job
 	// of the rule has not ended).
 	if _, err := r.st.EndDisposeJob(ctx, id, r.w.now()); err != nil {
@@ -369,7 +369,7 @@ func (r *tenantRetention) workDisposal(ctx context.Context, es *correct.Engines,
 	return nil
 }
 
-// disposerRefused is the refusal, in a session's delete, of the key that
+// disposerRefused is the refusal, in a study's delete, of the key that
 // confirmed a person's disposal: revoked, expired, suspended, gone, or no
 // longer an admin of the tenant.
 type disposerRefused struct {
@@ -394,7 +394,7 @@ func (d *disposerRefused) reason() string {
 // makes, in its own transaction, of the key that confirmed the job: that it
 // still exists, is not revoked, expired or suspended, and is admin on the
 // tenant (master.Store.CheckActor). A job's deletes run for as long as it
-// lists sessions, and must not go on in the name of a key revoked or
+// lists studies, and must not go on in the name of a key revoked or
 // demoted since. The daily pass's jobs, made by no key, and the local
 // operator's need none: nil.
 func (r *tenantRetention) disposerGuard(ctx context.Context, dj tenant.DisposeJob) (tenant.Guard, error) {
@@ -430,16 +430,16 @@ func (r *tenantRetention) checkAdopted(ctx context.Context) error {
 	return nil
 }
 
-// dispose deletes one session of a dispose job through the corrections
+// dispose deletes one study of a dispose job through the corrections
 // engine, as a person's delete is made, with the rule and due time it was
 // listed under; the store checks again, in the delete's transaction, that
 // it is due under the rule, not held, and that the job has not ended, and,
 // for a person's job, that the key that confirmed it may still delete
 // (disposerGuard). A dispose job is not tried again, so every refusal that
 // would not pass by itself is a skip with its reason (skipOf); only a
-// temporary failure is answered, and the session is tried again at the
+// temporary failure is answered, and the study is tried again at the
 // next pass; a refusal of the job's key is answered as disposerRefused.
-func (r *tenantRetention) dispose(ctx context.Context, es *correct.Engines, dj tenant.DisposeJob, s tenant.DisposeSession) (tenant.DisposeOutcome, string, error) {
+func (r *tenantRetention) dispose(ctx context.Context, es *correct.Engines, dj tenant.DisposeJob, s tenant.DisposeStudy) (tenant.DisposeOutcome, string, error) {
 	if err := r.checkAdopted(ctx); err != nil {
 		return "", "", err
 	}
@@ -456,7 +456,7 @@ func (r *tenantRetention) dispose(ctx context.Context, es *correct.Engines, dj t
 		return "", "", err
 	}
 	defer release()
-	target := tenant.CorrectionTarget{Subject: s.SubjectLabel, Session: s.SessionLabel}
+	target := tenant.CorrectionTarget{Patient: s.PatientLabel, Study: s.StudyLabel}
 	p, err := e.Preview(ctx, target)
 	if err != nil {
 		return r.skipOf(ctx, err)
@@ -479,14 +479,14 @@ func (r *tenantRetention) dispose(ctx context.Context, es *correct.Engines, dj t
 	return tenant.DisposeDeleted, c.ID, nil
 }
 
-// skipOf answers what a refusal of a session's delete makes of the session:
+// skipOf answers what a refusal of a study's delete makes of the study:
 // the skip for its reason, or the error itself when it may pass by itself
 // (a database, storage or engine not answering, the call's own end,
 // retention paused for its clock, which keeps the job waiting by design)
 // and when the job has ended (the caller stops). Every other refusal is a
-// skip: a session left without an outcome would keep the job, and with it
+// skip: a study left without an outcome would keep the job, and with it
 // the rule's next job, from ever ending, for as long as, say, a hold keeps
-// another correction of the session purging. A refusal of no known reason
+// another correction of the study purging. A refusal of no known reason
 // is logged with its message, which the skip's fixed reason does not keep.
 func (r *tenantRetention) skipOf(ctx context.Context, err error) (tenant.DisposeOutcome, string, error) {
 	switch {
@@ -506,7 +506,7 @@ func (r *tenantRetention) skipOf(ctx context.Context, err error) (tenant.Dispose
 	case fault.Unavailable, fault.Exhausted:
 		return "", "", err
 	}
-	r.log.Warn("retention: a session's delete was refused; the dispose job skips it", "kind", fault.KindOf(err).String(),
+	r.log.Warn("retention: a study's delete was refused; the dispose job skips it", "kind", fault.KindOf(err).String(),
 		"reason", fault.Message(err))
 	return tenant.DisposeSkippedRefused, "", nil
 }

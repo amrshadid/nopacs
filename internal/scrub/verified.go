@@ -17,8 +17,8 @@ import (
 // interval is shorter than that never reaches full coverage, and its
 // overdue count says by how much.
 //
-// It is computed from when each scan was last read whole on each storage,
-// which a scan's unit records at its end on every copy it read
+// It is computed from when each series was last read whole on each storage,
+// which a series' unit records at its end on every copy it read
 // (tenant.VerificationRecorder, which the tenant's database keeps), never
 // from the job counts: a scrub of one storage, a scrub of the whole tenant
 // and a request to scrub one instance all read objects, and only the time
@@ -45,7 +45,7 @@ type StorageCoverage struct {
 	Overdue int64
 }
 
-// coveragePage is how many scans one read of a coverage answers.
+// coveragePage is how many series one read of a coverage answers.
 const coveragePage = 1000
 
 // Coverage computes the coverage of the storage named storage at now for a
@@ -55,7 +55,7 @@ func Coverage(ctx context.Context, src tenant.VerificationSource, storage string
 	out := StorageCoverage{Storage: storage}
 	after := ""
 	for range maxListPages {
-		page, next, err := src.ScanVerifications(ctx, storage, after, coveragePage)
+		page, next, err := src.SeriesVerifications(ctx, storage, after, coveragePage)
 		if err != nil {
 			return StorageCoverage{}, err
 		}
@@ -74,8 +74,8 @@ func Coverage(ctx context.Context, src tenant.VerificationSource, storage string
 	return StorageCoverage{}, fault.New(fault.Internal, "scrub: a storage's verifications did not end")
 }
 
-// add counts one scan.
-func (c *StorageCoverage) add(s tenant.ScanVerification, interval time.Duration, now time.Time) {
+// add counts one series.
+func (c *StorageCoverage) add(s tenant.SeriesVerification, interval time.Duration, now time.Time) {
 	c.Objects += s.Objects
 	within := func(t time.Time) bool { return !t.IsZero() && (interval <= 0 || !t.Before(now.Add(-interval))) }
 	if within(s.Verified) {
@@ -98,7 +98,7 @@ func (c *StorageCoverage) add(s tenant.ScanVerification, interval time.Duration,
 }
 
 // verified records, when the supervisor is given a recorder, that the unit
-// read the scan at path on the storage named storage to its end.
+// read the series at path on the storage named storage to its end.
 func (u *unitRun) verified(storage string, path label.Path, byPresence bool) outcome {
 	if u.sup.cfg.Verifications == nil {
 		return outcome{}
@@ -109,7 +109,7 @@ func (u *unitRun) verified(storage string, path label.Path, byPresence bool) out
 	}
 	ctx, cancel := context.WithTimeout(u.ctx, opTimeout)
 	defer cancel()
-	err := rec.RecordScanVerified(ctx, tenant.ScanVerified{Fence: u.fence, Storage: storage, Path: path, ByPresence: byPresence, At: u.sup.cfg.Now()})
+	err := rec.RecordSeriesVerified(ctx, tenant.SeriesVerified{Fence: u.fence, Storage: storage, Path: path, ByPresence: byPresence, At: u.sup.cfg.Now()})
 	if err != nil {
 		return u.failure(err, reasonDatabase)
 	}

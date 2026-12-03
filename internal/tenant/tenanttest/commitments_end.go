@@ -128,8 +128,8 @@ func testCommitmentBounds(e *penv) {
 	e.wantKind("StartCommitment past the open instances", err, fault.Exhausted)
 
 	e.addCommitReceiver("due", 11136)
-	e.archiveStudy(studySpec{receiver: "due", subject: "S9", session: "S9_MR1", study: 9, at: 5, date: "20240101",
-		scans: []scanSpec{{label: "1", modality: "MR", instances: 1}}})
+	e.archiveStudy(studySpec{receiver: "due", patient: "S9", study: "S9_MR1", studyUID: 9, at: 5, date: "20240101",
+		seriesList: []seriesSpec{{label: "1", modality: "MR", instances: 1}}})
 	_, err = e.p.StartCommitment(e.ctx, commitStartOf("due", "d1", "d", instanceOf(9, 0, 0)), e.audit())
 	e.ok("StartCommitment", err)
 	if ready, err := e.p.CommitmentReady(e.ctx, "d1", false, at(20)); err != nil || !ready {
@@ -151,8 +151,8 @@ func testCommitmentBounds(e *penv) {
 	}
 	m1, err := e.p.CommitmentMark(e.ctx)
 	e.ok("CommitmentMark", err)
-	e.archiveStudy(studySpec{receiver: "due", subject: "S8", session: "S8_MR1", study: 8, at: 30, date: "20240101",
-		scans: []scanSpec{{label: "1", modality: "MR", instances: 1}}})
+	e.archiveStudy(studySpec{receiver: "due", patient: "S8", study: "S8_MR1", studyUID: 8, at: 30, date: "20240101",
+		seriesList: []seriesSpec{{label: "1", modality: "MR", instances: 1}}})
 	if m2, err := e.p.CommitmentMark(e.ctx); err != nil || m2 == m1 {
 		e.Errorf("the mark after a study was archived is %q (%v), the same as before", m2, err)
 	}

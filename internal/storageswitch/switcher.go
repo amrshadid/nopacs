@@ -52,7 +52,7 @@ const (
 	DefaultDrainTimeout = 10 * time.Minute
 	MinDrainTimeout     = time.Second
 	MaxDrainTimeout     = time.Hour
-	// DefaultPoll is how often a drain reads how many scans are still not
+	// DefaultPoll is how often a drain reads how many series are still not
 	// in step on the replica.
 	DefaultPoll = time.Second
 )
@@ -180,8 +180,8 @@ type Preview struct {
 	Ready bool
 	// Blockers are what stands in its way, in a fixed order.
 	Blockers []string
-	// ScansPending counts the primary's scans not in step on the replica.
-	ScansPending int64
+	// SeriesPending counts the primary's series not in step on the replica.
+	SeriesPending int64
 	// Receivers name the receivers that pause during the switch.
 	Receivers []string
 	// Confirm is the token the switch must carry.
@@ -210,7 +210,7 @@ func (s *Switcher) Validate(ctx context.Context, primary, replica string, skip b
 	if err != nil {
 		return Preview{}, err
 	}
-	return Preview{Ready: len(blockers) == 0, Blockers: blockers, ScansPending: f.ScansNotInStep, Receivers: f.Receivers, Confirm: token,
+	return Preview{Ready: len(blockers) == 0, Blockers: blockers, SeriesPending: f.SeriesNotInStep, Receivers: f.Receivers, Confirm: token,
 		Generation: f.Primary.SwitchGeneration}, nil
 }
 

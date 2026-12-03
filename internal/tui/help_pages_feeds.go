@@ -18,7 +18,7 @@ func pagesFeeds() map[topic]helpPage {
 			what: []string{
 				"The worklist is the procedure steps scheduled on the tenant's modalities. A platform writes each step as its order is placed; a DICOM receiver whose worklist block lists the modality answers it by Modality Worklist C-FIND, so the scanner shows the patient and the exam without anyone typing them.",
 				"A step holds the order's values as its system holds them, never de-identified, since the modality writes them into its images. So this list shows only the step's id, status, modality and stations, whether its study arrived, and, to an operator whose key is not masked, when it was made and when it leaves. v shows one step's values to such an operator, behind a warning, and the read is audited.",
-				"How to schedule a modality and know when its study is complete: (1) on the screen of the receiver the modality talks to, W: mark worklist queries and MPPS, and list the modality as a caller with its stations, TITLE@CIDR=STATION; (2) here, a and the step's DICOM JSON, or the platform's own call; (3) the modality queries, performs the step and reports it by MPPS: the status moves to in progress, then completed; (4) the session's arrivals (i on a session) show the MPPS's instances arriving, and the event session-completed says the study is whole, which a webhook can deliver.",
+				"How to schedule a modality and know when its study is complete: (1) on the screen of the receiver the modality talks to, W: mark worklist queries and MPPS, and list the modality as a caller with its stations, TITLE@CIDR=STATION; (2) here, a and the step's DICOM JSON, or the platform's own call; (3) the modality queries, performs the step and reports it by MPPS: the status moves to in progress, then completed; (4) the study's arrivals (i on a study) show the MPPS's instances arriving, and the event study-completed says the study is whole, which a webhook can deliver.",
 				"A step is removed with its values worklist.keep after its study arrives, its MPPS ends or it is canceled, or worklist.expire after its scheduled start when it was never performed. The list follows the tenant's events, so a status moves as the modality reports.",
 			},
 			keys: []keyHelp{
@@ -61,16 +61,16 @@ func pagesFeeds() map[topic]helpPage {
 		topicLinks: {
 			name: "download links",
 			what: []string{
-				"A download link is a URL any HTTP client fetches without a key (a browser, curl, a pipeline's node) for a few minutes: one instance's file, or each instance of a scan. It is checked at every fetch as the key that made it: revoking that key, or removing its grant, ends every link it made at once.",
-				"A link is a credential: whoever holds it fetches the file until it ends. Hand it only to whom the fetch is meant for. The program never writes it to a log or into the command shown beside the screen. The local socket's operator holds no key to revoke, so links are made only with a key over the network; a masked key makes none for a scan archived as received.",
+				"A download link is a URL any HTTP client fetches without a key (a browser, curl, a pipeline's node) for a few minutes: one instance's file, or each instance of a series. It is checked at every fetch as the key that made it: revoking that key, or removing its grant, ends every link it made at once.",
+				"A link is a credential: whoever holds it fetches the file until it ends. Hand it only to whom the fetch is meant for. The program never writes it to a log or into the command shown beside the screen. The local socket's operator holds no key to revoke, so links are made only with a key over the network; a masked key makes none for a series archived as received.",
 			},
 			keys: []keyHelp{
-				{"L", "on a scan or instance row: makes the links, shows each joined to the server's address with when they end, and copies the first to the clipboard where the terminal allows it (OSC 52)"},
+				{"L", "on a series or instance row: makes the links, shows each joined to the server's address with when they end, and copies the first to the clipboard where the terminal allows it (OSC 52)"},
 				{"esc", "leaves the links; they stay valid until they end"},
 			},
 			cmds: []keyHelp{
-				cmd("nopacs link <tenant> <subject>/<session>/<scan>", "a link for each instance of a scan"),
-				cmd("nopacs link <tenant> <subject>/<session>/<scan> --instance ID --lifetime 5m", "one instance's link, for five minutes"),
+				cmd("nopacs link <tenant> <patient>/<study>/<series>", "a link for each instance of a series"),
+				cmd("nopacs link <tenant> <patient>/<study>/<series> --instance ID --lifetime 5m", "one instance's link, for five minutes"),
 			},
 			more: "docs/use/links.md",
 		},

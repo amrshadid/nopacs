@@ -64,7 +64,7 @@ func TestDescriptionsCoverTheRegistry(t *testing.T) {
 			t.Errorf("the attribute %s is not described", a.Keyword)
 		}
 	}
-	for _, f := range []string{"session.date", "session.receiver", "calling_ae", "called_ae", "subject.label"} {
+	for _, f := range []string{"study.date", "study.receiver", "calling_ae", "called_ae", "patient.label"} {
 		if !seen[f] {
 			t.Errorf("the catalog field %s is not described", f)
 		}
@@ -74,7 +74,7 @@ func TestDescriptionsCoverTheRegistry(t *testing.T) {
 // TestPatientAndStudyAttributesAreRegistered guards the attributes a DICOM
 // query by patient or study needs: the patient's name is a person's name
 // held with a value for each component group, the identifiers fold case, the
-// study time is a time, and each is of the scan's row or its values table as
+// study time is a time, and each is of the series' row or its values table as
 // the registry's rules need.
 func TestPatientAndStudyAttributesAreRegistered(t *testing.T) {
 	want := map[string]struct {

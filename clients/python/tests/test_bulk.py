@@ -1,4 +1,4 @@
-"""The export route and the scan download, against a real archive and against stand-ins that cheat."""
+"""The export route and the series download, against a real archive and against stand-ins that cheat."""
 
 import csv
 import hashlib
@@ -31,19 +31,19 @@ def reader(archive):
         yield c
 
 
-def first_scan_path(reader):
-    sub = next(reader.pages(reader.catalog.ListSubjects, catalog_pb2.ListSubjectsRequest(tenant=TENANT), "subjects"))
-    ses = next(reader.pages(reader.catalog.ListSessions, catalog_pb2.ListSessionsRequest(tenant=TENANT, subject_label=sub.label), "sessions"))
-    scans = list(reader.pages(reader.catalog.ListScans, catalog_pb2.ListScansRequest(
-        tenant=TENANT, subject_label=sub.label, session_label=ses.label), "scans"))
-    return sub.label, ses.label, scans
+def first_series_path(reader):
+    sub = next(reader.pages(reader.catalog.ListPatients, catalog_pb2.ListPatientsRequest(tenant=TENANT), "patients"))
+    ses = next(reader.pages(reader.catalog.ListStudies, catalog_pb2.ListStudiesRequest(tenant=TENANT, patient_label=sub.label), "studies"))
+    series = list(reader.pages(reader.catalog.ListSeries, catalog_pb2.ListSeriesRequest(
+        tenant=TENANT, patient_label=sub.label, study_label=ses.label), "series"))
+    return sub.label, ses.label, series
 
 
 def test_export_jsonl_has_the_rows_of_a_search(reader):
-    """One row for each scan, with the counts the catalog holds and the fields asked for."""
-    _, _, scans = first_scan_path(reader)
+    """One row for each series, with the counts the catalog holds and the fields asked for."""
+    _, _, series = first_series_path(reader)
     rows = list(reader.export(TENANT, 'Modality == "CT"', format="jsonl", fields=["Modality"]))
-    assert len(rows) == len(scans) == 2
+    assert len(rows) == len(series) == 2
     assert sorted(r["instances"] for r in rows) == [1, 2]
     assert {r["Modality"] for r in rows} == {"CT"}
     assert list(reader.export(TENANT, 'Modality == "MR"', format="jsonl")) == []
@@ -51,14 +51,14 @@ def test_export_jsonl_has_the_rows_of_a_search(reader):
 
 def test_export_csv_agrees_with_jsonl_and_with_a_csv_reader(reader):
     """The same rows in both formats; the CSV is what the standard csv module reads, trailers checked."""
-    as_csv = list(reader.export(TENANT, level="session", fields=["session.date"]))
-    as_jsonl = list(reader.export(TENANT, level="session", format="jsonl", fields=["session.date"]))
+    as_csv = list(reader.export(TENANT, level="study", fields=["study.date"]))
+    as_jsonl = list(reader.export(TENANT, level="study", format="jsonl", fields=["study.date"]))
     assert len(as_csv) == len(as_jsonl) == 1
-    assert as_csv[0]["subject"] == as_jsonl[0]["subject"]
-    assert as_csv[0]["scans"] == str(as_jsonl[0]["scans"]) == "2"
-    assert as_csv[0]["session.date"] == as_jsonl[0]["session.date"]
-    subjects = list(reader.export(TENANT, level="subject"))
-    assert [s["instances"] for s in subjects] == ["3"]
+    assert as_csv[0]["patient"] == as_jsonl[0]["patient"]
+    assert as_csv[0]["series"] == str(as_jsonl[0]["series"]) == "2"
+    assert as_csv[0]["study.date"] == as_jsonl[0]["study.date"]
+    patients = list(reader.export(TENANT, level="patient"))
+    assert [s["instances"] for s in patients] == ["3"]
 
 
 def test_export_limit_stops_at_that_many_rows(reader):
@@ -91,7 +91,7 @@ def test_export_refused_requests_raise_the_clients_error(reader, archive):
 
 def test_export_spreadsheet_safe_quotes_formula_cells(reader):
     """With the option, a cell that starts like a formula is written with a leading apostrophe."""
-    rows = list(reader.export(TENANT, level="scan", fields=["Modality"], spreadsheet_safe=True))
+    rows = list(reader.export(TENANT, level="series", fields=["Modality"], spreadsheet_safe=True))
     assert {r["Modality"] for r in rows} == {"CT"}
     with pytest.raises(nopacs.Error):
         list(reader.export(TENANT, format="jsonl", spreadsheet_safe=True))
@@ -146,13 +146,13 @@ GOOD_TRAILERS = {"Nopacs-Rows": "2", "Nopacs-Complete": "true"}
 
 def test_a_whole_csv_with_awkward_cells_is_read_exactly(canned):
     """Quotes, commas, line breaks, an empty cell and U+2028 inside an unquoted cell survive."""
-    table = [["subject", "note"], ["s1", 'a "quoted", cell'], ["s2", "two\r\nlines here"]]
+    table = [["patient", "note"], ["s1", 'a "quoted", cell'], ["s2", "two\r\nlines here"]]
     out = io.StringIO(newline="")
     csv.writer(out).writerows(table)
     data = out.getvalue().encode()
     cut = len(data) // 2
     rows = rows_from(canned, (CSV, [data[:cut], data[cut:]], GOOD_TRAILERS))
-    assert rows == [{"subject": "s1", "note": 'a "quoted", cell'}, {"subject": "s2", "note": "two\r\nlines here"}]
+    assert rows == [{"patient": "s1", "note": 'a "quoted", cell'}, {"patient": "s2", "note": "two\r\nlines here"}]
 
 
 @pytest.mark.parametrize(
@@ -198,20 +198,20 @@ def test_a_csv_cut_inside_a_chunk_is_refused(canned):
 
 def test_jsonl_is_whole_only_with_its_end_line(canned):
     """The end line proves JSON Lines; a missing line or a different count is refused."""
-    body = b'{"subject":"a"}\n{"subject":"b"}\n'
+    body = b'{"patient":"a"}\n{"patient":"b"}\n'
     ok = rows_from(canned, ("application/jsonl", [body, b'{"_end": true, "rows": 2}\n'], GOOD_TRAILERS), format="jsonl")
-    assert [r["subject"] for r in ok] == ["a", "b"]
+    assert [r["patient"] for r in ok] == ["a", "b"]
     for chunks in ([body], [body, b'{"_end": true, "rows": 3}\n']):
         with pytest.raises(nopacs.Error) as caught:
             rows_from(canned, ("application/jsonl", chunks, GOOD_TRAILERS), format="jsonl")
         assert caught.value.code == grpc.StatusCode.DATA_LOSS
 
 
-def test_a_scan_downloads_checked_and_matches_the_storage(reader, archive, tmp_path):
+def test_a_series_downloads_checked_and_matches_the_storage(reader, archive, tmp_path):
     """Every file is what lies on the storage, the manifest lists them, and sha256sum would agree."""
-    sub, ses, scans = first_scan_path(reader)
-    two = next(s for s in scans if s.instance_count == 2)
-    result = reader.download_scan(TENANT, sub, ses, two.label, tmp_path)
+    sub, ses, series = first_series_path(reader)
+    two = next(s for s in series if s.instance_count == 2)
+    result = reader.download_series(TENANT, sub, ses, two.label, tmp_path)
     assert result.manifest_sha256 == two.manifest_sha256
     assert len(result.files) == 2
     on_disk = {hashlib.sha256(f.read_bytes()).hexdigest() for f in archive.stored.rglob("*.dcm")}
@@ -224,9 +224,9 @@ def test_a_scan_downloads_checked_and_matches_the_storage(reader, archive, tmp_p
     assert listed == {f.path.name: f.sha256 for f in result.files}
 
 
-def test_a_download_of_a_missing_scan_is_not_found(reader, tmp_path):
+def test_a_download_of_a_missing_series_is_not_found(reader, tmp_path):
     with pytest.raises(nopacs.Error) as caught:
-        reader.download_scan(TENANT, "nope", "nope", "nope", tmp_path)
+        reader.download_series(TENANT, "nope", "nope", "nope", tmp_path)
     assert caught.value.code == grpc.StatusCode.NOT_FOUND
     assert not any(tmp_path.iterdir())
 
@@ -256,13 +256,13 @@ def chunk_message(data, offset=0):
 
 
 def marker(count):
-    return data_pb2.ReadFilesResponse(scan=data_pb2.ScanMarker(scan_label="s", manifest_sha256="a" * 64, instance_count=count))
+    return data_pb2.ReadFilesResponse(series=data_pb2.SeriesMarker(series_label="s", manifest_sha256="a" * 64, instance_count=count))
 
 
 def run(messages, directory):
-    from nopacs.download import download_scan
+    from nopacs.download import download_series
 
-    return download_scan(FakeClient(messages), "t", "s", "s", "s", directory)
+    return download_series(FakeClient(messages), "t", "s", "s", "s", directory)
 
 
 def test_a_download_accepts_what_matches(tmp_path):
@@ -271,8 +271,8 @@ def test_a_download_accepts_what_matches(tmp_path):
     assert result.files[0].sha256 == hashlib.sha256(b"hello").hexdigest()
 
 
-def test_a_scan_short_of_its_instances_is_refused_without_a_manifest(tmp_path):
-    """The marker counts two instances and one arrives: the file that did is whole, but no manifest vouches for the scan."""
+def test_a_series_short_of_its_instances_is_refused_without_a_manifest(tmp_path):
+    """The marker counts two instances and one arrives: the file that did is whole, but no manifest vouches for the series."""
     with pytest.raises(nopacs.Error) as caught:
         run([marker(2), file_message(b"hello"), chunk_message(b"hello")], tmp_path)
     assert caught.value.code == grpc.StatusCode.DATA_LOSS

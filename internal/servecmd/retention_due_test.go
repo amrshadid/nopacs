@@ -7,12 +7,12 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// TestRetentionsCheckNotesTheSessionsDue guards the events of the sessions
-// due as the server writes them: a session archived under a review rule of
+// TestRetentionsCheckNotesTheStudiesDue guards the events of the studies
+// due as the server writes them: a study archived under a review rule of
 // one day is noted by the first check after its due time, one
 // retention_due event with its labels and the rule, and a second check
 // writes none for it.
-func TestRetentionsCheckNotesTheSessionsDue(t *testing.T) {
+func TestRetentionsCheckNotesTheStudiesDue(t *testing.T) {
 	r := newWorkRig(t)
 	p := r.pipeline()
 	r.accept(p, "MR_small.dcm")
@@ -59,8 +59,8 @@ func TestRetentionsCheckNotesTheSessionsDue(t *testing.T) {
 		t.Fatalf("the check after the due time: %v", err)
 	}
 	got := read()
-	if len(got) != 1 || got[0].Rule != "review1" || got[0].SubjectLabel == "" || got[0].SessionLabel == "" {
-		t.Fatalf("after the due time: %+v, want one event of rule review1 with the session's labels", got)
+	if len(got) != 1 || got[0].Rule != "review1" || got[0].PatientLabel == "" || got[0].StudyLabel == "" {
+		t.Fatalf("after the due time: %+v, want one event of rule review1 with the study's labels", got)
 	}
 	if err := ret.once(r.ctx); err != nil {
 		t.Fatalf("the next check: %v", err)

@@ -130,8 +130,8 @@ const DownloadMethod = DownloadPattern
 // DownloadFacts is the requirement and the audit facts of a plain HTTP
 // download of an instance with these parts of its path, and whether it
 // carries a Range and a window.
-func DownloadFacts(tenant, subject, session, scan, instance string, ranged, window bool) (access.Requirement, access.Request) {
-	return downloadNeed(download{Tenant: tenant, Subject: subject, Session: session, Scan: scan, Instance: instance, Ranged: ranged, Window: window})
+func DownloadFacts(tenant, patient, study, series, instance string, ranged, window bool) (access.Requirement, access.Request) {
+	return downloadNeed(download{Tenant: tenant, Patient: patient, Study: study, Series: series, Instance: instance, Ranged: ranged, Window: window})
 }
 
 // HoldTrialPlaces takes n of the places the services keep for trial runs,

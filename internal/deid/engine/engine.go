@@ -45,10 +45,10 @@ const (
 type Keys struct {
 	// UID keys UID remapping (RemapUID).
 	UID []byte
-	// Date keys the subjects' date shifts (ShiftDays).
+	// Date keys the patients' date shifts (ShiftDays).
 	Date []byte
 	// Hash keys the hash and lookup actions and templates' placeholders:
-	// the tenant's naming key, so a hashed Patient ID equals its subject's
+	// the tenant's naming key, so a hashed Patient ID equals its patient's
 	// label code.
 	Hash []byte
 }
@@ -73,27 +73,27 @@ type Reception struct {
 	// default repertoire, and a file with any other is refused where the
 	// text would be kept.
 	CharacterSet *string
-	// Subject, when set, identifies the file's subject for its date shift
+	// Patient, when set, identifies the file's patient for its date shift
 	// (ShiftDays) in place of its Patient ID (0010,0020). It is for a job
 	// over an archive, whose files no longer hold the Patient ID the
-	// profile emptied: the job gives the instance's subject label from the
+	// profile emptied: the job gives the instance's patient label from the
 	// catalog, used only as the shift's key and never written into the
 	// file or its record. A reception never sets it: a file received
-	// without a Patient ID has no subject, and a date to shift refuses it
-	// (CauseNoSubject).
-	Subject string
-	// Namespace is the receiver's namespace (naming.SubjectIdentity), the
-	// subject identity's in place of an issuer for a file that names no
+	// without a Patient ID has no patient, and a date to shift refuses it
+	// (CauseNoPatient).
+	Patient string
+	// Namespace is the receiver's namespace (naming.PatientIdentity), the
+	// patient identity's in place of an issuer for a file that names no
 	// issuer of its Patient ID; empty for the tenant's default. It is
 	// read only when IdentityGiven is false.
 	Namespace string
-	// IdentityGiven says Identity is the file's subject identity's key
-	// (naming.SubjectIdentity.Key) as the caller read it from the file's
-	// header, the same read its subject label was made from, so the label
+	// IdentityGiven says Identity is the file's patient identity's key
+	// (naming.PatientIdentity.Key) as the caller read it from the file's
+	// header, the same read its patient label was made from, so the label
 	// and the date shift, hash and lookup of the Patient ID can never be
 	// of two identities. Identity empty with IdentityGiven says the caller
 	// could read none: every action that needs one is refused
-	// (CauseNoSubject). With IdentityGiven false the engine reads the
+	// (CauseNoPatient). With IdentityGiven false the engine reads the
 	// identity from the data set itself, under Namespace.
 	IdentityGiven bool
 	// Identity is the key IdentityGiven speaks of.
@@ -361,7 +361,7 @@ func (en *Engine) apply(ctx context.Context, ds *dataset.Dataset, rec Reception,
 		return nil, errNoDataset
 	}
 	r := &run{en: en, ctx: ctx, top: ds, record: &Record{}, source: sourceFrom(rec.CharacterSet),
-		rawSources: map[*dataset.Dataset]textSource{}, locs: locs, subject: rec.Subject}
+		rawSources: map[*dataset.Dataset]textSource{}, locs: locs, patient: rec.Patient}
 	defer func() {
 		if p := recover(); p != nil {
 			r.rollback()

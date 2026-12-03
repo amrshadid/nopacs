@@ -268,7 +268,7 @@ func (h webhookHandler) ResumeWebhook(_ context.Context, req *v1.ResumeWebhookRe
 }
 
 // SkipWebhookEvent moves a webhook from the place given past one event of
-// type session_settled.
+// type study_settled.
 func (h webhookHandler) SkipWebhookEvent(_ context.Context, req *v1.SkipWebhookEventRequest) (*v1.SkipWebhookEventResponse, error) {
 	s := h.s
 	err := s.beginWebhookChange(req.GetTenant())
@@ -287,7 +287,7 @@ func (h webhookHandler) SkipWebhookEvent(_ context.Context, req *v1.SkipWebhookE
 		return nil, fault.New(fault.Precondition, "the webhook's place in the feed is not the cursor given: it moved since it was read; read it again")
 	}
 	w.Cursor += "+1"
-	return &v1.SkipWebhookEventResponse{Webhook: proto.CloneOf(w), SkippedType: v1.EventType_EVENT_TYPE_SESSION_SETTLED, SkippedCursor: w.GetCursor()}, nil
+	return &v1.SkipWebhookEventResponse{Webhook: proto.CloneOf(w), SkippedType: v1.EventType_EVENT_TYPE_STUDY_SETTLED, SkippedCursor: w.GetCursor()}, nil
 }
 
 // TestWebhook answers a delivery taken with 204, unless the webhook's URL

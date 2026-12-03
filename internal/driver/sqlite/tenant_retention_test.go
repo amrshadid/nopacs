@@ -13,9 +13,9 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// TestPersonDeleteReadsTheRulesAgain guards a person's delete of a session
+// TestPersonDeleteReadsTheRulesAgain guards a person's delete of a study
 // whose stored keep is missing while a rule keeps it: the prepare reads the
-// session's times again from the rules as they stand and refuses the
+// study's times again from the rules as they stand and refuses the
 // delete (RETENTION_MINIMUM) with the keep the rules give, so a keep lost
 // from the stored row never lets a delete through.
 func TestPersonDeleteReadsTheRulesAgain(t *testing.T) {
@@ -34,7 +34,7 @@ func TestPersonDeleteReadsTheRulesAgain(t *testing.T) {
 		t.Helper()
 		st := tenant.ReceptionStep{ID: r.ID, From: from, Event: ev, At: fixtureAt(s)}
 		if ev == reception.Identify {
-			st.SubjectLabel, st.SessionLabel, st.Storage = "sub-01", "ses-1", "store"
+			st.PatientLabel, st.StudyLabel, st.Storage = "pat-01", "stu-1", "store"
 		}
 		if r, err = p.StepReception(ctx, st, nil); err != nil {
 			t.Fatalf("StepReception %s: %v", ev, err)
@@ -46,13 +46,13 @@ func TestPersonDeleteReadsTheRulesAgain(t *testing.T) {
 	if _, err := p.ClaimInstances(ctx, r.ID, []tenant.InstanceClaim{claim}, fixtureAt(102), nil); err != nil {
 		t.Fatal(err)
 	}
-	path := label.Path{Subject: "sub-01", Session: "ses-1", Scan: "scan-1"}
+	path := label.Path{Patient: "pat-01", Study: "stu-1", Series: "ser-1"}
 	key, err := layout.InstanceKey(path, f.SOPInstanceUID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.CommitScan(ctx, tenant.ScanCommit{ReceptionID: r.ID, StudyUID: r.StudyUID, SeriesUID: f.SeriesUID, SubjectLabel: path.Subject,
-		SessionLabel: path.Session, ScanLabel: path.Scan, Storage: "store", At: fixtureAt(103),
+	if _, err := p.CommitSeries(ctx, tenant.SeriesCommit{ReceptionID: r.ID, StudyUID: r.StudyUID, SeriesUID: f.SeriesUID, PatientLabel: path.Patient,
+		StudyLabel: path.Study, SeriesLabel: path.Series, Storage: "store", At: fixtureAt(103),
 		Instances: []tenant.ConfirmedInstance{{SOPInstanceUID: f.SOPInstanceUID, Key: key, Length: f.Size, Size: f.Size, ArchivedSHA256: f.SHA256}}}); err != nil {
 		t.Fatal(err)
 	}
@@ -64,12 +64,12 @@ func TestPersonDeleteReadsTheRulesAgain(t *testing.T) {
 		fixtureAudit(), nil); err != nil {
 		t.Fatal(err)
 	}
-	stored, err := p.SessionRetention(ctx, r.StudyUID)
+	stored, err := p.StudyRetention(ctx, r.StudyUID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	mustExecTenant(t, p, `UPDATE retention_sessions SET keep_until = NULL, due_at = NULL, rule = '', action = ''`)
-	target := tenant.CorrectionTarget{Subject: "sub-01", Session: "ses-1"}
+	mustExecTenant(t, p, `UPDATE retention_studies SET keep_until = NULL, due_at = NULL, rule = '', action = ''`)
+	target := tenant.CorrectionTarget{Patient: "pat-01", Study: "stu-1"}
 	now := fixtureAt(300)
 	pv, err := p.PreviewDelete(ctx, target, now)
 	if err != nil {
@@ -79,7 +79,7 @@ func TestPersonDeleteReadsTheRulesAgain(t *testing.T) {
 		Reason: "consent withdrawn", Confirm: pv.Confirm, Now: now.Add(time.Second)}, fixtureAudit(), nil)
 	var kept *tenant.RetentionMinimum
 	if !errors.As(err, &kept) || !kept.KeepUntil.Equal(stored.KeepUntil) {
-		t.Fatalf("a person's delete of a session whose stored keep is gone answers %v, want RETENTION_MINIMUM until %v", err,
+		t.Fatalf("a person's delete of a study whose stored keep is gone answers %v, want RETENTION_MINIMUM until %v", err,
 			stored.KeepUntil)
 	}
 }

@@ -19,7 +19,7 @@ import (
 const receptionColumns = `id, receiver, study_uid, arrival, state, files_received, bytes_received, files_archived,
 
 	bytes_archived, files_duplicate, bytes_duplicate, files_quarantined, bytes_quarantined, files_released,
-	subject_label, session_label, storage, failure, started, last_file, step_at, ended_at, associations,
+	patient_label, study_label, storage, failure, started, last_file, step_at, ended_at, associations,
 	calling_ae_titles, calling_truncated, retry_of, retry_reception, discard_reason, discard_at, route`
 
 // scanReception reads one row of receptionColumns.
@@ -31,7 +31,7 @@ func scanReception(row scanner) (tenant.Reception, error) {
 	c := &r.Counts
 	if err := row.Scan(&r.ID, &r.Receiver, &r.StudyUID, &r.Arrival, &state, &c.FilesReceived, &c.BytesReceived,
 		&c.FilesArchived, &c.BytesArchived, &c.FilesDuplicate, &c.BytesDuplicate, &c.FilesQuarantined, &c.BytesQuarantined,
-		&c.FilesReleased, &r.SubjectLabel, &r.SessionLabel, &r.Storage, &r.Failure, &started, &lastFile, &stepAt, &endedAt,
+		&c.FilesReleased, &r.PatientLabel, &r.StudyLabel, &r.Storage, &r.Failure, &started, &lastFile, &stepAt, &endedAt,
 		&r.Associations, &titles, &r.CallingAETitlesTruncated, &r.RetryOf, &r.RetryReception, &r.DiscardReason, &discardAt, &route); err != nil {
 		return r, err
 	}
@@ -128,7 +128,7 @@ func insertReception(ctx context.Context, tx pgx.Tx, id, receiver, studyUID stri
 	}
 	n, err := rowsChanged(tx.Exec(ctx, `INSERT INTO receptions (id, receiver, study_uid, arrival, state, ended,
 		files_received, bytes_received, files_archived, bytes_archived, files_duplicate, bytes_duplicate,
-		files_quarantined, bytes_quarantined, files_released, subject_label, session_label, storage, failure,
+		files_quarantined, bytes_quarantined, files_released, patient_label, study_label, storage, failure,
 		started, last_file, step_at, ended_at, associations, calling_ae_titles, calling_truncated,
 		retry_of, retry_reception, discard_reason, discard_at)
 		VALUES ($1, $2, $3, $4, $5, $6, 0, 0, 0, 0, 0, 0, 0, 0, 0, '', '', '', '', $7, $7, $7, $8, 0, '[]', false, $9, '', '', NULL)
@@ -299,7 +299,7 @@ func (t *Tenant) StepReception(ctx context.Context, step tenant.ReceptionStep, h
 		if step.Counts != nil {
 			c.FilesDuplicate, c.BytesDuplicate = step.Counts.FilesDuplicate, step.Counts.BytesDuplicate
 		}
-		subject, session, storage, failure := before.SubjectLabel, before.SessionLabel, before.Storage, before.Failure
+		patient, study, storage, failure := before.PatientLabel, before.StudyLabel, before.Storage, before.Failure
 		routeText, err := sqlkit.ReceptionRouteText(before.Route)
 		if err != nil {
 			return err
@@ -309,7 +309,7 @@ func (t *Tenant) StepReception(ctx context.Context, step tenant.ReceptionStep, h
 			if err := lockStorageShared(ctx, tx, step.Storage); err != nil {
 				return err
 			}
-			subject, session, storage = step.SubjectLabel, step.SessionLabel, step.Storage
+			patient, study, storage = step.PatientLabel, step.StudyLabel, step.Storage
 			// The routing's choice is kept with the step; a storage a
 			// release named stays, so the record says why the storage is
 			// what it is.
@@ -327,10 +327,10 @@ func (t *Tenant) StepReception(ctx context.Context, step tenant.ReceptionStep, h
 			endedAt = micros(step.At)
 		}
 		n, err := rowsChanged(tx.Exec(ctx, `UPDATE receptions SET state = $1, ended = $2, step_at = $3, ended_at = $4,
-			files_duplicate = $5, bytes_duplicate = $6, subject_label = $7, session_label = $8, storage = $9, failure = $10,
+			files_duplicate = $5, bytes_duplicate = $6, patient_label = $7, study_label = $8, storage = $9, failure = $10,
 			route = $13 WHERE id = $11 AND state = $12`,
 			string(next), next.Ended(), micros(step.At), endedAt, c.FilesDuplicate, c.BytesDuplicate,
-			subject, session, storage, failure, step.ID, string(step.From), routeText))
+			patient, study, storage, failure, step.ID, string(step.From), routeText))
 		if err != nil {
 			return err
 		}
@@ -374,7 +374,7 @@ func (t *Tenant) StepReception(ctx context.Context, step tenant.ReceptionStep, h
 		if err != nil {
 			return err
 		}
-		// An end also says what the arrival brought (tenant.SessionSettled),
+		// An end also says what the arrival brought (tenant.StudySettled),
 		// written right after the step's own event.
 		events := []tenant.EventRecord{e}
 		if after.State.Ended() {

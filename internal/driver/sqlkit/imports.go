@@ -222,7 +222,7 @@ func (k Sending) insertImportUnit(ctx context.Context, tx SendingTx, jobID strin
 		jobID, unitID, workID, n, tenant.ImportPathKey(folder), k.D.Bool(listing)); err != nil {
 		return err
 	}
-	_, _, err := tx.Enqueue(ctx, tenant.Work{ID: workID, Kind: tenant.ImportWorkKind, Subject: jobID,
+	_, _, err := tx.Enqueue(ctx, tenant.Work{ID: workID, Kind: tenant.ImportWorkKind, Target: jobID,
 		UniqueKey: tenant.ImportUnitKey(jobID, unitID), Due: now, MaxAttempts: tenant.JobUnitAttempts}, now)
 	return err
 }

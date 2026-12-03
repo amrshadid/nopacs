@@ -138,7 +138,7 @@ func TestHeaderOfAnEncapsulatedFileDoesNotReadItsFrames(t *testing.T) {
 // pageLine returns the sidecar line and the catalog row of an instance with
 // a header of plain values only, so a page of it is answered from the line
 // alone.
-func pageLine(t *testing.T, path label.Path, uid string, ts string) (sidecar.Instance, tenant.ScanInstance) {
+func pageLine(t *testing.T, path label.Path, uid string, ts string) (sidecar.Instance, tenant.SeriesInstance) {
 	t.Helper()
 	key, err := layout.Key{Kind: layout.Instance, Path: path, SOPInstanceUID: uid}.String()
 	if err != nil {
@@ -147,7 +147,7 @@ func pageLine(t *testing.T, path label.Path, uid string, ts string) (sidecar.Ins
 	sha := strings.Repeat("ab", 32)
 	set := `{"00080018":{"vr":"UI","Value":["` + uid + `"]},"00100020":{"vr":"LO","Value":["` + strings.Repeat("P", 600) + `"]}}`
 	in := sidecar.Instance{SOPInstanceUID: uid, Key: key, Size: 1000, SHA256: sha, TransferSyntax: ts, Dataset: []byte(set)}
-	return in, tenant.ScanInstance{SOPInstanceUID: uid, Key: key, Size: 1000}
+	return in, tenant.SeriesInstance{SOPInstanceUID: uid, Key: key, Size: 1000}
 }
 
 // TestPageFromTheLineOpensNoInstanceFile guards that a line that names its
@@ -189,17 +189,17 @@ func TestPageFromTheLineOpensNoInstanceFile(t *testing.T) {
 	}
 }
 
-// TestPageOfALargeScanStartsNearItsInstances guards the index a large
-// metadata file ends with: a page near the end of a scan of a thousand
+// TestPageOfALargeSeriesStartsNearItsInstances guards the index a large
+// metadata file ends with: a page near the end of a series of a thousand
 // instances reads a small part of the file, and answers the right instances,
 // where a read from the first line would read nearly all of it.
-func TestPageOfALargeScanStartsNearItsInstances(t *testing.T) {
-	path := label.Path{Subject: "S1", Session: "E1", Scan: "T1"}
+func TestPageOfALargeSeriesStartsNearItsInstances(t *testing.T) {
+	path := label.Path{Patient: "S1", Study: "E1", Series: "T1"}
 	const n = 1000
 	uidOf := func(i int) string { return "1.2." + strconv.Itoa(1000000+i) }
 	var buf bytes.Buffer
 	w := sidecar.NewWriter(&buf)
-	var helds []tenant.ScanInstance
+	var helds []tenant.SeriesInstance
 	for i := range n {
 		in, held := pageLine(t, path, uidOf(i), "1.2.840.10008.1.2.1")
 		if err := w.Add(in); err != nil {

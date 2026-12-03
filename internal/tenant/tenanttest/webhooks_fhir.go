@@ -16,7 +16,7 @@ import (
 // leaving the FHIR server removing it); the mark allow_identified kept as
 // set, off by default; a webhook without them reads as
 // event JSON sent as a notification; and a FHIR body of events that name
-// no session refused.
+// no study refused.
 func testWebhookFHIR(e *eenv) {
 	cred := bytes.Repeat([]byte{0xC5}, 60)
 	w, err := e.ev.AddWebhook(e.ctx, tenant.NewWebhook{Name: "fhir", URL: "https://fhir.example/base", Format: tenant.WebhookFormatFHIRImagingStudy,

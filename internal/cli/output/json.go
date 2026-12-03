@@ -13,7 +13,7 @@ import (
 // SchemaVersion is the version of the JSON documents. It changes only when a
 // field is removed or changes meaning, which the rules for the documents
 // forbid within a major version of the command line.
-const SchemaVersion = 1
+const SchemaVersion = 2
 
 // marshal options shared by every document: empty values are written, so the
 // shape of a document does not depend on what is set; names are the lower

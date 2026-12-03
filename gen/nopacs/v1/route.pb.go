@@ -145,7 +145,7 @@ func (RouteTruth) EnumDescriptor() ([]byte, []int) {
 	return file_nopacs_v1_route_proto_rawDescGZIP(), []int{1}
 }
 
-// How a session's routing by the version tried compares with how it went.
+// How a study's routing by the version tried compares with how it went.
 type DryRunOutcome int32
 
 const (
@@ -156,7 +156,7 @@ const (
 	// Another archive rule, or other forward rules.
 	DryRunOutcome_DRY_RUN_OUTCOME_CHANGED DryRunOutcome = 2
 	// A result that depends on a value the archive's header does not hold,
-	// or a session that could not be read.
+	// or a study that could not be read.
 	DryRunOutcome_DRY_RUN_OUTCOME_UNKNOWN DryRunOutcome = 3
 )
 
@@ -213,7 +213,7 @@ type RuleSet struct {
 	Version int32 `protobuf:"varint,2,opt,name=version,proto3" json:"version,omitempty"`
 	// The archive rules, in order: the first that holds chooses. At most 64.
 	ArchiveRules []*ArchiveRule `protobuf:"bytes,3,rep,name=archive_rules,json=archiveRules,proto3" json:"archive_rules,omitempty"`
-	// What happens to a new session no archive rule chooses. False, the
+	// What happens to a new study no archive rule chooses. False, the
 	// default: it goes as the receiver says, to its storage, with its
 	// profile. True: every file of the study is held as
 	// QUARANTINE_REASON_UNROUTED, and a person decides where it goes, by
@@ -339,7 +339,7 @@ type ArchiveRule struct {
 	// The condition, in the condition language (the service says what it
 	// reads). Empty holds for every study.
 	When string `protobuf:"bytes,2,opt,name=when,proto3" json:"when,omitempty"`
-	// The tenant's storage a new session the rule chooses is archived to.
+	// The tenant's storage a new study the rule chooses is archived to.
 	// Required.
 	Storage string `protobuf:"bytes,3,opt,name=storage,proto3" json:"storage,omitempty"`
 	// The profile version the files of a study the rule chooses are
@@ -421,7 +421,7 @@ type ForwardRule struct {
 	When string `protobuf:"bytes,2,opt,name=when,proto3" json:"when,omitempty"`
 	// A condition over each series' first file, by SOP Instance UID: only the
 	// series it holds for are forwarded, a send job each. Empty forwards the
-	// whole session in one job. A series filter forwards per series, so a
+	// whole study in one job. A series filter forwards per series, so a
 	// destination can hold a study in part.
 	Series string `protobuf:"bytes,3,opt,name=series,proto3" json:"series,omitempty"`
 	// The tenant's senders it forwards to: at least one, at most 16, each
@@ -1053,7 +1053,7 @@ type ExplainRouteRequest struct {
 	Source isExplainRouteRequest_Source `protobuf_oneof:"source"`
 	// The calling AE title a file sent with the request is explained as
 	// received with; empty for none. An instance of the archive is explained
-	// with its session's.
+	// with its study's.
 	CallingAeTitle string `protobuf:"bytes,6,opt,name=calling_ae_title,json=callingAeTitle,proto3" json:"calling_ae_title,omitempty"`
 	// The called AE title, as calling_ae_title.
 	CalledAeTitle string `protobuf:"bytes,7,opt,name=called_ae_title,json=calledAeTitle,proto3" json:"called_ae_title,omitempty"`
@@ -1174,8 +1174,8 @@ type ExplainRouteRequest_File struct {
 }
 
 type ExplainRouteRequest_Instance struct {
-	// An instance the archive holds, by its scan's labels and its SOP
-	// Instance UID; or the scan's first instance, by SOP Instance UID,
+	// An instance the archive holds, by its series' labels and its SOP
+	// Instance UID; or the series' first instance, by SOP Instance UID,
 	// with no instance_id.
 	Instance *RouteInstance `protobuf:"bytes,5,opt,name=instance,proto3,oneof"`
 }
@@ -1187,13 +1187,13 @@ func (*ExplainRouteRequest_Instance) isExplainRouteRequest_Source() {}
 // RouteInstance names an instance of the archive.
 type RouteInstance struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The scan's subject label. Required.
-	SubjectLabel string `protobuf:"bytes,1,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
-	// The scan's session label. Required.
-	SessionLabel string `protobuf:"bytes,2,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
-	// The scan's label. Required.
-	ScanLabel string `protobuf:"bytes,3,opt,name=scan_label,json=scanLabel,proto3" json:"scan_label,omitempty"`
-	// The instance's SOP Instance UID; empty for the scan's first.
+	// The series' patient label. Required.
+	PatientLabel string `protobuf:"bytes,1,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
+	// The series' study label. Required.
+	StudyLabel string `protobuf:"bytes,2,opt,name=study_label,json=studyLabel,proto3" json:"study_label,omitempty"`
+	// The series' label. Required.
+	SeriesLabel string `protobuf:"bytes,3,opt,name=series_label,json=seriesLabel,proto3" json:"series_label,omitempty"`
+	// The instance's SOP Instance UID; empty for the series' first.
 	InstanceId    string `protobuf:"bytes,4,opt,name=instance_id,json=instanceId,proto3" json:"instance_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1229,23 +1229,23 @@ func (*RouteInstance) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_route_proto_rawDescGZIP(), []int{12}
 }
 
-func (x *RouteInstance) GetSubjectLabel() string {
+func (x *RouteInstance) GetPatientLabel() string {
 	if x != nil {
-		return x.SubjectLabel
+		return x.PatientLabel
 	}
 	return ""
 }
 
-func (x *RouteInstance) GetSessionLabel() string {
+func (x *RouteInstance) GetStudyLabel() string {
 	if x != nil {
-		return x.SessionLabel
+		return x.StudyLabel
 	}
 	return ""
 }
 
-func (x *RouteInstance) GetScanLabel() string {
+func (x *RouteInstance) GetSeriesLabel() string {
 	if x != nil {
-		return x.ScanLabel
+		return x.SeriesLabel
 	}
 	return ""
 }
@@ -1616,7 +1616,7 @@ func (x *DecidingComparison) GetValues() []string {
 	return nil
 }
 
-// DryRunRoutesRequest names the rule set and how many sessions to try it
+// DryRunRoutesRequest names the rule set and how many studies to try it
 // on.
 type DryRunRoutesRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -1626,8 +1626,8 @@ type DryRunRoutesRequest struct {
 	Receiver string `protobuf:"bytes,2,opt,name=receiver,proto3" json:"receiver,omitempty"`
 	// The version; 0 for the one the receiver runs.
 	Version int32 `protobuf:"varint,3,opt,name=version,proto3" json:"version,omitempty"`
-	// How many of the receiver's latest sessions: 1 to 1000; zero means 100.
-	Sessions      int32 `protobuf:"varint,4,opt,name=sessions,proto3" json:"sessions,omitempty"`
+	// How many of the receiver's latest studies: 1 to 1000; zero means 100.
+	Studies       int32 `protobuf:"varint,4,opt,name=studies,proto3" json:"studies,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1683,21 +1683,21 @@ func (x *DryRunRoutesRequest) GetVersion() int32 {
 	return 0
 }
 
-func (x *DryRunRoutesRequest) GetSessions() int32 {
+func (x *DryRunRoutesRequest) GetStudies() int32 {
 	if x != nil {
-		return x.Sessions
+		return x.Studies
 	}
 	return 0
 }
 
-// DryRunRoutesResponse is what a rule set would decide for the sessions.
+// DryRunRoutesResponse is what a rule set would decide for the studies.
 type DryRunRoutesResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The version tried.
 	Version int32 `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"`
-	// Each session, newest first.
-	Sessions []*DryRunSession `protobuf:"bytes,2,rep,name=sessions,proto3" json:"sessions,omitempty"`
-	// How many sessions would go as they went.
+	// Each study, newest first.
+	Studies []*DryRunStudy `protobuf:"bytes,2,rep,name=studies,proto3" json:"studies,omitempty"`
+	// How many studies would go as they went.
 	Same int32 `protobuf:"varint,3,opt,name=same,proto3" json:"same,omitempty"`
 	// How many would go otherwise.
 	Changed int32 `protobuf:"varint,4,opt,name=changed,proto3" json:"changed,omitempty"`
@@ -1744,9 +1744,9 @@ func (x *DryRunRoutesResponse) GetVersion() int32 {
 	return 0
 }
 
-func (x *DryRunRoutesResponse) GetSessions() []*DryRunSession {
+func (x *DryRunRoutesResponse) GetStudies() []*DryRunStudy {
 	if x != nil {
-		return x.Sessions
+		return x.Studies
 	}
 	return nil
 }
@@ -1772,13 +1772,13 @@ func (x *DryRunRoutesResponse) GetUnknown() int32 {
 	return 0
 }
 
-// DryRunSession is one session's routing, as it went and as it would go.
-type DryRunSession struct {
+// DryRunStudy is one study's routing, as it went and as it would go.
+type DryRunStudy struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The session's subject label.
-	SubjectLabel string `protobuf:"bytes,1,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
-	// The session's label.
-	SessionLabel string `protobuf:"bytes,2,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
+	// The study's patient label.
+	PatientLabel string `protobuf:"bytes,1,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
+	// The study's label.
+	StudyLabel string `protobuf:"bytes,2,opt,name=study_label,json=studyLabel,proto3" json:"study_label,omitempty"`
 	// The rule set version that chose its archive rule, from its record; 0
 	// when no rule set did.
 	RecordedVersion int32 `protobuf:"varint,3,opt,name=recorded_version,json=recordedVersion,proto3" json:"recorded_version,omitempty"`
@@ -1791,33 +1791,33 @@ type DryRunSession struct {
 	// Whether which archive rule it chooses is unknown from the header.
 	ArchiveUnknown bool `protobuf:"varint,7,opt,name=archive_unknown,json=archiveUnknown,proto3" json:"archive_unknown,omitempty"`
 	// The forward rules of the version tried whose condition holds, with
-	// each series filter holding for at least one scan.
+	// each series filter holding for at least one series.
 	ForwardRules []string `protobuf:"bytes,8,rep,name=forward_rules,json=forwardRules,proto3" json:"forward_rules,omitempty"`
 	// The forward rules whose condition or filter is unknown.
 	ForwardUnknown []string `protobuf:"bytes,9,rep,name=forward_unknown,json=forwardUnknown,proto3" json:"forward_unknown,omitempty"`
-	// How the session compares: SAME, CHANGED or UNKNOWN.
+	// How the study compares: SAME, CHANGED or UNKNOWN.
 	Outcome DryRunOutcome `protobuf:"varint,10,opt,name=outcome,proto3,enum=nopacs.v1.DryRunOutcome" json:"outcome,omitempty"`
-	// Why a session could not be read (its metadata file missing or
+	// Why a study could not be read (its metadata file missing or
 	// damaged), naming no value; empty when it was.
 	Unreadable    string `protobuf:"bytes,11,opt,name=unreadable,proto3" json:"unreadable,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *DryRunSession) Reset() {
-	*x = DryRunSession{}
+func (x *DryRunStudy) Reset() {
+	*x = DryRunStudy{}
 	mi := &file_nopacs_v1_route_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *DryRunSession) String() string {
+func (x *DryRunStudy) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*DryRunSession) ProtoMessage() {}
+func (*DryRunStudy) ProtoMessage() {}
 
-func (x *DryRunSession) ProtoReflect() protoreflect.Message {
+func (x *DryRunStudy) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_route_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1829,82 +1829,82 @@ func (x *DryRunSession) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DryRunSession.ProtoReflect.Descriptor instead.
-func (*DryRunSession) Descriptor() ([]byte, []int) {
+// Deprecated: Use DryRunStudy.ProtoReflect.Descriptor instead.
+func (*DryRunStudy) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_route_proto_rawDescGZIP(), []int{19}
 }
 
-func (x *DryRunSession) GetSubjectLabel() string {
+func (x *DryRunStudy) GetPatientLabel() string {
 	if x != nil {
-		return x.SubjectLabel
+		return x.PatientLabel
 	}
 	return ""
 }
 
-func (x *DryRunSession) GetSessionLabel() string {
+func (x *DryRunStudy) GetStudyLabel() string {
 	if x != nil {
-		return x.SessionLabel
+		return x.StudyLabel
 	}
 	return ""
 }
 
-func (x *DryRunSession) GetRecordedVersion() int32 {
+func (x *DryRunStudy) GetRecordedVersion() int32 {
 	if x != nil {
 		return x.RecordedVersion
 	}
 	return 0
 }
 
-func (x *DryRunSession) GetRecordedArchiveRule() string {
+func (x *DryRunStudy) GetRecordedArchiveRule() string {
 	if x != nil {
 		return x.RecordedArchiveRule
 	}
 	return ""
 }
 
-func (x *DryRunSession) GetRecordedForwardRules() []string {
+func (x *DryRunStudy) GetRecordedForwardRules() []string {
 	if x != nil {
 		return x.RecordedForwardRules
 	}
 	return nil
 }
 
-func (x *DryRunSession) GetArchiveRule() string {
+func (x *DryRunStudy) GetArchiveRule() string {
 	if x != nil {
 		return x.ArchiveRule
 	}
 	return ""
 }
 
-func (x *DryRunSession) GetArchiveUnknown() bool {
+func (x *DryRunStudy) GetArchiveUnknown() bool {
 	if x != nil {
 		return x.ArchiveUnknown
 	}
 	return false
 }
 
-func (x *DryRunSession) GetForwardRules() []string {
+func (x *DryRunStudy) GetForwardRules() []string {
 	if x != nil {
 		return x.ForwardRules
 	}
 	return nil
 }
 
-func (x *DryRunSession) GetForwardUnknown() []string {
+func (x *DryRunStudy) GetForwardUnknown() []string {
 	if x != nil {
 		return x.ForwardUnknown
 	}
 	return nil
 }
 
-func (x *DryRunSession) GetOutcome() DryRunOutcome {
+func (x *DryRunStudy) GetOutcome() DryRunOutcome {
 	if x != nil {
 		return x.Outcome
 	}
 	return DryRunOutcome_DRY_RUN_OUTCOME_UNSPECIFIED
 }
 
-func (x *DryRunSession) GetUnreadable() string {
+func (x *DryRunStudy) GetUnreadable() string {
 	if x != nil {
 		return x.Unreadable
 	}
@@ -2034,7 +2034,7 @@ type RouteHit struct {
 	// How many receptions it routed.
 	Receptions int64 `protobuf:"varint,4,opt,name=receptions,proto3" json:"receptions,omitempty"`
 	// How many series its forwards sent: 0 for an archive rule, and for a
-	// forward of whole sessions.
+	// forward of whole studies.
 	Series int64 `protobuf:"varint,5,opt,name=series,proto3" json:"series,omitempty"`
 	// When it last routed a reception.
 	LastTime      *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=last_time,json=lastTime,proto3" json:"last_time,omitempty"`
@@ -2186,10 +2186,10 @@ const file_nopacs_v1_route_proto_rawDesc = "" +
 	"showValuesB\b\n" +
 	"\x06source\"\x99\x01\n" +
 	"\rRouteInstance\x12#\n" +
-	"\rsubject_label\x18\x01 \x01(\tR\fsubjectLabel\x12#\n" +
-	"\rsession_label\x18\x02 \x01(\tR\fsessionLabel\x12\x1d\n" +
-	"\n" +
-	"scan_label\x18\x03 \x01(\tR\tscanLabel\x12\x1f\n" +
+	"\rpatient_label\x18\x01 \x01(\tR\fpatientLabel\x12\x1f\n" +
+	"\vstudy_label\x18\x02 \x01(\tR\n" +
+	"studyLabel\x12!\n" +
+	"\fseries_label\x18\x03 \x01(\tR\vseriesLabel\x12\x1f\n" +
 	"\vinstance_id\x18\x04 \x01(\tR\n" +
 	"instanceId\"\x93\x01\n" +
 	"\x14ExplainRouteResponse\x12\x18\n" +
@@ -2221,21 +2221,22 @@ const file_nopacs_v1_route_proto_rawDesc = "" +
 	"\x02vr\x18\x04 \x01(\tR\x02vr\x12\x18\n" +
 	"\apresent\x18\x05 \x01(\bR\apresent\x12+\n" +
 	"\x05truth\x18\x06 \x01(\x0e2\x15.nopacs.v1.RouteTruthR\x05truth\x12\x1b\n" +
-	"\x06values\x18\a \x03(\tB\x03\x80\x01\x01R\x06values\"\x7f\n" +
+	"\x06values\x18\a \x03(\tB\x03\x80\x01\x01R\x06values\"}\n" +
 	"\x13DryRunRoutesRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x1a\n" +
 	"\breceiver\x18\x02 \x01(\tR\breceiver\x12\x18\n" +
-	"\aversion\x18\x03 \x01(\x05R\aversion\x12\x1a\n" +
-	"\bsessions\x18\x04 \x01(\x05R\bsessions\"\xae\x01\n" +
+	"\aversion\x18\x03 \x01(\x05R\aversion\x12\x18\n" +
+	"\astudies\x18\x04 \x01(\x05R\astudies\"\xaa\x01\n" +
 	"\x14DryRunRoutesResponse\x12\x18\n" +
-	"\aversion\x18\x01 \x01(\x05R\aversion\x124\n" +
-	"\bsessions\x18\x02 \x03(\v2\x18.nopacs.v1.DryRunSessionR\bsessions\x12\x12\n" +
+	"\aversion\x18\x01 \x01(\x05R\aversion\x120\n" +
+	"\astudies\x18\x02 \x03(\v2\x16.nopacs.v1.DryRunStudyR\astudies\x12\x12\n" +
 	"\x04same\x18\x03 \x01(\x05R\x04same\x12\x18\n" +
 	"\achanged\x18\x04 \x01(\x05R\achanged\x12\x18\n" +
-	"\aunknown\x18\x05 \x01(\x05R\aunknown\"\xdc\x03\n" +
-	"\rDryRunSession\x12#\n" +
-	"\rsubject_label\x18\x01 \x01(\tR\fsubjectLabel\x12#\n" +
-	"\rsession_label\x18\x02 \x01(\tR\fsessionLabel\x12)\n" +
+	"\aunknown\x18\x05 \x01(\x05R\aunknown\"\xd6\x03\n" +
+	"\vDryRunStudy\x12#\n" +
+	"\rpatient_label\x18\x01 \x01(\tR\fpatientLabel\x12\x1f\n" +
+	"\vstudy_label\x18\x02 \x01(\tR\n" +
+	"studyLabel\x12)\n" +
 	"\x10recorded_version\x18\x03 \x01(\x05R\x0frecordedVersion\x122\n" +
 	"\x15recorded_archive_rule\x18\x04 \x01(\tR\x13recordedArchiveRule\x124\n" +
 	"\x16recorded_forward_rules\x18\x05 \x03(\tR\x14recordedForwardRules\x12!\n" +
@@ -2330,7 +2331,7 @@ var file_nopacs_v1_route_proto_goTypes = []any{
 	(*DecidingComparison)(nil),      // 19: nopacs.v1.DecidingComparison
 	(*DryRunRoutesRequest)(nil),     // 20: nopacs.v1.DryRunRoutesRequest
 	(*DryRunRoutesResponse)(nil),    // 21: nopacs.v1.DryRunRoutesResponse
-	(*DryRunSession)(nil),           // 22: nopacs.v1.DryRunSession
+	(*DryRunStudy)(nil),             // 22: nopacs.v1.DryRunStudy
 	(*GetRouteHitsRequest)(nil),     // 23: nopacs.v1.GetRouteHitsRequest
 	(*GetRouteHitsResponse)(nil),    // 24: nopacs.v1.GetRouteHitsResponse
 	(*RouteHit)(nil),                // 25: nopacs.v1.RouteHit
@@ -2356,8 +2357,8 @@ var file_nopacs_v1_route_proto_depIdxs = []int32{
 	1,  // 15: nopacs.v1.RuleResult.truth:type_name -> nopacs.v1.RouteTruth
 	19, // 16: nopacs.v1.RuleResult.decided_by:type_name -> nopacs.v1.DecidingComparison
 	1,  // 17: nopacs.v1.DecidingComparison.truth:type_name -> nopacs.v1.RouteTruth
-	22, // 18: nopacs.v1.DryRunRoutesResponse.sessions:type_name -> nopacs.v1.DryRunSession
-	2,  // 19: nopacs.v1.DryRunSession.outcome:type_name -> nopacs.v1.DryRunOutcome
+	22, // 18: nopacs.v1.DryRunRoutesResponse.studies:type_name -> nopacs.v1.DryRunStudy
+	2,  // 19: nopacs.v1.DryRunStudy.outcome:type_name -> nopacs.v1.DryRunOutcome
 	25, // 20: nopacs.v1.GetRouteHitsResponse.hits:type_name -> nopacs.v1.RouteHit
 	0,  // 21: nopacs.v1.RouteHit.phase:type_name -> nopacs.v1.RulePhase
 	26, // 22: nopacs.v1.RouteHit.last_time:type_name -> google.protobuf.Timestamp

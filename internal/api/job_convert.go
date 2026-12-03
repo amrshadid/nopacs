@@ -20,7 +20,7 @@ func jobCountsMessage(c tenant.JobCounts) *v1.JobCounts {
 		Instances: c.Instances, Bytes: c.Bytes, InstancesSent: c.InstancesSent, BytesSent: c.BytesSent,
 		InstancesWarned: c.InstancesWarned, BytesWarned: c.BytesWarned, InstancesRefused: c.InstancesRefused,
 		BytesRefused: c.BytesRefused, InstancesRemaining: c.InstancesRemaining(), BytesRemaining: c.BytesRemaining(),
-		Scans: c.Scans, ScansDone: c.ScansDone, Listed: c.Listed,
+		Series: c.Series, SeriesDone: c.SeriesDone, Listed: c.Listed,
 	}
 }
 
@@ -47,14 +47,14 @@ func jobMessage(j tenant.Job, held string) *v1.Job {
 	switch j.Kind {
 	case tenant.JobSend:
 		m.Kind = &v1.Job_Send{Send: &v1.SendJob{
-			Sender: j.Sender, SubjectLabel: j.Target.SubjectLabel, SessionLabel: j.Target.SessionLabel,
-			ScanLabel: j.Target.ScanLabel, Reception: j.ReceptionID, Receiver: j.Receiver,
+			Sender: j.Sender, PatientLabel: j.Target.PatientLabel, StudyLabel: j.Target.StudyLabel,
+			SeriesLabel: j.Target.SeriesLabel, Reception: j.ReceptionID, Receiver: j.Receiver,
 		}}
 	case tenant.JobDeid:
 		m.Kind = &v1.Job_Deid{Deid: &v1.DeidJob{
 			Mode:    enumOf[v1.DeidJobMode](v1.DeidJobMode_value, "DEID_JOB_MODE_", string(j.Mode)),
-			Profile: j.Profile.Name, ProfileVersion: j.Profile.Version, SubjectLabel: j.Target.SubjectLabel,
-			SessionLabel: j.Target.SessionLabel, ScanLabel: j.Target.ScanLabel,
+			Profile: j.Profile.Name, ProfileVersion: j.Profile.Version, PatientLabel: j.Target.PatientLabel,
+			StudyLabel: j.Target.StudyLabel, SeriesLabel: j.Target.SeriesLabel,
 		}}
 	case tenant.JobScrub:
 		m.Kind = &v1.Job_Scrub{Scrub: &v1.ScrubJob{Storage: j.Storage, Scheduled: j.Scheduled}}
@@ -113,13 +113,13 @@ func qrJobMessage(qj tenant.QRJob) *v1.QueryRetrieveJob {
 // disposeJobMessage returns a dispose job's own part as the contract writes
 // it.
 func disposeJobMessage(dj tenant.DisposeJob) *v1.DisposeJob {
-	return &v1.DisposeJob{Rule: dj.Rule, Reason: dj.Reason, Sessions: int64(len(dj.Sessions)), Scheduled: dj.Scheduled}
+	return &v1.DisposeJob{Rule: dj.Rule, Reason: dj.Reason, Studies: int64(len(dj.Studies)), Scheduled: dj.Scheduled}
 }
 
 // jobFailureMessage returns a failure of a job as the contract writes it.
 func jobFailureMessage(f tenant.JobFailure) *v1.JobFailure {
 	return &v1.JobFailure{
-		InstanceId: f.SOPInstanceUID, SubjectLabel: f.Path.Subject, SessionLabel: f.Path.Session, ScanLabel: f.Path.Scan,
+		InstanceId: f.SOPInstanceUID, PatientLabel: f.Path.Patient, StudyLabel: f.Path.Study, SeriesLabel: f.Path.Series,
 		Code:       enumOf[v1.JobFailureCode](v1.JobFailureCode_value, "JOB_FAILURE_CODE_", string(f.Code)),
 		PeerStatus: f.PeerStatus, PeerStatusHttp: f.HTTPStatus(), SopClassUid: f.SOPClassUID, TransferSyntaxUid: f.TransferSyntaxUID,
 		Detail: f.Detail, Time: timestamp(f.Time),

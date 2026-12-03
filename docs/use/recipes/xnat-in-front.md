@@ -52,8 +52,8 @@ Then send it a copy, one of two ways:
   in place of the scanner's:
   `nopacs receiver update lab1 scanner1 --allow-aet-from XNAT@192.0.2.10/32`.
 
-Compare what arrives with what XNAT holds: `nopacs catalog sessions lab1`
-lists the sessions, `nopacs session ingest lab1 <subject>/<session>` what each
+Compare what arrives with what XNAT holds: `nopacs catalog studies lab1`
+lists the studies, `nopacs study ingest lab1 <patient>/<study>` what each
 arrival brought, and `nopacs quarantine list lab1` what was held and why
 ([a reception, end to end](../receiving.md)).
 
@@ -140,8 +140,8 @@ job per series starts. XNAT therefore receives a study about a quiet period
 after its last file, plus the time to archive and send it. Set the quiet
 period longer than the longest pause the scanner makes between the series of
 one study; a series that arrives after the study was completed is a new
-reception of the same session, forwarded on its own when it completes, and
-XNAT adds it to the session it already holds by its Study Instance UID. See
+reception of the same study, forwarded on its own when it completes, and
+XNAT adds it to the study it already holds by its Study Instance UID. See
 [knowing a study has arrived](../study-complete.md).
 
 ## Watching it
@@ -151,8 +151,8 @@ XNAT adds it to the session it already holds by its Study Instance UID. See
 | Forwards waiting or running | `nopacs job list lab1 --sender xnat --in-progress` |
 | Why an instance was not sent | `nopacs job failures lab1 <job id>` (XNAT's DICOM status for each one it refused) |
 | Whether XNAT answers | `nopacs sender show lab1 xnat` (its health), `nopacs sender test lab1 xnat` |
-| Each study as it completes and each job as it moves | `nopacs watch lab1 --type session-settled --type job-step --type sender-health` |
-| What a study's arrivals brought | `nopacs session ingest lab1 <subject>/<session>` |
+| Each study as it completes and each job as it moves | `nopacs watch lab1 --type study-settled --type job-step --type sender-health` |
+| What a study's arrivals brought | `nopacs study ingest lab1 <patient>/<study>` |
 | What each forward rule sent | `nopacs route hits lab1 front` |
 
 A platform that should hear the same without polling gets a webhook
@@ -160,7 +160,7 @@ A platform that should hear the same without polling gets a webhook
 
 ```sh
 nopacs setting set webhook.destinations "platform.lab.example ports=443"
-nopacs webhook create lab1 platform https://platform.lab.example/nopacs --type session-settled --type job-step
+nopacs webhook create lab1 platform https://platform.lab.example/nopacs --type study-settled --type job-step
 nopacs webhook deliveries lab1 platform
 ```
 

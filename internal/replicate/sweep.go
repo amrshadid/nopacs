@@ -17,7 +17,7 @@ import (
 )
 
 // A copy that did not end puts no more, but what it put stays on the
-// replica: a put cannot share a transaction with the catalog, and a scan
+// replica: a put cannot share a transaction with the catalog, and a series
 // deleted, or an instance purged, while the copy streamed would otherwise
 // keep its bytes on the replica, where nothing removes them (a scrub of the
 // replica reads only what the catalog holds, and records the rest as an
@@ -26,16 +26,16 @@ import (
 // copy its start ended can no longer land, and checks every copy after.
 
 // sweeps reports whether a copy that ended with err removes what it put
-// that the catalog no longer names: a change of the scan published under
+// that the catalog no longer names: a change of the series published under
 // it, its lease lost (to a purge's start, a delete's publish, or another
-// worker), or its scan gone or hidden.
+// worker), or its series gone or hidden.
 func sweeps(err error) bool {
 	var ce *copyError
-	return errors.Is(err, tenant.ErrLeaseLost) || errors.Is(err, errScanGone) || (errors.As(err, &ce) && ce.changed)
+	return errors.Is(err, tenant.ErrLeaseLost) || errors.Is(err, errSeriesGone) || (errors.As(err, &ce) && ce.changed)
 }
 
 // putting records key as put by this copy, before its put begins.
-func (s *scanCopy) putting(key string) {
+func (s *seriesCopy) putting(key string) {
 	s.mu.Lock()
 	s.putKeys = append(s.putKeys, key)
 	s.mu.Unlock()
@@ -47,7 +47,7 @@ func (s *scanCopy) putting(key string) {
 // not wrong, the copy is undone. A catalog that cannot be read, or a
 // committed manifest that cannot be told, leaves everything as it is; a
 // removal that fails is logged, and the replica's scrub finds the key.
-func (s *scanCopy) sweep(ctx context.Context) {
+func (s *seriesCopy) sweep(ctx context.Context) {
 	s.mu.Lock()
 	keys := slices.Clone(s.putKeys)
 	s.mu.Unlock()
@@ -58,7 +58,7 @@ func (s *scanCopy) sweep(ctx context.Context) {
 	keys = slices.Compact(keys)
 	cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), opTimeout)
 	defer cancel()
-	log := s.w.log.With("replica", s.c.Fence.Replica, "scan", scanPath(s.c.Path))
+	log := s.w.log.With("replica", s.c.Fence.Replica, "series", seriesPath(s.c.Path))
 	keep, err := s.named(cctx, keys)
 	if err != nil {
 		log.Warn("replicas: what a copy that did not end put could not be told from the catalog; it is left to the scrub",
@@ -82,18 +82,18 @@ func (s *scanCopy) sweep(ctx context.Context) {
 	}
 }
 
-// named answers the keys of the scan the catalog names now: each live
+// named answers the keys of the series the catalog names now: each live
 // instance's object, every object the committed manifest names (an
-// instance a delete hid is kept until its purge), and the scan's manifest
+// instance a delete hid is kept until its purge), and the series' manifest
 // and metadata, which the next copy writes again as the catalog says. A
-// scan the catalog hides under a delete still undoable (committed, not
+// series the catalog hides under a delete still undoable (committed, not
 // purging) names every key put: the undo shows it again, and its objects
-// stay on every copy until a purge removes them. A scan the catalog no
+// stay on every copy until a purge removes them. A series the catalog no
 // longer holds, or hides under a delete purging or purged, names nothing.
 // An error is a catalog that cannot be read, or a committed manifest the
 // primary does not hold at its digest now (a change in flight): nothing
 // can be told then.
-func (s *scanCopy) named(ctx context.Context, put []string) (map[string]bool, error) {
+func (s *seriesCopy) named(ctx context.Context, put []string) (map[string]bool, error) {
 	keep := map[string]bool{}
 	gone := func() (map[string]bool, error) {
 		undoable, err := s.undoablyHidden(ctx)
@@ -108,13 +108,13 @@ func (s *scanCopy) named(ctx context.Context, put []string) (map[string]bool, er
 		return keep, nil
 	}
 	held, err := s.held(ctx)
-	if errors.Is(err, errScanGone) {
+	if errors.Is(err, errSeriesGone) {
 		return gone()
 	}
 	if err != nil {
 		return nil, err
 	}
-	scan, err := s.w.cfg.Catalog.CatalogScan(ctx, s.c.Path)
+	series, err := s.w.cfg.Catalog.CatalogSeries(ctx, s.c.Path)
 	if fault.KindOf(err) == fault.NotFound {
 		return gone()
 	}
@@ -126,14 +126,14 @@ func (s *scanCopy) named(ctx context.Context, put []string) (map[string]bool, er
 	}
 	mk, err := layout.ManifestKey(s.c.Path)
 	if err != nil {
-		return nil, fault.Wrap(fault.Internal, err, "the scan's labels make no key")
+		return nil, fault.Wrap(fault.Internal, err, "the series' labels make no key")
 	}
 	sk, err := layout.MetadataKey(s.c.Path)
 	if err != nil {
-		return nil, fault.Wrap(fault.Internal, err, "the scan's labels make no key")
+		return nil, fault.Wrap(fault.Internal, err, "the series' labels make no key")
 	}
 	keep[mk], keep[sk] = true, true
-	if scan.ManifestSHA256.IsZero() {
+	if series.ManifestSHA256.IsZero() {
 		return keep, nil
 	}
 	if s.primary == nil {
@@ -148,7 +148,7 @@ func (s *scanCopy) named(ctx context.Context, put []string) (map[string]bool, er
 	if err != nil {
 		return nil, err
 	}
-	if tenant.SHA256(sha256.Sum256(data)) != scan.ManifestSHA256 {
+	if tenant.SHA256(sha256.Sum256(data)) != series.ManifestSHA256 {
 		return nil, fault.New(fault.Unavailable, "the primary's manifest is not the committed one: a change is in flight")
 	}
 	m, err := manifest.Decode(bytes.NewReader(data))
@@ -161,25 +161,25 @@ func (s *scanCopy) named(ctx context.Context, put []string) (map[string]bool, er
 	return keep, nil
 }
 
-// HiddenScans is what a sweep asks of the corrections when the catalog no
-// longer holds a scan (tenant.Corrections): the correction not ended that
+// HiddenSeries is what a sweep asks of the corrections when the catalog no
+// longer holds a series (tenant.Corrections): the correction not ended that
 // holds its path or UIDs, and that correction's kind and state. A Catalog
 // that also implements it lets a sweep tell a delete still undoable from
 // one being purged; one that does not leaves what the copy put to the
 // scrub, never removing what an undo would show again.
-type HiddenScans interface {
+type HiddenSeries interface {
 	HeldByCorrection(ctx context.Context, p label.Path, studyUID, seriesUID string) (tenant.CorrectionHold, error)
 	Correction(ctx context.Context, id string) (tenant.Correction, error)
 }
 
-// undoablyHidden reports whether the scan is hidden by a delete still
+// undoablyHidden reports whether the series is hidden by a delete still
 // undoable: committed, its purge not begun. A delete purging or purged,
 // or no delete at all, lets the sweep remove what the copy put; an error
 // leaves everything as it is.
-func (s *scanCopy) undoablyHidden(ctx context.Context) (bool, error) {
-	hs, ok := s.w.cfg.Catalog.(HiddenScans)
+func (s *seriesCopy) undoablyHidden(ctx context.Context) (bool, error) {
+	hs, ok := s.w.cfg.Catalog.(HiddenSeries)
 	if !ok {
-		return false, fault.New(fault.Unavailable, "the catalog cannot say which correction hides the scan")
+		return false, fault.New(fault.Unavailable, "the catalog cannot say which correction hides the series")
 	}
 	h, err := hs.HeldByCorrection(ctx, s.c.Path, s.c.StudyUID, s.c.Fence.SeriesUID)
 	if err != nil {
@@ -200,7 +200,7 @@ func (s *scanCopy) undoablyHidden(ctx context.Context) (bool, error) {
 // replica's place only once its writers left, so the place opened then is
 // the one the replica's name names while the removal runs, never the
 // primary's.
-func (s *scanCopy) remove(ctx context.Context, key string) error {
+func (s *seriesCopy) remove(ctx context.Context, key string) error {
 	if s.w.cfg.Pause != nil {
 		release, err := s.w.cfg.Pause.Enter(ctx, s.c.Fence.Replica)
 		if err != nil {

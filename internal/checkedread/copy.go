@@ -20,7 +20,7 @@ var (
 	// ErrChecksum: the bytes have another SHA-256 than the manifest records.
 	ErrChecksum = errors.New("the instance's bytes on the storage do not have the SHA-256 its manifest records")
 	// ErrMarked: a scrub found the instance's bytes on its storage missing
-	// or not what was archived, and marked it (tenant.ScanInstance.Damaged).
+	// or not what was archived, and marked it (tenant.SeriesInstance.Damaged).
 	// A reader refuses it before it reads or passes a byte (Marked).
 	ErrMarked = errors.New("a scrub found the instance's bytes on its storage missing or not what was archived")
 )
@@ -30,7 +30,7 @@ var (
 // prefix of bytes that are not what was archived; a reader that holds
 // Stores asks Stores.Readable instead, which lets a replica in step serve
 // it.
-func Marked(in tenant.ScanInstance) error {
+func Marked(in tenant.SeriesInstance) error {
 	if in.Damaged {
 		return ErrMarked
 	}

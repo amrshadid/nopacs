@@ -150,15 +150,15 @@ func TestJobScreenIsPanels(t *testing.T) {
 			sendTenant(f)
 			f.AddJob("t000", &v1.Job{Id: "job_2", State: v1.JobState_JOB_STATE_PARTIAL, CreateTime: timestamp(-3), StartTime: timestamp(-3),
 				EndTime: timestamp(-1), StateTime: timestamp(-1), Reason: "10 refused",
-				Kind:   &v1.Job_Send{Send: &v1.SendJob{Sender: "pacs", SubjectLabel: "sub-0018"}},
+				Kind:   &v1.Job_Send{Send: &v1.SendJob{Sender: "pacs", PatientLabel: "pat-0018"}},
 				Counts: jobCounts(90, 10)})
 		})
 		r.key("enter", "enter", "w", "down", "enter")
 		r.expect("Job job_2", "─ Progress ", "─ State ")
 		r.expectWhole("─ What it does ", "─ Timing ", "─ Failures ", "██████████ 100%", "100 of 100 instances",
-			"█████░░░░░ 50%", "1 of 2 scans done", "● partial", "Open", "f failures", "Change", "c cancel")
+			"█████░░░░░ 50%", "1 of 2 series done", "● partial", "Open", "f failures", "Change", "c cancel")
 		r.expectRow("Refused", "10, 0 B")
-		r.expectRow("Sends", "sub-0018")
+		r.expectRow("Sends", "pat-0018")
 		r.expectRow("To sender", "pacs")
 		r.expectRow("Took", "2 hours")
 		r.expectRow("Reason", "10 refused")
@@ -199,7 +199,7 @@ func TestStorageAndReceptionScreensArePanels(t *testing.T) {
 			addLab(f)
 			f.SetStorageStatus("lab1", "main", func(s *v1.StorageStatus) { s.UsedBytes = 30 << 30 })
 			f.AddReception("lab1", &v1.Reception{Id: "rc-1", Receiver: "scanner1", Step: v1.ReceptionStep_RECEPTION_STEP_DONE,
-				StartTime: timestamp(-2), EndTime: timestamp(-1), CallingAeTitles: []string{"MR1"}, SubjectLabel: "sub-1",
+				StartTime: timestamp(-2), EndTime: timestamp(-1), CallingAeTitles: []string{"MR1"}, PatientLabel: "pat-1",
 				Counts: &v1.ReceptionCounts{FilesReceived: 8, FilesArchived: 6, FilesQuarantined: 2, BytesReceived: 8 << 20}})
 		})
 		r.key("1", "enter", "o", "enter")
@@ -227,30 +227,30 @@ func TestEveryDetailScreenDrawsPanels(t *testing.T) {
 	}{
 		{"correction", func(c *ctx) []panelSpec {
 			return correctionPanels(c, &v1.Correction{Id: "c1", Kind: v1.CorrectionKind_CORRECTION_KIND_DELETE, State: v1.CorrectionState_CORRECTION_STATE_COMMITTED,
-				Target: &v1.CorrectionTarget{SubjectLabel: "sub-1"}, Reason: "consent withdrawn", CreateTime: timestamp(-5), PurgeTime: timestamp(24),
+				Target: &v1.CorrectionTarget{PatientLabel: "pat-1"}, Reason: "consent withdrawn", CreateTime: timestamp(-5), PurgeTime: timestamp(24),
 				Counts: &v1.CorrectionCounts{Instances: 4, Bytes: 4096}, Dispositions: []*v1.StorageDisposition{{Storage: "main", ObjectsRemoved: 4}}})
 		}, []string{"What it changes", "Why and when", "What it touched", "Storages"}},
 		{"finding", func(c *ctx) []panelSpec {
-			return findingPanels(c, &v1.ScrubFinding{Id: "f1", Kind: v1.ScrubFindingKind_SCRUB_FINDING_KIND_DAMAGED, Storage: "main", SubjectLabel: "s",
-				SessionLabel: "e", ScanLabel: "x", FindTime: timestamp(-2), ExpectedSize: proto.Int64(10), FoundSize: proto.Int64(9),
+			return findingPanels(c, &v1.ScrubFinding{Id: "f1", Kind: v1.ScrubFindingKind_SCRUB_FINDING_KIND_DAMAGED, Storage: "main", PatientLabel: "s",
+				StudyLabel: "e", SeriesLabel: "x", FindTime: timestamp(-2), ExpectedSize: proto.Int64(10), FoundSize: proto.Int64(9),
 				ExpectedSha256: strings.Repeat("a", 64), FoundSha256: strings.Repeat("b", 64)})
 		}, []string{"Finding", "When", "Size", "Checksums"}},
 		{"hold", func(c *ctx) []panelSpec {
-			return holdPanels(c, &v1.Hold{Id: "h1", Target: &v1.HoldTarget{SubjectLabel: "sub-1"}, State: v1.HoldState_HOLD_STATE_ACTIVE, Reason: "audit",
+			return holdPanels(c, &v1.Hold{Id: "h1", Target: &v1.HoldTarget{PatientLabel: "pat-1"}, State: v1.HoldState_HOLD_STATE_ACTIVE, Reason: "audit",
 				PlacedByKeyId: "k1", PlaceTime: timestamp(-3), Storages: []string{"main"}, StoragesPending: []string{"copy"}})
 		}, []string{"Hold", "Placed", "Record on the storages"}},
 		{"rule", func(c *ctx) []panelSpec {
 			return rulePanels(c, &v1.RetentionRule{Name: "r1", KeepAtLeast: &v1.RetentionPeriod{Years: 7}, Action: v1.RetentionAction_RETENTION_ACTION_REVIEW,
-				SessionsDue: 2, CreateTime: timestamp(-50)})
+				StudiesDue: 2, CreateTime: timestamp(-50)})
 		}, []string{"Rule", "Periods", "Now"}},
 		{"retention", func(c *ctx) []panelSpec {
-			return retentionPanels(c, &v1.RetentionStatus{Rules: 2, SessionsDue: 3, SessionsDueHeld: 1, ActiveHolds: 1, LastPassTime: timestamp(-4)})
+			return retentionPanels(c, &v1.RetentionStatus{Rules: 2, StudiesDue: 3, StudiesDueHeld: 1, ActiveHolds: 1, LastPassTime: timestamp(-4)})
 		}, []string{"Clock", "Due", "Holds"}},
 		{"key", func(c *ctx) []panelSpec {
 			return keyPanels(c, &v1.Key{Id: "k1", Holder: "ana", CreateTime: timestamp(-24 * 87), ExpireTime: expire, Networks: []string{"10.0.0.0/8"}}, "reader on lab1")
 		}, []string{"Key", "Lifetime", "Where it works"}},
-		{"scan", func(c *ctx) []panelSpec {
-			return scanPanels(c, &v1.Scan{Label: "x", SeriesInstanceUid: "2.25.284224769443731037970729722494117778996", Modality: "MR",
+		{"series", func(c *ctx) []panelSpec {
+			return seriesPanels(c, &v1.Series{Label: "x", SeriesInstanceUid: "2.25.284224769443731037970729722494117778996", Modality: "MR",
 				InstanceCount: 2, SizeBytes: 2048, Storage: "main", ArchiveTime: timestamp(-2)})
 		}, []string{"Series", "Size", "Kept", "Dates", "Identifiers"}},
 		{"template", func(c *ctx) []panelSpec {
@@ -258,12 +258,12 @@ func TestEveryDetailScreenDrawsPanels(t *testing.T) {
 				Rectangles: []*v1.PixelRectangle{{X: 0, Y: 0, Width: 640, Height: 40}}})
 		}, []string{"Device", "Image", "Blanks"}},
 		{"transfer", func(c *ctx) []panelSpec {
-			return transferPanels(c, &v1.Transfer{SubjectLabel: "sub-1", TargetTenant: "t1", Receiver: "xfer", Step: v1.TransferStep_TRANSFER_STEP_COPYING,
+			return transferPanels(c, &v1.Transfer{PatientLabel: "pat-1", TargetTenant: "t1", Receiver: "xfer", Step: v1.TransferStep_TRANSFER_STEP_COPYING,
 				Items: &v1.TransferItemCounts{Confirmed: 3, Copied: 1, Listed: 4},
 				Job:   &v1.Job{Id: "j1", State: v1.JobState_JOB_STATE_RUNNING, CreateTime: timestamp(-1), StartTime: timestamp(-1), Counts: &v1.JobCounts{Instances: 8}}})
 		}, []string{"Progress", "Transfer", "State", "Timing"}},
 		{"failure", func(c *ctx) []panelSpec {
-			return failurePanels(c, &v1.JobFailure{InstanceId: "i1", SubjectLabel: "s", SessionLabel: "e", ScanLabel: "x",
+			return failurePanels(c, &v1.JobFailure{InstanceId: "i1", PatientLabel: "s", StudyLabel: "e", SeriesLabel: "x",
 				Code: v1.JobFailureCode_JOB_FAILURE_CODE_PEER_REFUSED, PeerStatus: 0xA900, Time: timestamp(-1)})
 		}, []string{"Why", "What"}},
 	}
@@ -294,8 +294,8 @@ func TestLongWordGoesUnderItsLabel(t *testing.T) {
 // a cut after a row starting the next panel there.
 func TestSplitPanelsGroupsRowsAtItsCuts(t *testing.T) {
 	c := &ctx{w: 120, h: 40}
-	ps := []pair{{"Ready", "no"}, {"Blocked by", "a"}, {"", "b"}, {"Scans not in step", "3"}, {"Confirm token", "t"}, {"sub-1", "x"}}
-	got := splitPanels(c, "Ready", ps, cut{at: "Scans not in step", title: "What it does"}, cut{at: "Confirm token", after: true, title: "Targets", wide: true})
+	ps := []pair{{"Ready", "no"}, {"Blocked by", "a"}, {"", "b"}, {"Series not in step", "3"}, {"Confirm token", "t"}, {"pat-1", "x"}}
+	got := splitPanels(c, "Ready", ps, cut{at: "Series not in step", title: "What it does"}, cut{at: "Confirm token", after: true, title: "Targets", wide: true})
 	var titles []string
 	for _, p := range got {
 		titles = append(titles, p.title)

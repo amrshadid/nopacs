@@ -46,7 +46,7 @@ func (r *Runner) Run(ctx context.Context) (Result, error) {
 	defer l.cancel(nil)
 	stop := l.hold()
 	defer stop()
-	ru := &run{r: r, fence: w.Fence(), ctx: l.ctx, lease: l, res: Result{Job: w.Subject, Counts: map[OutcomeKind]int64{}},
+	ru := &run{r: r, fence: w.Fence(), ctx: l.ctx, lease: l, res: Result{Job: w.Target, Counts: map[OutcomeKind]int64{}},
 		replicas: map[string]tenant.Storage{}, sources: map[string]blob.Store{}}
 	walkErr := ru.start()
 	if walkErr == nil && !ru.ended {

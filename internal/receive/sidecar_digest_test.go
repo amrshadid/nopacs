@@ -13,24 +13,24 @@ import (
 )
 
 // TestCommitKeepsTheSidecarsDigest guards that the commit that writes a
-// scan's manifest digest keeps beside it the SHA-256 of the metadata file
+// series' manifest digest keeps beside it the SHA-256 of the metadata file
 // put with it: the catalog's digest is that of the file on the storage, for
-// every scan, and a second reception into the scan keeps the new file's.
+// every series, and a second reception into the series keeps the new file's.
 func TestCommitKeepsTheSidecarsDigest(t *testing.T) {
 	e := newEnv(t, envOptions{})
 	e.send(studyFiles[:len(studyFiles)-1]...)
 	rs := e.settle(1)
 	check := func(what string) {
 		t.Helper()
-		for _, path := range scanPaths(t, e, rs) {
+		for _, path := range seriesPaths(t, e, rs) {
 			key, _ := layout.MetadataKey(path)
 			want := tenant.SHA256(sha256.Sum256(readObject(t, e.storage, key)))
-			sc, err := e.store.CatalogScan(e.ctx, path)
+			sc, err := e.store.CatalogSeries(e.ctx, path)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if sc.SidecarSHA256 != want {
-				t.Errorf("%s: scan %s keeps metadata digest %x; want %x, the file's on the storage", what, path.Scan,
+				t.Errorf("%s: series %s keeps metadata digest %x; want %x, the file's on the storage", what, path.Series,
 					sc.SidecarSHA256[:4], want[:4])
 			}
 		}
@@ -38,13 +38,13 @@ func TestCommitKeepsTheSidecarsDigest(t *testing.T) {
 	check("the first reception")
 	e.send(studyFiles[len(studyFiles)-1])
 	rs = e.settle(2)
-	check("a second reception into the scan")
+	check("a second reception into the series")
 }
 
 // TestArchiveAfterALostLeaseKeepsTheDigests guards a worker whose lease is
-// taken over while it writes a scan: it still puts the sidecar and manifest
+// taken over while it writes a series: it still puts the sidecar and manifest
 // (storage writes carry no fence) before its fenced commit is refused, but
-// the worker that took the unit over must take the same scan lock first, so
+// the worker that took the unit over must take the same series lock first, so
 // it reads the catalog and writes both after the stale writes, never
 // before them (the order of the points is what fails without the lock).
 // The catalog then keeps the digests of the files on the storage; were the
@@ -70,7 +70,7 @@ func TestArchiveAfterALostLeaseKeepsTheDigests(t *testing.T) {
 		case "archive.before-manifest":
 			note(p)
 			// The first worker stops here, its sidecar put, until the
-			// worker that takes over has had its chance at the scan.
+			// worker that takes over has had its chance at the series.
 			if held.CompareAndSwap(false, true) {
 				close(stale)
 				<-release
@@ -94,7 +94,7 @@ func TestArchiveAfterALostLeaseKeepsTheDigests(t *testing.T) {
 	// Registered after the environment's, so run before its stop, which
 	// waits for the held worker.
 	t.Cleanup(free)
-	// Two slices of one series: one scan.
+	// Two slices of one series: one series.
 	e.send(studyFiles[:2]...)
 	e.waitReal("the first worker between its sidecar and its manifest", time.Second, func() bool {
 		select {
@@ -116,7 +116,7 @@ func TestArchiveAfterALostLeaseKeepsTheDigests(t *testing.T) {
 		defer close(took)
 		e.p.runUnit(w)
 	}()
-	// Time for the new worker to reach the scan, were it not locked.
+	// Time for the new worker to reach the series, were it not locked.
 	time.Sleep(300 * time.Millisecond)
 	note("released")
 	free()
@@ -133,25 +133,25 @@ func TestArchiveAfterALostLeaseKeepsTheDigests(t *testing.T) {
 	mu.Lock()
 	got := strings.Join(points, ", ")
 	mu.Unlock()
-	// The new worker reaches the scan only after the first is released,
+	// The new worker reaches the series only after the first is released,
 	// has put its manifest and is refused at its commit.
 	want := "archive.before-sidecar, archive.before-manifest, taken over, released, archive.before-commit, step.lease-lost:" + kindArchive +
 		", archive.before-sidecar, archive.before-manifest, archive.before-commit, archive.after-commit"
 	if got != want {
 		t.Errorf("archive points:\n%s\nwant:\n%s", got, want)
 	}
-	for _, path := range scanPaths(t, e, rs) {
-		sc, err := e.store.CatalogScan(e.ctx, path)
+	for _, path := range seriesPaths(t, e, rs) {
+		sc, err := e.store.CatalogSeries(e.ctx, path)
 		if err != nil {
 			t.Fatal(err)
 		}
 		mk, _ := layout.ManifestKey(path)
 		dk, _ := layout.MetadataKey(path)
 		if m := tenant.SHA256(sha256.Sum256(readObject(t, e.storage, mk))); sc.ManifestSHA256 != m {
-			t.Errorf("scan %s keeps manifest digest %x; the storage's is %x", path.Scan, sc.ManifestSHA256[:4], m[:4])
+			t.Errorf("series %s keeps manifest digest %x; the storage's is %x", path.Series, sc.ManifestSHA256[:4], m[:4])
 		}
 		if d := tenant.SHA256(sha256.Sum256(readObject(t, e.storage, dk))); sc.SidecarSHA256 != d {
-			t.Errorf("scan %s keeps metadata digest %x; the storage's is %x", path.Scan, sc.SidecarSHA256[:4], d[:4])
+			t.Errorf("series %s keeps metadata digest %x; the storage's is %x", path.Series, sc.SidecarSHA256[:4], d[:4])
 		}
 	}
 }

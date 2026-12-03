@@ -24,17 +24,17 @@ type Findings interface {
 }
 
 // Catalog is the part of the catalog a job reads the bytes expected from:
-// a scan's manifest digest and Series Instance UID, an instance's key, size
-// and SHA-256 (tenant.ScanReads, tenant.InstanceReads), and the storages'
+// a series' manifest digest and Series Instance UID, an instance's key, size
+// and SHA-256 (tenant.SeriesReads, tenant.InstanceReads), and the storages'
 // rows (tenant.Pipeline's Storage).
 type Catalog interface {
-	CatalogScan(ctx context.Context, path label.Path) (tenant.CatalogScan, error)
-	HeldInstance(ctx context.Context, path label.Path, sopInstanceUID string) (tenant.ScanInstance, error)
+	CatalogSeries(ctx context.Context, path label.Path) (tenant.CatalogSeries, error)
+	HeldInstance(ctx context.Context, path label.Path, sopInstanceUID string) (tenant.SeriesInstance, error)
 	Storage(ctx context.Context, name string) (tenant.Storage, error)
 }
 
 // Replicas is the part of the tenant's database that says which replicas
-// are in step for a scan and takes a replica's damage found on the way
+// are in step for a series and takes a replica's damage found on the way
 // (tenant.Replication).
 type Replicas interface {
 	InStepReplicas(ctx context.Context, seriesUIDs []string) (map[string][]string, error)
@@ -127,7 +127,7 @@ type Job struct {
 	// Storage names the primary it repairs.
 	Storage string
 	// From names the replica it reads from; empty for any replica in step
-	// for each object's scan.
+	// for each object's series.
 	From string
 	// Mode is how the job was made. A manual job mends Findings, or every
 	// mendable finding with All; an automatic one mends every finding that
@@ -164,8 +164,8 @@ func jobOf(t tenant.Job) (Job, error) {
 }
 
 // MendedKinds returns the kinds of finding a repair mends by putting an
-// object back: an instance's object missing or damaged, and a scan's
-// manifest damaged. A finding that a scan's manifest disagrees with the
+// object back: an instance's object missing or damaged, and a series'
+// manifest damaged. A finding that a series' manifest disagrees with the
 // catalog is not among them: a replica in step holds the same manifest, so
 // no copy mends it.
 func MendedKinds() []tenant.ScrubFindingKind {
@@ -287,7 +287,7 @@ type Config struct {
 	ObjectTimeout time.Duration
 	// PutMargin is how long before the due of the unit's lease each put to
 	// the primary is cut, whatever ObjectTimeout allows: a repair's hold of
-	// its scan runs out tenant.RepairHoldGrace after that due, and a put must
+	// its series runs out tenant.RepairHoldGrace after that due, and a put must
 	// have ended by then, by the database's clock. Zero takes
 	// DefaultPutMargin; it is less than Lease, so a put has time at all. An
 	// object a put cannot carry within a lease (less this margin) is left

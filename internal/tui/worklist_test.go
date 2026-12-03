@@ -211,7 +211,7 @@ func TestWorklistChangeAndCancel(t *testing.T) {
 
 // TestWorklistSaysTheLatestEvents guards the lines of the worklist's events
 // in its pane, in the command line's words: an MPPS completed, then the
-// session it completed, newest first; an event of another kind says nothing.
+// study it completed, newest first; an event of another kind says nothing.
 func TestWorklistSaysTheLatestEvents(t *testing.T) {
 	r := newRig(t, 140, 40, worklistSetup)
 	openWorklist(r)
@@ -221,29 +221,29 @@ func TestWorklistSaysTheLatestEvents(t *testing.T) {
 	id := r.m.top().sid()
 	mpps := &v1.Event{Type: v1.EventType_EVENT_TYPE_MPPS_COMPLETED, Cursor: "c1", Time: timestamp(-1), Payload: &v1.Event_MppsCompleted{
 		MppsCompleted: &v1.MppsChanged{Receiver: "scanner1", Mpps: "mp-1", Caller: &v1.Caller{CallingAeTitle: "MR1", Address: "10.20.0.5"},
-			Instances: 6, Series: 2, SubjectLabel: "sub-u7ltdkd4", SessionLabel: "ses-k9w0p4ra"}}}
-	done := &v1.Event{Type: v1.EventType_EVENT_TYPE_SESSION_COMPLETED, Cursor: "c2", Time: timestamp(-1), Payload: &v1.Event_SessionCompleted{
-		SessionCompleted: &v1.SessionCompleted{Receiver: "scanner1", Mpps: "mp-1", SubjectLabel: "sub-u7ltdkd4", SessionLabel: "ses-k9w0p4ra", Expected: 6, Archived: 6}}}
+			Instances: 6, Series: 2, PatientLabel: "pat-u7ltdkd4", StudyLabel: "stu-k9w0p4ra"}}}
+	done := &v1.Event{Type: v1.EventType_EVENT_TYPE_STUDY_COMPLETED, Cursor: "c2", Time: timestamp(-1), Payload: &v1.Event_StudyCompleted{
+		StudyCompleted: &v1.StudyCompleted{Receiver: "scanner1", Mpps: "mp-1", PatientLabel: "pat-u7ltdkd4", StudyLabel: "stu-k9w0p4ra", Expected: 6, Archived: 6}}}
 	other := &v1.Event{Type: v1.EventType_EVENT_TYPE_WEBHOOK_HEALTH, Cursor: "c3", Payload: &v1.Event_WebhookHealth{WebhookHealth: &v1.WebhookHealthChanged{Webhook: "w"}}}
 	for _, e := range []*v1.Event{mpps, done, other} {
 		r.send(deliverMsg{to: id, msg: eventSeenMsg{cursor: e.GetCursor(), ev: e}})
 	}
-	r.expect("Latest", "session sub-u7ltdkd4/ses-k9w0p4ra complete by MPPS mp-1", "Before", "receiver scanner1: MPPS mp-1 completed")
+	r.expect("Latest", "study pat-u7ltdkd4/stu-k9w0p4ra complete by MPPS mp-1", "Before", "receiver scanner1: MPPS mp-1 completed")
 	r.refuse("webhook w")
 }
 
-// TestSessionArrivalsShowTheMPPS guards the MPPS summary on a session's
+// TestStudyArrivalsShowTheMPPS guards the MPPS summary on a study's
 // arrivals: the study's latest MPPS, completed with how many of its instances
 // arrived, and the event that says the study is whole.
-func TestSessionArrivalsShowTheMPPS(t *testing.T) {
+func TestStudyArrivalsShowTheMPPS(t *testing.T) {
 	r := newRig(t, 120, 40, func(f *fakeserver.Server) {
 		receptionSetup(f)
 		f.SetIngestMpps("lab1", "rc-done", &v1.MppsSummary{State: v1.MppsState_MPPS_STATE_COMPLETED, Expected: 6, Arrived: 6})
 	})
 	r.key("1", "enter", "c", "enter", "i")
-	r.expect("How sub-u7ltdkd4/ses-k9w0p4ra arrived")
+	r.expect("How pat-u7ltdkd4/stu-k9w0p4ra arrived")
 	r.expectRow("MPPS", "completed: 6 of 6 instance(s) it names")
-	r.expectWhole("the event session-completed")
+	r.expectWhole("the event study-completed")
 }
 
 // TestWorklistSettingsHaveTheirArea guards the tenant's settings: the

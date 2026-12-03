@@ -40,7 +40,7 @@ func TestAStorageNotReadCostsNoHoldOfTheOthers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := record.EncodeHold(record.Hold{Format: record.Format, Kind: record.HoldKind, ID: id, Level: record.LevelSubject, Subject: "sub-01",
+	b, err := record.EncodeHold(record.Hold{Format: record.Format, Kind: record.HoldKind, ID: id, Level: record.LevelPatient, Patient: "pat-01",
 		State: record.HoldActive, ReasonSHA256: record.ReasonDigest("litigation"), Placed: time.Now().UTC().Truncate(time.Second), Seq: 1},
 		tenantID, r.keys)
 	if err != nil {
@@ -77,7 +77,7 @@ func TestAStorageNotReadCostsNoHoldOfTheOthers(t *testing.T) {
 
 // TestAHoldPlacedAfterTheBackupSurvivesItsRestore guards that a hold's
 // record outlives the database the backup brings back, on each database
-// type: a subject deleted in its grace period, backed up, then held through
+// type: a patient deleted in its grace period, backed up, then held through
 // the hold writer (its record on the storage); the restore's database has
 // no row of the hold, and the restore makes it active again from its
 // record and says so, so the delete's purge is refused as held; a hold
@@ -87,8 +87,8 @@ func TestAHoldPlacedAfterTheBackupSurvivesItsRestore(t *testing.T) {
 		r := newRig(t, pg)
 		ctx := r.ctx
 		r.archive(studyFiles...)
-		subject := r.subjects(r.p)[0]
-		c := r.deleteSubject(r.engine(), subject)
+		patient := r.patients(r.p)[0]
+		c := r.deletePatient(r.engine(), patient)
 		path, _ := r.backup()
 		st, ok := r.p.(holds.Store)
 		if !ok {
@@ -99,7 +99,7 @@ func TestAHoldPlacedAfterTheBackupSurvivesItsRestore(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		h, made, err := w.Place(ctx, holds.Placing{Target: tenant.HoldTarget{Subject: subject}, Reason: "litigation", Audit: r.audit()})
+		h, made, err := w.Place(ctx, holds.Placing{Target: tenant.HoldTarget{Patient: patient}, Reason: "litigation", Audit: r.audit()})
 		if err != nil || !made {
 			t.Fatalf("Place = %+v, %v, %v", h, made, err)
 		}

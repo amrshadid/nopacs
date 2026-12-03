@@ -26,7 +26,7 @@ func TestTransferCopyShowsItsPreviewThenItsStepsAndOutcomes(t *testing.T) {
 	r.expect("Transfer data out of t000", "Needs admin on this tenant and writer on the target")
 	creates := r.calls("CreateTransfer")
 	// No target tenant: refused before anything is sent.
-	r.fill("sub-a/ses-1", "", "", "study belongs to the trial")
+	r.fill("pat-a/stu-1", "", "", "study belongs to the trial")
 	r.key("enter", "enter")
 	r.expect("name the tenant to transfer into")
 	if r.calls("CreateTransfer") != creates {
@@ -38,8 +38,8 @@ func TestTransferCopyShowsItsPreviewThenItsStepsAndOutcomes(t *testing.T) {
 	if r.calls("CreateTransfer") != creates+1 {
 		t.Fatalf("CreateTransfer was called %d times for the preview", r.calls("CreateTransfer")-creates)
 	}
-	r.expect("Transfer sub-a to t001", "─ Transfer ", "─ Size ", "─ Receiver ")
-	r.expectRow("Transfers", "sub-a/ses-1 as a copy to t001")
+	r.expect("Transfer pat-a to t001", "─ Transfer ", "─ Size ", "─ Receiver ")
+	r.expectRow("Transfers", "pat-a/stu-1 as a copy to t001")
 	r.expectRow("Instances", "3")
 	r.expectRow("Through the receiver", "xfer")
 	r.expectRow("The receiver de-identifies", "no: archived as received")
@@ -57,7 +57,7 @@ func TestTransferCopyShowsItsPreviewThenItsStepsAndOutcomes(t *testing.T) {
 		t.Fatalf("the copy was not started")
 	}
 	r.expect("Transfer job_1", "─ Progress ", "─ Transfer ", "r refresh")
-	r.expectRow("What", "sub-a/ses-1")
+	r.expectRow("What", "pat-a/stu-1")
 	r.expectRow("As a", "copy")
 	r.expectRow("To tenant", "t001")
 	r.expectRow("Through", "xfer")
@@ -65,15 +65,15 @@ func TestTransferCopyShowsItsPreviewThenItsStepsAndOutcomes(t *testing.T) {
 	r.expectWhole("0 of 0 instances found in the target")
 	r.expectRow("Failed", "0")
 
-	// The list shows it, and a second transfer of the same subject is refused with
+	// The list shows it, and a second transfer of the same patient is refused with
 	// the server's reason on the form.
 	r.key("esc")
-	r.expect("Transfers of t000", "job_1", "sub-a/ses-1", "copy", "t001", "listing", "0/3")
+	r.expect("Transfers of t000", "job_1", "pat-a/stu-1", "copy", "t001", "listing", "0/3")
 	r.key("n")
-	r.fill("sub-a", "t001", "", "again")
+	r.fill("pat-a", "t001", "", "again")
 	r.key("enter", "enter")
 	r.key("c", "right", "enter")
-	r.expect("a transfer of this subject has not ended; one runs at a time", "This copies 3 instances")
+	r.expect("a transfer of this patient has not ended; one runs at a time", "This copies 3 instances")
 	// Opening a row shows its steps.
 	r.key("esc", "esc")
 	r.key("enter")
@@ -87,13 +87,13 @@ func TestTransferCopyShowsItsPreviewThenItsStepsAndOutcomes(t *testing.T) {
 func TestTransferMoveNeedsTheTenantNameTyped(t *testing.T) {
 	r := newRig(t, 120, 40, transferSetup)
 	r.key("enter", "enter", "c", "t")
-	r.expect("Transfer data out of t000", "sub-a")
+	r.expect("Transfer data out of t000", "pat-a")
 	r.key("tab")
 	r.typeText("t001")
 	r.key("tab", "tab")
 	r.typeText("consent moved to the other trial")
 	r.key("tab", "right", "enter")
-	r.expect("sub-a as a move to t001")
+	r.expect("pat-a as a move to t001")
 	r.key("c")
 	r.expect("moves 3 instances into t001 and deletes them from t000")
 	creates := r.calls("CreateTransfer")
@@ -116,7 +116,7 @@ func TestTransferRefusedToAMaskedKeyShowsItsReason(t *testing.T) {
 	r := newRig(t, 120, 40, transferSetup)
 	r.fake.SetCallerMasked(true)
 	r.key("enter", "enter", "y", "n")
-	r.fill("sub-a", "t001", "", "study belongs to the trial")
+	r.fill("pat-a", "t001", "", "study belongs to the trial")
 	r.key("enter", "enter")
 	r.expect("a masked key may not choose where archived data goes; a person does", "Transfer data out of t000")
 }

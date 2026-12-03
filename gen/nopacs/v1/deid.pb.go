@@ -861,11 +861,11 @@ type CoverageReport struct {
 	JobId string `protobuf:"bytes,1,opt,name=job_id,json=jobId,proto3" json:"job_id,omitempty"`
 	// When the job ended.
 	EndTime *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=end_time,json=endTime,proto3" json:"end_time,omitempty"`
-	// How many scans the job read.
-	ScansRead int64 `protobuf:"varint,3,opt,name=scans_read,json=scansRead,proto3" json:"scans_read,omitempty"`
-	// How many scans it could not read (their metadata was missing or not in
+	// How many series the job read.
+	SeriesRead int64 `protobuf:"varint,3,opt,name=series_read,json=seriesRead,proto3" json:"series_read,omitempty"`
+	// How many series it could not read (their metadata was missing or not in
 	// its form), which make the report partial.
-	ScansSkipped int64 `protobuf:"varint,4,opt,name=scans_skipped,json=scansSkipped,proto3" json:"scans_skipped,omitempty"`
+	SeriesSkipped int64 `protobuf:"varint,4,opt,name=series_skipped,json=seriesSkipped,proto3" json:"series_skipped,omitempty"`
 	// How many instances' lines it read.
 	Instances int64 `protobuf:"varint,5,opt,name=instances,proto3" json:"instances,omitempty"`
 	// How many of those lines recorded their unnamed elements.
@@ -927,16 +927,16 @@ func (x *CoverageReport) GetEndTime() *timestamppb.Timestamp {
 	return nil
 }
 
-func (x *CoverageReport) GetScansRead() int64 {
+func (x *CoverageReport) GetSeriesRead() int64 {
 	if x != nil {
-		return x.ScansRead
+		return x.SeriesRead
 	}
 	return 0
 }
 
-func (x *CoverageReport) GetScansSkipped() int64 {
+func (x *CoverageReport) GetSeriesSkipped() int64 {
 	if x != nil {
-		return x.ScansSkipped
+		return x.SeriesSkipped
 	}
 	return 0
 }
@@ -1191,14 +1191,14 @@ type CodeRequest struct {
 	// most 1024 bytes.
 	Value string `protobuf:"bytes,3,opt,name=value,proto3" json:"value,omitempty"`
 	// The issuer of the Patient ID, for attribute PatientID only: the
-	// subject identity is the Patient ID with its issuer (PatientIDIssuer),
-	// and two issuers' patients of one Patient ID are two subjects. Absent
+	// patient identity is the Patient ID with its issuer (PatientIDIssuer),
+	// and two issuers' patients of one Patient ID are two patients. Absent
 	// for a Patient ID that comes with no issuer. Set with another attribute,
 	// invalid.
 	Issuer *PatientIDIssuer `protobuf:"bytes,4,opt,name=issuer,proto3" json:"issuer,omitempty"`
 	// The namespace of a Patient ID that comes with no issuer
 	// (Receiver.namespace), for code and lookups: empty is the tenant's
-	// default namespace. Each subject label is answered under its receiver's
+	// default namespace. Each patient label is answered under its receiver's
 	// own namespace, as that receiver names a file with no issuer, so this
 	// does not choose the receivers. Ignored when issuer is set, since an
 	// issuer names the population itself. Set with another attribute than
@@ -1282,7 +1282,7 @@ func (x *CodeRequest) GetNamespace() string {
 // field left empty is one the file does not have; an issuer with every
 // field empty is no issuer. Each must be given as the files give it: a
 // value written differently (another case, another spelling) is another
-// issuer, and so another subject.
+// issuer, and so another patient.
 type PatientIDIssuer struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Issuer of Patient ID (0010,0021), LO.
@@ -1530,15 +1530,15 @@ type CodeResponse struct {
 	// The keyed hash of the value under the tenant's naming key: 16
 	// characters of lower case base32, as a {#X} placeholder writes it (a
 	// hash action writes it in upper case in a CS element). For attribute
-	// PatientID, the keyed hash of the subject identity (the request's
+	// PatientID, the keyed hash of the patient identity (the request's
 	// issuer, or its namespace), as a lookup table keys it and as a profile's
 	// hash action writes a file's Patient ID.
 	Code string `protobuf:"bytes,2,opt,name=code,proto3" json:"code,omitempty"`
-	// For each receiver whose naming rule makes its subject label from this
+	// For each receiver whose naming rule makes its patient label from this
 	// attribute's keyed hash and fixed text alone, the label it gives the
-	// value, by receiver name. A receiver whose subject label reads another
+	// value, by receiver name. A receiver whose patient label reads another
 	// attribute, a pattern, or the value as it is, is not listed.
-	Subjects []*SubjectLabelCode `protobuf:"bytes,3,rep,name=subjects,proto3" json:"subjects,omitempty"`
+	Patients []*PatientLabelCode `protobuf:"bytes,3,rep,name=patients,proto3" json:"patients,omitempty"`
 	// For each lookup table that holds a code for the value, by table name,
 	// that code. A table that holds none is not listed.
 	Lookups       []*LookupTableCode `protobuf:"bytes,4,rep,name=lookups,proto3" json:"lookups,omitempty"`
@@ -1590,9 +1590,9 @@ func (x *CodeResponse) GetCode() string {
 	return ""
 }
 
-func (x *CodeResponse) GetSubjects() []*SubjectLabelCode {
+func (x *CodeResponse) GetPatients() []*PatientLabelCode {
 	if x != nil {
-		return x.Subjects
+		return x.Patients
 	}
 	return nil
 }
@@ -1604,33 +1604,33 @@ func (x *CodeResponse) GetLookups() []*LookupTableCode {
 	return nil
 }
 
-// SubjectLabelCode is the subject label one receiver gives a value.
-type SubjectLabelCode struct {
+// PatientLabelCode is the patient label one receiver gives a value.
+type PatientLabelCode struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The receiver's name.
 	Receiver string `protobuf:"bytes,1,opt,name=receiver,proto3" json:"receiver,omitempty"`
-	// The subject label its naming rule makes from the value.
-	SubjectLabel string `protobuf:"bytes,2,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
-	// Whether the tenant's catalog holds a subject of that label now.
+	// The patient label its naming rule makes from the value.
+	PatientLabel string `protobuf:"bytes,2,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
+	// Whether the tenant's catalog holds a patient of that label now.
 	Held          bool `protobuf:"varint,3,opt,name=held,proto3" json:"held,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *SubjectLabelCode) Reset() {
-	*x = SubjectLabelCode{}
+func (x *PatientLabelCode) Reset() {
+	*x = PatientLabelCode{}
 	mi := &file_nopacs_v1_deid_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *SubjectLabelCode) String() string {
+func (x *PatientLabelCode) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*SubjectLabelCode) ProtoMessage() {}
+func (*PatientLabelCode) ProtoMessage() {}
 
-func (x *SubjectLabelCode) ProtoReflect() protoreflect.Message {
+func (x *PatientLabelCode) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_deid_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1642,26 +1642,26 @@ func (x *SubjectLabelCode) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use SubjectLabelCode.ProtoReflect.Descriptor instead.
-func (*SubjectLabelCode) Descriptor() ([]byte, []int) {
+// Deprecated: Use PatientLabelCode.ProtoReflect.Descriptor instead.
+func (*PatientLabelCode) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_deid_proto_rawDescGZIP(), []int{21}
 }
 
-func (x *SubjectLabelCode) GetReceiver() string {
+func (x *PatientLabelCode) GetReceiver() string {
 	if x != nil {
 		return x.Receiver
 	}
 	return ""
 }
 
-func (x *SubjectLabelCode) GetSubjectLabel() string {
+func (x *PatientLabelCode) GetPatientLabel() string {
 	if x != nil {
-		return x.SubjectLabel
+		return x.PatientLabel
 	}
 	return ""
 }
 
-func (x *SubjectLabelCode) GetHeld() bool {
+func (x *PatientLabelCode) GetHeld() bool {
 	if x != nil {
 		return x.Held
 	}
@@ -1796,14 +1796,14 @@ type LookupEntry struct {
 	// (PS3.5 6.2: CS's repertoire is the narrowest).
 	Code string `protobuf:"bytes,2,opt,name=code,proto3" json:"code,omitempty"`
 	// The issuer of the value, when it is a Patient ID that comes with one:
-	// the entry is then stored by the keyed hash of the subject identity
+	// the entry is then stored by the keyed hash of the patient identity
 	// (CodeRequest.issuer), which a lookup action on the Patient ID of a file
 	// from that issuer meets. Absent for a value with no issuer, stored by
 	// its own keyed hash, as every value of any other attribute.
 	Issuer *PatientIDIssuer `protobuf:"bytes,3,opt,name=issuer,proto3" json:"issuer,omitempty"`
 	// The namespace of a Patient ID that comes with no issuer
 	// (Receiver.namespace): set, the entry is stored by the keyed hash of
-	// the subject identity under that namespace, which a lookup action on
+	// the patient identity under that namespace, which a lookup action on
 	// the Patient ID of a file with no issuer through a receiver of that
 	// namespace meets. Empty, the default namespace: stored by the value's
 	// own keyed hash. Ignored when issuer is set. Otherwise 1 to 63
@@ -2182,13 +2182,13 @@ const file_nopacs_v1_deid_proto_rawDesc = "" +
 	"refreshing\x18\x02 \x01(\v2\x0e.nopacs.v1.JobR\n" +
 	"refreshing\x126\n" +
 	"\belements\x18\x03 \x03(\v2\x1a.nopacs.v1.CoverageElementR\belements\x12&\n" +
-	"\x0fnext_page_token\x18\x04 \x01(\tR\rnextPageToken\"\xf7\x02\n" +
+	"\x0fnext_page_token\x18\x04 \x01(\tR\rnextPageToken\"\xfb\x02\n" +
 	"\x0eCoverageReport\x12\x15\n" +
 	"\x06job_id\x18\x01 \x01(\tR\x05jobId\x125\n" +
-	"\bend_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\aendTime\x12\x1d\n" +
-	"\n" +
-	"scans_read\x18\x03 \x01(\x03R\tscansRead\x12#\n" +
-	"\rscans_skipped\x18\x04 \x01(\x03R\fscansSkipped\x12\x1c\n" +
+	"\bend_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\aendTime\x12\x1f\n" +
+	"\vseries_read\x18\x03 \x01(\x03R\n" +
+	"seriesRead\x12%\n" +
+	"\x0eseries_skipped\x18\x04 \x01(\x03R\rseriesSkipped\x12\x1c\n" +
 	"\tinstances\x18\x05 \x01(\x03R\tinstances\x12-\n" +
 	"\x12instances_recorded\x18\x06 \x01(\x03R\x11instancesRecorded\x12)\n" +
 	"\x10instances_capped\x18\a \x01(\x03R\x0finstancesCapped\x12.\n" +
@@ -2234,11 +2234,11 @@ const file_nopacs_v1_deid_proto_rawDesc = "" +
 	"\fCodeResponse\x12\x1c\n" +
 	"\tattribute\x18\x01 \x01(\tR\tattribute\x12\x12\n" +
 	"\x04code\x18\x02 \x01(\tR\x04code\x127\n" +
-	"\bsubjects\x18\x03 \x03(\v2\x1b.nopacs.v1.SubjectLabelCodeR\bsubjects\x124\n" +
+	"\bpatients\x18\x03 \x03(\v2\x1b.nopacs.v1.PatientLabelCodeR\bpatients\x124\n" +
 	"\alookups\x18\x04 \x03(\v2\x1a.nopacs.v1.LookupTableCodeR\alookups\"g\n" +
-	"\x10SubjectLabelCode\x12\x1a\n" +
+	"\x10PatientLabelCode\x12\x1a\n" +
 	"\breceiver\x18\x01 \x01(\tR\breceiver\x12#\n" +
-	"\rsubject_label\x18\x02 \x01(\tR\fsubjectLabel\x12\x12\n" +
+	"\rpatient_label\x18\x02 \x01(\tR\fpatientLabel\x12\x12\n" +
 	"\x04held\x18\x03 \x01(\bR\x04held\";\n" +
 	"\x0fLookupTableCode\x12\x14\n" +
 	"\x05table\x18\x01 \x01(\tR\x05table\x12\x12\n" +
@@ -2316,7 +2316,7 @@ var file_nopacs_v1_deid_proto_goTypes = []any{
 	(*IssuerDesignator)(nil),             // 18: nopacs.v1.IssuerDesignator
 	(*IssuerCode)(nil),                   // 19: nopacs.v1.IssuerCode
 	(*CodeResponse)(nil),                 // 20: nopacs.v1.CodeResponse
-	(*SubjectLabelCode)(nil),             // 21: nopacs.v1.SubjectLabelCode
+	(*PatientLabelCode)(nil),             // 21: nopacs.v1.PatientLabelCode
 	(*LookupTableCode)(nil),              // 22: nopacs.v1.LookupTableCode
 	(*ImportLookupCodesRequest)(nil),     // 23: nopacs.v1.ImportLookupCodesRequest
 	(*LookupEntry)(nil),                  // 24: nopacs.v1.LookupEntry
@@ -2345,7 +2345,7 @@ var file_nopacs_v1_deid_proto_depIdxs = []int32{
 	18, // 12: nopacs.v1.PatientIDIssuer.assigning_facility:type_name -> nopacs.v1.IssuerDesignator
 	19, // 13: nopacs.v1.PatientIDIssuer.assigning_jurisdiction:type_name -> nopacs.v1.IssuerCode
 	19, // 14: nopacs.v1.PatientIDIssuer.assigning_agency:type_name -> nopacs.v1.IssuerCode
-	21, // 15: nopacs.v1.CodeResponse.subjects:type_name -> nopacs.v1.SubjectLabelCode
+	21, // 15: nopacs.v1.CodeResponse.patients:type_name -> nopacs.v1.PatientLabelCode
 	22, // 16: nopacs.v1.CodeResponse.lookups:type_name -> nopacs.v1.LookupTableCode
 	24, // 17: nopacs.v1.ImportLookupCodesRequest.entries:type_name -> nopacs.v1.LookupEntry
 	17, // 18: nopacs.v1.LookupEntry.issuer:type_name -> nopacs.v1.PatientIDIssuer

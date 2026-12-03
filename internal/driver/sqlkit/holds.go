@@ -18,7 +18,7 @@ import (
 const ListHolds = "tenant-holds"
 
 // holdColumns are a hold's columns as the store reads them.
-const holdColumns = `id, subject_label, session_label, scan_label, level, reason, state, placed_by, placed_at, release_reason,
+const holdColumns = `id, patient_label, study_label, series_label, level, reason, state, placed_by, placed_at, release_reason,
 	released_by, released_at, found_on_storage, seq, releasing_at`
 
 // scanHold reads one row of holdColumns.
@@ -26,7 +26,7 @@ func scanHold(r Row) (tenant.Hold, error) {
 	var h tenant.Hold
 	var level, state string
 	var placed, released, releasing DBTime
-	err := r.Scan(&h.ID, &h.Target.Subject, &h.Target.Session, &h.Target.Scan, &level, &h.Reason, &state, &h.PlacedBy, &placed,
+	err := r.Scan(&h.ID, &h.Target.Patient, &h.Target.Study, &h.Target.Series, &level, &h.Reason, &state, &h.PlacedBy, &placed,
 		&h.ReleaseReason, &h.ReleasedBy, &released, &h.FoundOnStorage, &h.Seq, &releasing)
 	h.Target.WholeTenant, h.State, h.Placed, h.Released = level == "tenant", tenant.HoldState(state), placed.T, released.T
 	h.Releasing = !releasing.T.IsZero()
@@ -78,11 +78,11 @@ type heldSet []heldTarget
 // activeHolds reads every active hold, by id.
 func activeHolds(ctx context.Context, tx SendingTx) (heldSet, error) {
 	var out heldSet
-	err := tx.Query(ctx, `SELECT id, level, subject_folded, session_folded, scan_folded FROM holds WHERE state = 'active' ORDER BY id`, nil,
+	err := tx.Query(ctx, `SELECT id, level, patient_folded, study_folded, series_folded FROM holds WHERE state = 'active' ORDER BY id`, nil,
 		func(r Row) error {
 			var h heldTarget
 			var level string
-			if err := r.Scan(&h.id, &level, &h.target.Subject, &h.target.Session, &h.target.Scan); err != nil {
+			if err := r.Scan(&h.id, &level, &h.target.Patient, &h.target.Study, &h.target.Series); err != nil {
 				return err
 			}
 			h.target.WholeTenant = level == "tenant"
@@ -104,13 +104,13 @@ func (s heldSet) coveringPath(p label.Path) string {
 }
 
 // covering returns the id of the first active hold that covers any of the
-// session of those folded labels (a hold of one of its scans covers it, as
-// a disposal takes the whole session), or "".
-func (s heldSet) covering(subjectFolded, sessionFolded string) string {
-	return s.coveringPath(label.Path{Subject: subjectFolded, Session: sessionFolded})
+// study of those folded labels (a hold of one of its series covers it, as
+// a disposal takes the whole study), or "".
+func (s heldSet) covering(patientFolded, studyFolded string) string {
+	return s.coveringPath(label.Path{Patient: patientFolded, Study: studyFolded})
 }
 
-// correctionHeldIn returns the id of an active hold that covers any scan
+// correctionHeldIn returns the id of an active hold that covers any series
 // of the correction, by its labels before the correction or by those a
 // relabel gives it, or "". Both are matched because a relabel's publish
 // moves the holds of what it moves to the new labels (relabelHolds), and
@@ -123,16 +123,16 @@ func correctionHeldIn(ctx context.Context, tx SendingTx, id string) (string, err
 		return "", err
 	}
 	found := ""
-	err = tx.Query(ctx, `SELECT subject_label, session_label, scan_label, new_subject, new_session, new_scan FROM correction_scans
+	err = tx.Query(ctx, `SELECT patient_label, study_label, series_label, new_patient, new_study, new_series FROM correction_series
 		WHERE correction_id = ? ORDER BY series_uid`, []any{id}, func(r Row) error {
 		var old, moved label.Path
-		if err := r.Scan(&old.Subject, &old.Session, &old.Scan, &moved.Subject, &moved.Session, &moved.Scan); err != nil {
+		if err := r.Scan(&old.Patient, &old.Study, &old.Series, &moved.Patient, &moved.Study, &moved.Series); err != nil {
 			return err
 		}
 		if found == "" {
 			found = holds.coveringPath(old)
 		}
-		if found == "" && moved.Subject != "" {
+		if found == "" && moved.Patient != "" {
 			found = holds.coveringPath(moved)
 		}
 		return nil
@@ -156,19 +156,19 @@ func (k Sending) CorrectionHeld(ctx context.Context, id string) (string, error) 
 
 // holdScope returns the condition on a table's folded labels (the columns
 // named) that selects what t names, and its arguments.
-func holdScope(t tenant.HoldTarget, subject, session, scan string) (string, []any) {
-	where, args := []string{subject + " = ?"}, []any{label.Fold(t.Subject)}
-	if t.Session != "" {
-		where, args = append(where, session+" = ?"), append(args, label.Fold(t.Session))
+func holdScope(t tenant.HoldTarget, patient, study, series string) (string, []any) {
+	where, args := []string{patient + " = ?"}, []any{label.Fold(t.Patient)}
+	if t.Study != "" {
+		where, args = append(where, study+" = ?"), append(args, label.Fold(t.Study))
 	}
-	if t.Scan != "" {
-		where, args = append(where, scan+" = ?"), append(args, label.Fold(t.Scan))
+	if t.Series != "" {
+		where, args = append(where, series+" = ?"), append(args, label.Fold(t.Series))
 	}
 	return strings.Join(where, " AND "), args
 }
 
 // holdStoragesIn returns the storages a hold of t goes on, by name: those
-// of the scans it covers, in the catalog or hidden by a delete not yet
+// of the series it covers, in the catalog or hidden by a delete not yet
 // purged, and their replicas; every storage for the whole tenant. A target
 // the tenant holds nothing of is NotFound.
 func holdStoragesIn(ctx context.Context, tx SendingTx, t tenant.HoldTarget) ([]tenant.HoldStorage, error) {
@@ -195,19 +195,19 @@ func holdStoragesIn(ctx context.Context, tx SendingTx, t tenant.HoldTarget) ([]t
 		}
 		return nil
 	}
-	live, args := holdScope(t, "subject_folded", "session_folded", "folded")
+	live, args := holdScope(t, "patient_folded", "study_folded", "folded")
 	// #nosec G202 -- every fragment is a constant; values are parameters.
-	if err := tx.Query(ctx, `SELECT DISTINCT storage FROM scans WHERE `+live, args, add); err != nil {
+	if err := tx.Query(ctx, `SELECT DISTINCT storage FROM series WHERE `+live, args, add); err != nil {
 		return nil, err
 	}
-	hidden, hargs := holdScope(t, "lower(cs.subject_label)", "lower(cs.session_label)", "lower(cs.scan_label)")
+	hidden, hargs := holdScope(t, "lower(cs.patient_label)", "lower(cs.study_label)", "lower(cs.series_label)")
 	// #nosec G202 -- every fragment is a constant; values are parameters.
-	if err := tx.Query(ctx, `SELECT DISTINCT cs.storage FROM correction_scans AS cs JOIN corrections AS c ON c.id = cs.correction_id
+	if err := tx.Query(ctx, `SELECT DISTINCT cs.storage FROM correction_series AS cs JOIN corrections AS c ON c.id = cs.correction_id
 		WHERE c.kind = 'delete' AND c.state IN ('committed', 'purging') AND `+hidden, hargs, add); err != nil {
 		return nil, err
 	}
 	if len(primaries) == 0 {
-		return nil, notFound("the tenant holds no such subject, session or scan, nor one under a delete not yet purged")
+		return nil, notFound("the tenant holds no such patient, study or series, nor one under a delete not yet purged")
 	}
 	for _, p := range primaries {
 		out = append(out, tenant.HoldStorage{Name: p})
@@ -242,9 +242,9 @@ func (k Sending) HoldStorages(ctx context.Context, target tenant.HoldTarget) ([]
 // when there is none.
 func matchingHoldIn(ctx context.Context, tx SendingTx, t tenant.HoldTarget, reason string) (tenant.Hold, bool, error) {
 	id := ""
-	if _, err := tx.QueryRow(ctx, `SELECT id FROM holds WHERE state = 'active' AND level = ? AND subject_folded = ? AND session_folded = ?
-		AND scan_folded = ? AND reason = ? ORDER BY id LIMIT 1`, []any{t.Level(), label.Fold(t.Subject), label.Fold(t.Session),
-		label.Fold(t.Scan), reason}, &id); err != nil || id == "" {
+	if _, err := tx.QueryRow(ctx, `SELECT id FROM holds WHERE state = 'active' AND level = ? AND patient_folded = ? AND study_folded = ?
+		AND series_folded = ? AND reason = ? ORDER BY id LIMIT 1`, []any{t.Level(), label.Fold(t.Patient), label.Fold(t.Study),
+		label.Fold(t.Series), reason}, &id); err != nil || id == "" {
 		return tenant.Hold{}, false, err
 	}
 	return holdIn(ctx, tx, id, "")
@@ -302,10 +302,10 @@ func (k Sending) PlaceHold(ctx context.Context, p tenant.HoldPlace, audit master
 			return err
 		}
 		t := p.Target
-		if _, err := tx.Exec(ctx, `INSERT INTO holds (id, level, subject_label, session_label, scan_label, subject_folded, session_folded,
-			scan_folded, reason, state, placed_by, placed_at, release_reason, released_by, released_at, found_on_storage, seq)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, '', '', NULL, ?, 1)`, p.ID, t.Level(), t.Subject, t.Session, t.Scan,
-			label.Fold(t.Subject), label.Fold(t.Session), label.Fold(t.Scan), p.Reason, p.KeyID, k.D.Time(p.Now), k.D.Bool(false)); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO holds (id, level, patient_label, study_label, series_label, patient_folded, study_folded,
+			series_folded, reason, state, placed_by, placed_at, release_reason, released_by, released_at, found_on_storage, seq)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, '', '', NULL, ?, 1)`, p.ID, t.Level(), t.Patient, t.Study, t.Series,
+			label.Fold(t.Patient), label.Fold(t.Study), label.Fold(t.Series), p.Reason, p.KeyID, k.D.Time(p.Now), k.D.Bool(false)); err != nil {
 			return err
 		}
 		for _, s := range storages {
@@ -361,7 +361,7 @@ func (k Sending) ListHolds(ctx context.Context, f tenant.HoldFilter, page master
 	}
 	slices.Sort(states)
 	states = slices.Compact(states)
-	binding := k.Host.Binding(strings.Join(states, ","), f.Subject)
+	binding := k.Host.Binding(strings.Join(states, ","), f.Patient)
 	where, args := []string{"1 = 1"}, []any{}
 	if page.Cursor != "" {
 		fs, err := DecodeCursor(page.Cursor, ListHolds, binding, 1)
@@ -376,8 +376,8 @@ func (k Sending) ListHolds(ctx context.Context, f tenant.HoldFilter, page master
 			args = append(args, s)
 		}
 	}
-	if f.Subject != "" {
-		where, args = append(where, "(subject_folded = ? OR level = 'tenant')"), append(args, label.Fold(f.Subject))
+	if f.Patient != "" {
+		where, args = append(where, "(patient_folded = ? OR level = 'tenant')"), append(args, label.Fold(f.Patient))
 	}
 	args = append(args, page.Limit+1)
 	var out []tenant.Hold
@@ -436,10 +436,10 @@ func (k Sending) AdoptHold(ctx context.Context, f tenant.HoldFound, audit master
 		// The hold goes on from the record's count, so the next change's
 		// records are told from the one found, which the storage keeps.
 		seq := max(f.Seq, 1)
-		if _, err := tx.Exec(ctx, `INSERT INTO holds (id, level, subject_label, session_label, scan_label, subject_folded, session_folded,
-			scan_folded, reason, state, placed_by, placed_at, release_reason, released_by, released_at, found_on_storage, seq)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, '', '', NULL, ?, ?)`, f.ID, t.Level(), t.Subject, t.Session, t.Scan,
-			label.Fold(t.Subject), label.Fold(t.Session), label.Fold(t.Scan), f.Reason, f.PlacedBy, k.D.Time(f.Placed),
+		if _, err := tx.Exec(ctx, `INSERT INTO holds (id, level, patient_label, study_label, series_label, patient_folded, study_folded,
+			series_folded, reason, state, placed_by, placed_at, release_reason, released_by, released_at, found_on_storage, seq)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, '', '', NULL, ?, ?)`, f.ID, t.Level(), t.Patient, t.Study, t.Series,
+			label.Fold(t.Patient), label.Fold(t.Study), label.Fold(t.Series), f.Reason, f.PlacedBy, k.D.Time(f.Placed),
 			k.D.Bool(true), seq); err != nil {
 			return err
 		}

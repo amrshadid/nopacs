@@ -14,28 +14,28 @@ import (
 // before the year 1.
 var errBadDate = errors.New("not a date of its VR")
 
-// ShiftDays returns a subject's date shift under a tenant's date key: a
+// ShiftDays returns a patient's date shift under a tenant's date key: a
 // whole number of days from 1 to most, the same for every file of the
-// subject. The subject is the key of its subject identity
-// (naming.SubjectIdentity.Key) as received: the Patient ID (0010,0020)
+// patient. The patient is the key of its patient identity
+// (naming.PatientIdentity.Key) as received: the Patient ID (0010,0020)
 // with the Issuer of Patient ID (0010,0021) and its qualifiers, or with
 // the receiver's namespace when the file names no issuer, exactly the
-// bytes the default naming rule's subject label sub-{#SubjectIdentity} is
-// the keyed hash of: so one subject has one shift, files under one subject
+// bytes the default naming rule's patient label pat-{#PatientIdentity} is
+// the keyed hash of: so one patient has one shift, files under one patient
 // label never get two, and two patients of one Patient ID from two issuers
 // get two. A file with no issuer under the default namespace is keyed by
 // its Patient ID alone, as before issuers were told apart, so its shift
 // does not move. The offset is the first 64 bits of HMAC-SHA-256 of the
-// subject under the key, modulo most, plus one: never zero, so no date is
+// patient under the key, modulo most, plus one: never zero, so no date is
 // kept as it was; the bias of the modulo is below 2^-50 for any most the
 // profile allows.
 //
 // The shift is never written into a file: Longitudinal Temporal
 // Information Modified (0028,0303) says dates were moved, and nothing says
 // by how much (PS3.15 E.3.6).
-func ShiftDays(key []byte, subject string, most int32) int {
+func ShiftDays(key []byte, patient string, most int32) int {
 	m := hmac.New(sha256.New, key)
-	m.Write([]byte(subject))
+	m.Write([]byte(patient))
 	sum := m.Sum(nil)
 	if most < 1 {
 		most = 1
@@ -91,7 +91,7 @@ func shiftDT(value string, days int) (string, error) {
 // year moved by any shift up to 365 days always became the year before,
 // so the original was the result plus one, exactly; from the middle, the
 // result is the original period or an earlier one depending on the
-// subject's shift, which is secret, and the shifted period holds the
+// patient's shift, which is secret, and the shifted period holds the
 // shifted middle, as a full date of the period shifted by the same days
 // mostly falls in it.
 func shiftDate(v string, days int) (string, error) {

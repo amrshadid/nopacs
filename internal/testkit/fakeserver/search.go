@@ -21,9 +21,9 @@ import (
 // API's own tests.
 type searchData struct {
 	attributes []*v1.SearchAttribute
-	subjects   []*v1.Subject
-	sessions   []*v1.Session
-	scans      []*v1.Scan
+	patients   []*v1.Patient
+	studies    []*v1.Study
+	seriesList []*v1.Series
 	total      *int64
 	lower      bool
 	facet      []*v1.FacetValue
@@ -38,10 +38,10 @@ func (s *Server) SetSearchAttributes(attrs ...*v1.SearchAttribute) {
 }
 
 // SetSearchRows sets the rows Search answers at each level, in order.
-func (s *Server) SetSearchRows(subjects []*v1.Subject, sessions []*v1.Session, scans []*v1.Scan) {
+func (s *Server) SetSearchRows(patients []*v1.Patient, studies []*v1.Study, seriesList []*v1.Series) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.srch.subjects, s.srch.sessions, s.srch.scans = subjects, sessions, scans
+	s.srch.patients, s.srch.studies, s.srch.seriesList = patients, studies, seriesList
 }
 
 // SetSearchCount sets the count and the facet a search answers when it asks
@@ -86,7 +86,7 @@ func (h searchHandler) BackfillAttribute(_ context.Context, req *v1.BackfillAttr
 	case !search.Known(a):
 		return nil, fault.New(fault.Invalid, "the tenant's search tables hold no attribute named \""+a+"\"")
 	case a != "EchoTime":
-		return nil, fault.New(fault.Precondition, a+" is filled for every scan already; there is nothing to backfill")
+		return nil, fault.New(fault.Precondition, a+" is filled for every series already; there is nothing to backfill")
 	}
 	for _, k := range forTenant(s.arch.jobs, req.GetTenant()) {
 		if j := s.arch.jobs[k]; j.GetSearchBackfill() != nil && !jobEnded(j.GetState()) {
@@ -94,7 +94,7 @@ func (h searchHandler) BackfillAttribute(_ context.Context, req *v1.BackfillAttr
 		}
 	}
 	j := &v1.Job{Id: s.newJobID(req.GetTenant()), Kind: &v1.Job_SearchBackfill{SearchBackfill: &v1.SearchBackfillJob{Fields: []string{"EchoTime"}}},
-		State: v1.JobState_JOB_STATE_QUEUED, Counts: &v1.JobCounts{Scans: 4, Instances: 4, Listed: true},
+		State: v1.JobState_JOB_STATE_QUEUED, Counts: &v1.JobCounts{Series: 4, Instances: 4, Listed: true},
 		CreateTime: timestamppb.New(s.now()), StateTime: timestamppb.New(s.now())}
 	s.arch.jobs[key(req.GetTenant(), j.GetId())] = j
 	return &v1.BackfillAttributeResponse{Job: proto.Clone(j).(*v1.Job)}, nil
@@ -116,24 +116,24 @@ func (h searchHandler) Search(_ context.Context, req *v1.SearchRequest) (*v1.Sea
 	out := &v1.SearchResponse{}
 	var n int
 	switch req.GetLevel() {
-	case v1.SearchLevel_SEARCH_LEVEL_SUBJECT:
-		n = len(s.srch.subjects)
-	case v1.SearchLevel_SEARCH_LEVEL_SESSION:
-		n = len(s.srch.sessions)
+	case v1.SearchLevel_SEARCH_LEVEL_PATIENT:
+		n = len(s.srch.patients)
+	case v1.SearchLevel_SEARCH_LEVEL_STUDY:
+		n = len(s.srch.studies)
 	default:
-		n = len(s.srch.scans)
+		n = len(s.srch.seriesList)
 	}
 	from, to, next, err := pageOf(n, req.GetPageSize(), req.GetPageToken())
 	if err != nil {
 		return nil, err
 	}
 	switch req.GetLevel() {
-	case v1.SearchLevel_SEARCH_LEVEL_SUBJECT:
-		out.Subjects = s.srch.subjects[from:to]
-	case v1.SearchLevel_SEARCH_LEVEL_SESSION:
-		out.Sessions = s.srch.sessions[from:to]
+	case v1.SearchLevel_SEARCH_LEVEL_PATIENT:
+		out.Patients = s.srch.patients[from:to]
+	case v1.SearchLevel_SEARCH_LEVEL_STUDY:
+		out.Studies = s.srch.studies[from:to]
 	default:
-		out.Scans = s.srch.scans[from:to]
+		out.Series = s.srch.seriesList[from:to]
 	}
 	out.NextPageToken = next
 	if req.GetCount() {
@@ -158,7 +158,7 @@ func (h searchHandler) ListSearchAttributes(_ context.Context, req *v1.ListSearc
 		out.Attributes = append(out.Attributes, proto.Clone(a).(*v1.SearchAttribute))
 	}
 	for _, d := range search.Descriptions() {
-		if d.Level != "scan" {
+		if d.Level != "series" {
 			out.CatalogFields = append(out.CatalogFields, &v1.SearchCatalogField{Field: d.Field, Level: d.Level, Description: d.Text, Kind: d.Kind, Example: d.Example})
 		}
 	}

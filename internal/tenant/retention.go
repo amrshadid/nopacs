@@ -10,32 +10,32 @@ import (
 )
 
 // Retention is what the tenant's database keeps of its retention rules: the
-// rules, the times each session is kept until and due at, and the clock
+// rules, the times each study is kept until and due at, and the clock
 // those times are read against.
 //
 // # Rules and what they match
 //
 // A rule has a name, a selector (the whole tenant, or the receiver, a route
-// of it, or the primary storage a scan was archived through, never a
+// of it, or the primary storage a series was archived through, never a
 // replica: CheckRetentionSelector), a keep-at-least period and a
 // dispose-after period, either or both, and an action, review or delete. A
-// session matches a rule's keep-at-least when any of its scans came
+// study matches a rule's keep-at-least when any of its series came
 // through the selector, and its dispose-after only when all of them did,
 // so the gentler reading wins (RetentionTimesOf).
 //
-// # Times stored per session
+// # Times stored per study
 //
-// Each session has a row keyed by its Study Instance UID, never an integer
+// Each study has a row keyed by its Study Instance UID, never an integer
 // id, so a rebuild that makes the catalog's ids again leaves it standing:
 // its start (when it was first archived, by the server's clock, or the
 // retention start of the import job that archived it), its keep-until, its
 // due time, the rule it is due under and that rule's action. The times are
 // stored in the transaction of every change that moves them (a rule added,
-// changed or removed; a new scan of the session; a delete published or
+// changed or removed; a new series of the study; a delete published or
 // undone; a rebuild's activation), so a listing reads them and computes
-// nothing. A change that would make a session due sooner, or keep it less,
+// nothing. A change that would make a study due sooner, or keep it less,
 // is clamped: no sooner than the change's time plus the notice, and never
-// later than before (ClampRetention). A session's start is never a DICOM
+// later than before (ClampRetention). A study's start is never a DICOM
 // date.
 //
 // # The clock
@@ -48,7 +48,7 @@ import (
 // time trusted where it was, never earlier: due times are then read at the
 // clock's earlier reading, so going back only delays what is due, and the
 // next forward step is measured from the latest time trusted. Every time
-// stored while the clock reads earlier than the time trusted (a session's
+// stored while the clock reads earlier than the time trusted (a study's
 // start, a commit's or a change's clamp, a rule's change time) is taken at
 // the time trusted (RetentionClock.StoreTime), so a clock set back starts
 // nothing early. A clock run fast in small steps is caught by the drift
@@ -59,13 +59,13 @@ import (
 //
 // # Rule changes beside commits
 //
-// A change of rules and a commit that stores a session's times are
+// A change of rules and a commit that stores a study's times are
 // ordered, one after the other: whichever comes second reads what the
 // first committed, so a keep-at-least a change adds is never lost for a
-// session a commit beside it makes.
+// study a commit beside it makes.
 type Retention interface {
 	// CreateRetentionRule adds rule r (CheckRetentionSelector, r.Validate)
-	// and stores again the times of every session in the same transaction
+	// and stores again the times of every study in the same transaction
 	// with its audit entry, clamped by ch. A name the tenant has is a
 	// Conflict.
 	CreateRetentionRule(ctx context.Context, r RetentionRule, ch RetentionChange, audit master.AuditEntry, guard Guard) (RetentionRule, error)
@@ -82,24 +82,24 @@ type Retention interface {
 	// PreviewRetentionChange answers what the change c would store at ch,
 	// writing nothing: it checks c as CreateRetentionRule, UpdateRetentionRule
 	// or DeleteRetentionRule would (the same Conflict, NotFound and
-	// preconditions), computes every session's times by the same rules and
+	// preconditions), computes every study's times by the same rules and
 	// clamp, and summarizes them beside the times stored now
 	// (BuildRetentionPreview). A change made after it at the same time,
 	// with nothing else changed between, stores exactly what it answers.
 	PreviewRetentionChange(ctx context.Context, c RetentionRuleChange, ch RetentionChange) (RetentionPreview, error)
-	// RetentionRule answers the rule named, with the sessions due under it
+	// RetentionRule answers the rule named, with the studies due under it
 	// at now, held ones included; NotFound when there is none.
 	RetentionRule(ctx context.Context, name string, now time.Time) (RetentionRule, error)
 	// ListRetentionRules answers a page of the rules by name, each with
-	// its sessions due at now.
+	// its studies due at now.
 	ListRetentionRules(ctx context.Context, now time.Time, page master.Page) ([]RetentionRule, string, error)
-	// DueSessions answers a page of the sessions due at f.Now (read at the
+	// DueStudies answers a page of the studies due at f.Now (read at the
 	// last trusted time while retention is paused), oldest due first, then
 	// by Study Instance UID; held ones only with f.IncludeHeld, marked.
-	DueSessions(ctx context.Context, f DueFilter, page master.Page) ([]DueSession, string, error)
-	// SessionRetention answers the row of the session of the study, or
+	DueStudies(ctx context.Context, f DueFilter, page master.Page) ([]DueStudy, string, error)
+	// StudyRetention answers the row of the study of the Study Instance UID, or
 	// NotFound when it has none.
-	SessionRetention(ctx context.Context, studyUID string) (SessionRetention, error)
+	StudyRetention(ctx context.Context, studyUID string) (StudyRetention, error)
 	// CheckRetentionClock checks the server's clock against the last time
 	// the store trusted it (RetentionClockCheck says how) and answers where
 	// retention stands after.
@@ -113,11 +113,11 @@ type Retention interface {
 	// RetentionClock answers where retention stands, changing nothing.
 	RetentionClock(ctx context.Context) (RetentionClock, error)
 	// NoteRetentionDue writes one retention_due event (RetentionDue) for
-	// each session the catalog shows that is due at now (read at the time
+	// each study the catalog shows that is due at now (read at the time
 	// retention trusts, RetentionClock.Effective) under its rule and has had
 	// none for that rule, oldest due first, at most limit (1 to
 	// MaxRetentionDueNotes), marking each in the same transaction, so a
-	// session is noted once under a rule however often this runs; a session
+	// study is noted once under a rule however often this runs; a study
 	// that becomes due under another rule is noted again. It answers how
 	// many it wrote. While retention is paused it writes none: nothing
 	// becomes due by a clock nobody trusts.
@@ -169,15 +169,15 @@ func (c RetentionChange) Validate() error {
 	return master.ValidateTime("change time", c.Now)
 }
 
-// DueFilter keeps the due sessions a listing answers.
+// DueFilter keeps the due studies a listing answers.
 type DueFilter struct {
 	// Rule keeps those due under the rule of this name; empty for all.
 	Rule string
-	// IncludeHeld lists held sessions too, marked held.
+	// IncludeHeld lists held studies too, marked held.
 	IncludeHeld bool
 	// Now is the time they are due at.
 	Now time.Time
-	// Before, when not zero, lists the sessions whose due time stored is at
+	// Before, when not zero, lists the studies whose due time stored is at
 	// or before it, due yet or not, in place of those due at Now: a forecast
 	// of what comes due by a date, read as stored, so a pause of retention
 	// does not hide what is coming.
@@ -199,11 +199,11 @@ func (f DueFilter) Validate() error {
 	return master.ValidateTime("time", f.Now)
 }
 
-// DueSession is one session due under a rule.
-type DueSession struct {
-	// StudyUID names the session; SubjectLabel and SessionLabel are its
+// DueStudy is one study due under a rule.
+type DueStudy struct {
+	// StudyUID names the study; PatientLabel and StudyLabel are its
 	// labels now.
-	StudyUID, SubjectLabel, SessionLabel string
+	StudyUID, PatientLabel, StudyLabel string
 	// Rule names the rule it is due under; Action is that rule's, delete
 	// only when every rule whose dispose-after matches it says delete.
 	Rule   string
@@ -221,9 +221,9 @@ type DueSession struct {
 	Undone bool
 }
 
-// SessionRetention is the retention row of one session.
-type SessionRetention struct {
-	// StudyUID names the session.
+// StudyRetention is the retention row of one study.
+type StudyRetention struct {
+	// StudyUID names the study.
 	StudyUID string
 	// Start is its start time; Archived when it was first archived.
 	Start, Archived time.Time
@@ -232,7 +232,7 @@ type SessionRetention struct {
 	Floor time.Time
 	// KeepUntil is the latest time a rule keeps it until, zero for none.
 	KeepUntil time.Time
-	// Due is its due time, zero when no rule makes it due or its session
+	// Due is its due time, zero when no rule makes it due or its study
 	// is hidden by a delete.
 	Due time.Time
 	// Rule and Action are those of its due time.
@@ -372,9 +372,9 @@ func (c RetentionClock) NextPass() time.Time {
 }
 
 // StoreTime returns the time a change at now stores retention times at (a
-// session's start, the time a change is clamped from, a rule's change
+// study's start, the time a change is clamped from, a rule's change
 // time): now, or the latest time trusted when the clock reads earlier. A
-// clock set back would otherwise start a session early, and a session
+// clock set back would otherwise start a study early, and a study
 // started two years back by a clock two years behind is due at once under
 // a one-year rule once the clock is put right.
 func (c RetentionClock) StoreTime(now time.Time) time.Time {
@@ -403,9 +403,9 @@ var (
 	// because a rule keeps the data at least until a time to come
 	// (RetentionMinimum names the time).
 	ErrRetentionMinimum = errors.New("a retention rule keeps the data")
-	// ErrNotDue is in the chain of a retention delete of a session that is
+	// ErrNotDue is in the chain of a retention delete of a study that is
 	// not due under the rule, or that a person's undo exempts.
-	ErrNotDue = errors.New("the session is not due under the rule")
+	ErrNotDue = errors.New("the study is not due under the rule")
 	// ErrRetentionPaused is in the chain of a disposal refused while the
 	// tenant's retention is paused for its clock.
 	ErrRetentionPaused = errors.New("the tenant's retention is paused for its clock")
@@ -452,7 +452,7 @@ func RetentionMinimumError(keepUntil time.Time) error {
 }
 
 // NotDueError returns the precondition failure of a retention delete of a
-// session that is not due, saying why.
+// study that is not due, saying why.
 func NotDueError(why string) error { return fault.Wrap(fault.Precondition, ErrNotDue, why) }
 
 // RetentionPausedError returns the precondition failure of a disposal

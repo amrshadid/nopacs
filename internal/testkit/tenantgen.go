@@ -29,8 +29,8 @@ import (
 
 // FileProfile is what a synthetic instance takes from a public test file:
 // its SOP class, its transfer syntax, its size and its modality. The
-// catalog keeps no other property of a file but the header values a scan
-// carries, which the generator draws per scan, so a tenant made from a few
+// catalog keeps no other property of a file but the header values a series
+// carries, which the generator draws per series, so a tenant made from a few
 // profiles has the rows a tenant of real files of those kinds would have.
 type FileProfile struct {
 	SOPClassUID, TransferSyntaxUID string
@@ -53,9 +53,9 @@ func ProfileOf(t testing.TB, file []byte) FileProfile {
 	return FileProfile{SOPClassUID: class, TransferSyntaxUID: h.TransferSyntaxUID, Size: int64(len(file)), Modality: modality}
 }
 
-// descriptions are the series descriptions a generated scan of a modality
-// is given, those of research protocols; a scan of another modality, and
-// one scan in twenty, has none, as files without one do.
+// descriptions are the series descriptions a generated series of a modality
+// is given, those of research protocols; a series of another modality, and
+// one series in twenty, has none, as files without one do.
 var descriptions = map[string][]string{
 	"MR": {"Localizer", "T1 MPRAGE", "T2 FLAIR", "T2 TSE axial", "DWI b1000", "ADC", "SWI", "fMRI rest run 1", "fMRI task run 2",
 		"Field map", "ASL perfusion", "DTI 64 directions"},
@@ -72,15 +72,15 @@ func studyDate(r *rand.Rand) string {
 	return genEpoch.AddDate(0, 0, -r.IntN(3653)).Format("20060102")
 }
 
-// scanValues draws the header values of scan i of a study of that date,
+// seriesValues draws the header values of series i of a study of that date,
 // from r: the profile's modality, a description of that modality and the
 // series number i+1.
-func scanValues(r *rand.Rand, date string, profile FileProfile, i int) tenant.ScanValues {
+func seriesValues(r *rand.Rand, date string, profile FileProfile, i int) tenant.SeriesValues {
 	description := ""
 	if list := descriptions[profile.Modality]; len(list) > 0 && r.IntN(20) != 0 {
 		description = list[r.IntN(len(list))]
 	}
-	return tenant.ScanValuesOf(date, profile.Modality, description, strconv.Itoa(i+1))
+	return tenant.SeriesValuesOf(date, profile.Modality, description, strconv.Itoa(i+1))
 }
 
 // TenantShape says what GenerateTenant makes.
@@ -88,8 +88,8 @@ type TenantShape struct {
 	// Instances is how many instances this call writes, from study
 	// FirstStudy on; its last study is cut to make the count exact.
 	Instances int64
-	// Seed makes the tenant: the same seed gives the same subjects,
-	// sessions, scans, UIDs and checksums, on any database. Study k is a
+	// Seed makes the tenant: the same seed gives the same patients,
+	// studies, series, UIDs and checksums, on any database. Study k is a
 	// function of the seed and k only, so a tenant made in parts holds the
 	// studies a tenant made at once holds, but for the one each part cut.
 	Seed uint64
@@ -97,16 +97,16 @@ type TenantShape struct {
 	// tenant, the NextStudy of the last call to add to one made with the
 	// same seed.
 	FirstStudy int
-	// Profiles are the files instances are made from, chosen by scan; at
+	// Profiles are the files instances are made from, chosen by series; at
 	// least one.
 	Profiles []FileProfile
-	// ScanInstances, when positive, is how many instances every scan holds,
-	// so Instances of them make that many scans: a tenant measured by its
-	// scans, as a search is. Zero draws each scan's size from the mix of
+	// SeriesInstances, when positive, is how many instances every series holds,
+	// so Instances of them make that many series: a tenant measured by its
+	// series, as a search is. Zero draws each series' size from the mix of
 	// research series.
-	ScanInstances int
-	// SearchRows says each scan is committed with the row a search table
-	// holds of it, drawn from the seed (SearchRowOf): without it a scan has
+	SeriesInstances int
+	// SearchRows says each series is committed with the row a search table
+	// holds of it, drawn from the seed (SearchRowOf): without it a series has
 	// a row with no values, as a commit with no header gives.
 	SearchRows bool
 	// Workers is how many studies are written at once; 1 when zero.
@@ -118,11 +118,11 @@ type TenantShape struct {
 
 // GeneratedTenant counts what GenerateTenant wrote.
 type GeneratedTenant struct {
-	// Studies is how many studies (sessions) were written; NextStudy is
+	// Studies is how many studies were written; NextStudy is
 	// the index to give FirstStudy to add more.
 	Studies, NextStudy int
-	// Scans and Instances count the scans and instances written.
-	Scans, Instances int64
+	// Series and Instances count the series and instances written.
+	Series, Instances int64
 }
 
 // The receiver and storage every generated reception goes through.
@@ -131,64 +131,64 @@ const (
 	GenStorage  = "synthetic-store"
 )
 
-// scanSizes are the instance counts a scan is drawn from, with their
+// seriesSizes are the instance counts a series is drawn from, with their
 // weights: a localizer, a short series, a 3D volume of slices, a long
 // series (diffusion, thin CT) and a time series of single frames. Their
 // mean, about 400, and the spread from three to fifteen hundred are those
 // of research MR and CT studies, where a few long series hold most of the
 // instances.
-var scanSizes = []struct {
+var seriesSizes = []struct {
 	n      int
 	weight int
 }{{3, 20}, {30, 15}, {176, 25}, {500, 25}, {1500, 15}}
 
 // studyPlan is one study of a generated tenant.
 type studyPlan struct {
-	subject int   // index of its subject
-	scans   []int // instances of each scan
+	patient    int   // index of its patient
+	seriesList []int // instances of each series
 }
 
 // planStudies returns the studies from index first on that hold n
-// instances, the last one cut: subjects of one to four sessions (visits),
-// sessions of three to twelve scans. Each study's numbers come from a
+// instances, the last one cut: patients of one to four studies (visits),
+// studies of three to twelve series. Each study's numbers come from a
 // generator seeded by the tenant's seed and the study's index only, and each
-// subject's visits by the seed and the subject's index, so study k is the
+// patient's visits by the seed and the patient's index, so study k is the
 // same in every call that writes it whole. The slice is indexed from study
 // first.
-// A positive perScan gives every scan that many instances instead of the
-// mix, so a tenant of many scans is made of few instances.
-func planStudies(seed uint64, first int, n int64, perScan int) []studyPlan {
+// A positive perSeries gives every series that many instances instead of the
+// mix, so a tenant of many series is made of few instances.
+func planStudies(seed uint64, first int, n int64, perSeries int) []studyPlan {
 	var out []studyPlan
 	var total int64
-	subject, visitsLeft := -1, 0
+	patient, visitsLeft := -1, 0
 	for k := 0; total < n; k++ {
 		if visitsLeft == 0 {
-			subject++
-			visitsLeft = 1 + rand.New(rand.NewPCG(seed, uint64(subject)<<1)).IntN(4) // #nosec G404 -- a seeded generator is the point: one seed, one tenant.
+			patient++
+			visitsLeft = 1 + rand.New(rand.NewPCG(seed, uint64(patient)<<1)).IntN(4) // #nosec G404 -- a seeded generator is the point: one seed, one tenant.
 		}
 		visitsLeft--
 		if k < first {
 			continue
 		}
 		r := rand.New(rand.NewPCG(seed, uint64(k)<<1|1)) // #nosec G404 -- a seeded generator is the point: one seed, one tenant.
-		p := studyPlan{subject: subject}
+		p := studyPlan{patient: patient}
 		for range 3 + r.IntN(10) {
 			w := r.IntN(100)
-			size := scanSizes[len(scanSizes)-1].n
-			for _, s := range scanSizes {
+			size := seriesSizes[len(seriesSizes)-1].n
+			for _, s := range seriesSizes {
 				if w < s.weight {
 					size = s.n
 					break
 				}
 				w -= s.weight
 			}
-			if perScan > 0 {
-				size = perScan
+			if perSeries > 0 {
+				size = perSeries
 			}
 			if left := n - total; int64(size) > left {
 				size = int(left)
 			}
-			p.scans = append(p.scans, size)
+			p.seriesList = append(p.seriesList, size)
 			total += int64(size)
 			if total == n {
 				break
@@ -202,13 +202,13 @@ func planStudies(seed uint64, first int, n int64, perScan int) []studyPlan {
 // GenerateTenant writes a synthetic tenant into p through the tenant port,
 // as reception writes one: for each study a reception at GenReceiver that
 // records its received files in batches, is identified with the labels the
-// default naming rule gives, claims its instances, commits each scan in
-// parts of at most tenant.MaxScanCommit, one scan after another, so a
-// study's scans have ids in the order of its series and its instances are
-// written scan by scan, and is archived, verified and done. Each scan
+// default naming rule gives, claims its instances, commits each series in
+// parts of at most tenant.MaxSeriesCommit, one series after another, so a
+// Study Instance UID's series have ids in the order of its series and its instances are
+// written series by series, and is archived, verified and done. Each series
 // carries its study's date (studyDate), its profile's modality, a series
 // description of that modality and its series number. Labels have the
-// default rule's shape (sub-, ses- and scan- with a keyed hash of the
+// default rule's shape (sub-, stu- and ser- with a keyed hash of the
 // patient ID, study UID and series UID), and UIDs are
 // UUID-derived (2.25 and a 128-bit number, PS3.5 B.2), the shape
 // de-identification gives them; no real UID can be one. It adds the
@@ -221,7 +221,7 @@ func GenerateTenant(ctx context.Context, p tenant.Pipeline, shape TenantShape) (
 	if err := ensureReceiver(ctx, p); err != nil {
 		return GeneratedTenant{}, err
 	}
-	plan := planStudies(shape.Seed, shape.FirstStudy, shape.Instances, shape.ScanInstances)
+	plan := planStudies(shape.Seed, shape.FirstStudy, shape.Instances, shape.SeriesInstances)
 	workers := max(shape.Workers, 1)
 	g := gen{p: p, shape: shape, key: hashKey(shape.Seed)}
 	var next atomic.Int64
@@ -242,14 +242,14 @@ func GenerateTenant(ctx context.Context, p tenant.Pipeline, shape TenantShape) (
 				if stop || ctx.Err() != nil {
 					return
 				}
-				n, err := g.study(ctx, shape.FirstStudy+k, plan[k])
+				n, err := g.studyUID(ctx, shape.FirstStudy+k, plan[k])
 				mu.Lock()
 				if err != nil && firstErr == nil {
 					firstErr = fmt.Errorf("study %d: %w", shape.FirstStudy+k, err)
 				}
 				if err == nil {
 					out.Studies++
-					out.Scans += int64(len(plan[k].scans))
+					out.Series += int64(len(plan[k].seriesList))
 					out.Instances += n
 					if shape.Progress != nil {
 						shape.Progress(out.Instances)
@@ -331,21 +331,21 @@ func hexOf(r *rand.Rand, n int) string {
 }
 
 // study writes study k and returns how many instances it holds.
-func (g gen) study(ctx context.Context, k int, plan studyPlan) (int64, error) {
+func (g gen) studyUID(ctx context.Context, k int, plan studyPlan) (int64, error) {
 	r := rand.New(rand.NewPCG(g.shape.Seed^0x9e3779b97f4a7c15, uint64(k))) // #nosec G404 G115 -- a seeded generator is the point, and k is a study index, never negative.
 	studyUID := uid25(r)
 	rid := hexOf(r, 16)
 	assoc := hexOf(r, 16)
 	opened := genEpoch.Add(time.Duration(k) * time.Minute)
-	patientID := fmt.Sprintf("SYN%07d", plan.subject)
-	subjectLabel := "sub-" + naming.HashText(g.key, []byte(patientID))
-	sessionLabel := "ses-" + naming.HashText(g.key, []byte(studyUID))
+	patientID := fmt.Sprintf("SYN%07d", plan.patient)
+	patientLabel := "pat-" + naming.HashText(g.key, []byte(patientID))
+	studyLabel := "stu-" + naming.HashText(g.key, []byte(studyUID))
 	caller := tenant.Caller{CallingAETitle: "SCANNER1", CalledAETitle: "ARCHIVE", Address: "192.0.2.7:51234"}
 
-	type series struct {
+	type seriesUID struct {
 		uid, label string
 		profile    FileProfile
-		values     tenant.ScanValues
+		values     tenant.SeriesValues
 		search     search.Row
 		files      []tenant.ReceivedFile
 	}
@@ -353,13 +353,13 @@ func (g gen) study(ctx context.Context, k int, plan studyPlan) (int64, error) {
 	// made with them has the identifiers, labels and values of one made
 	// without.
 	rs := rand.New(rand.NewPCG(g.shape.Seed^0x5ea4c4, uint64(k))) // #nosec G404 G115 -- a seeded generator is the point, and k is a study index, never negative.
-	all := make([]series, len(plan.scans))
+	all := make([]seriesUID, len(plan.seriesList))
 	var files []tenant.ReceivedFile
 	date := studyDate(r)
-	for i, n := range plan.scans {
-		s := series{uid: uid25(r), profile: g.shape.Profiles[r.IntN(len(g.shape.Profiles))]}
-		s.label = "scan-" + naming.HashText(g.key, []byte(s.uid))
-		s.values = scanValues(r, date, s.profile, i)
+	for i, n := range plan.seriesList {
+		s := seriesUID{uid: uid25(r), profile: g.shape.Profiles[r.IntN(len(g.shape.Profiles))]}
+		s.label = "ser-" + naming.HashText(g.key, []byte(s.uid))
+		s.values = seriesValues(r, date, s.profile, i)
 		for range n {
 			uid := uid25(r)
 			in := hexOf(r, 16)
@@ -396,7 +396,7 @@ func (g gen) study(ctx context.Context, k int, plan studyPlan) (int64, error) {
 	step := func(ev reception.Event, at time.Time) error {
 		st := tenant.ReceptionStep{ID: rid, From: rc.State, Event: ev, At: at}
 		if ev == reception.Identify {
-			st.SubjectLabel, st.SessionLabel, st.Storage = subjectLabel, sessionLabel, GenStorage
+			st.PatientLabel, st.StudyLabel, st.Storage = patientLabel, studyLabel, GenStorage
 		}
 		var err error
 		rc, err = g.p.StepReception(ctx, st, nil)
@@ -411,7 +411,7 @@ func (g gen) study(ctx context.Context, k int, plan studyPlan) (int64, error) {
 	}
 	var held int64
 	for _, s := range all {
-		path := label.Path{Subject: subjectLabel, Session: sessionLabel, Scan: s.label}
+		path := label.Path{Patient: patientLabel, Study: studyLabel, Series: s.label}
 		for start := 0; start < len(s.files); start += tenant.MaxClaimBatch {
 			part := s.files[start:min(start+tenant.MaxClaimBatch, len(s.files))]
 			claims := make([]tenant.InstanceClaim, len(part))
@@ -422,12 +422,12 @@ func (g gen) study(ctx context.Context, k int, plan studyPlan) (int64, error) {
 			if err != nil {
 				return 0, err
 			}
-			c := tenant.ScanCommit{ReceptionID: rid, StudyUID: studyUID, SeriesUID: s.uid, SubjectLabel: subjectLabel,
-				SessionLabel: sessionLabel, ScanLabel: s.label, Storage: GenStorage, At: at, Values: s.values, Search: s.search,
+			c := tenant.SeriesCommit{ReceptionID: rid, StudyUID: studyUID, SeriesUID: s.uid, PatientLabel: patientLabel,
+				StudyLabel: studyLabel, SeriesLabel: s.label, Storage: GenStorage, At: at, Values: s.values, Search: s.search,
 				ManifestSHA256: tenant.SHA256(sha256.Sum256([]byte(s.uid)))}
 			for i, f := range part {
 				if k := answers[i].Kind; k != tenant.ClaimedNow && k != tenant.ClaimedBefore {
-					return 0, fmt.Errorf("instance %d of a generated scan was answered %v: the seed repeats a tenant already there", i, k)
+					return 0, fmt.Errorf("instance %d of a generated series was answered %v: the seed repeats a tenant already there", i, k)
 				}
 				key, err := layout.InstanceKey(path, f.SOPInstanceUID)
 				if err != nil {
@@ -436,7 +436,7 @@ func (g gen) study(ctx context.Context, k int, plan studyPlan) (int64, error) {
 				c.Instances = append(c.Instances, tenant.ConfirmedInstance{SOPInstanceUID: f.SOPInstanceUID, Key: key,
 					Length: f.Size, Size: f.Size, ArchivedSHA256: f.SHA256})
 			}
-			if _, err := g.p.CommitScan(ctx, c); err != nil {
+			if _, err := g.p.CommitSeries(ctx, c); err != nil {
 				return 0, err
 			}
 			held += int64(len(part))

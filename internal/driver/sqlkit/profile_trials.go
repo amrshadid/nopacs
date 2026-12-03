@@ -26,11 +26,11 @@ func (k Deidentification) RecordProfileTrial(ctx context.Context, t tenant.Profi
 		if !ok {
 			return fault.New(fault.NotFound, "the tenant has no such profile version")
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO profile_trials (receiver, profile_name, profile_version, tried, key_id, sessions, files,
+		if _, err := tx.Exec(ctx, `INSERT INTO profile_trials (receiver, profile_name, profile_version, tried, key_id, studies, files,
 			changed, held) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (receiver, profile_name, profile_version) DO UPDATE SET tried = excluded.tried, key_id = excluded.key_id,
-			sessions = excluded.sessions, files = excluded.files, changed = excluded.changed, held = excluded.held`,
-			t.Receiver, t.Profile.Name, t.Profile.Version, k.D.Time(t.Tried), t.KeyID, t.Sessions, t.Files, t.Changed, t.Held); err != nil {
+			studies = excluded.studies, files = excluded.files, changed = excluded.changed, held = excluded.held`,
+			t.Receiver, t.Profile.Name, t.Profile.Version, k.D.Time(t.Tried), t.KeyID, t.Studies, t.Files, t.Changed, t.Held); err != nil {
 			return err
 		}
 		return tx.Audited(ctx, audit, guard)
@@ -45,9 +45,9 @@ func (k Deidentification) ProfileTrial(ctx context.Context, receiver string, ref
 	var out tenant.ProfileTrial
 	var tried DBTime
 	err := k.Host.Read(ctx, "the profile trial cannot be read", func(tx SendingTx) error {
-		ok, err := tx.QueryRow(ctx, `SELECT tried, key_id, sessions, files, changed, held FROM profile_trials
+		ok, err := tx.QueryRow(ctx, `SELECT tried, key_id, studies, files, changed, held FROM profile_trials
 			WHERE receiver = ? AND profile_name = ? AND profile_version = ?`, []any{receiver, ref.Name, ref.Version}, &tried, &out.KeyID,
-			&out.Sessions, &out.Files, &out.Changed, &out.Held)
+			&out.Studies, &out.Files, &out.Changed, &out.Held)
 		if err != nil {
 			return err
 		}

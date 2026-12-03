@@ -62,7 +62,7 @@ func newImportForm(c *ctx, tenant, first string, set choiceSet) screen {
 		{label: lblImportPath, hint: "the folder to read, under the receiver's root, such as proj1/sess-0017; empty: the whole root"},
 		{label: lblImportMap, hint: "optional: a CSV under the root that maps source labels, by its path under the root"},
 	}
-	// The time retention counts from decides when sessions fall due: an admin's.
+	// The time retention counts from decides when studies fall due: an admin's.
 	if c.acc.onTenant(tenant, v1.Role_ROLE_ADMIN) {
 		fields = append(fields, formField{label: lblImportRetain, hint: "optional, admin only: the date the old archive archived it, such as 2019-03-01"})
 	}

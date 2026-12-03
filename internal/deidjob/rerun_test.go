@@ -75,12 +75,12 @@ func holdsKVP(t *testing.T, b []byte) bool {
 	return ds.Contains(tag.New(0x0018, 0x0060))
 }
 
-// rerunSession archives, de-identified by the first version, two CT
-// images of one scan (which hold KVP) and an MR image (which does not).
-func (f *fixture) rerunSession() (map[string][]byte, tenant.ProfileRef) {
+// rerunStudy archives, de-identified by the first version, two CT
+// images of one series (which hold KVP) and an MR image (which does not).
+func (f *fixture) rerunStudy() (map[string][]byte, tenant.ProfileRef) {
 	f.t.Helper()
 	ref := f.storeVersion("research", basicProfile())
-	files := f.deidSession("ses-1", ref, map[string][]string{"ct": {"ct5n-2062.dcm", "ct5n-2392.dcm"}, "mr": {"MR_small.dcm"}}, nil)
+	files := f.deidStudy("stu-1", ref, map[string][]string{"ct": {"ct5n-2062.dcm", "ct5n-2392.dcm"}, "mr": {"MR_small.dcm"}}, nil)
 	return files, ref
 }
 
@@ -92,11 +92,11 @@ func (f *fixture) rerunSession() (map[string][]byte, tenant.ProfileRef) {
 // element and its action and no value.
 func TestRerunRevisesOnlyWhatTheNewerVersionChanges(t *testing.T) {
 	f := newFixture(t)
-	files, _ := f.rerunSession()
+	files, _ := f.rerunStudy()
 	newer := f.storeVersion("research", withRules(kwRule("kvp", "KVP", removeAct)))
 	rev := &fakeReviser{}
 	s := f.start(withReviser(f.config(), rev))
-	j := f.createDeid(tenant.DeidRerun, newer, "ses-1")
+	j := f.createDeid(tenant.DeidRerun, newer, "stu-1")
 	s.Poke("lab")
 	j = f.waitJob(s, j.ID, 30*time.Second, ended)
 	if j.State != tenant.JobDone || j.Counts.InstancesSent != 3 || j.Counts.InstancesRefused != 0 {
@@ -110,7 +110,7 @@ func TestRerunRevisesOnlyWhatTheNewerVersionChanges(t *testing.T) {
 		t.Fatalf("revisions asked for %v, want the two CT images once each and not the MR image", got)
 	}
 	for _, r := range rev.got {
-		if holdsKVP(t, r.File) || r.Profile != newer || r.Target.Subject != "sub-01" || r.Target.Session != "ses-1" || r.Target.Scan != "ct" ||
+		if holdsKVP(t, r.File) || r.Profile != newer || r.Target.Patient != "pat-01" || r.Target.Study != "stu-1" || r.Target.Series != "ct" ||
 			r.OldSHA256 != tenant.SHA256(sha256.Sum256(files["ct5n-2062.dcm"])) && r.OldSHA256 != tenant.SHA256(sha256.Sum256(files["ct5n-2392.dcm"])) {
 			t.Errorf("a revision is %+v, want the file without KVP under %s of an archived CT image", r.Target, newer)
 		}
@@ -137,12 +137,12 @@ func TestRerunRevisesOnlyWhatTheNewerVersionChanges(t *testing.T) {
 // nothing.
 func TestRerunPreviewWritesNothing(t *testing.T) {
 	f := newFixture(t)
-	f.rerunSession()
+	f.rerunStudy()
 	newer := f.storeVersion("research", withRules(kwRule("kvp", "KVP", removeAct)))
 	rev := &fakeReviser{}
 	s := f.start(withReviser(f.config(), rev))
 	before := f.snapshot()
-	j := f.createDeid(tenant.DeidRerunPreview, newer, "ses-1")
+	j := f.createDeid(tenant.DeidRerunPreview, newer, "stu-1")
 	s.Poke("lab")
 	j = f.waitJob(s, j.ID, 30*time.Second, ended)
 	tallies := f.tallies(j.ID)
@@ -160,11 +160,11 @@ func TestRerunPreviewWritesNothing(t *testing.T) {
 // loosening the lower layer and nothing is revised.
 func TestRerunRefusesALooserVersion(t *testing.T) {
 	f := newFixture(t)
-	f.rerunSession()
+	f.rerunStudy()
 	looser := f.storeVersion("research", withRules(kwRule("institution", "InstitutionName", keepAct)))
 	rev := &fakeReviser{}
 	s := f.start(withReviser(f.config(), rev))
-	j := f.createDeid(tenant.DeidRerun, looser, "ses-1")
+	j := f.createDeid(tenant.DeidRerun, looser, "stu-1")
 	s.Poke("lab")
 	j = f.waitJob(s, j.ID, 30*time.Second, ended)
 	if j.State != tenant.JobFailed && j.State != tenant.JobPartial || j.Counts.InstancesRefused != 3 || len(rev.revisions()) != 0 {
@@ -182,11 +182,11 @@ func TestRerunRefusesALooserVersion(t *testing.T) {
 // the file is held with a fixed cause and no revision is asked for.
 func TestRerunHoldsWhatNeedsTheOriginal(t *testing.T) {
 	f := newFixture(t)
-	f.rerunSession()
+	f.rerunStudy()
 	newer := f.storeVersion("research", withRules(kwRule("kernel", "ConvolutionKernel", hashAct)))
 	rev := &fakeReviser{}
 	s := f.start(withReviser(f.config(), rev))
-	j := f.createDeid(tenant.DeidRerun, newer, "ses-1")
+	j := f.createDeid(tenant.DeidRerun, newer, "stu-1")
 	s.Poke("lab")
 	j = f.waitJob(s, j.ID, 30*time.Second, ended)
 	if j.Counts.InstancesRefused != 2 || len(rev.revisions()) != 0 {
@@ -204,7 +204,7 @@ func TestRerunHoldsWhatNeedsTheOriginal(t *testing.T) {
 // the rest are revised; one changed since it was judged is a note.
 func TestRerunSkipsWhatAHoldCovers(t *testing.T) {
 	f := newFixture(t)
-	files, _ := f.rerunSession()
+	files, _ := f.rerunStudy()
 	newer := f.storeVersion("research", withRules(kwRule("kvp", "KVP", removeAct)))
 	_, _, ct1 := uidsOf(t, files["ct5n-2062.dcm"])
 	rev := &fakeReviser{answer: func(r Revision) error {
@@ -214,7 +214,7 @@ func TestRerunSkipsWhatAHoldCovers(t *testing.T) {
 		return fault.Wrap(fault.Precondition, tenant.ErrTargetChanged, "it changed")
 	}}
 	s := f.start(withReviser(f.config(), rev))
-	j := f.createDeid(tenant.DeidRerun, newer, "ses-1")
+	j := f.createDeid(tenant.DeidRerun, newer, "stu-1")
 	s.Poke("lab")
 	j = f.waitJob(s, j.ID, 30*time.Second, ended)
 	got := f.failures(j.ID)
@@ -238,7 +238,7 @@ func TestRerunSkipsWhatAHoldCovers(t *testing.T) {
 func TestRerunGoesOnAfterARestart(t *testing.T) {
 	f := newFixture(t)
 	ref := f.storeVersion("research", basicProfile())
-	f.deidSession("ses-1", ref, map[string][]string{"ct": {"ct5n-2062.dcm", "ct5n-2392.dcm", "ct5n-2693.dcm", "ct5n-3023.dcm"}}, nil)
+	f.deidStudy("stu-1", ref, map[string][]string{"ct": {"ct5n-2062.dcm", "ct5n-2392.dcm", "ct5n-2693.dcm", "ct5n-3023.dcm"}}, nil)
 	newer := f.storeVersion("research", withRules(kwRule("kvp", "KVP", removeAct)))
 	reached := make(chan struct{})
 	var once sync.Once
@@ -247,7 +247,7 @@ func TestRerunGoesOnAfterARestart(t *testing.T) {
 			once.Do(func() { close(reached) })
 		}
 	}}
-	j := f.createDeid(tenant.DeidRerun, newer, "ses-1")
+	j := f.createDeid(tenant.DeidRerun, newer, "stu-1")
 	s1, err := New(withReviser(f.config(), rev))
 	if err != nil {
 		t.Fatal(err)
@@ -295,25 +295,25 @@ func kwRule(name, keyword string, a *v1.ProfileAction) *v1.ProfileRule {
 }
 
 // TestChangeTrialCountsPerElementWithoutValues guards change control: a
-// version tried over a receiver's newest sessions counts the files it would
+// version tried over a receiver's newest studies counts the files it would
 // change, leave and hold, names each element it changes with its action and
 // how many files, and why files would be held, and nothing of a file's
 // values is in the answer.
 func TestChangeTrialCountsPerElementWithoutValues(t *testing.T) {
 	f := newFixture(t)
-	f.rerunSession()
+	f.rerunStudy()
 	s := f.start(withReviser(f.config(), &fakeReviser{}))
 	removes := f.storeVersion("research", withRules(kwRule("kvp", "KVP", removeAct)))
-	got, err := s.TryChange(f.ctx, "lab", ChangeTrial{Receiver: "recv", Profile: removes, Sessions: 5})
+	got, err := s.TryChange(f.ctx, "lab", ChangeTrial{Receiver: "recv", Profile: removes, Studies: 5})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Sessions != 1 || got.Files != 2 || got.Changed != 1 || got.Unchanged != 1 || got.Held != 0 ||
+	if got.Studies != 1 || got.Files != 2 || got.Changed != 1 || got.Unchanged != 1 || got.Held != 0 ||
 		len(got.Elements) != 1 || got.Elements[0] != (TrialElement{Tag: "00180060", Action: "remove", Files: 1}) {
 		t.Errorf("the trial of a version that removes KVP found %+v", got)
 	}
 	hashes := f.storeVersion("research", withRules(kwRule("kernel", "ConvolutionKernel", hashAct)))
-	held, err := s.TryChange(f.ctx, "lab", ChangeTrial{Receiver: "recv", Profile: hashes, Sessions: 5})
+	held, err := s.TryChange(f.ctx, "lab", ChangeTrial{Receiver: "recv", Profile: hashes, Studies: 5})
 	if err != nil || held.Held != 1 || len(held.Holds) != 1 || held.Holds[0].Reason != "deid_failed/rerun_needs_original" {
 		t.Errorf("the trial of a version that needs the original found %+v (%v)", held, err)
 	}
@@ -322,8 +322,8 @@ func TestChangeTrialCountsPerElementWithoutValues(t *testing.T) {
 			t.Errorf("a trial's answer holds a value of a file: %s", text)
 		}
 	}
-	none, err := s.TryChange(f.ctx, "lab", ChangeTrial{Receiver: "nobody", Profile: removes, Sessions: 5})
-	if err != nil || none.Sessions != 0 || none.Files != 0 {
+	none, err := s.TryChange(f.ctx, "lab", ChangeTrial{Receiver: "nobody", Profile: removes, Studies: 5})
+	if err != nil || none.Studies != 0 || none.Files != 0 {
 		t.Errorf("a receiver that received nothing: %+v (%v)", none, err)
 	}
 }
@@ -334,7 +334,7 @@ func TestChangeTrialCountsPerElementWithoutValues(t *testing.T) {
 // records the base in force.
 func TestRerunUnderABaseRecordsTheBase(t *testing.T) {
 	f := newFixture(t)
-	f.rerunSession()
+	f.rerunStudy()
 	base := f.storeVersion("floor", basicProfile())
 	if err := f.p.SetSetting(f.ctx, settings.DeidBaseProfile, base.String(), f.audit(), nil); err != nil {
 		t.Fatal(err)
@@ -342,7 +342,7 @@ func TestRerunUnderABaseRecordsTheBase(t *testing.T) {
 	newer := f.storeVersion("research", withRules(kwRule("kvp", "KVP", removeAct)))
 	rev := &fakeReviser{}
 	s := f.start(withReviser(f.config(), rev))
-	j := f.createDeid(tenant.DeidRerun, newer, "ses-1")
+	j := f.createDeid(tenant.DeidRerun, newer, "stu-1")
 	s.Poke("lab")
 	j = f.waitJob(s, j.ID, 30*time.Second, ended)
 	if len(rev.got) != 2 || j.Counts.InstancesRefused != 0 {

@@ -120,11 +120,11 @@ func TestScaleListFilters(t *testing.T) {
 	stateSets := [][]reception.State{nil, {reception.Failed}, {reception.Failed, reception.Quarantined}, {reception.Receiving}}
 	n := 0
 	for _, receiver := range []string{"", "busy"} {
-		for _, study := range []string{"", "2.25.1.12345"} {
+		for _, studyUID := range []string{"", "2.25.1.12345"} {
 			for _, states := range stateSets {
 				for _, inProgress := range []bool{false, true} {
 					for _, ranged := range []bool{false, true} {
-						f := tenant.ReceptionFilter{Receiver: receiver, StudyUID: study, States: states, InProgress: inProgress}
+						f := tenant.ReceptionFilter{Receiver: receiver, StudyUID: studyUID, States: states, InProgress: inProgress}
 						if ranged {
 							f.Since, f.Until = since, until
 						}

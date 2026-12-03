@@ -159,46 +159,46 @@ func (x *InstanceMetadata) GetSizeBytes() int64 {
 	return 0
 }
 
-// GetScanMetadataRequest names a scan and the page of its instances.
-type GetScanMetadataRequest struct {
+// GetSeriesMetadataRequest names a series and the page of its instances.
+type GetSeriesMetadataRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The tenant, by name. Required.
 	Tenant string `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
-	// The label of the scan's subject. Required.
-	SubjectLabel string `protobuf:"bytes,2,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
-	// The label of the scan's session. Required.
-	SessionLabel string `protobuf:"bytes,3,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
-	// The scan's label. Required.
-	ScanLabel string `protobuf:"bytes,4,opt,name=scan_label,json=scanLabel,proto3" json:"scan_label,omitempty"`
+	// The label of the series' patient. Required.
+	PatientLabel string `protobuf:"bytes,2,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
+	// The label of the series' study. Required.
+	StudyLabel string `protobuf:"bytes,3,opt,name=study_label,json=studyLabel,proto3" json:"study_label,omitempty"`
+	// The series' label. Required.
+	SeriesLabel string `protobuf:"bytes,4,opt,name=series_label,json=seriesLabel,proto3" json:"series_label,omitempty"`
 	// The most instances to answer: zero means 100; at most 1000. A larger or
 	// negative value is invalid. A page also ends before its DICOM JSON
 	// passes 3 MiB, so it may hold fewer, with a next_page_token.
 	PageSize int32 `protobuf:"varint,5,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
 	// The next_page_token of the previous page, or empty for the first page.
-	// Opaque; at most 1 KiB; refused as invalid with a tenant or a scan other
+	// Opaque; at most 1 KiB; refused as invalid with a tenant or a series other
 	// than those it was made with.
 	PageToken string `protobuf:"bytes,6,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
-	// The stable id of the scan, instead of its labels: one or the other,
+	// The stable id of the series, instead of its labels: one or the other,
 	// never both.
 	Id            string `protobuf:"bytes,7,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *GetScanMetadataRequest) Reset() {
-	*x = GetScanMetadataRequest{}
+func (x *GetSeriesMetadataRequest) Reset() {
+	*x = GetSeriesMetadataRequest{}
 	mi := &file_nopacs_v1_metadata_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *GetScanMetadataRequest) String() string {
+func (x *GetSeriesMetadataRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*GetScanMetadataRequest) ProtoMessage() {}
+func (*GetSeriesMetadataRequest) ProtoMessage() {}
 
-func (x *GetScanMetadataRequest) ProtoReflect() protoreflect.Message {
+func (x *GetSeriesMetadataRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_metadata_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -210,93 +210,93 @@ func (x *GetScanMetadataRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetScanMetadataRequest.ProtoReflect.Descriptor instead.
-func (*GetScanMetadataRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use GetSeriesMetadataRequest.ProtoReflect.Descriptor instead.
+func (*GetSeriesMetadataRequest) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_metadata_proto_rawDescGZIP(), []int{1}
 }
 
-func (x *GetScanMetadataRequest) GetTenant() string {
+func (x *GetSeriesMetadataRequest) GetTenant() string {
 	if x != nil {
 		return x.Tenant
 	}
 	return ""
 }
 
-func (x *GetScanMetadataRequest) GetSubjectLabel() string {
+func (x *GetSeriesMetadataRequest) GetPatientLabel() string {
 	if x != nil {
-		return x.SubjectLabel
+		return x.PatientLabel
 	}
 	return ""
 }
 
-func (x *GetScanMetadataRequest) GetSessionLabel() string {
+func (x *GetSeriesMetadataRequest) GetStudyLabel() string {
 	if x != nil {
-		return x.SessionLabel
+		return x.StudyLabel
 	}
 	return ""
 }
 
-func (x *GetScanMetadataRequest) GetScanLabel() string {
+func (x *GetSeriesMetadataRequest) GetSeriesLabel() string {
 	if x != nil {
-		return x.ScanLabel
+		return x.SeriesLabel
 	}
 	return ""
 }
 
-func (x *GetScanMetadataRequest) GetPageSize() int32 {
+func (x *GetSeriesMetadataRequest) GetPageSize() int32 {
 	if x != nil {
 		return x.PageSize
 	}
 	return 0
 }
 
-func (x *GetScanMetadataRequest) GetPageToken() string {
+func (x *GetSeriesMetadataRequest) GetPageToken() string {
 	if x != nil {
 		return x.PageToken
 	}
 	return ""
 }
 
-func (x *GetScanMetadataRequest) GetId() string {
+func (x *GetSeriesMetadataRequest) GetId() string {
 	if x != nil {
 		return x.Id
 	}
 	return ""
 }
 
-// GetScanMetadataResponse is a page of a scan's headers.
-type GetScanMetadataResponse struct {
+// GetSeriesMetadataResponse is a page of a series' headers.
+type GetSeriesMetadataResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The headers of this page's instances, by instance id.
 	Instances []*InstanceMetadata `protobuf:"bytes,1,rep,name=instances,proto3" json:"instances,omitempty"`
 	// The page_token that asks for the next page. Empty on the last page.
 	NextPageToken string `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
-	// The SHA-256 of the scan's manifest when this page was read, in
-	// lowercase hexadecimal, as Scan.manifest_sha256. A page token resumes
+	// The SHA-256 of the series' manifest when this page was read, in
+	// lowercase hexadecimal, as Series.manifest_sha256. A page token resumes
 	// after the instance id last answered, so instances archived into the
-	// scan while it is paged appear on a later page only when they sort
+	// series while it is paged appear on a later page only when they sort
 	// after it: a client that sees this change from one page to the next
-	// knows the scan changed, and reads it again from the first page to have
+	// knows the series changed, and reads it again from the first page to have
 	// every instance.
 	ManifestSha256 string `protobuf:"bytes,3,opt,name=manifest_sha256,json=manifestSha256,proto3" json:"manifest_sha256,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
 
-func (x *GetScanMetadataResponse) Reset() {
-	*x = GetScanMetadataResponse{}
+func (x *GetSeriesMetadataResponse) Reset() {
+	*x = GetSeriesMetadataResponse{}
 	mi := &file_nopacs_v1_metadata_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *GetScanMetadataResponse) String() string {
+func (x *GetSeriesMetadataResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*GetScanMetadataResponse) ProtoMessage() {}
+func (*GetSeriesMetadataResponse) ProtoMessage() {}
 
-func (x *GetScanMetadataResponse) ProtoReflect() protoreflect.Message {
+func (x *GetSeriesMetadataResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_metadata_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -308,46 +308,46 @@ func (x *GetScanMetadataResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetScanMetadataResponse.ProtoReflect.Descriptor instead.
-func (*GetScanMetadataResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use GetSeriesMetadataResponse.ProtoReflect.Descriptor instead.
+func (*GetSeriesMetadataResponse) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_metadata_proto_rawDescGZIP(), []int{2}
 }
 
-func (x *GetScanMetadataResponse) GetInstances() []*InstanceMetadata {
+func (x *GetSeriesMetadataResponse) GetInstances() []*InstanceMetadata {
 	if x != nil {
 		return x.Instances
 	}
 	return nil
 }
 
-func (x *GetScanMetadataResponse) GetNextPageToken() string {
+func (x *GetSeriesMetadataResponse) GetNextPageToken() string {
 	if x != nil {
 		return x.NextPageToken
 	}
 	return ""
 }
 
-func (x *GetScanMetadataResponse) GetManifestSha256() string {
+func (x *GetSeriesMetadataResponse) GetManifestSha256() string {
 	if x != nil {
 		return x.ManifestSha256
 	}
 	return ""
 }
 
-// GetInstanceMetadataRequest names one instance of a scan.
+// GetInstanceMetadataRequest names one instance of a series.
 type GetInstanceMetadataRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The tenant, by name. Required.
 	Tenant string `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
-	// The label of the scan's subject. Required.
-	SubjectLabel string `protobuf:"bytes,2,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
-	// The label of the scan's session. Required.
-	SessionLabel string `protobuf:"bytes,3,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
-	// The scan's label. Required.
-	ScanLabel string `protobuf:"bytes,4,opt,name=scan_label,json=scanLabel,proto3" json:"scan_label,omitempty"`
+	// The label of the series' patient. Required.
+	PatientLabel string `protobuf:"bytes,2,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
+	// The label of the series' study. Required.
+	StudyLabel string `protobuf:"bytes,3,opt,name=study_label,json=studyLabel,proto3" json:"study_label,omitempty"`
+	// The series' label. Required.
+	SeriesLabel string `protobuf:"bytes,4,opt,name=series_label,json=seriesLabel,proto3" json:"series_label,omitempty"`
 	// The instance's id, as ArchivedFile.instance_id. Required.
 	InstanceId string `protobuf:"bytes,5,opt,name=instance_id,json=instanceId,proto3" json:"instance_id,omitempty"`
-	// The stable id of the scan that holds the instance, instead of its labels: one or the other,
+	// The stable id of the series that holds the instance, instead of its labels: one or the other,
 	// never both.
 	Id            string `protobuf:"bytes,6,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -391,23 +391,23 @@ func (x *GetInstanceMetadataRequest) GetTenant() string {
 	return ""
 }
 
-func (x *GetInstanceMetadataRequest) GetSubjectLabel() string {
+func (x *GetInstanceMetadataRequest) GetPatientLabel() string {
 	if x != nil {
-		return x.SubjectLabel
+		return x.PatientLabel
 	}
 	return ""
 }
 
-func (x *GetInstanceMetadataRequest) GetSessionLabel() string {
+func (x *GetInstanceMetadataRequest) GetStudyLabel() string {
 	if x != nil {
-		return x.SessionLabel
+		return x.StudyLabel
 	}
 	return ""
 }
 
-func (x *GetInstanceMetadataRequest) GetScanLabel() string {
+func (x *GetInstanceMetadataRequest) GetSeriesLabel() string {
 	if x != nil {
-		return x.ScanLabel
+		return x.SeriesLabel
 	}
 	return ""
 }
@@ -489,34 +489,34 @@ const file_nopacs_v1_metadata_proto_rawDesc = "" +
 	"\aprofile\x18\a \x01(\v2\x1d.nopacs.v1.ProfileVersionNameR\aprofile\x12\x1a\n" +
 	"\brevision\x18\b \x01(\x05R\brevision\x12\x1d\n" +
 	"\n" +
-	"size_bytes\x18\t \x01(\x03R\tsizeBytes\"\xe5\x01\n" +
-	"\x16GetScanMetadataRequest\x12\x16\n" +
+	"size_bytes\x18\t \x01(\x03R\tsizeBytes\"\xe7\x01\n" +
+	"\x18GetSeriesMetadataRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12#\n" +
-	"\rsubject_label\x18\x02 \x01(\tR\fsubjectLabel\x12#\n" +
-	"\rsession_label\x18\x03 \x01(\tR\fsessionLabel\x12\x1d\n" +
-	"\n" +
-	"scan_label\x18\x04 \x01(\tR\tscanLabel\x12\x1b\n" +
+	"\rpatient_label\x18\x02 \x01(\tR\fpatientLabel\x12\x1f\n" +
+	"\vstudy_label\x18\x03 \x01(\tR\n" +
+	"studyLabel\x12!\n" +
+	"\fseries_label\x18\x04 \x01(\tR\vseriesLabel\x12\x1b\n" +
 	"\tpage_size\x18\x05 \x01(\x05R\bpageSize\x12\x1d\n" +
 	"\n" +
 	"page_token\x18\x06 \x01(\tR\tpageToken\x12\x0e\n" +
-	"\x02id\x18\a \x01(\tR\x02id\"\xa5\x01\n" +
-	"\x17GetScanMetadataResponse\x129\n" +
+	"\x02id\x18\a \x01(\tR\x02id\"\xa7\x01\n" +
+	"\x19GetSeriesMetadataResponse\x129\n" +
 	"\tinstances\x18\x01 \x03(\v2\x1b.nopacs.v1.InstanceMetadataR\tinstances\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x12'\n" +
 	"\x0fmanifest_sha256\x18\x03 \x01(\tR\x0emanifestSha256\"\xce\x01\n" +
 	"\x1aGetInstanceMetadataRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12#\n" +
-	"\rsubject_label\x18\x02 \x01(\tR\fsubjectLabel\x12#\n" +
-	"\rsession_label\x18\x03 \x01(\tR\fsessionLabel\x12\x1d\n" +
-	"\n" +
-	"scan_label\x18\x04 \x01(\tR\tscanLabel\x12\x1f\n" +
+	"\rpatient_label\x18\x02 \x01(\tR\fpatientLabel\x12\x1f\n" +
+	"\vstudy_label\x18\x03 \x01(\tR\n" +
+	"studyLabel\x12!\n" +
+	"\fseries_label\x18\x04 \x01(\tR\vseriesLabel\x12\x1f\n" +
 	"\vinstance_id\x18\x05 \x01(\tR\n" +
 	"instanceId\x12\x0e\n" +
 	"\x02id\x18\x06 \x01(\tR\x02id\"V\n" +
 	"\x1bGetInstanceMetadataResponse\x127\n" +
-	"\binstance\x18\x01 \x01(\v2\x1b.nopacs.v1.InstanceMetadataR\binstance2\xdb\x01\n" +
-	"\x0fMetadataService\x12]\n" +
-	"\x0fGetScanMetadata\x12!.nopacs.v1.GetScanMetadataRequest\x1a\".nopacs.v1.GetScanMetadataResponse\"\x03\x90\x02\x01\x12i\n" +
+	"\binstance\x18\x01 \x01(\v2\x1b.nopacs.v1.InstanceMetadataR\binstance2\xe1\x01\n" +
+	"\x0fMetadataService\x12c\n" +
+	"\x11GetSeriesMetadata\x12#.nopacs.v1.GetSeriesMetadataRequest\x1a$.nopacs.v1.GetSeriesMetadataResponse\"\x03\x90\x02\x01\x12i\n" +
 	"\x13GetInstanceMetadata\x12%.nopacs.v1.GetInstanceMetadataRequest\x1a&.nopacs.v1.GetInstanceMetadataResponse\"\x03\x90\x02\x01B\x97\x01\n" +
 	"\rcom.nopacs.v1B\rMetadataProtoP\x01Z2github.com/amrshadid/nopacs/gen/nopacs/v1;nopacsv1\xa2\x02\x03NXX\xaa\x02\tNopacs.V1\xca\x02\tNopacs\\V1\xe2\x02\x15Nopacs\\V1\\GPBMetadata\xea\x02\n" +
 	"Nopacs::V1b\x06proto3"
@@ -536,19 +536,19 @@ func file_nopacs_v1_metadata_proto_rawDescGZIP() []byte {
 var file_nopacs_v1_metadata_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_nopacs_v1_metadata_proto_goTypes = []any{
 	(*InstanceMetadata)(nil),            // 0: nopacs.v1.InstanceMetadata
-	(*GetScanMetadataRequest)(nil),      // 1: nopacs.v1.GetScanMetadataRequest
-	(*GetScanMetadataResponse)(nil),     // 2: nopacs.v1.GetScanMetadataResponse
+	(*GetSeriesMetadataRequest)(nil),    // 1: nopacs.v1.GetSeriesMetadataRequest
+	(*GetSeriesMetadataResponse)(nil),   // 2: nopacs.v1.GetSeriesMetadataResponse
 	(*GetInstanceMetadataRequest)(nil),  // 3: nopacs.v1.GetInstanceMetadataRequest
 	(*GetInstanceMetadataResponse)(nil), // 4: nopacs.v1.GetInstanceMetadataResponse
 	(*ProfileVersionName)(nil),          // 5: nopacs.v1.ProfileVersionName
 }
 var file_nopacs_v1_metadata_proto_depIdxs = []int32{
 	5, // 0: nopacs.v1.InstanceMetadata.profile:type_name -> nopacs.v1.ProfileVersionName
-	0, // 1: nopacs.v1.GetScanMetadataResponse.instances:type_name -> nopacs.v1.InstanceMetadata
+	0, // 1: nopacs.v1.GetSeriesMetadataResponse.instances:type_name -> nopacs.v1.InstanceMetadata
 	0, // 2: nopacs.v1.GetInstanceMetadataResponse.instance:type_name -> nopacs.v1.InstanceMetadata
-	1, // 3: nopacs.v1.MetadataService.GetScanMetadata:input_type -> nopacs.v1.GetScanMetadataRequest
+	1, // 3: nopacs.v1.MetadataService.GetSeriesMetadata:input_type -> nopacs.v1.GetSeriesMetadataRequest
 	3, // 4: nopacs.v1.MetadataService.GetInstanceMetadata:input_type -> nopacs.v1.GetInstanceMetadataRequest
-	2, // 5: nopacs.v1.MetadataService.GetScanMetadata:output_type -> nopacs.v1.GetScanMetadataResponse
+	2, // 5: nopacs.v1.MetadataService.GetSeriesMetadata:output_type -> nopacs.v1.GetSeriesMetadataResponse
 	4, // 6: nopacs.v1.MetadataService.GetInstanceMetadata:output_type -> nopacs.v1.GetInstanceMetadataResponse
 	5, // [5:7] is the sub-list for method output_type
 	3, // [3:5] is the sub-list for method input_type

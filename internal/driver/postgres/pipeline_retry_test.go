@@ -49,7 +49,7 @@ func TestPipeRunsAStepAgain(t *testing.T) {
 			attempts, hooks := 0, 0
 			e.p().failAttempts(failOn(code, &attempts, func(a int) bool { return a == 1 }))
 			got, err := e.p().StepReception(e.ctx, tenant.ReceptionStep{ID: r.ID, From: reception.Complete, Event: reception.Identify,
-				At: cT0.Add(2 * time.Minute), SubjectLabel: "sub-01", SessionLabel: "ses-01", Storage: "store"},
+				At: cT0.Add(2 * time.Minute), PatientLabel: "pat-01", StudyLabel: "stu-01", Storage: "store"},
 				func(_ context.Context, before, _ tenant.Reception) error {
 					hooks++
 					if before.State != reception.Complete {
@@ -64,7 +64,7 @@ func TestPipeRunsAStepAgain(t *testing.T) {
 			}
 			stored, _, err := e.p().Reception(e.ctx, r.ID)
 			e.ok("Reception", err)
-			if got.State != reception.Identified || got.Storage != "store" || got.SubjectLabel != "sub-01" ||
+			if got.State != reception.Identified || got.Storage != "store" || got.PatientLabel != "pat-01" ||
 				stored.State != got.State || stored.StepTime != got.StepTime || stored.Storage != got.Storage {
 				t.Errorf("the answer is %+v and the stored reception %+v; want both identified to store", got, stored)
 			}
@@ -88,7 +88,7 @@ func TestPipeRunsAnAuditedChangeAgain(t *testing.T) {
 	e.ok("open", err)
 	f := cFile(r, 0, 1)
 	q := tenant.QuarantinedFile{ID: "q1", Reason: tenant.QuarantineBadLabel,
-		Details: map[string]string{"label": "subject", "fault": tenant.FaultEmpty}, Receiver: "a",
+		Details: map[string]string{"label": "patient", "fault": tenant.FaultEmpty}, Receiver: "a",
 		SOPInstanceUID: f.SOPInstanceUID, StudyUID: f.StudyUID, SeriesUID: f.SeriesUID, SOPClassUID: f.SOPClassUID,
 		TransferSyntaxUID: f.TransferSyntaxUID, SHA256: f.SHA256, Size: f.Size, Incoming: f.Incoming, ContentKept: true, Quarantined: cT0}
 	_, err = e.p().HoldFiles(e.ctx, []tenant.QuarantinedFile{q}, nil)

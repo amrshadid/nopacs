@@ -42,12 +42,12 @@ func (downStore) List(context.Context, blob.ListOptions) (blob.Page, error) {
 }
 
 // TestPurgingInstanceIsNotFlaggedOnReplica guards that a replica is not
-// called damaged while an instance delete on its scan is purging: the
+// called damaged while an instance delete on its series is purging: the
 // replica's row is not in step until the purge ends, so a scrub passes it
 // over, recording no damage and no finding.
 func TestPurgingInstanceIsNotFlaggedOnReplica(t *testing.T) {
 	r := newReplicaRig(t)
-	p, series, keys := r.archiveTwo("s1", "1.2.826.0.1.3680043.10.505")
+	p, seriesUID, keys := r.archiveTwo("s1", "1.2.826.0.1.3680043.10.505")
 	copy1 := r.addReplica("copy")
 	r.copyAll()
 	victim := "1.2.826.0.1.3680043.10.505.2"
@@ -63,7 +63,7 @@ func TestPurgingInstanceIsNotFlaggedOnReplica(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	target := tenant.CorrectionTarget{Subject: p.Subject, Session: p.Session, Scan: p.Scan, Instance: victim}
+	target := tenant.CorrectionTarget{Patient: p.Patient, Study: p.Study, Series: p.Series, Instance: victim}
 	preview, err := r.p.PreviewDelete(r.ctx, target, time.Now())
 	if err != nil {
 		t.Fatal(err)
@@ -81,12 +81,12 @@ func TestPurgingInstanceIsNotFlaggedOnReplica(t *testing.T) {
 	if err := copy1.Delete(r.ctx, keys[1]); err != nil {
 		t.Fatal(err)
 	}
-	if row := r.row("copy", series); row.State == tenant.ReplicaInStep {
+	if row := r.row("copy", seriesUID); row.State == tenant.ReplicaInStep {
 		t.Fatalf("the replica's row before the scrub is %+v; want it waiting for the purge", row)
 	}
 
 	j := r.scrubAll(r.config())
-	if row := r.row("copy", series); row.Damaged != 0 || row.State == tenant.ReplicaDamaged {
+	if row := r.row("copy", seriesUID); row.Damaged != 0 || row.State == tenant.ReplicaDamaged {
 		t.Errorf("after the scrub the replica's row is %s with %d damaged; want no damage", row.State, row.Damaged)
 	}
 	if got := r.tallies(j.ID); got[TallyReplicaMissing] != 0 {

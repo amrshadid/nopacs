@@ -55,7 +55,7 @@ type tenantWork struct {
 	installation string
 	confirmKey   *secret.DerivedKey
 	owners       *ownerLocks
-	// owner names this process in the claims of the replicas' scans and of
+	// owner names this process in the claims of the replicas' series and of
 	// the repair jobs: host:pid, so a claim another server left is told
 	// from one of this server's.
 	owner   string
@@ -588,7 +588,7 @@ func (w *tenantWork) set(name string) *tenantSet {
 }
 
 // WakeReplicas asks the tenant's replicator to claim at once: a commit that
-// queued a scan for its replicas calls it.
+// queued a series for its replicas calls it.
 func (w *tenantWork) WakeReplicas(name string) {
 	if s := w.set(name); s != nil {
 		s.repl.Wake()

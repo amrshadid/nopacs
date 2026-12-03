@@ -76,17 +76,17 @@
 //   - permission denied: PERMISSION_DENIED (HTTP 403). The key is good but
 //     holds no grant with the role the method needs.
 //   - not found: NOT_FOUND (HTTP 404). The thing named does not exist, and
-//     the caller may know that it does not. A subject, session or scan
+//     the caller may know that it does not. A patient, study or series
 //     asked for by a label a relabel moved (CorrectionService.Relabel) is
 //     answered so, to a caller with operator or more on the tenant (who
 //     may read its corrections), with the reason RELABELED, its metadata
 //     "correction" (the relabel's id) and "to_label" (the label it has
 //     now), so a client that holds old labels finds the data. A reader is
 //     answered as for a label never used: a relabel may have taken an
-//     identifying label out of use. The stable id of a subject a merge
+//     identifying label out of use. The stable id of a patient a merge
 //     absorbed (CorrectionService.Merge) is answered so, to any caller who
 //     may read the tenant, with the reason MERGED, its metadata "into_id"
-//     (the id of the subject that holds the data now) and "correction"
+//     (the id of the patient that holds the data now) and "correction"
 //     (the merge's id): an id is never a value of the data, so it tells
 //     nothing identifying.
 //   - conflict: ALREADY_EXISTS (HTTP 409). The change would collide with what
@@ -107,9 +107,9 @@
 //     at least until a time to come carries RETENTION_MINIMUM, its metadata
 //     "keep_until" (that time, RFC 3339, UTC), and succeeds with
 //     override_retention and a reason (CorrectionService.Delete). A
-//     disposal that chooses a session not due under its rule now
-//     (RetentionService.Dispose with sessions) carries the reason NOT_DUE;
-//     the message names the session. A create whose idempotency_key the
+//     disposal that chooses a study not due under its rule now
+//     (RetentionService.Dispose with studies) carries the reason NOT_DUE;
+//     the message names the study. A create whose idempotency_key the
 //     same caller gave the same method with another request within 24
 //     hours carries the reason IDEMPOTENCY_KEY_REUSED.
 //   - aborted: ABORTED (HTTP 409). An Update named an etag the resource no
@@ -143,11 +143,11 @@
 //     Sending it again fails again; the client starts over from a status.
 //   - data loss: DATA_LOSS (HTTP 500). An archived file, or a file the
 //     server keeps beside it, is missing from its storage or is not what
-//     was archived: its bytes do not match the SHA-256 its scan's manifest
+//     was archived: its bytes do not match the SHA-256 its series' manifest
 //     holds, or a scrub found it so (ScrubJob) and marked it. Answered
 //     only where archived files are read
 //     (MetadataService, DataService and its plain HTTP download, where it
-//     is HTTP 500); the message names the scan, and the cause is in the
+//     is HTTP 500); the message names the series, and the cause is in the
 //     server's log. Sending it again fails again until the
 //     file is mended from another copy.
 //
@@ -240,7 +240,7 @@
 // Limits. A message over 4 MB is refused. Every call has a deadline; when the
 // client sends none, the server applies 30 seconds, except to the stream of
 // MonitorService.Watch, which stays open until either side ends it, to
-// the stream of DataService.ReadFiles, which may carry a subject's files
+// the stream of DataService.ReadFiles, which may carry a patient's files
 // for hours (its comment says how a stalled one ends), and to the streams
 // of AuditSealService.ExportAudit, BackupService.CreateBackup and
 // BackupService.ExportTenant, which carry a whole log or database, and to

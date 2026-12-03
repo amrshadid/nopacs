@@ -23,12 +23,12 @@ var errMissing = errors.New("deidjob: the instance's file is not on its storage"
 // bytes differ, or that a scrub marked and no replica serves (its primary
 // not read at all), is a mismatch (checkedread.Mismatched), a replica's
 // recorded as its damage; no slot free is Exhausted.
-func (u *unitRun) read(in tenant.ScanInstance) ([]byte, error) {
+func (u *unitRun) read(in tenant.SeriesInstance) ([]byte, error) {
 	limit := int64(MaxFileBytes)
 	if n := u.sup.cfg.seams.maxFileBytes; n > 0 {
 		limit = n
 	}
-	obj := checkedread.InstanceObject(in, "", u.scan)
+	obj := checkedread.InstanceObject(in, "", u.series)
 	if err := u.stores.Readable(u.ctx, obj); err != nil {
 		// A scrub found its bytes damaged and no replica serves them: data
 		// loss, judged as a mismatch.

@@ -150,8 +150,8 @@ func (q RetrieveQueue) Validate() error {
 type RetrieveJob struct {
 	// Job is the job. Its Counts read: Instances, the sum of what the node
 	// said each study holds where it said; sent, the instances archived or
-	// found the same as one held; refused, those quarantined; Scans, the
-	// studies; ScansDone, those whose unit ended.
+	// found the same as one held; refused, those quarantined; Series, the
+	// studies; SeriesDone, those whose unit ended.
 	Job Job
 	// Node, Receiver and Method say where it pulls from and how.
 	Node, Receiver string
@@ -201,8 +201,8 @@ type RetrieveStudy struct {
 	Received, Archived, Duplicate, Quarantined, Receptions, Foreign int64
 	// QuarantinedByReason counts the quarantined files by reason.
 	QuarantinedByReason map[QuarantineReason]int64
-	// SubjectLabel and SessionLabel are where it was archived.
-	SubjectLabel, SessionLabel string
+	// PatientLabel and StudyLabel are where it was archived.
+	PatientLabel, StudyLabel string
 	// Missing are the archived SOP Instance UIDs a verification found the
 	// catalog lacks, at most MaxRetrieveMissing; MissingNotListed counts
 	// the others.
@@ -264,9 +264,9 @@ type RetrieveArrival struct {
 	ArchivedStudyUID string
 	// QuarantinedByReason counts the quarantined files by reason.
 	QuarantinedByReason map[QuarantineReason]int64
-	// SubjectLabel and SessionLabel are where it was archived, empty when
+	// PatientLabel and StudyLabel are where it was archived, empty when
 	// nothing was.
-	SubjectLabel, SessionLabel string
+	PatientLabel, StudyLabel string
 	// Missing are archived SOP Instance UIDs the catalog lacks, at most
 	// MaxRetrieveMissing; MissingNotListed counts the others.
 	Missing          []string
@@ -310,13 +310,13 @@ func (a RetrieveArrival) Validate() error {
 			return err
 		}
 	}
-	if a.SubjectLabel != "" {
-		if err := ValidateLabel("subject", a.SubjectLabel); err != nil {
+	if a.PatientLabel != "" {
+		if err := ValidateLabel("patient", a.PatientLabel); err != nil {
 			return err
 		}
 	}
-	if a.SessionLabel != "" {
-		if err := ValidateLabel("session", a.SessionLabel); err != nil {
+	if a.StudyLabel != "" {
+		if err := ValidateLabel("study", a.StudyLabel); err != nil {
 			return err
 		}
 	}

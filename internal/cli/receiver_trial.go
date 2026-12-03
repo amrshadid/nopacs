@@ -17,8 +17,8 @@ func (a *app) newReceiverTryProfile() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "try-profile <tenant> <receiver> --profile <name>[@<version>]",
 		Short: "Try a profile version over what a receiver last received, before pointing it at the version",
-		Long: `Run a profile version over the first archived file of each scan of the receiver's
-newest sessions (the setting deid.change-trial-sessions says how many), as
+		Long: `Run a profile version over the first archived file of each series of the receiver's
+newest studies (the setting deid.change-trial-studies says how many), as
 "deid rerun --preview" runs it, which changes nothing. The answer says how many
 files the version would change, leave and hold, which elements it changes with
 its action and in how many files, and why files would be held; it holds no
@@ -56,7 +56,7 @@ be held, or with --force and a reason. It needs the admin role, never a masked k
 func (a *app) changeTrialOut(w io.Writer, r *v1.TryReceiverProfileResponse) error {
 	if err := output.Details(w, a.style(), []output.Pair{
 		{Label: "Profile", Value: r.GetProfile() + "@" + strconv.Itoa(int(r.GetProfileVersion()))},
-		{Label: "Sessions", Value: strconv.FormatInt(r.GetSessions(), 10)}, {Label: "Files", Value: strconv.FormatInt(r.GetFiles(), 10)},
+		{Label: "Studies", Value: strconv.FormatInt(r.GetStudies(), 10)}, {Label: "Files", Value: strconv.FormatInt(r.GetFiles(), 10)},
 		{Label: "Would change", Value: strconv.FormatInt(r.GetChanged(), 10)}, {Label: "Would hold", Value: strconv.FormatInt(r.GetHeld(), 10)},
 		{Label: "Unchanged", Value: strconv.FormatInt(r.GetUnchanged(), 10)}, {Label: "Not judged", Value: strconv.FormatInt(r.GetSkipped(), 10)}}); err != nil {
 		return err

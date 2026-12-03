@@ -94,7 +94,7 @@ func (r *run) throttled(ctx context.Context, wait time.Duration) error {
 	return r.clk.sleep(ctx, wait)
 }
 
-// lane is a run of consecutive files of one scan that one stream fetches,
+// lane is a run of consecutive files of one series that one stream fetches,
 // one after another, in the stream's order.
 type lane struct {
 	r     *run
@@ -102,7 +102,7 @@ type lane struct {
 
 	// pos is the last file known to be whole before the next stream starts:
 	// the stream opens after it. It starts as the file before the lane's
-	// first, or nil at the scan's start.
+	// first, or nil at the series' start.
 	pos *v1.ReadPosition
 	// n is how many of the lane's files are settled (whole, passed over or
 	// failed).
@@ -119,7 +119,7 @@ type lane struct {
 func (l *lane) request() *v1.ReadFilesRequest {
 	f := l.files[0]
 	return &v1.ReadFilesRequest{
-		Tenant: l.r.tenant, SubjectLabel: f.GetSubjectLabel(), SessionLabel: f.GetSessionLabel(), ScanLabel: f.GetScanLabel(), StartAfter: l.pos,
+		Tenant: l.r.tenant, PatientLabel: f.GetPatientLabel(), StudyLabel: f.GetStudyLabel(), SeriesLabel: f.GetSeriesLabel(), StartAfter: l.pos,
 	}
 }
 
@@ -217,7 +217,7 @@ func (l *lane) attempt(ctx context.Context) error {
 		return l.resumePart(ctx, resume)
 	}
 	if l.n == n && l.n < len(l.files) {
-		return fault.New(fault.Internal, "the server stopped announcing files of "+output.Clean(f.GetSubjectLabel()+"/"+f.GetSessionLabel()+"/"+f.GetScanLabel())+" before "+output.Clean(f.GetInstanceId()))
+		return fault.New(fault.Internal, "the server stopped announcing files of "+output.Clean(f.GetPatientLabel()+"/"+f.GetStudyLabel()+"/"+f.GetSeriesLabel())+" before "+output.Clean(f.GetInstanceId()))
 	}
 	return nil
 }
@@ -241,7 +241,7 @@ type hashState interface {
 
 // last says whether cur is the lane's last file and is whole: the stream can
 // end there, without waiting for the next announcement, which for the last
-// file of a piece of a scan is the first file of another lane.
+// file of a piece of a series is the first file of another lane.
 func (l *lane) last(cur *partial) bool {
 	return cur != nil && !cur.skip && cur.file != nil && cur.n == cur.ann.GetLength() && l.n+1 >= len(l.files)
 }
@@ -282,7 +282,7 @@ func (l *lane) stream(ctx context.Context) (*partial, error) {
 			return nil, r.c.StreamError(ctx, "download", err)
 		}
 		switch p := m.GetPart().(type) {
-		case *v1.ReadFilesResponse_Scan:
+		case *v1.ReadFilesResponse_Series:
 			if err := l.close(cur); err != nil {
 				return nil, err
 			}

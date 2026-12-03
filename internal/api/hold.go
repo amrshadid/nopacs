@@ -18,7 +18,7 @@ const wholeTenantDetail = "whole tenant"
 
 // holdTargetOf returns the target a request gives, unchecked.
 func holdTargetOf(t *v1.HoldTarget) tenant.HoldTarget {
-	return tenant.HoldTarget{Subject: t.GetSubjectLabel(), Session: t.GetSessionLabel(), Scan: t.GetScanLabel(), WholeTenant: t.GetWholeTenant()}
+	return tenant.HoldTarget{Patient: t.GetPatientLabel(), Study: t.GetStudyLabel(), Series: t.GetSeriesLabel(), WholeTenant: t.GetWholeTenant()}
 }
 
 // holdTargetDetail returns a hold's target as its entry's detail: its path
@@ -27,7 +27,7 @@ func holdTargetDetail(t *v1.HoldTarget) string {
 	if t.GetWholeTenant() {
 		return wholeTenantDetail
 	}
-	return labelPath(t.GetSubjectLabel(), t.GetSessionLabel(), t.GetScanLabel())
+	return labelPath(t.GetPatientLabel(), t.GetStudyLabel(), t.GetSeriesLabel())
 }
 
 // holdWriter returns the hold writer of the tenant named (Config.Holds), or
@@ -89,11 +89,11 @@ func (s retentionService) servePlaceHold(ctx context.Context, req *v1.PlaceHoldR
 		if target.WholeTenant {
 			return nil, c.failWith(d, st, facts, invalid("target.id", "is empty with whole_tenant"))
 		}
-		path, err := byID(ctx, p, "target.id", id, labelsOf(target.Subject, target.Session, target.Scan), anyLevel...)
+		path, err := byID(ctx, p, "target.id", id, labelsOf(target.Patient, target.Study, target.Series), anyLevel...)
 		if err != nil {
 			return nil, c.failWith(d, st, facts, err)
 		}
-		target.Subject, target.Session, target.Scan = path.Subject, path.Session, path.Scan
+		target.Patient, target.Study, target.Series = path.Patient, path.Study, path.Series
 	}
 	switch {
 	case req.GetTarget() == nil:

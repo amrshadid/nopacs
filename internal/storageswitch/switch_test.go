@@ -23,8 +23,8 @@ import (
 // switch ends done with its counts.
 func TestSwitchSwapsAndKeepsTheCatalog(t *testing.T) {
 	f := newFixture(t)
-	f.archive(1, "scan-1", 3)
-	f.archive(2, "scan-2", 2)
+	f.archive(1, "ser-1", 3)
+	f.archive(2, "ser-2", 2)
 	f.attach()
 	f.replicate()
 	f.inStep()
@@ -88,7 +88,7 @@ func TestSwitchSwapsAndKeepsTheCatalog(t *testing.T) {
 // storage is not; after the swap a write is admitted again.
 func TestWritesPauseDuringTheSwitch(t *testing.T) {
 	f := newFixture(t)
-	f.archive(1, "scan-1", 2)
+	f.archive(1, "ser-1", 2)
 	f.attach()
 	// No replicator yet: the drain waits, and the pause holds meanwhile.
 	s := f.switcher(f.config())
@@ -130,11 +130,11 @@ func TestWritesPauseDuringTheSwitch(t *testing.T) {
 
 // TestWriteInFlightFinishesBeforeTheSwap guards a write admitted before the
 // switch began: the switch waits for it to release before it drains, so the
-// scan it commits is copied to the replica and served from the new place
+// series it commits is copied to the replica and served from the new place
 // after the swap, never left on the old place alone.
 func TestWriteInFlightFinishesBeforeTheSwap(t *testing.T) {
 	f := newFixture(t)
-	f.archive(1, "scan-1", 2)
+	f.archive(1, "ser-1", 2)
 	f.attach()
 	f.replicate()
 	f.inStep()
@@ -144,7 +144,7 @@ func TestWriteInFlightFinishesBeforeTheSwap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	commit := f.stage(2, "scan-2", 3)
+	commit := f.stage(2, "ser-2", 3)
 	sw, err := s.Begin(f.ctx, f.request(token))
 	if err != nil {
 		t.Fatal(err)
@@ -156,20 +156,20 @@ func TestWriteInFlightFinishesBeforeTheSwap(t *testing.T) {
 	commit()
 	release()
 	done := f.wait(s, sw.ID)
-	if done.State != tenant.SwitchDone || done.ScansDrained != 1 {
-		t.Fatalf("the switch ended as %+v; want done with the late scan drained", done)
+	if done.State != tenant.SwitchDone || done.SeriesDrained != 1 {
+		t.Fatalf("the switch ended as %+v; want done with the late series drained", done)
 	}
 	f.wantServed(f.catalog())
 }
 
 // TestSwapWaitsForACopyInFlight guards a write admitted to the replica
-// before the swap (a copy's put still streaming, its scan in step already
-// by another copy): the switch, every scan in step, does not swap while
+// before the swap (a copy's put still streaming, its series in step already
+// by another copy): the switch, every series in step, does not swap while
 // that write holds the replica's gate, since the write's place would then
 // be named by the primary; it swaps once the write released.
 func TestSwapWaitsForACopyInFlight(t *testing.T) {
 	f := newFixture(t)
-	f.archive(1, "scan-1", 2)
+	f.archive(1, "ser-1", 2)
 	f.attach()
 	f.replicate()
 	f.inStep()
@@ -200,7 +200,7 @@ func TestSwapWaitsForACopyInFlight(t *testing.T) {
 // on the old place alone.
 func TestWriteDuringTheDrainLandsOnTheNewPlace(t *testing.T) {
 	f := newFixture(t)
-	f.archive(1, "scan-1", 2)
+	f.archive(1, "ser-1", 2)
 	f.attach()
 	cfg := f.config()
 	cfg.GateWait = 20 * time.Second
@@ -229,14 +229,14 @@ func TestWriteDuringTheDrainLandsOnTheNewPlace(t *testing.T) {
 	if done := f.wait(s, sw.ID); done.State != tenant.SwitchDone {
 		t.Fatalf("the switch ended as %+v", done)
 	}
-	f.archive(2, "scan-2", 2)
+	f.archive(2, "ser-2", 2)
 	key := f.catalog()[len(f.catalog())-1].Key
 	if _, err := f.place("copy").Stat(f.ctx, key); err != nil {
-		t.Fatalf("a scan archived after the swap is not on the primary's new place: %v", err)
+		t.Fatalf("a series archived after the swap is not on the primary's new place: %v", err)
 	}
 	f.inStep()
 	if _, err := f.place("main").Stat(f.ctx, key); err != nil {
-		t.Fatalf("a scan archived after the swap was not copied to the replica's place: %v", err)
+		t.Fatalf("a series archived after the swap was not copied to the replica's place: %v", err)
 	}
 }
 
@@ -246,7 +246,7 @@ func TestWriteDuringTheDrainLandsOnTheNewPlace(t *testing.T) {
 // on the old place.
 func TestDrainPastItsBoundRefuses(t *testing.T) {
 	f := newFixture(t)
-	f.archive(1, "scan-1", 2)
+	f.archive(1, "ser-1", 2)
 	f.attach()
 	s := f.switcher(f.config())
 	r := f.request(f.preview(s, true).Confirm)
@@ -274,7 +274,7 @@ func TestDrainPastItsBoundRefuses(t *testing.T) {
 // switch is refused with the owner phrase and writes resume.
 func TestForeignOwnerRecordRefuses(t *testing.T) {
 	f := newFixture(t)
-	f.archive(1, "scan-1", 1)
+	f.archive(1, "ser-1", 1)
 	f.attach()
 	f.replicate()
 	f.inStep()
@@ -308,7 +308,7 @@ func TestForeignOwnerRecordRefuses(t *testing.T) {
 // resume; and finishes one whose swap committed.
 func TestRestartRefusesAcceptedAndFinishesSwapped(t *testing.T) {
 	f := newFixture(t)
-	f.archive(1, "scan-1", 1)
+	f.archive(1, "ser-1", 1)
 	f.attach()
 	f.replicate()
 	f.inStep()
@@ -356,7 +356,7 @@ func TestRestartRefusesAcceptedAndFinishesSwapped(t *testing.T) {
 // nothing accepted.
 func TestStopRefusesARunBeforeItsSwap(t *testing.T) {
 	f := newFixture(t)
-	f.archive(1, "scan-1", 1)
+	f.archive(1, "ser-1", 1)
 	f.attach()
 	s, err := New(f.config())
 	if err != nil {
@@ -384,7 +384,7 @@ func TestStopRefusesARunBeforeItsSwap(t *testing.T) {
 // restarted".
 func TestStopBetweenAcceptAndLaunch(t *testing.T) {
 	f := newFixture(t)
-	f.archive(1, "scan-1", 1)
+	f.archive(1, "ser-1", 1)
 	f.attach()
 	s, err := New(f.config())
 	if err != nil {

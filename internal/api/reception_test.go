@@ -16,7 +16,7 @@ import (
 
 // study is the Study Instance UID the tests' receptions are of: made up,
 // under the 2.25 root (PS3.5 B.2).
-const study = "2.25.1234567890123456789"
+const studyUID = "2.25.1234567890123456789"
 
 // testListReceptions guards ListReceptions: reader on the tenant, and
 // operator to filter by Study Instance UID, which the entry records only as
@@ -24,8 +24,8 @@ const study = "2.25.1234567890123456789"
 func testListReceptions(t *testing.T) {
 	f := newPlaceFixture(t)
 	f.receiving(t)
-	first := f.failedReception(t, "scanner1", study)
-	second := f.failedReception(t, "scanner1", study)
+	first := f.failedReception(t, "scanner1", studyUID)
+	second := f.failedReception(t, "scanner1", studyUID)
 	list := func(req *v1.ListReceptionsRequest) func(clients) outcome {
 		return func(c clients) outcome {
 			if req.Tenant == "" {
@@ -53,12 +53,12 @@ func testListReceptions(t *testing.T) {
 					t.Errorf("%q", got)
 				}
 				r := o.res.(*v1.ListReceptionsResponse).GetReceptions()[0]
-				if r.GetStep() != v1.ReceptionStep_RECEPTION_STEP_FAILED || r.GetFailure() != "storage unreachable" || r.GetArrival() != 2 || r.GetStudyInstanceUid() != study {
+				if r.GetStep() != v1.ReceptionStep_RECEPTION_STEP_FAILED || r.GetFailure() != "storage unreachable" || r.GetArrival() != 2 || r.GetStudyInstanceUid() != studyUID {
 					t.Errorf("%v", r)
 				}
 			}},
-		{name: "reader, by study", as: f.lab1Reader, call: list(&v1.ListReceptionsRequest{StudyInstanceUid: study}), code: connect.CodePermissionDenied},
-		{name: "operator, by study", as: f.lab1Operator, call: list(&v1.ListReceptionsRequest{StudyInstanceUid: study}),
+		{name: "reader, by study", as: f.lab1Reader, call: list(&v1.ListReceptionsRequest{StudyInstanceUid: studyUID}), code: connect.CodePermissionDenied},
+		{name: "operator, by study", as: f.lab1Operator, call: list(&v1.ListReceptionsRequest{StudyInstanceUid: studyUID}),
 			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, details: map[string]string{"study_instance_uid": "present"}},
 			check: func(t *testing.T, o outcome) {
 				if ids(o) != second+","+first {
@@ -97,7 +97,7 @@ func testListReceptions(t *testing.T) {
 	// The UID is never written to a log.
 	for _, e := range append(f.tenantLog("lab1"), f.masterLog()...) {
 		for k, v := range e.Details {
-			if strings.Contains(v, study) {
+			if strings.Contains(v, studyUID) {
 				t.Errorf("an entry holds the study's UID under %s", k)
 			}
 		}
@@ -105,12 +105,12 @@ func testListReceptions(t *testing.T) {
 }
 
 // testGetReception guards GetReception: reader and up, the arrivals of its
-// study, no scans before it archived, and an id not there.
+// study, no series before it archived, and an id not there.
 func testGetReception(t *testing.T) {
 	f := newPlaceFixture(t)
 	f.receiving(t)
-	first := f.failedReception(t, "scanner1", study)
-	second := f.failedReception(t, "scanner1", study)
+	first := f.failedReception(t, "scanner1", studyUID)
+	second := f.failedReception(t, "scanner1", studyUID)
 	get := func(id string) func(clients) outcome {
 		return func(c clients) outcome {
 			return call(c.receptions.GetReception, &v1.GetReceptionRequest{Tenant: "lab1", Id: id})
@@ -122,7 +122,7 @@ func testGetReception(t *testing.T) {
 			check: func(t *testing.T, o outcome) {
 				res := o.res.(*v1.GetReceptionResponse)
 				a := res.GetArrivals()
-				if res.GetReception().GetId() != second || len(a) != 2 || a[0].GetId() != first || a[1].GetArrival() != 2 || len(res.GetScans()) != 0 || res.GetScansTruncated() {
+				if res.GetReception().GetId() != second || len(a) != 2 || a[0].GetId() != first || a[1].GetArrival() != 2 || len(res.GetSeries()) != 0 || res.GetSeriesTruncated() {
 					t.Errorf("%v", res)
 				}
 			}},
@@ -141,7 +141,7 @@ func testGetReception(t *testing.T) {
 func testRetryReception(t *testing.T) {
 	f := newPlaceFixture(t)
 	f.receiving(t)
-	failed := f.failedReception(t, "scanner1", study)
+	failed := f.failedReception(t, "scanner1", studyUID)
 	open, _, err := f.pipelineOf("lab1").OpenReception(ctx, "scanner1", "2.25.77", f.newID(), f.now())
 	if err != nil {
 		t.Fatal(err)
@@ -192,7 +192,7 @@ func testRetryReception(t *testing.T) {
 func testDiscardReception(t *testing.T) {
 	f := newPlaceFixture(t)
 	f.receiving(t)
-	failed := f.failedReception(t, "scanner1", study)
+	failed := f.failedReception(t, "scanner1", studyUID)
 	retried := f.failedReception(t, "scanner1", "2.25.88")
 	mustCall[*v1.RetryReceptionResponse](t, "retry", call(f.as(local).receptions.RetryReception, &v1.RetryReceptionRequest{Tenant: "lab1", Id: retried}))
 	discard := func(id, reason string) func(clients) outcome {

@@ -50,24 +50,24 @@ const (
 	// which finished units, however many, are not in.
 	claimNextSQL = `SELECT ` + workColumns + ` FROM work
 		WHERE kind = $1 AND state IN ('queued', 'leased') AND due <= $2 ORDER BY due, id LIMIT 1 FOR NO KEY UPDATE SKIP LOCKED`
-	// sessionLabelsSQL reads a study's session's labels and storage: the
-	// sessions' unique index on study_uid, and the subjects' primary key.
-	sessionLabelsSQL = `SELECT sub.label, s.label, s.storage, s.route FROM sessions AS s
-		JOIN subjects AS sub ON sub.id = s.subject_id WHERE s.study_uid = $1`
-	// scanLabelsSQL reads the labels of the scans of a list of series: the
-	// scans' unique index on series_uid.
-	scanLabelsSQL = `SELECT series_uid, label FROM scans WHERE series_uid = ANY($1::text[])`
-	// receptionScansSQL reads the scans a reception confirmed instances in,
-	// with its running totals of each: reception_scans' primary key, and
-	// the scans' primary key.
-	receptionScansSQL = `SELECT s.label, s.series_uid, r.instances, r.bytes FROM reception_scans AS r
-		JOIN scans AS s ON s.id = r.scan_id WHERE r.reception_id = $1 ORDER BY s.label, s.id LIMIT $2`
+	// studyLabelsSQL reads a Study Instance UID's study's labels and storage: the
+	// studies' unique index on study_uid, and the patients' primary key.
+	studyLabelsSQL = `SELECT sub.label, s.label, s.storage, s.route FROM studies AS s
+		JOIN patients AS sub ON sub.id = s.patient_id WHERE s.study_uid = $1`
+	// seriesLabelsSQL reads the labels of the series of a list of series: the
+	// series' unique index on series_uid.
+	seriesLabelsSQL = `SELECT series_uid, label FROM series WHERE series_uid = ANY($1::text[])`
+	// receptionSeriesSQL reads the series a reception confirmed instances in,
+	// with its running totals of each: reception_series' primary key, and
+	// the series' primary key.
+	receptionSeriesSQL = `SELECT s.label, s.series_uid, r.instances, r.bytes FROM reception_series AS r
+		JOIN series AS s ON s.id = r.series_id WHERE r.reception_id = $1 ORDER BY s.label, s.id LIMIT $2`
 	// storageHoldsSQL asks whether a storage holds an instance, which is
-	// whether a scan on it holds one: scans_by_storage.
-	storageHoldsSQL = `SELECT 1 FROM scans WHERE storage = $1 AND instances > 0 LIMIT 1`
-	// sessionsOnStorageSQL asks whether a session names a storage, where
-	// every later arrival of it is archived: sessions_by_storage.
-	sessionsOnStorageSQL = `SELECT 1 FROM sessions WHERE storage = $1 LIMIT 1`
+	// whether a series on it holds one: series_by_storage.
+	storageHoldsSQL = `SELECT 1 FROM series WHERE storage = $1 AND instances > 0 LIMIT 1`
+	// studiesOnStorageSQL asks whether a study names a storage, where
+	// every later arrival of it is archived: studies_by_storage.
+	studiesOnStorageSQL = `SELECT 1 FROM studies WHERE storage = $1 LIMIT 1`
 	// receptionsWithoutWorkSQL pages the receptions past receiving that have
 	// not ended and have no live unit of work: one of the partial indexes of
 	// the receptions not ended (receptions_in_progress, or
@@ -82,13 +82,13 @@ const (
 	releaseClaimedSQL = `DELETE FROM instance_claims WHERE reception_id = $1`
 	// instanceRowsSQL reads what the catalog holds or a reception claims
 	// under each of a batch's SOP Instance UIDs: the held instance with its
-	// scan's study and series (the instances' primary key, then the scans'
+	// series' Study Instance UID and series (the instances' primary key, then the series'
 	// for each row found), or the claim (the claims' primary key). A UID is
-	// in one of the two at most. The scan is read by a subquery for each
+	// in one of the two at most. The series is read by a subquery for each
 	// row: as a join, a planner that expects few rows may hash the whole
-	// scans table, which grows with the tenant.
-	instanceRowsSQL = `SELECT i.sop_instance_uid, (SELECT study_uid FROM scans WHERE id = i.scan_id),
-		(SELECT series_uid FROM scans WHERE id = i.scan_id), i.sha256, i.reception_id, true
+	// series table, which grows with the tenant.
+	instanceRowsSQL = `SELECT i.sop_instance_uid, (SELECT study_uid FROM series WHERE id = i.series_id),
+		(SELECT series_uid FROM series WHERE id = i.series_id), i.sha256, i.reception_id, true
 		FROM instances AS i WHERE i.sop_instance_uid = ANY($1::text[])
 		UNION ALL SELECT sop_instance_uid, study_uid, series_uid, sha256, reception_id, false
 		FROM instance_claims WHERE sop_instance_uid = ANY($1::text[])`

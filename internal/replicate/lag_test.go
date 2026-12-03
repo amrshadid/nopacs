@@ -42,7 +42,7 @@ func (d *lagDB) AppendEvents(_ context.Context, events []tenant.EventAppend) (in
 	return len(events), nil
 }
 
-// set sets the replica copy's oldest queued scan and its scans behind.
+// set sets the replica copy's oldest queued series and its series behind.
 func (d *lagDB) set(oldest time.Time, pending int64) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -50,7 +50,7 @@ func (d *lagDB) set(oldest time.Time, pending int64) {
 }
 
 // TestLagReportsBehindOnceAndRecoveredOnce guards replica.lag-alert's
-// event: none while the oldest queued scan is younger than the alert; one
+// event: none while the oldest queued series is younger than the alert; one
 // REPLICA_BEHIND when it passes it, never a second while it stays past;
 // one recovered when the replica catches up; an event that could not be
 // written reported at the next look; the alert read at each look; and the
@@ -81,12 +81,12 @@ func TestLagReportsBehindOnceAndRecoveredOnce(t *testing.T) {
 	}
 	db.set(now.Add(-59*time.Minute), 2)
 	look(0)
-	if got := l.Lags(); len(got) != 1 || got[0].Lag != 59*time.Minute || got[0].ScansBehind != 2 || got[0].Primary != "main" {
+	if got := l.Lags(); len(got) != 1 || got[0].Lag != 59*time.Minute || got[0].SeriesBehind != 2 || got[0].Primary != "main" {
 		t.Fatalf("the lag kept is %+v", got)
 	}
 	db.set(now.Add(-61*time.Minute), 3)
 	look(1)
-	if e := db.events[0]; e.Recovered || e.Replica != "copy" || e.Primary != "main" || e.LagMicros != (61*time.Minute).Microseconds() || e.ScansBehind != 3 {
+	if e := db.events[0]; e.Recovered || e.Replica != "copy" || e.Primary != "main" || e.LagMicros != (61*time.Minute).Microseconds() || e.SeriesBehind != 3 {
 		t.Errorf("the behind event is %+v", e)
 	}
 	db.set(now.Add(-5*time.Hour), 4)
@@ -98,7 +98,7 @@ func TestLagReportsBehindOnceAndRecoveredOnce(t *testing.T) {
 	}
 	db.fail = nil
 	look(2)
-	if e := db.events[1]; !e.Recovered || e.LagMicros != 0 || e.ScansBehind != 0 {
+	if e := db.events[1]; !e.Recovered || e.LagMicros != 0 || e.SeriesBehind != 0 {
 		t.Errorf("the recovered event is %+v", e)
 	}
 	look(2)

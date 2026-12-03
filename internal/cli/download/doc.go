@@ -1,12 +1,12 @@
-// Package download fetches the files of a chosen set (subjects, sessions and
-// scans named by references) from the Data service into a directory,
+// Package download fetches the files of a chosen set (patients, studies and
+// series named by references) from the Data service into a directory,
 // checking each against the SHA-256 the server announced as it arrives, and
 // continuing an interrupted download from where it stopped. The command and
 // the interactive program both use it, so a download does the same in each.
 //
 // A run first asks the archive for the announcements of every reference (no
 // file bytes), drops what is already whole on disk, and cuts the rest into
-// lanes: runs of consecutive files of one scan, each fetched by one stream.
+// lanes: runs of consecutive files of one series, each fetched by one stream.
 // Up to Options.Parallel streams run at once. The server refuses a caller that
 // holds more streams than it serves (never queueing it), so a refusal is
 // waited out with growing pauses, the number of streams lowered to what the

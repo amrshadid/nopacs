@@ -209,7 +209,7 @@ func (s correctionService) ResolveInstances(ctx context.Context, req *v1.Resolve
 	for i, a := range answers {
 		m := w.resolved(a)
 		m.Member.Revision = members[i].GetRevision()
-		if m.GetDisposition() == v1.InstanceDisposition_INSTANCE_DISPOSITION_SUPERSEDED && a.Path.Subject != "" {
+		if m.GetDisposition() == v1.InstanceDisposition_INSTANCE_DISPOSITION_SUPERSEDED && a.Path.Patient != "" {
 			// The checksum of the revision served now, which the store
 			// answers only for the current one.
 			if in, err := p.HeldInstance(ctx, a.Path, a.Ref.UID); err == nil {

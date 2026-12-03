@@ -53,7 +53,7 @@ func search(items []surface, needles []needle) []finding {
 }
 
 // groupOf returns the label of a surface up to its method, route or command:
-// "api/GetScan/raw" is "api/GetScan", "cli/audit list --json stdout" is
+// "api/GetSeries/raw" is "api/GetSeries", "cli/audit list --json stdout" is
 // "cli/audit list".
 func groupOf(label string) string {
 	switch {
@@ -73,7 +73,7 @@ func groupOf(label string) string {
 // its plain form and in each variant a surface might show it in, so a clean
 // run means something. It needs no server.
 func TestSearchFindsEveryVariant(t *testing.T) {
-	name, id, other, acc, staff, priv, birth, study, uids := seedValues(1)
+	name, id, other, acc, staff, priv, birth, studyUID, uids := seedValues(1)
 	needles := needlesOf(seeds())
 	for _, c := range []struct{ what, text string }{
 		{"the name", `{"name":"` + name + `"}`},
@@ -89,8 +89,8 @@ func TestSearchFindsEveryVariant(t *testing.T) {
 		{"the private name", priv},
 		{"the birth date", birth},
 		{"the birth date with hyphens", birth[:4] + "-" + birth[4:6] + "-" + birth[6:]},
-		{"the study date", study},
-		{"the study date with hyphens", study[:4] + "-" + study[4:6] + "-" + study[6:]},
+		{"the study date", studyUID},
+		{"the study date with hyphens", studyUID[:4] + "-" + studyUID[4:6] + "-" + studyUID[6:]},
 		{"a UID", "uid " + uids[2]},
 		{"the name in a bytes field", base64.StdEncoding.EncodeToString([]byte("PN:" + name + ";"))},
 		{"the Patient ID in a bytes field", base64.StdEncoding.EncodeToString([]byte("x" + id))},
@@ -99,7 +99,7 @@ func TestSearchFindsEveryVariant(t *testing.T) {
 			t.Errorf("%s was not found in %q", c.what, c.text)
 		}
 	}
-	if got := search([]surface{{label: "x", text: `{"subjectLabel":"sub-a1b2c3","modality":"CT"}`}}, needles); len(got) != 0 {
+	if got := search([]surface{{label: "x", text: `{"patientLabel":"pat-a1b2c3","modality":"CT"}`}}, needles); len(got) != 0 {
 		t.Errorf("the search found %v in text with no original", got)
 	}
 }
@@ -110,8 +110,8 @@ func TestSearchFindsEveryVariant(t *testing.T) {
 // server.
 func TestCallsMatchTheContract(t *testing.T) {
 	w := &world{tenant: "lab1", other: "lab2", quarantined: []string{"q1", "q2"}, receptions: []string{"r1"}, jobID: "j1", holdID: "h1", own: []byte("x"), profile: profileDocument()}
-	w.deid = scanRef{"sub-a", "ses-a", "scan-a", "i1", "1.2.3", "1.2.4"}
-	w.raw = scanRef{"sub-b", "ses-b", "scan-b", "i2", "1.2.5", "1.2.6"}
+	w.deid = seriesRef{"pat-a", "stu-a", "ser-a", "i1", "1.2.3", "1.2.4"}
+	w.raw = seriesRef{"pat-b", "stu-b", "ser-b", "i2", "1.2.5", "1.2.6"}
 	known := contract()
 	covered := map[string]bool{}
 	for _, c := range apiCalls(w) {

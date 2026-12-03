@@ -37,7 +37,7 @@ from nopacs.v1 import (
     webhook_pb2_grpc,
     worklist_pb2_grpc,
 )
-from nopacs.download import Download, download_scan
+from nopacs.download import Download, download_series
 from nopacs.errors import Error
 from nopacs.export import HttpTarget, export_rows
 from nopacs.links import make_links
@@ -326,13 +326,13 @@ class Client:
         tenant: str,
         query: str = "",
         *,
-        level: str = "scan",
+        level: str = "series",
         fields: Optional[Sequence[str]] = None,
         format: str = "csv",
         spreadsheet_safe: bool = False,
         limit: Optional[int] = None,
     ) -> Iterator[dict]:
-        """Stream the rows of a search over a tenant, one dict for each subject, session or scan.
+        """Stream the rows of a search over a tenant, one dict for each patient, study or series.
 
         This is the bulk route ``GET /tenants/<tenant>/export`` on the server's
         port, with the same key (reader role on the tenant); it reads only the
@@ -343,8 +343,8 @@ class Client:
             tenant: the tenant's name.
             query: the search condition, such as ``'Modality == "MR"'``; empty
                 for every row.
-            level: what a row is: ``"scan"`` (the default), ``"session"`` or
-                ``"subject"``.
+            level: what a row is: ``"series"`` (the default), ``"study"`` or
+                ``"patient"``.
             fields: the search fields written after the level's fixed columns;
                 None for every indexed attribute of the level.
             format: ``"csv"`` or ``"jsonl"``. With CSV each row is a dict of
@@ -388,33 +388,33 @@ class Client:
             limit=limit,
         )
 
-    def download_scan(
+    def download_series(
         self,
         tenant: str,
-        subject_label: str,
-        session_label: str,
-        scan_label: str,
+        patient_label: str,
+        study_label: str,
+        series_label: str,
         directory,
         *,
         timeout: Optional[float] = None,
     ) -> Download:
-        """Write one scan's files into a directory, each checked against its announced SHA-256.
+        """Write one series' files into a directory, each checked against its announced SHA-256.
 
-        See nopacs.download.download_scan, which does the work: a file that
+        See nopacs.download.download_series, which does the work: a file that
         does not match is deleted and the call raises ``nopacs.Error``
         (``DATA_LOSS``); a ``manifest-sha256.txt`` that ``sha256sum -c`` reads
         is written once every file is in.
         """
-        return download_scan(
-            self, tenant, subject_label, session_label, scan_label, directory, timeout=timeout
+        return download_series(
+            self, tenant, patient_label, study_label, series_label, directory, timeout=timeout
         )
 
     def make_links(
         self,
         tenant: str,
-        subject_label: str,
-        session_label: str,
-        scan_label: str,
+        patient_label: str,
+        study_label: str,
+        series_label: str,
         instance_id: str = "",
         *,
         lifetime: Optional[timedelta] = None,
@@ -427,7 +427,7 @@ class Client:
         that serves the API under a path; otherwise this client's scheme,
         host and port.
 
-        One link for the named instance, or one for each instance of the scan
+        One link for the named instance, or one for each instance of the series
         (every page is asked for). Each is the server's plain HTTP download of
         the instance with a signed token, joined to this client's address, so
         a browser, curl or a pipeline's node fetches it as is. A fetch is
@@ -440,7 +440,7 @@ class Client:
             a list of nopacs.Link, each with its URL, length, SHA-256 and end.
 
         Raises:
-            nopacs.Error: refused (a masked key and a scan archived as
+            nopacs.Error: refused (a masked key and a series archived as
                 received, a lifetime out of bounds) or not found.
             ValueError: the client's address is a Unix socket, which no
                 browser reaches.
@@ -449,9 +449,9 @@ class Client:
             self,
             HttpTarget.of(*self._http_args),
             tenant,
-            subject_label,
-            session_label,
-            scan_label,
+            patient_label,
+            study_label,
+            series_label,
             instance_id,
             lifetime,
             base_url,

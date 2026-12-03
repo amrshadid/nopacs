@@ -208,12 +208,12 @@ def no_value_survives(p):
                                                                    len(hits), "yes" if not unreadable else "no", len(warned)),
              hits + unreadable + warned)
 
-    # 1.3 sidecars and manifests of the study's scans.
-    scans = {(r["storage"], r["subject"], r["session"], r["scan"]) for r, _ in arch.values()}
+    # 1.3 sidecars and manifests of the Study Instance UID's series.
+    series = {(r["storage"], r["patient"], r["study"], r["series"]) for r, _ in arch.values()}
     side_hits, missing = [], []
-    for storage, sub, ses, scan in sorted(scans):
+    for storage, sub, ses, series in sorted(series):
         for name in ("manifest.json", "metadata.json"):
-            path = p.storage_path(storage, "/".join(["meta", sub, ses, scan, name]))
+            path = p.storage_path(storage, "/".join(["meta", sub, ses, series, name]))
             deadline = time.time() + 60
             while not os.path.exists(path) and time.time() < deadline:
                 time.sleep(0.5)
@@ -221,10 +221,10 @@ def no_value_survives(p):
                 missing.append(path)
                 continue
             with open(path, "rb") as f:
-                side_hits += ["%s %s: %s" % (scan, name, h) for h in nd.search(f.read())]
+                side_hits += ["%s %s: %s" % (series, name, h) for h in nd.search(f.read())]
     side_hits = coincidences(side_hits, shifted)
-    p.result("1.3 no planted value is in a scan's manifest or sidecar", not side_hits and not missing,
-             "%d scans, %d manifests and sidecars read: %d found, %d missing" % (len(scans), 2 * len(scans) - len(missing),
+    p.result("1.3 no planted value is in a series' manifest or sidecar", not side_hits and not missing,
+             "%d series, %d manifests and sidecars read: %d found, %d missing" % (len(series), 2 * len(series) - len(missing),
                                                                                len(side_hits), len(missing)), side_hits + missing)
 
     # 1.4 UIDs: one new study UID; the CT series one series; the frame of
@@ -238,15 +238,15 @@ def no_value_survives(p):
                     and str(rich.FrameOfReferenceUID) != str(dcmread(files["rich"], stop_before_pixels=True).FrameOfReferenceUID))
     new_form = all(str(ds.SOPInstanceUID).startswith("2.25.") and str(ds.file_meta.MediaStorageSOPInstanceUID) == str(ds.SOPInstanceUID)
                    for _, ds in arch.values())
-    subjects = {r["subject"] for r, _ in arch.values()}
+    patients = {r["patient"] for r, _ in arch.values()}
     p.result("1.4 UIDs are remapped and consistent across the study", len(studies) == 1 and study not in studies and ok_ref
-             and same_series and same_for and new_form and len(subjects) == 1,
+             and same_series and same_for and new_form and len(patients) == 1,
              "%d study UID(s) among %d files (%s, the original %s); the two CT slices one series: %s; their frame of reference shared "
              "and new: %s; rich-ref's Referenced SOP Instance UID is rich's archived UID: %s; every SOP Instance UID 2.25. and equal to "
-             "the meta group's: %s; subjects: %s" % (len(studies), len(arch), sorted(studies)[0][:24] + "..." if studies else "-",
-                                                     study[:24] + "...", same_series, same_for, ok_ref, new_form, sorted(subjects)))
+             "the meta group's: %s; patients: %s" % (len(studies), len(arch), sorted(studies)[0][:24] + "..." if studies else "-",
+                                                     study[:24] + "...", same_series, same_for, ok_ref, new_form, sorted(patients)))
 
-    # 1.5 the method record, the dates shifted per subject, the catalog's
+    # 1.5 the method record, the dates shifted per patient, the catalog's
     # version.
     vid = p.versions["research@1"]
     bad, shifts = [], {}
@@ -267,7 +267,7 @@ def no_value_survives(p):
             shifts.setdefault(str(orig.get("IssuerOfPatientID", "")), set()).add(days)
     rich_bd = (rich.get("PatientBirthDate") if rich else None)
     good_shift = all(len(s) == 1 and min(s) >= 1 for s in shifts.values()) and bool(shifts)
-    p.result("1.5 each file records Patient Identity Removed, the version and its codes; dates move back by one offset per subject",
+    p.result("1.5 each file records Patient Identity Removed, the version and its codes; dates move back by one offset per patient",
              not bad and good_shift, "%d files: (0012,0062) YES, (0012,0063) names research@1, (0012,0064) the six codes of the "
              "bases (and 113101 where pixels were filled), (0028,0303) MODIFIED, the catalog's version id %d: %d differ; days moved back "
              "per issuer of the patient's ID: %s; rich's birth date now %r (was %s)"
@@ -291,10 +291,10 @@ def no_value_survives(p):
              "1.2.276.0.7230010.3.0.0.1); local ones kept anywhere: %d" % (rich_schemes, deidkit.SNOMED, deidkit.LOCAL_SCHEME,
                                                                          report_schemes, len(kept_local)), kept_local)
     if len({d for v in shifts.values() for d in v}) > 1:
-        p.note("the files of one subject label carry two date offsets, one per issuer of the patient's ID: the offset is keyed by "
-               "issuer and ID, the subject label by the ID alone")
+        p.note("the files of one patient label carry two date offsets, one per issuer of the patient's ID: the offset is keyed by "
+               "issuer and ID, the patient label by the ID alone")
     return {"files": files, "arch": arch, "held": held_names, "needles": nd, "study": study, "receptions": recs,
-            "subject": sorted(subjects)[0] if subjects else ""}
+            "patient": sorted(patients)[0] if patients else ""}
 
 
 def trial_agrees(p, st, version):
@@ -391,7 +391,7 @@ def tree_sums(root):
 def basic_study(p):
     """A small study archived under basic@1 (through the route of SITE_B):
     two CT slices and an MR image, for the check and the dry run of a
-    version that shifts no date. Returns its subject label and
+    version that shifts no date. Returns its patient label and
     {SOP Instance UID: (row, data set)} of what was archived."""
     d = p.build("basic")
     study, ct_series = generate_uid(), generate_uid()
@@ -412,14 +412,14 @@ def basic_study(p):
     recs = p.settle("routed", before)
     arch = {r["uid"]: (r, p.read_archived(r)) for r in p.archived(recs)}
     held = p.held(recs)
-    subjects = sorted({r["subject"] for r, _ in arch.values()})
+    patients = sorted({r["patient"] for r, _ in arch.values()})
     p.note("the study for the check under basic@1: %d archived on %s, %d held %s" % (
         len(arch), sorted({r["storage"] for r, _ in arch.values()}), len(held), [(h["reason"], h["details"]) for h in held]))
-    return (subjects[0] if subjects else ""), arch
+    return (patients[0] if patients else ""), arch
 
 
 def dry_run(p, name, version, sub, arch):
-    """A dry run of version over a subject: it lists exactly the MR files
+    """A dry run of version over a patient: it lists exactly the MR files
     as what it would hold, and no stored byte, instance row or quarantine
     row changes."""
     before = tree_sums(os.path.join(p.roots, "lab"))
@@ -452,9 +452,9 @@ def check_and_dry_run(p, st, strict, basic_strict):
     edited on the storage to hold a removed element again is found by the
     next check. Run over the main study (a version that shifts dates) and
     over a study archived under the basic profile."""
-    check(p, "7.1 deid check passes every archived instance of the main study (research@1, dates shifted)", st["subject"], st["arch"])
+    check(p, "7.1 deid check passes every archived instance of the main study (research@1, dates shifted)", st["patient"], st["arch"])
     dry_run(p, "7.2 a dry run of a stricter research version over the main study lists exactly the MR files and changes nothing",
-            strict, st["subject"], st["arch"])
+            strict, st["patient"], st["arch"])
     sub, arch = basic_study(p)
     check(p, "7.3 deid check passes every archived instance of a study archived under basic@1", sub, arch)
     dry_run(p, "7.4 a dry run of a stricter basic version over it lists exactly the MR file and changes nothing", basic_strict, sub, arch)
@@ -481,10 +481,10 @@ def check_and_dry_run(p, st, strict, basic_strict):
 
 
 def forward(p, st):
-    """10 (optional): the main study's session sent to Orthanc by DIMSE and
+    """10 (optional): the main Study Instance UID's study sent to Orthanc by DIMSE and
     read back through Orthanc's REST API carries no planted value."""
     if not p.args.orthanc:
-        p.skip("10 a de-identified session forwarded to Orthanc carries no planted value", "no --orthanc given")
+        p.skip("10 a de-identified study forwarded to Orthanc carries no planted value", "no --orthanc given")
         return
     u = urllib.parse.urlsplit(p.args.orthanc)
     aet, _, hostport = p.args.orthanc_dimse.partition("@")
@@ -502,15 +502,15 @@ def forward(p, st):
     try:
         had = set(json.loads(call("GET", "/studies")))
     except (OSError, RuntimeError) as e:
-        p.skip("10 a de-identified session forwarded to Orthanc carries no planted value", "Orthanc not reachable: %s" % e)
+        p.skip("10 a de-identified study forwarded to Orthanc carries no planted value", "Orthanc not reachable: %s" % e)
         return
     p.m("setting", "set", "sender.destinations", "%s ports=%s" % (host, port))
     p.m("sender", "add", "lab", "orthanc", "--type", "dimse", "--host", host, "--port", port, "--called-aet", aet,
         "--calling-aet", "NOPACS", "--enabled")
-    sessions = sorted({(r["subject"], r["session"]) for r, _ in st["arch"].values()})
+    studies = sorted({(r["patient"], r["study"]) for r, _ in st["arch"].values()})
     added = set()
     try:
-        j = p.mj("job", "create", "lab", "--sender", "orthanc", "%s/%s" % sessions[0])
+        j = p.mj("job", "create", "lab", "--sender", "orthanc", "%s/%s" % studies[0])
         j = wait_job(p, j.get("job", j)["id"])
         added = set(json.loads(call("GET", "/studies"))) - had
         found, n = [], 0
@@ -518,7 +518,7 @@ def forward(p, st):
             for inst in json.loads(call("GET", "/studies/%s/instances" % s)):
                 n += 1
                 found += ["%s: %s" % (inst["ID"][:8], h) for h in st["needles"].search(call("GET", "/instances/%s/file" % inst["ID"]))]
-        p.result("10 a de-identified session forwarded to Orthanc carries no planted value",
+        p.result("10 a de-identified study forwarded to Orthanc carries no planted value",
                  j["state"] == "JOB_STATE_DONE" and n == len(st["arch"]) and not found,
                  "job %s (%s of %s sent); Orthanc holds %d new instance(s) in %d new study(ies), each file read through its REST API: "
                  "%d planted values found" % (j["state"], j["counts"]["instancesSent"], j["counts"]["instances"], n, len(added), len(found)),
@@ -532,7 +532,7 @@ def nowhere_else(p):
     """1.6: no value planted in data sent to a de-identifying receiver is in
     the tenant's or the master's database (dumped by the sqlite3 tool, and
     their files read raw), the server's log, or any file, manifest or
-    sidecar of a scan a de-identifying receiver archived."""
+    sidecar of a series a de-identifying receiver archived."""
     nd = p.needles
     found, read = [], []
     for db in (p.catalog(), os.path.join(p.data, "master.db")):
@@ -547,15 +547,15 @@ def nowhere_else(p):
     with open(os.path.join(p.work, "serve.log"), "rb") as f:
         log = f.read()
     found += ["serve.log: %s" % h for h in nd.search(log)]
-    scans = p.query("SELECT storage, subject_label, session_label, label FROM scans WHERE receiver NOT IN ('plain', 'flip')")
+    series = p.query("SELECT storage, patient_label, study_label, label FROM series WHERE receiver NOT IN ('plain', 'flip')")
     nfiles = 0
-    for s in scans:
+    for s in series:
         for kind in ("data", "meta"):
-            for path in glob.glob(p.storage_path(s["storage"], "/".join([kind, s["subject_label"], s["session_label"], s["label"], "*"]))):
+            for path in glob.glob(p.storage_path(s["storage"], "/".join([kind, s["patient_label"], s["study_label"], s["label"], "*"]))):
                 nfiles += 1
                 with open(path, "rb") as f:
                     found += ["%s: %s" % (os.path.relpath(path, p.roots), h) for h in nd.search(f.read())]
     p.result("1.6 no planted value is in the databases, the server's log, or any stored file of a de-identifying receiver", not found,
-             "%d values in %d forms looked for in %s, the raw database files, serve.log (%d KiB), and %d stored files of %d scans: %d found"
-             % (len(set(l for l, _ in nd.forms.values())), len(nd), ", ".join(read), len(log) // 1024, nfiles, len(scans), len(found)),
+             "%d values in %d forms looked for in %s, the raw database files, serve.log (%d KiB), and %d stored files of %d series: %d found"
+             % (len(set(l for l, _ in nd.forms.values())), len(nd), ", ".join(read), len(log) // 1024, nfiles, len(series), len(found)),
              found)

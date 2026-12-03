@@ -25,13 +25,13 @@ func TestParseQueryReadsKeysAndPage(t *testing.T) {
 	if q.Limit != MaxLimit || !q.Capped || q.Offset != 7 || !q.Fuzzy || !q.IncludeAll {
 		t.Errorf("page and flags: %+v", q)
 	}
-	study, ok := q.Key(TagStudyInstanceUID)
-	if !ok || study.Match != MatchSingle || study.Value != "1.2.3" {
-		t.Errorf("the path's study is not a key: %+v", study)
+	studyUID, ok := q.Key(TagStudyInstanceUID)
+	if !ok || studyUID.Match != MatchSingle || studyUID.Value != "1.2.3" {
+		t.Errorf("the path's study is not a key: %+v", studyUID)
 	}
-	series, _ := q.Key(TagSeriesInstanceUID)
-	if series.Match != MatchList || !slices.Equal(series.UIDs, []string{"1.4", "1.5", "1.6"}) {
-		t.Errorf("series list: %+v", series)
+	seriesUID, _ := q.Key(TagSeriesInstanceUID)
+	if seriesUID.Match != MatchList || !slices.Equal(seriesUID.UIDs, []string{"1.4", "1.5", "1.6"}) {
+		t.Errorf("series list: %+v", seriesUID)
 	}
 	desc, _ := q.Key(TagSeriesDescription)
 	if desc.Match != MatchWildcard || desc.Value != "T1*" || desc.Keyword != "SeriesDescription" {
@@ -100,8 +100,8 @@ func TestParseQueryRefusesWhatItCannotMean(t *testing.T) {
 // default (PS3.18 10.6.3.3): a level's own and those of each level above
 // its path does not name, never a level below it.
 func TestReturnedFollowsTheLevel(t *testing.T) {
-	study, _ := ParseQuery(Resource{Kind: Search, Level: Study}, "")
-	if w := study.Returned(); !w[TagPatientID] || w[TagModality] || w[TagSOPClassUID] {
+	studyUID, _ := ParseQuery(Resource{Kind: Search, Level: Study}, "")
+	if w := studyUID.Returned(); !w[TagPatientID] || w[TagModality] || w[TagSOPClassUID] {
 		t.Errorf("study level: %v", w)
 	}
 	inSeries, _ := ParseQuery(Resource{Kind: Search, Level: Instance, Study: "1.2", Series: "1.3"}, "")

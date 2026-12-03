@@ -22,32 +22,32 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// TestDeleteSubjectThenPurge guards a subject's delete end to end: hidden
+// TestDeletePatientThenPurge guards a patient's delete end to end: hidden
 // from the catalog at once with its bytes kept for the grace, its record on
 // the storage; after the purge no key under its labels on the storage,
 // every other object byte for byte as it was, each removed object recorded
 // removed; and the study sent again is held as was_deleted, naming the
 // delete.
-func TestDeleteSubjectThenPurge(t *testing.T) { onBoth(t, deleteSubjectThenPurge) }
+func TestDeletePatientThenPurge(t *testing.T) { onBoth(t, deletePatientThenPurge) }
 
-// deleteSubjectThenPurge is TestDeleteSubjectThenPurge on one driver.
-func deleteSubjectThenPurge(t *testing.T, pg bool) {
+// deletePatientThenPurge is TestDeletePatientThenPurge on one driver.
+func deletePatientThenPurge(t *testing.T, pg bool) {
 	r := newRig(t, pg)
 	r.archive(studyFiles...)
 	e := r.engine()
-	subject := r.scanWith(2).SubjectLabel
+	patient := r.seriesWith(2).PatientLabel
 	var instances int64
-	for _, s := range r.scans() {
-		if s.SubjectLabel == subject {
+	for _, s := range r.seriesList() {
+		if s.PatientLabel == patient {
 			instances += s.Instances
 		}
 	}
 	before := r.objects()
-	gone := []string{"data/" + subject + "/", "meta/" + subject + "/"}
+	gone := []string{"data/" + patient + "/", "meta/" + patient + "/"}
 	if len(under(before, gone...)) == 0 {
-		t.Fatalf("the storage holds nothing of %s", subject)
+		t.Fatalf("the storage holds nothing of %s", patient)
 	}
-	pv, err := e.Preview(r.ctx, tenant.CorrectionTarget{Subject: subject})
+	pv, err := e.Preview(r.ctx, tenant.CorrectionTarget{Patient: patient})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,17 +55,17 @@ func deleteSubjectThenPurge(t *testing.T, pg bool) {
 		!pv.PurgeAfter.After(pv.Issued) {
 		t.Fatalf("the preview is %+v", pv)
 	}
-	c, err := r.deleteNow(e, tenant.CorrectionTarget{Subject: subject})
+	c, err := r.deleteNow(e, tenant.CorrectionTarget{Patient: patient})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if c.State != record.StateCommitted {
 		t.Fatalf("a delete answered %s", c.State)
 	}
-	if _, err := r.p.CatalogSubject(r.ctx, subject); fault.KindOf(err) != fault.NotFound {
-		t.Fatalf("a deleted subject is read: %v", err)
+	if _, err := r.p.CatalogPatient(r.ctx, patient); fault.KindOf(err) != fault.NotFound {
+		t.Fatalf("a deleted patient is read: %v", err)
 	}
-	if rec := r.correctionRecord(c.ID); rec.State != record.StateCommitted || rec.Level != record.LevelSubject || len(rec.Scans) == 0 {
+	if rec := r.correctionRecord(c.ID); rec.State != record.StateCommitted || rec.Level != record.LevelPatient || len(rec.Series) == 0 {
 		t.Fatalf("the record is %+v", rec)
 	}
 	r.wantUnchanged(before, r.objects())
@@ -93,7 +93,7 @@ func deleteSubjectThenPurge(t *testing.T, pg bool) {
 		t.Fatal(err)
 	}
 	if int64(len(q)) != instances {
-		t.Fatalf("%d files of the subject sent again were held as was_deleted, want its %d", len(q), instances)
+		t.Fatalf("%d files of the patient sent again were held as was_deleted, want its %d", len(q), instances)
 	}
 	if got := r.receptionsByState(); got[reception.Quarantined] == 0 {
 		t.Fatalf("no reception of the study sent again ended quarantined: %v", got)
@@ -103,34 +103,34 @@ func deleteSubjectThenPurge(t *testing.T, pg bool) {
 			t.Fatalf("a file held as was_deleted names %q, want %s", f.Details["correction"], c.ID)
 		}
 	}
-	if _, err := r.p.CatalogSubject(r.ctx, subject); fault.KindOf(err) != fault.NotFound {
-		t.Fatalf("the subject sent again is in the catalog: %v", err)
+	if _, err := r.p.CatalogPatient(r.ctx, patient); fault.KindOf(err) != fault.NotFound {
+		t.Fatalf("the patient sent again is in the catalog: %v", err)
 	}
 }
 
-// TestInstanceDeleteKeepsItsScan guards an instance's delete: its scan's
-// other instances stay listed throughout; after the purge the scan's
+// TestInstanceDeleteKeepsItsSeries guards an instance's delete: its series'
+// other instances stay listed throughout; after the purge the series'
 // manifest and metadata on the storage list exactly them, the catalog holds
 // the new manifest's checksum, and every other object is as it was.
-func TestInstanceDeleteKeepsItsScan(t *testing.T) { onBoth(t, instanceDeleteKeepsItsScan) }
+func TestInstanceDeleteKeepsItsSeries(t *testing.T) { onBoth(t, instanceDeleteKeepsItsSeries) }
 
-// instanceDeleteKeepsItsScan is TestInstanceDeleteKeepsItsScan on one
+// instanceDeleteKeepsItsSeries is TestInstanceDeleteKeepsItsSeries on one
 // driver.
-func instanceDeleteKeepsItsScan(t *testing.T, pg bool) {
+func instanceDeleteKeepsItsSeries(t *testing.T, pg bool) {
 	r := newRig(t, pg)
 	r.archive(studyFiles...)
 	e := r.engine()
-	s := r.scanWith(2)
+	s := r.seriesWith(2)
 	path := pathOf(s)
 	ins := r.held(path)
 	victim := ins[0]
 	before := r.objects()
-	c, err := r.deleteNow(e, tenant.CorrectionTarget{Subject: path.Subject, Session: path.Session, Scan: path.Scan, Instance: victim.SOPInstanceUID})
+	c, err := r.deleteNow(e, tenant.CorrectionTarget{Patient: path.Patient, Study: path.Study, Series: path.Series, Instance: victim.SOPInstanceUID})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := r.held(path); len(got) != len(ins)-1 {
-		t.Fatalf("after the publish the scan lists %d instances, want %d", len(got), len(ins)-1)
+		t.Fatalf("after the publish the series lists %d instances, want %d", len(got), len(ins)-1)
 	}
 	if _, err := e.PurgeNow(r.ctx, c.ID, r.audit(), nil); err != nil {
 		t.Fatal(err)
@@ -176,7 +176,7 @@ func instanceDeleteKeepsItsScan(t *testing.T, pg bool) {
 	if lines != len(ins)-1 {
 		t.Fatalf("the new metadata lists %d instances", lines)
 	}
-	sc, err := r.p.CatalogScan(r.ctx, path)
+	sc, err := r.p.CatalogSeries(r.ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -203,7 +203,7 @@ func replaceClearsTheDamageMark(t *testing.T, pg bool) {
 	r := newRig(t, pg)
 	r.archive(studyFiles...)
 	e := r.engine()
-	s := r.scanWith(2)
+	s := r.seriesWith(2)
 	path := pathOf(s)
 	in := r.held(path)[0]
 	r.markDamaged(path, in)
@@ -255,7 +255,7 @@ func replaceClearsTheDamageMark(t *testing.T, pg bool) {
 }
 
 // TestRelabelMovesTheTree guards a relabel: nothing moves for readers
-// while it copies; the publish moves the whole subject; every object is at
+// while it copies; the publish moves the whole patient; every object is at
 // its key under the new label with the same bytes; the old tree stays until
 // the purge, which removes it alone.
 func TestRelabelMovesTheTree(t *testing.T) { onBoth(t, relabelMovesTheTree) }
@@ -265,29 +265,29 @@ func relabelMovesTheTree(t *testing.T, pg bool) {
 	r := newRig(t, pg)
 	r.archive(studyFiles...)
 	e := r.engine()
-	subject := r.scanWith(2).SubjectLabel
+	patient := r.seriesWith(2).PatientLabel
 	before := r.objects()
-	c, err := e.Relabel(r.ctx, RelabelRequest{Target: tenant.CorrectionTarget{Subject: subject}, ToLabel: "renamed-1",
-		Reason: "wrong subject id at the scanner", Audit: r.audit()})
+	c, err := e.Relabel(r.ctx, RelabelRequest{Target: tenant.CorrectionTarget{Patient: patient}, ToLabel: "renamed-1",
+		Reason: "wrong patient id at the scanner", Audit: r.audit()})
 	if err != nil || c.State != record.StatePrepared {
 		t.Fatalf("Relabel = %+v, %v", c, err)
 	}
-	if _, err := r.p.CatalogSubject(r.ctx, subject); err != nil {
-		t.Fatalf("a prepared relabel moved its subject: %v", err)
+	if _, err := r.p.CatalogPatient(r.ctx, patient); err != nil {
+		t.Fatalf("a prepared relabel moved its patient: %v", err)
 	}
 	c, err = e.ContinueRelabel(r.ctx, c.ID)
 	if err != nil || c.State != record.StateCommitted {
 		t.Fatalf("ContinueRelabel = %+v, %v", c, err)
 	}
-	if _, err := r.p.CatalogSubject(r.ctx, "renamed-1"); err != nil {
+	if _, err := r.p.CatalogPatient(r.ctx, "renamed-1"); err != nil {
 		t.Fatal(err)
 	}
 	after := r.objects()
-	oldTree := under(before, "data/"+subject+"/", "meta/"+subject+"/")
+	oldTree := under(before, "data/"+patient+"/", "meta/"+patient+"/")
 	for _, k := range oldTree {
-		nk := "data/renamed-1/" + k[len("data/"+subject+"/"):]
+		nk := "data/renamed-1/" + k[len("data/"+patient+"/"):]
 		if k[:5] == "meta/" {
-			nk = "meta/renamed-1/" + k[len("meta/"+subject+"/"):]
+			nk = "meta/renamed-1/" + k[len("meta/"+patient+"/"):]
 		}
 		if _, ok := after[nk]; !ok {
 			t.Fatalf("%s has no copy at %s", k, nk)
@@ -296,8 +296,8 @@ func relabelMovesTheTree(t *testing.T, pg bool) {
 			t.Fatalf("the copy of %s differs", k)
 		}
 	}
-	for _, s := range r.scans() {
-		if s.SubjectLabel == "renamed-1" {
+	for _, s := range r.seriesList() {
+		if s.PatientLabel == "renamed-1" {
 			for _, in := range r.held(pathOf(s)) {
 				if _, ok := after[in.Key]; !ok {
 					t.Fatalf("the catalog names %s, which is not stored", in.Key)
@@ -309,15 +309,15 @@ func relabelMovesTheTree(t *testing.T, pg bool) {
 		t.Fatal(err)
 	}
 	purged := r.objects()
-	if left := under(purged, "data/"+subject+"/", "meta/"+subject+"/"); len(left) != 0 {
+	if left := under(purged, "data/"+patient+"/", "meta/"+patient+"/"); len(left) != 0 {
 		t.Fatalf("after the purge the old tree holds %q", left)
 	}
-	r.wantUnchanged(after, purged, "data/"+subject+"/", "meta/"+subject+"/", layout.CorrectionsPrefix)
+	r.wantUnchanged(after, purged, "data/"+patient+"/", "meta/"+patient+"/", layout.CorrectionsPrefix)
 }
 
 // markDamaged records, as a scrub's listing unit would, the finding that
 // the instance is damaged, which marks it.
-func (r *rig) markDamaged(p label.Path, in tenant.ScanInstance) {
+func (r *rig) markDamaged(p label.Path, in tenant.SeriesInstance) {
 	r.t.Helper()
 	ctx := context.Background()
 	now := time.Now().UTC().Truncate(time.Microsecond)
@@ -343,7 +343,7 @@ func (r *rig) markDamaged(p label.Path, in tenant.ScanInstance) {
 
 // holdDifferent holds b as a different file of in's UID, from in's
 // reception, and returns its id.
-func (r *rig) holdDifferent(s tenant.CatalogScan, in tenant.ScanInstance, b []byte) string {
+func (r *rig) holdDifferent(s tenant.CatalogSeries, in tenant.SeriesInstance, b []byte) string {
 	r.t.Helper()
 	recv, _, err := r.p.Reception(r.ctx, in.ReceptionID)
 	if err != nil {
@@ -359,7 +359,7 @@ func (r *rig) holdDifferent(s tenant.CatalogScan, in tenant.ScanInstance, b []by
 	return q.ID
 }
 
-// lineFor returns the instance's line of the scan's metadata.
+// lineFor returns the instance's line of the series' metadata.
 func (r *rig) lineFor(p label.Path, uid string) sidecar.Instance {
 	r.t.Helper()
 	b, err := lineOf(r.ctx, r.storage, p, uid)

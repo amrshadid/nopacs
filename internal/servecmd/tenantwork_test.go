@@ -27,15 +27,15 @@ var (
 // server wires it per tenant: a study received by the real pipeline,
 // through the switch gate, is copied to the primary's replica by the
 // tenant's background work: the replica holds every object of the primary under data/ with the same
-// bytes, and every scan's manifest, read straight from the disk.
+// bytes, and every series' manifest, read straight from the disk.
 func TestAReceivedStudyIsCopiedToTheReplica(t *testing.T) {
 	r := newWorkRig(t)
 	r.start()
 	p := r.pipeline()
 	r.accept(p, workStudy...)
 	r.waitFor("the reception to be archived", time.Minute, func() bool { return r.archived(1) })
-	r.waitFor("every scan to be in step on the replica", time.Minute, r.inStep)
-	for _, prefix := range []string{"data/", "meta/sub-"} {
+	r.waitFor("every series to be in step on the replica", time.Minute, r.inStep)
+	for _, prefix := range []string{"data/", "meta/pat-"} {
 		main, cp := r.files("main", prefix), r.files("copy", prefix)
 		if len(main) == 0 || len(main) != len(cp) {
 			t.Fatalf("under %s the primary holds %v and the replica %v", prefix, sortedKeys(main), sortedKeys(cp))
@@ -66,7 +66,7 @@ func TestASwitchAcrossARealReception(t *testing.T) {
 	p := r.pipeline()
 	r.accept(p, workStudy...)
 	r.waitFor("the first reception to be archived", time.Minute, func() bool { return r.archived(1) })
-	r.waitFor("every scan to be in step on the replica", time.Minute, r.inStep)
+	r.waitFor("every series to be in step on the replica", time.Minute, r.inStep)
 
 	sw, err := r.w.switcherFor(r.ctx, "lab", r.db)
 	if err != nil {

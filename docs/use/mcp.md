@@ -7,7 +7,7 @@ it. It is a [Model Context Protocol](https://modelcontextprotocol.io) (MCP)
 server that the assistant's host (a desktop chat application, a coding
 assistant, an agent framework) starts as a program and talks to over its
 standard input and output. The assistant can then list tenants, browse the
-catalog, search, read a scan's header, see whether a session has settled,
+catalog, search, read a series' header, see whether a study has settled,
 follow jobs and take the rows of a search, and answer a person's questions with
 them; and, previewing each change first, change settings, receivers,
 profiles, retention rules and the like
@@ -90,21 +90,21 @@ see?" should make it call `list_tenants`.
 | Tool | What it answers |
 |---|---|
 | `list_tenants` | The tenants the key can read, with their state |
-| `list_subjects` | A tenant's subjects, with counts and sizes; by label prefix |
-| `list_sessions` | Sessions of a subject or of the tenant; by label prefix, study dates or modality |
-| `list_scans` | Scans of a session, a subject or the tenant; by modality or series description |
-| `search` | Scans, sessions or subjects that meet a [condition](searching.md), with a count or a facet |
+| `list_patients` | A tenant's patients, with counts and sizes; by label prefix |
+| `list_studies` | Studies of a patient or of the tenant; by label prefix, study dates or modality |
+| `list_series` | Series of a study, a patient or the tenant; by modality or series description |
+| `search` | Series, studies or patients that meet a [condition](searching.md), with a count or a facet |
 | `search_attributes` | The fields a tenant's conditions can name |
-| `scan_metadata` | A scan's DICOM header as archived, cut to the attributes named |
-| `session_completion` | Whether a session has settled, and each arrival with what it brought ([study complete](study-complete.md)) |
+| `series_metadata` | A series' DICOM header as archived, cut to the attributes named |
+| `study_completion` | Whether a study has settled, and each arrival with what it brought ([study complete](study-complete.md)) |
 | `list_jobs`, `get_job`, `job_report` | A tenant's jobs, one job, and a job's report |
 | `export_search` | The rows of a search as a table ([export](export.md)), at most 1,000, without writing a file |
 | `agent_guide` | The [agent guide](command-line.md) of the command line, to suggest a command a person can run |
 | `manage_...`, `verify_audit`, `command_help` | The command line's configuration commands, each change previewed and confirmed ([below](#changing-things-through-the-assistant)) |
 
-Every subject, session and scan a tool answers carries its [stable id](../concepts/archive.md#stable-ids)
-beside its labels. `list_sessions` takes `subject_id`, `list_scans` takes `subject_id` or
-`session_id`, and `scan_metadata` and `session_completion` take `id`, each instead of the
+Every patient, study and series a tool answers carries its [stable id](../concepts/archive.md#stable-ids)
+beside its labels. `list_studies` takes `patient_id`, `list_series` takes `patient_id` or
+`study_id`, and `series_metadata` and `study_completion` take `id`, each instead of the
 labels, so an assistant can keep a reference that survives a relabel.
 
 Resources (what a host may attach to a conversation): `nopacs://guide/agent`,
@@ -122,8 +122,8 @@ a person can find it in the audit log.
 - **Start with a key that is not masked**, or as the local operator on the
   local socket: it exits with code 3 and says how to make a masked key.
 - **Show an original value.** The server answers a masked key with archived,
-  de-identified values only: a search leaves out every scan archived as
-  received, and the metadata of such a scan is refused. What the assistant
+  de-identified values only: a search leaves out every series archived as
+  received, and the metadata of such a series is refused. What the assistant
   reads is what the profile left.
 - **Move data or choose where it goes.** There is no send, retrieve, transfer,
   download, link, header edit or batch delete tool, and the server refuses the
@@ -231,7 +231,7 @@ refuses it:
 
 - **whatever chooses where data goes**: adding or changing a storage or a
   sender, a node, any change of a webhook, attaching or filling a replica, a
-  send job, a transfer, a move or merge of subjects, a receiver that forwards
+  send job, a transfer, a move or merge of patients, a receiver that forwards
   (`--forward-to`), a Query/Retrieve, worklist or storage commitment block, a
   routing rule set with forward rules, and activating a rule set;
 - **whatever answers or writes values that are not de-identified**: a value's

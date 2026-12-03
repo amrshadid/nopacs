@@ -30,8 +30,8 @@ func retrieveStudyMessage(s tenant.RetrieveStudy) *v1.RetrieveStudyReport {
 		State:    enumOf[v1.RetrieveStudyState](v1.RetrieveStudyState_value, "RETRIEVE_STUDY_STATE_", string(s.State)),
 		Expected: s.Expected, NodeCompleted: s.NodeCompleted, NodeFailed: s.NodeFailed, NodeWarning: s.NodeWarning,
 		NodeFailedUids: s.NodeFailedUIDs, NodeStatus: s.NodeStatus, Received: s.Received, Archived: s.Archived,
-		Duplicate: s.Duplicate, Quarantined: s.Quarantined, Receptions: s.Receptions, SubjectLabel: s.SubjectLabel,
-		SessionLabel: s.SessionLabel, MissingInstanceUids: s.Missing, MissingNotListed: s.MissingNotListed, Differs: s.Differs,
+		Duplicate: s.Duplicate, Quarantined: s.Quarantined, Receptions: s.Receptions, PatientLabel: s.PatientLabel,
+		StudyLabel: s.StudyLabel, MissingInstanceUids: s.Missing, MissingNotListed: s.MissingNotListed, Differs: s.Differs,
 		Detail: s.Detail, Foreign: s.Foreign,
 	}
 	reasons := make([]tenant.QuarantineReason, 0, len(s.QuarantinedByReason))
@@ -89,7 +89,7 @@ func (s jobService) GetJobReport(ctx context.Context, req *v1.GetJobReportReques
 	// A study's report lists at most 1000 missing UIDs, about 70 KB, so a
 	// page of at most maxReportStudies stays within the contract's 4 MB.
 	page.Limit = min(page.Limit, maxReportStudies)
-	studies, next, err := rdb.ListRetrieveStudies(ctx, req.GetId(), page)
+	studyUIDs, next, err := rdb.ListRetrieveStudies(ctx, req.GetId(), page)
 	if err != nil {
 		return nil, c.failIn(d, st, listError(err, page.Cursor))
 	}
@@ -99,11 +99,11 @@ func (s jobService) GetJobReport(ctx context.Context, req *v1.GetJobReportReques
 	}
 	// Through a receiver that archives as received, a study's archived UIDs
 	// are the node's originals, which a masked key is never answered, as
-	// the catalog withholds such a session's identifiers.
+	// the catalog withholds such a study's identifiers.
 	withhold := rj.AsReceived && d.Masked()
 	rep := &v1.RetrieveReport{}
-	for _, study := range studies {
-		m := retrieveStudyMessage(study)
+	for _, studyUID := range studyUIDs {
+		m := retrieveStudyMessage(studyUID)
 		if withhold {
 			m.ArchivedStudyInstanceUid, m.MissingInstanceUids, m.Withheld = "", nil, true
 		}

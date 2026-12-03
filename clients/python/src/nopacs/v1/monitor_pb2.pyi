@@ -56,9 +56,9 @@ class EventType(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     EVENT_TYPE_QUARANTINE_AGING: _ClassVar[EventType]
     EVENT_TYPE_SENDER_ALLOW_IDENTIFIED: _ClassVar[EventType]
     EVENT_TYPE_QUOTA: _ClassVar[EventType]
-    EVENT_TYPE_SESSION_MOVED: _ClassVar[EventType]
-    EVENT_TYPE_SUBJECT_MERGED: _ClassVar[EventType]
-    EVENT_TYPE_SESSION_SETTLED: _ClassVar[EventType]
+    EVENT_TYPE_STUDY_MOVED: _ClassVar[EventType]
+    EVENT_TYPE_PATIENT_MERGED: _ClassVar[EventType]
+    EVENT_TYPE_STUDY_SETTLED: _ClassVar[EventType]
     EVENT_TYPE_WEBHOOK_HEALTH: _ClassVar[EventType]
     EVENT_TYPE_QR_REFUSED: _ClassVar[EventType]
     EVENT_TYPE_COMMITMENT_REQUESTED: _ClassVar[EventType]
@@ -72,7 +72,7 @@ class EventType(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     EVENT_TYPE_MPPS_IN_PROGRESS: _ClassVar[EventType]
     EVENT_TYPE_MPPS_COMPLETED: _ClassVar[EventType]
     EVENT_TYPE_MPPS_DISCONTINUED: _ClassVar[EventType]
-    EVENT_TYPE_SESSION_COMPLETED: _ClassVar[EventType]
+    EVENT_TYPE_STUDY_COMPLETED: _ClassVar[EventType]
     EVENT_TYPE_RETENTION_DUE: _ClassVar[EventType]
     EVENT_TYPE_KEY_CHANGED: _ClassVar[EventType]
     EVENT_TYPE_GRANT_CHANGED: _ClassVar[EventType]
@@ -245,9 +245,9 @@ EVENT_TYPE_RETENTION_CLOCK: EventType
 EVENT_TYPE_QUARANTINE_AGING: EventType
 EVENT_TYPE_SENDER_ALLOW_IDENTIFIED: EventType
 EVENT_TYPE_QUOTA: EventType
-EVENT_TYPE_SESSION_MOVED: EventType
-EVENT_TYPE_SUBJECT_MERGED: EventType
-EVENT_TYPE_SESSION_SETTLED: EventType
+EVENT_TYPE_STUDY_MOVED: EventType
+EVENT_TYPE_PATIENT_MERGED: EventType
+EVENT_TYPE_STUDY_SETTLED: EventType
 EVENT_TYPE_WEBHOOK_HEALTH: EventType
 EVENT_TYPE_QR_REFUSED: EventType
 EVENT_TYPE_COMMITMENT_REQUESTED: EventType
@@ -261,7 +261,7 @@ EVENT_TYPE_WORKLIST_REFUSED: EventType
 EVENT_TYPE_MPPS_IN_PROGRESS: EventType
 EVENT_TYPE_MPPS_COMPLETED: EventType
 EVENT_TYPE_MPPS_DISCONTINUED: EventType
-EVENT_TYPE_SESSION_COMPLETED: EventType
+EVENT_TYPE_STUDY_COMPLETED: EventType
 EVENT_TYPE_RETENTION_DUE: EventType
 EVENT_TYPE_KEY_CHANGED: EventType
 EVENT_TYPE_GRANT_CHANGED: EventType
@@ -369,26 +369,26 @@ class ReceptionStepCount(_message.Message):
     def __init__(self, step: _Optional[_Union[_reception_pb2.ReceptionStep, str]] = ..., receptions: _Optional[int] = ...) -> None: ...
 
 class TenantCounts(_message.Message):
-    __slots__ = ("subjects", "sessions", "scans", "instances", "quarantined_files", "quarantined_bytes", "receptions_in_progress", "incoming_bytes", "jobs_in_progress")
-    SUBJECTS_FIELD_NUMBER: _ClassVar[int]
-    SESSIONS_FIELD_NUMBER: _ClassVar[int]
-    SCANS_FIELD_NUMBER: _ClassVar[int]
+    __slots__ = ("patients", "studies", "series", "instances", "quarantined_files", "quarantined_bytes", "receptions_in_progress", "incoming_bytes", "jobs_in_progress")
+    PATIENTS_FIELD_NUMBER: _ClassVar[int]
+    STUDIES_FIELD_NUMBER: _ClassVar[int]
+    SERIES_FIELD_NUMBER: _ClassVar[int]
     INSTANCES_FIELD_NUMBER: _ClassVar[int]
     QUARANTINED_FILES_FIELD_NUMBER: _ClassVar[int]
     QUARANTINED_BYTES_FIELD_NUMBER: _ClassVar[int]
     RECEPTIONS_IN_PROGRESS_FIELD_NUMBER: _ClassVar[int]
     INCOMING_BYTES_FIELD_NUMBER: _ClassVar[int]
     JOBS_IN_PROGRESS_FIELD_NUMBER: _ClassVar[int]
-    subjects: int
-    sessions: int
-    scans: int
+    patients: int
+    studies: int
+    series: int
     instances: int
     quarantined_files: int
     quarantined_bytes: int
     receptions_in_progress: _containers.RepeatedCompositeFieldContainer[ReceptionStepCount]
     incoming_bytes: int
     jobs_in_progress: _containers.RepeatedCompositeFieldContainer[JobStateCount]
-    def __init__(self, subjects: _Optional[int] = ..., sessions: _Optional[int] = ..., scans: _Optional[int] = ..., instances: _Optional[int] = ..., quarantined_files: _Optional[int] = ..., quarantined_bytes: _Optional[int] = ..., receptions_in_progress: _Optional[_Iterable[_Union[ReceptionStepCount, _Mapping]]] = ..., incoming_bytes: _Optional[int] = ..., jobs_in_progress: _Optional[_Iterable[_Union[JobStateCount, _Mapping]]] = ...) -> None: ...
+    def __init__(self, patients: _Optional[int] = ..., studies: _Optional[int] = ..., series: _Optional[int] = ..., instances: _Optional[int] = ..., quarantined_files: _Optional[int] = ..., quarantined_bytes: _Optional[int] = ..., receptions_in_progress: _Optional[_Iterable[_Union[ReceptionStepCount, _Mapping]]] = ..., incoming_bytes: _Optional[int] = ..., jobs_in_progress: _Optional[_Iterable[_Union[JobStateCount, _Mapping]]] = ...) -> None: ...
 
 class JobStateCount(_message.Message):
     __slots__ = ("state", "jobs")
@@ -619,30 +619,30 @@ class AssociationFailed(_message.Message):
     def __init__(self, receiver: _Optional[str] = ..., caller: _Optional[_Union[_quarantine_pb2.Caller, _Mapping]] = ..., failure: _Optional[_Union[AssociationFailure, str]] = ..., count: _Optional[int] = ..., hosts: _Optional[int] = ...) -> None: ...
 
 class ReceptionStepReached(_message.Message):
-    __slots__ = ("reception", "receiver", "arrival", "step", "previous_step", "counts", "subject_label", "session_label", "retry_of", "subject_id", "session_id")
+    __slots__ = ("reception", "receiver", "arrival", "step", "previous_step", "counts", "patient_label", "study_label", "retry_of", "patient_id", "study_id")
     RECEPTION_FIELD_NUMBER: _ClassVar[int]
     RECEIVER_FIELD_NUMBER: _ClassVar[int]
     ARRIVAL_FIELD_NUMBER: _ClassVar[int]
     STEP_FIELD_NUMBER: _ClassVar[int]
     PREVIOUS_STEP_FIELD_NUMBER: _ClassVar[int]
     COUNTS_FIELD_NUMBER: _ClassVar[int]
-    SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
-    SESSION_LABEL_FIELD_NUMBER: _ClassVar[int]
+    PATIENT_LABEL_FIELD_NUMBER: _ClassVar[int]
+    STUDY_LABEL_FIELD_NUMBER: _ClassVar[int]
     RETRY_OF_FIELD_NUMBER: _ClassVar[int]
-    SUBJECT_ID_FIELD_NUMBER: _ClassVar[int]
-    SESSION_ID_FIELD_NUMBER: _ClassVar[int]
+    PATIENT_ID_FIELD_NUMBER: _ClassVar[int]
+    STUDY_ID_FIELD_NUMBER: _ClassVar[int]
     reception: str
     receiver: str
     arrival: int
     step: _reception_pb2.ReceptionStep
     previous_step: _reception_pb2.ReceptionStep
     counts: _reception_pb2.ReceptionCounts
-    subject_label: str
-    session_label: str
+    patient_label: str
+    study_label: str
     retry_of: str
-    subject_id: str
-    session_id: str
-    def __init__(self, reception: _Optional[str] = ..., receiver: _Optional[str] = ..., arrival: _Optional[int] = ..., step: _Optional[_Union[_reception_pb2.ReceptionStep, str]] = ..., previous_step: _Optional[_Union[_reception_pb2.ReceptionStep, str]] = ..., counts: _Optional[_Union[_reception_pb2.ReceptionCounts, _Mapping]] = ..., subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., retry_of: _Optional[str] = ..., subject_id: _Optional[str] = ..., session_id: _Optional[str] = ...) -> None: ...
+    patient_id: str
+    study_id: str
+    def __init__(self, reception: _Optional[str] = ..., receiver: _Optional[str] = ..., arrival: _Optional[int] = ..., step: _Optional[_Union[_reception_pb2.ReceptionStep, str]] = ..., previous_step: _Optional[_Union[_reception_pb2.ReceptionStep, str]] = ..., counts: _Optional[_Union[_reception_pb2.ReceptionCounts, _Mapping]] = ..., patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., retry_of: _Optional[str] = ..., patient_id: _Optional[str] = ..., study_id: _Optional[str] = ...) -> None: ...
 
 class FileQuarantined(_message.Message):
     __slots__ = ("file", "reception", "receiver", "reason", "size_bytes", "held_files", "held_bytes")
@@ -699,28 +699,28 @@ class StorageSpaceChanged(_message.Message):
     def __init__(self, storage: _Optional[str] = ..., state: _Optional[_Union[StorageSpaceState, str]] = ..., used_bytes: _Optional[int] = ..., free_bytes: _Optional[int] = ...) -> None: ...
 
 class FramesAdded(_message.Message):
-    __slots__ = ("subject_label", "session_label", "scan_label", "instances", "scans_done", "instances_done", "finished", "subject_id", "session_id", "scan_id")
-    SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
-    SESSION_LABEL_FIELD_NUMBER: _ClassVar[int]
-    SCAN_LABEL_FIELD_NUMBER: _ClassVar[int]
+    __slots__ = ("patient_label", "study_label", "series_label", "instances", "series_done", "instances_done", "finished", "patient_id", "study_id", "series_id")
+    PATIENT_LABEL_FIELD_NUMBER: _ClassVar[int]
+    STUDY_LABEL_FIELD_NUMBER: _ClassVar[int]
+    SERIES_LABEL_FIELD_NUMBER: _ClassVar[int]
     INSTANCES_FIELD_NUMBER: _ClassVar[int]
-    SCANS_DONE_FIELD_NUMBER: _ClassVar[int]
+    SERIES_DONE_FIELD_NUMBER: _ClassVar[int]
     INSTANCES_DONE_FIELD_NUMBER: _ClassVar[int]
     FINISHED_FIELD_NUMBER: _ClassVar[int]
-    SUBJECT_ID_FIELD_NUMBER: _ClassVar[int]
-    SESSION_ID_FIELD_NUMBER: _ClassVar[int]
-    SCAN_ID_FIELD_NUMBER: _ClassVar[int]
-    subject_label: str
-    session_label: str
-    scan_label: str
+    PATIENT_ID_FIELD_NUMBER: _ClassVar[int]
+    STUDY_ID_FIELD_NUMBER: _ClassVar[int]
+    SERIES_ID_FIELD_NUMBER: _ClassVar[int]
+    patient_label: str
+    study_label: str
+    series_label: str
     instances: int
-    scans_done: int
+    series_done: int
     instances_done: int
     finished: bool
-    subject_id: str
-    session_id: str
-    scan_id: str
-    def __init__(self, subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., scan_label: _Optional[str] = ..., instances: _Optional[int] = ..., scans_done: _Optional[int] = ..., instances_done: _Optional[int] = ..., finished: _Optional[bool] = ..., subject_id: _Optional[str] = ..., session_id: _Optional[str] = ..., scan_id: _Optional[str] = ...) -> None: ...
+    patient_id: str
+    study_id: str
+    series_id: str
+    def __init__(self, patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., series_label: _Optional[str] = ..., instances: _Optional[int] = ..., series_done: _Optional[int] = ..., instances_done: _Optional[int] = ..., finished: _Optional[bool] = ..., patient_id: _Optional[str] = ..., study_id: _Optional[str] = ..., series_id: _Optional[str] = ...) -> None: ...
 
 class JobStepReached(_message.Message):
     __slots__ = ("job", "state", "previous_state", "counts", "sender", "receiver", "reception", "retry_of", "reason")
@@ -763,80 +763,80 @@ class SenderHealthChanged(_message.Message):
     def __init__(self, sender: _Optional[str] = ..., health: _Optional[_Union[_sender_pb2.SenderHealth, _Mapping]] = ...) -> None: ...
 
 class ScrubFindingChanged(_message.Message):
-    __slots__ = ("finding", "kind", "storage", "subject_label", "session_label", "scan_label", "cleared", "job", "subject_id", "session_id", "scan_id")
+    __slots__ = ("finding", "kind", "storage", "patient_label", "study_label", "series_label", "cleared", "job", "patient_id", "study_id", "series_id")
     FINDING_FIELD_NUMBER: _ClassVar[int]
     KIND_FIELD_NUMBER: _ClassVar[int]
     STORAGE_FIELD_NUMBER: _ClassVar[int]
-    SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
-    SESSION_LABEL_FIELD_NUMBER: _ClassVar[int]
-    SCAN_LABEL_FIELD_NUMBER: _ClassVar[int]
+    PATIENT_LABEL_FIELD_NUMBER: _ClassVar[int]
+    STUDY_LABEL_FIELD_NUMBER: _ClassVar[int]
+    SERIES_LABEL_FIELD_NUMBER: _ClassVar[int]
     CLEARED_FIELD_NUMBER: _ClassVar[int]
     JOB_FIELD_NUMBER: _ClassVar[int]
-    SUBJECT_ID_FIELD_NUMBER: _ClassVar[int]
-    SESSION_ID_FIELD_NUMBER: _ClassVar[int]
-    SCAN_ID_FIELD_NUMBER: _ClassVar[int]
+    PATIENT_ID_FIELD_NUMBER: _ClassVar[int]
+    STUDY_ID_FIELD_NUMBER: _ClassVar[int]
+    SERIES_ID_FIELD_NUMBER: _ClassVar[int]
     finding: str
     kind: _correction_pb2.ScrubFindingKind
     storage: str
-    subject_label: str
-    session_label: str
-    scan_label: str
+    patient_label: str
+    study_label: str
+    series_label: str
     cleared: bool
     job: str
-    subject_id: str
-    session_id: str
-    scan_id: str
-    def __init__(self, finding: _Optional[str] = ..., kind: _Optional[_Union[_correction_pb2.ScrubFindingKind, str]] = ..., storage: _Optional[str] = ..., subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., scan_label: _Optional[str] = ..., cleared: _Optional[bool] = ..., job: _Optional[str] = ..., subject_id: _Optional[str] = ..., session_id: _Optional[str] = ..., scan_id: _Optional[str] = ...) -> None: ...
+    patient_id: str
+    study_id: str
+    series_id: str
+    def __init__(self, finding: _Optional[str] = ..., kind: _Optional[_Union[_correction_pb2.ScrubFindingKind, str]] = ..., storage: _Optional[str] = ..., patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., series_label: _Optional[str] = ..., cleared: _Optional[bool] = ..., job: _Optional[str] = ..., patient_id: _Optional[str] = ..., study_id: _Optional[str] = ..., series_id: _Optional[str] = ...) -> None: ...
 
 class CatalogChanged(_message.Message):
-    __slots__ = ("correction", "kind", "state", "subject_label", "session_label", "scan_label", "to_label", "instances", "revision", "origin", "subject_id", "session_id", "scan_id")
+    __slots__ = ("correction", "kind", "state", "patient_label", "study_label", "series_label", "to_label", "instances", "revision", "origin", "patient_id", "study_id", "series_id")
     CORRECTION_FIELD_NUMBER: _ClassVar[int]
     KIND_FIELD_NUMBER: _ClassVar[int]
     STATE_FIELD_NUMBER: _ClassVar[int]
-    SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
-    SESSION_LABEL_FIELD_NUMBER: _ClassVar[int]
-    SCAN_LABEL_FIELD_NUMBER: _ClassVar[int]
+    PATIENT_LABEL_FIELD_NUMBER: _ClassVar[int]
+    STUDY_LABEL_FIELD_NUMBER: _ClassVar[int]
+    SERIES_LABEL_FIELD_NUMBER: _ClassVar[int]
     TO_LABEL_FIELD_NUMBER: _ClassVar[int]
     INSTANCES_FIELD_NUMBER: _ClassVar[int]
     REVISION_FIELD_NUMBER: _ClassVar[int]
     ORIGIN_FIELD_NUMBER: _ClassVar[int]
-    SUBJECT_ID_FIELD_NUMBER: _ClassVar[int]
-    SESSION_ID_FIELD_NUMBER: _ClassVar[int]
-    SCAN_ID_FIELD_NUMBER: _ClassVar[int]
+    PATIENT_ID_FIELD_NUMBER: _ClassVar[int]
+    STUDY_ID_FIELD_NUMBER: _ClassVar[int]
+    SERIES_ID_FIELD_NUMBER: _ClassVar[int]
     correction: str
     kind: _correction_pb2.CorrectionKind
     state: _correction_pb2.CorrectionState
-    subject_label: str
-    session_label: str
-    scan_label: str
+    patient_label: str
+    study_label: str
+    series_label: str
     to_label: str
     instances: int
     revision: int
     origin: _correction_pb2.CorrectionOrigin
-    subject_id: str
-    session_id: str
-    scan_id: str
-    def __init__(self, correction: _Optional[str] = ..., kind: _Optional[_Union[_correction_pb2.CorrectionKind, str]] = ..., state: _Optional[_Union[_correction_pb2.CorrectionState, str]] = ..., subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., scan_label: _Optional[str] = ..., to_label: _Optional[str] = ..., instances: _Optional[int] = ..., revision: _Optional[int] = ..., origin: _Optional[_Union[_correction_pb2.CorrectionOrigin, str]] = ..., subject_id: _Optional[str] = ..., session_id: _Optional[str] = ..., scan_id: _Optional[str] = ...) -> None: ...
+    patient_id: str
+    study_id: str
+    series_id: str
+    def __init__(self, correction: _Optional[str] = ..., kind: _Optional[_Union[_correction_pb2.CorrectionKind, str]] = ..., state: _Optional[_Union[_correction_pb2.CorrectionState, str]] = ..., patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., series_label: _Optional[str] = ..., to_label: _Optional[str] = ..., instances: _Optional[int] = ..., revision: _Optional[int] = ..., origin: _Optional[_Union[_correction_pb2.CorrectionOrigin, str]] = ..., patient_id: _Optional[str] = ..., study_id: _Optional[str] = ..., series_id: _Optional[str] = ...) -> None: ...
 
 class ReplicaBehind(_message.Message):
-    __slots__ = ("replica", "primary", "lag", "scans_behind", "recovered")
+    __slots__ = ("replica", "primary", "lag", "series_behind", "recovered")
     REPLICA_FIELD_NUMBER: _ClassVar[int]
     PRIMARY_FIELD_NUMBER: _ClassVar[int]
     LAG_FIELD_NUMBER: _ClassVar[int]
-    SCANS_BEHIND_FIELD_NUMBER: _ClassVar[int]
+    SERIES_BEHIND_FIELD_NUMBER: _ClassVar[int]
     RECOVERED_FIELD_NUMBER: _ClassVar[int]
     replica: str
     primary: str
     lag: _duration_pb2.Duration
-    scans_behind: int
+    series_behind: int
     recovered: bool
-    def __init__(self, replica: _Optional[str] = ..., primary: _Optional[str] = ..., lag: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., scans_behind: _Optional[int] = ..., recovered: _Optional[bool] = ...) -> None: ...
+    def __init__(self, replica: _Optional[str] = ..., primary: _Optional[str] = ..., lag: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., series_behind: _Optional[int] = ..., recovered: _Optional[bool] = ...) -> None: ...
 
 class StorageSwitched(_message.Message):
-    __slots__ = ("primary", "replica", "scans_drained", "associations_refused", "pause", "refused", "refusal", "switch_generation")
+    __slots__ = ("primary", "replica", "series_drained", "associations_refused", "pause", "refused", "refusal", "switch_generation")
     PRIMARY_FIELD_NUMBER: _ClassVar[int]
     REPLICA_FIELD_NUMBER: _ClassVar[int]
-    SCANS_DRAINED_FIELD_NUMBER: _ClassVar[int]
+    SERIES_DRAINED_FIELD_NUMBER: _ClassVar[int]
     ASSOCIATIONS_REFUSED_FIELD_NUMBER: _ClassVar[int]
     PAUSE_FIELD_NUMBER: _ClassVar[int]
     REFUSED_FIELD_NUMBER: _ClassVar[int]
@@ -844,31 +844,31 @@ class StorageSwitched(_message.Message):
     SWITCH_GENERATION_FIELD_NUMBER: _ClassVar[int]
     primary: str
     replica: str
-    scans_drained: int
+    series_drained: int
     associations_refused: int
     pause: _duration_pb2.Duration
     refused: bool
     refusal: str
     switch_generation: int
-    def __init__(self, primary: _Optional[str] = ..., replica: _Optional[str] = ..., scans_drained: _Optional[int] = ..., associations_refused: _Optional[int] = ..., pause: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., refused: _Optional[bool] = ..., refusal: _Optional[str] = ..., switch_generation: _Optional[int] = ...) -> None: ...
+    def __init__(self, primary: _Optional[str] = ..., replica: _Optional[str] = ..., series_drained: _Optional[int] = ..., associations_refused: _Optional[int] = ..., pause: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., refused: _Optional[bool] = ..., refusal: _Optional[str] = ..., switch_generation: _Optional[int] = ...) -> None: ...
 
 class HoldChanged(_message.Message):
-    __slots__ = ("hold", "state", "subject_label", "session_label", "scan_label", "whole_tenant", "found_on_storage")
+    __slots__ = ("hold", "state", "patient_label", "study_label", "series_label", "whole_tenant", "found_on_storage")
     HOLD_FIELD_NUMBER: _ClassVar[int]
     STATE_FIELD_NUMBER: _ClassVar[int]
-    SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
-    SESSION_LABEL_FIELD_NUMBER: _ClassVar[int]
-    SCAN_LABEL_FIELD_NUMBER: _ClassVar[int]
+    PATIENT_LABEL_FIELD_NUMBER: _ClassVar[int]
+    STUDY_LABEL_FIELD_NUMBER: _ClassVar[int]
+    SERIES_LABEL_FIELD_NUMBER: _ClassVar[int]
     WHOLE_TENANT_FIELD_NUMBER: _ClassVar[int]
     FOUND_ON_STORAGE_FIELD_NUMBER: _ClassVar[int]
     hold: str
     state: _retention_pb2.HoldState
-    subject_label: str
-    session_label: str
-    scan_label: str
+    patient_label: str
+    study_label: str
+    series_label: str
     whole_tenant: bool
     found_on_storage: bool
-    def __init__(self, hold: _Optional[str] = ..., state: _Optional[_Union[_retention_pb2.HoldState, str]] = ..., subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., scan_label: _Optional[str] = ..., whole_tenant: _Optional[bool] = ..., found_on_storage: _Optional[bool] = ...) -> None: ...
+    def __init__(self, hold: _Optional[str] = ..., state: _Optional[_Union[_retention_pb2.HoldState, str]] = ..., patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., series_label: _Optional[str] = ..., whole_tenant: _Optional[bool] = ..., found_on_storage: _Optional[bool] = ...) -> None: ...
 
 class RetentionClock(_message.Message):
     __slots__ = ("paused", "clock_step", "last_pass_time")
@@ -881,18 +881,18 @@ class RetentionClock(_message.Message):
     def __init__(self, paused: _Optional[bool] = ..., clock_step: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., last_pass_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...
 
 class RetentionDue(_message.Message):
-    __slots__ = ("subject_label", "session_label", "rule", "subject_id", "session_id")
-    SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
-    SESSION_LABEL_FIELD_NUMBER: _ClassVar[int]
+    __slots__ = ("patient_label", "study_label", "rule", "patient_id", "study_id")
+    PATIENT_LABEL_FIELD_NUMBER: _ClassVar[int]
+    STUDY_LABEL_FIELD_NUMBER: _ClassVar[int]
     RULE_FIELD_NUMBER: _ClassVar[int]
-    SUBJECT_ID_FIELD_NUMBER: _ClassVar[int]
-    SESSION_ID_FIELD_NUMBER: _ClassVar[int]
-    subject_label: str
-    session_label: str
+    PATIENT_ID_FIELD_NUMBER: _ClassVar[int]
+    STUDY_ID_FIELD_NUMBER: _ClassVar[int]
+    patient_label: str
+    study_label: str
     rule: str
-    subject_id: str
-    session_id: str
-    def __init__(self, subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., rule: _Optional[str] = ..., subject_id: _Optional[str] = ..., session_id: _Optional[str] = ...) -> None: ...
+    patient_id: str
+    study_id: str
+    def __init__(self, patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., rule: _Optional[str] = ..., patient_id: _Optional[str] = ..., study_id: _Optional[str] = ...) -> None: ...
 
 class QuarantineAging(_message.Message):
     __slots__ = ("oldest_age", "held_files", "held_bytes", "age_passed", "bytes_passed", "recovered")
@@ -918,79 +918,79 @@ class SenderAllowIdentifiedChanged(_message.Message):
     allow_identified: bool
     def __init__(self, sender: _Optional[str] = ..., allow_identified: _Optional[bool] = ...) -> None: ...
 
-class SessionMoved(_message.Message):
-    __slots__ = ("correction", "state", "from_subject_label", "to_subject_label", "session_label", "scans", "instances", "from_subject_id", "to_subject_id", "session_id")
+class StudyMoved(_message.Message):
+    __slots__ = ("correction", "state", "from_patient_label", "to_patient_label", "study_label", "series", "instances", "from_patient_id", "to_patient_id", "study_id")
     CORRECTION_FIELD_NUMBER: _ClassVar[int]
     STATE_FIELD_NUMBER: _ClassVar[int]
-    FROM_SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
-    TO_SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
-    SESSION_LABEL_FIELD_NUMBER: _ClassVar[int]
-    SCANS_FIELD_NUMBER: _ClassVar[int]
+    FROM_PATIENT_LABEL_FIELD_NUMBER: _ClassVar[int]
+    TO_PATIENT_LABEL_FIELD_NUMBER: _ClassVar[int]
+    STUDY_LABEL_FIELD_NUMBER: _ClassVar[int]
+    SERIES_FIELD_NUMBER: _ClassVar[int]
     INSTANCES_FIELD_NUMBER: _ClassVar[int]
-    FROM_SUBJECT_ID_FIELD_NUMBER: _ClassVar[int]
-    TO_SUBJECT_ID_FIELD_NUMBER: _ClassVar[int]
-    SESSION_ID_FIELD_NUMBER: _ClassVar[int]
+    FROM_PATIENT_ID_FIELD_NUMBER: _ClassVar[int]
+    TO_PATIENT_ID_FIELD_NUMBER: _ClassVar[int]
+    STUDY_ID_FIELD_NUMBER: _ClassVar[int]
     correction: str
     state: _correction_pb2.CorrectionState
-    from_subject_label: str
-    to_subject_label: str
-    session_label: str
-    scans: int
+    from_patient_label: str
+    to_patient_label: str
+    study_label: str
+    series: int
     instances: int
-    from_subject_id: str
-    to_subject_id: str
-    session_id: str
-    def __init__(self, correction: _Optional[str] = ..., state: _Optional[_Union[_correction_pb2.CorrectionState, str]] = ..., from_subject_label: _Optional[str] = ..., to_subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., scans: _Optional[int] = ..., instances: _Optional[int] = ..., from_subject_id: _Optional[str] = ..., to_subject_id: _Optional[str] = ..., session_id: _Optional[str] = ...) -> None: ...
+    from_patient_id: str
+    to_patient_id: str
+    study_id: str
+    def __init__(self, correction: _Optional[str] = ..., state: _Optional[_Union[_correction_pb2.CorrectionState, str]] = ..., from_patient_label: _Optional[str] = ..., to_patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., series: _Optional[int] = ..., instances: _Optional[int] = ..., from_patient_id: _Optional[str] = ..., to_patient_id: _Optional[str] = ..., study_id: _Optional[str] = ...) -> None: ...
 
-class SubjectMerged(_message.Message):
-    __slots__ = ("correction", "state", "from_subject_label", "to_subject_label", "sessions", "scans", "instances", "from_subject_id", "to_subject_id")
+class PatientMerged(_message.Message):
+    __slots__ = ("correction", "state", "from_patient_label", "to_patient_label", "studies", "series", "instances", "from_patient_id", "to_patient_id")
     CORRECTION_FIELD_NUMBER: _ClassVar[int]
     STATE_FIELD_NUMBER: _ClassVar[int]
-    FROM_SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
-    TO_SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
-    SESSIONS_FIELD_NUMBER: _ClassVar[int]
-    SCANS_FIELD_NUMBER: _ClassVar[int]
+    FROM_PATIENT_LABEL_FIELD_NUMBER: _ClassVar[int]
+    TO_PATIENT_LABEL_FIELD_NUMBER: _ClassVar[int]
+    STUDIES_FIELD_NUMBER: _ClassVar[int]
+    SERIES_FIELD_NUMBER: _ClassVar[int]
     INSTANCES_FIELD_NUMBER: _ClassVar[int]
-    FROM_SUBJECT_ID_FIELD_NUMBER: _ClassVar[int]
-    TO_SUBJECT_ID_FIELD_NUMBER: _ClassVar[int]
+    FROM_PATIENT_ID_FIELD_NUMBER: _ClassVar[int]
+    TO_PATIENT_ID_FIELD_NUMBER: _ClassVar[int]
     correction: str
     state: _correction_pb2.CorrectionState
-    from_subject_label: str
-    to_subject_label: str
-    sessions: int
-    scans: int
+    from_patient_label: str
+    to_patient_label: str
+    studies: int
+    series: int
     instances: int
-    from_subject_id: str
-    to_subject_id: str
-    def __init__(self, correction: _Optional[str] = ..., state: _Optional[_Union[_correction_pb2.CorrectionState, str]] = ..., from_subject_label: _Optional[str] = ..., to_subject_label: _Optional[str] = ..., sessions: _Optional[int] = ..., scans: _Optional[int] = ..., instances: _Optional[int] = ..., from_subject_id: _Optional[str] = ..., to_subject_id: _Optional[str] = ...) -> None: ...
+    from_patient_id: str
+    to_patient_id: str
+    def __init__(self, correction: _Optional[str] = ..., state: _Optional[_Union[_correction_pb2.CorrectionState, str]] = ..., from_patient_label: _Optional[str] = ..., to_patient_label: _Optional[str] = ..., studies: _Optional[int] = ..., series: _Optional[int] = ..., instances: _Optional[int] = ..., from_patient_id: _Optional[str] = ..., to_patient_id: _Optional[str] = ...) -> None: ...
 
-class SessionSettled(_message.Message):
-    __slots__ = ("reception", "receiver", "arrival", "first_arrival", "subject_label", "session_label", "end", "counts", "summary", "retry_of", "subject_id", "session_id")
+class StudySettled(_message.Message):
+    __slots__ = ("reception", "receiver", "arrival", "first_arrival", "patient_label", "study_label", "end", "counts", "summary", "retry_of", "patient_id", "study_id")
     RECEPTION_FIELD_NUMBER: _ClassVar[int]
     RECEIVER_FIELD_NUMBER: _ClassVar[int]
     ARRIVAL_FIELD_NUMBER: _ClassVar[int]
     FIRST_ARRIVAL_FIELD_NUMBER: _ClassVar[int]
-    SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
-    SESSION_LABEL_FIELD_NUMBER: _ClassVar[int]
+    PATIENT_LABEL_FIELD_NUMBER: _ClassVar[int]
+    STUDY_LABEL_FIELD_NUMBER: _ClassVar[int]
     END_FIELD_NUMBER: _ClassVar[int]
     COUNTS_FIELD_NUMBER: _ClassVar[int]
     SUMMARY_FIELD_NUMBER: _ClassVar[int]
     RETRY_OF_FIELD_NUMBER: _ClassVar[int]
-    SUBJECT_ID_FIELD_NUMBER: _ClassVar[int]
-    SESSION_ID_FIELD_NUMBER: _ClassVar[int]
+    PATIENT_ID_FIELD_NUMBER: _ClassVar[int]
+    STUDY_ID_FIELD_NUMBER: _ClassVar[int]
     reception: str
     receiver: str
     arrival: int
     first_arrival: bool
-    subject_label: str
-    session_label: str
+    patient_label: str
+    study_label: str
     end: _reception_pb2.ReceptionStep
     counts: _reception_pb2.ReceptionCounts
     summary: _reception_pb2.IngestSummary
     retry_of: str
-    subject_id: str
-    session_id: str
-    def __init__(self, reception: _Optional[str] = ..., receiver: _Optional[str] = ..., arrival: _Optional[int] = ..., first_arrival: _Optional[bool] = ..., subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., end: _Optional[_Union[_reception_pb2.ReceptionStep, str]] = ..., counts: _Optional[_Union[_reception_pb2.ReceptionCounts, _Mapping]] = ..., summary: _Optional[_Union[_reception_pb2.IngestSummary, _Mapping]] = ..., retry_of: _Optional[str] = ..., subject_id: _Optional[str] = ..., session_id: _Optional[str] = ...) -> None: ...
+    patient_id: str
+    study_id: str
+    def __init__(self, reception: _Optional[str] = ..., receiver: _Optional[str] = ..., arrival: _Optional[int] = ..., first_arrival: _Optional[bool] = ..., patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., end: _Optional[_Union[_reception_pb2.ReceptionStep, str]] = ..., counts: _Optional[_Union[_reception_pb2.ReceptionCounts, _Mapping]] = ..., summary: _Optional[_Union[_reception_pb2.IngestSummary, _Mapping]] = ..., retry_of: _Optional[str] = ..., patient_id: _Optional[str] = ..., study_id: _Optional[str] = ...) -> None: ...
 
 class QuotaChanged(_message.Message):
     __slots__ = ("state", "used_bytes", "used_instances", "bytes_bound", "instances_bound")
@@ -1017,7 +1017,7 @@ class CatalogRebuilt(_message.Message):
     def __init__(self, job: _Optional[str] = ..., instances: _Optional[int] = ..., new_history: _Optional[bool] = ...) -> None: ...
 
 class Event(_message.Message):
-    __slots__ = ("cursor", "time", "tenant", "type", "association_failed", "reception_step", "file_quarantined", "quarantine_decided", "receiver_health", "storage_space", "frames_added", "job_step", "job_progress", "sender_health", "scrub_finding", "catalog_changed", "catalog_rebuilt", "replica_behind", "storage_switched", "hold_changed", "retention_clock", "quarantine_aging", "sender_allow_identified", "quota", "session_moved", "subject_merged", "session_settled", "webhook_health", "qr_refused", "commitment_requested", "commitment_answered", "commitment_refused", "worklist_step_created", "worklist_step_updated", "worklist_step_canceled", "worklist_step_removed", "worklist_refused", "mpps_in_progress", "mpps_completed", "mpps_discontinued", "session_completed", "retention_due", "key_changed", "grant_changed", "tenant_changed", "config_changed")
+    __slots__ = ("cursor", "time", "tenant", "type", "association_failed", "reception_step", "file_quarantined", "quarantine_decided", "receiver_health", "storage_space", "frames_added", "job_step", "job_progress", "sender_health", "scrub_finding", "catalog_changed", "catalog_rebuilt", "replica_behind", "storage_switched", "hold_changed", "retention_clock", "quarantine_aging", "sender_allow_identified", "quota", "study_moved", "patient_merged", "study_settled", "webhook_health", "qr_refused", "commitment_requested", "commitment_answered", "commitment_refused", "worklist_step_created", "worklist_step_updated", "worklist_step_canceled", "worklist_step_removed", "worklist_refused", "mpps_in_progress", "mpps_completed", "mpps_discontinued", "study_completed", "retention_due", "key_changed", "grant_changed", "tenant_changed", "config_changed")
     CURSOR_FIELD_NUMBER: _ClassVar[int]
     TIME_FIELD_NUMBER: _ClassVar[int]
     TENANT_FIELD_NUMBER: _ClassVar[int]
@@ -1042,9 +1042,9 @@ class Event(_message.Message):
     QUARANTINE_AGING_FIELD_NUMBER: _ClassVar[int]
     SENDER_ALLOW_IDENTIFIED_FIELD_NUMBER: _ClassVar[int]
     QUOTA_FIELD_NUMBER: _ClassVar[int]
-    SESSION_MOVED_FIELD_NUMBER: _ClassVar[int]
-    SUBJECT_MERGED_FIELD_NUMBER: _ClassVar[int]
-    SESSION_SETTLED_FIELD_NUMBER: _ClassVar[int]
+    STUDY_MOVED_FIELD_NUMBER: _ClassVar[int]
+    PATIENT_MERGED_FIELD_NUMBER: _ClassVar[int]
+    STUDY_SETTLED_FIELD_NUMBER: _ClassVar[int]
     WEBHOOK_HEALTH_FIELD_NUMBER: _ClassVar[int]
     QR_REFUSED_FIELD_NUMBER: _ClassVar[int]
     COMMITMENT_REQUESTED_FIELD_NUMBER: _ClassVar[int]
@@ -1058,7 +1058,7 @@ class Event(_message.Message):
     MPPS_IN_PROGRESS_FIELD_NUMBER: _ClassVar[int]
     MPPS_COMPLETED_FIELD_NUMBER: _ClassVar[int]
     MPPS_DISCONTINUED_FIELD_NUMBER: _ClassVar[int]
-    SESSION_COMPLETED_FIELD_NUMBER: _ClassVar[int]
+    STUDY_COMPLETED_FIELD_NUMBER: _ClassVar[int]
     RETENTION_DUE_FIELD_NUMBER: _ClassVar[int]
     KEY_CHANGED_FIELD_NUMBER: _ClassVar[int]
     GRANT_CHANGED_FIELD_NUMBER: _ClassVar[int]
@@ -1088,9 +1088,9 @@ class Event(_message.Message):
     quarantine_aging: QuarantineAging
     sender_allow_identified: SenderAllowIdentifiedChanged
     quota: QuotaChanged
-    session_moved: SessionMoved
-    subject_merged: SubjectMerged
-    session_settled: SessionSettled
+    study_moved: StudyMoved
+    patient_merged: PatientMerged
+    study_settled: StudySettled
     webhook_health: WebhookHealthChanged
     qr_refused: QrRefused
     commitment_requested: CommitmentRequested
@@ -1104,13 +1104,13 @@ class Event(_message.Message):
     mpps_in_progress: MppsChanged
     mpps_completed: MppsChanged
     mpps_discontinued: MppsChanged
-    session_completed: SessionCompleted
+    study_completed: StudyCompleted
     retention_due: RetentionDue
     key_changed: KeyChanged
     grant_changed: GrantChanged
     tenant_changed: TenantChanged
     config_changed: ConfigChanged
-    def __init__(self, cursor: _Optional[str] = ..., time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., tenant: _Optional[str] = ..., type: _Optional[_Union[EventType, str]] = ..., association_failed: _Optional[_Union[AssociationFailed, _Mapping]] = ..., reception_step: _Optional[_Union[ReceptionStepReached, _Mapping]] = ..., file_quarantined: _Optional[_Union[FileQuarantined, _Mapping]] = ..., quarantine_decided: _Optional[_Union[QuarantineDecided, _Mapping]] = ..., receiver_health: _Optional[_Union[ReceiverHealthChanged, _Mapping]] = ..., storage_space: _Optional[_Union[StorageSpaceChanged, _Mapping]] = ..., frames_added: _Optional[_Union[FramesAdded, _Mapping]] = ..., job_step: _Optional[_Union[JobStepReached, _Mapping]] = ..., job_progress: _Optional[_Union[JobProgressed, _Mapping]] = ..., sender_health: _Optional[_Union[SenderHealthChanged, _Mapping]] = ..., scrub_finding: _Optional[_Union[ScrubFindingChanged, _Mapping]] = ..., catalog_changed: _Optional[_Union[CatalogChanged, _Mapping]] = ..., catalog_rebuilt: _Optional[_Union[CatalogRebuilt, _Mapping]] = ..., replica_behind: _Optional[_Union[ReplicaBehind, _Mapping]] = ..., storage_switched: _Optional[_Union[StorageSwitched, _Mapping]] = ..., hold_changed: _Optional[_Union[HoldChanged, _Mapping]] = ..., retention_clock: _Optional[_Union[RetentionClock, _Mapping]] = ..., quarantine_aging: _Optional[_Union[QuarantineAging, _Mapping]] = ..., sender_allow_identified: _Optional[_Union[SenderAllowIdentifiedChanged, _Mapping]] = ..., quota: _Optional[_Union[QuotaChanged, _Mapping]] = ..., session_moved: _Optional[_Union[SessionMoved, _Mapping]] = ..., subject_merged: _Optional[_Union[SubjectMerged, _Mapping]] = ..., session_settled: _Optional[_Union[SessionSettled, _Mapping]] = ..., webhook_health: _Optional[_Union[WebhookHealthChanged, _Mapping]] = ..., qr_refused: _Optional[_Union[QrRefused, _Mapping]] = ..., commitment_requested: _Optional[_Union[CommitmentRequested, _Mapping]] = ..., commitment_answered: _Optional[_Union[CommitmentAnswered, _Mapping]] = ..., commitment_refused: _Optional[_Union[CommitmentRefused, _Mapping]] = ..., worklist_step_created: _Optional[_Union[WorklistStepChanged, _Mapping]] = ..., worklist_step_updated: _Optional[_Union[WorklistStepChanged, _Mapping]] = ..., worklist_step_canceled: _Optional[_Union[WorklistStepChanged, _Mapping]] = ..., worklist_step_removed: _Optional[_Union[WorklistStepRemoved, _Mapping]] = ..., worklist_refused: _Optional[_Union[WorklistRefused, _Mapping]] = ..., mpps_in_progress: _Optional[_Union[MppsChanged, _Mapping]] = ..., mpps_completed: _Optional[_Union[MppsChanged, _Mapping]] = ..., mpps_discontinued: _Optional[_Union[MppsChanged, _Mapping]] = ..., session_completed: _Optional[_Union[SessionCompleted, _Mapping]] = ..., retention_due: _Optional[_Union[RetentionDue, _Mapping]] = ..., key_changed: _Optional[_Union[KeyChanged, _Mapping]] = ..., grant_changed: _Optional[_Union[GrantChanged, _Mapping]] = ..., tenant_changed: _Optional[_Union[TenantChanged, _Mapping]] = ..., config_changed: _Optional[_Union[ConfigChanged, _Mapping]] = ...) -> None: ...
+    def __init__(self, cursor: _Optional[str] = ..., time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., tenant: _Optional[str] = ..., type: _Optional[_Union[EventType, str]] = ..., association_failed: _Optional[_Union[AssociationFailed, _Mapping]] = ..., reception_step: _Optional[_Union[ReceptionStepReached, _Mapping]] = ..., file_quarantined: _Optional[_Union[FileQuarantined, _Mapping]] = ..., quarantine_decided: _Optional[_Union[QuarantineDecided, _Mapping]] = ..., receiver_health: _Optional[_Union[ReceiverHealthChanged, _Mapping]] = ..., storage_space: _Optional[_Union[StorageSpaceChanged, _Mapping]] = ..., frames_added: _Optional[_Union[FramesAdded, _Mapping]] = ..., job_step: _Optional[_Union[JobStepReached, _Mapping]] = ..., job_progress: _Optional[_Union[JobProgressed, _Mapping]] = ..., sender_health: _Optional[_Union[SenderHealthChanged, _Mapping]] = ..., scrub_finding: _Optional[_Union[ScrubFindingChanged, _Mapping]] = ..., catalog_changed: _Optional[_Union[CatalogChanged, _Mapping]] = ..., catalog_rebuilt: _Optional[_Union[CatalogRebuilt, _Mapping]] = ..., replica_behind: _Optional[_Union[ReplicaBehind, _Mapping]] = ..., storage_switched: _Optional[_Union[StorageSwitched, _Mapping]] = ..., hold_changed: _Optional[_Union[HoldChanged, _Mapping]] = ..., retention_clock: _Optional[_Union[RetentionClock, _Mapping]] = ..., quarantine_aging: _Optional[_Union[QuarantineAging, _Mapping]] = ..., sender_allow_identified: _Optional[_Union[SenderAllowIdentifiedChanged, _Mapping]] = ..., quota: _Optional[_Union[QuotaChanged, _Mapping]] = ..., study_moved: _Optional[_Union[StudyMoved, _Mapping]] = ..., patient_merged: _Optional[_Union[PatientMerged, _Mapping]] = ..., study_settled: _Optional[_Union[StudySettled, _Mapping]] = ..., webhook_health: _Optional[_Union[WebhookHealthChanged, _Mapping]] = ..., qr_refused: _Optional[_Union[QrRefused, _Mapping]] = ..., commitment_requested: _Optional[_Union[CommitmentRequested, _Mapping]] = ..., commitment_answered: _Optional[_Union[CommitmentAnswered, _Mapping]] = ..., commitment_refused: _Optional[_Union[CommitmentRefused, _Mapping]] = ..., worklist_step_created: _Optional[_Union[WorklistStepChanged, _Mapping]] = ..., worklist_step_updated: _Optional[_Union[WorklistStepChanged, _Mapping]] = ..., worklist_step_canceled: _Optional[_Union[WorklistStepChanged, _Mapping]] = ..., worklist_step_removed: _Optional[_Union[WorklistStepRemoved, _Mapping]] = ..., worklist_refused: _Optional[_Union[WorklistRefused, _Mapping]] = ..., mpps_in_progress: _Optional[_Union[MppsChanged, _Mapping]] = ..., mpps_completed: _Optional[_Union[MppsChanged, _Mapping]] = ..., mpps_discontinued: _Optional[_Union[MppsChanged, _Mapping]] = ..., study_completed: _Optional[_Union[StudyCompleted, _Mapping]] = ..., retention_due: _Optional[_Union[RetentionDue, _Mapping]] = ..., key_changed: _Optional[_Union[KeyChanged, _Mapping]] = ..., grant_changed: _Optional[_Union[GrantChanged, _Mapping]] = ..., tenant_changed: _Optional[_Union[TenantChanged, _Mapping]] = ..., config_changed: _Optional[_Union[ConfigChanged, _Mapping]] = ...) -> None: ...
 
 class KeyChanged(_message.Message):
     __slots__ = ("key", "change", "successor", "until", "actor_key", "audit_entry")
@@ -1289,58 +1289,58 @@ class WorklistRefused(_message.Message):
     def __init__(self, receiver: _Optional[str] = ..., caller: _Optional[_Union[_quarantine_pb2.Caller, _Mapping]] = ..., operation: _Optional[_Union[WorklistOperation, str]] = ..., refusal: _Optional[_Union[WorklistRefusal, str]] = ..., count: _Optional[int] = ...) -> None: ...
 
 class MppsChanged(_message.Message):
-    __slots__ = ("receiver", "mpps", "caller", "modality", "step", "subject_label", "session_label", "instances", "series", "reason_code", "incorrect_worklist_entry", "subject_id", "session_id")
+    __slots__ = ("receiver", "mpps", "caller", "modality", "step", "patient_label", "study_label", "instances", "series", "reason_code", "incorrect_worklist_entry", "patient_id", "study_id")
     RECEIVER_FIELD_NUMBER: _ClassVar[int]
     MPPS_FIELD_NUMBER: _ClassVar[int]
     CALLER_FIELD_NUMBER: _ClassVar[int]
     MODALITY_FIELD_NUMBER: _ClassVar[int]
     STEP_FIELD_NUMBER: _ClassVar[int]
-    SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
-    SESSION_LABEL_FIELD_NUMBER: _ClassVar[int]
+    PATIENT_LABEL_FIELD_NUMBER: _ClassVar[int]
+    STUDY_LABEL_FIELD_NUMBER: _ClassVar[int]
     INSTANCES_FIELD_NUMBER: _ClassVar[int]
     SERIES_FIELD_NUMBER: _ClassVar[int]
     REASON_CODE_FIELD_NUMBER: _ClassVar[int]
     INCORRECT_WORKLIST_ENTRY_FIELD_NUMBER: _ClassVar[int]
-    SUBJECT_ID_FIELD_NUMBER: _ClassVar[int]
-    SESSION_ID_FIELD_NUMBER: _ClassVar[int]
+    PATIENT_ID_FIELD_NUMBER: _ClassVar[int]
+    STUDY_ID_FIELD_NUMBER: _ClassVar[int]
     receiver: str
     mpps: str
     caller: _quarantine_pb2.Caller
     modality: str
     step: str
-    subject_label: str
-    session_label: str
+    patient_label: str
+    study_label: str
     instances: int
     series: int
     reason_code: str
     incorrect_worklist_entry: bool
-    subject_id: str
-    session_id: str
-    def __init__(self, receiver: _Optional[str] = ..., mpps: _Optional[str] = ..., caller: _Optional[_Union[_quarantine_pb2.Caller, _Mapping]] = ..., modality: _Optional[str] = ..., step: _Optional[str] = ..., subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., instances: _Optional[int] = ..., series: _Optional[int] = ..., reason_code: _Optional[str] = ..., incorrect_worklist_entry: _Optional[bool] = ..., subject_id: _Optional[str] = ..., session_id: _Optional[str] = ...) -> None: ...
+    patient_id: str
+    study_id: str
+    def __init__(self, receiver: _Optional[str] = ..., mpps: _Optional[str] = ..., caller: _Optional[_Union[_quarantine_pb2.Caller, _Mapping]] = ..., modality: _Optional[str] = ..., step: _Optional[str] = ..., patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., instances: _Optional[int] = ..., series: _Optional[int] = ..., reason_code: _Optional[str] = ..., incorrect_worklist_entry: _Optional[bool] = ..., patient_id: _Optional[str] = ..., study_id: _Optional[str] = ...) -> None: ...
 
-class SessionCompleted(_message.Message):
-    __slots__ = ("receiver", "mpps", "subject_label", "session_label", "expected", "archived", "quarantined", "missing", "subject_id", "session_id")
+class StudyCompleted(_message.Message):
+    __slots__ = ("receiver", "mpps", "patient_label", "study_label", "expected", "archived", "quarantined", "missing", "patient_id", "study_id")
     RECEIVER_FIELD_NUMBER: _ClassVar[int]
     MPPS_FIELD_NUMBER: _ClassVar[int]
-    SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
-    SESSION_LABEL_FIELD_NUMBER: _ClassVar[int]
+    PATIENT_LABEL_FIELD_NUMBER: _ClassVar[int]
+    STUDY_LABEL_FIELD_NUMBER: _ClassVar[int]
     EXPECTED_FIELD_NUMBER: _ClassVar[int]
     ARCHIVED_FIELD_NUMBER: _ClassVar[int]
     QUARANTINED_FIELD_NUMBER: _ClassVar[int]
     MISSING_FIELD_NUMBER: _ClassVar[int]
-    SUBJECT_ID_FIELD_NUMBER: _ClassVar[int]
-    SESSION_ID_FIELD_NUMBER: _ClassVar[int]
+    PATIENT_ID_FIELD_NUMBER: _ClassVar[int]
+    STUDY_ID_FIELD_NUMBER: _ClassVar[int]
     receiver: str
     mpps: str
-    subject_label: str
-    session_label: str
+    patient_label: str
+    study_label: str
     expected: int
     archived: int
     quarantined: _containers.RepeatedCompositeFieldContainer[_reception_pb2.IngestQuarantine]
     missing: int
-    subject_id: str
-    session_id: str
-    def __init__(self, receiver: _Optional[str] = ..., mpps: _Optional[str] = ..., subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., expected: _Optional[int] = ..., archived: _Optional[int] = ..., quarantined: _Optional[_Iterable[_Union[_reception_pb2.IngestQuarantine, _Mapping]]] = ..., missing: _Optional[int] = ..., subject_id: _Optional[str] = ..., session_id: _Optional[str] = ...) -> None: ...
+    patient_id: str
+    study_id: str
+    def __init__(self, receiver: _Optional[str] = ..., mpps: _Optional[str] = ..., patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., expected: _Optional[int] = ..., archived: _Optional[int] = ..., quarantined: _Optional[_Iterable[_Union[_reception_pb2.IngestQuarantine, _Mapping]]] = ..., missing: _Optional[int] = ..., patient_id: _Optional[str] = ..., study_id: _Optional[str] = ...) -> None: ...
 
 class WatchKeepAlive(_message.Message):
     __slots__ = ("time", "cursor", "tenant_cursors", "unanswered_tenants", "full", "event_history", "tenant_event_histories")

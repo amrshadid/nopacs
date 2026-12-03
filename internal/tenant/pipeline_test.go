@@ -131,8 +131,8 @@ func TestReceiversClash(t *testing.T) {
 // reception or by this one), a different file, or elsewhere.
 func TestDecideClaim(t *testing.T) {
 	c := InstanceClaim{SOPInstanceUID: "1.2.3", StudyUID: "1.1", SeriesUID: "1.1.1", SHA256: sha(1)}
-	row := func(held bool, by string, s SHA256, series string) *InstanceRow {
-		return &InstanceRow{StudyUID: "1.1", SeriesUID: series, SHA256: s, By: by, Held: held}
+	row := func(held bool, by string, s SHA256, seriesUID string) *InstanceRow {
+		return &InstanceRow{StudyUID: "1.1", SeriesUID: seriesUID, SHA256: s, By: by, Held: held}
 	}
 	other := c
 	other.SHA256 = sha(2)
@@ -201,18 +201,18 @@ func TestQuarantineDetailsClosed(t *testing.T) {
 		{QuarantineBadUID, map[string]string{"attribute": "StudyInstanceUID", "fault": FaultMissing}, true},
 		{QuarantineBadUID, map[string]string{"attribute": "DoeJohn", "fault": "john_doe"}, false},
 		{QuarantineBadUID, map[string]string{"attribute": "PatientName", "fault": FaultEmpty}, false},
-		{QuarantineBadLabel, map[string]string{"label": "session", "attribute": "(0010,4000)", "fault": FaultNoMatch}, true},
-		{QuarantineBadLabel, map[string]string{"label": "session", "attribute": "PatientID", "fault": FaultTooLong}, true},
-		{QuarantineBadLabel, map[string]string{"label": "session", "attribute": "", "fault": FaultBadLabel}, true},
-		{QuarantineBadLabel, map[string]string{"label": "session", "attribute": "john_doe", "fault": FaultEmpty}, false},
-		{QuarantineBadLabel, map[string]string{"label": "patient", "fault": FaultEmpty}, false},
-		{QuarantineLabelConflict, map[string]string{"label": "subject", "fault": FaultTwoSubjectsForOneStudy}, true},
-		{QuarantineLabelConflict, map[string]string{"label": "subject", "fault": "doe"}, false},
+		{QuarantineBadLabel, map[string]string{"label": "study", "attribute": "(0010,4000)", "fault": FaultNoMatch}, true},
+		{QuarantineBadLabel, map[string]string{"label": "study", "attribute": "PatientID", "fault": FaultTooLong}, true},
+		{QuarantineBadLabel, map[string]string{"label": "study", "attribute": "", "fault": FaultBadLabel}, true},
+		{QuarantineBadLabel, map[string]string{"label": "study", "attribute": "john_doe", "fault": FaultEmpty}, false},
+		{QuarantineBadLabel, map[string]string{"label": "person", "fault": FaultEmpty}, false},
+		{QuarantineLabelConflict, map[string]string{"label": "patient", "fault": FaultTwoPatientsForOneStudy}, true},
+		{QuarantineLabelConflict, map[string]string{"label": "patient", "fault": "doe"}, false},
 		{QuarantineStorageRefused, map[string]string{"storage": "store", "fault": FaultUnreachable}, true},
 		{QuarantineStorageRefused, map[string]string{"storage": "store", "fault": "connection reset by peer"}, false},
 		{QuarantineNotDICOM, map[string]string{"offset": "128"}, true},
 		{QuarantineNotDICOM, map[string]string{"offset": "DOE"}, false},
-		{QuarantineDeidFailed, map[string]string{"cause": "no_subject", "path": "00081115[0]/00080023", "rule": "shift-dates"}, true},
+		{QuarantineDeidFailed, map[string]string{"cause": "no_patient", "path": "00081115[0]/00080023", "rule": "shift-dates"}, true},
 		{QuarantineDeidFailed, map[string]string{"cause": "bad_value", "rule": "rule 3"}, true},
 		{QuarantineDeidFailed, map[string]string{"cause": "check_unreadable"}, true},
 		{QuarantineDeidFailed, map[string]string{"cause": "Doe^John"}, false},
@@ -245,28 +245,28 @@ func TestRetryDelay(t *testing.T) {
 	}
 }
 
-// TestScanCommitKeys guards that a commit's keys are the layout's keys of
-// its scan and its instances' UIDs, so the catalog never records a place a
+// TestSeriesCommitKeys guards that a commit's keys are the layout's keys of
+// its series and its instances' UIDs, so the catalog never records a place a
 // reader would not find.
-func TestScanCommitKeys(t *testing.T) {
-	p := label.Path{Subject: "sub-01", Session: "ses-01", Scan: "scan-01"}
+func TestSeriesCommitKeys(t *testing.T) {
+	p := label.Path{Patient: "pat-01", Study: "stu-01", Series: "ser-01"}
 	key, err := layout.InstanceKey(p, "1.2.3")
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := ScanCommit{ReceptionID: "r1", StudyUID: "1.1", SeriesUID: "1.1.1", SubjectLabel: p.Subject, SessionLabel: p.Session,
-		ScanLabel: p.Scan, Storage: "store", At: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+	c := SeriesCommit{ReceptionID: "r1", StudyUID: "1.1", SeriesUID: "1.1.1", PatientLabel: p.Patient, StudyLabel: p.Study,
+		SeriesLabel: p.Series, Storage: "store", At: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
 		Instances: []ConfirmedInstance{{SOPInstanceUID: "1.2.3", Key: key, Size: 1, ArchivedSHA256: sha(1)}}}
 	if err := c.Validate(); err != nil {
 		t.Fatalf("a commit with its own keys: %v", err)
 	}
-	for what, change := range map[string]func(*ScanCommit){
-		"another scan's key":   func(c *ScanCommit) { c.Instances[0].Key = "data/sub-01/ses-01/scan-02/1.2.3.dcm" },
-		"another UID's key":    func(c *ScanCommit) { c.Instances[0].Key = "data/sub-01/ses-01/scan-01/1.2.4.dcm" },
-		"a manifest's key":     func(c *ScanCommit) { c.Instances[0].Key = "meta/sub-01/ses-01/scan-01/manifest.json" },
-		"no archived checksum": func(c *ScanCommit) { c.Instances[0].ArchivedSHA256 = SHA256{} },
-		"an instance twice":    func(c *ScanCommit) { c.Instances = append(c.Instances, c.Instances[0]) },
-		"a bad label":          func(c *ScanCommit) { c.ScanLabel = "scan/01" },
+	for what, change := range map[string]func(*SeriesCommit){
+		"another series' key":  func(c *SeriesCommit) { c.Instances[0].Key = "data/pat-01/stu-01/ser-02/1.2.3.dcm" },
+		"another UID's key":    func(c *SeriesCommit) { c.Instances[0].Key = "data/pat-01/stu-01/ser-01/1.2.4.dcm" },
+		"a manifest's key":     func(c *SeriesCommit) { c.Instances[0].Key = "meta/pat-01/stu-01/ser-01/manifest.json" },
+		"no archived checksum": func(c *SeriesCommit) { c.Instances[0].ArchivedSHA256 = SHA256{} },
+		"an instance twice":    func(c *SeriesCommit) { c.Instances = append(c.Instances, c.Instances[0]) },
+		"a bad label":          func(c *SeriesCommit) { c.SeriesLabel = "series/01" },
 	} {
 		x := c
 		x.Instances = append([]ConfirmedInstance(nil), c.Instances...)

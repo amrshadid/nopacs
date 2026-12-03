@@ -15,11 +15,11 @@ import (
 // a key that is not valid is refused.
 func TestCreateJobRequestID(t *testing.T) {
 	d := newJobData(t)
-	s0 := d.scan
+	s0 := d.series
 	create := func(sender, id string) func(clients) outcome {
 		return func(c clients) outcome {
 			return call(c.jobs.CreateJob, &v1.CreateJobRequest{Tenant: "lab1", IdempotencyKey: id,
-				Kind: &v1.CreateJobRequest_Send{Send: target(sender, s0.GetSubjectLabel())}})
+				Kind: &v1.CreateJobRequest_Send{Send: target(sender, s0.GetPatientLabel())}})
 		}
 	}
 	var first string

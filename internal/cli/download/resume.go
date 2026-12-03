@@ -42,7 +42,7 @@ func (l *lane) resumePart(ctx context.Context, o *partial) error {
 		l.giveUp(o)
 		return nil
 	}
-	res, err := r.c.OpenInstance(ctx, r.tenant, f.GetSubjectLabel(), f.GetSessionLabel(), f.GetScanLabel(), f.GetInstanceId(), have, `"`+sum+`"`)
+	res, err := r.c.OpenInstance(ctx, r.tenant, f.GetPatientLabel(), f.GetStudyLabel(), f.GetSeriesLabel(), f.GetInstanceId(), have, `"`+sum+`"`)
 	if err != nil {
 		return err
 	}

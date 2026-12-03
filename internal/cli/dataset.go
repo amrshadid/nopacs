@@ -41,10 +41,10 @@ type manifestEntry struct {
 	Path string
 	// SHA256 is the checksum the line gives, in lowercase hexadecimal.
 	SHA256 string
-	// Subject, Session, Scan and Instance are what the path names, in the
-	// layout "download --layout bagit" writes: data/<subject>/<session>/
-	// <scan>/<instance id>.dcm.
-	Subject, Session, Scan, Instance string
+	// Patient, Study, Series and Instance are what the path names, in the
+	// layout "download --layout bagit" writes: data/<patient>/<study>/
+	// <series>/<instance id>.dcm.
+	Patient, Study, Series, Instance string
 }
 
 // datasetRow is what "dataset check" says of one file.
@@ -61,7 +61,7 @@ type datasetRow struct {
 	SHA256          string `json:"sha256,omitempty"`
 	// Correction is the correction that replaced or deleted the instance.
 	Correction string `json:"correction,omitempty"`
-	// Now is the instance's subject/session/scan in the tenant now, when it
+	// Now is the instance's patient/study/series in the tenant now, when it
 	// differs from the manifest's path.
 	Now string `json:"now,omitempty"`
 }
@@ -133,10 +133,10 @@ func manifestLine(line string) (manifestEntry, error) {
 	p := decodeBagPath(strings.TrimLeft(rest, " \t"))
 	parts := strings.Split(p, "/")
 	if len(parts) != 5 || parts[0] != "data" || !strings.HasSuffix(parts[4], ".dcm") {
-		return manifestEntry{}, fmt.Errorf("%q is not data/<subject>/<session>/<scan>/<instance>.dcm, the layout of \"download --layout bagit\"", output.Clean(p))
+		return manifestEntry{}, fmt.Errorf("%q is not data/<patient>/<study>/<series>/<instance>.dcm, the layout of \"download --layout bagit\"", output.Clean(p))
 	}
-	e := manifestEntry{Path: p, SHA256: strings.ToLower(sum), Subject: parts[1], Session: parts[2], Scan: parts[3], Instance: strings.TrimSuffix(parts[4], ".dcm")}
-	for _, l := range []string{e.Subject, e.Session, e.Scan, e.Instance} {
+	e := manifestEntry{Path: p, SHA256: strings.ToLower(sum), Patient: parts[1], Study: parts[2], Series: parts[3], Instance: strings.TrimSuffix(parts[4], ".dcm")}
+	for _, l := range []string{e.Patient, e.Study, e.Series, e.Instance} {
 		if label.Check(l) != nil {
 			return manifestEntry{}, fmt.Errorf("%q is not a path of labels and an instance id", output.Clean(p))
 		}
@@ -152,8 +152,8 @@ func judge(e manifestEntry, r *v1.ResolvedInstance) datasetRow {
 	row := datasetRow{Path: e.Path, InstanceID: e.Instance, CurrentRevision: r.GetCurrentRevision(), SHA256: r.GetSha256(), Correction: r.GetCorrection()}
 	switch r.GetDisposition() {
 	case v1.InstanceDisposition_INSTANCE_DISPOSITION_CURRENT, v1.InstanceDisposition_INSTANCE_DISPOSITION_SUPERSEDED:
-		now := r.GetSubjectLabel() + "/" + r.GetSessionLabel() + "/" + r.GetScanLabel()
-		if now != e.Subject+"/"+e.Session+"/"+e.Scan {
+		now := r.GetPatientLabel() + "/" + r.GetStudyLabel() + "/" + r.GetSeriesLabel()
+		if now != e.Patient+"/"+e.Study+"/"+e.Series {
 			row.Now = now
 		}
 		if r.GetSha256() == e.SHA256 {

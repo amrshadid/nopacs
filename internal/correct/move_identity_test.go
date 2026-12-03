@@ -37,7 +37,7 @@ func TestEditJudgeTakesArchivedIdentity(t *testing.T) {
 }
 
 // TestMoveRewritesIdentity guards a move asked to rewrite identity, under
-// the tests' profile: once published, the moved session is edited, each
+// the tests' profile: once published, the moved study is edited, each
 // instance given a new revision under the destination whose Patient ID is
 // the destination's archived one and which holds no issuer (the
 // destination's files hold none), nothing else of the data set changed
@@ -48,11 +48,11 @@ func TestMoveRewritesIdentity(t *testing.T) {
 	r := newRig(t, false)
 	m := r.archiveForMove()
 	e := r.editEngine()
-	c, err := r.moveNow(e, tenant.CorrectionTarget{Subject: m.from, Session: m.session}, m.to, true)
+	c, err := r.moveNow(e, tenant.CorrectionTarget{Patient: m.from, Study: m.study}, m.to, true)
 	if err != nil || c.State != record.StateCommitted || !c.RewriteIdentity {
 		t.Fatalf("the move = %+v, %v", c, err)
 	}
-	before := r.held(pathOf(r.scanOf(secondSeriesUID)))
+	before := r.held(pathOf(r.seriesOf(secondSeriesUID)))
 	edits, err := e.RewriteIdentity(r.ctx, c.ID)
 	if err != nil || len(edits) != 1 || edits[0].Kind != record.KindEdit || edits[0].State != record.StateCommitted {
 		t.Fatalf("the identity rewrite = %+v, %v", edits, err)
@@ -60,14 +60,14 @@ func TestMoveRewritesIdentity(t *testing.T) {
 	if got := r.state(c.ID); got.RewriteIdentity {
 		t.Fatal("the identity rewrite is not recorded made")
 	}
-	s := r.scanOf(secondSeriesUID)
+	s := r.seriesOf(secondSeriesUID)
 	got, err := e.identityOf(r.ctx, s.Storage, pathOf(s))
 	if err != nil || got.id != ctPatientID || got.hasIssue {
-		t.Fatalf("the moved scan's metadata names the identity %+v, %v; want %s and no issuer", got, err, ctPatientID)
+		t.Fatalf("the moved series' metadata names the identity %+v, %v; want %s and no issuer", got, err, ctPatientID)
 	}
 	after := r.held(pathOf(s))
 	if len(after) != len(before) {
-		t.Fatalf("the moved scan holds %d instances after the rewrite, %d before", len(after), len(before))
+		t.Fatalf("the moved series holds %d instances after the rewrite, %d before", len(after), len(before))
 	}
 	var files []string
 	for i, in := range after {
@@ -85,7 +85,7 @@ func TestMoveRewritesIdentity(t *testing.T) {
 		t.Fatalf("the rewrite asked again = %+v, %v; want nothing made", again, err)
 	}
 	if _, err := e.Undo(r.ctx, c.ID, "r", r.audit(), nil); err == nil {
-		t.Fatal("a move whose moved session an edit changed since was undone")
+		t.Fatal("a move whose moved study an edit changed since was undone")
 	}
 }
 
@@ -97,7 +97,7 @@ func TestMoveRewriteAfterAStopBeforeThePublish(t *testing.T) {
 	m := r.archiveForMove()
 	e := r.editEngine()
 	e.SetCrashAt(crashAt("copied"))
-	c, err := r.moveNow(e, tenant.CorrectionTarget{Subject: m.from, Session: m.session}, m.to, true)
+	c, err := r.moveNow(e, tenant.CorrectionTarget{Patient: m.from, Study: m.study}, m.to, true)
 	if err == nil || c.State != record.StatePrepared {
 		t.Fatalf("the move was not stopped before its publish: %+v, %v", c, err)
 	}
@@ -107,9 +107,9 @@ func TestMoveRewriteAfterAStopBeforeThePublish(t *testing.T) {
 	if got := r.state(c.ID); got.State != record.StateCommitted || got.RewriteIdentity {
 		t.Fatalf("after the restart the move is %s, rewrite owed %v; want committed with the rewrite made", got.State, got.RewriteIdentity)
 	}
-	s := r.scanOf(secondSeriesUID)
+	s := r.seriesOf(secondSeriesUID)
 	if got, err := e.identityOf(r.ctx, s.Storage, pathOf(s)); err != nil || got.id != ctPatientID {
-		t.Fatalf("after the restart the moved scan's identity is %+v, %v", got, err)
+		t.Fatalf("after the restart the moved series' identity is %+v, %v", got, err)
 	}
 }
 
@@ -120,7 +120,7 @@ func TestMoveRewriteSurvivesAStop(t *testing.T) {
 	r := newRig(t, false)
 	m := r.archiveForMove()
 	e := r.editEngine()
-	c, err := r.moveNow(e, tenant.CorrectionTarget{Subject: m.from, Session: m.session}, m.to, true)
+	c, err := r.moveNow(e, tenant.CorrectionTarget{Patient: m.from, Study: m.study}, m.to, true)
 	if err != nil || !c.RewriteIdentity {
 		t.Fatalf("the move = %+v, %v", c, err)
 	}
@@ -135,8 +135,8 @@ func TestMoveRewriteSurvivesAStop(t *testing.T) {
 	if err != nil || len(list) != 1 || list[0].State != record.StateCommitted {
 		t.Fatalf("after the restart the edits are %+v, %v", list, err)
 	}
-	s := r.scanOf(secondSeriesUID)
+	s := r.seriesOf(secondSeriesUID)
 	if got, err := e.identityOf(r.ctx, s.Storage, pathOf(s)); err != nil || got.id != ctPatientID {
-		t.Fatalf("after the restart the moved scan's identity is %+v, %v", got, err)
+		t.Fatalf("after the restart the moved series' identity is %+v, %v", got, err)
 	}
 }

@@ -130,16 +130,16 @@ func TestEventFeedUnderAdversaries(t *testing.T) {
 			rng := rand.New(rand.NewPCG(uint64(w), 9)) //nolint:gosec // G404, G115: the test's own choice of operations, not a secret; w is 0 to 7.
 			var qids []string
 			for i := range ops {
-				study := rng.IntN(5)
+				studyUID := rng.IntN(5)
 				recv := []string{"a", "b"}[rng.IntN(2)]
 				switch rng.IntN(8) {
 				case 0:
-					r, _, err := p.OpenReception(ctx, recv, fmt.Sprintf("2.25.1.%d", study+1), fixtureID("rc"), fixtureAt(i))
+					r, _, err := p.OpenReception(ctx, recv, fmt.Sprintf("2.25.1.%d", studyUID+1), fixtureID("rc"), fixtureAt(i))
 					if err == nil {
-						_, _ = p.AddReceivedFiles(ctx, []tenant.ReceivedFile{fixtureFile(r, study, study*1000+rng.IntN(20))}, fixtureAt(i), nil)
+						_, _ = p.AddReceivedFiles(ctx, []tenant.ReceivedFile{fixtureFile(r, studyUID, studyUID*1000+rng.IntN(20))}, fixtureAt(i), nil)
 					}
 				case 1:
-					r, _, err := p.OpenReception(ctx, recv, fmt.Sprintf("2.25.1.%d", study+1), fixtureID("rc"), fixtureAt(i))
+					r, _, err := p.OpenReception(ctx, recv, fmt.Sprintf("2.25.1.%d", studyUID+1), fixtureID("rc"), fixtureAt(i))
 					if err != nil {
 						continue
 					}

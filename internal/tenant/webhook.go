@@ -86,7 +86,7 @@ const (
 	// MaxWebhookSecretVersion bounds a webhook's secret versions.
 	MaxWebhookSecretVersion = 1 << 30
 	// MaxWebhookBody bounds a delivery's request body: 64 KiB, three times
-	// the largest event the feed writes (a settled session of 1,000 scans).
+	// the largest event the feed writes (a settled study of 1,000 series).
 	MaxWebhookBody = 64 << 10
 	// MaxWebhookCursorLength bounds a feed cursor a webhook keeps.
 	MaxWebhookCursorLength = 512
@@ -120,8 +120,8 @@ type Webhook struct {
 	// caller sealed it (place.WebhookCredentialContext); empty for none.
 	// Never answered: a read says only whether one is held.
 	SealedCredential []byte
-	// AllowIdentified lets a FHIR body carry the values of sessions and
-	// scans archived as received (their UIDs, dates and descriptions); set
+	// AllowIdentified lets a FHIR body carry the values of studies and
+	// series archived as received (their UIDs, dates and descriptions); set
 	// only by the installation's admin, as a sender's mark. Without it those
 	// values are left out (fhir.Load).
 	AllowIdentified bool

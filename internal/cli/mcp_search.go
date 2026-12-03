@@ -27,11 +27,11 @@ func mcpLevel(args mcp.Args) (v1.SearchLevel, string, error) {
 		return 0, "", err
 	}
 	if s == "" {
-		return v1.SearchLevel_SEARCH_LEVEL_SCAN, "scan", nil
+		return v1.SearchLevel_SEARCH_LEVEL_SERIES, "series", nil
 	}
 	lv, ok := searchLevels[s]
 	if !ok {
-		return 0, "", mcpInvalid(`"level" is scan, session or subject`)
+		return 0, "", mcpInvalid(`"level" is series, study or patient`)
 	}
 	return lv, s, nil
 }
@@ -65,19 +65,19 @@ func (t *mcpTools) search(ctx context.Context, args mcp.Args) (string, error) {
 		return "", err
 	}
 	// One of the three is filled, the level's.
-	rows, err := rowsOf(res.GetSubjects())
+	rows, err := rowsOf(res.GetPatients())
 	if err != nil {
 		return "", err
 	}
-	sessions, err := rowsOf(res.GetSessions())
+	studies, err := rowsOf(res.GetStudies())
 	if err != nil {
 		return "", err
 	}
-	scans, err := rowsOf(res.GetScans())
+	seriesList, err := rowsOf(res.GetSeries())
 	if err != nil {
 		return "", err
 	}
-	rows = append(append(rows, sessions...), scans...)
+	rows = append(append(rows, studies...), seriesList...)
 	extra := map[string]any{}
 	if res.TotalCount != nil {
 		extra["totalCount"] = res.GetTotalCount()
@@ -90,7 +90,7 @@ func (t *mcpTools) search(ctx context.Context, args mcp.Args) (string, error) {
 		}
 		extra["facet"] = f
 	}
-	return rowsAnswer(level+"s", rows, res.GetNextPageToken(), extra)
+	return rowsAnswer(map[string]string{"series": "series", "study": "studies", "patient": "patients"}[level], rows, res.GetNextPageToken(), extra)
 }
 
 // searchAttributes answers search_attributes.
@@ -114,22 +114,22 @@ func (t *mcpTools) attributesOf(ctx context.Context, tenant string) (string, err
 	return messageAnswer(res)
 }
 
-// scanMetadata answers scan_metadata: each instance's row without its DICOM
+// seriesMetadata answers series_metadata: each instance's row without its DICOM
 // JSON text, and the data set itself as an object, cut to the attributes
 // asked. An instance whose data set alone would not fit in an answer has it
 // left out, with the reason.
-func (t *mcpTools) scanMetadata(ctx context.Context, args mcp.Args) (string, error) {
+func (t *mcpTools) seriesMetadata(ctx context.Context, args mcp.Args) (string, error) {
 	tenant, _, err := tenantAnd(args, "tenant")
 	if err != nil {
 		return "", err
 	}
 	var ref [3]string
-	for i, name := range []string{"subject", "session", "scan"} {
+	for i, name := range []string{"patient", "study", "series"} {
 		if ref[i], err = mcpLabel(args, name); err != nil {
 			return "", err
 		}
 	}
-	id, err := mcpID(args, "id", "scan")
+	id, err := mcpID(args, "id", "series")
 	if err != nil {
 		return "", err
 	}
@@ -145,8 +145,8 @@ func (t *mcpTools) scanMetadata(ctx context.Context, args mcp.Args) (string, err
 	if err != nil {
 		return "", err
 	}
-	res, err := mcpCall(ctx, t, "scan metadata", func(ctx context.Context) (*v1.GetScanMetadataResponse, error) {
-		return t.c.Metadata.GetScanMetadata(ctx, &v1.GetScanMetadataRequest{Tenant: tenant, SubjectLabel: ref[0], SessionLabel: ref[1], ScanLabel: ref[2], Id: id, PageSize: size, PageToken: token})
+	res, err := mcpCall(ctx, t, "series metadata", func(ctx context.Context) (*v1.GetSeriesMetadataResponse, error) {
+		return t.c.Metadata.GetSeriesMetadata(ctx, &v1.GetSeriesMetadataRequest{Tenant: tenant, PatientLabel: ref[0], StudyLabel: ref[1], SeriesLabel: ref[2], Id: id, PageSize: size, PageToken: token})
 	})
 	if err != nil {
 		return "", err
@@ -182,7 +182,7 @@ func attributeTags(names []string) (map[string]bool, error) {
 	return keep, nil
 }
 
-// instanceRow is one instance of scan_metadata.
+// instanceRow is one instance of series_metadata.
 func instanceRow(in *v1.InstanceMetadata, keep map[string]bool) (json.RawMessage, error) {
 	text := in.GetDicomJson()
 	in, _ = proto.Clone(in).(*v1.InstanceMetadata)
@@ -284,15 +284,15 @@ func (t *mcpTools) jobReport(ctx context.Context, args mcp.Args) (string, error)
 	if err != nil {
 		return "", err
 	}
-	studies, err := rowsOf(res.GetRetrieve().GetStudies())
+	studyUIDs, err := rowsOf(res.GetRetrieve().GetStudies())
 	if err != nil {
 		return "", err
 	}
-	return rowsAnswer("studies", studies, res.GetNextPageToken(), map[string]any{"job": job})
+	return rowsAnswer("studies", studyUIDs, res.GetNextPageToken(), map[string]any{"job": job})
 }
 
 // mcpMaxExportLine bounds one row of an export as read: a row holds the
-// indexed fields of one scan, far below this.
+// indexed fields of one series, far below this.
 const mcpMaxExportLine = 1 << 20
 
 // exportSearch answers export_search: the export's JSON Lines read up to the

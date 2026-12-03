@@ -16,7 +16,7 @@ func TestNewIDsAreRandomAndOfTheirLevel(t *testing.T) {
 	for _, c := range []struct {
 		level, prefix string
 		make          func() string
-	}{{"subject", SubjectIDPrefix, NewSubjectID}, {"session", SessionIDPrefix, NewSessionID}, {"scan", ScanIDPrefix, NewScanID}} {
+	}{{"patient", PatientIDPrefix, NewPatientID}, {"study", StudyIDPrefix, NewStudyID}, {"series", SeriesIDPrefix, NewSeriesID}} {
 		seen := map[string]bool{}
 		for range 10000 {
 			id := c.make()
@@ -26,7 +26,7 @@ func TestNewIDsAreRandomAndOfTheirLevel(t *testing.T) {
 			if level, ok := CatalogIDLevel(id); !ok || level != c.level || ValidateCatalogID(c.level, id) != nil {
 				t.Fatalf("the new id %q is not a %s's", id, c.level)
 			}
-			for _, other := range []string{"subject", "session", "scan"} {
+			for _, other := range []string{"patient", "study", "series"} {
 				if other != c.level && ValidateCatalogID(other, id) == nil {
 					t.Fatalf("the %s id %q passes as a %s's", c.level, id, other)
 				}
@@ -43,8 +43,8 @@ func TestNewIDsAreRandomAndOfTheirLevel(t *testing.T) {
 // empty, a label, a short or long tail, a letter outside the encoding (an
 // upper case, 0, 1, 8 or 9) and an unknown prefix.
 func TestIDsRefuseWhatIsNotOne(t *testing.T) {
-	for _, s := range []string{"", "sub-01", "sub_abc", "sub_abcdefghijklmnopq", "sub_ABCDEFGHIJKLMNOP", "sub_abcdefghijklmno0",
-		"sub_abcdefghijklmno1", "sub_abcdefghijklmno8", "sub_abcdefghijklmno9", "pat_abcdefghijklmnop", "sub-abcdefghijklmnop"} {
+	for _, s := range []string{"", "pat-01", "pat_abc", "pat_abcdefghijklmnopq", "pat_ABCDEFGHIJKLMNOP", "pat_abcdefghijklmno0",
+		"pat_abcdefghijklmno1", "pat_abcdefghijklmno8", "pat_abcdefghijklmno9", "xyz_abcdefghijklmnop", "pat-abcdefghijklmnop"} {
 		if err := ValidateCatalogID("", s); fault.KindOf(err) != fault.Invalid {
 			t.Errorf("ValidateCatalogID(%q) = %v, want Invalid", s, err)
 		}
@@ -58,24 +58,24 @@ func TestIDsOfACommit(t *testing.T) {
 	if err := (CatalogIDs{}).Validate(); err != nil {
 		t.Errorf("no ids: %v", err)
 	}
-	if err := (CatalogIDs{Subject: NewSubjectID()}).Validate(); err == nil {
-		t.Error("a subject's id alone passes")
+	if err := (CatalogIDs{Patient: NewPatientID()}).Validate(); err == nil {
+		t.Error("a patient's id alone passes")
 	}
-	full := CatalogIDs{Subject: NewSubjectID(), Session: NewSessionID(), Scan: NewScanID()}
+	full := CatalogIDs{Patient: NewPatientID(), Study: NewStudyID(), Series: NewSeriesID()}
 	if err := full.Validate(); err != nil {
 		t.Errorf("a full set: %v", err)
 	}
-	if err := (CatalogIDs{Subject: full.Session, Session: full.Subject, Scan: full.Scan}).Validate(); err == nil {
+	if err := (CatalogIDs{Patient: full.Study, Study: full.Patient, Series: full.Series}).Validate(); err == nil {
 		t.Error("ids at the wrong levels pass")
 	}
-	part := CatalogIDs{Subject: full.Subject}.Fill()
-	if part.Subject != full.Subject || part.Validate() != nil {
+	part := CatalogIDs{Patient: full.Patient}.Fill()
+	if part.Patient != full.Patient || part.Validate() != nil {
 		t.Errorf("Fill gave %+v", part)
 	}
-	if err := ValidateIDOrPath(full.Scan, label.Path{Subject: "sub-01"}); fault.KindOf(err) != fault.Invalid {
+	if err := ValidateIDOrPath(full.Series, label.Path{Patient: "pat-01"}); fault.KindOf(err) != fault.Invalid {
 		t.Errorf("an id with labels: %v", err)
 	}
-	if ValidateIDOrPath(full.Scan, label.Path{}) != nil || ValidateIDOrPath("", label.Path{Subject: "sub-01"}) != nil {
+	if ValidateIDOrPath(full.Series, label.Path{}) != nil || ValidateIDOrPath("", label.Path{Patient: "pat-01"}) != nil {
 		t.Error("an id alone, or labels alone, are refused")
 	}
 }

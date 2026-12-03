@@ -16,16 +16,16 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/storage.proto.
  */
 export const file_nopacs_v1_storage: GenFile = /*@__PURE__*/
-  fileDesc("Chdub3BhY3MvdjEvc3RvcmFnZS5wcm90bxIJbm9wYWNzLnYxItICCgdTdG9yYWdlEgwKBG5hbWUYASABKAkSMAoJZGlyZWN0b3J5GAIgASgLMhsubm9wYWNzLnYxLkRpcmVjdG9yeVN0b3JhZ2VIABIiCgJzMxgDIAEoCzIULm5vcGFjcy52MS5TM1N0b3JhZ2VIABIWCg5jYXBhY2l0eV9ieXRlcxgEIAEoAxIvCgtjcmVhdGVfdGltZRgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoLdXBkYXRlX3RpbWUYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEgwKBGV0YWcYCiABKAkSEgoKcmVwbGljYV9vZhgHIAEoCRIkCgR0aWVyGAggASgOMhYubm9wYWNzLnYxLlN0b3JhZ2VUaWVyEhkKEXN3aXRjaF9nZW5lcmF0aW9uGAkgASgDQgYKBHR5cGUi2QMKDVJlcGxpY2FTdGF0dXMSDwoHcmVwbGljYRgBIAEoCRIPCgdwcmltYXJ5GAIgASgJEiQKBHRpZXIYAyABKA4yFi5ub3BhY3MudjEuU3RvcmFnZVRpZXISFQoNc2NhbnNfaW5fc3RlcBgEIAEoAxIVCg1zY2Fuc19wZW5kaW5nGAUgASgDEhUKDXNjYW5zX2NvcHlpbmcYBiABKAMSFQoNc2NhbnNfZGFtYWdlZBgHIAEoAxIXCg9vYmplY3RzX2RhbWFnZWQYCCABKAMSJgoDbGFnGAkgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEjcKE29sZGVzdF9wZW5kaW5nX3RpbWUYCiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhUKDXNoYXJlc19idWNrZXQYCyABKAgSKwoKbGFzdF9mYXVsdBgMIAEoDjIXLm5vcGFjcy52MS5TdG9yYWdlRmF1bHQSMwoPbGFzdF9mYXVsdF90aW1lGA0gASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIUCgxiYWNrZmlsbF9qb2IYDiABKAkSGwoTcmVjYWxsc19pbl9wcm9ncmVzcxgPIAEoAyJSChBEaXJlY3RvcnlTdG9yYWdlEgwKBHJvb3QYASABKAkSDAoEcGF0aBgCIAEoCRIiChplbmNyeXB0ZWRfYXRfcmVzdF9kZWNsYXJlZBgDIAEoCCKqAgoJUzNTdG9yYWdlEhAKCGVuZHBvaW50GAEgASgJEg4KBnJlZ2lvbhgCIAEoCRIOCgZidWNrZXQYAyABKAkSDgoGcHJlZml4GAQgASgJEhIKCnBhdGhfc3R5bGUYBSABKAgSFQoNYWNjZXNzX2tleV9pZBgGIAEoCRIeChFzZWNyZXRfYWNjZXNzX2tleRgHIAEoCUIDgAEBEh0KFXNlY3JldF9hY2Nlc3Nfa2V5X3NldBgIIAEoCBIbCg5wdXJnZV92ZXJzaW9ucxgJIAEoCEgAiAEBEhMKC3JlY2FsbF9kYXlzGAogASgFEiwKC3JlY2FsbF90aWVyGAsgASgOMhcubm9wYWNzLnYxLlMzUmVjYWxsVGllckIRCg9fcHVyZ2VfdmVyc2lvbnMiwgEKEVN0b3JhZ2VUZXN0UmVzdWx0EigKBHN0ZXAYASABKA4yGi5ub3BhY3MudjEuU3RvcmFnZVRlc3RTdGVwEi4KB291dGNvbWUYAiABKA4yHS5ub3BhY3MudjEuU3RvcmFnZVRlc3RPdXRjb21lEisKCGR1cmF0aW9uGAMgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEiYKBWZhdWx0GAQgASgOMhcubm9wYWNzLnYxLlN0b3JhZ2VGYXVsdCJ7ChRDcmVhdGVTdG9yYWdlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSIwoHc3RvcmFnZRgCIAEoCzISLm5vcGFjcy52MS5TdG9yYWdlEhUKDXZhbGlkYXRlX29ubHkYAyABKAgSFwoPaWRlbXBvdGVuY3lfa2V5GAQgASgJImoKFUNyZWF0ZVN0b3JhZ2VSZXNwb25zZRIjCgdzdG9yYWdlGAEgASgLMhIubm9wYWNzLnYxLlN0b3JhZ2USLAoEdGVzdBgCIAEoCzIeLm5vcGFjcy52MS5UZXN0U3RvcmFnZVJlc3BvbnNlIjEKEUdldFN0b3JhZ2VSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIMCgRuYW1lGAIgASgJIjkKEkdldFN0b3JhZ2VSZXNwb25zZRIjCgdzdG9yYWdlGAEgASgLMhIubm9wYWNzLnYxLlN0b3JhZ2UiTAoTTGlzdFN0b3JhZ2VzUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSEQoJcGFnZV9zaXplGAIgASgFEhIKCnBhZ2VfdG9rZW4YAyABKAkiVQoUTGlzdFN0b3JhZ2VzUmVzcG9uc2USJAoIc3RvcmFnZXMYASADKAsyEi5ub3BhY3MudjEuU3RvcmFnZRIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkioQEKFFVwZGF0ZVN0b3JhZ2VSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIjCgdzdG9yYWdlGAIgASgLMhIubm9wYWNzLnYxLlN0b3JhZ2USLwoLdXBkYXRlX21hc2sYAyABKAsyGi5nb29nbGUucHJvdG9idWYuRmllbGRNYXNrEhUKDXZhbGlkYXRlX29ubHkYBCABKAgSDAoEZXRhZxgFIAEoCSJqChVVcGRhdGVTdG9yYWdlUmVzcG9uc2USIwoHc3RvcmFnZRgBIAEoCzISLm5vcGFjcy52MS5TdG9yYWdlEiwKBHRlc3QYAiABKAsyHi5ub3BhY3MudjEuVGVzdFN0b3JhZ2VSZXNwb25zZSI0ChREZWxldGVTdG9yYWdlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCSI8ChVEZWxldGVTdG9yYWdlUmVzcG9uc2USIwoHc3RvcmFnZRgBIAEoCzISLm5vcGFjcy52MS5TdG9yYWdlIjIKElRlc3RTdG9yYWdlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCSJUChNUZXN0U3RvcmFnZVJlc3BvbnNlEg4KBnBhc3NlZBgBIAEoCBItCgdyZXN1bHRzGAIgAygLMhwubm9wYWNzLnYxLlN0b3JhZ2VUZXN0UmVzdWx0Kl4KC1N0b3JhZ2VUaWVyEhwKGFNUT1JBR0VfVElFUl9VTlNQRUNJRklFRBAAEhcKE1NUT1JBR0VfVElFUl9PTkxJTkUQARIYChRTVE9SQUdFX1RJRVJfQVJDSElWRRACKoIBCgxTM1JlY2FsbFRpZXISHgoaUzNfUkVDQUxMX1RJRVJfVU5TUEVDSUZJRUQQABIbChdTM19SRUNBTExfVElFUl9TVEFOREFSRBABEhcKE1MzX1JFQ0FMTF9USUVSX0JVTEsQAhIcChhTM19SRUNBTExfVElFUl9FWFBFRElURUQQAyrbAQoQRW5jcnlwdGlvbkF0UmVzdBIiCh5FTkNSWVBUSU9OX0FUX1JFU1RfVU5TUEVDSUZJRUQQABIeChpFTkNSWVBUSU9OX0FUX1JFU1RfVU5LTk9XThABEhsKF0VOQ1JZUFRJT05fQVRfUkVTVF9OT05FEAISIAocRU5DUllQVElPTl9BVF9SRVNUX0VOQ1JZUFRFRBADEh8KG0VOQ1JZUFRJT05fQVRfUkVTVF9ERUNMQVJFRBAEEiMKH0VOQ1JZUFRJT05fQVRfUkVTVF9OT1RfREVDTEFSRUQQBSqqAQoPU3RvcmFnZVRlc3RTdGVwEiEKHVNUT1JBR0VfVEVTVF9TVEVQX1VOU1BFQ0lGSUVEEAASGwoXU1RPUkFHRV9URVNUX1NURVBfV1JJVEUQARIaChZTVE9SQUdFX1RFU1RfU1RFUF9SRUFEEAISHQoZU1RPUkFHRV9URVNUX1NURVBfQ09NUEFSRRADEhwKGFNUT1JBR0VfVEVTVF9TVEVQX1JFTU9WRRAEKp4BChJTdG9yYWdlVGVzdE91dGNvbWUSJAogU1RPUkFHRV9URVNUX09VVENPTUVfVU5TUEVDSUZJRUQQABIfChtTVE9SQUdFX1RFU1RfT1VUQ09NRV9QQVNTRUQQARIfChtTVE9SQUdFX1RFU1RfT1VUQ09NRV9GQUlMRUQQAhIgChxTVE9SQUdFX1RFU1RfT1VUQ09NRV9TS0lQUEVEEAMq6QEKDFN0b3JhZ2VGYXVsdBIdChlTVE9SQUdFX0ZBVUxUX1VOU1BFQ0lGSUVEEAASHQoZU1RPUkFHRV9GQVVMVF9VTlJFQUNIQUJMRRABEhwKGFNUT1JBR0VfRkFVTFRfVExTX0ZBSUxFRBACEhkKFVNUT1JBR0VfRkFVTFRfUkVGVVNFRBADEhsKF1NUT1JBR0VfRkFVTFRfTk9UX0ZPVU5EEAQSHgoaU1RPUkFHRV9GQVVMVF9XUk9OR19BTlNXRVIQBRIlCiFTVE9SQUdFX0ZBVUxUX0FERFJFU1NfTk9UX0FMTE9XRUQQBjKPBAoOU3RvcmFnZVNlcnZpY2USUgoNQ3JlYXRlU3RvcmFnZRIfLm5vcGFjcy52MS5DcmVhdGVTdG9yYWdlUmVxdWVzdBogLm5vcGFjcy52MS5DcmVhdGVTdG9yYWdlUmVzcG9uc2USTgoKR2V0U3RvcmFnZRIcLm5vcGFjcy52MS5HZXRTdG9yYWdlUmVxdWVzdBodLm5vcGFjcy52MS5HZXRTdG9yYWdlUmVzcG9uc2UiA5ACARJUCgxMaXN0U3RvcmFnZXMSHi5ub3BhY3MudjEuTGlzdFN0b3JhZ2VzUmVxdWVzdBofLm5vcGFjcy52MS5MaXN0U3RvcmFnZXNSZXNwb25zZSIDkAIBElcKDVVwZGF0ZVN0b3JhZ2USHy5ub3BhY3MudjEuVXBkYXRlU3RvcmFnZVJlcXVlc3QaIC5ub3BhY3MudjEuVXBkYXRlU3RvcmFnZVJlc3BvbnNlIgOQAgISVwoNRGVsZXRlU3RvcmFnZRIfLm5vcGFjcy52MS5EZWxldGVTdG9yYWdlUmVxdWVzdBogLm5vcGFjcy52MS5EZWxldGVTdG9yYWdlUmVzcG9uc2UiA5ACAhJRCgtUZXN0U3RvcmFnZRIdLm5vcGFjcy52MS5UZXN0U3RvcmFnZVJlcXVlc3QaHi5ub3BhY3MudjEuVGVzdFN0b3JhZ2VSZXNwb25zZSIDkAICYgZwcm90bzM", [file_google_protobuf_duration, file_google_protobuf_field_mask, file_google_protobuf_timestamp]);
+  fileDesc("Chdub3BhY3MvdjEvc3RvcmFnZS5wcm90bxIJbm9wYWNzLnYxItICCgdTdG9yYWdlEgwKBG5hbWUYASABKAkSMAoJZGlyZWN0b3J5GAIgASgLMhsubm9wYWNzLnYxLkRpcmVjdG9yeVN0b3JhZ2VIABIiCgJzMxgDIAEoCzIULm5vcGFjcy52MS5TM1N0b3JhZ2VIABIWCg5jYXBhY2l0eV9ieXRlcxgEIAEoAxIvCgtjcmVhdGVfdGltZRgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoLdXBkYXRlX3RpbWUYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEgwKBGV0YWcYCiABKAkSEgoKcmVwbGljYV9vZhgHIAEoCRIkCgR0aWVyGAggASgOMhYubm9wYWNzLnYxLlN0b3JhZ2VUaWVyEhkKEXN3aXRjaF9nZW5lcmF0aW9uGAkgASgDQgYKBHR5cGUi3QMKDVJlcGxpY2FTdGF0dXMSDwoHcmVwbGljYRgBIAEoCRIPCgdwcmltYXJ5GAIgASgJEiQKBHRpZXIYAyABKA4yFi5ub3BhY3MudjEuU3RvcmFnZVRpZXISFgoOc2VyaWVzX2luX3N0ZXAYBCABKAMSFgoOc2VyaWVzX3BlbmRpbmcYBSABKAMSFgoOc2VyaWVzX2NvcHlpbmcYBiABKAMSFgoOc2VyaWVzX2RhbWFnZWQYByABKAMSFwoPb2JqZWN0c19kYW1hZ2VkGAggASgDEiYKA2xhZxgJIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhI3ChNvbGRlc3RfcGVuZGluZ190aW1lGAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIVCg1zaGFyZXNfYnVja2V0GAsgASgIEisKCmxhc3RfZmF1bHQYDCABKA4yFy5ub3BhY3MudjEuU3RvcmFnZUZhdWx0EjMKD2xhc3RfZmF1bHRfdGltZRgNIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFAoMYmFja2ZpbGxfam9iGA4gASgJEhsKE3JlY2FsbHNfaW5fcHJvZ3Jlc3MYDyABKAMiUgoQRGlyZWN0b3J5U3RvcmFnZRIMCgRyb290GAEgASgJEgwKBHBhdGgYAiABKAkSIgoaZW5jcnlwdGVkX2F0X3Jlc3RfZGVjbGFyZWQYAyABKAgiqgIKCVMzU3RvcmFnZRIQCghlbmRwb2ludBgBIAEoCRIOCgZyZWdpb24YAiABKAkSDgoGYnVja2V0GAMgASgJEg4KBnByZWZpeBgEIAEoCRISCgpwYXRoX3N0eWxlGAUgASgIEhUKDWFjY2Vzc19rZXlfaWQYBiABKAkSHgoRc2VjcmV0X2FjY2Vzc19rZXkYByABKAlCA4ABARIdChVzZWNyZXRfYWNjZXNzX2tleV9zZXQYCCABKAgSGwoOcHVyZ2VfdmVyc2lvbnMYCSABKAhIAIgBARITCgtyZWNhbGxfZGF5cxgKIAEoBRIsCgtyZWNhbGxfdGllchgLIAEoDjIXLm5vcGFjcy52MS5TM1JlY2FsbFRpZXJCEQoPX3B1cmdlX3ZlcnNpb25zIsIBChFTdG9yYWdlVGVzdFJlc3VsdBIoCgRzdGVwGAEgASgOMhoubm9wYWNzLnYxLlN0b3JhZ2VUZXN0U3RlcBIuCgdvdXRjb21lGAIgASgOMh0ubm9wYWNzLnYxLlN0b3JhZ2VUZXN0T3V0Y29tZRIrCghkdXJhdGlvbhgDIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhImCgVmYXVsdBgEIAEoDjIXLm5vcGFjcy52MS5TdG9yYWdlRmF1bHQiewoUQ3JlYXRlU3RvcmFnZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEiMKB3N0b3JhZ2UYAiABKAsyEi5ub3BhY3MudjEuU3RvcmFnZRIVCg12YWxpZGF0ZV9vbmx5GAMgASgIEhcKD2lkZW1wb3RlbmN5X2tleRgEIAEoCSJqChVDcmVhdGVTdG9yYWdlUmVzcG9uc2USIwoHc3RvcmFnZRgBIAEoCzISLm5vcGFjcy52MS5TdG9yYWdlEiwKBHRlc3QYAiABKAsyHi5ub3BhY3MudjEuVGVzdFN0b3JhZ2VSZXNwb25zZSIxChFHZXRTdG9yYWdlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCSI5ChJHZXRTdG9yYWdlUmVzcG9uc2USIwoHc3RvcmFnZRgBIAEoCzISLm5vcGFjcy52MS5TdG9yYWdlIkwKE0xpc3RTdG9yYWdlc1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEhEKCXBhZ2Vfc2l6ZRgCIAEoBRISCgpwYWdlX3Rva2VuGAMgASgJIlUKFExpc3RTdG9yYWdlc1Jlc3BvbnNlEiQKCHN0b3JhZ2VzGAEgAygLMhIubm9wYWNzLnYxLlN0b3JhZ2USFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJIqEBChRVcGRhdGVTdG9yYWdlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSIwoHc3RvcmFnZRgCIAEoCzISLm5vcGFjcy52MS5TdG9yYWdlEi8KC3VwZGF0ZV9tYXNrGAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLkZpZWxkTWFzaxIVCg12YWxpZGF0ZV9vbmx5GAQgASgIEgwKBGV0YWcYBSABKAkiagoVVXBkYXRlU3RvcmFnZVJlc3BvbnNlEiMKB3N0b3JhZ2UYASABKAsyEi5ub3BhY3MudjEuU3RvcmFnZRIsCgR0ZXN0GAIgASgLMh4ubm9wYWNzLnYxLlRlc3RTdG9yYWdlUmVzcG9uc2UiNAoURGVsZXRlU3RvcmFnZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgwKBG5hbWUYAiABKAkiPAoVRGVsZXRlU3RvcmFnZVJlc3BvbnNlEiMKB3N0b3JhZ2UYASABKAsyEi5ub3BhY3MudjEuU3RvcmFnZSIyChJUZXN0U3RvcmFnZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgwKBG5hbWUYAiABKAkiVAoTVGVzdFN0b3JhZ2VSZXNwb25zZRIOCgZwYXNzZWQYASABKAgSLQoHcmVzdWx0cxgCIAMoCzIcLm5vcGFjcy52MS5TdG9yYWdlVGVzdFJlc3VsdCpeCgtTdG9yYWdlVGllchIcChhTVE9SQUdFX1RJRVJfVU5TUEVDSUZJRUQQABIXChNTVE9SQUdFX1RJRVJfT05MSU5FEAESGAoUU1RPUkFHRV9USUVSX0FSQ0hJVkUQAiqCAQoMUzNSZWNhbGxUaWVyEh4KGlMzX1JFQ0FMTF9USUVSX1VOU1BFQ0lGSUVEEAASGwoXUzNfUkVDQUxMX1RJRVJfU1RBTkRBUkQQARIXChNTM19SRUNBTExfVElFUl9CVUxLEAISHAoYUzNfUkVDQUxMX1RJRVJfRVhQRURJVEVEEAMq2wEKEEVuY3J5cHRpb25BdFJlc3QSIgoeRU5DUllQVElPTl9BVF9SRVNUX1VOU1BFQ0lGSUVEEAASHgoaRU5DUllQVElPTl9BVF9SRVNUX1VOS05PV04QARIbChdFTkNSWVBUSU9OX0FUX1JFU1RfTk9ORRACEiAKHEVOQ1JZUFRJT05fQVRfUkVTVF9FTkNSWVBURUQQAxIfChtFTkNSWVBUSU9OX0FUX1JFU1RfREVDTEFSRUQQBBIjCh9FTkNSWVBUSU9OX0FUX1JFU1RfTk9UX0RFQ0xBUkVEEAUqqgEKD1N0b3JhZ2VUZXN0U3RlcBIhCh1TVE9SQUdFX1RFU1RfU1RFUF9VTlNQRUNJRklFRBAAEhsKF1NUT1JBR0VfVEVTVF9TVEVQX1dSSVRFEAESGgoWU1RPUkFHRV9URVNUX1NURVBfUkVBRBACEh0KGVNUT1JBR0VfVEVTVF9TVEVQX0NPTVBBUkUQAxIcChhTVE9SQUdFX1RFU1RfU1RFUF9SRU1PVkUQBCqeAQoSU3RvcmFnZVRlc3RPdXRjb21lEiQKIFNUT1JBR0VfVEVTVF9PVVRDT01FX1VOU1BFQ0lGSUVEEAASHwobU1RPUkFHRV9URVNUX09VVENPTUVfUEFTU0VEEAESHwobU1RPUkFHRV9URVNUX09VVENPTUVfRkFJTEVEEAISIAocU1RPUkFHRV9URVNUX09VVENPTUVfU0tJUFBFRBADKukBCgxTdG9yYWdlRmF1bHQSHQoZU1RPUkFHRV9GQVVMVF9VTlNQRUNJRklFRBAAEh0KGVNUT1JBR0VfRkFVTFRfVU5SRUFDSEFCTEUQARIcChhTVE9SQUdFX0ZBVUxUX1RMU19GQUlMRUQQAhIZChVTVE9SQUdFX0ZBVUxUX1JFRlVTRUQQAxIbChdTVE9SQUdFX0ZBVUxUX05PVF9GT1VORBAEEh4KGlNUT1JBR0VfRkFVTFRfV1JPTkdfQU5TV0VSEAUSJQohU1RPUkFHRV9GQVVMVF9BRERSRVNTX05PVF9BTExPV0VEEAYyjwQKDlN0b3JhZ2VTZXJ2aWNlElIKDUNyZWF0ZVN0b3JhZ2USHy5ub3BhY3MudjEuQ3JlYXRlU3RvcmFnZVJlcXVlc3QaIC5ub3BhY3MudjEuQ3JlYXRlU3RvcmFnZVJlc3BvbnNlEk4KCkdldFN0b3JhZ2USHC5ub3BhY3MudjEuR2V0U3RvcmFnZVJlcXVlc3QaHS5ub3BhY3MudjEuR2V0U3RvcmFnZVJlc3BvbnNlIgOQAgESVAoMTGlzdFN0b3JhZ2VzEh4ubm9wYWNzLnYxLkxpc3RTdG9yYWdlc1JlcXVlc3QaHy5ub3BhY3MudjEuTGlzdFN0b3JhZ2VzUmVzcG9uc2UiA5ACARJXCg1VcGRhdGVTdG9yYWdlEh8ubm9wYWNzLnYxLlVwZGF0ZVN0b3JhZ2VSZXF1ZXN0GiAubm9wYWNzLnYxLlVwZGF0ZVN0b3JhZ2VSZXNwb25zZSIDkAICElcKDURlbGV0ZVN0b3JhZ2USHy5ub3BhY3MudjEuRGVsZXRlU3RvcmFnZVJlcXVlc3QaIC5ub3BhY3MudjEuRGVsZXRlU3RvcmFnZVJlc3BvbnNlIgOQAgISUQoLVGVzdFN0b3JhZ2USHS5ub3BhY3MudjEuVGVzdFN0b3JhZ2VSZXF1ZXN0Gh4ubm9wYWNzLnYxLlRlc3RTdG9yYWdlUmVzcG9uc2UiA5ACAmIGcHJvdG8z", [file_google_protobuf_duration, file_google_protobuf_field_mask, file_google_protobuf_timestamp]);
 
 /**
  * Storage is a place a tenant's archived files are written to. In this
- * version its keys form two trees, data/<subject>/<session>/<scan>/ for the
- * DICOM files, one object per instance, and meta/<subject>/<session>/<scan>/
- * for each scan's manifest and metadata, with the records of corrections
+ * version its keys form two trees, data/<patient>/<study>/<series>/ for the
+ * DICOM files, one object per instance, and meta/<patient>/<study>/<series>/
+ * for each series' manifest and metadata, with the records of corrections
  * under meta/.corrections/ (CorrectionService) and of holds under
  * meta/.holds/ (RetentionService); labels never start with a dot, so these
- * are never a subject's tree. The catalog records each file's
+ * are never a patient's tree. The catalog records each file's
  * place as a key, an offset and a length, so a later version may pack files
  * differently without changing what this API answers. It never carries a
  * secret.
@@ -162,9 +162,9 @@ export const StorageSchema: GenMessage<Storage> = /*@__PURE__*/
 
 /**
  * ReplicaStatus is how far one replica is from its primary. A replica is
- * in step for a scan when it holds, verified, every object the scan's
+ * in step for a series when it holds, verified, every object the series'
  * current manifest names, and that manifest; reads turn only to a replica
- * in step for the scan they read. The counts are kept in the tenant's
+ * in step for the series they read. The counts are kept in the tenant's
  * database with each copy, so they are not counted per call.
  *
  * @generated from message nopacs.v1.ReplicaStatus
@@ -192,36 +192,36 @@ export type ReplicaStatus = Message<"nopacs.v1.ReplicaStatus"> & {
   tier: StorageTier;
 
   /**
-   * The primary's scans it holds in step, at the manifest the catalog
+   * The primary's series it holds in step, at the manifest the catalog
    * holds now.
    *
-   * @generated from field: int64 scans_in_step = 4;
+   * @generated from field: int64 series_in_step = 4;
    */
-  scansInStep: bigint;
+  seriesInStep: bigint;
 
   /**
-   * The scans waiting to be copied to it: archived, replaced or relabeled
+   * The series waiting to be copied to it: archived, replaced or relabeled
    * on the primary since it was last in step for them, or never copied.
    *
-   * @generated from field: int64 scans_pending = 5;
+   * @generated from field: int64 series_pending = 5;
    */
-  scansPending: bigint;
+  seriesPending: bigint;
 
   /**
-   * The scans being copied to it now.
+   * The series being copied to it now.
    *
-   * @generated from field: int64 scans_copying = 6;
+   * @generated from field: int64 series_copying = 6;
    */
-  scansCopying: bigint;
+  seriesCopying: bigint;
 
   /**
-   * The scans for which a scrub found an object of the replica missing or
+   * The series for which a scrub found an object of the replica missing or
    * damaged; the server copies those objects again from the primary,
    * verified, unasked, since a replica is the server's own copy.
    *
-   * @generated from field: int64 scans_damaged = 7;
+   * @generated from field: int64 series_damaged = 7;
    */
-  scansDamaged: bigint;
+  seriesDamaged: bigint;
 
   /**
    * The objects of the replica a scrub found missing or damaged and not
@@ -232,10 +232,10 @@ export type ReplicaStatus = Message<"nopacs.v1.ReplicaStatus"> & {
   objectsDamaged: bigint;
 
   /**
-   * How long the oldest scan not in step has waited, measured by the
+   * How long the oldest series not in step has waited, measured by the
    * server's clock from the commit that made it pending; zero when every
-   * scan is in step. Past the tenant's replica.lag-alert an
-   * EVENT_TYPE_REPLICA_BEHIND event is made. Until a scan is in step its
+   * series is in step. Past the tenant's replica.lag-alert an
+   * EVENT_TYPE_REPLICA_BEHIND event is made. Until a series is in step its
    * only copy is the primary's.
    *
    * @generated from field: google.protobuf.Duration lag = 9;
@@ -243,8 +243,8 @@ export type ReplicaStatus = Message<"nopacs.v1.ReplicaStatus"> & {
   lag?: Duration | undefined;
 
   /**
-   * When the oldest scan not in step became pending. Absent when every
-   * scan is in step.
+   * When the oldest series not in step became pending. Absent when every
+   * series is in step.
    *
    * @generated from field: google.protobuf.Timestamp oldest_pending_time = 10;
    */
@@ -263,7 +263,7 @@ export type ReplicaStatus = Message<"nopacs.v1.ReplicaStatus"> & {
   /**
    * Why the last copy to it, or read from it, failed, from a fixed list;
    * STORAGE_FAULT_UNSPECIFIED when the last one succeeded. A replica that
-   * does not answer holds its scans pending: it never fails a reception.
+   * does not answer holds its series pending: it never fails a reception.
    *
    * @generated from field: nopacs.v1.StorageFault last_fault = 12;
    */
@@ -1316,7 +1316,7 @@ export const StorageFaultSchema: GenEnum<StorageFault> = /*@__PURE__*/
  * installation allows it.
  *
  * Primaries and replicas. The storage a receiver or a route names, where a
- * scan is archived first, is a primary. A replica is another storage of the
+ * series is archived first, is a primary. A replica is another storage of the
  * same tenant, with replica_of naming its primary, that holds a
  * byte-identical copy of the primary's objects under the same keys: the
  * DICOM files, the manifests and metadata, the correction records and the

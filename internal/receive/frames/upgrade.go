@@ -15,28 +15,28 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// heldPage is how many held instances one read of a scan's rows lists.
+// heldPage is how many held instances one read of a series' rows lists.
 const heldPage = 1000
 
 // UpgradeCatalog is what the rewrite of older sidecars asks of the tenant's
-// database: its scans and sessions, a session's routing, each scan's held
+// database: its series and studies, a study's routing, each series' held
 // instances, and the checksums of profile versions.
 type UpgradeCatalog interface {
-	// ListScans is tenant.ScanReads.ListScans.
-	ListScans(ctx context.Context, filter tenant.ScanFilter, page master.Page) (tenant.CatalogPage[tenant.CatalogScan], error)
-	// CatalogScan is tenant.ScanReads.CatalogScan.
-	CatalogScan(ctx context.Context, path label.Path) (tenant.CatalogScan, error)
-	// CatalogSession is tenant.SessionReads.CatalogSession.
-	CatalogSession(ctx context.Context, subjectLabel, sessionLabel string) (tenant.CatalogSession, error)
+	// ListSeries is tenant.SeriesReads.ListSeries.
+	ListSeries(ctx context.Context, filter tenant.SeriesFilter, page master.Page) (tenant.CatalogPage[tenant.CatalogSeries], error)
+	// CatalogSeries is tenant.SeriesReads.CatalogSeries.
+	CatalogSeries(ctx context.Context, path label.Path) (tenant.CatalogSeries, error)
+	// CatalogStudy is tenant.StudyReads.CatalogStudy.
+	CatalogStudy(ctx context.Context, patientLabel, studyLabel string) (tenant.CatalogStudy, error)
 	// CatalogLabels is tenant.Pipeline.CatalogLabels, which answers the
-	// routing a session keeps.
+	// routing a study keeps.
 	CatalogLabels(ctx context.Context, studyUID string, seriesUIDs []string) (tenant.CatalogLabels, error)
 	// ListHeldInstances is tenant.InstanceReads.ListHeldInstances.
-	ListHeldInstances(ctx context.Context, path label.Path, page master.Page) ([]tenant.ScanInstance, string, error)
+	ListHeldInstances(ctx context.Context, path label.Path, page master.Page) ([]tenant.SeriesInstance, string, error)
 	// ListProfileVersions is tenant.Profiles.ListProfileVersions.
 	ListProfileVersions(ctx context.Context, name string, page master.Page) ([]tenant.ProfileVersion, string, error)
 	// SidecarRewrites records each sidecar rewritten, with its digest, and
-	// queues the scan's replicas.
+	// queues the series' replicas.
 	tenant.SidecarRewrites
 }
 
@@ -47,12 +47,12 @@ type UpgradeConfig struct {
 	Catalog UpgradeCatalog
 	// OpenStorage opens one of the tenant's storages by name. The store is
 	// the caller's: the pass never closes it. It is asked again for each
-	// scan, and again once Enter has admitted a rewrite (Config.OpenStorage).
+	// series, and again once Enter has admitted a rewrite (Config.OpenStorage).
 	OpenStorage func(ctx context.Context, name string) (blob.Store, error)
-	// Enter asks the gate of writes to a storage before a scan's sidecar is
+	// Enter asks the gate of writes to a storage before a series' sidecar is
 	// rewritten there, as Config.Enter does. Nil admits every rewrite.
 	Enter func(ctx context.Context, storage string) (release func(), err error)
-	// Lock takes the lock the archive step holds while it writes a scan's
+	// Lock takes the lock the archive step holds while it writes a series'
 	// metadata and manifest on a storage, and returns its release.
 	Lock func(storage string, path label.Path) (unlock func())
 	// Busy says the pipeline has a step in flight or files arriving; the
@@ -67,40 +67,40 @@ type UpgradeConfig struct {
 
 // UpgradeReport is what a rewrite did.
 type UpgradeReport struct {
-	// ScansChecked counts the scans whose metadata version was read.
-	ScansChecked int64
-	// ScansDone counts the scans whose metadata was rewritten.
-	ScansDone int64
-	// InstancesDone counts the lines of those scans.
+	// SeriesChecked counts the series whose metadata version was read.
+	SeriesChecked int64
+	// SeriesDone counts the series whose metadata was rewritten.
+	SeriesDone int64
+	// InstancesDone counts the lines of those series.
 	InstancesDone int64
-	// ScansLeft counts the scans left as they are because the catalog and
+	// SeriesLeft counts the series left as they are because the catalog and
 	// the sidecar do not agree on them (a line the catalog has no row for, a
 	// row with no line, another key, size or checksum), or the sidecar is
-	// not in a form this version reads. A scrub reports such a scan; the next
+	// not in a form this version reads. A scrub reports such a series; the next
 	// pass tries it again.
-	ScansLeft int64
-	// ScansWaiting counts the scans whose sidecar still lacks frame tables,
+	SeriesLeft int64
+	// SeriesWaiting counts the series whose sidecar still lacks frame tables,
 	// which the pass of frame tables gives before this one can.
-	ScansWaiting int64
+	SeriesWaiting int64
 }
 
-// errDisagree is a scan whose catalog rows and sidecar lines are not the
+// errDisagree is a series whose catalog rows and sidecar lines are not the
 // same instances with the same bytes.
-var errDisagree = errors.New("the catalog and the sidecar disagree on the scan")
+var errDisagree = errors.New("the catalog and the sidecar disagree on the series")
 
-// Upgrade makes one pass over every scan of the tenant, in label order, and
+// Upgrade makes one pass over every series of the tenant, in label order, and
 // rewrites each sidecar of version 2 as version 3 from the catalog's rows
-// (sidecar.Upgrade): the scan's header, and for each line its reception,
+// (sidecar.Upgrade): the series' header, and for each line its reception,
 // when it was held, its received checksum, its profile version's checksum,
 // and, for a file archived as received, the syntax it arrived in. Version 3
 // sidecars are written so by the archive step from the start, and the pass
 // reads only the first bytes of each, so a pass that ends leaves nothing to
 // do, and a pass run again changes nothing it did.
 //
-// It returns when every scan was checked, or at the first failure that is
-// not a fact of a scan (a storage or the database not answering, ctx
+// It returns when every series was checked, or at the first failure that is
+// not a fact of a series (a storage or the database not answering, ctx
 // ending), with what it did so far; a pass run again goes on from the first
-// scan not done, each scan being replaced whole or not at all.
+// series not done, each series being replaced whole or not at all.
 func Upgrade(ctx context.Context, cfg UpgradeConfig) (UpgradeReport, error) {
 	if cfg.Logger == nil {
 		cfg.Logger = slog.New(slog.DiscardHandler)
@@ -113,12 +113,12 @@ func Upgrade(ctx context.Context, cfg UpgradeConfig) (UpgradeReport, error) {
 	}
 	cursor := ""
 	for {
-		page, err := cfg.Catalog.ListScans(ctx, tenant.ScanFilter{Order: tenant.OrderLabel}, master.Page{Limit: scanPage, Cursor: cursor})
+		page, err := cfg.Catalog.ListSeries(ctx, tenant.SeriesFilter{Order: tenant.OrderLabel}, master.Page{Limit: seriesPage, Cursor: cursor})
 		if err != nil {
 			return u.rep, err
 		}
 		for _, sc := range page.Items {
-			if err := u.scan(ctx, sc); err != nil {
+			if err := u.series(ctx, sc); err != nil {
 				return u.rep, err
 			}
 		}
@@ -140,9 +140,9 @@ type upgrader struct {
 	profiles map[string]map[int32]string
 }
 
-// scan checks one scan and, when its sidecar is of version 2, rewrites it.
-func (u *upgrader) scan(ctx context.Context, sc tenant.CatalogScan) error {
-	path := label.Path{Subject: sc.SubjectLabel, Session: sc.SessionLabel, Scan: sc.Label}
+// series checks one series and, when its sidecar is of version 2, rewrites it.
+func (u *upgrader) series(ctx context.Context, sc tenant.CatalogSeries) error {
+	path := label.Path{Patient: sc.PatientLabel, Study: sc.StudyLabel, Series: sc.Label}
 	store, err := u.storage(ctx, sc.Storage)
 	if err != nil {
 		return err
@@ -156,12 +156,12 @@ func (u *upgrader) scan(ctx context.Context, sc tenant.CatalogScan) error {
 	if err != nil {
 		return err
 	}
-	u.rep.ScansChecked++
+	u.rep.SeriesChecked++
 	if err := u.pause(ctx, u.cfg.Clock.Now().Sub(at)); err != nil {
 		return err
 	}
 	if !ok {
-		u.cfg.Logger.Warn("upgrade: a scan has no metadata on its storage", "subject", path.Subject, "session", path.Session, "scan", path.Scan)
+		u.cfg.Logger.Warn("upgrade: a series has no metadata on its storage", "patient", path.Patient, "study", path.Study, "series", path.Series)
 		return nil
 	}
 	switch sidecar.VersionOf(head) {
@@ -169,36 +169,36 @@ func (u *upgrader) scan(ctx context.Context, sc tenant.CatalogScan) error {
 		return u.settleDigest(ctx, u.cat, sc.Storage, path, key)
 	case sidecar.VersionFrames:
 	case 1:
-		u.rep.ScansWaiting++
+		u.rep.SeriesWaiting++
 		return nil
 	default:
-		u.rep.ScansLeft++
-		u.cfg.Logger.Warn("upgrade: a scan's metadata is not in a form this version reads; it is left as it is",
-			"subject", path.Subject, "session", path.Session, "scan", path.Scan)
+		u.rep.SeriesLeft++
+		u.cfg.Logger.Warn("upgrade: a series' metadata is not in a form this version reads; it is left as it is",
+			"patient", path.Patient, "study", path.Study, "series", path.Series)
 		return nil
 	}
 	n, err := u.rewrite(ctx, sc.Storage, path, key)
 	switch {
 	case errors.Is(err, errDisagree) || errors.Is(err, sidecar.ErrFormat) || errors.Is(err, sidecar.ErrOrder) || errors.Is(err, sidecar.ErrIncomplete):
-		u.rep.ScansLeft++
-		u.cfg.Logger.Warn("upgrade: a scan's metadata is left as it is for the next pass", "subject", path.Subject,
-			"session", path.Session, "scan", path.Scan, "reason", err.Error())
+		u.rep.SeriesLeft++
+		u.cfg.Logger.Warn("upgrade: a series' metadata is left as it is for the next pass", "patient", path.Patient,
+			"study", path.Study, "series", path.Series, "reason", err.Error())
 		// The digest dropped before the put that did not land is the file's
 		// still: recorded again.
 		return u.settleDigest(ctx, u.cat, sc.Storage, path, key)
 	case err != nil:
 		return err
 	case n > 0:
-		u.rep.ScansDone++
+		u.rep.SeriesDone++
 		u.rep.InstancesDone += n
 	}
 	return nil
 }
 
-// rewrite replaces the scan's sidecar of version 2 by one of version 3,
+// rewrite replaces the series' sidecar of version 2 by one of version 3,
 // admitted by the gate of writes to the storage, on the place the storage
-// names once admitted, and under the scan's lock so no reception writes the
-// scan meanwhile and the rows read are the ones its lines were written for.
+// names once admitted, and under the series' lock so no reception writes the
+// series meanwhile and the rows read are the ones its lines were written for.
 // It returns how many lines it wrote, 0 when the sidecar was not of version
 // 2 under the lock.
 func (u *upgrader) rewrite(ctx context.Context, storage string, path label.Path, key string) (int64, error) {
@@ -216,17 +216,17 @@ func (u *upgrader) rewrite(ctx context.Context, storage string, path label.Path,
 	if !ok || sidecar.VersionOf(head) != sidecar.VersionFrames {
 		return 0, nil
 	}
-	sc, err := u.cat.CatalogScan(ctx, path)
+	sc, err := u.cat.CatalogSeries(ctx, path)
 	if err != nil {
 		return 0, u.catalogError(err)
 	}
-	scan, err := u.header(ctx, sc, path)
+	series, err := u.header(ctx, sc, path)
 	if err != nil {
 		return 0, err
 	}
 	old, err := store.Read(ctx, key, 0, -1)
 	if err != nil {
-		return 0, storageError(err, "the scan's metadata cannot be read")
+		return 0, storageError(err, "the series' metadata cannot be read")
 	}
 	defer func() { _ = old.Close() }()
 	// The digest of the file replaced is dropped before the put, so a
@@ -239,11 +239,11 @@ func (u *upgrader) rewrite(ctx context.Context, storage string, path label.Path,
 	pr, pw := io.Pipe()
 	done := make(chan error, 1)
 	go func() {
-		got, err := sidecar.Upgrade(pw, old, scan, func(in sidecar.Instance) (sidecar.Instance, error) {
+		got, err := sidecar.Upgrade(pw, old, series, func(in sidecar.Instance) (sidecar.Instance, error) {
 			return u.fill(ctx, held, in)
 		})
 		if err == nil {
-			// A row the sidecar has no line for is a scan the lines do not
+			// A row the sidecar has no line for is a series the lines do not
 			// describe whole; the put is cut off and nothing is replaced.
 			var more bool
 			if more, err = held.more(ctx); err == nil && more {
@@ -260,7 +260,7 @@ func (u *upgrader) rewrite(ctx context.Context, storage string, path label.Path,
 		return 0, merr
 	}
 	if perr != nil {
-		return 0, storageError(perr, "the scan's metadata cannot be written")
+		return 0, storageError(perr, "the series' metadata cannot be written")
 	}
 	if err := recordRewrite(ctx, u.cat, u.cfg.Clock.Now(), sc.SeriesUID, storage, w); err != nil {
 		return 0, err
@@ -268,12 +268,12 @@ func (u *upgrader) rewrite(ctx context.Context, storage string, path label.Path,
 	return n, nil
 }
 
-// catalogError keeps the catalog's failure with its kind; a scan or session
-// the catalog no longer has is a scan gone since it was listed, left for the
+// catalogError keeps the catalog's failure with its kind; a series or study
+// the catalog no longer has is a series gone since it was listed, left for the
 // next pass.
 func (u *upgrader) catalogError(err error) error {
 	if fault.KindOf(err) == fault.NotFound {
-		return fmt.Errorf("%w: the catalog no longer has the scan", errDisagree)
+		return fmt.Errorf("%w: the catalog no longer has the series", errDisagree)
 	}
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return err
@@ -285,29 +285,29 @@ func (u *upgrader) catalogError(err error) error {
 	return fault.Wrap(k, err, "the catalog cannot be read")
 }
 
-// header returns the scan's header from the catalog: its session's study,
+// header returns the series' header from the catalog: its study's Study Instance UID,
 // receiver, routing and study date, its own series, receiver, values and
 // times. A receiver the catalog holds none for is written empty, as the
-// catalog says, so such a scan is rewritten once like any other.
-func (u *upgrader) header(ctx context.Context, sc tenant.CatalogScan, path label.Path) (sidecar.ScanHeader, error) {
-	se, err := u.cat.CatalogSession(ctx, path.Subject, path.Session)
+// catalog says, so such a series is rewritten once like any other.
+func (u *upgrader) header(ctx context.Context, sc tenant.CatalogSeries, path label.Path) (sidecar.SeriesHeader, error) {
+	se, err := u.cat.CatalogStudy(ctx, path.Patient, path.Study)
 	if err != nil {
-		return sidecar.ScanHeader{}, u.catalogError(err)
+		return sidecar.SeriesHeader{}, u.catalogError(err)
 	}
 	labels, err := u.cat.CatalogLabels(ctx, se.StudyUID, []string{sc.SeriesUID})
 	if err != nil {
-		return sidecar.ScanHeader{}, u.catalogError(err)
+		return sidecar.SeriesHeader{}, u.catalogError(err)
 	}
 	values := sc.Values
 	values.StudyDate = se.StudyDate
-	h := sidecar.ScanHeader{StudyUID: se.StudyUID, SeriesUID: sc.SeriesUID, SessionReceiver: se.Receiver, Receiver: sc.Receiver,
+	h := sidecar.SeriesHeader{StudyUID: se.StudyUID, SeriesUID: sc.SeriesUID, StudyReceiver: se.Receiver, Receiver: sc.Receiver,
 		Values: sidecar.ValuesOf(values), Created: sc.Created.UTC(), Updated: sc.Updated.UTC(),
-		IDs: sidecar.IDsOf(tenant.CatalogIDs{Subject: sc.SubjectID, Session: sc.SessionID, Scan: sc.ID})}
-	if labels.Session != nil {
-		h.Route = sidecar.RouteOf(labels.Session.Route)
+		IDs: sidecar.IDsOf(tenant.CatalogIDs{Patient: sc.PatientID, Study: sc.StudyID, Series: sc.ID})}
+	if labels.Study != nil {
+		h.Route = sidecar.RouteOf(labels.Study.Route)
 	}
 	if err := h.Validate(); err != nil {
-		return sidecar.ScanHeader{}, fmt.Errorf("%w: %w", errDisagree, err)
+		return sidecar.SeriesHeader{}, fmt.Errorf("%w: %w", errDisagree, err)
 	}
 	return h, nil
 }
@@ -382,19 +382,19 @@ func (u *upgrader) profileSum(ctx context.Context, ref tenant.ProfileRef) (strin
 	return vs[ref.Version], nil
 }
 
-// heldRows reads a scan's held instances in order of SOP Instance UID, a
+// heldRows reads a series' held instances in order of SOP Instance UID, a
 // page at a time, alongside the sidecar's lines in the same order.
 type heldRows struct {
 	cat    UpgradeCatalog
 	path   label.Path
 	cursor string
-	rows   []tenant.ScanInstance
+	rows   []tenant.SeriesInstance
 	pos    int
 	done   bool
 }
 
 // fetch makes sure the next row is at hand, reading a page when it is not;
-// false when the scan has no more.
+// false when the series has no more.
 func (h *heldRows) fetch(ctx context.Context) (bool, error) {
 	for h.pos >= len(h.rows) {
 		if h.done {
@@ -403,7 +403,7 @@ func (h *heldRows) fetch(ctx context.Context) (bool, error) {
 		rows, next, err := h.cat.ListHeldInstances(ctx, h.path, master.Page{Limit: heldPage, Cursor: h.cursor})
 		if err != nil {
 			if fault.KindOf(err) == fault.NotFound {
-				return false, fmt.Errorf("%w: the catalog no longer has the scan", errDisagree)
+				return false, fmt.Errorf("%w: the catalog no longer has the series", errDisagree)
 			}
 			return false, fault.Wrap(fault.Unavailable, err, "the catalog cannot be read")
 		}
@@ -416,18 +416,18 @@ func (h *heldRows) fetch(ctx context.Context) (bool, error) {
 // (instances the sidecar has no line for: that is a disagreement, found as
 // the first row that is not the line's), and false when the next row is
 // another instance.
-func (h *heldRows) seek(ctx context.Context, uid string) (tenant.ScanInstance, bool, error) {
+func (h *heldRows) seek(ctx context.Context, uid string) (tenant.SeriesInstance, bool, error) {
 	ok, err := h.fetch(ctx)
 	if err != nil || !ok {
-		return tenant.ScanInstance{}, false, err
+		return tenant.SeriesInstance{}, false, err
 	}
 	row := h.rows[h.pos]
 	if row.SOPInstanceUID != uid {
-		return tenant.ScanInstance{}, false, nil
+		return tenant.SeriesInstance{}, false, nil
 	}
 	h.pos++
 	return row, true, nil
 }
 
-// more reports whether the scan has a row not yet matched to a line.
+// more reports whether the series has a row not yet matched to a line.
 func (h *heldRows) more(ctx context.Context) (bool, error) { return h.fetch(ctx) }

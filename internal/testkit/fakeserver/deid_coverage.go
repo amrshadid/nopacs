@@ -97,7 +97,7 @@ func (h deidHandler) RefreshCoverage(_ context.Context, req *v1.RefreshCoverageR
 	id := s.newJobID(req.GetTenant())
 	now := timestamppb.New(s.now())
 	j := &v1.Job{Id: id, Kind: &v1.Job_DeidCoverage{DeidCoverage: &v1.DeidCoverageJob{}}, State: v1.JobState_JOB_STATE_DONE,
-		Counts: &v1.JobCounts{Scans: 4, ScansDone: 4, Instances: 4, InstancesSent: 4, Listed: true}, CreateTime: now, StateTime: now, EndTime: now}
+		Counts: &v1.JobCounts{Series: 4, SeriesDone: 4, Instances: 4, InstancesSent: 4, Listed: true}, CreateTime: now, StateTime: now, EndTime: now}
 	s.arch.jobs[key(req.GetTenant(), id)] = j
 	if s.deid.coverage == nil {
 		s.deid.coverage = map[string]*coverage{}

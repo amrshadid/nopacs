@@ -53,7 +53,7 @@ import "google/protobuf/timestamp.proto";
 // installation allows it.
 //
 // Primaries and replicas. The storage a receiver or a route names, where a
-// scan is archived first, is a primary. A replica is another storage of the
+// series is archived first, is a primary. A replica is another storage of the
 // same tenant, with replica_of naming its primary, that holds a
 // byte-identical copy of the primary's objects under the same keys: the
 // DICOM files, the manifests and metadata, the correction records and the
@@ -257,12 +257,12 @@ service StorageService {
 }
 
 // Storage is a place a tenant's archived files are written to. In this
-// version its keys form two trees, data/<subject>/<session>/<scan>/ for the
-// DICOM files, one object per instance, and meta/<subject>/<session>/<scan>/
-// for each scan's manifest and metadata, with the records of corrections
+// version its keys form two trees, data/<patient>/<study>/<series>/ for the
+// DICOM files, one object per instance, and meta/<patient>/<study>/<series>/
+// for each series' manifest and metadata, with the records of corrections
 // under meta/.corrections/ (CorrectionService) and of holds under
 // meta/.holds/ (RetentionService); labels never start with a dot, so these
-// are never a subject's tree. The catalog records each file's
+// are never a patient's tree. The catalog records each file's
 // place as a key, an offset and a length, so a later version may pack files
 // differently without changing what this API answers. It never carries a
 // secret.
@@ -380,9 +380,9 @@ enum S3RecallTier {
 }
 
 // ReplicaStatus is how far one replica is from its primary. A replica is
-// in step for a scan when it holds, verified, every object the scan's
+// in step for a series when it holds, verified, every object the series'
 // current manifest names, and that manifest; reads turn only to a replica
-// in step for the scan they read. The counts are kept in the tenant's
+// in step for the series they read. The counts are kept in the tenant's
 // database with each copy, so they are not counted per call.
 message ReplicaStatus {
   // The replica's name.
@@ -394,35 +394,35 @@ message ReplicaStatus {
   // Its tier.
   StorageTier tier = 3;
 
-  // The primary's scans it holds in step, at the manifest the catalog
+  // The primary's series it holds in step, at the manifest the catalog
   // holds now.
-  int64 scans_in_step = 4;
+  int64 series_in_step = 4;
 
-  // The scans waiting to be copied to it: archived, replaced or relabeled
+  // The series waiting to be copied to it: archived, replaced or relabeled
   // on the primary since it was last in step for them, or never copied.
-  int64 scans_pending = 5;
+  int64 series_pending = 5;
 
-  // The scans being copied to it now.
-  int64 scans_copying = 6;
+  // The series being copied to it now.
+  int64 series_copying = 6;
 
-  // The scans for which a scrub found an object of the replica missing or
+  // The series for which a scrub found an object of the replica missing or
   // damaged; the server copies those objects again from the primary,
   // verified, unasked, since a replica is the server's own copy.
-  int64 scans_damaged = 7;
+  int64 series_damaged = 7;
 
   // The objects of the replica a scrub found missing or damaged and not
   // yet copied again.
   int64 objects_damaged = 8;
 
-  // How long the oldest scan not in step has waited, measured by the
+  // How long the oldest series not in step has waited, measured by the
   // server's clock from the commit that made it pending; zero when every
-  // scan is in step. Past the tenant's replica.lag-alert an
-  // EVENT_TYPE_REPLICA_BEHIND event is made. Until a scan is in step its
+  // series is in step. Past the tenant's replica.lag-alert an
+  // EVENT_TYPE_REPLICA_BEHIND event is made. Until a series is in step its
   // only copy is the primary's.
   google.protobuf.Duration lag = 9;
 
-  // When the oldest scan not in step became pending. Absent when every
-  // scan is in step.
+  // When the oldest series not in step became pending. Absent when every
+  // series is in step.
   google.protobuf.Timestamp oldest_pending_time = 10;
 
   // Whether the replica lies at the same S3 endpoint and in the same bucket
@@ -433,7 +433,7 @@ message ReplicaStatus {
 
   // Why the last copy to it, or read from it, failed, from a fixed list;
   // STORAGE_FAULT_UNSPECIFIED when the last one succeeded. A replica that
-  // does not answer holds its scans pending: it never fails a reception.
+  // does not answer holds its series pending: it never fails a reception.
   StorageFault last_fault = 12;
 
   // When last_fault was seen. Absent with no fault.

@@ -152,7 +152,7 @@ func (u *unitRun) renew(cancel context.CancelFunc) {
 	}
 }
 
-// stopping returns errStopped when the unit must end before its next scan.
+// stopping returns errStopped when the unit must end before its next series.
 func (u *unitRun) stopping() error {
 	if u.ctx.Err() != nil || u.t.isRetired() {
 		return errStopped
@@ -224,7 +224,7 @@ func (u *unitRun) run() error {
 // drain waits, for a replace, until nothing in the process writes the
 // tenant's catalog in use (Config.Drain), before the build reads a storage
 // and so before the activation: a file archived after the build passed its
-// scan would leave the catalog at the activation. A compare changes no
+// series would leave the catalog at the activation. A compare changes no
 // catalog and waits for nothing. It runs at every start of the unit, a
 // build resumed after a restart included, since what it waits for may have
 // started again in between.
@@ -272,15 +272,15 @@ func (u *unitRun) end() error {
 // storageNames returns the names of the tenant's storages a catalog is made
 // from, in order, and the storage each is read from (by name, the storage
 // itself unless named otherwise): every storage but a replica, which holds
-// its primary's keys, so a scan read from both would be one series on two
+// its primary's keys, so a series read from both would be one series on two
 // storages, and one read from the replica alone would name the replica as
 // where the catalog's files are.
 //
 // A compare that names the one storage it reads from
 // (tenant.RebuildJob.FromStorage) reads that storage alone: a replica is
-// read for its primary, the scans it holds written under the primary's
+// read for its primary, the series it holds written under the primary's
 // name, so the compare says whether the replica alone holds the catalog's
-// scans of its primary as the catalog places them (what a switch to it
+// series of its primary as the catalog places them (what a switch to it
 // needs); another storage is read for itself.
 func (u *unitRun) storageNames() ([]string, map[string]string, error) {
 	var names []string
@@ -319,7 +319,7 @@ func (u *unitRun) storageNames() ([]string, map[string]string, error) {
 	}
 }
 
-// build writes every scan of every storage into the shadow, from where the
+// build writes every series of every storage into the shadow, from where the
 // shadow's cursor stands, and finishes it.
 func (u *unitRun) build() error {
 	ctx, cancel := u.op()
@@ -398,17 +398,17 @@ func (u *unitRun) build() error {
 			u.log.Warn("rebuilds: hold records on a storage do not verify under the installation key, or are not in their form; "+
 				"they make no hold", "storage", name, "records", len(found.Refused))
 		}
-		if err := listScans(u.ctx, st, prog.Cursor.After, func(k scanKeys) error {
+		if err := listSeries(u.ctx, st, prog.Cursor.After, func(k seriesKeys) error {
 			if err := u.stopping(); err != nil {
 				return err
 			}
 			var err error
-			prog, err = u.buildScan(st, name, k, h, prog)
+			prog, err = u.buildSeries(st, name, k, h, prog)
 			if err == nil {
-				u.reached("scan")
+				u.reached("series")
 			}
-			if err == nil && u.sup.cfg.seams.afterScan != nil {
-				u.sup.cfg.seams.afterScan(k.key)
+			if err == nil && u.sup.cfg.seams.afterSeries != nil {
+				u.sup.cfg.seams.afterSeries(k.key)
 			}
 			return err
 		}); err != nil {
@@ -448,26 +448,26 @@ func (u *unitRun) build() error {
 	return err
 }
 
-// buildScan reads one scan and writes it into the shadow, or what of it was
+// buildSeries reads one series and writes it into the shadow, or what of it was
 // left out and why.
-func (u *unitRun) buildScan(st Storage, storage string, k scanKeys, h *hides, prog tenant.RebuildProgress) (tenant.RebuildProgress, error) {
-	r, err := readScan(u.ctx, st, storage, k.path)
+func (u *unitRun) buildSeries(st Storage, storage string, k seriesKeys, h *hides, prog tenant.RebuildProgress) (tenant.RebuildProgress, error) {
+	r, err := readSeries(u.ctx, st, storage, k.path)
 	if err != nil {
 		return prog, err
 	}
 	leaveOut := func(tally string, files, bytes int64) (tenant.RebuildProgress, error) {
 		ctx, cancel := u.op()
 		defer cancel()
-		return u.p.RebuildScan(ctx, tenant.RebuildScanWrite{Fence: u.fence, From: prog.Cursor, Key: k.key, Done: true, LeftOut: files,
+		return u.p.RebuildSeries(ctx, tenant.RebuildSeriesWrite{Fence: u.fence, From: prog.Cursor, Key: k.key, Done: true, LeftOut: files,
 			LeftOutBytes: bytes, Tallies: map[string]int64{tally: 1}})
 	}
 	if r.unreadable != "" {
-		u.log.Warn("rebuilds: a scan is left out", "subject", k.path.Subject, "session", k.path.Session, "scan", k.path.Scan,
+		u.log.Warn("rebuilds: a series is left out", "patient", k.path.Patient, "study", k.path.Study, "series", k.path.Series,
 			"why", r.unreadable)
 		return leaveOut(tenant.TallyLeftOutUnreadable, r.files, r.bytes)
 	}
-	key := hideKey(k.path, r.scan.SeriesUID)
-	if h.scans[key] {
+	key := hideKey(k.path, r.series.SeriesUID)
+	if h.seriesList[key] {
 		return leaveOut(tenant.TallyLeftOutDeleted, r.files, r.bytes)
 	}
 	var hidden, hiddenBytes int64
@@ -494,10 +494,10 @@ func (u *unitRun) buildScan(st Storage, storage string, k scanKeys, h *hides, pr
 	}
 	first := prog.Cursor.Partial != k.key
 	if first {
-		// Every instance of the scan is asked of the shadow before its
-		// first write, as its profiles are: an instance another scan holds
-		// met in a later batch, after the scan was written in part, could
-		// no longer leave the scan out whole.
+		// Every instance of the series is asked of the shadow before its
+		// first write, as its profiles are: an instance another series holds
+		// met in a later batch, after the series was written in part, could
+		// no longer leave the series out whole.
 		holder, err := u.instancesHeld(r.instances)
 		if err != nil {
 			return prog, err
@@ -507,7 +507,7 @@ func (u *unitRun) buildScan(st Storage, storage string, k scanKeys, h *hides, pr
 			if holder != storage {
 				tally = tenant.TallySeriesOnTwoStorages
 			}
-			u.log.Warn("rebuilds: a scan is left out", "subject", k.path.Subject, "session", k.path.Session, "scan", k.path.Scan,
+			u.log.Warn("rebuilds: a series is left out", "patient", k.path.Patient, "study", k.path.Study, "series", k.path.Series,
 				"why", tally)
 			return leaveOut(tally, r.files, r.bytes)
 		}
@@ -520,16 +520,16 @@ func (u *unitRun) buildScan(st Storage, storage string, k scanKeys, h *hides, pr
 	}
 	for {
 		n := min(u.sup.cfg.seams.batch, len(ins))
-		w := tenant.RebuildScanWrite{Fence: u.fence, From: prog.Cursor, Key: k.key, Scan: &r.scan, Instances: ins[:n], Done: n == len(ins)}
+		w := tenant.RebuildSeriesWrite{Fence: u.fence, From: prog.Cursor, Key: k.key, Series: &r.series, Instances: ins[:n], Done: n == len(ins)}
 		if w.Done && hidden > 0 {
 			w.LeftOut, w.LeftOutBytes, w.Tallies = hidden, hiddenBytes, map[string]int64{tenant.TallyLeftOutDeleted: 1}
 		}
 		ctx, cancel := u.op()
-		next, err := u.p.RebuildScan(ctx, w)
+		next, err := u.p.RebuildSeries(ctx, w)
 		cancel()
 		if err != nil {
 			if tally := refusedTally(err); tally != "" && first {
-				u.log.Warn("rebuilds: a scan is left out", "subject", k.path.Subject, "session", k.path.Session, "scan", k.path.Scan,
+				u.log.Warn("rebuilds: a series is left out", "patient", k.path.Patient, "study", k.path.Study, "series", k.path.Series,
 					"why", tally)
 				return leaveOut(tally, r.files, r.bytes)
 			}
@@ -542,7 +542,7 @@ func (u *unitRun) buildScan(st Storage, storage string, k scanKeys, h *hides, pr
 	}
 }
 
-// instancesHeld returns the storage of a scan of the shadow that holds one
+// instancesHeld returns the storage of a series of the shadow that holds one
 // of the instances, "" when none does, asking the shadow a batch at a
 // time.
 func (u *unitRun) instancesHeld(ins []tenant.RebuiltInstance) (string, error) {
@@ -563,9 +563,9 @@ func (u *unitRun) instancesHeld(ins []tenant.RebuiltInstance) (string, error) {
 	return "", nil
 }
 
-// refusedTally returns the tally of a scan the shadow refused whole, or ""
-// for any other failure: a series or an instance held by a scan of another
-// storage is two storages' series, one held by a scan of the same storage
+// refusedTally returns the tally of a series the shadow refused whole, or ""
+// for any other failure: a series or an instance held by a series of another
+// storage is two storages' series, one held by a series of the same storage
 // is that storage naming it twice.
 func refusedTally(err error) string {
 	var lc *tenant.LabelConflict
@@ -583,7 +583,7 @@ func refusedTally(err error) string {
 }
 
 // profilesKnown reports whether the tenant has every profile version the
-// instances name, so a scan is never written in part and then refused.
+// instances name, so a series is never written in part and then refused.
 func (u *unitRun) profilesKnown(ins []tenant.RebuiltInstance) (bool, error) {
 	seen := map[tenant.ProfileRef]bool{}
 	for _, in := range ins {

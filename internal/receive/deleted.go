@@ -9,8 +9,8 @@ import (
 
 // holdDeleted holds, as was_deleted, every file of the reception that
 // names data a delete removed (Corrections.DeletedMatches): its SOP
-// Instance UID, its Series Instance UID, its study, or, after a subject was
-// deleted, the subject label it would be archived under. A consent
+// Instance UID, its Series Instance UID, its study, or, after a patient was
+// deleted, the patient label it would be archived under. A consent
 // withdrawn must not be undone by the next time a scanner or a peer sends
 // the study again. It returns the series with the files left, each in its
 // order; a series with none left is dropped. The records' ids are made from
@@ -24,7 +24,7 @@ import (
 // it was kept. A run again after a stop between the two finds the bytes
 // still there and removes them; the archive step never sees such a file
 // (its copy is gone, and its record holds it).
-func (p *Pipeline) holdDeleted(ctx context.Context, w tenant.Work, r tenant.Reception, groups []series, subject string) ([]series, error) {
+func (p *Pipeline) holdDeleted(ctx context.Context, w tenant.Work, r tenant.Reception, groups []seriesUID, patient string) ([]seriesUID, error) {
 	var seriesUIDs, instances []string
 	for _, g := range groups {
 		seriesUIDs = append(seriesUIDs, g.uid)
@@ -36,14 +36,14 @@ func (p *Pipeline) holdDeleted(ctx context.Context, w tenant.Work, r tenant.Rece
 	for start := 0; start == 0 || start < max(len(seriesUIDs), len(instances)); start += tenant.MaxDeletedProbe {
 		probe := tenant.DeletedProbe{Series: window(seriesUIDs, start), Instances: window(instances, start)}
 		if start == 0 {
-			probe.Subject, probe.StudyUID = subject, r.StudyUID
+			probe.Patient, probe.StudyUID = patient, r.StudyUID
 		}
 		m, err := p.store.DeletedMatches(ctx, probe)
 		if err != nil {
 			return nil, err
 		}
 		if start == 0 {
-			match.Subject, match.Study = m.Subject, m.Study
+			match.Patient, match.Study = m.Patient, m.Study
 		}
 		for k, v := range m.Series {
 			match.Series[k] = v
@@ -54,9 +54,9 @@ func (p *Pipeline) holdDeleted(ctx context.Context, w tenant.Work, r tenant.Rece
 	}
 	var records []tenant.QuarantinedFile
 	var gone []string
-	var left []series
+	var left []seriesUID
 	for _, g := range groups {
-		kept := series{uid: g.uid}
+		kept := seriesUID{uid: g.uid}
 		for _, f := range g.files {
 			if id := match.Of(g.uid, f.SOPInstanceUID); id != "" {
 				q := p.holdRecord(r, f, tenant.QuarantineWasDeleted, map[string]string{"correction": id})

@@ -1,4 +1,4 @@
-"""The numbers of the proof of sending: how fast a session goes to Orthanc
+"""The numbers of the proof of sending: how fast a study goes to Orthanc
 by each kind of sender, with 1, 2 and 4 associations. sending.py runs it."""
 
 import os
@@ -16,7 +16,7 @@ def seconds(j):
 
 
 def bench(p, orthanc, port):
-    """The numbers: one session of 400 small instances in 4 series, sent by
+    """The numbers: one study of 400 small instances in 4 series, sent by
     each kind of sender with 1, 2 and 4 associations (requests at once)."""
     files, study = many(os.path.join(sendkit.CORPUS, CT[0]), os.path.join(p.work, "studies", "bench"), 400, "PRV-SEND-BENCH", series=4)
     held, labels = p.archive(port, files, study)

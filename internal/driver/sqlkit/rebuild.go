@@ -14,12 +14,12 @@ import (
 // implementation both drivers answer with. The shadow catalog is reached
 // through the driver's ShadowHost: tables of the catalog's shape whose
 // names the statements here write with ShadowHost.Prefix, so the same
-// statement writes "rebuild_shadow.scans" on SQLite (a file attached to the
-// tenant's connection) and "scratch.scans" on Postgres (a schema of the
+// statement writes "rebuild_shadow.series" on SQLite (a file attached to the
+// tenant's connection) and "scratch.series" on Postgres (a schema of the
 // tenant's database). The shadow also holds the build's own two tables,
 // rebuild_state (one row: the job, whether its tables are made, the
 // cursor, the counts) and rebuild_tallies, written in the transaction of
-// every scan written, so they are atomic with the rows they count on
+// every series written, so they are atomic with the rows they count on
 // either database: on SQLite a transaction over two attached files in
 // write-ahead mode is atomic per file, not across them
 // (sqlite.org/lang_attach.html), so nothing of the build's progress lives
@@ -336,9 +336,9 @@ func (k Rebuild) stateIn(ctx context.Context, tx SendingTx, scratch string) (ten
 	var out tenant.RebuildProgress
 	var made bool
 	c := &out.Cursor
-	found, err := tx.QueryRow(ctx, `SELECT job_id, made, storage, after_key, partial_key, partial_uid, complete, scans, left_out,
+	found, err := tx.QueryRow(ctx, `SELECT job_id, made, storage, after_key, partial_key, partial_uid, complete, series, left_out,
 		left_out_bytes, instances, bytes FROM `+p+`rebuild_state`, nil, &out.Job, &made, &c.Storage, &c.After, &c.Partial, &c.PartialUID,
-		&out.Complete, &out.Scans, &out.LeftOut, &out.LeftOutBytes, &out.Instances, &out.Bytes)
+		&out.Complete, &out.Series, &out.LeftOut, &out.LeftOutBytes, &out.Instances, &out.Bytes)
 	if err != nil {
 		return out, err
 	}
@@ -438,39 +438,39 @@ func (k Rebuild) FinishRebuildStorage(ctx context.Context, fence tenant.WorkFenc
 
 // finishShadow gives every row of the shadow its derived values, computed
 // from the rows it holds as a reception's commits keep them running in the
-// catalog in use (the scans', sessions' and subjects' counts and times, the
-// scans' and sessions' as_received, the sessions' modalities, the receptions'
-// scans, the totals), and marks the build complete.
+// catalog in use (the series', studies' and patients' counts and times, the
+// series' and studies' as_received, the studies' modalities, the receptions'
+// series, the totals), and marks the build complete.
 func finishShadow(ctx context.Context, tx SendingTx, p string, d SendingDialect) error {
 	for _, stmt := range []string{
-		`UPDATE ` + p + `scans SET instances = (SELECT count(*) FROM ` + p + `instances AS i WHERE i.scan_id = scans.id),
-			bytes = (SELECT coalesce(sum(i.size), 0) FROM ` + p + `instances AS i WHERE i.scan_id = scans.id),
-			as_received = EXISTS (SELECT 1 FROM ` + p + `instances AS i WHERE i.scan_id = scans.id AND i.profile_version_id IS NULL)`,
-		`DELETE FROM ` + p + `scans WHERE instances = 0`,
-		`DELETE FROM ` + p + `sessions WHERE NOT EXISTS (SELECT 1 FROM ` + p + `scans AS c WHERE c.session_id = sessions.id)`,
-		`DELETE FROM ` + p + `subjects WHERE NOT EXISTS (SELECT 1 FROM ` + p + `sessions AS e WHERE e.subject_id = subjects.id)`,
-		`UPDATE ` + p + `sessions SET scan_count = (SELECT count(*) FROM ` + p + `scans AS c WHERE c.session_id = sessions.id),
-			instance_count = (SELECT coalesce(sum(c.instances), 0) FROM ` + p + `scans AS c WHERE c.session_id = sessions.id),
-			bytes = (SELECT coalesce(sum(c.bytes), 0) FROM ` + p + `scans AS c WHERE c.session_id = sessions.id),
-			created = (SELECT min(c.created) FROM ` + p + `scans AS c WHERE c.session_id = sessions.id),
-			updated = (SELECT max(c.updated) FROM ` + p + `scans AS c WHERE c.session_id = sessions.id),
-			as_received = EXISTS (SELECT 1 FROM ` + p + `scans AS c WHERE c.session_id = sessions.id AND c.as_received)`,
-		`UPDATE ` + p + `subjects SET session_count = (SELECT count(*) FROM ` + p + `sessions AS e WHERE e.subject_id = subjects.id),
-			instance_count = (SELECT coalesce(sum(e.instance_count), 0) FROM ` + p + `sessions AS e WHERE e.subject_id = subjects.id),
-			bytes = (SELECT coalesce(sum(e.bytes), 0) FROM ` + p + `sessions AS e WHERE e.subject_id = subjects.id),
-			created = (SELECT min(e.created) FROM ` + p + `sessions AS e WHERE e.subject_id = subjects.id),
-			updated = (SELECT max(e.updated) FROM ` + p + `sessions AS e WHERE e.subject_id = subjects.id)`,
-		`DELETE FROM ` + p + `session_modalities`,
-		`INSERT INTO ` + p + `session_modalities (session_id, modality, created) SELECT DISTINCT c.session_id, c.modality, e.created
-			FROM ` + p + `scans AS c JOIN ` + p + `sessions AS e ON e.id = c.session_id WHERE c.modality <> ''`,
-		`DELETE FROM ` + p + `reception_scans`,
-		`INSERT INTO ` + p + `reception_scans (reception_id, scan_id, instances, bytes) SELECT reception_id, scan_id, count(*), sum(size)
-			FROM ` + p + `instances GROUP BY reception_id, scan_id`,
+		`UPDATE ` + p + `series SET instances = (SELECT count(*) FROM ` + p + `instances AS i WHERE i.series_id = series.id),
+			bytes = (SELECT coalesce(sum(i.size), 0) FROM ` + p + `instances AS i WHERE i.series_id = series.id),
+			as_received = EXISTS (SELECT 1 FROM ` + p + `instances AS i WHERE i.series_id = series.id AND i.profile_version_id IS NULL)`,
+		`DELETE FROM ` + p + `series WHERE instances = 0`,
+		`DELETE FROM ` + p + `studies WHERE NOT EXISTS (SELECT 1 FROM ` + p + `series AS c WHERE c.study_id = studies.id)`,
+		`DELETE FROM ` + p + `patients WHERE NOT EXISTS (SELECT 1 FROM ` + p + `studies AS e WHERE e.patient_id = patients.id)`,
+		`UPDATE ` + p + `studies SET series_count = (SELECT count(*) FROM ` + p + `series AS c WHERE c.study_id = studies.id),
+			instance_count = (SELECT coalesce(sum(c.instances), 0) FROM ` + p + `series AS c WHERE c.study_id = studies.id),
+			bytes = (SELECT coalesce(sum(c.bytes), 0) FROM ` + p + `series AS c WHERE c.study_id = studies.id),
+			created = (SELECT min(c.created) FROM ` + p + `series AS c WHERE c.study_id = studies.id),
+			updated = (SELECT max(c.updated) FROM ` + p + `series AS c WHERE c.study_id = studies.id),
+			as_received = EXISTS (SELECT 1 FROM ` + p + `series AS c WHERE c.study_id = studies.id AND c.as_received)`,
+		`UPDATE ` + p + `patients SET study_count = (SELECT count(*) FROM ` + p + `studies AS e WHERE e.patient_id = patients.id),
+			instance_count = (SELECT coalesce(sum(e.instance_count), 0) FROM ` + p + `studies AS e WHERE e.patient_id = patients.id),
+			bytes = (SELECT coalesce(sum(e.bytes), 0) FROM ` + p + `studies AS e WHERE e.patient_id = patients.id),
+			created = (SELECT min(e.created) FROM ` + p + `studies AS e WHERE e.patient_id = patients.id),
+			updated = (SELECT max(e.updated) FROM ` + p + `studies AS e WHERE e.patient_id = patients.id)`,
+		`DELETE FROM ` + p + `study_modalities`,
+		`INSERT INTO ` + p + `study_modalities (study_id, modality, created) SELECT DISTINCT c.study_id, c.modality, e.created
+			FROM ` + p + `series AS c JOIN ` + p + `studies AS e ON e.id = c.study_id WHERE c.modality <> ''`,
+		`DELETE FROM ` + p + `reception_series`,
+		`INSERT INTO ` + p + `reception_series (reception_id, series_id, instances, bytes) SELECT reception_id, series_id, count(*), sum(size)
+			FROM ` + p + `instances GROUP BY reception_id, series_id`,
 		`DELETE FROM ` + p + `storage_totals`,
 		`INSERT INTO ` + p + `storage_totals (storage, bytes) SELECT c.storage, sum(i.size) FROM ` + p + `instances AS i
-			JOIN ` + p + `scans AS c ON c.id = i.scan_id GROUP BY c.storage HAVING sum(i.size) > 0`,
-		`UPDATE ` + p + `catalog_totals SET subjects = (SELECT count(*) FROM ` + p + `subjects),
-			sessions = (SELECT count(*) FROM ` + p + `sessions), scans = (SELECT count(*) FROM ` + p + `scans),
+			JOIN ` + p + `series AS c ON c.id = i.series_id GROUP BY c.storage HAVING sum(i.size) > 0`,
+		`UPDATE ` + p + `catalog_totals SET patients = (SELECT count(*) FROM ` + p + `patients),
+			studies = (SELECT count(*) FROM ` + p + `studies), series = (SELECT count(*) FROM ` + p + `series),
 			instances = (SELECT count(*) FROM ` + p + `instances)`,
 	} {
 		if _, err := tx.Exec(ctx, stmt); err != nil {

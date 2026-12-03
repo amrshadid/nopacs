@@ -27,20 +27,20 @@ const (
 // reflection-formatted method names, remove the leading slash and convert the remaining slash to a
 // period.
 const (
-	// MetadataServiceGetScanMetadataProcedure is the procedure name of the MetadataService's
-	// GetScanMetadata RPC.
-	MetadataServiceGetScanMetadataProcedure = "/nopacs.v1.MetadataService/GetScanMetadata"
+	// MetadataServiceGetSeriesMetadataProcedure is the procedure name of the MetadataService's
+	// GetSeriesMetadata RPC.
+	MetadataServiceGetSeriesMetadataProcedure = "/nopacs.v1.MetadataService/GetSeriesMetadata"
 	// MetadataServiceGetInstanceMetadataProcedure is the procedure name of the MetadataService's
 	// GetInstanceMetadata RPC.
 	MetadataServiceGetInstanceMetadataProcedure = "/nopacs.v1.MetadataService/GetInstanceMetadata"
 )
 
 var (
-	metadataServiceGetScanMetadataSpec = sync.OnceValue(func() connect.Spec {
+	metadataServiceGetSeriesMetadataSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType:       connect.StreamTypeUnary,
-			Schema:           v1.File_nopacs_v1_metadata_proto.Services().ByName("MetadataService").Methods().ByName("GetScanMetadata"),
-			Procedure:        MetadataServiceGetScanMetadataProcedure,
+			Schema:           v1.File_nopacs_v1_metadata_proto.Services().ByName("MetadataService").Methods().ByName("GetSeriesMetadata"),
+			Procedure:        MetadataServiceGetSeriesMetadataProcedure,
 			IdempotencyLevel: connect.IdempotencyNoSideEffects,
 		}
 	})
@@ -56,39 +56,39 @@ var (
 
 // MetadataServiceClient is a client for the nopacs.v1.MetadataService service.
 type MetadataServiceClient interface {
-	// GetScanMetadata answers the headers of a scan's instances, a page at a
+	// GetSeriesMetadata answers the headers of a series' instances, a page at a
 	// time, by instance id in byte order (DataService's order, within one
-	// scan).
+	// series).
 	//
 	// Role: reader on the tenant.
-	// Audit: one entry in the tenant's log, with the scan's path,
-	// "<subject>/<session>/<scan>", as its object (a label that is not valid
+	// Audit: one entry in the tenant's log, with the series' path,
+	// "<patient>/<study>/<series>", as its object (a label that is not valid
 	// is written "invalid" in it), and the count of instances answered in
 	// details.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant), invalid
-	// (also a page token made for another scan), not found (the tenant has
-	// no such subject, the subject no such session, or the session no scan
+	// (also a page token made for another series), not found (the tenant has
+	// no such patient, the patient no such study, or the study no series
 	// with that label; a tenant that does not exist, for a caller who may
-	// list every tenant), unavailable (the tenant's database or the scan's
+	// list every tenant), unavailable (the tenant's database or the series'
 	// storage does not answer, or the tenant is not ready), data loss (the
-	// scan's metadata file, or an instance's file the server had to read, is
+	// series' metadata file, or an instance's file the server had to read, is
 	// missing from the storage or is not what was archived; or the page
 	// holds an instance a scrub marked missing or damaged (ScrubJob)).
-	GetScanMetadata(context.Context, *v1.GetScanMetadataRequest) (*v1.GetScanMetadataResponse, error)
-	// GetInstanceMetadata answers the header of one instance of a scan.
+	GetSeriesMetadata(context.Context, *v1.GetSeriesMetadataRequest) (*v1.GetSeriesMetadataResponse, error)
+	// GetInstanceMetadata answers the header of one instance of a series.
 	//
 	// Role: reader on the tenant.
-	// Audit: one entry in the tenant's log, with the scan's path as its
+	// Audit: one entry in the tenant's log, with the series' path as its
 	// object; the instance id is recorded only as present, since in this
 	// version it is a SOP Instance UID as received, which no log holds.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant), invalid,
-	// not found (the tenant has no such subject, session or scan, or the scan
+	// not found (the tenant has no such patient, study or series, or the series
 	// no instance with that id; a tenant that does not exist, for a caller
 	// who may list every tenant), unavailable (the tenant's database or the
-	// scan's storage does not answer, or the tenant is not ready), data loss
-	// (the scan's metadata file, or the instance's file when the server had
+	// series' storage does not answer, or the tenant is not ready), data loss
+	// (the series' metadata file, or the instance's file when the server had
 	// to read it, is missing from the storage or is not what was archived;
 	// or a scrub marked the instance missing or damaged (ScrubJob)).
 	GetInstanceMetadata(context.Context, *v1.GetInstanceMetadataRequest) (*v1.GetInstanceMetadataResponse, error)
@@ -102,39 +102,39 @@ func NewMetadataServiceClient(client *connect.Client) MetadataServiceClient {
 
 // MetadataServiceHandler is an implementation of the nopacs.v1.MetadataService service.
 type MetadataServiceHandler interface {
-	// GetScanMetadata answers the headers of a scan's instances, a page at a
+	// GetSeriesMetadata answers the headers of a series' instances, a page at a
 	// time, by instance id in byte order (DataService's order, within one
-	// scan).
+	// series).
 	//
 	// Role: reader on the tenant.
-	// Audit: one entry in the tenant's log, with the scan's path,
-	// "<subject>/<session>/<scan>", as its object (a label that is not valid
+	// Audit: one entry in the tenant's log, with the series' path,
+	// "<patient>/<study>/<series>", as its object (a label that is not valid
 	// is written "invalid" in it), and the count of instances answered in
 	// details.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant), invalid
-	// (also a page token made for another scan), not found (the tenant has
-	// no such subject, the subject no such session, or the session no scan
+	// (also a page token made for another series), not found (the tenant has
+	// no such patient, the patient no such study, or the study no series
 	// with that label; a tenant that does not exist, for a caller who may
-	// list every tenant), unavailable (the tenant's database or the scan's
+	// list every tenant), unavailable (the tenant's database or the series'
 	// storage does not answer, or the tenant is not ready), data loss (the
-	// scan's metadata file, or an instance's file the server had to read, is
+	// series' metadata file, or an instance's file the server had to read, is
 	// missing from the storage or is not what was archived; or the page
 	// holds an instance a scrub marked missing or damaged (ScrubJob)).
-	GetScanMetadata(context.Context, *v1.GetScanMetadataRequest) (*v1.GetScanMetadataResponse, error)
-	// GetInstanceMetadata answers the header of one instance of a scan.
+	GetSeriesMetadata(context.Context, *v1.GetSeriesMetadataRequest) (*v1.GetSeriesMetadataResponse, error)
+	// GetInstanceMetadata answers the header of one instance of a series.
 	//
 	// Role: reader on the tenant.
-	// Audit: one entry in the tenant's log, with the scan's path as its
+	// Audit: one entry in the tenant's log, with the series' path as its
 	// object; the instance id is recorded only as present, since in this
 	// version it is a SOP Instance UID as received, which no log holds.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant), invalid,
-	// not found (the tenant has no such subject, session or scan, or the scan
+	// not found (the tenant has no such patient, study or series, or the series
 	// no instance with that id; a tenant that does not exist, for a caller
 	// who may list every tenant), unavailable (the tenant's database or the
-	// scan's storage does not answer, or the tenant is not ready), data loss
-	// (the scan's metadata file, or the instance's file when the server had
+	// series' storage does not answer, or the tenant is not ready), data loss
+	// (the series' metadata file, or the instance's file when the server had
 	// to read it, is missing from the storage or is not what was archived;
 	// or a scrub marked the instance missing or damaged (ScrubJob)).
 	GetInstanceMetadata(context.Context, *v1.GetInstanceMetadataRequest) (*v1.GetInstanceMetadataResponse, error)
@@ -145,7 +145,7 @@ type MetadataServiceHandler interface {
 func RegisterMetadataServiceHandler(server *connect.Server, svc MetadataServiceHandler) {
 	adapter := metadataServiceHandler{svc: svc}
 	server.Register(
-		connect.Method{Spec: metadataServiceGetScanMetadataSpec(), Handler: adapter.getScanMetadata},
+		connect.Method{Spec: metadataServiceGetSeriesMetadataSpec(), Handler: adapter.getSeriesMetadata},
 		connect.Method{Spec: metadataServiceGetInstanceMetadataSpec(), Handler: adapter.getInstanceMetadata},
 	)
 }
@@ -153,8 +153,8 @@ func RegisterMetadataServiceHandler(server *connect.Server, svc MetadataServiceH
 // UnimplementedMetadataServiceHandler returns CodeUnimplemented from all methods.
 type UnimplementedMetadataServiceHandler struct{}
 
-func (UnimplementedMetadataServiceHandler) GetScanMetadata(context.Context, *v1.GetScanMetadataRequest) (*v1.GetScanMetadataResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.MetadataService.GetScanMetadata is not implemented")
+func (UnimplementedMetadataServiceHandler) GetSeriesMetadata(context.Context, *v1.GetSeriesMetadataRequest) (*v1.GetSeriesMetadataResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.MetadataService.GetSeriesMetadata is not implemented")
 }
 
 func (UnimplementedMetadataServiceHandler) GetInstanceMetadata(context.Context, *v1.GetInstanceMetadataRequest) (*v1.GetInstanceMetadataResponse, error) {
@@ -165,9 +165,9 @@ type metadataServiceClient struct {
 	client *connect.Client
 }
 
-func (c *metadataServiceClient) GetScanMetadata(ctx context.Context, req *v1.GetScanMetadataRequest) (*v1.GetScanMetadataResponse, error) {
-	var res v1.GetScanMetadataResponse
-	if err := c.client.CallUnary(ctx, metadataServiceGetScanMetadataSpec(), req, &res); err != nil {
+func (c *metadataServiceClient) GetSeriesMetadata(ctx context.Context, req *v1.GetSeriesMetadataRequest) (*v1.GetSeriesMetadataResponse, error) {
+	var res v1.GetSeriesMetadataResponse
+	if err := c.client.CallUnary(ctx, metadataServiceGetSeriesMetadataSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -183,12 +183,12 @@ func (c *metadataServiceClient) GetInstanceMetadata(ctx context.Context, req *v1
 
 type metadataServiceHandler struct{ svc MetadataServiceHandler }
 
-func (h metadataServiceHandler) getScanMetadata(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.GetScanMetadataRequest
+func (h metadataServiceHandler) getSeriesMetadata(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.GetSeriesMetadataRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.GetScanMetadata(ctx, &req)
+	res, err := h.svc.GetSeriesMetadata(ctx, &req)
 	if err != nil {
 		return err
 	}

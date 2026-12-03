@@ -97,14 +97,14 @@ func (e *eenv) healthEvents(after string) []*tenant.WebhookHealthChanged {
 // types and holds no secret.
 func testWebhookCreate(e *eenv) {
 	start := e.now()
-	w := e.addWebhook("platform", tenant.EventSessionSettled, tenant.EventJobStep)
+	w := e.addWebhook("platform", tenant.EventStudySettled, tenant.EventJobStep)
 	history, err := e.ev.EventCursorHistory(start)
 	e.ok("EventCursorHistory", err)
 	if w.State != tenant.WebhookActive || w.Reason != "" || w.Cursor != start || w.History != history || w.Attempt != 0 ||
 		!w.NextAttempt.IsZero() || !w.LastAttempt.IsZero() || w.LastCode != 0 || w.ConsecutiveFailures != 0 {
 		e.Errorf("a new webhook: %+v", w)
 	}
-	if !slices.Equal(w.EventTypes, []tenant.EventType{tenant.EventSessionSettled, tenant.EventJobStep}) {
+	if !slices.Equal(w.EventTypes, []tenant.EventType{tenant.EventStudySettled, tenant.EventJobStep}) {
 		e.Errorf("event types %v, want the two given in order", w.EventTypes)
 	}
 	if len(w.Secrets) != 1 || w.Secrets[0].Version != 1 || !w.Secrets[0].NotAfter.IsZero() || !w.Created.Equal(at(0)) {
@@ -139,7 +139,7 @@ func testWebhookCreate(e *eenv) {
 	found := false
 	for _, a := range e.allAudit(master.AuditFilter{}) {
 		if a.Details[tenant.DetailWebhookURL] == tenant.WebhookAuditURL("https://hooks.example/platform") {
-			found = a.Details[tenant.DetailWebhookEventTypes] == "session_settled,job_step"
+			found = a.Details[tenant.DetailWebhookEventTypes] == "study_settled,job_step"
 		}
 		for k, v := range a.Details {
 			if bytes.Contains([]byte(v), sealedOf(1)) {

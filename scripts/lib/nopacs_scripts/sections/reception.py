@@ -258,13 +258,13 @@ class S3:
 
 # The catalog's held instances as the proof reads them: each with its key
 # on its storage, which a row keeps only when it is not the layout's key of
-# its scan and UID; its archived checksum, which a row keeps only when it
-# is not the received one; and its scan's study.
+# its series and UID; its archived checksum, which a row keeps only when it
+# is not the received one; and its series' Study Instance UID.
 HELD = """(SELECT i.sop_instance_uid, s.study_uid,
-    CASE WHEN i.storage_key = '' THEN 'data/' || s.subject_label || '/' || s.session_label || '/' || s.label || '/'
+    CASE WHEN i.storage_key = '' THEN 'data/' || s.patient_label || '/' || s.study_label || '/' || s.label || '/'
         || i.sop_instance_uid || '.dcm' ELSE i.storage_key END AS storage_key,
     coalesce(i.archived_sha256, i.sha256) AS archived_sha256
-    FROM instances AS i JOIN scans AS s ON s.id = i.scan_id) AS held"""
+    FROM instances AS i JOIN series AS s ON s.id = i.series_id) AS held"""
 
 def frames(resp):
     """The messages of a Connect stream, until its end."""
@@ -339,13 +339,13 @@ def read_object(p, tenant, key):
 
 
 def manifests_of(p, tenant, study):
-    """Every manifest of the study's scans, read from the storage's meta tree."""
-    rows = p.query(tenant, """SELECT subjects.label AS subject, sessions.label AS session, scans.label AS scan
-        FROM scans JOIN sessions ON sessions.id = scans.session_id JOIN subjects ON subjects.id = sessions.subject_id
-        WHERE sessions.study_uid = ?""", study)
+    """Every manifest of the Study Instance UID's series, read from the storage's meta tree."""
+    rows = p.query(tenant, """SELECT patients.label AS patient, studies.label AS study, series.label AS series
+        FROM series JOIN studies ON studies.id = series.study_id JOIN patients ON patients.id = studies.patient_id
+        WHERE studies.study_uid = ?""", study)
     out = []
     for r in rows:
-        out.append(json.loads(read_object(p, tenant, "/".join(["meta", r["subject"], r["session"], r["scan"], "manifest.json"]))))
+        out.append(json.loads(read_object(p, tenant, "/".join(["meta", r["patient"], r["study"], r["series"], "manifest.json"]))))
     return out
 
 
@@ -376,7 +376,7 @@ def wait_up(p, tenant, receiver, want="RECEIVER_STATE_UP", timeout=30):
 # ---- the sections ----
 
 def arrives(p, port):
-    """A study sent with storescu is archived as subject, session and scan;
+    """A study sent with storescu is archived as patient, study and series;
     each file is read by dcmdump and pydicom and its data set is the one
     sent; every manifest entry's checksum is the object's."""
     sent = {}
@@ -416,7 +416,7 @@ def arrives(p, port):
 
 def two_parts(p, port):
     """A study sent in two parts, a gap longer than the quiet period between
-    them: one session, two arrivals, the manifest holding both parts. Then
+    them: one study, two arrivals, the manifest holding both parts. Then
     the whole sent again: answered success, counted duplicate, nothing
     archived twice."""
     study, files = study_copy(p, CT, 6)
@@ -425,11 +425,11 @@ def two_parts(p, port):
     second = p.pynetdicom_store(port, files[3:])
     rows = wait_ended(p, "lab", study, 2)
     arrivals = sorted(r["arrival"] for r in p.query("lab", "SELECT arrival FROM receptions WHERE study_uid = ?", study))
-    sessions = p.query("lab", "SELECT count(*) AS n FROM sessions WHERE study_uid = ?", study)[0]["n"]
+    studies = p.query("lab", "SELECT count(*) AS n FROM studies WHERE study_uid = ?", study)[0]["n"]
     entries = sum(len(m["files"]) for m in manifests_of(p, "lab", study))
-    p.result("2.1 two associations, the quiet period between them: one session, two arrivals, one manifest of both",
-             first == [0] * 3 and second == [0] * 3 and sessions == 1 and arrivals == [1, 2] and entries == 6,
-             "statuses %s %s; %d session(s); arrivals %s; %d manifest entries" % (first, second, sessions, arrivals, entries),
+    p.result("2.1 two associations, the quiet period between them: one study, two arrivals, one manifest of both",
+             first == [0] * 3 and second == [0] * 3 and studies == 1 and arrivals == [1, 2] and entries == 6,
+             "statuses %s %s; %d studies; arrivals %s; %d manifest entries" % (first, second, studies, arrivals, entries),
              [dict(r) for r in rows])
     again = p.pynetdicom_store(port, files)
     wait_ended(p, "lab", study, 3)
@@ -677,9 +677,9 @@ def on_postgres(p, port):
              "statuses %s; receptions %s (psql); %d instances held (psql)" % (statuses, [x["state"] for x in rows], len(held)), bad)
     st = p.call("nopacs.v1.MonitorService/GetStatus", {"scope": {"tenant": "pg"}})["tenants"][0]
     c = st.get("counts", {})
-    want = p.query("pg", """SELECT (SELECT count(*) FROM subjects) AS subjects, (SELECT count(*) FROM sessions) AS sessions,
-        (SELECT count(*) FROM scans) AS scans, (SELECT count(*) FROM instances) AS instances""")[0]
-    got = {k: int(c.get(k, 0)) for k in ("subjects", "sessions", "scans", "instances")}
+    want = p.query("pg", """SELECT (SELECT count(*) FROM patients) AS patients, (SELECT count(*) FROM studies) AS studies,
+        (SELECT count(*) FROM series) AS series, (SELECT count(*) FROM instances) AS instances""")[0]
+    got = {k: int(c.get(k, 0)) for k in ("patients", "studies", "series", "instances")}
     p.result("11.2 the status's counts are the Postgres catalog's, read by psql", got == want, "status %s; psql %s" % (got, want))
     bad, kills = crashes(p, port, 1, tenant="pg", whens=("receiving", "archiving"))
     p.result("11.3 killed with signal 9 while receiving and while archiving on Postgres: nothing lost, nothing twice",
@@ -762,10 +762,10 @@ def numbers(p, cursor):
     counts the catalog holds, read by SQLite."""
     st = p.call("nopacs.v1.MonitorService/GetStatus", {"scope": {"tenant": "lab"}})["tenants"][0]
     c = st.get("counts", {})
-    want = p.query("lab", """SELECT (SELECT count(*) FROM subjects) AS subjects, (SELECT count(*) FROM sessions) AS sessions,
-        (SELECT count(*) FROM scans) AS scans, (SELECT count(*) FROM instances) AS instances,
+    want = p.query("lab", """SELECT (SELECT count(*) FROM patients) AS patients, (SELECT count(*) FROM studies) AS studies,
+        (SELECT count(*) FROM series) AS series, (SELECT count(*) FROM instances) AS instances,
         (SELECT count(*) FROM quarantine WHERE state = 'held') AS held""")[0]
-    got = {k: int(c.get(k, 0)) for k in ("subjects", "sessions", "scans", "instances")}
+    got = {k: int(c.get(k, 0)) for k in ("patients", "studies", "series", "instances")}
     got["held"] = int(c.get("quarantinedFiles", 0))
     p.result("8.1 the status's counts are the catalog's, read by SQLite", got == dict(want), "status %s; sqlite3 %s" % (got, dict(want)))
     conn, resp = p.watch({"scope": {"tenant": "lab"}, "cursor": cursor})

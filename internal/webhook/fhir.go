@@ -22,7 +22,7 @@ import (
 const MaxStudyBody = 4 << 20
 
 // studyTimeout bounds the read of one study for a FHIR body: the catalog's
-// rows and up to fhir.MaxListedScans metadata files from a storage, far
+// rows and up to fhir.MaxListedSeries metadata files from a storage, far
 // more than one database read's bound (opTimeout).
 const studyTimeout = 2 * time.Minute
 
@@ -76,10 +76,10 @@ func (o outgoing) header(h http.Header) {
 }
 
 // outgoing returns the request that delivers ev to w: the event's envelope
-// as JSON, or the session's ImagingStudy, posted to the URL or put on the
+// as JSON, or the study's ImagingStudy, posted to the URL or put on the
 // FHIR server whose base it is. ok is false when no request is made, and
 // early is then what to record: an event passed (a type that cannot be
-// written, or a completion of no session the catalog holds), the webhook
+// written, or a completion of no study the catalog holds), the webhook
 // paused (a body too large), or an attempt failed (the catalog not read).
 func (h *hookRun) outgoing(w tenant.Webhook, history string, ev tenant.Event, now time.Time) (out outgoing, early tenant.WebhookDelivery, ok bool) {
 	s := h.t.sup
@@ -102,18 +102,18 @@ func (h *hookRun) outgoing(w tenant.Webhook, history string, ev tenant.Event, no
 		}
 		return outgoing{url: w.URL, body: body}, early, true
 	}
-	subject, session, named := fhir.SessionOf(ev)
+	patient, study, named := fhir.StudyOf(ev)
 	if !named {
 		return out, pass, false
 	}
-	var study fhir.Study
+	var studyUID fhir.Study
 	err := errors.New("webhook: this server writes no FHIR resource")
 	if s.cfg.Study != nil {
 		ctx, cancel := context.WithTimeout(s.hard, studyTimeout)
-		study, err = s.cfg.Study(ctx, h.t.name, subject, session, w.AllowIdentified)
+		studyUID, err = s.cfg.Study(ctx, h.t.name, patient, study, w.AllowIdentified)
 		cancel()
 	}
-	if errors.Is(err, fhir.ErrNoSession) || errors.Is(err, fhir.ErrAsReceived) {
+	if errors.Is(err, fhir.ErrNoStudy) || errors.Is(err, fhir.ErrAsReceived) {
 		// Moved, purged or never archived since the event, or holding only
 		// values a sender gave that this webhook may not carry: nothing to
 		// say of the study.
@@ -129,27 +129,27 @@ func (h *hookRun) outgoing(w tenant.Webhook, history string, ev tenant.Event, no
 		d.Attempted, d.Event = true, ev.Cursor
 		return out, d, false
 	}
-	body, err := fhir.Body(study, MaxStudyBody)
+	body, err := fhir.Body(studyUID, MaxStudyBody)
 	if err != nil {
 		return out, tooLarge(phraseStudyTooLarge), false
 	}
-	return studyRequest(w, study, body), early, true
+	return studyRequest(w, studyUID, body), early, true
 }
 
 // studyRequest returns the request that delivers a study's body to w: a
 // POST of the resource to the URL, signed as every delivery; or, to a FHIR
 // server, a conditional update PUT
-// <base>/ImagingStudy?identifier=urn:dicom:uid|urn:oid:<uid>&identifier=urn:nopacs:<tenant>:session|<labels>
+// <base>/ImagingStudy?identifier=urn:dicom:uid|urn:oid:<uid>&identifier=urn:nopacs:<tenant>:study|<labels>
 // (fhir.Conditions), which the server answers 201 the first time and 200
 // after, the study's one resource updated (FHIR 4.0.1 RESTful API,
-// conditional update). The session's identifier keeps two tenants that
+// conditional update). The study's identifier keeps two tenants that
 // archive one Study Instance UID apart.
-func studyRequest(w tenant.Webhook, study fhir.Study, body []byte) outgoing {
+func studyRequest(w tenant.Webhook, studyUID fhir.Study, body []byte) outgoing {
 	if w.Mode.OrDefault() != tenant.WebhookModeFHIRServer {
 		return outgoing{url: w.URL, contentType: fhirJSON, body: body}
 	}
 	q := make([]string, 0, 2)
-	for _, c := range fhir.Conditions(study) {
+	for _, c := range fhir.Conditions(studyUID) {
 		q = append(q, "identifier="+url.QueryEscape(c))
 	}
 	return outgoing{method: http.MethodPut, contentType: fhirJSON, body: body, bearer: true,

@@ -137,11 +137,11 @@ try {
     result; a refused request throws before the first row with the usual `code`
     and `reason`. `fetch` does not expose trailers, which is why this is not in
     the browser entry.
-  - `downloadScan(clients, { tenant, subjectLabel, sessionLabel, scanLabel, directory })`
-    writes one scan's files with each one's length and SHA-256 checked as it
+  - `downloadSeries(clients, { tenant, patientLabel, studyLabel, seriesLabel, directory })`
+    writes one series' files with each one's length and SHA-256 checked as it
     arrives against what the server announced, deletes one that differs and
     throws `NopacsError` (`Code.DataLoss`), and writes `manifest-sha256.txt` in
-    the format `sha256sum -c` reads. Whole sessions and subjects, resuming and
+    the format `sha256sum -c` reads. Whole studies and patients, resuming and
     a BagIt bag are what `nopacs download` does.
   - `verifyWebhook(secret, headers, body, { toleranceSeconds?, now? })` checks
     a webhook delivery's [signature](../../docs/use/webhooks.md#verifying-a-delivery)
@@ -149,8 +149,8 @@ try {
     secret's base64 bytes) and its timestamp (five minutes either way); it
     returns when the delivery is good and throws `WebhookVerificationError`
     when it is not. Pass the body exactly as received.
-- `makeLinks(clients, { baseUrl, tenant, subjectLabel, sessionLabel, scanLabel, instanceId?, lifetimeSeconds? })`
-  makes download links for one instance, or for every instance of a scan: URLs any
+- `makeLinks(clients, { baseUrl, tenant, patientLabel, studyLabel, seriesLabel, instanceId?, lifetimeSeconds? })`
+  makes download links for one instance, or for every instance of a series: URLs any
   HTTP client fetches without a key, for a short time ([links](../../docs/use/links.md)).
   It is in both `nopacs` and `nopacs/node`.
 - To bring your own transport, build it with `nopacsInterceptors(key)` among

@@ -9,70 +9,70 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// jobScanColumns are a job's scan's columns, with its scan's labels,
-// storage and Series Instance UID, read from job_scans joined to scans:
-// empty when a delete hid the scan whole (jobScanOf then reads them from
-// its hidden row), since a storage is never empty for a scan held.
-const jobScanColumns = `js.job_id, js.scan_id, js.start_after, js.cursor, js.instances, js.bytes, js.sent, js.sent_bytes,
+// jobSeriesColumns are a job's series' columns, with its series' labels,
+// storage and Series Instance UID, read from job_series joined to series:
+// empty when a delete hid the series whole (jobSeriesOf then reads them from
+// its hidden row), since a storage is never empty for a series held.
+const jobSeriesColumns = `js.job_id, js.series_id, js.start_after, js.cursor, js.instances, js.bytes, js.sent, js.sent_bytes,
 	js.warned, js.warned_bytes, js.refused, js.refused_bytes, js.refused_not_listed, js.ended,
-	coalesce(s.subject_label, ''), coalesce(s.session_label, ''), coalesce(s.label, ''), coalesce(s.storage, ''),
+	coalesce(s.patient_label, ''), coalesce(s.study_label, ''), coalesce(s.label, ''), coalesce(s.storage, ''),
 	coalesce(s.series_uid, '')`
 
-// jobScanRow is a job's scan as its row holds it.
-type jobScanRow struct {
+// jobSeriesRow is a job's series as its row holds it.
+type jobSeriesRow struct {
 	jobID            string
-	scanID           int64
+	seriesID         int64
 	startAfter       string
 	refusedNotListed int64
-	// series is the scan's Series Instance UID.
-	series string
-	scan   tenant.JobScan
+	// series is the series' Series Instance UID.
+	seriesUID string
+	series    tenant.JobSeries
 }
 
-// scanJobScan reads one row of jobScanColumns.
-func scanJobScan(row Row) (jobScanRow, error) {
-	var r jobScanRow
-	c := &r.scan.Counts
-	err := row.Scan(&r.jobID, &r.scanID, &r.startAfter, &r.scan.Cursor, &c.Instances, &c.Bytes, &c.InstancesSent, &c.BytesSent,
-		&c.InstancesWarned, &c.BytesWarned, &c.InstancesRefused, &c.BytesRefused, &r.refusedNotListed, &r.scan.Ended,
-		&r.scan.Path.Subject, &r.scan.Path.Session, &r.scan.Path.Scan, &r.scan.Storage, &r.series)
-	c.Scans, c.Listed = 1, true
-	if r.scan.Ended {
-		c.ScansDone = 1
+// scanJobSeries reads one row of jobSeriesColumns.
+func scanJobSeries(row Row) (jobSeriesRow, error) {
+	var r jobSeriesRow
+	c := &r.series.Counts
+	err := row.Scan(&r.jobID, &r.seriesID, &r.startAfter, &r.series.Cursor, &c.Instances, &c.Bytes, &c.InstancesSent, &c.BytesSent,
+		&c.InstancesWarned, &c.BytesWarned, &c.InstancesRefused, &c.BytesRefused, &r.refusedNotListed, &r.series.Ended,
+		&r.series.Path.Patient, &r.series.Path.Study, &r.series.Path.Series, &r.series.Storage, &r.seriesUID)
+	c.Series, c.Listed = 1, true
+	if r.series.Ended {
+		c.SeriesDone = 1
 	}
 	return r, err
 }
 
-// jobScanOf reads the scan a unit sends, with the lock given on its
-// job_scans row; false when the unit sends none. A scan a delete hid whole
+// jobSeriesOf reads the series a unit sends, with the lock given on its
+// job_series row; false when the unit sends none. A series a delete hid whole
 // is still the unit's, with its labels as the delete hid them
-// (hiddenScanOf), so its unit starts, meets its instances deleted and
+// (hiddenSeriesOf), so its unit starts, meets its instances deleted and
 // ends, rather than being refused as no job's on each attempt.
-func jobScanOf(ctx context.Context, tx SendingTx, workID, lock string) (jobScanRow, bool, error) {
-	var out jobScanRow
+func jobSeriesOf(ctx context.Context, tx SendingTx, workID, lock string) (jobSeriesRow, bool, error) {
+	var out jobSeriesRow
 	found := false
-	err := tx.Query(ctx, jobScanByWorkSQL+lock, []any{workID}, func(r Row) error {
+	err := tx.Query(ctx, jobSeriesByWorkSQL+lock, []any{workID}, func(r Row) error {
 		found = true
 		var err error
-		out, err = scanJobScan(r)
+		out, err = scanJobSeries(r)
 		return err
 	})
-	if err != nil || !found || out.scan.Storage != "" {
+	if err != nil || !found || out.series.Storage != "" {
 		return out, found, err
 	}
-	return out, true, hiddenScanOf(ctx, tx, &out)
+	return out, true, hiddenSeriesOf(ctx, tx, &out)
 }
 
 // listingJobOf returns the id of the job whose listing unit is workID, or
-// "": a listing unit's subject is its job's id.
+// "": a listing unit's target is its job's id.
 func listingJobOf(ctx context.Context, tx SendingTx, workID string) (string, error) {
-	var subject string
-	found, err := tx.QueryRow(ctx, `SELECT subject FROM work WHERE id = ?`, []any{workID}, &subject)
-	if err != nil || !found || master.ValidateID("job id", subject) != nil {
+	var target string
+	found, err := tx.QueryRow(ctx, `SELECT target FROM work WHERE id = ?`, []any{workID}, &target)
+	if err != nil || !found || master.ValidateID("job id", target) != nil {
 		return "", err
 	}
 	var id string
-	found, err = tx.QueryRow(ctx, `SELECT id FROM jobs WHERE id = ? AND list_work = ?`, []any{subject, workID}, &id)
+	found, err = tx.QueryRow(ctx, `SELECT id FROM jobs WHERE id = ? AND list_work = ?`, []any{target, workID}, &id)
 	if err != nil || !found {
 		return "", err
 	}
@@ -105,12 +105,12 @@ func (k Sending) StartJobUnit(ctx context.Context, fence tenant.WorkFence, now t
 		if err := tx.CheckFence(ctx, fence); err != nil {
 			return err
 		}
-		scan, isScan, err := jobScanOf(ctx, tx, fence.ID, "")
+		series, isSeries, err := jobSeriesOf(ctx, tx, fence.ID, "")
 		if err != nil {
 			return err
 		}
-		jobID := scan.jobID
-		if !isScan {
+		jobID := series.jobID
+		if !isSeries {
 			if jobID, err = listingJobOf(ctx, tx, fence.ID); err != nil {
 				return err
 			}
@@ -123,10 +123,10 @@ func (k Sending) StartJobUnit(ctx context.Context, fence tenant.WorkFence, now t
 		if err != nil {
 			return err
 		}
-		out.Scan = scan.scan
+		out.Series = series.series
 		out.Job = r.job
-		if isScan {
-			if out.Scan.Owed, err = k.owedInstances(ctx, tx, scan); err != nil {
+		if isSeries {
+			if out.Series.Owed, err = k.owedInstances(ctx, tx, series); err != nil {
 				return err
 			}
 		}
@@ -156,8 +156,8 @@ func (k Sending) StartJobUnit(ctx context.Context, fence tenant.WorkFence, now t
 	return out, nil
 }
 
-// JobScanInstances implements tenant.JobWork.
-func (k Sending) JobScanInstances(ctx context.Context, fence tenant.WorkFence, after string, limit int) ([]tenant.ScanInstance, error) {
+// JobSeriesInstances implements tenant.JobWork.
+func (k Sending) JobSeriesInstances(ctx context.Context, fence tenant.WorkFence, after string, limit int) ([]tenant.SeriesInstance, error) {
 	if err := fence.Validate(); err != nil {
 		return nil, err
 	}
@@ -169,10 +169,10 @@ func (k Sending) JobScanInstances(ctx context.Context, fence tenant.WorkFence, a
 	if limit < 1 || limit > tenant.MaxJobInstancePage {
 		return nil, fault.New(fault.Invalid, "a page of a job's instances is 1 to 1000")
 	}
-	var out []tenant.ScanInstance
+	var out []tenant.SeriesInstance
 	err := k.Host.Read(ctx, "the job's instances cannot be read", func(tx SendingTx) error {
 		out = nil
-		s, found, err := jobScanOf(ctx, tx, fence.ID, "")
+		s, found, err := jobSeriesOf(ctx, tx, fence.ID, "")
 		if err != nil {
 			return err
 		}
@@ -183,7 +183,7 @@ func (k Sending) JobScanInstances(ctx context.Context, fence tenant.WorkFence, a
 		if err != nil {
 			return err
 		}
-		query, args := k.D.StreamPage(r.job, r.bound, s.scanID, s.startAfter, after, limit)
+		query, args := k.D.StreamPage(r.job, r.bound, s.seriesID, s.startAfter, after, limit)
 		out, err = streamInstances(ctx, tx, s, query, args)
 		return err
 	})
@@ -193,12 +193,12 @@ func (k Sending) JobScanInstances(ctx context.Context, fence tenant.WorkFence, a
 	return out, nil
 }
 
-// streamInstances reads the instances of a scan's stream query returns,
+// streamInstances reads the instances of a series' stream query returns,
 // placed as a catalog read places them.
-func streamInstances(ctx context.Context, tx SendingTx, s jobScanRow, query string, args []any) ([]tenant.ScanInstance, error) {
-	var out []tenant.ScanInstance
+func streamInstances(ctx context.Context, tx SendingTx, s jobSeriesRow, query string, args []any) ([]tenant.SeriesInstance, error) {
+	var out []tenant.SeriesInstance
 	if err := tx.Query(ctx, query, args, func(row Row) error {
-		var in tenant.ScanInstance
+		var in tenant.SeriesInstance
 		var sum, archived []byte
 		var held DBTime
 		var mark string
@@ -210,14 +210,14 @@ func streamInstances(ctx context.Context, tx SendingTx, s jobScanRow, query stri
 	}); err != nil {
 		return nil, err
 	}
-	err := placeHeld(tenant.CatalogScan{SubjectLabel: s.scan.Path.Subject, SessionLabel: s.scan.Path.Session,
-		Label: s.scan.Path.Scan, Storage: s.scan.Storage}, out)
+	err := placeHeld(tenant.CatalogSeries{PatientLabel: s.series.Path.Patient, StudyLabel: s.series.Path.Study,
+		Label: s.series.Path.Series, Storage: s.series.Storage}, out)
 	return out, err
 }
 
-// owedInstances reads the instances a scan's unit owes, placed, in order.
-func (k Sending) owedInstances(ctx context.Context, tx SendingTx, s jobScanRow) ([]tenant.ScanInstance, error) {
-	return streamInstances(ctx, tx, s, owedInstancesSQL, []any{s.jobID, s.scanID, s.scanID, tenant.MaxJobOwed})
+// owedInstances reads the instances a series' unit owes, placed, in order.
+func (k Sending) owedInstances(ctx context.Context, tx SendingTx, s jobSeriesRow) ([]tenant.SeriesInstance, error) {
+	return streamInstances(ctx, tx, s, owedInstancesSQL, []any{s.jobID, s.seriesID, s.seriesID, tenant.MaxJobOwed})
 }
 
 // RecordJobProgress implements tenant.JobWork.
@@ -243,17 +243,17 @@ func (k Sending) RecordJobProgress(ctx context.Context, p tenant.JobProgress) (t
 	return out, nil
 }
 
-// EndJobScan implements tenant.JobWork.
-func (k Sending) EndJobScan(ctx context.Context, p tenant.JobProgress) (tenant.Job, error) {
+// EndJobSeries implements tenant.JobWork.
+func (k Sending) EndJobSeries(ctx context.Context, p tenant.JobProgress) (tenant.Job, error) {
 	if err := p.Validate(); err != nil {
 		return tenant.Job{}, err
 	}
 	var out tenant.Job
-	err := k.Host.Write(ctx, "the job's scan cannot be ended", func(tx SendingTx) error {
+	err := k.Host.Write(ctx, "the job's series cannot be ended", func(tx SendingTx) error {
 		if err := tx.CheckFence(ctx, p.Fence); err != nil {
 			return err
 		}
-		job, scan, events, err := k.recordInTx(ctx, tx, p)
+		job, series, events, err := k.recordInTx(ctx, tx, p)
 		if err != nil {
 			return err
 		}
@@ -261,15 +261,15 @@ func (k Sending) EndJobScan(ctx context.Context, p tenant.JobProgress) (tenant.J
 		if err := k.completeUnit(ctx, tx, p.Fence, p.Now); err != nil {
 			return err
 		}
-		if !scan.scan.Ended {
-			if _, err := tx.Exec(ctx, `UPDATE job_scans SET ended = ? WHERE job_id = ? AND scan_id = ?`,
-				k.D.Bool(true), scan.jobID, scan.scanID); err != nil {
+		if !series.series.Ended {
+			if _, err := tx.Exec(ctx, `UPDATE job_series SET ended = ? WHERE job_id = ? AND series_id = ?`,
+				k.D.Bool(true), series.jobID, series.seriesID); err != nil {
 				return err
 			}
-			if _, err := tx.Exec(ctx, `UPDATE jobs SET scans_done = scans_done + 1 WHERE id = ?`, scan.jobID); err != nil {
+			if _, err := tx.Exec(ctx, `UPDATE jobs SET series_done = series_done + 1 WHERE id = ?`, series.jobID); err != nil {
 				return err
 			}
-			ended, more, err := k.endIfDone(ctx, tx, scan.jobID, p.Now)
+			ended, more, err := k.endIfDone(ctx, tx, series.jobID, p.Now)
 			if err != nil {
 				return err
 			}
@@ -283,52 +283,52 @@ func (k Sending) EndJobScan(ctx context.Context, p tenant.JobProgress) (tenant.J
 	return out, nil
 }
 
-// recordInTx records p on the scan its unit sends and on its job, after the
-// fence was checked, and returns the job and the scan as they are after,
+// recordInTx records p on the series its unit sends and on its job, after the
+// fence was checked, and returns the job and the series as they are after,
 // with the progress event when one is due.
-func (k Sending) recordInTx(ctx context.Context, tx SendingTx, p tenant.JobProgress) (tenant.Job, jobScanRow, []tenant.EventRecord, error) {
-	first, found, err := jobScanOf(ctx, tx, p.Fence.ID, "")
+func (k Sending) recordInTx(ctx context.Context, tx SendingTx, p tenant.JobProgress) (tenant.Job, jobSeriesRow, []tenant.EventRecord, error) {
+	first, found, err := jobSeriesOf(ctx, tx, p.Fence.ID, "")
 	if err != nil {
-		return tenant.Job{}, jobScanRow{}, nil, err
+		return tenant.Job{}, jobSeriesRow{}, nil, err
 	}
 	if !found {
-		return tenant.Job{}, jobScanRow{}, nil, errNotJobUnit()
+		return tenant.Job{}, jobSeriesRow{}, nil, errNotJobUnit()
 	}
-	// The job's row before its scan's, in the order of the locks.
+	// The job's row before its series', in the order of the locks.
 	r, err := jobInTx(ctx, tx, first.jobID, k.D.Lock)
 	if err != nil {
-		return tenant.Job{}, jobScanRow{}, nil, err
+		return tenant.Job{}, jobSeriesRow{}, nil, err
 	}
-	s, _, err := jobScanOf(ctx, tx, p.Fence.ID, k.D.lockOf("js"))
+	s, _, err := jobSeriesOf(ctx, tx, p.Fence.ID, k.D.lockOf("js"))
 	if err != nil {
-		return tenant.Job{}, jobScanRow{}, nil, err
+		return tenant.Job{}, jobSeriesRow{}, nil, err
 	}
 	if !r.job.State.TakesProgress() {
 		return r.job, s, nil, nil // its counts are final
 	}
-	if s.scan.Cursor != p.From {
-		if p.From != p.To && s.scan.Cursor == p.To {
+	if s.series.Cursor != p.From {
+		if p.From != p.To && s.series.Cursor == p.To {
 			return r.job, s, nil, nil // recorded before: its answer was lost
 		}
-		return tenant.Job{}, jobScanRow{}, nil, tenant.Precondition("the unit's cursor is not the one the progress follows")
+		return tenant.Job{}, jobSeriesRow{}, nil, tenant.Precondition("the unit's cursor is not the one the progress follows")
 	}
 	settled, err := k.settle(ctx, tx, s, p.Settled)
 	if err != nil {
-		return tenant.Job{}, jobScanRow{}, nil, err
+		return tenant.Job{}, jobSeriesRow{}, nil, err
 	}
 	if settled < int64(len(p.Settled)) {
 		if p.From == p.To && settled == 0 {
 			return r.job, s, nil, nil // recorded before: its answer was lost
 		}
-		return tenant.Job{}, jobScanRow{}, nil, tenant.Precondition("the progress settles an instance the unit does not owe")
+		return tenant.Job{}, jobSeriesRow{}, nil, tenant.Precondition("the progress settles an instance the unit does not owe")
 	}
 	if p.From == p.To && len(p.Settled) == 0 {
 		return r.job, s, nil, nil
 	}
 	if err := k.owe(ctx, tx, s, p.Owed); err != nil {
-		return tenant.Job{}, jobScanRow{}, nil, err
+		return tenant.Job{}, jobSeriesRow{}, nil, err
 	}
-	moreInstances, moreBytes := tenant.ProgressExcess(s.scan.Counts, p)
+	moreInstances, moreBytes := tenant.ProgressExcess(s.series.Counts, p)
 	listed, notListed, refusedNotListed := r.listed, int64(0), int64(0)
 	for _, f := range p.Failures {
 		if listed >= int64(p.FailuresKept) {
@@ -341,57 +341,57 @@ func (k Sending) recordInTx(ctx context.Context, tx SendingTx, p tenant.JobProgr
 		// No ON CONFLICT: an instance answered once per job is listed
 		// once, and a second row would be a caller's bug that must fail
 		// the write rather than vanish from the counts.
-		if _, err := tx.Exec(ctx, `INSERT INTO job_failures (job_id, subject_label, session_label, scan_label, sop_instance_uid,
-			scan_id, warning, code, peer_status, sop_class_uid, transfer_syntax_uid, detail, at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, r.job.ID, s.scan.Path.Subject, s.scan.Path.Session, s.scan.Path.Scan,
-			f.SOPInstanceUID, s.scanID, k.D.Bool(!f.Code.Refused()), string(f.Code), f.PeerStatus, f.SOPClassUID,
+		if _, err := tx.Exec(ctx, `INSERT INTO job_failures (job_id, patient_label, study_label, series_label, sop_instance_uid,
+			series_id, warning, code, peer_status, sop_class_uid, transfer_syntax_uid, detail, at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, r.job.ID, s.series.Path.Patient, s.series.Path.Study, s.series.Path.Series,
+			f.SOPInstanceUID, s.seriesID, k.D.Bool(!f.Code.Refused()), string(f.Code), f.PeerStatus, f.SOPClassUID,
 			f.TransferSyntaxUID, f.Detail, k.D.Time(f.Time)); err != nil {
-			return tenant.Job{}, jobScanRow{}, nil, err
+			return tenant.Job{}, jobSeriesRow{}, nil, err
 		}
 		listed++
 	}
 	if err := k.addTallies(ctx, tx, r.job.ID, p.Tallies); err != nil {
-		return tenant.Job{}, jobScanRow{}, nil, err
+		return tenant.Job{}, jobSeriesRow{}, nil, err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE job_scans SET cursor = ?, instances = instances + ?, bytes = bytes + ?, sent = sent + ?,
+	if _, err := tx.Exec(ctx, `UPDATE job_series SET cursor = ?, instances = instances + ?, bytes = bytes + ?, sent = sent + ?,
 		sent_bytes = sent_bytes + ?, warned = warned + ?, warned_bytes = warned_bytes + ?, refused = refused + ?,
-		refused_bytes = refused_bytes + ?, refused_not_listed = refused_not_listed + ? WHERE job_id = ? AND scan_id = ?
+		refused_bytes = refused_bytes + ?, refused_not_listed = refused_not_listed + ? WHERE job_id = ? AND series_id = ?
 		AND cursor = ?`, p.To, moreInstances, moreBytes, p.Sent, p.SentBytes, p.Warned, p.WarnedBytes, p.Refused,
-		p.RefusedBytes, refusedNotListed, s.jobID, s.scanID, p.From); err != nil {
-		return tenant.Job{}, jobScanRow{}, nil, err
+		p.RefusedBytes, refusedNotListed, s.jobID, s.seriesID, p.From); err != nil {
+		return tenant.Job{}, jobSeriesRow{}, nil, err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE jobs SET instances = instances + ?, bytes = bytes + ?, sent = sent + ?,
 		sent_bytes = sent_bytes + ?, warned = warned + ?, warned_bytes = warned_bytes + ?, refused = refused + ?,
 		refused_bytes = refused_bytes + ?, failures_listed = ?, failures_not_listed = failures_not_listed + ? WHERE id = ?`,
 		moreInstances, moreBytes, p.Sent, p.SentBytes, p.Warned, p.WarnedBytes, p.Refused, p.RefusedBytes, listed, notListed,
 		r.job.ID); err != nil {
-		return tenant.Job{}, jobScanRow{}, nil, err
+		return tenant.Job{}, jobSeriesRow{}, nil, err
 	}
 	after, err := jobInTx(ctx, tx, r.job.ID, "")
 	if err != nil {
-		return tenant.Job{}, jobScanRow{}, nil, err
+		return tenant.Job{}, jobSeriesRow{}, nil, err
 	}
-	s.scan.Cursor = p.To
+	s.series.Cursor = p.To
 	if !tenant.ProgressEventDue(after.job, after.progressMark, after.progressAt, p.Now) {
 		return after.job, s, nil, nil
 	}
 	e, err := tenant.JobProgressEvent(after.job, p.Now)
 	if err != nil {
-		return tenant.Job{}, jobScanRow{}, nil, err
+		return tenant.Job{}, jobSeriesRow{}, nil, err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE jobs SET progress_at = ?, progress_mark = ? WHERE id = ?`,
 		k.D.Time(p.Now), tenant.ProgressMark(after.job.Counts), r.job.ID); err != nil {
-		return tenant.Job{}, jobScanRow{}, nil, err
+		return tenant.Job{}, jobSeriesRow{}, nil, err
 	}
 	return after.job, s, []tenant.EventRecord{e}, nil
 }
 
-// settle removes the instances given from what the scan's unit owes and
+// settle removes the instances given from what the series' unit owes and
 // returns how many it owed.
-func (k Sending) settle(ctx context.Context, tx SendingTx, s jobScanRow, uids []string) (int64, error) {
+func (k Sending) settle(ctx context.Context, tx SendingTx, s jobSeriesRow, uids []string) (int64, error) {
 	var n int64
 	for _, u := range uids {
-		m, err := tx.Exec(ctx, `DELETE FROM job_owed WHERE job_id = ? AND scan_id = ? AND sop_instance_uid = ?`, s.jobID, s.scanID, u)
+		m, err := tx.Exec(ctx, `DELETE FROM job_owed WHERE job_id = ? AND series_id = ? AND sop_instance_uid = ?`, s.jobID, s.seriesID, u)
 		if err != nil {
 			return 0, err
 		}
@@ -400,23 +400,23 @@ func (k Sending) settle(ctx context.Context, tx SendingTx, s jobScanRow, uids []
 	return n, nil
 }
 
-// owe keeps the instances given owed to the scan's unit, at most
+// owe keeps the instances given owed to the series' unit, at most
 // tenant.MaxJobOwed at once. An instance owed already fails the write: the
 // cursor passes an instance once.
-func (k Sending) owe(ctx context.Context, tx SendingTx, s jobScanRow, uids []string) error {
+func (k Sending) owe(ctx context.Context, tx SendingTx, s jobSeriesRow, uids []string) error {
 	if len(uids) == 0 {
 		return nil
 	}
 	var held int64
-	if _, err := tx.QueryRow(ctx, owedCountSQL, []any{s.jobID, s.scanID}, &held); err != nil {
+	if _, err := tx.QueryRow(ctx, owedCountSQL, []any{s.jobID, s.seriesID}, &held); err != nil {
 		return err
 	}
 	if held+int64(len(uids)) > tenant.MaxJobOwed {
 		return tenant.Precondition("a unit owes at most 1000 instances at once; settle some first")
 	}
 	for _, u := range uids {
-		if _, err := tx.Exec(ctx, `INSERT INTO job_owed (job_id, scan_id, sop_instance_uid) VALUES (?, ?, ?)`,
-			s.jobID, s.scanID, u); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO job_owed (job_id, series_id, sop_instance_uid) VALUES (?, ?, ?)`,
+			s.jobID, s.seriesID, u); err != nil {
 			return err
 		}
 	}
@@ -432,7 +432,7 @@ func (d SendingDialect) lockOf(table string) string {
 	return d.Lock + " OF " + table
 }
 
-// endIfDone ends the job, listed, once every scan of it has ended, in the
+// endIfDone ends the job, listed, once every series of it has ended, in the
 // state EndState gives, and returns it with its event; a job ended already
 // or with work left is returned as it is.
 func (k Sending) endIfDone(ctx context.Context, tx SendingTx, jobID string, now time.Time) (tenant.Job, []tenant.EventRecord, error) {
@@ -441,7 +441,7 @@ func (k Sending) endIfDone(ctx context.Context, tx SendingTx, jobID string, now 
 		return tenant.Job{}, nil, err
 	}
 	c := r.job.Counts
-	if r.job.State.Ended() || !c.Listed || c.ScansDone < c.Scans {
+	if r.job.State.Ended() || !c.Listed || c.SeriesDone < c.Series {
 		return r.job, nil, nil
 	}
 	state, reason := tenant.EndState(c)
@@ -466,11 +466,11 @@ func (k Sending) endJob(ctx context.Context, tx SendingTx, j tenant.Job, state t
 }
 
 // GiveUpJobUnit ends what a unit of a job carried when the unit is held as
-// failed, its attempts run out, in the transaction that holds it: a scan's
-// unit ends its scan with what it did not send remaining, and ends the job
+// failed, its attempts run out, in the transaction that holds it: a series'
+// unit ends its series with what it did not send remaining, and ends the job
 // (failed) when it was its last; a listing's unit ends its job failed,
 // since what it did not list can no longer be sent, and with it, as a
-// cancel does, the job's queued units, and every scan of it, so the job's
+// cancel does, the job's queued units, and every series of it, so the job's
 // counts are final and a unit still held records nothing more
 // (tenant.JobState.TakesProgress). It returns the events, which the
 // driver writes; a unit of no job changes nothing. A driver calls it where
@@ -480,7 +480,7 @@ func (k Sending) GiveUpJobUnit(ctx context.Context, tx SendingTx, workID string,
 	if isImport, events, err := k.giveUpImportUnit(ctx, tx, workID, now); err != nil || isImport {
 		return events, err
 	}
-	s, found, err := jobScanOf(ctx, tx, workID, "")
+	s, found, err := jobSeriesOf(ctx, tx, workID, "")
 	if err != nil {
 		return nil, err
 	}
@@ -489,12 +489,12 @@ func (k Sending) GiveUpJobUnit(ctx context.Context, tx SendingTx, workID string,
 		if err != nil {
 			return nil, err
 		}
-		n, err := tx.Exec(ctx, `UPDATE job_scans SET ended = ? WHERE job_id = ? AND scan_id = ? AND ended = ?`,
-			k.D.Bool(true), s.jobID, s.scanID, k.D.Bool(false))
+		n, err := tx.Exec(ctx, `UPDATE job_series SET ended = ? WHERE job_id = ? AND series_id = ? AND ended = ?`,
+			k.D.Bool(true), s.jobID, s.seriesID, k.D.Bool(false))
 		if err != nil || n == 0 {
 			return nil, err
 		}
-		if _, err := tx.Exec(ctx, `UPDATE jobs SET scans_done = scans_done + 1 WHERE id = ?`, r.job.ID); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE jobs SET series_done = series_done + 1 WHERE id = ?`, r.job.ID); err != nil {
 			return nil, err
 		}
 		_, events, err := k.endIfDone(ctx, tx, r.job.ID, now)
@@ -511,11 +511,11 @@ func (k Sending) GiveUpJobUnit(ctx context.Context, tx SendingTx, workID string,
 	if _, err := k.endQueuedUnits(ctx, tx, r, tenant.WorkReasonJobFailed, now); err != nil {
 		return nil, err
 	}
-	n, err := tx.Exec(ctx, `UPDATE job_scans SET ended = ? WHERE job_id = ? AND ended = ?`, k.D.Bool(true), jobID, k.D.Bool(false))
+	n, err := tx.Exec(ctx, `UPDATE job_series SET ended = ? WHERE job_id = ? AND ended = ?`, k.D.Bool(true), jobID, k.D.Bool(false))
 	if err != nil {
 		return nil, err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE jobs SET scans_done = scans_done + ? WHERE id = ?`, n, jobID); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE jobs SET series_done = series_done + ? WHERE id = ?`, n, jobID); err != nil {
 		return nil, err
 	}
 	_, events, err := k.endJob(ctx, tx, r.job, tenant.JobFailed, tenant.JobReasonAttemptsRanOut, now)
@@ -551,9 +551,9 @@ func (k Sending) endQueuedUnits(ctx context.Context, tx SendingTx, r jobRow, rea
 // given back by allowing one more, never by lowering the attempt, which
 // fences every write: a lease released stays lost. A unit whose job has
 // ended (canceled while the unit sent, as removing its sender with its jobs
-// canceled does) is completed instead, and its scan ended, in the same
+// canceled does) is completed instead, and its series ended, in the same
 // transaction: queued again, it would be a unit nobody claims for a job
-// that never counts that scan done.
+// that never counts that series done.
 func (k Sending) ReleaseJobUnit(ctx context.Context, fence tenant.WorkFence, due time.Time, reason string, now time.Time) error {
 	if err := fence.Validate(); err != nil {
 		return err
@@ -574,12 +574,12 @@ func (k Sending) ReleaseJobUnit(ctx context.Context, fence tenant.WorkFence, due
 		if err := tx.CheckFence(ctx, fence); err != nil {
 			return err
 		}
-		scan, isScan, err := jobScanOf(ctx, tx, fence.ID, "")
+		series, isSeries, err := jobSeriesOf(ctx, tx, fence.ID, "")
 		if err != nil {
 			return err
 		}
-		jobID := scan.jobID
-		if !isScan {
+		jobID := series.jobID
+		if !isSeries {
 			if jobID, err = listingJobOf(ctx, tx, fence.ID); err != nil {
 				return err
 			}
@@ -587,13 +587,13 @@ func (k Sending) ReleaseJobUnit(ctx context.Context, fence tenant.WorkFence, due
 				return errNotJobUnit()
 			}
 		}
-		// The job's row before its scan's, in the order of the locks.
+		// The job's row before its series', in the order of the locks.
 		r, err := jobInTx(ctx, tx, jobID, k.D.Lock)
 		if err != nil {
 			return err
 		}
 		if r.job.State.Ended() {
-			return k.endReleasedUnit(ctx, tx, fence, isScan, now)
+			return k.endReleasedUnit(ctx, tx, fence, isSeries, now)
 		}
 		switch {
 		case r.job.Paused:
@@ -614,25 +614,25 @@ func (k Sending) ReleaseJobUnit(ctx context.Context, fence tenant.WorkFence, due
 }
 
 // endReleasedUnit completes a unit given back after its job ended, and
-// ends its scan when it is a scan's unit and the scan is still open, so the
-// ended job's scans_done counts it. The job has ended, so no event is due.
-func (k Sending) endReleasedUnit(ctx context.Context, tx SendingTx, fence tenant.WorkFence, isScan bool, now time.Time) error {
+// ends its series when it is a series' unit and the series is still open, so the
+// ended job's series_done counts it. The job has ended, so no event is due.
+func (k Sending) endReleasedUnit(ctx context.Context, tx SendingTx, fence tenant.WorkFence, isSeries bool, now time.Time) error {
 	if err := k.completeUnit(ctx, tx, fence, now); err != nil {
 		return err
 	}
-	if !isScan {
+	if !isSeries {
 		return nil
 	}
-	s, _, err := jobScanOf(ctx, tx, fence.ID, k.D.lockOf("js"))
-	if err != nil || s.scan.Ended {
+	s, _, err := jobSeriesOf(ctx, tx, fence.ID, k.D.lockOf("js"))
+	if err != nil || s.series.Ended {
 		return err
 	}
-	n, err := tx.Exec(ctx, `UPDATE job_scans SET ended = ? WHERE job_id = ? AND scan_id = ? AND ended = ?`,
-		k.D.Bool(true), s.jobID, s.scanID, k.D.Bool(false))
+	n, err := tx.Exec(ctx, `UPDATE job_series SET ended = ? WHERE job_id = ? AND series_id = ? AND ended = ?`,
+		k.D.Bool(true), s.jobID, s.seriesID, k.D.Bool(false))
 	if err != nil || n == 0 {
 		return err
 	}
-	_, err = tx.Exec(ctx, `UPDATE jobs SET scans_done = scans_done + 1 WHERE id = ?`, s.jobID)
+	_, err = tx.Exec(ctx, `UPDATE jobs SET series_done = series_done + 1 WHERE id = ?`, s.jobID)
 	return err
 }
 

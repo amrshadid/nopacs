@@ -8,12 +8,12 @@ import (
 	"github.com/amrshadid/nopacs/internal/query"
 )
 
-// The statements that write a scan's row, in the "?" placeholders every
+// The statements that write a series' row, in the "?" placeholders every
 // SQL driver of this repository's transactions takes. They hold only the
 // names of the attributes' columns, which are constants of this package,
 // and placeholders; every value is a parameter.
 
-// singles are the attributes held in the scan's row, in column order.
+// singles are the attributes held in the series' row, in column order.
 func singles() []Attribute {
 	var out []Attribute
 	for _, a := range attributes {
@@ -24,7 +24,7 @@ func singles() []Attribute {
 	return out
 }
 
-// rowColumns returns the columns the row statements write after scan_id,
+// rowColumns returns the columns the row statements write after series_id,
 // in the order Args gives their values.
 func rowColumns() []string {
 	cols := []string{"source_uid"}
@@ -37,7 +37,7 @@ func rowColumns() []string {
 	return cols
 }
 
-// Mode says when a row the scan already has is changed.
+// Mode says when a row the series already has is changed.
 type Mode int
 
 // The modes of a write.
@@ -57,7 +57,7 @@ const (
 	Replace
 )
 
-// UpsertSQL returns the statement that writes a scan's row: the values
+// UpsertSQL returns the statement that writes a series' row: the values
 // given by Args. It changes one row when it wrote, none when the mode left
 // the row as it was.
 func UpsertSQL(m Mode) string { return upserts[m] }
@@ -73,27 +73,27 @@ func buildUpsert(m Mode) string {
 	for i, c := range cols {
 		set[i] = c + " = excluded." + c
 	}
-	q := "INSERT INTO " + ScanTable + " (scan_id, " + strings.Join(cols, ", ") + ") VALUES (" + marks + ") ON CONFLICT (scan_id) DO UPDATE SET " +
+	q := "INSERT INTO " + SeriesTable + " (series_id, " + strings.Join(cols, ", ") + ") VALUES (" + marks + ") ON CONFLICT (series_id) DO UPDATE SET " +
 		strings.Join(set, ", ")
 	switch m {
 	case Lowest:
-		q += " WHERE " + ScanTable + ".source_uid > excluded.source_uid"
+		q += " WHERE " + SeriesTable + ".source_uid > excluded.source_uid"
 	case LowestOrSame:
-		q += " WHERE " + ScanTable + ".source_uid >= excluded.source_uid"
+		q += " WHERE " + SeriesTable + ".source_uid >= excluded.source_uid"
 	}
 	return q
 }
 
-// Args returns the values UpsertSQL takes for a scan's row: a missing
+// Args returns the values UpsertSQL takes for a series' row: a missing
 // value is NULL, a text value is followed by its folded form when the
 // attribute has one.
-func Args(scanID int64, r Row) []any {
+func Args(seriesID int64, r Row) []any {
 	r = r.Normal()
 	source := r.Source
 	if source == "" {
 		source = NoSource
 	}
-	args := []any{scanID, source}
+	args := []any{seriesID, source}
 	for i, a := range attributes {
 		if a.Multi {
 			continue
@@ -130,7 +130,7 @@ type Value struct {
 	Text, FoldedText string
 }
 
-// Values returns the rows the values tables hold for a scan's row, one for
+// Values returns the rows the values tables hold for a series' row, one for
 // each value of each multi-valued attribute.
 func Values(r Row) []Value {
 	r = r.Normal()
@@ -147,13 +147,13 @@ func Values(r Row) []Value {
 }
 
 // InsertValueSQL returns the statement that writes one row of a values
-// table, taking the scan's id, the value and its folded form.
+// table, taking the series' id, the value and its folded form.
 func InsertValueSQL(v Value) string {
-	return "INSERT INTO " + v.Table + " (scan_id, " + v.Column + ", " + v.Folded + ") VALUES (?, ?, ?)"
+	return "INSERT INTO " + v.Table + " (series_id, " + v.Column + ", " + v.Folded + ") VALUES (?, ?, ?)"
 }
 
 // DeleteValuesSQL returns one statement for each values table, each
-// removing the rows of one scan, taking its id.
+// removing the rows of one series, taking its id.
 func DeleteValuesSQL() []string { return deleteValues }
 
 // deleteValues are DeleteValuesSQL's statements, made once.
@@ -161,16 +161,16 @@ var deleteValues = func() []string {
 	var out []string
 	for _, a := range attributes {
 		if a.Multi {
-			out = append(out, "DELETE FROM "+a.Values()+" WHERE scan_id = ?")
+			out = append(out, "DELETE FROM "+a.Values()+" WHERE series_id = ?")
 		}
 	}
 	return out
 }()
 
-// SelectSQL returns the statement that reads a scan's row, taking its id;
+// SelectSQL returns the statement that reads a series' row, taking its id;
 // Dest and Finish read it.
 func SelectSQL() string {
-	return "SELECT " + strings.Join(rowColumns(), ", ") + " FROM " + ScanTable + " WHERE scan_id = ?"
+	return "SELECT " + strings.Join(rowColumns(), ", ") + " FROM " + SeriesTable + " WHERE series_id = ?"
 }
 
 // Reading is the destinations a row of SelectSQL is scanned into, and
@@ -206,12 +206,12 @@ func (g *Reading) Dest() []any {
 }
 
 // SelectValuesSQL returns the statement that reads the values of one
-// multi-valued attribute of a scan, taking its id, in no order.
+// multi-valued attribute of a series, taking its id, in no order.
 func SelectValuesSQL(a Attribute) string {
-	return "SELECT " + a.Column() + " FROM " + a.Values() + " WHERE scan_id = ?"
+	return "SELECT " + a.Column() + " FROM " + a.Values() + " WHERE series_id = ?"
 }
 
-// Finish returns the row a scan of Dest read, with the values the caller
+// Finish returns the row a series of Dest read, with the values the caller
 // read of each multi-valued attribute (by keyword).
 func (g *Reading) Finish(multi map[string][]string) Row {
 	r := Row{Source: g.source, Cells: make([]Cell, len(attributes))}

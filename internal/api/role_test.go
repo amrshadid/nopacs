@@ -740,7 +740,7 @@ func TestPendingRules(t *testing.T) {
 		details map[string]string
 	}{
 		{"ReadFiles", nopacsv1connect.DataServiceReadFilesProcedure,
-			&v1.ReadFilesRequest{Tenant: "lab1", SubjectLabel: "S01", SessionLabel: "E01", ScanLabel: "T1", InstanceId: uid, StartAfter: &v1.ReadPosition{InstanceId: uid}},
+			&v1.ReadFilesRequest{Tenant: "lab1", PatientLabel: "S01", StudyLabel: "E01", SeriesLabel: "T1", InstanceId: uid, StartAfter: &v1.ReadPosition{InstanceId: uid}},
 			"S01/E01/T1", map[string]string{"instance": "present", "start_after": "present", "announce_only": "false"}},
 	} {
 		f := facts(c.proc, c.msg)
@@ -818,7 +818,7 @@ func TestPendingRules(t *testing.T) {
 	if _, f := methods.Requirement(nopacsv1connect.SenderServiceDeleteSenderProcedure, &v1.DeleteSenderRequest{Tenant: "lab1", Name: "pacs2", CancelJobs: true}); f.Details["cancel_jobs"] != "true" {
 		t.Errorf("DeleteSender's details are %v", f.Details)
 	}
-	if _, f := methods.Requirement(nopacsv1connect.JobServiceCreateJobProcedure, &v1.CreateJobRequest{Tenant: "lab1", Kind: &v1.CreateJobRequest_Send{Send: &v1.SendJob{Sender: "orthanc", SubjectLabel: "S01", SessionLabel: "Smith^John"}}}); f.Details["kind"] != "send" || f.Details["sender"] != "orthanc" || f.Details["target"] != "S01/invalid" || f.Object != "" {
+	if _, f := methods.Requirement(nopacsv1connect.JobServiceCreateJobProcedure, &v1.CreateJobRequest{Tenant: "lab1", Kind: &v1.CreateJobRequest_Send{Send: &v1.SendJob{Sender: "orthanc", PatientLabel: "S01", StudyLabel: "Smith^John"}}}); f.Details["kind"] != "send" || f.Details["sender"] != "orthanc" || f.Details["target"] != "S01/invalid" || f.Object != "" {
 		t.Errorf("CreateJob's facts are %+v", f)
 	}
 	if _, f := methods.Requirement(nopacsv1connect.JobServiceListJobsProcedure, &v1.ListJobsRequest{Tenant: "lab1", States: []v1.JobState{v1.JobState_JOB_STATE_RUNNING}, InProgress: true, Sender: "Smith^John"}); f.Details["states"] != "JOB_STATE_RUNNING" || f.Details["in_progress"] != "true" || f.Details["sender"] != "invalid" {
@@ -826,7 +826,7 @@ func TestPendingRules(t *testing.T) {
 	}
 
 	// The download over plain HTTP: reader on the tenant the path names,
-	// the scan's path as its object, the instance id only as present.
+	// the series' path as its object, the instance id only as present.
 	need, f := api.DownloadFacts("lab1", "S01", "E01", "T1", uid, true, false)
 	if need != access.OnTenant("lab1", master.RoleReader) {
 		t.Errorf("a download needs %+v, want reader on the tenant", need)

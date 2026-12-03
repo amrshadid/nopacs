@@ -39,16 +39,16 @@ func wholeExport(body, rows string) http.HandlerFunc {
 // the count is said on standard error, never in the data.
 func TestExportWritesAWholeStreamAndSendsItsParameters(t *testing.T) {
 	var got string
-	h := wholeExport("subject,session\r\nsub-1,ses-1\r\n", "1")
+	h := wholeExport("patient,study\r\npat-1,stu-1\r\n", "1")
 	r := exportRig(t, func(w http.ResponseWriter, req *http.Request) {
 		got = req.URL.RawQuery
 		h(w, req)
 	})
-	res := r.run("export", "lab1", `Modality == "MR"`, "--level", "session", "--fields", "session.date,calling_ae", "--spreadsheet-safe")
-	if res.code != 0 || res.stdout != "subject,session\r\nsub-1,ses-1\r\n" || !strings.Contains(res.stderr, "exported 1 rows") {
+	res := r.run("export", "lab1", `Modality == "MR"`, "--level", "study", "--fields", "study.date,calling_ae", "--spreadsheet-safe")
+	if res.code != 0 || res.stdout != "patient,study\r\npat-1,stu-1\r\n" || !strings.Contains(res.stderr, "exported 1 rows") {
 		t.Fatalf("exit %d, stdout %q, stderr %q", res.code, res.stdout, res.stderr)
 	}
-	for _, want := range []string{"fields=session.date%2Ccalling_ae", "level=session", "q=Modality+%3D%3D+%22MR%22", "spreadsheet_safe=true"} {
+	for _, want := range []string{"fields=study.date%2Ccalling_ae", "level=study", "q=Modality+%3D%3D+%22MR%22", "spreadsheet_safe=true"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the request's query %q lacks %q", got, want)
 		}
@@ -57,7 +57,7 @@ func TestExportWritesAWholeStreamAndSendsItsParameters(t *testing.T) {
 	if res := r.run("export", "lab1", "--to", file); res.code != 0 {
 		t.Fatalf("--to: exit %d: %s", res.code, res.stderr)
 	}
-	if b, err := os.ReadFile(file); err != nil || string(b) != "subject,session\r\nsub-1,ses-1\r\n" {
+	if b, err := os.ReadFile(file); err != nil || string(b) != "patient,study\r\npat-1,stu-1\r\n" {
 		t.Errorf("the file holds %q, %v", b, err)
 	}
 }
@@ -71,7 +71,7 @@ func TestExportLimitReachesTheRouteAndSaysMore(t *testing.T) {
 	r := exportRig(t, func(w http.ResponseWriter, req *http.Request) {
 		got = req.URL.RawQuery
 		w.Header().Set("Trailer", "Nopacs-Rows, Nopacs-Complete, Nopacs-More")
-		_, _ = w.Write([]byte("subject\r\nsub-1\r\n"))
+		_, _ = w.Write([]byte("patient\r\npat-1\r\n"))
 		w.Header().Set("Nopacs-Rows", "1")
 		w.Header().Set("Nopacs-Complete", "true")
 		w.Header().Set("Nopacs-More", "true")
@@ -152,10 +152,10 @@ func TestExportShowsTheServersRefusal(t *testing.T) {
 	r := exportRig(t, func(w http.ResponseWriter, req *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
-		_, _ = w.Write([]byte(`{"code":"invalid_argument","message":"level: is subject, session or scan"}`))
+		_, _ = w.Write([]byte(`{"code":"invalid_argument","message":"level: is patient, study or series"}`))
 	})
-	res := r.run("export", "lab1", "--level", "scan")
-	if res.code == 0 || !strings.Contains(res.stderr, "level: is subject, session or scan") || res.stdout != "" {
+	res := r.run("export", "lab1", "--level", "series")
+	if res.code == 0 || !strings.Contains(res.stderr, "level: is patient, study or series") || res.stdout != "" {
 		t.Errorf("exit %d, stdout %q, stderr %q", res.code, res.stdout, res.stderr)
 	}
 	if res := r.run("export", "lab1", "--level", "instance"); res.code == 0 || !strings.Contains(res.stderr, "--level") {
@@ -174,7 +174,7 @@ func TestExportCanceledMidStreamLeavesNoFile(t *testing.T) {
 	streaming := make(chan struct{})
 	r := exportRig(t, func(w http.ResponseWriter, req *http.Request) {
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8; header=present")
-		_, _ = w.Write([]byte("subject\r\nsub-1\r\n"))
+		_, _ = w.Write([]byte("patient\r\npat-1\r\n"))
 		w.(http.Flusher).Flush()
 		close(streaming)
 		<-req.Context().Done()

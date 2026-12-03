@@ -7,14 +7,14 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// The retention times stored per session (tenant.Retention, "Times stored
-// per session"): read, computed by the port's rules from the session's
-// start and what its scans arrived through, and written again in the
+// The retention times stored per study (tenant.Retention, "Times stored
+// per study"): read, computed by the port's rules from the study's
+// start and what its series arrived through, and written again in the
 // transaction of every change that moves them.
 
-// retentionRow is a session's row of retention_sessions.
+// retentionRow is a study's row of retention_studies.
 type retentionRow struct {
-	study                  string
+	studyUID               string
 	start, archived, floor time.Time
 	keep, due              time.Time
 	rule, action, exempt   string
@@ -32,48 +32,48 @@ const retentionRowColumns = `study_uid, start_at, archived_at, floor_at, keep_un
 func scanRetentionRow(r Row) (retentionRow, error) {
 	var out retentionRow
 	var start, archived, floor, keep, due DBTime
-	err := r.Scan(&out.study, &start, &archived, &floor, &keep, &due, &out.rule, &out.action, &out.exempt)
+	err := r.Scan(&out.studyUID, &start, &archived, &floor, &keep, &due, &out.rule, &out.action, &out.exempt)
 	out.start, out.archived, out.floor, out.keep, out.due = start.T, archived.T, floor.T, keep.T, due.T
 	return out, err
 }
 
-// retentionRowsIn reads the rows of the studies named, or of every session
+// retentionRowsIn reads the rows of the studies named, or of every study
 // when studies is nil, by Study Instance UID.
-func retentionRowsIn(ctx context.Context, tx SendingTx, studies []string) (map[string]retentionRow, error) {
+func retentionRowsIn(ctx context.Context, tx SendingTx, studyUIDs []string) (map[string]retentionRow, error) {
 	out := map[string]retentionRow{}
 	read := func(q string, args []any) error {
 		return tx.Query(ctx, q, args, func(r Row) error {
 			row, err := scanRetentionRow(r)
-			out[row.study] = row
+			out[row.studyUID] = row
 			return err
 		})
 	}
-	if studies == nil {
-		return out, read(`SELECT `+retentionRowColumns+` FROM retention_sessions`, nil)
+	if studyUIDs == nil {
+		return out, read(`SELECT `+retentionRowColumns+` FROM retention_studies`, nil)
 	}
-	for _, s := range studies {
-		if err := read(`SELECT `+retentionRowColumns+` FROM retention_sessions WHERE study_uid = ?`, []any{s}); err != nil {
+	for _, s := range studyUIDs {
+		if err := read(`SELECT `+retentionRowColumns+` FROM retention_studies WHERE study_uid = ?`, []any{s}); err != nil {
 			return nil, err
 		}
 	}
 	return out, nil
 }
 
-// arrivalsOf reads what each scan of the sessions came through, by Study
+// arrivalsOf reads what each series of the studies came through, by Study
 // Instance UID: the receiver that first archived into it, the route that
-// chose for its session, the storage it is on. study names one session, or
-// "" for every session the catalog shows.
-func arrivalsOf(ctx context.Context, tx SendingTx, study string) (map[string][]tenant.ScanArrival, error) {
-	q := `SELECT s.study_uid, s.route, sc.receiver, sc.storage FROM sessions AS s JOIN scans AS sc ON sc.session_id = s.id`
+// chose for its study, the storage it is on. study names one study, or
+// "" for every study the catalog shows.
+func arrivalsOf(ctx context.Context, tx SendingTx, studyUID string) (map[string][]tenant.SeriesArrival, error) {
+	q := `SELECT s.study_uid, s.route, sc.receiver, sc.storage FROM studies AS s JOIN series AS sc ON sc.study_id = s.id`
 	var args []any
-	if study != "" {
-		q, args = q+` WHERE s.study_uid = ?`, []any{study}
+	if studyUID != "" {
+		q, args = q+` WHERE s.study_uid = ?`, []any{studyUID}
 	}
-	out := map[string][]tenant.ScanArrival{}
+	out := map[string][]tenant.SeriesArrival{}
 	routes := map[string]string{}
 	err := tx.Query(ctx, q, args, func(r Row) error {
 		var uid, routeText string
-		var a tenant.ScanArrival
+		var a tenant.SeriesArrival
 		if err := r.Scan(&uid, &routeText, &a.Receiver, &a.Storage); err != nil {
 			return err
 		}
@@ -116,13 +116,13 @@ func storedNotice(ctx context.Context, tx SendingTx) (time.Duration, error) {
 
 // orderRetention takes retention_state's one row with lock, which orders a
 // change of rules or holds against the commits beside it. A commit, or any
-// change that stores a session's times from the rules, reads the row
+// change that stores a study's times from the rules, reads the row
 // ShareAll before it reads the rules; a change of rules or a new hold reads
 // it Lock before it writes. At read committed a change of rules cannot see
 // a commit not yet committed, so without the order the commit would store
 // times from the rules before the change while the change stored the times
-// of every session but the commit's: a keep-at-least the change added
-// would be lost for that session. With it, whichever runs second waits for
+// of every study but the commit's: a keep-at-least the change added
+// would be lost for that study. With it, whichever runs second waits for
 // the first, then reads what the first committed. SQLite's one writer
 // orders them already ("" for both clauses).
 func orderRetention(ctx context.Context, tx SendingTx, lock string) error {
@@ -131,25 +131,25 @@ func orderRetention(ctx context.Context, tx SendingTx, lock string) error {
 	return err
 }
 
-// storeRetention stores again the times of each session in arrivals (each
+// storeRetention stores again the times of each study in arrivals (each
 // one the catalog shows) from rules, clamped as a change at now with the
-// notice: a session with no row gets one, started at its earliest held
-// time, and is not clamped. It reports whether any session was clamped.
+// notice: a study with no row gets one, started at its earliest held
+// time, and is not clamped. It reports whether any study was clamped.
 func (k Sending) storeRetention(ctx context.Context, tx SendingTx, rules []tenant.RetentionRule,
-	arrivals map[string][]tenant.ScanArrival, rows map[string]retentionRow, now time.Time, notice time.Duration) (bool, error) {
+	arrivals map[string][]tenant.SeriesArrival, rows map[string]retentionRow, now time.Time, notice time.Duration) (bool, error) {
 	clampedAny := false
-	for study, a := range arrivals {
-		row, had := rows[study]
+	for studyUID, a := range arrivals {
+		row, had := rows[studyUID]
 		if !had {
 			var start DBTime
-			if _, err := tx.QueryRow(ctx, `SELECT min(i.held_at) FROM instances AS i JOIN scans AS sc ON sc.id = i.scan_id
-				JOIN sessions AS s ON s.id = sc.session_id WHERE s.study_uid = ?`, []any{study}, &start); err != nil {
+			if _, err := tx.QueryRow(ctx, `SELECT min(i.held_at) FROM instances AS i JOIN series AS sc ON sc.id = i.series_id
+				JOIN studies AS s ON s.id = sc.study_id WHERE s.study_uid = ?`, []any{studyUID}, &start); err != nil {
 				return false, err
 			}
 			if start.T.IsZero() {
 				start.T = now
 			}
-			row = retentionRow{study: study, start: start.T, archived: start.T}
+			row = retentionRow{studyUID: studyUID, start: start.T, archived: start.T}
 			if err := k.insertRetentionRow(ctx, tx, row); err != nil {
 				return false, err
 			}
@@ -164,15 +164,15 @@ func (k Sending) storeRetention(ctx context.Context, tx SendingTx, rules []tenan
 	return clampedAny, nil
 }
 
-// insertRetentionRow writes a new session's row, with no times yet; a row
-// another transaction made first for the session is left as it is.
+// insertRetentionRow writes a new study's row, with no times yet; a row
+// another transaction made first for the study is left as it is.
 func (k Sending) insertRetentionRow(ctx context.Context, tx SendingTx, r retentionRow) error {
-	_, err := tx.Exec(ctx, `INSERT INTO retention_sessions (`+retentionRowColumns+`) VALUES (?, ?, ?, ?, NULL, NULL, '', '', '')
-		ON CONFLICT (study_uid) DO NOTHING`, r.study, k.D.Time(r.start), k.D.Time(r.archived), k.nullTime(r.floor))
+	_, err := tx.Exec(ctx, `INSERT INTO retention_studies (`+retentionRowColumns+`) VALUES (?, ?, ?, ?, NULL, NULL, '', '', '')
+		ON CONFLICT (study_uid) DO NOTHING`, r.studyUID, k.D.Time(r.start), k.D.Time(r.archived), k.nullTime(r.floor))
 	return err
 }
 
-// writeTimes writes a session's times when they differ from the row's.
+// writeTimes writes a study's times when they differ from the row's.
 func (k Sending) writeTimes(ctx context.Context, tx SendingTx, r retentionRow, t tenant.RetentionTimes) error {
 	if r.keep.Equal(t.KeepUntil) && r.due.Equal(t.Due) && r.rule == t.Rule && r.action == string(t.Action) {
 		return nil
@@ -180,17 +180,17 @@ func (k Sending) writeTimes(ctx context.Context, tx SendingTx, r retentionRow, t
 	if t.Due.IsZero() {
 		t.Rule, t.Action = "", ""
 	}
-	_, err := tx.Exec(ctx, `UPDATE retention_sessions SET keep_until = ?, due_at = ?, rule = ?, action = ? WHERE study_uid = ?`,
-		k.nullTime(t.KeepUntil), k.nullTime(t.Due), t.Rule, string(t.Action), r.study)
+	_, err := tx.Exec(ctx, `UPDATE retention_studies SET keep_until = ?, due_at = ?, rule = ?, action = ? WHERE study_uid = ?`,
+		k.nullTime(t.KeepUntil), k.nullTime(t.Due), t.Rule, string(t.Action), r.studyUID)
 	return err
 }
 
-// storeSessions stores again the times of the sessions of the studies
+// storeStudies stores again the times of the studies
 // named, those the catalog shows, as a change the server makes at now (or
 // at the time trusted, when the clock reads earlier: storeTime): a hidden
 // one keeps its row as it is.
-func (k Sending) storeSessions(ctx context.Context, tx SendingTx, studies []string, now time.Time) error {
-	if len(studies) == 0 {
+func (k Sending) storeStudies(ctx context.Context, tx SendingTx, studyUIDs []string, now time.Time) error {
+	if len(studyUIDs) == 0 {
 		return nil
 	}
 	if err := orderRetention(ctx, tx, k.D.ShareAll); err != nil {
@@ -208,12 +208,12 @@ func (k Sending) storeSessions(ctx context.Context, tx SendingTx, studies []stri
 	if err != nil {
 		return err
 	}
-	rows, err := retentionRowsIn(ctx, tx, studies)
+	rows, err := retentionRowsIn(ctx, tx, studyUIDs)
 	if err != nil {
 		return err
 	}
-	arrivals := map[string][]tenant.ScanArrival{}
-	for _, s := range studies {
+	arrivals := map[string][]tenant.SeriesArrival{}
+	for _, s := range studyUIDs {
 		a, err := arrivalsOf(ctx, tx, s)
 		if err != nil {
 			return err
@@ -227,10 +227,10 @@ func (k Sending) storeSessions(ctx context.Context, tx SendingTx, studies []stri
 }
 
 // correctionStudies returns the Study Instance UIDs of a correction's
-// scans, in order.
+// series, in order.
 func correctionStudies(ctx context.Context, tx SendingTx, id string) ([]string, error) {
 	var out []string
-	err := tx.Query(ctx, `SELECT DISTINCT study_uid FROM correction_scans WHERE correction_id = ? ORDER BY study_uid`, []any{id},
+	err := tx.Query(ctx, `SELECT DISTINCT study_uid FROM correction_series WHERE correction_id = ? ORDER BY study_uid`, []any{id},
 		func(r Row) error {
 			var s string
 			err := r.Scan(&s)
@@ -243,13 +243,13 @@ func correctionStudies(ctx context.Context, tx SendingTx, id string) ([]string, 
 // ImportRetentionStart answers, in a commit's transaction before the
 // commit decides its files' arrivals, the retention start the import job
 // that handed the reception's files in gave, or the zero time for none (or
-// for a commit that makes no scan, whose start is its session's already). A
+// for a commit that makes no series, whose start is its study's already). A
 // reception holds the files of every job that handed one into it; when
 // several gave a start the latest is taken, since a later start only makes a
-// session due later, so no job's files are disposed of sooner than that job
+// study due later, so no job's files are disposed of sooner than that job
 // allowed, whichever order the rows are read in.
-func (k Sending) ImportRetentionStart(ctx context.Context, tx SendingTx, receptionID string, newScan bool) (time.Time, error) {
-	if !newScan {
+func (k Sending) ImportRetentionStart(ctx context.Context, tx SendingTx, receptionID string, newSeries bool) (time.Time, error) {
+	if !newSeries {
 		return time.Time{}, nil
 	}
 	var given DBTime
@@ -259,18 +259,18 @@ func (k Sending) ImportRetentionStart(ctx context.Context, tx SendingTx, recepti
 }
 
 // CommitRetention stores, in a commit's transaction, the retention times
-// of the session of c when the commit made a scan: a new session's row
+// of the study of c when the commit made a series: a new study's row
 // starts at the commit's time (the time trusted, when the clock reads
 // earlier: storeTime), or at given, the retention start of the import job
 // that handed its files in (ImportRetentionStart), then never due before
-// the commit's time plus the notice; a session that has a row
-// keeps its start, and its times are stored again from what its scans now
-// arrived through. A commit into a scan that exists changes nothing
+// the commit's time plus the notice; a study that has a row
+// keeps its start, and its times are stored again from what its series now
+// arrived through. A commit into a series that exists changes nothing
 // retention reads. It reads the rules only after it holds retention's row
 // shared (orderRetention), so a change of rules beside it either waits for
-// the commit and then sees its session, or ends before the commit reads.
-func (k Sending) CommitRetention(ctx context.Context, tx SendingTx, c tenant.ScanCommit, newScan bool, given time.Time) error {
-	if !newScan {
+// the commit and then sees its study, or ends before the commit reads.
+func (k Sending) CommitRetention(ctx context.Context, tx SendingTx, c tenant.SeriesCommit, newSeries bool, given time.Time) error {
+	if !newSeries {
 		return nil
 	}
 	if err := orderRetention(ctx, tx, k.D.ShareAll); err != nil {
@@ -285,7 +285,7 @@ func (k Sending) CommitRetention(ctx context.Context, tx SendingTx, c tenant.Sca
 		return err
 	}
 	if _, had := rows[c.StudyUID]; !had {
-		row := retentionRow{study: c.StudyUID, start: at, archived: at}
+		row := retentionRow{studyUID: c.StudyUID, start: at, archived: at}
 		if !given.IsZero() {
 			notice, err := storedNotice(ctx, tx)
 			if err != nil {
@@ -296,7 +296,7 @@ func (k Sending) CommitRetention(ctx context.Context, tx SendingTx, c tenant.Sca
 		if err := k.insertRetentionRow(ctx, tx, row); err != nil {
 			return err
 		}
-		// A new session's times are its first: nothing to clamp.
+		// A new study's times are its first: nothing to clamp.
 		rules, err := retentionRulesIn(ctx, tx)
 		if err != nil || len(rules) == 0 {
 			return err
@@ -307,19 +307,19 @@ func (k Sending) CommitRetention(ctx context.Context, tx SendingTx, c tenant.Sca
 		}
 		return k.writeTimes(ctx, tx, row, tenant.RetentionTimesOf(rules, row.start, row.floor, arrivals[c.StudyUID]))
 	}
-	return k.storeSessions(ctx, tx, []string{c.StudyUID}, at)
+	return k.storeStudies(ctx, tx, []string{c.StudyUID}, at)
 }
 
 // ResyncRetention makes the retention rows agree with the catalog in use,
-// in an activation's transaction: a session the catalog shows with no row
-// gets one, started at its earliest held time; every session's times are
+// in an activation's transaction: a study the catalog shows with no row
+// gets one, started at its earliest held time; every study's times are
 // stored again, as a change at now (or at the time trusted: storeTime). A
-// row whose session the new catalog neither shows nor hides is kept as it
+// row whose study the new catalog neither shows nor hides is kept as it
 // is, with its start, its clamp and its exemption, as a hidden one's is: a
-// replace activates with the scans it could not read left out, and a
-// session that comes back by a later rebuild must not come back started
+// replace activates with the series it could not read left out, and a
+// study that comes back by a later rebuild must not come back started
 // anew, unclamped and no longer exempt. Only a delete's purge removes a
-// row (dropPurgedRetention), when its session is gone for good. A rebuild
+// row (dropPurgedRetention), when its study is gone for good. A rebuild
 // neither builds nor compares retention state; the rows outlive the
 // catalog's ids since they are keyed by UID.
 func (k Sending) ResyncRetention(ctx context.Context, tx SendingTx, now time.Time) error {
@@ -348,35 +348,35 @@ func (k Sending) ResyncRetention(ctx context.Context, tx SendingTx, now time.Tim
 }
 
 // retentionAfterPublish stores again, in a publish's or an undo's
-// transaction, the times of the sessions a correction touches that the
-// catalog shows: a delete of some of a session's scans changes what its
-// scans arrived through.
+// transaction, the times of the studies a correction touches that the
+// catalog shows: a delete of some of a study's series changes what its
+// series arrived through.
 func (k Sending) retentionAfterPublish(ctx context.Context, tx SendingTx, id string, now time.Time) error {
-	studies, err := correctionStudies(ctx, tx, id)
+	studyUIDs, err := correctionStudies(ctx, tx, id)
 	if err != nil {
 		return err
 	}
-	return k.storeSessions(ctx, tx, studies, now)
+	return k.storeStudies(ctx, tx, studyUIDs, now)
 }
 
-// exemptAfterUndo marks, in an undo's transaction, the sessions of a
+// exemptAfterUndo marks, in an undo's transaction, the studies of a
 // retention delete exempt from its rule's daily pass: the pass never
 // deletes again what a person brought back.
 func (k Sending) exemptAfterUndo(ctx context.Context, tx SendingTx, c tenant.Correction) error {
 	if c.Origin != tenant.OriginRetention || c.RetentionRule == "" {
 		return nil
 	}
-	_, err := tx.Exec(ctx, `UPDATE retention_sessions SET exempt_rule = ? WHERE study_uid IN
-		(SELECT study_uid FROM correction_scans WHERE correction_id = ?)`, c.RetentionRule, c.ID)
+	_, err := tx.Exec(ctx, `UPDATE retention_studies SET exempt_rule = ? WHERE study_uid IN
+		(SELECT study_uid FROM correction_series WHERE correction_id = ?)`, c.RetentionRule, c.ID)
 	return err
 }
 
 // dropPurgedRetention removes, in a delete's purge's end, the rows of the
-// sessions it took whole: a session that arrives again starts anew.
+// studies it took whole: a study that arrives again starts anew.
 func dropPurgedRetention(ctx context.Context, tx SendingTx, id string) error {
-	_, err := tx.Exec(ctx, `DELETE FROM retention_sessions WHERE study_uid IN (SELECT study_uid FROM correction_scans WHERE correction_id = ?)
-		AND NOT EXISTS (SELECT 1 FROM sessions AS s WHERE s.study_uid = retention_sessions.study_uid)
-		AND NOT EXISTS (SELECT 1 FROM hidden_sessions AS h WHERE h.study_uid = retention_sessions.study_uid AND h.correction_id <> ?)`,
+	_, err := tx.Exec(ctx, `DELETE FROM retention_studies WHERE study_uid IN (SELECT study_uid FROM correction_series WHERE correction_id = ?)
+		AND NOT EXISTS (SELECT 1 FROM studies AS s WHERE s.study_uid = retention_studies.study_uid)
+		AND NOT EXISTS (SELECT 1 FROM hidden_studies AS h WHERE h.study_uid = retention_studies.study_uid AND h.correction_id <> ?)`,
 		id, id)
 	return err
 }

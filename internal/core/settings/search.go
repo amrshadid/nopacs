@@ -8,7 +8,7 @@ import (
 // SearchFacetRows is the most rows a search may count to give a facet or a
 // count of the rows it matches: a facet or count of a search that matches
 // more is refused, with the number it counted to, since its cost grows with
-// the rows matched (a search table read for each, 14 ms at 200,000 scans
+// the rows matched (a search table read for each, 14 ms at 200,000 series
 // on Postgres and 45 ms on SQLite). Ordinary: the installation's value is
 // every tenant's default, and a tenant's admin may set a bound of its own,
 // since the cost is the tenant's own database's.
@@ -35,8 +35,8 @@ func ParseSearchFacetRows(v string) (int64, error) {
 // searchDefinitions are the settings of search.
 func searchDefinitions() []Definition {
 	return []Definition{{
-		// A million rows: a facet of that many scans reads for under a
-		// second on the databases measured, and a tenant whose scans
+		// A million rows: a facet of that many series reads for under a
+		// second on the databases measured, and a tenant whose series
 		// match more than that is asked to narrow its search.
 		Name:           SearchFacetRows,
 		Default:        "1000000",

@@ -72,11 +72,11 @@ func TestNodeCommands(t *testing.T) {
 		{Unit: 0, ArchivedStudyInstanceUid: "2.25.1", State: v1.RetrieveStudyState_RETRIEVE_STUDY_STATE_DONE, Expected: 3, NodeCompleted: 3,
 			Received: 3, Archived: 2, Quarantined: 1, Differs: true, Detail: "files of the study were held in quarantine",
 			QuarantinedByReason: []*v1.RetrieveQuarantineCount{{Reason: v1.QuarantineReason_QUARANTINE_REASON_BURNED_IN_RISK, Files: 1}},
-			MissingInstanceUids: []string{"2.25.9"}, SubjectLabel: "sub-01", SessionLabel: "ses-1", Foreign: 2},
+			MissingInstanceUids: []string{"2.25.9"}, PatientLabel: "pat-01", StudyLabel: "stu-1", Foreign: 2},
 		{Unit: 1, State: v1.RetrieveStudyState_RETRIEVE_STUDY_STATE_DONE, Withheld: true},
 	}})
 	rep := r.run("job", "report", "lab1", id)
-	for _, want := range []string{"2.25.1", "sub-01/ses-1", "differs", "held in quarantine", "quarantined as burned_in_risk", "missing 2.25.9",
+	for _, want := range []string{"2.25.1", "pat-01/stu-1", "differs", "held in quarantine", "quarantined as burned_in_risk", "missing 2.25.9",
 		"2 files of another study refused", "not shown to a masked key"} {
 		if rep.code != 0 || !strings.Contains(rep.stdout, want) {
 			t.Errorf("job report lacks %q: %+v", want, rep)

@@ -11,7 +11,7 @@ import (
 )
 
 // uidsOf returns the SOP Instance UIDs of the instances, in order.
-func uidsOf(ins []tenant.ScanInstance) []string {
+func uidsOf(ins []tenant.SeriesInstance) []string {
 	out := make([]string, len(ins))
 	for i, in := range ins {
 		out[i] = in.SOPInstanceUID
@@ -20,10 +20,10 @@ func uidsOf(ins []tenant.ScanInstance) []string {
 }
 
 // fileUIDs returns the sorted SOP Instance UIDs of the files of one series.
-func fileUIDs(files []tenant.ReceivedFile, series string) []string {
+func fileUIDs(files []tenant.ReceivedFile, seriesUID string) []string {
 	var out []string
 	for _, f := range files {
-		if f.SeriesUID == series {
+		if f.SeriesUID == seriesUID {
 			out = append(out, f.SOPInstanceUID)
 		}
 	}
@@ -33,7 +33,7 @@ func fileUIDs(files []tenant.ReceivedFile, series string) []string {
 
 // testCreateJob guards making a job: a sender the tenant does not have is
 // a precondition failure, a target the catalog does not hold NotFound, a
-// scan without its session Invalid, an id taken a Conflict; a job made is
+// series without its study Invalid, an id taken a Conflict; a job made is
 // queued, with its key, its event and a listing unit of its sender's kind.
 func testCreateJob(e *senv) {
 	_, target := e.setup("orthanc", 1, 2)
@@ -42,9 +42,9 @@ func testCreateJob(e *senv) {
 		return err
 	}
 	e.wantPrecondition("CreateJob to a sender not there", mk("j1", "missing", target))
-	e.wantKind("CreateJob of a session not there", mk("j1", "orthanc", tenant.JobTarget{SubjectLabel: "sub-01", SessionLabel: "ses-9"}), fault.NotFound)
-	e.wantKind("CreateJob of a subject not there", mk("j1", "orthanc", tenant.JobTarget{SubjectLabel: "sub-99"}), fault.NotFound)
-	e.wantKind("CreateJob of a scan without its session", mk("j1", "orthanc", tenant.JobTarget{SubjectLabel: "sub-01", ScanLabel: "x"}), fault.Invalid)
+	e.wantKind("CreateJob of a study not there", mk("j1", "orthanc", tenant.JobTarget{PatientLabel: "pat-01", StudyLabel: "stu-9"}), fault.NotFound)
+	e.wantKind("CreateJob of a patient not there", mk("j1", "orthanc", tenant.JobTarget{PatientLabel: "pat-99"}), fault.NotFound)
+	e.wantKind("CreateJob of a series without its study", mk("j1", "orthanc", tenant.JobTarget{PatientLabel: "pat-01", SeriesLabel: "x"}), fault.Invalid)
 	start := e.now()
 	j := e.createJob("j1", "orthanc", target, at(100))
 	if j.State != tenant.JobQueued || j.Kind != tenant.JobSend || j.CreatedByKeyID != "K1234567890a" || !j.Created.Equal(at(100)) ||
@@ -61,7 +61,7 @@ func testCreateJob(e *senv) {
 		e.Errorf("the event of a job made is %+v at %v", p, events[0].Time)
 	}
 	w := e.claim("orthanc", "w", at(100))
-	if w.MaxAttempts != tenant.JobUnitAttempts || w.Subject != "j1" {
+	if w.MaxAttempts != tenant.JobUnitAttempts || w.Target != "j1" {
 		e.Errorf("a job's listing unit reads %+v", w)
 	}
 	if _, err := e.p.ClaimWork(e.ctx, "send-other", "w", at(100), time.Minute); fault.KindOf(err) != fault.NotFound {
@@ -129,9 +129,9 @@ func testJobList(e *senv) {
 	e.wantKind("ListJobs of a state not known", err, fault.Invalid)
 }
 
-// testJobRun guards a job carried out: its listing lists the scans with
+// testJobRun guards a job carried out: its listing lists the series with
 // their counts and queues a unit for each; the first unit makes it running;
-// each unit's stream is its scan's instances in the catalog's order; the
+// each unit's stream is its series' instances in the catalog's order; the
 // peer's answers are counted, the refused and warned listed; the last unit
 // ends it partial; each state is one event.
 func testJobRun(e *senv) {
@@ -147,7 +147,7 @@ func testJobRun(e *senv) {
 		e.Errorf("a job listed reads %+v, want running since its first unit with %d bytes", j, bytes)
 	}
 	e.wantCounts("a job listed", j, 10, 0, 0, 0, 2, 0, true)
-	peer := func(i int, _ tenant.ScanInstance) tenant.JobFailureCode {
+	peer := func(i int, _ tenant.SeriesInstance) tenant.JobFailureCode {
 		switch i {
 		case 1:
 			return tenant.FailurePeerRefused
@@ -161,24 +161,24 @@ func testJobRun(e *senv) {
 		w := e.claim("orthanc", "sender", at(3800))
 		u, err := e.p.StartJobUnit(e.ctx, w.Fence(), at(3800))
 		e.ok("StartJobUnit", err)
-		if u.Listing || u.Scan.Storage != "store" || u.Scan.Path.Subject != "sub-01" || u.Scan.Counts.Instances != 5 {
-			e.Errorf("a scan unit reads %+v", u)
+		if u.Listing || u.Series.Storage != "store" || u.Series.Path.Patient != "pat-01" || u.Series.Counts.Instances != 5 {
+			e.Errorf("a series unit reads %+v", u)
 		}
 		ins := e.instances(w, "")
-		series := u.Scan.Path.Scan[len("scan-"):]
-		if want := fileUIDs(a.files, series); fmt.Sprint(uidsOf(ins)) != fmt.Sprint(want) {
-			e.Errorf("the stream of %s = %v, want %v", u.Scan.Path.Scan, uidsOf(ins), want)
+		seriesUID := u.Series.Path.Series[len("ser-"):]
+		if want := fileUIDs(a.files, seriesUID); fmt.Sprint(uidsOf(ins)) != fmt.Sprint(want) {
+			e.Errorf("the stream of %s = %v, want %v", u.Series.Path.Series, uidsOf(ins), want)
 		}
 		for _, in := range ins {
 			if in.Storage != "store" || in.Key == "" || in.Size == 0 {
 				e.Errorf("an instance of a stream reads %+v", in)
 			}
 		}
-		seen[u.Scan.Path.Scan] = true
-		j = e.sendScan(w, 2, peer, at(3900))
+		seen[u.Series.Path.Series] = true
+		j = e.sendSeries(w, 2, peer, at(3900))
 	}
 	if len(seen) != 2 {
-		e.Errorf("the units sent the scans %v, want each of two once", seen)
+		e.Errorf("the units sent the series %v, want each of two once", seen)
 	}
 	if _, err := e.p.ClaimWork(e.ctx, tenant.SendKind("orthanc"), "w", at(4000), time.Minute); fault.KindOf(err) != fault.NotFound {
 		e.Errorf("a unit is left after the job ended (%v)", err)
@@ -201,12 +201,12 @@ func testJobRun(e *senv) {
 	}
 	for i := 1; i < len(all); i++ {
 		a, b := all[i-1], all[i]
-		if a.Path.Scan > b.Path.Scan || (a.Path.Scan == b.Path.Scan && a.SOPInstanceUID >= b.SOPInstanceUID) {
+		if a.Path.Series > b.Path.Series || (a.Path.Series == b.Path.Series && a.SOPInstanceUID >= b.SOPInstanceUID) {
 			e.Errorf("failures out of order: %v before %v", a, b)
 		}
 	}
 	for _, f := range refused {
-		if f.Code != tenant.FailurePeerRefused || f.PeerStatus != 0xC000 || f.Path.Session != "ses-1" || !f.Time.Equal(at(3900)) ||
+		if f.Code != tenant.FailurePeerRefused || f.PeerStatus != 0xC000 || f.Path.Study != "stu-1" || !f.Time.Equal(at(3900)) ||
 			f.TransferSyntaxUID == "" {
 			e.Errorf("a refused instance reads %+v", f)
 		}
@@ -216,12 +216,12 @@ func testJobRun(e *senv) {
 }
 
 // testJobSnapshot guards that a job sends what the catalog held when it was
-// made: an instance archived into the same scan later is neither counted
+// made: an instance archived into the same series later is neither counted
 // nor in the stream; a job made after it sends both.
 func testJobSnapshot(e *senv) {
 	_, target := e.setup("orthanc", 1, 3)
 	e.createJob("j1", "orthanc", target, at(3600))
-	later := e.archive("recv", 1, 1, 2, 500, at(7200), "ses-1")
+	later := e.archive("recv", 1, 1, 2, 500, at(7200), "stu-1")
 	e.finish(later)
 	j := e.list("orthanc", at(8000))
 	e.wantCounts("a job made before an arrival", j, 3, 0, 0, 0, 1, 0, true)
@@ -229,7 +229,7 @@ func testJobSnapshot(e *senv) {
 	if ins := e.instances(w, ""); len(ins) != 3 {
 		e.Errorf("the stream of a job made before an arrival holds %d instances, want 3", len(ins))
 	}
-	e.sendScan(w, 10, allSent, at(8100))
+	e.sendSeries(w, 10, allSent, at(8100))
 	e.createJob("j2", "orthanc", target, at(9000))
 	j2 := e.list("orthanc", at(9000))
 	e.wantCounts("a job made after the arrival", j2, 5, 0, 0, 0, 1, 0, true)
@@ -265,17 +265,17 @@ func testJobFencing(e *senv) {
 	late := progress(a, first.To, ins[2:4], 2, allSent, at(3810))
 	_, err = e.p.RecordJobProgress(e.ctx, late)
 	e.wantIs("RecordJobProgress of a lease taken over", err, tenant.ErrLeaseLost, fault.Conflict)
-	_, err = e.p.EndJobScan(e.ctx, late)
-	e.wantIs("EndJobScan of a lease taken over", err, tenant.ErrLeaseLost, fault.Conflict)
+	_, err = e.p.EndJobSeries(e.ctx, late)
+	e.wantIs("EndJobSeries of a lease taken over", err, tenant.ErrLeaseLost, fault.Conflict)
 	u, err := e.p.StartJobUnit(e.ctx, b.Fence(), at(3800))
 	e.ok("StartJobUnit after the takeover", err)
-	if u.Scan.Cursor != first.To || u.Scan.Counts.InstancesSent != 2 {
-		e.Errorf("the takeover starts at %q with %+v, want after %q with 2 sent", u.Scan.Cursor, u.Scan.Counts, first.To)
+	if u.Series.Cursor != first.To || u.Series.Counts.InstancesSent != 2 {
+		e.Errorf("the takeover starts at %q with %+v, want after %q with 2 sent", u.Series.Cursor, u.Series.Counts, first.To)
 	}
-	if rest := e.instances(b, u.Scan.Cursor); fmt.Sprint(uidsOf(rest)) != fmt.Sprint(uidsOf(ins[2:])) {
+	if rest := e.instances(b, u.Series.Cursor); fmt.Sprint(uidsOf(rest)) != fmt.Sprint(uidsOf(ins[2:])) {
 		e.Errorf("the takeover's stream = %v, want %v", uidsOf(rest), uidsOf(ins[2:]))
 	}
-	j := e.sendScan(b, 4, allSent, at(3900))
+	j := e.sendSeries(b, 4, allSent, at(3900))
 	e.wantCounts("a job taken over midway", j, 6, 6, 0, 0, 1, 1, true)
 	if j.State != tenant.JobDone {
 		e.Errorf("the job ended %s, want done", j.State)
@@ -284,7 +284,7 @@ func testJobFencing(e *senv) {
 
 // testJobFailuresBounded guards job.failures-kept: past it a failure is
 // counted, in the job's counts and failures_not_listed, and not listed;
-// and a retry sends whole a scan whose refused were not all listed.
+// and a retry sends whole a series whose refused were not all listed.
 func testJobFailuresBounded(e *senv) {
 	_, target := e.setup("orthanc", 1, 150)
 	e.createJob("j1", "orthanc", target, at(3600))
@@ -293,7 +293,7 @@ func testJobFailuresBounded(e *senv) {
 	_, err := e.p.StartJobUnit(e.ctx, w.Fence(), at(3700))
 	e.ok("StartJobUnit", err)
 	ins := e.instances(w, "")
-	refuse := func(int, tenant.ScanInstance) tenant.JobFailureCode { return tenant.FailureSyntaxNotAccepted }
+	refuse := func(int, tenant.SeriesInstance) tenant.JobFailureCode { return tenant.FailureSyntaxNotAccepted }
 	cursor := ""
 	var j tenant.Job
 	for i := 0; i < len(ins); i += 64 {
@@ -302,7 +302,7 @@ func testJobFailuresBounded(e *senv) {
 		if i+64 < len(ins) {
 			j, err = e.p.RecordJobProgress(e.ctx, p)
 		} else {
-			j, err = e.p.EndJobScan(e.ctx, p)
+			j, err = e.p.EndJobSeries(e.ctx, p)
 		}
 		e.ok("progress", err)
 		cursor = p.To
@@ -318,7 +318,7 @@ func testJobFailuresBounded(e *senv) {
 	e.ok("RetryJob", err)
 	r := e.list("orthanc", at(4000))
 	if r.ID != retry.ID || r.Counts.Instances != 150 {
-		e.Errorf("a retry of a scan whose refused were not all listed sends %d instances, want the whole 150", r.Counts.Instances)
+		e.Errorf("a retry of a series whose refused were not all listed sends %d instances, want the whole 150", r.Counts.Instances)
 	}
 }
 
@@ -336,8 +336,8 @@ func testJobCancel(e *senv) {
 	start := e.now()
 	j, err := e.p.CancelJob(e.ctx, "j1", at(3710), e.audit(), nil)
 	e.ok("CancelJob", err)
-	if j.State != tenant.JobCanceled || j.Reason != tenant.JobReasonCanceled || !j.Ended.Equal(at(3710)) || j.Counts.ScansDone != 2 {
-		e.Errorf("a job canceled reads %+v, want its two queued scans ended with it", j)
+	if j.State != tenant.JobCanceled || j.Reason != tenant.JobReasonCanceled || !j.Ended.Equal(at(3710)) || j.Counts.SeriesDone != 2 {
+		e.Errorf("a job canceled reads %+v, want its two queued series ended with it", j)
 	}
 	if _, err := e.p.ClaimWork(e.ctx, tenant.SendKind("orthanc"), "w2", at(3720), time.Minute); fault.KindOf(err) != fault.NotFound {
 		e.Errorf("a queued unit of a canceled job is still claimed (%v)", err)
@@ -348,10 +348,10 @@ func testJobCancel(e *senv) {
 	if after.State != tenant.JobCanceled || after.Counts.InstancesSent != 1 {
 		e.Errorf("the write after a cancel answers %+v, want canceled with its instance counted", after)
 	}
-	end, err := e.p.EndJobScan(e.ctx, tenant.JobProgress{Fence: w.Fence(), From: ins[0].SOPInstanceUID, To: ins[0].SOPInstanceUID,
+	end, err := e.p.EndJobSeries(e.ctx, tenant.JobProgress{Fence: w.Fence(), From: ins[0].SOPInstanceUID, To: ins[0].SOPInstanceUID,
 		FailuresKept: tenant.DefaultFailuresKept, Now: at(3730)})
-	e.ok("EndJobScan after a cancel", err)
-	if end.State != tenant.JobCanceled || end.Counts.ScansDone != 3 {
+	e.ok("EndJobSeries after a cancel", err)
+	if end.State != tenant.JobCanceled || end.Counts.SeriesDone != 3 {
 		e.Errorf("the last unit of a canceled job leaves %+v", end)
 	}
 	again, err := e.p.CancelJob(e.ctx, "j1", at(3800), e.audit(), nil)
@@ -382,10 +382,10 @@ func testJobRetry(e *senv) {
 	e.list("orthanc", at(3600))
 	_, _, err := e.p.RetryJob(e.ctx, "j1", "j2", at(3650), e.audit(), nil)
 	e.wantPrecondition("RetryJob of a job running", err)
-	// The first scan: its second instance refused. The second: two sent,
+	// The first series: its second instance refused. The second: two sent,
 	// then the job is canceled.
 	w := e.claim("orthanc", "w", at(3700))
-	e.sendScan(w, 2, func(i int, _ tenant.ScanInstance) tenant.JobFailureCode {
+	e.sendSeries(w, 2, func(i int, _ tenant.SeriesInstance) tenant.JobFailureCode {
 		if i == 1 {
 			return tenant.FailureClassNotAccepted
 		}
@@ -399,9 +399,9 @@ func testJobRetry(e *senv) {
 	e.ok("RecordJobProgress", err)
 	_, err = e.p.CancelJob(e.ctx, "j1", at(3820), e.audit(), nil)
 	e.ok("CancelJob", err)
-	_, err = e.p.EndJobScan(e.ctx, tenant.JobProgress{Fence: w2.Fence(), From: second[1].SOPInstanceUID,
+	_, err = e.p.EndJobSeries(e.ctx, tenant.JobProgress{Fence: w2.Fence(), From: second[1].SOPInstanceUID,
 		To: second[1].SOPInstanceUID, FailuresKept: tenant.DefaultFailuresKept, Now: at(3830)})
-	e.ok("EndJobScan of the unit told of the cancel", err)
+	e.ok("EndJobSeries of the unit told of the cancel", err)
 	ins1 := e.instances(w, "")
 	want := []string{ins1[1].SOPInstanceUID, second[2].SOPInstanceUID, second[3].SOPInstanceUID}
 	slices.Sort(want)
@@ -424,7 +424,7 @@ func testJobRetry(e *senv) {
 	for range 2 {
 		u := e.claim("orthanc", "w", at(4300))
 		got = append(got, uidsOf(e.instances(u, ""))...)
-		r = e.sendScan(u, 5, allSent, at(4300))
+		r = e.sendSeries(u, 5, allSent, at(4300))
 	}
 	slices.Sort(got)
 	if fmt.Sprint(got) != fmt.Sprint(want) {
@@ -454,7 +454,7 @@ func testJobRetryUnlisted(e *senv) {
 	e.wantCounts("a retry of a job never listed", r, 6, 6, 0, 0, 2, 2, true)
 }
 
-// testJobGivesUp guards a unit whose attempts run out: a scan's ends with
+// testJobGivesUp guards a unit whose attempts run out: a series' ends with
 // its instances remaining and its job failed once it was the last; a
 // listing's ends its job failed.
 func testJobGivesUp(e *senv) {

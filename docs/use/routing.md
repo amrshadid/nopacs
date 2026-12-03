@@ -9,10 +9,10 @@ once made. A change is a new version, and the receiver runs the version it is
 pointed at, so the version a reception records always means the rules it was
 routed by. A rule set has two phases:
 
-- **Archive rules** run in order over the first file of a new session's first
+- **Archive rules** run in order over the first file of a new study's first
   reception, as received (the first, by SOP Instance UID, of its first series,
   by Series Instance UID), before any byte of it is de-identified. The first
-  whose condition holds chooses the session's storage and, optionally, a
+  whose condition holds chooses the study's storage and, optionally, a
   profile version that de-identifies it in place of the receiver's. No rule
   holds, and the rule set's default decides: the receiver's storage and
   profile, or, with `quarantineUnmatched`, every file held as `unrouted`.
@@ -20,7 +20,7 @@ routed by. A rule set has two phases:
   condition holds forwards the reception to its senders when it reaches done:
   one send job per series the reception brought, or, with a **series filter**,
   one per such series whose first file the filter holds for. A series that an
-  earlier arrival of the session brought is never sent again by a later
+  earlier arrival of the study brought is never sent again by a later
   reception's rule. A rule may name a
   **destination profile**: each copy is de-identified by it, over the archived
   file, and checked after by the same check a reception runs, before it is
@@ -114,18 +114,18 @@ reason is audited.
 ## Trying a rule set
 
 - `nopacs route explain lab1 scanner1 --file f.dcm --calling-aet SCANNER1`
-  (or `--instance SUBJECT/SESSION/SCAN[/UID]` for an archived instance) shows
+  (or `--instance PATIENT/STUDY/SERIES[/UID]` for an archived instance) shows
   what a version decides, rule by rule, and the comparison that decided each:
   its tag, VR and whether the file holds it. The values it saw are hidden
   unless `--show-values`, which the audit log records and a masked key is
   refused.
-- `nopacs route dry-run lab1 scanner1 --version 3 --sessions 200` tries a
-  version on the receiver's latest sessions, one metadata file read per scan
-  and the session's AE titles, beside the rules that routed them: `same`,
+- `nopacs route dry-run lab1 scanner1 --version 3 --studies 200` tries a
+  version on the receiver's latest studies, one metadata file read per series
+  and the study's AE titles, beside the rules that routed them: `same`,
   `changed` or `unknown`. The archive's headers are de-identified, so a
-  session whose result depends on an attribute its profile removed or
+  study whose result depends on an attribute its profile removed or
   replaced is `unknown`, never counted as matching or not. A masked key is
-  refused a run that would read a session archived as received.
+  refused a run that would read a study archived as received.
 - `nopacs route hits lab1 scanner1` counts, per rule and version, the
   receptions it routed and the series its forwards sent, from the record
   each reception keeps.
@@ -134,12 +134,12 @@ reason is audited.
 
 ## What is kept
 
-- **The archive choice is the session's.** The rule that chose, its version
+- **The archive choice is the study's.** The rule that chose, its version
   and profile, and the AE titles of the first file are kept with the reception
-  and with the session; every later arrival goes where the first did. Should
+  and with the study; every later arrival goes where the first did. Should
   two receptions of a study be routed apart all the same (two receivers at
   the same moment), the files of the second to archive are held as `unrouted`
-  (`session_elsewhere`).
+  (`study_elsewhere`).
 - **Forwards are each reception's own.** A later arrival is forwarded by the
   rules the receiver runs when it is identified, over its own series.
 - **A release** naming a storage (`nopacs quarantine release ... --storage`)
@@ -147,4 +147,4 @@ reason is audited.
 - **Limits.** 64 archive rules and 64 forward rules per version, 16 senders
   per forward rule; a condition at most 16 KiB, 16 levels and 64
   comparisons; a version's conditions at most 256 KiB together; a dry run
-  at most 1000 sessions and 20,000 metadata files.
+  at most 1000 studies and 20,000 metadata files.

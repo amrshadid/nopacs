@@ -143,9 +143,9 @@ func (t *Tenant) MarkQuarantineLost(ctx context.Context, keep []string) (int64, 
 	return t.sending().MarkQuarantineLost(ctx, keep)
 }
 
-// HoldEarlierSubjectLabels implements tenant.Restoring.
-func (t *Tenant) HoldEarlierSubjectLabels(ctx context.Context) (int64, error) {
-	return t.sending().HoldEarlierSubjectLabels(ctx)
+// HoldEarlierPatientLabels implements tenant.Restoring.
+func (t *Tenant) HoldEarlierPatientLabels(ctx context.Context) (int64, error) {
+	return t.sending().HoldEarlierPatientLabels(ctx)
 }
 
 // EndRebuilds implements tenant.Restoring.

@@ -11,14 +11,14 @@ import (
 // What holds and retention refuse of a delete, checked in its preview and
 // in its prepare's transaction: an active hold that covers any of the
 // target; a rule that keeps any of it at least until a time to come; and,
-// for a delete a disposal makes, the session no longer due under its rule.
+// for a delete a disposal makes, the study no longer due under its rule.
 
-// targetStudies returns the Study Instance UIDs of r's sessions, in order.
+// targetStudies returns the Study Instance UIDs of r's studies, in order.
 func (r targetRows) targetStudies() []string {
 	var out []string
-	for _, s := range r.scans {
-		if len(out) == 0 || out[len(out)-1] != s.study {
-			out = append(out, s.study)
+	for _, s := range r.seriesList {
+		if len(out) == 0 || out[len(out)-1] != s.studyUID {
+			out = append(out, s.studyUID)
 		}
 	}
 	return out
@@ -57,13 +57,13 @@ func (k Sending) previewRetention(ctx context.Context, tx SendingTx, r targetRow
 	if err != nil {
 		return err
 	}
-	p.SessionsUnderMinimum, p.KeepUntil = keptAt(rows, p.Issued)
+	p.StudiesUnderMinimum, p.KeepUntil = keptAt(rows, p.Issued)
 	return nil
 }
 
 // checkRetentionDelete refuses a delete p of r that a hold covers (HELD),
 // then gives tenant.CheckRetentionDelete what it decides retention's
-// refusal on: each session's times as stored and as the rules standing
+// refusal on: each study's times as stored and as the rules standing
 // under the configuration lock this prepare holds give them again, and,
 // for a disposal's delete, where retention's clock stands. The times are
 // read again from the rules because a stored keep is only as good as the
@@ -77,15 +77,15 @@ func (k Sending) checkRetentionDelete(ctx context.Context, tx SendingTx, p tenan
 	if id := holds.coveringPath(p.Target.Path()); id != "" {
 		return tenant.HoldRefusalError(id)
 	}
-	studies := r.targetStudies()
+	studyUIDs := r.targetStudies()
 	c := tenant.RetentionDeleteCheck{Origin: p.Retention, Override: p.OverrideRetention, Now: p.Now}
 	if p.Retention != nil {
-		// A disposal's delete takes one session, and the check refuses it
+		// A disposal's delete takes one study, and the check refuses it
 		// unless the target holds exactly the one the job listed.
-		c.Studies = studies
-		studies = studies[:min(len(studies), 1)]
+		c.StudyUIDs = studyUIDs
+		studyUIDs = studyUIDs[:min(len(studyUIDs), 1)]
 	}
-	rows, err := retentionRowsIn(ctx, tx, studies)
+	rows, err := retentionRowsIn(ctx, tx, studyUIDs)
 	if err != nil {
 		return err
 	}
@@ -93,17 +93,17 @@ func (k Sending) checkRetentionDelete(ctx context.Context, tx SendingTx, p tenan
 	if err != nil {
 		return err
 	}
-	for _, study := range studies {
-		row, found := rows[study]
-		s := tenant.SessionKept{Found: found, Stored: row.times(), Exempt: row.exempt}
+	for _, studyUID := range studyUIDs {
+		row, found := rows[studyUID]
+		s := tenant.StudyKept{Found: found, Stored: row.times(), Exempt: row.exempt}
 		if found && len(rules) > 0 {
-			arrivals, err := arrivalsOf(ctx, tx, study)
+			arrivals, err := arrivalsOf(ctx, tx, studyUID)
 			if err != nil {
 				return err
 			}
-			s.Rules = tenant.RetentionTimesOf(rules, row.start, row.floor, arrivals[study])
+			s.Rules = tenant.RetentionTimesOf(rules, row.start, row.floor, arrivals[studyUID])
 		}
-		c.Sessions = append(c.Sessions, s)
+		c.Studies = append(c.Studies, s)
 	}
 	if p.Retention != nil {
 		clock, err := retentionClockIn(ctx, tx, "")
@@ -120,7 +120,7 @@ func (k Sending) checkRetentionDelete(ctx context.Context, tx SendingTx, p tenan
 // read under the dialect's row lock, which a cancel's update of it takes
 // too, so a cancel committed before this transaction reads the row stops
 // the step, and one after it waits for the step's commit: a canceled job
-// never deletes another session.
+// never deletes another study.
 func (k Sending) checkDisposeJobOpen(ctx context.Context, tx SendingTx, id string) error {
 	if err := master.ValidateID("dispose job id", id); err != nil {
 		return err

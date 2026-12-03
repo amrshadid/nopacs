@@ -104,8 +104,8 @@ func TestFindingClearedWithNoJobNamesItsPrimary(t *testing.T) {
 	s := openTenantTest(t, "t1").(*Tenant)
 	insert := func(id, replicaOf string) error {
 		return s.writeShared(ctx, "test", func(tx *sql.Tx, _ *sharedStatements) error {
-			_, err := tx.ExecContext(ctx, `INSERT INTO scrub_findings (id, kind, storage, object_key, subject_label, session_label,
-				scan_label, sop_instance_uid, revision, job_id, found_at, last_job, last_seen, cleared_at, clear_job, replica_of)
+			_, err := tx.ExecContext(ctx, `INSERT INTO scrub_findings (id, kind, storage, object_key, patient_label, study_label,
+				series_label, sop_instance_uid, revision, job_id, found_at, last_job, last_seen, cleared_at, clear_job, replica_of)
 				VALUES (?, 'damaged', 'copy', 'data/x', 'S', 'E', 'C', '1.2.3', 1, 'j1', 1, 'j1', 1, 2, '', ?)`, id, replicaOf)
 			return err
 		})
@@ -189,7 +189,7 @@ func TestShippedTenantMigrationsUnchanged(t *testing.T) {
 
 // shippedTenantBaseline is the SHA-256 of migrations/tenant/0001_baseline.sql
 // as this change ships it.
-const shippedTenantBaseline = "2084e0df191fbacf04c43913127064f2278a31b51f3877277fbc3d8b43397e44"
+const shippedTenantBaseline = "67e7d9c2f51d70a0023ccd6e326adf93c522ec66ba3442011fae4f99726ba307"
 
 // TestTenantNotMigrated guards that a tenant store used before Migrate
 // fails as Unavailable with a message that says so, instead of a SQL error,

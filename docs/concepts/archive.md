@@ -10,10 +10,10 @@ flowchart TD
     inst["Installation<br/>one server, one data directory,<br/>one master database"]
     inst --> t1["Tenant lab1"]
     inst --> t2["Tenant lab2"]
-    t1 --> subj["Subject sub-...<br/>a patient, by a label"]
-    subj --> sess["Session ses-...<br/>a study"]
-    sess --> scan["Scan scan-...<br/>a series of images"]
-    scan --> inst1["Instances<br/>one DICOM file each"]
+    t1 --> subj["Patient pat-...<br/>a person or animal, by a label"]
+    subj --> sess["Study stu-...<br/>one Study Instance UID"]
+    sess --> series["Series ser-...<br/>a series of images"]
+    series --> inst1["Instances<br/>one DICOM file each"]
     t1 -.-> store["Storages<br/>a directory or an S3 bucket"]
     t1 -.-> recv["Receivers<br/>DICOM, STOW-RS, or an import"]
     t1 -.-> send["Senders<br/>to a PACS or a DICOMweb service"]
@@ -41,24 +41,24 @@ another's, and a key is granted a role on each tenant separately. Use a tenant f
 each group of data that must be kept apart: a study, a lab, a site.
 
 There is no level between an installation and a tenant, and none between a tenant
-and a subject: no "project".
+and a patient: no "project".
 
 The installation decides where a tenant's data and receivers may be (which
 directories, which S3 endpoints, which ports); the tenant then uses what it was
 allotted. See [the settings](../reference/settings.md).
 
-## Subject, session and scan
+## Patient, study and series
 
 The archive names what it holds in three levels, which follow DICOM's
 patient, study and series:
 
 | Archive | DICOM | Label looks like |
 |---|---|---|
-| **Subject** | a patient | `sub-u7ltdkd4c3hufknf` |
-| **Session** | a study of that patient | `ses-t3n2ga37btqrofyp` |
-| **Scan** | a series of that study | `scan-btwc2xplkk5jrokz` |
+| **Patient** | a person or animal, by a label | `pat-u7ltdkd4c3hufknf` |
+| **Study** | a study of that patient | `stu-t3n2ga37btqrofyp` |
+| **Series** | a series of that study | `ser-btwc2xplkk5jrokz` |
 
-Below a scan are its *instances*: one DICOM file each, named by its SOP Instance
+Below a series are its *instances*: one DICOM file each, named by its SOP Instance
 UID.
 
 The labels are made by the receiver's **naming rule** when a study arrives. The
@@ -67,42 +67,42 @@ sender wrote and the same patient gets the same label whenever it arrives. A rul
 can instead build a label from a value in the file, or from a path (for an import);
 a rule that would put a patient's identifier into a label unhashed is refused on a
 receiver that de-identifies. A label can be changed later with
-`nopacs correction relabel`, a session filed under another subject with
-`nopacs correction move`, and a subject merged into another with
+`nopacs correction relabel`, a study filed under another patient with
+`nopacs correction move`, and a patient merged into another with
 `nopacs correction merge` ([correcting](../use/correcting.md)).
 
 ### Stable ids
 
-A label can change, so every subject, session and scan also has an **id**, given
+A label can change, so every patient, study and series also has an **id**, given
 when it is first cataloged and never changed:
 
 | Level | Id looks like |
 |---|---|
-| Subject | `sub_7k2qx4m9a3hd5w6e` |
-| Session | `ses_t3n2ga37btqrofyp` |
-| Scan | `scn_4fh2k7x9q3m5w8ze` |
+| Patient | `pat_7k2qx4m9a3hd5w6e` |
+| Study | `stu_t3n2ga37btqrofyp` |
+| Series | `ser_4fh2k7x9q3m5w8ze` |
 
 An id is a kind prefix and 16 random characters (a-z and 2-7). It is never made
 from a label, a UID or any value in the files, so it tells nothing about the data
 and every key sees it, a masked key included. It is what a platform built on the
 archive should keep as its reference:
 
-- A relabel, a move and an edit keep it. A scan or session moved to another
-  subject keeps its own id and takes the other subject's id as its `subject_id`.
-- A merge keeps the surviving subject's id. The merged subject's id then answers
-  not found with the reason `MERGED` and the id of the subject that holds its data
+- A relabel, a move and an edit keep it. A series or study moved to another
+  patient keeps its own id and takes the other patient's id as its `patient_id`.
+- A merge keeps the surviving patient's id. The merged patient's id then answers
+  not found with the reason `MERGED` and the id of the patient that holds its data
   now (`into_id`), to anyone who may read the tenant; an undo makes it answer again.
 - A delete hides the id with its data (not found); an undo brings it back.
-- Each scan's metadata file on the storage holds its id and its session's and
-  subject's, so a rebuild of the catalog from the storage gives every row its id
+- Each series' metadata file on the storage holds its id and its study's and
+  patient's, so a rebuild of the catalog from the storage gives every row its id
   again.
 
 Every answer that names a row gives the ids beside the labels: the catalog,
 searches, exports, events and webhooks. Every request that names a row takes
-either the labels or the id, never both: `id` (or `subject_id`, `session_id`,
-`to_subject_id`, `into_subject_id`) in the API, and the id in place of
-`<subject>/<session>/<scan>` on the command line (`nopacs scan show lab1
-scn_4fh2k7x9q3m5w8ze`). A label never has an id's shape: a naming rule, a
+either the labels or the id, never both: `id` (or `patient_id`, `study_id`,
+`to_patient_id`, `into_patient_id`) in the API, and the id in place of
+`<patient>/<study>/<series>` on the command line (`nopacs series show lab1
+ser_4fh2k7x9q3m5w8ze`). A label never has an id's shape: a naming rule, a
 relabel or an import that would make one is refused as invalid, so a text of
 that shape always means the id. An old label still gives a reader no pointer to the new
 one; the id is how a platform follows data through corrections.
@@ -110,7 +110,7 @@ one; the id is how a platform follows data through corrections.
 ## Storage, receiver, sender
 
 - A **storage** is a place bytes live: a directory (a local disk or a mount) or an S3
-  bucket. Each scan is kept whole in one storage, with a manifest of every file's
+  bucket. Each series is kept whole in one storage, with a manifest of every file's
   SHA-256, and what is read back is checked against it.
 - A **receiver** accepts data into a tenant: a DICOM listener (DIMSE) on a port, a
   STOW-RS endpoint for callers that hold a listed key, or an *import* of a

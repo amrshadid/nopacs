@@ -148,7 +148,7 @@ func TestEveryPurgeRemovalLandsOnThePlaceTheGateAdmitted(t *testing.T) {
 	r := newRig(t, false)
 	r.archive(studyFiles...)
 	e, _, seen := gatedEngine(r)
-	c, err := r.deleteNow(e, tenant.CorrectionTarget{Subject: r.scans()[0].SubjectLabel})
+	c, err := r.deleteNow(e, tenant.CorrectionTarget{Patient: r.seriesList()[0].PatientLabel})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,20 +167,20 @@ func TestAnObjectFoundAgainIsRemovedInsideTheGate(t *testing.T) {
 	r := newRig(t, false)
 	r.archive(studyFiles...)
 	e, _, seen := gatedEngine(r)
-	subject := r.scans()[0].SubjectLabel
-	c, err := r.deleteNow(e, tenant.CorrectionTarget{Subject: subject})
+	patient := r.seriesList()[0].PatientLabel
+	c, err := r.deleteNow(e, tenant.CorrectionTarget{Patient: patient})
 	if err != nil {
 		t.Fatal(err)
 	}
 	var back, body string
 	for k := range r.objects() {
-		if strings.HasPrefix(k, "data/") && strings.Contains(k, subject+"/") {
+		if strings.HasPrefix(k, "data/") && strings.Contains(k, patient+"/") {
 			back = k
 			break
 		}
 	}
 	if back == "" {
-		t.Fatalf("no object of the subject %s", subject)
+		t.Fatalf("no object of the patient %s", patient)
 	}
 	b, err := os.ReadFile(filepath.Join(r.root, filepath.FromSlash(back))) // #nosec G304 -- the test's own storage.
 	if err != nil {
@@ -223,7 +223,7 @@ func TestARetainedVersionIsRemovedInsideTheGate(t *testing.T) {
 	r.archive(studyFiles...)
 	e, _, seen := gatedEngine(r)
 	seen.retain = true
-	c, err := r.deleteNow(e, tenant.CorrectionTarget{Subject: r.scans()[0].SubjectLabel})
+	c, err := r.deleteNow(e, tenant.CorrectionTarget{Patient: r.seriesList()[0].PatientLabel})
 	if err != nil {
 		t.Fatal(err)
 	}

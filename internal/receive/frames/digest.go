@@ -11,8 +11,8 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// The catalog keeps the SHA-256 of each scan's metadata file
-// (tenant.CatalogScan.SidecarSHA256), against which reads and scrubs check
+// The catalog keeps the SHA-256 of each series' metadata file
+// (tenant.CatalogSeries.SidecarSHA256), against which reads and scrubs check
 // every copy. A pass that rewrites a file drops the digest before its put
 // (forgetDigest) and records the new one after (recordRewrite): a record
 // that fails then leaves the file unchecked, never checked against the file
@@ -20,42 +20,42 @@ import (
 // replicas from ever being in step. A file a pass leaves as it is gets its
 // digest recorded when the catalog keeps none, or when the storage's own
 // SHA-256 of it shows another (settleDigest): so a record lost after a put
-// is made by the next pass, and a scan archived before digests were kept
+// is made by the next pass, and a series archived before digests were kept
 // gets one.
 
 // DigestCatalog is what a pass asks of the catalog about a metadata file's
-// digest: the scan as it stands, and the records of the file.
+// digest: the series as it stands, and the records of the file.
 type DigestCatalog interface {
-	// CatalogScan is tenant.ScanReads.CatalogScan.
-	CatalogScan(ctx context.Context, path label.Path) (tenant.CatalogScan, error)
+	// CatalogSeries is tenant.SeriesReads.CatalogSeries.
+	CatalogSeries(ctx context.Context, path label.Path) (tenant.CatalogSeries, error)
 	tenant.SidecarRewrites
 }
 
 // forgetDigest drops the digest the catalog keeps of the metadata file of
-// the scan of series on storage, before a pass puts a new file there.
-func forgetDigest(ctx context.Context, rec tenant.SidecarRewrites, series, storage string) error {
+// the series of series on storage, before a pass puts a new file there.
+func forgetDigest(ctx context.Context, rec tenant.SidecarRewrites, seriesUID, storage string) error {
 	if rec == nil {
 		return nil
 	}
-	if _, err := rec.ForgetSidecar(ctx, series, storage); err != nil {
+	if _, err := rec.ForgetSidecar(ctx, seriesUID, storage); err != nil {
 		return err
 	}
 	return nil
 }
 
-// settleDigest records, for a scan whose metadata file at key the pass
+// settleDigest records, for a series whose metadata file at key the pass
 // leaves as it is, the file's digest when the catalog keeps none, or keeps
 // one the storage's own SHA-256 of the file (where the storage keeps one)
 // shows is of another file. A file the storage keeps no SHA-256 of and the
 // catalog has a digest for is not read: the scrub reads every file whole.
 // The file is read, and the catalog read again, admitted by the gate of
-// writes to the storage and under the scan's lock, as a rewrite is, so no
-// change of the scan comes between the read and the record.
+// writes to the storage and under the series' lock, as a rewrite is, so no
+// change of the series comes between the read and the record.
 func (r *runner) settleDigest(ctx context.Context, cat DigestCatalog, storage string, path label.Path, key string) error {
 	if cat == nil {
 		return nil
 	}
-	sc, held, err := scanOf(ctx, cat, path, storage)
+	sc, held, err := seriesOf(ctx, cat, path, storage)
 	if err != nil || !held {
 		return err
 	}
@@ -69,7 +69,7 @@ func (r *runner) settleDigest(ctx context.Context, cat DigestCatalog, storage st
 			return nil
 		}
 		if err != nil {
-			return storageError(err, "the scan's metadata cannot be read")
+			return storageError(err, "the series' metadata cannot be read")
 		}
 		if !info.HasSHA256 || tenant.SHA256(info.SHA256) == sc.SidecarSHA256 {
 			return nil
@@ -86,7 +86,7 @@ func (r *runner) settleDigest(ctx context.Context, cat DigestCatalog, storage st
 	if err != nil || !ok {
 		return err
 	}
-	if sc, held, err = scanOf(ctx, cat, path, storage); err != nil || !held || sc.SidecarSHA256 == sum {
+	if sc, held, err = seriesOf(ctx, cat, path, storage); err != nil || !held || sc.SidecarSHA256 == sum {
 		return err
 	}
 	if _, err := cat.RecordSidecarRewritten(ctx, sc.SeriesUID, storage, sum, r.cfg.Clock.Now()); err != nil {
@@ -95,11 +95,11 @@ func (r *runner) settleDigest(ctx context.Context, cat DigestCatalog, storage st
 	return nil
 }
 
-// scanOf returns the catalog's scan at path, and whether it is held on
-// storage with a manifest digest (a scan gone, moved or without one has no
+// seriesOf returns the catalog's series at path, and whether it is held on
+// storage with a manifest digest (a series gone, moved or without one has no
 // metadata digest to keep).
-func scanOf(ctx context.Context, cat DigestCatalog, path label.Path, storage string) (tenant.CatalogScan, bool, error) {
-	sc, err := cat.CatalogScan(ctx, path)
+func seriesOf(ctx context.Context, cat DigestCatalog, path label.Path, storage string) (tenant.CatalogSeries, bool, error) {
+	sc, err := cat.CatalogSeries(ctx, path)
 	if fault.KindOf(err) == fault.NotFound {
 		return sc, false, nil
 	}
@@ -117,7 +117,7 @@ func fileSum(ctx context.Context, store blob.Store, key string) (tenant.SHA256, 
 		return tenant.SHA256{}, false, nil
 	}
 	if err != nil {
-		return tenant.SHA256{}, false, storageError(err, "the scan's metadata cannot be read")
+		return tenant.SHA256{}, false, storageError(err, "the series' metadata cannot be read")
 	}
 	if info.HasSHA256 {
 		return tenant.SHA256(info.SHA256), true, nil
@@ -127,12 +127,12 @@ func fileSum(ctx context.Context, store blob.Store, key string) (tenant.SHA256, 
 		return tenant.SHA256{}, false, nil
 	}
 	if err != nil {
-		return tenant.SHA256{}, false, storageError(err, "the scan's metadata cannot be read")
+		return tenant.SHA256{}, false, storageError(err, "the series' metadata cannot be read")
 	}
 	defer func() { _ = rc.Close() }() // Only read from.
 	h := sha256.New()
 	if _, err := io.Copy(h, rc); err != nil {
-		return tenant.SHA256{}, false, storageError(err, "the scan's metadata cannot be read")
+		return tenant.SHA256{}, false, storageError(err, "the series' metadata cannot be read")
 	}
 	return tenant.SHA256(h.Sum(nil)), true, nil
 }

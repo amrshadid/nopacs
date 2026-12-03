@@ -114,7 +114,7 @@ func holdsPanel(c *ctx, st *v1.TenantStatus) panelSpec {
 		case n == nil:
 			return dotted(c, toneBad, "not read: the tenant's database does not answer", inner)
 		}
-		cells := []barItem{{"Subjects", n.GetSubjects()}, {"Sessions", n.GetSessions()}, {"Scans", n.GetScans()}, {"Instances", n.GetInstances()}}
+		cells := []barItem{{"Patients", n.GetPatients()}, {"Studies", n.GetStudies()}, {"Series", n.GetSeries()}, {"Instances", n.GetInstances()}}
 		numW := 0
 		for _, it := range cells {
 			numW = max(numW, len(num(it.n)))
@@ -125,8 +125,8 @@ func holdsPanel(c *ctx, st *v1.TenantStatus) panelSpec {
 		cellW := 9 + 2 + numW
 		var lines []string
 		if inner >= 2*cellW+4 {
-			// Two columns: what was received (subjects, sessions) on the left,
-			// what it is made of (scans, instances) on the right.
+			// Two columns: what was received (patients, studies) on the left,
+			// what it is made of (series, instances) on the right.
 			lines = []string{cell(cells[0]) + "    " + cell(cells[2]), cell(cells[1]) + "    " + cell(cells[3])}
 		} else {
 			for _, it := range cells {
@@ -391,8 +391,8 @@ func waitingPanel(c *ctx, st *v1.TenantStatus, q *v1.TenantQuota, ok keyOK) pane
 			case rs.GetPaused():
 				add(toneBad, "retention paused: "+rs.GetPauseReason()+pressHint(ok, "i"))
 				waits = true
-			case rs.GetSessionsDue() > 0:
-				add(toneWarn, num(rs.GetSessionsDue())+" session(s) due for disposal"+pressHint(ok, "i"))
+			case rs.GetStudiesDue() > 0:
+				add(toneWarn, num(rs.GetStudiesDue())+" studies due for disposal"+pressHint(ok, "i"))
 				waits = true
 			}
 		}

@@ -32,7 +32,7 @@ type ImportSkipCode string
 const (
 	SkipNotPart10        ImportSkipCode = "not_part10"
 	SkipOutsideLayout    ImportSkipCode = "outside_layout"
-	SkipUnmappedSession  ImportSkipCode = "unmapped_session"
+	SkipUnmappedStudy    ImportSkipCode = "unmapped_study"
 	SkipDirectoryTooWide ImportSkipCode = "directory_too_wide"
 	SkipUnreadable       ImportSkipCode = "unreadable"
 	SkipNotRegular       ImportSkipCode = "not_regular"
@@ -51,7 +51,7 @@ const (
 
 // ImportSkipCodes returns every skip code, in the contract's order.
 func ImportSkipCodes() []ImportSkipCode {
-	return []ImportSkipCode{SkipNotPart10, SkipOutsideLayout, SkipUnmappedSession, SkipDirectoryTooWide, SkipUnreadable,
+	return []ImportSkipCode{SkipNotPart10, SkipOutsideLayout, SkipUnmappedStudy, SkipDirectoryTooWide, SkipUnreadable,
 		SkipNotRegular, SkipTooLarge, SkipPathTooLong, SkipBadName}
 }
 
@@ -272,12 +272,12 @@ func (c ImportCounts) Partial() bool {
 // JobCounts returns c as a job's counts, the contract's mapping: instances
 // are the files met (found plus handed again), sent those archived or
 // already held, refused those skipped, quarantined, lost, failed or
-// discarded, remaining those processing; scans are the units, listed says
+// discarded, remaining those processing; series are the units, listed says
 // every unit is queued. So JobCounts' identity holds whenever c reconciles.
 func (c ImportCounts) JobCounts(listed bool) JobCounts {
 	refused := c.SkippedTotal() + c.QuarantinedTotal() + c.Lost + c.Failed + c.Discarded
 	return JobCounts{Instances: c.Found + c.HandedAgain, InstancesSent: c.Archived + c.AlreadyHeld, InstancesRefused: refused,
-		Scans: c.Units, ScansDone: c.UnitsWalked, Listed: listed}
+		Series: c.Units, SeriesDone: c.UnitsWalked, Listed: listed}
 }
 
 // ImportEndState is the state an import job ends in once every unit's
@@ -384,7 +384,7 @@ type ImportJob struct {
 	// processing; zero until then, and when none were.
 	SettlingSince time.Time
 	// RetentionStart is the start time retention counts from for the
-	// sessions it archives first; zero for their archive time.
+	// studies it archives first; zero for their archive time.
 	RetentionStart time.Time
 	// Shape is ImportShape of the receiver's configuration when the job
 	// was made; empty for a job made without one.
@@ -410,7 +410,7 @@ type NewImportJob struct {
 	// FailuresKept is the setting job.failures-kept now.
 	FailuresKept int
 	// RetentionStart, when not zero, is the start time retention counts
-	// from for each session the job archives first (an admin's, never a
+	// from for each study the job archives first (an admin's, never a
 	// file's): not before 1970 and not after Created
 	// (ValidateRetentionStart).
 	RetentionStart time.Time

@@ -29,7 +29,7 @@ var metricLabels = map[string][]string{
 	"nopacs_tenants":                  {"state"},
 	// Tenants and storages are named by an admin, never by a request.
 	"nopacs_replica_lag_seconds":             {"tenant", "replica"},
-	"nopacs_replica_scans_behind":            {"tenant", "replica"},
+	"nopacs_replica_series_behind":           {"tenant", "replica"},
 	"nopacs_scrub_verified_share":            {"tenant", "storage"},
 	"nopacs_scrub_oldest_unverified_seconds": {"tenant", "storage"},
 	"nopacs_scrub_overdue_objects":           {"tenant", "storage"},

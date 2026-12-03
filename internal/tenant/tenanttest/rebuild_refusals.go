@@ -14,17 +14,17 @@ import (
 // The tests of what a rebuild refuses, and of a rebuild that ends without
 // its worker: canceled, or its attempts run out.
 
-// testRebuildScanRefusals guards that a scan the shadow cannot hold is
+// testRebuildSeriesRefusals guards that a series the shadow cannot hold is
 // refused whole, changing nothing: a profile version the tenant does not
-// have, a series another scan holds, an instance another scan holds (of
+// have, a series another series holds, an instance another series holds (of
 // the same storage, or of another, which the refusal tells apart), a
-// label another scan holds; that the shadow answers which storage holds an
+// label another series holds; that the shadow answers which storage holds an
 // instance; and that a compare job is not activated.
-func testRebuildScanRefusals(e *renv) {
+func testRebuildSeriesRefusals(e *renv) {
 	e.rebuildSetup()
 	e.createRebuild("rb-1", tenant.RebuildCompare)
 	w := e.claimRebuild(at(10))
-	scans := e.liveScans()
+	seriesList := e.liveSeries()
 	_, err := e.p.PrepareShadow(e.ctx, w.Fence())
 	e.ok("PrepareShadow", err)
 	_, err = e.p.ActivateCatalog(e.ctx, w.Fence(), at(11))
@@ -37,76 +37,76 @@ func testRebuildScanRefusals(e *renv) {
 	e.wantIs("FinishRebuildStorage of another storage", err, tenant.ErrRebuildMoved, fault.Precondition)
 	prog, err := e.p.FinishRebuildStorage(e.ctx, w.Fence(), "", "store", nil)
 	e.ok("FinishRebuildStorage", err)
-	write := func(s liveScan, ins []tenant.RebuiltInstance) error {
-		sc := s.scan
-		_, err := e.p.RebuildScan(e.ctx, tenant.RebuildScanWrite{Fence: w.Fence(), From: prog.Cursor, Key: s.key, Scan: &sc,
+	write := func(s liveSeries, ins []tenant.RebuiltInstance) error {
+		sc := s.series
+		_, err := e.p.RebuildSeries(e.ctx, tenant.RebuildSeriesWrite{Fence: w.Fence(), From: prog.Cursor, Key: s.key, Series: &sc,
 			Instances: ins, Done: true})
 		return err
 	}
-	unknown := scans[0]
+	unknown := seriesList[0]
 	ins := append([]tenant.RebuiltInstance(nil), unknown.instances...)
 	ins[1].Profile = tenant.ProfileRef{Name: "gone", Version: 3}
-	e.wantIs("RebuildScan of an unknown profile version", write(unknown, ins), tenant.ErrProfileUnknown, fault.Precondition)
-	prog, err = e.p.RebuildScan(e.ctx, tenant.RebuildScanWrite{Fence: w.Fence(), From: prog.Cursor, Key: scans[0].key, Scan: &scans[0].scan,
-		Instances: scans[0].instances, Done: true})
-	e.ok("RebuildScan after a refusal", err)
-	twin := scans[1]
-	twin.scan.SeriesUID = scans[0].scan.SeriesUID
-	e.wantIs("RebuildScan of a series another scan holds", write(twin, twin.instances), tenant.ErrSeriesElsewhere, fault.Conflict)
-	shared := scans[1]
-	shared.instances = append([]tenant.RebuiltInstance(nil), scans[1].instances...)
-	shared.instances[0].SOPInstanceUID = scans[0].instances[0].SOPInstanceUID
-	shared.instances[0].Key, _ = layout.InstanceKey(shared.scan.Path, shared.instances[0].SOPInstanceUID)
+	e.wantIs("RebuildSeries of an unknown profile version", write(unknown, ins), tenant.ErrProfileUnknown, fault.Precondition)
+	prog, err = e.p.RebuildSeries(e.ctx, tenant.RebuildSeriesWrite{Fence: w.Fence(), From: prog.Cursor, Key: seriesList[0].key, Series: &seriesList[0].series,
+		Instances: seriesList[0].instances, Done: true})
+	e.ok("RebuildSeries after a refusal", err)
+	twin := seriesList[1]
+	twin.series.SeriesUID = seriesList[0].series.SeriesUID
+	e.wantIs("RebuildSeries of a series another series holds", write(twin, twin.instances), tenant.ErrSeriesElsewhere, fault.Conflict)
+	shared := seriesList[1]
+	shared.instances = append([]tenant.RebuiltInstance(nil), seriesList[1].instances...)
+	shared.instances[0].SOPInstanceUID = seriesList[0].instances[0].SOPInstanceUID
+	shared.instances[0].Key, _ = layout.InstanceKey(shared.series.Path, shared.instances[0].SOPInstanceUID)
 	sort.Slice(shared.instances, func(i, j int) bool { return shared.instances[i].SOPInstanceUID < shared.instances[j].SOPInstanceUID })
 	err = write(shared, shared.instances)
-	e.wantIs("RebuildScan of an instance another scan holds", err, tenant.ErrInstanceElsewhere, fault.Conflict)
+	e.wantIs("RebuildSeries of an instance another series holds", err, tenant.ErrInstanceElsewhere, fault.Conflict)
 	if errors.Is(err, tenant.ErrOtherStorage) {
-		e.Errorf("an instance held by a scan of the same storage is refused as another storage's: %v", err)
+		e.Errorf("an instance held by a series of the same storage is refused as another storage's: %v", err)
 	}
-	held, err := e.p.ShadowHolder(e.ctx, w.Fence(), []string{uidOf(3, 99999), scans[0].instances[1].SOPInstanceUID})
+	held, err := e.p.ShadowHolder(e.ctx, w.Fence(), []string{uidOf(3, 99999), seriesList[0].instances[1].SOPInstanceUID})
 	e.ok("ShadowHolder", err)
 	if held != "store" {
-		e.Errorf("the shadow says %q holds an instance a scan of store holds", held)
+		e.Errorf("the shadow says %q holds an instance a series of store holds", held)
 	}
 	if held, err = e.p.ShadowHolder(e.ctx, w.Fence(), []string{uidOf(3, 99999)}); err != nil || held != "" {
 		e.Errorf("the shadow says %q holds an instance none holds (%v)", held, err)
 	}
-	clash := scans[1]
-	clash.scan.SeriesUID = uidOf(2, 999)
-	clash.scan.Path.Scan = scans[0].scan.Path.Scan
-	clash.scan.Path.Session = scans[0].scan.Path.Session
-	clash.scan.StudyUID = scans[0].scan.StudyUID
+	clash := seriesList[1]
+	clash.series.SeriesUID = uidOf(2, 999)
+	clash.series.Path.Series = seriesList[0].series.Path.Series
+	clash.series.Path.Study = seriesList[0].series.Path.Study
+	clash.series.StudyUID = seriesList[0].series.StudyUID
 	clash.instances = nil
 	var lc *tenant.LabelConflict
 	if err := write(clash, nil); !errors.As(err, &lc) {
-		e.Errorf("RebuildScan of a label another scan holds: %v, want a label conflict", err)
+		e.Errorf("RebuildSeries of a label another series holds: %v, want a label conflict", err)
 	}
-	// A scan of another storage that holds an instance a scan of store
+	// A series of another storage that holds an instance a series of store
 	// holds: two storages' series.
 	prog, err = e.p.FinishRebuildStorage(e.ctx, w.Fence(), "store", "zz", nil)
 	e.ok("FinishRebuildStorage to another storage", err)
 	far := shared
-	far.scan.Storage = "zz"
-	far.scan.Path.Subject, far.scan.StudyUID, far.scan.SeriesUID = "sub-zz", uidOf(1, 77), uidOf(2, 7700)
-	far.key, _ = layout.ManifestKey(far.scan.Path)
+	far.series.Storage = "zz"
+	far.series.Path.Patient, far.series.StudyUID, far.series.SeriesUID = "pat-zz", uidOf(1, 77), uidOf(2, 7700)
+	far.key, _ = layout.ManifestKey(far.series.Path)
 	far.instances = append([]tenant.RebuiltInstance(nil), shared.instances...)
 	for i := range far.instances {
-		far.instances[i].Key, _ = layout.InstanceKey(far.scan.Path, far.instances[i].SOPInstanceUID)
+		far.instances[i].Key, _ = layout.InstanceKey(far.series.Path, far.instances[i].SOPInstanceUID)
 	}
 	err = write(far, far.instances)
-	e.wantIs("RebuildScan of an instance a scan of another storage holds", err, tenant.ErrInstanceElsewhere, fault.Conflict)
+	e.wantIs("RebuildSeries of an instance a series of another storage holds", err, tenant.ErrInstanceElsewhere, fault.Conflict)
 	if !errors.Is(err, tenant.ErrOtherStorage) {
-		e.Errorf("an instance held by a scan of another storage is not refused as another storage's: %v", err)
+		e.Errorf("an instance held by a series of another storage is not refused as another storage's: %v", err)
 	}
-	// None of the refusals wrote anything: the build counts one scan.
+	// None of the refusals wrote anything: the build counts one series.
 	prog, err = e.p.FinishRebuildStorage(e.ctx, w.Fence(), "zz", "", map[string]int64{tenant.TallyUnresolvedCorrection: 2})
 	e.ok("FinishRebuildStorage", err)
-	if prog.Scans != 1 || prog.Instances != 3 || prog.Tallies[tenant.TallyUnresolvedCorrection] != 2 {
-		e.Errorf("after the refusals the build counts %+v, want one scan of three instances and the storage's tally", prog)
+	if prog.Series != 1 || prog.Instances != 3 || prog.Tallies[tenant.TallyUnresolvedCorrection] != 2 {
+		e.Errorf("after the refusals the build counts %+v, want one series of three instances and the storage's tally", prog)
 	}
-	_, err = e.p.RebuildScan(e.ctx, tenant.RebuildScanWrite{Fence: w.Fence(), From: prog.Cursor, Key: scans[1].key, Done: true,
+	_, err = e.p.RebuildSeries(e.ctx, tenant.RebuildSeriesWrite{Fence: w.Fence(), From: prog.Cursor, Key: seriesList[1].key, Done: true,
 		LeftOut: 2, Tallies: map[string]int64{tenant.TallyLeftOutUnreadable: 2}})
-	e.wantPrecondition("RebuildScan once the build is complete", err)
+	e.wantPrecondition("RebuildSeries once the build is complete", err)
 }
 
 // testRebuildJobRefusals guards the making of rebuild jobs: one mode, a
@@ -212,9 +212,9 @@ func testRebuildCanceled(e *renv) {
 	if j.State != tenant.JobCanceled {
 		e.Fatalf("the job canceled is %s", j.State)
 	}
-	scans := e.liveScans()
-	_, err = e.p.RebuildScan(e.ctx, tenant.RebuildScanWrite{Fence: w.Fence(), From: prog.Cursor, Key: scans[0].key})
-	e.wantPrecondition("RebuildScan of a job canceled", err)
+	seriesList := e.liveSeries()
+	_, err = e.p.RebuildSeries(e.ctx, tenant.RebuildSeriesWrite{Fence: w.Fence(), From: prog.Cursor, Key: seriesList[0].key})
+	e.wantPrecondition("RebuildSeries of a job canceled", err)
 	j, err = e.p.StartRebuildUnit(e.ctx, w.Fence(), at(12))
 	e.ok("StartRebuildUnit of a job canceled", err)
 	if j.State != tenant.JobCanceled {

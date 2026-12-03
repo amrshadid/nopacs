@@ -53,11 +53,11 @@ type LagConfig struct {
 type ReplicaLag struct {
 	// Replica names the replica; Primary its primary.
 	Replica, Primary string
-	// Lag is how long its oldest scan not in step has waited, zero when
-	// every scan is in step.
+	// Lag is how long its oldest series not in step has waited, zero when
+	// every series is in step.
 	Lag time.Duration
-	// ScansBehind counts its scans pending, copying or damaged.
-	ScansBehind int64
+	// SeriesBehind counts its series pending, copying or damaged.
+	SeriesBehind int64
 }
 
 // Lag watches how far each replica of a tenant is behind its primary: it
@@ -143,7 +143,7 @@ func (l *Lag) Check(ctx context.Context) error {
 	var flips []string
 	l.mu.Lock()
 	for _, r := range all {
-		lag := ReplicaLag{Replica: r.Replica, Primary: r.Primary, ScansBehind: r.Pending + r.Copying + r.Damaged}
+		lag := ReplicaLag{Replica: r.Replica, Primary: r.Primary, SeriesBehind: r.Pending + r.Copying + r.Damaged}
 		if !r.OldestQueued.IsZero() && now.After(r.OldestQueued) {
 			lag.Lag = now.Sub(r.OldestQueued)
 		}
@@ -153,7 +153,7 @@ func (l *Lag) Check(ctx context.Context) error {
 			continue
 		}
 		e, err := tenant.NewEvent(&tenant.ReplicaBehind{Replica: lag.Replica, Primary: lag.Primary, LagMicros: lag.Lag.Microseconds(),
-			ScansBehind: lag.ScansBehind, Recovered: !over}, now)
+			SeriesBehind: lag.SeriesBehind, Recovered: !over}, now)
 		if err != nil {
 			l.mu.Unlock()
 			return err

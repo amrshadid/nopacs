@@ -29,29 +29,29 @@ func testCreateSendJobs(e *senv) {
 	e.setup("orthanc", 2, 1)
 	e.createSender("pacs")
 	sb := e.sendBatches()
-	// Two targets the catalog holds, the subject and its session, and one
+	// Two targets the catalog holds, the patient and its study, and one
 	// it does not.
-	scan := func(s string) tenant.JobTarget {
+	series := func(s string) tenant.JobTarget {
 		switch s {
-		case "scan-1":
-			return tenant.JobTarget{SubjectLabel: "sub-01"}
-		case "scan-2":
-			return tenant.JobTarget{SubjectLabel: "sub-01", SessionLabel: "ses-1"}
+		case "ser-1":
+			return tenant.JobTarget{PatientLabel: "pat-01"}
+		case "ser-2":
+			return tenant.JobTarget{PatientLabel: "pat-01", StudyLabel: "stu-1"}
 		}
-		return tenant.JobTarget{SubjectLabel: "sub-01", SessionLabel: "ses-9"}
+		return tenant.JobTarget{PatientLabel: "pat-01", StudyLabel: "stu-9"}
 	}
 	j := func(id, sender string, t tenant.JobTarget) tenant.NewJob {
 		return tenant.NewJob{ID: id, Sender: sender, Target: t, Created: at(100)}
 	}
 	_, err := sb.CreateSendJobs(e.ctx, nil, e.audit(), nil)
 	e.wantKind("CreateSendJobs of no job", err, fault.Invalid)
-	_, err = sb.CreateSendJobs(e.ctx, []tenant.NewJob{j("b-1", "orthanc", scan("scan-1")), j("b-2", "pacs", scan("scan-2"))}, e.audit(), nil)
+	_, err = sb.CreateSendJobs(e.ctx, []tenant.NewJob{j("b-1", "orthanc", series("ser-1")), j("b-2", "pacs", series("ser-2"))}, e.audit(), nil)
 	e.wantKind("CreateSendJobs to two senders", err, fault.Invalid)
-	_, err = sb.CreateSendJobs(e.ctx, []tenant.NewJob{j("b-1", "orthanc", scan("scan-1")), j("b-1", "orthanc", scan("scan-2"))}, e.audit(), nil)
+	_, err = sb.CreateSendJobs(e.ctx, []tenant.NewJob{j("b-1", "orthanc", series("ser-1")), j("b-1", "orthanc", series("ser-2"))}, e.audit(), nil)
 	e.wantKind("CreateSendJobs repeating an id", err, fault.Invalid)
-	_, err = sb.CreateSendJobs(e.ctx, []tenant.NewJob{j("b-1", "missing", scan("scan-1"))}, e.audit(), nil)
+	_, err = sb.CreateSendJobs(e.ctx, []tenant.NewJob{j("b-1", "missing", series("ser-1"))}, e.audit(), nil)
 	e.wantPrecondition("CreateSendJobs to a sender not there", err)
-	_, err = sb.CreateSendJobs(e.ctx, []tenant.NewJob{j("b-1", "orthanc", scan("scan-1")), j("b-2", "orthanc", scan("scan-9"))}, e.audit(), nil)
+	_, err = sb.CreateSendJobs(e.ctx, []tenant.NewJob{j("b-1", "orthanc", series("ser-1")), j("b-2", "orthanc", series("ser-9"))}, e.audit(), nil)
 	e.wantKind("CreateSendJobs with a target not there", err, fault.NotFound)
 	if err == nil || !strings.Contains(fault.Message(err), "target 2") {
 		e.Errorf("a batch's missing target is told as %v, want its place", err)
@@ -60,9 +60,9 @@ func testCreateSendJobs(e *senv) {
 		e.Errorf("a batch refused made its first job (%v)", err)
 	}
 	start := e.now()
-	jobs, err := sb.CreateSendJobs(e.ctx, []tenant.NewJob{j("b-1", "orthanc", scan("scan-1")), j("b-2", "orthanc", scan("scan-2"))}, e.audit(), nil)
+	jobs, err := sb.CreateSendJobs(e.ctx, []tenant.NewJob{j("b-1", "orthanc", series("ser-1")), j("b-2", "orthanc", series("ser-2"))}, e.audit(), nil)
 	e.ok("CreateSendJobs", err)
-	if len(jobs) != 2 || jobs[0].ID != "b-1" || jobs[1].ID != "b-2" || jobs[1].Target != scan("scan-2") ||
+	if len(jobs) != 2 || jobs[0].ID != "b-1" || jobs[1].ID != "b-2" || jobs[1].Target != series("ser-2") ||
 		jobs[0].State != tenant.JobQueued || jobs[0].Kind != tenant.JobSend || jobs[0].CreatedByKeyID != "K1234567890a" {
 		e.Fatalf("a batch made %+v", jobs)
 	}
@@ -85,7 +85,7 @@ func testCreateSendJobs(e *senv) {
 func testPauseSendJob(e *senv) {
 	_, target := e.setup("orthanc", 2, 1)
 	sb := e.sendBatches()
-	// Made an hour after the archive, as every job here, so its scans are
+	// Made an hour after the archive, as every job here, so its series are
 	// the job's.
 	e.createJob("j1", "orthanc", target, at(3600))
 	j, err := sb.PauseSendJob(e.ctx, "j1", true, at(110), e.audit(), nil)
@@ -108,8 +108,8 @@ func testPauseSendJob(e *senv) {
 		e.Errorf("a job resumed reads %+v", j)
 	}
 	j = e.list("orthanc", at(210))
-	if j.Counts.Scans != 2 {
-		e.Fatalf("the job listed %d scans, want 2: %+v", j.Counts.Scans, j)
+	if j.Counts.Series != 2 {
+		e.Fatalf("the job listed %d series, want 2: %+v", j.Counts.Series, j)
 	}
 	w := e.claim("orthanc", "w", at(220))
 	_, err = sb.PauseSendJob(e.ctx, "j1", true, at(230), e.audit(), nil)

@@ -36,8 +36,8 @@ type Options struct {
 	Client *client.Client
 	// Tenant is the tenant's name.
 	Tenant string
-	// Ref is one reference: the subject, then optionally its session and the
-	// session's scan, every part a valid label. It is the same as a single
+	// Ref is one reference: the patient, then optionally its study and the
+	// study's series, every part a valid label. It is the same as a single
 	// entry in Refs.
 	Ref []string
 	// Refs are further references, each like Ref. A file named by more than
@@ -58,7 +58,7 @@ type Options struct {
 	// with the same file skips what it records without reading it again,
 	// as long as the file on disk is as it was when recorded.
 	SelectionPath string
-	// Layout is "" for <Dir>/<subject>/<session>/<scan>/<id>.dcm, or
+	// Layout is "" for <Dir>/<patient>/<study>/<series>/<id>.dcm, or
 	// LayoutBagIt for a bag (RFC 8493) in Dir, with the files under data/.
 	// The bag's manifest and tag files are written when every file of the
 	// set is whole and none failed.
@@ -109,7 +109,7 @@ func (o Options) refs() ([][]string, error) {
 	var out [][]string
 	for _, ref := range all {
 		if len(ref) < 1 || len(ref) > 3 {
-			return nil, fault.New(fault.Invalid, fmt.Sprintf("%q is not a subject, session or scan: use <subject>[/<session>[/<scan>]]", output.Clean(refText(ref))))
+			return nil, fault.New(fault.Invalid, fmt.Sprintf("%q is not a patient, study or series: use <patient>[/<study>[/<series>]]", output.Clean(refText(ref))))
 		}
 		for _, p := range ref {
 			if err := label.Check(p); err != nil {
@@ -122,7 +122,7 @@ func (o Options) refs() ([][]string, error) {
 		}
 	}
 	if len(out) == 0 {
-		return nil, fault.New(fault.Invalid, "name what to download: a subject, a session or a scan")
+		return nil, fault.New(fault.Invalid, "name what to download: a patient, a study or a series")
 	}
 	return out, nil
 }
@@ -300,7 +300,7 @@ func (r *run) interrupted(ctx context.Context, err error) error {
 // could not be a label or an instance id. A "../" in it must never leave the
 // directory.
 func (r *run) target(f *v1.ArchivedFile) (final string, err error) {
-	for _, p := range []string{f.GetSubjectLabel(), f.GetSessionLabel(), f.GetScanLabel()} {
+	for _, p := range []string{f.GetPatientLabel(), f.GetStudyLabel(), f.GetSeriesLabel()} {
 		if label.Check(p) != nil {
 			return "", fault.New(fault.Internal, fmt.Sprintf("the server announced a file under a name that is not a label (%q); nothing was written for it", output.Clean(p)))
 		}
@@ -312,7 +312,7 @@ func (r *run) target(f *v1.ArchivedFile) (final string, err error) {
 	if f.GetLength() < 0 || len(f.GetSha256()) != 64 {
 		return "", fault.New(fault.Internal, "the server announced a file with no usable length or SHA-256: "+output.Clean(id))
 	}
-	return filepath.Join(r.root, f.GetSubjectLabel(), f.GetSessionLabel(), f.GetScanLabel(), id+".dcm"), nil
+	return filepath.Join(r.root, f.GetPatientLabel(), f.GetStudyLabel(), f.GetSeriesLabel(), id+".dcm"), nil
 }
 
 // rel is a file's path under the download's file directory, with slashes,

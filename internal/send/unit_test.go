@@ -101,9 +101,9 @@ func TestCancelIsSeenWithinOneBatch(t *testing.T) {
 	f := newFixture(t)
 	peer := &dimsePeer{delay: 2 * time.Millisecond}
 	addr := startPeer(t, peer)
-	f.archive("ses-1", scanFiles{"mr", generated(t, 150, 256)})
+	f.archive("stu-1", seriesFiles{"mr", generated(t, 150, 256)})
 	f.addDIMSE("peer", addr)
-	job := f.createJob("peer", "ses-1")
+	job := f.createJob("peer", "stu-1")
 	f.start(f.config())
 	waitFor(t, 30*time.Second, "the first instances' arrival", func() bool { return peer.arrivals() >= 20 })
 	if _, err := f.p.CancelJob(f.ctx, job.ID, f.clock.Now(), f.audit(), nil); err != nil {
@@ -125,7 +125,7 @@ func TestCancelIsSeenWithinOneBatch(t *testing.T) {
 }
 
 // TestTakeoverResendsAtMostOneBatch guards the at-least-once window: a
-// server that dies mid-scan (its workers cut off with no write) leaves the
+// server that dies mid-series (its workers cut off with no write) leaves the
 // unit leased; once the lease has run out another server takes the unit
 // over and goes on after the cursor, so the job ends done with every
 // instance at the peer, and at most one batch (and the one in flight)
@@ -134,9 +134,9 @@ func TestTakeoverResendsAtMostOneBatch(t *testing.T) {
 	f := newFixture(t)
 	peer := &dimsePeer{delay: time.Millisecond}
 	addr := startPeer(t, peer)
-	f.archive("ses-1", scanFiles{"mr", generated(t, 150, 256)})
+	f.archive("stu-1", seriesFiles{"mr", generated(t, 150, 256)})
 	f.addDIMSE("peer", addr)
-	job := f.createJob("peer", "ses-1")
+	job := f.createJob("peer", "stu-1")
 	first, err := New(f.config())
 	if err != nil {
 		t.Fatal(err)
@@ -184,7 +184,7 @@ func TestNoReadSlotReleasesWithoutAnAttempt(t *testing.T) {
 	f := newFixture(t)
 	peer := &dimsePeer{}
 	addr := startPeer(t, peer)
-	f.archive("ses-1", scanFiles{"mr", generated(t, 3, 256)})
+	f.archive("stu-1", seriesFiles{"mr", generated(t, 3, 256)})
 	f.addDIMSE("peer", addr)
 	rec := f.record()
 	var frees []func()
@@ -195,7 +195,7 @@ func TestNoReadSlotReleasesWithoutAnAttempt(t *testing.T) {
 		}
 		frees = append(frees, free)
 	}
-	job := f.createJob("peer", "ses-1")
+	job := f.createJob("peer", "stu-1")
 	s := f.start(f.config())
 	releases := func() int { n, _ := rec.counts(); return n }
 	f.stepOnEach(s, "three releases", time.Minute, SlotDelay+time.Second, releases, func() bool { return releases() >= 3 })
@@ -235,10 +235,10 @@ func TestDisabledSenderGivesItsUnitBack(t *testing.T) {
 	f := newFixture(t)
 	peer := &dimsePeer{delay: 2 * time.Millisecond}
 	addr := startPeer(t, peer)
-	f.archive("ses-1", scanFiles{"mr", generated(t, 150, 256)})
+	f.archive("stu-1", seriesFiles{"mr", generated(t, 150, 256)})
 	row := f.addDIMSE("peer", addr)
 	rec := f.record()
-	job := f.createJob("peer", "ses-1")
+	job := f.createJob("peer", "stu-1")
 	s := f.start(f.config())
 	waitFor(t, 30*time.Second, "the first instances' arrival", func() bool { return peer.arrivals() >= 10 })
 	set := func(enabled bool) {
@@ -282,10 +282,10 @@ func TestDestinationChangeMovesTheUnit(t *testing.T) {
 	oldPeer := &dimsePeer{delay: 5 * time.Millisecond}
 	newPeer := &dimsePeer{}
 	oldAddr, newAddr := startPeer(t, oldPeer), startPeer(t, newPeer)
-	f.archive("ses-1", scanFiles{"mr", generated(t, 150, 256)})
+	f.archive("stu-1", seriesFiles{"mr", generated(t, 150, 256)})
 	row := f.addDIMSE("peer", oldAddr)
 	rec := f.record()
-	job := f.createJob("peer", "ses-1")
+	job := f.createJob("peer", "stu-1")
 	s := f.start(f.config())
 	waitFor(t, 30*time.Second, "the first instances' arrival", func() bool { return oldPeer.arrivals() >= 10 })
 	row.DIMSE.Port = int(netip.MustParseAddrPort(newAddr).Port())
@@ -323,29 +323,29 @@ func (r *refusingProgress) RecordJobProgress(context.Context, tenant.JobProgress
 	return tenant.Job{}, fault.New(fault.Invalid, "a progress write the store refuses")
 }
 
-// EndJobScan refuses an end that records progress, and makes one that
+// EndJobSeries refuses an end that records progress, and makes one that
 // records none.
-func (r *refusingProgress) EndJobScan(ctx context.Context, p tenant.JobProgress) (tenant.Job, error) {
+func (r *refusingProgress) EndJobSeries(ctx context.Context, p tenant.JobProgress) (tenant.Job, error) {
 	if p.From != p.To || p.Sent+p.Warned+p.Refused > 0 {
 		r.writes.Add(1)
 		return tenant.Job{}, fault.New(fault.Invalid, "a progress write the store refuses")
 	}
-	return r.recording.EndJobScan(ctx, p)
+	return r.recording.EndJobSeries(ctx, p)
 }
 
-// TestInvalidProgressEndsTheScan guards a progress write the store refuses
-// as malformed, a fault of the sender's own: the unit ends its scan from
+// TestInvalidProgressEndsTheSeries guards a progress write the store refuses
+// as malformed, a fault of the sender's own: the unit ends its series from
 // the cursor last written, without the batch, and is not sent again for
 // each of its attempts; the job ends with those instances remaining.
-func TestInvalidProgressEndsTheScan(t *testing.T) {
+func TestInvalidProgressEndsTheSeries(t *testing.T) {
 	f := newFixture(t)
 	peer := &dimsePeer{}
 	addr := startPeer(t, peer)
-	f.archive("ses-1", scanFiles{"mr", generated(t, 3, 256)})
+	f.archive("stu-1", seriesFiles{"mr", generated(t, 3, 256)})
 	f.addDIMSE("peer", addr)
 	rec := &refusingProgress{recording: f.record()}
 	f.ten.p = rec
-	job := f.createJob("peer", "ses-1")
+	job := f.createJob("peer", "stu-1")
 	s := f.start(f.config())
 	j := f.waitJob(s, job.ID, time.Minute, ended)
 	if j.State != tenant.JobFailed || j.Counts.InstancesRemaining() != 3 {
@@ -390,12 +390,12 @@ func (r *reclaimingStore) ClaimWork(ctx context.Context, kind, owner string, now
 func TestSendUnitsAreReclaimedBeforeWork(t *testing.T) {
 	f := newFixture(t)
 	peer := &dimsePeer{}
-	f.archive("ses-1", scanFiles{"mr", generated(t, 1, 256)})
+	f.archive("stu-1", seriesFiles{"mr", generated(t, 1, 256)})
 	f.addDIMSE("peer", startPeer(t, peer))
 	f.addDIMSE("other", startPeer(t, &dimsePeer{}))
 	rs := &reclaimingStore{recording: f.record()}
 	f.ten.p = rs
-	job := f.createJob("peer", "ses-1")
+	job := f.createJob("peer", "stu-1")
 	s := f.start(f.config())
 	f.waitJob(s, job.ID, 30*time.Second, ended)
 	time.Sleep(1500 * time.Millisecond) // a second reading of the senders
@@ -413,10 +413,10 @@ func TestSendUnitsAreReclaimedBeforeWork(t *testing.T) {
 func TestAETitleChangeMovesTheUnit(t *testing.T) {
 	f := newFixture(t)
 	peer := &dimsePeer{delay: 5 * time.Millisecond}
-	f.archive("ses-1", scanFiles{"mr", generated(t, 150, 256)})
+	f.archive("stu-1", seriesFiles{"mr", generated(t, 150, 256)})
 	row := f.addDIMSE("peer", startPeer(t, peer))
 	rec := f.record()
-	job := f.createJob("peer", "ses-1")
+	job := f.createJob("peer", "stu-1")
 	s := f.start(f.config())
 	waitFor(t, 30*time.Second, "the first instances' arrival", func() bool { return peer.arrivals() >= 10 })
 	row.DIMSE.CallingAETitle = "NOPACS2"

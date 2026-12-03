@@ -43,7 +43,7 @@ func (*deadlineStore) Close() error { return nil }
 // renewal, so each has at most the lease less that quarter and the margin.
 func TestPutEndsBeforeTheLeaseDue(t *testing.T) {
 	f := newFixture(t)
-	s := f.archive(1, "scan-a", synthetic(1, 1, 2, 1000))
+	s := f.archive(1, "ser-a", synthetic(1, 1, 2, 1000))
 	f.attach()
 	var once atomic.Bool
 	f.primary.set(func(st *store) {
@@ -65,7 +65,7 @@ func TestPutEndsBeforeTheLeaseDue(t *testing.T) {
 	}
 	w := f.worker(cfg)
 	if p := f.runOnce(w); p.InStep != 1 {
-		t.Fatalf("the pass is %+v, want the scan in step", p)
+		t.Fatalf("the pass is %+v, want the series in step", p)
 	}
 	want := DefaultLease - DefaultLease/4 - w.cfg.PutMargin
 	if len(ds.left) == 0 {
@@ -119,7 +119,7 @@ func (p *pauseRecorder) in(storage string) int {
 // nothing put.
 func TestPutsEnterTheReplicasGate(t *testing.T) {
 	f := newFixture(t)
-	f.archive(1, "scan-a", synthetic(1, 1, 3, 1000))
+	f.archive(1, "ser-a", synthetic(1, 1, 3, 1000))
 	f.attach()
 	gate := &pauseRecorder{inside: map[string]int{}, refuse: errors.New("the test's gate refuses")}
 	var outside, inside atomic.Int64
@@ -137,7 +137,7 @@ func TestPutsEnterTheReplicasGate(t *testing.T) {
 	cfg.RetryMin, cfg.RetryMax = time.Millisecond, time.Millisecond
 	w := f.worker(cfg)
 	if p := f.runOnce(w); p.Failed != 1 || p.Bytes != 0 {
-		t.Fatalf("the pass through a gate that refuses is %+v, want the scan failed with nothing put", p)
+		t.Fatalf("the pass through a gate that refuses is %+v, want the series failed with nothing put", p)
 	}
 	if n := len(f.replica.putKeys()); n != 0 {
 		t.Fatalf("%d objects were put through a gate that refused", n)
@@ -147,7 +147,7 @@ func TestPutsEnterTheReplicasGate(t *testing.T) {
 	gate.mu.Unlock()
 	f.clock.Add(time.Minute)
 	if p := f.runOnce(w); p.InStep != 1 {
-		t.Fatalf("the pass is %+v, want the scan in step", p)
+		t.Fatalf("the pass is %+v, want the series in step", p)
 	}
 	if inside.Load() != 5 || outside.Load() != 0 {
 		t.Errorf("%d puts were made inside the replica's gate and %d outside; want every one of the 5 inside", inside.Load(), outside.Load())

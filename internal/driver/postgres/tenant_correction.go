@@ -27,9 +27,9 @@ func (t *Tenant) PrepareCorrection(ctx context.Context, p tenant.CorrectionPrepa
 	return t.sending().PrepareCorrection(ctx, p, audit, guard)
 }
 
-// CorrectionScans implements tenant.Corrections.
-func (t *Tenant) CorrectionScans(ctx context.Context, id string) ([]tenant.CorrectionScan, error) {
-	return t.sending().CorrectionScans(ctx, id)
+// CorrectionSeries implements tenant.Corrections.
+func (t *Tenant) CorrectionSeries(ctx context.Context, id string) ([]tenant.CorrectionSeries, error) {
+	return t.sending().CorrectionSeries(ctx, id)
 }
 
 // CommitCorrection implements tenant.Corrections.
@@ -43,8 +43,8 @@ func (t *Tenant) AbandonCorrection(ctx context.Context, id, why string, now time
 }
 
 // KeepRolledBack implements tenant.Corrections.
-func (t *Tenant) KeepRolledBack(ctx context.Context, id, series string, manifest, metadata tenant.SHA256) error {
-	return t.sending().KeepRolledBack(ctx, id, series, manifest, metadata)
+func (t *Tenant) KeepRolledBack(ctx context.Context, id, seriesUID string, manifest, metadata tenant.SHA256) error {
+	return t.sending().KeepRolledBack(ctx, id, seriesUID, manifest, metadata)
 }
 
 // UndoCorrection implements tenant.Corrections.
@@ -175,9 +175,9 @@ func (t *Tenant) MarkSwept(ctx context.Context, id string) error {
 	return t.sending().MarkSwept(ctx, id)
 }
 
-// SweepableScans implements tenant.Corrections.
-func (t *Tenant) SweepableScans(ctx context.Context, id string) (map[string]bool, error) {
-	return t.sending().SweepableScans(ctx, id)
+// SweepableSeries implements tenant.Corrections.
+func (t *Tenant) SweepableSeries(ctx context.Context, id string) (map[string]bool, error) {
+	return t.sending().SweepableSeries(ctx, id)
 }
 
 // HeldByCorrection implements tenant.Corrections.

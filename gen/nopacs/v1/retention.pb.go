@@ -28,7 +28,7 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// RetentionAction is what is done with a rule's due sessions. An action
+// RetentionAction is what is done with a rule's due studies. An action
 // added later is a new value; a client shows one it does not know as a
 // listing only.
 type RetentionAction int32
@@ -36,10 +36,10 @@ type RetentionAction int32
 const (
 	// Not said: read as review in a request, answered RETENTION_ACTION_REVIEW.
 	RetentionAction_RETENTION_ACTION_UNSPECIFIED RetentionAction = 0
-	// The due sessions are listed for a person (ListDueSessions), who may
+	// The due studies are listed for a person (ListDueStudies), who may
 	// dispose of them (Dispose). Nothing goes by itself.
 	RetentionAction_RETENTION_ACTION_REVIEW RetentionAction = 1
-	// The daily pass queues a dispose job for the due sessions, each deleted
+	// The daily pass queues a dispose job for the due studies, each deleted
 	// with origin retention.
 	RetentionAction_RETENTION_ACTION_DELETE RetentionAction = 2
 )
@@ -138,14 +138,14 @@ func (HoldState) EnumDescriptor() ([]byte, []int) {
 	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{1}
 }
 
-// RetentionPeriod is a length of time counted from a session's start time:
+// RetentionPeriod is a length of time counted from a study's start time:
 // whole calendar years, then whole days, in UTC. A year added to February
 // 29 ends on March 1, the later day, so a period never ends early. At
 // least 1 day, at most 100 years: years 0 to 100, days 0 to 365, not both
 // 0, and days 0 with 100 years. Two periods are compared by years, then by
 // days: with days at most 365, the one that compares larger ends no
 // earlier from every start time, so "dispose_after not shorter than
-// keep_at_least" holds for every session.
+// keep_at_least" holds for every study.
 type RetentionPeriod struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Calendar years, 0 to 100.
@@ -200,18 +200,18 @@ func (x *RetentionPeriod) GetDays() int32 {
 	return 0
 }
 
-// RetentionSelector names the scans a rule matches, by what they were
-// archived through. All empty for every session of the tenant; otherwise
+// RetentionSelector names the series a rule matches, by what they were
+// archived through. All empty for every study of the tenant; otherwise
 // a receiver, a route of a receiver, or a primary storage.
 type RetentionSelector struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The name of the receiver the scans arrived at. Must be empty with
+	// The name of the receiver the series arrived at. Must be empty with
 	// storage.
 	Receiver string `protobuf:"bytes,1,opt,name=receiver,proto3" json:"receiver,omitempty"`
-	// The name of a route of that receiver (Route.name) the scans were
+	// The name of a route of that receiver (Route.name) the series were
 	// archived by. Needs receiver.
 	Route string `protobuf:"bytes,2,opt,name=route,proto3" json:"route,omitempty"`
-	// The name of the storage the scans were archived to first: a primary,
+	// The name of the storage the series were archived to first: a primary,
 	// never a replica (precondition). Must be empty with receiver.
 	Storage       string `protobuf:"bytes,3,opt,name=storage,proto3" json:"storage,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -269,24 +269,24 @@ func (x *RetentionSelector) GetStorage() string {
 	return ""
 }
 
-// RetentionRule is one rule of a tenant: which sessions it matches, how
+// RetentionRule is one rule of a tenant: which studies it matches, how
 // long it keeps them at least, when they are due, and what is done then.
 type RetentionRule struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The rule's name, unique in its tenant, and its id in this API. It does
 	// not change. Under the rule of a tenant's name.
 	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	// The scans it matches. Absent for every session of the tenant.
+	// The series it matches. Absent for every study of the tenant.
 	Selector *RetentionSelector `protobuf:"bytes,2,opt,name=selector,proto3" json:"selector,omitempty"`
-	// How long a matched session is kept at least: until then, a person's
+	// How long a matched study is kept at least: until then, a person's
 	// delete of it is refused (precondition, reason RETENTION_MINIMUM)
 	// unless it overrides with a reason, and no rule makes it due. Absent
 	// for none.
 	KeepAtLeast *RetentionPeriod `protobuf:"bytes,3,opt,name=keep_at_least,json=keepAtLeast,proto3" json:"keep_at_least,omitempty"`
-	// When a matched session is due, counted from its start time. Absent for
+	// When a matched study is due, counted from its start time. Absent for
 	// never: the rule then only keeps. Not shorter than keep_at_least.
 	DisposeAfter *RetentionPeriod `protobuf:"bytes,4,opt,name=dispose_after,json=disposeAfter,proto3" json:"dispose_after,omitempty"`
-	// What is done with its due sessions.
+	// What is done with its due studies.
 	Action RetentionAction `protobuf:"varint,5,opt,name=action,proto3,enum=nopacs.v1.RetentionAction" json:"action,omitempty"`
 	// When it was added. Answered by the server; ignored in a request.
 	CreateTime *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=create_time,json=createTime,proto3" json:"create_time,omitempty"`
@@ -300,13 +300,13 @@ type RetentionRule struct {
 	Etag string `protobuf:"bytes,10,opt,name=etag,proto3" json:"etag,omitempty"`
 	// Until when the clamp of its last change that made anything due sooner
 	// or kept it less holds (the change's time plus
-	// retention.shorten-notice): no session becomes due sooner by that
+	// retention.shorten-notice): no study becomes due sooner by that
 	// change before then. Absent once passed, or when no change clamps.
 	// Answered by the server; ignored in a request.
 	NoticeUntil *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=notice_until,json=noticeUntil,proto3" json:"notice_until,omitempty"`
-	// The sessions due now under it, held ones included. Answered by the
+	// The studies due now under it, held ones included. Answered by the
 	// server; ignored in a request.
-	SessionsDue   int64 `protobuf:"varint,9,opt,name=sessions_due,json=sessionsDue,proto3" json:"sessions_due,omitempty"`
+	StudiesDue    int64 `protobuf:"varint,9,opt,name=studies_due,json=studiesDue,proto3" json:"studies_due,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -404,20 +404,20 @@ func (x *RetentionRule) GetNoticeUntil() *timestamppb.Timestamp {
 	return nil
 }
 
-func (x *RetentionRule) GetSessionsDue() int64 {
+func (x *RetentionRule) GetStudiesDue() int64 {
 	if x != nil {
-		return x.SessionsDue
+		return x.StudiesDue
 	}
 	return 0
 }
 
-// DueSession is one session due under a rule.
-type DueSession struct {
+// DueStudy is one study due under a rule.
+type DueStudy struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The label of its subject.
-	SubjectLabel string `protobuf:"bytes,1,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
+	// The label of its patient.
+	PatientLabel string `protobuf:"bytes,1,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
 	// Its label.
-	SessionLabel string `protobuf:"bytes,2,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
+	StudyLabel string `protobuf:"bytes,2,opt,name=study_label,json=studyLabel,proto3" json:"study_label,omitempty"`
 	// The name of its rule: the rule with the earliest dispose_after that
 	// matches it.
 	Rule string `protobuf:"bytes,3,opt,name=rule,proto3" json:"rule,omitempty"`
@@ -441,26 +441,26 @@ type DueSession struct {
 	// Whether a person undid a retention delete of it under this rule, so
 	// the daily pass leaves it alone until a person disposes of it with
 	// Dispose or the rule changes. Listed, and disposed of by Dispose, like
-	// any due session.
+	// any due study.
 	Undone        bool `protobuf:"varint,10,opt,name=undone,proto3" json:"undone,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *DueSession) Reset() {
-	*x = DueSession{}
+func (x *DueStudy) Reset() {
+	*x = DueStudy{}
 	mi := &file_nopacs_v1_retention_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *DueSession) String() string {
+func (x *DueStudy) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*DueSession) ProtoMessage() {}
+func (*DueStudy) ProtoMessage() {}
 
-func (x *DueSession) ProtoReflect() protoreflect.Message {
+func (x *DueStudy) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_retention_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -472,75 +472,75 @@ func (x *DueSession) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use DueSession.ProtoReflect.Descriptor instead.
-func (*DueSession) Descriptor() ([]byte, []int) {
+// Deprecated: Use DueStudy.ProtoReflect.Descriptor instead.
+func (*DueStudy) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{3}
 }
 
-func (x *DueSession) GetSubjectLabel() string {
+func (x *DueStudy) GetPatientLabel() string {
 	if x != nil {
-		return x.SubjectLabel
+		return x.PatientLabel
 	}
 	return ""
 }
 
-func (x *DueSession) GetSessionLabel() string {
+func (x *DueStudy) GetStudyLabel() string {
 	if x != nil {
-		return x.SessionLabel
+		return x.StudyLabel
 	}
 	return ""
 }
 
-func (x *DueSession) GetRule() string {
+func (x *DueStudy) GetRule() string {
 	if x != nil {
 		return x.Rule
 	}
 	return ""
 }
 
-func (x *DueSession) GetAction() RetentionAction {
+func (x *DueStudy) GetAction() RetentionAction {
 	if x != nil {
 		return x.Action
 	}
 	return RetentionAction_RETENTION_ACTION_UNSPECIFIED
 }
 
-func (x *DueSession) GetStartTime() *timestamppb.Timestamp {
+func (x *DueStudy) GetStartTime() *timestamppb.Timestamp {
 	if x != nil {
 		return x.StartTime
 	}
 	return nil
 }
 
-func (x *DueSession) GetDueTime() *timestamppb.Timestamp {
+func (x *DueStudy) GetDueTime() *timestamppb.Timestamp {
 	if x != nil {
 		return x.DueTime
 	}
 	return nil
 }
 
-func (x *DueSession) GetHeld() bool {
+func (x *DueStudy) GetHeld() bool {
 	if x != nil {
 		return x.Held
 	}
 	return false
 }
 
-func (x *DueSession) GetInstances() int64 {
+func (x *DueStudy) GetInstances() int64 {
 	if x != nil {
 		return x.Instances
 	}
 	return 0
 }
 
-func (x *DueSession) GetBytes() int64 {
+func (x *DueStudy) GetBytes() int64 {
 	if x != nil {
 		return x.Bytes
 	}
 	return 0
 }
 
-func (x *DueSession) GetUndone() bool {
+func (x *DueStudy) GetUndone() bool {
 	if x != nil {
 		return x.Undone
 	}
@@ -552,13 +552,13 @@ type RetentionStatus struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The tenant's rules.
 	Rules int64 `protobuf:"varint,1,opt,name=rules,proto3" json:"rules,omitempty"`
-	// The sessions due now and not held, whatever their action.
-	SessionsDue int64 `protobuf:"varint,2,opt,name=sessions_due,json=sessionsDue,proto3" json:"sessions_due,omitempty"`
-	// Of those, the sessions whose action is review: waiting for a person.
-	SessionsDueReview int64 `protobuf:"varint,3,opt,name=sessions_due_review,json=sessionsDueReview,proto3" json:"sessions_due_review,omitempty"`
-	// The sessions due now that a hold keeps.
-	SessionsDueHeld int64 `protobuf:"varint,4,opt,name=sessions_due_held,json=sessionsDueHeld,proto3" json:"sessions_due_held,omitempty"`
-	// When the next session not yet due becomes due. Absent when none will.
+	// The studies due now and not held, whatever their action.
+	StudiesDue int64 `protobuf:"varint,2,opt,name=studies_due,json=studiesDue,proto3" json:"studies_due,omitempty"`
+	// Of those, the studies whose action is review: waiting for a person.
+	StudiesDueReview int64 `protobuf:"varint,3,opt,name=studies_due_review,json=studiesDueReview,proto3" json:"studies_due_review,omitempty"`
+	// The studies due now that a hold keeps.
+	StudiesDueHeld int64 `protobuf:"varint,4,opt,name=studies_due_held,json=studiesDueHeld,proto3" json:"studies_due_held,omitempty"`
+	// When the next study not yet due becomes due. Absent when none will.
 	NextDueTime *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=next_due_time,json=nextDueTime,proto3" json:"next_due_time,omitempty"`
 	// When the daily pass last ran, by the server's clock. Absent before the
 	// first.
@@ -625,23 +625,23 @@ func (x *RetentionStatus) GetRules() int64 {
 	return 0
 }
 
-func (x *RetentionStatus) GetSessionsDue() int64 {
+func (x *RetentionStatus) GetStudiesDue() int64 {
 	if x != nil {
-		return x.SessionsDue
+		return x.StudiesDue
 	}
 	return 0
 }
 
-func (x *RetentionStatus) GetSessionsDueReview() int64 {
+func (x *RetentionStatus) GetStudiesDueReview() int64 {
 	if x != nil {
-		return x.SessionsDueReview
+		return x.StudiesDueReview
 	}
 	return 0
 }
 
-func (x *RetentionStatus) GetSessionsDueHeld() int64 {
+func (x *RetentionStatus) GetStudiesDueHeld() int64 {
 	if x != nil {
-		return x.SessionsDueHeld
+		return x.StudiesDueHeld
 	}
 	return 0
 }
@@ -702,22 +702,22 @@ func (x *RetentionStatus) GetNextPassTime() *timestamppb.Timestamp {
 	return nil
 }
 
-// HoldTarget names what a hold covers: a subject, a session of it, a scan
+// HoldTarget names what a hold covers: a patient, a study of it, a series
 // of that, or the whole tenant, by the labels the catalog has now.
 type HoldTarget struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The subject's label. Required unless whole_tenant.
-	SubjectLabel string `protobuf:"bytes,1,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
-	// The label of the session of the subject. Empty for the whole subject.
-	SessionLabel string `protobuf:"bytes,2,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
-	// The label of the scan of the session. Empty for the whole session;
-	// needs session_label.
-	ScanLabel string `protobuf:"bytes,3,opt,name=scan_label,json=scanLabel,proto3" json:"scan_label,omitempty"`
-	// Every subject of the tenant, now and later. The labels must then be
+	// The patient's label. Required unless whole_tenant.
+	PatientLabel string `protobuf:"bytes,1,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
+	// The label of the study of the patient. Empty for the whole patient.
+	StudyLabel string `protobuf:"bytes,2,opt,name=study_label,json=studyLabel,proto3" json:"study_label,omitempty"`
+	// The label of the series of the study. Empty for the whole study;
+	// needs study_label.
+	SeriesLabel string `protobuf:"bytes,3,opt,name=series_label,json=seriesLabel,proto3" json:"series_label,omitempty"`
+	// Every patient of the tenant, now and later. The labels must then be
 	// empty; set on purpose, so an empty request never holds a whole tenant
 	// by mistake.
 	WholeTenant bool `protobuf:"varint,4,opt,name=whole_tenant,json=wholeTenant,proto3" json:"whole_tenant,omitempty"`
-	// The stable id of the subject, session or scan held, instead of its labels: one or the other,
+	// The stable id of the patient, study or series held, instead of its labels: one or the other,
 	// never both.
 	// Never with whole_tenant.
 	Id            string `protobuf:"bytes,5,opt,name=id,proto3" json:"id,omitempty"`
@@ -755,23 +755,23 @@ func (*HoldTarget) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{5}
 }
 
-func (x *HoldTarget) GetSubjectLabel() string {
+func (x *HoldTarget) GetPatientLabel() string {
 	if x != nil {
-		return x.SubjectLabel
+		return x.PatientLabel
 	}
 	return ""
 }
 
-func (x *HoldTarget) GetSessionLabel() string {
+func (x *HoldTarget) GetStudyLabel() string {
 	if x != nil {
-		return x.SessionLabel
+		return x.StudyLabel
 	}
 	return ""
 }
 
-func (x *HoldTarget) GetScanLabel() string {
+func (x *HoldTarget) GetSeriesLabel() string {
 	if x != nil {
-		return x.ScanLabel
+		return x.SeriesLabel
 	}
 	return ""
 }
@@ -1037,7 +1037,7 @@ func (x *CreateRetentionRuleRequest) GetIdempotencyKey() string {
 type CreateRetentionRuleResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The rule, as stored; with validate_only, as it would be stored, with
-	// the sessions it would make due now.
+	// the studies it would make due now.
 	Rule *RetentionRule `protobuf:"bytes,1,opt,name=rule,proto3" json:"rule,omitempty"`
 	// With validate_only, what the rule would make due. Absent otherwise.
 	Preview       *RetentionRulePreview `protobuf:"bytes,2,opt,name=preview,proto3" json:"preview,omitempty"`
@@ -1092,36 +1092,36 @@ func (x *CreateRetentionRuleResponse) GetPreview() *RetentionRulePreview {
 // RetentionRulePreview is what a change of a tenant's rules would make
 // due, computed as the change would store it (the gentler reading, the
 // latest keep and earliest dispose, the clamp of the notice) from the
-// sessions the catalog holds now, saving nothing. The counts are of every
-// session of the tenant, under every rule as the change would leave them,
-// held sessions included, since a hold is released by a person and the
+// studies the catalog holds now, saving nothing. The counts are of every
+// study of the tenant, under every rule as the change would leave them,
+// held studies included, since a hold is released by a person and the
 // rules still make them due; each is set beside the same count as the
-// rules stand now, so the difference is what the change does. Sessions
+// rules stand now, so the difference is what the change does. Studies
 // archived later, and holds placed or released later, are not foreseen.
 type RetentionRulePreview struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The sessions that would be due now.
-	SessionsDueNow int64 `protobuf:"varint,1,opt,name=sessions_due_now,json=sessionsDueNow,proto3" json:"sessions_due_now,omitempty"`
-	// The bytes those sessions hold, as archived.
+	// The studies that would be due now.
+	StudiesDueNow int64 `protobuf:"varint,1,opt,name=studies_due_now,json=studiesDueNow,proto3" json:"studies_due_now,omitempty"`
+	// The bytes those studies hold, as archived.
 	BytesDueNow int64 `protobuf:"varint,2,opt,name=bytes_due_now,json=bytesDueNow,proto3" json:"bytes_due_now,omitempty"`
-	// The sessions due now as the rules stand.
-	SessionsDueNowBefore int64 `protobuf:"varint,3,opt,name=sessions_due_now_before,json=sessionsDueNowBefore,proto3" json:"sessions_due_now_before,omitempty"`
-	// The bytes those sessions hold, as archived.
+	// The studies due now as the rules stand.
+	StudiesDueNowBefore int64 `protobuf:"varint,3,opt,name=studies_due_now_before,json=studiesDueNowBefore,proto3" json:"studies_due_now_before,omitempty"`
+	// The bytes those studies hold, as archived.
 	BytesDueNowBefore int64 `protobuf:"varint,4,opt,name=bytes_due_now_before,json=bytesDueNowBefore,proto3" json:"bytes_due_now_before,omitempty"`
 	// The next 12 months, by calendar month in UTC: the first from now to
-	// the end of this month, then each whole month. A session is counted in
+	// the end of this month, then each whole month. A study is counted in
 	// the month it would become due, once.
 	Months []*RetentionDueMonth `protobuf:"bytes,5,rep,name=months,proto3" json:"months,omitempty"`
-	// The sessions whose due time the change would move, sooner, later or
+	// The studies whose due time the change would move, sooner, later or
 	// to never, of those due by the end of the 12 months before or after
 	// the change.
-	SessionsChanged int64 `protobuf:"varint,6,opt,name=sessions_changed,json=sessionsChanged,proto3" json:"sessions_changed,omitempty"`
+	StudiesChanged int64 `protobuf:"varint,6,opt,name=studies_changed,json=studiesChanged,proto3" json:"studies_changed,omitempty"`
 	// The first of those, at most 20, by the earlier of their two due
-	// times, then by subject and session label.
-	Sessions []*RetentionSessionChange `protobuf:"bytes,7,rep,name=sessions,proto3" json:"sessions,omitempty"`
-	// The sessions the notice would hold back: the rules alone would make
+	// times, then by patient and study label.
+	Studies []*RetentionStudyChange `protobuf:"bytes,7,rep,name=studies,proto3" json:"studies,omitempty"`
+	// The studies the notice would hold back: the rules alone would make
 	// them due sooner than the change stores.
-	SessionsHeldBack int64 `protobuf:"varint,8,opt,name=sessions_held_back,json=sessionsHeldBack,proto3" json:"sessions_held_back,omitempty"`
+	StudiesHeldBack int64 `protobuf:"varint,8,opt,name=studies_held_back,json=studiesHeldBack,proto3" json:"studies_held_back,omitempty"`
 	// Until when the notice would hold them back: the change's time plus
 	// retention.shorten-notice. Absent when none is held back.
 	NoticeUntil   *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=notice_until,json=noticeUntil,proto3" json:"notice_until,omitempty"`
@@ -1159,9 +1159,9 @@ func (*RetentionRulePreview) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{9}
 }
 
-func (x *RetentionRulePreview) GetSessionsDueNow() int64 {
+func (x *RetentionRulePreview) GetStudiesDueNow() int64 {
 	if x != nil {
-		return x.SessionsDueNow
+		return x.StudiesDueNow
 	}
 	return 0
 }
@@ -1173,9 +1173,9 @@ func (x *RetentionRulePreview) GetBytesDueNow() int64 {
 	return 0
 }
 
-func (x *RetentionRulePreview) GetSessionsDueNowBefore() int64 {
+func (x *RetentionRulePreview) GetStudiesDueNowBefore() int64 {
 	if x != nil {
-		return x.SessionsDueNowBefore
+		return x.StudiesDueNowBefore
 	}
 	return 0
 }
@@ -1194,23 +1194,23 @@ func (x *RetentionRulePreview) GetMonths() []*RetentionDueMonth {
 	return nil
 }
 
-func (x *RetentionRulePreview) GetSessionsChanged() int64 {
+func (x *RetentionRulePreview) GetStudiesChanged() int64 {
 	if x != nil {
-		return x.SessionsChanged
+		return x.StudiesChanged
 	}
 	return 0
 }
 
-func (x *RetentionRulePreview) GetSessions() []*RetentionSessionChange {
+func (x *RetentionRulePreview) GetStudies() []*RetentionStudyChange {
 	if x != nil {
-		return x.Sessions
+		return x.Studies
 	}
 	return nil
 }
 
-func (x *RetentionRulePreview) GetSessionsHeldBack() int64 {
+func (x *RetentionRulePreview) GetStudiesHeldBack() int64 {
 	if x != nil {
-		return x.SessionsHeldBack
+		return x.StudiesHeldBack
 	}
 	return 0
 }
@@ -1222,20 +1222,20 @@ func (x *RetentionRulePreview) GetNoticeUntil() *timestamppb.Timestamp {
 	return nil
 }
 
-// RetentionDueMonth is the sessions that would become due in one month.
+// RetentionDueMonth is the studies that would become due in one month.
 type RetentionDueMonth struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Where the month starts: now, for the first; included.
 	StartTime *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=start_time,json=startTime,proto3" json:"start_time,omitempty"`
 	// Where it ends: the first instant of the next month, not included.
 	EndTime *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=end_time,json=endTime,proto3" json:"end_time,omitempty"`
-	// The sessions that would become due in it.
-	Sessions int64 `protobuf:"varint,3,opt,name=sessions,proto3" json:"sessions,omitempty"`
-	// The bytes those sessions hold, as archived.
+	// The studies that would become due in it.
+	Studies int64 `protobuf:"varint,3,opt,name=studies,proto3" json:"studies,omitempty"`
+	// The bytes those studies hold, as archived.
 	Bytes int64 `protobuf:"varint,4,opt,name=bytes,proto3" json:"bytes,omitempty"`
-	// The sessions that become due in it as the rules stand.
-	SessionsBefore int64 `protobuf:"varint,5,opt,name=sessions_before,json=sessionsBefore,proto3" json:"sessions_before,omitempty"`
-	// The bytes those sessions hold, as archived.
+	// The studies that become due in it as the rules stand.
+	StudiesBefore int64 `protobuf:"varint,5,opt,name=studies_before,json=studiesBefore,proto3" json:"studies_before,omitempty"`
+	// The bytes those studies hold, as archived.
 	BytesBefore   int64 `protobuf:"varint,6,opt,name=bytes_before,json=bytesBefore,proto3" json:"bytes_before,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1285,9 +1285,9 @@ func (x *RetentionDueMonth) GetEndTime() *timestamppb.Timestamp {
 	return nil
 }
 
-func (x *RetentionDueMonth) GetSessions() int64 {
+func (x *RetentionDueMonth) GetStudies() int64 {
 	if x != nil {
-		return x.Sessions
+		return x.Studies
 	}
 	return 0
 }
@@ -1299,9 +1299,9 @@ func (x *RetentionDueMonth) GetBytes() int64 {
 	return 0
 }
 
-func (x *RetentionDueMonth) GetSessionsBefore() int64 {
+func (x *RetentionDueMonth) GetStudiesBefore() int64 {
 	if x != nil {
-		return x.SessionsBefore
+		return x.StudiesBefore
 	}
 	return 0
 }
@@ -1313,13 +1313,13 @@ func (x *RetentionDueMonth) GetBytesBefore() int64 {
 	return 0
 }
 
-// RetentionSessionChange is one session whose due time a change moves.
-type RetentionSessionChange struct {
+// RetentionStudyChange is one study whose due time a change moves.
+type RetentionStudyChange struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The label of its subject.
-	SubjectLabel string `protobuf:"bytes,1,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
+	// The label of its patient.
+	PatientLabel string `protobuf:"bytes,1,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
 	// Its label.
-	SessionLabel string `protobuf:"bytes,2,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
+	StudyLabel string `protobuf:"bytes,2,opt,name=study_label,json=studyLabel,proto3" json:"study_label,omitempty"`
 	// Its due time as the rules stand now. Absent when no rule makes it
 	// due.
 	DueTimeBefore *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=due_time_before,json=dueTimeBefore,proto3" json:"due_time_before,omitempty"`
@@ -1328,7 +1328,7 @@ type RetentionSessionChange struct {
 	// The rule it would be due under after the change; empty when it would
 	// never be due.
 	Rule string `protobuf:"bytes,5,opt,name=rule,proto3" json:"rule,omitempty"`
-	// That rule's action, as DueSession.action says; unspecified when it
+	// That rule's action, as DueStudy.action says; unspecified when it
 	// would never be due.
 	Action RetentionAction `protobuf:"varint,6,opt,name=action,proto3,enum=nopacs.v1.RetentionAction" json:"action,omitempty"`
 	// Whether an active hold covers it now.
@@ -1341,20 +1341,20 @@ type RetentionSessionChange struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *RetentionSessionChange) Reset() {
-	*x = RetentionSessionChange{}
+func (x *RetentionStudyChange) Reset() {
+	*x = RetentionStudyChange{}
 	mi := &file_nopacs_v1_retention_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *RetentionSessionChange) String() string {
+func (x *RetentionStudyChange) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*RetentionSessionChange) ProtoMessage() {}
+func (*RetentionStudyChange) ProtoMessage() {}
 
-func (x *RetentionSessionChange) ProtoReflect() protoreflect.Message {
+func (x *RetentionStudyChange) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_retention_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1366,68 +1366,68 @@ func (x *RetentionSessionChange) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use RetentionSessionChange.ProtoReflect.Descriptor instead.
-func (*RetentionSessionChange) Descriptor() ([]byte, []int) {
+// Deprecated: Use RetentionStudyChange.ProtoReflect.Descriptor instead.
+func (*RetentionStudyChange) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{11}
 }
 
-func (x *RetentionSessionChange) GetSubjectLabel() string {
+func (x *RetentionStudyChange) GetPatientLabel() string {
 	if x != nil {
-		return x.SubjectLabel
+		return x.PatientLabel
 	}
 	return ""
 }
 
-func (x *RetentionSessionChange) GetSessionLabel() string {
+func (x *RetentionStudyChange) GetStudyLabel() string {
 	if x != nil {
-		return x.SessionLabel
+		return x.StudyLabel
 	}
 	return ""
 }
 
-func (x *RetentionSessionChange) GetDueTimeBefore() *timestamppb.Timestamp {
+func (x *RetentionStudyChange) GetDueTimeBefore() *timestamppb.Timestamp {
 	if x != nil {
 		return x.DueTimeBefore
 	}
 	return nil
 }
 
-func (x *RetentionSessionChange) GetDueTime() *timestamppb.Timestamp {
+func (x *RetentionStudyChange) GetDueTime() *timestamppb.Timestamp {
 	if x != nil {
 		return x.DueTime
 	}
 	return nil
 }
 
-func (x *RetentionSessionChange) GetRule() string {
+func (x *RetentionStudyChange) GetRule() string {
 	if x != nil {
 		return x.Rule
 	}
 	return ""
 }
 
-func (x *RetentionSessionChange) GetAction() RetentionAction {
+func (x *RetentionStudyChange) GetAction() RetentionAction {
 	if x != nil {
 		return x.Action
 	}
 	return RetentionAction_RETENTION_ACTION_UNSPECIFIED
 }
 
-func (x *RetentionSessionChange) GetHeld() bool {
+func (x *RetentionStudyChange) GetHeld() bool {
 	if x != nil {
 		return x.Held
 	}
 	return false
 }
 
-func (x *RetentionSessionChange) GetInstances() int64 {
+func (x *RetentionStudyChange) GetInstances() int64 {
 	if x != nil {
 		return x.Instances
 	}
 	return 0
 }
 
-func (x *RetentionSessionChange) GetBytes() int64 {
+func (x *RetentionStudyChange) GetBytes() int64 {
 	if x != nil {
 		return x.Bytes
 	}
@@ -1754,7 +1754,7 @@ func (x *UpdateRetentionRuleRequest) GetEtag() string {
 type UpdateRetentionRuleResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The rule, as stored; with validate_only, as it would be stored, with
-	// the sessions it would make due now.
+	// the studies it would make due now.
 	Rule *RetentionRule `protobuf:"bytes,1,opt,name=rule,proto3" json:"rule,omitempty"`
 	// With validate_only, what the change would make due. Absent otherwise.
 	Preview       *RetentionRulePreview `protobuf:"bytes,2,opt,name=preview,proto3" json:"preview,omitempty"`
@@ -1875,7 +1875,7 @@ type DeleteRetentionRuleResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The rule as it was; with validate_only, as it is.
 	Rule *RetentionRule `protobuf:"bytes,1,opt,name=rule,proto3" json:"rule,omitempty"`
-	// With validate_only, what the removal would change: the sessions that
+	// With validate_only, what the removal would change: the studies that
 	// would stop being due under it and those that would become due once
 	// the notice ends. Absent otherwise.
 	Preview       *RetentionRulePreview `protobuf:"bytes,2,opt,name=preview,proto3" json:"preview,omitempty"`
@@ -1927,26 +1927,26 @@ func (x *DeleteRetentionRuleResponse) GetPreview() *RetentionRulePreview {
 	return nil
 }
 
-// ListDueSessionsRequest asks for a page of a tenant's due sessions.
-type ListDueSessionsRequest struct {
+// ListDueStudiesRequest asks for a page of a tenant's due studies.
+type ListDueStudiesRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The tenant, by name. Required.
 	Tenant string `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
-	// Only the sessions whose rule has this name. Empty for every rule.
+	// Only the studies whose rule has this name. Empty for every rule.
 	Rule string `protobuf:"bytes,2,opt,name=rule,proto3" json:"rule,omitempty"`
-	// List the held sessions too, marked held. False leaves them out.
+	// List the held studies too, marked held. False leaves them out.
 	IncludeHeld bool `protobuf:"varint,3,opt,name=include_held,json=includeHeld,proto3" json:"include_held,omitempty"`
-	// The most sessions to answer: zero means 100; at most 1000. A larger or
+	// The most studies to answer: zero means 100; at most 1000. A larger or
 	// negative value is invalid.
 	PageSize int32 `protobuf:"varint,4,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
 	// The next_page_token of the previous page, or empty for the first page.
 	// Opaque; at most 1 KiB; refused as invalid with a tenant or filters other
 	// than those it was made with.
 	PageToken string `protobuf:"bytes,5,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
-	// List the sessions whose due time stored is at or before this time,
+	// List the studies whose due time stored is at or before this time,
 	// whether due yet or not, to answer what comes due by a date: those due
-	// now are among them. Absent for the sessions due now. A forecast from
-	// the rules and catalog as they stand: a session archived, a rule
+	// now are among them. Absent for the studies due now. A forecast from
+	// the rules and catalog as they stand: a study archived, a rule
 	// changed or a hold placed later changes it, and while retention is
 	// paused none of them becomes due.
 	DueBefore     *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=due_before,json=dueBefore,proto3" json:"due_before,omitempty"`
@@ -1954,20 +1954,20 @@ type ListDueSessionsRequest struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ListDueSessionsRequest) Reset() {
-	*x = ListDueSessionsRequest{}
+func (x *ListDueStudiesRequest) Reset() {
+	*x = ListDueStudiesRequest{}
 	mi := &file_nopacs_v1_retention_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ListDueSessionsRequest) String() string {
+func (x *ListDueStudiesRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ListDueSessionsRequest) ProtoMessage() {}
+func (*ListDueStudiesRequest) ProtoMessage() {}
 
-func (x *ListDueSessionsRequest) ProtoReflect() protoreflect.Message {
+func (x *ListDueStudiesRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_retention_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1979,79 +1979,79 @@ func (x *ListDueSessionsRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListDueSessionsRequest.ProtoReflect.Descriptor instead.
-func (*ListDueSessionsRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use ListDueStudiesRequest.ProtoReflect.Descriptor instead.
+func (*ListDueStudiesRequest) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{20}
 }
 
-func (x *ListDueSessionsRequest) GetTenant() string {
+func (x *ListDueStudiesRequest) GetTenant() string {
 	if x != nil {
 		return x.Tenant
 	}
 	return ""
 }
 
-func (x *ListDueSessionsRequest) GetRule() string {
+func (x *ListDueStudiesRequest) GetRule() string {
 	if x != nil {
 		return x.Rule
 	}
 	return ""
 }
 
-func (x *ListDueSessionsRequest) GetIncludeHeld() bool {
+func (x *ListDueStudiesRequest) GetIncludeHeld() bool {
 	if x != nil {
 		return x.IncludeHeld
 	}
 	return false
 }
 
-func (x *ListDueSessionsRequest) GetPageSize() int32 {
+func (x *ListDueStudiesRequest) GetPageSize() int32 {
 	if x != nil {
 		return x.PageSize
 	}
 	return 0
 }
 
-func (x *ListDueSessionsRequest) GetPageToken() string {
+func (x *ListDueStudiesRequest) GetPageToken() string {
 	if x != nil {
 		return x.PageToken
 	}
 	return ""
 }
 
-func (x *ListDueSessionsRequest) GetDueBefore() *timestamppb.Timestamp {
+func (x *ListDueStudiesRequest) GetDueBefore() *timestamppb.Timestamp {
 	if x != nil {
 		return x.DueBefore
 	}
 	return nil
 }
 
-// ListDueSessionsResponse is a page of due sessions.
-type ListDueSessionsResponse struct {
+// ListDueStudiesResponse is a page of due studies.
+type ListDueStudiesResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The sessions of this page, oldest due first, then by subject and
-	// session label.
-	Sessions []*DueSession `protobuf:"bytes,1,rep,name=sessions,proto3" json:"sessions,omitempty"`
+	// The studies of this page, oldest due first, then by patient and
+	// study label.
+	Studies []*DueStudy `protobuf:"bytes,1,rep,name=studies,proto3" json:"studies,omitempty"`
 	// The page_token that asks for the next page. Empty on the last page.
 	NextPageToken string `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ListDueSessionsResponse) Reset() {
-	*x = ListDueSessionsResponse{}
+func (x *ListDueStudiesResponse) Reset() {
+	*x = ListDueStudiesResponse{}
 	mi := &file_nopacs_v1_retention_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ListDueSessionsResponse) String() string {
+func (x *ListDueStudiesResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ListDueSessionsResponse) ProtoMessage() {}
+func (*ListDueStudiesResponse) ProtoMessage() {}
 
-func (x *ListDueSessionsResponse) ProtoReflect() protoreflect.Message {
+func (x *ListDueStudiesResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_retention_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -2063,26 +2063,26 @@ func (x *ListDueSessionsResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListDueSessionsResponse.ProtoReflect.Descriptor instead.
-func (*ListDueSessionsResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use ListDueStudiesResponse.ProtoReflect.Descriptor instead.
+func (*ListDueStudiesResponse) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{21}
 }
 
-func (x *ListDueSessionsResponse) GetSessions() []*DueSession {
+func (x *ListDueStudiesResponse) GetStudies() []*DueStudy {
 	if x != nil {
-		return x.Sessions
+		return x.Studies
 	}
 	return nil
 }
 
-func (x *ListDueSessionsResponse) GetNextPageToken() string {
+func (x *ListDueStudiesResponse) GetNextPageToken() string {
 	if x != nil {
 		return x.NextPageToken
 	}
 	return ""
 }
 
-// DisposeRequest names the rule whose due sessions to delete, why, and,
+// DisposeRequest names the rule whose due studies to delete, why, and,
 // unless only a preview is asked for, the confirm token of the preview.
 type DisposeRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -2099,17 +2099,17 @@ type DisposeRequest struct {
 	// The confirm token of a preview of the same rule. Required unless
 	// validate_only; must be empty with it.
 	Confirm string `protobuf:"bytes,5,opt,name=confirm,proto3" json:"confirm,omitempty"`
-	// With validate_only, the most sessions the preview lists, and so the
+	// With validate_only, the most studies the preview lists, and so the
 	// job deletes: 1 to 1000, and no more than retention.max-per-pass; 0
 	// means 100. Ignored without validate_only, where the token decides,
-	// and with sessions, which decide.
-	MaxSessions int32 `protobuf:"varint,6,opt,name=max_sessions,json=maxSessions,proto3" json:"max_sessions,omitempty"`
-	// The sessions to dispose of, of the rule's due sessions: exactly these
+	// and with studies, which decide.
+	MaxStudies int32 `protobuf:"varint,6,opt,name=max_studies,json=maxStudies,proto3" json:"max_studies,omitempty"`
+	// The studies to dispose of, of the rule's due studies: exactly these
 	// and no other (the service says how). At most 1000, each once. Empty
-	// for the rule's due sessions, oldest due first, as max_sessions bounds
-	// them. A disposal sends the same sessions as the preview its token is
+	// for the rule's due studies, oldest due first, as max_studies bounds
+	// them. A disposal sends the same studies as the preview its token is
 	// from.
-	Sessions      []*ChosenSession `protobuf:"bytes,7,rep,name=sessions,proto3" json:"sessions,omitempty"`
+	Studies       []*ChosenStudy `protobuf:"bytes,7,rep,name=studies,proto3" json:"studies,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2179,48 +2179,48 @@ func (x *DisposeRequest) GetConfirm() string {
 	return ""
 }
 
-func (x *DisposeRequest) GetMaxSessions() int32 {
+func (x *DisposeRequest) GetMaxStudies() int32 {
 	if x != nil {
-		return x.MaxSessions
+		return x.MaxStudies
 	}
 	return 0
 }
 
-func (x *DisposeRequest) GetSessions() []*ChosenSession {
+func (x *DisposeRequest) GetStudies() []*ChosenStudy {
 	if x != nil {
-		return x.Sessions
+		return x.Studies
 	}
 	return nil
 }
 
-// ChosenSession names one session a disposal takes: by its stable id or
+// ChosenStudy names one study a disposal takes: by its stable id or
 // by its labels, one or the other.
-type ChosenSession struct {
+type ChosenStudy struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The label of its subject. Required unless id.
-	SubjectLabel string `protobuf:"bytes,1,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
+	// The label of its patient. Required unless id.
+	PatientLabel string `protobuf:"bytes,1,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
 	// Its label. Required unless id.
-	SessionLabel string `protobuf:"bytes,2,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
-	// Its stable id (Session.id), instead of the labels.
+	StudyLabel string `protobuf:"bytes,2,opt,name=study_label,json=studyLabel,proto3" json:"study_label,omitempty"`
+	// Its stable id (Study.id), instead of the labels.
 	Id            string `protobuf:"bytes,3,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ChosenSession) Reset() {
-	*x = ChosenSession{}
+func (x *ChosenStudy) Reset() {
+	*x = ChosenStudy{}
 	mi := &file_nopacs_v1_retention_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ChosenSession) String() string {
+func (x *ChosenStudy) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ChosenSession) ProtoMessage() {}
+func (*ChosenStudy) ProtoMessage() {}
 
-func (x *ChosenSession) ProtoReflect() protoreflect.Message {
+func (x *ChosenStudy) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_retention_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -2232,26 +2232,26 @@ func (x *ChosenSession) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ChosenSession.ProtoReflect.Descriptor instead.
-func (*ChosenSession) Descriptor() ([]byte, []int) {
+// Deprecated: Use ChosenStudy.ProtoReflect.Descriptor instead.
+func (*ChosenStudy) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_retention_proto_rawDescGZIP(), []int{23}
 }
 
-func (x *ChosenSession) GetSubjectLabel() string {
+func (x *ChosenStudy) GetPatientLabel() string {
 	if x != nil {
-		return x.SubjectLabel
+		return x.PatientLabel
 	}
 	return ""
 }
 
-func (x *ChosenSession) GetSessionLabel() string {
+func (x *ChosenStudy) GetStudyLabel() string {
 	if x != nil {
-		return x.SessionLabel
+		return x.StudyLabel
 	}
 	return ""
 }
 
-func (x *ChosenSession) GetId() string {
+func (x *ChosenStudy) GetId() string {
 	if x != nil {
 		return x.Id
 	}
@@ -2259,24 +2259,24 @@ func (x *ChosenSession) GetId() string {
 }
 
 // DisposalPreview is what a disposal deletes, as the catalog and the rules
-// hold it now. It never passes 4 MB: at most 1000 sessions of at most a
+// hold it now. It never passes 4 MB: at most 1000 studies of at most a
 // few hundred bytes each.
 type DisposalPreview struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The rule's name.
 	Rule string `protobuf:"bytes,1,opt,name=rule,proto3" json:"rule,omitempty"`
-	// The sessions it deletes, oldest due first: at most max_sessions, none
-	// held; with sessions chosen, exactly those.
-	Sessions []*DueSession `protobuf:"bytes,2,rep,name=sessions,proto3" json:"sessions,omitempty"`
-	// The sessions due under the rule and not held, past those listed (with
-	// sessions chosen, those not chosen): a later disposal takes them.
-	SessionsNotListed int64 `protobuf:"varint,3,opt,name=sessions_not_listed,json=sessionsNotListed,proto3" json:"sessions_not_listed,omitempty"`
-	// The sessions due under the rule that a hold keeps, never deleted.
-	SessionsHeld int64 `protobuf:"varint,4,opt,name=sessions_held,json=sessionsHeld,proto3" json:"sessions_held,omitempty"`
-	// What the listed sessions cover.
+	// The studies it deletes, oldest due first: at most max_studies, none
+	// held; with studies chosen, exactly those.
+	Studies []*DueStudy `protobuf:"bytes,2,rep,name=studies,proto3" json:"studies,omitempty"`
+	// The studies due under the rule and not held, past those listed (with
+	// studies chosen, those not chosen): a later disposal takes them.
+	StudiesNotListed int64 `protobuf:"varint,3,opt,name=studies_not_listed,json=studiesNotListed,proto3" json:"studies_not_listed,omitempty"`
+	// The studies due under the rule that a hold keeps, never deleted.
+	StudiesHeld int64 `protobuf:"varint,4,opt,name=studies_held,json=studiesHeld,proto3" json:"studies_held,omitempty"`
+	// What the listed studies cover.
 	Counts *CorrectionCounts `protobuf:"bytes,5,opt,name=counts,proto3" json:"counts,omitempty"`
 	// The token the disposal must carry: opaque, at most 128 bytes, a digest
-	// of the rule, the sessions listed, whether they were chosen, their
+	// of the rule, the studies listed, whether they were chosen, their
 	// counts and the time it was issued. It matches only while a preview made now would list the same,
 	// for at most one hour after its issue; once used, it answers the job
 	// it made.
@@ -2322,23 +2322,23 @@ func (x *DisposalPreview) GetRule() string {
 	return ""
 }
 
-func (x *DisposalPreview) GetSessions() []*DueSession {
+func (x *DisposalPreview) GetStudies() []*DueStudy {
 	if x != nil {
-		return x.Sessions
+		return x.Studies
 	}
 	return nil
 }
 
-func (x *DisposalPreview) GetSessionsNotListed() int64 {
+func (x *DisposalPreview) GetStudiesNotListed() int64 {
 	if x != nil {
-		return x.SessionsNotListed
+		return x.StudiesNotListed
 	}
 	return 0
 }
 
-func (x *DisposalPreview) GetSessionsHeld() int64 {
+func (x *DisposalPreview) GetStudiesHeld() int64 {
 	if x != nil {
-		return x.SessionsHeld
+		return x.StudiesHeld
 	}
 	return 0
 }
@@ -2904,10 +2904,10 @@ type ListHoldsRequest struct {
 	// Only the holds in these states. Empty for every state; at most 16
 	// values, none of them HOLD_STATE_UNSPECIFIED.
 	States []HoldState `protobuf:"varint,2,rep,packed,name=states,proto3,enum=nopacs.v1.HoldState" json:"states,omitempty"`
-	// Only the holds whose target is this subject, a session or a scan of
+	// Only the holds whose target is this patient, a study or a series of
 	// it, and the whole tenant's holds, which cover it too. Empty for every
 	// hold.
-	SubjectLabel string `protobuf:"bytes,3,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
+	PatientLabel string `protobuf:"bytes,3,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
 	// The most holds to answer: zero means 100; at most 1000. A larger or
 	// negative value is invalid.
 	PageSize int32 `protobuf:"varint,4,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
@@ -2915,9 +2915,9 @@ type ListHoldsRequest struct {
 	// Opaque; at most 1 KiB; refused as invalid with a tenant or filters other
 	// than those it was made with.
 	PageToken string `protobuf:"bytes,5,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
-	// Only the holds that cover the subject with this stable id, instead of
-	// subject_label: one or the other, never both.
-	SubjectId     string `protobuf:"bytes,6,opt,name=subject_id,json=subjectId,proto3" json:"subject_id,omitempty"`
+	// Only the holds that cover the patient with this stable id, instead of
+	// patient_label: one or the other, never both.
+	PatientId     string `protobuf:"bytes,6,opt,name=patient_id,json=patientId,proto3" json:"patient_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2966,9 +2966,9 @@ func (x *ListHoldsRequest) GetStates() []HoldState {
 	return nil
 }
 
-func (x *ListHoldsRequest) GetSubjectLabel() string {
+func (x *ListHoldsRequest) GetPatientLabel() string {
 	if x != nil {
-		return x.SubjectLabel
+		return x.PatientLabel
 	}
 	return ""
 }
@@ -2987,9 +2987,9 @@ func (x *ListHoldsRequest) GetPageToken() string {
 	return ""
 }
 
-func (x *ListHoldsRequest) GetSubjectId() string {
+func (x *ListHoldsRequest) GetPatientId() string {
 	if x != nil {
-		return x.SubjectId
+		return x.PatientId
 	}
 	return ""
 }
@@ -3060,7 +3060,7 @@ const file_nopacs_v1_retention_proto_rawDesc = "" +
 	"\x11RetentionSelector\x12\x1a\n" +
 	"\breceiver\x18\x01 \x01(\tR\breceiver\x12\x14\n" +
 	"\x05route\x18\x02 \x01(\tR\x05route\x12\x18\n" +
-	"\astorage\x18\x03 \x01(\tR\astorage\"\x82\x04\n" +
+	"\astorage\x18\x03 \x01(\tR\astorage\"\x80\x04\n" +
 	"\rRetentionRule\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x128\n" +
 	"\bselector\x18\x02 \x01(\v2\x1c.nopacs.v1.RetentionSelectorR\bselector\x12>\n" +
@@ -3073,12 +3073,13 @@ const file_nopacs_v1_retention_proto_rawDesc = "" +
 	"updateTime\x12\x12\n" +
 	"\x04etag\x18\n" +
 	" \x01(\tR\x04etag\x12=\n" +
-	"\fnotice_until\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\vnoticeUntil\x12!\n" +
-	"\fsessions_due\x18\t \x01(\x03R\vsessionsDue\"\xf0\x02\n" +
-	"\n" +
-	"DueSession\x12#\n" +
-	"\rsubject_label\x18\x01 \x01(\tR\fsubjectLabel\x12#\n" +
-	"\rsession_label\x18\x02 \x01(\tR\fsessionLabel\x12\x12\n" +
+	"\fnotice_until\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\vnoticeUntil\x12\x1f\n" +
+	"\vstudies_due\x18\t \x01(\x03R\n" +
+	"studiesDue\"\xea\x02\n" +
+	"\bDueStudy\x12#\n" +
+	"\rpatient_label\x18\x01 \x01(\tR\fpatientLabel\x12\x1f\n" +
+	"\vstudy_label\x18\x02 \x01(\tR\n" +
+	"studyLabel\x12\x12\n" +
 	"\x04rule\x18\x03 \x01(\tR\x04rule\x122\n" +
 	"\x06action\x18\x04 \x01(\x0e2\x1a.nopacs.v1.RetentionActionR\x06action\x129\n" +
 	"\n" +
@@ -3088,12 +3089,13 @@ const file_nopacs_v1_retention_proto_rawDesc = "" +
 	"\tinstances\x18\b \x01(\x03R\tinstances\x12\x14\n" +
 	"\x05bytes\x18\t \x01(\x03R\x05bytes\x12\x16\n" +
 	"\x06undone\x18\n" +
-	" \x01(\bR\x06undone\"\xae\x04\n" +
+	" \x01(\bR\x06undone\"\xa8\x04\n" +
 	"\x0fRetentionStatus\x12\x14\n" +
-	"\x05rules\x18\x01 \x01(\x03R\x05rules\x12!\n" +
-	"\fsessions_due\x18\x02 \x01(\x03R\vsessionsDue\x12.\n" +
-	"\x13sessions_due_review\x18\x03 \x01(\x03R\x11sessionsDueReview\x12*\n" +
-	"\x11sessions_due_held\x18\x04 \x01(\x03R\x0fsessionsDueHeld\x12>\n" +
+	"\x05rules\x18\x01 \x01(\x03R\x05rules\x12\x1f\n" +
+	"\vstudies_due\x18\x02 \x01(\x03R\n" +
+	"studiesDue\x12,\n" +
+	"\x12studies_due_review\x18\x03 \x01(\x03R\x10studiesDueReview\x12(\n" +
+	"\x10studies_due_held\x18\x04 \x01(\x03R\x0estudiesDueHeld\x12>\n" +
 	"\rnext_due_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\vnextDueTime\x12@\n" +
 	"\x0elast_pass_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\flastPassTime\x12\x16\n" +
 	"\x06paused\x18\a \x01(\bR\x06paused\x12!\n" +
@@ -3106,10 +3108,10 @@ const file_nopacs_v1_retention_proto_rawDesc = "" +
 	"\x0enext_pass_time\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\fnextPassTime\"\xa8\x01\n" +
 	"\n" +
 	"HoldTarget\x12#\n" +
-	"\rsubject_label\x18\x01 \x01(\tR\fsubjectLabel\x12#\n" +
-	"\rsession_label\x18\x02 \x01(\tR\fsessionLabel\x12\x1d\n" +
-	"\n" +
-	"scan_label\x18\x03 \x01(\tR\tscanLabel\x12!\n" +
+	"\rpatient_label\x18\x01 \x01(\tR\fpatientLabel\x12\x1f\n" +
+	"\vstudy_label\x18\x02 \x01(\tR\n" +
+	"studyLabel\x12!\n" +
+	"\fseries_label\x18\x03 \x01(\tR\vseriesLabel\x12!\n" +
 	"\fwhole_tenant\x18\x04 \x01(\bR\vwholeTenant\x12\x0e\n" +
 	"\x02id\x18\x05 \x01(\tR\x02id\"\xf1\x03\n" +
 	"\x04Hold\x12\x0e\n" +
@@ -3134,28 +3136,29 @@ const file_nopacs_v1_retention_proto_rawDesc = "" +
 	"\x0fidempotency_key\x18\x04 \x01(\tR\x0eidempotencyKey\"\x86\x01\n" +
 	"\x1bCreateRetentionRuleResponse\x12,\n" +
 	"\x04rule\x18\x01 \x01(\v2\x18.nopacs.v1.RetentionRuleR\x04rule\x129\n" +
-	"\apreview\x18\x02 \x01(\v2\x1f.nopacs.v1.RetentionRulePreviewR\apreview\"\xd9\x03\n" +
-	"\x14RetentionRulePreview\x12(\n" +
-	"\x10sessions_due_now\x18\x01 \x01(\x03R\x0esessionsDueNow\x12\"\n" +
-	"\rbytes_due_now\x18\x02 \x01(\x03R\vbytesDueNow\x125\n" +
-	"\x17sessions_due_now_before\x18\x03 \x01(\x03R\x14sessionsDueNowBefore\x12/\n" +
+	"\apreview\x18\x02 \x01(\v2\x1f.nopacs.v1.RetentionRulePreviewR\apreview\"\xcd\x03\n" +
+	"\x14RetentionRulePreview\x12&\n" +
+	"\x0fstudies_due_now\x18\x01 \x01(\x03R\rstudiesDueNow\x12\"\n" +
+	"\rbytes_due_now\x18\x02 \x01(\x03R\vbytesDueNow\x123\n" +
+	"\x16studies_due_now_before\x18\x03 \x01(\x03R\x13studiesDueNowBefore\x12/\n" +
 	"\x14bytes_due_now_before\x18\x04 \x01(\x03R\x11bytesDueNowBefore\x124\n" +
-	"\x06months\x18\x05 \x03(\v2\x1c.nopacs.v1.RetentionDueMonthR\x06months\x12)\n" +
-	"\x10sessions_changed\x18\x06 \x01(\x03R\x0fsessionsChanged\x12=\n" +
-	"\bsessions\x18\a \x03(\v2!.nopacs.v1.RetentionSessionChangeR\bsessions\x12,\n" +
-	"\x12sessions_held_back\x18\b \x01(\x03R\x10sessionsHeldBack\x12=\n" +
-	"\fnotice_until\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\vnoticeUntil\"\x83\x02\n" +
+	"\x06months\x18\x05 \x03(\v2\x1c.nopacs.v1.RetentionDueMonthR\x06months\x12'\n" +
+	"\x0fstudies_changed\x18\x06 \x01(\x03R\x0estudiesChanged\x129\n" +
+	"\astudies\x18\a \x03(\v2\x1f.nopacs.v1.RetentionStudyChangeR\astudies\x12*\n" +
+	"\x11studies_held_back\x18\b \x01(\x03R\x0fstudiesHeldBack\x12=\n" +
+	"\fnotice_until\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\vnoticeUntil\"\xff\x01\n" +
 	"\x11RetentionDueMonth\x129\n" +
 	"\n" +
 	"start_time\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\tstartTime\x125\n" +
-	"\bend_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\aendTime\x12\x1a\n" +
-	"\bsessions\x18\x03 \x01(\x03R\bsessions\x12\x14\n" +
-	"\x05bytes\x18\x04 \x01(\x03R\x05bytes\x12'\n" +
-	"\x0fsessions_before\x18\x05 \x01(\x03R\x0esessionsBefore\x12!\n" +
-	"\fbytes_before\x18\x06 \x01(\x03R\vbytesBefore\"\xed\x02\n" +
-	"\x16RetentionSessionChange\x12#\n" +
-	"\rsubject_label\x18\x01 \x01(\tR\fsubjectLabel\x12#\n" +
-	"\rsession_label\x18\x02 \x01(\tR\fsessionLabel\x12B\n" +
+	"\bend_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\aendTime\x12\x18\n" +
+	"\astudies\x18\x03 \x01(\x03R\astudies\x12\x14\n" +
+	"\x05bytes\x18\x04 \x01(\x03R\x05bytes\x12%\n" +
+	"\x0estudies_before\x18\x05 \x01(\x03R\rstudiesBefore\x12!\n" +
+	"\fbytes_before\x18\x06 \x01(\x03R\vbytesBefore\"\xe7\x02\n" +
+	"\x14RetentionStudyChange\x12#\n" +
+	"\rpatient_label\x18\x01 \x01(\tR\fpatientLabel\x12\x1f\n" +
+	"\vstudy_label\x18\x02 \x01(\tR\n" +
+	"studyLabel\x12B\n" +
 	"\x0fdue_time_before\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\rdueTimeBefore\x125\n" +
 	"\bdue_time\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\adueTime\x12\x12\n" +
 	"\x04rule\x18\x05 \x01(\tR\x04rule\x122\n" +
@@ -3192,8 +3195,8 @@ const file_nopacs_v1_retention_proto_rawDesc = "" +
 	"\rvalidate_only\x18\x03 \x01(\bR\fvalidateOnly\"\x86\x01\n" +
 	"\x1bDeleteRetentionRuleResponse\x12,\n" +
 	"\x04rule\x18\x01 \x01(\v2\x18.nopacs.v1.RetentionRuleR\x04rule\x129\n" +
-	"\apreview\x18\x02 \x01(\v2\x1f.nopacs.v1.RetentionRulePreviewR\apreview\"\xde\x01\n" +
-	"\x16ListDueSessionsRequest\x12\x16\n" +
+	"\apreview\x18\x02 \x01(\v2\x1f.nopacs.v1.RetentionRulePreviewR\apreview\"\xdd\x01\n" +
+	"\x15ListDueStudiesRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x12\n" +
 	"\x04rule\x18\x02 \x01(\tR\x04rule\x12!\n" +
 	"\finclude_held\x18\x03 \x01(\bR\vincludeHeld\x12\x1b\n" +
@@ -3201,27 +3204,29 @@ const file_nopacs_v1_retention_proto_rawDesc = "" +
 	"\n" +
 	"page_token\x18\x05 \x01(\tR\tpageToken\x129\n" +
 	"\n" +
-	"due_before\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tdueBefore\"t\n" +
-	"\x17ListDueSessionsResponse\x121\n" +
-	"\bsessions\x18\x01 \x03(\v2\x15.nopacs.v1.DueSessionR\bsessions\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xec\x01\n" +
+	"due_before\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tdueBefore\"o\n" +
+	"\x16ListDueStudiesResponse\x12-\n" +
+	"\astudies\x18\x01 \x03(\v2\x13.nopacs.v1.DueStudyR\astudies\x12&\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"\xe6\x01\n" +
 	"\x0eDisposeRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x12\n" +
 	"\x04rule\x18\x02 \x01(\tR\x04rule\x12\x16\n" +
 	"\x06reason\x18\x03 \x01(\tR\x06reason\x12#\n" +
 	"\rvalidate_only\x18\x04 \x01(\bR\fvalidateOnly\x12\x18\n" +
-	"\aconfirm\x18\x05 \x01(\tR\aconfirm\x12!\n" +
-	"\fmax_sessions\x18\x06 \x01(\x05R\vmaxSessions\x124\n" +
-	"\bsessions\x18\a \x03(\v2\x18.nopacs.v1.ChosenSessionR\bsessions\"i\n" +
-	"\rChosenSession\x12#\n" +
-	"\rsubject_label\x18\x01 \x01(\tR\fsubjectLabel\x12#\n" +
-	"\rsession_label\x18\x02 \x01(\tR\fsessionLabel\x12\x0e\n" +
-	"\x02id\x18\x03 \x01(\tR\x02id\"\xfc\x01\n" +
+	"\aconfirm\x18\x05 \x01(\tR\aconfirm\x12\x1f\n" +
+	"\vmax_studies\x18\x06 \x01(\x05R\n" +
+	"maxStudies\x120\n" +
+	"\astudies\x18\a \x03(\v2\x16.nopacs.v1.ChosenStudyR\astudies\"c\n" +
+	"\vChosenStudy\x12#\n" +
+	"\rpatient_label\x18\x01 \x01(\tR\fpatientLabel\x12\x1f\n" +
+	"\vstudy_label\x18\x02 \x01(\tR\n" +
+	"studyLabel\x12\x0e\n" +
+	"\x02id\x18\x03 \x01(\tR\x02id\"\xf4\x01\n" +
 	"\x0fDisposalPreview\x12\x12\n" +
-	"\x04rule\x18\x01 \x01(\tR\x04rule\x121\n" +
-	"\bsessions\x18\x02 \x03(\v2\x15.nopacs.v1.DueSessionR\bsessions\x12.\n" +
-	"\x13sessions_not_listed\x18\x03 \x01(\x03R\x11sessionsNotListed\x12#\n" +
-	"\rsessions_held\x18\x04 \x01(\x03R\fsessionsHeld\x123\n" +
+	"\x04rule\x18\x01 \x01(\tR\x04rule\x12-\n" +
+	"\astudies\x18\x02 \x03(\v2\x13.nopacs.v1.DueStudyR\astudies\x12,\n" +
+	"\x12studies_not_listed\x18\x03 \x01(\x03R\x10studiesNotListed\x12!\n" +
+	"\fstudies_held\x18\x04 \x01(\x03R\vstudiesHeld\x123\n" +
 	"\x06counts\x18\x05 \x01(\v2\x1b.nopacs.v1.CorrectionCountsR\x06counts\x12\x18\n" +
 	"\aconfirm\x18\x06 \x01(\tR\aconfirm\"i\n" +
 	"\x0fDisposeResponse\x124\n" +
@@ -3256,12 +3261,12 @@ const file_nopacs_v1_retention_proto_rawDesc = "" +
 	"\x10ListHoldsRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12,\n" +
 	"\x06states\x18\x02 \x03(\x0e2\x14.nopacs.v1.HoldStateR\x06states\x12#\n" +
-	"\rsubject_label\x18\x03 \x01(\tR\fsubjectLabel\x12\x1b\n" +
+	"\rpatient_label\x18\x03 \x01(\tR\fpatientLabel\x12\x1b\n" +
 	"\tpage_size\x18\x04 \x01(\x05R\bpageSize\x12\x1d\n" +
 	"\n" +
 	"page_token\x18\x05 \x01(\tR\tpageToken\x12\x1d\n" +
 	"\n" +
-	"subject_id\x18\x06 \x01(\tR\tsubjectId\"b\n" +
+	"patient_id\x18\x06 \x01(\tR\tpatientId\"b\n" +
 	"\x11ListHoldsResponse\x12%\n" +
 	"\x05holds\x18\x01 \x03(\v2\x0f.nopacs.v1.HoldR\x05holds\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken*m\n" +
@@ -3272,14 +3277,14 @@ const file_nopacs_v1_retention_proto_rawDesc = "" +
 	"\tHoldState\x12\x1a\n" +
 	"\x16HOLD_STATE_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11HOLD_STATE_ACTIVE\x10\x01\x12\x17\n" +
-	"\x13HOLD_STATE_RELEASED\x10\x022\xc8\b\n" +
+	"\x13HOLD_STATE_RELEASED\x10\x022\xc5\b\n" +
 	"\x10RetentionService\x12d\n" +
 	"\x13CreateRetentionRule\x12%.nopacs.v1.CreateRetentionRuleRequest\x1a&.nopacs.v1.CreateRetentionRuleResponse\x12`\n" +
 	"\x10GetRetentionRule\x12\".nopacs.v1.GetRetentionRuleRequest\x1a#.nopacs.v1.GetRetentionRuleResponse\"\x03\x90\x02\x01\x12f\n" +
 	"\x12ListRetentionRules\x12$.nopacs.v1.ListRetentionRulesRequest\x1a%.nopacs.v1.ListRetentionRulesResponse\"\x03\x90\x02\x01\x12i\n" +
 	"\x13UpdateRetentionRule\x12%.nopacs.v1.UpdateRetentionRuleRequest\x1a&.nopacs.v1.UpdateRetentionRuleResponse\"\x03\x90\x02\x02\x12i\n" +
-	"\x13DeleteRetentionRule\x12%.nopacs.v1.DeleteRetentionRuleRequest\x1a&.nopacs.v1.DeleteRetentionRuleResponse\"\x03\x90\x02\x02\x12]\n" +
-	"\x0fListDueSessions\x12!.nopacs.v1.ListDueSessionsRequest\x1a\".nopacs.v1.ListDueSessionsResponse\"\x03\x90\x02\x01\x12E\n" +
+	"\x13DeleteRetentionRule\x12%.nopacs.v1.DeleteRetentionRuleRequest\x1a&.nopacs.v1.DeleteRetentionRuleResponse\"\x03\x90\x02\x02\x12Z\n" +
+	"\x0eListDueStudies\x12 .nopacs.v1.ListDueStudiesRequest\x1a!.nopacs.v1.ListDueStudiesResponse\"\x03\x90\x02\x01\x12E\n" +
 	"\aDispose\x12\x19.nopacs.v1.DisposeRequest\x1a\x1a.nopacs.v1.DisposeResponse\"\x03\x90\x02\x02\x12T\n" +
 	"\fConfirmClock\x12\x1e.nopacs.v1.ConfirmClockRequest\x1a\x1f.nopacs.v1.ConfirmClockResponse\"\x03\x90\x02\x02\x12K\n" +
 	"\tPlaceHold\x12\x1b.nopacs.v1.PlaceHoldRequest\x1a\x1c.nopacs.v1.PlaceHoldResponse\"\x03\x90\x02\x02\x12Q\n" +
@@ -3309,7 +3314,7 @@ var file_nopacs_v1_retention_proto_goTypes = []any{
 	(*RetentionPeriod)(nil),             // 2: nopacs.v1.RetentionPeriod
 	(*RetentionSelector)(nil),           // 3: nopacs.v1.RetentionSelector
 	(*RetentionRule)(nil),               // 4: nopacs.v1.RetentionRule
-	(*DueSession)(nil),                  // 5: nopacs.v1.DueSession
+	(*DueStudy)(nil),                    // 5: nopacs.v1.DueStudy
 	(*RetentionStatus)(nil),             // 6: nopacs.v1.RetentionStatus
 	(*HoldTarget)(nil),                  // 7: nopacs.v1.HoldTarget
 	(*Hold)(nil),                        // 8: nopacs.v1.Hold
@@ -3317,7 +3322,7 @@ var file_nopacs_v1_retention_proto_goTypes = []any{
 	(*CreateRetentionRuleResponse)(nil), // 10: nopacs.v1.CreateRetentionRuleResponse
 	(*RetentionRulePreview)(nil),        // 11: nopacs.v1.RetentionRulePreview
 	(*RetentionDueMonth)(nil),           // 12: nopacs.v1.RetentionDueMonth
-	(*RetentionSessionChange)(nil),      // 13: nopacs.v1.RetentionSessionChange
+	(*RetentionStudyChange)(nil),        // 13: nopacs.v1.RetentionStudyChange
 	(*GetRetentionRuleRequest)(nil),     // 14: nopacs.v1.GetRetentionRuleRequest
 	(*GetRetentionRuleResponse)(nil),    // 15: nopacs.v1.GetRetentionRuleResponse
 	(*ListRetentionRulesRequest)(nil),   // 16: nopacs.v1.ListRetentionRulesRequest
@@ -3326,10 +3331,10 @@ var file_nopacs_v1_retention_proto_goTypes = []any{
 	(*UpdateRetentionRuleResponse)(nil), // 19: nopacs.v1.UpdateRetentionRuleResponse
 	(*DeleteRetentionRuleRequest)(nil),  // 20: nopacs.v1.DeleteRetentionRuleRequest
 	(*DeleteRetentionRuleResponse)(nil), // 21: nopacs.v1.DeleteRetentionRuleResponse
-	(*ListDueSessionsRequest)(nil),      // 22: nopacs.v1.ListDueSessionsRequest
-	(*ListDueSessionsResponse)(nil),     // 23: nopacs.v1.ListDueSessionsResponse
+	(*ListDueStudiesRequest)(nil),       // 22: nopacs.v1.ListDueStudiesRequest
+	(*ListDueStudiesResponse)(nil),      // 23: nopacs.v1.ListDueStudiesResponse
 	(*DisposeRequest)(nil),              // 24: nopacs.v1.DisposeRequest
-	(*ChosenSession)(nil),               // 25: nopacs.v1.ChosenSession
+	(*ChosenStudy)(nil),                 // 25: nopacs.v1.ChosenStudy
 	(*DisposalPreview)(nil),             // 26: nopacs.v1.DisposalPreview
 	(*DisposeResponse)(nil),             // 27: nopacs.v1.DisposeResponse
 	(*ConfirmClockRequest)(nil),         // 28: nopacs.v1.ConfirmClockRequest
@@ -3357,9 +3362,9 @@ var file_nopacs_v1_retention_proto_depIdxs = []int32{
 	38, // 4: nopacs.v1.RetentionRule.create_time:type_name -> google.protobuf.Timestamp
 	38, // 5: nopacs.v1.RetentionRule.update_time:type_name -> google.protobuf.Timestamp
 	38, // 6: nopacs.v1.RetentionRule.notice_until:type_name -> google.protobuf.Timestamp
-	0,  // 7: nopacs.v1.DueSession.action:type_name -> nopacs.v1.RetentionAction
-	38, // 8: nopacs.v1.DueSession.start_time:type_name -> google.protobuf.Timestamp
-	38, // 9: nopacs.v1.DueSession.due_time:type_name -> google.protobuf.Timestamp
+	0,  // 7: nopacs.v1.DueStudy.action:type_name -> nopacs.v1.RetentionAction
+	38, // 8: nopacs.v1.DueStudy.start_time:type_name -> google.protobuf.Timestamp
+	38, // 9: nopacs.v1.DueStudy.due_time:type_name -> google.protobuf.Timestamp
 	38, // 10: nopacs.v1.RetentionStatus.next_due_time:type_name -> google.protobuf.Timestamp
 	38, // 11: nopacs.v1.RetentionStatus.last_pass_time:type_name -> google.protobuf.Timestamp
 	39, // 12: nopacs.v1.RetentionStatus.clock_step:type_name -> google.protobuf.Duration
@@ -3372,13 +3377,13 @@ var file_nopacs_v1_retention_proto_depIdxs = []int32{
 	4,  // 19: nopacs.v1.CreateRetentionRuleResponse.rule:type_name -> nopacs.v1.RetentionRule
 	11, // 20: nopacs.v1.CreateRetentionRuleResponse.preview:type_name -> nopacs.v1.RetentionRulePreview
 	12, // 21: nopacs.v1.RetentionRulePreview.months:type_name -> nopacs.v1.RetentionDueMonth
-	13, // 22: nopacs.v1.RetentionRulePreview.sessions:type_name -> nopacs.v1.RetentionSessionChange
+	13, // 22: nopacs.v1.RetentionRulePreview.studies:type_name -> nopacs.v1.RetentionStudyChange
 	38, // 23: nopacs.v1.RetentionRulePreview.notice_until:type_name -> google.protobuf.Timestamp
 	38, // 24: nopacs.v1.RetentionDueMonth.start_time:type_name -> google.protobuf.Timestamp
 	38, // 25: nopacs.v1.RetentionDueMonth.end_time:type_name -> google.protobuf.Timestamp
-	38, // 26: nopacs.v1.RetentionSessionChange.due_time_before:type_name -> google.protobuf.Timestamp
-	38, // 27: nopacs.v1.RetentionSessionChange.due_time:type_name -> google.protobuf.Timestamp
-	0,  // 28: nopacs.v1.RetentionSessionChange.action:type_name -> nopacs.v1.RetentionAction
+	38, // 26: nopacs.v1.RetentionStudyChange.due_time_before:type_name -> google.protobuf.Timestamp
+	38, // 27: nopacs.v1.RetentionStudyChange.due_time:type_name -> google.protobuf.Timestamp
+	0,  // 28: nopacs.v1.RetentionStudyChange.action:type_name -> nopacs.v1.RetentionAction
 	4,  // 29: nopacs.v1.GetRetentionRuleResponse.rule:type_name -> nopacs.v1.RetentionRule
 	4,  // 30: nopacs.v1.ListRetentionRulesResponse.rules:type_name -> nopacs.v1.RetentionRule
 	4,  // 31: nopacs.v1.UpdateRetentionRuleRequest.rule:type_name -> nopacs.v1.RetentionRule
@@ -3387,10 +3392,10 @@ var file_nopacs_v1_retention_proto_depIdxs = []int32{
 	11, // 34: nopacs.v1.UpdateRetentionRuleResponse.preview:type_name -> nopacs.v1.RetentionRulePreview
 	4,  // 35: nopacs.v1.DeleteRetentionRuleResponse.rule:type_name -> nopacs.v1.RetentionRule
 	11, // 36: nopacs.v1.DeleteRetentionRuleResponse.preview:type_name -> nopacs.v1.RetentionRulePreview
-	38, // 37: nopacs.v1.ListDueSessionsRequest.due_before:type_name -> google.protobuf.Timestamp
-	5,  // 38: nopacs.v1.ListDueSessionsResponse.sessions:type_name -> nopacs.v1.DueSession
-	25, // 39: nopacs.v1.DisposeRequest.sessions:type_name -> nopacs.v1.ChosenSession
-	5,  // 40: nopacs.v1.DisposalPreview.sessions:type_name -> nopacs.v1.DueSession
+	38, // 37: nopacs.v1.ListDueStudiesRequest.due_before:type_name -> google.protobuf.Timestamp
+	5,  // 38: nopacs.v1.ListDueStudiesResponse.studies:type_name -> nopacs.v1.DueStudy
+	25, // 39: nopacs.v1.DisposeRequest.studies:type_name -> nopacs.v1.ChosenStudy
+	5,  // 40: nopacs.v1.DisposalPreview.studies:type_name -> nopacs.v1.DueStudy
 	41, // 41: nopacs.v1.DisposalPreview.counts:type_name -> nopacs.v1.CorrectionCounts
 	26, // 42: nopacs.v1.DisposeResponse.preview:type_name -> nopacs.v1.DisposalPreview
 	42, // 43: nopacs.v1.DisposeResponse.job:type_name -> nopacs.v1.Job
@@ -3408,7 +3413,7 @@ var file_nopacs_v1_retention_proto_depIdxs = []int32{
 	16, // 55: nopacs.v1.RetentionService.ListRetentionRules:input_type -> nopacs.v1.ListRetentionRulesRequest
 	18, // 56: nopacs.v1.RetentionService.UpdateRetentionRule:input_type -> nopacs.v1.UpdateRetentionRuleRequest
 	20, // 57: nopacs.v1.RetentionService.DeleteRetentionRule:input_type -> nopacs.v1.DeleteRetentionRuleRequest
-	22, // 58: nopacs.v1.RetentionService.ListDueSessions:input_type -> nopacs.v1.ListDueSessionsRequest
+	22, // 58: nopacs.v1.RetentionService.ListDueStudies:input_type -> nopacs.v1.ListDueStudiesRequest
 	24, // 59: nopacs.v1.RetentionService.Dispose:input_type -> nopacs.v1.DisposeRequest
 	28, // 60: nopacs.v1.RetentionService.ConfirmClock:input_type -> nopacs.v1.ConfirmClockRequest
 	30, // 61: nopacs.v1.RetentionService.PlaceHold:input_type -> nopacs.v1.PlaceHoldRequest
@@ -3420,7 +3425,7 @@ var file_nopacs_v1_retention_proto_depIdxs = []int32{
 	17, // 67: nopacs.v1.RetentionService.ListRetentionRules:output_type -> nopacs.v1.ListRetentionRulesResponse
 	19, // 68: nopacs.v1.RetentionService.UpdateRetentionRule:output_type -> nopacs.v1.UpdateRetentionRuleResponse
 	21, // 69: nopacs.v1.RetentionService.DeleteRetentionRule:output_type -> nopacs.v1.DeleteRetentionRuleResponse
-	23, // 70: nopacs.v1.RetentionService.ListDueSessions:output_type -> nopacs.v1.ListDueSessionsResponse
+	23, // 70: nopacs.v1.RetentionService.ListDueStudies:output_type -> nopacs.v1.ListDueStudiesResponse
 	27, // 71: nopacs.v1.RetentionService.Dispose:output_type -> nopacs.v1.DisposeResponse
 	29, // 72: nopacs.v1.RetentionService.ConfirmClock:output_type -> nopacs.v1.ConfirmClockResponse
 	31, // 73: nopacs.v1.RetentionService.PlaceHold:output_type -> nopacs.v1.PlaceHoldResponse

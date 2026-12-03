@@ -8,21 +8,21 @@ import (
 )
 
 // TestScrubJobTargets guards what a scrub job may name: the whole tenant or
-// one scan, on a storage or on every one; a subject or a session alone is
+// one series, on a storage or on every one; a patient or a study alone is
 // refused.
 func TestScrubJobTargets(t *testing.T) {
 	now := time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
-	scan := JobTarget{SubjectLabel: "sub-01", SessionLabel: "ses-1", ScanLabel: "scan-1"}
+	series := JobTarget{PatientLabel: "pat-01", StudyLabel: "stu-1", SeriesLabel: "ser-1"}
 	for _, c := range []struct {
 		name   string
 		target JobTarget
 		ok     bool
 	}{
 		{"the whole tenant", JobTarget{}, true},
-		{"one scan", scan, true},
-		{"a subject", JobTarget{SubjectLabel: "sub-01"}, false},
-		{"a session", JobTarget{SubjectLabel: "sub-01", SessionLabel: "ses-1"}, false},
-		{"a scan without its session", JobTarget{SubjectLabel: "sub-01", ScanLabel: "scan-1"}, false},
+		{"one series", series, true},
+		{"a patient", JobTarget{PatientLabel: "pat-01"}, false},
+		{"a study", JobTarget{PatientLabel: "pat-01", StudyLabel: "stu-1"}, false},
+		{"a series without its study", JobTarget{PatientLabel: "pat-01", SeriesLabel: "ser-1"}, false},
 	} {
 		for _, storage := range []string{"", "main"} {
 			err := NewJob{ID: "j1", Kind: JobScrub, Storage: storage, Target: c.target, Created: now}.Validate()

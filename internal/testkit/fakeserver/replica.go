@@ -333,7 +333,7 @@ func (h replicaHandler) SwitchStorage(_ context.Context, req *v1.SwitchStorageRe
 		if req.GetConfirm() != "" {
 			return nil, fault.New(fault.Invalid, "confirm: must be empty with validate_only")
 		}
-		return &v1.SwitchStorageResponse{Ready: len(blockers) == 0, Blockers: blockers, ScansPending: int64(len(blockers)) * 3,
+		return &v1.SwitchStorageResponse{Ready: len(blockers) == 0, Blockers: blockers, SeriesPending: int64(len(blockers)) * 3,
 			Receivers: []string{"scanner1"}, Confirm: token, SwitchGeneration: primary.GetSwitchGeneration()}, nil
 	}
 	if req.GetConfirm() == "" {
@@ -361,7 +361,7 @@ func (h replicaHandler) SwitchStorage(_ context.Context, req *v1.SwitchStorageRe
 	s.repl.used[token] = true
 	primary.SwitchGeneration++
 	replica.SwitchGeneration++
-	return &v1.SwitchStorageResponse{Ready: true, ScansPending: 0, Receivers: []string{"scanner1"},
+	return &v1.SwitchStorageResponse{Ready: true, SeriesPending: 0, Receivers: []string{"scanner1"},
 		Primary: withoutSecret(primary, false), Replica: withoutSecret(replica, false), Pause: durationpb.New(1500 * time.Millisecond),
 		AssociationsRefused: 4, SwitchTime: timestamppb.New(s.now()), SwitchGeneration: primary.GetSwitchGeneration()}, nil
 }

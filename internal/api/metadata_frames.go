@@ -49,9 +49,9 @@ type storedFrames struct {
 }
 
 // frame answers where frame n of the instance held lies in its file,
-// counted from 1 as a request names frames. The scan's metadata file
+// counted from 1 as a request names frames. The series' metadata file
 // answers it when the instance's line holds a frame table (recorded when
-// it was archived, or given by the pass for scans archived before); for a
+// it was archived, or given by the pass for series archived before); for a
 // line written before tables existed it is read from the instance's file
 // by bounded ranged reads, its header and its pixel data's item headers,
 // never the whole file. An instance without pixel data, or n not one of
@@ -59,7 +59,7 @@ type storedFrames struct {
 // deflated data set, a 1-bit image whose frames start inside a byte, pixel
 // data go-dicom cannot divide) are a precondition failure, for the route
 // to answer from the decoded pixel data instead.
-func (s *metaSource) frame(ctx context.Context, held tenant.ScanInstance, n int) (StoredFrame, error) {
+func (s *metaSource) frame(ctx context.Context, held tenant.SeriesInstance, n int) (StoredFrame, error) {
 	_, rc, in, err := s.lineOf(ctx, held.SOPInstanceUID, nil)
 	if err != nil {
 		return StoredFrame{}, err
@@ -68,10 +68,10 @@ func (s *metaSource) frame(ctx context.Context, held tenant.ScanInstance, n int)
 	return s.frameOf(ctx, held, in, n)
 }
 
-// frameOf answers frame n of the instance held from its line of the scan's
+// frameOf answers frame n of the instance held from its line of the series'
 // metadata file, in, or from its file when the line holds no table
 // (framesOf).
-func (s *metaSource) frameOf(ctx context.Context, held tenant.ScanInstance, in sidecar.Instance, n int) (StoredFrame, error) {
+func (s *metaSource) frameOf(ctx context.Context, held tenant.SeriesInstance, in sidecar.Instance, n int) (StoredFrame, error) {
 	all, err := s.framesOf(ctx, held, in)
 	if err != nil {
 		return StoredFrame{}, err
@@ -93,14 +93,14 @@ func (f storedFrames) frame(n int) (StoredFrame, error) {
 }
 
 // framesOf answers where every frame of the instance held lies in its file,
-// from its line of the scan's metadata file, in, or from its file when the
+// from its line of the series' metadata file, in, or from its file when the
 // line holds no table: its header and its pixel data's item headers, read
 // once however many frames a request names. The line must be the
 // instance's: the same key, size and archived checksum the catalog holds
 // (of the bytes stored, which for a de-identified instance are not those
 // received). An instance without pixel data is NotFound; frames that are
 // not byte ranges of the file are a precondition failure.
-func (s *metaSource) framesOf(ctx context.Context, held tenant.ScanInstance, in sidecar.Instance) (storedFrames, error) {
+func (s *metaSource) framesOf(ctx context.Context, held tenant.SeriesInstance, in sidecar.Instance) (storedFrames, error) {
 	if in.Key != held.Key || in.Size != held.Size || (!held.ArchivedSHA256.IsZero() && in.SHA256 != held.ArchivedSHA256.String()) {
 		return storedFrames{}, fault.New(fault.DataLoss, messageBadSidecar)
 	}

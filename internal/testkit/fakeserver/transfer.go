@@ -33,7 +33,7 @@ func (s *Server) registerTransfers(srv *connect.Server) {
 }
 
 // CreateTransfer answers a transfer's preview, or makes the job: one
-// instance per session named, the receiver the request names or "xfer".
+// instance per study named, the receiver the request names or "xfer".
 func (h transferHandler) CreateTransfer(_ context.Context, req *v1.CreateTransferRequest) (*v1.CreateTransferResponse, error) {
 	s := h.s
 	err := s.beginCorrection(req.GetTenant(), req.GetReason(), true)
@@ -44,8 +44,8 @@ func (h transferHandler) CreateTransfer(_ context.Context, req *v1.CreateTransfe
 	if err := s.refuseMasked(messageMaskedDestination); err != nil {
 		return nil, err
 	}
-	if req.GetSubjectLabel() == "" || req.GetTargetTenant() == "" || req.GetTargetTenant() == req.GetTenant() {
-		return nil, fault.New(fault.Invalid, "subject_label and target_tenant: name a subject and another tenant")
+	if req.GetPatientLabel() == "" || req.GetTargetTenant() == "" || req.GetTargetTenant() == req.GetTenant() {
+		return nil, fault.New(fault.Invalid, "patient_label and target_tenant: name a patient and another tenant")
 	}
 	if err := s.checkTenant(req.GetTargetTenant()); err != nil {
 		return nil, err
@@ -54,7 +54,7 @@ func (h transferHandler) CreateTransfer(_ context.Context, req *v1.CreateTransfe
 	if receiver == "" {
 		receiver = "xfer"
 	}
-	p := &v1.TransferPreview{Sessions: 1, Scans: 1, Instances: 3, Bytes: 3000, Receiver: receiver, RefusalsCounted: true}
+	p := &v1.TransferPreview{Studies: 1, Series: 1, Instances: 3, Bytes: 3000, Receiver: receiver, RefusalsCounted: true}
 	if req.GetValidateOnly() {
 		return &v1.CreateTransferResponse{Preview: p}, nil
 	}
@@ -62,13 +62,13 @@ func (h transferHandler) CreateTransfer(_ context.Context, req *v1.CreateTransfe
 		s.xfers.made = map[string]*v1.Transfer{}
 	}
 	for _, t := range s.xfers.made {
-		if t.GetSubjectLabel() == req.GetSubjectLabel() && !jobEnded(t.GetJob().GetState()) {
-			return nil, fault.New(fault.Precondition, "a transfer of this subject has not ended; one runs at a time over a subject")
+		if t.GetPatientLabel() == req.GetPatientLabel() && !jobEnded(t.GetJob().GetState()) {
+			return nil, fault.New(fault.Precondition, "a transfer of this patient has not ended; one runs at a time over a patient")
 		}
 	}
 	j := &v1.Job{Id: s.newJobID(req.GetTenant()), State: v1.JobState_JOB_STATE_QUEUED, Counts: &v1.JobCounts{Instances: p.GetInstances(), Bytes: p.GetBytes()},
 		CreateTime: timestamppb.New(s.now()), StateTime: timestamppb.New(s.now())}
-	t := &v1.Transfer{Job: j, SubjectLabel: req.GetSubjectLabel(), SessionLabel: req.GetSessionLabel(), TargetTenant: req.GetTargetTenant(), Receiver: receiver,
+	t := &v1.Transfer{Job: j, PatientLabel: req.GetPatientLabel(), StudyLabel: req.GetStudyLabel(), TargetTenant: req.GetTargetTenant(), Receiver: receiver,
 		Move: req.GetMove(), Reason: req.GetReason(), Step: v1.TransferStep_TRANSFER_STEP_LISTING, Items: &v1.TransferItemCounts{}}
 	s.arch.jobs[key(req.GetTenant(), j.GetId())] = j
 	s.xfers.made[key(req.GetTenant(), j.GetId())] = t

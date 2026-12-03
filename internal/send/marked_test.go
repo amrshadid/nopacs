@@ -18,7 +18,7 @@ func TestAMarkedInstanceIsNeverSent(t *testing.T) {
 	peer := &dimsePeer{}
 	addr := startPeer(t, peer)
 	files := generated(t, 3, 64<<10)
-	f.archive("ses-1", scanFiles{"mr", files})
+	f.archive("stu-1", seriesFiles{"mr", files})
 	marked := uidOf(t, files[1])
 	k, err := layout.Parse(f.keys[marked])
 	if err != nil {
@@ -40,7 +40,7 @@ func TestAMarkedInstanceIsNeverSent(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.addDIMSE("peer", addr)
-	job := f.createJob("peer", "ses-1")
+	job := f.createJob("peer", "stu-1")
 	s := f.start(f.config())
 	j := f.waitJob(s, job.ID, 30*time.Second, ended)
 	if j.State != tenant.JobPartial || j.Counts.InstancesSent != 2 || j.Counts.InstancesRefused != 1 {

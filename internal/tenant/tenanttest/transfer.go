@@ -13,22 +13,22 @@ import (
 
 // The tests of transfer jobs and of the provenance of what came in.
 
-// transferSetup archives two sessions of sub-01 (ses-1 with two instances in
-// two scans, ses-2 with one) and returns the instances of ses-1 as a
+// transferSetup archives two studies of pat-01 (stu-1 with two instances in
+// two series, stu-2 with one) and returns the instances of stu-1 as a
 // listing makes them.
 func (e *tenv) transferSetup() []tenant.TransferNewItem {
 	e.Helper()
 	e.createReceiver("recv", "store", 11112)
-	e.archiveScans("recv", 1, []int{100, 101}, 100, at(1), "ses-1", nil)
-	e.archiveScans("recv", 2, []int{200}, 200, at(2), "ses-2", nil)
+	e.archiveSeries("recv", 1, []int{100, 101}, 100, at(1), "stu-1", nil)
+	e.archiveSeries("recv", 2, []int{200}, 200, at(2), "stu-2", nil)
 	var items []tenant.TransferNewItem
-	page, err := e.p.ListScans(e.ctx, tenant.ScanFilter{SubjectLabel: "sub-01", SessionLabel: "ses-1", Order: tenant.OrderLabel}, master.Page{Limit: 10})
-	e.ok("ListScans", err)
+	page, err := e.p.ListSeries(e.ctx, tenant.SeriesFilter{PatientLabel: "pat-01", StudyLabel: "stu-1", Order: tenant.OrderLabel}, master.Page{Limit: 10})
+	e.ok("ListSeries", err)
 	for _, sc := range page.Items {
-		held, _, err := e.p.ListHeldInstances(e.ctx, label.Path{Subject: sc.SubjectLabel, Session: sc.SessionLabel, Scan: sc.Label}, master.Page{Limit: 10})
+		held, _, err := e.p.ListHeldInstances(e.ctx, label.Path{Patient: sc.PatientLabel, Study: sc.StudyLabel, Series: sc.Label}, master.Page{Limit: 10})
 		e.ok("ListHeldInstances", err)
 		for _, in := range held {
-			items = append(items, tenant.TransferNewItem{Path: label.Path{Subject: sc.SubjectLabel, Session: sc.SessionLabel, Scan: sc.Label},
+			items = append(items, tenant.TransferNewItem{Path: label.Path{Patient: sc.PatientLabel, Study: sc.StudyLabel, Series: sc.Label},
 				SOPInstanceUID: in.SOPInstanceUID, Size: in.Size, SHA256: in.ArchivedSHA256, AsReceived: in.Profile.IsZero()})
 		}
 	}
@@ -44,18 +44,18 @@ func (e *tenv) queueTransfer(id string, target tenant.JobTarget, move bool, s in
 		SourceTenant: "lab", Move: move, Reason: "moved to other", KeyID: "k-admin", Now: at(s)}, e.audit(), nil)
 }
 
-// testTransferQueue guards a transfer job's making: a subject or a session
+// testTransferQueue guards a transfer job's making: a patient or a study
 // of the tenant becomes a queued job at the step listing that names its
-// target tenant and receiver; a scan, a target not held, a transfer to the
-// tenant itself, a taken id, and a second job over the subject while one has
+// target tenant and receiver; a series, a target not held, a transfer to the
+// tenant itself, a taken id, and a second job over the patient while one has
 // not ended are refused; the job is listed.
 func testTransferQueue(e *tenv) {
 	e.transferSetup()
-	ses := tenant.JobTarget{SubjectLabel: "sub-01", SessionLabel: "ses-1"}
-	_, err := e.queueTransfer(e.id("j"), tenant.JobTarget{SubjectLabel: "sub-01", SessionLabel: "ses-1", ScanLabel: "x"}, false, 10)
-	e.wantKind("a transfer of a scan", err, fault.Invalid)
-	_, err = e.queueTransfer(e.id("j"), tenant.JobTarget{SubjectLabel: "sub-01", SessionLabel: "ses-9"}, false, 10)
-	e.wantKind("a transfer of a session not held", err, fault.NotFound)
+	ses := tenant.JobTarget{PatientLabel: "pat-01", StudyLabel: "stu-1"}
+	_, err := e.queueTransfer(e.id("j"), tenant.JobTarget{PatientLabel: "pat-01", StudyLabel: "stu-1", SeriesLabel: "x"}, false, 10)
+	e.wantKind("a transfer of a series", err, fault.Invalid)
+	_, err = e.queueTransfer(e.id("j"), tenant.JobTarget{PatientLabel: "pat-01", StudyLabel: "stu-9"}, false, 10)
+	e.wantKind("a transfer of a study not held", err, fault.NotFound)
 	_, err = e.p.QueueTransfer(e.ctx, tenant.TransferQueue{ID: e.id("j"), Target: ses, TargetTenant: "lab", TargetTenantID: "t-lab", Receiver: "xfer",
 		SourceTenant: "lab", Reason: "r", Now: at(10)}, e.audit(), nil)
 	e.wantKind("a transfer to the tenant itself", err, fault.Invalid)
@@ -71,10 +71,10 @@ func testTransferQueue(e *tenv) {
 		tj.Reason != "moved to other" || tj.DeleteCorrection != "" || tj.Items.Total() != 0 {
 		e.Fatalf("the transfer job's own part is %+v", tj)
 	}
-	_, err = e.queueTransfer(id, tenant.JobTarget{SubjectLabel: "sub-01", SessionLabel: "ses-2"}, false, 12)
+	_, err = e.queueTransfer(id, tenant.JobTarget{PatientLabel: "pat-01", StudyLabel: "stu-2"}, false, 12)
 	e.wantKind("a transfer with a taken id", err, fault.Conflict)
-	_, err = e.queueTransfer(e.id("j"), tenant.JobTarget{SubjectLabel: "sub-01", SessionLabel: "ses-2"}, false, 12)
-	e.wantKind("a second transfer over the subject while one has not ended", err, fault.Precondition)
+	_, err = e.queueTransfer(e.id("j"), tenant.JobTarget{PatientLabel: "pat-01", StudyLabel: "stu-2"}, false, 12)
+	e.wantKind("a second transfer over the patient while one has not ended", err, fault.Precondition)
 	_, err = e.p.TransferJob(e.ctx, "nojob")
 	e.wantKind("a transfer job that does not exist", err, fault.NotFound)
 	list, next, err := e.p.ListTransfers(e.ctx, master.Page{Limit: 10})
@@ -85,7 +85,7 @@ func testTransferQueue(e *tenv) {
 	if _, err := e.p.EndTransfer(e.ctx, id, tenant.JobFailed, "stopped", at(13)); err != nil {
 		e.Fatalf("EndTransfer: %v", err)
 	}
-	if _, err := e.queueTransfer(e.id("j"), tenant.JobTarget{SubjectLabel: "sub-01", SessionLabel: "ses-2"}, false, 14); err != nil {
+	if _, err := e.queueTransfer(e.id("j"), tenant.JobTarget{PatientLabel: "pat-01", StudyLabel: "stu-2"}, false, 14); err != nil {
 		e.Fatalf("a transfer after the first ended: %v", err)
 	}
 }
@@ -97,7 +97,7 @@ func testTransferQueue(e *tenv) {
 func testTransferItems(e *tenv) {
 	items := e.transferSetup()
 	id := e.id("j")
-	_, err := e.queueTransfer(id, tenant.JobTarget{SubjectLabel: "sub-01", SessionLabel: "ses-1"}, false, 10)
+	_, err := e.queueTransfer(id, tenant.JobTarget{PatientLabel: "pat-01", StudyLabel: "stu-1"}, false, 10)
 	e.ok("QueueTransfer", err)
 	n, err := e.p.AddTransferItems(e.ctx, id, items[:1])
 	e.ok("AddTransferItems", err)
@@ -130,8 +130,8 @@ func testTransferItems(e *tenv) {
 	e.wantKind("an item added after listing", err, fault.Precondition)
 	got, err := e.p.TransferItems(e.ctx, id, tenant.TransferItemListed, tenant.TransferItemKey{}, 10)
 	e.ok("TransferItems", err)
-	if len(got) != 2 || got[0].Path.Scan >= got[1].Path.Scan {
-		e.Fatalf("the listed items are %+v, want two in the order of their scans", got)
+	if len(got) != 2 || got[0].Path.Series >= got[1].Path.Series {
+		e.Fatalf("the listed items are %+v, want two in the order of their series", got)
 	}
 	for i, it := range got {
 		w := items[i]
@@ -155,7 +155,7 @@ func testTransferItems(e *tenv) {
 func testTransferRecords(e *tenv) {
 	items := e.transferSetup()
 	id := e.id("j")
-	_, err := e.queueTransfer(id, tenant.JobTarget{SubjectLabel: "sub-01", SessionLabel: "ses-1"}, false, 10)
+	_, err := e.queueTransfer(id, tenant.JobTarget{PatientLabel: "pat-01", StudyLabel: "stu-1"}, false, 10)
 	e.ok("QueueTransfer", err)
 	_, err = e.p.AddTransferItems(e.ctx, id, items)
 	e.ok("AddTransferItems", err)
@@ -248,7 +248,7 @@ func testTransferMoveGate(e *tenv) {
 	items := e.transferSetup()
 	run := func(move bool, s int) string {
 		id := e.id("j")
-		_, err := e.queueTransfer(id, tenant.JobTarget{SubjectLabel: "sub-01", SessionLabel: "ses-1"}, move, s)
+		_, err := e.queueTransfer(id, tenant.JobTarget{PatientLabel: "pat-01", StudyLabel: "stu-1"}, move, s)
 		e.ok("QueueTransfer", err)
 		_, err = e.p.AddTransferItems(e.ctx, id, items)
 		e.ok("AddTransferItems", err)
@@ -354,7 +354,7 @@ func testTransferProvenance(e *tenv) {
 	_, err = e.p.FindTransferred(e.ctx, []string{"not a uid"})
 	e.wantKind("a UID that is not one", err, fault.Invalid)
 	rows := []tenant.TransferProvenance{
-		{SOPInstanceUID: uidOf(3, 500), SourceTenantID: "t-src", Path: label.Path{Subject: "s1", Session: "e1", Scan: "c1"}, Revision: 2, JobID: "job-1", Recorded: at(5)},
+		{SOPInstanceUID: uidOf(3, 500), SourceTenantID: "t-src", Path: label.Path{Patient: "s1", Study: "e1", Series: "c1"}, Revision: 2, JobID: "job-1", Recorded: at(5)},
 		{SOPInstanceUID: uidOf(3, 501), SourceTenantID: "t-src", Revision: 1, JobID: "job-1", Recorded: at(5)},
 		{SOPInstanceUID: uidOf(3, 502), SourceTenantID: "t-src", Revision: 1, JobID: "job-2", Recorded: at(5)},
 	}

@@ -10,7 +10,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/fault"
 )
 
-// The stable ids of the catalog's subjects, sessions and scans. A label
+// The stable ids of the catalog's patients, studies and series. A label
 // changes on a relabel, a move and a merge, and a Study or Series Instance
 // UID is withheld from a masked key for data archived as received, so
 // neither is what a platform built on the archive can keep as its
@@ -19,17 +19,17 @@ import (
 // padding), 80 random bits, never derived from a UID, a label or a value
 // of a header, so an id tells nothing of the data and is answered to every
 // caller, masked keys included. A relabel, a move and an edit keep it; a
-// merge keeps the surviving subject's, and the absorbed one's answers
+// merge keeps the surviving patient's, and the absorbed one's answers
 // not found with ErrMerged; a delete hides it with its row and an undo
-// brings it back; a rebuild reads it from each scan's metadata file. The
+// brings it back; a rebuild reads it from each series' metadata file. The
 // databases keep their own integer keys: the id is a column beside them,
 // unique in the tenant.
 
 // The kind prefixes of an id.
 const (
-	SubjectIDPrefix = label.SubjectIDPrefix
-	SessionIDPrefix = label.SessionIDPrefix
-	ScanIDPrefix    = label.ScanIDPrefix
+	PatientIDPrefix = label.PatientIDPrefix
+	StudyIDPrefix   = label.StudyIDPrefix
+	SeriesIDPrefix  = label.SeriesIDPrefix
 )
 
 // IDRandomLength is how many characters follow an id's prefix.
@@ -39,7 +39,7 @@ const IDRandomLength = label.IDTail
 const MaxCatalogIDLength = 4 + IDRandomLength
 
 // MaxMergeSteps bounds how many merges one lookup of an absorbed id follows
-// (a subject merged into one that was merged since).
+// (a patient merged into one that was merged since).
 const MaxMergeSteps = 64
 
 // idEncoding is lowercase base32 without padding: 10 random bytes are
@@ -56,33 +56,33 @@ func newID(prefix string) string {
 	return prefix + idEncoding.EncodeToString(b[:])
 }
 
-// NewSubjectID returns a new subject id.
-func NewSubjectID() string { return newID(SubjectIDPrefix) }
+// NewPatientID returns a new patient id.
+func NewPatientID() string { return newID(PatientIDPrefix) }
 
-// NewSessionID returns a new session id.
-func NewSessionID() string { return newID(SessionIDPrefix) }
+// NewStudyID returns a new study id.
+func NewStudyID() string { return newID(StudyIDPrefix) }
 
-// NewScanID returns a new scan id.
-func NewScanID() string { return newID(ScanIDPrefix) }
+// NewSeriesID returns a new series id.
+func NewSeriesID() string { return newID(SeriesIDPrefix) }
 
-// CatalogIDLevel returns the level an id names ("subject", "session" or
-// "scan", the words of a correction's level), and false for a text that is
+// CatalogIDLevel returns the level an id names ("patient", "study" or
+// "series", the words of a correction's level), and false for a text that is
 // not an id: a prefix, then IDRandomLength characters of the encoding.
 func CatalogIDLevel(s string) (string, bool) {
 	if !label.IDShaped(s) {
 		return "", false
 	}
 	switch s[:4] {
-	case SubjectIDPrefix:
-		return "subject", true
-	case SessionIDPrefix:
-		return "session", true
+	case PatientIDPrefix:
+		return "patient", true
+	case StudyIDPrefix:
+		return "study", true
 	}
-	return "scan", true
+	return "series", true
 }
 
 // ValidateCatalogID returns an Invalid error unless s is an id of the level
-// named ("subject", "session" or "scan"); with level empty, of any level.
+// named ("patient", "study" or "series"); with level empty, of any level.
 func ValidateCatalogID(level, s string) error {
 	got, ok := CatalogIDLevel(s)
 	if !ok || (level != "" && got != level) {
@@ -90,14 +90,14 @@ func ValidateCatalogID(level, s string) error {
 		if level != "" {
 			what = "a " + level + "'s id"
 		}
-		return invalid(what + " is sub_, ses_ or scn_ for its level, then 16 of a-z and 2-7")
+		return invalid(what + " is pat_, stu_ or ser_ for its level, then 16 of a-z and 2-7")
 	}
 	return nil
 }
 
-// CatalogIDs are the ids of a scan, its session and its subject.
+// CatalogIDs are the ids of a series, its study and its patient.
 type CatalogIDs struct {
-	Subject, Session, Scan string
+	Patient, Study, Series string
 }
 
 // IsZero reports whether no id is given.
@@ -109,7 +109,7 @@ func (ids CatalogIDs) Validate() error {
 	if ids.IsZero() {
 		return nil
 	}
-	for _, x := range []struct{ level, id string }{{"subject", ids.Subject}, {"session", ids.Session}, {"scan", ids.Scan}} {
+	for _, x := range []struct{ level, id string }{{"patient", ids.Patient}, {"study", ids.Study}, {"series", ids.Series}} {
 		if err := ValidateCatalogID(x.level, x.id); err != nil {
 			return err
 		}
@@ -120,23 +120,23 @@ func (ids CatalogIDs) Validate() error {
 // Fill returns ids with each level that is empty given a new id: the ids a
 // commit gives the rows it makes.
 func (ids CatalogIDs) Fill() CatalogIDs {
-	if ids.Subject == "" {
-		ids.Subject = NewSubjectID()
+	if ids.Patient == "" {
+		ids.Patient = NewPatientID()
 	}
-	if ids.Session == "" {
-		ids.Session = NewSessionID()
+	if ids.Study == "" {
+		ids.Study = NewStudyID()
 	}
-	if ids.Scan == "" {
-		ids.Scan = NewScanID()
+	if ids.Series == "" {
+		ids.Series = NewSeriesID()
 	}
 	return ids
 }
 
 // CatalogRef is what an id names now: the row's level, its labels to that
-// depth (a subject's alone, a session's with its subject's, all three for
-// a scan) and the ids of the row and the rows above it.
+// depth (a patient's alone, a study's with its patient's, all three for
+// a series) and the ids of the row and the rows above it.
 type CatalogRef struct {
-	// Level is "subject", "session" or "scan".
+	// Level is "patient", "study" or "series".
 	Level string
 	// Path is the row's labels to its level.
 	Path label.Path
@@ -157,9 +157,9 @@ type CatalogIDReads interface {
 	ResolveCatalogID(ctx context.Context, id string) (CatalogRef, error)
 }
 
-// ReasonMerged is the reason of a lookup by the id of a subject a merge
+// ReasonMerged is the reason of a lookup by the id of a patient a merge
 // absorbed, as the API contract names it: the caller is told the id of the
-// subject that holds the data now. fault's table of reasons holds the word.
+// patient that holds the data now. fault's table of reasons holds the word.
 const ReasonMerged = fault.ReasonMerged
 
 // Merged is in the chain of the NotFound of an absorbed id: Into is the id
@@ -179,15 +179,15 @@ func MergedError(into, correction string) error {
 }
 
 // ErrCatalogIDsMoved is in the chain of the refusal of a commit whose ids
-// are not those of the rows it meets: another commit made the subject or
-// the session first, with ids of its own. The caller reads the catalog
-// again and writes the scan's metadata file with the ids it holds before
+// are not those of the rows it meets: another commit made the patient or
+// the study first, with ids of its own. The caller reads the catalog
+// again and writes the series' metadata file with the ids it holds before
 // it commits, so no metadata file names an id the catalog does not keep.
-var ErrCatalogIDsMoved = errors.New("another commit made the scan's subject or session first, with other ids")
+var ErrCatalogIDsMoved = errors.New("another commit made the series' patient or study first, with other ids")
 
 // CatalogIDsMovedError returns that refusal, a precondition.
 func CatalogIDsMovedError() error {
-	return fault.Wrap(fault.Precondition, ErrCatalogIDsMoved, "the catalog gives the scan's subject or session other ids than the commit; "+
+	return fault.Wrap(fault.Precondition, ErrCatalogIDsMoved, "the catalog gives the series' patient or study other ids than the commit; "+
 		"read them again")
 }
 
@@ -196,7 +196,7 @@ func CatalogIDsMovedError() error {
 // A request says which one it gives in its own fields; a label never has
 // an id's shape (label.IDShaped), so the two never read alike either.
 func ValidateIDOrPath(id string, p label.Path) error {
-	if id != "" && (p.Subject != "" || p.Session != "" || p.Scan != "") {
+	if id != "" && (p.Patient != "" || p.Study != "" || p.Series != "") {
 		return invalid("a row is named by its id or by its labels, never both")
 	}
 	return nil

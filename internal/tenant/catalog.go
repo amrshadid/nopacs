@@ -16,26 +16,26 @@ import (
 const (
 	// MaxClaimBatch is the most instances one ClaimInstances claims.
 	MaxClaimBatch = 1000
-	// MaxScanCommit is the most instances one CommitScan confirms. A scan
+	// MaxSeriesCommit is the most instances one CommitSeries confirms. A series
 	// with more is committed in several calls, each its own transaction,
 	// so no transaction holds the writer for long: on a database whose
 	// event feed waits for the oldest open transaction, a long one stalls
 	// every reader of the feed.
-	MaxScanCommit = 1000
+	MaxSeriesCommit = 1000
 	// MaxSeriesLookup is the most series one CatalogLabels looks up.
 	MaxSeriesLookup = 1000
-	// MaxReceptionScans is the most scans ReceptionScans returns, the
+	// MaxReceptionSeries is the most series ReceptionSeries returns, the
 	// contract's 10000.
-	MaxReceptionScans = 10000
+	MaxReceptionSeries = 10000
 )
 
 // ConfirmedInstance is one claimed instance, written to the storage and
-// read back, that a reception confirms (CommitScan).
+// read back, that a reception confirms (CommitSeries).
 type ConfirmedInstance struct {
 	// SOPInstanceUID names the instance; this reception must claim it.
 	SOPInstanceUID string
 	// Key is where the file is on the storage, a key of the layout
-	// (package layout) for this scan's labels and this UID.
+	// (package layout) for this series' labels and this UID.
 	Key string
 	// Offset and Length are where the instance is inside the object at
 	// Key: 0 and its size while each instance is one object.
@@ -52,49 +52,49 @@ type ConfirmedInstance struct {
 	PixelRiskAccepted bool
 }
 
-// ScanCommit is the catalog rows of one scan, or of a part of one, that a
+// SeriesCommit is the catalog rows of one series, or of a part of one, that a
 // reception writes in one transaction, with the confirmation of the
-// instances it archived into the scan.
-type ScanCommit struct {
+// instances it archived into the series.
+type SeriesCommit struct {
 	// ReceptionID names the reception confirming.
 	ReceptionID string
-	// StudyUID and SeriesUID are the session's and the scan's, as
+	// StudyUID and SeriesUID are the study's and the series', as
 	// received.
 	StudyUID, SeriesUID string
-	// SubjectLabel, SessionLabel and ScanLabel are the labels. Those of a
-	// session or scan that exists are its own, found with CatalogLabels
+	// PatientLabel, StudyLabel and SeriesLabel are the labels. Those of a
+	// study or series that exists are its own, found with CatalogLabels
 	// before any naming rule runs; others are refused.
-	SubjectLabel, SessionLabel, ScanLabel string
-	// IDs are the ids of the scan, its session and its subject as the
-	// scan's metadata file written with this commit names them: each row
+	PatientLabel, StudyLabel, SeriesLabel string
+	// IDs are the ids of the series, its study and its patient as the
+	// series' metadata file written with this commit names them: each row
 	// the commit makes takes its id, and a row it meets must hold it, or
 	// the commit is refused with ErrCatalogIDsMoved and nothing written.
 	// Zero gives each row the commit makes a new id, and checks none.
 	IDs CatalogIDs
-	// Storage names the storage the files are on: the session's own once
+	// Storage names the storage the files are on: the study's own once
 	// it has one.
 	Storage string
-	// ManifestSHA256 is the checksum of the scan's manifest as written
-	// with this commit; zero keeps the scan's.
+	// ManifestSHA256 is the checksum of the series' manifest as written
+	// with this commit; zero keeps the series'.
 	ManifestSHA256 SHA256
-	// SidecarSHA256 is the checksum of the scan's metadata file as written
-	// with that manifest, kept with it (CatalogScan.SidecarSHA256); zero,
+	// SidecarSHA256 is the checksum of the series' metadata file as written
+	// with that manifest, kept with it (CatalogSeries.SidecarSHA256); zero,
 	// with a manifest given, keeps none, and the metadata file is then not
 	// checked against a digest. Ignored when ManifestSHA256 is zero.
 	SidecarSHA256 SHA256
-	// Values are what the scan's files say of it and of its session
-	// (ScanValues), read from one of them: a scan or session made by this
+	// Values are what the series' files say of it and of its study
+	// (SeriesValues), read from one of them: a series or study made by this
 	// commit takes them, and one already there fills only those it holds
 	// empty.
-	Values ScanValues
-	// Search is what the search table holds of the scan, read from the
+	Values SeriesValues
+	// Search is what the search table holds of the series, read from the
 	// header of the commit's instance with the lowest SOP Instance UID
-	// (search.Extract). The commit writes it when the scan has no row, or
+	// (search.Extract). The commit writes it when the series has no row, or
 	// has one read from a file with a higher UID; the zero Row leaves the
-	// scan's row as it is, and gives a scan made by this commit a row with
+	// series' row as it is, and gives a series made by this commit a row with
 	// no values.
 	Search search.Row
-	// Instances are the instances confirmed, at most MaxScanCommit.
+	// Instances are the instances confirmed, at most MaxSeriesCommit.
 	Instances []ConfirmedInstance
 	// At is when the commit is made.
 	At time.Time
@@ -104,8 +104,8 @@ type ScanCommit struct {
 }
 
 // Validate returns an Invalid error unless the commit is well formed: every
-// key is the layout's key of this scan and its instance's UID.
-func (c ScanCommit) Validate() error {
+// key is the layout's key of this series and its instance's UID.
+func (c SeriesCommit) Validate() error {
 	if err := master.ValidateID("reception id", c.ReceptionID); err != nil {
 		return err
 	}
@@ -115,9 +115,9 @@ func (c ScanCommit) Validate() error {
 	if err := validateUID("Series Instance UID", c.SeriesUID); err != nil {
 		return err
 	}
-	path := label.Path{Subject: c.SubjectLabel, Session: c.SessionLabel, Scan: c.ScanLabel}
+	path := label.Path{Patient: c.PatientLabel, Study: c.StudyLabel, Series: c.SeriesLabel}
 	if err := path.Check(); err != nil {
-		return fault.Wrap(fault.Invalid, err, "a scan's labels are valid labels: "+err.Error())
+		return fault.Wrap(fault.Invalid, err, "a series' labels are valid labels: "+err.Error())
 	}
 	if err := ValidateName("storage", c.Storage); err != nil {
 		return err
@@ -129,10 +129,10 @@ func (c ScanCommit) Validate() error {
 		return err
 	}
 	if len(c.Instances) == 0 {
-		return invalid("a commit confirms at least one instance: a scan is made with what it holds")
+		return invalid("a commit confirms at least one instance: a series is made with what it holds")
 	}
-	if len(c.Instances) > MaxScanCommit {
-		return invalid("at most " + strconv.Itoa(MaxScanCommit) + " instances are confirmed in one commit")
+	if len(c.Instances) > MaxSeriesCommit {
+		return invalid("at most " + strconv.Itoa(MaxSeriesCommit) + " instances are confirmed in one commit")
 	}
 	seen := make(map[string]bool, len(c.Instances))
 	for _, in := range c.Instances {
@@ -152,7 +152,7 @@ func (c ScanCommit) Validate() error {
 		seen[in.SOPInstanceUID] = true
 		k, err := layout.Parse(in.Key)
 		if err != nil || k.Kind != layout.Instance || k.Path != path || k.SOPInstanceUID != in.SOPInstanceUID {
-			return invalid("an instance's key is the layout's key of its scan and its SOP Instance UID")
+			return invalid("an instance's key is the layout's key of its series and its SOP Instance UID")
 		}
 		if in.Size < 0 || in.Offset < 0 || in.Length < 0 {
 			return invalid("an instance's size, offset and length are not negative")
@@ -170,13 +170,13 @@ func (c ScanCommit) Validate() error {
 	return nil
 }
 
-// Scan is a scan of the catalog as a commit leaves it.
-type Scan struct {
-	// SubjectLabel, SessionLabel and Label place it.
-	SubjectLabel, SessionLabel, Label string
-	// StudyUID and SeriesUID are its session's and its own, as received.
+// Series is a series of the catalog as a commit leaves it.
+type Series struct {
+	// PatientLabel, StudyLabel and Label place it.
+	PatientLabel, StudyLabel, Label string
+	// StudyUID and SeriesUID are its study's and its own, as received.
 	StudyUID, SeriesUID string
-	// Storage is its session's storage.
+	// Storage is its study's storage.
 	Storage string
 	// Instances and Bytes count the instances held in it.
 	Instances, Bytes int64
@@ -188,19 +188,19 @@ type Scan struct {
 // series, which a reception uses before any naming rule runs, so a later
 // arrival lands beside the first.
 type CatalogLabels struct {
-	// Session is the study's session, nil when the catalog has none.
-	Session *SessionLabels
-	// Scans maps each series looked up that has a scan to the scan's
-	// label; a series with none is absent.
-	Scans map[string]string
+	// Study is the Study Instance UID's study, nil when the catalog has none.
+	Study *StudyLabels
+	// Series maps the Series Instance UID of each series looked up that the
+	// catalog holds to its label; a series it does not hold is absent.
+	Series map[string]string
 }
 
-// SessionLabels are a session's labels and storage.
-type SessionLabels struct {
-	SubjectLabel, SessionLabel, Storage string
-	// Route is what the routing chose for the session, as the reception
+// StudyLabels are a study's labels and storage.
+type StudyLabels struct {
+	PatientLabel, StudyLabel, Storage string
+	// Route is what the routing chose for the study, as the reception
 	// whose commit made it kept it (Reception.Route): every later arrival
-	// of the session goes by it. Zero for a session made before routing,
+	// of the study goes by it. Zero for a study made before routing,
 	// or by a reception that chose nothing of its own.
 	Route ReceptionRoute
 }
@@ -208,13 +208,13 @@ type SessionLabels struct {
 // CatalogCounts are the catalog's running totals, kept in the transaction
 // of every commit, so they equal a count over the catalog after each.
 type CatalogCounts struct {
-	Subjects, Sessions, Scans, Instances int64
+	Patients, Studies, Series, Instances int64
 }
 
-// ReceptionScan is one scan a reception archived files into, with the
+// ReceptionSeries is one series a reception archived files into, with the
 // instances it confirmed there.
-type ReceptionScan struct {
-	// Label is the scan's label; SeriesUID its Series Instance UID.
+type ReceptionSeries struct {
+	// Label is the series' label; SeriesUID its Series Instance UID.
 	Label, SeriesUID string
 	// Instances and Bytes count what this reception confirmed in it.
 	Instances, Bytes int64
@@ -223,23 +223,23 @@ type ReceptionScan struct {
 // The faults of a label conflict, the words a quarantine record's details
 // carry under "fault" for QuarantineLabelConflict.
 const (
-	// FaultHeldByAnotherSession is a session label held by another study
-	// in the same subject.
-	FaultHeldByAnotherSession = "held_by_another_session"
-	// FaultTwoSubjectsForOneStudy is a study whose files gave a subject
-	// label other than its session's.
-	FaultTwoSubjectsForOneStudy = "two_subjects_for_one_study"
-	// FaultHeldByAnotherScan is a scan label held by another series in the
-	// same session.
-	FaultHeldByAnotherScan = "held_by_another_scan"
+	// FaultHeldByAnotherStudy is a study label held by another study
+	// in the same patient.
+	FaultHeldByAnotherStudy = "held_by_another_study"
+	// FaultTwoPatientsForOneStudy is a study whose files gave a patient
+	// label other than its study's.
+	FaultTwoPatientsForOneStudy = "two_patients_for_one_study"
+	// FaultHeldByAnotherSeries is a series label held by another series in the
+	// same study.
+	FaultHeldByAnotherSeries = "held_by_another_series"
 	// FaultCaseCollision is a label that differs from a label held at the
 	// same level only in the case of its letters, which a file system that
 	// ignores case would make one directory (label.Fold).
 	FaultCaseCollision = "case_collision"
 )
 
-// LabelConflict is why a commit's labels are refused: the level ("subject",
-// "session" or "scan") and the fault, from the constants above. It is in the
+// LabelConflict is why a commit's labels are refused: the level ("patient",
+// "study" or "series") and the fault, from the constants above. It is in the
 // chain of a Conflict, for the quarantine record the caller makes.
 type LabelConflict struct {
 	Label, Fault string
@@ -260,8 +260,8 @@ func LabelConflictError(level, faultWord string) error {
 }
 
 // ErrSeriesElsewhere is in the chain of a commit whose series belongs to a
-// scan of another session: a Series Instance UID is one scan in a tenant.
-var ErrSeriesElsewhere = errors.New("the series belongs to a scan of another session")
+// series of another study: a Series Instance UID is one series in a tenant.
+var ErrSeriesElsewhere = errors.New("the series belongs to a series of another study")
 
 // ValidateSeriesLookup returns an Invalid error unless the arguments of
 // CatalogLabels are well formed.

@@ -14,39 +14,39 @@ import (
 // list reads one table through the one index its filter and order name,
 // with no join: a page is a range of that index, read in its order, cut to
 // its limit, so neither database sorts or hashes rows, whatever the size of
-// the tables. That is why a session and a scan keep the labels of their
-// parents beside their own (both are never changed once given), and a scan
-// its session's storage. A session's modalities are read by a second
-// statement, for the page's sessions only.
+// the tables. That is why a study and a series keep the labels of their
+// parents beside their own (both are never changed once given), and a series
+// its study's storage. A study's modalities are read by a second
+// statement, for the page's studies only.
 //
 // Every statement is built from the constant fragments below; values are
 // always parameters.
 
 // The catalog lists' names, the first field of their cursors.
 const (
-	ListCatalogSubjects = "tenant-catalog-subjects"
-	ListCatalogSessions = "tenant-catalog-sessions"
-	ListCatalogScans    = "tenant-catalog-scans"
+	ListCatalogPatients = "tenant-catalog-patients"
+	ListCatalogStudies  = "tenant-catalog-studies"
+	ListCatalogSeries   = "tenant-catalog-series"
 	ListHeldInstances   = "tenant-catalog-instances"
 )
 
 // The columns each catalog row is read with, in this order: its key (id,
 // created and the texts its orders sort by), then what the reads answer.
 const (
-	SubjectColumns = `id, created, folded, label, session_count, instance_count, bytes, updated, ref`
-	SessionColumns = `id, created, subject_folded, folded, study_date, subject_label, label, study_uid, scan_count,
-		instance_count, bytes, storage, receiver, updated, as_received, ref, subject_ref`
-	ScanColumns = `id, created, subject_folded, session_folded, folded, description_folded, subject_label, session_label, label,
+	PatientColumns = `id, created, folded, label, study_count, instance_count, bytes, updated, ref`
+	StudyColumns   = `id, created, patient_folded, folded, study_date, patient_label, label, study_uid, series_count,
+		instance_count, bytes, storage, receiver, updated, as_received, ref, patient_ref`
+	SeriesColumns = `id, created, patient_folded, study_folded, folded, description_folded, patient_label, study_label, label,
 		series_uid, modality, series_description, series_number, instances, bytes, storage, manifest_sha256, receiver, updated,
-		as_received, ref, session_ref, subject_ref`
-	// scanSidecarColumn is the digest of a scan's metadata file that holds
-	// with its manifest digest (scan_sidecars), read beside ScanColumns by
-	// the read of one scan only: scan_sidecars' key, one lookup.
-	scanSidecarColumn = `(SELECT c.sha256 FROM scan_sidecars AS c WHERE c.series_uid = scans.series_uid
-		AND c.manifest_sha256 = scans.manifest_sha256)`
+		as_received, ref, study_ref, patient_ref`
+	// seriesSidecarColumn is the digest of a series' metadata file that holds
+	// with its manifest digest (series_sidecars), read beside SeriesColumns by
+	// the read of one series only: series_sidecars' key, one lookup.
+	seriesSidecarColumn = `(SELECT c.sha256 FROM series_sidecars AS c WHERE c.series_uid = series.series_uid
+		AND c.manifest_sha256 = series.manifest_sha256)`
 	// HeldInstanceColumns are what an instance row keeps of
-	// tenant.ScanInstance, as the pipeline's ScanInstances reads them; the
-	// storage and the labels its key is made from are its scan's
+	// tenant.SeriesInstance, as the pipeline's SeriesInstances reads them; the
+	// storage and the labels its key is made from are its series'
 	// (tenant.InstanceKey), and its archived checksum is the received one
 	// when the row keeps none. The profile version that de-identified it
 	// is read by the primary key of profile_versions, '' and 0 for one
@@ -197,28 +197,28 @@ func newestOrder(column, created, id string) string {
 	return column + " DESC, " + created + " DESC, " + id + " DESC"
 }
 
-// The rows archived as received: a scan that holds an instance recording no
-// profile version, a session with such a scan (the rule of jobs_deid.go's
+// The rows archived as received: a series that holds an instance recording no
+// profile version, a study with such a series (the rule of jobs_deid.go's
 // plainSeriesSQL, and of the API's withheld catalog values). Each row keeps
 // the answer in its as_received column, written in the transaction of every
 // write that changes it, so these conditions read no instance. The id column
 // is the one the statement reads the row's id from; the condition is a probe
-// of the row's primary key. A statement over the scans or sessions table
-// itself reads the column directly (scanReceivedColumn, sessionReceivedColumn).
+// of the row's primary key. A statement over the series or studies table
+// itself reads the column directly (seriesReceivedColumn, studyReceivedColumn).
 const (
-	scanReceivedSQL    = `EXISTS (SELECT 1 FROM scans AS xs WHERE xs.id = %s AND xs.as_received)`
-	sessionReceivedSQL = `EXISTS (SELECT 1 FROM sessions AS xe WHERE xe.id = %s AND xe.as_received)`
+	seriesReceivedSQL = `EXISTS (SELECT 1 FROM series AS xs WHERE xs.id = %s AND xs.as_received)`
+	studyReceivedSQL  = `EXISTS (SELECT 1 FROM studies AS xe WHERE xe.id = %s AND xe.as_received)`
 
-	scanReceivedColumn    = `scans.as_received`
-	sessionReceivedColumn = `sessions.as_received`
+	seriesReceivedColumn = `series.as_received`
+	studyReceivedColumn  = `studies.as_received`
 )
 
 // originals adds, for a list with an order or a filter on a value read from
 // the files (valued), the condition o asks for: none for OriginalsAll, the
 // rows not archived as received for OriginalsHidden, only those for
 // OriginalsOnly. cond is the as_received column of the statement's own table
-// (scanReceivedColumn, sessionReceivedColumn), or scanReceivedSQL or
-// sessionReceivedSQL on its id column, written with its own id in place of
+// (seriesReceivedColumn, studyReceivedColumn), or seriesReceivedSQL or
+// studyReceivedSQL on its id column, written with its own id in place of
 // the %s.
 func (b *builder) originals(o tenant.Originals, valued bool, cond string) {
 	switch {
@@ -250,52 +250,52 @@ func (b *builder) prefix(column, p string, resumed bool) {
 	}
 }
 
-// Subjects returns the page of ListSubjects after the row after, nil for
+// Patients returns the page of ListPatients after the row after, nil for
 // the first page, read with limit rows.
-func (c CatalogSQL) Subjects(f tenant.SubjectFilter, after *CatalogKey, limit int) CatalogRead {
+func (c CatalogSQL) Patients(f tenant.PatientFilter, after *CatalogKey, limit int) CatalogRead {
 	b := &builder{c: c}
 	if f.Order == tenant.OrderLabel {
 		b.prefix("folded", label.Fold(f.LabelPrefix), after != nil)
 		if after != nil {
 			b.where("folded > %s", after.Folded)
 		}
-		return b.read(SubjectColumns, "subjects", "folded", limit)
+		return b.read(PatientColumns, "patients", "folded", limit)
 	}
 	b.newest("created", "id", f.Range, after)
-	return b.read(SubjectColumns, "subjects", "created DESC, id DESC", limit)
+	return b.read(PatientColumns, "patients", "created DESC, id DESC", limit)
 }
 
-// Sessions returns the page of ListSessions; subjectID is the id of the
-// subject the filter names, zero for none. The modality filter reads the
-// session_modalities index only: it returns the page's session ids and
-// creation times (SessionsOfModality), and the sessions are read by id.
-func (c CatalogSQL) Sessions(f tenant.SessionFilter, subjectID int64, after *CatalogKey, limit int) CatalogRead {
+// Studies returns the page of ListStudies; patientID is the id of the
+// patient the filter names, zero for none. The modality filter reads the
+// study_modalities index only: it returns the page's study ids and
+// creation times (StudiesOfModality), and the studies are read by id.
+func (c CatalogSQL) Studies(f tenant.StudyFilter, patientID int64, after *CatalogKey, limit int) CatalogRead {
 	b := &builder{c: c}
 	switch f.Order {
 	case tenant.OrderLabel:
-		b.originals(f.Originals, false, sessionReceivedColumn)
-		if f.SubjectLabel != "" {
-			b.where("subject_id = %s", subjectID)
+		b.originals(f.Originals, false, studyReceivedColumn)
+		if f.PatientLabel != "" {
+			b.where("patient_id = %s", patientID)
 			b.prefix("folded", label.Fold(f.LabelPrefix), after != nil)
 			if after != nil {
 				b.where("folded > %s", after.Folded)
 			}
-			return b.read(SessionColumns, "sessions", "folded", limit)
+			return b.read(StudyColumns, "studies", "folded", limit)
 		}
 		if after != nil {
-			b.where("(subject_folded, folded) > (%s, %s)", after.SubjectFolded, after.Folded)
+			b.where("(patient_folded, folded) > (%s, %s)", after.PatientFolded, after.Folded)
 		}
-		return b.read(SessionColumns, "sessions", "subject_folded, folded", limit)
+		return b.read(StudyColumns, "studies", "patient_folded, folded", limit)
 	case tenant.OrderStudyDate:
-		// A session with no study date holds '', before every date, so
+		// A study with no study date holds '', before every date, so
 		// a lower bound of "0" leaves it out when no start is given.
 		start := f.StudyDateStart
 		if start == "" {
 			start = "0"
 		}
-		b.originals(f.Originals, true, sessionReceivedColumn)
-		if f.SubjectLabel != "" {
-			b.where("subject_id = %s", subjectID)
+		b.originals(f.Originals, true, studyReceivedColumn)
+		if f.PatientLabel != "" {
+			b.where("patient_id = %s", patientID)
 		}
 		b.where("study_date >= %s", start)
 		if f.StudyDateEnd != "" && after == nil {
@@ -306,69 +306,69 @@ func (c CatalogSQL) Sessions(f tenant.SessionFilter, subjectID int64, after *Cat
 		if after != nil {
 			b.where("(study_date, id) < (%s, %s)", after.StudyDate, after.ID)
 		}
-		return b.read(SessionColumns, "sessions", "study_date DESC, id DESC", limit)
+		return b.read(StudyColumns, "studies", "study_date DESC, id DESC", limit)
 	}
 	switch {
 	case f.Modality != "":
-		b.originals(f.Originals, true, receivedOf(sessionReceivedSQL, "session_modalities.session_id"))
-		b.newestOf("modality", f.Modality, "created", "session_id", f.Range, after)
-		return b.read("session_id, created", "session_modalities", newestOrder("modality", "created", "session_id"), limit)
-	case f.SubjectLabel != "":
-		// A subject's id, unlike a receiver or a modality, is held by a few
+		b.originals(f.Originals, true, receivedOf(studyReceivedSQL, "study_modalities.study_id"))
+		b.newestOf("modality", f.Modality, "created", "study_id", f.Range, after)
+		return b.read("study_id, created", "study_modalities", newestOrder("modality", "created", "study_id"), limit)
+	case f.PatientLabel != "":
+		// A patient's id, unlike a receiver or a modality, is held by a few
 		// rows each, so the plan made for any value is the one for a few
 		// rows; and other indexes begin with it (by label, by study date),
 		// so a range of its key would let a planner read one of them and
-		// sort. It stays an equality, as a session's id does in Scans.
-		b.originals(f.Originals, false, sessionReceivedColumn)
-		b.where("subject_id = %s", subjectID)
+		// sort. It stays an equality, as a study's id does in Series.
+		b.originals(f.Originals, false, studyReceivedColumn)
+		b.where("patient_id = %s", patientID)
 		b.newest("created", "id", f.Range, after)
-		return b.read(SessionColumns, "sessions", "created DESC, id DESC", limit)
+		return b.read(StudyColumns, "studies", "created DESC, id DESC", limit)
 	case f.Receiver != "":
-		b.originals(f.Originals, false, sessionReceivedColumn)
+		b.originals(f.Originals, false, studyReceivedColumn)
 		b.newestOf("receiver", f.Receiver, "created", "id", f.Range, after)
-		return b.read(SessionColumns, "sessions", newestOrder("receiver", "created", "id"), limit)
+		return b.read(StudyColumns, "studies", newestOrder("receiver", "created", "id"), limit)
 	}
-	b.originals(f.Originals, false, sessionReceivedColumn)
+	b.originals(f.Originals, false, studyReceivedColumn)
 	b.newest("created", "id", f.Range, after)
-	return b.read(SessionColumns, "sessions", "created DESC, id DESC", limit)
+	return b.read(StudyColumns, "studies", "created DESC, id DESC", limit)
 }
 
-// SessionsOfModality reports whether Sessions reads session_modalities for
-// the filter, whose rows are a session's id and creation time.
-func SessionsOfModality(f tenant.SessionFilter) bool {
+// StudiesOfModality reports whether Studies reads study_modalities for
+// the filter, whose rows are a study's id and creation time.
+func StudiesOfModality(f tenant.StudyFilter) bool {
 	return f.Order == tenant.OrderNewest && f.Modality != ""
 }
 
-// Scans returns the page of ListScans; sessionID is the id of the session
+// Series returns the page of ListSeries; studyID is the id of the study
 // the filter names, zero for none.
-func (c CatalogSQL) Scans(f tenant.ScanFilter, sessionID int64, after *CatalogKey, limit int) CatalogRead {
+func (c CatalogSQL) Series(f tenant.SeriesFilter, studyID int64, after *CatalogKey, limit int) CatalogRead {
 	b := &builder{c: c}
 	switch f.Order {
 	case tenant.OrderLabel:
-		b.originals(f.Originals, false, scanReceivedColumn)
+		b.originals(f.Originals, false, seriesReceivedColumn)
 		switch {
-		case f.SessionLabel != "":
-			b.where("session_id = %s", sessionID)
+		case f.StudyLabel != "":
+			b.where("study_id = %s", studyID)
 			b.prefix("folded", label.Fold(f.LabelPrefix), after != nil)
 			if after != nil {
 				b.where("folded > %s", after.Folded)
 			}
-			return b.read(ScanColumns, "scans", "folded", limit)
-		case f.SubjectLabel != "":
-			b.where("subject_folded = %s", label.Fold(f.SubjectLabel))
+			return b.read(SeriesColumns, "series", "folded", limit)
+		case f.PatientLabel != "":
+			b.where("patient_folded = %s", label.Fold(f.PatientLabel))
 			if after != nil {
-				b.where("(session_folded, folded) > (%s, %s)", after.SessionFolded, after.Folded)
+				b.where("(study_folded, folded) > (%s, %s)", after.StudyFolded, after.Folded)
 			}
-			return b.read(ScanColumns, "scans", "session_folded, folded", limit)
+			return b.read(SeriesColumns, "series", "study_folded, folded", limit)
 		}
 		if after != nil {
-			b.where("(subject_folded, session_folded, folded) > (%s, %s, %s)", after.SubjectFolded, after.SessionFolded, after.Folded)
+			b.where("(patient_folded, study_folded, folded) > (%s, %s, %s)", after.PatientFolded, after.StudyFolded, after.Folded)
 		}
-		return b.read(ScanColumns, "scans", "subject_folded, session_folded, folded", limit)
+		return b.read(SeriesColumns, "series", "patient_folded, study_folded, folded", limit)
 	case tenant.OrderSeriesDescription:
-		b.originals(f.Originals, true, scanReceivedColumn)
-		// A scan with no description holds '', before every other text,
-		// and a cursor's description is never empty (scanKeyFits), so
+		b.originals(f.Originals, true, seriesReceivedColumn)
+		// A series with no description holds '', before every other text,
+		// and a cursor's description is never empty (seriesKeyFits), so
 		// the cursor is the lower bound once there is one (prefix says why
 		// only one).
 		if p := tenant.FoldDescriptionPrefix(f.DescriptionPrefix); p != "" {
@@ -379,81 +379,81 @@ func (c CatalogSQL) Scans(f tenant.ScanFilter, sessionID int64, after *CatalogKe
 		if after != nil {
 			b.where("(description_folded, id) > (%s, %s)", after.DescriptionFolded, after.ID)
 		}
-		return b.read(ScanColumns, "scans", "description_folded, id", limit)
+		return b.read(SeriesColumns, "series", "description_folded, id", limit)
 	}
 	switch {
-	case f.SessionLabel != "":
-		b.originals(f.Originals, false, scanReceivedColumn)
-		b.where("session_id = %s", sessionID)
+	case f.StudyLabel != "":
+		b.originals(f.Originals, false, seriesReceivedColumn)
+		b.where("study_id = %s", studyID)
 		b.newest("created", "id", f.Range, after)
-		return b.read(ScanColumns, "scans", "created DESC, id DESC", limit)
+		return b.read(SeriesColumns, "series", "created DESC, id DESC", limit)
 	case f.Modality != "":
-		b.originals(f.Originals, true, scanReceivedColumn)
+		b.originals(f.Originals, true, seriesReceivedColumn)
 		b.newestOf("modality", f.Modality, "created", "id", f.Range, after)
-		return b.read(ScanColumns, "scans", newestOrder("modality", "created", "id"), limit)
+		return b.read(SeriesColumns, "series", newestOrder("modality", "created", "id"), limit)
 	case f.Receiver != "":
-		b.originals(f.Originals, false, scanReceivedColumn)
+		b.originals(f.Originals, false, seriesReceivedColumn)
 		b.newestOf("receiver", f.Receiver, "created", "id", f.Range, after)
-		return b.read(ScanColumns, "scans", newestOrder("receiver", "created", "id"), limit)
+		return b.read(SeriesColumns, "series", newestOrder("receiver", "created", "id"), limit)
 	}
-	b.originals(f.Originals, false, scanReceivedColumn)
+	b.originals(f.Originals, false, seriesReceivedColumn)
 	b.newest("created", "id", f.Range, after)
-	return b.read(ScanColumns, "scans", "created DESC, id DESC", limit)
+	return b.read(SeriesColumns, "series", "created DESC, id DESC", limit)
 }
 
-// SubjectByLabel returns the read of one subject by its label: the
-// subjects' unique index on folded, the label then compared exactly.
-func (c CatalogSQL) SubjectByLabel(subjectLabel string) CatalogRead {
+// PatientByLabel returns the read of one patient by its label: the
+// patients' unique index on folded, the label then compared exactly.
+func (c CatalogSQL) PatientByLabel(patientLabel string) CatalogRead {
 	b := &builder{c: c}
-	b.where("folded = %s", label.Fold(subjectLabel))
-	b.where("label = %s", subjectLabel)
-	return b.one(SubjectColumns, "subjects")
+	b.where("folded = %s", label.Fold(patientLabel))
+	b.where("label = %s", patientLabel)
+	return b.one(PatientColumns, "patients")
 }
 
-// SessionByLabels returns the read of one session by its labels: the
-// sessions' unique index on its subject's folded label and its own, the
+// StudyByLabels returns the read of one study by its labels: the
+// studies' unique index on its patient's folded label and its own, the
 // labels then compared exactly.
-func (c CatalogSQL) SessionByLabels(subjectLabel, sessionLabel string) CatalogRead {
+func (c CatalogSQL) StudyByLabels(patientLabel, studyLabel string) CatalogRead {
 	b := &builder{c: c}
-	b.where("subject_folded = %s", label.Fold(subjectLabel))
-	b.where("folded = %s", label.Fold(sessionLabel))
-	b.where("subject_label = %s", subjectLabel)
-	b.where("label = %s", sessionLabel)
-	return b.one(SessionColumns, "sessions")
+	b.where("patient_folded = %s", label.Fold(patientLabel))
+	b.where("folded = %s", label.Fold(studyLabel))
+	b.where("patient_label = %s", patientLabel)
+	b.where("label = %s", studyLabel)
+	return b.one(StudyColumns, "studies")
 }
 
-// ScanByLabels returns the read of one scan by its labels: the scans'
-// unique index on the folded labels of its subject, its session and its
+// SeriesByLabels returns the read of one series by its labels: the series'
+// unique index on the folded labels of its patient, its study and its
 // own, the labels then compared exactly.
-func (c CatalogSQL) ScanByLabels(p label.Path) CatalogRead {
+func (c CatalogSQL) SeriesByLabels(p label.Path) CatalogRead {
 	b := &builder{c: c}
-	b.where("subject_folded = %s", label.Fold(p.Subject))
-	b.where("session_folded = %s", label.Fold(p.Session))
-	b.where("folded = %s", label.Fold(p.Scan))
-	b.where("subject_label = %s", p.Subject)
-	b.where("session_label = %s", p.Session)
-	b.where("label = %s", p.Scan)
-	return b.one(ScanColumns+", "+scanSidecarColumn, "scans")
+	b.where("patient_folded = %s", label.Fold(p.Patient))
+	b.where("study_folded = %s", label.Fold(p.Study))
+	b.where("folded = %s", label.Fold(p.Series))
+	b.where("patient_label = %s", p.Patient)
+	b.where("study_label = %s", p.Study)
+	b.where("label = %s", p.Series)
+	return b.one(SeriesColumns+", "+seriesSidecarColumn, "series")
 }
 
 // The reads of one row by its stable id: the unique index on ref of its
 // table, one probe.
-func (c CatalogSQL) subjectByRef(ref string) CatalogRead {
+func (c CatalogSQL) patientByRef(ref string) CatalogRead {
 	b := &builder{c: c}
 	b.where("ref = %s", ref)
-	return b.one(SubjectColumns, "subjects")
+	return b.one(PatientColumns, "patients")
 }
 
-func (c CatalogSQL) sessionByRef(ref string) CatalogRead {
+func (c CatalogSQL) studyByRef(ref string) CatalogRead {
 	b := &builder{c: c}
 	b.where("ref = %s", ref)
-	return b.one(SessionColumns, "sessions")
+	return b.one(StudyColumns, "studies")
 }
 
-func (c CatalogSQL) scanByRef(ref string) CatalogRead {
+func (c CatalogSQL) seriesByRef(ref string) CatalogRead {
 	b := &builder{c: c}
 	b.where("ref = %s", ref)
-	return b.one(ScanColumns, "scans")
+	return b.one(SeriesColumns, "series")
 }
 
 // mergedRef returns the read of the merge that absorbed an id: merged_refs'
@@ -464,46 +464,46 @@ func (c CatalogSQL) mergedRef(ref string) CatalogRead {
 	return b.one("into_ref, correction_id", "merged_refs")
 }
 
-// SessionsByID returns the read of the sessions of these ids, each a
-// lookup of the primary key: the sessions of a page of a modality's.
-func (c CatalogSQL) SessionsByID(ids []int64) (CatalogRead, error) {
+// StudiesByID returns the read of the studies of these ids, each a
+// lookup of the primary key: the studies of a page of a modality's.
+func (c CatalogSQL) StudiesByID(ids []int64) (CatalogRead, error) {
 	list, err := c.IDs(ids)
 	if err != nil {
 		return CatalogRead{}, err
 	}
 	b := &builder{c: c}
 	b.where(c.InIDs("id", "%s"), list)
-	return b.one(SessionColumns, "sessions"), nil
+	return b.one(StudyColumns, "studies"), nil
 }
 
-// ModalitiesOf returns the read of the modalities of the sessions of these
-// ids: session_modalities' primary key. They are put in order by the
-// reader, a few a session, rather than sorted by the database.
+// ModalitiesOf returns the read of the modalities of the studies of these
+// ids: study_modalities' primary key. They are put in order by the
+// reader, a few a study, rather than sorted by the database.
 func (c CatalogSQL) ModalitiesOf(ids []int64) (CatalogRead, error) {
 	list, err := c.IDs(ids)
 	if err != nil {
 		return CatalogRead{}, err
 	}
 	b := &builder{c: c}
-	b.where(c.InIDs("session_id", "%s"), list)
-	return b.one("session_id, modality", "session_modalities"), nil
+	b.where(c.InIDs("study_id", "%s"), list)
+	return b.one("study_id, modality", "study_modalities"), nil
 }
 
-// HeldInstances returns the page of a scan's held instances after the UID
-// after: a range of the instances' primary key, (scan_id,
+// HeldInstances returns the page of a series' held instances after the UID
+// after: a range of the instances' primary key, (series_id,
 // sop_instance_uid), in order of SOP Instance UID.
-func (c CatalogSQL) HeldInstances(scanID int64, after string, limit int) CatalogRead {
+func (c CatalogSQL) HeldInstances(seriesID int64, after string, limit int) CatalogRead {
 	b := &builder{c: c}
-	b.where("scan_id = %s", scanID)
+	b.where("series_id = %s", seriesID)
 	b.where("sop_instance_uid > %s", after)
 	return b.read(HeldInstanceColumns, "instances", "sop_instance_uid", limit)
 }
 
-// HeldInstance returns the read of the instance held under uid in the scan
-// of id scanID: the instances' primary key.
-func (c CatalogSQL) HeldInstance(scanID int64, uid string) CatalogRead {
+// HeldInstance returns the read of the instance held under uid in the series
+// of id seriesID: the instances' primary key.
+func (c CatalogSQL) HeldInstance(seriesID int64, uid string) CatalogRead {
 	b := &builder{c: c}
-	b.where("scan_id = %s", scanID)
+	b.where("series_id = %s", seriesID)
 	b.where("sop_instance_uid = %s", uid)
 	return b.one(HeldInstanceColumns, "instances")
 }

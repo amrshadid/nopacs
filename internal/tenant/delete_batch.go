@@ -14,8 +14,8 @@ import (
 	"github.com/amrshadid/nopacs/internal/master"
 )
 
-// JobDeleteBatch is the kind of a batch delete job: many subjects, sessions
-// or scans deleted one at a time, each by the ordinary delete
+// JobDeleteBatch is the kind of a batch delete job: many patients, studies
+// or series deleted one at a time, each by the ordinary delete
 // (DeleteBatches).
 const JobDeleteBatch JobKind = "delete_batch"
 
@@ -234,7 +234,7 @@ func (q DeleteBatchQueue) Validate() error {
 }
 
 // ValidateBatchTargets returns an Invalid error unless targets are 1 to max
-// subjects, sessions or scans, each valid, none named twice and none
+// patients, studies or series, each valid, none named twice and none
 // inside another (labels compared case folded, as the catalog holds them
 // unique): a target inside another would only ever be met as gone.
 func ValidateBatchTargets(targets []CorrectionTarget, max int) error {
@@ -245,7 +245,7 @@ func ValidateBatchTargets(targets []CorrectionTarget, max int) error {
 		return invalid("a batch names at most " + strconv.Itoa(max) + " targets")
 	}
 	fold := func(t CorrectionTarget) label.Path {
-		return label.Path{Subject: label.Fold(t.Subject), Session: label.Fold(t.Session), Scan: label.Fold(t.Scan)}
+		return label.Path{Patient: label.Fold(t.Patient), Study: label.Fold(t.Study), Series: label.Fold(t.Series)}
 	}
 	seen := make(map[label.Path]int, len(targets))
 	for i, t := range targets {
@@ -254,7 +254,7 @@ func ValidateBatchTargets(targets []CorrectionTarget, max int) error {
 			return invalid(where + ": " + fault.Message(err))
 		}
 		if t.Instance != "" {
-			return invalid(where + ": a batch deletes subjects, sessions or scans, never one instance")
+			return invalid(where + ": a batch deletes patients, studies or series, never one instance")
 		}
 		f := fold(t)
 		if j, ok := seen[f]; ok {
@@ -265,11 +265,11 @@ func ValidateBatchTargets(targets []CorrectionTarget, max int) error {
 	for i, t := range targets {
 		f := fold(t)
 		var ups []label.Path
-		if f.Session != "" {
-			ups = append(ups, label.Path{Subject: f.Subject})
+		if f.Study != "" {
+			ups = append(ups, label.Path{Patient: f.Patient})
 		}
-		if f.Scan != "" {
-			ups = append(ups, label.Path{Subject: f.Subject, Session: f.Session})
+		if f.Series != "" {
+			ups = append(ups, label.Path{Patient: f.Patient, Study: f.Study})
 		}
 		for _, up := range ups {
 			if j, ok := seen[up]; ok {
@@ -353,10 +353,10 @@ func (r BatchRecord) Validate() error {
 	return master.ValidateTime("time", r.Now)
 }
 
-// ScanIdentity is one scan a delete would take, as its preview names it:
+// SeriesIdentity is one series a delete would take, as its preview names it:
 // the catalog's id of its row and the SHA-256 of its manifest now (zero
 // when the catalog holds none).
-type ScanIdentity struct {
+type SeriesIdentity struct {
 	ID       int64
 	Manifest SHA256
 }
@@ -385,7 +385,7 @@ func BatchConfirm(p DeleteBatchPreview) string {
 	w("nopacs-delete-batch-1", issued, p.Reason, strconv.Itoa(len(p.Items)))
 	for _, it := range p.Items {
 		t := it.Target
-		w(t.Subject, t.Session, t.Scan, it.Fingerprint)
+		w(t.Patient, t.Study, t.Series, it.Fingerprint)
 	}
 	sum := sha256.Sum256([]byte(b.String()))
 	return "b1." + issued + "." + hex.EncodeToString(sum[:])

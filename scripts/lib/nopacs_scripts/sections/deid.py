@@ -22,7 +22,7 @@ measured and the counts, and exits 1 when one failed.
 numbers more memory forward nowhere) to run a part of the proof in under three
 minutes; the setup and the main study always run, and more also runs faults.
 
---orthanc adds a last step: a de-identified session sent to that Orthanc
+--orthanc adds a last step: a de-identified study sent to that Orthanc
 by DIMSE and read back through its REST API (each instance's file), which
 must carry no planted value; only the studies the step adds are deleted
 after. Orthanc must admit the calling AE title NoPACs. Without it the step
@@ -64,7 +64,7 @@ ENDED_STATES = ("done", "failed", "discarded")
 # The profiles the proof makes, as documents in their file form.
 RESEARCH = {
     "bases": ["nopacs/longitudinal:1"],
-    "description": "The proof's research profile: dates shifted per subject, burned-in bands filled.",
+    "description": "The proof's research profile: dates shifted per patient, burned-in bands filled.",
     "rules": [
         {"name": "refuse-flagged", "selector": {"private_element": {"creator": "PROVE REFUSE", "group": "0029", "element": "xx"}},
          "action": {"quarantine": {}}, "reason": "a file its sender flagged is not archived"},
@@ -90,7 +90,7 @@ NO_MR = {"name": "no-mr", "selector": {"keyword": "Modality"},
 BASIC = {"bases": ["annex-e/basic:2026d"]}
 COHORT = {"name": "cohort-code", "selector": {"keyword": "PatientID"},
           "action": {"lookup": {"table": "cohort", "on_missing": "LOOKUP_MISSING_QUARANTINE"}},
-          "reason": "the code a person chose for each subject"}
+          "reason": "the code a person chose for each patient"}
 
 
 class Proof(Reporting, Programs):
@@ -298,7 +298,7 @@ def setup(p):
     research3 = p.profile("research", dict(RESEARCH, rules=RESEARCH["rules"] + [NO_MR]), "stricter: holds MR")
     basic1 = p.profile("basic", BASIC, "the basic profile alone")
     basic2 = p.profile("basic", dict(BASIC, rules=[NO_MR]), "stricter: holds MR")
-    research4 = p.profile("research", dict(RESEARCH, rules=RESEARCH["rules"] + [COHORT]), "subjects coded from a table")
+    research4 = p.profile("research", dict(RESEARCH, rules=RESEARCH["rules"] + [COHORT]), "patients coded from a table")
     common = ["--aet", "ARCHIVE", "--quiet-period", QUIET, "--enabled"]
     p.m("receiver", "add", "lab", "deid", "--storage", "main", "--port", str(p.ports["deid"]), "--allow-aet", "PROVE",
         "--profile", research1, *common)
@@ -309,8 +309,8 @@ def setup(p):
     p.m("receiver", "add", "lab", "flip", "--storage", "main", "--port", str(p.ports["flip"]), "--allow-aet", "PROVE",
         "--as-received", "--aet", "ARCHIVE", "--quiet-period", "20s", "--enabled")
     p.m("receiver", "add", "lab", "bystudy", "--storage", "main", "--port", str(p.ports["bystudy"]), "--allow-aet", "PROVE",
-        "--profile", research1, "--naming-subject", "sub-{#StudyInstanceUID}", "--naming-session", "ses-{#StudyInstanceUID}",
-        "--naming-scan", "scan-{#SeriesInstanceUID}", *common)
+        "--profile", research1, "--naming-patient", "pat-{#StudyInstanceUID}", "--naming-study", "stu-{#StudyInstanceUID}",
+        "--naming-series", "ser-{#SeriesInstanceUID}", *common)
     p.m("receiver", "add", "lab", "cohort", "--storage", "main", "--port", str(p.ports["cohort"]), "--allow-aet", "PROVE",
         "--profile", research4, *common)
     p.m("receiver", "add", "lab", "plain", "--storage", "main", "--port", str(p.ports["plain"]), "--allow-aet", "PROVE",

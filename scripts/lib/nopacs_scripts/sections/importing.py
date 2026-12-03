@@ -8,7 +8,7 @@ docs/use/importing.md, with a map file under the root), one in a generic
 pattern shape with a map sent with the job, with traps planted in them (a
 link, two names of one file, files that are not DICOM, a folder wider than
 import.max-dir-entries, a path over 2048 bytes, a folder named "ct:9", a file
-outside the layout, a session the map lacks, a file over the largest file, the
+outside the layout, a study the map lacks, a file over the largest file, the
 same instance in two folders). What was archived is read back only with tools
 that are not NoPACs: pydicom, hashlib, Python's sqlite3 on the tenant's
 catalog, and a walk of the tree made with lstat and a descriptor per
@@ -49,8 +49,8 @@ from nopacs_scripts.proof import Programs, Reporting
 from nopacs_scripts.report import Failure
 
 ENDED = ("JOB_STATE_DONE", "JOB_STATE_PARTIAL", "JOB_STATE_FAILED", "JOB_STATE_CANCELED")
-XNAT = r"^(?P<project>[^/]+)/arc[0-9]{3}/(?P<session>[^/]+)/SCANS/(?P<scan>[^/]+)/DICOM/[^/]+$"
-GENERIC = r"^(?P<study>[^/]+)/(?P<visit>[^/]+)/series/(?P<scan>[^/]+)/[^/]+$"
+XNAT = r"^(?P<project>[^/]+)/arc[0-9]{3}/(?P<study>[^/]+)/SCANS/(?P<series>[^/]+)/DICOM/[^/]+$"
+GENERIC = r"^(?P<study>[^/]+)/(?P<visit>[^/]+)/series/(?P<series>[^/]+)/[^/]+$"
 DEFAULT_CORPUS = "/Users/amrshadid/Downloads/go-dicom/.vscode/refrance/pydicom-main/src/pydicom/data/test_files"
 
 
@@ -185,16 +185,16 @@ class Proof(Reporting, Programs):
 
     def xnat_receiver(self, tenant, name, mapped=True, profile=None, pattern=XNAT):
         """An import receiver in the recipe's shape: a pattern layout over the
-        project, session and scan folders, one unit a session folder."""
+        project, study and series folders, one unit a study folder."""
         a = ["receiver", "add", tenant, name, "--type", "import", "--storage", "main", "--root", "old", "--layout", "pattern",
              "--pattern", pattern, "--unit-depth", "3", "--max-file-size", "128KiB", "--quiet-period", "5s", "--enabled"]
         # A receiver that de-identifies makes its labels from hashed values only: the default naming, not the path's parts.
         if not profile:
-            a += ["--naming-session", "{project}_{session}", "--naming-scan", "{scan}",
-                  "--naming-subject", "{project}_{subject}" if mapped else "{project}_{session}"]
+            a += ["--naming-study", "{project}_{study}", "--naming-series", "{series}",
+                  "--naming-patient", "{project}_{patient}" if mapped else "{project}_{study}"]
         if mapped and not profile:
-            a += ["--map-file", "maps/sessions.csv", "--map-key-column", "project", "--map-key-column", "label",
-                  "--map-key-part", "project", "--map-key-part", "session", "--map-value-column", "subject_label", "--map-gives", "subject"]
+            a += ["--map-file", "maps/studies.csv", "--map-key-column", "project", "--map-key-column", "label",
+                  "--map-key-part", "project", "--map-key-part", "study", "--map-value-column", "subject_label", "--map-gives", "patient"]
         a += ["--profile", profile] if profile else ["--as-received"]
         self.m(*a)
 
@@ -250,7 +250,7 @@ def expect_archive(p, name, tenant, model, as_received=True):
     missing = sorted(set(model.source) - set(arch))
     extra = sorted(set(arch) - set(model.source))
     byte_diff, elem_diff, label_diff = [], [], []
-    for sop, (data, subject, session, scan, _) in arch.items():
+    for sop, (data, patient, study, series, _) in arch.items():
         src = model.source.get(sop)
         if not src:
             continue
@@ -258,8 +258,8 @@ def expect_archive(p, name, tenant, model, as_received=True):
             byte_diff.append(sop)
         if as_received and dcmread(io.BytesIO(data)) != dcmread(src):
             elem_diff.append(sop)
-        if (subject, session, scan) != model.labels[sop]:
-            label_diff.append((sop[-8:], (subject, session, scan), model.labels[sop]))
+        if (patient, study, series) != model.labels[sop]:
+            label_diff.append((sop[-8:], (patient, study, series), model.labels[sop]))
     p.result(name, not (missing or extra or byte_diff or elem_diff or label_diff),
              "%d instances archived of %d in the tree, %d extra; byte-equal (SHA-256) to their files: %d; pydicom-equal: %d; labels as "
              "the layout and map give: %d" % (len(arch), len(model.source), len(extra), len(arch) - len(missing) - len(byte_diff),
@@ -292,10 +292,10 @@ def group_tree(p):
     p.m("setting", "set", "import.max-dir-entries", "1000")
     p.xnat_receiver("lab", "xnat")
     p.m("receiver", "add", "lab", "generic", "--type", "import", "--storage", "main", "--root", "old", "--layout", "pattern",
-        "--pattern", GENERIC, "--unit-depth", "2", "--naming-subject", "{study}_{subject}", "--naming-session", "{study}_{visit}",
-        "--naming-scan", "{scan}", "--max-file-size", "128KiB", "--quiet-period", "5s", "--as-received", "--enabled",
+        "--pattern", GENERIC, "--unit-depth", "2", "--naming-patient", "{study}_{patient}", "--naming-study", "{study}_{visit}",
+        "--naming-series", "{series}", "--max-file-size", "128KiB", "--quiet-period", "5s", "--as-received", "--enabled",
         "--map-key-column", "trial", "--map-key-column", "visit", "--map-key-part", "study", "--map-key-part", "visit",
-        "--map-value-column", "participant", "--map-gives", "subject")
+        "--map-value-column", "participant", "--map-gives", "patient")
     gmap = ["--map-csv", csv_path]
     jobs = {"projA": p.start("lab", "xnat", "projA"), "projB": p.start("lab", "xnat", "projB"),
             "trial-a": p.start("lab", "generic", "trial-a", *gmap), "trial-b": p.start("lab", "generic", "trial-b", *gmap)}
@@ -318,7 +318,7 @@ def group_tree(p):
              "%s" % dict(sorted(total["skipped"].items())))
     units = p.mj("job", "units", "lab", jobs["projA"], "--all")["units"]
     folders = sorted(u.get("folder", "") for u in units)
-    p.result("2 job units lists the listing unit and one unit per session folder", len(units) == 1 + 3 and "projA/arc001/s1" in folders,
+    p.result("2 job units lists the listing unit and one unit per study folder", len(units) == 1 + 3 and "projA/arc001/s1" in folders,
              "%d units: %s" % (len(units), folders))
     arch = expect_archive(p, "3 the archive read back with pydicom equals the tree's files, labelled as the layout and map give", "lab", both)
     n, reasons = quarantine_empty(p, "lab")
@@ -326,7 +326,7 @@ def group_tree(p):
     stored = importkit.stored_files(p.storage("lab"))
     p.result("3 the storage holds one object per instance", stored == len(arch), "%d objects, %d instances in the catalog" % (stored, len(arch)))
     shared = sorted({r[2] for r in arch.values()} & {"projA_s1", "projB_s1"})
-    p.result("3 two projects that share a session label stay apart", shared == ["projA_s1", "projB_s1"], "sessions %s" % sorted({r[2] for r in arch.values()}))
+    p.result("3 two projects that share a study label stay apart", shared == ["projA_s1", "projB_s1"], "studies %s" % sorted({r[2] for r in arch.values()}))
     after = importkit.snapshot(p.tree)
     p.result("4 the tree is unchanged after the jobs (mode, size, mtime, hash, link targets, directories)", before == after,
              "%d entries compared; the link points to %s" % (len(after), after["projA/arc001/s1/SCANS/1/DICOM/link.dcm"][4]), importkit.diff(before, after))
@@ -375,7 +375,7 @@ def reader(p, job):
     files = p.run("job", "files", "lab", job, key=key)
     units = p.run("job", "units", "lab", job, key=key)
     text = shown.stdout + receiver.stdout + files.stdout + files.stderr + units.stdout + units.stderr
-    leaked = [s for s in ("projA", "projB", "arc001", "sessions.csv", p.tree, "s1/SCANS") if s in text]
+    leaked = [s for s in ("projA", "projB", "arc001", "studies.csv", p.tree, "s1/SCANS") if s in text]
     names = receiver.returncode == 0 and '"old"' in receiver.stdout
     p.result("6 a reader sees the job's counts and the root's name, and no path", shown.returncode == 0 and files.returncode != 0
              and units.returncode != 0 and not leaked and names,
@@ -405,8 +405,8 @@ def group_deid(p):
     for k, c in cs.items():
         ok, text = identities(c)
         want = model.counts(k)
-        # With no map, the session the map lacked is imported too.
-        unmapped = want["skipped"].pop("unmapped_session", 0)
+        # With no map, the study the map lacked is imported too.
+        unmapped = want["skipped"].pop("unmapped_study", 0)
         p.result("7 the job over %s through a profile: every file has an outcome" % k, ok and c["processing"] == 0 and c["skipped"] == want["skipped"]
                  and c["handed_in"] == want["handed_in"] + unmapped, "job %s: archived %d, already held %d, quarantined %s, skipped %s; %s"
                  % (ended[k]["state"].replace("JOB_STATE_", "").lower(), c["archived"], c["already_held"], c["quarantined"] or "none",

@@ -43,7 +43,7 @@ type keyword struct {
 // as PS3.6 gives them: patient, study, series and instance identifiers,
 // dates and numbers, descriptions and comments, where the data came from,
 // and the clinical trial attributes (PS3.3 C.7.1.3) that research sites use
-// to say which subject and time point a study belongs to. The list is short
+// to say which patient and time point a study belongs to. The list is short
 // on purpose: each entry is a fact that must be right, and any other
 // attribute can be named by its tag.
 var keywords = map[string]keyword{

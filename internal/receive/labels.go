@@ -16,7 +16,7 @@ import (
 
 // series is the received files of one series of a reception, in order of
 // SOP Instance UID.
-type series struct {
+type seriesUID struct {
 	uid   string
 	files []tenant.ReceivedFile
 }
@@ -24,7 +24,7 @@ type series struct {
 // receivedBySeries returns a reception's received files grouped by series,
 // the series in order of UID. Its memory is the files' rows, a few hundred
 // bytes each, never their bytes.
-func (p *Pipeline) receivedBySeries(ctx context.Context, receptionID string) ([]series, error) {
+func (p *Pipeline) receivedBySeries(ctx context.Context, receptionID string) ([]seriesUID, error) {
 	by := map[string][]tenant.ReceivedFile{}
 	err := p.eachReceived(ctx, receptionID, func(f tenant.ReceivedFile) error {
 		by[f.SeriesUID] = append(by[f.SeriesUID], f)
@@ -33,11 +33,11 @@ func (p *Pipeline) receivedBySeries(ctx context.Context, receptionID string) ([]
 	if err != nil {
 		return nil, err
 	}
-	out := make([]series, 0, len(by))
+	out := make([]seriesUID, 0, len(by))
 	for uid, files := range by {
-		out = append(out, series{uid: uid, files: files})
+		out = append(out, seriesUID{uid: uid, files: files})
 	}
-	slices.SortFunc(out, func(a, b series) int {
+	slices.SortFunc(out, func(a, b seriesUID) int {
 		switch {
 		case a.uid < b.uid:
 			return -1
@@ -72,23 +72,23 @@ func (p *Pipeline) eachReceived(ctx context.Context, receptionID string, fn func
 
 // catalogLabels returns what the catalog holds for the study and the series,
 // asked in bounded batches.
-func (p *Pipeline) catalogLabels(ctx context.Context, study string, groups []series) (tenant.CatalogLabels, error) {
-	out := tenant.CatalogLabels{Scans: map[string]string{}}
+func (p *Pipeline) catalogLabels(ctx context.Context, studyUID string, groups []seriesUID) (tenant.CatalogLabels, error) {
+	out := tenant.CatalogLabels{Series: map[string]string{}}
 	uids := make([]string, len(groups))
 	for i, g := range groups {
 		uids[i] = g.uid
 	}
 	for start := 0; start == 0 || start < len(uids); start += tenant.MaxSeriesLookup {
 		part := uids[start:min(start+tenant.MaxSeriesLookup, len(uids))]
-		c, err := p.store.CatalogLabels(ctx, study, part)
+		c, err := p.store.CatalogLabels(ctx, studyUID, part)
 		if err != nil {
 			return out, err
 		}
-		if c.Session != nil {
-			out.Session = c.Session
+		if c.Study != nil {
+			out.Study = c.Study
 		}
-		for k, v := range c.Scans {
-			out.Scans[k] = v
+		for k, v := range c.Series {
+			out.Series[k] = v
 		}
 		if len(uids) == 0 {
 			break
@@ -120,38 +120,38 @@ func ruleOf(rcv tenant.Receiver) (*naming.Rule, error) {
 	return rule, nil
 }
 
-// withIdentity returns rec carrying the file's subject identity read from
-// its header h under the namespace ns (naming.ReadSubjectIdentity), the
-// same read the naming rule makes the subject label from, so the engine
+// withIdentity returns rec carrying the file's patient identity read from
+// its header h under the namespace ns (naming.ReadPatientIdentity), the
+// same read the naming rule makes the patient label from, so the engine
 // shifts and hashes by the identity the label is of
 // (engine.Reception.IdentityGiven). A header with no identity it can read
 // gives an empty key, and the engine refuses every action that needs one.
 func withIdentity(rec engine.Reception, h *header.Header, ns string) engine.Reception {
 	rec.IdentityGiven, rec.Identity, rec.Namespace = true, "", ns
-	if id, err := naming.ReadSubjectIdentity(h, ns); err == nil {
+	if id, err := naming.ReadPatientIdentity(h, ns); err == nil {
 		rec.Identity = string(id.Key())
 	}
 	return rec
 }
 
-// subjectMismatch is the deid_failed cause of a file whose own subject
-// label is not its session's subject (subjectAgrees).
-const subjectMismatch = "subject_mismatch"
+// patientMismatch is the deid_failed cause of a file whose own patient
+// label is not its study's patient (patientAgrees).
+const patientMismatch = "patient_mismatch"
 
-// subjectAgrees holds a file a receiver de-identifies unless the subject
-// label the receiver's rule makes from the file itself is the subject its
-// session is filed under (path.Subject), or the subject a chain of
-// committed relabels moved that label to. The session's subject was named
+// patientAgrees holds a file a receiver de-identifies unless the patient
+// label the receiver's rule makes from the file itself is the patient its
+// study is filed under (path.Patient), or the patient a chain of
+// committed relabels moved that label to. The study's patient was named
 // from one file of the study, or by an earlier arrival, and the engine
-// shifts and hashes each file by its own subject identity: a file whose
+// shifts and hashes each file by its own patient identity: a file whose
 // identity is another (an issuer one file has and another lacks, another
 // Patient ID) would put dates moved by two offsets, and two patients'
-// files, under one subject. It fails closed: such a file is held,
-// deid_failed with cause subject_mismatch; a file whose own label cannot
+// files, under one patient. It fails closed: such a file is held,
+// deid_failed with cause patient_mismatch; a file whose own label cannot
 // be made is held bad_label with its fault. A release runs the check again.
 // It returns the reason and details of the hold, or "" when the file
 // agrees.
-func (p *Pipeline) subjectAgrees(ctx context.Context, rcv tenant.Receiver, path label.Path, f tenant.ReceivedFile, h *header.Header) (tenant.QuarantineReason, map[string]string, error) {
+func (p *Pipeline) patientAgrees(ctx context.Context, rcv tenant.Receiver, path label.Path, f tenant.ReceivedFile, h *header.Header) (tenant.QuarantineReason, map[string]string, error) {
 	rule, err := ruleOf(rcv)
 	if err != nil {
 		return "", nil, err
@@ -162,7 +162,7 @@ func (p *Pipeline) subjectAgrees(ctx context.Context, rcv tenant.Receiver, path 
 			return "", nil, err
 		}
 	}
-	own, err := rule.SubjectWithParts(h, parts, p.cfg.Hasher)
+	own, err := rule.PatientWithParts(h, parts, p.cfg.Hasher)
 	if err != nil {
 		lf, err := labelFaultOf(err)
 		if err != nil {
@@ -170,20 +170,20 @@ func (p *Pipeline) subjectAgrees(ctx context.Context, rcv tenant.Receiver, path 
 		}
 		return tenant.QuarantineBadLabel, lf.details(), nil
 	}
-	if own == path.Subject {
+	if own == path.Patient {
 		return "", nil, nil
 	}
-	// A subject a committed relabel renamed keeps its patient's files:
+	// A patient a committed relabel renamed keeps its patient's files:
 	// their own label is the one it had (tenant.RelabelPointers, which
-	// follows only subject relabels for a subject's labels).
-	moved, ok, err := p.store.RelabeledTo(ctx, label.Path{Subject: own})
+	// follows only patient relabels for a patient's labels).
+	moved, ok, err := p.store.RelabeledTo(ctx, label.Path{Patient: own})
 	if err != nil {
 		return "", nil, err
 	}
-	if ok && moved.To.Subject == path.Subject {
+	if ok && moved.To.Patient == path.Patient {
 		return "", nil, nil
 	}
-	return tenant.QuarantineDeidFailed, map[string]string{"cause": subjectMismatch}, nil
+	return tenant.QuarantineDeidFailed, map[string]string{"cause": patientMismatch}, nil
 }
 
 // labelFault is why a file's labels could not be made: the level, the
@@ -208,7 +208,7 @@ func (f *labelFault) details() map[string]string {
 // ArrivalParts); a file with none is named without them, and a part the
 // rule uses is then missing. A file's fault is a *labelFault; anything
 // else (no file readable, a hasher missing) is an error of the server.
-func (p *Pipeline) labelsOf(ctx context.Context, rule *naming.Rule, g series) (label.Path, *labelFault, error) {
+func (p *Pipeline) labelsOf(ctx context.Context, rule *naming.Rule, g seriesUID) (label.Path, *labelFault, error) {
 	var lastErr error
 	given := len(rule.GivenParts()) > 0
 	for _, f := range g.files {

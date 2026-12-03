@@ -17,8 +17,8 @@ import (
 	"github.com/amrshadid/nopacs/internal/fault"
 )
 
-// downloadAction is the key that downloads what a list row or a scan stands
-// for: ref says the subject, then the session and scan when they apply.
+// downloadAction is the key that downloads what a list row or a series stands
+// for: ref says the patient, then the study and series when they apply.
 func downloadAction(tenant string, ref func(any) []string) action {
 	return action{key: "d", help: "download", needsRow: true, do: func(c *ctx, _ screen, r any) tea.Cmd {
 		return push(newDownloadForm(c, tenant, ref(r)), nil)
@@ -44,37 +44,37 @@ func changeActions(c *ctx, tenant string, ref func(any) []string, more ...action
 	return append([]action{editAction(tenant, ref), batchAction(tenant), holdAction(tenant, ref)}, more...)
 }
 
-// newScanDetail makes the screen of one scan: its catalog row, with the keys
+// newSeriesDetail makes the screen of one series: its catalog row, with the keys
 // that show its headers and download it.
-func newScanDetail(c *ctx, tenant string, s *v1.Scan) screen {
-	d := detailScreen{base: base{c.newID()}, heading: "Scan " + clean(s.GetSubjectLabel()) + "/" + clean(s.GetSessionLabel()) + "/" + clean(s.GetLabel()), ref: s}
+func newSeriesDetail(c *ctx, tenant string, s *v1.Series) screen {
+	d := detailScreen{base: base{c.newID()}, heading: "Series " + clean(s.GetPatientLabel()) + "/" + clean(s.GetStudyLabel()) + "/" + clean(s.GetLabel()), ref: s}
 	d.crumbText = "record"
-	d.cmd = "nopacs scan show " + clean(tenant) + " " + clean(s.GetSubjectLabel()) + "/" + clean(s.GetSessionLabel()) + "/" + clean(s.GetLabel())
+	d.cmd = "nopacs series show " + clean(tenant) + " " + clean(s.GetPatientLabel()) + "/" + clean(s.GetStudyLabel()) + "/" + clean(s.GetLabel())
 	d.panels = func(c *ctx, ref any) []panelSpec {
-		s, _ := ref.(*v1.Scan)
-		return scanPanels(c, s)
+		s, _ := ref.(*v1.Series)
+		return seriesPanels(c, s)
 	}
 	d.refetch = func(c *ctx, id int, ref any) tea.Cmd {
-		s, _ := ref.(*v1.Scan)
-		return getScan(c, id, tenant, s)
+		s, _ := ref.(*v1.Series)
+		return getSeries(c, id, tenant, s)
 	}
 	d.actions = []action{
 		{key: "m", help: "instances and DICOM headers", group: "Open", do: func(c *ctx, _ screen, ref any) tea.Cmd {
-			s, _ := ref.(*v1.Scan)
+			s, _ := ref.(*v1.Series)
 			ns, cmd := newHeaderList(c, tenant, s)
 			return push(ns, cmd)
 		}},
 		{key: "d", help: "download", group: "Data out", do: func(c *ctx, _ screen, ref any) tea.Cmd {
-			s, _ := ref.(*v1.Scan)
-			return push(newDownloadForm(c, tenant, []string{s.GetSubjectLabel(), s.GetSessionLabel(), s.GetLabel()}), nil)
+			s, _ := ref.(*v1.Series)
+			return push(newDownloadForm(c, tenant, []string{s.GetPatientLabel(), s.GetStudyLabel(), s.GetLabel()}), nil)
 		}},
 		{key: "e", help: "edit headers", group: "Change", need: v1.Role_ROLE_ADMIN, plain: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
-			s, _ := ref.(*v1.Scan)
-			return push(newEditForm(c, tenant, s.GetSubjectLabel()+"/"+s.GetSessionLabel()+"/"+s.GetLabel(), ""), nil)
+			s, _ := ref.(*v1.Series)
+			return push(newEditForm(c, tenant, s.GetPatientLabel()+"/"+s.GetStudyLabel()+"/"+s.GetLabel(), ""), nil)
 		}},
 		{key: "S", help: "send", group: "Data out", need: v1.Role_ROLE_OPERATOR, plain: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
-			s, _ := ref.(*v1.Scan)
-			return newSendFlow(c, tenant, []string{s.GetSubjectLabel(), s.GetSessionLabel(), s.GetLabel()})
+			s, _ := ref.(*v1.Series)
+			return newSendFlow(c, tenant, []string{s.GetPatientLabel(), s.GetStudyLabel(), s.GetLabel()})
 		}},
 	}
 	d.actions = allowed(c, tenant, d.actions)
@@ -187,7 +187,7 @@ func newDownloadForm(c *ctx, tenant string, ref []string) screen {
 		base:    base{c.newID()},
 		heading: "Download " + clean(target),
 		intro: []string{
-			"The files are written to <directory>/<subject>/<session>/<scan>/<instance>.dcm, each checked against its SHA-256 as it arrives.",
+			"The files are written to <directory>/<patient>/<study>/<series>/<instance>.dcm, each checked against its SHA-256 as it arrives.",
 			"They hold what the sender sent, identifying data included. Running it again continues where it stopped.",
 		},
 		fields: fields,

@@ -22,11 +22,11 @@ func replicaSetup(f *fakeserver.Server) {
 	f.CreateStorage("t000", &v1.Storage{Name: "main"})
 	f.CreateStorage("t000", &v1.Storage{Name: "copy", ReplicaOf: "main"})
 	f.CreateStorage("t000", &v1.Storage{Name: "spare"})
-	f.SetReplicaLag("t000", &v1.ReplicaStatus{Replica: "copy", ScansInStep: 12, ScansPending: 3, ScansDamaged: 1, Lag: durationpb.New(2 * time.Hour)})
-	f.AddScrubFinding("t000", &v1.ScrubFinding{Id: "fnd_1", Kind: v1.ScrubFindingKind_SCRUB_FINDING_KIND_DAMAGED, Storage: "main", SubjectLabel: "sub-1",
-		SessionLabel: "ses-1", ScanLabel: "scan-1", InstanceId: "i-1", ExpectedSize: proto.Int64(10), FindTime: timestamp(-3)})
-	f.AddScrubFinding("t000", &v1.ScrubFinding{Id: "fnd_2", Kind: v1.ScrubFindingKind_SCRUB_FINDING_KIND_MISSING, Storage: "main", SubjectLabel: "sub-2",
-		SessionLabel: "ses-1", ScanLabel: "scan-1", InstanceId: "i-2", ExpectedSize: proto.Int64(10), FindTime: timestamp(-2)})
+	f.SetReplicaLag("t000", &v1.ReplicaStatus{Replica: "copy", SeriesInStep: 12, SeriesPending: 3, SeriesDamaged: 1, Lag: durationpb.New(2 * time.Hour)})
+	f.AddScrubFinding("t000", &v1.ScrubFinding{Id: "fnd_1", Kind: v1.ScrubFindingKind_SCRUB_FINDING_KIND_DAMAGED, Storage: "main", PatientLabel: "pat-1",
+		StudyLabel: "stu-1", SeriesLabel: "ser-1", InstanceId: "i-1", ExpectedSize: proto.Int64(10), FindTime: timestamp(-3)})
+	f.AddScrubFinding("t000", &v1.ScrubFinding{Id: "fnd_2", Kind: v1.ScrubFindingKind_SCRUB_FINDING_KIND_MISSING, Storage: "main", PatientLabel: "pat-2",
+		StudyLabel: "stu-1", SeriesLabel: "ser-1", InstanceId: "i-2", ExpectedSize: proto.Int64(10), FindTime: timestamp(-2)})
 }
 
 // openReplicas opens the replicas of the first tenant.
@@ -166,7 +166,7 @@ func TestSwitchFlow(t *testing.T) {
 	forSizes(t, func(t *testing.T, w, h int) {
 		r := newRig(t, w, h, func(f *fakeserver.Server) {
 			replicaSetup(f)
-			f.SetSwitchBlockers("t000", "main", "replica not in step: 12 scans")
+			f.SetSwitchBlockers("t000", "main", "replica not in step: 12 series")
 		})
 		openReplicas(r)
 		r.key("s")
@@ -279,7 +279,7 @@ func TestSwitchUnavailableAnswerIsARefusal(t *testing.T) {
 // TestStatusShowsTierReplicaSwitchEncryptionAndCoverage guards the status of a
 // tenant: each storage says its tier, its primary, whether a switch is running,
 // encryption at rest no more strongly than the storage or its admin said, and
-// how much scrubs have read; each replica says how many scans wait; and the
+// how much scrubs have read; each replica says how many series wait; and the
 // retention state says when it is paused.
 func TestStatusShowsTierReplicaSwitchEncryptionAndCoverage(t *testing.T) {
 	r := newRig(t, 200, 40, func(f *fakeserver.Server) {
@@ -297,7 +297,7 @@ func TestStatusShowsTierReplicaSwitchEncryptionAndCoverage(t *testing.T) {
 	})
 	r.key("enter", "enter", "t")
 	r.expect("─ Space ", "main ", "online tier", "switching: its receivers refuse new data", "declared by the admin (not checked by the server)", "90.0% of 100 objects",
-		"copy ", "replica of main", "yes, aws:kms (the storage says so)", "─ Replicas and retention ", "12 of 15 scans in step, copy of main",
+		"copy ", "replica of main", "yes, aws:kms (the storage says so)", "─ Replicas and retention ", "12 of 15 series in step, copy of main",
 		"Retention", "paused: clock jumped", "retention paused: clock jumped")
 }
 
@@ -308,8 +308,8 @@ func TestStatusShowsTierReplicaSwitchEncryptionAndCoverage(t *testing.T) {
 func TestServerTextIsCleanedOnTheNewScreens(t *testing.T) {
 	r := newRig(t, 120, 30, func(f *fakeserver.Server) {
 		replicaSetup(f)
-		f.AddHold("t000", &v1.Hold{Id: "hold_x", Target: &v1.HoldTarget{SubjectLabel: "sub\x1b[2J-1"}, Reason: "case\x1b[31m 114\a", State: v1.HoldState_HOLD_STATE_ACTIVE})
-		f.AddScrubFinding("t000", &v1.ScrubFinding{Id: "fnd_\x1b[1m", Kind: v1.ScrubFindingKind_SCRUB_FINDING_KIND_MISSING, Storage: "main", SubjectLabel: "s\x1b]0;x\a"})
+		f.AddHold("t000", &v1.Hold{Id: "hold_x", Target: &v1.HoldTarget{PatientLabel: "sub\x1b[2J-1"}, Reason: "case\x1b[31m 114\a", State: v1.HoldState_HOLD_STATE_ACTIVE})
+		f.AddScrubFinding("t000", &v1.ScrubFinding{Id: "fnd_\x1b[1m", Kind: v1.ScrubFindingKind_SCRUB_FINDING_KIND_MISSING, Storage: "main", PatientLabel: "s\x1b]0;x\a"})
 	})
 	r.key("enter", "enter", "l")
 	r.expect("Holds of t000", "hold_x")

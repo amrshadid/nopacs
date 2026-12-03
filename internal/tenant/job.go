@@ -96,50 +96,50 @@ const (
 	// ProgressEventInterval is the least time between two progress events
 	// of one job.
 	ProgressEventInterval = 10 * time.Second
-	// JobListPage is how many scans one ListJobScans call lists.
+	// JobListPage is how many series one ListJobSeries call lists.
 	JobListPage = 64
-	// MaxJobInstancePage is the most instances one JobScanInstances call
+	// MaxJobInstancePage is the most instances one JobSeriesInstances call
 	// answers.
 	MaxJobInstancePage = 1000
-	// MaxJobOwed is the most instances a scan's unit holds owed at once
+	// MaxJobOwed is the most instances a series' unit holds owed at once
 	// (JobProgress.Owed), and the most one progress write names as owed or
 	// settled.
 	MaxJobOwed = 1000
 )
 
-// JobTarget is what a send job sends: a subject, a session of it, or a scan
+// JobTarget is what a send job sends: a patient, a study of it, or a series
 // of that, by labels.
 type JobTarget struct {
-	SubjectLabel, SessionLabel, ScanLabel string
+	PatientLabel, StudyLabel, SeriesLabel string
 }
 
 // Whole reports whether t names no label: the whole tenant, which only a
 // deid job judges.
 func (t JobTarget) Whole() bool { return t == JobTarget{} }
 
-// Validate returns an Invalid error unless t names a subject, a session of
-// it or a scan of that, each by a valid label.
+// Validate returns an Invalid error unless t names a patient, a study of
+// it or a series of that, each by a valid label.
 func (t JobTarget) Validate() error {
-	if err := ValidateLabel("subject", t.SubjectLabel); err != nil {
+	if err := ValidateLabel("patient", t.PatientLabel); err != nil {
 		return err
 	}
-	if t.SessionLabel == "" && t.ScanLabel != "" {
-		return invalid("a job's scan is named with its session")
+	if t.StudyLabel == "" && t.SeriesLabel != "" {
+		return invalid("a job's series is named with its study")
 	}
-	if t.SessionLabel != "" {
-		if err := ValidateLabel("session", t.SessionLabel); err != nil {
+	if t.StudyLabel != "" {
+		if err := ValidateLabel("study", t.StudyLabel); err != nil {
 			return err
 		}
 	}
-	if t.ScanLabel != "" {
-		return ValidateLabel("scan", t.ScanLabel)
+	if t.SeriesLabel != "" {
+		return ValidateLabel("series", t.SeriesLabel)
 	}
 	return nil
 }
 
 // Path returns the target as a path of labels, those not named empty.
 func (t JobTarget) Path() label.Path {
-	return label.Path{Subject: t.SubjectLabel, Session: t.SessionLabel, Scan: t.ScanLabel}
+	return label.Path{Patient: t.PatientLabel, Study: t.StudyLabel, Series: t.SeriesLabel}
 }
 
 // JobCounts are a job's instances and bytes so far, the contract's
@@ -150,30 +150,30 @@ type JobCounts struct {
 	InstancesSent, BytesSent       int64
 	InstancesWarned, BytesWarned   int64
 	InstancesRefused, BytesRefused int64
-	// Scans counts the scans listed, one unit each; ScansDone those whose
+	// Series counts the series listed, one unit each; SeriesDone those whose
 	// unit ended.
-	Scans, ScansDone int64
-	// Listed says every scan of the target is listed, so Scans is final;
+	Series, SeriesDone int64
+	// Listed says every series of the target is listed, so Series is final;
 	// Instances and Bytes are too, but for an instance held before the
-	// job's bound whose commit landed after its scan was listed, which is
+	// job's bound whose commit landed after its series was listed, which is
 	// added when its unit records it (Sending).
 	Listed bool
 }
 
-// NothingToRetry reports whether a job, or one scan of it, with counts c
+// NothingToRetry reports whether a job, or one series of it, with counts c
 // left nothing to send again: everything listed, nothing refused, nothing
 // remaining. A retry of it is refused, and a retry of its job skips it.
 func (c JobCounts) NothingToRetry() bool {
 	return c.Listed && c.InstancesRefused == 0 && c.InstancesRemaining() == 0
 }
 
-// RetryStart is where a retry's stream of an ended job's scan starts, the
-// SOP Instance UID its instances follow: after the ended scan's cursor,
-// what that scan's unit never reached, with the refused and owed
+// RetryStart is where a retry's stream of an ended job's series starts, the
+// SOP Instance UID its instances follow: after the ended series' cursor,
+// what that series' unit never reached, with the refused and owed
 // instances, which lie at or before the cursor, sent again by name. When
-// the scan's refused instances were not all listed (past
+// the series' refused instances were not all listed (past
 // job.failures-kept) the store no longer knows which they were, and the
-// retry sends the scan's whole stream again from its own start.
+// retry sends the series' whole stream again from its own start.
 func RetryStart(startAfter, cursor string, refusedNotListed int64) string {
 	if refusedNotListed > 0 {
 		return startAfter
@@ -182,11 +182,11 @@ func RetryStart(startAfter, cursor string, refusedNotListed int64) string {
 }
 
 // ProgressExcess returns how many instances and bytes a progress write
-// counts past what its scan's counts c hold. Each instance a unit's
+// counts past what its series' counts c hold. Each instance a unit's
 // stream answers is the job's by the job's definition (held at or before
 // its bound), but a commit that took its held time before the bound and
-// landed after the scan was listed is in the stream without being in the
-// count, so the store grows the scan's and the job's totals by the excess
+// landed after the series was listed is in the stream without being in the
+// count, so the store grows the series' and the job's totals by the excess
 // in the same write rather than refuse it, which would stop the unit for
 // good.
 func ProgressExcess(c JobCounts, p JobProgress) (instances, bytes int64) {
@@ -257,7 +257,7 @@ type Job struct {
 	// no replica holds good; Instances and Bytes, both together.
 	Repair *RepairJob
 	// Replicate is what a replicate job copies; nil for every other kind.
-	// Its Counts read: Scans, the scans its backfill marked; ScansDone,
+	// Its Counts read: Series, the series its backfill marked; SeriesDone,
 	// those the replica no longer owes (BackfillCounts).
 	Replicate *ReplicateJob
 	// State is where it is.
@@ -472,7 +472,7 @@ func (c JobFailureCode) Refused() bool {
 type JobFailure struct {
 	// SOPInstanceUID names the instance, as the tenant holds it.
 	SOPInstanceUID string
-	// Path is its scan's labels. Answered by a store; ignored in a write.
+	// Path is its series' labels. Answered by a store; ignored in a write.
 	Path label.Path
 	// Code is why it was refused, or that it was sent with a warning.
 	Code JobFailureCode
@@ -574,12 +574,12 @@ func ForwardJobID(receptionID, sender string) string {
 // by one unit at a time.
 func JobListKey(jobID string) string { return "list:" + jobID }
 
-// JobScanKey is the unique key of the unit that sends one scan of a job
-// (part the store's key of the scan), so a scan is queued once.
-func JobScanKey(jobID, part string) string { return "send:" + jobID + ":" + part }
+// JobSeriesKey is the unique key of the unit that sends one series of a job
+// (part the store's key of the series), so a series is queued once.
+func JobSeriesKey(jobID, part string) string { return "send:" + jobID + ":" + part }
 
 // JobUnitID is the id of a unit of work of a job: its listing (part empty)
-// or one of its scans (part the store's key of the scan), made from both so
+// or one of its series (part the store's key of the series), made from both so
 // a unit queued again is the same unit.
 func JobUnitID(jobID, part string) string { return "job-" + digest(jobID+"\x00"+part) }
 

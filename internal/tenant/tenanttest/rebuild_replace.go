@@ -12,8 +12,8 @@ import (
 )
 
 // The tests of rebuild jobs made at once, and of the activation's harder
-// cases: a job that still names a scan, labels traded between rows, and
-// the receiver of a session several receptions made.
+// cases: a job that still names a series, labels traded between rows, and
+// the receiver of a study several receptions made.
 
 // testRebuildMadeOnce guards that two rebuilds of one tenant made at the
 // same moment, each in a scratch schema of its own, are never both made:
@@ -58,19 +58,19 @@ func testRebuildMadeOnce(e *renv) {
 }
 
 // testRebuildActivationRefused guards that a replace is not activated
-// while a job not ended names a scan the shadow lacks: the job sends by
-// the scan's integer id, so the activation would leave it sending what the
+// while a job not ended names a series the shadow lacks: the job sends by
+// the series' integer id, so the activation would leave it sending what the
 // catalog no longer holds. The refusal changes nothing and holds
 // ErrRebuildRefused, FailRebuild ends the rebuild with it as its reason,
 // and once the send job has ended the same shadow is activated.
 func testRebuildActivationRefused(e *renv) {
 	e.rebuildSetup()
 	e.createSender("pacs")
-	e.createJob("send-1", "pacs", tenant.JobTarget{SubjectLabel: "sub-01", SessionLabel: "ses-1"}, at(1))
+	e.createJob("send-1", "pacs", tenant.JobTarget{PatientLabel: "pat-01", StudyLabel: "stu-1"}, at(1))
 	e.list("pacs", at(2))
-	var shadow []liveScan
-	for _, s := range e.liveScans() {
-		if s.scan.SeriesUID != uidOf(2, 101) {
+	var shadow []liveSeries
+	for _, s := range e.liveSeries() {
+		if s.series.SeriesUID != uidOf(2, 101) {
 			shadow = append(shadow, s)
 		}
 	}
@@ -79,7 +79,7 @@ func testRebuildActivationRefused(e *renv) {
 	e.build(w, shadow, 1000)
 	before := e.catalogText()
 	_, err := e.p.ActivateCatalog(e.ctx, w.Fence(), at(30))
-	e.wantIs("ActivateCatalog while a send job names a scan the shadow lacks", err, tenant.ErrRebuildRefused, fault.Precondition)
+	e.wantIs("ActivateCatalog while a send job names a series the shadow lacks", err, tenant.ErrRebuildRefused, fault.Precondition)
 	if got := e.catalogText(); got != before {
 		e.Errorf("a refused activation changed the catalog in use")
 	}
@@ -110,9 +110,9 @@ func testRebuildActivationRefused(e *renv) {
 
 // relabeled returns s with its labels at path p: its manifest's key and
 // its instances' keys follow.
-func (e *renv) relabeled(s liveScan, p label.Path) liveScan {
+func (e *renv) relabeled(s liveSeries, p label.Path) liveSeries {
 	e.Helper()
-	s.scan.Path = p
+	s.series.Path = p
 	var err error
 	s.key, err = layout.ManifestKey(p)
 	e.ok("ManifestKey", err)
@@ -125,30 +125,30 @@ func (e *renv) relabeled(s liveScan, p label.Path) liveScan {
 }
 
 // testRebuildTradesLabels guards an activation over rows that trade
-// labels: two scans of one session whose labels the storages hold the
-// other way round, and two sessions of one subject likewise. Each row is
+// labels: two series of one study whose labels the storages hold the
+// other way round, and two studies of one patient likewise. Each row is
 // named by its UID and keeps its id, so its label changes in place, and
 // the unique indexes of labels are met by no row between the activation's
 // writes: it activates, and the catalog says what the shadow says.
 func testRebuildTradesLabels(e *renv) {
 	e.rebuildSetup()
-	first, second := "scan-"+uidOf(2, 100), "scan-"+uidOf(2, 101)
-	var shadow []liveScan
-	studies := map[string]string{}
-	for _, s := range e.liveScans() {
-		p := s.scan.Path
-		studies[p.Session] = s.scan.StudyUID
-		switch p.Session {
-		case "ses-1":
-			p.Session = "ses-2"
-		case "ses-2":
-			p.Session = "ses-1"
+	first, second := "ser-"+uidOf(2, 100), "ser-"+uidOf(2, 101)
+	var shadow []liveSeries
+	studyUIDs := map[string]string{}
+	for _, s := range e.liveSeries() {
+		p := s.series.Path
+		studyUIDs[p.Study] = s.series.StudyUID
+		switch p.Study {
+		case "stu-1":
+			p.Study = "stu-2"
+		case "stu-2":
+			p.Study = "stu-1"
 		}
-		switch p.Scan {
+		switch p.Series {
 		case first:
-			p.Scan = second
+			p.Series = second
 		case second:
-			p.Scan = first
+			p.Series = first
 		}
 		shadow = append(shadow, e.relabeled(s, p))
 	}
@@ -161,56 +161,56 @@ func testRebuildTradesLabels(e *renv) {
 	if j.State != tenant.JobDone {
 		e.Fatalf("the replace ended %+v", j)
 	}
-	sc, err := e.p.CatalogScan(e.ctx, label.Path{Subject: "sub-01", Session: "ses-2", Scan: second})
-	e.ok("CatalogScan of a scan relabeled", err)
+	sc, err := e.p.CatalogSeries(e.ctx, label.Path{Patient: "pat-01", Study: "stu-2", Series: second})
+	e.ok("CatalogSeries of a series relabeled", err)
 	if sc.SeriesUID != uidOf(2, 100) || sc.Instances != 3 {
-		e.Errorf("the scan at its new labels is %+v, want the series %s", sc, uidOf(2, 100))
+		e.Errorf("the series at its new labels is %+v, want the series %s", sc, uidOf(2, 100))
 	}
-	for label, study := range map[string]string{"ses-1": studies["ses-2"], "ses-2": studies["ses-1"]} {
-		se, err := e.p.CatalogSession(e.ctx, "sub-01", label)
-		e.ok("CatalogSession", err)
-		if se.StudyUID != study {
-			e.Errorf("the session %s is of the study %s, want %s", label, se.StudyUID, study)
+	for label, studyUID := range map[string]string{"stu-1": studyUIDs["stu-2"], "stu-2": studyUIDs["stu-1"]} {
+		se, err := e.p.CatalogStudy(e.ctx, "pat-01", label)
+		e.ok("CatalogStudy", err)
+		if se.StudyUID != studyUID {
+			e.Errorf("the study %s is of the study %s, want %s", label, se.StudyUID, studyUID)
 		}
 	}
-	if got := e.liveScans(); len(got) != len(shadow) {
-		e.Errorf("the catalog after the activation holds %d scans, the shadow %d", len(got), len(shadow))
+	if got := e.liveSeries(); len(got) != len(shadow) {
+		e.Errorf("the catalog after the activation holds %d series, the shadow %d", len(got), len(shadow))
 	}
 }
 
-// testRebuildSessionReceiver guards the receiver a rebuilt session takes
-// when its scans' metadata say other things of it, as two receptions into
-// one new study at once may leave them: the session's receiver and route
-// are those of the scan created first, the reception that made the session
-// in the catalog in use, not those of the scan the build met first.
-func testRebuildSessionReceiver(e *renv) {
+// testRebuildStudyReceiver guards the receiver a rebuilt study takes
+// when its series' metadata say other things of it, as two receptions into
+// one new study at once may leave them: the study's receiver and route
+// are those of the series created first, the reception that made the study
+// in the catalog in use, not those of the series the build met first.
+func testRebuildStudyReceiver(e *renv) {
 	e.rebuildSetup()
-	var shadow []liveScan
-	for _, s := range e.liveScans() {
-		if s.scan.SeriesUID == uidOf(2, 100) {
+	var shadow []liveSeries
+	for _, s := range e.liveSeries() {
+		if s.series.SeriesUID == uidOf(2, 100) {
 			// Met first (its key sorts first), created after the other.
-			s.scan.SessionReceiver = "later"
-			s.scan.Route = tenant.ReceptionRoute{Route: "other-route"}
-			s.scan.Created = s.scan.Created.Add(time.Hour)
+			s.series.StudyReceiver = "later"
+			s.series.Route = tenant.ReceptionRoute{Route: "other-route"}
+			s.series.Created = s.series.Created.Add(time.Hour)
 		}
 		shadow = append(shadow, s)
 	}
-	if shadow[0].scan.SeriesUID != uidOf(2, 100) {
-		e.Fatalf("the scan of the later receiver is not met first: %s", shadow[0].scan.SeriesUID)
+	if shadow[0].series.SeriesUID != uidOf(2, 100) {
+		e.Fatalf("the series of the later receiver is not met first: %s", shadow[0].series.SeriesUID)
 	}
 	e.createRebuild("rb-1", tenant.RebuildReplace)
 	w := e.claimRebuild(at(10))
 	e.build(w, shadow, 1000)
 	_, err := e.p.ActivateCatalog(e.ctx, w.Fence(), at(30))
 	e.ok("ActivateCatalog", err)
-	se, err := e.p.CatalogSession(e.ctx, "sub-01", "ses-1")
-	e.ok("CatalogSession", err)
+	se, err := e.p.CatalogStudy(e.ctx, "pat-01", "stu-1")
+	e.ok("CatalogStudy", err)
 	if se.Receiver != "recv" {
-		e.Errorf("the rebuilt session's receiver is %q, want recv, that of its scan created first", se.Receiver)
+		e.Errorf("the rebuilt study's receiver is %q, want recv, that of its series created first", se.Receiver)
 	}
 	labels, err := e.p.CatalogLabels(e.ctx, se.StudyUID, nil)
 	e.ok("CatalogLabels", err)
-	if labels.Session.Route.Route != "" {
-		e.Errorf("the rebuilt session's route is %+v, want that of its scan created first", labels.Session.Route)
+	if labels.Study.Route.Route != "" {
+		e.Errorf("the rebuilt study's route is %+v, want that of its series created first", labels.Study.Route)
 	}
 }

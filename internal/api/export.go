@@ -19,8 +19,8 @@ import (
 )
 
 // ExportPattern is the route of a tenant's bulk export of catalog and search
-// values, as an http.ServeMux pattern: one row for each subject, session or
-// scan a condition finds, written as CSV (RFC 4180) or JSON Lines as it is
+// values, as an http.ServeMux pattern: one row for each patient, study or
+// series a condition finds, written as CSV (RFC 4180) or JSON Lines as it is
 // read, a page at a time. It is also what the audit entry and the log line
 // name as the method.
 const ExportPattern = "GET /tenants/{tenant}/export"
@@ -90,38 +90,38 @@ type exportField struct {
 	multi bool
 }
 
-// sessionExportFields are the search fields held at the session level, in
+// studyExportFields are the search fields held at the study level, in
 // the order an export writes them.
-var sessionExportFields = []string{"session.date", "session.receiver", "calling_ae", "called_ae"}
+var studyExportFields = []string{"study.date", "study.receiver", "calling_ae", "called_ae"}
 
 // defaultExportFields returns the fields an export of a level writes when
 // none is named: every indexed attribute of the level and of the levels
-// above it, but the subject's label, which is the "subject" column.
+// above it, but the patient's label, which is the "patient" column.
 func defaultExportFields(level query.Level) []string {
 	switch level {
-	case query.LevelSubject:
+	case query.LevelPatient:
 		return nil
-	case query.LevelSession:
-		return append([]string(nil), sessionExportFields...)
+	case query.LevelStudy:
+		return append([]string(nil), studyExportFields...)
 	}
-	out := append([]string(nil), sessionExportFields...)
+	out := append([]string(nil), studyExportFields...)
 	for _, a := range search.Attributes() {
 		out = append(out, a.Keyword)
 	}
 	return out
 }
 
-// exportLevel returns the level a request names: the scan when it names none.
+// exportLevel returns the level a request names: the series when it names none.
 func exportLevel(text string) (query.Level, error) {
 	switch text {
-	case "", "scan":
-		return query.LevelScan, nil
-	case "session":
-		return query.LevelSession, nil
-	case "subject":
-		return query.LevelSubject, nil
+	case "", "series":
+		return query.LevelSeries, nil
+	case "study":
+		return query.LevelStudy, nil
+	case "patient":
+		return query.LevelPatient, nil
 	}
-	return "", invalid("level", "is subject, session or scan")
+	return "", invalid("level", "is patient, study or series")
 }
 
 // splitFields splits the fields parameter at the commas outside of

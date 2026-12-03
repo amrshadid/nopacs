@@ -9,73 +9,73 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// testCatalogGets guards the catalog's gets: a subject, a session and a
-// scan found by their labels compared exactly (a label in another case is
+// testCatalogGets guards the catalog's gets: a patient, a study and a
+// series found by their labels compared exactly (a label in another case is
 // not found, never taken as the one held), each with its running totals,
 // times, receiver, storage and header values as its commits left them, a
-// session's modalities each once in byte order, and NotFound for what the
+// study's modalities each once in byte order, and NotFound for what the
 // tenant does not hold.
 func testCatalogGets(e *penv) {
 	e.catalogTenant()
-	sub, err := e.p.CatalogSubject(e.ctx, "sub-a")
-	e.ok("CatalogSubject", err)
-	// Its id is the one its row was given when first made: a subject's id,
+	sub, err := e.p.CatalogPatient(e.ctx, "pat-a")
+	e.ok("CatalogPatient", err)
+	// Its id is the one its row was given when first made: a patient's id,
 	// never a value of the data, answered beside its label.
-	if err := tenant.ValidateCatalogID("subject", sub.ID); err != nil {
-		e.Errorf("CatalogSubject sub-a has the id %q: %v", sub.ID, err)
+	if err := tenant.ValidateCatalogID("patient", sub.ID); err != nil {
+		e.Errorf("CatalogPatient pat-a has the id %q: %v", sub.ID, err)
 	}
-	want := tenant.CatalogSubject{ID: sub.ID, Label: "sub-a", Sessions: 2, Instances: 7, Bytes: 3*510 + 3 + 2*513 + 1 + 2*520 + 1,
+	want := tenant.CatalogPatient{ID: sub.ID, Label: "pat-a", Studies: 2, Instances: 7, Bytes: 3*510 + 3 + 2*513 + 1 + 2*520 + 1,
 		Created: at(10), Updated: at(20)}
 	if sub != want {
-		e.Errorf("CatalogSubject sub-a = %+v, want %+v", sub, want)
+		e.Errorf("CatalogPatient pat-a = %+v, want %+v", sub, want)
 	}
-	if _, err := e.p.CatalogSubject(e.ctx, "sub-b"); fault.KindOf(err) != fault.NotFound {
-		e.Errorf("CatalogSubject of a label held only in another case: %v, want NotFound", err)
+	if _, err := e.p.CatalogPatient(e.ctx, "pat-b"); fault.KindOf(err) != fault.NotFound {
+		e.Errorf("CatalogPatient of a label held only in another case: %v, want NotFound", err)
 	}
-	if _, err := e.p.CatalogSubject(e.ctx, "sub-none"); fault.KindOf(err) != fault.NotFound {
-		e.Errorf("CatalogSubject of a label not held: %v, want NotFound", err)
+	if _, err := e.p.CatalogPatient(e.ctx, "pat-none"); fault.KindOf(err) != fault.NotFound {
+		e.Errorf("CatalogPatient of a label not held: %v, want NotFound", err)
 	}
-	_, err = e.p.CatalogSubject(e.ctx, "not a label")
-	e.wantKind("CatalogSubject of text that is not a label", err, fault.Invalid)
+	_, err = e.p.CatalogPatient(e.ctx, "not a label")
+	e.wantKind("CatalogPatient of text that is not a label", err, fault.Invalid)
 
-	ses, err := e.p.CatalogSession(e.ctx, "Sub-B", "Ses-X")
-	e.ok("CatalogSession", err)
+	ses, err := e.p.CatalogStudy(e.ctx, "Pat-B", "Stu-X")
+	e.ok("CatalogStudy", err)
 	if ses.StudyUID != uidOf(1, 3) || ses.StudyDate != "" || !slices.Equal(ses.Modalities, []string{"MR", "SR"}) ||
-		ses.Scans != 2 || ses.Instances != 5 || ses.Storage != "store" || ses.Receiver != "recv-a" ||
+		ses.Series != 2 || ses.Instances != 5 || ses.Storage != "store" || ses.Receiver != "recv-a" ||
 		!ses.Created.Equal(at(30)) || !ses.Updated.Equal(at(31)) {
-		e.Errorf("CatalogSession Sub-B/Ses-X = %+v", ses)
+		e.Errorf("CatalogStudy Pat-B/Stu-X = %+v", ses)
 	}
-	ses, err = e.p.CatalogSession(e.ctx, "sub-a", "ses-2")
-	e.ok("CatalogSession", err)
+	ses, err = e.p.CatalogStudy(e.ctx, "pat-a", "stu-2")
+	e.ok("CatalogStudy", err)
 	if ses.StudyDate != "20210301" || ses.Receiver != "recv-b" || !slices.Equal(ses.Modalities, []string{"CT"}) {
-		e.Errorf("CatalogSession sub-a/ses-2 = %+v", ses)
+		e.Errorf("CatalogStudy pat-a/stu-2 = %+v", ses)
 	}
-	for _, p := range [][2]string{{"Sub-B", "ses-x"}, {"sub-b", "Ses-X"}, {"sub-a", "ses-3"}, {"sub-c", "ses-2"}} {
-		if _, err := e.p.CatalogSession(e.ctx, p[0], p[1]); fault.KindOf(err) != fault.NotFound {
-			e.Errorf("CatalogSession %s/%s: %v, want NotFound", p[0], p[1], err)
+	for _, p := range [][2]string{{"Pat-B", "stu-x"}, {"pat-b", "Stu-X"}, {"pat-a", "stu-3"}, {"pat-c", "stu-2"}} {
+		if _, err := e.p.CatalogStudy(e.ctx, p[0], p[1]); fault.KindOf(err) != fault.NotFound {
+			e.Errorf("CatalogStudy %s/%s: %v, want NotFound", p[0], p[1], err)
 		}
 	}
 
-	scan, err := e.p.CatalogScan(e.ctx, label.Path{Subject: "sub-c", Session: "ses-1", Scan: "scan-pt"})
-	e.ok("CatalogScan", err)
-	wantValues := tenant.ScanValues{Modality: "PT", SeriesDescription: "PET Äbrain", SeriesNumber: -5, HasSeriesNumber: true}
-	if scan.SeriesUID != seriesOf(4, 0) || scan.Values != wantValues || scan.Instances != 2 || scan.Bytes != 540+541 ||
-		scan.Storage != "store" || scan.Receiver != "recv-b" || scan.ManifestSHA256 != sum(40+7000) || !scan.Created.Equal(at(40)) {
-		e.Errorf("CatalogScan sub-c/ses-1/scan-pt = %+v", scan)
+	series, err := e.p.CatalogSeries(e.ctx, label.Path{Patient: "pat-c", Study: "stu-1", Series: "ser-pt"})
+	e.ok("CatalogSeries", err)
+	wantValues := tenant.SeriesValues{Modality: "PT", SeriesDescription: "PET Äbrain", SeriesNumber: -5, HasSeriesNumber: true}
+	if series.SeriesUID != seriesOf(4, 0) || series.Values != wantValues || series.Instances != 2 || series.Bytes != 540+541 ||
+		series.Storage != "store" || series.Receiver != "recv-b" || series.ManifestSHA256 != sum(40+7000) || !series.Created.Equal(at(40)) {
+		e.Errorf("CatalogSeries pat-c/stu-1/ser-pt = %+v", series)
 	}
-	scan, err = e.p.CatalogScan(e.ctx, label.Path{Subject: "Sub-B", Session: "Ses-X", Scan: "scan-sr"})
-	e.ok("CatalogScan", err)
-	if scan.Values != (tenant.ScanValues{Modality: "SR"}) {
-		e.Errorf("a scan whose files held no description or number: %+v", scan.Values)
+	series, err = e.p.CatalogSeries(e.ctx, label.Path{Patient: "Pat-B", Study: "Stu-X", Series: "ser-sr"})
+	e.ok("CatalogSeries", err)
+	if series.Values != (tenant.SeriesValues{Modality: "SR"}) {
+		e.Errorf("a series whose files held no description or number: %+v", series.Values)
 	}
-	for _, p := range []label.Path{{Subject: "sub-a", Session: "ses-1", Scan: "scan-T1"}, {Subject: "sub-a", Session: "ses-2", Scan: "scan-t1"},
-		{Subject: "sub-c", Session: "ses-1", Scan: "scan-none"}} {
-		if _, err := e.p.CatalogScan(e.ctx, p); fault.KindOf(err) != fault.NotFound {
-			e.Errorf("CatalogScan %v: %v, want NotFound", p, err)
+	for _, p := range []label.Path{{Patient: "pat-a", Study: "stu-1", Series: "ser-T1"}, {Patient: "pat-a", Study: "stu-2", Series: "ser-t1"},
+		{Patient: "pat-c", Study: "stu-1", Series: "ser-none"}} {
+		if _, err := e.p.CatalogSeries(e.ctx, p); fault.KindOf(err) != fault.NotFound {
+			e.Errorf("CatalogSeries %v: %v, want NotFound", p, err)
 		}
 	}
-	_, err = e.p.CatalogScan(e.ctx, label.Path{Subject: "sub-a", Session: "", Scan: "scan-t1"})
-	e.wantKind("CatalogScan with an empty label", err, fault.Invalid)
+	_, err = e.p.CatalogSeries(e.ctx, label.Path{Patient: "pat-a", Study: "", Series: "ser-t1"})
+	e.wantKind("CatalogSeries with an empty label", err, fault.Invalid)
 }
 
 // testCatalogLists guards each combination of filter and order the lists
@@ -85,109 +85,109 @@ func testCatalogGets(e *penv) {
 // with a count only where a running total gives it.
 func testCatalogLists(e *penv) {
 	e.catalogTenant()
-	subjects := func(what string, f tenant.SubjectFilter, want []string, total int64) {
+	patients := func(what string, f tenant.PatientFilter, want []string, total int64) {
 		e.Helper()
 		for _, limit := range []int{1000, 1} {
-			got, tot := catalogPages(e, limit, func(p master.Page) (tenant.CatalogPage[tenant.CatalogSubject], error) {
-				return e.p.ListSubjects(e.ctx, f, p)
+			got, tot := catalogPages(e, limit, func(p master.Page) (tenant.CatalogPage[tenant.CatalogPatient], error) {
+				return e.p.ListPatients(e.ctx, f, p)
 			})
-			e.wantList(what, subjectLabels(got), want)
+			e.wantList(what, patientLabels(got), want)
 			e.wantTotal(what, tot, total)
 		}
 	}
-	subjects("subjects newest first", tenant.SubjectFilter{}, []string{"sub-c", "Sub-B", "sub-a"}, 3)
-	subjects("subjects first archived from 30 s", tenant.SubjectFilter{Range: tenant.TimeRange{Start: at(30)}}, []string{"sub-c", "Sub-B"}, -1)
-	subjects("subjects first archived before 30 s", tenant.SubjectFilter{Range: tenant.TimeRange{End: at(30)}}, []string{"sub-a"}, -1)
-	subjects("subjects by label", tenant.SubjectFilter{Order: tenant.OrderLabel}, []string{"sub-a", "Sub-B", "sub-c"}, 3)
-	subjects("subjects by a label prefix in another case", tenant.SubjectFilter{Order: tenant.OrderLabel, LabelPrefix: "SUB-B"}, []string{"Sub-B"}, -1)
-	subjects("subjects by a prefix of all", tenant.SubjectFilter{Order: tenant.OrderLabel, LabelPrefix: "sub-"}, []string{"sub-a", "Sub-B", "sub-c"}, -1)
-	subjects("subjects by a prefix of none", tenant.SubjectFilter{Order: tenant.OrderLabel, LabelPrefix: "x"}, []string{}, -1)
+	patients("patients newest first", tenant.PatientFilter{}, []string{"pat-c", "Pat-B", "pat-a"}, 3)
+	patients("patients first archived from 30 s", tenant.PatientFilter{Range: tenant.TimeRange{Start: at(30)}}, []string{"pat-c", "Pat-B"}, -1)
+	patients("patients first archived before 30 s", tenant.PatientFilter{Range: tenant.TimeRange{End: at(30)}}, []string{"pat-a"}, -1)
+	patients("patients by label", tenant.PatientFilter{Order: tenant.OrderLabel}, []string{"pat-a", "Pat-B", "pat-c"}, 3)
+	patients("patients by a label prefix in another case", tenant.PatientFilter{Order: tenant.OrderLabel, LabelPrefix: "PAT-B"}, []string{"Pat-B"}, -1)
+	patients("patients by a prefix of all", tenant.PatientFilter{Order: tenant.OrderLabel, LabelPrefix: "pat-"}, []string{"pat-a", "Pat-B", "pat-c"}, -1)
+	patients("patients by a prefix of none", tenant.PatientFilter{Order: tenant.OrderLabel, LabelPrefix: "x"}, []string{}, -1)
 
-	sessions := func(what string, f tenant.SessionFilter, want []string, total int64) {
+	studies := func(what string, f tenant.StudyFilter, want []string, total int64) {
 		e.Helper()
 		for _, limit := range []int{1000, 1} {
-			got, tot := catalogPages(e, limit, func(p master.Page) (tenant.CatalogPage[tenant.CatalogSession], error) {
-				return e.p.ListSessions(e.ctx, f, p)
+			got, tot := catalogPages(e, limit, func(p master.Page) (tenant.CatalogPage[tenant.CatalogStudy], error) {
+				return e.p.ListStudies(e.ctx, f, p)
 			})
-			e.wantList(what, sessionPaths(got), want)
+			e.wantList(what, studyPaths(got), want)
 			e.wantTotal(what, tot, total)
 		}
 	}
-	sessions("sessions newest first", tenant.SessionFilter{}, []string{"sub-c/ses-1", "Sub-B/Ses-X", "sub-a/ses-2", "sub-a/ses-1"}, 4)
-	sessions("a subject's sessions newest first", tenant.SessionFilter{SubjectLabel: "sub-a"}, []string{"sub-a/ses-2", "sub-a/ses-1"}, 2)
-	sessions("a receiver's sessions", tenant.SessionFilter{Receiver: "recv-a"}, []string{"Sub-B/Ses-X", "sub-a/ses-1"}, -1)
-	sessions("the sessions of a removed or unknown receiver", tenant.SessionFilter{Receiver: "recv-gone"}, []string{}, -1)
-	sessions("a modality's sessions", tenant.SessionFilter{Modality: "MR"}, []string{"Sub-B/Ses-X", "sub-a/ses-1"}, -1)
-	sessions("another modality's sessions", tenant.SessionFilter{Modality: "CT"}, []string{"sub-a/ses-2"}, -1)
-	sessions("a modality's sessions in a time range", tenant.SessionFilter{Modality: "MR", Range: tenant.TimeRange{End: at(30)}},
-		[]string{"sub-a/ses-1"}, -1)
-	sessions("sessions in a time range", tenant.SessionFilter{Range: tenant.TimeRange{Start: at(20), End: at(40)}},
-		[]string{"Sub-B/Ses-X", "sub-a/ses-2"}, -1)
-	sessions("sessions by label", tenant.SessionFilter{Order: tenant.OrderLabel},
-		[]string{"sub-a/ses-1", "sub-a/ses-2", "Sub-B/Ses-X", "sub-c/ses-1"}, 4)
-	sessions("a subject's sessions by label", tenant.SessionFilter{Order: tenant.OrderLabel, SubjectLabel: "Sub-B"}, []string{"Sub-B/Ses-X"}, 1)
-	sessions("a subject's sessions by a label prefix", tenant.SessionFilter{Order: tenant.OrderLabel, SubjectLabel: "sub-a", LabelPrefix: "SES-2"},
-		[]string{"sub-a/ses-2"}, -1)
-	sessions("sessions by study date", tenant.SessionFilter{Order: tenant.OrderStudyDate}, []string{"sub-a/ses-2", "sub-c/ses-1", "sub-a/ses-1"}, -1)
-	sessions("sessions by study date in a range", tenant.SessionFilter{Order: tenant.OrderStudyDate, StudyDateStart: "20200105", StudyDateEnd: "20201231"},
-		[]string{"sub-c/ses-1", "sub-a/ses-1"}, -1)
-	sessions("sessions by study date on one day", tenant.SessionFilter{Order: tenant.OrderStudyDate, StudyDateStart: "20210301", StudyDateEnd: "20210301"},
-		[]string{"sub-a/ses-2"}, -1)
-	sessions("a subject's sessions by study date", tenant.SessionFilter{Order: tenant.OrderStudyDate, SubjectLabel: "sub-a"},
-		[]string{"sub-a/ses-2", "sub-a/ses-1"}, -1)
-	page, err := e.p.ListSessions(e.ctx, tenant.SessionFilter{Modality: "MR"}, master.Page{Limit: 10})
-	e.ok("ListSessions", err)
-	if len(page.Items) != 2 || !slices.Equal(page.Items[0].Modalities, []string{"MR", "SR"}) || page.Items[0].Scans != 2 {
-		e.Errorf("a session listed by modality: %+v, want its whole row and every modality", page.Items)
+	studies("studies newest first", tenant.StudyFilter{}, []string{"pat-c/stu-1", "Pat-B/Stu-X", "pat-a/stu-2", "pat-a/stu-1"}, 4)
+	studies("a patient's studies newest first", tenant.StudyFilter{PatientLabel: "pat-a"}, []string{"pat-a/stu-2", "pat-a/stu-1"}, 2)
+	studies("a receiver's studies", tenant.StudyFilter{Receiver: "recv-a"}, []string{"Pat-B/Stu-X", "pat-a/stu-1"}, -1)
+	studies("the studies of a removed or unknown receiver", tenant.StudyFilter{Receiver: "recv-gone"}, []string{}, -1)
+	studies("a modality's studies", tenant.StudyFilter{Modality: "MR"}, []string{"Pat-B/Stu-X", "pat-a/stu-1"}, -1)
+	studies("another modality's studies", tenant.StudyFilter{Modality: "CT"}, []string{"pat-a/stu-2"}, -1)
+	studies("a modality's studies in a time range", tenant.StudyFilter{Modality: "MR", Range: tenant.TimeRange{End: at(30)}},
+		[]string{"pat-a/stu-1"}, -1)
+	studies("studies in a time range", tenant.StudyFilter{Range: tenant.TimeRange{Start: at(20), End: at(40)}},
+		[]string{"Pat-B/Stu-X", "pat-a/stu-2"}, -1)
+	studies("studies by label", tenant.StudyFilter{Order: tenant.OrderLabel},
+		[]string{"pat-a/stu-1", "pat-a/stu-2", "Pat-B/Stu-X", "pat-c/stu-1"}, 4)
+	studies("a patient's studies by label", tenant.StudyFilter{Order: tenant.OrderLabel, PatientLabel: "Pat-B"}, []string{"Pat-B/Stu-X"}, 1)
+	studies("a patient's studies by a label prefix", tenant.StudyFilter{Order: tenant.OrderLabel, PatientLabel: "pat-a", LabelPrefix: "STU-2"},
+		[]string{"pat-a/stu-2"}, -1)
+	studies("studies by study date", tenant.StudyFilter{Order: tenant.OrderStudyDate}, []string{"pat-a/stu-2", "pat-c/stu-1", "pat-a/stu-1"}, -1)
+	studies("studies by study date in a range", tenant.StudyFilter{Order: tenant.OrderStudyDate, StudyDateStart: "20200105", StudyDateEnd: "20201231"},
+		[]string{"pat-c/stu-1", "pat-a/stu-1"}, -1)
+	studies("studies by study date on one day", tenant.StudyFilter{Order: tenant.OrderStudyDate, StudyDateStart: "20210301", StudyDateEnd: "20210301"},
+		[]string{"pat-a/stu-2"}, -1)
+	studies("a patient's studies by study date", tenant.StudyFilter{Order: tenant.OrderStudyDate, PatientLabel: "pat-a"},
+		[]string{"pat-a/stu-2", "pat-a/stu-1"}, -1)
+	page, err := e.p.ListStudies(e.ctx, tenant.StudyFilter{Modality: "MR"}, master.Page{Limit: 10})
+	e.ok("ListStudies", err)
+	if len(page.Items) != 2 || !slices.Equal(page.Items[0].Modalities, []string{"MR", "SR"}) || page.Items[0].Series != 2 {
+		e.Errorf("a study listed by modality: %+v, want its whole row and every modality", page.Items)
 	}
-	_, err = e.p.ListSessions(e.ctx, tenant.SessionFilter{SubjectLabel: "sub-B"}, master.Page{Limit: 10})
-	e.wantKind("the sessions of a subject not held (another case)", err, fault.NotFound)
+	_, err = e.p.ListStudies(e.ctx, tenant.StudyFilter{PatientLabel: "pat-B"}, master.Page{Limit: 10})
+	e.wantKind("the studies of a patient not held (another case)", err, fault.NotFound)
 
-	scans := func(what string, f tenant.ScanFilter, want []string, total int64) {
+	seriesList := func(what string, f tenant.SeriesFilter, want []string, total int64) {
 		e.Helper()
 		for _, limit := range []int{1000, 1} {
-			got, tot := catalogPages(e, limit, func(p master.Page) (tenant.CatalogPage[tenant.CatalogScan], error) {
-				return e.p.ListScans(e.ctx, f, p)
+			got, tot := catalogPages(e, limit, func(p master.Page) (tenant.CatalogPage[tenant.CatalogSeries], error) {
+				return e.p.ListSeries(e.ctx, f, p)
 			})
-			e.wantList(what, scanPaths(got), want)
+			e.wantList(what, seriesPaths(got), want)
 			e.wantTotal(what, tot, total)
 		}
 	}
-	scans("scans newest first", tenant.ScanFilter{}, []string{"sub-c/ses-1/scan-pt", "Sub-B/Ses-X/scan-dwi", "Sub-B/Ses-X/scan-sr",
-		"sub-a/ses-2/scan-ct", "sub-a/ses-1/scan-loc", "sub-a/ses-1/scan-t1"}, 6)
-	scans("a session's scans newest first", tenant.ScanFilter{SubjectLabel: "sub-a", SessionLabel: "ses-1"},
-		[]string{"sub-a/ses-1/scan-loc", "sub-a/ses-1/scan-t1"}, 2)
-	scans("a modality's scans", tenant.ScanFilter{Modality: "MR"}, []string{"Sub-B/Ses-X/scan-dwi", "sub-a/ses-1/scan-loc", "sub-a/ses-1/scan-t1"}, -1)
-	scans("a receiver's scans", tenant.ScanFilter{Receiver: "recv-b"}, []string{"sub-c/ses-1/scan-pt", "sub-a/ses-2/scan-ct"}, -1)
-	scans("scans in a time range", tenant.ScanFilter{Range: tenant.TimeRange{Start: at(11), End: at(31)}},
-		[]string{"Sub-B/Ses-X/scan-sr", "sub-a/ses-2/scan-ct", "sub-a/ses-1/scan-loc"}, -1)
-	scans("scans by label", tenant.ScanFilter{Order: tenant.OrderLabel}, []string{"sub-a/ses-1/scan-loc", "sub-a/ses-1/scan-t1",
-		"sub-a/ses-2/scan-ct", "Sub-B/Ses-X/scan-dwi", "Sub-B/Ses-X/scan-sr", "sub-c/ses-1/scan-pt"}, 6)
-	scans("a subject's scans by label", tenant.ScanFilter{Order: tenant.OrderLabel, SubjectLabel: "sub-a"},
-		[]string{"sub-a/ses-1/scan-loc", "sub-a/ses-1/scan-t1", "sub-a/ses-2/scan-ct"}, -1)
-	scans("a session's scans by label", tenant.ScanFilter{Order: tenant.OrderLabel, SubjectLabel: "Sub-B", SessionLabel: "Ses-X"},
-		[]string{"Sub-B/Ses-X/scan-dwi", "Sub-B/Ses-X/scan-sr"}, 2)
-	scans("a session's scans by a label prefix", tenant.ScanFilter{Order: tenant.OrderLabel, SubjectLabel: "sub-a", SessionLabel: "ses-1",
-		LabelPrefix: "SCAN-T"}, []string{"sub-a/ses-1/scan-t1"}, -1)
-	scans("scans by series description", tenant.ScanFilter{Order: tenant.OrderSeriesDescription}, []string{"sub-a/ses-2/scan-ct",
-		"Sub-B/Ses-X/scan-dwi", "sub-a/ses-1/scan-loc", "sub-c/ses-1/scan-pt", "sub-a/ses-1/scan-t1"}, -1)
-	scans("scans by a description prefix in another case", tenant.ScanFilter{Order: tenant.OrderSeriesDescription, DescriptionPrefix: "LOC"},
-		[]string{"sub-a/ses-1/scan-loc"}, -1)
-	scans("scans by a description prefix outside ASCII", tenant.ScanFilter{Order: tenant.OrderSeriesDescription, DescriptionPrefix: "pet Ä"},
-		[]string{"sub-c/ses-1/scan-pt"}, -1)
-	scans("scans by a description prefix outside ASCII in another case", tenant.ScanFilter{Order: tenant.OrderSeriesDescription,
+	seriesList("series newest first", tenant.SeriesFilter{}, []string{"pat-c/stu-1/ser-pt", "Pat-B/Stu-X/ser-dwi", "Pat-B/Stu-X/ser-sr",
+		"pat-a/stu-2/ser-ct", "pat-a/stu-1/ser-loc", "pat-a/stu-1/ser-t1"}, 6)
+	seriesList("a study's series newest first", tenant.SeriesFilter{PatientLabel: "pat-a", StudyLabel: "stu-1"},
+		[]string{"pat-a/stu-1/ser-loc", "pat-a/stu-1/ser-t1"}, 2)
+	seriesList("a modality's series", tenant.SeriesFilter{Modality: "MR"}, []string{"Pat-B/Stu-X/ser-dwi", "pat-a/stu-1/ser-loc", "pat-a/stu-1/ser-t1"}, -1)
+	seriesList("a receiver's series", tenant.SeriesFilter{Receiver: "recv-b"}, []string{"pat-c/stu-1/ser-pt", "pat-a/stu-2/ser-ct"}, -1)
+	seriesList("series in a time range", tenant.SeriesFilter{Range: tenant.TimeRange{Start: at(11), End: at(31)}},
+		[]string{"Pat-B/Stu-X/ser-sr", "pat-a/stu-2/ser-ct", "pat-a/stu-1/ser-loc"}, -1)
+	seriesList("series by label", tenant.SeriesFilter{Order: tenant.OrderLabel}, []string{"pat-a/stu-1/ser-loc", "pat-a/stu-1/ser-t1",
+		"pat-a/stu-2/ser-ct", "Pat-B/Stu-X/ser-dwi", "Pat-B/Stu-X/ser-sr", "pat-c/stu-1/ser-pt"}, 6)
+	seriesList("a patient's series by label", tenant.SeriesFilter{Order: tenant.OrderLabel, PatientLabel: "pat-a"},
+		[]string{"pat-a/stu-1/ser-loc", "pat-a/stu-1/ser-t1", "pat-a/stu-2/ser-ct"}, -1)
+	seriesList("a study's series by label", tenant.SeriesFilter{Order: tenant.OrderLabel, PatientLabel: "Pat-B", StudyLabel: "Stu-X"},
+		[]string{"Pat-B/Stu-X/ser-dwi", "Pat-B/Stu-X/ser-sr"}, 2)
+	seriesList("a study's series by a label prefix", tenant.SeriesFilter{Order: tenant.OrderLabel, PatientLabel: "pat-a", StudyLabel: "stu-1",
+		LabelPrefix: "SER-T"}, []string{"pat-a/stu-1/ser-t1"}, -1)
+	seriesList("series by series description", tenant.SeriesFilter{Order: tenant.OrderSeriesDescription}, []string{"pat-a/stu-2/ser-ct",
+		"Pat-B/Stu-X/ser-dwi", "pat-a/stu-1/ser-loc", "pat-c/stu-1/ser-pt", "pat-a/stu-1/ser-t1"}, -1)
+	seriesList("series by a description prefix in another case", tenant.SeriesFilter{Order: tenant.OrderSeriesDescription, DescriptionPrefix: "LOC"},
+		[]string{"pat-a/stu-1/ser-loc"}, -1)
+	seriesList("series by a description prefix outside ASCII", tenant.SeriesFilter{Order: tenant.OrderSeriesDescription, DescriptionPrefix: "pet Ä"},
+		[]string{"pat-c/stu-1/ser-pt"}, -1)
+	seriesList("series by a description prefix outside ASCII in another case", tenant.SeriesFilter{Order: tenant.OrderSeriesDescription,
 		DescriptionPrefix: "pet ä"}, []string{}, -1)
 	// A prefix is folded, not trimmed: its spaces are part of it.
-	scans("scans by a description prefix that ends in a space", tenant.ScanFilter{Order: tenant.OrderSeriesDescription,
-		DescriptionPrefix: "T1 "}, []string{"sub-a/ses-1/scan-t1"}, -1)
-	scans("scans by a description prefix whose space no description has", tenant.ScanFilter{Order: tenant.OrderSeriesDescription,
+	seriesList("series by a description prefix that ends in a space", tenant.SeriesFilter{Order: tenant.OrderSeriesDescription,
+		DescriptionPrefix: "T1 "}, []string{"pat-a/stu-1/ser-t1"}, -1)
+	seriesList("series by a description prefix whose space no description has", tenant.SeriesFilter{Order: tenant.OrderSeriesDescription,
 		DescriptionPrefix: "Abdomen "}, []string{}, -1)
-	scans("scans by a description prefix of spaces alone", tenant.ScanFilter{Order: tenant.OrderSeriesDescription,
+	seriesList("series by a description prefix of spaces alone", tenant.SeriesFilter{Order: tenant.OrderSeriesDescription,
 		DescriptionPrefix: "   "}, []string{}, -1)
-	_, err = e.p.ListScans(e.ctx, tenant.ScanFilter{SubjectLabel: "sub-a", SessionLabel: "ses-9"}, master.Page{Limit: 10})
-	e.wantKind("the scans of a session not held", err, fault.NotFound)
-	_, err = e.p.ListScans(e.ctx, tenant.ScanFilter{Order: tenant.OrderLabel, SubjectLabel: "sub-z"}, master.Page{Limit: 10})
-	e.wantKind("the scans of a subject not held", err, fault.NotFound)
+	_, err = e.p.ListSeries(e.ctx, tenant.SeriesFilter{PatientLabel: "pat-a", StudyLabel: "stu-9"}, master.Page{Limit: 10})
+	e.wantKind("the series of a study not held", err, fault.NotFound)
+	_, err = e.p.ListSeries(e.ctx, tenant.SeriesFilter{Order: tenant.OrderLabel, PatientLabel: "pat-z"}, master.Page{Limit: 10})
+	e.wantKind("the series of a patient not held", err, fault.NotFound)
 }
 
 // testCatalogRefusals guards that a list refuses, as Invalid, every
@@ -196,21 +196,21 @@ func testCatalogLists(e *penv) {
 func testCatalogRefusals(e *penv) {
 	e.catalogTenant()
 	page := master.Page{Limit: 10}
-	for what, f := range map[string]tenant.SubjectFilter{
-		"a label prefix with the newest order": {LabelPrefix: "sub"},
+	for what, f := range map[string]tenant.PatientFilter{
+		"a label prefix with the newest order": {LabelPrefix: "pat"},
 		"a time range with the label order":    {Order: tenant.OrderLabel, Range: tenant.TimeRange{Start: at(1)}},
 		"the study date order":                 {Order: tenant.OrderStudyDate},
 		"a prefix that is not a label's start": {Order: tenant.OrderLabel, LabelPrefix: "sub a"},
 		"a time range ending at its start":     {Range: tenant.TimeRange{Start: at(5), End: at(5)}},
 	} {
-		_, err := e.p.ListSubjects(e.ctx, f, page)
-		e.wantKind("ListSubjects with "+what, err, fault.Invalid)
+		_, err := e.p.ListPatients(e.ctx, f, page)
+		e.wantKind("ListPatients with "+what, err, fault.Invalid)
 	}
-	for what, f := range map[string]tenant.SessionFilter{
-		"a subject and a modality":                 {SubjectLabel: "sub-a", Modality: "MR"},
+	for what, f := range map[string]tenant.StudyFilter{
+		"a patient and a modality":                 {PatientLabel: "pat-a", Modality: "MR"},
 		"a modality and a receiver":                {Modality: "MR", Receiver: "recv-a"},
-		"a label prefix with no subject":           {Order: tenant.OrderLabel, LabelPrefix: "ses"},
-		"a label prefix with the newest order":     {SubjectLabel: "sub-a", LabelPrefix: "ses"},
+		"a label prefix with no patient":           {Order: tenant.OrderLabel, LabelPrefix: "stu"},
+		"a label prefix with the newest order":     {PatientLabel: "pat-a", LabelPrefix: "stu"},
 		"a study date range with the newest order": {StudyDateStart: "20200101"},
 		"a time range with the study date order":   {Order: tenant.OrderStudyDate, Range: tenant.TimeRange{Start: at(1)}},
 		"a modality with the label order":          {Order: tenant.OrderLabel, Modality: "MR"},
@@ -219,25 +219,25 @@ func testCatalogRefusals(e *penv) {
 		"a modality in lower case":                 {Modality: "mr"},
 		"the series description order":             {Order: tenant.OrderSeriesDescription},
 	} {
-		_, err := e.p.ListSessions(e.ctx, f, page)
-		e.wantKind("ListSessions with "+what, err, fault.Invalid)
+		_, err := e.p.ListStudies(e.ctx, f, page)
+		e.wantKind("ListStudies with "+what, err, fault.Invalid)
 	}
-	for what, f := range map[string]tenant.ScanFilter{
-		"a session with no subject":                    {SessionLabel: "ses-1"},
-		"a subject alone with the newest order":        {SubjectLabel: "sub-a"},
-		"a session and a modality":                     {SubjectLabel: "sub-a", SessionLabel: "ses-1", Modality: "MR"},
-		"a label prefix with a subject alone":          {Order: tenant.OrderLabel, SubjectLabel: "sub-a", LabelPrefix: "scan"},
+	for what, f := range map[string]tenant.SeriesFilter{
+		"a study with no patient":                      {StudyLabel: "stu-1"},
+		"a patient alone with the newest order":        {PatientLabel: "pat-a"},
+		"a study and a modality":                       {PatientLabel: "pat-a", StudyLabel: "stu-1", Modality: "MR"},
+		"a label prefix with a patient alone":          {Order: tenant.OrderLabel, PatientLabel: "pat-a", LabelPrefix: "ser"},
 		"a description prefix with the newest order":   {DescriptionPrefix: "t1"},
 		"a modality with the series description order": {Order: tenant.OrderSeriesDescription, Modality: "MR"},
-		"a session with the series description order":  {Order: tenant.OrderSeriesDescription, SubjectLabel: "sub-a", SessionLabel: "ses-1"},
+		"a study with the series description order":    {Order: tenant.OrderSeriesDescription, PatientLabel: "pat-a", StudyLabel: "stu-1"},
 		"the study date order":                         {Order: tenant.OrderStudyDate},
 		"a description prefix too long":                {Order: tenant.OrderSeriesDescription, DescriptionPrefix: string(make([]byte, 65))},
 	} {
-		_, err := e.p.ListScans(e.ctx, f, page)
-		e.wantKind("ListScans with "+what, err, fault.Invalid)
+		_, err := e.p.ListSeries(e.ctx, f, page)
+		e.wantKind("ListSeries with "+what, err, fault.Invalid)
 	}
-	_, err := e.p.ListSubjects(e.ctx, tenant.SubjectFilter{}, master.Page{Limit: 0})
-	e.wantKind("ListSubjects with a limit of 0", err, fault.Invalid)
+	_, err := e.p.ListPatients(e.ctx, tenant.PatientFilter{}, master.Page{Limit: 0})
+	e.wantKind("ListPatients with a limit of 0", err, fault.Invalid)
 }
 
 // testCatalogCursors guards the lists' cursors: opaque and bound to their
@@ -247,91 +247,91 @@ func testCatalogRefusals(e *penv) {
 // already answered.
 func testCatalogCursors(e *penv) {
 	e.catalogTenant()
-	first, err := e.p.ListSubjects(e.ctx, tenant.SubjectFilter{}, master.Page{Limit: 1})
-	e.ok("ListSubjects", err)
-	byLabel, err := e.p.ListSubjects(e.ctx, tenant.SubjectFilter{Order: tenant.OrderLabel}, master.Page{Limit: 2})
-	e.ok("ListSubjects", err)
-	e.wantList("the first page by label", subjectLabels(byLabel.Items), []string{"sub-a", "Sub-B"})
-	sessions, err := e.p.ListSessions(e.ctx, tenant.SessionFilter{SubjectLabel: "sub-a"}, master.Page{Limit: 1})
-	e.ok("ListSessions", err)
-	scans, err := e.p.ListScans(e.ctx, tenant.ScanFilter{Order: tenant.OrderSeriesDescription}, master.Page{Limit: 1})
-	e.ok("ListScans", err)
+	first, err := e.p.ListPatients(e.ctx, tenant.PatientFilter{}, master.Page{Limit: 1})
+	e.ok("ListPatients", err)
+	byLabel, err := e.p.ListPatients(e.ctx, tenant.PatientFilter{Order: tenant.OrderLabel}, master.Page{Limit: 2})
+	e.ok("ListPatients", err)
+	e.wantList("the first page by label", patientLabels(byLabel.Items), []string{"pat-a", "Pat-B"})
+	studies, err := e.p.ListStudies(e.ctx, tenant.StudyFilter{PatientLabel: "pat-a"}, master.Page{Limit: 1})
+	e.ok("ListStudies", err)
+	seriesList, err := e.p.ListSeries(e.ctx, tenant.SeriesFilter{Order: tenant.OrderSeriesDescription}, master.Page{Limit: 1})
+	e.ok("ListSeries", err)
 
-	// Archived between pages: a subject newer than all, one that sorts
+	// Archived between pages: a patient newer than all, one that sorts
 	// before the label cursor and one after it.
-	e.archiveStudy(studySpec{receiver: "recv-a", subject: "sub-d", session: "ses-1", study: 5, at: 50,
-		scans: []scanSpec{{label: "scan-1", modality: "MR", description: "T2", instances: 1}}})
-	e.archiveStudy(studySpec{receiver: "recv-a", subject: "sub-aa", session: "ses-1", study: 6, at: 60,
-		scans: []scanSpec{{label: "scan-1", modality: "MR", instances: 1}}})
-	e.archiveStudy(studySpec{receiver: "recv-a", subject: "sub-z", session: "ses-1", study: 7, at: 70,
-		scans: []scanSpec{{label: "scan-1", modality: "MR", instances: 1}}})
+	e.archiveStudy(studySpec{receiver: "recv-a", patient: "pat-d", study: "stu-1", studyUID: 5, at: 50,
+		seriesList: []seriesSpec{{label: "ser-1", modality: "MR", description: "T2", instances: 1}}})
+	e.archiveStudy(studySpec{receiver: "recv-a", patient: "pat-aa", study: "stu-1", studyUID: 6, at: 60,
+		seriesList: []seriesSpec{{label: "ser-1", modality: "MR", instances: 1}}})
+	e.archiveStudy(studySpec{receiver: "recv-a", patient: "pat-z", study: "stu-1", studyUID: 7, at: 70,
+		seriesList: []seriesSpec{{label: "ser-1", modality: "MR", instances: 1}}})
 
-	rest, _ := catalogPages(e, 1000, func(p master.Page) (tenant.CatalogPage[tenant.CatalogSubject], error) {
+	rest, _ := catalogPages(e, 1000, func(p master.Page) (tenant.CatalogPage[tenant.CatalogPatient], error) {
 		if p.Cursor == "" {
 			p.Cursor = first.Next
 		}
-		return e.p.ListSubjects(e.ctx, tenant.SubjectFilter{}, p)
+		return e.p.ListPatients(e.ctx, tenant.PatientFilter{}, p)
 	})
-	e.wantList("subjects newest first after its first page, with newer ones archived", subjectLabels(rest), []string{"Sub-B", "sub-a"})
-	rest, _ = catalogPages(e, 1000, func(p master.Page) (tenant.CatalogPage[tenant.CatalogSubject], error) {
+	e.wantList("patients newest first after its first page, with newer ones archived", patientLabels(rest), []string{"Pat-B", "pat-a"})
+	rest, _ = catalogPages(e, 1000, func(p master.Page) (tenant.CatalogPage[tenant.CatalogPatient], error) {
 		if p.Cursor == "" {
 			p.Cursor = byLabel.Next
 		}
-		return e.p.ListSubjects(e.ctx, tenant.SubjectFilter{Order: tenant.OrderLabel}, p)
+		return e.p.ListPatients(e.ctx, tenant.PatientFilter{Order: tenant.OrderLabel}, p)
 	})
-	e.wantList("subjects by label after its first page, with others archived", subjectLabels(rest), []string{"sub-c", "sub-d", "sub-z"})
-	next, err := e.p.ListScans(e.ctx, tenant.ScanFilter{Order: tenant.OrderSeriesDescription}, master.Page{Limit: 10, Cursor: scans.Next})
-	e.ok("ListScans", err)
-	e.wantList("the first page by description", scanPaths(scans.Items), []string{"sub-a/ses-2/scan-ct"})
-	e.wantList("scans by description after the first page, with one archived after it", scanPaths(next.Items),
-		[]string{"Sub-B/Ses-X/scan-dwi", "sub-a/ses-1/scan-loc", "sub-c/ses-1/scan-pt", "sub-a/ses-1/scan-t1", "sub-d/ses-1/scan-1"})
+	e.wantList("patients by label after its first page, with others archived", patientLabels(rest), []string{"pat-c", "pat-d", "pat-z"})
+	next, err := e.p.ListSeries(e.ctx, tenant.SeriesFilter{Order: tenant.OrderSeriesDescription}, master.Page{Limit: 10, Cursor: seriesList.Next})
+	e.ok("ListSeries", err)
+	e.wantList("the first page by description", seriesPaths(seriesList.Items), []string{"pat-a/stu-2/ser-ct"})
+	e.wantList("series by description after the first page, with one archived after it", seriesPaths(next.Items),
+		[]string{"Pat-B/Stu-X/ser-dwi", "pat-a/stu-1/ser-loc", "pat-c/stu-1/ser-pt", "pat-a/stu-1/ser-t1", "pat-d/stu-1/ser-1"})
 
 	for what, call := range map[string]func() error{
 		"a newest cursor with the label order": func() error {
-			_, err := e.p.ListSubjects(e.ctx, tenant.SubjectFilter{Order: tenant.OrderLabel}, master.Page{Limit: 1, Cursor: first.Next})
+			_, err := e.p.ListPatients(e.ctx, tenant.PatientFilter{Order: tenant.OrderLabel}, master.Page{Limit: 1, Cursor: first.Next})
 			return err
 		},
 		"a cursor with another filter": func() error {
-			_, err := e.p.ListSubjects(e.ctx, tenant.SubjectFilter{Order: tenant.OrderLabel, LabelPrefix: "sub"},
+			_, err := e.p.ListPatients(e.ctx, tenant.PatientFilter{Order: tenant.OrderLabel, LabelPrefix: "pat"},
 				master.Page{Limit: 1, Cursor: byLabel.Next})
 			return err
 		},
-		"a subject list's cursor in the session list": func() error {
-			_, err := e.p.ListSessions(e.ctx, tenant.SessionFilter{}, master.Page{Limit: 1, Cursor: first.Next})
+		"a patient list's cursor in the study list": func() error {
+			_, err := e.p.ListStudies(e.ctx, tenant.StudyFilter{}, master.Page{Limit: 1, Cursor: first.Next})
 			return err
 		},
-		"a cursor with another subject": func() error {
-			_, err := e.p.ListSessions(e.ctx, tenant.SessionFilter{SubjectLabel: "sub-c"}, master.Page{Limit: 1, Cursor: sessions.Next})
+		"a cursor with another patient": func() error {
+			_, err := e.p.ListStudies(e.ctx, tenant.StudyFilter{PatientLabel: "pat-c"}, master.Page{Limit: 1, Cursor: studies.Next})
 			return err
 		},
 		"a cursor cut short": func() error {
-			_, err := e.p.ListSubjects(e.ctx, tenant.SubjectFilter{}, master.Page{Limit: 1, Cursor: first.Next[:len(first.Next)-2]})
+			_, err := e.p.ListPatients(e.ctx, tenant.PatientFilter{}, master.Page{Limit: 1, Cursor: first.Next[:len(first.Next)-2]})
 			return err
 		},
-		"a cursor of the instance list in the scan list": func() error {
-			_, c, err := e.p.ListHeldInstances(e.ctx, label.Path{Subject: "sub-a", Session: "ses-1", Scan: "scan-t1"}, master.Page{Limit: 1})
+		"a cursor of the instance list in the series list": func() error {
+			_, c, err := e.p.ListHeldInstances(e.ctx, label.Path{Patient: "pat-a", Study: "stu-1", Series: "ser-t1"}, master.Page{Limit: 1})
 			e.ok("ListHeldInstances", err)
-			_, err = e.p.ListScans(e.ctx, tenant.ScanFilter{}, master.Page{Limit: 1, Cursor: c})
+			_, err = e.p.ListSeries(e.ctx, tenant.SeriesFilter{}, master.Page{Limit: 1, Cursor: c})
 			return err
 		},
 	} {
 		e.wantKind(what, call(), fault.Invalid)
 	}
 	other := e.open(e.T, "other-tenant")
-	_, err = other.ListSubjects(e.ctx, tenant.SubjectFilter{}, master.Page{Limit: 1, Cursor: first.Next})
+	_, err = other.ListPatients(e.ctx, tenant.PatientFilter{}, master.Page{Limit: 1, Cursor: first.Next})
 	e.wantKind("a cursor of another tenant", err, fault.Invalid)
 }
 
-// testCatalogInstances guards the reads of a scan's instances by its
+// testCatalogInstances guards the reads of a series' instances by its
 // labels: every instance held, whichever reception confirmed it, in order
 // of SOP Instance UID and paged, never a claim not confirmed; one instance
-// by the scan's labels and its UID, NotFound when the scan does not hold
-// it (held in another scan, only claimed, or not there) and when the scan
+// by the series' labels and its UID, NotFound when the series does not hold
+// it (held in another series, only claimed, or not there) and when the series
 // is not there.
 func testCatalogInstances(e *penv) {
 	e.catalogTenant()
-	t1 := label.Path{Subject: "sub-a", Session: "ses-1", Scan: "scan-t1"}
-	// A later arrival of the study adds one instance to scan-t1 and claims
+	t1 := label.Path{Patient: "pat-a", Study: "stu-1", Series: "ser-t1"}
+	// A later arrival of the study adds one instance to ser-t1 and claims
 	// another without confirming it.
 	r, _, err := e.p.OpenReception(e.ctx, "recv-a", uidOf(1, 1), e.id("rc"), at(90))
 	e.ok("OpenReception", err)
@@ -346,16 +346,18 @@ func testCatalogInstances(e *penv) {
 	e.ok("AddReceivedFiles", err)
 	r = e.stepTo(r, "identified", "store")
 	e.claim(r, claimOf(claimed))
-	e.commitValues(r, t1, 95, tenant.ScanValuesOf("", "MR", "", ""), []tenant.ReceivedFile{held})
+	e.commitValues(r, t1, 95, tenant.SeriesValuesOf("", "MR", "", ""), []tenant.ReceivedFile{held})
 
-	got := allPages(e, 2, func(p master.Page) ([]tenant.ScanInstance, string, error) { return e.p.ListHeldInstances(e.ctx, t1, p) })
+	got := allPages(e, 2, func(p master.Page) ([]tenant.SeriesInstance, string, error) {
+		return e.p.ListHeldInstances(e.ctx, t1, p)
+	})
 	var uids []string
 	for _, in := range got {
 		uids = append(uids, in.SOPInstanceUID)
 	}
 	want := []string{instanceOf(1, 0, 0), instanceOf(1, 0, 1), instanceOf(1, 0, 2), held.SOPInstanceUID}
 	slices.Sort(want)
-	e.wantList("a scan's held instances", uids, want)
+	e.wantList("a series' held instances", uids, want)
 	if len(got) == 4 {
 		for _, in := range got {
 			if in.SOPInstanceUID == held.SOPInstanceUID && (in.ReceptionID != r.ID || in.Size != held.Size || in.Storage != "store" ||
@@ -373,26 +375,26 @@ func testCatalogInstances(e *penv) {
 		path label.Path
 		uid  string
 	}{
-		"an instance only claimed":      {t1, claimed.SOPInstanceUID},
-		"an instance of another scan":   {t1, instanceOf(1, 1, 0)},
-		"an instance not there":         {t1, uidOf(3, 99999)},
-		"a scan in another case":        {label.Path{Subject: "sub-a", Session: "ses-1", Scan: "Scan-t1"}, instanceOf(1, 0, 0)},
-		"the right UID in another scan": {label.Path{Subject: "sub-a", Session: "ses-1", Scan: "scan-loc"}, instanceOf(1, 0, 0)},
+		"an instance only claimed":        {t1, claimed.SOPInstanceUID},
+		"an instance of another series":   {t1, instanceOf(1, 1, 0)},
+		"an instance not there":           {t1, uidOf(3, 99999)},
+		"a series in another case":        {label.Path{Patient: "pat-a", Study: "stu-1", Series: "Ser-t1"}, instanceOf(1, 0, 0)},
+		"the right UID in another series": {label.Path{Patient: "pat-a", Study: "stu-1", Series: "ser-loc"}, instanceOf(1, 0, 0)},
 	} {
 		_, err := e.p.HeldInstance(e.ctx, c.path, c.uid)
 		e.wantKind("HeldInstance of "+what, err, fault.NotFound)
 	}
 	_, err = e.p.HeldInstance(e.ctx, t1, "not-a-uid")
 	e.wantKind("HeldInstance of a UID that is not one", err, fault.Invalid)
-	_, _, err = e.p.ListHeldInstances(e.ctx, label.Path{Subject: "sub-a", Session: "ses-1", Scan: "scan-none"}, master.Page{Limit: 10})
-	e.wantKind("ListHeldInstances of a scan not there", err, fault.NotFound)
+	_, _, err = e.p.ListHeldInstances(e.ctx, label.Path{Patient: "pat-a", Study: "stu-1", Series: "ser-none"}, master.Page{Limit: 10})
+	e.wantKind("ListHeldInstances of a series not there", err, fault.NotFound)
 	_, next, err := e.p.ListHeldInstances(e.ctx, t1, master.Page{Limit: 1})
 	e.ok("ListHeldInstances", err)
-	_, _, err = e.p.ListHeldInstances(e.ctx, label.Path{Subject: "sub-a", Session: "ses-1", Scan: "scan-loc"}, master.Page{Limit: 1, Cursor: next})
-	e.wantKind("an instance cursor with another scan", err, fault.Invalid)
+	_, _, err = e.p.ListHeldInstances(e.ctx, label.Path{Patient: "pat-a", Study: "stu-1", Series: "ser-loc"}, master.Page{Limit: 1, Cursor: next})
+	e.wantKind("an instance cursor with another series", err, fault.Invalid)
 }
 
-// testCatalogValuesKept guards that a scan and a session keep the first
+// testCatalogValuesKept guards that a series and a study keep the first
 // header values they were given: a later commit with other values changes
 // none of them (a listing's order does not move under a reader), and fills
 // each one still empty, which the lists then find it by.
@@ -410,39 +412,39 @@ func testCatalogValuesKept(e *penv) {
 	_, err = e.p.AddReceivedFiles(e.ctx, []tenant.ReceivedFile{sr, dwi}, at(101), nil)
 	e.ok("AddReceivedFiles", err)
 	r = e.stepTo(r, "identified", "store")
-	e.commitValues(r, label.Path{Subject: "Sub-B", Session: "Ses-X", Scan: "scan-sr"}, 110,
-		tenant.ScanValuesOf("20220202", "OT", "Report", "9"), []tenant.ReceivedFile{sr})
-	e.commitValues(r, label.Path{Subject: "Sub-B", Session: "Ses-X", Scan: "scan-dwi"}, 111,
-		tenant.ScanValuesOf("20230303", "CT", "other", "1"), []tenant.ReceivedFile{dwi})
+	e.commitValues(r, label.Path{Patient: "Pat-B", Study: "Stu-X", Series: "ser-sr"}, 110,
+		tenant.SeriesValuesOf("20220202", "OT", "Report", "9"), []tenant.ReceivedFile{sr})
+	e.commitValues(r, label.Path{Patient: "Pat-B", Study: "Stu-X", Series: "ser-dwi"}, 111,
+		tenant.SeriesValuesOf("20230303", "CT", "other", "1"), []tenant.ReceivedFile{dwi})
 
-	scan, err := e.p.CatalogScan(e.ctx, label.Path{Subject: "Sub-B", Session: "Ses-X", Scan: "scan-sr"})
-	e.ok("CatalogScan", err)
-	if scan.Values != (tenant.ScanValues{Modality: "SR", SeriesDescription: "Report", SeriesNumber: 9, HasSeriesNumber: true}) {
-		e.Errorf("a scan's empty values after a later commit: %+v, want the modality kept and the rest filled", scan.Values)
+	series, err := e.p.CatalogSeries(e.ctx, label.Path{Patient: "Pat-B", Study: "Stu-X", Series: "ser-sr"})
+	e.ok("CatalogSeries", err)
+	if series.Values != (tenant.SeriesValues{Modality: "SR", SeriesDescription: "Report", SeriesNumber: 9, HasSeriesNumber: true}) {
+		e.Errorf("a series' empty values after a later commit: %+v, want the modality kept and the rest filled", series.Values)
 	}
-	scan, err = e.p.CatalogScan(e.ctx, label.Path{Subject: "Sub-B", Session: "Ses-X", Scan: "scan-dwi"})
-	e.ok("CatalogScan", err)
-	if scan.Values != (tenant.ScanValues{Modality: "MR", SeriesDescription: "dwi b1000", SeriesNumber: 7, HasSeriesNumber: true}) ||
-		!scan.Updated.Equal(at(111)) || scan.Instances != 5 || scan.Receiver != "recv-a" {
-		e.Errorf("a scan's held values after a later commit with others: %+v", scan)
+	series, err = e.p.CatalogSeries(e.ctx, label.Path{Patient: "Pat-B", Study: "Stu-X", Series: "ser-dwi"})
+	e.ok("CatalogSeries", err)
+	if series.Values != (tenant.SeriesValues{Modality: "MR", SeriesDescription: "dwi b1000", SeriesNumber: 7, HasSeriesNumber: true}) ||
+		!series.Updated.Equal(at(111)) || series.Instances != 5 || series.Receiver != "recv-a" {
+		e.Errorf("a series' held values after a later commit with others: %+v", series)
 	}
-	ses, err := e.p.CatalogSession(e.ctx, "Sub-B", "Ses-X")
-	e.ok("CatalogSession", err)
+	ses, err := e.p.CatalogStudy(e.ctx, "Pat-B", "Stu-X")
+	e.ok("CatalogStudy", err)
 	if ses.StudyDate != "20220202" || !slices.Equal(ses.Modalities, []string{"MR", "SR"}) || ses.Receiver != "recv-a" ||
 		!ses.Updated.Equal(at(111)) || !ses.Created.Equal(at(30)) {
-		e.Errorf("a session after a later arrival: %+v, want its empty study date filled and the rest kept", ses)
+		e.Errorf("a study after a later arrival: %+v, want its empty study date filled and the rest kept", ses)
 	}
-	got, _ := catalogPages(e, 10, func(p master.Page) (tenant.CatalogPage[tenant.CatalogScan], error) {
-		return e.p.ListScans(e.ctx, tenant.ScanFilter{Order: tenant.OrderSeriesDescription, DescriptionPrefix: "rep"}, p)
+	got, _ := catalogPages(e, 10, func(p master.Page) (tenant.CatalogPage[tenant.CatalogSeries], error) {
+		return e.p.ListSeries(e.ctx, tenant.SeriesFilter{Order: tenant.OrderSeriesDescription, DescriptionPrefix: "rep"}, p)
 	})
-	e.wantList("a description filled later", scanPaths(got), []string{"Sub-B/Ses-X/scan-sr"})
-	dated, _ := catalogPages(e, 10, func(p master.Page) (tenant.CatalogPage[tenant.CatalogSession], error) {
-		return e.p.ListSessions(e.ctx, tenant.SessionFilter{Order: tenant.OrderStudyDate, StudyDateStart: "20220101"}, p)
+	e.wantList("a description filled later", seriesPaths(got), []string{"Pat-B/Stu-X/ser-sr"})
+	dated, _ := catalogPages(e, 10, func(p master.Page) (tenant.CatalogPage[tenant.CatalogStudy], error) {
+		return e.p.ListStudies(e.ctx, tenant.StudyFilter{Order: tenant.OrderStudyDate, StudyDateStart: "20220101"}, p)
 	})
-	e.wantList("a study date filled later", sessionPaths(dated), []string{"Sub-B/Ses-X"})
-	_, err = e.p.CommitScan(e.ctx, tenant.ScanCommit{ReceptionID: r.ID, StudyUID: r.StudyUID, SeriesUID: seriesOf(3, 0),
-		SubjectLabel: "Sub-B", SessionLabel: "Ses-X", ScanLabel: "scan-sr", Storage: "store", At: at(120),
-		Values: tenant.ScanValues{Modality: "mr"}, Instances: []tenant.ConfirmedInstance{{SOPInstanceUID: sr.SOPInstanceUID,
-			Key: "data/Sub-B/Ses-X/scan-sr/" + sr.SOPInstanceUID + ".dcm", Size: 1, ArchivedSHA256: sum(1)}}})
+	e.wantList("a study date filled later", studyPaths(dated), []string{"Pat-B/Stu-X"})
+	_, err = e.p.CommitSeries(e.ctx, tenant.SeriesCommit{ReceptionID: r.ID, StudyUID: r.StudyUID, SeriesUID: seriesOf(3, 0),
+		PatientLabel: "Pat-B", StudyLabel: "Stu-X", SeriesLabel: "ser-sr", Storage: "store", At: at(120),
+		Values: tenant.SeriesValues{Modality: "mr"}, Instances: []tenant.ConfirmedInstance{{SOPInstanceUID: sr.SOPInstanceUID,
+			Key: "data/Pat-B/Stu-X/ser-sr/" + sr.SOPInstanceUID + ".dcm", Size: 1, ArchivedSHA256: sum(1)}}})
 	e.wantKind("a commit with a value not of its kind", err, fault.Invalid)
 }

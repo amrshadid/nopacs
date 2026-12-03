@@ -1,11 +1,11 @@
-// Package naming is a receiver's naming rule: how the subject, session and
-// scan labels of a new scan are made from the attributes of its first file.
+// Package naming is a receiver's naming rule: how the patient, study and
+// series labels of a new series are made from the attributes of its first file.
 //
 // It is a package of its own because a rule has a written form that a person
 // sets on a receiver and the server stores, and that form is parsed and
 // checked when it is set, not when a file arrives: a mistake in a rule is
 // refused at the command line instead of sending a whole study to
-// quarantine. The parsed rule is then applied to every new scan.
+// quarantine. The parsed rule is then applied to every new series.
 //
 // # The written form
 //
@@ -13,7 +13,7 @@
 //
 // A template is literal text and placeholders in braces. A placeholder names
 // a DICOM attribute by keyword, {PatientID}, or by tag, {(0010,4000)}, or a
-// part taken out by the pattern, {subject}. Any of them after '#',
+// part taken out by the pattern, {patient}. Any of them after '#',
 // {#PatientID}, gives the keyed hash of the value instead of the value:
 // HashLength characters that say nothing of the value to anyone without the
 // tenant's key (HashText defines them). The key is a secret the caller
@@ -27,7 +27,7 @@
 // A pattern takes named parts out of one attribute's value, which is how
 // sites tell a scanner where data goes today: the operator types
 // "Proj^Sub01^Visit2" into Patient Comments, and the pattern
-// ^(?P<project>[^^]+)\^(?P<subject>[^^]+)\^(?P<visit>[^^]+)$ gives three
+// ^(?P<project>[^^]+)\^(?P<patient>[^^]+)\^(?P<visit>[^^]+)$ gives three
 // parts the templates use. The pattern must match the whole value.
 //
 // Parts may also be given from outside the file's attributes: an import
@@ -37,20 +37,20 @@
 // part both the pattern and the import would fill, is refused when the
 // rule is set.
 //
-// One placeholder is not an attribute: {#SubjectIdentity}
-// (IdentityPlaceholder) is the keyed hash of the file's subject identity,
+// One placeholder is not an attribute: {#PatientIdentity}
+// (IdentityPlaceholder) is the keyed hash of the file's patient identity,
 // its Patient ID with the Issuer of Patient ID and its qualifiers, or with
 // the receiver's namespace when the file names no issuer
-// (SubjectIdentity, ReadSubjectIdentity). It is only ever hashed.
+// (PatientIdentity, ReadPatientIdentity). It is only ever hashed.
 //
-// The default rule is subject sub-{#SubjectIdentity}, session
-// ses-{#StudyInstanceUID}, scan scan-{#SeriesInstanceUID}: by default no
+// The default rule is patient pat-{#PatientIdentity}, study
+// stu-{#StudyInstanceUID}, series ser-{#SeriesInstanceUID}: by default no
 // label, and so no storage key, list or event, carries an identifier the
 // sender gave. A site that wants readable labels writes its own rule, and
 // its labels are then exactly as identifying as that rule. A default leans
 // only on attributes every instance must carry with a value (PS3.3 Type 1),
 // so a well-formed file is never quarantined for a date or a number it may
-// leave empty. Patient ID, Type 2, is the one exception: a subject's label
+// leave empty. Patient ID, Type 2, is the one exception: a patient's label
 // has to come from somewhere, and a file naming no patient is held for a
 // person.
 //
@@ -67,7 +67,7 @@
 // the fault, and the caller quarantines the file. A hashed value may hold
 // any character, since only its hash reaches the label, but it too must be
 // present and not empty: the empty string hashes as well as any value, and
-// would make every file without the attribute one subject. A label is never
+// would make every file without the attribute one patient. A label is never
 // cleaned up silently, because two different values could be cleaned into
 // one label and their data mixed.
 //

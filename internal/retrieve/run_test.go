@@ -23,7 +23,7 @@ type fakeStore struct {
 	tenant.Retrieves
 	mu         sync.Mutex
 	job        tenant.RetrieveJob
-	studies    []tenant.RetrieveStudy
+	studyUIDs  []tenant.RetrieveStudy
 	node       tenant.Node
 	receiver   tenant.Receiver
 	receptions []tenant.Reception
@@ -47,7 +47,7 @@ func (f *fakeStore) RetrieveStudies(_ context.Context, _ string, after, _ int) (
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var out []tenant.RetrieveStudy
-	for _, s := range f.studies {
+	for _, s := range f.studyUIDs {
 		if s.Unit > after {
 			out = append(out, s)
 		}
@@ -62,9 +62,9 @@ func (f *fakeStore) RetrieveSelection(context.Context, string) ([]byte, error) {
 func (f *fakeStore) StartRetrieveStudy(_ context.Context, _ string, unit int, now time.Time) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.studies[unit].State = tenant.RetrieveRetrieving
-	if f.studies[unit].Started.IsZero() {
-		f.studies[unit].Started = now
+	f.studyUIDs[unit].State = tenant.RetrieveRetrieving
+	if f.studyUIDs[unit].Started.IsZero() {
+		f.studyUIDs[unit].Started = now
 	}
 	return nil
 }
@@ -73,7 +73,7 @@ func (f *fakeStore) RecordRetrieveAnswer(_ context.Context, a tenant.RetrieveAns
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.answers = append(f.answers, a)
-	s := &f.studies[a.Unit]
+	s := &f.studyUIDs[a.Unit]
 	s.State, s.Answered, s.Foreign = tenant.RetrieveArriving, a.Now, a.Foreign
 	if a.Failed {
 		s.State, s.Detail = tenant.RetrieveFailed, a.Detail
@@ -88,7 +88,7 @@ func (f *fakeStore) FinishRetrieveStudy(_ context.Context, a tenant.RetrieveArri
 		return err
 	}
 	f.finished = append(f.finished, a)
-	s := &f.studies[a.Unit]
+	s := &f.studyUIDs[a.Unit]
 	s.State, s.Differs, s.Detail, s.ArchivedStudyUID, s.Received = tenant.RetrieveDone, a.Differs, a.Detail, a.ArchivedStudyUID, a.Received
 	return nil
 }
@@ -133,7 +133,7 @@ func newFake(n int, method tenant.NodeMethod) *fakeStore {
 	f := &fakeStore{job: tenant.RetrieveJob{Job: tenant.Job{ID: "j1", Kind: tenant.JobRetrieve, State: tenant.JobQueued}, Node: "pacs",
 		Receiver: "scanner", Method: method}}
 	for i := range n {
-		f.studies = append(f.studies, tenant.RetrieveStudy{Unit: i, State: tenant.RetrieveQueued, Expected: tenant.UnknownExpected})
+		f.studyUIDs = append(f.studyUIDs, tenant.RetrieveStudy{Unit: i, State: tenant.RetrieveQueued, Expected: tenant.UnknownExpected})
 	}
 	f.node = tenant.Node{Name: "pacs", Type: tenant.NodeDIMSE, MaxAssociations: 2, Receiver: "scanner",
 		DIMSE: tenant.DIMSENode{Method: method}}
@@ -148,7 +148,7 @@ func newFake(n int, method tenant.NodeMethod) *fakeStore {
 func runner(t *testing.T, f *fakeStore, client func(context.Context, tenant.Node) (*remote.Client, error), now *time.Time) *Runner {
 	t.Helper()
 	r, err := New(Config{Store: f, Selection: func(string, []byte) ([]string, error) {
-		out := make([]string, len(f.studies))
+		out := make([]string, len(f.studyUIDs))
 		for i := range out {
 			out[i] = "1.2.840.10." + string(rune('1'+i))
 		}
@@ -175,8 +175,8 @@ func TestANodeThatCannotBeReachedForGoodFailsItsStudies(t *testing.T) {
 	transient := runner(t, f, func(context.Context, tenant.Node) (*remote.Client, error) {
 		return nil, fault.New(fault.Unavailable, "not ready")
 	}, &now)
-	if _, err := transient.Run(context.Background(), "j1"); err == nil || f.studies[0].State != tenant.RetrieveQueued {
-		t.Fatalf("a passing failure: %v, %s", err, f.studies[0].State)
+	if _, err := transient.Run(context.Background(), "j1"); err == nil || f.studyUIDs[0].State != tenant.RetrieveQueued {
+		t.Fatalf("a passing failure: %v, %s", err, f.studyUIDs[0].State)
 	}
 	refused := runner(t, f, func(context.Context, tenant.Node) (*remote.Client, error) {
 		return nil, fault.New(fault.Precondition, "the host resolves to no address sender.destinations allows")
@@ -185,7 +185,7 @@ func TestANodeThatCannotBeReachedForGoodFailsItsStudies(t *testing.T) {
 	if err != nil || !res.Ended || f.ended != tenant.JobFailed {
 		t.Fatalf("a node refused for good: %+v, %v, ended %s", res, err, f.ended)
 	}
-	for _, s := range f.studies {
+	for _, s := range f.studyUIDs {
 		if s.State != tenant.RetrieveFailed || s.Detail != tenant.RetrieveDetailUnreachable {
 			t.Errorf("study %d: %s %q", s.Unit, s.State, s.Detail)
 		}
@@ -205,8 +205,8 @@ func TestTheJobsMethodDecidesTheReceiversType(t *testing.T) {
 	if _, err := r.Run(context.Background(), "j1"); err != nil {
 		t.Fatal(err)
 	}
-	if f.studies[0].State != tenant.RetrieveFailed || f.studies[0].Detail != tenant.RetrieveDetailNoReceiver {
-		t.Fatalf("a job receiver for a C-MOVE job: %s %q", f.studies[0].State, f.studies[0].Detail)
+	if f.studyUIDs[0].State != tenant.RetrieveFailed || f.studyUIDs[0].Detail != tenant.RetrieveDetailNoReceiver {
+		t.Fatalf("a job receiver for a C-MOVE job: %s %q", f.studyUIDs[0].State, f.studyUIDs[0].Detail)
 	}
 }
 
@@ -218,7 +218,7 @@ func TestTheJobsMethodDecidesTheReceiversType(t *testing.T) {
 func TestAStudyStillArrivingIsCountedPastTheBound(t *testing.T) {
 	now := t0
 	f := newFake(1, tenant.NodeMove)
-	f.studies[0].State, f.studies[0].Started, f.studies[0].Answered = tenant.RetrieveArriving, t0, t0
+	f.studyUIDs[0].State, f.studyUIDs[0].Started, f.studyUIDs[0].Answered = tenant.RetrieveArriving, t0, t0
 	f.receptions = []tenant.Reception{{ID: "r1", StudyUID: "2.25.1", State: "receiving", Started: t0.Add(time.Second), LastFile: t0.Add(time.Second),
 		Counts: tenant.ReceptionCounts{FilesReceived: 2}}}
 	r := runner(t, f, func(context.Context, tenant.Node) (*remote.Client, error) {
@@ -226,14 +226,14 @@ func TestAStudyStillArrivingIsCountedPastTheBound(t *testing.T) {
 		return nil, fault.New(fault.Internal, "no client")
 	}, &now)
 	res, err := r.Run(context.Background(), "j1")
-	if err != nil || !res.Waiting || f.studies[0].State != tenant.RetrieveArriving {
-		t.Fatalf("before the bound: %+v, %v, %s", res, err, f.studies[0].State)
+	if err != nil || !res.Waiting || f.studyUIDs[0].State != tenant.RetrieveArriving {
+		t.Fatalf("before the bound: %+v, %v, %s", res, err, f.studyUIDs[0].State)
 	}
 	now = t0.Add(DefaultMaxArriving + time.Minute)
 	if _, err := r.Run(context.Background(), "j1"); err != nil {
 		t.Fatal(err)
 	}
-	s := f.studies[0]
+	s := f.studyUIDs[0]
 	if s.State != tenant.RetrieveDone || !s.Differs || s.Detail != tenant.RetrieveDetailWaitedTooLong || s.Received != 2 || s.ArchivedStudyUID != "2.25.1" {
 		t.Fatalf("past the bound: %+v", s)
 	}

@@ -26,41 +26,41 @@ def reader(archive):
         yield c
 
 
-def scans_of(reader):
-    """Walk the catalog from the subject to each scan: (subject, session, scan) messages."""
+def series_of(reader):
+    """Walk the catalog from the patient to each series: (patient, study, series) messages."""
     out = []
-    for sub in reader.pages(reader.catalog.ListSubjects, catalog_pb2.ListSubjectsRequest(tenant=TENANT), "subjects"):
-        for ses in reader.pages(reader.catalog.ListSessions, catalog_pb2.ListSessionsRequest(tenant=TENANT, subject_label=sub.label), "sessions"):
-            for scan in reader.pages(reader.catalog.ListScans, catalog_pb2.ListScansRequest(
-                    tenant=TENANT, subject_label=sub.label, session_label=ses.label), "scans"):
-                out.append((sub, ses, scan))
+    for sub in reader.pages(reader.catalog.ListPatients, catalog_pb2.ListPatientsRequest(tenant=TENANT), "patients"):
+        for ses in reader.pages(reader.catalog.ListStudies, catalog_pb2.ListStudiesRequest(tenant=TENANT, patient_label=sub.label), "studies"):
+            for series in reader.pages(reader.catalog.ListSeries, catalog_pb2.ListSeriesRequest(
+                    tenant=TENANT, patient_label=sub.label, study_label=ses.label), "series"):
+                out.append((sub, ses, series))
     return out
 
 
-def test_the_catalog_lists_the_study_as_subject_session_scans(reader):
-    """One subject, one session, two scans with the instance counts the study has."""
-    walked = scans_of(reader)
-    assert sorted(scan.instance_count for _, _, scan in walked) == [1, 2]
+def test_the_catalog_lists_the_study_as_patient_study_series(reader):
+    """One patient, one study, two series with the instance counts the study has."""
+    walked = series_of(reader)
+    assert sorted(series.instance_count for _, _, series in walked) == [1, 2]
     sub, ses, _ = walked[0]
-    assert sub.session_count == 1 and sub.instance_count == 3
-    assert ses.scan_count == 2 and "CT" in ses.modalities
-    page = reader.catalog.ListSubjects(catalog_pb2.ListSubjectsRequest(tenant=TENANT, page_size=1))
-    assert len(page.subjects) == 1 and page.next_page_token == ""
+    assert sub.study_count == 1 and sub.instance_count == 3
+    assert ses.series_count == 2 and "CT" in ses.modalities
+    page = reader.catalog.ListPatients(catalog_pb2.ListPatientsRequest(tenant=TENANT, page_size=1))
+    assert len(page.patients) == 1 and page.next_page_token == ""
     assert not page.HasField("total_count") or page.total_count == 1
-    for _, _, scan in walked:
-        assert scan.modality == "CT" and len(scan.manifest_sha256) == 64
+    for _, _, series in walked:
+        assert series.modality == "CT" and len(series.manifest_sha256) == 64
 
 
-def test_scan_metadata_is_dicom_json_that_pydicom_agrees_with(reader):
+def test_series_metadata_is_dicom_json_that_pydicom_agrees_with(reader):
     """Each instance's header names the SOP Instance UID and modality its file holds."""
     pydicom = pytest.importorskip("pydicom")
     uids = {pydicom.dcmread(CORPUS / f, stop_before_pixels=True).SOPInstanceUID for f in STUDY}
     seen = set()
-    for sub, ses, scan in scans_of(reader):
-        res = reader.metadata.GetScanMetadata(metadata_pb2.GetScanMetadataRequest(
-            tenant=TENANT, subject_label=sub.label, session_label=ses.label, scan_label=scan.label))
-        assert res.manifest_sha256 == scan.manifest_sha256
-        assert len(res.instances) == scan.instance_count
+    for sub, ses, series in series_of(reader):
+        res = reader.metadata.GetSeriesMetadata(metadata_pb2.GetSeriesMetadataRequest(
+            tenant=TENANT, patient_label=sub.label, study_label=ses.label, series_label=series.label))
+        assert res.manifest_sha256 == series.manifest_sha256
+        assert len(res.instances) == series.instance_count
         for inst in res.instances:
             header = json.loads(inst.dicom_json)
             assert header["00080060"]["Value"] == ["CT"]
@@ -70,12 +70,12 @@ def test_scan_metadata_is_dicom_json_that_pydicom_agrees_with(reader):
 
 
 def collect(stream):
-    """Read a ReadFiles stream into [(announcement, bytes)] and the scan markers."""
+    """Read a ReadFiles stream into [(announcement, bytes)] and the series markers."""
     files, markers, cur, chunks = [], [], None, []
     for msg in stream:
         part = msg.WhichOneof("part")
-        if part == "scan":
-            markers.append(msg.scan)
+        if part == "series":
+            markers.append(msg.series)
         elif part == "file":
             if cur is not None:
                 files.append((cur, b"".join(chunks)))
@@ -90,8 +90,8 @@ def collect(stream):
 
 def test_read_files_streams_the_archived_bytes_checked_by_their_checksums(reader, archive):
     """Every file's SHA-256 is the announced one and the one of the file on the storage."""
-    sub, _, _ = scans_of(reader)[0]
-    files, markers = collect(reader.data.ReadFiles(data_pb2.ReadFilesRequest(tenant=TENANT, subject_label=sub.label)))
+    sub, _, _ = series_of(reader)[0]
+    files, markers = collect(reader.data.ReadFiles(data_pb2.ReadFilesRequest(tenant=TENANT, patient_label=sub.label)))
     assert len(files) == len(STUDY) and len(markers) == 2
     got = []
     for ann, body in files:
@@ -101,7 +101,7 @@ def test_read_files_streams_the_archived_bytes_checked_by_their_checksums(reader
     # What the server streamed is what lies in the directory storage.
     on_disk = sorted(hashlib.sha256(f.read_bytes()).hexdigest() for f in archive.stored.rglob("*.dcm"))
     assert sorted(got) == on_disk
-    assert {m.manifest_sha256 for m in markers} == {scan.manifest_sha256 for _, _, scan in scans_of(reader)}
+    assert {m.manifest_sha256 for m in markers} == {series.manifest_sha256 for _, _, series in series_of(reader)}
 
 
 def test_streamed_files_are_the_instances_that_were_sent(reader):
@@ -113,8 +113,8 @@ def test_streamed_files_are_the_instances_that_were_sent(reader):
     for f in STUDY:
         ds = pydicom.dcmread(CORPUS / f)
         sent[ds.SOPInstanceUID] = bytes(ds.PixelData)
-    sub, _, _ = scans_of(reader)[0]
-    files, _ = collect(reader.data.ReadFiles(data_pb2.ReadFilesRequest(tenant=TENANT, subject_label=sub.label)))
+    sub, _, _ = series_of(reader)[0]
+    files, _ = collect(reader.data.ReadFiles(data_pb2.ReadFilesRequest(tenant=TENANT, patient_label=sub.label)))
     got = {}
     for _, body in files:
         ds = pydicom.dcmread(io.BytesIO(body))
@@ -124,14 +124,14 @@ def test_streamed_files_are_the_instances_that_were_sent(reader):
 
 def test_a_stream_resumes_after_the_last_whole_instance_and_announces_alone(reader):
     """start_after continues where a stream stopped; announce_only sends no bytes."""
-    sub, _, _ = scans_of(reader)[0]
-    everything, _ = collect(reader.data.ReadFiles(data_pb2.ReadFilesRequest(tenant=TENANT, subject_label=sub.label)))
+    sub, _, _ = series_of(reader)[0]
+    everything, _ = collect(reader.data.ReadFiles(data_pb2.ReadFilesRequest(tenant=TENANT, patient_label=sub.label)))
     first = everything[0][0]
     rest, _ = collect(reader.data.ReadFiles(data_pb2.ReadFilesRequest(
-        tenant=TENANT, subject_label=sub.label,
-        start_after=data_pb2.ReadPosition(session_label=first.session_label, scan_label=first.scan_label, instance_id=first.instance_id))))
+        tenant=TENANT, patient_label=sub.label,
+        start_after=data_pb2.ReadPosition(study_label=first.study_label, series_label=first.series_label, instance_id=first.instance_id))))
     assert [a.instance_id for a, _ in rest] == [a.instance_id for a, _ in everything[1:]]
-    only = list(reader.data.ReadFiles(data_pb2.ReadFilesRequest(tenant=TENANT, subject_label=sub.label, announce_only=True)))
+    only = list(reader.data.ReadFiles(data_pb2.ReadFilesRequest(tenant=TENANT, patient_label=sub.label, announce_only=True)))
     assert all(m.WhichOneof("part") != "chunk" for m in only)
     assert sum(m.WhichOneof("part") == "file" for m in only) == len(STUDY)
 
@@ -144,9 +144,9 @@ def test_a_download_link_fetches_the_instance_without_a_key(reader):
     import urllib.request
 
     made = 0
-    for sub, ses, scan in scans_of(reader):
-        links = reader.make_links(TENANT, sub.label, ses.label, scan.label)
-        assert len(links) == scan.instance_count
+    for sub, ses, series in series_of(reader):
+        links = reader.make_links(TENANT, sub.label, ses.label, series.label)
+        assert len(links) == series.instance_count
         for link in links:
             assert link.url.startswith(f"http://127.0.0.1:{reader._http_args[0].rsplit(':', 1)[1]}/tenants/")
             assert "redacted" in repr(link) and "link=" not in repr(link)
@@ -156,18 +156,18 @@ def test_a_download_link_fetches_the_instance_without_a_key(reader):
             assert hashlib.sha256(body).hexdigest() == link.sha256 and len(body) == link.length
             made += 1
     assert made == len(STUDY)
-    sub, ses, scan = scans_of(reader)[0]
-    short = reader.make_links(TENANT, sub.label, ses.label, scan.label, lifetime=datetime.timedelta(seconds=1))[0]
+    sub, ses, series = series_of(reader)[0]
+    short = reader.make_links(TENANT, sub.label, ses.label, series.label, lifetime=datetime.timedelta(seconds=1))[0]
     time.sleep(2)
     with pytest.raises(urllib.error.HTTPError) as caught:
         urllib.request.urlopen(short.url)
     assert caught.value.code == 401
 
 
-def test_a_scan_that_does_not_exist_is_not_found(reader):
+def test_a_series_that_does_not_exist_is_not_found(reader):
     """The error is a nopacs.Error with NOT_FOUND."""
     import grpc
 
     with pytest.raises(nopacs.Error) as caught:
-        reader.catalog.GetScan(catalog_pb2.GetScanRequest(tenant=TENANT, subject_label="nope", session_label="nope", scan_label="nope"))
+        reader.catalog.GetSeries(catalog_pb2.GetSeriesRequest(tenant=TENANT, patient_label="nope", study_label="nope", series_label="nope"))
     assert caught.value.code == grpc.StatusCode.NOT_FOUND

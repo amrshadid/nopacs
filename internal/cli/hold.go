@@ -16,7 +16,7 @@ import (
 // newHold builds the hold noun.
 func (a *app) newHold() *cobra.Command {
 	return group("hold", "Place, release, list and show the holds that stop data from going",
-		`A hold is a mark, with a reason, on a subject, a session, a scan or the whole
+		`A hold is a mark, with a reason, on a patient, a study, a series or the whole
 tenant. It has no expiry: it lasts until an admin releases it. It covers what it
 names now and what arrives under it later, and follows a relabel. While it holds,
 a delete of what it covers is refused (reason HELD), a purge of it waits, and a
@@ -27,7 +27,7 @@ A hold's record is written beside the data on each primary before the hold
 counts, and a replica that does not answer is owed it: until it has the record no
 purge removes anything from it and no switch to it swaps. Listing and showing
 need the operator role, placing and releasing the admin role. The reason of a hold is
-a person's words about a subject: it is answered only to an operator or more.`,
+a person's words about a patient: it is answered only to an operator or more.`,
 		a.newHoldList(), a.newHoldShow(), a.newHoldPlace(), a.newHoldRelease())
 }
 
@@ -59,16 +59,16 @@ func (a *app) holdDetails(h *v1.Hold) []output.Pair {
 // newHoldList builds "hold list".
 func (a *app) newHoldList() *cobra.Command {
 	var states []string
-	var subject string
+	var patient string
 	var l listFlags
 	cmd := &cobra.Command{
-		Use:   "list <tenant> [--state active|released]... [--subject LABEL]",
+		Use:   "list <tenant> [--state active|released]... [--patient LABEL]",
 		Short: "List a tenant's holds, newest first",
 		Long: `List a tenant's holds, newest first, each with what it covers, its state and its
 reason, which only an operator or more is answered. Without --state every hold
 is listed.`,
 		Example: `  nopacs hold list lab1
-  nopacs hold list lab1 --state active --subject sub-0017`,
+  nopacs hold list lab1 --state active --patient pat-0017`,
 		Args: exactArgs(1),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			if err := l.check(); err != nil {
@@ -92,7 +92,7 @@ is listed.`,
 			defer closeClient()
 			holds, more, err := fetchPages(ctx, l, func(ctx context.Context, size int32, token string) ([]*v1.Hold, string, error) {
 				res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.ListHoldsResponse, error) {
-					return c.Retention.ListHolds(ctx, &v1.ListHoldsRequest{Tenant: args[0], States: want, SubjectLabel: subject, PageSize: size, PageToken: token})
+					return c.Retention.ListHolds(ctx, &v1.ListHoldsRequest{Tenant: args[0], States: want, PatientLabel: patient, PageSize: size, PageToken: token})
 				})
 				if err != nil {
 					return nil, "", err
@@ -115,7 +115,7 @@ is listed.`,
 		}),
 	}
 	cmd.Flags().StringArrayVar(&states, "state", nil, "only holds in this state: active or released; repeat for both")
-	cmd.Flags().StringVar(&subject, "subject", "", "only the holds on this subject's label")
+	cmd.Flags().StringVar(&patient, "patient", "", "only the holds on this patient's label")
 	_ = cmd.RegisterFlagCompletionFunc("state", cobra.FixedCompletions([]string{"active", "released"}, cobra.ShellCompDirectiveNoFileComp))
 	l.add(cmd)
 	return cmd
@@ -153,15 +153,15 @@ func (a *app) newHoldPlace() *cobra.Command {
 	var whole bool
 	var reason string
 	cmd := &cobra.Command{
-		Use:   "place <tenant> (<subject>[/<session>[/<scan>]] | --whole-tenant) --reason TEXT",
-		Short: "Place a hold on a subject, a session, a scan or the whole tenant",
+		Use:   "place <tenant> (<patient>[/<study>[/<series>]] | --whole-tenant) --reason TEXT",
+		Short: "Place a hold on a patient, a study, a series or the whole tenant",
 		Long: `Place a hold. Name what it covers by labels, or with --whole-tenant for all of
-the tenant. A subject, session or scan under a committed delete that is not yet
+the tenant. A patient, study or series under a committed delete that is not yet
 purged can be held by the labels it had: its purge then waits. An active hold
 with the same target and reason is answered instead, so a repeated command places
 nothing more. The reason is kept with the hold and in the audit log. A primary
 storage that does not take the hold's record leaves nothing held.`,
-		Example: `  nopacs hold place lab1 sub-0017 --reason "litigation hold 2026-114"
+		Example: `  nopacs hold place lab1 pat-0017 --reason "litigation hold 2026-114"
   nopacs hold place lab1 --whole-tenant --reason "audit in progress"`,
 		Args: cobra.RangeArgs(1, 2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
@@ -173,20 +173,20 @@ storage that does not take the hold's record leaves nothing held.`,
 			case whole && len(args) == 2:
 				return fault.New(fault.Invalid, "give a target or --whole-tenant, not both")
 			case !whole && len(args) != 2:
-				return fault.New(fault.Invalid, "give what to hold, <subject>[/<session>[/<scan>]], or --whole-tenant")
-			case !whole && refID(args[1], "subject", "session", "scan") != "":
+				return fault.New(fault.Invalid, "give what to hold, <patient>[/<study>[/<series>]], or --whole-tenant")
+			case !whole && refID(args[1], "patient", "study", "series") != "":
 				target.Id = args[1]
 			case !whole:
-				parts, err := splitRef(args[1], 1, 3, "<subject>, <subject>/<session> or <subject>/<session>/<scan>, or an id")
+				parts, err := splitRef(args[1], 1, 3, "<patient>, <patient>/<study> or <patient>/<study>/<series>, or an id")
 				if err != nil {
 					return err
 				}
-				target.SubjectLabel = parts[0]
+				target.PatientLabel = parts[0]
 				if len(parts) > 1 {
-					target.SessionLabel = parts[1]
+					target.StudyLabel = parts[1]
 				}
 				if len(parts) > 2 {
-					target.ScanLabel = parts[2]
+					target.SeriesLabel = parts[2]
 				}
 			}
 			c, closeClient, err := a.open(cmd)

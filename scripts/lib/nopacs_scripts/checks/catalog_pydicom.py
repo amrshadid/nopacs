@@ -2,28 +2,28 @@
 
 Input: the path of a JSON file
   {"files": [<paths of the DICOM files as they were received>],
-   "subjects": [{"label", "session_count", "instance_count", "size_bytes"}],
-   "sessions": [{"subject_label", "label", "study_instance_uid", "study_date",
-                 "modalities", "scan_count", "instance_count", "size_bytes"}],
-   "scans": [{"subject_label", "session_label", "label", "series_instance_uid",
+   "patients": [{"label", "study_count", "instance_count", "size_bytes"}],
+   "studies": [{"patient_label", "label", "study_instance_uid", "study_date",
+                 "modalities", "series_count", "instance_count", "size_bytes"}],
+   "series": [{"patient_label", "study_label", "label", "series_instance_uid",
               "modality", "series_description", "series_number" (absent when
               the answer has none), "instance_count", "size_bytes"}],
-   "sessions_by_study_date": [study UIDs, in the order ListSessions answered
+   "studies_by_study_date": [study UIDs, in the order ListStudies answered
                               by study date],
-   "scans_by_series_description": [series UIDs, in the order ListScans
+   "series_by_series_description": [series UIDs, in the order ListSeries
                                    answered by series description],
-   "sessions_by_modality": {modality: [study UIDs ListSessions answered]},
-   "scans_by_modality": {modality: [series UIDs ListScans answered]}}
+   "studies_by_modality": {modality: [study UIDs ListStudies answered]},
+   "series_by_modality": {modality: [series UIDs ListSeries answered]}}
 
 Every file is read with pydicom, and what the catalog answers must equal what
-pydicom reads: the subjects (one per Patient ID, the default naming rule's),
-each with its sessions' studies, the sessions (one per Study Instance UID,
-with the study date when it is a valid date, the modalities of its scans, each
-once, in byte order), the scans (one per Series Instance UID, with modality,
+pydicom reads: the patients (one per Patient ID, the default naming rule's),
+each with its studies' Study Instance UIDs, the studies (one per Study Instance UID,
+with the study date when it is a valid date, the modalities of its series, each
+once, in byte order), the series (one per Series Instance UID, with modality,
 series description, series number, and the instances, one per SOP Instance
 UID), and the bytes of the files. Labels are the archive's own and are not
-recomputed here; a session is found by its Study Instance UID and a scan by
-its Series Instance UID, and a subject by the sessions it holds.
+recomputed here; a study is found by its Study Instance UID and a series by
+its Series Instance UID, and a patient by the studies it holds.
 
 Exit status 0 when everything agrees; the differences are printed otherwise.
 """
@@ -108,79 +108,79 @@ def main(argv):
         pa["sops"] += 1
         pa["size"] += i["size"]
 
-    # Scans.
-    answered = {s["series_instance_uid"]: s for s in got["scans"]}
-    differ("the scans' series", sorted(answered), sorted(series))
+    # Series.
+    answered = {s["series_instance_uid"]: s for s in got["series"]}
+    differ("the series' Series Instance UIDs", sorted(answered), sorted(series))
     for uid, s in series.items():
         a = answered.get(uid)
         if a is None:
             continue
-        # A scan keeps the first value it was given, so where the files of a
+        # A series keeps the first value it was given, so where the files of a
         # series disagree the answer must be one of the values read.
-        w = "scan " + uid
+        w = "series " + uid
         among(w + " modality", a["modality"], {instances[o]["modality"] for o in s["sops"]})
         among(w + " series description", a["series_description"], {instances[o]["description"] for o in s["sops"]})
         among(w + " series number", a.get("series_number"), {instances[o]["number"] for o in s["sops"]})
         differ(w + " instances", a["instance_count"], len(s["sops"]))
         differ(w + " bytes", a["size_bytes"], s["size"])
 
-    # Sessions.
-    answered_sessions = {s["study_instance_uid"]: s for s in got["sessions"]}
-    differ("the sessions' studies", sorted(answered_sessions), sorted(studies))
+    # Studies.
+    answered_studies = {s["study_instance_uid"]: s for s in got["studies"]}
+    differ("the studies' Study Instance UIDs", sorted(answered_studies), sorted(studies))
     for uid, st in studies.items():
-        a = answered_sessions.get(uid)
+        a = answered_studies.get(uid)
         if a is None:
             continue
-        w = "session " + uid
+        w = "study " + uid
         mods = sorted({answered[s]["modality"] for s in st["series"] if s in answered and answered[s]["modality"]})
         differ(w + " study date", a["study_date"], st["date"])
         differ(w + " modalities", a["modalities"], mods)
-        differ(w + " scans", a["scan_count"], len(st["series"]))
+        differ(w + " series", a["series_count"], len(st["series"]))
         differ(w + " instances", a["instance_count"], st["sops"])
         differ(w + " bytes", a["size_bytes"], st["size"])
 
-    # A scan is in its study's session: the labels agree.
+    # A series is in its Study Instance UID's study: the labels agree.
     for uid, s in series.items():
-        a, se = answered.get(uid), answered_sessions.get(s["study"])
+        a, se = answered.get(uid), answered_studies.get(s["study"])
         if a and se:
-            differ("scan %s places" % uid, (a["subject_label"], a["session_label"]), (se["subject_label"], se["label"]))
+            differ("series %s places" % uid, (a["patient_label"], a["study_label"]), (se["patient_label"], se["label"]))
 
-    # Subjects: one per Patient ID, found by the studies its sessions hold.
-    by_subject = {}
-    for se in got["sessions"]:
-        by_subject.setdefault(se["subject_label"], set()).add(se["study_instance_uid"])
-    differ("the subjects", sorted(s["label"] for s in got["subjects"]), sorted(by_subject))
+    # Patients: one per Patient ID, found by the studies its studies hold.
+    by_patient = {}
+    for se in got["studies"]:
+        by_patient.setdefault(se["patient_label"], set()).add(se["study_instance_uid"])
+    differ("the patients", sorted(s["label"] for s in got["patients"]), sorted(by_patient))
     patient_of = {frozenset(p["studies"]): p for p in patients.values()}
-    for s in got["subjects"]:
-        studies_of = frozenset(by_subject.get(s["label"], ()))
+    for s in got["patients"]:
+        studies_of = frozenset(by_patient.get(s["label"], ()))
         p = patient_of.get(studies_of)
         if p is None:
-            problems.append("subject %s holds studies %s that no one Patient ID has" % (s["label"], sorted(studies_of)))
+            problems.append("patient %s holds studies %s that no one Patient ID has" % (s["label"], sorted(studies_of)))
             continue
-        differ("subject %s sessions" % s["label"], s["session_count"], len(p["studies"]))
-        differ("subject %s instances" % s["label"], s["instance_count"], p["sops"])
-        differ("subject %s bytes" % s["label"], s["size_bytes"], p["size"])
+        differ("patient %s studies" % s["label"], s["study_count"], len(p["studies"]))
+        differ("patient %s instances" % s["label"], s["instance_count"], p["sops"])
+        differ("patient %s bytes" % s["label"], s["size_bytes"], p["size"])
 
     # Orders and filters of the lists.
     dated = [(st["date"], uid) for uid, st in studies.items() if st["date"]]
-    order = got["sessions_by_study_date"]
-    differ("the study date order's sessions", sorted(order), sorted(uid for _, uid in dated))
+    order = got["studies_by_study_date"]
+    differ("the study date order's studies", sorted(order), sorted(uid for _, uid in dated))
     got_dates = [studies[u]["date"] for u in order if u in studies]
     differ("the study date order", got_dates, sorted(got_dates, reverse=True))
     described = [(s["first"]["description"].lower(), uid) for uid, s in series.items() if s["first"]["description"]]
-    order = got["scans_by_series_description"]
-    differ("the series description order's scans", sorted(order), sorted(uid for _, uid in described))
+    order = got["series_by_series_description"]
+    differ("the series description order's series", sorted(order), sorted(uid for _, uid in described))
     got_desc = [series[u]["first"]["description"].lower() for u in order if u in series]
     differ("the series description order", got_desc, sorted(got_desc))
-    for m, uids in got["sessions_by_modality"].items():
+    for m, uids in got["studies_by_modality"].items():
         want = sorted(uid for uid, st in studies.items() if any(series[x]["first"]["modality"] == m for x in st["series"]))
-        differ("sessions of modality " + m, sorted(uids), want)
-    for m, uids in got["scans_by_modality"].items():
-        differ("scans of modality " + m, sorted(uids), sorted(u for u, s in series.items() if s["first"]["modality"] == m))
+        differ("studies of modality " + m, sorted(uids), want)
+    for m, uids in got["series_by_modality"].items():
+        differ("series of modality " + m, sorted(uids), sorted(u for u, s in series.items() if s["first"]["modality"] == m))
 
     for p in problems:
         print("DIFFER", p)
-    print("%d instances, %d scans, %d sessions, %d subjects checked; %d differ" % (
+    print("%d instances, %d series, %d studies, %d patients checked; %d differ" % (
         len(instances), len(series), len(studies), len(patients), len(problems)))
     return 1 if problems else 0
 

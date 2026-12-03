@@ -108,15 +108,15 @@ func (q Query) Returned() map[tag.Tag]bool {
 			out[t] = true
 		}
 	}
-	study := q.Level == Study || q.Study == ""
-	series := q.Level == Series || (q.Level == Instance && q.Series == "")
-	if study {
+	studyUID := q.Level == Study || q.Study == ""
+	seriesUID := q.Level == Series || (q.Level == Instance && q.Series == "")
+	if studyUID {
 		add(studyDefaults)
 		if q.IncludeAll {
 			add(studyAll)
 		}
 	}
-	if series {
+	if seriesUID {
 		add(seriesDefaults)
 		if q.IncludeAll {
 			add(seriesAll)

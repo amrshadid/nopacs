@@ -8,7 +8,7 @@ import (
 
 // apiCall is one request of the API as the Connect JSON protocol carries it.
 type apiCall struct {
-	// method is the API method's name, such as "GetScan".
+	// method is the API method's name, such as "GetSeries".
 	method string
 	// variant says which of a method's requests this is; empty for the
 	// first.
@@ -36,7 +36,7 @@ func (c apiCall) label() string {
 func q(s string) string { return fmt.Sprintf("%q", s) }
 
 // apiCalls returns the requests the keys make: at least one of every
-// method of the API, with the real names of the world's tenants, scans and
+// method of the API, with the real names of the world's tenants, series and
 // files, and, for a method that may be refused or fail in more than one way,
 // one request for each. A request that would change what the archive holds
 // names something that is not there, or asks to validate only, or is one a
@@ -49,10 +49,10 @@ func apiCalls(w *world) []apiCall {
 	file := `{"name":"own.dcm","content":"` + own + `"}`
 	byDoc := `{"document":` + basic + `}`
 	byStored := `{"version":{"name":"research","version":1}}`
-	label := func(x scanRef) string {
-		return fmt.Sprintf(`"subjectLabel":%s,"sessionLabel":%s,"scanLabel":%s`, q(x.subject), q(x.session), q(x.scan))
+	label := func(x seriesRef) string {
+		return fmt.Sprintf(`"patientLabel":%s,"studyLabel":%s,"seriesLabel":%s`, q(x.patient), q(x.study), q(x.series))
 	}
-	inst := func(x scanRef) string { return label(x) + `,"instanceId":` + q(x.instanceID) }
+	inst := func(x seriesRef) string { return label(x) + `,"instanceId":` + q(x.instanceID) }
 	const ulid = `"01jd0000000000000000000000"`
 	now := time.Now().UTC().Format(time.RFC3339)
 	tn := `"tenant":` + t
@@ -105,34 +105,34 @@ func apiCalls(w *world) []apiCall {
 		{method: "UpdateStorage", body: `{` + tn + `,"storage":{"name":"spare","capacityBytes":"1000000"},"updateMask":"capacityBytes"}`},
 		{method: "TestStorage", body: `{` + tn + `,"name":"main"}`},
 		{method: "CreateReceiver", body: `{` + tn + `,"receiver":{"name":"extra","enabled":true,"storage":"main","dimse":{"port":11999,"aeTitle":"EXTRA"}}}`},
-		{method: "GetReceiver", body: `{` + tn + `,"name":"scan-deid"}`},
-		{method: "GetReceiver", variant: "raw", body: `{` + tn + `,"name":"scan-raw"}`},
+		{method: "GetReceiver", body: `{` + tn + `,"name":"ser-deid"}`},
+		{method: "GetReceiver", variant: "raw", body: `{` + tn + `,"name":"ser-raw"}`},
 		{method: "GetReceiver", variant: "stow", body: `{` + tn + `,"name":"web-deid"}`},
 		{method: "ListReceivers", body: `{` + tn + `}`},
-		{method: "UpdateReceiver", body: `{` + tn + `,"receiver":{"name":"scan-deid","enabled":true},"updateMask":"enabled"}`},
+		{method: "UpdateReceiver", body: `{` + tn + `,"receiver":{"name":"ser-deid","enabled":true},"updateMask":"enabled"}`},
 		{method: "DeleteReceiver", body: `{` + tn + `,"name":"no-such-receiver"}`},
-		{method: "TryReceiverProfile", body: `{` + tn + `,"receiver":"scan-deid","profile":"research","profileVersion":1}`},
+		{method: "TryReceiverProfile", body: `{` + tn + `,"receiver":"ser-deid","profile":"research","profileVersion":1}`},
 		{method: "ListReceptions", body: `{` + tn + `}`},
 		{method: "ListReceptions", variant: "by-state", body: `{` + tn + `,"steps":["RECEPTION_STEP_DONE","RECEPTION_STEP_FAILED"]}`},
 		{method: "GetReception", variant: "no-such-reception", body: `{` + tn + `,"id":"r1"}`},
-		{method: "GetScanMetadata", body: `{` + tn + `,` + label(d) + `}`},
-		{method: "GetScanMetadata", variant: "raw", body: `{` + tn + `,` + label(r) + `}`},
+		{method: "GetSeriesMetadata", body: `{` + tn + `,` + label(d) + `}`},
+		{method: "GetSeriesMetadata", variant: "raw", body: `{` + tn + `,` + label(r) + `}`},
 		{method: "GetInstanceMetadata", body: `{` + tn + `,` + inst(d) + `}`},
 		{method: "GetInstanceMetadata", variant: "raw", body: `{` + tn + `,` + inst(r) + `}`},
 		{method: "ReadFiles", body: `{` + tn + `,` + label(d) + `}`, archived: true},
 		{method: "ReadFiles", variant: "raw", body: `{` + tn + `,` + label(r) + `}`},
-		{method: "ListSubjects", body: `{` + tn + `}`},
-		{method: "GetSubject", body: `{` + tn + `,"subjectLabel":` + q(d.subject) + `}`},
-		{method: "GetSubject", variant: "raw", body: `{` + tn + `,"subjectLabel":` + q(r.subject) + `}`},
-		{method: "GetSubject", variant: "not-found", body: `{` + tn + `,"subjectLabel":"sub-nosuchsubject"}`},
-		{method: "ListSessions", body: `{` + tn + `}`},
-		{method: "GetSession", body: `{` + tn + `,"subjectLabel":` + q(d.subject) + `,"sessionLabel":` + q(d.session) + `}`},
-		{method: "GetSessionIngest", body: `{` + tn + `,"subjectLabel":` + q(d.subject) + `,"sessionLabel":` + q(d.session) + `}`},
-		{method: "GetSessionIngest", variant: "raw", body: `{` + tn + `,"subjectLabel":` + q(r.subject) + `,"sessionLabel":` + q(r.session) + `}`},
-		{method: "GetSession", variant: "raw", body: `{` + tn + `,"subjectLabel":` + q(r.subject) + `,"sessionLabel":` + q(r.session) + `}`},
-		{method: "ListScans", body: `{` + tn + `}`},
-		{method: "GetScan", body: `{` + tn + `,` + label(d) + `}`},
-		{method: "GetScan", variant: "raw", body: `{` + tn + `,` + label(r) + `}`},
+		{method: "ListPatients", body: `{` + tn + `}`},
+		{method: "GetPatient", body: `{` + tn + `,"patientLabel":` + q(d.patient) + `}`},
+		{method: "GetPatient", variant: "raw", body: `{` + tn + `,"patientLabel":` + q(r.patient) + `}`},
+		{method: "GetPatient", variant: "not-found", body: `{` + tn + `,"patientLabel":"pat-nosuchsubject"}`},
+		{method: "ListStudies", body: `{` + tn + `}`},
+		{method: "GetStudy", body: `{` + tn + `,"patientLabel":` + q(d.patient) + `,"studyLabel":` + q(d.study) + `}`},
+		{method: "GetStudyIngest", body: `{` + tn + `,"patientLabel":` + q(d.patient) + `,"studyLabel":` + q(d.study) + `}`},
+		{method: "GetStudyIngest", variant: "raw", body: `{` + tn + `,"patientLabel":` + q(r.patient) + `,"studyLabel":` + q(r.study) + `}`},
+		{method: "GetStudy", variant: "raw", body: `{` + tn + `,"patientLabel":` + q(r.patient) + `,"studyLabel":` + q(r.study) + `}`},
+		{method: "ListSeries", body: `{` + tn + `}`},
+		{method: "GetSeries", body: `{` + tn + `,` + label(d) + `}`},
+		{method: "GetSeries", variant: "raw", body: `{` + tn + `,` + label(r) + `}`},
 		{method: "ListQuarantinedFiles", body: `{` + tn + `}`},
 		{method: "GetQuarantinedFile", variant: "no-such-file", body: `{` + tn + `,"id":"q1"}`},
 		{method: "GetStatus", body: `{"scope":{"tenant":"lab1"}}`},
@@ -143,7 +143,7 @@ func apiCalls(w *world) []apiCall {
 		{method: "UpdateSender", body: `{` + tn + `,"sender":{"name":"pacs","enabled":true},"updateMask":"enabled"}`},
 		{method: "DeleteSender", body: `{` + tn + `,"name":"no-such-sender"}`},
 		{method: "TestSender", body: `{` + tn + `,"name":"pacs"}`},
-		{method: "CreateWebhook", body: `{` + tn + `,"name":"hook","url":"https://127.0.0.1:1/in","eventTypes":["EVENT_TYPE_SESSION_SETTLED"]}`},
+		{method: "CreateWebhook", body: `{` + tn + `,"name":"hook","url":"https://127.0.0.1:1/in","eventTypes":["EVENT_TYPE_STUDY_SETTLED"]}`},
 		{method: "GetWebhook", body: `{` + tn + `,"name":"hook"}`},
 		{method: "ListWebhooks", body: `{` + tn + `}`},
 		{method: "UpdateWebhook", body: `{` + tn + `,"webhook":{"name":"hook","eventTypes":[]},"updateMask":"eventTypes"}`},
@@ -174,7 +174,7 @@ func apiCalls(w *world) []apiCall {
 		{method: "GetStep", body: `{` + tn + `,"id":` + ulid + `}`},
 		{method: "ListSteps", body: `{` + tn + `}`},
 		{method: "GetJobReport", body: `{` + tn + `,"id":` + q(w.jobID) + `}`},
-		{method: "CreateJob", variant: "send", body: `{` + tn + `,"send":{"sender":"pacs","subjectLabel":` + q(d.subject) + `}}`},
+		{method: "CreateJob", variant: "send", body: `{` + tn + `,"send":{"sender":"pacs","patientLabel":` + q(d.patient) + `}}`},
 		{method: "CreateJob", variant: "deid-dry-run", body: `{` + tn + `,"deid":{"mode":"DEID_JOB_MODE_DRY_RUN","profile":"research","profileVersion":1}}`},
 		{method: "CreateJob", variant: "scrub", body: `{` + tn + `,"scrub":{"storage":"main"}}`},
 		{method: "GetJob", body: `{` + tn + `,"id":` + q(w.jobID) + `}`},
@@ -216,19 +216,19 @@ func apiCalls(w *world) []apiCall {
 		{method: "RefreshCoverage", body: `{` + tn + `}`},
 		{method: "UpdatePixelTemplate", body: `{` + tn + `,"template":{"manufacturer":"Agent Co","model":"A1","rows":64,"columns":64,"rectangles":[{"x":0,"y":0,"width":64,"height":16}]}}`},
 		{method: "DeletePixelTemplate", body: `{` + tn + `,"manufacturer":"Agent Co","model":"A1","rows":64,"columns":64}`},
-		{method: "Delete", body: `{` + tn + `,"target":{"subjectLabel":` + q(s.subject) + `},"reason":"x","validateOnly":true}`},
-		{method: "DeleteBatch", body: `{` + tn + `,"targets":[{"subjectLabel":` + q(s.subject) + `}],"reason":"x","validateOnly":true}`},
+		{method: "Delete", body: `{` + tn + `,"target":{"patientLabel":` + q(s.patient) + `},"reason":"x","validateOnly":true}`},
+		{method: "DeleteBatch", body: `{` + tn + `,"targets":[{"patientLabel":` + q(s.patient) + `}],"reason":"x","validateOnly":true}`},
 		{method: "ListDeleteBatchTargets", body: `{` + tn + `,"jobId":` + q(w.jobID) + `}`},
-		{method: "Relabel", body: `{` + tn + `,"target":{"subjectLabel":"sub-nosuchsubject"},"toLabel":"sub-other","reason":"x"}`},
+		{method: "Relabel", body: `{` + tn + `,"target":{"patientLabel":"pat-nosuchsubject"},"toLabel":"pat-other","reason":"x"}`},
 		{method: "Replace", body: `{` + tn + `,"quarantinedFile":` + q(w.quarantined[0]) + `,"reason":"x"}`, last: true},
-		{method: "Edit", body: `{` + tn + `,"target":{"subjectLabel":` + q(s.subject) + `},"changes":[{"attribute":"SeriesDescription","value":"x"}],"reason":"x","validateOnly":true}`},
-		{method: "Move", body: `{` + tn + `,"subjectLabel":` + q(s.subject) + `,"sessionLabel":` + q(s.session) + `,"toSubjectLabel":"sub-nosuchsubject","reason":"x","validateOnly":true}`},
-		{method: "Merge", body: `{` + tn + `,"subjectLabel":` + q(s.subject) + `,"intoSubjectLabel":"sub-nosuchsubject","reason":"x","validateOnly":true}`},
+		{method: "Edit", body: `{` + tn + `,"target":{"patientLabel":` + q(s.patient) + `},"changes":[{"attribute":"SeriesDescription","value":"x"}],"reason":"x","validateOnly":true}`},
+		{method: "Move", body: `{` + tn + `,"patientLabel":` + q(s.patient) + `,"studyLabel":` + q(s.study) + `,"toPatientLabel":"pat-nosuchsubject","reason":"x","validateOnly":true}`},
+		{method: "Merge", body: `{` + tn + `,"patientLabel":` + q(s.patient) + `,"intoPatientLabel":"pat-nosuchsubject","reason":"x","validateOnly":true}`},
 		{method: "ListCorrections", body: `{` + tn + `}`},
 		{method: "GetCorrection", variant: "no-such-correction", body: `{` + tn + `,"id":` + ulid + `}`},
 		{method: "UndoCorrection", body: `{` + tn + `,"id":` + ulid + `,"reason":"x"}`},
 		{method: "PurgeCorrection", body: `{` + tn + `,"id":` + ulid + `}`},
-		{method: "AllowArrivals", body: `{` + tn + `,"id":` + ulid + `,"reason":"x","value":{"kind":"HELD_VALUE_KIND_SUBJECT","value":"sub-nosuchsubject"}}`},
+		{method: "AllowArrivals", body: `{` + tn + `,"id":` + ulid + `,"reason":"x","value":{"kind":"HELD_VALUE_KIND_PATIENT","value":"pat-nosuchsubject"}}`},
 		{method: "ListScrubFindings", body: `{` + tn + `}`},
 		{method: "ResolveInstances", body: `{` + tn + `,"members":[{"instanceId":` + q(d.instanceID) + `,"revision":1}]}`},
 		{method: "ListReplicas", body: `{` + tn + `}`},
@@ -237,34 +237,34 @@ func apiCalls(w *world) []apiCall {
 		{method: "Repair", body: `{` + tn + `,"storage":"main","all":true}`},
 		{method: "SwitchStorage", body: `{` + tn + `,"primary":"main","replica":"spare","validateOnly":true}`},
 		{method: "BackfillReplica", body: `{` + tn + `,"replica":"spare"}`},
-		{method: "Recall", body: `{` + tn + `,"subjectLabel":` + q(d.subject) + `}`},
+		{method: "Recall", body: `{` + tn + `,"patientLabel":` + q(d.patient) + `}`},
 		{method: "VerifySample", body: `{` + tn + `,"storage":"main","count":1}`},
 		{method: "CreateRetentionRule", body: `{` + tn + `,"rule":{"name":"agent-rule","keepAtLeast":{"years":1}}}`},
 		{method: "GetRetentionRule", body: `{` + tn + `,"name":"agent-rule"}`},
 		{method: "ListRetentionRules", body: `{` + tn + `}`},
 		{method: "UpdateRetentionRule", body: `{` + tn + `,"rule":{"name":"agent-rule"},"updateMask":"action"}`},
 		{method: "DeleteRetentionRule", body: `{` + tn + `,"name":"agent-rule"}`},
-		{method: "ListDueSessions", body: `{` + tn + `}`},
+		{method: "ListDueStudies", body: `{` + tn + `}`},
 		{method: "Dispose", body: `{` + tn + `,"rule":"agent-rule","reason":"x","validateOnly":true}`},
 		{method: "ConfirmClock", body: `{"scope":{"tenant":"lab1"},"observedTime":"` + now + `","reason":"x"}`},
 		{method: "GetHold", variant: "no-such-hold", body: `{` + tn + `,"id":` + ulid + `}`},
 		{method: "ListHolds", body: `{` + tn + `}`},
-		{method: "PlaceHold", body: `{` + tn + `,"target":{"subjectLabel":` + q(s.subject) + `},"reason":"x"}`},
+		{method: "PlaceHold", body: `{` + tn + `,"target":{"patientLabel":` + q(s.patient) + `},"reason":"x"}`},
 		{method: "ReleaseHold", body: `{` + tn + `,"id":` + ulid + `,"reason":"x"}`},
-		{method: "CreateTransfer", body: `{` + tn + `,"subjectLabel":` + q(s.subject) + `,"targetTenant":"lab2","reason":"x","validateOnly":true}`},
+		{method: "CreateTransfer", body: `{` + tn + `,"patientLabel":` + q(s.patient) + `,"targetTenant":"lab2","reason":"x","validateOnly":true}`},
 		{method: "GetTransfer", body: `{` + tn + `,"id":` + ulid + `}`},
 		{method: "ListTransfers", body: `{` + tn + `}`},
 		{method: "Search", body: `{` + tn + `,"query":"Modality present","count":true}`},
-		{method: "Search", variant: "sessions", body: `{` + tn + `,"level":"SEARCH_LEVEL_SESSION","query":"has scan (Modality present)","facet":"Modality"}`},
+		{method: "Search", variant: "studies", body: `{` + tn + `,"level":"SEARCH_LEVEL_STUDY","query":"has series (Modality present)","facet":"Modality"}`},
 		{method: "ListSearchAttributes", body: `{` + tn + `}`},
 		{method: "BackfillAttribute", body: `{` + tn + `,"attribute":"Modality"}`},
 		{method: "CreateRuleSet", body: `{` + tn + `,"receiver":"no-such-receiver","ruleSet":{}}`},
-		{method: "GetRuleSet", body: `{` + tn + `,"receiver":"scan-deid"}`},
-		{method: "ListRuleSets", body: `{` + tn + `,"receiver":"scan-deid"}`},
+		{method: "GetRuleSet", body: `{` + tn + `,"receiver":"ser-deid"}`},
+		{method: "ListRuleSets", body: `{` + tn + `,"receiver":"ser-deid"}`},
 		{method: "ActivateRuleSet", body: `{` + tn + `,"receiver":"no-such-receiver","version":1}`},
-		{method: "ExplainRoute", body: `{` + tn + `,"receiver":"scan-deid"}`},
-		{method: "DryRunRoutes", body: `{` + tn + `,"receiver":"scan-deid"}`},
-		{method: "GetRouteHits", body: `{` + tn + `,"receiver":"scan-deid"}`},
+		{method: "ExplainRoute", body: `{` + tn + `,"receiver":"ser-deid"}`},
+		{method: "DryRunRoutes", body: `{` + tn + `,"receiver":"ser-deid"}`},
+		{method: "GetRouteHits", body: `{` + tn + `,"receiver":"ser-deid"}`},
 	}
 	for i, id := range w.receptions {
 		v := fmt.Sprintf("reception-%d", i)

@@ -166,14 +166,14 @@ func testWorklistSteps(e *penv) {
 	e.stepTo(e.openReception("wl", 51, at(5)), reception.Done, "store")
 	e.stepTo(e.openReception("wl", 52, at(6)), reception.Done, "store")
 	e.openReception("wl", 53, at(7))
-	studies, cur, err := e.p.SettledReceptionsSince(e.ctx, tenant.SettledCursor{}, 1)
+	studyUIDs, cur, err := e.p.SettledReceptionsSince(e.ctx, tenant.SettledCursor{}, 1)
 	e.ok("SettledReceptionsSince", err)
 	more, end, err := e.p.SettledReceptionsSince(e.ctx, cur, 10)
 	e.ok("SettledReceptionsSince from the cursor", err)
 	none, same, err := e.p.SettledReceptionsSince(e.ctx, end, 10)
 	e.ok("SettledReceptionsSince past the last", err)
-	if !reflect.DeepEqual(studies, []string{uidOf(1, 51)}) || !reflect.DeepEqual(more, []string{uidOf(1, 52)}) || len(none) != 0 || same != end {
-		e.Errorf("settled studies %v, then %v, then %v (cursor %+v then %+v)", studies, more, none, end, same)
+	if !reflect.DeepEqual(studyUIDs, []string{uidOf(1, 51)}) || !reflect.DeepEqual(more, []string{uidOf(1, 52)}) || len(none) != 0 || same != end {
+		e.Errorf("settled studies %v, then %v, then %v (cursor %+v then %+v)", studyUIDs, more, none, end, same)
 	}
 	e.ok("MarkWorklistArrived", e.p.MarkWorklistArrived(e.ctx, []tenant.WorklistArrival{{ID: "st3", RemoveAt: at(40)}}, at(35)))
 	s3, err := e.p.WorklistStep(e.ctx, "st3")

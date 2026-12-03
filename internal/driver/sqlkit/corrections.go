@@ -14,7 +14,7 @@ import (
 )
 
 // The tenant's corrections (tenant.Corrections) on the tables of the
-// corrections' migration: the rows of corrections and of the scans each
+// corrections' migration: the rows of corrections and of the series each
 // touches, the catalog's rows a committed delete hides (the hidden_
 // tables, each the columns of its catalog table and the correction's id),
 // what names deleted data (deleted_targets), the revisions no longer
@@ -30,16 +30,16 @@ import (
 const ListCorrections = "tenant-corrections"
 
 // correctionColumns are a correction's columns as the store reads them.
-const correctionColumns = `id, kind, level, state, records_state, origin, subject_label, session_label, scan_label, instance_uid,
+const correctionColumns = `id, kind, level, state, records_state, origin, patient_label, study_label, series_label, instance_uid,
 	to_label, quarantine_id, reason, key_id, created, committed_at, purge_after, ended_at, state_reason, old_revision,
 	new_revision, old_sha256, new_sha256, received_sha256, new_size, instance_key, instance_size, restore_line,
-	arrivals_allowed, undo_reason, unresolved, subjects, sessions, scans, instances, bytes, objects_copied, objects_superseded`
+	arrivals_allowed, undo_reason, unresolved, patients, studies, series, instances, bytes, objects_copied, objects_superseded`
 
 // correctionSelect is what a read selects of a correction: its columns as
 // a row is written with them (correctionColumns, which a restore writes
 // too), then those a later change gave a default.
 const correctionSelect = correctionColumns + `, swept, retention_rule, retention_due, override_retention, override_reason,
-	copies_in_flight_until, rewrite_identity, identity_refused, identity_move, target_subject_ref, target_session_ref, target_scan_ref,
+	copies_in_flight_until, rewrite_identity, identity_refused, identity_move, target_patient_ref, target_study_ref, target_series_ref,
 	to_ref`
 
 // scanCorrection reads one row of correctionSelect.
@@ -48,13 +48,13 @@ func scanCorrection(row Row) (tenant.Correction, error) {
 	var kind, state, records string
 	var created, committed, purgeAfter, ended, due, inFlight DBTime
 	var oldSum, newSum, received []byte
-	err := row.Scan(&c.ID, &kind, &c.Level, &state, &records, &c.Origin, &c.Target.Subject, &c.Target.Session, &c.Target.Scan,
+	err := row.Scan(&c.ID, &kind, &c.Level, &state, &records, &c.Origin, &c.Target.Patient, &c.Target.Study, &c.Target.Series,
 		&c.Target.Instance, &c.ToLabel, &c.Quarantine, &c.Reason, &c.KeyID, &created, &committed, &purgeAfter, &ended,
 		&c.StateReason, &c.OldRevision, &c.NewRevision, &oldSum, &newSum, &received, &c.NewSize, &c.InstanceKey,
-		&c.InstanceSize, &c.RestoreLine, &c.ArrivalsAllowed, &c.UndoReason, &c.Unresolved, &c.Counts.Subjects,
-		&c.Counts.Sessions, &c.Counts.Scans, &c.Counts.Instances, &c.Counts.Bytes, &c.Counts.ObjectsCopied,
+		&c.InstanceSize, &c.RestoreLine, &c.ArrivalsAllowed, &c.UndoReason, &c.Unresolved, &c.Counts.Patients,
+		&c.Counts.Studies, &c.Counts.Series, &c.Counts.Instances, &c.Counts.Bytes, &c.Counts.ObjectsCopied,
 		&c.Counts.ObjectsSuperseded, &c.Swept, &c.RetentionRule, &due, &c.OverrideRetention, &c.OverrideReason, &inFlight,
-		&c.RewriteIdentity, &c.IdentityRefused, &c.IdentityMove, &c.TargetIDs.Subject, &c.TargetIDs.Session, &c.TargetIDs.Scan, &c.ToID)
+		&c.RewriteIdentity, &c.IdentityRefused, &c.IdentityMove, &c.TargetIDs.Patient, &c.TargetIDs.Study, &c.TargetIDs.Series, &c.ToID)
 	c.Kind, c.State, c.RecordsState = corr.Kind(kind), corr.State(state), corr.State(records)
 	c.Created, c.CommitTime, c.PurgeAfter, c.Ended, c.RetentionDue = created.T, committed.T, purgeAfter.T, ended.T, due.T
 	c.CopiesInFlightUntil = inFlight.T
@@ -100,7 +100,7 @@ func (k Sending) correctionIn(ctx context.Context, tx SendingTx, id, lock string
 // fillCorrection gives c its storages and what its purge recorded.
 func (k Sending) fillCorrection(ctx context.Context, tx SendingTx, c *tenant.Correction) error {
 	c.Storages = nil
-	err := tx.Query(ctx, `SELECT DISTINCT storage FROM correction_scans WHERE correction_id = ? ORDER BY storage`, []any{c.ID},
+	err := tx.Query(ctx, `SELECT DISTINCT storage FROM correction_series WHERE correction_id = ? ORDER BY storage`, []any{c.ID},
 		func(r Row) error {
 			var s string
 			err := r.Scan(&s)
@@ -195,29 +195,29 @@ func (k Sending) Correction(ctx context.Context, id string) (tenant.Correction, 
 	return out, err
 }
 
-// CorrectionScans implements tenant.Corrections.
-func (k Sending) CorrectionScans(ctx context.Context, id string) ([]tenant.CorrectionScan, error) {
+// CorrectionSeries implements tenant.Corrections.
+func (k Sending) CorrectionSeries(ctx context.Context, id string) ([]tenant.CorrectionSeries, error) {
 	if err := tenant.ValidateCorrectionID(id); err != nil {
 		return nil, err
 	}
-	var out []tenant.CorrectionScan
-	err := k.Host.Read(ctx, "the correction's scans cannot be read", func(tx SendingTx) error {
+	var out []tenant.CorrectionSeries
+	err := k.Host.Read(ctx, "the correction's series cannot be read", func(tx SendingTx) error {
 		var err error
-		out, err = correctionScansIn(ctx, tx, id)
+		out, err = correctionSeriesIn(ctx, tx, id)
 		return err
 	})
 	return out, err
 }
 
-// correctionScansIn reads a correction's scans.
-func correctionScansIn(ctx context.Context, tx SendingTx, id string) ([]tenant.CorrectionScan, error) {
-	var out []tenant.CorrectionScan
-	err := tx.Query(ctx, `SELECT storage, subject_label, session_label, scan_label, new_subject, new_session, new_scan, study_uid,
-		series_uid, instances, bytes FROM correction_scans WHERE correction_id = ? ORDER BY storage, series_uid`, []any{id},
+// correctionSeriesIn reads a correction's series.
+func correctionSeriesIn(ctx context.Context, tx SendingTx, id string) ([]tenant.CorrectionSeries, error) {
+	var out []tenant.CorrectionSeries
+	err := tx.Query(ctx, `SELECT storage, patient_label, study_label, series_label, new_patient, new_study, new_series, study_uid,
+		series_uid, instances, bytes FROM correction_series WHERE correction_id = ? ORDER BY storage, series_uid`, []any{id},
 		func(r Row) error {
-			var s tenant.CorrectionScan
-			err := r.Scan(&s.Storage, &s.Path.Subject, &s.Path.Session, &s.Path.Scan, &s.NewPath.Subject, &s.NewPath.Session,
-				&s.NewPath.Scan, &s.StudyUID, &s.SeriesUID, &s.Instances, &s.Bytes)
+			var s tenant.CorrectionSeries
+			err := r.Scan(&s.Storage, &s.Path.Patient, &s.Path.Study, &s.Path.Series, &s.NewPath.Patient, &s.NewPath.Study,
+				&s.NewPath.Series, &s.StudyUID, &s.SeriesUID, &s.Instances, &s.Bytes)
 			out = append(out, s)
 			return err
 		})
@@ -377,29 +377,29 @@ func (k Sending) nullTime(t time.Time) any {
 	return k.D.Time(t)
 }
 
-// overlaps reports whether two paths name scans in common: one is a prefix
+// overlaps reports whether two paths name series in common: one is a prefix
 // of the other, level by level, an empty label covering everything below.
 // Labels are compared case folded, as a label is unique at its level: two
 // that differ in case alone are one directory on a file system that
 // ignores case.
 func overlaps(a, b label.Path) bool {
-	if label.Fold(a.Subject) != label.Fold(b.Subject) {
+	if label.Fold(a.Patient) != label.Fold(b.Patient) {
 		return false
 	}
-	if a.Session == "" || b.Session == "" || label.Fold(a.Session) != label.Fold(b.Session) {
-		return a.Session == "" || b.Session == ""
+	if a.Study == "" || b.Study == "" || label.Fold(a.Study) != label.Fold(b.Study) {
+		return a.Study == "" || b.Study == ""
 	}
-	return a.Scan == "" || b.Scan == "" || label.Fold(a.Scan) == label.Fold(b.Scan)
+	return a.Series == "" || b.Series == "" || label.Fold(a.Series) == label.Fold(b.Series)
 }
 
 // checkOverlap refuses a correction while another not ended covers any of
-// the scans of path, under its old labels or a relabel's new ones. An
+// the series of path, under its old labels or a relabel's new ones. An
 // undone edit whose new revisions are not yet removed from every copy
 // (swept) has not ended either: its sweep still removes objects under the
-// scans' labels. (A SQLite integer and a Postgres boolean both read as a
+// series' labels. (A SQLite integer and a Postgres boolean both read as a
 // truth value under NOT.) A relabel or a move whose copies are not yet
 // swept does not hold its new labels: its sweep leaves the copies of any
-// scan another correction holds the new path of (SweepableScans).
+// series another correction holds the new path of (SweepableSeries).
 func checkOverlap(ctx context.Context, tx SendingTx, path label.Path, except string) error {
 	return overlapIn(ctx, tx, path, except, false)
 }
@@ -408,7 +408,7 @@ func checkOverlap(ctx context.Context, tx SendingTx, path label.Path, except str
 // committed move: the identity a move rewrites is written by an edit of
 // what it moved, made once it is published (its new revisions under the
 // destination, never in the move's old tree), and the move's undo is
-// refused while any later correction of its scans stands.
+// refused while any later correction of its series stands.
 func checkEditOverlap(ctx context.Context, tx SendingTx, path label.Path, except string) error {
 	return overlapIn(ctx, tx, path, except, true)
 }
@@ -416,17 +416,17 @@ func checkEditOverlap(ctx context.Context, tx SendingTx, path label.Path, except
 // overlapIn is checkOverlap, leaving out committed moves when movesAllowed.
 func overlapIn(ctx context.Context, tx SendingTx, path label.Path, except string, movesAllowed bool) error {
 	busy := false
-	folded := label.Fold(path.Subject)
-	q := `SELECT cs.subject_label, cs.session_label, cs.scan_label, cs.new_subject, cs.new_session, cs.new_scan
-		FROM correction_scans AS cs JOIN corrections AS c ON c.id = cs.correction_id
+	folded := label.Fold(path.Patient)
+	q := `SELECT cs.patient_label, cs.study_label, cs.series_label, cs.new_patient, cs.new_study, cs.new_series
+		FROM correction_series AS cs JOIN corrections AS c ON c.id = cs.correction_id
 		WHERE (c.state IN ('prepared', 'committed', 'purging') OR c.kind = 'edit' AND c.state = 'undone' AND NOT c.swept) AND c.id <> ?
-		AND (lower(cs.subject_label) = ? OR lower(cs.new_subject) = ?)`
+		AND (lower(cs.patient_label) = ? OR lower(cs.new_patient) = ?)`
 	if movesAllowed {
 		q += ` AND NOT (c.kind = 'move' AND c.state = 'committed')`
 	}
 	err := tx.Query(ctx, q, []any{except, folded, folded}, func(r Row) error {
 		var old, nw label.Path
-		if err := r.Scan(&old.Subject, &old.Session, &old.Scan, &nw.Subject, &nw.Session, &nw.Scan); err != nil {
+		if err := r.Scan(&old.Patient, &old.Study, &old.Series, &nw.Patient, &nw.Study, &nw.Series); err != nil {
 			return err
 		}
 		if overlaps(path, old) || overlaps(path, nw) {

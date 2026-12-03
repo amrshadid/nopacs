@@ -74,7 +74,7 @@ func jobObject(id string) string {
 func createJobDetails(r *v1.CreateJobRequest) map[string]string {
 	if dj := r.GetDeid(); dj != nil {
 		d := map[string]string{detailKind: "deid", detailMode: strings.ToLower(strings.TrimPrefix(dj.GetMode().String(), "DEID_JOB_MODE_")),
-			detailTarget: labelPath(dj.GetSubjectLabel(), dj.GetSessionLabel(), dj.GetScanLabel())}
+			detailTarget: labelPath(dj.GetPatientLabel(), dj.GetStudyLabel(), dj.GetSeriesLabel())}
 		if dj.GetProfile() != "" {
 			name := dj.GetProfile()
 			if !profile.ValidName(name) {
@@ -119,7 +119,7 @@ func createJobDetails(r *v1.CreateJobRequest) map[string]string {
 	return map[string]string{
 		detailKind:   "send",
 		detailSender: senderObject(send.GetSender()),
-		detailTarget: labelPath(send.GetSubjectLabel(), send.GetSessionLabel(), send.GetScanLabel()),
+		detailTarget: labelPath(send.GetPatientLabel(), send.GetStudyLabel(), send.GetSeriesLabel()),
 	}
 }
 

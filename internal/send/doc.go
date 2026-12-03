@@ -17,8 +17,8 @@
 //
 // # What a unit does
 //
-// A listing unit lists the job's scans, a page per call, which queues one
-// unit per scan. A scan unit sends the scan's instances in the catalog's
+// A listing unit lists the job's series, a page per call, which queues one
+// unit per series. A series unit sends the series' instances in the catalog's
 // order after its cursor. Each instance's bytes are read through package
 // checkedread: one read slot (checkedread.Slots, the same value the API
 // counts its reads in) for each instance open, and every byte checked

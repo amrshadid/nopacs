@@ -16,21 +16,21 @@ import (
 // repairLease is the lease of the repair unit these tests claim.
 const repairLease = 10 * time.Minute
 
-// repairFixture archives two scans on "store", makes "copy" its replica in
-// step, and records two findings of the first scan a scrub unit read
-// (damaged instances 0 and 1); it returns the findings, the scan and its
+// repairFixture archives two series on "store", makes "copy" its replica in
+// step, and records two findings of the first series a scrub unit read
+// (damaged instances 0 and 1); it returns the findings, the series and its
 // instances.
-func (e *renv) repairFixture() (f0, f1 tenant.ScrubFinding, scan tenant.JobScan, ins []tenant.ScanInstance) {
+func (e *renv) repairFixture() (f0, f1 tenant.ScrubFinding, series tenant.JobSeries, ins []tenant.SeriesInstance) {
 	e.Helper()
 	e.replicaSetup()
 	e.attach("copy", "store", 10)
 	e.copyAll(20)
 	e.createScrub("sj-1", "store", at(200))
 	e.listScrub(at(200))
-	w, scan, ins := e.scrubScan(at(210))
-	f0, _ = e.record(w, finding("sj-1", tenant.FindingDamaged, scan.Path, ins[0]), at(220))
-	f1, _ = e.record(w, finding("sj-1", tenant.FindingDamaged, scan.Path, ins[1]), at(221))
-	return f0, f1, scan, ins
+	w, series, ins := e.scrubSeries(at(210))
+	f0, _ = e.record(w, finding("sj-1", tenant.FindingDamaged, series.Path, ins[0]), at(220))
+	f1, _ = e.record(w, finding("sj-1", tenant.FindingDamaged, series.Path, ins[1]), at(221))
+	return f0, f1, series, ins
 }
 
 // claimRepair makes the repair job id of "store" naming the findings, at
@@ -46,8 +46,8 @@ func (e *renv) claimRepair(id string, s int, findings ...string) tenant.Work {
 	}
 	w, err := e.p.ClaimWork(e.ctx, tenant.RepairWorkKind, "repairer", at(s+5), repairLease)
 	e.ok("ClaimWork of a repair", err)
-	if w.Subject != id {
-		e.Fatalf("the repair unit claimed is of %q, want %q", w.Subject, id)
+	if w.Target != id {
+		e.Fatalf("the repair unit claimed is of %q, want %q", w.Target, id)
 	}
 	u, err := e.p.StartJobUnit(e.ctx, w.Fence(), at(s+5))
 	e.ok("StartJobUnit of a repair", err)
@@ -61,7 +61,7 @@ func (e *renv) claimRepair(id string, s int, findings ...string) tenant.Work {
 // commit, it publishes it too. It returns the first error.
 func (e *renv) deleteInstance(p label.Path, uid string, s int, commit bool) error {
 	e.Helper()
-	target := tenant.CorrectionTarget{Subject: p.Subject, Session: p.Session, Scan: p.Scan, Instance: uid}
+	target := tenant.CorrectionTarget{Patient: p.Patient, Study: p.Study, Series: p.Series, Instance: uid}
 	pv, err := e.p.PreviewDelete(e.ctx, target, at(s))
 	if err != nil {
 		return err
@@ -82,7 +82,7 @@ func (e *renv) deleteInstance(p label.Path, uid string, s int, commit bool) erro
 type arrival struct {
 	e *renv
 	r tenant.Reception
-	c tenant.ScanCommit
+	c tenant.SeriesCommit
 }
 
 // commit commits the arrival's instance at second s and, when it lands,
@@ -91,7 +91,7 @@ func (a *arrival) commit(s int) error {
 	e := a.e
 	e.Helper()
 	a.c.At = at(s)
-	if _, err := e.p.CommitScan(e.ctx, a.c); err != nil {
+	if _, err := e.p.CommitSeries(e.ctx, a.c); err != nil {
 		return err
 	}
 	r := a.r
@@ -106,23 +106,23 @@ func (a *arrival) commit(s int) error {
 	return nil
 }
 
-// commitInto receives one new instance n into the scan of series of study
-// 1 in the session "ses-1", as a reception does, at second s, and returns
+// commitInto receives one new instance n into the series of series of study
+// 1 in the study "stu-1", as a reception does, at second s, and returns
 // the arrival, whose commit may be made again, and its commit's error.
-func (e *renv) commitInto(series string, n, s int) (*arrival, error) {
+func (e *renv) commitInto(seriesUID string, n, s int) (*arrival, error) {
 	e.Helper()
-	a := e.arrive(series, n, s)
+	a := e.arrive(seriesUID, n, s)
 	return a, a.commit(s + 2)
 }
 
-// arrive receives one new instance n into the scan of series of study 1
-// in the session "ses-1" at second s, identified and claimed.
-func (e *renv) arrive(series string, n, s int) *arrival {
+// arrive receives one new instance n into the series of series of study 1
+// in the study "stu-1" at second s, identified and claimed.
+func (e *renv) arrive(seriesUID string, n, s int) *arrival {
 	e.Helper()
 	r, _, err := e.p.OpenReception(e.ctx, "recv", uidOf(1, 1), e.id("rc"), at(s))
 	e.ok("OpenReception", err)
 	f := file(r, 1, n)
-	f.SeriesUID = series
+	f.SeriesUID = seriesUID
 	_, err = e.p.AddReceivedFiles(e.ctx, []tenant.ReceivedFile{f}, at(s), nil)
 	e.ok("AddReceivedFiles", err)
 	for _, st := range []struct {
@@ -131,46 +131,46 @@ func (e *renv) arrive(series string, n, s int) *arrival {
 	}{{reception.Receiving, reception.Quiet}, {reception.Complete, reception.Identify}} {
 		step := tenant.ReceptionStep{ID: r.ID, From: st.from, Event: st.ev, At: r.StepTime.Add(time.Second)}
 		if st.ev == reception.Identify {
-			step.SubjectLabel, step.SessionLabel, step.Storage = "sub-01", "ses-1", "store"
+			step.PatientLabel, step.StudyLabel, step.Storage = "pat-01", "stu-1", "store"
 		}
 		r, err = e.p.StepReception(e.ctx, step, nil)
 		e.ok("StepReception "+string(st.ev), err)
 	}
 	_, err = e.p.ClaimInstances(e.ctx, r.ID, []tenant.InstanceClaim{{SOPInstanceUID: f.SOPInstanceUID, StudyUID: f.StudyUID,
-		SeriesUID: series, SHA256: f.SHA256}}, r.StepTime, nil)
+		SeriesUID: seriesUID, SHA256: f.SHA256}}, r.StepTime, nil)
 	e.ok("ClaimInstances", err)
-	p := label.Path{Subject: "sub-01", Session: "ses-1", Scan: "scan-" + series}
+	p := label.Path{Patient: "pat-01", Study: "stu-1", Series: "ser-" + seriesUID}
 	key, err := layout.InstanceKey(p, f.SOPInstanceUID)
 	e.ok("InstanceKey", err)
-	return &arrival{e: e, r: r, c: tenant.ScanCommit{ReceptionID: r.ID, StudyUID: r.StudyUID, SeriesUID: series, SubjectLabel: p.Subject,
-		SessionLabel: p.Session, ScanLabel: p.Scan, Storage: "store", ManifestSHA256: sum(n),
+	return &arrival{e: e, r: r, c: tenant.SeriesCommit{ReceptionID: r.ID, StudyUID: r.StudyUID, SeriesUID: seriesUID, PatientLabel: p.Patient,
+		StudyLabel: p.Study, SeriesLabel: p.Series, Storage: "store", ManifestSHA256: sum(n),
 		Instances: []tenant.ConfirmedInstance{{SOPInstanceUID: f.SOPInstanceUID, Key: key, Length: f.Size, Size: f.Size,
 			ArchivedSHA256: f.SHA256}}}}
 }
 
-// wantRepairing fails unless err is the refusal of a change to a scan a
-// repair holds: a precondition with tenant.ErrScanRepairing in its chain.
+// wantRepairing fails unless err is the refusal of a change to a series a
+// repair holds: a precondition with tenant.ErrSeriesRepairing in its chain.
 func (e *renv) wantRepairing(what string, err error) {
 	e.Helper()
-	if !errors.Is(err, tenant.ErrScanRepairing) || fault.KindOf(err) != fault.Precondition {
-		e.Errorf("%s: %v; want refused as the scan being repaired", what, err)
+	if !errors.Is(err, tenant.ErrSeriesRepairing) || fault.KindOf(err) != fault.Precondition {
+		e.Errorf("%s: %v; want refused as the series being repaired", what, err)
 	}
 }
 
-// testRepairHoldsScan guards a repair's hold of its scan. A record is
+// testRepairHoldsSeries guards a repair's hold of its series. A record is
 // refused when the catalog no longer names the bytes it expects. Recorded
-// under its unit's fence, it holds the scan: a correction's prepare of the
-// scan and a reception's commit to it are refused as retryable, while a
-// change of another scan is not. The hold stands past the unit's due for
+// under its unit's fence, it holds the series: a correction's prepare of the
+// series and a reception's commit to it are refused as retryable, while a
+// change of another series is not. The hold stands past the unit's due for
 // the grace, and no more once that ran out too, so an abandoned repair
-// never blocks its scan for longer; a record is then refused while a
-// correction of the scan is under way, and the repair ended after the scan
+// never blocks its series for longer; a record is then refused while a
+// correction of the series is under way, and the repair ended after the series
 // changed ends changed, its finding left holding, nothing counted, and the
 // key it may have put recorded as an orphan.
-func testRepairHoldsScan(e *renv) {
-	f0, f1, scan, ins := e.repairFixture()
-	cat, err := e.p.CatalogScan(e.ctx, scan.Path)
-	e.ok("CatalogScan", err)
+func testRepairHoldsSeries(e *renv) {
+	f0, f1, series, ins := e.repairFixture()
+	cat, err := e.p.CatalogSeries(e.ctx, series.Path)
+	e.ok("CatalogSeries", err)
 	w := e.claimRepair("rj-1", 225, f0.ID)
 	fence := w.Fence()
 	stale := tenant.Repair{ID: tenant.RepairID("rj-1", f0.ID), Finding: f0.ID, Storage: "store", From: "copy", Job: "rj-1",
@@ -182,17 +182,17 @@ func testRepairHoldsScan(e *renv) {
 	got, made, err := e.p.RecordRepair(e.ctx, tenant.RepairRecord{Fence: &fence, Repair: rec, Now: at(232)})
 	e.ok("RecordRepair", err)
 	if !made || got.SeriesUID != cat.SeriesUID || got.Done() {
-		e.Errorf("the repair recorded reads %+v (made %v); want it of the scan %s, not ended", got, made, cat.SeriesUID)
+		e.Errorf("the repair recorded reads %+v (made %v); want it of the series %s, not ended", got, made, cat.SeriesUID)
 	}
-	e.wantRepairing("PrepareCorrection of the scan a repair holds", e.deleteInstance(scan.Path, ins[1].SOPInstanceUID, 240, false))
+	e.wantRepairing("PrepareCorrection of the series a repair holds", e.deleteInstance(series.Path, ins[1].SOPInstanceUID, 240, false))
 	held, err := e.commitInto(cat.SeriesUID, 500, 241)
-	e.wantRepairing("CommitScan to the scan a repair holds", err)
+	e.wantRepairing("CommitSeries to the series a repair holds", err)
 	other := seriesB
 	if cat.SeriesUID == seriesB {
 		other = seriesA
 	}
 	_, err = e.commitInto(other, 501, 245)
-	e.ok("CommitScan to another scan", err)
+	e.ok("CommitSeries to another series", err)
 	// The unit's lease (claimed at 230 for ten minutes) ran out at 830, but
 	// the hold stands a grace longer (to 950): a worker cut off from the
 	// database may still be putting until its lease's due, and a storage may
@@ -200,23 +200,23 @@ func testRepairHoldsScan(e *renv) {
 	if !got.HeldUntil.Equal(at(830).Add(tenant.RepairHoldGrace)) {
 		e.Errorf("the repair holds until %v; want its unit's due plus the grace, %v", got.HeldUntil, at(830).Add(tenant.RepairHoldGrace))
 	}
-	e.wantRepairing("CommitScan past the lease's due, within the grace", held.commit(900))
-	if held, err := e.p.ScanRepairHeld(e.ctx, cat.SeriesUID, at(949)); err != nil || !held {
-		e.Errorf("ScanRepairHeld at the grace's last second = %v, %v; want held", held, err)
+	e.wantRepairing("CommitSeries past the lease's due, within the grace", held.commit(900))
+	if held, err := e.p.SeriesRepairHeld(e.ctx, cat.SeriesUID, at(949)); err != nil || !held {
+		e.Errorf("SeriesRepairHeld at the grace's last second = %v, %v; want held", held, err)
 	}
 	// Once the grace too has passed, the refused step, tried again, lands.
-	e.ok("CommitScan tried again once the hold ran out", held.commit(951))
-	e.ok("a delete of the instance once the hold ran out", e.deleteInstance(scan.Path, ins[0].SOPInstanceUID, 1000, true))
+	e.ok("CommitSeries tried again once the hold ran out", held.commit(951))
+	e.ok("a delete of the instance once the hold ran out", e.deleteInstance(series.Path, ins[0].SOPInstanceUID, 1000, true))
 	second := tenant.Repair{ID: tenant.RepairID("rj-9", f1.ID), Finding: f1.ID, Storage: "store", From: "copy", Job: "rj-9",
 		ExpectedSize: ins[1].Size, ExpectedSHA256: ins[1].ArchivedSHA256}
 	_, _, err = e.p.RecordRepair(e.ctx, tenant.RepairRecord{Repair: second, Now: at(1010)})
-	e.wantPrecondition("RecordRepair while a correction of the scan is under way", err)
-	if errors.Is(err, tenant.ErrScanRepairing) {
-		e.Error("a repair refused for a correction under way reads as the scan being repaired")
+	e.wantPrecondition("RecordRepair while a correction of the series is under way", err)
+	if errors.Is(err, tenant.ErrSeriesRepairing) {
+		e.Error("a repair refused for a correction under way reads as the series being repaired")
 	}
 	entry := e.serverAudit()
 	ended, err := e.p.CompleteRepair(e.ctx, &fence, rec.ID, at(1020), entry)
-	e.ok("CompleteRepair after the scan changed", err)
+	e.ok("CompleteRepair after the series changed", err)
 	if !ended.Done() || !ended.Changed || !ended.HeldUntil.IsZero() {
 		e.Errorf("the repair ended after its instance was deleted reads %+v; want ended, changed, holding nothing", ended)
 	}
@@ -227,11 +227,11 @@ func testRepairHoldsScan(e *renv) {
 		e.Error("a repair ended changed wrote no audit entry")
 	}
 	// What its put may have left at the key is no catalog row's now: it is
-	// recorded as an orphan of the scan, which marks nothing.
+	// recorded as an orphan of the series, which marks nothing.
 	stray := e.findingOf(tenant.ScrubFindingID(rec.ID, "store", f0.Key, tenant.FindingOrphan))
-	if stray.Kind != tenant.FindingOrphan || !stray.Holds() || stray.Key != f0.Key || stray.Path != scan.Path || stray.Job != "rj-1" ||
+	if stray.Kind != tenant.FindingOrphan || !stray.Holds() || stray.Key != f0.Key || stray.Path != series.Path || stray.Job != "rj-1" ||
 		stray.SOPInstanceUID != "" {
-		e.Errorf("the key a repair ended changed may have put is recorded as %+v; want an orphan of the scan, holding", stray)
+		e.Errorf("the key a repair ended changed may have put is recorded as %+v; want an orphan of the series, holding", stray)
 	}
 	j, err := e.p.EndRepairJob(e.ctx, fence, at(1030))
 	e.ok("EndRepairJob", err)
@@ -244,28 +244,28 @@ func testRepairHoldsScan(e *renv) {
 }
 
 // testRepairReleasedAndCanceled guards the ways a hold ends before it runs
-// out, and a job canceled while it runs. ScanRepairHeld answers the hold
-// for the scan held alone; ReleaseRepair under another fence is the lease
+// out, and a job canceled while it runs. SeriesRepairHeld answers the hold
+// for the series held alone; ReleaseRepair under another fence is the lease
 // lost and leaves the hold, and under the record's fence ends it, so a
-// delete of the scan is taken at once; a record under another attempt's
-// fence while the first attempt's hold stands is refused as the scan being
+// delete of the series is taken at once; a record under another attempt's
+// fence while the first attempt's hold stands is refused as the series being
 // repaired; and once the job is canceled, a record under its unit is
 // refused with ErrRepairJobEnded, writing nothing.
 func testRepairReleasedAndCanceled(e *renv) {
-	f0, f1, scan, ins := e.repairFixture()
-	cat, err := e.p.CatalogScan(e.ctx, scan.Path)
-	e.ok("CatalogScan", err)
+	f0, f1, series, ins := e.repairFixture()
+	cat, err := e.p.CatalogSeries(e.ctx, series.Path)
+	e.ok("CatalogSeries", err)
 	w := e.claimRepair("rj-1", 225, f0.ID, f1.ID)
 	fence := w.Fence()
 	rec := tenant.Repair{ID: tenant.RepairID("rj-1", f0.ID), Finding: f0.ID, Storage: "store", From: "copy", Job: "rj-1",
 		ExpectedSize: ins[0].Size, ExpectedSHA256: ins[0].ArchivedSHA256}
 	_, _, err = e.p.RecordRepair(e.ctx, tenant.RepairRecord{Fence: &fence, Repair: rec, Now: at(232)})
 	e.ok("RecordRepair", err)
-	for series, want := range map[string]bool{cat.SeriesUID: true, "1.2.826.0.1.3680043.2.1125.99.1": false} {
-		held, err := e.p.ScanRepairHeld(e.ctx, series, at(233))
-		e.ok("ScanRepairHeld", err)
+	for seriesUID, want := range map[string]bool{cat.SeriesUID: true, "1.2.826.0.1.3680043.2.1125.99.1": false} {
+		held, err := e.p.SeriesRepairHeld(e.ctx, seriesUID, at(233))
+		e.ok("SeriesRepairHeld", err)
 		if held != want {
-			e.Errorf("ScanRepairHeld(%s) = %v; want %v", series, held, want)
+			e.Errorf("SeriesRepairHeld(%s) = %v; want %v", seriesUID, held, want)
 		}
 	}
 	other := fence
@@ -273,22 +273,22 @@ func testRepairReleasedAndCanceled(e *renv) {
 	if err := e.p.ReleaseRepair(e.ctx, other, rec.ID); !errors.Is(err, tenant.ErrLeaseLost) {
 		e.Errorf("ReleaseRepair under another attempt's fence: %v; want the lease lost", err)
 	}
-	e.wantRepairing("PrepareCorrection while the hold stands", e.deleteInstance(scan.Path, ins[1].SOPInstanceUID, 234, false))
+	e.wantRepairing("PrepareCorrection while the hold stands", e.deleteInstance(series.Path, ins[1].SOPInstanceUID, 234, false))
 	e.ok("ReleaseRepair", e.p.ReleaseRepair(e.ctx, fence, rec.ID))
-	if held, err := e.p.ScanRepairHeld(e.ctx, cat.SeriesUID, at(235)); err != nil || held {
-		e.Errorf("ScanRepairHeld once the hold was let go = %v, %v; want false", held, err)
+	if held, err := e.p.SeriesRepairHeld(e.ctx, cat.SeriesUID, at(235)); err != nil || held {
+		e.Errorf("SeriesRepairHeld once the hold was let go = %v, %v; want false", held, err)
 	}
 	if r, err := e.p.Repair(e.ctx, rec.ID); err != nil || r.Done() || !r.HeldUntil.IsZero() {
 		e.Errorf("the repair let go reads %+v, %v; want not ended, holding nothing", r, err)
 	}
-	target := tenant.CorrectionTarget{Subject: scan.Path.Subject, Session: scan.Path.Session, Scan: scan.Path.Scan, Instance: ins[1].SOPInstanceUID}
+	target := tenant.CorrectionTarget{Patient: series.Path.Patient, Study: series.Path.Study, Series: series.Path.Series, Instance: ins[1].SOPInstanceUID}
 	pv, err := e.p.PreviewDelete(e.ctx, target, at(236))
 	e.ok("PreviewDelete", err)
 	id, err := tenant.NewCorrectionID(at(236))
 	e.ok("NewCorrectionID", err)
 	_, _, err = e.p.PrepareCorrection(e.ctx, tenant.CorrectionPrepare{ID: id, Kind: record.KindDelete, Target: target,
 		Reason: "consent withdrawn", Confirm: pv.Confirm, Now: at(236)}, e.audit(), nil)
-	e.ok("a delete of the scan prepared at once once the hold was let go", err)
+	e.ok("a delete of the series prepared at once once the hold was let go", err)
 	if _, err := e.p.AbandonCorrection(e.ctx, id, "abandoned for the test", at(237)); err != nil {
 		e.Fatalf("AbandonCorrection: %v", err)
 	}
@@ -309,7 +309,7 @@ func testRepairReleasedAndCanceled(e *renv) {
 
 // testRepairWaitsForEarlierAttempt guards a unit taken over while its
 // first attempt held an object: the second attempt's record of that object
-// is refused as the scan being repaired until the first attempt's hold ran
+// is refused as the series being repaired until the first attempt's hold ran
 // out (its worker may still be putting it), and made after.
 func testRepairWaitsForEarlierAttempt(e *renv) {
 	f0, _, _, ins := e.repairFixture()
@@ -335,13 +335,13 @@ func testRepairWaitsForEarlierAttempt(e *renv) {
 }
 
 // testRepairHoldsCorrectionSteps guards the two sides of the exclusion: a
-// repair's record is refused while a correction of its scan is prepared
-// (as a precondition, not as the scan being repaired), and made once that
-// correction ended; then a new correction of the scan is refused as
+// repair's record is refused while a correction of its series is prepared
+// (as a precondition, not as the series being repaired), and made once that
+// correction ended; then a new correction of the series is refused as
 // retryable until the repair ended, its finding cleared, and taken after.
 func testRepairHoldsCorrectionSteps(e *renv) {
-	f0, _, scan, ins := e.repairFixture()
-	target := tenant.CorrectionTarget{Subject: scan.Path.Subject, Session: scan.Path.Session, Scan: scan.Path.Scan, Instance: ins[1].SOPInstanceUID}
+	f0, _, series, ins := e.repairFixture()
+	target := tenant.CorrectionTarget{Patient: series.Path.Patient, Study: series.Path.Study, Series: series.Path.Series, Instance: ins[1].SOPInstanceUID}
 	pv, err := e.p.PreviewDelete(e.ctx, target, at(222))
 	e.ok("PreviewDelete", err)
 	id, err := tenant.NewCorrectionID(at(222))
@@ -354,9 +354,9 @@ func testRepairHoldsCorrectionSteps(e *renv) {
 	rec := tenant.Repair{ID: tenant.RepairID("rj-1", f0.ID), Finding: f0.ID, Storage: "store", From: "copy", Job: "rj-1",
 		ExpectedSize: ins[0].Size, ExpectedSHA256: ins[0].ArchivedSHA256}
 	_, _, err = e.p.RecordRepair(e.ctx, tenant.RepairRecord{Fence: &fence, Repair: rec, Now: at(232)})
-	e.wantPrecondition("RecordRepair while a correction of the scan is prepared", err)
-	if errors.Is(err, tenant.ErrScanRepairing) {
-		e.Error("a repair refused for a correction prepared reads as the scan being repaired")
+	e.wantPrecondition("RecordRepair while a correction of the series is prepared", err)
+	if errors.Is(err, tenant.ErrSeriesRepairing) {
+		e.Error("a repair refused for a correction prepared reads as the series being repaired")
 	}
 	if _, err := e.p.AbandonCorrection(e.ctx, id, "abandoned for the test", at(233)); err != nil {
 		e.Fatalf("AbandonCorrection: %v", err)
@@ -377,7 +377,7 @@ func testRepairHoldsCorrectionSteps(e *renv) {
 	if e.findingOf(f0.ID).Holds() {
 		e.Error("the repair ended did not clear its finding")
 	}
-	e.ok("a delete once the repair ended", e.deleteInstance(scan.Path, ins[1].SOPInstanceUID, 260, true))
+	e.ok("a delete once the repair ended", e.deleteInstance(series.Path, ins[1].SOPInstanceUID, 260, true))
 }
 
 // testRepairRefusedWhileSwitching guards a switch of the storage: neither a

@@ -53,7 +53,7 @@ func TestChangeControlGatesAChangeOfAReceiversProfile(t *testing.T) {
 	beta := tenant.ProfileRef{Name: "beta", Version: 1}
 	record := func(ref tenant.ProfileRef, held int64) {
 		t.Helper()
-		if err := trials.RecordProfileTrial(ctx, tenant.ProfileTrial{Receiver: "deid", Profile: ref, Tried: f.now(), Sessions: 2, Files: 6, Changed: 3, Held: held},
+		if err := trials.RecordProfileTrial(ctx, tenant.ProfileTrial{Receiver: "deid", Profile: ref, Tried: f.now(), Studies: 2, Files: 6, Changed: 3, Held: held},
 			f.setupEntry(), nil); err != nil {
 			t.Fatal(err)
 		}

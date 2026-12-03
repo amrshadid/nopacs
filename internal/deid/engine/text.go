@@ -15,7 +15,7 @@ import (
 
 // hashValue is the keyed hash of a value as the naming rule's {#...}
 // placeholders make it (naming.HashText), so a profile's hash of Patient ID
-// equals the subject's label code. A CS value holds only upper-case letters
+// equals the patient's label code. A CS value holds only upper-case letters
 // (PS3.5 6.2), so there the code is in upper case.
 func hashValue(key []byte, vr, value string) string {
 	h := naming.HashText(key, []byte(value))

@@ -64,11 +64,11 @@ func (s *heldVersion) PurgeVersion(ctx context.Context, key, version string) (bl
 func TestAVersionUnderAHoldIsRetriedOnceTheHoldIsLifted(t *testing.T) {
 	r := newRig(t, false)
 	r.archive(crashFiles...)
-	s := r.scanWith(2)
+	s := r.seriesWith(2)
 	st := &heldVersion{Store: r.storage}
 	open := func(context.Context, string) (blob.Store, error) { return st, nil }
 	e := r.engineWith(func(cfg *Config) { cfg.OpenStorage = open })
-	c, err := r.deleteNow(e, tenant.CorrectionTarget{Subject: s.SubjectLabel, Session: s.SessionLabel, Scan: s.Label})
+	c, err := r.deleteNow(e, tenant.CorrectionTarget{Patient: s.PatientLabel, Study: s.StudyLabel, Series: s.Label})
 	if err != nil {
 		t.Fatal(err)
 	}

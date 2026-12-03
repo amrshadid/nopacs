@@ -25,26 +25,26 @@ import (
 // late, at the cost of a few reads of each tenant's database a minute.
 const CorrectionPassInterval = correct.DefaultInterval
 
-// tenantScanLocks holds each tenant's scan locks (receive.ScanLocks), made
+// tenantSeriesLocks holds each tenant's series locks (receive.SeriesLocks), made
 // when first asked for and kept for the server's life: every pipeline of
 // the tenant, one after another, and its corrections engine take the same
-// lock of a scan, so a correction rewriting a scan's manifest across a
+// lock of a series, so a correction rewriting a series' manifest across a
 // pipeline's restart still keeps the next pipeline from it.
-type tenantScanLocks struct {
+type tenantSeriesLocks struct {
 	mu    sync.Mutex
-	locks map[string]*receive.ScanLocks
+	locks map[string]*receive.SeriesLocks
 }
 
-// of returns the scan locks of the tenant named name.
-func (t *tenantScanLocks) of(name string) *receive.ScanLocks {
+// of returns the series locks of the tenant named name.
+func (t *tenantSeriesLocks) of(name string) *receive.SeriesLocks {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.locks == nil {
-		t.locks = map[string]*receive.ScanLocks{}
+		t.locks = map[string]*receive.SeriesLocks{}
 	}
 	l := t.locks[name]
 	if l == nil {
-		l = &receive.ScanLocks{}
+		l = &receive.SeriesLocks{}
 		t.locks[name] = l
 	}
 	return l
@@ -107,7 +107,7 @@ var _ api.ReplaceSources = (*runningPipelines)(nil)
 // installation makes a token a delete takes, its correction records
 // authenticated for the tenant's id with the installation keys
 // (secret.CorrectionRecord), so the readers of a storage tell them from a
-// record anyone else wrote there, its scans locked with the
+// record anyone else wrote there, its series locked with the
 // tenant's pipelines' locks, and the incoming bytes a purge clears handed
 // to the tenant's pipeline, which removes them as it removes a rejected
 // file's (and keeps the removal while none runs). Its storages are opened
@@ -119,7 +119,7 @@ var _ api.ReplaceSources = (*runningPipelines)(nil)
 // each removal (correct.Config.Pause). Each new revision an edit writes is
 // judged first by the tenant's profile (editJudge), within memory, the
 // server's one bound on de-identification's memory.
-func newCorrections(d Deps, reg *registry.Registry, sup *supervise.Supervisor, locks *tenantScanLocks, cleanups *place.Cleanups,
+func newCorrections(d Deps, reg *registry.Registry, sup *supervise.Supervisor, locks *tenantSeriesLocks, cleanups *place.Cleanups,
 	work *tenantWork, memory check.Memory) (*correct.Engines, error) {
 	key, err := d.Keys.Derive(secret.ConfirmToken)
 	if err != nil {
@@ -176,7 +176,7 @@ func newCorrections(d Deps, reg *registry.Registry, sup *supervise.Supervisor, l
 				Now:         clock.Now,
 				Grace:       values.OnTenant(src).DeleteGrace,
 				ConfirmKey:  key,
-				LockScan:    locks.of(name).Lock,
+				LockSeries:  locks.of(name).Lock,
 				RemoveIncoming: func(ctx context.Context, correctionID string, paths []string) error {
 					for _, path := range paths {
 						if err := sup.RemoveWithdrawn(ctx, name, correctionID, path); err != nil {

@@ -50,7 +50,7 @@ type Commitment struct {
 	// could answer neither way is refused.
 	Wait time.Duration
 	// Protected commits an instance only once every replica of its storage
-	// holds its scan in step, not only once its primary does.
+	// holds its series in step, not only once its primary does.
 	Protected bool
 }
 

@@ -84,27 +84,27 @@ func newCorrectionDetail(c *ctx, tenant string, cr *v1.Correction) (screen, tea.
 	return d, d.refetch(c, d.id, cr)
 }
 
-// parseTarget reads a path of labels a person typed: subject, subject/session
-// or subject/session/scan. The server judges the labels themselves.
+// parseTarget reads a path of labels a person typed: patient, patient/study
+// or patient/study/series. The server judges the labels themselves.
 func parseTarget(s, instance string) (*v1.CorrectionTarget, error) {
 	parts := strings.Split(s, "/")
 	if len(parts) > 3 {
-		return nil, fault.New(fault.Invalid, "type subject, subject/session or subject/session/scan")
+		return nil, fault.New(fault.Invalid, "type patient, patient/study or patient/study/series")
 	}
 	for _, p := range parts {
 		if p == "" {
-			return nil, fault.New(fault.Invalid, "type subject, subject/session or subject/session/scan")
+			return nil, fault.New(fault.Invalid, "type patient, patient/study or patient/study/series")
 		}
 	}
-	t := &v1.CorrectionTarget{SubjectLabel: parts[0], InstanceId: instance}
+	t := &v1.CorrectionTarget{PatientLabel: parts[0], InstanceId: instance}
 	if len(parts) > 1 {
-		t.SessionLabel = parts[1]
+		t.StudyLabel = parts[1]
 	}
 	if len(parts) > 2 {
-		t.ScanLabel = parts[2]
+		t.SeriesLabel = parts[2]
 	}
-	if instance != "" && t.ScanLabel == "" {
-		return nil, fault.New(fault.Invalid, "an instance belongs to a scan: type subject/session/scan")
+	if instance != "" && t.SeriesLabel == "" {
+		return nil, fault.New(fault.Invalid, "an instance belongs to a series: type patient/study/series")
 	}
 	return t, nil
 }
@@ -120,8 +120,8 @@ func newDeleteForm(c *ctx, tenant string) screen {
 			"A delete hides its data at once and keeps its bytes, unserved, for the tenant's grace period; undo shows it again until then.",
 		},
 		fields: []formField{
-			{label: "Target", hint: "subject[/session[/scan]]"},
-			{label: "Instance", hint: "optional: one instance of the scan, by its id"},
+			{label: "Target", hint: "patient[/study[/series]]"},
+			{label: "Instance", hint: "optional: one instance of the series, by its id"},
 			{label: "Reason", hint: "why, kept with the correction"},
 			{label: "Override retention", choices: []string{"no", "yes"}},
 			{label: "Override reason", hint: "only with the override: an installation admin may lift a retention rule"},
@@ -193,7 +193,7 @@ func newDeleteConfirm(c *ctx, m deletePreviewMsg, typed string) screen {
 	return f
 }
 
-// newRelabelForm asks which subject, session or scan gets which new label, and
+// newRelabelForm asks which patient, study or series gets which new label, and
 // for the target to be typed again.
 func newRelabelForm(c *ctx, tenant string) screen {
 	f := formScreen{
@@ -204,7 +204,7 @@ func newRelabelForm(c *ctx, tenant string) screen {
 			"A hold on the data follows it to the new label.",
 		},
 		fields: []formField{
-			{label: "Target", hint: "subject[/session[/scan]]"},
+			{label: "Target", hint: "patient[/study[/series]]"},
 			{label: "New label", hint: "the label that replaces the last part of the target"},
 			{label: "Reason", hint: "why, kept with the correction"},
 			{label: "Type the target", hint: "again, exactly, to go ahead"},

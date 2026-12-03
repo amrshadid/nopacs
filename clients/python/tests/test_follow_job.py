@@ -99,21 +99,21 @@ def site(server, request):
         # The study is archived as received, which a sender sends only when marked.
         "--allow-identified")
     with nopacs.Client(f"127.0.0.1:{srv.port}", srv.key, tls=False) as c:
-        subject = None
+        patient = None
         for _ in range(300):
-            subjects = list(c.pages(c.catalog.ListSubjects, catalog_pb2.ListSubjectsRequest(tenant=TENANT), "subjects"))
-            if sum(s.instance_count for s in subjects) == len(STUDY):
-                subject = subjects[0].label
+            patients = list(c.pages(c.catalog.ListPatients, catalog_pb2.ListPatientsRequest(tenant=TENANT), "patients"))
+            if sum(s.instance_count for s in patients) == len(STUDY):
+                patient = patients[0].label
                 break
             time.sleep(0.1)
-        assert subject, "the study was not archived in 30 seconds"
-    return {"server": srv, "subject": subject, "received": received, "stored": roots / TENANT / "data"}
+        assert patient, "the study was not archived in 30 seconds"
+    return {"server": srv, "patient": patient, "received": received, "stored": roots / TENANT / "data"}
 
 
 def test_the_example_follows_a_job_to_its_end_and_the_peer_holds_what_was_archived(site):
     srv = site["server"]
     with nopacs.Client(f"127.0.0.1:{srv.port}", srv.key, tls=False) as c:
-        updates = list(example.follow_job(c, TENANT, "peer", site["subject"], deadline=60))
+        updates = list(example.follow_job(c, TENANT, "peer", site["patient"], deadline=60))
     assert updates[0].state == job_pb2.JOB_STATE_QUEUED, "the job is shown as made"
     last = updates[-1]
     assert last.state == job_pb2.JOB_STATE_DONE
@@ -141,7 +141,7 @@ def test_the_example_follows_a_job_for_longer_than_the_streams_deadline(site):
     enable.start()
     try:
         with nopacs.Client(f"127.0.0.1:{srv.port}", srv.key, tls=False) as c:
-            updates = list(example.follow_job(c, TENANT, "peer", site["subject"]))
+            updates = list(example.follow_job(c, TENANT, "peer", site["patient"]))
     finally:
         enable.join()
     assert time.monotonic() - started > 3 * STREAM_DEADLINE, "it followed the job across several streams"
@@ -154,7 +154,7 @@ def test_the_example_run_from_the_command_line_prints_each_step_and_exits_zero(s
     srv = site["server"]
     env = dict(os.environ, NOPACS_ADDRESS=f"127.0.0.1:{srv.port}", NOPACS_KEY=srv.key, NOPACS_INSECURE="1")
     done = subprocess.run([sys.executable, str(REPO / "clients" / "python" / "examples" / "follow_job.py"),
-                           TENANT, "peer", site["subject"]], env=env, capture_output=True, text=True, timeout=120,
+                           TENANT, "peer", site["patient"]], env=env, capture_output=True, text=True, timeout=120,
                           cwd=REPO / "clients" / "python")
     assert done.returncode == 0, done.stderr
     lines = done.stdout.splitlines()
@@ -165,6 +165,6 @@ def test_the_example_run_from_the_command_line_prints_each_step_and_exits_zero(s
 
 def test_the_example_refuses_a_target_that_is_not_one(site):
     done = subprocess.run([sys.executable, str(REPO / "clients" / "python" / "examples" / "follow_job.py"),
-                           TENANT, "peer", "sub//scan"], capture_output=True, text=True, timeout=60,
+                           TENANT, "peer", "sub//series"], capture_output=True, text=True, timeout=60,
                           cwd=REPO / "clients" / "python")
     assert done.returncode == 2 and "the target is" in done.stderr

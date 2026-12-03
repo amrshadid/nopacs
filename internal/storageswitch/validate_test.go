@@ -59,7 +59,7 @@ func compareFrom(from map[string]string) CompareFrom {
 }
 
 // TestValidateListsEachBlocker guards the preview: a replica not yet in
-// step, with no backfill ended, is blocked by its pending scans and both
+// step, with no backfill ended, is blocked by its pending series and both
 // checks of verification; once in step, by the checks alone; a scrub of
 // the replica that found something, a scrub of another storage and a
 // compare that found a difference lift nothing; a clean scrub of the
@@ -71,8 +71,8 @@ func compareFrom(from map[string]string) CompareFrom {
 // verification until the checks are done.
 func TestValidateListsEachBlocker(t *testing.T) {
 	f := newFixture(t)
-	f.archive(1, "scan-1", 2)
-	f.archive(2, "scan-2", 1)
+	f.archive(1, "ser-1", 2)
+	f.archive(2, "ser-2", 1)
 	f.attach()
 	jobs := &fakeJobs{DB: f.p}
 	from := map[string]string{}
@@ -81,7 +81,7 @@ func TestValidateListsEachBlocker(t *testing.T) {
 	s := f.switcher(cfg)
 	p := f.preview(s, false)
 	want := []string{tenant.BlockerNotInStep(2), BlockerNoCleanScrub, BlockerNoEmptyCompare}
-	if p.Ready || !slices.Equal(p.Blockers, want) || p.ScansPending != 2 || !slices.Equal(p.Receivers, []string{"recv"}) {
+	if p.Ready || !slices.Equal(p.Blockers, want) || p.SeriesPending != 2 || !slices.Equal(p.Receivers, []string{"recv"}) {
 		t.Fatalf("the preview of a replica not in step is %+v; want blockers %v", p, want)
 	}
 	if !strings.HasPrefix(p.Confirm, tokenPrefix+".") || len(p.Confirm) > tenant.MaxSwitchToken {
@@ -100,7 +100,7 @@ func TestValidateListsEachBlocker(t *testing.T) {
 	jobs.add(tenant.Job{ID: "j-dirty", Kind: tenant.JobScrub, Storage: "copy"}, tenant.JobTally{Key: tenant.ScrubTally(tenant.FindingDamaged), Count: 1})
 	jobs.add(tenant.Job{ID: "j-other", Kind: tenant.JobScrub, Storage: "main"})
 	jobs.add(tenant.Job{ID: "j-differs", Kind: tenant.JobRebuild, Rebuild: &tenant.RebuildJob{Mode: tenant.RebuildCompare}},
-		tenant.JobTally{Key: tenant.DifferTally("scans", "added"), Count: 1})
+		tenant.JobTally{Key: tenant.DifferTally("series", "added"), Count: 1})
 	from["j-differs"] = "copy"
 	jobs.add(tenant.Job{ID: "j-all", Kind: tenant.JobRebuild, Rebuild: &tenant.RebuildJob{Mode: tenant.RebuildCompare}})
 	if p = f.preview(s, false); !slices.Equal(p.Blockers, []string{BlockerNoCleanScrub, BlockerNoEmptyCompare}) {
@@ -119,7 +119,7 @@ func TestValidateListsEachBlocker(t *testing.T) {
 	// difference outweigh the older clean ones.
 	jobs.add(tenant.Job{ID: "j-dirty-2", Kind: tenant.JobScrub, Storage: "copy"}, tenant.JobTally{Key: tenant.ScrubTally(tenant.FindingDamaged), Count: 1})
 	jobs.add(tenant.Job{ID: "j-differs-2", Kind: tenant.JobRebuild, Rebuild: &tenant.RebuildJob{Mode: tenant.RebuildCompare}},
-		tenant.JobTally{Key: tenant.DifferTally("scans", "added"), Count: 1})
+		tenant.JobTally{Key: tenant.DifferTally("series", "added"), Count: 1})
 	from["j-differs-2"] = "copy"
 	if p = f.preview(s, false); !slices.Equal(p.Blockers, []string{BlockerNoCleanScrub, BlockerNoEmptyCompare}) {
 		t.Fatalf("older clean checks outweighed newer ones that found something: %v", p.Blockers)
@@ -160,7 +160,7 @@ func (c *shiftedClock) After(d time.Duration) <-chan time.Time { return time.Aft
 // nothing.
 func TestTokenRefusals(t *testing.T) {
 	f := newFixture(t)
-	f.archive(1, "scan-1", 1)
+	f.archive(1, "ser-1", 1)
 	f.attach()
 	clock := &shiftedClock{}
 	cfg := f.config()
@@ -201,7 +201,7 @@ func TestTokenRefusals(t *testing.T) {
 // refused and records nothing; the tenant's own token is taken.
 func TestTokenBoundToTheTenant(t *testing.T) {
 	f := newFixture(t)
-	f.archive(1, "scan-1", 1)
+	f.archive(1, "ser-1", 1)
 	f.attach()
 	s := f.switcher(f.config())
 	cfg := f.config()
@@ -252,7 +252,7 @@ func (f *fixture) auditIDs() map[string]bool {
 // entry, as the first request did.
 func TestRepeatedTokenIsGuardedAndAudited(t *testing.T) {
 	f := newFixture(t)
-	f.archive(1, "scan-1", 1)
+	f.archive(1, "ser-1", 1)
 	f.attach()
 	f.replicate()
 	f.inStep()

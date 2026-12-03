@@ -119,7 +119,7 @@ func editPreviewMessage(p correct.EditPreview) *v1.EditPreview {
 		out.Storages = []string{}
 	}
 	for _, in := range p.Instances {
-		m := &v1.EditPreviewInstance{SubjectLabel: in.Path.Subject, SessionLabel: in.Path.Session, ScanLabel: in.Path.Scan,
+		m := &v1.EditPreviewInstance{PatientLabel: in.Path.Patient, StudyLabel: in.Path.Study, SeriesLabel: in.Path.Series,
 			InstanceId: in.UID, Revision: int32(in.Revision)} //nolint:gosec // G115: a revision is at most layout.MaxRevision.
 		for _, a := range in.Attributes {
 			m.Attributes = append(m.Attributes, &v1.EditPreviewAttribute{Attribute: tagWord(a.Tag), Present: a.Present, Known: a.Known,

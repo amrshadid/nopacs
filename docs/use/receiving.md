@@ -3,7 +3,7 @@
 [Documentation index](../README.md) · [Architecture](../develop/architecture.md) · [Receiving through the API](../api/reception-walkthrough.md) · [Reading the archive](reading.md)
 
 A *reception* is the files of one study arriving at one receiver. This page
-follows one from a sender's first file to a verified scan, and says how the
+follows one from a sender's first file to a verified series, and says how the
 parts named in [Architecture](../develop/architecture.md) hand it on. Each part's rules are
 in its `doc.go`: [receive](../../internal/receive/doc.go) (the pipeline and what makes
 a crash safe), [incoming](../../internal/receive/incoming/doc.go),
@@ -43,7 +43,7 @@ sequenceDiagram
     P->>D: complete
     P->>D: identify: labels from the receiver's naming rule
     P->>B: archive: put each file, read it back, write sidecar and manifest
-    P->>D: commit the scan to the catalog
+    P->>D: commit the series to the catalog
     P->>B: verify: check every object the manifest lists
     P->>D: done
     D-->>E: each step's event, written in the same transaction
@@ -82,8 +82,8 @@ goes on with the others. A reception is complete when it is *quiet*, not when it
 is whole: DICOM does not say how many files a study has
 ([core/reception](../../internal/core/reception/doc.go)).
 
-When a reception is identified, a new subject's label comes from the receiver's
-naming rule. The default rule's subject is the keyed hash of the file's subject
+When a reception is identified, a new patient's label comes from the receiver's
+naming rule. The default rule's patient is the keyed hash of the file's patient
 identity: its Patient ID with its Issuer of Patient ID and that issuer's
 qualifiers, since a Patient ID is unique only within its issuer. A file that
 names no issuer takes the receiver's namespace (`nopacs receiver create
@@ -94,26 +94,26 @@ with no issuer under the default namespace is named by its Patient ID alone.
 
 The namespace is fixed once the receiver has received anything (a reception or
 a quarantined file names it): `receiver update --namespace` is then refused (exit
-5), since the same patient's next study would become a new subject and a
-deleted subject's files would no longer be held when sent again. A receiver for
+5), since the same patient's next study would become a new patient and a
+deleted patient's files would no longer be held when sent again. A receiver for
 another population is a new receiver. Before its first file the namespace can be
 set, or returned to the default with `--namespace ""`. A study whose receiver is
-removed before the study has a session is held as `unrouted`, cause
+removed before it is in the catalog is held as `unrouted`, cause
 `receiver_removed`, rather than named under another namespace; it is rejected,
 or sent again through a receiver that exists. At a receiver that
-de-identifies, a file whose own subject label is not its session's subject (one
+de-identifies, a file whose own patient label is not its study's patient (one
 file of a study carries the issuer and another does not, or two Patient IDs) is
-held, `deid_failed`, cause `subject_mismatch`, so one subject never holds dates
+held, `deid_failed`, cause `patient_mismatch`, so one patient never holds dates
 moved by two offsets; a release holds it again unless it now agrees
-([Who a subject is](../concepts/deidentification.md#who-a-subject-is)).
+([Who a patient is](../concepts/deidentification.md#who-a-patient-is)).
 
 ## What a person can do about it
 
 - Watch it: `nopacs reception list`, `nopacs reception show`, the tenant's status
   and event stream (`MonitorService`), shown step by step in
   [Receiving through the API](../api/reception-walkthrough.md).
-- Know when an arrival is done: the `session_settled` event, and `nopacs session
-  ingest` for any session, in [Knowing a study has arrived](study-complete.md).
+- Know when an arrival is done: the `study_settled` event, and `nopacs study
+  ingest` for any study, in [Knowing a study has arrived](study-complete.md).
 - A quarantined file: `nopacs quarantine show --header`, then `release` or
   `reject` with a reason; many files at once with `release --all` or
   `reject --all`, over the filters of `quarantine list`: the server decides the

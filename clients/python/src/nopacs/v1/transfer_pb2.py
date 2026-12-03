@@ -25,33 +25,33 @@ _sym_db = _symbol_database.Default()
 from nopacs.v1 import job_pb2 as nopacs_dot_v1_dot_job__pb2
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x18nopacs/v1/transfer.proto\x12\tnopacs.v1\x1a\x13nopacs/v1/job.proto\"W\n\x12TransferItemCounts\x12\x0e\n\x06listed\x18\x01 \x01(\x03\x12\x0e\n\x06\x63opied\x18\x02 \x01(\x03\x12\x11\n\tconfirmed\x18\x03 \x01(\x03\x12\x0e\n\x06\x66\x61iled\x18\x04 \x01(\x03\"\x8f\x02\n\x08Transfer\x12\x1b\n\x03job\x18\x01 \x01(\x0b\x32\x0e.nopacs.v1.Job\x12\x15\n\rsubject_label\x18\x02 \x01(\t\x12\x15\n\rsession_label\x18\x03 \x01(\t\x12\x15\n\rtarget_tenant\x18\x04 \x01(\t\x12\x10\n\x08receiver\x18\x05 \x01(\t\x12\x0c\n\x04move\x18\x06 \x01(\x08\x12\x0e\n\x06reason\x18\x07 \x01(\t\x12%\n\x04step\x18\x08 \x01(\x0e\x32\x17.nopacs.v1.TransferStep\x12,\n\x05items\x18\t \x01(\x0b\x32\x1d.nopacs.v1.TransferItemCounts\x12\x1c\n\x14\x64\x65lete_correction_id\x18\n \x01(\t\"\xba\x01\n\x0fTransferPreview\x12\x10\n\x08sessions\x18\x01 \x01(\x03\x12\r\n\x05scans\x18\x02 \x01(\x03\x12\x11\n\tinstances\x18\x03 \x01(\x03\x12\r\n\x05\x62ytes\x18\x04 \x01(\x03\x12\x10\n\x08receiver\x18\x05 \x01(\t\x12\x1d\n\x15receiver_deidentifies\x18\x06 \x01(\x08\x12\x19\n\x11refused_instances\x18\x07 \x01(\x03\x12\x18\n\x10refusals_counted\x18\x08 \x01(\x08\"\xd8\x01\n\x15\x43reateTransferRequest\x12\x0e\n\x06tenant\x18\x01 \x01(\t\x12\x15\n\rsubject_label\x18\x02 \x01(\t\x12\x15\n\rsession_label\x18\x03 \x01(\t\x12\x15\n\rtarget_tenant\x18\x04 \x01(\t\x12\x10\n\x08receiver\x18\x05 \x01(\t\x12\x0c\n\x04move\x18\x06 \x01(\x08\x12\x0e\n\x06reason\x18\x07 \x01(\t\x12\x15\n\rvalidate_only\x18\x08 \x01(\x08\x12\x17\n\x0fidempotency_key\x18\t \x01(\t\x12\n\n\x02id\x18\n \x01(\t\"l\n\x16\x43reateTransferResponse\x12+\n\x07preview\x18\x01 \x01(\x0b\x32\x1a.nopacs.v1.TransferPreview\x12%\n\x08transfer\x18\x02 \x01(\x0b\x32\x13.nopacs.v1.Transfer\"0\n\x12GetTransferRequest\x12\x0e\n\x06tenant\x18\x01 \x01(\t\x12\n\n\x02id\x18\x02 \x01(\t\"<\n\x13GetTransferResponse\x12%\n\x08transfer\x18\x01 \x01(\x0b\x32\x13.nopacs.v1.Transfer\"M\n\x14ListTransfersRequest\x12\x0e\n\x06tenant\x18\x01 \x01(\t\x12\x11\n\tpage_size\x18\x02 \x01(\x05\x12\x12\n\npage_token\x18\x03 \x01(\t\"X\n\x15ListTransfersResponse\x12&\n\ttransfers\x18\x01 \x03(\x0b\x32\x13.nopacs.v1.Transfer\x12\x17\n\x0fnext_page_token\x18\x02 \x01(\t*\xb6\x01\n\x0cTransferStep\x12\x1d\n\x19TRANSFER_STEP_UNSPECIFIED\x10\x00\x12\x19\n\x15TRANSFER_STEP_LISTING\x10\x01\x12\x19\n\x15TRANSFER_STEP_COPYING\x10\x02\x12\x1c\n\x18TRANSFER_STEP_CONFIRMING\x10\x03\x12\x1a\n\x16TRANSFER_STEP_DELETING\x10\x04\x12\x17\n\x13TRANSFER_STEP_ENDED\x10\x05\x32\x8a\x02\n\x0fTransferService\x12U\n\x0e\x43reateTransfer\x12 .nopacs.v1.CreateTransferRequest\x1a!.nopacs.v1.CreateTransferResponse\x12L\n\x0bGetTransfer\x12\x1d.nopacs.v1.GetTransferRequest\x1a\x1e.nopacs.v1.GetTransferResponse\x12R\n\rListTransfers\x12\x1f.nopacs.v1.ListTransfersRequest\x1a .nopacs.v1.ListTransfersResponseb\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x18nopacs/v1/transfer.proto\x12\tnopacs.v1\x1a\x13nopacs/v1/job.proto\"W\n\x12TransferItemCounts\x12\x0e\n\x06listed\x18\x01 \x01(\x03\x12\x0e\n\x06\x63opied\x18\x02 \x01(\x03\x12\x11\n\tconfirmed\x18\x03 \x01(\x03\x12\x0e\n\x06\x66\x61iled\x18\x04 \x01(\x03\"\x8d\x02\n\x08Transfer\x12\x1b\n\x03job\x18\x01 \x01(\x0b\x32\x0e.nopacs.v1.Job\x12\x15\n\rpatient_label\x18\x02 \x01(\t\x12\x13\n\x0bstudy_label\x18\x03 \x01(\t\x12\x15\n\rtarget_tenant\x18\x04 \x01(\t\x12\x10\n\x08receiver\x18\x05 \x01(\t\x12\x0c\n\x04move\x18\x06 \x01(\x08\x12\x0e\n\x06reason\x18\x07 \x01(\t\x12%\n\x04step\x18\x08 \x01(\x0e\x32\x17.nopacs.v1.TransferStep\x12,\n\x05items\x18\t \x01(\x0b\x32\x1d.nopacs.v1.TransferItemCounts\x12\x1c\n\x14\x64\x65lete_correction_id\x18\n \x01(\t\"\xba\x01\n\x0fTransferPreview\x12\x0f\n\x07studies\x18\x01 \x01(\x03\x12\x0e\n\x06series\x18\x02 \x01(\x03\x12\x11\n\tinstances\x18\x03 \x01(\x03\x12\r\n\x05\x62ytes\x18\x04 \x01(\x03\x12\x10\n\x08receiver\x18\x05 \x01(\t\x12\x1d\n\x15receiver_deidentifies\x18\x06 \x01(\x08\x12\x19\n\x11refused_instances\x18\x07 \x01(\x03\x12\x18\n\x10refusals_counted\x18\x08 \x01(\x08\"\xd6\x01\n\x15\x43reateTransferRequest\x12\x0e\n\x06tenant\x18\x01 \x01(\t\x12\x15\n\rpatient_label\x18\x02 \x01(\t\x12\x13\n\x0bstudy_label\x18\x03 \x01(\t\x12\x15\n\rtarget_tenant\x18\x04 \x01(\t\x12\x10\n\x08receiver\x18\x05 \x01(\t\x12\x0c\n\x04move\x18\x06 \x01(\x08\x12\x0e\n\x06reason\x18\x07 \x01(\t\x12\x15\n\rvalidate_only\x18\x08 \x01(\x08\x12\x17\n\x0fidempotency_key\x18\t \x01(\t\x12\n\n\x02id\x18\n \x01(\t\"l\n\x16\x43reateTransferResponse\x12+\n\x07preview\x18\x01 \x01(\x0b\x32\x1a.nopacs.v1.TransferPreview\x12%\n\x08transfer\x18\x02 \x01(\x0b\x32\x13.nopacs.v1.Transfer\"0\n\x12GetTransferRequest\x12\x0e\n\x06tenant\x18\x01 \x01(\t\x12\n\n\x02id\x18\x02 \x01(\t\"<\n\x13GetTransferResponse\x12%\n\x08transfer\x18\x01 \x01(\x0b\x32\x13.nopacs.v1.Transfer\"M\n\x14ListTransfersRequest\x12\x0e\n\x06tenant\x18\x01 \x01(\t\x12\x11\n\tpage_size\x18\x02 \x01(\x05\x12\x12\n\npage_token\x18\x03 \x01(\t\"X\n\x15ListTransfersResponse\x12&\n\ttransfers\x18\x01 \x03(\x0b\x32\x13.nopacs.v1.Transfer\x12\x17\n\x0fnext_page_token\x18\x02 \x01(\t*\xb6\x01\n\x0cTransferStep\x12\x1d\n\x19TRANSFER_STEP_UNSPECIFIED\x10\x00\x12\x19\n\x15TRANSFER_STEP_LISTING\x10\x01\x12\x19\n\x15TRANSFER_STEP_COPYING\x10\x02\x12\x1c\n\x18TRANSFER_STEP_CONFIRMING\x10\x03\x12\x1a\n\x16TRANSFER_STEP_DELETING\x10\x04\x12\x17\n\x13TRANSFER_STEP_ENDED\x10\x05\x32\x8a\x02\n\x0fTransferService\x12U\n\x0e\x43reateTransfer\x12 .nopacs.v1.CreateTransferRequest\x1a!.nopacs.v1.CreateTransferResponse\x12L\n\x0bGetTransfer\x12\x1d.nopacs.v1.GetTransferRequest\x1a\x1e.nopacs.v1.GetTransferResponse\x12R\n\rListTransfers\x12\x1f.nopacs.v1.ListTransfersRequest\x1a .nopacs.v1.ListTransfersResponseb\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
 _builder.BuildTopDescriptorsAndMessages(DESCRIPTOR, 'nopacs.v1.transfer_pb2', _globals)
 if not _descriptor._USE_C_DESCRIPTORS:
   DESCRIPTOR._loaded_options = None
-  _globals['_TRANSFERSTEP']._serialized_start=1223
-  _globals['_TRANSFERSTEP']._serialized_end=1405
+  _globals['_TRANSFERSTEP']._serialized_start=1219
+  _globals['_TRANSFERSTEP']._serialized_end=1401
   _globals['_TRANSFERITEMCOUNTS']._serialized_start=60
   _globals['_TRANSFERITEMCOUNTS']._serialized_end=147
   _globals['_TRANSFER']._serialized_start=150
-  _globals['_TRANSFER']._serialized_end=421
-  _globals['_TRANSFERPREVIEW']._serialized_start=424
-  _globals['_TRANSFERPREVIEW']._serialized_end=610
-  _globals['_CREATETRANSFERREQUEST']._serialized_start=613
-  _globals['_CREATETRANSFERREQUEST']._serialized_end=829
-  _globals['_CREATETRANSFERRESPONSE']._serialized_start=831
-  _globals['_CREATETRANSFERRESPONSE']._serialized_end=939
-  _globals['_GETTRANSFERREQUEST']._serialized_start=941
-  _globals['_GETTRANSFERREQUEST']._serialized_end=989
-  _globals['_GETTRANSFERRESPONSE']._serialized_start=991
-  _globals['_GETTRANSFERRESPONSE']._serialized_end=1051
-  _globals['_LISTTRANSFERSREQUEST']._serialized_start=1053
-  _globals['_LISTTRANSFERSREQUEST']._serialized_end=1130
-  _globals['_LISTTRANSFERSRESPONSE']._serialized_start=1132
-  _globals['_LISTTRANSFERSRESPONSE']._serialized_end=1220
-  _globals['_TRANSFERSERVICE']._serialized_start=1408
-  _globals['_TRANSFERSERVICE']._serialized_end=1674
+  _globals['_TRANSFER']._serialized_end=419
+  _globals['_TRANSFERPREVIEW']._serialized_start=422
+  _globals['_TRANSFERPREVIEW']._serialized_end=608
+  _globals['_CREATETRANSFERREQUEST']._serialized_start=611
+  _globals['_CREATETRANSFERREQUEST']._serialized_end=825
+  _globals['_CREATETRANSFERRESPONSE']._serialized_start=827
+  _globals['_CREATETRANSFERRESPONSE']._serialized_end=935
+  _globals['_GETTRANSFERREQUEST']._serialized_start=937
+  _globals['_GETTRANSFERREQUEST']._serialized_end=985
+  _globals['_GETTRANSFERRESPONSE']._serialized_start=987
+  _globals['_GETTRANSFERRESPONSE']._serialized_end=1047
+  _globals['_LISTTRANSFERSREQUEST']._serialized_start=1049
+  _globals['_LISTTRANSFERSREQUEST']._serialized_end=1126
+  _globals['_LISTTRANSFERSRESPONSE']._serialized_start=1128
+  _globals['_LISTTRANSFERSRESPONSE']._serialized_end=1216
+  _globals['_TRANSFERSERVICE']._serialized_start=1404
+  _globals['_TRANSFERSERVICE']._serialized_end=1670
 # @@protoc_insertion_point(module_scope)

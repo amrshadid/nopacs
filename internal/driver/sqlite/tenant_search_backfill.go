@@ -21,9 +21,9 @@ func (t *Tenant) SearchBackfillJob(ctx context.Context, id string) (tenant.Searc
 	return t.sending().SearchBackfillJob(ctx, id)
 }
 
-// SearchBackfillScans implements tenant.SearchBackfills.
-func (t *Tenant) SearchBackfillScans(ctx context.Context, after int64, limit int) ([]tenant.SearchBackfillScan, error) {
-	return t.sending().SearchBackfillScans(ctx, after, limit)
+// SearchBackfillSeries implements tenant.SearchBackfills.
+func (t *Tenant) SearchBackfillSeries(ctx context.Context, after int64, limit int) ([]tenant.SearchBackfillSeries, error) {
+	return t.sending().SearchBackfillSeries(ctx, after, limit)
 }
 
 // ApplySearchBackfill implements tenant.SearchBackfills.

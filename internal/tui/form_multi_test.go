@@ -21,12 +21,12 @@ func TestMultiSelectMarksWithSpaceAndSaysWhatIsChosen(t *testing.T) {
 		r.put("URL", "https://platform.example/in")
 		r.focus("Event types")
 		r.expect("none chosen", "[ ] ", "space mark")
-		r.mark("Event types", "session-settled")
+		r.mark("Event types", "study-settled")
 		r.mark("Event types", "job-step")
-		r.expect("2 chosen:", "session-settled", "job-step", "[x] ")
+		r.expect("2 chosen:", "study-settled", "job-step", "[x] ")
 		// Space on a marked word unmarks it.
 		r.mark("Event types", "job-step")
-		r.expect("1 chosen: session-settled")
+		r.expect("1 chosen: study-settled")
 		r.mark("Event types", "job-step")
 		r.submit()
 		r.expect("New webhook secret")
@@ -36,7 +36,7 @@ func TestMultiSelectMarksWithSpaceAndSaysWhatIsChosen(t *testing.T) {
 		for _, e := range req.GetEventTypes() {
 			got = append(got, eventWord(e))
 		}
-		if strings.Join(got, ",") != "job-step,session-settled" {
+		if strings.Join(got, ",") != "job-step,study-settled" {
 			t.Errorf("the webhook's types are %v, want the two marked", got)
 		}
 	})

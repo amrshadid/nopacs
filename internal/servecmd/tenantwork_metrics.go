@@ -46,15 +46,15 @@ func (d fencedEvents) AppendEvents(ctx context.Context, events []tenant.EventApp
 // so the number of series stays bounded by the installation's own size.
 const (
 	metricReplicaLag      = "nopacs_replica_lag_seconds"
-	metricScansBehind     = "nopacs_replica_scans_behind"
+	metricSeriesBehind    = "nopacs_replica_series_behind"
 	metricVerifiedShare   = "nopacs_scrub_verified_share"
 	metricOldestUnchecked = "nopacs_scrub_oldest_unverified_seconds"
 	metricOverdue         = "nopacs_scrub_overdue_objects"
 )
 
-// replicaGauges returns each replica's lag and scans not in step, by
+// replicaGauges returns each replica's lag and series not in step, by
 // tenant and replica, as each tenant's lag watch last read them: how long
-// the oldest scan not in step on it has waited, measured by the server's
+// the oldest series not in step on it has waited, measured by the server's
 // clock from the commit that made it pending.
 func (w *tenantWork) replicaGauges() []obs.Gauge {
 	w.mu.Lock()
@@ -69,8 +69,8 @@ func (w *tenantWork) replicaGauges() []obs.Gauge {
 	w.mu.Unlock()
 	slices.Sort(names)
 	const (
-		lagHelp    = "How long the oldest scan not in step on a replica has waited, by tenant and replica, 0 when every scan is in step."
-		behindHelp = "Scans not in step on a replica (pending, copying or damaged), by tenant and replica."
+		lagHelp    = "How long the oldest series not in step on a replica has waited, by tenant and replica, 0 when every series is in step."
+		behindHelp = "Series not in step on a replica (pending, copying or damaged), by tenant and replica."
 	)
 	var lags, behind []obs.Gauge
 	for _, n := range names {
@@ -80,11 +80,11 @@ func (w *tenantWork) replicaGauges() []obs.Gauge {
 		for _, r := range sets[n].lag.Lags() {
 			labels := []string{"tenant", n, "replica", r.Replica}
 			lags = append(lags, obs.Gauge{Name: metricReplicaLag, Help: lagHelp, Value: r.Lag.Seconds(), Labels: labels})
-			behind = append(behind, obs.Gauge{Name: metricScansBehind, Help: behindHelp, Value: float64(r.ScansBehind), Labels: labels})
+			behind = append(behind, obs.Gauge{Name: metricSeriesBehind, Help: behindHelp, Value: float64(r.SeriesBehind), Labels: labels})
 		}
 	}
 	if len(lags) == 0 {
-		return []obs.Gauge{{Name: metricReplicaLag, Help: lagHelp, Empty: true}, {Name: metricScansBehind, Help: behindHelp, Empty: true}}
+		return []obs.Gauge{{Name: metricReplicaLag, Help: lagHelp, Empty: true}, {Name: metricSeriesBehind, Help: behindHelp, Empty: true}}
 	}
 	return append(lags, behind...)
 }

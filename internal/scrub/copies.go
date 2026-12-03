@@ -16,8 +16,8 @@ import (
 // A replica (tenant.Replication) holds byte-identical copies of its
 // primary's objects under the same keys, so a scrub reads it as it reads
 // the primary: each instance's object against the catalog's size and
-// SHA-256, the scan's manifest against the catalog's digest, and the
-// objects under the scan's keys against what the manifest names. What it
+// SHA-256, the series' manifest against the catalog's digest, and the
+// objects under the series' keys against what the manifest names. What it
 // finds wrong on a replica is the replica's damage
 // (tenant.Replication.RecordReplicaDamage, under the unit's lease), never
 // a mark on the instance: the instance's reads keep going to its primary,
@@ -26,18 +26,18 @@ import (
 // replica's name with its place: a switch moves each place's open findings
 // with it, so the findings once on a primary's place are the replica's
 // after it, and they stand until a read of the replica shows them gone.
-// Those findings are read once a scan (load), of every kind, and only what
-// they and the row's damage name is cleared: a scan read good writes
+// Those findings are read once a series (load), of every kind, and only what
+// they and the row's damage name is cleared: a series read good writes
 // nothing.
 //
 // A replica that opens but fails a read or a listing is dropped for the
 // rest of the unit: tallied unreadable, nothing recorded of it (no damage,
-// no verification), and the scan read on its primary and its other
+// no verification), and the series read on its primary and its other
 // copies, so one copy out of reach never holds back the scrub of the
 // others.
 //
-// A scan is read on a replica only while the replica holds it in step, or
-// damaged, at the catalog's manifest digest: a scan still pending or being
+// A series is read on a replica only while the replica holds it in step, or
+// damaged, at the catalog's manifest digest: a series still pending or being
 // copied holds nothing yet that could be called missing, and is skipped
 // and counted (TallyReplicaSkipped). Before a difference is recorded the
 // replica's row is read again, so a copy that began meanwhile is never
@@ -57,11 +57,11 @@ import (
 
 // The tallies a scrub of replicas adds, beside the contract's.
 const (
-	// TallyReplicaSkipped counts the scans a replica was not read for:
+	// TallyReplicaSkipped counts the series a replica was not read for:
 	// pending or being copied, or not at the catalog's manifest digest.
 	TallyReplicaSkipped = "replica|skipped"
-	// TallyReplicaUnreadable counts the replicas of a scan that could not
-	// be opened, or failed a read or a listing: the scan is read on its
+	// TallyReplicaUnreadable counts the replicas of a series that could not
+	// be opened, or failed a read or a listing: the series is read on its
 	// other copies.
 	TallyReplicaUnreadable = "replica|unreadable"
 	// TallyReplicaDamaged and TallyReplicaMissing count the objects of a
@@ -81,7 +81,7 @@ const (
 // replica alone.
 const detailReplica = "its copy on a replica is not what was archived"
 
-// copyPlan is which copies of a scan a scan's unit reads: the scan's own
+// copyPlan is which copies of a series a series' unit reads: the series' own
 // storage (primary), and the replicas in copies.
 type copyPlan struct {
 	primary bool
@@ -89,26 +89,26 @@ type copyPlan struct {
 	tallies map[string]int64
 }
 
-// planCopies returns the copies of the scan the unit reads. A scrub of the
-// whole tenant reads the scan's storage and each of its replicas; a scrub
-// of one storage reads that storage: the scan's own, or one of its
+// planCopies returns the copies of the series the unit reads. A scrub of the
+// whole tenant reads the series' storage and each of its replicas; a scrub
+// of one storage reads that storage: the series' own, or one of its
 // replicas.
-func (u *unitRun) planCopies(scan tenant.JobScan) (copyPlan, outcome) {
+func (u *unitRun) planCopies(series tenant.JobSeries) (copyPlan, outcome) {
 	plan := copyPlan{tallies: map[string]int64{}}
 	var replicas []tenant.ReplicaStatus
 	switch job := u.job.Storage; job {
-	case scan.Storage:
+	case series.Storage:
 		plan.primary = true
 		return plan, outcome{}
 	case "":
 		plan.primary = true
-		all, err := u.replicasOf(scan.Storage)
+		all, err := u.replicasOf(series.Storage)
 		if err != nil {
 			return plan, u.failure(err, reasonDatabase)
 		}
 		replicas = all
 	default:
-		all, err := u.replicasOf(scan.Storage)
+		all, err := u.replicasOf(series.Storage)
 		if err != nil {
 			return plan, u.failure(err, reasonDatabase)
 		}
@@ -118,7 +118,7 @@ func (u *unitRun) planCopies(scan tenant.JobScan) (copyPlan, outcome) {
 			}
 		}
 		if len(replicas) == 0 {
-			// The listing answered a scan of another storage than the
+			// The listing answered a series of another storage than the
 			// job's: it is read where the catalog holds it.
 			plan.primary = true
 			return plan, outcome{}
@@ -128,7 +128,7 @@ func (u *unitRun) planCopies(scan tenant.JobScan) (copyPlan, outcome) {
 		return plan, outcome{}
 	}
 	ctx, cancel := context.WithTimeout(u.ctx, opTimeout)
-	sc, err := u.p.CatalogScan(ctx, scan.Path)
+	sc, err := u.p.CatalogSeries(ctx, series.Path)
 	cancel()
 	if fault.KindOf(err) == fault.NotFound {
 		return plan, outcome{} // gone from the catalog: no copy is owed it
@@ -137,7 +137,7 @@ func (u *unitRun) planCopies(scan tenant.JobScan) (copyPlan, outcome) {
 		return plan, u.failure(err, reasonDatabase)
 	}
 	for _, r := range replicas {
-		c := &copyCheck{u: u, name: r.Replica, archive: r.Tier == tenant.TierArchive, seriesUID: sc.SeriesUID, path: scan.Path,
+		c := &copyCheck{u: u, name: r.Replica, archive: r.Tier == tenant.TierArchive, seriesUID: sc.SeriesUID, path: series.Path,
 			manifest: sc.ManifestSHA256, sidecar: sc.SidecarSHA256, tallies: map[string]int64{}}
 		row, ok, err := c.row()
 		if err != nil {
@@ -158,13 +158,13 @@ func (u *unitRun) planCopies(scan tenant.JobScan) (copyPlan, outcome) {
 		}
 		store, err := u.stores.Get(u.ctx, r.Replica)
 		if err != nil {
-			u.log.Warn("scrubs: a replica could not be opened; the scan is read on its other copies", "storage", r.Replica,
+			u.log.Warn("scrubs: a replica could not be opened; the series is read on its other copies", "storage", r.Replica,
 				"reason", fault.Message(err))
 			plan.tallies[TallyReplicaUnreadable]++
 			continue
 		}
 		c.store = store
-		c.sc = &scanCheck{u: u, scan: tenant.JobScan{Path: scan.Path, Storage: r.Replica}, store: store}
+		c.sc = &seriesCheck{u: u, series: tenant.JobSeries{Path: series.Path, Storage: r.Replica}, store: store}
 		plan.copies = append(plan.copies, c)
 	}
 	return plan, outcome{}
@@ -198,7 +198,7 @@ func (u *unitRun) replicasOf(primary string) ([]tenant.ReplicaStatus, error) {
 	return nil, fault.New(fault.Internal, "scrub: the list of replicas did not end")
 }
 
-// copyCheck is one replica of a scan at work in a scan's unit.
+// copyCheck is one replica of a series at work in a series' unit.
 type copyCheck struct {
 	u *unitRun
 	// name is the replica's; store the replica, to read and list only.
@@ -206,33 +206,33 @@ type copyCheck struct {
 	store Storage
 	// archive says the replica is of the archive tier.
 	archive bool
-	// seriesUID and path name the scan; manifest is the catalog's digest
+	// seriesUID and path name the series; manifest is the catalog's digest
 	// of its manifest when the unit planned it.
 	seriesUID string
 	path      label.Path
 	manifest  tenant.SHA256
-	// sidecar is the catalog's digest of the scan's metadata file when the
+	// sidecar is the catalog's digest of the series' metadata file when the
 	// unit planned it, zero when the catalog keeps none: the replica's file
 	// is then read only when a finding that it disagrees holds.
 	sidecar tenant.SHA256
 	// attempt is the replica's row's count of copies claimed when the unit
 	// planned it: a copy claimed since may have put another metadata file.
 	attempt int
-	// damaged are the replica's damaged objects of the scan when planned,
+	// damaged are the replica's damaged objects of the series when planned,
 	// by SOP Instance UID ("" for the manifest or metadata), each with the
 	// id of the finding recorded with it: an object read good has its
-	// damage cleared only when it is listed here, so a scan read good with
+	// damage cleared only when it is listed here, so a series read good with
 	// no damage writes nothing.
 	damaged map[string]string
-	// open are the findings of the scan on the replica's name that held
+	// open are the findings of the series on the replica's name that held
 	// when the unit started, of every kind (orphans found before, and
 	// findings a switch moved there with its place); a finding is taken out
 	// once cleared.
 	open map[findingKey]tenant.ScrubFinding
-	// sc answers what the corrections not yet purged keep under the scan's
+	// sc answers what the corrections not yet purged keep under the series'
 	// keys (expectedObject), its records read from the replica.
-	sc *scanCheck
-	// dropped says the replica no longer held the scan at the planned
+	sc *seriesCheck
+	// dropped says the replica no longer held the series at the planned
 	// digest when a difference was to be recorded, or failed a read: nothing
 	// more is read or recorded of it in this unit.
 	dropped bool
@@ -241,24 +241,24 @@ type copyCheck struct {
 	tallies    map[string]int64
 }
 
-// row reads the replica's row of the scan and reports whether the scan is
+// row reads the replica's row of the series and reports whether the series is
 // read there: held in step, or damaged, at the catalog's manifest digest.
-func (c *copyCheck) row() (tenant.ReplicaScan, bool, error) {
+func (c *copyCheck) row() (tenant.ReplicaSeries, bool, error) {
 	ctx, cancel := context.WithTimeout(c.u.ctx, opTimeout)
 	defer cancel()
-	row, err := c.u.p.ReplicaScan(ctx, c.name, c.seriesUID)
+	row, err := c.u.p.ReplicaSeries(ctx, c.name, c.seriesUID)
 	if fault.KindOf(err) == fault.NotFound {
-		return tenant.ReplicaScan{}, false, nil
+		return tenant.ReplicaSeries{}, false, nil
 	}
 	if err != nil {
-		return tenant.ReplicaScan{}, false, err
+		return tenant.ReplicaSeries{}, false, err
 	}
 	held := (row.State == tenant.ReplicaInStep || row.State == tenant.ReplicaDamaged) && !c.manifest.IsZero() &&
 		row.ManifestSHA256 == c.manifest
 	return row, held, nil
 }
 
-// stillHeld reports whether the replica still holds the scan at the
+// stillHeld reports whether the replica still holds the series at the
 // planned digest, the check before a difference is recorded; a replica
 // that no longer does is dropped from the unit.
 func (c *copyCheck) stillHeld() (bool, outcome) {
@@ -271,14 +271,14 @@ func (c *copyCheck) stillHeld() (bool, outcome) {
 	}
 	if !ok {
 		c.dropped = true
-		c.u.log.Info("scrubs: a replica's copy of a scan changed while it was read; it is read again by a later scrub", "storage", c.name)
+		c.u.log.Info("scrubs: a replica's copy of a series changed while it was read; it is read again by a later scrub", "storage", c.name)
 	}
 	return ok, outcome{}
 }
 
 // sidecarStill reports whether the metadata file's digest the unit planned
 // with is still the catalog's, at the same manifest digest, and the
-// replica's row of the scan saw no copy claimed since: the check before
+// replica's row of the series saw no copy claimed since: the check before
 // the replica's metadata file is recorded as damaged. A pass that rewrites
 // a metadata file records a new digest and queues the replica, whose next
 // copy puts the new file, so a file read after both against the digest
@@ -289,7 +289,7 @@ func (c *copyCheck) sidecarStill() (bool, outcome) {
 		return false, out
 	}
 	ctx, cancel := context.WithTimeout(c.u.ctx, opTimeout)
-	sc, err := c.u.p.CatalogScan(ctx, c.path)
+	sc, err := c.u.p.CatalogSeries(ctx, c.path)
 	cancel()
 	if err != nil && fault.KindOf(err) != fault.NotFound {
 		return false, c.u.failure(err, reasonDatabase)
@@ -297,7 +297,7 @@ func (c *copyCheck) sidecarStill() (bool, outcome) {
 	still := err == nil && sc.ManifestSHA256 == c.manifest && sc.SidecarSHA256 == c.sidecar
 	if still {
 		ctx, cancel := context.WithTimeout(c.u.ctx, opTimeout)
-		row, err := c.u.p.ReplicaScan(ctx, c.name, c.seriesUID)
+		row, err := c.u.p.ReplicaSeries(ctx, c.name, c.seriesUID)
 		cancel()
 		if err != nil && fault.KindOf(err) != fault.NotFound {
 			return false, c.u.failure(err, reasonDatabase)
@@ -306,17 +306,17 @@ func (c *copyCheck) sidecarStill() (bool, outcome) {
 	}
 	if !still {
 		c.dropped = true
-		c.u.log.Info("scrubs: a scan's metadata file changed while a replica's copy was read; it is read again by a later scrub",
+		c.u.log.Info("scrubs: a series' metadata file changed while a replica's copy was read; it is read again by a later scrub",
 			"storage", c.name)
 	}
 	return still, outcome{}
 }
 
-// load reads the findings of the scan on the replica's name that hold, of
-// every kind: those of its files (ScanScrubFindings), and those of its
+// load reads the findings of the series on the replica's name that hold, of
+// every kind: those of its files (SeriesScrubFindings), and those of its
 // instances' objects (the findings recorded with the replica's damage, and
 // those a switch moved there with its place), read from the replica's
-// findings of those kinds that name the scan.
+// findings of those kinds that name the series.
 func (c *copyCheck) load() outcome {
 	c.open = map[findingKey]tenant.ScrubFinding{}
 	filter := tenant.ScrubFindingFilter{Kinds: []tenant.ScrubFindingKind{tenant.FindingMissing, tenant.FindingDamaged}, Storage: c.name,
@@ -343,7 +343,7 @@ func (c *copyCheck) load() outcome {
 	afterKey, afterKind := "", tenant.ScrubFindingKind("")
 	for range maxListPages {
 		ctx, cancel := context.WithTimeout(c.u.ctx, opTimeout)
-		held, err := c.u.p.ScanScrubFindings(ctx, c.name, c.path, afterKey, afterKind)
+		held, err := c.u.p.SeriesScrubFindings(ctx, c.name, c.path, afterKey, afterKind)
 		cancel()
 		if err != nil {
 			return c.u.failure(err, reasonDatabase)
@@ -351,20 +351,20 @@ func (c *copyCheck) load() outcome {
 		for _, f := range held {
 			c.open[findingKey{f.Key, f.Kind}] = f
 		}
-		if len(held) < tenant.MaxScanFindings {
+		if len(held) < tenant.MaxSeriesFindings {
 			return outcome{}
 		}
 		last := held[len(held)-1]
 		afterKey, afterKind = last.Key, last.Kind
 	}
-	return c.u.failure(fault.New(fault.Internal, "scrub: a scan's findings did not end"), reasonInternal)
+	return c.u.failure(fault.New(fault.Internal, "scrub: a series' findings did not end"), reasonInternal)
 }
 
 // instance reads the instance's object on the replica against the
 // catalog's size and SHA-256 and returns how it counts there: good, or
 // refused with its damage recorded on the replica. An object not online is
 // tallied: not readable now is not missing.
-func (c *copyCheck) instance(in tenant.ScanInstance) (verdict, outcome) {
+func (c *copyCheck) instance(in tenant.SeriesInstance) (verdict, outcome) {
 	if c.dropped {
 		return verdict{}, outcome{}
 	}
@@ -390,7 +390,7 @@ func (c *copyCheck) lost(err error) outcome {
 	if !c.dropped {
 		c.dropped = true
 		c.tallies[TallyReplicaUnreadable]++
-		u.log.Warn("scrubs: a replica failed a read; the scan is read on its other copies, and nothing is recorded of this one",
+		u.log.Warn("scrubs: a replica failed a read; the series is read on its other copies, and nothing is recorded of this one",
 			"storage", c.name, "kind", fault.KindOf(err).String())
 	}
 	return outcome{}
@@ -433,7 +433,7 @@ func (c *copyCheck) judge(uid, key string, size int64, sum tenant.SHA256, m meas
 	return verdict{code: tenant.FailureDamagedInStorage, detail: detailReplica}, outcome{}
 }
 
-// recordDamage records d as the replica's damage of the scan, with the
+// recordDamage records d as the replica's damage of the series, with the
 // finding f on the replica's name, under the unit's lease.
 func (c *copyCheck) recordDamage(d tenant.ReplicaDamage, f *tenant.ReplicaFinding) outcome {
 	ctx, cancel := context.WithTimeout(c.u.ctx, opTimeout)
@@ -484,7 +484,7 @@ func (c *copyCheck) good(uid, key string) outcome {
 }
 
 // measure reads length bytes of key from offset on the replica, as the
-// scan's storage is read (measureTwice); on the archive tier it checks an
+// series' storage is read (measureTwice); on the archive tier it checks an
 // object by presence instead, unless the object is online and sampled.
 // objectSize is the size of the whole object, which presence compares.
 func (c *copyCheck) measure(key string, offset, length, size int64, sum tenant.SHA256, objectSize int64) (measured, error) {

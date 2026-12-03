@@ -18,8 +18,8 @@ func TestJobFailureListedOnce(t *testing.T) {
 	s := openTenantAt(t, address, "dup")
 	w, ins := tenanttest.StartedJobUnit(t, s)
 	conn := admin(t, address)
-	if _, err := conn.Exec(ctx, `INSERT INTO job_failures SELECT job_id, s.subject_label, s.session_label, s.label, $1,
-		js.scan_id, false, 'peer_refused', 0, '', '', '', now() FROM job_scans AS js JOIN scans AS s ON s.id = js.scan_id
+	if _, err := conn.Exec(ctx, `INSERT INTO job_failures SELECT job_id, s.patient_label, s.study_label, s.label, $1,
+		js.series_id, false, 'peer_refused', 0, '', '', '', now() FROM job_series AS js JOIN series AS s ON s.id = js.series_id
 		WHERE js.job_id = 'j1'`, ins[0].SOPInstanceUID); err != nil {
 		t.Fatal(err)
 	}

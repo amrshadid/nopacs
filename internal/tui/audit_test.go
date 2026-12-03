@@ -28,7 +28,7 @@ var readExceptions = map[string]string{
 // queries from a node and the steps it takes by itself, by the names it
 // writes them under.
 var serverMethods = []string{
-	"GET /metrics", "GET /tenants/{tenant}/instances/{subject}/{session}/{scan}/{instance}", "GET /tenants/{tenant}/export",
+	"GET /metrics", "GET /tenants/{tenant}/instances/{patient}/{study}/{series}/{instance}", "GET /tenants/{tenant}/export",
 	"GET /tenants/{tenant}/dicom-web/{rest...}", "POST /tenants/{tenant}/dicom-web/{rest...}",
 	"dimse.CFind", "dimse.CMove", "dimse.CGet", "dimse.NCreate", "dimse.NSet", "dimse.NAction", "dimse.NEventReport", "dimse.Associate",
 	"scrub.schedule", "scrub.request", "correction.profile_rerun", "correction.delete_batch", "transfer.delete_source",

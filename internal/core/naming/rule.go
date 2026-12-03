@@ -34,8 +34,8 @@ type Attributes interface {
 // Spec is a rule in its written form, as a person sets it on a receiver and
 // the server stores it.
 type Spec struct {
-	// Subject, Session and Scan are the templates of the three labels.
-	Subject, Session, Scan string
+	// Patient, Study and Series are the templates of the three labels.
+	Patient, Study, Series string
 	// PatternAttribute names the attribute the pattern reads, by keyword
 	// or tag; empty when the rule has no pattern.
 	PatternAttribute string
@@ -45,18 +45,18 @@ type Spec struct {
 	Pattern string
 }
 
-// DefaultSpec returns the rule a receiver has until one is set: subject
-// sub-{#SubjectIdentity}, session ses-{#StudyInstanceUID}, scan
-// scan-{#SeriesInstanceUID}.
+// DefaultSpec returns the rule a receiver has until one is set: patient
+// pat-{#PatientIdentity}, study stu-{#StudyInstanceUID}, series
+// ser-{#SeriesInstanceUID}.
 //
-// The subject is the keyed hash of the file's subject identity
-// (SubjectIdentity): its Patient ID with the issuer that gave it, or with
+// The patient is the keyed hash of the file's patient identity
+// (PatientIdentity): its Patient ID with the issuer that gave it, or with
 // the receiver's namespace when the file names none, since a Patient ID is
 // unique only within its issuer (PS3.3 C.7.1.1), and two patients of two
-// hospitals given one Patient ID must not become one subject. A file that
+// hospitals given one Patient ID must not become one patient. A file that
 // names no issuer, through a receiver of the default namespace, has the
 // label the keyed hash of its Patient ID alone gave before issuers were
-// told apart (SubjectIdentity.Key).
+// told apart (PatientIdentity.Key).
 //
 // Every label is a keyed hash, so by default no label, and so no storage
 // key, list or event that carries one, holds an identifier the sender
@@ -68,17 +68,17 @@ type Spec struct {
 //
 // A default may lean only on attributes every instance must carry with a
 // value: Study Instance UID and Series Instance UID are Type 1 (PS3.3
-// C.7.2.1 and C.7.3.1), so a well-formed file always gives a session and a
-// scan label. Study Date and Series Number are Type 2 and may be empty, and
+// C.7.2.1 and C.7.3.1), so a well-formed file always gives a study and a
+// series label. Study Date and Series Number are Type 2 and may be empty, and
 // a default built on them would send whole studies to quarantine for no
 // fault of the data. Patient ID is Type 2 as well (PS3.3 C.7.1.1), but a
-// subject's label has to come from somewhere, and a file that names no
+// patient's label has to come from somewhere, and a file that names no
 // patient is a real reason to hold it for a person.
 func DefaultSpec() Spec {
 	return Spec{
-		Subject: "sub-{#" + IdentityPlaceholder + "}",
-		Session: "ses-{#StudyInstanceUID}",
-		Scan:    "scan-{#SeriesInstanceUID}",
+		Patient: "pat-{#" + IdentityPlaceholder + "}",
+		Study:   "stu-{#StudyInstanceUID}",
+		Series:  "ser-{#SeriesInstanceUID}",
 	}
 }
 
@@ -101,7 +101,7 @@ type piece struct {
 	part    string // the part's name, for a part placeholder
 	given   bool   // the part is given from outside the attributes, not the pattern's
 	hash    bool   // the placeholder gives the keyed hash of the value
-	ident   bool   // the placeholder is the subject identity (IdentityPlaceholder)
+	ident   bool   // the placeholder is the patient identity (IdentityPlaceholder)
 }
 
 // template is one label's parsed template.
@@ -125,8 +125,8 @@ type Rule struct {
 func (r *Rule) Spec() Spec { return r.spec }
 
 // WithNamespace returns the rule under the receiver's namespace ns (empty
-// for the tenant's default): the namespace of the subject identity of a
-// file that names no issuer (SubjectIdentity.Namespace). The rule itself is
+// for the tenant's default): the namespace of the patient identity of a
+// file that names no issuer (PatientIdentity.Namespace). The rule itself is
 // not changed.
 func (r *Rule) WithNamespace(ns string) *Rule {
 	out := *r
@@ -140,7 +140,7 @@ func (r *Rule) Namespace() string { return r.namespace }
 // SyntaxError is a rule refused as written. Its text may show the rule,
 // which is configuration, never a value read from a file.
 type SyntaxError struct {
-	// Field is "subject", "session" or "scan" for a template, or
+	// Field is "patient", "study" or "series" for a template, or
 	// "pattern" for the pattern and its attribute.
 	Field string
 	// Offset is the byte offset in the field where the fault was found,
@@ -189,7 +189,7 @@ func ParseWithParts(s Spec, given []string) (*Rule, error) {
 	}
 	used := false
 	for i, f := range []struct{ level, text string }{
-		{"subject", s.Subject}, {"session", s.Session}, {"scan", s.Scan},
+		{"patient", s.Patient}, {"study", s.Study}, {"series", s.Series},
 	} {
 		t, err := parseTemplate(f.level, f.text)
 		if err != nil {
@@ -431,20 +431,20 @@ func (r *Rule) LabelsWithParts(a Attributes, given map[string]string, h Hasher) 
 		}
 		out[i] = v
 	}
-	return label.Path{Subject: out[0], Session: out[1], Scan: out[2]}, nil
+	return label.Path{Patient: out[0], Study: out[1], Series: out[2]}, nil
 }
 
-// SubjectWithParts returns the subject label alone that LabelsWithParts
+// PatientWithParts returns the patient label alone that LabelsWithParts
 // makes from a's attributes and the given parts, or its *Error: the label
 // one file would be filed under by itself, which a caller compares with
-// the subject its session was named under.
-func (r *Rule) SubjectWithParts(a Attributes, given map[string]string, h Hasher) (string, error) {
+// the patient its study was named under.
+func (r *Rule) PatientWithParts(a Attributes, given map[string]string, h Hasher) (string, error) {
 	var st renderState
 	return r.render(r.templates[0], a, given, h, &st)
 }
 
 // renderState is what one file's labels read once: the pattern's
-// submatches and the subject identity's key.
+// submatches and the patient identity's key.
 type renderState struct {
 	parts []string
 	ident []byte
@@ -547,7 +547,7 @@ func (r *Rule) match(level string, a Attributes) ([]string, error) {
 // it never reaches the label, but it must be present, not empty, within
 // MaxValueLength, and a well-formed UID if its attribute is one: the empty
 // string hashes to a label as well as any value, and would make every file
-// without the attribute one subject.
+// without the attribute one patient.
 func place(v string, p piece, h Hasher) (string, *Error) {
 	if !p.hash {
 		if err := checkValue(v, p.uid); err != nil {
@@ -563,7 +563,7 @@ func place(v string, p piece, h Hasher) (string, *Error) {
 	case h == nil:
 		return "", &Error{Fault: NoHasher}
 	case p.tag == TagPatientID && !p.ident && strings.IndexByte(v, 0) >= 0:
-		// A Patient ID holding a NUL could spell another subject
+		// A Patient ID holding a NUL could spell another patient
 		// identity's encoding (identityMark), so its hash could equal
 		// another population's patient's code; LO text holds no NUL.
 		return "", &Error{Fault: BadCharacter}
@@ -604,23 +604,23 @@ func checkValue(v string, isUID bool) *Error {
 	return nil
 }
 
-// HashedSubject returns the subject label the rule makes for a file whose
-// attribute t has the value v, and true, when the subject template holds
+// HashedPatient returns the patient label the rule makes for a file whose
+// attribute t has the value v, and true, when the patient template holds
 // only literal text and keyed hashes of t ({#X} of t's keyword or tag);
 // and false when it reads anything else (another attribute, a pattern's
 // part, or a value as it is), whose label one value cannot decide. It is
 // the label Labels makes for such a file, so a person who knows a
-// subject's identifier finds the subject's label (the forward lookup),
+// patient's identifier finds the patient's label (the forward lookup),
 // while nothing in the archive leads back. An *Error names a value the
 // placeholder refuses, as Labels would.
 //
-// A {#SubjectIdentity} placeholder is decided too when t is Patient ID:
-// issuer gives the Issuer of Patient ID and its qualifiers of the subject
+// A {#PatientIdentity} placeholder is decided too when t is Patient ID:
+// issuer gives the Issuer of Patient ID and its qualifiers of the patient
 // asked for (its PatientID and Namespace are not read; v is the Patient
 // ID, and the namespace is the rule's, WithNamespace), so the label is the
 // one a file of that Patient ID from that issuer, or from no issuer
 // through this receiver, is given.
-func (r *Rule) HashedSubject(t Tag, v string, issuer SubjectIdentity, h Hasher) (string, bool, error) {
+func (r *Rule) HashedPatient(t Tag, v string, issuer PatientIdentity, h Hasher) (string, bool, error) {
 	tmpl := r.templates[0]
 	var b strings.Builder
 	for _, p := range tmpl.pieces {

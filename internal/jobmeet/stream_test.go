@@ -16,11 +16,11 @@ type fakeArchive struct {
 	live, gone []string
 }
 
-func page(uids []string, after string, limit int) []tenant.ScanInstance {
-	var out []tenant.ScanInstance
+func page(uids []string, after string, limit int) []tenant.SeriesInstance {
+	var out []tenant.SeriesInstance
 	for _, u := range uids {
 		if u > after && len(out) < limit {
-			out = append(out, tenant.ScanInstance{SOPInstanceUID: u})
+			out = append(out, tenant.SeriesInstance{SOPInstanceUID: u})
 		}
 	}
 	return out
@@ -30,11 +30,11 @@ func (f *fakeArchive) ResolveInstances(context.Context, []tenant.InstanceRef) ([
 	return nil, nil
 }
 
-func (f *fakeArchive) JobScanInstances(_ context.Context, _ tenant.WorkFence, after string, limit int) ([]tenant.ScanInstance, error) {
+func (f *fakeArchive) JobSeriesInstances(_ context.Context, _ tenant.WorkFence, after string, limit int) ([]tenant.SeriesInstance, error) {
 	return page(f.live, after, limit), nil
 }
 
-func (f *fakeArchive) DeletedJobInstances(_ context.Context, _ tenant.WorkFence, after string, limit int) ([]tenant.ScanInstance, error) {
+func (f *fakeArchive) DeletedJobInstances(_ context.Context, _ tenant.WorkFence, after string, limit int) ([]tenant.SeriesInstance, error) {
 	return page(f.gone, after, limit), nil
 }
 
@@ -69,7 +69,7 @@ func walk(t *testing.T, s *Stream) (all []string, deleted []string) {
 // answers in: the instances the catalog holds and those a correction
 // deleted come in one order of UIDs, over more than one page of each, so
 // the unit's cursor never passes an instance it has not answered; one that
-// is both held and listed deleted is answered once; and a scan with no
+// is both held and listed deleted is answered once; and a series with no
 // deleted instance streams as it was.
 func TestStreamMergesDeletedInstancesIntoTheirPlaces(t *testing.T) {
 	live := uids(0, 2*Page+17, 3)
@@ -108,6 +108,6 @@ func TestStreamMergesDeletedInstancesIntoTheirPlaces(t *testing.T) {
 	}
 	plain, none := walk(t, NewStream(&fakeArchive{live: live}, tenant.WorkFence{}, ""))
 	if !slices.Equal(plain, live) || len(none) != 0 {
-		t.Errorf("a scan with no deleted instance gives %d instances, %d deleted, want its %d held", len(plain), len(none), len(live))
+		t.Errorf("a series with no deleted instance gives %d instances, %d deleted, want its %d held", len(plain), len(none), len(live))
 	}
 }

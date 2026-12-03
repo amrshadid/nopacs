@@ -14,16 +14,16 @@ import (
 const ReasonRelabeled = fault.ReasonRelabeled
 
 // MaxRelabelSteps bounds how many relabels one lookup follows, one after
-// another (a subject relabeled, then relabeled again).
+// another (a patient relabeled, then relabeled again).
 const MaxRelabelSteps = 64
 
-// Relabeled is where the relabels of a tenant moved a subject, a session or
-// a scan named by labels it no longer has.
+// Relabeled is where the relabels of a tenant moved a patient, a study or
+// a series named by labels it no longer has.
 type Relabeled struct {
 	// Correction is the id of the last relabel followed.
 	Correction string
-	// To is the labels the data has now, at the depth asked: a subject's
-	// alone, a session's with its subject's, or all three for a scan.
+	// To is the labels the data has now, at the depth asked: a patient's
+	// alone, a study's with its patient's, or all three for a series.
 	To label.Path
 }
 
@@ -31,8 +31,8 @@ type Relabeled struct {
 type RelabelPointers interface {
 	// RelabeledTo answers where the committed relabels of the tenant (in
 	// the state committed, purging or purged; never one prepared or
-	// abandoned) moved the labels p, which name a subject (Session and
-	// Scan empty), a session (Scan empty) or a scan. Labels are compared
+	// abandoned) moved the labels p, which name a patient (Study and
+	// Series empty), a study (Series empty) or a series. Labels are compared
 	// exactly, as every lookup by label is. Each relabel that moved p is a
 	// start, newest first, and is followed forward through the relabels
 	// committed after it, one after another; the first chain whose end the
@@ -45,55 +45,55 @@ type RelabelPointers interface {
 	RelabeledTo(ctx context.Context, p label.Path) (Relabeled, bool, error)
 }
 
-// ValidateRelabelLookup returns an Invalid error unless p names a subject,
-// a session or a scan by valid labels: a subject label, then a session
-// label only with it, then a scan label only with both.
+// ValidateRelabelLookup returns an Invalid error unless p names a patient,
+// a study or a series by valid labels: a patient label, then a study
+// label only with it, then a series label only with both.
 func ValidateRelabelLookup(p label.Path) error {
-	if !label.Valid(p.Subject) {
-		return invalid("a subject label passes the label rule")
+	if !label.Valid(p.Patient) {
+		return invalid("a patient label passes the label rule")
 	}
-	if p.Session != "" && !label.Valid(p.Session) {
-		return invalid("a session label passes the label rule")
+	if p.Study != "" && !label.Valid(p.Study) {
+		return invalid("a study label passes the label rule")
 	}
-	if p.Scan != "" && (p.Session == "" || !label.Valid(p.Scan)) {
-		return invalid("a scan label passes the label rule and comes with a session label")
+	if p.Series != "" && (p.Study == "" || !label.Valid(p.Series)) {
+		return invalid("a series label passes the label rule and comes with a study label")
 	}
 	return nil
 }
 
-// relabelDepth returns how many levels p names: 1 for a subject, 2 for a session,
-// 3 for a scan.
+// relabelDepth returns how many levels p names: 1 for a patient, 2 for a study,
+// 3 for a series.
 func relabelDepth(p label.Path) int {
 	switch {
-	case p.Scan != "":
+	case p.Series != "":
 		return 3
-	case p.Session != "":
+	case p.Study != "":
 		return 2
 	}
 	return 1
 }
 
-// RelabelMoves reports whether a relabel at level ("subject", "session" or
-// "scan") whose old labels are old moves the labels p, and returns p as it
-// leaves them: the label at level replaced with to. A relabel of a subject
-// moves every session and scan under it; one of a session, the session and
-// its scans; one of a scan, the scan alone.
+// RelabelMoves reports whether a relabel at level ("patient", "study" or
+// "series") whose old labels are old moves the labels p, and returns p as it
+// leaves them: the label at level replaced with to. A relabel of a patient
+// moves every study and series under it; one of a study, the study and
+// its series; one of a series, the series alone.
 func RelabelMoves(level string, old label.Path, to string, p label.Path) (label.Path, bool) {
 	depth := relabelDepth(p)
 	switch level {
-	case "subject":
-		if old.Subject == p.Subject {
-			p.Subject = to
+	case "patient":
+		if old.Patient == p.Patient {
+			p.Patient = to
 			return p, true
 		}
-	case "session":
-		if depth >= 2 && old.Subject == p.Subject && old.Session == p.Session {
-			p.Session = to
+	case "study":
+		if depth >= 2 && old.Patient == p.Patient && old.Study == p.Study {
+			p.Study = to
 			return p, true
 		}
-	case "scan":
+	case "series":
 		if depth == 3 && old == p {
-			p.Scan = to
+			p.Series = to
 			return p, true
 		}
 	}

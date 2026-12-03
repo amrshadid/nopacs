@@ -21,21 +21,21 @@ import (
 // is no longer a copy.
 
 // instanceDelete archives the study (attaching the replica first when
-// attach is set) and deletes one instance of a scan of two; it answers the
-// delete, the instance's scan and its key.
-func (r *replicaRig) instanceDelete(e *Engine, attach bool) (tenant.Correction, tenant.CatalogScan, tenant.ScanInstance, string) {
+// attach is set) and deletes one instance of a series of two; it answers the
+// delete, the instance's series and its key.
+func (r *replicaRig) instanceDelete(e *Engine, attach bool) (tenant.Correction, tenant.CatalogSeries, tenant.SeriesInstance, string) {
 	r.t.Helper()
 	r.archive(studyFiles[:7]...)
 	if attach {
 		r.attach()
 	}
-	s := r.scanWith(2)
+	s := r.seriesWith(2)
 	victim := r.held(pathOf(s))[0]
 	key, err := layout.InstanceKey(pathOf(s), victim.SOPInstanceUID)
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	c, err := r.deleteNow(e, tenant.CorrectionTarget{Subject: s.SubjectLabel, Session: s.SessionLabel, Scan: s.Label,
+	c, err := r.deleteNow(e, tenant.CorrectionTarget{Patient: s.PatientLabel, Study: s.StudyLabel, Series: s.Label,
 		Instance: victim.SOPInstanceUID})
 	if err != nil {
 		r.t.Fatal(err)
@@ -44,8 +44,8 @@ func (r *replicaRig) instanceDelete(e *Engine, attach bool) (tenant.Correction, 
 }
 
 // wantGoneFromCopy fails unless the replica holds no object at key and its
-// manifest and metadata of the scan do not name the instance.
-func (r *replicaRig) wantGoneFromCopy(s tenant.CatalogScan, uid, key string) {
+// manifest and metadata of the series do not name the instance.
+func (r *replicaRig) wantGoneFromCopy(s tenant.CatalogSeries, uid, key string) {
 	r.t.Helper()
 	if _, ok := r.copyObjects()[key]; ok {
 		r.t.Errorf("the replica keeps the deleted instance's object %s", key)
@@ -68,14 +68,14 @@ func (r *replicaRig) wantGoneFromCopy(s tenant.CatalogScan, uid, key string) {
 func TestSwitchWaitsForUnfinishedPurge(t *testing.T) {
 	r := newReplicaRig(t)
 	e := r.engine()
-	c, s := r.deleteScanOf(e)
+	c, s := r.deleteSeriesOf(e)
 	path := pathOf(s)
-	owned := len(scanKeys(t, r.copyObjects(), path))
+	owned := len(seriesKeys(t, r.copyObjects(), path))
 	r.copy.purgeDown.Store(true)
 	if _, err := e.PurgeNow(r.ctx, c.ID, r.audit(), nil); err == nil {
 		t.Fatal("a purge whose replica does not answer was answered without an error")
 	}
-	if left := scanKeys(t, r.objects(), path); len(left) != owned-1 {
+	if left := seriesKeys(t, r.objects(), path); len(left) != owned-1 {
 		t.Fatalf("the primary keeps %d of %d objects, want one removed before the replica stopped answering", len(left), owned)
 	}
 	r.copy.purgeDown.Store(false)
@@ -88,7 +88,7 @@ func TestSwitchWaitsForUnfinishedPurge(t *testing.T) {
 	if err != nil || p.State != record.StatePurged {
 		t.Fatalf("the purge once the replica answers = %s, %v", p.State, err)
 	}
-	if left := append(scanKeys(t, r.objects(), path), scanKeys(t, r.copyObjects(), path)...); len(left) != 0 {
+	if left := append(seriesKeys(t, r.objects(), path), seriesKeys(t, r.copyObjects(), path)...); len(left) != 0 {
 		t.Errorf("the copies keep %v after the purge said purged", left)
 	}
 	if m, cp := disposition(p, "main"), disposition(p, "copy"); m.Removed != int64(owned) || cp.Removed != int64(owned) {
@@ -106,9 +106,9 @@ func TestSwitchWaitsForUnfinishedPurge(t *testing.T) {
 func TestPurgeWaitsWhileSwitchRuns(t *testing.T) {
 	r := newReplicaRig(t)
 	e := r.engine()
-	c, s := r.deleteScanOf(e)
+	c, s := r.deleteSeriesOf(e)
 	path := pathOf(s)
-	before := len(scanKeys(t, r.objects(), path))
+	before := len(seriesKeys(t, r.objects(), path))
 	if _, _, err := r.p.BeginSwitch(r.ctx, tenant.SwitchStart{ID: "sw-1", Primary: "main", Replica: "copy", Token: "tok-1",
 		Now: time.Now()}, r.audit(), nil); err != nil {
 		t.Fatal(err)
@@ -119,7 +119,7 @@ func TestPurgeWaitsWhileSwitchRuns(t *testing.T) {
 	if p := r.state(c.ID); p.State != record.StatePurging {
 		t.Fatalf("the purge is %s, want purging", p.State)
 	}
-	if m, cp := len(scanKeys(t, r.objects(), path)), len(scanKeys(t, r.copyObjects(), path)); m != before || cp != before {
+	if m, cp := len(seriesKeys(t, r.objects(), path)), len(seriesKeys(t, r.copyObjects(), path)); m != before || cp != before {
 		t.Fatalf("while the switch ran the copies kept %d and %d of %d objects", m, cp, before)
 	}
 	if _, err := r.p.RefuseSwitch(r.ctx, "sw-1", tenant.RefusalRestarted, time.Now(), r.audit()); err != nil {
@@ -128,7 +128,7 @@ func TestPurgeWaitsWhileSwitchRuns(t *testing.T) {
 	if p, err := e.ContinuePurge(r.ctx, c.ID); err != nil || p.State != record.StatePurged {
 		t.Fatalf("the purge once the switch ended = %s, %v", p.State, err)
 	}
-	if left := append(scanKeys(t, r.objects(), path), scanKeys(t, r.copyObjects(), path)...); len(left) != 0 {
+	if left := append(seriesKeys(t, r.objects(), path), seriesKeys(t, r.copyObjects(), path)...); len(left) != 0 {
 		t.Errorf("the copies keep %v after the purge", left)
 	}
 }
@@ -167,7 +167,7 @@ func TestAttachRefusedWhilePurging(t *testing.T) {
 }
 
 // removeFromCopy removes the replica's object at key, as a copy would have
-// lost it, so the next copy of its scan puts it.
+// lost it, so the next copy of its series puts it.
 func (r *replicaRig) removeFromCopy(key string) {
 	r.t.Helper()
 	if err := os.Remove(filepath.Join(r.copyRoot, filepath.FromSlash(key))); err != nil {
@@ -176,10 +176,10 @@ func (r *replicaRig) removeFromCopy(key string) {
 }
 
 // TestReplicatorSkipsWhatAPurgeHides guards the replicator while an
-// instance's purge is under way: it still copies the scan, so an arrival
+// instance's purge is under way: it still copies the series, so an arrival
 // would reach the replica, but the hidden instance is not put on the
 // replica, whose purge copies were taken when it began, nor the manifest
-// or sidecar the purge is replacing; once the purge ends, the scan is
+// or sidecar the purge is replacing; once the purge ends, the series is
 // copied at its new manifest.
 func TestReplicatorSkipsWhatAPurgeHides(t *testing.T) {
 	r := newReplicaRig(t)
@@ -199,7 +199,7 @@ func TestReplicatorSkipsWhatAPurgeHides(t *testing.T) {
 	}
 	before := r.copyObjects()
 	if n := r.runReplicator(); n != 1 {
-		t.Errorf("the replicator claimed %d copies while the instance's purge was under way, want the scan's", n)
+		t.Errorf("the replicator claimed %d copies while the instance's purge was under way, want the series'", n)
 	}
 	after := r.copyObjects()
 	if _, ok := after[key]; ok {
@@ -224,8 +224,8 @@ func TestAttachAfterPublishGetsRecord(t *testing.T) {
 	r := newReplicaRig(t)
 	e := r.engine()
 	r.archive(studyFiles[:7]...)
-	s := r.scanWith(3)
-	c, err := r.deleteNow(e, tenant.CorrectionTarget{Subject: s.SubjectLabel, Session: s.SessionLabel, Scan: s.Label})
+	s := r.seriesWith(3)
+	c, err := r.deleteNow(e, tenant.CorrectionTarget{Patient: s.PatientLabel, Study: s.StudyLabel, Series: s.Label})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,7 +247,7 @@ func TestAttachAfterPublishGetsRecord(t *testing.T) {
 func TestOwedRecordToNoCopyDropped(t *testing.T) {
 	r := newReplicaRig(t)
 	e := r.engine()
-	c, _ := r.deleteScanOf(e)
+	c, _ := r.deleteSeriesOf(e)
 	if err := r.p.OweRecord(r.ctx, c.ID, "elsewhere", time.Now()); err != nil {
 		t.Fatal(err)
 	}

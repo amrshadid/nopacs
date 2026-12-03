@@ -121,7 +121,7 @@ func TestRetryImportJob(t *testing.T) {
 	// The tree and the receivers change, then each retry meets its change.
 	mustCall[*v1.UpdateReceiverResponse](t, "change the pattern", call(f.as(local).receivers.UpdateReceiver, &v1.UpdateReceiverRequest{
 		Tenant: "lab1", Receiver: &v1.Receiver{Name: "small-layout", Type: &v1.Receiver_Importer{Importer: &v1.ImportReceiver{
-			PathPattern: `^(?P<project>[^/]+)/(?P<session>[^/]+)/.+$`}}}, UpdateMask: mask("importer.path_pattern")}))
+			PathPattern: `^(?P<project>[^/]+)/(?P<study>[^/]+)/.+$`}}}, UpdateMask: mask("importer.path_pattern")}))
 	mustCall[*v1.DeleteReceiverResponse](t, "remove small-gone", call(f.as(local).receivers.DeleteReceiver,
 		&v1.DeleteReceiverRequest{Tenant: "lab1", Name: "small-gone"}))
 	f.run(t, []tcase{
@@ -172,7 +172,7 @@ func TestRetryImportJobReceiverGainsMap(t *testing.T) {
 	op := f.as(f.lab1Operator)
 	plain := &v1.Receiver{Name: "plain", Storage: "main", Enabled: true, MaxFileBytes: 1024,
 		Type: &v1.Receiver_Importer{Importer: &v1.ImportReceiver{Root: "src", Layout: v1.ImportLayout_IMPORT_LAYOUT_PATTERN,
-			PathPattern: `^(?P<project>[^/]+)/(?P<session>[^/]+)/[^/]+$`, UnitDepth: 1}},
+			PathPattern: `^(?P<project>[^/]+)/(?P<study>[^/]+)/[^/]+$`, UnitDepth: 1}},
 		Deidentification: &v1.Receiver_AsReceived{AsReceived: &v1.AsReceived{}}}
 	mustCall[*v1.CreateReceiverResponse](t, "add plain", createReceiver("lab1", plain)(f.as(local)))
 	made := mustCall[*v1.CreateJobResponse](t, "import with no map", call(op.jobs.CreateJob, &v1.CreateJobRequest{Tenant: "lab1",
@@ -182,8 +182,8 @@ func TestRetryImportJobReceiverGainsMap(t *testing.T) {
 	}
 	mustCall[*v1.UpdateReceiverResponse](t, "the receiver gains a map", call(f.as(local).receivers.UpdateReceiver, &v1.UpdateReceiverRequest{
 		Tenant: "lab1", Receiver: &v1.Receiver{Name: "plain", Type: &v1.Receiver_Importer{Importer: &v1.ImportReceiver{
-			MapFile: "proj1/map.csv", MapKeyColumns: []string{"project", "label"}, MapKeyParts: []string{"project", "session"},
-			MapValueColumn: "subject_label", MapGives: "subject"}}},
+			MapFile: "proj1/map.csv", MapKeyColumns: []string{"project", "label"}, MapKeyParts: []string{"project", "study"},
+			MapValueColumn: "subject_label", MapGives: "patient"}}},
 		UpdateMask: mask("importer.map_file", "importer.map_key_columns", "importer.map_key_parts", "importer.map_value_column", "importer.map_gives")}))
 	wantCode(t, "a retry after the receiver gained a map", call(op.jobs.RetryJob, &v1.RetryJobRequest{Tenant: "lab1", Id: made}),
 		connect.CodeFailedPrecondition, "changed since the job was made")

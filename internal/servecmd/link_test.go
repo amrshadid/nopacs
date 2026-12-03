@@ -56,7 +56,7 @@ type linkRig struct {
 // is the one the link and the catalog give, saved as an attachment; a link
 // fetched with a key beside it, used for another instance, past its end,
 // or after its key was revoked, is refused; a masked key makes no link to
-// a scan archived as received, and fetches its de-identified scans; the
+// a series archived as received, and fetches its de-identified series; the
 // making and each fetch are audited without a token. With an S3 storage
 // and download.direct set, a de-identified instance's link redirects to
 // the storage with the archive's digest, and an instance archived as
@@ -131,12 +131,12 @@ func checkLinks(t *testing.T, scu, s3Address string) {
 
 	reader := r.key(`{"holder":"link maker"}`)
 	masked := r.key(`{"holder":"masked link maker","masked":true}`)
-	plain, deid := r.scanOf("plain"), r.scanOf("deid")
+	plain, deid := r.seriesOf("plain"), r.seriesOf("deid")
 
 	// A reader's links fetch the archived bytes with no key.
 	links := r.makeLinks(reader, plain, "", http.StatusOK)
 	if len(links.Links) != 2 {
-		t.Fatalf("a scan of two instances made %d links", len(links.Links))
+		t.Fatalf("a series of two instances made %d links", len(links.Links))
 	}
 	exp, err := time.Parse(time.RFC3339, links.ExpireTime)
 	if err != nil || exp.Before(time.Now().Add(14*time.Minute)) || exp.After(time.Now().Add(15*time.Minute+time.Second)) {
@@ -192,13 +192,13 @@ func checkLinks(t *testing.T, scu, s3Address string) {
 	}
 	r.makeLinksFor(reader, plain, "", `"lifetime":"1200s",`, http.StatusBadRequest)
 
-	// A masked key: no link to a scan archived as received; its
-	// de-identified scan's links fetch.
+	// A masked key: no link to a series archived as received; its
+	// de-identified series' links fetch.
 	r.makeLinks(masked, plain, "", http.StatusForbidden)
 	r.makeLinks(masked, plain, first.InstanceID, http.StatusForbidden)
 	mlinks := r.makeLinks(masked, deid, "", http.StatusOK)
 	if len(mlinks.Links) != len(deidLinkFiles) {
-		t.Fatalf("the de-identified scan made %d links, want %d", len(mlinks.Links), len(deidLinkFiles))
+		t.Fatalf("the de-identified series made %d links, want %d", len(mlinks.Links), len(deidLinkFiles))
 	}
 	for _, l := range mlinks.Links {
 		if l.Direct != (s3Address != "") {
@@ -270,23 +270,23 @@ func (r *linkRig) key(body string) [2]string {
 	return [2]string{k.Key.ID, k.Secret}
 }
 
-// scanOf returns the labels of the one scan the receiver named archived.
-func (r *linkRig) scanOf(receiver string) [3]string {
+// seriesOf returns the labels of the one series the receiver named archived.
+func (r *linkRig) seriesOf(receiver string) [3]string {
 	var list struct {
-		Scans []struct {
-			Subject string `json:"subjectLabel"`
-			Session string `json:"sessionLabel"`
+		Series []struct {
+			Patient string `json:"patientLabel"`
+			Study   string `json:"studyLabel"`
 			Label   string `json:"label"`
-		} `json:"scans"`
+		} `json:"series"`
 	}
-	if err := json.Unmarshal(post(r.t, r.hc, "/nopacs.v1.CatalogService/ListScans", `{"tenant":"`+r.tenant+`","receiver":"`+receiver+`"}`), &list); err != nil {
+	if err := json.Unmarshal(post(r.t, r.hc, "/nopacs.v1.CatalogService/ListSeries", `{"tenant":"`+r.tenant+`","receiver":"`+receiver+`"}`), &list); err != nil {
 		r.t.Fatal(err)
 	}
-	if len(list.Scans) != 1 {
-		r.t.Fatalf("the receiver %s archived %d scans, want one", receiver, len(list.Scans))
+	if len(list.Series) != 1 {
+		r.t.Fatalf("the receiver %s archived %d series, want one", receiver, len(list.Series))
 	}
-	s := list.Scans[0]
-	return [3]string{s.Subject, s.Session, s.Label}
+	s := list.Series[0]
+	return [3]string{s.Patient, s.Study, s.Label}
 }
 
 // asKey sends a Connect JSON request over the network with the key and
@@ -304,17 +304,17 @@ func (r *linkRig) asKey(key [2]string, procedure, body string) (int, []byte) {
 	return res.StatusCode, b
 }
 
-// makeLinks asks MakeLinks for the scan, or one instance of it, and fails
+// makeLinks asks MakeLinks for the series, or one instance of it, and fails
 // the test unless the answer has the status given.
-func (r *linkRig) makeLinks(key [2]string, scan [3]string, instance string, status int) madeLinks {
-	return r.makeLinksFor(key, scan, instance, "", status)
+func (r *linkRig) makeLinks(key [2]string, series [3]string, instance string, status int) madeLinks {
+	return r.makeLinksFor(key, series, instance, "", status)
 }
 
 // makeLinksFor is makeLinks with more fields of the request, each ending
 // with a comma.
-func (r *linkRig) makeLinksFor(key [2]string, scan [3]string, instance, more string, status int) madeLinks {
+func (r *linkRig) makeLinksFor(key [2]string, series [3]string, instance, more string, status int) madeLinks {
 	r.t.Helper()
-	body := `{` + more + `"tenant":"` + r.tenant + `","subjectLabel":"` + scan[0] + `","sessionLabel":"` + scan[1] + `","scanLabel":"` + scan[2] + `"`
+	body := `{` + more + `"tenant":"` + r.tenant + `","patientLabel":"` + series[0] + `","studyLabel":"` + series[1] + `","seriesLabel":"` + series[2] + `"`
 	if instance != "" {
 		body += `,"instanceId":"` + instance + `"`
 	}
@@ -331,15 +331,15 @@ func (r *linkRig) makeLinksFor(key [2]string, scan [3]string, instance, more str
 	return out
 }
 
-// archived returns the bytes of an instance of the scan as its directory
+// archived returns the bytes of an instance of the series as its directory
 // storage holds them, at the key of the storage's layout, read straight
 // from the disk, not through the server; nil when the storage is not a
 // directory.
-func (r *linkRig) archived(scan [3]string, instance string) []byte {
+func (r *linkRig) archived(series [3]string, instance string) []byte {
 	if r.roots == "" {
 		return nil
 	}
-	p := filepath.Join(r.roots, r.tenant, "main", "data", scan[0], scan[1], scan[2], instance+".dcm")
+	p := filepath.Join(r.roots, r.tenant, "main", "data", series[0], series[1], series[2], instance+".dcm")
 	b, err := os.ReadFile(p) //nolint:gosec // G304: a path under the test's own storage.
 	if err != nil {
 		r.t.Fatal(err)

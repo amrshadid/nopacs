@@ -362,7 +362,7 @@ func (x *Tenant) GetQuota() *TenantQuota {
 
 // TenantQuota is what a tenant holds on its storages against its quota.
 // Its use is counted in the tenant's database as files are archived and
-// purged, never by reading the storages: instance files only (a scan's
+// purged, never by reading the storages: instance files only (a series'
 // manifest and metadata files are not counted), each revision of an
 // instance its own file. A file counts from the moment its reception
 // records it until its purge removes it, so a deleted instance, or a

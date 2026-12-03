@@ -165,11 +165,11 @@ func TestTextListsEndToEnd(t *testing.T) {
 	// The corpus file's Series Description, "SmartScore - Gated 0.5 sec",
 	// written over with text of its length holding the term.
 	ct := corpusFile(t, "ct5n-2062.dcm")
-	series := []byte("SmartScore - Gated 0.5 sec")
-	if !bytes.Contains(ct, series) {
+	seriesUID := []byte("SmartScore - Gated 0.5 sec")
+	if !bytes.Contains(ct, seriesUID) {
 		t.Fatal("the corpus file's Series Description changed")
 	}
-	clean := bytes.Replace(ct, series, []byte("CT by "+listedTerm+" gated. "), 1)
+	clean := bytes.Replace(ct, seriesUID, []byte("CT by "+listedTerm+" gated. "), 1)
 	pipe, wait := receiveWithTenantKey(t, f, "deid1", clean)
 
 	var paths []string

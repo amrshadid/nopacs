@@ -12,9 +12,9 @@
 // An instance is committed once the tenant's catalog holds it whole: its
 // row is in the catalog, which a reception writes only after the file was
 // written to the receiver's storage and read back against its SHA-256
-// (receive, archiveScan), and no scrub or read has since marked it
+// (receive, archiveSeries), and no scrub or read has since marked it
 // damaged. A block that sets protected also waits until every replica of
-// the instance's storage holds its scan in step. A duplicate of an
+// the instance's storage holds its series in step. A duplicate of an
 // instance already held counts as held. What is quarantined is not held,
 // and is reported failed once the request's time (commitment.timeout)
 // runs out: Failure Reason 0112H when the catalog holds no instance of the

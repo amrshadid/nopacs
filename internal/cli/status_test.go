@@ -18,7 +18,7 @@ func TestTenantStatus(t *testing.T) {
 	r := newArchiveRig(t)
 	r.must("sender", "add", "lab1", "pacs", "--type", "dimse", "--host", "pacs.lab.example", "--port", "104", "--called-aet", "ORTHANC", "--calling-aet", "NOPACS", "--enabled")
 	r.fake.SetSenderHealth("lab1", "pacs", &v1.SenderHealth{State: v1.SenderState_SENDER_STATE_UP, Since: timestamppb.New(fixedNow)})
-	r.fake.SetStatusCounts("lab1", &v1.TenantCounts{Subjects: 2, Sessions: 3, Scans: 5, Instances: 120,
+	r.fake.SetStatusCounts("lab1", &v1.TenantCounts{Patients: 2, Studies: 3, Series: 5, Instances: 120,
 		ReceptionsInProgress: []*v1.ReceptionStepCount{{Step: v1.ReceptionStep_RECEPTION_STEP_RECEIVING, Receptions: 1}},
 		JobsInProgress:       []*v1.JobStateCount{{State: v1.JobState_JOB_STATE_QUEUED, Jobs: 2}, {State: v1.JobState_JOB_STATE_RUNNING, Jobs: 1}}})
 
@@ -28,7 +28,7 @@ func TestTenantStatus(t *testing.T) {
 	}
 	for label, want := range map[string]string{
 		"Tenant":  "lab1",
-		"Catalog": "2 subjects, 3 sessions, 5 scans, 120 instances",
+		"Catalog": "2 patients, 3 studies, 5 series, 120 instances",
 		"Jobs":    "2 queued, 1 running",
 	} {
 		if got := field(res.stdout, label); got != want {
@@ -59,7 +59,7 @@ func TestTenantStatus(t *testing.T) {
 // a usage error.
 func TestWatch(t *testing.T) {
 	r := jobRig(t)
-	r.must("job", "create", "lab1", "--sender", "pacs", "sub-0017")
+	r.must("job", "create", "lab1", "--sender", "pacs", "pat-0017")
 	r.fake.QueueEvent("lab1", jobStep("job_1", v1.JobState_JOB_STATE_RUNNING, counts(10, 0, 0, 0)))
 	r.fake.QueueEvent("lab1", &v1.Event{Cursor: "h1", Time: timestamppb.New(fixedNow), Type: v1.EventType_EVENT_TYPE_SENDER_HEALTH,
 		Payload: &v1.Event_SenderHealth{SenderHealth: &v1.SenderHealthChanged{Sender: "pacs",

@@ -23,7 +23,7 @@ var folders = sync.Pool{New: func() any {
 // and composed again, NFC), and spaces at either end trimmed, so "Müller",
 // "MULLER" and "muller " fold alike. Folding is done once more on what it
 // returns with no change. A search table keeps the folded form of each text
-// attribute beside its exact one, made by this function when a scan is
+// attribute beside its exact one, made by this function when a series is
 // written; a condition's value is folded by it when compared, in routing
 // and in search alike, so the two never disagree on what folds to what.
 // Bytes that are not UTF-8 fold to U+FFFD.

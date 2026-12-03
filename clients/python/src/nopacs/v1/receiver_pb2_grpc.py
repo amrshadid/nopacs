@@ -459,8 +459,8 @@ class ReceiverServiceServicer:
         """TryReceiverProfile tries a profile version over what a receiver last
         received (change control), before the receiver is pointed at it: the
         version is run, as a re-run's preview runs it, over the first archived
-        file of each scan of the receiver's newest deid.change-trial-sessions
-        sessions, which changes nothing. The answer counts the files the
+        file of each series of the receiver's newest deid.change-trial-studies
+        studies, which changes nothing. The answer counts the files the
         version would change, leave and hold, names each element it changes
         with its action and how many files, and why files would be held; it
         holds no value of any file. The result is recorded for the receiver and
@@ -475,7 +475,7 @@ class ReceiverServiceServicer:
         Errors: unauthenticated, permission denied (no grant; also a tenant that
         does not exist, for a caller who may not list every tenant; a masked
         key), invalid, not found (the tenant has no such receiver or profile
-        version), precondition (the receiver's newest sessions hold more scans
+        version), precondition (the receiver's newest studies hold more series
         than one trial reads), unavailable (the tenant's database does not
         answer, or the tenant is not ready).
         """

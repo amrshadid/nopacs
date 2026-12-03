@@ -140,19 +140,19 @@ class DeidServiceServicer:
         """Code answers the codes the archive gives one value of one attribute:
         the keyed hash of the value under the tenant's naming key (what a
         naming rule's {#X} puts in a label and a profile's hash action
-        writes); for each receiver whose naming rule makes the subject label
-        from that attribute's keyed hash alone, the subject label it gives the
-        value and whether the catalog holds a subject of that label; and, for
+        writes); for each receiver whose naming rule makes the patient label
+        from that attribute's keyed hash alone, the patient label it gives the
+        value and whether the catalog holds a patient of that label; and, for
         each lookup table of the tenant that holds a code for the value, that
-        code. It is how a person finds a subject's data from its Patient ID,
+        code. It is how a person finds a patient's data from its Patient ID,
         for a withdrawal of consent, without the archive keeping a way back.
 
         A Patient ID is unique only within its issuer (PS3.3 C.7.1.1), so for
-        attribute PatientID what is hashed is the subject identity: the
+        attribute PatientID what is hashed is the patient identity: the
         Patient ID with the issuer the request gives, or, with none, with a
         namespace (Receiver.namespace). A Patient ID with no issuer under the
-        default namespace hashes as its value alone. A receiver whose subject
-        label is the default {#SubjectIdentity} is answered with the label it
+        default namespace hashes as its value alone. A receiver whose patient
+        label is the default {#PatientIdentity} is answered with the label it
         gives that identity, under its own namespace when no issuer is given;
         one whose rule a site wrote with {#PatientID} with the keyed hash of
         the Patient ID alone.
@@ -179,7 +179,7 @@ class DeidServiceServicer:
 
         Role: admin on the tenant.
         Audit: one entry in the tenant's log, with the attribute's tag as its
-        object and, in details, the number of subject labels and lookup codes
+        object and, in details, the number of patient labels and lookup codes
         answered; never the value. The entry of every call into a ready tenant,
         answered or refused, is written before the answer, as a change's is,
         never batched or dropped; a call whose entry cannot be written is
@@ -307,13 +307,13 @@ class DeidServiceServicer:
 
     def RefreshCoverage(self, request, context):
         """RefreshCoverage makes the job (kind deid_coverage) that builds the
-        coverage report again: it reads each scan's metadata file once, line by
+        coverage report again: it reads each series' metadata file once, line by
         line within the reader's bounds, and counts the elements each line
         records as unnamed, then replaces the stored report when it ends. It
         writes the tenant's database only; it reads storages, never writes one,
-        and never reads an instance's file. A scan whose metadata cannot be
+        and never reads an instance's file. A series whose metadata cannot be
         read is counted skipped, and the job ends partial. A restart goes on
-        after the last page of scans written, so no scan is counted twice.
+        after the last page of series written, so no series is counted twice.
         One runs at a time for a tenant, and none while a rebuild runs. As for
         every job, the operator role is enough.
 

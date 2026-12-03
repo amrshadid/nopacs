@@ -10,7 +10,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// A tenant's retention rules and the sessions due under them
+// A tenant's retention rules and the studies due under them
 // (tenant.Retention) on a SQL database: one implementation, run in either
 // driver's transactions. The rules of what a rule matches and the times it
 // gives are the port's (tenant.RetentionTimesOf, tenant.ClampRetention);
@@ -19,7 +19,7 @@ import (
 // The lists' names, the first field of their cursors.
 const (
 	ListRetentionRules = "tenant-retention-rules"
-	ListDueSessions    = "tenant-due-sessions"
+	ListDueStudies     = "tenant-due-studies"
 )
 
 // retentionRuleColumns are a rule's columns as the store reads them.
@@ -122,7 +122,7 @@ func (k Sending) lockRules(ctx context.Context, tx SendingTx, ch tenant.Retentio
 	return ch, err
 }
 
-// restoreAll stores again every session's times after a change of rules at
+// restoreAll stores again every study's times after a change of rules at
 // ch, and marks the rule named with the notice's end when the change made
 // anything due sooner or kept it less. Every change of a rule ends the
 // exemptions a person's undo gave under it.
@@ -148,7 +148,7 @@ func (k Sending) restoreAll(ctx context.Context, tx SendingTx, name string, ch t
 			return err
 		}
 	}
-	_, err = tx.Exec(ctx, `UPDATE retention_sessions SET exempt_rule = '' WHERE exempt_rule = ?`, name)
+	_, err = tx.Exec(ctx, `UPDATE retention_studies SET exempt_rule = '' WHERE exempt_rule = ?`, name)
 	return err
 }
 
@@ -279,7 +279,7 @@ func (k Sending) DeleteRetentionRule(ctx context.Context, name string, ch tenant
 	return out, err
 }
 
-// ruleWithDue reads the rule named with its sessions due at now; NotFound
+// ruleWithDue reads the rule named with its studies due at now; NotFound
 // when there is none.
 func (k Sending) ruleWithDue(ctx context.Context, tx SendingTx, name string, now time.Time) (tenant.RetentionRule, error) {
 	r, found, err := ruleIn(ctx, tx, name, "")
@@ -289,7 +289,7 @@ func (k Sending) ruleWithDue(ctx context.Context, tx SendingTx, name string, now
 	if !found {
 		return r, notFound("the tenant has no retention rule named " + name)
 	}
-	r.SessionsDue, err = k.dueUnder(ctx, tx, name, now)
+	r.StudiesDue, err = k.dueUnder(ctx, tx, name, now)
 	return r, err
 }
 
@@ -359,27 +359,27 @@ func (k Sending) ListRetentionRules(ctx context.Context, now time.Time, page mas
 	return out, EncodeCursor(ListRetentionRules, binding, last.Name), nil
 }
 
-// The due sessions are read as a range of the index of due times: under a
-// rule (retention_sessions_due) or under any (retention_sessions_next), due
-// at a time, after a position; each row's session is then looked up by its
-// unique Study Instance UID, so a session a delete hides is passed over and
-// no planner is tempted to read the catalog's sessions whole for a join.
+// The due studies are read as a range of the index of due times: under a
+// rule (retention_studies_due) or under any (retention_studies_next), due
+// at a time, after a position; each row's study is then looked up by its
+// unique Study Instance UID, so a study a delete hides is passed over and
+// no planner is tempted to read the catalog's studies whole for a join.
 const (
 	dueColumns   = `study_uid, start_at, due_at, rule, action, exempt_rule`
-	dueByRuleSQL = `SELECT ` + dueColumns + ` FROM retention_sessions
+	dueByRuleSQL = `SELECT ` + dueColumns + ` FROM retention_studies
 		WHERE due_at IS NOT NULL AND rule = ? AND due_at <= ? AND (due_at, study_uid) > (?, ?) ORDER BY due_at, study_uid LIMIT ?`
-	dueAllSQL = `SELECT ` + dueColumns + ` FROM retention_sessions
+	dueAllSQL = `SELECT ` + dueColumns + ` FROM retention_studies
 		WHERE due_at IS NOT NULL AND due_at <= ? AND (due_at, study_uid) > (?, ?) ORDER BY due_at, study_uid LIMIT ?`
-	dueSessionSQL = `SELECT subject_label, subject_folded, label, folded, instance_count, bytes, scan_count FROM sessions WHERE study_uid = ?`
+	dueStudySQL = `SELECT patient_label, patient_folded, label, folded, instance_count, bytes, series_count FROM studies WHERE study_uid = ?`
 )
 
 // dueRow is one row of dueColumns, with what a hold is matched by.
 type dueRow struct {
-	s                            tenant.DueSession
-	subjectFolded, sessionFolded string
-	exempt                       string
-	scans                        int64
-	// live says the catalog shows its session; a session a delete hides is
+	s                          tenant.DueStudy
+	patientFolded, studyFolded string
+	exempt                     string
+	seriesList                 int64
+	// live says the catalog shows its study; a study a delete hides is
 	// read for the position only.
 	live bool
 }
@@ -414,8 +414,8 @@ func (k Sending) readDue(ctx context.Context, tx SendingTx, rule string, eff, af
 	}
 	for i := range rows {
 		d := &rows[i]
-		if d.live, err = tx.QueryRow(ctx, dueSessionSQL, []any{d.s.StudyUID}, &d.s.SubjectLabel, &d.subjectFolded, &d.s.SessionLabel,
-			&d.sessionFolded, &d.s.Instances, &d.s.Bytes, &d.scans); err != nil {
+		if d.live, err = tx.QueryRow(ctx, dueStudySQL, []any{d.s.StudyUID}, &d.s.PatientLabel, &d.patientFolded, &d.s.StudyLabel,
+			&d.studyFolded, &d.s.Instances, &d.s.Bytes, &d.seriesList); err != nil {
 			return nil, err
 		}
 	}
@@ -426,8 +426,8 @@ func (k Sending) readDue(ctx context.Context, tx SendingTx, rule string, eff, af
 // any stored.
 var dueBefore = time.Unix(0, 0).UTC()
 
-// DueSessions implements tenant.Retention.
-func (k Sending) DueSessions(ctx context.Context, f tenant.DueFilter, page master.Page) ([]tenant.DueSession, string, error) {
+// DueStudies implements tenant.Retention.
+func (k Sending) DueStudies(ctx context.Context, f tenant.DueFilter, page master.Page) ([]tenant.DueStudy, string, error) {
 	if err := f.Validate(); err != nil {
 		return nil, "", err
 	}
@@ -443,7 +443,7 @@ func (k Sending) DueSessions(ctx context.Context, f tenant.DueFilter, page maste
 	binding := k.Host.Binding(parts...)
 	afterDue, afterStudy := dueBefore, ""
 	if page.Cursor != "" {
-		fs, err := DecodeCursor(page.Cursor, ListDueSessions, binding, 2)
+		fs, err := DecodeCursor(page.Cursor, ListDueStudies, binding, 2)
 		if err != nil {
 			return nil, "", err
 		}
@@ -453,8 +453,8 @@ func (k Sending) DueSessions(ctx context.Context, f tenant.DueFilter, page maste
 		}
 		afterDue, afterStudy = time.UnixMicro(us).UTC(), fs[1]
 	}
-	var out []tenant.DueSession
-	err := k.Host.Read(ctx, "the due sessions cannot be listed", func(tx SendingTx) error {
+	var out []tenant.DueStudy
+	err := k.Host.Read(ctx, "the due studies cannot be listed", func(tx SendingTx) error {
 		out = nil
 		eff, err := effectiveNow(ctx, tx, f.Now)
 		if err != nil {
@@ -479,7 +479,7 @@ func (k Sending) DueSessions(ctx context.Context, f tenant.DueFilter, page maste
 				if !r.live {
 					continue
 				}
-				r.s.Hold = holds.covering(r.subjectFolded, r.sessionFolded)
+				r.s.Hold = holds.covering(r.patientFolded, r.studyFolded)
 				r.s.Held = r.s.Hold != ""
 				if !r.s.Held || f.IncludeHeld {
 					out = append(out, r.s)
@@ -500,16 +500,16 @@ func (k Sending) DueSessions(ctx context.Context, f tenant.DueFilter, page maste
 	if !more {
 		return out, "", nil
 	}
-	return out, EncodeCursor(ListDueSessions, binding, MicrosText(last.Due), last.StudyUID), nil
+	return out, EncodeCursor(ListDueStudies, binding, MicrosText(last.Due), last.StudyUID), nil
 }
 
-// SessionRetention implements tenant.Retention.
-func (k Sending) SessionRetention(ctx context.Context, studyUID string) (tenant.SessionRetention, error) {
+// StudyRetention implements tenant.Retention.
+func (k Sending) StudyRetention(ctx context.Context, studyUID string) (tenant.StudyRetention, error) {
 	if err := tenant.ValidateStudyUID(studyUID); err != nil {
-		return tenant.SessionRetention{}, err
+		return tenant.StudyRetention{}, err
 	}
-	var out tenant.SessionRetention
-	err := k.Host.Read(ctx, "the session's retention cannot be read", func(tx SendingTx) error {
+	var out tenant.StudyRetention
+	err := k.Host.Read(ctx, "the study's retention cannot be read", func(tx SendingTx) error {
 		rows, err := retentionRowsIn(ctx, tx, []string{studyUID})
 		if err != nil {
 			return err
@@ -518,7 +518,7 @@ func (k Sending) SessionRetention(ctx context.Context, studyUID string) (tenant.
 		if !found {
 			return notFound("the tenant has no retention row of this study")
 		}
-		out = tenant.SessionRetention{StudyUID: r.study, Start: r.start, Archived: r.archived, Floor: r.floor, KeepUntil: r.keep,
+		out = tenant.StudyRetention{StudyUID: r.studyUID, Start: r.start, Archived: r.archived, Floor: r.floor, KeepUntil: r.keep,
 			Due: r.due, Rule: r.rule, Action: tenant.RetentionAction(r.action), ExemptRule: r.exempt}
 		return nil
 	})

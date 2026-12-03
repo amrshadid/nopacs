@@ -51,23 +51,23 @@ func (e *tenv) wantHeld(what string, err error, hold string) {
 // again with the same target and reason answers the first; a target the
 // tenant holds nothing of is NotFound; a release answers the hold
 // released, and again as it stands; the list is newest first and keeps
-// the whole tenant's holds with a subject's.
+// the whole tenant's holds with a patient's.
 func testHolds(e *tenv) {
 	e.createReceiver("recv", "store", 11112)
-	e.archiveScans("recv", 1, []int{100}, 0, at(0), "ses-1", nil)
-	target := tenant.HoldTarget{Subject: "sub-01", Session: "ses-1"}
+	e.archiveSeries("recv", 1, []int{100}, 0, at(0), "stu-1", nil)
+	target := tenant.HoldTarget{Patient: "pat-01", Study: "stu-1"}
 	_, _, err := e.p.PlaceHold(e.ctx, tenant.HoldPlace{ID: e.holdID(10), Target: target, Reason: "audit 2026-17", Now: at(10)}, e.audit(), nil)
 	e.wantKind("a hold whose record is on no primary", err, fault.Precondition)
-	_, err = e.p.HoldStorages(e.ctx, tenant.HoldTarget{Subject: "sub-09"})
-	e.wantKind("a hold of a subject not held", err, fault.NotFound)
-	_, err = e.p.HoldStorages(e.ctx, tenant.HoldTarget{Subject: "sub-01", WholeTenant: true})
+	_, err = e.p.HoldStorages(e.ctx, tenant.HoldTarget{Patient: "pat-09"})
+	e.wantKind("a hold of a patient not held", err, fault.NotFound)
+	_, err = e.p.HoldStorages(e.ctx, tenant.HoldTarget{Patient: "pat-01", WholeTenant: true})
 	e.wantKind("a whole tenant's hold with a label", err, fault.Invalid)
 	h := e.place(target, "audit 2026-17", 11)
 	if h.Target != target || h.Reason != "audit 2026-17" || h.PlacedBy != "k-admin" || !h.Placed.Equal(at(11)) || h.Seq != 1 ||
 		!slices.Equal(h.Storages, []string{"store"}) || len(h.StoragesPending) != 0 {
 		e.Fatalf("a placed hold is %+v", h)
 	}
-	again, made, err := e.p.PlaceHold(e.ctx, tenant.HoldPlace{ID: e.holdID(12), Target: tenant.HoldTarget{Subject: "SUB-01", Session: "ses-1"},
+	again, made, err := e.p.PlaceHold(e.ctx, tenant.HoldPlace{ID: e.holdID(12), Target: tenant.HoldTarget{Patient: "PAT-01", Study: "stu-1"},
 		Reason: "audit 2026-17", Written: []string{"store"}, Now: at(12)}, e.audit(), nil)
 	e.ok("PlaceHold again", err)
 	if made || again.ID != h.ID {
@@ -78,10 +78,10 @@ func testHolds(e *tenv) {
 	}
 	whole := e.place(tenant.HoldTarget{WholeTenant: true}, "litigation", 13)
 	list := allPages(e.penv, 1, func(pg master.Page) ([]tenant.Hold, string, error) {
-		return e.p.ListHolds(e.ctx, tenant.HoldFilter{Subject: "sub-01"}, pg)
+		return e.p.ListHolds(e.ctx, tenant.HoldFilter{Patient: "pat-01"}, pg)
 	})
 	if len(list) != 2 || list[0].ID != whole.ID || list[1].ID != h.ID {
-		e.Fatalf("a subject's holds are %+v, want the whole tenant's then the session's", list)
+		e.Fatalf("a patient's holds are %+v, want the whole tenant's then the study's", list)
 	}
 	r, err := e.p.ReleaseHold(e.ctx, tenant.HoldRelease{ID: h.ID, Reason: "audit closed", KeyID: "k-admin", Now: at(20)}, e.audit(), nil)
 	e.ok("ReleaseHold", err)
@@ -108,10 +108,10 @@ func testHolds(e *tenv) {
 // of what it does not cover goes on; once released the delete is made.
 func testHoldRefusesDelete(e *tenv) {
 	e.createReceiver("recv", "store", 11112)
-	e.archiveScans("recv", 1, []int{100, 101}, 0, at(0), "ses-1", nil)
-	e.archiveScans("recv", 2, []int{200}, 100, at(0), "ses-2", nil)
-	h := e.place(tenant.HoldTarget{Subject: "sub-01", Session: "ses-1", Scan: "scan-" + uidOf(2, 101)}, "audit", 10)
-	target := tenant.CorrectionTarget{Subject: "sub-01"}
+	e.archiveSeries("recv", 1, []int{100, 101}, 0, at(0), "stu-1", nil)
+	e.archiveSeries("recv", 2, []int{200}, 100, at(0), "stu-2", nil)
+	h := e.place(tenant.HoldTarget{Patient: "pat-01", Study: "stu-1", Series: "ser-" + uidOf(2, 101)}, "audit", 10)
+	target := tenant.CorrectionTarget{Patient: "pat-01"}
 	p, err := e.p.PreviewDelete(e.ctx, target, at(20))
 	e.ok("PreviewDelete", err)
 	if !slices.Equal(p.Holds, []string{h.ID}) {
@@ -119,12 +119,12 @@ func testHoldRefusesDelete(e *tenv) {
 	}
 	_, _, err = e.p.PrepareCorrection(e.ctx, tenant.CorrectionPrepare{ID: e.newID(21), Kind: record.KindDelete, Target: target,
 		Reason: "consent withdrawn", Confirm: p.Confirm, Now: at(21)}, e.audit(), nil)
-	e.wantHeld("a subject's delete with a scan held", err, h.ID)
-	e.prepareDelete(tenant.CorrectionTarget{Subject: "sub-01", Session: "ses-2"}, 30)
+	e.wantHeld("a patient's delete with a series held", err, h.ID)
+	e.prepareDelete(tenant.CorrectionTarget{Patient: "pat-01", Study: "stu-2"}, 30)
 	if _, err := e.p.ReleaseHold(e.ctx, tenant.HoldRelease{ID: h.ID, Reason: "done", Now: at(40)}, e.audit(), nil); err != nil {
 		e.Fatalf("ReleaseHold: %v", err)
 	}
-	e.prepareDelete(tenant.CorrectionTarget{Subject: "sub-01", Session: "ses-1"}, 50)
+	e.prepareDelete(tenant.CorrectionTarget{Patient: "pat-01", Study: "stu-1"}, 50)
 }
 
 // testHoldStopsPurge guards that a hold placed on data a delete committed
@@ -133,12 +133,12 @@ func testHoldRefusesDelete(e *tenv) {
 // until the hold is released.
 func testHoldStopsPurge(e *tenv) {
 	e.createReceiver("recv", "store", 11112)
-	e.archiveScans("recv", 1, []int{100}, 0, at(0), "ses-1", nil)
-	c := e.prepareDelete(tenant.CorrectionTarget{Subject: "sub-01", Session: "ses-1"}, 10)
+	e.archiveSeries("recv", 1, []int{100}, 0, at(0), "stu-1", nil)
+	c := e.prepareDelete(tenant.CorrectionTarget{Patient: "pat-01", Study: "stu-1"}, 10)
 	e.commit(c.ID, 20, nil)
-	h := e.place(tenant.HoldTarget{Subject: "sub-01"}, "litigation", 30)
+	h := e.place(tenant.HoldTarget{Patient: "pat-01"}, "litigation", 30)
 	if !slices.Equal(h.Storages, []string{"store"}) {
-		e.Fatalf("a hold of a deleted subject is on %v, want the storage its data is on", h.Storages)
+		e.Fatalf("a hold of a deleted patient is on %v, want the storage its data is on", h.Storages)
 	}
 	if id, err := e.p.CorrectionHeld(e.ctx, c.ID); err != nil || id != h.ID {
 		e.Fatalf("CorrectionHeld answers %q, %v, want %s", id, err, h.ID)
@@ -166,22 +166,22 @@ func testHoldStopsPurge(e *tenv) {
 // new labels, whether the publish moved it there or it was placed after.
 func testHoldFollowsRelabel(e *tenv) {
 	e.createReceiver("recv", "store", 11112)
-	e.archiveScans("recv", 1, []int{100}, 0, at(0), "ses-1", nil)
-	h := e.place(tenant.HoldTarget{Subject: "sub-01", Session: "ses-1"}, "audit", 10)
-	c, _, err := e.prepareRelabel(tenant.CorrectionTarget{Subject: "sub-01"}, "sub-02", 20)
+	e.archiveSeries("recv", 1, []int{100}, 0, at(0), "stu-1", nil)
+	h := e.place(tenant.HoldTarget{Patient: "pat-01", Study: "stu-1"}, "audit", 10)
+	c, _, err := e.prepareRelabel(tenant.CorrectionTarget{Patient: "pat-01"}, "pat-02", 20)
 	e.ok("PrepareCorrection of a relabel under a hold", err)
 	e.commit(c.ID, 30, nil)
 	got, err := e.p.Hold(e.ctx, h.ID)
 	e.ok("Hold", err)
-	if got.Target != (tenant.HoldTarget{Subject: "sub-02", Session: "ses-1"}) || got.Seq != 2 || !slices.Equal(got.StoragesPending, []string{"store"}) {
-		e.Fatalf("after a relabel the hold is %+v, want it on sub-02 with its record owed", got)
+	if got.Target != (tenant.HoldTarget{Patient: "pat-02", Study: "stu-1"}) || got.Seq != 2 || !slices.Equal(got.StoragesPending, []string{"store"}) {
+		e.Fatalf("after a relabel the hold is %+v, want it on pat-02 with its record owed", got)
 	}
-	p, err := e.p.PreviewDelete(e.ctx, tenant.CorrectionTarget{Subject: "sub-02"}, at(40))
+	p, err := e.p.PreviewDelete(e.ctx, tenant.CorrectionTarget{Patient: "pat-02"}, at(40))
 	e.ok("PreviewDelete", err)
 	if !slices.Equal(p.Holds, []string{h.ID}) {
 		e.Fatalf("a delete's preview under the new label names the holds %v, want %s", p.Holds, h.ID)
 	}
-	if p, err := e.p.PreviewDelete(e.ctx, tenant.CorrectionTarget{Subject: "sub-01"}, at(41)); err == nil {
+	if p, err := e.p.PreviewDelete(e.ctx, tenant.CorrectionTarget{Patient: "pat-01"}, at(41)); err == nil {
 		e.Fatalf("the old label still resolves: %+v", p)
 	}
 	// The relabel's purge removes the objects under the old labels, which
@@ -191,14 +191,14 @@ func testHoldFollowsRelabel(e *tenv) {
 	}
 	// A hold placed on the new labels after a relabel's publish holds that
 	// relabel's purge too.
-	e.archiveScansOf("sub-05", "store", "recv", 2, []int{200}, 100, at(50), "ses-2", nil)
-	c2, _, err := e.prepareRelabel(tenant.CorrectionTarget{Subject: "sub-05", Session: "ses-2"}, "ses-9", 60)
+	e.archiveSeriesOf("pat-05", "store", "recv", 2, []int{200}, 100, at(50), "stu-2", nil)
+	c2, _, err := e.prepareRelabel(tenant.CorrectionTarget{Patient: "pat-05", Study: "stu-2"}, "stu-9", 60)
 	e.ok("PrepareCorrection of a relabel", err)
 	e.commit(c2.ID, 70, nil)
 	if id, err := e.p.CorrectionHeld(e.ctx, c2.ID); err != nil || id != "" {
-		e.Fatalf("a relabel of a session no hold covers answers CorrectionHeld %q, %v", id, err)
+		e.Fatalf("a relabel of a study no hold covers answers CorrectionHeld %q, %v", id, err)
 	}
-	h2 := e.place(tenant.HoldTarget{Subject: "sub-05", Session: "ses-9"}, "audit of the relabeled session", 80)
+	h2 := e.place(tenant.HoldTarget{Patient: "pat-05", Study: "stu-9"}, "audit of the relabeled study", 80)
 	if id, err := e.p.CorrectionHeld(e.ctx, c2.ID); err != nil || id != h2.ID {
 		e.Fatalf("a relabel whose new labels a later hold names answers CorrectionHeld %q, %v, want %s", id, err, h2.ID)
 	}
@@ -206,14 +206,14 @@ func testHoldFollowsRelabel(e *tenv) {
 
 // testHoldRecordsFollowTarget guards that a hold's target spreading after
 // the hold is placed owes its record where it spread: a replica attached
-// to the primary its data is on, and another primary a held subject's new
-// scan lands on; a hold that covers neither is owed nothing more.
+// to the primary its data is on, and another primary a held patient's new
+// series lands on; a hold that covers neither is owed nothing more.
 func testHoldRecordsFollowTarget(e *tenv) {
 	e.createReceiver("recv", "store", 11112)
-	e.archiveScans("recv", 1, []int{100}, 0, at(0), "ses-1", nil)
-	e.archiveScansOf("sub-03", "store", "recv", 3, []int{300}, 300, at(1), "ses-3", nil)
-	h := e.place(tenant.HoldTarget{Subject: "sub-01"}, "audit", 10)
-	other := e.place(tenant.HoldTarget{Subject: "sub-03", Session: "ses-3"}, "another audit", 11)
+	e.archiveSeries("recv", 1, []int{100}, 0, at(0), "stu-1", nil)
+	e.archiveSeriesOf("pat-03", "store", "recv", 3, []int{300}, 300, at(1), "stu-3", nil)
+	h := e.place(tenant.HoldTarget{Patient: "pat-01"}, "audit", 10)
+	other := e.place(tenant.HoldTarget{Patient: "pat-03", Study: "stu-3"}, "another audit", 11)
 	e.createStorage("copy")
 	if _, _, _, err := e.p.AttachReplica(e.ctx, "copy", "store", at(20), e.audit(), nil); err != nil {
 		e.Fatalf("AttachReplica: %v", err)
@@ -225,15 +225,15 @@ func testHoldRecordsFollowTarget(e *tenv) {
 			got.StoragesPending)
 	}
 	e.createReceiver("recv2", "elsewhere", 11113)
-	e.archiveScansOf("sub-01", "elsewhere", "recv2", 2, []int{200}, 100, at(30), "ses-2", nil)
+	e.archiveSeriesOf("pat-01", "elsewhere", "recv2", 2, []int{200}, 100, at(30), "stu-2", nil)
 	got, err = e.p.Hold(e.ctx, h.ID)
 	e.ok("Hold", err)
 	if !slices.Equal(got.Storages, []string{"copy", "elsewhere", "store"}) || !slices.Equal(got.StoragesPending, []string{"copy", "elsewhere"}) {
-		e.Fatalf("after a new scan of the held subject landed on another primary the hold is on %v owing %v, want that primary owed",
+		e.Fatalf("after a new series of the held patient landed on another primary the hold is on %v owing %v, want that primary owed",
 			got.Storages, got.StoragesPending)
 	}
 	if o, err := e.p.Hold(e.ctx, other.ID); err != nil || !slices.Equal(o.Storages, []string{"copy", "store"}) {
-		e.Fatalf("a hold the new scan is not under is on %v (%v), want its primary and the replica attached", o.Storages, err)
+		e.Fatalf("a hold the new series is not under is on %v (%v), want its primary and the replica attached", o.Storages, err)
 	}
 	owed, err := e.p.HoldRecordsOwed(e.ctx, tenant.HoldOwedPage{Limit: 10})
 	e.ok("HoldRecordsOwed", err)
@@ -253,17 +253,17 @@ func testHoldRecordsFollowTarget(e *tenv) {
 // no row is adopted as an active hold, once.
 func testHoldRecords(e *tenv) {
 	e.createReceiver("recv", "store", 11112)
-	e.archiveScans("recv", 1, []int{100}, 0, at(0), "ses-1", nil)
+	e.archiveSeries("recv", 1, []int{100}, 0, at(0), "stu-1", nil)
 	e.createStorage("copy")
 	if _, _, _, err := e.p.AttachReplica(e.ctx, "copy", "store", at(1), e.audit(), nil); err != nil {
 		e.Fatalf("AttachReplica: %v", err)
 	}
-	storages, err := e.p.HoldStorages(e.ctx, tenant.HoldTarget{Subject: "sub-01"})
+	storages, err := e.p.HoldStorages(e.ctx, tenant.HoldTarget{Patient: "pat-01"})
 	e.ok("HoldStorages", err)
 	if !slices.Equal(storages, []tenant.HoldStorage{{Name: "copy", Replica: true}, {Name: "store"}}) {
 		e.Fatalf("a hold's storages are %+v", storages)
 	}
-	h := e.place(tenant.HoldTarget{Subject: "sub-01"}, "audit", 10)
+	h := e.place(tenant.HoldTarget{Patient: "pat-01"}, "audit", 10)
 	if !slices.Equal(h.StoragesPending, []string{"copy"}) {
 		e.Fatalf("a hold not written on its replica owes %v", h.StoragesPending)
 	}
@@ -278,7 +278,7 @@ func testHoldRecords(e *tenv) {
 	if owed, _ := e.p.HoldRecordsOwed(e.ctx, tenant.HoldOwedPage{Limit: 10}); len(owed) != 0 {
 		e.Fatalf("after the mark the records owed are %+v", owed)
 	}
-	found := tenant.HoldFound{ID: e.holdID(20), Target: tenant.HoldTarget{Subject: "sub-07"}, Reason: "kept by the record",
+	found := tenant.HoldFound{ID: e.holdID(20), Target: tenant.HoldTarget{Patient: "pat-07"}, Reason: "kept by the record",
 		PlacedBy: "k-old", Placed: at(5), Storage: "store", Now: at(20)}
 	a, adopted, err := e.p.AdoptHold(e.ctx, found, e.audit())
 	e.ok("AdoptHold", err)

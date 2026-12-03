@@ -20,16 +20,16 @@ const (
 	maxRefLine = 1024
 )
 
-// ParseRef reads one reference, subject[/session[/scan]], and checks that
+// ParseRef reads one reference, patient[/study[/series]], and checks that
 // every part is a label.
 func ParseRef(s string) ([]string, error) {
 	parts := strings.Split(strings.TrimSpace(s), "/")
 	if len(parts) > 3 {
-		return nil, fault.New(fault.Invalid, fmt.Sprintf("%q is not a subject, session or scan: use <subject>[/<session>[/<scan>]]", output.Clean(s)))
+		return nil, fault.New(fault.Invalid, fmt.Sprintf("%q is not a patient, study or series: use <patient>[/<study>[/<series>]]", output.Clean(s)))
 	}
 	for _, p := range parts {
 		if p == "" {
-			return nil, fault.New(fault.Invalid, fmt.Sprintf("%q is not a subject, session or scan: a part is empty", output.Clean(s)))
+			return nil, fault.New(fault.Invalid, fmt.Sprintf("%q is not a patient, study or series: a part is empty", output.Clean(s)))
 		}
 		if err := label.Check(p); err != nil {
 			return nil, fault.New(fault.Invalid, fmt.Sprintf("%q is not a label: %s", output.Clean(p), err))
@@ -38,7 +38,7 @@ func ParseRef(s string) ([]string, error) {
 	return parts, nil
 }
 
-// ReadRefs reads a list of references, one per line: subject[/session[/scan]].
+// ReadRefs reads a list of references, one per line: patient[/study[/series]].
 // A blank line and a line that starts with "#" are ignored, and so is
 // whitespace around a reference. Any other line that is not a reference is an
 // error that names its line number; nothing is guessed. This is the one form

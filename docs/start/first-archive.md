@@ -2,7 +2,7 @@
 
 [Documentation index](../README.md) · [Install the two programs](install.md) · [Concepts](../concepts/archive.md) · [Running NoPACs](../operate/running.md)
 
-This page takes you from nothing to one scan in an archive, de-identified on the
+This page takes you from nothing to one series in an archive, de-identified on the
 way in, and reads it back. It uses one machine, the local socket (so no key) and
 one test file. Allow ten minutes.
 
@@ -13,8 +13,8 @@ not yet checked a profile on your own data.
 
 Words used here are explained in [the concepts page](../concepts/archive.md): an
 *installation* is one server with its data; a *tenant* is a separate archive
-inside it; a *scan* is one series of images, kept under a *session* (one study)
-under a *subject* (one patient, named by a label the archive makes).
+inside it; a *series* is one series of images, kept under a *study* (one DICOM study)
+under a *patient* (one patient, named by a label the archive makes).
 
 ## 1. Make the installation and start the server
 
@@ -93,22 +93,22 @@ archived as it came: see `nopacs quarantine list lab1`.
 ## 5. Read it back
 
 ```sh
-nopacs catalog subjects lab1
-nopacs catalog scans lab1
+nopacs catalog patients lab1
+nopacs catalog series lab1
 ```
 
-You will see one subject with a label such as `sub-u7ltdkd4c3hufknf`, one session and one
-scan. The labels are made from a keyed hash, so they are not the patient's name or
+You will see one patient with a label such as `pat-u7ltdkd4c3hufknf`, one study and one
+series. The labels are made from a keyed hash, so they are not the patient's name or
 identifier. Then, with the labels you got:
 
 ```sh
-nopacs scan show lab1 SUBJECT/SESSION/SCAN --metadata
-nopacs download lab1 SUBJECT --to ./downloaded
+nopacs series show lab1 PATIENT/STUDY/SERIES --metadata
+nopacs download lab1 PATIENT --to ./downloaded
 ```
 
-`scan show --metadata` prints each instance's DICOM header as JSON: the name and the
+`series show --metadata` prints each instance's DICOM header as JSON: the name and the
 patient identifier are gone, as the profile says. `download` writes the files
-under `downloaded/<subject>/<session>/<scan>/`, each checked against the
+under `downloaded/<patient>/<study>/<series>/`, each checked against the
 checksum the server announced before it is renamed into place. You can read a
 file with any DICOM tool to confirm that what is archived is what the profile
 leaves.

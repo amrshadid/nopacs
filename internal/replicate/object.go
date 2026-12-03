@@ -22,7 +22,7 @@ import (
 
 // copyObject copies one object of the manifest to the replica, unless the
 // replica holds it already and the claim does not ask for it again.
-func (s *scanCopy) copyObject(ctx context.Context, o object) error {
+func (s *seriesCopy) copyObject(ctx context.Context, o object) error {
 	if !o.force {
 		has, err := s.holds(ctx, o)
 		if err != nil || has {
@@ -37,7 +37,7 @@ func (s *scanCopy) copyObject(ctx context.Context, o object) error {
 		// and the put then holds the object to that.
 		size, whole, ok, err := s.measureFiles(ctx, s.primary, o)
 		if err != nil {
-			return onPrimary(err, "an object of the scan could not be read from the primary")
+			return onPrimary(err, "an object of the series could not be read from the primary")
 		}
 		if !ok || size != o.size {
 			return &copyError{fault: tenant.FaultWrongAnswer, reason: "an object of the primary does not hold the files its manifest names"}
@@ -49,9 +49,9 @@ func (s *scanCopy) copyObject(ctx context.Context, o object) error {
 
 // holds reports whether the replica holds the object already, so it need
 // not be put. An object there counts only when something vouches for its
-// bytes: the replica's own manifest of the scan, put only after every
+// bytes: the replica's own manifest of the series, put only after every
 // object it names was verified and held verified by the replica's row
-// (scanCopy.verified), lists the key with the same lines (the size and
+// (seriesCopy.verified), lists the key with the same lines (the size and
 // SHA-256 of each file); or the replica keeps a SHA-256 of the object
 // (Info.HasSHA256) equal to the manifest's; or the object, read whole,
 // hashes as the manifest says. Its size alone never vouches for it: a put
@@ -60,7 +60,7 @@ func (s *scanCopy) copyObject(ctx context.Context, o object) error {
 // key holds another instance's bytes once that one was purged and its
 // labels used again. An object that cannot be read at once (an archive
 // tier) and that nothing vouches for is put again.
-func (s *scanCopy) holds(ctx context.Context, o object) (bool, error) {
+func (s *seriesCopy) holds(ctx context.Context, o object) (bool, error) {
 	info, err := s.replica.Stat(ctx, o.key)
 	switch {
 	case fault.KindOf(err) == fault.NotFound:
@@ -98,7 +98,7 @@ func (s *scanCopy) holds(ctx context.Context, o object) (bool, error) {
 // read back leaves the object named damaged, and the next claim puts it
 // again rather than trusting the manifest. A record that fails stops the
 // copy before the put, as a database that did not answer.
-func (s *scanCopy) distrust(ctx context.Context, o object, listed bool, info blob.Info) error {
+func (s *seriesCopy) distrust(ctx context.Context, o object, listed bool, info blob.Info) error {
 	if !listed {
 		return nil
 	}
@@ -117,11 +117,11 @@ func (s *scanCopy) distrust(ctx context.Context, o object, listed bool, info blo
 // blob.PutConfirmed against size and sum, and reads it back unless the
 // replica confirmed the checksum itself. A read back that differs is
 // recorded as the replica's damage of the object (uid, empty for the
-// scan's manifest or sidecar), so the next claim puts it again, and the
+// series' manifest or sidecar), so the next claim puts it again, and the
 // copy fails; where the record itself fails, the copy fails all the same
 // and the object stays unverified (holds never takes it on its size). The
 // put and its read back each have putTimeout, shorter than the lease, so a
-// storage that hangs cannot hold a scan's lease for ever; and the put is
+// storage that hangs cannot hold a series' lease for ever; and the put is
 // cut, by its context, Config.PutMargin before the due its lease's last
 // renewal returned, so a copy whose lease was ended under it (a purge's
 // start, a delete's publish) lands nothing after that due, which the purge
@@ -130,7 +130,7 @@ func (s *scanCopy) distrust(ctx context.Context, o object, listed bool, info blo
 // recorded before it begins (sweep). sidecar says the bytes expected were
 // read from the primary moments before rather than given by the catalog:
 // bytes that differ then are a change in flight, not a damaged primary.
-func (s *scanCopy) put(ctx context.Context, key string, size int64, sum [sha256.Size]byte,
+func (s *seriesCopy) put(ctx context.Context, key string, size int64, sum [sha256.Size]byte,
 	open func(context.Context) (io.ReadCloser, error), uid string, sidecar bool) error {
 	if err := s.lease.keep(ctx); err != nil {
 		return err
@@ -159,7 +159,7 @@ func (s *scanCopy) put(ctx context.Context, key string, size int64, sum [sha256.
 	}
 	body, err := open(pctx)
 	if err != nil {
-		return onPrimary(err, "an object of the scan could not be read from the primary")
+		return onPrimary(err, "an object of the series could not be read from the primary")
 	}
 	src := &source{ctx: pctx, r: body, lease: s.lease}
 	var in io.Reader = src
@@ -174,7 +174,7 @@ func (s *scanCopy) put(ctx context.Context, key string, size int64, sum [sha256.
 		case stops(err), ctx.Err() != nil:
 			return err
 		case src.err != nil:
-			return onPrimary(src.err, "an object of the scan could not be read from the primary")
+			return onPrimary(src.err, "an object of the series could not be read from the primary")
 		case errors.Is(err, blob.ErrNotTheBytesExpected) && fault.KindOf(err) == fault.DataLoss:
 			if sidecar {
 				return changed("the primary's sidecar changed while it was copied")
@@ -212,7 +212,7 @@ func (s *scanCopy) put(ctx context.Context, key string, size int64, sum [sha256.
 // wrongOnReplica records an object found missing or wrong on the replica
 // right after its put as the replica's damage and returns the copy's
 // failure, its reason saying when the record failed too.
-func (s *scanCopy) wrongOnReplica(ctx context.Context, key, uid string, size *int64, sum tenant.SHA256, reason string, err error) error {
+func (s *seriesCopy) wrongOnReplica(ctx context.Context, key, uid string, size *int64, sum tenant.SHA256, reason string, err error) error {
 	if derr := s.damage(ctx, key, uid, size, sum); derr != nil {
 		reason += ", and could not be recorded as damage"
 	}
@@ -223,7 +223,7 @@ func (s *scanCopy) wrongOnReplica(ctx context.Context, key, uid string, size *in
 // wrong, under no fence: the claim's row stays leased to this copy, counts
 // the change, and is left damaged by the copy's end or failure, so the
 // next claim names the object. A record that fails is logged and returned.
-func (s *scanCopy) damage(ctx context.Context, key, uid string, size *int64, sum tenant.SHA256) error {
+func (s *seriesCopy) damage(ctx context.Context, key, uid string, size *int64, sum tenant.SHA256) error {
 	rev := 0
 	if uid != "" {
 		if k, err := layout.Parse(key); err == nil && k.Kind == layout.Instance {
@@ -246,7 +246,7 @@ func (s *scanCopy) damage(ctx context.Context, key, uid string, size *int64, sum
 
 // measure reads the object at key on store whole and returns its size and
 // SHA-256, streaming it, with the lease kept while it reads.
-func (s *scanCopy) measure(ctx context.Context, store blob.Store, key string) (int64, [sha256.Size]byte, error) {
+func (s *seriesCopy) measure(ctx context.Context, store blob.Store, key string) (int64, [sha256.Size]byte, error) {
 	body, err := store.Read(ctx, key, 0, -1)
 	if err != nil {
 		return 0, [sha256.Size]byte{}, err
@@ -263,7 +263,7 @@ func (s *scanCopy) measure(ctx context.Context, store blob.Store, key string) (i
 // measureFiles reads the object o on store whole and returns its size, its
 // SHA-256, and whether each of its files (the manifest's lines) has the
 // SHA-256 its line names.
-func (s *scanCopy) measureFiles(ctx context.Context, store blob.Store, o object) (int64, [sha256.Size]byte, bool, error) {
+func (s *seriesCopy) measureFiles(ctx context.Context, store blob.Store, o object) (int64, [sha256.Size]byte, bool, error) {
 	body, err := store.Read(ctx, o.key, 0, -1)
 	if err != nil {
 		return 0, [sha256.Size]byte{}, false, err
@@ -322,10 +322,10 @@ func (f *fileHashes) ok() bool {
 }
 
 // lease is a claim's lease. A timer renews it every third of it while the
-// scan is claimed (hold), whatever the copy is doing, and the copy's own
+// series is claimed (hold), whatever the copy is doing, and the copy's own
 // steps renew it too once a third of it has passed by the worker's clock
 // (keep). A renewal that fails ends the lease for good and cancels the
-// scan's context (ctx) with the failure as its cause, so no later put,
+// series' context (ctx) with the failure as its cause, so no later put,
 // sidecar or manifest is written: tenant.ErrLeaseLost once another attempt
 // has the row, a databaseError when the database did not answer (the row
 // is then left to its lease, and nothing is counted against the replica).
@@ -373,7 +373,7 @@ func (l *lease) renewLocked(now time.Time) error {
 	}
 	cctx, cancel := context.WithTimeout(l.ctx, opTimeout)
 	defer cancel()
-	if err := l.w.cfg.Queue.RenewReplicaScan(cctx, l.fence, now, l.w.cfg.Lease); err != nil {
+	if err := l.w.cfg.Queue.RenewReplicaSeries(cctx, l.fence, now, l.w.cfg.Lease); err != nil {
 		if l.ctx.Err() != nil {
 			return l.ctx.Err()
 		}
@@ -393,7 +393,7 @@ func (l *lease) renewLocked(now time.Time) error {
 // stop is called, apart from any read: a storage that takes a put's whole
 // body before it answers (an S3 single-part put buffers it to compute its
 // checksum) reads nothing for a time, and a lease renewed only as bytes
-// are read would run out under it while another worker claims the scan.
+// are read would run out under it while another worker claims the series.
 // stop waits for a renewal in flight, so none runs after it returns.
 func (l *lease) hold() (stop func()) {
 	done, finished := make(chan struct{}), make(chan struct{})
@@ -455,7 +455,7 @@ func (c *counter) load() int64 { return c.n.Load() }
 // copyError is a copy's failure as its row records it: the contract's
 // storage fault, a phrase of the server's (never a storage's own words,
 // which may name a path or an endpoint), and whether it is a change of the
-// scan in flight, tried again soon and not counted against the replica.
+// series in flight, tried again soon and not counted against the replica.
 type copyError struct {
 	fault, reason string
 	err           error
@@ -465,7 +465,7 @@ type copyError struct {
 func (e *copyError) Error() string { return e.reason }
 func (e *copyError) Unwrap() error { return e.err }
 
-// changed returns the failure of a scan that changed under its copy.
+// changed returns the failure of a series that changed under its copy.
 func changed(reason string) error {
 	return &copyError{fault: tenant.FaultWrongAnswer, reason: reason, changed: true}
 }

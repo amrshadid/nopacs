@@ -401,25 +401,25 @@ type Receiver struct {
 	// (Storage.replica_of) or a storage of the archive tier is a
 	// precondition failure, since a primary is read at once and nothing is
 	// archived to a replica first.
-	// A file of a session that already has files on another storage is
-	// archived where that session is, whatever the receiver names now, so a
+	// A file of a study that already has files on another storage is
+	// archived where that study is, whatever the receiver names now, so a
 	// later arrival always lands beside the first.
 	Storage string `protobuf:"bytes,4,opt,name=storage,proto3" json:"storage,omitempty"`
-	// How the labels of a new subject, session and scan are made from what is
+	// How the labels of a new patient, study and series are made from what is
 	// received. Absent means the default rule (NamingRule), which carries no
-	// value the sender gave. A session or scan that already has a
-	// label keeps it: a file is matched to its session by its Study Instance
-	// UID and to its scan by its Series Instance UID first, and the rule runs
+	// value the sender gave. A study or series that already has a
+	// label keeps it: a file is matched to its study by its Study Instance
+	// UID and to its series by its Series Instance UID first, and the rule runs
 	// only for one that is new.
 	Naming *NamingRule `protobuf:"bytes,5,opt,name=naming,proto3" json:"naming,omitempty"`
-	// The namespace of the subject identity of a file that names no issuer
+	// The namespace of the patient identity of a file that names no issuer
 	// of its Patient ID. A Patient ID is unique only within the issuer that
-	// gave it (PS3.3 C.7.1.1), so the default naming rule's subject label is
+	// gave it (PS3.3 C.7.1.1), so the default naming rule's patient label is
 	// the keyed hash of the Patient ID together with its Issuer of Patient ID
 	// (0010,0021) and the Issuer of Patient ID Qualifiers Sequence
 	// (0010,0024); a file with neither takes this namespace in the issuer's
 	// place. Two receivers of two namespaces give one Patient ID that comes
-	// with no issuer two subjects; one issuer's files are one subject through
+	// with no issuer two patients; one issuer's files are one patient through
 	// every receiver, whatever their namespaces. The same identity keys the
 	// date shift and the lookup codes of the Patient ID. Empty, the default,
 	// is the tenant's one default namespace, under which a file with no
@@ -427,10 +427,10 @@ type Receiver struct {
 	// Otherwise 1 to 63 characters under the rule of a tenant's name. It is
 	// fixed once the receiver has received anything (a reception or a
 	// quarantined file names it): a change is then a precondition failure,
-	// since the same patient's next study would become a new subject and a
-	// deleted subject's re-sent files would no longer be held; a receiver
+	// since the same patient's next study would become a new patient and a
+	// deleted patient's re-sent files would no longer be held; a receiver
 	// for another population is a new receiver. A reception whose receiver
-	// was removed before its study had a session is held as
+	// was removed before its study was in the catalog is held as
 	// QUARANTINE_REASON_UNROUTED, cause "receiver_removed", never named
 	// under another namespace.
 	Namespace string `protobuf:"bytes,18,opt,name=namespace,proto3" json:"namespace,omitempty"`
@@ -473,7 +473,7 @@ type Receiver struct {
 	// server makes one send job per sender named (JobService), in the same
 	// transaction, for exactly the instances that reception archived, and
 	// never two for the same reception and sender. So a later arrival of a
-	// session is forwarded on its own, and the peer's session grows as the
+	// study is forwarded on its own, and the peer's study grows as the
 	// archive's did. A reception that ends quarantined or failed is not
 	// forwarded; one that RetryReception makes, or that a release from
 	// quarantine joins, is forwarded when it reaches done. Forwarding never
@@ -505,10 +505,10 @@ type Receiver struct {
 	// Deprecated: Marked as deprecated in nopacs/v1/receiver.proto.
 	Routing *ReceiverRouting `protobuf:"bytes,16,opt,name=routing,proto3" json:"routing,omitempty"`
 	// The version of the routing rule set the receiver runs (RouteService),
-	// which chooses each new session's storage and profile version in place
+	// which chooses each new study's storage and profile version in place
 	// of storage and the profile, and forwards copies besides forward_to; 0
 	// when it runs none, and every study goes as those fields say. A study's
-	// choice is kept with its session, so a later arrival goes where the
+	// choice is kept with its study, so a later arrival goes where the
 	// first did, whatever version runs by then. A storage or a sender a rule
 	// of the version it runs names cannot be removed. Answered by the
 	// server; ignored in a request: it changes only through RouteService.
@@ -796,24 +796,24 @@ func (*Receiver_AsReceived) isReceiver_Deidentification() {}
 func (*Receiver_Profile) isReceiver_Deidentification() {}
 
 // ReceiverRouting is a receiver's routes, in order, and what happens to a
-// study none of them chooses. A study is routed once, for its session: the
-// routes are evaluated for the first reception of a new session (the files
+// study none of them chooses. A study is routed once, at its first
+// reception: the routes are evaluated for the first reception of a new study (the files
 // of one study arriving at the receiver), when it is complete, over the
 // first file its naming rule reads (the first, by SOP Instance UID, of its
 // first series, by Series Instance UID), as received, before any byte of
 // it is de-identified; the first route whose conditions all hold chooses.
 // What it chose (the storage, the profile version and the senders) is kept
-// with the reception and, when its first scan is archived, with the
-// session, so the reception's later steps, a step run again after a
-// restart, and every later arrival of the session go by it, whatever the
+// with the reception and, when its first series is archived, with the
+// study, so the reception's later steps, a step run again after a
+// restart, and every later arrival of the study go by it, whatever the
 // routes say by then and whichever AE title the later arrival comes from.
 // A reception of a study whose first reception is still being archived
 // goes by what was chosen for that one; one that arrives while the first is
 // being identified waits for it. Should two receptions of a study be
 // routed apart all the same (they arrived at two receivers at the same
-// moment), the second to archive finds the session on another storage and
+// moment), the second to archive finds the study on another storage and
 // its files are held as QUARANTINE_REASON_UNROUTED (cause
-// "session_elsewhere") before any is stored.
+// "study_elsewhere") before any is stored.
 //
 // A route that cannot be evaluated (one stored by a later version of the
 // server with a condition this one does not know, or a condition whose
@@ -835,7 +835,7 @@ type ReceiverRouting struct {
 	// The routes, in order; the first that holds chooses. At most 64, each
 	// name once.
 	Routes []*Route `protobuf:"bytes,1,rep,name=routes,proto3" json:"routes,omitempty"`
-	// What happens to a new session no route chooses. False, the default:
+	// What happens to a new study no route chooses. False, the default:
 	// it goes as the receiver says, to its storage, with its profile and its
 	// forward_to. True: every file of the study is held as
 	// QUARANTINE_REASON_UNROUTED, and a person decides where it goes, by
@@ -908,13 +908,13 @@ type Route struct {
 	// empty value absent; an AE title as the association gave it, absent
 	// for a file not received by DIMSE. A value longer than 1024 bytes
 	// is not tested: the route cannot be evaluated (ReceiverRouting), as
-	// no value of these subjects is that long (PS3.5 6.2). An equals or prefix text is at most
+	// no value of these patients is that long (PS3.5 6.2). An equals or prefix text is at most
 	// 1024 bytes; a pattern (RE2, matched against the whole value) at most
 	// 256 bytes, with no repetition counted above 100, and compiling to at
 	// most 10000 instructions and ranges; the patterns of a receiver's
 	// routes together to at most 200000.
 	Conditions []*ProfileCondition `protobuf:"bytes,2,rep,name=conditions,proto3" json:"conditions,omitempty"`
-	// The name of the tenant's storage a new session this route chooses is
+	// The name of the tenant's storage a new study this route chooses is
 	// archived to. Required; a storage the tenant does not have, a replica
 	// or a storage of the archive tier is a precondition failure, and a
 	// storage a route names cannot be removed.
@@ -1406,9 +1406,9 @@ func (*DimseReceiver_AnyCaller) isDimseReceiver_Callers() {}
 // after its final one; an N-CREATE that names no instance UID is given
 // one. Nothing of its data set is kept but its UIDs as the receiver
 // archives them (remapped at a receiver that de-identifies), its status,
-// modality and discontinuation reason; a completed MPPS's session is
+// modality and discontinuation reason; a completed MPPS's study is
 // complete once each instance it names is archived or quarantined
-// (SessionCompleted). Images and their MPPS come through receivers of the
+// (StudyCompleted). Images and their MPPS come through receivers of the
 // same kind (both de-identifying, or both as received).
 //
 // Every refused caller is audited and reported (WorklistRefused); each
@@ -1557,7 +1557,7 @@ func (x *WorklistCaller) GetStations() []string {
 // file was written to the receiver's storage and read back against its
 // SHA-256 before its row was kept, and no scrub or read has since marked it
 // damaged; with protected, once every replica of its storage also holds its
-// scan in step. A duplicate of an instance held counts as held; a file
+// series in step. A duplicate of an instance held counts as held; a file
 // quarantined does not. When commitment.timeout passes, an instance not
 // held whole is reported failed: Failure Reason 0112H when the catalog
 // holds no instance of the UID, 0110H when it holds one it cannot vouch
@@ -1691,7 +1691,7 @@ func (x *StorageCommitment) GetProtected() bool {
 // admitted only to query is refused (0124).
 //
 // What it answers is what the archive holds: the archived (de-identified)
-// values and the archived (remapped) UIDs. Patient ID is the subject's
+// values and the archived (remapped) UIDs. Patient ID is the patient's
 // label, as a QIDO-RS search answers it; a query by an original value
 // matches nothing. A required key is always matched; an optional key no
 // search attribute holds is not matched, is answered empty, and each match
@@ -2008,45 +2008,45 @@ func (x *StowReceiver) GetMaxRequestBytes() int64 {
 //
 // Labels from a path. The layout reads each file's path, relative to the
 // root, for named parts, which the naming rule's templates use as they use
-// a NamingPattern's parts ({project}, {#session}); a receiver may have both,
+// a NamingPattern's parts ({project}, {#study}); a receiver may have both,
 // with no part name in both. The path and the map file only name: which
-// session and scan a file belongs to is its Study and Series Instance
-// UIDs, as for any reception, and a session already labelled keeps its
+// study and series a file belongs to is its Study and Series Instance
+// UIDs, as for any reception, and a study already labelled keeps its
 // label whatever a path says (counted as label_differs in the job's
 // counts). Every label made still passes the label rule or the file is
 // quarantined with QUARANTINE_REASON_BAD_LABEL, never cleaned. A file whose
 // path the layout does not match is skipped as IMPORT_SKIP_CODE_OUTSIDE_LAYOUT.
 //
-// The map. A tree often names its sessions but not their subjects, which
+// The map. A tree often names its studies but not their patients, which
 // the system that wrote it kept elsewhere. A map is a CSV file (RFC 4180),
 // in UTF-8, whose first row names its columns, that fills one part
-// (map_gives, such as "subject") for each file from the values of other
+// (map_gives, such as "patient") for each file from the values of other
 // parts: the file's values of the parts map_key_parts names, in order,
 // are looked up in the columns map_key_columns names, in the same order,
 // and the row found gives the value of map_value_column. For example, a
-// tree <project>/<session>/<file> read by
-// "^(?P<project>[^/]+)/(?P<session>[^/]+)/[^/]+$" and a map with the
+// tree <project>/<study>/<file> read by
+// "^(?P<project>[^/]+)/(?P<study>[^/]+)/[^/]+$" and a map with the
 // columns proj, visit and participant, configured as map_key_columns
-// ["proj", "visit"], map_key_parts ["project", "session"],
-// map_value_column "participant" and map_gives "subject", gives each file
-// the {subject} of the row whose proj and visit are the file's project
-// and session. A map is read when a job is made and kept with the job as
+// ["proj", "visit"], map_key_parts ["project", "study"],
+// map_value_column "participant" and map_gives "patient", gives each file
+// the {patient} of the row whose proj and visit are the file's project
+// and study. A map is read when a job is made and kept with the job as
 // read then, so it is at most 3 MiB, whether read from a file or given
 // inline (ImportJob.map_csv); a larger map file is refused by its size
 // before it is read. A map in which one key names two values, or that lacks a
 // configured column, is refused whole, and so is the job; a refusal names
 // the line at fault by its number only, never a cell, the header or the
 // file's path. A file whose key is not a row of the map is skipped as
-// IMPORT_SKIP_CODE_UNMAPPED_SESSION, so a folder its source system had
+// IMPORT_SKIP_CODE_UNMAPPED_STUDY, so a folder its source system had
 // deleted from its records is not brought back.
 //
 // A label from a file's header (Patient Name, say) needs nothing here: it
 // is the naming rule's, a template such as "{project}_{PatientName}".
 //
-// Labels unique only within a part of the tree (a session label unique
+// Labels unique only within a part of the tree (a study label unique
 // within a project, say) collide when two such parts land in one tenant;
-// a naming rule that puts that part first, such as "{project}_{subject}"
-// and "{project}_{session}", keeps them apart.
+// a naming rule that puts that part first, such as "{project}_{patient}"
+// and "{project}_{study}", keeps them apart.
 type ImportReceiver struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The name of the root, among those of the installation's setting
@@ -2062,7 +2062,7 @@ type ImportReceiver struct {
 	// For IMPORT_LAYOUT_PATTERN, a regular expression in RE2 syntax over the
 	// file's path relative to the root, its segments joined by "/", with at
 	// least one named part, such as
-	// "^(?P<study>[^/]+)/(?P<subject>[^/]+)/(?P<session>[^/]+)/.+$". It must
+	// "^(?P<trial>[^/]+)/(?P<patient>[^/]+)/(?P<study>[^/]+)/.+$". It must
 	// match the whole path: the server anchors it at both ends. Required for
 	// that layout and empty for plain, which takes no pattern; at most 1024
 	// bytes; a part's name is a lowercase ASCII letter followed by lowercase
@@ -2098,8 +2098,8 @@ type ImportReceiver struct {
 	// names them: as many as map_key_columns, in the same order, each once.
 	// A part the layout does not give is a precondition failure.
 	MapKeyParts []string `protobuf:"bytes,8,rep,name=map_key_parts,json=mapKeyParts,proto3" json:"map_key_parts,omitempty"`
-	// The part the map fills, such as "subject", which the naming rule's
-	// templates use as {subject} or {#subject}; under the rule of a part's
+	// The part the map fills, such as "patient", which the naming rule's
+	// templates use as {patient} or {#patient}; under the rule of a part's
 	// name. Refused (precondition) when the layout already gives it, and
 	// (invalid) when the naming pattern does, so no part has two sources.
 	MapGives      string `protobuf:"bytes,9,opt,name=map_gives,json=mapGives,proto3" json:"map_gives,omitempty"`
@@ -2402,11 +2402,11 @@ func (x *ReceiverTls) GetClientCaFile() string {
 	return ""
 }
 
-// NamingRule is how a receiver makes the labels of a new subject, session
-// and scan: three templates, one per label, and optionally a pattern that
+// NamingRule is how a receiver makes the labels of a new patient, study
+// and series: three templates, one per label, and optionally a pattern that
 // takes named parts out of one attribute for the templates to use. A
-// receiver with no rule uses the default: subject "sub-{#SubjectIdentity}",
-// session "ses-{#StudyInstanceUID}", scan "scan-{#SeriesInstanceUID}".
+// receiver with no rule uses the default: patient "pat-{#PatientIdentity}",
+// study "stu-{#StudyInstanceUID}", series "ser-{#SeriesInstanceUID}".
 //
 // A label is what the rule makes from the data sent, and it is exactly as
 // identifying as the rule: a rule that uses {PatientID} puts the patient's
@@ -2436,7 +2436,7 @@ func (x *ReceiverTls) GetClientCaFile() string {
 //     tenant, sealed with the installation key, and never leaves the
 //     server; it cannot be changed, since a new secret would give a known
 //     value a new label.
-//   - {#SubjectIdentity} is the keyed hash of the file's subject identity:
+//   - {#PatientIdentity} is the keyed hash of the file's patient identity:
 //     its Patient ID with its Issuer of Patient ID (0010,0021) and the
 //     values of the Issuer of Patient ID Qualifiers Sequence (0010,0024)
 //     that name an issuer (Universal Entity ID and its type, Identifier
@@ -2445,7 +2445,7 @@ func (x *ReceiverTls) GetClientCaFile() string {
 //     the file names no issuer, with the receiver's namespace
 //     (Receiver.namespace). A file with no issuer under the default
 //     namespace hashes as {#PatientID} does. It is only hashed; written as
-//     {SubjectIdentity} it is refused. {#PatientID} in a rule a site writes
+//     {PatientIdentity} it is refused. {#PatientID} in a rule a site writes
 //     still hashes the Patient ID alone.
 //
 // When a rule is set, a template that is empty or longer than 256 bytes, a
@@ -2465,12 +2465,12 @@ func (x *ReceiverTls) GetClientCaFile() string {
 // ending with a dot, and not a device name Windows reserves.
 type NamingRule struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The template of a new subject's label. Required.
-	Subject string `protobuf:"bytes,1,opt,name=subject,proto3" json:"subject,omitempty"`
-	// The template of a new session's label. Required.
-	Session string `protobuf:"bytes,2,opt,name=session,proto3" json:"session,omitempty"`
-	// The template of a new scan's label. Required.
-	Scan string `protobuf:"bytes,3,opt,name=scan,proto3" json:"scan,omitempty"`
+	// The template of a new patient's label. Required.
+	Patient string `protobuf:"bytes,1,opt,name=patient,proto3" json:"patient,omitempty"`
+	// The template of a new study's label. Required.
+	Study string `protobuf:"bytes,2,opt,name=study,proto3" json:"study,omitempty"`
+	// The template of a new series' label. Required.
+	Series string `protobuf:"bytes,3,opt,name=series,proto3" json:"series,omitempty"`
 	// The pattern whose named parts the templates may use. Absent for none.
 	Pattern       *NamingPattern `protobuf:"bytes,4,opt,name=pattern,proto3" json:"pattern,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -2507,23 +2507,23 @@ func (*NamingRule) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_receiver_proto_rawDescGZIP(), []int{16}
 }
 
-func (x *NamingRule) GetSubject() string {
+func (x *NamingRule) GetPatient() string {
 	if x != nil {
-		return x.Subject
+		return x.Patient
 	}
 	return ""
 }
 
-func (x *NamingRule) GetSession() string {
+func (x *NamingRule) GetStudy() string {
 	if x != nil {
-		return x.Session
+		return x.Study
 	}
 	return ""
 }
 
-func (x *NamingRule) GetScan() string {
+func (x *NamingRule) GetSeries() string {
 	if x != nil {
-		return x.Scan
+		return x.Series
 	}
 	return ""
 }
@@ -2543,7 +2543,7 @@ type NamingPattern struct {
 	// template: "PatientComments" or "(0010,4000)". Required.
 	Attribute string `protobuf:"bytes,1,opt,name=attribute,proto3" json:"attribute,omitempty"`
 	// A regular expression in RE2 syntax, with at least one named part, such
-	// as "(?P<project>[^^]+)\^(?P<subject>[^^]+)". It must match the
+	// as "(?P<project>[^^]+)\^(?P<patient>[^^]+)". It must match the
 	// attribute's whole value, with its padding removed: the server anchors
 	// it at both ends. Required; at most 1024 bytes; the value it reads is at
 	// most 64 KiB. A part's name is a lowercase ASCII letter followed by
@@ -3572,9 +3572,9 @@ type TryReceiverProfileResponse struct {
 	ProfileVersion int32 `protobuf:"varint,2,opt,name=profile_version,json=profileVersion,proto3" json:"profile_version,omitempty"`
 	// When the trial ran; the record UpdateReceiver reads is this one.
 	Tried *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=tried,proto3" json:"tried,omitempty"`
-	// The sessions read: at most deid.change-trial-sessions.
-	Sessions int64 `protobuf:"varint,4,opt,name=sessions,proto3" json:"sessions,omitempty"`
-	// The files read: the first of each scan of those sessions.
+	// The studies read: at most deid.change-trial-studies.
+	Studies int64 `protobuf:"varint,4,opt,name=studies,proto3" json:"studies,omitempty"`
+	// The files read: the first of each series of those studies.
 	Files int64 `protobuf:"varint,5,opt,name=files,proto3" json:"files,omitempty"`
 	// How many files the version would give a new revision.
 	Changed int64 `protobuf:"varint,6,opt,name=changed,proto3" json:"changed,omitempty"`
@@ -3646,9 +3646,9 @@ func (x *TryReceiverProfileResponse) GetTried() *timestamppb.Timestamp {
 	return nil
 }
 
-func (x *TryReceiverProfileResponse) GetSessions() int64 {
+func (x *TryReceiverProfileResponse) GetStudies() int64 {
 	if x != nil {
-		return x.Sessions
+		return x.Studies
 	}
 	return 0
 }
@@ -3950,9 +3950,9 @@ const file_nopacs_v1_receiver_proto_rawDesc = "" +
 	"\x0eclient_ca_file\x18\x03 \x01(\tR\fclientCaFile\"\x88\x01\n" +
 	"\n" +
 	"NamingRule\x12\x18\n" +
-	"\asubject\x18\x01 \x01(\tR\asubject\x12\x18\n" +
-	"\asession\x18\x02 \x01(\tR\asession\x12\x12\n" +
-	"\x04scan\x18\x03 \x01(\tR\x04scan\x122\n" +
+	"\apatient\x18\x01 \x01(\tR\apatient\x12\x14\n" +
+	"\x05study\x18\x02 \x01(\tR\x05study\x12\x16\n" +
+	"\x06series\x18\x03 \x01(\tR\x06series\x122\n" +
 	"\apattern\x18\x04 \x01(\v2\x18.nopacs.v1.NamingPatternR\apattern\"M\n" +
 	"\rNamingPattern\x12\x1c\n" +
 	"\tattribute\x18\x01 \x01(\tR\tattribute\x12\x1e\n" +
@@ -4015,12 +4015,12 @@ const file_nopacs_v1_receiver_proto_rawDesc = "" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12\x1a\n" +
 	"\breceiver\x18\x02 \x01(\tR\breceiver\x12\x18\n" +
 	"\aprofile\x18\x03 \x01(\tR\aprofile\x12'\n" +
-	"\x0fprofile_version\x18\x04 \x01(\x05R\x0eprofileVersion\"\x8c\x03\n" +
+	"\x0fprofile_version\x18\x04 \x01(\x05R\x0eprofileVersion\"\x8a\x03\n" +
 	"\x1aTryReceiverProfileResponse\x12\x18\n" +
 	"\aprofile\x18\x01 \x01(\tR\aprofile\x12'\n" +
 	"\x0fprofile_version\x18\x02 \x01(\x05R\x0eprofileVersion\x120\n" +
-	"\x05tried\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x05tried\x12\x1a\n" +
-	"\bsessions\x18\x04 \x01(\x03R\bsessions\x12\x14\n" +
+	"\x05tried\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x05tried\x12\x18\n" +
+	"\astudies\x18\x04 \x01(\x03R\astudies\x12\x14\n" +
 	"\x05files\x18\x05 \x01(\x03R\x05files\x12\x18\n" +
 	"\achanged\x18\x06 \x01(\x03R\achanged\x12\x12\n" +
 	"\x04held\x18\a \x01(\x03R\x04held\x12\x1c\n" +

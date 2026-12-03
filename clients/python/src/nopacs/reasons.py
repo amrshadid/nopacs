@@ -19,11 +19,11 @@ class Reason:
     HELD = "HELD"
     #: A delete of data a retention rule keeps until a time to come; metadata ``keep_until``.
     RETENTION_MINIMUM = "RETENTION_MINIMUM"
-    #: A retention disposal that chooses a session not due under its rule now.
+    #: A retention disposal that chooses a study not due under its rule now.
     NOT_DUE = "NOT_DUE"
     #: A label a relabel moved; metadata ``correction`` and ``to_label``.
     RELABELED = "RELABELED"
-    #: The stable id of a subject a merge absorbed; metadata ``into_id`` (the surviving subject's id) and ``correction``.
+    #: The stable id of a patient a merge absorbed; metadata ``into_id`` (the surviving patient's id) and ``correction``.
     MERGED = "MERGED"
     #: The tenant is being reconciled after a restore; retry with a backoff.
     TENANT_RESTORING = "TENANT_RESTORING"

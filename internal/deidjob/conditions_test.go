@@ -32,9 +32,9 @@ func checkOne(t *testing.T, doc *v1.ProfileDocument, change func(*dataset.Datase
 	if change != nil {
 		b = rewrite(t, b, change)
 	}
-	f.archive("ses-1", scanFiles{label: "ct", files: [][]byte{b}, profile: ref})
+	f.archive("stu-1", seriesFiles{label: "ct", files: [][]byte{b}, profile: ref})
 	s := f.start(f.config())
-	j := f.createDeid(tenant.DeidCheck, tenant.ProfileRef{}, "ses-1")
+	j := f.createDeid(tenant.DeidCheck, tenant.ProfileRef{}, "stu-1")
 	s.Poke("lab")
 	return f, f.waitJob(s, j.ID, 30*time.Second, ended)
 }
@@ -92,9 +92,9 @@ func TestCheckNeverPassesAConditionItCannotJudge(t *testing.T) {
 func TestDryRunReadsTheReceptionsFacts(t *testing.T) {
 	f := newFixture(t)
 	ref := f.storeVersion("research", withRules(keepWhen("keep-desc-recv", "SeriesDescription", onReceiver, "recv", false)))
-	f.archive("ses-raw", scanFiles{label: "ct", files: [][]byte{corpus(t, "ct5n-2062.dcm")}})
+	f.archive("stu-raw", seriesFiles{label: "ct", files: [][]byte{corpus(t, "ct5n-2062.dcm")}})
 	s := f.start(f.config())
-	j := f.createDeid(tenant.DeidDryRun, ref, "ses-raw")
+	j := f.createDeid(tenant.DeidDryRun, ref, "stu-raw")
 	s.Poke("lab")
 	f.waitJob(s, j.ID, 30*time.Second, ended)
 	if n := f.tallies(j.ID)["rule|keep-desc-recv|keep"]; n != 1 {

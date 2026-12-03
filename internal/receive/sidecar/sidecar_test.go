@@ -13,10 +13,10 @@ import (
 	"github.com/amrshadid/nopacs/internal/core/layout"
 )
 
-// inst returns an instance of the scan s/e/c with UID u.
+// inst returns an instance of the series s/e/c with UID u.
 func inst(t *testing.T, u string, withPixels bool) Instance {
 	t.Helper()
-	k, err := layout.InstanceKey(label.Path{Subject: "s", Session: "e", Scan: "c"}, u)
+	k, err := layout.InstanceKey(label.Path{Patient: "s", Study: "e", Series: "c"}, u)
 	if err != nil {
 		t.Fatal(err)
 	}

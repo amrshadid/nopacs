@@ -60,7 +60,7 @@ func (r SearchReader[T]) SearchAttributes(ctx context.Context) ([]tenant.SearchA
 		for _, f := range strings.Split(j.fields, ",") {
 			for i := range states {
 				if states[i].Field == f {
-					states[i].ScansSkipped = j.skipped
+					states[i].SeriesSkipped = j.skipped
 				}
 			}
 		}
@@ -84,22 +84,22 @@ func (r SearchReader[T]) notReady(ctx context.Context) (map[string]bool, error) 
 }
 
 // Hidden is the condition, in fixed text, that a row at a level was not
-// archived as received, written for the table under alias: a scan with no
-// instance that records no profile version, a session with no such scan
+// archived as received, written for the table under alias: a series with no
+// instance that records no profile version, a study with no such series
 // (the catalog's own rule of the rows archived as received, read from the
-// rows' as_received columns, never from the instances). A subject is
+// rows' as_received columns, never from the instances). A patient is
 // archived under a label the archive gave, never a value read from a file,
-// but its totals count every session it holds: a subject none of whose
-// sessions is seen is hidden, and one with some is seen with the totals of
-// those sessions alone (seenTotals).
+// but its totals count every study it holds: a patient none of whose
+// studies is seen is hidden, and one with some is seen with the totals of
+// those studies alone (seenTotals).
 func Hidden(level query.Level, alias string) string {
 	switch level {
-	case query.LevelScan:
-		return "NOT " + receivedOf(scanReceivedSQL, alias+".scan_id")
-	case query.LevelSession:
-		return "NOT " + receivedOf(sessionReceivedSQL, alias+".id")
-	case query.LevelSubject:
-		return "EXISTS (SELECT 1 FROM sessions xh WHERE xh.subject_id = " + alias + ".id AND NOT xh.as_received)"
+	case query.LevelSeries:
+		return "NOT " + receivedOf(seriesReceivedSQL, alias+".series_id")
+	case query.LevelStudy:
+		return "NOT " + receivedOf(studyReceivedSQL, alias+".id")
+	case query.LevelPatient:
+		return "EXISTS (SELECT 1 FROM studies xh WHERE xh.patient_id = " + alias + ".id AND NOT xh.as_received)"
 	}
 	return ""
 }
@@ -111,9 +111,9 @@ func (r SearchReader[T]) Search(ctx context.Context, q tenant.SearchQuery) (tena
 		return out, err
 	}
 	switch q.Level {
-	case query.LevelSubject, query.LevelSession, query.LevelScan:
+	case query.LevelPatient, query.LevelStudy, query.LevelSeries:
 	default:
-		return out, fault.New(fault.Invalid, "a search lists subjects, sessions or scans")
+		return out, fault.New(fault.Invalid, "a search lists patients, studies or series")
 	}
 	if q.Condition != nil {
 		used := map[string]bool{}
@@ -129,7 +129,7 @@ func (r SearchReader[T]) Search(ctx context.Context, q tenant.SearchQuery) (tena
 		}
 		for _, f := range slices.Sorted(maps.Keys(used)) {
 			if building[f] {
-				return out, fault.New(fault.Precondition, f+" is still being filled for the scans already archived; search it when the fill ends")
+				return out, fault.New(fault.Precondition, f+" is still being filled for the series already archived; search it when the fill ends")
 			}
 		}
 	}
@@ -145,12 +145,12 @@ func (r SearchReader[T]) Search(ctx context.Context, q tenant.SearchQuery) (tena
 		return out, searchError(err)
 	}
 	if q.StudyUID != "" {
-		if q.Level != query.LevelScan {
-			return out, fault.New(fault.Invalid, "only a search of scans is kept to one study")
+		if q.Level != query.LevelSeries {
+			return out, fault.New(fault.Invalid, "only a search of series is kept to one study")
 		}
-		// The session is found by its unique UID; the scans' view holds its id.
+		// The study is found by its unique UID; the series' view holds its id.
 		sq.Args = append(slices.Clone(sq.Args), q.StudyUID)
-		sq.Where = "(" + sq.Where + ") AND " + sq.Alias + ".session_id IN (SELECT id FROM sessions WHERE study_uid = " +
+		sq.Where = "(" + sq.Where + ") AND " + sq.Alias + ".parent_study_id IN (SELECT id FROM studies WHERE study_uid = " +
 			r.Dialect.Placeholder(len(sq.Args)) + ")"
 	}
 	reg, _ := search.Registry().Table(q.Level)
@@ -262,8 +262,8 @@ func (r SearchReader[T]) facet(ctx context.Context, q tenant.SearchQuery, sq que
 
 // load reads the rows of the ids from the catalog's tables, in the order
 // of the ids, into out. With hide, what a caller who may not learn the
-// original values is answered: a subject's totals over the sessions it may
-// see, and no session-level value of a scan whose session is archived as
+// original values is answered: a patient's totals over the studies it may
+// see, and no study-level value of a series whose study is archived as
 // received.
 func (r SearchReader[T]) load(ctx context.Context, level query.Level, ids []int64, fields []string, hide bool, out *tenant.SearchResult) error {
 	if len(ids) == 0 {
@@ -280,35 +280,35 @@ func (r SearchReader[T]) load(ctx context.Context, level query.Level, ids []int6
 		order[id] = i
 	}
 	switch level {
-	case query.LevelScan:
-		got, err := rows(ctx, r.Run, "the scans cannot be read", b.one(ScanColumns, "scans"), r.scanScan)
+	case query.LevelSeries:
+		got, err := rows(ctx, r.Run, "the series cannot be read", b.one(SeriesColumns, "series"), r.scanSeries)
 		if err != nil {
 			return err
 		}
-		slices.SortFunc(got, func(a, b scanRow) int { return order[a.key.ID] - order[b.key.ID] })
+		slices.SortFunc(got, func(a, b seriesRow) int { return order[a.key.ID] - order[b.key.ID] })
 		keys := make([]int64, 0, len(got))
 		for _, g := range got {
-			out.Scans = append(out.Scans, g.s)
+			out.Series = append(out.Series, g.s)
 			keys = append(keys, g.key.ID)
 		}
 		return r.addValues(ctx, level, keys, fields, hide, out)
-	case query.LevelSession:
-		got, err := rows(ctx, r.Run, "the sessions cannot be read", b.one(SessionColumns, "sessions"), r.scanSession)
+	case query.LevelStudy:
+		got, err := rows(ctx, r.Run, "the studies cannot be read", b.one(StudyColumns, "studies"), r.scanStudy)
 		if err != nil {
 			return err
 		}
 		if err := r.addModalities(ctx, got); err != nil {
 			return err
 		}
-		slices.SortFunc(got, func(a, b sessionRow) int { return order[a.key.ID] - order[b.key.ID] })
+		slices.SortFunc(got, func(a, b studyRow) int { return order[a.key.ID] - order[b.key.ID] })
 		keys := make([]int64, 0, len(got))
 		for _, g := range got {
-			out.Sessions = append(out.Sessions, g.s)
+			out.Studies = append(out.Studies, g.s)
 			keys = append(keys, g.key.ID)
 		}
 		return r.addValues(ctx, level, keys, fields, hide, out)
 	default:
-		got, err := rows(ctx, r.Run, "the subjects cannot be read", b.one(SubjectColumns, "subjects"), r.scanSubject)
+		got, err := rows(ctx, r.Run, "the patients cannot be read", b.one(PatientColumns, "patients"), r.scanPatient)
 		if err != nil {
 			return err
 		}
@@ -317,10 +317,10 @@ func (r SearchReader[T]) load(ctx context.Context, level query.Level, ids []int6
 				return err
 			}
 		}
-		slices.SortFunc(got, func(a, b subjectRow) int { return order[a.key.ID] - order[b.key.ID] })
+		slices.SortFunc(got, func(a, b patientRow) int { return order[a.key.ID] - order[b.key.ID] })
 		keys := make([]int64, 0, len(got))
 		for _, g := range got {
-			out.Subjects = append(out.Subjects, g.s)
+			out.Patients = append(out.Patients, g.s)
 			keys = append(keys, g.key.ID)
 		}
 		return r.addValues(ctx, level, keys, fields, hide, out)
@@ -339,14 +339,14 @@ func (r SearchReader[T]) addValues(ctx context.Context, level query.Level, keys 
 	return err
 }
 
-// seenTotals replaces the totals of subjects (their sessions, instances and
-// bytes) with the totals of the sessions not archived as received: the
-// subject's own counters include the others, and a caller who may not learn
+// seenTotals replaces the totals of patients (their studies, instances and
+// bytes) with the totals of the studies not archived as received: the
+// patient's own counters include the others, and a caller who may not learn
 // the original values would learn from the difference that they exist and how
 // large they are.
-func (r SearchReader[T]) seenTotals(ctx context.Context, subjects []subjectRow) error {
-	ids := make([]int64, len(subjects))
-	for i, s := range subjects {
+func (r SearchReader[T]) seenTotals(ctx context.Context, patients []patientRow) error {
+	ids := make([]int64, len(patients))
+	for i, s := range patients {
 		ids[i] = s.key.ID
 	}
 	list, err := r.SQL.IDs(ids)
@@ -354,16 +354,16 @@ func (r SearchReader[T]) seenTotals(ctx context.Context, subjects []subjectRow) 
 		return err
 	}
 	b := &builder{c: r.SQL}
-	b.where(r.SQL.InIDs("subject_id", "%s"), list)
+	b.where(r.SQL.InIDs("patient_id", "%s"), list)
 	b.cond = append(b.cond, "NOT as_received")
-	read := b.one("subject_id, count(*), CAST(COALESCE(SUM(instance_count), 0) AS BIGINT), CAST(COALESCE(SUM(bytes), 0) AS BIGINT)", "sessions")
-	read.SQL += " GROUP BY subject_id"
-	type totals struct{ sessions, instances, bytes int64 }
+	read := b.one("patient_id, count(*), CAST(COALESCE(SUM(instance_count), 0) AS BIGINT), CAST(COALESCE(SUM(bytes), 0) AS BIGINT)", "studies")
+	read.SQL += " GROUP BY patient_id"
+	type totals struct{ studies, instances, bytes int64 }
 	seen := map[int64]totals{}
-	err = r.Run.Rows(ctx, "the subjects' totals cannot be read", read, func(row Row) error {
+	err = r.Run.Rows(ctx, "the patients' totals cannot be read", read, func(row Row) error {
 		var id int64
 		var t totals
-		if err := row.Scan(&id, &t.sessions, &t.instances, &t.bytes); err != nil {
+		if err := row.Scan(&id, &t.studies, &t.instances, &t.bytes); err != nil {
 			return err
 		}
 		seen[id] = t
@@ -372,9 +372,9 @@ func (r SearchReader[T]) seenTotals(ctx context.Context, subjects []subjectRow) 
 	if err != nil {
 		return err
 	}
-	for i := range subjects {
-		t := seen[subjects[i].key.ID]
-		subjects[i].s.Sessions, subjects[i].s.Instances, subjects[i].s.Bytes = t.sessions, t.instances, t.bytes
+	for i := range patients {
+		t := seen[patients[i].key.ID]
+		patients[i].s.Studies, patients[i].s.Instances, patients[i].s.Bytes = t.studies, t.instances, t.bytes
 	}
 	return nil
 }

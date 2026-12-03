@@ -61,7 +61,7 @@ func (s *Supervisor) Start(context.Context) error {
 	return nil
 }
 
-// Stop stops every unit at its next scan; a unit stopped writes nothing
+// Stop stops every unit at its next series; a unit stopped writes nothing
 // more, and the next claim of it goes on from the shadow's cursor. It
 // returns once all have ended, or when ctx ends, with what is still in
 // flight cut short.
@@ -204,7 +204,7 @@ func (t *tenantRun) wake() {
 	}
 }
 
-// retire ends the worker: its unit in flight stops at its next scan.
+// retire ends the worker: its unit in flight stops at its next series.
 func (t *tenantRun) retire() { t.once.Do(func() { close(t.retired) }) }
 
 // isRetired reports whether the worker was retired.

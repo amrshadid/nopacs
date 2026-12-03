@@ -26,12 +26,12 @@ SPENT_BEFORE_DOWN = 2  # the attempts a unit may spend before its sender is mark
 
 
 def spent_attempts(p, sender):
-    """{unit's subject: attempts spent} of the scan units of a sender's jobs,
+    """{unit's patient: attempts spent} of the series units of a sender's jobs,
     read from the tenant's SQLite catalog: each claim counts an attempt, and a
     unit given back without spending one is allowed one more, so what was
     spent is the attempt less what was given back."""
-    rows = query(p.catalog(), "SELECT subject, attempt, max_attempts FROM work WHERE kind = ?", "send-" + sender)
-    return {r["subject"]: r["attempt"] - (r["max_attempts"] - JOB_UNIT_ATTEMPTS) for r in rows if "/" in r["subject"]}
+    rows = query(p.catalog(), "SELECT patient, attempt, max_attempts FROM work WHERE kind = ?", "send-" + sender)
+    return {r["patient"]: r["attempt"] - (r["max_attempts"] - JOB_UNIT_ATTEMPTS) for r in rows if "/" in r["patient"]}
 
 
 def sender_state(p, sender):
@@ -67,7 +67,7 @@ def make_certificates(p):
 
 
 def over_tls(p, port, held, labels):
-    """8: a scan sent by DIMSE over TLS to dcmtk's storescp (+tls), whose
+    """8: a series sent by DIMSE over TLS to dcmtk's storescp (+tls), whose
     certificate a throwaway authority signed: every data set arrives byte for
     byte; a sender that trusts another authority fails the TLS step."""
     tool = os.path.join(p.args.dcmtk, "storescp") if p.args.dcmtk else "storescp"
@@ -90,7 +90,7 @@ def over_tls(p, port, held, labels):
             got[str(dcmread(os.path.join(out, name), stop_before_pixels=True).SOPInstanceUID)] = split_part10(b)[1]
         equal = sum(1 for u, b in held.items() if got.get(u) == split_part10(b)[1])
         good = j["state"] == "JOB_STATE_DONE" and equal == len(held) and len(got) == len(held)
-        p.result("8 a session sent by DIMSE over TLS to dcmtk's storescp arrives whole", good,
+        p.result("8 a study sent by DIMSE over TLS to dcmtk's storescp arrives whole", good,
                  "sender test: %s; job %s (%s); storescp wrote %d files, data sets byte-equal to the archived: %d of %d"
                  % (test, j["state"], p.counts_of(j), len(got), equal, len(held)))
         # The same peer, trusted through another authority: the handshake fails.
@@ -149,13 +149,13 @@ def down_then_up(p, port, held, labels):
 
 # ---- a damaged archived byte ----
 
-def damaged(p, port, scan_port):
+def damaged(p, port, series_port):
     """10: one archived file changed on the storage after it was archived:
     the peer never receives it, the job lists it as damaged_in_storage and
     sends the rest."""
     sources = [os.path.join(sendkit.CORPUS, f) for f in CT]
     files, study = rewrite(sources, os.path.join(p.work, "studies", "damaged"), "PRV-SEND-DMG", "Prove^Damaged")
-    held, labels = p.archive(scan_port, files, study)
+    held, labels = p.archive(series_port, files, study)
     rows = query(p.catalog(), sendkit.HELD, study)
     victim = sorted(rows, key=lambda r: r["uid"])[0]
     path = os.path.join(p.storage(), victim["storage_key"])
@@ -264,7 +264,7 @@ def refusals(p, api_port, labels):
 
 def identified_refused(p, orthanc, held, labels):
     """13b: a sender not marked to allow identified data, asked to send a
-    session archived as received, refuses every instance as received and
+    study archived as received, refuses every instance as received and
     Orthanc gets none; marked, the same send arrives complete."""
     orthanc.clear()
     j = p.wait_job(p.job("plain", "%s/%s" % labels))
@@ -291,7 +291,7 @@ def identified_refused(p, orthanc, held, labels):
 # ---- a kill on Postgres ----
 
 def on_postgres(p, orthanc, port, aet, o_host, o_port):
-    """14: a tenant on Postgres sends a session to Orthanc; the server killed
+    """14: a tenant on Postgres sends a study to Orthanc; the server killed
     with signal 9 midway and started again, the job ends done and Orthanc
     holds each instance once."""
     if not (p.args.postgres and p.args.psql):
@@ -335,11 +335,11 @@ def on_postgres(p, orthanc, port, aet, o_host, o_port):
             if rs and all(r.get("step") == "RECEPTION_STEP_DONE" for r in rs):
                 break
             time.sleep(0.5)
-        subjects = p.mj("catalog", "subjects", "pg").get("subjects", [])
-        sessions = p.mj("catalog", "sessions", "pg", subjects[0]["label"]).get("sessions", []) if subjects else []
+        patients = p.mj("catalog", "patients", "pg").get("patients", [])
+        studies = p.mj("catalog", "studies", "pg", patients[0]["label"]).get("studies", []) if patients else []
         orthanc.clear()
         before = orthanc.discarded()
-        job = p.mj("job", "create", "pg", "--sender", "slow", "%s/%s" % (subjects[0]["label"], sessions[0]["label"]))["job"]["id"]
+        job = p.mj("job", "create", "pg", "--sender", "slow", "%s/%s" % (patients[0]["label"], studies[0]["label"]))["job"]["id"]
         deadline = time.time() + 120
         while orthanc.count() < len(want) // 3 and time.time() < deadline:
             time.sleep(0.05)

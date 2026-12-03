@@ -37,22 +37,22 @@ func (w *webFixture) tryGet(t *testing.T, rest string, headers ...string) (httpA
 	return httpAnswer{status: res.StatusCode, header: res.Header, body: body, readErr: rerr}, nil
 }
 
-// removeMetadata deletes the metadata file of the first scan by label of a
+// removeMetadata deletes the metadata file of the first series by label of a
 // study from lab1's storage.
-func (w *webFixture) removeMetadata(t *testing.T, study string) tenant.CatalogScan {
+func (w *webFixture) removeMetadata(t *testing.T, studyUID string) tenant.CatalogSeries {
 	t.Helper()
 	ctx := context.Background()
-	labels, err := w.a.p.CatalogLabels(ctx, study, nil)
-	if err != nil || labels.Session == nil {
-		t.Fatalf("study %s is not in the catalog: %v", study, err)
+	labels, err := w.a.p.CatalogLabels(ctx, studyUID, nil)
+	if err != nil || labels.Study == nil {
+		t.Fatalf("study %s is not in the catalog: %v", studyUID, err)
 	}
-	got, err := w.a.p.ListScans(ctx, tenant.ScanFilter{SubjectLabel: labels.Session.SubjectLabel, SessionLabel: labels.Session.SessionLabel,
+	got, err := w.a.p.ListSeries(ctx, tenant.SeriesFilter{PatientLabel: labels.Study.PatientLabel, StudyLabel: labels.Study.StudyLabel,
 		Order: tenant.OrderLabel}, master.Page{Limit: 1})
 	if err != nil || len(got.Items) == 0 {
-		t.Fatalf("study %s has no scan: %v", study, err)
+		t.Fatalf("study %s has no series: %v", studyUID, err)
 	}
 	s := got.Items[0]
-	key, err := layout.MetadataKey(label.Path{Subject: s.SubjectLabel, Session: s.SessionLabel, Scan: s.Label})
+	key, err := layout.MetadataKey(label.Path{Patient: s.PatientLabel, Study: s.StudyLabel, Series: s.Label})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,18 +81,18 @@ func TestDICOMwebRetrieveCutAfterItBeganEndsShort(t *testing.T) {
 	a := receiveArchive(t, f, files)
 	w := &webFixture{f: f, a: a, s: serveWeb(t, f.env), files: map[string]uids{}}
 	u := uidsOfFile(t, src)
-	whole := w.get(t, "studies/"+u.study+"/series/"+u.series, "Accept", acceptStored)
+	whole := w.get(t, "studies/"+u.studyUID+"/series/"+u.seriesUID, "Accept", acceptStored)
 	if n := len(partsOf(t, whole, "application/dicom")); n != len(files) || len(whole.body) < 64<<10 {
 		t.Fatalf("%d instances of %d bytes, want %d of more than 64 KiB", n, len(whole.body), len(files))
 	}
-	scans, err := w.a.p.ListScans(context.Background(), tenant.ScanFilter{}, master.Page{Limit: 2})
-	if err != nil || len(scans.Items) != 1 {
-		t.Fatalf("%d scans (%v), want the one series", len(scans.Items), err)
+	seriesList, err := w.a.p.ListSeries(context.Background(), tenant.SeriesFilter{}, master.Page{Limit: 2})
+	if err != nil || len(seriesList.Items) != 1 {
+		t.Fatalf("%d series (%v), want the one series", len(seriesList.Items), err)
 	}
 	// The last instance the answer sends, in the order of their UIDs.
-	var last tenant.ScanInstance
-	s := scans.Items[0]
-	for _, h := range w.a.held(t, label.Path{Subject: s.SubjectLabel, Session: s.SessionLabel, Scan: s.Label}) {
+	var last tenant.SeriesInstance
+	s := seriesList.Items[0]
+	for _, h := range w.a.held(t, label.Path{Patient: s.PatientLabel, Study: s.StudyLabel, Series: s.Label}) {
 		if h.SOPInstanceUID > last.SOPInstanceUID {
 			last = h
 		}
@@ -100,7 +100,7 @@ func TestDICOMwebRetrieveCutAfterItBeganEndsShort(t *testing.T) {
 	if err := w.a.store.Delete(context.Background(), last.Key); err != nil {
 		t.Fatal(err)
 	}
-	got, err := w.tryGet(t, "studies/"+u.study+"/series/"+u.series, "Accept", acceptStored)
+	got, err := w.tryGet(t, "studies/"+u.studyUID+"/series/"+u.seriesUID, "Accept", acceptStored)
 	if err != nil {
 		t.Fatalf("the retrieve was not answered: %v", err)
 	}
@@ -118,13 +118,13 @@ func TestDICOMwebRetrieveCutAfterItBeganEndsShort(t *testing.T) {
 }
 
 // TestDICOMwebSearchWithoutAScansMetadataAnswersAnError guards a search
-// whose results need a scan's metadata file that is missing from its
+// whose results need a series' metadata file that is missing from its
 // storage: the failure is known before any byte reaches the client, so the
 // client is answered 500 with the reason, never a connection closed with
 // no answer, with none of the Warnings a success carries (a fuzzy
 // matching asked for), and the request is audited as failed with that
 // reason. It
-// holds whether the scan is the first result's or a later one's, whose
+// holds whether the series is the first result's or a later one's, whose
 // earlier results were made but not yet sent.
 func TestDICOMwebSearchWithoutAScansMetadataAnswersAnError(t *testing.T) {
 	w := newWebFixture(t)

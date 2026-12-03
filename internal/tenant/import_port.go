@@ -67,7 +67,7 @@ import (
 // transaction that decides it, moving it out of Processing, by the rules
 // of import_outcome.go:
 //
-//   - CommitScan: archived, for the first arrival in path order of each
+//   - CommitSeries: archived, for the first arrival in path order of each
 //     instance it confirms; already held, for any other of the same file
 //     (ImportCommitOutcomes);
 //   - HoldFiles: quarantined by the record's reason, or lost for

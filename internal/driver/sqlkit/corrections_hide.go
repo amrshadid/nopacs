@@ -41,28 +41,28 @@ func (k Sending) hideRows(ctx context.Context, tx SendingTx, id, table, where st
 }
 
 // ownInstances records, as objects the correction owns, the object of each
-// instance of r's scans as the catalog holds it now, under the scans'
+// instance of r's series as the catalog holds it now, under the series'
 // labels now: one statement, whatever the number of instances.
 func ownInstances(ctx context.Context, tx SendingTx, id string, r targetRows) error {
-	scope, arg := r.scanScope()
+	scope, arg := r.seriesScope()
 	return countOwned(ctx, tx, id, func() error {
 		// #nosec G202 -- the scope is a constant of resolveTarget; values are parameters.
-		_, err := tx.Exec(ctx, `INSERT INTO correction_keys (correction_id, ord, storage, subject_label, session_label, scan_label,
+		_, err := tx.Exec(ctx, `INSERT INTO correction_keys (correction_id, ord, storage, patient_label, study_label, series_label,
 			sop_instance_uid, storage_key, size, sha256, outcome)
-			SELECT ?, 1, s.storage, s.subject_label, s.session_label, s.label, i.sop_instance_uid, i.storage_key, i.size,
+			SELECT ?, 1, s.storage, s.patient_label, s.study_label, s.label, i.sop_instance_uid, i.storage_key, i.size,
 				coalesce(i.archived_sha256, i.sha256), ''
-			FROM instances AS i JOIN scans AS s ON s.id = i.scan_id WHERE i.scan_id IN `+scope+` ON CONFLICT DO NOTHING`, id, arg)
+			FROM instances AS i JOIN series AS s ON s.id = i.series_id WHERE i.series_id IN `+scope+` ON CONFLICT DO NOTHING`, id, arg)
 		return err
 	})
 }
 
-// ownSnapshots records, as objects the correction owns, each scan's
+// ownSnapshots records, as objects the correction owns, each series'
 // metadata and manifest under its labels now, with the SHA-256 the caller
 // read of them before the publish; one the caller did not read (or that
 // was not there) is not the correction's to remove.
-func ownSnapshots(ctx context.Context, tx SendingTx, id string, r targetRows, snapshots map[string]tenant.ScanSnapshot) error {
-	for _, s := range r.scans {
-		snap := snapshots[s.series]
+func ownSnapshots(ctx context.Context, tx SendingTx, id string, r targetRows, snapshots map[string]tenant.SeriesSnapshot) error {
+	for _, s := range r.seriesList {
+		snap := snapshots[s.seriesUID]
 		for _, x := range []struct {
 			ord  int
 			sum  tenant.SHA256
@@ -71,9 +71,9 @@ func ownSnapshots(ctx context.Context, tx SendingTx, id string, r targetRows, sn
 			if x.sum.IsZero() {
 				continue
 			}
-			if _, err := tx.Exec(ctx, `INSERT INTO correction_keys (correction_id, ord, storage, subject_label, session_label, scan_label,
+			if _, err := tx.Exec(ctx, `INSERT INTO correction_keys (correction_id, ord, storage, patient_label, study_label, series_label,
 				sop_instance_uid, storage_key, size, sha256, outcome) VALUES (?, ?, ?, ?, ?, ?, '', '', ?, ?, '') ON CONFLICT DO NOTHING`,
-				id, x.ord, s.storage, s.path.Subject, s.path.Session, s.path.Scan, x.size, x.sum[:]); err != nil {
+				id, x.ord, s.storage, s.path.Patient, s.path.Study, s.path.Series, x.size, x.sum[:]); err != nil {
 				return err
 			}
 		}
@@ -83,7 +83,7 @@ func ownSnapshots(ctx context.Context, tx SendingTx, id string, r targetRows, sn
 
 // hideTarget moves what a delete of r hides out of the catalog, and moves
 // the running totals of what stays; the objects it owns are fixed first.
-func (k Sending) hideTarget(ctx context.Context, tx SendingTx, id string, r targetRows, snapshots map[string]tenant.ScanSnapshot) error {
+func (k Sending) hideTarget(ctx context.Context, tx SendingTx, id string, r targetRows, snapshots map[string]tenant.SeriesSnapshot) error {
 	if r.instance != nil {
 		return k.hideInstance(ctx, tx, id, r)
 	}
@@ -93,44 +93,44 @@ func (k Sending) hideTarget(ctx context.Context, tx SendingTx, id string, r targ
 	if err := ownSnapshots(ctx, tx, id, r, snapshots); err != nil {
 		return err
 	}
-	scope, arg := r.scanScope()
-	in := `scan_id IN ` + scope
+	scope, arg := r.seriesScope()
+	in := `series_id IN ` + scope
 	instances, err := k.hideRows(ctx, tx, id, "instances", in, arg)
 	if err != nil {
 		return err
 	}
-	if _, err := k.hideRows(ctx, tx, id, "reception_scans", in, arg); err != nil {
+	if _, err := k.hideRows(ctx, tx, id, "reception_series", in, arg); err != nil {
 		return err
 	}
-	// The scans' search rows leave with them: a search never finds what a
+	// The series' search rows leave with them: a search never finds what a
 	// delete hid, and an undo puts them back.
 	for _, t := range search.Tables() {
 		if _, err := k.hideRows(ctx, tx, id, t, in, arg); err != nil {
 			return err
 		}
 	}
-	if _, err := k.hideRows(ctx, tx, id, "scans", `id IN `+scope, arg); err != nil {
+	if _, err := k.hideRows(ctx, tx, id, "series", `id IN `+scope, arg); err != nil {
 		return err
 	}
-	for _, s := range r.sessionsGone {
-		if _, err := k.hideRows(ctx, tx, id, "session_modalities", `session_id = ?`, s); err != nil {
+	for _, s := range r.studiesGone {
+		if _, err := k.hideRows(ctx, tx, id, "study_modalities", `study_id = ?`, s); err != nil {
 			return err
 		}
-		if _, err := k.hideRows(ctx, tx, id, "sessions", `id = ?`, s); err != nil {
+		if _, err := k.hideRows(ctx, tx, id, "studies", `id = ?`, s); err != nil {
 			return err
 		}
 	}
-	subjects := int64(0)
-	if r.subjectGone {
-		if subjects, err = k.hideRows(ctx, tx, id, "subjects", `id = ?`, r.subjectID); err != nil {
+	patients := int64(0)
+	if r.patientGone {
+		if patients, err = k.hideRows(ctx, tx, id, "patients", `id = ?`, r.patientID); err != nil {
 			return err
 		}
 	}
 	if err := k.recountAfter(ctx, tx, r); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE catalog_totals SET subjects = subjects - ?, sessions = sessions - ?, scans = scans - ?,
-		instances = instances - ?`, subjects, len(r.sessionsGone), len(r.scans), instances); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE catalog_totals SET patients = patients - ?, studies = studies - ?, series = series - ?,
+		instances = instances - ?`, patients, len(r.studiesGone), len(r.seriesList), instances); err != nil {
 		return err
 	}
 	for storage, bytes := range bytesByStorage(r) {
@@ -141,10 +141,10 @@ func (k Sending) hideTarget(ctx context.Context, tx SendingTx, id string, r targ
 	return nil
 }
 
-// bytesByStorage sums r's scans' bytes by storage.
+// bytesByStorage sums r's series' bytes by storage.
 func bytesByStorage(r targetRows) map[string]int64 {
 	out := map[string]int64{}
-	for _, s := range r.scans {
+	for _, s := range r.seriesList {
 		out[s.storage] += s.bytes
 	}
 	return out
@@ -169,32 +169,32 @@ func moveStorageBytes(ctx context.Context, tx SendingTx, storage string, delta i
 	return err
 }
 
-// hideInstance hides one instance of a scan that stays.
+// hideInstance hides one instance of a series that stays.
 func (k Sending) hideInstance(ctx context.Context, tx SendingTx, id string, r targetRows) error {
 	in := r.instance
-	s := r.scans[0]
-	owned, err := tx.Exec(ctx, `INSERT INTO correction_keys (correction_id, ord, storage, subject_label, session_label, scan_label,
+	s := r.seriesList[0]
+	owned, err := tx.Exec(ctx, `INSERT INTO correction_keys (correction_id, ord, storage, patient_label, study_label, series_label,
 		sop_instance_uid, storage_key, size, sha256, outcome) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, '') ON CONFLICT DO NOTHING`,
-		id, s.storage, s.path.Subject, s.path.Session, s.path.Scan, in.uid, in.raw, in.size, in.archived[:])
+		id, s.storage, s.path.Patient, s.path.Study, s.path.Series, in.uid, in.raw, in.size, in.archived[:])
 	if err != nil {
 		return err
 	}
 	if err := movePurgeTotals(ctx, tx, owned, owned*in.size); err != nil {
 		return err
 	}
-	n, err := k.hideRows(ctx, tx, id, "instances", `scan_id = ? AND sop_instance_uid = ?`, in.scanID, in.uid)
+	n, err := k.hideRows(ctx, tx, id, "instances", `series_id = ? AND sop_instance_uid = ?`, in.seriesID, in.uid)
 	if err != nil {
 		return err
 	}
 	if n != 1 {
 		return fault.New(fault.Internal, "the instance a delete names is not held")
 	}
-	if _, err := tx.Exec(ctx, `UPDATE reception_scans SET instances = instances - 1, bytes = bytes - ? WHERE reception_id = ?
-		AND scan_id = ?`, in.size, in.receptionID, in.scanID); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE reception_series SET instances = instances - 1, bytes = bytes - ? WHERE reception_id = ?
+		AND series_id = ?`, in.size, in.receptionID, in.seriesID); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `DELETE FROM reception_scans WHERE reception_id = ? AND scan_id = ? AND instances = 0`,
-		in.receptionID, in.scanID); err != nil {
+	if _, err := tx.Exec(ctx, `DELETE FROM reception_series WHERE reception_id = ? AND series_id = ? AND instances = 0`,
+		in.receptionID, in.seriesID); err != nil {
 		return err
 	}
 	if err := k.recountAfter(ctx, tx, r); err != nil {
@@ -203,84 +203,84 @@ func (k Sending) hideInstance(ctx context.Context, tx SendingTx, id string, r ta
 	if _, err := tx.Exec(ctx, `UPDATE catalog_totals SET instances = instances - 1`); err != nil {
 		return err
 	}
-	return moveStorageBytes(ctx, tx, r.scans[0].storage, -in.size)
+	return moveStorageBytes(ctx, tx, r.seriesList[0].storage, -in.size)
 }
 
-// recountAfter gives the scan of an instance delete, and the sessions and
-// subject of r that stay, their counts from the rows beneath them.
+// recountAfter gives the series of an instance delete, and the studies and
+// patient of r that stay, their counts from the rows beneath them.
 func (k Sending) recountAfter(ctx context.Context, tx SendingTx, r targetRows) error {
 	if r.instance != nil {
-		if err := recountScan(ctx, tx, r.instance.scanID); err != nil {
+		if err := recountSeries(ctx, tx, r.instance.seriesID); err != nil {
 			return err
 		}
 	}
 	gone := map[int64]bool{}
-	for _, s := range r.sessionsGone {
+	for _, s := range r.studiesGone {
 		gone[s] = true
 	}
 	seen := map[int64]bool{}
-	for _, s := range r.scans {
-		if gone[s.sessionID] || seen[s.sessionID] {
+	for _, s := range r.seriesList {
+		if gone[s.studyID] || seen[s.studyID] {
 			continue
 		}
-		seen[s.sessionID] = true
-		if err := recountSession(ctx, tx, s.sessionID); err != nil {
+		seen[s.studyID] = true
+		if err := recountStudy(ctx, tx, s.studyID); err != nil {
 			return err
 		}
 	}
-	if r.subjectGone {
+	if r.patientGone {
 		return nil
 	}
-	return recountSubject(ctx, tx, r.subjectID)
+	return recountPatient(ctx, tx, r.patientID)
 }
 
-// recountScan gives a scan its counts from its instances, and whether it
+// recountSeries gives a series its counts from its instances, and whether it
 // was archived as received (as_received): a delete of the last instance
 // archived as received, a replace by a de-identified revision and an edit
 // that gives an instance its profile version each change the answer, which
 // no later read then works out from the instances.
-func recountScan(ctx context.Context, tx SendingTx, id int64) error {
-	_, err := tx.Exec(ctx, `UPDATE scans SET instances = (SELECT count(*) FROM instances WHERE scan_id = ?),
-		bytes = (SELECT coalesce(sum(size), 0) FROM instances WHERE scan_id = ?),
-		as_received = EXISTS (SELECT 1 FROM instances WHERE scan_id = ? AND profile_version_id IS NULL) WHERE id = ?`, id, id, id, id)
+func recountSeries(ctx context.Context, tx SendingTx, id int64) error {
+	_, err := tx.Exec(ctx, `UPDATE series SET instances = (SELECT count(*) FROM instances WHERE series_id = ?),
+		bytes = (SELECT coalesce(sum(size), 0) FROM instances WHERE series_id = ?),
+		as_received = EXISTS (SELECT 1 FROM instances WHERE series_id = ? AND profile_version_id IS NULL) WHERE id = ?`, id, id, id, id)
 	return err
 }
 
-// recountSession gives a session its counts, times, modalities and whether
-// it was archived as received from its scans (their as_received, which the
+// recountStudy gives a study its counts, times, modalities and whether
+// it was archived as received from its series (their as_received, which the
 // caller has made right first), as a rebuild derives them from the rows
-// beneath (its first scan's creation, its last scan's update), so a catalog
+// beneath (its first series' creation, its last series' update), so a catalog
 // after a correction is the one a rebuild makes from the storage.
-func recountSession(ctx context.Context, tx SendingTx, id int64) error {
-	if _, err := tx.Exec(ctx, `UPDATE sessions SET scan_count = (SELECT count(*) FROM scans WHERE session_id = ?),
-		instance_count = (SELECT coalesce(sum(instances), 0) FROM scans WHERE session_id = ?),
-		bytes = (SELECT coalesce(sum(bytes), 0) FROM scans WHERE session_id = ?),
-		created = (SELECT min(created) FROM scans WHERE session_id = ?),
-		updated = (SELECT max(updated) FROM scans WHERE session_id = ?),
-		as_received = EXISTS (SELECT 1 FROM scans WHERE session_id = ? AND as_received) WHERE id = ?`, id, id, id, id, id, id, id); err != nil {
+func recountStudy(ctx context.Context, tx SendingTx, id int64) error {
+	if _, err := tx.Exec(ctx, `UPDATE studies SET series_count = (SELECT count(*) FROM series WHERE study_id = ?),
+		instance_count = (SELECT coalesce(sum(instances), 0) FROM series WHERE study_id = ?),
+		bytes = (SELECT coalesce(sum(bytes), 0) FROM series WHERE study_id = ?),
+		created = (SELECT min(created) FROM series WHERE study_id = ?),
+		updated = (SELECT max(updated) FROM series WHERE study_id = ?),
+		as_received = EXISTS (SELECT 1 FROM series WHERE study_id = ? AND as_received) WHERE id = ?`, id, id, id, id, id, id, id); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `DELETE FROM session_modalities WHERE session_id = ?`, id); err != nil {
+	if _, err := tx.Exec(ctx, `DELETE FROM study_modalities WHERE study_id = ?`, id); err != nil {
 		return err
 	}
-	_, err := tx.Exec(ctx, `INSERT INTO session_modalities (session_id, modality, created)
-		SELECT DISTINCT s.session_id, s.modality, se.created FROM scans AS s JOIN sessions AS se ON se.id = s.session_id
-		WHERE s.session_id = ? AND s.modality <> ''`, id)
+	_, err := tx.Exec(ctx, `INSERT INTO study_modalities (study_id, modality, created)
+		SELECT DISTINCT s.study_id, s.modality, se.created FROM series AS s JOIN studies AS se ON se.id = s.study_id
+		WHERE s.study_id = ? AND s.modality <> ''`, id)
 	return err
 }
 
-// recountSubject gives a subject its counts and times from its sessions,
+// recountPatient gives a patient its counts and times from its studies,
 // as a rebuild derives them.
-func recountSubject(ctx context.Context, tx SendingTx, id int64) error {
-	_, err := tx.Exec(ctx, `UPDATE subjects SET session_count = (SELECT count(*) FROM sessions WHERE subject_id = ?),
-		instance_count = (SELECT coalesce(sum(instance_count), 0) FROM sessions WHERE subject_id = ?),
-		bytes = (SELECT coalesce(sum(bytes), 0) FROM sessions WHERE subject_id = ?),
-		created = (SELECT min(created) FROM sessions WHERE subject_id = ?),
-		updated = (SELECT max(updated) FROM sessions WHERE subject_id = ?) WHERE id = ?`, id, id, id, id, id, id)
+func recountPatient(ctx context.Context, tx SendingTx, id int64) error {
+	_, err := tx.Exec(ctx, `UPDATE patients SET study_count = (SELECT count(*) FROM studies WHERE patient_id = ?),
+		instance_count = (SELECT coalesce(sum(instance_count), 0) FROM studies WHERE patient_id = ?),
+		bytes = (SELECT coalesce(sum(bytes), 0) FROM studies WHERE patient_id = ?),
+		created = (SELECT min(created) FROM studies WHERE patient_id = ?),
+		updated = (SELECT max(updated) FROM studies WHERE patient_id = ?) WHERE id = ?`, id, id, id, id, id, id)
 	return err
 }
 
-// restoreParent puts back one hidden row of subjects, sessions or scans:
+// restoreParent puts back one hidden row of patients, studies or series:
 // with its id when no row has taken it since, else with the next id the
 // table and the correction's hidden rows have not used, the rows beneath
 // it in the hidden tables then pointed at it. It returns the id it has.
@@ -334,12 +334,12 @@ func hiddenIDs(ctx context.Context, tx SendingTx, id, table string) ([]int64, er
 // instance's UID.
 func checkFree(ctx context.Context, tx SendingTx, id string) error {
 	for _, q := range []string{
-		`SELECT 1 FROM hidden_subjects AS h JOIN subjects AS l ON l.folded = h.folded WHERE h.correction_id = ?`,
-		`SELECT 1 FROM hidden_sessions AS h JOIN sessions AS l ON l.study_uid = h.study_uid WHERE h.correction_id = ?`,
-		`SELECT 1 FROM hidden_sessions AS h JOIN sessions AS l ON l.subject_folded = h.subject_folded AND l.folded = h.folded
+		`SELECT 1 FROM hidden_patients AS h JOIN patients AS l ON l.folded = h.folded WHERE h.correction_id = ?`,
+		`SELECT 1 FROM hidden_studies AS h JOIN studies AS l ON l.study_uid = h.study_uid WHERE h.correction_id = ?`,
+		`SELECT 1 FROM hidden_studies AS h JOIN studies AS l ON l.patient_folded = h.patient_folded AND l.folded = h.folded
 			WHERE h.correction_id = ?`,
-		`SELECT 1 FROM hidden_scans AS h JOIN scans AS l ON l.series_uid = h.series_uid WHERE h.correction_id = ?`,
-		`SELECT 1 FROM hidden_scans AS h JOIN scans AS l ON l.subject_folded = h.subject_folded AND l.session_folded = h.session_folded
+		`SELECT 1 FROM hidden_series AS h JOIN series AS l ON l.series_uid = h.series_uid WHERE h.correction_id = ?`,
+		`SELECT 1 FROM hidden_series AS h JOIN series AS l ON l.patient_folded = h.patient_folded AND l.study_folded = h.study_folded
 			AND l.folded = h.folded WHERE h.correction_id = ?`,
 		`SELECT 1 FROM hidden_instances AS h JOIN instances AS l ON l.sop_instance_uid = h.sop_instance_uid WHERE h.correction_id = ?`,
 	} {
@@ -361,39 +361,39 @@ func (k Sending) showTarget(ctx context.Context, tx SendingTx, c tenant.Correcti
 	if err := checkFree(ctx, tx, id); err != nil {
 		return err
 	}
-	subjects, err := hiddenIDs(ctx, tx, id, "subjects")
+	patients, err := hiddenIDs(ctx, tx, id, "patients")
 	if err != nil {
 		return err
 	}
-	for _, s := range subjects {
-		if _, err := k.restoreParent(ctx, tx, id, "subjects", s, [][2]string{{"sessions", "subject_id"}}); err != nil {
+	for _, s := range patients {
+		if _, err := k.restoreParent(ctx, tx, id, "patients", s, [][2]string{{"studies", "patient_id"}}); err != nil {
 			return err
 		}
 	}
-	sessions, err := hiddenIDs(ctx, tx, id, "sessions")
+	studies, err := hiddenIDs(ctx, tx, id, "studies")
 	if err != nil {
 		return err
 	}
-	for _, s := range sessions {
-		if _, err := k.restoreParent(ctx, tx, id, "sessions", s, [][2]string{{"scans", "session_id"},
-			{"session_modalities", "session_id"}}); err != nil {
+	for _, s := range studies {
+		if _, err := k.restoreParent(ctx, tx, id, "studies", s, [][2]string{{"series", "study_id"},
+			{"study_modalities", "study_id"}}); err != nil {
 			return err
 		}
 	}
-	scans, err := hiddenIDs(ctx, tx, id, "scans")
+	seriesList, err := hiddenIDs(ctx, tx, id, "series")
 	if err != nil {
 		return err
 	}
-	for _, s := range scans {
-		children := [][2]string{{"instances", "scan_id"}, {"reception_scans", "scan_id"}}
+	for _, s := range seriesList {
+		children := [][2]string{{"instances", "series_id"}, {"reception_series", "series_id"}}
 		for _, t := range search.Tables() {
-			children = append(children, [2]string{t, "scan_id"})
+			children = append(children, [2]string{t, "series_id"})
 		}
-		if _, err := k.restoreParent(ctx, tx, id, "scans", s, children); err != nil {
+		if _, err := k.restoreParent(ctx, tx, id, "series", s, children); err != nil {
 			return err
 		}
 	}
-	for _, table := range append([]string{"instances", "session_modalities", "reception_scans"}, search.Tables()...) {
+	for _, table := range append([]string{"instances", "study_modalities", "reception_series"}, search.Tables()...) {
 		list, _, err := k.columnList(ctx, tx, table)
 		if err != nil {
 			return err
@@ -404,29 +404,29 @@ func (k Sending) showTarget(ctx context.Context, tx SendingTx, c tenant.Correcti
 			return err
 		}
 	}
-	if len(scans) == 0 {
-		// One instance of a scan that stayed: its reception's count of the
-		// scan back.
-		if _, err := tx.Exec(ctx, `INSERT INTO reception_scans (reception_id, scan_id, instances, bytes)
-			SELECT reception_id, scan_id, count(*), sum(size) FROM hidden_instances WHERE correction_id = ? GROUP BY reception_id, scan_id
-			ON CONFLICT (reception_id, scan_id) DO UPDATE SET instances = reception_scans.instances + excluded.instances,
-			bytes = reception_scans.bytes + excluded.bytes`, id); err != nil {
+	if len(seriesList) == 0 {
+		// One instance of a series that stayed: its reception's count of the
+		// series back.
+		if _, err := tx.Exec(ctx, `INSERT INTO reception_series (reception_id, series_id, instances, bytes)
+			SELECT reception_id, series_id, count(*), sum(size) FROM hidden_instances WHERE correction_id = ? GROUP BY reception_id, series_id
+			ON CONFLICT (reception_id, series_id) DO UPDATE SET instances = reception_series.instances + excluded.instances,
+			bytes = reception_series.bytes + excluded.bytes`, id); err != nil {
 			return err
 		}
 	}
-	if err := k.recountShown(ctx, tx, id, len(scans) == 0); err != nil {
+	if err := k.recountShown(ctx, tx, id, len(seriesList) == 0); err != nil {
 		return err
 	}
 	var instances int64
 	if _, err := tx.QueryRow(ctx, `SELECT count(*) FROM hidden_instances WHERE correction_id = ?`, []any{id}, &instances); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE catalog_totals SET subjects = subjects + ?, sessions = sessions + ?, scans = scans + ?,
-		instances = instances + ?`, len(subjects), len(sessions), len(scans), instances); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE catalog_totals SET patients = patients + ?, studies = studies + ?, series = series + ?,
+		instances = instances + ?`, len(patients), len(studies), len(seriesList), instances); err != nil {
 		return err
 	}
 	byStorage := map[string]int64{}
-	err = tx.Query(ctx, `SELECT s.storage, h.size FROM hidden_instances AS h JOIN scans AS s ON s.id = h.scan_id
+	err = tx.Query(ctx, `SELECT s.storage, h.size FROM hidden_instances AS h JOIN series AS s ON s.id = h.series_id
 		WHERE h.correction_id = ?`, []any{id}, func(r Row) error {
 		var storage string
 		var size int64
@@ -456,39 +456,39 @@ func (k Sending) showTarget(ctx context.Context, tx SendingTx, c tenant.Correcti
 }
 
 // recountShown gives the rows above what an undo put back their counts:
-// the scan of one instance, and the sessions and subject of the scans put
+// the series of one instance, and the studies and patient of the series put
 // back.
 func (k Sending) recountShown(ctx context.Context, tx SendingTx, id string, instanceOnly bool) error {
-	var scanIDs, sessionIDs, subjectIDs []int64
-	q := `SELECT DISTINCT s.id, s.session_id, se.subject_id FROM hidden_instances AS h JOIN scans AS s ON s.id = h.scan_id
-		JOIN sessions AS se ON se.id = s.session_id WHERE h.correction_id = ?`
+	var seriesIDs, studyIDs, patientIDs []int64
+	q := `SELECT DISTINCT s.id, s.study_id, se.patient_id FROM hidden_instances AS h JOIN series AS s ON s.id = h.series_id
+		JOIN studies AS se ON se.id = s.study_id WHERE h.correction_id = ?`
 	err := tx.Query(ctx, q, []any{id}, func(r Row) error {
 		var a, b, c int64
 		err := r.Scan(&a, &b, &c)
-		scanIDs, sessionIDs, subjectIDs = append(scanIDs, a), append(sessionIDs, b), append(subjectIDs, c)
+		seriesIDs, studyIDs, patientIDs = append(seriesIDs, a), append(studyIDs, b), append(patientIDs, c)
 		return err
 	})
 	if err != nil {
 		return err
 	}
 	seen := map[[2]int64]bool{}
-	for i := range scanIDs {
+	for i := range seriesIDs {
 		if instanceOnly {
-			if err := recountScan(ctx, tx, scanIDs[i]); err != nil {
+			if err := recountSeries(ctx, tx, seriesIDs[i]); err != nil {
 				return err
 			}
 		}
-		if !seen[[2]int64{0, sessionIDs[i]}] {
-			seen[[2]int64{0, sessionIDs[i]}] = true
-			if err := recountSession(ctx, tx, sessionIDs[i]); err != nil {
+		if !seen[[2]int64{0, studyIDs[i]}] {
+			seen[[2]int64{0, studyIDs[i]}] = true
+			if err := recountStudy(ctx, tx, studyIDs[i]); err != nil {
 				return err
 			}
 		}
 	}
-	for _, s := range subjectIDs {
+	for _, s := range patientIDs {
 		if !seen[[2]int64{1, s}] {
 			seen[[2]int64{1, s}] = true
-			if err := recountSubject(ctx, tx, s); err != nil {
+			if err := recountPatient(ctx, tx, s); err != nil {
 				return err
 			}
 		}
@@ -498,10 +498,10 @@ func (k Sending) recountShown(ctx context.Context, tx SendingTx, id string, inst
 
 // dropHidden removes every hidden row of a correction.
 func dropHidden(ctx context.Context, tx SendingTx, id string) error {
-	if err := dropHiddenScanRowsInTx(ctx, tx, id); err != nil {
+	if err := dropHiddenSeriesRowsInTx(ctx, tx, id); err != nil {
 		return err
 	}
-	for _, table := range append([]string{"instances", "reception_scans", "scans", "session_modalities", "sessions", "subjects"}, search.Tables()...) {
+	for _, table := range append([]string{"instances", "reception_series", "series", "study_modalities", "studies", "patients"}, search.Tables()...) {
 		// #nosec G202 -- table is a constant.
 		if _, err := tx.Exec(ctx, `DELETE FROM hidden_`+table+` WHERE correction_id = ?`, id); err != nil {
 			return err

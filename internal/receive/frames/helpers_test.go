@@ -55,12 +55,12 @@ func (c *clock) After(d time.Duration) <-chan time.Time {
 	return ch
 }
 
-// catalog lists the scans it holds, in the order given, two a page so a
+// catalog lists the series it holds, in the order given, two a page so a
 // pass reads several pages, and fills in their values as the tenant port
 // does: a value held is kept.
 type catalog struct {
-	mu    sync.Mutex
-	scans []tenant.CatalogScan
+	mu         sync.Mutex
+	seriesList []tenant.CatalogSeries
 	// fills lists each fill asked, in order.
 	fills []fillAsked
 	// rewrites lists each metadata file rewritten that the pass told, in
@@ -102,34 +102,34 @@ func (c *catalog) ForgetSidecar(_ context.Context, seriesUID, _ string) (bool, e
 	return had, nil
 }
 
-// CatalogScan answers the scan at p with the metadata digest kept of it.
-func (c *catalog) CatalogScan(_ context.Context, p label.Path) (tenant.CatalogScan, error) {
+// CatalogSeries answers the series at p with the metadata digest kept of it.
+func (c *catalog) CatalogSeries(_ context.Context, p label.Path) (tenant.CatalogSeries, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	for _, sc := range c.scans {
-		if sc.SubjectLabel == p.Subject && sc.SessionLabel == p.Session && sc.Label == p.Scan {
+	for _, sc := range c.seriesList {
+		if sc.PatientLabel == p.Patient && sc.StudyLabel == p.Study && sc.Label == p.Series {
 			sc.SidecarSHA256 = c.digests[sc.SeriesUID]
 			return sc, nil
 		}
 	}
-	return tenant.CatalogScan{}, fault.New(fault.NotFound, "no such scan")
+	return tenant.CatalogSeries{}, fault.New(fault.NotFound, "no such series")
 }
 
-// fillAsked is one FillScanValues asked of the catalog.
+// fillAsked is one FillSeriesValues asked of the catalog.
 type fillAsked struct {
-	series string
-	values tenant.ScanValues
+	seriesUID string
+	values    tenant.SeriesValues
 }
 
-func (c *catalog) FillScanValues(_ context.Context, seriesUID string, v tenant.ScanValues) error {
+func (c *catalog) FillSeriesValues(_ context.Context, seriesUID string, v tenant.SeriesValues) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	for i := range c.scans {
-		sc := &c.scans[i]
+	for i := range c.seriesList {
+		sc := &c.seriesList[i]
 		if sc.SeriesUID != seriesUID {
 			continue
 		}
-		c.fills = append(c.fills, fillAsked{series: seriesUID, values: v})
+		c.fills = append(c.fills, fillAsked{seriesUID: seriesUID, values: v})
 		if sc.Values.Modality == "" {
 			sc.Values.Modality = v.Modality
 		}
@@ -141,28 +141,28 @@ func (c *catalog) FillScanValues(_ context.Context, seriesUID string, v tenant.S
 		}
 		return nil
 	}
-	return fault.New(fault.NotFound, "no scan holds the series")
+	return fault.New(fault.NotFound, "no series holds the series")
 }
 
-func (c *catalog) ListScans(_ context.Context, filter tenant.ScanFilter, page master.Page) (tenant.CatalogPage[tenant.CatalogScan], error) {
+func (c *catalog) ListSeries(_ context.Context, filter tenant.SeriesFilter, page master.Page) (tenant.CatalogPage[tenant.CatalogSeries], error) {
 	if filter.Order != tenant.OrderLabel {
-		return tenant.CatalogPage[tenant.CatalogScan]{}, errors.New("the pass lists scans by label")
+		return tenant.CatalogPage[tenant.CatalogSeries]{}, errors.New("the pass lists series by label")
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	start := 0
 	if page.Cursor != "" {
-		for i, s := range c.scans {
-			if s.SubjectLabel+"/"+s.SessionLabel+"/"+s.Label == page.Cursor {
+		for i, s := range c.seriesList {
+			if s.PatientLabel+"/"+s.StudyLabel+"/"+s.Label == page.Cursor {
 				start = i + 1
 			}
 		}
 	}
-	end := min(start+2, len(c.scans))
-	out := tenant.CatalogPage[tenant.CatalogScan]{Items: c.scans[start:end]}
-	if end < len(c.scans) {
-		s := c.scans[end-1]
-		out.Next = s.SubjectLabel + "/" + s.SessionLabel + "/" + s.Label
+	end := min(start+2, len(c.seriesList))
+	out := tenant.CatalogPage[tenant.CatalogSeries]{Items: c.seriesList[start:end]}
+	if end < len(c.seriesList) {
+		s := c.seriesList[end-1]
+		out.Next = s.PatientLabel + "/" + s.StudyLabel + "/" + s.Label
 	}
 	return out, nil
 }
@@ -193,7 +193,7 @@ func (f *feed) AppendEvents(_ context.Context, events []tenant.EventAppend) (int
 }
 
 // counted is a storage that counts the reads and puts made of it, by key,
-// checks that every put of a metadata sidecar is made under the scan's
+// checks that every put of a metadata sidecar is made under the series'
 // lock, and may be made to fail.
 type counted struct {
 	blob.Store
@@ -243,7 +243,7 @@ type failing struct{}
 
 func (failing) Read([]byte) (int, error) { return 0, errors.New("the process stopped") }
 
-// locks is the scans' lock the pass is given, which says whether it is
+// locks is the series' lock the pass is given, which says whether it is
 // held.
 type locks struct {
 	mu   sync.Mutex
@@ -251,7 +251,7 @@ type locks struct {
 }
 
 func (l *locks) lock(storage string, path label.Path) func() {
-	k := storage + "\x00" + path.Subject + "/" + path.Session + "/" + path.Scan
+	k := storage + "\x00" + path.Patient + "/" + path.Study + "/" + path.Series
 	l.mu.Lock()
 	l.held[k] = true
 	l.mu.Unlock()
@@ -269,7 +269,7 @@ func (l *locks) heldAny() bool {
 }
 
 // archive is a tenant's archive on a directory storage, as the pipeline
-// leaves it: instance files, and each scan's sidecar.
+// leaves it: instance files, and each series' sidecar.
 type archive struct {
 	t     *testing.T
 	ctx   context.Context
@@ -293,7 +293,7 @@ func newArchive(t *testing.T) *archive {
 		store: &counted{Store: d, reads: map[string][]int64{}, puts: map[string]int{}, locked: l}}
 }
 
-// file is one instance of a scan: the corpus file whose bytes it holds,
+// file is one instance of a series: the corpus file whose bytes it holds,
 // under the SOP Instance UID uid, or with missing set an instance whose
 // file is not on the storage, or with changed set one whose file on the
 // storage has its last byte changed, its size the same, so it is not the
@@ -304,10 +304,10 @@ type file struct {
 	changed   bool
 }
 
-// scan puts a scan's instance files and its sidecar on the storage and
+// series puts a series' instance files and its sidecar on the storage and
 // lists it in the catalog: a sidecar as a version that kept no frame table
 // wrote it when old, and as this version writes it otherwise.
-func (a *archive) scan(path label.Path, old bool, files ...file) {
+func (a *archive) series(path label.Path, old bool, files ...file) {
 	a.t.Helper()
 	var lines []sidecar.Instance
 	for _, f := range files {
@@ -367,22 +367,22 @@ func (a *archive) scan(path label.Path, old bool, files ...file) {
 	if _, err := a.store.Store.Put(a.ctx, key, bytes.NewReader(b.Bytes())); err != nil {
 		a.t.Fatal(err)
 	}
-	// Listed with a modality, as every scan archived since the catalog
+	// Listed with a modality, as every series archived since the catalog
 	// kept one is; unvalued lists one without.
-	a.cat.scans = append(a.cat.scans, tenant.CatalogScan{SubjectLabel: path.Subject, SessionLabel: path.Session, Label: path.Scan,
-		Storage: "main", SeriesUID: seriesUIDOf(len(a.cat.scans)), Values: tenant.ScanValues{Modality: "OT"},
+	a.cat.seriesList = append(a.cat.seriesList, tenant.CatalogSeries{PatientLabel: path.Patient, StudyLabel: path.Study, Label: path.Series,
+		Storage: "main", SeriesUID: seriesUIDOf(len(a.cat.seriesList)), Values: tenant.SeriesValues{Modality: "OT"},
 		ManifestSHA256: tenant.SHA256{1}})
 }
 
-// seriesUIDOf returns the Series Instance UID the catalog gives its scan i.
+// seriesUIDOf returns the Series Instance UID the catalog gives its series i.
 func seriesUIDOf(i int) string { return "2.25.77" + strconv.Itoa(i) }
 
-// unvalued lists the scan at path as one archived before the catalog kept
+// unvalued lists the series at path as one archived before the catalog kept
 // its header values: with none.
 func (a *archive) unvalued(path label.Path) {
-	for i, sc := range a.cat.scans {
-		if sc.SubjectLabel == path.Subject && sc.SessionLabel == path.Session && sc.Label == path.Scan {
-			a.cat.scans[i].Values = tenant.ScanValues{}
+	for i, sc := range a.cat.seriesList {
+		if sc.PatientLabel == path.Patient && sc.StudyLabel == path.Study && sc.Label == path.Series {
+			a.cat.seriesList[i].Values = tenant.SeriesValues{}
 		}
 	}
 }
@@ -405,7 +405,7 @@ func (a *archive) config() Config {
 	}
 }
 
-// sidecarOf reads a scan's sidecar: its bytes, its version and its lines.
+// sidecarOf reads a series' sidecar: its bytes, its version and its lines.
 func (a *archive) sidecarOf(path label.Path) ([]byte, int, []sidecar.Instance) {
 	a.t.Helper()
 	key, _ := layout.MetadataKey(path)
@@ -433,14 +433,14 @@ func (a *archive) sidecarOf(path label.Path) ([]byte, int, []sidecar.Instance) {
 	return b, rd.Version(), lines
 }
 
-// wantTables checks that every line of the scan's sidecar has the table
+// wantTables checks that every line of the series' sidecar has the table
 // read from its corpus file itself with each frame's checksum, or an empty
 // one without checksums for a file not on the storage or changed there.
 func (a *archive) wantTables(path label.Path, files ...file) {
 	a.t.Helper()
 	_, version, lines := a.sidecarOf(path)
 	if version != sidecar.VersionFrames || len(lines) != len(files) {
-		a.t.Fatalf("%s: version %d with %d lines, want %d and %d", path.Scan, version, len(lines), sidecar.VersionFrames, len(files))
+		a.t.Fatalf("%s: version %d with %d lines, want %d and %d", path.Series, version, len(lines), sidecar.VersionFrames, len(files))
 	}
 	for i, f := range files {
 		want := [][]sidecar.Range{}
@@ -457,14 +457,14 @@ func (a *archive) wantTables(path label.Path, files ...file) {
 		got, _ := json.Marshal(lines[i].Frames)
 		wantText, _ := json.Marshal(want)
 		if string(got) != string(wantText) || lines[i].Frames == nil {
-			a.t.Errorf("%s %s: table %s, want %s", path.Scan, f.name, got, wantText)
+			a.t.Errorf("%s %s: table %s, want %s", path.Series, f.name, got, wantText)
 		}
 		var wantSums []string
 		if !f.missing && !f.changed {
 			wantSums = frameSums(testdata(a.t, f.name), want)
 		}
 		if !slices.Equal(lines[i].FrameSHA256, wantSums) {
-			a.t.Errorf("%s %s: frame checksums %v, want %v", path.Scan, f.name, lines[i].FrameSHA256, wantSums)
+			a.t.Errorf("%s %s: frame checksums %v, want %v", path.Series, f.name, lines[i].FrameSHA256, wantSums)
 		}
 	}
 }

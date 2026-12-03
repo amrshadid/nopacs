@@ -10,14 +10,14 @@ the archive holds the file's own data set bytes. The spec is
   {"host": <address>, "port": <the receiver's port>, "aet": <its AE title>,
    "dcmtk": <the directory of dcmtk's programs>, "work": <a directory to write in>,
    "files": [<the paths of the files the tenant holds>],
-   "labels": {<Study Instance UID>: <the subject label the archive gave>},
+   "labels": {<Study Instance UID>: <the patient label the archive gave>},
    "move": {"aet": <the listed sender's called AE title>, "port": <its port>},
    "callers": {"find": <AE>, "move": <AE>, "get": <AE>, "pynetdicom": <AE>,
                "storer": <an AE admitted to store, not to query>}}
 
 The files were archived as received (the receiver's block allows it), so
 every value the reference filter reads with pydicom is the archived one;
-Patient ID is answered as the subject's label, so the reference takes it from
+Patient ID is answered as the patient's label, so the reference takes it from
 "labels". Each C-FIND is made by dcmtk's findscu (Study Root and Patient Root,
 answers written to files with -X and read back with pydicom) and by pynetdicom,
 and the matched UIDs, and each answer's values, must be the reference's. A
@@ -68,7 +68,7 @@ def text(ds, kw):
 
 def records(paths, labels):
     """One record per file: the keys of each level as the archive holds them,
-    Patient ID as the subject's label, and the file's transfer syntax and the
+    Patient ID as the patient's label, and the file's transfer syntax and the
     data set's bytes after the file meta information: the tenant was sent
     those bytes unchanged (store), archived them as received, and a retrieve
     must send them back unchanged."""

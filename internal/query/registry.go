@@ -49,7 +49,7 @@ const (
 // Column is one searchable field of the search tables.
 type Column struct {
 	// Field is the field as Parse reads it ("SeriesDescription",
-	// "session.date", "(0018,0050)"); the registry keys the column by its
+	// "study.date", "(0018,0050)"); the registry keys the column by its
 	// canonical spelling (FieldString).
 	Field string
 	// Level is the level whose table holds the column.

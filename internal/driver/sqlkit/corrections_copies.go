@@ -13,7 +13,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// What a correction does on the replicas of its scans' storages
+// What a correction does on the replicas of its series' storages
 // (tenant.Corrections, "Every copy"): the copy set, the records owed to
 // replicas (correction_records_owed), the copies a detach abandoned
 // (correction_copies_abandoned), and the state reason a purge waits with.
@@ -34,7 +34,7 @@ func (k Sending) CorrectionCopies(ctx context.Context, id string) ([]tenant.Corr
 			return notFound("the tenant has no correction with this id")
 		}
 		err = tx.Query(ctx, `SELECT name, replica_of FROM storages WHERE replica_of <> '' AND replica_of IN
-			(SELECT storage FROM correction_scans WHERE correction_id = ?) ORDER BY replica_of, name`, []any{id}, func(r Row) error {
+			(SELECT storage FROM correction_series WHERE correction_id = ?) ORDER BY replica_of, name`, []any{id}, func(r Row) error {
 			var c tenant.CorrectionCopy
 			err := r.Scan(&c.Replica, &c.Primary)
 			out = append(out, c)
@@ -45,9 +45,9 @@ func (k Sending) CorrectionCopies(ctx context.Context, id string) ([]tenant.Corr
 		}
 		for i := range out {
 			c := &out[i]
-			err := tx.Query(ctx, `SELECT cs.series_uid FROM correction_scans AS cs
-				JOIN replica_scans AS r ON r.replica = ? AND r.series_uid = cs.series_uid AND r.state = 'in_step'
-				JOIN scans AS s ON s.series_uid = cs.series_uid
+			err := tx.Query(ctx, `SELECT cs.series_uid FROM correction_series AS cs
+				JOIN replica_series AS r ON r.replica = ? AND r.series_uid = cs.series_uid AND r.state = 'in_step'
+				JOIN series AS s ON s.series_uid = cs.series_uid
 				WHERE cs.correction_id = ? AND cs.storage = ? AND `+sameManifest+` ORDER BY cs.series_uid`,
 				[]any{c.Replica, id, c.Primary}, func(r Row) error {
 					var s string
@@ -65,11 +65,11 @@ func (k Sending) CorrectionCopies(ctx context.Context, id string) ([]tenant.Corr
 }
 
 // oweAllRecords owes the record of the correction id to every replica of
-// its scans' storages, in the transaction that publishes it.
+// its series' storages, in the transaction that publishes it.
 func (k Sending) oweAllRecords(ctx context.Context, tx SendingTx, id string, now time.Time) error {
 	_, err := tx.Exec(ctx, `INSERT INTO correction_records_owed (correction_id, storage, owed_at)
 		SELECT ?, name, ? FROM storages WHERE replica_of <> '' AND replica_of IN
-		(SELECT storage FROM correction_scans WHERE correction_id = ?) ON CONFLICT DO NOTHING`, id, k.D.Time(now), id)
+		(SELECT storage FROM correction_series WHERE correction_id = ?) ON CONFLICT DO NOTHING`, id, k.D.Time(now), id)
 	return err
 }
 
@@ -137,7 +137,7 @@ func (k Sending) DropRecordOwed(ctx context.Context, id, storage string) (bool, 
 		// Decided in the transaction, under the configuration lock an
 		// attach takes too: a storage attached since keeps what it is owed.
 		n, err := tx.Exec(ctx, `DELETE FROM correction_records_owed WHERE correction_id = ? AND storage = ? AND NOT EXISTS
-			(SELECT 1 FROM storages AS s JOIN correction_scans AS cs ON cs.storage = s.replica_of
+			(SELECT 1 FROM storages AS s JOIN correction_series AS cs ON cs.storage = s.replica_of
 				WHERE s.name = ? AND s.replica_of <> '' AND cs.correction_id = ?)`, id, storage, storage, id)
 		dropped = n > 0
 		return err
@@ -161,15 +161,15 @@ func (k Sending) PurgedTargets(ctx context.Context, id string, after tenant.Purg
 		}
 		// The order is the primary key's, which the row value after reads
 		// on from.
-		return tx.Query(ctx, `SELECT ord, storage, subject_label, session_label, scan_label, sop_instance_uid, storage_key, size, sha256
+		return tx.Query(ctx, `SELECT ord, storage, patient_label, study_label, series_label, sop_instance_uid, storage_key, size, sha256
 			FROM correction_keys WHERE correction_id = ? AND outcome = 'purged'
-			AND (ord, storage, subject_label, session_label, scan_label, sop_instance_uid) > (?, ?, ?, ?, ?, ?)
-			ORDER BY ord, storage, subject_label, session_label, scan_label, sop_instance_uid LIMIT ?`,
-			[]any{id, after.Ord, after.Storage, after.Path.Subject, after.Path.Session, after.Path.Scan, after.UID, limit},
+			AND (ord, storage, patient_label, study_label, series_label, sop_instance_uid) > (?, ?, ?, ?, ?, ?)
+			ORDER BY ord, storage, patient_label, study_label, series_label, sop_instance_uid LIMIT ?`,
+			[]any{id, after.Ord, after.Storage, after.Path.Patient, after.Path.Study, after.Path.Series, after.UID, limit},
 			func(r Row) error {
 				var t tenant.PurgeTarget
 				var sum []byte
-				if err := r.Scan(&t.Ord, &t.Storage, &t.Path.Subject, &t.Path.Session, &t.Path.Scan, &t.UID, &t.StorageKey, &t.Size,
+				if err := r.Scan(&t.Ord, &t.Storage, &t.Path.Patient, &t.Path.Study, &t.Path.Series, &t.UID, &t.StorageKey, &t.Size,
 					&sum); err != nil {
 					return err
 				}
@@ -240,13 +240,13 @@ func (k Sending) abandonCopies(ctx context.Context, tx SendingTx, replica tenant
 		}
 		var targets []tenant.PurgeTarget
 		var dones [][]tenant.CopyDone
-		err := tx.Query(ctx, `SELECT ord, storage, subject_label, session_label, scan_label, sop_instance_uid, storage_key, size,
+		err := tx.Query(ctx, `SELECT ord, storage, patient_label, study_label, series_label, sop_instance_uid, storage_key, size,
 			sha256, copies_done FROM correction_keys WHERE correction_id = ? AND outcome = '' AND storage = ?
-			ORDER BY ord, subject_label, session_label, scan_label, sop_instance_uid`, []any{id, replica.ReplicaOf}, func(r Row) error {
+			ORDER BY ord, patient_label, study_label, series_label, sop_instance_uid`, []any{id, replica.ReplicaOf}, func(r Row) error {
 			var t tenant.PurgeTarget
 			var sum []byte
 			var done string
-			if err := r.Scan(&t.Ord, &t.Storage, &t.Path.Subject, &t.Path.Session, &t.Path.Scan, &t.UID, &t.StorageKey, &t.Size,
+			if err := r.Scan(&t.Ord, &t.Storage, &t.Path.Patient, &t.Path.Study, &t.Path.Series, &t.UID, &t.StorageKey, &t.Size,
 				&sum, &done); err != nil {
 				return err
 			}
@@ -279,9 +279,9 @@ func (k Sending) abandonCopies(ctx context.Context, tx SendingTx, replica tenant
 }
 
 // abandonUnseeded records unknown on the replica, for a delete whose purge
-// has not yet fixed the objects of a scan of its on the replica's primary
+// has not yet fixed the objects of a series of its on the replica's primary
 // (one known only from its record, after a restore, whose objects its purge
-// reads from the scan's manifest), that scan's manifest and metadata keys:
+// reads from the series' manifest), that series' manifest and metadata keys:
 // what the replica holds of it is not known here, but it is not claimed
 // removed, and the manifest names the rest.
 func (k Sending) abandonUnseeded(ctx context.Context, tx SendingTx, id string, replica tenant.Storage, generation int64,
@@ -294,13 +294,13 @@ func (k Sending) abandonUnseeded(ctx context.Context, tx SendingTx, id string, r
 		return nil
 	}
 	var paths []label.Path
-	err := tx.Query(ctx, `SELECT cs.subject_label, cs.session_label, cs.scan_label FROM correction_scans AS cs
+	err := tx.Query(ctx, `SELECT cs.patient_label, cs.study_label, cs.series_label FROM correction_series AS cs
 		WHERE cs.correction_id = ? AND cs.storage = ? AND NOT EXISTS (SELECT 1 FROM correction_keys AS ck
-			WHERE ck.correction_id = cs.correction_id AND ck.storage = cs.storage AND ck.subject_label = cs.subject_label
-			AND ck.session_label = cs.session_label AND ck.scan_label = cs.scan_label)
-		ORDER BY cs.subject_label, cs.session_label, cs.scan_label`, []any{id, replica.ReplicaOf}, func(r Row) error {
+			WHERE ck.correction_id = cs.correction_id AND ck.storage = cs.storage AND ck.patient_label = cs.patient_label
+			AND ck.study_label = cs.study_label AND ck.series_label = cs.series_label)
+		ORDER BY cs.patient_label, cs.study_label, cs.series_label`, []any{id, replica.ReplicaOf}, func(r Row) error {
 		var p label.Path
-		err := r.Scan(&p.Subject, &p.Session, &p.Scan)
+		err := r.Scan(&p.Patient, &p.Study, &p.Series)
 		paths = append(paths, p)
 		return err
 	})
@@ -311,7 +311,7 @@ func (k Sending) abandonUnseeded(ctx context.Context, tx SendingTx, id string, r
 		for _, keyOf := range []func(label.Path) (string, error){layout.ManifestKey, layout.MetadataKey} {
 			key, err := keyOf(p)
 			if err != nil {
-				return fault.Wrap(fault.Internal, err, "a scan's key cannot be made")
+				return fault.Wrap(fault.Internal, err, "a series' key cannot be made")
 			}
 			if err := k.insertUnknown(ctx, tx, id, replica, generation, key, 0, tenant.SHA256{}, now); err != nil {
 				return err

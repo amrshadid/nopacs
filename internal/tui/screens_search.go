@@ -80,12 +80,12 @@ func newSearchForm(c *ctx, tenant string, cur searchParams, facet string) screen
 // searchHeading words the heading of a search's results, with the level and
 // never the condition, which may hold what a person looked for by name.
 func searchHeading(tenant string, p searchParams) string {
-	level := "scans"
+	level := "series"
 	switch p.level {
-	case v1.SearchLevel_SEARCH_LEVEL_SESSION:
-		level = "sessions"
-	case v1.SearchLevel_SEARCH_LEVEL_SUBJECT:
-		level = "subjects"
+	case v1.SearchLevel_SEARCH_LEVEL_STUDY:
+		level = "studies"
+	case v1.SearchLevel_SEARCH_LEVEL_PATIENT:
+		level = "patients"
 	}
 	return "Search of " + clean(tenant) + ": " + level
 }
@@ -115,8 +115,8 @@ func searchSummary(st searchState) string {
 	return strings.Join(parts, "; ")
 }
 
-// newSearchResults makes the list of a search's rows. A subject opens on its
-// sessions and a session on its scans. f changes the search, and v lists the
+// newSearchResults makes the list of a search's rows. A patient opens on its
+// studies and a study on its series. f changes the search, and v lists the
 // facet's values whole. It is not started: its first page comes from the form
 // that asked for it.
 func newSearchResults(c *ctx, tenant string, p searchParams) listScreen {
@@ -150,13 +150,13 @@ func newSearchResults(c *ctx, tenant string, p searchParams) listScreen {
 	}
 	l.open = func(c *ctx, _ listScreen, r row) tea.Cmd {
 		switch s := r.ref.(type) {
-		case *v1.Subject:
-			ns, cmd := newSessionList(c, tenant, s.GetLabel())
+		case *v1.Patient:
+			ns, cmd := newStudyList(c, tenant, s.GetLabel())
 			return push(ns, cmd)
-		case *v1.Session:
-			ns, cmd := newScanList(c, tenant, s.GetSubjectLabel(), s.GetLabel())
+		case *v1.Study:
+			ns, cmd := newSeriesList(c, tenant, s.GetPatientLabel(), s.GetLabel())
 			return push(ns, cmd)
-		case *v1.Scan:
+		case *v1.Series:
 			ns, cmd := newHeaderList(c, tenant, s)
 			return push(ns, cmd)
 		}

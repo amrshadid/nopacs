@@ -42,7 +42,7 @@ func (r *recallsOf) Recall(_ context.Context, storage, _ string) (tenant.Recall,
 func TestNotOnlineCarriesTheRecallState(t *testing.T) {
 	f := newFixture(t, 1, 5000)
 	in := f.held(uid(1))
-	obj := checkedread.InstanceObject(in, f.series, f.path)
+	obj := checkedread.InstanceObject(in, f.seriesUID, f.path)
 
 	s, all := f.stores()
 	rc := &recallsOf{rows: map[string]tenant.Recall{"main": {State: tenant.RecallInProgress}}}

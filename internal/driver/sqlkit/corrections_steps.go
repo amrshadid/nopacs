@@ -134,8 +134,8 @@ func (k Sending) CommitCorrection(ctx context.Context, cc tenant.CorrectionCommi
 				err = k.hideTarget(ctx, tx, c.ID, r, cc.Snapshots)
 			}
 			if err == nil && r.instance != nil {
-				for series, row := range cc.Search {
-					if err = ApplyDeleteSearch(ctx, tx, c.ID, series, c.Target.Instance, row); err != nil {
+				for seriesUID, row := range cc.Search {
+					if err = ApplyDeleteSearch(ctx, tx, c.ID, seriesUID, c.Target.Instance, row); err != nil {
 						break
 					}
 				}
@@ -161,12 +161,12 @@ func (k Sending) CommitCorrection(ctx context.Context, cc tenant.CorrectionCommi
 		}
 		// Each metadata file written with a new manifest keeps its digest
 		// beside it; one not told keeps none.
-		for series, m := range cc.Manifests {
-			if err := SetSidecarInTx(ctx, tx, series, m, cc.Sidecars[series]); err != nil {
+		for seriesUID, m := range cc.Manifests {
+			if err := SetSidecarInTx(ctx, tx, seriesUID, m, cc.Sidecars[seriesUID]); err != nil {
 				return err
 			}
 		}
-		// The publish changes what each scan's replicas must hold: a scan
+		// The publish changes what each series' replicas must hold: a series
 		// kept is queued again (but on a replica a relabel copied to in
 		// step), one hidden whole is dropped from them. Each replica is owed
 		// the record of the correction committed until it holds it.
@@ -176,7 +176,7 @@ func (k Sending) CommitCorrection(ctx context.Context, cc tenant.CorrectionCommi
 		if err := k.oweAllRecords(ctx, tx, c.ID, cc.Now); err != nil {
 			return err
 		}
-		// A delete of some of a session's scans changes what its scans
+		// A delete of some of a study's series changes what its series
 		// arrived through, and so its retention times; a relabel moves the
 		// holds of what it moves.
 		switch c.Kind {
@@ -209,17 +209,17 @@ func (k Sending) CommitCorrection(ctx context.Context, cc tenant.CorrectionCommi
 	})
 }
 
-// checkUnchanged refuses the publish of a relabel or replace whose scans
+// checkUnchanged refuses the publish of a relabel or replace whose series
 // hold other instances than when it was prepared: what it copied or wrote
 // would miss them.
 func checkUnchanged(ctx context.Context, tx SendingTx, c tenant.Correction) error {
-	changed, err := exists(ctx, tx, `SELECT 1 FROM correction_scans AS cs LEFT JOIN scans AS s ON s.series_uid = cs.series_uid
+	changed, err := exists(ctx, tx, `SELECT 1 FROM correction_series AS cs LEFT JOIN series AS s ON s.series_uid = cs.series_uid
 		WHERE cs.correction_id = ? AND (s.id IS NULL OR s.instances <> cs.instances)`, c.ID)
 	if err != nil {
 		return err
 	}
 	if changed {
-		return fault.Wrap(fault.Precondition, tenant.ErrTargetChanged, "the target's scans changed while the correction was prepared")
+		return fault.Wrap(fault.Precondition, tenant.ErrTargetChanged, "the target's series changed while the correction was prepared")
 	}
 	return nil
 }
@@ -228,7 +228,7 @@ func checkUnchanged(ctx context.Context, tx SendingTx, c tenant.Correction) erro
 // the keys the catalog holds whole under the old labels. What it owns (the
 // old tree, as the catalog and the snapshots name it) is fixed first.
 func (k Sending) switchLabels(ctx context.Context, tx SendingTx, c tenant.Correction, manifests map[string]tenant.SHA256,
-	snapshots map[string]tenant.ScanSnapshot) error {
+	snapshots map[string]tenant.SeriesSnapshot) error {
 	if err := checkUnchanged(ctx, tx, c); err != nil {
 		return err
 	}
@@ -237,11 +237,11 @@ func (k Sending) switchLabels(ctx context.Context, tx SendingTx, c tenant.Correc
 		return err
 	}
 	var copied int64
-	if _, err := tx.QueryRow(ctx, `SELECT count(*) FROM correction_scans WHERE correction_id = ?`, []any{c.ID}, &copied); err != nil {
+	if _, err := tx.QueryRow(ctx, `SELECT count(*) FROM correction_series WHERE correction_id = ?`, []any{c.ID}, &copied); err != nil {
 		return err
 	}
-	if copied != int64(len(r.scans)) {
-		return fault.Wrap(fault.Precondition, tenant.ErrTargetChanged, "a scan was added to the target while the relabel copied it")
+	if copied != int64(len(r.seriesList)) {
+		return fault.Wrap(fault.Precondition, tenant.ErrTargetChanged, "a series was added to the target while the relabel copied it")
 	}
 	level, to, folded := c.Level, c.ToLabel, label.Fold(c.ToLabel)
 	if err := checkLabelFree(ctx, tx, r, level, to); err != nil {
@@ -264,25 +264,25 @@ func (k Sending) switchLabels(ctx context.Context, tx SendingTx, c tenant.Correc
 		}{q, args})
 	}
 	switch level {
-	case corr.LevelSubject:
-		add(`UPDATE subjects SET label = ?, folded = ? WHERE id = ?`, to, folded, r.subjectID)
-		add(`UPDATE sessions SET subject_label = ?, subject_folded = ? WHERE subject_id = ?`, to, folded, r.subjectID)
-		add(`UPDATE scans SET subject_label = ?, subject_folded = ? WHERE session_id IN (SELECT id FROM sessions WHERE subject_id = ?)`,
-			to, folded, r.subjectID)
-	case corr.LevelSession:
-		add(`UPDATE sessions SET label = ?, folded = ? WHERE id = ?`, to, folded, r.sessionID)
-		add(`UPDATE scans SET session_label = ?, session_folded = ? WHERE session_id = ?`, to, folded, r.sessionID)
+	case corr.LevelPatient:
+		add(`UPDATE patients SET label = ?, folded = ? WHERE id = ?`, to, folded, r.patientID)
+		add(`UPDATE studies SET patient_label = ?, patient_folded = ? WHERE patient_id = ?`, to, folded, r.patientID)
+		add(`UPDATE series SET patient_label = ?, patient_folded = ? WHERE study_id IN (SELECT id FROM studies WHERE patient_id = ?)`,
+			to, folded, r.patientID)
+	case corr.LevelStudy:
+		add(`UPDATE studies SET label = ?, folded = ? WHERE id = ?`, to, folded, r.studyID)
+		add(`UPDATE series SET study_label = ?, study_folded = ? WHERE study_id = ?`, to, folded, r.studyID)
 	default:
-		add(`UPDATE scans SET label = ?, folded = ? WHERE id = ?`, to, folded, r.scans[0].id)
+		add(`UPDATE series SET label = ?, folded = ? WHERE id = ?`, to, folded, r.seriesList[0].id)
 	}
 	for _, s := range stmts {
 		if _, err := tx.Exec(ctx, s.q, s.args...); err != nil {
 			return err
 		}
 	}
-	for _, s := range r.scans {
-		if m, ok := manifests[s.series]; ok && !m.IsZero() {
-			if _, err := tx.Exec(ctx, `UPDATE scans SET manifest_sha256 = ? WHERE id = ?`, m[:], s.id); err != nil {
+	for _, s := range r.seriesList {
+		if m, ok := manifests[s.seriesUID]; ok && !m.IsZero() {
+			if _, err := tx.Exec(ctx, `UPDATE series SET manifest_sha256 = ? WHERE id = ?`, m[:], s.id); err != nil {
 				return err
 			}
 		}
@@ -293,13 +293,13 @@ func (k Sending) switchLabels(ctx context.Context, tx SendingTx, c tenant.Correc
 	return nil
 }
 
-// rekeyRevisions gives the instances of a scan whose key the catalog holds
-// whole (a revision past the first) the same key under the scan's new
+// rekeyRevisions gives the instances of a series whose key the catalog holds
+// whole (a revision past the first) the same key under the series' new
 // labels.
-func rekeyRevisions(ctx context.Context, tx SendingTx, scanID int64, to label.Path) error {
+func rekeyRevisions(ctx context.Context, tx SendingTx, seriesID int64, to label.Path) error {
 	type row struct{ uid, key string }
 	var rows []row
-	err := tx.Query(ctx, `SELECT sop_instance_uid, storage_key FROM instances WHERE scan_id = ? AND storage_key <> ''`, []any{scanID},
+	err := tx.Query(ctx, `SELECT sop_instance_uid, storage_key FROM instances WHERE series_id = ? AND storage_key <> ''`, []any{seriesID},
 		func(r Row) error {
 			var x row
 			err := r.Scan(&x.uid, &x.key)
@@ -319,7 +319,7 @@ func rekeyRevisions(ctx context.Context, tx SendingTx, scanID int64, to label.Pa
 		if err != nil {
 			return fault.Wrap(fault.Internal, err, "an instance's key cannot be made")
 		}
-		if _, err := tx.Exec(ctx, `UPDATE instances SET storage_key = ? WHERE scan_id = ? AND sop_instance_uid = ?`, key, scanID, x.uid); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE instances SET storage_key = ? WHERE series_id = ? AND sop_instance_uid = ?`, key, seriesID, x.uid); err != nil {
 			return err
 		}
 	}
@@ -337,7 +337,7 @@ func (k Sending) publishReplace(ctx context.Context, tx SendingTx, c tenant.Corr
 	if err != nil {
 		return err
 	}
-	in, s := r.instance, r.scans[0]
+	in, s := r.instance, r.seriesList[0]
 	if in.revision != c.OldRevision || in.archived != c.OldSHA256 {
 		return fault.Wrap(fault.Precondition, tenant.ErrTargetChanged, "the instance changed while the replace was prepared")
 	}
@@ -368,29 +368,29 @@ func (k Sending) publishReplace(ctx context.Context, tx SendingTx, c tenant.Corr
 	// sender may send is judged by the bytes the row points to, never by the
 	// revision they replace (tenant.SendRefusal).
 	if _, err := tx.Exec(ctx, `UPDATE instances SET storage_key = ?, sha256 = ?, archived_sha256 = ?, size = ?, byte_offset = 0,
-		byte_length = ?, reception_id = ?, profile_version_id = ?, pixel_risk_accepted = ? WHERE scan_id = ? AND sop_instance_uid = ?`,
+		byte_length = ?, reception_id = ?, profile_version_id = ?, pixel_risk_accepted = ? WHERE series_id = ? AND sop_instance_uid = ?`,
 		key, c.ReceivedSHA256[:], archived, c.NewSize, c.NewSize, reception, profile, k.D.Bool(risk), s.id, in.uid); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE reception_scans SET instances = instances - 1, bytes = bytes - ? WHERE reception_id = ?
-		AND scan_id = ?`, in.size, in.receptionID, s.id); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE reception_series SET instances = instances - 1, bytes = bytes - ? WHERE reception_id = ?
+		AND series_id = ?`, in.size, in.receptionID, s.id); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `DELETE FROM reception_scans WHERE reception_id = ? AND scan_id = ? AND instances = 0`, in.receptionID,
+	if _, err := tx.Exec(ctx, `DELETE FROM reception_series WHERE reception_id = ? AND series_id = ? AND instances = 0`, in.receptionID,
 		s.id); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO reception_scans (reception_id, scan_id, instances, bytes) VALUES (?, ?, 1, ?)
-		ON CONFLICT (reception_id, scan_id) DO UPDATE SET instances = reception_scans.instances + 1,
-		bytes = reception_scans.bytes + excluded.bytes`, reception, s.id, c.NewSize); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO reception_series (reception_id, series_id, instances, bytes) VALUES (?, ?, 1, ?)
+		ON CONFLICT (reception_id, series_id) DO UPDATE SET instances = reception_series.instances + 1,
+		bytes = reception_series.bytes + excluded.bytes`, reception, s.id, c.NewSize); err != nil {
 		return err
 	}
-	if m, ok := cc.Manifests[s.series]; ok && !m.IsZero() {
-		if _, err := tx.Exec(ctx, `UPDATE scans SET manifest_sha256 = ? WHERE id = ?`, m[:], s.id); err != nil {
+	if m, ok := cc.Manifests[s.seriesUID]; ok && !m.IsZero() {
+		if _, err := tx.Exec(ctx, `UPDATE series SET manifest_sha256 = ? WHERE id = ?`, m[:], s.id); err != nil {
 			return err
 		}
 	}
-	r.instance = &targetInstance{scanID: s.id}
+	r.instance = &targetInstance{seriesID: s.id}
 	if err := k.recountAfter(ctx, tx, r); err != nil {
 		return err
 	}
@@ -400,9 +400,9 @@ func (k Sending) publishReplace(ctx context.Context, tx SendingTx, c tenant.Corr
 	if _, err := ClearDamageInTx(ctx, tx, in.uid); err != nil {
 		return err
 	}
-	// The scan's search row, when it was read from the instance replaced
+	// The series' search row, when it was read from the instance replaced
 	// (or from one with a higher UID), takes the new revision's header.
-	if row, ok := cc.Search[s.series]; ok {
+	if row, ok := cc.Search[s.seriesUID]; ok {
 		if err := WriteSearch(ctx, tx, s.id, row, search.LowestOrSame); err != nil {
 			return err
 		}
@@ -464,9 +464,9 @@ func heldQuarantine(ctx context.Context, tx SendingTx, id string) (heldFile, boo
 // instance's history as superseded by it.
 func (k Sending) ownSuperseded(ctx context.Context, tx SendingTx, id, storage string, p label.Path, uid, key, raw string, size int64,
 	sum tenant.SHA256, revision int) error {
-	owned, err := tx.Exec(ctx, `INSERT INTO correction_keys (correction_id, ord, storage, subject_label, session_label, scan_label,
+	owned, err := tx.Exec(ctx, `INSERT INTO correction_keys (correction_id, ord, storage, patient_label, study_label, series_label,
 		sop_instance_uid, storage_key, size, sha256, outcome) VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, '') ON CONFLICT DO NOTHING`,
-		id, storage, p.Subject, p.Session, p.Scan, uid, raw, size, sum[:])
+		id, storage, p.Patient, p.Study, p.Series, uid, raw, size, sum[:])
 	if err != nil {
 		return err
 	}
@@ -570,8 +570,8 @@ func (k Sending) undoDeleteIn(ctx context.Context, tx SendingTx, c *tenant.Corre
 	if err := k.QueueCorrectionCopies(ctx, tx, c.ID, now, nil); err != nil {
 		return err
 	}
-	// Its sessions' times are stored again from the scans shown, and a
-	// retention delete undone exempts its sessions from the rule's pass.
+	// Its studies' times are stored again from the series shown, and a
+	// retention delete undone exempts its studies from the rule's pass.
 	if err := k.retentionAfterPublish(ctx, tx, c.ID, now); err != nil {
 		return err
 	}
@@ -605,14 +605,14 @@ func (k Sending) StartPurge(ctx context.Context, id string, now time.Time, audit
 		switch c.State {
 		case corr.StatePurged:
 		case corr.StatePurging:
-			// Run again after a stop: a commit of the scan meanwhile kept
+			// Run again after a stop: a commit of the series meanwhile kept
 			// no digest (SetSidecarInTx), but one kept before is dropped
 			// again all the same.
 			if err := dropPurgeSidecarsInTx(ctx, tx, c.ID); err != nil {
 				return err
 			}
 		case corr.StateCommitted:
-			// An edit being undone may have written its scans' manifests and
+			// An edit being undone may have written its series' manifests and
 			// metadata to name the revisions it superseded already: a purge
 			// would remove what they name. Its undo is finished first, by an
 			// admin's purge as by the server's.
@@ -648,7 +648,7 @@ func (k Sending) StartPurge(ctx context.Context, id string, now time.Time, audit
 			if err := dropPurgeSidecarsInTx(ctx, tx, c.ID); err != nil {
 				return err
 			}
-			// A copy of one of its scans claimed before now may have planned
+			// A copy of one of its series claimed before now may have planned
 			// an object the purge is about to remove, and put it after the
 			// purge removed it from the replica: its lease ends now, so it
 			// stops at its next renewal and never ends in step, the next
@@ -695,7 +695,7 @@ func (k Sending) RecordPurgedObject(ctx context.Context, o tenant.PurgedObject) 
 		if c.State != corr.StatePurging {
 			return tenant.Precondition("the correction is " + string(c.State) + ", not purging")
 		}
-		// The older versions of a scan's manifest and metadata a purge
+		// The older versions of a series' manifest and metadata a purge
 		// removes are recorded here, one at a time: a purge going on stops
 		// at the next (SettlePurgeTargets stops it at the end of a page of
 		// its objects).

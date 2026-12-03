@@ -119,13 +119,13 @@ func testCountIdentity(e *penv) {
 	}
 	for round := range 40 {
 		recv := []string{"a", "b"}[next(2)]
-		study := next(4)
-		r := e.openReception(recv, study, tick())
+		studyUID := next(4)
+		r := e.openReception(recv, studyUID, tick())
 		quarantinedNow := map[string]bool{}
 		var batch []tenant.ReceivedFile
 		for range next(6) + 1 {
-			f := file(r, study, study*100+next(12))
-			f.SeriesUID = uidOf(2, study)
+			f := file(r, studyUID, studyUID*100+next(12))
+			f.SeriesUID = uidOf(2, studyUID)
 			if next(4) == 0 {
 				f.SHA256 = sum(next(3) + 900)
 			}
@@ -146,7 +146,7 @@ func testCountIdentity(e *penv) {
 			// A received file held at reception (a label it could not make).
 			f := batch[0]
 			q := tenant.QuarantinedFile{ID: e.id("q"), Reason: tenant.QuarantineBadLabel,
-				Details: map[string]string{"label": "subject", "fault": tenant.FaultEmpty}, Receiver: recv, ReceptionID: r.ID,
+				Details: map[string]string{"label": "patient", "fault": tenant.FaultEmpty}, Receiver: recv, ReceptionID: r.ID,
 				SOPInstanceUID: f.SOPInstanceUID, StudyUID: f.StudyUID, SeriesUID: f.SeriesUID, SOPClassUID: f.SOPClassUID,
 				TransferSyntaxUID: f.TransferSyntaxUID, SHA256: f.SHA256, Size: f.Size, Incoming: f.Incoming, ContentKept: true, Quarantined: tick()}
 			n, err := e.p.HoldFiles(e.ctx, []tenant.QuarantinedFile{q}, nil)

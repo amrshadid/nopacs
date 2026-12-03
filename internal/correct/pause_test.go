@@ -46,7 +46,7 @@ func TestAPurgeAsksThePauseBeforeEachRemoval(t *testing.T) {
 	r.archive(studyFiles...)
 	pause := &refusingPause{}
 	e := r.engineWith(func(c *Config) { c.Pause = pause })
-	c, err := r.deleteNow(e, tenant.CorrectionTarget{Subject: r.scans()[0].SubjectLabel})
+	c, err := r.deleteNow(e, tenant.CorrectionTarget{Patient: r.seriesList()[0].PatientLabel})
 	if err != nil {
 		t.Fatal(err)
 	}

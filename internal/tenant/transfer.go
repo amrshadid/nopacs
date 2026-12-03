@@ -11,7 +11,7 @@ import (
 )
 
 // JobTransfer is the kind of a transfer job: the archived instances of a
-// subject or a session copied into another tenant through that tenant's
+// patient or a study copied into another tenant through that tenant's
 // receiver of type job, and for a move deleted from this tenant once every
 // copy is confirmed (Transfers). The job lives in the source tenant.
 const JobTransfer JobKind = "transfer"
@@ -100,9 +100,9 @@ const (
 type Transfers interface {
 	// QueueTransfer makes a transfer job of q.ID (kind JobTransfer) at the
 	// step listing, with its audit entry and event, in one transaction, and
-	// answers it. The target is a subject or a session the tenant holds
+	// answers it. The target is a patient or a study the tenant holds
 	// (NotFound otherwise); a transfer of the tenant to itself, a rebuild
-	// running, and a transfer job not ended over the same subject, are
+	// running, and a transfer job not ended over the same patient, are
 	// precondition failures.
 	QueueTransfer(ctx context.Context, q TransferQueue, audit master.AuditEntry, guard Guard) (Job, error)
 	// TransferJob answers the transfer job of that id with its own part and
@@ -112,7 +112,7 @@ type Transfers interface {
 	// first.
 	ListTransfers(ctx context.Context, page master.Page) ([]TransferJob, string, error)
 	// AddTransferItems adds the instances of items to the job at the step
-	// listing, each as listed; one the job holds already (same scan labels
+	// listing, each as listed; one the job holds already (same series labels
 	// and UID) is kept as it is, so a listing run again changes nothing. It
 	// answers how many were added. Each item's revision is the instance's
 	// revision now (1 and the revisions replaced).
@@ -126,7 +126,7 @@ type Transfers interface {
 	// confirming ends). A job already at to is answered as it is.
 	StartTransferStep(ctx context.Context, id string, to TransferStep, now time.Time) (TransferJob, error)
 	// TransferItems returns at most limit (1 to MaxTransferItemPage) items of
-	// the job in state, in order of their scan labels and UID, after the
+	// the job in state, in order of their series labels and UID, after the
 	// item named (the zero key for the first).
 	TransferItems(ctx context.Context, id string, state TransferItemState, after TransferItemKey, limit int) ([]TransferItem, error)
 	// RecordTransferItem moves one item forward (listed to copied, listed or
@@ -155,7 +155,7 @@ var ErrTransferEnded = errors.New("the transfer job has ended")
 type TransferTargets interface {
 	// FindTransferred answers, for each of at most MaxTransferFound UIDs the
 	// tenant holds as an instance, the checksum it was received with and its
-	// scan's labels; a UID it does not hold is absent from the answer.
+	// series' labels; a UID it does not hold is absent from the answer.
 	FindTransferred(ctx context.Context, uids []string) (map[string]TransferFound, error)
 	// RecordTransferProvenance records where each instance came from, keyed
 	// by the target's SOP Instance UID; a row held already stays as it is,
@@ -174,7 +174,7 @@ type TransferTargets interface {
 type TransferQueue struct {
 	// ID is the job's id, given by the caller.
 	ID string
-	// Target is what it transfers: a subject or a session of it, by labels.
+	// Target is what it transfers: a patient or a study of it, by labels.
 	Target JobTarget
 	// TargetTenant and TargetTenantID name and identify the tenant it goes
 	// to; Receiver names that tenant's receiver of type job.
@@ -200,8 +200,8 @@ func (q TransferQueue) Validate() error {
 	if err := q.Target.Validate(); err != nil {
 		return err
 	}
-	if q.Target.ScanLabel != "" {
-		return invalid("a transfer takes a subject or a session, not a scan")
+	if q.Target.SeriesLabel != "" {
+		return invalid("a transfer takes a patient or a study, not a series")
 	}
 	if err := master.ValidateTenantName(q.TargetTenant); err != nil {
 		return err
@@ -257,11 +257,11 @@ func (c TransferItemCounts) Total() int64 { return c.Listed + c.Copied + c.Confi
 
 // TransferNewItem is an instance to list in a transfer job.
 type TransferNewItem struct {
-	// Path is its scan's labels; SOPInstanceUID names it.
+	// Path is its series' labels; SOPInstanceUID names it.
 	Path           label.Path
 	SOPInstanceUID string
 	// Size is its file's size in bytes; SHA256 the checksum of the bytes the
-	// source archived (ScanInstance.ArchivedSHA256), which every read of it is
+	// source archived (SeriesInstance.ArchivedSHA256), which every read of it is
 	// checked against.
 	Size   int64
 	SHA256 SHA256
@@ -271,7 +271,7 @@ type TransferNewItem struct {
 
 // Validate returns an Invalid error unless i can be listed.
 func (i TransferNewItem) Validate() error {
-	if err := ValidateScanPath(i.Path); err != nil {
+	if err := ValidateSeriesPath(i.Path); err != nil {
 		return err
 	}
 	if err := ValidateInstanceUID(i.SOPInstanceUID); err != nil {
@@ -283,7 +283,7 @@ func (i TransferNewItem) Validate() error {
 	return nil
 }
 
-// TransferItemKey is where a page of items starts after: the scan labels
+// TransferItemKey is where a page of items starts after: the series labels
 // and UID of the last one read, zero for the start.
 type TransferItemKey struct {
 	Path           label.Path
@@ -343,7 +343,7 @@ func (r TransferRecord) Validate() error {
 	if err := master.ValidateID("job id", r.JobID); err != nil {
 		return err
 	}
-	if err := ValidateScanPath(r.Key.Path); err != nil {
+	if err := ValidateSeriesPath(r.Key.Path); err != nil {
 		return err
 	}
 	if err := ValidateInstanceUID(r.Key.SOPInstanceUID); err != nil {
@@ -383,7 +383,7 @@ type TransferFound struct {
 	// it when the receiver de-identifies (a transfer's runner computes the
 	// form the target's receiver gives).
 	SHA256 SHA256
-	// Path is its scan's labels in the target.
+	// Path is its series' labels in the target.
 	Path label.Path
 }
 
@@ -397,7 +397,7 @@ type TransferProvenance struct {
 	SOPInstanceUID string
 	// SourceTenantID is the source tenant's id.
 	SourceTenantID string
-	// Path is its scan's labels in the source, empty for an instance the
+	// Path is its series' labels in the source, empty for an instance the
 	// source archived as received.
 	Path label.Path
 	// Revision is its revision in the source when it was copied.
@@ -417,7 +417,7 @@ func (p TransferProvenance) Validate() error {
 		return err
 	}
 	if p.Path != (label.Path{}) {
-		if err := ValidateScanPath(p.Path); err != nil {
+		if err := ValidateSeriesPath(p.Path); err != nil {
 			return err
 		}
 	}

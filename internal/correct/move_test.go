@@ -14,10 +14,10 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// TestMoveCopiesKeepsAndUndoes guards a session's move on both databases:
-// every object of the session is copied to its key under the destination,
+// TestMoveCopiesKeepsAndUndoes guards a study's move on both databases:
+// every object of the study is copied to its key under the destination,
 // read back equal; the catalog names the new keys at once; the old tree is
-// kept whole; the record says what moved where; the undo files the session
+// kept whole; the record says what moved where; the undo files the study
 // back on the old tree and removes the copies.
 func TestMoveCopiesKeepsAndUndoes(t *testing.T) {
 	onBoth(t, func(t *testing.T, pg bool) {
@@ -25,37 +25,37 @@ func TestMoveCopiesKeepsAndUndoes(t *testing.T) {
 		m := r.archiveForMove()
 		e := r.engine()
 		before := r.objects()
-		s := r.scanOf(secondSeriesUID)
+		s := r.seriesOf(secondSeriesUID)
 		from := pathOf(s)
 		to := tenant.MovedPath(from, m.to)
-		c, err := r.moveNow(e, tenant.CorrectionTarget{Subject: m.from, Session: m.session}, m.to, false)
+		c, err := r.moveNow(e, tenant.CorrectionTarget{Patient: m.from, Study: m.study}, m.to, false)
 		if err != nil || c.State != record.StateCommitted {
 			t.Fatalf("the move = %+v, %v", c, err)
 		}
 		after := r.objects()
 		r.wantUnchanged(before, after)
-		oldKeys, newKeys := scanKeys(t, after, from), scanKeys(t, after, to)
+		oldKeys, newKeys := seriesKeys(t, after, from), seriesKeys(t, after, to)
 		if len(oldKeys) != int(s.Instances)+2 || len(newKeys) != len(oldKeys) {
 			t.Fatalf("after the move %d objects are under the old labels and %d under the new, want %d each", len(oldKeys), len(newKeys),
 				s.Instances+2)
 		}
-		moved := r.scanOf(secondSeriesUID)
+		moved := r.seriesOf(secondSeriesUID)
 		if pathOf(moved) != to {
-			t.Fatalf("after the move the scan is at %v, want %v", pathOf(moved), to)
+			t.Fatalf("after the move the series is at %v, want %v", pathOf(moved), to)
 		}
-		// The scan keeps its id and its session's; its subject's is the
+		// The series keeps its id and its study's; its patient's is the
 		// destination's, in the catalog and in the metadata written under
 		// the destination, which a rebuild reads the ids from.
-		dest, err := r.p.CatalogSubject(r.ctx, m.to)
+		dest, err := r.p.CatalogPatient(r.ctx, m.to)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if moved.ID != s.ID || moved.SessionID != s.SessionID || moved.SubjectID != dest.ID {
-			t.Fatalf("after the move the scan's ids are %s, %s, %s; want %s, %s under %s", moved.ID, moved.SessionID, moved.SubjectID,
-				s.ID, s.SessionID, dest.ID)
+		if moved.ID != s.ID || moved.StudyID != s.StudyID || moved.PatientID != dest.ID {
+			t.Fatalf("after the move the series' ids are %s, %s, %s; want %s, %s under %s", moved.ID, moved.StudyID, moved.PatientID,
+				s.ID, s.StudyID, dest.ID)
 		}
-		if got := metadataIDs(t, r, to); got != (tenant.CatalogIDs{Subject: dest.ID, Session: s.SessionID, Scan: s.ID}) {
-			t.Fatalf("the metadata under the destination names the ids %+v, want the scan's under %s", got, dest.ID)
+		if got := metadataIDs(t, r, to); got != (tenant.CatalogIDs{Patient: dest.ID, Study: s.StudyID, Series: s.ID}) {
+			t.Fatalf("the metadata under the destination names the ids %+v, want the series' under %s", got, dest.ID)
 		}
 		for _, in := range r.held(to) {
 			old := keyUnder(t, in.Key, from)
@@ -64,20 +64,20 @@ func TestMoveCopiesKeepsAndUndoes(t *testing.T) {
 			}
 		}
 		rec := r.correctionRecord(c.ID)
-		if rec.Kind != record.KindMove || rec.Move == nil || rec.Move.Level != record.LevelSession || rec.Move.From != m.from ||
-			rec.Move.To != m.to || rec.State != record.StateCommitted || len(rec.Scans) != 1 {
+		if rec.Kind != record.KindMove || rec.Move == nil || rec.Move.Level != record.LevelStudy || rec.Move.From != m.from ||
+			rec.Move.To != m.to || rec.State != record.StateCommitted || len(rec.Series) != 1 {
 			t.Fatalf("the move's record is %+v", rec)
 		}
 		u, err := e.Undo(r.ctx, c.ID, "the right patient after all", r.audit(), nil)
 		if err != nil || u.State != record.StateUndone || !u.Swept {
 			t.Fatalf("the move's undo = %+v, %v", u, err)
 		}
-		if got := pathOf(r.scanOf(secondSeriesUID)); got != from {
-			t.Fatalf("after the undo the scan is at %v, want %v", got, from)
+		if got := pathOf(r.seriesOf(secondSeriesUID)); got != from {
+			t.Fatalf("after the undo the series is at %v, want %v", got, from)
 		}
 		undone := r.objects()
 		r.wantUnchanged(before, undone)
-		if left := scanKeys(t, undone, to); len(left) != 0 {
+		if left := seriesKeys(t, undone, to); len(left) != 0 {
 			t.Fatalf("after the undo the copies %v are left", left)
 		}
 		if got := r.correctionRecord(c.ID).State; got != record.StateUndone {
@@ -87,16 +87,16 @@ func TestMoveCopiesKeepsAndUndoes(t *testing.T) {
 }
 
 // TestMovePurgeRemovesTheOldTree guards a move's purge: the old tree goes,
-// the scan's objects under the destination stay and are those the catalog
+// the series' objects under the destination stay and are those the catalog
 // names, and the catalog a rebuild makes from the storage agrees with the
 // one in use in the grace and after the purge.
 func TestMovePurgeRemovesTheOldTree(t *testing.T) {
 	r := newRig(t, false)
 	m := r.archiveForMove()
 	e := r.engine()
-	from := pathOf(r.scanOf(secondSeriesUID))
+	from := pathOf(r.seriesOf(secondSeriesUID))
 	to := tenant.MovedPath(from, m.to)
-	c, err := r.moveNow(e, tenant.CorrectionTarget{Subject: m.from, Session: m.session}, m.to, false)
+	c, err := r.moveNow(e, tenant.CorrectionTarget{Patient: m.from, Study: m.study}, m.to, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +106,7 @@ func TestMovePurgeRemovesTheOldTree(t *testing.T) {
 		t.Fatalf("the move's purge = %+v, %v", p, err)
 	}
 	objs := r.objects()
-	if left := scanKeys(t, objs, from); len(left) != 0 {
+	if left := seriesKeys(t, objs, from); len(left) != 0 {
 		t.Fatalf("after the purge the old tree keeps %v", left)
 	}
 	for _, in := range r.held(to) {
@@ -117,61 +117,61 @@ func TestMovePurgeRemovesTheOldTree(t *testing.T) {
 	r.compare(t)
 }
 
-// TestMergeAndUndo guards a merge: every session of the subject filed under
-// the destination, the subject gone; a rebuild in its grace makes the same
-// catalog; the undo makes the subject again with its sessions on the old
+// TestMergeAndUndo guards a merge: every study of the patient filed under
+// the destination, the patient gone; a rebuild in its grace makes the same
+// catalog; the undo makes the patient again with its studies on the old
 // tree, and a rebuild agrees again.
 func TestMergeAndUndo(t *testing.T) {
 	r := newRig(t, false)
 	m := r.archiveForMove()
 	e := r.engine()
-	c, err := r.moveNow(e, tenant.CorrectionTarget{Subject: m.from}, m.to, false)
-	if err != nil || c.State != record.StateCommitted || c.Level != record.LevelSubject {
+	c, err := r.moveNow(e, tenant.CorrectionTarget{Patient: m.from}, m.to, false)
+	if err != nil || c.State != record.StateCommitted || c.Level != record.LevelPatient {
 		t.Fatalf("the merge = %+v, %v", c, err)
 	}
-	for _, s := range r.scans() {
-		if s.SubjectLabel != m.to {
-			t.Fatalf("after the merge a scan is under %s", s.SubjectLabel)
+	for _, s := range r.seriesList() {
+		if s.PatientLabel != m.to {
+			t.Fatalf("after the merge a series is under %s", s.PatientLabel)
 		}
 	}
-	if _, err := r.p.CatalogSubject(r.ctx, m.from); fault.KindOf(err) != fault.NotFound {
-		t.Fatalf("after the merge the merged subject is found: %v", err)
+	if _, err := r.p.CatalogPatient(r.ctx, m.from); fault.KindOf(err) != fault.NotFound {
+		t.Fatalf("after the merge the merged patient is found: %v", err)
 	}
 	wantBothTreesRead(t, r.compare(t))
 	if _, err := e.Undo(r.ctx, c.ID, "two patients after all", r.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
-	sub, err := r.p.CatalogSubject(r.ctx, m.from)
-	if err != nil || sub.Sessions != 2 {
-		t.Fatalf("after the undo the merged subject is %+v, %v", sub, err)
+	sub, err := r.p.CatalogPatient(r.ctx, m.from)
+	if err != nil || sub.Studies != 2 {
+		t.Fatalf("after the undo the merged patient is %+v, %v", sub, err)
 	}
 	wantBothTreesRead(t, r.compare(t))
 }
 
-// wantBothTreesRead fails unless a rebuild's tallies left out no scan as
+// wantBothTreesRead fails unless a rebuild's tallies left out no series as
 // a label conflict or as held elsewhere: in a move's grace the storage
-// holds its scans under both subjects, and the move's record decides which
+// holds its series under both patients, and the move's record decides which
 // tree is the archive's, so neither is found again as a second copy.
 func wantBothTreesRead(t *testing.T, by map[string]int64) {
 	t.Helper()
 	if n := by[tenant.TallyLeftOutLabelConflict] + by[tenant.TallyLeftOutHeldElsewhere]; n != 0 {
-		t.Fatalf("the rebuild left %d scans out as a second copy: %v", n, by)
+		t.Fatalf("the rebuild left %d series out as a second copy: %v", n, by)
 	}
 }
 
 // TestMoveRefusesAStaleToken guards a move's token: one whose preview no
-// longer answers the same, because an instance arrived in the session, is
+// longer answers the same, because an instance arrived in the study, is
 // refused, nothing recorded.
 func TestMoveRefusesAStaleToken(t *testing.T) {
 	r := newRig(t, false)
 	m := r.archiveForMove()
 	e := r.engine()
-	target := tenant.CorrectionTarget{Subject: m.from, Session: m.session}
+	target := tenant.CorrectionTarget{Patient: m.from, Study: m.study}
 	p, err := e.PreviewMove(r.ctx, target, m.to)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Another instance of the session's series arrives.
+	// Another instance of the study's Series Instance UID arrives.
 	extra := secondStudy(t)
 	b, err := rewriteUIDs(extra, map[uint32]string{0x00080018: "2.25.100100100100100199"})
 	if err != nil {
@@ -192,25 +192,25 @@ func TestMoveRefusesAStaleToken(t *testing.T) {
 	}
 }
 
-// TestMoveRefusesAHeldTarget guards that a move into a subject a hold
+// TestMoveRefusesAHeldTarget guards that a move into a patient a hold
 // covers is refused as HELD, nothing recorded.
 func TestMoveRefusesAHeldTarget(t *testing.T) {
 	r := newRig(t, false)
 	m := r.archiveForMove()
 	e := r.engine()
-	if _, _, err := r.p.PlaceHold(r.ctx, tenant.HoldPlace{ID: "01jd5x7k2m3n4p5q6r7s8t9v0w", Target: tenant.HoldTarget{Subject: m.to},
+	if _, _, err := r.p.PlaceHold(r.ctx, tenant.HoldPlace{ID: "01jd5x7k2m3n4p5q6r7s8t9v0w", Target: tenant.HoldTarget{Patient: m.to},
 		Reason: "litigation", Written: []string{"main"}, Now: time.Now().UTC().Truncate(time.Microsecond)}, r.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
-	_, err := r.moveNow(e, tenant.CorrectionTarget{Subject: m.from, Session: m.session}, m.to, false)
+	_, err := r.moveNow(e, tenant.CorrectionTarget{Patient: m.from, Study: m.study}, m.to, false)
 	var held *tenant.HeldRefusal
 	if fault.KindOf(err) != fault.Precondition || !errors.As(err, &held) {
-		t.Fatalf("a move into a held subject = %v, want HELD", err)
+		t.Fatalf("a move into a held patient = %v, want HELD", err)
 	}
 }
 
 // TestMoveCrashes guards that a move left at any step goes on at the
-// restart, as a relabel does: copied, published, the session under the
+// restart, as a relabel does: copied, published, the study under the
 // destination with every object the catalog names stored, its record
 // committed.
 func TestMoveCrashes(t *testing.T) {
@@ -219,7 +219,7 @@ func TestMoveCrashes(t *testing.T) {
 			r := newRig(t, false)
 			m := r.archiveForMove()
 			c, _ := crashed(t, r, step, func(e *Engine) (tenant.Correction, error) {
-				return r.moveNow(e, tenant.CorrectionTarget{Subject: m.from, Session: m.session}, m.to, false)
+				return r.moveNow(e, tenant.CorrectionTarget{Patient: m.from, Study: m.study}, m.to, false)
 			})
 			if c.ID == "" {
 				list, _, err := r.p.ListCorrections(r.ctx, tenant.CorrectionFilter{}, pageAll)
@@ -231,9 +231,9 @@ func TestMoveCrashes(t *testing.T) {
 			if got := r.state(c.ID); got.State != record.StateCommitted || r.correctionRecord(c.ID).State != record.StateCommitted {
 				t.Fatalf("after the restart the move is %s", got.State)
 			}
-			s := r.scanOf(secondSeriesUID)
-			if s.SubjectLabel != m.to {
-				t.Fatalf("after the restart the session is under %s", s.SubjectLabel)
+			s := r.seriesOf(secondSeriesUID)
+			if s.PatientLabel != m.to {
+				t.Fatalf("after the restart the study is under %s", s.PatientLabel)
 			}
 			objs := r.objects()
 			for _, in := range r.held(pathOf(s)) {
@@ -254,26 +254,26 @@ func TestMoveReachesTheReplica(t *testing.T) {
 	m := r.archiveForMove()
 	r.attach()
 	e := r.engine()
-	from := pathOf(r.scanOf(secondSeriesUID))
+	from := pathOf(r.seriesOf(secondSeriesUID))
 	to := tenant.MovedPath(from, m.to)
-	c, err := r.moveNow(e, tenant.CorrectionTarget{Subject: m.from}, m.to, false)
+	c, err := r.moveNow(e, tenant.CorrectionTarget{Patient: m.from}, m.to, false)
 	if err != nil || c.State != record.StateCommitted {
 		t.Fatalf("the merge = %+v, %v", c, err)
 	}
-	if n := len(scanKeys(t, r.copyObjects(), to)); n != len(scanKeys(t, r.objects(), to)) || n == 0 {
-		t.Fatalf("the replica holds %d objects under the destination, the primary %d", n, len(scanKeys(t, r.objects(), to)))
+	if n := len(seriesKeys(t, r.copyObjects(), to)); n != len(seriesKeys(t, r.objects(), to)) || n == 0 {
+		t.Fatalf("the replica holds %d objects under the destination, the primary %d", n, len(seriesKeys(t, r.objects(), to)))
 	}
 	if rec, ok := r.recordOn(r.copy, c.ID); !ok || rec.Move == nil || rec.State != record.StateCommitted {
 		t.Fatalf("the replica's record of the merge is %+v, %v", rec, ok)
 	}
-	row, err := r.p.ReplicaScan(r.ctx, "copy", secondSeriesUID)
+	row, err := r.p.ReplicaSeries(r.ctx, "copy", secondSeriesUID)
 	if err != nil || row.State != tenant.ReplicaInStep {
-		t.Fatalf("the replica's row of a merged scan is %+v, %v; want in step", row, err)
+		t.Fatalf("the replica's row of a merged series is %+v, %v; want in step", row, err)
 	}
 	if p, err := e.PurgeNow(r.ctx, c.ID, r.audit(), nil); err != nil || p.State != record.StatePurged {
 		t.Fatalf("the merge's purge = %+v, %v", p, err)
 	}
-	if left := append(scanKeys(t, r.objects(), from), scanKeys(t, r.copyObjects(), from)...); len(left) != 0 {
+	if left := append(seriesKeys(t, r.objects(), from), seriesKeys(t, r.copyObjects(), from)...); len(left) != 0 {
 		t.Fatalf("the old tree keeps %v after the purge", left)
 	}
 }
@@ -281,8 +281,8 @@ func TestMoveReachesTheReplica(t *testing.T) {
 // pageAll is a page of every correction the tests make.
 var pageAll = master.Page{Limit: 1000}
 
-// keyUnder returns an object's key moved under the scan at p: the same
-// name and revision in that scan's tree.
+// keyUnder returns an object's key moved under the series at p: the same
+// name and revision in that series' tree.
 func keyUnder(t testing.TB, key string, p label.Path) string {
 	t.Helper()
 	k, err := newKey(key, p)
@@ -292,7 +292,7 @@ func keyUnder(t testing.TB, key string, p label.Path) string {
 	return k
 }
 
-// metadataIDs reads the ids the metadata of the scan at p names on the
+// metadataIDs reads the ids the metadata of the series at p names on the
 // rig's storage.
 func metadataIDs(t *testing.T, r *rig, p label.Path) tenant.CatalogIDs {
 	t.Helper()
@@ -309,8 +309,8 @@ func metadataIDs(t *testing.T, r *rig, p label.Path) tenant.CatalogIDs {
 	if _, _, err := rd.Next(); err != nil {
 		t.Fatal(err)
 	}
-	if rd.Scan() == nil {
+	if rd.Series() == nil {
 		t.Fatalf("the metadata of %v has no header", p)
 	}
-	return rd.Scan().IDs.Tenant()
+	return rd.Series().IDs.Tenant()
 }

@@ -56,9 +56,9 @@ func (r *rig) compareFrom(cfg Config, from string) (tenant.Job, map[string]int64
 
 // TestCompareFromAReplicaReadsItAlone guards a compare that names a replica
 // to read from: it reads the replica alone, for its primary, so a replica
-// that holds nothing yet makes the compare differ by every scan, and once
+// that holds nothing yet makes the compare differ by every series, and once
 // it holds its primary's files the compare finds the catalog equal, every
-// scan placed on the primary as the catalog places it.
+// series placed on the primary as the catalog places it.
 func TestCompareFromAReplicaReadsItAlone(t *testing.T) {
 	drivers(t, func(t *testing.T, postgres bool) {
 		r := newRig(t, postgres)
@@ -83,9 +83,9 @@ func TestCompareFromAReplicaReadsItAlone(t *testing.T) {
 		}
 
 		j, tallies := r.compareFrom(cfg, "a-copy")
-		if j.Counts.Scans != 0 || !differs(tallies) {
-			t.Errorf("the compare from an empty replica read %d scans and tallied %v; want none read and the catalog differing",
-				j.Counts.Scans, tallies)
+		if j.Counts.Series != 0 || !differs(tallies) {
+			t.Errorf("the compare from an empty replica read %d series and tallied %v; want none read and the catalog differing",
+				j.Counts.Series, tallies)
 		}
 
 		page, err := r.storage.List(r.ctx, blob.ListOptions{})
@@ -104,9 +104,9 @@ func TestCompareFromAReplicaReadsItAlone(t *testing.T) {
 			}
 		}
 		j, tallies = r.compareFrom(cfg, "a-copy")
-		if j.State != tenant.JobDone || j.Counts.Scans != totals.Scans || j.Counts.InstancesSent != totals.Instances || differs(tallies) {
-			t.Errorf("the compare from a full replica ended %+v with %v; want the catalog's %d scans read and nothing differing",
-				j, tallies, totals.Scans)
+		if j.State != tenant.JobDone || j.Counts.Series != totals.Series || j.Counts.InstancesSent != totals.Instances || differs(tallies) {
+			t.Errorf("the compare from a full replica ended %+v with %v; want the catalog's %d series read and nothing differing",
+				j, tallies, totals.Series)
 		}
 		if writes.Load() != 0 {
 			t.Errorf("the compares wrote %d times to a storage", writes.Load())
@@ -116,13 +116,13 @@ func TestCompareFromAReplicaReadsItAlone(t *testing.T) {
 
 // TestCompareFromAReplicaOfOnePrimary guards a compare from a replica on a
 // tenant with two primaries: it is limited to the catalog of the replica's
-// primary, so an exact replica of it compares equal, and the scans of the
+// primary, so an exact replica of it compares equal, and the series of the
 // other primary are not answered as removed.
 func TestCompareFromAReplicaOfOnePrimary(t *testing.T) {
 	drivers(t, func(t *testing.T, postgres bool) {
 		r := newRig(t, postgres)
 		r.archive(studyFiles[:7]...)
-		mainScans := len(r.scanPaths())
+		mainSeries := len(r.seriesPaths())
 		if _, err := r.p.CreateStorage(r.ctx, tenant.Storage{Name: "second", Type: tenant.StorageDirectory,
 			Directory: tenant.DirectoryStorage{Root: "second"}}, r.clock.Now(), r.audit(), nil); err != nil {
 			t.Fatal(err)
@@ -137,8 +137,8 @@ func TestCompareFromAReplicaOfOnePrimary(t *testing.T) {
 		}
 		t.Cleanup(func() { _ = second.Close() })
 		r.archiveOn(second, "MR_small.dcm", "liver_1frame.dcm")
-		if all := len(r.scanPaths()); all <= mainScans {
-			t.Fatalf("the second primary holds no scan: %d scans in all, %d on main", all, mainScans)
+		if all := len(r.seriesPaths()); all <= mainSeries {
+			t.Fatalf("the second primary holds no series: %d series in all, %d on main", all, mainSeries)
 		}
 		if _, err := r.p.CreateStorage(r.ctx, tenant.Storage{Name: "a-copy", Type: tenant.StorageDirectory,
 			Directory: tenant.DirectoryStorage{Root: "replicas"}, ReplicaOf: "main"}, r.clock.Now(), r.audit(), nil); err != nil {
@@ -171,9 +171,9 @@ func TestCompareFromAReplicaOfOnePrimary(t *testing.T) {
 				"a-copy": readOnly{Store: replica, writes: &writes}}
 		}
 		j, tallies := r.compareFrom(cfg, "a-copy")
-		if j.State != tenant.JobDone || j.Counts.Scans != int64(mainScans) || differs(tallies) {
-			t.Errorf("the compare from an exact replica of one primary ended %s with %d scans and %v; want done, %d scans, nothing differing",
-				j.State, j.Counts.Scans, tallies, mainScans)
+		if j.State != tenant.JobDone || j.Counts.Series != int64(mainSeries) || differs(tallies) {
+			t.Errorf("the compare from an exact replica of one primary ended %s with %d series and %v; want done, %d series, nothing differing",
+				j.State, j.Counts.Series, tallies, mainSeries)
 		}
 	})
 }

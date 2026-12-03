@@ -15,18 +15,18 @@ import (
 // before anything is sent; --preview shows every target and makes no job;
 // without --yes and with no terminal nothing is made (exit 2); --yes makes
 // the job and names how to follow it; a second batch while it runs is
-// refused (exit 5); --from-search makes a target of each scan the filters
+// refused (exit 5); --from-search makes a target of each series the filters
 // select; the targets' outcomes are listed.
 func TestCorrectionDeleteBatch(t *testing.T) {
 	r := newRig(t)
 	r.must("tenant", "create", "lab1")
 	seedArchive(r)
 	list := filepath.Join(t.TempDir(), "withdrawn.txt")
-	if err := os.WriteFile(list, []byte("# consent withdrawn\nsub-a/ses-2\n\nsub-b\n"), 0o600); err != nil {
+	if err := os.WriteFile(list, []byte("# consent withdrawn\npat-a/stu-2\n\npat-b\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	bad := filepath.Join(t.TempDir(), "bad.txt")
-	if err := os.WriteFile(bad, []byte("sub-a//ses\n"), 0o600); err != nil {
+	if err := os.WriteFile(bad, []byte("pat-a//ses\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	before := r.fake.Requests()
@@ -46,7 +46,7 @@ func TestCorrectionDeleteBatch(t *testing.T) {
 		t.Errorf("refused commands sent %d requests", got-before)
 	}
 	res := r.run("correction", "delete-batch", "lab1", "--file", list, "--reason", "consent withdrawn", "--preview")
-	if res.code != 0 || !strings.Contains(res.stdout, "sub-a/ses-2") || !strings.Contains(res.stdout, "sub-b") || !strings.Contains(res.stdout, "KEPT UNTIL") {
+	if res.code != 0 || !strings.Contains(res.stdout, "pat-a/stu-2") || !strings.Contains(res.stdout, "pat-b") || !strings.Contains(res.stdout, "KEPT UNTIL") {
 		t.Errorf("a preview: %+v", res)
 	}
 	if out := mustOut(r, "job", "list", "lab1"); strings.Contains(out, "delete batch") {
@@ -92,7 +92,7 @@ func TestJobPauseResume(t *testing.T) {
 	if out := mustOut(r, "job", "resume", "lab1", "job_1"); !strings.Contains(out, "(running again)") {
 		t.Errorf("job resume said %q", out)
 	}
-	r.fake.AddJob("lab1", &v1.Job{Id: "send_1", Kind: &v1.Job_Send{Send: &v1.SendJob{Sender: "peer", SubjectLabel: "sub-a"}},
+	r.fake.AddJob("lab1", &v1.Job{Id: "send_1", Kind: &v1.Job_Send{Send: &v1.SendJob{Sender: "peer", PatientLabel: "pat-a"}},
 		State: v1.JobState_JOB_STATE_RUNNING, Counts: &v1.JobCounts{}})
 	if out := mustOut(r, "job", "pause", "lab1", "send_1"); !strings.Contains(out, "job send_1 is running (paused)") || field(out, "Reason") != "paused" {
 		t.Errorf("a pause of a send job said %q", out)

@@ -2,26 +2,26 @@ package settings
 
 import "errors"
 
-// DeidChangeTrialSessions is how many of a receiver's last receptions (its
-// newest sessions) a new profile version is tried over before the receiver
-// is pointed at it (ParseChangeTrialSessions). A tenant's admin sets it
+// DeidChangeTrialStudies is how many of a receiver's last receptions (its
+// newest studies) a new profile version is tried over before the receiver
+// is pointed at it (ParseChangeTrialStudies). A tenant's admin sets it
 // beside the other limits of the tenant's de-identification.
-const DeidChangeTrialSessions = "deid.change-trial-sessions"
+const DeidChangeTrialStudies = "deid.change-trial-studies"
 
-// The bounds of deid.change-trial-sessions.
+// The bounds of deid.change-trial-studies.
 const (
-	// DefaultChangeTrialSessions is the default: a few weeks of a busy
+	// DefaultChangeTrialStudies is the default: a few weeks of a busy
 	// receiver, a day of a quiet one.
-	DefaultChangeTrialSessions = 20
-	// MaxChangeTrialSessions is the largest: a trial reads a file of each
-	// scan of each session within one request.
-	MaxChangeTrialSessions = 200
+	DefaultChangeTrialStudies = 20
+	// MaxChangeTrialStudies is the largest: a trial reads a file of each
+	// series of each study within one request.
+	MaxChangeTrialStudies = 200
 )
 
-// ParseChangeTrialSessions reads deid.change-trial-sessions: a whole number
-// from 1 to MaxChangeTrialSessions.
-func ParseChangeTrialSessions(v string) (int, error) {
-	n, err := wholeNumber(v, MaxChangeTrialSessions)
+// ParseChangeTrialStudies reads deid.change-trial-studies: a whole number
+// from 1 to MaxChangeTrialStudies.
+func ParseChangeTrialStudies(v string) (int, error) {
+	n, err := wholeNumber(v, MaxChangeTrialStudies)
 	if err != nil || n < 1 {
 		return 0, errors.New("is a whole number from 1 to 200")
 	}
@@ -32,9 +32,9 @@ func ParseChangeTrialSessions(v string) (int, error) {
 // control, for Builtin.
 func deidTrialDefinitions() []Definition {
 	return []Definition{{
-		Name:           DeidChangeTrialSessions,
+		Name:           DeidChangeTrialStudies,
 		Default:        "20",
 		TenantOverride: true,
-		Validate:       func(v string) error { _, err := ParseChangeTrialSessions(v); return err },
+		Validate:       func(v string) error { _, err := ParseChangeTrialStudies(v); return err },
 	}}
 }

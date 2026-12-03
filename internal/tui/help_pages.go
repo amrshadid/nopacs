@@ -74,12 +74,12 @@ func pagesGeneral() map[topic]helpPage {
 		topicTenant: {
 			name: "a tenant",
 			what: []string{
-				"This is one tenant, as four panels: Holds (subjects, sessions, scans, instances, and receptions arriving now), Space (each storage and the quota), Nodes (the receivers that take data in and the senders that send it out, with their state, AE title and port) and Waiting (what needs a decision: quarantined files, a quota past its warning, scrub findings, corrections, retention due or paused). Under them are the keys that open everything it has, grouped by what you come to do.",
+				"This is one tenant, as four panels: Holds (patients, studies, series, instances, and receptions arriving now), Space (each storage and the quota), Nodes (the receivers that take data in and the senders that send it out, with their state, AE title and port) and Waiting (what needs a decision: quarantined files, a quota past its warning, scrub findings, corrections, retention due or paused). Under them are the keys that open everything it has, grouped by what you come to do.",
 				"A space bar shows what a storage uses against its capacity, or against what it uses and has free, and the quota bars use against each bound; the numbers and the percentage stand beside every bar. A dot's color says how a thing stands (green fine, orange waiting, red failed, gray off) and the word beside it says the same without color.",
 				"The panels stand two side by side on a terminal 78 columns wide or more, one under the other on a narrower one. The screen reads itself again every few seconds while it is in front.",
 			},
 			keys: []keyHelp{
-				{"c", "browse subject, session, scan and instance, with sizes"},
+				{"c", "browse patient, study, series and instance, with sizes"},
 				{"r", "the receivers: who may send in"},
 				{"n", "the senders: where it sends out"},
 				{"h", "files held, to release or reject"},
@@ -98,7 +98,7 @@ func pagesGeneral() map[topic]helpPage {
 		topicStatus: {
 			name: "status",
 			what: []string{
-				"Status is the tenant's health in one page of panels: Holds (counts and receptions in progress by step, as bars), Flow (files received and archived per second, and the incoming area against its limit), Space (each storage's use as a bar, its tier, encryption and how much the scrub has proven, then the quota), Nodes (each receiver and sender with its state), Replicas and retention (each replica as a bar of the scans it holds in step) and Waiting (what needs a decision).",
+				"Status is the tenant's health in one page of panels: Holds (counts and receptions in progress by step, as bars), Flow (files received and archived per second, and the incoming area against its limit), Space (each storage's use as a bar, its tier, encryption and how much the scrub has proven, then the quota), Nodes (each receiver and sender with its state), Replicas and retention (each replica as a bar of the series it holds in step) and Waiting (what needs a decision).",
 				"It follows the tenant's event stream, so it updates as studies arrive; the top line says live, and ctrl+p pauses it.",
 			},
 			cmds: []keyHelp{cmd("nopacs tenant status <tenant>", "the same page once"), cmd("nopacs health", "whether the server itself is up")},

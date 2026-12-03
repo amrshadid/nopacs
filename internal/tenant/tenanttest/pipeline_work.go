@@ -16,7 +16,7 @@ import (
 // enqueue queues a unit of kind "reception" due at the time given.
 func (e *penv) enqueue(id string, due time.Time) tenant.Work {
 	e.Helper()
-	w, created, err := e.p.EnqueueWork(e.ctx, tenant.Work{ID: id, Kind: "reception", Subject: "rc-" + id, Due: due}, T0)
+	w, created, err := e.p.EnqueueWork(e.ctx, tenant.Work{ID: id, Kind: "reception", Target: "rc-" + id, Due: due}, T0)
 	e.ok("EnqueueWork", err)
 	if !created {
 		e.Fatalf("EnqueueWork of %s queued nothing", id)
@@ -64,7 +64,7 @@ func testWorkClaim(e *penv) {
 // testWorkUniqueKey guards that a unique key queues its work once while it
 // is queued or leased, and is free again once the unit is done.
 func testWorkUniqueKey(e *penv) {
-	w := tenant.Work{ID: "u1", Kind: "reception", Subject: "rc-1", UniqueKey: "reception/rc-1/quiet", Due: at(5)}
+	w := tenant.Work{ID: "u1", Kind: "reception", Target: "rc-1", UniqueKey: "reception/rc-1/quiet", Due: at(5)}
 	first, created, err := e.p.EnqueueWork(e.ctx, w, T0)
 	e.ok("EnqueueWork", err)
 	w.ID = "u2"
@@ -253,7 +253,7 @@ func testWorkChain(e *penv) {
 	e.enqueue("step1", at(0))
 	w, err := e.p.ClaimWork(e.ctx, "reception", "worker-1", at(0), time.Minute)
 	e.ok("ClaimWork", err)
-	next := tenant.Work{ID: "step2", Kind: "reception", Subject: "rc-step", UniqueKey: "rc-step/next", Due: at(1)}
+	next := tenant.Work{ID: "step2", Kind: "reception", Target: "rc-step", UniqueKey: "rc-step/next", Due: at(1)}
 	e.wantIs("CompleteWork with a stale fence", e.p.CompleteWork(e.ctx, tenant.WorkFence{ID: "step1", Attempt: 9}, at(1), &next), tenant.ErrLeaseLost, fault.Conflict)
 	if _, err := e.p.Work(e.ctx, "step2"); fault.KindOf(err) != fault.NotFound {
 		e.Error("a completion refused by its fence queued its next unit")

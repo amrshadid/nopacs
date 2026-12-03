@@ -19,7 +19,7 @@ func testReleaseIntoSameReception(e *penv) {
 	_, err := e.p.AddReceivedFiles(e.ctx, []tenant.ReceivedFile{f}, at(2), nil)
 	e.ok("AddReceivedFiles", err)
 	q := tenant.QuarantinedFile{ID: e.id("q"), Reason: tenant.QuarantineBadLabel,
-		Details: map[string]string{"label": "subject", "attribute": "PatientID", "fault": tenant.FaultEmpty}, Receiver: "a", ReceptionID: r.ID,
+		Details: map[string]string{"label": "patient", "attribute": "PatientID", "fault": tenant.FaultEmpty}, Receiver: "a", ReceptionID: r.ID,
 		SOPInstanceUID: f.SOPInstanceUID, StudyUID: f.StudyUID, SeriesUID: f.SeriesUID, SOPClassUID: f.SOPClassUID,
 		TransferSyntaxUID: f.TransferSyntaxUID, SHA256: f.SHA256, Size: f.Size, Incoming: f.Incoming, ContentKept: true, Quarantined: at(3)}
 	_, err = e.p.HoldFiles(e.ctx, []tenant.QuarantinedFile{q}, nil)
@@ -55,7 +55,7 @@ func testDiscardKeepsQuarantined(e *penv) {
 	e.ok("AddReceivedFiles", err)
 	r = e.stepTo(r, reception.Complete, "store")
 	q := tenant.QuarantinedFile{ID: e.id("q"), Reason: tenant.QuarantineBadLabel,
-		Details: map[string]string{"label": "subject", "fault": tenant.FaultEmpty}, Receiver: "a", ReceptionID: r.ID,
+		Details: map[string]string{"label": "patient", "fault": tenant.FaultEmpty}, Receiver: "a", ReceptionID: r.ID,
 		SOPInstanceUID: kept.SOPInstanceUID, StudyUID: kept.StudyUID, SeriesUID: kept.SeriesUID, SHA256: kept.SHA256,
 		Size: kept.Size, Incoming: kept.Incoming, ContentKept: true, Quarantined: at(3)}
 	_, err = e.p.HoldFiles(e.ctx, []tenant.QuarantinedFile{q}, nil)
@@ -106,7 +106,7 @@ func testDiscardLeavesLivePlaces(e *penv) {
 	e.ok("AddReceivedFiles", err)
 	failed = e.stepTo(failed, reception.Complete, "store")
 	q := tenant.QuarantinedFile{ID: e.id("q"), Reason: tenant.QuarantineBadLabel,
-		Details: map[string]string{"label": "subject", "fault": tenant.FaultEmpty}, Receiver: "a", ReceptionID: failed.ID,
+		Details: map[string]string{"label": "patient", "fault": tenant.FaultEmpty}, Receiver: "a", ReceptionID: failed.ID,
 		SOPInstanceUID: shared.SOPInstanceUID, StudyUID: shared.StudyUID, SeriesUID: shared.SeriesUID, SOPClassUID: shared.SOPClassUID,
 		TransferSyntaxUID: shared.TransferSyntaxUID, SHA256: shared.SHA256, Size: shared.Size, Incoming: shared.Incoming,
 		ContentKept: true, Quarantined: at(3)}

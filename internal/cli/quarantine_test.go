@@ -16,7 +16,7 @@ import (
 func seedQuarantine(r *rig) {
 	caller := &v1.Caller{CallingAeTitle: "PRISMA1", CalledAeTitle: "NOPACS", Address: "192.0.2.7:51234"}
 	r.fake.AddQuarantined("lab1", &v1.QuarantinedFile{
-		Id: "q-label", Reason: v1.QuarantineReason_QUARANTINE_REASON_BAD_LABEL, Details: map[string]string{"label": "subject", "fault": "missing", "attribute": "PatientID"},
+		Id: "q-label", Reason: v1.QuarantineReason_QUARANTINE_REASON_BAD_LABEL, Details: map[string]string{"label": "patient", "fault": "missing", "attribute": "PatientID"},
 		State: v1.QuarantineState_QUARANTINE_STATE_HELD, Receiver: "scanner1", Reception: "rcp-1", Caller: caller, SizeBytes: 2048, Sha256: strings.Repeat("ab", 32),
 		SopInstanceUid: "1.2.3.4", StudyInstanceUid: "1.2.3", ContentKept: true, QuarantineTime: timestamppb.New(fixedNow),
 	}, `{"00080060":{"vr":"CS","Value":["MR"]}}`)
@@ -77,7 +77,7 @@ func TestQuarantineListAndShow(t *testing.T) {
 
 	expect(t, r.run("quarantine", "show", "lab1", "q-label"), 0,
 		"ID:               q-label\nState:            held\nReason:           bad label\n"+
-			"  attribute:      PatientID\n  fault:          missing\n  label:          subject\n"+
+			"  attribute:      PatientID\n  fault:          missing\n  label:          patient\n"+
 			"Receiver:         scanner1\nReception:        rcp-1\nCalling AE title: PRISMA1\nCalled AE title:  NOPACS\nAddress:          192.0.2.7:51234\n"+
 			"Size:             2048 bytes\nSHA-256:          "+strings.Repeat("ab", 32)+"\nSOP class:        -\nSOP instance:     1.2.3.4\nStudy:            1.2.3\n"+
 			"Series:           -\nTransfer syntax:  -\nBytes held:       yes\nQuarantined:      2026-11-17 15:00:00 +03:00\nDecided:          -\n", "")

@@ -25,7 +25,7 @@ func runEval(t *testing.T, name string, ds *dataset.Dataset, cases []evalCase) {
 	t.Helper()
 	now := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
 	for _, c := range cases {
-		r, err := Eval(mustParse(t, c.cond), Subject{Dataset: ds, Now: now})
+		r, err := Eval(mustParse(t, c.cond), Input{Dataset: ds, Now: now})
 		if err != nil {
 			t.Errorf("%s: Eval(%q): %v", name, c.cond, err)
 			continue
@@ -203,7 +203,7 @@ func TestEvalSynthetic(t *testing.T) {
 		{`ReferencedSeriesSequence absent`, True},
 	})
 	ds := synthetic(true)
-	r, err := Eval(mustParse(t, `Rows = 256`), Subject{Dataset: ds, BigEndian: true})
+	r, err := Eval(mustParse(t, `Rows = 256`), Input{Dataset: ds, BigEndian: true})
 	if err != nil || r.Truth != True {
 		t.Errorf("a big-endian US read as %v, %v", r.Truth, err)
 	}
@@ -228,18 +228,18 @@ func TestEvalKleene(t *testing.T) {
 		{`Modality == "CT"`, True},
 	}
 	for _, c := range cases {
-		r, err := Eval(mustParse(t, c.cond), Subject{Dataset: ds, Removed: removed})
+		r, err := Eval(mustParse(t, c.cond), Input{Dataset: ds, Removed: removed})
 		if err != nil || r.Truth != c.want {
 			t.Errorf("%q = %v, %v; want %v", c.cond, r.Truth, err, c.want)
 		}
 	}
 	n := mustParse(t, `Modality == "CT" and Manufacturer == "GE" and PatientName == "X"`)
-	r, _ := Eval(n, Subject{Dataset: ds, Removed: removed})
+	r, _ := Eval(n, Input{Dataset: ds, Removed: removed})
 	if r.Truth != False || r.Decided != n.(*And).Children[1] {
 		t.Errorf("the deciding leaf of a false and is %v (%v), want the second child", r.Decided, r.Truth)
 	}
 	n = mustParse(t, `Modality == "MR" or PatientName == "X" or Modality == "CT"`)
-	r, _ = Eval(n, Subject{Dataset: ds, Removed: removed})
+	r, _ = Eval(n, Input{Dataset: ds, Removed: removed})
 	if r.Truth != True || r.Decided != n.(*Or).Children[2] {
 		t.Errorf("the deciding leaf of a true or is %v (%v), want the third child", r.Decided, r.Truth)
 	}
@@ -249,7 +249,7 @@ func TestEvalKleene(t *testing.T) {
 // MaxReadLength makes the condition one that cannot be evaluated, naming
 // the field and not the value.
 func TestEvalReadBound(t *testing.T) {
-	_, err := Eval(mustParse(t, `ImageComments contains "xxx"`), Subject{Dataset: synthetic(false)})
+	_, err := Eval(mustParse(t, `ImageComments contains "xxx"`), Input{Dataset: synthetic(false)})
 	var re *ReadError
 	if !errors.As(err, &re) || re.Field != "ImageComments" || strings.Contains(err.Error(), "xxx") {
 		t.Fatalf("a long value gave %v, want a *ReadError naming ImageComments", err)
@@ -270,7 +270,7 @@ func TestEvalCatalogAndSearchOnly(t *testing.T) {
 		return "", false, errors.New("unknown")
 	}
 	runCat := func(cond string) (Truth, error) {
-		r, err := Eval(mustParse(t, cond), Subject{Dataset: ds, Catalog: catalog})
+		r, err := Eval(mustParse(t, cond), Input{Dataset: ds, Catalog: catalog})
 		return r.Truth, err
 	}
 	if v, err := runCat(`calling_ae == "SCANNER1"`); v != True || err != nil {
@@ -283,10 +283,10 @@ func TestEvalCatalogAndSearchOnly(t *testing.T) {
 	if _, err := runCat(`receiver_x present`); !errors.As(err, &re) {
 		t.Errorf("an unknown catalog field gave %v", err)
 	}
-	if _, err := Eval(mustParse(t, `calling_ae present`), Subject{Dataset: ds}); !errors.As(err, &re) {
+	if _, err := Eval(mustParse(t, `calling_ae present`), Input{Dataset: ds}); !errors.As(err, &re) {
 		t.Errorf("a catalog field without a catalog gave %v", err)
 	}
-	if _, err := runCat(`has scan (Modality present)`); !errors.Is(err, ErrSearchOnly) {
+	if _, err := runCat(`has series (Modality present)`); !errors.Is(err, ErrSearchOnly) {
 		t.Errorf("has in routing gave %v", err)
 	}
 }
@@ -312,7 +312,7 @@ func TestEvalValuesAsText(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		r, err := Eval(n, Subject{Values: values})
+		r, err := Eval(n, Input{Values: values})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -342,11 +342,11 @@ func TestEvalValuesAsText(t *testing.T) {
 	}
 	f := Field{Path: []Step{{Tag: 0x00080061}}, Indexed: true, Index: 1}
 	l := &Leaf{Field: f, Op: OpEqual, Values: []Value{{Kind: KindText, Text: "CT"}}}
-	if r, err := Eval(l, Subject{Values: values}); err != nil || r.Truth != False {
+	if r, err := Eval(l, Input{Values: values}); err != nil || r.Truth != False {
 		t.Errorf("the second value of ModalitiesInStudy is CT: %v %v", r.Truth, err)
 	}
 	broken := errors.New("unreadable")
-	if _, err := Eval(l, Subject{Values: func(Field) ([]string, error) { return nil, broken }}); !errors.Is(err, broken) {
+	if _, err := Eval(l, Input{Values: func(Field) ([]string, error) { return nil, broken }}); !errors.Is(err, broken) {
 		t.Errorf("the reader's error gave %v", err)
 	}
 }

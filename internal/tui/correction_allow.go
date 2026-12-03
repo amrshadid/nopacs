@@ -16,7 +16,7 @@ import (
 
 // heldKindWords name what a held value stands for.
 var heldKindWords = map[v1.HeldValueKind]string{
-	v1.HeldValueKind_HELD_VALUE_KIND_SUBJECT:  "subject",
+	v1.HeldValueKind_HELD_VALUE_KIND_PATIENT:  "patient",
 	v1.HeldValueKind_HELD_VALUE_KIND_STUDY:    "study",
 	v1.HeldValueKind_HELD_VALUE_KIND_SERIES:   "series",
 	v1.HeldValueKind_HELD_VALUE_KIND_INSTANCE: "instance",
@@ -85,7 +85,7 @@ func newAllowArrivalsForm(c *ctx, tenant string, cr *v1.Correction) screen {
 		verb:     "allow",
 		pop:      1,
 		refusal:  true,
-		cmd:      "nopacs correction allow " + clean(tenant) + " " + clean(id) + " --subject LABEL | --study UID | --series UID | --instance UID --reason TEXT",
+		cmd:      "nopacs correction allow " + clean(tenant) + " " + clean(id) + " --patient LABEL | --study UID | --series UID | --instance UID --reason TEXT",
 		topic:    topicCorrections,
 	}
 	cl := c.client

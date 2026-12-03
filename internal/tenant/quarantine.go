@@ -49,7 +49,7 @@ const (
 	// QuarantineResidualValue is a file in which the check after
 	// de-identification found a value the profile removed: the element,
 	// "preamble" or "file" for bytes outside every element, or the label
-	// ("subject", "session", "scan"), under "path", and the kind of value
+	// ("patient", "study", "series"), under "path", and the kind of value
 	// ("kind": ResidualKinds), never the value.
 	QuarantineResidualValue QuarantineReason = "residual_value"
 	// QuarantineProfileRefused is a file a rule of the profile quarantines
@@ -65,8 +65,8 @@ const (
 	// not route: no route chose it and the routing holds what none
 	// chooses ("cause" no_match), a route could not be evaluated ("cause"
 	// route_unusable, "route" its name), or another reception of the study
-	// made its session on another storage meanwhile ("cause"
-	// session_elsewhere). Its bytes are kept; a
+	// made its study on another storage meanwhile ("cause"
+	// study_elsewhere). Its bytes are kept; a
 	// release names the storage (Release.Storage), or runs the routes
 	// again.
 	QuarantineUnrouted QuarantineReason = "unrouted"
@@ -79,7 +79,7 @@ const (
 	QuarantineRepairsDamaged QuarantineReason = "repairs_damaged"
 	// QuarantineWasDeleted is a file of data a correction deleted: its SOP
 	// Instance UID, Series Instance UID or Study Instance UID is one a
-	// delete named, or its subject label is one a subject's delete named
+	// delete named, or its patient label is one a patient's delete named
 	// (Corrections.DeletedMatches). It is held, not archived, so a consent
 	// withdrawn is not undone by the next send; "correction" names the
 	// delete it matched.
@@ -87,7 +87,7 @@ const (
 )
 
 // DeidCauses are the causes a deid_failed record names: the
-// de-identification engine's fixed causes (a date to shift and no subject,
+// de-identification engine's fixed causes (a date to shift and no patient,
 // a lookup with no code, a value not of its VR, sequences too deep, a data
 // set too large, the engine's own fault), and those of the pipeline around
 // it: the file landed under a receiver that de-identifies and now names no
@@ -108,13 +108,13 @@ const (
 // text that no pixel template of the tenant fits); and those of the check after de-identification,
 // which could not judge the file: too large, too many values to search
 // for, or unreadable to its end (a deflated file among them); and a file
-// whose own subject label is not its session's subject (subject_mismatch),
-// which would be shifted and hashed by another subject identity.
-var DeidCauses = []string{"no_subject", "lookup_missing", "bad_value", "too_deep", "too_large", "internal",
+// whose own patient label is not its study's patient (patient_mismatch),
+// which would be shifted and hashed by another patient identity.
+var DeidCauses = []string{"no_patient", "lookup_missing", "bad_value", "too_deep", "too_large", "internal",
 	"no_profile", "recorded_as_received", "profile_unusable", "unreadable", "unwritable", "uid_not_remapped",
 	"check_too_large", "check_too_many_needles", "check_unreadable",
 	"pixels_too_large", "pixels_unsupported", "pixels_undecodable", "pixel_region_outside", "pixel_text_unsearched",
-	"detect_implausible", "frames_mismatch", "subject_mismatch", "no_pixel_template"}
+	"detect_implausible", "frames_mismatch", "patient_mismatch", "no_pixel_template"}
 
 // BurnedInCauses are the causes a burned_in_risk record names: Burned In
 // Annotation (0028,0301) is YES; the image is a secondary capture, of a
@@ -124,14 +124,14 @@ var BurnedInCauses = []string{"burned_in_annotation", "secondary_capture", "moda
 
 // UnroutedCauses are the causes an unrouted record names: no route chose
 // the study and the routing holds what none chooses, a route could not be
-// evaluated, another reception of the study made its session on another
+// evaluated, another reception of the study archived the study on another
 // storage while this one was in flight, or the receiver was removed
 // (UnroutedReceiverRemoved).
-var UnroutedCauses = []string{"no_match", "route_unusable", "session_elsewhere", UnroutedReceiverRemoved}
+var UnroutedCauses = []string{"no_match", "route_unusable", "study_elsewhere", UnroutedReceiverRemoved}
 
 // UnroutedReceiverRemoved is the cause of an unrouted record of a
-// reception whose receiver was removed before its study had a session: its
-// subject would be named under the receiver's namespace, gone with it, and
+// reception whose receiver was removed before its study was in the catalog: its
+// patient would be named under the receiver's namespace, gone with it, and
 // is never named under another (fail closed).
 const UnroutedReceiverRemoved = "receiver_removed"
 
@@ -182,13 +182,13 @@ var reasonDetails = map[QuarantineReason]map[string]func(string) bool{
 		"fault":     oneOf(FaultMissing, FaultEmpty, FaultBadUID),
 	},
 	QuarantineBadLabel: {
-		"label":     oneOf("subject", "session", "scan"),
+		"label":     oneOf("patient", "study", "series"),
 		"attribute": func(v string) bool { return v == "" || isAttribute(v) },
 		"fault":     oneOf(FaultMissing, FaultEmpty, FaultTooLong, FaultBadCharacter, FaultBadUID, FaultNoMatch, FaultBadLabel),
 	},
 	QuarantineLabelConflict: {
-		"label":      oneOf("subject", "session", "scan", "instance"),
-		"fault":      oneOf(FaultHeldByAnotherSession, FaultTwoSubjectsForOneStudy, FaultHeldByAnotherScan, FaultCaseCollision, FaultHeldByCorrection),
+		"label":      oneOf("patient", "study", "series", "instance"),
+		"fault":      oneOf(FaultHeldByAnotherStudy, FaultTwoPatientsForOneStudy, FaultHeldByAnotherSeries, FaultCaseCollision, FaultHeldByCorrection),
 		"correction": func(v string) bool { return ValidateCorrectionID(v) == nil },
 	},
 	QuarantineDifferentFile:    {},
@@ -210,7 +210,7 @@ var reasonDetails = map[QuarantineReason]map[string]func(string) bool{
 // rawPlaces are where outside any element a residual value can be found,
 // as a residual_value record's "path" names them: a file's preamble, or
 // bytes between elements; or the label the file was to be archived under.
-var rawPlaces = []string{"preamble", "file", "subject", "session", "scan"}
+var rawPlaces = []string{"preamble", "file", "patient", "study", "series"}
 
 // ValidElementPath reports whether v is an element's path as a quarantine
 // record's detail takes it (isElementPath).

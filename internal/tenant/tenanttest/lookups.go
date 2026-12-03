@@ -34,18 +34,18 @@ func testLookupCodes(e *penv) {
 	if !slices.Equal(got, []string{"1", "2", "1"}) {
 		e.Errorf("the first batch's codes: %q", got)
 	}
-	got, err = e.p.AssignLookupCodes(e.ctx, []tenant.LookupKey{a3, a1, lookupKey("subject", 1), a2}, at(2))
+	got, err = e.p.AssignLookupCodes(e.ctx, []tenant.LookupKey{a3, a1, lookupKey("patient", 1), a2}, at(2))
 	e.ok("AssignLookupCodes again", err)
 	if !slices.Equal(got, []string{"3", "2", "1", "1"}) {
 		e.Errorf("the second batch's codes: %q", got)
 	}
-	for k, want := range map[tenant.LookupKey]string{a1: "2", a2: "1", a3: "3", lookupKey("subject", 1): "1"} {
+	for k, want := range map[tenant.LookupKey]string{a1: "2", a2: "1", a3: "3", lookupKey("patient", 1): "1"} {
 		code, found, err := e.p.LookupCode(e.ctx, k)
 		if err != nil || !found || code != want {
 			e.Errorf("LookupCode %v = %q, found %v, %v; want %q", k, code, found, err, want)
 		}
 	}
-	if _, found, _ := e.p.LookupCode(e.ctx, lookupKey("subject", 2)); found {
+	if _, found, _ := e.p.LookupCode(e.ctx, lookupKey("patient", 2)); found {
 		e.Error("a key never assigned has a code")
 	}
 	if n := len(e.allAudit(master.AuditFilter{})); n != 0 {

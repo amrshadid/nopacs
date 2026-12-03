@@ -13,14 +13,14 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// Version is the format version this package writes for a scan it knows the
-// catalog's values of: it adds a header of the scan and, to each line, what
+// Version is the format version this package writes for a series it knows the
+// catalog's values of: it adds a header of the series and, to each line, what
 // a catalog made again from the storage needs. It reads it, VersionFrames
 // and version 1, the form before frame tables, whose lines need not have one
 // (see the package documentation).
 const Version = 3
 
-// VersionFrames is the form that has frame tables and neither the scan's
+// VersionFrames is the form that has frame tables and neither the series'
 // header nor the catalog's values in its lines. A merge into a sidecar of
 // this version, or a sidecar written without a header, stays in it until the
 // rewrite (Upgrade) that gives it the rest.
@@ -53,9 +53,9 @@ const (
 	headerV1 = `{"version":1,"instances":[` + "\n"
 	header   = `{"version":2,"instances":[` + "\n"
 	footer   = "]}\n"
-	// headV3 and tailV3 enclose the scan's header in version 3's first
+	// headV3 and tailV3 enclose the series' header in version 3's first
 	// line: headV3 + the header's JSON + tailV3.
-	headV3 = `{"version":3,"scan":`
+	headV3 = `{"version":3,"series":`
 	tailV3 = `,"instances":[`
 )
 
@@ -65,7 +65,7 @@ const HeadLength = len(header)
 
 // VersionOf returns the version a sidecar's first HeadLength bytes state,
 // or 0 when they are not the first line of a sidecar of a version this
-// package reads. A reader that needs only to know whether a scan's frame
+// package reads. A reader that needs only to know whether a series' frame
 // tables are all there reads these bytes, not the sidecar.
 func VersionOf(head []byte) int {
 	switch {
@@ -82,7 +82,7 @@ func VersionOf(head []byte) int {
 // IndexEvery is how many instances lie between two entries of the index a
 // sidecar of more than IndexEvery instances ends with: the byte offset of
 // every IndexEvery-th instance's line, so a reader of one page of a large
-// scan starts near it instead of at the first line.
+// series starts near it instead of at the first line.
 const IndexEvery = 256
 
 // maxIndexLine is the longest the index line may be: 80 million instances'

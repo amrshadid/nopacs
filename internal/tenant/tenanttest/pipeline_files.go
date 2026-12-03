@@ -254,7 +254,7 @@ func testQuarantineDetails(e *penv) {
 		e.wantKind("HoldFiles with "+c.what, err, fault.Invalid)
 	}
 	ok := e.heldFile("a", 10, 1)
-	ok.Reason, ok.Details = tenant.QuarantineBadLabel, map[string]string{"label": "session", "attribute": "(0010,4000)", "fault": "no_match"}
+	ok.Reason, ok.Details = tenant.QuarantineBadLabel, map[string]string{"label": "study", "attribute": "(0010,4000)", "fault": "no_match"}
 	_, err := e.p.HoldFiles(e.ctx, []tenant.QuarantinedFile{ok}, nil)
 	e.ok("HoldFiles with a bad label's details", err)
 }

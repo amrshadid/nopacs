@@ -27,7 +27,7 @@ if _version_not_supported:
 
 class DataServiceStub:
     """DataService answers the archived instances of a tenant: the DICOM files
-    of an instance, a scan, a session or a subject, each as it was archived,
+    of an instance, a series, a study or a patient, each as it was archived,
     byte for byte.
 
     What a reader reads. Until a later version de-identifies files at
@@ -35,13 +35,13 @@ class DataServiceStub:
     tenant downloads it as it was received, identifying data included.
 
     Instances, keys and places. An instance is named by the labels of its
-    scan and its instance id, unique in the tenant. Its bytes are a place in
+    series and its instance id, unique in the tenant. Its bytes are a place in
     a stored object: the length bytes from offset in the object at its
-    storage key, and its SHA-256 is that of those bytes, as its scan's
+    storage key, and its SHA-256 is that of those bytes, as its series'
     manifest records them (the manifest is the list, kept on the storage
-    beside the scan's files, of every file of the scan with its key, place,
+    beside the series' files, of every file of the series with its key, place,
     size and SHA-256). In this version every instance is its own object,
-    "data/<subject>/<session>/<scan>/<SOP Instance UID>.dcm", so offset is 0
+    "data/<patient>/<study>/<series>/<SOP Instance UID>.dcm", so offset is 0
     and length is the object's size; a later version may place several
     instances in one object, and an instance keeps its own place, length,
     SHA-256 and download path. A key is opaque to a client, which compares
@@ -60,7 +60,7 @@ class DataServiceStub:
     resumed where it stopped, or a value a BulkDataURI names
     (MetadataService), with any HTTP client:
 
-    GET /tenants/<tenant>/instances/<subject>/<session>/<scan>/<instance id>
+    GET /tenants/<tenant>/instances/<patient>/<study>/<series>/<instance id>
     Authorization: Bearer nopacs_<id>_<secret>
 
     on the API's port, with the same key, grants and audit as every method.
@@ -80,7 +80,7 @@ class DataServiceStub:
     answered 404, never redirected (301), so no form of a path reaches
     what another form names. Each label must pass the label rule and the
     id its own; the instance is looked up by its id, the catalog's
-    primary key, and its subject, session and scan labels are compared
+    primary key, and its patient, study and series labels are compared
     byte for byte with the path's, or the answer is 404. Only an
     instance the tenant holds, archived and confirmed by its reception,
     is found: one a reception has claimed and not yet archived is
@@ -147,11 +147,11 @@ class DataServiceStub:
     answered. No deadline is applied; a
     download whose client reads nothing for 5 minutes is ended by
     closing its connection. A client that fetches the BulkDataURIs of a
-    scan in parallel keeps a small pool of downloads, a few at once:
+    series in parallel keeps a small pool of downloads, a few at once:
     they share the caller's 16 with its streams and its DICOMweb
     requests, and the seventeenth is refused rather than queued.
-    - Logs. The audit entry of a download has the scan's path,
-    "<subject>/<session>/<scan>", as its object (a label that is not
+    - Logs. The audit entry of a download has the series' path,
+    "<patient>/<study>/<series>", as its object (a label that is not
     valid is written "invalid" in it), and in details whether a range
     and a window were asked for and how many bytes were sent; never the
     instance id or a key, since in this version each holds a SOP
@@ -187,7 +187,7 @@ class DataServiceStub:
 
 class DataServiceServicer:
     """DataService answers the archived instances of a tenant: the DICOM files
-    of an instance, a scan, a session or a subject, each as it was archived,
+    of an instance, a series, a study or a patient, each as it was archived,
     byte for byte.
 
     What a reader reads. Until a later version de-identifies files at
@@ -195,13 +195,13 @@ class DataServiceServicer:
     tenant downloads it as it was received, identifying data included.
 
     Instances, keys and places. An instance is named by the labels of its
-    scan and its instance id, unique in the tenant. Its bytes are a place in
+    series and its instance id, unique in the tenant. Its bytes are a place in
     a stored object: the length bytes from offset in the object at its
-    storage key, and its SHA-256 is that of those bytes, as its scan's
+    storage key, and its SHA-256 is that of those bytes, as its series'
     manifest records them (the manifest is the list, kept on the storage
-    beside the scan's files, of every file of the scan with its key, place,
+    beside the series' files, of every file of the series with its key, place,
     size and SHA-256). In this version every instance is its own object,
-    "data/<subject>/<session>/<scan>/<SOP Instance UID>.dcm", so offset is 0
+    "data/<patient>/<study>/<series>/<SOP Instance UID>.dcm", so offset is 0
     and length is the object's size; a later version may place several
     instances in one object, and an instance keeps its own place, length,
     SHA-256 and download path. A key is opaque to a client, which compares
@@ -220,7 +220,7 @@ class DataServiceServicer:
     resumed where it stopped, or a value a BulkDataURI names
     (MetadataService), with any HTTP client:
 
-    GET /tenants/<tenant>/instances/<subject>/<session>/<scan>/<instance id>
+    GET /tenants/<tenant>/instances/<patient>/<study>/<series>/<instance id>
     Authorization: Bearer nopacs_<id>_<secret>
 
     on the API's port, with the same key, grants and audit as every method.
@@ -240,7 +240,7 @@ class DataServiceServicer:
     answered 404, never redirected (301), so no form of a path reaches
     what another form names. Each label must pass the label rule and the
     id its own; the instance is looked up by its id, the catalog's
-    primary key, and its subject, session and scan labels are compared
+    primary key, and its patient, study and series labels are compared
     byte for byte with the path's, or the answer is 404. Only an
     instance the tenant holds, archived and confirmed by its reception,
     is found: one a reception has claimed and not yet archived is
@@ -307,11 +307,11 @@ class DataServiceServicer:
     answered. No deadline is applied; a
     download whose client reads nothing for 5 minutes is ended by
     closing its connection. A client that fetches the BulkDataURIs of a
-    scan in parallel keeps a small pool of downloads, a few at once:
+    series in parallel keeps a small pool of downloads, a few at once:
     they share the caller's 16 with its streams and its DICOMweb
     requests, and the seventeenth is refused rather than queued.
-    - Logs. The audit entry of a download has the scan's path,
-    "<subject>/<session>/<scan>", as its object (a label that is not
+    - Logs. The audit entry of a download has the series' path,
+    "<patient>/<study>/<series>", as its object (a label that is not
     valid is written "invalid" in it), and in details whether a range
     and a window were asked for and how many bytes were sent; never the
     instance id or a key, since in this version each holds a SOP
@@ -328,13 +328,13 @@ class DataServiceServicer:
     """
 
     def ReadFiles(self, request, context):
-        """ReadFiles streams the instances of one instance, one scan, one session
-        or one subject, in the order of the tuple (session label, scan label,
+        """ReadFiles streams the instances of one instance, one series, one study
+        or one patient, in the order of the tuple (study label, series label,
         instance id), each label folded (ASCII letters in lower case) and each
         part compared in byte order; the levels a request names are the same
-        for every instance, so a scan's instances come by instance id. The
-        instances of each scan are preceded by a marker of the scan (a
-        ReadFilesResponse with scan set), and each instance by its
+        for every instance, so a series' instances come by instance id. The
+        instances of each series are preceded by a marker of the series (a
+        ReadFilesResponse with series set), and each instance by its
         announcement (with file set), then its bytes in order (each with chunk
         set). An instance's chunks hold its bytes from the first to the last,
         their offsets following on with no gap, and the last ends at its
@@ -343,13 +343,13 @@ class DataServiceServicer:
         the server may send larger ones later without a change of the
         contract, always under the 4 MB a stock gRPC client accepts.
 
-        The instances of a scan are those its manifest lists when the stream
-        reaches the scan, every one of them held by the tenant (an instance a
+        The instances of a series are those its manifest lists when the stream
+        reaches the series, every one of them held by the tenant (an instance a
         reception has claimed and not yet archived is in no manifest; named
-        by instance_id, it is not found, as one that does not exist), and the scan's marker carries that manifest's
+        by instance_id, it is not found, as one that does not exist), and the series' marker carries that manifest's
         SHA-256: a client that compares it with the one it held, or with
-        Scan.manifest_sha256 of a listing, sees when a scan changed behind its
-        position, and reads that scan again. A stream that ends before the
+        Series.manifest_sha256 of a listing, sees when a series changed behind its
+        position, and reads that series again. A stream that ends before the
         last instance (the client went away, the server stopped, a storage
         stopped answering) is resumed by a new call with start_after set to the
         position of the last instance the client received whole and checked:
@@ -364,8 +364,8 @@ class DataServiceServicer:
 
         Role: reader on the tenant.
         Audit: one entry in the tenant's log when the stream opens, with the
-        path asked for ("<subject>", "<subject>/<session>" or
-        "<subject>/<session>/<scan>", a label that is not valid written
+        path asked for ("<patient>", "<patient>/<study>" or
+        "<patient>/<study>/<series>", a label that is not valid written
         "invalid") as its object, and in details whether an instance and
         start_after were given, and announce_only (an instance id is recorded
         only as present, since in this version it holds an identifier as
@@ -375,7 +375,7 @@ class DataServiceServicer:
         does not exist, for a caller who may not list every tenant), invalid
         (also a level named without the levels above it, a start_after that
         does not name a position inside what is asked for), not found (the
-        tenant has no such subject, session or scan, or the scan no instance
+        tenant has no such patient, study or series, or the series no instance
         with that id; a tenant that does not exist, for a caller who may list
         every tenant), unavailable (the tenant's database or a storage does
         not answer, when the stream opens or while it is open, or the tenant
@@ -384,13 +384,13 @@ class DataServiceServicer:
         SHA-256 of its manifest, or a scrub found it missing or damaged and
         marked it (ScrubJob), when the instance is announced and the stream
         ends before any of its bytes, so a call with start_after at that
-        instance goes on past it; the message names its scan, and the bytes of
+        instance goes on past it; the message names its series, and the bytes of
         that instance already sent are not to be kept), resource exhausted
         (the caller, a key or the local operator, already holds 16 open
         reads, shared by the streams of this method, downloads and the
         DICOMweb requests that read the archive, or the server holds 256).
         Limits: no deadline is applied to the stream when the client sends
-        none, since a subject's instances may take hours; the 30-second
+        none, since a patient's instances may take hours; the 30-second
         default of other calls does not hold here. A stream whose client reads
         nothing for 5 minutes is ended as deadline exceeded, so a client that
         stalls does not hold a storage's connection for ever.
@@ -401,16 +401,16 @@ class DataServiceServicer:
 
     def MakeLinks(self, request, context):
         """MakeLinks makes download links: for one instance, or for each instance
-        of a scan, a URL that any HTTP client fetches without a key (a
+        of a series, a URL that any HTTP client fetches without a key (a
         browser, a tool, a pipeline's node) for a short time. A link is the
         plain HTTP download above with a signed token in its query,
 
-        	GET /tenants/<tenant>/instances/<subject>/<session>/<scan>/<instance id>?link=<token>
+        	GET /tenants/<tenant>/instances/<patient>/<study>/<series>/<instance id>?link=<token>
 
         fetched on the API's port with no Authorization header (a request that
         carries both a link and a key is refused as a malformed key). The token
         is signed with a key derived from the installation key file, names the
-        key that made it, the tenant, the scan, the instance, the SHA-256 of the
+        key that made it, the tenant, the series, the instance, the SHA-256 of the
         instance's bytes and the moment it ends, and holds nothing secret beyond
         what the path and the answer already say; it is kept nowhere, so a link
         cannot be withdrawn on its own. The parameter is read only when its key
@@ -424,7 +424,7 @@ class DataServiceServicer:
         403 for the grant), and a download in progress is ended as a
         download's is. The link lets its holder fetch the one instance it
         names, as a reader, and nothing else: its token on another instance,
-        scan or tenant is refused (403), and on any other route it is not read,
+        series or tenant is refused (403), and on any other route it is not read,
         so such a request carries no key (401). Past its end it is refused
         (401). A masked key's link to an instance archived as received is
         refused, as the masked key's own download is. An instance deleted, or
@@ -460,20 +460,20 @@ class DataServiceServicer:
 
         The URLs in the answer are relative to the API's address: the path
         and query only, to be joined to the address the client called; the
-        clients do so. Each instance's link ends at expire_time; a scan's
+        clients do so. Each instance's link ends at expire_time; a series'
         instances are answered a page at a time, each page made when it is
         asked for.
 
         Role: reader on the tenant.
-        Audit: one entry in the tenant's log, with the scan's path
-        ("<subject>/<session>/<scan>") as its object, and in details whether
+        Audit: one entry in the tenant's log, with the series' path
+        ("<patient>/<study>/<series>") as its object, and in details whether
         an instance was named, how many links were made, and their lifetime
         in seconds; never a token.
         Errors: unauthenticated, permission denied (no grant; a masked key and
-        an instance, or a scan, archived as received), invalid (a label or an
+        an instance, or a series, archived as received), invalid (a label or an
         id that is not one; a lifetime below 1 second or over the setting
         download.link-lifetime, at most 15 minutes; a page_token not from this
-        request), not found (the tenant has no such scan, or the scan no such
+        request), not found (the tenant has no such series, or the series no such
         instance), failed precondition (the local socket's operator, which
         holds no key to revoke: it makes links with a key), unavailable.
         """
@@ -504,7 +504,7 @@ def add_DataServiceServicer_to_server(servicer, server):
  # This class is part of an EXPERIMENTAL API.
 class DataService:
     """DataService answers the archived instances of a tenant: the DICOM files
-    of an instance, a scan, a session or a subject, each as it was archived,
+    of an instance, a series, a study or a patient, each as it was archived,
     byte for byte.
 
     What a reader reads. Until a later version de-identifies files at
@@ -512,13 +512,13 @@ class DataService:
     tenant downloads it as it was received, identifying data included.
 
     Instances, keys and places. An instance is named by the labels of its
-    scan and its instance id, unique in the tenant. Its bytes are a place in
+    series and its instance id, unique in the tenant. Its bytes are a place in
     a stored object: the length bytes from offset in the object at its
-    storage key, and its SHA-256 is that of those bytes, as its scan's
+    storage key, and its SHA-256 is that of those bytes, as its series'
     manifest records them (the manifest is the list, kept on the storage
-    beside the scan's files, of every file of the scan with its key, place,
+    beside the series' files, of every file of the series with its key, place,
     size and SHA-256). In this version every instance is its own object,
-    "data/<subject>/<session>/<scan>/<SOP Instance UID>.dcm", so offset is 0
+    "data/<patient>/<study>/<series>/<SOP Instance UID>.dcm", so offset is 0
     and length is the object's size; a later version may place several
     instances in one object, and an instance keeps its own place, length,
     SHA-256 and download path. A key is opaque to a client, which compares
@@ -537,7 +537,7 @@ class DataService:
     resumed where it stopped, or a value a BulkDataURI names
     (MetadataService), with any HTTP client:
 
-    GET /tenants/<tenant>/instances/<subject>/<session>/<scan>/<instance id>
+    GET /tenants/<tenant>/instances/<patient>/<study>/<series>/<instance id>
     Authorization: Bearer nopacs_<id>_<secret>
 
     on the API's port, with the same key, grants and audit as every method.
@@ -557,7 +557,7 @@ class DataService:
     answered 404, never redirected (301), so no form of a path reaches
     what another form names. Each label must pass the label rule and the
     id its own; the instance is looked up by its id, the catalog's
-    primary key, and its subject, session and scan labels are compared
+    primary key, and its patient, study and series labels are compared
     byte for byte with the path's, or the answer is 404. Only an
     instance the tenant holds, archived and confirmed by its reception,
     is found: one a reception has claimed and not yet archived is
@@ -624,11 +624,11 @@ class DataService:
     answered. No deadline is applied; a
     download whose client reads nothing for 5 minutes is ended by
     closing its connection. A client that fetches the BulkDataURIs of a
-    scan in parallel keeps a small pool of downloads, a few at once:
+    series in parallel keeps a small pool of downloads, a few at once:
     they share the caller's 16 with its streams and its DICOMweb
     requests, and the seventeenth is refused rather than queued.
-    - Logs. The audit entry of a download has the scan's path,
-    "<subject>/<session>/<scan>", as its object (a label that is not
+    - Logs. The audit entry of a download has the series' path,
+    "<patient>/<study>/<series>", as its object (a label that is not
     valid is written "invalid" in it), and in details whether a range
     and a window were asked for and how many bytes were sent; never the
     instance id or a key, since in this version each holds a SOP

@@ -11,7 +11,7 @@ import (
 // pipeline: every forward rule whose condition holds forwards the
 // reception, not only the first; a rule makes one job per series the
 // reception brought, or, with a series filter, per series whose first file
-// it holds for, naming that series' scan, and none for the others; a rule whose condition reads an attribute the file
+// it holds for, naming that Series Instance UID's series, and none for the others; a rule whose condition reads an attribute the file
 // does not hold is false and forwards nothing; a destination profile goes
 // with its job; and the records name each rule with the series it sent.
 func TestRouteForwardRulesAllFire(t *testing.T) {
@@ -34,30 +34,30 @@ func TestRouteForwardRulesAllFire(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	scans, _, err := e.store.ReceptionScans(e.ctx, r.ID)
+	seriesList, _, err := e.store.ReceptionSeries(e.ctx, r.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var smartScan string
-	for _, sc := range scans {
+	var smartSeries string
+	for _, sc := range seriesList {
 		if sc.Instances == 5 {
-			smartScan = sc.Label
+			smartSeries = sc.Label
 		}
 	}
 	got := map[string]tenant.Job{}
 	for _, j := range jobs {
-		got[j.Sender+"/"+j.Target.ScanLabel] = j
+		got[j.Sender+"/"+j.Target.SeriesLabel] = j
 	}
-	if len(jobs) != 1+len(scans) {
-		t.Errorf("%d forwards, want %d (every to pacs for each of %d scans, the SmartScore series to ai): %v", len(jobs), 1+len(scans), len(scans), got)
+	if len(jobs) != 1+len(seriesList) {
+		t.Errorf("%d forwards, want %d (every to pacs for each of %d series, the SmartScore series to ai): %v", len(jobs), 1+len(seriesList), len(seriesList), got)
 	}
-	for _, sc := range scans {
+	for _, sc := range seriesList {
 		if j, ok := got["pacs/"+sc.Label]; !ok || j.Profile != dest {
-			t.Errorf("the forward of every for scan %s: %+v, want that scan with profile %v", sc.Label, j, dest)
+			t.Errorf("the forward of every for series %s: %+v, want that series with profile %v", sc.Label, j, dest)
 		}
 	}
-	if _, ok := got["ai/"+smartScan]; !ok || smartScan == "" {
-		t.Errorf("no forward to ai of the SmartScore scan %q: %v", smartScan, got)
+	if _, ok := got["ai/"+smartSeries]; !ok || smartSeries == "" {
+		t.Errorf("no forward to ai of the SmartScore series %q: %v", smartSeries, got)
 	}
 	hits, err := e.store.RouteHits(e.ctx, "dimse", 1)
 	if err != nil {
@@ -77,7 +77,7 @@ func TestRouteForwardRulesAllFire(t *testing.T) {
 }
 
 // TestRouteLateArrivalForwardsItsOwnSeries guards that forward rules are
-// each reception's own: a later arrival of a session goes where the first
+// each reception's own: a later arrival of a study goes where the first
 // did, and is forwarded by the rules the receiver runs when it is
 // identified, over its own series, never the first arrival's.
 func TestRouteLateArrivalForwardsItsOwnSeries(t *testing.T) {
@@ -98,7 +98,7 @@ func TestRouteLateArrivalForwardsItsOwnSeries(t *testing.T) {
 
 // TestRouteUnfilteredForwardSendsOnlyItsOwnSeries guards that a forward
 // rule with no series filter, judged over one reception's first file, sends
-// only the scans that reception brought: an earlier arrival's series, which
+// only the series that reception brought: an earlier arrival's series, which
 // the rule never held for, is not sent to the rule's senders.
 func TestRouteUnfilteredForwardSendsOnlyItsOwnSeries(t *testing.T) {
 	e := newEnv(t, envOptions{routing: &tenant.RuleSet{Forward: []tenant.ForwardRule{
@@ -114,7 +114,7 @@ func TestRouteUnfilteredForwardSendsOnlyItsOwnSeries(t *testing.T) {
 	if len(late.Route.Forwards) != 1 {
 		t.Fatalf("the late arrival's forwards: %+v", late.Route.Forwards)
 	}
-	brought, _, err := e.store.ReceptionScans(e.ctx, late.ID)
+	brought, _, err := e.store.ReceptionSeries(e.ctx, late.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,15 +125,15 @@ func TestRouteUnfilteredForwardSendsOnlyItsOwnSeries(t *testing.T) {
 	sent := map[string]bool{}
 	for _, j := range jobs {
 		if j.Sender == "pacs" {
-			sent[j.Target.ScanLabel] = true
+			sent[j.Target.SeriesLabel] = true
 		}
 	}
 	if len(sent) != len(brought) || len(brought) == 0 {
-		t.Errorf("the rule sent scans %v, want exactly the %d the late arrival brought", sent, len(brought))
+		t.Errorf("the rule sent series %v, want exactly the %d the late arrival brought", sent, len(brought))
 	}
 	for _, s := range brought {
 		if !sent[s.Label] {
-			t.Errorf("the scan %s the late arrival brought is not sent (sent: %v)", s.Label, sent)
+			t.Errorf("the series %s the late arrival brought is not sent (sent: %v)", s.Label, sent)
 		}
 	}
 }

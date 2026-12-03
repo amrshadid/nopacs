@@ -2,7 +2,7 @@
 (scripts/prove/whole.py) use that is not a check: an S3 server in a
 container of its own, read by boto3; a second tenant on the same
 installation; a DICOM peer of pynetdicom; the event feed and the ReadFiles
-stream read over the Connect protocol by Python's standard library; the scan
+stream read over the Connect protocol by Python's standard library; the series
 sidecars read from a directory storage; and dcmtk's storescu with the
 arguments a group chooses. Nothing here imports NoPACs' code.
 """
@@ -281,10 +281,10 @@ def read_files_raw(p, body, timeout=120):
     return status, {k: (s, bytes(b)) for k, (s, b) in out.items()}, err, chunks
 
 
-# ---- the scan sidecars on a directory storage ----
+# ---- the series sidecars on a directory storage ----
 
 def sidecar_lines(root):
-    """{SOP Instance UID: [line, ...]} of every scan sidecar under a
+    """{SOP Instance UID: [line, ...]} of every series sidecar under a
     directory storage's meta/ tree, each line as JSON; a sidecar is any file
     there that is not a manifest and whose first line says a version."""
     out = {}

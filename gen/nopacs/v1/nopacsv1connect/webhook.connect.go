@@ -164,7 +164,7 @@ type WebhookServiceClient interface {
 	// unspecified or named twice, more than 16 types; a format or mode this
 	// version does not know, the FHIR server mode without the FHIR format or
 	// with a URL that has a query, the FHIR format with an event type other
-	// than session_settled and session_completed, a credential without the FHIR
+	// than study_settled and study_completed, a credential without the FHIR
 	// server mode or longer than 4096 bytes, a format other than event JSON, or
 	// allow_identified, for the installation's webhooks), permission denied
 	// also for allow_identified from a caller who is not an admin on the
@@ -238,7 +238,7 @@ type WebhookServiceClient interface {
 	// unspecified or named twice, more than 16 types; a format or mode this
 	// version does not know, the FHIR server mode without the FHIR format or
 	// with a URL that has a query, the FHIR format with an event type other
-	// than session_settled and session_completed, a credential without the FHIR
+	// than study_settled and study_completed, a credential without the FHIR
 	// server mode or longer than 4096 bytes, a format other than event JSON, or
 	// allow_identified, for the installation's webhooks; an empty mask, a path
 	// that is not one of those; a URL changed without the credential it holds;
@@ -396,7 +396,7 @@ type WebhookServiceHandler interface {
 	// unspecified or named twice, more than 16 types; a format or mode this
 	// version does not know, the FHIR server mode without the FHIR format or
 	// with a URL that has a query, the FHIR format with an event type other
-	// than session_settled and session_completed, a credential without the FHIR
+	// than study_settled and study_completed, a credential without the FHIR
 	// server mode or longer than 4096 bytes, a format other than event JSON, or
 	// allow_identified, for the installation's webhooks), permission denied
 	// also for allow_identified from a caller who is not an admin on the
@@ -470,7 +470,7 @@ type WebhookServiceHandler interface {
 	// unspecified or named twice, more than 16 types; a format or mode this
 	// version does not know, the FHIR server mode without the FHIR format or
 	// with a URL that has a query, the FHIR format with an event type other
-	// than session_settled and session_completed, a credential without the FHIR
+	// than study_settled and study_completed, a credential without the FHIR
 	// server mode or longer than 4096 bytes, a format other than event JSON, or
 	// allow_identified, for the installation's webhooks; an empty mask, a path
 	// that is not one of those; a URL changed without the credential it holds;

@@ -43,18 +43,18 @@ const (
 	// database and is never answered; the page token carries it.
 	CatalogOrder_CATALOG_ORDER_NEWEST CatalogOrder = 1
 	// Parent first, the order a person reads a tree in: by the folded label
-	// of the subject, then of the session, then of the scan, down to the
+	// of the patient, then of the study, then of the series, down to the
 	// level listed, each in byte order (digits, then letters, with "-", "."
 	// and "_" where their bytes place them). Folded labels are unique at each
 	// level, so the order is total.
 	CatalogOrder_CATALOG_ORDER_LABEL CatalogOrder = 2
-	// Sessions only: by study_date, latest first, then by the server's id of
-	// the session, highest first. Sessions with no study date are not listed
+	// Studies only: by study_date, latest first, then by the server's id of
+	// the study, highest first. Studies with no study date are not listed
 	// in this order.
 	CatalogOrder_CATALOG_ORDER_STUDY_DATE CatalogOrder = 3
-	// Scans only: by the folded form of series_description (ASCII letters in
-	// lower case), in byte order, then by the server's id of the scan,
-	// lowest first. Scans with no series description are not listed in this
+	// Series only: by the folded form of series_description (ASCII letters in
+	// lower case), in byte order, then by the server's id of the series,
+	// lowest first. Series with no series description are not listed in this
 	// order.
 	CatalogOrder_CATALOG_ORDER_SERIES_DESCRIPTION CatalogOrder = 4
 )
@@ -104,47 +104,47 @@ func (CatalogOrder) EnumDescriptor() ([]byte, []int) {
 	return file_nopacs_v1_catalog_proto_rawDescGZIP(), []int{0}
 }
 
-// Subject is a person or an animal studied, as the catalog holds it.
-type Subject struct {
+// Patient is a person or an animal studied, as the catalog holds it.
+type Patient struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Its label, unique in the tenant.
 	Label string `protobuf:"bytes,1,opt,name=label,proto3" json:"label,omitempty"`
-	// How many sessions it has.
-	SessionCount int64 `protobuf:"varint,2,opt,name=session_count,json=sessionCount,proto3" json:"session_count,omitempty"`
-	// How many instances (one file each) its sessions hold.
+	// How many studies it has.
+	StudyCount int64 `protobuf:"varint,2,opt,name=study_count,json=studyCount,proto3" json:"study_count,omitempty"`
+	// How many instances (one file each) its studies hold.
 	InstanceCount int64 `protobuf:"varint,3,opt,name=instance_count,json=instanceCount,proto3" json:"instance_count,omitempty"`
 	// The bytes of those files, as archived: each file's DICOM file header
 	// and data set.
 	SizeBytes int64 `protobuf:"varint,4,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
-	// When its first file was archived: when the subject was cataloged.
+	// When its first file was archived: when the patient was cataloged.
 	ArchiveTime *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=archive_time,json=archiveTime,proto3" json:"archive_time,omitempty"`
 	// When a file was last archived into it. Equal to archive_time until a
 	// later reception adds to it.
 	UpdateTime *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
-	// Its stable id: "sub_" and 16 characters of a-z and 2-7, given when it
+	// Its stable id: "pat_" and 16 characters of a-z and 2-7, given when it
 	// was first cataloged and kept by every relabel, move and edit, so a
 	// platform keeps it as its reference where a label may change. Random,
-	// never a value of the data. A merge keeps the surviving subject's id; the
+	// never a value of the data. A merge keeps the surviving patient's id; the
 	// merged one's then answers not found with the reason MERGED.
 	Id            string `protobuf:"bytes,7,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *Subject) Reset() {
-	*x = Subject{}
+func (x *Patient) Reset() {
+	*x = Patient{}
 	mi := &file_nopacs_v1_catalog_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *Subject) String() string {
+func (x *Patient) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*Subject) ProtoMessage() {}
+func (*Patient) ProtoMessage() {}
 
-func (x *Subject) ProtoReflect() protoreflect.Message {
+func (x *Patient) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_catalog_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -156,66 +156,66 @@ func (x *Subject) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use Subject.ProtoReflect.Descriptor instead.
-func (*Subject) Descriptor() ([]byte, []int) {
+// Deprecated: Use Patient.ProtoReflect.Descriptor instead.
+func (*Patient) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_catalog_proto_rawDescGZIP(), []int{0}
 }
 
-func (x *Subject) GetLabel() string {
+func (x *Patient) GetLabel() string {
 	if x != nil {
 		return x.Label
 	}
 	return ""
 }
 
-func (x *Subject) GetSessionCount() int64 {
+func (x *Patient) GetStudyCount() int64 {
 	if x != nil {
-		return x.SessionCount
+		return x.StudyCount
 	}
 	return 0
 }
 
-func (x *Subject) GetInstanceCount() int64 {
+func (x *Patient) GetInstanceCount() int64 {
 	if x != nil {
 		return x.InstanceCount
 	}
 	return 0
 }
 
-func (x *Subject) GetSizeBytes() int64 {
+func (x *Patient) GetSizeBytes() int64 {
 	if x != nil {
 		return x.SizeBytes
 	}
 	return 0
 }
 
-func (x *Subject) GetArchiveTime() *timestamppb.Timestamp {
+func (x *Patient) GetArchiveTime() *timestamppb.Timestamp {
 	if x != nil {
 		return x.ArchiveTime
 	}
 	return nil
 }
 
-func (x *Subject) GetUpdateTime() *timestamppb.Timestamp {
+func (x *Patient) GetUpdateTime() *timestamppb.Timestamp {
 	if x != nil {
 		return x.UpdateTime
 	}
 	return nil
 }
 
-func (x *Subject) GetId() string {
+func (x *Patient) GetId() string {
 	if x != nil {
 		return x.Id
 	}
 	return ""
 }
 
-// Session is one study of a subject, as the catalog holds it.
-type Session struct {
+// Study is one study of a patient, as the catalog holds it.
+type Study struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The label of its subject.
-	SubjectLabel string `protobuf:"bytes,1,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
-	// Its label, unique in its subject.
+	// The label of its patient.
+	PatientLabel string `protobuf:"bytes,1,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
+	// Its label, unique in its patient.
 	Label string `protobuf:"bytes,2,opt,name=label,proto3" json:"label,omitempty"`
 	// Its Study Instance UID (0020,000D), as received (PS3.3 C.7.2.1),
 	// unique in the tenant.
@@ -224,16 +224,16 @@ type Session struct {
 	// value representation, "YYYYMMDD" (PS3.5 6.2). Empty when its files did
 	// not hold one, or held a value that is not a valid date.
 	StudyDate string `protobuf:"bytes,4,opt,name=study_date,json=studyDate,proto3" json:"study_date,omitempty"`
-	// The Modality (0008,0060) values of its scans, each once, in byte
+	// The Modality (0008,0060) values of its series, each once, in byte
 	// order, such as ["MR", "SR"].
 	Modalities []string `protobuf:"bytes,5,rep,name=modalities,proto3" json:"modalities,omitempty"`
-	// How many scans it has.
-	ScanCount int64 `protobuf:"varint,6,opt,name=scan_count,json=scanCount,proto3" json:"scan_count,omitempty"`
-	// How many instances its scans hold.
+	// How many series it has.
+	SeriesCount int64 `protobuf:"varint,6,opt,name=series_count,json=seriesCount,proto3" json:"series_count,omitempty"`
+	// How many instances its series hold.
 	InstanceCount int64 `protobuf:"varint,7,opt,name=instance_count,json=instanceCount,proto3" json:"instance_count,omitempty"`
 	// The bytes of those files, as archived.
 	SizeBytes int64 `protobuf:"varint,8,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
-	// The name of the storage its files are on. Every file of a session is on
+	// The name of the storage its files are on. Every file of a study is on
 	// one storage.
 	Storage string `protobuf:"bytes,9,opt,name=storage,proto3" json:"storage,omitempty"`
 	// The name of the receiver whose reception first archived into it. A
@@ -245,34 +245,35 @@ type Session struct {
 	UpdateTime *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=update_time,json=updateTime,proto3" json:"update_time,omitempty"`
 	// True when this answer leaves out the values read from its files:
 	// study_instance_uid, study_date and modalities are empty. It is set for
-	// a masked key (a key made for an AI agent) reading a session a receiver
+	// a masked key (a key made for an AI agent) reading a study a receiver
 	// that keeps files as received archived, where those values are the
 	// sender's originals and are in no de-identified form. An empty value
 	// with this false means the files held none.
 	ValuesWithheld bool `protobuf:"varint,13,opt,name=values_withheld,json=valuesWithheld,proto3" json:"values_withheld,omitempty"`
-	// Its stable id: "ses_" and 16 characters of a-z and 2-7, kept by every
-	// relabel, move and edit (Subject.id says more).
+	// Its stable id: "stu_" and 16 characters of a-z and 2-7, kept by every
+	// relabel, move and edit (Patient.id says more).
 	Id string `protobuf:"bytes,14,opt,name=id,proto3" json:"id,omitempty"`
-	// The stable id of its subject; a move to another subject changes it.
-	SubjectId     string `protobuf:"bytes,15,opt,name=subject_id,json=subjectId,proto3" json:"subject_id,omitempty"`
+	// The archive's stable id of its patient ("pat_..."), not a DICOM Patient
+	// ID; a move to another patient changes it.
+	PatientId     string `protobuf:"bytes,15,opt,name=patient_id,json=patientId,proto3" json:"patient_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *Session) Reset() {
-	*x = Session{}
+func (x *Study) Reset() {
+	*x = Study{}
 	mi := &file_nopacs_v1_catalog_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *Session) String() string {
+func (x *Study) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*Session) ProtoMessage() {}
+func (*Study) ProtoMessage() {}
 
-func (x *Session) ProtoReflect() protoreflect.Message {
+func (x *Study) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_catalog_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -284,124 +285,124 @@ func (x *Session) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use Session.ProtoReflect.Descriptor instead.
-func (*Session) Descriptor() ([]byte, []int) {
+// Deprecated: Use Study.ProtoReflect.Descriptor instead.
+func (*Study) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_catalog_proto_rawDescGZIP(), []int{1}
 }
 
-func (x *Session) GetSubjectLabel() string {
+func (x *Study) GetPatientLabel() string {
 	if x != nil {
-		return x.SubjectLabel
+		return x.PatientLabel
 	}
 	return ""
 }
 
-func (x *Session) GetLabel() string {
+func (x *Study) GetLabel() string {
 	if x != nil {
 		return x.Label
 	}
 	return ""
 }
 
-func (x *Session) GetStudyInstanceUid() string {
+func (x *Study) GetStudyInstanceUid() string {
 	if x != nil {
 		return x.StudyInstanceUid
 	}
 	return ""
 }
 
-func (x *Session) GetStudyDate() string {
+func (x *Study) GetStudyDate() string {
 	if x != nil {
 		return x.StudyDate
 	}
 	return ""
 }
 
-func (x *Session) GetModalities() []string {
+func (x *Study) GetModalities() []string {
 	if x != nil {
 		return x.Modalities
 	}
 	return nil
 }
 
-func (x *Session) GetScanCount() int64 {
+func (x *Study) GetSeriesCount() int64 {
 	if x != nil {
-		return x.ScanCount
+		return x.SeriesCount
 	}
 	return 0
 }
 
-func (x *Session) GetInstanceCount() int64 {
+func (x *Study) GetInstanceCount() int64 {
 	if x != nil {
 		return x.InstanceCount
 	}
 	return 0
 }
 
-func (x *Session) GetSizeBytes() int64 {
+func (x *Study) GetSizeBytes() int64 {
 	if x != nil {
 		return x.SizeBytes
 	}
 	return 0
 }
 
-func (x *Session) GetStorage() string {
+func (x *Study) GetStorage() string {
 	if x != nil {
 		return x.Storage
 	}
 	return ""
 }
 
-func (x *Session) GetReceiver() string {
+func (x *Study) GetReceiver() string {
 	if x != nil {
 		return x.Receiver
 	}
 	return ""
 }
 
-func (x *Session) GetArchiveTime() *timestamppb.Timestamp {
+func (x *Study) GetArchiveTime() *timestamppb.Timestamp {
 	if x != nil {
 		return x.ArchiveTime
 	}
 	return nil
 }
 
-func (x *Session) GetUpdateTime() *timestamppb.Timestamp {
+func (x *Study) GetUpdateTime() *timestamppb.Timestamp {
 	if x != nil {
 		return x.UpdateTime
 	}
 	return nil
 }
 
-func (x *Session) GetValuesWithheld() bool {
+func (x *Study) GetValuesWithheld() bool {
 	if x != nil {
 		return x.ValuesWithheld
 	}
 	return false
 }
 
-func (x *Session) GetId() string {
+func (x *Study) GetId() string {
 	if x != nil {
 		return x.Id
 	}
 	return ""
 }
 
-func (x *Session) GetSubjectId() string {
+func (x *Study) GetPatientId() string {
 	if x != nil {
-		return x.SubjectId
+		return x.PatientId
 	}
 	return ""
 }
 
-// Scan is one series of a session, as the catalog holds it.
-type Scan struct {
+// Series is one series of a study, as the catalog holds it.
+type Series struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The label of its subject.
-	SubjectLabel string `protobuf:"bytes,1,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
-	// The label of its session.
-	SessionLabel string `protobuf:"bytes,2,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
-	// Its label, unique in its session.
+	// The label of its patient.
+	PatientLabel string `protobuf:"bytes,1,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
+	// The label of its study.
+	StudyLabel string `protobuf:"bytes,2,opt,name=study_label,json=studyLabel,proto3" json:"study_label,omitempty"`
+	// Its label, unique in its study.
 	Label string `protobuf:"bytes,3,opt,name=label,proto3" json:"label,omitempty"`
 	// Its Series Instance UID (0020,000E), as received (PS3.3 C.7.3.1),
 	// unique in the tenant.
@@ -420,13 +421,13 @@ type Scan struct {
 	InstanceCount int64 `protobuf:"varint,8,opt,name=instance_count,json=instanceCount,proto3" json:"instance_count,omitempty"`
 	// The bytes of those files, as archived.
 	SizeBytes int64 `protobuf:"varint,9,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
-	// The name of the storage its files are on, its session's.
+	// The name of the storage its files are on, its study's.
 	Storage string `protobuf:"bytes,10,opt,name=storage,proto3" json:"storage,omitempty"`
 	// The SHA-256 of its manifest as last written, in lowercase hexadecimal,
 	// 64 characters. The manifest is the list, kept on the storage beside the
-	// scan's files, of every file of the scan with its key, size and SHA-256.
-	// It changes only when the scan's files do, so a client that holds a copy
-	// of the scan knows from this alone whether its copy is still whole.
+	// series' files, of every file of the series with its key, size and SHA-256.
+	// It changes only when the series' files do, so a client that holds a copy
+	// of the series knows from this alone whether its copy is still whole.
 	ManifestSha256 string `protobuf:"bytes,11,opt,name=manifest_sha256,json=manifestSha256,proto3" json:"manifest_sha256,omitempty"`
 	// The name of the receiver whose reception first archived into it.
 	Receiver string `protobuf:"bytes,12,opt,name=receiver,proto3" json:"receiver,omitempty"`
@@ -437,36 +438,37 @@ type Scan struct {
 	// True when this answer leaves out the values read from its files:
 	// series_instance_uid, modality, series_description and series_number
 	// are empty or absent. It is set for a masked key (a key made for an AI
-	// agent) reading a scan a receiver that keeps files as received
+	// agent) reading a series a receiver that keeps files as received
 	// archived, where those values are the sender's originals and are in no
 	// de-identified form. An empty value with this false means the files
 	// held none.
 	ValuesWithheld bool `protobuf:"varint,15,opt,name=values_withheld,json=valuesWithheld,proto3" json:"values_withheld,omitempty"`
-	// Its stable id: "scn_" and 16 characters of a-z and 2-7, kept by every
-	// relabel, move and edit (Subject.id says more).
+	// Its stable id: "ser_" and 16 characters of a-z and 2-7, kept by every
+	// relabel, move and edit (Patient.id says more).
 	Id string `protobuf:"bytes,16,opt,name=id,proto3" json:"id,omitempty"`
-	// The stable id of its session.
-	SessionId string `protobuf:"bytes,17,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
-	// The stable id of its subject; a move of its session changes it.
-	SubjectId     string `protobuf:"bytes,18,opt,name=subject_id,json=subjectId,proto3" json:"subject_id,omitempty"`
+	// The archive's stable id of its study ("stu_..."), not a DICOM Study ID.
+	StudyId string `protobuf:"bytes,17,opt,name=study_id,json=studyId,proto3" json:"study_id,omitempty"`
+	// The archive's stable id of its patient ("pat_..."), not a DICOM Patient
+	// ID; a move of its study changes it.
+	PatientId     string `protobuf:"bytes,18,opt,name=patient_id,json=patientId,proto3" json:"patient_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *Scan) Reset() {
-	*x = Scan{}
+func (x *Series) Reset() {
+	*x = Series{}
 	mi := &file_nopacs_v1_catalog_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *Scan) String() string {
+func (x *Series) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*Scan) ProtoMessage() {}
+func (*Series) ProtoMessage() {}
 
-func (x *Scan) ProtoReflect() protoreflect.Message {
+func (x *Series) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_catalog_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -478,138 +480,138 @@ func (x *Scan) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use Scan.ProtoReflect.Descriptor instead.
-func (*Scan) Descriptor() ([]byte, []int) {
+// Deprecated: Use Series.ProtoReflect.Descriptor instead.
+func (*Series) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_catalog_proto_rawDescGZIP(), []int{2}
 }
 
-func (x *Scan) GetSubjectLabel() string {
+func (x *Series) GetPatientLabel() string {
 	if x != nil {
-		return x.SubjectLabel
+		return x.PatientLabel
 	}
 	return ""
 }
 
-func (x *Scan) GetSessionLabel() string {
+func (x *Series) GetStudyLabel() string {
 	if x != nil {
-		return x.SessionLabel
+		return x.StudyLabel
 	}
 	return ""
 }
 
-func (x *Scan) GetLabel() string {
+func (x *Series) GetLabel() string {
 	if x != nil {
 		return x.Label
 	}
 	return ""
 }
 
-func (x *Scan) GetSeriesInstanceUid() string {
+func (x *Series) GetSeriesInstanceUid() string {
 	if x != nil {
 		return x.SeriesInstanceUid
 	}
 	return ""
 }
 
-func (x *Scan) GetModality() string {
+func (x *Series) GetModality() string {
 	if x != nil {
 		return x.Modality
 	}
 	return ""
 }
 
-func (x *Scan) GetSeriesDescription() string {
+func (x *Series) GetSeriesDescription() string {
 	if x != nil {
 		return x.SeriesDescription
 	}
 	return ""
 }
 
-func (x *Scan) GetSeriesNumber() int32 {
+func (x *Series) GetSeriesNumber() int32 {
 	if x != nil && x.SeriesNumber != nil {
 		return *x.SeriesNumber
 	}
 	return 0
 }
 
-func (x *Scan) GetInstanceCount() int64 {
+func (x *Series) GetInstanceCount() int64 {
 	if x != nil {
 		return x.InstanceCount
 	}
 	return 0
 }
 
-func (x *Scan) GetSizeBytes() int64 {
+func (x *Series) GetSizeBytes() int64 {
 	if x != nil {
 		return x.SizeBytes
 	}
 	return 0
 }
 
-func (x *Scan) GetStorage() string {
+func (x *Series) GetStorage() string {
 	if x != nil {
 		return x.Storage
 	}
 	return ""
 }
 
-func (x *Scan) GetManifestSha256() string {
+func (x *Series) GetManifestSha256() string {
 	if x != nil {
 		return x.ManifestSha256
 	}
 	return ""
 }
 
-func (x *Scan) GetReceiver() string {
+func (x *Series) GetReceiver() string {
 	if x != nil {
 		return x.Receiver
 	}
 	return ""
 }
 
-func (x *Scan) GetArchiveTime() *timestamppb.Timestamp {
+func (x *Series) GetArchiveTime() *timestamppb.Timestamp {
 	if x != nil {
 		return x.ArchiveTime
 	}
 	return nil
 }
 
-func (x *Scan) GetUpdateTime() *timestamppb.Timestamp {
+func (x *Series) GetUpdateTime() *timestamppb.Timestamp {
 	if x != nil {
 		return x.UpdateTime
 	}
 	return nil
 }
 
-func (x *Scan) GetValuesWithheld() bool {
+func (x *Series) GetValuesWithheld() bool {
 	if x != nil {
 		return x.ValuesWithheld
 	}
 	return false
 }
 
-func (x *Scan) GetId() string {
+func (x *Series) GetId() string {
 	if x != nil {
 		return x.Id
 	}
 	return ""
 }
 
-func (x *Scan) GetSessionId() string {
+func (x *Series) GetStudyId() string {
 	if x != nil {
-		return x.SessionId
+		return x.StudyId
 	}
 	return ""
 }
 
-func (x *Scan) GetSubjectId() string {
+func (x *Series) GetPatientId() string {
 	if x != nil {
-		return x.SubjectId
+		return x.PatientId
 	}
 	return ""
 }
 
-// ListSubjectsRequest asks for a page of a tenant's subjects. The
+// ListPatientsRequest asks for a page of a tenant's patients. The
 // combinations an index serves:
 //
 //   - order newest (or unspecified), with start_time and end_time or
@@ -617,23 +619,23 @@ func (x *Scan) GetSubjectId() string {
 //   - order label, with label_prefix or without it.
 //
 // Any other combination is invalid.
-type ListSubjectsRequest struct {
+type ListPatientsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The tenant, by name. Required.
 	Tenant string `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
-	// Only the subjects whose folded label starts with the folded form of
+	// Only the patients whose folded label starts with the folded form of
 	// this. Empty for every label; when given, a label or the start of one,
 	// under the label rule. Order label only.
 	LabelPrefix string `protobuf:"bytes,2,opt,name=label_prefix,json=labelPrefix,proto3" json:"label_prefix,omitempty"`
-	// Only the subjects first archived at or after this time. Absent for no
+	// Only the patients first archived at or after this time. Absent for no
 	// lower bound. Order newest only.
 	StartTime *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=start_time,json=startTime,proto3" json:"start_time,omitempty"`
-	// Only the subjects first archived before this time. Absent for no upper
+	// Only the patients first archived before this time. Absent for no upper
 	// bound. Must be after start_time when both are set. Order newest only.
 	EndTime *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=end_time,json=endTime,proto3" json:"end_time,omitempty"`
 	// The order of the answer: newest or label.
 	Order CatalogOrder `protobuf:"varint,5,opt,name=order,proto3,enum=nopacs.v1.CatalogOrder" json:"order,omitempty"`
-	// The most subjects to answer: zero means 100; at most 1000. A larger or
+	// The most patients to answer: zero means 100; at most 1000. A larger or
 	// negative value is invalid.
 	PageSize int32 `protobuf:"varint,6,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
 	// The next_page_token of the previous page, or empty for the first page.
@@ -644,20 +646,20 @@ type ListSubjectsRequest struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ListSubjectsRequest) Reset() {
-	*x = ListSubjectsRequest{}
+func (x *ListPatientsRequest) Reset() {
+	*x = ListPatientsRequest{}
 	mi := &file_nopacs_v1_catalog_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ListSubjectsRequest) String() string {
+func (x *ListPatientsRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ListSubjectsRequest) ProtoMessage() {}
+func (*ListPatientsRequest) ProtoMessage() {}
 
-func (x *ListSubjectsRequest) ProtoReflect() protoreflect.Message {
+func (x *ListPatientsRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_catalog_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -669,90 +671,90 @@ func (x *ListSubjectsRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListSubjectsRequest.ProtoReflect.Descriptor instead.
-func (*ListSubjectsRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use ListPatientsRequest.ProtoReflect.Descriptor instead.
+func (*ListPatientsRequest) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_catalog_proto_rawDescGZIP(), []int{3}
 }
 
-func (x *ListSubjectsRequest) GetTenant() string {
+func (x *ListPatientsRequest) GetTenant() string {
 	if x != nil {
 		return x.Tenant
 	}
 	return ""
 }
 
-func (x *ListSubjectsRequest) GetLabelPrefix() string {
+func (x *ListPatientsRequest) GetLabelPrefix() string {
 	if x != nil {
 		return x.LabelPrefix
 	}
 	return ""
 }
 
-func (x *ListSubjectsRequest) GetStartTime() *timestamppb.Timestamp {
+func (x *ListPatientsRequest) GetStartTime() *timestamppb.Timestamp {
 	if x != nil {
 		return x.StartTime
 	}
 	return nil
 }
 
-func (x *ListSubjectsRequest) GetEndTime() *timestamppb.Timestamp {
+func (x *ListPatientsRequest) GetEndTime() *timestamppb.Timestamp {
 	if x != nil {
 		return x.EndTime
 	}
 	return nil
 }
 
-func (x *ListSubjectsRequest) GetOrder() CatalogOrder {
+func (x *ListPatientsRequest) GetOrder() CatalogOrder {
 	if x != nil {
 		return x.Order
 	}
 	return CatalogOrder_CATALOG_ORDER_UNSPECIFIED
 }
 
-func (x *ListSubjectsRequest) GetPageSize() int32 {
+func (x *ListPatientsRequest) GetPageSize() int32 {
 	if x != nil {
 		return x.PageSize
 	}
 	return 0
 }
 
-func (x *ListSubjectsRequest) GetPageToken() string {
+func (x *ListPatientsRequest) GetPageToken() string {
 	if x != nil {
 		return x.PageToken
 	}
 	return ""
 }
 
-// ListSubjectsResponse is a page of subjects.
-type ListSubjectsResponse struct {
+// ListPatientsResponse is a page of patients.
+type ListPatientsResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The subjects of this page, in the order asked for.
-	Subjects []*Subject `protobuf:"bytes,1,rep,name=subjects,proto3" json:"subjects,omitempty"`
+	// The patients of this page, in the order asked for.
+	Patients []*Patient `protobuf:"bytes,1,rep,name=patients,proto3" json:"patients,omitempty"`
 	// The page_token that asks for the next page. Empty on the last page.
 	NextPageToken string `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
-	// How many subjects match the request, on every page alike. Answered
+	// How many patients match the request, on every page alike. Answered
 	// only when no filter is given, from the tenant's running total of its
-	// subjects; absent, meaning not known, when a filter is given, since
+	// patients; absent, meaning not known, when a filter is given, since
 	// only a count of the rows could tell.
 	TotalCount    *int64 `protobuf:"varint,3,opt,name=total_count,json=totalCount,proto3,oneof" json:"total_count,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ListSubjectsResponse) Reset() {
-	*x = ListSubjectsResponse{}
+func (x *ListPatientsResponse) Reset() {
+	*x = ListPatientsResponse{}
 	mi := &file_nopacs_v1_catalog_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ListSubjectsResponse) String() string {
+func (x *ListPatientsResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ListSubjectsResponse) ProtoMessage() {}
+func (*ListPatientsResponse) ProtoMessage() {}
 
-func (x *ListSubjectsResponse) ProtoReflect() protoreflect.Message {
+func (x *ListPatientsResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_catalog_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -764,61 +766,61 @@ func (x *ListSubjectsResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListSubjectsResponse.ProtoReflect.Descriptor instead.
-func (*ListSubjectsResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use ListPatientsResponse.ProtoReflect.Descriptor instead.
+func (*ListPatientsResponse) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_catalog_proto_rawDescGZIP(), []int{4}
 }
 
-func (x *ListSubjectsResponse) GetSubjects() []*Subject {
+func (x *ListPatientsResponse) GetPatients() []*Patient {
 	if x != nil {
-		return x.Subjects
+		return x.Patients
 	}
 	return nil
 }
 
-func (x *ListSubjectsResponse) GetNextPageToken() string {
+func (x *ListPatientsResponse) GetNextPageToken() string {
 	if x != nil {
 		return x.NextPageToken
 	}
 	return ""
 }
 
-func (x *ListSubjectsResponse) GetTotalCount() int64 {
+func (x *ListPatientsResponse) GetTotalCount() int64 {
 	if x != nil && x.TotalCount != nil {
 		return *x.TotalCount
 	}
 	return 0
 }
 
-// GetSubjectRequest names a subject.
-type GetSubjectRequest struct {
+// GetPatientRequest names a patient.
+type GetPatientRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The tenant, by name. Required.
 	Tenant string `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
-	// The subject's label. Required unless id is given.
-	SubjectLabel string `protobuf:"bytes,2,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
-	// The subject's stable id, instead of its label: one or the other, never
-	// both. A merged subject's id answers not found with the reason MERGED
-	// and the id of the subject it was merged into.
+	// The patient's label. Required unless id is given.
+	PatientLabel string `protobuf:"bytes,2,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
+	// The patient's stable id, instead of its label: one or the other, never
+	// both. A merged patient's id answers not found with the reason MERGED
+	// and the id of the patient it was merged into.
 	Id            string `protobuf:"bytes,3,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *GetSubjectRequest) Reset() {
-	*x = GetSubjectRequest{}
+func (x *GetPatientRequest) Reset() {
+	*x = GetPatientRequest{}
 	mi := &file_nopacs_v1_catalog_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *GetSubjectRequest) String() string {
+func (x *GetPatientRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*GetSubjectRequest) ProtoMessage() {}
+func (*GetPatientRequest) ProtoMessage() {}
 
-func (x *GetSubjectRequest) ProtoReflect() protoreflect.Message {
+func (x *GetPatientRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_catalog_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -830,55 +832,55 @@ func (x *GetSubjectRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetSubjectRequest.ProtoReflect.Descriptor instead.
-func (*GetSubjectRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use GetPatientRequest.ProtoReflect.Descriptor instead.
+func (*GetPatientRequest) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_catalog_proto_rawDescGZIP(), []int{5}
 }
 
-func (x *GetSubjectRequest) GetTenant() string {
+func (x *GetPatientRequest) GetTenant() string {
 	if x != nil {
 		return x.Tenant
 	}
 	return ""
 }
 
-func (x *GetSubjectRequest) GetSubjectLabel() string {
+func (x *GetPatientRequest) GetPatientLabel() string {
 	if x != nil {
-		return x.SubjectLabel
+		return x.PatientLabel
 	}
 	return ""
 }
 
-func (x *GetSubjectRequest) GetId() string {
+func (x *GetPatientRequest) GetId() string {
 	if x != nil {
 		return x.Id
 	}
 	return ""
 }
 
-// GetSubjectResponse is the subject named.
-type GetSubjectResponse struct {
+// GetPatientResponse is the patient named.
+type GetPatientResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The subject.
-	Subject       *Subject `protobuf:"bytes,1,opt,name=subject,proto3" json:"subject,omitempty"`
+	// The patient.
+	Patient       *Patient `protobuf:"bytes,1,opt,name=patient,proto3" json:"patient,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *GetSubjectResponse) Reset() {
-	*x = GetSubjectResponse{}
+func (x *GetPatientResponse) Reset() {
+	*x = GetPatientResponse{}
 	mi := &file_nopacs_v1_catalog_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *GetSubjectResponse) String() string {
+func (x *GetPatientResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*GetSubjectResponse) ProtoMessage() {}
+func (*GetPatientResponse) ProtoMessage() {}
 
-func (x *GetSubjectResponse) ProtoReflect() protoreflect.Message {
+func (x *GetPatientResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_catalog_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -890,72 +892,72 @@ func (x *GetSubjectResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetSubjectResponse.ProtoReflect.Descriptor instead.
-func (*GetSubjectResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use GetPatientResponse.ProtoReflect.Descriptor instead.
+func (*GetPatientResponse) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_catalog_proto_rawDescGZIP(), []int{6}
 }
 
-func (x *GetSubjectResponse) GetSubject() *Subject {
+func (x *GetPatientResponse) GetPatient() *Patient {
 	if x != nil {
-		return x.Subject
+		return x.Patient
 	}
 	return nil
 }
 
-// ListSessionsRequest asks for a page of a tenant's sessions. The
+// ListStudiesRequest asks for a page of a tenant's studies. The
 // combinations an index serves:
 //
-//   - order newest (or unspecified), with at most one of subject_label,
+//   - order newest (or unspecified), with at most one of patient_label,
 //     modality and receiver, and with start_time and end_time or without
 //     them;
-//   - order label, with subject_label or without it, and label_prefix
-//     only with subject_label;
-//   - order study date, with subject_label or without it, and with
+//   - order label, with patient_label or without it, and label_prefix
+//     only with patient_label;
+//   - order study date, with patient_label or without it, and with
 //     study_date_start and study_date_end or without them.
 //
 // Any other combination is invalid: a study date range comes with the
 // study date order, a time range with the newest order, and two of
-// subject, modality and receiver together are not served.
-type ListSessionsRequest struct {
+// patient, modality and receiver together are not served.
+type ListStudiesRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The tenant, by name. Required.
 	Tenant string `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
-	// Only the sessions of the subject with this label. Empty for every
-	// subject.
-	SubjectLabel string `protobuf:"bytes,2,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
-	// Only the sessions of the subject with this stable id, instead of
-	// subject_label: one or the other, never both. Empty for none.
-	SubjectId string `protobuf:"bytes,13,opt,name=subject_id,json=subjectId,proto3" json:"subject_id,omitempty"`
-	// Only the sessions whose folded label starts with the folded form of
+	// Only the studies of the patient with this label. Empty for every
+	// patient.
+	PatientLabel string `protobuf:"bytes,2,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
+	// Only the studies of the patient with this stable id, instead of
+	// patient_label: one or the other, never both. Empty for none.
+	PatientId string `protobuf:"bytes,13,opt,name=patient_id,json=patientId,proto3" json:"patient_id,omitempty"`
+	// Only the studies whose folded label starts with the folded form of
 	// this. Empty for every label; when given, a label or the start of one,
-	// under the label rule. Order label with subject_label only.
+	// under the label rule. Order label with patient_label only.
 	LabelPrefix string `protobuf:"bytes,3,opt,name=label_prefix,json=labelPrefix,proto3" json:"label_prefix,omitempty"`
-	// Only the sessions whose study_date is on or after this date, in the
+	// Only the studies whose study_date is on or after this date, in the
 	// form "YYYYMMDD". Empty for no lower bound. Order study date only.
 	StudyDateStart string `protobuf:"bytes,4,opt,name=study_date_start,json=studyDateStart,proto3" json:"study_date_start,omitempty"`
-	// Only the sessions whose study_date is on or before this date, in the
+	// Only the studies whose study_date is on or before this date, in the
 	// form "YYYYMMDD": both bounds are inclusive, as a DICOM date range is
 	// (PS3.4 C.2.2.2.5). Empty for no upper bound. Must not be before
 	// study_date_start when both are given. Order study date only.
 	StudyDateEnd string `protobuf:"bytes,5,opt,name=study_date_end,json=studyDateEnd,proto3" json:"study_date_end,omitempty"`
-	// Only the sessions with a scan of this Modality (0008,0060), compared
+	// Only the studies with a series of this Modality (0008,0060), compared
 	// exactly, such as "MR": 1 to 16 characters of A-Z, 0-9, "_" and space
 	// (the CS value representation, PS3.5 6.2). Empty for every modality.
 	// Order newest only.
 	Modality string `protobuf:"bytes,6,opt,name=modality,proto3" json:"modality,omitempty"`
-	// Only the sessions first archived through the receiver of this name.
+	// Only the studies first archived through the receiver of this name.
 	// Empty for every receiver. A name no receiver holds is not invalid: a
-	// removed receiver's sessions keep its name. Order newest only.
+	// removed receiver's studies keep its name. Order newest only.
 	Receiver string `protobuf:"bytes,7,opt,name=receiver,proto3" json:"receiver,omitempty"`
-	// Only the sessions first archived at or after this time. Absent for no
+	// Only the studies first archived at or after this time. Absent for no
 	// lower bound. Order newest only.
 	StartTime *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=start_time,json=startTime,proto3" json:"start_time,omitempty"`
-	// Only the sessions first archived before this time. Absent for no upper
+	// Only the studies first archived before this time. Absent for no upper
 	// bound. Must be after start_time when both are set. Order newest only.
 	EndTime *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=end_time,json=endTime,proto3" json:"end_time,omitempty"`
 	// The order of the answer: newest, label or study date.
 	Order CatalogOrder `protobuf:"varint,10,opt,name=order,proto3,enum=nopacs.v1.CatalogOrder" json:"order,omitempty"`
-	// The most sessions to answer: zero means 100; at most 1000. A larger or
+	// The most studies to answer: zero means 100; at most 1000. A larger or
 	// negative value is invalid.
 	PageSize int32 `protobuf:"varint,11,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
 	// The next_page_token of the previous page, or empty for the first page.
@@ -966,20 +968,20 @@ type ListSessionsRequest struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ListSessionsRequest) Reset() {
-	*x = ListSessionsRequest{}
+func (x *ListStudiesRequest) Reset() {
+	*x = ListStudiesRequest{}
 	mi := &file_nopacs_v1_catalog_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ListSessionsRequest) String() string {
+func (x *ListStudiesRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ListSessionsRequest) ProtoMessage() {}
+func (*ListStudiesRequest) ProtoMessage() {}
 
-func (x *ListSessionsRequest) ProtoReflect() protoreflect.Message {
+func (x *ListStudiesRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_catalog_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -991,133 +993,133 @@ func (x *ListSessionsRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListSessionsRequest.ProtoReflect.Descriptor instead.
-func (*ListSessionsRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use ListStudiesRequest.ProtoReflect.Descriptor instead.
+func (*ListStudiesRequest) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_catalog_proto_rawDescGZIP(), []int{7}
 }
 
-func (x *ListSessionsRequest) GetTenant() string {
+func (x *ListStudiesRequest) GetTenant() string {
 	if x != nil {
 		return x.Tenant
 	}
 	return ""
 }
 
-func (x *ListSessionsRequest) GetSubjectLabel() string {
+func (x *ListStudiesRequest) GetPatientLabel() string {
 	if x != nil {
-		return x.SubjectLabel
+		return x.PatientLabel
 	}
 	return ""
 }
 
-func (x *ListSessionsRequest) GetSubjectId() string {
+func (x *ListStudiesRequest) GetPatientId() string {
 	if x != nil {
-		return x.SubjectId
+		return x.PatientId
 	}
 	return ""
 }
 
-func (x *ListSessionsRequest) GetLabelPrefix() string {
+func (x *ListStudiesRequest) GetLabelPrefix() string {
 	if x != nil {
 		return x.LabelPrefix
 	}
 	return ""
 }
 
-func (x *ListSessionsRequest) GetStudyDateStart() string {
+func (x *ListStudiesRequest) GetStudyDateStart() string {
 	if x != nil {
 		return x.StudyDateStart
 	}
 	return ""
 }
 
-func (x *ListSessionsRequest) GetStudyDateEnd() string {
+func (x *ListStudiesRequest) GetStudyDateEnd() string {
 	if x != nil {
 		return x.StudyDateEnd
 	}
 	return ""
 }
 
-func (x *ListSessionsRequest) GetModality() string {
+func (x *ListStudiesRequest) GetModality() string {
 	if x != nil {
 		return x.Modality
 	}
 	return ""
 }
 
-func (x *ListSessionsRequest) GetReceiver() string {
+func (x *ListStudiesRequest) GetReceiver() string {
 	if x != nil {
 		return x.Receiver
 	}
 	return ""
 }
 
-func (x *ListSessionsRequest) GetStartTime() *timestamppb.Timestamp {
+func (x *ListStudiesRequest) GetStartTime() *timestamppb.Timestamp {
 	if x != nil {
 		return x.StartTime
 	}
 	return nil
 }
 
-func (x *ListSessionsRequest) GetEndTime() *timestamppb.Timestamp {
+func (x *ListStudiesRequest) GetEndTime() *timestamppb.Timestamp {
 	if x != nil {
 		return x.EndTime
 	}
 	return nil
 }
 
-func (x *ListSessionsRequest) GetOrder() CatalogOrder {
+func (x *ListStudiesRequest) GetOrder() CatalogOrder {
 	if x != nil {
 		return x.Order
 	}
 	return CatalogOrder_CATALOG_ORDER_UNSPECIFIED
 }
 
-func (x *ListSessionsRequest) GetPageSize() int32 {
+func (x *ListStudiesRequest) GetPageSize() int32 {
 	if x != nil {
 		return x.PageSize
 	}
 	return 0
 }
 
-func (x *ListSessionsRequest) GetPageToken() string {
+func (x *ListStudiesRequest) GetPageToken() string {
 	if x != nil {
 		return x.PageToken
 	}
 	return ""
 }
 
-// ListSessionsResponse is a page of sessions.
-type ListSessionsResponse struct {
+// ListStudiesResponse is a page of studies.
+type ListStudiesResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The sessions of this page, in the order asked for.
-	Sessions []*Session `protobuf:"bytes,1,rep,name=sessions,proto3" json:"sessions,omitempty"`
+	// The studies of this page, in the order asked for.
+	Studies []*Study `protobuf:"bytes,1,rep,name=studies,proto3" json:"studies,omitempty"`
 	// The page_token that asks for the next page. Empty on the last page.
 	NextPageToken string `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
-	// How many sessions match the request, on every page alike. Answered
-	// only in the newest or label order with no filter but subject_label:
-	// from the tenant's running total of its sessions with no filter, and
-	// from the subject's session_count with subject_label. Absent, meaning
+	// How many studies match the request, on every page alike. Answered
+	// only in the newest or label order with no filter but patient_label:
+	// from the tenant's running total of its studies with no filter, and
+	// from the patient's study_count with patient_label. Absent, meaning
 	// not known, otherwise.
 	TotalCount    *int64 `protobuf:"varint,3,opt,name=total_count,json=totalCount,proto3,oneof" json:"total_count,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ListSessionsResponse) Reset() {
-	*x = ListSessionsResponse{}
+func (x *ListStudiesResponse) Reset() {
+	*x = ListStudiesResponse{}
 	mi := &file_nopacs_v1_catalog_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ListSessionsResponse) String() string {
+func (x *ListStudiesResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ListSessionsResponse) ProtoMessage() {}
+func (*ListStudiesResponse) ProtoMessage() {}
 
-func (x *ListSessionsResponse) ProtoReflect() protoreflect.Message {
+func (x *ListStudiesResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_catalog_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1129,62 +1131,62 @@ func (x *ListSessionsResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListSessionsResponse.ProtoReflect.Descriptor instead.
-func (*ListSessionsResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use ListStudiesResponse.ProtoReflect.Descriptor instead.
+func (*ListStudiesResponse) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_catalog_proto_rawDescGZIP(), []int{8}
 }
 
-func (x *ListSessionsResponse) GetSessions() []*Session {
+func (x *ListStudiesResponse) GetStudies() []*Study {
 	if x != nil {
-		return x.Sessions
+		return x.Studies
 	}
 	return nil
 }
 
-func (x *ListSessionsResponse) GetNextPageToken() string {
+func (x *ListStudiesResponse) GetNextPageToken() string {
 	if x != nil {
 		return x.NextPageToken
 	}
 	return ""
 }
 
-func (x *ListSessionsResponse) GetTotalCount() int64 {
+func (x *ListStudiesResponse) GetTotalCount() int64 {
 	if x != nil && x.TotalCount != nil {
 		return *x.TotalCount
 	}
 	return 0
 }
 
-// GetSessionRequest names a session.
-type GetSessionRequest struct {
+// GetStudyRequest names a study.
+type GetStudyRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The tenant, by name. Required.
 	Tenant string `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
-	// The label of the session's subject. Required unless id is given.
-	SubjectLabel string `protobuf:"bytes,2,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
-	// The session's label. Required unless id is given.
-	SessionLabel string `protobuf:"bytes,3,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
-	// The session's stable id, instead of its labels: one or the other,
+	// The label of the study's patient. Required unless id is given.
+	PatientLabel string `protobuf:"bytes,2,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
+	// The study's label. Required unless id is given.
+	StudyLabel string `protobuf:"bytes,3,opt,name=study_label,json=studyLabel,proto3" json:"study_label,omitempty"`
+	// The study's stable id, instead of its labels: one or the other,
 	// never both.
 	Id            string `protobuf:"bytes,4,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *GetSessionRequest) Reset() {
-	*x = GetSessionRequest{}
+func (x *GetStudyRequest) Reset() {
+	*x = GetStudyRequest{}
 	mi := &file_nopacs_v1_catalog_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *GetSessionRequest) String() string {
+func (x *GetStudyRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*GetSessionRequest) ProtoMessage() {}
+func (*GetStudyRequest) ProtoMessage() {}
 
-func (x *GetSessionRequest) ProtoReflect() protoreflect.Message {
+func (x *GetStudyRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_catalog_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1196,62 +1198,62 @@ func (x *GetSessionRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetSessionRequest.ProtoReflect.Descriptor instead.
-func (*GetSessionRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use GetStudyRequest.ProtoReflect.Descriptor instead.
+func (*GetStudyRequest) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_catalog_proto_rawDescGZIP(), []int{9}
 }
 
-func (x *GetSessionRequest) GetTenant() string {
+func (x *GetStudyRequest) GetTenant() string {
 	if x != nil {
 		return x.Tenant
 	}
 	return ""
 }
 
-func (x *GetSessionRequest) GetSubjectLabel() string {
+func (x *GetStudyRequest) GetPatientLabel() string {
 	if x != nil {
-		return x.SubjectLabel
+		return x.PatientLabel
 	}
 	return ""
 }
 
-func (x *GetSessionRequest) GetSessionLabel() string {
+func (x *GetStudyRequest) GetStudyLabel() string {
 	if x != nil {
-		return x.SessionLabel
+		return x.StudyLabel
 	}
 	return ""
 }
 
-func (x *GetSessionRequest) GetId() string {
+func (x *GetStudyRequest) GetId() string {
 	if x != nil {
 		return x.Id
 	}
 	return ""
 }
 
-// GetSessionResponse is the session named.
-type GetSessionResponse struct {
+// GetStudyResponse is the study named.
+type GetStudyResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The session.
-	Session       *Session `protobuf:"bytes,1,opt,name=session,proto3" json:"session,omitempty"`
+	// The study.
+	Study         *Study `protobuf:"bytes,1,opt,name=study,proto3" json:"study,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *GetSessionResponse) Reset() {
-	*x = GetSessionResponse{}
+func (x *GetStudyResponse) Reset() {
+	*x = GetStudyResponse{}
 	mi := &file_nopacs_v1_catalog_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *GetSessionResponse) String() string {
+func (x *GetStudyResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*GetSessionResponse) ProtoMessage() {}
+func (*GetStudyResponse) ProtoMessage() {}
 
-func (x *GetSessionResponse) ProtoReflect() protoreflect.Message {
+func (x *GetStudyResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_catalog_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1263,75 +1265,75 @@ func (x *GetSessionResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetSessionResponse.ProtoReflect.Descriptor instead.
-func (*GetSessionResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use GetStudyResponse.ProtoReflect.Descriptor instead.
+func (*GetStudyResponse) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_catalog_proto_rawDescGZIP(), []int{10}
 }
 
-func (x *GetSessionResponse) GetSession() *Session {
+func (x *GetStudyResponse) GetStudy() *Study {
 	if x != nil {
-		return x.Session
+		return x.Study
 	}
 	return nil
 }
 
-// ListScansRequest asks for a page of a tenant's scans. The combinations
+// ListSeriesRequest asks for a page of a tenant's series. The combinations
 // an index serves:
 //
-//   - order newest (or unspecified), with at most one of a session
-//     (subject_label and session_label), modality and receiver, and with
+//   - order newest (or unspecified), with at most one of a study
+//     (patient_label and study_label), modality and receiver, and with
 //     start_time and end_time or without them;
-//   - order label, with a subject, a session or neither, and label_prefix
-//     only with a session;
+//   - order label, with a patient, a study or neither, and label_prefix
+//     only with a study;
 //   - order series description, with series_description_prefix or without
 //     it, and no other filter.
 //
-// Any other combination is invalid: a subject alone comes with the label
+// Any other combination is invalid: a patient alone comes with the label
 // order, a time range with the newest order, a description prefix with
 // the series description order.
-type ListScansRequest struct {
+type ListSeriesRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The tenant, by name. Required.
 	Tenant string `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
-	// Only the scans of the subject with this label. Empty for every
-	// subject.
-	SubjectLabel string `protobuf:"bytes,2,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
-	// Only the scans of the session with this label, in the subject named by
-	// subject_label, which it needs. Empty for every session.
-	SessionLabel string `protobuf:"bytes,3,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
-	// Only the scans of the subject with this stable id, instead of
-	// subject_label. Empty for none. Never with a label or session_id.
-	SubjectId string `protobuf:"bytes,13,opt,name=subject_id,json=subjectId,proto3" json:"subject_id,omitempty"`
-	// Only the scans of the session with this stable id, instead of
-	// subject_label and session_label. Empty for none. Never with a label or
-	// subject_id.
-	SessionId string `protobuf:"bytes,14,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
-	// Only the scans whose folded label starts with the folded form of this.
+	// Only the series of the patient with this label. Empty for every
+	// patient.
+	PatientLabel string `protobuf:"bytes,2,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
+	// Only the series of the study with this label, in the patient named by
+	// patient_label, which it needs. Empty for every study.
+	StudyLabel string `protobuf:"bytes,3,opt,name=study_label,json=studyLabel,proto3" json:"study_label,omitempty"`
+	// Only the series of the patient with this stable id, instead of
+	// patient_label. Empty for none. Never with a label or study_id.
+	PatientId string `protobuf:"bytes,13,opt,name=patient_id,json=patientId,proto3" json:"patient_id,omitempty"`
+	// Only the series of the study with this stable id, instead of
+	// patient_label and study_label. Empty for none. Never with a label or
+	// patient_id.
+	StudyId string `protobuf:"bytes,14,opt,name=study_id,json=studyId,proto3" json:"study_id,omitempty"`
+	// Only the series whose folded label starts with the folded form of this.
 	// Empty for every label; when given, a label or the start of one, under
-	// the label rule. Order label with a session only.
+	// the label rule. Order label with a study only.
 	LabelPrefix string `protobuf:"bytes,4,opt,name=label_prefix,json=labelPrefix,proto3" json:"label_prefix,omitempty"`
-	// Only the scans of this Modality (0008,0060), compared exactly: 1 to 16
+	// Only the series of this Modality (0008,0060), compared exactly: 1 to 16
 	// characters of A-Z, 0-9, "_" and space. Empty for every modality. Order
 	// newest only.
 	Modality string `protobuf:"bytes,5,opt,name=modality,proto3" json:"modality,omitempty"`
-	// Only the scans whose Series Description (0008,103E), folded (ASCII
+	// Only the series whose Series Description (0008,103E), folded (ASCII
 	// letters in lower case), starts with the folded form of this; at most
 	// 64 characters. Empty for every description. A start, not a part
 	// anywhere in the text: an index finds a start, and only a reading of
 	// every row finds a part. Order series description only.
 	SeriesDescriptionPrefix string `protobuf:"bytes,6,opt,name=series_description_prefix,json=seriesDescriptionPrefix,proto3" json:"series_description_prefix,omitempty"`
-	// Only the scans first archived through the receiver of this name. Empty
+	// Only the series first archived through the receiver of this name. Empty
 	// for every receiver. Order newest only.
 	Receiver string `protobuf:"bytes,7,opt,name=receiver,proto3" json:"receiver,omitempty"`
-	// Only the scans first archived at or after this time. Absent for no
+	// Only the series first archived at or after this time. Absent for no
 	// lower bound. Order newest only.
 	StartTime *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=start_time,json=startTime,proto3" json:"start_time,omitempty"`
-	// Only the scans first archived before this time. Absent for no upper
+	// Only the series first archived before this time. Absent for no upper
 	// bound. Must be after start_time when both are set. Order newest only.
 	EndTime *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=end_time,json=endTime,proto3" json:"end_time,omitempty"`
 	// The order of the answer: newest, label or series description.
 	Order CatalogOrder `protobuf:"varint,10,opt,name=order,proto3,enum=nopacs.v1.CatalogOrder" json:"order,omitempty"`
-	// The most scans to answer: zero means 100; at most 1000. A larger or
+	// The most series to answer: zero means 100; at most 1000. A larger or
 	// negative value is invalid.
 	PageSize int32 `protobuf:"varint,11,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
 	// The next_page_token of the previous page, or empty for the first page.
@@ -1342,20 +1344,20 @@ type ListScansRequest struct {
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ListScansRequest) Reset() {
-	*x = ListScansRequest{}
+func (x *ListSeriesRequest) Reset() {
+	*x = ListSeriesRequest{}
 	mi := &file_nopacs_v1_catalog_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ListScansRequest) String() string {
+func (x *ListSeriesRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ListScansRequest) ProtoMessage() {}
+func (*ListSeriesRequest) ProtoMessage() {}
 
-func (x *ListScansRequest) ProtoReflect() protoreflect.Message {
+func (x *ListSeriesRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_catalog_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1367,140 +1369,140 @@ func (x *ListScansRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListScansRequest.ProtoReflect.Descriptor instead.
-func (*ListScansRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use ListSeriesRequest.ProtoReflect.Descriptor instead.
+func (*ListSeriesRequest) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_catalog_proto_rawDescGZIP(), []int{11}
 }
 
-func (x *ListScansRequest) GetTenant() string {
+func (x *ListSeriesRequest) GetTenant() string {
 	if x != nil {
 		return x.Tenant
 	}
 	return ""
 }
 
-func (x *ListScansRequest) GetSubjectLabel() string {
+func (x *ListSeriesRequest) GetPatientLabel() string {
 	if x != nil {
-		return x.SubjectLabel
+		return x.PatientLabel
 	}
 	return ""
 }
 
-func (x *ListScansRequest) GetSessionLabel() string {
+func (x *ListSeriesRequest) GetStudyLabel() string {
 	if x != nil {
-		return x.SessionLabel
+		return x.StudyLabel
 	}
 	return ""
 }
 
-func (x *ListScansRequest) GetSubjectId() string {
+func (x *ListSeriesRequest) GetPatientId() string {
 	if x != nil {
-		return x.SubjectId
+		return x.PatientId
 	}
 	return ""
 }
 
-func (x *ListScansRequest) GetSessionId() string {
+func (x *ListSeriesRequest) GetStudyId() string {
 	if x != nil {
-		return x.SessionId
+		return x.StudyId
 	}
 	return ""
 }
 
-func (x *ListScansRequest) GetLabelPrefix() string {
+func (x *ListSeriesRequest) GetLabelPrefix() string {
 	if x != nil {
 		return x.LabelPrefix
 	}
 	return ""
 }
 
-func (x *ListScansRequest) GetModality() string {
+func (x *ListSeriesRequest) GetModality() string {
 	if x != nil {
 		return x.Modality
 	}
 	return ""
 }
 
-func (x *ListScansRequest) GetSeriesDescriptionPrefix() string {
+func (x *ListSeriesRequest) GetSeriesDescriptionPrefix() string {
 	if x != nil {
 		return x.SeriesDescriptionPrefix
 	}
 	return ""
 }
 
-func (x *ListScansRequest) GetReceiver() string {
+func (x *ListSeriesRequest) GetReceiver() string {
 	if x != nil {
 		return x.Receiver
 	}
 	return ""
 }
 
-func (x *ListScansRequest) GetStartTime() *timestamppb.Timestamp {
+func (x *ListSeriesRequest) GetStartTime() *timestamppb.Timestamp {
 	if x != nil {
 		return x.StartTime
 	}
 	return nil
 }
 
-func (x *ListScansRequest) GetEndTime() *timestamppb.Timestamp {
+func (x *ListSeriesRequest) GetEndTime() *timestamppb.Timestamp {
 	if x != nil {
 		return x.EndTime
 	}
 	return nil
 }
 
-func (x *ListScansRequest) GetOrder() CatalogOrder {
+func (x *ListSeriesRequest) GetOrder() CatalogOrder {
 	if x != nil {
 		return x.Order
 	}
 	return CatalogOrder_CATALOG_ORDER_UNSPECIFIED
 }
 
-func (x *ListScansRequest) GetPageSize() int32 {
+func (x *ListSeriesRequest) GetPageSize() int32 {
 	if x != nil {
 		return x.PageSize
 	}
 	return 0
 }
 
-func (x *ListScansRequest) GetPageToken() string {
+func (x *ListSeriesRequest) GetPageToken() string {
 	if x != nil {
 		return x.PageToken
 	}
 	return ""
 }
 
-// ListScansResponse is a page of scans.
-type ListScansResponse struct {
+// ListSeriesResponse is a page of series.
+type ListSeriesResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The scans of this page, in the order asked for.
-	Scans []*Scan `protobuf:"bytes,1,rep,name=scans,proto3" json:"scans,omitempty"`
+	// The series of this page, in the order asked for.
+	Series []*Series `protobuf:"bytes,1,rep,name=series,proto3" json:"series,omitempty"`
 	// The page_token that asks for the next page. Empty on the last page.
 	NextPageToken string `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
-	// How many scans match the request, on every page alike. Answered only
+	// How many series match the request, on every page alike. Answered only
 	// in the newest or label order with no filter, from the tenant's running
-	// total of its scans, or with a session alone, from the session's
-	// scan_count. Absent, meaning not known, otherwise, a subject alone
-	// included: a subject keeps no count of its scans.
+	// total of its series, or with a study alone, from the study's
+	// series_count. Absent, meaning not known, otherwise, a patient alone
+	// included: a patient keeps no count of its series.
 	TotalCount    *int64 `protobuf:"varint,3,opt,name=total_count,json=totalCount,proto3,oneof" json:"total_count,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *ListScansResponse) Reset() {
-	*x = ListScansResponse{}
+func (x *ListSeriesResponse) Reset() {
+	*x = ListSeriesResponse{}
 	mi := &file_nopacs_v1_catalog_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *ListScansResponse) String() string {
+func (x *ListSeriesResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*ListScansResponse) ProtoMessage() {}
+func (*ListSeriesResponse) ProtoMessage() {}
 
-func (x *ListScansResponse) ProtoReflect() protoreflect.Message {
+func (x *ListSeriesResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_catalog_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1512,64 +1514,64 @@ func (x *ListScansResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use ListScansResponse.ProtoReflect.Descriptor instead.
-func (*ListScansResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use ListSeriesResponse.ProtoReflect.Descriptor instead.
+func (*ListSeriesResponse) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_catalog_proto_rawDescGZIP(), []int{12}
 }
 
-func (x *ListScansResponse) GetScans() []*Scan {
+func (x *ListSeriesResponse) GetSeries() []*Series {
 	if x != nil {
-		return x.Scans
+		return x.Series
 	}
 	return nil
 }
 
-func (x *ListScansResponse) GetNextPageToken() string {
+func (x *ListSeriesResponse) GetNextPageToken() string {
 	if x != nil {
 		return x.NextPageToken
 	}
 	return ""
 }
 
-func (x *ListScansResponse) GetTotalCount() int64 {
+func (x *ListSeriesResponse) GetTotalCount() int64 {
 	if x != nil && x.TotalCount != nil {
 		return *x.TotalCount
 	}
 	return 0
 }
 
-// GetScanRequest names a scan.
-type GetScanRequest struct {
+// GetSeriesRequest names a series.
+type GetSeriesRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The tenant, by name. Required.
 	Tenant string `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
-	// The label of the scan's subject. Required unless id is given.
-	SubjectLabel string `protobuf:"bytes,2,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
-	// The label of the scan's session. Required unless id is given.
-	SessionLabel string `protobuf:"bytes,3,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
-	// The scan's label. Required unless id is given.
-	ScanLabel string `protobuf:"bytes,4,opt,name=scan_label,json=scanLabel,proto3" json:"scan_label,omitempty"`
-	// The scan's stable id, instead of its labels: one or the other, never
+	// The label of the series' patient. Required unless id is given.
+	PatientLabel string `protobuf:"bytes,2,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
+	// The label of the series' study. Required unless id is given.
+	StudyLabel string `protobuf:"bytes,3,opt,name=study_label,json=studyLabel,proto3" json:"study_label,omitempty"`
+	// The series' label. Required unless id is given.
+	SeriesLabel string `protobuf:"bytes,4,opt,name=series_label,json=seriesLabel,proto3" json:"series_label,omitempty"`
+	// The series' stable id, instead of its labels: one or the other, never
 	// both.
 	Id            string `protobuf:"bytes,5,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *GetScanRequest) Reset() {
-	*x = GetScanRequest{}
+func (x *GetSeriesRequest) Reset() {
+	*x = GetSeriesRequest{}
 	mi := &file_nopacs_v1_catalog_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *GetScanRequest) String() string {
+func (x *GetSeriesRequest) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*GetScanRequest) ProtoMessage() {}
+func (*GetSeriesRequest) ProtoMessage() {}
 
-func (x *GetScanRequest) ProtoReflect() protoreflect.Message {
+func (x *GetSeriesRequest) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_catalog_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1581,69 +1583,69 @@ func (x *GetScanRequest) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetScanRequest.ProtoReflect.Descriptor instead.
-func (*GetScanRequest) Descriptor() ([]byte, []int) {
+// Deprecated: Use GetSeriesRequest.ProtoReflect.Descriptor instead.
+func (*GetSeriesRequest) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_catalog_proto_rawDescGZIP(), []int{13}
 }
 
-func (x *GetScanRequest) GetTenant() string {
+func (x *GetSeriesRequest) GetTenant() string {
 	if x != nil {
 		return x.Tenant
 	}
 	return ""
 }
 
-func (x *GetScanRequest) GetSubjectLabel() string {
+func (x *GetSeriesRequest) GetPatientLabel() string {
 	if x != nil {
-		return x.SubjectLabel
+		return x.PatientLabel
 	}
 	return ""
 }
 
-func (x *GetScanRequest) GetSessionLabel() string {
+func (x *GetSeriesRequest) GetStudyLabel() string {
 	if x != nil {
-		return x.SessionLabel
+		return x.StudyLabel
 	}
 	return ""
 }
 
-func (x *GetScanRequest) GetScanLabel() string {
+func (x *GetSeriesRequest) GetSeriesLabel() string {
 	if x != nil {
-		return x.ScanLabel
+		return x.SeriesLabel
 	}
 	return ""
 }
 
-func (x *GetScanRequest) GetId() string {
+func (x *GetSeriesRequest) GetId() string {
 	if x != nil {
 		return x.Id
 	}
 	return ""
 }
 
-// GetScanResponse is the scan named.
-type GetScanResponse struct {
+// GetSeriesResponse is the series named.
+type GetSeriesResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The scan.
-	Scan          *Scan `protobuf:"bytes,1,opt,name=scan,proto3" json:"scan,omitempty"`
+	// The series.
+	Series        *Series `protobuf:"bytes,1,opt,name=series,proto3" json:"series,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
-func (x *GetScanResponse) Reset() {
-	*x = GetScanResponse{}
+func (x *GetSeriesResponse) Reset() {
+	*x = GetSeriesResponse{}
 	mi := &file_nopacs_v1_catalog_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
 
-func (x *GetScanResponse) String() string {
+func (x *GetSeriesResponse) String() string {
 	return protoimpl.X.MessageStringOf(x)
 }
 
-func (*GetScanResponse) ProtoMessage() {}
+func (*GetSeriesResponse) ProtoMessage() {}
 
-func (x *GetScanResponse) ProtoReflect() protoreflect.Message {
+func (x *GetSeriesResponse) ProtoReflect() protoreflect.Message {
 	mi := &file_nopacs_v1_catalog_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
@@ -1655,14 +1657,14 @@ func (x *GetScanResponse) ProtoReflect() protoreflect.Message {
 	return mi.MessageOf(x)
 }
 
-// Deprecated: Use GetScanResponse.ProtoReflect.Descriptor instead.
-func (*GetScanResponse) Descriptor() ([]byte, []int) {
+// Deprecated: Use GetSeriesResponse.ProtoReflect.Descriptor instead.
+func (*GetSeriesResponse) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_catalog_proto_rawDescGZIP(), []int{14}
 }
 
-func (x *GetScanResponse) GetScan() *Scan {
+func (x *GetSeriesResponse) GetSeries() *Series {
 	if x != nil {
-		return x.Scan
+		return x.Series
 	}
 	return nil
 }
@@ -1671,28 +1673,28 @@ var File_nopacs_v1_catalog_proto protoreflect.FileDescriptor
 
 const file_nopacs_v1_catalog_proto_rawDesc = "" +
 	"\n" +
-	"\x17nopacs/v1/catalog.proto\x12\tnopacs.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x96\x02\n" +
-	"\aSubject\x12\x14\n" +
-	"\x05label\x18\x01 \x01(\tR\x05label\x12#\n" +
-	"\rsession_count\x18\x02 \x01(\x03R\fsessionCount\x12%\n" +
+	"\x17nopacs/v1/catalog.proto\x12\tnopacs.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x92\x02\n" +
+	"\aPatient\x12\x14\n" +
+	"\x05label\x18\x01 \x01(\tR\x05label\x12\x1f\n" +
+	"\vstudy_count\x18\x02 \x01(\x03R\n" +
+	"studyCount\x12%\n" +
 	"\x0einstance_count\x18\x03 \x01(\x03R\rinstanceCount\x12\x1d\n" +
 	"\n" +
 	"size_bytes\x18\x04 \x01(\x03R\tsizeBytes\x12=\n" +
 	"\farchive_time\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\varchiveTime\x12;\n" +
 	"\vupdate_time\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"updateTime\x12\x0e\n" +
-	"\x02id\x18\a \x01(\tR\x02id\"\xa0\x04\n" +
-	"\aSession\x12#\n" +
-	"\rsubject_label\x18\x01 \x01(\tR\fsubjectLabel\x12\x14\n" +
+	"\x02id\x18\a \x01(\tR\x02id\"\xa2\x04\n" +
+	"\x05Study\x12#\n" +
+	"\rpatient_label\x18\x01 \x01(\tR\fpatientLabel\x12\x14\n" +
 	"\x05label\x18\x02 \x01(\tR\x05label\x12,\n" +
 	"\x12study_instance_uid\x18\x03 \x01(\tR\x10studyInstanceUid\x12\x1d\n" +
 	"\n" +
 	"study_date\x18\x04 \x01(\tR\tstudyDate\x12\x1e\n" +
 	"\n" +
 	"modalities\x18\x05 \x03(\tR\n" +
-	"modalities\x12\x1d\n" +
-	"\n" +
-	"scan_count\x18\x06 \x01(\x03R\tscanCount\x12%\n" +
+	"modalities\x12!\n" +
+	"\fseries_count\x18\x06 \x01(\x03R\vseriesCount\x12%\n" +
 	"\x0einstance_count\x18\a \x01(\x03R\rinstanceCount\x12\x1d\n" +
 	"\n" +
 	"size_bytes\x18\b \x01(\x03R\tsizeBytes\x12\x18\n" +
@@ -1705,10 +1707,11 @@ const file_nopacs_v1_catalog_proto_rawDesc = "" +
 	"\x0fvalues_withheld\x18\r \x01(\bR\x0evaluesWithheld\x12\x0e\n" +
 	"\x02id\x18\x0e \x01(\tR\x02id\x12\x1d\n" +
 	"\n" +
-	"subject_id\x18\x0f \x01(\tR\tsubjectId\"\xb5\x05\n" +
-	"\x04Scan\x12#\n" +
-	"\rsubject_label\x18\x01 \x01(\tR\fsubjectLabel\x12#\n" +
-	"\rsession_label\x18\x02 \x01(\tR\fsessionLabel\x12\x14\n" +
+	"patient_id\x18\x0f \x01(\tR\tpatientId\"\xaf\x05\n" +
+	"\x06Series\x12#\n" +
+	"\rpatient_label\x18\x01 \x01(\tR\fpatientLabel\x12\x1f\n" +
+	"\vstudy_label\x18\x02 \x01(\tR\n" +
+	"studyLabel\x12\x14\n" +
 	"\x05label\x18\x03 \x01(\tR\x05label\x12.\n" +
 	"\x13series_instance_uid\x18\x04 \x01(\tR\x11seriesInstanceUid\x12\x1a\n" +
 	"\bmodality\x18\x05 \x01(\tR\bmodality\x12-\n" +
@@ -1725,13 +1728,12 @@ const file_nopacs_v1_catalog_proto_rawDesc = "" +
 	"\vupdate_time\x18\x0e \x01(\v2\x1a.google.protobuf.TimestampR\n" +
 	"updateTime\x12'\n" +
 	"\x0fvalues_withheld\x18\x0f \x01(\bR\x0evaluesWithheld\x12\x0e\n" +
-	"\x02id\x18\x10 \x01(\tR\x02id\x12\x1d\n" +
+	"\x02id\x18\x10 \x01(\tR\x02id\x12\x19\n" +
+	"\bstudy_id\x18\x11 \x01(\tR\astudyId\x12\x1d\n" +
 	"\n" +
-	"session_id\x18\x11 \x01(\tR\tsessionId\x12\x1d\n" +
-	"\n" +
-	"subject_id\x18\x12 \x01(\tR\tsubjectIdB\x10\n" +
+	"patient_id\x18\x12 \x01(\tR\tpatientIdB\x10\n" +
 	"\x0e_series_number\"\xad\x02\n" +
-	"\x13ListSubjectsRequest\x12\x16\n" +
+	"\x13ListPatientsRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12!\n" +
 	"\flabel_prefix\x18\x02 \x01(\tR\vlabelPrefix\x129\n" +
 	"\n" +
@@ -1741,23 +1743,23 @@ const file_nopacs_v1_catalog_proto_rawDesc = "" +
 	"\tpage_size\x18\x06 \x01(\x05R\bpageSize\x12\x1d\n" +
 	"\n" +
 	"page_token\x18\a \x01(\tR\tpageToken\"\xa4\x01\n" +
-	"\x14ListSubjectsResponse\x12.\n" +
-	"\bsubjects\x18\x01 \x03(\v2\x12.nopacs.v1.SubjectR\bsubjects\x12&\n" +
+	"\x14ListPatientsResponse\x12.\n" +
+	"\bpatients\x18\x01 \x03(\v2\x12.nopacs.v1.PatientR\bpatients\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x12$\n" +
 	"\vtotal_count\x18\x03 \x01(\x03H\x00R\n" +
 	"totalCount\x88\x01\x01B\x0e\n" +
 	"\f_total_count\"`\n" +
-	"\x11GetSubjectRequest\x12\x16\n" +
+	"\x11GetPatientRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12#\n" +
-	"\rsubject_label\x18\x02 \x01(\tR\fsubjectLabel\x12\x0e\n" +
+	"\rpatient_label\x18\x02 \x01(\tR\fpatientLabel\x12\x0e\n" +
 	"\x02id\x18\x03 \x01(\tR\x02id\"B\n" +
-	"\x12GetSubjectResponse\x12,\n" +
-	"\asubject\x18\x01 \x01(\v2\x12.nopacs.v1.SubjectR\asubject\"\xf9\x03\n" +
-	"\x13ListSessionsRequest\x12\x16\n" +
+	"\x12GetPatientResponse\x12,\n" +
+	"\apatient\x18\x01 \x01(\v2\x12.nopacs.v1.PatientR\apatient\"\xf8\x03\n" +
+	"\x12ListStudiesRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12#\n" +
-	"\rsubject_label\x18\x02 \x01(\tR\fsubjectLabel\x12\x1d\n" +
+	"\rpatient_label\x18\x02 \x01(\tR\fpatientLabel\x12\x1d\n" +
 	"\n" +
-	"subject_id\x18\r \x01(\tR\tsubjectId\x12!\n" +
+	"patient_id\x18\r \x01(\tR\tpatientId\x12!\n" +
 	"\flabel_prefix\x18\x03 \x01(\tR\vlabelPrefix\x12(\n" +
 	"\x10study_date_start\x18\x04 \x01(\tR\x0estudyDateStart\x12$\n" +
 	"\x0estudy_date_end\x18\x05 \x01(\tR\fstudyDateEnd\x12\x1a\n" +
@@ -1770,28 +1772,29 @@ const file_nopacs_v1_catalog_proto_rawDesc = "" +
 	" \x01(\x0e2\x17.nopacs.v1.CatalogOrderR\x05order\x12\x1b\n" +
 	"\tpage_size\x18\v \x01(\x05R\bpageSize\x12\x1d\n" +
 	"\n" +
-	"page_token\x18\f \x01(\tR\tpageToken\"\xa4\x01\n" +
-	"\x14ListSessionsResponse\x12.\n" +
-	"\bsessions\x18\x01 \x03(\v2\x12.nopacs.v1.SessionR\bsessions\x12&\n" +
+	"page_token\x18\f \x01(\tR\tpageToken\"\x9f\x01\n" +
+	"\x13ListStudiesResponse\x12*\n" +
+	"\astudies\x18\x01 \x03(\v2\x10.nopacs.v1.StudyR\astudies\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x12$\n" +
 	"\vtotal_count\x18\x03 \x01(\x03H\x00R\n" +
 	"totalCount\x88\x01\x01B\x0e\n" +
-	"\f_total_count\"\x85\x01\n" +
-	"\x11GetSessionRequest\x12\x16\n" +
+	"\f_total_count\"\x7f\n" +
+	"\x0fGetStudyRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12#\n" +
-	"\rsubject_label\x18\x02 \x01(\tR\fsubjectLabel\x12#\n" +
-	"\rsession_label\x18\x03 \x01(\tR\fsessionLabel\x12\x0e\n" +
-	"\x02id\x18\x04 \x01(\tR\x02id\"B\n" +
-	"\x12GetSessionResponse\x12,\n" +
-	"\asession\x18\x01 \x01(\v2\x12.nopacs.v1.SessionR\asession\"\xa6\x04\n" +
-	"\x10ListScansRequest\x12\x16\n" +
+	"\rpatient_label\x18\x02 \x01(\tR\fpatientLabel\x12\x1f\n" +
+	"\vstudy_label\x18\x03 \x01(\tR\n" +
+	"studyLabel\x12\x0e\n" +
+	"\x02id\x18\x04 \x01(\tR\x02id\":\n" +
+	"\x10GetStudyResponse\x12&\n" +
+	"\x05study\x18\x01 \x01(\v2\x10.nopacs.v1.StudyR\x05study\"\x9f\x04\n" +
+	"\x11ListSeriesRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12#\n" +
-	"\rsubject_label\x18\x02 \x01(\tR\fsubjectLabel\x12#\n" +
-	"\rsession_label\x18\x03 \x01(\tR\fsessionLabel\x12\x1d\n" +
+	"\rpatient_label\x18\x02 \x01(\tR\fpatientLabel\x12\x1f\n" +
+	"\vstudy_label\x18\x03 \x01(\tR\n" +
+	"studyLabel\x12\x1d\n" +
 	"\n" +
-	"subject_id\x18\r \x01(\tR\tsubjectId\x12\x1d\n" +
-	"\n" +
-	"session_id\x18\x0e \x01(\tR\tsessionId\x12!\n" +
+	"patient_id\x18\r \x01(\tR\tpatientId\x12\x19\n" +
+	"\bstudy_id\x18\x0e \x01(\tR\astudyId\x12!\n" +
 	"\flabel_prefix\x18\x04 \x01(\tR\vlabelPrefix\x12\x1a\n" +
 	"\bmodality\x18\x05 \x01(\tR\bmodality\x12:\n" +
 	"\x19series_description_prefix\x18\x06 \x01(\tR\x17seriesDescriptionPrefix\x12\x1a\n" +
@@ -1803,22 +1806,22 @@ const file_nopacs_v1_catalog_proto_rawDesc = "" +
 	" \x01(\x0e2\x17.nopacs.v1.CatalogOrderR\x05order\x12\x1b\n" +
 	"\tpage_size\x18\v \x01(\x05R\bpageSize\x12\x1d\n" +
 	"\n" +
-	"page_token\x18\f \x01(\tR\tpageToken\"\x98\x01\n" +
-	"\x11ListScansResponse\x12%\n" +
-	"\x05scans\x18\x01 \x03(\v2\x0f.nopacs.v1.ScanR\x05scans\x12&\n" +
+	"page_token\x18\f \x01(\tR\tpageToken\"\x9d\x01\n" +
+	"\x12ListSeriesResponse\x12)\n" +
+	"\x06series\x18\x01 \x03(\v2\x11.nopacs.v1.SeriesR\x06series\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x12$\n" +
 	"\vtotal_count\x18\x03 \x01(\x03H\x00R\n" +
 	"totalCount\x88\x01\x01B\x0e\n" +
-	"\f_total_count\"\xa1\x01\n" +
-	"\x0eGetScanRequest\x12\x16\n" +
+	"\f_total_count\"\xa3\x01\n" +
+	"\x10GetSeriesRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12#\n" +
-	"\rsubject_label\x18\x02 \x01(\tR\fsubjectLabel\x12#\n" +
-	"\rsession_label\x18\x03 \x01(\tR\fsessionLabel\x12\x1d\n" +
-	"\n" +
-	"scan_label\x18\x04 \x01(\tR\tscanLabel\x12\x0e\n" +
-	"\x02id\x18\x05 \x01(\tR\x02id\"6\n" +
-	"\x0fGetScanResponse\x12#\n" +
-	"\x04scan\x18\x01 \x01(\v2\x0f.nopacs.v1.ScanR\x04scan*\xa4\x01\n" +
+	"\rpatient_label\x18\x02 \x01(\tR\fpatientLabel\x12\x1f\n" +
+	"\vstudy_label\x18\x03 \x01(\tR\n" +
+	"studyLabel\x12!\n" +
+	"\fseries_label\x18\x04 \x01(\tR\vseriesLabel\x12\x0e\n" +
+	"\x02id\x18\x05 \x01(\tR\x02id\">\n" +
+	"\x11GetSeriesResponse\x12)\n" +
+	"\x06series\x18\x01 \x01(\v2\x11.nopacs.v1.SeriesR\x06series*\xa4\x01\n" +
 	"\fCatalogOrder\x12\x1d\n" +
 	"\x19CATALOG_ORDER_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14CATALOG_ORDER_NEWEST\x10\x01\x12\x17\n" +
@@ -1826,14 +1829,14 @@ const file_nopacs_v1_catalog_proto_rawDesc = "" +
 	"\x18CATALOG_ORDER_STUDY_DATE\x10\x03\x12$\n" +
 	" CATALOG_ORDER_SERIES_DESCRIPTION\x10\x042\xf0\x03\n" +
 	"\x0eCatalogService\x12T\n" +
-	"\fListSubjects\x12\x1e.nopacs.v1.ListSubjectsRequest\x1a\x1f.nopacs.v1.ListSubjectsResponse\"\x03\x90\x02\x01\x12N\n" +
+	"\fListPatients\x12\x1e.nopacs.v1.ListPatientsRequest\x1a\x1f.nopacs.v1.ListPatientsResponse\"\x03\x90\x02\x01\x12N\n" +
 	"\n" +
-	"GetSubject\x12\x1c.nopacs.v1.GetSubjectRequest\x1a\x1d.nopacs.v1.GetSubjectResponse\"\x03\x90\x02\x01\x12T\n" +
-	"\fListSessions\x12\x1e.nopacs.v1.ListSessionsRequest\x1a\x1f.nopacs.v1.ListSessionsResponse\"\x03\x90\x02\x01\x12N\n" +
+	"GetPatient\x12\x1c.nopacs.v1.GetPatientRequest\x1a\x1d.nopacs.v1.GetPatientResponse\"\x03\x90\x02\x01\x12Q\n" +
+	"\vListStudies\x12\x1d.nopacs.v1.ListStudiesRequest\x1a\x1e.nopacs.v1.ListStudiesResponse\"\x03\x90\x02\x01\x12H\n" +
+	"\bGetStudy\x12\x1a.nopacs.v1.GetStudyRequest\x1a\x1b.nopacs.v1.GetStudyResponse\"\x03\x90\x02\x01\x12N\n" +
 	"\n" +
-	"GetSession\x12\x1c.nopacs.v1.GetSessionRequest\x1a\x1d.nopacs.v1.GetSessionResponse\"\x03\x90\x02\x01\x12K\n" +
-	"\tListScans\x12\x1b.nopacs.v1.ListScansRequest\x1a\x1c.nopacs.v1.ListScansResponse\"\x03\x90\x02\x01\x12E\n" +
-	"\aGetScan\x12\x19.nopacs.v1.GetScanRequest\x1a\x1a.nopacs.v1.GetScanResponse\"\x03\x90\x02\x01B\x96\x01\n" +
+	"ListSeries\x12\x1c.nopacs.v1.ListSeriesRequest\x1a\x1d.nopacs.v1.ListSeriesResponse\"\x03\x90\x02\x01\x12K\n" +
+	"\tGetSeries\x12\x1b.nopacs.v1.GetSeriesRequest\x1a\x1c.nopacs.v1.GetSeriesResponse\"\x03\x90\x02\x01B\x96\x01\n" +
 	"\rcom.nopacs.v1B\fCatalogProtoP\x01Z2github.com/amrshadid/nopacs/gen/nopacs/v1;nopacsv1\xa2\x02\x03NXX\xaa\x02\tNopacs.V1\xca\x02\tNopacs\\V1\xe2\x02\x15Nopacs\\V1\\GPBMetadata\xea\x02\n" +
 	"Nopacs::V1b\x06proto3"
 
@@ -1853,57 +1856,57 @@ var file_nopacs_v1_catalog_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
 var file_nopacs_v1_catalog_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
 var file_nopacs_v1_catalog_proto_goTypes = []any{
 	(CatalogOrder)(0),             // 0: nopacs.v1.CatalogOrder
-	(*Subject)(nil),               // 1: nopacs.v1.Subject
-	(*Session)(nil),               // 2: nopacs.v1.Session
-	(*Scan)(nil),                  // 3: nopacs.v1.Scan
-	(*ListSubjectsRequest)(nil),   // 4: nopacs.v1.ListSubjectsRequest
-	(*ListSubjectsResponse)(nil),  // 5: nopacs.v1.ListSubjectsResponse
-	(*GetSubjectRequest)(nil),     // 6: nopacs.v1.GetSubjectRequest
-	(*GetSubjectResponse)(nil),    // 7: nopacs.v1.GetSubjectResponse
-	(*ListSessionsRequest)(nil),   // 8: nopacs.v1.ListSessionsRequest
-	(*ListSessionsResponse)(nil),  // 9: nopacs.v1.ListSessionsResponse
-	(*GetSessionRequest)(nil),     // 10: nopacs.v1.GetSessionRequest
-	(*GetSessionResponse)(nil),    // 11: nopacs.v1.GetSessionResponse
-	(*ListScansRequest)(nil),      // 12: nopacs.v1.ListScansRequest
-	(*ListScansResponse)(nil),     // 13: nopacs.v1.ListScansResponse
-	(*GetScanRequest)(nil),        // 14: nopacs.v1.GetScanRequest
-	(*GetScanResponse)(nil),       // 15: nopacs.v1.GetScanResponse
+	(*Patient)(nil),               // 1: nopacs.v1.Patient
+	(*Study)(nil),                 // 2: nopacs.v1.Study
+	(*Series)(nil),                // 3: nopacs.v1.Series
+	(*ListPatientsRequest)(nil),   // 4: nopacs.v1.ListPatientsRequest
+	(*ListPatientsResponse)(nil),  // 5: nopacs.v1.ListPatientsResponse
+	(*GetPatientRequest)(nil),     // 6: nopacs.v1.GetPatientRequest
+	(*GetPatientResponse)(nil),    // 7: nopacs.v1.GetPatientResponse
+	(*ListStudiesRequest)(nil),    // 8: nopacs.v1.ListStudiesRequest
+	(*ListStudiesResponse)(nil),   // 9: nopacs.v1.ListStudiesResponse
+	(*GetStudyRequest)(nil),       // 10: nopacs.v1.GetStudyRequest
+	(*GetStudyResponse)(nil),      // 11: nopacs.v1.GetStudyResponse
+	(*ListSeriesRequest)(nil),     // 12: nopacs.v1.ListSeriesRequest
+	(*ListSeriesResponse)(nil),    // 13: nopacs.v1.ListSeriesResponse
+	(*GetSeriesRequest)(nil),      // 14: nopacs.v1.GetSeriesRequest
+	(*GetSeriesResponse)(nil),     // 15: nopacs.v1.GetSeriesResponse
 	(*timestamppb.Timestamp)(nil), // 16: google.protobuf.Timestamp
 }
 var file_nopacs_v1_catalog_proto_depIdxs = []int32{
-	16, // 0: nopacs.v1.Subject.archive_time:type_name -> google.protobuf.Timestamp
-	16, // 1: nopacs.v1.Subject.update_time:type_name -> google.protobuf.Timestamp
-	16, // 2: nopacs.v1.Session.archive_time:type_name -> google.protobuf.Timestamp
-	16, // 3: nopacs.v1.Session.update_time:type_name -> google.protobuf.Timestamp
-	16, // 4: nopacs.v1.Scan.archive_time:type_name -> google.protobuf.Timestamp
-	16, // 5: nopacs.v1.Scan.update_time:type_name -> google.protobuf.Timestamp
-	16, // 6: nopacs.v1.ListSubjectsRequest.start_time:type_name -> google.protobuf.Timestamp
-	16, // 7: nopacs.v1.ListSubjectsRequest.end_time:type_name -> google.protobuf.Timestamp
-	0,  // 8: nopacs.v1.ListSubjectsRequest.order:type_name -> nopacs.v1.CatalogOrder
-	1,  // 9: nopacs.v1.ListSubjectsResponse.subjects:type_name -> nopacs.v1.Subject
-	1,  // 10: nopacs.v1.GetSubjectResponse.subject:type_name -> nopacs.v1.Subject
-	16, // 11: nopacs.v1.ListSessionsRequest.start_time:type_name -> google.protobuf.Timestamp
-	16, // 12: nopacs.v1.ListSessionsRequest.end_time:type_name -> google.protobuf.Timestamp
-	0,  // 13: nopacs.v1.ListSessionsRequest.order:type_name -> nopacs.v1.CatalogOrder
-	2,  // 14: nopacs.v1.ListSessionsResponse.sessions:type_name -> nopacs.v1.Session
-	2,  // 15: nopacs.v1.GetSessionResponse.session:type_name -> nopacs.v1.Session
-	16, // 16: nopacs.v1.ListScansRequest.start_time:type_name -> google.protobuf.Timestamp
-	16, // 17: nopacs.v1.ListScansRequest.end_time:type_name -> google.protobuf.Timestamp
-	0,  // 18: nopacs.v1.ListScansRequest.order:type_name -> nopacs.v1.CatalogOrder
-	3,  // 19: nopacs.v1.ListScansResponse.scans:type_name -> nopacs.v1.Scan
-	3,  // 20: nopacs.v1.GetScanResponse.scan:type_name -> nopacs.v1.Scan
-	4,  // 21: nopacs.v1.CatalogService.ListSubjects:input_type -> nopacs.v1.ListSubjectsRequest
-	6,  // 22: nopacs.v1.CatalogService.GetSubject:input_type -> nopacs.v1.GetSubjectRequest
-	8,  // 23: nopacs.v1.CatalogService.ListSessions:input_type -> nopacs.v1.ListSessionsRequest
-	10, // 24: nopacs.v1.CatalogService.GetSession:input_type -> nopacs.v1.GetSessionRequest
-	12, // 25: nopacs.v1.CatalogService.ListScans:input_type -> nopacs.v1.ListScansRequest
-	14, // 26: nopacs.v1.CatalogService.GetScan:input_type -> nopacs.v1.GetScanRequest
-	5,  // 27: nopacs.v1.CatalogService.ListSubjects:output_type -> nopacs.v1.ListSubjectsResponse
-	7,  // 28: nopacs.v1.CatalogService.GetSubject:output_type -> nopacs.v1.GetSubjectResponse
-	9,  // 29: nopacs.v1.CatalogService.ListSessions:output_type -> nopacs.v1.ListSessionsResponse
-	11, // 30: nopacs.v1.CatalogService.GetSession:output_type -> nopacs.v1.GetSessionResponse
-	13, // 31: nopacs.v1.CatalogService.ListScans:output_type -> nopacs.v1.ListScansResponse
-	15, // 32: nopacs.v1.CatalogService.GetScan:output_type -> nopacs.v1.GetScanResponse
+	16, // 0: nopacs.v1.Patient.archive_time:type_name -> google.protobuf.Timestamp
+	16, // 1: nopacs.v1.Patient.update_time:type_name -> google.protobuf.Timestamp
+	16, // 2: nopacs.v1.Study.archive_time:type_name -> google.protobuf.Timestamp
+	16, // 3: nopacs.v1.Study.update_time:type_name -> google.protobuf.Timestamp
+	16, // 4: nopacs.v1.Series.archive_time:type_name -> google.protobuf.Timestamp
+	16, // 5: nopacs.v1.Series.update_time:type_name -> google.protobuf.Timestamp
+	16, // 6: nopacs.v1.ListPatientsRequest.start_time:type_name -> google.protobuf.Timestamp
+	16, // 7: nopacs.v1.ListPatientsRequest.end_time:type_name -> google.protobuf.Timestamp
+	0,  // 8: nopacs.v1.ListPatientsRequest.order:type_name -> nopacs.v1.CatalogOrder
+	1,  // 9: nopacs.v1.ListPatientsResponse.patients:type_name -> nopacs.v1.Patient
+	1,  // 10: nopacs.v1.GetPatientResponse.patient:type_name -> nopacs.v1.Patient
+	16, // 11: nopacs.v1.ListStudiesRequest.start_time:type_name -> google.protobuf.Timestamp
+	16, // 12: nopacs.v1.ListStudiesRequest.end_time:type_name -> google.protobuf.Timestamp
+	0,  // 13: nopacs.v1.ListStudiesRequest.order:type_name -> nopacs.v1.CatalogOrder
+	2,  // 14: nopacs.v1.ListStudiesResponse.studies:type_name -> nopacs.v1.Study
+	2,  // 15: nopacs.v1.GetStudyResponse.study:type_name -> nopacs.v1.Study
+	16, // 16: nopacs.v1.ListSeriesRequest.start_time:type_name -> google.protobuf.Timestamp
+	16, // 17: nopacs.v1.ListSeriesRequest.end_time:type_name -> google.protobuf.Timestamp
+	0,  // 18: nopacs.v1.ListSeriesRequest.order:type_name -> nopacs.v1.CatalogOrder
+	3,  // 19: nopacs.v1.ListSeriesResponse.series:type_name -> nopacs.v1.Series
+	3,  // 20: nopacs.v1.GetSeriesResponse.series:type_name -> nopacs.v1.Series
+	4,  // 21: nopacs.v1.CatalogService.ListPatients:input_type -> nopacs.v1.ListPatientsRequest
+	6,  // 22: nopacs.v1.CatalogService.GetPatient:input_type -> nopacs.v1.GetPatientRequest
+	8,  // 23: nopacs.v1.CatalogService.ListStudies:input_type -> nopacs.v1.ListStudiesRequest
+	10, // 24: nopacs.v1.CatalogService.GetStudy:input_type -> nopacs.v1.GetStudyRequest
+	12, // 25: nopacs.v1.CatalogService.ListSeries:input_type -> nopacs.v1.ListSeriesRequest
+	14, // 26: nopacs.v1.CatalogService.GetSeries:input_type -> nopacs.v1.GetSeriesRequest
+	5,  // 27: nopacs.v1.CatalogService.ListPatients:output_type -> nopacs.v1.ListPatientsResponse
+	7,  // 28: nopacs.v1.CatalogService.GetPatient:output_type -> nopacs.v1.GetPatientResponse
+	9,  // 29: nopacs.v1.CatalogService.ListStudies:output_type -> nopacs.v1.ListStudiesResponse
+	11, // 30: nopacs.v1.CatalogService.GetStudy:output_type -> nopacs.v1.GetStudyResponse
+	13, // 31: nopacs.v1.CatalogService.ListSeries:output_type -> nopacs.v1.ListSeriesResponse
+	15, // 32: nopacs.v1.CatalogService.GetSeries:output_type -> nopacs.v1.GetSeriesResponse
 	27, // [27:33] is the sub-list for method output_type
 	21, // [21:27] is the sub-list for method input_type
 	21, // [21:21] is the sub-list for extension type_name

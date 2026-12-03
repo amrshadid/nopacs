@@ -11,7 +11,7 @@ import (
 
 // EndDisposeJob implements tenant.Disposal. A dispose job not ended keeps
 // its rule from the daily pass (QueueDispose refuses a second one of the
-// rule), so the job must end once every session it lists has its outcome,
+// rule), so the job must end once every study it lists has its outcome,
 // or the rule never disposes again.
 func (k Sending) EndDisposeJob(ctx context.Context, id string, now time.Time) (tenant.Job, error) {
 	if err := master.ValidateID("job id", id); err != nil {
@@ -38,17 +38,17 @@ func (k Sending) EndDisposeJob(ctx context.Context, id string, now time.Time) (t
 		}
 		var pending, done int64
 		if _, err := tx.QueryRow(ctx, `SELECT COALESCE(SUM(CASE WHEN outcome = '' THEN 1 ELSE 0 END), 0),
-			COALESCE(SUM(CASE WHEN outcome <> '' THEN 1 ELSE 0 END), 0) FROM dispose_sessions WHERE job_id = ?`,
+			COALESCE(SUM(CASE WHEN outcome <> '' THEN 1 ELSE 0 END), 0) FROM dispose_studies WHERE job_id = ?`,
 			[]any{id}, &pending, &done); err != nil {
 			return err
 		}
 		if pending > 0 {
-			return tenant.Precondition("the dispose job lists sessions whose outcome is not recorded yet")
+			return tenant.Precondition("the dispose job lists studies whose outcome is not recorded yet")
 		}
-		if _, err := tx.Exec(ctx, `UPDATE jobs SET scans_done = ?, listed = ? WHERE id = ?`, done, k.D.Bool(true), id); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE jobs SET series_done = ?, listed = ? WHERE id = ?`, done, k.D.Bool(true), id); err != nil {
 			return err
 		}
-		// A skip is an outcome, not a failure: the session was looked at
+		// A skip is an outcome, not a failure: the study was looked at
 		// and left for the reason recorded (held, not due, gone, undone).
 		ended, events, err := k.endJob(ctx, tx, r.job, tenant.JobDone, "", now)
 		if err != nil {
@@ -91,10 +91,10 @@ func (k Sending) StopDisposeJob(ctx context.Context, id, reason string, now time
 			return nil
 		}
 		var done int64
-		if _, err := tx.QueryRow(ctx, `SELECT count(*) FROM dispose_sessions WHERE job_id = ? AND outcome <> ''`, []any{id}, &done); err != nil {
+		if _, err := tx.QueryRow(ctx, `SELECT count(*) FROM dispose_studies WHERE job_id = ? AND outcome <> ''`, []any{id}, &done); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `UPDATE jobs SET scans_done = ?, listed = ? WHERE id = ?`, done, k.D.Bool(true), id); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE jobs SET series_done = ?, listed = ? WHERE id = ?`, done, k.D.Bool(true), id); err != nil {
 			return err
 		}
 		ended, events, err := k.endJob(ctx, tx, r.job, tenant.JobFailed, reason, now)

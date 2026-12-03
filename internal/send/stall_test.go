@@ -91,10 +91,10 @@ func TestDIMSEPeerThatStopsReading(t *testing.T) {
 		f := newFixture(t)
 		peer := &dimsePeer{hash: true}
 		proxy := startStallProxy(t, startPeer(t, peer), 1<<20)
-		f.archive("ses-1", scanFiles{"mr", files})
+		f.archive("stu-1", seriesFiles{"mr", files})
 		f.addDIMSE("peer", proxy.l.Addr().String(), func(s *tenant.Sender) { s.ResponseTimeout = 5 * time.Second })
 		rec := f.record()
-		f.createJob("peer", "ses-1")
+		f.createJob("peer", "stu-1")
 		f.start(f.config())
 		<-proxy.stalled
 		start := time.Now()
@@ -105,9 +105,9 @@ func TestDIMSEPeerThatStopsReading(t *testing.T) {
 		f := newFixture(t)
 		peer := &dimsePeer{hash: true}
 		proxy := startStallProxy(t, startPeer(t, peer), 1<<20)
-		f.archive("ses-1", scanFiles{"mr", files})
+		f.archive("stu-1", seriesFiles{"mr", files})
 		f.addDIMSE("peer", proxy.l.Addr().String(), func(s *tenant.Sender) { s.ResponseTimeout = time.Minute })
-		f.createJob("peer", "ses-1")
+		f.createJob("peer", "stu-1")
 		s, err := New(f.config())
 		if err != nil {
 			t.Fatal(err)
@@ -135,10 +135,10 @@ func TestDIMSEAssociationOutlivesConnectTimeout(t *testing.T) {
 	f := newFixture(t)
 	peer := &dimsePeer{delay: 100 * time.Millisecond}
 	addr := startPeer(t, peer)
-	f.archive("ses-1", scanFiles{"mr", generated(t, 30, 256)})
+	f.archive("stu-1", seriesFiles{"mr", generated(t, 30, 256)})
 	f.addDIMSE("peer", addr, func(s *tenant.Sender) { s.ConnectTimeout = time.Second })
 	rec := f.record()
-	job := f.createJob("peer", "ses-1")
+	job := f.createJob("peer", "stu-1")
 	s := f.start(f.config())
 	j := f.waitJob(s, job.ID, 30*time.Second, ended)
 	if _, failed := rec.counts(); j.State != tenant.JobDone || failed != 0 {
@@ -211,13 +211,13 @@ func TestStowStalls(t *testing.T) {
 			f := newFixture(t)
 			f.inst.plain = true
 			url := peer(t)
-			f.archive("ses-1", scanFiles{"mr", files})
+			f.archive("stu-1", seriesFiles{"mr", files})
 			f.addStow("pacs", url, func(s *tenant.Sender) {
 				s.STOW.Authentication, s.STOW.SealedCredential = tenant.StowAuthNone, nil
 				s.ResponseTimeout = 5 * time.Second
 			})
 			rec := f.record()
-			f.createJob("pacs", "ses-1")
+			f.createJob("pacs", "stu-1")
 			f.start(f.config())
 			waitFor(t, 25*time.Second, "the stalled request's failure", func() bool {
 				_, failed := rec.counts()
@@ -249,12 +249,12 @@ func TestStowAnswerIsBounded(t *testing.T) {
 		_, _ = w.Write([]byte("{}"))
 	}))
 	t.Cleanup(srv.Close)
-	f.archive("ses-1", scanFiles{"mr", generated(t, 1, 256)})
+	f.archive("stu-1", seriesFiles{"mr", generated(t, 1, 256)})
 	f.addStow("pacs", srv.URL+"/dicom-web", func(s *tenant.Sender) {
 		s.STOW.Authentication, s.STOW.SealedCredential = tenant.StowAuthNone, nil
 	})
 	rec := f.record()
-	f.createJob("pacs", "ses-1")
+	f.createJob("pacs", "stu-1")
 	defer debug.SetGCPercent(debug.SetGCPercent(10))
 	runtime.GC()
 	var m runtime.MemStats

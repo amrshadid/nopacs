@@ -20,7 +20,7 @@
 //     DICOM, is its SOP class taken, are its UIDs well formed) and records
 //     it as received or holds it, in batches a few times a second (batcher).
 //   - Workers, a bounded pool, claim leased units of work and run each step
-//     of a reception: quiet, identify, archive (with the scan's metadata
+//     of a reception: quiet, identify, archive (with the series' metadata
 //     sidecar, package sidecar, and its manifest) and verify, which also
 //     finishes. Each step's order of effects is written at its top, so that
 //     running it twice, or after a crash at any line, changes nothing more.
@@ -93,32 +93,32 @@
 //
 // # One process per installation
 //
-// A scan's manifest is made from the catalog's list of the scan
-// (tenant.ScanContents), whichever reception confirmed each instance, and
+// A series' manifest is made from the catalog's list of the series
+// (tenant.SeriesContents), whichever reception confirmed each instance, and
 // the verify step checks that it lists every one; the sidecar, which holds
 // headers the catalog does not, is merged from what the storage holds. Both
-// are written, and the scan committed, under a lock this process holds per
-// storage and scan, so receptions of one process never lose each other's
+// are written, and the series committed, under a lock this process holds per
+// storage and series, so receptions of one process never lose each other's
 // entries. That holds while one process serves an installation, as the
 // server's lock on its data directory ensures; with two, a manifest can
 // miss an instance the other confirmed meanwhile (never the catalog), which
-// verify finds and the scan's next manifest lists.
+// verify finds and the series' next manifest lists.
 //
 // # Routing
 //
-// A study is routed once, for its session. The identify step of the first
-// reception of a new session evaluates the receiver's routes
+// A study is routed once, at its first reception. The identify step of the first
+// reception of a new study evaluates the receiver's routes
 // (tenant.Routing) over the file its naming rule reads first, as received
 // (route): the first route whose conditions hold gives the storage, and may
 // give a profile version and senders in place of the receiver's. What was
 // chosen is kept with the identify step (tenant.ReceptionStep.Route) and,
-// at its first commit, with the session (tenant.SessionLabels.Route); a
+// at its first commit, with the study (tenant.StudyLabels.Route); a
 // later arrival, and a reception of a study another reception in flight
 // was routed for (routedInFlight), go by it. So the archive step
 // de-identifies with the chosen version (receiverFor) and the done step
 // forwards to the chosen senders, whatever the routes say by then. The
-// archive step holds the files of a reception whose session another made
-// on another storage meanwhile (session_elsewhere) before any put. A study
+// archive step holds the files of a reception whose study another made
+// on another storage meanwhile (study_elsewhere) before any put. A study
 // the routing does not route is held as unrouted, and a run again finishes
 // that hold; a release naming a storage (tenant.Release.Storage) chooses
 // the storage, the routes still the profile and senders; a release naming

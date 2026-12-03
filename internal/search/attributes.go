@@ -1,5 +1,5 @@
 // Package search is the search tables of a tenant: the registry of the
-// attributes a scan's row holds a column for, the row built from a file's
+// attributes a series' row holds a column for, the row built from a file's
 // header, and the SQL and DDL that write and read it.
 package search
 
@@ -11,7 +11,7 @@ import (
 )
 
 // Attribute is one DICOM attribute the search table holds a column for. The
-// table describes a scan by one of its files, the one with the lowest SOP
+// table describes a series by one of its files, the one with the lowest SOP
 // Instance UID, so an attribute here is one a series keeps the same across
 // its files (PS3.3 C.7.3.1 Series, C.7.5 Equipment, C.7.6.1 General Study
 // and the acquisition parameters of its images).
@@ -29,7 +29,7 @@ type Attribute struct {
 	Trigram bool
 	// Multi says the attribute may hold several values (VM greater than
 	// one, or a person's name with component groups): each value is a row
-	// of the attribute's values table, not a column of the scan's row.
+	// of the attribute's values table, not a column of the series' row.
 	Multi bool
 	// Description is one line, in plain words, saying what the attribute
 	// holds: what a person choosing a field to search on reads.
@@ -41,12 +41,12 @@ type Attribute struct {
 // attributes are the attributes the search table holds, in column order.
 // The order is part of the table: a column added is added at the end.
 var attributes = []Attribute{
-	{Keyword: "Modality", Type: query.TypeText, Folded: true, Description: "The kind of equipment that made the scan, as a DICOM code.", Example: "MR"},
-	{Keyword: "SeriesDescription", Type: query.TypeText, Folded: true, Trigram: true, Description: "The free text the operator gave the scan's series.", Example: "T1 axial"},
+	{Keyword: "Modality", Type: query.TypeText, Folded: true, Description: "The kind of equipment that made the series, as a DICOM code.", Example: "MR"},
+	{Keyword: "SeriesDescription", Type: query.TypeText, Folded: true, Trigram: true, Description: "The free text the operator gave the series' Series Instance UID.", Example: "T1 axial"},
 	{Keyword: "SeriesNumber", Type: query.TypeNumber, Description: "The number that tells a study's series apart.", Example: "3"},
 	{Keyword: "ProtocolName", Type: query.TypeText, Folded: true, Trigram: true, Description: "The name of the acquisition protocol.", Example: "t1_mprage_sag"},
 	{Keyword: "StudyDescription", Type: query.TypeText, Folded: true, Trigram: true, Description: "The free text describing the whole study.", Example: "Brain without contrast"},
-	{Keyword: "BodyPartExamined", Type: query.TypeText, Folded: true, Description: "The part of the body the scan covers, as a DICOM code.", Example: "HEAD"},
+	{Keyword: "BodyPartExamined", Type: query.TypeText, Folded: true, Description: "The part of the body the series covers, as a DICOM code.", Example: "HEAD"},
 	{Keyword: "Manufacturer", Type: query.TypeText, Folded: true, Description: "The maker of the equipment.", Example: "Siemens"},
 	{Keyword: "ManufacturerModelName", Type: query.TypeText, Folded: true, Description: "The model name of the equipment.", Example: "Skyra"},
 	{Keyword: "StationName", Type: query.TypeText, Folded: true, Description: "The name the site gave the scanner.", Example: "MR1"},
@@ -58,8 +58,8 @@ var attributes = []Attribute{
 	{Keyword: "RepetitionTime", Type: query.TypeNumber, Description: "The time between pulses, in milliseconds.", Example: "2300"},
 	{Keyword: "EchoTime", Type: query.TypeNumber, Description: "The time to the echo, in milliseconds.", Example: "2.98"},
 	{Keyword: "FlipAngle", Type: query.TypeNumber, Description: "The flip angle of the pulse, in degrees.", Example: "9"},
-	{Keyword: "AcquisitionDate", Type: query.TypeDate, Description: "The day the scan was acquired.", Example: "2024-03-15"},
-	{Keyword: "AcquisitionDateTime", Type: query.TypeDateTime, Description: "The day and time the scan was acquired.", Example: "2024-03-15T09:30:00"},
+	{Keyword: "AcquisitionDate", Type: query.TypeDate, Description: "The day the series was acquired.", Example: "2024-03-15"},
+	{Keyword: "AcquisitionDateTime", Type: query.TypeDateTime, Description: "The day and time the series was acquired.", Example: "2024-03-15T09:30:00"},
 	{Keyword: "ImageType", Type: query.TypeText, Folded: true, Multi: true, Description: "What the images are: each part of the value is one entry, such as ORIGINAL.", Example: "ORIGINAL"},
 	{Keyword: "ScanningSequence", Type: query.TypeText, Folded: true, Multi: true, Description: "The kind of sequence used, as DICOM codes: each part of the value is one entry.", Example: "GR"},
 	{Keyword: "OperatorsName", Type: query.TypeText, Folded: true, Multi: true, Description: "The name of each operator of the equipment.", Example: "Smith^Jane"},
@@ -104,12 +104,12 @@ func (a Attribute) FoldedColumn() string {
 }
 
 // Values is the name of the attribute's values table, "" for an attribute
-// held in the scan's row.
+// held in the series' row.
 func (a Attribute) Values() string {
 	if !a.Multi {
 		return ""
 	}
-	return ScanTable + "_" + a.Column()
+	return SeriesTable + "_" + a.Column()
 }
 
 // TrigramName is the name of the attribute's trigram structure on SQLite
@@ -118,7 +118,7 @@ func (a Attribute) TrigramName() string {
 	if !a.Trigram {
 		return ""
 	}
-	return ScanTable + "_" + a.Column() + "_fts"
+	return SeriesTable + "_" + a.Column() + "_fts"
 }
 
 // index returns the indexes the attribute's columns have: its exact column
@@ -150,16 +150,16 @@ func snake(k string) string {
 	return b.String()
 }
 
-// The names of the search tables. A scan's row is ScanTable; a search over
-// scans reads ScanView, which adds the scan's session and subject from the
-// catalog, so a scan moved to another session is found under it without
-// the search table being written; the session and subject levels are the
+// The names of the search tables. A series' row is SeriesTable; a search over
+// series reads SeriesView, which adds the series' study and patient from the
+// catalog, so a series moved to another study is found under it without
+// the search table being written; the study and patient levels are the
 // catalog's own tables.
 const (
-	// ScanTable holds one row per scan.
-	ScanTable = "scan_search"
-	// ScanView is ScanTable with the scan's session and subject ids.
-	ScanView = "scan_search_view"
+	// SeriesTable holds one row per series.
+	SeriesTable = "series_search"
+	// SeriesView is SeriesTable with the series' study and patient ids.
+	SeriesView = "series_search_view"
 	// NoSource is the source of a row written without a header: it sorts
 	// after every SOP Instance UID, so the first header given replaces it.
 	NoSource = "~"
@@ -176,30 +176,30 @@ var (
 func Registry() *query.Registry {
 	registryOnce.Do(func() {
 		cols := []query.Column{
-			// The session's catalog columns keep an absent value as empty
+			// The study's catalog columns keep an absent value as empty
 			// text (NOT NULL DEFAULT ''), never NULL.
-			{Field: "session.date", Level: query.LevelSession, Type: query.TypeDate, Exact: "study_date", Index: query.IndexExact, EmptyAbsent: true},
-			{Field: "session.receiver", Level: query.LevelSession, Type: query.TypeText, Exact: "receiver", Index: query.IndexExact, EmptyAbsent: true},
-			{Field: "calling_ae", Level: query.LevelSession, Type: query.TypeText, Exact: "calling_ae", Index: query.IndexExact, EmptyAbsent: true},
-			{Field: "called_ae", Level: query.LevelSession, Type: query.TypeText, Exact: "called_ae", Index: query.IndexExact, EmptyAbsent: true},
-			{Field: "subject.label", Level: query.LevelSubject, Type: query.TypeText, Exact: "label", Folded: "folded", Index: query.IndexFolded},
+			{Field: "study.date", Level: query.LevelStudy, Type: query.TypeDate, Exact: "study_date", Index: query.IndexExact, EmptyAbsent: true},
+			{Field: "study.receiver", Level: query.LevelStudy, Type: query.TypeText, Exact: "receiver", Index: query.IndexExact, EmptyAbsent: true},
+			{Field: "calling_ae", Level: query.LevelStudy, Type: query.TypeText, Exact: "calling_ae", Index: query.IndexExact, EmptyAbsent: true},
+			{Field: "called_ae", Level: query.LevelStudy, Type: query.TypeText, Exact: "called_ae", Index: query.IndexExact, EmptyAbsent: true},
+			{Field: "patient.label", Level: query.LevelPatient, Type: query.TypeText, Exact: "label", Folded: "folded", Index: query.IndexFolded},
 			// The unique keys of a study and a series (PS3.4 C.6.2.1.2,
 			// C.6.1.1.4), each a column the catalog holds unique, so a
 			// Query/Retrieve identifier's UIDs are matched by the index of
 			// the catalog's own uniqueness.
-			{Field: "session.study_uid", Level: query.LevelSession, Type: query.TypeText, Exact: "study_uid", Index: query.IndexExact},
-			{Field: "scan.series_uid", Level: query.LevelScan, Type: query.TypeText, Exact: "series_uid", Index: query.IndexExact},
+			{Field: "study.study_uid", Level: query.LevelStudy, Type: query.TypeText, Exact: "study_uid", Index: query.IndexExact},
+			{Field: "series.series_uid", Level: query.LevelSeries, Type: query.TypeText, Exact: "series_uid", Index: query.IndexExact},
 		}
 		for _, a := range attributes {
 			cols = append(cols, query.Column{
-				Field: a.Keyword, Level: query.LevelScan, Type: a.Type, Exact: a.Column(), Folded: a.FoldedColumn(),
+				Field: a.Keyword, Level: query.LevelSeries, Type: a.Type, Exact: a.Column(), Folded: a.FoldedColumn(),
 				Index: a.index(), Trigram: a.TrigramName(), Values: a.Values(),
 			})
 		}
 		r, err := query.NewRegistry([]query.Table{
-			{Level: query.LevelSubject, Name: "subjects", Key: "id"},
-			{Level: query.LevelSession, Name: "sessions", Key: "id", Parents: map[query.Level]string{query.LevelSubject: "subject_id"}},
-			{Level: query.LevelScan, Name: ScanView, Key: "scan_id", Parents: map[query.Level]string{query.LevelSubject: "subject_id", query.LevelSession: "session_id"}},
+			{Level: query.LevelPatient, Name: "patients", Key: "id"},
+			{Level: query.LevelStudy, Name: "studies", Key: "id", Parents: map[query.Level]string{query.LevelPatient: "patient_id"}},
+			{Level: query.LevelSeries, Name: SeriesView, Key: "series_id", Parents: map[query.Level]string{query.LevelPatient: "parent_patient_id", query.LevelStudy: "parent_study_id"}},
 		}, cols)
 		if err != nil {
 			// The attributes are constants of this package; a registry

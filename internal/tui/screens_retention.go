@@ -12,7 +12,7 @@ import (
 )
 
 // newRuleList makes the list of a tenant's retention rules. Its keys add,
-// change and remove a rule, list the sessions due, dispose of them and show
+// change and remove a rule, list the studies due, dispose of them and show
 // the tenant's retention state and clock; each change asks first.
 func newRuleList(c *ctx, tenant string) (screen, tea.Cmd) {
 	l := newList(c, topicRetention, "Retention rules of "+clean(tenant), []column{{"NAME", 8, 40}, {"MATCHES", 8, 40}, {"KEEP", 4, 10}, {"DUE AFTER", 5, 12}, {"ACTION", 6, 8}, {"DUE NOW", 4, 8}},
@@ -99,12 +99,12 @@ func newRuleForm(c *ctx, tenant string, rule *v1.RetentionRule) screen {
 		base:    base{c.newID()},
 		heading: heading,
 		intro: []string{
-			"A period is whole years and days from the session's start: 7y, 90d or 2y90d; empty or none for no period.",
+			"A period is whole years and days from the study's start: 7y, 90d or 2y90d; empty or none for no period.",
 			"What a change makes due sooner is held back for the tenant's notice; what it keeps longer applies at once.",
 		},
 		fields: []formField{
 			text("Name", "1 to 63 lowercase letters, digits and hyphens", rule.GetName()),
-			text("Receiver", "empty for every session", rule.GetSelector().GetReceiver()),
+			text("Receiver", "empty for every study", rule.GetSelector().GetReceiver()),
 			text("Route", "a route of that receiver", rule.GetSelector().GetRoute()),
 			text("Storage", "a primary storage, instead of a receiver", rule.GetSelector().GetStorage()),
 			text("Keep at least", "until then a delete is refused", period(rule.GetKeepAtLeast())),
@@ -163,25 +163,25 @@ func newRemoveRule(c *ctx, tenant, name string) screen {
 	return f
 }
 
-// newDueList lists the sessions due now, held ones marked; rule limits it to
-// one rule when given. x disposes of the session on the row alone, X of
-// every session due under its rule.
+// newDueList lists the studies due now, held ones marked; rule limits it to
+// one rule when given. x disposes of the study on the row alone, X of
+// every study due under its rule.
 func newDueList(c *ctx, tenant, rule string) (screen, tea.Cmd) {
-	heading := "Sessions due in " + clean(tenant)
+	heading := "Studies due in " + clean(tenant)
 	if rule != "" {
 		heading += " under " + clean(rule)
 	}
-	l := newList(c, topicRetention, heading, []column{{"SESSION", 8, 50}, {"RULE", 6, 40}, {"ACTION", 6, 8}, {"DUE", 8, 10}, {"INSTANCES", 9, 10}, {"SIZE", 6, 10}, {"NOTE", 4, 20}},
-		"no session is due")
+	l := newList(c, topicRetention, heading, []column{{"STUDY", 8, 50}, {"RULE", 6, 40}, {"ACTION", 6, 8}, {"DUE", 8, 10}, {"INSTANCES", 9, 10}, {"SIZE", 6, 10}, {"NOTE", 4, 20}},
+		"no study is due")
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd { return duePage(c, l.id, l.gen, token, tenant, rule) }
 	if c.acc.onTenant(tenant, v1.Role_ROLE_ADMIN) {
 		l.actions = []action{
-			{key: "x", help: "dispose this session", needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
-				d, _ := ref.(*v1.DueSession)
+			{key: "x", help: "dispose this study", needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
+				d, _ := ref.(*v1.DueStudy)
 				return push(newDisposeReason(c, tenant, d.GetRule(), d), nil)
 			}},
 			{key: "X", help: "dispose all due under this rule", needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
-				d, _ := ref.(*v1.DueSession)
+				d, _ := ref.(*v1.DueStudy)
 				return push(newDisposeReason(c, tenant, d.GetRule(), nil), nil)
 			}},
 		}
@@ -192,23 +192,23 @@ func newDueList(c *ctx, tenant, rule string) (screen, tea.Cmd) {
 
 // newDisposeReason is the first step of a disposal: why. The server's preview
 // needs the reason as the disposal does, and shows what would be deleted.
-// With session given the disposal takes that session alone, by its labels,
+// With study given the disposal takes that study alone, by its labels,
 // and the server refuses it if it is no longer due or a hold covers it.
-func newDisposeReason(c *ctx, tenant, rule string, session *v1.DueSession) screen {
+func newDisposeReason(c *ctx, tenant, rule string, study *v1.DueStudy) screen {
 	heading := "Dispose of what is due under " + clean(rule)
 	intro := []string{
-		"The next screen lists the sessions that would be deleted, the oldest due first and none held, and what that deletes in all.",
+		"The next screen lists the studies that would be deleted, the oldest due first and none held, and what that deletes in all.",
 		"Nothing is deleted until you confirm it there. Each delete carries your reason and can be undone in its grace period.",
 	}
-	var chosen []*v1.ChosenSession
-	if session != nil {
-		name := session.GetSubjectLabel() + "/" + session.GetSessionLabel()
-		heading = "Dispose of session " + clean(name) + " under " + clean(rule)
+	var chosen []*v1.ChosenStudy
+	if study != nil {
+		name := study.GetPatientLabel() + "/" + study.GetStudyLabel()
+		heading = "Dispose of study " + clean(name) + " under " + clean(rule)
 		intro = []string{
-			"Only this session is disposed of; the rest of the rule's due sessions stay as they are.",
+			"Only this study is disposed of; the rest of the rule's due studies stay as they are.",
 			"The next screen shows what it deletes. Nothing is deleted until you confirm it there, and the delete can be undone in its grace period.",
 		}
-		chosen = []*v1.ChosenSession{{SubjectLabel: session.GetSubjectLabel(), SessionLabel: session.GetSessionLabel()}}
+		chosen = []*v1.ChosenStudy{{PatientLabel: study.GetPatientLabel(), StudyLabel: study.GetStudyLabel()}}
 	}
 	f := formScreen{
 		base:    base{c.newID()},
@@ -220,7 +220,7 @@ func newDisposeReason(c *ctx, tenant, rule string, session *v1.DueSession) scree
 	}
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
 		if f.value(0) == "" {
-			return nil, fault.New(fault.Invalid, "say why the sessions are disposed of")
+			return nil, fault.New(fault.Invalid, "say why the studies are disposed of")
 		}
 		return previewDispose(c, f.id, tenant, rule, f.value(0), chosen), nil
 	}
@@ -239,13 +239,13 @@ type disposePreviewScreen struct {
 	detailScreen
 }
 
-// newDisposePreview shows a preview: the counts, the sessions listed and the
+// newDisposePreview shows a preview: the counts, the studies listed and the
 // token; c goes on to the confirmation.
 func newDisposePreview(c *ctx, tenant string, m disposePreviewMsg) screen {
 	d := detailScreen{base: base{c.newID()}, heading: "Dispose under " + clean(m.rule), ref: m, panels: disposePreviewPanels}
 	d.actions = []action{{key: "c", help: "confirm", do: func(c *ctx, _ screen, ref any) tea.Cmd {
 		p, _ := ref.(disposePreviewMsg)
-		if p.res.GetConfirm() == "" || len(p.res.GetSessions()) == 0 {
+		if p.res.GetConfirm() == "" || len(p.res.GetStudies()) == 0 {
 			return nil
 		}
 		return push(newDisposeConfirm(c, tenant, p), nil)
@@ -270,29 +270,29 @@ func disposePairs(c *ctx, ref any) []pair {
 	n := p.GetCounts()
 	ps := []pair{
 		{"Rule", p.GetRule()},
-		{"Sessions", itoa(int64(len(p.GetSessions()))) + " listed, " + itoa(p.GetSessionsNotListed()) + " not listed, " + itoa(p.GetSessionsHeld()) + " held and skipped"},
+		{"Studies", itoa(int64(len(p.GetStudies()))) + " listed, " + itoa(p.GetStudiesNotListed()) + " not listed, " + itoa(p.GetStudiesHeld()) + " held and skipped"},
 		{"Deletes", itoa(n.GetInstances()) + " instances, " + output.Bytes(n.GetBytes())},
 		{"Confirm token", p.GetConfirm()},
 	}
-	for i, s := range p.GetSessions() {
+	for i, s := range p.GetStudies() {
 		label := ""
 		if i == 0 {
-			label = "Sessions listed"
+			label = "Studies listed"
 		}
-		ps = append(ps, pair{label, s.GetSubjectLabel() + "/" + s.GetSessionLabel() + ", due " + listDate(s.GetDueTime(), c.loc, "-")})
+		ps = append(ps, pair{label, s.GetPatientLabel() + "/" + s.GetStudyLabel() + ", due " + listDate(s.GetDueTime(), c.loc, "-")})
 	}
 	return ps
 }
 
 // newDisposeConfirm asks for the rule's name to be typed, then queues the
-// deletion of exactly the sessions the preview listed.
+// deletion of exactly the studies the preview listed.
 func newDisposeConfirm(c *ctx, tenant string, m disposePreviewMsg) screen {
-	n := int64(len(m.res.GetSessions()))
+	n := int64(len(m.res.GetStudies()))
 	f := formScreen{
 		base:    base{c.newID()},
-		heading: "Delete " + itoa(n) + " sessions under " + clean(m.rule),
+		heading: "Delete " + itoa(n) + " studies under " + clean(m.rule),
 		intro: []string{
-			"This queues a job that deletes exactly the sessions the preview listed, each as an ordinary delete with your reason.",
+			"This queues a job that deletes exactly the studies the preview listed, each as an ordinary delete with your reason.",
 			"Each can be undone during its grace period; after it the bytes are purged from every copy.",
 			"If data fell due or a hold was placed since the preview, the server refuses, and you preview again.",
 		},
@@ -409,7 +409,7 @@ func newConfirmClockOf(c *ctx, scope *v1.Scope, heading string, intro []string) 
 
 // newClockList makes the list of every tenant's retention state, from the
 // status of the installation: which tenants are paused for a clock jump and why,
-// how many sessions are due, and when the last daily pass ran. enter opens one
+// how many studies are due, and when the last daily pass ran. enter opens one
 // tenant's state, and c confirms the time for every paused tenant at once; a
 // per-tenant screen alone cannot say that one tenant of many is paused.
 func newClockList(c *ctx) (screen, tea.Cmd) {
@@ -479,11 +479,11 @@ func newPlaceHold(c *ctx, tenant string) screen {
 		heading: "Place a hold in " + clean(tenant),
 		intro: []string{
 			"A hold stops a delete, a purge and a retention disposal of what it covers, now and for what arrives under it later, until it is released.",
-			"Name a subject, a session (subject/session) or a scan (subject/session/scan), or choose the whole tenant.",
+			"Name a patient, a study (patient/study) or a series (patient/study/series), or choose the whole tenant.",
 		},
 		fields: []formField{
 			{label: "Covers", choices: []string{"labels", "whole tenant"}},
-			{label: "Labels", hint: "subject[/session[/scan]]"},
+			{label: "Labels", hint: "patient[/study[/series]]"},
 			{label: "Reason", hint: "why, kept with the hold"},
 		},
 		verb: "place",
@@ -500,15 +500,15 @@ func newPlaceHold(c *ctx, tenant string) screen {
 			parts := strings.Split(f.value(1), "/")
 			for _, p := range parts {
 				if p == "" || len(parts) > 3 {
-					return nil, fault.New(fault.Invalid, "type subject, subject/session or subject/session/scan")
+					return nil, fault.New(fault.Invalid, "type patient, patient/study or patient/study/series")
 				}
 			}
-			t.SubjectLabel = parts[0]
+			t.PatientLabel = parts[0]
 			if len(parts) > 1 {
-				t.SessionLabel = parts[1]
+				t.StudyLabel = parts[1]
 			}
 			if len(parts) > 2 {
-				t.ScanLabel = parts[2]
+				t.SeriesLabel = parts[2]
 			}
 		}
 		return placeHold(c, f.id, tenant, t, f.value(2)), nil
@@ -539,8 +539,8 @@ func newReleaseHold(c *ctx, tenant, id string) screen {
 }
 
 // holdAction is the key of a catalog list that places a hold on what the row
-// stands for, with the rows marked in the catalog; ref says the subject, then
-// the session and scan when they apply. It is the admin's, as placing a hold is.
+// stands for, with the rows marked in the catalog; ref says the patient, then
+// the study and series when they apply. It is the admin's, as placing a hold is.
 func holdAction(tenant string, ref func(any) []string) action {
 	return action{key: "H", help: "hold", needsRow: true, need: v1.Role_ROLE_ADMIN, do: func(c *ctx, _ screen, r any) tea.Cmd {
 		return push(newHoldRowsForm(c, tenant, strings.Join(ref(r), "/")), nil)
@@ -549,7 +549,7 @@ func holdAction(tenant string, ref func(any) []string) action {
 
 // newHoldRowsForm places a hold on a row and, when chosen, on each row marked
 // in the catalog, one hold each, with one reason: what a hold covers is a
-// subject, a session or a scan, so each has its own to be released on its own.
+// patient, a study or a series, so each has its own to be released on its own.
 func newHoldRowsForm(c *ctx, tenant, target string) screen {
 	fields := []formField{{label: "Reason", hint: "why, kept with each hold"}}
 	if others := othersMarked(c, tenant, target); others > 0 {
@@ -593,21 +593,21 @@ func newHoldRowsForm(c *ctx, tenant, target string) screen {
 	return f
 }
 
-// holdTargetOf reads subject, subject/session or subject/session/scan as what a
+// holdTargetOf reads patient, patient/study or patient/study/series as what a
 // hold covers.
 func holdTargetOf(ref string) (*v1.HoldTarget, error) {
 	parts := strings.Split(ref, "/")
 	for _, p := range parts {
 		if p == "" || len(parts) > 3 {
-			return nil, fault.New(fault.Invalid, "type subject, subject/session or subject/session/scan")
+			return nil, fault.New(fault.Invalid, "type patient, patient/study or patient/study/series")
 		}
 	}
-	t := &v1.HoldTarget{SubjectLabel: parts[0]}
+	t := &v1.HoldTarget{PatientLabel: parts[0]}
 	if len(parts) > 1 {
-		t.SessionLabel = parts[1]
+		t.StudyLabel = parts[1]
 	}
 	if len(parts) > 2 {
-		t.ScanLabel = parts[2]
+		t.SeriesLabel = parts[2]
 	}
 	return t, nil
 }

@@ -7,8 +7,8 @@
 // State lives in each tenant's database, never here. A deid job's work is
 // units of the tenant's leased queue, all of the kind tenant.DeidWorkKind,
 // listed and recorded through the same port as a send job's
-// (tenant.JobWork): a listing unit lists the job's scans a page at a time,
-// which queues one unit per scan; a scan's unit reads the scan's
+// (tenant.JobWork): a listing unit lists the job's series a page at a time,
+// which queues one unit per series; a series' unit reads the series'
 // instances in the catalog's order after its cursor. A Supervisor reads the
 // installation's tenants every Interval, and at once when poked (Poke),
 // and works at most MaxUnits units at once in the whole server and at most
@@ -38,8 +38,8 @@
 //
 // An archived file no longer holds the Patient ID a version that shifts
 // dates keyed its shift by, so in both modes the engine identifies each
-// file's subject by its scan's subject label from the catalog
-// (engine.Reception.Subject), used as the shift's key alone and written
+// file's patient by its series' patient label from the catalog
+// (engine.Reception.Patient), used as the shift's key alone and written
 // nowhere: a dry run's keys are the unit's own, so the shift is
 // throwaway, and a check compares no shifted value, only which elements
 // remain.
@@ -100,7 +100,7 @@
 // with the corrections' own edit path, one correction per instance, so
 // superseded revisions, undo, purge, holds, records on every copy, audit and
 // events are an edit's. A preview asks for none. Supervisor.TryChange runs the
-// same judge over the first file of each scan of a receiver's newest sessions,
+// same judge over the first file of each series of a receiver's newest studies,
 // for change control.
 //
 // # What is recorded

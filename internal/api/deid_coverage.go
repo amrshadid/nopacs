@@ -72,7 +72,7 @@ func (s deidService) GetCoverage(ctx context.Context, req *v1.GetCoverageRequest
 	}
 	c.done(d, st)
 	out.Report = &v1.CoverageReport{
-		JobId: rep.JobID, EndTime: timestamppb.New(rep.Ended), ScansRead: rep.Scans, ScansSkipped: rep.ScansSkipped,
+		JobId: rep.JobID, EndTime: timestamppb.New(rep.Ended), SeriesRead: rep.Series, SeriesSkipped: rep.SeriesSkipped,
 		Instances: rep.Instances, InstancesRecorded: rep.Recorded, InstancesCapped: rep.Capped, ElementsNotListed: rep.NotListed,
 		DistinctElements: rep.Elements,
 	}
@@ -128,7 +128,7 @@ func coverageKeyOf(s string) (*tenant.CoverageKey, error) {
 }
 
 // RefreshCoverage makes the job that builds the coverage report again. The
-// job's runner is the server's: it reads each scan's metadata file and writes
+// job's runner is the server's: it reads each series' metadata file and writes
 // the tenant's database only.
 func (s deidService) RefreshCoverage(ctx context.Context, req *v1.RefreshCoverageRequest) (*v1.RefreshCoverageResponse, error) {
 	c := s.c

@@ -176,7 +176,7 @@ func TestOpenReadsAreSharedWithSenders(t *testing.T) {
 func TestDICOMwebFrameListIsBounded(t *testing.T) {
 	w := newWebFixture(t)
 	u := uidsOfFile(t, corpusFile(t, "jpeg_3frame_nobot.dcm"))
-	base := "studies/" + u.study + "/series/" + u.series + "/instances/" + u.sop + "/frames/"
+	base := "studies/" + u.studyUID + "/series/" + u.seriesUID + "/instances/" + u.sop + "/frames/"
 	if a := w.get(t, base+"1,2,1"); a.status != http.StatusBadRequest || !strings.Contains(string(a.body), "frame 1 is named twice") {
 		t.Errorf("a frame named twice: %d %s", a.status, clipBody(a.body))
 	}
@@ -207,8 +207,8 @@ func TestDICOMwebFramesCutAChangedFrame(t *testing.T) {
 	if err != nil || len(table) != 3 {
 		t.Fatalf("the file's frame table: %d frames, %v", len(table), err)
 	}
-	var in tenant.ScanInstance
-	for _, held := range w.a.held(t, scanOf(t, w.a, u)) {
+	var in tenant.SeriesInstance
+	for _, held := range w.a.held(t, seriesPathOf(t, w.a, u)) {
 		if held.SOPInstanceUID == u.sop {
 			in = held
 		}
@@ -220,7 +220,7 @@ func TestDICOMwebFramesCutAChangedFrame(t *testing.T) {
 	if _, err := w.a.store.Put(context.Background(), in.Key, bytes.NewReader(changed)); err != nil {
 		t.Fatal(err)
 	}
-	a := w.get(t, "studies/"+u.study+"/series/"+u.series+"/instances/"+u.sop+"/frames/1,2")
+	a := w.get(t, "studies/"+u.studyUID+"/series/"+u.seriesUID+"/instances/"+u.sop+"/frames/1,2")
 	if a.status == http.StatusOK && a.readErr == nil && bytes.HasSuffix(bytes.TrimSpace(a.body), []byte("--")) {
 		t.Error("a changed frame was sent in a body that looks whole")
 	}

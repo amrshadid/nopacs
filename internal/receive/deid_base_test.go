@@ -81,7 +81,7 @@ func TestBaseRemovesWhatTheReceiverDoesNotName(t *testing.T) {
 	if decoded(t, got).HasTag("0018", sliceThickness) {
 		t.Errorf("the archived file still holds Slice Thickness, which the tenant's base removes")
 	}
-	_, lines := sidecarOf(t, based, scanPaths(t, based, based.receptions())[0])
+	_, lines := sidecarOf(t, based, seriesPaths(t, based, based.receptions())[0])
 	if len(lines) != 1 || lines[0].Profile != testProfile.String() || lines[0].BaseProfile != floor.String() || lines[0].ProfileSHA256 == "" {
 		t.Errorf("the line names profile %q and base %q (checksum %q), want %s over %s", lines[0].Profile, lines[0].BaseProfile, lines[0].ProfileSHA256, testProfile, floor)
 	}

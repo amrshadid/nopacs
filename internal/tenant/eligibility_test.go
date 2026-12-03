@@ -45,9 +45,9 @@ func TestSendRefusal(t *testing.T) {
 			}
 		}
 	}
-	in := ScanInstance{Profile: full, PixelRiskAccepted: true}
+	in := SeriesInstance{Profile: full, PixelRiskAccepted: true}
 	if got := in.Provenance(); got != (InstanceProvenance{Profile: full, PixelRiskAccepted: true}) {
-		t.Errorf("a scan instance's provenance: %+v", got)
+		t.Errorf("a series instance's provenance: %+v", got)
 	}
 }
 

@@ -15,8 +15,8 @@ import (
 // the peer leaves unaccounted.
 
 // testJobLateCommit guards an instance whose held time is before the job's
-// creation and whose commit lands after the job listed its scan: it is in
-// the scan's stream, so it is sent, and the scan's and the job's totals
+// creation and whose commit lands after the job listed its series: it is in
+// the series' stream, so it is sent, and the series' and the job's totals
 // grow by it when its unit records it; the job ends done with every
 // instance counted, never stuck on a write that counts past the listing.
 func testJobLateCommit(e *senv) {
@@ -24,13 +24,13 @@ func testJobLateCommit(e *senv) {
 	e.createJob("j1", "orthanc", target, at(3600))
 	j := e.list("orthanc", at(3700))
 	e.wantCounts("a job listed", j, 3, 0, 0, 0, 1, 0, true)
-	e.archive("recv", 1, 1, 2, 500, at(1000), "ses-1") // held at 1120 s, before the job
+	e.archive("recv", 1, 1, 2, 500, at(1000), "stu-1") // held at 1120 s, before the job
 	w := e.claim("orthanc", "w", at(3800))
 	if ins := e.instances(w, ""); len(ins) != 5 {
 		e.Errorf("the stream after the late commit holds %d instances, want 5", len(ins))
 	}
-	j = e.sendScan(w, 2, allSent, at(3900))
-	e.wantCounts("a job whose scan grew after its listing", j, 5, 5, 0, 0, 1, 1, true)
+	j = e.sendSeries(w, 2, allSent, at(3900))
+	e.wantCounts("a job whose series grew after its listing", j, 5, 5, 0, 0, 1, 1, true)
 	if j.State != tenant.JobDone || j.Counts.BytesRemaining() != 0 {
 		e.Errorf("the job ended %s with %d bytes remaining, want done with none", j.State, j.Counts.BytesRemaining())
 	}
@@ -38,14 +38,14 @@ func testJobLateCommit(e *senv) {
 
 // testJobRetryLateCommit guards testJobLateCommit's case for a retry made
 // right after its job: an instance held before the ended job's creation
-// and committed after the retry listed its scan is the retry's to send, and
+// and committed after the retry listed its series is the retry's to send, and
 // the retry ends done counting it.
 func testJobRetryLateCommit(e *senv) {
 	_, target := e.setup("orthanc", 1, 3)
 	e.createJob("j1", "orthanc", target, at(3600))
 	e.list("orthanc", at(3600))
 	w := e.claim("orthanc", "w", at(3700))
-	ended := e.sendScan(w, 3, func(i int, _ tenant.ScanInstance) tenant.JobFailureCode {
+	ended := e.sendSeries(w, 3, func(i int, _ tenant.SeriesInstance) tenant.JobFailureCode {
 		if i == 1 {
 			return tenant.FailurePeerRefused
 		}
@@ -58,10 +58,10 @@ func testJobRetryLateCommit(e *senv) {
 	e.ok("RetryJob", err)
 	r := e.list("orthanc", at(4000))
 	e.wantCounts("a retry listed", r, 1, 0, 0, 0, 1, 0, true)
-	e.archive("recv", 1, 1, 2, 500, at(1000), "ses-1") // held at 1120 s, before the first job
+	e.archive("recv", 1, 1, 2, 500, at(1000), "stu-1") // held at 1120 s, before the first job
 	u := e.claim("orthanc", "w", at(4100))
-	r = e.sendScan(u, 2, allSent, at(4100))
-	e.wantCounts("a retry whose scan grew after its listing", r, 3, 3, 0, 0, 1, 1, true)
+	r = e.sendSeries(u, 2, allSent, at(4100))
+	e.wantCounts("a retry whose series grew after its listing", r, 3, 3, 0, 0, 1, 1, true)
 	if r.State != tenant.JobDone {
 		e.Errorf("the retry ended %s, want done", r.State)
 	}
@@ -79,8 +79,8 @@ func listingRetryTimes(start time.Time) []time.Time {
 }
 
 // testJobListingGivesUp guards a listing whose attempts run out after its
-// first page queued scans: the job ends failed and, in the same change, its
-// queued units end and every scan of it is ended, so its counts are final;
+// first page queued series: the job ends failed and, in the same change, its
+// queued units end and every series of it is ended, so its counts are final;
 // a unit held then is answered with the failed job at its next write,
 // which records nothing; a retry of the failed job sends the whole target.
 func testJobListingGivesUp(e *senv) {
@@ -88,7 +88,7 @@ func testJobListingGivesUp(e *senv) {
 	e.createJob("j1", "orthanc", target, at(3600))
 	times := listingRetryTimes(at(3600))
 	last := times[len(times)-1]
-	// The first page queues its scans due after every attempt of the
+	// The first page queues its series due after every attempt of the
 	// listing, so each claim until then takes the listing.
 	later := last.Add(30 * time.Minute)
 	kind := tenant.SendKind("orthanc")
@@ -97,20 +97,20 @@ func testJobListingGivesUp(e *senv) {
 	if _, err := e.p.StartJobUnit(e.ctx, lister.Fence(), times[0]); err != nil {
 		e.Fatalf("StartJobUnit: %v", err)
 	}
-	if _, more, err := e.p.ListJobScans(e.ctx, lister.Fence(), later); err != nil || !more {
+	if _, more, err := e.p.ListJobSeries(e.ctx, lister.Fence(), later); err != nil || !more {
 		e.Fatalf("the first page = more %v, %v; want more to list", more, err)
 	}
 	for k := 1; k < len(times); k++ {
 		_, err := e.p.FailWork(e.ctx, lister.Fence(), "the database did not answer", times[k-1])
 		e.ok("FailWork", err)
-		if lister, err = e.p.ClaimWork(e.ctx, kind, "lister", times[k], time.Hour); err != nil || lister.Subject != "j1" {
+		if lister, err = e.p.ClaimWork(e.ctx, kind, "lister", times[k], time.Hour); err != nil || lister.Target != "j1" {
 			e.Fatalf("claim %d took %+v, %v; want the listing", k+1, lister, err)
 		}
 	}
 	held, err := e.p.ClaimWork(e.ctx, kind, "held", later, time.Hour)
-	e.ok("ClaimWork of a scan", err)
+	e.ok("ClaimWork of a series", err)
 	if _, err := e.p.StartJobUnit(e.ctx, held.Fence(), later); err != nil {
-		e.Fatalf("StartJobUnit of a scan: %v", err)
+		e.Fatalf("StartJobUnit of a series: %v", err)
 	}
 	start := e.now()
 	w, err := e.p.FailWork(e.ctx, lister.Fence(), "the database did not answer", later)
@@ -121,8 +121,8 @@ func testJobListingGivesUp(e *senv) {
 	j, err := e.p.Job(e.ctx, "j1")
 	e.ok("Job", err)
 	if j.State != tenant.JobFailed || j.Reason != tenant.JobReasonAttemptsRanOut || j.Counts.Listed ||
-		j.Counts.Scans != tenant.JobListPage || j.Counts.ScansDone != j.Counts.Scans {
-		e.Errorf("a job whose listing gave up reads %+v (%s), want failed with every scan ended", j.Counts, j.State)
+		j.Counts.Series != tenant.JobListPage || j.Counts.SeriesDone != j.Counts.Series {
+		e.Errorf("a job whose listing gave up reads %+v (%s), want failed with every series ended", j.Counts, j.State)
 	}
 	if s := steps(e.jobEvents(start), "j1"); fmt.Sprint(s) != "[failed]" {
 		e.Errorf("the give-up's events: %v", s)
@@ -136,9 +136,9 @@ func testJobListingGivesUp(e *senv) {
 	if after.State != tenant.JobFailed || after.Counts != j.Counts {
 		e.Errorf("a write into a job failed answers %+v (%s), want it as it ended", after.Counts, after.State)
 	}
-	end, err := e.p.EndJobScan(e.ctx, tenant.JobProgress{Fence: held.Fence(), FailuresKept: tenant.DefaultFailuresKept,
+	end, err := e.p.EndJobSeries(e.ctx, tenant.JobProgress{Fence: held.Fence(), FailuresKept: tenant.DefaultFailuresKept,
 		Now: later.Add(time.Minute)})
-	e.ok("EndJobScan of the held unit", err)
+	e.ok("EndJobSeries of the held unit", err)
 	if end.State != tenant.JobFailed || end.Counts != j.Counts {
 		e.Errorf("the held unit's end changed the failed job: %+v (%s)", end.Counts, end.State)
 	}
@@ -152,7 +152,7 @@ func testJobListingGivesUp(e *senv) {
 // testJobReleased guards giving a unit back without spending an attempt:
 // thirty releases, each due again later, leave the unit its attempts and
 // the job running; a released lease writes nothing; FailWork still spends
-// one; the unit then sends its scan.
+// one; the unit then sends its series.
 func testJobReleased(e *senv) {
 	_, target := e.setup("orthanc", 1, 2)
 	e.createJob("j1", "orthanc", target, at(3600))
@@ -200,15 +200,15 @@ func testJobReleased(e *senv) {
 	if n := left(w); n != tenant.JobUnitAttempts-2 {
 		e.Errorf("after FailWork the unit has %d attempts left, want %d", n, tenant.JobUnitAttempts-2)
 	}
-	if j := e.sendScan(w, 2, allSent, now.Add(time.Hour)); j.State != tenant.JobDone {
+	if j := e.sendSeries(w, 2, allSent, now.Add(time.Hour)); j.State != tenant.JobDone {
 		e.Errorf("the job ended %s, want done", j.State)
 	}
 }
 
 // testJobReleasedAfterItEnded guards a unit given back after its job ended
 // (canceled while the unit sent, as removing its sender with its jobs
-// canceled does): the release completes the unit and ends its scan, so the
-// job counts every scan done and no queued unit is left that nobody would
+// canceled does): the release completes the unit and ends its series, so the
+// job counts every series done and no queued unit is left that nobody would
 // ever claim; a listing unit given back after a cancel is completed too.
 func testJobReleasedAfterItEnded(e *senv) {
 	_, target := e.setup("orthanc", 2, 2)
@@ -223,16 +223,16 @@ func testJobReleasedAfterItEnded(e *senv) {
 	e.ok("RecordJobProgress", err)
 	canceled, err := e.p.CancelJob(e.ctx, "j1", now.Add(time.Second), e.audit(), nil)
 	e.ok("CancelJob", err)
-	if canceled.Counts.ScansDone != 1 {
-		e.Fatalf("the cancel ended %d scans, want the one no worker held", canceled.Counts.ScansDone)
+	if canceled.Counts.SeriesDone != 1 {
+		e.Fatalf("the cancel ended %d series, want the one no worker held", canceled.Counts.SeriesDone)
 	}
 	if err := e.p.ReleaseJobUnit(e.ctx, w.Fence(), now.Add(2*time.Second), "sender removed", now.Add(2*time.Second)); err != nil {
 		e.Fatalf("ReleaseJobUnit of a canceled job's unit: %v", err)
 	}
 	j, err := e.p.Job(e.ctx, "j1")
 	e.ok("Job", err)
-	if j.State != tenant.JobCanceled || j.Counts.ScansDone != j.Counts.Scans || j.Counts.InstancesSent != 1 {
-		e.Errorf("after the release the job reads %+v (%s), want canceled with scans 2 of 2 and its one sent kept", j.Counts, j.State)
+	if j.State != tenant.JobCanceled || j.Counts.SeriesDone != j.Counts.Series || j.Counts.InstancesSent != 1 {
+		e.Errorf("after the release the job reads %+v (%s), want canceled with series 2 of 2 and its one sent kept", j.Counts, j.State)
 	}
 	got, err := e.p.Work(e.ctx, w.ID)
 	e.ok("Work", err)
@@ -286,9 +286,9 @@ func testJobOwed(e *senv) {
 	b := e.claim("orthanc", "b", at(3800))
 	u, err := e.p.StartJobUnit(e.ctx, b.Fence(), at(3800))
 	e.ok("StartJobUnit after the crash", err)
-	if u.Scan.Cursor != uid(2) || len(u.Scan.Owed) != 1 || u.Scan.Owed[0].SOPInstanceUID != uid(1) || u.Scan.Owed[0].Key == "" ||
-		u.Scan.Owed[0].Storage != "store" {
-		e.Fatalf("the takeover starts at %q owing %+v, want after %q owing %q, placed", u.Scan.Cursor, u.Scan.Owed, uid(2), uid(1))
+	if u.Series.Cursor != uid(2) || len(u.Series.Owed) != 1 || u.Series.Owed[0].SOPInstanceUID != uid(1) || u.Series.Owed[0].Key == "" ||
+		u.Series.Owed[0].Storage != "store" {
+		e.Fatalf("the takeover starts at %q owing %+v, want after %q owing %q, placed", u.Series.Cursor, u.Series.Owed, uid(2), uid(1))
 	}
 	peer = append(peer, uid(1)) // the owed instance's second try
 	settle := tenant.JobProgress{Fence: b.Fence(), From: uid(2), To: uid(2), Refused: 1, RefusedBytes: ins[1].Size,
@@ -306,9 +306,9 @@ func testJobOwed(e *senv) {
 	notOwed.Settled, notOwed.Sent, notOwed.SentBytes = []string{uid(0)}, 2, notOwed.SentBytes+ins[0].Size
 	_, err = e.p.RecordJobProgress(e.ctx, notOwed)
 	e.wantPrecondition("RecordJobProgress settling an instance not owed", err)
-	rest := e.instances(b, u.Scan.Cursor)
+	rest := e.instances(b, u.Series.Cursor)
 	peer = append(peer, uidsOf(rest)...)
-	j = e.sendScan(b, batch, allSent, at(3810))
+	j = e.sendSeries(b, batch, allSent, at(3810))
 	counts := map[string]int{}
 	twice := 0
 	for _, x := range peer {
@@ -336,8 +336,8 @@ func testJobOwed(e *senv) {
 	all := e.instances(c, "")
 	p := progress(c, "", all, 0, allSent, at(4101))
 	p.Sent, p.SentBytes, p.Owed = p.Sent-1, p.SentBytes-all[4].Size, []string{all[4].SOPInstanceUID}
-	j, err = e.p.EndJobScan(e.ctx, p)
-	e.ok("EndJobScan owing an instance", err)
+	j, err = e.p.EndJobSeries(e.ctx, p)
+	e.ok("EndJobSeries owing an instance", err)
 	e.wantCounts("a job whose unit ended owing one", j, 6, 5, 0, 0, 1, 1, true)
 	_, _, err = e.p.RetryJob(e.ctx, "j2", "j3", at(4200), e.audit(), nil)
 	e.ok("RetryJob", err)

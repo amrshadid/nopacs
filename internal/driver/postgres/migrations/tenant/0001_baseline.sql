@@ -339,8 +339,8 @@ CREATE TABLE receptions (
     files_quarantined bigint      NOT NULL,
     bytes_quarantined bigint      NOT NULL,
     files_released    bigint      NOT NULL,
-    subject_label     text        COLLATE "C" NOT NULL,
-    session_label     text        COLLATE "C" NOT NULL,
+    patient_label     text        COLLATE "C" NOT NULL,
+    study_label       text        COLLATE "C" NOT NULL,
     storage           text        COLLATE "C" NOT NULL,
     failure           text        NOT NULL,
     started           timestamptz NOT NULL,
@@ -545,8 +545,8 @@ CREATE TABLE quarantine_totals (
 );
 INSERT INTO quarantine_totals (only_row, files, bytes) VALUES (true, 0, 0);
 
--- The catalog. A subject is found by its label, a session by its Study
--- Instance UID, a scan by its Series Instance UID; each keeps the label it was
+-- The catalog. A patient is found by its label, a study by its Study
+-- Instance UID, a series by its Series Instance UID; each keeps the label it was
 -- first given. folded is the label as label.Fold makes it, unique at its
 -- level, so two labels that a file system ignoring case would make one
 -- directory are never both held. Ids come from an identity, whose sequence
@@ -555,68 +555,68 @@ INSERT INTO quarantine_totals (only_row, files, bytes) VALUES (true, 0, 0);
 -- another.
 --
 -- A list reads one table, never a join (sqlkit's catalog reads say why): so
--- a session keeps its subject's label and folded label, and a scan those of
--- its subject and session, its session's storage and Study Instance UID.
+-- a study keeps its patient's label and folded label, and a series those of
+-- its patient and study, its study's storage and Study Instance UID.
 -- None of them ever changes once given. Running totals (counts, bytes,
 -- updated, when a file was last archived into the row) are changed in the
 -- transaction of every commit, so they equal a count of the instances after
--- each. Values a scan's files say of it and of its session (study date,
+-- each. Values a series' files say of it and of its study (study date,
 -- modality, series description, series number) are '' when not known, the
 -- series number NULL. receiver is that of the reception that first archived
 -- into the row. Every page is a range of one index read in its order: no
 -- Sort and no join, whatever the size of the tables.
 --
--- ref is the row's stable id (tenant.NewSubjectID and its kin: a kind
+-- ref is the row's stable id (tenant.NewPatientID and its kin: a kind
 -- prefix and 16 random characters), given when the row is first made and
 -- kept by every relabel, move, edit and undo; the id a platform keeps. The
--- integer id stays the database's own key. A session keeps its subject's
--- ref (subject_ref) and a scan its session's and its subject's, as they keep
+-- integer id stays the database's own key. A study keeps its patient's
+-- ref (patient_ref) and a series its study's and its patient's, as they keep
 -- their parents' labels, so a list still reads one table; a move or a merge
 -- changes those copies in its publishing transaction, as it does the labels.
-CREATE TABLE subjects (
+CREATE TABLE patients (
     id             bigint      GENERATED ALWAYS AS IDENTITY,
     label          text        COLLATE "C" NOT NULL,
     folded         text        COLLATE "C" NOT NULL,
     created        timestamptz NOT NULL,
-    session_count  bigint      NOT NULL DEFAULT 0,
+    study_count  bigint      NOT NULL DEFAULT 0,
     instance_count bigint      NOT NULL DEFAULT 0,
     bytes          bigint      NOT NULL DEFAULT 0,
     updated        timestamptz NOT NULL DEFAULT 'epoch',
     ref            text        COLLATE "C" NOT NULL,
-    CONSTRAINT subjects_pkey PRIMARY KEY (id),
-    CONSTRAINT subjects_folded_key UNIQUE (folded),
-    CONSTRAINT subjects_totals_check CHECK (session_count >= 0 AND instance_count >= 0 AND bytes >= 0),
-    CONSTRAINT subjects_ref_check CHECK (length(ref) = 20)
+    CONSTRAINT patients_pkey PRIMARY KEY (id),
+    CONSTRAINT patients_folded_key UNIQUE (folded),
+    CONSTRAINT patients_totals_check CHECK (study_count >= 0 AND instance_count >= 0 AND bytes >= 0),
+    CONSTRAINT patients_ref_check CHECK (length(ref) = 20)
 );
 
 -- The lists and the index each reads, in the list's order (sqlkit's catalog
 -- reads build the statements):
---   subjects newest first, with a time range or none   subjects_by_created
---   subjects by label                                  the unique folded
---   a subject by its id                                subjects_by_ref
-CREATE INDEX subjects_by_created ON subjects (created, id);
-CREATE UNIQUE INDEX subjects_by_ref ON subjects (ref);
+--   patients newest first, with a time range or none   patients_by_created
+--   patients by label                                  the unique folded
+--   a patient by its id                                patients_by_ref
+CREATE INDEX patients_by_created ON patients (created, id);
+CREATE UNIQUE INDEX patients_by_ref ON patients (ref);
 
--- A session. route is what the routing chose for it when its first scan was
--- committed, so every later arrival of the session goes by the same choice;
--- '' for nothing of its own. as_received is true when any of its scans holds
--- an instance archived as received (scans.as_received): kept in the
+-- A study. route is what the routing chose for it when its first series was
+-- committed, so every later arrival of the study goes by the same choice;
+-- '' for nothing of its own. as_received is true when any of its series holds
+-- an instance archived as received (series.as_received): kept in the
 -- transaction of every write that changes it, so a list for a key that may
 -- not learn original values filters and marks by this column and reads no
 -- instance.
-CREATE TABLE sessions (
+CREATE TABLE studies (
     id             bigint      GENERATED ALWAYS AS IDENTITY,
     study_uid      text        COLLATE "C" NOT NULL,
-    subject_id     bigint      NOT NULL,
+    patient_id     bigint      NOT NULL,
     label          text        COLLATE "C" NOT NULL,
     folded         text        COLLATE "C" NOT NULL,
     storage        text        COLLATE "C" NOT NULL,
     created        timestamptz NOT NULL,
-    subject_label  text        COLLATE "C" NOT NULL DEFAULT '',
-    subject_folded text        COLLATE "C" NOT NULL DEFAULT '',
+    patient_label  text        COLLATE "C" NOT NULL DEFAULT '',
+    patient_folded text        COLLATE "C" NOT NULL DEFAULT '',
     study_date     text        COLLATE "C" NOT NULL DEFAULT '',
     receiver       text        COLLATE "C" NOT NULL DEFAULT '',
-    scan_count     bigint      NOT NULL DEFAULT 0,
+    series_count   bigint      NOT NULL DEFAULT 0,
     instance_count bigint      NOT NULL DEFAULT 0,
     bytes          bigint      NOT NULL DEFAULT 0,
     updated        timestamptz NOT NULL DEFAULT 'epoch',
@@ -625,40 +625,40 @@ CREATE TABLE sessions (
     called_ae      text        COLLATE "C" NOT NULL DEFAULT '',
     as_received    boolean     NOT NULL DEFAULT false,
     ref            text        COLLATE "C" NOT NULL,
-    subject_ref    text        COLLATE "C" NOT NULL,
-    CONSTRAINT sessions_pkey PRIMARY KEY (id),
-    CONSTRAINT sessions_study_uid_key UNIQUE (study_uid),
-    CONSTRAINT sessions_folded_key UNIQUE (subject_id, folded),
-    CONSTRAINT sessions_totals_check CHECK (scan_count >= 0 AND instance_count >= 0 AND bytes >= 0),
-    CONSTRAINT sessions_ref_check CHECK (length(ref) = 20 AND length(subject_ref) = 20)
+    patient_ref    text        COLLATE "C" NOT NULL,
+    CONSTRAINT studies_pkey PRIMARY KEY (id),
+    CONSTRAINT studies_study_uid_key UNIQUE (study_uid),
+    CONSTRAINT studies_folded_key UNIQUE (patient_id, folded),
+    CONSTRAINT studies_totals_check CHECK (series_count >= 0 AND instance_count >= 0 AND bytes >= 0),
+    CONSTRAINT studies_ref_check CHECK (length(ref) = 20 AND length(patient_ref) = 20)
 );
 
--- The sessions on a storage, which make it in use; and the lists:
---   sessions newest first                              sessions_by_created
---     of a subject                                     sessions_by_subject_created
---     of a receiver                                    sessions_by_receiver
---     of a modality                                    session_modalities_by_modality
---   sessions by label                                  sessions_by_label
---     of a subject                                     the unique (subject_id, folded)
---   sessions by study date                             sessions_by_study_date
---     of a subject                                     sessions_by_subject_study_date
--- A session got by its labels is found by sessions_by_label, unique as the
+-- The studies on a storage, which make it in use; and the lists:
+--   studies newest first                               studies_by_created
+--     of a patient                                     studies_by_patient_created
+--     of a receiver                                    studies_by_receiver
+--     of a modality                                    study_modalities_by_modality
+--   studies by label                                   studies_by_label
+--     of a patient                                     the unique (patient_id, folded)
+--   studies by study date                              studies_by_study_date
+--     of a patient                                     studies_by_patient_study_date
+-- A study got by its labels is found by studies_by_label, unique as the
 -- labels are at each level.
-CREATE INDEX sessions_by_storage ON sessions (storage);
-CREATE INDEX sessions_by_created ON sessions (created, id);
-CREATE INDEX sessions_by_subject_created ON sessions (subject_id, created, id);
-CREATE INDEX sessions_by_receiver ON sessions (receiver, created, id);
-CREATE INDEX sessions_by_study_date ON sessions (study_date, id);
-CREATE INDEX sessions_by_subject_study_date ON sessions (subject_id, study_date, id);
-CREATE UNIQUE INDEX sessions_by_label ON sessions (subject_folded, folded);
-CREATE UNIQUE INDEX sessions_by_ref ON sessions (ref);
+CREATE INDEX studies_by_storage ON studies (storage);
+CREATE INDEX studies_by_created ON studies (created, id);
+CREATE INDEX studies_by_patient_created ON studies (patient_id, created, id);
+CREATE INDEX studies_by_receiver ON studies (receiver, created, id);
+CREATE INDEX studies_by_study_date ON studies (study_date, id);
+CREATE INDEX studies_by_patient_study_date ON studies (patient_id, study_date, id);
+CREATE UNIQUE INDEX studies_by_label ON studies (patient_folded, folded);
+CREATE UNIQUE INDEX studies_by_ref ON studies (ref);
 
--- A scan. study_uid is its session's, so one row answers both what study a
--- held instance is in and what scan. as_received is true when any instance it
+-- A series. study_uid is its study's, so one row answers both what study a
+-- held instance is in and what series. as_received is true when any instance it
 -- holds records no profile version (was archived as received).
-CREATE TABLE scans (
+CREATE TABLE series (
     id                 bigint      GENERATED ALWAYS AS IDENTITY,
-    session_id         bigint      NOT NULL,
+    study_id           bigint      NOT NULL,
     series_uid         text        COLLATE "C" NOT NULL,
     label              text        COLLATE "C" NOT NULL,
     folded             text        COLLATE "C" NOT NULL,
@@ -667,10 +667,10 @@ CREATE TABLE scans (
     manifest_sha256    bytea,
     created            timestamptz NOT NULL,
     updated            timestamptz NOT NULL,
-    subject_label      text        COLLATE "C" NOT NULL DEFAULT '',
-    subject_folded     text        COLLATE "C" NOT NULL DEFAULT '',
-    session_label      text        COLLATE "C" NOT NULL DEFAULT '',
-    session_folded     text        COLLATE "C" NOT NULL DEFAULT '',
+    patient_label      text        COLLATE "C" NOT NULL DEFAULT '',
+    patient_folded     text        COLLATE "C" NOT NULL DEFAULT '',
+    study_label        text        COLLATE "C" NOT NULL DEFAULT '',
+    study_folded       text        COLLATE "C" NOT NULL DEFAULT '',
     storage            text        COLLATE "C" NOT NULL DEFAULT '',
     modality           text        COLLATE "C" NOT NULL DEFAULT '',
     series_description text        NOT NULL DEFAULT '',
@@ -680,72 +680,72 @@ CREATE TABLE scans (
     study_uid          text        COLLATE "C" NOT NULL DEFAULT '',
     as_received        boolean     NOT NULL DEFAULT false,
     ref                text        COLLATE "C" NOT NULL,
-    subject_ref        text        COLLATE "C" NOT NULL,
-    session_ref        text        COLLATE "C" NOT NULL,
-    CONSTRAINT scans_pkey PRIMARY KEY (id),
-    CONSTRAINT scans_series_uid_key UNIQUE (series_uid),
-    CONSTRAINT scans_folded_key UNIQUE (session_id, folded),
-    CONSTRAINT scans_counts_check CHECK (instances >= 0 AND bytes >= 0),
-    CONSTRAINT scans_manifest_check CHECK (manifest_sha256 IS NULL OR octet_length(manifest_sha256) = 32),
-    CONSTRAINT scans_ref_check CHECK (length(ref) = 20 AND length(subject_ref) = 20 AND length(session_ref) = 20)
+    patient_ref        text        COLLATE "C" NOT NULL,
+    study_ref          text        COLLATE "C" NOT NULL,
+    CONSTRAINT series_pkey PRIMARY KEY (id),
+    CONSTRAINT series_series_uid_key UNIQUE (series_uid),
+    CONSTRAINT series_folded_key UNIQUE (study_id, folded),
+    CONSTRAINT series_counts_check CHECK (instances >= 0 AND bytes >= 0),
+    CONSTRAINT series_manifest_check CHECK (manifest_sha256 IS NULL OR octet_length(manifest_sha256) = 32),
+    CONSTRAINT series_ref_check CHECK (length(ref) = 20 AND length(patient_ref) = 20 AND length(study_ref) = 20)
 );
 
 -- The lists:
---   scans newest first                                 scans_by_created
---     of a session                                     scans_by_session_created
---     of a modality                                    scans_by_modality
---     of a receiver                                    scans_by_receiver
---   scans by label, of all or of a subject             scans_by_label
---     of a session                                     the unique (session_id, folded)
---   scans by series description                        scans_by_description
--- The scans of a session are read in an order, each from its own index that
--- begins with the session; an index on the session alone would only tempt a
--- planner to read it and sort. A scan got by its labels is found by
--- scans_by_label.
-CREATE INDEX scans_by_created ON scans (created, id);
-CREATE INDEX scans_by_session_created ON scans (session_id, created, id);
-CREATE INDEX scans_by_modality ON scans (modality, created, id);
-CREATE INDEX scans_by_receiver ON scans (receiver, created, id);
-CREATE INDEX scans_by_description ON scans (description_folded, id);
-CREATE UNIQUE INDEX scans_by_label ON scans (subject_folded, session_folded, folded);
-CREATE UNIQUE INDEX scans_by_ref ON scans (ref);
+--   series newest first                                series_by_created
+--     of a study                                       series_by_study_created
+--     of a modality                                    series_by_modality
+--     of a receiver                                    series_by_receiver
+--   series by label, of all or of a patient             series_by_label
+--     of a study                                       the unique (study_id, folded)
+--   series by series description                       series_by_description
+-- The series of a study are read in an order, each from its own index that
+-- begins with the study; an index on the study alone would only tempt a
+-- planner to read it and sort. A series got by its labels is found by
+-- series_by_label.
+CREATE INDEX series_by_created ON series (created, id);
+CREATE INDEX series_by_study_created ON series (study_id, created, id);
+CREATE INDEX series_by_modality ON series (modality, created, id);
+CREATE INDEX series_by_receiver ON series (receiver, created, id);
+CREATE INDEX series_by_description ON series (description_folded, id);
+CREATE UNIQUE INDEX series_by_label ON series (patient_folded, study_folded, folded);
+CREATE UNIQUE INDEX series_by_ref ON series (ref);
 
--- Whether a storage holds an instance is whether a scan on it holds one: on
+-- Whether a storage holds an instance is whether a series on it holds one: on
 -- the storage alone, the read keeps the test of instances > 0 as a filter
--- (the first scan of a storage nearly always passes it). An index that also
--- held instances would change on every commit that adds to a scan, and an
--- UPDATE of an indexed column is never heap-only, so every index of scans
+-- (the first series of a storage nearly always passes it). An index that also
+-- held instances would change on every commit that adds to a series, and an
+-- UPDATE of an indexed column is never heap-only, so every index of series
 -- would be written again for each commit.
-CREATE INDEX scans_by_storage ON scans (storage);
+CREATE INDEX series_by_storage ON series (storage);
 
--- A storage's scans in order of id, for a scrub of one storage: the scans'
+-- A storage's series in order of id, for a scrub of one storage: the series'
 -- index on the storage alone does not give that order in Postgres, whose
 -- index entries are not ordered by the row's id.
-CREATE INDEX scans_by_storage_scan ON scans (storage, id);
+CREATE INDEX series_by_storage_series ON series (storage, id);
 
--- A study's instances are read scan by scan in order of id, then of SOP
--- Instance UID: this index gives the scans in that order and each scan's
+-- A study's instances are read series by series in order of id, then of SOP
+-- Instance UID: this index gives the series in that order and each series'
 -- instances are a range in that order, so a page is read without a sort
--- and stops at its limit. Read through sessions and the scans of each
--- session by creation, the first page of a large study sorted every
+-- and stops at its limit. Read through studies and the series of each
+-- study by creation, the first page of a large study sorted every
 -- instance of it (p99 23 ms on Postgres, 71 ms on SQLite at ten million).
 -- It serves a study's instances (DICOMweb's retrieval of a study and the
--- search for the instances of a study) and costs a row per scan, written
--- once when the scan is made: a scan's study never changes, so no commit
+-- search for the instances of a study) and costs a row per series, written
+-- once when the series is made: a series' Study Instance UID never changes, so no commit
 -- writes this index again.
-CREATE INDEX scans_by_study ON scans (study_uid, id);
+CREATE INDEX series_by_study ON series (study_uid, id);
 
--- The modalities of each session's scans, each once, with the session's
--- creation time, so the sessions of a modality are listed newest first
+-- The modalities of each study's series, each once, with the study's
+-- creation time, so the studies of a modality are listed newest first
 -- from this index alone.
-CREATE TABLE session_modalities (
-    session_id bigint      NOT NULL,
+CREATE TABLE study_modalities (
+    study_id bigint        NOT NULL,
     modality   text        COLLATE "C" NOT NULL,
     created    timestamptz NOT NULL,
-    CONSTRAINT session_modalities_pkey PRIMARY KEY (session_id, modality)
+    CONSTRAINT study_modalities_pkey PRIMARY KEY (study_id, modality)
 );
 
-CREATE INDEX session_modalities_by_modality ON session_modalities (modality, created, session_id);
+CREATE INDEX study_modalities_by_modality ON study_modalities (modality, created, study_id);
 
 -- An instance a reception claims before it writes the file to a storage, in
 -- flight only: written by the claim, removed by the commit that confirms it
@@ -777,11 +777,11 @@ CREATE TABLE instance_claims (
 CREATE INDEX instance_claims_by_reception ON instance_claims (reception_id);
 
 -- A held instance, inserted once by its commit and never updated or
--- replaced by reception; its storage is its scan's. sha256 is the checksum
+-- replaced by reception; its storage is its series'. sha256 is the checksum
 -- the file was received with; archived_sha256 is NULL when it equals
 -- sha256, as it does for a file archived as it was received. storage_key
--- is '' for the layout's key of the instance's scan and UID, the only key a
--- commit is given, so a read makes it again from the scan's labels.
+-- is '' for the layout's key of the instance's series and UID, the only key a
+-- commit is given, so a read makes it again from the series' labels.
 -- profile_version_id is the profile version that de-identified it (an id of
 -- profile_versions), NULL for one archived as received. pixel_risk_accepted
 -- is true when a pixel rule of that version accepted an image at risk of
@@ -791,7 +791,7 @@ CREATE INDEX instance_claims_by_reception ON instance_claims (reception_id);
 -- 2.3 GB.
 CREATE TABLE instances (
     sop_instance_uid   text        COLLATE "C" NOT NULL,
-    scan_id            bigint      NOT NULL,
+    series_id          bigint      NOT NULL,
     reception_id       text        COLLATE "C" NOT NULL,
     sha256             bytea       NOT NULL,
     archived_sha256    bytea,
@@ -809,19 +809,19 @@ CREATE TABLE instances (
     CONSTRAINT instances_place_check CHECK (byte_offset >= 0 AND byte_length >= 0 AND size >= 0)
 );
 
--- A scan's instances in order of SOP Instance UID.
-CREATE INDEX instances_by_scan ON instances (scan_id, sop_instance_uid);
+-- A series' instances in order of SOP Instance UID.
+CREATE INDEX instances_by_series ON instances (series_id, sop_instance_uid);
 
--- The scans a reception confirmed instances in, with running totals, for
--- its list of scans: a row per scan in place of an index of every instance
+-- The series a reception confirmed instances in, with running totals, for
+-- its list of series: a row per series in place of an index of every instance
 -- by its reception.
-CREATE TABLE reception_scans (
+CREATE TABLE reception_series (
     reception_id text   COLLATE "C" NOT NULL,
-    scan_id      bigint NOT NULL,
+    series_id    bigint NOT NULL,
     instances    bigint NOT NULL,
     bytes        bigint NOT NULL,
-    CONSTRAINT reception_scans_pkey PRIMARY KEY (reception_id, scan_id),
-    CONSTRAINT reception_scans_counts_check CHECK (instances >= 0 AND bytes >= 0)
+    CONSTRAINT reception_series_pkey PRIMARY KEY (reception_id, series_id),
+    CONSTRAINT reception_series_counts_check CHECK (instances >= 0 AND bytes >= 0)
 );
 
 -- The catalog's running totals, changed in the transaction of every commit
@@ -829,15 +829,15 @@ CREATE TABLE reception_scans (
 -- One row, made here: only_row is always true.
 CREATE TABLE catalog_totals (
     only_row  boolean NOT NULL DEFAULT true,
-    subjects  bigint  NOT NULL,
-    sessions  bigint  NOT NULL,
-    scans     bigint  NOT NULL,
+    patients  bigint  NOT NULL,
+    studies  bigint  NOT NULL,
+    series    bigint  NOT NULL,
     instances bigint  NOT NULL,
     CONSTRAINT catalog_totals_pkey PRIMARY KEY (only_row),
     CONSTRAINT catalog_totals_one_row CHECK (only_row),
-    CONSTRAINT catalog_totals_check CHECK (subjects >= 0 AND sessions >= 0 AND scans >= 0 AND instances >= 0)
+    CONSTRAINT catalog_totals_check CHECK (patients >= 0 AND studies >= 0 AND series >= 0 AND instances >= 0)
 );
-INSERT INTO catalog_totals (only_row, subjects, sessions, scans, instances) VALUES (true, 0, 0, 0, 0);
+INSERT INTO catalog_totals (only_row, patients, studies, series, instances) VALUES (true, 0, 0, 0, 0);
 
 -- An instance a scrub found missing or damaged: every read of it answers
 -- data loss before its first byte. One per instance: the finding that marked
@@ -859,7 +859,7 @@ CREATE TABLE instance_damage (
 CREATE TABLE work (
     id           text        COLLATE "C" NOT NULL,
     kind         text        COLLATE "C" NOT NULL,
-    subject      text        NOT NULL,
+    target       text        NOT NULL,
     reception_id text        COLLATE "C" NOT NULL,
     unique_key   text        COLLATE "C",
     state        text        COLLATE "C" NOT NULL,
@@ -1039,7 +1039,7 @@ CREATE TABLE senders (
 -- '' and 0; an import, scrub or rebuild job keeps what it reads in its own
 -- table below. bound_at is the moment whose catalog it reads (its
 -- creation, or the creation of the job a retry sends again). Its listing
--- has two parts: a retry's first lists the ended job's scans (retry_after,
+-- has two parts: a retry's first lists the ended job's series (retry_after,
 -- retry_listed), then every job lists what its target holds that is not
 -- listed yet (list_*, target_listed); listed is both. progress_at and
 -- progress_mark are the time and the instances answered at its last
@@ -1049,9 +1049,9 @@ CREATE TABLE jobs (
     id                  text        COLLATE "C" NOT NULL,
     kind                text        COLLATE "C" NOT NULL,
     sender              text        COLLATE "C" NOT NULL,
-    subject_label       text        COLLATE "C" NOT NULL,
-    session_label       text        COLLATE "C" NOT NULL,
-    scan_label          text        COLLATE "C" NOT NULL,
+    patient_label       text        COLLATE "C" NOT NULL,
+    study_label         text        COLLATE "C" NOT NULL,
+    series_label        text        COLLATE "C" NOT NULL,
     reception_id        text        COLLATE "C" NOT NULL,
     receiver            text        COLLATE "C" NOT NULL,
     unique_key          text        COLLATE "C",
@@ -1071,11 +1071,11 @@ CREATE TABLE jobs (
     retry_listed        boolean     NOT NULL,
     target_listed       boolean     NOT NULL,
     retry_after         bigint      NOT NULL,
-    list_session        text        COLLATE "C" NOT NULL,
-    list_scan           text        COLLATE "C" NOT NULL,
+    list_study          text        COLLATE "C" NOT NULL,
+    list_series         text        COLLATE "C" NOT NULL,
     list_id             bigint      NOT NULL,
-    scans               bigint      NOT NULL,
-    scans_done          bigint      NOT NULL,
+    series              bigint      NOT NULL,
+    series_done         bigint      NOT NULL,
     instances           bigint      NOT NULL,
     bytes               bigint      NOT NULL,
     sent                bigint      NOT NULL,
@@ -1095,7 +1095,7 @@ CREATE TABLE jobs (
     CONSTRAINT jobs_key UNIQUE (unique_key),
     CONSTRAINT jobs_kind_check CHECK (kind IN ('send', 'deid', 'import', 'scrub', 'rebuild', 'replicate', 'repair', 'dispose', 'delete_batch', 'transfer', 'search_backfill', 'deid_coverage', 'qr_move', 'qr_get', 'retrieve')),
     CONSTRAINT jobs_state_check CHECK (state IN ('queued', 'running', 'done', 'partial', 'failed', 'canceled')),
-    CONSTRAINT jobs_scans_check CHECK (scans >= 0 AND scans_done >= 0 AND scans_done <= scans),
+    CONSTRAINT jobs_series_check CHECK (series >= 0 AND series_done >= 0 AND series_done <= series),
     CONSTRAINT jobs_counts_check CHECK (sent >= 0 AND warned >= 0 AND refused >= 0 AND sent + warned + refused <= instances),
     CONSTRAINT jobs_bytes_check CHECK (sent_bytes >= 0 AND warned_bytes >= 0 AND refused_bytes >= 0
         AND sent_bytes + warned_bytes + refused_bytes <= bytes),
@@ -1112,12 +1112,12 @@ CREATE INDEX jobs_by_sender             ON jobs (sender, created, id);
 CREATE INDEX jobs_in_progress           ON jobs (created, id) WHERE NOT ended;
 CREATE INDEX jobs_of_sender_in_progress ON jobs (sender, created, id) WHERE NOT ended;
 
--- A job's scan, one unit of work each: the instances its stream holds after
+-- A job's series, one unit of work each: the instances its stream holds after
 -- start_after (and those of job_resends), the last one the peer answered
 -- (cursor), and its counts.
-CREATE TABLE job_scans (
+CREATE TABLE job_series (
     job_id             text    COLLATE "C" NOT NULL,
-    scan_id            bigint  NOT NULL,
+    series_id          bigint  NOT NULL,
     work_id            text    COLLATE "C" NOT NULL,
     start_after        text    COLLATE "C" NOT NULL,
     cursor             text    COLLATE "C" NOT NULL,
@@ -1131,41 +1131,41 @@ CREATE TABLE job_scans (
     refused_bytes      bigint  NOT NULL,
     refused_not_listed bigint  NOT NULL,
     ended              boolean NOT NULL,
-    CONSTRAINT job_scans_pkey PRIMARY KEY (job_id, scan_id),
-    CONSTRAINT job_scans_counts_check CHECK (sent >= 0 AND warned >= 0 AND refused >= 0 AND sent + warned + refused <= instances)
+    CONSTRAINT job_series_pkey PRIMARY KEY (job_id, series_id),
+    CONSTRAINT job_series_counts_check CHECK (sent >= 0 AND warned >= 0 AND refused >= 0 AND sent + warned + refused <= instances)
 );
 
--- A unit's writes find its scan by the unit.
-CREATE UNIQUE INDEX job_scans_by_work ON job_scans (work_id);
+-- A unit's writes find its series by the unit.
+CREATE UNIQUE INDEX job_series_by_work ON job_series (work_id);
 
--- The instances a retry's scan sends again that lie at or before its
+-- The instances a retry's series sends again that lie at or before its
 -- start_after: the ended job's refused instances.
 CREATE TABLE job_resends (
     job_id           text   COLLATE "C" NOT NULL,
-    scan_id          bigint NOT NULL,
+    series_id        bigint NOT NULL,
     sop_instance_uid text   COLLATE "C" NOT NULL,
-    CONSTRAINT job_resends_pkey PRIMARY KEY (job_id, scan_id, sop_instance_uid)
+    CONSTRAINT job_resends_pkey PRIMARY KEY (job_id, series_id, sop_instance_uid)
 );
 
--- An instance a scan's unit owes: the peer left it unaccounted, and the
+-- An instance a series' unit owes: the peer left it unaccounted, and the
 -- unit's cursor moved past it, so a crash sends at most one batch again; it
 -- is tried again by name, and a retry sends it while it is still owed.
 CREATE TABLE job_owed (
     job_id           text   COLLATE "C" NOT NULL,
-    scan_id          bigint NOT NULL,
+    series_id        bigint NOT NULL,
     sop_instance_uid text   COLLATE "C" NOT NULL,
-    CONSTRAINT job_owed_pkey PRIMARY KEY (job_id, scan_id, sop_instance_uid)
+    CONSTRAINT job_owed_pkey PRIMARY KEY (job_id, series_id, sop_instance_uid)
 );
 
 -- An instance a job's peer refused, or kept with a warning, listed by its
--- scan's labels; at most the setting job.failures-kept a job.
+-- series' labels; at most the setting job.failures-kept a job.
 CREATE TABLE job_failures (
     job_id              text        COLLATE "C" NOT NULL,
-    subject_label       text        COLLATE "C" NOT NULL,
-    session_label       text        COLLATE "C" NOT NULL,
-    scan_label          text        COLLATE "C" NOT NULL,
+    patient_label       text        COLLATE "C" NOT NULL,
+    study_label         text        COLLATE "C" NOT NULL,
+    series_label        text        COLLATE "C" NOT NULL,
     sop_instance_uid    text        COLLATE "C" NOT NULL,
-    scan_id             bigint      NOT NULL,
+    series_id           bigint      NOT NULL,
     warning             boolean     NOT NULL,
     code                text        COLLATE "C" NOT NULL,
     peer_status         integer     NOT NULL,
@@ -1173,13 +1173,13 @@ CREATE TABLE job_failures (
     transfer_syntax_uid text        NOT NULL,
     detail              text        NOT NULL,
     at                  timestamptz NOT NULL,
-    CONSTRAINT job_failures_pkey PRIMARY KEY (job_id, subject_label, session_label, scan_label, sop_instance_uid)
+    CONSTRAINT job_failures_pkey PRIMARY KEY (job_id, patient_label, study_label, series_label, sop_instance_uid)
 );
 
 -- The refused alone, in the same order.
-CREATE INDEX job_failures_by_kind ON job_failures (job_id, warning, subject_label, session_label, scan_label, sop_instance_uid);
--- A scan's failures by the scan's key, for a retry.
-CREATE INDEX job_failures_by_scan ON job_failures (job_id, scan_id, sop_instance_uid);
+CREATE INDEX job_failures_by_kind ON job_failures (job_id, warning, patient_label, study_label, series_label, sop_instance_uid);
+-- A series' failures by the series' key, for a retry.
+CREATE INDEX job_failures_by_series ON job_failures (job_id, series_id, sop_instance_uid);
 
 -- A deid job's counts per key (the contract's JobTally), added in the
 -- transaction of each progress write: at most 1000 keys a job, and the key
@@ -1199,7 +1199,7 @@ CREATE TABLE job_tallies (
 -- next_unit and next_file number its units and its listed files.
 -- fail_reason is the first failed unit's reason; settling_since when its
 -- last walk ended with files processing; retention_start the start time an
--- admin gave the sessions it archives first (NULL for their archive time);
+-- admin gave the studies it archives first (NULL for their archive time);
 -- shape a hash of the receiver's root, layout, path pattern and unit depth
 -- when the job was made, which a retry compares with the receiver's now.
 -- The CHECKs make the counts reconcile: every file found is skipped or
@@ -1308,7 +1308,7 @@ CREATE UNIQUE INDEX import_units_by_folder ON import_units (job_id, folder_key);
 -- UID and received checksum. A decided outcome removes it: what an outcome
 -- leaves to list is a row of import_files. parts are the parts its path
 -- gave the naming rule (a JSON object, '' for none), so the pipeline names
--- the file's session and scan by them when its reception is named.
+-- the file's study and series by them when its reception is named.
 CREATE TABLE import_arrivals (
     job_id           text        COLLATE "C" NOT NULL,
     path_key         bytea       NOT NULL,
@@ -1372,8 +1372,8 @@ CREATE TABLE import_tallies (
 
 -- What a scrub job reads: every stored object of one storage, or of every
 -- storage of the tenant (''), read again and compared with what the catalog
--- and the scan's manifest say it holds; scheduled when the server made it
--- by itself. Its work is the units of a job like any other's, one per scan.
+-- and the series' manifest say it holds; scheduled when the server made it
+-- by itself. Its work is the units of a job like any other's, one per series.
 CREATE TABLE scrub_jobs (
     job_id    text    COLLATE "C" NOT NULL,
     storage   text    COLLATE "C" NOT NULL,
@@ -1387,8 +1387,8 @@ CREATE INDEX scrub_jobs_by_storage ON scrub_jobs (storage);
 -- One difference a scrub found and believed, after reading it twice: at
 -- most one that holds per object and kind, so a finding found again by a
 -- later scrub is the same row, seen again, and the findings that hold are
--- counted once. The labels are the scan's, '' for an orphan that names no
--- scan; sop_instance_uid is the instance's, '' for a manifest, a sidecar or
+-- counted once. The labels are the series', '' for an orphan that names no
+-- series; sop_instance_uid is the instance's, '' for a manifest, a sidecar or
 -- an orphan. The expected size and checksum are the catalog's or the
 -- manifest's (NULL for an orphan), the found ones what was read (NULL for
 -- an object missing). job_id is the job that found it; last_job and
@@ -1404,9 +1404,9 @@ CREATE TABLE scrub_findings (
     kind             text        COLLATE "C" NOT NULL,
     storage          text        COLLATE "C" NOT NULL,
     object_key       text        COLLATE "C" NOT NULL,
-    subject_label    text        COLLATE "C" NOT NULL,
-    session_label    text        COLLATE "C" NOT NULL,
-    scan_label       text        COLLATE "C" NOT NULL,
+    patient_label    text        COLLATE "C" NOT NULL,
+    study_label      text        COLLATE "C" NOT NULL,
+    series_label     text        COLLATE "C" NOT NULL,
     sop_instance_uid text        COLLATE "C" NOT NULL,
     revision         integer     NOT NULL,
     expected_size    bigint,
@@ -1434,9 +1434,9 @@ CREATE TABLE scrub_findings (
 CREATE UNIQUE INDEX scrub_findings_open ON scrub_findings (storage, object_key, kind) WHERE cleared_at IS NULL;
 CREATE INDEX scrub_findings_by_key ON scrub_findings (storage, object_key, kind, id);
 
--- The findings that hold of one scan, which its unit reads page by page in
+-- The findings that hold of one series, which its unit reads page by page in
 -- order of key and kind, to clear those it reads good again.
-CREATE INDEX scrub_findings_of_scan ON scrub_findings (storage, subject_label, session_label, scan_label, object_key, kind)
+CREATE INDEX scrub_findings_of_series ON scrub_findings (storage, patient_label, study_label, series_label, object_key, kind)
     WHERE cleared_at IS NULL;
 
 -- The findings that hold of an instance and mark it, which the clear of one
@@ -1444,13 +1444,13 @@ CREATE INDEX scrub_findings_of_scan ON scrub_findings (storage, subject_label, s
 CREATE INDEX scrub_findings_marking ON scrub_findings (sop_instance_uid)
     WHERE cleared_at IS NULL AND kind IN ('missing', 'damaged') AND replica_of = '';
 
--- When each scan was last read whole (verified_at) and last checked by
+-- When each series was last read whole (verified_at) and last checked by
 -- presence only (presence_at) on each storage, its own or a replica, NULL
 -- for never: the ground of a storage's coverage. Keyed by the storage's name
--- and the scan's Series Instance UID, never an integer id, so it survives a
--- rebuild; a row whose scan is gone is never read (the coverage reads the
--- scans, then this), and is dropped when the scan leaves the catalog for
--- good or its storage is removed. A commit that gives a scan more
+-- and the series' Series Instance UID, never an integer id, so it survives a
+-- rebuild; a row whose series is gone is never read (the coverage reads the
+-- series, then this), and is dropped when the series leaves the catalog for
+-- good or its storage is removed. A commit that gives a series more
 -- instances drops its rows: no read recorded covered them.
 CREATE TABLE scrub_verified (
     storage     text        COLLATE "C" NOT NULL,
@@ -1466,13 +1466,13 @@ CREATE TABLE scrub_verified (
 -- database the job names (scratch), never into the catalog in use. In
 -- compare mode the shadow is compared with the catalog in use and dropped;
 -- in replace mode one transaction makes it the catalog in use. How far the
--- build got is kept in the shadow itself, written with each scan's rows
--- there, so a crash or a lost lease goes on from the last scan written.
+-- build got is kept in the shadow itself, written with each series' rows
+-- there, so a crash or a lost lease goes on from the last series written.
 -- activated is set by the transaction that made its shadow the catalog in
 -- use, and never changes after. dropped is set once its shadow is removed,
 -- so a shadow a job left when it ended without its worker (its attempts ran
 -- out, or it was canceled while queued) is found and removed. from_storage,
--- when not '', is the one storage a compare reads every scan from (a
+-- when not '', is the one storage a compare reads every series from (a
 -- replica a move is about to switch to).
 CREATE TABLE rebuild_jobs (
     job_id       text    COLLATE "C" NOT NULL,
@@ -1512,7 +1512,7 @@ CREATE TABLE rebuild_differences (
 -- the first), so a stop between writing the row and the records is found at
 -- start. swept says an abandoned relabel's copies were removed.
 -- retention_rule and retention_due are, for a delete a disposal made
--- (origin retention), the rule and the due time its session was listed
+-- (origin retention), the rule and the due time its study was listed
 -- under; override_retention and override_reason say a person's delete went
 -- over a rule's keep-at-least, and why. copies_in_flight_until is the last
 -- moment a put of a copy to a replica that the purge's start or the
@@ -1524,9 +1524,9 @@ CREATE TABLE corrections (
     state              text        COLLATE "C" NOT NULL,
     records_state      text        COLLATE "C" NOT NULL,
     origin             text        COLLATE "C" NOT NULL,
-    subject_label      text        COLLATE "C" NOT NULL,
-    session_label      text        COLLATE "C" NOT NULL,
-    scan_label         text        COLLATE "C" NOT NULL,
+    patient_label      text        COLLATE "C" NOT NULL,
+    study_label        text        COLLATE "C" NOT NULL,
+    series_label       text        COLLATE "C" NOT NULL,
     instance_uid       text        COLLATE "C" NOT NULL,
     to_label           text        COLLATE "C" NOT NULL,
     quarantine_id      text        COLLATE "C" NOT NULL,
@@ -1550,9 +1550,9 @@ CREATE TABLE corrections (
     arrivals_allowed   boolean     NOT NULL,
     undo_reason        text        NOT NULL,
     unresolved         boolean     NOT NULL,
-    subjects           bigint      NOT NULL,
-    sessions           bigint      NOT NULL,
-    scans              bigint      NOT NULL,
+    patients           bigint      NOT NULL,
+    studies            bigint      NOT NULL,
+    series             bigint      NOT NULL,
     instances          bigint      NOT NULL,
     bytes              bigint      NOT NULL,
     objects_copied     bigint      NOT NULL,
@@ -1570,12 +1570,12 @@ CREATE TABLE corrections (
     -- The move whose identity rewrite an edit was made for ('' for any other correction): how the rewrite finds its
     -- own edits again by id.
     identity_move      text        COLLATE "C" NOT NULL DEFAULT '',
-    -- The stable ids of the target and the rows above it, to its level, and of the subject a move files its sessions
+    -- The stable ids of the target and the rows above it, to its level, and of the patient a move files its studies
     -- under, read when it is prepared ('' for a correction a restore made from its record): its events name the rows by
     -- them, whatever the labels are when each is written, and its publish refuses a destination that is no longer it.
-    target_subject_ref text        COLLATE "C" NOT NULL DEFAULT '',
-    target_session_ref text        COLLATE "C" NOT NULL DEFAULT '',
-    target_scan_ref    text        COLLATE "C" NOT NULL DEFAULT '',
+    target_patient_ref text        COLLATE "C" NOT NULL DEFAULT '',
+    target_study_ref text          COLLATE "C" NOT NULL DEFAULT '',
+    target_series_ref  text        COLLATE "C" NOT NULL DEFAULT '',
     to_ref             text        COLLATE "C" NOT NULL DEFAULT '',
     CONSTRAINT corrections_pkey PRIMARY KEY (id),
     CONSTRAINT corrections_identity_move_check CHECK (identity_move = '' OR (kind = 'edit' AND length(identity_move) = 26)),
@@ -1584,11 +1584,11 @@ CREATE TABLE corrections (
     CONSTRAINT corrections_override_check CHECK (override_retention = (override_reason <> '')),
     CONSTRAINT corrections_id_check CHECK (length(id) = 26),
     CONSTRAINT corrections_kind_check CHECK (kind IN ('delete', 'relabel', 'replace', 'edit', 'move')),
-    CONSTRAINT corrections_level_check CHECK (level IN ('subject', 'session', 'scan', 'instance')),
+    CONSTRAINT corrections_level_check CHECK (level IN ('patient', 'study', 'series', 'instance')),
     CONSTRAINT corrections_state_check CHECK (state IN ('prepared', 'committed', 'purging', 'purged', 'undone', 'abandoned')),
     CONSTRAINT corrections_origin_check CHECK (origin IN ('person', 'retention')),
     CONSTRAINT corrections_counts_check CHECK (old_revision >= 0 AND new_revision >= 0 AND new_size >= 0 AND instance_size >= 0
-        AND subjects >= 0 AND sessions >= 0 AND scans >= 0 AND instances >= 0 AND bytes >= 0
+        AND patients >= 0 AND studies >= 0 AND series >= 0 AND instances >= 0 AND bytes >= 0
         AND objects_copied >= 0 AND objects_superseded >= 0),
     CONSTRAINT corrections_sha256_check CHECK ((old_sha256 IS NULL OR octet_length(old_sha256) = 32)
         AND (new_sha256 IS NULL OR octet_length(new_sha256) = 32)
@@ -1603,40 +1603,40 @@ CREATE TABLE corrections (
 CREATE UNIQUE INDEX corrections_by_confirm ON corrections (confirm_token) WHERE confirm_token IS NOT NULL;
 CREATE INDEX corrections_by_quarantine ON corrections (quarantine_id) WHERE quarantine_id <> '';
 CREATE INDEX corrections_by_state ON corrections (state, id);
-CREATE INDEX corrections_by_identity_move ON corrections (identity_move, session_label, scan_label, id) WHERE identity_move <> '';
+CREATE INDEX corrections_by_identity_move ON corrections (identity_move, study_label, series_label, id) WHERE identity_move <> '';
 CREATE INDEX corrections_due ON corrections (purge_after, id) WHERE state = 'committed' AND NOT unresolved;
 
--- The scans a correction touches, by the labels they had when it was
+-- The series a correction touches, by the labels they had when it was
 -- made, and for a relabel the labels it gives them; the storage each is on.
-CREATE TABLE correction_scans (
+CREATE TABLE correction_series (
     correction_id text   COLLATE "C" NOT NULL,
     series_uid    text   COLLATE "C" NOT NULL,
     study_uid     text   COLLATE "C" NOT NULL,
     storage       text   COLLATE "C" NOT NULL,
-    subject_label text   COLLATE "C" NOT NULL,
-    session_label text   COLLATE "C" NOT NULL,
-    scan_label    text   COLLATE "C" NOT NULL,
-    new_subject   text   COLLATE "C" NOT NULL,
-    new_session   text   COLLATE "C" NOT NULL,
-    new_scan      text   COLLATE "C" NOT NULL,
+    patient_label text   COLLATE "C" NOT NULL,
+    study_label text     COLLATE "C" NOT NULL,
+    series_label  text   COLLATE "C" NOT NULL,
+    new_patient   text   COLLATE "C" NOT NULL,
+    new_study     text   COLLATE "C" NOT NULL,
+    new_series    text   COLLATE "C" NOT NULL,
     instances     bigint NOT NULL,
     bytes         bigint NOT NULL,
-    CONSTRAINT correction_scans_pkey PRIMARY KEY (correction_id, series_uid),
-    CONSTRAINT correction_scans_counts_check CHECK (instances >= 0 AND bytes >= 0)
+    CONSTRAINT correction_series_pkey PRIMARY KEY (correction_id, series_uid),
+    CONSTRAINT correction_series_counts_check CHECK (instances >= 0 AND bytes >= 0)
 );
 
--- The scans of the corrections under a subject's label, old or new, in the
+-- The series of the corrections under a patient's label, old or new, in the
 -- case folded form a label is unique in (a label is ASCII, so lower() is
 -- label.Fold): a correction that would overlap one not ended is refused,
 -- and an arrival into a path one not ended holds is held.
-CREATE INDEX correction_scans_by_subject     ON correction_scans (lower(subject_label));
-CREATE INDEX correction_scans_by_new_subject ON correction_scans (lower(new_subject));
+CREATE INDEX correction_series_by_patient    ON correction_series (lower(patient_label));
+CREATE INDEX correction_series_by_new_patient ON correction_series (lower(new_patient));
 
 -- The objects a correction owns on its storages, fixed in its publishing
 -- transaction from the rows it hides, relabels or supersedes: each
--- instance's object (ord 1) by its scan's labels then, its SOP Instance UID
+-- instance's object (ord 1) by its series' labels then, its SOP Instance UID
 -- and the key the catalog held whole ('' for the layout's), and each
--- scan's metadata (ord 2) and manifest (ord 3) with the SHA-256 read before
+-- series' metadata (ord 2) and manifest (ord 3) with the SHA-256 read before
 -- the publish. A purge removes these and nothing else: an object a live
 -- row resolves to is kept (kept_shared), a manifest or metadata whose bytes
 -- are no longer the ones read is kept (kept_changed). storage is the
@@ -1650,16 +1650,16 @@ CREATE TABLE correction_keys (
     correction_id    text   COLLATE "C" NOT NULL,
     ord              bigint NOT NULL,
     storage          text   COLLATE "C" NOT NULL,
-    subject_label    text   COLLATE "C" NOT NULL,
-    session_label    text   COLLATE "C" NOT NULL,
-    scan_label       text   COLLATE "C" NOT NULL,
+    patient_label    text   COLLATE "C" NOT NULL,
+    study_label      text   COLLATE "C" NOT NULL,
+    series_label     text   COLLATE "C" NOT NULL,
     sop_instance_uid text   COLLATE "C" NOT NULL,
     storage_key      text   COLLATE "C" NOT NULL,
     size             bigint NOT NULL,
     sha256           bytea,
     outcome          text   COLLATE "C" NOT NULL,
     copies_done      text   COLLATE "C" NOT NULL DEFAULT '',
-    CONSTRAINT correction_keys_pkey PRIMARY KEY (correction_id, ord, storage, subject_label, session_label, scan_label, sop_instance_uid),
+    CONSTRAINT correction_keys_pkey PRIMARY KEY (correction_id, ord, storage, patient_label, study_label, series_label, sop_instance_uid),
     CONSTRAINT correction_keys_ord_check CHECK (ord IN (1, 2, 3)),
     CONSTRAINT correction_keys_size_check CHECK (size >= 0),
     CONSTRAINT correction_keys_sha256_check CHECK (sha256 IS NULL OR octet_length(sha256) = 32),
@@ -1755,8 +1755,8 @@ CREATE TABLE correction_copies_abandoned (
     CONSTRAINT correction_copies_abandoned_pkey PRIMARY KEY (correction_id, storage)
 );
 
--- What names a delete's data (a subject's label, a session's Study Instance
--- UID, a scan's Series Instance UID, an instance's SOP Instance UID), from
+-- What names a delete's data (a patient's label, a study's Study Instance
+-- UID, a series' Series Instance UID, an instance's SOP Instance UID), from
 -- the delete's prepare on, so an arrival that matches is held as
 -- was_deleted, until an admin allows it again.
 CREATE TABLE deleted_targets (
@@ -1764,7 +1764,7 @@ CREATE TABLE deleted_targets (
     value         text COLLATE "C" NOT NULL,
     correction_id text COLLATE "C" NOT NULL,
     CONSTRAINT deleted_targets_pkey PRIMARY KEY (kind, value, correction_id),
-    CONSTRAINT deleted_targets_kind_check CHECK (kind IN ('subject', 'study', 'series', 'instance')),
+    CONSTRAINT deleted_targets_kind_check CHECK (kind IN ('patient', 'study', 'series', 'instance')),
     CONSTRAINT deleted_targets_value_check CHECK (value <> '')
 );
 
@@ -1792,7 +1792,7 @@ CREATE TABLE instance_revisions (
 CREATE INDEX instance_revisions_by_correction ON instance_revisions (correction_id);
 
 -- An edit's instances: each one's revision and archived checksum when the
--- edit read it, its line of the scan's metadata then (written back by a
+-- edit read it, its line of the series' metadata then (written back by a
 -- stop before the publish and by an undo, and cleared once the edit ends),
 -- and the new revision it wrote (new_sha256 set by the publish). The new
 -- revision is above every revision the instance was ever given (an undone
@@ -1819,38 +1819,38 @@ CREATE TABLE correction_edits (
 
 CREATE INDEX correction_edits_by_instance ON correction_edits (sop_instance_uid);
 
--- The catalog values of each scan an edit touches as they were before it,
+-- The catalog values of each series an edit touches as they were before it,
 -- which its undo gives back.
-CREATE TABLE correction_edit_scans (
+CREATE TABLE correction_edit_series (
     correction_id      text   COLLATE "C" NOT NULL,
     series_uid         text   COLLATE "C" NOT NULL,
     modality           text   COLLATE "C" NOT NULL,
     series_description text   NOT NULL,
     series_number      integer,
-    CONSTRAINT correction_edit_scans_pkey PRIMARY KEY (correction_id, series_uid)
+    CONSTRAINT correction_edit_series_pkey PRIMARY KEY (correction_id, series_uid)
 );
 
 -- A relabel's labels, before and after, at its level.
 CREATE TABLE relabels (
     correction_id text COLLATE "C" NOT NULL,
     level         text COLLATE "C" NOT NULL,
-    old_subject   text COLLATE "C" NOT NULL,
-    old_session   text COLLATE "C" NOT NULL,
-    old_scan      text COLLATE "C" NOT NULL,
+    old_patient   text COLLATE "C" NOT NULL,
+    old_study     text COLLATE "C" NOT NULL,
+    old_series    text COLLATE "C" NOT NULL,
     new_label     text COLLATE "C" NOT NULL,
-    -- A move's row: a session's move names the subject it went under (new_subject),
-    -- its new_label the session's own; a merge is a subject's row.
-    new_subject   text COLLATE "C" NOT NULL DEFAULT '',
+    -- A move's row: a study's move names the patient it went under (new_patient),
+    -- its new_label the study's own; a merge is a patient's row.
+    new_patient   text COLLATE "C" NOT NULL DEFAULT '',
     CONSTRAINT relabels_pkey PRIMARY KEY (correction_id),
-    CONSTRAINT relabels_level_check CHECK (level IN ('subject', 'session', 'scan'))
+    CONSTRAINT relabels_level_check CHECK (level IN ('patient', 'study', 'series'))
 );
 
 -- A lookup by labels that finds nothing asks which relabel gave them up
--- (the old subject's relabels after a given one, in order): served by this
+-- (the old patient's relabels after a given one, in order): served by this
 -- index, so a not found stays as cheap as the read it follows.
-CREATE INDEX relabels_by_old_subject ON relabels (old_subject, correction_id);
+CREATE INDEX relabels_by_old_patient ON relabels (old_patient, correction_id);
 
--- The id of a subject a merge absorbed (ref), the id of the subject it was
+-- The id of a patient a merge absorbed (ref), the id of the patient it was
 -- merged into (into_ref) and the merge: written by the merge's publish,
 -- removed by its undo, kept for the tenant's life otherwise (as relabels
 -- are), so a platform that kept the absorbed id is told where the data went.
@@ -1871,13 +1871,13 @@ CREATE INDEX merged_refs_by_correction ON merged_refs (correction_id);
 -- catalog table and the correction's id, so no read of the catalog sees
 -- them and an undo moves them back as they were; its purge removes them.
 -- They take no CHECK of their own: they hold only rows the catalog held.
-CREATE TABLE hidden_subjects (
+CREATE TABLE hidden_patients (
     correction_id  text        COLLATE "C" NOT NULL,
     id             bigint      NOT NULL,
     label          text        COLLATE "C" NOT NULL,
     folded         text        COLLATE "C" NOT NULL,
     created        timestamptz NOT NULL,
-    session_count  bigint      NOT NULL,
+    study_count  bigint      NOT NULL,
     instance_count bigint      NOT NULL,
     bytes          bigint      NOT NULL,
     updated        timestamptz NOT NULL,
@@ -1885,20 +1885,20 @@ CREATE TABLE hidden_subjects (
     PRIMARY KEY (correction_id, id)
 );
 
-CREATE TABLE hidden_sessions (
+CREATE TABLE hidden_studies (
     correction_id  text        COLLATE "C" NOT NULL,
     id             bigint      NOT NULL,
     study_uid      text        COLLATE "C" NOT NULL,
-    subject_id     bigint      NOT NULL,
+    patient_id     bigint      NOT NULL,
     label          text        COLLATE "C" NOT NULL,
     folded         text        COLLATE "C" NOT NULL,
     storage        text        COLLATE "C" NOT NULL,
     created        timestamptz NOT NULL,
-    subject_label  text        COLLATE "C" NOT NULL,
-    subject_folded text        COLLATE "C" NOT NULL,
+    patient_label  text        COLLATE "C" NOT NULL,
+    patient_folded text        COLLATE "C" NOT NULL,
     study_date     text        COLLATE "C" NOT NULL,
     receiver       text        COLLATE "C" NOT NULL,
-    scan_count     bigint      NOT NULL,
+    series_count   bigint      NOT NULL,
     instance_count bigint      NOT NULL,
     bytes          bigint      NOT NULL,
     updated        timestamptz NOT NULL,
@@ -1907,14 +1907,14 @@ CREATE TABLE hidden_sessions (
     called_ae      text        COLLATE "C" NOT NULL DEFAULT '',
     as_received    boolean     NOT NULL DEFAULT false,
     ref            text        COLLATE "C" NOT NULL,
-    subject_ref    text        COLLATE "C" NOT NULL,
+    patient_ref    text        COLLATE "C" NOT NULL,
     PRIMARY KEY (correction_id, id)
 );
 
-CREATE TABLE hidden_scans (
+CREATE TABLE hidden_series (
     correction_id      text        COLLATE "C" NOT NULL,
     id                 bigint      NOT NULL,
-    session_id         bigint      NOT NULL,
+    study_id           bigint      NOT NULL,
     series_uid         text        COLLATE "C" NOT NULL,
     label              text        COLLATE "C" NOT NULL,
     folded             text        COLLATE "C" NOT NULL,
@@ -1923,10 +1923,10 @@ CREATE TABLE hidden_scans (
     manifest_sha256    bytea,
     created            timestamptz NOT NULL,
     updated            timestamptz NOT NULL,
-    subject_label      text        COLLATE "C" NOT NULL,
-    subject_folded     text        COLLATE "C" NOT NULL,
-    session_label      text        COLLATE "C" NOT NULL,
-    session_folded     text        COLLATE "C" NOT NULL,
+    patient_label      text        COLLATE "C" NOT NULL,
+    patient_folded     text        COLLATE "C" NOT NULL,
+    study_label        text        COLLATE "C" NOT NULL,
+    study_folded       text        COLLATE "C" NOT NULL,
     storage            text        COLLATE "C" NOT NULL,
     modality           text        COLLATE "C" NOT NULL,
     series_description text        NOT NULL,
@@ -1936,15 +1936,15 @@ CREATE TABLE hidden_scans (
     study_uid          text        COLLATE "C" NOT NULL,
     as_received        boolean     NOT NULL DEFAULT false,
     ref                text        COLLATE "C" NOT NULL,
-    subject_ref        text        COLLATE "C" NOT NULL,
-    session_ref        text        COLLATE "C" NOT NULL,
+    patient_ref        text        COLLATE "C" NOT NULL,
+    study_ref          text        COLLATE "C" NOT NULL,
     PRIMARY KEY (correction_id, id)
 );
 
 CREATE TABLE hidden_instances (
     correction_id      text        COLLATE "C" NOT NULL,
     sop_instance_uid   text        COLLATE "C" NOT NULL,
-    scan_id            bigint      NOT NULL,
+    series_id          bigint      NOT NULL,
     reception_id       text        COLLATE "C" NOT NULL,
     sha256             bytea       NOT NULL,
     archived_sha256    bytea,
@@ -1961,35 +1961,35 @@ CREATE TABLE hidden_instances (
 -- A hidden instance is found by its UID (ResolveInstances).
 CREATE INDEX hidden_instances_by_uid ON hidden_instances (sop_instance_uid);
 
-CREATE TABLE hidden_session_modalities (
+CREATE TABLE hidden_study_modalities (
     correction_id text        COLLATE "C" NOT NULL,
-    session_id    bigint      NOT NULL,
+    study_id      bigint      NOT NULL,
     modality      text        COLLATE "C" NOT NULL,
     created       timestamptz NOT NULL,
-    PRIMARY KEY (correction_id, session_id, modality)
+    PRIMARY KEY (correction_id, study_id, modality)
 );
 
-CREATE TABLE hidden_reception_scans (
+CREATE TABLE hidden_reception_series (
     correction_id text   COLLATE "C" NOT NULL,
     reception_id  text   COLLATE "C" NOT NULL,
-    scan_id       bigint NOT NULL,
+    series_id     bigint NOT NULL,
     instances     bigint NOT NULL,
     bytes         bigint NOT NULL,
-    PRIMARY KEY (correction_id, reception_id, scan_id)
+    PRIMARY KEY (correction_id, reception_id, series_id)
 );
 
 -- A hidden row's labels and UIDs stay taken for arrivals while its delete
--- is not ended: the archive step looks each scan's path, study and series
+-- is not ended: the archive step looks each series' path, study and series
 -- up here before it puts anything.
-CREATE INDEX hidden_subjects_by_label  ON hidden_subjects (folded);
-CREATE INDEX hidden_sessions_by_study  ON hidden_sessions (study_uid);
-CREATE INDEX hidden_sessions_by_label  ON hidden_sessions (subject_folded, folded);
-CREATE INDEX hidden_scans_by_series    ON hidden_scans (series_uid);
-CREATE INDEX hidden_scans_by_label     ON hidden_scans (subject_folded, session_folded, folded);
+CREATE INDEX hidden_patients_by_label  ON hidden_patients (folded);
+CREATE INDEX hidden_studies_by_uid  ON hidden_studies (study_uid);
+CREATE INDEX hidden_studies_by_label  ON hidden_studies (patient_folded, folded);
+CREATE INDEX hidden_series_by_uid      ON hidden_series (series_uid);
+CREATE INDEX hidden_series_by_label    ON hidden_series (patient_folded, study_folded, folded);
 
 -- A replica's counts, kept in the transaction of every change of its rows
--- below, so a status reads them without counting: its scans by state, its
--- damaged objects, the scans its backfill still owes; when it became a
+-- below, so a status reads them without counting: its series by state, its
+-- damaged objects, the series its backfill still owes; when it became a
 -- replica and when its last backfill was owed nothing more (NULL while one
 -- is); and the fault of its last failed copy ('' after one that did not).
 -- One row per replica, made by its attach and removed by its detach.
@@ -2010,18 +2010,18 @@ CREATE TABLE replica_totals (
         AND objects_damaged >= 0 AND backfill >= 0)
 );
 
--- A replica's state of one of its primary's scans, keyed by the scan's
+-- A replica's state of one of its primary's series, keyed by the series'
 -- Series Instance UID, never an integer id, so a rebuild that makes the
 -- catalog's ids again leaves it standing. It is also the queue of copies:
 -- a row pending or damaged is due at due, and a claim leases it (copying,
 -- owner, lease_until) under attempt, which fences the copier's writes. seq
--- counts the changes of the scan published since the row was made, and
+-- counts the changes of the series published since the row was made, and
 -- claimed_seq the one a claim saw, so a copy claimed before a change never
 -- ends in step. manifest_sha256 is the manifest digest the replica holds
 -- verified (NULL before the first); queued_at when the row last became
 -- pending (NULL in step), the start of its lag; backfill that the
 -- replica's backfill owes it.
-CREATE TABLE replica_scans (
+CREATE TABLE replica_series (
     replica         text        COLLATE "C" NOT NULL,
     series_uid      text        COLLATE "C" NOT NULL,
     state           text        COLLATE "C" NOT NULL,
@@ -2036,31 +2036,31 @@ CREATE TABLE replica_scans (
     verified_at     timestamptz,
     backfill        boolean     NOT NULL,
     last_error      text        NOT NULL,
-    CONSTRAINT replica_scans_pkey PRIMARY KEY (replica, series_uid),
-    CONSTRAINT replica_scans_state_check CHECK (state IN ('pending', 'copying', 'in_step', 'damaged')),
-    CONSTRAINT replica_scans_values_check CHECK (seq >= 1 AND claimed_seq >= 0 AND attempt >= 0
+    CONSTRAINT replica_series_pkey PRIMARY KEY (replica, series_uid),
+    CONSTRAINT replica_series_state_check CHECK (state IN ('pending', 'copying', 'in_step', 'damaged')),
+    CONSTRAINT replica_series_values_check CHECK (seq >= 1 AND claimed_seq >= 0 AND attempt >= 0
         AND (manifest_sha256 IS NULL OR length(manifest_sha256) = 32)),
-    CONSTRAINT replica_scans_queued_check CHECK ((state = 'in_step') = (queued_at IS NULL)),
-    CONSTRAINT replica_scans_lease_check CHECK ((state = 'copying') = (lease_until IS NOT NULL))
+    CONSTRAINT replica_series_queued_check CHECK ((state = 'in_step') = (queued_at IS NULL)),
+    CONSTRAINT replica_series_lease_check CHECK ((state = 'copying') = (lease_until IS NOT NULL))
 );
 
 -- A claim reads the rows due, earliest first, and the leases ended, and
 -- only those: rows in step, however many, are in neither index. Each holds
 -- the claim's whole order, so a claim reads its few rows in order and
 -- sorts none however long the backlog. A read that turns to a replica
--- finds a scan's rows by its series; a status finds a replica's oldest row
+-- finds a series' rows by its series; a status finds a replica's oldest row
 -- not in step.
-CREATE INDEX replica_scans_due     ON replica_scans (due, replica, series_uid) WHERE state IN ('pending', 'damaged');
-CREATE INDEX replica_scans_leased  ON replica_scans (lease_until, replica, series_uid) WHERE state = 'copying';
-CREATE INDEX replica_scans_by_uid  ON replica_scans (series_uid);
-CREATE INDEX replica_scans_lagging ON replica_scans (replica, queued_at) WHERE queued_at IS NOT NULL;
+CREATE INDEX replica_series_due    ON replica_series (due, replica, series_uid) WHERE state IN ('pending', 'damaged');
+CREATE INDEX replica_series_leased  ON replica_series (lease_until, replica, series_uid) WHERE state = 'copying';
+CREATE INDEX replica_series_by_uid  ON replica_series (series_uid);
+CREATE INDEX replica_series_lagging ON replica_series (replica, queued_at) WHERE queued_at IS NOT NULL;
 
 -- An object of a replica a scrub or a read found missing or wrong, to copy
 -- again from the primary: sparse, so a replica that is whole holds none.
--- sop_instance_uid is '' for the scan's manifest or metadata; the found
+-- sop_instance_uid is '' for the series' manifest or metadata; the found
 -- size and checksum are NULL for an object missing. finding_id is the scrub
 -- finding recorded with it ('' for damage a read or a copy found), which is
--- cleared when the damage is; on the scan's row ('') it is the manifest's,
+-- cleared when the damage is; on the series' row ('') it is the manifest's,
 -- and sidecar_finding_id the metadata file's, so the one row keeps both
 -- and its end clears both.
 CREATE TABLE replica_damage (
@@ -2079,24 +2079,24 @@ CREATE TABLE replica_damage (
     CONSTRAINT replica_damage_sidecar_check CHECK (sidecar_finding_id = '' OR sop_instance_uid = '')
 );
 
--- The SHA-256 of each scan's metadata file (its sidecar of headers) as last
+-- The SHA-256 of each series' metadata file (its sidecar of headers) as last
 -- written, beside the digest of the manifest written with it: it holds only
--- while the scan's manifest_sha256 is that manifest's, so a change of the
--- scan that wrote a new manifest without telling the sidecar's digest (an
--- older writer, a purge) leaves the sidecar unchecked, as a scan archived
+-- while the series' manifest_sha256 is that manifest's, so a change of the
+-- series that wrote a new manifest without telling the sidecar's digest (an
+-- older writer, a purge) leaves the sidecar unchecked, as a series archived
 -- before digests were kept is, never checked against a digest that no
 -- longer describes it; a writer that puts a new file before it can record
 -- its digest (a pass that rewrites it, an instance delete's purge) drops
--- the row first. Kept apart from scans so a rebuild, which reads the
+-- the row first. Kept apart from series so a rebuild, which reads the
 -- storages' files and does not hash them, does not compare it (it drops
--- only the rows of scans it did not find again), and keyed by the Series
+-- only the rows of series it did not find again), and keyed by the Series
 -- Instance UID, never an integer id.
-CREATE TABLE scan_sidecars (
+CREATE TABLE series_sidecars (
     series_uid      text  COLLATE "C" NOT NULL,
     manifest_sha256 bytea NOT NULL,
     sha256          bytea NOT NULL,
-    CONSTRAINT scan_sidecars_pkey PRIMARY KEY (series_uid),
-    CONSTRAINT scan_sidecars_values_check CHECK (length(manifest_sha256) = 32 AND length(sha256) = 32)
+    CONSTRAINT series_sidecars_pkey PRIMARY KEY (series_uid),
+    CONSTRAINT series_sidecars_values_check CHECK (length(manifest_sha256) = 32 AND length(sha256) = 32)
 );
 
 -- A recall of an object of an archive-tier storage: one per object, shared
@@ -2132,7 +2132,7 @@ CREATE INDEX recalls_by_state ON recalls (state, storage);
 -- good bytes are put over it, the finding it mends, the replica and the
 -- job, and when it ended (NULL until then), with its outcome ('changed'
 -- when the catalog no longer named the bytes it expected). series_uid is
--- its object's scan. While it runs it holds that scan still: open_work and
+-- its object's series. While it runs it holds that series still: open_work and
 -- open_attempt name the unit of work and attempt that recorded it, and the
 -- hold stands until hold_until, that unit's due at the record plus a grace
 -- longer than a put cut at its deadline takes to land (all three NULL once
@@ -2168,7 +2168,7 @@ CREATE TABLE repairs (
 );
 
 CREATE INDEX repairs_by_finding ON repairs (finding_id, recorded_at, id);
--- A change of a scan looks for a repair holding it, among those that hold
+-- A change of a series looks for a repair holding it, among those that hold
 -- alone.
 CREATE INDEX repairs_holding ON repairs (series_uid) WHERE open_work IS NOT NULL;
 
@@ -2235,13 +2235,13 @@ CREATE TABLE storage_switches (
     swapped_at           timestamptz,
     ended_at             timestamptz,
     refusal              text        NOT NULL,
-    scans_drained        bigint      NOT NULL,
+    series_drained       bigint      NOT NULL,
     associations_refused bigint      NOT NULL,
     pause_us             bigint      NOT NULL,
     CONSTRAINT storage_switches_pkey PRIMARY KEY (id),
     CONSTRAINT storage_switches_token_key UNIQUE (confirm_token),
     CONSTRAINT storage_switches_state_check CHECK (state IN ('accepted', 'swapped', 'done', 'refused')),
-    CONSTRAINT storage_switches_counts_check CHECK (generation >= 0 AND scans_drained >= 0 AND associations_refused >= 0
+    CONSTRAINT storage_switches_counts_check CHECK (generation >= 0 AND series_drained >= 0 AND associations_refused >= 0
         AND pause_us >= 0),
     CONSTRAINT storage_switches_ended_check CHECK ((state IN ('done', 'refused')) = (ended_at IS NOT NULL)),
     CONSTRAINT storage_switches_swapped_check CHECK ((state IN ('swapped', 'done')) = (swapped_at IS NOT NULL))
@@ -2277,20 +2277,20 @@ CREATE TABLE retention_rules (
     CONSTRAINT retention_rules_action_check CHECK (action IN ('review', 'delete'))
 );
 
--- The retention times of a session, keyed by its Study Instance UID,
+-- The retention times of a study, keyed by its Study Instance UID,
 -- never an integer id, so a rebuild that makes the catalog's ids again
 -- leaves it standing: start_at is when retention counts from (when the
--- session was first archived, by the server's clock, or an import's
+-- study was first archived, by the server's clock, or an import's
 -- retention start), archived_at when it was first archived, floor_at the
 -- time it is never due before (an import's start: archived plus the
 -- notice; NULL for none), keep_until the latest time a rule keeps it until,
 -- due_at when it is due under rule (NULL for never), with that rule's
--- action. A session a delete hides keeps its row, which every listing
--- passes over (it reads only sessions the catalog shows), so an undo finds
+-- action. A study a delete hides keeps its row, which every listing
+-- passes over (it reads only studies the catalog shows), so an undo finds
 -- its times as they were; the delete's purge removes the row. exempt_rule
 -- names the rule a person's undo of a retention delete exempts it from in
 -- the daily pass, '' for none.
-CREATE TABLE retention_sessions (
+CREATE TABLE retention_studies (
     study_uid   text        COLLATE "C" NOT NULL,
     start_at    timestamptz NOT NULL,
     archived_at timestamptz NOT NULL,
@@ -2301,19 +2301,19 @@ CREATE TABLE retention_sessions (
     action      text        COLLATE "C" NOT NULL,
     exempt_rule text        COLLATE "C" NOT NULL,
     due_noted   text        COLLATE "C" NOT NULL DEFAULT '',
-    CONSTRAINT retention_sessions_pkey PRIMARY KEY (study_uid),
-    CONSTRAINT retention_sessions_action_check CHECK (action IN ('', 'review', 'delete')),
-    CONSTRAINT retention_sessions_due_check CHECK ((due_at IS NULL) = (rule = ''))
+    CONSTRAINT retention_studies_pkey PRIMARY KEY (study_uid),
+    CONSTRAINT retention_studies_action_check CHECK (action IN ('', 'review', 'delete')),
+    CONSTRAINT retention_studies_due_check CHECK ((due_at IS NULL) = (rule = ''))
 );
 
--- The sessions due now under a rule, oldest due first, read as a range of
--- one index (a held or exempt session is passed over as it is read); and
+-- The studies due now under a rule, oldest due first, read as a range of
+-- one index (a held or exempt study is passed over as it is read); and
 -- those due under every rule, and the next to become due; and those not yet
 -- noted as due under their rule (due_noted names the rule a retention_due
 -- event was written for), so the hourly note reads only those.
-CREATE INDEX retention_sessions_due  ON retention_sessions (rule, due_at, study_uid) WHERE due_at IS NOT NULL;
-CREATE INDEX retention_sessions_next ON retention_sessions (due_at, study_uid) WHERE due_at IS NOT NULL;
-CREATE INDEX retention_sessions_unnoted ON retention_sessions (due_at, study_uid) WHERE due_at IS NOT NULL AND due_noted <> rule;
+CREATE INDEX retention_studies_due  ON retention_studies (rule, due_at, study_uid) WHERE due_at IS NOT NULL;
+CREATE INDEX retention_studies_next ON retention_studies (due_at, study_uid) WHERE due_at IS NOT NULL;
+CREATE INDEX retention_studies_unnoted ON retention_studies (due_at, study_uid) WHERE due_at IS NOT NULL AND due_noted <> rule;
 
 -- Where retention's clock stands: the last time the server's clock was
 -- trusted, the daily pass's last time, whether retention is paused (and
@@ -2350,12 +2350,12 @@ INSERT INTO retention_state (one, trusted, last_pass, paused, pause_reason, paus
 CREATE TABLE holds (
     id               text        COLLATE "C" NOT NULL,
     level            text        COLLATE "C" NOT NULL,
-    subject_label    text        COLLATE "C" NOT NULL,
-    session_label    text        COLLATE "C" NOT NULL,
-    scan_label       text        COLLATE "C" NOT NULL,
-    subject_folded   text        COLLATE "C" NOT NULL,
-    session_folded   text        COLLATE "C" NOT NULL,
-    scan_folded      text        COLLATE "C" NOT NULL,
+    patient_label    text        COLLATE "C" NOT NULL,
+    study_label      text        COLLATE "C" NOT NULL,
+    series_label     text        COLLATE "C" NOT NULL,
+    patient_folded   text        COLLATE "C" NOT NULL,
+    study_folded     text        COLLATE "C" NOT NULL,
+    series_folded    text        COLLATE "C" NOT NULL,
     reason           text        NOT NULL,
     state            text        COLLATE "C" NOT NULL,
     placed_by        text        COLLATE "C" NOT NULL,
@@ -2368,17 +2368,17 @@ CREATE TABLE holds (
     releasing_at     timestamptz,
     CONSTRAINT holds_pkey PRIMARY KEY (id),
     CONSTRAINT holds_id_check CHECK (length(id) = 26),
-    CONSTRAINT holds_level_check CHECK (level IN ('tenant', 'subject', 'session', 'scan')),
+    CONSTRAINT holds_level_check CHECK (level IN ('tenant', 'patient', 'study', 'series')),
     CONSTRAINT holds_state_check CHECK (state IN ('active', 'released')),
     CONSTRAINT holds_seq_check CHECK (seq >= 1),
     CONSTRAINT holds_released_check CHECK ((state = 'released') = (released_at IS NOT NULL)),
     CONSTRAINT holds_releasing_check CHECK (releasing_at IS NULL OR state = 'active')
 );
 
--- The active holds of a subject, which a delete, a purge and a disposal
--- look up; and a subject's holds for a listing.
-CREATE INDEX holds_active     ON holds (subject_folded, session_folded, scan_folded) WHERE state = 'active';
-CREATE INDEX holds_by_subject ON holds (subject_folded, id);
+-- The active holds of a patient, which a delete, a purge and a disposal
+-- look up; and a patient's holds for a listing.
+CREATE INDEX holds_active     ON holds (patient_folded, study_folded, series_folded) WHERE state = 'active';
+CREATE INDEX holds_by_patient ON holds (patient_folded, id);
 
 -- The storages a hold's record goes on, the hold's count its record was
 -- last written at there (0 before the first): owed while below the hold's
@@ -2410,28 +2410,28 @@ CREATE TABLE dispose_jobs (
 CREATE UNIQUE INDEX dispose_jobs_by_confirm ON dispose_jobs (confirm_token) WHERE confirm_token IS NOT NULL;
 CREATE INDEX dispose_jobs_by_rule ON dispose_jobs (rule);
 
--- The sessions a dispose job lists, in order, as they were listed, and
+-- The studies a dispose job lists, in order, as they were listed, and
 -- what became of each ('' before it is reached) with the delete that took
 -- it ('' for none).
-CREATE TABLE dispose_sessions (
+CREATE TABLE dispose_studies (
     job_id        text        COLLATE "C" NOT NULL,
     ord           bigint      NOT NULL,
     study_uid     text        COLLATE "C" NOT NULL,
-    subject_label text        COLLATE "C" NOT NULL,
-    session_label text        COLLATE "C" NOT NULL,
+    patient_label text        COLLATE "C" NOT NULL,
+    study_label text          COLLATE "C" NOT NULL,
     due_at        timestamptz NOT NULL,
     instances     bigint      NOT NULL,
     bytes         bigint      NOT NULL,
     outcome       text        COLLATE "C" NOT NULL,
     correction_id text        COLLATE "C" NOT NULL,
-    CONSTRAINT dispose_sessions_pkey PRIMARY KEY (job_id, ord),
-    CONSTRAINT dispose_sessions_counts_check CHECK (ord >= 1 AND instances >= 0 AND bytes >= 0),
-    CONSTRAINT dispose_sessions_outcome_check CHECK (outcome IN ('', 'deleted', 'skipped|held', 'skipped|not_due',
+    CONSTRAINT dispose_studies_pkey PRIMARY KEY (job_id, ord),
+    CONSTRAINT dispose_studies_counts_check CHECK (ord >= 1 AND instances >= 0 AND bytes >= 0),
+    CONSTRAINT dispose_studies_outcome_check CHECK (outcome IN ('', 'deleted', 'skipped|held', 'skipped|not_due',
         'skipped|already_deleted', 'skipped|undone',
         'skipped|overlap', 'skipped|refused'))
 );
 
-CREATE UNIQUE INDEX dispose_sessions_by_study ON dispose_sessions (job_id, study_uid);
+CREATE UNIQUE INDEX dispose_studies_by_uid ON dispose_studies (job_id, study_uid);
 
 
 -- A batch delete job's own part: the reason every delete carries, the
@@ -2463,9 +2463,9 @@ CREATE TABLE send_job_pauses (
 CREATE TABLE delete_batch_targets (
     job_id        text   COLLATE "C" NOT NULL,
     ord           bigint NOT NULL,
-    subject_label text   COLLATE "C" NOT NULL,
-    session_label text   COLLATE "C" NOT NULL,
-    scan_label    text   COLLATE "C" NOT NULL,
+    patient_label text   COLLATE "C" NOT NULL,
+    study_label text     COLLATE "C" NOT NULL,
+    series_label  text   COLLATE "C" NOT NULL,
     fingerprint   text   COLLATE "C" NOT NULL,
     instances     bigint NOT NULL,
     bytes         bigint NOT NULL,
@@ -2478,15 +2478,15 @@ CREATE TABLE delete_batch_targets (
 );
 
 -- A search backfill job's own part: the attributes it makes ready when it
--- ends (their keywords, joined by commas), the id of the last scan it wrote,
--- and how many scans it could not read.
+-- ends (their keywords, joined by commas), the id of the last series it wrote,
+-- and how many series it could not read.
 CREATE TABLE search_backfill_jobs (
     job_id        text   COLLATE "C" NOT NULL,
     fields        text   NOT NULL,
-    after_scan_id bigint NOT NULL,
+    after_series_id bigint NOT NULL,
     skipped       bigint NOT NULL,
     CONSTRAINT search_backfill_jobs_pkey PRIMARY KEY (job_id),
-    CONSTRAINT search_backfill_jobs_counts_check CHECK (after_scan_id >= 0 AND skipped >= 0)
+    CONSTRAINT search_backfill_jobs_counts_check CHECK (after_series_id >= 0 AND skipped >= 0)
 );
 
 -- A retrieve a DIMSE receiver answered (a job of kind qr_move or qr_get):
@@ -2502,13 +2502,13 @@ CREATE TABLE qr_jobs (
     CONSTRAINT qr_jobs_pkey PRIMARY KEY (job_id)
 );
 
--- A coverage job's own part: the place it reached, the scans it could not read,
+-- A coverage job's own part: the place it reached, the series it could not read,
 -- the instances it counted and how many carried a record (and how many of
 -- those were cut at the per-file bound), the occurrences past the report's
 -- bound, the elements it listed, and whether it is the tenant's report.
 CREATE TABLE deid_coverage_jobs (
     job_id        text   COLLATE "C" NOT NULL,
-    after_scan_id bigint NOT NULL,
+    after_series_id bigint NOT NULL,
     skipped       bigint NOT NULL,
     instances     bigint NOT NULL,
     recorded      bigint NOT NULL,
@@ -2517,7 +2517,7 @@ CREATE TABLE deid_coverage_jobs (
     elements      bigint NOT NULL,
     reported      smallint NOT NULL,
     CONSTRAINT deid_coverage_jobs_pkey PRIMARY KEY (job_id),
-    CONSTRAINT deid_coverage_jobs_counts_check CHECK (after_scan_id >= 0 AND skipped >= 0 AND instances >= 0 AND recorded >= 0
+    CONSTRAINT deid_coverage_jobs_counts_check CHECK (after_series_id >= 0 AND skipped >= 0 AND instances >= 0 AND recorded >= 0
         AND recorded <= instances AND capped >= 0 AND capped <= recorded AND not_listed >= 0 AND elements >= 0 AND reported IN (0, 1))
 );
 
@@ -2568,7 +2568,7 @@ CREATE TRIGGER route_rule_sets_immutable BEFORE UPDATE OR DELETE ON route_rule_s
 -- The rules each reception was routed by, written with its identify step:
 -- its archive rule ('' for the rule set's default) and each forward rule
 -- that held, with the number of series a series filter sent (0 for every
--- series). Hit counts group them by rule; a dry run reads a session's.
+-- series). Hit counts group them by rule; a dry run reads a study's.
 --   by rule of a receiver's version      route_matches_by_rule
 CREATE TABLE route_matches (
     reception_id text        COLLATE "C" NOT NULL,
@@ -2604,7 +2604,7 @@ CREATE TABLE transfer_jobs (
     CONSTRAINT transfer_jobs_step_check CHECK (step IN ('listing', 'copying', 'confirming', 'deleting', 'ended'))
 );
 
--- The instances a transfer job copies: the scan labels and SOP Instance UID
+-- The instances a transfer job copies: the series labels and SOP Instance UID
 -- in this tenant, the file's size and the SHA-256 of its archived bytes when
 -- listed, the revision it had, whether it was archived as received, where
 -- it is (listed, copied, confirmed, failed), the UID it has in the target
@@ -2612,9 +2612,9 @@ CREATE TABLE transfer_jobs (
 --   by state and order                  transfer_items_by_state
 CREATE TABLE transfer_items (
     job_id           text        COLLATE "C" NOT NULL,
-    subject_label    text        COLLATE "C" NOT NULL,
-    session_label    text        COLLATE "C" NOT NULL,
-    scan_label       text        COLLATE "C" NOT NULL,
+    patient_label    text        COLLATE "C" NOT NULL,
+    study_label      text        COLLATE "C" NOT NULL,
+    series_label     text        COLLATE "C" NOT NULL,
     sop_instance_uid text        COLLATE "C" NOT NULL,
     size             bigint      NOT NULL,
     sha256           bytea       NOT NULL,
@@ -2623,12 +2623,12 @@ CREATE TABLE transfer_items (
     state            text        COLLATE "C" NOT NULL,
     target_uid       text        COLLATE "C" NOT NULL,
     copied_at        timestamptz,
-    CONSTRAINT transfer_items_pkey PRIMARY KEY (job_id, subject_label, session_label, scan_label, sop_instance_uid),
+    CONSTRAINT transfer_items_pkey PRIMARY KEY (job_id, patient_label, study_label, series_label, sop_instance_uid),
     CONSTRAINT transfer_items_check CHECK (size >= 0 AND octet_length(sha256) = 32 AND revision >= 1
         AND state IN ('listed', 'copied', 'confirmed', 'failed'))
 );
 
-CREATE INDEX transfer_items_by_state ON transfer_items (job_id, state, subject_label, session_label, scan_label, sop_instance_uid);
+CREATE INDEX transfer_items_by_state ON transfer_items (job_id, state, patient_label, study_label, series_label, sop_instance_uid);
 
 -- Where an instance of this tenant came from by a transfer, keyed by its
 -- SOP Instance UID here: the source tenant's id, the labels it had there
@@ -2639,9 +2639,9 @@ CREATE INDEX transfer_items_by_state ON transfer_items (job_id, state, subject_l
 CREATE TABLE transfer_provenance (
     sop_instance_uid text        COLLATE "C" NOT NULL,
     source_tenant_id text        COLLATE "C" NOT NULL,
-    subject_label    text        COLLATE "C" NOT NULL,
-    session_label    text        COLLATE "C" NOT NULL,
-    scan_label       text        COLLATE "C" NOT NULL,
+    patient_label    text        COLLATE "C" NOT NULL,
+    study_label      text        COLLATE "C" NOT NULL,
+    series_label     text        COLLATE "C" NOT NULL,
     revision         integer     NOT NULL,
     job_id           text        COLLATE "C" NOT NULL,
     recorded         timestamptz NOT NULL,
@@ -2651,20 +2651,20 @@ CREATE TABLE transfer_provenance (
 
 CREATE INDEX transfer_provenance_by_job ON transfer_provenance (job_id, sop_instance_uid);
 
--- The search tables: what a search over a tenant's scans reads, kept in step with the
--- catalog by the transactions that write it. A scan's row holds one typed column for each
+-- The search tables: what a search over a tenant's series reads, kept in step with the
+-- catalog by the transactions that write it. A series' row holds one typed column for each
 -- attribute a search can name (its exact value and, for text, its folded value, made in Go
 -- by the function a condition's values are folded with), a btree index on each, and a
 -- trigram index on the text a search may look inside. An attribute with several values
--- holds a row for each in a table of its own. Sessions and subjects are searched in the
+-- holds a row for each in a table of its own. Studies and patients are searched in the
 -- catalog's own tables.
 --
 -- Adding an attribute means: ADD COLUMN (and its folded column), its index, a row in
 -- search_attributes in state 'building', the backfill job that fills the column for the
--- scans already archived (which sets the row 'ready'), then ANALYZE.
+-- series already archived (which sets the row 'ready'), then ANALYZE.
 
-CREATE TABLE scan_search (
-    scan_id bigint NOT NULL PRIMARY KEY,
+CREATE TABLE series_search (
+    series_id bigint NOT NULL PRIMARY KEY,
     source_uid text COLLATE "C" NOT NULL,
     modality text COLLATE "C",
     modality_folded text COLLATE "C",
@@ -2703,102 +2703,102 @@ CREATE TABLE scan_search (
     study_time text COLLATE "C"
 );
 
-CREATE INDEX scan_search_modality ON scan_search (modality);
-CREATE INDEX scan_search_modality_folded ON scan_search (modality_folded);
-CREATE INDEX scan_search_series_description ON scan_search (series_description);
-CREATE INDEX scan_search_series_description_folded ON scan_search (series_description_folded);
-CREATE INDEX scan_search_series_number ON scan_search (series_number);
-CREATE INDEX scan_search_protocol_name ON scan_search (protocol_name);
-CREATE INDEX scan_search_protocol_name_folded ON scan_search (protocol_name_folded);
-CREATE INDEX scan_search_study_description ON scan_search (study_description);
-CREATE INDEX scan_search_study_description_folded ON scan_search (study_description_folded);
-CREATE INDEX scan_search_body_part_examined ON scan_search (body_part_examined);
-CREATE INDEX scan_search_body_part_examined_folded ON scan_search (body_part_examined_folded);
-CREATE INDEX scan_search_manufacturer ON scan_search (manufacturer);
-CREATE INDEX scan_search_manufacturer_folded ON scan_search (manufacturer_folded);
-CREATE INDEX scan_search_manufacturer_model_name ON scan_search (manufacturer_model_name);
-CREATE INDEX scan_search_manufacturer_model_name_folded ON scan_search (manufacturer_model_name_folded);
-CREATE INDEX scan_search_station_name ON scan_search (station_name);
-CREATE INDEX scan_search_station_name_folded ON scan_search (station_name_folded);
-CREATE INDEX scan_search_sequence_name ON scan_search (sequence_name);
-CREATE INDEX scan_search_sequence_name_folded ON scan_search (sequence_name_folded);
-CREATE INDEX scan_search_patient_sex ON scan_search (patient_sex);
-CREATE INDEX scan_search_patient_age ON scan_search (patient_age);
-CREATE INDEX scan_search_magnetic_field_strength ON scan_search (magnetic_field_strength);
-CREATE INDEX scan_search_slice_thickness ON scan_search (slice_thickness);
-CREATE INDEX scan_search_repetition_time ON scan_search (repetition_time);
-CREATE INDEX scan_search_echo_time ON scan_search (echo_time);
-CREATE INDEX scan_search_flip_angle ON scan_search (flip_angle);
-CREATE INDEX scan_search_acquisition_date ON scan_search (acquisition_date);
-CREATE INDEX scan_search_acquisition_date_time ON scan_search (acquisition_date_time);
-CREATE INDEX scan_search_patient_id ON scan_search (patient_id);
-CREATE INDEX scan_search_patient_id_folded ON scan_search (patient_id_folded);
-CREATE INDEX scan_search_accession_number ON scan_search (accession_number);
-CREATE INDEX scan_search_accession_number_folded ON scan_search (accession_number_folded);
-CREATE INDEX scan_search_study_id ON scan_search (study_id);
-CREATE INDEX scan_search_study_id_folded ON scan_search (study_id_folded);
-CREATE INDEX scan_search_study_time ON scan_search (study_time);
+CREATE INDEX series_search_modality ON series_search (modality);
+CREATE INDEX series_search_modality_folded ON series_search (modality_folded);
+CREATE INDEX series_search_series_description ON series_search (series_description);
+CREATE INDEX series_search_series_description_folded ON series_search (series_description_folded);
+CREATE INDEX series_search_series_number ON series_search (series_number);
+CREATE INDEX series_search_protocol_name ON series_search (protocol_name);
+CREATE INDEX series_search_protocol_name_folded ON series_search (protocol_name_folded);
+CREATE INDEX series_search_study_description ON series_search (study_description);
+CREATE INDEX series_search_study_description_folded ON series_search (study_description_folded);
+CREATE INDEX series_search_body_part_examined ON series_search (body_part_examined);
+CREATE INDEX series_search_body_part_examined_folded ON series_search (body_part_examined_folded);
+CREATE INDEX series_search_manufacturer ON series_search (manufacturer);
+CREATE INDEX series_search_manufacturer_folded ON series_search (manufacturer_folded);
+CREATE INDEX series_search_manufacturer_model_name ON series_search (manufacturer_model_name);
+CREATE INDEX series_search_manufacturer_model_name_folded ON series_search (manufacturer_model_name_folded);
+CREATE INDEX series_search_station_name ON series_search (station_name);
+CREATE INDEX series_search_station_name_folded ON series_search (station_name_folded);
+CREATE INDEX series_search_sequence_name ON series_search (sequence_name);
+CREATE INDEX series_search_sequence_name_folded ON series_search (sequence_name_folded);
+CREATE INDEX series_search_patient_sex ON series_search (patient_sex);
+CREATE INDEX series_search_patient_age ON series_search (patient_age);
+CREATE INDEX series_search_magnetic_field_strength ON series_search (magnetic_field_strength);
+CREATE INDEX series_search_slice_thickness ON series_search (slice_thickness);
+CREATE INDEX series_search_repetition_time ON series_search (repetition_time);
+CREATE INDEX series_search_echo_time ON series_search (echo_time);
+CREATE INDEX series_search_flip_angle ON series_search (flip_angle);
+CREATE INDEX series_search_acquisition_date ON series_search (acquisition_date);
+CREATE INDEX series_search_acquisition_date_time ON series_search (acquisition_date_time);
+CREATE INDEX series_search_patient_id ON series_search (patient_id);
+CREATE INDEX series_search_patient_id_folded ON series_search (patient_id_folded);
+CREATE INDEX series_search_accession_number ON series_search (accession_number);
+CREATE INDEX series_search_accession_number_folded ON series_search (accession_number_folded);
+CREATE INDEX series_search_study_id ON series_search (study_id);
+CREATE INDEX series_search_study_id_folded ON series_search (study_id_folded);
+CREATE INDEX series_search_study_time ON series_search (study_time);
 
-CREATE TABLE scan_search_image_type (
-    scan_id bigint NOT NULL,
+CREATE TABLE series_search_image_type (
+    series_id bigint NOT NULL,
     image_type text COLLATE "C",
     image_type_folded text COLLATE "C"
 );
-CREATE INDEX scan_search_image_type_by_scan ON scan_search_image_type (scan_id);
-CREATE INDEX scan_search_image_type_by_value ON scan_search_image_type (image_type);
-CREATE INDEX scan_search_image_type_by_folded ON scan_search_image_type (image_type_folded);
+CREATE INDEX series_search_image_type_by_series ON series_search_image_type (series_id);
+CREATE INDEX series_search_image_type_by_value ON series_search_image_type (image_type);
+CREATE INDEX series_search_image_type_by_folded ON series_search_image_type (image_type_folded);
 
-CREATE TABLE scan_search_scanning_sequence (
-    scan_id bigint NOT NULL,
+CREATE TABLE series_search_scanning_sequence (
+    series_id bigint NOT NULL,
     scanning_sequence text COLLATE "C",
     scanning_sequence_folded text COLLATE "C"
 );
-CREATE INDEX scan_search_scanning_sequence_by_scan ON scan_search_scanning_sequence (scan_id);
-CREATE INDEX scan_search_scanning_sequence_by_value ON scan_search_scanning_sequence (scanning_sequence);
-CREATE INDEX scan_search_scanning_sequence_by_folded ON scan_search_scanning_sequence (scanning_sequence_folded);
+CREATE INDEX series_search_scanning_sequence_by_series ON series_search_scanning_sequence (series_id);
+CREATE INDEX series_search_scanning_sequence_by_value ON series_search_scanning_sequence (scanning_sequence);
+CREATE INDEX series_search_scanning_sequence_by_folded ON series_search_scanning_sequence (scanning_sequence_folded);
 
-CREATE TABLE scan_search_operators_name (
-    scan_id bigint NOT NULL,
+CREATE TABLE series_search_operators_name (
+    series_id bigint NOT NULL,
     operators_name text COLLATE "C",
     operators_name_folded text COLLATE "C"
 );
-CREATE INDEX scan_search_operators_name_by_scan ON scan_search_operators_name (scan_id);
-CREATE INDEX scan_search_operators_name_by_value ON scan_search_operators_name (operators_name);
-CREATE INDEX scan_search_operators_name_by_folded ON scan_search_operators_name (operators_name_folded);
+CREATE INDEX series_search_operators_name_by_series ON series_search_operators_name (series_id);
+CREATE INDEX series_search_operators_name_by_value ON series_search_operators_name (operators_name);
+CREATE INDEX series_search_operators_name_by_folded ON series_search_operators_name (operators_name_folded);
 
-CREATE TABLE scan_search_patient_name (
-    scan_id bigint NOT NULL,
+CREATE TABLE series_search_patient_name (
+    series_id bigint NOT NULL,
     patient_name text COLLATE "C",
     patient_name_folded text COLLATE "C"
 );
-CREATE INDEX scan_search_patient_name_by_scan ON scan_search_patient_name (scan_id);
-CREATE INDEX scan_search_patient_name_by_value ON scan_search_patient_name (patient_name);
-CREATE INDEX scan_search_patient_name_by_folded ON scan_search_patient_name (patient_name_folded);
+CREATE INDEX series_search_patient_name_by_series ON series_search_patient_name (series_id);
+CREATE INDEX series_search_patient_name_by_value ON series_search_patient_name (patient_name);
+CREATE INDEX series_search_patient_name_by_folded ON series_search_patient_name (patient_name_folded);
 
 DO $$
 DECLARE ns text;
 BEGIN
     CREATE EXTENSION IF NOT EXISTS pg_trgm;
     SELECT n.nspname INTO ns FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace WHERE e.extname = 'pg_trgm';
-    EXECUTE format('CREATE INDEX scan_search_series_description_fts ON scan_search USING gin (series_description_folded %I.gin_trgm_ops)', ns);
-    EXECUTE format('CREATE INDEX scan_search_protocol_name_fts ON scan_search USING gin (protocol_name_folded %I.gin_trgm_ops)', ns);
-    EXECUTE format('CREATE INDEX scan_search_study_description_fts ON scan_search USING gin (study_description_folded %I.gin_trgm_ops)', ns);
+    EXECUTE format('CREATE INDEX series_search_series_description_fts ON series_search USING gin (series_description_folded %I.gin_trgm_ops)', ns);
+    EXECUTE format('CREATE INDEX series_search_protocol_name_fts ON series_search USING gin (protocol_name_folded %I.gin_trgm_ops)', ns);
+    EXECUTE format('CREATE INDEX series_search_study_description_fts ON series_search USING gin (study_description_folded %I.gin_trgm_ops)', ns);
 END $$;
 
--- What a search over scans reads: the scan's row with the session and subject the
+-- What a search over series reads: the series' row with the study and patient the
 -- catalog holds it under now, so a move or a merge changes no row of the search table.
 -- Both joins are on a primary key and a search that names neither column does not
 -- make them.
-CREATE VIEW scan_search_view AS SELECT ss.scan_id, s.session_id AS session_id, se.subject_id AS subject_id, s.series_uid AS series_uid,
+CREATE VIEW series_search_view AS SELECT ss.series_id, s.study_id AS parent_study_id, se.patient_id AS parent_patient_id, s.series_uid AS series_uid,
     ss.source_uid, ss.modality, ss.modality_folded, ss.series_description, ss.series_description_folded, ss.series_number, ss.protocol_name, ss.protocol_name_folded, ss.study_description, ss.study_description_folded, ss.body_part_examined, ss.body_part_examined_folded, ss.manufacturer, ss.manufacturer_folded, ss.manufacturer_model_name, ss.manufacturer_model_name_folded, ss.station_name, ss.station_name_folded, ss.sequence_name, ss.sequence_name_folded, ss.patient_sex, ss.patient_age, ss.magnetic_field_strength, ss.slice_thickness, ss.repetition_time, ss.echo_time, ss.flip_angle, ss.acquisition_date, ss.acquisition_date_time, ss.patient_id, ss.patient_id_folded, ss.accession_number, ss.accession_number_folded, ss.study_id, ss.study_id_folded, ss.study_time
-    FROM scan_search AS ss LEFT JOIN scans AS s ON s.id = ss.scan_id LEFT JOIN sessions AS se ON se.id = s.session_id;
+    FROM series_search AS ss LEFT JOIN series AS s ON s.id = ss.series_id LEFT JOIN studies AS se ON se.id = s.study_id;
 
-CREATE INDEX sessions_by_calling_ae ON sessions (calling_ae, id);
-CREATE INDEX sessions_by_called_ae ON sessions (called_ae, id);
+CREATE INDEX studies_by_calling_ae ON studies (calling_ae, id);
+CREATE INDEX studies_by_called_ae ON studies (called_ae, id);
 
-CREATE TABLE hidden_scan_search (
+CREATE TABLE hidden_series_search (
     correction_id text COLLATE "C" NOT NULL,
-    scan_id bigint NOT NULL,
+    series_id bigint NOT NULL,
     source_uid text COLLATE "C" NOT NULL,
     modality text COLLATE "C",
     modality_folded text COLLATE "C",
@@ -2836,74 +2836,74 @@ CREATE TABLE hidden_scan_search (
     study_id_folded text COLLATE "C",
     study_time text COLLATE "C"
 );
-CREATE INDEX hidden_scan_search_by_correction ON hidden_scan_search (correction_id, scan_id);
-CREATE TABLE hidden_scan_search_image_type (
+CREATE INDEX hidden_series_search_by_correction ON hidden_series_search (correction_id, series_id);
+CREATE TABLE hidden_series_search_image_type (
     correction_id text COLLATE "C" NOT NULL,
-    scan_id bigint NOT NULL,
+    series_id bigint NOT NULL,
     image_type text COLLATE "C",
     image_type_folded text COLLATE "C"
 );
-CREATE INDEX hidden_scan_search_image_type_by_correction ON hidden_scan_search_image_type (correction_id, scan_id);
-CREATE TABLE hidden_scan_search_scanning_sequence (
+CREATE INDEX hidden_series_search_image_type_by_correction ON hidden_series_search_image_type (correction_id, series_id);
+CREATE TABLE hidden_series_search_scanning_sequence (
     correction_id text COLLATE "C" NOT NULL,
-    scan_id bigint NOT NULL,
+    series_id bigint NOT NULL,
     scanning_sequence text COLLATE "C",
     scanning_sequence_folded text COLLATE "C"
 );
-CREATE INDEX hidden_scan_search_scanning_sequence_by_correction ON hidden_scan_search_scanning_sequence (correction_id, scan_id);
-CREATE TABLE hidden_scan_search_operators_name (
+CREATE INDEX hidden_series_search_scanning_sequence_by_correction ON hidden_series_search_scanning_sequence (correction_id, series_id);
+CREATE TABLE hidden_series_search_operators_name (
     correction_id text COLLATE "C" NOT NULL,
-    scan_id bigint NOT NULL,
+    series_id bigint NOT NULL,
     operators_name text COLLATE "C",
     operators_name_folded text COLLATE "C"
 );
-CREATE INDEX hidden_scan_search_operators_name_by_correction ON hidden_scan_search_operators_name (correction_id, scan_id);
-CREATE TABLE hidden_scan_search_patient_name (
+CREATE INDEX hidden_series_search_operators_name_by_correction ON hidden_series_search_operators_name (correction_id, series_id);
+CREATE TABLE hidden_series_search_patient_name (
     correction_id text COLLATE "C" NOT NULL,
-    scan_id bigint NOT NULL,
+    series_id bigint NOT NULL,
     patient_name text COLLATE "C",
     patient_name_folded text COLLATE "C"
 );
-CREATE INDEX hidden_scan_search_patient_name_by_correction ON hidden_scan_search_patient_name (correction_id, scan_id);
+CREATE INDEX hidden_series_search_patient_name_by_correction ON hidden_series_search_patient_name (correction_id, series_id);
 
--- The edits a correction made to a scan's row, as the row was before, so an undo
+-- The edits a correction made to a series' row, as the row was before, so an undo
 -- gives the values back.
 CREATE TABLE correction_search (correction_id text COLLATE "C" NOT NULL, series_uid text COLLATE "C" NOT NULL, prior text NOT NULL, PRIMARY KEY (correction_id, series_uid));
 
--- Each attribute a search can name, and whether its column is filled for every scan: a
+-- Each attribute a search can name, and whether its column is filled for every series: a
 -- search on an attribute still being filled is refused, since it would answer from a
--- part of the scans. A tenant with no scan has every attribute ready.
+-- part of the series. A tenant with no series has every attribute ready.
 CREATE TABLE search_attributes (field text COLLATE "C" NOT NULL PRIMARY KEY, state text COLLATE "C" NOT NULL CHECK (state IN ('ready', 'building')));
-INSERT INTO search_attributes (field, state) SELECT 'Modality', CASE WHEN EXISTS (SELECT 1 FROM scans) THEN 'building' ELSE 'ready' END;
-INSERT INTO search_attributes (field, state) SELECT 'SeriesDescription', CASE WHEN EXISTS (SELECT 1 FROM scans) THEN 'building' ELSE 'ready' END;
-INSERT INTO search_attributes (field, state) SELECT 'SeriesNumber', CASE WHEN EXISTS (SELECT 1 FROM scans) THEN 'building' ELSE 'ready' END;
-INSERT INTO search_attributes (field, state) SELECT 'ProtocolName', CASE WHEN EXISTS (SELECT 1 FROM scans) THEN 'building' ELSE 'ready' END;
-INSERT INTO search_attributes (field, state) SELECT 'StudyDescription', CASE WHEN EXISTS (SELECT 1 FROM scans) THEN 'building' ELSE 'ready' END;
-INSERT INTO search_attributes (field, state) SELECT 'BodyPartExamined', CASE WHEN EXISTS (SELECT 1 FROM scans) THEN 'building' ELSE 'ready' END;
-INSERT INTO search_attributes (field, state) SELECT 'Manufacturer', CASE WHEN EXISTS (SELECT 1 FROM scans) THEN 'building' ELSE 'ready' END;
-INSERT INTO search_attributes (field, state) SELECT 'ManufacturerModelName', CASE WHEN EXISTS (SELECT 1 FROM scans) THEN 'building' ELSE 'ready' END;
-INSERT INTO search_attributes (field, state) SELECT 'StationName', CASE WHEN EXISTS (SELECT 1 FROM scans) THEN 'building' ELSE 'ready' END;
-INSERT INTO search_attributes (field, state) SELECT 'SequenceName', CASE WHEN EXISTS (SELECT 1 FROM scans) THEN 'building' ELSE 'ready' END;
-INSERT INTO search_attributes (field, state) SELECT 'PatientSex', CASE WHEN EXISTS (SELECT 1 FROM scans) THEN 'building' ELSE 'ready' END;
-INSERT INTO search_attributes (field, state) SELECT 'PatientAge', CASE WHEN EXISTS (SELECT 1 FROM scans) THEN 'building' ELSE 'ready' END;
-INSERT INTO search_attributes (field, state) SELECT 'MagneticFieldStrength', CASE WHEN EXISTS (SELECT 1 FROM scans) THEN 'building' ELSE 'ready' END;
-INSERT INTO search_attributes (field, state) SELECT 'SliceThickness', CASE WHEN EXISTS (SELECT 1 FROM scans) THEN 'building' ELSE 'ready' END;
-INSERT INTO search_attributes (field, state) SELECT 'RepetitionTime', CASE WHEN EXISTS (SELECT 1 FROM scans) THEN 'building' ELSE 'ready' END;
-INSERT INTO search_attributes (field, state) SELECT 'EchoTime', CASE WHEN EXISTS (SELECT 1 FROM scans) THEN 'building' ELSE 'ready' END;
-INSERT INTO search_attributes (field, state) SELECT 'FlipAngle', CASE WHEN EXISTS (SELECT 1 FROM scans) THEN 'building' ELSE 'ready' END;
-INSERT INTO search_attributes (field, state) SELECT 'AcquisitionDate', CASE WHEN EXISTS (SELECT 1 FROM scans) THEN 'building' ELSE 'ready' END;
-INSERT INTO search_attributes (field, state) SELECT 'AcquisitionDateTime', CASE WHEN EXISTS (SELECT 1 FROM scans) THEN 'building' ELSE 'ready' END;
-INSERT INTO search_attributes (field, state) SELECT 'ImageType', CASE WHEN EXISTS (SELECT 1 FROM scans) THEN 'building' ELSE 'ready' END;
-INSERT INTO search_attributes (field, state) SELECT 'ScanningSequence', CASE WHEN EXISTS (SELECT 1 FROM scans) THEN 'building' ELSE 'ready' END;
-INSERT INTO search_attributes (field, state) SELECT 'OperatorsName', CASE WHEN EXISTS (SELECT 1 FROM scans) THEN 'building' ELSE 'ready' END;
-INSERT INTO search_attributes (field, state) SELECT 'PatientName', CASE WHEN EXISTS (SELECT 1 FROM scans) THEN 'building' ELSE 'ready' END;
-INSERT INTO search_attributes (field, state) SELECT 'PatientID', CASE WHEN EXISTS (SELECT 1 FROM scans) THEN 'building' ELSE 'ready' END;
-INSERT INTO search_attributes (field, state) SELECT 'AccessionNumber', CASE WHEN EXISTS (SELECT 1 FROM scans) THEN 'building' ELSE 'ready' END;
-INSERT INTO search_attributes (field, state) SELECT 'StudyID', CASE WHEN EXISTS (SELECT 1 FROM scans) THEN 'building' ELSE 'ready' END;
-INSERT INTO search_attributes (field, state) SELECT 'StudyTime', CASE WHEN EXISTS (SELECT 1 FROM scans) THEN 'building' ELSE 'ready' END;
+INSERT INTO search_attributes (field, state) SELECT 'Modality', CASE WHEN EXISTS (SELECT 1 FROM series) THEN 'building' ELSE 'ready' END;
+INSERT INTO search_attributes (field, state) SELECT 'SeriesDescription', CASE WHEN EXISTS (SELECT 1 FROM series) THEN 'building' ELSE 'ready' END;
+INSERT INTO search_attributes (field, state) SELECT 'SeriesNumber', CASE WHEN EXISTS (SELECT 1 FROM series) THEN 'building' ELSE 'ready' END;
+INSERT INTO search_attributes (field, state) SELECT 'ProtocolName', CASE WHEN EXISTS (SELECT 1 FROM series) THEN 'building' ELSE 'ready' END;
+INSERT INTO search_attributes (field, state) SELECT 'StudyDescription', CASE WHEN EXISTS (SELECT 1 FROM series) THEN 'building' ELSE 'ready' END;
+INSERT INTO search_attributes (field, state) SELECT 'BodyPartExamined', CASE WHEN EXISTS (SELECT 1 FROM series) THEN 'building' ELSE 'ready' END;
+INSERT INTO search_attributes (field, state) SELECT 'Manufacturer', CASE WHEN EXISTS (SELECT 1 FROM series) THEN 'building' ELSE 'ready' END;
+INSERT INTO search_attributes (field, state) SELECT 'ManufacturerModelName', CASE WHEN EXISTS (SELECT 1 FROM series) THEN 'building' ELSE 'ready' END;
+INSERT INTO search_attributes (field, state) SELECT 'StationName', CASE WHEN EXISTS (SELECT 1 FROM series) THEN 'building' ELSE 'ready' END;
+INSERT INTO search_attributes (field, state) SELECT 'SequenceName', CASE WHEN EXISTS (SELECT 1 FROM series) THEN 'building' ELSE 'ready' END;
+INSERT INTO search_attributes (field, state) SELECT 'PatientSex', CASE WHEN EXISTS (SELECT 1 FROM series) THEN 'building' ELSE 'ready' END;
+INSERT INTO search_attributes (field, state) SELECT 'PatientAge', CASE WHEN EXISTS (SELECT 1 FROM series) THEN 'building' ELSE 'ready' END;
+INSERT INTO search_attributes (field, state) SELECT 'MagneticFieldStrength', CASE WHEN EXISTS (SELECT 1 FROM series) THEN 'building' ELSE 'ready' END;
+INSERT INTO search_attributes (field, state) SELECT 'SliceThickness', CASE WHEN EXISTS (SELECT 1 FROM series) THEN 'building' ELSE 'ready' END;
+INSERT INTO search_attributes (field, state) SELECT 'RepetitionTime', CASE WHEN EXISTS (SELECT 1 FROM series) THEN 'building' ELSE 'ready' END;
+INSERT INTO search_attributes (field, state) SELECT 'EchoTime', CASE WHEN EXISTS (SELECT 1 FROM series) THEN 'building' ELSE 'ready' END;
+INSERT INTO search_attributes (field, state) SELECT 'FlipAngle', CASE WHEN EXISTS (SELECT 1 FROM series) THEN 'building' ELSE 'ready' END;
+INSERT INTO search_attributes (field, state) SELECT 'AcquisitionDate', CASE WHEN EXISTS (SELECT 1 FROM series) THEN 'building' ELSE 'ready' END;
+INSERT INTO search_attributes (field, state) SELECT 'AcquisitionDateTime', CASE WHEN EXISTS (SELECT 1 FROM series) THEN 'building' ELSE 'ready' END;
+INSERT INTO search_attributes (field, state) SELECT 'ImageType', CASE WHEN EXISTS (SELECT 1 FROM series) THEN 'building' ELSE 'ready' END;
+INSERT INTO search_attributes (field, state) SELECT 'ScanningSequence', CASE WHEN EXISTS (SELECT 1 FROM series) THEN 'building' ELSE 'ready' END;
+INSERT INTO search_attributes (field, state) SELECT 'OperatorsName', CASE WHEN EXISTS (SELECT 1 FROM series) THEN 'building' ELSE 'ready' END;
+INSERT INTO search_attributes (field, state) SELECT 'PatientName', CASE WHEN EXISTS (SELECT 1 FROM series) THEN 'building' ELSE 'ready' END;
+INSERT INTO search_attributes (field, state) SELECT 'PatientID', CASE WHEN EXISTS (SELECT 1 FROM series) THEN 'building' ELSE 'ready' END;
+INSERT INTO search_attributes (field, state) SELECT 'AccessionNumber', CASE WHEN EXISTS (SELECT 1 FROM series) THEN 'building' ELSE 'ready' END;
+INSERT INTO search_attributes (field, state) SELECT 'StudyID', CASE WHEN EXISTS (SELECT 1 FROM series) THEN 'building' ELSE 'ready' END;
+INSERT INTO search_attributes (field, state) SELECT 'StudyTime', CASE WHEN EXISTS (SELECT 1 FROM series) THEN 'building' ELSE 'ready' END;
 
 -- What trying a profile version over a receiver's latest receptions found:
--- when and by which key, how many sessions and files it read, and how many
+-- when and by which key, how many studies and files it read, and how many
 -- files the version would change or hold; counts only, never a value.
 CREATE TABLE profile_trials (
     receiver        text        COLLATE "C" NOT NULL,
@@ -2911,12 +2911,12 @@ CREATE TABLE profile_trials (
     profile_version integer     NOT NULL,
     tried           timestamptz NOT NULL,
     key_id          text        COLLATE "C" NOT NULL,
-    sessions        bigint      NOT NULL,
+    studies         bigint      NOT NULL,
     files           bigint      NOT NULL,
     changed         bigint      NOT NULL,
     held            bigint      NOT NULL,
     CONSTRAINT profile_trials_pkey PRIMARY KEY (receiver, profile_name, profile_version),
-    CONSTRAINT profile_trials_check CHECK (profile_version >= 1 AND sessions >= 0 AND files >= 0 AND changed >= 0 AND held >= 0
+    CONSTRAINT profile_trials_check CHECK (profile_version >= 1 AND studies >= 0 AND files >= 0 AND changed >= 0 AND held >= 0
         AND changed + held <= files)
 );
 
@@ -2952,11 +2952,11 @@ CREATE TABLE pixel_templates (
 -- answer) and last_phrase (the server's fixed words) say where its delivery
 -- stands, so a restart resumes it. paused_reason is '' exactly when it is
 -- active. format is what a delivery's body holds (the event's JSON, or an
--- HL7 FHIR 4.0.1 ImagingStudy of the session), mode how it is sent (a signed
+-- HL7 FHIR 4.0.1 ImagingStudy of the study), mode how it is sent (a signed
 -- notification, or a conditional update on a FHIR server); credential is
 -- the bearer credential of a FHIR server, sealed by the server with the
 -- installation key, NULL for none. allow_identified is true when the
--- installation's admin let a FHIR body carry the values of sessions archived
+-- installation's admin let a FHIR body carry the values of studies archived
 -- as received. Its secrets are in webhook_secrets.
 CREATE TABLE webhooks (
     name                 text        COLLATE "C" NOT NULL,
@@ -3098,8 +3098,8 @@ CREATE TABLE retrieve_studies (
     quarantined        bigint      NOT NULL,
     receptions         bigint      NOT NULL,
     foreign_files      bigint      NOT NULL,
-    subject_label      text        COLLATE "C" NOT NULL,
-    session_label      text        COLLATE "C" NOT NULL,
+    patient_label      text        COLLATE "C" NOT NULL,
+    study_label        text        COLLATE "C" NOT NULL,
     missing_not_listed bigint      NOT NULL,
     differs            boolean     NOT NULL,
     detail             text        NOT NULL,
@@ -3200,7 +3200,7 @@ CREATE TABLE commitment_instances (
 -- worklist_step_stations), the scheduled start as given (DA, TM), and the
 -- join keys, HMAC-SHA-256 under the tenant's UID key of the Study Instance
 -- UID as a receiver that de-identifies archives it and as received, which a
--- copy of this database alone cannot link to a session. Every value that
+-- copy of this database alone cannot link to a study. Every value that
 -- names a patient or an order is in sealed: the step's DICOM JSON sealed by
 -- the server with the installation key under a context naming the tenant
 -- and the step, removed with the row. remove_at is when retention removes
@@ -3255,7 +3255,7 @@ CREATE INDEX worklist_step_stations_by_step ON worklist_step_stations (step_id);
 -- times, never the modality's dates, which a date-shifting profile would
 -- otherwise leak. reason_code is the code value of its discontinuation
 -- reason; step_id the worklist step it performs ('' for none found);
--- completed is true once its session_completed events were written;
+-- completed is true once its study_completed events were written;
 -- next_check is when a completed one whose events are owed is checked next,
 -- moved later after each check that finds an instance missing and made now
 -- when a reception of one of its studies settles.

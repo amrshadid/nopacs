@@ -105,10 +105,10 @@ def plant(ds):
     ds.PatientID = PATIENT_ID
     for k, v in PLANTED.items():
         # The issuer is planted inside Other Patient IDs Sequence below, not
-        # at the top level: a subject is the Patient ID with its issuer, and
+        # at the top level: a patient is the Patient ID with its issuer, and
         # the main study's other files carry none, so a top-level issuer
-        # here would make this file another subject's and hold it
-        # (subject_mismatch).
+        # here would make this file another patient's and hold it
+        # (patient_mismatch).
         if k != "IssuerOfPatientID":
             setattr(ds, k, v)
     for k, v in TYPED.items():
@@ -248,7 +248,7 @@ def with_comment(src, path, study, series, n):
 
 
 def jpeg_markers(frame):
-    """The markers of a JPEG stream's header, up to its start of scan."""
+    """The markers of a JPEG stream's header, up to its start of series."""
     out, i = [], 2
     while i + 4 <= len(frame) and frame[i] == 0xFF:
         m = frame[i + 1]
@@ -444,10 +444,10 @@ def instances_of(query, receptions):
         return []
     marks = ",".join("?" * len(receptions))
     return query("""SELECT i.sop_instance_uid AS uid, i.reception_id AS reception, i.profile_version_id AS version,
-        s.subject_label AS subject, s.session_label AS session, s.label AS scan, s.study_uid AS study, s.storage AS storage,
-        CASE WHEN i.storage_key = '' THEN 'data/' || s.subject_label || '/' || s.session_label || '/' || s.label || '/'
+        s.patient_label AS patient, s.study_label AS study, s.label AS series, s.study_uid AS study, s.storage AS storage,
+        CASE WHEN i.storage_key = '' THEN 'data/' || s.patient_label || '/' || s.study_label || '/' || s.label || '/'
             || i.sop_instance_uid || '.dcm' ELSE i.storage_key END AS storage_key
-        FROM instances AS i JOIN scans AS s ON s.id = i.scan_id
+        FROM instances AS i JOIN series AS s ON s.id = i.series_id
         WHERE i.reception_id IN (%s)""" % marks, *receptions)
 
 

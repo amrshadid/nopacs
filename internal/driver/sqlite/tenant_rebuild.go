@@ -44,7 +44,7 @@ var shadowOwnTables = []string{
 		partial_key    TEXT    NOT NULL,
 		partial_uid    TEXT    NOT NULL,
 		complete       INTEGER NOT NULL CHECK (complete IN (0, 1)),
-		scans          INTEGER NOT NULL,
+		series         INTEGER NOT NULL,
 		left_out       INTEGER NOT NULL,
 		left_out_bytes INTEGER NOT NULL,
 		instances      INTEGER NOT NULL,
@@ -54,9 +54,9 @@ var shadowOwnTables = []string{
 		tally TEXT    NOT NULL PRIMARY KEY,
 		count INTEGER NOT NULL
 	) STRICT, WITHOUT ROWID`,
-	`INSERT INTO catalog_totals (one, subjects, sessions, scans, instances) VALUES (1, 0, 0, 0, 0)`,
-	// What the search table holds of each scan the build found, as JSON, by
-	// the scan's series: the activation writes it under the scan's id in
+	`INSERT INTO catalog_totals (one, patients, studies, series, instances) VALUES (1, 0, 0, 0, 0)`,
+	// What the search table holds of each series the build found, as JSON, by
+	// the series' Series Instance UID: the activation writes it under the series' id in
 	// the catalog in use.
 	`CREATE TABLE search_shadow (
 		series_uid TEXT NOT NULL PRIMARY KEY,
@@ -262,7 +262,7 @@ func (h shadowHost) Create(ctx context.Context, _, job string, fenced func(sqlki
 			return classify(err, shadowDB, "the rebuild's shadow cannot be made")
 		}
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO rebuild_state (job_id, made, storage, after_key, partial_key, partial_uid, complete, scans,
+	if _, err := tx.ExecContext(ctx, `INSERT INTO rebuild_state (job_id, made, storage, after_key, partial_key, partial_uid, complete, series,
 		left_out, left_out_bytes, instances, bytes) VALUES (?, 1, '', '', '', '', 0, 0, 0, 0, 0, 0)`, job); err != nil {
 		return classify(err, shadowDB, "the rebuild's shadow cannot be made")
 	}
@@ -357,9 +357,9 @@ func (t *Tenant) PrepareShadow(ctx context.Context, fence tenant.WorkFence) (ten
 	return t.rebuild().PrepareShadow(ctx, fence)
 }
 
-// RebuildScan implements tenant.Rebuilding.
-func (t *Tenant) RebuildScan(ctx context.Context, w tenant.RebuildScanWrite) (tenant.RebuildProgress, error) {
-	return t.rebuild().RebuildScan(ctx, w)
+// RebuildSeries implements tenant.Rebuilding.
+func (t *Tenant) RebuildSeries(ctx context.Context, w tenant.RebuildSeriesWrite) (tenant.RebuildProgress, error) {
+	return t.rebuild().RebuildSeries(ctx, w)
 }
 
 // FinishRebuildStorage implements tenant.Rebuilding.

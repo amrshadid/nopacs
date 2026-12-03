@@ -19,7 +19,7 @@ func TestRecallShowsWhatItWouldAskForAndNeedsTheTargetTyped(t *testing.T) {
 	r.expect("Recall from an archive tier in t000", "starts no recall")
 	recalls := r.calls("Recall")
 	// Days out of range are refused before anything is sent.
-	r.fill("sub-1/ses-1", "", "400")
+	r.fill("pat-1/stu-1", "", "400")
 	r.key("enter")
 	r.expect("days is a whole number from 1 to 365")
 	if r.calls("Recall") != recalls {
@@ -36,27 +36,27 @@ func TestRecallShowsWhatItWouldAskForAndNeedsTheTargetTyped(t *testing.T) {
 	if r.calls("Recall") != recalls+2 {
 		t.Fatalf("Recall was called %d times for the previews", r.calls("Recall")-recalls)
 	}
-	r.expect("Recall sub-1/ses-1", "─ Recall ", "─ Objects ", "at the store's charge")
+	r.expect("Recall pat-1/stu-1", "─ Recall ", "─ Objects ", "at the store's charge")
 	r.expectRow("Storages", "cold")
 	r.expectRow("Objects", "3 (3000)")
 	r.expectRow("Online already", "0")
 	r.expectRow("Being recalled", "1")
 	r.expectRow("To ask for", "2 (")
-	r.expectRow("Confirm token", "r1.sub-1/ses-1/")
+	r.expectRow("Confirm token", "r1.pat-1/stu-1/")
 
 	r.key("c")
 	r.expect("asks the store to recall 2 objects, at its charge")
 	r.key("enter")
-	r.expect("not done: type sub-1/ses-1 exactly")
+	r.expect("not done: type pat-1/stu-1 exactly")
 	if r.calls("Recall") != recalls+2 {
 		t.Fatalf("a recall was sent with the target not typed")
 	}
-	r.typeText("sub-1/ses-1")
+	r.typeText("pat-1/stu-1")
 	r.key("enter")
 	if r.calls("Recall") != recalls+3 {
 		t.Fatalf("the recall was not sent")
 	}
-	r.expect("Replicas of t000", "asked the store to recall 2 objects", "of sub-1/ses-1")
+	r.expect("Replicas of t000", "asked the store to recall 2 objects", "of pat-1/stu-1")
 }
 
 // TestVerifyListsASampleOfAStorageAndRepeatsFromItsSeed guards the sample of a
@@ -82,7 +82,7 @@ func TestVerifyListsASampleOfAStorageAndRepeatsFromItsSeed(t *testing.T) {
 	r.key("tab")
 	r.typeText("7")
 	r.key("enter")
-	r.expect("Sample of copy: 3 of 1000 objects", "data/sub-01/ses-01/t1w/1.2.3.007.dcm", "1.2.3.009.dcm", "sub-01/ses-01/t1w", "keys hold identifiers as received")
+	r.expect("Sample of copy: 3 of 1000 objects", "data/pat-01/stu-01/t1w/1.2.3.007.dcm", "1.2.3.009.dcm", "pat-01/stu-01/t1w", "keys hold identifiers as received")
 	first := r.screen()
 	r.key("esc", "v")
 	r.key("ctrl+u")

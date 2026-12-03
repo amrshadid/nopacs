@@ -60,14 +60,14 @@ func keyText(k dicomweb.Key) string {
 // attribute read by values: none for an attribute the row does not hold,
 // which no key with a value matches.
 func rowMatches(conds []keyCond, skip func(dicomweb.Key) bool, values func(tag.Tag) ([]string, error)) (bool, error) {
-	subject := query.Subject{Values: func(f query.Field) ([]string, error) {
+	input := query.Input{Values: func(f query.Field) ([]string, error) {
 		return values(tag.Tag(f.Path[len(f.Path)-1].Tag))
 	}}
 	for _, c := range conds {
 		if c.node == nil || (skip != nil && skip(c.key)) {
 			continue
 		}
-		r, err := query.Eval(c.node, subject)
+		r, err := query.Eval(c.node, input)
 		if err != nil {
 			return false, err
 		}

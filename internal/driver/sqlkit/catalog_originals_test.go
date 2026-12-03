@@ -13,10 +13,10 @@ import (
 var readsInstances = regexp.MustCompile(`(?i)\b(from|join)\s+instances\b`)
 
 // TestMaskedListsReadNoInstances guards that the catalog's lists for a key
-// that may not learn original values decide which sessions and scans were
+// that may not learn original values decide which studies and series were
 // archived as received from the rows' own as_received column: no statement
 // of any filter or order, under either treatment of those rows, reads the
-// instances table, which for a page of a thousand scans would be a read of
+// instances table, which for a page of a thousand series would be a read of
 // every instance beneath them.
 func TestMaskedListsReadNoInstances(t *testing.T) {
 	c := CatalogSQL{
@@ -27,18 +27,18 @@ func TestMaskedListsReadNoInstances(t *testing.T) {
 	}
 	for _, o := range []tenant.Originals{tenant.OriginalsHidden, tenant.OriginalsOnly} {
 		var reads []CatalogRead
-		for _, f := range []tenant.SessionFilter{
-			{Order: tenant.OrderLabel}, {Order: tenant.OrderStudyDate}, {Modality: "CT"}, {SubjectLabel: "s"}, {Receiver: "r"}, {},
+		for _, f := range []tenant.StudyFilter{
+			{Order: tenant.OrderLabel}, {Order: tenant.OrderStudyDate}, {Modality: "CT"}, {PatientLabel: "s"}, {Receiver: "r"}, {},
 		} {
 			f.Originals = o
-			reads = append(reads, c.Sessions(f, 1, nil, 101))
+			reads = append(reads, c.Studies(f, 1, nil, 101))
 		}
-		for _, f := range []tenant.ScanFilter{
-			{Order: tenant.OrderLabel}, {Order: tenant.OrderLabel, SubjectLabel: "s"}, {Order: tenant.OrderSeriesDescription},
-			{SessionLabel: "x"}, {Modality: "CT"}, {Receiver: "r"}, {},
+		for _, f := range []tenant.SeriesFilter{
+			{Order: tenant.OrderLabel}, {Order: tenant.OrderLabel, PatientLabel: "s"}, {Order: tenant.OrderSeriesDescription},
+			{StudyLabel: "x"}, {Modality: "CT"}, {Receiver: "r"}, {},
 		} {
 			f.Originals = o
-			reads = append(reads, c.Scans(f, 1, nil, 101))
+			reads = append(reads, c.Series(f, 1, nil, 101))
 		}
 		for i, r := range reads {
 			if readsInstances.MatchString(r.SQL) {
@@ -46,7 +46,7 @@ func TestMaskedListsReadNoInstances(t *testing.T) {
 			}
 		}
 	}
-	for _, level := range []query.Level{query.LevelScan, query.LevelSession} {
+	for _, level := range []query.Level{query.LevelSeries, query.LevelStudy} {
 		if got := Hidden(level, "x"); got == "" || readsInstances.MatchString(got) {
 			t.Errorf("the search's condition for level %v is %q, want one that reads no instances", level, got)
 		}

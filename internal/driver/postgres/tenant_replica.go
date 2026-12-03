@@ -47,9 +47,9 @@ func (t *Tenant) ListReplicas(ctx context.Context, primary string, page master.P
 	return t.sending().ListReplicas(ctx, primary, page)
 }
 
-// ReplicaScan implements tenant.Replication.
-func (t *Tenant) ReplicaScan(ctx context.Context, replica, seriesUID string) (tenant.ReplicaScan, error) {
-	return t.sending().ReplicaScan(ctx, replica, seriesUID)
+// ReplicaSeries implements tenant.Replication.
+func (t *Tenant) ReplicaSeries(ctx context.Context, replica, seriesUID string) (tenant.ReplicaSeries, error) {
+	return t.sending().ReplicaSeries(ctx, replica, seriesUID)
 }
 
 // InStepReplicas implements tenant.Replication.
@@ -57,24 +57,24 @@ func (t *Tenant) InStepReplicas(ctx context.Context, seriesUIDs []string) (map[s
 	return t.sending().InStepReplicas(ctx, seriesUIDs)
 }
 
-// ClaimReplicaScans implements tenant.Replication.
-func (t *Tenant) ClaimReplicaScans(ctx context.Context, owner string, now time.Time, lease time.Duration, limit int) ([]tenant.ReplicaClaim, error) {
-	return t.sending().ClaimReplicaScans(ctx, owner, now, lease, limit)
+// ClaimReplicaSeries implements tenant.Replication.
+func (t *Tenant) ClaimReplicaSeries(ctx context.Context, owner string, now time.Time, lease time.Duration, limit int) ([]tenant.ReplicaClaim, error) {
+	return t.sending().ClaimReplicaSeries(ctx, owner, now, lease, limit)
 }
 
-// RenewReplicaScan implements tenant.Replication.
-func (t *Tenant) RenewReplicaScan(ctx context.Context, fence tenant.ReplicaFence, now time.Time, lease time.Duration) error {
-	return t.sending().RenewReplicaScan(ctx, fence, now, lease)
+// RenewReplicaSeries implements tenant.Replication.
+func (t *Tenant) RenewReplicaSeries(ctx context.Context, fence tenant.ReplicaFence, now time.Time, lease time.Duration) error {
+	return t.sending().RenewReplicaSeries(ctx, fence, now, lease)
 }
 
-// EndReplicaScan implements tenant.Replication.
-func (t *Tenant) EndReplicaScan(ctx context.Context, fence tenant.ReplicaFence, manifest tenant.SHA256, now time.Time) (tenant.ReplicaScanState, error) {
-	return t.sending().EndReplicaScan(ctx, fence, manifest, now)
+// EndReplicaSeries implements tenant.Replication.
+func (t *Tenant) EndReplicaSeries(ctx context.Context, fence tenant.ReplicaFence, manifest tenant.SHA256, now time.Time) (tenant.ReplicaSeriesState, error) {
+	return t.sending().EndReplicaSeries(ctx, fence, manifest, now)
 }
 
-// FailReplicaScan implements tenant.Replication.
-func (t *Tenant) FailReplicaScan(ctx context.Context, f tenant.ReplicaFailure) error {
-	return t.sending().FailReplicaScan(ctx, f)
+// FailReplicaSeries implements tenant.Replication.
+func (t *Tenant) FailReplicaSeries(ctx context.Context, f tenant.ReplicaFailure) error {
+	return t.sending().FailReplicaSeries(ctx, f)
 }
 
 // RecordReplicaDamage implements tenant.Replication.
@@ -132,9 +132,9 @@ func (t *Tenant) ReleaseRepair(ctx context.Context, fence tenant.WorkFence, id s
 	return t.sending().ReleaseRepair(ctx, fence, id)
 }
 
-// ScanRepairHeld implements tenant.Repairs.
-func (t *Tenant) ScanRepairHeld(ctx context.Context, seriesUID string, now time.Time) (bool, error) {
-	return t.sending().ScanRepairHeld(ctx, seriesUID, now)
+// SeriesRepairHeld implements tenant.Repairs.
+func (t *Tenant) SeriesRepairHeld(ctx context.Context, seriesUID string, now time.Time) (bool, error) {
+	return t.sending().SeriesRepairHeld(ctx, seriesUID, now)
 }
 
 // CompleteRepair implements tenant.Repairs.

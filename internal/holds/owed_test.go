@@ -24,7 +24,7 @@ import (
 // the replica's error.
 func TestADeadReplicaHoldsBackNoOtherStorage(t *testing.T) {
 	r := newRig(t)
-	target := tenant.HoldTarget{Subject: r.subjects[0]}
+	target := tenant.HoldTarget{Patient: r.patients[0]}
 	early := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	found := func(at time.Time, storage string) tenant.HoldFound {
 		id, err := tenant.NewCorrectionID(at)
@@ -121,7 +121,7 @@ func TestRecordsAreResealedUnderANewKeyVersion(t *testing.T) {
 		}
 		return w
 	}
-	h := r.place(writerWith(versionedKeys{seal: 1, keys: map[uint32][]byte{1: k1}}, r.db), r.subjects[0])
+	h := r.place(writerWith(versionedKeys{seal: 1, keys: map[uint32][]byte{1: k1}}, r.db), r.patients[0])
 	both := versionedKeys{seal: 2, keys: map[uint32][]byte{1: k1, 2: k2}}
 	only2 := versionedKeys{seal: 2, keys: map[uint32][]byte{2: k2}}
 	if n, err := writerWith(both, r.db).WriteOwed(r.ctx); err != nil || n != 2 {

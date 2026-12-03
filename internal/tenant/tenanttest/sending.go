@@ -55,7 +55,7 @@ func runSending(t *testing.T, open OpenEvents) {
 		{"ForwardByRule", testForwardByRule},
 		{"RouteMatches", testRouteMatches},
 		{"ReleaseNamesStorage", testReleaseNamesStorage},
-		{"SessionKeepsRoute", testSessionKeepsRoute},
+		{"StudyKeepsRoute", testStudyKeepsRoute},
 		{"RetryKeepsRoute", testRetryKeepsRoute},
 		{"ForwardAfterReceiverRemoved", testForwardAfterReceiverRemoved},
 		{"ReleasedStorageKept", testReleasedStorageKept},
@@ -98,9 +98,9 @@ type senv struct {
 	// pixelRisk says archive records each instance with profile as an image
 	// whose accepted pixel risk a sender refuses unless marked.
 	pixelRisk bool
-	// rows, when set, gives the search row archive commits each scan with:
-	// study and scan as archive numbers them.
-	rows func(study, scan int) search.Row
+	// rows, when set, gives the search row archive commits each series with:
+	// study and series as archive numbers them.
+	rows func(studyUID, series int) search.Row
 }
 
 // sealed is the stand-in for a credential sealed by the caller: the store
@@ -129,46 +129,46 @@ func (e *senv) createSender(name string) tenant.Sender {
 }
 
 // archived is what archive put in the catalog: the reception and its files
-// by scan, in order of SOP Instance UID.
+// by series, in order of SOP Instance UID.
 type archived struct {
 	r     tenant.Reception
 	files []tenant.ReceivedFile
 }
 
-// archive receives scans scans of per instances each of study study at the
-// receiver, identifies the reception with the labels given (or the suite's
-// when session is empty), and archives them, held at the reception's step
-// time; it leaves the reception archived, not yet done. Instance n of scan
+// archive receives seriesList series of per instances each of the study
+// studyUID at the receiver, identifies the reception with the labels given
+// (or the suite's when study is empty), and archives them, held at the
+// reception's step time; it leaves the reception archived, not yet done. Instance n of series
 // s is uidOf(3, base+1000*s+n), so base keeps two calls apart.
-func (e *senv) archive(receiver string, study, scans, per, base int, when time.Time, session string) archived {
+func (e *senv) archive(receiver string, studyUID, seriesList, per, base int, when time.Time, study string) archived {
 	e.Helper()
-	return e.archiveRouted(receiver, study, scans, per, base, when, session, tenant.ReceptionRoute{})
+	return e.archiveRouted(receiver, studyUID, seriesList, per, base, when, study, tenant.ReceptionRoute{})
 }
 
 // archiveRouted is archive with what the routing chose kept with the
 // identify step.
-func (e *senv) archiveRouted(receiver string, study, scans, per, base int, when time.Time, session string, route tenant.ReceptionRoute) archived {
+func (e *senv) archiveRouted(receiver string, studyUID, seriesList, per, base int, when time.Time, study string, route tenant.ReceptionRoute) archived {
 	e.Helper()
-	r, _, err := e.p.OpenReception(e.ctx, receiver, uidOf(1, study), e.id("rc"), when)
+	r, _, err := e.p.OpenReception(e.ctx, receiver, uidOf(1, studyUID), e.id("rc"), when)
 	e.ok("OpenReception", err)
 	var files []tenant.ReceivedFile
-	for s := range scans {
+	for s := range seriesList {
 		for i := range per {
-			f := file(r, study, base+1000*s+i)
-			f.SeriesUID = uidOf(2, study*100+s)
+			f := file(r, studyUID, base+1000*s+i)
+			f.SeriesUID = uidOf(2, studyUID*100+s)
 			files = append(files, f)
 		}
 	}
 	_, err = e.p.AddReceivedFiles(e.ctx, files, when, nil)
 	e.ok("AddReceivedFiles", err)
-	if session == "" {
-		session = "ses-" + r.ID
+	if study == "" {
+		study = "stu-" + r.ID
 	}
 	step := func(from reception.State, ev reception.Event) {
 		e.Helper()
 		st := tenant.ReceptionStep{ID: r.ID, From: from, Event: ev, At: r.StepTime.Add(time.Minute)}
 		if ev == reception.Identify {
-			st.SubjectLabel, st.SessionLabel, st.Storage, st.Route = "sub-01", session, "store", route
+			st.PatientLabel, st.StudyLabel, st.Storage, st.Route = "pat-01", study, "store", route
 		}
 		r, err = e.p.StepReception(e.ctx, st, nil)
 		e.ok("StepReception "+string(ev), err)
@@ -181,13 +181,13 @@ func (e *senv) archiveRouted(receiver string, study, scans, per, base int, when 
 	}
 	_, err = e.p.ClaimInstances(e.ctx, r.ID, claims, r.StepTime, nil)
 	e.ok("ClaimInstances", err)
-	for s := range scans {
-		series := uidOf(2, study*100+s)
-		p := label.Path{Subject: r.SubjectLabel, Session: r.SessionLabel, Scan: "scan-" + series}
-		c := tenant.ScanCommit{ReceptionID: r.ID, StudyUID: r.StudyUID, SeriesUID: series, SubjectLabel: p.Subject,
-			SessionLabel: p.Session, ScanLabel: p.Scan, Storage: "store", ManifestSHA256: sum(s), At: r.StepTime}
+	for s := range seriesList {
+		seriesUID := uidOf(2, studyUID*100+s)
+		p := label.Path{Patient: r.PatientLabel, Study: r.StudyLabel, Series: "ser-" + seriesUID}
+		c := tenant.SeriesCommit{ReceptionID: r.ID, StudyUID: r.StudyUID, SeriesUID: seriesUID, PatientLabel: p.Patient,
+			StudyLabel: p.Study, SeriesLabel: p.Series, Storage: "store", ManifestSHA256: sum(s), At: r.StepTime}
 		if e.rows != nil {
-			c.Search = e.rows(study, s)
+			c.Search = e.rows(studyUID, s)
 		}
 		for _, f := range files[s*per : (s+1)*per] {
 			key, err := layout.InstanceKey(p, f.SOPInstanceUID)
@@ -195,8 +195,8 @@ func (e *senv) archiveRouted(receiver string, study, scans, per, base int, when 
 			c.Instances = append(c.Instances, tenant.ConfirmedInstance{SOPInstanceUID: f.SOPInstanceUID, Key: key,
 				Length: f.Size, Size: f.Size, ArchivedSHA256: f.SHA256, Profile: e.profile, PixelRiskAccepted: e.pixelRisk})
 		}
-		_, err := e.p.CommitScan(e.ctx, c)
-		e.ok("CommitScan", err)
+		_, err := e.p.CommitSeries(e.ctx, c)
+		e.ok("CommitSeries", err)
 	}
 	step(reception.Identified, reception.Archive)
 	return archived{r: r, files: files}
@@ -217,15 +217,15 @@ func (e *senv) finish(a archived) tenant.Reception {
 	return r
 }
 
-// setup adds a storage, a receiver and a sender, and archives a session of
-// scans × per instances, returning what it archived and its session's
+// setup adds a storage, a receiver and a sender, and archives a study of
+// series × per instances, returning what it archived and its study's
 // labels as a target.
-func (e *senv) setup(sender string, scans, per int) (archived, tenant.JobTarget) {
+func (e *senv) setup(sender string, seriesList, per int) (archived, tenant.JobTarget) {
 	e.Helper()
 	e.createReceiver("recv", "store", 11112)
 	e.createSender(sender)
-	a := e.archive("recv", 1, scans, per, 0, at(0), "ses-1")
-	return a, tenant.JobTarget{SubjectLabel: "sub-01", SessionLabel: "ses-1"}
+	a := e.archive("recv", 1, seriesList, per, 0, at(0), "stu-1")
+	return a, tenant.JobTarget{PatientLabel: "pat-01", StudyLabel: "stu-1"}
 }
 
 // createJob makes a send job at the time given, failing the test on an
@@ -246,7 +246,7 @@ func (e *senv) claim(sender, owner string, now time.Time) tenant.Work {
 	return w
 }
 
-// list claims a job's listing unit and lists every scan, returning the job
+// list claims a job's listing unit and lists every series, returning the job
 // as the last page left it.
 func (e *senv) list(sender string, now time.Time) tenant.Job {
 	e.Helper()
@@ -257,8 +257,8 @@ func (e *senv) list(sender string, now time.Time) tenant.Job {
 		e.Fatalf("the first unit of a job is %+v, want its listing", u)
 	}
 	for range 1000 {
-		j, more, err := e.p.ListJobScans(e.ctx, w.Fence(), now)
-		e.ok("ListJobScans", err)
+		j, more, err := e.p.ListJobSeries(e.ctx, w.Fence(), now)
+		e.ok("ListJobSeries", err)
 		if !more {
 			return j
 		}
@@ -267,13 +267,13 @@ func (e *senv) list(sender string, now time.Time) tenant.Job {
 	return tenant.Job{}
 }
 
-// instances reads a scan unit's whole stream after the cursor given.
-func (e *senv) instances(w tenant.Work, after string) []tenant.ScanInstance {
+// instances reads a series unit's whole stream after the cursor given.
+func (e *senv) instances(w tenant.Work, after string) []tenant.SeriesInstance {
 	e.Helper()
-	var out []tenant.ScanInstance
+	var out []tenant.SeriesInstance
 	for range 1000 {
-		page, err := e.p.JobScanInstances(e.ctx, w.Fence(), after, 7)
-		e.ok("JobScanInstances", err)
+		page, err := e.p.JobSeriesInstances(e.ctx, w.Fence(), after, 7)
+		e.ok("JobSeriesInstances", err)
 		out = append(out, page...)
 		if len(page) < 7 {
 			return out
@@ -286,14 +286,14 @@ func (e *senv) instances(w tenant.Work, after string) []tenant.ScanInstance {
 
 // outcome says what a fake peer answers for instance i of a stream: sent,
 // a warning, or a refusal.
-type outcome func(i int, in tenant.ScanInstance) tenant.JobFailureCode
+type outcome func(i int, in tenant.SeriesInstance) tenant.JobFailureCode
 
 // allSent is a peer that takes every instance.
-func allSent(int, tenant.ScanInstance) tenant.JobFailureCode { return "" }
+func allSent(int, tenant.SeriesInstance) tenant.JobFailureCode { return "" }
 
 // progress returns the progress of the instances given, after from, as
 // the peer answered them.
-func progress(w tenant.Work, from string, ins []tenant.ScanInstance, start int, peer outcome, now time.Time) tenant.JobProgress {
+func progress(w tenant.Work, from string, ins []tenant.SeriesInstance, start int, peer outcome, now time.Time) tenant.JobProgress {
 	p := tenant.JobProgress{Fence: w.Fence(), From: from, To: from, FailuresKept: tenant.DefaultFailuresKept, Now: now}
 	for i, in := range ins {
 		p.To = in.SOPInstanceUID
@@ -313,14 +313,14 @@ func progress(w tenant.Work, from string, ins []tenant.ScanInstance, start int, 
 	return p
 }
 
-// sendScan works a scan unit to its end: it reads its stream, records it in
+// sendSeries works a series unit to its end: it reads its stream, records it in
 // batches of batch, and ends it; it returns the job as the end left it.
-func (e *senv) sendScan(w tenant.Work, batch int, peer outcome, now time.Time) tenant.Job {
+func (e *senv) sendSeries(w tenant.Work, batch int, peer outcome, now time.Time) tenant.Job {
 	e.Helper()
 	u, err := e.p.StartJobUnit(e.ctx, w.Fence(), now)
 	e.ok("StartJobUnit", err)
-	ins := e.instances(w, u.Scan.Cursor)
-	cursor := u.Scan.Cursor
+	ins := e.instances(w, u.Series.Cursor)
+	cursor := u.Series.Cursor
 	for i := 0; i < len(ins); i += batch {
 		chunk := ins[i:min(i+batch, len(ins))]
 		p := progress(w, cursor, chunk, i, peer, now)
@@ -328,13 +328,13 @@ func (e *senv) sendScan(w tenant.Work, batch int, peer outcome, now time.Time) t
 		e.ok("RecordJobProgress", err)
 		cursor = p.To
 	}
-	j, err := e.p.EndJobScan(e.ctx, tenant.JobProgress{Fence: w.Fence(), From: cursor, To: cursor,
+	j, err := e.p.EndJobSeries(e.ctx, tenant.JobProgress{Fence: w.Fence(), From: cursor, To: cursor,
 		FailuresKept: tenant.DefaultFailuresKept, Now: now})
-	e.ok("EndJobScan", err)
+	e.ok("EndJobSeries", err)
 	return j
 }
 
-// runJob lists the job of the sender and works every scan unit, returning
+// runJob lists the job of the sender and works every series unit, returning
 // the job as the last unit left it.
 func (e *senv) runJob(sender string, peer outcome, now time.Time) tenant.Job {
 	e.Helper()
@@ -345,19 +345,19 @@ func (e *senv) runJob(sender string, peer outcome, now time.Time) tenant.Job {
 			return j
 		}
 		e.ok("ClaimWork", err)
-		j = e.sendScan(w, 3, peer, now)
+		j = e.sendSeries(w, 3, peer, now)
 	}
 }
 
 // wantCounts fails unless the job's counts are those given and each
 // instance is counted once.
-func (e *senv) wantCounts(what string, j tenant.Job, instances, sent, warned, refused, scans, done int64, listed bool) {
+func (e *senv) wantCounts(what string, j tenant.Job, instances, sent, warned, refused, seriesList, done int64, listed bool) {
 	e.Helper()
 	c := j.Counts
 	if c.Instances != instances || c.InstancesSent != sent || c.InstancesWarned != warned || c.InstancesRefused != refused ||
-		c.Scans != scans || c.ScansDone != done || c.Listed != listed || c.InstancesRemaining() < 0 || c.BytesRemaining() < 0 {
-		e.Errorf("%s: counts %+v, want %d instances, %d sent, %d warned, %d refused, %d of %d scans done, listed %v",
-			what, c, instances, sent, warned, refused, done, scans, listed)
+		c.Series != seriesList || c.SeriesDone != done || c.Listed != listed || c.InstancesRemaining() < 0 || c.BytesRemaining() < 0 {
+		e.Errorf("%s: counts %+v, want %d instances, %d sent, %d warned, %d refused, %d of %d series done, listed %v",
+			what, c, instances, sent, warned, refused, done, seriesList, listed)
 	}
 }
 

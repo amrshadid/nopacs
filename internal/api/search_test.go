@@ -30,14 +30,14 @@ func testSearch(t *testing.T) {
 	})
 	reader := d.f.as(d.f.lab1Reader)
 	modalities := map[string]bool{}
-	for _, s := range d.scans {
+	for _, s := range d.seriesList {
 		modalities[s.GetModality()] = true
 	}
 	for m := range modalities {
 		var want []string
-		for _, s := range d.scans {
+		for _, s := range d.seriesList {
 			if s.GetModality() == m {
-				want = append(want, scanKey(s))
+				want = append(want, seriesKey(s))
 			}
 		}
 		slices.Sort(want)
@@ -47,7 +47,7 @@ func testSearch(t *testing.T) {
 		})(reader))
 		var got []string
 		for {
-			got = append(got, scanKey(r.GetScans()[0]))
+			got = append(got, seriesKey(r.GetSeries()[0]))
 			if r.GetNextPageToken() == "" {
 				break
 			}
@@ -61,35 +61,35 @@ func testSearch(t *testing.T) {
 			t.Errorf("a search for %s finds %v, the catalog lists %v", m, got, want)
 		}
 	}
-	all := mustCall[*v1.SearchResponse](t, "Search of every scan", req(func(r *v1.SearchRequest) { r.Count, r.Facet = true, "Modality" })(reader))
-	if all.TotalCount == nil || int(all.GetTotalCount()) != len(d.scans) || all.GetTotalIsLowerBound() || len(all.GetScans()) != len(d.scans) {
-		t.Errorf("a search of every scan answers %d scans with count %v, want %d", len(all.GetScans()), all.TotalCount, len(d.scans))
+	all := mustCall[*v1.SearchResponse](t, "Search of every series", req(func(r *v1.SearchRequest) { r.Count, r.Facet = true, "Modality" })(reader))
+	if all.TotalCount == nil || int(all.GetTotalCount()) != len(d.seriesList) || all.GetTotalIsLowerBound() || len(all.GetSeries()) != len(d.seriesList) {
+		t.Errorf("a search of every series answers %d series with count %v, want %d", len(all.GetSeries()), all.TotalCount, len(d.seriesList))
 	}
 	var counted int64
 	for _, f := range all.GetFacet() {
 		counted += f.GetCount()
 	}
-	if int(counted) != len(d.scans) || len(all.GetFacet()) != len(modalities) {
-		t.Errorf("the facet of Modality is %v over %d scans", all.GetFacet(), len(d.scans))
+	if int(counted) != len(d.seriesList) || len(all.GetFacet()) != len(modalities) {
+		t.Errorf("the facet of Modality is %v over %d series", all.GetFacet(), len(d.seriesList))
 	}
 	for _, m := range []string{"MR", "CT"} {
 		if !modalities[m] {
 			continue
 		}
-		want := d.sessionWith(t, m)
-		r := mustCall[*v1.SearchResponse](t, "Search sessions", req(func(r *v1.SearchRequest) {
-			r.Level, r.Query = v1.SearchLevel_SEARCH_LEVEL_SESSION, `has scan (Modality == "`+m+`")`
+		want := d.studyWith(t, m)
+		r := mustCall[*v1.SearchResponse](t, "Search studies", req(func(r *v1.SearchRequest) {
+			r.Level, r.Query = v1.SearchLevel_SEARCH_LEVEL_STUDY, `has series (Modality == "`+m+`")`
 		})(reader))
-		if !slices.Contains(sessionKeys(r.GetSessions()), sessionKey(want)) {
-			t.Errorf("the sessions holding a %s scan are %v, want %s among them", m, sessionKeys(r.GetSessions()), sessionKey(want))
+		if !slices.Contains(studyKeys(r.GetStudies()), studyKey(want)) {
+			t.Errorf("the studies holding a %s series are %v, want %s among them", m, studyKeys(r.GetStudies()), studyKey(want))
 		}
 		break
 	}
-	subjects := mustCall[*v1.SearchResponse](t, "Search subjects", req(func(r *v1.SearchRequest) {
-		r.Level, r.Query = v1.SearchLevel_SEARCH_LEVEL_SUBJECT, `has session (has scan (Modality present))`
+	patients := mustCall[*v1.SearchResponse](t, "Search patients", req(func(r *v1.SearchRequest) {
+		r.Level, r.Query = v1.SearchLevel_SEARCH_LEVEL_PATIENT, `has study (has series (Modality present))`
 	})(reader))
-	if len(subjects.GetSubjects()) != len(d.subjects) {
-		t.Errorf("the subjects holding a scan with a modality are %d, want %d", len(subjects.GetSubjects()), len(d.subjects))
+	if len(patients.GetPatients()) != len(d.patients) {
+		t.Errorf("the patients holding a series with a modality are %d, want %d", len(patients.GetPatients()), len(d.patients))
 	}
 	bad := func(name string, mod func(*v1.SearchRequest), msg string) tcase {
 		return tcase{name: name, as: d.f.lab1Reader, call: req(mod), code: connect.CodeInvalidArgument, msg: msg, audit: inTenant("lab1", master.OutcomeFailed)}
@@ -102,36 +102,36 @@ func testSearch(t *testing.T) {
 		bad("a contains of two characters", func(r *v1.SearchRequest) { r.Query = `SeriesDescription contains "mp"` }, "three characters"),
 		bad("a field the table does not hold", func(r *v1.SearchRequest) { r.Query = `PatientBirthDate == 2000-01-01` }, "PatientBirthDate"),
 		bad("a level the contract does not define", func(r *v1.SearchRequest) { r.Level = 77 }, "level"),
-		bad("a facet of a field of another level", func(r *v1.SearchRequest) { r.Facet = "session.date" }, "facet"),
+		bad("a facet of a field of another level", func(r *v1.SearchRequest) { r.Facet = "study.date" }, "facet"),
 		bad("a page token that is not the search's", func(r *v1.SearchRequest) { r.PageToken = "garbage" }, "page"),
 		bad("a page size above the bound", func(r *v1.SearchRequest) { r.PageSize = 100000 }, "page_size"),
 	})
-	// A masked key finds no scan archived as received, whatever it asks.
+	// A masked key finds no series archived as received, whatever it asks.
 	masked, _ := d.f.maskedKey(d.f.onTenant("lab1", master.RoleReader))
-	seen := mustCall[*v1.ListScansResponse](t, "ListScans masked", call(d.f.as(masked).catalog.ListScans, &v1.ListScansRequest{Tenant: "lab1", PageSize: 1000})).GetScans()
+	seen := mustCall[*v1.ListSeriesResponse](t, "ListSeries masked", call(d.f.as(masked).catalog.ListSeries, &v1.ListSeriesRequest{Tenant: "lab1", PageSize: 1000})).GetSeries()
 	var visible []string
 	for _, s := range seen {
 		if !s.GetValuesWithheld() {
-			visible = append(visible, scanKey(s))
+			visible = append(visible, seriesKey(s))
 		}
 	}
-	for _, q := range []string{"", `Modality present`, `has session (session.date absent or session.date present)`} {
+	for _, q := range []string{"", `Modality present`, `has study (study.date absent or study.date present)`} {
 		r := mustCall[*v1.SearchResponse](t, "Search masked", req(func(r *v1.SearchRequest) { r.Query, r.Count = q, true })(d.f.as(masked)))
 		var got []string
-		for _, s := range r.GetScans() {
-			got = append(got, scanKey(s))
+		for _, s := range r.GetSeries() {
+			got = append(got, seriesKey(s))
 		}
 		slices.Sort(got)
 		slices.Sort(visible)
 		if !slices.Equal(got, visible) || int(r.GetTotalCount()) != len(visible) {
-			t.Errorf("a masked key's search %q finds %v counting %d, want the scans not archived as received %v", q, got, r.GetTotalCount(), visible)
+			t.Errorf("a masked key's search %q finds %v counting %d, want the series not archived as received %v", q, got, r.GetTotalCount(), visible)
 		}
 	}
 	t.Run("PatientAndStudyKeys", testSearchPatientAndStudyKeys)
 }
 
 // testSearchPatientAndStudyKeys guards the attributes of the patient and the
-// study a search can name: the reader finds scans by each, with every scan the
+// study a search can name: the reader finds series by each, with every series the
 // archive holds a value of, and a masked key finds none archived as received
 // however it asks for them (by a condition, a count or a facet), so it
 // learns no value read before de-identification.
@@ -143,26 +143,26 @@ func testSearchPatientAndStudyKeys(t *testing.T) {
 		return mustCall[*v1.SearchResponse](t, "Search "+q, call(c.search.Search, &v1.SearchRequest{Tenant: "lab1", Query: q, Count: true, Facet: facet, PageSize: 100}))
 	}
 	var visible []string
-	for _, s := range mustCall[*v1.ListScansResponse](t, "ListScans masked", call(d.f.as(masked).catalog.ListScans, &v1.ListScansRequest{Tenant: "lab1", PageSize: 1000})).GetScans() {
+	for _, s := range mustCall[*v1.ListSeriesResponse](t, "ListSeries masked", call(d.f.as(masked).catalog.ListSeries, &v1.ListSeriesRequest{Tenant: "lab1", PageSize: 1000})).GetSeries() {
 		if !s.GetValuesWithheld() {
-			visible = append(visible, scanKey(s))
+			visible = append(visible, seriesKey(s))
 		}
 	}
 	withheld := 0
 	for _, k := range []string{"PatientName", "PatientID", "AccessionNumber", "StudyID", "StudyTime"} {
 		q := k + ` present`
 		all := search(reader, q, k)
-		if len(all.GetScans()) == 0 {
+		if len(all.GetSeries()) == 0 {
 			continue
 		}
 		got := search(d.f.as(masked), q, k)
-		for _, s := range got.GetScans() {
-			if !slices.Contains(visible, scanKey(s)) {
-				t.Errorf("a masked key's search %q finds %s, archived as received", q, scanKey(s))
+		for _, s := range got.GetSeries() {
+			if !slices.Contains(visible, seriesKey(s)) {
+				t.Errorf("a masked key's search %q finds %s, archived as received", q, seriesKey(s))
 			}
 		}
-		for _, s := range all.GetScans() {
-			if !slices.Contains(visible, scanKey(s)) {
+		for _, s := range all.GetSeries() {
+			if !slices.Contains(visible, seriesKey(s)) {
 				withheld++
 			}
 		}
@@ -170,25 +170,25 @@ func testSearchPatientAndStudyKeys(t *testing.T) {
 		for _, f := range got.GetFacet() {
 			counted += f.GetCount()
 		}
-		for _, s := range all.GetScans() {
-			if slices.Contains(visible, scanKey(s)) {
+		for _, s := range all.GetSeries() {
+			if slices.Contains(visible, seriesKey(s)) {
 				seenCount++
 			}
 		}
 		if counted != seenCount || got.GetTotalCount() != seenCount {
-			t.Errorf("a masked key's %q counts %d with a facet of %d, want the %d scans it may see", q, got.GetTotalCount(), counted, seenCount)
+			t.Errorf("a masked key's %q counts %d with a facet of %d, want the %d series it may see", q, got.GetTotalCount(), counted, seenCount)
 		}
 	}
 	if withheld == 0 {
-		t.Error("no scan archived as received holds a patient or study attribute: the masked search proves nothing")
+		t.Error("no series archived as received holds a patient or study attribute: the masked search proves nothing")
 	}
 }
 
-// sessionKeys returns the keys of sessions.
-func sessionKeys(ss []*v1.Session) []string {
+// studyKeys returns the keys of studies.
+func studyKeys(ss []*v1.Study) []string {
 	var out []string
 	for _, s := range ss {
-		out = append(out, sessionKey(s))
+		out = append(out, studyKey(s))
 	}
 	return out
 }
@@ -234,7 +234,7 @@ func testListSearchAttributes(t *testing.T) {
 			t.Errorf("the catalog field %s is listed incompletely: %v", f.GetField(), f)
 		}
 	}
-	for field, level := range map[string]string{"session.date": "session", "session.receiver": "session", "calling_ae": "session", "called_ae": "session", "subject.label": "subject"} {
+	for field, level := range map[string]string{"study.date": "study", "study.receiver": "study", "calling_ae": "study", "called_ae": "study", "patient.label": "patient"} {
 		if f := catalog[field]; f == nil || f.GetLevel() != level {
 			t.Errorf("the catalog field %s is listed as %v, want level %s", field, f, level)
 		}

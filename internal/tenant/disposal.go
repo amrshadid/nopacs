@@ -15,59 +15,59 @@ import (
 )
 
 // Disposal is what the tenant's database keeps of disposals: the due,
-// unheld sessions of a rule a person previews, the dispose job a confirmed
-// preview or the daily pass queues, and what became of each session. A
-// session is deleted through the ordinary delete (Corrections), never a
+// unheld studies of a rule a person previews, the dispose job a confirmed
+// preview or the daily pass queues, and what became of each study. A
+// study is deleted through the ordinary delete (Corrections), never a
 // second path: the job runner previews and prepares a delete of the
-// session with its CorrectionPrepare.Retention set, which the prepare
-// checks again (the session due under the rule, not held, not exempt for
+// study with its CorrectionPrepare.Retention set, which the prepare
+// checks again (the study due under the rule, not held, not exempt for
 // the pass, the clock not paused).
 type Disposal interface {
 	// PreviewDisposal answers what a disposal of the rule would delete at
-	// now: at most limit (1 to MaxDisposeSessions) due sessions not held,
+	// now: at most limit (1 to MaxDisposeStudies) due studies not held,
 	// oldest due first, the counts of the rest and of the held, and the
 	// confirm token. A rule the tenant does not have is NotFound; a paused
 	// retention a precondition failure (ErrRetentionPaused).
 	PreviewDisposal(ctx context.Context, rule string, limit int, now time.Time) (DisposalPreview, error)
-	// PreviewChosenDisposal answers what a disposal of exactly the sessions
-	// chosen (ValidateChosenSessions), of the rule's due sessions at now,
+	// PreviewChosenDisposal answers what a disposal of exactly the studies
+	// chosen (ValidateChosenStudies), of the rule's due studies at now,
 	// would delete, oldest due first, and its token, which binds that set
-	// (DisposalPreview.Chosen). A chosen session not due under the rule is
+	// (DisposalPreview.Chosen). A chosen study not due under the rule is
 	// a precondition failure (ErrNotDue), one an active hold covers a
-	// HeldRefusal: a person never disposes of fewer sessions than chosen
-	// without being told. The rest of the rule's due sessions count as not
+	// HeldRefusal: a person never disposes of fewer studies than chosen
+	// without being told. The rest of the rule's due studies count as not
 	// listed, or held.
 	PreviewChosenDisposal(ctx context.Context, rule string, chosen []label.Path, now time.Time) (DisposalPreview, error)
 	// QueueDispose makes a dispose job of d.ID (kind JobDispose) listing
-	// the sessions to delete, in one transaction with its audit entry, and
+	// the studies to delete, in one transaction with its audit entry, and
 	// answers it and the preview it lists. A person's carries the token of
 	// a preview made within MaxConfirmAge that the preview made again in
 	// this transaction, at the token's time from the holds, rules and
-	// sessions as they stand (of d.Sessions when the person chose them),
+	// studies as they stand (of d.Studies when the person chose them),
 	// still matches: a hold placed or a rule
-	// changed since refuses it, a session that only became due since does
+	// changed since refuses it, a study that only became due since does
 	// not; a token used already answers the job it made, and false. The
-	// daily pass's (Scheduled) takes up to d.Max sessions not exempt, and
+	// daily pass's (Scheduled) takes up to d.Max studies not exempt, and
 	// is refused while the rule has a dispose job not ended. Both are
 	// refused while retention is paused, while a rebuild runs, or when
 	// nothing is due.
 	QueueDispose(ctx context.Context, d DisposeQueue, audit master.AuditEntry, guard Guard) (Job, DisposalPreview, bool, error)
-	// DisposeJob answers the dispose job of that id and the sessions it
+	// DisposeJob answers the dispose job of that id and the studies it
 	// lists, in order, with what became of each.
 	DisposeJob(ctx context.Context, id string) (DisposeJob, error)
-	// RecordDisposed records what became of one session of a dispose job:
-	// deleted by the correction named, or skipped for a reason. A session
+	// RecordDisposed records what became of one study of a dispose job:
+	// deleted by the correction named, or skipped for a reason. A study
 	// recorded already keeps its first outcome. A job ended (done or
 	// canceled) refuses it (ErrDisposeJobEnded): its tallies are final.
 	RecordDisposed(ctx context.Context, jobID, studyUID string, outcome DisposeOutcome, correction string) error
 	// EndDisposeJob ends the dispose job of that id (done) once every
-	// session it lists has its outcome, deleted or skipped, with its event,
-	// and answers it; a job ended already is answered as it is. A session
+	// study it lists has its outcome, deleted or skipped, with its event,
+	// and answers it; a job ended already is answered as it is. A study
 	// whose outcome is not recorded refuses it (a precondition failure). Until
 	// the job ends, the daily pass queues no other of its rule.
 	EndDisposeJob(ctx context.Context, id string, now time.Time) (Job, error)
 	// StopDisposeJob ends the dispose job of that id failed, with reason
-	// (1 to 1024 bytes) as its reason and its event, the sessions whose
+	// (1 to 1024 bytes) as its reason and its event, the studies whose
 	// outcome is not recorded left without one, and answers it; a job ended
 	// already is answered as it is. It is how a person's disposal ends when
 	// the key that confirmed it may no longer delete: its deletes stop
@@ -77,10 +77,10 @@ type Disposal interface {
 
 // The bounds of disposal.
 const (
-	// MaxDisposeSessions is the most sessions a preview lists.
-	MaxDisposeSessions = 1000
-	// DefaultDisposeSessions is a preview's when none is asked.
-	DefaultDisposeSessions = 100
+	// MaxDisposeStudies is the most studies a preview lists.
+	MaxDisposeStudies = 1000
+	// DefaultDisposeStudies is a preview's when none is asked.
+	DefaultDisposeStudies = 100
 	// MaxPerPass bounds retention.max-per-pass.
 	MaxPerPass = 100000
 )
@@ -89,19 +89,19 @@ const (
 type DisposalPreview struct {
 	// Rule names the rule.
 	Rule string
-	// Sessions are those it deletes, oldest due first, none held.
-	Sessions []DueSession
-	// NotListed counts the due sessions not held past those listed; Held
-	// the due sessions a hold keeps.
+	// Studies are those it deletes, oldest due first, none held.
+	Studies []DueStudy
+	// NotListed counts the due studies not held past those listed; Held
+	// the due studies a hold keeps.
 	NotListed, Held int64
-	// Counts are what the listed sessions cover.
+	// Counts are what the listed studies cover.
 	Counts CorrectionCounts
 	// Max is the most it lists; Issued when it was made; Confirm its token.
 	Max     int
 	Issued  time.Time
 	Confirm string
-	// Chosen says a person chose its sessions (PreviewChosenDisposal): its
-	// token then matches only a disposal of the same sessions, never one of
+	// Chosen says a person chose its studies (PreviewChosenDisposal): its
+	// token then matches only a disposal of the same studies, never one of
 	// the rule's oldest due, though both list the same.
 	Chosen bool
 }
@@ -123,10 +123,10 @@ type DisposeQueue struct {
 	Scheduled bool
 	// Max is, for the pass, retention.max-per-pass.
 	Max int
-	// Sessions are, for a person's disposal of sessions chosen, those
-	// sessions by subject and session label, as its preview was asked
+	// Studies are, for a person's disposal of studies chosen, those
+	// studies by patient and study label, as its preview was asked
 	// (PreviewChosenDisposal); empty for the rule's oldest due.
-	Sessions []label.Path
+	Studies []label.Path
 	// Now is when.
 	Now time.Time
 }
@@ -145,11 +145,11 @@ func (d DisposeQueue) Validate() error {
 		}
 	}
 	if d.Scheduled {
-		if d.Confirm != "" || d.Reason != "" || len(d.Sessions) > 0 {
-			return invalid("the daily pass's disposal carries no token, no reason and no sessions chosen")
+		if d.Confirm != "" || d.Reason != "" || len(d.Studies) > 0 {
+			return invalid("the daily pass's disposal carries no token, no reason and no studies chosen")
 		}
 		if d.Max < 1 || d.Max > MaxPerPass {
-			return invalid("a pass disposes of 1 to " + strconv.Itoa(MaxPerPass) + " sessions")
+			return invalid("a pass disposes of 1 to " + strconv.Itoa(MaxPerPass) + " studies")
 		}
 	} else {
 		if err := validateCorrectionReason("disposal's reason", d.Reason); err != nil {
@@ -158,8 +158,8 @@ func (d DisposeQueue) Validate() error {
 		if d.Confirm == "" || len(d.Confirm) > MaxConfirmLength {
 			return invalid("a disposal carries the confirm token of its preview")
 		}
-		if len(d.Sessions) > 0 {
-			if err := ValidateChosenSessions(d.Sessions); err != nil {
+		if len(d.Studies) > 0 {
+			if err := ValidateChosenStudies(d.Studies); err != nil {
 				return err
 			}
 		}
@@ -167,43 +167,43 @@ func (d DisposeQueue) Validate() error {
 	return master.ValidateTime("time", d.Now)
 }
 
-// ValidateChosenSessions returns an Invalid error unless chosen names 1 to
-// MaxDisposeSessions sessions, each by a valid subject and session label
-// and no scan, none twice: labels that differ only in case name one
-// session, as the catalog holds them (label.Fold).
-func ValidateChosenSessions(chosen []label.Path) error {
-	if len(chosen) == 0 || len(chosen) > MaxDisposeSessions {
-		return invalid("a disposal chooses 1 to " + strconv.Itoa(MaxDisposeSessions) + " sessions")
+// ValidateChosenStudies returns an Invalid error unless chosen names 1 to
+// MaxDisposeStudies studies, each by a valid patient and study label
+// and no series, none twice: labels that differ only in case name one
+// study, as the catalog holds them (label.Fold).
+func ValidateChosenStudies(chosen []label.Path) error {
+	if len(chosen) == 0 || len(chosen) > MaxDisposeStudies {
+		return invalid("a disposal chooses 1 to " + strconv.Itoa(MaxDisposeStudies) + " studies")
 	}
 	seen := make(map[label.Path]bool, len(chosen))
 	for _, p := range chosen {
-		if p.Scan != "" {
-			return invalid("a disposal chooses whole sessions, never a scan")
+		if p.Series != "" {
+			return invalid("a disposal chooses whole studies, never a series")
 		}
-		if err := label.Check(p.Subject); err != nil {
-			return invalid("a chosen session's subject label: " + err.Error())
+		if err := label.Check(p.Patient); err != nil {
+			return invalid("a chosen study's patient label: " + err.Error())
 		}
-		if err := label.Check(p.Session); err != nil {
-			return invalid("a chosen session's label: " + err.Error())
+		if err := label.Check(p.Study); err != nil {
+			return invalid("a chosen study's label: " + err.Error())
 		}
-		k := label.Path{Subject: label.Fold(p.Subject), Session: label.Fold(p.Session)}
+		k := label.Path{Patient: label.Fold(p.Patient), Study: label.Fold(p.Study)}
 		if seen[k] {
-			return invalid("a disposal chooses each session once")
+			return invalid("a disposal chooses each study once")
 		}
 		seen[k] = true
 	}
 	return nil
 }
 
-// DisposeOutcome is what became of one session of a dispose job.
+// DisposeOutcome is what became of one study of a dispose job.
 type DisposeOutcome string
 
 // The outcomes, the job's tallies. A dispose job is not tried again, so
-// every refusal of a session's delete that would not pass by itself is a
-// skip with its reason: a session left without an outcome keeps the job
+// every refusal of a study's delete that would not pass by itself is a
+// skip with its reason: a study left without an outcome keeps the job
 // open, and a job not ended keeps its rule from the daily pass. Only a
 // temporary failure (a database or storage not answering, retention paused
-// for its clock) leaves a session for the next pass. A session skipped is
+// for its clock) leaves a study for the next pass. A study skipped is
 // listed again by the rule's next job while it stays due.
 const (
 	DisposePending        DisposeOutcome = ""
@@ -212,13 +212,13 @@ const (
 	DisposeSkippedNotDue  DisposeOutcome = "skipped|not_due"
 	DisposeSkippedDeleted DisposeOutcome = "skipped|already_deleted"
 	DisposeSkippedUndone  DisposeOutcome = "skipped|undone"
-	// DisposeSkippedOverlap is a session another correction not ended
+	// DisposeSkippedOverlap is a study another correction not ended
 	// holds (ErrOverlap): it may stay prepared or purging for as long as a
 	// hold stands.
 	DisposeSkippedOverlap DisposeOutcome = "skipped|overlap"
-	// DisposeSkippedRefused is a session whose delete was refused for any
+	// DisposeSkippedRefused is a study whose delete was refused for any
 	// other reason that does not pass by itself (the request or the
-	// session's state).
+	// study's state).
 	DisposeSkippedRefused DisposeOutcome = "skipped|refused"
 )
 
@@ -241,7 +241,7 @@ var (
 	ErrOverlap = errors.New("another correction holds the target")
 	// ErrDisposeJobEnded is in the chain of a disposal's step refused
 	// because its dispose job has ended (done, or canceled): a cancel stops
-	// the job's deletes, even one whose session was read before the cancel.
+	// the job's deletes, even one whose study was read before the cancel.
 	ErrDisposeJobEnded = errors.New("the dispose job has ended")
 )
 
@@ -264,15 +264,15 @@ type DisposeJob struct {
 	// Rule, Reason and Scheduled are what it was made with.
 	Rule, Reason string
 	Scheduled    bool
-	// Sessions are those it lists, in order.
-	Sessions []DisposeSession
+	// Studies are those it lists, in order.
+	Studies []DisposeStudy
 }
 
-// DisposeSession is one session a dispose job lists.
-type DisposeSession struct {
-	// StudyUID names it; SubjectLabel and SessionLabel are its labels when
+// DisposeStudy is one study a dispose job lists.
+type DisposeStudy struct {
+	// StudyUID names it; PatientLabel and StudyLabel are its labels when
 	// listed.
-	StudyUID, SubjectLabel, SessionLabel string
+	StudyUID, PatientLabel, StudyLabel string
 	// Due is the due time listed.
 	Due time.Time
 	// Instances and Bytes are what it held when listed.
@@ -284,16 +284,16 @@ type DisposeSession struct {
 
 // RetentionOrigin is what a delete a disposal makes carries.
 type RetentionOrigin struct {
-	// Rule names the rule the session is due under.
+	// Rule names the rule the study is due under.
 	Rule string
-	// StudyUID is the Study Instance UID of the session the dispose job
+	// StudyUID is the Study Instance UID of the study the dispose job
 	// listed: the prepare refuses the delete (NotDue) when the target's
-	// labels no longer name that session.
+	// labels no longer name that study.
 	StudyUID string
 	// Due is the due time listed for it.
 	Due time.Time
 	// Scheduled says the daily pass made it, whose deletes leave alone a
-	// session a person's undo exempts.
+	// study a person's undo exempts.
 	Scheduled bool
 	// JobID is the dispose job the delete is made for: the prepare refuses
 	// it (ErrDisposeJobEnded) in its transaction once that job has ended,
@@ -317,15 +317,15 @@ func DisposeConfirm(p DisposalPreview) string {
 	n := func(v int64) string { return strconv.FormatInt(v, 10) }
 	issued := strconv.FormatInt(p.Issued.UnixMicro(), 10)
 	c := p.Counts
-	w("nopacs-dispose-preview-1", issued, p.Rule, strconv.Itoa(p.Max), n(p.NotListed), n(p.Held), n(c.Sessions), n(c.Scans),
-		n(c.Instances), n(c.Bytes), n(int64(len(p.Sessions))))
+	w("nopacs-dispose-preview-1", issued, p.Rule, strconv.Itoa(p.Max), n(p.NotListed), n(p.Held), n(c.Studies), n(c.Series),
+		n(c.Instances), n(c.Bytes), n(int64(len(p.Studies))))
 	if p.Chosen {
-		// Written only for sessions chosen, so a token of the rule's oldest
+		// Written only for studies chosen, so a token of the rule's oldest
 		// due keeps the digest it always had.
 		w("chosen")
 	}
-	for _, s := range p.Sessions {
-		w(s.StudyUID, s.SubjectLabel, s.SessionLabel, n(s.Due.UnixMicro()), n(s.Instances), n(s.Bytes))
+	for _, s := range p.Studies {
+		w(s.StudyUID, s.PatientLabel, s.StudyLabel, n(s.Due.UnixMicro()), n(s.Instances), n(s.Bytes))
 	}
 	sum := sha256.Sum256([]byte(b.String()))
 	return "d1." + issued + "." + strconv.Itoa(p.Max) + "." + hex.EncodeToString(sum[:])
@@ -340,7 +340,7 @@ func DisposeConfirmParts(token string) (time.Time, int, bool) {
 	}
 	at, ok := issuedAt(f[1])
 	limit, err := strconv.Atoi(f[2])
-	if !ok || err != nil || limit < 1 || limit > MaxDisposeSessions {
+	if !ok || err != nil || limit < 1 || limit > MaxDisposeStudies {
 		return time.Time{}, 0, false
 	}
 	return at, limit, true
@@ -349,8 +349,8 @@ func DisposeConfirmParts(token string) (time.Time, int, bool) {
 // ValidateDisposeMax returns an Invalid error unless limit is a preview's
 // bound.
 func ValidateDisposeMax(limit int) error {
-	if limit < 1 || limit > MaxDisposeSessions {
-		return invalid("a disposal lists 1 to " + strconv.Itoa(MaxDisposeSessions) + " sessions")
+	if limit < 1 || limit > MaxDisposeStudies {
+		return invalid("a disposal lists 1 to " + strconv.Itoa(MaxDisposeStudies) + " studies")
 	}
 	return nil
 }

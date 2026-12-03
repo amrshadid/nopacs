@@ -8,81 +8,81 @@ import (
 )
 
 // wantTotalsRecounted fails unless every running total of the catalog
-// equals a count of what it totals, read through the port: each scan's
-// instances and bytes the instances it lists, each session's scans,
-// instances and bytes its scans, each subject's sessions, instances and
-// bytes its sessions, the tenant's totals the subjects, sessions, scans and
+// equals a count of what it totals, read through the port: each series'
+// instances and bytes the instances it lists, each study's series,
+// instances and bytes its series, each patient's studies, instances and
+// bytes its studies, the tenant's totals the patients, studies, series and
 // instances listed, and the count a list answers the rows it lists. Every
 // row's update time is at or after its creation.
 func (e *penv) wantTotalsRecounted(when string) {
 	e.Helper()
 	totals, err := e.p.CatalogTotals(e.ctx)
 	e.ok("CatalogTotals", err)
-	subjects, total := catalogPages(e, 1000, func(p master.Page) (tenant.CatalogPage[tenant.CatalogSubject], error) {
-		return e.p.ListSubjects(e.ctx, tenant.SubjectFilter{Order: tenant.OrderLabel}, p)
+	patients, total := catalogPages(e, 1000, func(p master.Page) (tenant.CatalogPage[tenant.CatalogPatient], error) {
+		return e.p.ListPatients(e.ctx, tenant.PatientFilter{Order: tenant.OrderLabel}, p)
 	})
-	e.wantTotal(when+": the subjects' count", total, int64(len(subjects)))
-	var sessions, scans, instances int64
-	for _, sub := range subjects {
-		list, total := catalogPages(e, 1000, func(p master.Page) (tenant.CatalogPage[tenant.CatalogSession], error) {
-			return e.p.ListSessions(e.ctx, tenant.SessionFilter{SubjectLabel: sub.Label}, p)
+	e.wantTotal(when+": the patients' count", total, int64(len(patients)))
+	var studies, seriesCount, instances int64
+	for _, sub := range patients {
+		list, total := catalogPages(e, 1000, func(p master.Page) (tenant.CatalogPage[tenant.CatalogStudy], error) {
+			return e.p.ListStudies(e.ctx, tenant.StudyFilter{PatientLabel: sub.Label}, p)
 		})
-		e.wantTotal(when+": the count of "+sub.Label+"'s sessions", total, int64(len(list)))
+		e.wantTotal(when+": the count of "+sub.Label+"'s studies", total, int64(len(list)))
 		var subInstances, subBytes int64
 		for _, ses := range list {
-			scanList, total := catalogPages(e, 1000, func(p master.Page) (tenant.CatalogPage[tenant.CatalogScan], error) {
-				return e.p.ListScans(e.ctx, tenant.ScanFilter{Order: tenant.OrderLabel, SubjectLabel: sub.Label, SessionLabel: ses.Label}, p)
+			seriesList, total := catalogPages(e, 1000, func(p master.Page) (tenant.CatalogPage[tenant.CatalogSeries], error) {
+				return e.p.ListSeries(e.ctx, tenant.SeriesFilter{Order: tenant.OrderLabel, PatientLabel: sub.Label, StudyLabel: ses.Label}, p)
 			})
-			e.wantTotal(when+": the count of "+ses.Label+"'s scans", total, int64(len(scanList)))
+			e.wantTotal(when+": the count of "+ses.Label+"'s series", total, int64(len(seriesList)))
 			var sesInstances, sesBytes int64
-			for _, sc := range scanList {
-				held := allPages(e, 1000, func(p master.Page) ([]tenant.ScanInstance, string, error) {
-					return e.p.ListHeldInstances(e.ctx, label.Path{Subject: sub.Label, Session: ses.Label, Scan: sc.Label}, p)
+			for _, sc := range seriesList {
+				held := allPages(e, 1000, func(p master.Page) ([]tenant.SeriesInstance, string, error) {
+					return e.p.ListHeldInstances(e.ctx, label.Path{Patient: sub.Label, Study: ses.Label, Series: sc.Label}, p)
 				})
 				var bytes int64
 				for _, in := range held {
 					bytes += in.Size
 				}
 				if sc.Instances != int64(len(held)) || sc.Bytes != bytes {
-					e.Errorf("%s: scan %s/%s/%s totals %d instances, %d bytes; it holds %d, %d", when, sub.Label, ses.Label, sc.Label,
+					e.Errorf("%s: series %s/%s/%s totals %d instances, %d bytes; it holds %d, %d", when, sub.Label, ses.Label, sc.Label,
 						sc.Instances, sc.Bytes, len(held), bytes)
 				}
 				if sc.Updated.Before(sc.Created) {
-					e.Errorf("%s: scan %s was updated before it was made", when, sc.Label)
+					e.Errorf("%s: series %s was updated before it was made", when, sc.Label)
 				}
 				sesInstances, sesBytes = sesInstances+sc.Instances, sesBytes+sc.Bytes
 			}
-			if ses.Scans != int64(len(scanList)) || ses.Instances != sesInstances || ses.Bytes != sesBytes {
-				e.Errorf("%s: session %s/%s totals %d scans, %d instances, %d bytes; its scans count %d, %d, %d", when, sub.Label, ses.Label,
-					ses.Scans, ses.Instances, ses.Bytes, len(scanList), sesInstances, sesBytes)
+			if ses.Series != int64(len(seriesList)) || ses.Instances != sesInstances || ses.Bytes != sesBytes {
+				e.Errorf("%s: study %s/%s totals %d series, %d instances, %d bytes; its series count %d, %d, %d", when, sub.Label, ses.Label,
+					ses.Series, ses.Instances, ses.Bytes, len(seriesList), sesInstances, sesBytes)
 			}
 			if ses.Updated.Before(ses.Created) {
-				e.Errorf("%s: session %s was updated before it was made", when, ses.Label)
+				e.Errorf("%s: study %s was updated before it was made", when, ses.Label)
 			}
-			scans += int64(len(scanList))
+			seriesCount += int64(len(seriesList))
 			subInstances, subBytes = subInstances+sesInstances, subBytes+sesBytes
 		}
-		if sub.Sessions != int64(len(list)) || sub.Instances != subInstances || sub.Bytes != subBytes {
-			e.Errorf("%s: subject %s totals %d sessions, %d instances, %d bytes; its sessions count %d, %d, %d", when, sub.Label,
-				sub.Sessions, sub.Instances, sub.Bytes, len(list), subInstances, subBytes)
+		if sub.Studies != int64(len(list)) || sub.Instances != subInstances || sub.Bytes != subBytes {
+			e.Errorf("%s: patient %s totals %d studies, %d instances, %d bytes; its studies count %d, %d, %d", when, sub.Label,
+				sub.Studies, sub.Instances, sub.Bytes, len(list), subInstances, subBytes)
 		}
 		if sub.Updated.Before(sub.Created) {
-			e.Errorf("%s: subject %s was updated before it was made", when, sub.Label)
+			e.Errorf("%s: patient %s was updated before it was made", when, sub.Label)
 		}
-		sessions += int64(len(list))
+		studies += int64(len(list))
 		instances += subInstances
 	}
-	want := tenant.CatalogCounts{Subjects: int64(len(subjects)), Sessions: sessions, Scans: scans, Instances: instances}
+	want := tenant.CatalogCounts{Patients: int64(len(patients)), Studies: studies, Series: seriesCount, Instances: instances}
 	if totals != want {
 		e.Errorf("%s: the catalog's totals %+v; a count gives %+v", when, totals, want)
 	}
 }
 
-// testCatalogTotals guards the running totals of subjects and sessions
-// (and the scans' and the tenant's) against a recount after each path that
+// testCatalogTotals guards the running totals of patients and studies
+// (and the series' and the tenant's) against a recount after each path that
 // adds held instances or could seem to: a reception's commits, a commit
-// written again after a crash (which moves neither the subject's nor the
-// scan's update time), a file sent again (a duplicate, which adds
+// written again after a crash (which moves neither the patient's nor the
+// series' update time), a file sent again (a duplicate, which adds
 // nothing), claims released when a reception fails, a quarantined file
 // released into a new reception and archived, and a failed reception
 // retried after part of it was archived (what it held counted once).
@@ -93,30 +93,30 @@ func testCatalogTotals(e *penv) {
 	// A commit written again: its instances are counted once.
 	r1, _, err := e.p.Reception(e.ctx, e.receptionOf(uidOf(1, 1)))
 	e.ok("Reception", err)
-	path := label.Path{Subject: "sub-a", Session: "ses-1", Scan: "scan-t1"}
-	held := allPages(e, 1000, func(p master.Page) ([]tenant.ScanInstance, string, error) {
+	path := label.Path{Patient: "pat-a", Study: "stu-1", Series: "ser-t1"}
+	held := allPages(e, 1000, func(p master.Page) ([]tenant.SeriesInstance, string, error) {
 		return e.p.ListHeldInstances(e.ctx, path, p)
 	})
-	again := tenant.ScanCommit{ReceptionID: r1.ID, StudyUID: r1.StudyUID, SeriesUID: seriesOf(1, 0), SubjectLabel: path.Subject,
-		SessionLabel: path.Session, ScanLabel: path.Scan, Storage: "store", At: at(150), Values: tenant.ScanValuesOf("", "MR", "", "")}
+	again := tenant.SeriesCommit{ReceptionID: r1.ID, StudyUID: r1.StudyUID, SeriesUID: seriesOf(1, 0), PatientLabel: path.Patient,
+		StudyLabel: path.Study, SeriesLabel: path.Series, Storage: "store", At: at(150), Values: tenant.SeriesValuesOf("", "MR", "", "")}
 	for _, in := range held {
 		again.Instances = append(again.Instances, tenant.ConfirmedInstance{SOPInstanceUID: in.SOPInstanceUID, Key: in.Key,
 			Length: in.Length, Size: in.Size, ArchivedSHA256: in.ArchivedSHA256})
 	}
-	scanBefore, err := e.p.CatalogScan(e.ctx, path)
-	e.ok("CatalogScan", err)
-	_, err = e.p.CommitScan(e.ctx, again)
-	e.ok("CommitScan written again", err)
+	seriesBefore, err := e.p.CatalogSeries(e.ctx, path)
+	e.ok("CatalogSeries", err)
+	_, err = e.p.CommitSeries(e.ctx, again)
+	e.ok("CommitSeries written again", err)
 	e.wantTotalsRecounted("after a commit written again")
-	sub, err := e.p.CatalogSubject(e.ctx, "sub-a")
-	e.ok("CatalogSubject", err)
+	sub, err := e.p.CatalogPatient(e.ctx, "pat-a")
+	e.ok("CatalogPatient", err)
 	if !sub.Updated.Equal(at(20)) {
-		e.Errorf("a commit that added nothing moved the subject's update time to %v", sub.Updated)
+		e.Errorf("a commit that added nothing moved the patient's update time to %v", sub.Updated)
 	}
-	scanAfter, err := e.p.CatalogScan(e.ctx, path)
-	e.ok("CatalogScan", err)
-	if !scanAfter.Updated.Equal(scanBefore.Updated) {
-		e.Errorf("a commit that added nothing moved the scan's update time from %v to %v", scanBefore.Updated, scanAfter.Updated)
+	seriesAfter, err := e.p.CatalogSeries(e.ctx, path)
+	e.ok("CatalogSeries", err)
+	if !seriesAfter.Updated.Equal(seriesBefore.Updated) {
+		e.Errorf("a commit that added nothing moved the series' update time from %v to %v", seriesBefore.Updated, seriesAfter.Updated)
 	}
 
 	// The same files sent again: duplicates, and a claim of a new file that
@@ -156,10 +156,10 @@ func testCatalogTotals(e *penv) {
 	got := allPages(e, 1000, func(p master.Page) ([]tenant.ReceivedFile, string, error) {
 		return e.p.ReceivedFiles(e.ctx, joined.ID, p)
 	})
-	e.commitValues(joined, label.Path{Subject: "sub-r", Session: "ses-r", Scan: "scan-r"}, 230, tenant.ScanValuesOf("20240101", "US", "", ""), got)
+	e.commitValues(joined, label.Path{Patient: "pat-r", Study: "stu-r", Series: "ser-r"}, 230, tenant.SeriesValuesOf("20240101", "US", "", ""), got)
 	e.wantTotalsRecounted("after a released file is archived")
-	if s, err := e.p.CatalogSubject(e.ctx, "sub-r"); err != nil || s.Instances != 1 {
-		e.Errorf("the subject of a released file: %+v, %v", s, err)
+	if s, err := e.p.CatalogPatient(e.ctx, "pat-r"); err != nil || s.Instances != 1 {
+		e.Errorf("the patient of a released file: %+v, %v", s, err)
 	}
 
 	// A failed reception that archived part of its files, retried.
@@ -172,8 +172,8 @@ func testCatalogTotals(e *penv) {
 	_, err = e.p.AddReceivedFiles(e.ctx, parts, at(301), nil)
 	e.ok("AddReceivedFiles", err)
 	r = e.stepTo(r, reception.Identified, "store")
-	retryPath := label.Path{Subject: "sub-01", Session: "ses-" + r.ID, Scan: "scan-retry"}
-	e.commitValues(r, retryPath, 310, tenant.ScanValuesOf("", "MR", "", ""), parts[:1])
+	retryPath := label.Path{Patient: "pat-01", Study: "stu-" + r.ID, Series: "ser-retry"}
+	e.commitValues(r, retryPath, 310, tenant.SeriesValuesOf("", "MR", "", ""), parts[:1])
 	e.wantTotalsRecounted("after part of a reception is archived")
 	e.failReception(r)
 	_, retry, err := e.p.RetryReception(e.ctx, r.ID, e.id("rr"), "", at(320), e.audit(), nil)
@@ -182,12 +182,12 @@ func testCatalogTotals(e *penv) {
 	again2 := allPages(e, 1000, func(p master.Page) ([]tenant.ReceivedFile, string, error) {
 		return e.p.ReceivedFiles(e.ctx, retry.ID, p)
 	})
-	e.commitValues(retry, retryPath, 330, tenant.ScanValuesOf("", "MR", "", ""), again2)
+	e.commitValues(retry, retryPath, 330, tenant.SeriesValuesOf("", "MR", "", ""), again2)
 	e.wantTotalsRecounted("after a retry")
-	ses, err := e.p.CatalogSession(e.ctx, "sub-01", "ses-"+r.ID)
-	e.ok("CatalogSession", err)
-	if ses.Instances != 3 || ses.Scans != 1 || !ses.Updated.Equal(at(330)) || ses.Receiver != "recv-b" {
-		e.Errorf("the session of a retried reception: %+v, want its 3 instances counted once", ses)
+	ses, err := e.p.CatalogStudy(e.ctx, "pat-01", "stu-"+r.ID)
+	e.ok("CatalogStudy", err)
+	if ses.Instances != 3 || ses.Series != 1 || !ses.Updated.Equal(at(330)) || ses.Receiver != "recv-b" {
+		e.Errorf("the study of a retried reception: %+v, want its 3 instances counted once", ses)
 	}
 }
 
@@ -212,7 +212,7 @@ func (e *penv) releasedFile() tenant.QuarantinedFile {
 	_, err := e.p.AddReceivedFiles(e.ctx, []tenant.ReceivedFile{f}, at(201), nil)
 	e.ok("AddReceivedFiles", err)
 	q := tenant.QuarantinedFile{ID: e.id("q"), Reason: tenant.QuarantineBadLabel,
-		Details: map[string]string{"label": "subject", "fault": tenant.FaultEmpty}, Receiver: "recv-a", ReceptionID: r.ID,
+		Details: map[string]string{"label": "patient", "fault": tenant.FaultEmpty}, Receiver: "recv-a", ReceptionID: r.ID,
 		SOPInstanceUID: f.SOPInstanceUID, StudyUID: f.StudyUID, SeriesUID: f.SeriesUID, SOPClassUID: f.SOPClassUID,
 		TransferSyntaxUID: f.TransferSyntaxUID, SHA256: f.SHA256, Size: f.Size, Incoming: f.Incoming, ContentKept: true, Quarantined: at(202)}
 	_, err = e.p.HoldFiles(e.ctx, []tenant.QuarantinedFile{q}, nil)

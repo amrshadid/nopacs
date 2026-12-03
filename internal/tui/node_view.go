@@ -16,7 +16,7 @@ import (
 // how its studies come in, the result of the last try, and the panels of its
 // screen.
 
-// nodeEcho is the result of the last try of a node in this session.
+// nodeEcho is the result of the last try of a node in this study.
 type nodeEcho struct {
 	answered bool
 	phrase   string
@@ -24,7 +24,7 @@ type nodeEcho struct {
 	at       time.Time
 }
 
-// echoBook keeps the tries of the nodes made in this session, by tenant and
+// echoBook keeps the tries of the nodes made in this study, by tenant and
 // node, so the nodes list shows a dot for each. Rows are built beside the
 // interface, so it holds its own lock. Nothing is kept past the program.
 type echoBook struct {

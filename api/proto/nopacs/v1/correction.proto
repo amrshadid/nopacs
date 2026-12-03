@@ -9,15 +9,15 @@ import "google/protobuf/timestamp.proto";
 import "nopacs/v1/job.proto";
 
 // CorrectionService changes archived data on purpose, and keeps the record
-// of each change: delete a subject, a session, a scan or an instance;
-// relabel a subject, a session or a scan; replace an archived instance with
+// of each change: delete a patient, a study, a series or an instance;
+// relabel a patient, a study or a series; replace an archived instance with
 // the corrected file that was quarantined as a different file under its
 // UID. It also lists what a scrub found (ListScrubFindings), the other way
 // archived data comes to differ from what was archived.
 //
 // Every correction has a reason a person gives, 1 to 1024 bytes of UTF-8
 // with no control characters, in their own words, such as "consent
-// withdrawn" or "wrong subject id at the scanner". The reason is kept on
+// withdrawn" or "wrong patient id at the scanner". The reason is kept on
 // the correction, in its audit entry and in its correction record on the
 // storage (which holds patient data already), and is shown to whoever
 // reads the correction; it must never hold a value read from a file (a
@@ -33,7 +33,7 @@ import "nopacs/v1/job.proto";
 // "meta/.corrections/<operation id>.json", is put on each storage the
 // target touches, naming the operation, its kind and state, its reason,
 // the key that made it, the senders its data was sent to, and the target's
-// scans (labels never start with a dot, so this is never a subject's
+// series (labels never start with a dot, so this is never a patient's
 // tree). Then one publishing transaction makes the change visible, the row
 // committed, with an EVENT_TYPE_CATALOG_CHANGED event; then each record is
 // rewritten with the new state, as at every later step. The database is
@@ -65,7 +65,7 @@ import "nopacs/v1/job.proto";
 // the senders it was sent to and the jobs that would meet it, and a
 // confirm token: a digest of the target, the counts and bytes, the
 // storages, the senders, the jobs, the purge expectations, the holds and
-// what retention keeps (holds, sessions_under_minimum, keep_until) and the
+// what retention keeps (holds, studies_under_minimum, keep_until) and the
 // time it was issued (not purge_time, which moves with the clock). (2) Act: a
 // Delete with the same target and that token, within an hour of its issue.
 // When the answer would differ (data archived under the target since the
@@ -82,10 +82,10 @@ import "nopacs/v1/job.proto";
 // catalog, DICOMweb, reads and downloads answer as if they did not exist)
 // and moves the totals. Queued and running jobs that target the data meet
 // it as deleted (JOB_FAILURE_CODE_DELETED_IN_ARCHIVE) and go on. An
-// instance delete hides that instance alone; the scan and its other
+// instance delete hides that instance alone; the series and its other
 // instances stay as they are, and at purge a new manifest without it is
 // published in one transaction, so the others never leave the catalog. A
-// scan whose last instance is deleted is deleted as a scan.
+// series whose last instance is deleted is deleted as a series.
 //
 // The grace period and the purge. The bytes stay on the storage, unserved,
 // for the tenant's setting delete.grace (a period such as "7d", from "0d"
@@ -113,12 +113,12 @@ import "nopacs/v1/job.proto";
 // hour, and pauses as the daily pass does when the clock has jumped.
 //
 // Arriving again. What names the deleted data is kept after the purge: a
-// subject's label, a session's Study Instance UID, a scan's Series
+// patient's label, a study's Study Instance UID, a series' Series
 // Instance UID, an instance's SOP Instance UID. A file that matches one
 // later is quarantined as QUARANTINE_REASON_WAS_DELETED rather than
 // archived, until an admin allows that target to arrive again
 // (AllowArrivals), one value at a time, once the delete is purged. The
-// preview says which subject labels stay held (held_after_purge); the
+// preview says which patient labels stay held (held_after_purge); the
 // correction lists every value it holds (Correction.holds). Undone and
 // abandoned deletes keep nothing.
 //
@@ -145,7 +145,7 @@ import "nopacs/v1/job.proto";
 // metadata; this is the long part, and it runs in the background and goes
 // on after a restart, readers seeing only the old labels throughout. Then
 // one publishing transaction switches the whole target: no reader ever
-// sees part of a subject under one label and part under the other. The
+// sees part of a patient under one label and part under the other. The
 // old tree is purged after the grace period. A lookup by an old label
 // answers not found; to a caller with operator or more on the tenant, with
 // the reason RELABELED, naming the new label (a reader is answered as for a
@@ -178,7 +178,7 @@ import "nopacs/v1/job.proto";
 // the record (ReplicaService), written in the publishing transaction, and
 // gets it as soon as it answers, so a replica down never stops a
 // correction. A delete's publish also drops what the copy still owes the
-// replicas of its target's scans. Its purge takes the set of copies when
+// replicas of its target's series. Its purge takes the set of copies when
 // it starts: the primary and each replica attached then, so a replica
 // attached after the commit, which holds the record and was never sent
 // the hidden data, is checked too; a replica attached while the purge
@@ -191,14 +191,14 @@ import "nopacs/v1/job.proto";
 // owed the record, keeps the correction purging, with the state reason
 // "storage does not answer", never skipped; only DetachReplica with
 // abandon_purges ends that wait, and the replica is then named in
-// copies_abandoned. A replace's publish queues the scan for each replica,
+// copies_abandoned. A replace's publish queues the series for each replica,
 // and its old revision is purged from every copy after the grace period.
 // A relabel copies to the new keys on the primary and on each replica in
 // step for the target that answers, and rewrites the hold records of what
 // it moves (RetentionService), before its publishing transaction, so a
 // read can turn to a replica the moment the labels switch; a replica not
 // in step or not answering is not waited for: it is copied afterwards,
-// under the new labels, as any pending scan. The preview lists every copy
+// under the new labels, as any pending series. The preview lists every copy
 // (storage_purges). A withdrawal is not true while any copy the server
 // wrote still holds the bytes.
 //
@@ -214,7 +214,7 @@ import "nopacs/v1/job.proto";
 // Retention and holds. A delete may come from a person (origin person) or
 // from a retention rule (origin retention, RetentionService): the latter
 // is made by a dispose job (DisposeJob), which the server's daily pass or
-// an admin's Dispose queues from a rule's due sessions, and is then an
+// an admin's Dispose queues from a rule's due studies, and is then an
 // ordinary delete in every way above
 // (records, publish, grace, undo, purge on every copy, dispositions,
 // arriving again). A hold (RetentionService) on what a delete would cover
@@ -238,7 +238,7 @@ import "nopacs/v1/job.proto";
 // Every method acts inside one tenant, named by the request's tenant field,
 // so a request into a tenant that is not ready is answered UNAVAILABLE.
 service CorrectionService {
-  // Delete hides a subject, a session, a scan or one instance from every
+  // Delete hides a patient, a study, a series or one instance from every
   // read, and removes its bytes after the grace period; or, with
   // validate_only, answers what it would delete and the confirm token a
   // delete must carry.
@@ -251,7 +251,7 @@ service CorrectionService {
   // Role: admin on the tenant.
   // Audit: one entry in the tenant's log, with the new correction's id as
   // its object (none for validate_only), and the target's path of labels
-  // (an instance as its scan's path, never its id, which holds a UID as
+  // (an instance as its series' path, never its id, which holds a UID as
   // received), validate_only, the counts and the reason in details; with
   // override_retention, that and its reason too.
   // Errors: unauthenticated, permission denied (no grant; also a tenant that
@@ -264,7 +264,7 @@ service CorrectionService {
   // label rule; a level named without the one above it; a confirm token
   // with validate_only, or none without it; override_retention without an
   // override_reason, or an override_reason without it), not found (the tenant holds no
-  // such subject, session, scan or instance; a tenant that does not exist,
+  // such patient, study, series or instance; a tenant that does not exist,
   // for a caller who may list every tenant), precondition (the confirm
   // token does not match what the delete would now remove, or is more than
   // an hour old; a hold covers any of the target, with the reason HELD and
@@ -283,7 +283,7 @@ service CorrectionService {
     option idempotency_level = IDEMPOTENT;
   }
 
-  // DeleteBatch deletes many subjects, sessions or scans with one reason:
+  // DeleteBatch deletes many patients, studies or series with one reason:
   // with validate_only it answers each target's preview (its counts, the
   // storages and replicas that hold it, the holds that cover it and what
   // retention keeps) and one confirm token; with that token it makes a job
@@ -344,7 +344,7 @@ service CorrectionService {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
 
-  // Relabel gives a subject, a session or a scan a new label, moving its
+  // Relabel gives a patient, a study or a series a new label, moving its
   // stored objects to keys under that label. A Relabel with the same
   // target and new label as a correction not abandoned answers that
   // correction, so a lost answer is safe to ask again.
@@ -357,7 +357,7 @@ service CorrectionService {
   // does not exist, for a caller who may not list every tenant), invalid
   // (also a missing or too long reason; a label or a new label that does
   // not pass the label rule; an instance named), not found (the tenant
-  // holds no such subject, session or scan; a tenant that does not exist,
+  // holds no such patient, study or series; a tenant that does not exist,
   // for a caller who may list every tenant), conflict (the new label is
   // held at that level, or differs from one held there only in the case of
   // its letters), precondition (the target is deleted, or a correction on
@@ -384,7 +384,7 @@ service CorrectionService {
   //
   // Role: admin on the tenant.
   // Audit: one entry in the tenant's log, with the new correction's id as
-  // its object, and the quarantined file's id, the scan's path of labels,
+  // its object, and the quarantined file's id, the series' path of labels,
   // the old and new SHA-256 and the reason in details.
   // Errors: unauthenticated, permission denied (no grant; also a tenant that
   // does not exist, for a caller who may not list every tenant), invalid
@@ -406,7 +406,7 @@ service CorrectionService {
   }
 
   // Edit sets, changes or removes named attributes of every instance of a
-  // subject, session, scan or instance, each instance given a later
+  // patient, study, series or instance, each instance given a later
   // revision through the path a replace takes; the revisions it supersedes
   // are kept until its purge, and UndoCorrection takes it back until then.
   // Each new revision is judged by the tenant's profile and its check after
@@ -435,11 +435,11 @@ service CorrectionService {
   // Patient Identity Removed, De-identification Method or Longitudinal
   // Temporal Information Modified; in an edit of one instance, Series
   // Description, Modality or Series Number, which the catalog keeps for the
-  // whole scan;
+  // whole series;
   // an attribute of a binary VR; a value that does not fit its VR or is not
   // printable ASCII; a removal with a value; a confirm token with
   // validate_only, or none without it; show_values without validate_only),
-  // not found (the tenant holds no such subject, session, scan or instance;
+  // not found (the tenant holds no such patient, study, series or instance;
   // a tenant that does not exist, for a caller who may list every tenant),
   // precondition (the confirm token is not this server's preview of the
   // same edit, the target changed since, or it is more than an hour old;
@@ -454,21 +454,21 @@ service CorrectionService {
     option idempotency_level = IDEMPOTENT;
   }
 
-  // Move files a session, with its scans, under another subject the tenant
+  // Move files a study, with its series, under another patient the tenant
   // holds: the study filed under the wrong patient. With validate_only it
   // answers the preview (what moves, the storages and replicas it reaches,
-  // the holds and the session labels that refuse it) and the token to
+  // the holds and the study labels that refuse it) and the token to
   // confirm it; with that token it records the move and answers it
   // prepared, then copies every object to its key under the destination
   // in the background, each read back and compared by SHA-256, and
   // publishes it at once (CORRECTION_STATE_COMMITTED, with
-  // EVENT_TYPE_CATALOG_CHANGED and EVENT_TYPE_SESSION_MOVED). The old
+  // EVENT_TYPE_CATALOG_CHANGED and EVENT_TYPE_STUDY_MOVED). The old
   // objects are kept until its purge after the grace period, and
-  // UndoCorrection files the session back until then. A lookup by the
-  // session's old labels answers not found with the reason RELABELED,
+  // UndoCorrection files the study back until then. A lookup by the
+  // study's old labels answers not found with the reason RELABELED,
   // naming the new ones. With rewrite_identity, once published, every moved
   // instance is given the destination's archived Patient ID and Issuer of
-  // Patient ID by an edit of the session (CORRECTION_KIND_EDIT, its own
+  // Patient ID by an edit of the study (CORRECTION_KIND_EDIT, its own
   // correction), each new revision judged by the profile and its check
   // after; an edit refused is abandoned with its reason and the move
   // stands. A token used once answers the move it made.
@@ -476,22 +476,22 @@ service CorrectionService {
   // Role: admin on the tenant, never a masked key: where archived data is
   // filed is a person's choice.
   // Audit: one entry in the tenant's log, with the move's id as its object
-  // (none for validate_only), and the session's path of labels, the
+  // (none for validate_only), and the study's path of labels, the
   // destination, validate_only, rewrite_identity and the reason in details.
   // Errors: unauthenticated, permission denied (no grant; also a tenant
   // that does not exist, for a caller who may not list every tenant; a
   // masked key), invalid (also a missing or too long reason; a label that
-  // does not pass the label rule; a destination that is the session's own
-  // subject; a confirm token with validate_only, or none without it), not
-  // found (the tenant holds no such subject, session or destination; a
+  // does not pass the label rule; a destination that is the study's own
+  // patient; a confirm token with validate_only, or none without it), not
+  // found (the tenant holds no such patient, study or destination; a
   // tenant that does not exist, for a caller who may list every tenant),
-  // conflict (the destination holds a session of the same label, compared
+  // conflict (the destination holds a study of the same label, compared
   // case folded: relabel one first), precondition (the confirm token is
   // not this server's preview of the same move, what it moves changed
-  // since, or it is more than an hour old; the session is its subject's
-  // last, which is a merge; a hold covers the session or the destination,
+  // since, or it is more than an hour old; the study is its patient's
+  // last, which is a merge; a hold covers the study or the destination,
   // with the reason HELD; a correction on either is prepared or not yet
-  // purged; a reception of the session is in progress; a rebuild of the
+  // purged; a reception of the study is in progress; a rebuild of the
   // tenant is running; the tenant is moved or fenced, with the reason
   // TENANT_MOVED or TENANT_FENCED), unavailable (the tenant's database or
   // a storage does not answer before anything is written; the server runs
@@ -500,24 +500,24 @@ service CorrectionService {
     option idempotency_level = IDEMPOTENT;
   }
 
-  // Merge merges a whole subject into another the tenant holds: every
-  // session moves as Move moves one, in one correction published at once
-  // (with EVENT_TYPE_SUBJECT_MERGED), and the emptied subject is hidden;
+  // Merge merges a whole patient into another the tenant holds: every
+  // study moves as Move moves one, in one correction published at once
+  // (with EVENT_TYPE_PATIENT_MERGED), and the emptied patient is hidden;
   // its label is held for arrivals until the merge ends, and a lookup by
   // it answers not found with the reason RELABELED, naming the
-  // destination. UndoCorrection makes the subject again with every
-  // session until the purge. validate_only, the token and rewrite_identity
+  // destination. UndoCorrection makes the patient again with every
+  // study until the purge. validate_only, the token and rewrite_identity
   // are Move's.
   //
   // Role: admin on the tenant, never a masked key: where archived data is
   // filed is a person's choice.
-  // Audit: one entry in the tenant's log, as Move's, with the subject's
+  // Audit: one entry in the tenant's log, as Move's, with the patient's
   // label and the destination in details.
-  // Errors: those of Move, but for a session: invalid (also a destination
-  // that is the subject itself), conflict (the destination holds a session
-  // of the label of one of the subject's), precondition (a hold covers the
-  // subject or the destination; a correction on either is prepared or not
-  // yet purged; a reception of the subject is in progress).
+  // Errors: those of Move, but for a study: invalid (also a destination
+  // that is the patient itself), conflict (the destination holds a study
+  // of the label of one of the patient's), precondition (a hold covers the
+  // patient or the destination; a correction on either is prepared or not
+  // yet purged; a reception of the patient is in progress).
   rpc Merge(MergeRequest) returns (MergeResponse) {
     option idempotency_level = IDEMPOTENT;
   }
@@ -557,13 +557,13 @@ service CorrectionService {
   // applied fail-closed, and how a prepared relabel is stopped: it is
   // abandoned and its copies removed, nothing having changed for any
   // reader. A committed edit is undone the same way before its purge: each
-  // instance back at the revision it superseded, the scans' values as they
+  // instance back at the revision it superseded, the series' values as they
   // were, its new revisions removed from every copy; while it is being
   // undone it is never purged, and an undo that may no longer be published
   // (a hold placed over it meanwhile) is taken back, the edit committed as
   // it was, to be asked for again. A committed move or merge is undone
-  // before its purge too: its sessions filed back under their subject (a
-  // merged subject made again), the old manifests named again, its copies
+  // before its purge too: its studies filed back under their patient (a
+  // merged patient made again), the old manifests named again, its copies
   // under the destination removed from every copy; a prepared one is
   // stopped as a relabel is. A correction already
   // undone, or a relabel already abandoned, is answered as it stands, so a
@@ -616,7 +616,7 @@ service CorrectionService {
   }
 
   // AllowArrivals lets data a delete named arrive again, one held value at
-  // a time (Correction.holds): a file whose subject label or Study, Series
+  // a time (Correction.holds): a file whose patient label or Study, Series
   // or SOP Instance UID is that value is archived from then on instead of
   // quarantined as was deleted, as when a consent withdrawn is given
   // again, unless another value a delete holds still matches it. A file
@@ -648,7 +648,7 @@ service CorrectionService {
   }
 
   // ListScrubFindings answers what scrubs found in a tenant (ScrubJob):
-  // the stored objects that are missing, damaged, not named by any scan,
+  // the stored objects that are missing, damaged, not named by any series,
   // or that disagree with the catalog, ordered by storage, then key, each
   // compared byte by byte.
   //
@@ -689,35 +689,35 @@ service CorrectionService {
   }
 }
 
-// CorrectionTarget names what a correction acts on: a subject, a session of
-// it, a scan of that, or one instance of the scan, by labels and instance
+// CorrectionTarget names what a correction acts on: a patient, a study of
+// it, a series of that, or one instance of the series, by labels and instance
 // id, as the catalog names them.
 message CorrectionTarget {
-  // The subject's label. Required.
-  string subject_label = 1;
+  // The patient's label. Required.
+  string patient_label = 1;
 
-  // The label of the session of the subject. Empty for the whole subject.
-  string session_label = 2;
+  // The label of the study of the patient. Empty for the whole patient.
+  string study_label = 2;
 
-  // The label of the scan of the session. Empty for the whole session;
-  // needs session_label.
-  string scan_label = 3;
+  // The label of the series of the study. Empty for the whole study;
+  // needs study_label.
+  string series_label = 3;
 
-  // The id of one instance of the scan, as DataService names it. Empty for
-  // the whole scan; needs scan_label. Never written to a log or an event:
+  // The id of one instance of the series, as DataService names it. Empty for
+  // the whole series; needs series_label. Never written to a log or an event:
   // in this version it holds a SOP Instance UID as received.
   string instance_id = 4;
 
-  // The stable id of the subject, session or scan the target is, instead
+  // The stable id of the patient, study or series the target is, instead
   // of the labels: one or the other, never both. With instance_id it is a
-  // scan's id. A merged subject's id answers not found with the reason
+  // series' id. A merged patient's id answers not found with the reason
   // MERGED.
   string id = 5;
 
   // Whether instance_id was left empty for this caller although the target
   // names one instance: an id that is a SOP Instance UID as received, or
   // one the catalog no longer vouches for, is never answered to a masked
-  // key. So a client tells a whole scan's target (instance_id empty,
+  // key. So a client tells a whole series' target (instance_id empty,
   // withheld false) from one instance withheld. Answered by the server;
   // ignored in a request. False for every other caller.
   bool withheld = 6;
@@ -732,18 +732,18 @@ enum CorrectionKind {
   // Data hidden at once and its bytes removed after the grace period.
   CORRECTION_KIND_DELETE = 1;
 
-  // A subject, a session or a scan given a new label, its objects moved.
+  // A patient, a study or a series given a new label, its objects moved.
   CORRECTION_KIND_RELABEL = 2;
 
   // An archived instance replaced by its corrected file.
   CORRECTION_KIND_REPLACE = 3;
 
-  // Named attributes of every instance of a subject, session, scan or
+  // Named attributes of every instance of a patient, study, series or
   // instance set, changed or removed, each instance given a later revision.
   CORRECTION_KIND_EDIT = 4;
 
-  // A session filed under another subject (Move), or a whole subject
-  // merged into another (Merge), its objects copied under the new subject.
+  // A study filed under another patient (Move), or a whole patient
+  // merged into another (Merge), its objects copied under the new patient.
   CORRECTION_KIND_MOVE = 5;
 }
 
@@ -757,7 +757,7 @@ enum CorrectionOrigin {
   // A person, by Delete, Relabel or Replace, with their own reason.
   CORRECTION_ORIGIN_PERSON = 1;
 
-  // A retention rule: a delete of a due session, made by the server's
+  // A retention rule: a delete of a due study, made by the server's
   // daily pass for a rule whose action is delete, or by an admin's
   // RetentionService.Dispose. retention_rule names the rule.
   CORRECTION_ORIGIN_RETENTION = 2;
@@ -894,14 +894,14 @@ message StoragePurge {
 
 // CorrectionCounts are what a correction covers and how far it got.
 message CorrectionCounts {
-  // The subjects it covers.
-  int64 subjects = 1;
+  // The patients it covers.
+  int64 patients = 1;
 
-  // The sessions it covers.
-  int64 sessions = 2;
+  // The studies it covers.
+  int64 studies = 2;
 
-  // The scans it covers.
-  int64 scans = 3;
+  // The series it covers.
+  int64 series = 3;
 
   // The instances it covers.
   int64 instances = 4;
@@ -926,12 +926,12 @@ message CorrectionCounts {
 
   // The objects its purge left where they are, so far: those a live row of
   // the catalog resolves to, and a manifest or metadata whose bytes are no
-  // longer the ones read before the publish (a reception wrote the scan
+  // longer the ones read before the publish (a reception wrote the series
   // since). Kept on purpose, never counted removed.
   int64 objects_kept = 10;
 
   // Every object it owns and its purge settles, fixed by its publishing
-  // transaction (each instance's object of its target, and each scan's
+  // transaction (each instance's object of its target, and each series'
   // manifest and metadata it hides or relabels), settled or not. The purge
   // is done with its objects when objects_removed and objects_kept together
   // reach it. 0 before the publish.
@@ -945,13 +945,13 @@ enum HeldValueKind {
   // Never answered by the server; refused as invalid.
   HELD_VALUE_KIND_UNSPECIFIED = 0;
 
-  // A subject's label.
-  HELD_VALUE_KIND_SUBJECT = 1;
+  // A patient's label.
+  HELD_VALUE_KIND_PATIENT = 1;
 
-  // A session's Study Instance UID.
+  // A study's Study Instance UID.
   HELD_VALUE_KIND_STUDY = 2;
 
-  // A scan's Series Instance UID.
+  // A series' Series Instance UID.
   HELD_VALUE_KIND_SERIES = 3;
 
   // An instance's SOP Instance UID.
@@ -1010,9 +1010,9 @@ message DeletePreview {
 
   // The token the delete must carry: opaque, at most 128 bytes, a digest of
   // the target, counts, storages, sent_to, jobs, storage_purges, holds,
-  // sessions_under_minimum, keep_until, quarantined, receptions,
-  // held_after_purge, the catalog's rows it takes with each scan's manifest
-  // checksum (so sessions swapped by relabels, or an instance replaced or
+  // studies_under_minimum, keep_until, quarantined, receptions,
+  // held_after_purge, the catalog's rows it takes with each series' manifest
+  // checksum (so studies swapped by relabels, or an instance replaced or
   // edited, never match), and the
   // time it was issued (purge_time is left out, since it moves with the
   // clock). It matches only while a preview made now would answer the same
@@ -1035,12 +1035,12 @@ message DeletePreview {
   // why.
   repeated string holds = 9;
 
-  // The sessions of it that a retention rule keeps at least until a time
+  // The studies of it that a retention rule keeps at least until a time
   // to come. A delete of them needs override_retention with its reason.
-  int64 sessions_under_minimum = 10;
+  int64 studies_under_minimum = 10;
 
   // The latest time any retention rule keeps any of it until. Absent when
-  // sessions_under_minimum is 0.
+  // studies_under_minimum is 0.
   google.protobuf.Timestamp keep_until = 11;
 
   // The quarantined files of its target, held or decided, whose records
@@ -1048,15 +1048,15 @@ message DeletePreview {
   // and the archive held back. Part of the digest the confirm token is.
   int64 quarantined = 12;
 
-  // For a session or a subject, the receptions of its sessions whose
+  // For a study or a patient, the receptions of its studies whose
   // received files its purge removes and whose labels and study it blanks,
-  // naming the delete instead; 0 for a scan or an instance. Part of the
+  // naming the delete instead; 0 for a series or an instance. Part of the
   // digest the confirm token is.
   int64 receptions = 13;
 
-  // The subject labels arrivals stay held under after the purge (Arriving
-  // again): for a subject's delete, its label and each label it had before
-  // a relabel, ordered by label; empty for a session, a scan or an
+  // The patient labels arrivals stay held under after the purge (Arriving
+  // again): for a patient's delete, its label and each label it had before
+  // a relabel, ordered by label; empty for a study, a series or an
   // instance, which are held by their UIDs. Part of the digest the confirm
   // token is.
   repeated string held_after_purge = 14;
@@ -1091,7 +1091,7 @@ message Correction {
   CorrectionTarget target = 4;
 
   // For a relabel, the new label of the target's level; for a move, the
-  // label of the subject its sessions went under.
+  // label of the patient its studies went under.
   string to_label = 5;
 
   // For a replace, the id of the quarantined file that took the
@@ -1181,11 +1181,11 @@ message Correction {
   // Who asked for it: a person, or a retention rule.
   CorrectionOrigin origin = 24;
 
-  // For origin retention, the name of the rule whose due session it
+  // For origin retention, the name of the rule whose due study it
   // deletes. A rule removed later keeps its name here.
   string retention_rule = 25;
 
-  // For origin retention, the due time the tenant held for the session
+  // For origin retention, the due time the tenant held for the study
   // when it was disposed of: the latest of its start time plus the
   // earliest dispose_after of its rules, its start time plus every
   // matching keep_at_least, and any notice a rule change set
@@ -1228,13 +1228,13 @@ message Correction {
   // from a fixed set of phrases the server has, never a value of the data:
   // "the profile or its check after refused the rewritten files", "a
   // file's character set would not be kept", "the destination's files
-  // hold no Patient ID" or "a session holds more instances than one edit
+  // hold no Patient ID" or "a study holds more instances than one edit
   // changes". The move stands and the moved instances keep the
   // identity they have. Empty while the rewrite is made, owed (it is
   // tried again each pass, and stays owed under a hold) or not asked.
   string identity_rewrite_refused = 33;
 
-  // Whether holds lists only the subject's labels because the values it
+  // Whether holds lists only the patient's labels because the values it
   // holds arrivals by are left out for this caller: a masked key, when
   // the correction's target held data archived as received (or the
   // catalog no longer vouches for it), is never answered a UID a sender
@@ -1294,7 +1294,7 @@ message DeleteBatchRequest {
   string tenant = 1;
 
   // What to delete, in order: 1 to the tenant's correction.batch-max (at
-  // most 10000) subjects, sessions or scans, each instance_id empty, none
+  // most 10000) patients, studies or series, each instance_id empty, none
   // named twice (labels compared ignoring case) and none inside another.
   // Required.
   repeated CorrectionTarget targets = 2;
@@ -1333,12 +1333,12 @@ message DeleteBatchItem {
   // job skips it.
   repeated string holds = 5;
 
-  // The sessions of it a retention rule keeps at least until a time to
+  // The studies of it a retention rule keeps at least until a time to
   // come: the job skips it while any is, never overriding the rule.
-  int64 sessions_under_minimum = 6;
+  int64 studies_under_minimum = 6;
 
   // The latest time any rule keeps any of it until. Absent when
-  // sessions_under_minimum is 0.
+  // studies_under_minimum is 0.
   google.protobuf.Timestamp keep_until = 7;
 
   // The senders any of it was sent to, ordered by name: their copies are
@@ -1472,7 +1472,7 @@ message RelabelRequest {
   // The tenant, by name. Required.
   string tenant = 1;
 
-  // The subject, session or scan to relabel; its instance_id must be
+  // The patient, study or series to relabel; its instance_id must be
   // empty. Required.
   CorrectionTarget target = 2;
 
@@ -1536,7 +1536,7 @@ message EditRequest {
   // The tenant, by name. Required.
   string tenant = 1;
 
-  // The subject, session, scan or instance whose every instance is edited.
+  // The patient, study, series or instance whose every instance is edited.
   // Required.
   CorrectionTarget target = 2;
 
@@ -1585,14 +1585,14 @@ message EditPreviewAttribute {
 
 // EditPreviewInstance is one instance an edit changes.
 message EditPreviewInstance {
-  // Its subject's label.
-  string subject_label = 1;
+  // Its patient's label.
+  string patient_label = 1;
 
-  // Its session's label.
-  string session_label = 2;
+  // Its study's label.
+  string study_label = 2;
 
-  // Its scan's label.
-  string scan_label = 3;
+  // Its series' label.
+  string series_label = 3;
 
   // Its id, as DataService names it.
   string instance_id = 4;
@@ -1606,7 +1606,7 @@ message EditPreviewInstance {
 
 // EditPreview is what an edit would change.
 message EditPreview {
-  // Every instance, in order of storage, scan and SOP Instance UID.
+  // Every instance, in order of storage, series and SOP Instance UID.
   repeated EditPreviewInstance instances = 1;
 
   // The storages that hold them, by name.
@@ -1631,20 +1631,20 @@ message EditResponse {
   Correction correction = 2;
 }
 
-// MoveRequest asks to file one session under another subject.
+// MoveRequest asks to file one study under another patient.
 message MoveRequest {
   // The tenant, by name. Required.
   string tenant = 1;
 
-  // The label of the session's subject. Required.
-  string subject_label = 2;
+  // The label of the study's patient. Required.
+  string patient_label = 2;
 
-  // The session's label. Required.
-  string session_label = 3;
+  // The study's label. Required.
+  string study_label = 3;
 
-  // The label of the subject it goes under, which the tenant holds.
+  // The label of the patient it goes under, which the tenant holds.
   // Required.
-  string to_subject_label = 4;
+  string to_patient_label = 4;
 
   // Why: 1 to 1024 bytes of UTF-8, no control character; kept with the
   // correction, and its SHA-256 in its records. Required.
@@ -1662,26 +1662,26 @@ message MoveRequest {
   // the profile (see Move).
   bool rewrite_identity = 8;
 
-  // The stable id of the session moved, instead of subject_label and
-  // session_label: one or the other, never both. The session keeps it.
+  // The stable id of the study moved, instead of patient_label and
+  // study_label: one or the other, never both. The study keeps it.
   string id = 9;
 
-  // The stable id of the subject the session is filed under, instead of
-  // to_subject_label: one or the other, never both.
-  string to_subject_id = 10;
+  // The stable id of the patient the study is filed under, instead of
+  // to_patient_label: one or the other, never both.
+  string to_patient_id = 10;
 }
 
-// MergeRequest asks to merge a whole subject into another.
+// MergeRequest asks to merge a whole patient into another.
 message MergeRequest {
   // The tenant, by name. Required.
   string tenant = 1;
 
-  // The subject to merge, by label. Required.
-  string subject_label = 2;
+  // The patient to merge, by label. Required.
+  string patient_label = 2;
 
-  // The label of the subject it merges into, which the tenant holds.
+  // The label of the patient it merges into, which the tenant holds.
   // Required.
-  string into_subject_label = 3;
+  string into_patient_label = 3;
 
   // Why, as MoveRequest's. Required.
   string reason = 4;
@@ -1693,25 +1693,25 @@ message MergeRequest {
   // validate_only, empty with it.
   string confirm = 6;
 
-  // As MoveRequest's, for every session merged.
+  // As MoveRequest's, for every study merged.
   bool rewrite_identity = 7;
 
-  // The stable id of the subject merged, instead of subject_label: one or
+  // The stable id of the patient merged, instead of patient_label: one or
   // the other, never both. It answers MERGED once the merge is published.
   string id = 8;
 
-  // The stable id of the subject merged into, instead of
-  // into_subject_label: one or the other, never both. The data keeps it.
-  string into_subject_id = 9;
+  // The stable id of the patient merged into, instead of
+  // into_patient_label: one or the other, never both. The data keeps it.
+  string into_patient_id = 9;
 }
 
 // MovePreview is what a move or a merge would do.
 message MovePreview {
-  // What moves: its sessions, scans, instances and bytes.
+  // What moves: its studies, series, instances and bytes.
   CorrectionCounts counts = 1;
 
-  // The labels of the sessions that move, ordered by label.
-  repeated string sessions = 2;
+  // The labels of the studies that move, ordered by label.
+  repeated string studies = 2;
 
   // The names of the storages that hold any of it, ordered by name; the
   // copy reaches each, and each of their replicas.
@@ -1722,7 +1722,7 @@ message MovePreview {
   // reason HELD).
   repeated string holds = 4;
 
-  // The labels of the sessions that move which the destination holds
+  // The labels of the studies that move which the destination holds
   // already, compared case folded, ordered by label. The move is refused
   // while any is listed (conflict): relabel one first.
   repeated string clashes = 5;
@@ -1735,7 +1735,7 @@ message MovePreview {
   google.protobuf.Timestamp purge_time = 7;
 
   // The token the move must carry: opaque, at most 128 bytes, a digest of
-  // what moves (the catalog's rows with each scan's manifest checksum),
+  // what moves (the catalog's rows with each series' manifest checksum),
   // the destination, the storages and their replicas, the holds, the
   // clashes and the time it was issued. It matches only while a preview
   // made now would answer the same, for at most one hour, and once.
@@ -1862,7 +1862,7 @@ message AllowArrivalsRequest {
 
   // The one value of the delete's holds (Correction.holds) to let arrive
   // again, as GetCorrection answers it. Required: a person allows a
-  // subject's label, or a study, a series or an instance, one at a time,
+  // patient's label, or a study, a series or an instance, one at a time,
   // so a withdrawal is never lifted wider than meant.
   HeldValue value = 4;
 }
@@ -1885,7 +1885,7 @@ enum ScrubFindingKind {
   // Its instance is marked: a read of it answers data loss.
   SCRUB_FINDING_KIND_MISSING = 1;
 
-  // An object is on the storage under the tenant's keys, and no scan, no
+  // An object is on the storage under the tenant's keys, and no series, no
   // manifest and no pending correction names it.
   SCRUB_FINDING_KIND_ORPHAN = 2;
 
@@ -1893,12 +1893,12 @@ enum ScrubFindingKind {
   // Its instance is marked: a read of it answers data loss.
   SCRUB_FINDING_KIND_DAMAGED = 3;
 
-  // A scan's manifest is whole (its SHA-256 is the catalog's), but a line
+  // A series' manifest is whole (its SHA-256 is the catalog's), but a line
   // of it disagrees with the catalog's row for that instance (another key,
   // place, size or SHA-256), or one names an instance the other does not.
   SCRUB_FINDING_KIND_DISAGREEING = 4;
 
-  // A scan's manifest is missing, cannot be read, or its SHA-256 is not
+  // A series' manifest is missing, cannot be read, or its SHA-256 is not
   // the one the catalog holds.
   SCRUB_FINDING_KIND_MANIFEST_DAMAGED = 5;
 }
@@ -1922,15 +1922,15 @@ message ScrubFinding {
   // Instance UID as received.
   string key = 4;
 
-  // The label of the subject of the scan it belongs to. Empty for an
-  // orphan whose key names no scan the catalog holds.
-  string subject_label = 5;
+  // The label of the patient of the series it belongs to. Empty for an
+  // orphan whose key names no series the catalog holds.
+  string patient_label = 5;
 
-  // The label of that scan's session. Empty as subject_label.
-  string session_label = 6;
+  // The label of that series' study. Empty as patient_label.
+  string study_label = 6;
 
-  // The label of that scan. Empty as subject_label.
-  string scan_label = 7;
+  // The label of that series. Empty as patient_label.
+  string series_label = 7;
 
   // The id of the instance, as DataService names it, for an instance's
   // object. Empty for a manifest, and for an orphan.
@@ -2085,15 +2085,15 @@ message ResolvedInstance {
   // purged.
   bool bytes_kept = 6;
 
-  // For current and superseded, the instance's subject label now (after
+  // For current and superseded, the instance's patient label now (after
   // any relabel); empty otherwise.
-  string subject_label = 7;
+  string patient_label = 7;
 
-  // For current and superseded, its session label now; empty otherwise.
-  string session_label = 8;
+  // For current and superseded, its study label now; empty otherwise.
+  string study_label = 8;
 
-  // For current and superseded, its scan label now; empty otherwise.
-  string scan_label = 9;
+  // For current and superseded, its series label now; empty otherwise.
+  string series_label = 9;
 }
 
 // ResolveInstancesRequest asks what became of exact archived bytes.

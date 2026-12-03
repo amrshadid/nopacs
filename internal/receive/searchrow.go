@@ -7,14 +7,14 @@ import (
 	"github.com/amrshadid/nopacs/internal/search"
 )
 
-// searchRow returns what the search table holds of the scan the files in
+// searchRow returns what the search table holds of the series the files in
 // puts belong to: the values of the file with the lowest SOP Instance UID,
 // read from its header as the archive keeps it (de-identified, never the
 // original a profile changed), in the DICOM JSON form the metadata file
 // holds, so a rebuild or a backfill from that file reads the same values.
 // first is the header of puts[0], already read; another file's header is
 // read only when it has the lower UID. A header that cannot be read gives
-// the zero row: the scan is archived without values to search by, never
+// the zero row: the series is archived without values to search by, never
 // refused for it.
 func (p *Pipeline) searchRow(ctx context.Context, puts []written, first *header.Header) search.Row {
 	low := 0

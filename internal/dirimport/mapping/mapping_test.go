@@ -16,16 +16,16 @@ import (
 // The map is what an import's layout looks a part up in.
 var _ importpath.KeyedMap = (*Map)(nil)
 
-// cols is the configuration most tests read by: a session's subject by
-// project and session.
-var cols = Columns{Key: []string{"project", "session"}, Value: "subject"}
+// cols is the configuration most tests read by: a study's patient by
+// project and study.
+var cols = Columns{Key: []string{"project", "study"}, Value: "patient"}
 
 // TestParse guards reading a map by configured columns: extra columns
 // ignored, columns in any order, quoted cells, CRLF line ends, a byte
 // order mark, two keys sharing a cell, and a key listed twice with one
 // value.
 func TestParse(t *testing.T) {
-	data := "\xef\xbb\xbfid,subject,project,session,date\r\n" +
+	data := "\xef\xbb\xbfid,patient,project,study,date\r\n" +
 		"e1,S01,P1,MR1,2020-01-01\r\n" +
 		"e2,\"S,02\",P2,MR1,\r\n" +
 		"\r\n" +
@@ -34,11 +34,11 @@ func TestParse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, tc := range []struct{ project, session, want string }{
+	for _, tc := range []struct{ project, study, want string }{
 		{"P1", "MR1", "S01"}, {"P2", "MR1", "S,02"},
 	} {
-		if got, ok := m.Lookup([]string{tc.project, tc.session}); !ok || got != tc.want {
-			t.Errorf("Lookup(%s, %s) = %q, %v", tc.project, tc.session, got, ok)
+		if got, ok := m.Lookup([]string{tc.project, tc.study}); !ok || got != tc.want {
+			t.Errorf("Lookup(%s, %s) = %q, %v", tc.project, tc.study, got, ok)
 		}
 	}
 	for _, key := range [][]string{{"P3", "MR1"}, {"P1MR", "1"}, {"P1"}, {"P1", "MR1", "x"}, {"MR1", "P1"}} {
@@ -97,7 +97,7 @@ const secret = "DoeJane"
 // TestParseRefuses guards each refusal, at the line it names, and that no
 // error shows a cell, the header or a path.
 func TestParseRefuses(t *testing.T) {
-	h := "project,session,subject\n"
+	h := "project,study,patient\n"
 	for _, tc := range []struct {
 		name  string
 		data  string
@@ -109,9 +109,9 @@ func TestParseRefuses(t *testing.T) {
 		{"too large", h + "P,S," + secret + strings.Repeat("x", 100) + "\n", 64, 0, 0, TooLarge},
 		{"not utf8", h + "P,S,ok\nP,T," + secret + "\xff\n", MaxInlineBytes, 3, 0, NotUTF8},
 		{"empty", "", MaxInlineBytes, 1, 0, NoHeader},
-		{"missing column", "project,session," + secret + "\nP,S,X\n", MaxInlineBytes, 1, 0, MissingColumn},
-		{"case differs", "Project,session,subject\n", MaxInlineBytes, 1, 0, MissingColumn},
-		{"duplicate column", "project,session,subject,session\nP,S,X," + secret + "\n", MaxInlineBytes, 1, 0, DuplicateColumn},
+		{"missing column", "project,study," + secret + "\nP,S,X\n", MaxInlineBytes, 1, 0, MissingColumn},
+		{"case differs", "Project,study,patient\n", MaxInlineBytes, 1, 0, MissingColumn},
+		{"duplicate column", "project,study,patient,study\nP,S,X," + secret + "\n", MaxInlineBytes, 1, 0, DuplicateColumn},
 		{"bare quote", h + "P,S,ok\nP,S2,a\"" + secret + "\n", MaxInlineBytes, 3, 0, Malformed},
 		{"open quote", h + "P,S,\"" + secret + "\n", MaxInlineBytes, 2, 0, Malformed},
 		{"cells", h + "P,S,X\nP,T," + secret + ",extra\n", MaxInlineBytes, 3, 0, WrongCellCount},
@@ -158,7 +158,7 @@ func TestParseLimits(t *testing.T) {
 	if MaxInlineBytes != 3*1024*1024 || MaxFileBytes != 64*1024*1024 {
 		t.Fatal("limits differ from the contract's")
 	}
-	data := []byte("project,session,subject\nP,S,X\n")
+	data := []byte("project,study,patient\nP,S,X\n")
 	if _, err := Parse(data, len(data), cols); err != nil {
 		t.Errorf("a map at its limit: %v", err)
 	}
@@ -184,10 +184,10 @@ var errorShape = func() *regexp.Regexp {
 // *Error whose text is a fixed sentence and line numbers, so no cell can
 // reach a log, and that no key or value taken is empty.
 func FuzzParse(f *testing.F) {
-	f.Add([]byte("project,session,subject\nP,S,X\n"))
-	f.Add([]byte("\xef\xbb\xbfsubject,project,session\r\n\"a\"\"b\",P,S\r\n"))
-	f.Add([]byte("project,session,subject\nP,S,A\nP,S,B\n"))
-	f.Add([]byte("project,session\n\xff"))
+	f.Add([]byte("project,study,patient\nP,S,X\n"))
+	f.Add([]byte("\xef\xbb\xbfsubject,project,study\r\n\"a\"\"b\",P,S\r\n"))
+	f.Add([]byte("project,study,patient\nP,S,A\nP,S,B\n"))
+	f.Add([]byte("project,study\n\xff"))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		m, err := Parse(data, 1<<16, cols)
 		if err != nil {

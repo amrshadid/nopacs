@@ -55,38 +55,38 @@ func (t *Tenant) catalog() sqlkit.CatalogReader[time.Time] {
 	return sqlkit.CatalogReader[time.Time]{SQL: catalogSQL, Run: catalogRunner{t}, Time: func(v time.Time) time.Time { return v.UTC() }}
 }
 
-// CatalogSubject implements tenant.SubjectReads.
-func (t *Tenant) CatalogSubject(ctx context.Context, subjectLabel string) (tenant.CatalogSubject, error) {
-	return t.catalog().CatalogSubject(ctx, subjectLabel)
+// CatalogPatient implements tenant.PatientReads.
+func (t *Tenant) CatalogPatient(ctx context.Context, patientLabel string) (tenant.CatalogPatient, error) {
+	return t.catalog().CatalogPatient(ctx, patientLabel)
 }
 
-// ListSubjects implements tenant.SubjectReads.
-func (t *Tenant) ListSubjects(ctx context.Context, f tenant.SubjectFilter, page master.Page) (tenant.CatalogPage[tenant.CatalogSubject], error) {
-	return t.catalog().ListSubjects(ctx, f, page)
+// ListPatients implements tenant.PatientReads.
+func (t *Tenant) ListPatients(ctx context.Context, f tenant.PatientFilter, page master.Page) (tenant.CatalogPage[tenant.CatalogPatient], error) {
+	return t.catalog().ListPatients(ctx, f, page)
 }
 
-// CatalogSession implements tenant.SessionReads.
-func (t *Tenant) CatalogSession(ctx context.Context, subjectLabel, sessionLabel string) (tenant.CatalogSession, error) {
-	return t.catalog().CatalogSession(ctx, subjectLabel, sessionLabel)
+// CatalogStudy implements tenant.StudyReads.
+func (t *Tenant) CatalogStudy(ctx context.Context, patientLabel, studyLabel string) (tenant.CatalogStudy, error) {
+	return t.catalog().CatalogStudy(ctx, patientLabel, studyLabel)
 }
 
-// ListSessions implements tenant.SessionReads.
-func (t *Tenant) ListSessions(ctx context.Context, f tenant.SessionFilter, page master.Page) (tenant.CatalogPage[tenant.CatalogSession], error) {
-	return t.catalog().ListSessions(ctx, f, page)
+// ListStudies implements tenant.StudyReads.
+func (t *Tenant) ListStudies(ctx context.Context, f tenant.StudyFilter, page master.Page) (tenant.CatalogPage[tenant.CatalogStudy], error) {
+	return t.catalog().ListStudies(ctx, f, page)
 }
 
-// CatalogScan implements tenant.ScanReads.
-func (t *Tenant) CatalogScan(ctx context.Context, p label.Path) (tenant.CatalogScan, error) {
-	return t.catalog().CatalogScan(ctx, p)
+// CatalogSeries implements tenant.SeriesReads.
+func (t *Tenant) CatalogSeries(ctx context.Context, p label.Path) (tenant.CatalogSeries, error) {
+	return t.catalog().CatalogSeries(ctx, p)
 }
 
-// ListScans implements tenant.ScanReads.
-func (t *Tenant) ListScans(ctx context.Context, f tenant.ScanFilter, page master.Page) (tenant.CatalogPage[tenant.CatalogScan], error) {
-	return t.catalog().ListScans(ctx, f, page)
+// ListSeries implements tenant.SeriesReads.
+func (t *Tenant) ListSeries(ctx context.Context, f tenant.SeriesFilter, page master.Page) (tenant.CatalogPage[tenant.CatalogSeries], error) {
+	return t.catalog().ListSeries(ctx, f, page)
 }
 
 // ListHeldInstances implements tenant.InstanceReads.
-func (t *Tenant) ListHeldInstances(ctx context.Context, p label.Path, page master.Page) ([]tenant.ScanInstance, string, error) {
+func (t *Tenant) ListHeldInstances(ctx context.Context, p label.Path, page master.Page) ([]tenant.SeriesInstance, string, error) {
 	return t.catalog().ListHeldInstances(ctx, p, page)
 }
 
@@ -96,7 +96,7 @@ func (t *Tenant) LargestInstance(ctx context.Context) (int64, error) {
 }
 
 // HeldInstance implements tenant.InstanceReads.
-func (t *Tenant) HeldInstance(ctx context.Context, p label.Path, uid string) (tenant.ScanInstance, error) {
+func (t *Tenant) HeldInstance(ctx context.Context, p label.Path, uid string) (tenant.SeriesInstance, error) {
 	return t.catalog().HeldInstance(ctx, p, uid)
 }
 

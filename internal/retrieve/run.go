@@ -87,17 +87,17 @@ func (r *Runner) Run(ctx context.Context, jobID string) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	studies, err := r.studies(ctx, jobID)
+	studyUIDs, err := r.studyUIDs(ctx, jobID)
 	if err != nil {
 		return Result{}, err
 	}
 	var originals []string
-	if hasWork(studies) {
+	if hasWork(studyUIDs) {
 		sealed, err := r.cfg.Store.RetrieveSelection(ctx, jobID)
 		if err == nil {
 			originals, err = r.cfg.Selection(jobID, sealed)
 		}
-		if err != nil || len(originals) < len(studies) {
+		if err != nil || len(originals) < len(studyUIDs) {
 			r.log.Error("retrieve: a job's selection could not be opened; it ends", "job", jobID, "kind", fault.KindOf(err).String())
 			return r.end(ctx, rj, tenant.JobFailed, reasonNoSelection)
 		}
@@ -106,40 +106,40 @@ func (r *Runner) Run(ctx context.Context, jobID string) (Result, error) {
 	// The client is made only when a study needs the node: a node that
 	// cannot be reached for good (refused by sender.destinations, a TLS file
 	// gone) fails what needs it, and a study arriving is still counted.
-	if needsNode(rj, studies) {
+	if needsNode(rj, studyUIDs) {
 		client, err := r.cfg.Client(ctx, node)
 		switch {
 		case err == nil:
 			u.client = client
 		case permanent(err):
 			r.log.Info("retrieve: the node cannot be reached; what needs it fails", "job", jobID, "reason", fault.Message(err))
-			if err := u.failNeedingNode(ctx, studies); err != nil {
+			if err := u.failNeedingNode(ctx, studyUIDs); err != nil {
 				return Result{}, err
 			}
 		default:
 			return Result{}, err
 		}
 	}
-	if err := u.finishArrived(ctx, studies); err != nil {
+	if err := u.finishArrived(ctx, studyUIDs); err != nil {
 		return Result{}, err
 	}
-	if err := u.retrieveQueued(ctx, studies); err != nil {
+	if err := u.retrieveQueued(ctx, studyUIDs); err != nil {
 		return Result{}, err
 	}
 	if ctx.Err() != nil {
 		return Result{}, ctx.Err()
 	}
-	if studies, err = r.studies(ctx, jobID); err != nil {
+	if studyUIDs, err = r.studyUIDs(ctx, jobID); err != nil {
 		return Result{}, err
 	}
-	if err := u.finishArrived(ctx, studies); err != nil {
+	if err := u.finishArrived(ctx, studyUIDs); err != nil {
 		return Result{}, err
 	}
-	if studies, err = r.studies(ctx, jobID); err != nil {
+	if studyUIDs, err = r.studyUIDs(ctx, jobID); err != nil {
 		return Result{}, err
 	}
 	failed, differs := 0, 0
-	for _, s := range studies {
+	for _, s := range studyUIDs {
 		switch {
 		case !s.State.Ended():
 			return Result{Waiting: true}, nil
@@ -150,7 +150,7 @@ func (r *Runner) Run(ctx context.Context, jobID string) (Result, error) {
 		}
 	}
 	switch {
-	case failed == len(studies):
+	case failed == len(studyUIDs):
 		return r.end(ctx, rj, tenant.JobFailed, reasonAllFailed)
 	case failed > 0 || differs > 0:
 		return r.end(ctx, rj, tenant.JobPartial, reasonSomeDiffer)
@@ -161,8 +161,8 @@ func (r *Runner) Run(ctx context.Context, jobID string) (Result, error) {
 // needsNode reports whether a study needs the node now: one queued, one a
 // stop cut short while retrieving, or one arriving with a verification to
 // make.
-func needsNode(rj tenant.RetrieveJob, studies []tenant.RetrieveStudy) bool {
-	for _, s := range studies {
+func needsNode(rj tenant.RetrieveJob, studyUIDs []tenant.RetrieveStudy) bool {
+	for _, s := range studyUIDs {
 		if s.State == tenant.RetrieveQueued || s.State == tenant.RetrieveRetrieving || (s.State == tenant.RetrieveArriving && rj.Verify) {
 			return true
 		}
@@ -183,9 +183,9 @@ func permanent(err error) bool {
 // failNeedingNode fails each study queued or cut short, the node not
 // reachable; a study arriving with a verification is counted without it
 // (finishOne, noVerify).
-func (u *unitRun) failNeedingNode(ctx context.Context, studies []tenant.RetrieveStudy) error {
+func (u *unitRun) failNeedingNode(ctx context.Context, studyUIDs []tenant.RetrieveStudy) error {
 	u.noVerify = true
-	for _, s := range studies {
+	for _, s := range studyUIDs {
 		if s.State != tenant.RetrieveQueued && s.State != tenant.RetrieveRetrieving {
 			continue
 		}
@@ -199,8 +199,8 @@ func (u *unitRun) failNeedingNode(ctx context.Context, studies []tenant.Retrieve
 
 // hasWork reports whether a study still needs the node: one queued, being
 // retrieved, or arriving with a verification to make.
-func hasWork(studies []tenant.RetrieveStudy) bool {
-	for _, s := range studies {
+func hasWork(studyUIDs []tenant.RetrieveStudy) bool {
+	for _, s := range studyUIDs {
 		if !s.State.Ended() {
 			return true
 		}
@@ -209,7 +209,7 @@ func hasWork(studies []tenant.RetrieveStudy) bool {
 }
 
 // studies reads every study of the job.
-func (r *Runner) studies(ctx context.Context, jobID string) ([]tenant.RetrieveStudy, error) {
+func (r *Runner) studyUIDs(ctx context.Context, jobID string) ([]tenant.RetrieveStudy, error) {
 	var out []tenant.RetrieveStudy
 	after := -1
 	for {
@@ -308,13 +308,13 @@ func (u *unitRun) receiverType() tenant.ReceiverType {
 
 // retrieveQueued retrieves every study queued, and every one a stop cut
 // short while retrieving, at most the node's max associations at once.
-func (u *unitRun) retrieveQueued(ctx context.Context, studies []tenant.RetrieveStudy) error {
+func (u *unitRun) retrieveQueued(ctx context.Context, studyUIDs []tenant.RetrieveStudy) error {
 	if u.client == nil {
 		// The node could not be reached: what needed it was failed.
 		return nil
 	}
 	var todo []tenant.RetrieveStudy
-	for _, s := range studies {
+	for _, s := range studyUIDs {
 		if s.State == tenant.RetrieveQueued || s.State == tenant.RetrieveRetrieving {
 			todo = append(todo, s)
 		}

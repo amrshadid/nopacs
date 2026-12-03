@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// editRec is an edit of one scan's two instances, prepared.
+// editRec is an edit of one series' two instances, prepared.
 func editRec() Correction {
 	c := deleteRec()
 	c.Kind = KindEdit
@@ -71,7 +71,7 @@ func TestEditRecordRefused(t *testing.T) {
 		"no level":         mut(func(c *Correction) { c.Level = "" }),
 		"out of order":     mut(func(c *Correction) { c.Edits[0], c.Edits[1] = c.Edits[1], c.Edits[0] }),
 		"twice":            mut(func(c *Correction) { c.Edits[1].SOPInstanceUID = c.Edits[0].SOPInstanceUID }),
-		"other scan":       mut(func(c *Correction) { c.Edits[0].SeriesUID = "1.9" }),
+		"other series":     mut(func(c *Correction) { c.Edits[0].SeriesUID = "1.9" }),
 		"same revision":    mut(func(c *Correction) { c.Edits[0].NewRevision = 1 }),
 		"earlier revision": mut(func(c *Correction) { c.Edits[1].NewRevision = 1 }),
 		"bad sum":          mut(func(c *Correction) { c.Edits[0].OldSHA256 = "zz" }),
@@ -87,7 +87,7 @@ func TestEditRecordRefused(t *testing.T) {
 		}(),
 		"undone relabel": func() Correction {
 			c := deleteRec()
-			c.Kind, c.Level, c.Relabel = KindRelabel, "", &Relabel{Level: LevelSubject, From: "SUB-001", To: "SUB-002"}
+			c.Kind, c.Level, c.Relabel = KindRelabel, "", &Relabel{Level: LevelPatient, From: "SUB-001", To: "SUB-002"}
 			return published(c, StateUndone)
 		}(),
 	} {

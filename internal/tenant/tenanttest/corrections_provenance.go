@@ -24,21 +24,21 @@ func testReplaceProvenance(e *cenv) {
 	v2, _, err := e.p.CreateProfileVersion(e.ctx, newVersion("research", "two"), at(0), e.audit(), nil)
 	e.ok("CreateProfileVersion 2", err)
 	e.profile = v1.Ref()
-	// One instance in each of four scans: a scan a replace published holds
+	// One instance in each of four series: a series a replace published holds
 	// until its purge, so each case has its own.
-	a := e.archive("recv", 1, 4, 1, 0, at(0), "ses-1")
+	a := e.archive("recv", 1, 4, 1, 0, at(0), "stu-1")
 	e.finish(a)
 	e.profile = tenant.ProfileRef{}
-	scanOf := func(i int) label.Path {
-		return label.Path{Subject: "sub-01", Session: "ses-1", Scan: "scan-" + uidOf(2, 100+i)}
+	seriesOf := func(i int) label.Path {
+		return label.Path{Patient: "pat-01", Study: "stu-1", Series: "ser-" + uidOf(2, 100+i)}
 	}
 	index := map[string]int{}
 	for i, f := range a.files {
 		index[f.SOPInstanceUID] = i
 	}
-	row := func(uid string) tenant.ScanInstance {
+	row := func(uid string) tenant.SeriesInstance {
 		e.Helper()
-		h, err := e.p.HeldInstance(e.ctx, scanOf(index[uid]), uid)
+		h, err := e.p.HeldInstance(e.ctx, seriesOf(index[uid]), uid)
 		e.ok("HeldInstance", err)
 		return h
 	}
@@ -62,9 +62,9 @@ func testReplaceProvenance(e *cenv) {
 		return c
 	}
 	publish := func(c tenant.Correction, s int, p *tenant.InstanceProvenance) error {
-		series := a.files[index[c.Target.Instance]].SeriesUID
+		seriesUID := a.files[index[c.Target.Instance]].SeriesUID
 		_, err := e.p.CommitCorrection(e.ctx, tenant.CorrectionCommit{ID: c.ID, Now: at(s), Grace: grace,
-			Manifests: map[string]tenant.SHA256{series: sum(6000 + s)}, Replaced: p})
+			Manifests: map[string]tenant.SHA256{seriesUID: sum(6000 + s)}, Replaced: p})
 		return err
 	}
 	refusal := func(uid string) tenant.JobFailureCode {
@@ -114,7 +114,7 @@ func testReplaceProvenance(e *cenv) {
 	}
 
 	// A provenance on another kind's publish.
-	d := e.prepareDelete(tenant.CorrectionTarget{Subject: "sub-01", Session: "ses-1", Scan: scanOf(3).Scan,
+	d := e.prepareDelete(tenant.CorrectionTarget{Patient: "pat-01", Study: "stu-1", Series: seriesOf(3).Series,
 		Instance: a.files[3].SOPInstanceUID}, 800)
 	_, err = e.p.CommitCorrection(e.ctx, tenant.CorrectionCommit{ID: d.ID, Now: at(810), Grace: grace, Replaced: &tenant.InstanceProvenance{}})
 	e.wantKind("a delete's publish naming a provenance", err, fault.Invalid)

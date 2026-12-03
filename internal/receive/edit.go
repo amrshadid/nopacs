@@ -19,7 +19,7 @@ import (
 // read and written by the same code as a received one: the data set read
 // with its bulk values left in the file, written back by the DICOM
 // library's writer in the transfer syntax the file had, and its line of
-// the scan's metadata made from the bytes written.
+// the series' metadata made from the bytes written.
 
 // ErrUnreadable is a file RewriteFile or EditedLine could not read as
 // DICOM, wrapped; nothing of a value of the file is in it.
@@ -126,7 +126,7 @@ func RewriteFile(file []byte, headerLimit int64, change func(ds *dataset.Dataset
 	return w.b, nil
 }
 
-// EditedLine returns the line of the scan's metadata of an edited file
+// EditedLine returns the line of the series' metadata of an edited file
 // held whole in memory, at the key and revision given: what the file says
 // of itself (transfer syntax, pixel data and frame table with each frame's
 // checksum, data set) read from its bytes as a received file's is

@@ -139,7 +139,7 @@ func TestWebhookSignatureInPython(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fixedBody := []byte(`{"type":"nopacs.session_settled","timestamp":"2026-11-29T10:00:00Z","data":{"tenant":"lab"}}`)
+	fixedBody := []byte(`{"type":"nopacs.study_settled","timestamp":"2026-11-29T10:00:00Z","data":{"tenant":"lab"}}`)
 	fixedID := "evt_" + strings.Repeat("a", 26)
 	newer, err := MakeWebhookSecret()
 	if err != nil {

@@ -375,7 +375,7 @@ func hashStudyID() *v1.ProfileDocument {
 // own and reads no lookup table: a Study ID whose code the tenant's table
 // holds is answered UNASSIGNED, the remapped Study Instance UID differs
 // from the tenant's remapping (what a receiver archives), and the hash of
-// Patient ID differs from the tenant's keyed hash of it (the subject's
+// Patient ID differs from the tenant's keyed hash of it (the patient's
 // label code); two trials of one file differ in every keyed value; and a
 // lookup that holds a file whose value has no code makes the verdict
 // undecided, not decided by reading the table.
@@ -405,15 +405,15 @@ func TestTrialUsesNoTenantSecret(t *testing.T) {
 	if e := elementAt(r1, "00200010"); e.GetAfter() != "UNASSIGNED" {
 		t.Errorf("a Study ID the table holds a code for: %v", e)
 	}
-	study := elementAt(r1, "0020000D").GetAfter()
-	if study == "" || study == engine.RemapUID(tenantKeys.UID, ctStudyUID) {
-		t.Errorf("the trial's Study Instance UID %q is the tenant's remapping", study)
+	studyUID := elementAt(r1, "0020000D").GetAfter()
+	if studyUID == "" || studyUID == engine.RemapUID(tenantKeys.UID, ctStudyUID) {
+		t.Errorf("the trial's Study Instance UID %q is the tenant's remapping", studyUID)
 	}
 	id := elementAt(r1, "00100020").GetAfter()
 	if id == "" || id == hasher.Hash([]byte(ctID)) || strings.EqualFold(id, hasher.Hash([]byte(ctID))) {
-		t.Errorf("the trial's hash of Patient ID %q is the subject's label code", id)
+		t.Errorf("the trial's hash of Patient ID %q is the patient's label code", id)
 	}
-	if elementAt(r2, "0020000D").GetAfter() == study || elementAt(r2, "00100020").GetAfter() == id {
+	if elementAt(r2, "0020000D").GetAfter() == studyUID || elementAt(r2, "00100020").GetAfter() == id {
 		t.Error("two trials of one file gave the same keyed values: the keys are not the request's own")
 	}
 
@@ -444,9 +444,9 @@ func TestTrialRunsTheReceiversChecks(t *testing.T) {
 	mrOnly.GetDimse().SopClasses = []string{"1.2.840.10008.5.1.4.1.1.4"}
 	mustCall[*v1.CreateReceiverResponse](t, "add mr-only", createReceiver("lab1", mrOnly)(f.as(local)))
 	named := dimseReceiver("named", "main", 11121)
-	named.Naming = &v1.NamingRule{Subject: "sub-{#PatientID}", Session: "ses-{#StudyInstanceUID}", Scan: "scan-{#SeriesInstanceUID}",
+	named.Naming = &v1.NamingRule{Patient: "pat-{#PatientID}", Study: "stu-{#StudyInstanceUID}", Series: "ser-{#SeriesInstanceUID}",
 		Pattern: &v1.NamingPattern{Attribute: "PatientComments", Expression: "(?P<site>[A-Z]+)-.*"}}
-	named.Naming.Subject = "sub-{site}{#PatientID}"
+	named.Naming.Patient = "pat-{site}{#PatientID}"
 	mustCall[*v1.CreateReceiverResponse](t, "add named", createReceiver("lab1", named)(f.as(local)))
 
 	ct := corpusFile(t, "ct5n-2062.dcm")
@@ -499,7 +499,7 @@ func holdSized(t *testing.T, f *placeFixture, tenantName string, size int64) str
 	id := f.newID()
 	q := tenant.QuarantinedFile{
 		ID: id, Reason: tenant.QuarantineBadLabel, Receiver: "scanner1",
-		Details: map[string]string{"label": "subject", "attribute": "PatientID", "fault": "missing"},
+		Details: map[string]string{"label": "patient", "attribute": "PatientID", "fault": "missing"},
 		Size:    size, SHA256: sha256.Sum256([]byte(id)), SOPClassUID: "1.2.840.10008.5.1.4.1.1.2",
 		Incoming: "q/" + id, ContentKept: true, Quarantined: f.now(),
 	}

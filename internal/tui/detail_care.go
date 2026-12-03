@@ -80,7 +80,7 @@ func findingPanels(c *ctx, f *v1.ScrubFinding) []panelSpec {
 	sums.wide = true
 	return []panelSpec{
 		rowsPanel(c, "Finding", []pair{{"Kind", output.FindingKind(f.GetKind())}, {"Storage", f.GetStorage()}, {"Replica of", f.GetReplicaOf()},
-			{"Scan", f.GetSubjectLabel() + "/" + f.GetSessionLabel() + "/" + f.GetScanLabel()}, {"Instance", f.GetInstanceId()}, {"Revision", revision}}),
+			{"Series", f.GetPatientLabel() + "/" + f.GetStudyLabel() + "/" + f.GetSeriesLabel()}, {"Instance", f.GetInstanceId()}, {"Revision", revision}}),
 		rowsPanel(c, "When", []pair{{"Found", whenText(c, f.GetFindTime())}, {"By job", f.GetJob()}, {"Cleared", orWords(whenText(c, f.GetClearTime()), "not yet: it still holds")},
 			{"Cleared by", f.GetClearJob()}, {"Repair job", f.GetRepairJob()}}),
 		rowsPanel(c, "Size", []pair{{"Expected", size(f.ExpectedSize)}, {"Found", size(f.FoundSize)}}),
@@ -118,7 +118,7 @@ func periodWords(p *v1.RetentionPeriod) string {
 }
 
 // rulePanels are the panels of a retention rule: what it matches and does, its
-// periods, and how many sessions it makes due now.
+// periods, and how many studies it makes due now.
 func rulePanels(c *ctx, r *v1.RetentionRule) []panelSpec {
 	held := ""
 	if r.GetNoticeUntil() != nil {
@@ -128,28 +128,28 @@ func rulePanels(c *ctx, r *v1.RetentionRule) []panelSpec {
 		rowsPanel(c, "Rule", []pair{{"Matches", output.RetentionSelector(r.GetSelector())}, {"Action", output.RetentionAction(r.GetAction())}}),
 		rowsPanel(c, "Periods", []pair{{"Keep at least", periodWords(r.GetKeepAtLeast())}, {"Due after", periodWords(r.GetDisposeAfter())},
 			{"Held back", held}}),
-		rowsPanel(c, "Now", append([]pair{{"Due now", num(r.GetSessionsDue()) + " session(s)"}}, madePairs(c, r.GetCreateTime(), r.GetUpdateTime())...)),
+		rowsPanel(c, "Now", append([]pair{{"Due now", num(r.GetStudiesDue()) + " studies"}}, madePairs(c, r.GetCreateTime(), r.GetUpdateTime())...)),
 	}
 }
 
 // retentionPanels are the panels of a tenant's retention state: its clock,
 // what is due as bars by what happens to it, and the holds.
 func retentionPanels(c *ctx, rs *v1.RetentionStatus) []panelSpec {
-	state := "running: sessions become due as their rules say"
+	state := "running: studies become due as their rules say"
 	if rs.GetPaused() {
 		state = "paused: " + rs.GetPauseReason() + "; nothing becomes due until an admin confirms the time (c)"
 	}
 	due := func(inner int) []string {
-		if rs.GetSessionsDue() == 0 {
-			return dotted(c, toneGood, "no session is due", inner)
+		if rs.GetStudiesDue() == 0 {
+			return dotted(c, toneGood, "no study is due", inner)
 		}
-		// How the sessions due divide: those a person reviews, those a hold
+		// How the studies due divide: those a person reviews, those a hold
 		// keeps, and the rest, each a bar with its count.
-		rest := max(rs.GetSessionsDue()-rs.GetSessionsDueReview()-rs.GetSessionsDueHeld(), 0)
-		lines := []string{c.st.bold(num(rs.GetSessionsDue()) + " session(s) due")}
-		return append(lines, barRows([]barItem{{"to dispose", rest}, {"for review", rs.GetSessionsDueReview()}, {"held", rs.GetSessionsDueHeld()}}, barCells)...)
+		rest := max(rs.GetStudiesDue()-rs.GetStudiesDueReview()-rs.GetStudiesDueHeld(), 0)
+		lines := []string{c.st.bold(num(rs.GetStudiesDue()) + " studies due")}
+		return append(lines, barRows([]barItem{{"to dispose", rest}, {"for review", rs.GetStudiesDueReview()}, {"held", rs.GetStudiesDueHeld()}}, barCells)...)
 	}
-	// The next pass is when a delete rule's due sessions are queued; without
+	// The next pass is when a delete rule's due studies are queued; without
 	// one a person cannot tell when that happens.
 	next := "at the next hourly check"
 	switch {

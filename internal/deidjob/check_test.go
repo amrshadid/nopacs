@@ -13,15 +13,15 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// deidSession archives public files de-identified by the version ref of
-// basicProfile, under the tenant's keys, into the session, each scan of
+// deidStudy archives public files de-identified by the version ref of
+// basicProfile, under the tenant's keys, into the study, each series of
 // one name; it returns their archived bytes by name.
-func (f *fixture) deidSession(session string, ref tenant.ProfileRef, scans map[string][]string, change map[string]func(*dataset.Dataset)) map[string][]byte {
+func (f *fixture) deidStudy(study string, ref tenant.ProfileRef, seriesList map[string][]string, change map[string]func(*dataset.Dataset)) map[string][]byte {
 	f.t.Helper()
 	out := map[string][]byte{}
-	var all []scanFiles
-	for label, names := range scans {
-		s := scanFiles{label: label, profile: ref}
+	var all []seriesFiles
+	for label, names := range seriesList {
+		s := seriesFiles{label: label, profile: ref}
 		for _, n := range names {
 			b := deidentify(f.t, corpus(f.t, n), basicProfile(), ref)
 			if c := change[n]; c != nil {
@@ -32,7 +32,7 @@ func (f *fixture) deidSession(session string, ref tenant.ProfileRef, scans map[s
 		}
 		all = append(all, s)
 	}
-	f.archive(session, all...)
+	f.archive(study, all...)
 	return out
 }
 
@@ -45,9 +45,9 @@ func (f *fixture) deidSession(session string, ref tenant.ProfileRef, scans map[s
 func TestCheckPassesACleanArchive(t *testing.T) {
 	f := newFixture(t)
 	ref := f.storeVersion("research", basicProfile())
-	f.deidSession("ses-1", ref, map[string][]string{"mr": {"MR_small.dcm"}, "ct": {"ct5n-2062.dcm", "ct5n-2392.dcm"},
+	f.deidStudy("stu-1", ref, map[string][]string{"mr": {"MR_small.dcm"}, "ct": {"ct5n-2062.dcm", "ct5n-2392.dcm"},
 		"seg": {"liver_1frame.dcm"}}, nil)
-	f.archive("ses-raw", scanFiles{label: "raw", files: [][]byte{corpus(t, "ct2n-6293.dcm")}})
+	f.archive("stu-raw", seriesFiles{label: "raw", files: [][]byte{corpus(t, "ct2n-6293.dcm")}})
 	before := f.snapshot()
 	s := f.start(f.config())
 	j := f.createDeid(tenant.DeidCheck, tenant.ProfileRef{}, "")
@@ -88,7 +88,7 @@ func TestCheckFindsPlantedViolations(t *testing.T) {
 			}
 		}
 	}
-	files := f.deidSession("ses-1", ref, map[string][]string{"mr": {"MR_small.dcm"}, "ct": {"ct5n-2062.dcm", "ct5n-2392.dcm"},
+	files := f.deidStudy("stu-1", ref, map[string][]string{"mr": {"MR_small.dcm"}, "ct": {"ct5n-2062.dcm", "ct5n-2392.dcm"},
 		"ct2": {"ct2n-6293.dcm"}, "seg": {"liver_1frame.dcm"}}, map[string]func(*dataset.Dataset){
 		"ct5n-2062.dcm": setText(tag.New(0x0008, 0x0070), dataelem.VR("LO"), "ACME MEDICAL"),
 		"ct5n-2392.dcm": func(ds *dataset.Dataset) { ds.Remove(tag.New(0x0012, 0x0062)) },
@@ -99,7 +99,7 @@ func TestCheckFindsPlantedViolations(t *testing.T) {
 		"liver_1frame.dcm": setText(tag.New(0x0020, 0x0052), dataelem.VR("UI"), mrOriginal),
 	})
 	s := f.start(f.config())
-	j := f.createDeid(tenant.DeidCheck, tenant.ProfileRef{}, "ses-1")
+	j := f.createDeid(tenant.DeidCheck, tenant.ProfileRef{}, "stu-1")
 	s.Poke("lab")
 	j = f.waitJob(s, j.ID, 30*time.Second, ended)
 	if j.State != tenant.JobPartial || j.Counts.InstancesSent != 1 || j.Counts.InstancesRefused != 4 {
@@ -134,7 +134,7 @@ func TestCheckFindsPlantedViolations(t *testing.T) {
 func TestDamageIsReportedNotJudged(t *testing.T) {
 	f := newFixture(t)
 	ref := f.storeVersion("research", basicProfile())
-	files := f.deidSession("ses-1", ref, map[string][]string{"ct": {"ct5n-2062.dcm", "ct5n-2392.dcm"}, "mr": {"MR_small.dcm"}}, nil)
+	files := f.deidStudy("stu-1", ref, map[string][]string{"ct": {"ct5n-2062.dcm", "ct5n-2392.dcm"}, "mr": {"MR_small.dcm"}}, nil)
 	_, _, changed := uidsOf(t, files["ct5n-2062.dcm"])
 	_, _, gone := uidsOf(t, files["MR_small.dcm"])
 	other := append(bytes.Clone(f.files[changed][:len(f.files[changed])-1]), 'x')
@@ -145,7 +145,7 @@ func TestDamageIsReportedNotJudged(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := f.start(f.config())
-	j := f.createDeid(tenant.DeidCheck, tenant.ProfileRef{}, "ses-1")
+	j := f.createDeid(tenant.DeidCheck, tenant.ProfileRef{}, "stu-1")
 	s.Poke("lab")
 	j = f.waitJob(s, j.ID, 30*time.Second, ended)
 	got := f.failures(j.ID)

@@ -35,9 +35,9 @@ type receiverFlags struct {
 	sopClasses       []string
 	transferSyntaxes []string
 	enabled          bool
-	namingSubject    string
-	namingSession    string
-	namingScan       string
+	namingPatient    string
+	namingStudy      string
+	namingSeries     string
 	namingAttribute  string
 	namingExpression string
 	defaultNaming    bool
@@ -87,12 +87,12 @@ func (f *receiverFlags) add(cmd *cobra.Command, forSet bool) {
 	fl.StringVar(&f.tlsClientCA, "tls-client-ca-file", "", "the name of the file of CA certificates, PEM, in the tenant's TLS directory, that callers' client certificates are verified against (mutual TLS); --tls-client-ca-file \"\" on set stops asking for them")
 	fl.StringArrayVar(&f.sopClasses, "sop-class", nil, "accept this SOP Class UID; repeat for more (default: every storage class the server knows)")
 	fl.StringArrayVar(&f.transferSyntaxes, "transfer-syntax", nil, "accept this Transfer Syntax UID; repeat for more (default: every transfer syntax the server knows)")
-	fl.StringVar(&f.namingSubject, "naming-subject", "", "the template of a new subject's label, such as sub-{#SubjectIdentity} (the Patient ID with its issuer, the default) or sub-{#PatientID}")
-	fl.StringVar(&f.namespace, "namespace", "", "the namespace of a Patient ID that comes with no Issuer of Patient ID: receivers of two namespaces make two subjects of it; empty, the default, is the tenant's one default namespace; fixed once the receiver has received data")
-	fl.StringVar(&f.namingSession, "naming-session", "", "the template of a new session's label, such as ses-{#StudyInstanceUID}")
-	fl.StringVar(&f.namingScan, "naming-scan", "", "the template of a new scan's label, such as scan-{#SeriesInstanceUID}")
+	fl.StringVar(&f.namingPatient, "naming-patient", "", "the template of a new patient's label, such as pat-{#PatientIdentity} (the Patient ID with its issuer, the default) or pat-{#PatientID}")
+	fl.StringVar(&f.namespace, "namespace", "", "the namespace of a Patient ID that comes with no Issuer of Patient ID: receivers of two namespaces make two patients of it; empty, the default, is the tenant's one default namespace; fixed once the receiver has received data")
+	fl.StringVar(&f.namingStudy, "naming-study", "", "the template of a new study's label, such as stu-{#StudyInstanceUID}")
+	fl.StringVar(&f.namingSeries, "naming-series", "", "the template of a new series' label, such as ser-{#SeriesInstanceUID}")
 	fl.StringVar(&f.namingAttribute, "naming-attribute", "", "the attribute whose value the naming pattern reads, such as PatientComments or (0010,4000)")
-	fl.StringVar(&f.namingExpression, "naming-expression", "", "the RE2 pattern with named parts that the templates may use, such as (?P<project>[^^]+)\\^(?P<subject>[^^]+)")
+	fl.StringVar(&f.namingExpression, "naming-expression", "", "the RE2 pattern with named parts that the templates may use, such as (?P<project>[^^]+)\\^(?P<patient>[^^]+)")
 	fl.StringVar(&f.quietPeriod, "quiet-period", "", "how long without a file for a study before its reception is complete: a number and s, m or h, from 5s to 1h (default 60s)")
 	fl.StringVar(&f.maxOpenTime, "max-open-time", "", "the longest a reception stays receiving: a number and s, m or h, from 1m to 24h, not less than the quiet period (default 1h)")
 	fl.StringArrayVar(&f.forwardTo, "forward-to", nil, "the name of a sender of the tenant to send each reception to when it is archived; repeat for more senders, and --forward-to \"\" on set stops forwarding")
@@ -109,7 +109,7 @@ func (f *receiverFlags) add(cmd *cobra.Command, forSet bool) {
 		cmd.MarkFlagsMutuallyExclusive("tls-certificate-file", "no-tls")
 		cmd.MarkFlagsMutuallyExclusive("tls-private-key-file", "no-tls")
 		cmd.MarkFlagsMutuallyExclusive("tls-client-ca-file", "no-tls")
-		for _, n := range []string{"naming-subject", "naming-session", "naming-scan", "naming-attribute", "naming-expression"} {
+		for _, n := range []string{"naming-patient", "naming-study", "naming-series", "naming-attribute", "naming-expression"} {
 			cmd.MarkFlagsMutuallyExclusive("default-naming", n)
 		}
 	}
@@ -300,13 +300,13 @@ func (f *receiverFlags) receiver(cmd *cobra.Command, name string) (*v1.Receiver,
 		dimse.Worklist = w
 		paths = append(paths, "dimse.worklist")
 	}
-	named := fl.Changed("naming-subject") || fl.Changed("naming-session") || fl.Changed("naming-scan") || fl.Changed("naming-attribute")
+	named := fl.Changed("naming-patient") || fl.Changed("naming-study") || fl.Changed("naming-series") || fl.Changed("naming-attribute")
 	switch {
 	case named:
-		if f.namingSubject == "" || f.namingSession == "" || f.namingScan == "" {
-			return nil, nil, fault.New(fault.Invalid, "a naming rule has three templates: give --naming-subject, --naming-session and --naming-scan together")
+		if f.namingPatient == "" || f.namingStudy == "" || f.namingSeries == "" {
+			return nil, nil, fault.New(fault.Invalid, "a naming rule has three templates: give --naming-patient, --naming-study and --naming-series together")
 		}
-		r.Naming = &v1.NamingRule{Subject: f.namingSubject, Session: f.namingSession, Scan: f.namingScan}
+		r.Naming = &v1.NamingRule{Patient: f.namingPatient, Study: f.namingStudy, Series: f.namingSeries}
 		if f.namingAttribute != "" {
 			r.Naming.Pattern = &v1.NamingPattern{Attribute: f.namingAttribute, Expression: f.namingExpression}
 		}

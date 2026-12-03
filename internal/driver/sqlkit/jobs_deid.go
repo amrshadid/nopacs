@@ -89,27 +89,27 @@ func (k Sending) JobTallies(ctx context.Context, id string) ([]tenant.JobTally, 
 // jobTalliesSQL reads a job's tallies: a range of job_tallies' key.
 const jobTalliesSQL = `SELECT tally, count FROM job_tallies WHERE job_id = ? LIMIT ?`
 
-// The lookups of SeenUIDs, each by a unique index or a key: scans' Series
-// Instance UID (its UNIQUE), their Study Instance UID (scans_by_study), and
+// The lookups of SeenUIDs, each by a unique index or a key: series' Series
+// Instance UID (its UNIQUE), their Study Instance UID (series_by_study), and
 // instances' SOP Instance UID (a unique index in SQLite, the key in
 // Postgres).
 const (
-	seenSeriesSQL   = `SELECT series_uid FROM scans WHERE series_uid IN (`
-	seenStudySQL    = `SELECT DISTINCT study_uid FROM scans WHERE study_uid IN (`
+	seenSeriesSQL   = `SELECT series_uid FROM series WHERE series_uid IN (`
+	seenStudySQL    = `SELECT DISTINCT study_uid FROM series WHERE study_uid IN (`
 	seenInstanceSQL = `SELECT sop_instance_uid FROM instances WHERE sop_instance_uid IN (`
 	// The same of what was archived as received: an instance that records
-	// no profile version, or a scan or study that holds one.
+	// no profile version, or a series or study that holds one.
 	plainInstanceSQL = `SELECT sop_instance_uid FROM instances WHERE profile_version_id IS NULL AND sop_instance_uid IN (`
-	plainSeriesSQL   = `SELECT s.series_uid FROM scans AS s WHERE EXISTS (SELECT 1 FROM instances AS i WHERE i.scan_id = s.id
+	plainSeriesSQL   = `SELECT s.series_uid FROM series AS s WHERE EXISTS (SELECT 1 FROM instances AS i WHERE i.series_id = s.id
 		AND i.profile_version_id IS NULL) AND s.series_uid IN (`
-	plainStudySQL = `SELECT DISTINCT s.study_uid FROM scans AS s WHERE EXISTS (SELECT 1 FROM instances AS i WHERE i.scan_id = s.id
+	plainStudySQL = `SELECT DISTINCT s.study_uid FROM series AS s WHERE EXISTS (SELECT 1 FROM instances AS i WHERE i.series_id = s.id
 		AND i.profile_version_id IS NULL) AND s.study_uid IN (`
 	// The same of what was archived de-identified: an instance that
-	// records a profile version, or a scan or study that holds one.
+	// records a profile version, or a series or study that holds one.
 	deidInstanceSQL = `SELECT sop_instance_uid FROM instances WHERE profile_version_id IS NOT NULL AND sop_instance_uid IN (`
-	deidSeriesSQL   = `SELECT s.series_uid FROM scans AS s WHERE EXISTS (SELECT 1 FROM instances AS i WHERE i.scan_id = s.id
+	deidSeriesSQL   = `SELECT s.series_uid FROM series AS s WHERE EXISTS (SELECT 1 FROM instances AS i WHERE i.series_id = s.id
 		AND i.profile_version_id IS NOT NULL) AND s.series_uid IN (`
-	deidStudySQL = `SELECT DISTINCT s.study_uid FROM scans AS s WHERE EXISTS (SELECT 1 FROM instances AS i WHERE i.scan_id = s.id
+	deidStudySQL = `SELECT DISTINCT s.study_uid FROM series AS s WHERE EXISTS (SELECT 1 FROM instances AS i WHERE i.series_id = s.id
 		AND i.profile_version_id IS NOT NULL) AND s.study_uid IN (`
 )
 

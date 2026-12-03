@@ -27,7 +27,7 @@ func openFiles() int {
 }
 
 // manySeries returns n copies of a corpus file, each the one instance of a
-// series of its own, so each is archived as a scan of its own.
+// series of its own, so each is archived as a series of its own.
 func manySeries(t *testing.T, n int) [][]byte {
 	t.Helper()
 	base := corpusFile(t, "MR_small.dcm")
@@ -35,17 +35,17 @@ func manySeries(t *testing.T, n int) [][]byte {
 	out := make([][]byte, n)
 	for i := range n {
 		suffix := fmt.Sprintf("%04d", 1000+i)
-		b := bytes.ReplaceAll(base, []byte(u.series), []byte(u.series[:len(u.series)-4]+suffix))
+		b := bytes.ReplaceAll(base, []byte(u.seriesUID), []byte(u.seriesUID[:len(u.seriesUID)-4]+suffix))
 		out[i] = bytes.ReplaceAll(b, []byte(u.sop), []byte(u.sop[:len(u.sop)-4]+suffix))
 	}
 	return out
 }
 
-// TestDICOMwebSearchHoldsOneScanOpen guards what a search of instances over
-// many scans holds: one scan's metadata file and storage open at a time,
+// TestDICOMwebSearchHoldsOneSeriesOpen guards what a search of instances over
+// many series holds: one series' metadata file and storage open at a time,
 // the one before closed when it moves on, so a search that passes 120
-// scans holds a few more files open than before it, never one per scan.
-func TestDICOMwebSearchHoldsOneScanOpen(t *testing.T) {
+// series holds a few more files open than before it, never one per series.
+func TestDICOMwebSearchHoldsOneSeriesOpen(t *testing.T) {
 	const n = 120
 	f := newPlaceFixture(t)
 	receiveArchive(t, f, manySeries(t, n))
@@ -77,6 +77,6 @@ func TestDICOMwebSearchHoldsOneScanOpen(t *testing.T) {
 		t.Fatalf("a search that matches nothing: %d %s", a.status, clipBody(a.body))
 	}
 	if rise := int(peak.Load()) - before; rise > 20 {
-		t.Errorf("a search over %d scans held %d more files open at its peak, want a few", n, rise)
+		t.Errorf("a search over %d series held %d more files open at its peak, want a few", n, rise)
 	}
 }

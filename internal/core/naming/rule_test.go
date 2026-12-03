@@ -53,7 +53,7 @@ func testHasher(t testing.TB) Hasher {
 // defaultWant is the default rule's labels for studyAttrs under testKey,
 // each hash computed outside Go with Python's hmac and base64 modules (and
 // the SHA-256 HMAC of the Patient ID also with openssl dgst -sha256 -hmac).
-var defaultWant = label.Path{Subject: "sub-3hsvpcs76azocuc3", Session: "ses-c5wqt65watttzhoo", Scan: "scan-v2wjualh6ydxyfox"}
+var defaultWant = label.Path{Patient: "pat-3hsvpcs76azocuc3", Study: "stu-c5wqt65watttzhoo", Series: "ser-v2wjualh6ydxyfox"}
 
 // TestDefault guards the default rule's labels on a well-formed study, and
 // that its written form survives Spec.
@@ -158,27 +158,27 @@ func TestParseAttribute(t *testing.T) {
 func TestParseRefuses(t *testing.T) {
 	d := DefaultSpec()
 	with := func(f func(*Spec)) Spec { s := d; f(&s); return s }
-	pat := func(attr, p, subject string) Spec {
-		return with(func(s *Spec) { s.PatternAttribute, s.Pattern, s.Subject = attr, p, subject })
+	pat := func(attr, p, patient string) Spec {
+		return with(func(s *Spec) { s.PatternAttribute, s.Pattern, s.Patient = attr, p, patient })
 	}
 	for name, s := range map[string]Spec{
-		"empty template":       with(func(s *Spec) { s.Subject = "" }),
-		"long template":        with(func(s *Spec) { s.Scan = strings.Repeat("{PatientID}", 30) }),
-		"unclosed":             with(func(s *Spec) { s.Subject = "{PatientID" }),
-		"stray close":          with(func(s *Spec) { s.Subject = "PatientID}" }),
-		"nested":               with(func(s *Spec) { s.Subject = "{{PatientID}}" }),
-		"empty placeholder":    with(func(s *Spec) { s.Subject = "x{}" }),
-		"unknown keyword":      with(func(s *Spec) { s.Subject = "{PatientFavoriteColor}" }),
-		"bad tag":              with(func(s *Spec) { s.Subject = "{(0010,00ZZ)}" }),
-		"meta tag":             with(func(s *Spec) { s.Subject = "{(0002,0003)}" }),
-		"space in literal":     with(func(s *Spec) { s.Subject = "sub {PatientID}" }),
-		"slash in literal":     with(func(s *Spec) { s.Subject = "a/{PatientID}" }),
-		"leading dot":          with(func(s *Spec) { s.Subject = ".{PatientID}" }),
-		"trailing dot":         with(func(s *Spec) { s.Subject = "{PatientID}." }),
-		"device prefix":        with(func(s *Spec) { s.Subject = "nul.{PatientID}" }),
-		"device constant":      with(func(s *Spec) { s.Subject = "CON" }),
-		"long constant":        with(func(s *Spec) { s.Subject = strings.Repeat("a", 129) }),
-		"part with no pattern": with(func(s *Spec) { s.Subject = "{subject}" }),
+		"empty template":       with(func(s *Spec) { s.Patient = "" }),
+		"long template":        with(func(s *Spec) { s.Series = strings.Repeat("{PatientID}", 30) }),
+		"unclosed":             with(func(s *Spec) { s.Patient = "{PatientID" }),
+		"stray close":          with(func(s *Spec) { s.Patient = "PatientID}" }),
+		"nested":               with(func(s *Spec) { s.Patient = "{{PatientID}}" }),
+		"empty placeholder":    with(func(s *Spec) { s.Patient = "x{}" }),
+		"unknown keyword":      with(func(s *Spec) { s.Patient = "{PatientFavoriteColor}" }),
+		"bad tag":              with(func(s *Spec) { s.Patient = "{(0010,00ZZ)}" }),
+		"meta tag":             with(func(s *Spec) { s.Patient = "{(0002,0003)}" }),
+		"space in literal":     with(func(s *Spec) { s.Patient = "sub {PatientID}" }),
+		"slash in literal":     with(func(s *Spec) { s.Patient = "a/{PatientID}" }),
+		"leading dot":          with(func(s *Spec) { s.Patient = ".{PatientID}" }),
+		"trailing dot":         with(func(s *Spec) { s.Patient = "{PatientID}." }),
+		"device prefix":        with(func(s *Spec) { s.Patient = "nul.{PatientID}" }),
+		"device constant":      with(func(s *Spec) { s.Patient = "CON" }),
+		"long constant":        with(func(s *Spec) { s.Patient = strings.Repeat("a", 129) }),
+		"part with no pattern": with(func(s *Spec) { s.Patient = "{patient}" }),
 		"pattern without attr": pat("", "(?P<s>.*)", "{s}"),
 		"attr without pattern": pat("PatientComments", "", "{PatientID}"),
 		"pattern bad attr":     pat("Nope", "(?P<s>.*)", "{s}"),
@@ -204,12 +204,12 @@ func TestParseRefuses(t *testing.T) {
 // tags, adjacent placeholders, and a pattern used by several labels.
 func TestParseAccepts(t *testing.T) {
 	for _, s := range []Spec{
-		{Subject: "phantom", Session: "{StudyDate}-{StudyInstanceUID}", Scan: "{SeriesNumber}{(0020,000E)}"},
-		{Subject: "s_{(0010,0020)}.v1", Session: "{StudyID}_{StudyDate}", Scan: "{SeriesInstanceUID}"},
-		{Subject: "CON{PatientID}", Session: "{StudyInstanceUID}", Scan: "{SeriesInstanceUID}"},
+		{Patient: "phantom", Study: "{StudyDate}-{StudyInstanceUID}", Series: "{SeriesNumber}{(0020,000E)}"},
+		{Patient: "s_{(0010,0020)}.v1", Study: "{StudyID}_{StudyDate}", Series: "{SeriesInstanceUID}"},
+		{Patient: "CON{PatientID}", Study: "{StudyInstanceUID}", Series: "{SeriesInstanceUID}"},
 		{
-			Subject: "{project}-{subject}", Session: "{visit}-{StudyInstanceUID}", Scan: "{SeriesInstanceUID}",
-			PatternAttribute: "(0010,4000)", Pattern: `(?P<project>[^^]+)\^(?P<subject>[^^]+)\^(?P<visit>[^^]+)`,
+			Patient: "{project}-{patient}", Study: "{visit}-{StudyInstanceUID}", Series: "{SeriesInstanceUID}",
+			PatternAttribute: "(0010,4000)", Pattern: `(?P<project>[^^]+)\^(?P<patient>[^^]+)\^(?P<visit>[^^]+)`,
 		},
 	} {
 		if _, err := Parse(s); err != nil {
@@ -222,9 +222,9 @@ func TestParseAccepts(t *testing.T) {
 // and the faults of the attribute and of a part.
 func TestPattern(t *testing.T) {
 	r, err := Parse(Spec{
-		Subject: "{subject}", Session: "{visit}-{StudyInstanceUID}", Scan: "{SeriesNumber}",
+		Patient: "{patient}", Study: "{visit}-{StudyInstanceUID}", Series: "{SeriesNumber}",
 		PatternAttribute: "PatientComments",
-		Pattern:          `(?m)^(?P<project>[A-Za-z0-9]+)\^(?P<subject>[A-Za-z0-9 ]+)\^(?P<visit>[A-Za-z0-9]*)$`,
+		Pattern:          `(?m)^(?P<project>[A-Za-z0-9]+)\^(?P<patient>[A-Za-z0-9 ]+)\^(?P<visit>[A-Za-z0-9]*)$`,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -234,7 +234,7 @@ func TestPattern(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Subject != "Sub01" || got.Session != "Visit2-1.2.826.0.1.3680043.8.498.1" || got.Scan != "3" {
+	if got.Patient != "Sub01" || got.Study != "Visit2-1.2.826.0.1.3680043.8.498.1" || got.Series != "3" {
 		t.Fatalf("%+v", got)
 	}
 	tag := kw(t, "PatientComments")
@@ -275,9 +275,9 @@ func isFault(err error, f Fault) bool {
 // the faults of a date and a number are covered too.
 func TestLabelsFaults(t *testing.T) {
 	dated, err := Parse(Spec{
-		Subject: "{PatientID}",
-		Session: "{StudyDate}-{StudyInstanceUID}",
-		Scan:    "{SeriesNumber}-{SeriesInstanceUID}",
+		Patient: "{PatientID}",
+		Study:   "{StudyDate}-{StudyInstanceUID}",
+		Series:  "{SeriesNumber}-{SeriesInstanceUID}",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -289,21 +289,21 @@ func TestLabelsFaults(t *testing.T) {
 		level string
 		fault Fault
 	}{
-		{"missing", "PatientID", "<missing>", "subject", Missing},
-		{"empty", "PatientID", "", "subject", Empty},
-		{"space", "PatientID", "Jane Doe", "subject", BadCharacter},
-		{"caret", "PatientID", "Doe^Jane", "subject", BadCharacter},
-		{"slash", "PatientID", "Jane/Doe", "subject", BadCharacter},
-		{"too long", "PatientID", "Jane" + strings.Repeat("x", 125), "subject", TooLong},
-		{"device", "PatientID", "con", "subject", BadLabel},
-		{"leading dot", "PatientID", ".JaneDoe", "subject", BadLabel},
-		{"trailing dot", "PatientID", "JaneDoe.", "subject", BadLabel},
-		{"the shape of a stable id", "PatientID", "sub_aaaaaaaaaaaaaaaa", "subject", BadLabel},
-		{"date empty", "StudyDate", "", "session", Empty},
-		{"bad uid", "StudyInstanceUID", "1.02.3", "session", BadUID},
-		{"uid padded", "SeriesInstanceUID", "1.2.3\x00", "scan", BadCharacter},
-		{"number signed", "SeriesNumber", "+3", "scan", BadCharacter},
-		{"number padded", "SeriesNumber", " 3", "scan", BadCharacter},
+		{"missing", "PatientID", "<missing>", "patient", Missing},
+		{"empty", "PatientID", "", "patient", Empty},
+		{"space", "PatientID", "Jane Doe", "patient", BadCharacter},
+		{"caret", "PatientID", "Doe^Jane", "patient", BadCharacter},
+		{"slash", "PatientID", "Jane/Doe", "patient", BadCharacter},
+		{"too long", "PatientID", "Jane" + strings.Repeat("x", 125), "patient", TooLong},
+		{"device", "PatientID", "con", "patient", BadLabel},
+		{"leading dot", "PatientID", ".JaneDoe", "patient", BadLabel},
+		{"trailing dot", "PatientID", "JaneDoe.", "patient", BadLabel},
+		{"the shape of a stable id", "PatientID", "pat_aaaaaaaaaaaaaaaa", "patient", BadLabel},
+		{"date empty", "StudyDate", "", "study", Empty},
+		{"bad uid", "StudyInstanceUID", "1.02.3", "study", BadUID},
+		{"uid padded", "SeriesInstanceUID", "1.2.3\x00", "series", BadCharacter},
+		{"number signed", "SeriesNumber", "+3", "series", BadCharacter},
+		{"number padded", "SeriesNumber", " 3", "series", BadCharacter},
 	} {
 		a := studyAttrs(t)
 		if c.value == "<missing>" {
@@ -332,7 +332,7 @@ func TestLabelsFaults(t *testing.T) {
 	}
 	// Two values that are each valid can join into a label that is too long.
 	long := strings.Repeat("1", 64)
-	r, _ := Parse(Spec{Subject: "{PatientID}{AccessionNumber}", Session: "{StudyInstanceUID}", Scan: "{SeriesInstanceUID}"})
+	r, _ := Parse(Spec{Patient: "{PatientID}{AccessionNumber}", Study: "{StudyInstanceUID}", Series: "{SeriesInstanceUID}"})
 	a = studyAttrs(t)
 	a[kw(t, "PatientID")], a[kw(t, "AccessionNumber")] = long, long+"1"
 	if _, err := r.Labels(a, nil); !isFault(err, BadLabel) {
@@ -344,7 +344,7 @@ func TestLabelsFaults(t *testing.T) {
 // quoted away by a trailing \Q or escaped by an unbalanced pattern: such a
 // pattern is either refused or still matches whole values only.
 func TestPatternAnchorsHold(t *testing.T) {
-	r, err := Parse(Spec{Subject: "{s}", Session: "{StudyInstanceUID}", Scan: "{SeriesInstanceUID}",
+	r, err := Parse(Spec{Patient: "{s}", Study: "{StudyInstanceUID}", Series: "{SeriesInstanceUID}",
 		PatternAttribute: "PatientComments", Pattern: `(?P<s>a+)\Q`})
 	if err != nil {
 		t.Fatal(err)
@@ -352,7 +352,7 @@ func TestPatternAnchorsHold(t *testing.T) {
 	a := studyAttrs(t)
 	tag := kw(t, "PatientComments")
 	a[tag] = "aa"
-	if p, err := r.Labels(a, nil); err != nil || p.Subject != "aa" {
+	if p, err := r.Labels(a, nil); err != nil || p.Patient != "aa" {
 		t.Fatalf("%+v %v", p, err)
 	}
 	a[tag] = "aab"
@@ -366,11 +366,11 @@ func TestPatternAnchorsHold(t *testing.T) {
 func FuzzTemplate(f *testing.F) {
 	for _, s := range []string{"{PatientID}", "{StudyDate}-{StudyInstanceUID}", "a{(0010,4000)}b", "{", "}", "{{}}",
 		".{PatientID}", "nul.{PatientID}", "CON", "x{PatientID}.", "{(7FE0,0010)}", "{sub}",
-		"sub-{#PatientID}", "{#(0010,4000)}", "{#}", "{##PatientID}", "{#sub}", "a{#StudyInstanceUID}.", strings.Repeat("{#PatientID}", 8)} {
+		"pat-{#PatientID}", "{#(0010,4000)}", "{#}", "{##PatientID}", "{#sub}", "a{#StudyInstanceUID}.", strings.Repeat("{#PatientID}", 8)} {
 		f.Add(s, "SUB-1", "20240101")
 	}
 	f.Fuzz(func(t *testing.T, tmpl, v1, v2 string) {
-		r, err := Parse(Spec{Subject: tmpl, Session: "{StudyInstanceUID}", Scan: "{SeriesInstanceUID}"})
+		r, err := Parse(Spec{Patient: tmpl, Study: "{StudyInstanceUID}", Series: "{SeriesInstanceUID}"})
 		if err != nil {
 			return
 		}
@@ -402,7 +402,7 @@ func FuzzPattern(f *testing.F) {
 		f.Add(s, "Proj^Sub01")
 	}
 	f.Fuzz(func(t *testing.T, pattern, value string) {
-		r, err := Parse(Spec{Subject: "{s}", Session: "{#s}", Scan: "{SeriesInstanceUID}",
+		r, err := Parse(Spec{Patient: "{s}", Study: "{#s}", Series: "{SeriesInstanceUID}",
 			PatternAttribute: "PatientComments", Pattern: pattern})
 		if err != nil {
 			return
@@ -421,7 +421,7 @@ func TestPlain(t *testing.T) {
 	if got := Default().Plain(); len(got) != 0 {
 		t.Errorf("the default rule: %v", got)
 	}
-	r, err := Parse(Spec{Subject: "sub-{PatientID}", Session: "ses-{#StudyInstanceUID}-{PatientID}", Scan: "scan-{site}",
+	r, err := Parse(Spec{Patient: "pat-{PatientID}", Study: "stu-{#StudyInstanceUID}-{PatientID}", Series: "ser-{site}",
 		PatternAttribute: "PatientComments", Pattern: `(?P<site>[a-z]+)`})
 	if err != nil {
 		t.Fatal(err)

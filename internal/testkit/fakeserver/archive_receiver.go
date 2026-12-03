@@ -282,7 +282,7 @@ func trialKey(tenant, receiver, profile string, version int32) string {
 }
 
 // TryReceiverProfile answers a trial over a receiver with three files of one
-// session, none held, and records it. A version that does not exist is not
+// study, none held, and records it. A version that does not exist is not
 // found; version 0 is the latest.
 func (h receiverHandler) TryReceiverProfile(_ context.Context, req *v1.TryReceiverProfileRequest) (*v1.TryReceiverProfileResponse, error) {
 	s := h.s
@@ -306,7 +306,7 @@ func (h receiverHandler) TryReceiverProfile(_ context.Context, req *v1.TryReceiv
 	s.arch.trials[trialKey(req.GetTenant(), req.GetReceiver(), req.GetProfile(), version)] = 0
 	return &v1.TryReceiverProfileResponse{
 		Profile: req.GetProfile(), ProfileVersion: version, Tried: timestamppb.New(s.now()),
-		Sessions: 1, Files: 3, Changed: 2, Unchanged: 1,
+		Studies: 1, Files: 3, Changed: 2, Unchanged: 1,
 		Elements: []*v1.ChangeElement{{Tag: "00100010", Action: "replace", Files: 2}, {Tag: "00100020", Action: "remove", Files: 2}},
 	}, nil
 }

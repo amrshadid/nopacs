@@ -17,28 +17,28 @@ import (
 )
 
 // Queue is the part of the tenant's database the worker writes: the claims
-// of replicas' scans, their leases, their ends and failures, and a copy's
-// damage found on read back; and the row of a scan it reads, for the
+// of replicas' series, their leases, their ends and failures, and a copy's
+// damage found on read back; and the row of a series it reads, for the
 // manifest digest the replica holds verified (tenant.Replication).
 type Queue interface {
-	ReplicaScan(ctx context.Context, replica, seriesUID string) (tenant.ReplicaScan, error)
-	ClaimReplicaScans(ctx context.Context, owner string, now time.Time, lease time.Duration, limit int) ([]tenant.ReplicaClaim, error)
-	RenewReplicaScan(ctx context.Context, fence tenant.ReplicaFence, now time.Time, lease time.Duration) error
-	EndReplicaScan(ctx context.Context, fence tenant.ReplicaFence, manifest tenant.SHA256, now time.Time) (tenant.ReplicaScanState, error)
-	FailReplicaScan(ctx context.Context, f tenant.ReplicaFailure) error
+	ReplicaSeries(ctx context.Context, replica, seriesUID string) (tenant.ReplicaSeries, error)
+	ClaimReplicaSeries(ctx context.Context, owner string, now time.Time, lease time.Duration, limit int) ([]tenant.ReplicaClaim, error)
+	RenewReplicaSeries(ctx context.Context, fence tenant.ReplicaFence, now time.Time, lease time.Duration) error
+	EndReplicaSeries(ctx context.Context, fence tenant.ReplicaFence, manifest tenant.SHA256, now time.Time) (tenant.ReplicaSeriesState, error)
+	FailReplicaSeries(ctx context.Context, f tenant.ReplicaFailure) error
 	RecordReplicaDamage(ctx context.Context, d tenant.ReplicaDamageRecord) (bool, error)
 }
 
-// Catalog is the part of the catalog the worker reads: the instances a scan
+// Catalog is the part of the catalog the worker reads: the instances a series
 // holds now, which a delete's hidden instances are not among, each of
 // whose manifest lines must agree with its row (tenant.InstanceReads); and
-// the scan's row, for the manifest digest it is committed at
+// the series' row, for the manifest digest it is committed at
 // (tenant.Catalog), which a copy that did not end reads to tell what it put
-// that the catalog no longer names. A Catalog that is also HiddenScans
-// lets that copy keep what it put of a scan a delete still undoable hides.
+// that the catalog no longer names. A Catalog that is also HiddenSeries
+// lets that copy keep what it put of a series a delete still undoable hides.
 type Catalog interface {
-	ListHeldInstances(ctx context.Context, path label.Path, page master.Page) ([]tenant.ScanInstance, string, error)
-	CatalogScan(ctx context.Context, path label.Path) (tenant.CatalogScan, error)
+	ListHeldInstances(ctx context.Context, path label.Path, page master.Page) ([]tenant.SeriesInstance, string, error)
+	CatalogSeries(ctx context.Context, path label.Path) (tenant.CatalogSeries, error)
 }
 
 // WritePause is the gate every write to a tenant's storage asks before it
@@ -59,28 +59,28 @@ type OpenFunc func(ctx context.Context, storage string) (blob.Store, error)
 
 // The defaults of a Config's bounds.
 const (
-	// DefaultLease is how long a claim holds a scan; the worker renews it
+	// DefaultLease is how long a claim holds a series; the worker renews it
 	// every third of it. Each put ends by the due its lease's last renewal
 	// returned less the margin (Config.PutMargin), so it has at least half
 	// the lease; the lease must be longer than twice the time the largest
 	// object takes to put on the slowest replica.
 	DefaultLease = time.Minute
-	// DefaultBatch is how many scans one claim leases.
+	// DefaultBatch is how many series one claim leases.
 	DefaultBatch = 16
-	// DefaultScans is how many claimed scans are copied at once.
-	DefaultScans = 4
+	// DefaultSeries is how many claimed series are copied at once.
+	DefaultSeries = 4
 	// DefaultParallel is how many objects are copied at once to one
-	// replica, across every scan: it bounds the memory the streams hold and
+	// replica, across every series: it bounds the memory the streams hold and
 	// the load on the replica.
 	DefaultParallel = 4
 	// DefaultIdle is how long Run waits after a claim that found nothing.
 	DefaultIdle = 5 * time.Second
 	// DefaultRetryMin and DefaultRetryMax bound the wait before a failed
-	// scan is due again: it doubles with each failure in a row on its
+	// series is due again: it doubles with each failure in a row on its
 	// replica, from the first to the second.
 	DefaultRetryMin = 30 * time.Second
 	DefaultRetryMax = 30 * time.Minute
-	// DefaultChangedDelay is how long a scan whose primary changed under
+	// DefaultChangedDelay is how long a series whose primary changed under
 	// the copy waits before it is due again: a reception in flight has
 	// written its next manifest and commits within seconds.
 	DefaultChangedDelay = 5 * time.Second
@@ -100,11 +100,11 @@ type Config struct {
 	Now func() time.Time
 	// Owner names this worker in its claims.
 	Owner string
-	// Lease, Batch, Scans, Parallel, Idle, RetryMin, RetryMax and
+	// Lease, Batch, Series, Parallel, Idle, RetryMin, RetryMax and
 	// ChangedDelay are the bounds above; zero takes the default.
 	Lease        time.Duration
 	Batch        int
-	Scans        int
+	Series       int
 	Parallel     int
 	Idle         time.Duration
 	RetryMin     time.Duration
@@ -140,7 +140,7 @@ type seams struct {
 	sleep func(ctx context.Context, d time.Duration) error
 }
 
-// Worker copies the scans of primaries to their replicas. It is safe for
+// Worker copies the series of primaries to their replicas. It is safe for
 // concurrent use; Run is called once.
 type Worker struct {
 	cfg  Config
@@ -169,7 +169,7 @@ func New(cfg Config) (*Worker, error) {
 	if cfg.Owner == "" {
 		return nil, fault.New(fault.Invalid, "replicate: the worker needs an owner name for its claims")
 	}
-	if cfg.Lease < 0 || cfg.Batch < 0 || cfg.Batch > tenant.MaxReplicaClaim || cfg.Scans < 0 || cfg.Parallel < 0 || cfg.Idle < 0 ||
+	if cfg.Lease < 0 || cfg.Batch < 0 || cfg.Batch > tenant.MaxReplicaClaim || cfg.Series < 0 || cfg.Parallel < 0 || cfg.Idle < 0 ||
 		cfg.RetryMin < 0 || cfg.RetryMax < 0 || cfg.ChangedDelay < 0 {
 		return nil, fault.New(fault.Invalid, "replicate: a bound is negative, or the batch is above the most a claim leases")
 	}
@@ -189,7 +189,7 @@ func New(cfg Config) (*Worker, error) {
 	def(&cfg.RetryMax, DefaultRetryMax)
 	def(&cfg.ChangedDelay, DefaultChangedDelay)
 	defInt(&cfg.Batch, DefaultBatch)
-	defInt(&cfg.Scans, DefaultScans)
+	defInt(&cfg.Series, DefaultSeries)
 	defInt(&cfg.Parallel, DefaultParallel)
 	if cfg.RetryMax < cfg.RetryMin {
 		cfg.RetryMax = cfg.RetryMin
@@ -246,7 +246,7 @@ func (w *Worker) pacing(replica string) (*pace.Pacer, int64) {
 	return p, rate
 }
 
-// Wake asks a waiting Run to claim again at once: a commit that made scans
+// Wake asks a waiting Run to claim again at once: a commit that made series
 // pending calls it so a copy need not wait for the next poll.
 func (w *Worker) Wake() {
 	select {
@@ -265,7 +265,7 @@ func (w *Worker) Run(ctx context.Context) error {
 			return nil
 		}
 		if err != nil {
-			w.log.Warn("replicas: the claim of scans to copy failed; it is tried again", "kind", fault.KindOf(err).String())
+			w.log.Warn("replicas: the claim of series to copy failed; it is tried again", "kind", fault.KindOf(err).String())
 		}
 		if err == nil && pass.Claimed >= w.cfg.Batch {
 			continue
@@ -284,10 +284,10 @@ func (w *Worker) Run(ctx context.Context) error {
 
 // Pass is what one RunOnce did.
 type Pass struct {
-	// Claimed counts the scans claimed.
+	// Claimed counts the series claimed.
 	Claimed int
 	// InStep counts those ended in step; Again those ended but not in
-	// step, a change of the scan published while it copied or a purge of
+	// step, a change of the series published while it copied or a purge of
 	// it unfinished, whose manifest is not put until it ends; Failed those
 	// whose failure was recorded; Stopped those left to their lease (a
 	// lease lost or a stop).
@@ -296,8 +296,8 @@ type Pass struct {
 	Bytes int64
 }
 
-// RunOnce claims one batch of scans and copies them, at most Scans at once,
-// and returns what it did. An error is a claim that failed; a scan's own
+// RunOnce claims one batch of series and copies them, at most Series at once,
+// and returns what it did. An error is a claim that failed; a series' own
 // failure is recorded on its row and counted in the Pass.
 func (w *Worker) RunOnce(ctx context.Context) (Pass, error) {
 	w.readRate(ctx)
@@ -305,7 +305,7 @@ func (w *Worker) RunOnce(ctx context.Context) (Pass, error) {
 	// The claims' leases are due a lease after this time, the database's
 	// lease_until: each put's deadline is counted from it.
 	claimed := w.cfg.Now()
-	claims, err := w.cfg.Queue.ClaimReplicaScans(cctx, w.cfg.Owner, claimed, w.cfg.Lease, w.cfg.Batch)
+	claims, err := w.cfg.Queue.ClaimReplicaSeries(cctx, w.cfg.Owner, claimed, w.cfg.Lease, w.cfg.Batch)
 	cancel()
 	if err != nil {
 		return Pass{}, err
@@ -318,13 +318,13 @@ func (w *Worker) RunOnce(ctx context.Context) (Pass, error) {
 	defer stores.close()
 	var mu sync.Mutex
 	var wg sync.WaitGroup
-	sem := make(chan struct{}, w.cfg.Scans)
+	sem := make(chan struct{}, w.cfg.Series)
 	for _, c := range claims {
 		sem <- struct{}{}
 		wg.Add(1)
 		go func(c tenant.ReplicaClaim) {
 			defer func() { <-sem; wg.Done() }()
-			out, n := w.copyScan(ctx, c, claimed, stores)
+			out, n := w.copySeries(ctx, c, claimed, stores)
 			mu.Lock()
 			defer mu.Unlock()
 			pass.Bytes += n
@@ -346,7 +346,7 @@ func (w *Worker) RunOnce(ctx context.Context) (Pass, error) {
 
 // putTimeout bounds one put on a replica, and one read back: shorter than
 // the lease, so a storage that hangs fails the put while the lease still
-// holds, rather than keeping the scan claimed by renewals for ever.
+// holds, rather than keeping the series claimed by renewals for ever.
 func (w *Worker) putTimeout() time.Duration { return w.cfg.Lease - w.cfg.Lease/6 }
 
 // slot takes one of the replica's copy slots, waiting for one, and returns
@@ -367,7 +367,7 @@ func (w *Worker) slot(ctx context.Context, replica string) (func(), error) {
 	}
 }
 
-// retryAfter returns when a scan of the replica that just failed is due
+// retryAfter returns when a series of the replica that just failed is due
 // again, and counts the failure: RetryMin doubled for each failure in a
 // row before it, at most RetryMax.
 func (w *Worker) retryAfter(replica string, now time.Time) time.Time {

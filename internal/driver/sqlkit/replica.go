@@ -130,7 +130,7 @@ func (k Sending) DetachReplica(ctx context.Context, d tenant.ReplicaDetach, audi
 			if switching, err = switchRunning(ctx, tx, r.ReplicaOf); err != nil {
 				return err
 			}
-			err = tx.Query(ctx, `SELECT DISTINCT c.id FROM corrections AS c JOIN correction_scans AS cs ON cs.correction_id = c.id
+			err = tx.Query(ctx, `SELECT DISTINCT c.id FROM corrections AS c JOIN correction_series AS cs ON cs.correction_id = c.id
 				WHERE c.state IN ('committed', 'purging') AND cs.storage = ? ORDER BY c.id`, []any{r.ReplicaOf}, func(row Row) error {
 				var id string
 				err := row.Scan(&id)
@@ -157,7 +157,7 @@ func (k Sending) DetachReplica(ctx context.Context, d tenant.ReplicaDetach, audi
 		if err := k.cancelReplicateJobs(ctx, tx, d.Replica, d.Now); err != nil {
 			return err
 		}
-		for _, q := range []string{`DELETE FROM replica_damage WHERE replica = ?`, `DELETE FROM replica_scans WHERE replica = ?`,
+		for _, q := range []string{`DELETE FROM replica_damage WHERE replica = ?`, `DELETE FROM replica_series WHERE replica = ?`,
 			`DELETE FROM replica_totals WHERE replica = ?`, `DELETE FROM correction_records_owed WHERE storage = ?`} {
 			if _, err := tx.Exec(ctx, q, d.Replica); err != nil {
 				return err
@@ -230,7 +230,7 @@ func (k Sending) BackfillReplica(ctx context.Context, b tenant.ReplicaBackfill, 
 		// change counted too: that copy then ends not in step, and the row
 		// is claimed again as the backfill's.
 		const inStep = `state = 'in_step'`
-		if _, err := tx.Exec(ctx, `UPDATE replica_scans SET
+		if _, err := tx.Exec(ctx, `UPDATE replica_series SET
 			state = CASE WHEN `+inStep+` THEN 'pending' ELSE state END,
 			queued_at = CASE WHEN `+inStep+` THEN ? ELSE queued_at END,
 			due = CASE WHEN `+inStep+` THEN ? ELSE due END,
@@ -240,10 +240,10 @@ func (k Sending) BackfillReplica(ctx context.Context, b tenant.ReplicaBackfill, 
 			k.D.Time(now), k.D.Time(now), k.D.Bool(true), replica, k.D.Bool(false)); err != nil {
 			return err
 		}
-		// The job counts every scan the replica owes its backfill now,
+		// The job counts every series the replica owes its backfill now,
 		// those a canceled job of it left owed among them.
 		var marked int64
-		if _, err := tx.QueryRow(ctx, `SELECT count(*) FROM replica_scans WHERE replica = ? AND backfill = ?`,
+		if _, err := tx.QueryRow(ctx, `SELECT count(*) FROM replica_series WHERE replica = ? AND backfill = ?`,
 			[]any{replica, k.D.Bool(true)}, &marked); err != nil {
 			return err
 		}
@@ -275,13 +275,13 @@ func (k Sending) BackfillReplica(ctx context.Context, b tenant.ReplicaBackfill, 
 
 // replicaStatusColumns are a replica's status as ListReplicas reads it: the
 // replica and its primary's places (for SharesBucket), its counts, its
-// oldest row not in step (replica_scans_lagging) and its recalls not ended
+// oldest row not in step (replica_series_lagging) and its recalls not ended
 // (recalls_by_state).
 const replicaStatusColumns = `r.name, r.replica_of, r.tier, r.type, r.s3_endpoint, r.s3_bucket,
 	coalesce(p.type, ''), coalesce(p.s3_endpoint, ''), coalesce(p.s3_bucket, ''),
 	t.pending, t.copying, t.in_step, t.damaged, t.objects_damaged, t.backfill, t.attached_at, t.backfill_done_at,
 	t.last_fault, t.last_fault_at,
-	(SELECT min(q.queued_at) FROM replica_scans AS q WHERE q.replica = r.name AND q.queued_at IS NOT NULL),
+	(SELECT min(q.queued_at) FROM replica_series AS q WHERE q.replica = r.name AND q.queued_at IS NOT NULL),
 	(SELECT count(*) FROM recalls AS c WHERE c.state IN ('requested', 'in_progress') AND c.storage = r.name)`
 
 // scanReplicaStatus reads one row of replicaStatusColumns.
@@ -350,24 +350,24 @@ func (k Sending) ListReplicas(ctx context.Context, primary string, page master.P
 	return out, EncodeCursor(ListReplicas, binding, last.Primary, last.Replica), nil
 }
 
-// ReplicaScan implements tenant.Replication.
-func (k Sending) ReplicaScan(ctx context.Context, replica, seriesUID string) (tenant.ReplicaScan, error) {
+// ReplicaSeries implements tenant.Replication.
+func (k Sending) ReplicaSeries(ctx context.Context, replica, seriesUID string) (tenant.ReplicaSeries, error) {
 	if err := tenant.ValidateName("storage", replica); err != nil {
-		return tenant.ReplicaScan{}, err
+		return tenant.ReplicaSeries{}, err
 	}
 	if err := tenant.ValidateSeriesUID(seriesUID); err != nil {
-		return tenant.ReplicaScan{}, err
+		return tenant.ReplicaSeries{}, err
 	}
-	var out tenant.ReplicaScan
-	err := k.Host.Read(ctx, "the replica's scan cannot be read", func(tx SendingTx) error {
+	var out tenant.ReplicaSeries
+	err := k.Host.Read(ctx, "the replica's series cannot be read", func(tx SendingTx) error {
 		row, found, err := replicaRowIn(ctx, tx, replica, seriesUID, "")
 		if err != nil {
 			return err
 		}
 		if !found {
-			return notFound("the replica holds no row of this scan")
+			return notFound("the replica holds no row of this series")
 		}
-		out = row.ReplicaScan
+		out = row.ReplicaSeries
 		return nil
 	})
 	return out, err
@@ -388,15 +388,15 @@ func (k Sending) InStepReplicas(ctx context.Context, seriesUIDs []string) (map[s
 		args[i] = u
 	}
 	// #nosec G202 -- marks are placeholders only; values are parameters.
-	query := `SELECT r.series_uid, r.replica FROM replica_scans AS r JOIN scans AS s ON s.series_uid = r.series_uid
+	query := `SELECT r.series_uid, r.replica FROM replica_series AS r JOIN series AS s ON s.series_uid = r.series_uid
 		JOIN storages AS p ON p.name = r.replica AND p.replica_of = s.storage
 		WHERE r.series_uid IN (` + marks + `) AND r.state = 'in_step' AND ` + sameManifest + ` ORDER BY r.series_uid, r.replica`
 	err := k.Host.Read(ctx, "the replicas in step cannot be read", func(tx SendingTx) error {
 		clear(out)
 		return tx.Query(ctx, query, args, func(r Row) error {
-			var series, replica string
-			err := r.Scan(&series, &replica)
-			out[series] = append(out[series], replica)
+			var seriesUID, replica string
+			err := r.Scan(&seriesUID, &replica)
+			out[seriesUID] = append(out[seriesUID], replica)
 			return err
 		})
 	})
@@ -406,70 +406,70 @@ func (k Sending) InStepReplicas(ctx context.Context, seriesUIDs []string) (map[s
 	return out, nil
 }
 
-// claimedScan is what the catalog says of a claimed row's scan.
-type claimedScan struct {
-	study, storage string
-	path           label.Path
-	manifest       []byte
+// claimedSeries is what the catalog says of a claimed row's series.
+type claimedSeries struct {
+	studyUID, storage string
+	path              label.Path
+	manifest          []byte
 }
 
-// scanOfSeries reads the catalog's scan of a series, and whether it holds
+// seriesOfUID reads the catalog's series of a Series Instance UID, and whether it holds
 // one.
-func scanOfSeries(ctx context.Context, tx SendingTx, series string) (claimedScan, bool, error) {
-	var s claimedScan
-	found, err := tx.QueryRow(ctx, `SELECT study_uid, storage, subject_label, session_label, label, manifest_sha256 FROM scans
-		WHERE series_uid = ?`, []any{series}, &s.study, &s.storage, &s.path.Subject, &s.path.Session, &s.path.Scan, &s.manifest)
+func seriesOfUID(ctx context.Context, tx SendingTx, seriesUID string) (claimedSeries, bool, error) {
+	var s claimedSeries
+	found, err := tx.QueryRow(ctx, `SELECT study_uid, storage, patient_label, study_label, label, manifest_sha256 FROM series
+		WHERE series_uid = ?`, []any{seriesUID}, &s.studyUID, &s.storage, &s.path.Patient, &s.path.Study, &s.path.Series, &s.manifest)
 	return s, found, err
 }
 
 // The claim's two reads, each in the order of its index and cut to its
 // limit, so a claim reads its rows from the index in order and sorts none,
-// however long the backlog: replica_scans_due, the rows due earliest first;
-// replica_scans_leased, the leases ended.
+// however long the backlog: replica_series_due, the rows due earliest first;
+// replica_series_leased, the leases ended.
 //
-// A scan whose instance delete is purging is claimed like any other: a
-// purge can wait for years under a hold, and new arrivals in the scan must
+// A series whose instance delete is purging is claimed like any other: a
+// purge can wait for years under a hold, and new arrivals in the series must
 // reach the replica meanwhile. The claim names the instances a purging
 // correction hides (ReplicaClaim.Purging): the copy skips their objects and
 // puts no manifest and no sidecar while the purge is unfinished, since the
 // catalog's manifest is the one the purge is replacing and, put on the
 // replica after the purge rewrote it there, would name the deleted SOP
-// Instance UID again. Such a copy never ends in step (EndReplicaScan); the
-// row waits, pending, until FinishPurge gives the scan its new manifest and
+// Instance UID again. Such a copy never ends in step (EndReplicaSeries); the
+// row waits, pending, until FinishPurge gives the series its new manifest and
 // queues it again.
 const (
-	replicaDueSQL = `SELECT replica, series_uid FROM replica_scans WHERE state IN ('pending', 'damaged') AND due <= ?
+	replicaDueSQL = `SELECT replica, series_uid FROM replica_series WHERE state IN ('pending', 'damaged') AND due <= ?
 		ORDER BY due, replica, series_uid LIMIT ?`
-	replicaLeaseEndedSQL = `SELECT replica, series_uid FROM replica_scans WHERE state = 'copying' AND lease_until <= ?
+	replicaLeaseEndedSQL = `SELECT replica, series_uid FROM replica_series WHERE state = 'copying' AND lease_until <= ?
 		ORDER BY lease_until, replica, series_uid LIMIT ?`
 )
 
 // purgeWaitRetry is how long a row whose copy left out the manifest of a
-// scan with a purge unfinished waits before it is claimed again, when
-// nothing queues it sooner: FinishPurge and every commit of the scan queue
+// series with a purge unfinished waits before it is claimed again, when
+// nothing queues it sooner: FinishPurge and every commit of the series queue
 // it at once, so this only bounds how long a lost wake-up can leave the
-// replica behind, while a purge held for years copies the scan once a day
+// replica behind, while a purge held for years copies the series once a day
 // at most.
 const purgeWaitRetry = 24 * time.Hour
 
-// purgingHiddenSQL selects the SOP Instance UIDs of a scan, by its series
+// purgingHiddenSQL selects the SOP Instance UIDs of a series, by its series
 // UID, that a correction in state purging hides.
 const purgingHiddenSQL = `SELECT h.sop_instance_uid FROM hidden_instances AS h JOIN corrections AS c ON c.id = h.correction_id
-	JOIN scans AS s ON s.id = h.scan_id WHERE c.state = 'purging' AND s.series_uid = ? ORDER BY h.sop_instance_uid`
+	JOIN series AS s ON s.id = h.series_id WHERE c.state = 'purging' AND s.series_uid = ? ORDER BY h.sop_instance_uid`
 
-// ClaimReplicaScans implements tenant.Replication.
-func (k Sending) ClaimReplicaScans(ctx context.Context, owner string, now time.Time, lease time.Duration, limit int) ([]tenant.ReplicaClaim, error) {
+// ClaimReplicaSeries implements tenant.Replication.
+func (k Sending) ClaimReplicaSeries(ctx context.Context, owner string, now time.Time, lease time.Duration, limit int) ([]tenant.ReplicaClaim, error) {
 	if err := tenant.ValidateReplicaClaim(owner, now, lease, limit); err != nil {
 		return nil, err
 	}
 	var out []tenant.ReplicaClaim
-	err := k.Host.Write(ctx, "the replicas' scans cannot be claimed", func(tx SendingTx) error {
+	err := k.Host.Write(ctx, "the replicas' series cannot be claimed", func(tx SendingTx) error {
 		out = nil
-		type key struct{ replica, series string }
+		type key struct{ replica, seriesUID string }
 		var keys []key
 		collect := func(r Row) error {
 			var x key
-			err := r.Scan(&x.replica, &x.series)
+			err := r.Scan(&x.replica, &x.seriesUID)
 			keys = append(keys, x)
 			return err
 		}
@@ -482,7 +482,7 @@ func (k Sending) ClaimReplicaScans(ctx context.Context, owner string, now time.T
 			}
 		}
 		for _, x := range keys {
-			c, ok, err := k.claimOne(ctx, tx, x.replica, x.series, owner, now, lease)
+			c, ok, err := k.claimOne(ctx, tx, x.replica, x.seriesUID, owner, now, lease)
 			if err != nil {
 				return err
 			}
@@ -499,11 +499,11 @@ func (k Sending) ClaimReplicaScans(ctx context.Context, owner string, now time.T
 }
 
 // claimOne leases one row the claim selected, or drops it when the catalog
-// no longer holds its scan on the replica's primary; false when it was
+// no longer holds its series on the replica's primary; false when it was
 // dropped.
-func (k Sending) claimOne(ctx context.Context, tx SendingTx, replica, series, owner string, now time.Time,
+func (k Sending) claimOne(ctx context.Context, tx SendingTx, replica, seriesUID, owner string, now time.Time,
 	lease time.Duration) (tenant.ReplicaClaim, bool, error) {
-	row, found, err := replicaRowIn(ctx, tx, replica, series, "")
+	row, found, err := replicaRowIn(ctx, tx, replica, seriesUID, "")
 	if err != nil || !found {
 		return tenant.ReplicaClaim{}, false, err
 	}
@@ -511,15 +511,15 @@ func (k Sending) claimOne(ctx context.Context, tx SendingTx, replica, series, ow
 	if _, err := tx.QueryRow(ctx, `SELECT replica_of FROM storages WHERE name = ?`, []any{replica}, &primary); err != nil {
 		return tenant.ReplicaClaim{}, false, err
 	}
-	s, held, err := scanOfSeries(ctx, tx, series)
+	s, held, err := seriesOfUID(ctx, tx, seriesUID)
 	if err != nil {
 		return tenant.ReplicaClaim{}, false, err
 	}
 	if !held || primary == "" || s.storage != primary {
 		return tenant.ReplicaClaim{}, false, k.dropRow(ctx, tx, row, now)
 	}
-	if _, err := tx.Exec(ctx, `UPDATE replica_scans SET state = 'copying', claimed_seq = seq, attempt = attempt + 1, owner = ?,
-		lease_until = ? WHERE replica = ? AND series_uid = ?`, owner, k.D.Time(now.Add(lease)), replica, series); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE replica_series SET state = 'copying', claimed_seq = seq, attempt = attempt + 1, owner = ?,
+		lease_until = ? WHERE replica = ? AND series_uid = ?`, owner, k.D.Time(now.Add(lease)), replica, seriesUID); err != nil {
 		return tenant.ReplicaClaim{}, false, err
 	}
 	var t totals
@@ -527,13 +527,13 @@ func (k Sending) claimOne(ctx context.Context, tx SendingTx, replica, series, ow
 	if err := k.addTotals(ctx, tx, replica, t, now); err != nil {
 		return tenant.ReplicaClaim{}, false, err
 	}
-	c := tenant.ReplicaClaim{Fence: tenant.ReplicaFence{Replica: replica, SeriesUID: series, Attempt: row.Attempt + 1},
-		Primary: primary, StudyUID: s.study, Path: s.path, ManifestSHA256: ToSHA256(s.manifest), Backfill: row.Backfill}
-	if c.SidecarSHA256, err = sidecarOf(ctx, tx, series, s.manifest); err != nil {
+	c := tenant.ReplicaClaim{Fence: tenant.ReplicaFence{Replica: replica, SeriesUID: seriesUID, Attempt: row.Attempt + 1},
+		Primary: primary, StudyUID: s.studyUID, Path: s.path, ManifestSHA256: ToSHA256(s.manifest), Backfill: row.Backfill}
+	if c.SidecarSHA256, err = sidecarOf(ctx, tx, seriesUID, s.manifest); err != nil {
 		return c, true, err
 	}
 	err = tx.Query(ctx, `SELECT sop_instance_uid, revision, found_size, found_sha256, found_at FROM replica_damage
-		WHERE replica = ? AND series_uid = ? ORDER BY sop_instance_uid LIMIT ?`, []any{replica, series, tenant.MaxReplicaDamage + 1},
+		WHERE replica = ? AND series_uid = ? ORDER BY sop_instance_uid LIMIT ?`, []any{replica, seriesUID, tenant.MaxReplicaDamage + 1},
 		func(r Row) error {
 			var d tenant.ReplicaDamage
 			var sum []byte
@@ -553,10 +553,10 @@ func (k Sending) claimOne(ctx context.Context, tx SendingTx, replica, series, ow
 	}
 	// An instance a purging correction hides is not copied: the purge took
 	// its copies when it began, and StartPurge counted a change on every
-	// row of its scans being copied, so a claim made before ends again.
+	// row of its series being copied, so a claim made before ends again.
 	// While the list is not empty the copy also puts no manifest and no
 	// sidecar, which still name the hidden instance until FinishPurge.
-	err = tx.Query(ctx, purgingHiddenSQL, []any{series}, func(r Row) error {
+	err = tx.Query(ctx, purgingHiddenSQL, []any{seriesUID}, func(r Row) error {
 		var uid string
 		err := r.Scan(&uid)
 		c.Purging = append(c.Purging, uid)
@@ -578,8 +578,8 @@ func (k Sending) lockFence(ctx context.Context, tx SendingTx, f tenant.ReplicaFe
 	return row, nil
 }
 
-// RenewReplicaScan implements tenant.Replication.
-func (k Sending) RenewReplicaScan(ctx context.Context, fence tenant.ReplicaFence, now time.Time, lease time.Duration) error {
+// RenewReplicaSeries implements tenant.Replication.
+func (k Sending) RenewReplicaSeries(ctx context.Context, fence tenant.ReplicaFence, now time.Time, lease time.Duration) error {
 	if err := fence.Validate(); err != nil {
 		return err
 	}
@@ -590,7 +590,7 @@ func (k Sending) RenewReplicaScan(ctx context.Context, fence tenant.ReplicaFence
 		if _, err := k.lockFence(ctx, tx, fence); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `UPDATE replica_scans SET lease_until = ? WHERE replica = ? AND series_uid = ?`,
+		_, err := tx.Exec(ctx, `UPDATE replica_series SET lease_until = ? WHERE replica = ? AND series_uid = ?`,
 			k.D.Time(now.Add(lease)), fence.Replica, fence.SeriesUID)
 		return err
 	})
@@ -598,22 +598,22 @@ func (k Sending) RenewReplicaScan(ctx context.Context, fence tenant.ReplicaFence
 
 // afterCopy is the state a row leaves copying for when its copy did not
 // end it in step: damaged while damage is left, pending otherwise.
-func afterCopy(row replicaRow) tenant.ReplicaScanState {
+func afterCopy(row replicaRow) tenant.ReplicaSeriesState {
 	if row.Damaged > 0 {
 		return tenant.ReplicaDamaged
 	}
 	return tenant.ReplicaPending
 }
 
-// EndReplicaScan implements tenant.Replication.
-func (k Sending) EndReplicaScan(ctx context.Context, fence tenant.ReplicaFence, manifest tenant.SHA256, now time.Time) (tenant.ReplicaScanState, error) {
+// EndReplicaSeries implements tenant.Replication.
+func (k Sending) EndReplicaSeries(ctx context.Context, fence tenant.ReplicaFence, manifest tenant.SHA256, now time.Time) (tenant.ReplicaSeriesState, error) {
 	if err := fence.Validate(); err != nil {
 		return "", err
 	}
 	if err := master.ValidateTime("time", now); err != nil {
 		return "", err
 	}
-	var out tenant.ReplicaScanState
+	var out tenant.ReplicaSeriesState
 	err := k.Host.Write(ctx, "the replica's copy cannot be recorded", func(tx SendingTx) error {
 		out = ""
 		row, err := k.lockFence(ctx, tx, fence)
@@ -624,14 +624,14 @@ func (k Sending) EndReplicaScan(ctx context.Context, fence tenant.ReplicaFence, 
 		if _, err := tx.QueryRow(ctx, `SELECT replica_of FROM storages WHERE name = ?`, []any{fence.Replica}, &primary); err != nil {
 			return err
 		}
-		s, held, err := scanOfSeries(ctx, tx, fence.SeriesUID)
+		s, held, err := seriesOfUID(ctx, tx, fence.SeriesUID)
 		if err != nil {
 			return err
 		}
 		if !held || s.storage != primary {
 			return k.dropRow(ctx, tx, row, now)
 		}
-		// A copy of a scan with a purge unfinished put no manifest: the
+		// A copy of a series with a purge unfinished put no manifest: the
 		// catalog's still names what the purge removes. The row waits,
 		// pending, for FinishPurge to queue it at the new manifest.
 		purging, err := tx.QueryRow(ctx, purgingHiddenSQL, []any{fence.SeriesUID}, new(string))
@@ -641,7 +641,7 @@ func (k Sending) EndReplicaScan(ctx context.Context, fence tenant.ReplicaFence, 
 		var t totals
 		if purging {
 			out = afterCopy(row)
-			if _, err := tx.Exec(ctx, `UPDATE replica_scans SET state = ?, lease_until = NULL, owner = '', due = ?,
+			if _, err := tx.Exec(ctx, `UPDATE replica_series SET state = ?, lease_until = NULL, owner = '', due = ?,
 				last_error = '' WHERE replica = ? AND series_uid = ?`, string(out), k.D.Time(now.Add(purgeWaitRetry)), fence.Replica,
 				fence.SeriesUID); err != nil {
 				return err
@@ -657,7 +657,7 @@ func (k Sending) EndReplicaScan(ctx context.Context, fence tenant.ReplicaFence, 
 			if err != nil {
 				return err
 			}
-			if _, err := tx.Exec(ctx, `UPDATE replica_scans SET state = 'in_step', manifest_sha256 = ?, queued_at = NULL,
+			if _, err := tx.Exec(ctx, `UPDATE replica_series SET state = 'in_step', manifest_sha256 = ?, queued_at = NULL,
 				lease_until = NULL, owner = '', verified_at = ?, backfill = ?, last_error = '' WHERE replica = ? AND series_uid = ?`,
 				nullSHA(manifest), k.D.Time(now), k.D.Bool(false), fence.Replica, fence.SeriesUID); err != nil {
 				return err
@@ -672,7 +672,7 @@ func (k Sending) EndReplicaScan(ctx context.Context, fence tenant.ReplicaFence, 
 			}
 		} else {
 			out = afterCopy(row)
-			if _, err := tx.Exec(ctx, `UPDATE replica_scans SET state = ?, lease_until = NULL, owner = '', due = ?
+			if _, err := tx.Exec(ctx, `UPDATE replica_series SET state = ?, lease_until = NULL, owner = '', due = ?
 				WHERE replica = ? AND series_uid = ?`, string(out), k.D.Time(now), fence.Replica, fence.SeriesUID); err != nil {
 				return err
 			}
@@ -686,8 +686,8 @@ func (k Sending) EndReplicaScan(ctx context.Context, fence tenant.ReplicaFence, 
 	return out, nil
 }
 
-// FailReplicaScan implements tenant.Replication.
-func (k Sending) FailReplicaScan(ctx context.Context, f tenant.ReplicaFailure) error {
+// FailReplicaSeries implements tenant.Replication.
+func (k Sending) FailReplicaSeries(ctx context.Context, f tenant.ReplicaFailure) error {
 	if err := f.Validate(); err != nil {
 		return err
 	}
@@ -697,7 +697,7 @@ func (k Sending) FailReplicaScan(ctx context.Context, f tenant.ReplicaFailure) e
 			return err
 		}
 		next := afterCopy(row)
-		if _, err := tx.Exec(ctx, `UPDATE replica_scans SET state = ?, lease_until = NULL, owner = '', due = ?, last_error = ?
+		if _, err := tx.Exec(ctx, `UPDATE replica_series SET state = ?, lease_until = NULL, owner = '', due = ?, last_error = ?
 			WHERE replica = ? AND series_uid = ?`, string(next), k.D.Time(f.Retry), f.Reason, f.Fence.Replica, f.Fence.SeriesUID); err != nil {
 			return err
 		}

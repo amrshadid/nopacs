@@ -21,15 +21,15 @@ import (
 // The stand-in routes of the tests: a download of the contract's shape and
 // a subtree, each needing reader on the tenant its path names.
 const (
-	downloadPattern = "GET /tenants/{tenant}/instances/{subject}/{session}/{scan}/{instance}"
+	downloadPattern = "GET /tenants/{tenant}/instances/{patient}/{study}/{series}/{instance}"
 	subtreePattern  = "GET /tenants/{tenant}/dicom-web/{rest...}"
 )
 
 // readerOnPathTenant is the stand-in requirement: reader on the tenant the
 // path names, or on the installation when the server left the name empty;
-// the subject as the audit object.
+// the patient as the audit object.
 func readerOnPathTenant(r *http.Request) (access.Requirement, access.Request) {
-	facts := access.Request{Object: r.PathValue("subject")}
+	facts := access.Request{Object: r.PathValue("patient")}
 	if t := r.PathValue("tenant"); t != "" {
 		return access.OnTenant(t, master.RoleReader), facts
 	}
@@ -50,7 +50,7 @@ func testPatterns() []server.PatternRoute {
 func countedPatterns(ran *atomic.Int64) []server.PatternRoute {
 	h := func(ctx context.Context, w http.ResponseWriter, r *http.Request) error {
 		ran.Add(1)
-		w.Header().Set("X-Values", r.PathValue("tenant")+"|"+r.PathValue("subject")+"|"+r.PathValue("instance")+"|"+r.PathValue("rest"))
+		w.Header().Set("X-Values", r.PathValue("tenant")+"|"+r.PathValue("patient")+"|"+r.PathValue("instance")+"|"+r.PathValue("rest"))
 		return server.NotImplemented(ctx, w, r)
 	}
 	return []server.PatternRoute{

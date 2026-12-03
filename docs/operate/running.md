@@ -164,7 +164,7 @@ everyone is something you write down (`--any-caller`). A STOW-RS receiver
 (`--type stow --allow-key ID`) takes HTTP requests from the keys it lists.
 
 From here: send a study ([a reception, end to end](../use/receiving.md)), look at what
-was archived with `nopacs catalog subjects lab1` and `nopacs download`
+was archived with `nopacs catalog patients lab1` and `nopacs download`
 ([reading the archive](../use/reading.md)), and follow a tenant with the interactive
 program (`nopacs`).
 
@@ -178,7 +178,7 @@ nopacs setting set sender.destinations "pacs.lab.example ports=104"
 nopacs sender create lab1 pacs --type dimse --host pacs.lab.example --port 104 \
     --called-aet ORTHANC --calling-aet NOPACS --enabled
 nopacs sender test lab1 pacs
-nopacs job create lab1 --sender pacs sub-0017 --wait
+nopacs job create lab1 --sender pacs pat-0017 --wait
 nopacs tenant status lab1
 ```
 

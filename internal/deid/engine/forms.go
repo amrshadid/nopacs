@@ -58,7 +58,7 @@ const (
 // no letter of a script written without spaces), so an institution's or
 // a station's name is not found inside another word; else EdgeAny. A code
 // that holds a digit is not words: a copy of it glued to other text
-// ("MRNAB778812", "sub_AB778812") is how it leaks, so it is taken
+// ("MRNAB778812", "pat_AB778812") is how it leaks, so it is taken
 // anywhere. In a script written without spaces (Unspaced) no word has an
 // edge to find, so a name in it is taken anywhere too ("東京中央病院" in
 // "東京中央病院放射線科"). The engine gives no word edge to an attribute

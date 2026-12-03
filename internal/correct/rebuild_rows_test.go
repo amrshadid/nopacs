@@ -31,15 +31,15 @@ func (r *rig) recordBytes(id string) []byte {
 
 // TestReplaceHidesADeleteWhoseRecordIsGone guards a committed delete whose
 // record was removed from the storage: the rows of the tenant's database
-// still say it was made, so a replace read by row keeps the session out of
-// the catalog; hiding only by the records would show a scan the delete
+// still say it was made, so a replace read by row keeps the study out of
+// the catalog; hiding only by the records would show a series the delete
 // withdrew.
 func TestReplaceHidesADeleteWhoseRecordIsGone(t *testing.T) {
 	r := newRig(t, false)
 	r.archive(crashFiles...)
-	scans := r.scans()
-	s := scans[0]
-	del, err := r.deleteNow(r.engine(), tenant.CorrectionTarget{Subject: s.SubjectLabel, Session: s.SessionLabel})
+	seriesList := r.seriesList()
+	s := seriesList[0]
+	del, err := r.deleteNow(r.engine(), tenant.CorrectionTarget{Patient: s.PatientLabel, Study: s.StudyLabel})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,27 +55,27 @@ func TestReplaceHidesADeleteWhoseRecordIsGone(t *testing.T) {
 	if got.Rebuild == nil || !got.Rebuild.Activated {
 		t.Fatalf("the replace ended %s (%s), want activated", got.State, got.Reason)
 	}
-	if r.sessionHeld(s.SubjectLabel, s.SessionLabel) {
-		t.Fatalf("session %s/%s, deleted by correction %s (%s) whose record is gone, is in the catalog after the activation",
-			s.SubjectLabel, s.SessionLabel, del.ID, r.state(del.ID).State)
+	if r.studyHeld(s.PatientLabel, s.StudyLabel) {
+		t.Fatalf("study %s/%s, deleted by correction %s (%s) whose record is gone, is in the catalog after the activation",
+			s.PatientLabel, s.StudyLabel, del.ID, r.state(del.ID).State)
 	}
 }
 
 // TestReplaceReadsAnOldRecordAsItsRowSays guards an old, valid record
 // written over a newer one: a delete committed, then undone, whose
 // committed record is put back; the row says undone, so the replace keeps
-// the session in the catalog.
+// the study in the catalog.
 func TestReplaceReadsAnOldRecordAsItsRowSays(t *testing.T) {
 	r := newRig(t, false)
 	r.archive(crashFiles...)
-	scans := r.scans()
-	s := scans[0]
-	del, err := r.deleteNow(r.engine(), tenant.CorrectionTarget{Subject: s.SubjectLabel, Session: s.SessionLabel})
+	seriesList := r.seriesList()
+	s := seriesList[0]
+	del, err := r.deleteNow(r.engine(), tenant.CorrectionTarget{Patient: s.PatientLabel, Study: s.StudyLabel})
 	if err != nil {
 		t.Fatal(err)
 	}
 	old := r.recordBytes(del.ID)
-	if _, err := r.engine().Undo(r.ctx, del.ID, "the wrong session", r.audit(), nil); err != nil {
+	if _, err := r.engine().Undo(r.ctx, del.ID, "the wrong study", r.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
 	key, err := (record.Correction{ID: del.ID}).Key()
@@ -93,8 +93,8 @@ func TestReplaceReadsAnOldRecordAsItsRowSays(t *testing.T) {
 	if got.Rebuild == nil || !got.Rebuild.Activated {
 		t.Fatalf("the replace ended %s (%s), want activated", got.State, got.Reason)
 	}
-	if !r.sessionHeld(s.SubjectLabel, s.SessionLabel) || len(r.scans()) != len(scans) {
-		t.Fatalf("session %s/%s, its delete undone, after the activation: %d scans of %d", s.SubjectLabel, s.SessionLabel,
-			len(r.scans()), len(scans))
+	if !r.studyHeld(s.PatientLabel, s.StudyLabel) || len(r.seriesList()) != len(seriesList) {
+		t.Fatalf("study %s/%s, its delete undone, after the activation: %d series of %d", s.PatientLabel, s.StudyLabel,
+			len(r.seriesList()), len(seriesList))
 	}
 }

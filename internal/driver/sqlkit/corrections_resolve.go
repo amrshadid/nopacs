@@ -36,8 +36,8 @@ func (k Sending) DeletedMatches(ctx context.Context, p tenant.DeletedProbe) (ten
 				return err
 			})
 		}
-		if p.Subject != "" {
-			if err := look("subject", []string{p.Subject}, func(_, id string) { out.Subject = id }); err != nil {
+		if p.Patient != "" {
+			if err := look("patient", []string{p.Patient}, func(_, id string) { out.Patient = id }); err != nil {
 				return err
 			}
 		}
@@ -100,9 +100,9 @@ func resolveOne(ctx context.Context, tx SendingTx, ref tenant.InstanceRef) (tena
 	var key string
 	var sum, archived []byte
 	var p label.Path
-	held, err := tx.QueryRow(ctx, `SELECT i.storage_key, i.sha256, i.archived_sha256, s.subject_label, s.session_label, s.label
-		FROM instances AS i JOIN scans AS s ON s.id = i.scan_id WHERE i.sop_instance_uid = ?`, []any{ref.UID}, &key, &sum, &archived,
-		&p.Subject, &p.Session, &p.Scan)
+	held, err := tx.QueryRow(ctx, `SELECT i.storage_key, i.sha256, i.archived_sha256, s.patient_label, s.study_label, s.label
+		FROM instances AS i JOIN series AS s ON s.id = i.series_id WHERE i.sop_instance_uid = ?`, []any{ref.UID}, &key, &sum, &archived,
+		&p.Patient, &p.Study, &p.Series)
 	if err != nil {
 		return out, err
 	}

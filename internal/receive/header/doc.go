@@ -2,7 +2,7 @@
 // file: whether it is a DICOM file at all, its transfer syntax, its SOP class
 // and the three UIDs that place it (instance, series, study), where its pixel
 // data is, the attributes a naming rule reads, and its data set in the DICOM
-// JSON Model (PS3.18 Annex F) without its bulk data, for the scan's metadata
+// JSON Model (PS3.18 Annex F) without its bulk data, for the series' metadata
 // sidecar.
 //
 // Every byte of DICOM is read by go-dicom (package filereader): this package

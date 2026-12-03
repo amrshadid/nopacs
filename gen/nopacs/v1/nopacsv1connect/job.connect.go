@@ -145,9 +145,9 @@ var (
 type JobServiceClient interface {
 	// CreateJob makes a job and queues its work. A send job names a sender
 	// the tenant has, enabled or not (a disabled sender's jobs wait), and a
-	// subject, a session of it or a scan of that, by labels. A deid job names
-	// its mode, a profile version for a dry run, and a subject, a session of
-	// it, a scan of that, or none for the whole tenant. A scrub job names a
+	// patient, a study of it or a series of that, by labels. A deid job names
+	// its mode, a profile version for a dry run, and a patient, a study of
+	// it, a series of that, or none for the whole tenant. A scrub job names a
 	// storage, or none for every storage. A rebuild job names its mode; one
 	// that replaces the catalog also needs admin on the tenant, checked after
 	// the requirement below, since it empties the catalog and fills it again,
@@ -200,7 +200,7 @@ type JobServiceClient interface {
 	// and a map configuration given in part or that breaks its rule; for a
 	// batch send, both targets and a query, neither, a level without a query or
 	// not one of the three words, and a query that does not parse or is longer
-	// than 4096 bytes), not found (the tenant holds no subject, session or scan
+	// than 4096 bytes), not found (the tenant holds no patient, study or series
 	// with those labels, for a batch send naming the target's place, "target
 	// 3"; a batch send's search that matches no row; the tenant has no profile
 	// version of that name and number; a tenant that does not exist, for a
@@ -352,8 +352,8 @@ type JobServiceClient interface {
 	RetryJob(context.Context, *v1.RetryJobRequest) (*v1.RetryJobResponse, error)
 	// ListJobFailures answers the instances a job's peer refused, or that
 	// were refused before they reached it, each with its reason; and, with
-	// include_warnings, those sent with a warning. Ordered by subject label,
-	// session label, scan label, then SOP Instance UID, each compared byte by
+	// include_warnings, those sent with a warning. Ordered by patient label,
+	// study label, series label, then SOP Instance UID, each compared byte by
 	// byte. At most job.failures-kept are kept per job; the job's
 	// failures_not_listed counts the others. An import job's files are listed
 	// by ListImportFiles, to an operator, since they are named by path; this
@@ -408,8 +408,8 @@ type JobServiceClient interface {
 	// keeps a report: a retrieve job (RetrieveReport), study by study, what
 	// the node said each study held, what it said it sent, and what arrived
 	// (received, archived, duplicate, quarantined by reason, missing by
-	// archived UID). A report names studies by archived UID and subjects and
-	// sessions by label only. A page never passes 4 MB, so it may hold fewer
+	// archived UID). A report names studies by archived UID and patients and
+	// studies by label only. A page never passes 4 MB, so it may hold fewer
 	// studies than page_size, or none; only an empty next_page_token means
 	// the last page.
 	//
@@ -434,9 +434,9 @@ func NewJobServiceClient(client *connect.Client) JobServiceClient {
 type JobServiceHandler interface {
 	// CreateJob makes a job and queues its work. A send job names a sender
 	// the tenant has, enabled or not (a disabled sender's jobs wait), and a
-	// subject, a session of it or a scan of that, by labels. A deid job names
-	// its mode, a profile version for a dry run, and a subject, a session of
-	// it, a scan of that, or none for the whole tenant. A scrub job names a
+	// patient, a study of it or a series of that, by labels. A deid job names
+	// its mode, a profile version for a dry run, and a patient, a study of
+	// it, a series of that, or none for the whole tenant. A scrub job names a
 	// storage, or none for every storage. A rebuild job names its mode; one
 	// that replaces the catalog also needs admin on the tenant, checked after
 	// the requirement below, since it empties the catalog and fills it again,
@@ -489,7 +489,7 @@ type JobServiceHandler interface {
 	// and a map configuration given in part or that breaks its rule; for a
 	// batch send, both targets and a query, neither, a level without a query or
 	// not one of the three words, and a query that does not parse or is longer
-	// than 4096 bytes), not found (the tenant holds no subject, session or scan
+	// than 4096 bytes), not found (the tenant holds no patient, study or series
 	// with those labels, for a batch send naming the target's place, "target
 	// 3"; a batch send's search that matches no row; the tenant has no profile
 	// version of that name and number; a tenant that does not exist, for a
@@ -641,8 +641,8 @@ type JobServiceHandler interface {
 	RetryJob(context.Context, *v1.RetryJobRequest) (*v1.RetryJobResponse, error)
 	// ListJobFailures answers the instances a job's peer refused, or that
 	// were refused before they reached it, each with its reason; and, with
-	// include_warnings, those sent with a warning. Ordered by subject label,
-	// session label, scan label, then SOP Instance UID, each compared byte by
+	// include_warnings, those sent with a warning. Ordered by patient label,
+	// study label, series label, then SOP Instance UID, each compared byte by
 	// byte. At most job.failures-kept are kept per job; the job's
 	// failures_not_listed counts the others. An import job's files are listed
 	// by ListImportFiles, to an operator, since they are named by path; this
@@ -697,8 +697,8 @@ type JobServiceHandler interface {
 	// keeps a report: a retrieve job (RetrieveReport), study by study, what
 	// the node said each study held, what it said it sent, and what arrived
 	// (received, archived, duplicate, quarantined by reason, missing by
-	// archived UID). A report names studies by archived UID and subjects and
-	// sessions by label only. A page never passes 4 MB, so it may hold fewer
+	// archived UID). A report names studies by archived UID and patients and
+	// studies by label only. A page never passes 4 MB, so it may hold fewer
 	// studies than page_size, or none; only an empty next_page_token means
 	// the last page.
 	//

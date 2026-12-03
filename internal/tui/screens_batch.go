@@ -12,7 +12,7 @@ import (
 // markAction is the key of a catalog list that marks the row under the cursor,
 // or unmarks it. The marked rows go along when a send, a download, a transfer,
 // a hold or a batch delete is started from another row, each of which asks the
-// caller for its own role. ref says the subject, then the session and scan when
+// caller for its own role. ref says the patient, then the study and series when
 // they apply.
 func markAction(tenant string, ref func(any) []string) action {
 	return action{key: "x", help: "mark", needsRow: true, do: func(c *ctx, _ screen, r any) tea.Cmd {
@@ -33,7 +33,7 @@ func batchAction(tenant string) action {
 }
 
 // newBatchForm asks which targets to delete and why: the rows marked in the
-// catalog and any typed here, or the scans a catalog filter selects. Its answer
+// catalog and any typed here, or the series a catalog filter selects. Its answer
 // is the preview, which says what each target holds back; nothing is deleted
 // until it is confirmed there.
 func newBatchForm(c *ctx, tenant string) screen {
@@ -47,7 +47,7 @@ func newBatchForm(c *ctx, tenant string) screen {
 			"A target a hold covers, a rule keeps, or that changed since the preview is skipped with its reason, never forced.",
 		},
 		fields: []formField{
-			{label: "More targets", hint: "subject[/session[/scan]]; subject[/session[/scan]]"},
+			{label: "More targets", hint: "patient[/study[/series]]; patient[/study[/series]]"},
 			{label: "Filter", hint: "instead of targets: modality=MR description-prefix=T1 receiver=R archived-since=2024-01-01 archived-until=2025-01-01"},
 			{label: "Reason", hint: "why, kept with each delete"},
 		},
@@ -59,7 +59,7 @@ func newBatchForm(c *ctx, tenant string) screen {
 		if f.value(2) == "" {
 			return nil, fault.New(fault.Invalid, "say why the data is deleted")
 		}
-		filter, err := parseScanFilter(f.value(1), c.loc)
+		filter, err := parseSeriesFilter(f.value(1), c.loc)
 		if err != nil {
 			return nil, err
 		}

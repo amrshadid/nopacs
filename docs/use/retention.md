@@ -4,9 +4,9 @@
 
 A **retention rule** says how long a tenant's data is kept at least and when it becomes due
 to go. A **hold** is a mark, with a reason, that stops any data it covers from going,
-whatever the rules say. Both act on the tenant's **sessions** (a scan session of a subject)
+whatever the rules say. Both act on the tenant's **studies** (one study of a patient)
 and on nothing above them: there is no grouping by label, modality or collection. A platform
-that has its own collections places holds and deletes by subject through the API.
+that has its own collections places holds and deletes by patient through the API.
 
 A rule does what it says and nothing more. Whether it meets a law, a consent form or a
 contract is the institution's to judge; NoPACs makes no legal claim for any rule. The rules
@@ -32,39 +32,39 @@ nopacs retention rule delete lab1 trial7
 
 A rule has a name and:
 
-- a **selector**: no flag for every session of the tenant; `--receiver R` for sessions
+- a **selector**: no flag for every study of the tenant; `--receiver R` for studies
   archived through that receiver, with `--route RT` for only one route of it; or `--storage
-  S` for sessions first archived to that primary storage. A receiver, route or storage that
+  S` for studies first archived to that primary storage. A receiver, route or storage that
   is removed later keeps matching what was archived through it. A replica is never a
   selector, since nothing is archived to it first;
-- **`--keep-at-least`**, how long a matched session is kept at least, `7y` or `90d`, or
+- **`--keep-at-least`**, how long a matched study is kept at least, `7y` or `90d`, or
   `none`;
-- **`--dispose-after`**, how long after its start a matched session is due, never shorter
+- **`--dispose-after`**, how long after its start a matched study is due, never shorter
   than keep-at-least, or `none`. At least one of the two periods is needed; a period is
   between 1 day and 100 years;
-- an **action**: `review` (the default: due sessions are listed for a person) or `delete`
+- an **action**: `review` (the default: due studies are listed for a person) or `delete`
   (the daily pass deletes them).
 
-A session's scans may have come through different receivers or routes, so the gentler
-reading wins: a rule's keep-at-least matches a session when **any** of its scans came
+A study's series may have come through different receivers or routes, so the gentler
+reading wins: a rule's keep-at-least matches a study when **any** of its series came
 through the selector, its dispose-after only when **all** of them did.
 
-### When a session is due
+### When a study is due
 
-A period counts from the session's **start time**: when it was first archived, by the
-server's clock, kept as the earliest arrival of its scans. **No date inside a DICOM file ever
+A period counts from the study's **start time**: when it was first archived, by the
+server's clock, kept as the earliest arrival of its series. **No date inside a DICOM file ever
 sets it**, shifted or not, so a study dated 1990 or 2030, or whose dates de-identification
-moved, is due on the same day as one dated today. A scan that arrives later joins its
-session's start time. An import job may carry a start time an admin gives
-(`nopacs job import --retention-start`, from 1970 to the job's own time), audited; a session the
-tenant held before keeps its own start, and a session that takes its start from the job is
+moved, is due on the same day as one dated today. A series that arrives later joins its
+study's start time. An import job may carry a start time an admin gives
+(`nopacs job import --retention-start`, from 1970 to the job's own time), audited; a study the
+tenant held before keeps its own start, and a study that takes its start from the job is
 never due before it was archived plus the notice below
-([Importing](importing.md#giving-the-sessions-an-older-start-for-retention)).
+([Importing](importing.md#giving-the-studies-an-older-start-for-retention)).
 
-Of the rules that match a session, the latest keep-at-least and the earliest dispose-after
-apply: the session is due when its start plus that dispose-after has passed and no matching
-rule still keeps it. A session no rule's dispose-after matches is never due. Due times are
-stored when a session is archived, when a scan joins it and when a rule changes, so a
+Of the rules that match a study, the latest keep-at-least and the earliest dispose-after
+apply: the study is due when its start plus that dispose-after has passed and no matching
+rule still keeps it. A study no rule's dispose-after matches is never due. Due times are
+stored when a study is archived, when a series joins it and when a rule changes, so a
 listing computes nothing.
 
 ### Changing a rule, and the shortening notice
@@ -80,7 +80,7 @@ until the notice ends; adding it again keeps it at once.
 
 `--test-only` on `rule create`, `rule update` and `rule delete` saves nothing. It answers what the
 change would make due, computed by the same rules and the same notice the change applies,
-from the sessions held now:
+from the studies held now:
 
 ```
 nopacs retention rule create lab1 trial-end --dispose-after 2y --action delete --test-only
@@ -88,12 +88,12 @@ nopacs retention rule update lab1 trial7 --dispose-after 5y --test-only
 nopacs retention rule delete lab1 trial7 --test-only
 ```
 
-It shows the sessions due now after the change and as the rules stand, how many the notice
-would hold back and until when, the sessions coming due in each of the next 12 calendar
-months (UTC) after the change and as the rules stand, and the first 20 sessions whose due time
+It shows the studies due now after the change and as the rules stand, how many the notice
+would hold back and until when, the studies coming due in each of the next 12 calendar
+months (UTC) after the change and as the rules stand, and the first 20 studies whose due time
 would move, with both times. For a removal, it shows what would stop being due, and what would
-become due once the notice ends. The counts take every session of the tenant under every rule,
-held ones included (a hold is released by a person; the rules still make them due). Sessions
+become due once the notice ends. The counts take every study of the tenant under every rule,
+held ones included (a hold is released by a person; the rules still make them due). Studies
 archived later and holds placed later are not foreseen. Made right after, the change stores
 exactly what the preview showed.
 
@@ -105,24 +105,24 @@ nopacs retention due lab1 --rule trial7 --held
 nopacs retention due lab1 --before 90d
 ```
 
-This lists the sessions due now, oldest first. Held sessions are left out unless `--held`,
+This lists the studies due now, oldest first. Held studies are left out unless `--held`,
 and then marked. It changes nothing.
 
 `--before` lists what comes due by then instead, those due now among them: a span from now
 (`90d`, `1y`), a date (`2027-01-01`, from its first instant in UTC) or a time with its offset.
-It is a forecast from the due times stored now; a rule changed, a session archived or a hold
+It is a forecast from the due times stored now; a rule changed, a study archived or a hold
 placed later changes it, and while retention is paused nothing it lists becomes due.
 
-A platform need not ask: when a session becomes due under a rule, the server writes a
-`RETENTION_DUE` event ([events](../reference/events.md)) naming the session's subject and
-session labels and the rule, nothing else. It is written by the hourly check of the
-retention clock, so within about an hour of the due time, and once for a session under a
-rule: a check after it writes none, and a rule change that leaves the session due under the
-same rule writes none either; a session that becomes due under another rule is noted again.
-A held session, and a session of a `review` rule, is noted too: the event says the session
+A platform need not ask: when a study becomes due under a rule, the server writes a
+`RETENTION_DUE` event ([events](../reference/events.md)) naming the study's patient and
+study labels and the rule, nothing else. It is written by the hourly check of the
+retention clock, so within about an hour of the due time, and once for a study under a
+rule: a check after it writes none, and a rule change that leaves the study due under the
+same rule writes none either; a study that becomes due under another rule is noted again.
+A held study, and a study of a `review` rule, is noted too: the event says the study
 may now be reviewed or disposed of, not that it was. Nothing is noted while retention is
-paused for its clock. A session a delete hides when it becomes due is not noted, even after
-an undo. A check notes at most 10,000 sessions; a rule that makes more due at once is noted
+paused for its clock. A study a delete hides when it becomes due is not noted, even after
+an undo. A check notes at most 10,000 studies; a rule that makes more due at once is noted
 over the next hours. `nopacs watch lab1 --type retention-due` follows them, and a webhook
 delivers them (`--type retention-due`, see [Webhooks](webhooks.md)).
 
@@ -159,7 +159,7 @@ no pass runs.
 
 ## Disposal
 
-Due data is deleted by a **dispose job** that deletes each due, unheld session through the
+Due data is deleted by a **dispose job** that deletes each due, unheld study through the
 ordinary [delete](correcting.md#delete): its records, its grace period, undo, a purge on
 every copy, and the values a later arrival is checked against. There is no second way to delete. A
 retention delete is marked with the rule's name.
@@ -171,39 +171,39 @@ nopacs retention dispose lab1 --rule trial7 --reason "trial 7 closed, approved b
 nopacs retention dispose lab1 --rule trial7 --reason "trial 7 closed, approved by the data office" --confirm <token> --wait
 ```
 
-The preview lists the sessions, at most `--max-sessions` (1 to 1000; 100 by default), oldest
-due first, none held. The token digests the rule, the sessions and their counts and the time
+The preview lists the studies, at most `--max-studies` (1 to 1000; 100 by default), oldest
+due first, none held. The token digests the rule, the studies and their counts and the time
 of the preview, and is good for an hour. The disposal is refused if a preview made now would
 list others (data that became due, a hold placed, a rule changed), so a disposal deletes
 exactly what a person saw. Each delete carries your key and your reason.
 
-To dispose of some of a rule's due sessions and not the rest, name each with `--session`,
-by `SUBJECT/SESSION` or by the session's id, in the preview and again in the confirmation:
+To dispose of some of a rule's due studies and not the rest, name each with `--study`,
+by `PATIENT/STUDY` or by the study's id, in the preview and again in the confirmation:
 
 ```
-nopacs retention dispose lab1 --rule trial7 --reason "consent withdrawn" --session P001/visit1 --preview
-nopacs retention dispose lab1 --rule trial7 --reason "consent withdrawn" --session P001/visit1 --confirm <token>
+nopacs retention dispose lab1 --rule trial7 --reason "consent withdrawn" --study P001/visit1 --preview
+nopacs retention dispose lab1 --rule trial7 --reason "consent withdrawn" --study P001/visit1 --confirm <token>
 ```
 
-The preview lists exactly those sessions; the others due under the rule are counted as not
-listed (or held). A session named that is not due under the rule now, or that a hold covers
+The preview lists exactly those studies; the others due under the rule are counted as not
+listed (or held). A study named that is not due under the rule now, or that a hold covers
 (refused with `HELD`), refuses the whole command, so you never dispose of fewer than you
-named without being told. The token binds the sessions named: it is refused for a disposal
-of other sessions, or of the rule's oldest due. In the interactive program, `x` on a row of
-the due list disposes of that session, and `X` of every session due under its rule.
+named without being told. The token binds the studies named: it is refused for a disposal
+of other studies, or of the rule's oldest due. In the interactive program, `x` on a row of
+the due list disposes of that study, and `X` of every study due under its rule.
 
 **The daily pass** handles rules whose action is `delete`: once a day, for each such rule
-with due sessions and no dispose job already queued or running, it queues one that deletes up
-to `retention.max-per-pass` sessions (1000 by default, from 1 to 100000; set on a tenant by an
+with due studies and no dispose job already queued or running, it queues one that deletes up
+to `retention.max-per-pass` studies (1000 by default, from 1 to 100000; set on a tenant by an
 admin on the installation only). Its deletes carry no key and the
 reason `retention rule <rule>, due <date>`. A rule with action `review` never deletes by
 itself.
 
-- If a person **undoes** a retention delete, that session is left out of that rule's daily
+- If a person **undoes** a retention delete, that study is left out of that rule's daily
   pass until a person disposes of it with `dispose` or the rule changes: the pass never
   deletes again what a person brought back.
 - A dispose job is not retried.
-- A held session is never disposed of, and no DICOM date changes when anything goes.
+- A held study is never disposed of, and no DICOM date changes when anything goes.
 - Disposal is refused while retention is paused for a clock jump, and while a rebuild of the
   tenant runs.
 
@@ -218,7 +218,7 @@ the delete is not the one who lifts the rule that refuses it, and a keep-at-leas
 legal duty whose lifting should be rare and seen:
 
 ```
-nopacs correction delete lab1 sub-3f9a --reason "consent withdrawn" \
+nopacs correction delete lab1 pat-3f9a --reason "consent withdrawn" \
   --override-retention --override-reason "legal advice of 2026-11-03"
 ```
 
@@ -228,15 +228,15 @@ about exactly what was shown.
 ## Holds
 
 ```
-nopacs hold place lab1 sub-3f9a --reason "litigation hold, case 24-117"
-nopacs hold place lab1 sub-3f9a/ses-01/scan-4 --reason "pending audit"
+nopacs hold place lab1 pat-3f9a --reason "litigation hold, case 24-117"
+nopacs hold place lab1 pat-3f9a/stu-01/ser-4 --reason "pending audit"
 nopacs hold place lab1 --whole-tenant --reason "regulator's request"
 nopacs hold list lab1 --state active
 nopacs hold show lab1 <id>
 nopacs hold release lab1 <id> --reason "case closed"
 ```
 
-A hold is on a subject, a session, a scan or the whole tenant, and has a reason of 1 to 1024
+A hold is on a patient, a study, a series or the whole tenant, and has a reason of 1 to 1024
 bytes in your own words. It has **no expiry**: it lasts until a person releases it. It covers
 what it names now and what arrives under it later, and follows a relabel.
 
@@ -257,7 +257,7 @@ reserves its count first, then rewrites the record as released.
   recorded as `retained` until the time the store states ([correcting](correcting.md#what-purged-means)).
 
 That a hold exists, its id and what it covers are shown wherever it stops something (a
-delete's refusal and preview, a due session marked held, the `HOLD_CHANGED` event). Its
+delete's refusal and preview, a due study marked held, the `HOLD_CHANGED` event). Its
 reason, which may say something about a person, is shown only to an operator or more.
 
 ### Holds outlive a lost database

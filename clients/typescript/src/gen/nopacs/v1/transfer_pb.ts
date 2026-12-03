@@ -16,7 +16,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/transfer.proto.
  */
 export const file_nopacs_v1_transfer: GenFile = /*@__PURE__*/
-  fileDesc("Chhub3BhY3MvdjEvdHJhbnNmZXIucHJvdG8SCW5vcGFjcy52MSJXChJUcmFuc2Zlckl0ZW1Db3VudHMSDgoGbGlzdGVkGAEgASgDEg4KBmNvcGllZBgCIAEoAxIRCgljb25maXJtZWQYAyABKAMSDgoGZmFpbGVkGAQgASgDIo8CCghUcmFuc2ZlchIbCgNqb2IYASABKAsyDi5ub3BhY3MudjEuSm9iEhUKDXN1YmplY3RfbGFiZWwYAiABKAkSFQoNc2Vzc2lvbl9sYWJlbBgDIAEoCRIVCg10YXJnZXRfdGVuYW50GAQgASgJEhAKCHJlY2VpdmVyGAUgASgJEgwKBG1vdmUYBiABKAgSDgoGcmVhc29uGAcgASgJEiUKBHN0ZXAYCCABKA4yFy5ub3BhY3MudjEuVHJhbnNmZXJTdGVwEiwKBWl0ZW1zGAkgASgLMh0ubm9wYWNzLnYxLlRyYW5zZmVySXRlbUNvdW50cxIcChRkZWxldGVfY29ycmVjdGlvbl9pZBgKIAEoCSK6AQoPVHJhbnNmZXJQcmV2aWV3EhAKCHNlc3Npb25zGAEgASgDEg0KBXNjYW5zGAIgASgDEhEKCWluc3RhbmNlcxgDIAEoAxINCgVieXRlcxgEIAEoAxIQCghyZWNlaXZlchgFIAEoCRIdChVyZWNlaXZlcl9kZWlkZW50aWZpZXMYBiABKAgSGQoRcmVmdXNlZF9pbnN0YW5jZXMYByABKAMSGAoQcmVmdXNhbHNfY291bnRlZBgIIAEoCCLYAQoVQ3JlYXRlVHJhbnNmZXJSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIVCg1zdWJqZWN0X2xhYmVsGAIgASgJEhUKDXNlc3Npb25fbGFiZWwYAyABKAkSFQoNdGFyZ2V0X3RlbmFudBgEIAEoCRIQCghyZWNlaXZlchgFIAEoCRIMCgRtb3ZlGAYgASgIEg4KBnJlYXNvbhgHIAEoCRIVCg12YWxpZGF0ZV9vbmx5GAggASgIEhcKD2lkZW1wb3RlbmN5X2tleRgJIAEoCRIKCgJpZBgKIAEoCSJsChZDcmVhdGVUcmFuc2ZlclJlc3BvbnNlEisKB3ByZXZpZXcYASABKAsyGi5ub3BhY3MudjEuVHJhbnNmZXJQcmV2aWV3EiUKCHRyYW5zZmVyGAIgASgLMhMubm9wYWNzLnYxLlRyYW5zZmVyIjAKEkdldFRyYW5zZmVyUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSCgoCaWQYAiABKAkiPAoTR2V0VHJhbnNmZXJSZXNwb25zZRIlCgh0cmFuc2ZlchgBIAEoCzITLm5vcGFjcy52MS5UcmFuc2ZlciJNChRMaXN0VHJhbnNmZXJzUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSEQoJcGFnZV9zaXplGAIgASgFEhIKCnBhZ2VfdG9rZW4YAyABKAkiWAoVTGlzdFRyYW5zZmVyc1Jlc3BvbnNlEiYKCXRyYW5zZmVycxgBIAMoCzITLm5vcGFjcy52MS5UcmFuc2ZlchIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkqtgEKDFRyYW5zZmVyU3RlcBIdChlUUkFOU0ZFUl9TVEVQX1VOU1BFQ0lGSUVEEAASGQoVVFJBTlNGRVJfU1RFUF9MSVNUSU5HEAESGQoVVFJBTlNGRVJfU1RFUF9DT1BZSU5HEAISHAoYVFJBTlNGRVJfU1RFUF9DT05GSVJNSU5HEAMSGgoWVFJBTlNGRVJfU1RFUF9ERUxFVElORxAEEhcKE1RSQU5TRkVSX1NURVBfRU5ERUQQBTKKAgoPVHJhbnNmZXJTZXJ2aWNlElUKDkNyZWF0ZVRyYW5zZmVyEiAubm9wYWNzLnYxLkNyZWF0ZVRyYW5zZmVyUmVxdWVzdBohLm5vcGFjcy52MS5DcmVhdGVUcmFuc2ZlclJlc3BvbnNlEkwKC0dldFRyYW5zZmVyEh0ubm9wYWNzLnYxLkdldFRyYW5zZmVyUmVxdWVzdBoeLm5vcGFjcy52MS5HZXRUcmFuc2ZlclJlc3BvbnNlElIKDUxpc3RUcmFuc2ZlcnMSHy5ub3BhY3MudjEuTGlzdFRyYW5zZmVyc1JlcXVlc3QaIC5ub3BhY3MudjEuTGlzdFRyYW5zZmVyc1Jlc3BvbnNlYgZwcm90bzM", [file_nopacs_v1_job]);
+  fileDesc("Chhub3BhY3MvdjEvdHJhbnNmZXIucHJvdG8SCW5vcGFjcy52MSJXChJUcmFuc2Zlckl0ZW1Db3VudHMSDgoGbGlzdGVkGAEgASgDEg4KBmNvcGllZBgCIAEoAxIRCgljb25maXJtZWQYAyABKAMSDgoGZmFpbGVkGAQgASgDIo0CCghUcmFuc2ZlchIbCgNqb2IYASABKAsyDi5ub3BhY3MudjEuSm9iEhUKDXBhdGllbnRfbGFiZWwYAiABKAkSEwoLc3R1ZHlfbGFiZWwYAyABKAkSFQoNdGFyZ2V0X3RlbmFudBgEIAEoCRIQCghyZWNlaXZlchgFIAEoCRIMCgRtb3ZlGAYgASgIEg4KBnJlYXNvbhgHIAEoCRIlCgRzdGVwGAggASgOMhcubm9wYWNzLnYxLlRyYW5zZmVyU3RlcBIsCgVpdGVtcxgJIAEoCzIdLm5vcGFjcy52MS5UcmFuc2Zlckl0ZW1Db3VudHMSHAoUZGVsZXRlX2NvcnJlY3Rpb25faWQYCiABKAkiugEKD1RyYW5zZmVyUHJldmlldxIPCgdzdHVkaWVzGAEgASgDEg4KBnNlcmllcxgCIAEoAxIRCglpbnN0YW5jZXMYAyABKAMSDQoFYnl0ZXMYBCABKAMSEAoIcmVjZWl2ZXIYBSABKAkSHQoVcmVjZWl2ZXJfZGVpZGVudGlmaWVzGAYgASgIEhkKEXJlZnVzZWRfaW5zdGFuY2VzGAcgASgDEhgKEHJlZnVzYWxzX2NvdW50ZWQYCCABKAgi1gEKFUNyZWF0ZVRyYW5zZmVyUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSFQoNcGF0aWVudF9sYWJlbBgCIAEoCRITCgtzdHVkeV9sYWJlbBgDIAEoCRIVCg10YXJnZXRfdGVuYW50GAQgASgJEhAKCHJlY2VpdmVyGAUgASgJEgwKBG1vdmUYBiABKAgSDgoGcmVhc29uGAcgASgJEhUKDXZhbGlkYXRlX29ubHkYCCABKAgSFwoPaWRlbXBvdGVuY3lfa2V5GAkgASgJEgoKAmlkGAogASgJImwKFkNyZWF0ZVRyYW5zZmVyUmVzcG9uc2USKwoHcHJldmlldxgBIAEoCzIaLm5vcGFjcy52MS5UcmFuc2ZlclByZXZpZXcSJQoIdHJhbnNmZXIYAiABKAsyEy5ub3BhY3MudjEuVHJhbnNmZXIiMAoSR2V0VHJhbnNmZXJSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIKCgJpZBgCIAEoCSI8ChNHZXRUcmFuc2ZlclJlc3BvbnNlEiUKCHRyYW5zZmVyGAEgASgLMhMubm9wYWNzLnYxLlRyYW5zZmVyIk0KFExpc3RUcmFuc2ZlcnNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIRCglwYWdlX3NpemUYAiABKAUSEgoKcGFnZV90b2tlbhgDIAEoCSJYChVMaXN0VHJhbnNmZXJzUmVzcG9uc2USJgoJdHJhbnNmZXJzGAEgAygLMhMubm9wYWNzLnYxLlRyYW5zZmVyEhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSq2AQoMVHJhbnNmZXJTdGVwEh0KGVRSQU5TRkVSX1NURVBfVU5TUEVDSUZJRUQQABIZChVUUkFOU0ZFUl9TVEVQX0xJU1RJTkcQARIZChVUUkFOU0ZFUl9TVEVQX0NPUFlJTkcQAhIcChhUUkFOU0ZFUl9TVEVQX0NPTkZJUk1JTkcQAxIaChZUUkFOU0ZFUl9TVEVQX0RFTEVUSU5HEAQSFwoTVFJBTlNGRVJfU1RFUF9FTkRFRBAFMooCCg9UcmFuc2ZlclNlcnZpY2USVQoOQ3JlYXRlVHJhbnNmZXISIC5ub3BhY3MudjEuQ3JlYXRlVHJhbnNmZXJSZXF1ZXN0GiEubm9wYWNzLnYxLkNyZWF0ZVRyYW5zZmVyUmVzcG9uc2USTAoLR2V0VHJhbnNmZXISHS5ub3BhY3MudjEuR2V0VHJhbnNmZXJSZXF1ZXN0Gh4ubm9wYWNzLnYxLkdldFRyYW5zZmVyUmVzcG9uc2USUgoNTGlzdFRyYW5zZmVycxIfLm5vcGFjcy52MS5MaXN0VHJhbnNmZXJzUmVxdWVzdBogLm5vcGFjcy52MS5MaXN0VHJhbnNmZXJzUmVzcG9uc2ViBnByb3RvMw", [file_nopacs_v1_job]);
 
 /**
  * TransferItemCounts is how many instances of a transfer are in each state.
@@ -63,7 +63,7 @@ export const TransferItemCountsSchema: GenMessage<TransferItemCounts> = /*@__PUR
   messageDesc(file_nopacs_v1_transfer, 0);
 
 /**
- * Transfer is a transfer of a subject or a session into another tenant.
+ * Transfer is a transfer of a patient or a study into another tenant.
  *
  * @generated from message nopacs.v1.Transfer
  */
@@ -78,18 +78,18 @@ export type Transfer = Message<"nopacs.v1.Transfer"> & {
   job?: Job | undefined;
 
   /**
-   * The subject transferred, by its label in the source.
+   * The patient transferred, by its label in the source.
    *
-   * @generated from field: string subject_label = 2;
+   * @generated from field: string patient_label = 2;
    */
-  subjectLabel: string;
+  patientLabel: string;
 
   /**
-   * Its session when one is named; empty for every session of the subject.
+   * Its study when one is named; empty for every study of the patient.
    *
-   * @generated from field: string session_label = 3;
+   * @generated from field: string study_label = 3;
    */
-  sessionLabel: string;
+  studyLabel: string;
 
   /**
    * The tenant it goes to.
@@ -157,18 +157,18 @@ export const TransferSchema: GenMessage<Transfer> = /*@__PURE__*/
  */
 export type TransferPreview = Message<"nopacs.v1.TransferPreview"> & {
   /**
-   * The sessions it covers in the source.
+   * The studies it covers in the source.
    *
-   * @generated from field: int64 sessions = 1;
+   * @generated from field: int64 studies = 1;
    */
-  sessions: bigint;
+  studies: bigint;
 
   /**
-   * The scans it covers.
+   * The series it covers.
    *
-   * @generated from field: int64 scans = 2;
+   * @generated from field: int64 series = 2;
    */
-  scans: bigint;
+  series: bigint;
 
   /**
    * The instances it covers.
@@ -237,19 +237,19 @@ export type CreateTransferRequest = Message<"nopacs.v1.CreateTransferRequest"> &
   tenant: string;
 
   /**
-   * The subject, by label. Required.
+   * The patient, by label. Required.
    *
-   * @generated from field: string subject_label = 2;
+   * @generated from field: string patient_label = 2;
    */
-  subjectLabel: string;
+  patientLabel: string;
 
   /**
-   * One of its sessions, by label; empty transfers every session of the
-   * subject.
+   * One of its studies, by label; empty transfers every study of the
+   * patient.
    *
-   * @generated from field: string session_label = 3;
+   * @generated from field: string study_label = 3;
    */
-  sessionLabel: string;
+  studyLabel: string;
 
   /**
    * The tenant to transfer into, by name. Required; not the source.
@@ -302,7 +302,7 @@ export type CreateTransferRequest = Message<"nopacs.v1.CreateTransferRequest"> &
   idempotencyKey: string;
 
   /**
-   * The stable id of the subject or session transferred, instead of its labels: one or the other,
+   * The stable id of the patient or study transferred, instead of its labels: one or the other,
    * never both.
    *
    * @generated from field: string id = 10;
@@ -513,7 +513,7 @@ export const TransferStepSchema: GenEnum<TransferStep> = /*@__PURE__*/
   enumDesc(file_nopacs_v1_transfer, 0);
 
 /**
- * TransferService copies or moves a subject or a session of a tenant into
+ * TransferService copies or moves a patient or a study of a tenant into
  * another tenant of the installation.
  *
  * The bytes go through the target's own door. The server reads each archived
@@ -578,13 +578,13 @@ export const TransferStepSchema: GenEnum<TransferStep> = /*@__PURE__*/
  */
 export const TransferService: GenService<{
   /**
-   * CreateTransfer previews, or makes, a transfer of a subject or a session
+   * CreateTransfer previews, or makes, a transfer of a patient or a study
    * of the tenant into another tenant, as a copy or, with move, as a move.
    * With validate_only it answers what would be transferred and whether the
    * target's receiver would take it, and makes nothing. Otherwise it makes
    * the job, which the server runs in the background (watch it with
    * GetTransfer, JobService.GetJob or the event feed) and answers it queued.
-   * One transfer of a subject runs at a time.
+   * One transfer of a patient runs at a time.
    *
    * The target's receiver is the one named by receiver, or, when it is
    * empty, the only enabled receiver of type job the target has.
@@ -598,12 +598,12 @@ export const TransferService: GenService<{
    * a tenant that does not exist, for a caller who may not list every tenant;
    * no writer grant on the target, which is never told apart from a target
    * that does not exist; a masked key), invalid (a label that does not pass
-   * the label rule, a session named without its subject, a scan, a target
+   * the label rule, a study named without its patient, a series, a target
    * tenant that is the source, a missing or too long reason), not found (the
-   * subject or session is not held by the source; for a caller who may list
+   * patient or study is not held by the source; for a caller who may list
    * every tenant, a tenant that does not exist), precondition (the target has
    * no enabled receiver of type job, or none by that name, or several and
-   * none is named; a transfer of the subject has not ended; a rebuild is
+   * none is named; a transfer of the patient has not ended; a rebuild is
    * running; either tenant is moved or fenced, with the reason TENANT_MOVED
    * or TENANT_FENCED), precondition (also IDEMPOTENCY_KEY_REUSED: the
    * idempotency_key was given with another request within the last day),

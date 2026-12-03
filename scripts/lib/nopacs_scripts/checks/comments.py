@@ -19,7 +19,7 @@ A new false positive is fixed by rewording the text, or, when the text is
 right as it is, by one line in ALLOWED below with its reason. A rule is never
 loosened to let one through.
 
-This file is excluded from its own scan by path (SELF below): it necessarily
+This file is excluded from its own series by path (SELF below): it necessarily
 spells out every pattern it refuses.
 
 Usage: comments.py [root]. root defaults to the current directory, which

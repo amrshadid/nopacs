@@ -216,7 +216,7 @@ type keyColumn struct {
 
 // keyColumns draws groups of keys as headed columns within w cells, as many to
 // a row as fit, each column as wide as its widest entry, the key bold beside
-// its word, so a person scans down a group for what they came to do.
+// its word, so a person series down a group for what they came to do.
 func keyColumns(c *ctx, groups []keyColumn, w int) []string {
 	var cols [][]string
 	var widths []int

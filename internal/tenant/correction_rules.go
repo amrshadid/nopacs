@@ -57,7 +57,7 @@ func NewCorrectionID(now time.Time) (string, error) {
 
 // ErrTargetChanged is in the chain of the precondition failure of a
 // publish whose target changed after the correction was prepared (an
-// instance arrived in a scan a relabel copied, a replaced instance was
+// instance arrived in a series a relabel copied, a replaced instance was
 // replaced meanwhile): what it wrote would not match, and the caller
 // abandons it.
 var ErrTargetChanged = errors.New("the correction's target changed after it was prepared")
@@ -91,16 +91,16 @@ func validateCorrectionReason(what, s string) error {
 	return nil
 }
 
-// Validate returns an Invalid error unless t names a subject, a session of
-// it, a scan of that, or one instance of the scan.
+// Validate returns an Invalid error unless t names a patient, a study of
+// it, a series of that, or one instance of the series.
 func (t CorrectionTarget) Validate() error {
-	if !label.Valid(t.Subject) {
-		return invalid("a correction's subject label passes the label rule")
+	if !label.Valid(t.Patient) {
+		return invalid("a correction's patient label passes the label rule")
 	}
-	if t.Session == "" && (t.Scan != "" || t.Instance != "") || t.Scan == "" && t.Instance != "" {
+	if t.Study == "" && (t.Series != "" || t.Instance != "") || t.Series == "" && t.Instance != "" {
 		return invalid("a correction's target names each level above the one it names")
 	}
-	for _, l := range []string{t.Session, t.Scan} {
+	for _, l := range []string{t.Study, t.Series} {
 		if l != "" && !label.Valid(l) {
 			return invalid("a correction's labels pass the label rule")
 		}
@@ -122,7 +122,7 @@ func (p CorrectionPrepare) Validate() error {
 		}
 	}
 	if p.ToID != "" {
-		if err := ValidateCatalogID("subject", p.ToID); err != nil {
+		if err := ValidateCatalogID("patient", p.ToID); err != nil {
 			return err
 		}
 	}
@@ -153,7 +153,7 @@ func (p CorrectionPrepare) Validate() error {
 			return err
 		}
 		if p.Target.Instance != "" {
-			return invalid("a relabel names a subject, a session or a scan")
+			return invalid("a relabel names a patient, a study or a series")
 		}
 		if !label.Valid(p.ToLabel) {
 			return invalid("a relabel's new label passes the label rule")
@@ -185,7 +185,7 @@ func (p CorrectionPrepare) Validate() error {
 			return err
 		}
 	case record.KindMove:
-		// ToLabel is the subject it goes under.
+		// ToLabel is the patient it goes under.
 		if err := ValidateMove(p.Target, p.ToLabel); err != nil {
 			return err
 		}
@@ -212,12 +212,12 @@ func (p CorrectionPrepare) Validate() error {
 			return err
 		}
 		if p.Target.Instance != "" {
-			return invalid("an edit made for a move's identity rewrite names a subject, a session or a scan")
+			return invalid("an edit made for a move's identity rewrite names a patient, a study or a series")
 		}
 	}
 	if b := p.Batch; b != nil {
 		if p.Kind != record.KindDelete || p.Retention != nil || p.OverrideRetention || p.Target.Instance != "" {
-			return invalid("a batch makes a person's delete of a subject, a session or a scan, never over retention")
+			return invalid("a batch makes a person's delete of a patient, a study or a series, never over retention")
 		}
 		if err := master.ValidateID("job id", b.JobID); err != nil {
 			return err
@@ -231,7 +231,7 @@ func (p CorrectionPrepare) Validate() error {
 
 // validateRetention returns an Invalid error unless what p says of
 // retention is well formed: an override with its own reason, on a person's
-// delete; a disposal's origin on a delete of one session.
+// delete; a disposal's origin on a delete of one study.
 func (p CorrectionPrepare) validateRetention() error {
 	if p.OverrideRetention != (p.OverrideReason != "") {
 		return invalid("override_retention carries its own reason, and a reason only comes with it")
@@ -245,8 +245,8 @@ func (p CorrectionPrepare) validateRetention() error {
 		}
 	}
 	if r := p.Retention; r != nil {
-		if p.Kind != record.KindDelete || p.Target.Level() != record.LevelSession {
-			return invalid("a disposal deletes one session")
+		if p.Kind != record.KindDelete || p.Target.Level() != record.LevelStudy {
+			return invalid("a disposal deletes one study")
 		}
 		if err := ValidateName("rule", r.Rule); err != nil {
 			return err
@@ -284,8 +284,8 @@ func deleteDigest(p DeletePreview, issued string) string {
 	}
 	n := func(v int64) string { return strconv.FormatInt(v, 10) }
 	t, c := p.Target, p.Counts
-	w("nopacs-delete-preview-4", issued, t.Subject, t.Session, t.Scan, t.Instance,
-		n(c.Subjects), n(c.Sessions), n(c.Scans), n(c.Instances), n(c.Bytes), n(p.Quarantined), n(p.Receptions))
+	w("nopacs-delete-preview-4", issued, t.Patient, t.Study, t.Series, t.Instance,
+		n(c.Patients), n(c.Studies), n(c.Series), n(c.Instances), n(c.Bytes), n(p.Quarantined), n(p.Receptions))
 	w(n(int64(len(p.Storages))))
 	w(p.Storages...)
 	w(n(int64(len(p.SentTo))))
@@ -304,7 +304,7 @@ func deleteDigest(p DeletePreview, issued string) string {
 	if !p.KeepUntil.IsZero() {
 		keep = n(p.KeepUntil.UnixMicro())
 	}
-	w(n(p.SessionsUnderMinimum), keep)
+	w(n(p.StudiesUnderMinimum), keep)
 	// The replicas the purge removes it from: one attached or detached
 	// since the preview makes its token stale. Written only when there are
 	// any, so a tenant without replicas keeps the token it had.
@@ -315,12 +315,12 @@ func deleteDigest(p DeletePreview, issued string) string {
 		}
 	}
 	// Which rows it takes, and what they hold: labels and counts alone
-	// match two sessions of one size swapped by relabels, or an instance
+	// match two studies of one size swapped by relabels, or an instance
 	// replaced or edited in place.
-	scans := slices.Clone(p.Scans)
-	slices.SortFunc(scans, func(a, b ScanIdentity) int { return cmp.Compare(a.ID, b.ID) })
-	w(n(int64(len(scans))))
-	for _, s := range scans {
+	seriesList := slices.Clone(p.Series)
+	slices.SortFunc(seriesList, func(a, b SeriesIdentity) int { return cmp.Compare(a.ID, b.ID) })
+	w(n(int64(len(seriesList))))
+	for _, s := range seriesList {
 		w(n(s.ID), s.Manifest.String())
 	}
 	sum := sha256.Sum256([]byte(b.String()))
@@ -461,8 +461,8 @@ func ValidateResolve(refs []InstanceRef) error {
 
 // Validate returns an Invalid error unless p can be looked up.
 func (p DeletedProbe) Validate() error {
-	if p.Subject != "" && !label.Valid(p.Subject) {
-		return invalid("a subject label passes the label rule")
+	if p.Patient != "" && !label.Valid(p.Patient) {
+		return invalid("a patient label passes the label rule")
 	}
 	if p.StudyUID != "" {
 		if err := validateUID("Study Instance UID", p.StudyUID); err != nil {
@@ -503,24 +503,24 @@ type CatalogChanged struct {
 	Kind record.Kind `json:"kind"`
 	// State is the state it reached.
 	State record.State `json:"state"`
-	// SubjectLabel, SessionLabel and ScanLabel place its target.
-	SubjectLabel string `json:"subject_label"`
-	// SessionLabel is the session's label, empty for a whole subject.
-	SessionLabel string `json:"session_label"`
-	// ScanLabel is the scan's label, empty for a whole session.
-	ScanLabel string `json:"scan_label"`
-	// ToLabel is a relabel's new label, or the subject a move files its
-	// sessions under.
+	// PatientLabel, StudyLabel and SeriesLabel place its target.
+	PatientLabel string `json:"patient_label"`
+	// StudyLabel is the study's label, empty for a whole patient.
+	StudyLabel string `json:"study_label"`
+	// SeriesLabel is the series' label, empty for a whole study.
+	SeriesLabel string `json:"series_label"`
+	// ToLabel is a relabel's new label, or the patient a move files its
+	// studies under.
 	ToLabel string `json:"to_label"`
-	// SubjectID, SessionID and ScanID are the ids of the target and the
+	// PatientID, StudyID and SeriesID are the ids of the target and the
 	// rows above it, to its level, as the correction recorded them when it
 	// was prepared (Correction.TargetIDs): ids no correction changes, so a
 	// platform follows the data through a relabel or a move by them, and
 	// a purge names what it removed for good. Empty for a correction a
 	// restore made from its record.
-	SubjectID string `json:"subject_id,omitempty"`
-	SessionID string `json:"session_id,omitempty"`
-	ScanID    string `json:"scan_id,omitempty"`
+	PatientID string `json:"patient_id,omitempty"`
+	StudyID   string `json:"study_id,omitempty"`
+	SeriesID  string `json:"series_id,omitempty"`
 	// Instances counts the instances the change covers.
 	Instances int64 `json:"instances"`
 	// Revision is a replace's new revision.
@@ -534,7 +534,7 @@ func (*CatalogChanged) EventType() EventType { return EventCatalogChanged }
 
 // validate implements EventPayload.
 func (p *CatalogChanged) validate() error {
-	if err := validateEventIDs(p.SubjectID, p.SessionID, p.ScanID); err != nil {
+	if err := validateEventIDs(p.PatientID, p.StudyID, p.SeriesID); err != nil {
 		return err
 	}
 	if err := ValidateCorrectionID(p.Correction); err != nil {
@@ -546,8 +546,8 @@ func (p *CatalogChanged) validate() error {
 	if !p.State.Valid() {
 		return invalid("a correction's state is one of the six")
 	}
-	if !label.Valid(p.SubjectLabel) {
-		return invalid("a changed subject's label passes the label rule")
+	if !label.Valid(p.PatientLabel) {
+		return invalid("a changed patient's label passes the label rule")
 	}
 	if p.Instances < 0 || p.Revision < 0 {
 		return invalid("a change's counts are not negative")
@@ -562,7 +562,7 @@ func CatalogChangedEvent(c Correction, at time.Time) (EventRecord, error) {
 	if c.Kind == record.KindReplace {
 		rev = int32(c.NewRevision) //nolint:gosec // G115: a revision is at most layout.MaxRevision.
 	}
-	return NewEvent(&CatalogChanged{Correction: c.ID, Kind: c.Kind, State: c.State, SubjectLabel: c.Target.Subject,
-		SessionLabel: c.Target.Session, ScanLabel: c.Target.Scan, ToLabel: c.ToLabel, Instances: c.Counts.Instances,
-		Revision: rev, Origin: c.Origin, SubjectID: c.TargetIDs.Subject, SessionID: c.TargetIDs.Session, ScanID: c.TargetIDs.Scan}, at)
+	return NewEvent(&CatalogChanged{Correction: c.ID, Kind: c.Kind, State: c.State, PatientLabel: c.Target.Patient,
+		StudyLabel: c.Target.Study, SeriesLabel: c.Target.Series, ToLabel: c.ToLabel, Instances: c.Counts.Instances,
+		Revision: rev, Origin: c.Origin, PatientID: c.TargetIDs.Patient, StudyID: c.TargetIDs.Study, SeriesID: c.TargetIDs.Series}, at)
 }

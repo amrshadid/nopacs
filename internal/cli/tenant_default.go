@@ -50,7 +50,7 @@ func takesDefaultTenant(c *cobra.Command) bool {
 // argument so that the context's default tenant stands in for it. It does so
 // only where that cannot be misread: the arguments given must not be a valid
 // set as they are, and must become one with the tenant put in front. A command
-// whose later arguments are optional (catalog sessions <tenant> [<subject>])
+// whose later arguments are optional (catalog studies <tenant> [<patient>])
 // therefore keeps requiring the tenant when one argument is given, since that
 // argument could be either. The tenant used is said on standard error.
 func (a *app) fillTenantArg(root *cobra.Command) {

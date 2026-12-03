@@ -59,8 +59,8 @@ func python(t *testing.T) string {
 
 // TestOutsidePydicomReadsTheImport guards the import against another
 // implementation: pydicom reads every file the import archived, and the
-// SOP Instance, Study and Series UIDs it finds under each subject, session
-// and scan label are exactly those of the tree's files that the tree's
+// SOP Instance, Study and Series UIDs it finds under each patient, study
+// and series label are exactly those of the tree's files that the tree's
 // paths and the map name so; a file held twice in the tree is archived
 // once.
 func TestOutsidePydicomReadsTheImport(t *testing.T) {

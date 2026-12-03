@@ -11,14 +11,14 @@ import (
 )
 
 // studyKeys are the attributes of the study and the patient a search can
-// name, the ones added after scans were already archived in the tests below.
+// name, the ones added after series were already archived in the tests below.
 var studyKeys = []string{"PatientName", "PatientID", "AccessionNumber", "StudyID", "StudyTime"}
 
 // testSearchBackfillStudyKeys guards the fill of the patient and study
-// attributes for scans archived before they were held: while they are being
+// attributes for series archived before they were held: while they are being
 // filled a search that names one is refused, and once a job has read every
-// scan and ended each is found by every comparison it supports (a person's
-// name by any of its component groups, a time as a time), the scan without a
+// series and ended each is found by every comparison it supports (a person's
+// name by any of its component groups, a time as a time), the series without a
 // value is in none, and every attribute is ready.
 func testSearchBackfillStudyKeys(e *penv, building func(testing.TB, tenant.Pipeline, string)) {
 	e.createReceiver("recv-a", "store", 11112)
@@ -27,36 +27,36 @@ func testSearchBackfillStudyKeys(e *penv, building func(testing.TB, tenant.Pipel
 		{"Modality": "CT", "PatientName": "Brown^Bob", "PatientID": "P-002", "AccessionNumber": "ACC-200", "StudyID": "S2", "StudyTime": "1430"},
 		{"Modality": "PT"},
 	}
-	var fx []fixtureScan
+	var fx []fixtureSeries
 	for i, vals := range full {
 		label := []string{"one", "two", "three"}[i]
 		old := maps(vals)
 		for _, k := range studyKeys {
 			delete(old, k)
 		}
-		fx = append(fx, fixtureScan{subject: "sub-s", session: "ses-" + label, label: label, vals: vals, ds: dataSetOf(e, vals)})
-		e.archiveStudy(studySpec{receiver: "recv-a", subject: "sub-s", session: "ses-" + label, study: i + 1, at: 10 + 10*i,
-			scans: []scanSpec{{label: label, instances: 1, row: search.Extract(dataSetOf(e, old), instanceOf(i+1, 0, 0))}}})
+		fx = append(fx, fixtureSeries{patient: "pat-s", study: "stu-" + label, label: label, vals: vals, ds: dataSetOf(e, vals)})
+		e.archiveStudy(studySpec{receiver: "recv-a", patient: "pat-s", study: "stu-" + label, studyUID: i + 1, at: 10 + 10*i,
+			seriesList: []seriesSpec{{label: label, instances: 1, row: search.Extract(dataSetOf(e, old), instanceOf(i+1, 0, 0))}}})
 	}
 	for _, k := range studyKeys {
 		building(e.T, e.p, k)
 	}
 	for _, k := range studyKeys {
-		_, _, err := e.scanQuery(k+` present`, query.LevelScan)
+		_, _, err := e.seriesQuery(k+` present`, query.LevelSeries)
 		e.wantKind("a search on "+k+" while it is being filled", err, fault.Precondition)
 	}
 	j, err := e.p.QueueSearchBackfill(e.ctx, tenant.SearchBackfillQueue{ID: "sb-study", Field: studyKeys[0], KeyID: "K1234567890a", Now: at(500)}, e.audit(), nil)
 	e.ok("QueueSearchBackfill", err)
 	rows := e.backfillRows(fx, 0, 10)
 	if len(rows) != len(fx) {
-		e.Fatalf("the backfill reads %d scans, want %d", len(rows), len(fx))
+		e.Fatalf("the backfill reads %d series, want %d", len(rows), len(fx))
 	}
 	_, err = e.p.ApplySearchBackfill(e.ctx, tenant.SearchBackfillApply{JobID: j.ID, After: 0, Rows: rows, Now: at(501)})
 	e.ok("ApplySearchBackfill", err)
 	ended, err := e.p.EndSearchBackfill(e.ctx, j.ID, at(600))
 	e.ok("EndSearchBackfill", err)
-	if ended.State != tenant.JobDone || ended.Counts.ScansDone != int64(len(fx)) {
-		e.Fatalf("the ended job is %+v, want done with %d scans written", ended, len(fx))
+	if ended.State != tenant.JobDone || ended.Counts.SeriesDone != int64(len(fx)) {
+		e.Fatalf("the ended job is %+v, want done with %d series written", ended, len(fx))
 	}
 	states, err := e.p.SearchAttributes(e.ctx)
 	e.ok("SearchAttributes", err)
@@ -69,17 +69,17 @@ func testSearchBackfillStudyKeys(e *penv, building func(testing.TB, tenant.Pipel
 		cond string
 		want []string
 	}{
-		{`PatientID == "P-001"`, []string{"sub-s/ses-one/one"}},
-		{`PatientID prefix "P-"`, []string{"sub-s/ses-one/one", "sub-s/ses-two/two"}},
-		{`PatientName == "山田^花子"`, []string{"sub-s/ses-one/one"}},
-		{`PatientName = "brown^bob"`, []string{"sub-s/ses-two/two"}},
-		{`AccessionNumber in ("ACC-100", "ACC-200")`, []string{"sub-s/ses-one/one", "sub-s/ses-two/two"}},
-		{`StudyID = "s2"`, []string{"sub-s/ses-two/two"}},
-		{`StudyTime between 09:00:00 and 10:00:00`, []string{"sub-s/ses-one/one"}},
-		{`StudyTime == 14:30:00`, []string{"sub-s/ses-two/two"}},
-		{`PatientID absent`, []string{"sub-s/ses-three/three"}},
+		{`PatientID == "P-001"`, []string{"pat-s/stu-one/one"}},
+		{`PatientID prefix "P-"`, []string{"pat-s/stu-one/one", "pat-s/stu-two/two"}},
+		{`PatientName == "山田^花子"`, []string{"pat-s/stu-one/one"}},
+		{`PatientName = "brown^bob"`, []string{"pat-s/stu-two/two"}},
+		{`AccessionNumber in ("ACC-100", "ACC-200")`, []string{"pat-s/stu-one/one", "pat-s/stu-two/two"}},
+		{`StudyID = "s2"`, []string{"pat-s/stu-two/two"}},
+		{`StudyTime between 09:00:00 and 10:00:00`, []string{"pat-s/stu-one/one"}},
+		{`StudyTime == 14:30:00`, []string{"pat-s/stu-two/two"}},
+		{`PatientID absent`, []string{"pat-s/stu-three/three"}},
 	} {
-		_, got, err := e.scanQuery(c.cond, query.LevelScan)
+		_, got, err := e.seriesQuery(c.cond, query.LevelSeries)
 		e.ok("Search "+c.cond, err)
 		slices.Sort(got)
 		if !slices.Equal(got, c.want) {

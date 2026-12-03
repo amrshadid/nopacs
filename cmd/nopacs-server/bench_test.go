@@ -21,7 +21,7 @@ import (
 //
 //	go test -run '^$' -bench BenchmarkRealServer -benchtime 3s ./cmd/nopacs
 func BenchmarkRealServer(b *testing.B) {
-	s := newBenchSession(b)
+	s := newBenchStudy(b)
 	for _, tr := range []struct {
 		name string
 		cfg  client.Config
@@ -86,15 +86,15 @@ func BenchmarkRealServer(b *testing.B) {
 	}
 }
 
-// benchSession is a served installation with one tenant and a key that
+// benchStudy is a served installation with one tenant and a key that
 // reads every tenant.
-type benchSession struct {
+type benchStudy struct {
 	dir, server, cert, secret string
 }
 
-// newBenchSession starts serve on a new installation and makes the tenant
+// newBenchStudy starts serve on a new installation and makes the tenant
 // and the key with the real commands.
-func newBenchSession(b *testing.B) benchSession {
+func newBenchStudy(b *testing.B) benchStudy {
 	b.Helper()
 	s := newSession(b)
 	s.ok(nil, "init", "--data-dir", s.dir)
@@ -104,5 +104,5 @@ func newBenchSession(b *testing.B) benchSession {
 	secret := strings.TrimSpace(r.stdout)
 	id := strings.Split(secret, "_")[1]
 	s.ok(s.local, "grant", "set", id, "--role", "reader", "--installation")
-	return benchSession{dir: s.dir, server: "https://127.0.0.1:" + strconv.Itoa(s.port), cert: s.cert, secret: secret}
+	return benchStudy{dir: s.dir, server: "https://127.0.0.1:" + strconv.Itoa(s.port), cert: s.cert, secret: secret}
 }

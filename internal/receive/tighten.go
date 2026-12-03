@@ -48,7 +48,7 @@ type Tightened struct {
 	// data set is walked; empty when the file is as strict as the version
 	// makes it.
 	Changes []Tightening
-	// Catalog are the values of the scan's catalog (Series Description,
+	// Catalog are the values of the series' catalog (Series Description,
 	// Modality, Series Number) the tightenings change, as the new file holds
 	// them; an element removed or emptied is given with an empty Value.
 	Catalog []CatalogValue
@@ -63,7 +63,7 @@ type Tightened struct {
 	Hold *TrialHold
 }
 
-// CatalogValue is a catalog value of a scan as the new file holds it.
+// CatalogValue is a catalog value of a series as the new file holds it.
 type CatalogValue struct {
 	// Tag is the element's tag; Value its text, empty when it has none.
 	Tag   uint32

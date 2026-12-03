@@ -69,8 +69,8 @@ def wado(p, r):
     return code, rc, body, defects, parts
 
 
-def send_to_peer(p, subject):
-    """A send job of the subject to a pynetdicom peer: (the job, its failures, the UIDs the peer holds)."""
+def send_to_peer(p, patient):
+    """A send job of the patient to a pynetdicom peer: (the job, its failures, the UIDs the peer holds)."""
     first = not getattr(p, "peer_port", 0)
     if first:
         p.peer_port = free_port()
@@ -80,7 +80,7 @@ def send_to_peer(p, subject):
             p.m("setting", "set", "sender.destinations", "127.0.0.1 ports=%d" % peer.port)
             p.m("sender", "add", "lab", "peer", "--type", "dimse", "--host", "127.0.0.1", "--port", str(peer.port), "--called-aet", "PEER",
                 "--calling-aet", "NOPACS", "--enabled", "--allow-identified")
-        jid = p.mj("job", "create", "lab", "--sender", "peer", subject)["job"]["id"]
+        jid = p.mj("job", "create", "lab", "--sender", "peer", patient)["job"]["id"]
         job = wait_job(p, "lab", jid, timeout=170)
         return job, failures(p, "lab", jid), set(peer.bytes)
     finally:
@@ -134,11 +134,11 @@ def group_client(p):
         p.result("16 not yet scrubbed, flipped %s: a WADO-RS retrieve ends short, Python's multipart reader finds no closing boundary" % name,
                  code == 200 and rc == CURL_SHORT and "CloseBoundaryNotFoundDefect" in defects and len(body) < len(damaged[r["uid"]]),
                  "HTTP %d, curl exit %d, %d bytes, the reader's defects %s, %d parts" % (code, rc, len(body), defects or "none", parts))
-    st, got, err, chunks = read_files_raw(p, {"tenant": "lab", "subjectLabel": start["subject"]})
+    st, got, err, chunks = read_files_raw(p, {"tenant": "lab", "patientLabel": start["patient"]})
     whole = [u for u, (_, b) in got.items() if len(b) == len(damaged.get(u, b""))]
     p.result("16 not yet scrubbed: the ReadFiles stream ends in an error, never handing a damaged instance whole", err is not None and not whole,
              "HTTP %d; %d files announced, %d read whole; %d chunks; the stream ended with %s" % (st, len(got), len(whole), chunks, " ".join(error_text(err).split())[:160]))
-    job, fails, held = send_to_peer(p, start["subject"])
+    job, fails, held = send_to_peer(p, start["patient"])
     p.result("16 not yet scrubbed: a send ends without the peer holding either instance (pynetdicom), the job naming both as failed",
              not (held & set(damaged)) and len(fails) == 2, "job %s; the peer holds %d of them; %d failures %s" % (job["state"].replace("JOB_STATE_", "").lower(),
                                                                                                    len(held & set(damaged)), len(fails), sorted({f.get("code") for f in fails})))
@@ -163,10 +163,10 @@ def group_client(p):
         refused = [(c, b) for c, b in ((code, body), (code2, body2), (code3, body3)) if c >= 500 and b"data_loss" in b and len(b) < 2000 and b"DICM" not in b]
         p.result("16 after the scrub, flipped %s: a whole download, a WADO-RS retrieve and a Range are each refused with data loss before any byte (curl)" % name,
                  len(refused) == 3, "download HTTP %d %s; WADO-RS HTTP %d %s; Range HTTP %d %s" % (code, body[:60], code2, body2[:60], code3, body3[:60]))
-    st, got, err, chunks = read_files_raw(p, {"tenant": "lab", "subjectLabel": start["subject"]})
+    st, got, err, chunks = read_files_raw(p, {"tenant": "lab", "patientLabel": start["patient"]})
     p.result("16 after the scrub: ReadFiles refuses with data loss before the first chunk", err is not None and "data_loss" in error_text(err) and chunks == 0,
              "HTTP %d; %d files announced, %d chunks; %s" % (st, len(got), chunks, " ".join(error_text(err).split())[:160]))
-    job, fails, held = send_to_peer(p, start["subject"])
+    job, fails, held = send_to_peer(p, start["patient"])
     p.result("16 after the scrub: a send hands the peer nothing (pynetdicom), each instance a failure", not (held & set(damaged)) and len(fails) == 2,
              "job %s; the peer holds %d of them; failures %s" % (job["state"].replace("JOB_STATE_", "").lower(), len(held & set(damaged)),
                                                                 json.dumps([{k: v for k, v in f.items() if k in ("code", "message")} for f in fails])[:240]))

@@ -13,7 +13,7 @@ import (
 // it and shows the new report, each element by its tag, VR and private
 // creator with its counts, a creator the server withheld as "(withheld)",
 // and the report's header with what it was made from; the report is shown
-// again without --refresh; a partial report says how many scans could not be
+// again without --refresh; a partial report says how many series could not be
 // read; and nothing but tags, VRs, vendor names and counts is printed.
 func TestDeidCoverage(t *testing.T) {
 	r := newRig(t)
@@ -29,14 +29,14 @@ func TestDeidCoverage(t *testing.T) {
 		t.Errorf("before any job, as JSON: %+v", res)
 	}
 
-	r.fake.SetCoverageRefresh("lab1", &v1.CoverageReport{ScansRead: 4, ScansSkipped: 1, Instances: 10, InstancesRecorded: 8, InstancesCapped: 1,
+	r.fake.SetCoverageRefresh("lab1", &v1.CoverageReport{SeriesRead: 4, SeriesSkipped: 1, Instances: 10, InstancesRecorded: 8, InstancesCapped: 1,
 		ElementsNotListed: 7, DistinctElements: 3}, []*v1.CoverageElement{
 		{Tag: "0029,xx10", Private: true, PrivateCreator: "ACME RESEARCH", Vr: "LO", Instances: 8, Occurrences: 8},
 		{Tag: "0018,0050", Vr: "DS", Instances: 8, Occurrences: 8},
 		{Tag: "0031,xx02", Private: true, CreatorWithheld: true, Vr: "UN", Instances: 2, Occurrences: 3},
 	})
 	out = mustOut(r, "deid", "coverage", "lab1", "--refresh")
-	for _, want := range []string{"partial: 1 scan(s) could not be read", "Scans read", "10, 8 with a record", "0018,0050", "DS", "0029,xx10", "ACME RESEARCH",
+	for _, want := range []string{"partial: 1 series could not be read", "Series read", "10, 8 with a record", "0018,0050", "DS", "0029,xx10", "ACME RESEARCH",
 		"(withheld)", "PRIVATE CREATOR", "OCCURRENCES", "Not listed", "7 occurrences"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("--refresh shows %q, missing %q", out, want)

@@ -31,7 +31,7 @@ var (
 		record.StateAbandoned: v1.CorrectionState_CORRECTION_STATE_ABANDONED,
 	}
 	heldKinds = map[string]v1.HeldValueKind{
-		tenant.HeldSubject:  v1.HeldValueKind_HELD_VALUE_KIND_SUBJECT,
+		tenant.HeldPatient:  v1.HeldValueKind_HELD_VALUE_KIND_PATIENT,
 		tenant.HeldStudy:    v1.HeldValueKind_HELD_VALUE_KIND_STUDY,
 		tenant.HeldSeries:   v1.HeldValueKind_HELD_VALUE_KIND_SERIES,
 		tenant.HeldInstance: v1.HeldValueKind_HELD_VALUE_KIND_INSTANCE,
@@ -70,12 +70,12 @@ func mapKey[K comparable, V comparable](m map[K]V, v V) (K, bool) {
 
 // targetOf returns the target a request names, as the store takes it.
 func targetOf(t *v1.CorrectionTarget) tenant.CorrectionTarget {
-	return tenant.CorrectionTarget{Subject: t.GetSubjectLabel(), Session: t.GetSessionLabel(), Scan: t.GetScanLabel(), Instance: t.GetInstanceId()}
+	return tenant.CorrectionTarget{Patient: t.GetPatientLabel(), Study: t.GetStudyLabel(), Series: t.GetSeriesLabel(), Instance: t.GetInstanceId()}
 }
 
 // targetByID returns the target a request names, its id (when it gives one
 // instead of labels) turned into the labels the catalog gives that row now
-// (byID): a scan's id with an instance, any level's without.
+// (byID): a series' id with an instance, any level's without.
 func targetByID(ctx context.Context, r tenant.CatalogIDReads, t *v1.CorrectionTarget) (tenant.CorrectionTarget, error) {
 	out := targetOf(t)
 	if t.GetId() == "" {
@@ -83,24 +83,24 @@ func targetByID(ctx context.Context, r tenant.CatalogIDReads, t *v1.CorrectionTa
 	}
 	levels := anyLevel
 	if out.Instance != "" {
-		levels = scanLevel
+		levels = seriesLevel
 	}
-	path, err := byID(ctx, r, "target.id", t.GetId(), labelsOf(out.Subject, out.Session, out.Scan), levels...)
+	path, err := byID(ctx, r, "target.id", t.GetId(), labelsOf(out.Patient, out.Study, out.Series), levels...)
 	if err != nil {
 		return out, err
 	}
-	out.Subject, out.Session, out.Scan = path.Subject, path.Session, path.Scan
+	out.Patient, out.Study, out.Series = path.Patient, path.Study, path.Series
 	return out, nil
 }
 
 // targetMessage returns a target as the contract writes it.
 func targetMessage(t tenant.CorrectionTarget) *v1.CorrectionTarget {
-	return &v1.CorrectionTarget{SubjectLabel: t.Subject, SessionLabel: t.Session, ScanLabel: t.Scan, InstanceId: t.Instance}
+	return &v1.CorrectionTarget{PatientLabel: t.Patient, StudyLabel: t.Study, SeriesLabel: t.Series, InstanceId: t.Instance}
 }
 
 // correctionCounts returns a correction's counts as the contract writes them.
 func correctionCounts(c tenant.CorrectionCounts) *v1.CorrectionCounts {
-	return &v1.CorrectionCounts{Subjects: c.Subjects, Sessions: c.Sessions, Scans: c.Scans, Instances: c.Instances, Bytes: c.Bytes,
+	return &v1.CorrectionCounts{Patients: c.Patients, Studies: c.Studies, Series: c.Series, Instances: c.Instances, Bytes: c.Bytes,
 		ObjectsRemoved: c.ObjectsRemoved, BytesRemoved: c.BytesRemoved, ObjectsCopied: c.ObjectsCopied,
 		ObjectsSuperseded: c.ObjectsSuperseded, ObjectsKept: c.ObjectsKept, ObjectsOwned: c.ObjectsOwned}
 }
@@ -173,7 +173,7 @@ func previewMessage(p correct.Preview) *v1.DeletePreview {
 		Counts: correctionCounts(p.Counts), Storages: p.Storages, SentTo: peersMessage(p.SentTo), Jobs: p.Jobs,
 		JobsNotListed: p.JobsNotListed, Confirm: p.Confirm, PurgeTime: timestamp(p.PurgeAfter),
 		Quarantined: p.Quarantined, Receptions: p.Receptions, HeldAfterPurge: p.HeldAfterPurge, TenantJobs: p.TenantJobs,
-		Holds: p.Holds, SessionsUnderMinimum: p.SessionsUnderMinimum, KeepUntil: timestamp(p.KeepUntil),
+		Holds: p.Holds, StudiesUnderMinimum: p.StudiesUnderMinimum, KeepUntil: timestamp(p.KeepUntil),
 	}
 	if m.Storages == nil {
 		m.Storages = []string{}
@@ -188,8 +188,8 @@ func previewMessage(p correct.Preview) *v1.DeletePreview {
 // findingMessage returns a scrub finding as the contract writes it.
 func findingMessage(f tenant.ScrubFinding) *v1.ScrubFinding {
 	m := &v1.ScrubFinding{
-		Id: f.ID, Kind: findingKinds[f.Kind], Storage: f.Storage, Key: f.Key, SubjectLabel: f.Path.Subject,
-		SessionLabel: f.Path.Session, ScanLabel: f.Path.Scan, InstanceId: f.SOPInstanceUID,
+		Id: f.ID, Kind: findingKinds[f.Kind], Storage: f.Storage, Key: f.Key, PatientLabel: f.Path.Patient,
+		StudyLabel: f.Path.Study, SeriesLabel: f.Path.Series, InstanceId: f.SOPInstanceUID,
 		ExpectedSize: f.ExpectedSize, FoundSize: f.FoundSize, Job: f.Job, FindTime: timestamp(f.Found),
 		ClearTime: timestamp(f.Cleared), ClearJob: f.ClearJob, Revision: int32(f.Revision), //nolint:gosec // G115: a finding's revision is at most a million.
 		ReplicaOf: f.ReplicaOf,
@@ -216,7 +216,7 @@ func resolvedMessage(r tenant.ResolvedInstance) *v1.ResolvedInstance {
 		if !r.SHA256.IsZero() {
 			m.Sha256 = r.SHA256.String()
 		}
-		m.SubjectLabel, m.SessionLabel, m.ScanLabel = r.Path.Subject, r.Path.Session, r.Path.Scan
+		m.PatientLabel, m.StudyLabel, m.SeriesLabel = r.Path.Patient, r.Path.Study, r.Path.Series
 	}
 	switch r.Disposition {
 	case tenant.ResolvedSuperseded, tenant.ResolvedDeleted:
@@ -227,7 +227,7 @@ func resolvedMessage(r tenant.ResolvedInstance) *v1.ResolvedInstance {
 
 // countDetails adds what a delete covers to its audit details.
 func countDetails(d map[string]string, c tenant.CorrectionCounts) {
-	for k, v := range map[string]int64{"subjects": c.Subjects, "sessions": c.Sessions, "scans": c.Scans, "instances": c.Instances, "bytes": c.Bytes} {
+	for k, v := range map[string]int64{"patients": c.Patients, "studies": c.Studies, "series": c.Series, "instances": c.Instances, "bytes": c.Bytes} {
 		d[k] = strconv.FormatInt(v, 10)
 	}
 }

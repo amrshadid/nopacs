@@ -114,7 +114,7 @@ func writeStepEvent(ctx context.Context, tx *sql.Tx, id string, previous recepti
 	return err
 }
 
-// writeSettledEvent writes the session_settled event of reception r, as it
+// writeSettledEvent writes the study_settled event of reception r, as it
 // is in tx, when it has reached an end, and nothing otherwise.
 func writeSettledEvent(ctx context.Context, tx *sql.Tx, r tenant.Reception) error {
 	if !r.State.Ended() {
@@ -248,8 +248,8 @@ func (t *Tenant) StatusSnapshot(ctx context.Context) (tenant.StatusSnapshot, err
 			t.seams.betweenReads()
 		}
 		c := &s.Catalog
-		if err := tx.QueryRowContext(ctx, `SELECT subjects, sessions, scans, instances FROM catalog_totals WHERE one = 1`).
-			Scan(&c.Subjects, &c.Sessions, &c.Scans, &c.Instances); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT patients, studies, series, instances FROM catalog_totals WHERE one = 1`).
+			Scan(&c.Patients, &c.Studies, &c.Series, &c.Instances); err != nil {
 			return err
 		}
 		files, bytes, err := quarantineTotalsInTx(ctx, tx)

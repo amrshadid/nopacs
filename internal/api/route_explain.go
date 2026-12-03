@@ -61,7 +61,7 @@ func (s routeService) ExplainRoute(ctx context.Context, req *v1.ExplainRouteRequ
 	if err != nil {
 		return nil, fail(err)
 	}
-	var subj query.Subject
+	var subj query.Input
 	switch src := req.GetSource().(type) {
 	case *v1.ExplainRouteRequest_File:
 		caller := tenant.Caller{CallingAETitle: trimAE(req.GetCallingAeTitle()), CalledAETitle: trimAE(req.GetCalledAeTitle())}
@@ -75,12 +75,12 @@ func (s routeService) ExplainRoute(ctx context.Context, req *v1.ExplainRouteRequ
 		if err != nil {
 			return nil, fail(err)
 		}
-		if subj, err = receive.RouteSubject(bytes.NewReader(src.File), int64(len(src.File)), limit, caller, c.now()); err != nil {
+		if subj, err = receive.RouteInput(bytes.NewReader(src.File), int64(len(src.File)), limit, caller, c.now()); err != nil {
 			return nil, fail(invalid("file", "is not a DICOM file whose header can be read"))
 		}
 	case *v1.ExplainRouteRequest_Instance:
 		in := src.Instance
-		path, err := scanPath(in.GetSubjectLabel(), in.GetSessionLabel(), in.GetScanLabel())
+		path, err := seriesPath(in.GetPatientLabel(), in.GetStudyLabel(), in.GetSeriesLabel())
 		if err != nil {
 			return nil, fail(fieldOf("instance", err))
 		}
@@ -97,11 +97,11 @@ func (s routeService) ExplainRoute(ctx context.Context, req *v1.ExplainRouteRequ
 		if err != nil {
 			return nil, fail(err)
 		}
-		caller, err := sessionCaller(ctx, p, h.studyUID)
+		caller, err := studyCaller(ctx, p, h.studyUID)
 		if err != nil {
 			return nil, fail(err)
 		}
-		subj = query.Subject{Dataset: h.ds, Catalog: tenant.RouteCatalog(caller), Removed: removed, Now: c.now()}
+		subj = query.Input{Dataset: h.ds, Catalog: tenant.RouteCatalog(caller), Removed: removed, Now: c.now()}
 	default:
 		return nil, fail(invalid("source", "is required: a file or an instance"))
 	}
@@ -124,7 +124,7 @@ func (s routeService) ExplainRoute(ctx context.Context, req *v1.ExplainRouteRequ
 func explainDetails(req *v1.ExplainRouteRequest) map[string]string {
 	source := sourceFile
 	if in := req.GetInstance(); in != nil {
-		source = labelPath(in.GetSubjectLabel(), in.GetSessionLabel(), in.GetScanLabel())
+		source = labelPath(in.GetPatientLabel(), in.GetStudyLabel(), in.GetSeriesLabel())
 	}
 	return showValuesDetails(req.GetShowValues(), map[string]string{detailSource: source})
 }
@@ -157,7 +157,7 @@ func decisionMessage(rs tenant.RuleSet, rcv tenant.Receiver, ev tenant.Evaluatio
 // ruleResult returns one rule's outcome as the contract writes it, with the
 // comparison that decided it: its tag, VR and whether the file holds it,
 // and the values it saw only when show is set.
-func ruleResult(o tenant.RuleOutcome, s query.Subject, show bool) *v1.RuleResult {
+func ruleResult(o tenant.RuleOutcome, s query.Input, show bool) *v1.RuleResult {
 	m := &v1.RuleResult{Phase: phaseMessage(o.Phase), Rule: o.Rule, Truth: truthMessage(o.Truth), Unusable: o.Unusable}
 	if o.Unusable != "" {
 		m.Truth = v1.RouteTruth_ROUTE_TRUTH_UNUSABLE
@@ -219,24 +219,24 @@ func upperHex(s string) string {
 }
 
 // archivedInstance is one instance's header as the archive keeps it, in
-// its scan's metadata file.
+// its series' metadata file.
 type archivedInstance struct {
-	held     tenant.ScanInstance
+	held     tenant.SeriesInstance
 	ds       *dataset.Dataset
 	studyUID string
 }
 
-// archivedFirst reads the header of the instance id of the scan at path,
-// or of its first instance by SOP Instance UID for id "", from the scan's
-// metadata file: one bounded read of one line. A scan or instance the
+// archivedFirst reads the header of the instance id of the series at path,
+// or of its first instance by SOP Instance UID for id "", from the series'
+// metadata file: one bounded read of one line. A series or instance the
 // tenant does not hold is NotFound; a metadata file missing or damaged, or
 // one that does not hold the instance's header, is data loss.
 func (c *core) archivedFirst(ctx context.Context, p tenant.Pipeline, tenantName string, path label.Path, id string, stores *checkedread.Stores) (archivedInstance, error) {
-	scan, err := lookupScan(ctx, p, path)
+	series, err := lookupSeries(ctx, p, path)
 	if err != nil {
 		return archivedInstance{}, err
 	}
-	var held tenant.ScanInstance
+	var held tenant.SeriesInstance
 	if id != "" {
 		if err := tenant.ValidateInstanceUID(id); err != nil {
 			return archivedInstance{}, fieldOf("instance.instance_id", err)
@@ -257,7 +257,7 @@ func (c *core) archivedFirst(ctx context.Context, p tenant.Pipeline, tenantName 
 		}
 		held = first[0]
 	}
-	src, _, err := c.metadataSource(ctx, p, tenantName, scan, path, stores)
+	src, _, err := c.metadataSource(ctx, p, tenantName, series, path, stores)
 	if err != nil {
 		return archivedInstance{}, err
 	}
@@ -267,36 +267,36 @@ func (c *core) archivedFirst(ctx context.Context, p tenant.Pipeline, tenantName 
 	}
 	_ = rc.Close()
 	if line.DatasetOmitted || len(line.Dataset) == 0 {
-		return archivedInstance{}, fault.New(fault.DataLoss, "the instance's header is not in its scan's metadata file")
+		return archivedInstance{}, fault.New(fault.DataLoss, "the instance's header is not in its series' metadata file")
 	}
 	ds := dataset.NewDataset()
 	if err := ds.FromDICOMJSONString(string(line.Dataset)); err != nil {
 		return archivedInstance{}, fault.New(fault.DataLoss, messageBadSidecar)
 	}
 	out := archivedInstance{held: held, ds: ds}
-	if h := rd.Scan(); h != nil {
+	if h := rd.Series(); h != nil {
 		out.studyUID = h.StudyUID
 	}
 	return out, nil
 }
 
-// sessionCaller returns the AE titles the session of the study came with,
-// as its session keeps them; none for a study the catalog does not have.
-func sessionCaller(ctx context.Context, p tenant.Pipeline, studyUID string) (tenant.Caller, error) {
+// studyCaller returns the AE titles the study of the Study Instance UID came with,
+// as its study keeps them; none for a study the catalog does not have.
+func studyCaller(ctx context.Context, p tenant.Pipeline, studyUID string) (tenant.Caller, error) {
 	if studyUID == "" {
 		return tenant.Caller{}, nil
 	}
 	labels, err := p.CatalogLabels(ctx, studyUID, nil)
-	if err != nil || labels.Session == nil {
+	if err != nil || labels.Study == nil {
 		return tenant.Caller{}, err
 	}
-	r := labels.Session.Route
+	r := labels.Study.Route
 	return tenant.Caller{CallingAETitle: r.CallingAE, CalledAETitle: r.CalledAE}, nil
 }
 
 // removedBy returns, for an archived header de-identified by the profile
 // version ref, whether the profile may have removed or replaced the
-// attribute a field names (query.Subject.Removed): when any of its rules
+// attribute a field names (query.Input.Removed): when any of its rules
 // whose selector selects the attribute acts on it otherwise than keep,
 // whatever its conditions, or when none does and the version's default
 // removes it (a private element, or every element no rule names). It errs
@@ -352,7 +352,7 @@ func removedBy(ctx context.Context, p tenant.Pipeline, ref tenant.ProfileRef, ca
 }
 
 // noFacts is the facts of a judgment made from a profile's selectors
-// alone: every subject absent.
+// alone: every patient absent.
 type noFacts struct{}
 
 // Value implements profile.Facts.

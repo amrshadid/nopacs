@@ -15,11 +15,11 @@ import (
 // writes it. It holds labels, codes and counts only, so a masked key is
 // answered the same as any reader.
 func ingestSummaryMessage(s tenant.IngestSummary) *v1.IngestSummary {
-	out := &v1.IngestSummary{ScansTruncated: s.ScansTruncated, RuleSet: s.RuleSet, Profile: s.Profile, ProfileVersion: s.ProfileVersion,
+	out := &v1.IngestSummary{SeriesTruncated: s.SeriesTruncated, RuleSet: s.RuleSet, Profile: s.Profile, ProfileVersion: s.ProfileVersion,
 		Mpps: mppsSummaryMessage(s.MPPS)}
-	for _, sc := range s.Scans {
-		out.Scans = append(out.Scans, &v1.IngestScan{Label: sc.Label, InstancesArchivedNow: sc.InstancesArchivedNow,
-			InstancesInScanNow: sc.InstancesInScanNow, Bytes: sc.Bytes})
+	for _, sc := range s.Series {
+		out.Series = append(out.Series, &v1.IngestSeries{Label: sc.Label, InstancesArchivedNow: sc.InstancesArchivedNow,
+			InstancesInSeriesNow: sc.InstancesInSeriesNow, Bytes: sc.Bytes})
 	}
 	for _, q := range s.Quarantined {
 		out.Quarantined = append(out.Quarantined, &v1.IngestQuarantine{Code: reasons[q.Code], Files: q.Files})
@@ -37,11 +37,11 @@ func receptionCountsMessage(c tenant.ReceptionCounts) *v1.ReceptionCounts {
 	}
 }
 
-// GetSessionIngest answers every arrival of a session, each with what it
-// brought: the read behind the session_settled event.
-func (s receptionService) GetSessionIngest(ctx context.Context, req *v1.GetSessionIngestRequest) (*v1.GetSessionIngestResponse, error) {
+// GetStudyIngest answers every arrival of a study, each with what it
+// brought: the read behind the study_settled event.
+func (s receptionService) GetStudyIngest(ctx context.Context, req *v1.GetStudyIngestRequest) (*v1.GetStudyIngestResponse, error) {
 	c := s.c
-	d, err := c.decision(ctx, nopacsv1connect.ReceptionServiceGetSessionIngestProcedure)
+	d, err := c.decision(ctx, nopacsv1connect.ReceptionServiceGetStudyIngestProcedure)
 	if err != nil {
 		return nil, err
 	}
@@ -51,28 +51,28 @@ func (s receptionService) GetSessionIngest(ctx context.Context, req *v1.GetSessi
 	}
 	if req.GetId() != "" {
 		req = proto.CloneOf(req)
-		if err := fillLabels(ctx, p, "id", &req.Id, &req.SubjectLabel, &req.SessionLabel, nil, sessionLevel...); err != nil {
+		if err := fillLabels(ctx, p, "id", &req.Id, &req.PatientLabel, &req.StudyLabel, nil, studyLevel...); err != nil {
 			return nil, c.failIn(d, st, err)
 		}
 	}
-	if err := tenant.ValidateLabel("subject", req.GetSubjectLabel()); err != nil {
-		return nil, c.failIn(d, st, fieldOf("subject_label", err))
+	if err := tenant.ValidateLabel("patient", req.GetPatientLabel()); err != nil {
+		return nil, c.failIn(d, st, fieldOf("patient_label", err))
 	}
-	if err := tenant.ValidateLabel("session", req.GetSessionLabel()); err != nil {
-		return nil, c.failIn(d, st, fieldOf("session_label", err))
+	if err := tenant.ValidateLabel("study", req.GetStudyLabel()); err != nil {
+		return nil, c.failIn(d, st, fieldOf("study_label", err))
 	}
-	got, err := p.SessionIngest(ctx, req.GetSubjectLabel(), req.GetSessionLabel())
+	got, err := p.StudyIngest(ctx, req.GetPatientLabel(), req.GetStudyLabel())
 	if err != nil {
-		return nil, c.failIn(d, st, relabeled(ctx, st, label.Path{Subject: req.GetSubjectLabel(), Session: req.GetSessionLabel()}, err))
+		return nil, c.failIn(d, st, relabeled(ctx, st, label.Path{Patient: req.GetPatientLabel(), Study: req.GetStudyLabel()}, err))
 	}
 	c.done(d, st)
-	out := &v1.GetSessionIngestResponse{ArrivalsTruncated: got.Truncated, Settled: true}
+	out := &v1.GetStudyIngestResponse{ArrivalsTruncated: got.Truncated, Settled: true}
 	for _, a := range got.Arrivals {
 		r := a.Reception
 		if !r.State.Ended() {
 			out.Settled = false
 		}
-		out.Arrivals = append(out.Arrivals, &v1.SessionArrival{
+		out.Arrivals = append(out.Arrivals, &v1.StudyArrival{
 			Reception: r.ID, Receiver: r.Receiver, Arrival: int32(r.Arrival), FirstArrival: r.Arrival == 1, //nolint:gosec // G115: an arrival number, far below 2^31.
 			Step: stepOf(r.State), Counts: receptionCountsMessage(r.Counts), StartTime: timestamp(r.Started), EndTime: timestamp(r.Ended),
 			Failure: r.Failure, RetryOf: r.RetryOf, Summary: ingestSummaryMessage(a.Summary),

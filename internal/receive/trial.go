@@ -180,10 +180,10 @@ func TryFile(ctx context.Context, en *engine.Engine, file []byte, rec engine.Rec
 		}
 	}
 	sop, _ := h.UID(header.SOPInstanceUID)
-	study, _ := h.UID(header.StudyUID)
-	series, _ := h.UID(header.SeriesUID)
-	if dsUID(ds, dsSOPInstanceUID) != remapPlacingUID(o.Keys, sop) || dsUID(ds, dsStudyUID) != remapPlacingUID(o.Keys, study) ||
-		dsUID(ds, dsSeriesUID) != remapPlacingUID(o.Keys, series) {
+	studyUID, _ := h.UID(header.StudyUID)
+	seriesUID, _ := h.UID(header.SeriesUID)
+	if dsUID(ds, dsSOPInstanceUID) != remapPlacingUID(o.Keys, sop) || dsUID(ds, dsStudyUID) != remapPlacingUID(o.Keys, studyUID) ||
+		dsUID(ds, dsSeriesUID) != remapPlacingUID(o.Keys, seriesUID) {
 		return held(tenant.QuarantineDeidFailed, map[string]string{"cause": "uid_not_remapped"})
 	}
 	// The copies are taken from the server's bound once the engine has
@@ -285,7 +285,7 @@ func trialLabels(rcv tenant.Receiver, h *header.Header, keys engine.Keys) (label
 // ExplainFile answers for each element of file why en treats it as it does
 // (engine.Explain), with nothing stored, or why the engine refuses the
 // file (a hold, with Explain's cause). rcv, when not nil, is the receiver
-// the file is explained as from: its namespace is the subject identity's
+// the file is explained as from: its namespace is the patient identity's
 // for a file that names no issuer, as TryFile takes it.
 func ExplainFile(ctx context.Context, en *engine.Engine, file []byte, rec engine.Reception, rcv *tenant.Receiver, headerLimit int64) ([]engine.Explanation, *TrialHold, error) {
 	if rcv != nil {

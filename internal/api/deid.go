@@ -48,7 +48,7 @@ const (
 
 // The details of a forward lookup's audit entry: counts, never a value.
 const (
-	detailCodeSubjects = "subjects"
+	detailCodePatients = "patients"
 	detailCodeLookups  = "lookups"
 )
 
@@ -107,12 +107,12 @@ func codeValue(field, vr, s string) (string, error) {
 }
 
 // issuerOf returns the issuer a request gives of a Patient ID as the
-// subject identity holds it (naming.SubjectIdentity: Issuer and
+// patient identity holds it (naming.PatientIdentity: Issuer and
 // Qualifiers, in naming.QualifierPaths' order), each value with its
 // padding removed for its VR (PS3.5 6.2), as a file's would be; or an
 // Invalid error naming the field under prefix. nil gives no issuer.
-func issuerOf(prefix string, m *v1.PatientIDIssuer) (naming.SubjectIdentity, error) {
-	var id naming.SubjectIdentity
+func issuerOf(prefix string, m *v1.PatientIDIssuer) (naming.PatientIdentity, error) {
+	var id naming.PatientIdentity
 	if m == nil {
 		return id, nil
 	}
@@ -147,10 +147,10 @@ func issuerOf(prefix string, m *v1.PatientIDIssuer) (naming.SubjectIdentity, err
 	return id, nil
 }
 
-// subjectIdentity returns the subject identity a request gives: the
+// patientIdentity returns the patient identity a request gives: the
 // Patient ID value, the issuer, and the namespace when there is no issuer,
 // checked; fields are the request's names of the issuer and the namespace.
-func subjectIdentity(value string, issuer *v1.PatientIDIssuer, namespace, issuerField, namespaceField string) (naming.SubjectIdentity, error) {
+func patientIdentity(value string, issuer *v1.PatientIDIssuer, namespace, issuerField, namespaceField string) (naming.PatientIdentity, error) {
 	id, err := issuerOf(issuerField, issuer)
 	if err != nil {
 		return id, err
@@ -179,7 +179,7 @@ func keyOf(d access.Decision) string {
 }
 
 // Code answers the codes the archive gives one value: its keyed hash, the
-// subject label each receiver makes of it and whether the catalog holds
+// patient label each receiver makes of it and whether the catalog holds
 // it, and the code of each lookup table that has one. The value is in no
 // log line, audit entry or error.
 func (s deidService) Code(ctx context.Context, req *v1.CodeRequest) (*v1.CodeResponse, error) {
@@ -206,9 +206,9 @@ func (s deidService) Code(ctx context.Context, req *v1.CodeRequest) (*v1.CodeRes
 	if naming.Tag(t) != naming.TagPatientID && (req.GetIssuer() != nil || req.GetNamespace() != "") {
 		return nil, c.failNow(ctx, d, st, facts, invalid("issuer", "and namespace are of a Patient ID: an issuer gives a Patient ID, not another attribute"))
 	}
-	var id *naming.SubjectIdentity
+	var id *naming.PatientIdentity
 	if naming.Tag(t) == naming.TagPatientID {
-		s, err := subjectIdentity(value, req.GetIssuer(), req.GetNamespace(), "issuer", "namespace")
+		s, err := patientIdentity(value, req.GetIssuer(), req.GetNamespace(), "issuer", "namespace")
 		if err != nil {
 			return nil, c.failNow(ctx, d, st, facts, err)
 		}
@@ -222,13 +222,13 @@ func (s deidService) Code(ctx context.Context, req *v1.CodeRequest) (*v1.CodeRes
 	if err != nil {
 		return nil, c.failNow(ctx, d, st, facts, err)
 	}
-	facts.Details = map[string]string{detailCodeSubjects: strconv.Itoa(len(out.GetSubjects())), detailCodeLookups: strconv.Itoa(len(out.GetLookups()))}
+	facts.Details = map[string]string{detailCodePatients: strconv.Itoa(len(out.GetPatients())), detailCodeLookups: strconv.Itoa(len(out.GetLookups()))}
 	entry := d.Entry(master.OutcomeDone, "", facts)
 	if err := c.auditNow(ctx, st, entry); err != nil {
 		return nil, err
 	}
 	c.log.Info("api: a forward lookup of a value's codes was answered", "request_id", entry.RequestID, "key_id", entry.KeyID,
-		"tenant", req.GetTenant(), "attribute", out.GetAttribute(), "subjects", len(out.GetSubjects()), "lookups", len(out.GetLookups()))
+		"tenant", req.GetTenant(), "attribute", out.GetAttribute(), "patients", len(out.GetPatients()), "lookups", len(out.GetLookups()))
 	return out, nil
 }
 
@@ -255,23 +255,23 @@ func (c *core) failNow(ctx context.Context, d access.Decision, st tenant.Store, 
 	return c.toAPI(d, err)
 }
 
-// code does Code's work once the value is checked. id is the subject
+// code does Code's work once the value is checked. id is the patient
 // identity a Patient ID's request gives, nil for another attribute: the
-// code and the lookups are then of its key (naming.SubjectIdentity.Key),
-// and each receiver's subject label is of the identity under that
+// code and the lookups are then of its key (naming.PatientIdentity.Key),
+// and each receiver's patient label is of the identity under that
 // receiver's own namespace.
-func (c *core) code(ctx context.Context, tenantName string, pipe tenant.Pipeline, st tenant.Store, t uint32, value string, id *naming.SubjectIdentity) (*v1.CodeResponse, error) {
+func (c *core) code(ctx context.Context, tenantName string, pipe tenant.Pipeline, st tenant.Store, t uint32, value string, id *naming.PatientIdentity) (*v1.CodeResponse, error) {
 	h, err := c.reg.NamingHasher(ctx, tenantName)
 	if err != nil {
 		return nil, err
 	}
 	key := []byte(value)
-	var issuer naming.SubjectIdentity
+	var issuer naming.PatientIdentity
 	if id != nil {
 		key, issuer = id.Key(), *id
 	}
 	out := &v1.CodeResponse{Attribute: fmt.Sprintf("%08X", t), Code: h.Hash(key)}
-	catalog, _ := st.(tenant.SubjectReads)
+	catalog, _ := st.(tenant.PatientReads)
 	token := ""
 	for read := 0; read < maxCodeReceivers; {
 		rs, next, err := pipe.ListReceivers(ctx, master.Page{Limit: min(1000, maxCodeReceivers-read), Cursor: token})
@@ -284,13 +284,13 @@ func (c *core) code(ctx context.Context, tenantName string, pipe tenant.Pipeline
 			if err != nil {
 				continue
 			}
-			subject, ok, err := rule.HashedSubject(naming.Tag(t), value, issuer, h)
+			patient, ok, err := rule.HashedPatient(naming.Tag(t), value, issuer, h)
 			if !ok || err != nil {
 				continue
 			}
-			sl := &v1.SubjectLabelCode{Receiver: r.Name, SubjectLabel: subject}
+			sl := &v1.PatientLabelCode{Receiver: r.Name, PatientLabel: patient}
 			if catalog != nil {
-				_, err := catalog.CatalogSubject(ctx, subject)
+				_, err := catalog.CatalogPatient(ctx, patient)
 				switch {
 				case err == nil:
 					sl.Held = true
@@ -298,7 +298,7 @@ func (c *core) code(ctx context.Context, tenantName string, pipe tenant.Pipeline
 					return nil, err
 				}
 			}
-			out.Subjects = append(out.Subjects, sl)
+			out.Patients = append(out.Patients, sl)
 		}
 		if token = next; token == "" {
 			break
@@ -370,8 +370,8 @@ func (s deidService) ImportLookupCodes(ctx context.Context, req *v1.ImportLookup
 		}
 		if strings.IndexByte(v, 0) >= 0 {
 			// No text value holds a NUL (PS3.5 6.2); a Patient ID that did
-			// could spell another subject identity's encoding, and its
-			// entry would answer that subject's files.
+			// could spell another patient identity's encoding, and its
+			// entry would answer that patient's files.
 			return nil, c.failNow(ctx, d, st, facts, invalid(at+" value", "holds a NUL, which no value of a file holds"))
 		}
 		if !tenant.ValidLookupCode(e.GetCode()) {
@@ -380,9 +380,9 @@ func (s deidService) ImportLookupCodes(ctx context.Context, req *v1.ImportLookup
 		key := []byte(v)
 		if e.GetIssuer() != nil || e.GetNamespace() != "" {
 			// A Patient ID with its issuer, or its namespace: stored by
-			// the subject identity's keyed hash, which a lookup of the
+			// the patient identity's keyed hash, which a lookup of the
 			// Patient ID of a file from that issuer meets.
-			id, err := subjectIdentity(v, e.GetIssuer(), e.GetNamespace(), at+" issuer", at+" namespace")
+			id, err := patientIdentity(v, e.GetIssuer(), e.GetNamespace(), at+" issuer", at+" namespace")
 			if err != nil {
 				return nil, c.failNow(ctx, d, st, facts, err)
 			}

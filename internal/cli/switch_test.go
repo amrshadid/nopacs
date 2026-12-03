@@ -100,13 +100,13 @@ func TestRepairWaitFollowsTheJob(t *testing.T) {
 // the checks are passed over only with a reason.
 func TestSwitchValidateThenConfirm(t *testing.T) {
 	r := repairRig(t)
-	r.fake.SetSwitchBlockers("lab1", "main", "replica not in step: 12 scans", "no clean scrub of the replica since its backfill")
+	r.fake.SetSwitchBlockers("lab1", "main", "replica not in step: 12 series", "no clean scrub of the replica since its backfill")
 	res := r.run("switch", "lab1", "main", "copy", "--validate")
 	if res.code != 5 || !strings.Contains(res.stderr, "the switch is not ready: 2 things stand in its way") {
 		t.Fatalf("a preview with blockers: %+v", res)
 	}
-	for _, want := range []string{"Ready:", "no\n", "Blocked by:", "replica not in step: 12 scans", "no clean scrub of the replica since its backfill",
-		"Receivers paused:  scanner1", "Confirm token:     sw.main.copy.0"} {
+	for _, want := range []string{"Ready:", "no\n", "Blocked by:", "replica not in step: 12 series", "no clean scrub of the replica since its backfill",
+		"Receivers paused:   scanner1", "Confirm token:      sw.main.copy.0"} {
 		if !strings.Contains(res.stdout, want) {
 			t.Errorf("the preview lacks %q:\n%s", want, res.stdout)
 		}

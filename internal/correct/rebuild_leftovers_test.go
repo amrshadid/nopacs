@@ -37,10 +37,10 @@ var leftoverWays = []leftoverWay{
 	{name: "byRow", drain: func(*Engines) func(context.Context, string) error { return nil }, decide: rebuild.ByRow},
 }
 
-// sessionHeld reports whether the catalog holds a scan of the session.
-func (r *rig) sessionHeld(subject, session string) bool {
-	for _, x := range r.scans() {
-		if x.SubjectLabel == subject && x.SessionLabel == session {
+// studyHeld reports whether the catalog holds a series of the study.
+func (r *rig) studyHeld(patient, study string) bool {
+	for _, x := range r.seriesList() {
+		if x.PatientLabel == patient && x.StudyLabel == study {
 			return true
 		}
 	}
@@ -65,7 +65,7 @@ func (r *rig) replaceOnRestart(t *testing.T, way leftoverWay) {
 
 // TestReplaceKeepsADeleteAStopLeftPrepared guards a delete whose records
 // were written and whose publish never ran (the server stopped): the
-// replace made then keeps the session it never deleted in the catalog;
+// replace made then keeps the study it never deleted in the catalog;
 // with the settle, the delete is abandoned and its records say so before
 // the build reads them.
 func TestReplaceKeepsADeleteAStopLeftPrepared(t *testing.T) {
@@ -73,11 +73,11 @@ func TestReplaceKeepsADeleteAStopLeftPrepared(t *testing.T) {
 		t.Run(way.name, func(t *testing.T) {
 			r := newRig(t, false)
 			r.archive(crashFiles...)
-			scans := r.scans()
-			s := scans[0]
+			seriesList := r.seriesList()
+			s := seriesList[0]
 			e := r.engine()
 			e.SetCrashAt(crashAt("records"))
-			del, err := r.deleteNow(e, tenant.CorrectionTarget{Subject: s.SubjectLabel, Session: s.SessionLabel})
+			del, err := r.deleteNow(e, tenant.CorrectionTarget{Patient: s.PatientLabel, Study: s.StudyLabel})
 			if err == nil {
 				t.Fatal("the delete was not left prepared")
 			}
@@ -85,9 +85,9 @@ func TestReplaceKeepsADeleteAStopLeftPrepared(t *testing.T) {
 				t.Fatalf("the delete's record says %s, want prepared", rec.State)
 			}
 			r.replaceOnRestart(t, way)
-			if !r.sessionHeld(s.SubjectLabel, s.SessionLabel) || len(r.scans()) != len(scans) {
-				t.Fatalf("session %s/%s, never deleted (correction %s), after the activation: %d scans of %d", s.SubjectLabel,
-					s.SessionLabel, r.state(del.ID).State, len(r.scans()), len(scans))
+			if !r.studyHeld(s.PatientLabel, s.StudyLabel) || len(r.seriesList()) != len(seriesList) {
+				t.Fatalf("study %s/%s, never deleted (correction %s), after the activation: %d series of %d", s.PatientLabel,
+					s.StudyLabel, r.state(del.ID).State, len(r.seriesList()), len(seriesList))
 			}
 			if way.name == "settle" {
 				if c := r.state(del.ID); c.State != record.StateAbandoned || r.correctionRecord(del.ID).State != record.StateAbandoned {
@@ -100,31 +100,31 @@ func TestReplaceKeepsADeleteAStopLeftPrepared(t *testing.T) {
 
 // TestReplaceKeepsADeleteWhoseUndoRecordLags guards an undone delete whose
 // records still say committed (the undo's rewrite of them never ran): the
-// replace keeps its session in the catalog; with the settle, the records
+// replace keeps its study in the catalog; with the settle, the records
 // say undone before the build reads them.
 func TestReplaceKeepsADeleteWhoseUndoRecordLags(t *testing.T) {
 	for _, way := range leftoverWays {
 		t.Run(way.name, func(t *testing.T) {
 			r := newRig(t, false)
 			r.archive(crashFiles...)
-			scans := r.scans()
-			s := scans[0]
-			del, err := r.deleteNow(r.engine(), tenant.CorrectionTarget{Subject: s.SubjectLabel, Session: s.SessionLabel})
+			seriesList := r.seriesList()
+			s := seriesList[0]
+			del, err := r.deleteNow(r.engine(), tenant.CorrectionTarget{Patient: s.PatientLabel, Study: s.StudyLabel})
 			if err != nil {
 				t.Fatal(err)
 			}
 			e := r.engine()
 			e.SetCrashAt(crashAt("undone"))
-			if _, err := e.Undo(r.ctx, del.ID, "the wrong session", r.audit(), nil); err == nil {
+			if _, err := e.Undo(r.ctx, del.ID, "the wrong study", r.audit(), nil); err == nil {
 				t.Fatal("the undo's records were rewritten")
 			}
 			if rec := r.correctionRecord(del.ID); rec.State != record.StateCommitted || r.state(del.ID).State != record.StateUndone {
 				t.Fatalf("the delete is %s, its record %s; want undone, its record committed", r.state(del.ID).State, rec.State)
 			}
 			r.replaceOnRestart(t, way)
-			if !r.sessionHeld(s.SubjectLabel, s.SessionLabel) || len(r.scans()) != len(scans) {
-				t.Fatalf("session %s/%s, its delete undone, after the activation: %d scans of %d", s.SubjectLabel, s.SessionLabel,
-					len(r.scans()), len(scans))
+			if !r.studyHeld(s.PatientLabel, s.StudyLabel) || len(r.seriesList()) != len(seriesList) {
+				t.Fatalf("study %s/%s, its delete undone, after the activation: %d series of %d", s.PatientLabel, s.StudyLabel,
+					len(r.seriesList()), len(seriesList))
 			}
 			if way.name == "settle" && r.correctionRecord(del.ID).State != record.StateUndone {
 				t.Fatalf("after the settle the delete's record says %s, want undone", r.correctionRecord(del.ID).State)
@@ -134,7 +134,7 @@ func TestReplaceKeepsADeleteWhoseUndoRecordLags(t *testing.T) {
 }
 
 // TestReplaceRollsBackAReplaceAStopLeft guards a correction's replace that
-// wrote its new revision and the scan's manifest naming it, and never
+// wrote its new revision and the series' manifest naming it, and never
 // published (the server stopped): the drain's settle abandons it and writes
 // the manifest back before the build, so the catalog after the activation
 // names the revision the storage holds, not the one never published. (The
@@ -175,21 +175,21 @@ func TestReplaceRollsBackAReplaceAStopLeft(t *testing.T) {
 // TestReplaceStoppedMidBuildSettlesAgain guards a server stopped while a
 // replace builds, with a delete a stop left prepared before it: the build
 // goes on from where it stopped on the restarted server, whose drain
-// settles again before it (finding nothing more to do), and the session
+// settles again before it (finding nothing more to do), and the study
 // never deleted is in the catalog after the activation.
 func TestReplaceStoppedMidBuildSettlesAgain(t *testing.T) {
 	r := newRig(t, false)
 	r.archive(crashFiles...)
-	scans := r.scans()
-	s := scans[0]
+	seriesList := r.seriesList()
+	s := seriesList[0]
 	e := r.engine()
 	e.SetCrashAt(crashAt("records"))
-	if _, err := r.deleteNow(e, tenant.CorrectionTarget{Subject: s.SubjectLabel, Session: s.SessionLabel}); err == nil {
+	if _, err := r.deleteNow(e, tenant.CorrectionTarget{Patient: s.PatientLabel, Study: s.StudyLabel}); err == nil {
 		t.Fatal("the delete was not left prepared")
 	}
 	j := r.createReplace(t)
 	es1 := r.engines(time.Hour, 24*time.Hour, nil)
-	// The first server stops at the build's first read of a scan.
+	// The first server stops at the build's first read of a series.
 	stopped := make(chan struct{})
 	var once atomic.Bool
 	st := &readHook{Store: r.storage, match: func(k string) bool {
@@ -231,9 +231,9 @@ func TestReplaceStoppedMidBuildSettlesAgain(t *testing.T) {
 	if got.Rebuild == nil || !got.Rebuild.Activated {
 		t.Fatalf("the resumed replace ended %s (%s), want activated", got.State, got.Reason)
 	}
-	if !r.sessionHeld(s.SubjectLabel, s.SessionLabel) || len(r.scans()) != len(scans) {
-		t.Fatalf("session %s/%s, never deleted, after the resumed replace: %d scans of %d", s.SubjectLabel, s.SessionLabel,
-			len(r.scans()), len(scans))
+	if !r.studyHeld(s.PatientLabel, s.StudyLabel) || len(r.seriesList()) != len(seriesList) {
+		t.Fatalf("study %s/%s, never deleted, after the resumed replace: %d series of %d", s.PatientLabel, s.StudyLabel,
+			len(r.seriesList()), len(seriesList))
 	}
 }
 
@@ -309,20 +309,20 @@ func TestACorrectionRequestDuringARebuildIsRefusedAtOnce(t *testing.T) {
 // TestALaggingRecordAStorageCannotTakeDoesNotHoldAReplace guards the settle
 // before a replace when a record that lags its row cannot be rewritten (its
 // storage cannot be opened): the drain goes on, since the build reads each
-// record as its row says, and the session whose delete was undone, though
+// record as its row says, and the study whose delete was undone, though
 // its record still says committed, is in the catalog after the activation.
 func TestALaggingRecordAStorageCannotTakeDoesNotHoldAReplace(t *testing.T) {
 	r := newRig(t, false)
 	r.archive(crashFiles...)
-	scans := r.scans()
-	s := scans[0]
-	del, err := r.deleteNow(r.engine(), tenant.CorrectionTarget{Subject: s.SubjectLabel, Session: s.SessionLabel})
+	seriesList := r.seriesList()
+	s := seriesList[0]
+	del, err := r.deleteNow(r.engine(), tenant.CorrectionTarget{Patient: s.PatientLabel, Study: s.StudyLabel})
 	if err != nil {
 		t.Fatal(err)
 	}
 	e := r.engine()
 	e.SetCrashAt(crashAt("undone"))
-	if _, err := e.Undo(r.ctx, del.ID, "the wrong session", r.audit(), nil); err == nil {
+	if _, err := e.Undo(r.ctx, del.ID, "the wrong study", r.audit(), nil); err == nil {
 		t.Fatal("the undo's records were rewritten")
 	}
 	es, err := NewEngines(EnginesConfig{Tenants: oneTenant{r.p}, Interval: time.Hour,
@@ -343,9 +343,9 @@ func TestALaggingRecordAStorageCannotTakeDoesNotHoldAReplace(t *testing.T) {
 	if rec := r.correctionRecord(del.ID); rec.State != record.StateCommitted {
 		t.Fatalf("the record says %s; the storage could not be written, so it should still lag at committed", rec.State)
 	}
-	if !r.sessionHeld(s.SubjectLabel, s.SessionLabel) || len(r.scans()) != len(scans) {
-		t.Fatalf("session %s/%s, its delete undone, after the activation: %d scans of %d", s.SubjectLabel, s.SessionLabel,
-			len(r.scans()), len(scans))
+	if !r.studyHeld(s.PatientLabel, s.StudyLabel) || len(r.seriesList()) != len(seriesList) {
+		t.Fatalf("study %s/%s, its delete undone, after the activation: %d series of %d", s.PatientLabel, s.StudyLabel,
+			len(r.seriesList()), len(seriesList))
 	}
 }
 

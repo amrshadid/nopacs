@@ -31,7 +31,7 @@ func EventSummary(e *v1.Event) string {
 		return fmt.Sprintf("receiver %s refused %d association(s): %s", f.GetReceiver(), f.GetCount(), spacedWord(f.GetFailure().String(), "ASSOCIATION_FAILURE_"))
 	case *v1.Event_ReceptionStep:
 		r := p.ReceptionStep
-		return fmt.Sprintf("reception %s of receiver %s (%s/%s) is %s", r.GetReception(), r.GetReceiver(), r.GetSubjectLabel(), r.GetSessionLabel(),
+		return fmt.Sprintf("reception %s of receiver %s (%s/%s) is %s", r.GetReception(), r.GetReceiver(), r.GetPatientLabel(), r.GetStudyLabel(),
 			ReceptionStep(r.GetStep()))
 	case *v1.Event_FileQuarantined:
 		q := p.FileQuarantined
@@ -47,7 +47,7 @@ func EventSummary(e *v1.Event) string {
 			Human(s.GetUsedBytes()), Human(s.GetFreeBytes()))
 	case *v1.Event_FramesAdded:
 		f := p.FramesAdded
-		return fmt.Sprintf("frames of %s/%s/%s: %d instances", f.GetSubjectLabel(), f.GetSessionLabel(), f.GetScanLabel(), f.GetInstances())
+		return fmt.Sprintf("frames of %s/%s/%s: %d instances", f.GetPatientLabel(), f.GetStudyLabel(), f.GetSeriesLabel(), f.GetInstances())
 	case *v1.Event_JobStep:
 		j := p.JobStep
 		line := "job " + j.GetJob() + " is " + JobState(j.GetState()) + ": " + JobProgress(j.GetCounts())
@@ -59,14 +59,14 @@ func EventSummary(e *v1.Event) string {
 		return "job " + p.JobProgress.GetJob() + ": " + JobProgress(p.JobProgress.GetCounts())
 	case *v1.Event_SenderHealth:
 		return "sender " + p.SenderHealth.GetSender() + " is " + SenderHealth(p.SenderHealth.GetHealth())
-	case *v1.Event_SessionSettled:
-		s := p.SessionSettled
+	case *v1.Event_StudySettled:
+		s := p.StudySettled
 		quarantined := 0
 		for _, q := range s.GetSummary().GetQuarantined() {
 			quarantined += int(q.GetFiles())
 		}
-		line := fmt.Sprintf("arrival %d of %s/%s ended %s: %d scans, %d files archived, %d quarantined", s.GetArrival(), s.GetSubjectLabel(), s.GetSessionLabel(),
-			ReceptionStep(s.GetEnd()), len(s.GetSummary().GetScans()), s.GetCounts().GetFilesArchived(), quarantined)
+		line := fmt.Sprintf("arrival %d of %s/%s ended %s: %d series, %d files archived, %d quarantined", s.GetArrival(), s.GetPatientLabel(), s.GetStudyLabel(),
+			ReceptionStep(s.GetEnd()), len(s.GetSummary().GetSeries()), s.GetCounts().GetFilesArchived(), quarantined)
 		if s.GetFirstArrival() {
 			line += " (the first)"
 		}
@@ -87,7 +87,7 @@ func EventSummary(e *v1.Event) string {
 		return line
 	case *v1.Event_RetentionDue:
 		d := p.RetentionDue
-		return fmt.Sprintf("session %s/%s is due under retention rule %s", d.GetSubjectLabel(), d.GetSessionLabel(), d.GetRule())
+		return fmt.Sprintf("study %s/%s is due under retention rule %s", d.GetPatientLabel(), d.GetStudyLabel(), d.GetRule())
 	}
 	if line := CommitmentEventLine(e); line != "" {
 		return line
@@ -126,8 +126,8 @@ func WorklistEventLine(e *v1.Event) string {
 	mpps := func(verb string, m *v1.MppsChanged) string {
 		line := fmt.Sprintf("receiver %s: MPPS %s %s from %s@%s, %d instances in %d series", m.GetReceiver(), m.GetMpps(), verb,
 			m.GetCaller().GetCallingAeTitle(), m.GetCaller().GetAddress(), m.GetInstances(), m.GetSeries())
-		if m.GetSessionLabel() != "" {
-			line += ", session " + m.GetSubjectLabel() + "/" + m.GetSessionLabel()
+		if m.GetStudyLabel() != "" {
+			line += ", study " + m.GetPatientLabel() + "/" + m.GetStudyLabel()
 		}
 		if m.GetReasonCode() != "" {
 			line += ", reason " + m.GetReasonCode()
@@ -158,10 +158,10 @@ func WorklistEventLine(e *v1.Event) string {
 		return mpps("completed", p.MppsCompleted)
 	case *v1.Event_MppsDiscontinued:
 		return mpps("discontinued", p.MppsDiscontinued)
-	case *v1.Event_SessionCompleted:
-		s := p.SessionCompleted
-		return fmt.Sprintf("session %s/%s complete by MPPS %s of receiver %s: %d of %d archived, %d quarantined", s.GetSubjectLabel(),
-			s.GetSessionLabel(), s.GetMpps(), s.GetReceiver(), s.GetArchived(), s.GetExpected(), s.GetExpected()-s.GetArchived()-s.GetMissing())
+	case *v1.Event_StudyCompleted:
+		s := p.StudyCompleted
+		return fmt.Sprintf("study %s/%s complete by MPPS %s of receiver %s: %d of %d archived, %d quarantined", s.GetPatientLabel(),
+			s.GetStudyLabel(), s.GetMpps(), s.GetReceiver(), s.GetArchived(), s.GetExpected(), s.GetExpected()-s.GetArchived()-s.GetMissing())
 	}
 	return ""
 }

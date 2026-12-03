@@ -16,14 +16,14 @@ import (
 )
 
 // importFixture is the place fixture with an import root "src" allotted to
-// lab1 over a tree with one session folder, a map file, a storage "main"
+// lab1 over a tree with one study folder, a map file, a storage "main"
 // and an import receiver "from-tree" on it.
 type importFixture struct {
 	*placeFixture
 	root string
 }
 
-// importMap is the map of the tree's one session.
+// importMap is the map of the tree's one study.
 const importMap = "project,label,subject_label\nproj1,sess1,subj1\n"
 
 // newImportFixture makes the import fixture.
@@ -48,17 +48,17 @@ func newImportFixture(t *testing.T) *importFixture {
 }
 
 // importReceiverMsg is an import receiver as a request gives it: the
-// pattern layout over <project>/<session>/<file>, a map from the project
-// and session to the subject, and a naming rule over the parts.
+// pattern layout over <project>/<study>/<file>, a map from the project
+// and study to the patient, and a naming rule over the parts.
 func importReceiverMsg(name string) *v1.Receiver {
 	return &v1.Receiver{
 		Name: name, Storage: "main", Enabled: true,
-		Naming: &v1.NamingRule{Subject: "{project}_{subject}", Session: "{project}_{session}", Scan: "{#SeriesInstanceUID}"},
+		Naming: &v1.NamingRule{Patient: "{project}_{patient}", Study: "{project}_{study}", Series: "{#SeriesInstanceUID}"},
 		Type: &v1.Receiver_Importer{Importer: &v1.ImportReceiver{
 			Root: "src", Layout: v1.ImportLayout_IMPORT_LAYOUT_PATTERN,
-			PathPattern: `^(?P<project>[^/]+)/(?P<session>[^/]+)/[^/]+$`, UnitDepth: 1, MapFile: "proj1/map.csv",
-			MapKeyColumns: []string{"project", "label"}, MapKeyParts: []string{"project", "session"},
-			MapValueColumn: "subject_label", MapGives: "subject",
+			PathPattern: `^(?P<project>[^/]+)/(?P<study>[^/]+)/[^/]+$`, UnitDepth: 1, MapFile: "proj1/map.csv",
+			MapKeyColumns: []string{"project", "label"}, MapKeyParts: []string{"project", "study"},
+			MapValueColumn: "subject_label", MapGives: "patient",
 		}},
 		Deidentification: &v1.Receiver_AsReceived{AsReceived: &v1.AsReceived{}},
 	}
@@ -144,7 +144,7 @@ func TestImportReceiverRules(t *testing.T) {
 	wantCode(t, "a root not named", add(func(r *v1.Receiver) { r.GetImporter().Root = "nowhere" }), connect.CodeFailedPrecondition, "import.roots")
 	wantCode(t, "no layout", add(func(r *v1.Receiver) { r.GetImporter().Layout = v1.ImportLayout_IMPORT_LAYOUT_UNSPECIFIED }),
 		connect.CodeInvalidArgument, "receiver.importer.layout")
-	wantCode(t, "a part nothing gives", add(func(r *v1.Receiver) { r.Naming.Scan = "{visit}" }), connect.CodeInvalidArgument, "naming")
+	wantCode(t, "a part nothing gives", add(func(r *v1.Receiver) { r.Naming.Series = "{visit}" }), connect.CodeInvalidArgument, "naming")
 	wantCode(t, "a key part the layout lacks", add(func(r *v1.Receiver) { r.GetImporter().MapKeyParts = []string{"project", "site"} }),
 		connect.CodeFailedPrecondition, "")
 	f.setSetting(installation(), "import.roots", "src="+f.root+"\nother="+f.dir+"/other")
@@ -161,11 +161,11 @@ func TestImportReceiverRules(t *testing.T) {
 
 	setReq := func(paths ...string) *v1.UpdateReceiverRequest {
 		return &v1.UpdateReceiverRequest{Tenant: "lab1", Receiver: &v1.Receiver{Name: "from-tree", Type: &v1.Receiver_Importer{Importer: &v1.ImportReceiver{
-			PathPattern: `^(?P<project>[^/]+)/(?P<session>[^/]+)/.+$`}}}, UpdateMask: mask(paths...)}
+			PathPattern: `^(?P<project>[^/]+)/(?P<study>[^/]+)/.+$`}}}, UpdateMask: mask(paths...)}
 	}
 	wantCode(t, "the whole message", call(f.as(local).receivers.UpdateReceiver, setReq("importer")), connect.CodeInvalidArgument, "importer")
 	changed := mustCall[*v1.UpdateReceiverResponse](t, "change the pattern", call(f.as(local).receivers.UpdateReceiver, setReq("importer.path_pattern")))
-	if im := changed.GetReceiver().GetImporter(); im.GetPathPattern() != `^(?P<project>[^/]+)/(?P<session>[^/]+)/.+$` || im.GetRoot() != "src" || im.GetMapGives() != "subject" {
+	if im := changed.GetReceiver().GetImporter(); im.GetPathPattern() != `^(?P<project>[^/]+)/(?P<study>[^/]+)/.+$` || im.GetRoot() != "src" || im.GetMapGives() != "patient" {
 		t.Errorf("after the change: %v", im)
 	}
 

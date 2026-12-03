@@ -12,16 +12,16 @@ import (
 )
 
 // Replicas is what a read that turns from its primary asks the tenant's
-// database: the scan's series when the reader knows only its labels, the
+// database: the series' Series Instance UID when the reader knows only its labels, the
 // replicas in step for it now, whether an instance's key is still the
 // catalog's, and where to record an object of a replica found wrong. A
 // read that its primary serves asks none of it.
 type Replicas interface {
-	// CatalogScan answers the scan with the labels of path: its series, and
+	// CatalogSeries answers the series with the labels of path: its series, and
 	// the digest of its metadata file now, asked before a replica's file is
 	// recorded as damaged.
-	CatalogScan(ctx context.Context, path label.Path) (tenant.CatalogScan, error)
-	// InStepReplicas answers, per series, the replicas in step for its scan
+	CatalogSeries(ctx context.Context, path label.Path) (tenant.CatalogSeries, error)
+	// InStepReplicas answers, per series, the replicas in step for its series
 	// at the catalog's manifest digest now.
 	InStepReplicas(ctx context.Context, seriesUIDs []string) (map[string][]string, error)
 	// RecordReplicaDamage records an object of a replica found missing or
@@ -30,7 +30,7 @@ type Replicas interface {
 	// HeldInstance answers the catalog's row of an instance now, asked
 	// before a replica's object is recorded as damage, so a key a new
 	// revision replaced is never recorded.
-	HeldInstance(ctx context.Context, path label.Path, sopInstanceUID string) (tenant.ScanInstance, error)
+	HeldInstance(ctx context.Context, path label.Path, sopInstanceUID string) (tenant.SeriesInstance, error)
 }
 
 // Recalls is what a read of an object not online asks the tenant's

@@ -261,8 +261,8 @@ later, as a rejection's reason does. It is optional, and when given it is 1 to
 
 --storage names the storage the study is archived to, in place of the storage
 the receiver's routes choose; the routes still choose the profile and the
-senders. A file held as unrouted is released so. A study whose session is
-already on a storage stays there.
+senders. A file held as unrouted is released so. A study the archive already
+holds on a storage stays there.
 
 --profile names the profile version the reception the file joins is
 de-identified with, in place of the one its route or receiver names: a file the

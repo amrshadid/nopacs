@@ -35,46 +35,46 @@ const (
 
 // The messages of what the metadata methods find missing.
 const (
-	messageNoScan     = "the tenant has no scan with these labels"
-	messageNoInstance = "the scan has no instance with this id"
-	messageNoSidecar  = "the scan's metadata file is missing from the storage"
-	messageBadSidecar = "the scan's metadata file is not what was archived"
+	messageNoSeriesLabels = "the tenant has no series with these labels"
+	messageNoInstance     = "the series has no instance with this id"
+	messageNoSidecar      = "the series' metadata file is missing from the storage"
+	messageBadSidecar     = "the series' metadata file is not what was archived"
 )
 
 // detailInstances is the audit detail that counts the instances a page
 // answered.
 const detailInstances = "instances"
 
-// metadataService is MetadataService: a scan's headers, read from the
-// metadata file the scan is archived with and, for what that file does not
+// metadataService is MetadataService: a series' headers, read from the
+// metadata file the series is archived with and, for what that file does not
 // hold, from the instances' files.
 type metadataService struct{ c *core }
 
 var _ nopacsv1connect.MetadataServiceHandler = metadataService{}
 
-// scanPath returns the path the request names, checked.
-func scanPath(subject, session, scan string) (label.Path, error) {
-	p := label.Path{Subject: subject, Session: session, Scan: scan}
-	if err := tenant.ValidateScanPath(p); err != nil {
+// seriesPath returns the path the request names, checked.
+func seriesPath(patient, study, series string) (label.Path, error) {
+	p := label.Path{Patient: patient, Study: study, Series: series}
+	if err := tenant.ValidateSeriesPath(p); err != nil {
 		return p, err
 	}
 	return p, nil
 }
 
-// lookupScan reads a scan of the catalog, answering one the tenant does not
+// lookupSeries reads a series of the catalog, answering one the tenant does not
 // have as NotFound with the contract's message.
-func lookupScan(ctx context.Context, p tenant.Pipeline, path label.Path) (tenant.CatalogScan, error) {
-	scan, err := p.CatalogScan(ctx, path)
+func lookupSeries(ctx context.Context, p tenant.Pipeline, path label.Path) (tenant.CatalogSeries, error) {
+	series, err := p.CatalogSeries(ctx, path)
 	if fault.KindOf(err) == fault.NotFound {
-		return scan, relabeled(ctx, p, path, fault.Wrap(fault.NotFound, err, messageNoScan))
+		return series, relabeled(ctx, p, path, fault.Wrap(fault.NotFound, err, messageNoSeriesLabels))
 	}
-	return scan, err
+	return series, err
 }
 
-// GetScanMetadata answers the headers of a page of a scan's instances.
-func (s metadataService) GetScanMetadata(ctx context.Context, req *v1.GetScanMetadataRequest) (*v1.GetScanMetadataResponse, error) {
+// GetSeriesMetadata answers the headers of a page of a series' instances.
+func (s metadataService) GetSeriesMetadata(ctx context.Context, req *v1.GetSeriesMetadataRequest) (*v1.GetSeriesMetadataResponse, error) {
 	c := s.c
-	d, err := c.decision(ctx, nopacsv1connect.MetadataServiceGetScanMetadataProcedure)
+	d, err := c.decision(ctx, nopacsv1connect.MetadataServiceGetSeriesMetadataProcedure)
 	if err != nil {
 		return nil, err
 	}
@@ -84,11 +84,11 @@ func (s metadataService) GetScanMetadata(ctx context.Context, req *v1.GetScanMet
 	}
 	if req.GetId() != "" {
 		req = proto.CloneOf(req)
-		if err := fillLabels(ctx, p, "id", &req.Id, &req.SubjectLabel, &req.SessionLabel, &req.ScanLabel, scanLevel...); err != nil {
+		if err := fillLabels(ctx, p, "id", &req.Id, &req.PatientLabel, &req.StudyLabel, &req.SeriesLabel, seriesLevel...); err != nil {
 			return nil, c.failIn(d, st, err)
 		}
 	}
-	path, err := scanPath(req.GetSubjectLabel(), req.GetSessionLabel(), req.GetScanLabel())
+	path, err := seriesPath(req.GetPatientLabel(), req.GetStudyLabel(), req.GetSeriesLabel())
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
@@ -96,7 +96,7 @@ func (s metadataService) GetScanMetadata(ctx context.Context, req *v1.GetScanMet
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
-	scan, err := lookupScan(ctx, p, path)
+	series, err := lookupSeries(ctx, p, path)
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
@@ -109,13 +109,13 @@ func (s metadataService) GetScanMetadata(ctx context.Context, req *v1.GetScanMet
 			return nil, c.failIn(d, st, err)
 		}
 	}
-	out := &v1.GetScanMetadataResponse{ManifestSha256: scan.ManifestSHA256.String()}
+	out := &v1.GetSeriesMetadataResponse{ManifestSha256: series.ManifestSHA256.String()}
 	// The storages are this method's, so its audit entry names those that
 	// served it, a replica among them when the primary could not.
 	stores := c.newReadStores(p, req.GetTenant())
 	defer stores.Close()
 	if len(held) > 0 {
-		src, _, err := c.metadataSource(ctx, p, req.GetTenant(), scan, path, stores)
+		src, _, err := c.metadataSource(ctx, p, req.GetTenant(), series, path, stores)
 		if err != nil {
 			return nil, c.failIn(d, st, err)
 		}
@@ -142,18 +142,18 @@ func (s metadataService) GetScanMetadata(ctx context.Context, req *v1.GetScanMet
 // resume returns the cursor that resumes after the last of answered, the
 // first instances of the page that began at cursor, by listing that page
 // again with their count.
-func resume(ctx context.Context, p tenant.InstanceReads, path label.Path, cursor string, answered []tenant.ScanInstance) (string, error) {
+func resume(ctx context.Context, p tenant.InstanceReads, path label.Path, cursor string, answered []tenant.SeriesInstance) (string, error) {
 	got, next, err := p.ListHeldInstances(ctx, path, master.Page{Cursor: cursor, Limit: len(answered)})
 	if err != nil {
 		return "", listError(err, cursor)
 	}
 	if len(got) != len(answered) || got[len(got)-1].SOPInstanceUID != answered[len(answered)-1].SOPInstanceUID {
-		return "", fault.New(fault.Unavailable, "the scan changed while its page was read; ask for it again")
+		return "", fault.New(fault.Unavailable, "the series changed while its page was read; ask for it again")
 	}
 	return next, nil
 }
 
-// GetInstanceMetadata answers the header of one instance of a scan.
+// GetInstanceMetadata answers the header of one instance of a series.
 func (s metadataService) GetInstanceMetadata(ctx context.Context, req *v1.GetInstanceMetadataRequest) (*v1.GetInstanceMetadataResponse, error) {
 	c := s.c
 	d, err := c.decision(ctx, nopacsv1connect.MetadataServiceGetInstanceMetadataProcedure)
@@ -166,11 +166,11 @@ func (s metadataService) GetInstanceMetadata(ctx context.Context, req *v1.GetIns
 	}
 	if req.GetId() != "" {
 		req = proto.CloneOf(req)
-		if err := fillLabels(ctx, p, "id", &req.Id, &req.SubjectLabel, &req.SessionLabel, &req.ScanLabel, scanLevel...); err != nil {
+		if err := fillLabels(ctx, p, "id", &req.Id, &req.PatientLabel, &req.StudyLabel, &req.SeriesLabel, seriesLevel...); err != nil {
 			return nil, c.failIn(d, st, err)
 		}
 	}
-	path, err := scanPath(req.GetSubjectLabel(), req.GetSessionLabel(), req.GetScanLabel())
+	path, err := seriesPath(req.GetPatientLabel(), req.GetStudyLabel(), req.GetSeriesLabel())
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
@@ -180,7 +180,7 @@ func (s metadataService) GetInstanceMetadata(ctx context.Context, req *v1.GetIns
 	if err := tenant.ValidateInstanceUID(req.GetInstanceId()); err != nil {
 		return nil, c.failIn(d, st, fieldOf("instance_id", err))
 	}
-	scan, err := lookupScan(ctx, p, path)
+	series, err := lookupSeries(ctx, p, path)
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
@@ -198,14 +198,14 @@ func (s metadataService) GetInstanceMetadata(ctx context.Context, req *v1.GetIns
 	// served it, a replica among them when the primary could not.
 	stores := c.newReadStores(p, req.GetTenant())
 	defer stores.Close()
-	src, _, err := c.metadataSource(ctx, p, req.GetTenant(), scan, path, stores)
+	src, _, err := c.metadataSource(ctx, p, req.GetTenant(), series, path, stores)
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
 	if err := src.readable(ctx, held); err != nil {
 		return nil, c.failIn(d, st, instanceFailure(err, path))
 	}
-	got, err := src.page(ctx, []tenant.ScanInstance{held})
+	got, err := src.page(ctx, []tenant.SeriesInstance{held})
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
@@ -215,42 +215,42 @@ func (s metadataService) GetInstanceMetadata(ctx context.Context, req *v1.GetIns
 	return &v1.GetInstanceMetadataResponse{Instance: got[0]}, nil
 }
 
-// metadataSource returns what answers the headers of the scan from the
+// metadataSource returns what answers the headers of the series from the
 // storage it is on, or from a replica in step when that storage cannot
-// serve the scan's metadata file or an instance's file (checkedread), with
+// serve the series' metadata file or an instance's file (checkedread), with
 // the function that ends it. The storages are those of stores, which the
 // caller closes; nil gives the source storages of its own, closed by the
 // function returned. A storage that cannot be opened is the server's or the
 // storage's, as the opener says, met at the first read.
-func (c *core) metadataSource(ctx context.Context, p tenant.Pipeline, tenantName string, scan tenant.CatalogScan, path label.Path, stores *checkedread.Stores) (*metaSource, func(), error) {
+func (c *core) metadataSource(ctx context.Context, p tenant.Pipeline, tenantName string, series tenant.CatalogSeries, path label.Path, stores *checkedread.Stores) (*metaSource, func(), error) {
 	limit, err := c.values().HeaderLimit(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
 	key, err := layout.MetadataKey(path)
 	if err != nil {
-		return nil, nil, fault.Wrap(fault.Internal, err, "api: the scan's metadata key cannot be made")
+		return nil, nil, fault.Wrap(fault.Internal, err, "api: the series' metadata key cannot be made")
 	}
 	end := func() {}
 	if stores == nil {
 		stores = c.newReadStores(p, tenantName)
 		end = stores.Close
 	}
-	file := stores.Source(checkedread.Object{Storage: scan.Storage, Key: key, SeriesUID: scan.SeriesUID, Path: path})
-	src := &metaSource{store: file.Store(), stores: stores, storage: scan.Storage, series: scan.SeriesUID,
+	file := stores.Source(checkedread.Object{Storage: series.Storage, Key: key, SeriesUID: series.SeriesUID, Path: path})
+	src := &metaSource{store: file.Store(), stores: stores, storage: series.Storage, seriesUID: series.SeriesUID,
 		tenant: tenantName, path: path, key: key, limit: limit}
 	return src, end, nil
 }
 
 // page answers the headers of held, the instances of a page in order of
-// SOP Instance UID, from one read of the scan's metadata file. It stops
+// SOP Instance UID, from one read of the series' metadata file. It stops
 // before the instance that would take the page's DICOM JSON past MaxPageJSON
 // and returns the instances answered, which are at least one. A metadata
 // file that is missing, is not in its form, or does not hold an instance
 // the catalog holds, is data loss; so is a page holding an instance a
 // scrub marked that no replica in step serves (metaSource.readable),
 // refused before any read.
-func (s *metaSource) page(ctx context.Context, held []tenant.ScanInstance) ([]*v1.InstanceMetadata, error) {
+func (s *metaSource) page(ctx context.Context, held []tenant.SeriesInstance) ([]*v1.InstanceMetadata, error) {
 	for _, h := range held {
 		if err := s.readable(ctx, h); err != nil {
 			// A scrub found its bytes missing or not what was archived:
@@ -288,14 +288,14 @@ func (s *metaSource) page(ctx context.Context, held []tenant.ScanInstance) ([]*v
 	return out, nil
 }
 
-// lineOf opens the scan's metadata file at the place its index gives for
+// lineOf opens the series' metadata file at the place its index gives for
 // the instance uid and reads forward to that instance's line. It returns
 // the reader, which goes on from the line after it, the open body for the
 // caller to close, and the line. wrap, when not nil, wraps the body before
 // it is read, for a caller that counts what it reads.
 //
 // The index and the lines are two reads of the file, and the frame pass
-// and an archive into the scan replace the file whole between any two
+// and an archive into the series replace the file whole between any two
 // reads: an offset of the old file's index is then a place in the middle
 // of a line, or at another line, of the new one. A read from an index's
 // offset that does not find the line where it should be is made once more
@@ -309,7 +309,7 @@ func (s *metaSource) lineOf(ctx context.Context, uid string, wrap func(io.Reader
 		case fault.KindOf(err) == fault.NotFound:
 			return nil, nil, sidecar.Instance{}, fault.Wrap(fault.DataLoss, err, messageNoSidecar)
 		case err != nil:
-			return nil, nil, sidecar.Instance{}, storageFailure(err, "the scan's metadata file cannot be read")
+			return nil, nil, sidecar.Instance{}, storageFailure(err, "the series' metadata file cannot be read")
 		}
 		var body io.Reader = rc
 		if wrap != nil {
@@ -373,7 +373,7 @@ func (s *metaSource) lineStart(ctx context.Context, uid string) int64 {
 }
 
 // nextInstance reads the metadata file forward to the line of the instance
-// with the SOP Instance UID uid. The file holds the instances of the scan
+// with the SOP Instance UID uid. The file holds the instances of the series
 // in order, and may hold some the catalog does not (a reception wrote them
 // and did not confirm them), which are passed over; one the catalog holds
 // and the file does not is data loss.
@@ -386,7 +386,7 @@ func nextInstance(rd *sidecar.Reader, uid string) (sidecar.Instance, error) {
 		case errors.Is(err, sidecar.ErrFormat), errors.Is(err, sidecar.ErrOrder):
 			return in, fault.Wrap(fault.DataLoss, err, messageBadSidecar)
 		case err != nil:
-			return in, storageFailure(err, "the scan's metadata file cannot be read")
+			return in, storageFailure(err, "the series' metadata file cannot be read")
 		case in.SOPInstanceUID == uid:
 			return in, nil
 		case in.SOPInstanceUID > uid:

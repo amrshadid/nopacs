@@ -21,7 +21,7 @@ import (
 // bytes up to the same point. A request to scrub the instance closes that
 // gap: the read asks (Supervisor.RequestInstance), the next unit of the
 // tenant's scrubs reads the instance first, before its own work, and
-// records what it finds as any scan's unit does, so a confirmed difference
+// records what it finds as any series' unit does, so a confirmed difference
 // marks the instance and every later read fails before its first byte, or
 // turns to a replica in step.
 //
@@ -41,12 +41,12 @@ import (
 // does.
 //
 // Requests are read by the units of scrubs that run anyway. When none runs,
-// the supervisor makes a scrub of the one scan that holds the first request
-// waiting, on its storage alone: a scan's read, not a whole storage's, so a
-// stream of requests costs what the scans asked for and never becomes a
+// the supervisor makes a scrub of the one series that holds the first request
+// waiting, on its storage alone: a series' read, not a whole storage's, so a
+// stream of requests costs what the series asked for and never becomes a
 // stream of whole-storage reads; the rate and the bound of requests above
 // bound it. Its unit reads the requests waiting first, as every unit does,
-// then the scan. A scrub of the storage already queued or running serves
+// then the series. A scrub of the storage already queued or running serves
 // instead, and its next unit reads them.
 
 // The bounds of requests to scrub one instance.
@@ -74,7 +74,7 @@ const TallyRequestChecked = "request|checked"
 
 // InstanceRequest names one instance a read found not as archived.
 type InstanceRequest struct {
-	// Path names its scan; SOPInstanceUID the instance.
+	// Path names its series; SOPInstanceUID the instance.
 	Path           label.Path
 	SOPInstanceUID string
 }
@@ -93,7 +93,7 @@ const (
 	RequestFull
 	// RequestLimited: the tenant made its requests of the minute.
 	RequestLimited
-	// RequestInvalid: the scan's labels or the UID are not well formed.
+	// RequestInvalid: the series' labels or the UID are not well formed.
 	RequestInvalid
 )
 
@@ -162,7 +162,7 @@ func (r *requests) queue(name string) *requestQueue {
 
 // add puts a request in the tenant's queue, under the bounds.
 func (r *requests) add(name string, req InstanceRequest) RequestOutcome {
-	if tenant.ValidateScanPath(req.Path) != nil || tenant.ValidateInstanceUID(req.SOPInstanceUID) != nil {
+	if tenant.ValidateSeriesPath(req.Path) != nil || tenant.ValidateInstanceUID(req.SOPInstanceUID) != nil {
 		return RequestInvalid
 	}
 	r.mu.Lock()
@@ -271,7 +271,7 @@ func (s *Supervisor) RequestInstance(tenantName string, req InstanceRequest) Req
 // requested reads the requests waiting of the unit's tenant, at most
 // requestsPerUnit, before the unit's own work, each instance on the
 // storage the catalog holds it on, recording what it finds under the
-// unit's lease as a scan's unit does. A request is forgotten once read, or
+// unit's lease as a series' unit does. A request is forgotten once read, or
 // once its instance is no longer in the catalog. One that fails is queued
 // again at the end, or dropped after maxRequestAttempts (at once when its
 // storage is unavailable); one not tried for want of a read slot is
@@ -342,8 +342,8 @@ var errUnitStopped = errors.New("scrub: the unit stopped")
 // no longer in the catalog.
 func (u *unitRun) requestOne(req InstanceRequest) (string, error) {
 	ctx, cancel := context.WithTimeout(u.ctx, opTimeout)
-	sc, err := u.p.CatalogScan(ctx, req.Path)
-	var in tenant.ScanInstance
+	sc, err := u.p.CatalogSeries(ctx, req.Path)
+	var in tenant.SeriesInstance
 	if err == nil {
 		in, err = u.p.HeldInstance(ctx, req.Path, req.SOPInstanceUID)
 	}
@@ -376,7 +376,7 @@ func (u *unitRun) requestOne(req InstanceRequest) (string, error) {
 }
 
 // requestJob makes, when requests of the tenant wait and no unit of its
-// scrubs was due, a scrub of the scan the first of them names, on the
+// scrubs was due, a scrub of the series the first of them names, on the
 // storage the catalog holds it on, so they are read now; a scrub of that
 // storage already queued or running serves. It reports whether it made
 // one.
@@ -387,7 +387,7 @@ func (t *tenantRun) requestJob(p tenant.Pipeline) bool {
 	}
 	ctx, cancel := context.WithTimeout(t.sup.hard, opTimeout)
 	defer cancel()
-	sc, err := p.CatalogScan(ctx, req.Path)
+	sc, err := p.CatalogSeries(ctx, req.Path)
 	if fault.KindOf(err) == fault.NotFound {
 		// Gone from the catalog: forgotten, and the next looked at.
 		if taken := t.sup.requests.take(t.name, 1); len(taken) == 1 {
@@ -397,14 +397,14 @@ func (t *tenantRun) requestJob(p tenant.Pipeline) bool {
 		return false
 	}
 	if err != nil {
-		t.log.Warn("scrubs: a requested instance's scan could not be read; it waits", "reason", fault.Message(err))
+		t.log.Warn("scrubs: a requested instance's series could not be read; it waits", "reason", fault.Message(err))
 		return false
 	}
 	now := t.sup.cfg.Now()
 	id := requestJobID(sc.Storage, req.Path, now)
 	audit := master.AuditEntry{ID: t.sup.cfg.NewID(), Time: now, Method: RequestMethod, TenantName: t.name, Object: id,
 		Outcome: master.OutcomeDone, Details: map[string]string{"kind": string(tenant.JobScrub), "storage": sc.Storage}}
-	target := tenant.JobTarget{SubjectLabel: req.Path.Subject, SessionLabel: req.Path.Session, ScanLabel: req.Path.Scan}
+	target := tenant.JobTarget{PatientLabel: req.Path.Patient, StudyLabel: req.Path.Study, SeriesLabel: req.Path.Series}
 	_, err = p.CreateJob(ctx, tenant.NewJob{ID: id, Kind: tenant.JobScrub, Storage: sc.Storage, Target: target, Scheduled: true,
 		Created: now}, audit, nil)
 	switch fault.KindOf(err) {
@@ -418,15 +418,15 @@ func (t *tenantRun) requestJob(p tenant.Pipeline) bool {
 			return false
 		}
 	}
-	t.log.Info("scrubs: a scrub of one scan was made to read instances reads asked for", "storage", sc.Storage, "job", id)
+	t.log.Info("scrubs: a scrub of one series was made to read instances reads asked for", "storage", sc.Storage, "job", id)
 	t.sup.cfg.Wake(t.name)
 	return true
 }
 
 // requestJobID returns the id of the scrub made at now for requests of the
-// scan at path on storage.
+// series at path on storage.
 func requestJobID(storage string, path label.Path, now time.Time) string {
-	sum := sha256.Sum256([]byte(storage + "\x00" + path.Subject + "\x00" + path.Session + "\x00" + path.Scan + "\x00" +
+	sum := sha256.Sum256([]byte(storage + "\x00" + path.Patient + "\x00" + path.Study + "\x00" + path.Series + "\x00" +
 		strconv.FormatInt(now.UnixNano(), 10)))
 	return "scrub-request-" + hex.EncodeToString(sum[:10])
 }

@@ -12,7 +12,7 @@ import (
 )
 
 // Holds is what the tenant's database keeps of holds: marks, each with a
-// person's reason, on a subject, a session, a scan or the whole tenant, that
+// person's reason, on a patient, a study, a series or the whole tenant, that
 // stop every delete, purge and disposal of what they cover until a person
 // releases them. A hold has no expiry.
 //
@@ -23,7 +23,7 @@ import (
 // chain); a delete committed before the hold stays committed and may be
 // undone; its purge is refused before its next page of objects
 // (Corrections.PurgeTargets answers the same refusal), so no object of
-// held data is removed; and a disposal skips the session. A replace or a
+// held data is removed; and a disposal skips the study. A replace or a
 // relabel is allowed: nothing is lost. A relabel's publishing transaction
 // rewrites the labels of the holds whose target it moves, so a hold follows
 // what it named, not a label.
@@ -41,8 +41,8 @@ import (
 // A target that spreads after the hold is placed owes its record to where
 // it spread, in the transaction that spread it: a replica attached to a
 // primary the target has data on (Replication.AttachReplica), and a commit
-// that lands a new scan of a held target on a storage the hold is not on,
-// with that storage's replicas (Pipeline.CommitScan).
+// that lands a new series of a held target on a storage the hold is not on,
+// with that storage's replicas (Pipeline.CommitSeries).
 // A record found active on a storage with no row (AdoptHold) becomes an
 // active hold, since keeping data longer is the lesser error.
 //
@@ -61,7 +61,7 @@ import (
 // background writer: its own writer writes them.
 type Holds interface {
 	// HoldStorages answers the storages, by name, a hold of target must be
-	// on: those of the scans it covers (in the catalog, or hidden by a
+	// on: those of the series it covers (in the catalog, or hidden by a
 	// delete not yet purged), and their replicas; every storage for the
 	// whole tenant. A target the tenant holds nothing of is NotFound.
 	HoldStorages(ctx context.Context, target HoldTarget) ([]HoldStorage, error)
@@ -126,7 +126,7 @@ type Holds interface {
 	// answers it and true; a hold that has a row is answered as it stands,
 	// and false.
 	AdoptHold(ctx context.Context, f HoldFound, audit master.AuditEntry) (Hold, bool, error)
-	// CorrectionHeld answers the id of an active hold that covers any scan
+	// CorrectionHeld answers the id of an active hold that covers any series
 	// of the correction, by its labels before the correction or those a
 	// relabel gives it, or "" when none does.
 	CorrectionHeld(ctx context.Context, id string) (string, error)
@@ -165,44 +165,44 @@ const (
 
 // HoldTarget names what a hold covers, by the labels the catalog has now.
 type HoldTarget struct {
-	// Subject, Session and Scan are labels; empty for the levels below the
+	// Patient, Study and Series are labels; empty for the levels below the
 	// one named.
-	Subject, Session, Scan string
-	// WholeTenant covers every subject, now and later; the labels are then
+	Patient, Study, Series string
+	// WholeTenant covers every patient, now and later; the labels are then
 	// empty.
 	WholeTenant bool
 }
 
-// Level returns the level the target names: "tenant", "subject",
-// "session" or "scan".
+// Level returns the level the target names: "tenant", "patient",
+// "study" or "series".
 func (t HoldTarget) Level() string {
 	switch {
 	case t.WholeTenant:
 		return "tenant"
-	case t.Scan != "":
-		return "scan"
-	case t.Session != "":
-		return "session"
+	case t.Series != "":
+		return "series"
+	case t.Study != "":
+		return "study"
 	}
-	return "subject"
+	return "patient"
 }
 
 // Validate returns an Invalid error unless t names the whole tenant, or a
-// subject, a session of it or a scan of that.
+// patient, a study of it or a series of that.
 func (t HoldTarget) Validate() error {
 	if t.WholeTenant {
-		if t.Subject != "" || t.Session != "" || t.Scan != "" {
+		if t.Patient != "" || t.Study != "" || t.Series != "" {
 			return invalid("a hold of the whole tenant names no label")
 		}
 		return nil
 	}
-	if t.Subject == "" {
-		return invalid("a hold names a subject, or the whole tenant")
+	if t.Patient == "" {
+		return invalid("a hold names a patient, or the whole tenant")
 	}
-	if t.Scan != "" && t.Session == "" {
+	if t.Series != "" && t.Study == "" {
 		return invalid("a hold names each level above the one it names")
 	}
-	for _, l := range []string{t.Subject, t.Session, t.Scan} {
+	for _, l := range []string{t.Patient, t.Study, t.Series} {
 		if l != "" && !label.Valid(l) {
 			return invalid("a hold's labels pass the label rule")
 		}
@@ -213,19 +213,19 @@ func (t HoldTarget) Validate() error {
 // Same reports whether t and o name the same target, the labels compared
 // case folded as the catalog keeps them unique.
 func (t HoldTarget) Same(o HoldTarget) bool {
-	return t.WholeTenant == o.WholeTenant && label.Fold(t.Subject) == label.Fold(o.Subject) &&
-		label.Fold(t.Session) == label.Fold(o.Session) && label.Fold(t.Scan) == label.Fold(o.Scan)
+	return t.WholeTenant == o.WholeTenant && label.Fold(t.Patient) == label.Fold(o.Patient) &&
+		label.Fold(t.Study) == label.Fold(o.Study) && label.Fold(t.Series) == label.Fold(o.Series)
 }
 
 // Covers reports whether a hold of t covers any of what p names (a
-// correction's target, a session): the whole tenant, or the two paths
+// correction's target, a study): the whole tenant, or the two paths
 // agree at every level both name.
 func (t HoldTarget) Covers(p label.Path) bool {
 	if t.WholeTenant {
 		return true
 	}
 	eq := func(a, b string) bool { return a == "" || b == "" || label.Fold(a) == label.Fold(b) }
-	return label.Fold(t.Subject) == label.Fold(p.Subject) && eq(t.Session, p.Session) && (t.Session == "" || p.Session == "" || eq(t.Scan, p.Scan))
+	return label.Fold(t.Patient) == label.Fold(p.Patient) && eq(t.Study, p.Study) && (t.Study == "" || p.Study == "" || eq(t.Series, p.Series))
 }
 
 // Hold is one hold and where its records stand.
@@ -381,9 +381,9 @@ func (p HoldOwedPage) Validate() error {
 type HoldFilter struct {
 	// States keeps those in these states; empty for all.
 	States []HoldState
-	// Subject keeps the holds of this subject and those of the whole
+	// Patient keeps the holds of this patient and those of the whole
 	// tenant, which cover it too; empty for all.
-	Subject string
+	Patient string
 }
 
 // Validate returns an Invalid error unless f is well formed.
@@ -396,8 +396,8 @@ func (f HoldFilter) Validate() error {
 			return invalid("a hold's state is active or released")
 		}
 	}
-	if f.Subject != "" && !label.Valid(f.Subject) {
-		return invalid("a hold filter's subject label passes the label rule")
+	if f.Patient != "" && !label.Valid(f.Patient) {
+		return invalid("a hold filter's patient label passes the label rule")
 	}
 	return nil
 }
@@ -485,7 +485,7 @@ func CheckHoldWritten(storages []HoldStorage, written []string) error {
 }
 
 // JobReplicate, JobRepair and JobDispose are the kinds of a replica's
-// copy, a repair from a replica, and a disposal of due sessions.
+// copy, a repair from a replica, and a disposal of due studies.
 const (
 	JobReplicate JobKind = "replicate"
 	JobRepair    JobKind = "repair"

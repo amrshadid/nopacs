@@ -28,7 +28,7 @@ type EditPreviewRequest struct {
 	// ShowValues answers each attribute's value now. The caller refuses it
 	// to a key that may see only archived values in their de-identified
 	// form, and records that it was asked; the values are those the
-	// archive holds, read from each scan's metadata.
+	// archive holds, read from each series' metadata.
 	ShowValues bool
 }
 
@@ -49,7 +49,7 @@ type EditPreview struct {
 
 // EditPreviewInstance is one instance an edit changes.
 type EditPreviewInstance struct {
-	// Path is its scan's labels; UID its SOP Instance UID; Revision its
+	// Path is its series' labels; UID its SOP Instance UID; Revision its
 	// revision now, the edit giving it the next.
 	Path     label.Path
 	UID      string
@@ -113,7 +113,7 @@ func (e *Engine) editTargets(ctx context.Context, target tenant.CorrectionTarget
 	}
 	if len(targets) > tenant.MaxEditInstances {
 		return nil, fault.New(fault.Precondition, "the target holds more than "+strconv.Itoa(tenant.MaxEditInstances)+
-			" instances, the most one edit changes; edit it a scan at a time")
+			" instances, the most one edit changes; edit it a series at a time")
 	}
 	return targets, nil
 }
@@ -136,7 +136,7 @@ func (e *Engine) editPreview(ctx context.Context, target tenant.CorrectionTarget
 		return EditPreview{}, nil, err
 	}
 	p := EditPreview{Target: target, Changes: changes, Issued: issued.UTC().Truncate(time.Microsecond)}
-	lines, err := e.scanLines(ctx, targets)
+	lines, err := e.seriesLines(ctx, targets)
 	if err != nil {
 		return EditPreview{}, nil, err
 	}
@@ -178,13 +178,13 @@ func editConfirm(p EditPreview, targets []tenant.EditTarget) string {
 	}
 	issued := strconv.FormatInt(p.Issued.UnixMicro(), 10)
 	t := p.Target
-	w("nopacs-edit-preview-1", issued, t.Subject, t.Session, t.Scan, t.Instance, strconv.Itoa(len(p.Changes)))
+	w("nopacs-edit-preview-1", issued, t.Patient, t.Study, t.Series, t.Instance, strconv.Itoa(len(p.Changes)))
 	for _, c := range p.Changes {
 		w(strconv.FormatUint(uint64(c.Tag), 16), strconv.FormatBool(c.Remove), c.Value)
 	}
 	w(strconv.Itoa(len(targets)))
 	for _, x := range targets {
-		w(x.Storage, x.Path.Subject, x.Path.Session, x.Path.Scan, x.UID, strconv.Itoa(x.Revision), x.SHA256.String())
+		w(x.Storage, x.Path.Patient, x.Path.Study, x.Path.Series, x.UID, strconv.Itoa(x.Revision), x.SHA256.String())
 	}
 	sum := sha256.Sum256([]byte(b.String()))
 	return "c1." + issued + "." + hex.EncodeToString(sum[:])
@@ -264,23 +264,23 @@ func (e *Engine) usedEdit(key string) (string, tenant.CorrectionTarget, bool) {
 	return u.id, u.target, ok && u.id != ""
 }
 
-// scanLines reads, from each scan's metadata on its storage, the line of
+// seriesLines reads, from each series' metadata on its storage, the line of
 // every target, as JSON, by SOP Instance UID.
-func (e *Engine) scanLines(ctx context.Context, targets []tenant.EditTarget) (map[string][]byte, error) {
+func (e *Engine) seriesLines(ctx context.Context, targets []tenant.EditTarget) (map[string][]byte, error) {
 	want := make(map[string]bool, len(targets))
-	type scanAt struct {
+	type seriesAt struct {
 		storage string
 		path    label.Path
 	}
-	var scans []scanAt
+	var seriesList []seriesAt
 	for _, t := range targets {
 		want[t.UID] = true
-		if n := len(scans); n == 0 || scans[n-1] != (scanAt{t.Storage, t.Path}) {
-			scans = append(scans, scanAt{t.Storage, t.Path})
+		if n := len(seriesList); n == 0 || seriesList[n-1] != (seriesAt{t.Storage, t.Path}) {
+			seriesList = append(seriesList, seriesAt{t.Storage, t.Path})
 		}
 	}
 	out := make(map[string][]byte, len(targets))
-	for _, s := range scans {
+	for _, s := range seriesList {
 		st, err := e.cfg.OpenStorage(ctx, s.storage)
 		if err != nil {
 			return nil, err
@@ -301,13 +301,13 @@ func (e *Engine) scanLines(ctx context.Context, targets []tenant.EditTarget) (ma
 	}
 	for uid := range want {
 		if out[uid] == nil {
-			return nil, fault.New(fault.Precondition, "a scan's metadata holds no line of one of the target's instances")
+			return nil, fault.New(fault.Precondition, "a series' metadata holds no line of one of the target's instances")
 		}
 	}
 	return out, nil
 }
 
-// readLines gives each line of a scan's metadata to fn, in order.
+// readLines gives each line of a series' metadata to fn, in order.
 func readLines(ctx context.Context, st blob.Store, p label.Path, fn func(sidecar.Instance) error) error {
 	sk, _ := layout.MetadataKey(p)
 	rc, err := st.Read(ctx, sk, 0, -1)
@@ -322,7 +322,7 @@ func readLines(ctx context.Context, st blob.Store, p label.Path, fn func(sidecar
 			return nil
 		}
 		if err != nil {
-			return fault.Wrap(fault.Unavailable, err, "the scan's metadata cannot be read")
+			return fault.Wrap(fault.Unavailable, err, "the series' metadata cannot be read")
 		}
 		if err := fn(in); err != nil {
 			return err

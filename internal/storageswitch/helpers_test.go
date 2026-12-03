@@ -47,30 +47,30 @@ type db interface {
 // own under the test's data directory, named by its row's path; the
 // installation's key file; and, once started, the replicator.
 type fixture struct {
-	t     testing.TB
-	ctx   context.Context
-	d     string
-	p     db
-	keys  *secret.Keys
-	seq   atomic.Int64
-	scans map[string]*scanInfo
+	t          testing.TB
+	ctx        context.Context
+	d          string
+	p          db
+	keys       *secret.Keys
+	seq        atomic.Int64
+	seriesList map[string]*seriesInfo
 
 	mu     sync.Mutex
 	places map[string]blob.Store
 	worker *replicate.Worker
 }
 
-// scanInfo is what the fixture archived of one scan.
-type scanInfo struct {
-	path          label.Path
-	study, series string
-	lines         []manifest.File
+// seriesInfo is what the fixture archived of one series.
+type seriesInfo struct {
+	path                label.Path
+	studyUID, seriesUID string
+	lines               []manifest.File
 }
 
 // newFixture makes the tenant, its storages and receiver, and the key file.
 func newFixture(t testing.TB) *fixture {
 	t.Helper()
-	f := &fixture{t: t, ctx: context.Background(), d: t.TempDir(), scans: map[string]*scanInfo{}, places: map[string]blob.Store{}}
+	f := &fixture{t: t, ctx: context.Background(), d: t.TempDir(), seriesList: map[string]*seriesInfo{}, places: map[string]blob.Store{}}
 	s, err := (driver.SQLiteTenants{DataDir: f.d}).Open(f.ctx, testTenantID, "lab", "")
 	if err != nil {
 		t.Fatal(err)
@@ -185,43 +185,43 @@ func (k keepOpen) PutIf(ctx context.Context, key string, r io.Reader, current bl
 	return k.Store.(blob.Conditional).PutIf(ctx, key, r, current)
 }
 
-// fileOf returns the bytes of the synthetic instance k of scan n.
+// fileOf returns the bytes of the synthetic instance k of series n.
 func fileOf(n, k int) []byte {
-	return fmt.Appendf(nil, "synthetic instance %d of scan %d\n%s", k, n, bytes.Repeat([]byte{"abcdefgh"[(n*31+k)%8]}, 512+k))
+	return fmt.Appendf(nil, "synthetic instance %d of series %d\n%s", k, n, bytes.Repeat([]byte{"abcdefgh"[(n*31+k)%8]}, 512+k))
 }
 
-// uidOf returns the SOP Instance UID of instance k of scan n.
+// uidOf returns the SOP Instance UID of instance k of series n.
 func uidOf(n, k int) string { return fmt.Sprintf("1.2.826.0.1.3680043.2.1125.7.%d.%d", n, k) }
 
-// archive archives count instances into the scan labeled scan (numbered n)
+// archive archives count instances into the series labeled series (numbered n)
 // on "main" as a reception does: each file put on the place "main" names,
 // its sidecar and manifest written, the catalog rows committed.
-func (f *fixture) archive(n int, scan string, count int) {
+func (f *fixture) archive(n int, series string, count int) {
 	f.t.Helper()
-	f.stage(n, scan, count)()
+	f.stage(n, series, count)()
 }
 
 // stage is archive up to the commit, which it returns: the files, the
 // sidecar and the manifest are on the place "main" names now.
-func (f *fixture) stage(n int, scan string, count int) (commit func()) {
+func (f *fixture) stage(n int, series string, count int) (commit func()) {
 	f.t.Helper()
 	t := f.t
-	si := &scanInfo{path: label.Path{Subject: "sub-01", Session: "ses-" + scan, Scan: scan},
-		study: fmt.Sprintf("1.2.826.0.1.3680043.2.1125.8.%d", n), series: fmt.Sprintf("1.2.826.0.1.3680043.2.1125.9.%d", n)}
+	si := &seriesInfo{path: label.Path{Patient: "pat-01", Study: "stu-" + series, Series: series},
+		studyUID: fmt.Sprintf("1.2.826.0.1.3680043.2.1125.8.%d", n), seriesUID: fmt.Sprintf("1.2.826.0.1.3680043.2.1125.9.%d", n)}
 	store, err := f.openName(f.ctx, "main")
 	if err != nil {
 		t.Fatal(err)
 	}
 	at := time.Now().Add(-time.Hour)
-	r, _, err := f.p.OpenReception(f.ctx, "recv", si.study, f.id("rc"), at)
+	r, _, err := f.p.OpenReception(f.ctx, "recv", si.studyUID, f.id("rc"), at)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var received []tenant.ReceivedFile
 	for k := range count {
 		b := fileOf(n, k)
-		received = append(received, tenant.ReceivedFile{ReceptionID: r.ID, SOPInstanceUID: uidOf(n, k), SeriesUID: si.series,
-			StudyUID: si.study, SOPClassUID: "1.2.840.10008.5.1.4.1.1.4", TransferSyntaxUID: "1.2.840.10008.1.2.1", Size: int64(len(b)),
+		received = append(received, tenant.ReceivedFile{ReceptionID: r.ID, SOPInstanceUID: uidOf(n, k), SeriesUID: si.seriesUID,
+			StudyUID: si.studyUID, SOPClassUID: "1.2.840.10008.5.1.4.1.1.4", TransferSyntaxUID: "1.2.840.10008.1.2.1", Size: int64(len(b)),
 			SHA256: tenant.SHA256(sha256.Sum256(b)), Incoming: r.ID + "/" + uidOf(n, k) + ".dcm", Association: "assoc1",
 			Caller: tenant.Caller{CallingAETitle: "SCANNER1", CalledAETitle: "ARCHIVE", Address: "192.0.2.7:51234"}})
 	}
@@ -232,7 +232,7 @@ func (f *fixture) stage(n int, scan string, count int) (commit func()) {
 		t.Helper()
 		st := tenant.ReceptionStep{ID: r.ID, From: from, Event: ev, At: r.StepTime.Add(time.Second)}
 		if ev == reception.Identify {
-			st.SubjectLabel, st.SessionLabel, st.Storage = si.path.Subject, si.path.Session, "main"
+			st.PatientLabel, st.StudyLabel, st.Storage = si.path.Patient, si.path.Study, "main"
 		}
 		if r, err = f.p.StepReception(f.ctx, st, nil); err != nil {
 			t.Fatalf("step %s: %v", ev, err)
@@ -268,7 +268,7 @@ func (f *fixture) stage(n int, scan string, count int) (commit func()) {
 			t.Fatal(err)
 		}
 	}
-	put(mustKey(layout.MetadataKey(si.path)), fmt.Appendf(nil, "sidecar of %s with %d files\n", scan, count))
+	put(mustKey(layout.MetadataKey(si.path)), fmt.Appendf(nil, "sidecar of %s with %d files\n", series, count))
 	m, err := manifest.Encode(manifest.Manifest{Files: si.lines})
 	if err != nil {
 		t.Fatal(err)
@@ -277,16 +277,16 @@ func (f *fixture) stage(n int, scan string, count int) (commit func()) {
 	sum := tenant.SHA256(sha256.Sum256(m))
 	return func() {
 		t.Helper()
-		c := tenant.ScanCommit{ReceptionID: r.ID, StudyUID: si.study, SeriesUID: si.series, SubjectLabel: si.path.Subject,
-			SessionLabel: si.path.Session, ScanLabel: si.path.Scan, Storage: "main", ManifestSHA256: sum, At: r.StepTime, Instances: confirmed}
-		if _, err := f.p.CommitScan(f.ctx, c); err != nil {
+		c := tenant.SeriesCommit{ReceptionID: r.ID, StudyUID: si.studyUID, SeriesUID: si.seriesUID, PatientLabel: si.path.Patient,
+			StudyLabel: si.path.Study, SeriesLabel: si.path.Series, Storage: "main", ManifestSHA256: sum, At: r.StepTime, Instances: confirmed}
+		if _, err := f.p.CommitSeries(f.ctx, c); err != nil {
 			t.Fatal(err)
 		}
 		step(reception.Identified, reception.Archive)
 		step(reception.Archived, reception.Verify)
 		step(reception.Verified, reception.Finish)
 		f.mu.Lock()
-		f.scans[scan] = si
+		f.seriesList[series] = si
 		f.mu.Unlock()
 		if f.worker != nil {
 			f.worker.Wake()
@@ -303,7 +303,7 @@ func mustKey(k string, err error) string {
 	return k
 }
 
-// attach makes "copy" a replica of "main", queuing every scan.
+// attach makes "copy" a replica of "main", queuing every series.
 func (f *fixture) attach() {
 	f.t.Helper()
 	if _, _, _, err := f.p.AttachReplica(f.ctx, "copy", "main", time.Now(), f.audit(), nil); err != nil {
@@ -315,7 +315,7 @@ func (f *fixture) attach() {
 // end.
 func (f *fixture) replicate() {
 	f.t.Helper()
-	w, err := replicate.New(replicate.Config{Queue: f.p, Catalog: f.p, Now: time.Now, Owner: "replicator-test", Parallel: 2, Scans: 2,
+	w, err := replicate.New(replicate.Config{Queue: f.p, Catalog: f.p, Now: time.Now, Owner: "replicator-test", Parallel: 2, Series: 2,
 		Idle: 20 * time.Millisecond, RetryMin: 20 * time.Millisecond, RetryMax: 100 * time.Millisecond, ChangedDelay: 10 * time.Millisecond,
 		Open: f.openName})
 	if err != nil {
@@ -336,7 +336,7 @@ func (f *fixture) replicate() {
 	f.mu.Unlock()
 }
 
-// inStep waits, up to ten seconds, until every scan of "main" is in step on
+// inStep waits, up to ten seconds, until every series of "main" is in step on
 // "copy".
 func (f *fixture) inStep() {
 	f.t.Helper()
@@ -346,11 +346,11 @@ func (f *fixture) inStep() {
 		if err != nil {
 			f.t.Fatal(err)
 		}
-		if facts.ScansNotInStep == 0 {
+		if facts.SeriesNotInStep == 0 {
 			return
 		}
 		if time.Now().After(deadline) {
-			f.t.Fatalf("the replica is not in step: %d scans", facts.ScansNotInStep)
+			f.t.Fatalf("the replica is not in step: %d series", facts.SeriesNotInStep)
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
@@ -407,20 +407,20 @@ func (f *fixture) wait(s *Switcher, id string) tenant.StorageSwitch {
 	return sw
 }
 
-// catalog returns every instance the catalog holds, as rows, of every scan
+// catalog returns every instance the catalog holds, as rows, of every series
 // archived, in order.
-func (f *fixture) catalog() []tenant.ScanInstance {
+func (f *fixture) catalog() []tenant.SeriesInstance {
 	f.t.Helper()
 	f.mu.Lock()
-	names := make([]string, 0, len(f.scans))
-	for name := range f.scans {
+	names := make([]string, 0, len(f.seriesList))
+	for name := range f.seriesList {
 		names = append(names, name)
 	}
 	f.mu.Unlock()
 	slices.Sort(names)
-	var out []tenant.ScanInstance
+	var out []tenant.SeriesInstance
 	for _, name := range names {
-		rows, _, err := f.p.ListHeldInstances(f.ctx, f.scans[name].path, master.Page{Limit: master.MaxPageLimit})
+		rows, _, err := f.p.ListHeldInstances(f.ctx, f.seriesList[name].path, master.Page{Limit: master.MaxPageLimit})
 		if err != nil {
 			f.t.Fatal(err)
 		}
@@ -445,7 +445,7 @@ func (f *fixture) readSum(s blob.Store, key string) (tenant.SHA256, error) {
 
 // wantServed fails the test unless every instance the catalog holds reads,
 // from the place "main" names now, with the SHA-256 it was archived with.
-func (f *fixture) wantServed(rows []tenant.ScanInstance) {
+func (f *fixture) wantServed(rows []tenant.SeriesInstance) {
 	f.t.Helper()
 	store, err := f.openName(f.ctx, "main")
 	if err != nil {

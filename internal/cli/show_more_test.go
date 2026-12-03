@@ -14,34 +14,34 @@ import (
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 )
 
-// TestSubjectAndSessionShow guards "subject show" and "session show": each
-// names its row's counts, size and times, the session its study and
+// TestPatientAndStudyShow guards "patient show" and "study show": each
+// names its row's counts, size and times, the study its UID and
 // modalities; --json is the answer; a label that does not exist is exit 4
 // and one that is not a label is refused before anything is sent.
-func TestSubjectAndSessionShow(t *testing.T) {
+func TestPatientAndStudyShow(t *testing.T) {
 	r := newArchiveRig(t)
 	seedArchive(r)
-	res := r.run("subject", "show", "lab1", "sub-a")
-	if res.code != 0 || !strings.Contains(res.stdout, "Subject:   sub-a\n") || !strings.Contains(res.stdout, "Sessions:  2\n") ||
+	res := r.run("patient", "show", "lab1", "pat-a")
+	if res.code != 0 || !strings.Contains(res.stdout, "Patient:   pat-a\n") || !strings.Contains(res.stdout, "Studies:   2\n") ||
 		!strings.Contains(res.stdout, "Instances: 4\n") || !strings.Contains(res.stdout, "Size:      4.0 KiB\n") {
-		t.Errorf("subject show: %+v", res)
+		t.Errorf("patient show: %+v", res)
 	}
-	if doc := document(t, r.run("subject", "show", "lab1", "sub-a", "--json")); doc["subject"].(map[string]any)["sessionCount"] != "2" {
-		t.Errorf("subject show --json: %v", doc)
+	if doc := document(t, r.run("patient", "show", "lab1", "pat-a", "--json")); doc["patient"].(map[string]any)["studyCount"] != "2" {
+		t.Errorf("patient show --json: %v", doc)
 	}
-	res = r.run("session", "show", "lab1", "sub-a/ses-1")
-	if res.code != 0 || !strings.Contains(res.stdout, "Study date: 20240105\n") || !strings.Contains(res.stdout, "Modalities: CT, MR\n") ||
-		!strings.Contains(res.stdout, "Scans:      2\n") || !strings.Contains(res.stdout, "Receiver:   scanner1\n") {
-		t.Errorf("session show: %+v", res)
+	res = r.run("study", "show", "lab1", "pat-a/stu-1")
+	if res.code != 0 || !strings.Contains(res.stdout, "Study date:           20240105\n") || !strings.Contains(res.stdout, "Modalities:           CT, MR\n") ||
+		!strings.Contains(res.stdout, "Series:               2\n") || !strings.Contains(res.stdout, "Receiver:             scanner1\n") {
+		t.Errorf("study show: %+v", res)
 	}
-	if res := r.run("subject", "show", "lab1", "sub-z"); res.code != 4 {
-		t.Errorf("a subject that does not exist: %+v, want exit 4", res)
+	if res := r.run("patient", "show", "lab1", "pat-z"); res.code != 4 {
+		t.Errorf("a patient that does not exist: %+v, want exit 4", res)
 	}
-	if res := r.run("session", "show", "lab1", "sub-a/ses-9"); res.code != 4 {
-		t.Errorf("a session that does not exist: %+v, want exit 4", res)
+	if res := r.run("study", "show", "lab1", "pat-a/stu-9"); res.code != 4 {
+		t.Errorf("a study that does not exist: %+v, want exit 4", res)
 	}
 	before := r.fake.Requests()
-	for _, args := range [][]string{{"subject", "show", "lab1", "sub a"}, {"session", "show", "lab1", "sub-a"}, {"session", "show", "lab1", "sub-a/ses-1/scan-1"}} {
+	for _, args := range [][]string{{"patient", "show", "lab1", "sub a"}, {"study", "show", "lab1", "pat-a"}, {"study", "show", "lab1", "pat-a/stu-1/ser-1"}} {
 		if res := r.run(args...); res.code != 2 {
 			t.Errorf("%v: %+v, want exit 2", args, res)
 		}
@@ -51,25 +51,25 @@ func TestSubjectAndSessionShow(t *testing.T) {
 	}
 }
 
-// TestScanShowOneInstance guards "scan show --instance": the scan's row and
+// TestSeriesShowOneInstance guards "series show --instance": the series' row and
 // the header of that instance alone, as text and as JSON, and an instance
-// the scan does not hold answered with exit 4.
-func TestScanShowOneInstance(t *testing.T) {
+// the series does not hold answered with exit 4.
+func TestSeriesShowOneInstance(t *testing.T) {
 	r := newArchiveRig(t)
 	seedArchive(r)
-	res := r.run("scan", "show", "lab1", "sub-a/ses-1/scan-1", "--instance", "1.2.3.1.2")
+	res := r.run("series", "show", "lab1", "pat-a/stu-1/ser-1", "--instance", "1.2.3.1.2")
 	if res.code != 0 || !strings.Contains(res.stdout, "Instance 1.2.3.1.2 (transfer syntax") || strings.Contains(res.stdout, "Instance 1.2.3.1.1 ") ||
 		!strings.Contains(res.stdout, "Series UID:") {
 		t.Errorf("--instance: %+v", res)
 	}
-	doc := document(t, r.run("scan", "show", "lab1", "sub-a/ses-1/scan-1", "--instance", "1.2.3.1.1", "--json"))
+	doc := document(t, r.run("series", "show", "lab1", "pat-a/stu-1/ser-1", "--instance", "1.2.3.1.1", "--json"))
 	if ins := doc["instances"].([]any); len(ins) != 1 || ins[0].(map[string]any)["instanceId"] != "1.2.3.1.1" {
 		t.Errorf("--instance --json: %v", doc)
 	}
-	if res := r.run("scan", "show", "lab1", "sub-a/ses-1/scan-1", "--instance", "9.9.9"); res.code != 4 {
-		t.Errorf("an instance the scan does not hold: %+v, want exit 4", res)
+	if res := r.run("series", "show", "lab1", "pat-a/stu-1/ser-1", "--instance", "9.9.9"); res.code != 4 {
+		t.Errorf("an instance the series does not hold: %+v, want exit 4", res)
 	}
-	if res := r.run("scan", "show", "lab1", "sub-a/ses-1/scan-1", "--instance", ""); res.code != 2 {
+	if res := r.run("series", "show", "lab1", "pat-a/stu-1/ser-1", "--instance", ""); res.code != 2 {
 		t.Errorf("an empty --instance: %+v, want exit 2", res)
 	}
 }
@@ -123,8 +123,8 @@ func TestDatasetCheck(t *testing.T) {
 		return hex.EncodeToString(s[:])
 	}
 	whole := writeBag(t, map[string]string{
-		"data/sub-a/ses-1/scan-1/1.2.3.1.1.dcm": sumOf("1.2.3.1.1", 700),
-		"data/sub-a/ses-1/scan-1/1.2.3.1.2.dcm": sumOf("1.2.3.1.2", 1300),
+		"data/pat-a/stu-1/ser-1/1.2.3.1.1.dcm": sumOf("1.2.3.1.1", 700),
+		"data/pat-a/stu-1/ser-1/1.2.3.1.2.dcm": sumOf("1.2.3.1.2", 1300),
 	})
 	res := r.run("dataset", "check", "lab1", whole)
 	if res.code != 0 || !strings.Contains(res.stdout, "2 present, 0 changed, 0 missing, of 2 files") {
@@ -134,13 +134,13 @@ func TestDatasetCheck(t *testing.T) {
 		t.Errorf("the last request was %s, want ResolveInstances", seen[len(seen)-1].URL)
 	}
 	mixed := writeBag(t, map[string]string{
-		"data/sub-a/ses-1/scan-1/1.2.3.1.1.dcm": sumOf("1.2.3.1.1", 700),
-		"data/sub-a/ses-1/scan-1/1.2.3.1.2.dcm": strings.Repeat("0", 64),
-		"data/sub-a/ses-1/scan-1/7.7.7.dcm":     strings.Repeat("1", 64),
+		"data/pat-a/stu-1/ser-1/1.2.3.1.1.dcm": sumOf("1.2.3.1.1", 700),
+		"data/pat-a/stu-1/ser-1/1.2.3.1.2.dcm": strings.Repeat("0", 64),
+		"data/pat-a/stu-1/ser-1/7.7.7.dcm":     strings.Repeat("1", 64),
 	})
 	res = r.run("dataset", "check", "lab1", filepath.Join(mixed, "manifest-sha256.txt"))
 	if res.code != 1 || !strings.Contains(res.stdout, "1 present, 1 changed, 1 missing, of 3 files") ||
-		!strings.Contains(res.stdout, "changed  data/sub-a/ses-1/scan-1/1.2.3.1.2.dcm") || !strings.Contains(res.stdout, "missing  data/sub-a/ses-1/scan-1/7.7.7.dcm") ||
+		!strings.Contains(res.stdout, "changed  data/pat-a/stu-1/ser-1/1.2.3.1.2.dcm") || !strings.Contains(res.stdout, "missing  data/pat-a/stu-1/ser-1/7.7.7.dcm") ||
 		strings.Contains(res.stdout, "present  ") || !strings.Contains(res.stderr, "2 of 3 files are not as the manifest has them") {
 		t.Errorf("a bag with a changed and a missing file: %+v", res)
 	}
@@ -155,12 +155,12 @@ func TestDatasetCheck(t *testing.T) {
 	}
 	before := r.fake.Requests()
 	for name, lines := range map[string]map[string]string{
-		"not under data/":   {"other/sub-a/ses-1/scan-1/1.dcm": strings.Repeat("a", 64)},
-		"a short checksum":  {"data/sub-a/ses-1/scan-1/1.dcm": "abc"},
-		"a path too short":  {"data/sub-a/1.dcm": strings.Repeat("a", 64)},
-		"not a .dcm file":   {"data/sub-a/ses-1/scan-1/1.txt": strings.Repeat("a", 64)},
-		"a part not label":  {"data/sub a/ses-1/scan-1/1.dcm": strings.Repeat("a", 64)},
-		"a climb out of it": {"data/../ses-1/scan-1/1.dcm": strings.Repeat("a", 64)},
+		"not under data/":   {"other/pat-a/stu-1/ser-1/1.dcm": strings.Repeat("a", 64)},
+		"a short checksum":  {"data/pat-a/stu-1/ser-1/1.dcm": "abc"},
+		"a path too short":  {"data/pat-a/1.dcm": strings.Repeat("a", 64)},
+		"not a .dcm file":   {"data/pat-a/stu-1/ser-1/1.txt": strings.Repeat("a", 64)},
+		"a part not label":  {"data/sub a/stu-1/ser-1/1.dcm": strings.Repeat("a", 64)},
+		"a climb out of it": {"data/../stu-1/ser-1/1.dcm": strings.Repeat("a", 64)},
 	} {
 		if res := r.run("dataset", "check", "lab1", writeBag(t, lines)); res.code != 2 {
 			t.Errorf("%s: %+v, want exit 2", name, res)
@@ -175,13 +175,13 @@ func TestDatasetCheck(t *testing.T) {
 }
 
 // TestWatchRetentionDue guards the line "watch" writes for a retention_due
-// event: the session's labels and the rule, and --type takes the type.
+// event: the study's labels and the rule, and --type takes the type.
 func TestWatchRetentionDue(t *testing.T) {
 	r := jobRig(t)
 	r.fake.QueueEvent("lab1", &v1.Event{Cursor: "d1", Time: timestamppb.New(fixedNow), Type: v1.EventType_EVENT_TYPE_RETENTION_DUE,
-		Payload: &v1.Event_RetentionDue{RetentionDue: &v1.RetentionDue{SubjectLabel: "sub-01", SessionLabel: "ses-01", Rule: "trial7"}}})
+		Payload: &v1.Event_RetentionDue{RetentionDue: &v1.RetentionDue{PatientLabel: "pat-01", StudyLabel: "stu-01", Rule: "trial7"}}})
 	res := r.run("watch", "lab1", "--type", "retention-due", "--count", "1")
-	if res.code != 0 || !strings.Contains(res.stdout, "retention-due") || !strings.Contains(res.stdout, "session sub-01/ses-01 is due under retention rule trial7") {
+	if res.code != 0 || !strings.Contains(res.stdout, "retention-due") || !strings.Contains(res.stdout, "study pat-01/stu-01 is due under retention rule trial7") {
 		t.Errorf("watch of a retention_due event: %+v", res)
 	}
 }

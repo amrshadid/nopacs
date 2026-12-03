@@ -111,7 +111,7 @@ type mrec struct {
 	failed     bool
 	retried    bool
 	discarded  bool
-	lastCommit *tenant.ScanCommit
+	lastCommit *tenant.SeriesCommit
 }
 
 // mheld is an instance the model holds.
@@ -218,15 +218,15 @@ func runModel(t *testing.T, seed int64, shared bool) {
 	check := func(op string) {
 		t.Helper()
 		var a, b, c, d string
-		_ = db.QueryRow(`SELECT subjects||','||sessions||','||scans||','||instances FROM catalog_totals`).Scan(&a)
-		_ = db.QueryRow(`SELECT (SELECT count(*) FROM subjects)||','||(SELECT count(*) FROM sessions)||','||(SELECT count(*) FROM scans)||','||(SELECT count(*) FROM instances)`).Scan(&b)
+		_ = db.QueryRow(`SELECT patients||','||studies||','||series||','||instances FROM catalog_totals`).Scan(&a)
+		_ = db.QueryRow(`SELECT (SELECT count(*) FROM patients)||','||(SELECT count(*) FROM studies)||','||(SELECT count(*) FROM series)||','||(SELECT count(*) FROM instances)`).Scan(&b)
 		if a != b {
 			t.Fatalf("seed %d after %s: totals %s, rows %s", seed, op, a, b)
 		}
-		_ = db.QueryRow(`SELECT count(*) FROM scans s WHERE instances <> (SELECT count(*) FROM instances i WHERE i.scan_id = s.id)
-			OR bytes <> (SELECT coalesce(sum(size),0) FROM instances i WHERE i.scan_id = s.id)`).Scan(&c)
+		_ = db.QueryRow(`SELECT count(*) FROM series s WHERE instances <> (SELECT count(*) FROM instances i WHERE i.series_id = s.id)
+			OR bytes <> (SELECT coalesce(sum(size),0) FROM instances i WHERE i.series_id = s.id)`).Scan(&c)
 		if c != "0" {
-			t.Fatalf("seed %d after %s: %s scans whose counts disagree with their rows", seed, op, c)
+			t.Fatalf("seed %d after %s: %s series whose counts disagree with their rows", seed, op, c)
 		}
 		_ = db.QueryRow(`SELECT count(*) FROM instance_claims i LEFT JOIN receptions r ON r.id = i.reception_id
 			WHERE r.id IS NULL OR r.ended = 1 OR r.storage = ''`).Scan(&d)
@@ -322,7 +322,7 @@ func runModel(t *testing.T, seed int64, shared bool) {
 		r, err = pick().StepReception(e.ctx, tenant.ReceptionStep{ID: r.ID, From: reception.Receiving, Event: reception.Quiet, At: tick(), LastFile: r.LastFile}, nil)
 		e.must("quiet", err)
 		r, err = pick().StepReception(e.ctx, tenant.ReceptionStep{ID: r.ID, From: reception.Complete, Event: reception.Identify, At: tick(),
-			SubjectLabel: "sub-01", SessionLabel: "ses-" + r.StudyUID, Storage: "store"}, nil)
+			PatientLabel: "pat-01", StudyLabel: "stu-" + r.StudyUID, Storage: "store"}, nil)
 		e.must("identify", err)
 		newRec(st, files, r)
 		logf("open %s with %d files", r.ID, len(files))
@@ -433,7 +433,7 @@ func runModel(t *testing.T, seed int64, shared bool) {
 
 	doCommit := func(m *mrec, again bool) {
 		if again && m.lastCommit != nil {
-			_, err := pick().CommitScan(e.ctx, *m.lastCommit)
+			_, err := pick().CommitSeries(e.ctx, *m.lastCommit)
 			e.must("commit again", err)
 			logf("commit again %s", m.r.ID)
 			return
@@ -447,21 +447,21 @@ func runModel(t *testing.T, seed int64, shared bool) {
 		for se, fs := range bySeries {
 			l, err := pick().CatalogLabels(e.ctx, m.r.StudyUID, []string{se})
 			e.must("labels", err)
-			p := label.Path{Subject: "sub-01", Session: "ses-" + m.r.StudyUID, Scan: "scan-" + se}
+			p := label.Path{Patient: "pat-01", Study: "stu-" + m.r.StudyUID, Series: "ser-" + se}
 			storage := "store"
-			if l.Session != nil {
-				p.Subject, p.Session, storage = l.Session.SubjectLabel, l.Session.SessionLabel, l.Session.Storage
+			if l.Study != nil {
+				p.Patient, p.Study, storage = l.Study.PatientLabel, l.Study.StudyLabel, l.Study.Storage
 			}
-			if v, ok := l.Scans[se]; ok {
-				p.Scan = v
+			if v, ok := l.Series[se]; ok {
+				p.Series = v
 			}
-			c := tenant.ScanCommit{ReceptionID: m.r.ID, StudyUID: m.r.StudyUID, SeriesUID: se, SubjectLabel: p.Subject,
-				SessionLabel: p.Session, ScanLabel: p.Scan, Storage: storage, At: tick()}
+			c := tenant.SeriesCommit{ReceptionID: m.r.ID, StudyUID: m.r.StudyUID, SeriesUID: se, PatientLabel: p.Patient,
+				StudyLabel: p.Study, SeriesLabel: p.Series, Storage: storage, At: tick()}
 			for _, f := range fs {
 				key, _ := layout.InstanceKey(p, f.f.SOPInstanceUID)
 				c.Instances = append(c.Instances, tenant.ConfirmedInstance{SOPInstanceUID: f.f.SOPInstanceUID, Key: key, Length: f.f.Size, Size: f.f.Size, ArchivedSHA256: f.f.SHA256})
 			}
-			_, err = pick().CommitScan(e.ctx, c)
+			_, err = pick().CommitSeries(e.ctx, c)
 			e.must("commit", err)
 			cc := c
 			m.lastCommit = &cc
@@ -537,7 +537,7 @@ func runModel(t *testing.T, seed int64, shared bool) {
 		}
 		m.retried = true
 		r2, err = pick().StepReception(e.ctx, tenant.ReceptionStep{ID: r2.ID, From: reception.Complete, Event: reception.Identify, At: tick(),
-			SubjectLabel: "sub-01", SessionLabel: "ses-" + r2.StudyUID, Storage: "store"}, nil)
+			PatientLabel: "pat-01", StudyLabel: "stu-" + r2.StudyUID, Storage: "store"}, nil)
 		e.must("identify retry", err)
 		var files []tenant.ReceivedFile
 		for _, f := range m.files {
@@ -601,7 +601,7 @@ func runModel(t *testing.T, seed int64, shared bool) {
 // (and commits again), finishes (and writes the last step again), fails,
 // retries and discards, half the seeds on two stores sharing one file.
 // After every operation every claim answer, every instance row, the
-// catalog's totals, each scan's counts, each reception's archived counts
+// catalog's totals, each series' counts, each reception's archived counts
 // and the count identity of each reception done equal the model's; no claim
 // is left by a reception that ended. Each operation is a synced commit, so a
 // seed takes about half a second: 8 seeds run here (four on one store, four

@@ -16,32 +16,32 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// TestAPurgingScanCopiesArrivalsWithoutItsManifest guards the copy of a
-// scan whose instance delete is purging, which a hold can keep purging for
-// years: a new arrival in the scan reaches the replica all the same, but no
-// copy puts the scan's manifest or sidecar while the purge is unfinished,
+// TestAPurgingSeriesCopiesArrivalsWithoutItsManifest guards the copy of a
+// series whose instance delete is purging, which a hold can keep purging for
+// years: a new arrival in the series reaches the replica all the same, but no
+// copy puts the series' manifest or sidecar while the purge is unfinished,
 // since the catalog's manifest is the one the purge is replacing and, put
 // after the purge rewrote it, would name the deleted SOP Instance UID again
 // on the replica. The row is not in step meanwhile and is not claimed again
-// until the scan changes; once the purge ends, the next copy brings it in
-// step at the scan's new manifest, which names the arrival and not the
+// until the series changes; once the purge ends, the next copy brings it in
+// step at the series' new manifest, which names the arrival and not the
 // deleted instance, and the deleted instance's object is not on the
 // replica.
-func TestAPurgingScanCopiesArrivalsWithoutItsManifest(t *testing.T) {
+func TestAPurgingSeriesCopiesArrivalsWithoutItsManifest(t *testing.T) {
 	f := newFixture(t)
 	files := synthetic(1, 1, 3, 900)
-	s := f.archive(1, "scan-a", files)
+	s := f.archive(1, "ser-a", files)
 	f.attach()
 	w := f.worker(f.config())
 	if p := f.runOnce(w); p.InStep != 1 {
-		t.Fatalf("the backfill's pass is %+v, want the scan in step", p)
+		t.Fatalf("the backfill's pass is %+v, want the series in step", p)
 	}
 	corr, ok := f.p.(tenant.Corrections)
 	if !ok {
 		t.Fatal("the fixture's store does not implement tenant.Corrections")
 	}
 	gone := files[1].uid
-	target := tenant.CorrectionTarget{Subject: s.path.Subject, Session: s.path.Session, Scan: s.path.Scan, Instance: gone}
+	target := tenant.CorrectionTarget{Patient: s.path.Patient, Study: s.path.Study, Series: s.path.Series, Instance: gone}
 	pv, err := corr.PreviewDelete(f.ctx, target, f.clock.Now())
 	if err != nil {
 		t.Fatal(err)
@@ -82,7 +82,7 @@ func TestAPurgingScanCopiesArrivalsWithoutItsManifest(t *testing.T) {
 		if err := st.Delete(f.ctx, c.InstanceKey); err != nil {
 			t.Fatal(err)
 		}
-		for key, b := range map[string][]byte{mk: enc, sk: fmt.Appendf(nil, "sidecar of scan-a with %d files\n", len(kept))} {
+		for key, b := range map[string][]byte{mk: enc, sk: fmt.Appendf(nil, "sidecar of ser-a with %d files\n", len(kept))} {
 			if _, err := st.Store.Put(f.ctx, key, bytes.NewReader(b)); err != nil {
 				t.Fatal(err)
 			}
@@ -102,20 +102,20 @@ func TestAPurgingScanCopiesArrivalsWithoutItsManifest(t *testing.T) {
 		}
 	})
 
-	// A new arrival in the scan, its manifest written from the one the
+	// A new arrival in the series, its manifest written from the one the
 	// purge left.
 	s.lines = kept
 	arrival := synthetic(1, 10, 1, 700)
-	s = f.archive(1, "scan-a", arrival)
+	s = f.archive(1, "ser-a", arrival)
 	newKey := mustKey(layout.InstanceKey(s.path, arrival[0].uid))
 	f.clock.Add(time.Second)
 	if p := f.runOnce(w); p.Again != 1 || p.InStep != 0 {
-		t.Fatalf("the pass after the arrival is %+v; want the scan copied and left not in step", p)
+		t.Fatalf("the pass after the arrival is %+v; want the series copied and left not in step", p)
 	}
 	if !f.replicaHas(newKey) {
 		t.Errorf("the arrival's object %s did not reach the replica while the purge is unfinished", newKey)
 	}
-	if r := f.row("scan-a"); r.State == tenant.ReplicaInStep {
+	if r := f.row("ser-a"); r.State == tenant.ReplicaInStep {
 		t.Errorf("the replica's row is in step while the purge is unfinished: %+v", r)
 	}
 	f.wantReplicaManifest("while the purge is unfinished", mk, enc, gone)
@@ -140,10 +140,10 @@ func TestAPurgingScanCopiesArrivalsWithoutItsManifest(t *testing.T) {
 	}
 	f.clock.Add(time.Second)
 	if p := f.runOnce(w); p.InStep != 1 {
-		t.Fatalf("the pass after the purge is %+v, want the scan in step", p)
+		t.Fatalf("the pass after the purge is %+v, want the series in step", p)
 	}
-	if r := f.row("scan-a"); r.ManifestSHA256 != s.manifestSHA256 {
-		t.Errorf("the replica's row is in step at %s; want the scan's manifest with the arrival, %s", r.ManifestSHA256, s.manifestSHA256)
+	if r := f.row("ser-a"); r.ManifestSHA256 != s.manifestSHA256 {
+		t.Errorf("the replica's row is in step at %s; want the series' manifest with the arrival, %s", r.ManifestSHA256, s.manifestSHA256)
 	}
 	got := f.read(f.replica, mk)
 	if strings.Contains(string(got), gone) || !strings.Contains(string(got), arrival[0].uid) {
@@ -153,7 +153,7 @@ func TestAPurgingScanCopiesArrivalsWithoutItsManifest(t *testing.T) {
 		t.Errorf("the replica still holds the deleted instance's object %s", c.InstanceKey)
 	}
 	if !slices.ContainsFunc(s.lines, func(l manifest.File) bool { return l.SOPInstanceUID == arrival[0].uid }) {
-		t.Fatal("the fixture's scan does not list the arrival")
+		t.Fatal("the fixture's series does not list the arrival")
 	}
 }
 

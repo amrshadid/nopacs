@@ -88,7 +88,7 @@ type WorklistStep struct {
 	// in lowercase hexadecimal: of the UID a receiver that de-identifies
 	// archives it under, and of the UID itself, as a receiver that archives
 	// as received keeps it. A copy of the database alone cannot link either
-	// to a session.
+	// to a study.
 	JoinKey, JoinKeyAsReceived string
 	// Sealed is its attributes sealed; set only by the reads that open
 	// steps (WorklistStep, WorklistCandidates, WorklistStepsByJoin).

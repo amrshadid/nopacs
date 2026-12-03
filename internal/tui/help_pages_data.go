@@ -9,7 +9,7 @@ func pagesData() map[topic]helpPage {
 			name: "DICOM nodes",
 			what: []string{
 				"This screen holds the DICOM nodes this tenant talks to, in three directions. A receiver (in) may send studies in: it listens on a port under an AE title. A sender (out) is a peer it sends studies to: a host, a port and the AE title it calls. A node (pull) is another archive it asks which studies it holds and pulls whole studies in from: a DICOM peer or a DICOMweb service.",
-				"The dot and word in the HEALTH column say whether the node is up, starting, off or down; for a node, the result of the last try made in this session, or \"not tried\". The pane under the table says who may call a receiver, where a sender sends, or how a node is asked and which receiver its studies land through.",
+				"The dot and word in the HEALTH column say whether the node is up, starting, off or down; for a node, the result of the last try made in this study, or \"not tried\". The pane under the table says who may call a receiver, where a sender sends, or how a node is asked and which receiver its studies land through.",
 			},
 			keys: []keyHelp{
 				{"enter", "its settings, and routes (receivers) or limits (senders); changes nothing"},
@@ -158,14 +158,14 @@ func pagesData() map[topic]helpPage {
 				{"enter", "open the reception: its files as a bar of those archived, its step, its timing and where it came from; changes nothing"},
 				{"r", "a failed reception only: runs its files again as a new reception, once the cause is mended; asks which receiver, then opens the new one"},
 				{"d", "a failed reception only: removes its files that were not archived, for good; asks you to type its id and a reason"},
-				{"i (on a session)", "in the catalog, how a session arrived: each reception of its study in order, and whether it has settled"},
+				{"i (on a study)", "in the catalog, how a study arrived: each of its receptions in order, and whether it has settled"},
 			},
 			cmds: []keyHelp{
 				cmd("nopacs reception list <tenant> [--in-progress]", "the receptions, newest first"),
 				cmd("nopacs reception show <tenant> <id>", "one reception"),
 				cmd("nopacs reception retry <tenant> <id> [--receiver R]", "run a failed one again"),
 				cmd("nopacs reception discard <tenant> <id> --reason TEXT --yes", "remove a failed one's files"),
-				cmd("nopacs session ingest <tenant> <subject>/<session>", "how a session arrived"),
+				cmd("nopacs study ingest <tenant> <patient>/<study>", "how a study arrived"),
 			},
 			more: "docs/use/receiving.md and docs/use/study-complete.md",
 		},
@@ -216,30 +216,30 @@ func pagesData() map[topic]helpPage {
 		topicCatalog: {
 			name: "catalog",
 			what: []string{
-				"The catalog is the archive as a researcher sees it: a subject has sessions, a session has scans, a scan has instances (the DICOM files). Labels are the de-identified names, never the originals.",
+				"The catalog is the archive as a researcher sees it: a patient has studies, a study has series, a series has instances (the DICOM files). Labels are the de-identified names, never the originals.",
 				"Open a row to go down a level; the number of instances and the size are always shown. Newest first unless a key says otherwise.",
 			},
 			keys: []keyHelp{
 				{"enter", "go down a level, or show the header at the instance level; changes nothing"},
 				{"d", "download the row's files to a folder; asks where, and takes the marked rows too if you choose, one after the other into the same folder"},
-				{"s", "steps through the orders the server answers (newest first, by name, and for sessions by study date) and reads from the first row again"},
+				{"s", "steps through the orders the server answers (newest first, by name, and for studies by study date) and reads from the first row again"},
 				{"x", "mark or unmark the row; the marked rows go along when an action that takes several is started from another row (each asks for its own role)"},
 				{"b", "batch delete the marked rows: lists them, asks for a reason and your confirmation"},
 				{"H", "places a hold on the row, and on the marked rows if you choose, one hold each; asks for a reason (an admin)"},
-				{"t", "transfers a subject or session to another tenant; the marked rows go too if you choose, with one preview and one confirmation (an admin)"},
+				{"t", "transfers a patient or study to another tenant; the marked rows go too if you choose, with one preview and one confirmation (an admin)"},
 				{"e", "changes headers; previews first and asks before anything changes"},
-				{"o", "moves a session to another subject; previews first and asks"},
-				{"g", "merges a subject into another; previews first and asks"},
+				{"o", "moves a study to another patient; previews first and asks"},
+				{"g", "merges a patient into another; previews first and asks"},
 				{"S", "sends the row to one of the tenant's senders as a send job (rows picked with x go too if you choose, one job each); the job opens after, live"},
-				{"i", "on a session, how it arrived: its receptions in order; on a scan, its record"},
+				{"i", "on a study, how it arrived: its receptions in order; on a series, its record"},
 			},
 			cmds: []keyHelp{
-				cmd("nopacs catalog subjects <tenant>", "the subjects"),
-				cmd("nopacs catalog sessions <tenant> <subject>", "a subject's sessions"),
-				cmd("nopacs catalog scans <tenant> <subject> <session>", "a session's scans"),
-				cmd("nopacs scan show <tenant> <subject>/<session>/<scan> --metadata", "one scan with its headers"),
-				cmd("nopacs download <tenant> <subject>/<session> --to DIR", "copy the files out"),
-				cmd("nopacs job create <tenant> --sender S <subject>/<session> --wait", "send it to a peer"),
+				cmd("nopacs catalog patients <tenant>", "the patients"),
+				cmd("nopacs catalog studies <tenant> <patient>", "a patient's studies"),
+				cmd("nopacs catalog series <tenant> <patient> <study>", "a study's series"),
+				cmd("nopacs series show <tenant> <patient>/<study>/<series> --metadata", "one series with its headers"),
+				cmd("nopacs download <tenant> <patient>/<study> --to DIR", "copy the files out"),
+				cmd("nopacs job create <tenant> --sender S <patient>/<study> --wait", "send it to a peer"),
 			},
 			more: "docs/use/reading.md",
 		},
@@ -248,7 +248,7 @@ func pagesData() map[topic]helpPage {
 			what: []string{
 				"A download copies archived files to a folder on this machine, whole and checked: each file's checksum is verified against the archive's record, so a damaged copy is reported and never silently kept.",
 			},
-			cmds: []keyHelp{cmd("nopacs download <tenant> <subject>/<session> --to DIR", "the same, from the command line, with --parallel and --limit-rate")},
+			cmds: []keyHelp{cmd("nopacs download <tenant> <patient>/<study> --to DIR", "the same, from the command line, with --parallel and --limit-rate")},
 			more: "docs/use/reading.md",
 		},
 		topicBatch: {
@@ -262,7 +262,7 @@ func pagesData() map[topic]helpPage {
 		topicSearch: {
 			name: "search results",
 			what: []string{
-				"Search finds scans, sessions or subjects whose headers match conditions you wrote, such as Modality = MR. The result is a list at the level you chose, with how many rows match.",
+				"Search finds series, studies or patients whose headers match conditions you wrote, such as Modality = MR. The result is a list at the level you chose, with how many rows match.",
 				"Facet values count the matches by one attribute, for example how many of each modality.",
 			},
 			keys: []keyHelp{
@@ -270,7 +270,7 @@ func pagesData() map[topic]helpPage {
 				{"v", "facet values: counts of a chosen attribute among the matches"},
 			},
 			cmds: []keyHelp{
-				cmd("nopacs search <tenant> \"Modality = MR\" --level scan", "the same search"),
+				cmd("nopacs search <tenant> \"Modality = MR\" --level series", "the same search"),
 				cmd("nopacs search <tenant> --count --facet Modality", "counts by one attribute"),
 			},
 			more: "docs/use/searching.md",
@@ -278,13 +278,13 @@ func pagesData() map[topic]helpPage {
 		topicSearchAttrs: {
 			name: "search builder",
 			what: []string{
-				"The builder lists the attributes the tenant can search, with what each means, an example, and how many scans have a value. Pick attributes, add conditions, run and count, then open the results.",
+				"The builder lists the attributes the tenant can search, with what each means, an example, and how many series have a value. Pick attributes, add conditions, run and count, then open the results.",
 				"An attribute not yet ready for search is still being filled from the archive; the READY column says so.",
 			},
 			keys: []keyHelp{
 				{"s", "type a condition, for example Modality = MR; checked as you press enter"},
 				{"r", "run the search and count the matches; reads only"},
-				{"l", "choose the level: scan, session or subject"},
+				{"l", "choose the level: series, study or patient"},
 				{"x", "removes the last condition"},
 				{"c", "clears all the conditions"},
 				{"e", "examples in plain words"},
@@ -292,7 +292,7 @@ func pagesData() map[topic]helpPage {
 				{"b", "backfill the selected attribute that is still being filled: you type its name, then the job opens live; one runs at a time (an admin)"},
 			},
 			cmds: []keyHelp{
-				cmd("nopacs search <tenant> \"<condition>\" --level scan", "run a search"),
+				cmd("nopacs search <tenant> \"<condition>\" --level series", "run a search"),
 				cmd("nopacs search backfill <tenant> <attribute>", "make an attribute searchable for data archived before"),
 			},
 			more: "docs/use/searching.md",

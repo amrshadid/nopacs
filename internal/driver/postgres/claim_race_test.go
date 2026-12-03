@@ -18,19 +18,19 @@ func TestClaimBesideACommitIsDropped(t *testing.T) {
 	e.storage("store")
 	e.receiver("a", "store", 11112)
 	e.receiver("b", "store", 11113)
-	study := cUID(1, 0)
-	ra, fa := e.identified("a", study, "store", "sub-01", "ses-1", func(r tenant.Reception) []tenant.ReceivedFile {
+	studyUID := cUID(1, 0)
+	ra, fa := e.identified("a", studyUID, "store", "pat-01", "stu-1", func(r tenant.Reception) []tenant.ReceivedFile {
 		return []tenant.ReceivedFile{cFile(r, 0, 1), cFile(r, 0, 2)}
 	})
-	rb, _ := e.identified("b", study, "store", "sub-01", "ses-1", func(r tenant.Reception) []tenant.ReceivedFile {
+	rb, _ := e.identified("b", studyUID, "store", "pat-01", "stu-1", func(r tenant.Reception) []tenant.ReceivedFile {
 		return []tenant.ReceivedFile{cFile(r, 0, 2)}
 	})
 	_, err := e.p().ClaimInstances(e.ctx, ra.ID, []tenant.InstanceClaim{claimOfFile(fa[0]), claimOfFile(fa[1])}, cT0, nil)
 	e.ok("claim A", err)
-	// A's first commit makes the scan the second commit adds to.
-	_, err = e.p().CommitScan(e.ctx, scanCommit(ra, "sub-01", "ses-1", "scan-1", "store", fa[:1]))
+	// A's first commit makes the series the second commit adds to.
+	_, err = e.p().CommitSeries(e.ctx, seriesCommit(ra, "pat-01", "stu-1", "ser-1", "store", fa[:1]))
 	e.ok("commit A's first", err)
-	scanID := e.scalar(`SELECT id FROM scans`)
+	seriesID := e.scalar(`SELECT id FROM series`)
 	uid := fa[1].SOPInstanceUID
 
 	// A's commit of the second file, left open: it has moved the claim into
@@ -38,8 +38,8 @@ func TestClaimBesideACommitIsDropped(t *testing.T) {
 	txA, err := e.p().pool.Begin(e.ctx)
 	e.ok("begin A", err)
 	defer func() { _ = txA.Rollback(e.ctx) }()
-	_, err = txA.Exec(e.ctx, confirmSQL, scanID, micros(cT0), []string{uid}, []int64{0}, []int64{fa[1].Size},
-		[]int64{fa[1].Size}, [][]byte{sumBytes(fa[1].SHA256)}, ra.ID, study, fa[1].SeriesUID)
+	_, err = txA.Exec(e.ctx, confirmSQL, seriesID, micros(cT0), []string{uid}, []int64{0}, []int64{fa[1].Size},
+		[]int64{fa[1].Size}, [][]byte{sumBytes(fa[1].SHA256)}, ra.ID, studyUID, fa[1].SeriesUID)
 	e.ok("A's confirmation", err)
 
 	type result struct {
@@ -54,7 +54,7 @@ func TestClaimBesideACommitIsDropped(t *testing.T) {
 			return
 		}
 		defer func() { _ = txB.Rollback(e.ctx) }()
-		lost, err := writeClaims(e.ctx, txB, rb.ID, cT0, []string{uid}, []string{study}, []string{fa[1].SeriesUID},
+		lost, err := writeClaims(e.ctx, txB, rb.ID, cT0, []string{uid}, []string{studyUID}, []string{fa[1].SeriesUID},
 			[][]byte{sumBytes(fa[1].SHA256)})
 		if err == nil {
 			err = txB.Commit(e.ctx)

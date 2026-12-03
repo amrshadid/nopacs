@@ -33,7 +33,7 @@ const statementFile = "CONFORMANCE.md"
 // keepDated is what every failure adds: PS3.2 A.3.1 asks a statement to
 // carry its date and a revision history, so a reader can tell which
 // statement describes the build they run.
-const keepDated = "; when a table changes, change the date on the statement's cover and add a row to its revision history"
+const keepDated = "; when a table changes, change the date on the statement's cover and keep its revision history true (one row until the first release, a row per release after it)"
 
 // readStatement returns the statement's lines.
 func readStatement(t *testing.T) []string {
@@ -201,7 +201,7 @@ var statusTables = []statusTable{
 			{file: "internal/receive/dimse/qr.go", funcs: []string{"request", "errStalled"}},
 			{file: "internal/qr/retrieve.go"},
 			{file: "internal/qr/run.go"},
-			{file: "internal/qr/scans.go"},
+			{file: "internal/qr/series.go"},
 			{file: "internal/qr/condition.go"},
 			{file: "internal/qr/service.go"},
 			{file: "internal/qr/callers.go"},

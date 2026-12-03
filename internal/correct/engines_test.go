@@ -75,9 +75,9 @@ func TestEnginesPassPurgesWhatIsDue(t *testing.T) {
 	if again := r.use(es); again != e {
 		t.Fatal("a second request was given another engine")
 	}
-	subject := r.scanWith(2).SubjectLabel
+	patient := r.seriesWith(2).PatientLabel
 	before := r.objects()
-	c, err := r.deleteNow(e, tenant.CorrectionTarget{Subject: subject})
+	c, err := r.deleteNow(e, tenant.CorrectionTarget{Patient: patient})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,8 +94,8 @@ func TestEnginesPassPurgesWhatIsDue(t *testing.T) {
 			t.Errorf("%s changed", k)
 		}
 	}
-	if len(under(after, "data/"+subject+"/")) != 0 {
-		t.Error("the purged subject's objects are still stored")
+	if len(under(after, "data/"+patient+"/")) != 0 {
+		t.Error("the purged patient's objects are still stored")
 	}
 	if err := es.Stop(r.ctx); err != nil {
 		t.Fatal(err)
@@ -134,7 +134,7 @@ func TestKeyedTokenSentAgainAnswersTheDelete(t *testing.T) {
 	r.archive(studyFiles...)
 	e := r.use(r.engines(time.Hour, time.Hour, keyedConfirm(t)))
 	other := r.engineWith(func(c *Config) { c.ConfirmKey = keyedConfirm(t) })
-	target := tenant.CorrectionTarget{Subject: r.scanWith(2).SubjectLabel}
+	target := tenant.CorrectionTarget{Patient: r.seriesWith(2).PatientLabel}
 	p, err := e.Preview(r.ctx, target)
 	if err != nil {
 		t.Fatal(err)
@@ -161,8 +161,8 @@ func TestStartPurgeLeavesThePurgeToContinuePurge(t *testing.T) {
 	r := newRig(t, false)
 	r.archive(studyFiles...)
 	e := r.engine()
-	subject := r.scanWith(2).SubjectLabel
-	c, err := r.deleteNow(e, tenant.CorrectionTarget{Subject: subject})
+	patient := r.seriesWith(2).PatientLabel
+	c, err := r.deleteNow(e, tenant.CorrectionTarget{Patient: patient})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,14 +173,14 @@ func TestStartPurgeLeavesThePurgeToContinuePurge(t *testing.T) {
 	if err != nil || started.State != record.StatePurging {
 		t.Fatalf("StartPurge: %+v, %v", started, err)
 	}
-	if len(under(r.objects(), "data/"+subject+"/")) == 0 {
+	if len(under(r.objects(), "data/"+patient+"/")) == 0 {
 		t.Fatal("StartPurge removed objects")
 	}
 	done, err := e.ContinuePurge(r.ctx, c.ID)
 	if err != nil || done.State != record.StatePurged {
 		t.Fatalf("ContinuePurge: %+v, %v", done, err)
 	}
-	if len(under(r.objects(), "data/"+subject+"/")) != 0 {
+	if len(under(r.objects(), "data/"+patient+"/")) != 0 {
 		t.Fatal("the purge left objects")
 	}
 }
@@ -194,8 +194,8 @@ func TestStartPurgeLeavesThePurgeToContinuePurge(t *testing.T) {
 func TestEngineAuthenticatesItsRecords(t *testing.T) {
 	r := newRig(t, false)
 	r.archive(studyFiles...)
-	s := r.scanWith(1)
-	c, err := r.deleteNow(r.engine(), tenant.CorrectionTarget{Subject: s.SubjectLabel, Session: s.SessionLabel, Scan: s.Label})
+	s := r.seriesWith(1)
+	c, err := r.deleteNow(r.engine(), tenant.CorrectionTarget{Patient: s.PatientLabel, Study: s.StudyLabel, Series: s.Label})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -8,28 +8,28 @@ import (
 	"github.com/amrshadid/nopacs/internal/testkit"
 )
 
-// benchSearchPreload is how many scans a tenant holds before the write cost
+// benchSearchPreload is how many series a tenant holds before the write cost
 // of a search table is measured: the tables a commit writes into are loaded,
 // as a tenant's are.
 const benchSearchPreload = 5000
 
-// BenchmarkCommitScanSearch measures the catalog commit of one scan of one
-// instance, one transaction each, into a tenant of 5,000 scans: first with
+// BenchmarkCommitSeriesSearch measures the catalog commit of one series of one
+// instance, one transaction each, into a tenant of 5,000 series: first with
 // no search row (the bare catalog commit), then with the row of all 22
 // attributes. The difference of the two is the write cost of keeping the
 // search table; each reports commits a second as well.
-func BenchmarkCommitScanSearch(b *testing.B) {
+func BenchmarkCommitSeriesSearch(b *testing.B) {
 	benchCommitSearch(b, benchSearchPreload)
 }
 
-// BenchmarkScaleCommitScanSearch is BenchmarkCommitScanSearch into a tenant
-// of NOPACS_SCALE_INSTANCES scans, the size the search is measured at. It
+// BenchmarkScaleCommitSeriesSearch is BenchmarkCommitSeriesSearch into a tenant
+// of NOPACS_SCALE_INSTANCES series, the size the search is measured at. It
 // is skipped unless that variable is set.
-func BenchmarkScaleCommitScanSearch(b *testing.B) {
+func BenchmarkScaleCommitSeriesSearch(b *testing.B) {
 	benchCommitSearch(b, int(testkit.ScaleInstances(b)))
 }
 
-// benchCommitSearch preloads a tenant with scans and runs the commit
+// benchCommitSearch preloads a tenant with series and runs the commit
 // benchmark without and with the search row.
 func benchCommitSearch(b *testing.B, preload int) {
 	b.Helper()
@@ -50,7 +50,7 @@ func benchCommitSearch(b *testing.B, preload int) {
 		if err := s.setBulkWrites(ctx, true, 1024); err != nil {
 			b.Fatal(err)
 		}
-		if _, err := testkit.GenerateTenant(ctx, s, testkit.TenantShape{Instances: int64(preload), ScanInstances: 1, SearchRows: true, Seed: 1,
+		if _, err := testkit.GenerateTenant(ctx, s, testkit.TenantShape{Instances: int64(preload), SeriesInstances: 1, SearchRows: true, Seed: 1,
 			Profiles: []testkit.FileProfile{profile}, Workers: 4}); err != nil {
 			b.Fatal(err)
 		}
@@ -63,6 +63,6 @@ func benchCommitSearch(b *testing.B, preload int) {
 		with bool
 		seed uint64
 	}{{"bare", false, 100}, {"with search row", true, 101}} {
-		b.Run(c.name, func(b *testing.B) { testkit.BenchCommitScan(b, s, c.with, c.seed) })
+		b.Run(c.name, func(b *testing.B) { testkit.BenchCommitSeries(b, s, c.with, c.seed) })
 	}
 }

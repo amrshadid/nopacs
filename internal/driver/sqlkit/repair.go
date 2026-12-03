@@ -13,7 +13,7 @@ import (
 // The repairs of a primary's objects from a replica (tenant.Repairs), on
 // the repairs table of each driver's tenant baseline schema, and the
 // scrub's findings and marks they clear (scrub.go). A repair's hold of its
-// scan is in repair_hold.go; a repair job's rows and counts in
+// series is in repair_hold.go; a repair job's rows and counts in
 // repair_job.go.
 
 // repairColumns are a repair's columns as the store reads them.
@@ -70,9 +70,9 @@ func (k Sending) RecordRepair(ctx context.Context, rec tenant.RepairRecord) (ten
 			}
 		}
 		// The configuration's lock orders the record with a correction's
-		// steps and a switch's start, which take it first too; the scan's
+		// steps and a switch's start, which take it first too; the series'
 		// row, locked below, orders it with a reception's commit to the
-		// scan, which updates that row before it looks for a hold.
+		// series, which updates that row before it looks for a hold.
 		if err := tx.LockConfig(ctx); err != nil {
 			return err
 		}
@@ -108,7 +108,7 @@ func (k Sending) RecordRepair(ctx context.Context, rec tenant.RepairRecord) (ten
 				return err
 			}
 			if rec.Fence == nil || oldWork != rec.Fence.ID || oldAttempt != rec.Fence.Attempt {
-				return tenant.ScanRepairingError()
+				return tenant.SeriesRepairingError()
 			}
 		}
 		f, found, err := findingIn(ctx, tx, findingByIDSQL+k.D.Share, p.Finding)
@@ -137,14 +137,14 @@ func (k Sending) RecordRepair(ctx context.Context, rec tenant.RepairRecord) (ten
 		}
 		want := p
 		want.Storage, want.Key, want.SOPInstanceUID, want.Revision = f.Storage, f.Key, f.SOPInstanceUID, f.Revision
-		cat, series, err := repairCatalogIn(ctx, tx, f, k.D.Lock)
+		cat, seriesUID, err := repairCatalogIn(ctx, tx, f, k.D.Lock)
 		if err != nil {
 			return err
 		}
 		if err := tenant.CheckRepairCatalog(want, cat); err != nil {
 			return err
 		}
-		if err := k.checkScanStill(ctx, tx, series, p.Storage, p.From); err != nil {
+		if err := k.checkSeriesStill(ctx, tx, seriesUID, p.Storage, p.From); err != nil {
 			return err
 		}
 		if held {
@@ -161,7 +161,7 @@ func (k Sending) RecordRepair(ctx context.Context, rec tenant.RepairRecord) (ten
 			if _, err := tx.Exec(ctx, `INSERT INTO repairs (`+repairColumns+`, open_work, open_attempt)
 				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, '', ?, ?, ?)`,
 				p.ID, f.ID, f.Storage, f.Key, f.SOPInstanceUID, f.Revision, p.From, p.Job, p.ExpectedSize, p.ExpectedSHA256[:],
-				nullInt(p.FoundSize), nullSHA(p.FoundSHA256), k.D.Time(rec.Now), series, until, work, attempt); err != nil {
+				nullInt(p.FoundSize), nullSHA(p.FoundSHA256), k.D.Time(rec.Now), seriesUID, until, work, attempt); err != nil {
 				return err
 			}
 			made = true
@@ -223,7 +223,7 @@ func (k Sending) CompleteRepair(ctx context.Context, fence *tenant.WorkFence, id
 			return tenant.Precondition("the repair's finding moved to the storage " + f.Storage + " since the repair was recorded")
 		}
 		// The catalog read again: a hold that ended with its lease let the
-		// scan change under the put, and bytes the catalog no longer names
+		// series change under the put, and bytes the catalog no longer names
 		// clear nothing.
 		cat, _, err := repairCatalogIn(ctx, tx, f, "")
 		if err != nil {

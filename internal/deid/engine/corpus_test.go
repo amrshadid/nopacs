@@ -51,7 +51,7 @@ var removedKeywords = []string{
 func corpusRules() []*v1.ProfileRule {
 	rules := []*v1.ProfileRule{
 		rule("names", vrSel("PN"), aRemove),
-		rule("patient-name", kw("PatientName"), aReplace("SUBJECT")),
+		rule("patient-name", kw("PatientName"), aReplace("PATIENT")),
 		rule("patient-id", kw("PatientID"), aHash),
 		rule("accession", kw("AccessionNumber"), aHash),
 		rule("study-id", kw("StudyID"), aHash),
@@ -234,7 +234,7 @@ func TestCorpusFilesAreDeidentified(t *testing.T) {
 		t.Fatalf("only %d files de-identified", len(pairs))
 	}
 	for c := range causes {
-		if c != CauseNoSubject && c != CauseBadValue {
+		if c != CauseNoPatient && c != CauseBadValue {
 			t.Errorf("a refusal of cause %s", c)
 		}
 	}
@@ -352,8 +352,8 @@ func TestStudyKeepsItsLinksAcrossFiles(t *testing.T) {
 	if err != nil || len(matches) < 4 {
 		t.Fatalf("the study's files: %v %v", matches, err)
 	}
-	studies, dates, instances := map[string]bool{}, map[string]bool{}, map[string]bool{}
-	series := map[string]map[string]bool{}
+	studyUIDs, dates, instances := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	seriesUID := map[string]map[string]bool{}
 	for _, path := range matches {
 		ds, err := readPath(t, path)
 		if err != nil {
@@ -361,13 +361,13 @@ func TestStudyKeepsItsLinksAcrossFiles(t *testing.T) {
 		}
 		origSeries := mustText(t, ds, 0x0020000E)
 		apply(t, en, ds)
-		studies[mustText(t, ds, tStudyUID)] = true
+		studyUIDs[mustText(t, ds, tStudyUID)] = true
 		dates[mustText(t, ds, tStudyDate)] = true
 		instances[mustText(t, ds, tSOPInstance)] = true
-		if series[origSeries] == nil {
-			series[origSeries] = map[string]bool{}
+		if seriesUID[origSeries] == nil {
+			seriesUID[origSeries] = map[string]bool{}
 		}
-		series[origSeries][mustText(t, ds, 0x0020000E)] = true
+		seriesUID[origSeries][mustText(t, ds, 0x0020000E)] = true
 
 		ds2, _ := readPath(t, path)
 		apply(t, other, ds2)
@@ -375,15 +375,15 @@ func TestStudyKeepsItsLinksAcrossFiles(t *testing.T) {
 			t.Errorf("%s: two tenants share a study UID", path)
 		}
 	}
-	if len(studies) != 1 || len(dates) != 1 || len(instances) != len(matches) {
-		t.Errorf("studies %d, study dates %d, instances %d of %d", len(studies), len(dates), len(instances), len(matches))
+	if len(studyUIDs) != 1 || len(dates) != 1 || len(instances) != len(matches) {
+		t.Errorf("studies %d, study dates %d, instances %d of %d", len(studyUIDs), len(dates), len(instances), len(matches))
 	}
-	for orig, got := range series {
+	for orig, got := range seriesUID {
 		if len(got) != 1 {
 			t.Errorf("series %s became %d series", orig, len(got))
 		}
 	}
-	if len(series) < 2 {
-		t.Errorf("the study has %d series", len(series))
+	if len(seriesUID) < 2 {
+		t.Errorf("the study has %d series", len(seriesUID))
 	}
 }

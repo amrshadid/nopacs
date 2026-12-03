@@ -16,7 +16,7 @@ const importShape = "shape-one"
 // retention start a day before and a shape, so a retry has them to keep.
 func (e *ienv) newShapedImport(id, path string) tenant.Job {
 	e.Helper()
-	m := tenant.ImportMap{KeyColumns: []string{"label"}, ValueColumn: "subject_label", KeyParts: []string{"session"}, Gives: "subject"}
+	m := tenant.ImportMap{KeyColumns: []string{"label"}, ValueColumn: "subject_label", KeyParts: []string{"study"}, Gives: "patient"}
 	j, err := e.p.CreateImportJob(e.ctx, tenant.NewImportJob{ID: id, Receiver: importReceiver, Path: path, MapCSV: []byte("label,subject_label\nS1,P1\n"),
 		Map: m, FailuresKept: tenant.MinFailuresKept, RetentionStart: T0.Add(-24 * time.Hour), Shape: importShape, Created: T0}, e.audit(), nil)
 	e.ok("CreateImportJob", err)
@@ -84,7 +84,7 @@ func testImportRetry(e *ienv) {
 	full, err := e.p.ImportJob(e.ctx, "r1")
 	e.ok("ImportJob", err)
 	i := full.Import
-	if i.Path != "p" || string(i.MapCSV) != "label,subject_label\nS1,P1\n" || i.Map.Gives != "subject" || !slices.Equal(i.Map.KeyParts, []string{"session"}) ||
+	if i.Path != "p" || string(i.MapCSV) != "label,subject_label\nS1,P1\n" || i.Map.Gives != "patient" || !slices.Equal(i.Map.KeyParts, []string{"study"}) ||
 		!i.RetentionStart.Equal(T0.Add(-24*time.Hour)) || i.Shape != importShape || !i.Listed || i.Counts.Units != 2 || i.FailuresKept != tenant.MinFailuresKept {
 		e.Errorf("the retry's import is %+v, want the original's path, map, configuration, retention start and shape, listed, two units", i)
 	}

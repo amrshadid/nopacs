@@ -156,7 +156,7 @@ type progressBytes struct {
 
 // emit writes one event as a line.
 func (j *jsonLines) emit(e progressEvent) {
-	e.SchemaVersion = 1
+	e.SchemaVersion = 2
 	b, err := json.Marshal(e)
 	if err != nil {
 		return

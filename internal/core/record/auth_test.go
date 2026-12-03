@@ -120,7 +120,7 @@ func TestCorrectionAuthenticated(t *testing.T) {
 	for name, in := range map[string]string{
 		"one byte":       strings.Replace(s, `"created":"2026-11-20T08:30:00.123456Z"`, `"created":"2026-11-20T08:30:00.123457Z"`, 1),
 		"undone":         strings.Replace(s, `"state":"committed"`, `"state":"undone"`, 1),
-		"subject":        strings.Replace(s, `"subject":"SUB-001"`, `"subject":"SUB-002"`, 1),
+		"patient":        strings.Replace(s, `"patient":"SUB-001"`, `"patient":"SUB-002"`, 1),
 		"operation id":   strings.Replace(s, opID, other.ID, 1),
 		"another's mac":  macField.ReplaceAllString(s, string(otherMAC)),
 		"no mac":         macField.ReplaceAllString(s, "}\n"),

@@ -84,8 +84,8 @@ func charsetItemFile() []byte {
 }
 
 // TestIdentityReadsAnItemUnderItsOwnCharacterSet guards that the file's
-// header, which the subject label is made from, and the data set the
-// engine reads give one subject identity when an item of the qualifiers
+// header, which the patient label is made from, and the data set the
+// engine reads give one patient identity when an item of the qualifiers
 // sequence declares a character set of its own (PS3.5 6.1.2.3): both read
 // "Hôpital", the keys are equal, and a file applied with the key read from
 // its header shifts as one applied with the identity the engine reads
@@ -96,11 +96,11 @@ func TestIdentityReadsAnItemUnderItsOwnCharacterSet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fromHeader, err := naming.ReadSubjectIdentity(h, "")
+	fromHeader, err := naming.ReadPatientIdentity(h, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	fromData, err := naming.ReadSubjectIdentity(datasetAttributes{readFile(t, b)}, "")
+	fromData, err := naming.ReadPatientIdentity(datasetAttributes{readFile(t, b)}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +108,7 @@ func TestIdentityReadsAnItemUnderItsOwnCharacterSet(t *testing.T) {
 		t.Errorf("the item's Universal Entity ID: header %q, data set %q; want Hôpital in both", fromHeader.Qualifiers[0], fromData.Qualifiers[0])
 	}
 	if !bytes.Equal(fromHeader.Key(), fromData.Key()) {
-		t.Fatal("the header and the data set read two subject identities of one file")
+		t.Fatal("the header and the data set read two patient identities of one file")
 	}
 	en := newTestEngine(t, testKeys, Options{}, rule("dates", vrSel("DA"), aShift))
 	given, self := readFile(t, b), readFile(t, b)
@@ -124,7 +124,7 @@ func TestIdentityReadsAnItemUnderItsOwnCharacterSet(t *testing.T) {
 }
 
 // TestUnreadableIdentityFailsClosed guards that no action keyed by the
-// subject identity falls back to the Patient ID alone when the identity
+// patient identity falls back to the Patient ID alone when the identity
 // cannot be read: given as unreadable (the caller's header read none), a
 // date shift, a hash and a lookup of the Patient ID, and a template of it,
 // are each refused; and a Patient ID holding a NUL, read by the engine
@@ -136,10 +136,10 @@ func TestUnreadableIdentityFailsClosed(t *testing.T) {
 		rule  *Engine
 		cause Cause
 	}{
-		{"shift", newTestEngine(t, testKeys, Options{}, rule("dates", vrSel("DA"), aShift)), CauseNoSubject},
-		{"hash", newTestEngine(t, testKeys, Options{}, rule("pid", kw("PatientID"), aHash)), CauseNoSubject},
+		{"shift", newTestEngine(t, testKeys, Options{}, rule("dates", vrSel("DA"), aShift)), CauseNoPatient},
+		{"hash", newTestEngine(t, testKeys, Options{}, rule("pid", kw("PatientID"), aHash)), CauseNoPatient},
 		{"lookup", newTestEngine(t, testKeys, Options{Lookups: &mapLookups{codes: map[string]string{}}},
-			rule("pid", kw("PatientID"), aLookup("subjects", true))), CauseNoSubject},
+			rule("pid", kw("PatientID"), aLookup("subjects", true))), CauseNoPatient},
 		{"template", newTestEngine(t, testKeys, Options{}, rule("pid", kw("PatientID"), aTemplate("S{#PatientID}"))), CauseBadValue},
 	} {
 		ds := patient(t, "HOSP_A")

@@ -33,10 +33,10 @@ const (
 var hookIdentWords = []string{"no", "yes"}
 
 // identHint says what the allow-identified mark lets through.
-const identHint = "yes lets a FHIR body carry the values of sessions archived as received (their UIDs, date, descriptions); audited"
+const identHint = "yes lets a FHIR body carry the values of studies archived as received (their UIDs, date, descriptions); audited"
 
 // webhookBodies are the bodies the form offers: the event's JSON, an HL7
-// FHIR 4.0.1 ImagingStudy of the completed session posted as a notification,
+// FHIR 4.0.1 ImagingStudy of the completed study posted as a notification,
 // or put on a FHIR server whose base the URL is. A FHIR server's bearer
 // token is given on the command line (webhook update --credential-file),
 // never typed into a screen.
@@ -72,7 +72,7 @@ func webhookBodyText(w *v1.Webhook) string {
 		}
 	}
 	if w.GetAllowIdentified() {
-		text += "; allow identified: values of sessions archived as received leave"
+		text += "; allow identified: values of studies archived as received leave"
 	}
 	return text
 }
@@ -86,7 +86,7 @@ func newCreateWebhook(c *ctx, tenant string) screen {
 	intro := []string{
 		"A webhook delivers each event of the tenant committed from now on to a platform's URL, one signed HTTP POST at a time, in order; a failed delivery is tried again for about three days.",
 		"The URL is https (http only where the installation allows it) and its host must be in webhook.destinations. Do not put a secret in it: a reader of the tenant sees it. The signing secret is shown once, next.",
-		"A FHIR body is an ImagingStudy of each completed session (mark session-settled, session-completed or none); on a FHIR server the URL is the server's base. Its bearer token is given on the command line only (nopacs webhook update --credential-file), never typed into a screen.",
+		"A FHIR body is an ImagingStudy of each completed study (mark study-settled, study-completed or none); on a FHIR server the URL is the server's base. Its bearer token is given on the command line only (nopacs webhook update --credential-file), never typed into a screen.",
 	}
 	if inst {
 		intro = []string{

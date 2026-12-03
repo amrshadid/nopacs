@@ -12,7 +12,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-const workColumns = `id, kind, subject, reception_id, coalesce(unique_key, ''), state, due, attempt, max_attempts, owner, last_error, created, updated`
+const workColumns = `id, kind, target, reception_id, coalesce(unique_key, ''), state, due, attempt, max_attempts, owner, last_error, created, updated`
 
 // claimCandidates is how many due units a claim reads at once. A unit whose
 // last attempt's lease ended is held as failed on the way, so a claim may
@@ -27,7 +27,7 @@ func scanWork(row interface{ Scan(...any) error }) (tenant.Work, error) {
 	var w tenant.Work
 	var state string
 	var due, created, updated int64
-	err := row.Scan(&w.ID, &w.Kind, &w.Subject, &w.ReceptionID, &w.UniqueKey, &state, &due, &w.Attempt, &w.MaxAttempts, &w.Owner,
+	err := row.Scan(&w.ID, &w.Kind, &w.Target, &w.ReceptionID, &w.UniqueKey, &state, &due, &w.Attempt, &w.MaxAttempts, &w.Owner,
 		&w.LastError, &created, &updated)
 	w.State = tenant.WorkState(state)
 	w.Due, w.Created, w.Updated = fromMicros(due), fromMicros(created), fromMicros(updated)
@@ -69,9 +69,9 @@ func enqueueInTx(ctx context.Context, tx *sql.Tx, w tenant.Work, now time.Time) 
 	if attempts == 0 {
 		attempts = tenant.DefaultWorkAttempts
 	}
-	_, err := tx.ExecContext(ctx, `INSERT INTO work (id, kind, subject, reception_id, unique_key, state, due, attempt, max_attempts,
+	_, err := tx.ExecContext(ctx, `INSERT INTO work (id, kind, target, reception_id, unique_key, state, due, attempt, max_attempts,
 		owner, last_error, created, updated) VALUES (?, ?, ?, ?, ?, 'queued', ?, 0, ?, '', '', ?, ?)`,
-		w.ID, w.Kind, w.Subject, w.ReceptionID, sqlkit.NullText(w.UniqueKey), micros(w.Due), attempts, micros(now), micros(now))
+		w.ID, w.Kind, w.Target, w.ReceptionID, sqlkit.NullText(w.UniqueKey), micros(w.Due), attempts, micros(now), micros(now))
 	if isUniqueViolation(err) {
 		return tenant.Work{}, false, fault.Wrap(fault.Conflict, err, "a unit of work with this id exists")
 	}

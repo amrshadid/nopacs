@@ -15,7 +15,7 @@ import (
 )
 
 // TestRestoreAnswersTheSameSearches guards a backup of a tenant with
-// searchable scans: the search tables' trigram indexes (virtual tables on
+// searchable series: the search tables' trigram indexes (virtual tables on
 // SQLite, with their shadow tables) are derived data a snapshot leaves out,
 // so the backup is made, and the restored tenant answers the searches the
 // live one did, a contains that the trigram index serves among them.
@@ -24,7 +24,7 @@ func TestRestoreAnswersTheSameSearches(t *testing.T) {
 		r := newRig(t, pg)
 		ctx := r.ctx
 		r.archive(studyFiles...)
-		page, err := r.p.ListScans(ctx, tenant.ScanFilter{Order: tenant.OrderLabel}, master.Page{Limit: 1000})
+		page, err := r.p.ListSeries(ctx, tenant.SeriesFilter{Order: tenant.OrderLabel}, master.Page{Limit: 1000})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -37,7 +37,7 @@ func TestRestoreAnswersTheSameSearches(t *testing.T) {
 			}
 		}
 		if len(conds) < 3 {
-			t.Fatal("no scan of the corpus has a series description to search inside")
+			t.Fatal("no series of the corpus has a series description to search inside")
 		}
 		answers := func() map[string][]string {
 			out := map[string][]string{}
@@ -46,12 +46,12 @@ func TestRestoreAnswersTheSameSearches(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				res, err := r.p.Search(ctx, tenant.SearchQuery{Level: query.LevelScan, Condition: n, Page: master.Page{Limit: 100}, Now: time.Now()})
+				res, err := r.p.Search(ctx, tenant.SearchQuery{Level: query.LevelSeries, Condition: n, Page: master.Page{Limit: 100}, Now: time.Now()})
 				if err != nil {
 					t.Fatalf("Search %s: %v", c, err)
 				}
-				for _, s := range res.Scans {
-					out[c] = append(out[c], s.SubjectLabel+"/"+s.SessionLabel+"/"+s.Label)
+				for _, s := range res.Series {
+					out[c] = append(out[c], s.PatientLabel+"/"+s.StudyLabel+"/"+s.Label)
 				}
 				slices.Sort(out[c])
 			}

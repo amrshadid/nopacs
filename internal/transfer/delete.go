@@ -21,7 +21,7 @@ func deleteReason(tj tenant.TransferJob) string {
 }
 
 // deleteSource runs a move's last step: the source's own preview and delete
-// of the subject or session, with the reason "moved to <target>" and the
+// of the patient or study, with the reason "moved to <target>" and the
 // job's id. It is made only when every item of the job is confirmed (the
 // job's store refuses the step otherwise), the target is read again and
 // still holds every confirmed instance with the checksum the confirmation
@@ -68,7 +68,7 @@ func (r *Runner) deleteSource(ctx context.Context, tj tenant.TransferJob, tgt Ta
 		return wait, err
 	}
 	defer release()
-	t := tenant.CorrectionTarget{Subject: tj.Job.Target.SubjectLabel, Session: tj.Job.Target.SessionLabel}
+	t := tenant.CorrectionTarget{Patient: tj.Job.Target.PatientLabel, Study: tj.Job.Target.StudyLabel}
 	p, err := del.Preview(ctx, t)
 	switch {
 	case fault.KindOf(err) == fault.NotFound:
@@ -77,9 +77,9 @@ func (r *Runner) deleteSource(ctx context.Context, tj tenant.TransferJob, tgt Ta
 		return wait, err
 	case len(p.Holds) > 0:
 		return r.end(ctx, tj, tenant.JobPartial, reasonHeld)
-	case p.SessionsUnderMinimum > 0:
+	case p.StudiesUnderMinimum > 0:
 		return r.end(ctx, tj, tenant.JobPartial, reasonKept)
-	case p.Counts.Instances != cov.instances || p.Counts.Scans != cov.scans:
+	case p.Counts.Instances != cov.instances || p.Counts.Series != cov.seriesList:
 		return r.end(ctx, tj, tenant.JobPartial, reasonPreviewDiffer)
 	}
 	req := correct.DeleteRequest{Target: t, Reason: deleteReason(tj), Confirm: p.Confirm, KeyID: tj.Job.CreatedByKeyID}
@@ -210,20 +210,20 @@ type sourceCoverage struct {
 	// same says the source holds exactly the instances the job listed, each
 	// with the archived checksum it had.
 	same bool
-	// instances and scans count what the job copied.
-	instances, scans int64
+	// instances and series count what the job copied.
+	instances, seriesList int64
 }
 
 // coverage reads the source's catalog over the job's target against the
 // confirmed items: no instance arrived, none was replaced or deleted since.
-// A subject or session no longer there is NotFound.
+// A patient or study no longer there is NotFound.
 func (r *Runner) coverage(ctx context.Context, tj tenant.TransferJob) (sourceCoverage, error) {
 	type key struct {
 		path label.Path
 		uid  string
 	}
 	want := make(map[key]tenant.SHA256, tj.Items.Confirmed)
-	scans := map[label.Path]bool{}
+	seriesList := map[label.Path]bool{}
 	after := tenant.TransferItemKey{}
 	for {
 		items, err := r.cfg.Source.TransferItems(ctx, tj.Job.ID, tenant.TransferItemConfirmed, after, pageSize)
@@ -235,13 +235,13 @@ func (r *Runner) coverage(ctx context.Context, tj tenant.TransferJob) (sourceCov
 		}
 		for _, it := range items {
 			want[key{it.Path, it.SOPInstanceUID}] = it.SHA256
-			scans[it.Path] = true
+			seriesList[it.Path] = true
 		}
 		after = items[len(items)-1].Key()
 	}
 	seen := 0
 	changed := false
-	err := EachScan(ctx, r.cfg.Source, tj.Job.Target, func(path label.Path, _ tenant.CatalogScan) error {
+	err := EachSeries(ctx, r.cfg.Source, tj.Job.Target, func(path label.Path, _ tenant.CatalogSeries) error {
 		page := master.Page{Limit: tenant.MaxTransferItemBatch}
 		for {
 			held, next, err := r.cfg.Source.ListHeldInstances(ctx, path, page)
@@ -264,5 +264,5 @@ func (r *Runner) coverage(ctx context.Context, tj tenant.TransferJob) (sourceCov
 	if err != nil {
 		return sourceCoverage{}, err
 	}
-	return sourceCoverage{same: !changed && seen == len(want), instances: int64(len(want)), scans: int64(len(scans))}, nil
+	return sourceCoverage{same: !changed && seen == len(want), instances: int64(len(want)), seriesList: int64(len(seriesList))}, nil
 }

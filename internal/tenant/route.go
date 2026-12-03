@@ -41,7 +41,7 @@ const (
 )
 
 // ArchiveRule is one rule of a rule set's archive phase: when its condition
-// holds for the file a new session is named by, the session is archived to
+// holds for the file a new study is named by, the study is archived to
 // Storage and its files de-identified with Profile in place of the
 // receiver's. The first archive rule that holds chooses.
 type ArchiveRule struct {
@@ -51,7 +51,7 @@ type ArchiveRule struct {
 	// When is the condition, in the condition language (query.Parse); empty
 	// holds for every study.
 	When string
-	// Storage is the storage a new session it chooses is archived to.
+	// Storage is the storage a new study it chooses is archived to.
 	Storage string
 	// Profile, when not zero, de-identifies the files it chooses in place
 	// of the receiver's profile; only a receiver that de-identifies may
@@ -96,7 +96,7 @@ type RuleSet struct {
 	// Archive are the archive rules, in order, at most MaxArchiveRules,
 	// each name once.
 	Archive []ArchiveRule
-	// QuarantineUnmatched holds a new session no archive rule chooses as
+	// QuarantineUnmatched holds a new study no archive rule chooses as
 	// unrouted, rather than archiving it as the receiver says.
 	QuarantineUnmatched bool
 	// Forward are the forward rules, at most MaxForwardRules, each name

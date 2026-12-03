@@ -129,7 +129,7 @@ For a table a lookup rule on the Patient ID reads, a third column "issuer" gives
 each Patient ID's Issuer of Patient ID (0010,0021) and a fourth, "namespace",
 the receiver namespace of a Patient ID that comes with no issuer: a Patient ID
 is unique only within its issuer, so the entry is stored by the keyed hash of
-the subject identity, the Patient ID with its issuer or namespace, which is
+the patient identity, the Patient ID with its issuer or namespace, which is
 what such a rule meets in a file from that issuer. An entry with both empty is
 stored by its value alone, as in a file of two columns. Every line has the
 first line's number of columns.
@@ -145,8 +145,8 @@ most 10 imports an hour, stored or refused (exit 7 past it). The answer counts
 what was added and what was unchanged; every import's audit entry, written
 before the answer, counts the same, with no value and no code. Needs the admin
 role on the tenant.`,
-		Example: `  nopacs profile lookup import lab1 subjects cohort-codes.csv
-  nopacs profile lookup import lab1 subjects cohort-codes.csv --json`,
+		Example: `  nopacs profile lookup import lab1 patients cohort-codes.csv
+  nopacs profile lookup import lab1 patients cohort-codes.csv --json`,
 		Args: exactArgs(3),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			entries, err := readLookupCSV(args[2])

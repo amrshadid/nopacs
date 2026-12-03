@@ -96,8 +96,8 @@ func storageNotFound(err error) error {
 // the contract writes it, at now.
 func replicaStatusMessage(r tenant.ReplicaStatus, now time.Time) *v1.ReplicaStatus {
 	m := &v1.ReplicaStatus{
-		Replica: r.Replica, Primary: r.Primary, Tier: tierMessage(r.Tier), ScansInStep: r.InStep, ScansPending: r.Pending,
-		ScansCopying: r.Copying, ScansDamaged: r.Damaged, ObjectsDamaged: r.ObjectsDamaged, SharesBucket: r.SharesBucket,
+		Replica: r.Replica, Primary: r.Primary, Tier: tierMessage(r.Tier), SeriesInStep: r.InStep, SeriesPending: r.Pending,
+		SeriesCopying: r.Copying, SeriesDamaged: r.Damaged, ObjectsDamaged: r.ObjectsDamaged, SharesBucket: r.SharesBucket,
 		RecallsInProgress: r.RecallsInProgress, Lag: durationpb.New(0),
 	}
 	if !r.OldestQueued.IsZero() {
@@ -161,7 +161,7 @@ func (s replicaService) ListReplicas(ctx context.Context, req *v1.ListReplicasRe
 }
 
 // AttachReplica makes a storage of the tenant a replica of a primary; the
-// store queues every scan of the primary for it, as its backfill.
+// store queues every series of the primary for it, as its backfill.
 func (s replicaService) AttachReplica(ctx context.Context, req *v1.AttachReplicaRequest) (*v1.AttachReplicaResponse, error) {
 	c := s.c
 	d, err := c.changing(ctx, nopacsv1connect.ReplicaServiceAttachReplicaProcedure)
@@ -188,7 +188,7 @@ func (s replicaService) AttachReplica(ctx context.Context, req *v1.AttachReplica
 		return nil, c.failWith(d, st, facts, storageNotFound(err))
 	}
 	// The attach made the replicate job that follows its backfill, when the
-	// primary held any scan; a repeated attach answers the one still open.
+	// primary held any series; a repeated attach answers the one still open.
 	res := &v1.AttachReplicaResponse{Storage: storageMessage(out)}
 	job, open, err := rs.ReplicateJob(ctx, req.GetReplica())
 	if err != nil {
@@ -440,9 +440,9 @@ func (s replicaService) SwitchStorage(ctx context.Context, req *v1.SwitchStorage
 		if err != nil {
 			return nil, c.failWith(d, st, facts, storageNotFound(err))
 		}
-		facts.Details["scans_pending"] = strconv.FormatInt(pv.ScansPending, 10)
+		facts.Details["series_pending"] = strconv.FormatInt(pv.SeriesPending, 10)
 		c.record(d, st, master.OutcomeDone, "", facts)
-		return &v1.SwitchStorageResponse{Ready: pv.Ready, Blockers: pv.Blockers, ScansPending: pv.ScansPending, Receivers: pv.Receivers,
+		return &v1.SwitchStorageResponse{Ready: pv.Ready, Blockers: pv.Blockers, SeriesPending: pv.SeriesPending, Receivers: pv.Receivers,
 			Confirm: pv.Confirm, SwitchGeneration: pv.Generation}, nil
 	}
 	begun, err := sw.Begin(ctx, storageswitch.Request{Primary: req.GetPrimary(), Replica: req.GetReplica(), Confirm: req.GetConfirm(),
@@ -487,7 +487,7 @@ func (c *core) switchMessage(ctx context.Context, p tenant.Pipeline, sw tenant.S
 	if err != nil {
 		return nil, err
 	}
-	return &v1.SwitchStorageResponse{Ready: true, ScansPending: sw.ScansDrained, Primary: storageMessage(primary), Replica: storageMessage(replica),
+	return &v1.SwitchStorageResponse{Ready: true, SeriesPending: sw.SeriesDrained, Primary: storageMessage(primary), Replica: storageMessage(replica),
 		Pause: durationpb.New(sw.Pause), AssociationsRefused: sw.AssociationsRefused, SwitchTime: timestamp(sw.Swapped),
 		SwitchGeneration: primary.SwitchGeneration, Blockers: []string{}}, nil
 }

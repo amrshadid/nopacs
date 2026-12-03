@@ -28,14 +28,14 @@ var _ tenant.Pipeline = (*Tenant)(nil)
 // The names of the pipeline's lists in their cursors, apart from each other
 // and from the settings and audit lists.
 const (
-	listStorages      = "tenant-storages"
-	listReceivers     = "tenant-receivers"
-	listReceptions    = "tenant-receptions"
-	listReceivedFiles = "tenant-received-files"
-	listQuarantine    = "tenant-quarantine"
-	listDiscarded     = "tenant-discarded-files"
-	listWithoutWork   = "tenant-receptions-without-work"
-	listScanInstances = "tenant-scan-instances"
+	listStorages        = "tenant-storages"
+	listReceivers       = "tenant-receivers"
+	listReceptions      = "tenant-receptions"
+	listReceivedFiles   = "tenant-received-files"
+	listQuarantine      = "tenant-quarantine"
+	listDiscarded       = "tenant-discarded-files"
+	listWithoutWork     = "tenant-receptions-without-work"
+	listSeriesInstances = "tenant-series-instances"
 )
 
 // pipelineStatements are the pipeline's prepared statements.
@@ -121,7 +121,7 @@ func exists(ctx context.Context, tx *sql.Tx, query string, args ...any) (bool, e
 	return err == nil, err
 }
 
-// readRows runs query on the read pool and scans every row.
+// readRows runs query on the read pool and series every row.
 func readRows[T any](ctx context.Context, t *Tenant, message, query string, args []any, scan func(interface{ Scan(...any) error }) (T, error)) ([]T, error) {
 	if _, err := t.ready(ctx); err != nil {
 		return nil, err

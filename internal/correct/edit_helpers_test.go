@@ -43,7 +43,7 @@ func editProfileDoc() *v1.ProfileDocument {
 	}
 	return &v1.ProfileDocument{Bases: []string{profile.AnnexE("basic")}, Rules: []*v1.ProfileRule{
 		{Name: "content-label", Selector: kw("ContentLabel"), Action: remove},
-		{Name: "scan-options", Selector: kw("ScanOptions"), Action: remove},
+		{Name: "series-options", Selector: kw("ScanOptions"), Action: remove},
 		{Name: "maker", Selector: kw("Manufacturer"), Action: remove},
 		{Name: "model", Selector: kw("ManufacturerModelName"), Action: remove},
 		{Name: "description", Selector: kw("SeriesDescription"), Action: keep},
@@ -96,9 +96,9 @@ func (r *rig) editNow(e *Engine, target tenant.CorrectionTarget, changes ...Edit
 		Audit: r.audit()})
 }
 
-// scanTarget returns the target of a whole scan.
-func scanTarget(s tenant.CatalogScan) tenant.CorrectionTarget {
-	return tenant.CorrectionTarget{Subject: s.SubjectLabel, Session: s.SessionLabel, Scan: s.Label}
+// seriesTarget returns the target of a whole series.
+func seriesTarget(s tenant.CatalogSeries) tenant.CorrectionTarget {
+	return tenant.CorrectionTarget{Patient: s.PatientLabel, Study: s.StudyLabel, Series: s.Label}
 }
 
 // setDescription is the change the tests make most.

@@ -16,12 +16,12 @@ import (
 // purge's progress per copy, a relabel's copies on a replica in step, and
 // the copies a detach abandons.
 
-// commitDeleteOf prepares and publishes a delete of the scan of series at
+// commitDeleteOf prepares and publishes a delete of the series of series at
 // seconds s to s+2, with a snapshot of its manifest and metadata, and
 // returns its id.
-func (e *renv) commitDeleteOf(series string, s int) string {
+func (e *renv) commitDeleteOf(seriesUID string, s int) string {
 	e.Helper()
-	target := tenant.CorrectionTarget{Subject: "sub-01", Session: "ses-1", Scan: "scan-" + series}
+	target := tenant.CorrectionTarget{Patient: "pat-01", Study: "stu-1", Series: "ser-" + seriesUID}
 	p, err := e.p.PreviewDelete(e.ctx, target, at(s))
 	e.ok("PreviewDelete", err)
 	id, err := tenant.NewCorrectionID(at(s))
@@ -30,7 +30,7 @@ func (e *renv) commitDeleteOf(series string, s int) string {
 		Reason: "consent withdrawn", Confirm: p.Confirm, Now: at(s + 1)}, e.audit(), nil)
 	e.ok("PrepareCorrection", err)
 	_, err = e.p.CommitCorrection(e.ctx, tenant.CorrectionCommit{ID: id, Now: at(s + 2), Grace: time.Hour,
-		Snapshots: map[string]tenant.ScanSnapshot{series: {Manifest: sum(700), Metadata: sum(701), ManifestSize: 10, MetadataSize: 20}}})
+		Snapshots: map[string]tenant.SeriesSnapshot{seriesUID: {Manifest: sum(700), Metadata: sum(701), ManifestSize: 10, MetadataSize: 20}}})
 	e.ok("CommitCorrection", err)
 	return id
 }
@@ -124,7 +124,7 @@ func testCorrectionPurgeCopies(e *renv) {
 	copies, err := e.p.CorrectionCopies(e.ctx, id)
 	e.ok("CorrectionCopies", err)
 	if len(copies) != 1 || copies[0].Replica != "copy" || copies[0].Primary != "store" || len(copies[0].InStep) != 0 {
-		e.Errorf("the copies of a delete of a scan it hid are %+v, want copy of store, in step for nothing", copies)
+		e.Errorf("the copies of a delete of a series it hid are %+v, want copy of store, in step for nothing", copies)
 	}
 	e.startPurge(id, 40)
 	targets, err := e.p.PurgeTargets(e.ctx, id, 100)
@@ -173,10 +173,10 @@ func testCorrectionPurgeCopies(e *renv) {
 }
 
 // testRelabelKeepsReplicaInStep guards a relabel's publish on a replica: a
-// scan the relabel copied to in step, at the new manifest's digest, stays
-// in step there at that digest, so a read may turn to it at once; a scan
+// series the relabel copied to in step, at the new manifest's digest, stays
+// in step there at that digest, so a read may turn to it at once; a series
 // whose replica manifest is not the new one is queued; and the metadata
-// digest the publish is told is kept with the new manifest, none for a scan
+// digest the publish is told is kept with the new manifest, none for a series
 // it is not told of.
 func testRelabelKeepsReplicaInStep(e *renv) {
 	e.replicaSetup()
@@ -185,13 +185,13 @@ func testRelabelKeepsReplicaInStep(e *renv) {
 	id, err := tenant.NewCorrectionID(at(30))
 	e.ok("NewCorrectionID", err)
 	_, _, err = e.p.PrepareCorrection(e.ctx, tenant.CorrectionPrepare{ID: id, Kind: record.KindRelabel,
-		Target: tenant.CorrectionTarget{Subject: "sub-01", Session: "ses-1"}, ToLabel: "ses-2", Reason: "wrong visit", Now: at(30)},
+		Target: tenant.CorrectionTarget{Patient: "pat-01", Study: "stu-1"}, ToLabel: "stu-2", Reason: "wrong visit", Now: at(30)},
 		e.audit(), nil)
 	e.ok("PrepareCorrection", err)
 	copies, err := e.p.CorrectionCopies(e.ctx, id)
 	e.ok("CorrectionCopies", err)
-	if len(copies) != 1 || !slices.Equal(copies[0].InStep, []string{seriesA, seriesB}) || !copies[0].HoldsScan(seriesA) {
-		e.Fatalf("the copies of a relabel of scans in step are %+v", copies)
+	if len(copies) != 1 || !slices.Equal(copies[0].InStep, []string{seriesA, seriesB}) || !copies[0].HoldsSeries(seriesA) {
+		e.Fatalf("the copies of a relabel of series in step are %+v", copies)
 	}
 	_, err = e.p.CommitCorrection(e.ctx, tenant.CorrectionCommit{ID: id, Now: at(31), Grace: time.Hour,
 		Manifests:        map[string]tenant.SHA256{seriesA: sum(500), seriesB: sum(501)},
@@ -200,24 +200,24 @@ func testRelabelKeepsReplicaInStep(e *renv) {
 	e.ok("CommitCorrection", err)
 	// Each metadata file written with a new manifest keeps its digest; one
 	// not told keeps none.
-	for series, want := range map[string]tenant.SHA256{seriesA: sum(600), seriesB: {}} {
-		sc, err := e.p.CatalogScan(e.ctx, label.Path{Subject: "sub-01", Session: "ses-2", Scan: "scan-" + series})
-		e.ok("CatalogScan", err)
+	for seriesUID, want := range map[string]tenant.SHA256{seriesA: sum(600), seriesB: {}} {
+		sc, err := e.p.CatalogSeries(e.ctx, label.Path{Patient: "pat-01", Study: "stu-2", Series: "ser-" + seriesUID})
+		e.ok("CatalogSeries", err)
 		if sc.SidecarSHA256 != want {
-			e.Errorf("the relabeled scan of %s reads metadata digest %x, want %x", series, sc.SidecarSHA256[:4], want[:4])
+			e.Errorf("the relabeled series of %s reads metadata digest %x, want %x", seriesUID, sc.SidecarSHA256[:4], want[:4])
 		}
 	}
-	a, err := e.p.ReplicaScan(e.ctx, "copy", seriesA)
-	e.ok("ReplicaScan", err)
+	a, err := e.p.ReplicaSeries(e.ctx, "copy", seriesA)
+	e.ok("ReplicaSeries", err)
 	if a.State != tenant.ReplicaInStep || a.ManifestSHA256 != sum(500) {
-		e.Errorf("the scan the relabel copied in step reads %s at %x, want in step at the new manifest", a.State, a.ManifestSHA256[:4])
+		e.Errorf("the series the relabel copied in step reads %s at %x, want in step at the new manifest", a.State, a.ManifestSHA256[:4])
 	}
 	if st := e.rowState("copy", seriesB); st != tenant.ReplicaPending {
-		e.Errorf("the scan whose replica manifest is not the new one is %s, want pending", st)
+		e.Errorf("the series whose replica manifest is not the new one is %s, want pending", st)
 	}
 	e.wantReplicaCounts("after the relabel", "copy", 1, 0, 1, 0, 0)
 	if r, err := e.p.InStepReplicas(e.ctx, []string{seriesA}); err != nil || !slices.Equal(r[seriesA], []string{"copy"}) {
-		e.Errorf("a read of the relabeled scan finds the replicas %v, %v; want copy at once", r, err)
+		e.Errorf("a read of the relabeled series finds the replicas %v, %v; want copy at once", r, err)
 	}
 }
 
@@ -229,7 +229,7 @@ func testRelabelKeepsReplicaInStep(e *renv) {
 // token changing when one is attached.
 func testDetachAbandonsCopies(e *renv) {
 	e.replicaSetup()
-	target := tenant.CorrectionTarget{Subject: "sub-01", Session: "ses-1", Scan: "scan-" + seriesB}
+	target := tenant.CorrectionTarget{Patient: "pat-01", Study: "stu-1", Series: "ser-" + seriesB}
 	before, err := e.p.PreviewDelete(e.ctx, target, at(5))
 	e.ok("PreviewDelete", err)
 	e.attach("copy", "store", 10)

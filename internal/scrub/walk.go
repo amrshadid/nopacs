@@ -14,27 +14,27 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// walk is the listing unit's look for orphans outside every scan the
+// walk is the listing unit's look for orphans outside every series the
 // catalog holds, storage by storage: it lists each storage's data/ and
-// meta/ trees one level at a time, down to the scans' level, and each
-// object above that level, or under a scan's keys that no scan of this
+// meta/ trees one level at a time, down to the series' level, and each
+// object above that level, or under a series' keys that no series of this
 // storage in the catalog has, is an orphan, unless a reception in flight
 // explains it, or a correction not yet purged leaves it (orphansOutside).
 // The correction records under meta/.corrections/ and the owner record
-// are not a scan's and are skipped. An orphan is believed after a second look, SettleDelay later.
-// An open orphan finding outside every scan whose object is gone, or is
-// now a scan's, is cleared. It only lists and reads: nothing is written to
+// are not a series' and are skipped. An orphan is believed after a second look, SettleDelay later.
+// An open orphan finding outside every series whose object is gone, or is
+// now a series', is cleared. It only lists and reads: nothing is written to
 // a storage.
 //
 // A storage that does not answer its listing is passed over and tallied
 // (tenant.TallyStorageUnreadable), and the walk goes on with the next: one
 // storage out of reach does not hold back the others, nor the listing of
-// the job's scans, whose units each read their own storage. Within one
+// the job's series, whose units each read their own storage. Within one
 // storage the walk is not resumable: a unit given back walks it again.
 func (u *unitRun) walk() outcome {
 	if !u.job.Target.Whole() {
-		// A scrub of one scan reads that scan alone: the look for objects
-		// outside every scan is a whole storage's.
+		// A scrub of one series reads that series alone: the look for objects
+		// outside every series is a whole storage's.
 		return outcome{}
 	}
 	storages := []string{u.job.Storage}
@@ -75,7 +75,7 @@ func (u *unitRun) walk() outcome {
 }
 
 // walkOne opens the storage named name and looks for orphans outside every
-// scan on it.
+// series on it.
 func (u *unitRun) walkOne(name string) outcome {
 	store, err := u.stores.Get(u.ctx, name)
 	if err != nil {
@@ -106,7 +106,7 @@ func (u *unitRun) storageNames() ([]string, error) {
 	return nil, fault.New(fault.Internal, "scrub: the list of storages did not end")
 }
 
-// walkStorage looks for orphans outside every scan on one storage.
+// walkStorage looks for orphans outside every series on one storage.
 func (u *unitRun) walkStorage(store Storage, storage string) outcome {
 	first, recs, err := u.orphansOutside(store, storage)
 	if err != nil {
@@ -152,11 +152,11 @@ func (u *unitRun) walkStorage(store Storage, storage string) outcome {
 }
 
 // clearOutside clears each open orphan finding of the storage that is not
-// among those believed now and names no scan, or names a scan the catalog
+// among those believed now and names no series, or names a series the catalog
 // no longer holds on the storage (for a replica, on its primary): the walk
-// just looked at every object outside the storage's scans, so an orphan
-// of a scan gone is either believed again now or gone. An orphan of a
-// scan still held is the scan's unit's to clear.
+// just looked at every object outside the storage's series, so an orphan
+// of a series gone is either believed again now or gone. An orphan of a
+// series still held is the series' unit's to clear.
 func (u *unitRun) clearOutside(storage string, believed map[string]bool) outcome {
 	filter := tenant.ScrubFindingFilter{Kinds: []tenant.ScrubFindingKind{tenant.FindingOrphan}, Storage: storage}
 	page := master.Page{Limit: master.MaxPageLimit}
@@ -203,7 +203,7 @@ func (u *unitRun) clearOutside(storage string, believed map[string]bool) outcome
 	return outcome{}
 }
 
-// heldOn reports whether the catalog holds the scan at path on the storage
+// heldOn reports whether the catalog holds the series at path on the storage
 // named storage, or, for a replica, on its primary.
 func (u *unitRun) heldOn(storage string, path label.Path) (bool, error) {
 	catalog, err := u.catalogStorage(storage)
@@ -212,7 +212,7 @@ func (u *unitRun) heldOn(storage string, path label.Path) (bool, error) {
 	}
 	ctx, cancel := context.WithTimeout(u.ctx, opTimeout)
 	defer cancel()
-	sc, err := u.p.CatalogScan(ctx, path)
+	sc, err := u.p.CatalogSeries(ctx, path)
 	if fault.KindOf(err) == fault.NotFound {
 		return false, nil
 	}
@@ -241,25 +241,25 @@ func walkReason(err error) string {
 }
 
 // walkResult is what one listing of a storage's trees found outside every
-// scan of the catalog on it.
+// series of the catalog on it.
 type walkResult struct {
 	// out are the keys that are orphans whatever any reception claims.
 	out map[string]bool
-	// inFlight are instances' objects above the scans' level, or under a
-	// label no scan can have, which a reception's claim explains.
+	// inFlight are instances' objects above the series' level, or under a
+	// label no series can have, which a reception's claim explains.
 	inFlight []string
-	// paths are the objects under a scan's keys that no scan of this
-	// storage in the catalog has, by the scan's labels: a reception in
-	// flight writes a new scan's objects, manifest and sidecar before it
-	// commits the scan.
+	// paths are the objects under a series' keys that no series of this
+	// storage in the catalog has, by the series' labels: a reception in
+	// flight writes a new series' objects, manifest and sidecar before it
+	// commits the series.
 	paths map[label.Path]*pathKeys
-	// catalog names the storage whose scans the catalog holds for the
+	// catalog names the storage whose series the catalog holds for the
 	// storage walked: itself, or, for a replica, its primary, whose keys it
 	// holds (catalogStorage).
 	catalog string
 }
 
-// catalogStorage returns the name of the storage whose scans the catalog
+// catalogStorage returns the name of the storage whose series the catalog
 // holds for the storage named name: a replica's primary, since a replica
 // holds its primary's objects under the same keys and the catalog names
 // only the primary; name itself otherwise.
@@ -293,19 +293,19 @@ func (u *unitRun) storageRow(name string) (tenant.Storage, error) {
 	return s, nil
 }
 
-// pathKeys are the objects under one scan's keys, in its data/ and meta/
+// pathKeys are the objects under one series' keys, in its data/ and meta/
 // trees.
 type pathKeys struct {
 	data, meta []string
 }
 
 // orphansOutside lists the storage's data/ and meta/ trees down to the
-// scans' level once and returns the keys of the objects outside every scan
+// series' level once and returns the keys of the objects outside every series
 // of this storage the catalog holds, but those a correction not yet purged
-// leaves (a published delete's scans, a relabel's old and new trees, as
+// leaves (a published delete's series, a relabel's old and new trees, as
 // their manifests name the objects: coverageOf) and those a reception in
 // flight explains: an instance's object it claims, and the meta/ objects
-// of a scan path it writes (one of whose instances it claims, by the
+// of a series path it writes (one of whose instances it claims, by the
 // path's data/ keys or by the manifest put under the path). It also
 // returns how many correction records on the storage have no row, and how
 // many of those do not verify.
@@ -329,7 +329,7 @@ func (u *unitRun) orphansOutside(store Storage, storage string) (map[string]bool
 		if !ok {
 			continue
 		}
-		// A scan the catalog no longer, or not yet, holds here because a
+		// A series the catalog no longer, or not yet, holds here because a
 		// correction not yet purged moved it: what that correction leaves
 		// under its keys is expected, anything else is still looked at.
 		expected, err := u.expectedUnder(store, storage, p, from)
@@ -377,7 +377,7 @@ func (u *unitRun) orphansOf(store Storage, storage string, w *walkResult) (map[s
 			}
 		}
 		if writing {
-			continue // a reception in flight writes this scan
+			continue // a reception in flight writes this series
 		}
 		for _, k := range pk.meta {
 			w.out[k] = true
@@ -387,7 +387,7 @@ func (u *unitRun) orphansOf(store Storage, storage string, w *walkResult) (map[s
 }
 
 // manifestClaimed reports whether the manifest among the meta/ keys of the
-// scan path p decodes and lists an instance a reception claims: the scan's
+// series path p decodes and lists an instance a reception claims: the series'
 // own files, put before the reception commits it.
 func (u *unitRun) manifestClaimed(store Storage, storage string, p label.Path, meta []string) (bool, error) {
 	key, err := layout.ManifestKey(p)
@@ -422,7 +422,7 @@ func (u *unitRun) manifestClaimed(store Storage, storage string, p label.Path, m
 
 // walkLevel lists one level under prefix, whose labels so far are labels:
 // an object at this level is an orphan; a prefix is listed further, down
-// to the scan's level, where a scan the catalog holds on this storage (on
+// to the series' level, where a series the catalog holds on this storage (on
 // its primary, for a replica) is left to its own unit and any other's objects are kept aside by their
 // path, for orphansOutside to ask whether a reception writes them.
 func (u *unitRun) walkLevel(store Storage, storage, prefix string, labels []string, w *walkResult) error {
@@ -430,13 +430,13 @@ func (u *unitRun) walkLevel(store Storage, storage, prefix string, labels []stri
 		return u.ctx.Err()
 	}
 	if len(labels) == 3 {
-		p := label.Path{Subject: labels[0], Session: labels[1], Scan: labels[2]}
+		p := label.Path{Patient: labels[0], Study: labels[1], Series: labels[2]}
 		ctx, cancel := context.WithTimeout(u.ctx, opTimeout)
-		sc, err := u.p.CatalogScan(ctx, p)
+		sc, err := u.p.CatalogSeries(ctx, p)
 		cancel()
 		switch {
 		case err == nil && sc.Storage == w.catalog:
-			return nil // the scan's own unit looks under its keys, on every copy it reads
+			return nil // the series' own unit looks under its keys, on every copy it reads
 		case err != nil && fault.KindOf(err) != fault.NotFound:
 			return databaseError{err}
 		}
@@ -469,11 +469,11 @@ func (u *unitRun) walkLevel(store Storage, storage, prefix string, labels []stri
 			continue
 		}
 		if e == layout.CorrectionsPrefix || e == layout.HoldsPrefix {
-			continue // the correction and hold records, not a scan's
+			continue // the correction and hold records, not a series'
 		}
 		segment := strings.TrimSuffix(strings.TrimPrefix(e, prefix), "/")
 		if !label.Valid(segment) {
-			// No scan has a label like this: everything under it is an
+			// No series has a label like this: everything under it is an
 			// orphan.
 			keys, err := listAll(u.ctx, store, e, "")
 			if err != nil {
@@ -511,7 +511,7 @@ func (u *unitRun) claimedAnywhere(keys []string) (map[string]bool, error) {
 			uids = append(uids, lk.SOPInstanceUID)
 		}
 	}
-	s := &scanCheck{u: u}
+	s := &seriesCheck{u: u}
 	return s.claimed(catalogView{studyUID: anyUID, seriesUID: anyUID}, uids)
 }
 

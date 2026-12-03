@@ -27,9 +27,9 @@ func TestIntegerFlagsAreCheckedBeforeTheyAreNarrowed(t *testing.T) {
 		{[]string{"storage", "set", "lab1", "cold", "--recall-days", "-1"}, "--recall-days -1 is not from 1 to 365"},
 		{[]string{"storage", "add", "lab1", "cold2", "--type", "s3", "--endpoint", "https://s3.example", "--region", "r", "--bucket", "b",
 			"--access-key-id", "AKIAEXAMPLE", "--credential-env", "S3SECRET", "--tier", "archive", "--recall-days", "4294967303"}, "is not from 1 to 365"},
-		{[]string{"retention", "dispose", "lab1", "--rule", "seven-years", "--reason", "x", "--preview", "--max-sessions", "4294967297"}, "--max-sessions 4294967297 is not from 1 to 1000"},
-		{[]string{"retention", "dispose", "lab1", "--rule", "seven-years", "--reason", "x", "--preview", "--max-sessions", "-5"}, "is not from 1 to 1000"},
-		{[]string{"retention", "dispose", "lab1", "--rule", "seven-years", "--reason", "x", "--preview", "--max-sessions", "1001"}, "is not from 1 to 1000"},
+		{[]string{"retention", "dispose", "lab1", "--rule", "seven-years", "--reason", "x", "--preview", "--max-studies", "4294967297"}, "--max-studies 4294967297 is not from 1 to 1000"},
+		{[]string{"retention", "dispose", "lab1", "--rule", "seven-years", "--reason", "x", "--preview", "--max-studies", "-5"}, "is not from 1 to 1000"},
+		{[]string{"retention", "dispose", "lab1", "--rule", "seven-years", "--reason", "x", "--preview", "--max-studies", "1001"}, "is not from 1 to 1000"},
 	} {
 		before := r.fake.Requests()
 		res := r.run(c.args...)
@@ -42,19 +42,19 @@ func TestIntegerFlagsAreCheckedBeforeTheyAreNarrowed(t *testing.T) {
 	}
 }
 
-// TestDisposeMaxSessionsFollowsTheServersBounds guards the fake's disposal and
+// TestDisposeMaxStudiesFollowsTheServersBounds guards the fake's disposal and
 // the command against it: a bound inside 1 to 1000 and within the pass's own
 // limit is accepted, and one above the pass's limit is refused by the server
 // with its reason (exit 2).
-func TestDisposeMaxSessionsFollowsTheServersBounds(t *testing.T) {
+func TestDisposeMaxStudiesFollowsTheServersBounds(t *testing.T) {
 	r := newArchiveRig(t)
 	r.must("retention", "rule", "add", "lab1", "seven-years", "--dispose-after", "10y", "--action", "delete")
-	r.fake.AddDueSession("lab1", dueSession("sub-1", "ses-1", "seven-years", false))
+	r.fake.AddDueStudy("lab1", dueStudy("pat-1", "stu-1", "seven-years", false))
 	r.fake.SetMaxPerPass(50)
-	if res := r.run("retention", "dispose", "lab1", "--rule", "seven-years", "--reason", "x", "--preview", "--max-sessions", "50"); res.code != 0 {
+	if res := r.run("retention", "dispose", "lab1", "--rule", "seven-years", "--reason", "x", "--preview", "--max-studies", "50"); res.code != 0 {
 		t.Errorf("a bound at the pass's limit: %+v", res)
 	}
-	res := r.run("retention", "dispose", "lab1", "--rule", "seven-years", "--reason", "x", "--preview", "--max-sessions", "60")
+	res := r.run("retention", "dispose", "lab1", "--rule", "seven-years", "--reason", "x", "--preview", "--max-studies", "60")
 	if res.code != 2 || !strings.Contains(res.stderr, "retention.max-per-pass (50)") {
 		t.Errorf("a bound above the pass's limit: %+v", res)
 	}

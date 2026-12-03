@@ -13,7 +13,7 @@ import (
 )
 
 // drainLog records, in order, what a unit asked of Config.Drain and
-// Config.Resume and when it wrote its first scan, for the tests below.
+// Config.Resume and when it wrote its first series, for the tests below.
 type drainLog struct {
 	mu     sync.Mutex
 	events []string
@@ -35,7 +35,7 @@ func (l *drainLog) list() []string {
 	return append([]string(nil), l.events...)
 }
 
-// wire gives cfg a Drain, a Resume and an after-scan seam that record into
+// wire gives cfg a Drain, a Resume and an after-series seam that record into
 // l, the first two with the tenant's name.
 func (l *drainLog) wire(cfg Config) Config {
 	cfg.Drain = func(_ context.Context, name string) error {
@@ -43,7 +43,7 @@ func (l *drainLog) wire(cfg Config) Config {
 		return l.fail
 	}
 	cfg.Resume = func(name string) { l.add("resume " + name) }
-	return withAfterScan(cfg, func(string) { l.add("scan") })
+	return withAfterSeries(cfg, func(string) { l.add("series") })
 }
 
 // index returns where e first is in events, -1 when it is not.
@@ -57,7 +57,7 @@ func index(events []string, e string) int {
 }
 
 // TestReplaceDrainsBeforeItBuilds guards the order of a replace: the
-// tenant's writers are drained before its first scan is written into the
+// tenant's writers are drained before its first series is written into the
 // shadow, so nothing archived meanwhile is missed by it and then dropped at
 // the activation; the receivers are told to look again once the unit
 // stops; and a compare, which changes no catalog, drains nothing. On
@@ -78,19 +78,19 @@ func testReplaceDrainsBeforeItBuilds(t *testing.T, postgres bool) {
 		t.Fatalf("the replace ended %+v with %v, want activated", j, tallies)
 	}
 	events := l.list()
-	drain, scan, resume := index(events, "drain lab"), index(events, "scan"), index(events, "resume lab")
-	if drain < 0 || scan < 0 || drain > scan {
-		t.Fatalf("the replace's events are %v, want the drain before the first scan", events)
+	drain, series, resume := index(events, "drain lab"), index(events, "series"), index(events, "resume lab")
+	if drain < 0 || series < 0 || drain > series {
+		t.Fatalf("the replace's events are %v, want the drain before the first series", events)
 	}
-	if resume < scan {
+	if resume < series {
 		t.Fatalf("the replace's events are %v, want the receivers told after its work", events)
 	}
 	l = &drainLog{}
 	if j, _ = r.run(l.wire(r.config(&writes)), tenant.RebuildCompare); j.State != tenant.JobDone {
 		t.Fatalf("the compare ended %+v", j)
 	}
-	if events := l.list(); index(events, "drain lab") >= 0 || index(events, "scan") < 0 {
-		t.Fatalf("the compare's events are %v, want scans and no drain", events)
+	if events := l.list(); index(events, "drain lab") >= 0 || index(events, "series") < 0 {
+		t.Fatalf("the compare's events are %v, want series and no drain", events)
 	}
 	if writes.Load() != 0 {
 		t.Fatalf("a rebuild wrote %d times to a storage", writes.Load())
@@ -98,9 +98,9 @@ func testReplaceDrainsBeforeItBuilds(t *testing.T, postgres bool) {
 }
 
 // TestReplaceResumedDrainsAgain guards a replace whose build is stopped
-// between two scans, as by a crash: the job is not ended, so its pause
+// between two series, as by a crash: the job is not ended, so its pause
 // holds, and the next supervisor, as after a restart, drains the tenant's
-// writers again before it writes the next scan, then goes on from the
+// writers again before it writes the next series, then goes on from the
 // shadow's cursor to the activation.
 func TestReplaceResumedDrainsAgain(t *testing.T) {
 	r := newRig(t, false)
@@ -108,10 +108,10 @@ func TestReplaceResumedDrainsAgain(t *testing.T) {
 	j := r.createRebuild(tenant.RebuildReplace)
 	var writes atomic.Int64
 	l1 := &drainLog{}
-	var scans int
+	var seriesList int
 	hold, held := make(chan struct{}), make(chan struct{})
-	cfg := withAfterScan(l1.wire(r.config(&writes)), func(string) {
-		if scans++; scans == 2 {
+	cfg := withAfterSeries(l1.wire(r.config(&writes)), func(string) {
+		if seriesList++; seriesList == 2 {
 			close(held)
 			<-hold
 		}
@@ -119,7 +119,7 @@ func TestReplaceResumedDrainsAgain(t *testing.T) {
 	s := r.start(cfg)
 	<-held
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
-	_ = s.Stop(ctx) // Cut short: the unit is held between two scans.
+	_ = s.Stop(ctx) // Cut short: the unit is held between two series.
 	cancel()
 	close(hold)
 	if replacing, err := r.p.RebuildReplacing(r.ctx); err != nil || !replacing {
@@ -131,8 +131,8 @@ func TestReplaceResumedDrainsAgain(t *testing.T) {
 		t.Fatalf("the resumed replace ended %+v with %v, want activated", end, tallies)
 	}
 	events := l2.list()
-	if d, s := index(events, "drain lab"), index(events, "scan"); d < 0 || s < 0 || d > s {
-		t.Fatalf("the resumed replace's events are %v, want a drain before its next scan", events)
+	if d, s := index(events, "drain lab"), index(events, "series"); d < 0 || s < 0 || d > s {
+		t.Fatalf("the resumed replace's events are %v, want a drain before its next series", events)
 	}
 	if replacing, err := r.p.RebuildReplacing(r.ctx); err != nil || replacing {
 		t.Fatalf("after the activation RebuildReplacing answers %v, %v, want the pause lifted", replacing, err)
@@ -176,8 +176,8 @@ func TestReplaceWaitsForADrain(t *testing.T) {
 		t.Fatal(err)
 	}
 	events := l.list()
-	if index(events, "scan") >= 0 || index(events, "drain lab") < 0 || index(events, "resume lab") < 0 {
-		t.Fatalf("the events are %v, want a drain, no scan, and the receivers told", events)
+	if index(events, "series") >= 0 || index(events, "drain lab") < 0 || index(events, "resume lab") < 0 {
+		t.Fatalf("the events are %v, want a drain, no series, and the receivers told", events)
 	}
 	got, err := r.p.Job(r.ctx, j.ID)
 	if err != nil {

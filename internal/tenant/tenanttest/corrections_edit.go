@@ -52,7 +52,7 @@ func (e *cenv) prepareEditFor(target tenant.CorrectionTarget, move string, s int
 }
 
 // commitEdit publishes an edit at second s: each instance's new revision
-// of 900 bytes, the scan's description set, its manifest's digest given.
+// of 900 bytes, the series' description set, its manifest's digest given.
 func (e *cenv) commitEdit(c tenant.Correction, targets []tenant.EditTarget, s int) tenant.Correction {
 	e.Helper()
 	cc := tenant.CorrectionCommit{ID: c.ID, Now: at(s), Grace: grace, Manifests: map[string]tenant.SHA256{},
@@ -71,29 +71,29 @@ func (e *cenv) commitEdit(c tenant.Correction, targets []tenant.EditTarget, s in
 }
 
 // testEdit guards an edit through the port (tenant.Edits): EditTargets
-// answers a scan's instances in order and refuses a target the catalog
+// answers a series' instances in order and refuses a target the catalog
 // does not hold; the prepare records each instance at a later revision and
 // refuses one whose revision changed since it was read; the publish puts
 // every instance at its new revision's key, keeps the superseded revision
-// (ResolveInstances), and gives the scan the values and manifest set; an
+// (ResolveInstances), and gives the series the values and manifest set; an
 // overlapping edit is refused while it is committed; BeginEditUndo marks
 // it, and is answered again as it stands; UndoEdit puts every instance
-// and the scan's values back; while its new revisions are not swept a new
+// and the series' values back; while its new revisions are not swept a new
 // edit is refused, and once swept a new edit numbers its revisions above
 // the undone ones.
 func testEdit(e *cenv) {
 	e.setupTwo()
 	ed := e.editsOf()
-	scans, err := e.p.ListScans(e.ctx, tenant.ScanFilter{Order: tenant.OrderLabel}, master.Page{Limit: 100})
-	e.ok("ListScans", err)
-	var sc tenant.CatalogScan
-	for _, s := range scans.Items {
+	seriesList, err := e.p.ListSeries(e.ctx, tenant.SeriesFilter{Order: tenant.OrderLabel}, master.Page{Limit: 100})
+	e.ok("ListSeries", err)
+	var sc tenant.CatalogSeries
+	for _, s := range seriesList.Items {
 		if s.Instances == 3 {
 			sc = s
 			break
 		}
 	}
-	target := tenant.CorrectionTarget{Subject: sc.SubjectLabel, Session: sc.SessionLabel, Scan: sc.Label}
+	target := tenant.CorrectionTarget{Patient: sc.PatientLabel, Study: sc.StudyLabel, Series: sc.Label}
 	path := target.Path()
 
 	targets, err := ed.EditTargets(e.ctx, target, 2)
@@ -102,8 +102,8 @@ func testEdit(e *cenv) {
 		targets[0].SeriesUID != sc.SeriesUID {
 		e.Fatalf("EditTargets with a limit of 2 answers %+v", targets)
 	}
-	_, err = ed.EditTargets(e.ctx, tenant.CorrectionTarget{Subject: "sub-none"}, 10)
-	e.wantKind("EditTargets of a subject the catalog does not hold", err, fault.NotFound)
+	_, err = ed.EditTargets(e.ctx, tenant.CorrectionTarget{Patient: "pat-none"}, 10)
+	e.wantKind("EditTargets of a patient the catalog does not hold", err, fault.NotFound)
 
 	// An instance whose checksum is not the one read is refused.
 	all, err := ed.EditTargets(e.ctx, target, 10)
@@ -142,10 +142,10 @@ func testEdit(e *cenv) {
 			e.Fatalf("an edited instance is %+v, want revision 2 at %s", h, key)
 		}
 	}
-	got, err := e.p.CatalogScan(e.ctx, path)
-	e.ok("CatalogScan", err)
+	got, err := e.p.CatalogSeries(e.ctx, path)
+	e.ok("CatalogSeries", err)
 	if got.Values.SeriesDescription != "Scout view" || got.ManifestSHA256 != sum(9600) {
-		e.Fatalf("the edited scan is %+v", got)
+		e.Fatalf("the edited series is %+v", got)
 	}
 	e.wantTotalsRecounted("after an edit")
 	res, err := e.p.ResolveInstances(e.ctx, []tenant.InstanceRef{{UID: targets[0].UID, Revision: 1}})
@@ -154,11 +154,11 @@ func testEdit(e *cenv) {
 		e.Fatalf("an edited instance's first revision resolves %+v", res[0])
 	}
 	_, _, err = e.prepareEdit(target, 610)
-	e.wantKind("an edit of a scan another committed edit holds", err, fault.Precondition)
+	e.wantKind("an edit of a series another committed edit holds", err, fault.Precondition)
 
 	if published, err := ed.CorrectionEdits(e.ctx, c.ID); err != nil || string(published[0].NewLine) != `{"new":"`+targets[0].UID+`"}` ||
 		published[0].After.SeriesDescription != "Scout view" {
-		e.Fatalf("a published edit's instance is %+v (%v), want its new line and the scan's values now", published[0], err)
+		e.Fatalf("a published edit's instance is %+v (%v), want its new line and the series' values now", published[0], err)
 	}
 	b, err := ed.BeginEditUndo(e.ctx, c.ID, "the description was right", at(700), e.audit(), nil)
 	e.ok("BeginEditUndo", err)
@@ -194,8 +194,8 @@ func testEdit(e *cenv) {
 			e.Fatalf("after the undo an instance is %+v, want its first revision at %s", h, t.Key)
 		}
 	}
-	if got, _ := e.p.CatalogScan(e.ctx, path); got.Values.SeriesDescription != sc.Values.SeriesDescription || got.ManifestSHA256 != sum(9710) {
-		e.Fatalf("after the undo the scan is %+v", got)
+	if got, _ := e.p.CatalogSeries(e.ctx, path); got.Values.SeriesDescription != sc.Values.SeriesDescription || got.ManifestSHA256 != sum(9710) {
+		e.Fatalf("after the undo the series is %+v", got)
 	}
 	e.wantTotalsRecounted("after an edit's undo")
 	_, _, err = e.prepareEdit(target, 720)
@@ -213,7 +213,7 @@ func testEdit(e *cenv) {
 // testAbandonEditUndo guards an undo that may not be published: a hold
 // placed over an edit being undone makes CheckEditUndo a precondition
 // failure; AbandonEditUndo without its audit entry is invalid; with it, it
-// gives each scan the digests given, clears the mark and the undo reason
+// gives each series the digests given, clears the mark and the undo reason
 // (the edit committed with its instances at their new revisions), and
 // writes the entry and one catalog_changed event naming the edit; asked
 // again it is answered as it stands. An edit no longer being undone makes
@@ -221,16 +221,16 @@ func testEdit(e *cenv) {
 func testAbandonEditUndo(e *cenv) {
 	e.setupTwo()
 	ed := e.editsOf()
-	scans, err := e.p.ListScans(e.ctx, tenant.ScanFilter{Order: tenant.OrderLabel}, master.Page{Limit: 100})
-	e.ok("ListScans", err)
-	sc := scans.Items[0]
-	target := tenant.CorrectionTarget{Subject: sc.SubjectLabel, Session: sc.SessionLabel, Scan: sc.Label}
+	seriesList, err := e.p.ListSeries(e.ctx, tenant.SeriesFilter{Order: tenant.OrderLabel}, master.Page{Limit: 100})
+	e.ok("ListSeries", err)
+	sc := seriesList.Items[0]
+	target := tenant.CorrectionTarget{Patient: sc.PatientLabel, Study: sc.StudyLabel, Series: sc.Label}
 	c, targets, err := e.prepareEdit(target, 500)
 	e.ok("PrepareCorrection of an edit", err)
 	c = e.commitEdit(c, targets, 600)
 	_, err = ed.BeginEditUndo(e.ctx, c.ID, "the description was right", at(700), e.audit(), nil)
 	e.ok("BeginEditUndo", err)
-	_, _, err = e.p.PlaceHold(e.ctx, tenant.HoldPlace{ID: e.newID(710), Target: tenant.HoldTarget{Subject: sc.SubjectLabel}, Reason: "audit",
+	_, _, err = e.p.PlaceHold(e.ctx, tenant.HoldPlace{ID: e.newID(710), Target: tenant.HoldTarget{Patient: sc.PatientLabel}, Reason: "audit",
 		Written: []string{"store"}, Now: at(710)}, e.audit(), nil)
 	e.ok("PlaceHold", err)
 	e.wantKind("CheckEditUndo under a hold", ed.CheckEditUndo(e.ctx, c.ID, at(720)), fault.Precondition)
@@ -253,10 +253,10 @@ func testAbandonEditUndo(e *cenv) {
 	if evs := e.changedEvents(); len(evs) != before+1 || evs[len(evs)-1].Correction != c.ID {
 		e.Fatalf("an abandoned undo wrote %d catalog_changed events, want one naming the edit", len(evs)-before)
 	}
-	s, err := e.p.CatalogScan(e.ctx, target.Path())
-	e.ok("CatalogScan", err)
+	s, err := e.p.CatalogSeries(e.ctx, target.Path())
+	e.ok("CatalogSeries", err)
 	if s.ManifestSHA256 != sum(7101) || s.SidecarSHA256 != sum(7102) {
-		e.Fatalf("after the abandoned undo the scan keeps %s and %s", s.ManifestSHA256, s.SidecarSHA256)
+		e.Fatalf("after the abandoned undo the series keeps %s and %s", s.ManifestSHA256, s.SidecarSHA256)
 	}
 	h, err := e.p.HeldInstance(e.ctx, target.Path(), targets[0].UID)
 	e.ok("HeldInstance", err)
@@ -272,23 +272,23 @@ func testAbandonEditUndo(e *cenv) {
 }
 
 // testKeepRolledBack guards KeepRolledBack: for a prepared edit it gives
-// the scan the manifest and metadata digests a rollback wrote; a scan not
+// the series the manifest and metadata digests a rollback wrote; a series not
 // the edit's, and an edit no longer prepared, are refused.
 func testKeepRolledBack(e *cenv) {
 	e.setupTwo()
-	scans, err := e.p.ListScans(e.ctx, tenant.ScanFilter{Order: tenant.OrderLabel}, master.Page{Limit: 100})
-	e.ok("ListScans", err)
-	sc, other := scans.Items[0], scans.Items[1]
-	target := tenant.CorrectionTarget{Subject: sc.SubjectLabel, Session: sc.SessionLabel, Scan: sc.Label}
+	seriesList, err := e.p.ListSeries(e.ctx, tenant.SeriesFilter{Order: tenant.OrderLabel}, master.Page{Limit: 100})
+	e.ok("ListSeries", err)
+	sc, other := seriesList.Items[0], seriesList.Items[1]
+	target := tenant.CorrectionTarget{Patient: sc.PatientLabel, Study: sc.StudyLabel, Series: sc.Label}
 	c, _, err := e.prepareEdit(target, 500)
 	e.ok("PrepareCorrection of an edit", err)
 	e.ok("KeepRolledBack", e.p.KeepRolledBack(e.ctx, c.ID, sc.SeriesUID, sum(7001), sum(7002)))
-	got, err := e.p.CatalogScan(e.ctx, target.Path())
-	e.ok("CatalogScan", err)
+	got, err := e.p.CatalogSeries(e.ctx, target.Path())
+	e.ok("CatalogSeries", err)
 	if got.ManifestSHA256 != sum(7001) || got.SidecarSHA256 != sum(7002) {
-		e.Fatalf("after KeepRolledBack the scan keeps %s and %s", got.ManifestSHA256, got.SidecarSHA256)
+		e.Fatalf("after KeepRolledBack the series keeps %s and %s", got.ManifestSHA256, got.SidecarSHA256)
 	}
-	e.wantKind("KeepRolledBack of a scan not the edit's", e.p.KeepRolledBack(e.ctx, c.ID, other.SeriesUID, sum(1), sum(2)), fault.Precondition)
+	e.wantKind("KeepRolledBack of a series not the edit's", e.p.KeepRolledBack(e.ctx, c.ID, other.SeriesUID, sum(1), sum(2)), fault.Precondition)
 	_, err = e.p.AbandonCorrection(e.ctx, c.ID, "stopped", at(510))
 	e.ok("AbandonCorrection", err)
 	e.wantKind("KeepRolledBack of an abandoned edit", e.p.KeepRolledBack(e.ctx, c.ID, sc.SeriesUID, sum(1), sum(2)), fault.Precondition)

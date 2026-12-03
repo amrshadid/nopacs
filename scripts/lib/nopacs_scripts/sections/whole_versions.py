@@ -88,7 +88,7 @@ def group_versions(p):
     if p.wait_held(8) != 8:
         raise Failure("the scene: %d of 8 held" % len(p.held()))
     rows ={b: [r for r in p.held() if r["uid"] in set(sop_uids(sent[b]))] for b in sent}
-    subject = {b: rows[b][0]["subject"] for b in rows}
+    patient = {b: rows[b][0]["patient"] for b in rows}
     until = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=1)).replace(microsecond=0)
     layered = {}
     for b, lock_until in (("locked", until), ("kept", None)):
@@ -106,7 +106,7 @@ def group_versions(p):
     dir_before = listing(p.storage_root())
     cids = {}
     for b in sent:
-        out = p.mj("correction", "delete", "lab", subject[b], "--reason", "consent withdrawn", "--yes")
+        out = p.mj("correction", "delete", "lab", patient[b], "--reason", "consent withdrawn", "--yes")
         cids[b] = out["correction"]["id"]
     for b in sent:
         p.m("correction", "purge", "lab", cids[b], "--wait", "--yes")
@@ -114,12 +114,12 @@ def group_versions(p):
     # locked: every version but the locked one gone; the record says retained until the lock's end
     k, (v2, marker, v3), _ = layered["locked"]
     left = versions_of(c, "locked", k)
-    others = sorted(x for x in keys_under(c, "locked", "") if x != k and (x.startswith("data/%s/" % subject["locked"]) or x.startswith("meta/%s/" % subject["locked"])))
+    others = sorted(x for x in keys_under(c, "locked", "") if x != k and (x.startswith("data/%s/" % patient["locked"]) or x.startswith("meta/%s/" % patient["locked"])))
     d = disp["locked"][0].get("locked", {})
     until_said = d.get("retainUntil", "")
-    p.result("8 purge versions on, object lock: boto3 lists only the locked version of the layered key, no other key of the subject, and the record says retained until T",
+    p.result("8 purge versions on, object lock: boto3 lists only the locked version of the layered key, no other key of the patient, and the record says retained until T",
              [x[0] for x in left] == [v2] and not others and int(d.get("objectsRetained", 0)) == 1 and until_said.startswith(until.strftime("%Y-%m-%dT%H:%M:%S")),
-             "versions left of the layered key: %s (the locked one %s); other keys of the subject with any version: %d; the record: removed %s, retained %s, "
+             "versions left of the layered key: %s (the locked one %s); other keys of the patient with any version: %d; the record: removed %s, retained %s, "
              "versions removed %s, retain until %s" % ([x[0][-8:] for x in left], v2[-8:], len(others), d.get("objectsRemoved", 0), d.get("objectsRetained", 0),
                                                        d.get("versionsRemoved", 0), until_said or "absent"),
              ["disposition: %s" % d, "others: %s" % others[:4]])
@@ -132,19 +132,19 @@ def group_versions(p):
              "versions left of the layered key: %d versions, %d delete markers; the record: removed %s, hidden %s, versions removed %s"
              % (len([x for x in left2 if x[1] == "version"]), len([x for x in left2 if x[1] == "marker"]), d2.get("objectsRemoved", 0),
                 d2.get("objectsHidden", 0), d2.get("versionsRemoved", 0)), ["disposition: %s" % d2])
-    # plain: nothing of the subject left at all
-    plain_left = sorted(x for x in keys_under(c, "plain", "") if subject["plain"] in x)
+    # plain: nothing of the patient left at all
+    plain_left = sorted(x for x in keys_under(c, "plain", "") if patient["plain"] in x)
     d3 = disp["plain"][0].get("plain", {})
-    p.result("8 an unversioned bucket: no key of the subject is left in any version (boto3), and the record says removed, none hidden or retained",
-             not plain_left and int(d3.get("objectsRemoved", 0)) == len([x for x in before["plain"] if subject["plain"] in x])
+    p.result("8 an unversioned bucket: no key of the patient is left in any version (boto3), and the record says removed, none hidden or retained",
+             not plain_left and int(d3.get("objectsRemoved", 0)) == len([x for x in before["plain"] if patient["plain"] in x])
              and not int(d3.get("objectsHidden", 0)) and not int(d3.get("objectsRetained", 0)),
-             "%d of the subject's %d keys left; the record: removed %s, hidden %s, retained %s"
-             % (len(plain_left), len([x for x in before["plain"] if subject["plain"] in x]), d3.get("objectsRemoved", 0), d3.get("objectsHidden", 0),
+             "%d of the patient's %d keys left; the record: removed %s, hidden %s, retained %s"
+             % (len(plain_left), len([x for x in before["plain"] if patient["plain"] in x]), d3.get("objectsRemoved", 0), d3.get("objectsHidden", 0),
                 d3.get("objectsRetained", 0)), plain_left[:4])
-    dir_left = objects_under(listing(p.storage_root()), "data/%s/" % subject["main"], "meta/%s/" % subject["main"])
-    owned = objects_under(dir_before, "data/%s/" % subject["main"], "meta/%s/" % subject["main"])
+    dir_left = objects_under(listing(p.storage_root()), "data/%s/" % patient["main"], "meta/%s/" % patient["main"])
+    owned = objects_under(dir_before, "data/%s/" % patient["main"], "meta/%s/" % patient["main"])
     d4 = disp["main"][0].get("main", {})
-    p.result("8 a directory: nothing of the subject left (os.walk), and the record says removed for each object", not dir_left and owned
+    p.result("8 a directory: nothing of the patient left (os.walk), and the record says removed for each object", not dir_left and owned
              and int(d4.get("objectsRemoved", 0)) == len(owned) and not int(d4.get("objectsHidden", 0)),
              "%d of %d objects left; the record: removed %s, hidden %s" % (len(dir_left), len(owned), d4.get("objectsRemoved", 0), d4.get("objectsHidden", 0)))
     p.note("the bucket of the S3 server is removed with its container (%s)" % s3.name)

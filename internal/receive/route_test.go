@@ -75,19 +75,19 @@ func (e *env) storeOf(name string) blob.Store {
 	return s
 }
 
-// objectsOn returns the DICOM objects of a reception's scans that the named
-// storage holds, by SOP Instance UID, read through each scan's manifest on
+// objectsOn returns the DICOM objects of a reception's series that the named
+// storage holds, by SOP Instance UID, read through each series' manifest on
 // it; none when the storage holds no manifest of them.
 func objectsOn(t *testing.T, e *env, storage string, r tenant.Reception) map[string][]byte {
 	t.Helper()
 	s := e.storeOf(storage)
-	scans, _, err := e.store.ReceptionScans(e.ctx, r.ID)
+	seriesList, _, err := e.store.ReceptionSeries(e.ctx, r.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	out := map[string][]byte{}
-	for _, sc := range scans {
-		mk, _ := layout.ManifestKey(label.Path{Subject: r.SubjectLabel, Session: r.SessionLabel, Scan: sc.Label})
+	for _, sc := range seriesList {
+		mk, _ := layout.ManifestKey(label.Path{Patient: r.PatientLabel, Study: r.StudyLabel, Series: sc.Label})
 		if _, err := s.Stat(e.ctx, mk); err != nil {
 			continue
 		}
@@ -103,21 +103,21 @@ func objectsOn(t *testing.T, e *env, storage string, r tenant.Reception) map[str
 }
 
 // receptionOf returns the reception of the study and arrival given.
-func receptionOf(t *testing.T, rs []tenant.Reception, study string, arrival int) tenant.Reception {
+func receptionOf(t *testing.T, rs []tenant.Reception, studyUID string, arrival int) tenant.Reception {
 	t.Helper()
 	for _, r := range rs {
-		if r.StudyUID == study && r.Arrival == arrival {
+		if r.StudyUID == studyUID && r.Arrival == arrival {
 			return r
 		}
 	}
-	t.Fatalf("no arrival %d of study %s among %d receptions", arrival, study, len(rs))
+	t.Fatalf("no arrival %d of study %s among %d receptions", arrival, studyUID, len(rs))
 	return tenant.Reception{}
 }
 
 // TestRouteChoosesInOrder guards a receiver's archive rules over a real
 // pipeline: the first rule whose condition holds chooses the storage of a
-// new session (an AE title before a header pattern that holds too); a later
-// arrival of that session goes by what was chosen for the session (its
+// new study (an AE title before a header pattern that holds too); a later
+// arrival of that study goes by what was chosen for the study (its
 // storage and rule), whatever rule would hold for it; a study no rule holds
 // for goes to the receiver's storage, recorded as the version's default.
 func TestRouteChoosesInOrder(t *testing.T) {
@@ -140,10 +140,10 @@ func TestRouteChoosesInOrder(t *testing.T) {
 	e.sendAs("OTHER", studyFiles[3:]...)
 	late := receptionOf(t, e.settle(2), ct, 2)
 	if !done(late) || late.Storage != "lab-a" || late.Route.Route != "lab-a" {
-		t.Errorf("the late arrival: %s on %s by %+v, want done on its session's storage, lab-a, by the session's route", late.State, late.Storage, late.Route)
+		t.Errorf("the late arrival: %s on %s by %+v, want done on its study's storage, lab-a, by the study's route", late.State, late.Storage, late.Route)
 	}
 	if n := len(objectsOn(t, e, "lab-b", late)); n != 0 {
-		t.Errorf("lab-b holds %d files of a session that is on lab-a", n)
+		t.Errorf("lab-b holds %d files of a study that is on lab-a", n)
 	}
 	e.sendAs("OTHER", "MR_small.dcm")
 	mr := receptionOf(t, e.settle(3), studyOf(t, corpus(t, "MR_small.dcm")), 1)
@@ -159,7 +159,7 @@ func TestRouteChoosesInOrder(t *testing.T) {
 		got[string(h.Phase)+"/"+h.Rule] = h.Receptions
 	}
 	if got["archive/lab-a"] != 2 || got["archive/"] != 1 || len(got) != 2 {
-		t.Errorf("the hits: %v, want lab-a twice (the session's two arrivals) and the default once", got)
+		t.Errorf("the hits: %v, want lab-a twice (the study's two arrivals) and the default once", got)
 	}
 }
 

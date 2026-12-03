@@ -2,28 +2,28 @@ package tui
 
 import "testing"
 
-// TestCatalogListsChangeOrderWithS guards the s key on the subject and session
+// TestCatalogListsChangeOrderWithS guards the s key on the patient and study
 // lists: it steps through the orders the server answers (newest, name, and for
-// sessions study date), asks again from the first row, says which order it took,
+// studies the study date), asks again from the first row, says which order it took,
 // and the command under the table gets the matching --order flag.
 func TestCatalogListsChangeOrderWithS(t *testing.T) {
 	forSizes2(t, func(t *testing.T, w, h int) {
 		r := newRig(t, w, h, addLab)
 		r.key("1", "enter", "c")
-		r.expect("Subjects of lab1", "$ nopacs catalog subjects lab1")
+		r.expect("Patients of lab1", "$ nopacs catalog patients lab1")
 		r.refuse("--order")
-		before := r.calls("ListSubjects")
+		before := r.calls("ListPatients")
 		r.key("s")
-		r.expect("sorted by name", "$ nopacs catalog subjects lab1 --order label")
-		if r.calls("ListSubjects") != before+1 {
-			t.Errorf("s asked the server %d times, want once", r.calls("ListSubjects")-before)
+		r.expect("sorted by name", "$ nopacs catalog patients lab1 --order label")
+		if r.calls("ListPatients") != before+1 {
+			t.Errorf("s asked the server %d times, want once", r.calls("ListPatients")-before)
 		}
 		r.key("s")
 		r.expect("sorted newest first")
 		r.refuse("--order")
 
 		r.key("enter")
-		r.expect("Sessions of sub-")
+		r.expect("Studies of pat-")
 		r.key("s", "s")
 		r.expect("sorted by study date, latest first", "--order study-date")
 	})

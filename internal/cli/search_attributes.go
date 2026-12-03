@@ -17,12 +17,12 @@ func (a *app) newSearchAttributes() *cobra.Command {
 		Use:   "attributes <tenant>",
 		Short: "List the fields a search can name, with what each holds",
 		Long: `List the fields a condition of "search" can name: the DICOM attributes the
-tenant's search tables hold and the catalog fields (session.date,
-subject.label, ...). Each has its kind (text, code, person name, number, date,
+tenant's search tables hold and the catalog fields (study.date,
+patient.label, ...). Each has its kind (text, code, person name, number, date,
 time, date and time), an example value as a condition writes it, and one line
-saying what it holds. An attribute is "ready" when it is filled for every scan;
+saying what it holds. An attribute is "ready" when it is filled for every series;
 one still being filled is refused by a search until a backfill job has ended
-(see "search backfill"), and says how many scans the last backfill could not
+(see "search backfill"), and says how many series the last backfill could not
 read. It needs the reader role on the tenant.`,
 		Example: `  nopacs search attributes lab1
   nopacs search attributes lab1 --json`,
@@ -56,8 +56,8 @@ func searchAttributesTable(a *app, w io.Writer, res *v1.ListSearchAttributesResp
 		if !f.GetReady() {
 			state = "filling"
 		}
-		if n := f.GetScansSkipped(); n > 0 {
-			state += ", " + strconv.FormatInt(n, 10) + " scans skipped"
+		if n := f.GetSeriesSkipped(); n > 0 {
+			state += ", " + strconv.FormatInt(n, 10) + " series skipped"
 		}
 		kind := output.Clean(f.GetKind())
 		if f.GetMulti() {

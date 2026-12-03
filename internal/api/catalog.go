@@ -11,7 +11,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// catalogService is CatalogService: the subjects, sessions and scans a
+// catalogService is CatalogService: the patients, studies and series a
 // tenant holds, read from its database alone.
 type catalogService struct{ c *core }
 
@@ -59,29 +59,29 @@ func withFilter(err error) error {
 	return fault.Wrap(fault.Invalid, err, "filters: "+fault.Message(err))
 }
 
-// subjectMessage returns a subject as the contract writes it.
-func subjectMessage(s tenant.CatalogSubject) *v1.Subject {
-	return &v1.Subject{
-		Id: s.ID, Label: s.Label, SessionCount: s.Sessions, InstanceCount: s.Instances, SizeBytes: s.Bytes,
+// patientMessage returns a patient as the contract writes it.
+func patientMessage(s tenant.CatalogPatient) *v1.Patient {
+	return &v1.Patient{
+		Id: s.ID, Label: s.Label, StudyCount: s.Studies, InstanceCount: s.Instances, SizeBytes: s.Bytes,
 		ArchiveTime: timestamp(s.Created), UpdateTime: timestamp(s.Updated),
 	}
 }
 
-// sessionMessage returns a session as the contract writes it.
-func sessionMessage(s tenant.CatalogSession) *v1.Session {
-	return &v1.Session{
-		Id: s.ID, SubjectId: s.SubjectID, SubjectLabel: s.SubjectLabel, Label: s.Label, StudyInstanceUid: s.StudyUID, StudyDate: s.StudyDate,
-		Modalities: append([]string(nil), s.Modalities...), ScanCount: s.Scans, InstanceCount: s.Instances,
+// studyMessage returns a study as the contract writes it.
+func studyMessage(s tenant.CatalogStudy) *v1.Study {
+	return &v1.Study{
+		Id: s.ID, PatientId: s.PatientID, PatientLabel: s.PatientLabel, Label: s.Label, StudyInstanceUid: s.StudyUID, StudyDate: s.StudyDate,
+		Modalities: append([]string(nil), s.Modalities...), SeriesCount: s.Series, InstanceCount: s.Instances,
 		SizeBytes: s.Bytes, Storage: s.Storage, Receiver: s.Receiver,
 		ArchiveTime: timestamp(s.Created), UpdateTime: timestamp(s.Updated),
 	}
 }
 
-// scanMessage returns a scan as the contract writes it. A series number is
-// answered only when the scan's files held one.
-func scanMessage(s tenant.CatalogScan) *v1.Scan {
-	m := &v1.Scan{
-		Id: s.ID, SessionId: s.SessionID, SubjectId: s.SubjectID, SubjectLabel: s.SubjectLabel, SessionLabel: s.SessionLabel, Label: s.Label, SeriesInstanceUid: s.SeriesUID,
+// seriesMessage returns a series as the contract writes it. A series number is
+// answered only when the series' files held one.
+func seriesMessage(s tenant.CatalogSeries) *v1.Series {
+	m := &v1.Series{
+		Id: s.ID, StudyId: s.StudyID, PatientId: s.PatientID, PatientLabel: s.PatientLabel, StudyLabel: s.StudyLabel, Label: s.Label, SeriesInstanceUid: s.SeriesUID,
 		Modality: s.Values.Modality, SeriesDescription: s.Values.SeriesDescription,
 		InstanceCount: s.Instances, SizeBytes: s.Bytes, Storage: s.Storage,
 		ManifestSha256: s.ManifestSHA256.String(), Receiver: s.Receiver,
@@ -94,10 +94,10 @@ func scanMessage(s tenant.CatalogScan) *v1.Scan {
 	return m
 }
 
-// ListSubjects answers a page of a tenant's subjects.
-func (s catalogService) ListSubjects(ctx context.Context, req *v1.ListSubjectsRequest) (*v1.ListSubjectsResponse, error) {
+// ListPatients answers a page of a tenant's patients.
+func (s catalogService) ListPatients(ctx context.Context, req *v1.ListPatientsRequest) (*v1.ListPatientsResponse, error) {
 	c := s.c
-	d, err := c.decision(ctx, nopacsv1connect.CatalogServiceListSubjectsProcedure)
+	d, err := c.decision(ctx, nopacsv1connect.CatalogServiceListPatientsProcedure)
 	if err != nil {
 		return nil, err
 	}
@@ -107,7 +107,7 @@ func (s catalogService) ListSubjects(ctx context.Context, req *v1.ListSubjectsRe
 	if err != nil {
 		return nil, err
 	}
-	f := tenant.SubjectFilter{LabelPrefix: req.GetLabelPrefix()}
+	f := tenant.PatientFilter{LabelPrefix: req.GetLabelPrefix()}
 	if f.Order, err = orderOf(req.GetOrder()); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
@@ -121,22 +121,22 @@ func (s catalogService) ListSubjects(ctx context.Context, req *v1.ListSubjectsRe
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
-	got, err := p.ListSubjects(ctx, f, page)
+	got, err := p.ListPatients(ctx, f, page)
 	if err != nil {
 		return nil, c.failIn(d, st, listError(err, page.Cursor))
 	}
 	c.done(d, st)
-	out := &v1.ListSubjectsResponse{Subjects: make([]*v1.Subject, 0, len(got.Items)), NextPageToken: got.Next, TotalCount: got.Total}
+	out := &v1.ListPatientsResponse{Patients: make([]*v1.Patient, 0, len(got.Items)), NextPageToken: got.Next, TotalCount: got.Total}
 	for _, it := range got.Items {
-		out.Subjects = append(out.Subjects, subjectMessage(it))
+		out.Patients = append(out.Patients, patientMessage(it))
 	}
 	return out, nil
 }
 
-// GetSubject answers one subject.
-func (s catalogService) GetSubject(ctx context.Context, req *v1.GetSubjectRequest) (*v1.GetSubjectResponse, error) {
+// GetPatient answers one patient.
+func (s catalogService) GetPatient(ctx context.Context, req *v1.GetPatientRequest) (*v1.GetPatientResponse, error) {
 	c := s.c
-	d, err := c.decision(ctx, nopacsv1connect.CatalogServiceGetSubjectProcedure)
+	d, err := c.decision(ctx, nopacsv1connect.CatalogServiceGetPatientProcedure)
 	if err != nil {
 		return nil, err
 	}
@@ -144,38 +144,38 @@ func (s catalogService) GetSubject(ctx context.Context, req *v1.GetSubjectReques
 	if err != nil {
 		return nil, err
 	}
-	path, err := byID(ctx, p, "id", req.GetId(), labelsOf(req.GetSubjectLabel(), "", ""), subjectLevel...)
+	path, err := byID(ctx, p, "id", req.GetId(), labelsOf(req.GetPatientLabel(), "", ""), patientLevel...)
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
-	if err := tenant.ValidateLabel("subject", path.Subject); err != nil {
-		return nil, c.failIn(d, st, fieldOf("subject_label", err))
+	if err := tenant.ValidateLabel("patient", path.Patient); err != nil {
+		return nil, c.failIn(d, st, fieldOf("patient_label", err))
 	}
-	got, err := p.CatalogSubject(ctx, path.Subject)
+	got, err := p.CatalogPatient(ctx, path.Patient)
 	if err != nil {
 		return nil, c.failIn(d, st, relabeled(ctx, st, path, err))
 	}
 	c.done(d, st)
-	return &v1.GetSubjectResponse{Subject: subjectMessage(got)}, nil
+	return &v1.GetPatientResponse{Patient: patientMessage(got)}, nil
 }
 
-// ListSessions answers a page of a tenant's sessions.
-func (s catalogService) ListSessions(ctx context.Context, req *v1.ListSessionsRequest) (*v1.ListSessionsResponse, error) {
+// ListStudies answers a page of a tenant's studies.
+func (s catalogService) ListStudies(ctx context.Context, req *v1.ListStudiesRequest) (*v1.ListStudiesResponse, error) {
 	c := s.c
-	d, err := c.decision(ctx, nopacsv1connect.CatalogServiceListSessionsProcedure)
+	d, err := c.decision(ctx, nopacsv1connect.CatalogServiceListStudiesProcedure)
 	if err != nil {
 		return nil, err
 	}
-	p, st, err := c.inTenant(ctx, d, req.GetTenant(), sessionFilterDetails(req))
+	p, st, err := c.inTenant(ctx, d, req.GetTenant(), studyFilterDetails(req))
 	if err != nil {
 		return nil, err
 	}
-	parent, err := byID(ctx, p, "subject_id", req.GetSubjectId(), labelsOf(req.GetSubjectLabel(), "", ""), subjectLevel...)
+	parent, err := byID(ctx, p, "patient_id", req.GetPatientId(), labelsOf(req.GetPatientLabel(), "", ""), patientLevel...)
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
-	f := tenant.SessionFilter{
-		SubjectLabel: parent.Subject, LabelPrefix: req.GetLabelPrefix(),
+	f := tenant.StudyFilter{
+		PatientLabel: parent.Patient, LabelPrefix: req.GetLabelPrefix(),
 		StudyDateStart: req.GetStudyDateStart(), StudyDateEnd: req.GetStudyDateEnd(),
 		Modality: req.GetModality(), Receiver: req.GetReceiver(),
 	}
@@ -193,22 +193,22 @@ func (s catalogService) ListSessions(ctx context.Context, req *v1.ListSessionsRe
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
-	got, err := p.ListSessions(ctx, f, page)
+	got, err := p.ListStudies(ctx, f, page)
 	if err != nil {
-		return nil, c.failIn(d, st, relabeled(ctx, st, filterPath(f.SubjectLabel, ""), listError(err, page.Cursor)))
+		return nil, c.failIn(d, st, relabeled(ctx, st, filterPath(f.PatientLabel, ""), listError(err, page.Cursor)))
 	}
-	out := &v1.ListSessionsResponse{Sessions: make([]*v1.Session, 0, len(got.Items)), NextPageToken: got.Next, TotalCount: got.Total}
+	out := &v1.ListStudiesResponse{Studies: make([]*v1.Study, 0, len(got.Items)), NextPageToken: got.Next, TotalCount: got.Total}
 	for _, it := range got.Items {
-		out.Sessions = append(out.Sessions, sessionMessageFor(d.Masked(), it))
+		out.Studies = append(out.Studies, studyMessageFor(d.Masked(), it))
 	}
 	c.done(d, st)
 	return out, nil
 }
 
-// GetSession answers one session.
-func (s catalogService) GetSession(ctx context.Context, req *v1.GetSessionRequest) (*v1.GetSessionResponse, error) {
+// GetStudy answers one study.
+func (s catalogService) GetStudy(ctx context.Context, req *v1.GetStudyRequest) (*v1.GetStudyResponse, error) {
 	c := s.c
-	d, err := c.decision(ctx, nopacsv1connect.CatalogServiceGetSessionProcedure)
+	d, err := c.decision(ctx, nopacsv1connect.CatalogServiceGetStudyProcedure)
 	if err != nil {
 		return nil, err
 	}
@@ -216,48 +216,48 @@ func (s catalogService) GetSession(ctx context.Context, req *v1.GetSessionReques
 	if err != nil {
 		return nil, err
 	}
-	path, err := byID(ctx, p, "id", req.GetId(), labelsOf(req.GetSubjectLabel(), req.GetSessionLabel(), ""), sessionLevel...)
+	path, err := byID(ctx, p, "id", req.GetId(), labelsOf(req.GetPatientLabel(), req.GetStudyLabel(), ""), studyLevel...)
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
-	if err := tenant.ValidateLabel("subject", path.Subject); err != nil {
-		return nil, c.failIn(d, st, fieldOf("subject_label", err))
+	if err := tenant.ValidateLabel("patient", path.Patient); err != nil {
+		return nil, c.failIn(d, st, fieldOf("patient_label", err))
 	}
-	if err := tenant.ValidateLabel("session", path.Session); err != nil {
-		return nil, c.failIn(d, st, fieldOf("session_label", err))
+	if err := tenant.ValidateLabel("study", path.Study); err != nil {
+		return nil, c.failIn(d, st, fieldOf("study_label", err))
 	}
-	got, err := p.CatalogSession(ctx, path.Subject, path.Session)
+	got, err := p.CatalogStudy(ctx, path.Patient, path.Study)
 	if err != nil {
 		return nil, c.failIn(d, st, relabeled(ctx, st, path, err))
 	}
 	c.done(d, st)
-	return &v1.GetSessionResponse{Session: sessionMessageFor(d.Masked(), got)}, nil
+	return &v1.GetStudyResponse{Study: studyMessageFor(d.Masked(), got)}, nil
 }
 
-// ListScans answers a page of a tenant's scans.
-func (s catalogService) ListScans(ctx context.Context, req *v1.ListScansRequest) (*v1.ListScansResponse, error) {
+// ListSeries answers a page of a tenant's series.
+func (s catalogService) ListSeries(ctx context.Context, req *v1.ListSeriesRequest) (*v1.ListSeriesResponse, error) {
 	c := s.c
-	d, err := c.decision(ctx, nopacsv1connect.CatalogServiceListScansProcedure)
+	d, err := c.decision(ctx, nopacsv1connect.CatalogServiceListSeriesProcedure)
 	if err != nil {
 		return nil, err
 	}
-	p, st, err := c.inTenant(ctx, d, req.GetTenant(), scanFilterDetails(req))
+	p, st, err := c.inTenant(ctx, d, req.GetTenant(), seriesFilterDetails(req))
 	if err != nil {
 		return nil, err
 	}
-	labels := labelsOf(req.GetSubjectLabel(), req.GetSessionLabel(), "")
-	if req.GetSubjectId() != "" && req.GetSessionId() != "" {
-		return nil, c.failIn(d, st, fieldOf("session_id", fault.New(fault.Invalid, "a list names a subject's id or a session's, not both")))
+	labels := labelsOf(req.GetPatientLabel(), req.GetStudyLabel(), "")
+	if req.GetPatientId() != "" && req.GetStudyId() != "" {
+		return nil, c.failIn(d, st, fieldOf("study_id", fault.New(fault.Invalid, "a list names a patient's id or a study's, not both")))
 	}
-	parent, err := byID(ctx, p, "subject_id", req.GetSubjectId(), labels, subjectLevel...)
+	parent, err := byID(ctx, p, "patient_id", req.GetPatientId(), labels, patientLevel...)
 	if err == nil {
-		parent, err = byID(ctx, p, "session_id", req.GetSessionId(), parent, sessionLevel...)
+		parent, err = byID(ctx, p, "study_id", req.GetStudyId(), parent, studyLevel...)
 	}
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
-	f := tenant.ScanFilter{
-		SubjectLabel: parent.Subject, SessionLabel: parent.Session, LabelPrefix: req.GetLabelPrefix(),
+	f := tenant.SeriesFilter{
+		PatientLabel: parent.Patient, StudyLabel: parent.Study, LabelPrefix: req.GetLabelPrefix(),
 		Modality: req.GetModality(), DescriptionPrefix: tenant.FoldDescriptionPrefix(req.GetSeriesDescriptionPrefix()),
 		Receiver: req.GetReceiver(), Originals: originalsFor(d),
 	}
@@ -274,22 +274,22 @@ func (s catalogService) ListScans(ctx context.Context, req *v1.ListScansRequest)
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
-	got, err := p.ListScans(ctx, f, page)
+	got, err := p.ListSeries(ctx, f, page)
 	if err != nil {
-		return nil, c.failIn(d, st, relabeled(ctx, st, filterPath(f.SubjectLabel, f.SessionLabel), listError(err, page.Cursor)))
+		return nil, c.failIn(d, st, relabeled(ctx, st, filterPath(f.PatientLabel, f.StudyLabel), listError(err, page.Cursor)))
 	}
-	out := &v1.ListScansResponse{Scans: make([]*v1.Scan, 0, len(got.Items)), NextPageToken: got.Next, TotalCount: got.Total}
+	out := &v1.ListSeriesResponse{Series: make([]*v1.Series, 0, len(got.Items)), NextPageToken: got.Next, TotalCount: got.Total}
 	for _, it := range got.Items {
-		out.Scans = append(out.Scans, scanMessageFor(d.Masked(), it))
+		out.Series = append(out.Series, seriesMessageFor(d.Masked(), it))
 	}
 	c.done(d, st)
 	return out, nil
 }
 
-// GetScan answers one scan.
-func (s catalogService) GetScan(ctx context.Context, req *v1.GetScanRequest) (*v1.GetScanResponse, error) {
+// GetSeries answers one series.
+func (s catalogService) GetSeries(ctx context.Context, req *v1.GetSeriesRequest) (*v1.GetSeriesResponse, error) {
 	c := s.c
-	d, err := c.decision(ctx, nopacsv1connect.CatalogServiceGetScanProcedure)
+	d, err := c.decision(ctx, nopacsv1connect.CatalogServiceGetSeriesProcedure)
 	if err != nil {
 		return nil, err
 	}
@@ -297,17 +297,17 @@ func (s catalogService) GetScan(ctx context.Context, req *v1.GetScanRequest) (*v
 	if err != nil {
 		return nil, err
 	}
-	path, err := byID(ctx, p, "id", req.GetId(), labelsOf(req.GetSubjectLabel(), req.GetSessionLabel(), req.GetScanLabel()), scanLevel...)
+	path, err := byID(ctx, p, "id", req.GetId(), labelsOf(req.GetPatientLabel(), req.GetStudyLabel(), req.GetSeriesLabel()), seriesLevel...)
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
-	if err := tenant.ValidateScanPath(path); err != nil {
+	if err := tenant.ValidateSeriesPath(path); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
-	got, err := p.CatalogScan(ctx, path)
+	got, err := p.CatalogSeries(ctx, path)
 	if err != nil {
 		return nil, c.failIn(d, st, relabeled(ctx, st, path, err))
 	}
 	c.done(d, st)
-	return &v1.GetScanResponse{Scan: scanMessageFor(d.Masked(), got)}, nil
+	return &v1.GetSeriesResponse{Series: seriesMessageFor(d.Masked(), got)}, nil
 }

@@ -24,7 +24,7 @@ import (
 const acceptStored = `multipart/related; type="application/dicom"; transfer-syntax=*`
 
 // webFixture is lab1 after a real reception of the metadata tests' files
-// (native and encapsulated, several subjects, studies and series, private
+// (native and encapsulated, several patients, studies and series, private
 // bulk values) and a multi-frame JPEG file, served through the stand-ins
 // of the download's and DICOMweb's pattern routes.
 type webFixture struct {
@@ -58,27 +58,27 @@ func (w *webFixture) get(t *testing.T, rest string, headers ...string) httpAnswe
 
 // studies returns the studies of the files, each with its series, each
 // with its instances.
-func (w *webFixture) studies() map[string]map[string][]string {
+func (w *webFixture) studyUIDs() map[string]map[string][]string {
 	out := map[string]map[string][]string{}
 	for _, u := range w.files {
-		if out[u.study] == nil {
-			out[u.study] = map[string][]string{}
+		if out[u.studyUID] == nil {
+			out[u.studyUID] = map[string][]string{}
 		}
-		out[u.study][u.series] = append(out[u.study][u.series], u.sop)
+		out[u.studyUID][u.seriesUID] = append(out[u.studyUID][u.seriesUID], u.sop)
 	}
 	return out
 }
 
 // TestDICOMwebSearchAnswersTheCatalog guards QIDO-RS on an archive made by
 // reception, compared with the UIDs of the files received: every study,
-// its series, their instances; the counts, Patient ID as the subject's
+// its series, their instances; the counts, Patient ID as the patient's
 // label, attributes from the metadata files; each key the catalog matches
 // by index, and a key at the instance level matched from the metadata
 // files; real paging with the Warning of more results; 204 for no match;
 // 400 for a key not served; the Warning of fuzzy matching.
 func TestDICOMwebSearchAnswersTheCatalog(t *testing.T) {
 	w := newWebFixture(t)
-	want := w.studies()
+	want := w.studyUIDs()
 	ctx := context.Background()
 
 	got := results(t, w.get(t, "studies"))
@@ -87,14 +87,14 @@ func TestDICOMwebSearchAnswersTheCatalog(t *testing.T) {
 		st := value(r, "0020000D")
 		studyUIDs = append(studyUIDs, st)
 		labels, err := w.a.p.CatalogLabels(ctx, st, nil)
-		if err != nil || labels.Session == nil {
+		if err != nil || labels.Study == nil {
 			t.Fatalf("study %s is not in the catalog: %v", st, err)
 		}
 		n := 0
 		for _, sops := range want[st] {
 			n += len(sops)
 		}
-		if value(r, "00100020") != labels.Session.SubjectLabel || value(r, "00201208") != strconv.Itoa(n) ||
+		if value(r, "00100020") != labels.Study.PatientLabel || value(r, "00201208") != strconv.Itoa(n) ||
 			value(r, "00201206") != strconv.Itoa(len(want[st])) || value(r, "00080056") != "ONLINE" ||
 			value(r, "00081190") != w.s.url+webPath("studies/"+st) {
 			t.Errorf("study %s answered %v", st, r)
@@ -109,14 +109,14 @@ func TestDICOMwebSearchAnswersTheCatalog(t *testing.T) {
 	}
 
 	total := 0
-	for st, series := range want {
+	for st, seriesUID := range want {
 		got := results(t, w.get(t, "studies/"+st+"/series"))
-		if len(got) != len(series) {
-			t.Errorf("study %s: %d series, want %d", st, len(got), len(series))
+		if len(got) != len(seriesUID) {
+			t.Errorf("study %s: %d series, want %d", st, len(got), len(seriesUID))
 		}
 		for _, r := range got {
 			se := value(r, "0020000E")
-			sops := series[se]
+			sops := seriesUID[se]
 			if sops == nil || value(r, "00201209") != strconv.Itoa(len(sops)) || value(r, "00080060") == "" || value(r, "0020000D") != st {
 				t.Errorf("series %s answered %v", se, r)
 			}
@@ -143,8 +143,8 @@ func TestDICOMwebSearchAnswersTheCatalog(t *testing.T) {
 	if all := results(t, w.get(t, "instances?limit=1000")); len(all) != total {
 		t.Errorf("the tenant's instances: %d, want %d", len(all), total)
 	}
-	if all := results(t, w.get(t, "series")); len(all) != len(w.a.scans(t)) {
-		t.Errorf("the tenant's series: %d, want %d", len(all), len(w.a.scans(t)))
+	if all := results(t, w.get(t, "series")); len(all) != len(w.a.seriesList(t)) {
+		t.Errorf("the tenant's series: %d, want %d", len(all), len(w.a.seriesList(t)))
 	}
 
 	// One instance by its UIDs; by a series UID alone; by an attribute of
@@ -154,15 +154,15 @@ func TestDICOMwebSearchAnswersTheCatalog(t *testing.T) {
 		one = u
 		break
 	}
-	byUID := results(t, w.get(t, "instances?StudyInstanceUID="+one.study+"&SeriesInstanceUID="+one.series+"&SOPInstanceUID="+one.sop))
+	byUID := results(t, w.get(t, "instances?StudyInstanceUID="+one.studyUID+"&SeriesInstanceUID="+one.seriesUID+"&SOPInstanceUID="+one.sop))
 	if len(byUID) != 1 || value(byUID[0], "00080018") != one.sop {
 		t.Errorf("an instance by its UIDs: %v", byUID)
 	}
-	if got := results(t, w.get(t, "series?SeriesInstanceUID="+one.series)); len(got) != 1 || value(got[0], "0020000D") != one.study {
+	if got := results(t, w.get(t, "series?SeriesInstanceUID="+one.seriesUID)); len(got) != 1 || value(got[0], "0020000D") != one.studyUID {
 		t.Errorf("a series by its UID: %v", got)
 	}
 	class := value(byUID[0], "00080016")
-	byClass := results(t, w.get(t, "studies/"+one.study+"/series/"+one.series+"/instances?SOPClassUID="+class))
+	byClass := results(t, w.get(t, "studies/"+one.studyUID+"/series/"+one.seriesUID+"/instances?SOPClassUID="+class))
 	if len(byClass) == 0 {
 		t.Error("an instance by its SOP Class UID from its metadata file is not found")
 	}
@@ -172,16 +172,16 @@ func TestDICOMwebSearchAnswersTheCatalog(t *testing.T) {
 		}
 	}
 
-	// Keys by index: a subject, a range of study dates, a modality, a
+	// Keys by index: a patient, a range of study dates, a modality, a
 	// description's prefix.
-	sess, err := w.a.p.ListSessions(ctx, tenant.SessionFilter{}, master.Page{Limit: 1})
+	sess, err := w.a.p.ListStudies(ctx, tenant.StudyFilter{}, master.Page{Limit: 1})
 	if err != nil || len(sess.Items) == 0 {
 		t.Fatal(err)
 	}
 	s0 := sess.Items[0]
-	for _, r := range results(t, w.get(t, "studies?PatientID="+s0.SubjectLabel)) {
-		if value(r, "00100020") != s0.SubjectLabel {
-			t.Errorf("PatientID=%s answered %v", s0.SubjectLabel, r)
+	for _, r := range results(t, w.get(t, "studies?PatientID="+s0.PatientLabel)) {
+		if value(r, "00100020") != s0.PatientLabel {
+			t.Errorf("PatientID=%s answered %v", s0.PatientLabel, r)
 		}
 	}
 	if s0.StudyDate != "" {
@@ -254,9 +254,9 @@ func TestDICOMwebSearchAnswersTheCatalog(t *testing.T) {
 // instance only; 404 for what the tenant does not hold.
 func TestDICOMwebRetrieveAnswersTheArchivedBytes(t *testing.T) {
 	w := newWebFixture(t)
-	for st, series := range w.studies() {
+	for st, seriesUID := range w.studyUIDs() {
 		n := 0
-		for _, sops := range series {
+		for _, sops := range seriesUID {
 			n += len(sops)
 		}
 		parts := partsOf(t, w.get(t, "studies/"+st, "Accept", acceptStored), "application/dicom")
@@ -265,7 +265,7 @@ func TestDICOMwebRetrieveAnswersTheArchivedBytes(t *testing.T) {
 		}
 		for _, p := range parts {
 			u := uidsOfFile(t, p.body)
-			if !bytes.Equal(p.body, w.a.sent[u.sop]) || u.study != st {
+			if !bytes.Equal(p.body, w.a.sent[u.sop]) || u.studyUID != st {
 				t.Errorf("study %s: a part is not the bytes received", st)
 			}
 			h, _ := header.Read(bytes.NewReader(p.body), int64(len(p.body)))
@@ -273,7 +273,7 @@ func TestDICOMwebRetrieveAnswersTheArchivedBytes(t *testing.T) {
 				t.Errorf("a part's Content-Type %q, its file is %s", p.contentType, h.TransferSyntaxUID)
 			}
 		}
-		for se, sops := range series {
+		for se, sops := range seriesUID {
 			if got := partsOf(t, w.get(t, "studies/"+st+"/series/"+se, "Accept", acceptStored), "application/dicom"); len(got) != len(sops) {
 				t.Errorf("series %s: %d parts, want %d", se, len(got), len(sops))
 			}
@@ -291,7 +291,7 @@ func TestDICOMwebRetrieveAnswersTheArchivedBytes(t *testing.T) {
 	// The MR study holds Explicit VR Little Endian, RLE and JPEG 2000
 	// instances of one series.
 	mr := uidsOfFile(t, corpusFile(t, "MR_small.dcm"))
-	def := w.get(t, "studies/"+mr.study, "Accept", `multipart/related; type="application/dicom"`)
+	def := w.get(t, "studies/"+mr.studyUID, "Accept", `multipart/related; type="application/dicom"`)
 	if def.status != http.StatusPartialContent {
 		t.Errorf("Explicit VR Little Endian of a mixed study: %d, want 206", def.status)
 	}
@@ -300,13 +300,13 @@ func TestDICOMwebRetrieveAnswersTheArchivedBytes(t *testing.T) {
 			t.Errorf("a part of another syntax: %q", p.contentType)
 		}
 	}
-	if a := w.get(t, "studies/"+mr.study, "Accept", `multipart/related; type="application/dicom"; transfer-syntax=1.2.840.10008.1.2.4.80`); a.status != http.StatusNotAcceptable {
+	if a := w.get(t, "studies/"+mr.studyUID, "Accept", `multipart/related; type="application/dicom"; transfer-syntax=1.2.840.10008.1.2.4.80`); a.status != http.StatusNotAcceptable {
 		t.Errorf("a syntax none is held in: %d, want 406", a.status)
 	}
-	if a := w.get(t, "studies/"+mr.study, "Accept", "application/dicom"); a.status != http.StatusNotAcceptable {
+	if a := w.get(t, "studies/"+mr.studyUID, "Accept", "application/dicom"); a.status != http.StatusNotAcceptable {
 		t.Errorf("a bare study: %d, want 406", a.status)
 	}
-	for _, rest := range []string{"studies/1.2.3.999", "studies/" + mr.study + "/series/1.2.3.999", "studies/" + mr.study + "/series/" + mr.series + "/instances/1.2.3.999"} {
+	for _, rest := range []string{"studies/1.2.3.999", "studies/" + mr.studyUID + "/series/1.2.3.999", "studies/" + mr.studyUID + "/series/" + mr.seriesUID + "/instances/1.2.3.999"} {
 		if a := w.get(t, rest, "Accept", acceptStored); a.status != http.StatusNotFound {
 			t.Errorf("%s: %d, want 404", rest, a.status)
 		}
@@ -322,8 +322,8 @@ func TestDICOMwebMetadataAndBulkData(t *testing.T) {
 	w := newWebFixture(t)
 	c := w.f.as(w.f.lab1Reader)
 	checked := 0
-	for st, series := range w.studies() {
-		for se, sops := range series {
+	for st, seriesUID := range w.studyUIDs() {
+		for se, sops := range seriesUID {
 			got := results(t, w.get(t, "studies/"+st+"/series/"+se+"/metadata"))
 			if len(got) != len(sops) {
 				t.Fatalf("series %s: %d instances of metadata, want %d", se, len(got), len(sops))
@@ -332,7 +332,7 @@ func TestDICOMwebMetadataAndBulkData(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			path := label.Path{Subject: labels.Session.SubjectLabel, Session: labels.Session.SessionLabel, Scan: labels.Scans[se]}
+			path := label.Path{Patient: labels.Study.PatientLabel, Study: labels.Study.StudyLabel, Series: labels.Series[se]}
 			for _, r := range got {
 				sop := value(r, "00080018")
 				res, err := c.metadata.GetInstanceMetadata(context.Background(), instanceRequest(path, sop))
@@ -411,7 +411,7 @@ func TestDICOMwebFramesAreTheStoredBytes(t *testing.T) {
 		}
 		return b
 	}
-	base := "studies/" + u.study + "/series/" + u.series + "/instances/" + u.sop + "/frames/"
+	base := "studies/" + u.studyUID + "/series/" + u.seriesUID + "/instances/" + u.sop + "/frames/"
 	parts := partsOf(t, w.get(t, base+"3,1"), "image/jpeg")
 	if len(parts) != 2 || !bytes.Equal(parts[0].body, frame(3)) || !bytes.Equal(parts[1].body, frame(1)) {
 		t.Fatalf("frames 3,1: %d parts", len(parts))
@@ -443,7 +443,7 @@ func TestDICOMwebIsClosedAndAudited(t *testing.T) {
 		one = u
 		break
 	}
-	rest := "studies/" + one.study + "/series/" + one.series + "/instances/" + one.sop + "/metadata"
+	rest := "studies/" + one.studyUID + "/series/" + one.seriesUID + "/instances/" + one.sop + "/metadata"
 	for _, c := range []struct {
 		name   string
 		as     caller
@@ -458,7 +458,7 @@ func TestDICOMwebIsClosedAndAudited(t *testing.T) {
 		}
 	}
 	ok := w.get(t, rest)
-	search := w.get(t, "studies?StudyInstanceUID="+one.study+"&ModalitiesInStudy=MR")
+	search := w.get(t, "studies?StudyInstanceUID="+one.studyUID+"&ModalitiesInStudy=MR")
 	log := w.f.tenantLog("lab1")
 	for _, c := range []struct {
 		answer         httpAnswer
@@ -481,7 +481,7 @@ func TestDICOMwebIsClosedAndAudited(t *testing.T) {
 		for _, v := range e.Details {
 			text += v
 		}
-		for _, u := range []string{one.study, one.series, one.sop} {
+		for _, u := range []string{one.studyUID, one.seriesUID, one.sop} {
 			if strings.Contains(text, u) {
 				t.Errorf("an entry holds a UID: %+v", e)
 			}
@@ -513,8 +513,8 @@ func TestDICOMwebNeedReadsThePath(t *testing.T) {
 func TestDICOMwebCutsChangedBytes(t *testing.T) {
 	w := newWebFixture(t)
 	mr := uidsOfFile(t, corpusFile(t, "MR_small.dcm"))
-	held := w.a.held(t, scanOf(t, w.a, mr))
-	var in tenant.ScanInstance
+	held := w.a.held(t, seriesPathOf(t, w.a, mr))
+	var in tenant.SeriesInstance
 	for _, h := range held {
 		if h.SOPInstanceUID == mr.sop {
 			in = h
@@ -525,7 +525,7 @@ func TestDICOMwebCutsChangedBytes(t *testing.T) {
 	if _, err := w.a.store.Put(context.Background(), in.Key, bytes.NewReader(changed)); err != nil {
 		t.Fatal(err)
 	}
-	a := w.get(t, "studies/"+mr.study+"/series/"+mr.series, "Accept", acceptStored)
+	a := w.get(t, "studies/"+mr.studyUID+"/series/"+mr.seriesUID, "Accept", acceptStored)
 	if a.status == http.StatusOK && a.readErr == nil && bytes.HasSuffix(bytes.TrimSpace(a.body), []byte("--")) {
 		t.Error("a changed instance was sent in a body that looks whole")
 	}
@@ -534,12 +534,13 @@ func TestDICOMwebCutsChangedBytes(t *testing.T) {
 	}
 }
 
-// scanOf returns the labels of the scan of a file's series.
-func scanOf(t *testing.T, a *archive, u uids) label.Path {
+// seriesPathOf returns the labels of the series of a file's Series Instance
+// UID.
+func seriesPathOf(t *testing.T, a *archive, u uids) label.Path {
 	t.Helper()
-	labels, err := a.p.CatalogLabels(context.Background(), u.study, []string{u.series})
-	if err != nil || labels.Session == nil {
+	labels, err := a.p.CatalogLabels(context.Background(), u.studyUID, []string{u.seriesUID})
+	if err != nil || labels.Study == nil {
 		t.Fatalf("the series is not held: %v", err)
 	}
-	return label.Path{Subject: labels.Session.SubjectLabel, Session: labels.Session.SessionLabel, Scan: labels.Scans[u.series]}
+	return label.Path{Patient: labels.Study.PatientLabel, Study: labels.Study.StudyLabel, Series: labels.Series[u.seriesUID]}
 }

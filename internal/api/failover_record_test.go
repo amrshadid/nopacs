@@ -19,35 +19,35 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// replicaRow returns the replica "copy"'s row of the scan at path.
-func (r *replicaFixture) replicaRow(t *testing.T, path label.Path) tenant.ReplicaScan {
+// replicaRow returns the replica "copy"'s row of the series at path.
+func (r *replicaFixture) replicaRow(t *testing.T, path label.Path) tenant.ReplicaSeries {
 	t.Helper()
 	ctx := context.Background()
-	scan, err := r.a.p.CatalogScan(ctx, path)
+	series, err := r.a.p.CatalogSeries(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	row, err := r.a.p.ReplicaScan(ctx, "copy", scan.SeriesUID)
+	row, err := r.a.p.ReplicaSeries(ctx, "copy", series.SeriesUID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return row
 }
 
-// webInstance returns the DICOMweb path of the instance uid of the scan at
+// webInstance returns the DICOMweb path of the instance uid of the series at
 // path.
 func (r *replicaFixture) webInstance(t *testing.T, path label.Path, uid string) string {
 	t.Helper()
 	ctx := context.Background()
-	scan, err := r.a.p.CatalogScan(ctx, path)
+	series, err := r.a.p.CatalogSeries(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	sess, err := r.a.p.CatalogSession(ctx, path.Subject, path.Session)
+	sess, err := r.a.p.CatalogStudy(ctx, path.Patient, path.Study)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return webPath("studies/" + sess.StudyUID + "/series/" + scan.SeriesUID + "/instances/" + uid)
+	return webPath("studies/" + sess.StudyUID + "/series/" + series.SeriesUID + "/instances/" + uid)
 }
 
 // lastEntry returns the last entry of lab1's audit log made by method.
@@ -65,8 +65,8 @@ func (r *replicaFixture) lastEntry(t *testing.T, method string) master.AuditEntr
 	return *last
 }
 
-// TestMissingMetadataFileKeepsTheReplicaServing guards a scan whose
-// metadata file neither the primary nor the replica in step holds (a scan
+// TestMissingMetadataFileKeepsTheReplicaServing guards a series whose
+// metadata file neither the primary nor the replica in step holds (a series
 // archived before metadata files were written, which the replicator does
 // not copy): the metadata read fails as data loss, the replica's row stays
 // in step, and an instance the replica served before it is served after it
@@ -141,8 +141,8 @@ func TestWholeRangeIsChecked(t *testing.T) {
 }
 
 // TestMetadataNamesTheStoragesThatServed guards the audit entries of the
-// metadata service: with the scan's metadata file missing from the
-// primary, GetInstanceMetadata and GetScanMetadata answer from the replica
+// metadata service: with the series' metadata file missing from the
+// primary, GetInstanceMetadata and GetSeriesMetadata answer from the replica
 // in step, and each entry names the replica as having served it.
 func TestMetadataNamesTheStoragesThatServed(t *testing.T) {
 	r := newReplicaFixture(t)
@@ -163,11 +163,11 @@ func TestMetadataNamesTheStoragesThatServed(t *testing.T) {
 	if en := r.lastEntry(t, nopacsv1connect.MetadataServiceGetInstanceMetadataProcedure); !strings.Contains(en.Details["served_by"], "copy") {
 		t.Errorf("GetInstanceMetadata's entry is %+v, want served by copy", en)
 	}
-	if _, err := m.GetScanMetadata(ctx, scanRequest(path)); err != nil {
-		t.Fatalf("GetScanMetadata: %v", err)
+	if _, err := m.GetSeriesMetadata(ctx, seriesRequest(path)); err != nil {
+		t.Fatalf("GetSeriesMetadata: %v", err)
 	}
-	if en := r.lastEntry(t, nopacsv1connect.MetadataServiceGetScanMetadataProcedure); !strings.Contains(en.Details["served_by"], "copy") || en.Details["instances"] == "" {
-		t.Errorf("GetScanMetadata's entry is %+v, want served by copy, with its count of instances", en)
+	if en := r.lastEntry(t, nopacsv1connect.MetadataServiceGetSeriesMetadataProcedure); !strings.Contains(en.Details["served_by"], "copy") || en.Details["instances"] == "" {
+		t.Errorf("GetSeriesMetadata's entry is %+v, want served by copy, with its count of instances", en)
 	}
 }
 
@@ -179,7 +179,7 @@ func TestFramesTurnToTheReplica(t *testing.T) {
 	ctx := context.Background()
 	c := r.f.lab1Reader
 	const accept = `multipart/related; type="application/octet-stream"`
-	for _, p := range r.a.scans(t) {
+	for _, p := range r.a.seriesList(t) {
 		for _, h := range r.a.held(t, p) {
 			url := r.webInstance(t, p, h.SOPInstanceUID) + "/frames/1"
 			before := r.s.get(t, http.MethodGet, url, c, "Accept", accept)

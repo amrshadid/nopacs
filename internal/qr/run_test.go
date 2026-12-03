@@ -153,8 +153,8 @@ func TestATranscodeTooLargeIsRefused(t *testing.T) {
 	if f := st.progress[0].Failures[0]; f.Code != tenant.FailureSyntaxNotAccepted || f.Detail != whyTooLarge {
 		t.Errorf("the refusal is listed %+v", f)
 	}
-	small := planned{in: tenant.ScanInstance{Size: 10}}
-	big := planned{in: tenant.ScanInstance{Size: 10}, decoded: 2 << 20}
+	small := planned{in: tenant.SeriesInstance{Size: 10}}
+	big := planned{in: tenant.SeriesInstance{Size: 10}, decoded: 2 << 20}
 	if !transcodes(false, []planned{small}, 1<<20) || transcodes(false, []planned{small, big}, 1<<20) || !transcodes(true, []planned{big}, 1<<20) {
 		t.Error("a move transcodes with an instance past the bound, or a get does not")
 	}

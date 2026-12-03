@@ -39,14 +39,14 @@ func (u unanswered) AbortHoldRelease(ctx context.Context, id string, seq int64) 
 	return u.db.AbortHoldRelease(ctx, id, seq)
 }
 
-// releaseUnanswered places a hold of the rig's first subject, then
+// releaseUnanswered places a hold of the rig's first patient, then
 // releases it through a database whose ReleaseHold does not answer, and
 // returns the hold and the bytes of the released record its primary held
 // when the release was sent, as someone with access to the storage could
 // keep them.
 func releaseUnanswered(t *testing.T, r *rig) (tenant.Hold, []byte) {
 	t.Helper()
-	h := r.place(r.writer(), r.subjects[0])
+	h := r.place(r.writer(), r.patients[0])
 	var kept []byte
 	w, err := New(r.config(unanswered{db: r.db, before: func() { kept = r.rawRecord(testkit.GenStorage, h.ID) }}))
 	if err != nil {
@@ -128,7 +128,7 @@ func TestAKeptReleasedRecordDoesNotSuppressTheHold(t *testing.T) {
 // so the record and the row agree and the hold is adopted after a loss.
 func TestAReleaseThatFailsOnTheStorageFinishesOnRetryOfThePass(t *testing.T) {
 	r := newRig(t)
-	h := r.place(r.writer(), r.subjects[0])
+	h := r.place(r.writer(), r.patients[0])
 	r.stores[testkit.GenStorage].fail.Store(true)
 	if _, err := r.writer().Release(r.ctx, Releasing{ID: h.ID, Reason: "settled", Audit: r.audit()}); err == nil {
 		t.Fatal("a release whose primary refuses the record succeeded")
@@ -163,7 +163,7 @@ func TestAReleaseThatFailsOnTheStorageFinishesOnRetryOfThePass(t *testing.T) {
 // records, so nothing is owed after.
 func TestAReleaseLeftUnderWayIsEndedOnceStale(t *testing.T) {
 	r := newRig(t)
-	h := r.place(r.writer(), r.subjects[0])
+	h := r.place(r.writer(), r.patients[0])
 	w, err := New(r.config(unanswered{db: r.db, abortToo: true}))
 	if err != nil {
 		t.Fatal(err)

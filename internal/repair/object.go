@@ -25,10 +25,10 @@ type target struct {
 	// most manifest.MaxBytes.
 	size int64
 	sum  [sha256.Size]byte
-	// series is the scan's Series Instance UID; uid the instance's SOP
+	// series is the series' Series Instance UID; uid the instance's SOP
 	// Instance UID, empty for a manifest; revision the object's.
-	series, uid string
-	revision    int
+	seriesUID, uid string
+	revision       int
 }
 
 // measured is an object read whole: its size and SHA-256, or missing.
@@ -66,12 +66,12 @@ func (u *run) mend(f tenant.ScrubFinding) (Outcome, error) {
 	if err != nil {
 		return retry("the storage's row could not be read", err)
 	}
-	names, err := u.inStep(t.series)
+	names, err := u.inStep(t.seriesUID)
 	if err != nil {
 		return retry("the replicas in step could not be read", err)
 	}
 	if len(names) == 0 {
-		return refuse("no good copy: no replica is in step for the scan at the catalog's manifest")
+		return refuse("no good copy: no replica is in step for the series at the catalog's manifest")
 	}
 	first, err := u.replicaRow(names[0])
 	if err != nil {
@@ -126,7 +126,7 @@ func (u *run) finish(f tenant.ScrubFinding, t target, from string, found measure
 	}
 	// The record comes before any byte is written: whatever happens to the
 	// put, what the damaged object was stays known.
-	// The record also holds the scan still until the repair ends: no
+	// The record also holds the series still until the repair ends: no
 	// correction of it and no reception's commit to it lands meanwhile, and
 	// it is refused while either is under way or the catalog no longer
 	// names the bytes expected.
@@ -139,16 +139,16 @@ func (u *run) finish(f tenant.ScrubFinding, t target, from string, found measure
 	case errors.Is(err, tenant.ErrRepairJobEnded):
 		// Canceled while it ran: nothing more is put, and the walk ends.
 		return Outcome{}, errJobEnded
-	case errors.Is(err, tenant.ErrScanRepairing):
+	case errors.Is(err, tenant.ErrSeriesRepairing):
 		// An earlier attempt's hold of this object has not run out.
-		return Outcome{Finding: f.ID, Kind: Retry, Reason: tenant.ScanRepairing}, nil
+		return Outcome{Finding: f.ID, Kind: Retry, Reason: tenant.SeriesRepairing}, nil
 	case fault.KindOf(err) == fault.Precondition, fault.KindOf(err) == fault.NotFound:
 		return Outcome{Finding: f.ID, Kind: Skipped, Reason: fault.Message(err)}, nil
 	case err != nil:
 		return retry("the repair could not be recorded", err)
 	}
-	// Every way out of the object but its end lets the scan go at once: a
-	// hold left to run out would refuse every change of the scan, and every
+	// Every way out of the object but its end lets the series go at once: a
+	// hold left to run out would refuse every change of the series, and every
 	// reception to it, for the rest of a job that may take hours.
 	ended := false
 	defer func() {
@@ -189,7 +189,7 @@ func (u *run) finish(f tenant.ScrubFinding, t target, from string, found measure
 	case err != nil:
 		return retry("the repair could not be ended", err)
 	case done.Changed:
-		// The hold ran out and the scan changed meanwhile: the finding stays
+		// The hold ran out and the series changed meanwhile: the finding stays
 		// for a scrub to read again, and the key put is recorded as an
 		// orphan with the end.
 		return Outcome{Finding: f.ID, Kind: Skipped, Reason: tenant.RepairCatalogChanged}, nil
@@ -221,7 +221,7 @@ func (u *run) retry(f tenant.ScrubFinding, reason string, err error) (Outcome, e
 // the lease's last renewal returned and the due the hold was recorded
 // under (heldUntil less tenant.RepairHoldGrace): a worker that loses the
 // database mid-put cannot let its hold go, and the hold runs out a grace
-// after that due, so the put has ended before any change of the scan can
+// after that due, so the put has ended before any change of the series can
 // be taken.
 func (u *run) put(from string, t target, heldUntil time.Time) (string, error) {
 	src, err := u.source(from)
@@ -331,7 +331,7 @@ func (u *run) replicaDamage(replica string, t target, m measured) error {
 	}
 	ctx, cancel := context.WithTimeout(u.ctx, opTimeout)
 	defer cancel()
-	_, err := u.r.cfg.DB.RecordReplicaDamage(ctx, tenant.ReplicaDamageRecord{Fence: &u.fence, Replica: replica, SeriesUID: t.series, Damage: d})
+	_, err := u.r.cfg.DB.RecordReplicaDamage(ctx, tenant.ReplicaDamageRecord{Fence: &u.fence, Replica: replica, SeriesUID: t.seriesUID, Damage: d})
 	if err != nil {
 		return err
 	}
@@ -344,25 +344,25 @@ func (u *run) replicaDamage(replica string, t target, m measured) error {
 func (u *run) target(f tenant.ScrubFinding) (target, string, error) {
 	ctx, cancel := context.WithTimeout(u.ctx, opTimeout)
 	defer cancel()
-	scan, err := u.r.cfg.DB.CatalogScan(ctx, f.Path)
+	series, err := u.r.cfg.DB.CatalogSeries(ctx, f.Path)
 	switch {
 	case fault.KindOf(err) == fault.NotFound:
-		return target{}, "the catalog no longer holds the scan", nil
+		return target{}, "the catalog no longer holds the series", nil
 	case err != nil:
 		return target{}, "", err
-	case scan.Storage != u.job.Storage:
-		return target{}, "the scan is on another storage now", nil
+	case series.Storage != u.job.Storage:
+		return target{}, "the series is on another storage now", nil
 	}
-	t := target{key: f.Key, series: scan.SeriesUID, revision: f.Revision}
+	t := target{key: f.Key, seriesUID: series.SeriesUID, revision: f.Revision}
 	if f.Kind == tenant.FindingManifestDamaged {
 		key, err := layout.ManifestKey(f.Path)
 		if err != nil || key != f.Key {
-			return target{}, "the finding's key is not its scan's manifest", nil
+			return target{}, "the finding's key is not its series' manifest", nil
 		}
-		if scan.ManifestSHA256.IsZero() {
-			return target{}, "the catalog holds no manifest digest of the scan", nil
+		if series.ManifestSHA256.IsZero() {
+			return target{}, "the catalog holds no manifest digest of the series", nil
 		}
-		t.size, t.sum, t.revision = -1, scan.ManifestSHA256, 0
+		t.size, t.sum, t.revision = -1, series.ManifestSHA256, 0
 		return t, "", nil
 	}
 	if f.SOPInstanceUID == "" {
@@ -387,14 +387,14 @@ func (u *run) target(f tenant.ScrubFinding) (target, string, error) {
 
 // inStep returns the replicas in step for the series at the catalog's
 // manifest digest, narrowed to the job's replica when it names one.
-func (u *run) inStep(series string) ([]string, error) {
+func (u *run) inStep(seriesUID string) ([]string, error) {
 	ctx, cancel := context.WithTimeout(u.ctx, opTimeout)
 	defer cancel()
-	m, err := u.r.cfg.DB.InStepReplicas(ctx, []string{series})
+	m, err := u.r.cfg.DB.InStepReplicas(ctx, []string{seriesUID})
 	if err != nil {
 		return nil, err
 	}
-	names := m[series]
+	names := m[seriesUID]
 	if u.job.From == "" {
 		return names, nil
 	}
@@ -433,8 +433,8 @@ func (u *run) measure(s Source, t target) (measured, error) {
 }
 
 // ownObject reports whether key, the catalog's key of the instance uid in
-// the scan at path, is the layout's key of that very instance (any
-// revision). The scan's manifest refuses a line whose key names another
+// the series at path, is the layout's key of that very instance (any
+// revision). The series' manifest refuses a line whose key names another
 // instance, so such an object holds that instance's file alone (one
 // instance per object); a key the layout does not give the instance may be
 // an object other files share, of which the catalog names no checksum
@@ -450,14 +450,14 @@ func (u *run) objectTimeout() time.Duration { return u.r.cfg.ObjectTimeout }
 
 // release lets go the hold of the repair of id, under its own short bound
 // and whatever became of the run's context: a stop or a failed object
-// never leaves its scan held until the hold runs out. A release that fails
+// never leaves its series held until the hold runs out. A release that fails
 // (the database not answering, the lease lost) leaves the hold to run out
 // by itself, which is safe, only slower.
 func (u *run) release(id string) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(u.ctx), releaseTimeout)
 	defer cancel()
 	if err := u.r.cfg.DB.ReleaseRepair(ctx, u.fence, id); err != nil {
-		u.r.log.Warn("repairs: a repair's hold of its scan could not be let go; it runs out by itself", "job", u.job.ID,
+		u.r.log.Warn("repairs: a repair's hold of its series could not be let go; it runs out by itself", "job", u.job.ID,
 			"kind", fault.KindOf(err).String())
 	}
 }

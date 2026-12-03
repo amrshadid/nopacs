@@ -182,9 +182,9 @@ func TestMaskedKeyIsOfferedNeitherQueryNorRetrieve(t *testing.T) {
 func addReport(r *rig, id string) {
 	r.fake.SetRetrieveReport("lab1", id, &v1.RetrieveReport{Studies: []*v1.RetrieveStudyReport{
 		{Unit: 0, ArchivedStudyInstanceUid: "2.25.1111", State: v1.RetrieveStudyState_RETRIEVE_STUDY_STATE_DONE, Expected: 10, NodeCompleted: 10,
-			Received: 10, Archived: 10, SubjectLabel: "sub-aaa", SessionLabel: "ses-bbb", Receptions: 1},
+			Received: 10, Archived: 10, PatientLabel: "pat-aaa", StudyLabel: "stu-bbb", Receptions: 1},
 		{Unit: 1, ArchivedStudyInstanceUid: "2.25.2222", State: v1.RetrieveStudyState_RETRIEVE_STUDY_STATE_DONE, Expected: -1, NodeCompleted: 8, NodeFailed: 1, NodeWarning: 2,
-			NodeFailedUids: 1, Received: 8, Archived: 6, Duplicate: 1, Quarantined: 1, SubjectLabel: "sub-ccc", SessionLabel: "ses-ddd", Receptions: 2,
+			NodeFailedUids: 1, Received: 8, Archived: 6, Duplicate: 1, Quarantined: 1, PatientLabel: "pat-ccc", StudyLabel: "stu-ddd", Receptions: 2,
 			QuarantinedByReason: []*v1.RetrieveQuarantineCount{{Reason: v1.QuarantineReason_QUARANTINE_REASON_BAD_UID, Files: 1}},
 			MissingInstanceUids: []string{"2.25.2222.1", "2.25.2222.2"}, MissingNotListed: 3, Differs: true, Detail: "fewer instances arrived than the node sent"},
 		{Unit: 2, State: v1.RetrieveStudyState_RETRIEVE_STUDY_STATE_FAILED, Expected: 4, Differs: true, Detail: "the node refused the request", NodeStatus: 41984},
@@ -211,7 +211,7 @@ func TestRetrieveReportShowsEachStudy(t *testing.T) {
 		addReport(r, id)
 		r.expectWhole("R report")
 		r.key("R")
-		r.expect("Report of retrieve "+id+"  [3 rows]", "$ nopacs job report lab1 "+id, "STATE", "● done", "● differs", "● failed", "sub-aaa/ses-bbb", "job "+id+" is queued")
+		r.expect("Report of retrieve "+id+"  [3 rows]", "$ nopacs job report lab1 "+id, "STATE", "● done", "● differs", "● failed", "pat-aaa/stu-bbb", "job "+id+" is queued")
 		if w >= 100 {
 			r.expect("EXPECTED", "QUARANTINED", "?", "2.25.1111")
 		}
@@ -219,7 +219,7 @@ func TestRetrieveReportShowsEachStudy(t *testing.T) {
 		r.expect("Study 1", "2.25.2222", "8 sent, 1 failed, 2 warned", "8 received, 6 archived, 1 duplicate, 1 quarantined", "fewer instances arrived than the node sent")
 		r.key("enter")
 		r.expect("Study 1 of retrieve " + id)
-		r.expectWhole("Archived UID", "2.25.2222", "sub-ccc/ses-ddd", "differs", "The node said", "What arrived",
+		r.expectWhole("Archived UID", "2.25.2222", "pat-ccc/stu-ddd", "differs", "The node said", "What arrived",
 			"1 file held as bad-uid", "5 instances the node holds and the catalog does not", "2.25.2222.1", "2.25.2222.2", "and 3 more, not listed",
 			"fewer instances arrived than the node sent", "Failed UIDs")
 		r.key("esc", "down")

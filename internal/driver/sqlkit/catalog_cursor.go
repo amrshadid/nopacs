@@ -14,8 +14,8 @@ import (
 // bound to the list, its filter, its order and the tenant (Binding). A
 // cursor carries a checksum, not a secret, so anyone who knows what it is
 // bound to can write one; its key is therefore checked against the filter
-// before it reaches a statement (subjectKeyFits, sessionKeyFits,
-// scanKeyFits), and one that does not fit is refused as any other bad
+// before it reaches a statement (patientKeyFits, studyKeyFits,
+// seriesKeyFits), and one that does not fit is refused as any other bad
 // page token is.
 
 // CatalogKey is the key of one catalog row, read with it, from which the
@@ -25,10 +25,10 @@ type CatalogKey struct {
 	ID int64
 	// Created is when the row was first archived.
 	Created time.Time
-	// SubjectFolded, SessionFolded and Folded are the folded labels of its
-	// subject, its session and its own, down to its level.
-	SubjectFolded, SessionFolded, Folded string
-	// StudyDate is a session's study date; DescriptionFolded a scan's
+	// PatientFolded, StudyFolded and Folded are the folded labels of its
+	// patient, its study and its own, down to its level.
+	PatientFolded, StudyFolded, Folded string
+	// StudyDate is a study's study date; DescriptionFolded a series'
 	// folded series description.
 	StudyDate, DescriptionFolded string
 }
@@ -36,26 +36,26 @@ type CatalogKey struct {
 // The levels of the catalog a list answers, which say how many folded
 // labels its key holds.
 const (
-	levelSubjects = 1
-	levelSessions = 2
-	levelScans    = 3
+	levelPatients = 1
+	levelStudies  = 2
+	levelSeries   = 3
 )
 
-// subjectFilterParts returns what a subject list's cursor is bound to: its
+// patientFilterParts returns what a patient list's cursor is bound to: its
 // order and every field of its filter.
-func subjectFilterParts(f tenant.SubjectFilter) []string {
-	return []string{ListCatalogSubjects, f.Order.String(), f.LabelPrefix, MicrosText(f.Range.Start), MicrosText(f.Range.End)}
+func patientFilterParts(f tenant.PatientFilter) []string {
+	return []string{ListCatalogPatients, f.Order.String(), f.LabelPrefix, MicrosText(f.Range.Start), MicrosText(f.Range.End)}
 }
 
-// sessionFilterParts returns what a session list's cursor is bound to.
-func sessionFilterParts(f tenant.SessionFilter) []string {
-	return []string{ListCatalogSessions, f.Order.String(), f.SubjectLabel, f.LabelPrefix, f.StudyDateStart, f.StudyDateEnd,
+// studyFilterParts returns what a study list's cursor is bound to.
+func studyFilterParts(f tenant.StudyFilter) []string {
+	return []string{ListCatalogStudies, f.Order.String(), f.PatientLabel, f.LabelPrefix, f.StudyDateStart, f.StudyDateEnd,
 		f.Modality, f.Receiver, MicrosText(f.Range.Start), MicrosText(f.Range.End), strconv.Itoa(int(f.Originals))}
 }
 
-// scanFilterParts returns what a scan list's cursor is bound to.
-func scanFilterParts(f tenant.ScanFilter) []string {
-	return []string{ListCatalogScans, f.Order.String(), f.SubjectLabel, f.SessionLabel, f.LabelPrefix, f.Modality,
+// seriesFilterParts returns what a series list's cursor is bound to.
+func seriesFilterParts(f tenant.SeriesFilter) []string {
+	return []string{ListCatalogSeries, f.Order.String(), f.PatientLabel, f.StudyLabel, f.LabelPrefix, f.Modality,
 		f.DescriptionPrefix, f.Receiver, MicrosText(f.Range.Start), MicrosText(f.Range.End), strconv.Itoa(int(f.Originals))}
 }
 
@@ -66,12 +66,12 @@ func keyFields(order tenant.CatalogOrder, level int, k CatalogKey) []string {
 	switch order {
 	case tenant.OrderLabel:
 		switch level {
-		case levelSubjects:
+		case levelPatients:
 			return []string{k.Folded}
-		case levelSessions:
-			return []string{k.SubjectFolded, k.Folded}
+		case levelStudies:
+			return []string{k.PatientFolded, k.Folded}
 		}
-		return []string{k.SubjectFolded, k.SessionFolded, k.Folded}
+		return []string{k.PatientFolded, k.StudyFolded, k.Folded}
 	case tenant.OrderStudyDate:
 		return []string{k.StudyDate, id}
 	case tenant.OrderSeriesDescription:
@@ -106,12 +106,12 @@ func catalogAfter(page master.Page, list, binding string, order tenant.CatalogOr
 	switch order {
 	case tenant.OrderLabel:
 		switch level {
-		case levelSubjects:
+		case levelPatients:
 			k.Folded = f[0]
-		case levelSessions:
-			k.SubjectFolded, k.Folded = f[0], f[1]
+		case levelStudies:
+			k.PatientFolded, k.Folded = f[0], f[1]
 		default:
-			k.SubjectFolded, k.SessionFolded, k.Folded = f[0], f[1], f[2]
+			k.PatientFolded, k.StudyFolded, k.Folded = f[0], f[1], f[2]
 		}
 	case tenant.OrderStudyDate:
 		k.StudyDate = f[0]
@@ -167,22 +167,22 @@ func timeFits(k CatalogKey, r tenant.TimeRange) bool {
 	return r.End.IsZero() || at < r.End.UnixMicro()
 }
 
-// subjectKeyFits reports whether k is the key of a subject f keeps.
-func subjectKeyFits(f tenant.SubjectFilter, k CatalogKey) bool {
+// patientKeyFits reports whether k is the key of a patient f keeps.
+func patientKeyFits(f tenant.PatientFilter, k CatalogKey) bool {
 	if f.Order == tenant.OrderLabel {
 		return foldedWithPrefix(k.Folded, f.LabelPrefix)
 	}
 	return timeFits(k, f.Range)
 }
 
-// sessionKeyFits reports whether k is the key of a session f keeps.
-func sessionKeyFits(f tenant.SessionFilter, k CatalogKey) bool {
+// studyKeyFits reports whether k is the key of a study f keeps.
+func studyKeyFits(f tenant.StudyFilter, k CatalogKey) bool {
 	switch f.Order {
 	case tenant.OrderLabel:
-		if f.SubjectLabel != "" {
-			return k.SubjectFolded == label.Fold(f.SubjectLabel) && foldedWithPrefix(k.Folded, f.LabelPrefix)
+		if f.PatientLabel != "" {
+			return k.PatientFolded == label.Fold(f.PatientLabel) && foldedWithPrefix(k.Folded, f.LabelPrefix)
 		}
-		return foldedLabel(k.SubjectFolded) && foldedLabel(k.Folded)
+		return foldedLabel(k.PatientFolded) && foldedLabel(k.Folded)
 	case tenant.OrderStudyDate:
 		return k.ID > 0 && tenant.ValidStudyDate(k.StudyDate) && k.StudyDate >= f.StudyDateStart &&
 			(f.StudyDateEnd == "" || k.StudyDate <= f.StudyDateEnd)
@@ -190,18 +190,18 @@ func sessionKeyFits(f tenant.SessionFilter, k CatalogKey) bool {
 	return timeFits(k, f.Range)
 }
 
-// scanKeyFits reports whether k is the key of a scan f keeps.
-func scanKeyFits(f tenant.ScanFilter, k CatalogKey) bool {
+// seriesKeyFits reports whether k is the key of a series f keeps.
+func seriesKeyFits(f tenant.SeriesFilter, k CatalogKey) bool {
 	switch f.Order {
 	case tenant.OrderLabel:
 		switch {
-		case f.SessionLabel != "":
-			return k.SubjectFolded == label.Fold(f.SubjectLabel) && k.SessionFolded == label.Fold(f.SessionLabel) &&
+		case f.StudyLabel != "":
+			return k.PatientFolded == label.Fold(f.PatientLabel) && k.StudyFolded == label.Fold(f.StudyLabel) &&
 				foldedWithPrefix(k.Folded, f.LabelPrefix)
-		case f.SubjectLabel != "":
-			return k.SubjectFolded == label.Fold(f.SubjectLabel) && foldedLabel(k.SessionFolded) && foldedLabel(k.Folded)
+		case f.PatientLabel != "":
+			return k.PatientFolded == label.Fold(f.PatientLabel) && foldedLabel(k.StudyFolded) && foldedLabel(k.Folded)
 		}
-		return foldedLabel(k.SubjectFolded) && foldedLabel(k.SessionFolded) && foldedLabel(k.Folded)
+		return foldedLabel(k.PatientFolded) && foldedLabel(k.StudyFolded) && foldedLabel(k.Folded)
 	case tenant.OrderSeriesDescription:
 		return k.ID > 0 && tenant.IsFoldedDescription(k.DescriptionFolded) &&
 			strings.HasPrefix(k.DescriptionFolded, tenant.FoldDescriptionPrefix(f.DescriptionPrefix))
@@ -209,7 +209,7 @@ func scanKeyFits(f tenant.ScanFilter, k CatalogKey) bool {
 	return timeFits(k, f.Range)
 }
 
-// heldAfter checks page and decodes the cursor of a scan's held instances,
+// heldAfter checks page and decodes the cursor of a series' held instances,
 // made for the same binding: the SOP Instance UID of the last instance
 // answered, which must be a UID; or "" for the first page.
 func heldAfter(page master.Page, binding string) (string, error) {

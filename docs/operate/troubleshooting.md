@@ -112,7 +112,7 @@ and `nopacs receiver show <tenant> <name>`.
 ## Reads fail
 
 - **`DATA_LOSS` (exit 1).** A stored file is missing or its bytes do not match the
-  checksum recorded when it was archived. The message names the scan. Mend it from
+  checksum recorded when it was archived. The message names the series. Mend it from
   another copy of the storage; NoPACs never repairs it itself.
 - **`RESOURCE_EXHAUSTED` (exit 7).** Too many reads are open (`read.per-caller`,
   `read.per-server`); try later, or raise the setting.

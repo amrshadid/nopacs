@@ -47,7 +47,7 @@ class ObjectDisposition(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
 class HeldValueKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
     HELD_VALUE_KIND_UNSPECIFIED: _ClassVar[HeldValueKind]
-    HELD_VALUE_KIND_SUBJECT: _ClassVar[HeldValueKind]
+    HELD_VALUE_KIND_PATIENT: _ClassVar[HeldValueKind]
     HELD_VALUE_KIND_STUDY: _ClassVar[HeldValueKind]
     HELD_VALUE_KIND_SERIES: _ClassVar[HeldValueKind]
     HELD_VALUE_KIND_INSTANCE: _ClassVar[HeldValueKind]
@@ -102,7 +102,7 @@ OBJECT_DISPOSITION_HIDDEN: ObjectDisposition
 OBJECT_DISPOSITION_RETAINED: ObjectDisposition
 OBJECT_DISPOSITION_UNKNOWN: ObjectDisposition
 HELD_VALUE_KIND_UNSPECIFIED: HeldValueKind
-HELD_VALUE_KIND_SUBJECT: HeldValueKind
+HELD_VALUE_KIND_PATIENT: HeldValueKind
 HELD_VALUE_KIND_STUDY: HeldValueKind
 HELD_VALUE_KIND_SERIES: HeldValueKind
 HELD_VALUE_KIND_INSTANCE: HeldValueKind
@@ -128,20 +128,20 @@ INSTANCE_DISPOSITION_DELETED: InstanceDisposition
 INSTANCE_DISPOSITION_UNKNOWN: InstanceDisposition
 
 class CorrectionTarget(_message.Message):
-    __slots__ = ("subject_label", "session_label", "scan_label", "instance_id", "id", "withheld")
-    SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
-    SESSION_LABEL_FIELD_NUMBER: _ClassVar[int]
-    SCAN_LABEL_FIELD_NUMBER: _ClassVar[int]
+    __slots__ = ("patient_label", "study_label", "series_label", "instance_id", "id", "withheld")
+    PATIENT_LABEL_FIELD_NUMBER: _ClassVar[int]
+    STUDY_LABEL_FIELD_NUMBER: _ClassVar[int]
+    SERIES_LABEL_FIELD_NUMBER: _ClassVar[int]
     INSTANCE_ID_FIELD_NUMBER: _ClassVar[int]
     ID_FIELD_NUMBER: _ClassVar[int]
     WITHHELD_FIELD_NUMBER: _ClassVar[int]
-    subject_label: str
-    session_label: str
-    scan_label: str
+    patient_label: str
+    study_label: str
+    series_label: str
     instance_id: str
     id: str
     withheld: bool
-    def __init__(self, subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., scan_label: _Optional[str] = ..., instance_id: _Optional[str] = ..., id: _Optional[str] = ..., withheld: _Optional[bool] = ...) -> None: ...
+    def __init__(self, patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., series_label: _Optional[str] = ..., instance_id: _Optional[str] = ..., id: _Optional[str] = ..., withheld: _Optional[bool] = ...) -> None: ...
 
 class StorageDisposition(_message.Message):
     __slots__ = ("storage", "objects_removed", "objects_hidden", "objects_retained", "objects_unknown", "versions_removed", "retain_until", "replica_of", "switch_generation")
@@ -178,10 +178,10 @@ class StoragePurge(_message.Message):
     def __init__(self, storage: _Optional[str] = ..., expected: _Optional[_Union[ObjectDisposition, str]] = ..., why: _Optional[str] = ..., replica_of: _Optional[str] = ...) -> None: ...
 
 class CorrectionCounts(_message.Message):
-    __slots__ = ("subjects", "sessions", "scans", "instances", "bytes", "objects_removed", "bytes_removed", "objects_copied", "objects_superseded", "objects_kept", "objects_owned")
-    SUBJECTS_FIELD_NUMBER: _ClassVar[int]
-    SESSIONS_FIELD_NUMBER: _ClassVar[int]
-    SCANS_FIELD_NUMBER: _ClassVar[int]
+    __slots__ = ("patients", "studies", "series", "instances", "bytes", "objects_removed", "bytes_removed", "objects_copied", "objects_superseded", "objects_kept", "objects_owned")
+    PATIENTS_FIELD_NUMBER: _ClassVar[int]
+    STUDIES_FIELD_NUMBER: _ClassVar[int]
+    SERIES_FIELD_NUMBER: _ClassVar[int]
     INSTANCES_FIELD_NUMBER: _ClassVar[int]
     BYTES_FIELD_NUMBER: _ClassVar[int]
     OBJECTS_REMOVED_FIELD_NUMBER: _ClassVar[int]
@@ -190,9 +190,9 @@ class CorrectionCounts(_message.Message):
     OBJECTS_SUPERSEDED_FIELD_NUMBER: _ClassVar[int]
     OBJECTS_KEPT_FIELD_NUMBER: _ClassVar[int]
     OBJECTS_OWNED_FIELD_NUMBER: _ClassVar[int]
-    subjects: int
-    sessions: int
-    scans: int
+    patients: int
+    studies: int
+    series: int
     instances: int
     bytes: int
     objects_removed: int
@@ -201,7 +201,7 @@ class CorrectionCounts(_message.Message):
     objects_superseded: int
     objects_kept: int
     objects_owned: int
-    def __init__(self, subjects: _Optional[int] = ..., sessions: _Optional[int] = ..., scans: _Optional[int] = ..., instances: _Optional[int] = ..., bytes: _Optional[int] = ..., objects_removed: _Optional[int] = ..., bytes_removed: _Optional[int] = ..., objects_copied: _Optional[int] = ..., objects_superseded: _Optional[int] = ..., objects_kept: _Optional[int] = ..., objects_owned: _Optional[int] = ...) -> None: ...
+    def __init__(self, patients: _Optional[int] = ..., studies: _Optional[int] = ..., series: _Optional[int] = ..., instances: _Optional[int] = ..., bytes: _Optional[int] = ..., objects_removed: _Optional[int] = ..., bytes_removed: _Optional[int] = ..., objects_copied: _Optional[int] = ..., objects_superseded: _Optional[int] = ..., objects_kept: _Optional[int] = ..., objects_owned: _Optional[int] = ...) -> None: ...
 
 class HeldValue(_message.Message):
     __slots__ = ("kind", "value")
@@ -222,7 +222,7 @@ class PeerCopy(_message.Message):
     def __init__(self, sender: _Optional[str] = ..., instances: _Optional[int] = ..., last_send_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...
 
 class DeletePreview(_message.Message):
-    __slots__ = ("counts", "storages", "sent_to", "jobs", "jobs_not_listed", "confirm", "purge_time", "storage_purges", "holds", "sessions_under_minimum", "keep_until", "quarantined", "receptions", "held_after_purge", "tenant_jobs")
+    __slots__ = ("counts", "storages", "sent_to", "jobs", "jobs_not_listed", "confirm", "purge_time", "storage_purges", "holds", "studies_under_minimum", "keep_until", "quarantined", "receptions", "held_after_purge", "tenant_jobs")
     COUNTS_FIELD_NUMBER: _ClassVar[int]
     STORAGES_FIELD_NUMBER: _ClassVar[int]
     SENT_TO_FIELD_NUMBER: _ClassVar[int]
@@ -232,7 +232,7 @@ class DeletePreview(_message.Message):
     PURGE_TIME_FIELD_NUMBER: _ClassVar[int]
     STORAGE_PURGES_FIELD_NUMBER: _ClassVar[int]
     HOLDS_FIELD_NUMBER: _ClassVar[int]
-    SESSIONS_UNDER_MINIMUM_FIELD_NUMBER: _ClassVar[int]
+    STUDIES_UNDER_MINIMUM_FIELD_NUMBER: _ClassVar[int]
     KEEP_UNTIL_FIELD_NUMBER: _ClassVar[int]
     QUARANTINED_FIELD_NUMBER: _ClassVar[int]
     RECEPTIONS_FIELD_NUMBER: _ClassVar[int]
@@ -247,13 +247,13 @@ class DeletePreview(_message.Message):
     purge_time: _timestamp_pb2.Timestamp
     storage_purges: _containers.RepeatedCompositeFieldContainer[StoragePurge]
     holds: _containers.RepeatedScalarFieldContainer[str]
-    sessions_under_minimum: int
+    studies_under_minimum: int
     keep_until: _timestamp_pb2.Timestamp
     quarantined: int
     receptions: int
     held_after_purge: _containers.RepeatedScalarFieldContainer[str]
     tenant_jobs: int
-    def __init__(self, counts: _Optional[_Union[CorrectionCounts, _Mapping]] = ..., storages: _Optional[_Iterable[str]] = ..., sent_to: _Optional[_Iterable[_Union[PeerCopy, _Mapping]]] = ..., jobs: _Optional[_Iterable[str]] = ..., jobs_not_listed: _Optional[int] = ..., confirm: _Optional[str] = ..., purge_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., storage_purges: _Optional[_Iterable[_Union[StoragePurge, _Mapping]]] = ..., holds: _Optional[_Iterable[str]] = ..., sessions_under_minimum: _Optional[int] = ..., keep_until: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., quarantined: _Optional[int] = ..., receptions: _Optional[int] = ..., held_after_purge: _Optional[_Iterable[str]] = ..., tenant_jobs: _Optional[int] = ...) -> None: ...
+    def __init__(self, counts: _Optional[_Union[CorrectionCounts, _Mapping]] = ..., storages: _Optional[_Iterable[str]] = ..., sent_to: _Optional[_Iterable[_Union[PeerCopy, _Mapping]]] = ..., jobs: _Optional[_Iterable[str]] = ..., jobs_not_listed: _Optional[int] = ..., confirm: _Optional[str] = ..., purge_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., storage_purges: _Optional[_Iterable[_Union[StoragePurge, _Mapping]]] = ..., holds: _Optional[_Iterable[str]] = ..., studies_under_minimum: _Optional[int] = ..., keep_until: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., quarantined: _Optional[int] = ..., receptions: _Optional[int] = ..., held_after_purge: _Optional[_Iterable[str]] = ..., tenant_jobs: _Optional[int] = ...) -> None: ...
 
 class Correction(_message.Message):
     __slots__ = ("id", "kind", "state", "target", "to_label", "quarantined_file", "reason", "created_by_key_id", "create_time", "purge_time", "end_time", "counts", "sent_to", "state_reason", "old_sha256", "new_sha256", "arrivals_allowed", "undo_reason", "old_revision", "new_revision", "commit_time", "dispositions", "unresolved", "origin", "retention_rule", "retention_due_time", "override_retention", "override_reason", "job", "copies_abandoned", "holds", "swept", "identity_rewrite_refused", "holds_withheld")
@@ -368,13 +368,13 @@ class DeleteBatchRequest(_message.Message):
     def __init__(self, tenant: _Optional[str] = ..., targets: _Optional[_Iterable[_Union[CorrectionTarget, _Mapping]]] = ..., reason: _Optional[str] = ..., validate_only: _Optional[bool] = ..., confirm: _Optional[str] = ...) -> None: ...
 
 class DeleteBatchItem(_message.Message):
-    __slots__ = ("target", "counts", "storages", "replicas", "holds", "sessions_under_minimum", "keep_until", "sent_to")
+    __slots__ = ("target", "counts", "storages", "replicas", "holds", "studies_under_minimum", "keep_until", "sent_to")
     TARGET_FIELD_NUMBER: _ClassVar[int]
     COUNTS_FIELD_NUMBER: _ClassVar[int]
     STORAGES_FIELD_NUMBER: _ClassVar[int]
     REPLICAS_FIELD_NUMBER: _ClassVar[int]
     HOLDS_FIELD_NUMBER: _ClassVar[int]
-    SESSIONS_UNDER_MINIMUM_FIELD_NUMBER: _ClassVar[int]
+    STUDIES_UNDER_MINIMUM_FIELD_NUMBER: _ClassVar[int]
     KEEP_UNTIL_FIELD_NUMBER: _ClassVar[int]
     SENT_TO_FIELD_NUMBER: _ClassVar[int]
     target: CorrectionTarget
@@ -382,10 +382,10 @@ class DeleteBatchItem(_message.Message):
     storages: _containers.RepeatedScalarFieldContainer[str]
     replicas: _containers.RepeatedScalarFieldContainer[str]
     holds: _containers.RepeatedScalarFieldContainer[str]
-    sessions_under_minimum: int
+    studies_under_minimum: int
     keep_until: _timestamp_pb2.Timestamp
     sent_to: _containers.RepeatedScalarFieldContainer[str]
-    def __init__(self, target: _Optional[_Union[CorrectionTarget, _Mapping]] = ..., counts: _Optional[_Union[CorrectionCounts, _Mapping]] = ..., storages: _Optional[_Iterable[str]] = ..., replicas: _Optional[_Iterable[str]] = ..., holds: _Optional[_Iterable[str]] = ..., sessions_under_minimum: _Optional[int] = ..., keep_until: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., sent_to: _Optional[_Iterable[str]] = ...) -> None: ...
+    def __init__(self, target: _Optional[_Union[CorrectionTarget, _Mapping]] = ..., counts: _Optional[_Union[CorrectionCounts, _Mapping]] = ..., storages: _Optional[_Iterable[str]] = ..., replicas: _Optional[_Iterable[str]] = ..., holds: _Optional[_Iterable[str]] = ..., studies_under_minimum: _Optional[int] = ..., keep_until: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., sent_to: _Optional[_Iterable[str]] = ...) -> None: ...
 
 class DeleteBatchPreview(_message.Message):
     __slots__ = ("items", "counts", "targets_held", "targets_kept", "purge_time", "confirm")
@@ -526,20 +526,20 @@ class EditPreviewAttribute(_message.Message):
     def __init__(self, attribute: _Optional[str] = ..., present: _Optional[bool] = ..., known: _Optional[bool] = ..., old_value: _Optional[str] = ..., new_value: _Optional[str] = ..., remove: _Optional[bool] = ...) -> None: ...
 
 class EditPreviewInstance(_message.Message):
-    __slots__ = ("subject_label", "session_label", "scan_label", "instance_id", "revision", "attributes")
-    SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
-    SESSION_LABEL_FIELD_NUMBER: _ClassVar[int]
-    SCAN_LABEL_FIELD_NUMBER: _ClassVar[int]
+    __slots__ = ("patient_label", "study_label", "series_label", "instance_id", "revision", "attributes")
+    PATIENT_LABEL_FIELD_NUMBER: _ClassVar[int]
+    STUDY_LABEL_FIELD_NUMBER: _ClassVar[int]
+    SERIES_LABEL_FIELD_NUMBER: _ClassVar[int]
     INSTANCE_ID_FIELD_NUMBER: _ClassVar[int]
     REVISION_FIELD_NUMBER: _ClassVar[int]
     ATTRIBUTES_FIELD_NUMBER: _ClassVar[int]
-    subject_label: str
-    session_label: str
-    scan_label: str
+    patient_label: str
+    study_label: str
+    series_label: str
     instance_id: str
     revision: int
     attributes: _containers.RepeatedCompositeFieldContainer[EditPreviewAttribute]
-    def __init__(self, subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., scan_label: _Optional[str] = ..., instance_id: _Optional[str] = ..., revision: _Optional[int] = ..., attributes: _Optional[_Iterable[_Union[EditPreviewAttribute, _Mapping]]] = ...) -> None: ...
+    def __init__(self, patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., series_label: _Optional[str] = ..., instance_id: _Optional[str] = ..., revision: _Optional[int] = ..., attributes: _Optional[_Iterable[_Union[EditPreviewAttribute, _Mapping]]] = ...) -> None: ...
 
 class EditPreview(_message.Message):
     __slots__ = ("instances", "storages", "issue_time", "confirm")
@@ -562,55 +562,55 @@ class EditResponse(_message.Message):
     def __init__(self, preview: _Optional[_Union[EditPreview, _Mapping]] = ..., correction: _Optional[_Union[Correction, _Mapping]] = ...) -> None: ...
 
 class MoveRequest(_message.Message):
-    __slots__ = ("tenant", "subject_label", "session_label", "to_subject_label", "reason", "validate_only", "confirm", "rewrite_identity", "id", "to_subject_id")
+    __slots__ = ("tenant", "patient_label", "study_label", "to_patient_label", "reason", "validate_only", "confirm", "rewrite_identity", "id", "to_patient_id")
     TENANT_FIELD_NUMBER: _ClassVar[int]
-    SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
-    SESSION_LABEL_FIELD_NUMBER: _ClassVar[int]
-    TO_SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
+    PATIENT_LABEL_FIELD_NUMBER: _ClassVar[int]
+    STUDY_LABEL_FIELD_NUMBER: _ClassVar[int]
+    TO_PATIENT_LABEL_FIELD_NUMBER: _ClassVar[int]
     REASON_FIELD_NUMBER: _ClassVar[int]
     VALIDATE_ONLY_FIELD_NUMBER: _ClassVar[int]
     CONFIRM_FIELD_NUMBER: _ClassVar[int]
     REWRITE_IDENTITY_FIELD_NUMBER: _ClassVar[int]
     ID_FIELD_NUMBER: _ClassVar[int]
-    TO_SUBJECT_ID_FIELD_NUMBER: _ClassVar[int]
+    TO_PATIENT_ID_FIELD_NUMBER: _ClassVar[int]
     tenant: str
-    subject_label: str
-    session_label: str
-    to_subject_label: str
+    patient_label: str
+    study_label: str
+    to_patient_label: str
     reason: str
     validate_only: bool
     confirm: str
     rewrite_identity: bool
     id: str
-    to_subject_id: str
-    def __init__(self, tenant: _Optional[str] = ..., subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., to_subject_label: _Optional[str] = ..., reason: _Optional[str] = ..., validate_only: _Optional[bool] = ..., confirm: _Optional[str] = ..., rewrite_identity: _Optional[bool] = ..., id: _Optional[str] = ..., to_subject_id: _Optional[str] = ...) -> None: ...
+    to_patient_id: str
+    def __init__(self, tenant: _Optional[str] = ..., patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., to_patient_label: _Optional[str] = ..., reason: _Optional[str] = ..., validate_only: _Optional[bool] = ..., confirm: _Optional[str] = ..., rewrite_identity: _Optional[bool] = ..., id: _Optional[str] = ..., to_patient_id: _Optional[str] = ...) -> None: ...
 
 class MergeRequest(_message.Message):
-    __slots__ = ("tenant", "subject_label", "into_subject_label", "reason", "validate_only", "confirm", "rewrite_identity", "id", "into_subject_id")
+    __slots__ = ("tenant", "patient_label", "into_patient_label", "reason", "validate_only", "confirm", "rewrite_identity", "id", "into_patient_id")
     TENANT_FIELD_NUMBER: _ClassVar[int]
-    SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
-    INTO_SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
+    PATIENT_LABEL_FIELD_NUMBER: _ClassVar[int]
+    INTO_PATIENT_LABEL_FIELD_NUMBER: _ClassVar[int]
     REASON_FIELD_NUMBER: _ClassVar[int]
     VALIDATE_ONLY_FIELD_NUMBER: _ClassVar[int]
     CONFIRM_FIELD_NUMBER: _ClassVar[int]
     REWRITE_IDENTITY_FIELD_NUMBER: _ClassVar[int]
     ID_FIELD_NUMBER: _ClassVar[int]
-    INTO_SUBJECT_ID_FIELD_NUMBER: _ClassVar[int]
+    INTO_PATIENT_ID_FIELD_NUMBER: _ClassVar[int]
     tenant: str
-    subject_label: str
-    into_subject_label: str
+    patient_label: str
+    into_patient_label: str
     reason: str
     validate_only: bool
     confirm: str
     rewrite_identity: bool
     id: str
-    into_subject_id: str
-    def __init__(self, tenant: _Optional[str] = ..., subject_label: _Optional[str] = ..., into_subject_label: _Optional[str] = ..., reason: _Optional[str] = ..., validate_only: _Optional[bool] = ..., confirm: _Optional[str] = ..., rewrite_identity: _Optional[bool] = ..., id: _Optional[str] = ..., into_subject_id: _Optional[str] = ...) -> None: ...
+    into_patient_id: str
+    def __init__(self, tenant: _Optional[str] = ..., patient_label: _Optional[str] = ..., into_patient_label: _Optional[str] = ..., reason: _Optional[str] = ..., validate_only: _Optional[bool] = ..., confirm: _Optional[str] = ..., rewrite_identity: _Optional[bool] = ..., id: _Optional[str] = ..., into_patient_id: _Optional[str] = ...) -> None: ...
 
 class MovePreview(_message.Message):
-    __slots__ = ("counts", "sessions", "storages", "holds", "clashes", "issue_time", "purge_time", "confirm")
+    __slots__ = ("counts", "studies", "storages", "holds", "clashes", "issue_time", "purge_time", "confirm")
     COUNTS_FIELD_NUMBER: _ClassVar[int]
-    SESSIONS_FIELD_NUMBER: _ClassVar[int]
+    STUDIES_FIELD_NUMBER: _ClassVar[int]
     STORAGES_FIELD_NUMBER: _ClassVar[int]
     HOLDS_FIELD_NUMBER: _ClassVar[int]
     CLASHES_FIELD_NUMBER: _ClassVar[int]
@@ -618,14 +618,14 @@ class MovePreview(_message.Message):
     PURGE_TIME_FIELD_NUMBER: _ClassVar[int]
     CONFIRM_FIELD_NUMBER: _ClassVar[int]
     counts: CorrectionCounts
-    sessions: _containers.RepeatedScalarFieldContainer[str]
+    studies: _containers.RepeatedScalarFieldContainer[str]
     storages: _containers.RepeatedScalarFieldContainer[str]
     holds: _containers.RepeatedScalarFieldContainer[str]
     clashes: _containers.RepeatedScalarFieldContainer[str]
     issue_time: _timestamp_pb2.Timestamp
     purge_time: _timestamp_pb2.Timestamp
     confirm: str
-    def __init__(self, counts: _Optional[_Union[CorrectionCounts, _Mapping]] = ..., sessions: _Optional[_Iterable[str]] = ..., storages: _Optional[_Iterable[str]] = ..., holds: _Optional[_Iterable[str]] = ..., clashes: _Optional[_Iterable[str]] = ..., issue_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., purge_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., confirm: _Optional[str] = ...) -> None: ...
+    def __init__(self, counts: _Optional[_Union[CorrectionCounts, _Mapping]] = ..., studies: _Optional[_Iterable[str]] = ..., storages: _Optional[_Iterable[str]] = ..., holds: _Optional[_Iterable[str]] = ..., clashes: _Optional[_Iterable[str]] = ..., issue_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., purge_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., confirm: _Optional[str] = ...) -> None: ...
 
 class MoveResponse(_message.Message):
     __slots__ = ("preview", "correction")
@@ -730,14 +730,14 @@ class AllowArrivalsResponse(_message.Message):
     def __init__(self, correction: _Optional[_Union[Correction, _Mapping]] = ...) -> None: ...
 
 class ScrubFinding(_message.Message):
-    __slots__ = ("id", "kind", "storage", "key", "subject_label", "session_label", "scan_label", "instance_id", "expected_size", "found_size", "expected_sha256", "found_sha256", "job", "find_time", "clear_time", "clear_job", "revision", "replica_of", "repair_job", "switch_generation", "withheld")
+    __slots__ = ("id", "kind", "storage", "key", "patient_label", "study_label", "series_label", "instance_id", "expected_size", "found_size", "expected_sha256", "found_sha256", "job", "find_time", "clear_time", "clear_job", "revision", "replica_of", "repair_job", "switch_generation", "withheld")
     ID_FIELD_NUMBER: _ClassVar[int]
     KIND_FIELD_NUMBER: _ClassVar[int]
     STORAGE_FIELD_NUMBER: _ClassVar[int]
     KEY_FIELD_NUMBER: _ClassVar[int]
-    SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
-    SESSION_LABEL_FIELD_NUMBER: _ClassVar[int]
-    SCAN_LABEL_FIELD_NUMBER: _ClassVar[int]
+    PATIENT_LABEL_FIELD_NUMBER: _ClassVar[int]
+    STUDY_LABEL_FIELD_NUMBER: _ClassVar[int]
+    SERIES_LABEL_FIELD_NUMBER: _ClassVar[int]
     INSTANCE_ID_FIELD_NUMBER: _ClassVar[int]
     EXPECTED_SIZE_FIELD_NUMBER: _ClassVar[int]
     FOUND_SIZE_FIELD_NUMBER: _ClassVar[int]
@@ -756,9 +756,9 @@ class ScrubFinding(_message.Message):
     kind: ScrubFindingKind
     storage: str
     key: str
-    subject_label: str
-    session_label: str
-    scan_label: str
+    patient_label: str
+    study_label: str
+    series_label: str
     instance_id: str
     expected_size: int
     found_size: int
@@ -773,7 +773,7 @@ class ScrubFinding(_message.Message):
     repair_job: str
     switch_generation: int
     withheld: bool
-    def __init__(self, id: _Optional[str] = ..., kind: _Optional[_Union[ScrubFindingKind, str]] = ..., storage: _Optional[str] = ..., key: _Optional[str] = ..., subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., scan_label: _Optional[str] = ..., instance_id: _Optional[str] = ..., expected_size: _Optional[int] = ..., found_size: _Optional[int] = ..., expected_sha256: _Optional[str] = ..., found_sha256: _Optional[str] = ..., job: _Optional[str] = ..., find_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., clear_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., clear_job: _Optional[str] = ..., revision: _Optional[int] = ..., replica_of: _Optional[str] = ..., repair_job: _Optional[str] = ..., switch_generation: _Optional[int] = ..., withheld: _Optional[bool] = ...) -> None: ...
+    def __init__(self, id: _Optional[str] = ..., kind: _Optional[_Union[ScrubFindingKind, str]] = ..., storage: _Optional[str] = ..., key: _Optional[str] = ..., patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., series_label: _Optional[str] = ..., instance_id: _Optional[str] = ..., expected_size: _Optional[int] = ..., found_size: _Optional[int] = ..., expected_sha256: _Optional[str] = ..., found_sha256: _Optional[str] = ..., job: _Optional[str] = ..., find_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., clear_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., clear_job: _Optional[str] = ..., revision: _Optional[int] = ..., replica_of: _Optional[str] = ..., repair_job: _Optional[str] = ..., switch_generation: _Optional[int] = ..., withheld: _Optional[bool] = ...) -> None: ...
 
 class ListScrubFindingsRequest(_message.Message):
     __slots__ = ("tenant", "kinds", "storage", "include_cleared", "page_size", "page_token")
@@ -808,26 +808,26 @@ class InstanceRef(_message.Message):
     def __init__(self, instance_id: _Optional[str] = ..., revision: _Optional[int] = ...) -> None: ...
 
 class ResolvedInstance(_message.Message):
-    __slots__ = ("member", "disposition", "current_revision", "sha256", "correction", "bytes_kept", "subject_label", "session_label", "scan_label")
+    __slots__ = ("member", "disposition", "current_revision", "sha256", "correction", "bytes_kept", "patient_label", "study_label", "series_label")
     MEMBER_FIELD_NUMBER: _ClassVar[int]
     DISPOSITION_FIELD_NUMBER: _ClassVar[int]
     CURRENT_REVISION_FIELD_NUMBER: _ClassVar[int]
     SHA256_FIELD_NUMBER: _ClassVar[int]
     CORRECTION_FIELD_NUMBER: _ClassVar[int]
     BYTES_KEPT_FIELD_NUMBER: _ClassVar[int]
-    SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
-    SESSION_LABEL_FIELD_NUMBER: _ClassVar[int]
-    SCAN_LABEL_FIELD_NUMBER: _ClassVar[int]
+    PATIENT_LABEL_FIELD_NUMBER: _ClassVar[int]
+    STUDY_LABEL_FIELD_NUMBER: _ClassVar[int]
+    SERIES_LABEL_FIELD_NUMBER: _ClassVar[int]
     member: InstanceRef
     disposition: InstanceDisposition
     current_revision: int
     sha256: str
     correction: str
     bytes_kept: bool
-    subject_label: str
-    session_label: str
-    scan_label: str
-    def __init__(self, member: _Optional[_Union[InstanceRef, _Mapping]] = ..., disposition: _Optional[_Union[InstanceDisposition, str]] = ..., current_revision: _Optional[int] = ..., sha256: _Optional[str] = ..., correction: _Optional[str] = ..., bytes_kept: _Optional[bool] = ..., subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., scan_label: _Optional[str] = ...) -> None: ...
+    patient_label: str
+    study_label: str
+    series_label: str
+    def __init__(self, member: _Optional[_Union[InstanceRef, _Mapping]] = ..., disposition: _Optional[_Union[InstanceDisposition, str]] = ..., current_revision: _Optional[int] = ..., sha256: _Optional[str] = ..., correction: _Optional[str] = ..., bytes_kept: _Optional[bool] = ..., patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., series_label: _Optional[str] = ...) -> None: ...
 
 class ResolveInstancesRequest(_message.Message):
     __slots__ = ("tenant", "members")

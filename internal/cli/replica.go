@@ -19,11 +19,11 @@ import (
 func (a *app) newReplica() *cobra.Command {
 	return group("replica", "List, attach, detach and fill a tenant's replicas",
 		`A replica is a second copy of a primary storage's data, on another storage of
-the same tenant. The server copies each scan that is archived, replaced or
-relabeled on the primary to its replicas, behind the reception, so until a scan
+the same tenant. The server copies each series that is archived, replaced or
+relabeled on the primary to its replicas, behind the reception, so until a series
 is in step its only copy is the primary's. A read that finds the primary's
 object damaged, missing or out of reach turns to a replica that is in step for
-that scan, and the bytes from it are checked against the catalog as the
+that series, and the bytes from it are checked against the catalog as the
 primary's are. A storage becomes a replica when it is added with --replica-of or
 attached here; it must hold nothing yet. A replica of the archive tier (an S3
 cold storage class) may hold objects that must be recalled before they read.
@@ -39,10 +39,10 @@ onto a replica.`,
 // replicaRow is one replica as a table row.
 func replicaRow(r *v1.ReplicaStatus) []string {
 	return []string{output.Clean(r.GetReplica()), output.Clean(r.GetPrimary()), output.StorageTier(r.GetTier()),
-		strconv.FormatInt(r.GetScansInStep(), 10), strconv.FormatInt(r.GetScansPending(), 10), strconv.FormatInt(r.GetScansDamaged(), 10), lagCell(r)}
+		strconv.FormatInt(r.GetSeriesInStep(), 10), strconv.FormatInt(r.GetSeriesPending(), 10), strconv.FormatInt(r.GetSeriesDamaged(), 10), lagCell(r)}
 }
 
-// lagCell is how long a replica's oldest waiting scan has waited.
+// lagCell is how long a replica's oldest waiting series has waited.
 func lagCell(r *v1.ReplicaStatus) string {
 	if r.GetLag() == nil || r.GetLag().AsDuration() <= 0 {
 		return "-"
@@ -58,8 +58,8 @@ func (a *app) newReplicaList() *cobra.Command {
 		Use:   "list <tenant> [--primary NAME]",
 		Short: "List a tenant's replicas and how far each is from its primary",
 		Long: `List a tenant's replicas, ordered by primary and then name, each with its tier,
-the scans it holds in step with its primary, the scans waiting to be copied, the
-scans with damaged objects and how long the oldest waiting scan has waited.`,
+the series it holds in step with its primary, the series waiting to be copied, the
+series with damaged objects and how long the oldest waiting series has waited.`,
 		Example: `  nopacs replica list lab1
   nopacs replica list lab1 --primary main --json`,
 		Args: exactArgs(1),
@@ -119,7 +119,7 @@ func (a *app) newReplicaAttach() *cobra.Command {
 		Use:   "attach <tenant> <storage> --primary NAME [--tier online|archive] [--recall-days N] [--recall-tier standard|bulk|expedited] [--wait]",
 		Short: "Make an empty storage a replica of a primary and copy what the primary holds",
 		Long: `Make an existing storage of the tenant a replica of a primary, and queue a job
-that copies what the primary holds; scans archived from then on are copied as
+that copies what the primary holds; series archived from then on are copied as
 they come. The storage must hold no archived file and no object under the
 tenant's keys, its place must not overlap the primary's, no receiver or route may
 name it, and the primary must not itself be a replica or be of the archive tier.
@@ -312,7 +312,7 @@ func (a *app) newReplicaBackfill() *cobra.Command {
 does not hold verified: after the replica was restored from elsewhere, or to be
 sure before a switch. A copy job of the replica already queued or running is
 answered instead, so a repeated command starts nothing more. The job counts the
-scans it copies and ends done once the replica holds each of them verified; an
+series it copies and ends done once the replica holds each of them verified; an
 object a delete being purged withdraws is never copied.`,
 		Example: `  nopacs replica backfill lab1 copy
   nopacs replica backfill lab1 copy --wait`,

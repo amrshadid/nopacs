@@ -23,7 +23,7 @@ func TestStudyIsArchivedOnPostgres(t *testing.T) {
 	}
 	checkArchive(t, e, rs[0], sentMap(t, studyFiles...))
 	totals, err := e.store.CatalogTotals(e.ctx)
-	if err != nil || totals.Instances != 7 || totals.Scans != 2 {
+	if err != nil || totals.Instances != 7 || totals.Series != 2 {
 		t.Fatalf("totals %+v %v", totals, err)
 	}
 	if len(e.held()) != 1 || e.incomingFiles() != 1 {

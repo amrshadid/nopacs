@@ -10,8 +10,8 @@ import (
 
 // TestCoverageFromTheTenantsDatabase guards a storage's coverage computed
 // from what the tenant's database records of a real scrub: every object of
-// the primary read whole is verified; a replica holds its primary's scans,
-// so its objects count all of them, and a scan still pending on it, not
+// the primary read whole is verified; a replica holds its primary's series,
+// so its objects count all of them, and a series still pending on it, not
 // read there, is not verified; nothing is overdue within the interval; and
 // a page of the database's answer is cut at the bound asked.
 func TestCoverageFromTheTenantsDatabase(t *testing.T) {
@@ -40,15 +40,15 @@ func TestCoverageFromTheTenantsDatabase(t *testing.T) {
 	if copyCov.Objects != 4 || copyCov.Verified != 2 || math.Abs(copyCov.Share-0.5) > 1e-9 || copyCov.Overdue != 0 {
 		t.Errorf("the replica's coverage is %+v; want 4 objects, 2 verified, none overdue", copyCov)
 	}
-	page, next, err := r.p.ScanVerifications(r.ctx, "copy", "", 1)
+	page, next, err := r.p.SeriesVerifications(r.ctx, "copy", "", 1)
 	if err != nil || len(page) != 1 || next == "" {
-		t.Fatalf("a page of one = %+v, %q, %v; want one scan and a cursor", page, next, err)
+		t.Fatalf("a page of one = %+v, %q, %v; want one series and a cursor", page, next, err)
 	}
-	rest, end, err := r.p.ScanVerifications(r.ctx, "copy", next, 10)
+	rest, end, err := r.p.SeriesVerifications(r.ctx, "copy", next, 10)
 	if err != nil || len(rest) != 1 || end != "" {
-		t.Errorf("the page after = %+v, %q, %v; want the other scan and no cursor", rest, end, err)
+		t.Errorf("the page after = %+v, %q, %v; want the other series and no cursor", rest, end, err)
 	}
-	if _, _, err := r.p.ScanVerifications(r.ctx, "nowhere", "", 10); err == nil {
+	if _, _, err := r.p.SeriesVerifications(r.ctx, "nowhere", "", 10); err == nil {
 		t.Error("the verifications of a storage the tenant does not have answered no error")
 	}
 }

@@ -29,7 +29,7 @@ type webhookBodyFlags struct {
 func (f *webhookBodyFlags) add(cmd *cobra.Command, forUpdate bool) {
 	fl := cmd.Flags()
 	fl.StringVar(&f.format, "format", "", "what each delivery's body holds: event-json (the default: the event in the Standard Webhooks envelope) "+
-		"or fhir-imagingstudy (an HL7 FHIR 4.0.1 ImagingStudy of the session a completion event names)")
+		"or fhir-imagingstudy (an HL7 FHIR 4.0.1 ImagingStudy of the study a completion event names)")
 	enumCompletion(cmd, "format", v1.WebhookFormat_name, webhookFormatPrefix)
 	fl.BoolVar(&f.fhirServer, "fhir-server", false, "the URL is a FHIR server's base: each study is put there by a conditional update "+
 		"on its Study Instance UID, rather than posted as a notification (needs --format fhir-imagingstudy)")
@@ -37,7 +37,7 @@ func (f *webhookBodyFlags) add(cmd *cobra.Command, forUpdate bool) {
 	fl.StringVar(&f.credFile, "credential-file", "", "fhir-server: path of a file, readable only by you, that holds the bearer token")
 	fl.BoolVar(&f.credStdin, "credential-stdin", false, "fhir-server: read the bearer token from standard input, up to its end")
 	cmd.MarkFlagsMutuallyExclusive("credential-env", "credential-file", "credential-stdin")
-	fl.BoolVar(&f.identified, "allow-identified", false, "let a FHIR body carry the values of sessions archived as received (their UIDs, "+
+	fl.BoolVar(&f.identified, "allow-identified", false, "let a FHIR body carry the values of studies archived as received (their UIDs, "+
 		"date and descriptions, the sender's own); needs admin on the installation, never a masked key (--allow-identified=false clears it)")
 	if forUpdate {
 		fl.BoolVar(&f.noCredential, "no-credential", false, "remove the bearer token held")

@@ -33,10 +33,10 @@ import (
 // # What a delete hides
 //
 // A delete's publishing transaction moves the catalog's rows of its target
-// out of every read: the subject, session and scan rows it removes whole
-// (a scan whose last instance it removes, a session whose last scan, a
-// subject whose last session, go with it), the instances, their scans'
-// receptions' counts, the sessions' modalities; the running totals of the
+// out of every read: the patient, study and series rows it removes whole
+// (a series whose last instance it removes, a study whose last series, a
+// patient whose last study, go with it), the instances, their series'
+// receptions' counts, the studies' modalities; the running totals of the
 // rows that stay, of the catalog and of each storage move with them. An
 // undo puts every row back as it was, its integer id kept when no row has
 // taken it since. Its purge, once its objects are removed, drops the rows
@@ -44,9 +44,9 @@ import (
 // (ResolveInstances answers it deleted).
 //
 // What names the deleted data is kept from the prepare on
-// (DeletedMatches): the subject's label for a subject's delete, and each
-// label the subject had before a relabel; each session's Study Instance UID
-// for a session's or a subject's, each scan's Series Instance UID, the
+// (DeletedMatches): the patient's label for a patient's delete, and each
+// label the patient had before a relabel; each study's Study Instance UID
+// for a study's or a patient's, each series' Series Instance UID, the
 // instance's SOP Instance UID. It stays after the purge: a withdrawal
 // holds. An abandoned or undone delete keeps nothing; AllowArrivals stops
 // one value of a purged delete from matching.
@@ -56,7 +56,7 @@ import (
 // The publishing transaction fixes the objects the correction may remove
 // at its purge (PurgeTargets): the objects of the instances it hides,
 // relabels or supersedes, by their labels then, and the manifest and
-// metadata of each scan it hides or relabels, with the SHA-256 the caller
+// metadata of each series it hides or relabels, with the SHA-256 the caller
 // read of them before the publish (CorrectionCommit.Snapshots). A purge
 // never decides what to remove from what a storage holds now. While a
 // delete or relabel has not ended, the labels and UIDs it holds (a delete's
@@ -78,18 +78,18 @@ import (
 // # Relabel and replace
 //
 // A relabel's publishing transaction changes the labels of the whole
-// target at once: the subject, session and scan rows and the copies of
+// target at once: the patient, study and series rows and the copies of
 // their labels in the rows beneath, and the keys of the instances whose
 // revision is past the first (whose key the catalog holds whole). A
 // replace's gives its instance the next revision, at its revision key, with
 // the new checksums, size and reception; keeps the revision it superseded
 // (instance_revisions); clears the instance's damage mark; and marks the
-// quarantined file released. Both give each scan they touch the SHA-256 of
+// quarantined file released. Both give each series they touch the SHA-256 of
 // the manifest written for it.
 //
 // # Every copy
 //
-// A correction reaches the replicas of its scans' storages too
+// A correction reaches the replicas of its series' storages too
 // (correction_copies.go): its record is owed to each in its publishing
 // transaction, in its purge's start and end and in a later attach, until
 // the replica holds it, and an owed record keeps the purge from every
@@ -102,9 +102,9 @@ import (
 // # Overlap
 //
 // A correction is refused (precondition) while another not yet ended
-// covers any of the scans its target covers, under the old labels or a
+// covers any of the series its target covers, under the old labels or a
 // relabel's new ones, compared case folded (label.Fold); and a delete or
-// relabel while a reception of any of its studies, or of its subject, has
+// relabel while a reception of any of its studies, or of its patient, has
 // not ended.
 //
 // While a rebuild of the tenant is queued or running (Rebuilding's
@@ -116,15 +116,15 @@ import (
 // (RecordPurgedObject while purging), and a purge's end (FinishPurge) are
 // refused (precondition),
 // changing nothing: the shadow the rebuild builds from the storages would
-// miss a change made while it reads them, or read a scan's manifest and
+// miss a change made while it reads them, or read a series' manifest and
 // metadata torn, and a replace would make that the catalog at its
 // activation. A purge refused part way goes on from where it stopped once
 // the rebuild has ended. Each check is made under the tenant's
 // configuration lock, as the making of a rebuild is.
 //
 // A correction's prepare, publish, purge's start, a purged object's record
-// and the purge's end are refused with ScanRepairingError, writing
-// nothing, while a repair holds a scan the correction touches at the
+// and the purge's end are refused with SeriesRepairingError, writing
+// nothing, while a repair holds a series the correction touches at the
 // step's time (Repairs): the repair is putting an object of it back, and
 // the step is retried once it ended.
 type Corrections interface {
@@ -140,13 +140,13 @@ type Corrections interface {
 	// (one purged is done, and the same relabel asked later is new). A
 	// delete's token that does not match the preview made in this
 	// transaction, or is more than MaxConfirmAge old, is a precondition
-	// failure, as is a correction while a switch of the storage of a scan
+	// failure, as is a correction while a switch of the storage of a series
 	// it touches runs (Switching).
 	PrepareCorrection(ctx context.Context, p CorrectionPrepare, audit master.AuditEntry, guard Guard) (Correction, bool, error)
-	// CorrectionScans returns the scans the correction touches, by the
+	// CorrectionSeries returns the series the correction touches, by the
 	// labels they had when it was made, in order of storage then Series
 	// Instance UID.
-	CorrectionScans(ctx context.Context, id string) ([]CorrectionScan, error)
+	CorrectionSeries(ctx context.Context, id string) ([]CorrectionSeries, error)
 	// CommitCorrection publishes a prepared correction (the publishing
 	// transaction above), fixing its CommitTime and PurgeAfter from
 	// c.Now and c.Grace.
@@ -157,14 +157,14 @@ type Corrections interface {
 	AbandonCorrection(ctx context.Context, id, why string, now time.Time) (Correction, error)
 	// KeepRolledBack keeps, for a prepared replace or edit whose writes the
 	// caller rolled back, the digests of the manifest and metadata file it
-	// wrote back on the scan of series (a zero metadata digest keeps none)
-	// as the catalog's: a reception that committed the scan between the
+	// wrote back on the series of series (a zero metadata digest keeps none)
+	// as the catalog's: a reception that committed the series between the
 	// correction's write and its rollback left the catalog naming the
 	// reception's manifest, which the rollback wrote over. The caller holds
-	// the scan's lock from its write until this answers, so no reception
+	// the series' lock from its write until this answers, so no reception
 	// commits between the two. A correction not prepared, of another kind,
-	// or not of that scan is a precondition failure.
-	KeepRolledBack(ctx context.Context, id, series string, manifest, metadata SHA256) error
+	// or not of that series is a precondition failure.
+	KeepRolledBack(ctx context.Context, id, seriesUID string, manifest, metadata SHA256) error
 	// UndoCorrection undoes a committed delete, showing its rows again as
 	// they were, with the reason given and an EventCatalogChanged, or a
 	// committed move (Moves), or abandons a prepared relabel or move. A row
@@ -177,7 +177,7 @@ type Corrections interface {
 	// and moves now (confirming an unresolved one). Both are refused while
 	// the clock reads earlier than a time recorded; the server's is also
 	// refused while the clock jumped (CheckPurgeClock). Moving to purging
-	// ends the lease of every replica's row of its scans being copied, and
+	// ends the lease of every replica's row of its series being copied, and
 	// keeps the latest due among them, plus ReplicaPutGrace, as the
 	// correction's CopiesInFlightUntil when it is later than the one kept.
 	StartPurge(ctx context.Context, id string, now time.Time, audit *master.AuditEntry, guard Guard) (Correction, error)
@@ -188,7 +188,7 @@ type Corrections interface {
 	// retention, committed before the refusal; else it records now as
 	// trusted.
 	CheckPurgeClock(ctx context.Context, now time.Time) error
-	// PurgeTargets returns, in order (every instance, then each scan's
+	// PurgeTargets returns, in order (every instance, then each series'
 	// metadata, then its manifest), at most limit objects of a purging
 	// correction not yet settled, each saying whether a row of the catalog
 	// resolves to it now. A correction an active hold covers answers the
@@ -198,7 +198,7 @@ type Corrections interface {
 	// CorrectionHeld again before removing each object (a read of the few
 	// active holds, no write) and stops, leaving the rest unsettled, when
 	// it answers a hold. While a switch of the storage of one of the
-	// correction's scans runs (accepted or swapped) it is a precondition
+	// correction's series runs (accepted or swapped) it is a precondition
 	// failure, retried later: a switch and a purge exclude each other.
 	// A target's Done names the copies whose removal is recorded at the
 	// switch generation each copy is at now; when one copy's generation
@@ -209,7 +209,7 @@ type Corrections interface {
 	// objects of a purging correction settled as purged: what the purge's
 	// last pass checks absent on every copy before the correction is
 	// purged. While a switch of the storage of one of the correction's
-	// scans runs it is a precondition failure, as PurgeTargets is.
+	// series runs it is a precondition failure, as PurgeTargets is.
 	PurgedTargets(ctx context.Context, id string, after PurgeTarget, limit int) ([]PurgeTarget, error)
 	// AddPurgeTargets records objects a purging correction owns that its
 	// publish did not fix (a correction known only from its record, after a
@@ -239,32 +239,32 @@ type Corrections interface {
 	RetainedDue(ctx context.Context, now time.Time, limit int) ([]PurgedObject, error)
 	// ClearWithdrawn removes, for a purging delete, what else names its
 	// data: the quarantined files of its target (records, any reason and
-	// state) and, for a session or subject, the received files of its
-	// ended receptions, whose subject, session and study it gives the
+	// state) and, for a study or patient, the received files of its
+	// ended receptions, whose patient, study and study it gives the
 	// correction's id. It returns the incoming paths whose bytes the caller
 	// removes; a run again finds nothing.
 	ClearWithdrawn(ctx context.Context, id string) ([]string, error)
 	// FinishPurge ends a purging correction as purged: a delete's hidden
 	// rows dropped (each instance's revision kept), a superseded revision
-	// marked purged; for an instance delete, the scan given the SHA-256 of
+	// marked purged; for an instance delete, the series given the SHA-256 of
 	// the manifest written without the instance, when its manifest is still
 	// the one the purge read (ManifestBefore).
 	FinishPurge(ctx context.Context, f PurgeFinish) (Correction, error)
 	// RecordCopied sets how many objects a prepared relabel has copied.
 	RecordCopied(ctx context.Context, id string, copied int64) error
 	// MarkRecords records that every correction record of the correction
-	// was written with state on the storages of its scans.
+	// was written with state on the storages of its series.
 	MarkRecords(ctx context.Context, id string, state record.State) error
 	// CorrectionCopies answers the copies a correction reaches besides the
-	// storages of its scans: each replica of those storages now, by
-	// primary then name, with the correction's scans it is in step for at
+	// storages of its series: each replica of those storages now, by
+	// primary then name, with the correction's series it is in step for at
 	// the catalog's manifest digest. A replica attached after the
 	// correction was made is among them; one detached is not.
 	CorrectionCopies(ctx context.Context, id string) ([]CorrectionCopy, error)
 	// OweRecord records that the replica could not take the correction's
 	// record as its row says now, at now; one owed already is left as it
 	// is. The transaction that publishes a correction owes its record to
-	// every replica of its scans' storages itself.
+	// every replica of its series' storages itself.
 	OweRecord(ctx context.Context, id, replica string, now time.Time) error
 	// MarkRecordWritten records that the replica holds the correction's
 	// record written with state: what the replica was owed is cleared when
@@ -277,7 +277,7 @@ type Corrections interface {
 	RecordsOwed(ctx context.Context, after RecordOwed, limit int) ([]RecordOwed, error)
 	// DropRecordOwed removes the record of the correction owed to the
 	// storage named when that storage is not a replica of the storage of
-	// any of the correction's scans now, and answers whether it did; one
+	// any of the correction's series now, and answers whether it did; one
 	// still a copy keeps what it is owed. Nothing is written to a storage
 	// that is not a copy, so its row would stay owed for ever.
 	DropRecordOwed(ctx context.Context, id, storage string) (bool, error)
@@ -298,11 +298,11 @@ type Corrections interface {
 	PendingCorrections(ctx context.Context, after string, limit int) ([]Correction, error)
 	// MarkSwept records that an abandoned relabel's copies were removed.
 	MarkSwept(ctx context.Context, id string) error
-	// SweepableScans answers, by Series Instance UID, which scans of a
+	// SweepableSeries answers, by Series Instance UID, which series of a
 	// relabel no longer prepared may have their copies under the new labels
-	// removed: those whose new path no live scan and no other correction
+	// removed: those whose new path no live series and no other correction
 	// not ended holds.
-	SweepableScans(ctx context.Context, id string) (map[string]bool, error)
+	SweepableSeries(ctx context.Context, id string) (map[string]bool, error)
 	// DueCorrections returns, in order of PurgeAfter, at most limit
 	// committed corrections whose PurgeAfter is not after now, unresolved
 	// ones left out, then the purging ones a stop or a failure left.
@@ -316,7 +316,7 @@ type Corrections interface {
 	// abandoned or allowed names.
 	DeletedMatches(ctx context.Context, p DeletedProbe) (DeletedMatch, error)
 	// HeldByCorrection answers the correction not ended, and the level,
-	// that holds the scan path p or its study or series for arrivals, or
+	// that holds the series path p or its study or series for arrivals, or
 	// the zero value.
 	HeldByCorrection(ctx context.Context, p label.Path, studyUID, seriesUID string) (CorrectionHold, error)
 	// ResolveInstances answers each pair, in the order given.
@@ -376,40 +376,40 @@ const StateReasonRestoreHeld = "kept by a restore: undo it, or purge it to confi
 // CorrectionTarget names what a correction acts on, by labels and, for one
 // instance, its SOP Instance UID.
 type CorrectionTarget struct {
-	// Subject is the subject's label; required.
-	Subject string
-	// Session and Scan are the session's and scan's labels, empty for the
+	// Patient is the patient's label; required.
+	Patient string
+	// Study and Series are the study's and series' labels, empty for the
 	// level above.
-	Session, Scan string
+	Study, Series string
 	// Instance is one instance's SOP Instance UID; empty for the whole
-	// scan.
+	// series.
 	Instance string
 }
 
 // Path returns the target's labels.
 func (t CorrectionTarget) Path() label.Path {
-	return label.Path{Subject: t.Subject, Session: t.Session, Scan: t.Scan}
+	return label.Path{Patient: t.Patient, Study: t.Study, Series: t.Series}
 }
 
-// Level returns the level the target names (record.LevelSubject and the
+// Level returns the level the target names (record.LevelPatient and the
 // others).
 func (t CorrectionTarget) Level() string {
 	switch {
 	case t.Instance != "":
 		return record.LevelInstance
-	case t.Scan != "":
-		return record.LevelScan
-	case t.Session != "":
-		return record.LevelSession
+	case t.Series != "":
+		return record.LevelSeries
+	case t.Study != "":
+		return record.LevelStudy
 	}
-	return record.LevelSubject
+	return record.LevelPatient
 }
 
 // CorrectionCounts are what a correction covers and how far it got.
 type CorrectionCounts struct {
-	// Subjects, Sessions, Scans and Instances are what it covers, Bytes
+	// Patients, Studies, Series and Instances are what it covers, Bytes
 	// those instances' bytes.
-	Subjects, Sessions, Scans, Instances, Bytes int64
+	Patients, Studies, Series, Instances, Bytes int64
 	// ObjectsRemoved and BytesRemoved count what its purge recorded.
 	ObjectsRemoved, BytesRemoved int64
 	// ObjectsCopied counts what a relabel copied.
@@ -437,7 +437,7 @@ type PeerCopy struct {
 // DeletePreview is what a delete would remove.
 type DeletePreview struct {
 	// Target is what was asked, and Level what the delete removes: the
-	// target's, or a scan's for an instance that is its scan's last.
+	// target's, or a series' for an instance that is its series' last.
 	Target CorrectionTarget
 	// Counts is what it covers.
 	Counts CorrectionCounts
@@ -447,10 +447,10 @@ type DeletePreview struct {
 	// the purge removes the data from each of them too.
 	Replicas []ReplicaCopy
 	// SentTo are the senders any of it was sent to, by name: for one
-	// instance, those its scan was sent to.
+	// instance, those its series was sent to.
 	SentTo []PeerCopy
 	// Jobs are the ids of at most MaxPreviewJobs jobs not ended that name
-	// its subject (and its session and scan, when they name one), newest
+	// its patient (and its study and series, when they name one), newest
 	// first; JobsNotListed counts the rest. TenantJobs counts the jobs not
 	// ended over the whole tenant, which may reach it too; they start and
 	// end without changing the token.
@@ -459,26 +459,26 @@ type DeletePreview struct {
 	TenantJobs    int64
 	// Quarantined and Receptions count what its purge clears besides its
 	// objects: the quarantined files of its target, and the receptions of
-	// its sessions whose labels and study it blanks.
+	// its studies whose labels and study it blanks.
 	Quarantined, Receptions int64
-	// HeldAfterPurge are the subject labels arrivals stay held under after
-	// the purge: a subject's label and its labels before a relabel.
+	// HeldAfterPurge are the patient labels arrivals stay held under after
+	// the purge: a patient's label and its labels before a relabel.
 	HeldAfterPurge []string
 	// Holds are the ids of the active holds that cover any of it, in
 	// order; a delete of it is refused while any is.
 	Holds []string
-	// SessionsUnderMinimum counts its sessions a rule keeps at least until
+	// StudiesUnderMinimum counts its studies a rule keeps at least until
 	// a time to come, KeepUntil the latest such time (zero for none): a
 	// person's delete of them needs OverrideRetention.
-	SessionsUnderMinimum int64
-	KeepUntil            time.Time
-	// Scans are the catalog's id and manifest SHA-256 of every scan under
+	StudiesUnderMinimum int64
+	KeepUntil           time.Time
+	// Series are the catalog's id and manifest SHA-256 of every series under
 	// the target, ordered by id: what names the rows the delete takes and
 	// their content, so a token (DeleteConfirm) or a batch's fingerprint
 	// (DeleteFingerprint) of one set of rows never matches another with the
-	// same labels and counts (sessions swapped by relabels, an instance
+	// same labels and counts (studies swapped by relabels, an instance
 	// replaced or edited). In the digest only; never answered.
-	Scans []ScanIdentity
+	Series []SeriesIdentity
 	// Issued is when the preview was made; Confirm its token.
 	Issued  time.Time
 	Confirm string
@@ -490,15 +490,15 @@ type CorrectionPrepare struct {
 	ID string
 	// Kind is what it does.
 	Kind record.Kind
-	// Target is what it acts on: for a relabel a subject, session or scan;
+	// Target is what it acts on: for a relabel a patient, study or series;
 	// for a replace, filled by the store from the quarantined file.
 	Target CorrectionTarget
-	// ToLabel is a relabel's new label, or the label of the subject a move
-	// files its sessions under (Moves).
+	// ToLabel is a relabel's new label, or the label of the patient a move
+	// files its studies under (Moves).
 	ToLabel string
 	// Quarantine is a replace's quarantined file; NewSHA256 and NewSize the
 	// bytes it puts (after de-identification); RestoreLine the instance's
-	// line of the scan's metadata as it was, kept while it is prepared so
+	// line of the series' metadata as it was, kept while it is prepared so
 	// a stop can write it back.
 	Quarantine  string
 	NewSHA256   SHA256
@@ -527,20 +527,20 @@ type CorrectionPrepare struct {
 	// any differs now. Confirm is then the edit preview's token.
 	Edits []EditPrepared
 	// RewriteIdentity says a move asks that its instances be given the
-	// destination's archived subject identity once it is published
+	// destination's archived patient identity once it is published
 	// (Correction.RewriteIdentity). A move's only.
 	RewriteIdentity bool
 	// IdentityMove is, for an edit made for a committed move's identity
 	// rewrite, the move's id: the edit is then found again by it
 	// (Moves.IdentityEdit), not by paging every edit. The move must be
-	// committed and the edit's subject the one the move filed its sessions
+	// committed and the edit's patient the one the move filed its studies
 	// under; an edit's only (ValidateCorrectionPrepare).
 	IdentityMove string
 	// TargetID and ToID are the stable ids a request named its target and
 	// a move's destination by, empty for a request that named them by
 	// labels: the store refuses the correction (ErrTargetChanged) unless
 	// the rows at the labels hold them when it is prepared, so a correction
-	// acts only on the rows the ids named. TargetID is a scan's for an
+	// acts only on the rows the ids named. TargetID is a series' for an
 	// instance's target.
 	TargetID, ToID string
 	// Now is when.
@@ -555,38 +555,38 @@ type CorrectionCommit struct {
 	Now   time.Time
 	Grace time.Duration
 	// Manifests are, by Series Instance UID, the SHA-256 of the manifest a
-	// relabel or replace wrote for each scan it touches.
+	// relabel or replace wrote for each series it touches.
 	Manifests map[string]SHA256
 	// Sidecars are, by Series Instance UID, the SHA-256 of the metadata
 	// file written with the manifest of Manifests, kept with it
-	// (CatalogScan.SidecarSHA256). A scan whose manifest is given without
+	// (CatalogSeries.SidecarSHA256). A series whose manifest is given without
 	// its sidecar's digest keeps none, and its metadata file is not checked
 	// against one.
 	Sidecars map[string]SHA256
-	// Snapshots are, by Series Instance UID, what a delete of scans or a
-	// relabel read of each scan's manifest and metadata under the old labels
+	// Snapshots are, by Series Instance UID, what a delete of series or a
+	// relabel read of each series' manifest and metadata under the old labels
 	// before the publish: the objects its purge may remove, and only while
 	// their bytes are these.
-	Snapshots map[string]ScanSnapshot
+	Snapshots map[string]SeriesSnapshot
 	// ReplicaManifests are, by replica then Series Instance UID, the
 	// SHA-256 of the manifest a relabel wrote under the new labels on a
-	// replica it found in step for the scan and copied to before the
-	// publish. A replica's row of such a scan stays in step, at this
-	// digest, when it is the scan's new manifest digest and the row is in
+	// replica it found in step for the series and copied to before the
+	// publish. A replica's row of such a series stays in step, at this
+	// digest, when it is the series' new manifest digest and the row is in
 	// step still; every other replica's row is queued (the replicator
-	// copies the scan under its new labels).
+	// copies the series under its new labels).
 	ReplicaManifests map[string]map[string]SHA256
 	// Edits are, for an edit, the new revision written of each of its
 	// instances, every one of them.
 	Edits []EditWritten
 	// Values are, for an edit, by Series Instance UID, the values the
-	// catalog holds of each scan whose instances it set them on
+	// catalog holds of each series whose instances it set them on
 	// (EditCatalogValues).
 	Values map[string]EditValues
 	// Search is, for an edit or a replace, by Series Instance UID, the
-	// search row the new revision's header gives each scan, read from the
-	// file of the scan with the lowest UID that was changed. The publish
-	// writes it when the scan's row was read from that file or from one
+	// search row the new revision's header gives each series, read from the
+	// file of the series with the lowest UID that was changed. The publish
+	// writes it when the series' row was read from that file or from one
 	// with a higher UID, keeping the row it replaces for an undo.
 	Search map[string]search.Row
 	// Replaced is, for a replace, how its new revision was archived: the
@@ -599,8 +599,8 @@ type CorrectionCommit struct {
 	Replaced *InstanceProvenance
 }
 
-// CorrectionScan is a scan a correction touches.
-type CorrectionScan struct {
+// CorrectionSeries is a series a correction touches.
+type CorrectionSeries struct {
 	// Storage is the storage it is on.
 	Storage string
 	// Path is its labels when the correction was made; NewPath a
@@ -651,13 +651,13 @@ type PurgeFinish struct {
 	// ID names the correction; Now is when.
 	ID  string
 	Now time.Time
-	// Manifest is, for an instance delete, the SHA-256 of the scan's
+	// Manifest is, for an instance delete, the SHA-256 of the series'
 	// manifest written without the instance, and ManifestBefore that of the
-	// manifest it was made from: the scan takes Manifest only while the
+	// manifest it was made from: the series takes Manifest only while the
 	// catalog still holds ManifestBefore, so a reception that wrote the
-	// scan since keeps its own. ManifestBefore is zero when the rewrite
+	// series since keeps its own. ManifestBefore is zero when the rewrite
 	// changed nothing (a purge run again after a stop found the manifest
-	// already without the instance): the scan then takes Manifest.
+	// already without the instance): the series then takes Manifest.
 	Manifest, ManifestBefore SHA256
 	// Audit is the server's entry for the purge's end, or nil.
 	Audit *master.AuditEntry
@@ -694,15 +694,15 @@ type Correction struct {
 	// Target is what it acts on, by the labels it had.
 	Target CorrectionTarget
 	// TargetIDs are the stable ids of its target and the rows above it, to
-	// the target's level (a scan's for an instance), and ToID the stable id
-	// of the subject a move files its sessions under, each read when it was
+	// the target's level (a series' for an instance), and ToID the stable id
+	// of the patient a move files its studies under, each read when it was
 	// prepared: its events name the rows by them whatever the labels are
 	// when each is written. Empty for a correction a restore made from its
 	// record, whose events then name no id.
 	TargetIDs CatalogIDs
 	ToID      string
-	// ToLabel is a relabel's new label, or the subject a move files its
-	// sessions under; Quarantine a replace's file.
+	// ToLabel is a relabel's new label, or the patient a move files its
+	// studies under; Quarantine a replace's file.
 	ToLabel, Quarantine string
 	// Reason, KeyID and Origin say who asked and why.
 	Reason, KeyID, Origin string
@@ -740,7 +740,7 @@ type Correction struct {
 	// correction (Correction), not with a list.
 	Holds []HeldValue
 	// RetentionRule and RetentionDue are, for origin retention, the rule
-	// and the due time its session was listed under.
+	// and the due time its study was listed under.
 	RetentionRule string
 	RetentionDue  time.Time
 	// OverrideRetention says the delete went over a rule's keep-at-least,
@@ -748,7 +748,7 @@ type Correction struct {
 	OverrideRetention bool
 	OverrideReason    string
 	// CopiesInFlightUntil is, once its start or its delete's publish ended
-	// copies to a replica of its scans that were under way, the last moment
+	// copies to a replica of its series that were under way, the last moment
 	// a put of one of them can land; its purge removes nothing before it.
 	// Zero when it ended none ("Every copy").
 	CopiesInFlightUntil time.Time
@@ -783,9 +783,9 @@ type CorrectionFilter struct {
 
 // DeletedProbe is what an arrival names, to match against deletes.
 type DeletedProbe struct {
-	// Subject is the subject label it would be archived under, "" for
+	// Patient is the patient label it would be archived under, "" for
 	// none known.
-	Subject string
+	Patient string
 	// StudyUID is its study.
 	StudyUID string
 	// Series and Instances are its series' and instances' UIDs, at most
@@ -796,25 +796,25 @@ type DeletedProbe struct {
 // DeletedMatch is which of a probe a delete names, each with the delete's
 // id; empty and absent for none.
 type DeletedMatch struct {
-	// Subject and Study are the delete that names the probe's subject
+	// Patient and Study are the delete that names the probe's patient
 	// label and study.
-	Subject, Study string
+	Patient, Study string
 	// Series and Instances are, by UID, the delete that names each.
 	Series, Instances map[string]string
 }
 
 // Of returns the id of a delete that matches a file of that series and
-// instance (or its study or subject), or "".
-func (m DeletedMatch) Of(series, instance string) string {
+// instance (or its study or patient), or "".
+func (m DeletedMatch) Of(seriesUID, instance string) string {
 	switch {
 	case m.Instances[instance] != "":
 		return m.Instances[instance]
-	case m.Series[series] != "":
-		return m.Series[series]
+	case m.Series[seriesUID] != "":
+		return m.Series[seriesUID]
 	case m.Study != "":
 		return m.Study
 	}
-	return m.Subject
+	return m.Patient
 }
 
 // InstanceRef is an instance and one of its revisions.
@@ -846,7 +846,7 @@ type ResolvedInstance struct {
 	Correction string
 	// BytesKept says the asked revision's bytes are still stored.
 	BytesKept bool
-	// Path is the instance's scan, by its labels now, for current and
+	// Path is the instance's series, by its labels now, for current and
 	// superseded.
 	Path label.Path
 }

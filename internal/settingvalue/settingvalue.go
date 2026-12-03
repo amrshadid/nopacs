@@ -367,12 +367,12 @@ func (t Tenant) DeleteGrace(ctx context.Context) (time.Duration, error) {
 	return typed(settings.DeleteGrace, v, err, settings.ParseDeleteGrace)
 }
 
-// ChangeTrialSessions returns deid.change-trial-sessions as it applies on
-// the tenant: how many of a receiver's newest sessions a new profile
+// ChangeTrialStudies returns deid.change-trial-studies as it applies on
+// the tenant: how many of a receiver's newest studies a new profile
 // version is tried over before the receiver is pointed at it.
-func (t Tenant) ChangeTrialSessions(ctx context.Context) (int, error) {
-	v, err := t.r.Tenant(ctx, t.st, settings.DeidChangeTrialSessions)
-	return typed(settings.DeidChangeTrialSessions, v, err, settings.ParseChangeTrialSessions)
+func (t Tenant) ChangeTrialStudies(ctx context.Context) (int, error) {
+	v, err := t.r.Tenant(ctx, t.st, settings.DeidChangeTrialStudies)
+	return typed(settings.DeidChangeTrialStudies, v, err, settings.ParseChangeTrialStudies)
 }
 
 // FailuresKept returns job.failures-kept as it applies on the tenant: how

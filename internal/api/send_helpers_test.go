@@ -184,17 +184,17 @@ func (e *env) sending() *fakeSending {
 	return f
 }
 
-// jobData is a small archive (two instances of one scan of one subject,
+// jobData is a small archive (two instances of one series of one patient,
 // received through the pipeline) with lab1's receiver, and two senders,
 // "pacs" (enabled) and "spare" (disabled), toward destinations the
 // installation lists.
 type jobData struct {
 	f  *placeFixture
 	sf *senderFixture
-	// session and scan are the one session and scan the archive holds; the
-	// subject is session.SubjectLabel.
-	session *v1.Session
-	scan    *v1.Scan
+	// study and series are the one study and series the archive holds; the
+	// patient is study.PatientLabel.
+	study  *v1.Study
+	series *v1.Series
 	// operator is a key with the operator role on lab1, and its id.
 	operator   caller
 	operatorID string
@@ -211,31 +211,31 @@ func newJobData(t *testing.T) *jobData {
 	f.setSetting(installation(), settings.SenderDestinations, testDestinations)
 	cat := f.as(f.lab1Reader).catalog
 	label := v1.CatalogOrder_CATALOG_ORDER_LABEL
-	sessions := mustCall[*v1.ListSessionsResponse](t, "sessions", call(cat.ListSessions, &v1.ListSessionsRequest{Tenant: "lab1", Order: label, PageSize: 1000})).GetSessions()
-	scans := mustCall[*v1.ListScansResponse](t, "scans", call(cat.ListScans, &v1.ListScansRequest{Tenant: "lab1", Order: label, PageSize: 1000})).GetScans()
-	if len(sessions) != 1 || len(scans) != 1 || scans[0].GetInstanceCount() != 2 {
-		t.Fatalf("the archive holds %d sessions and %d scans, want 1 and 1 of 2 instances: %v", len(sessions), len(scans), scans)
+	studies := mustCall[*v1.ListStudiesResponse](t, "studies", call(cat.ListStudies, &v1.ListStudiesRequest{Tenant: "lab1", Order: label, PageSize: 1000})).GetStudies()
+	seriesList := mustCall[*v1.ListSeriesResponse](t, "series", call(cat.ListSeries, &v1.ListSeriesRequest{Tenant: "lab1", Order: label, PageSize: 1000})).GetSeries()
+	if len(studies) != 1 || len(seriesList) != 1 || seriesList[0].GetInstanceCount() != 2 {
+		t.Fatalf("the archive holds %d studies and %d series, want 1 and 1 of 2 instances: %v", len(studies), len(seriesList), seriesList)
 	}
 	sf := &senderFixture{f}
 	spare := dimseTo("spare", "pacs.lab.example", 104)
 	spare.Enabled = false
 	sf.addedSenders(t, dimseTo("pacs", "pacs.lab.example", 104), spare)
 	op, id := f.key(f.onTenant("lab1", master.RoleOperator))
-	return &jobData{f: f, sf: sf, session: sessions[0], scan: scans[0], operator: op, operatorID: id}
+	return &jobData{f: f, sf: sf, study: studies[0], series: seriesList[0], operator: op, operatorID: id}
 }
 
-// target is a request's send job to sender of the scan, session or subject
-// named by labels (a subject alone, or with its session, or with its scan).
+// target is a request's send job to sender of the series, study or patient
+// named by labels (a patient alone, or with its study, or with its series).
 func target(sender string, labels ...string) *v1.SendJob {
 	j := &v1.SendJob{Sender: sender}
 	for i, l := range labels {
 		switch i {
 		case 0:
-			j.SubjectLabel = l
+			j.PatientLabel = l
 		case 1:
-			j.SessionLabel = l
+			j.StudyLabel = l
 		case 2:
-			j.ScanLabel = l
+			j.SeriesLabel = l
 		}
 	}
 	return j
@@ -248,7 +248,7 @@ func createJob(j *v1.SendJob) func(clients) outcome {
 	}
 }
 
-// makeJob makes a job of the subject, as the local operator, and returns
+// makeJob makes a job of the patient, as the local operator, and returns
 // it.
 func (d *jobData) makeJob(t *testing.T, sender string, labels ...string) *v1.Job {
 	t.Helper()
@@ -269,7 +269,7 @@ func retryJob(id string) func(clients) outcome {
 }
 
 // work does what the part of the server that sends does, through the
-// store: it lists the job of the sender and sends every scan, the peer
+// store: it lists the job of the sender and sends every series, the peer
 // answering a warning for the first instance when warn is set and refusing
 // every other when refuse is set, and accepting the rest.
 func (d *jobData) work(t *testing.T, sender string, warn, refuse bool) {
@@ -291,13 +291,13 @@ func (d *jobData) work(t *testing.T, sender string, warn, refuse bool) {
 		}
 		if unit.Listing {
 			for more := true; more; {
-				if _, more, err = p.ListJobScans(ctx, w.Fence(), now); err != nil {
+				if _, more, err = p.ListJobSeries(ctx, w.Fence(), now); err != nil {
 					t.Fatal(err)
 				}
 			}
 			continue
 		}
-		ins, err := p.JobScanInstances(ctx, w.Fence(), "", tenant.MaxJobInstancePage)
+		ins, err := p.JobSeriesInstances(ctx, w.Fence(), "", tenant.MaxJobInstancePage)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -328,7 +328,7 @@ func (d *jobData) work(t *testing.T, sender string, warn, refuse bool) {
 			t.Fatal(err)
 		}
 		end := tenant.JobProgress{Fence: w.Fence(), From: prog.To, To: prog.To, FailuresKept: tenant.DefaultFailuresKept, Now: now}
-		if _, err := p.EndJobScan(ctx, end); err != nil {
+		if _, err := p.EndJobSeries(ctx, end); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -22,7 +22,7 @@ import (
 func testGetStatus(t *testing.T) {
 	f := newPlaceFixture(t)
 	f.receiving(t)
-	f.failedReception(t, "scanner1", study)
+	f.failedReception(t, "scanner1", studyUID)
 	get := func(r *v1.GetStatusRequest) func(clients) outcome {
 		return func(c clients) outcome { return call(c.monitor.GetStatus, r) }
 	}
@@ -129,7 +129,7 @@ func testWatch(t *testing.T) {
 		if err != nil || first.GetKeepAlive() == nil || first.GetKeepAlive().GetCursor() == "" {
 			t.Fatalf("the first message: %v (%v), want a keep-alive with a cursor", first, err)
 		}
-		id := f.failedReception(t, "scanner1", study)
+		id := f.failedReception(t, "scanner1", studyUID)
 		var steps []v1.ReceptionStep
 		for len(steps) < 2 {
 			m, err := s.Receive()
@@ -155,7 +155,7 @@ func testWatch(t *testing.T) {
 	})
 
 	t.Run("the event that says an arrival ended", func(t *testing.T) {
-		s, cancel, err := open(f.as(f.lab1Reader), &v1.WatchRequest{Scope: tenantScope("lab1"), Types: []v1.EventType{v1.EventType_EVENT_TYPE_SESSION_SETTLED}})
+		s, cancel, err := open(f.as(f.lab1Reader), &v1.WatchRequest{Scope: tenantScope("lab1"), Types: []v1.EventType{v1.EventType_EVENT_TYPE_STUDY_SETTLED}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -173,9 +173,9 @@ func testWatch(t *testing.T) {
 			if e == nil {
 				continue
 			}
-			p := e.GetSessionSettled()
-			if e.GetType() != v1.EventType_EVENT_TYPE_SESSION_SETTLED || p == nil {
-				t.Fatalf("an event of the filtered stream: %v, want a session_settled", e)
+			p := e.GetStudySettled()
+			if e.GetType() != v1.EventType_EVENT_TYPE_STUDY_SETTLED || p == nil {
+				t.Fatalf("an event of the filtered stream: %v, want a study_settled", e)
 			}
 			if p.GetReception() != id {
 				continue
@@ -198,7 +198,7 @@ func testWatch(t *testing.T) {
 		if err != nil || !first.GetKeepAlive().GetFull() {
 			t.Fatalf("the first message: %v (%v), want a full keep-alive", first, err)
 		}
-		id := f.failedReception(t, "scanner1", study)
+		id := f.failedReception(t, "scanner1", studyUID)
 		for {
 			m, err := s.Receive()
 			if err != nil {

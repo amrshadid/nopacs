@@ -74,7 +74,7 @@ An instance is committed once the tenant's catalog holds it whole:
   against its SHA-256 before its row was kept (the reception's archive
   step), and no scrub or read has since marked it damaged;
 - with `--commit-protected`, every replica of its storage also holds its
-  scan in step.
+  series in step.
 
 A duplicate of an instance the archive already held counts as held. A file
 held in quarantine is not held, and fails when the request's time runs out.

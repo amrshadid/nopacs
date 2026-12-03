@@ -72,8 +72,8 @@ func TestMetadataEqualsPydicom(t *testing.T) {
 		Omitted bool   `json:"omitted"`
 	}
 	var entries []entry
-	for _, path := range a.scans(t) {
-		res := mustCall[*v1.GetScanMetadataResponse](t, "scan", call(md.GetScanMetadata, scanRequest(path)))
+	for _, path := range a.seriesList(t) {
+		res := mustCall[*v1.GetSeriesMetadataResponse](t, "series", call(md.GetSeriesMetadata, seriesRequest(path)))
 		for _, m := range res.GetInstances() {
 			if m.GetJsonTooLarge() {
 				t.Fatalf("%s: too large", m.GetInstanceId())

@@ -20,7 +20,7 @@ Scrub coverage   97.3% of 4812004 objects read within the interval, 129210 overd
 
 | Number | What it is |
 |---|---|
-| objects | the objects the catalog places on the storage; for a replica, those of its scans in step |
+| objects | the objects the catalog places on the storage; for a replica, those of its series in step |
 | verified, and the share | of those, the objects read whole within the last `scrub.interval`, and `verified` over `objects` (1 when the storage holds none) |
 | overdue | the objects not read within one interval of their last read, or of their archiving when never read |
 | oldest unverified | how long the object that has waited longest has gone unread; zero when every object is verified within the interval |

@@ -220,7 +220,7 @@ func TestTheBytesCheckedAreTheBytesPut(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, q, err := e.p.prepareOne(e.ctx, tenant.Reception{ID: "r", Receiver: "dimse"}, rcv, ownPath(t, e, rcv, body, "ses-a", "scan-a"), wr)
+	_, q, err := e.p.prepareOne(e.ctx, tenant.Reception{ID: "r", Receiver: "dimse"}, rcv, ownPath(t, e, rcv, body, "stu-a", "ser-a"), wr)
 	if q != nil || err == nil || !strings.Contains(err.Error(), "changed while it was checked") {
 		t.Errorf("a copy changed under the check: held %+v, %v", q, err)
 	}

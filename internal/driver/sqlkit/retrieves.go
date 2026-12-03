@@ -84,10 +84,10 @@ func (k Sending) QueueRetrieve(ctx context.Context, q tenant.RetrieveQueue, audi
 				return tenant.Precondition("a retrieve of the tenant that has not ended asks for one of these studies; two at once would count each other's files")
 			}
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO jobs (id, kind, sender, subject_label, session_label, scan_label, reception_id,
+		if _, err := tx.Exec(ctx, `INSERT INTO jobs (id, kind, sender, patient_label, study_label, series_label, reception_id,
 			receiver, unique_key, state, ended, reason, created_by_key, created, started, state_at, ended_at, bound_at, retry_of,
-			retry_job, list_work, listed, retry_listed, target_listed, retry_after, list_session, list_scan, list_id, scans,
-			scans_done, instances, bytes, sent, sent_bytes, warned, warned_bytes, refused, refused_bytes, failures_listed,
+			retry_job, list_work, listed, retry_listed, target_listed, retry_after, list_study, list_series, list_id, series,
+			series_done, instances, bytes, sent, sent_bytes, warned, warned_bytes, refused, refused_bytes, failures_listed,
 			failures_not_listed, progress_at, progress_mark, deid_mode, profile_name, profile_version)
 			VALUES (?, 'retrieve', '', '', '', '', '', ?, NULL, 'queued', ?, '', ?, ?, NULL, ?, NULL, ?, '', '', '', ?, ?, ?, 0, '', '', 0,
 			?, 0, ?, 0, 0, 0, 0, 0, 0, 0, 0, 0, NULL, 0, '', '', 0)`,
@@ -103,7 +103,7 @@ func (k Sending) QueueRetrieve(ctx context.Context, q tenant.RetrieveQueue, audi
 		for unit, e := range q.Expected {
 			if _, err := tx.Exec(ctx, `INSERT INTO retrieve_studies (job_id, unit, state, archived_study_uid, study_key, expected, started,
 				answered, node_completed, node_failed, node_warning, node_failed_uids, node_status, received, archived, duplicate, quarantined,
-				receptions, foreign_files, subject_label, session_label, missing_not_listed, differs, detail)
+				receptions, foreign_files, patient_label, study_label, missing_not_listed, differs, detail)
 				VALUES (?, ?, 'queued', '', ?, ?, NULL, NULL, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '', '', 0, ?, '')`,
 				q.ID, unit, q.StudyKeys[unit], e, k.D.Bool(false)); err != nil {
 				return err
@@ -175,7 +175,7 @@ func (k Sending) RetrieveSelection(ctx context.Context, id string) ([]byte, erro
 
 // retrieveStudyColumns are a study's columns as a read returns them.
 const retrieveStudyColumns = `unit, state, archived_study_uid, expected, started, answered, node_completed, node_failed, node_warning,
-	node_failed_uids, node_status, received, archived, duplicate, quarantined, receptions, foreign_files, subject_label, session_label,
+	node_failed_uids, node_status, received, archived, duplicate, quarantined, receptions, foreign_files, patient_label, study_label,
 	missing_not_listed, differs, detail`
 
 // scanRetrieveStudy reads one row of retrieveStudyColumns.
@@ -185,7 +185,7 @@ func scanRetrieveStudy(row Row) (tenant.RetrieveStudy, error) {
 	var started, answered DBTime
 	err := row.Scan(&s.Unit, &state, &s.ArchivedStudyUID, &s.Expected, &started, &answered, &s.NodeCompleted, &s.NodeFailed,
 		&s.NodeWarning, &s.NodeFailedUIDs, &s.NodeStatus, &s.Received, &s.Archived, &s.Duplicate, &s.Quarantined, &s.Receptions,
-		&s.Foreign, &s.SubjectLabel, &s.SessionLabel, &s.MissingNotListed, &s.Differs, &s.Detail)
+		&s.Foreign, &s.PatientLabel, &s.StudyLabel, &s.MissingNotListed, &s.Differs, &s.Detail)
 	s.State, s.Started, s.Answered = tenant.RetrieveStudyState(state), started.T, answered.T
 	return s, err
 }
@@ -378,7 +378,7 @@ func (k Sending) RecordRetrieveAnswer(ctx context.Context, a tenant.RetrieveAnsw
 		if !a.Failed {
 			return nil
 		}
-		_, err = tx.Exec(ctx, `UPDATE jobs SET scans_done = scans_done + 1 WHERE id = ?`, a.JobID)
+		_, err = tx.Exec(ctx, `UPDATE jobs SET series_done = series_done + 1 WHERE id = ?`, a.JobID)
 		return err
 	})
 }
@@ -401,9 +401,9 @@ func (k Sending) FinishRetrieveStudy(ctx context.Context, a tenant.RetrieveArriv
 			return tenant.Precondition("a study " + string(state) + " is not finished")
 		}
 		if _, err := tx.Exec(ctx, `UPDATE retrieve_studies SET state = 'done', archived_study_uid = ?, received = ?, archived = ?, duplicate = ?,
-			quarantined = ?, receptions = ?, subject_label = ?, session_label = ?, missing_not_listed = ?, differs = ?, detail = ?
+			quarantined = ?, receptions = ?, patient_label = ?, study_label = ?, missing_not_listed = ?, differs = ?, detail = ?
 			WHERE job_id = ? AND unit = ?`,
-			a.ArchivedStudyUID, a.Received, a.Archived, a.Duplicate, a.Quarantined, a.Receptions, a.SubjectLabel, a.SessionLabel,
+			a.ArchivedStudyUID, a.Received, a.Archived, a.Duplicate, a.Quarantined, a.Receptions, a.PatientLabel, a.StudyLabel,
 			a.MissingNotListed, k.D.Bool(a.Differs), a.Detail, a.JobID, a.Unit); err != nil {
 			return err
 		}
@@ -430,7 +430,7 @@ func (k Sending) FinishRetrieveStudy(ctx context.Context, a tenant.RetrieveArriv
 		// nothing of its size, or that brought more than it said, grows the
 		// job's instances, which the job's counts never pass.
 		sent := a.Archived + a.Duplicate
-		if _, err := tx.Exec(ctx, `UPDATE jobs SET sent = sent + ?, refused = refused + ?, scans_done = scans_done + 1,
+		if _, err := tx.Exec(ctx, `UPDATE jobs SET sent = sent + ?, refused = refused + ?, series_done = series_done + 1,
 			instances = CASE WHEN sent + warned + refused + ? > instances THEN sent + warned + refused + ? ELSE instances END WHERE id = ?`,
 			sent, a.Quarantined, sent+a.Quarantined, sent+a.Quarantined, a.JobID); err != nil {
 			return err

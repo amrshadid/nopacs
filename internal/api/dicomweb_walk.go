@@ -30,7 +30,7 @@ const webMaxPassed = 10000
 
 // errTooBroad is a search that passed over webMaxPassed rows.
 var errTooBroad = &dicomweb.Error{Status: http.StatusRequestEntityTooLarge,
-	Message: "the search reads more than " + strconv.Itoa(webMaxPassed) + " rows it does not keep; narrow it with a key the catalog matches by index (a study, a series, a subject's PatientID, a StudyDate range, a Modality)"}
+	Message: "the search reads more than " + strconv.Itoa(webMaxPassed) + " rows it does not keep; narrow it with a key the catalog matches by index (a study, a series, a patient's PatientID, a StudyDate range, a Modality)"}
 
 // iterator yields rows one at a time.
 type iterator[T any] interface {
@@ -138,21 +138,21 @@ func pageSize(q dicomweb.Query) int { return q.Offset + q.Limit + 1 }
 // once a result, at most a page of them). Past it the
 // search is refused as too broad (PS3.18 10.6.3, 413), so a search of
 // instances whose lines are long, or that matches on attributes over many
-// scans, never reads more of the storage than this however its keys fall.
+// series, never reads more of the storage than this however its keys fall.
 const webMaxMetadataRead = 256 << 20
 
 // errReadTooMuch is a search that read webMaxMetadataRead bytes of
 // metadata files.
 var errReadTooMuch = &dicomweb.Error{Status: http.StatusRequestEntityTooLarge,
-	Message: "the search reads more than " + strconv.Itoa(webMaxMetadataRead>>20) + " MiB of the scans' metadata files; narrow it to fewer scans or instances, or ask for fewer attributes"}
+	Message: "the search reads more than " + strconv.Itoa(webMaxMetadataRead>>20) + " MiB of the series' metadata files; narrow it to fewer series or instances, or ask for fewer attributes"}
 
 // errMetadataBudget is the read past webMaxMetadataRead, which stops the
 // read that met it.
 var errMetadataBudget = errors.New("api: the search's bound on metadata read is met")
 
-// scanLines reads one scan's metadata file forward, one instance's line at
+// seriesLines reads one series' metadata file forward, one instance's line at
 // a time, from the place of its index nearest the instance asked for.
-type scanLines struct {
+type seriesLines struct {
 	src   *metaSource
 	close func()
 	wrap  func(io.Reader) io.Reader
@@ -165,14 +165,14 @@ type scanLines struct {
 }
 
 // lines holds the metadata file a request reads now, and counts the bytes
-// it has read of every one. One scan's file is open at a time: a request
-// that moves to another scan closes the one before, so a search over many
-// scans holds one open body, one read buffer and one line, never one per
-// scan it passed.
+// it has read of every one. One series' file is open at a time: a request
+// that moves to another series closes the one before, so a search over many
+// series holds one open body, one read buffer and one line, never one per
+// series it passed.
 type lines struct {
 	x    *webRequest
 	path label.Path
-	cur  *scanLines
+	cur  *seriesLines
 	// read is the bytes of metadata files read so far, and max its bound,
 	// 0 for none.
 	read, max int64
@@ -184,10 +184,10 @@ func (x *webRequest) newLines() *lines {
 	return &lines{x: x}
 }
 
-// of returns the metadata file of a scan when the request moves to it,
+// of returns the metadata file of a series when the request moves to it,
 // closing the one open before; the storages are the request's, each opened
 // once.
-func (l *lines) of(ctx context.Context, s tenant.CatalogScan) (*scanLines, error) {
+func (l *lines) of(ctx context.Context, s tenant.CatalogSeries) (*seriesLines, error) {
 	path := pathOf(s)
 	if l.cur != nil && l.path == path {
 		return l.cur, nil
@@ -197,7 +197,7 @@ func (l *lines) of(ctx context.Context, s tenant.CatalogScan) (*scanLines, error
 	if err != nil {
 		return nil, err
 	}
-	l.cur, l.path = &scanLines{src: src, close: closeSrc, wrap: l.count}, path
+	l.cur, l.path = &seriesLines{src: src, close: closeSrc, wrap: l.count}, path
 	return l.cur, nil
 }
 
@@ -234,7 +234,7 @@ func (c *countedReader) Read(p []byte) (int, error) {
 }
 
 // reset closes the body open, so the next line is found from the index.
-func (sl *scanLines) reset() {
+func (sl *seriesLines) reset() {
 	if sl.rc != nil {
 		_ = sl.rc.Close()
 	}
@@ -244,7 +244,7 @@ func (sl *scanLines) reset() {
 // line returns the line of the instance with the SOP Instance UID uid. The
 // UID read last is answered again without a read; a UID after it is read
 // forward; any other starts again from the file's index.
-func (sl *scanLines) line(ctx context.Context, uid string) (sidecar.Instance, error) {
+func (sl *seriesLines) line(ctx context.Context, uid string) (sidecar.Instance, error) {
 	if sl.rd != nil && uid == sl.last {
 		return sl.held, nil
 	}
@@ -266,17 +266,17 @@ func (sl *scanLines) line(ctx context.Context, uid string) (sidecar.Instance, er
 	return in, nil
 }
 
-// first returns the data set of the first instance's line of the scan's
+// first returns the data set of the first instance's line of the series'
 // metadata file, as DICOM JSON keyed by tag: what a search answers of a
 // study or a series beyond what the catalog holds. A line without its data
 // set (omitted for its size) answers nothing.
-func (sl *scanLines) first(ctx context.Context) (map[string]json.RawMessage, error) {
+func (sl *seriesLines) first(ctx context.Context) (map[string]json.RawMessage, error) {
 	rc, err := sl.src.store.Read(ctx, sl.src.key, 0, -1)
 	switch {
 	case fault.KindOf(err) == fault.NotFound:
 		return nil, fault.Wrap(fault.DataLoss, err, messageNoSidecar)
 	case err != nil:
-		return nil, storageFailure(err, "the scan's metadata file cannot be read")
+		return nil, storageFailure(err, "the series' metadata file cannot be read")
 	}
 	defer func() { _ = rc.Close() }()
 	// One line a result, and at most a page's results: not counted toward
@@ -287,7 +287,7 @@ func (sl *scanLines) first(ctx context.Context) (map[string]json.RawMessage, err
 	case errors.Is(err, io.EOF), errors.Is(err, sidecar.ErrFormat), errors.Is(err, sidecar.ErrOrder):
 		return nil, fault.Wrap(fault.DataLoss, err, messageBadSidecar)
 	case err != nil:
-		return nil, storageFailure(err, "the scan's metadata file cannot be read")
+		return nil, storageFailure(err, "the series' metadata file cannot be read")
 	}
 	return datasetMembers(in.Dataset), nil
 }

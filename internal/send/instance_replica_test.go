@@ -43,15 +43,15 @@ func (s *replicaStorages) Mismatch(_ context.Context, o checkedread.Opened, _ er
 func (*replicaStorages) Close() {}
 
 // TestStreamReadsThroughTheOneOpener guards a sender's read of an instance:
-// it is opened through the storages' opener with the scan's labels (so a
-// read that turns to a replica can find the scan), a replica's bytes that
+// it is opened through the storages' opener with the series' labels (so a
+// read that turns to a replica can find the series), a replica's bytes that
 // are not the catalog's fail the stream as a mismatch and are reported to
 // Mismatch once, and an object no storage holds is errMissing.
 func TestStreamReadsThroughTheOneOpener(t *testing.T) {
 	good := bytes.Repeat([]byte("instance bytes "), 4000)
-	in := tenant.ScanInstance{SOPInstanceUID: "1.2.3.4", Storage: "main", Key: "data/a/b/c/1.2.3.4.dcm", Length: int64(len(good)),
+	in := tenant.SeriesInstance{SOPInstanceUID: "1.2.3.4", Storage: "main", Key: "data/a/b/c/1.2.3.4.dcm", Length: int64(len(good)),
 		Size: int64(len(good)), ArchivedSHA256: tenant.SHA256(sha256.Sum256(good))}
-	path := label.Path{Subject: "sub-01", Session: "ses-01", Scan: "t1w"}
+	path := label.Path{Patient: "pat-01", Study: "stu-01", Series: "t1w"}
 	bufs := [2][]byte{make([]byte, 4096), make([]byte, 4096)}
 	log := slog.New(slog.DiscardHandler)
 
@@ -68,7 +68,7 @@ func TestStreamReadsThroughTheOneOpener(t *testing.T) {
 		t.Errorf("a replica's wrong bytes: %v, damaged %v; want a checksum mismatch", rerr, s.damaged())
 	}
 	if len(st.asked) != 1 || st.asked[0].Path != path || st.asked[0].Key != in.Key || st.asked[0].Storage != "main" {
-		t.Errorf("the opener was asked %+v, want the instance with its scan's labels", st.asked)
+		t.Errorf("the opener was asked %+v, want the instance with its series' labels", st.asked)
 	}
 	if len(st.mismatch) != 1 || !st.mismatch[0].Replica {
 		t.Errorf("the mismatch was reported %+v, want once for the replica", st.mismatch)

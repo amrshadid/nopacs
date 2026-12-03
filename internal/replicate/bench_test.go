@@ -8,13 +8,13 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// BenchmarkReplicateScan measures the copy of one scan of 16 files of 4 MiB
+// BenchmarkReplicateSeries measures the copy of one series of 16 files of 4 MiB
 // from a directory storage to an empty one, each put read back: MB/s is
-// the bytes of the scan's files a second.
-func BenchmarkReplicateScan(b *testing.B) {
+// the bytes of the series' files a second.
+func BenchmarkReplicateSeries(b *testing.B) {
 	f := newFixture(b)
 	files := synthetic(1, 1, 16, 4<<20)
-	f.archive(1, "scan-a", files)
+	f.archive(1, "ser-a", files)
 	f.attach()
 	cfg := f.config()
 	cfg.Parallel = 4
@@ -41,7 +41,7 @@ func BenchmarkReplicateScan(b *testing.B) {
 		}
 	}
 	b.StopTimer()
-	if r := f.row("scan-a"); r.State != tenant.ReplicaInStep {
-		b.Fatalf("the scan is %s after the copy", r.State)
+	if r := f.row("ser-a"); r.State != tenant.ReplicaInStep {
+		b.Fatalf("the series is %s after the copy", r.State)
 	}
 }

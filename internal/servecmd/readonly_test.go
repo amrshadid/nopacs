@@ -78,11 +78,11 @@ func (k keyed) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 
 // instanceUnder returns the labels and the SOP Instance UID of an instance
-// file the directory storage at root holds under subject.
-func instanceUnder(t *testing.T, root, subject string) []string {
+// file the directory storage at root holds under patient.
+func instanceUnder(t *testing.T, root, patient string) []string {
 	t.Helper()
 	var parts []string
-	err := filepath.WalkDir(filepath.Join(root, "data", subject), func(p string, d fs.DirEntry, err error) error {
+	err := filepath.WalkDir(filepath.Join(root, "data", patient), func(p string, d fs.DirEntry, err error) error {
 		if err != nil || parts != nil || d.IsDir() || !strings.HasSuffix(p, ".dcm") {
 			return err
 		}
@@ -91,7 +91,7 @@ func instanceUnder(t *testing.T, root, subject string) []string {
 		return err
 	})
 	if err != nil || len(parts) != 4 {
-		t.Fatalf("no instance of %s under %s: %v %v", subject, root, parts, err)
+		t.Fatalf("no instance of %s under %s: %v %v", patient, root, parts, err)
 	}
 	return parts
 }
@@ -103,26 +103,26 @@ const jsonType = "application/json"
 // procedure and its JSON body, for the instance inst (instanceUnder): the
 // catalog's lists and gets and the metadata.
 func dataReads(tn string, inst []string) [][2]string {
-	sub, ses, scan, uid := inst[0], inst[1], inst[2], inst[3]
-	scope := `"tenant":"` + tn + `","subjectLabel":"` + sub + `"`
+	sub, ses, series, uid := inst[0], inst[1], inst[2], inst[3]
+	scope := `"tenant":"` + tn + `","patientLabel":"` + sub + `"`
 	return [][2]string{
-		{"/nopacs.v1.CatalogService/ListSubjects", `{"tenant":"` + tn + `"}`},
-		{"/nopacs.v1.CatalogService/GetSubject", `{` + scope + `}`},
-		{"/nopacs.v1.CatalogService/ListSessions", `{` + scope + `}`},
-		{"/nopacs.v1.CatalogService/GetSession", `{` + scope + `,"sessionLabel":"` + ses + `"}`},
-		{"/nopacs.v1.CatalogService/ListScans", `{` + scope + `,"sessionLabel":"` + ses + `"}`},
-		{"/nopacs.v1.CatalogService/GetScan", `{` + scope + `,"sessionLabel":"` + ses + `","scanLabel":"` + scan + `"}`},
-		{"/nopacs.v1.MetadataService/GetScanMetadata", `{` + scope + `,"sessionLabel":"` + ses + `","scanLabel":"` + scan + `"}`},
-		{"/nopacs.v1.MetadataService/GetInstanceMetadata", `{` + scope + `,"sessionLabel":"` + ses + `","scanLabel":"` + scan + `","instanceId":"` + uid + `"}`},
+		{"/nopacs.v1.CatalogService/ListPatients", `{"tenant":"` + tn + `"}`},
+		{"/nopacs.v1.CatalogService/GetPatient", `{` + scope + `}`},
+		{"/nopacs.v1.CatalogService/ListStudies", `{` + scope + `}`},
+		{"/nopacs.v1.CatalogService/GetStudy", `{` + scope + `,"studyLabel":"` + ses + `"}`},
+		{"/nopacs.v1.CatalogService/ListSeries", `{` + scope + `,"studyLabel":"` + ses + `"}`},
+		{"/nopacs.v1.CatalogService/GetSeries", `{` + scope + `,"studyLabel":"` + ses + `","seriesLabel":"` + series + `"}`},
+		{"/nopacs.v1.MetadataService/GetSeriesMetadata", `{` + scope + `,"studyLabel":"` + ses + `","seriesLabel":"` + series + `"}`},
+		{"/nopacs.v1.MetadataService/GetInstanceMetadata", `{` + scope + `,"studyLabel":"` + ses + `","seriesLabel":"` + series + `","instanceId":"` + uid + `"}`},
 	}
 }
 
-// readFiles calls ReadFiles with the key for the subject sub and returns
+// readFiles calls ReadFiles with the key for the patient sub and returns
 // how many files it streamed, or the error that ended it.
 func readFiles(t *testing.T, k readOnlyKey, tn, sub string) (int, error) {
 	t.Helper()
 	data := nopacsv1connect.NewDataServiceClient(connect.NewClient(connecthttp.NewTransport(&http.Client{Transport: keyed{k.secret}}, "http://"+k.listen)))
-	st, err := data.ReadFiles(t.Context(), &v1.ReadFilesRequest{Tenant: tn, SubjectLabel: sub})
+	st, err := data.ReadFiles(t.Context(), &v1.ReadFilesRequest{Tenant: tn, PatientLabel: sub})
 	if err != nil {
 		return 0, err
 	}
@@ -148,7 +148,7 @@ func readFiles(t *testing.T, k readOnlyKey, tn, sub string) (int, error) {
 // FAILED_PRECONDITION naming reason, never INTERNAL.
 func checkRuleAndChange(t *testing.T, k readOnlyKey, tn, reason string) {
 	t.Helper()
-	if code, body := k.do(t, http.MethodPost, "/nopacs.v1.CatalogService/ListSubjects", jsonType, `{"tenant":"`+tn+`"}`, "192.0.2.7"); code != http.StatusUnauthorized {
+	if code, body := k.do(t, http.MethodPost, "/nopacs.v1.CatalogService/ListPatients", jsonType, `{"tenant":"`+tn+`"}`, "192.0.2.7"); code != http.StatusUnauthorized {
 		t.Errorf("a read of the %s tenant from outside its networks: HTTP %d %.300s, want 401", reason, code, body)
 	}
 	if code, body := k.do(t, http.MethodPost, "/nopacs.v1.SettingsService/SetSetting", jsonType,

@@ -23,7 +23,7 @@ var kindMeanings = map[fault.Kind]string{
 	fault.Precondition:    "What the request names is in a state that forbids the change: a storage that still holds files, a port the installation has not allotted. It fails again until that state changes.",
 	fault.OutOfRange:      "A position that can no longer be answered, such as an event cursor older than the oldest event kept. Start over from a status.",
 	fault.Exhausted:       "A bound of the server is reached: a message over the size limit, too many streams or reads open. Send less, or later.",
-	fault.DataLoss:        "Archived data is missing or damaged: a file gone from its storage, or bytes that do not match the SHA-256 recorded when they were archived. The message names the scan to mend.",
+	fault.DataLoss:        "Archived data is missing or damaged: a file gone from its storage, or bytes that do not match the SHA-256 recorded when they were archived. The message names the series to mend.",
 	fault.Aborted:         "The change named an etag the thing it changes no longer has: another change came after the caller read it. Read it again and make the change on what it holds now.",
 }
 
@@ -35,9 +35,9 @@ var reasonMeanings = map[string]string{
 	fault.ReasonTenantFenced:         "A change to, or a read of the data of, a tenant whose storages name another installation or a later generation; it serves no data here.",
 	fault.ReasonHeld:                 "A delete of data a hold covers.",
 	fault.ReasonRetentionMinimum:     "A person's delete of data a retention rule keeps at least until a time to come.",
-	fault.ReasonNotDue:               "A retention disposal that chooses a session not due under its rule now; the message names the session.",
-	fault.ReasonRelabeled:            "A subject, session or scan asked for by a label a relabel moved, asked by a caller who may read the tenant's corrections.",
-	fault.ReasonMerged:               "A subject asked for by the stable id of a subject a merge absorbed; into_id is the id of the subject that holds its data now.",
+	fault.ReasonNotDue:               "A retention disposal that chooses a study not due under its rule now; the message names the study.",
+	fault.ReasonRelabeled:            "A patient, study or series asked for by a label a relabel moved, asked by a caller who may read the tenant's corrections.",
+	fault.ReasonMerged:               "A patient asked for by the stable id of a patient a merge absorbed; into_id is the id of the patient that holds its data now.",
 	fault.ReasonTenantRestoring:      "The tenant is being reconciled after a restore; retry with a backoff.",
 	fault.ReasonStaleETag:            "An update that named an etag the resource no longer has: another change came between the read and the write. Read the resource again and make the change on what it holds now.",
 	fault.ReasonIdempotencyKeyReused: "A create whose idempotency key the same caller gave the same method with another request within the last day; answering the first request's result would tell the caller a request was made that was not. Send the request with a key of its own.",

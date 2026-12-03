@@ -26,9 +26,9 @@ import (
 // A replica's own damage is not a repair: it is copied again from the
 // primary by the replicator (Replication.RecordReplicaDamage).
 //
-// A repair recorded under a fence holds its scan until it ends, is let go,
-// or runs out, as repair_hold.go says: every change of the scan's objects
-// is refused with ScanRepairingError meanwhile.
+// A repair recorded under a fence holds its series until it ends, is let go,
+// or runs out, as repair_hold.go says: every change of the series' objects
+// is refused with SeriesRepairingError meanwhile.
 //
 // A repair job's progress is kept with its repairs: CompleteRepair counts
 // the finding repaired or already good on the job its record names, and
@@ -41,38 +41,38 @@ type Repairs interface {
 	// (ScrubFindingKind's Mendable); r.Storage must not be a replica, and
 	// r.From must be a replica of it; the catalog must still name at the
 	// finding's key the bytes r expects (CheckRepairCatalog); no correction
-	// touching the scan may be prepared, committed or purging, and no
+	// touching the series may be prepared, committed or purging, and no
 	// switch of r.Storage or r.From accepted or swapped: each a
 	// precondition failure otherwise, writing nothing. A finding the tenant
 	// does not have is NotFound. Under the fence of a repair job's unit
 	// whose job has ended or was canceled, it is refused with
 	// RepairJobEndedError, writing nothing. Under a fence, the record holds
-	// the scan until its HeldUntil, the due the fence's unit has now plus
+	// the series until its HeldUntil, the due the fence's unit has now plus
 	// RepairHoldGrace, unless it ends or is let go before. A record of the
 	// same id ended already is answered as it stands; one not ended whose
 	// hold under another fence has not run out is refused with
-	// ScanRepairingError (that fence's worker may still be putting the
-	// object); one not ended otherwise is checked again and holds the scan
+	// SeriesRepairingError (that fence's worker may still be putting the
+	// object); one not ended otherwise is checked again and holds the series
 	// under the new fence, never to an earlier end than it held to; and one
 	// whose expected bytes are not r's is a precondition failure.
 	RecordRepair(ctx context.Context, r RepairRecord) (Repair, bool, error)
-	// ReleaseRepair ends the hold of the scan the repair of id holds under
+	// ReleaseRepair ends the hold of the series the repair of id holds under
 	// fence, writing nothing else: the way out of an object whose put
-	// failed or was not made, so a change of the scan waits no longer. A
+	// failed or was not made, so a change of the series waits no longer. A
 	// repair ended, held under another fence, or holding nothing is left as
 	// it is; one the tenant does not have is NotFound; a fence lost is
 	// ErrLeaseLost, and the hold then runs to its HeldUntil.
 	ReleaseRepair(ctx context.Context, fence WorkFence, id string) error
-	// ScanRepairHeld reports whether a repair holds, at now, the scan of
+	// SeriesRepairHeld reports whether a repair holds, at now, the series of
 	// the Series Instance UID: a reception reads it before it puts the
-	// scan's sidecar and manifest, so a hold does not let it write them
+	// series' sidecar and manifest, so a hold does not let it write them
 	// and then refuse its commit.
-	ScanRepairHeld(ctx context.Context, seriesUID string, now time.Time) (bool, error)
+	SeriesRepairHeld(ctx context.Context, seriesUID string, now time.Time) (bool, error)
 	// CompleteRepair ends the repair of id, under fence when given, as
 	// Repairs says, in one transaction with audit, the server's (no Guard),
-	// and answers it as stored; its hold of the scan ends with it. When the
+	// and answers it as stored; its hold of the series ends with it. When the
 	// catalog no longer names the bytes the repair expected
-	// (CheckRepairCatalog: its hold ended with its lease and the scan
+	// (CheckRepairCatalog: its hold ended with its lease and the series
 	// changed meanwhile), the repair ends Changed, its finding left
 	// holding, and the audit entry's detail "outcome" says "changed"; unless
 	// the bytes it found were the bytes it expected (nothing was put), the
@@ -130,13 +130,13 @@ type Repair struct {
 	// zero for an object missing.
 	FoundSize   *int64
 	FoundSHA256 SHA256
-	// SeriesUID is the Series Instance UID of the object's scan, the scan
+	// SeriesUID is the Series Instance UID of the object's series, the series
 	// the repair holds while it runs; the store's.
 	SeriesUID string
 	// Recorded is when it was recorded; Repaired when it ended, zero
 	// until then.
 	Recorded, Repaired time.Time
-	// HeldUntil is when its hold of the scan runs out by itself: the due
+	// HeldUntil is when its hold of the series runs out by itself: the due
 	// its unit had at its record plus RepairHoldGrace. Zero when it holds
 	// nothing (ended, let go, or recorded under no fence).
 	HeldUntil time.Time
@@ -212,7 +212,7 @@ func (r RepairRecord) Validate() error {
 }
 
 // Mendable reports whether a repair mends a finding of kind k: an object
-// missing or damaged, or a scan's manifest or metadata disagreeing or
+// missing or damaged, or a series' manifest or metadata disagreeing or
 // damaged, each put back whole from a replica. An orphan is not: no copy
 // should hold it.
 func (k ScrubFindingKind) Mendable() bool { return k.Valid() && k != FindingOrphan }

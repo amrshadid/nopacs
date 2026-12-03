@@ -77,13 +77,13 @@ func (b *base) SealedAudit(ctx context.Context, fromSeq int64, limit int) ([]mas
 }
 
 // seqScanner reads a row of seq then auditColumns: the seq into seq, the
-// rest with scanAudit's own Scan.
+// rest with scanAudit's own Series.
 type seqScanner struct {
 	row interface{ Scan(...any) error }
 	seq *int64
 }
 
-// Scan reads the seq first, then dest.
+// Series reads the seq first, then dest.
 func (s seqScanner) Scan(dest ...any) error {
 	return s.row.Scan(append([]any{s.seq}, dest...)...)
 }

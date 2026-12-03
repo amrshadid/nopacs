@@ -17,7 +17,7 @@ import (
 
 // routeService is RouteService: each receiver's routing rule set versions,
 // kept by the tenant's store (tenant.Routing), what they decide for a file,
-// a dry run over a receiver's latest sessions, and each rule's hits.
+// a dry run over a receiver's latest studies, and each rule's hits.
 type routeService struct{ c *core }
 
 var _ nopacsv1connect.RouteServiceHandler = routeService{}

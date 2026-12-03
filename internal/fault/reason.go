@@ -25,12 +25,12 @@ const (
 	// ReasonRetentionMinimum is a person's delete of data a retention rule
 	// keeps at least until a time to come.
 	ReasonRetentionMinimum = "RETENTION_MINIMUM"
-	// ReasonNotDue is a retention disposal that names a session not due
+	// ReasonNotDue is a retention disposal that names a study not due
 	// under its rule now.
 	ReasonNotDue = "NOT_DUE"
 	// ReasonRelabeled is a lookup by labels a committed relabel moved.
 	ReasonRelabeled = "RELABELED"
-	// ReasonMerged is a lookup by the id of a subject a merge absorbed.
+	// ReasonMerged is a lookup by the id of a patient a merge absorbed.
 	ReasonMerged = "MERGED"
 	// ReasonTenantRestoring is a tenant being reconciled after a restore.
 	ReasonTenantRestoring = "TENANT_RESTORING"

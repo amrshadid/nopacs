@@ -2,8 +2,8 @@
 
 A research imaging archive in one Go module, built as two static binaries: the
 server, `nopacs-server`, and the command line, `nopacs`. It receives DICOM,
-de-identifies it, routes it to a storage, catalogs it as subject / session /
-scan, and serves it to other systems through an API with keys, as a core that
+de-identifies it, routes it to a storage, catalogs it as patient / study /
+series, and serves it to other systems through an API with keys, as a core that
 research platforms are built on.
 
 **State: early development, no release yet.** What runs today:
@@ -14,10 +14,10 @@ research platforms are built on.
   an audit log of every request;
 - DICOM receivers per tenant, closed to callers they do not list, and a STOW-RS
   receiver for keys it lists, that archive each study to a directory or an S3
-  bucket as subject / session / scan, with a manifest and checksums, verified
+  bucket as patient / study / series, with a manifest and checksums, verified
   against what was sent; a quarantine for what cannot be archived, with its
   reason; a crash at any step loses no file a sender was told was received;
-- the archive read back: a catalog of subjects, sessions and scans, each
+- the archive read back: a catalog of patients, studies and series, each
   instance's DICOM header as JSON, the files checked against their manifest as
   they stream, and DICOMweb (QIDO-RS, WADO-RS, STOW-RS) under
   `/tenants/<name>/dicom-web`;

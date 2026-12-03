@@ -14,7 +14,7 @@ import (
 // "Here" in "Where", but is standing alone, beside punctuation, a space or
 // a digit, in any case. A value that holds a digit, or is in a script
 // written without spaces, is found anywhere but next to a digit on a digit
-// side: a Patient ID glued to letters ("MRNAB778812", "sub_AB778812",
+// side: a Patient ID glued to letters ("MRNAB778812", "pat_AB778812",
 // "ÉAB778812", "患者AB778812様") and an institution inside a longer name
 // ("東京中央病院" in "東京中央病院放射線科") are found.
 func TestIdentifierEdges(t *testing.T) {
@@ -30,7 +30,7 @@ func TestIdentifierEdges(t *testing.T) {
 		{"TOSHIBA", "at TOSHIBA-MR", true},
 		{"TOSHIBA", "TOSHIBA2", true},
 		{"St. Mary", "St. Mary_s", false},
-		{"AB778812", "series sub_AB778812 T1", true},
+		{"AB778812", "series pat_AB778812 T1", true},
 		{"AB778812", "MRNAB778812", true},
 		{"AB778812", "ÉAB778812", true},
 		{"AB778812", "患者AB778812様", true},

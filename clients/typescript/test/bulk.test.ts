@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, inject, it } from "vitest";
 
-import { Code, downloadScan, exportRows, MANIFEST_NAME, NopacsError, pages, createNopacsClient, type NopacsClients } from "../src/node.js";
+import { Code, downloadSeries, exportRows, MANIFEST_NAME, NopacsError, pages, createNopacsClient, type NopacsClients } from "../src/node.js";
 import { findStorescu, sha256, startArchive, TENANT } from "./archive.js";
 import type { Server } from "./server.js";
 
@@ -49,7 +49,7 @@ describe.skipIf(!storescu)("export and download against an archived study", () =
     work = mkdtempSync(join(tmpdir(), "nopacs-ts-bulk."));
     for (let i = 0; i < 300; i++) {
       let n = 0n;
-      for await (const s of pages(reader.catalog.listSubjects, { tenant: TENANT }, "subjects")) n += s.instanceCount;
+      for await (const s of pages(reader.catalog.listPatients, { tenant: TENANT }, "patients")) n += s.instanceCount;
       if (n === 3n) return;
       await new Promise((r) => setTimeout(r, 100));
     }
@@ -72,14 +72,14 @@ describe.skipIf(!storescu)("export and download against an archived study", () =
   });
 
   it("streams the same rows as CSV, with its trailers checked", async () => {
-    const csv = await collect(exportRows({ ...base(), level: "session", fields: ["session.date"] }));
-    const jsonl = await collect(exportRows({ ...base(), level: "session", format: "jsonl", fields: ["session.date"] }));
+    const csv = await collect(exportRows({ ...base(), level: "study", fields: ["study.date"] }));
+    const jsonl = await collect(exportRows({ ...base(), level: "study", format: "jsonl", fields: ["study.date"] }));
     expect(csv).toHaveLength(1);
     expect(jsonl).toHaveLength(1);
-    expect(csv[0]!.subject).toBe(jsonl[0]!.subject);
-    expect(csv[0]!.scans).toBe(String(jsonl[0]!.scans));
-    expect(csv[0]!["session.date"]).toBe(jsonl[0]!["session.date"]);
-    expect((await collect(exportRows({ ...base(), level: "subject" }))).map((r) => r.instances)).toEqual(["3"]);
+    expect(csv[0]!.patient).toBe(jsonl[0]!.patient);
+    expect(csv[0]!.series).toBe(String(jsonl[0]!.series));
+    expect(csv[0]!["study.date"]).toBe(jsonl[0]!["study.date"]);
+    expect((await collect(exportRows({ ...base(), level: "patient" }))).map((r) => r.instances)).toEqual(["3"]);
     expect(await collect(exportRows({ ...base(), fields: ["Modality"], spreadsheetSafe: true }))).toHaveLength(2);
   });
 
@@ -105,23 +105,23 @@ describe.skipIf(!storescu)("export and download against an archived study", () =
     expect(unsafeJsonl.code).toBe(Code.InvalidArgument);
   });
 
-  /** The scan with two instances, named by its labels. */
-  async function twoInstanceScan() {
-    for await (const sub of pages(reader.catalog.listSubjects, { tenant: TENANT }, "subjects")) {
-      for await (const ses of pages(reader.catalog.listSessions, { tenant: TENANT, subjectLabel: sub.label }, "sessions")) {
-        for await (const scan of pages(reader.catalog.listScans, { tenant: TENANT, subjectLabel: sub.label, sessionLabel: ses.label }, "scans")) {
-          if (scan.instanceCount === 2n) return { subjectLabel: sub.label, sessionLabel: ses.label, scanLabel: scan.label, scan };
+  /** The series with two instances, named by its labels. */
+  async function twoInstanceSeries() {
+    for await (const sub of pages(reader.catalog.listPatients, { tenant: TENANT }, "patients")) {
+      for await (const ses of pages(reader.catalog.listStudies, { tenant: TENANT, patientLabel: sub.label }, "studies")) {
+        for await (const series of pages(reader.catalog.listSeries, { tenant: TENANT, patientLabel: sub.label, studyLabel: ses.label }, "series")) {
+          if (series.instanceCount === 2n) return { patientLabel: sub.label, studyLabel: ses.label, seriesLabel: series.label, series };
         }
       }
     }
-    throw new Error("no scan with two instances");
+    throw new Error("no series with two instances");
   }
 
-  it("downloads a scan checked, and the files are what lies on the storage", async () => {
-    const { scan, ...labels } = await twoInstanceScan();
-    const directory = join(work, "scan");
-    const result = await downloadScan(reader, { tenant: TENANT, ...labels, directory });
-    expect(result.manifestSha256).toBe(scan.manifestSha256);
+  it("downloads a series checked, and the files are what lies on the storage", async () => {
+    const { series, ...labels } = await twoInstanceSeries();
+    const directory = join(work, "series");
+    const result = await downloadSeries(reader, { tenant: TENANT, ...labels, directory });
+    expect(result.manifestSha256).toBe(series.manifestSha256);
     expect(result.files).toHaveLength(2);
     const onDisk = new Set(dcmFiles(join(server.work, "roots", TENANT, "data")).map((f) => sha256(readFileSync(f))));
     expect(readdirSync(directory).sort()).toEqual([MANIFEST_NAME, ...result.files.map((f) => f.path.slice(directory.length + 1))].sort());
@@ -135,9 +135,9 @@ describe.skipIf(!storescu)("export and download against an archived study", () =
     expect(Object.fromEntries(listed.map(([h, n]) => [n, h]))).toEqual(Object.fromEntries(result.files.map((f) => [f.path.slice(directory.length + 1), f.sha256])));
   });
 
-  it("reports a scan that does not exist as not found, and writes nothing", async () => {
+  it("reports a series that does not exist as not found, and writes nothing", async () => {
     const directory = join(work, "none");
-    const err = await failure(() => downloadScan(reader, { tenant: TENANT, subjectLabel: "nope", sessionLabel: "nope", scanLabel: "nope", directory }));
+    const err = await failure(() => downloadSeries(reader, { tenant: TENANT, patientLabel: "nope", studyLabel: "nope", seriesLabel: "nope", directory }));
     expect(err.code).toBe(Code.NotFound);
     expect(readdirSync(directory)).toEqual([]);
   });
@@ -164,12 +164,12 @@ describe("an export that is not whole", () => {
   const GOOD = { "Nopacs-Rows": "2", "Nopacs-Complete": "true" };
 
   it("reads awkward CSV cells exactly: quotes, commas, line breaks and U+2028", async () => {
-    const table = 'subject,note\r\ns1,"a ""quoted"", cell"\r\ns2,"two\r\nlines here"\r\n';
+    const table = 'patient,note\r\ns1,"a ""quoted"", cell"\r\ns2,"two\r\nlines here"\r\n';
     const cut = Math.floor(table.length / 2);
     const url = await canned((res) => chunked(res, "text/csv", [table.slice(0, cut), table.slice(cut)], GOOD));
     expect(await collect(exportRows(options(url)))).toEqual([
-      { subject: "s1", note: 'a "quoted", cell' },
-      { subject: "s2", note: "two\r\nlines here" },
+      { patient: "s1", note: 'a "quoted", cell' },
+      { patient: "s2", note: "two\r\nlines here" },
     ]);
   });
 
@@ -199,9 +199,9 @@ describe("an export that is not whole", () => {
   });
 
   it("proves JSON Lines by its end line, and refuses one without it or with another count", async () => {
-    const body = '{"subject":"a"}\n{"subject":"b"}\n';
+    const body = '{"patient":"a"}\n{"patient":"b"}\n';
     const ok = await canned((res) => chunked(res, "application/jsonl", [body, '{"_end": true, "rows": 2}\n'], GOOD));
-    expect((await collect(exportRows(options(ok, "jsonl")))).map((r) => r.subject)).toEqual(["a", "b"]);
+    expect((await collect(exportRows(options(ok, "jsonl")))).map((r) => r.patient)).toEqual(["a", "b"]);
     await new Promise<void>((resolve) => http!.close(() => resolve()));
     for (const chunks of [[body], [body, '{"_end": true, "rows": 3}\n']]) {
       const url = await canned((res) => chunked(res, "application/jsonl", chunks, GOOD));
@@ -223,16 +223,16 @@ describe("a download that cheats", () => {
   });
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-  type Message = { part: { case: "scan" | "file" | "chunk"; value: Record<string, unknown> } };
-  const marker = (count: bigint): Message => ({ part: { case: "scan", value: { manifestSha256: "a".repeat(64), instanceCount: count } } });
+  type Message = { part: { case: "series" | "file" | "chunk"; value: Record<string, unknown> } };
+  const marker = (count: bigint): Message => ({ part: { case: "series", value: { manifestSha256: "a".repeat(64), instanceCount: count } } });
   const file = (body: string, o: { sha256?: string; instanceId?: string } = {}): Message => ({
     part: { case: "file", value: { instanceId: o.instanceId ?? "1.2.3", length: BigInt(Buffer.byteLength(body)), sha256: o.sha256 ?? sha(body), revision: 1 } },
   });
   const chunk = (data: string, offset = 0n): Message => ({ part: { case: "chunk", value: { offset, data: Buffer.from(data) } } });
   const run = (messages: Message[], directory: string) =>
-    downloadScan(
+    downloadSeries(
       { data: { readFiles: async function* () { yield* messages; } } } as unknown as NopacsClients,
-      { tenant: "t", subjectLabel: "s", sessionLabel: "s", scanLabel: "s", directory },
+      { tenant: "t", patientLabel: "s", studyLabel: "s", seriesLabel: "s", directory },
     );
 
   it("accepts what matches", async () => {
@@ -262,7 +262,7 @@ describe("a download that cheats", () => {
     });
   }
 
-  it("refuses a scan short of its instances without a manifest", async () => {
+  it("refuses a series short of its instances without a manifest", async () => {
     const d = join(dir, "short");
     const err = await failure(() => run([marker(2n), file("hello"), chunk("hello")], d));
     expect(err.code).toBe(Code.DataLoss);

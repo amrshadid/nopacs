@@ -116,7 +116,7 @@ type QRJobProgress struct {
 	// Refused and RefusedBytes are those that failed, each listed in
 	// Failures while the job lists fewer than Kept.
 	Refused, RefusedBytes int64
-	// Failures name the instances refused, each with its scan's labels in
+	// Failures name the instances refused, each with its series' labels in
 	// Path (which a retrieve's write reads, where a unit's ignores it), at
 	// most MaxJobFailureBatch.
 	Failures []JobFailure
@@ -142,7 +142,7 @@ func (p QRJobProgress) Validate() error {
 			return err
 		}
 		if err := f.Path.Check(); err != nil {
-			return invalid("a retrieve's failure names its scan by labels")
+			return invalid("a retrieve's failure names its series by labels")
 		}
 	}
 	if p.Kept < 0 {

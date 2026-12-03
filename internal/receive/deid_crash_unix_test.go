@@ -330,8 +330,8 @@ func TestDeidReleaseCrash(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	study, _, _ := fileUIDs(t, corpus(t, studyFiles[0]))
-	if len(rs) != 1 || rs[0].Receiver != "deidb" || rs[0].State != reception.Done || rs[0].StudyUID != remapped(study) {
+	studyUID, _, _ := fileUIDs(t, corpus(t, studyFiles[0]))
+	if len(rs) != 1 || rs[0].Receiver != "deidb" || rs[0].State != reception.Done || rs[0].StudyUID != remapped(studyUID) {
 		t.Fatalf("receptions %+v; want one at deidb, done, of the remapped study", rs)
 	}
 	storage, err := dir.Open(filepath.Join(dataDir, "storage"))

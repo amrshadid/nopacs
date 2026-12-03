@@ -121,7 +121,7 @@ func maskedPlainNaming(d access.Decision, r tenant.Receiver) error {
 // takes, and an import receiver's fields (what it reads). Each lets
 // identified data into the archive that a person did not let in; a masked
 // key is refused them. Turning it off is not among them, nor its namespace,
-// which only feeds the hash a subject's label is made from and lets nothing
+// which only feeds the hash a patient's label is made from and lets nothing
 // more in.
 func asReceivedWidening(stored, result tenant.Receiver, fields []tenant.ReceiverField) []string {
 	var out []string
@@ -173,7 +173,7 @@ func showValuesDetails(show bool, details map[string]string) map[string]string {
 // instance the catalog holds as it was received (no profile version
 // de-identified it), so its header and bytes are the sender's originals;
 // nil for an instance archived de-identified, and for any other caller.
-func refuseAsReceived(d access.Decision, in tenant.ScanInstance) error {
+func refuseAsReceived(d access.Decision, in tenant.SeriesInstance) error {
 	if in.Profile.IsZero() {
 		return d.RefuseOriginals()
 	}

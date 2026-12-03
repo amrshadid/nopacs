@@ -40,9 +40,9 @@ func el(g, e uint16, vr dataelem.VR, v string) struct {
 	}{tag.New(g, e), vr, v}
 }
 
-// subject returns the subject of a file from caller.
-func subject(ds *dataset.Dataset, caller Caller) query.Subject {
-	return query.Subject{Dataset: ds, Catalog: RouteCatalog(caller), Now: time.Date(2026, 11, 27, 0, 0, 0, 0, time.UTC)}
+// input returns the input of a file from caller.
+func input(ds *dataset.Dataset, caller Caller) query.Input {
+	return query.Input{Dataset: ds, Catalog: RouteCatalog(caller), Now: time.Date(2026, 11, 27, 0, 0, 0, 0, time.UTC)}
 }
 
 // ctMR is a rule set with two archive rules, a default that holds, and two
@@ -67,19 +67,19 @@ func ctMR() RuleSet {
 func TestRuleSetFirstArchiveMatch(t *testing.T) {
 	c := ctMR().Compile()
 	mr := routeFile(el(0x0008, 0x0060, dataelem.CS, "MR"), el(0x0008, 0x103E, dataelem.LO, "T1 MPRAGE"))
-	ev := c.Evaluate(subject(mr, Caller{CallingAETitle: "SITE_A"}))
+	ev := c.Evaluate(input(mr, Caller{CallingAETitle: "SITE_A"}))
 	if ev.Archive != 0 || ev.Unusable != "" {
 		t.Errorf("an MR file from SITE_A: archive rule %d, want the first, site-a, though mr also holds", ev.Archive)
 	}
 	if len(ev.Forward) != 2 || ev.Forward[0] != 0 || ev.Forward[1] != 1 {
 		t.Errorf("an MR file: forward rules %v, want every and t1", ev.Forward)
 	}
-	ev = c.Evaluate(subject(mr, Caller{CallingAETitle: "SITE_B"}))
+	ev = c.Evaluate(input(mr, Caller{CallingAETitle: "SITE_B"}))
 	if ev.Archive != 1 {
 		t.Errorf("an MR file from SITE_B: archive rule %d, want mr", ev.Archive)
 	}
 	ct := routeFile(el(0x0008, 0x0060, dataelem.CS, "CT"))
-	ev = c.Evaluate(subject(ct, Caller{}))
+	ev = c.Evaluate(input(ct, Caller{}))
 	if ev.Archive != -1 || ev.ArchiveUnknown || ev.Unusable != "" {
 		t.Errorf("a CT file from no AE: %+v, want no archive rule", ev)
 	}
@@ -97,7 +97,7 @@ func TestRuleSetAbsentIsFalse(t *testing.T) {
 		{Name: "not-ct", When: `not Modality = "CT"`, Storage: "b"},
 		{Name: "no-modality", When: `Modality absent`, Storage: "c"},
 	}}
-	ev := rs.Compile().Evaluate(subject(routeFile(el(0x0010, 0x0040, dataelem.CS, "F")), Caller{}))
+	ev := rs.Compile().Evaluate(input(routeFile(el(0x0010, 0x0040, dataelem.CS, "F")), Caller{}))
 	if ev.Unusable != "" || ev.Archive != 1 {
 		t.Fatalf("a file with no Modality: %+v, want not-ct (the comparison false, its negation true)", ev)
 	}
@@ -112,7 +112,7 @@ func TestRuleSetAbsentIsFalse(t *testing.T) {
 // chooses, and an unknown forward rule is neither forwarded nor dropped.
 func TestRuleSetRemovedIsUnknown(t *testing.T) {
 	c := ctMR().Compile()
-	s := subject(routeFile(el(0x0008, 0x0060, dataelem.CS, "MR")), Caller{CallingAETitle: "SITE_B"})
+	s := input(routeFile(el(0x0008, 0x0060, dataelem.CS, "MR")), Caller{CallingAETitle: "SITE_B"})
 	s.Removed = func(f query.Field) bool { return len(f.Path) == 1 && f.Path[0].Tag == 0x00080060 }
 	ev := c.Evaluate(s)
 	if ev.Archive != -1 || !ev.ArchiveUnknown {
@@ -136,13 +136,13 @@ func TestRuleSetSeriesFilter(t *testing.T) {
 	if !c.SeriesFiltered(1) || c.SeriesFiltered(0) {
 		t.Fatal("t1 has a series filter and every has none")
 	}
-	if o := c.Series(1, subject(t1, Caller{})); o.Truth != query.True {
+	if o := c.Series(1, input(t1, Caller{})); o.Truth != query.True {
 		t.Errorf("a T1 series: %+v, want the filter to hold", o)
 	}
-	if o := c.Series(1, subject(t2, Caller{})); o.Truth != query.False {
+	if o := c.Series(1, input(t2, Caller{})); o.Truth != query.False {
 		t.Errorf("a T2 series: %+v, want the filter not to hold", o)
 	}
-	if o := c.Series(0, subject(t2, Caller{})); o.Truth != query.True {
+	if o := c.Series(0, input(t2, Caller{})); o.Truth != query.True {
 		t.Errorf("a rule with no filter over a series: %+v, want it to hold", o)
 	}
 }
@@ -158,7 +158,7 @@ func TestRuleSetUnusable(t *testing.T) {
 		Archive: []ArchiveRule{{Name: "maker", When: `Manufacturer = "x"`, Storage: "a"}, {Name: "any", Storage: "b"}},
 		Forward: []ForwardRule{{Name: "maker", When: `Manufacturer = "x"`, Senders: []string{"p"}}}}
 	rs.Forward[0].Name = "fwd-maker"
-	ev := rs.Compile().Evaluate(subject(long, Caller{}))
+	ev := rs.Compile().Evaluate(input(long, Caller{}))
 	if ev.Unusable != "maker" || ev.Archive != -1 {
 		t.Errorf("a value past the read bound: %+v, want maker unusable and no fall-through", ev)
 	}
@@ -166,7 +166,7 @@ func TestRuleSetUnusable(t *testing.T) {
 		t.Errorf("a forward rule past the read bound: forwarded %v, want none and its outcome unusable", ev.Forward)
 	}
 	stored := RuleSet{Receiver: "recv", Archive: []ArchiveRule{{Name: "later", When: `Modality sounds "MR"`, Storage: "a"}, {Name: "any", Storage: "b"}}}
-	if ev := stored.Compile().Evaluate(subject(long, Caller{})); ev.Unusable != "later" {
+	if ev := stored.Compile().Evaluate(input(long, Caller{})); ev.Unusable != "later" {
 		t.Errorf("a condition this version cannot read: %+v, want it unusable", ev)
 	}
 }
@@ -181,7 +181,7 @@ func TestRouteConditionRefusesPatient(t *testing.T) {
 	for _, text := range []string{
 		`PatientName = "DOE"`, `PatientID == "123"`, `PatientBirthDate > 2000-01-01`, `OtherPatientIDsSequence present`,
 		`ReferringPhysicianName prefix "Dr"`, `RequestAttributesSequence.PatientID present`, `(0010,0010) present`,
-		`has scan (Modality = "MR")`, `session.date > -1d`, `Modality =`,
+		`has series (Modality = "MR")`, `study.date > -1d`, `Modality =`,
 	} {
 		if err := ValidateRouteCondition(text); fault.KindOf(err) != fault.Invalid {
 			t.Errorf("%s: %v, want Invalid", text, err)

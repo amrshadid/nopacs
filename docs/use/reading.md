@@ -8,9 +8,9 @@ on the tenant, and every read is audited. The contract is in
 
 | What you want | Where it is served |
 |---|---|
-| Subjects, sessions and scans, with filters and pages | `CatalogService` (`nopacs catalog`) |
-| Each instance's DICOM header as JSON | `MetadataService` (`nopacs scan show --metadata`) |
-| The files of a scan, checked as they stream | `DataService` over gRPC and Connect; one instance over HTTP, resumable by range (`nopacs download`) |
+| Patients, studies and series, with filters and pages | `CatalogService` (`nopacs catalog`) |
+| Each instance's DICOM header as JSON | `MetadataService` (`nopacs series show --metadata`) |
+| The files of a series, checked as they stream | `DataService` over gRPC and Connect; one instance over HTTP, resumable by range (`nopacs download`) |
 | A URL that fetches a file without a key, for a few minutes | `DataService.MakeLinks` (`nopacs link`); see [download links](links.md) |
 | Search, retrieve, metadata, frames and bulk data in the DICOMweb way | QIDO-RS and WADO-RS under `/tenants/<name>/dicom-web` (PS3.18 10.4, 10.6) |
 | Store through HTTP | STOW-RS at the same path, into a receiver that lists the key (PS3.18 10.5); see [a reception](receiving.md) |
@@ -18,7 +18,7 @@ on the tenant, and every read is audited. The contract is in
 ## How a read goes
 
 After the [path every request takes](../develop/architecture.md#the-path-of-a-request), a
-read is answered from the catalog in the tenant's database, from what each scan's
+read is answered from the catalog in the tenant's database, from what each series'
 [sidecar](../../internal/receive/sidecar/doc.go) holds on the storage (headers and
 [frame tables](../../internal/receive/frames/doc.go)), and from the instance files
 themselves, which [checkedread](../../internal/checkedread/doc.go) compares with the
@@ -27,13 +27,13 @@ manifest as they go out.
 ```mermaid
 flowchart LR
     client["Caller with a key"] --> check["front step and access check<br/>role on the tenant, audit entry"]
-    check --> catalogsvc["CatalogService<br/>subjects, sessions, scans"]
+    check --> catalogsvc["CatalogService<br/>patients, studies, series"]
     check --> metasvc["MetadataService<br/>instance headers as JSON"]
     check --> datasvc["DataService and download route<br/>files, resumable by range"]
     check --> web["DICOMweb routes<br/>QIDO-RS, WADO-RS"]
     catalogsvc --> db[("tenant database<br/>catalog")]
     web --> db
-    metasvc --> sidecar[("storage: scan sidecar<br/>headers, frame tables")]
+    metasvc --> sidecar[("storage: series sidecar<br/>headers, frame tables")]
     web --> sidecar
     metasvc -->|"what the sidecar lacks"| files
     web --> checked["checkedread<br/>compares length and SHA-256<br/>as bytes go out"]
@@ -43,7 +43,7 @@ flowchart LR
 
 [dicomweb](../../internal/dicomweb/doc.go) holds the protocol without the archive: what
 a path names, how a search is read, matching, paging, media types and Warning
-headers. [place](../../internal/place/doc.go) opens the storage a scan lives on.
+headers. [place](../../internal/place/doc.go) opens the storage a series lives on.
 
 ## What a read checks, and its bounds
 
@@ -54,10 +54,10 @@ does not check, the 413 limits of a search and the open-read slots are in
 
 ## When a read fails
 
-A read that meets a failure before its answer has begun (a scan's metadata file
+A read that meets a failure before its answer has begun (a series' metadata file
 missing from its storage, an instance's file short or changed) is answered with an
 error status and a message, as any request is: `500` with
-`{"code":"data_loss","message":"the scan's metadata file is missing from the storage"}`,
+`{"code":"data_loss","message":"the series' metadata file is missing from the storage"}`,
 for example. A DICOMweb answer (QIDO-RS, WADO-RS, metadata, frames, bulk data) holds
 its first 64 KiB before it sends its status, and a download its first piece, so a
 failure within them is answered that way.

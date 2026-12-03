@@ -24,7 +24,7 @@ type RepairJob struct {
 	// Storage names the primary it repairs.
 	Storage string
 	// From names the replica it reads from; empty for any replica in step
-	// for each object's scan.
+	// for each object's series.
 	From string
 	// Findings are the ids of the findings it mends, at most
 	// MaxRepairFindings, each once.

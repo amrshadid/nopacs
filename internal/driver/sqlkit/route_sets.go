@@ -31,7 +31,7 @@ func errNoRuleSet(receiver string, version int32) error {
 	return fault.New(fault.NotFound, "the receiver "+receiver+" has no rule set version "+strconv.Itoa(int(version)))
 }
 
-// ruleSetColumns are what a read of route_rule_sets scans (scanRuleSet).
+// ruleSetColumns are what a read of route_rule_sets series (scanRuleSet).
 const ruleSetColumns = `receiver, version, body, created, created_by`
 
 // scanRuleSet reads one row of ruleSetColumns.
@@ -324,23 +324,23 @@ func (k Sending) RouteHits(ctx context.Context, receiver string, version int32) 
 	return out, err
 }
 
-// RecentSessions implements tenant.Routing.
-func (k Sending) RecentSessions(ctx context.Context, receiver string, limit int) ([]tenant.RoutedSession, error) {
+// RecentStudies implements tenant.Routing.
+func (k Sending) RecentStudies(ctx context.Context, receiver string, limit int) ([]tenant.RoutedStudy, error) {
 	if err := tenant.ValidateName("receiver", receiver); err != nil {
 		return nil, err
 	}
-	if limit < 1 || limit > tenant.MaxDryRunSessions {
-		return nil, fault.New(fault.Invalid, "a dry run reads from 1 to "+strconv.Itoa(tenant.MaxDryRunSessions)+" sessions")
+	if limit < 1 || limit > tenant.MaxDryRunStudies {
+		return nil, fault.New(fault.Invalid, "a dry run reads from 1 to "+strconv.Itoa(tenant.MaxDryRunStudies)+" studies")
 	}
-	var out []tenant.RoutedSession
-	err := k.Host.Read(ctx, "the receiver's sessions cannot be read", func(tx SendingTx) error {
+	var out []tenant.RoutedStudy
+	err := k.Host.Read(ctx, "the receiver's studies cannot be read", func(tx SendingTx) error {
 		out = nil
-		err := tx.Query(ctx, `SELECT subject_label, label, study_uid, storage, route, calling_ae, called_ae, created FROM sessions
+		err := tx.Query(ctx, `SELECT patient_label, label, study_uid, storage, route, calling_ae, called_ae, created FROM studies
 			WHERE receiver = ? ORDER BY created DESC, id DESC LIMIT ?`, []any{receiver, limit}, func(row Row) error {
-			var s tenant.RoutedSession
+			var s tenant.RoutedStudy
 			var route string
 			var created DBTime
-			if err := row.Scan(&s.SubjectLabel, &s.SessionLabel, &s.StudyUID, &s.Storage, &route, &s.Route.CallingAE, &s.Route.CalledAE,
+			if err := row.Scan(&s.PatientLabel, &s.StudyLabel, &s.StudyUID, &s.Storage, &route, &s.Route.CallingAE, &s.Route.CalledAE,
 				&created); err != nil {
 				return err
 			}

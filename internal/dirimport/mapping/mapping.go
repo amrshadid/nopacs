@@ -1,6 +1,6 @@
 // Package mapping reads an import's map file: a CSV table that gives one
-// value by a key of one or more others, such as a session's subject by its
-// project and session labels, for a tree whose folders do not hold every
+// value by a key of one or more others, such as a study's patient by its
+// project and study labels, for a tree whose folders do not hold every
 // label a site needs. Which columns form the key and which gives the value
 // is the caller's configuration (Columns); nothing here names a column.
 //

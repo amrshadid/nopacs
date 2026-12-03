@@ -82,14 +82,14 @@ func coverageSummary(c *ctx, m coveragePageMsg) string {
 		return text + "No coverage report yet; r builds one."
 	}
 	made := "complete"
-	if rep.GetScansSkipped() > 0 {
-		made = "partial: " + itoa(rep.GetScansSkipped()) + " scan(s) could not be read"
+	if rep.GetSeriesSkipped() > 0 {
+		made = "partial: " + itoa(rep.GetSeriesSkipped()) + " series could not be read"
 	}
 	when := listTime(rep.GetEndTime(), c.loc)
 	if len(when) > 16 {
 		when = when[:16]
 	}
-	text += "Made " + when + ", " + made + "; " + itoa(rep.GetScansRead()) + " scans read, " +
+	text += "Made " + when + ", " + made + "; " + itoa(rep.GetSeriesRead()) + " series read, " +
 		itoa(rep.GetInstances()) + " instances (" + itoa(rep.GetInstancesRecorded()) + " with a record), " + itoa(rep.GetDistinctElements()) + " elements"
 	if rep.GetInstancesCapped() > 0 || rep.GetElementsNotListed() > 0 {
 		text += "; " + itoa(rep.GetElementsNotListed()) + " occurrences not listed"
@@ -98,7 +98,7 @@ func coverageSummary(c *ctx, m coveragePageMsg) string {
 }
 
 // coveragePairs are the lines of the coverage report's card: when it was
-// made and whether it is whole, the scans it read as a bar of those it could
+// made and whether it is whole, the series it read as a bar of those it could
 // read, the instances and elements it counted, and a refresh running.
 func coveragePairs(c *ctx, m coveragePageMsg) []pair {
 	var ps []pair
@@ -110,12 +110,12 @@ func coveragePairs(c *ctx, m coveragePageMsg) []pair {
 		return append(ps, pair{"Report", "none yet; r builds one"})
 	}
 	made := "complete"
-	if rep.GetScansSkipped() > 0 {
-		made = "partial: " + num(rep.GetScansSkipped()) + " scan(s) could not be read"
+	if rep.GetSeriesSkipped() > 0 {
+		made = "partial: " + num(rep.GetSeriesSkipped()) + " series could not be read"
 	}
-	scans := num(rep.GetScansRead()) + " read"
-	if total := rep.GetScansRead() + rep.GetScansSkipped(); total > 0 {
-		scans = percentBar(rep.GetScansRead(), total, barCells) + "  " + num(rep.GetScansRead()) + " of " + num(total) + " read"
+	seriesList := num(rep.GetSeriesRead()) + " read"
+	if total := rep.GetSeriesRead() + rep.GetSeriesSkipped(); total > 0 {
+		seriesList = percentBar(rep.GetSeriesRead(), total, barCells) + "  " + num(rep.GetSeriesRead()) + " of " + num(total) + " read"
 	}
 	elements := num(rep.GetDistinctElements()) + " without a rule"
 	if rep.GetInstancesCapped() > 0 || rep.GetElementsNotListed() > 0 {
@@ -123,7 +123,7 @@ func coveragePairs(c *ctx, m coveragePageMsg) []pair {
 	}
 	return append(ps,
 		pair{"Report", "made " + listTime(rep.GetEndTime(), c.loc) + ", " + made},
-		pair{"Scans", scans},
+		pair{"Series", seriesList},
 		pair{"Instances", num(rep.GetInstances()) + " (" + num(rep.GetInstancesRecorded()) + " with a record)"},
 		pair{"Elements", elements})
 }

@@ -45,7 +45,7 @@ type Storage interface {
 // The fixed bounds of rebuilds.
 const (
 	// MaxUnits is the most rebuild units the server works at once: a
-	// rebuild is rare, reads every scan's files and writes a shadow of the
+	// rebuild is rare, reads every series' files and writes a shadow of the
 	// whole catalog.
 	MaxUnits = 1
 	// Lease is how long a claim holds a unit; RenewInterval how often a
@@ -144,15 +144,15 @@ type Config struct {
 type seams struct {
 	// renew is the interval of lease renewal; 0 is RenewInterval.
 	renew time.Duration
-	// afterScan, when set, is called after each scan's last write with
-	// its key, so a test can stop a unit between two scans.
-	afterScan func(key string)
+	// afterSeries, when set, is called after each series' last write with
+	// its key, so a test can stop a unit between two series.
+	afterSeries func(key string)
 	// beforeDrop, when set, is called with a job's id before its shadow is
 	// dropped, so a test can read the shadow with a tool of its own.
 	beforeDrop func(jobID string)
-	// batch is the most instances one write of a scan carries; 0 is
+	// batch is the most instances one write of a series carries; 0 is
 	// tenant.MaxRebuildBatch. A test makes it small to write the corpus's
-	// scans in several batches.
+	// series in several batches.
 	batch int
 }
 

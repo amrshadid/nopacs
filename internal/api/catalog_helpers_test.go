@@ -14,15 +14,15 @@ import (
 
 // catalogData is an archive made by real reception of public corpus files
 // (a segmentation, two CT series of one study and an MR series of four
-// instances, of three subjects), with every row of its catalog read once,
+// instances, of three patients), with every row of its catalog read once,
 // in label order, through the service under test.
 type catalogData struct {
-	f        *placeFixture
-	a        *archive
-	cat      nopacsv1connect.CatalogServiceClient
-	subjects []*v1.Subject
-	sessions []*v1.Session
-	scans    []*v1.Scan
+	f          *placeFixture
+	a          *archive
+	cat        nopacsv1connect.CatalogServiceClient
+	patients   []*v1.Patient
+	studies    []*v1.Study
+	seriesList []*v1.Series
 }
 
 // newCatalogData receives the files and reads the whole catalog.
@@ -39,38 +39,38 @@ func newCatalogDataOf(t *testing.T, files [][]byte) *catalogData {
 	a := receiveArchive(t, f, files)
 	d := &catalogData{f: f, a: a, cat: f.as(f.lab1Reader).catalog}
 	label := v1.CatalogOrder_CATALOG_ORDER_LABEL
-	d.subjects = mustCall[*v1.ListSubjectsResponse](t, "subjects", call(d.cat.ListSubjects, &v1.ListSubjectsRequest{Tenant: "lab1", Order: label, PageSize: 1000})).GetSubjects()
-	d.sessions = mustCall[*v1.ListSessionsResponse](t, "sessions", call(d.cat.ListSessions, &v1.ListSessionsRequest{Tenant: "lab1", Order: label, PageSize: 1000})).GetSessions()
-	d.scans = mustCall[*v1.ListScansResponse](t, "scans", call(d.cat.ListScans, &v1.ListScansRequest{Tenant: "lab1", Order: label, PageSize: 1000})).GetScans()
-	if len(d.subjects) != 3 || len(d.sessions) != 3 || len(d.scans) != 4 {
-		t.Fatalf("the archive holds %d subjects, %d sessions and %d scans, want 3, 3 and 4", len(d.subjects), len(d.sessions), len(d.scans))
+	d.patients = mustCall[*v1.ListPatientsResponse](t, "patients", call(d.cat.ListPatients, &v1.ListPatientsRequest{Tenant: "lab1", Order: label, PageSize: 1000})).GetPatients()
+	d.studies = mustCall[*v1.ListStudiesResponse](t, "studies", call(d.cat.ListStudies, &v1.ListStudiesRequest{Tenant: "lab1", Order: label, PageSize: 1000})).GetStudies()
+	d.seriesList = mustCall[*v1.ListSeriesResponse](t, "series", call(d.cat.ListSeries, &v1.ListSeriesRequest{Tenant: "lab1", Order: label, PageSize: 1000})).GetSeries()
+	if len(d.patients) != 3 || len(d.studies) != 3 || len(d.seriesList) != 4 {
+		t.Fatalf("the archive holds %d patients, %d studies and %d series, want 3, 3 and 4", len(d.patients), len(d.studies), len(d.seriesList))
 	}
 	return d
 }
 
-// sessionWith returns the one session that has a scan of this modality.
-func (d *catalogData) sessionWith(t *testing.T, modality string) *v1.Session {
+// studyWith returns the one study that has a series of this modality.
+func (d *catalogData) studyWith(t *testing.T, modality string) *v1.Study {
 	t.Helper()
-	var out *v1.Session
-	for _, s := range d.sessions {
+	var out *v1.Study
+	for _, s := range d.studies {
 		if slices.Contains(s.GetModalities(), modality) {
 			if out != nil {
-				t.Fatalf("two sessions have a %s scan", modality)
+				t.Fatalf("two studies have a %s series", modality)
 			}
 			out = s
 		}
 	}
 	if out == nil {
-		t.Fatalf("no session has a %s scan", modality)
+		t.Fatalf("no study has a %s series", modality)
 	}
 	return out
 }
 
-// sessionKey, scanKey and subjectKey name a row by its labels.
-func subjectKey(s *v1.Subject) string { return s.GetLabel() }
-func sessionKey(s *v1.Session) string { return s.GetSubjectLabel() + "/" + s.GetLabel() }
-func scanKey(s *v1.Scan) string {
-	return s.GetSubjectLabel() + "/" + s.GetSessionLabel() + "/" + s.GetLabel()
+// studyKey, seriesKey and patientKey name a row by its labels.
+func patientKey(s *v1.Patient) string { return s.GetLabel() }
+func studyKey(s *v1.Study) string     { return s.GetPatientLabel() + "/" + s.GetLabel() }
+func seriesKey(s *v1.Series) string {
+	return s.GetPatientLabel() + "/" + s.GetStudyLabel() + "/" + s.GetLabel()
 }
 
 // keys returns the keys of rows, sorted, for a comparison that does not

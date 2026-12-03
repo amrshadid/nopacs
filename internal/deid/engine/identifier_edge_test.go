@@ -75,7 +75,7 @@ func TestAnInstitutionInsideAMakersNamePasses(t *testing.T) {
 // institution "Mercy"), is cut standing alone but not inside another word
 // or a name joined by "_". Every other identifier is cut wherever it
 // stands: a Patient ID holding digits glued to letters, "_", an accented
-// letter or Han ("MRNAB778812", "sub_AB778812", "ÉAB778812",
+// letter or Han ("MRNAB778812", "pat_AB778812", "ÉAB778812",
 // "患者AB778812様"), cut again when cutting it joins it anew; a Patient ID
 // of letters alone ("QXJVKL"), which a word edge never protects since a
 // copy of it glued to other text is how it leaks; and an institution in a
@@ -88,7 +88,7 @@ func TestCleanTakesAnIdentifierAsAWord(t *testing.T) {
 	}{
 		{"Mercy", "AB778812", "at Mercy; MERCY_SITE; Mercyful; scan AB778812_T1; XAB778812; 9AB778812; AB778AB778812812",
 			"at ; MERCY_SITE; Mercyful; scan _T1; X; 9;"},
-		{"Mercy", "AB778812", "series sub_AB778812 T1; MRNAB778812; ÉAB778812; 患者AB778812様", "series sub_ T1; MRN; É; 患者様"},
+		{"Mercy", "AB778812", "series pat_AB778812 T1; MRNAB778812; ÉAB778812; 患者AB778812様", "series pat_ T1; MRN; É; 患者様"},
 		{"Mercy", "QXJVKL", "MRN_QXJVKL; patQXJVKLx", "MRN_; patx"},
 		{"東京中央病院", "AB778812", "東京中央病院放射線科", "放射線科"},
 	} {
@@ -119,7 +119,7 @@ func TestAPatientIDGluedToTextIsFound(t *testing.T) {
 	en := basicEngine(t, &v1.ProfileRule{Name: "station", Selector: &v1.ProfileSelector{Kind: &v1.ProfileSelector_Keyword{Keyword: "StationName"}},
 		Action: &v1.ProfileAction{Kind: &v1.ProfileAction_Keep{Keep: &v1.KeepAction{}}}})
 	for _, c := range []struct{ institution, id, station string }{
-		{"Mercy", "AB778812", "sub_AB778812 T1"},
+		{"Mercy", "AB778812", "pat_AB778812 T1"},
 		{"Mercy", "AB778812", "MRNAB778812"},
 		{"Mercy", "AB778812", "ÉAB778812"},
 		{"Mercy", "AB778812", "患者AB778812様"},

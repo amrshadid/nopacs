@@ -13,35 +13,35 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// inStepThenArrival archives a scan, copies it in step, then archives one
-// more instance into it, so the scan is pending outside a backfill with one
+// inStepThenArrival archives a series, copies it in step, then archives one
+// more instance into it, so the series is pending outside a backfill with one
 // object the replica lacks. It returns the worker, its queue and the new
 // object's key.
 func inStepThenArrival(t *testing.T, f *fixture) (*Worker, *queue, string) {
 	t.Helper()
-	f.archive(1, "scan-a", synthetic(1, 1, 2, 1000))
+	f.archive(1, "ser-a", synthetic(1, 1, 2, 1000))
 	f.attach()
 	q := f.newQueue()
 	cfg := f.config()
 	cfg.Queue = q
 	w := f.worker(cfg)
 	if p := f.runOnce(w); p.InStep != 1 {
-		t.Fatalf("the first pass is %+v, want the scan in step", p)
+		t.Fatalf("the first pass is %+v, want the series in step", p)
 	}
 	next := synthetic(1, 10, 1, 1000)
-	s := f.archive(1, "scan-a", next)
+	s := f.archive(1, "ser-a", next)
 	return w, q, mustKey(layout.InstanceKey(s.path, next[0].uid))
 }
 
-// wantRepairedAfter runs a pass against a true replica once the scan is
-// due, and fails unless the scan ends in step with the replica holding the
+// wantRepairedAfter runs a pass against a true replica once the series is
+// due, and fails unless the series ends in step with the replica holding the
 // primary's bytes.
 func wantRepairedAfter(t *testing.T, f *fixture, w *Worker) {
 	t.Helper()
 	f.replica.set(func(st *store) { st.lie, st.failRead, st.onRead = false, nil, nil })
 	f.clock.Add(DefaultRetryMax + DefaultLease)
 	if p := f.runOnce(w); p.InStep != 1 {
-		t.Fatalf("the pass against a true replica is %+v, want the scan in step", p)
+		t.Fatalf("the pass against a true replica is %+v, want the series in step", p)
 	}
 	f.wantSameTrees()
 }
@@ -49,7 +49,7 @@ func wantRepairedAfter(t *testing.T, f *fixture, w *Worker) {
 // TestFailedDamageRecordLeavesObjectUnverified guards a read back that
 // finds other bytes when the damage cannot be recorded: the copy fails,
 // and the next pass does not take the object on its size, but puts it
-// again, so the scan never ends in step with wrong bytes.
+// again, so the series never ends in step with wrong bytes.
 func TestFailedDamageRecordLeavesObjectUnverified(t *testing.T) {
 	f := newFixture(t)
 	w, q, key := inStepThenArrival(t, f)
@@ -58,7 +58,7 @@ func TestFailedDamageRecordLeavesObjectUnverified(t *testing.T) {
 	if p := f.runOnce(w); p.Failed != 1 || p.InStep != 0 {
 		t.Fatalf("the pass is %+v, want the copy failed", p)
 	}
-	if r := f.row("scan-a"); r.Damaged != 0 || r.State == tenant.ReplicaInStep {
+	if r := f.row("ser-a"); r.Damaged != 0 || r.State == tenant.ReplicaInStep {
 		t.Fatalf("the row is %+v, want not in step with no damage recorded", r)
 	}
 	q.set(func(q *queue) { q.damageErr = nil })
@@ -87,7 +87,7 @@ func TestStopBeforeReadBackLeavesObjectUnverified(t *testing.T) {
 	})
 	p, err := w.RunOnce(ctx)
 	if err != nil || p.Stopped != 1 {
-		t.Fatalf("the pass is %+v, %v, want the scan stopped", p, err)
+		t.Fatalf("the pass is %+v, %v, want the series stopped", p, err)
 	}
 	wantRepairedAfter(t, f, w)
 }
@@ -111,13 +111,13 @@ func TestFailedReadBackLeavesObjectUnverified(t *testing.T) {
 // size, is not taken as copied, and is put again with the new bytes.
 func TestReusedKeyIsPutAgain(t *testing.T) {
 	f := newFixture(t)
-	s := f.archive(1, "scan-a", synthetic(1, 1, 2, 900))
+	s := f.archive(1, "ser-a", synthetic(1, 1, 2, 900))
 	f.attach()
 	q := f.newQueue()
 	cfg := f.config()
 	cfg.Queue = q
 	if p := f.runOnce(f.worker(cfg)); p.InStep != 1 {
-		t.Fatalf("the first pass is %+v, want the scan in step", p)
+		t.Fatalf("the first pass is %+v, want the series in step", p)
 	}
 	// The primary's first instance now holds other bytes of the same size,
 	// under a manifest and a catalog row that name them.
@@ -134,18 +134,18 @@ func TestReusedKeyIsPutAgain(t *testing.T) {
 	}
 	digest := f.putManifest(s.path, lines)
 	q.set(func(q *queue) { q.claim = func(c *tenant.ReplicaClaim) { c.ManifestSHA256 = digest } })
-	cfg.Catalog = catalog{Catalog: f.p, edit: func(in *tenant.ScanInstance) {
+	cfg.Catalog = catalog{Catalog: f.p, edit: func(in *tenant.SeriesInstance) {
 		if in.SOPInstanceUID == reused.SOPInstanceUID {
 			in.ArchivedSHA256 = newSum
 		}
 	}}
-	// Damage on the other instance makes the scan due outside a backfill.
-	if _, err := f.p.RecordReplicaDamage(f.ctx, tenant.ReplicaDamageRecord{Replica: "copy", SeriesUID: s.series,
+	// Damage on the other instance makes the series due outside a backfill.
+	if _, err := f.p.RecordReplicaDamage(f.ctx, tenant.ReplicaDamageRecord{Replica: "copy", SeriesUID: s.seriesUID,
 		Damage: tenant.ReplicaDamage{SOPInstanceUID: other.SOPInstanceUID, Revision: 1, Found: f.clock.Now()}}); err != nil {
 		t.Fatal(err)
 	}
 	if p := f.runOnce(f.worker(cfg)); p.Claimed != 1 || p.Failed != 0 {
-		t.Fatalf("the pass is %+v, want the scan copied", p)
+		t.Fatalf("the pass is %+v, want the series copied", p)
 	}
 	if got := f.tree(f.replica.Store)[reused.Key]; got != newSum {
 		t.Errorf("the replica's object at the reused key is %s, want the new bytes %s", got, newSum)
@@ -156,10 +156,10 @@ func TestReusedKeyIsPutAgain(t *testing.T) {
 // the claimed manifest: a reception that writes its next sidecar and
 // manifest while the copy runs, and has not committed, never lets the
 // copy end in step at the old manifest with the new sidecar; once it
-// commits, the scan ends in step at the new manifest.
+// commits, the series ends in step at the new manifest.
 func TestSidecarOfAReceptionInFlightIsNotInStep(t *testing.T) {
 	f := newFixture(t)
-	s := f.archive(1, "scan-a", synthetic(1, 1, 3, 1500))
+	s := f.archive(1, "ser-a", synthetic(1, 1, 3, 1500))
 	f.attach()
 	cfg := f.config()
 	cfg.Parallel = 1
@@ -169,7 +169,7 @@ func TestSidecarOfAReceptionInFlightIsNotInStep(t *testing.T) {
 	f.replica.set(func(st *store) {
 		st.onPut = func(key string) {
 			if strings.HasPrefix(key, prefix) && once.CompareAndSwap(false, true) {
-				commit = f.stage(1, "scan-a", synthetic(1, 50, 1, 1500))
+				commit = f.stage(1, "ser-a", synthetic(1, 50, 1, 1500))
 			}
 		}
 	})
@@ -177,14 +177,14 @@ func TestSidecarOfAReceptionInFlightIsNotInStep(t *testing.T) {
 	if p := f.runOnce(w); p.InStep != 0 || p.Failed != 1 {
 		t.Fatalf("the pass is %+v, want the copy failed as a change", p)
 	}
-	if r := f.row("scan-a"); r.State == tenant.ReplicaInStep || !strings.Contains(r.LastError, "not the one claimed") {
+	if r := f.row("ser-a"); r.State == tenant.ReplicaInStep || !strings.Contains(r.LastError, "not the one claimed") {
 		t.Errorf("the row is %+v, want not in step with the change as its reason", r)
 	}
 	f.replica.set(func(st *store) { st.onPut = nil })
 	commit()
 	f.clock.Add(DefaultChangedDelay)
 	if p := f.runOnce(w); p.InStep != 1 {
-		t.Fatalf("the pass after the commit is %+v, want the scan in step", p)
+		t.Fatalf("the pass after the commit is %+v, want the series in step", p)
 	}
 	f.wantSameTrees()
 }

@@ -19,9 +19,9 @@ func importRig(t *testing.T) *rig {
 	r.must("tenant", "create", "lab1")
 	r.must("storage", "add", "lab1", "main", "--type", "dir", "--root", "fast")
 	r.must("receiver", "add", "lab1", "old-tree", "--type", "import", "--storage", "main", "--root", "old", "--layout", "pattern",
-		"--pattern", "^(?P<project>[^/]+)/(?P<session>[^/]+)/.+$", "--unit-depth", "2", "--map-file", "subjects.csv",
-		"--map-key-column", "project", "--map-key-column", "label", "--map-key-part", "project", "--map-key-part", "session",
-		"--map-value-column", "subject_label", "--map-gives", "subject", "--enabled")
+		"--pattern", "^(?P<project>[^/]+)/(?P<study>[^/]+)/.+$", "--unit-depth", "2", "--map-file", "patients.csv",
+		"--map-key-column", "project", "--map-key-column", "label", "--map-key-part", "project", "--map-key-part", "study",
+		"--map-value-column", "subject_label", "--map-gives", "patient", "--enabled")
 	return r
 }
 
@@ -33,14 +33,14 @@ func TestImportReceiverCommands(t *testing.T) {
 	r := importRig(t)
 	show := r.run("receiver", "show", "lab1", "old-tree")
 	for label, want := range map[string]string{"Type": "import", "Health": "idle", "Root": "old", "Layout": "pattern", "Unit depth": "2",
-		"Map file": "subjects.csv", "Map": "subject from subject_label by columns project, label of parts project, session"} {
+		"Map file": "patients.csv", "Map": "patient from subject_label by columns project, label of parts project, study"} {
 		if got := field(show.stdout, label); show.code != 0 || got != want {
 			t.Errorf("receiver show: %s is %q, want %q:\n%s", label, got, want, show.stdout)
 		}
 	}
-	set := document(t, r.run("receiver", "set", "lab1", "old-tree", "--pattern", "^(?P<project>[^/]+)/x/(?P<session>[^/]+)/.+$", "--json"))
+	set := document(t, r.run("receiver", "set", "lab1", "old-tree", "--pattern", "^(?P<project>[^/]+)/x/(?P<study>[^/]+)/.+$", "--json"))
 	im := set["receiver"].(map[string]any)["importer"].(map[string]any)
-	if im["pathPattern"] != "^(?P<project>[^/]+)/x/(?P<session>[^/]+)/.+$" || im["root"] != "old" {
+	if im["pathPattern"] != "^(?P<project>[^/]+)/x/(?P<study>[^/]+)/.+$" || im["root"] != "old" {
 		t.Errorf("receiver update --pattern: %v", im)
 	}
 	for _, args := range [][]string{
@@ -89,7 +89,7 @@ func TestImportJobRetentionStartFlag(t *testing.T) {
 // forms; a map file and a local map together are refused.
 func TestImportJobCommands(t *testing.T) {
 	r := importRig(t)
-	mapPath := writeFile(t, t.TempDir(), "subjects.csv", "project,label,subject_label\nproj1,sess1,subj1\n")
+	mapPath := writeFile(t, t.TempDir(), "patients.csv", "project,label,subject_label\nproj1,sess1,subj1\n")
 	made := document(t, r.run("job", "import", "lab1", "old-tree", "proj1", "--map-csv", mapPath, "--json"))
 	ij := made["job"].(map[string]any)["importJob"].(map[string]any)
 	if ij["receiver"] != "old-tree" || ij["path"] != "proj1" || ij["mapCsv"] == nil {

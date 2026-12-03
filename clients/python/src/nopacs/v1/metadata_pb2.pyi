@@ -29,25 +29,25 @@ class InstanceMetadata(_message.Message):
     size_bytes: int
     def __init__(self, instance_id: _Optional[str] = ..., sop_instance_uid: _Optional[str] = ..., dicom_json: _Optional[str] = ..., json_too_large: _Optional[bool] = ..., transfer_syntax_uid: _Optional[str] = ..., bulk_data_omitted: _Optional[bool] = ..., profile: _Optional[_Union[_profile_pb2.ProfileVersionName, _Mapping]] = ..., revision: _Optional[int] = ..., size_bytes: _Optional[int] = ...) -> None: ...
 
-class GetScanMetadataRequest(_message.Message):
-    __slots__ = ("tenant", "subject_label", "session_label", "scan_label", "page_size", "page_token", "id")
+class GetSeriesMetadataRequest(_message.Message):
+    __slots__ = ("tenant", "patient_label", "study_label", "series_label", "page_size", "page_token", "id")
     TENANT_FIELD_NUMBER: _ClassVar[int]
-    SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
-    SESSION_LABEL_FIELD_NUMBER: _ClassVar[int]
-    SCAN_LABEL_FIELD_NUMBER: _ClassVar[int]
+    PATIENT_LABEL_FIELD_NUMBER: _ClassVar[int]
+    STUDY_LABEL_FIELD_NUMBER: _ClassVar[int]
+    SERIES_LABEL_FIELD_NUMBER: _ClassVar[int]
     PAGE_SIZE_FIELD_NUMBER: _ClassVar[int]
     PAGE_TOKEN_FIELD_NUMBER: _ClassVar[int]
     ID_FIELD_NUMBER: _ClassVar[int]
     tenant: str
-    subject_label: str
-    session_label: str
-    scan_label: str
+    patient_label: str
+    study_label: str
+    series_label: str
     page_size: int
     page_token: str
     id: str
-    def __init__(self, tenant: _Optional[str] = ..., subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., scan_label: _Optional[str] = ..., page_size: _Optional[int] = ..., page_token: _Optional[str] = ..., id: _Optional[str] = ...) -> None: ...
+    def __init__(self, tenant: _Optional[str] = ..., patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., series_label: _Optional[str] = ..., page_size: _Optional[int] = ..., page_token: _Optional[str] = ..., id: _Optional[str] = ...) -> None: ...
 
-class GetScanMetadataResponse(_message.Message):
+class GetSeriesMetadataResponse(_message.Message):
     __slots__ = ("instances", "next_page_token", "manifest_sha256")
     INSTANCES_FIELD_NUMBER: _ClassVar[int]
     NEXT_PAGE_TOKEN_FIELD_NUMBER: _ClassVar[int]
@@ -58,20 +58,20 @@ class GetScanMetadataResponse(_message.Message):
     def __init__(self, instances: _Optional[_Iterable[_Union[InstanceMetadata, _Mapping]]] = ..., next_page_token: _Optional[str] = ..., manifest_sha256: _Optional[str] = ...) -> None: ...
 
 class GetInstanceMetadataRequest(_message.Message):
-    __slots__ = ("tenant", "subject_label", "session_label", "scan_label", "instance_id", "id")
+    __slots__ = ("tenant", "patient_label", "study_label", "series_label", "instance_id", "id")
     TENANT_FIELD_NUMBER: _ClassVar[int]
-    SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
-    SESSION_LABEL_FIELD_NUMBER: _ClassVar[int]
-    SCAN_LABEL_FIELD_NUMBER: _ClassVar[int]
+    PATIENT_LABEL_FIELD_NUMBER: _ClassVar[int]
+    STUDY_LABEL_FIELD_NUMBER: _ClassVar[int]
+    SERIES_LABEL_FIELD_NUMBER: _ClassVar[int]
     INSTANCE_ID_FIELD_NUMBER: _ClassVar[int]
     ID_FIELD_NUMBER: _ClassVar[int]
     tenant: str
-    subject_label: str
-    session_label: str
-    scan_label: str
+    patient_label: str
+    study_label: str
+    series_label: str
     instance_id: str
     id: str
-    def __init__(self, tenant: _Optional[str] = ..., subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., scan_label: _Optional[str] = ..., instance_id: _Optional[str] = ..., id: _Optional[str] = ...) -> None: ...
+    def __init__(self, tenant: _Optional[str] = ..., patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., series_label: _Optional[str] = ..., instance_id: _Optional[str] = ..., id: _Optional[str] = ...) -> None: ...
 
 class GetInstanceMetadataResponse(_message.Message):
     __slots__ = ("instance",)

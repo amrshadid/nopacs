@@ -43,7 +43,7 @@ const (
 	MaxCallingAETitles = 16
 	// MaxAddressLength bounds a caller's address with its port.
 	MaxAddressLength = 64
-	// MaxWorkTextLength bounds a unit of work's kind, subject and unique
+	// MaxWorkTextLength bounds a unit of work's kind, target and unique
 	// key, and its last error.
 	MaxWorkTextLength = 256
 	// MinLease is the shortest lease a claim or a renewal takes.

@@ -43,7 +43,7 @@ def ignored(key, patterns):
     return any(fnmatch.fnmatchcase(key, p) for p in patterns)
 
 
-def scan_dir(root, ignore=()):
+def series_dir(root, ignore=()):
     """{key: (size, SHA-256 hex)} of every file under the directory root,
     read to its end; a key is the path under root with "/" separators."""
     if not os.path.isdir(root):
@@ -67,7 +67,7 @@ def scan_dir(root, ignore=()):
     return out
 
 
-def scan_s3(client, bucket, prefix="", ignore=()):
+def series_s3(client, bucket, prefix="", ignore=()):
     """{key: (size, SHA-256 hex)} of every current object of the bucket
     under prefix (listed with ListObjectsV2, each read with GetObject); a key
     is the name after the prefix."""
@@ -139,15 +139,15 @@ def s3_client(endpoint, key_id, secret, region="us-east-1"):
                         config=Config(s3={"addressing_style": "path"}, retries={"max_attempts": 2}))
 
 
-def scan(spec, ignore, client=None):
-    """The scan of one side: a directory path, or s3://BUCKET/PREFIX read with
+def series(spec, ignore, client=None):
+    """The series of one side: a directory path, or s3://BUCKET/PREFIX read with
     client."""
     if spec.startswith("s3://"):
         if client is None:
             raise Failure("tree_compare: %s names a bucket; give --s3-endpoint, --s3-access-key-id and --s3-secret-env" % spec)
         bucket, _, prefix = spec[len("s3://"):].partition("/")
-        return scan_s3(client, bucket, prefix, ignore)
-    return scan_dir(spec, ignore)
+        return series_s3(client, bucket, prefix, ignore)
+    return series_dir(spec, ignore)
 
 
 def main(argv):
@@ -174,7 +174,7 @@ def main(argv):
             p.error("--s3-endpoint needs --s3-access-key-id and --s3-secret-env naming a variable that is set")
         client = s3_client(args.s3_endpoint, args.s3_access_key_id, secret, args.s3_region)
     try:
-        result = compare(scan(args.a, args.ignore, client), scan(args.b, args.ignore, client))
+        result = compare(series(args.a, args.ignore, client), series(args.b, args.ignore, client))
     except OSError as e:
         print("tree_compare: %s" % e, file=sys.stderr)
         return 2

@@ -9,8 +9,8 @@ import (
 )
 
 // datasetAttributes is naming.ItemAttributes over a data set as received,
-// so the engine reads a subject identity by the same rule as the naming
-// rule reads it from the file's header (naming.ReadSubjectIdentity): one
+// so the engine reads a patient identity by the same rule as the naming
+// rule reads it from the file's header (naming.ReadPatientIdentity): one
 // file, one identity, one label, one date shift.
 type datasetAttributes struct{ ds *dataset.Dataset }
 
@@ -60,20 +60,20 @@ func (a datasetAttributes) Item(path []naming.Tag) (string, bool, error) {
 	return "", false, nil
 }
 
-// readIdentity sets the file's subject identity once, before any element
+// readIdentity sets the file's patient identity once, before any element
 // is changed: the key the caller read from the file's header
 // (Reception.IdentityGiven), so the label the caller made and what the
 // engine shifts and hashes are of one identity; or, when the caller gives
 // none, the identity read here from the data set as received, under the
 // reception's namespace. A file without one keeps hasIdentity false, and
-// every action that needs it is refused (CauseNoSubject); none falls back
+// every action that needs it is refused (CauseNoPatient); none falls back
 // to the Patient ID alone.
 func (r *run) readIdentity(rec Reception) {
 	if rec.IdentityGiven {
 		r.identity, r.hasIdentity = rec.Identity, rec.Identity != ""
 		return
 	}
-	id, err := naming.ReadSubjectIdentity(datasetAttributes{r.top}, rec.Namespace)
+	id, err := naming.ReadPatientIdentity(datasetAttributes{r.top}, rec.Namespace)
 	if err != nil {
 		return
 	}
@@ -81,9 +81,9 @@ func (r *run) readIdentity(rec Reception) {
 }
 
 // hashInput returns what the keyed hash of value at ds and t is taken
-// over: the subject identity's key for the top-level Patient ID, so a
+// over: the patient identity's key for the top-level Patient ID, so a
 // profile's hash, lookup or template of the Patient ID gives what the
-// subject label's code is the keyed hash of (two issuers' patients of one
+// patient label's code is the keyed hash of (two issuers' patients of one
 // Patient ID get two codes, and a file with no issuer under the default
 // namespace the code of its Patient ID alone); value itself for every
 // other element. It reports false for the top-level Patient ID of a file

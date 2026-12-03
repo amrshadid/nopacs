@@ -78,7 +78,7 @@ func (v *jobViews) message(ctx context.Context, j tenant.Job) *v1.Job {
 		m := jobMessage(j, "")
 		if sb, ok := v.p.(tenant.SearchBackfills); ok {
 			if bj, err := sb.SearchBackfillJob(ctx, j.ID); err == nil {
-				m.Kind = &v1.Job_SearchBackfill{SearchBackfill: &v1.SearchBackfillJob{Fields: bj.Fields, ScansSkipped: bj.Skipped}}
+				m.Kind = &v1.Job_SearchBackfill{SearchBackfill: &v1.SearchBackfillJob{Fields: bj.Fields, SeriesSkipped: bj.Skipped}}
 			}
 		}
 		return m
@@ -86,7 +86,7 @@ func (v *jobViews) message(ctx context.Context, j tenant.Job) *v1.Job {
 	if j.Kind == tenant.JobDeidCoverage {
 		m := jobMessage(j, "")
 		if cj, err := v.p.DeidCoverageJob(ctx, j.ID); err == nil {
-			m.Kind = &v1.Job_DeidCoverage{DeidCoverage: &v1.DeidCoverageJob{ScansSkipped: cj.Skipped, InstancesRead: cj.Instances, InstancesRecorded: cj.Recorded}}
+			m.Kind = &v1.Job_DeidCoverage{DeidCoverage: &v1.DeidCoverageJob{SeriesSkipped: cj.Skipped, InstancesRead: cj.Instances, InstancesRecorded: cj.Recorded}}
 		}
 		return m
 	}
@@ -136,8 +136,8 @@ func (v *jobViews) message(ctx context.Context, j tenant.Job) *v1.Job {
 	return jobMessage(j, phrase)
 }
 
-// CreateJob makes a send job of a subject, a session or a scan, by labels,
-// to a sender the tenant has; or a deid job of a subject, a session, a scan
+// CreateJob makes a send job of a patient, a study or a series, by labels,
+// to a sender the tenant has; or a deid job of a patient, a study, a series
 // or the whole tenant. The server makes its id.
 func (s jobService) CreateJob(ctx context.Context, req *v1.CreateJobRequest) (*v1.CreateJobResponse, error) {
 	return racing(ctx, req.GetIdempotencyKey(), req, s.serveCreateJob)
@@ -206,13 +206,13 @@ func (s jobService) serveCreateJob(ctx context.Context, req *v1.CreateJobRequest
 	if master.ValidateID("job id", id) != nil {
 		return nil, c.failIn(d, st, fault.New(fault.Internal, "api: the id source made a job id that is not valid"))
 	}
-	target, err := byID(ctx, p, "send.id", send.GetId(), labelsOf(send.GetSubjectLabel(), send.GetSessionLabel(), send.GetScanLabel()), anyLevel...)
+	target, err := byID(ctx, p, "send.id", send.GetId(), labelsOf(send.GetPatientLabel(), send.GetStudyLabel(), send.GetSeriesLabel()), anyLevel...)
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
 	nj := tenant.NewJob{
 		ID: id, Sender: send.GetSender(), Created: c.now(),
-		Target: tenant.JobTarget{SubjectLabel: target.Subject, SessionLabel: target.Session, ScanLabel: target.Scan},
+		Target: tenant.JobTarget{PatientLabel: target.Patient, StudyLabel: target.Study, SeriesLabel: target.Series},
 	}
 	if err := nj.Target.Validate(); err != nil {
 		return nil, c.failIn(d, st, fieldOf("send", err))

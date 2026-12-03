@@ -30,17 +30,17 @@ type ForwardChoice struct {
 	Profile ProfileRef
 }
 
-// ReceptionRoute is what the routing chose for a reception's session, kept
-// with the reception when it is identified and with the session when its
-// first scan is committed (SessionLabels.Route), so a step run again, a
-// later step, and every later arrival of the session go by the same archive
+// ReceptionRoute is what the routing chose for a reception's study, kept
+// with the reception when it is identified and with the study when its
+// first series is committed (StudyLabels.Route), so a step run again, a
+// later step, and every later arrival of the study go by the same archive
 // choice whatever the rules say by then; and, before that, the storage a
 // person named when releasing a file into it. The forward choices are each
 // reception's own: a later arrival is forwarded by the forward rules the
 // receiver runs when it is identified, over its own series.
 type ReceptionRoute struct {
 	// ReleasedStorage is the storage a release named for the reception's
-	// files (Release.Storage): its identify step archives a new session
+	// files (Release.Storage): its identify step archives a new study
 	// there; the rules still choose the profile and the forwards. Empty
 	// when no release named one.
 	ReleasedStorage string
@@ -48,7 +48,7 @@ type ReceptionRoute struct {
 	// reception's files (Release.Profile): it de-identifies them in place
 	// of the rule's or the receiver's, while the receiver de-identifies
 	// (ProfileFor). Kept with the reception only, never taken by a later
-	// arrival of the session. Zero when no release named one.
+	// arrival of the study. Zero when no release named one.
 	ReleasedProfile ProfileRef
 	// RuleSet is the version of the receiver's rule set the archive choice
 	// was made by; zero when the receiver had none.
@@ -65,7 +65,7 @@ type ReceptionRoute struct {
 	// rule set's order.
 	Forwards []ForwardChoice
 	// CallingAE and CalledAE are the AE titles of the association the
-	// session's first file came in (PS3.8 9.3.2), empty for a file not
+	// study's first file came in (PS3.8 9.3.2), empty for a file not
 	// received by DIMSE. Neither names a patient; a dry run of rules reads
 	// them.
 	CallingAE, CalledAE string
@@ -77,7 +77,7 @@ func (r ReceptionRoute) IsZero() bool {
 		r.ForwardRuleSet == 0 && len(r.Forwards) == 0 && r.CallingAE == "" && r.CalledAE == ""
 }
 
-// Archived returns the choice a later arrival of the session takes: the
+// Archived returns the choice a later arrival of the study takes: the
 // archive choice and the AE titles, without the released storage and
 // profile (which were the first reception's alone) and without the
 // forwards (each reception's own).

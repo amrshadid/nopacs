@@ -36,7 +36,7 @@ func (p racedPlace) PutIf(ctx context.Context, key string, r io.Reader, current 
 // and the record that stands is the other installation's.
 func TestOwnerTakenByAnotherInstallationDuringTheSwitchIsNotOverwritten(t *testing.T) {
 	f := newFixture(t)
-	f.archive(1, "scan-1", 1)
+	f.archive(1, "ser-1", 1)
 	f.attach()
 	f.replicate()
 	f.inStep()

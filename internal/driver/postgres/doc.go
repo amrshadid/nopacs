@@ -108,9 +108,9 @@
 //  5. a sender's row (FOR KEY SHARE by what makes a job for it, FOR
 //     UPDATE by its removal), an import job's units' rows (in order of job,
 //     then unit), then the import job's row, then a job's row, then a
-//     job's scan's;
+//     job's series';
 //  6. a storage's row;
-//  7. the catalog's subject, session and scan, in that order, as their
+//  7. the catalog's patient, study and series, in that order, as their
 //     inserts meet them;
 //  8. instance rows, several in order of SOP Instance UID;
 //  9. received files and associations, new rows of a reception held;
@@ -121,7 +121,7 @@
 // order of name. A commit reads the profile versions its instances name
 // without a lock: a version is never changed or removed.
 //
-// CommitScan gives an import's files their outcome after its instance rows,
+// CommitSeries gives an import's files their outcome after its instance rows,
 // so it takes rows of 5 after rows of 7 and 8: no change that holds a row of
 // 5 ever locks a catalog or instance row, so that order closes no cycle. A
 // cancel of an import job locks its queued units of work with SKIP LOCKED,
@@ -134,7 +134,7 @@
 // ends the job's queued units with SKIP LOCKED: it never waits for a
 // unit's row, which a worker locks before its job's, so the two cannot wait
 // for each other; a unit it skipped is told of the cancel at its worker's
-// next write. A unit held as failed ends its job's scan before the
+// next write. A unit held as failed ends its job's series before the
 // reception step's event of the same unit, which a unit of a job never has.
 //
 // Each lock is the weakest that is enough, and a row is locked the first time
@@ -164,11 +164,11 @@
 //	                       (identified, not ended); INSERT claims ON          and wait for a step that ends it; two
 //	                       CONFLICT DO NOTHING, sorted by UID, one set;       batches wait for each other in UID order;
 //	                       the UIDs that met a row read again                 the claim that won is read, never a 23505
-//	CommitScan             UPDATE work (fence), SELECT reception FOR NO KEY   ends and claims of the reception wait for
-//	                       UPDATE, SELECT storage FOR SHARE, subject,         it; the catalog's rows are found or made
-//	                       session, scan INSERT ON CONFLICT DO NOTHING        once whoever commits at once; counts are
+//	CommitSeries           UPDATE work (fence), SELECT reception FOR NO KEY   ends and claims of the reception wait for
+//	                       UPDATE, SELECT storage FOR SHARE, patient,         it; the catalog's rows are found or made
+//	                       study, series INSERT ON CONFLICT DO NOTHING      once whoever commits at once; counts are
 //	                       then read; UPDATE the reception's claims WHERE     added on rows held; the totals row is
-//	                       claimed by it (one set); UPDATE scan, reception    locked last, for the shortest time
+//	                       claimed by it (one set); UPDATE series, reception    locked last, for the shortest time
 //	                       and catalog totals, adding
 //	HoldFiles              SELECT receptions FOR NO KEY UPDATE, in order of   a file counted received here and a batch
 //	                       id; INSERT records ON CONFLICT (id) DO NOTHING;    of it are ordered
@@ -195,7 +195,7 @@
 //	CancelJob              SELECT job FOR NO KEY UPDATE; SELECT its queued    a unit's write and a cancel are ordered
 //	                       units FOR UPDATE SKIP LOCKED                       by the job's row, never by the unit's
 //	A unit's progress,     UPDATE work (fence); SELECT job FOR NO KEY         two units of one job add to its counts
-//	its end, a listing     UPDATE; SELECT its scan FOR NO KEY UPDATE OF js    one after the other; the cursor is compared
+//	its end, a listing     UPDATE; SELECT its series FOR NO KEY UPDATE OF js  one after the other; the cursor is compared
 //
 // Batches are one statement each, whatever their size: received files,
 // claims, confirmations and quarantine records go as one array per column

@@ -63,7 +63,7 @@ func TestReceiverDeidentification(t *testing.T) {
 		}
 	}
 	plainRule := withProfile("plain-labels", 11123)
-	plainRule.Naming = &v1.NamingRule{Subject: "sub-{PatientID}", Session: "ses-{#StudyInstanceUID}", Scan: "scan-{#SeriesInstanceUID}"}
+	plainRule.Naming = &v1.NamingRule{Patient: "pat-{PatientID}", Study: "stu-{#StudyInstanceUID}", Series: "ser-{#SeriesInstanceUID}"}
 	if o := createReceiver("lab1", plainRule)(f.as(f.lab1Admin)); o.code() != connect.CodeFailedPrecondition ||
 		!strings.Contains(o.err.Error(), "the naming rule puts PatientID into a label as received") {
 		t.Errorf("a naming rule with a plain placeholder: %v", o.err)
@@ -96,8 +96,8 @@ func TestReceiverDeidentification(t *testing.T) {
 		Force:    true, ForceReason: "a version this test does not try over receptions"}); o.err != nil || o.res.(*v1.UpdateReceiverResponse).GetReceiver().GetProfile().GetName() != "research" {
 		t.Errorf("a receiver changed to a profile version: %v", o.err)
 	}
-	if o := set(&v1.Receiver{Name: "deid", Naming: &v1.NamingRule{Subject: "sub-{PatientID}", Session: "ses-{#StudyInstanceUID}",
-		Scan: "scan-{#SeriesInstanceUID}"}}, "naming"); o.code() != connect.CodeFailedPrecondition {
+	if o := set(&v1.Receiver{Name: "deid", Naming: &v1.NamingRule{Patient: "pat-{PatientID}", Study: "stu-{#StudyInstanceUID}",
+		Series: "ser-{#SeriesInstanceUID}"}}, "naming"); o.code() != connect.CodeFailedPrecondition {
 		t.Errorf("a receiver that de-identifies changed to a plain naming rule: %v", o.err)
 	}
 	if o := set(&v1.Receiver{Name: "plain"}, "profile"); o.code() != connect.CodeInvalidArgument {
@@ -128,7 +128,7 @@ func TestTwoChangesCannotCombineAPlainRuleWithAProfile(t *testing.T) {
 	set := func(r *v1.Receiver, paths ...string) outcome {
 		return call(f.as(f.lab1Admin).receivers.UpdateReceiver, &v1.UpdateReceiverRequest{Tenant: "lab1", Receiver: r, UpdateMask: mask(paths...)})
 	}
-	plain := &v1.NamingRule{Subject: "sub-{PatientID}", Session: "ses-{#StudyInstanceUID}", Scan: "scan-{#SeriesInstanceUID}"}
+	plain := &v1.NamingRule{Patient: "pat-{PatientID}", Study: "stu-{#StudyInstanceUID}", Series: "ser-{#SeriesInstanceUID}"}
 	for i := range 20 {
 		name := "race" + strconv.Itoa(i)
 		mustCall[*v1.CreateReceiverResponse](t, "add", createReceiver("lab1", dimseReceiver(name, "main", int32(11120+i%10)))(f.as(f.lab1Admin)))

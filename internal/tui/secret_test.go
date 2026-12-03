@@ -91,7 +91,7 @@ func makeKey(r *rig, holder string) {
 }
 
 // TestNewKeyIsShownOnOneScreenOnly guards the central secret rule over a
-// scripted session: the key is drawn on the screen made to show it, with the
+// scripted study: the key is drawn on the screen made to show it, with the
 // words that it will not be shown again, and in no frame of any other screen,
 // no error line, no formatted dump of the program's state and no structured
 // log; and once that screen is left no state of the program holds it, and the

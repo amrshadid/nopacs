@@ -30,7 +30,7 @@ const (
 	ActHash
 	// ActUID remaps every UID of a value (RemapUID).
 	ActUID
-	// ActShift moves dates back by the subject's shift.
+	// ActShift moves dates back by the patient's shift.
 	ActShift
 	// ActGeneralize makes an age over 89 years 090Y and a date the first
 	// of January of its year.

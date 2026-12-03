@@ -67,14 +67,14 @@ with nopacs.Client("nopacs.example.org:8443", key) as client:
   is plain HTTP on the server's port, so the address must be `host:port`, and
   with TLS the operating system's certificate store is used (or
   `root_certificates` when given), not `grpcio`'s bundled roots.
-- `client.download_scan(tenant, subject, session, scan, directory)` writes one
-  scan's files with each one's length and SHA-256 checked as it arrives against
+- `client.download_series(tenant, patient, study, series, directory)` writes one
+  series' files with each one's length and SHA-256 checked as it arrives against
   what the server announced, deletes one that differs and raises
   `nopacs.Error` (`DATA_LOSS`), and writes `manifest-sha256.txt` in the format
-  `sha256sum -c` reads. Whole sessions and subjects, resuming and a BagIt bag
+  `sha256sum -c` reads. Whole studies and patients, resuming and a BagIt bag
   are what `nopacs download` does.
-- `client.make_links(tenant, subject, session, scan, instance_id="", lifetime=, base_url=)`
-  makes download links for one instance, or for every instance of a scan: URLs any
+- `client.make_links(tenant, patient, study, series, instance_id="", lifetime=, base_url=)`
+  makes download links for one instance, or for every instance of a series: URLs any
   HTTP client fetches without a key, for a short time ([links](../../docs/use/links.md)).
   It returns a list of `nopacs.Link`, each with its URL, length, SHA-256 and end.
 - `nopacs.verify_webhook(secret, headers, body)` checks a webhook delivery's

@@ -37,7 +37,7 @@
 // # One instance per UID in a tenant
 //
 // A SOP Instance UID names at most one instance in a tenant, whatever its
-// study, series or bytes: not one per scan. The catalog holds one row per
+// study, series or bytes: not one per series. The catalog holds one row per
 // UID, claimed by one reception at a time and then held; a file under a
 // UID held in another study or series is UIDElsewhere, one under the same
 // series with other bytes is DifferentFile, and neither is ever archived
@@ -51,7 +51,7 @@
 // or of a de-identification that kept a UID it should have replaced, which
 // a person decides from the quarantine; and because an instance must be
 // found by its UID alone: DICOMweb's retrieval of an instance (PS3.18 10.4)
-// and a file's place in the catalog both name it so. Per scan would let
+// and a file's place in the catalog both name it so. Per series would let
 // one UID answer with two files.
 //
 // # Who makes a change

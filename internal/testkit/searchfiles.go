@@ -35,7 +35,7 @@ var searchBases = []string{"MR_small.dcm", "ct2n-6293.dcm", "ct5n-2062.dcm", "ct
 
 // searchAttributes are the keywords of every attribute a search table holds
 // (internal/search), and the element each file loses before it gets its own
-// values, so an attribute a scan was not given is absent from its files.
+// values, so an attribute a series was not given is absent from its files.
 var searchAttributes = []string{
 	"Modality", "SeriesDescription", "SeriesNumber", "ProtocolName", "StudyDescription", "BodyPartExamined", "Manufacturer",
 	"ManufacturerModelName", "StationName", "SequenceName", "PatientSex", "PatientAge", "MagneticFieldStrength", "SliceThickness",
@@ -43,7 +43,7 @@ var searchAttributes = []string{
 	"PatientID", "PatientName", "AccessionNumber", "StudyID", "StudyTime", "StudyInstanceUID", "SeriesInstanceUID", "SOPInstanceUID", "StudyDate", "SpecificCharacterSet",
 }
 
-// The pools a scan's values are drawn from. Each holds the shapes a
+// The pools a series' values are drawn from. Each holds the shapes a
 // comparison must tell apart: case, accents, an eszett, an underscore and a
 // percent sign, a value another is part of, several values, and values of
 // one attribute that are numbers and dates written in the several ways
@@ -52,52 +52,52 @@ var (
 	poolModality    = []string{"MR", "MR", "MR", "CT", "CT", "PT", "US"}
 	poolDescription = []string{"T1_MPRAGE", "t1 mprage repeat", "T2 FLAIR", "Localizer", "DWI b1000", "Müller Straße", "Ünï Täst 100%",
 		"CT Head 5mm", "fMRI rest run 1", "fMRI rest run 2", "T1XMPRAGE", "Chest 1.25mm"}
-	poolProtocol = []string{"T1W sag", "T1W axial", "loc", "head", "fmri", "T2W cor"}
-	poolStudy    = []string{"Brain research", "BRAIN follow-up", "Chest survey", "Whole body", "Épreuve cérébrale"}
-	poolBody     = []string{"HEAD", "BRAIN", "CHEST", "ABDOMEN"}
-	poolMaker    = []string{"SIEMENS", "siemens", "GE MEDICAL SYSTEMS", "Philips"}
-	poolModel    = []string{"Prisma", "Skyra", "Signa", "Ingenia"}
-	poolStation  = []string{"MRC1", "MRC2", "CT01"}
-	poolSequence = []string{"*tfl3d1_16ns", "*se2d1", "*epfid2d1_64", "FSE"}
-	poolField    = []string{"1.5", "3", "7"}
-	poolThick    = []string{"0.9", "1", "1.2", "2.5", "5"}
-	poolTR       = []string{"2300", "500", "8.2", "4500"}
-	poolTE       = []string{"2.98", "30", "100", "12"}
-	poolFlip     = []string{"8", "90", "15"}
-	poolImage    = []string{`ORIGINAL\PRIMARY\M\NORM`, `DERIVED\SECONDARY`, `ORIGINAL\PRIMARY\LOCALIZER`, `ORIGINAL\PRIMARY\AXIAL`}
-	poolScanSeq  = []string{"GR", "SE", `SE\IR`, "EP"}
-	poolOperator = []string{"Doe^John", "Roe^Ann", `Doe^John\Roe^Ann`}
-	poolSex      = []string{"M", "F", "O"}
-	poolPatient  = []string{"Doe^Peter", "Roe^Jane^^Dr", "Müller^Hans", "Smith^Ann=Smith^Anne", "O'Neil^Pat"}
+	poolProtocol  = []string{"T1W sag", "T1W axial", "loc", "head", "fmri", "T2W cor"}
+	poolStudy     = []string{"Brain research", "BRAIN follow-up", "Chest survey", "Whole body", "Épreuve cérébrale"}
+	poolBody      = []string{"HEAD", "BRAIN", "CHEST", "ABDOMEN"}
+	poolMaker     = []string{"SIEMENS", "siemens", "GE MEDICAL SYSTEMS", "Philips"}
+	poolModel     = []string{"Prisma", "Skyra", "Signa", "Ingenia"}
+	poolStation   = []string{"MRC1", "MRC2", "CT01"}
+	poolSequence  = []string{"*tfl3d1_16ns", "*se2d1", "*epfid2d1_64", "FSE"}
+	poolField     = []string{"1.5", "3", "7"}
+	poolThick     = []string{"0.9", "1", "1.2", "2.5", "5"}
+	poolTR        = []string{"2300", "500", "8.2", "4500"}
+	poolTE        = []string{"2.98", "30", "100", "12"}
+	poolFlip      = []string{"8", "90", "15"}
+	poolImage     = []string{`ORIGINAL\PRIMARY\M\NORM`, `DERIVED\SECONDARY`, `ORIGINAL\PRIMARY\LOCALIZER`, `ORIGINAL\PRIMARY\AXIAL`}
+	poolSeriesSeq = []string{"GR", "SE", `SE\IR`, "EP"}
+	poolOperator  = []string{"Doe^John", "Roe^Ann", `Doe^John\Roe^Ann`}
+	poolSex       = []string{"M", "F", "O"}
+	poolPatient   = []string{"Doe^Peter", "Roe^Jane^^Dr", "Müller^Hans", "Smith^Ann=Smith^Anne", "O'Neil^Pat"}
 )
 
 // SearchFiles returns the files of a small tenant a search is checked
-// against: five subjects of one to three studies, each study of two to five
-// scans, each scan of one or two files, every file a public test file read
+// against: five patients of one to three studies, each study of two to five
+// series, each series of one or two files, every file a public test file read
 // by go-dicom, given values drawn from seed by the pools above, and written
-// again in its own transfer syntax. A scan has an attribute or not, one in
-// five of a scan's attributes is left out; the second file of a scan has a
+// again in its own transfer syntax. A series has an attribute or not, one in
+// five of a series' attributes is left out; the second file of a series has a
 // different Slice Thickness and Manufacturer and the lower SOP Instance UID,
-// so the value a scan's row takes from its lowest file is not the first
+// so the value a series' row takes from its lowest file is not the first
 // file's. corpusDir holds the public files (internal/receive/testdata).
 func SearchFiles(tb testing.TB, corpusDir string, seed uint64) []SearchFile {
 	tb.Helper()
 	r := rand.New(rand.NewPCG(seed, 11)) // #nosec G404 -- a seeded generator is the point: one seed, one tenant.
 	pick := func(pool []string) string { return pool[r.IntN(len(pool))] }
 	var out []SearchFile
-	scanNo := 0
-	for subject := range 5 {
-		patient := fmt.Sprintf("SRCH-%02d", subject+1)
+	seriesNo := 0
+	for patientNo := range 5 {
+		patientID := fmt.Sprintf("SRCH-%02d", patientNo+1)
 		sex, age := pick(poolSex), fmt.Sprintf("%03dY", 20+r.IntN(60))
 		name := pick(poolPatient)
-		for study := range 1 + r.IntN(3) {
-			studyUID := fmt.Sprintf("1.2.826.0.1.3680043.8.498.%d.%d.%d", seed, subject+1, study+1)
+		for studyNo := range 1 + r.IntN(3) {
+			studyUID := fmt.Sprintf("1.2.826.0.1.3680043.8.498.%d.%d.%d", seed, patientNo+1, studyNo+1)
 			day := time.Date(2023, 1, 1, 0, 0, 0, 0, time.UTC).AddDate(0, 0, r.IntN(1400))
 			studyDescription := pick(poolStudy)
 			// A study's accession number, ID and time: an accession number is
 			// left out one time in four, and a time is written to the second,
 			// to the minute or with a fraction.
-			accession, studyID := fmt.Sprintf("ACC-%02d-%d", subject+1, study+1), fmt.Sprintf("S%d%d", subject+1, study+1)
+			accession, studyID := fmt.Sprintf("ACC-%02d-%d", patientNo+1, studyNo+1), fmt.Sprintf("S%d%d", patientNo+1, studyNo+1)
 			hasAccession := r.IntN(4) != 0
 			studyTime := fmt.Sprintf("%02d%02d%02d", r.IntN(24), r.IntN(60), r.IntN(60))
 			switch r.IntN(5) {
@@ -107,10 +107,10 @@ func SearchFiles(tb testing.TB, corpusDir string, seed uint64) []SearchFile {
 				studyTime += ".250000"
 			}
 			for s := range 2 + r.IntN(4) {
-				scanNo++
-				seriesUID := fmt.Sprintf("1.2.826.0.1.3680043.8.498.%d.%d.%d.%d", seed, subject+1, study+1, s+1)
+				seriesNo++
+				seriesUID := fmt.Sprintf("1.2.826.0.1.3680043.8.498.%d.%d.%d.%d", seed, patientNo+1, studyNo+1, s+1)
 				values := map[string]string{
-					"PatientID": patient, "PatientSex": sex, "PatientAge": age, "StudyInstanceUID": studyUID, "SeriesInstanceUID": seriesUID,
+					"PatientID": patientID, "PatientSex": sex, "PatientAge": age, "StudyInstanceUID": studyUID, "SeriesInstanceUID": seriesUID,
 					"StudyDate": day.Format("20060102"), "StudyDescription": studyDescription, "SeriesNumber": strconv.Itoa(s + 1),
 					"Modality":    pick(poolModality),
 					"PatientName": name, "StudyID": studyID, "StudyTime": studyTime,
@@ -118,14 +118,14 @@ func SearchFiles(tb testing.TB, corpusDir string, seed uint64) []SearchFile {
 				if hasAccession {
 					values["AccessionNumber"] = accession
 				}
-				// An attribute some scans lack: each is left out one time in five.
+				// An attribute some series lack: each is left out one time in five.
 				for _, a := range []struct {
 					key  string
 					pool []string
 				}{{"SeriesDescription", poolDescription}, {"ProtocolName", poolProtocol}, {"BodyPartExamined", poolBody}, {"Manufacturer", poolMaker},
 					{"ManufacturerModelName", poolModel}, {"StationName", poolStation}, {"SequenceName", poolSequence},
 					{"MagneticFieldStrength", poolField}, {"SliceThickness", poolThick}, {"RepetitionTime", poolTR}, {"EchoTime", poolTE},
-					{"FlipAngle", poolFlip}, {"ImageType", poolImage}, {"ScanningSequence", poolScanSeq}} {
+					{"FlipAngle", poolFlip}, {"ImageType", poolImage}, {"ScanningSequence", poolSeriesSeq}} {
 					if v := pick(a.pool); r.IntN(5) != 0 {
 						values[a.key] = v
 					}
@@ -156,7 +156,7 @@ func SearchFiles(tb testing.TB, corpusDir string, seed uint64) []SearchFile {
 					if i > 0 {
 						v["SliceThickness"], v["Manufacturer"] = "3.3", "OTHER MAKER"
 					}
-					base := searchBases[scanNo%len(searchBases)]
+					base := searchBases[seriesNo%len(searchBases)]
 					out = append(out, SearchFile{Bytes: writeSearchFile(tb, filepath.Join(corpusDir, base), v), Study: studyUID, Series: seriesUID, SOP: v["SOPInstanceUID"]})
 				}
 			}
@@ -253,9 +253,9 @@ func classOf(tb testing.TB, df *filereader.DICOMFile) string {
 // find it (PS3.4 C.2.2.2.5).
 func DatelessSearchFile(tb testing.TB, corpusDir string) SearchFile {
 	tb.Helper()
-	const study, series = "1.2.826.0.1.3680043.8.498.99.1", "1.2.826.0.1.3680043.8.498.99.1.1"
-	sop := series + ".1"
-	values := map[string]string{"PatientID": "SRCH-99", "PatientName": "Dateless^Study", "StudyInstanceUID": study,
-		"SeriesInstanceUID": series, "SOPInstanceUID": sop, "Modality": "MR", "SeriesNumber": "1", "StudyID": "S99"}
-	return SearchFile{Bytes: writeSearchFile(tb, filepath.Join(corpusDir, searchBases[0]), values), Study: study, Series: series, SOP: sop}
+	const studyNo, seriesUID = "1.2.826.0.1.3680043.8.498.99.1", "1.2.826.0.1.3680043.8.498.99.1.1"
+	sop := seriesUID + ".1"
+	values := map[string]string{"PatientID": "SRCH-99", "PatientName": "Dateless^Study", "StudyInstanceUID": studyNo,
+		"SeriesInstanceUID": seriesUID, "SOPInstanceUID": sop, "Modality": "MR", "SeriesNumber": "1", "StudyID": "S99"}
+	return SearchFile{Bytes: writeSearchFile(tb, filepath.Join(corpusDir, searchBases[0]), values), Study: studyNo, Series: seriesUID, SOP: sop}
 }

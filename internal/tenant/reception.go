@@ -28,9 +28,9 @@ type Reception struct {
 	State reception.State
 	// Counts are its files and bytes so far.
 	Counts ReceptionCounts
-	// SubjectLabel, SessionLabel and Storage are set when it is
+	// PatientLabel, StudyLabel and Storage are set when it is
 	// identified.
-	SubjectLabel, SessionLabel, Storage string
+	PatientLabel, StudyLabel, Storage string
 	// Route is what its receiver's routing chose when it was identified,
 	// or, before, the storage a release into it named.
 	Route ReceptionRoute
@@ -66,7 +66,7 @@ type Reception struct {
 //     not be recorded as a received file (too large, not DICOM): a file
 //     that arrived is counted received once, whatever became of it;
 //   - Released, by ReleaseQuarantined;
-//   - the archived pair, by CommitScan, for each instance confirmed;
+//   - the archived pair, by CommitSeries, for each instance confirmed;
 //   - the duplicate pair, by the step that decides them (StepCounts);
 //   - the quarantined pair, by HoldFiles, less a file released back into
 //     the same reception, which is no longer quarantined there.
@@ -118,9 +118,9 @@ type ReceptionStep struct {
 	LastFile time.Time
 	// Counts, when not nil, are the duplicate totals.
 	Counts *StepCounts
-	// SubjectLabel, SessionLabel and Storage are required with Identify
+	// PatientLabel, StudyLabel and Storage are required with Identify
 	// and ignored otherwise; the storage must be the tenant's.
-	SubjectLabel, SessionLabel, Storage string
+	PatientLabel, StudyLabel, Storage string
 	// Route is what the routing chose, kept with Identify and ignored
 	// otherwise; the zero value chose nothing of its own. A storage a
 	// release named (ReceptionRoute.ReleasedStorage) is kept whatever the
@@ -156,8 +156,8 @@ func (s ReceptionStep) Validate() error {
 	}
 	switch s.Event {
 	case reception.Identify:
-		if err := (label.Path{Subject: s.SubjectLabel, Session: s.SessionLabel, Scan: "x"}).Check(); err != nil {
-			return fault.Wrap(fault.Invalid, err, "an identified reception has valid subject and session labels: "+err.Error())
+		if err := (label.Path{Patient: s.PatientLabel, Study: s.StudyLabel, Series: "x"}).Check(); err != nil {
+			return fault.Wrap(fault.Invalid, err, "an identified reception has valid patient and study labels: "+err.Error())
 		}
 		if err := ValidateName("storage", s.Storage); err != nil {
 			return err

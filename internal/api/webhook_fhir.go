@@ -37,7 +37,7 @@ func webhookModeOf(field string, m v1.WebhookMode) (tenant.WebhookMode, error) {
 // sealWebhookCredential checks a FHIR server's credential as a sender's is
 // checked (visible ASCII, at most 4096 bytes) and seals it for the
 // webhook's row (place.WebhookCredentialContext); empty seals nothing. The
-// installation's webhooks hold none: their feed names no session, so they
+// installation's webhooks hold none: their feed names no study, so they
 // are never sent to a FHIR server.
 func (c *core) sealWebhookCredential(d access.Decision, field, name, credential string) ([]byte, error) {
 	if credential == "" {
@@ -55,14 +55,14 @@ func (c *core) sealWebhookCredential(d access.Decision, field, name, credential 
 
 // installationWebhookFormat refuses, for the installation's webhooks, a
 // format or mode other than a notification of event JSON, and the mark
-// allow_identified: the installation's feed names no session to write as a
+// allow_identified: the installation's feed names no study to write as a
 // study.
 func installationWebhookFormat(tenantName string, f tenant.WebhookFormat, m tenant.WebhookMode, marked bool) error {
 	if tenantName != "" || (f.OrDefault() == tenant.WebhookFormatEventJSON && m.OrDefault() == tenant.WebhookModeNotify && !marked) {
 		return nil
 	}
 	return invalid("format", "is WEBHOOK_FORMAT_EVENT_JSON, sent as WEBHOOK_MODE_NOTIFY and not allow_identified, for the installation's webhooks: "+
-		"the installation's feed names no session")
+		"the installation's feed names no study")
 }
 
 // The refusals of a change of a webhook's mark by a caller who may not

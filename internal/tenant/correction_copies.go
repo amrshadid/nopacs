@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// What a correction does on the replicas of its scans' storages: the copy
+// What a correction does on the replicas of its series' storages: the copy
 // set, the records owed to replicas, and the purge's progress per copy.
 //
 // A replica holds the same keys as its primary, and every object the
@@ -15,7 +15,7 @@ import (
 // reaches the primary:
 //
 //   - Its record is put on the primary and on each replica. The publishing
-//     transaction owes the record to every replica of the scans' storages
+//     transaction owes the record to every replica of the series' storages
 //     (a row each, OweRecord), and the row is cleared once the replica
 //     holds the record at the correction's state (MarkRecordWritten); a
 //     replica that does not answer keeps its row, and the record is
@@ -24,7 +24,7 @@ import (
 //     from its swap: a rebuild or a switch that reads the replica alone
 //     would not know the correction.
 //   - Attaching a replica owes it the record of every committed or purging
-//     correction with a scan on its primary, in the attach's transaction;
+//     correction with a series on its primary, in the attach's transaction;
 //     starting and ending a purge owe the record again to every replica, in
 //     their own transactions, so a stop before the replicas are written
 //     leaves no replica with a stale record.
@@ -47,9 +47,9 @@ import (
 //     purging correction hides (ReplicaClaim.Purging).
 //   - A copy to a replica cannot share a transaction with the catalog, so
 //     its puts may still be streaming when a purge begins. Starting a purge
-//     ends the lease of every replica's row of its scans being copied (the
+//     ends the lease of every replica's row of its series being copied (the
 //     row's attempt moves on, so the copier's next renewal or write is
-//     ErrLeaseLost), and the publish of a delete that drops a scan's rows
+//     ErrLeaseLost), and the publish of a delete that drops a series' rows
 //     ends theirs the same way. Every put of the replicator ends, by its
 //     own deadline, before the due its lease's last renewal returned; so
 //     the latest due among the claims ended, plus ReplicaPutGrace, is the
@@ -103,16 +103,16 @@ type ReplicaCopy struct {
 // CorrectionCopy is a replica a correction reaches.
 type CorrectionCopy struct {
 	ReplicaCopy
-	// InStep are the Series Instance UIDs of the correction's scans the
+	// InStep are the Series Instance UIDs of the correction's series the
 	// replica is in step for at the catalog's manifest digest now, in
 	// order.
 	InStep []string
 }
 
-// HoldsScan reports whether the copy is in step for the scan of series.
-func (c CorrectionCopy) HoldsScan(series string) bool {
+// HoldsSeries reports whether the copy is in step for the series of series.
+func (c CorrectionCopy) HoldsSeries(seriesUID string) bool {
 	for _, s := range c.InStep {
-		if s == series {
+		if s == seriesUID {
 			return true
 		}
 	}

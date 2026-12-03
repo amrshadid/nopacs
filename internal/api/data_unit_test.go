@@ -142,16 +142,16 @@ func (f *fakeSender) SendTo(w io.Writer, n int64) (int64, error) {
 // S3 driver gives it for InvalidObjectState): unavailable, never data loss
 // or not found, with a message that starts with the reason NOT_ONLINE and
 // carries the word not_online, through instanceFailure (a download, a
-// retrieve, a stream of files, a frame) and storageFailure (a scan's
+// retrieve, a stream of files, a frame) and storageFailure (a series'
 // metadata file) alike; and that a storage that does not answer keeps its
 // plain unavailable answer, without the reason.
 func TestNotOnlineAnswer(t *testing.T) {
 	cold := fault.Wrap(fault.Unavailable, errors.Join(errors.New("the storage answered with the error code InvalidObjectState"), blob.ErrNotOnline),
 		"the read failed: the object is held in a tier the storage cannot read at once")
-	p := label.Path{Subject: "s1", Session: "a", Scan: "b"}
+	p := label.Path{Patient: "s1", Study: "a", Series: "b"}
 	for name, err := range map[string]error{
 		"instance": instanceFailure(cold, p),
-		"metadata": storageFailure(cold, "the scan's metadata file cannot be read"),
+		"metadata": storageFailure(cold, "the series' metadata file cannot be read"),
 	} {
 		msg := fault.Message(err)
 		if k := fault.KindOf(err); k != fault.Unavailable || codes.Code(k) != connect.CodeUnavailable {
@@ -162,7 +162,7 @@ func TestNotOnlineAnswer(t *testing.T) {
 		}
 	}
 	if !strings.Contains(fault.Message(instanceFailure(cold, p)), "s1/a/b") {
-		t.Errorf("an instance not online does not name its scan: %q", fault.Message(instanceFailure(cold, p)))
+		t.Errorf("an instance not online does not name its series: %q", fault.Message(instanceFailure(cold, p)))
 	}
 	down := fault.New(fault.Unavailable, "the read failed: the storage could not be reached")
 	if msg := fault.Message(instanceFailure(down, p)); strings.Contains(msg, "NOT_ONLINE") || fault.KindOf(instanceFailure(down, p)) != fault.Unavailable {
@@ -178,7 +178,7 @@ func TestNotOnlineAnswer(t *testing.T) {
 // plain HTTP download's answer then carries Retry-After in seconds.
 func TestNotOnlineCarriesRecallStateAndRetry(t *testing.T) {
 	cold := fault.Wrap(fault.Unavailable, blob.ErrNotOnline, "the read failed: the object is held in a tier the storage cannot read at once")
-	p := label.Path{Subject: "s1", Session: "a", Scan: "b"}
+	p := label.Path{Patient: "s1", Study: "a", Series: "b"}
 	for _, c := range []struct {
 		state string
 		retry bool
@@ -188,7 +188,7 @@ func TestNotOnlineCarriesRecallStateAndRetry(t *testing.T) {
 		in := &checkedread.NotOnline{RecallState: c.state, Err: cold}
 		for name, err := range map[string]error{
 			"instance": instanceFailure(fault.Wrap(fault.Unavailable, in, "the read failed"), p),
-			"metadata": storageFailure(in, "the scan's metadata file cannot be read"),
+			"metadata": storageFailure(in, "the series' metadata file cannot be read"),
 		} {
 			ce := codes.ToConnect(err)
 			r, ok := codes.ReasonOfError(ce)

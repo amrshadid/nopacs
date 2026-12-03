@@ -466,7 +466,7 @@ type Sender struct {
 	// enabled. So a sender sends only once it is enabled in so many words.
 	Enabled bool `protobuf:"varint,4,opt,name=enabled,proto3" json:"enabled,omitempty"`
 	// The most associations (for a stow sender, requests) the sender holds
-	// open at once, each sending one scan of a job at a time: 1 to 16. Zero
+	// open at once, each sending one series of a job at a time: 1 to 16. Zero
 	// in CreateSender means the default, 2, which is stored as the sender's
 	// value. The tenant's sender.tenant-max-associations and the
 	// installation's sender.max-associations bound all senders together.
@@ -666,7 +666,7 @@ func (*Sender_Stow) isSender_Type() {}
 // DimseSender is a DICOM peer the server opens associations with, as the
 // requester (PS3.8 7.1), and sends instances to by C-STORE. Each association
 // proposes one presentation context for each pair of SOP class and stored
-// transfer syntax among the instances of the scan it sends, each with that
+// transfer syntax among the instances of the series it sends, each with that
 // one syntax (PS3.8 9.3.2.2). An instance whose context the peer rejects is
 // refused for it (JOB_FAILURE_CODE_CLASS_NOT_ACCEPTED or
 // JOB_FAILURE_CODE_SYNTAX_NOT_ACCEPTED); the others are sent. DIMSE user
@@ -769,7 +769,7 @@ func (x *DimseSender) GetTls() *SenderTls {
 // STOW-RS (PS3.18 10.5): a POST of multipart/related;
 // type="application/dicom" (PS3.18 10.5.1.1.1) to <url>/studies, each part
 // one archived file as it is stored, the body streamed as it is read. A
-// request carries instances of one scan of a job, at most
+// request carries instances of one series of a job, at most
 // max_instances_per_request of them and at most max_request_bytes, except
 // that an instance larger than that is sent alone in its own request.
 //
@@ -777,7 +777,7 @@ func (x *DimseSender) GetTls() *SenderTls {
 // its Referenced SOP Sequence (0008,1199) is sent, with a warning when it
 // has a Warning Reason (0008,1196); one listed in its Failed SOP Sequence
 // (0008,1198) is refused, with its Failure Reason (0008,1197); one listed
-// in neither is sent once more later in the same scan's sending, and then
+// in neither is sent once more later in the same series' sending, and then
 // refused as JOB_FAILURE_CODE_PEER_UNACCOUNTED. A 5xx answer, 408, 429, a
 // connection cut or a timeout is a failure of the whole request, tried
 // again later (JobService).

@@ -310,7 +310,7 @@ func TestRemovalsAreQueuedAsWorkOfTheTenant(t *testing.T) {
 	if err := r.sup.RemoveRejected(ctx, "nobody", "Q1", incoming.PathOf("ct", strings.Repeat("c", 32))); err != nil {
 		t.Fatalf("a removal for a tenant not run: %v", err)
 	}
-	var subjects []string
+	var targets []string
 	for {
 		c, err := r.ts.pipe().ClaimNextWork(ctx, "incoming-removal", "test", r.clock.Now(), time.Minute)
 		if err != nil {
@@ -319,13 +319,13 @@ func TestRemovalsAreQueuedAsWorkOfTheTenant(t *testing.T) {
 		if !c.Found {
 			break
 		}
-		subjects = append(subjects, c.Work.Subject)
+		targets = append(targets, c.Work.Target)
 	}
-	if len(subjects) != rejected+2 {
-		t.Fatalf("%d removals owed in the database, want %d", len(subjects), rejected+2)
+	if len(targets) != rejected+2 {
+		t.Fatalf("%d removals owed in the database, want %d", len(targets), rejected+2)
 	}
 	for _, want := range []string{"discarded reception-1", "withdrawn 01arz3ndektsv4rrffq69g5fa1 " + incoming.PathOf("ct", strings.Repeat("b", 32))} {
-		if !slices.Contains(subjects, want) {
+		if !slices.Contains(targets, want) {
 			t.Errorf("no unit %q among the removals owed", want)
 		}
 	}

@@ -9,9 +9,9 @@ on the tenant makes it; whoever holds the URL fetches that one file until it
 ends.
 
 ```
-$ nopacs link lab1 sub-3f9a/ses-81c2/scan-07d4 --lifetime 5m
+$ nopacs link lab1 pat-3f9a/stu-81c2/ser-07d4 --lifetime 5m
 INSTANCE              SIZE     SHA-256        LINK
-1.2.826.0.1.3680043…  513 KiB  6c1f…9a0e      https://nopacs.example.org:8443/tenants/lab1/instances/sub-3f9a/ses-81c2/scan-07d4/1.2.826…?link=AQAAAAE…
+1.2.826.0.1.3680043…  513 KiB  6c1f…9a0e      https://nopacs.example.org:8443/tenants/lab1/instances/pat-3f9a/stu-81c2/ser-07d4/1.2.826…?link=AQAAAAE…
 2 links, ending 2026-11-30 14:05:12
 ```
 
@@ -26,12 +26,12 @@ A link is the [plain HTTP download](../api/overview.md) of the instance, with
 a token in its query:
 
 ```
-GET /tenants/<tenant>/instances/<subject>/<session>/<scan>/<instance id>?link=<token>
+GET /tenants/<tenant>/instances/<patient>/<study>/<series>/<instance id>?link=<token>
 ```
 
 The token is signed with a key derived from the installation key file
 (HMAC-SHA-256, RFC 2104), and names the key that made it, the tenant, the
-scan, the instance and the moment it ends. It is kept nowhere: the server
+series, the instance and the moment it ends. It is kept nowhere: the server
 checks the signature at each fetch and needs no table of links.
 
 ## What a fetch keeps
@@ -45,11 +45,11 @@ download has:
   once (401, or 403 for the grant). A download already in progress ends as a
   download does when its key is revoked.
 - **One file, as a reader.** The link fetches the one instance it names and
-  nothing else. Its token on another instance, scan or tenant is refused
+  nothing else. Its token on another instance, series or tenant is refused
   (403); on a route that takes no links (any other route) the token is not
   read at all, so the request carries no key (401). A link never makes
   another link.
-- **Masked keys.** A masked key makes no link to an instance, or a scan,
+- **Masked keys.** A masked key makes no link to an instance, or a series,
   archived as received; its fetches answer only de-identified files, as its
   own downloads do.
 - **Its end.** Past its end a link is refused (401). Links live at most the
@@ -65,7 +65,7 @@ download has:
   was not made for.
 - **No cache.** Every answer to a link (200, 206, 304 and the redirect)
   carries `Cache-Control: private, no-store`.
-- **The audit.** The making is audited (`MakeLinks`, with the scan, how many
+- **The audit.** The making is audited (`MakeLinks`, with the series, how many
   links and their lifetime), and each fetch as a download of the key that made
   the link, with `link=present` in its details. No entry holds a token.
 
@@ -108,5 +108,5 @@ a directory storage, is always served through the server.
   proxy, use the address the people fetching it reach.
 - The local socket's caller holds no key to revoke, so it makes no link:
   `nopacs link` needs `--server` and a key.
-- A scan's links come a page at a time (up to 1,000 a page; the command line
+- A series' links come a page at a time (up to 1,000 a page; the command line
   and the clients ask for every page).

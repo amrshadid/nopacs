@@ -23,24 +23,24 @@ import (
 // TestDownloadSetFromAFileAndFilters guards the ways of choosing a set: a
 // file of references with comments (a file two references both name is
 // fetched once), references named after the tenant together with it, the
-// scans a catalog filter selects, and the refusals (a filter with
+// series a catalog filter selects, and the refusals (a filter with
 // references, a filter that matches nothing, a bad line named by number).
 func TestDownloadSetFromAFileAndFilters(t *testing.T) {
 	r := newArchiveRig(t)
 	seedArchive(r)
 	dir := t.TempDir()
 	list := filepath.Join(dir, "refs.txt")
-	if err := os.WriteFile(list, []byte("# two overlapping references\nsub-a/ses-1\n\nsub-a/ses-1/scan-2\nsub-b\n"), 0o600); err != nil {
+	if err := os.WriteFile(list, []byte("# two overlapping references\npat-a/stu-1\n\npat-a/stu-1/ser-2\npat-b\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	out := filepath.Join(dir, "out")
-	res := r.run("download", "lab1", "sub-a/ses-2", "--refs-file", list, "--to", out, "--json")
+	res := r.run("download", "lab1", "pat-a/stu-2", "--refs-file", list, "--to", out, "--json")
 	doc := document(t, res)
 	if doc["files"] != float64(5) || doc["total"] != float64(5) || doc["skipped"] != float64(0) {
 		t.Errorf("a set from references and a file: %v", doc)
 	}
 	tree := readTree(t, out)
-	if len(tree) != 5 || tree["sub-b/ses-1/scan-1/1.2.3.4.1.dcm"] == nil || tree["sub-a/ses-2/scan-1/1.2.3.3.1.dcm"] == nil || tree["sub-a/ses-1/scan-2/1.2.3.2.1.dcm"] == nil {
+	if len(tree) != 5 || tree["pat-b/stu-1/ser-1/1.2.3.4.1.dcm"] == nil || tree["pat-a/stu-2/ser-1/1.2.3.3.1.dcm"] == nil || tree["pat-a/stu-1/ser-2/1.2.3.2.1.dcm"] == nil {
 		t.Errorf("the tree holds %v", keysOf(tree))
 	}
 
@@ -49,8 +49,8 @@ func TestDownloadSetFromAFileAndFilters(t *testing.T) {
 	if doc["files"] != float64(3) {
 		t.Errorf("a modality filter: %v", doc)
 	}
-	if got := readTree(t, mr); len(got) != 3 || got["sub-a/ses-1/scan-2/1.2.3.2.1.dcm"] != nil {
-		t.Errorf("the MR scans are %v, the CT scan must not be there", keysOf(got))
+	if got := readTree(t, mr); len(got) != 3 || got["pat-a/stu-1/ser-2/1.2.3.2.1.dcm"] != nil {
+		t.Errorf("the MR series are %v, the CT series must not be there", keysOf(got))
 	}
 	two := filepath.Join(dir, "since")
 	doc = document(t, r.run("download", "lab1", "--receiver", "scanner2", "--archived-since", "30d", "--to", two, "--json"))
@@ -63,22 +63,22 @@ func TestDownloadSetFromAFileAndFilters(t *testing.T) {
 		code int
 		say  string
 	}{
-		{[]string{"download", "lab1", "sub-a", "--modality", "MR", "--to", mr}, 2, "name no references"},
-		{[]string{"download", "lab1", "--modality", "PET", "--to", mr}, 4, "no scan of the tenant matches"},
+		{[]string{"download", "lab1", "pat-a", "--modality", "MR", "--to", mr}, 2, "name no references"},
+		{[]string{"download", "lab1", "--modality", "PET", "--to", mr}, 4, "no series of the tenant matches"},
 		{[]string{"download", "lab1", "--to", mr}, 2, "name what to download"},
 		{[]string{"download", "lab1", "--refs-file", filepath.Join(dir, "missing"), "--to", mr}, 2, "cannot read"},
-		{[]string{"download", "lab1", "--parallel", "0", "sub-a", "--to", mr}, 2, "--parallel 0 is not from 1 to 16"},
-		{[]string{"download", "lab1", "--parallel", "17", "sub-a", "--to", mr}, 2, "--parallel 17 is not from 1 to 16"},
-		{[]string{"download", "lab1", "sub-a", "--limit-rate", "fast", "--to", mr}, 2, "--limit-rate"},
-		{[]string{"download", "lab1", "sub-a", "--layout", "zip", "--to", mr}, 2, "--layout"},
-		{[]string{"download", "lab1", "sub-a", "--progress", "loud", "--to", mr}, 2, "--progress"},
+		{[]string{"download", "lab1", "--parallel", "0", "pat-a", "--to", mr}, 2, "--parallel 0 is not from 1 to 16"},
+		{[]string{"download", "lab1", "--parallel", "17", "pat-a", "--to", mr}, 2, "--parallel 17 is not from 1 to 16"},
+		{[]string{"download", "lab1", "pat-a", "--limit-rate", "fast", "--to", mr}, 2, "--limit-rate"},
+		{[]string{"download", "lab1", "pat-a", "--layout", "zip", "--to", mr}, 2, "--layout"},
+		{[]string{"download", "lab1", "pat-a", "--progress", "loud", "--to", mr}, 2, "--progress"},
 	} {
 		if got := r.run(c.args...); got.code != c.code || !strings.Contains(got.stderr, c.say) {
 			t.Errorf("%v: exit %d, standard error %q, want exit %d saying %q", c.args, got.code, got.stderr, c.code, c.say)
 		}
 	}
 	bad := filepath.Join(dir, "bad.txt")
-	if err := os.WriteFile(bad, []byte("sub-a\n../x\n"), 0o600); err != nil {
+	if err := os.WriteFile(bad, []byte("pat-a\n../x\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if got := r.run("download", "lab1", "--refs-file", bad, "--to", mr); got.code != 2 || !strings.Contains(got.stderr, "line 2") {
@@ -97,7 +97,7 @@ func TestDownloadStaysWithinTheServersReadBound(t *testing.T) {
 	r.fake.SetChunkSize(1000)
 	p := newReadProxy(t, r.fake, 2, 4*time.Millisecond)
 	out := filepath.Join(t.TempDir(), "out")
-	res := runCtx(context.Background(), p.env(), "download", "lab1", "sub-p", "--to", out, "--parallel", "8", "--progress", "json", "--json")
+	res := runCtx(context.Background(), p.env(), "download", "lab1", "pat-p", "--to", out, "--parallel", "8", "--progress", "json", "--json")
 	if res.code != 0 {
 		t.Fatalf("exit %d, standard error %q", res.code, res.stderr)
 	}
@@ -129,7 +129,7 @@ func TestDownloadStaysWithinTheServersReadBound(t *testing.T) {
 	// With the bound under the streams asked, a smaller ask is never refused.
 	p2 := newReadProxy(t, r.fake, 3, time.Millisecond)
 	again := filepath.Join(t.TempDir(), "again")
-	res = runCtx(context.Background(), p2.env(), "download", "lab1", "sub-p", "--to", again, "--parallel", "3", "--quiet", "--json")
+	res = runCtx(context.Background(), p2.env(), "download", "lab1", "pat-p", "--to", again, "--parallel", "3", "--quiet", "--json")
 	if res.code != 0 {
 		t.Fatalf("exit %d, standard error %q", res.code, res.stderr)
 	}
@@ -148,7 +148,7 @@ func TestDownloadProgressLines(t *testing.T) {
 	want := seedMany(r, 6, 2, 2000)
 	p := newReadProxy(t, r.fake, 0, 2*time.Millisecond)
 	out := filepath.Join(t.TempDir(), "out")
-	res := runCtx(context.Background(), p.env(), "download", "lab1", "sub-p", "--to", out, "--progress", "json", "--json")
+	res := runCtx(context.Background(), p.env(), "download", "lab1", "pat-p", "--to", out, "--progress", "json", "--json")
 	if res.code != 0 {
 		t.Fatalf("exit %d, standard error %q", res.code, res.stderr)
 	}
@@ -157,7 +157,7 @@ func TestDownloadProgressLines(t *testing.T) {
 		t.Fatalf("%d lines of progress:\n%s", len(lines), res.stderr)
 	}
 	for _, ev := range lines {
-		if ev["schemaVersion"] != float64(1) || ev["event"] != "progress" {
+		if ev["schemaVersion"] != float64(2) || ev["event"] != "progress" {
 			t.Errorf("a line: %v", ev)
 		}
 	}
@@ -177,12 +177,12 @@ func TestDownloadProgressLines(t *testing.T) {
 	checkTree(t, out, want)
 
 	plain := filepath.Join(t.TempDir(), "plain")
-	res = runCtx(context.Background(), p.env(), "download", "lab1", "sub-p", "--to", plain, "--json")
+	res = runCtx(context.Background(), p.env(), "download", "lab1", "pat-p", "--to", plain, "--json")
 	if res.code != 0 || res.stderr != "" {
 		t.Errorf("--json alone: exit %d, standard error %q, want none", res.code, res.stderr)
 	}
 	text := filepath.Join(t.TempDir(), "text")
-	res = runCtx(context.Background(), p.env(), "download", "lab1", "sub-p", "--to", text, "--progress", "text")
+	res = runCtx(context.Background(), p.env(), "download", "lab1", "pat-p", "--to", text, "--progress", "text")
 	if res.code != 0 || !strings.Contains(res.stderr, "12/12 files") {
 		t.Errorf("--progress text: exit %d, standard error %q", res.code, res.stderr)
 	}
@@ -198,7 +198,7 @@ func TestDownloadLimitRate(t *testing.T) {
 	r.fake.SetChunkSize(1000)
 	started := time.Now()
 	out := filepath.Join(t.TempDir(), "out")
-	if res := r.run("download", "lab1", "sub-p", "--to", out, "--parallel", "4", "--quiet"); res.code != 0 {
+	if res := r.run("download", "lab1", "pat-p", "--to", out, "--parallel", "4", "--quiet"); res.code != 0 {
 		t.Fatalf("exit %d, standard error %q", res.code, res.stderr)
 	}
 	free := time.Since(started)
@@ -206,7 +206,7 @@ func TestDownloadLimitRate(t *testing.T) {
 
 	slow := filepath.Join(t.TempDir(), "slow")
 	started = time.Now()
-	res := r.run("download", "lab1", "sub-p", "--to", slow, "--parallel", "4", "--limit-rate", "20000", "--quiet", "--json")
+	res := r.run("download", "lab1", "pat-p", "--to", slow, "--parallel", "4", "--limit-rate", "20000", "--quiet", "--json")
 	took := time.Since(started)
 	if res.code != 0 {
 		t.Fatalf("exit %d, standard error %q", res.code, res.stderr)
@@ -222,17 +222,17 @@ func TestDownloadLimitRate(t *testing.T) {
 		t.Logf("the unbounded download took %s", free)
 	}
 	for _, bad := range []string{"0", "-5", "10XiB"} {
-		if got := r.run("download", "lab1", "sub-p", "--to", slow, "--limit-rate", bad); got.code != 2 {
+		if got := r.run("download", "lab1", "pat-p", "--to", slow, "--limit-rate", bad); got.code != 2 {
 			t.Errorf("--limit-rate %s: exit %d, want 2", bad, got.code)
 		}
 	}
-	if got := r.run("download", "lab1", "sub-p", "--to", filepath.Join(t.TempDir(), "x"), "--limit-rate", "10MiB/s", "--quiet"); got.code != 0 {
+	if got := r.run("download", "lab1", "pat-p", "--to", filepath.Join(t.TempDir(), "x"), "--limit-rate", "10MiB/s", "--quiet"); got.code != 0 {
 		t.Errorf("--limit-rate 10MiB/s: exit %d, %q", got.code, got.stderr)
 	}
 }
 
 // TestDownloadStoppedAndResumedWithASelectionFile guards the selection file
-// end to end: a download of 12 scans in four parallel streams is stopped
+// end to end: a download of 12 series in four parallel streams is stopped
 // midway (the context ends), leaves only whole files, which the selection
 // file records one for one; the same command run again skips exactly those
 // without fetching them, fetches the rest, and every file ends equal to what
@@ -247,7 +247,7 @@ func TestDownloadStoppedAndResumedWithASelectionFile(t *testing.T) {
 	base := t.TempDir()
 	out := filepath.Join(base, "out")
 	sel := filepath.Join(base, "selection.json")
-	args := []string{"download", "lab1", "sub-p", "--to", out, "--parallel", "4", "--selection", sel, "--quiet", "--json"}
+	args := []string{"download", "lab1", "pat-p", "--to", out, "--parallel", "4", "--selection", sel, "--quiet", "--json"}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	stop := make(chan struct{})
@@ -297,7 +297,7 @@ func TestDownloadStoppedAndResumedWithASelectionFile(t *testing.T) {
 	if err := json.Unmarshal(b, &doc); err != nil {
 		t.Fatalf("the selection file is not JSON: %v", err)
 	}
-	if doc.Format != "nopacs-download-selection/1" || doc.Tenant != "lab1" || len(doc.Refs) != 1 || doc.Refs[0] != "sub-p" || len(doc.Files) != whole {
+	if doc.Format != "nopacs-download-selection/1" || doc.Tenant != "lab1" || len(doc.Refs) != 1 || doc.Refs[0] != "pat-p" || len(doc.Files) != whole {
 		t.Errorf("the selection file after a stop: %s", b)
 	}
 	for _, f := range doc.Files {
@@ -332,7 +332,7 @@ func TestDownloadStoppedAndResumedWithASelectionFile(t *testing.T) {
 		if req.GetAnnounceOnly() {
 			continue
 		}
-		path := fmt.Sprintf("sub-p/%s/%s/%s.dcm", req.GetSessionLabel(), req.GetScanLabel(), req.GetStartAfter().GetInstanceId())
+		path := fmt.Sprintf("pat-p/%s/%s/%s.dcm", req.GetStudyLabel(), req.GetSeriesLabel(), req.GetStartAfter().GetInstanceId())
 		if req.GetStartAfter().GetInstanceId() != "" && want[path] == nil {
 			t.Errorf("a stream started after %s, which is not a file of the set", path)
 		}
@@ -353,8 +353,8 @@ func TestDownloadStoppedAndResumedWithASelectionFile(t *testing.T) {
 
 	// A file whose bytes changed on disk (same size, later time) is read,
 	// found different and fetched again.
-	victim := filepath.Join(out, "sub-p", "ses-1", "scan-3", "1.7.3.2.dcm")
-	orig := want["sub-p/ses-1/scan-3/1.7.3.2.dcm"]
+	victim := filepath.Join(out, "pat-p", "stu-1", "ser-3", "1.7.3.2.dcm")
+	orig := want["pat-p/stu-1/ser-3/1.7.3.2.dcm"]
 	if err := os.WriteFile(victim, bytes.Repeat([]byte{0x55}, len(orig)), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -394,7 +394,7 @@ func TestDownloadBagIt(t *testing.T) {
 	r := newArchiveRig(t)
 	seedArchive(r)
 	out := filepath.Join(t.TempDir(), "bag")
-	res := r.run("download", "lab1", "sub-a", "sub-b", "--to", out, "--layout", "bagit", "--parallel", "3")
+	res := r.run("download", "lab1", "pat-a", "pat-b", "--to", out, "--layout", "bagit", "--parallel", "3")
 	expect(t, res, 0, "downloaded 5 files (4.1 KiB) to "+out+"; 0 already complete; 0 failed; BagIt bag written\n", "")
 	tree := readTree(t, out)
 	for _, name := range []string{"bagit.txt", "bag-info.txt", "manifest-sha256.txt", "tagmanifest-sha256.txt"} {
@@ -419,12 +419,12 @@ func TestDownloadBagIt(t *testing.T) {
 	if string(tree["manifest-sha256.txt"]) != strings.Join(manifest, "\n")+"\n" || len(manifest) != 5 {
 		t.Errorf("manifest-sha256.txt:\n%s\nwant\n%s", tree["manifest-sha256.txt"], strings.Join(manifest, "\n"))
 	}
-	if tree["data/sub-a/ses-1/scan-1/1.2.3.1.2.dcm"] == nil || tree["data/sub-b/ses-1/scan-1/1.2.3.4.1.dcm"] == nil {
+	if tree["data/pat-a/stu-1/ser-1/1.2.3.1.2.dcm"] == nil || tree["data/pat-b/stu-1/ser-1/1.2.3.4.1.dcm"] == nil {
 		t.Errorf("the payload is not under data/: %v", keysOf(tree))
 	}
 
 	// Run again over the finished bag: still a whole bag.
-	res = r.run("download", "lab1", "sub-a", "sub-b", "--to", out, "--layout", "bagit", "--json")
+	res = r.run("download", "lab1", "pat-a", "pat-b", "--to", out, "--layout", "bagit", "--json")
 	if doc := document(t, res); doc["skipped"] != float64(5) || doc["layout"] != "bagit" {
 		t.Errorf("a rerun over a bag: %v", doc)
 	}
@@ -435,7 +435,7 @@ func TestDownloadBagIt(t *testing.T) {
 		if outp, err := exec.Command(path, "--validate", out).CombinedOutput(); err != nil { //nolint:gosec // G204: the outside checker, with the test's own directory.
 			t.Errorf("bagit.py --validate failed on the bag: %v\n%s", err, outp)
 		}
-		victim := filepath.Join(out, "data", "sub-b", "ses-1", "scan-1", "1.2.3.4.1.dcm")
+		victim := filepath.Join(out, "data", "pat-b", "stu-1", "ser-1", "1.2.3.4.1.dcm")
 		data, _ := os.ReadFile(victim)
 		data[0] ^= 0xff
 		if err := os.WriteFile(victim, data, 0o600); err != nil { //nolint:gosec // G703: the test's own temporary directory.
@@ -450,9 +450,9 @@ func TestDownloadBagIt(t *testing.T) {
 	// bag is written, since the bag would list a file it does not hold.
 	damaged := inst("1.2.3.5.1", 300)
 	damaged.AnnounceSHA256 = strings.Repeat("0", 64)
-	r.fake.AddScan("lab1", &v1.Scan{SubjectLabel: "sub-d", SessionLabel: "ses-1", Label: "scan-1", InstanceCount: 2, ArchiveTime: timestamppb.New(fixedNow)}, damaged, inst("1.2.3.5.2", 300))
+	r.fake.AddSeries("lab1", &v1.Series{PatientLabel: "pat-d", StudyLabel: "stu-1", Label: "ser-1", InstanceCount: 2, ArchiveTime: timestamppb.New(fixedNow)}, damaged, inst("1.2.3.5.2", 300))
 	failed := filepath.Join(t.TempDir(), "failed")
-	if res := r.run("download", "lab1", "sub-d", "--to", failed, "--layout", "bagit"); res.code != 1 {
+	if res := r.run("download", "lab1", "pat-d", "--to", failed, "--layout", "bagit"); res.code != 1 {
 		t.Errorf("a failed file in a bag: exit %d, %q", res.code, res.stderr)
 	}
 	for name := range readTree(t, failed) {

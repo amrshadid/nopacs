@@ -61,9 +61,9 @@ func fixtureSetup(t *testing.T, p *Tenant, receivers ...string) {
 }
 
 // fixtureFile returns received file n of study for reception r.
-func fixtureFile(r tenant.Reception, study, n int) tenant.ReceivedFile {
+func fixtureFile(r tenant.Reception, studyUID, n int) tenant.ReceivedFile {
 	return tenant.ReceivedFile{
-		ReceptionID: r.ID, SOPInstanceUID: fmt.Sprintf("2.25.3.%d", n+1), SeriesUID: fmt.Sprintf("2.25.2.%d", study+1), StudyUID: r.StudyUID,
+		ReceptionID: r.ID, SOPInstanceUID: fmt.Sprintf("2.25.3.%d", n+1), SeriesUID: fmt.Sprintf("2.25.2.%d", studyUID+1), StudyUID: r.StudyUID,
 		SOPClassUID: "1.2.840.10008.5.1.4.1.1.4", TransferSyntaxUID: "1.2.840.10008.1.2.1",
 		Size: int64(1000 + n), SHA256: fixtureSum(n), Incoming: fmt.Sprintf("%s/f%06d.dcm", r.ID, n),
 		Caller: tenant.Caller{CallingAETitle: "SCANNER1", Address: "192.0.2.7:51234"}, Association: "assoc1",
@@ -236,12 +236,12 @@ func TestPipelineRandomizedAcrossInstances(t *testing.T) {
 	check("the quarantine's totals", `SELECT count(*) FROM quarantine_totals WHERE
 		files <> (SELECT count(*) FROM quarantine WHERE state = 'held')
 		OR bytes <> (SELECT coalesce(sum(size), 0) FROM quarantine WHERE state = 'held' AND content_kept = 1)`)
-	check("the catalog's totals", `SELECT count(*) FROM catalog_totals WHERE subjects <> (SELECT count(*) FROM subjects)
-		OR sessions <> (SELECT count(*) FROM sessions) OR scans <> (SELECT count(*) FROM scans)
+	check("the catalog's totals", `SELECT count(*) FROM catalog_totals WHERE patients <> (SELECT count(*) FROM patients)
+		OR studies <> (SELECT count(*) FROM studies) OR series <> (SELECT count(*) FROM series)
 		OR instances <> (SELECT count(*) FROM instances)`)
-	check("each scan's counts", `SELECT count(*) FROM scans AS s WHERE
-		instances <> (SELECT count(*) FROM instances WHERE scan_id = s.id)
-		OR bytes <> (SELECT coalesce(sum(size), 0) FROM instances WHERE scan_id = s.id)`)
+	check("each series' counts", `SELECT count(*) FROM series AS s WHERE
+		instances <> (SELECT count(*) FROM instances WHERE series_id = s.id)
+		OR bytes <> (SELECT coalesce(sum(size), 0) FROM instances WHERE series_id = s.id)`)
 	check("no claim outlives its reception", `SELECT count(*) FROM instance_claims AS i JOIN receptions AS p ON p.id = i.reception_id
 		WHERE p.ended = 1`)
 	check("a reception that ended done or quarantined keeps no received file", `SELECT count(*) FROM received_files AS r
@@ -297,16 +297,16 @@ func claimAndCommit(ctx context.Context, p *Tenant, next func(int) int) error {
 	if err != nil {
 		return fmt.Errorf("claim: %w", err)
 	}
-	path := label.Path{Subject: "sub-01", Session: "ses-" + r.StudyUID, Scan: "scan-" + files[0].SeriesUID}
+	path := label.Path{Patient: "pat-01", Study: "stu-" + r.StudyUID, Series: "ser-" + files[0].SeriesUID}
 	l, err := p.CatalogLabels(ctx, r.StudyUID, []string{files[0].SeriesUID})
 	if err != nil {
 		return err
 	}
-	if l.Session != nil {
-		path.Subject, path.Session = l.Session.SubjectLabel, l.Session.SessionLabel
+	if l.Study != nil {
+		path.Patient, path.Study = l.Study.PatientLabel, l.Study.StudyLabel
 	}
-	c := tenant.ScanCommit{ReceptionID: r.ID, StudyUID: r.StudyUID, SeriesUID: files[0].SeriesUID, SubjectLabel: path.Subject,
-		SessionLabel: path.Session, ScanLabel: path.Scan, Storage: "store", At: fixtureAt(501)}
+	c := tenant.SeriesCommit{ReceptionID: r.ID, StudyUID: r.StudyUID, SeriesUID: files[0].SeriesUID, PatientLabel: path.Patient,
+		StudyLabel: path.Study, SeriesLabel: path.Series, Storage: "store", At: fixtureAt(501)}
 	for i, f := range files {
 		if k := answers[i].Kind; k != tenant.ClaimedNow && k != tenant.ClaimedBefore {
 			continue
@@ -320,7 +320,7 @@ func claimAndCommit(ctx context.Context, p *Tenant, next func(int) int) error {
 	if len(c.Instances) == 0 {
 		return nil
 	}
-	if _, err := p.CommitScan(ctx, c); err != nil && fault.KindOf(err) != fault.Conflict {
+	if _, err := p.CommitSeries(ctx, c); err != nil && fault.KindOf(err) != fault.Conflict {
 		return fmt.Errorf("commit: %w", err)
 	}
 	return nil
@@ -333,13 +333,13 @@ func claimAndCommit(ctx context.Context, p *Tenant, next func(int) int) error {
 // can find the file busy goes through retry. Refusals a change earns from
 // another worker's change meanwhile are expected and ignored.
 func randomChange(ctx context.Context, p *Tenant, qids *[]string, i int, next func(int) int, retry func(func() error) error) error {
-	study := next(5)
+	studyUID := next(5)
 	recv := []string{"a", "b"}[next(2)]
 	open := func() (tenant.Reception, error) {
 		var r tenant.Reception
 		err := retry(func() error {
 			var err error
-			r, _, err = p.OpenReception(ctx, recv, fmt.Sprintf("2.25.1.%d", study+1), fixtureID("rc"), fixtureAt(i))
+			r, _, err = p.OpenReception(ctx, recv, fmt.Sprintf("2.25.1.%d", studyUID+1), fixtureID("rc"), fixtureAt(i))
 			return err
 		})
 		return r, err
@@ -352,7 +352,7 @@ func randomChange(ctx context.Context, p *Tenant, qids *[]string, i int, next fu
 		}
 		var batch []tenant.ReceivedFile
 		for k := range next(5) + 1 {
-			batch = append(batch, fixtureFile(r, study, study*1000+next(20)+k))
+			batch = append(batch, fixtureFile(r, studyUID, studyUID*1000+next(20)+k))
 		}
 		for range next(2) + 1 {
 			err := retry(func() error { _, err := p.AddReceivedFiles(ctx, batch, fixtureAt(i), nil); return err })
@@ -376,7 +376,7 @@ func randomChange(ctx context.Context, p *Tenant, qids *[]string, i int, next fu
 			// receivable: its release puts it into a reception, which counts
 			// it released there, so the counter the checks below read is
 			// exercised.
-			f := fixtureFile(r, study, study*1000+next(20))
+			f := fixtureFile(r, studyUID, studyUID*1000+next(20))
 			q.SOPInstanceUID, q.SeriesUID, q.StudyUID, q.SOPClassUID, q.TransferSyntaxUID = f.SOPInstanceUID, f.SeriesUID, f.StudyUID,
 				f.SOPClassUID, f.TransferSyntaxUID
 		}
@@ -415,7 +415,7 @@ func randomChange(ctx context.Context, p *Tenant, qids *[]string, i int, next fu
 			case r.State == reception.Complete:
 				_ = retry(func() error {
 					_, err := p.StepReception(ctx, tenant.ReceptionStep{ID: r.ID, From: r.State, Event: reception.Identify,
-						At: fixtureAt(i + 100), SubjectLabel: "sub-01", SessionLabel: "ses-" + r.StudyUID, Storage: "store"}, nil)
+						At: fixtureAt(i + 100), PatientLabel: "pat-01", StudyLabel: "stu-" + r.StudyUID, Storage: "store"}, nil)
 					return err
 				})
 			}

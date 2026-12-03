@@ -37,19 +37,19 @@ const (
 	trustedInline = 16 << 10
 )
 
-// metaSource answers the headers of one scan's instances from the storage
-// the scan is on, or from a replica in step where that storage cannot
+// metaSource answers the headers of one series' instances from the storage
+// the series is on, or from a replica in step where that storage cannot
 // serve a file (checkedread).
 type metaSource struct {
-	// store reads the scan's metadata file, at key: a checkedread.Source's,
+	// store reads the series' metadata file, at key: a checkedread.Source's,
 	// so every read of the file goes to the storage its first read chose.
 	store blob.Store
-	// stores opens the storages; storage and series are the scan's.
-	stores          *checkedread.Stores
-	storage, series string
-	tenant          string
-	path            label.Path
-	// key is the key of the scan's metadata file.
+	// stores opens the storages; storage and series are the series'.
+	stores             *checkedread.Stores
+	storage, seriesUID string
+	tenant             string
+	path               label.Path
+	// key is the key of the series' metadata file.
 	key string
 	// limit is receiver.header-limit as the request began.
 	limit int64
@@ -75,13 +75,13 @@ type instanceFile interface {
 }
 
 // object returns the instance held as the object a read opens.
-func (s *metaSource) object(held tenant.ScanInstance) checkedread.Object {
-	return checkedread.InstanceObject(held, s.series, s.path)
+func (s *metaSource) object(held tenant.SeriesInstance) checkedread.Object {
+	return checkedread.InstanceObject(held, s.seriesUID, s.path)
 }
 
 // file returns the instance's file to read, the one read last again when
 // it is the same instance.
-func (s *metaSource) file(held tenant.ScanInstance) instanceFile {
+func (s *metaSource) file(held tenant.SeriesInstance) instanceFile {
 	if s.cur == nil || s.curUID != held.SOPInstanceUID {
 		if s.stores == nil {
 			s.cur = plainFile{store: s.store, key: held.Key}
@@ -96,7 +96,7 @@ func (s *metaSource) file(held tenant.ScanInstance) instanceFile {
 // readable returns ErrMarked for an instance a scrub marked that no replica
 // in step can serve (checkedread.Stores.Readable), before anything of it is
 // read or answered.
-func (s *metaSource) readable(ctx context.Context, held tenant.ScanInstance) error {
+func (s *metaSource) readable(ctx context.Context, held tenant.SeriesInstance) error {
 	if s.stores == nil {
 		return checkedread.Marked(held)
 	}
@@ -129,7 +129,7 @@ func (plainFile) Mismatch(context.Context, error) error { return nil }
 // in its file (metadata.proto, "Bulk data"). Every part of the path is a
 // label or a UID, which hold only characters a path takes as they are.
 func (s *metaSource) uriFor(uid string) func(offset, length int64) string {
-	base := "/tenants/" + s.tenant + "/instances/" + s.path.Subject + "/" + s.path.Session + "/" + s.path.Scan + "/" + uid
+	base := "/tenants/" + s.tenant + "/instances/" + s.path.Patient + "/" + s.path.Study + "/" + s.path.Series + "/" + uid
 	return func(offset, length int64) string {
 		return base + "?offset=" + strconv.FormatInt(offset, 10) + "&length=" + strconv.FormatInt(length, 10)
 	}
@@ -139,7 +139,7 @@ func (s *metaSource) uriFor(uid string) func(offset, length int64) string {
 // metadata file is in. The line must be the instance's: the same key, size
 // and archived checksum the catalog holds (of the bytes stored, which for a
 // de-identified instance are not those received).
-func (s *metaSource) instance(ctx context.Context, held tenant.ScanInstance, in sidecar.Instance) (*v1.InstanceMetadata, error) {
+func (s *metaSource) instance(ctx context.Context, held tenant.SeriesInstance, in sidecar.Instance) (*v1.InstanceMetadata, error) {
 	if err := s.readable(ctx, held); err != nil {
 		// Its bytes are not what was archived, nor is its file's header.
 		return nil, instanceFailure(err, s.path)
@@ -190,7 +190,7 @@ func (s *metaSource) instance(ctx context.Context, held tenant.ScanInstance, in 
 // datasetFromFile reads the header of the instance's file within the
 // header bound and returns its DICOM JSON, and whether the header is too
 // large to be read within the bound, in which case there is no JSON.
-func (s *metaSource) datasetFromFile(ctx context.Context, ra io.ReaderAt, held tenant.ScanInstance, deflated bool) ([]byte, bool, error) {
+func (s *metaSource) datasetFromFile(ctx context.Context, ra io.ReaderAt, held tenant.SeriesInstance, deflated bool) ([]byte, bool, error) {
 	info, err := s.file(held).Stat(ctx)
 	if err != nil {
 		return nil, false, fileFailure(err)

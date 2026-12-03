@@ -54,12 +54,12 @@ func TestErrorJSONMetadata(t *testing.T) {
 	ce := codes.ToConnect(codes.WithReason(fault.New(fault.Precondition, "a hold covers it"), fault.ReasonHeld, map[string]string{"hold": "hold_1"}, 0))
 	err := fault.Wrap(fault.Precondition, ce, ce.Message())
 	var doc errorDocument
-	if jerr := json.Unmarshal(errorJSON("subject delete: HELD: a hold covers it", err), &doc); jerr != nil {
+	if jerr := json.Unmarshal(errorJSON("patient delete: HELD: a hold covers it", err), &doc); jerr != nil {
 		t.Fatal(jerr)
 	}
 	e := doc.Error
-	if doc.SchemaVersion != 1 || e.Reason != fault.ReasonHeld || e.Metadata["hold"] != "hold_1" || len(e.Metadata) != 1 ||
-		e.Code != "failed_precondition" || e.ExitCode != 5 || e.Message != "subject delete: HELD: a hold covers it" {
+	if doc.SchemaVersion != 2 || e.Reason != fault.ReasonHeld || e.Metadata["hold"] != "hold_1" || len(e.Metadata) != 1 ||
+		e.Code != "failed_precondition" || e.ExitCode != 5 || e.Message != "patient delete: HELD: a hold covers it" {
 		t.Errorf("document %+v", doc)
 	}
 }

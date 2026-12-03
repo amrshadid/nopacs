@@ -8,8 +8,8 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// longitudinalProfile shifts dates by subject (nopacs/longitudinal:1), so
-// de-identifying a file needs its subject, which the profile keeps out of
+// longitudinalProfile shifts dates by patient (nopacs/longitudinal:1), so
+// de-identifying a file needs its patient, which the profile keeps out of
 // the archived file: Patient ID is emptied (PS3.15 Table E.1-1, Z).
 func longitudinalProfile() *v1.ProfileDocument {
 	return &v1.ProfileDocument{Bases: []string{"nopacs/longitudinal:1"}}
@@ -17,20 +17,20 @@ func longitudinalProfile() *v1.ProfileDocument {
 
 // TestJobsJudgeADateShiftingArchive guards both modes of a deid job over
 // files a date-shifting version archived, whose Patient ID it emptied: the
-// job identifies each file's subject by the archive's subject label, so a
+// job identifies each file's patient by the archive's patient label, so a
 // check passes them (no engine refusal) and a dry run of the very version
-// that archived them says each would archive (no no_subject hold).
+// that archived them says each would archive (no no_patient hold).
 func TestJobsJudgeADateShiftingArchive(t *testing.T) {
 	f := newFixture(t)
 	ref := f.storeVersion("long", longitudinalProfile())
 	archived := deidentify(t, corpus(t, "ct5n-2062.dcm"), longitudinalProfile(), ref)
-	f.archive("ses-1", scanFiles{label: "ct", files: [][]byte{archived}, profile: ref})
+	f.archive("stu-1", seriesFiles{label: "ct", files: [][]byte{archived}, profile: ref})
 	s := f.start(f.config())
 	for _, c := range []struct {
 		mode tenant.DeidMode
 		ref  tenant.ProfileRef
 	}{{tenant.DeidCheck, tenant.ProfileRef{}}, {tenant.DeidDryRun, ref}} {
-		j := f.createDeid(c.mode, c.ref, "ses-1")
+		j := f.createDeid(c.mode, c.ref, "stu-1")
 		s.Poke("lab")
 		j = f.waitJob(s, j.ID, 30*time.Second, ended)
 		if j.State != tenant.JobDone || j.Counts.InstancesSent != 1 || j.Counts.InstancesRefused != 0 {

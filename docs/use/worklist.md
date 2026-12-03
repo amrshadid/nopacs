@@ -53,7 +53,7 @@ de-identified, since the modality writes them into the images. So:
   prefiltered by in the clear: status, modality, scheduled stations,
   scheduled start, and two keyed hashes of its study (HMAC-SHA-256 under the
   tenant's UID key) that an arrival is joined by. A copy of the database
-  alone cannot link a step to a session.
+  alone cannot link a step to a study.
 - Making, changing and canceling need **writer** on the tenant, and answer
   no value (a masked key is not even told the Study Instance UID). Listing
   needs **reader** and answers ids, statuses, modalities and stations.
@@ -173,7 +173,7 @@ Without MPPS, a study is *settled* when its quiet period passes
 ([Knowing a study has arrived](study-complete.md)). With MPPS:
 
 - When a completed MPPS's every instance is archived (or a duplicate of one
-  held) or quarantined, the archive writes one event **`session_completed`**
+  held) or quarantined, the archive writes one event **`study_completed`**
   per study it names, with the counts: expected, archived, quarantined by
   reason, and missing (0). It is checked at the final N-SET, at once again
   when a reception of one of its studies settles, and otherwise less and
@@ -181,14 +181,14 @@ Without MPPS, a study is *settled* when its quiet period passes
   fifteen minutes) while the receiver runs, since images often arrive after
   the final N-SET and some never do. An MPPS that names series without
   images is counted by series.
-- `session_settled` carries an `mpps` summary: none, or the latest MPPS's
+- `study_settled` carries an `mpps` summary: none, or the latest MPPS's
   state and how many of its instances have arrived. A platform that receives
-  MPPS waits for `session_completed`; one without keeps to the quiet period.
+  MPPS waits for `study_completed`; one without keeps to the quiet period.
 
 The events of the worklist and MPPS (`worklist_step_created`,
 `worklist_step_updated`, `worklist_step_canceled`, `worklist_step_removed`,
 `worklist_refused`, `mpps_in_progress`, `mpps_completed`,
-`mpps_discontinued`, `session_completed`) carry ids, labels, codes and
+`mpps_discontinued`, `study_completed`) carry ids, labels, codes and
 counts: never a patient's value, an accession number, a scheduled time or a
 UID ([Events](../reference/events.md)).
 

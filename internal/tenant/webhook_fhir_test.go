@@ -22,7 +22,7 @@ func TestValidateWebhookDelivery(t *testing.T) {
 	}{
 		{u + "?x=1", []EventType{EventStorageSpace}, "", "", nil},
 		{u, nil, WebhookFormatFHIRImagingStudy, WebhookModeNotify, nil},
-		{u, []EventType{EventSessionCompleted}, WebhookFormatFHIRImagingStudy, WebhookModeFHIRServer, cred},
+		{u, []EventType{EventStudyCompleted}, WebhookFormatFHIRImagingStudy, WebhookModeFHIRServer, cred},
 	}
 	for i, c := range ok {
 		if err := ValidateWebhookDelivery(c.url, c.types, c.f, c.m, c.cred); err != nil {
@@ -84,7 +84,7 @@ func TestWebhookChangeApply(t *testing.T) {
 		t.Errorf("defaults: %+v, %v", w, err)
 	}
 	if _, err := (WebhookChange{Name: "p", Fields: []WebhookField{WebhookFieldFormat}, Format: WebhookFormatFHIRImagingStudy, Now: now}).Apply(w); err == nil {
-		t.Error("the FHIR format kept a type that names no session")
+		t.Error("the FHIR format kept a type that names no study")
 	}
 	if got := WebhookDeliveredTypes(Webhook{Format: WebhookFormatFHIRImagingStudy}); !slices.Equal(got, FHIRWebhookEventTypes) {
 		t.Errorf("a FHIR webhook without types reads %v", got)

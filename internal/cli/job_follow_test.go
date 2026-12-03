@@ -40,7 +40,7 @@ func finishLater(t *testing.T, r *rig, id string, state v1.JobState) {
 // ending when the job ends, never with the stream's error.
 func TestJobWatchFollowsWhenTheServerEndsTheStream(t *testing.T) {
 	r := jobRig(t)
-	r.must("job", "create", "lab1", "--sender", "pacs", "sub-0017")
+	r.must("job", "create", "lab1", "--sender", "pacs", "pat-0017")
 	r.fake.SetJob("lab1", "job_1", v1.JobState_JOB_STATE_RUNNING, counts(10, 0, 0, 0))
 	r.fake.FailAfter(nopacsv1connect.MonitorServiceWatchProcedure, 0, connect.CodeUnavailable, streamEndedMessage)
 	finishLater(t, r, "job_1", v1.JobState_JOB_STATE_DONE)
@@ -61,21 +61,21 @@ func TestJobCreateWait(t *testing.T) {
 	r := jobRig(t)
 	r.fake.FailAfter(nopacsv1connect.MonitorServiceWatchProcedure, 0, connect.CodeUnavailable, streamEndedMessage)
 	finishLater(t, r, "job_1", v1.JobState_JOB_STATE_DONE)
-	res := r.run("job", "create", "lab1", "--sender", "pacs", "sub-0017", "--wait")
+	res := r.run("job", "create", "lab1", "--sender", "pacs", "pat-0017", "--wait")
 	lines := strings.Split(strings.TrimRight(res.stdout, "\n"), "\n")
 	if res.code != 0 || res.stderr != "" || len(lines) < 2 || !strings.Contains(lines[0], "queued") || field(res.stdout, "State") != "done" {
 		t.Fatalf("create --wait of a job that ends done: %+v", res)
 	}
 
 	finishLater(t, r, "job_2", v1.JobState_JOB_STATE_PARTIAL)
-	if res := r.run("job", "create", "lab1", "--sender", "pacs", "sub-0018", "--wait"); res.code != 1 ||
+	if res := r.run("job", "create", "lab1", "--sender", "pacs", "pat-0018", "--wait"); res.code != 1 ||
 		res.stderr != "nopacs: job job_2 ended partial\n" || field(res.stdout, "State") != "partial" {
 		t.Errorf("create --wait of a job that ends partial: %+v", res)
 	}
 
 	finishLater(t, r, "job_3", v1.JobState_JOB_STATE_DONE)
-	js := r.run("job", "create", "lab1", "--sender", "pacs", "sub-0019", "--wait", "--json")
-	if js.code != 0 || strings.Count(js.stdout, "\"schemaVersion\": 1") < 2 || !strings.Contains(js.stdout, "\"state\": \"JOB_STATE_DONE\"") {
+	js := r.run("job", "create", "lab1", "--sender", "pacs", "pat-0019", "--wait", "--json")
+	if js.code != 0 || strings.Count(js.stdout, "\"schemaVersion\": 2") < 2 || !strings.Contains(js.stdout, "\"state\": \"JOB_STATE_DONE\"") {
 		t.Errorf("create --wait --json: %+v", js)
 	}
 }
@@ -84,7 +84,7 @@ func TestJobCreateWait(t *testing.T) {
 // as every noun names it, with "job get" kept as the same command.
 func TestJobShow(t *testing.T) {
 	r := jobRig(t)
-	r.must("job", "create", "lab1", "--sender", "pacs", "sub-0017")
+	r.must("job", "create", "lab1", "--sender", "pacs", "pat-0017")
 	show := r.run("job", "show", "lab1", "job_1")
 	get := r.run("job", "get", "lab1", "job_1")
 	if show.code != 0 || field(show.stdout, "ID") != "job_1" || show.stdout != get.stdout || get.code != 0 {

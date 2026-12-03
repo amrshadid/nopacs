@@ -19,42 +19,42 @@ import "nopacs/v1/scope.proto";
 // server makes no claim of it.
 //
 // Rules. A rule has a name, a selector (the whole tenant, or the receiver,
-// a route of it, or the primary storage a session's scans were archived
+// a route of it, or the primary storage a study's series were archived
 // through), a keep_at_least period and a dispose_after period, either or
-// both, and an action: review (list the due sessions for a person) or
+// both, and an action: review (list the due studies for a person) or
 // delete. A receiver, route or storage removed later keeps matching the
-// scans archived through it; a replica is never a selector's storage,
+// series archived through it; a replica is never a selector's storage,
 // since nothing is archived to it first. There is no grouping above the
-// subject: a platform with its own collections places holds and deletes by
-// subject through the API.
+// patient: a platform with its own collections places holds and deletes by
+// patient through the API.
 //
-// Which sessions a rule matches. A session's scans may have arrived
+// Which studies a rule matches. A study's series may have arrived
 // through different receivers, routes or storages. The gentler reading
-// wins: a session matches a rule's keep_at_least when any of its scans
+// wins: a study matches a rule's keep_at_least when any of its series
 // arrived through the rule's selector, and a rule's dispose_after only
-// when all of them did. A whole-tenant rule matches every session.
+// when all of them did. A whole-tenant rule matches every study.
 //
-// Start time. A period counts from a session's start time: when the session
+// Start time. A period counts from a study's start time: when the study
 // was first archived, by the server's clock, never a DICOM date, shifted or
 // not; or the retention_start an admin gave the import job that archived
-// it (ImportJob), audited, and then the session is never due before the
+// it (ImportJob), audited, and then the study is never due before the
 // time it was archived plus the notice below. A file's header never sets
-// it. A scan that arrives later joins its session's start time, and the
-// session's due and keep times are stored again with it.
+// it. A series that arrives later joins its study's start time, and the
+// study's due and keep times are stored again with it.
 //
-// When a session is due. Of the rules that match a session, the latest
-// keep_at_least and the earliest dispose_after apply: the session is due
+// When a study is due. Of the rules that match a study, the latest
+// keep_at_least and the earliest dispose_after apply: the study is due
 // once its start time plus that dispose_after has passed and no matching
-// rule still keeps it. A session no rule's dispose_after matches is never
+// rule still keeps it. A study no rule's dispose_after matches is never
 // due. Its rule is the one with the earliest dispose_after (by name on a
 // tie), and its action is delete only when every rule whose dispose_after
-// matches it says delete. Due and keep times are stored per session when
-// it is archived, when a scan joins it and when a rule changes, so a
+// matches it says delete. Due and keep times are stored per study when
+// it is archived, when a series joins it and when a rule changes, so a
 // listing reads them and computes nothing.
 //
 // Changes, and the notice. Every change of a rule (adding, changing,
 // removing) applies at once, and the due and keep times it stores are
-// clamped: a change that would make a session due sooner, or keep it for
+// clamped: a change that would make a study due sooner, or keep it for
 // less, makes it due no sooner, and keeps it at least until, the change's
 // time plus the tenant's setting retention.shorten-notice (a period such as
 // "30d", from "1d" to "365d"; set on a tenant by the installation's admin
@@ -80,27 +80,27 @@ import "nopacs/v1/scope.proto";
 // clock moved back only delays, the safe direction. No time source outside
 // the server is asked: that would send data out.
 //
-// Disposal. The due sessions of a rule are deleted by a dispose job
+// Disposal. The due studies of a rule are deleted by a dispose job
 // (DisposeJob): the daily pass queues one for each delete rule with due
-// sessions and no dispose job queued or running, and an admin's Dispose
-// queues one from the list the admin saw. Each session is deleted through
+// studies and no dispose job queued or running, and an admin's Dispose
+// queues one from the list the admin saw. Each study is deleted through
 // CorrectionService's ordinary delete with origin retention and the rule's
 // name; a delete an admin's Dispose made carries that admin's key and
 // reason, and one the daily pass made carries no key and the reason the
 // server writes, "retention rule <rule>, due <date>". It is then a delete
 // in every way (records, publish, grace, undo, purge on every copy,
 // arriving again). A person who undoes a retention delete exempts its
-// session from that rule's daily pass (DueSession.undone) until a person
+// study from that rule's daily pass (DueStudy.undone) until a person
 // disposes of it with Dispose or the rule changes: the pass never deletes
 // again what a person brought back. A hold is the other way to keep it,
 // with a reason, against every rule. At most the tenant's setting
-// retention.max-per-pass sessions go per job (a whole number from 1 to
+// retention.max-per-pass studies go per job (a whole number from 1 to
 // 100000; set on a tenant by the installation's admin only, with an
 // installation value; built-in default "1000"), the oldest due first. A
-// held session is never disposed of, and no DICOM date changes when
+// held study is never disposed of, and no DICOM date changes when
 // anything goes.
 //
-// Holds. A hold is a mark, with a reason, on a subject, a session, a scan
+// Holds. A hold is a mark, with a reason, on a patient, a study, a series
 // or the whole tenant, placed and released by an admin. It has no expiry:
 // it lasts until a person releases it. It covers what it names now and
 // what arrives under it later, and follows a relabel. While it holds, a
@@ -125,8 +125,8 @@ import "nopacs/v1/scope.proto";
 //
 // Who sees a hold. That a hold exists, its id and what it covers are
 // shown wherever it stops something: a delete's refusal and preview, a due
-// session marked held, the EVENT_TYPE_HOLD_CHANGED event. Its reason, a
-// person's words about a subject, is answered only to an operator or more
+// study marked held, the EVENT_TYPE_HOLD_CHANGED event. Its reason, a
+// person's words about a patient, is answered only to an operator or more
 // (GetHold, ListHolds).
 //
 // Every method acts inside one tenant, named by the request's tenant field
@@ -233,9 +233,9 @@ service RetentionService {
     option idempotency_level = IDEMPOTENT;
   }
 
-  // ListDueSessions answers the sessions due now, by rule, oldest due
-  // first; it changes nothing. Held sessions are left out unless asked
-  // for, and then marked. With due_before it answers the sessions coming
+  // ListDueStudies answers the studies due now, by rule, oldest due
+  // first; it changes nothing. Held studies are left out unless asked
+  // for, and then marked. With due_before it answers the studies coming
   // due by then instead, those due now among them.
   //
   // Role: reader on the tenant.
@@ -245,54 +245,54 @@ service RetentionService {
   // (also a due_before that is not a valid time), not found (the tenant has no rule with that name; a tenant that does
   // not exist, for a caller who may list every tenant), unavailable (the
   // tenant's database does not answer, or the tenant is not ready).
-  rpc ListDueSessions(ListDueSessionsRequest) returns (ListDueSessionsResponse) {
+  rpc ListDueStudies(ListDueStudiesRequest) returns (ListDueStudiesResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
 
-  // Dispose queues a dispose job (DisposeJob) that deletes due sessions of
+  // Dispose queues a dispose job (DisposeJob) that deletes due studies of
   // a rule as a preview listed them; or, with validate_only, answers which
-  // sessions it would delete, at most max_sessions of them, the oldest due
+  // studies it would delete, at most max_studies of them, the oldest due
   // first, none held, and the confirm token a disposal must carry: a digest
-  // of the rule, the sessions listed and their counts, and the time it was
+  // of the rule, the studies listed and their counts, and the time it was
   // issued. With the token, within an hour of its issue, it queues a job
-  // that deletes exactly the sessions listed, and is refused when a preview
+  // that deletes exactly the studies listed, and is refused when a preview
   // made now would list others (data due since, a hold placed, a rule
   // changed), so a disposal acts on what a person saw. The token is
   // recorded in the transaction that makes the job: a Dispose that carries
   // a token already used answers the job it made, whatever its state, so a
   // client that lost the answer may send the same request again.
   //
-  // Sessions chosen. With sessions, the disposal takes exactly the
-  // sessions named, of the rule's due sessions, and no other: the preview
+  // Studies chosen. With studies, the disposal takes exactly the
+  // studies named, of the rule's due studies, and no other: the preview
   // lists those, its token binds that set, and the disposal sends the
-  // same sessions with it (a token of a preview of other sessions, or of
-  // the whole rule, is refused). A session named that is not due under
+  // same studies with it (a token of a preview of other studies, or of
+  // the whole rule, is refused). A study named that is not due under
   // the rule now, or that a hold covers, refuses the whole request, so a
   // person never disposes of less than they chose without being told.
   //
   // Role: admin on the tenant.
   // Audit: one entry in the tenant's log, with the rule's name as its
-  // object, and validate_only, the sessions, the number of sessions
+  // object, and validate_only, the studies, the number of studies
   // chosen, the job's id and the reason in details; and each delete's own
   // entry, as CorrectionService writes it.
   // Errors: unauthenticated, permission denied (no grant; also a tenant that
   // does not exist, for a caller who may not list every tenant), invalid
   // (also a missing or too long reason; a confirm token with validate_only,
-  // or none without it; max_sessions outside 0 to 1000; more than 1000
-  // sessions, a session named twice, a session by both its id and its
+  // or none without it; max_studies outside 0 to 1000; more than 1000
+  // studies, a study named twice, a study by both its id and its
   // labels, a label that breaks the label rule, an id that is not a
-  // session's), not found (the tenant has no rule with that name, or no
-  // session a chosen id or labels name; a tenant that does not exist, for a
+  // study's), not found (the tenant has no rule with that name, or no
+  // study a chosen id or labels name; a tenant that does not exist, for a
   // caller who may list every tenant), precondition (the confirm token does
   // not match what the disposal would now delete, or is more than an hour
-  // old; a chosen session not due under the rule now; a chosen session a
-  // hold covers, with the reason HELD; more sessions chosen than the
+  // old; a chosen study not due under the rule now; a chosen study a
+  // hold covers, with the reason HELD; more studies chosen than the
   // tenant's retention.max-per-pass; nothing is due under the rule; the
   // tenant's retention is paused
   // for a clock jump; a rebuild of the tenant is running; the tenant moved
   // or fenced, with the reason TENANT_MOVED or TENANT_FENCED), unavailable
   // (the tenant's database does not answer, or the tenant is not ready).
-  // Limits: a preview lists at most max_sessions and never passes 4 MB; a
+  // Limits: a preview lists at most max_studies and never passes 4 MB; a
   // job deletes at most retention.max-per-pass.
   rpc Dispose(DisposeRequest) returns (DisposeResponse) {
     option idempotency_level = IDEMPOTENT;
@@ -326,11 +326,11 @@ service RetentionService {
     option idempotency_level = IDEMPOTENT;
   }
 
-  // PlaceHold places a hold on a subject, a session of it, a scan of that,
+  // PlaceHold places a hold on a patient, a study of it, a series of that,
   // or the whole tenant. Its record is put on the primary of everything the
   // target touches before its row commits as active; a replica that does
   // not answer is owed it (the service says how), so only a primary that
-  // does not answer leaves no hold placed. A subject, session or scan
+  // does not answer leaves no hold placed. A patient, study or series
   // under a committed delete not yet purged can be held, by the labels it
   // had: its purge then waits. An active hold with the same target and
   // reason is answered instead, so a repeated call places nothing more.
@@ -344,7 +344,7 @@ service RetentionService {
   // (also a missing or too long reason; a label that does not pass the label
   // rule; a level named without the one above it; no label and not
   // whole_tenant, or labels with whole_tenant), not found (the tenant holds
-  // no such subject, session or scan, nor one under a committed delete; a
+  // no such patient, study or series, nor one under a committed delete; a
   // tenant that does not exist, for a caller who may list every tenant),
   // precondition (the target's data is purged already; the tenant moved or
   // fenced), precondition (also IDEMPOTENCY_KEY_REUSED: the idempotency_key
@@ -389,7 +389,7 @@ service RetentionService {
   }
 
   // ListHolds answers a tenant's holds, newest first, filtered by state and
-  // subject, with their reasons.
+  // patient, with their reasons.
   //
   // Role: operator on the tenant.
   // Audit: one entry in the tenant's log, with the filters in details.
@@ -403,14 +403,14 @@ service RetentionService {
   }
 }
 
-// RetentionPeriod is a length of time counted from a session's start time:
+// RetentionPeriod is a length of time counted from a study's start time:
 // whole calendar years, then whole days, in UTC. A year added to February
 // 29 ends on March 1, the later day, so a period never ends early. At
 // least 1 day, at most 100 years: years 0 to 100, days 0 to 365, not both
 // 0, and days 0 with 100 years. Two periods are compared by years, then by
 // days: with days at most 365, the one that compares larger ends no
 // earlier from every start time, so "dispose_after not shorter than
-// keep_at_least" holds for every session.
+// keep_at_least" holds for every study.
 message RetentionPeriod {
   // Calendar years, 0 to 100.
   int32 years = 1;
@@ -419,60 +419,60 @@ message RetentionPeriod {
   int32 days = 2;
 }
 
-// RetentionAction is what is done with a rule's due sessions. An action
+// RetentionAction is what is done with a rule's due studies. An action
 // added later is a new value; a client shows one it does not know as a
 // listing only.
 enum RetentionAction {
   // Not said: read as review in a request, answered RETENTION_ACTION_REVIEW.
   RETENTION_ACTION_UNSPECIFIED = 0;
 
-  // The due sessions are listed for a person (ListDueSessions), who may
+  // The due studies are listed for a person (ListDueStudies), who may
   // dispose of them (Dispose). Nothing goes by itself.
   RETENTION_ACTION_REVIEW = 1;
 
-  // The daily pass queues a dispose job for the due sessions, each deleted
+  // The daily pass queues a dispose job for the due studies, each deleted
   // with origin retention.
   RETENTION_ACTION_DELETE = 2;
 }
 
-// RetentionSelector names the scans a rule matches, by what they were
-// archived through. All empty for every session of the tenant; otherwise
+// RetentionSelector names the series a rule matches, by what they were
+// archived through. All empty for every study of the tenant; otherwise
 // a receiver, a route of a receiver, or a primary storage.
 message RetentionSelector {
-  // The name of the receiver the scans arrived at. Must be empty with
+  // The name of the receiver the series arrived at. Must be empty with
   // storage.
   string receiver = 1;
 
-  // The name of a route of that receiver (Route.name) the scans were
+  // The name of a route of that receiver (Route.name) the series were
   // archived by. Needs receiver.
   string route = 2;
 
-  // The name of the storage the scans were archived to first: a primary,
+  // The name of the storage the series were archived to first: a primary,
   // never a replica (precondition). Must be empty with receiver.
   string storage = 3;
 }
 
-// RetentionRule is one rule of a tenant: which sessions it matches, how
+// RetentionRule is one rule of a tenant: which studies it matches, how
 // long it keeps them at least, when they are due, and what is done then.
 message RetentionRule {
   // The rule's name, unique in its tenant, and its id in this API. It does
   // not change. Under the rule of a tenant's name.
   string name = 1;
 
-  // The scans it matches. Absent for every session of the tenant.
+  // The series it matches. Absent for every study of the tenant.
   RetentionSelector selector = 2;
 
-  // How long a matched session is kept at least: until then, a person's
+  // How long a matched study is kept at least: until then, a person's
   // delete of it is refused (precondition, reason RETENTION_MINIMUM)
   // unless it overrides with a reason, and no rule makes it due. Absent
   // for none.
   RetentionPeriod keep_at_least = 3;
 
-  // When a matched session is due, counted from its start time. Absent for
+  // When a matched study is due, counted from its start time. Absent for
   // never: the rule then only keeps. Not shorter than keep_at_least.
   RetentionPeriod dispose_after = 4;
 
-  // What is done with its due sessions.
+  // What is done with its due studies.
   RetentionAction action = 5;
 
   // When it was added. Answered by the server; ignored in a request.
@@ -490,23 +490,23 @@ message RetentionRule {
 
   // Until when the clamp of its last change that made anything due sooner
   // or kept it less holds (the change's time plus
-  // retention.shorten-notice): no session becomes due sooner by that
+  // retention.shorten-notice): no study becomes due sooner by that
   // change before then. Absent once passed, or when no change clamps.
   // Answered by the server; ignored in a request.
   google.protobuf.Timestamp notice_until = 8;
 
-  // The sessions due now under it, held ones included. Answered by the
+  // The studies due now under it, held ones included. Answered by the
   // server; ignored in a request.
-  int64 sessions_due = 9;
+  int64 studies_due = 9;
 }
 
-// DueSession is one session due under a rule.
-message DueSession {
-  // The label of its subject.
-  string subject_label = 1;
+// DueStudy is one study due under a rule.
+message DueStudy {
+  // The label of its patient.
+  string patient_label = 1;
 
   // Its label.
-  string session_label = 2;
+  string study_label = 2;
 
   // The name of its rule: the rule with the earliest dispose_after that
   // matches it.
@@ -538,7 +538,7 @@ message DueSession {
   // Whether a person undid a retention delete of it under this rule, so
   // the daily pass leaves it alone until a person disposes of it with
   // Dispose or the rule changes. Listed, and disposed of by Dispose, like
-  // any due session.
+  // any due study.
   bool undone = 10;
 }
 
@@ -547,16 +547,16 @@ message RetentionStatus {
   // The tenant's rules.
   int64 rules = 1;
 
-  // The sessions due now and not held, whatever their action.
-  int64 sessions_due = 2;
+  // The studies due now and not held, whatever their action.
+  int64 studies_due = 2;
 
-  // Of those, the sessions whose action is review: waiting for a person.
-  int64 sessions_due_review = 3;
+  // Of those, the studies whose action is review: waiting for a person.
+  int64 studies_due_review = 3;
 
-  // The sessions due now that a hold keeps.
-  int64 sessions_due_held = 4;
+  // The studies due now that a hold keeps.
+  int64 studies_due_held = 4;
 
-  // When the next session not yet due becomes due. Absent when none will.
+  // When the next study not yet due becomes due. Absent when none will.
   google.protobuf.Timestamp next_due_time = 5;
 
   // When the daily pass last ran, by the server's clock. Absent before the
@@ -591,25 +591,25 @@ message RetentionStatus {
   google.protobuf.Timestamp next_pass_time = 12;
 }
 
-// HoldTarget names what a hold covers: a subject, a session of it, a scan
+// HoldTarget names what a hold covers: a patient, a study of it, a series
 // of that, or the whole tenant, by the labels the catalog has now.
 message HoldTarget {
-  // The subject's label. Required unless whole_tenant.
-  string subject_label = 1;
+  // The patient's label. Required unless whole_tenant.
+  string patient_label = 1;
 
-  // The label of the session of the subject. Empty for the whole subject.
-  string session_label = 2;
+  // The label of the study of the patient. Empty for the whole patient.
+  string study_label = 2;
 
-  // The label of the scan of the session. Empty for the whole session;
-  // needs session_label.
-  string scan_label = 3;
+  // The label of the series of the study. Empty for the whole study;
+  // needs study_label.
+  string series_label = 3;
 
-  // Every subject of the tenant, now and later. The labels must then be
+  // Every patient of the tenant, now and later. The labels must then be
   // empty; set on purpose, so an empty request never holds a whole tenant
   // by mistake.
   bool whole_tenant = 4;
 
-  // The stable id of the subject, session or scan held, instead of its labels: one or the other,
+  // The stable id of the patient, study or series held, instead of its labels: one or the other,
   // never both.
   // Never with whole_tenant.
   string id = 5;
@@ -709,7 +709,7 @@ message CreateRetentionRuleRequest {
 // CreateRetentionRuleResponse is the rule added.
 message CreateRetentionRuleResponse {
   // The rule, as stored; with validate_only, as it would be stored, with
-  // the sessions it would make due now.
+  // the studies it would make due now.
   RetentionRule rule = 1;
 
   // With validate_only, what the rule would make due. Absent otherwise.
@@ -719,49 +719,49 @@ message CreateRetentionRuleResponse {
 // RetentionRulePreview is what a change of a tenant's rules would make
 // due, computed as the change would store it (the gentler reading, the
 // latest keep and earliest dispose, the clamp of the notice) from the
-// sessions the catalog holds now, saving nothing. The counts are of every
-// session of the tenant, under every rule as the change would leave them,
-// held sessions included, since a hold is released by a person and the
+// studies the catalog holds now, saving nothing. The counts are of every
+// study of the tenant, under every rule as the change would leave them,
+// held studies included, since a hold is released by a person and the
 // rules still make them due; each is set beside the same count as the
-// rules stand now, so the difference is what the change does. Sessions
+// rules stand now, so the difference is what the change does. Studies
 // archived later, and holds placed or released later, are not foreseen.
 message RetentionRulePreview {
-  // The sessions that would be due now.
-  int64 sessions_due_now = 1;
+  // The studies that would be due now.
+  int64 studies_due_now = 1;
 
-  // The bytes those sessions hold, as archived.
+  // The bytes those studies hold, as archived.
   int64 bytes_due_now = 2;
 
-  // The sessions due now as the rules stand.
-  int64 sessions_due_now_before = 3;
+  // The studies due now as the rules stand.
+  int64 studies_due_now_before = 3;
 
-  // The bytes those sessions hold, as archived.
+  // The bytes those studies hold, as archived.
   int64 bytes_due_now_before = 4;
 
   // The next 12 months, by calendar month in UTC: the first from now to
-  // the end of this month, then each whole month. A session is counted in
+  // the end of this month, then each whole month. A study is counted in
   // the month it would become due, once.
   repeated RetentionDueMonth months = 5;
 
-  // The sessions whose due time the change would move, sooner, later or
+  // The studies whose due time the change would move, sooner, later or
   // to never, of those due by the end of the 12 months before or after
   // the change.
-  int64 sessions_changed = 6;
+  int64 studies_changed = 6;
 
   // The first of those, at most 20, by the earlier of their two due
-  // times, then by subject and session label.
-  repeated RetentionSessionChange sessions = 7;
+  // times, then by patient and study label.
+  repeated RetentionStudyChange studies = 7;
 
-  // The sessions the notice would hold back: the rules alone would make
+  // The studies the notice would hold back: the rules alone would make
   // them due sooner than the change stores.
-  int64 sessions_held_back = 8;
+  int64 studies_held_back = 8;
 
   // Until when the notice would hold them back: the change's time plus
   // retention.shorten-notice. Absent when none is held back.
   google.protobuf.Timestamp notice_until = 9;
 }
 
-// RetentionDueMonth is the sessions that would become due in one month.
+// RetentionDueMonth is the studies that would become due in one month.
 message RetentionDueMonth {
   // Where the month starts: now, for the first; included.
   google.protobuf.Timestamp start_time = 1;
@@ -769,26 +769,26 @@ message RetentionDueMonth {
   // Where it ends: the first instant of the next month, not included.
   google.protobuf.Timestamp end_time = 2;
 
-  // The sessions that would become due in it.
-  int64 sessions = 3;
+  // The studies that would become due in it.
+  int64 studies = 3;
 
-  // The bytes those sessions hold, as archived.
+  // The bytes those studies hold, as archived.
   int64 bytes = 4;
 
-  // The sessions that become due in it as the rules stand.
-  int64 sessions_before = 5;
+  // The studies that become due in it as the rules stand.
+  int64 studies_before = 5;
 
-  // The bytes those sessions hold, as archived.
+  // The bytes those studies hold, as archived.
   int64 bytes_before = 6;
 }
 
-// RetentionSessionChange is one session whose due time a change moves.
-message RetentionSessionChange {
-  // The label of its subject.
-  string subject_label = 1;
+// RetentionStudyChange is one study whose due time a change moves.
+message RetentionStudyChange {
+  // The label of its patient.
+  string patient_label = 1;
 
   // Its label.
-  string session_label = 2;
+  string study_label = 2;
 
   // Its due time as the rules stand now. Absent when no rule makes it
   // due.
@@ -801,7 +801,7 @@ message RetentionSessionChange {
   // never be due.
   string rule = 5;
 
-  // That rule's action, as DueSession.action says; unspecified when it
+  // That rule's action, as DueStudy.action says; unspecified when it
   // would never be due.
   RetentionAction action = 6;
 
@@ -886,7 +886,7 @@ message UpdateRetentionRuleRequest {
 // UpdateRetentionRuleResponse is the rule as changed.
 message UpdateRetentionRuleResponse {
   // The rule, as stored; with validate_only, as it would be stored, with
-  // the sessions it would make due now.
+  // the studies it would make due now.
   RetentionRule rule = 1;
 
   // With validate_only, what the change would make due. Absent otherwise.
@@ -910,24 +910,24 @@ message DeleteRetentionRuleResponse {
   // The rule as it was; with validate_only, as it is.
   RetentionRule rule = 1;
 
-  // With validate_only, what the removal would change: the sessions that
+  // With validate_only, what the removal would change: the studies that
   // would stop being due under it and those that would become due once
   // the notice ends. Absent otherwise.
   RetentionRulePreview preview = 2;
 }
 
-// ListDueSessionsRequest asks for a page of a tenant's due sessions.
-message ListDueSessionsRequest {
+// ListDueStudiesRequest asks for a page of a tenant's due studies.
+message ListDueStudiesRequest {
   // The tenant, by name. Required.
   string tenant = 1;
 
-  // Only the sessions whose rule has this name. Empty for every rule.
+  // Only the studies whose rule has this name. Empty for every rule.
   string rule = 2;
 
-  // List the held sessions too, marked held. False leaves them out.
+  // List the held studies too, marked held. False leaves them out.
   bool include_held = 3;
 
-  // The most sessions to answer: zero means 100; at most 1000. A larger or
+  // The most studies to answer: zero means 100; at most 1000. A larger or
   // negative value is invalid.
   int32 page_size = 4;
 
@@ -936,26 +936,26 @@ message ListDueSessionsRequest {
   // than those it was made with.
   string page_token = 5;
 
-  // List the sessions whose due time stored is at or before this time,
+  // List the studies whose due time stored is at or before this time,
   // whether due yet or not, to answer what comes due by a date: those due
-  // now are among them. Absent for the sessions due now. A forecast from
-  // the rules and catalog as they stand: a session archived, a rule
+  // now are among them. Absent for the studies due now. A forecast from
+  // the rules and catalog as they stand: a study archived, a rule
   // changed or a hold placed later changes it, and while retention is
   // paused none of them becomes due.
   google.protobuf.Timestamp due_before = 6;
 }
 
-// ListDueSessionsResponse is a page of due sessions.
-message ListDueSessionsResponse {
-  // The sessions of this page, oldest due first, then by subject and
-  // session label.
-  repeated DueSession sessions = 1;
+// ListDueStudiesResponse is a page of due studies.
+message ListDueStudiesResponse {
+  // The studies of this page, oldest due first, then by patient and
+  // study label.
+  repeated DueStudy studies = 1;
 
   // The page_token that asks for the next page. Empty on the last page.
   string next_page_token = 2;
 }
 
-// DisposeRequest names the rule whose due sessions to delete, why, and,
+// DisposeRequest names the rule whose due studies to delete, why, and,
 // unless only a preview is asked for, the confirm token of the preview.
 message DisposeRequest {
   // The tenant, by name. Required.
@@ -976,56 +976,56 @@ message DisposeRequest {
   // validate_only; must be empty with it.
   string confirm = 5;
 
-  // With validate_only, the most sessions the preview lists, and so the
+  // With validate_only, the most studies the preview lists, and so the
   // job deletes: 1 to 1000, and no more than retention.max-per-pass; 0
   // means 100. Ignored without validate_only, where the token decides,
-  // and with sessions, which decide.
-  int32 max_sessions = 6;
+  // and with studies, which decide.
+  int32 max_studies = 6;
 
-  // The sessions to dispose of, of the rule's due sessions: exactly these
+  // The studies to dispose of, of the rule's due studies: exactly these
   // and no other (the service says how). At most 1000, each once. Empty
-  // for the rule's due sessions, oldest due first, as max_sessions bounds
-  // them. A disposal sends the same sessions as the preview its token is
+  // for the rule's due studies, oldest due first, as max_studies bounds
+  // them. A disposal sends the same studies as the preview its token is
   // from.
-  repeated ChosenSession sessions = 7;
+  repeated ChosenStudy studies = 7;
 }
 
-// ChosenSession names one session a disposal takes: by its stable id or
+// ChosenStudy names one study a disposal takes: by its stable id or
 // by its labels, one or the other.
-message ChosenSession {
-  // The label of its subject. Required unless id.
-  string subject_label = 1;
+message ChosenStudy {
+  // The label of its patient. Required unless id.
+  string patient_label = 1;
 
   // Its label. Required unless id.
-  string session_label = 2;
+  string study_label = 2;
 
-  // Its stable id (Session.id), instead of the labels.
+  // Its stable id (Study.id), instead of the labels.
   string id = 3;
 }
 
 // DisposalPreview is what a disposal deletes, as the catalog and the rules
-// hold it now. It never passes 4 MB: at most 1000 sessions of at most a
+// hold it now. It never passes 4 MB: at most 1000 studies of at most a
 // few hundred bytes each.
 message DisposalPreview {
   // The rule's name.
   string rule = 1;
 
-  // The sessions it deletes, oldest due first: at most max_sessions, none
-  // held; with sessions chosen, exactly those.
-  repeated DueSession sessions = 2;
+  // The studies it deletes, oldest due first: at most max_studies, none
+  // held; with studies chosen, exactly those.
+  repeated DueStudy studies = 2;
 
-  // The sessions due under the rule and not held, past those listed (with
-  // sessions chosen, those not chosen): a later disposal takes them.
-  int64 sessions_not_listed = 3;
+  // The studies due under the rule and not held, past those listed (with
+  // studies chosen, those not chosen): a later disposal takes them.
+  int64 studies_not_listed = 3;
 
-  // The sessions due under the rule that a hold keeps, never deleted.
-  int64 sessions_held = 4;
+  // The studies due under the rule that a hold keeps, never deleted.
+  int64 studies_held = 4;
 
-  // What the listed sessions cover.
+  // What the listed studies cover.
   CorrectionCounts counts = 5;
 
   // The token the disposal must carry: opaque, at most 128 bytes, a digest
-  // of the rule, the sessions listed, whether they were chosen, their
+  // of the rule, the studies listed, whether they were chosen, their
   // counts and the time it was issued. It matches only while a preview made now would list the same,
   // for at most one hour after its issue; once used, it answers the job
   // it made.
@@ -1154,10 +1154,10 @@ message ListHoldsRequest {
   // values, none of them HOLD_STATE_UNSPECIFIED.
   repeated HoldState states = 2;
 
-  // Only the holds whose target is this subject, a session or a scan of
+  // Only the holds whose target is this patient, a study or a series of
   // it, and the whole tenant's holds, which cover it too. Empty for every
   // hold.
-  string subject_label = 3;
+  string patient_label = 3;
 
   // The most holds to answer: zero means 100; at most 1000. A larger or
   // negative value is invalid.
@@ -1168,9 +1168,9 @@ message ListHoldsRequest {
   // than those it was made with.
   string page_token = 5;
 
-  // Only the holds that cover the subject with this stable id, instead of
-  // subject_label: one or the other, never both.
-  string subject_id = 6;
+  // Only the holds that cover the patient with this stable id, instead of
+  // patient_label: one or the other, never both.
+  string patient_id = 6;
 }
 
 // ListHoldsResponse is a page of holds.

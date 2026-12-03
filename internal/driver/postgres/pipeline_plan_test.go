@@ -132,25 +132,25 @@ func TestScalePipelinePlans(t *testing.T) {
 		   CASE WHEN i % 100000 = 0 THEN NULL ELSE timestamptz 'epoch' + i * interval '1 second' END, 0, '[]', false, '', '', '', NULL, ''
 		 FROM generate_series(1, 2000000) i`,
 		`INSERT INTO receptions SELECT 'claimer', 'busy', '2.25.1.900000000', 1, 'identified', false, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-		   'sub-01', 'ses-1', 'store', '', now(), now(), now(), NULL, 0, '[]', false, '', '', '', NULL, ''`,
+		   'pat-01', 'stu-1', 'store', '', now(), now(), now(), NULL, 0, '[]', false, '', '', '', NULL, ''`,
 		`INSERT INTO quarantine SELECT 'q' || i, CASE WHEN i % 3 = 0 THEN 'not_dicom' ELSE 'different_file' END, '{}',
 		   CASE WHEN i % 10000 = 0 THEN 'held' ELSE 'released' END, CASE WHEN i % 100 = 0 THEN 'other' ELSE 'busy' END, 'rc' || i,
 		   '', '', '', 10, NULL, NULL, '', '2.25.3.' || i, '2.25.1.' || (i / 4), '', '', 'quarantine/q' || i, i % 10000 = 0,
 		   timestamptz 'epoch' + i * interval '1 second', CASE WHEN i % 10000 = 0 THEN NULL ELSE now() END,
 		   CASE WHEN i % 10000 = 0 THEN '' ELSE 'as_is' END, '', '', '', '', '', false, ''
 		 FROM generate_series(1, 1000000) i`,
-		`INSERT INTO subjects (label, folded, created, ref) SELECT 'sub-' || n, 'sub-' || n, now(), 'sub_' || lpad((n)::text, 16, '0') FROM generate_series(1, 1000) n`,
-		`INSERT INTO sessions (study_uid, subject_id, label, folded, storage, created, ref, subject_ref)
-		 SELECT '2.25.1.' || n, n % 1000 + 1, 'ses-' || n, 'ses-' || n, 'store', now(), 'ses_' || lpad((n)::text, 16, '0'), 'sub_' || lpad((n % 1000 + 1)::text, 16, '0')
+		`INSERT INTO patients (label, folded, created, ref) SELECT 'pat-' || n, 'pat-' || n, now(), 'pat_' || lpad((n)::text, 16, '0') FROM generate_series(1, 1000) n`,
+		`INSERT INTO studies (study_uid, patient_id, label, folded, storage, created, ref, patient_ref)
+		 SELECT '2.25.1.' || n, n % 1000 + 1, 'stu-' || n, 'stu-' || n, 'store', now(), 'stu_' || lpad((n)::text, 16, '0'), 'pat_' || lpad((n % 1000 + 1)::text, 16, '0')
 		 FROM generate_series(1, 2000) n`,
-		`INSERT INTO scans (session_id, series_uid, label, folded, instances, bytes, manifest_sha256, created, updated, session_label, session_folded,
-		   storage, study_uid, ref, session_ref, subject_ref)
-		 SELECT n, '2.25.2.' || n, 'scan-1', 'scan-1', 1000, 1000000, NULL, now(), now(), 'ses-' || n, 'ses-' || n, 'store', '2.25.1.' || n,
-		   'scn_' || lpad((n)::text, 16, '0'), 'ses_' || lpad((n)::text, 16, '0'), 'sub_' || lpad((n % 1000 + 1)::text, 16, '0')
+		`INSERT INTO series (study_id, series_uid, label, folded, instances, bytes, manifest_sha256, created, updated, study_label, study_folded,
+		   storage, study_uid, ref, study_ref, patient_ref)
+		 SELECT n, '2.25.2.' || n, 'ser-1', 'ser-1', 1000, 1000000, NULL, now(), now(), 'stu-' || n, 'stu-' || n, 'store', '2.25.1.' || n,
+		   'ser_' || lpad((n)::text, 16, '0'), 'stu_' || lpad((n)::text, 16, '0'), 'pat_' || lpad((n % 1000 + 1)::text, 16, '0')
 		 FROM generate_series(1, 2000) n`,
 		`INSERT INTO instances SELECT '2.25.3.' || i, i / 1000 + 1, 'rc' || (i / 1000 + 1), sha256(i::text::bytea), NULL, '', 0, 1000, 1000, now()
 		 FROM generate_series(0, 1999999) i`,
-		`INSERT INTO reception_scans SELECT 'rc' || n, n, 1000, 1000000 FROM generate_series(1, 2000) n`,
+		`INSERT INTO reception_series SELECT 'rc' || n, n, 1000, 1000000 FROM generate_series(1, 2000) n`,
 		`INSERT INTO instance_claims SELECT '2.25.4.' || i, 'claimer', '2.25.1.900000000', '2.25.2.900000000', sha256(i::text::bytea), now()
 		 FROM generate_series(1, 100000) i`,
 		`INSERT INTO instance_claims SELECT '2.25.5.' || i, 'busy' || (i % 900), '2.25.1.' || (i % 900), '2.25.2.' || (i % 900),
@@ -176,7 +176,7 @@ func TestScalePipelinePlans(t *testing.T) {
 	// The lookups inUse runs are planned for their values every time, so
 	// only that plan is theirs.
 	planned := map[string]bool{storageUsedSQL: true, receptionNamesReceiverSQL: true, quarantineNamesReceiverSQL: true,
-		storageHoldsSQL: true, sessionsOnStorageSQL: true, receiverOfStorageSQL: true}
+		storageHoldsSQL: true, studiesOnStorageSQL: true, receiverOfStorageSQL: true}
 	// bad reports why a plan is not one read from an index: a sequential
 	// scan of a table other than the few rows of a configuration table, or a
 	// sort of many rows (more than sortBound, by the rows Postgres counted,
@@ -259,11 +259,11 @@ func TestScalePipelinePlans(t *testing.T) {
 		{"the count of what a discard removes", "received_files_pkey", discardCountSQL, []any{"rc500"}, true},
 		{"a unit under its key", "work_by_key", workByKeySQL, []any{"key5"}, false},
 		{"the next unit to claim", "work_claimable", claimNextSQL, []any{"archive", when}, false},
-		{"a study's session", "sessions_study_uid_key", sessionLabelsSQL, []any{"2.25.1.1500"}, false},
-		{"the scans of series", "scans_series_uid_key", scanLabelsSQL, []any{[]string{"2.25.2.5", "2.25.2.7"}}, false},
-		{"the scans a reception confirmed", "reception_scans_pkey", receptionScansSQL, []any{"rc501", 10001}, true},
-		{"a storage holding no instance", "scans_by_storage", storageHoldsSQL, []any{"other"}, false},
-		{"a storage no session is on", "sessions_by_storage", sessionsOnStorageSQL, []any{"other"}, false},
+		{"a Study Instance UID's study", "studies_study_uid_key", studyLabelsSQL, []any{"2.25.1.1500"}, false},
+		{"the series of series", "series_series_uid_key", seriesLabelsSQL, []any{[]string{"2.25.2.5", "2.25.2.7"}}, false},
+		{"the series a reception confirmed", "reception_series_pkey", receptionSeriesSQL, []any{"rc501", 10001}, true},
+		{"a storage holding no instance", "series_by_storage", storageHoldsSQL, []any{"other"}, false},
+		{"a storage no study is on", "studies_by_storage", studiesOnStorageSQL, []any{"other"}, false},
 		// The receptions not ended are few by nature; whichever partial index of
 		// them is read, a sort of those few is allowed.
 		{"receptions without work", "receptions_in_progress|receptions_by_storage", receptionsWithoutWorkSQL, []any{time.Unix(0, 0).UTC(), "", 1001}, true},
@@ -304,11 +304,11 @@ func TestScalePipelinePlans(t *testing.T) {
 	for i := range newUIDs {
 		newUIDs[i] = fmt.Sprintf("2.25.9.%d", i)
 	}
-	studies, series := make([]string, 1000), make([]string, 1000)
-	for i := range studies {
-		studies[i], series[i] = "2.25.1.900000000", "2.25.2.900000000"
+	studyUIDs, seriesUID := make([]string, 1000), make([]string, 1000)
+	for i := range studyUIDs {
+		studyUIDs[i], seriesUID[i] = "2.25.1.900000000", "2.25.2.900000000"
 	}
-	check("a claim's insert", tx, "", insertClaimsSQL, false, "claimer", when, newUIDs, studies, series, sums)
+	check("a claim's insert", tx, "", insertClaimsSQL, false, "claimer", when, newUIDs, studyUIDs, seriesUID, sums)
 	check("a claim's check against what was held meanwhile", tx, "instances_pkey", heldAfterClaimSQL, false, newUIDs)
 	check("the claims dropped for what was held meanwhile", tx, "instance_claims_pkey", dropClaimsSQL, false, newUIDs, "claimer")
 	offs, lens := make([]int64, 1000), make([]int64, 1000)
@@ -340,11 +340,11 @@ func TestScalePipelinePlans(t *testing.T) {
 	stateSets := [][]reception.State{nil, {reception.Failed}, {reception.Failed, reception.Quarantined}, {reception.Receiving}}
 	n := 0
 	for _, receiver := range []string{"", "busy"} {
-		for _, study := range []string{"", "2.25.1.12345"} {
+		for _, studyUID := range []string{"", "2.25.1.12345"} {
 			for _, states := range stateSets {
 				for _, inProgress := range []bool{false, true} {
 					for _, ranged := range []bool{false, true} {
-						f := tenant.ReceptionFilter{Receiver: receiver, StudyUID: study, States: states, InProgress: inProgress}
+						f := tenant.ReceptionFilter{Receiver: receiver, StudyUID: studyUID, States: states, InProgress: inProgress}
 						if ranged {
 							f.Since, f.Until = since, until
 						}
@@ -402,7 +402,7 @@ func TestScalePipelinePlans(t *testing.T) {
 // pipelineTables are the reception pipeline's tables of
 // migrations/tenant/0001_baseline.sql.
 var pipelineTables = []string{"catalog_totals", "instances", "quarantine", "quarantine_totals", "received_files", "reception_associations",
-	"receivers", "receptions", "scans", "sessions", "storages", "subjects", "work"}
+	"receivers", "receptions", "series", "studies", "storages", "patients", "work"}
 
 // TestPipelineTextIsByteOrdered guards that every text column of the
 // pipeline's tables that an index or a constraint compares has the C

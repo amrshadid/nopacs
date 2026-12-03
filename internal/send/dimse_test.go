@@ -122,7 +122,7 @@ func dataSetOfFile(t *testing.T, b []byte) ([]byte, string) {
 }
 
 // TestDIMSESendsTheArchivedDataSets guards the DIMSE sender's main line: a
-// session of two scans, CT in Explicit VR Little Endian, and MR, secondary
+// study of two series, CT in Explicit VR Little Endian, and MR, secondary
 // capture, ultrasound and segmentation in RLE, JPEG and explicit, each instance's data set arrives byte for byte as
 // stored, in the transfer syntax its file names, the job ends done with
 // every count right, and the sender is up.
@@ -137,17 +137,17 @@ func TestDIMSESendsTheArchivedDataSets(t *testing.T) {
 	for _, n := range []string{"MR_small_RLE.dcm", "SC_rgb_rle_2frame.dcm", "jpeg_3frame_nobot.dcm", "liver_1frame.dcm"} {
 		mr = append(mr, corpus(t, n))
 	}
-	f.archive("ses-1", scanFiles{"ct", ct}, scanFiles{"mr", mr})
+	f.archive("stu-1", seriesFiles{"ct", ct}, seriesFiles{"mr", mr})
 	f.addDIMSE("peer", addr)
-	job := f.createJob("peer", "ses-1")
+	job := f.createJob("peer", "stu-1")
 	s := f.start(f.config())
 	j := f.waitJob(s, job.ID, 30*time.Second, ended)
 	if j.State != tenant.JobDone {
 		t.Fatalf("job ended %s (%q), want done: %+v; failures %+v", j.State, j.Reason, j.Counts, f.failures(job.ID))
 	}
 	c := j.Counts
-	if c.Instances != 11 || c.InstancesSent != 11 || c.InstancesRemaining() != 0 || c.Scans != 2 || c.ScansDone != 2 || !c.Listed {
-		t.Errorf("counts %+v, want 11 instances sent over 2 scans", c)
+	if c.Instances != 11 || c.InstancesSent != 11 || c.InstancesRemaining() != 0 || c.Series != 2 || c.SeriesDone != 2 || !c.Listed {
+		t.Errorf("counts %+v, want 11 instances sent over 2 series", c)
 	}
 	var total int64
 	for uid, file := range f.files {
@@ -193,10 +193,10 @@ func TestDIMSEClassifiesStatuses(t *testing.T) {
 		return want[uid]
 	}}
 	addr := startPeer(t, peer)
-	f.archive("ses-1", scanFiles{"mr", files})
+	f.archive("stu-1", seriesFiles{"mr", files})
 	f.addDIMSE("peer", addr)
 	rec := f.record()
-	job := f.createJob("peer", "ses-1")
+	job := f.createJob("peer", "stu-1")
 	s := f.start(f.config())
 	// The A700 gives the unit back to wait 10 seconds: the clock moves
 	// past it once the attempt has failed.
@@ -259,9 +259,9 @@ func TestDIMSERefusesWhatThePeerDoesNotAccept(t *testing.T) {
 	peer := &dimsePeer{classes: []string{"1.2.840.10008.5.1.4.1.1.2", "1.2.840.10008.5.1.4.1.1.7"},
 		syntaxes: []string{"1.2.840.10008.1.2.1"}}
 	addr := startPeer(t, peer)
-	f.archive("ses-1", scanFiles{"a", [][]byte{corpus(t, "ct2n-6293.dcm"), corpus(t, "MR_small_RLE.dcm"), corpus(t, "SC_rgb_rle_2frame.dcm")}})
+	f.archive("stu-1", seriesFiles{"a", [][]byte{corpus(t, "ct2n-6293.dcm"), corpus(t, "MR_small_RLE.dcm"), corpus(t, "SC_rgb_rle_2frame.dcm")}})
 	f.addDIMSE("peer", addr)
-	job := f.createJob("peer", "ses-1")
+	job := f.createJob("peer", "stu-1")
 	s := f.start(f.config())
 	j := f.waitJob(s, job.ID, 30*time.Second, ended)
 	if j.State != tenant.JobPartial || j.Counts.InstancesSent != 1 || j.Counts.InstancesRefused != 2 {
@@ -309,9 +309,9 @@ func TestDIMSEJobProposesTheLargePDU(t *testing.T) {
 			_ = c.Close()
 		}
 	}()
-	f.archive("ses-1", scanFiles{"a", [][]byte{corpus(t, "ct2n-6293.dcm")}})
+	f.archive("stu-1", seriesFiles{"a", [][]byte{corpus(t, "ct2n-6293.dcm")}})
 	f.addDIMSE("peer", ln.Addr().String())
-	f.createJob("peer", "ses-1")
+	f.createJob("peer", "stu-1")
 	f.start(f.config())
 	select {
 	case got := <-proposed:

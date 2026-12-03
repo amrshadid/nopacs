@@ -11,7 +11,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// CatalogProbe is one scan of a tenant the catalog's timings read, by its
+// CatalogProbe is one series of a tenant the catalog's timings read, by its
 // labels, with the SOP Instance UID of one instance it holds.
 type CatalogProbe struct {
 	Path label.Path
@@ -21,18 +21,18 @@ type CatalogProbe struct {
 // TimeCatalogReads times each read of the catalog through the port, on a
 // tenant made by GenerateTenant (its modalities MR and CT, its
 // descriptions of research protocols, every reception through
-// GenReceiver), rounds times each with a scan of probes drawn at random:
+// GenReceiver), rounds times each with a series of probes drawn at random:
 // every list in its main combinations of filter and order, its first page
 // and the page after it, of 100 rows, the lists of a receiver and of a
 // modality no row holds (whose plan, if it tested rows of another index,
-// would read all of it), and the gets by labels and the reads of a scan's
+// would read all of it), and the gets by labels and the reads of a series'
 // instances. It adds each read's
 // spread (median, 99th percentile) to sum, and fails tb for a read that
 // fails or whose 99th percentile is past bound.
 func TimeCatalogReads(tb testing.TB, p tenant.CatalogReads, probes []CatalogProbe, rounds int, sum *Summary, bound time.Duration) {
 	tb.Helper()
 	if len(probes) == 0 {
-		tb.Fatal("no scan to probe")
+		tb.Fatal("no series to probe")
 	}
 	ctx := context.Background()
 	r := rand.New(rand.NewPCG(5, 7)) // #nosec G404 -- a seeded generator, so a run probes the same rows as the last.
@@ -70,84 +70,84 @@ func TimeCatalogReads(tb testing.TB, p tenant.CatalogReads, probes []CatalogProb
 			}},
 		}
 	}
-	subjects := func(f func() tenant.SubjectFilter) func() func(master.Page) (string, error) {
+	patients := func(f func() tenant.PatientFilter) func() func(master.Page) (string, error) {
 		return func() func(master.Page) (string, error) {
 			filter := f()
 			return func(pg master.Page) (string, error) {
-				got, err := p.ListSubjects(ctx, filter, pg)
+				got, err := p.ListPatients(ctx, filter, pg)
 				return got.Next, err
 			}
 		}
 	}
-	sessions := func(f func() tenant.SessionFilter) func() func(master.Page) (string, error) {
+	studies := func(f func() tenant.StudyFilter) func() func(master.Page) (string, error) {
 		return func() func(master.Page) (string, error) {
 			filter := f()
 			return func(pg master.Page) (string, error) {
-				got, err := p.ListSessions(ctx, filter, pg)
+				got, err := p.ListStudies(ctx, filter, pg)
 				return got.Next, err
 			}
 		}
 	}
-	scans := func(f func() tenant.ScanFilter) func() func(master.Page) (string, error) {
+	seriesList := func(f func() tenant.SeriesFilter) func() func(master.Page) (string, error) {
 		return func() func(master.Page) (string, error) {
 			filter := f()
-			return func(pg master.Page) (string, error) { got, err := p.ListScans(ctx, filter, pg); return got.Next, err }
+			return func(pg master.Page) (string, error) { got, err := p.ListSeries(ctx, filter, pg); return got.Next, err }
 		}
 	}
 	var reads []read
-	reads = append(reads, lists("subjects newest first", subjects(func() tenant.SubjectFilter { return tenant.SubjectFilter{} }))...)
-	reads = append(reads, lists("subjects by a label prefix", subjects(func() tenant.SubjectFilter {
-		return tenant.SubjectFilter{Order: tenant.OrderLabel, LabelPrefix: pick().Path.Subject[:5]}
+	reads = append(reads, lists("patients newest first", patients(func() tenant.PatientFilter { return tenant.PatientFilter{} }))...)
+	reads = append(reads, lists("patients by a label prefix", patients(func() tenant.PatientFilter {
+		return tenant.PatientFilter{Order: tenant.OrderLabel, LabelPrefix: pick().Path.Patient[:5]}
 	}))...)
-	reads = append(reads, lists("sessions newest first", sessions(func() tenant.SessionFilter { return tenant.SessionFilter{} }))...)
-	reads = append(reads, lists("a subject's sessions", sessions(func() tenant.SessionFilter {
-		return tenant.SessionFilter{SubjectLabel: pick().Path.Subject}
+	reads = append(reads, lists("studies newest first", studies(func() tenant.StudyFilter { return tenant.StudyFilter{} }))...)
+	reads = append(reads, lists("a patient's studies", studies(func() tenant.StudyFilter {
+		return tenant.StudyFilter{PatientLabel: pick().Path.Patient}
 	}))...)
-	reads = append(reads, lists("a modality's sessions", sessions(func() tenant.SessionFilter {
-		return tenant.SessionFilter{Modality: []string{"MR", "CT"}[r.IntN(2)]}
+	reads = append(reads, lists("a modality's studies", studies(func() tenant.StudyFilter {
+		return tenant.StudyFilter{Modality: []string{"MR", "CT"}[r.IntN(2)]}
 	}))...)
-	reads = append(reads, lists("a receiver's sessions", sessions(func() tenant.SessionFilter { return tenant.SessionFilter{Receiver: GenReceiver} }))...)
-	reads = append(reads, lists("the sessions of a receiver no row holds", sessions(func() tenant.SessionFilter {
-		return tenant.SessionFilter{Receiver: AbsentReceiver}
+	reads = append(reads, lists("a receiver's studies", studies(func() tenant.StudyFilter { return tenant.StudyFilter{Receiver: GenReceiver} }))...)
+	reads = append(reads, lists("the studies of a receiver no row holds", studies(func() tenant.StudyFilter {
+		return tenant.StudyFilter{Receiver: AbsentReceiver}
 	}))...)
-	reads = append(reads, lists("the sessions of a modality no scan holds", sessions(func() tenant.SessionFilter {
-		return tenant.SessionFilter{Modality: AbsentModality}
+	reads = append(reads, lists("the studies of a modality no series holds", studies(func() tenant.StudyFilter {
+		return tenant.StudyFilter{Modality: AbsentModality}
 	}))...)
-	reads = append(reads, lists("sessions by label", sessions(func() tenant.SessionFilter { return tenant.SessionFilter{Order: tenant.OrderLabel} }))...)
-	reads = append(reads, lists("sessions by study date", sessions(func() tenant.SessionFilter {
-		return tenant.SessionFilter{Order: tenant.OrderStudyDate, StudyDateEnd: "2015" + []string{"0101", "0601", "1231"}[r.IntN(3)]}
+	reads = append(reads, lists("studies by label", studies(func() tenant.StudyFilter { return tenant.StudyFilter{Order: tenant.OrderLabel} }))...)
+	reads = append(reads, lists("studies by study date", studies(func() tenant.StudyFilter {
+		return tenant.StudyFilter{Order: tenant.OrderStudyDate, StudyDateEnd: "2015" + []string{"0101", "0601", "1231"}[r.IntN(3)]}
 	}))...)
-	reads = append(reads, lists("scans newest first", scans(func() tenant.ScanFilter { return tenant.ScanFilter{} }))...)
-	reads = append(reads, lists("a session's scans", scans(func() tenant.ScanFilter {
+	reads = append(reads, lists("series newest first", seriesList(func() tenant.SeriesFilter { return tenant.SeriesFilter{} }))...)
+	reads = append(reads, lists("a study's series", seriesList(func() tenant.SeriesFilter {
 		pr := pick()
-		return tenant.ScanFilter{SubjectLabel: pr.Path.Subject, SessionLabel: pr.Path.Session}
+		return tenant.SeriesFilter{PatientLabel: pr.Path.Patient, StudyLabel: pr.Path.Study}
 	}))...)
-	reads = append(reads, lists("a modality's scans", scans(func() tenant.ScanFilter {
-		return tenant.ScanFilter{Modality: []string{"MR", "CT"}[r.IntN(2)]}
+	reads = append(reads, lists("a modality's series", seriesList(func() tenant.SeriesFilter {
+		return tenant.SeriesFilter{Modality: []string{"MR", "CT"}[r.IntN(2)]}
 	}))...)
-	reads = append(reads, lists("the scans of a modality no scan holds", scans(func() tenant.ScanFilter {
-		return tenant.ScanFilter{Modality: AbsentModality}
+	reads = append(reads, lists("the series of a modality no series holds", seriesList(func() tenant.SeriesFilter {
+		return tenant.SeriesFilter{Modality: AbsentModality}
 	}))...)
-	reads = append(reads, lists("a receiver's scans", scans(func() tenant.ScanFilter { return tenant.ScanFilter{Receiver: GenReceiver} }))...)
-	reads = append(reads, lists("the scans of a receiver no row holds", scans(func() tenant.ScanFilter {
-		return tenant.ScanFilter{Receiver: AbsentReceiver}
+	reads = append(reads, lists("a receiver's series", seriesList(func() tenant.SeriesFilter { return tenant.SeriesFilter{Receiver: GenReceiver} }))...)
+	reads = append(reads, lists("the series of a receiver no row holds", seriesList(func() tenant.SeriesFilter {
+		return tenant.SeriesFilter{Receiver: AbsentReceiver}
 	}))...)
-	reads = append(reads, lists("a subject's scans by label", scans(func() tenant.ScanFilter {
-		return tenant.ScanFilter{Order: tenant.OrderLabel, SubjectLabel: pick().Path.Subject}
+	reads = append(reads, lists("a patient's series by label", seriesList(func() tenant.SeriesFilter {
+		return tenant.SeriesFilter{Order: tenant.OrderLabel, PatientLabel: pick().Path.Patient}
 	}))...)
-	reads = append(reads, lists("scans by label", scans(func() tenant.ScanFilter { return tenant.ScanFilter{Order: tenant.OrderLabel} }))...)
-	reads = append(reads, lists("scans by a description prefix", scans(func() tenant.ScanFilter {
-		return tenant.ScanFilter{Order: tenant.OrderSeriesDescription, DescriptionPrefix: []string{"T", "dwi", "Scout", "f"}[r.IntN(4)]}
+	reads = append(reads, lists("series by label", seriesList(func() tenant.SeriesFilter { return tenant.SeriesFilter{Order: tenant.OrderLabel} }))...)
+	reads = append(reads, lists("series by a description prefix", seriesList(func() tenant.SeriesFilter {
+		return tenant.SeriesFilter{Order: tenant.OrderSeriesDescription, DescriptionPrefix: []string{"T", "dwi", "Scout", "f"}[r.IntN(4)]}
 	}))...)
 	reads = append(reads,
-		read{"a session by its labels", timed(func() error {
+		read{"a study by its labels", timed(func() error {
 			pr := pick()
-			_, err := p.CatalogSession(ctx, pr.Path.Subject, pr.Path.Session)
+			_, err := p.CatalogStudy(ctx, pr.Path.Patient, pr.Path.Study)
 			return err
 		})},
-		read{"a scan by its labels", timed(func() error { _, err := p.CatalogScan(ctx, pick().Path); return err })},
-		read{"a scan's instances, first page", timed(func() error { _, _, err := p.ListHeldInstances(ctx, pick().Path, page); return err })},
-		read{"an instance by its scan's labels and UID", timed(func() error {
+		read{"a series by its labels", timed(func() error { _, err := p.CatalogSeries(ctx, pick().Path); return err })},
+		read{"a series' instances, first page", timed(func() error { _, _, err := p.ListHeldInstances(ctx, pick().Path, page); return err })},
+		read{"an instance by its series' labels and UID", timed(func() error {
 			pr := pick()
 			_, err := p.HeldInstance(ctx, pr.Path, pr.UID)
 			return err

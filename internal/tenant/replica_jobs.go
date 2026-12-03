@@ -9,9 +9,9 @@ import (
 )
 
 // A replicate job is how a replica's backfill is followed as a job: made by
-// the attach that queued every scan of the primary for the replica (the
+// the attach that queued every series of the primary for the replica (the
 // server's own, Scheduled) or by a person's BackfillReplica, it counts the
-// scans the backfill marked and ends done once the replica owes its
+// series the backfill marked and ends done once the replica owes its
 // backfill nothing more. It has no unit of work of its own: the replicator
 // copies the replica's rows (Replication), and every change of the
 // replica's backfill count moves the job, in the same transaction. A
@@ -59,12 +59,12 @@ func ReplicateJobID(replica string, attached time.Time) string {
 	return "rpl-" + digest(replica+"\x00"+strconv.FormatInt(attached.UnixMicro(), 10))
 }
 
-// BackfillCounts returns a replicate job's counts: the scans its backfill
+// BackfillCounts returns a replicate job's counts: the series its backfill
 // marked, and how many of them the replica no longer owes, given what it
 // still owes (never below zero, since rows the backfill marked may leave
-// the catalog with their scan).
-func BackfillCounts(scans, owed int64) JobCounts {
-	return JobCounts{Scans: scans, ScansDone: max(scans-owed, 0), Listed: true}
+// the catalog with their series).
+func BackfillCounts(seriesList, owed int64) JobCounts {
+	return JobCounts{Series: seriesList, SeriesDone: max(seriesList-owed, 0), Listed: true}
 }
 
 // StoredObject is one archived instance's object on a storage, as the
@@ -72,7 +72,7 @@ func BackfillCounts(scans, owed int64) JobCounts {
 type StoredObject struct {
 	// Storage names the storage that holds it.
 	Storage string
-	// Path is its scan's labels; SeriesUID its scan.
+	// Path is its series' labels; SeriesUID its series.
 	Path      label.Path
 	SeriesUID string
 	// SOPInstanceUID names the instance.
@@ -87,11 +87,11 @@ type StoredObject struct {
 // StorageObjectQuery names the objects StorageObjects answers.
 type StorageObjectQuery struct {
 	// Storage names the storage, which the tenant must have. For a primary
-	// the objects of its scans are answered; for a replica, those of its
-	// primary's scans that are in step on it at the catalog's manifest
+	// the objects of its series are answered; for a replica, those of its
+	// primary's series that are in step on it at the catalog's manifest
 	// digest now, the only ones a read or a recall finds there.
 	Storage string
-	// Path keeps the objects of a subject, a session of it or a scan of
+	// Path keeps the objects of a patient, a study of it or a series of
 	// that; the zero path keeps every object of the storage.
 	Path label.Path
 }
@@ -104,5 +104,5 @@ func (q StorageObjectQuery) Validate() error {
 	if q.Path == (label.Path{}) {
 		return nil
 	}
-	return JobTarget{SubjectLabel: q.Path.Subject, SessionLabel: q.Path.Session, ScanLabel: q.Path.Scan}.Validate()
+	return JobTarget{PatientLabel: q.Path.Patient, StudyLabel: q.Path.Study, SeriesLabel: q.Path.Series}.Validate()
 }

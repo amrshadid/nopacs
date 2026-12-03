@@ -34,7 +34,7 @@ func (r *replicaRig) switchPlaces() {
 // finding would otherwise stand and refuse every later switch.
 func TestMovedFindingClearsWhenTheReplicaReadsGood(t *testing.T) {
 	r := newReplicaRig(t)
-	_, series, keys := r.archiveTwo("s1", "1.2.826.0.1.3680043.10.511")
+	_, seriesUID, keys := r.archiveTwo("s1", "1.2.826.0.1.3680043.10.511")
 	r.addReplica("copy")
 	r.copyAll()
 	r.putOn(r.store, keys[0], []byte("bytes that are not what was archived"))
@@ -48,7 +48,7 @@ func TestMovedFindingClearsWhenTheReplicaReadsGood(t *testing.T) {
 		t.Fatalf("after the switch the findings on the replica are %v; want the damaged object's, moved with its place", got)
 	}
 	r.copyAll()
-	if row := r.row("copy", series); row.State != tenant.ReplicaInStep || row.Damaged != 0 {
+	if row := r.row("copy", seriesUID); row.State != tenant.ReplicaInStep || row.Damaged != 0 {
 		t.Fatalf("after the copy again the replica's row is %s with %d damaged; want in step", row.State, row.Damaged)
 	}
 
@@ -87,21 +87,21 @@ func (c *countingPipeline) ClearObjectFindings(ctx context.Context, fence tenant
 }
 
 // TestReplicaReadGoodWritesOnlyWhatItClears guards that a scrub reading a
-// damaged replica's scan good again writes a clear only for the damage the
+// damaged replica's series good again writes a clear only for the damage the
 // row counts, and no clear of findings no one recorded: not two writes for
-// every object of the scan.
+// every object of the series.
 func TestReplicaReadGoodWritesOnlyWhatItClears(t *testing.T) {
 	r := newReplicaRig(t)
 	files := synthetic("1.2.826.0.1.3680043.10.512", 4)
 	r.archiveEntries("s1", "1.2.826.0.1.3680043.10.512.90", "1.2.826.0.1.3680043.10.512.80", files)
-	series := "1.2.826.0.1.3680043.10.512.80"
+	seriesUID := "1.2.826.0.1.3680043.10.512.80"
 	copy1 := r.addReplica("copy")
 	r.copyAll()
 	key := r.keys[files[0].uid]
 	good := r.read(copy1, key)
 	r.putOn(copy1, key, []byte("bytes that are not what was archived"))
 	r.scrubAll(r.config())
-	if row := r.row("copy", series); row.State != tenant.ReplicaDamaged || row.Damaged != 1 {
+	if row := r.row("copy", seriesUID); row.State != tenant.ReplicaDamaged || row.Damaged != 1 {
 		t.Fatalf("after the first scrub the replica's row is %s with %d damaged; want damaged with 1", row.State, row.Damaged)
 	}
 
@@ -110,7 +110,7 @@ func TestReplicaReadGoodWritesOnlyWhatItClears(t *testing.T) {
 	cfg := r.config()
 	cfg.Tenants = &oneTenant{p: counting}
 	r.scrubAll(cfg)
-	if row := r.row("copy", series); row.State != tenant.ReplicaInStep || row.Damaged != 0 {
+	if row := r.row("copy", seriesUID); row.State != tenant.ReplicaInStep || row.Damaged != 0 {
 		t.Errorf("after the second scrub the replica's row is %s with %d damaged; want in step", row.State, row.Damaged)
 	}
 	if n := counting.damageClears.Load(); n != 1 {

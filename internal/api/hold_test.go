@@ -85,50 +85,50 @@ func holdRecordOf(t *testing.T, c *correctionArchive, id string) record.Hold {
 
 // testPlaceHold guards PlaceHold: admin on the tenant, so a reader and a
 // tenant's writer are refused and a tenant's admin places on its own
-// tenant; the target is checked before the reason; a subject the tenant
+// tenant; the target is checked before the reason; a patient the tenant
 // does not hold is not found; a hold placed has its record on the primary
 // (read back) and its row, and its entry names the target and the reason;
 // the same target and reason answer the same hold.
 func testPlaceHold(t *testing.T) {
 	c := newCorrectionArchive(t)
 	writer, _ := c.key(c.onTenant("lab1", master.RoleWriter))
-	subject := &v1.HoldTarget{SubjectLabel: c.subject}
+	patient := &v1.HoldTarget{PatientLabel: c.patient}
 	var placed *v1.Hold
 	c.run(t, []tcase{
-		{name: "reader", as: c.lab1Reader, call: placeCall(subject, "litigation"), code: connect.CodePermissionDenied},
-		{name: "writer", as: writer, call: placeCall(subject, "litigation"), code: connect.CodePermissionDenied},
+		{name: "reader", as: c.lab1Reader, call: placeCall(patient, "litigation"), code: connect.CodePermissionDenied},
+		{name: "writer", as: writer, call: placeCall(patient, "litigation"), code: connect.CodePermissionDenied},
 		{name: "no target", as: c.lab1Admin, call: placeCall(nil, "litigation"), code: connect.CodeInvalidArgument, msg: "target"},
-		{name: "a label with the whole tenant", as: c.lab1Admin, call: placeCall(&v1.HoldTarget{SubjectLabel: c.subject, WholeTenant: true}, "x"),
+		{name: "a label with the whole tenant", as: c.lab1Admin, call: placeCall(&v1.HoldTarget{PatientLabel: c.patient, WholeTenant: true}, "x"),
 			code: connect.CodeInvalidArgument, msg: "target"},
-		{name: "a scan with no session, and no reason", as: c.lab1Admin, call: placeCall(&v1.HoldTarget{SubjectLabel: c.subject, ScanLabel: "s"}, ""),
+		{name: "a series with no study, and no reason", as: c.lab1Admin, call: placeCall(&v1.HoldTarget{PatientLabel: c.patient, SeriesLabel: "s"}, ""),
 			code: connect.CodeInvalidArgument, msg: "target"},
-		{name: "no reason", as: c.lab1Admin, call: placeCall(subject, ""), code: connect.CodeInvalidArgument, msg: "reason"},
-		{name: "a subject the tenant does not hold", as: c.lab1Admin, call: placeCall(&v1.HoldTarget{SubjectLabel: "sub-none"}, "litigation"),
+		{name: "no reason", as: c.lab1Admin, call: placeCall(patient, ""), code: connect.CodeInvalidArgument, msg: "reason"},
+		{name: "a patient the tenant does not hold", as: c.lab1Admin, call: placeCall(&v1.HoldTarget{PatientLabel: "pat-none"}, "litigation"),
 			code: connect.CodeNotFound, audit: inTenant("lab1", master.OutcomeFailed)},
-		{name: "placed by the tenant's admin", as: c.lab1Admin, call: placeCall(subject, "litigation"),
-			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, details: map[string]string{"target": c.subject, "reason": "litigation"}},
+		{name: "placed by the tenant's admin", as: c.lab1Admin, call: placeCall(patient, "litigation"),
+			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, details: map[string]string{"target": c.patient, "reason": "litigation"}},
 			check: func(t *testing.T, o outcome) {
 				placed = o.res.(*v1.PlaceHoldResponse).GetHold()
-				if placed.GetState() != v1.HoldState_HOLD_STATE_ACTIVE || placed.GetTarget().GetSubjectLabel() != c.subject ||
+				if placed.GetState() != v1.HoldState_HOLD_STATE_ACTIVE || placed.GetTarget().GetPatientLabel() != c.patient ||
 					placed.GetReason() != "litigation" || len(placed.GetStorages()) != 1 || len(placed.GetStoragesPending()) != 0 {
 					t.Errorf("hold %v", placed)
 				}
 			}},
-		{name: "the same again", as: c.lab1Admin, call: placeCall(subject, "litigation"), check: func(t *testing.T, o outcome) {
+		{name: "the same again", as: c.lab1Admin, call: placeCall(patient, "litigation"), check: func(t *testing.T, o outcome) {
 			if h := o.res.(*v1.PlaceHoldResponse).GetHold(); h.GetId() != placed.GetId() {
 				t.Errorf("the same hold placed again answers %s, want %s", h.GetId(), placed.GetId())
 			}
 		}},
 	})
 	rec := holdRecordOf(t, c, placed.GetId())
-	if rec.State != record.HoldActive || rec.Subject != c.subject || rec.ReasonSHA256 != record.ReasonDigest("litigation") {
+	if rec.State != record.HoldActive || rec.Patient != c.patient || rec.ReasonSHA256 != record.ReasonDigest("litigation") {
 		t.Errorf("the hold's record on the primary is %+v", rec)
 	}
 	st, err := c.registry.Store("lab1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if h, err := st.(tenant.Holds).Hold(ctx, placed.GetId()); err != nil || h.State != tenant.HoldActive || h.Target.Subject != c.subject {
+	if h, err := st.(tenant.Holds).Hold(ctx, placed.GetId()); err != nil || h.State != tenant.HoldActive || h.Target.Patient != c.patient {
 		t.Errorf("the hold's row is %+v (%v)", h, err)
 	}
 }
@@ -141,7 +141,7 @@ func testPlaceHold(t *testing.T) {
 func testReleaseHold(t *testing.T) {
 	c := newCorrectionArchive(t)
 	writer, _ := c.key(c.onTenant("lab1", master.RoleWriter))
-	h := mustCall[*v1.PlaceHoldResponse](t, "place", placeCall(&v1.HoldTarget{SubjectLabel: c.subject}, "litigation")(c.as(c.lab1Admin))).GetHold()
+	h := mustCall[*v1.PlaceHoldResponse](t, "place", placeCall(&v1.HoldTarget{PatientLabel: c.patient}, "litigation")(c.as(c.lab1Admin))).GetHold()
 	c.run(t, []tcase{
 		{name: "reader", as: c.lab1Reader, call: releaseCall(h.GetId(), "settled"), code: connect.CodePermissionDenied},
 		{name: "writer", as: writer, call: releaseCall(h.GetId(), "settled"), code: connect.CodePermissionDenied},

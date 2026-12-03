@@ -9,7 +9,7 @@ import (
 
 // TestInstallationWebhookFormat guards the installation's webhooks: event
 // JSON sent as a notification only, since the installation's feed names no
-// session; a tenant's webhook takes either format and mode.
+// study; a tenant's webhook takes either format and mode.
 func TestInstallationWebhookFormat(t *testing.T) {
 	if err := installationWebhookFormat("", "", "", false); err != nil {
 		t.Errorf("the defaults refused: %v", err)

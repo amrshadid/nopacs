@@ -82,14 +82,15 @@ func rangeArgs(lo, hi int) cobra.PositionalArgs {
 
 // newCatalog builds the catalog noun.
 func (a *app) newCatalog() *cobra.Command {
-	return group("catalog", "List a tenant's subjects, sessions and scans",
-		`List what a tenant's archive holds, as the catalog keeps it: its subjects,
-the sessions of a subject and the scans of a session, a page at a time. A table
+	return group("catalog", "List a tenant's patients, studies and series",
+		`List what a tenant's archive holds, as the catalog keeps it: its patients,
+the studies of a patient and the series of a study, a page at a time. A table
 is the default; --json writes one document with "more" (whether the server has
 further rows) and, when the server knows it without counting, "totalCount".
 Counts and sizes are the catalog's running totals. Every command takes the
 tenant first and needs the reader role on it.`,
-		a.newCatalogSubjects(), a.newCatalogSessions(), a.newCatalogScans())
+		a.newCatalogPatients(), a.newCatalogStudies(), a.newCatalogSeries(),
+		hiddenAs(a.newCatalogPatients(), "subjects"), hiddenAs(a.newCatalogStudies(), "sessions"), hiddenAs(a.newCatalogSeries(), "scans"))
 }
 
 // totalNote says on standard error, for a table, how many rows match when the
@@ -122,18 +123,18 @@ func catalogOut[T proto.Message](a *app, field, one string, items []T, more bool
 	return nil
 }
 
-// newCatalogSubjects builds "catalog subjects".
-func (a *app) newCatalogSubjects() *cobra.Command {
+// newCatalogPatients builds "catalog patients".
+func (a *app) newCatalogPatients() *cobra.Command {
 	var f catalogFlags
 	cmd := &cobra.Command{
-		Use:   "subjects <tenant> [--label-prefix P] [--from T --to T] [--order O] [--limit N | --all]",
-		Short: "List a tenant's subjects, newest first or by label",
-		Long: `List a tenant's subjects with their session and instance counts and their
+		Use:   "patients <tenant> [--label-prefix P] [--from T --to T] [--order O] [--limit N | --all]",
+		Short: "List a tenant's patients, newest first or by label",
+		Long: `List a tenant's patients with their study and instance counts and their
 size. A page of 100 is shown by default; --limit N shows N and --all follows
 every page. A label prefix needs the label order and a time span the newest
 order, which is the default.`,
-		Example: `  nopacs catalog subjects lab1
-  nopacs catalog subjects lab1 --order label --label-prefix sub-a --all --json`,
+		Example: `  nopacs catalog patients lab1
+  nopacs catalog patients lab1 --order label --label-prefix pat-a --all --json`,
 		Args: exactArgs(1),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			order, from, to, err := f.read(a)
@@ -146,9 +147,9 @@ order, which is the default.`,
 			}
 			defer closeClient()
 			var total *int64
-			items, more, err := fetchPages(ctx, f.l, func(ctx context.Context, size int32, token string) ([]*v1.Subject, string, error) {
-				res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.ListSubjectsResponse, error) {
-					return c.Catalog.ListSubjects(ctx, &v1.ListSubjectsRequest{Tenant: args[0], LabelPrefix: f.prefix, StartTime: from, EndTime: to, Order: order, PageSize: size, PageToken: token})
+			items, more, err := fetchPages(ctx, f.l, func(ctx context.Context, size int32, token string) ([]*v1.Patient, string, error) {
+				res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.ListPatientsResponse, error) {
+					return c.Catalog.ListPatients(ctx, &v1.ListPatientsRequest{Tenant: args[0], LabelPrefix: f.prefix, StartTime: from, EndTime: to, Order: order, PageSize: size, PageToken: token})
 				})
 				if err != nil {
 					return nil, "", err
@@ -156,58 +157,58 @@ order, which is the default.`,
 				if res.TotalCount != nil {
 					total = res.TotalCount
 				}
-				return res.GetSubjects(), res.GetNextPageToken(), nil
+				return res.GetPatients(), res.GetNextPageToken(), nil
 			})
 			if err != nil {
 				return err
 			}
-			return catalogOut(a, "subjects", "subject", items, more, total, func() error {
+			return catalogOut(a, "patients", "patient", items, more, total, func() error {
 				rows := make([][]string, 0, len(items))
 				for _, s := range items {
-					rows = append(rows, []string{s.GetLabel(), count(s.GetSessionCount()), count(s.GetInstanceCount()), output.Human(s.GetSizeBytes()), a.when(s.GetArchiveTime())})
+					rows = append(rows, []string{s.GetLabel(), count(s.GetStudyCount()), count(s.GetInstanceCount()), output.Human(s.GetSizeBytes()), a.when(s.GetArchiveTime())})
 				}
 				return a.write(func(w io.Writer) error {
-					return output.Table(w, a.style(), []string{"SUBJECT", "SESSIONS", "INSTANCES", "SIZE", "FIRST ARCHIVED"}, rows)
+					return output.Table(w, a.style(), []string{"PATIENT", "STUDIES", "INSTANCES", "SIZE", "FIRST ARCHIVED"}, rows)
 				})
 			})
 		}),
 	}
-	f.add(cmd, "subjects")
+	f.add(cmd, "patients")
 	return cmd
 }
 
 // count writes a count in decimal.
 func count(n int64) string { return strconv.FormatInt(n, 10) }
 
-// newCatalogSessions builds "catalog sessions".
-func (a *app) newCatalogSessions() *cobra.Command {
+// newCatalogStudies builds "catalog studies".
+func (a *app) newCatalogStudies() *cobra.Command {
 	var f catalogFlags
 	var dateFrom, dateTo, modality, receiver string
 	cmd := &cobra.Command{
-		Use:   "sessions <tenant> [<subject>|<id>] [--study-date-from D --study-date-to D] [--modality M] [--receiver R] [--order O] [--limit N | --all]",
-		Short: "List a tenant's sessions, or one subject's",
-		Long: `List the sessions of a tenant, or of one subject when it is named, with the
-study date, the modalities, the scan and instance counts and the size. A study
+		Use:   "studies <tenant> [<patient>|<id>] [--study-date-from D --study-date-to D] [--modality M] [--receiver R] [--order O] [--limit N | --all]",
+		Short: "List a tenant's studies, or one patient's",
+		Long: `List the studies of a tenant, or of one patient when it is named, with the
+study date, the modalities, the series and instance counts and the size. A study
 date range (YYYYMMDD, both ends inclusive) comes with --order study-date; a
 modality or a receiver comes with the newest order, and the server refuses a
 combination it does not serve.`,
-		Example: `  nopacs catalog sessions lab1 sub-3f9a
-  nopacs catalog sessions lab1 --modality MR --from 7d
-  nopacs catalog sessions lab1 --order study-date --study-date-from 20240101 --study-date-to 20241231`,
+		Example: `  nopacs catalog studies lab1 pat-3f9a
+  nopacs catalog studies lab1 --modality MR --from 7d
+  nopacs catalog studies lab1 --order study-date --study-date-from 20240101 --study-date-to 20241231`,
 		Args: rangeArgs(1, 2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			order, from, to, err := f.read(a)
 			if err != nil {
 				return err
 			}
-			subject, subjectID := "", ""
+			patient, patientID := "", ""
 			if len(args) == 2 {
-				subject = args[1]
+				patient = args[1]
 			}
-			// A subject named by its id (the shape "show" prints) is sent as
+			// A patient named by its id (the shape "show" prints) is sent as
 			// one, never as a label.
-			if subjectID = refID(subject, "subject"); subjectID != "" {
-				subject = ""
+			if patientID = refID(patient, "patient"); patientID != "" {
+				patient = ""
 			}
 			c, closeClient, err := a.open(cmd)
 			if err != nil {
@@ -215,10 +216,10 @@ combination it does not serve.`,
 			}
 			defer closeClient()
 			var total *int64
-			items, more, err := fetchPages(ctx, f.l, func(ctx context.Context, size int32, token string) ([]*v1.Session, string, error) {
-				res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.ListSessionsResponse, error) {
-					return c.Catalog.ListSessions(ctx, &v1.ListSessionsRequest{
-						Tenant: args[0], SubjectLabel: subject, SubjectId: subjectID, LabelPrefix: f.prefix, StudyDateStart: dateFrom, StudyDateEnd: dateTo,
+			items, more, err := fetchPages(ctx, f.l, func(ctx context.Context, size int32, token string) ([]*v1.Study, string, error) {
+				res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.ListStudiesResponse, error) {
+					return c.Catalog.ListStudies(ctx, &v1.ListStudiesRequest{
+						Tenant: args[0], PatientLabel: patient, PatientId: patientID, LabelPrefix: f.prefix, StudyDateStart: dateFrom, StudyDateEnd: dateTo,
 						Modality: modality, Receiver: receiver, StartTime: from, EndTime: to, Order: order, PageSize: size, PageToken: token,
 					})
 				})
@@ -228,82 +229,82 @@ combination it does not serve.`,
 				if res.TotalCount != nil {
 					total = res.TotalCount
 				}
-				return res.GetSessions(), res.GetNextPageToken(), nil
+				return res.GetStudies(), res.GetNextPageToken(), nil
 			})
 			if err != nil {
 				return err
 			}
-			return catalogOut(a, "sessions", "session", items, more, total, func() error {
+			return catalogOut(a, "studies", "study", items, more, total, func() error {
 				rows := make([][]string, 0, len(items))
 				for _, s := range items {
 					rows = append(rows, []string{
-						s.GetSubjectLabel(), s.GetLabel(), output.Value(s.GetValuesWithheld(), s.GetStudyDate()), output.Value(s.GetValuesWithheld(), strings.Join(s.GetModalities(), ",")),
-						count(s.GetScanCount()), count(s.GetInstanceCount()), output.Human(s.GetSizeBytes()), output.Dash(s.GetReceiver()), a.when(s.GetArchiveTime()),
+						s.GetPatientLabel(), s.GetLabel(), output.Value(s.GetValuesWithheld(), s.GetStudyDate()), output.Value(s.GetValuesWithheld(), strings.Join(s.GetModalities(), ",")),
+						count(s.GetSeriesCount()), count(s.GetInstanceCount()), output.Human(s.GetSizeBytes()), output.Dash(s.GetReceiver()), a.when(s.GetArchiveTime()),
 					})
 				}
 				return a.write(func(w io.Writer) error {
-					return output.Table(w, a.style(), []string{"SUBJECT", "SESSION", "STUDY DATE", "MODALITIES", "SCANS", "INSTANCES", "SIZE", "RECEIVER", "ARCHIVED"}, rows)
+					return output.Table(w, a.style(), []string{"PATIENT", "STUDY", "STUDY DATE", "MODALITIES", "SERIES", "INSTANCES", "SIZE", "RECEIVER", "ARCHIVED"}, rows)
 				})
 			})
 		}),
 	}
-	f.add(cmd, "sessions")
-	cmd.Flags().StringVar(&dateFrom, "study-date-from", "", "only sessions whose study date is on or after this date, YYYYMMDD (order study-date)")
-	cmd.Flags().StringVar(&dateTo, "study-date-to", "", "only sessions whose study date is on or before this date, YYYYMMDD (order study-date)")
-	cmd.Flags().StringVar(&modality, "modality", "", "only sessions with a scan of this modality, such as MR (order newest)")
-	cmd.Flags().StringVar(&receiver, "receiver", "", "only sessions first archived through the receiver of this name (order newest)")
+	f.add(cmd, "studies")
+	cmd.Flags().StringVar(&dateFrom, "study-date-from", "", "only studies whose study date is on or after this date, YYYYMMDD (order study-date)")
+	cmd.Flags().StringVar(&dateTo, "study-date-to", "", "only studies whose study date is on or before this date, YYYYMMDD (order study-date)")
+	cmd.Flags().StringVar(&modality, "modality", "", "only studies with a series of this modality, such as MR (order newest)")
+	cmd.Flags().StringVar(&receiver, "receiver", "", "only studies first archived through the receiver of this name (order newest)")
 	return cmd
 }
 
-// newCatalogScans builds "catalog scans".
-func (a *app) newCatalogScans() *cobra.Command {
+// newCatalogSeries builds "catalog series".
+func (a *app) newCatalogSeries() *cobra.Command {
 	var f catalogFlags
 	var modality, description, receiver string
 	cmd := &cobra.Command{
-		Use:   "scans <tenant> [<subject> [<session>] | <id>] [--modality M] [--description-prefix P] [--receiver R] [--order O] [--limit N | --all]",
-		Short: "List a tenant's scans, a subject's, or a session's",
-		Long: `List scans with their modality, series number and description, instance count
-and size. Name a subject to list its scans, by label unless --order says
-otherwise, and a session of it to list that session's, newest first. A
+		Use:   "series <tenant> [<patient> [<study>] | <id>] [--modality M] [--description-prefix P] [--receiver R] [--order O] [--limit N | --all]",
+		Short: "List a tenant's series, a patient's, or a study's",
+		Long: `List series with their modality, series number and description, instance count
+and size. Name a patient to list its series, by label unless --order says
+otherwise, and a study of it to list that study's, newest first. A
 description prefix comes with --order series-description; a modality or a
 receiver with the newest order, and the server refuses a combination it does
 not serve.`,
-		Example: `  nopacs catalog scans lab1 sub-3f9a ses-81c2
-  nopacs catalog scans lab1 sub-3f9a
-  nopacs catalog scans lab1 --modality CT --json`,
+		Example: `  nopacs catalog series lab1 pat-3f9a stu-81c2
+  nopacs catalog series lab1 pat-3f9a
+  nopacs catalog series lab1 --modality CT --json`,
 		Args: rangeArgs(1, 3),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			order, from, to, err := f.read(a)
 			if err != nil {
 				return err
 			}
-			subject, session := "", ""
+			patient, study := "", ""
 			if len(args) > 1 {
-				subject = args[1]
+				patient = args[1]
 			}
 			if len(args) > 2 {
-				session = args[2]
+				study = args[2]
 			}
-			// One argument that is a subject's or a session's id names that
+			// One argument that is a patient's or a study's id names that
 			// row instead of labels.
-			subjectID, sessionID := "", ""
+			patientID, studyID := "", ""
 			if len(args) == 2 {
-				switch level, _ := tenant.CatalogIDLevel(subject); level {
-				case "subject":
-					subjectID, subject = subject, ""
-				case "session":
-					sessionID, subject = subject, ""
+				switch level, _ := tenant.CatalogIDLevel(patient); level {
+				case "patient":
+					patientID, patient = patient, ""
+				case "study":
+					studyID, patient = patient, ""
 				}
 			}
 			if f.order == "" {
-				orderSubject, orderSession := subject, session
-				if subjectID != "" || sessionID != "" {
-					orderSubject = "id"
+				orderPatient, orderStudy := patient, study
+				if patientID != "" || studyID != "" {
+					orderPatient = "id"
 				}
-				if sessionID != "" {
-					orderSession = "id"
+				if studyID != "" {
+					orderStudy = "id"
 				}
-				order = scansOrder(orderSubject, orderSession, modality, receiver, from != nil || to != nil)
+				order = seriesOrder(orderPatient, orderStudy, modality, receiver, from != nil || to != nil)
 			}
 			c, closeClient, err := a.open(cmd)
 			if err != nil {
@@ -311,10 +312,10 @@ not serve.`,
 			}
 			defer closeClient()
 			var total *int64
-			items, more, err := fetchPages(ctx, f.l, func(ctx context.Context, size int32, token string) ([]*v1.Scan, string, error) {
-				res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.ListScansResponse, error) {
-					return c.Catalog.ListScans(ctx, &v1.ListScansRequest{
-						Tenant: args[0], SubjectLabel: subject, SessionLabel: session, SubjectId: subjectID, SessionId: sessionID, LabelPrefix: f.prefix, Modality: modality,
+			items, more, err := fetchPages(ctx, f.l, func(ctx context.Context, size int32, token string) ([]*v1.Series, string, error) {
+				res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.ListSeriesResponse, error) {
+					return c.Catalog.ListSeries(ctx, &v1.ListSeriesRequest{
+						Tenant: args[0], PatientLabel: patient, StudyLabel: study, PatientId: patientID, StudyId: studyID, LabelPrefix: f.prefix, Modality: modality,
 						SeriesDescriptionPrefix: description, Receiver: receiver, StartTime: from, EndTime: to, Order: order, PageSize: size, PageToken: token,
 					})
 				})
@@ -324,47 +325,47 @@ not serve.`,
 				if res.TotalCount != nil {
 					total = res.TotalCount
 				}
-				return res.GetScans(), res.GetNextPageToken(), nil
+				return res.GetSeries(), res.GetNextPageToken(), nil
 			})
 			if err != nil {
 				return err
 			}
-			return catalogOut(a, "scans", "scan", items, more, total, func() error {
+			return catalogOut(a, "series", "series", items, more, total, func() error {
 				rows := make([][]string, 0, len(items))
 				for _, s := range items {
 					rows = append(rows, []string{
-						s.GetSubjectLabel(), s.GetSessionLabel(), s.GetLabel(), output.Value(s.GetValuesWithheld(), s.GetModality()), seriesNumber(s),
+						s.GetPatientLabel(), s.GetStudyLabel(), s.GetLabel(), output.Value(s.GetValuesWithheld(), s.GetModality()), seriesNumber(s),
 						output.Value(s.GetValuesWithheld(), s.GetSeriesDescription()), count(s.GetInstanceCount()), output.Human(s.GetSizeBytes()), a.when(s.GetArchiveTime()),
 					})
 				}
 				return a.write(func(w io.Writer) error {
-					return output.Table(w, a.style(), []string{"SUBJECT", "SESSION", "SCAN", "MODALITY", "SERIES", "DESCRIPTION", "INSTANCES", "SIZE", "ARCHIVED"}, rows)
+					return output.Table(w, a.style(), []string{"PATIENT", "STUDY", "SERIES", "MODALITY", "NUMBER", "DESCRIPTION", "INSTANCES", "SIZE", "ARCHIVED"}, rows)
 				})
 			})
 		}),
 	}
-	f.add(cmd, "scans")
-	cmd.Flags().StringVar(&modality, "modality", "", "only scans of this modality, such as MR (order newest)")
-	cmd.Flags().StringVar(&description, "description-prefix", "", "only scans whose series description starts with this, ignoring case (order series-description)")
-	cmd.Flags().StringVar(&receiver, "receiver", "", "only scans first archived through the receiver of this name (order newest)")
+	f.add(cmd, "series")
+	cmd.Flags().StringVar(&modality, "modality", "", "only series of this modality, such as MR (order newest)")
+	cmd.Flags().StringVar(&description, "description-prefix", "", "only series whose series description starts with this, ignoring case (order series-description)")
+	cmd.Flags().StringVar(&receiver, "receiver", "", "only series first archived through the receiver of this name (order newest)")
 	return cmd
 }
 
-// scansOrder is the order "catalog scans" asks for when --order is not
-// given. The scans of one subject are served by label only (the subject
-// keeps no index of its scans by time), so a subject named alone, with no
+// seriesOrder is the order "catalog series" asks for when --order is not
+// given. The series of one patient are served by label only (the patient
+// keeps no index of its series by time), so a patient named alone, with no
 // filter the newest order needs, is listed by label; everything else is
 // listed newest first, and a combination no index serves is refused by the
 // server with the combinations it serves.
-func scansOrder(subject, session, modality, receiver string, span bool) v1.CatalogOrder {
-	if subject != "" && session == "" && modality == "" && receiver == "" && !span {
+func seriesOrder(patient, study, modality, receiver string, span bool) v1.CatalogOrder {
+	if patient != "" && study == "" && modality == "" && receiver == "" && !span {
 		return v1.CatalogOrder_CATALOG_ORDER_LABEL
 	}
 	return v1.CatalogOrder_CATALOG_ORDER_UNSPECIFIED
 }
 
-// seriesNumber is a scan's Series Number, or a dash when it has none.
-func seriesNumber(s *v1.Scan) string {
+// seriesNumber is a series' Series Number, or a dash when it has none.
+func seriesNumber(s *v1.Series) string {
 	if s.GetValuesWithheld() {
 		return output.WithheldText
 	}

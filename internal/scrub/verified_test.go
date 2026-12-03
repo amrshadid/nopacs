@@ -13,10 +13,10 @@ import (
 )
 
 // pagedSource answers a fixed set of verifications two at a time.
-type pagedSource []tenant.ScanVerification
+type pagedSource []tenant.SeriesVerification
 
-// ScanVerifications answers the page after the cursor.
-func (s pagedSource) ScanVerifications(_ context.Context, _ string, after string, _ int) ([]tenant.ScanVerification, string, error) {
+// SeriesVerifications answers the page after the cursor.
+func (s pagedSource) SeriesVerifications(_ context.Context, _ string, after string, _ int) ([]tenant.SeriesVerification, string, error) {
 	from := 0
 	if after != "" {
 		from, _ = strconv.Atoi(after)
@@ -75,11 +75,11 @@ type memVerifications struct {
 	got map[string]bool
 }
 
-// RecordScanVerified records v by storage, scan and whether by presence.
-func (m *memVerifications) RecordScanVerified(_ context.Context, v tenant.ScanVerified) error {
+// RecordSeriesVerified records v by storage, series and whether by presence.
+func (m *memVerifications) RecordSeriesVerified(_ context.Context, v tenant.SeriesVerified) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.got[v.Storage+" "+v.Path.Scan+" presence="+strconv.FormatBool(v.ByPresence)] = true
+	m.got[v.Storage+" "+v.Path.Series+" presence="+strconv.FormatBool(v.ByPresence)] = true
 	return nil
 }
 
@@ -95,10 +95,10 @@ func (m *memVerifications) list() []string {
 	return out
 }
 
-// TestScrubRecordsEachCopyVerified guards that a scan's unit records, for
+// TestScrubRecordsEachCopyVerified guards that a series' unit records, for
 // coverage, each copy it read to its end: the primary, a replica in step,
 // and an archive-tier replica checked by presence (said so), and not a
-// replica whose copy of the scan is still pending.
+// replica whose copy of the series is still pending.
 func TestScrubRecordsEachCopyVerified(t *testing.T) {
 	r := newReplicaRig(t)
 	r.archiveTwo("s1", "1.2.826.0.1.3680043.10.508")

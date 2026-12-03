@@ -17,9 +17,9 @@ import (
 // joining the bytes of two versions (RFC 9110 13.1.5, 14.2). The response is
 // returned whatever its status: the caller reads 200, 206 and 416 for itself.
 // A failure to reach the server is a fault error that says where.
-func (c *Client) OpenInstance(ctx context.Context, tenant, subject, session, scan, instance string, from int64, etag string) (*http.Response, error) {
-	path := "/tenants/" + url.PathEscape(tenant) + "/instances/" + url.PathEscape(subject) + "/" +
-		url.PathEscape(session) + "/" + url.PathEscape(scan) + "/" + url.PathEscape(instance)
+func (c *Client) OpenInstance(ctx context.Context, tenant, patient, study, series, instance string, from int64, etag string) (*http.Response, error) {
+	path := "/tenants/" + url.PathEscape(tenant) + "/instances/" + url.PathEscape(patient) + "/" +
+		url.PathEscape(study) + "/" + url.PathEscape(series) + "/" + url.PathEscape(instance)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+path, nil)
 	if err != nil {
 		return nil, fault.Wrap(fault.Invalid, err, "cannot make the download request")

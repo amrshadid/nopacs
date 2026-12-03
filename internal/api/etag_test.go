@@ -132,7 +132,7 @@ func TestUpdatesRefuseAStaleEtag(t *testing.T) {
 	t.Run("UpdateWebhook", func(t *testing.T) {
 		f := newWebhookFixture(t)
 		f.added(t, "platform", v1.EventType_EVENT_TYPE_JOB_STEP)
-		types := []v1.EventType{v1.EventType_EVENT_TYPE_SESSION_SETTLED, v1.EventType_EVENT_TYPE_JOB_STEP}
+		types := []v1.EventType{v1.EventType_EVENT_TYPE_STUDY_SETTLED, v1.EventType_EVENT_TYPE_JOB_STEP}
 		i := 0
 		etagCase{as: f.as(f.lab1Admin),
 			read: func(c clients) string {

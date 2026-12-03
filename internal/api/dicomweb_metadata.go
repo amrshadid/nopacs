@@ -18,7 +18,7 @@ import (
 
 // metadata answers the metadata of a study, a series or an instance
 // (PS3.18 10.4.1.1.2): a JSON array of each instance's DICOM JSON, read as
-// the metadata service reads it, from one read of each scan's metadata
+// the metadata service reads it, from one read of each series' metadata
 // file a page of instances at a time, so a study is never held whole.
 // Each BulkDataURI names the bulk data resource of the instance (PS3.18
 // F.2.6), which answers the same bytes the plain download's window does.
@@ -68,16 +68,16 @@ func (x *webRequest) metadata(ctx context.Context) error {
 		sep = ","
 		return err
 	}
-	scans := t.scans
+	seriesList := t.seriesList
 	for {
-		s, ok, err := scans.next(ctx)
+		s, ok, err := seriesList.next(ctx)
 		if err != nil {
 			return stream.end(err, sent)
 		}
 		if !ok {
 			break
 		}
-		n, err := x.scanMetadata(ctx, s, t.instance, write)
+		n, err := x.seriesMetadata(ctx, s, t.instance, write)
 		sent += n
 		if err != nil {
 			return stream.end(err, sent)
@@ -92,27 +92,27 @@ func (x *webRequest) metadata(ctx context.Context) error {
 	return stream.end(nil, sent)
 }
 
-// scanMetadata writes the DICOM JSON of the instances of one scan, or of
+// seriesMetadata writes the DICOM JSON of the instances of one series, or of
 // the one instance when only is not nil, and returns how many it wrote.
-func (x *webRequest) scanMetadata(ctx context.Context, s tenant.CatalogScan, only *tenant.ScanInstance, write func(string) error) (int, error) {
+func (x *webRequest) seriesMetadata(ctx context.Context, s tenant.CatalogSeries, only *tenant.SeriesInstance, write func(string) error) (int, error) {
 	path := pathOf(s)
 	src, closeSrc, err := x.c.metadataSource(ctx, x.p, x.tenant, s, path, x.stores)
 	if err != nil {
 		return 0, err
 	}
 	defer closeSrc()
-	sess, err := x.p.CatalogSession(ctx, s.SubjectLabel, s.SessionLabel)
+	sess, err := x.p.CatalogStudy(ctx, s.PatientLabel, s.StudyLabel)
 	if err != nil {
 		return 0, err
 	}
-	var held iterator[tenant.ScanInstance]
+	var held iterator[tenant.SeriesInstance]
 	if only != nil {
-		held = &rowsOf[tenant.ScanInstance]{rows: []tenant.ScanInstance{*only}}
+		held = &rowsOf[tenant.SeriesInstance]{rows: []tenant.SeriesInstance{*only}}
 	} else {
 		held = x.heldOf(s, master.MaxPageLimit)
 	}
 	n := 0
-	var batch []tenant.ScanInstance
+	var batch []tenant.SeriesInstance
 	flush := func() error {
 		for len(batch) > 0 {
 			got, err := src.page(ctx, batch)
@@ -150,7 +150,7 @@ func (x *webRequest) scanMetadata(ctx context.Context, s tenant.CatalogScan, onl
 // it: the metadata service's, with each BulkDataURI made the absolute URI
 // of the instance's bulk data resource, the same place in its query; or,
 // for an instance whose JSON is too long, its UIDs.
-func (x *webRequest) webJSON(src *metaSource, sess tenant.CatalogSession, s tenant.CatalogScan, held tenant.ScanInstance, m *v1.InstanceMetadata) string {
+func (x *webRequest) webJSON(src *metaSource, sess tenant.CatalogStudy, s tenant.CatalogSeries, held tenant.SeriesInstance, m *v1.InstanceMetadata) string {
 	instance := x.base() + "/studies/" + sess.StudyUID + "/series/" + s.SeriesUID + "/instances/" + held.SOPInstanceUID
 	if m.GetJsonTooLarge() || m.GetDicomJson() == "" {
 		r := dicomweb.NewResult()

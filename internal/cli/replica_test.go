@@ -35,7 +35,7 @@ func TestReplicaAttachListDetach(t *testing.T) {
 	if j := r.fake.Job("lab1", "job_1"); j.GetReplicate().GetReplica() != "copy" || j.GetReplicate().GetPrimary() != "main" {
 		t.Errorf("the copy job: %v", j)
 	}
-	r.fake.SetReplicaLag("lab1", &v1.ReplicaStatus{Replica: "copy", ScansInStep: 12, ScansPending: 3, ScansDamaged: 1})
+	r.fake.SetReplicaLag("lab1", &v1.ReplicaStatus{Replica: "copy", SeriesInStep: 12, SeriesPending: 3, SeriesDamaged: 1})
 	expect(t, r.run("replica", "list", "lab1"), 0,
 		"REPLICA  PRIMARY  TIER    IN STEP  WAITING  DAMAGED  OLDEST WAIT\n"+
 			"copy     main     online  12       3        1        -\n", "")
@@ -189,7 +189,7 @@ func TestErrorsShowTheServersReasonAndRetryDelay(t *testing.T) {
 func TestCorrectionShowsDispositionsPerStorageAndAbandonedCopies(t *testing.T) {
 	r := replicaRig(t)
 	r.fake.AddCorrection("lab1", &v1.Correction{Id: "cor_1", Kind: v1.CorrectionKind_CORRECTION_KIND_DELETE, State: v1.CorrectionState_CORRECTION_STATE_PURGED,
-		Target: &v1.CorrectionTarget{SubjectLabel: "sub-1"}, Counts: &v1.CorrectionCounts{Instances: 4},
+		Target: &v1.CorrectionTarget{PatientLabel: "pat-1"}, Counts: &v1.CorrectionCounts{Instances: 4},
 		Dispositions: []*v1.StorageDisposition{
 			{Storage: "main", ObjectsRemoved: 4},
 			{Storage: "copy", ReplicaOf: "main", ObjectsUnknown: 4},

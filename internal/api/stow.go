@@ -67,7 +67,7 @@ func (c *core) stow(ctx context.Context, w http.ResponseWriter, r *http.Request)
 	if err != nil {
 		return err
 	}
-	study, ok := stowStudy(r.PathValue("rest"))
+	studyUID, ok := stowStudy(r.PathValue("rest"))
 	if !ok {
 		return c.failWith(d, st, access.Facts{Details: facts.Details}, fault.New(fault.NotFound, "there is no such STOW-RS resource"))
 	}
@@ -86,7 +86,7 @@ func (c *core) stow(ctx context.Context, w http.ResponseWriter, r *http.Request)
 	ctx, stop := c.watchKey(ctx, d)
 	defer stop()
 	res := ep.Serve(ctx, w, r, stow.Request{
-		Study:       study,
+		Study:       studyUID,
 		Base:        webBase(r, name),
 		Caller:      tenant.Caller{Address: callerAddress(r.RemoteAddr)},
 		Association: w.Header().Get(RequestIDHeader),
@@ -142,11 +142,11 @@ func stowStudy(rest string) (string, bool) {
 	if rest == "studies" {
 		return "", true
 	}
-	study, ok := strings.CutPrefix(rest, "studies/")
-	if !ok || !uid.Valid(study) {
+	studyUID, ok := strings.CutPrefix(rest, "studies/")
+	if !ok || !uid.Valid(studyUID) {
 		return "", false
 	}
-	return study, true
+	return studyUID, true
 }
 
 // callerAddress returns a request's remote address in the form a received

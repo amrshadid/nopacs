@@ -3,7 +3,7 @@
 // AuditService and MonitorService, and the ones that act inside one tenant,
 // StorageService, ReceiverService, ReceptionService, QuarantineService,
 // CatalogService, MetadataService and DataService; and of the HTTP routes
-// beside them: a scan's download, and DICOMweb's QIDO-RS, WADO-RS and
+// beside them: a series' download, and DICOMweb's QIDO-RS, WADO-RS and
 // STOW-RS (PS3.18 10.4 to 10.6) under /tenants/<name>/dicom-web. Each method
 // turns a request into calls on the package that owns the change, and their
 // answer into a response. The proto comments are
@@ -99,20 +99,20 @@
 //   - A whole instance, by a retrieve or a download, is compared with the
 //     length and SHA-256 it was archived with.
 //   - A frame (PS3.18 10.4.1.1.4) is compared with the SHA-256 its line of the
-//     scan's metadata file records for it. A frame of a line that holds no
+//     series' metadata file records for it. A frame of a line that holds no
 //     table is found from the file's header and sent unchecked, since no
 //     checksum is recorded for it.
 //   - A bulk data window (a BulkDataURI, or a download with an offset and a
 //     length) is compared with its length only. No checksum of a part of a file
 //     is recorded, so bytes changed inside a window are found only by a
 //     retrieve of the whole instance.
-//   - Metadata is answered from the scan's metadata file and, for what the file
+//   - Metadata is answered from the series' metadata file and, for what the file
 //     does not hold, from a read of the instance's header. The header is
 //     checked against the size the catalog holds, not against its checksum: a
 //     stored file changed without a change of size is not found by the
 //     metadata service.
 //
-// A failure an answer meets before its status is written (a scan's metadata
+// A failure an answer meets before its status is written (a series' metadata
 // file missing from its storage, an instance's file short or changed) is
 // answered with its error's status, 500 for data loss, and recorded as
 // failed with its reason (PS3.18 8.6.1.2). A DICOMweb answer holds its first
@@ -125,7 +125,7 @@
 // it (abortAnswer) carries its cause, which the server's log line of the
 // request names, never "ok".
 //
-// A search (PS3.18 10.6.3) has three bounds, and holds one scan's metadata
+// A search (PS3.18 10.6.3) has three bounds, and holds one series' metadata
 // file open at a time:
 //
 //   - It passes over at most 10,000 rows (webMaxPassed): rows an index serves
@@ -139,7 +139,7 @@
 //     match (PS3.18 8.3.4.4).
 //
 // The 413 messages name the keys the catalog matches by index (a study, a
-// series, a subject's PatientID, a StudyDate range, a Modality): a search with
+// series, a patient's PatientID, a StudyDate range, a Modality): a search with
 // them is the one that keeps inside the bounds.
 //
 // # Errors

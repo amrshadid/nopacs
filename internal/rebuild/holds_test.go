@@ -44,8 +44,8 @@ func TestHoldsAreReadThroughTheStorageReadFrom(t *testing.T) {
 		stores[name] = s
 	}
 	put := func(storage, id string) {
-		b, err := record.EncodeHold(record.Hold{Format: record.Format, Kind: record.HoldKind, ID: id, Level: record.LevelSubject,
-			Subject: "sub-1", State: record.HoldActive, ReasonSHA256: record.ReasonDigest("x"), Placed: time.Now().UTC(), Seq: 1}, rigTenantID, keys)
+		b, err := record.EncodeHold(record.Hold{Format: record.Format, Kind: record.HoldKind, ID: id, Level: record.LevelPatient,
+			Patient: "pat-1", State: record.HoldActive, ReasonSHA256: record.ReasonDigest("x"), Placed: time.Now().UTC(), Seq: 1}, rigTenantID, keys)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -86,7 +86,7 @@ func TestHoldsAreReadThroughTheStorageReadFrom(t *testing.T) {
 func TestAReplaceAfterALostDatabaseHoldsAsBefore(t *testing.T) {
 	r := newRig(t, false)
 	r.archive(studyFiles...)
-	subject := r.scanPaths()[0].Subject
+	patient := r.seriesPaths()[0].Patient
 	st, ok := r.p.(holds.Store)
 	if !ok {
 		t.Fatal("the tenant's database keeps no holds")
@@ -96,7 +96,7 @@ func TestAReplaceAfterALostDatabaseHoldsAsBefore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, made, err := w.Place(r.ctx, holds.Placing{Target: tenant.HoldTarget{Subject: subject}, Reason: "litigation", Audit: r.audit()})
+	h, made, err := w.Place(r.ctx, holds.Placing{Target: tenant.HoldTarget{Patient: patient}, Reason: "litigation", Audit: r.audit()})
 	if err != nil || !made {
 		t.Fatalf("Place = %+v, %v, %v", h, made, err)
 	}
@@ -124,15 +124,15 @@ func TestAReplaceAfterALostDatabaseHoldsAsBefore(t *testing.T) {
 	if hs, _, err := st.ListHolds(r.ctx, tenant.HoldFilter{}, pageOf(10)); err != nil || len(hs) != 1 {
 		t.Fatalf("the holds after the replace: %+v, %v", hs, err)
 	}
-	preview, err := r.p.PreviewDelete(r.ctx, tenant.CorrectionTarget{Subject: subject}, time.Now())
+	preview, err := r.p.PreviewDelete(r.ctx, tenant.CorrectionTarget{Patient: patient}, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
 	id, _ := tenant.NewCorrectionID(time.Now())
-	_, _, err = r.p.PrepareCorrection(r.ctx, tenant.CorrectionPrepare{ID: id, Kind: record.KindDelete, Target: tenant.CorrectionTarget{Subject: subject},
+	_, _, err = r.p.PrepareCorrection(r.ctx, tenant.CorrectionPrepare{ID: id, Kind: record.KindDelete, Target: tenant.CorrectionTarget{Patient: patient},
 		Reason: "consent withdrawn", Confirm: preview.Confirm, Now: time.Now()}, r.audit(), nil)
 	var held *tenant.HeldRefusal
 	if !errors.As(err, &held) || held.Hold != h.ID {
-		t.Fatalf("a delete of the held subject after the replace = %v, want HELD by %s", err, h.ID)
+		t.Fatalf("a delete of the held patient after the replace = %v, want HELD by %s", err, h.ID)
 	}
 }

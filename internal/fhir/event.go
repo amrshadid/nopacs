@@ -10,20 +10,20 @@ import (
 // without its instances.
 var ErrTooLarge = errors.New("fhir: the study's resource passes the bound of a body")
 
-// SessionOf returns the labels of the session a completion event names: a
-// settled reception's (session_settled) or a completed MPPS's
-// (session_completed). ok is false for another event, or one that names no
-// session (a reception or an MPPS whose every file was quarantined).
-func SessionOf(ev tenant.Event) (subjectLabel, sessionLabel string, ok bool) {
+// StudyOf returns the labels of the study a completion event names: a
+// settled reception's (study_settled) or a completed MPPS's
+// (study_completed). ok is false for another event, or one that names no
+// study (a reception or an MPPS whose every file was quarantined).
+func StudyOf(ev tenant.Event) (patientLabel, studyLabel string, ok bool) {
 	switch p := ev.Payload.(type) {
-	case *tenant.SessionSettled:
-		subjectLabel, sessionLabel = p.SubjectLabel, p.SessionLabel
-	case *tenant.SessionCompleted:
-		subjectLabel, sessionLabel = p.SubjectLabel, p.SessionLabel
+	case *tenant.StudySettled:
+		patientLabel, studyLabel = p.PatientLabel, p.StudyLabel
+	case *tenant.StudyCompleted:
+		patientLabel, studyLabel = p.PatientLabel, p.StudyLabel
 	default:
 		return "", "", false
 	}
-	return subjectLabel, sessionLabel, subjectLabel != "" && sessionLabel != ""
+	return patientLabel, studyLabel, patientLabel != "" && studyLabel != ""
 }
 
 // Body returns s as an ImagingStudy of at most maxBytes: with its

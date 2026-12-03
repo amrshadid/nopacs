@@ -19,7 +19,7 @@ import (
 const batchOutcomePrefix = "DELETE_BATCH_OUTCOME_"
 
 // searchSet reads a --from-search query into the filters of "catalog
-// scans": space-separated key=value pairs, each key once, among modality,
+// series": space-separated key=value pairs, each key once, among modality,
 // description-prefix, receiver, archived-since and archived-until.
 func searchSet(query string) (*downloadSet, error) {
 	s := &downloadSet{}
@@ -42,7 +42,7 @@ func searchSet(query string) (*downloadSet, error) {
 		case "archived-until":
 			s.archivedUntil = v
 		default:
-			return nil, fault.New(fault.Invalid, fmt.Sprintf("--from-search: %q is not a filter of catalog scans: use modality, description-prefix, receiver, archived-since or archived-until",
+			return nil, fault.New(fault.Invalid, fmt.Sprintf("--from-search: %q is not a filter of catalog series: use modality, description-prefix, receiver, archived-since or archived-until",
 				output.Clean(k)))
 		}
 	}
@@ -53,7 +53,7 @@ func searchSet(query string) (*downloadSet, error) {
 }
 
 // batchTargets resolves the targets of a batch delete: the references of
-// the file, or the scans the search selects, each checked as a label path.
+// the file, or the series the search selects, each checked as a label path.
 func (a *app) batchTargets(ctx context.Context, cmd *cobra.Command, c *client.Client, tenant, file, search string) ([]*v1.CorrectionTarget, error) {
 	var refs [][]string
 	switch {
@@ -70,7 +70,7 @@ func (a *app) batchTargets(ctx context.Context, cmd *cobra.Command, c *client.Cl
 		if err != nil {
 			return nil, err
 		}
-		if refs, err = a.filteredScans(ctx, cmd, c, tenant, s); err != nil {
+		if refs, err = a.filteredSeries(ctx, cmd, c, tenant, s); err != nil {
 			return nil, err
 		}
 	}
@@ -105,7 +105,7 @@ func (a *app) batchPreviewOut(w io.Writer, p *v1.DeleteBatchPreview) error {
 	rows := make([][]string, 0, len(p.GetItems()))
 	for _, it := range p.GetItems() {
 		kept := "-"
-		if it.GetSessionsUnderMinimum() > 0 {
+		if it.GetStudiesUnderMinimum() > 0 {
 			kept = a.whenOr(it.GetKeepUntil(), "-")
 		}
 		rows = append(rows, []string{targetText(it.GetTarget()), strconv.FormatInt(it.GetCounts().GetInstances(), 10), output.Bytes(it.GetCounts().GetBytes()),
@@ -121,12 +121,12 @@ func (a *app) newCorrectionDeleteBatch() *cobra.Command {
 	var yes, preview bool
 	cmd := &cobra.Command{
 		Use:   "delete-batch <tenant> (--file LIST | --from-search QUERY) --reason TEXT [--preview] [--yes]",
-		Short: "Delete many subjects, sessions or scans with one reason, as a job",
+		Short: "Delete many patients, studies or series with one reason, as a job",
 		Long: `Delete many targets with one reason. Name them with --file, a file of
-references, one <subject>[/<session>[/<scan>]] per line (blank lines and lines
+references, one <patient>[/<study>[/<series>]] per line (blank lines and lines
 starting with # ignored; - reads standard input), or with --from-search, the
-filters of "catalog scans" as key=value pairs separated by spaces (modality,
-description-prefix, receiver, archived-since, archived-until), each scan found
+filters of "catalog series" as key=value pairs separated by spaces (modality,
+description-prefix, receiver, archived-since, archived-until), each series found
 a target. A batch names at most the tenant's correction.batch-max targets
 (10000 by default), each once and none inside another.
 
@@ -197,8 +197,8 @@ per tenant at a time.`,
 		}),
 	}
 	cmd.Flags().StringVar(&reason, "reason", "", "why, in your own words, kept with each delete (required)")
-	cmd.Flags().StringVar(&file, "file", "", "a file of targets, one <subject>[/<session>[/<scan>]] per line; - reads standard input")
-	cmd.Flags().StringVar(&search, "from-search", "", `the scans the filters of "catalog scans" select, as key=value pairs, such as "modality=MR archived-until=2024-01-01"`)
+	cmd.Flags().StringVar(&file, "file", "", "a file of targets, one <patient>[/<study>[/<series>]] per line; - reads standard input")
+	cmd.Flags().StringVar(&search, "from-search", "", `the series the filters of "catalog series" select, as key=value pairs, such as "modality=MR archived-until=2024-01-01"`)
 	cmd.Flags().BoolVar(&preview, "preview", false, "show what the batch would delete, and delete nothing")
 	cmd.Flags().BoolVar(&yes, "yes", false, "do not ask for the tenant's name to be typed")
 	_ = cmd.MarkFlagRequired("reason")

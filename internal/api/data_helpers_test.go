@@ -108,7 +108,7 @@ func (s *dataServer) downloadStandIn(h api.Handlers, w http.ResponseWriter, r *h
 		http.NotFound(w, r)
 		return
 	}
-	for i, name := range map[int]string{4: "subject", 5: "session", 6: "scan", 7: "instance"} {
+	for i, name := range map[int]string{4: "patient", 5: "study", 6: "series", 7: "instance"} {
 		r.SetPathValue(name, segs[i])
 	}
 	if master.ValidateTenantName(segs[2]) == nil {
@@ -182,10 +182,10 @@ func (s *dataServer) readFiles(c caller, req *v1.ReadFilesRequest) fileStream {
 }
 
 // streamed is one instance as a stream carried it: its announcement, the
-// marker of its scan, and its bytes put together from its chunks.
+// marker of its series, and its bytes put together from its chunks.
 type streamed struct {
 	file   *v1.ArchivedFile
-	marker *v1.ScanMarker
+	marker *v1.SeriesMarker
 	bytes  []byte
 	chunks int
 }
@@ -194,21 +194,21 @@ type streamed struct {
 // announcement, each instance's chunks following on from offset 0 with no
 // gap, each of 1 to 1 MiB bytes, no chunk before an announcement) and
 // returns its instances in order and its markers.
-func assemble(t testing.TB, msgs []*v1.ReadFilesResponse) ([]*streamed, []*v1.ScanMarker) {
+func assemble(t testing.TB, msgs []*v1.ReadFilesResponse) ([]*streamed, []*v1.SeriesMarker) {
 	t.Helper()
 	var (
 		out     []*streamed
-		markers []*v1.ScanMarker
+		markers []*v1.SeriesMarker
 		cur     *streamed
 	)
 	for i, m := range msgs {
 		switch p := m.GetPart().(type) {
-		case *v1.ReadFilesResponse_Scan:
-			markers = append(markers, p.Scan)
+		case *v1.ReadFilesResponse_Series:
+			markers = append(markers, p.Series)
 			cur = nil
 		case *v1.ReadFilesResponse_File:
 			if len(markers) == 0 {
-				t.Fatalf("message %d announces an instance before any scan's marker", i)
+				t.Fatalf("message %d announces an instance before any series' marker", i)
 			}
 			cur = &streamed{file: p.File, marker: markers[len(markers)-1]}
 			out = append(out, cur)
@@ -230,7 +230,7 @@ func assemble(t testing.TB, msgs []*v1.ReadFilesResponse) ([]*streamed, []*v1.Sc
 	return out, markers
 }
 
-// manifestOf reads and decodes a scan's manifest from the archive's
+// manifestOf reads and decodes a series' manifest from the archive's
 // storage, and returns it by SOP Instance UID with the SHA-256 of its
 // bytes.
 func manifestOf(t testing.TB, a *archive, p label.Path) (map[string]manifest.File, string) {
@@ -254,7 +254,7 @@ func manifestOf(t testing.TB, a *archive, p label.Path) (map[string]manifest.Fil
 
 // downloadPath is the plain HTTP path of an instance of lab1.
 func downloadPath(p label.Path, id string) string {
-	return "/tenants/lab1/instances/" + p.Subject + "/" + p.Session + "/" + p.Scan + "/" + id
+	return "/tenants/lab1/instances/" + p.Patient + "/" + p.Study + "/" + p.Series + "/" + id
 }
 
 // httpAnswer is what one plain HTTP request answered: its status, headers and

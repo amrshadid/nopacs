@@ -67,47 +67,47 @@ func (i *Instance) length() int64 {
 // readArchive is what the fake keeps for the catalog, metadata and data
 // services of the tenants. Its zero value is empty and ready.
 type readArchive struct {
-	mu       sync.Mutex
-	subjects map[string][]*v1.Subject
-	sessions map[string][]*v1.Session
-	scans    map[string][]*v1.Scan
-	insts    map[string][]*Instance
-	chunk    int
-	dropAt   int
-	dropped  bool
-	reads    []*v1.ReadFilesRequest
+	mu         sync.Mutex
+	patients   map[string][]*v1.Patient
+	studies    map[string][]*v1.Study
+	seriesList map[string][]*v1.Series
+	insts      map[string][]*Instance
+	chunk      int
+	dropAt     int
+	dropped    bool
+	reads      []*v1.ReadFilesRequest
 }
 
 // ensure makes the tables; the caller holds the lock.
 func (r *readArchive) ensure() {
-	if r.subjects == nil {
-		r.subjects, r.sessions, r.scans, r.insts = map[string][]*v1.Subject{}, map[string][]*v1.Session{}, map[string][]*v1.Scan{}, map[string][]*Instance{}
+	if r.patients == nil {
+		r.patients, r.studies, r.seriesList, r.insts = map[string][]*v1.Patient{}, map[string][]*v1.Study{}, map[string][]*v1.Series{}, map[string][]*Instance{}
 	}
 }
 
-// AddSubject puts a subject in a tenant's catalog.
-func (s *Server) AddSubject(tenant string, sub *v1.Subject) {
+// AddPatient puts a patient in a tenant's catalog.
+func (s *Server) AddPatient(tenant string, sub *v1.Patient) {
 	s.read.mu.Lock()
 	defer s.read.mu.Unlock()
 	s.read.ensure()
-	s.read.subjects[tenant] = append(s.read.subjects[tenant], sub)
+	s.read.patients[tenant] = append(s.read.patients[tenant], sub)
 }
 
-// AddSession puts a session in a tenant's catalog.
-func (s *Server) AddSession(tenant string, sess *v1.Session) {
+// AddStudy puts a study in a tenant's catalog.
+func (s *Server) AddStudy(tenant string, sess *v1.Study) {
 	s.read.mu.Lock()
 	defer s.read.mu.Unlock()
 	s.read.ensure()
-	s.read.sessions[tenant] = append(s.read.sessions[tenant], sess)
+	s.read.studies[tenant] = append(s.read.studies[tenant], sess)
 }
 
-// AddScan puts a scan in a tenant's catalog, with the instances it holds.
-func (s *Server) AddScan(tenant string, scan *v1.Scan, instances ...*Instance) {
+// AddSeries puts a series in a tenant's catalog, with the instances it holds.
+func (s *Server) AddSeries(tenant string, series *v1.Series, instances ...*Instance) {
 	s.read.mu.Lock()
 	defer s.read.mu.Unlock()
 	s.read.ensure()
-	s.read.scans[tenant] = append(s.read.scans[tenant], scan)
-	path := tenant + "/" + scan.GetSubjectLabel() + "/" + scan.GetSessionLabel() + "/" + scan.GetLabel()
+	s.read.seriesList[tenant] = append(s.read.seriesList[tenant], series)
+	path := tenant + "/" + series.GetPatientLabel() + "/" + series.GetStudyLabel() + "/" + series.GetLabel()
 	s.read.insts[path] = append(s.read.insts[path], instances...)
 }
 
@@ -154,7 +154,7 @@ func (s *Server) check(tenant string) error {
 // fold is the label comparison form: ASCII letters in lower case.
 func fold(s string) string { return strings.ToLower(s) }
 
-// instancesOf returns the instances at a path ("subject/session/scan"),
+// instancesOf returns the instances at a path ("patient/study/series"),
 // sorted by id.
 func (s *Server) instancesOf(tenant, path string) []*Instance {
 	s.read.mu.Lock()
@@ -167,18 +167,18 @@ func (s *Server) instancesOf(tenant, path string) []*Instance {
 // catalogHandler implements CatalogService.
 type catalogHandler struct{ s *Server }
 
-// ListSubjects answers a page of subjects, with the contract's filters, and a
+// ListPatients answers a page of patients, with the contract's filters, and a
 // total only when no filter narrows the list, as the real server knows it.
-func (h catalogHandler) ListSubjects(_ context.Context, req *v1.ListSubjectsRequest) (*v1.ListSubjectsResponse, error) {
+func (h catalogHandler) ListPatients(_ context.Context, req *v1.ListPatientsRequest) (*v1.ListPatientsResponse, error) {
 	if err := h.s.check(req.GetTenant()); err != nil {
 		return nil, err
 	}
-	if err := checkSubjectFilter(req); err != nil {
+	if err := checkPatientFilter(req); err != nil {
 		return nil, err
 	}
 	h.s.read.mu.Lock()
-	var all []*v1.Subject
-	for _, x := range h.s.read.subjects[req.GetTenant()] {
+	var all []*v1.Patient
+	for _, x := range h.s.read.patients[req.GetTenant()] {
 		switch {
 		case req.GetLabelPrefix() != "" && !strings.HasPrefix(fold(x.GetLabel()), fold(req.GetLabelPrefix())),
 			req.GetStartTime() != nil && x.GetArchiveTime().AsTime().Before(req.GetStartTime().AsTime()),
@@ -199,7 +199,7 @@ func (h catalogHandler) ListSubjects(_ context.Context, req *v1.ListSubjectsRequ
 	if err != nil {
 		return nil, err
 	}
-	res := &v1.ListSubjectsResponse{Subjects: all[from:to], NextPageToken: next}
+	res := &v1.ListPatientsResponse{Patients: all[from:to], NextPageToken: next}
 	if !filtered {
 		n := int64(len(all))
 		res.TotalCount = &n
@@ -207,38 +207,38 @@ func (h catalogHandler) ListSubjects(_ context.Context, req *v1.ListSubjectsRequ
 	return res, nil
 }
 
-// GetSubject answers one subject.
-func (h catalogHandler) GetSubject(_ context.Context, req *v1.GetSubjectRequest) (*v1.GetSubjectResponse, error) {
+// GetPatient answers one patient.
+func (h catalogHandler) GetPatient(_ context.Context, req *v1.GetPatientRequest) (*v1.GetPatientResponse, error) {
 	if err := h.s.check(req.GetTenant()); err != nil {
 		return nil, err
 	}
 	h.s.read.mu.Lock()
 	defer h.s.read.mu.Unlock()
-	for _, x := range h.s.read.subjects[req.GetTenant()] {
-		if x.GetLabel() == req.GetSubjectLabel() {
-			return &v1.GetSubjectResponse{Subject: x}, nil
+	for _, x := range h.s.read.patients[req.GetTenant()] {
+		if x.GetLabel() == req.GetPatientLabel() {
+			return &v1.GetPatientResponse{Patient: x}, nil
 		}
 	}
-	return nil, fault.New(fault.NotFound, "the tenant has no such subject")
+	return nil, fault.New(fault.NotFound, "the tenant has no such patient")
 }
 
-// ListSessions answers a page of sessions.
-func (h catalogHandler) ListSessions(_ context.Context, req *v1.ListSessionsRequest) (*v1.ListSessionsResponse, error) {
+// ListStudies answers a page of studies.
+func (h catalogHandler) ListStudies(_ context.Context, req *v1.ListStudiesRequest) (*v1.ListStudiesResponse, error) {
 	if err := h.s.check(req.GetTenant()); err != nil {
 		return nil, err
 	}
-	if err := checkSessionFilter(req); err != nil {
+	if err := checkStudyFilter(req); err != nil {
 		return nil, err
 	}
 	h.s.read.mu.Lock()
-	var all []*v1.Session
-	for _, x := range h.s.read.sessions[req.GetTenant()] {
+	var all []*v1.Study
+	for _, x := range h.s.read.studies[req.GetTenant()] {
 		mod := req.GetModality() == ""
 		for _, m := range x.GetModalities() {
 			mod = mod || m == req.GetModality()
 		}
 		switch {
-		case req.GetSubjectLabel() != "" && x.GetSubjectLabel() != req.GetSubjectLabel(),
+		case req.GetPatientLabel() != "" && x.GetPatientLabel() != req.GetPatientLabel(),
 			req.GetLabelPrefix() != "" && !strings.HasPrefix(fold(x.GetLabel()), fold(req.GetLabelPrefix())),
 			!mod,
 			req.GetReceiver() != "" && x.GetReceiver() != req.GetReceiver(),
@@ -264,38 +264,38 @@ func (h catalogHandler) ListSessions(_ context.Context, req *v1.ListSessionsRequ
 	if err != nil {
 		return nil, err
 	}
-	return &v1.ListSessionsResponse{Sessions: all[from:to], NextPageToken: next}, nil
+	return &v1.ListStudiesResponse{Studies: all[from:to], NextPageToken: next}, nil
 }
 
-// GetSession answers one session.
-func (h catalogHandler) GetSession(_ context.Context, req *v1.GetSessionRequest) (*v1.GetSessionResponse, error) {
+// GetStudy answers one study.
+func (h catalogHandler) GetStudy(_ context.Context, req *v1.GetStudyRequest) (*v1.GetStudyResponse, error) {
 	if err := h.s.check(req.GetTenant()); err != nil {
 		return nil, err
 	}
 	h.s.read.mu.Lock()
 	defer h.s.read.mu.Unlock()
-	for _, x := range h.s.read.sessions[req.GetTenant()] {
-		if x.GetSubjectLabel() == req.GetSubjectLabel() && x.GetLabel() == req.GetSessionLabel() {
-			return &v1.GetSessionResponse{Session: x}, nil
+	for _, x := range h.s.read.studies[req.GetTenant()] {
+		if x.GetPatientLabel() == req.GetPatientLabel() && x.GetLabel() == req.GetStudyLabel() {
+			return &v1.GetStudyResponse{Study: x}, nil
 		}
 	}
-	return nil, fault.New(fault.NotFound, "the tenant has no such session")
+	return nil, fault.New(fault.NotFound, "the tenant has no such study")
 }
 
-// ListScans answers a page of scans.
-func (h catalogHandler) ListScans(_ context.Context, req *v1.ListScansRequest) (*v1.ListScansResponse, error) {
+// ListSeries answers a page of series.
+func (h catalogHandler) ListSeries(_ context.Context, req *v1.ListSeriesRequest) (*v1.ListSeriesResponse, error) {
 	if err := h.s.check(req.GetTenant()); err != nil {
 		return nil, err
 	}
-	if err := checkScanFilter(req); err != nil {
+	if err := checkSeriesFilter(req); err != nil {
 		return nil, err
 	}
 	h.s.read.mu.Lock()
-	var all []*v1.Scan
-	for _, x := range h.s.read.scans[req.GetTenant()] {
+	var all []*v1.Series
+	for _, x := range h.s.read.seriesList[req.GetTenant()] {
 		switch {
-		case req.GetSubjectLabel() != "" && x.GetSubjectLabel() != req.GetSubjectLabel(),
-			req.GetSessionLabel() != "" && x.GetSessionLabel() != req.GetSessionLabel(),
+		case req.GetPatientLabel() != "" && x.GetPatientLabel() != req.GetPatientLabel(),
+			req.GetStudyLabel() != "" && x.GetStudyLabel() != req.GetStudyLabel(),
 			req.GetLabelPrefix() != "" && !strings.HasPrefix(fold(x.GetLabel()), fold(req.GetLabelPrefix())),
 			req.GetModality() != "" && x.GetModality() != req.GetModality(),
 			req.GetSeriesDescriptionPrefix() != "" && !strings.HasPrefix(fold(x.GetSeriesDescription()), fold(req.GetSeriesDescriptionPrefix())),
@@ -313,8 +313,8 @@ func (h catalogHandler) ListScans(_ context.Context, req *v1.ListScansRequest) (
 			return fold(all[i].GetSeriesDescription()) < fold(all[j].GetSeriesDescription())
 		case v1.CatalogOrder_CATALOG_ORDER_LABEL:
 			a, b := all[i], all[j]
-			ka := fold(a.GetSubjectLabel()) + "/" + fold(a.GetSessionLabel()) + "/" + fold(a.GetLabel())
-			kb := fold(b.GetSubjectLabel()) + "/" + fold(b.GetSessionLabel()) + "/" + fold(b.GetLabel())
+			ka := fold(a.GetPatientLabel()) + "/" + fold(a.GetStudyLabel()) + "/" + fold(a.GetLabel())
+			kb := fold(b.GetPatientLabel()) + "/" + fold(b.GetStudyLabel()) + "/" + fold(b.GetLabel())
 			return ka < kb
 		}
 		return all[i].GetArchiveTime().AsTime().After(all[j].GetArchiveTime().AsTime())
@@ -323,45 +323,45 @@ func (h catalogHandler) ListScans(_ context.Context, req *v1.ListScansRequest) (
 	if err != nil {
 		return nil, err
 	}
-	return &v1.ListScansResponse{Scans: all[from:to], NextPageToken: next}, nil
+	return &v1.ListSeriesResponse{Series: all[from:to], NextPageToken: next}, nil
 }
 
-// GetScan answers one scan, named by its labels or by its id.
-func (h catalogHandler) GetScan(_ context.Context, req *v1.GetScanRequest) (*v1.GetScanResponse, error) {
+// GetSeries answers one series, named by its labels or by its id.
+func (h catalogHandler) GetSeries(_ context.Context, req *v1.GetSeriesRequest) (*v1.GetSeriesResponse, error) {
 	if err := h.s.check(req.GetTenant()); err != nil {
 		return nil, err
 	}
 	h.s.read.mu.Lock()
 	defer h.s.read.mu.Unlock()
-	for _, x := range h.s.read.scans[req.GetTenant()] {
+	for _, x := range h.s.read.seriesList[req.GetTenant()] {
 		byID := req.GetId() != "" && x.GetId() == req.GetId()
-		byLabels := req.GetId() == "" && x.GetSubjectLabel() == req.GetSubjectLabel() && x.GetSessionLabel() == req.GetSessionLabel() &&
-			x.GetLabel() == req.GetScanLabel()
+		byLabels := req.GetId() == "" && x.GetPatientLabel() == req.GetPatientLabel() && x.GetStudyLabel() == req.GetStudyLabel() &&
+			x.GetLabel() == req.GetSeriesLabel()
 		if byID || byLabels {
-			return &v1.GetScanResponse{Scan: x}, nil
+			return &v1.GetSeriesResponse{Series: x}, nil
 		}
 	}
-	return nil, fault.New(fault.NotFound, "the tenant has no such scan")
+	return nil, fault.New(fault.NotFound, "the tenant has no such series")
 }
 
 // metadataHandler implements MetadataService.
 type metadataHandler struct{ s *Server }
 
-// GetScanMetadata answers a page of a scan's headers, by instance id.
-func (h metadataHandler) GetScanMetadata(_ context.Context, req *v1.GetScanMetadataRequest) (*v1.GetScanMetadataResponse, error) {
+// GetSeriesMetadata answers a page of a series' headers, by instance id.
+func (h metadataHandler) GetSeriesMetadata(_ context.Context, req *v1.GetSeriesMetadataRequest) (*v1.GetSeriesMetadataResponse, error) {
 	if err := h.s.check(req.GetTenant()); err != nil {
 		return nil, err
 	}
-	path := req.GetSubjectLabel() + "/" + req.GetSessionLabel() + "/" + req.GetScanLabel()
+	path := req.GetPatientLabel() + "/" + req.GetStudyLabel() + "/" + req.GetSeriesLabel()
 	all := h.s.instancesOf(req.GetTenant(), path)
 	if len(all) == 0 {
-		return nil, fault.New(fault.NotFound, "the tenant has no such scan")
+		return nil, fault.New(fault.NotFound, "the tenant has no such series")
 	}
 	from, to, next, err := pageOf(len(all), req.GetPageSize(), req.GetPageToken())
 	if err != nil {
 		return nil, err
 	}
-	res := &v1.GetScanMetadataResponse{NextPageToken: next, ManifestSha256: strings.Repeat("cd", 32)}
+	res := &v1.GetSeriesMetadataResponse{NextPageToken: next, ManifestSha256: strings.Repeat("cd", 32)}
 	for _, in := range all[from:to] {
 		m := &v1.InstanceMetadata{InstanceId: in.ID, SopInstanceUid: in.sop(), DicomJson: in.JSON, JsonTooLarge: in.TooLarge, TransferSyntaxUid: in.TransferSyntax, BulkDataOmitted: in.BulkOmitted, SizeBytes: int64(len(in.Data))}
 		if in.TooLarge {
@@ -377,12 +377,12 @@ func (h metadataHandler) GetInstanceMetadata(_ context.Context, req *v1.GetInsta
 	if err := h.s.check(req.GetTenant()); err != nil {
 		return nil, err
 	}
-	for _, in := range h.s.instancesOf(req.GetTenant(), req.GetSubjectLabel()+"/"+req.GetSessionLabel()+"/"+req.GetScanLabel()) {
+	for _, in := range h.s.instancesOf(req.GetTenant(), req.GetPatientLabel()+"/"+req.GetStudyLabel()+"/"+req.GetSeriesLabel()) {
 		if in.ID == req.GetInstanceId() {
 			return &v1.GetInstanceMetadataResponse{Instance: &v1.InstanceMetadata{InstanceId: in.ID, SopInstanceUid: in.sop(), DicomJson: in.JSON, TransferSyntaxUid: in.TransferSyntax}}, nil
 		}
 	}
-	return nil, fault.New(fault.NotFound, "the scan has no such instance")
+	return nil, fault.New(fault.NotFound, "the series has no such instance")
 }
 
 // sop is the instance's SOP Instance UID.
@@ -397,7 +397,7 @@ func (i *Instance) sop() string {
 type dataHandler struct{ s *Server }
 
 // MakeLinks answers a link for the named instance, or for each instance of
-// the scan a page at a time (page_size, 100 when 0; the token is the index
+// the series a page at a time (page_size, 100 when 0; the token is the index
 // of the next instance), each page ending fifteen minutes after the fake's
 // clock when it is asked for, with a token that names nothing: the fake
 // serves no download.
@@ -406,7 +406,7 @@ func (h dataHandler) MakeLinks(_ context.Context, req *v1.MakeLinksRequest) (*v1
 	if err := s.check(req.GetTenant()); err != nil {
 		return nil, err
 	}
-	path := req.GetSubjectLabel() + "/" + req.GetSessionLabel() + "/" + req.GetScanLabel()
+	path := req.GetPatientLabel() + "/" + req.GetStudyLabel() + "/" + req.GetSeriesLabel()
 	var all []*Instance
 	for _, in := range s.instancesOf(req.GetTenant(), path) {
 		if req.GetInstanceId() == "" || in.ID == req.GetInstanceId() {
@@ -414,7 +414,7 @@ func (h dataHandler) MakeLinks(_ context.Context, req *v1.MakeLinksRequest) (*v1
 		}
 	}
 	if len(all) == 0 {
-		return nil, fault.New(fault.NotFound, "the tenant has no such scan or instance")
+		return nil, fault.New(fault.NotFound, "the tenant has no such series or instance")
 	}
 	from := 0
 	if t := req.GetPageToken(); t != "" {
@@ -445,7 +445,7 @@ func (h dataHandler) MakeLinks(_ context.Context, req *v1.MakeLinksRequest) (*v1
 	return out, nil
 }
 
-// ReadFiles streams the instances of a subject, session or scan in the
+// ReadFiles streams the instances of a patient, study or series in the
 // contract's order, each announced before its bytes, after start_after.
 func (h dataHandler) ReadFiles(ctx context.Context, req *v1.ReadFilesRequest, stream nopacsv1connect.DataServiceReadFilesServerStream) error {
 	s := h.s
@@ -461,31 +461,31 @@ func (h dataHandler) ReadFiles(ctx context.Context, req *v1.ReadFilesRequest, st
 	if chunk <= 0 {
 		chunk = 1 << 20
 	}
-	var scans []*v1.Scan
+	var seriesList []*v1.Series
 	s.read.mu.Lock()
-	for _, x := range s.read.scans[req.GetTenant()] {
+	for _, x := range s.read.seriesList[req.GetTenant()] {
 		switch {
-		case x.GetSubjectLabel() != req.GetSubjectLabel(),
-			req.GetSessionLabel() != "" && x.GetSessionLabel() != req.GetSessionLabel(),
-			req.GetScanLabel() != "" && x.GetLabel() != req.GetScanLabel():
+		case x.GetPatientLabel() != req.GetPatientLabel(),
+			req.GetStudyLabel() != "" && x.GetStudyLabel() != req.GetStudyLabel(),
+			req.GetSeriesLabel() != "" && x.GetLabel() != req.GetSeriesLabel():
 			continue
 		}
-		scans = append(scans, x)
+		seriesList = append(seriesList, x)
 	}
 	s.read.mu.Unlock()
-	if len(scans) == 0 {
-		return fault.New(fault.NotFound, "the tenant has no such subject, session or scan")
+	if len(seriesList) == 0 {
+		return fault.New(fault.NotFound, "the tenant has no such patient, study or series")
 	}
-	sort.Slice(scans, func(i, j int) bool {
-		if scans[i].GetSessionLabel() != scans[j].GetSessionLabel() {
-			return fold(scans[i].GetSessionLabel()) < fold(scans[j].GetSessionLabel())
+	sort.Slice(seriesList, func(i, j int) bool {
+		if seriesList[i].GetStudyLabel() != seriesList[j].GetStudyLabel() {
+			return fold(seriesList[i].GetStudyLabel()) < fold(seriesList[j].GetStudyLabel())
 		}
-		return fold(scans[i].GetLabel()) < fold(scans[j].GetLabel())
+		return fold(seriesList[i].GetLabel()) < fold(seriesList[j].GetLabel())
 	})
 	after := req.GetStartAfter()
 	sent := 0
-	for _, sc := range scans {
-		path := sc.GetSubjectLabel() + "/" + sc.GetSessionLabel() + "/" + sc.GetLabel()
+	for _, sc := range seriesList {
+		path := sc.GetPatientLabel() + "/" + sc.GetStudyLabel() + "/" + sc.GetLabel()
 		var todo []*Instance
 		for _, in := range s.instancesOf(req.GetTenant(), path) {
 			switch {
@@ -499,8 +499,8 @@ func (h dataHandler) ReadFiles(ctx context.Context, req *v1.ReadFilesRequest, st
 		if len(todo) == 0 {
 			continue
 		}
-		if err := stream.Send(&v1.ReadFilesResponse{Part: &v1.ReadFilesResponse_Scan{Scan: &v1.ScanMarker{
-			SubjectLabel: sc.GetSubjectLabel(), SessionLabel: sc.GetSessionLabel(), ScanLabel: sc.GetLabel(), ManifestSha256: sc.GetManifestSha256(), InstanceCount: int64(len(s.instancesOf(req.GetTenant(), path))),
+		if err := stream.Send(&v1.ReadFilesResponse{Part: &v1.ReadFilesResponse_Series{Series: &v1.SeriesMarker{
+			PatientLabel: sc.GetPatientLabel(), StudyLabel: sc.GetStudyLabel(), SeriesLabel: sc.GetLabel(), ManifestSha256: sc.GetManifestSha256(), InstanceCount: int64(len(s.instancesOf(req.GetTenant(), path))),
 		}}}); err != nil {
 			return err
 		}
@@ -512,7 +512,7 @@ func (h dataHandler) ReadFiles(ctx context.Context, req *v1.ReadFilesRequest, st
 				return fault.New(fault.Unavailable, "the storage stopped answering")
 			}
 			if err := stream.Send(&v1.ReadFilesResponse{Part: &v1.ReadFilesResponse_File{File: &v1.ArchivedFile{
-				InstanceId: in.ID, SopInstanceUid: in.sop(), SubjectLabel: sc.GetSubjectLabel(), SessionLabel: sc.GetSessionLabel(), ScanLabel: sc.GetLabel(),
+				InstanceId: in.ID, SopInstanceUid: in.sop(), PatientLabel: sc.GetPatientLabel(), StudyLabel: sc.GetStudyLabel(), SeriesLabel: sc.GetLabel(),
 				Key: "data/" + path + "/" + in.ID + ".dcm", Length: in.length(), Sha256: in.sha(),
 			}}}); err != nil {
 				return err
@@ -536,10 +536,10 @@ func (h dataHandler) ReadFiles(ctx context.Context, req *v1.ReadFilesRequest, st
 }
 
 // positionAfter says whether an instance comes after a position in the
-// stream's order: session, scan, then instance id.
-func positionAfter(p *v1.ReadPosition, sc *v1.Scan, in *Instance) bool {
-	a := []string{fold(sc.GetSessionLabel()), fold(sc.GetLabel()), in.ID}
-	b := []string{fold(p.GetSessionLabel()), fold(p.GetScanLabel()), p.GetInstanceId()}
+// stream's order: study, series, then instance id.
+func positionAfter(p *v1.ReadPosition, sc *v1.Series, in *Instance) bool {
+	a := []string{fold(sc.GetStudyLabel()), fold(sc.GetLabel()), in.ID}
+	b := []string{fold(p.GetStudyLabel()), fold(p.GetSeriesLabel()), p.GetInstanceId()}
 	for i := range a {
 		if a[i] != b[i] {
 			return a[i] > b[i]
@@ -556,7 +556,7 @@ func (s *Server) serveInstance(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unauthenticated", http.StatusUnauthorized)
 		return
 	}
-	path := r.PathValue("subject") + "/" + r.PathValue("session") + "/" + r.PathValue("scan")
+	path := r.PathValue("patient") + "/" + r.PathValue("study") + "/" + r.PathValue("series")
 	for _, in := range s.instancesOf(r.PathValue("tenant"), path) {
 		if in.ID == r.PathValue("id") {
 			w.Header().Set("ETag", `"`+in.sha()+`"`)

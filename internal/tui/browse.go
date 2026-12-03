@@ -14,8 +14,8 @@ import (
 	"github.com/amrshadid/nopacs/internal/cli/output"
 )
 
-// This file is the archive browser: a tenant's subjects, then a subject's
-// sessions, a session's scans and a scan's instances. Each level is a list
+// This file is the archive browser: a tenant's patients, then a patient's
+// studies, a study's series and a series' instances. Each level is a list
 // with the columns a person needs; enter goes one level down, esc one up; the
 // lines under the table say what the selected row holds, where it came from
 // and what its state is; and the line above the keys says the command that
@@ -43,11 +43,11 @@ func quoted(withheld bool, s string) string {
 	return "\"" + s + "\""
 }
 
-// subjectOrders and sessionOrders are the orders the s key steps through on a
-// list of subjects and of sessions, the ones the server answers for each.
+// patientOrders and studyOrders are the orders the s key steps through on a
+// list of patients and of studies, the ones the server answers for each.
 var (
-	subjectOrders = []v1.CatalogOrder{v1.CatalogOrder_CATALOG_ORDER_NEWEST, v1.CatalogOrder_CATALOG_ORDER_LABEL}
-	sessionOrders = []v1.CatalogOrder{v1.CatalogOrder_CATALOG_ORDER_NEWEST, v1.CatalogOrder_CATALOG_ORDER_LABEL, v1.CatalogOrder_CATALOG_ORDER_STUDY_DATE}
+	patientOrders = []v1.CatalogOrder{v1.CatalogOrder_CATALOG_ORDER_NEWEST, v1.CatalogOrder_CATALOG_ORDER_LABEL}
+	studyOrders   = []v1.CatalogOrder{v1.CatalogOrder_CATALOG_ORDER_NEWEST, v1.CatalogOrder_CATALOG_ORDER_LABEL, v1.CatalogOrder_CATALOG_ORDER_STUDY_DATE}
 )
 
 // sortMsg tells a catalog list to take the next order.
@@ -109,110 +109,110 @@ func sortOnMsg(orders []v1.CatalogOrder) func(*ctx, listScreen, tea.Msg) (listSc
 	}
 }
 
-// newSubjectList makes the list of a tenant's subjects; a subject opens on its
-// sessions.
-func newSubjectList(c *ctx, tenant string) (screen, tea.Cmd) {
-	l := newList(c, topicCatalog, "Subjects of "+clean(tenant), []column{{"SUBJECT", 8, 40}, {"SESSIONS", 8, 8}, {"INSTANCES", 9, 10}, {"SIZE", 8, 10}, {"FIRST ARCHIVED", 14, 19}, {"LAST ARCHIVED", 13, 19}},
-		"no subject yet: nothing has been archived. Send a study to one of this tenant's receivers (esc, then r, lists them with their ports)")
+// newPatientList makes the list of a tenant's patients; a patient opens on its
+// studies.
+func newPatientList(c *ctx, tenant string) (screen, tea.Cmd) {
+	l := newList(c, topicCatalog, "Patients of "+clean(tenant), []column{{"PATIENT", 8, 40}, {"STUDIES", 8, 8}, {"INSTANCES", 9, 10}, {"SIZE", 8, 10}, {"FIRST ARCHIVED", 14, 19}, {"LAST ARCHIVED", 13, 19}},
+		"no patient yet: nothing has been archived. Send a study to one of this tenant's receivers (esc, then r, lists them with their ports)")
 	l.crumbText = "catalog"
 	l.params = v1.CatalogOrder_CATALOG_ORDER_NEWEST
 	l.cmdOf = func(l listScreen) string {
-		return "nopacs catalog subjects " + clean(tenant) + orderFlag(l) + "     (s changes the order)"
+		return "nopacs catalog patients " + clean(tenant) + orderFlag(l) + "     (s changes the order)"
 	}
-	l.onMsg = sortOnMsg(subjectOrders)
-	l.openWhat = "sessions"
+	l.onMsg = sortOnMsg(patientOrders)
+	l.openWhat = "studies"
 	l.paneRows, l.pane = paneLines, func(c *ctx, l listScreen, sel *row) []string {
 		if sel == nil {
 			return nil
 		}
-		s, _ := sel.ref.(*v1.Subject)
+		s, _ := sel.ref.(*v1.Patient)
 		return paneCard(c, l.paneRoom(c), s.GetLabel(), []pair{
 			{"ID", s.GetId()},
-			{"Holds", num(s.GetSessionCount()) + " session(s), " + num(s.GetInstanceCount()) + " instance(s), " + output.Human(s.GetSizeBytes())},
+			{"Holds", num(s.GetStudyCount()) + " studies, " + num(s.GetInstanceCount()) + " instance(s), " + output.Human(s.GetSizeBytes())},
 			{"Archived", "first " + listTime(s.GetArchiveTime(), c.loc) + ", last " + listTime(s.GetUpdateTime(), c.loc)},
-			{"Next", "enter lists its sessions; d downloads everything it holds"},
+			{"Next", "enter lists its studies; d downloads everything it holds"},
 		})
 	}
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd {
-		return subjectsPage(c, l.id, l.gen, token, tenant, orderOf(l))
+		return patientsPage(c, l.id, l.gen, token, tenant, orderOf(l))
 	}
 	l.open = func(c *ctx, _ listScreen, r row) tea.Cmd {
-		s, _ := r.ref.(*v1.Subject)
-		ns, cmd := newSessionList(c, tenant, s.GetLabel())
+		s, _ := r.ref.(*v1.Patient)
+		ns, cmd := newStudyList(c, tenant, s.GetLabel())
 		return push(ns, cmd)
 	}
-	subject := func(r any) []string { s, _ := r.(*v1.Subject); return []string{s.GetLabel()} }
-	l.actions = append([]action{downloadAction(tenant, subject), markAction(tenant, subject), sortAction()}, changeActions(c, tenant, subject,
+	patient := func(r any) []string { s, _ := r.(*v1.Patient); return []string{s.GetLabel()} }
+	l.actions = append([]action{downloadAction(tenant, patient), markAction(tenant, patient), sortAction()}, changeActions(c, tenant, patient,
 		action{key: "g", help: "merge", needsRow: true, plain: true, do: func(c *ctx, _ screen, r any) tea.Cmd {
-			return push(newMergeForm(c, tenant, subject(r)[0]), nil)
-		}}, transferAction(tenant, subject))...)
-	l.actions = append(l.actions, sendActions(c, tenant, subject)...)
+			return push(newMergeForm(c, tenant, patient(r)[0]), nil)
+		}}, transferAction(tenant, patient))...)
+	l.actions = append(l.actions, sendActions(c, tenant, patient)...)
 	nl, cmd := l.start(c)
 	return nl, cmd
 }
 
-// newSessionList makes the list of a subject's sessions; a session opens on its
-// scans.
-func newSessionList(c *ctx, tenant, subject string) (screen, tea.Cmd) {
-	l := newList(c, topicCatalog, "Sessions of "+clean(subject), []column{{"SESSION", 7, 40}, {"STUDY DATE", 10, 10}, {"MODALITIES", 10, 20}, {"SCANS", 5, 6}, {"INSTANCES", 9, 10}, {"SIZE", 8, 10}, {"ARCHIVED", 8, 19}},
-		"this subject has no session")
-	l.crumbText = clean(subject)
+// newStudyList makes the list of a patient's studies; a study opens on its
+// series.
+func newStudyList(c *ctx, tenant, patient string) (screen, tea.Cmd) {
+	l := newList(c, topicCatalog, "Studies of "+clean(patient), []column{{"STUDY", 7, 40}, {"STUDY DATE", 10, 10}, {"MODALITIES", 10, 20}, {"SERIES", 5, 6}, {"INSTANCES", 9, 10}, {"SIZE", 8, 10}, {"ARCHIVED", 8, 19}},
+		"this patient has no study")
+	l.crumbText = clean(patient)
 	l.params = v1.CatalogOrder_CATALOG_ORDER_NEWEST
 	l.cmdOf = func(l listScreen) string {
-		return "nopacs catalog sessions " + clean(tenant) + " " + clean(subject) + orderFlag(l) + "     (s changes the order)"
+		return "nopacs catalog studies " + clean(tenant) + " " + clean(patient) + orderFlag(l) + "     (s changes the order)"
 	}
-	l.onMsg = sortOnMsg(sessionOrders)
-	l.openWhat = "scans"
+	l.onMsg = sortOnMsg(studyOrders)
+	l.openWhat = "series"
 	l.paneRows, l.pane = paneLines, func(c *ctx, l listScreen, sel *row) []string {
 		if sel == nil {
 			return nil
 		}
-		s, _ := sel.ref.(*v1.Session)
+		s, _ := sel.ref.(*v1.Study)
 		w := s.GetValuesWithheld()
 		return paneCard(c, l.paneRoom(c), s.GetLabel(), []pair{
 			{"ID", s.GetId()},
 			{"Study", "date " + output.Value(w, s.GetStudyDate()) + ", modalities " + output.Value(w, strings.Join(s.GetModalities(), ", "))},
-			{"Holds", num(s.GetScanCount()) + " scan(s), " + num(s.GetInstanceCount()) + " instance(s), " + output.Human(s.GetSizeBytes())},
+			{"Holds", num(s.GetSeriesCount()) + " series, " + num(s.GetInstanceCount()) + " instance(s), " + output.Human(s.GetSizeBytes())},
 			{"Kept on", "storage " + output.Dash(s.GetStorage()) + ", received by " + output.Dash(s.GetReceiver())},
 			{"Archived", listTime(s.GetArchiveTime(), c.loc) + "; last file " + listTime(s.GetUpdateTime(), c.loc)},
 		})
 	}
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd {
-		return sessionsPage(c, l.id, l.gen, token, tenant, subject, orderOf(l))
+		return studiesPage(c, l.id, l.gen, token, tenant, patient, orderOf(l))
 	}
 	l.open = func(c *ctx, _ listScreen, r row) tea.Cmd {
-		s, _ := r.ref.(*v1.Session)
-		ns, cmd := newScanList(c, tenant, subject, s.GetLabel())
+		s, _ := r.ref.(*v1.Study)
+		ns, cmd := newSeriesList(c, tenant, patient, s.GetLabel())
 		return push(ns, cmd)
 	}
-	session := func(r any) []string { s, _ := r.(*v1.Session); return []string{subject, s.GetLabel()} }
-	l.actions = append([]action{downloadAction(tenant, session), markAction(tenant, session), sortAction()}, changeActions(c, tenant, session,
+	study := func(r any) []string { s, _ := r.(*v1.Study); return []string{patient, s.GetLabel()} }
+	l.actions = append([]action{downloadAction(tenant, study), markAction(tenant, study), sortAction()}, changeActions(c, tenant, study,
 		action{key: "o", help: "move", needsRow: true, plain: true, do: func(c *ctx, _ screen, r any) tea.Cmd {
-			return push(newMoveForm(c, tenant, strings.Join(session(r), "/")), nil)
-		}}, transferAction(tenant, session))...)
-	l.actions = append(l.actions, sendActions(c, tenant, session)...)
+			return push(newMoveForm(c, tenant, strings.Join(study(r), "/")), nil)
+		}}, transferAction(tenant, study))...)
+	l.actions = append(l.actions, sendActions(c, tenant, study)...)
 	l.actions = append(l.actions, action{key: "i", help: "how it arrived", needsRow: true, do: func(c *ctx, _ screen, r any) tea.Cmd {
-		s, _ := r.(*v1.Session)
-		ns, cmd := newSessionIngest(c, tenant, subject, s.GetLabel())
+		s, _ := r.(*v1.Study)
+		ns, cmd := newStudyIngest(c, tenant, patient, s.GetLabel())
 		return push(ns, cmd)
 	}})
 	nl, cmd := l.start(c)
 	return nl, cmd
 }
 
-// newScanList makes the list of a session's scans, in series order; enter opens
-// the scan's instances, and i the scan's whole record.
-func newScanList(c *ctx, tenant, subject, session string) (screen, tea.Cmd) {
-	l := newList(c, topicCatalog, "Scans of "+clean(subject)+"/"+clean(session), []column{{"SCAN", 6, 40}, {"MODALITY", 8, 8}, {"SERIES", 6, 6}, {"DESCRIPTION", 11, 40}, {"INSTANCES", 9, 10}, {"SIZE", 8, 10}, {"ARCHIVED", 8, 19}},
-		"this session has no scan")
-	l.crumbText = clean(session)
-	l.cmd = "nopacs catalog scans " + clean(tenant) + " " + clean(subject) + " " + clean(session) + "     (series order)"
+// newSeriesList makes the list of a study's series, in series order; enter opens
+// the series' instances, and i the series' whole record.
+func newSeriesList(c *ctx, tenant, patient, study string) (screen, tea.Cmd) {
+	l := newList(c, topicCatalog, "Series of "+clean(patient)+"/"+clean(study), []column{{"SERIES", 6, 40}, {"MODALITY", 8, 8}, {"NUMBER", 6, 6}, {"DESCRIPTION", 11, 40}, {"INSTANCES", 9, 10}, {"SIZE", 8, 10}, {"ARCHIVED", 8, 19}},
+		"this study has no series")
+	l.crumbText = clean(study)
+	l.cmd = "nopacs catalog series " + clean(tenant) + " " + clean(patient) + " " + clean(study) + "     (series order)"
 	l.openWhat = "instances"
 	l.paneRows, l.pane = paneLines, func(c *ctx, l listScreen, sel *row) []string {
 		if sel == nil {
 			return nil
 		}
-		s, _ := sel.ref.(*v1.Scan)
+		s, _ := sel.ref.(*v1.Series)
 		w := s.GetValuesWithheld()
 		return paneCard(c, l.paneRoom(c), s.GetLabel(), []pair{
 			{"Series", output.Value(w, s.GetModality()) + " series " + seriesText(s) + ", " + quoted(w, s.GetSeriesDescription())},
@@ -222,37 +222,37 @@ func newScanList(c *ctx, tenant, subject, session string) (screen, tea.Cmd) {
 		})
 	}
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd {
-		return scansPage(c, l.id, l.gen, token, tenant, subject, session)
+		return seriesPage(c, l.id, l.gen, token, tenant, patient, study)
 	}
 	l.open = func(c *ctx, _ listScreen, r row) tea.Cmd {
-		s, _ := r.ref.(*v1.Scan)
+		s, _ := r.ref.(*v1.Series)
 		ns, cmd := newHeaderList(c, tenant, s)
 		return push(ns, cmd)
 	}
-	scan := func(r any) []string { s, _ := r.(*v1.Scan); return []string{subject, session, s.GetLabel()} }
+	series := func(r any) []string { s, _ := r.(*v1.Series); return []string{patient, study, s.GetLabel()} }
 	l.actions = append([]action{
 		{key: "i", help: "record", needsRow: true, do: func(c *ctx, _ screen, r any) tea.Cmd {
-			s, _ := r.(*v1.Scan)
-			return push(newScanDetail(c, tenant, s), nil)
+			s, _ := r.(*v1.Series)
+			return push(newSeriesDetail(c, tenant, s), nil)
 		}},
-		downloadAction(tenant, scan),
-		markAction(tenant, scan),
-	}, changeActions(c, tenant, scan)...)
-	l.actions = append(l.actions, sendActions(c, tenant, scan)...)
+		downloadAction(tenant, series),
+		markAction(tenant, series),
+	}, changeActions(c, tenant, series)...)
+	l.actions = append(l.actions, sendActions(c, tenant, series)...)
 	if linksOffered(c) {
-		l.actions = append(l.actions, linkAction(tenant, func(r any) (*v1.Scan, string) { s, _ := r.(*v1.Scan); return s, "" })...)
+		l.actions = append(l.actions, linkAction(tenant, func(r any) (*v1.Series, string) { s, _ := r.(*v1.Series); return s, "" })...)
 	}
 	nl, cmd := l.start(c)
 	return nl, cmd
 }
 
-// newHeaderList makes the list of a scan's instances, a page at a time, in
+// newHeaderList makes the list of a series' instances, a page at a time, in
 // instance number order; an instance opens on its DICOM header.
-func newHeaderList(c *ctx, tenant string, s *v1.Scan) (screen, tea.Cmd) {
+func newHeaderList(c *ctx, tenant string, s *v1.Series) (screen, tea.Cmd) {
 	l := newList(c, topicCatalog, "Instances of "+clean(s.GetLabel()), []column{{"NUMBER", 6, 8}, {"SOP CLASS", 9, 44}, {"TRANSFER SYNTAX", 25, 40}, {"HEADER", 6, 12}, {"SIZE", 6, 10}, {"INSTANCE", 5, 64}},
-		"this scan has no instance")
+		"this series has no instance")
 	l.crumbText = clean(s.GetLabel())
-	l.cmd = "nopacs scan show " + clean(tenant) + " " + clean(s.GetSubjectLabel()) + "/" + clean(s.GetSessionLabel()) + "/" + clean(s.GetLabel()) + " --metadata"
+	l.cmd = "nopacs series show " + clean(tenant) + " " + clean(s.GetPatientLabel()) + "/" + clean(s.GetStudyLabel()) + "/" + clean(s.GetLabel()) + " --metadata"
 	l.openWhat = "header"
 	l.paneRows, l.pane = paneLines, func(c *ctx, l listScreen, sel *row) []string {
 		if sel == nil {
@@ -262,7 +262,7 @@ func newHeaderList(c *ctx, tenant string, s *v1.Scan) (screen, tea.Cmd) {
 		return paneCard(c, l.paneRoom(c), "instance "+in.GetInstanceId(), []pair{
 			{"Revision", itoa(int64(in.GetRevision()))},
 			{"SOP instance UID", output.Dash(in.GetSopInstanceUid())},
-			{"Header", headerState(in) + "; enter shows every attribute; d downloads the scan"},
+			{"Header", headerState(in) + "; enter shows every attribute; d downloads the series"},
 		})
 	}
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd {
@@ -272,16 +272,16 @@ func newHeaderList(c *ctx, tenant string, s *v1.Scan) (screen, tea.Cmd) {
 		in, _ := r.ref.(*v1.InstanceMetadata)
 		return push(newInstanceHeader(c, in), nil)
 	}
-	scan := func(any) []string { return []string{s.GetSubjectLabel(), s.GetSessionLabel(), s.GetLabel()} }
-	l.actions = []action{downloadAction(tenant, scan)}
+	series := func(any) []string { return []string{s.GetPatientLabel(), s.GetStudyLabel(), s.GetLabel()} }
+	l.actions = []action{downloadAction(tenant, series)}
 	if c.acc.onTenantPlain(tenant, v1.Role_ROLE_ADMIN) {
 		l.actions = append(l.actions, action{key: "e", help: "edit headers", needsRow: true, plain: true, do: func(c *ctx, _ screen, r any) tea.Cmd {
 			in, _ := r.(*v1.InstanceMetadata)
-			return push(newEditForm(c, tenant, s.GetSubjectLabel()+"/"+s.GetSessionLabel()+"/"+s.GetLabel(), in.GetInstanceId()), nil)
+			return push(newEditForm(c, tenant, s.GetPatientLabel()+"/"+s.GetStudyLabel()+"/"+s.GetLabel(), in.GetInstanceId()), nil)
 		}})
 	}
 	if linksOffered(c) && (!c.acc.maskedKey() || !s.GetValuesWithheld()) {
-		l.actions = append(l.actions, linkAction(tenant, func(r any) (*v1.Scan, string) {
+		l.actions = append(l.actions, linkAction(tenant, func(r any) (*v1.Series, string) {
 			in, _ := r.(*v1.InstanceMetadata)
 			return s, in.GetInstanceId()
 		})...)
@@ -352,11 +352,11 @@ func sortInstances(rows []row) {
 	sort.SliceStable(rows, func(i, j int) bool { return key(rows[i]) < key(rows[j]) })
 }
 
-// sortScans puts a whole list of scans in series order, those with no series
+// sortSeries puts a whole list of series in series order, those with no series
 // number last.
-func sortScans(rows []row) {
+func sortSeries(rows []row) {
 	key := func(r row) int {
-		s, _ := r.ref.(*v1.Scan)
+		s, _ := r.ref.(*v1.Series)
 		if s.SeriesNumber == nil {
 			return int(^uint(0) >> 1)
 		}

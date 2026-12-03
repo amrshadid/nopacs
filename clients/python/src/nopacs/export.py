@@ -110,7 +110,7 @@ def export_rows(
     tenant: str,
     query: str = "",
     *,
-    level: str = "scan",
+    level: str = "series",
     fields: Optional[Sequence[str]] = None,
     format: str = "csv",
     spreadsheet_safe: bool = False,

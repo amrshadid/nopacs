@@ -140,26 +140,26 @@ func tenantMethods(name string) map[string]func(clients) outcome {
 		"DiscardReception": func(c clients) outcome {
 			return call(c.receptions.DiscardReception, &v1.DiscardReceptionRequest{Tenant: name, Id: "r1", Reason: "x"})
 		},
-		"GetScanMetadata": func(c clients) outcome {
-			return call(c.metadata.GetScanMetadata, &v1.GetScanMetadataRequest{Tenant: name, SubjectLabel: "S1", SessionLabel: "E1", ScanLabel: "T1"})
+		"GetSeriesMetadata": func(c clients) outcome {
+			return call(c.metadata.GetSeriesMetadata, &v1.GetSeriesMetadataRequest{Tenant: name, PatientLabel: "S1", StudyLabel: "E1", SeriesLabel: "T1"})
 		},
 		"GetInstanceMetadata": func(c clients) outcome {
-			return call(c.metadata.GetInstanceMetadata, &v1.GetInstanceMetadataRequest{Tenant: name, SubjectLabel: "S1", SessionLabel: "E1", ScanLabel: "T1", InstanceId: "2.25.1"})
+			return call(c.metadata.GetInstanceMetadata, &v1.GetInstanceMetadataRequest{Tenant: name, PatientLabel: "S1", StudyLabel: "E1", SeriesLabel: "T1", InstanceId: "2.25.1"})
 		},
 		"ReadFiles": func(c clients) outcome {
-			return readFilesOnce(c, &v1.ReadFilesRequest{Tenant: name, SubjectLabel: "S1", SessionLabel: "E1", ScanLabel: "T1"})
+			return readFilesOnce(c, &v1.ReadFilesRequest{Tenant: name, PatientLabel: "S1", StudyLabel: "E1", SeriesLabel: "T1"})
 		},
-		"ListSubjects": func(c clients) outcome { return call(c.catalog.ListSubjects, &v1.ListSubjectsRequest{Tenant: name}) },
-		"GetSubject": func(c clients) outcome {
-			return call(c.catalog.GetSubject, &v1.GetSubjectRequest{Tenant: name, SubjectLabel: "S1"})
+		"ListPatients": func(c clients) outcome { return call(c.catalog.ListPatients, &v1.ListPatientsRequest{Tenant: name}) },
+		"GetPatient": func(c clients) outcome {
+			return call(c.catalog.GetPatient, &v1.GetPatientRequest{Tenant: name, PatientLabel: "S1"})
 		},
-		"ListSessions": func(c clients) outcome { return call(c.catalog.ListSessions, &v1.ListSessionsRequest{Tenant: name}) },
-		"GetSession": func(c clients) outcome {
-			return call(c.catalog.GetSession, &v1.GetSessionRequest{Tenant: name, SubjectLabel: "S1", SessionLabel: "E1"})
+		"ListStudies": func(c clients) outcome { return call(c.catalog.ListStudies, &v1.ListStudiesRequest{Tenant: name}) },
+		"GetStudy": func(c clients) outcome {
+			return call(c.catalog.GetStudy, &v1.GetStudyRequest{Tenant: name, PatientLabel: "S1", StudyLabel: "E1"})
 		},
-		"ListScans": func(c clients) outcome { return call(c.catalog.ListScans, &v1.ListScansRequest{Tenant: name}) },
-		"GetScan": func(c clients) outcome {
-			return call(c.catalog.GetScan, &v1.GetScanRequest{Tenant: name, SubjectLabel: "S1", SessionLabel: "E1", ScanLabel: "T1"})
+		"ListSeries": func(c clients) outcome { return call(c.catalog.ListSeries, &v1.ListSeriesRequest{Tenant: name}) },
+		"GetSeries": func(c clients) outcome {
+			return call(c.catalog.GetSeries, &v1.GetSeriesRequest{Tenant: name, PatientLabel: "S1", StudyLabel: "E1", SeriesLabel: "T1"})
 		},
 		"ListQuarantinedFiles": func(c clients) outcome {
 			return call(c.quarantine.ListQuarantinedFiles, &v1.ListQuarantinedFilesRequest{Tenant: name})
@@ -251,8 +251,8 @@ func tenantMethods(name string) map[string]func(clients) outcome {
 		"ListSearchAttributes": func(c clients) outcome {
 			return call(c.search.ListSearchAttributes, &v1.ListSearchAttributesRequest{Tenant: name})
 		},
-		"GetSessionIngest": func(c clients) outcome {
-			return call(c.receptions.GetSessionIngest, &v1.GetSessionIngestRequest{Tenant: name, SubjectLabel: "sub-1", SessionLabel: "ses-1"})
+		"GetStudyIngest": func(c clients) outcome {
+			return call(c.receptions.GetStudyIngest, &v1.GetStudyIngestRequest{Tenant: name, PatientLabel: "pat-1", StudyLabel: "stu-1"})
 		},
 		"CreateWebhook": func(c clients) outcome {
 			return call(c.webhooks.CreateWebhook, &v1.CreateWebhookRequest{Tenant: name, Name: "w", Url: "https://hooks.example.org/in"})
@@ -309,13 +309,13 @@ func tenantMethods(name string) map[string]func(clients) outcome {
 			return call(c.deid.RefreshCoverage, &v1.RefreshCoverageRequest{Tenant: name})
 		},
 		"Delete": func(c clients) outcome {
-			return call(c.corrections.Delete, &v1.DeleteRequest{Tenant: name, Target: &v1.CorrectionTarget{SubjectLabel: "S1"}, Reason: "x", ValidateOnly: true})
+			return call(c.corrections.Delete, &v1.DeleteRequest{Tenant: name, Target: &v1.CorrectionTarget{PatientLabel: "S1"}, Reason: "x", ValidateOnly: true})
 		},
 		"DeleteBatch": func(c clients) outcome {
-			return call(c.corrections.DeleteBatch, &v1.DeleteBatchRequest{Tenant: name, Targets: []*v1.CorrectionTarget{{SubjectLabel: "S1"}}, Reason: "x", ValidateOnly: true})
+			return call(c.corrections.DeleteBatch, &v1.DeleteBatchRequest{Tenant: name, Targets: []*v1.CorrectionTarget{{PatientLabel: "S1"}}, Reason: "x", ValidateOnly: true})
 		},
 		"CreateTransfer": func(c clients) outcome {
-			return call(c.transfers.CreateTransfer, &v1.CreateTransferRequest{Tenant: name, SubjectLabel: "S1", TargetTenant: "lab2", Reason: "x", ValidateOnly: true})
+			return call(c.transfers.CreateTransfer, &v1.CreateTransferRequest{Tenant: name, PatientLabel: "S1", TargetTenant: "lab2", Reason: "x", ValidateOnly: true})
 		},
 		"GetTransfer": func(c clients) outcome {
 			return call(c.transfers.GetTransfer, &v1.GetTransferRequest{Tenant: name, Id: "j1"})
@@ -327,21 +327,21 @@ func tenantMethods(name string) map[string]func(clients) outcome {
 			return call(c.corrections.ListDeleteBatchTargets, &v1.ListDeleteBatchTargetsRequest{Tenant: name, JobId: "j1"})
 		},
 		"Relabel": func(c clients) outcome {
-			return call(c.corrections.Relabel, &v1.RelabelRequest{Tenant: name, Target: &v1.CorrectionTarget{SubjectLabel: "S1"}, ToLabel: "S2", Reason: "x"})
+			return call(c.corrections.Relabel, &v1.RelabelRequest{Tenant: name, Target: &v1.CorrectionTarget{PatientLabel: "S1"}, ToLabel: "S2", Reason: "x"})
 		},
 		"Replace": func(c clients) outcome {
 			return call(c.corrections.Replace, &v1.ReplaceRequest{Tenant: name, QuarantinedFile: "q1", Reason: "x"})
 		},
 		"Edit": func(c clients) outcome {
-			return call(c.corrections.Edit, &v1.EditRequest{Tenant: name, Target: &v1.CorrectionTarget{SubjectLabel: "S1"},
+			return call(c.corrections.Edit, &v1.EditRequest{Tenant: name, Target: &v1.CorrectionTarget{PatientLabel: "S1"},
 				Changes: []*v1.EditChange{{Attribute: "SeriesDescription", Value: "x"}}, Reason: "x", ValidateOnly: true})
 		},
 		"Move": func(c clients) outcome {
-			return call(c.corrections.Move, &v1.MoveRequest{Tenant: name, SubjectLabel: "S1", SessionLabel: "E1", ToSubjectLabel: "S2", Reason: "x",
+			return call(c.corrections.Move, &v1.MoveRequest{Tenant: name, PatientLabel: "S1", StudyLabel: "E1", ToPatientLabel: "S2", Reason: "x",
 				ValidateOnly: true})
 		},
 		"Merge": func(c clients) outcome {
-			return call(c.corrections.Merge, &v1.MergeRequest{Tenant: name, SubjectLabel: "S1", IntoSubjectLabel: "S2", Reason: "x", ValidateOnly: true})
+			return call(c.corrections.Merge, &v1.MergeRequest{Tenant: name, PatientLabel: "S1", IntoPatientLabel: "S2", Reason: "x", ValidateOnly: true})
 		},
 		"ListCorrections": func(c clients) outcome {
 			return call(c.corrections.ListCorrections, &v1.ListCorrectionsRequest{Tenant: name})
@@ -357,7 +357,7 @@ func tenantMethods(name string) map[string]func(clients) outcome {
 		},
 		"AllowArrivals": func(c clients) outcome {
 			return call(c.corrections.AllowArrivals, &v1.AllowArrivalsRequest{Tenant: name, Id: correctionULID, Reason: "x",
-				Value: &v1.HeldValue{Kind: v1.HeldValueKind_HELD_VALUE_KIND_SUBJECT, Value: "S1"}})
+				Value: &v1.HeldValue{Kind: v1.HeldValueKind_HELD_VALUE_KIND_PATIENT, Value: "S1"}})
 		},
 		"ListScrubFindings": func(c clients) outcome {
 			return call(c.corrections.ListScrubFindings, &v1.ListScrubFindingsRequest{Tenant: name})
@@ -384,7 +384,7 @@ func tenantMethods(name string) map[string]func(clients) outcome {
 			return call(c.replicas.BackfillReplica, &v1.BackfillReplicaRequest{Tenant: name, Replica: "copy"})
 		},
 		"Recall": func(c clients) outcome {
-			return call(c.replicas.Recall, &v1.RecallRequest{Tenant: name, SubjectLabel: "SUBJ"})
+			return call(c.replicas.Recall, &v1.RecallRequest{Tenant: name, PatientLabel: "SUBJ"})
 		},
 		"VerifySample": func(c clients) outcome {
 			return call(c.replicas.VerifySample, &v1.VerifySampleRequest{Tenant: name, Storage: "main", Count: 1})
@@ -405,8 +405,8 @@ func tenantMethods(name string) map[string]func(clients) outcome {
 		"DeleteRetentionRule": func(c clients) outcome {
 			return call(c.retention.DeleteRetentionRule, &v1.DeleteRetentionRuleRequest{Tenant: name, Name: "r"})
 		},
-		"ListDueSessions": func(c clients) outcome {
-			return call(c.retention.ListDueSessions, &v1.ListDueSessionsRequest{Tenant: name})
+		"ListDueStudies": func(c clients) outcome {
+			return call(c.retention.ListDueStudies, &v1.ListDueStudiesRequest{Tenant: name})
 		},
 		"Dispose": func(c clients) outcome {
 			return call(c.retention.Dispose, &v1.DisposeRequest{Tenant: name, Rule: "r", Reason: "x", ValidateOnly: true})
@@ -422,13 +422,13 @@ func tenantMethods(name string) map[string]func(clients) outcome {
 			return call(c.retention.ListHolds, &v1.ListHoldsRequest{Tenant: name})
 		},
 		"PlaceHold": func(c clients) outcome {
-			return call(c.retention.PlaceHold, &v1.PlaceHoldRequest{Tenant: name, Target: &v1.HoldTarget{SubjectLabel: "S01"}, Reason: "x"})
+			return call(c.retention.PlaceHold, &v1.PlaceHoldRequest{Tenant: name, Target: &v1.HoldTarget{PatientLabel: "S01"}, Reason: "x"})
 		},
 		"ReleaseHold": func(c clients) outcome {
 			return call(c.retention.ReleaseHold, &v1.ReleaseHoldRequest{Tenant: name, Id: correctionULID, Reason: "x"})
 		},
 		"MakeLinks": func(c clients) outcome {
-			return call(c.data.MakeLinks, &v1.MakeLinksRequest{Tenant: name, SubjectLabel: "S01", SessionLabel: "E01", ScanLabel: "T1"})
+			return call(c.data.MakeLinks, &v1.MakeLinksRequest{Tenant: name, PatientLabel: "S01", StudyLabel: "E01", SeriesLabel: "T1"})
 		},
 		"GetJobReport": func(c clients) outcome {
 			return call(c.jobs.GetJobReport, &v1.GetJobReportRequest{Tenant: name, Id: correctionULID})

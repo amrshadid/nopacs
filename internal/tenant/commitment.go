@@ -86,7 +86,7 @@ type CommitmentStart struct {
 	// only.
 	Sender string
 	// Protected says an instance is committed only once every replica of
-	// its storage holds its scan in step.
+	// its storage holds its series in step.
 	Protected bool
 	// Instances are the SOP Instance UIDs as the receiver archives them,
 	// in the order of the request, at most MaxCommitmentInstances.

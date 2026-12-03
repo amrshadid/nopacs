@@ -18,19 +18,19 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// fixtureStudyUID is the Study Instance UID of the fixture's session.
+// fixtureStudyUID is the Study Instance UID of the fixture's study.
 const fixtureStudyUID = "2.25.311107398442342938455390468120513440913"
 
-// studies answers a supervisor's reads of a session: the fixture's session
-// "sub1/ses1" with one series of two instances, ErrNoSession for any other,
+// studies answers a supervisor's reads of a study: the fixture's study
+// "sub1/ses1" with one series of two instances, ErrNoStudy for any other,
 // and fail when set.
-type studies struct {
+type studyUIDs struct {
 	mu   sync.Mutex
 	fail error
 	n    int
 	// uid is the study's Study Instance UID; empty for fixtureStudyUID.
 	uid string
-	// asReceived makes the session one archived as received: a read not
+	// asReceived makes the study one archived as received: a read not
 	// identified answers fhir.ErrAsReceived.
 	asReceived bool
 	// identified records what each read was asked.
@@ -38,7 +38,7 @@ type studies struct {
 }
 
 // study implements Config.Study.
-func (s *studies) study(_ context.Context, tenantName, subject, session string, identified bool) (fhir.Study, error) {
+func (s *studyUIDs) studyUID(_ context.Context, tenantName, patient, study string, identified bool) (fhir.Study, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.n++
@@ -49,14 +49,14 @@ func (s *studies) study(_ context.Context, tenantName, subject, session string, 
 	if s.asReceived && !identified {
 		return fhir.Study{}, fhir.ErrAsReceived
 	}
-	if subject != "sub1" || session != "ses1" {
-		return fhir.Study{}, fhir.ErrNoSession
+	if patient != "sub1" || study != "ses1" {
+		return fhir.Study{}, fhir.ErrNoStudy
 	}
 	uid := s.uid
 	if uid == "" {
 		uid = fixtureStudyUID
 	}
-	return fhir.Study{Tenant: tenantName, SubjectLabel: subject, SessionLabel: session, UID: uid, StudyDate: "20240102",
+	return fhir.Study{Tenant: tenantName, PatientLabel: patient, StudyLabel: study, UID: uid, StudyDate: "20240102",
 		Series: []fhir.Series{{UID: uid + ".1", Number: 1, HasNumber: true, Modality: "CT", Description: "head", Instances: 2, Listed: []fhir.Instance{
 			{UID: uid + ".1.1", SOPClass: "1.2.840.10008.5.1.4.1.1.2", Number: 1, HasNumber: true},
 			{UID: uid + ".1.2", SOPClass: "1.2.840.10008.5.1.4.1.1.2", Number: 2, HasNumber: true}}},
@@ -102,8 +102,8 @@ func (f *fixture) addFHIRWebhookMarked(name string, mode tenant.WebhookMode, cre
 // completions is the fixture's tenant database with its feed read as a
 // feed of completions: a completion event is written only with the change
 // it reports, never appended, so the test appends storage_space events and
-// a read for session_completed reads them back as completions, the
-// session named by the event's free bytes (completionSessions); one of a
+// a read for study_completed reads them back as completions, the
+// study named by the event's free bytes (completionStudies); one of a
 // value not listed stays the storage_space event it is. Every cursor is
 // the feed's own, so the webhook's place moves as it would.
 type completions struct {
@@ -118,13 +118,13 @@ type hookStore interface {
 	tenant.WebhookDeliveries
 }
 
-// completionSessions are the sessions a storage_space event's free bytes
+// completionStudies are the studies a storage_space event's free bytes
 // name.
-var completionSessions = map[int64][2]string{1: {"sub1", "ses1"}, 2: {"gone", "ses9"}}
+var completionStudies = map[int64][2]string{1: {"sub1", "ses1"}, 2: {"gone", "ses9"}}
 
 // ReadEvents implements Store.
 func (c completions) ReadEvents(ctx context.Context, after string, types []tenant.EventType, limit int) (tenant.EventPage, error) {
-	if len(types) == 0 || types[len(types)-1] != tenant.EventSessionCompleted {
+	if len(types) == 0 || types[len(types)-1] != tenant.EventStudyCompleted {
 		return c.feed.ReadEvents(ctx, after, types, limit)
 	}
 	page, err := c.feed.ReadEvents(ctx, after, []tenant.EventType{tenant.EventStorageSpace}, limit)
@@ -133,9 +133,9 @@ func (c completions) ReadEvents(ctx context.Context, after string, types []tenan
 		if !ok || p.FreeBytes == nil {
 			continue
 		}
-		if s, ok := completionSessions[*p.FreeBytes]; ok {
-			page.Events[i].Type = tenant.EventSessionCompleted
-			page.Events[i].Payload = &tenant.SessionCompleted{Receiver: "scanner", MPPS: "mpps1", SubjectLabel: s[0], SessionLabel: s[1],
+		if s, ok := completionStudies[*p.FreeBytes]; ok {
+			page.Events[i].Type = tenant.EventStudyCompleted
+			page.Events[i].Payload = &tenant.StudyCompleted{Receiver: "scanner", MPPS: "mpps1", PatientLabel: s[0], StudyLabel: s[1],
 				Expected: 2, Archived: 2}
 		}
 	}
@@ -143,7 +143,7 @@ func (c completions) ReadEvents(ctx context.Context, after string, types []tenan
 }
 
 // completed appends the event completions reads as the completion of the
-// session free names (completionSessions), or as no completion.
+// study free names (completionStudies), or as no completion.
 func (f *fixture) completed(free int64) string {
 	f.t.Helper()
 	before, err := f.st.EventCursor(f.ctx)
@@ -176,25 +176,25 @@ func (f *fixture) completed(free int64) string {
 }
 
 // fhirConfig returns the fixture's configuration with its feed read as
-// completions and its sessions read from st.
-func (f *fixture) fhirConfig(st *studies) Config {
+// completions and its studies read from st.
+func (f *fixture) fhirConfig(st *studyUIDs) Config {
 	cfg := f.config()
 	cfg.Tenants = oneTenant{st: completions{Store: f.raw, hookStore: f.st, feed: f.st}}
-	cfg.Study = st.study
+	cfg.Study = st.studyUID
 	return cfg
 }
 
 // TestFHIRServerConditionalUpdate guards the FHIR server mode: each
-// completion of a session the catalog holds is one conditional update PUT
+// completion of a study the catalog holds is one conditional update PUT
 // <base>/ImagingStudy?identifier=urn:dicom:uid|urn:oid:<uid>&identifier=
-// urn:nopacs:<tenant>:session|<labels> (two tenants of one UID kept apart) of the
+// urn:nopacs:<tenant>:study|<labels> (two tenants of one UID kept apart) of the
 // ImagingStudy, in FHIR's JSON, with the bearer credential opened from its
 // seal; an event of another type is never read, and a completion of a
-// session the catalog does not hold is passed without a request.
+// study the catalog does not hold is passed without a request.
 func TestFHIRServerConditionalUpdate(t *testing.T) {
 	f := newFixture(t)
 	f.addFHIRWebhook("fhir", tenant.WebhookModeFHIRServer, "token-of-the-fhir-server")
-	st := &studies{}
+	st := &studyUIDs{}
 	s := f.start(f.fhirConfig(st))
 	f.completed(1)
 	f.completed(7)
@@ -208,10 +208,10 @@ func TestFHIRServerConditionalUpdate(t *testing.T) {
 	})
 	got := f.ep.deliveries()
 	if len(got) != 2 {
-		t.Fatalf("%d requests, want 2 (the completion of a session not held is passed)", len(got))
+		t.Fatalf("%d requests, want 2 (the completion of a study not held is passed)", len(got))
 	}
 	wantURI := "/fhir/fhir/ImagingStudy?identifier=" + url.QueryEscape("urn:dicom:uid|urn:oid:"+fixtureStudyUID) +
-		"&identifier=" + url.QueryEscape("urn:nopacs:lab:session|sub1/ses1")
+		"&identifier=" + url.QueryEscape("urn:nopacs:lab:study|sub1/ses1")
 	for i, d := range got {
 		if d.method != http.MethodPut || d.uri != wantURI {
 			t.Errorf("request %d is %s %s, want PUT %s", i, d.method, d.uri, wantURI)
@@ -244,13 +244,13 @@ func TestFHIRServerConditionalUpdate(t *testing.T) {
 
 // TestFHIRAsReceivedNeedsTheMark guards the values a sender gave: the
 // study is read identified only for a webhook marked allow_identified, and
-// a session with nothing de-identified is passed, without a request, by a
+// a study with nothing de-identified is passed, without a request, by a
 // webhook not marked, while the marked one delivers it.
 func TestFHIRAsReceivedNeedsTheMark(t *testing.T) {
 	f := newFixture(t)
 	f.addFHIRWebhookMarked("plain", tenant.WebhookModeNotify, "", false)
 	f.addFHIRWebhookMarked("marked", tenant.WebhookModeNotify, "", true)
-	st := &studies{asReceived: true}
+	st := &studyUIDs{asReceived: true}
 	s := f.start(f.fhirConfig(st))
 	done := f.completed(1)
 	// Both webhooks start at the feed's cursor before the completion, which
@@ -283,7 +283,7 @@ func TestFHIRAsReceivedNeedsTheMark(t *testing.T) {
 func TestFHIRNotificationIsSigned(t *testing.T) {
 	f := newFixture(t)
 	sec := f.addFHIRWebhook("studies", tenant.WebhookModeNotify, "")
-	s := f.start(f.fhirConfig(&studies{}))
+	s := f.start(f.fhirConfig(&studyUIDs{}))
 	f.completed(1)
 	f.waitFor(s, "the study posted", func() bool { return len(f.ep.deliveries()) == 1 })
 	d := f.ep.deliveries()[0]
@@ -308,7 +308,7 @@ func TestFHIRNotificationIsSigned(t *testing.T) {
 func TestFHIRStudyNotReadIsRetried(t *testing.T) {
 	f := newFixture(t)
 	f.addFHIRWebhook("fhir", tenant.WebhookModeFHIRServer, "")
-	s := f.start(f.fhirConfig(&studies{fail: errors.New("the database is away")}))
+	s := f.start(f.fhirConfig(&studyUIDs{fail: errors.New("the database is away")}))
 	f.completed(1)
 	f.waitFor(s, "a failed attempt", func() bool { return f.webhook("fhir").ConsecutiveFailures >= 1 })
 	w := f.webhook("fhir")

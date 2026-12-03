@@ -53,8 +53,8 @@ func TestMetadataSizes(t *testing.T) {
 	files := [][]byte{hugeHeader(t, 12500, '1'), hugeHeader(t, 12500, '2'), hugeHeader(t, 12500, '3'), hugeHeader(t, 12500, '4'), hugeHeader(t, 17000, '5')}
 	a := receiveArchive(t, f, files)
 	md := f.as(f.lab1Reader).metadata
-	path := a.scans(t)[0]
-	res := mustCall[*v1.GetScanMetadataResponse](t, "first page", call(md.GetScanMetadata, scanRequest(path)))
+	path := a.seriesList(t)[0]
+	res := mustCall[*v1.GetSeriesMetadataResponse](t, "first page", call(md.GetSeriesMetadata, seriesRequest(path)))
 	total := 0
 	for _, m := range res.GetInstances() {
 		total += len(m.GetDicomJson())
@@ -67,9 +67,9 @@ func TestMetadataSizes(t *testing.T) {
 			t.Errorf("%s: %d bytes of JSON, too_large %v", m.GetInstanceId(), len(m.GetDicomJson()), m.GetJsonTooLarge())
 		}
 	}
-	r := scanRequest(path)
+	r := seriesRequest(path)
 	r.PageToken = res.GetNextPageToken()
-	rest := mustCall[*v1.GetScanMetadataResponse](t, "second page", call(md.GetScanMetadata, r))
+	rest := mustCall[*v1.GetSeriesMetadataResponse](t, "second page", call(md.GetSeriesMetadata, r))
 	seen := map[string]bool{}
 	for _, m := range append(slices.Clone(res.GetInstances()), rest.GetInstances()...) {
 		if seen[m.GetInstanceId()] {
@@ -95,7 +95,7 @@ func TestMetadataSizes(t *testing.T) {
 }
 
 // TestMetadataDataLoss guards what the catalog holds and the storage does
-// not: a scan whose metadata file is gone, and an instance whose file is
+// not: a series whose metadata file is gone, and an instance whose file is
 // gone, are data loss, never not found and never an empty answer.
 func TestMetadataDataLoss(t *testing.T) {
 	f := newPlaceFixture(t)
@@ -103,7 +103,7 @@ func TestMetadataDataLoss(t *testing.T) {
 	a := receiveArchive(t, f, files)
 	md := f.as(f.lab1Reader).metadata
 	var path label.Path
-	for _, p := range a.scans(t) {
+	for _, p := range a.seriesList(t) {
 		if len(a.held(t, p)) > 1 {
 			path = p
 		}
@@ -117,17 +117,17 @@ func TestMetadataDataLoss(t *testing.T) {
 	if o := call(md.GetInstanceMetadata, instanceRequest(path, held[0].SOPInstanceUID)); o.code() != connect.CodeDataLoss {
 		t.Errorf("an instance whose file is gone: %v, want data_loss", o.err)
 	}
-	if o := call(md.GetScanMetadata, scanRequest(path)); o.code() != connect.CodeDataLoss {
+	if o := call(md.GetSeriesMetadata, seriesRequest(path)); o.code() != connect.CodeDataLoss {
 		t.Errorf("a scan one of whose files is gone: %v, want data_loss", o.err)
 	}
 	if err := os.Remove(filepath.Join(root, filepath.FromSlash(sidecarKey(t, path)))); err != nil {
 		t.Fatal(err)
 	}
-	if o := call(md.GetScanMetadata, scanRequest(path)); o.code() != connect.CodeDataLoss || !strings.Contains(o.message(), "metadata file") {
-		t.Errorf("a scan whose metadata file is gone: %v, want data_loss naming the metadata file", o.err)
+	if o := call(md.GetSeriesMetadata, seriesRequest(path)); o.code() != connect.CodeDataLoss || !strings.Contains(o.message(), "metadata file") {
+		t.Errorf("a series whose metadata file is gone: %v, want data_loss naming the metadata file", o.err)
 	}
 	if o := call(md.GetInstanceMetadata, instanceRequest(path, held[1].SOPInstanceUID)); o.code() != connect.CodeDataLoss {
-		t.Errorf("an instance of a scan whose metadata file is gone: %v, want data_loss", o.err)
+		t.Errorf("an instance of a series whose metadata file is gone: %v, want data_loss", o.err)
 	}
 }
 
@@ -135,14 +135,14 @@ func TestMetadataDataLoss(t *testing.T) {
 // instance it holds and returns the catalog's row for it and the line of
 // the metadata file for it, which holds no data set, as one does that was
 // archived before the file kept it.
-func storedInstance(t *testing.T, file []byte) (blob.Store, label.Path, tenant.ScanInstance, sidecar.Instance) {
+func storedInstance(t *testing.T, file []byte) (blob.Store, label.Path, tenant.SeriesInstance, sidecar.Instance) {
 	t.Helper()
 	store, err := dir.Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = store.Close() })
-	path := label.Path{Subject: "S1", Session: "E1", Scan: "T1"}
+	path := label.Path{Patient: "S1", Study: "E1", Series: "T1"}
 	uid := uidOf(t, file)
 	key, err := layout.Key{Kind: layout.Instance, Path: path, SOPInstanceUID: uid}.String()
 	if err != nil {
@@ -152,7 +152,7 @@ func storedInstance(t *testing.T, file []byte) (blob.Store, label.Path, tenant.S
 	if err != nil {
 		t.Fatal(err)
 	}
-	held := tenant.ScanInstance{SOPInstanceUID: uid, Key: key, Length: w.Size, Size: w.Size, SHA256: tenant.SHA256(w.SHA256)}
+	held := tenant.SeriesInstance{SOPInstanceUID: uid, Key: key, Length: w.Size, Size: w.Size, SHA256: tenant.SHA256(w.SHA256)}
 	return store, path, held, sidecar.Instance{SOPInstanceUID: uid, Key: key, Size: w.Size, SHA256: held.SHA256.String(), DatasetOmitted: true}
 }
 
@@ -177,13 +177,13 @@ func TestMetadataHeaderLimit(t *testing.T) {
 
 // TestMetadataAuditFacts guards what the audit entries of the two methods
 // name before the handler runs: reader on the tenant the request names, the
-// scan's path of labels as the object with a label that is not one written
+// series' path of labels as the object with a label that is not one written
 // "invalid", and an instance id recorded only as present, never as given.
 func TestMetadataAuditFacts(t *testing.T) {
 	var m api.Methods
 	const uid = "2.25.4711"
-	scan, instance := nopacsv1connect.MetadataServiceGetScanMetadataProcedure, nopacsv1connect.MetadataServiceGetInstanceMetadataProcedure
-	need, f := m.Requirement(instance, &v1.GetInstanceMetadataRequest{Tenant: "lab1", SubjectLabel: "S01", SessionLabel: "E01", ScanLabel: "T1", InstanceId: uid})
+	series, instance := nopacsv1connect.MetadataServiceGetSeriesMetadataProcedure, nopacsv1connect.MetadataServiceGetInstanceMetadataProcedure
+	need, f := m.Requirement(instance, &v1.GetInstanceMetadataRequest{Tenant: "lab1", PatientLabel: "S01", StudyLabel: "E01", SeriesLabel: "T1", InstanceId: uid})
 	if need != access.OnTenant("lab1", master.RoleReader) || f.Object != "S01/E01/T1" || f.Details["instance"] != "present" {
 		t.Errorf("an instance's requirement %+v and facts %+v", need, f)
 	}
@@ -192,11 +192,11 @@ func TestMetadataAuditFacts(t *testing.T) {
 			t.Errorf("the detail %s holds the instance id: %q", k, v)
 		}
 	}
-	need, f = m.Requirement(scan, &v1.GetScanMetadataRequest{Tenant: "lab1", SubjectLabel: "Smith^John", SessionLabel: "E01", ScanLabel: "T1"})
+	need, f = m.Requirement(series, &v1.GetSeriesMetadataRequest{Tenant: "lab1", PatientLabel: "Smith^John", StudyLabel: "E01", SeriesLabel: "T1"})
 	if need != access.OnTenant("lab1", master.RoleReader) || f.Object != "invalid/E01/T1" {
-		t.Errorf("a scan's requirement %+v and facts %+v", need, f)
+		t.Errorf("a series' requirement %+v and facts %+v", need, f)
 	}
-	if need, _ := m.Requirement(scan, &v1.GetScanMetadataRequest{Tenant: "Lab 1"}); need != access.OnInstallation(master.RoleReader) {
+	if need, _ := m.Requirement(series, &v1.GetSeriesMetadataRequest{Tenant: "Lab 1"}); need != access.OnInstallation(master.RoleReader) {
 		t.Errorf("a malformed tenant needs %+v, want reader on the installation", need)
 	}
 }

@@ -12,7 +12,7 @@ import (
 
 // Row is a row or rows being read, as both drivers' result types are.
 type Row interface {
-	// Scan copies the row's columns into dest, in order.
+	// Series copies the row's columns into dest, in order.
 	Scan(dest ...any) error
 }
 
@@ -35,8 +35,8 @@ type CatalogRunner interface {
 
 // CatalogReader is the catalog's reads (tenant.CatalogReads) on a SQL
 // database, which both drivers answer with: which statement a list sends,
-// which running total answers its count, that a subject or session the
-// filter names exists, its cursor, and a session's modalities. T is the
+// which running total answers its count, that a patient or study the
+// filter names exists, its cursor, and a study's modalities. T is the
 // type a time column is read into (a time, or microseconds).
 type CatalogReader[T any] struct {
 	// SQL writes the statements in the driver's terms.
@@ -47,54 +47,54 @@ type CatalogReader[T any] struct {
 	Time func(T) time.Time
 }
 
-// subjectRow is a subject read with its key.
-type subjectRow struct {
+// patientRow is a patient read with its key.
+type patientRow struct {
 	key CatalogKey
-	s   tenant.CatalogSubject
+	s   tenant.CatalogPatient
 }
 
-// sessionRow is a session read with its key.
-type sessionRow struct {
+// studyRow is a study read with its key.
+type studyRow struct {
 	key CatalogKey
-	s   tenant.CatalogSession
+	s   tenant.CatalogStudy
 }
 
-// scanRow is a scan read with its key.
-type scanRow struct {
+// seriesRow is a series read with its key.
+type seriesRow struct {
 	key CatalogKey
-	s   tenant.CatalogScan
+	s   tenant.CatalogSeries
 }
 
-// scanSubject reads a row of SubjectColumns.
-func (c CatalogReader[T]) scanSubject(row Row, r *subjectRow) error {
+// scanPatient reads a row of PatientColumns.
+func (c CatalogReader[T]) scanPatient(row Row, r *patientRow) error {
 	var created, updated T
-	err := row.Scan(&r.key.ID, &created, &r.key.Folded, &r.s.Label, &r.s.Sessions, &r.s.Instances, &r.s.Bytes, &updated, &r.s.ID)
+	err := row.Scan(&r.key.ID, &created, &r.key.Folded, &r.s.Label, &r.s.Studies, &r.s.Instances, &r.s.Bytes, &updated, &r.s.ID)
 	r.key.Created, r.s.Updated = c.Time(created), c.Time(updated)
 	r.s.Created = r.key.Created
 	return err
 }
 
-// scanSession reads a row of SessionColumns.
-func (c CatalogReader[T]) scanSession(row Row, r *sessionRow) error {
+// scanStudy reads a row of StudyColumns.
+func (c CatalogReader[T]) scanStudy(row Row, r *studyRow) error {
 	var created, updated T
-	err := row.Scan(&r.key.ID, &created, &r.key.SubjectFolded, &r.key.Folded, &r.s.StudyDate, &r.s.SubjectLabel, &r.s.Label,
-		&r.s.StudyUID, &r.s.Scans, &r.s.Instances, &r.s.Bytes, &r.s.Storage, &r.s.Receiver, &updated, &r.s.AsReceived, &r.s.ID,
-		&r.s.SubjectID)
+	err := row.Scan(&r.key.ID, &created, &r.key.PatientFolded, &r.key.Folded, &r.s.StudyDate, &r.s.PatientLabel, &r.s.Label,
+		&r.s.StudyUID, &r.s.Series, &r.s.Instances, &r.s.Bytes, &r.s.Storage, &r.s.Receiver, &updated, &r.s.AsReceived, &r.s.ID,
+		&r.s.PatientID)
 	r.key.StudyDate = r.s.StudyDate
 	r.key.Created, r.s.Updated = c.Time(created), c.Time(updated)
 	r.s.Created = r.key.Created
 	return err
 }
 
-// scanScan reads a row of ScanColumns.
-func (c CatalogReader[T]) scanScan(row Row, r *scanRow) error {
+// scanSeries reads a row of SeriesColumns.
+func (c CatalogReader[T]) scanSeries(row Row, r *seriesRow) error {
 	var created, updated T
 	var number *int32
 	var manifest []byte
-	err := row.Scan(&r.key.ID, &created, &r.key.SubjectFolded, &r.key.SessionFolded, &r.key.Folded, &r.key.DescriptionFolded,
-		&r.s.SubjectLabel, &r.s.SessionLabel, &r.s.Label, &r.s.SeriesUID, &r.s.Values.Modality, &r.s.Values.SeriesDescription,
-		&number, &r.s.Instances, &r.s.Bytes, &r.s.Storage, &manifest, &r.s.Receiver, &updated, &r.s.AsReceived, &r.s.ID, &r.s.SessionID,
-		&r.s.SubjectID)
+	err := row.Scan(&r.key.ID, &created, &r.key.PatientFolded, &r.key.StudyFolded, &r.key.Folded, &r.key.DescriptionFolded,
+		&r.s.PatientLabel, &r.s.StudyLabel, &r.s.Label, &r.s.SeriesUID, &r.s.Values.Modality, &r.s.Values.SeriesDescription,
+		&number, &r.s.Instances, &r.s.Bytes, &r.s.Storage, &manifest, &r.s.Receiver, &updated, &r.s.AsReceived, &r.s.ID, &r.s.StudyID,
+		&r.s.PatientID)
 	if number != nil {
 		r.s.Values.SeriesNumber, r.s.Values.HasSeriesNumber = *number, true
 	}
@@ -105,7 +105,7 @@ func (c CatalogReader[T]) scanScan(row Row, r *scanRow) error {
 }
 
 // scanHeld reads a row of HeldInstanceColumns, its key as the row keeps it.
-func (c CatalogReader[T]) scanHeld(row Row, in *tenant.ScanInstance) error {
+func (c CatalogReader[T]) scanHeld(row Row, in *tenant.SeriesInstance) error {
 	var sum, archived []byte
 	var held T
 	var mark string
@@ -115,12 +115,12 @@ func (c CatalogReader[T]) scanHeld(row Row, in *tenant.ScanInstance) error {
 	return err
 }
 
-// placeHeld gives instances read by scanHeld from a scan their scan's
-// storage and their key (tenant.InstanceKey), made from the labels the scan
+// placeHeld gives instances read by scanHeld from a series their series'
+// storage and their key (tenant.InstanceKey), made from the labels the series
 // holds, which are those the instances were archived under.
-func placeHeld(scan tenant.CatalogScan, ins []tenant.ScanInstance) error {
-	p := label.Path{Subject: scan.SubjectLabel, Session: scan.SessionLabel, Scan: scan.Label}
-	storage := scan.Storage
+func placeHeld(series tenant.CatalogSeries, ins []tenant.SeriesInstance) error {
+	p := label.Path{Patient: series.PatientLabel, Study: series.StudyLabel, Series: series.Label}
+	storage := series.Storage
 	for i := range ins {
 		key, err := tenant.InstanceKey(p, ins[i].SOPInstanceUID, ins[i].Key)
 		if err != nil {
@@ -154,32 +154,32 @@ func one[E any](ctx context.Context, run CatalogRunner, what, message string, q 
 	return e, err
 }
 
-// subjectByLabel reads the subject with this label, or NotFound.
-func (c CatalogReader[T]) subjectByLabel(ctx context.Context, subjectLabel string) (subjectRow, error) {
-	return one(ctx, c.Run, "the tenant has no subject with this label", "the subject cannot be read",
-		c.SQL.SubjectByLabel(subjectLabel), c.scanSubject)
+// patientByLabel reads the patient with this label, or NotFound.
+func (c CatalogReader[T]) patientByLabel(ctx context.Context, patientLabel string) (patientRow, error) {
+	return one(ctx, c.Run, "the tenant has no patient with this label", "the patient cannot be read",
+		c.SQL.PatientByLabel(patientLabel), c.scanPatient)
 }
 
-// sessionByLabels reads the session with these labels, or NotFound.
-func (c CatalogReader[T]) sessionByLabels(ctx context.Context, subjectLabel, sessionLabel string) (sessionRow, error) {
-	return one(ctx, c.Run, "the tenant has no session with these labels", "the session cannot be read",
-		c.SQL.SessionByLabels(subjectLabel, sessionLabel), c.scanSession)
+// studyByLabels reads the study with these labels, or NotFound.
+func (c CatalogReader[T]) studyByLabels(ctx context.Context, patientLabel, studyLabel string) (studyRow, error) {
+	return one(ctx, c.Run, "the tenant has no study with these labels", "the study cannot be read",
+		c.SQL.StudyByLabels(patientLabel, studyLabel), c.scanStudy)
 }
 
-// scanByLabels reads the scan with these labels, or NotFound.
-func (c CatalogReader[T]) scanByLabels(ctx context.Context, p label.Path) (scanRow, error) {
-	return one(ctx, c.Run, "the tenant has no scan with these labels", "the scan cannot be read", c.SQL.ScanByLabels(p), c.scanOneScan)
+// seriesByLabels reads the series with these labels, or NotFound.
+func (c CatalogReader[T]) seriesByLabels(ctx context.Context, p label.Path) (seriesRow, error) {
+	return one(ctx, c.Run, "the tenant has no series with these labels", "the series cannot be read", c.SQL.SeriesByLabels(p), c.scanOneSeries)
 }
 
-// scanOneScan reads a row of ScanColumns and scanSidecarColumn.
-func (c CatalogReader[T]) scanOneScan(row Row, r *scanRow) error {
+// scanOneSeries reads a row of SeriesColumns and seriesSidecarColumn.
+func (c CatalogReader[T]) scanOneSeries(row Row, r *seriesRow) error {
 	var created, updated T
 	var number *int32
 	var manifest, sidecar []byte
-	err := row.Scan(&r.key.ID, &created, &r.key.SubjectFolded, &r.key.SessionFolded, &r.key.Folded, &r.key.DescriptionFolded,
-		&r.s.SubjectLabel, &r.s.SessionLabel, &r.s.Label, &r.s.SeriesUID, &r.s.Values.Modality, &r.s.Values.SeriesDescription,
-		&number, &r.s.Instances, &r.s.Bytes, &r.s.Storage, &manifest, &r.s.Receiver, &updated, &r.s.AsReceived, &r.s.ID, &r.s.SessionID,
-		&r.s.SubjectID, &sidecar)
+	err := row.Scan(&r.key.ID, &created, &r.key.PatientFolded, &r.key.StudyFolded, &r.key.Folded, &r.key.DescriptionFolded,
+		&r.s.PatientLabel, &r.s.StudyLabel, &r.s.Label, &r.s.SeriesUID, &r.s.Values.Modality, &r.s.Values.SeriesDescription,
+		&number, &r.s.Instances, &r.s.Bytes, &r.s.Storage, &manifest, &r.s.Receiver, &updated, &r.s.AsReceived, &r.s.ID, &r.s.StudyID,
+		&r.s.PatientID, &sidecar)
 	if number != nil {
 		r.s.Values.SeriesNumber, r.s.Values.HasSeriesNumber = *number, true
 	}
@@ -199,33 +199,33 @@ func (c CatalogReader[T]) tenantTotal(ctx context.Context, pick func(tenant.Cata
 	return &n, nil
 }
 
-// CatalogSubject implements tenant.SubjectReads.
-func (c CatalogReader[T]) CatalogSubject(ctx context.Context, subjectLabel string) (tenant.CatalogSubject, error) {
-	if err := tenant.ValidateLabel("subject", subjectLabel); err != nil {
-		return tenant.CatalogSubject{}, err
+// CatalogPatient implements tenant.PatientReads.
+func (c CatalogReader[T]) CatalogPatient(ctx context.Context, patientLabel string) (tenant.CatalogPatient, error) {
+	if err := tenant.ValidateLabel("patient", patientLabel); err != nil {
+		return tenant.CatalogPatient{}, err
 	}
-	r, err := c.subjectByLabel(ctx, subjectLabel)
+	r, err := c.patientByLabel(ctx, patientLabel)
 	return r.s, err
 }
 
-// ListSubjects implements tenant.SubjectReads.
-func (c CatalogReader[T]) ListSubjects(ctx context.Context, f tenant.SubjectFilter, page master.Page) (tenant.CatalogPage[tenant.CatalogSubject], error) {
-	var out tenant.CatalogPage[tenant.CatalogSubject]
+// ListPatients implements tenant.PatientReads.
+func (c CatalogReader[T]) ListPatients(ctx context.Context, f tenant.PatientFilter, page master.Page) (tenant.CatalogPage[tenant.CatalogPatient], error) {
+	var out tenant.CatalogPage[tenant.CatalogPatient]
 	if err := f.Validate(); err != nil {
 		return out, err
 	}
-	binding := c.Run.Binding(subjectFilterParts(f)...)
-	after, err := catalogAfter(page, ListCatalogSubjects, binding, f.Order, levelSubjects,
-		func(k CatalogKey) bool { return subjectKeyFits(f, k) })
+	binding := c.Run.Binding(patientFilterParts(f)...)
+	after, err := catalogAfter(page, ListCatalogPatients, binding, f.Order, levelPatients,
+		func(k CatalogKey) bool { return patientKeyFits(f, k) })
 	if err != nil {
 		return out, err
 	}
 	if f.Total() == tenant.TotalTenant {
-		if out.Total, err = c.tenantTotal(ctx, func(t tenant.CatalogCounts) int64 { return t.Subjects }); err != nil {
+		if out.Total, err = c.tenantTotal(ctx, func(t tenant.CatalogCounts) int64 { return t.Patients }); err != nil {
 			return out, err
 		}
 	}
-	got, err := rows(ctx, c.Run, "the subjects cannot be listed", c.SQL.Subjects(f, after, page.Limit+1), c.scanSubject)
+	got, err := rows(ctx, c.Run, "the patients cannot be listed", c.SQL.Patients(f, after, page.Limit+1), c.scanPatient)
 	if err != nil {
 		return out, err
 	}
@@ -234,36 +234,36 @@ func (c CatalogReader[T]) ListSubjects(ctx context.Context, f tenant.SubjectFilt
 		out.Items = append(out.Items, r.s)
 	}
 	if more {
-		out.Next = catalogCursor(ListCatalogSubjects, binding, f.Order, levelSubjects, last.key)
+		out.Next = catalogCursor(ListCatalogPatients, binding, f.Order, levelPatients, last.key)
 	}
 	return out, nil
 }
 
-// CatalogSession implements tenant.SessionReads.
-func (c CatalogReader[T]) CatalogSession(ctx context.Context, subjectLabel, sessionLabel string) (tenant.CatalogSession, error) {
-	for _, l := range [][2]string{{"subject", subjectLabel}, {"session", sessionLabel}} {
+// CatalogStudy implements tenant.StudyReads.
+func (c CatalogReader[T]) CatalogStudy(ctx context.Context, patientLabel, studyLabel string) (tenant.CatalogStudy, error) {
+	for _, l := range [][2]string{{"patient", patientLabel}, {"study", studyLabel}} {
 		if err := tenant.ValidateLabel(l[0], l[1]); err != nil {
-			return tenant.CatalogSession{}, err
+			return tenant.CatalogStudy{}, err
 		}
 	}
-	r, err := c.sessionByLabels(ctx, subjectLabel, sessionLabel)
+	r, err := c.studyByLabels(ctx, patientLabel, studyLabel)
 	if err != nil {
-		return tenant.CatalogSession{}, err
+		return tenant.CatalogStudy{}, err
 	}
-	got := []sessionRow{r}
+	got := []studyRow{r}
 	if err := c.addModalities(ctx, got); err != nil {
-		return tenant.CatalogSession{}, err
+		return tenant.CatalogStudy{}, err
 	}
 	return got[0].s, nil
 }
 
-// ListSessions implements tenant.SessionReads.
-func (c CatalogReader[T]) ListSessions(ctx context.Context, f tenant.SessionFilter, page master.Page) (tenant.CatalogPage[tenant.CatalogSession], error) {
-	var out tenant.CatalogPage[tenant.CatalogSession]
+// ListStudies implements tenant.StudyReads.
+func (c CatalogReader[T]) ListStudies(ctx context.Context, f tenant.StudyFilter, page master.Page) (tenant.CatalogPage[tenant.CatalogStudy], error) {
+	var out tenant.CatalogPage[tenant.CatalogStudy]
 	if err := f.Validate(); err != nil {
 		return out, err
 	}
-	phases := sessionPhases(f)
+	phases := studyPhases(f)
 	if err := page.Validate(); err != nil {
 		return out, err
 	}
@@ -272,8 +272,8 @@ func (c CatalogReader[T]) ListSessions(ctx context.Context, f tenant.SessionFilt
 	if page.Cursor != "" {
 		var first error
 		for i, ph := range phases {
-			a, aerr := catalogAfter(page, ListCatalogSessions, c.Run.Binding(sessionFilterParts(ph)...), ph.Order, levelSessions,
-				func(k CatalogKey) bool { return sessionKeyFits(ph, k) })
+			a, aerr := catalogAfter(page, ListCatalogStudies, c.Run.Binding(studyFilterParts(ph)...), ph.Order, levelStudies,
+				func(k CatalogKey) bool { return studyKeyFits(ph, k) })
 			if aerr == nil {
 				start, after, first = i, a, nil
 				break
@@ -287,34 +287,34 @@ func (c CatalogReader[T]) ListSessions(ctx context.Context, f tenant.SessionFilt
 		}
 	}
 	var err error
-	var subjectID int64
-	if f.SubjectLabel != "" {
-		sub, err := c.subjectByLabel(ctx, f.SubjectLabel)
+	var patientID int64
+	if f.PatientLabel != "" {
+		sub, err := c.patientByLabel(ctx, f.PatientLabel)
 		if err != nil {
 			return out, err
 		}
-		subjectID = sub.key.ID
+		patientID = sub.key.ID
 		if f.Total() == tenant.TotalParent {
-			out.Total = &sub.s.Sessions
+			out.Total = &sub.s.Studies
 		}
 	} else if f.Total() == tenant.TotalTenant {
-		if out.Total, err = c.tenantTotal(ctx, func(t tenant.CatalogCounts) int64 { return t.Sessions }); err != nil {
+		if out.Total, err = c.tenantTotal(ctx, func(t tenant.CatalogCounts) int64 { return t.Studies }); err != nil {
 			return out, err
 		}
 	}
 	// The rows of the phases, in order, up to one more than the page: the
 	// next phase is read only for what the one before did not fill.
-	var got []sessionRow
+	var got []studyRow
 	var from []int
 	for i := start; i < len(phases) && len(got) <= page.Limit; i++ {
 		ph := phases[i]
 		rest := page.Limit + 1 - len(got)
-		q := c.SQL.Sessions(ph, subjectID, after, rest)
-		var rs []sessionRow
-		if SessionsOfModality(ph) {
-			rs, err = c.sessionsOfModality(ctx, q)
+		q := c.SQL.Studies(ph, patientID, after, rest)
+		var rs []studyRow
+		if StudiesOfModality(ph) {
+			rs, err = c.studiesOfModality(ctx, q)
 		} else {
-			rs, err = rows(ctx, c.Run, "the sessions cannot be listed", q, c.scanSession)
+			rs, err = rows(ctx, c.Run, "the studies cannot be listed", q, c.scanStudy)
 		}
 		if err != nil {
 			return out, err
@@ -333,48 +333,48 @@ func (c CatalogReader[T]) ListSessions(ctx context.Context, f tenant.SessionFilt
 	}
 	if more {
 		ph := phases[from[len(cut)-1]]
-		out.Next = catalogCursor(ListCatalogSessions, c.Run.Binding(sessionFilterParts(ph)...), ph.Order, levelSessions, last.key)
+		out.Next = catalogCursor(ListCatalogStudies, c.Run.Binding(studyFilterParts(ph)...), ph.Order, levelStudies, last.key)
 	}
 	return out, nil
 }
 
-// sessionPhases returns the filters a list is read through, in order. One,
-// the filter, but for an order by study date that hides the sessions
+// studyPhases returns the filters a list is read through, in order. One,
+// the filter, but for an order by study date that hides the studies
 // archived as received (tenant.OriginalsHidden) with no range of dates:
-// those sessions, which no date matches, follow in label order.
-func sessionPhases(f tenant.SessionFilter) []tenant.SessionFilter {
+// those studies, which no date matches, follow in label order.
+func studyPhases(f tenant.StudyFilter) []tenant.StudyFilter {
 	if f.Originals != tenant.OriginalsHidden || f.Order != tenant.OrderStudyDate || f.StudyDateStart != "" || f.StudyDateEnd != "" {
-		return []tenant.SessionFilter{f}
+		return []tenant.StudyFilter{f}
 	}
-	rest := tenant.SessionFilter{SubjectLabel: f.SubjectLabel, Order: tenant.OrderLabel, Originals: tenant.OriginalsOnly}
-	return []tenant.SessionFilter{f, rest}
+	rest := tenant.StudyFilter{PatientLabel: f.PatientLabel, Order: tenant.OrderLabel, Originals: tenant.OriginalsOnly}
+	return []tenant.StudyFilter{f, rest}
 }
 
-// sessionsOfModality reads a page of a modality's sessions: their ids in
-// order from session_modalities, then the sessions by id.
-func (c CatalogReader[T]) sessionsOfModality(ctx context.Context, q CatalogRead) ([]sessionRow, error) {
-	ids, err := rows(ctx, c.Run, "the sessions cannot be listed", q, func(row Row, id *int64) error {
+// studiesOfModality reads a page of a modality's studies: their ids in
+// order from study_modalities, then the studies by id.
+func (c CatalogReader[T]) studiesOfModality(ctx context.Context, q CatalogRead) ([]studyRow, error) {
+	ids, err := rows(ctx, c.Run, "the studies cannot be listed", q, func(row Row, id *int64) error {
 		var created T
 		return row.Scan(id, &created)
 	})
 	if err != nil || len(ids) == 0 {
 		return nil, err
 	}
-	byIDs, err := c.SQL.SessionsByID(ids)
+	byIDs, err := c.SQL.StudiesByID(ids)
 	if err != nil {
 		return nil, err
 	}
-	found, err := rows(ctx, c.Run, "the sessions cannot be listed", byIDs, c.scanSession)
+	found, err := rows(ctx, c.Run, "the studies cannot be listed", byIDs, c.scanStudy)
 	if err != nil {
 		return nil, err
 	}
-	byID := make(map[int64]sessionRow, len(found))
+	byID := make(map[int64]studyRow, len(found))
 	for _, r := range found {
 		byID[r.key.ID] = r
 	}
-	out := make([]sessionRow, 0, len(ids))
+	out := make([]studyRow, 0, len(ids))
 	for _, id := range ids {
-		// A session is never removed, so each id has its row.
+		// A study is never removed, so each id has its row.
 		if r, ok := byID[id]; ok {
 			out = append(out, r)
 		}
@@ -382,9 +382,9 @@ func (c CatalogReader[T]) sessionsOfModality(ctx context.Context, q CatalogRead)
 	return out, nil
 }
 
-// addModalities sets the modalities of each session read, each once, in
+// addModalities sets the modalities of each study read, each once, in
 // byte order.
-func (c CatalogReader[T]) addModalities(ctx context.Context, got []sessionRow) error {
+func (c CatalogReader[T]) addModalities(ctx context.Context, got []studyRow) error {
 	if len(got) == 0 {
 		return nil
 	}
@@ -401,7 +401,7 @@ func (c CatalogReader[T]) addModalities(ctx context.Context, got []sessionRow) e
 		id       int64
 		modality string
 	}
-	pairs, err := rows(ctx, c.Run, "the sessions' modalities cannot be read", q, func(row Row, p *pair) error {
+	pairs, err := rows(ctx, c.Run, "the studies' modalities cannot be read", q, func(row Row, p *pair) error {
 		return row.Scan(&p.id, &p.modality)
 	})
 	if err != nil {
@@ -417,22 +417,22 @@ func (c CatalogReader[T]) addModalities(ctx context.Context, got []sessionRow) e
 	return nil
 }
 
-// CatalogScan implements tenant.ScanReads.
-func (c CatalogReader[T]) CatalogScan(ctx context.Context, p label.Path) (tenant.CatalogScan, error) {
-	if err := tenant.ValidateScanPath(p); err != nil {
-		return tenant.CatalogScan{}, err
+// CatalogSeries implements tenant.SeriesReads.
+func (c CatalogReader[T]) CatalogSeries(ctx context.Context, p label.Path) (tenant.CatalogSeries, error) {
+	if err := tenant.ValidateSeriesPath(p); err != nil {
+		return tenant.CatalogSeries{}, err
 	}
-	r, err := c.scanByLabels(ctx, p)
+	r, err := c.seriesByLabels(ctx, p)
 	return r.s, err
 }
 
-// ListScans implements tenant.ScanReads.
-func (c CatalogReader[T]) ListScans(ctx context.Context, f tenant.ScanFilter, page master.Page) (tenant.CatalogPage[tenant.CatalogScan], error) {
-	var out tenant.CatalogPage[tenant.CatalogScan]
+// ListSeries implements tenant.SeriesReads.
+func (c CatalogReader[T]) ListSeries(ctx context.Context, f tenant.SeriesFilter, page master.Page) (tenant.CatalogPage[tenant.CatalogSeries], error) {
+	var out tenant.CatalogPage[tenant.CatalogSeries]
 	if err := f.Validate(); err != nil {
 		return out, err
 	}
-	phases := scanPhases(f)
+	phases := seriesPhases(f)
 	if err := page.Validate(); err != nil {
 		return out, err
 	}
@@ -440,8 +440,8 @@ func (c CatalogReader[T]) ListScans(ctx context.Context, f tenant.ScanFilter, pa
 	if page.Cursor != "" {
 		var first error
 		for i, ph := range phases {
-			a, aerr := catalogAfter(page, ListCatalogScans, c.Run.Binding(scanFilterParts(ph)...), ph.Order, levelScans,
-				func(k CatalogKey) bool { return scanKeyFits(ph, k) })
+			a, aerr := catalogAfter(page, ListCatalogSeries, c.Run.Binding(seriesFilterParts(ph)...), ph.Order, levelSeries,
+				func(k CatalogKey) bool { return seriesKeyFits(ph, k) })
 			if aerr == nil {
 				start, after, first = i, a, nil
 				break
@@ -455,30 +455,30 @@ func (c CatalogReader[T]) ListScans(ctx context.Context, f tenant.ScanFilter, pa
 		}
 	}
 	var err error
-	var sessionID int64
+	var studyID int64
 	switch {
-	case f.SessionLabel != "":
-		se, err := c.sessionByLabels(ctx, f.SubjectLabel, f.SessionLabel)
+	case f.StudyLabel != "":
+		se, err := c.studyByLabels(ctx, f.PatientLabel, f.StudyLabel)
 		if err != nil {
 			return out, err
 		}
-		sessionID = se.key.ID
+		studyID = se.key.ID
 		if f.Total() == tenant.TotalParent {
-			out.Total = &se.s.Scans
+			out.Total = &se.s.Series
 		}
-	case f.SubjectLabel != "":
-		if _, err := c.subjectByLabel(ctx, f.SubjectLabel); err != nil {
+	case f.PatientLabel != "":
+		if _, err := c.patientByLabel(ctx, f.PatientLabel); err != nil {
 			return out, err
 		}
 	case f.Total() == tenant.TotalTenant:
-		if out.Total, err = c.tenantTotal(ctx, func(t tenant.CatalogCounts) int64 { return t.Scans }); err != nil {
+		if out.Total, err = c.tenantTotal(ctx, func(t tenant.CatalogCounts) int64 { return t.Series }); err != nil {
 			return out, err
 		}
 	}
-	var got []scanRow
+	var got []seriesRow
 	var from []int
 	for i := start; i < len(phases) && len(got) <= page.Limit; i++ {
-		rs, err := rows(ctx, c.Run, "the scans cannot be listed", c.SQL.Scans(phases[i], sessionID, after, page.Limit+1-len(got)), c.scanScan)
+		rs, err := rows(ctx, c.Run, "the series cannot be listed", c.SQL.Series(phases[i], studyID, after, page.Limit+1-len(got)), c.scanSeries)
 		if err != nil {
 			return out, err
 		}
@@ -493,38 +493,38 @@ func (c CatalogReader[T]) ListScans(ctx context.Context, f tenant.ScanFilter, pa
 	}
 	if more {
 		ph := phases[from[len(cut)-1]]
-		out.Next = catalogCursor(ListCatalogScans, c.Run.Binding(scanFilterParts(ph)...), ph.Order, levelScans, last.key)
+		out.Next = catalogCursor(ListCatalogSeries, c.Run.Binding(seriesFilterParts(ph)...), ph.Order, levelSeries, last.key)
 	}
 	return out, nil
 }
 
-// scanPhases is sessionPhases for scans: an order by series description
-// that hides the scans archived as received, with no description prefix,
-// is followed by those scans in label order.
-func scanPhases(f tenant.ScanFilter) []tenant.ScanFilter {
+// seriesPhases is studyPhases for series: an order by series description
+// that hides the series archived as received, with no description prefix,
+// is followed by those series in label order.
+func seriesPhases(f tenant.SeriesFilter) []tenant.SeriesFilter {
 	if f.Originals != tenant.OriginalsHidden || f.Order != tenant.OrderSeriesDescription || f.DescriptionPrefix != "" {
-		return []tenant.ScanFilter{f}
+		return []tenant.SeriesFilter{f}
 	}
-	return []tenant.ScanFilter{f, {Order: tenant.OrderLabel, Originals: tenant.OriginalsOnly}}
+	return []tenant.SeriesFilter{f, {Order: tenant.OrderLabel, Originals: tenant.OriginalsOnly}}
 }
 
 // ListHeldInstances implements tenant.InstanceReads.
-func (c CatalogReader[T]) ListHeldInstances(ctx context.Context, p label.Path, page master.Page) ([]tenant.ScanInstance, string, error) {
-	if err := tenant.ValidateScanPath(p); err != nil {
+func (c CatalogReader[T]) ListHeldInstances(ctx context.Context, p label.Path, page master.Page) ([]tenant.SeriesInstance, string, error) {
+	if err := tenant.ValidateSeriesPath(p); err != nil {
 		return nil, "", err
 	}
-	binding := c.Run.Binding(ListHeldInstances, p.Subject, p.Session, p.Scan)
+	binding := c.Run.Binding(ListHeldInstances, p.Patient, p.Study, p.Series)
 	after, err := heldAfter(page, binding)
 	if err != nil {
 		return nil, "", err
 	}
-	scan, err := c.scanByLabels(ctx, p)
+	series, err := c.seriesByLabels(ctx, p)
 	if err != nil {
 		return nil, "", err
 	}
-	out, err := rows(ctx, c.Run, "the scan's instances cannot be listed", c.SQL.HeldInstances(scan.key.ID, after, page.Limit+1), c.scanHeld)
+	out, err := rows(ctx, c.Run, "the series' instances cannot be listed", c.SQL.HeldInstances(series.key.ID, after, page.Limit+1), c.scanHeld)
 	if err == nil {
-		err = placeHeld(scan.s, out)
+		err = placeHeld(series.s, out)
 	}
 	if err != nil {
 		return nil, "", err
@@ -552,25 +552,25 @@ func (c CatalogReader[T]) LargestInstance(ctx context.Context) (int64, error) {
 }
 
 // HeldInstance implements tenant.InstanceReads.
-func (c CatalogReader[T]) HeldInstance(ctx context.Context, p label.Path, uid string) (tenant.ScanInstance, error) {
-	if err := tenant.ValidateScanPath(p); err != nil {
-		return tenant.ScanInstance{}, err
+func (c CatalogReader[T]) HeldInstance(ctx context.Context, p label.Path, uid string) (tenant.SeriesInstance, error) {
+	if err := tenant.ValidateSeriesPath(p); err != nil {
+		return tenant.SeriesInstance{}, err
 	}
 	if err := tenant.ValidateInstanceUID(uid); err != nil {
-		return tenant.ScanInstance{}, err
+		return tenant.SeriesInstance{}, err
 	}
-	scan, err := c.scanByLabels(ctx, p)
+	series, err := c.seriesByLabels(ctx, p)
 	if err != nil {
-		return tenant.ScanInstance{}, err
+		return tenant.SeriesInstance{}, err
 	}
-	in, err := one(ctx, c.Run, "the scan holds no instance with this SOP Instance UID", "the instance cannot be read",
-		c.SQL.HeldInstance(scan.key.ID, uid), c.scanHeld)
+	in, err := one(ctx, c.Run, "the series holds no instance with this SOP Instance UID", "the instance cannot be read",
+		c.SQL.HeldInstance(series.key.ID, uid), c.scanHeld)
 	if err != nil {
-		return tenant.ScanInstance{}, err
+		return tenant.SeriesInstance{}, err
 	}
-	got := []tenant.ScanInstance{in}
-	if err := placeHeld(scan.s, got); err != nil {
-		return tenant.ScanInstance{}, err
+	got := []tenant.SeriesInstance{in}
+	if err := placeHeld(series.s, got); err != nil {
+		return tenant.SeriesInstance{}, err
 	}
 	return got[0], nil
 }

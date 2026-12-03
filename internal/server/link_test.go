@@ -20,7 +20,7 @@ func linkServer(t *testing.T) *Server {
 	}
 	none := func(context.Context, http.ResponseWriter, *http.Request) error { return nil }
 	for _, r := range []PatternRoute{
-		{Pattern: "GET /tenants/{tenant}/instances/{subject}/{session}/{scan}/{instance}", Need: need, Handler: none, Links: true},
+		{Pattern: "GET /tenants/{tenant}/instances/{patient}/{study}/{series}/{instance}", Need: need, Handler: none, Links: true},
 		{Pattern: "GET /tenants/{tenant}/export", Need: need, Handler: none},
 	} {
 		if err := s.handlePattern(r); err != nil {

@@ -53,26 +53,26 @@ func coverageElement(n int) tenant.CoverageElement {
 	return tenant.CoverageElement{CoverageKey: tenant.CoverageKey{Tag: 0x00290010, Withheld: true, VR: "UN"}, Instances: 1, Occurrences: 2}
 }
 
-// coverageScans returns the rows of the next limit scans after the place,
+// coverageSeries returns the rows of the next limit series after the place,
 // each read with two instances, one recorded, and one occurrence not listed.
-func (e *penv) coverageScans(after int64, limit int) []tenant.DeidCoverageScanRow {
+func (e *penv) coverageSeries(after int64, limit int) []tenant.DeidCoverageSeriesRow {
 	e.Helper()
-	scans, err := e.p.DeidCoverageScans(e.ctx, after, limit)
-	e.ok("DeidCoverageScans", err)
-	var rows []tenant.DeidCoverageScanRow
-	for _, s := range scans {
-		rows = append(rows, tenant.DeidCoverageScanRow{ID: s.ID, Instances: 2, Recorded: 1, Capped: 0, NotListed: 1})
+	seriesList, err := e.p.DeidCoverageSeries(e.ctx, after, limit)
+	e.ok("DeidCoverageSeries", err)
+	var rows []tenant.DeidCoverageSeriesRow
+	for _, s := range seriesList {
+		rows = append(rows, tenant.DeidCoverageSeriesRow{ID: s.ID, Instances: 2, Recorded: 1, Capped: 0, NotListed: 1})
 	}
 	return rows
 }
 
-// runCoverage counts every scan, in pages of three, giving each page the
+// runCoverage counts every series, in pages of three, giving each page the
 // elements, and returns the ended job.
 func (e *penv) runCoverage(id string, now int, elements []tenant.CoverageElement) tenant.Job {
 	e.Helper()
 	after := int64(0)
 	for page := 0; ; page++ {
-		rows := e.coverageScans(after, 3)
+		rows := e.coverageSeries(after, 3)
 		if len(rows) == 0 {
 			break
 		}
@@ -82,7 +82,7 @@ func (e *penv) runCoverage(id string, now int, elements []tenant.CoverageElement
 		if page == 0 {
 			els = elements
 		}
-		cj, err := e.p.ApplyDeidCoverage(e.ctx, tenant.DeidCoverageApply{JobID: id, After: after, Scans: rows, Elements: els, Now: at(now + page)})
+		cj, err := e.p.ApplyDeidCoverage(e.ctx, tenant.DeidCoverageApply{JobID: id, After: after, Series: rows, Elements: els, Now: at(now + page)})
 		e.ok("ApplyDeidCoverage", err)
 		after = cj.After
 	}
@@ -92,7 +92,7 @@ func (e *penv) runCoverage(id string, now int, elements []tenant.CoverageElement
 }
 
 // testDeidCoverageQueue guards the making of a coverage job: a queued job of
-// the kind that counts the tenant's scans, a second refused while the first
+// the kind that counts the tenant's series, a second refused while the first
 // has not ended, a job id taken a conflict, and a job that does not exist
 // NotFound; with no job ended there is no report.
 func testDeidCoverageQueue(e *penv) {
@@ -104,8 +104,8 @@ func testDeidCoverageQueue(e *penv) {
 		e.Fatalf("before any job: a job in progress %v (%v), want none", found, err)
 	}
 	j := e.queueCoverage("cv-1", 500)
-	if j.Kind != tenant.JobDeidCoverage || j.State != tenant.JobQueued || j.Counts.Scans != int64(len(searchFixture)) {
-		e.Fatalf("the job is %+v, want a queued deid_coverage job over %d scans", j, len(searchFixture))
+	if j.Kind != tenant.JobDeidCoverage || j.State != tenant.JobQueued || j.Counts.Series != int64(len(searchFixture)) {
+		e.Fatalf("the job is %+v, want a queued deid_coverage job over %d series", j, len(searchFixture))
 	}
 	cj, err := e.p.DeidCoverageJob(e.ctx, "cv-1")
 	e.ok("DeidCoverageJob", err)
@@ -125,7 +125,7 @@ func testDeidCoverageQueue(e *penv) {
 }
 
 // testDeidCoverageCounts guards the counting: the elements of the pages add
-// up, the job's counts are of scans read, and, once the job ended, the report
+// up, the job's counts are of series read, and, once the job ended, the report
 // is its elements in order of tag, creator, withheld and VR, paged by the
 // last element, with the counts of the job and no element lost.
 func testDeidCoverageCounts(e *penv) {
@@ -134,13 +134,13 @@ func testDeidCoverageCounts(e *penv) {
 	elements := []tenant.CoverageElement{coverageElement(0), coverageElement(1), coverageElement(2), coverageElement(4)}
 	ended := e.runCoverage(j.ID, 501, elements)
 	n := int64(len(searchFixture))
-	if ended.State != tenant.JobDone || ended.Counts.InstancesSent != n || ended.Counts.ScansDone != n || ended.Counts.InstancesRefused != 0 {
-		e.Fatalf("the ended job is %+v, want done with %d scans read", ended, n)
+	if ended.State != tenant.JobDone || ended.Counts.InstancesSent != n || ended.Counts.SeriesDone != n || ended.Counts.InstancesRefused != 0 {
+		e.Fatalf("the ended job is %+v, want done with %d series read", ended, n)
 	}
 	rep, found, err := e.p.DeidCoverageReport(e.ctx)
 	e.ok("DeidCoverageReport", err)
-	if !found || rep.JobID != j.ID || rep.Partial || rep.Scans != n || rep.ScansSkipped != 0 || rep.Instances != 2*n || rep.Recorded != n || rep.NotListed != n || rep.Elements != 4 {
-		e.Fatalf("the report is %+v (found %v), want %d scans, %d instances, %d recorded, %d not listed, 4 elements", rep, found, n, 2*n, n, n)
+	if !found || rep.JobID != j.ID || rep.Partial || rep.Series != n || rep.SeriesSkipped != 0 || rep.Instances != 2*n || rep.Recorded != n || rep.NotListed != n || rep.Elements != 4 {
+		e.Fatalf("the report is %+v (found %v), want %d series, %d instances, %d recorded, %d not listed, 4 elements", rep, found, n, 2*n, n, n)
 	}
 	var got []tenant.CoverageElement
 	var after *tenant.CoverageKey
@@ -173,33 +173,33 @@ func testDeidCoverageCounts(e *penv) {
 // testDeidCoverageResumes guards a restart in the middle of a job and a page
 // written twice: the job's place is the database's; a page that begins
 // elsewhere than the job stands is refused and writes nothing, its elements
-// with it; an element given on two pages is added up; and an end with scans
+// with it; an element given on two pages is added up; and an end with series
 // left is refused.
 func testDeidCoverageResumes(e *penv) {
 	e.backfillTenant(true)
 	j := e.queueCoverage("cv-1", 500)
-	first := e.coverageScans(0, 4)
+	first := e.coverageSeries(0, 4)
 	elem := coverageElement(0)
-	cj, err := e.p.ApplyDeidCoverage(e.ctx, tenant.DeidCoverageApply{JobID: j.ID, After: 0, Scans: first, Elements: []tenant.CoverageElement{elem}, Now: at(501)})
+	cj, err := e.p.ApplyDeidCoverage(e.ctx, tenant.DeidCoverageApply{JobID: j.ID, After: 0, Series: first, Elements: []tenant.CoverageElement{elem}, Now: at(501)})
 	e.ok("ApplyDeidCoverage", err)
 	if cj.Job.State != tenant.JobRunning || cj.After != first[len(first)-1].ID || cj.Elements != 1 || cj.Instances != 8 || cj.Recorded != 4 {
-		e.Fatalf("after a page the job is %+v, want running at scan %d with 1 element, 8 instances, 4 recorded", cj, first[len(first)-1].ID)
+		e.Fatalf("after a page the job is %+v, want running at series %d with 1 element, 8 instances, 4 recorded", cj, first[len(first)-1].ID)
 	}
 	got, err := e.p.DeidCoverageJob(e.ctx, j.ID)
 	e.ok("DeidCoverageJob", err)
 	if got.After != cj.After {
-		e.Fatalf("the job stands at scan %d, want %d", got.After, cj.After)
+		e.Fatalf("the job stands at series %d, want %d", got.After, cj.After)
 	}
 	// The same page again, as a runner that never saw its answer would write
 	// it: refused, and nothing is added.
-	_, err = e.p.ApplyDeidCoverage(e.ctx, tenant.DeidCoverageApply{JobID: j.ID, After: 0, Scans: first, Elements: []tenant.CoverageElement{elem}, Now: at(502)})
+	_, err = e.p.ApplyDeidCoverage(e.ctx, tenant.DeidCoverageApply{JobID: j.ID, After: 0, Series: first, Elements: []tenant.CoverageElement{elem}, Now: at(502)})
 	e.wantKind("a page that begins before the job's place", err, fault.Precondition)
-	rest := e.coverageScans(got.After, 100)
-	_, err = e.p.ApplyDeidCoverage(e.ctx, tenant.DeidCoverageApply{JobID: j.ID, After: rest[0].ID, Scans: rest[1:], Now: at(502)})
+	rest := e.coverageSeries(got.After, 100)
+	_, err = e.p.ApplyDeidCoverage(e.ctx, tenant.DeidCoverageApply{JobID: j.ID, After: rest[0].ID, Series: rest[1:], Now: at(502)})
 	e.wantKind("a page that begins after the job's place", err, fault.Precondition)
 	_, err = e.p.EndDeidCoverage(e.ctx, j.ID, at(503))
-	e.wantKind("an end with scans left to read", err, fault.Precondition)
-	again, err := e.p.ApplyDeidCoverage(e.ctx, tenant.DeidCoverageApply{JobID: j.ID, After: got.After, Scans: rest, Elements: []tenant.CoverageElement{elem}, Now: at(504)})
+	e.wantKind("an end with series left to read", err, fault.Precondition)
+	again, err := e.p.ApplyDeidCoverage(e.ctx, tenant.DeidCoverageApply{JobID: j.ID, After: got.After, Series: rest, Elements: []tenant.CoverageElement{elem}, Now: at(504)})
 	e.ok("ApplyDeidCoverage the rest", err)
 	if again.Elements != 1 || again.Instances != 2*int64(len(searchFixture)) {
 		e.Errorf("after every page the job is %+v, want 1 element and %d instances", again, 2*len(searchFixture))
@@ -215,7 +215,7 @@ func testDeidCoverageResumes(e *penv) {
 		e.Errorf("the element given on two pages is %+v, want 4 instances and 6 occurrences added up", els)
 	}
 	// An ended job takes no page, and ends again as it is.
-	_, err = e.p.ApplyDeidCoverage(e.ctx, tenant.DeidCoverageApply{JobID: j.ID, After: again.After, Scans: []tenant.DeidCoverageScanRow{{ID: again.After + 1}}, Now: at(506)})
+	_, err = e.p.ApplyDeidCoverage(e.ctx, tenant.DeidCoverageApply{JobID: j.ID, After: again.After, Series: []tenant.DeidCoverageSeriesRow{{ID: again.After + 1}}, Now: at(506)})
 	e.wantKind("a page after the end", err, fault.Precondition)
 	if again, err := e.p.EndDeidCoverage(e.ctx, j.ID, at(507)); err != nil || again.State != tenant.JobDone {
 		e.Errorf("a second end: %+v (%v), want the job as it is", again, err)
@@ -224,14 +224,14 @@ func testDeidCoverageResumes(e *penv) {
 
 // testDeidCoverageReplacesTheReport guards the report's replacement: a
 // second job's end makes its elements the report and drops the first's, and
-// a job that skipped a scan ends partial, said by the report.
+// a job that skipped a series ends partial, said by the report.
 func testDeidCoverageReplacesTheReport(e *penv) {
 	e.backfillTenant(true)
 	e.runCoverage(e.queueCoverage("cv-1", 500).ID, 501, []tenant.CoverageElement{coverageElement(0), coverageElement(1)})
 	j := e.queueCoverage("cv-2", 700)
-	rows := e.coverageScans(0, 100)
-	rows[0] = tenant.DeidCoverageScanRow{ID: rows[0].ID, Skipped: true}
-	_, err := e.p.ApplyDeidCoverage(e.ctx, tenant.DeidCoverageApply{JobID: j.ID, After: 0, Scans: rows, Elements: []tenant.CoverageElement{coverageElement(2)}, Now: at(701)})
+	rows := e.coverageSeries(0, 100)
+	rows[0] = tenant.DeidCoverageSeriesRow{ID: rows[0].ID, Skipped: true}
+	_, err := e.p.ApplyDeidCoverage(e.ctx, tenant.DeidCoverageApply{JobID: j.ID, After: 0, Series: rows, Elements: []tenant.CoverageElement{coverageElement(2)}, Now: at(701)})
 	e.ok("ApplyDeidCoverage", err)
 	// While the second job runs the first's report stands.
 	if rep, found, err := e.p.DeidCoverageReport(e.ctx); err != nil || !found || rep.JobID != "cv-1" || rep.Elements != 2 {
@@ -243,12 +243,12 @@ func testDeidCoverageReplacesTheReport(e *penv) {
 	e.ok("EndDeidCoverage", err)
 	n := int64(len(searchFixture))
 	if ended.State != tenant.JobPartial || ended.Counts.InstancesRefused != 1 || ended.Counts.InstancesSent != n-1 {
-		e.Fatalf("the ended job is %+v, want partial with 1 scan skipped", ended)
+		e.Fatalf("the ended job is %+v, want partial with 1 series skipped", ended)
 	}
 	rep, found, err := e.p.DeidCoverageReport(e.ctx)
 	e.ok("DeidCoverageReport", err)
-	if !found || rep.JobID != "cv-2" || !rep.Partial || rep.ScansSkipped != 1 || rep.Scans != n-1 || rep.Elements != 1 {
-		e.Fatalf("the report is %+v (found %v), want the second job's, partial, 1 scan skipped, 1 element", rep, found)
+	if !found || rep.JobID != "cv-2" || !rep.Partial || rep.SeriesSkipped != 1 || rep.Series != n-1 || rep.Elements != 1 {
+		e.Fatalf("the report is %+v (found %v), want the second job's, partial, 1 series skipped, 1 element", rep, found)
 	}
 	if old, err := e.p.DeidCoverageElements(e.ctx, "cv-1", nil, 10); err != nil || len(old) != 0 {
 		e.Errorf("the first job's elements are %v (%v), want none once the second ended", old, err)
@@ -264,8 +264,8 @@ func testDeidCoverageStops(e *penv) {
 	e.backfillTenant(true)
 	e.runCoverage(e.queueCoverage("cv-1", 500).ID, 501, []tenant.CoverageElement{coverageElement(0)})
 	j := e.queueCoverage("cv-2", 700)
-	rows := e.coverageScans(0, 2)
-	_, err := e.p.ApplyDeidCoverage(e.ctx, tenant.DeidCoverageApply{JobID: j.ID, After: 0, Scans: rows, Elements: []tenant.CoverageElement{coverageElement(1)}, Now: at(701)})
+	rows := e.coverageSeries(0, 2)
+	_, err := e.p.ApplyDeidCoverage(e.ctx, tenant.DeidCoverageApply{JobID: j.ID, After: 0, Series: rows, Elements: []tenant.CoverageElement{coverageElement(1)}, Now: at(701)})
 	e.ok("ApplyDeidCoverage", err)
 	_, err = e.p.StopDeidCoverage(e.ctx, j.ID, "", at(702))
 	e.wantKind("a stop with no reason", err, fault.Invalid)
@@ -292,26 +292,26 @@ func testDeidCoverageStops(e *penv) {
 	e.queueCoverage("cv-3", 800)
 }
 
-// testDeidCoverageValidates guards what a page may hold: scans in order of
+// testDeidCoverageValidates guards what a page may hold: series in order of
 // id and past its start, counts that agree, elements listed once with a VR
 // and a creator that can be written, and a page of at most a bound.
 func testDeidCoverageValidates(e *penv) {
 	e.backfillTenant(true)
 	j := e.queueCoverage("cv-1", 500)
-	rows := e.coverageScans(0, 2)
+	rows := e.coverageSeries(0, 2)
 	ask := func(what string, a tenant.DeidCoverageApply) {
 		e.Helper()
 		a.JobID, a.Now = j.ID, at(501)
-		if a.Scans == nil {
-			a.Scans = rows
+		if a.Series == nil {
+			a.Series = rows
 		}
 		_, err := e.p.ApplyDeidCoverage(e.ctx, a)
 		e.wantKind(what, err, fault.Invalid)
 	}
-	ask("an empty page", tenant.DeidCoverageApply{Scans: []tenant.DeidCoverageScanRow{}})
-	ask("scans out of order", tenant.DeidCoverageApply{Scans: []tenant.DeidCoverageScanRow{rows[1], rows[0]}})
-	ask("more recorded than read", tenant.DeidCoverageApply{Scans: []tenant.DeidCoverageScanRow{{ID: rows[0].ID, Instances: 1, Recorded: 2}}})
-	ask("a skipped scan with counts", tenant.DeidCoverageApply{Scans: []tenant.DeidCoverageScanRow{{ID: rows[0].ID, Skipped: true, Instances: 1}}})
+	ask("an empty page", tenant.DeidCoverageApply{Series: []tenant.DeidCoverageSeriesRow{}})
+	ask("series out of order", tenant.DeidCoverageApply{Series: []tenant.DeidCoverageSeriesRow{rows[1], rows[0]}})
+	ask("more recorded than read", tenant.DeidCoverageApply{Series: []tenant.DeidCoverageSeriesRow{{ID: rows[0].ID, Instances: 1, Recorded: 2}}})
+	ask("a skipped series with counts", tenant.DeidCoverageApply{Series: []tenant.DeidCoverageSeriesRow{{ID: rows[0].ID, Skipped: true, Instances: 1}}})
 	good := coverageElement(1)
 	ask("an element listed twice", tenant.DeidCoverageApply{Elements: []tenant.CoverageElement{good, good}})
 	bad := good
@@ -337,6 +337,6 @@ func testDeidCoverageValidates(e *penv) {
 	}
 	_, err := e.p.DeidCoverageElements(e.ctx, j.ID, nil, 0)
 	e.wantKind("a page of no elements", err, fault.Invalid)
-	_, err = e.p.DeidCoverageScans(e.ctx, 0, tenant.MaxDeidCoveragePage+1)
-	e.wantKind("a page of too many scans", err, fault.Invalid)
+	_, err = e.p.DeidCoverageSeries(e.ctx, 0, tenant.MaxDeidCoveragePage+1)
+	e.wantKind("a page of too many series", err, fault.Invalid)
 }

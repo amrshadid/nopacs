@@ -12,10 +12,10 @@ import (
 )
 
 // TestAReplicaBehindIsReportedAndMeasured guards the lag watch as the
-// server wires it per tenant: with the replica's place gone, so its scans
+// server wires it per tenant: with the replica's place gone, so its series
 // stay pending, and the server's clock two hours past their commit, the
 // tenant's feed gets one REPLICA_BEHIND event naming the replica and its
-// primary with the scans behind; the watchers of the feed are woken; and
+// primary with the series behind; the watchers of the feed are woken; and
 // the replica's lag shows in the metrics by tenant and replica.
 func TestAReplicaBehindIsReportedAndMeasured(t *testing.T) {
 	r := newWorkRig(t)
@@ -54,7 +54,7 @@ func TestAReplicaBehindIsReportedAndMeasured(t *testing.T) {
 		t.Fatal(err)
 	}
 	b := behind[0]
-	if len(page.Events) != 1 || b.Replica != "copy" || b.Primary != "main" || b.Recovered || b.ScansBehind < 1 ||
+	if len(page.Events) != 1 || b.Replica != "copy" || b.Primary != "main" || b.Recovered || b.SeriesBehind < 1 ||
 		time.Duration(b.LagMicros)*time.Microsecond < time.Hour {
 		t.Fatalf("the feed holds %d replica_behind events, the first %+v; want one, copy of main, behind past an hour", len(page.Events), b)
 	}

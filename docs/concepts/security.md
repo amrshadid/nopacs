@@ -103,12 +103,12 @@ which rule matched, a pattern's matches and a value's lengths would let it read 
 held value back one guess at a time; it tries the files it sends), `deid code` and
 lookup imports, an import's paths, the metadata and files of data archived as
 received, and backups and exports; quarantine records and receptions reach it
-without their UIDs as received. The catalog answers it a session or scan archived
+without their UIDs as received. The catalog answers it a study or series archived
 as received with its labels, counts, sizes and times, but without the values read
 from its files (the study and series UIDs, the study date, the modality, the
 series description and number): they are empty, `values_withheld` is true, and the
 command line prints "withheld". A filter on such a value never matches a
-session or scan archived as received, and an order by one lists them last.
+study or series archived as received, and an order by one lists them last.
 Its DICOMweb search of studies and series, with or without a condition, leaves
 out every study that holds an instance archived as received and every series in
 or of one, so pages and counts never show what was left out; its DICOMweb search
@@ -153,7 +153,7 @@ the archive keeps to answer for itself: `access.trusted-proxies`,
 `receiver.bind-addresses`, `receiver.ports`, `qr.caller-associations`,
 `qr.caller-finds-per-minute`, `storage.s3-endpoints`, `events.retention`,
 `retention.shorten-notice`, `retention.max-per-pass`,
-`retention.max-clock-step`, `deid.change-trial-sessions`, `scrub.interval`,
+`retention.max-clock-step`, `deid.change-trial-studies`, `scrub.interval`,
 `scrub.archive-sample`, `replica.repair` and `storage.reserve`, besides the
 quotas, `deid.base-profile`, `worklist.keep`, `worklist.expire` and
 `receiver.allow-as-received`. With any of them an outside service could lock
@@ -190,7 +190,7 @@ untried.
 A list that answers instance ids or storage keys (a job's failures, scrub
 findings, corrections and their holds, a sample of a storage) answers a
 masked key an instance's id only while the catalog holds that instance with
-the profile version that de-identified it, in a scan not marked as holding
+the profile version that de-identified it, in a series not marked as holding
 data archived as received; an instance archived as received, deleted or no
 longer found is withheld, since the record outlives it. Asked what became of
 an instance, it answers such an instance, and one deleted, as unknown.

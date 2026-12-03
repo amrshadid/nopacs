@@ -107,7 +107,7 @@ func jobPanels(c *ctx, j *v1.Job) []panelSpec {
 const maxTallies = 8
 
 // jobProgressLines draws a job's progress: a bar of the instances answered
-// out of those counted, each outcome with its size, and a bar of the scans
+// out of those counted, each outcome with its size, and a bar of the series
 // done, the numbers beside every bar.
 func jobProgressLines(c *ctx, j *v1.Job) func(inner int) []string {
 	return func(inner int) []string {
@@ -122,9 +122,9 @@ func jobProgressLines(c *ctx, j *v1.Job) func(inner int) []string {
 			words = num(output.JobDone(cn)) + " of " + num(cn.GetInstances()) + " instances answered"
 		}
 		meters := []meter{{"Answered", percentBar(output.JobDone(cn), cn.GetInstances(), barCells), words, t}}
-		if cn.GetScans() > 0 {
-			meters = append(meters, meter{"Scans", percentBar(cn.GetScansDone(), cn.GetScans(), barCells),
-				num(cn.GetScansDone()) + " of " + num(cn.GetScans()) + " scans done", toneNone})
+		if cn.GetSeries() > 0 {
+			meters = append(meters, meter{"Series", percentBar(cn.GetSeriesDone(), cn.GetSeries(), barCells),
+				num(cn.GetSeriesDone()) + " of " + num(cn.GetSeries()) + " series done", toneNone})
 		}
 		var ps []pair
 		if cn.GetInstances() > 0 {
@@ -139,7 +139,7 @@ func jobProgressLines(c *ctx, j *v1.Job) func(inner int) []string {
 		}
 		lines := measureRows(c, meters, ps, inner)
 		if !cn.GetListed() && !output.JobEnded(j.GetState()) {
-			lines = append(lines, hangLines("", c.st.faint("still listing the scans: the total grows"), inner)...)
+			lines = append(lines, hangLines("", c.st.faint("still listing the series: the total grows"), inner)...)
 		}
 		return lines
 	}
@@ -230,7 +230,7 @@ func failurePanels(c *ctx, f *v1.JobFailure) []panelSpec {
 	return []panelSpec{
 		rowsPanel(c, "Why", []pair{{"Why", output.JobFailureCode(f.GetCode())}, {"Peer status", orWords(status, "no answer from the peer")},
 			{"Detail", f.GetDetail()}, {"When", whenText(c, f.GetTime())}}),
-		rowsPanel(c, "What", []pair{{"Instance", f.GetInstanceId()}, {"Scan", f.GetSubjectLabel() + "/" + f.GetSessionLabel() + "/" + f.GetScanLabel()},
+		rowsPanel(c, "What", []pair{{"Instance", f.GetInstanceId()}, {"Series", f.GetPatientLabel() + "/" + f.GetStudyLabel() + "/" + f.GetSeriesLabel()},
 			{"SOP class", f.GetSopClassUid()}, {"Syntax", f.GetTransferSyntaxUid()}}),
 	}
 }

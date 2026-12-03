@@ -29,7 +29,7 @@ checks and at the end. An Orthanc made for it:
 orthanc": an instance sent twice is discarded by Orthanc and seen only
 there, so without it the checks of how many were sent twice are skipped.
 The proof sets Orthanc's log level to verbose for the run and puts it back.
---many is the size of the session stopped midway (400 by default).
+--many is the size of the study stopped midway (400 by default).
 --postgres (postgres://USER:PASSWORD@HOST:PORT/DB) and --psql (a command that
 runs psql against that server, such as "docker exec -i CONTAINER psql -U
 postgres") add a tenant on Postgres, in a database the proof makes and drops,
@@ -220,8 +220,8 @@ def compare(p, orthanc, held):
     return missing, byte_diff, elem_diff, whole, listed
 
 
-def send_session(p, orthanc, name, sender, held, labels):
-    """A whole session sent by one sender arrives in Orthanc complete and
+def send_study(p, orthanc, name, sender, held, labels):
+    """A whole study sent by one sender arrives in Orthanc complete and
     equal to what is archived."""
     orthanc.clear()
     t0 = time.time()
@@ -240,8 +240,8 @@ def send_session(p, orthanc, name, sender, held, labels):
 
 # ---- the steps ----
 
-def whole_session(p, orthanc, port):
-    """1 and 2: a session of five storage classes and five transfer syntaxes,
+def whole_study(p, orthanc, port):
+    """1 and 2: a study of five storage classes and five transfer syntaxes,
     archived from storescu, sent by DIMSE and then by STOW-RS."""
     series = [str(dcmread(os.path.join(sendkit.CORPUS, f), stop_before_pixels=True).SeriesInstanceUID) for f in CT]
     sources = [os.path.join(sendkit.CORPUS, f) for f in CT] + [corpus_path(f, p.args.pydicom_corpus) for f in OTHERS]
@@ -249,11 +249,11 @@ def whole_session(p, orthanc, port):
                            series_of=lambda i: series[i] if i < len(series) else i)
     held, labels = p.archive(port, files, study)
     kinds = {(str(d.SOPClassUID), str(d.file_meta.TransferSyntaxUID)) for d in (dcmread(f, stop_before_pixels=True) for f in files)}
-    print("     the session %s/%s: %d instances, %d storage classes, %d transfer syntaxes, %d series"
+    print("     the study %s/%s: %d instances, %d storage classes, %d transfer syntaxes, %d series"
           % (labels[0], labels[1], len(held), len({k[0] for k in kinds}), len({k[1] for k in kinds}),
              len({str(dcmread(f, stop_before_pixels=True).SeriesInstanceUID) for f in files})), flush=True)
-    send_session(p, orthanc, "1 a whole session sent by DIMSE arrives in Orthanc complete and equal", "orthanc", held, labels)
-    send_session(p, orthanc, "2 a whole session sent by STOW-RS arrives in Orthanc complete and equal", "web", held, labels)
+    send_study(p, orthanc, "1 a whole study sent by DIMSE arrives in Orthanc complete and equal", "orthanc", held, labels)
+    send_study(p, orthanc, "2 a whole study sent by STOW-RS arrives in Orthanc complete and equal", "web", held, labels)
 
 
 def restart(p, orthanc, port):
@@ -395,7 +395,7 @@ def deidentified(p, orthanc, port):
     deadline = time.time() + 180
     held = {}
     while time.time() < deadline:
-        studies = query(p.catalog(), "SELECT DISTINCT s.study_uid FROM scans s JOIN instances i ON i.scan_id = s.id "
+        studies = query(p.catalog(), "SELECT DISTINCT s.study_uid FROM series s JOIN instances i ON i.series_id = s.id "
                                              "WHERE i.profile_version_id IS NOT NULL")
         if studies:
             held, labels = archived(p.catalog(), p.storage(), studies[0]["study_uid"])
@@ -473,7 +473,7 @@ def main(argv):
     try:
         build_binaries(args.go, p.bin, p.sbin)
         orthanc.verbose()
-        scan_port, fwd_port, deid_port, peer_port, tls_port, later_port, dmg_port, pg_port, p.api_port = free_ports(9)
+        series_port, fwd_port, deid_port, peer_port, tls_port, later_port, dmg_port, pg_port, p.api_port = free_ports(9)
         rest = args.orthanc.split("://", 1)[1].split("/", 1)[0]
         rest_port = rest.rpartition(":")[2] or "80"
         p.m("init")
@@ -484,7 +484,7 @@ def main(argv):
         # that is nearly full, which says nothing about sending.
         p.m("setting", "set", "storage.reserve", "1%,1GiB")
         p.m("tenant", "create", "lab")
-        p.m("setting", "set", "receiver.ports", "%d,%d,%d" % (scan_port, fwd_port, deid_port), "--tenant", "lab")
+        p.m("setting", "set", "receiver.ports", "%d,%d,%d" % (series_port, fwd_port, deid_port), "--tenant", "lab")
         # A server started again (by p.serve) listens on the network too, for
         # the calls a key makes.
         p.end(signal.SIGTERM)
@@ -521,7 +521,7 @@ def main(argv):
             "--called-aet", "PEER", "--calling-aet", "NOPACS", "--enabled", *ident)
         for s in ("orthanc", "web"):
             print("     nopacs sender test lab %s: %s" % (s, p.m("sender", "test", "lab", s).strip().splitlines()[-1]), flush=True)
-        p.m("receiver", "add", "lab", "scanner", "--storage", "main", "--port", str(scan_port), "--aet", "ARCHIVE",
+        p.m("receiver", "add", "lab", "scanner", "--storage", "main", "--port", str(series_port), "--aet", "ARCHIVE",
             "--quiet-period", QUIET, "--allow-aet", "STORESCU", "--as-received", "--enabled")
         p.m("receiver", "add", "lab", "fwd", "--storage", "main", "--port", str(fwd_port), "--aet", "ARCHIVE",
             "--quiet-period", QUIET, "--allow-aet", "STORESCU", "--as-received", "--forward-to", "orthanc", "--enabled")
@@ -529,9 +529,9 @@ def main(argv):
         wait_up(p, "fwd")
         peer = Peer(peer_port)
 
-        whole_session(p, orthanc, scan_port)
-        sending_numbers.bench(p, orthanc, scan_port)
-        held, labels = restart(p, orthanc, scan_port)
+        whole_study(p, orthanc, series_port)
+        sending_numbers.bench(p, orthanc, series_port)
+        held, labels = restart(p, orthanc, series_port)
         fwd_held, fwd_labels = forwarding(p, orthanc, fwd_port)
         refusal(p, peer, fwd_held, fwd_labels)
         cancel_retry(p, orthanc, held, labels)
@@ -539,7 +539,7 @@ def main(argv):
         orthanc.clear()
         sending_faults.over_tls(p, tls_port, fwd_held, fwd_labels)
         sending_faults.down_then_up(p, later_port, fwd_held, fwd_labels)
-        sending_faults.damaged(p, dmg_port, scan_port)
+        sending_faults.damaged(p, dmg_port, series_port)
         sending_faults.resources_then_retry(p, peer, fwd_held, fwd_labels)
         orthanc.clear()
         j = p.wait_job(p.job("webauth", "%s/%s" % fwd_labels))

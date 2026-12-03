@@ -49,15 +49,15 @@ func TestServeAPartWithATextValueLongerThanThePrefix(t *testing.T) {
 		t.Fatalf("the pipeline was handed %d files, want the one sent, byte for byte", len(got))
 	}
 	mr := corpus(t, "MR_small.dcm")
-	class, instance, series := uidsOf(t, mr)
+	class, instance, seriesUID := uidsOf(t, mr)
 	h, err := header.Read(bytes.NewReader(mr), int64(len(mr)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	study, _ := h.UID(header.StudyUID)
+	studyUID, _ := h.UID(header.StudyUID)
 	told := r.sink.told[0]
-	if told.SOPClassUID != class || told.SOPInstanceUID != instance || told.SeriesUID != series ||
-		told.StudyUID != study || told.TransferSyntaxUID == "" {
+	if told.SOPClassUID != class || told.SOPInstanceUID != instance || told.SeriesUID != seriesUID ||
+		told.StudyUID != studyUID || told.TransferSyntaxUID == "" {
 		t.Errorf("the part was told as %+v", told)
 	}
 }

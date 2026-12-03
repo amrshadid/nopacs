@@ -50,7 +50,7 @@ func TestShippedMigrationsUnchanged(t *testing.T) {
 
 // shippedBaseline is the SHA-256 of migrations/master/0001_baseline.sql as
 // this change ships it.
-const shippedBaseline = "815f2790a9f1904fc7038062adc7efd780c6a4d5232ec28b13748fe02be3db05"
+const shippedBaseline = "abe53265c372a1acea42a9c1641abe58d23e78501e6593fa4f370c4645f35cdd"
 
 // TestNotMigrated guards that a store used before Migrate fails as
 // Unavailable with a message that says so, instead of a SQL error.

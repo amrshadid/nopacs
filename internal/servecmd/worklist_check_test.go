@@ -28,7 +28,7 @@ const pythonWorklistEnv = "NOPACS_CHECK_WORKLIST_PYTHON"
 // wlStepSpec is one synthetic scheduled procedure step of the check: an
 // invented patient, an order and its SPS item.
 type wlStepSpec struct {
-	name, id, accession, station, modality, date, time, sps, study string
+	name, id, accession, station, modality, date, time, sps, studyUID string
 }
 
 // wlSteps are the check's worklist: ten invented steps on four stations
@@ -63,7 +63,7 @@ func (s wlStepSpec) dicomJSON() map[string]any {
 		"00080005": str("CS", "ISO_IR 192"),
 		"00100010": map[string]any{"vr": "PN", "Value": []map[string]string{{"Alphabetic": s.name}}},
 		"00100020": str("LO", s.id), "00080050": str("SH", s.accession), "00401001": str("SH", "R"+s.id),
-		"00100030": str("DA", "19700101"), "00100040": str("CS", "O"), "0020000D": str("UI", s.study),
+		"00100030": str("DA", "19700101"), "00100040": str("CS", "O"), "0020000D": str("UI", s.studyUID),
 		// dcmtk's wlmscpfs answers only a step that holds the type 1 return
 		// keys, a Requested Procedure Description among them.
 		"00321060": str("LO", "invented requested procedure"),
@@ -122,7 +122,7 @@ type wlUIDs struct {
 // wlmscpfs serving the same steps as .wl files; MPPS by pynetdicom (an
 // N-CREATE with and without a UID, an intermediate and a final N-SET, every
 // refusal status with its detail, a discontinued one with reason 110514);
-// the steps follow their MPPS; session_completed comes once the images an
+// the steps follow their MPPS; study_completed comes once the images an
 // MPPS names arrive after its final N-SET, through a receiver that archives
 // as received and one that de-identifies, whose originals are then in no
 // file of the data directory (the SQLite database among them) or the
@@ -205,7 +205,7 @@ func newWorklistSite(t *testing.T, python, corpus, tenantFields string) *worklis
 		w.uids[k] = wlUIDs{Study: v.Study, Series: v.Series, SOP: v.SOP, Class: v.Class}
 	}
 	steps := slices.Clone(wlSteps)
-	steps[0].study, steps[4].study = w.uids["CT_small.dcm"].Study, w.uids["MR_small.dcm"].Study
+	steps[0].studyUID, steps[4].studyUID = w.uids["CT_small.dcm"].Study, w.uids["MR_small.dcm"].Study
 
 	w.dataDir = shortDir(t)
 	if _, err := run(t, nil, "init", "--data-dir", w.dataDir); err != nil {

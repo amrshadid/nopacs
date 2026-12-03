@@ -26,7 +26,7 @@ if _version_not_supported:
 
 
 class SearchServiceStub:
-    """SearchService finds the subjects, sessions and scans of a tenant by a
+    """SearchService finds the patients, studies and series of a tenant by a
     condition on the values their files hold, in the condition language a
     receiver's routing rules are written in. It reads the tenant's database
     alone, never a storage.
@@ -37,29 +37,29 @@ class SearchServiceStub:
     	  and SliceThickness between 0.8 and 1.2
 
     Its leaves compare an attribute (a DICOM keyword or tag) or a catalog
-    field (session.date, subject.label, calling_ae, called_ae,
-    session.receiver) with a value: =, == (exact), !=, in, <, <=, >, >=,
+    field (study.date, patient.label, calling_ae, called_ae,
+    study.receiver) with a value: =, == (exact), !=, in, <, <=, >, >=,
     between, prefix, like (with "*" and "?"), contains, words, present and
     absent; "and", "or" and "not" join them. "has" and "every" reach across
-    levels: `has scan (Modality == "CT")` asks of a session that it holds a
-    scan of that modality, `every scan (...)` that all its scans meet a
-    condition, and the same of a subject's sessions. A text comparison with
+    levels: `has series (Modality == "CT")` asks of a study that it holds a
+    series of that modality, `every series (...)` that all its series meet a
+    condition, and the same of a patient's studies. A text comparison with
     "=" ignores case and accents; "==" does not.
 
-    What is searchable. The search tables hold, for each scan, a column for
+    What is searchable. The search tables hold, for each series, a column for
     each attribute listed by ListSearchAttributes, read from the header of the
-    scan's file with the lowest SOP Instance UID as the archive keeps it (de-
+    series' file with the lowest SOP Instance UID as the archive keeps it (de-
     identified, never the original a profile changed), so a series is
     described by one of its files: an attribute that varies inside a series
-    describes that file. A session's date, its receiver and AE titles, and a
-    subject's label are the catalog's.
+    describes that file. A study's date, its receiver and AE titles, and a
+    patient's label are the catalog's.
 
     Indexes. A search is refused as invalid, with a message that names the
     attribute to index, unless an index serves it: an "and" is served when one
     of its parts is, an "or" when every part is, and a "not" alone never; a
     "contains", "words" or a "like" pattern needs three characters in a row
     between its wildcards; "matches" is for routing and is never served. So a
-    page costs about the same at ten thousand scans as at ten million, and a
+    page costs about the same at ten thousand series as at ten million, and a
     client learns at once what cannot be asked.
 
     Pages, counts and facets. A page is of the rows of one level in the order
@@ -71,14 +71,14 @@ class SearchServiceStub:
     precondition failure that names the setting.
 
     Masked keys. A key that may not learn original values (access.proto, masked
-    keys) never finds a scan archived as received, nor a session holding one:
+    keys) never finds a series archived as received, nor a study holding one:
     such rows match no condition, are in no count or facet, and are never
     answered, since which rows a condition keeps would tell the values of the
     files. Everything else is searched as for any key. The exclusion is of
     whole rows, also for a condition on a label only.
 
-    An attribute added to the search tables after scans were archived is
-    searchable once those scans have been read for it (a search job); a search
+    An attribute added to the search tables after series were archived is
+    searchable once those series have been read for it (a search job); a search
     that names it before then is refused as a precondition failure.
     """
 
@@ -106,7 +106,7 @@ class SearchServiceStub:
 
 
 class SearchServiceServicer:
-    """SearchService finds the subjects, sessions and scans of a tenant by a
+    """SearchService finds the patients, studies and series of a tenant by a
     condition on the values their files hold, in the condition language a
     receiver's routing rules are written in. It reads the tenant's database
     alone, never a storage.
@@ -117,29 +117,29 @@ class SearchServiceServicer:
     	  and SliceThickness between 0.8 and 1.2
 
     Its leaves compare an attribute (a DICOM keyword or tag) or a catalog
-    field (session.date, subject.label, calling_ae, called_ae,
-    session.receiver) with a value: =, == (exact), !=, in, <, <=, >, >=,
+    field (study.date, patient.label, calling_ae, called_ae,
+    study.receiver) with a value: =, == (exact), !=, in, <, <=, >, >=,
     between, prefix, like (with "*" and "?"), contains, words, present and
     absent; "and", "or" and "not" join them. "has" and "every" reach across
-    levels: `has scan (Modality == "CT")` asks of a session that it holds a
-    scan of that modality, `every scan (...)` that all its scans meet a
-    condition, and the same of a subject's sessions. A text comparison with
+    levels: `has series (Modality == "CT")` asks of a study that it holds a
+    series of that modality, `every series (...)` that all its series meet a
+    condition, and the same of a patient's studies. A text comparison with
     "=" ignores case and accents; "==" does not.
 
-    What is searchable. The search tables hold, for each scan, a column for
+    What is searchable. The search tables hold, for each series, a column for
     each attribute listed by ListSearchAttributes, read from the header of the
-    scan's file with the lowest SOP Instance UID as the archive keeps it (de-
+    series' file with the lowest SOP Instance UID as the archive keeps it (de-
     identified, never the original a profile changed), so a series is
     described by one of its files: an attribute that varies inside a series
-    describes that file. A session's date, its receiver and AE titles, and a
-    subject's label are the catalog's.
+    describes that file. A study's date, its receiver and AE titles, and a
+    patient's label are the catalog's.
 
     Indexes. A search is refused as invalid, with a message that names the
     attribute to index, unless an index serves it: an "and" is served when one
     of its parts is, an "or" when every part is, and a "not" alone never; a
     "contains", "words" or a "like" pattern needs three characters in a row
     between its wildcards; "matches" is for routing and is never served. So a
-    page costs about the same at ten thousand scans as at ten million, and a
+    page costs about the same at ten thousand series as at ten million, and a
     client learns at once what cannot be asked.
 
     Pages, counts and facets. A page is of the rows of one level in the order
@@ -151,19 +151,19 @@ class SearchServiceServicer:
     precondition failure that names the setting.
 
     Masked keys. A key that may not learn original values (access.proto, masked
-    keys) never finds a scan archived as received, nor a session holding one:
+    keys) never finds a series archived as received, nor a study holding one:
     such rows match no condition, are in no count or facet, and are never
     answered, since which rows a condition keeps would tell the values of the
     files. Everything else is searched as for any key. The exclusion is of
     whole rows, also for a condition on a label only.
 
-    An attribute added to the search tables after scans were archived is
-    searchable once those scans have been read for it (a search job); a search
+    An attribute added to the search tables after series were archived is
+    searchable once those series have been read for it (a search job); a search
     that names it before then is refused as a precondition failure.
     """
 
     def Search(self, request, context):
-        """Search answers a page of the subjects, sessions or scans of a tenant that
+        """Search answers a page of the patients, studies or series of a tenant that
         meet a condition, with a count and the values of one field when asked.
 
         Role: reader on the tenant.
@@ -201,8 +201,8 @@ class SearchServiceServicer:
 
     def BackfillAttribute(self, request, context):
         """BackfillAttribute makes the job (SearchBackfillJob) that fills the search
-        tables for the scans archived before an attribute was added: it reads each
-        scan's metadata file and writes the scan's search row as the archive
+        tables for the series archived before an attribute was added: it reads each
+        series' metadata file and writes the series' search row as the archive
         writes it, then makes every attribute still being filled ready to search
         and analyzes the table. The attribute named must be one of those being
         filled. The job is the tenant's one at a time, resumes where it stood
@@ -253,7 +253,7 @@ def add_SearchServiceServicer_to_server(servicer, server):
 
  # This class is part of an EXPERIMENTAL API.
 class SearchService:
-    """SearchService finds the subjects, sessions and scans of a tenant by a
+    """SearchService finds the patients, studies and series of a tenant by a
     condition on the values their files hold, in the condition language a
     receiver's routing rules are written in. It reads the tenant's database
     alone, never a storage.
@@ -264,29 +264,29 @@ class SearchService:
     	  and SliceThickness between 0.8 and 1.2
 
     Its leaves compare an attribute (a DICOM keyword or tag) or a catalog
-    field (session.date, subject.label, calling_ae, called_ae,
-    session.receiver) with a value: =, == (exact), !=, in, <, <=, >, >=,
+    field (study.date, patient.label, calling_ae, called_ae,
+    study.receiver) with a value: =, == (exact), !=, in, <, <=, >, >=,
     between, prefix, like (with "*" and "?"), contains, words, present and
     absent; "and", "or" and "not" join them. "has" and "every" reach across
-    levels: `has scan (Modality == "CT")` asks of a session that it holds a
-    scan of that modality, `every scan (...)` that all its scans meet a
-    condition, and the same of a subject's sessions. A text comparison with
+    levels: `has series (Modality == "CT")` asks of a study that it holds a
+    series of that modality, `every series (...)` that all its series meet a
+    condition, and the same of a patient's studies. A text comparison with
     "=" ignores case and accents; "==" does not.
 
-    What is searchable. The search tables hold, for each scan, a column for
+    What is searchable. The search tables hold, for each series, a column for
     each attribute listed by ListSearchAttributes, read from the header of the
-    scan's file with the lowest SOP Instance UID as the archive keeps it (de-
+    series' file with the lowest SOP Instance UID as the archive keeps it (de-
     identified, never the original a profile changed), so a series is
     described by one of its files: an attribute that varies inside a series
-    describes that file. A session's date, its receiver and AE titles, and a
-    subject's label are the catalog's.
+    describes that file. A study's date, its receiver and AE titles, and a
+    patient's label are the catalog's.
 
     Indexes. A search is refused as invalid, with a message that names the
     attribute to index, unless an index serves it: an "and" is served when one
     of its parts is, an "or" when every part is, and a "not" alone never; a
     "contains", "words" or a "like" pattern needs three characters in a row
     between its wildcards; "matches" is for routing and is never served. So a
-    page costs about the same at ten thousand scans as at ten million, and a
+    page costs about the same at ten thousand series as at ten million, and a
     client learns at once what cannot be asked.
 
     Pages, counts and facets. A page is of the rows of one level in the order
@@ -298,14 +298,14 @@ class SearchService:
     precondition failure that names the setting.
 
     Masked keys. A key that may not learn original values (access.proto, masked
-    keys) never finds a scan archived as received, nor a session holding one:
+    keys) never finds a series archived as received, nor a study holding one:
     such rows match no condition, are in no count or facet, and are never
     answered, since which rows a condition keeps would tell the values of the
     files. Everything else is searched as for any key. The exclusion is of
     whole rows, also for a condition on a label only.
 
-    An attribute added to the search tables after scans were archived is
-    searchable once those scans have been read for it (a search job); a search
+    An attribute added to the search tables after series were archived is
+    searchable once those series have been read for it (a search job); a search
     that names it before then is refused as a precondition failure.
     """
 

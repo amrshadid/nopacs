@@ -43,16 +43,16 @@ func (r *rig) gone(before []string) []string {
 // the backup and undone after it: the undo's record, written only once the
 // database's undo committed, proves it, so the restore undoes the row as an
 // undo does (undone, not unresolved, naming nothing an arrival is held
-// for), the subject is in the rebuilt catalog, and the purge pass after the
+// for), the patient is in the rebuilt catalog, and the purge pass after the
 // grace period removes nothing, on each database type. Kept committed, the
 // purge would remove data the tenant took the delete of back.
 func TestRestoreUndoesADeleteUndoneAfterItsBackup(t *testing.T) {
 	onBoth(t, func(t *testing.T, pg bool) {
 		r := newRig(t, pg)
 		r.archive(studyFiles...)
-		all := r.subjects(r.p)
+		all := r.patients(r.p)
 		e := r.engine()
-		c := r.deleteSubject(e, all[0])
+		c := r.deletePatient(e, all[0])
 		path, _ := r.backup()
 		if _, err := e.Undo(r.ctx, c.ID, "deleted by mistake", r.audit(), nil); err != nil {
 			t.Fatal(err)
@@ -70,11 +70,11 @@ func TestRestoreUndoesADeleteUndoneAfterItsBackup(t *testing.T) {
 		if res := rep.Tenants[0]; res.Moved != 1 || res.Disagreed != 0 {
 			t.Errorf("the tenant's reconcile is %+v", res)
 		}
-		if subs := r.subjects(r.p); !slices.Equal(subs, all) {
-			t.Fatalf("the restored catalog holds %v, want every subject %v", subs, all)
+		if subs := r.patients(r.p); !slices.Equal(subs, all) {
+			t.Fatalf("the restored catalog holds %v, want every patient %v", subs, all)
 		}
-		if match, err := r.p.DeletedMatches(r.ctx, tenant.DeletedProbe{Subject: all[0], StudyUID: "1.2.3"}); err != nil || match.Subject != "" {
-			t.Errorf("the undone delete still names its subject: %+v (%v)", match, err)
+		if match, err := r.p.DeletedMatches(r.ctx, tenant.DeletedProbe{Patient: all[0], StudyUID: "1.2.3"}); err != nil || match.Patient != "" {
+			t.Errorf("the undone delete still names its patient: %+v (%v)", match, err)
 		}
 		later := r.engineAt(func() time.Time { return time.Now().Add(72 * time.Hour) })
 		if _, err := later.PurgeDue(r.ctx); err != nil {
@@ -134,28 +134,28 @@ func TestRestoreMovesAReplaceWithWhatItsPublishWrites(t *testing.T) {
 
 // TestRestoreMovesADeleteAnUndoShowsAgain guards a delete the backup holds
 // prepared and the restore moves to committed: it hides what the backup's
-// catalog holds of its subject as its publish does, so the rebuilt catalog
-// leaves the subject out and an undo after the restore puts it back, on
+// catalog holds of its patient as its publish does, so the rebuilt catalog
+// leaves the patient out and an undo after the restore puts it back, on
 // each database type.
 func TestRestoreMovesADeleteAnUndoShowsAgain(t *testing.T) {
 	onBoth(t, func(t *testing.T, pg bool) {
 		r := newRig(t, pg)
 		r.archive(studyFiles...)
-		all := r.subjects(r.p)
+		all := r.patients(r.p)
 		var path string
 		e := r.engineOver(beforeCommit{Corrections: r.p, step: func() error {
 			path, _ = r.backup()
 			return nil
 		}})
-		del := r.deleteSubject(e, all[0])
+		del := r.deletePatient(e, all[0])
 		if _, err := r.restoreFresh(path); err != nil {
 			t.Fatalf("the restore failed: %v", err)
 		}
 		if d, err := r.p.Correction(r.ctx, del.ID); err != nil || d.State != record.StateCommitted || !d.Unresolved {
 			t.Fatalf("after the restore the delete is %s, unresolved %v (%v); want committed, unresolved", d.State, d.Unresolved, err)
 		}
-		if subs := r.subjects(r.p); slices.Contains(subs, all[0]) {
-			t.Fatalf("after the restore the catalog holds the deleted subject: %v", subs)
+		if subs := r.patients(r.p); slices.Contains(subs, all[0]) {
+			t.Fatalf("after the restore the catalog holds the deleted patient: %v", subs)
 		}
 		if err := r.engine().Recover(r.ctx); err != nil {
 			t.Fatal(err)
@@ -163,34 +163,34 @@ func TestRestoreMovesADeleteAnUndoShowsAgain(t *testing.T) {
 		if _, err := r.engine().Undo(r.ctx, del.ID, "deleted by mistake", r.audit(), nil); err != nil {
 			t.Fatalf("the moved delete cannot be undone: %v", err)
 		}
-		if subs := r.subjects(r.p); !slices.Equal(subs, all) {
-			t.Fatalf("after the undo the catalog holds %v, want every subject %v", subs, all)
+		if subs := r.patients(r.p); !slices.Equal(subs, all) {
+			t.Fatalf("after the undo the catalog holds %v, want every patient %v", subs, all)
 		}
 	})
 }
 
 // TestRestoreAdoptsADeleteAnUndoShowsAgain guards a delete made after the
 // backup, which the restore adopts from its record alone: it hides what the
-// backup's catalog holds of its subject as its publish does, so an undo
-// after the restore puts the subject back, on each database type.
+// backup's catalog holds of its patient as its publish does, so an undo
+// after the restore puts the patient back, on each database type.
 func TestRestoreAdoptsADeleteAnUndoShowsAgain(t *testing.T) {
 	onBoth(t, func(t *testing.T, pg bool) {
 		r := newRig(t, pg)
 		r.archive(studyFiles...)
-		all := r.subjects(r.p)
+		all := r.patients(r.p)
 		path, _ := r.backup()
-		del := r.deleteSubject(r.engine(), all[0])
+		del := r.deletePatient(r.engine(), all[0])
 		if _, err := r.restoreFresh(path); err != nil {
 			t.Fatalf("the restore failed: %v", err)
 		}
-		if subs := r.subjects(r.p); slices.Contains(subs, all[0]) {
-			t.Fatalf("after the restore the catalog holds the deleted subject: %v", subs)
+		if subs := r.patients(r.p); slices.Contains(subs, all[0]) {
+			t.Fatalf("after the restore the catalog holds the deleted patient: %v", subs)
 		}
 		if _, err := r.engine().Undo(r.ctx, del.ID, "deleted by mistake", r.audit(), nil); err != nil {
 			t.Fatalf("the adopted delete cannot be undone: %v", err)
 		}
-		if subs := r.subjects(r.p); !slices.Equal(subs, all) {
-			t.Fatalf("after the undo the catalog holds %v, want every subject %v", subs, all)
+		if subs := r.patients(r.p); !slices.Equal(subs, all) {
+			t.Fatalf("after the undo the catalog holds %v, want every patient %v", subs, all)
 		}
 	})
 }

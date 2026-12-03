@@ -11,26 +11,26 @@ import (
 // them.
 
 // relabelRow is a committed relabel or move of the table relabels: a move
-// of one session names the subject it went under as newSubject; a merge is
-// a subject's row, its new label the subject merged into.
+// of one study names the patient it went under as newPatient; a merge is
+// a patient's row, its new label the patient merged into.
 type relabelRow struct {
-	id, level, to, newSubject string
+	id, level, to, newPatient string
 	old                       label.Path
 }
 
 // moves reports whether the row moved the labels p, and returns p as it
-// left them (tenant.RelabelMoves, then a move's new subject).
+// left them (tenant.RelabelMoves, then a move's new patient).
 func (r relabelRow) moves(p label.Path) (label.Path, bool) {
 	at, ok := tenant.RelabelMoves(r.level, r.old, r.to, p)
-	if ok && r.newSubject != "" {
-		at.Subject = r.newSubject
+	if ok && r.newPatient != "" {
+		at.Patient = r.newPatient
 	}
 	return at, ok
 }
 
 // RelabeledTo implements tenant.Corrections. It reads in one transaction,
 // so the relabels it follows and the catalog row it ends on are one state
-// of the tenant. Each step reads the relabels of the subject the labels
+// of the tenant. Each step reads the relabels of the patient the labels
 // name at that step; a tenant holds few relabels, made by a person each.
 func (k Sending) RelabeledTo(ctx context.Context, p label.Path) (tenant.Relabeled, bool, error) {
 	if err := tenant.ValidateRelabelLookup(p); err != nil {
@@ -87,12 +87,12 @@ func (k Sending) RelabeledTo(ctx context.Context, p label.Path) (tenant.Relabele
 // committed, so it ends.
 func relabelsMoving(ctx context.Context, tx SendingTx, p label.Path, after string) ([]relabelRow, error) {
 	var out []relabelRow
-	err := tx.Query(ctx, `SELECT r.correction_id, r.level, r.old_subject, r.old_session, r.old_scan, r.new_label, r.new_subject
+	err := tx.Query(ctx, `SELECT r.correction_id, r.level, r.old_patient, r.old_study, r.old_series, r.new_label, r.new_patient
 		FROM relabels AS r JOIN corrections AS c ON c.id = r.correction_id
-		WHERE r.old_subject = ? AND r.correction_id > ? AND c.state IN ('committed', 'purging', 'purged')
-		ORDER BY r.correction_id`, []any{p.Subject, after}, func(row Row) error {
+		WHERE r.old_patient = ? AND r.correction_id > ? AND c.state IN ('committed', 'purging', 'purged')
+		ORDER BY r.correction_id`, []any{p.Patient, after}, func(row Row) error {
 		var r relabelRow
-		if err := row.Scan(&r.id, &r.level, &r.old.Subject, &r.old.Session, &r.old.Scan, &r.to, &r.newSubject); err != nil {
+		if err := row.Scan(&r.id, &r.level, &r.old.Patient, &r.old.Study, &r.old.Series, &r.to, &r.newPatient); err != nil {
 			return err
 		}
 		if _, moves := r.moves(p); moves {
@@ -103,20 +103,20 @@ func relabelsMoving(ctx context.Context, tx SendingTx, p label.Path, after strin
 	return out, err
 }
 
-// catalogHolds reports whether the catalog holds now the subject, session
-// or scan the labels p name, compared exactly: a delete published since
+// catalogHolds reports whether the catalog holds now the patient, study
+// or series the labels p name, compared exactly: a delete published since
 // the relabel has hidden it otherwise.
 func catalogHolds(ctx context.Context, tx SendingTx, p label.Path) (bool, error) {
 	var one int
 	switch {
-	case p.Scan != "":
-		return tx.QueryRow(ctx, `SELECT 1 FROM scans AS c JOIN sessions AS s ON s.id = c.session_id JOIN subjects AS u ON u.id = s.subject_id
+	case p.Series != "":
+		return tx.QueryRow(ctx, `SELECT 1 FROM series AS c JOIN studies AS s ON s.id = c.study_id JOIN patients AS u ON u.id = s.patient_id
 			WHERE u.folded = ? AND u.label = ? AND s.folded = ? AND s.label = ? AND c.folded = ? AND c.label = ?`,
-			[]any{label.Fold(p.Subject), p.Subject, label.Fold(p.Session), p.Session, label.Fold(p.Scan), p.Scan}, &one)
-	case p.Session != "":
-		return tx.QueryRow(ctx, `SELECT 1 FROM sessions AS s JOIN subjects AS u ON u.id = s.subject_id
+			[]any{label.Fold(p.Patient), p.Patient, label.Fold(p.Study), p.Study, label.Fold(p.Series), p.Series}, &one)
+	case p.Study != "":
+		return tx.QueryRow(ctx, `SELECT 1 FROM studies AS s JOIN patients AS u ON u.id = s.patient_id
 			WHERE u.folded = ? AND u.label = ? AND s.folded = ? AND s.label = ?`,
-			[]any{label.Fold(p.Subject), p.Subject, label.Fold(p.Session), p.Session}, &one)
+			[]any{label.Fold(p.Patient), p.Patient, label.Fold(p.Study), p.Study}, &one)
 	}
-	return tx.QueryRow(ctx, `SELECT 1 FROM subjects WHERE folded = ? AND label = ?`, []any{label.Fold(p.Subject), p.Subject}, &one)
+	return tx.QueryRow(ctx, `SELECT 1 FROM patients WHERE folded = ? AND label = ?`, []any{label.Fold(p.Patient), p.Patient}, &one)
 }

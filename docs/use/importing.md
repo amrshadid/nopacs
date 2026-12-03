@@ -25,7 +25,7 @@ the naming rule, de-identified or archived as received, routed, and quarantined
 for whatever the pipeline finds, with the same events. An import never writes,
 moves or deletes anything in the directory it reads.
 
-Which scan a file belongs to is decided by the file's own Study and Series
+Which series a file belongs to is decided by the file's own Study and Series
 Instance UIDs, as for every reception. The path and the map file only *name*:
 they supply label text. Every label still has to pass the label rule, or the
 file is quarantined as `bad_label`; a label is never cleaned up.
@@ -102,10 +102,10 @@ A receiver's *layout* says whether and how a file's path is read.
   folder*.
 
 The naming rule uses a pattern's parts like any other part: `{project}`,
-`{session}`, `{scan}`. A file whose path the pattern does not match is skipped as
+`{study}`, `{series}`. A file whose path the pattern does not match is skipped as
 `outside_layout`.
 
-For example, a tree kept as `<study>/<session>/series/<scan>/<file>`:
+For example, a tree kept as `<trial>/<visit>/series/<series>/<file>`:
 
 ```text
 /mnt/old-archive/
@@ -124,17 +124,17 @@ For example, a tree kept as `<study>/<session>/series/<scan>/<file>`:
 is read by the pattern
 
 ```text
-^(?P<study>[^/]+)/(?P<session>[^/]+)/series/(?P<scan>[^/]+)/[^/]+$
+^(?P<trial>[^/]+)/(?P<visit>[^/]+)/series/(?P<series>[^/]+)/[^/]+$
 ```
 
-with `unit_depth` 2, so each `<study>/<session>` folder is one unit, and a naming
-rule such as session `{study}_{session}`, scan `{scan}`. The study is part of the
-session label because a session label that is unique only inside one study would
-collide with another study's in the same tenant.
+with `unit_depth` 2, so each `<trial>/<visit>` folder is one unit, and a naming
+rule such as study `{trial}_{visit}`, series `{series}`. The trial is part of the
+study label because a visit name that is unique only inside one trial would
+collide with another trial's in the same tenant.
 
 ## The map file
 
-A tree often names its sessions but not their subjects: the system that wrote it
+A tree often names its studies but not their patients: the system that wrote it
 kept that elsewhere. A *map* is a table that gives one part from others.
 
 It is a CSV file (RFC 4180), UTF-8 (a byte order mark is allowed), whose first row
@@ -146,10 +146,10 @@ or not at all:
 | `map_key_columns` | Header names of the key columns, matched byte for byte, 1 to 8, each once |
 | `map_key_parts` | The layout's parts that form a file's key, in the same count and order as the columns |
 | `map_value_column` | The header name of the column that holds the value (not one of the key columns) |
-| `map_gives` | The part the map fills, such as `subject` |
+| `map_gives` | The part the map fills, such as `patient` |
 
-Take the tree `<project>/<session>/<file>`, read by
-`^(?P<project>[^/]+)/(?P<session>[^/]+)/[^/]+$`, and a map with columns `proj`,
+Take the tree `<project>/<study>/<file>`, read by
+`^(?P<project>[^/]+)/(?P<study>[^/]+)/[^/]+$`, and a map with columns `proj`,
 `visit` and `participant`:
 
 ```text
@@ -158,10 +158,10 @@ trial-a,visit1,P-017
 trial-a,visit2,P-017
 ```
 
-With `map_key_columns` `[proj, visit]`, `map_key_parts` `[project, session]`,
-`map_value_column` `participant` and `map_gives` `subject`, each file gets the
-`{subject}` of the row whose `proj` and `visit` equal the file's project and
-session. The naming rule can then say subject `{project}_{subject}`.
+With `map_key_columns` `[proj, visit]`, `map_key_parts` `[project, study]`,
+`map_value_column` `participant` and `map_gives` `patient`, each file gets the
+`{patient}` of the row whose `proj` and `visit` equal the file's project and
+study. The naming rule can then say patient `{project}_{patient}`.
 
 Other columns are ignored. Every row has as many cells as the header, and its key
 and value cells are not empty. A key may be listed twice with the same value; a
@@ -182,7 +182,7 @@ A refusal names the line at fault by its number and says what is wrong. It never
 repeats a cell, the header or the file's path, because a map holds labels as the
 source kept them, and they can be names.
 
-A file whose key is not a row of the map is skipped as `unmapped_session`. That is
+A file whose key is not a row of the map is skipped as `unmapped_study`. That is
 deliberate: a folder the source system deleted from its records is not brought
 back to life.
 
@@ -197,7 +197,7 @@ refuses a rule that uses a part nobody gives, or a part two sources would both
 fill. A label from a header needs nothing special: `{project}_{PatientName}` is an
 ordinary template.
 
-A session that already has a label keeps it, whatever a path now says; such files
+A study that already has a label keeps it, whatever a path now says; such files
 are counted as `label_differs` and are archived under the first label.
 
 ## Units, the cursor and resuming
@@ -269,7 +269,7 @@ through `ListImportUnits`) holds:
 | `failed` | The file's reception failed (`nopacs reception retry` can move it back) |
 | `discarded` | The file's reception was discarded by a person |
 | `processing` | Handed in, not yet decided |
-| `label_differs` | Archived into a session that keeps a different, earlier label |
+| `label_differs` | Archived into a study that keeps a different, earlier label |
 
 ### The two identities
 
@@ -296,7 +296,7 @@ tree again after a correction does not bring an old version back.
 |---|---|
 | `not_part10` | The first 132 bytes are not a Part 10 preamble and `DICM` (PS3.10 7.1): not DICOM, or a data set without its file header. Never reaches quarantine, so a tree's notes, images and index files do not fill it |
 | `outside_layout` | The path does not match the layout's pattern |
-| `unmapped_session` | The file's key is not a row of the map |
+| `unmapped_study` | The file's key is not a row of the map |
 | `directory_too_wide` | The directory has more entries than `import.max-dir-entries`; counted once |
 | `unreadable` | Could not be opened or read (permission, input or output error, removed during the run) |
 | `not_regular` | A symbolic link, device, socket or pipe; never followed. On Unix systems also a file with more than one hard link, and a file or directory on another file system than the root's |
@@ -322,7 +322,7 @@ The final state is:
 
 - **done**: every file found has an outcome and none was quarantined, lost, failed
   or discarded, or skipped as `unreadable`, `too_large`, `directory_too_wide`,
-  `path_too_long` or `bad_name`. Files skipped by design (`not_part10`, `outside_layout`, `unmapped_session`,
+  `path_too_long` or `bad_name`. Files skipped by design (`not_part10`, `outside_layout`, `unmapped_study`,
   `not_regular`) leave it done.
 - **partial**: otherwise.
 - **failed**: a unit's attempts ran out, or its root was unavailable. What it had
@@ -366,12 +366,12 @@ and `--map-file` together describe a map):
 
 ```sh
 nopacs receiver create lab1 old-tree --type import --storage main --root old \
-    --layout pattern --pattern '^(?P<project>[^/]+)/(?P<session>[^/]+)/.+$' --unit-depth 2 \
-    --naming-subject '{project}_{subject}' --naming-session '{project}_{session}' \
-    --naming-scan '{#SeriesInstanceUID}' --map-file subjects.csv \
+    --layout pattern --pattern '^(?P<project>[^/]+)/(?P<study>[^/]+)/.+$' --unit-depth 2 \
+    --naming-patient '{project}_{patient}' --naming-study '{project}_{study}' \
+    --naming-series '{#SeriesInstanceUID}' --map-file patients.csv \
     --map-key-column project --map-key-column label \
-    --map-key-part project --map-key-part session \
-    --map-value-column subject_label --map-gives subject --as-received --enabled
+    --map-key-part project --map-key-part study \
+    --map-value-column subject_label --map-gives patient --as-received --enabled
 ```
 
 The receiver's health is `idle`: it holds no listener. `nopacs receiver update`
@@ -385,7 +385,7 @@ follows the job to its end as `nopacs job watch` does:
 
 ```sh
 nopacs job import lab1 old-tree trial-a --wait
-nopacs job import lab1 old-tree trial-b/visit2 --map-csv subjects.csv
+nopacs job import lab1 old-tree trial-b/visit2 --map-csv patients.csv
 nopacs job import lab1 old-tree trial-c --retention-start 2019-03-01   # admin only
 ```
 
@@ -448,10 +448,10 @@ when no unit has anything to walk again, or when another import job of the recei
 or running, reads some of the same files. A job already retried is answered as it
 stands, so asking twice starts nothing more.
 
-## Giving the sessions an older start for retention
+## Giving the studies an older start for retention
 
 `nopacs job import --retention-start TIME` (`ImportJob.retention_start`) says when
-retention counts from for every session the job archives first, in place of the time the
+retention counts from for every study the job archives first, in place of the time the
 server archives it: an older archive's own date of archiving, as its keeper recorded it.
 It is a date or a time with its offset, from 1970-01-01 to the time the job is made (a
 start outside that is `FAILED_PRECONDITION`, a timestamp the protocol cannot hold is
@@ -460,11 +460,11 @@ data may be disposed of; an operator is refused whatever the time. It is kept wi
 shown by `nopacs job show` and recorded in the job's audit entry. It is never read from a
 file's header.
 
-A session the tenant already held keeps its own start. A session that takes its start from
+A study the tenant already held keeps its own start. A study that takes its start from
 the job is **never due before the time it was archived plus the tenant's
 `retention.shorten-notice`**, so an old date cannot make an import due the night it
 lands. A retry keeps the ended job's retention start. See
-[Retention](retention.md#when-a-session-is-due).
+[Retention](retention.md#when-a-study-is-due).
 
 ## Recipes
 
@@ -474,51 +474,51 @@ described the same way.
 
 ### An XNAT archive
 
-An XNAT archive keeps each session's files in a tree of this shape, as
+An XNAT archive keeps each session's files (one study each) in a tree of this shape, as
 publicly described:
 
 ```text
-<project>/arc001/<session>/SCANS/<scan>/DICOM/<file>.dcm
-<project>/arc001/<session>/RESOURCES/...
-<project>/arc001/<session>/ASSESSORS/...
+<project>/arc001/<study>/SCANS/<series>/DICOM/<file>.dcm
+<project>/arc001/<study>/RESOURCES/...
+<project>/arc001/<study>/ASSESSORS/...
 ```
 
 **Layout.** A pattern layout:
 
 ```text
-^(?P<project>[^/]+)/arc[0-9]{3}/(?P<session>[^/]+)/SCANS/(?P<scan>[^/]+)/DICOM/[^/]+$
+^(?P<project>[^/]+)/arc[0-9]{3}/(?P<study>[^/]+)/SCANS/(?P<series>[^/]+)/DICOM/[^/]+$
 ```
 
-with `unit_depth` 3, so one unit is one session folder (`<project>/arc001/<session>`).
+with `unit_depth` 3, so one unit is one study folder (`<project>/arc001/<study>`).
 Files under `RESOURCES` and `ASSESSORS` fall outside the pattern and are skipped as
 `outside_layout`. The `*_catalog.xml` files in a `DICOM` folder match the pattern
 but are not DICOM, so they are counted `not_part10`; NoPACs does not read them.
 
-**The subject.** XNAT keeps a session's subject in its database, not in the
-folders. If you can export the experiments listing as a CSV, use it as the map:
+**The patient.** XNAT keeps a session's subject, which becomes the patient, in
+its database, not in the folders. If you can export the experiments listing as a CSV, use it as the map:
 
 | Setting | Value |
 |---|---|
 | `map_key_columns` | `[project, label]` |
-| `map_key_parts` | `[project, session]` |
+| `map_key_parts` | `[project, study]` |
 | `map_value_column` | `subject_label` |
-| `map_gives` | `subject` |
+| `map_gives` | `patient` |
 
 **Naming rule.**
 
 | Level | Template |
 |---|---|
-| subject | `{project}_{subject}` |
-| session | `{project}_{session}` |
-| scan | `{scan}` |
+| patient | `{project}_{patient}` |
+| study | `{project}_{study}` |
+| series | `{series}` |
 
-The project is in the subject and session labels because XNAT session labels are
+The project is in the patient and study labels because XNAT session labels are
 unique only within a project, and two projects imported into one tenant could
 share one. A site importing a single project per tenant can drop it.
 
-**Without the export.** If the site's own anonymization put the subject into
-Patient Name, use no map and the subject template `{project}_{PatientName}`.
-Sessions then need no map entry, so none is skipped as `unmapped_session`.
+**Without the export.** If the site's own anonymization put the patient into
+Patient Name, use no map and the patient template `{project}_{PatientName}`.
+Studies then need no map entry, so none is skipped as `unmapped_study`.
 
 **Not verified on a real archive.** The tree shape (`arc001`, `RESOURCES`,
 `ASSESSORS`, `*_catalog.xml`) and the export's column names come from public

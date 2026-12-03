@@ -57,5 +57,5 @@
 // receivers of the same kind. The step the MPPS performs (same study, same
 // SPS ID) follows its status. A completed MPPS's study is complete when
 // every instance it names is archived, a duplicate of one held, or
-// quarantined: then one session_completed is written per study it names.
+// quarantined: then one study_completed is written per study it names.
 package worklist

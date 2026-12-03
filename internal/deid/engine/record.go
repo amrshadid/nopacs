@@ -17,9 +17,9 @@ type Cause string
 // The causes. Each is a closed word the quarantine records as the detail of
 // its reason, so a list of held files can be grouped by it.
 const (
-	// CauseNoSubject: a date had to be shifted and the file has no Patient
-	// ID (0010,0020) to find its subject's offset by.
-	CauseNoSubject Cause = "no_subject"
+	// CauseNoPatient: a date had to be shifted and the file has no Patient
+	// ID (0010,0020) to find its patient's offset by.
+	CauseNoPatient Cause = "no_patient"
 	// CauseLookupMissing: a lookup table holds no code for a value and the
 	// rule says to quarantine.
 	CauseLookupMissing Cause = "lookup_missing"
@@ -254,8 +254,8 @@ type Record struct {
 	// Needles are the values removed or replaced. They stay in memory for
 	// the check after and are never stored, logged or answered.
 	Needles Needles
-	// DatesShifted reports whether any date was moved by the subject's
-	// shift. The shift itself is in no field: it is a secret of the subject.
+	// DatesShifted reports whether any date was moved by the patient's
+	// shift. The shift itself is in no field: it is a secret of the patient.
 	DatesShifted bool
 	// Pixels is what was done to the file's pixels, and why; nil when the
 	// file has no Pixel Data (7FE0,0010).

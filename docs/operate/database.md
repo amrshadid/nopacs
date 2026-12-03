@@ -8,8 +8,8 @@ Postgres:
 - the **master database**, one for the installation: tenants, keys (as hashes),
   grants, settings and the installation's audit log;
 - a **tenant database** for each tenant: its storages, receivers, senders and
-  profiles, its receptions, quarantine and jobs, the catalog of subjects, sessions
-  and scans, its events and its audit log.
+  profiles, its receptions, quarantine and jobs, the catalog of patients, studies
+  and series, its events and its audit log.
 
 The archived DICOM files are in none of them: they are in the tenant's storages
 (a directory or an S3 bucket).

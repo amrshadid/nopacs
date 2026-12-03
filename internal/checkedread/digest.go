@@ -11,9 +11,9 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// A scan's metadata file is rewritten whole by each change of its scan, and
-// the catalog keeps the SHA-256 of the one written with the scan's current
-// manifest (tenant.CatalogScan.SidecarSHA256). A read of it is checked
+// A series' metadata file is rewritten whole by each change of its series, and
+// the catalog keeps the SHA-256 of the one written with the series' current
+// manifest (tenant.CatalogSeries.SidecarSHA256). A read of it is checked
 // against that digest where the check costs no extra read: from the
 // storage's own SHA-256 of the object when its Stat keeps one (an S3 server
 // that checked the checksum at put), before the first byte, on the primary
@@ -23,7 +23,7 @@ import (
 // A replica holds exactly the file the catalog names once in step (the
 // replicator puts it against the digest), so another file there is the
 // replica's damage: recorded, and the read goes to the next copy. The
-// primary may hold a newer file for a moment (a reception into the scan
+// primary may hold a newer file for a moment (a reception into the series
 // puts its next file before it commits), so another file there turns the
 // read to a replica in step that holds the catalog's, and with none the
 // primary's file is read as before digests were kept, never failed for

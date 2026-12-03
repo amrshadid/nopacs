@@ -12,14 +12,14 @@ import (
 
 // runRestoring runs the tests of what a restore asks of a tenant's
 // database around its rebuild (tenant.Restoring): the quarantined files it
-// marks lost, the labels a subject's delete holds, the rebuilds it ends.
+// marks lost, the labels a patient's delete holds, the rebuilds it ends.
 func runRestoring(t *testing.T, open OpenEvents, scratch Scratch) {
 	tests := []struct {
 		name string
 		fn   func(*xenv)
 	}{
 		{"QuarantineLostButKept", testQuarantineLostButKept},
-		{"EarlierSubjectLabels", testEarlierSubjectLabels},
+		{"EarlierPatientLabels", testEarlierPatientLabels},
 		{"EndRebuilds", testEndRebuilds},
 	}
 	for _, tt := range tests {
@@ -93,41 +93,41 @@ func (e *xenv) adoptRecord(rec record.Correction, s int) {
 	e.ok("AdoptCorrection", err)
 }
 
-// testEarlierSubjectLabels guards HoldEarlierSubjectLabels: a subject's
+// testEarlierPatientLabels guards HoldEarlierPatientLabels: a patient's
 // delete made from its record names only its record's label; after it, it
-// also holds the label its subject had before a relabel made before the
-// delete, but not the label of a subject relabeled to it after the delete
-// (which gave that subject the deleted one's label once it was purged).
+// also holds the label its patient had before a relabel made before the
+// delete, but not the label of a patient relabeled to it after the delete
+// (which gave that patient the deleted one's label once it was purged).
 // Run again, it adds nothing.
-func testEarlierSubjectLabels(e *xenv) {
-	scan := func(subject string, n int) []record.Scan {
-		return []record.Scan{{Subject: subject, Session: "ses-1", Scan: "scan-1", StudyUID: uidOf(1, 600+n), SeriesUID: uidOf(2, 600+n)}}
+func testEarlierPatientLabels(e *xenv) {
+	series := func(patient string, n int) []record.Series {
+		return []record.Series{{Patient: patient, Study: "stu-1", Series: "ser-1", StudyUID: uidOf(1, 600+n), SeriesUID: uidOf(2, 600+n)}}
 	}
-	e.adoptRecord(record.Correction{ID: e.newID(10), Kind: record.KindRelabel, Scans: scan("sub-old", 1),
-		Relabel: &record.Relabel{Level: record.LevelSubject, From: "sub-old", To: "sub-new"}}, 10)
+	e.adoptRecord(record.Correction{ID: e.newID(10), Kind: record.KindRelabel, Series: series("pat-old", 1),
+		Relabel: &record.Relabel{Level: record.LevelPatient, From: "pat-old", To: "pat-new"}}, 10)
 	d := e.newID(20)
-	e.adoptRecord(record.Correction{ID: d, Kind: record.KindDelete, Level: record.LevelSubject, Scans: scan("sub-new", 1)}, 20)
-	e.adoptRecord(record.Correction{ID: e.newID(30), Kind: record.KindRelabel, Scans: scan("sub-late", 2),
-		Relabel: &record.Relabel{Level: record.LevelSubject, From: "sub-late", To: "sub-new"}}, 30)
-	if m := e.matches(tenant.DeletedProbe{Subject: "sub-old"}); m.Subject != "" {
-		e.Fatalf("before, the earlier label is held by %q", m.Subject)
+	e.adoptRecord(record.Correction{ID: d, Kind: record.KindDelete, Level: record.LevelPatient, Series: series("pat-new", 1)}, 20)
+	e.adoptRecord(record.Correction{ID: e.newID(30), Kind: record.KindRelabel, Series: series("pat-late", 2),
+		Relabel: &record.Relabel{Level: record.LevelPatient, From: "pat-late", To: "pat-new"}}, 30)
+	if m := e.matches(tenant.DeletedProbe{Patient: "pat-old"}); m.Patient != "" {
+		e.Fatalf("before, the earlier label is held by %q", m.Patient)
 	}
-	n, err := e.rs.HoldEarlierSubjectLabels(e.ctx)
-	e.ok("HoldEarlierSubjectLabels", err)
+	n, err := e.rs.HoldEarlierPatientLabels(e.ctx)
+	e.ok("HoldEarlierPatientLabels", err)
 	if n != 1 {
-		e.Fatalf("HoldEarlierSubjectLabels added %d labels, want 1", n)
+		e.Fatalf("HoldEarlierPatientLabels added %d labels, want 1", n)
 	}
-	if m := e.matches(tenant.DeletedProbe{Subject: "sub-new"}); m.Subject != d {
-		e.Fatalf("the delete's own label is held by %q, want %s", m.Subject, d)
+	if m := e.matches(tenant.DeletedProbe{Patient: "pat-new"}); m.Patient != d {
+		e.Fatalf("the delete's own label is held by %q, want %s", m.Patient, d)
 	}
-	if m := e.matches(tenant.DeletedProbe{Subject: "sub-old"}); m.Subject != d {
-		e.Fatalf("the label before a relabel made before the delete is held by %q, want %s", m.Subject, d)
+	if m := e.matches(tenant.DeletedProbe{Patient: "pat-old"}); m.Patient != d {
+		e.Fatalf("the label before a relabel made before the delete is held by %q, want %s", m.Patient, d)
 	}
-	if m := e.matches(tenant.DeletedProbe{Subject: "sub-late"}); m.Subject != "" {
-		e.Fatalf("the label of a subject relabeled after the delete is held by %q", m.Subject)
+	if m := e.matches(tenant.DeletedProbe{Patient: "pat-late"}); m.Patient != "" {
+		e.Fatalf("the label of a patient relabeled after the delete is held by %q", m.Patient)
 	}
-	if n, err := e.rs.HoldEarlierSubjectLabels(e.ctx); err != nil || n != 0 {
-		e.Fatalf("run again HoldEarlierSubjectLabels added %d (%v), want none", n, err)
+	if n, err := e.rs.HoldEarlierPatientLabels(e.ctx); err != nil || n != 0 {
+		e.Fatalf("run again HoldEarlierPatientLabels added %d (%v), want none", n, err)
 	}
 }
 

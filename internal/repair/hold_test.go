@@ -42,7 +42,7 @@ func (f *fixture) job(id string) tenant.Job {
 
 // deletion is a delete of one instance taken as far as it goes: prepared,
 // published, its purge started and, with manifest, its object removed and
-// the scan's manifest rewritten without it.
+// the series' manifest rewritten without it.
 type deletion struct {
 	// err is the first refusal met; committed says the delete was
 	// published (the instance hidden), purged that its purge ended.
@@ -55,13 +55,13 @@ type deletion struct {
 
 // deleteInstance deletes the instance numbered i as far as it goes, under
 // the correction id given; with rewrite, it purges the instance's object
-// and writes the scan's manifest again without it, as a purge does.
+// and writes the series' manifest again without it, as a purge does.
 func (f *fixture) deleteInstance(id string, i int, rewrite bool) deletion {
 	f.t.Helper()
 	var d deletion
-	target := tenant.CorrectionTarget{Subject: f.path.Subject, Session: f.path.Session, Scan: f.path.Scan, Instance: f.files[i].uid}
+	target := tenant.CorrectionTarget{Patient: f.path.Patient, Study: f.path.Study, Series: f.path.Series, Instance: f.files[i].uid}
 	now := f.clock.Now()
-	before, err := f.p.CatalogScan(f.ctx, f.path)
+	before, err := f.p.CatalogSeries(f.ctx, f.path)
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -124,7 +124,7 @@ func (f *fixture) onSecondRead(key string, fn func()) {
 
 // TestHoldRefusesDeleteDuringPut guards a delete of an instance whose
 // object a repair is putting back: while the put streams, the delete's
-// prepare is refused as retryable (tenant.ErrScanRepairing), so the object
+// prepare is refused as retryable (tenant.ErrSeriesRepairing), so the object
 // of an instance a delete hid is never put back; once the repair ended,
 // the delete is taken.
 func TestHoldRefusesDeleteDuringPut(t *testing.T) {
@@ -142,8 +142,8 @@ func TestHoldRefusesDeleteDuringPut(t *testing.T) {
 	if during.committed && present {
 		t.Fatal("the repair put back the object of an instance a delete hid while it streamed")
 	}
-	if !errors.Is(during.err, tenant.ErrScanRepairing) || fault.KindOf(during.err) != fault.Precondition {
-		t.Errorf("the delete during the put = %v; want refused as the scan being repaired", during.err)
+	if !errors.Is(during.err, tenant.ErrSeriesRepairing) || fault.KindOf(during.err) != fault.Precondition {
+		t.Errorf("the delete during the put = %v; want refused as the series being repaired", during.err)
 	}
 	wantCounts(t, res, map[OutcomeKind]int64{Repaired: 1})
 	f.replica.set(func(s *store) { s.onRead = nil })
@@ -152,7 +152,7 @@ func TestHoldRefusesDeleteDuringPut(t *testing.T) {
 	}
 }
 
-// TestHoldKeepsNewManifest guards a scan's manifest a repair is putting
+// TestHoldKeepsNewManifest guards a series' manifest a repair is putting
 // back while a purge would rewrite it: the purge's correction is refused
 // while the put streams, so the old manifest is never put over the one the
 // catalog names after the purge.
@@ -160,21 +160,21 @@ func TestHoldKeepsNewManifest(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, synthetic(3, 4096))
 	key := mustKey(layout.ManifestKey(f.path))
-	scan, err := f.p.CatalogScan(f.ctx, f.path)
+	series, err := f.p.CatalogSeries(f.ctx, f.path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	f.damage(f.primary.Store, key)
 	size, sum, _ := f.measure(f.primary.Store, key)
 	man := f.record(tenant.ScrubFinding{Kind: tenant.FindingManifestDamaged, Storage: "main", Key: key, Path: f.path,
-		ExpectedSHA256: scan.ManifestSHA256, FoundSize: &size, FoundSHA256: sum})
+		ExpectedSHA256: series.ManifestSHA256, FoundSize: &size, FoundSHA256: sum})
 	var during deletion
 	f.onSecondRead(key, func() { during = f.deleteInstance("01hzzzzzzzzzzzzzzzzzzzzzzx", 2, true) })
 	res, err := f.run(f.config(), f.manual(man.ID))
 	if err != nil {
 		t.Fatalf("Run = %+v, %v", res, err)
 	}
-	now, err := f.p.CatalogScan(f.ctx, f.path)
+	now, err := f.p.CatalogSeries(f.ctx, f.path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,8 +183,8 @@ func TestHoldKeepsNewManifest(t *testing.T) {
 		t.Fatalf("the primary's manifest reads %s, the catalog names %s (purged %v): an old manifest over a new one",
 			got, now.ManifestSHA256, during.purged)
 	}
-	if !errors.Is(during.err, tenant.ErrScanRepairing) {
-		t.Errorf("the purge's delete during the put = %v; want refused as the scan being repaired", during.err)
+	if !errors.Is(during.err, tenant.ErrSeriesRepairing) {
+		t.Errorf("the purge's delete during the put = %v; want refused as the series being repaired", during.err)
 	}
 	wantCounts(t, res, map[OutcomeKind]int64{Repaired: 1})
 }
@@ -207,7 +207,7 @@ func (c *cutOff) ReleaseRepair(ctx context.Context, fence tenant.WorkFence, id s
 // TestHoldOutlastsCutOffWorker guards a repair whose worker stopped in its
 // put and could not reach the database to let its hold go: the hold stands
 // past its unit's due, for the grace a put cut then may still take to land,
-// so a delete of the scan is refused, and no longer once the grace too ran
+// so a delete of the series is refused, and no longer once the grace too ran
 // out; the job taken over then finds the correction under way and leaves
 // the object as it is.
 func TestHoldOutlastsCutOffWorker(t *testing.T) {
@@ -227,12 +227,12 @@ func TestHoldOutlastsCutOffWorker(t *testing.T) {
 		t.Fatalf("a stopped Run = %v; want canceled", err)
 	}
 	f.replica.set(func(s *store) { s.onRead = nil })
-	if held := f.deleteInstance("01hzzzzzzzzzzzzzzzzzzzzzzw", 1, false); !errors.Is(held.err, tenant.ErrScanRepairing) {
-		t.Errorf("a delete while the stopped repair's lease holds = %+v; want refused as the scan being repaired", held)
+	if held := f.deleteInstance("01hzzzzzzzzzzzzzzzzzzzzzzw", 1, false); !errors.Is(held.err, tenant.ErrSeriesRepairing) {
+		t.Errorf("a delete while the stopped repair's lease holds = %+v; want refused as the series being repaired", held)
 	}
 	f.clock.Add(cfg.Lease + time.Second)
-	if held := f.deleteInstance("01hzzzzzzzzzzzzzzzzzzzzzzq", 1, false); !errors.Is(held.err, tenant.ErrScanRepairing) {
-		t.Errorf("a delete past the lease's due, within the grace = %+v (%v); want refused as the scan being repaired", held, held.err)
+	if held := f.deleteInstance("01hzzzzzzzzzzzzzzzzzzzzzzq", 1, false); !errors.Is(held.err, tenant.ErrSeriesRepairing) {
+		t.Errorf("a delete past the lease's due, within the grace = %+v (%v); want refused as the series being repaired", held, held.err)
 	}
 	f.clock.Add(tenant.RepairHoldGrace)
 	if freed := f.deleteInstance("01hzzzzzzzzzzzzzzzzzzzzzzv", 1, false); freed.err != nil || !freed.committed {
@@ -242,14 +242,14 @@ func TestHoldOutlastsCutOffWorker(t *testing.T) {
 	if err != nil || !res.Done {
 		t.Fatalf("the Run taken over = %+v, %v", res, err)
 	}
-	// The delete's publish queued the scan's copies again (the replica not
+	// The delete's publish queued the series' copies again (the replica not
 	// in step: no good copy) or, were it in step, the record is refused
 	// (skipped); either way nothing is put.
 	if res.Counts[Repaired] != 0 || res.Counts[Skipped]+res.Counts[NoGoodCopy] != 1 {
 		t.Errorf("the Run taken over counted %v; want the object skipped or refused", res.Counts)
 	}
 	if _, puts := f.primary.counts(); puts != 0 {
-		t.Errorf("the primary was put %d times while a correction of the scan was under way", puts)
+		t.Errorf("the primary was put %d times while a correction of the series was under way", puts)
 	}
 	if !f.findingOf(fd.ID).Holds() {
 		t.Error("the finding was cleared though nothing was put")
@@ -324,13 +324,13 @@ func TestPutsThroughGate(t *testing.T) {
 
 // TestOwnObject guards the guard of an object other files may share: an
 // instance's key is mended only when it is the layout's key of that very
-// instance in its scan, of any revision.
+// instance in its series, of any revision.
 func TestOwnObject(t *testing.T) {
 	t.Parallel()
-	p := label.Path{Subject: "sub-01", Session: "ses-01", Scan: "scan-01"}
+	p := label.Path{Patient: "pat-01", Study: "stu-01", Series: "ser-01"}
 	own := mustKey(layout.InstanceKey(p, "1.2.3.4"))
 	other := mustKey(layout.InstanceKey(p, "1.2.3.5"))
-	elsewhere := mustKey(layout.InstanceKey(label.Path{Subject: "sub-02", Session: "ses-01", Scan: "scan-01"}, "1.2.3.4"))
+	elsewhere := mustKey(layout.InstanceKey(label.Path{Patient: "pat-02", Study: "stu-01", Series: "ser-01"}, "1.2.3.4"))
 	for key, want := range map[string]bool{own: true, other: false, elsewhere: false, "data/packed.bin": false,
 		mustKey(layout.ManifestKey(p)): false} {
 		if got := ownObject(key, p, "1.2.3.4"); got != want {

@@ -216,9 +216,9 @@ const (
 	NoSkip Skip = iota
 	// OutsideLayout is a path the layout does not match.
 	OutsideLayout
-	// UnmappedSession is a path whose key the map does not list: a folder
+	// UnmappedStudy is a path whose key the map does not list: a folder
 	// the source system no longer knows is not brought back.
-	UnmappedSession
+	UnmappedStudy
 )
 
 // String returns the skip's code as the contract names it.
@@ -228,8 +228,8 @@ func (s Skip) String() string {
 		return "none"
 	case OutsideLayout:
 		return "outside_layout"
-	case UnmappedSession:
-		return "unmapped_session"
+	case UnmappedStudy:
+		return "unmapped_study"
 	}
 	return "Skip(" + strconv.Itoa(int(s)) + ")"
 }
@@ -265,13 +265,13 @@ func (r *Resolver) Resolve(p string) (map[string]string, Skip) {
 		for i, k := range r.use.Key {
 			v, ok := parts[k]
 			if !ok {
-				return nil, UnmappedSession
+				return nil, UnmappedStudy
 			}
 			key[i] = v
 		}
 		v, ok := r.m.Lookup(key)
 		if !ok {
-			return nil, UnmappedSession
+			return nil, UnmappedStudy
 		}
 		parts[r.use.Gives] = v
 	}

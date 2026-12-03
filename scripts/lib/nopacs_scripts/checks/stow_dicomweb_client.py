@@ -23,7 +23,7 @@ compare, once the archive has archived what store sent: for each file, the
 bytes dicomweb-client sent (pydicom.dcmwrite of the file read with pydicom,
 which is how store_instances encodes a data set) must be archived exactly,
 once, under the storage root's data/ tree, with the size and SHA-256 its
-scan's manifest (meta/.../manifest.json) lists, checked with hashlib; and
+series' manifest (meta/.../manifest.json) lists, checked with hashlib; and
 pydicom must read the archived file as the same data set as the file.
 
 Exit status 0 when everything agrees; each difference is printed.

@@ -104,9 +104,9 @@ func (t *tenantRun) work(p tenant.Pipeline, st tenant.Store, w tenant.Work) {
 		if start.Listing {
 			u.write("CompleteWork", p.CompleteWork(ctx, u.fence, sup.cfg.Now(), nil))
 		} else {
-			_, err := p.EndJobScan(ctx, tenant.JobProgress{Fence: u.fence, From: start.Scan.Cursor, To: start.Scan.Cursor,
+			_, err := p.EndJobSeries(ctx, tenant.JobProgress{Fence: u.fence, From: start.Series.Cursor, To: start.Series.Cursor,
 				FailuresKept: u.kept, Now: sup.cfg.Now()})
-			u.write("EndJobScan", err)
+			u.write("EndJobSeries", err)
 		}
 		return
 	}
@@ -125,9 +125,9 @@ func (t *tenantRun) work(p tenant.Pipeline, st tenant.Store, w tenant.Work) {
 		u.list()
 		return
 	}
-	u.log = u.log.With("scan", start.Scan.Path.Subject+"/"+start.Scan.Path.Session+"/"+start.Scan.Path.Scan)
-	rec := &recorder{u: u, cursor: start.Scan.Cursor, since: sup.cfg.Now()}
-	u.finish(rec, u.scrubScan(start.Scan, rec))
+	u.log = u.log.With("series", start.Series.Path.Patient+"/"+start.Series.Path.Study+"/"+start.Series.Path.Series)
+	rec := &recorder{u: u, cursor: start.Series.Cursor, since: sup.cfg.Now()}
+	u.finish(rec, u.scrubSeries(start.Series, rec))
 }
 
 // settings reads what the unit is bound by: job.failures-kept, scrub.rate
@@ -199,12 +199,12 @@ func (u *unitRun) write(what string, err error) bool {
 }
 
 // list works a listing unit's listing: each page lists up to
-// tenant.JobListPage of the job's scans and queues their units, and the
+// tenant.JobListPage of the job's series and queues their units, and the
 // last completes it.
 func (u *unitRun) list() {
 	for range maxListPages {
-		_, more, err := u.p.ListJobScans(u.ctx, u.fence, u.sup.cfg.Now())
-		if !u.write("ListJobScans", err) || !more {
+		_, more, err := u.p.ListJobSeries(u.ctx, u.fence, u.sup.cfg.Now())
+		if !u.write("ListJobSeries", err) || !more {
 			return
 		}
 		u.t.wake()
@@ -263,8 +263,8 @@ func (u *unitRun) giveBack(out outcome) {
 	u.write("ReleaseJobUnit", u.p.ReleaseJobUnit(ctx, u.fence, due, out.reason, now))
 }
 
-// finish ends the scan's unit as out says: writes what was read, then ends
-// the scan, or gives the unit back with or without an attempt spent.
+// finish ends the series' unit as out says: writes what was read, then ends
+// the series, or gives the unit back with or without an attempt spent.
 func (u *unitRun) finish(rec *recorder, out outcome) {
 	if u.lost.Load() || out.stopped {
 		return
@@ -276,8 +276,8 @@ func (u *unitRun) finish(rec *recorder, out outcome) {
 	defer cancel()
 	if !out.temporary && !out.release {
 		job, err := rec.end(ctx)
-		if u.write("EndJobScan", err) && job.State.Ended() {
-			// The job's last scan: its storages' coverage changed, and the
+		if u.write("EndJobSeries", err) && job.State.Ended() {
+			// The job's last series: its storages' coverage changed, and the
 			// metrics show it from now.
 			u.recordCoverage(u.st, job)
 		}

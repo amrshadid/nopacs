@@ -29,7 +29,7 @@ type verdict struct {
 	tallies          map[string]int64
 }
 
-// recorder holds a scan unit's verdicts since its cursor and writes them,
+// recorder holds a series unit's verdicts since its cursor and writes them,
 // fenced by the unit's lease, in batches of at most MaxBatch instances or
 // BatchInterval, or sooner when the batch's tallies would pass
 // tenant.MaxJobTallyBatch keys.
@@ -73,7 +73,7 @@ func (r *recorder) fits(v verdict) bool {
 }
 
 // add records v of in, the next instance of the unit's stream.
-func (r *recorder) add(in tenant.ScanInstance, v verdict) {
+func (r *recorder) add(in tenant.SeriesInstance, v verdict) {
 	b := &r.batch
 	switch v.kind {
 	case resultPassed:
@@ -118,9 +118,9 @@ func (r *recorder) flush(ctx context.Context) (job tenant.Job, ok bool, err erro
 	return job, true, nil
 }
 
-// end writes what the batch holds and ends the scan (EndJobScan).
+// end writes what the batch holds and ends the series (EndJobSeries).
 func (r *recorder) end(ctx context.Context) (tenant.Job, error) {
-	job, err := r.p.EndJobScan(ctx, r.progress())
+	job, err := r.p.EndJobSeries(ctx, r.progress())
 	if err == nil {
 		r.cursor = r.to
 		r.reset()

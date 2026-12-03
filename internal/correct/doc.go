@@ -14,7 +14,7 @@
 //  3. for a relabel, every object copied to its key under the new labels,
 //     read back and compared, and new manifests and metadata written; for a
 //     replace, the new revision put at a key of its own, read back, and the
-//     scan's manifest and metadata written to name it. No key that readers
+//     series' manifest and metadata written to name it. No key that readers
 //     use is ever written again;
 //  4. the publishing transaction (CommitCorrection), which makes the change
 //     visible to every read at once;
@@ -33,9 +33,9 @@
 // taken for arrivals: the reception pipeline holds a file that would land
 // on them, before any put. A relabel an admin stops while it copies writes
 // nothing after the stop is seen, and its copies are removed after its
-// last write (or by Recover). A purge, and a replace, that rewrite a scan's
+// last write (or by Recover). A purge, and a replace, that rewrite a series'
 // manifest and metadata in place hold the reception pipeline's lock of that
-// scan (Config.LockScan). The purge runs only while the server's clock is
+// series (Config.LockSeries). The purge runs only while the server's clock is
 // one it trusts (tenant.Corrections.CheckPurgeClock).
 //
 // A step that fails before the publish abandons the correction: what it
@@ -51,7 +51,7 @@
 // versions, retained by object lock, or unknown.
 //
 // A correction reaches every copy (copies.go): its record goes on each
-// replica of its scans' storages too, owed through the tenant's database
+// replica of its series' storages too, owed through the tenant's database
 // to a replica that does not take it and written later (WriteOwedRecords);
 // a relabel copies to the new keys on each replica in step before the
 // publish; the purge removes each object from the primary, then from each
@@ -61,13 +61,13 @@
 // then, and one found again is removed. A replica detached with abandon_purges
 // is no longer reached.
 //
-// A move (move.go) files a session under another subject, or merges a
-// subject into another, through the relabel's copy: its scans' new paths
+// A move (move.go) files a study under another patient, or merges a
+// patient into another, through the relabel's copy: its series' new paths
 // are their old ones under the destination's label (ContinueRelabel copies
 // and publishes both). It carries a preview's token, as a delete does, and
 // is undone after its publish until its purge: the catalog names the old
 // tree again and the copies are swept. Its identity rewrite, when asked, is
-// an edit of each moved session made once it is published
+// an edit of each moved study made once it is published
 // (RewriteIdentity), its values read from the destination's own archived
 // files.
 package correct

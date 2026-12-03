@@ -59,7 +59,7 @@ def cmd_dicomweb(work, args):
         done, seen = rk.wait_receptions(state, name, "web", len(files))
         rc, out, full = rk.run_check(work, sys.executable, "stow-dicomweb-client.py", ["compare", state.storage_dir(name, "web")] + files)
         work.result("17.3 the study stored by STOW-RS in %s is archived byte for byte, as its manifest says" % name, done and rc == 0,
-                    "the web receiver's receptions: %s; compare (hashlib against each scan's manifest, pydicom against each file "
+                    "the web receiver's receptions: %s; compare (hashlib against each series' manifest, pydicom against each file "
                     "sent, nothing archived twice or unsent): %s" % (seen, rk.last_line(out)), full.splitlines()[-20:])
 
         def ended(ev):
@@ -98,23 +98,23 @@ def ways_in(state, tenant):
     body, headers, audited method), aimed at things the tenant does hold."""
     held = rk.archived(state, tenant, "main")
     uid, (path, entry) = sorted(held.items())[0]
-    _, subject, session, scan, _ = entry["key"].split("/")
+    _, patient, study, series, _ = entry["key"].split("/")
     ds = pydicom.dcmread(path, stop_before_pixels=True)
     stow_body, stow_type = multipart(sorted(p for p, _ in rk.archived(state, tenant, "web").values())[0])
     jsonh = {"Content-Type": "application/json", "Connect-Protocol-Version": "1"}
     wado = "/tenants/%s/dicom-web/studies/%s/series/%s/instances/%s" % (tenant, ds.StudyInstanceUID, ds.SeriesInstanceUID, uid)
     return [
-        ("catalog ListSubjects", "POST", "/nopacs.v1.CatalogService/ListSubjects", json.dumps({"tenant": tenant}), jsonh,
-         "/nopacs.v1.CatalogService/ListSubjects"),
-        ("catalog ListScans", "POST", "/nopacs.v1.CatalogService/ListScans", json.dumps({"tenant": tenant}), jsonh,
-         "/nopacs.v1.CatalogService/ListScans"),
-        ("metadata GetScanMetadata", "POST", "/nopacs.v1.MetadataService/GetScanMetadata",
-         json.dumps({"tenant": tenant, "subjectLabel": subject, "sessionLabel": session, "scanLabel": scan}), jsonh,
-         "/nopacs.v1.MetadataService/GetScanMetadata"),
-        ("data ReadFiles (stream)", "POST", "/nopacs.v1.DataService/ReadFiles", rk.stream_frame({"tenant": tenant, "subjectLabel": subject}),
+        ("catalog ListPatients", "POST", "/nopacs.v1.CatalogService/ListPatients", json.dumps({"tenant": tenant}), jsonh,
+         "/nopacs.v1.CatalogService/ListPatients"),
+        ("catalog ListSeries", "POST", "/nopacs.v1.CatalogService/ListSeries", json.dumps({"tenant": tenant}), jsonh,
+         "/nopacs.v1.CatalogService/ListSeries"),
+        ("metadata GetSeriesMetadata", "POST", "/nopacs.v1.MetadataService/GetSeriesMetadata",
+         json.dumps({"tenant": tenant, "patientLabel": patient, "studyLabel": study, "seriesLabel": series}), jsonh,
+         "/nopacs.v1.MetadataService/GetSeriesMetadata"),
+        ("data ReadFiles (stream)", "POST", "/nopacs.v1.DataService/ReadFiles", rk.stream_frame({"tenant": tenant, "patientLabel": patient}),
          {"Content-Type": "application/connect+json", "Connect-Protocol-Version": "1"}, "/nopacs.v1.DataService/ReadFiles"),
         ("download route", "GET", rk.instance_path(tenant, entry["key"]), None, {},
-         "GET /tenants/{tenant}/instances/{subject}/{session}/{scan}/{instance}"),
+         "GET /tenants/{tenant}/instances/{patient}/{study}/{series}/{instance}"),
         ("DICOMweb QIDO-RS", "GET", "/tenants/%s/dicom-web/studies" % tenant, None, {"Accept": "application/dicom+json"},
          "GET /tenants/{tenant}/dicom-web/{rest...}"),
         ("DICOMweb WADO-RS", "GET", wado, None, {"Accept": 'multipart/related; type="application/dicom"'},

@@ -27,7 +27,7 @@ A backup holds what the archive cannot make again from its storages:
 
 It does not hold:
 
-- **the catalog** (subjects, sessions, scans, instances and the totals derived
+- **the catalog** (patients, studies, series, instances and the totals derived
   from them). A restore rebuilds it from the storages, so it can never be older
   than the bytes it points at;
 - **the storages**: the DICOM files and the records beside them are not copied.
@@ -215,11 +215,11 @@ What it does, in order:
      whose record still says prepared (published and answered, its record's
      rewrite failed; or never published, which the record cannot tell apart)
      is taken as committed, its data hidden, and held unresolved until an admin
-     undoes or purges it: shown, a withdrawn subject would be served again. A
+     undoes or purges it: shown, a withdrawn patient would be served again. A
      record of a purge over a row the backup holds committed leaves the row as
      it is, and is reported;
-   - a delete of a subject made from its record holds, like the delete itself,
-     data arriving under every label the subject had before a relabel, not only
+   - a delete of a patient made from its record holds, like the delete itself,
+     data arriving under every label the patient had before a relabel, not only
      the label its record names, once every record (a relabel's among them) is
      read;
    - every delete the backup holds committed that the restore keeps is left
@@ -239,7 +239,7 @@ What it does, in order:
      is not ended;
    - the catalog is rebuilt from the storages; a delete made committed from its
      record then hides its data in the rebuilt catalog as its publish would, so
-     an admin's undo shows it again and a purge removes all of it, the scans'
+     an admin's undo shows it again and a purge removes all of it, the series'
      manifest and metadata included; a replace made committed from its record
      owns the revision it superseded, so its purge removes it;
    - a new event history begins, which tells every consumer of the feed to start

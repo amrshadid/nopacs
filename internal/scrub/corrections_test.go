@@ -95,7 +95,7 @@ func (s failPut) Put(ctx context.Context, key string, r io.Reader) (blob.Written
 }
 
 // corrRig is the fixture with its corpus archived through the real
-// pipeline (so each scan has its manifest and metadata), a scrub
+// pipeline (so each series has its manifest and metadata), a scrub
 // supervisor running on the rig's clock, and corrections made by the real
 // engine.
 type corrRig struct {
@@ -194,23 +194,23 @@ func (r *corrRig) engine(db tenant.Corrections, store blob.Store) *correct.Engin
 	return e
 }
 
-// scans returns the catalog's scans.
-func (r *corrRig) scans() []tenant.CatalogScan {
+// series returns the catalog's series.
+func (r *corrRig) seriesList() []tenant.CatalogSeries {
 	r.t.Helper()
-	page, err := r.p.ListScans(r.ctx, tenant.ScanFilter{Order: tenant.OrderLabel}, master.Page{Limit: 1000})
+	page, err := r.p.ListSeries(r.ctx, tenant.SeriesFilter{Order: tenant.OrderLabel}, master.Page{Limit: 1000})
 	if err != nil {
 		r.t.Fatal(err)
 	}
 	return page.Items
 }
 
-// pathOf returns a catalog scan's labels.
-func pathOf(s tenant.CatalogScan) label.Path {
-	return label.Path{Subject: s.SubjectLabel, Session: s.SessionLabel, Scan: s.Label}
+// pathOf returns a catalog series' labels.
+func pathOf(s tenant.CatalogSeries) label.Path {
+	return label.Path{Patient: s.PatientLabel, Study: s.StudyLabel, Series: s.Label}
 }
 
-// held returns a scan's instances.
-func (r *corrRig) held(p label.Path) []tenant.ScanInstance {
+// held returns a series' instances.
+func (r *corrRig) held(p label.Path) []tenant.SeriesInstance {
 	r.t.Helper()
 	ins, _, err := r.p.ListHeldInstances(r.ctx, p, master.Page{Limit: 1000})
 	if err != nil {
@@ -222,7 +222,7 @@ func (r *corrRig) held(p label.Path) []tenant.ScanInstance {
 // heldCount counts the instances the catalog holds.
 func (r *corrRig) heldCount() int64 {
 	var n int64
-	for _, s := range r.scans() {
+	for _, s := range r.seriesList() {
 		n += s.Instances
 	}
 	return n
@@ -258,12 +258,12 @@ func (r *corrRig) scrubNow() tenant.Job {
 	return r.waitEnded(r.sup, j.ID)
 }
 
-// keysUnder returns the storage's keys under the subject's data/ and meta/
+// keysUnder returns the storage's keys under the patient's data/ and meta/
 // trees.
-func (r *corrRig) keysUnder(subject string) []string {
+func (r *corrRig) keysUnder(patient string) []string {
 	r.t.Helper()
 	var out []string
-	for _, prefix := range []string{layout.DataRoot + subject + "/", layout.MetaRoot + subject + "/"} {
+	for _, prefix := range []string{layout.DataRoot + patient + "/", layout.MetaRoot + patient + "/"} {
 		keys, err := listAll(r.ctx, r.store, prefix, "")
 		if err != nil {
 			r.t.Fatal(err)
@@ -287,7 +287,7 @@ func (r *corrRig) deleteNow(e *correct.Engine, target tenant.CorrectionTarget) t
 	return c
 }
 
-// putStray puts an object no scan and no correction names at key.
+// putStray puts an object no series and no correction names at key.
 func (r *corrRig) putStray(key string) {
 	r.t.Helper()
 	if _, err := r.store.Put(r.ctx, key, strings.NewReader("an object put by hand")); err != nil {
@@ -299,39 +299,39 @@ func (r *corrRig) putStray(key string) {
 // grace, and during an instance delete's purge stopped before its end,
 // calls nothing of what the delete keeps an orphan, missing, or a manifest
 // or metadata that disagrees; and that after the purges nothing of the
-// deleted subject is left on the storage and the scrub still finds
+// deleted patient is left on the storage and the scrub still finds
 // nothing.
 func TestScrubDuringADeleteFindsNothing(t *testing.T) {
 	r := newCorrRig(t)
 	e := r.engine(r.p, r.store)
-	var two tenant.CatalogScan
-	for _, s := range r.scans() {
+	var two tenant.CatalogSeries
+	for _, s := range r.seriesList() {
 		if s.Instances >= 2 {
 			two = s
 		}
 	}
 	other := ""
-	for _, s := range r.scans() {
-		if s.SubjectLabel != two.SubjectLabel {
-			other = s.SubjectLabel
+	for _, s := range r.seriesList() {
+		if s.PatientLabel != two.PatientLabel {
+			other = s.PatientLabel
 		}
 	}
 	if two.Label == "" || other == "" {
-		t.Fatalf("the corpus gave no scan of two instances beside another subject: %+v", r.scans())
+		t.Fatalf("the corpus gave no series of two instances beside another patient: %+v", r.seriesList())
 	}
 	r.scrubClean("before any correction")
 
-	whole := r.deleteNow(e, tenant.CorrectionTarget{Subject: other})
+	whole := r.deleteNow(e, tenant.CorrectionTarget{Patient: other})
 	path := pathOf(two)
 	victim := r.held(path)[0]
-	one := r.deleteNow(e, tenant.CorrectionTarget{Subject: path.Subject, Session: path.Session, Scan: path.Scan,
+	one := r.deleteNow(e, tenant.CorrectionTarget{Patient: path.Patient, Study: path.Study, Series: path.Series,
 		Instance: victim.SOPInstanceUID})
 	if len(r.keysUnder(other)) == 0 {
 		t.Fatal("the delete's objects are not kept for its grace")
 	}
 	r.scrubClean("in the deletes' grace")
 
-	// The instance delete's purge removes the object and writes the scan's
+	// The instance delete's purge removes the object and writes the series'
 	// manifest and metadata without it, then stops before its end: the
 	// catalog still holds the old manifest's checksum.
 	stopped := r.engine(stopAt{Corrections: r.p, finish: true}, r.store)
@@ -361,15 +361,15 @@ func TestScrubDuringADeleteFindsNothing(t *testing.T) {
 // that after the purge the old tree is gone and the scrub finds nothing.
 func TestScrubDuringARelabelFindsNothing(t *testing.T) {
 	r := newCorrRig(t)
-	subject := ""
-	for _, s := range r.scans() {
+	patient := ""
+	for _, s := range r.seriesList() {
 		if s.Instances >= 2 {
-			subject = s.SubjectLabel
+			patient = s.PatientLabel
 		}
 	}
 	e := r.engine(r.p, r.store)
-	c, err := e.Relabel(r.ctx, correct.RelabelRequest{Target: tenant.CorrectionTarget{Subject: subject}, ToLabel: "renamed-1",
-		Reason: "wrong subject id at the scanner", Audit: r.audit()})
+	c, err := e.Relabel(r.ctx, correct.RelabelRequest{Target: tenant.CorrectionTarget{Patient: patient}, ToLabel: "renamed-1",
+		Reason: "wrong patient id at the scanner", Audit: r.audit()})
 	if err != nil || c.State != record.StatePrepared {
 		t.Fatalf("Relabel = %+v, %v", c, err)
 	}
@@ -410,7 +410,7 @@ func TestScrubDuringARelabelFindsNothing(t *testing.T) {
 	if c, err = e.ContinueRelabel(r.ctx, c.ID); err != nil || c.State != record.StateCommitted {
 		t.Fatalf("ContinueRelabel = %+v, %v", c, err)
 	}
-	if len(r.keysUnder(subject)) == 0 {
+	if len(r.keysUnder(patient)) == 0 {
 		t.Fatal("the old tree is not kept until the purge")
 	}
 	r.scrubClean("after the relabel's publish")
@@ -418,7 +418,7 @@ func TestScrubDuringARelabelFindsNothing(t *testing.T) {
 	if c, err = e.PurgeNow(r.ctx, c.ID, r.audit(), nil); err != nil || c.State != record.StatePurged {
 		t.Fatalf("PurgeNow = %+v, %v", c, err)
 	}
-	if left := r.keysUnder(subject); len(left) != 0 {
+	if left := r.keysUnder(patient); len(left) != 0 {
 		t.Fatalf("after the purge the old tree holds %q", left)
 	}
 	r.scrubClean("after the relabel's purge")
@@ -432,21 +432,21 @@ func TestScrubDuringARelabelFindsNothing(t *testing.T) {
 // purge the superseded object is gone and the scrub finds nothing.
 func TestScrubDuringAReplaceFindsNothing(t *testing.T) {
 	r := newCorrRig(t)
-	var scans []tenant.CatalogScan
-	for _, s := range r.scans() {
+	var seriesList []tenant.CatalogSeries
+	for _, s := range r.seriesList() {
 		if s.Instances >= 2 {
-			scans = append(scans, s)
+			seriesList = append(seriesList, s)
 		}
 	}
-	if len(scans) < 2 {
-		t.Fatalf("the corpus gave fewer than two scans of two instances: %+v", r.scans())
+	if len(seriesList) < 2 {
+		t.Fatalf("the corpus gave fewer than two series of two instances: %+v", r.seriesList())
 	}
 
 	// A replace stopped at its publish: nothing is rolled back.
-	first := pathOf(scans[0])
+	first := pathOf(seriesList[0])
 	in := r.held(first)[0]
 	stopped := r.engine(stopAt{Corrections: r.p, commit: true}, r.store)
-	if _, err := r.replace(stopped, scans[0], in, "qreplace0001"); !errors.Is(err, errStop) {
+	if _, err := r.replace(stopped, seriesList[0], in, "qreplace0001"); !errors.Is(err, errStop) {
 		t.Fatalf("the replace did not stop at its publish: %v", err)
 	}
 	key, _ := layout.RevisionKey(first, in.SOPInstanceUID, 2)
@@ -455,10 +455,10 @@ func TestScrubDuringAReplaceFindsNothing(t *testing.T) {
 	}
 	r.scrubClean("with a replace stopped before its publish")
 
-	second := pathOf(scans[1])
+	second := pathOf(seriesList[1])
 	in = r.held(second)[0]
 	e := r.engine(r.p, r.store)
-	c, err := r.replace(e, scans[1], in, "qreplace0002")
+	c, err := r.replace(e, seriesList[1], in, "qreplace0002")
 	if err != nil || c.State != record.StateCommitted {
 		t.Fatalf("Replace = %+v, %v", c, err)
 	}
@@ -486,7 +486,7 @@ func TestScrubDuringAReplaceFindsNothing(t *testing.T) {
 }
 
 // TestScrubTrustsARecordWithNoRowOnlyForWhatItsManifestNames guards the
-// fallback to a correction record whose correction has no row: a scan
+// fallback to a correction record whose correction has no row: a series
 // tree the catalog does not hold, which a committed delete's record on the
 // storage names, is no orphan as far as its own manifest names its
 // objects; an object beside them that the manifest does not name is still
@@ -510,9 +510,9 @@ func TestScrubTrustsARecordWithNoRowOnlyForWhatItsManifestNames(t *testing.T) {
 	}
 }
 
-// replace replaces in, of the scan s, with its bytes and one byte more,
+// replace replaces in, of the series s, with its bytes and one byte more,
 // from a quarantined file of that id.
-func (r *corrRig) replace(e *correct.Engine, s tenant.CatalogScan, in tenant.ScanInstance, id string) (tenant.Correction, error) {
+func (r *corrRig) replace(e *correct.Engine, s tenant.CatalogSeries, in tenant.SeriesInstance, id string) (tenant.Correction, error) {
 	r.t.Helper()
 	rc, err := r.store.Read(r.ctx, in.Key, 0, -1)
 	if err != nil {
@@ -542,7 +542,7 @@ func (r *corrRig) replace(e *correct.Engine, s tenant.CatalogScan, in tenant.Sca
 		Reason: "corrected re-send", Audit: r.audit()})
 }
 
-// lineOf returns the instance's line of the scan's metadata.
+// lineOf returns the instance's line of the series' metadata.
 func (r *corrRig) lineOf(p label.Path, uid string) sidecar.Instance {
 	r.t.Helper()
 	sk, _ := layout.MetadataKey(p)
@@ -555,7 +555,7 @@ func (r *corrRig) lineOf(p label.Path, uid string) sidecar.Instance {
 	for {
 		in, _, err := rd.Next()
 		if err != nil {
-			r.t.Fatalf("the scan's metadata holds no line of %s: %v", uid, err)
+			r.t.Fatalf("the series' metadata holds no line of %s: %v", uid, err)
 		}
 		if in.SOPInstanceUID == uid {
 			return in

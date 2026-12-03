@@ -75,9 +75,9 @@ type recallPlan struct {
 // checkRecall returns the Invalid error of a recall request, and its
 // target's path.
 func checkRecall(req *v1.RecallRequest) (label.Path, error) {
-	t := tenant.JobTarget{SubjectLabel: req.GetSubjectLabel(), SessionLabel: req.GetSessionLabel(), ScanLabel: req.GetScanLabel()}
-	if req.GetSubjectLabel() == "" {
-		return label.Path{}, invalid("subject_label", "is required")
+	t := tenant.JobTarget{PatientLabel: req.GetPatientLabel(), StudyLabel: req.GetStudyLabel(), SeriesLabel: req.GetSeriesLabel()}
+	if req.GetPatientLabel() == "" {
+		return label.Path{}, invalid("patient_label", "is required")
 	}
 	if err := t.Validate(); err != nil {
 		return label.Path{}, err
@@ -222,7 +222,7 @@ func planRecall(ctx context.Context, p tenant.Pipeline, rs tenant.Replication, r
 // tenant, the target, and each storage with its days.
 func (pl recallPlan) binding(tenantName string) string {
 	var b strings.Builder
-	b.WriteString(tenantName + "\x00" + pl.path.Subject + "\x00" + pl.path.Session + "\x00" + pl.path.Scan)
+	b.WriteString(tenantName + "\x00" + pl.path.Patient + "\x00" + pl.path.Study + "\x00" + pl.path.Series)
 	for _, s := range pl.storages {
 		b.WriteString("\x00" + s.name + ":" + strconv.Itoa(s.days))
 	}
@@ -329,7 +329,7 @@ func (s replicaService) Recall(ctx context.Context, req *v1.RecallRequest) (*v1.
 	}
 	if req.GetId() != "" {
 		req = proto.CloneOf(req)
-		if err := fillLabels(ctx, p, "id", &req.Id, &req.SubjectLabel, &req.SessionLabel, &req.ScanLabel, anyLevel...); err != nil {
+		if err := fillLabels(ctx, p, "id", &req.Id, &req.PatientLabel, &req.StudyLabel, &req.SeriesLabel, anyLevel...); err != nil {
 			return nil, c.failWith(d, st, facts, err)
 		}
 	}
@@ -337,7 +337,7 @@ func (s replicaService) Recall(ctx context.Context, req *v1.RecallRequest) (*v1.
 	if err != nil {
 		return nil, c.failWith(d, st, facts, err)
 	}
-	q := readQuery{subject: path.Subject, session: path.Session, scan: path.Scan}
+	q := readQuery{patient: path.Patient, study: path.Study, series: path.Series}
 	if err := q.exists(ctx, p); err != nil {
 		return nil, c.failWith(d, st, facts, err)
 	}

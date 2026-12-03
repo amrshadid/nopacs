@@ -18,7 +18,7 @@ Groups, each with its own installation and under three minutes on a laptop
            with the dump taken before (an empty diff)
   scrub    a byte flipped, an object removed and one added, found by a scrub
            and by nothing else changed; a read of the damaged instance fails
-  delete   a deleted subject gone from the storage and the catalog, its
+  delete   a deleted patient gone from the storage and the catalog, its
            audit entry, a re-send held back, and allowed again
   restore  a backup restored into a destroyed data directory: a changed
            backup restores nothing, keys suspended, a later delete held
@@ -74,7 +74,7 @@ CORPUS_DEFAULT = wholekit.DEFAULT_CORPUS
 # ---- the scene every group starts from ----
 
 class Scene:
-    """What a group sent: its files, and the subject and instance labels the
+    """What a group sent: its files, and the patient and instance labels the
     catalog gave them."""
 
     def __init__(self):
@@ -90,8 +90,8 @@ def send(p, scene, name, port, paths):
 
 
 def scene(p, deid=True):
-    """Two patients as received (the first in two sessions) and, optionally,
-    one through the de-identifying receiver in two sessions."""
+    """Two patients as received (the first in two studies) and, optionally,
+    one through the de-identifying receiver in two studies."""
     s = Scene()
     sd = os.path.join(p.work, "studies")
     c = p.args.pydicom_corpus
@@ -121,7 +121,7 @@ def objects_under(listed, *prefixes):
 
 
 def instance_route(r, label=None):
-    return "/tenants/lab/instances/%s/%s/%s/%s" % (label or r["subject"], r["session"], r["scan"], r["uid"])
+    return "/tenants/lab/instances/%s/%s/%s/%s" % (label or r["patient"], r["study"], r["series"], r["uid"])
 
 
 def quarantine(p, reason=None):
@@ -155,11 +155,11 @@ def group_rebuild(p):
     be = row_of(p, s.uids["be1"][0])
     # relabel
     before = listing(p.storage_root())
-    old_objects = objects_under(before, "data/%s/" % al["subject"], "meta/%s/" % al["subject"])
-    out = p.mj("correction", "relabel", "lab", al["subject"], "--to", "sub-alpha-fixed", "--reason", "wrong subject id at the scanner", "--wait")
+    old_objects = objects_under(before, "data/%s/" % al["patient"], "meta/%s/" % al["patient"])
+    out = p.mj("correction", "relabel", "lab", al["patient"], "--to", "pat-alpha-fixed", "--reason", "wrong patient id at the scanner", "--wait")
     relabel_id = out["correction"]["id"]
     after = listing(p.storage_root())
-    new_prefix = {"data/%s/" % al["subject"]: "data/sub-alpha-fixed/", "meta/%s/" % al["subject"]: "meta/sub-alpha-fixed/"}
+    new_prefix = {"data/%s/" % al["patient"]: "data/pat-alpha-fixed/", "meta/%s/" % al["patient"]: "meta/pat-alpha-fixed/"}
     moved, bad = 0, []
     for k in old_objects:
         for old, new in new_prefix.items():
@@ -170,25 +170,25 @@ def group_rebuild(p):
                     moved += 1
                 else:
                     bad.append(nk)
-    new_objects = objects_under(after, "data/sub-alpha-fixed/", "meta/sub-alpha-fixed/")
+    new_objects = objects_under(after, "data/pat-alpha-fixed/", "meta/pat-alpha-fixed/")
     data_objects = [k for k in old_objects if k.startswith("data/")]
     p.result("1 a relabel copies each instance object to its key under the new label, bytes equal (hashlib), and writes the manifests again",
              moved == len(old_objects) and not bad and len(new_objects) == len(old_objects),
-             "%d instance objects of %s found under sub-alpha-fixed with the same size and SHA-256, and %d manifest and metadata files; %d new keys"
-             % (len(data_objects), al["subject"], moved - len(data_objects), len(new_objects)),
+             "%d instance objects of %s found under pat-alpha-fixed with the same size and SHA-256, and %d manifest and metadata files; %d new keys"
+             % (len(data_objects), al["patient"], moved - len(data_objects), len(new_objects)),
              ["not equal or missing: %s" % bad[:4]])
     p.result("1 the old keys stay, unserved, until the purge", all(k in after for k in old_objects),
              "%d old keys still listed" % sum(1 for k in old_objects if k in after))
-    rows = query(p.catalog(), "SELECT count(*) AS n FROM subjects WHERE label = ?", al["subject"])
-    new_rows = query(p.catalog(), "SELECT count(*) AS n FROM subjects WHERE label = 'sub-alpha-fixed'")
+    rows = query(p.catalog(), "SELECT count(*) AS n FROM patients WHERE label = ?", al["patient"])
+    new_rows = query(p.catalog(), "SELECT count(*) AS n FROM patients WHERE label = 'pat-alpha-fixed'")
     st_old = p.curl(instance_route(al))[0]
     moved_row = dict(al)
-    moved_row["subject"] = "sub-alpha-fixed"
+    moved_row["patient"] = "pat-alpha-fixed"
     code, hdr, body, _ = p.curl(instance_route(moved_row))
     p.result("1 sqlite3 and curl show the new label served and the old one not found", rows[0]["n"] == 0 and new_rows[0]["n"] == 1 and st_old == 404
-             and code == 200 and hashlib.sha256(body).hexdigest() == after["data/sub-alpha-fixed/%s/%s/%s.dcm" % (al["session"], al["scan"], al["uid"])][1],
-             "subjects named %s: %d, named sub-alpha-fixed: %d; GET old label HTTP %d, new label HTTP %d with the SHA-256 of its object"
-             % (al["subject"], rows[0]["n"], new_rows[0]["n"], st_old, code))
+             and code == 200 and hashlib.sha256(body).hexdigest() == after["data/pat-alpha-fixed/%s/%s/%s.dcm" % (al["study"], al["series"], al["uid"])][1],
+             "patients named %s: %d, named pat-alpha-fixed: %d; GET old label HTTP %d, new label HTTP %d with the SHA-256 of its object"
+             % (al["patient"], rows[0]["n"], new_rows[0]["n"], st_old, code))
     p.m("correction", "purge", "lab", relabel_id, "--wait", "--yes")
     purged = listing(p.storage_root())
     left = [k for k in old_objects if k in purged]
@@ -196,7 +196,7 @@ def group_rebuild(p):
     p.result("1 after the purge the old keys are gone and the new ones unchanged", not left and len(kept) == len(new_objects),
              "%d of %d old keys left; %d of %d new objects unchanged (size and SHA-256)" % (len(left), len(old_objects), len(kept), len(new_objects)), left[:4])
     # replace
-    be_key = "data/%s/%s/%s/%s.dcm" % (be["subject"], be["session"], be["scan"], be["uid"])
+    be_key = "data/%s/%s/%s/%s.dcm" % (be["patient"], be["study"], be["series"], be["uid"])
     old_sha = purged[be_key][1]
     etag1 = p.curl(instance_route(be), "-I")[1].get("etag", "")
     corrected = os.path.join(p.work, "corrected.dcm")
@@ -232,7 +232,7 @@ def group_rebuild(p):
     job = p.job("lab", "rebuild", {"mode": "REBUILD_JOB_MODE_COMPARE"})
     differs = {k: v for k, v in tallies(job).items() if k.startswith("differs|")}
     p.result("3 a compare rebuild of the live catalog from the storages finds no difference", job["state"] == "JOB_STATE_DONE" and not differs,
-             "job %s, scans %s; differences tallied: %s" % (job["state"].replace("JOB_STATE_", "").lower(), job.get("counts", {}).get("scans"), differs or "none"))
+             "job %s, series %s; differences tallied: %s" % (job["state"].replace("JOB_STATE_", "").lower(), job.get("counts", {}).get("series"), differs or "none"))
     dump1 = p.dump("before.json")
     dump1t = p.dump("before-times.json", times=True)
     p.stop()
@@ -262,7 +262,7 @@ def group_scrub(p):
     root = p.storage_root()
     rows = {u: row_of(p, u) for u in s.uids["al1"] + s.uids["al2"] + s.uids["be1"]}
     damaged, missing, good = rows[s.uids["al1"][0]], rows[s.uids["al2"][0]], rows[s.uids["be1"][0]]
-    key = lambda r: "data/%s/%s/%s/%s.dcm" % (r["subject"], r["session"], r["scan"], r["uid"])
+    key = lambda r: "data/%s/%s/%s/%s.dcm" % (r["patient"], r["study"], r["series"], r["uid"])
     # a byte flipped, in the middle of the pixel data, the length unchanged
     path = os.path.join(root, key(damaged))
     with open(path, "r+b") as f:
@@ -277,9 +277,9 @@ def group_scrub(p):
     p.result("4 a byte flipped in a stored object: hashlib's SHA-256 differs from the catalog's (sqlite3)", seen != cat and len(bad_bytes) > 1000,
              "the object's SHA-256 %s, the catalog's %s" % (seen[:16], cat[:16]))
     os.remove(os.path.join(root, key(missing)))
-    orphan = "data/%s/%s/%s/1.2.826.0.1.3680043.8.498.99999.dcm" % (good["subject"], good["session"], good["scan"])
+    orphan = "data/%s/%s/%s/1.2.826.0.1.3680043.8.498.99999.dcm" % (good["patient"], good["study"], good["series"])
     with open(os.path.join(root, orphan), "wb") as f:
-        f.write(b"an object no scan names\n")
+        f.write(b"an object no series names\n")
     before = listing(root)
     job = p.job("lab", "scrub", {"storage": "main"})
     found = p.findings()
@@ -309,28 +309,28 @@ def group_delete(p):
     s = scene(p, deid=False)
     root = p.storage_root()
     al = row_of(p, s.uids["al1"][0])
-    subject = al["subject"]
-    mine = [r for r in p.held() if r["subject"] == subject]
+    patient = al["patient"]
+    mine = [r for r in p.held() if r["patient"] == patient]
     sha_before = {r["storage_key"]: sha256_file(os.path.join(root, r["storage_key"])) for r in mine}
     before = listing(root)
-    others = {k: v for k, v in before.items() if not k.startswith(("data/%s/" % subject, "meta/%s/" % subject))}
-    out = p.mj("correction", "delete", "lab", subject, "--reason", "consent withdrawn", "--yes")
+    others = {k: v for k, v in before.items() if not k.startswith(("data/%s/" % patient, "meta/%s/" % patient))}
+    out = p.mj("correction", "delete", "lab", patient, "--reason", "consent withdrawn", "--yes")
     cid = out["correction"]["id"]
     code = p.curl(instance_route(al))[0]
-    p.result("5 a delete hides the subject at once: curl answers not found while the bytes are still on the storage", code == 404 and
+    p.result("5 a delete hides the patient at once: curl answers not found while the bytes are still on the storage", code == 404 and
              all(k in listing(root) for k in sha_before), "GET HTTP %d; %d objects still listed" % (code, len(sha_before)))
     p.m("correction", "purge", "lab", cid, "--wait", "--yes")
     after = listing(root)
-    left = objects_under(after, "data/%s/" % subject, "meta/%s/" % subject)
-    p.result("5 after the purge nothing is left under data/<subject>/ or meta/<subject>/ (os.walk)", not left and all(after.get(k) == v for k, v in others.items()),
+    left = objects_under(after, "data/%s/" % patient, "meta/%s/" % patient)
+    p.result("5 after the purge nothing is left under data/<patient>/ or meta/<patient>/ (os.walk)", not left and all(after.get(k) == v for k, v in others.items()),
              "%d keys left of %d; the %d other objects unchanged" % (len(left), len(before) - len(others), len(others)), left[:4])
-    rows = {t: query(p.catalog(), "SELECT count(*) AS n FROM %s" % q, subject)[0]["n"] for t, q in
-            (("subjects", "subjects WHERE label = ?"), ("sessions", "sessions WHERE subject_id IN (SELECT id FROM subjects WHERE label = ?)"),
-             ("scans", "scans WHERE subject_label = ?"), ("instances", "instances WHERE scan_id IN (SELECT id FROM scans WHERE subject_label = ?)"))}
-    totals = query(p.catalog(), "SELECT subjects, sessions, scans, instances FROM catalog_totals")[0]
-    counted = [query(p.catalog(), "SELECT count(*) AS n FROM %s" % t)[0]["n"] for t in ("subjects", "sessions", "scans", "instances")]
-    p.result("5 sqlite3 shows no row of the subject, and the totals equal the counts", not any(rows.values()) and list(totals) == counted,
-             "rows of the subject %s; totals %s, counted %s" % (rows, list(totals), counted))
+    rows = {t: query(p.catalog(), "SELECT count(*) AS n FROM %s" % q, patient)[0]["n"] for t, q in
+            (("patients", "patients WHERE label = ?"), ("studies", "studies WHERE patient_id IN (SELECT id FROM patients WHERE label = ?)"),
+             ("series", "series WHERE patient_label = ?"), ("instances", "instances WHERE series_id IN (SELECT id FROM series WHERE patient_label = ?)"))}
+    totals = query(p.catalog(), "SELECT patients, studies, series, instances FROM catalog_totals")[0]
+    counted = [query(p.catalog(), "SELECT count(*) AS n FROM %s" % t)[0]["n"] for t in ("patients", "studies", "series", "instances")]
+    p.result("5 sqlite3 shows no row of the patient, and the totals equal the counts", not any(rows.values()) and list(totals) == counted,
+             "rows of the patient %s; totals %s, counted %s" % (rows, list(totals), counted))
     objs = {(r["object_key"], r["sha256"].hex() if r["sha256"] else ""): r["disposition"] for r in
             query(p.catalog(), "SELECT object_key, sha256, disposition FROM correction_objects WHERE correction_id = ?", cid)}
     p.result("5 the purge recorded each removed object with the checksum hashlib computed before", len(objs) >= len(sha_before) and
@@ -340,7 +340,7 @@ def group_delete(p):
     entries = p.mj("audit", "list", "--tenant", "lab", "--all")["entries"]
     made = [e for e in entries if e["method"].endswith("/Delete") and e.get("details", {}).get("validate_only") == "false"]
     p.result("5 the audit entry of the delete holds the reason, the target and the correction's id", len(made) == 1 and
-             made[0]["details"].get("reason") == "consent withdrawn" and made[0]["details"].get("target") == subject and made[0].get("object") == cid,
+             made[0]["details"].get("reason") == "consent withdrawn" and made[0]["details"].get("target") == patient and made[0].get("object") == cid,
              "%d entries of the delete (the preview wrote its own, validate_only true): reason %r, target %s, object %s" %
              (len(made), made[0]["details"].get("reason") if made else None, made[0]["details"].get("target") if made else None,
               made[0].get("object", "")[-8:] if made else None), [json.dumps(e)[:300] for e in entries if e["method"].endswith("/Delete")])
@@ -348,27 +348,27 @@ def group_delete(p):
     resend = s.files["al1"] + s.files["al2"]
     p.storescu(p.raw_port, resend)
     held = wait_quarantine(p, len(resend), "was-deleted")
-    again = [r for r in p.held() if r["subject"] == subject]
+    again = [r for r in p.held() if r["patient"] == patient]
     p.result("5 a re-send of the study is quarantined as was_deleted, none of it archived", len(held) == len(resend) and not again
-             and not objects_under(listing(root), "data/%s/" % subject), "%d of %d files quarantined was_deleted; %d instances of the subject held"
+             and not objects_under(listing(root), "data/%s/" % patient), "%d of %d files quarantined was_deleted; %d instances of the patient held"
              % (len(held), len(resend), len(again)))
     # allowed again
     shown = p.mj("correction", "show", "lab", cid)["correction"]["holds"]
-    flag = {"HELD_VALUE_KIND_SUBJECT": "--subject", "HELD_VALUE_KIND_STUDY": "--study", "HELD_VALUE_KIND_SERIES": "--series",
+    flag = {"HELD_VALUE_KIND_PATIENT": "--patient", "HELD_VALUE_KIND_STUDY": "--study", "HELD_VALUE_KIND_SERIES": "--series",
             "HELD_VALUE_KIND_INSTANCE": "--instance"}
     for h in shown:
         p.m("correction", "allow", "lab", cid, flag[h["kind"]], h["value"], "--reason", "consent given again")
     p.storescu(p.raw_port, resend)
     deadline = time.time() + 60
-    while time.time() < deadline and len([r for r in p.held() if r["subject"] == subject]) < len(s.files["al1"]) + len(s.files["al2"]):
+    while time.time() < deadline and len([r for r in p.held() if r["patient"] == patient]) < len(s.files["al1"]) + len(s.files["al2"]):
         time.sleep(0.5)
-    back = {r["uid"]: r for r in p.held() if r["subject"] == subject}
+    back = {r["uid"]: r for r in p.held() if r["patient"] == patient}
     equal = all(dcmread(os.path.join(root, back[u]["storage_key"])).SOPInstanceUID == u for u in back)
     ok_bytes = all(bytes(dcmread(os.path.join(root, back[u]["storage_key"])).PixelData) == bytes(dcmread(f).PixelData)
                    for names in ("al1", "al2") for f, u in zip(s.files[names], s.uids[names]) if u in back)
     p.result("5 allowing the held values lets the study arrive again, its pixel data the file sent (pydicom)", len(back) == len(resend) and equal and ok_bytes,
              "%d held values allowed (%s); %d of %d instances held again under %s" % (len(shown), ", ".join(sorted(h["kind"].replace("HELD_VALUE_KIND_", "").lower() for h in shown)),
-                                                                                  len(back), len(resend), subject))
+                                                                                  len(back), len(resend), patient))
 
 
 # ---- group: restore ----
@@ -393,7 +393,7 @@ def group_restore(p):
     while len(p.held()) < 12:
         time.sleep(0.3)
     be = row_of(p, s.uids["be1"][0])
-    dele = p.mj("correction", "delete", "lab", be["subject"], "--reason", "consent withdrawn", "--yes")["correction"]["id"]
+    dele = p.mj("correction", "delete", "lab", be["patient"], "--reason", "consent withdrawn", "--yes")["correction"]["id"]
     p.m("key", "revoke", second_id, "--yes")
     p.stop()
     subprocess.run(["rm", "-rf", p.data])
@@ -424,10 +424,10 @@ def group_restore(p):
              p.curl("/tenants/lab/instances/x/y/z/w")[0] == 401, "successor HTTP %d" % code3)
     corrs = p.mj("correction", "list", "lab")["corrections"]
     mine = [c for c in corrs if c["id"] == dele]
-    be_rows = query(p.catalog(), "SELECT count(*) AS n FROM subjects WHERE label = ?", be["subject"])[0]["n"]
-    p.result("6 the delete made after the backup is held for an admin as unresolved, its subject hidden", len(mine) == 1 and mine[0].get("unresolved") is True
+    be_rows = query(p.catalog(), "SELECT count(*) AS n FROM patients WHERE label = ?", be["patient"])[0]["n"]
+    p.result("6 the delete made after the backup is held for an admin as unresolved, its patient hidden", len(mine) == 1 and mine[0].get("unresolved") is True
              and be_rows == 0 and "unresolved_correction 1" in report and "1 with no row in the backup" in report,
-             "the report says so (one record with no row in the backup, unresolved_correction 1); the correction %s: state %s, unresolved %s; rows of its subject: %d" %
+             "the report says so (one record with no row in the backup, unresolved_correction 1); the correction %s: state %s, unresolved %s; rows of its patient: %d" %
              (dele[-8:], mine[0]["state"].replace("CORRECTION_STATE_", "") if mine else "missing", mine[0].get("unresolved") if mine else None, be_rows),
              [json.dumps(c)[:200] for c in corrs])
     # the catalog equals the storages' manifests
@@ -438,7 +438,7 @@ def group_restore(p):
                 in_manifests |= {e["sop_instance_uid"] for e in json.load(f)["files"]}
     held = {r["uid"] for r in p.held()}
     hidden = set(s.uids["be1"])
-    p.result("6 the catalog equals the instances the storage's manifests list, but the deleted subject's, and holds the later arrival",
+    p.result("6 the catalog equals the instances the storage's manifests list, but the deleted patient's, and holds the later arrival",
              held == in_manifests - hidden and set(s.uids["ne1"]) <= held, "%d held, %d in manifests, %d hidden by the delete; later arrival held: %s"
              % (len(held), len(in_manifests), len(hidden), set(s.uids["ne1"]) <= held))
 
@@ -451,7 +451,7 @@ def group_records(p):
     root = p.storage_root()
     al = row_of(p, s.uids["al1"][0])
     be = row_of(p, s.uids["be1"][0])
-    p.m("correction", "delete", "lab", al["subject"], "--reason", "consent withdrawn", "--yes")
+    p.m("correction", "delete", "lab", al["patient"], "--reason", "consent withdrawn", "--yes")
     records = os.path.join(root, "meta", ".corrections")
     real = sorted(os.listdir(records))
     with open(os.path.join(records, real[0])) as f:
@@ -459,8 +459,8 @@ def group_records(p):
     placed = []
     for i, mac in enumerate(("0" * 64, None)):
         rec = dict(template)
-        rec.update(id="01m81jzzzzzzzzzzzzzzzzzz%02d" % i, state="committed", scans=[{"subject": be["subject"], "session": be["session"], "scan": be["scan"],
-                                                                                    "study_uid": be["study"], "series_uid": template["scans"][0]["series_uid"]}])
+        rec.update(id="01m81jzzzzzzzzzzzzzzzzzz%02d" % i, state="committed", series=[{"patient": be["patient"], "study": be["study"], "series": be["series"],
+                                                                                    "study_uid": be["study"], "series_uid": template["series"][0]["series_uid"]}])
         rec.pop("mac", None)
         if mac:
             rec["mac"] = mac
@@ -474,8 +474,8 @@ def group_records(p):
     held = {r["uid"] for r in p.held()}
     p.result("7 a correction record written by hand is not applied by a rebuild: its tally counts the two planted, and only the real delete's instances are left out", job["state"] in ("JOB_STATE_DONE", "JOB_STATE_PARTIAL") and
              t.get("unauthenticated_correction") == 2 and t.get("left_out|deleted") == len(s.uids["al1"]), "job %s; tallies %s" % (job["state"].replace("JOB_STATE_", "").lower(), t))
-    p.result("7 the subject the planted records named is not hidden: the rebuild finds no difference and the catalog still holds it", not differs
-             and set(s.uids["be1"]) <= held, "differences tallied: %s; %d instances of the subject held" % (differs or "none", len(set(s.uids["be1"]) & held)))
+    p.result("7 the patient the planted records named is not hidden: the rebuild finds no difference and the catalog still holds it", not differs
+             and set(s.uids["be1"]) <= held, "differences tallied: %s; %d instances of the patient held" % (differs or "none", len(set(s.uids["be1"]) & held)))
     p.result("7 the planted files are still on the storage (a rebuild reads and changes nothing there)", all(os.path.exists(x) for x in placed) and
              len(os.listdir(records)) == len(real) + 2, "%d records listed" % len(os.listdir(records)))
 

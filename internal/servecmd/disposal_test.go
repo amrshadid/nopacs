@@ -58,7 +58,7 @@ func disposeJobs(t *testing.T, r *workRig) []tenant.DisposeJob {
 
 // cancelOnRead is the tenant's database with each dispose job canceled the
 // first time the runner reads it, after the read: the cancel lands between
-// the runner's read of the job and its delete of the first session.
+// the runner's read of the job and its delete of the first study.
 type cancelOnRead struct {
 	tenantDB
 	t     *testing.T
@@ -81,7 +81,7 @@ func (c cancelOnRead) DisposeJob(ctx context.Context, id string) (tenant.Dispose
 }
 
 // TestACanceledDisposalDeletesNothingMore guards a cancel of a dispose job
-// that lands after the runner read the job: the delete of its session is
+// that lands after the runner read the job: the delete of its study is
 // refused in the delete's own transaction, nothing is deleted and no
 // outcome recorded, and the job stays canceled.
 func TestACanceledDisposalDeletesNothingMore(t *testing.T) {
@@ -93,15 +93,15 @@ func TestACanceledDisposalDeletesNothingMore(t *testing.T) {
 		t.Fatalf("the pass: %v", err)
 	}
 	jobs := disposeJobs(t, r)
-	if len(jobs) != 1 || len(jobs[0].Sessions) != 1 {
-		t.Fatalf("the dispose jobs are %+v, want one listing the session", jobs)
+	if len(jobs) != 1 || len(jobs[0].Studies) != 1 {
+		t.Fatalf("the dispose jobs are %+v, want one listing the study", jobs)
 	}
 	dj := jobs[0]
 	if dj.Job.State != tenant.JobCanceled {
 		t.Fatalf("the dispose job is %s, want canceled", dj.Job.State)
 	}
-	if s := dj.Sessions[0]; s.Outcome != tenant.DisposePending || s.Correction != "" {
-		t.Fatalf("the canceled job's session is %+v, want no outcome and no delete", s)
+	if s := dj.Studies[0]; s.Outcome != tenant.DisposePending || s.Correction != "" {
+		t.Fatalf("the canceled job's study is %+v, want no outcome and no delete", s)
 	}
 	cs, _, err := r.db.ListCorrections(r.ctx, tenant.CorrectionFilter{}, master.Page{Limit: 100})
 	if err != nil {
@@ -111,24 +111,24 @@ func TestACanceledDisposalDeletesNothingMore(t *testing.T) {
 		t.Fatalf("a canceled dispose job made corrections %+v", cs)
 	}
 	if !r.archived(1) {
-		t.Fatal("the session the canceled job listed is no longer archived")
+		t.Fatal("the study the canceled job listed is no longer archived")
 	}
 }
 
-// TestAnOverlappedSessionIsSkippedAndTheJobEnds guards the daily pass
-// against a session another correction holds (a person's instance delete,
+// TestAnOverlappedStudyIsSkippedAndTheJobEnds guards the daily pass
+// against a study another correction holds (a person's instance delete,
 // committed and in its grace): its delete is refused as overlapping, which
-// is a skip with that reason, not a session left for ever without an
+// is a skip with that reason, not a study left for ever without an
 // outcome, so the dispose job ends and the rule's next pass queues
 // another.
-func TestAnOverlappedSessionIsSkippedAndTheJobEnds(t *testing.T) {
+func TestAnOverlappedStudyIsSkippedAndTheJobEnds(t *testing.T) {
 	r, es := disposalRig(t, workStudy...)
-	scans, err := r.db.ListScans(r.ctx, tenant.ScanFilter{Order: tenant.OrderLabel}, master.Page{Limit: 1000})
-	if err != nil || len(scans.Items) == 0 {
-		t.Fatalf("scans %+v: %v", scans.Items, err)
+	seriesList, err := r.db.ListSeries(r.ctx, tenant.SeriesFilter{Order: tenant.OrderLabel}, master.Page{Limit: 1000})
+	if err != nil || len(seriesList.Items) == 0 {
+		t.Fatalf("series %+v: %v", seriesList.Items, err)
 	}
-	s0 := scans.Items[0]
-	insts, _, err := r.db.ListHeldInstances(r.ctx, pathOfScan(s0), master.Page{Limit: 10})
+	s0 := seriesList.Items[0]
+	insts, _, err := r.db.ListHeldInstances(r.ctx, pathOfSeries(s0), master.Page{Limit: 10})
 	if err != nil || len(insts) < 2 {
 		t.Fatalf("instances %d: %v", len(insts), err)
 	}
@@ -136,7 +136,7 @@ func TestAnOverlappedSessionIsSkippedAndTheJobEnds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	target := tenant.CorrectionTarget{Subject: s0.SubjectLabel, Session: s0.SessionLabel, Scan: s0.Label, Instance: insts[0].SOPInstanceUID}
+	target := tenant.CorrectionTarget{Patient: s0.PatientLabel, Study: s0.StudyLabel, Series: s0.Label, Instance: insts[0].SOPInstanceUID}
 	pv, err := e.Preview(r.ctx, target)
 	if err != nil {
 		release()
@@ -159,11 +159,11 @@ func TestAnOverlappedSessionIsSkippedAndTheJobEnds(t *testing.T) {
 		t.Fatalf("the two passes queued %d dispose jobs, want one each", len(jobs))
 	}
 	for _, dj := range jobs {
-		if dj.Job.State != tenant.JobDone || len(dj.Sessions) != 1 {
-			t.Fatalf("a dispose job is %s listing %+v, want done", dj.Job.State, dj.Sessions)
+		if dj.Job.State != tenant.JobDone || len(dj.Studies) != 1 {
+			t.Fatalf("a dispose job is %s listing %+v, want done", dj.Job.State, dj.Studies)
 		}
-		if s := dj.Sessions[0]; s.Outcome != tenant.DisposeSkippedOverlap || s.Correction != "" {
-			t.Fatalf("the session another correction holds is %+v, want skipped as overlapping", s)
+		if s := dj.Studies[0]; s.Outcome != tenant.DisposeSkippedOverlap || s.Correction != "" {
+			t.Fatalf("the study another correction holds is %+v, want skipped as overlapping", s)
 		}
 	}
 	if got, err := r.db.Correction(r.ctx, c.ID); err != nil || got.State != record.StateCommitted {

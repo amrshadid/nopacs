@@ -73,8 +73,8 @@ func TestUnnamedElementsAreReported(t *testing.T) {
 
 // TestUnnamedAmbiguousVRIsListedAsUN guards that an element a file in
 // Implicit VR holds with the dictionary's two-VR text ("US or SS") is listed
-// with a VR of two upper case letters, UN, since a line of the scan's
-// metadata refuses any other and the scan could never be made.
+// with a VR of two upper case letters, UN, since a line of the series'
+// metadata refuses any other and the series could never be made.
 func TestUnnamedAmbiguousVRIsListedAsUN(t *testing.T) {
 	en := newTestEngine(t, testKeys, Options{}, rule("names", vrSel("PN"), aRemove))
 	rec := apply(t, en, build(t, el{0x00280106, "US or SS", []byte{5, 0}}))

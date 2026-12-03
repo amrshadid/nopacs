@@ -37,19 +37,19 @@ func (u *unitRun) readRows(decide decider) ([]rowHide, error) {
 				return nil, err
 			}
 			ctx, cancel := u.op()
-			scans, err := u.p.CorrectionScans(ctx, row.ID)
+			seriesList, err := u.p.CorrectionSeries(ctx, row.ID)
 			cancel()
 			if err != nil {
-				return nil, fmt.Errorf("rebuild: a correction's scans cannot be read: %w", err)
+				return nil, fmt.Errorf("rebuild: a correction's series cannot be read: %w", err)
 			}
-			c := asRecord(row, scans)
+			c := asRecord(row, seriesList)
 			c, apply, err := decide(c)
 			if err != nil {
 				return nil, fmt.Errorf("rebuild: a correction cannot be decided: %w", err)
 			}
 			if apply {
 				h := rowHide{c: c, storages: map[string]bool{}}
-				for _, s := range scans {
+				for _, s := range seriesList {
 					h.storages[s.Storage] = true
 				}
 				out = append(out, h)
@@ -62,12 +62,12 @@ func (u *unitRun) readRows(decide decider) ([]rowHide, error) {
 	}
 }
 
-// asRecord returns row and its scans as the record that names what the row
+// asRecord returns row and its series as the record that names what the row
 // hides.
-func asRecord(row tenant.Correction, scans []tenant.CorrectionScan) record.Correction {
+func asRecord(row tenant.Correction, seriesList []tenant.CorrectionSeries) record.Correction {
 	c := record.Correction{ID: row.ID, Kind: row.Kind, State: row.State, Level: row.Level}
-	for _, s := range scans {
-		c.Scans = append(c.Scans, record.Scan{Subject: s.Path.Subject, Session: s.Path.Session, Scan: s.Path.Scan,
+	for _, s := range seriesList {
+		c.Series = append(c.Series, record.Series{Patient: s.Path.Patient, Study: s.Path.Study, Series: s.Path.Series,
 			StudyUID: s.StudyUID, SeriesUID: s.SeriesUID})
 	}
 	switch row.Kind {
@@ -84,7 +84,7 @@ func asRecord(row tenant.Correction, scans []tenant.CorrectionScan) record.Corre
 }
 
 // rowHide is a correction read from a row (readRows) and the storages its
-// scans are on.
+// series are on.
 type rowHide struct {
 	c        record.Correction
 	storages map[string]bool
@@ -92,7 +92,7 @@ type rowHide struct {
 
 // addRows applies the corrections read from the rows that touch the storage
 // being built and that no record on it applied, and returns how many it
-// applied: a correction whose scans are all on another storage is that
+// applied: a correction whose series are all on another storage is that
 // storage's to hide.
 func (h *hides) addRows(rows []rowHide, storage string) int {
 	n := 0

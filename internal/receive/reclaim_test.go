@@ -38,8 +38,8 @@ func restartLeavesALiveSendUnit(t *testing.T, postgres string) {
 	}
 	now := e.clock.Now()
 	for _, w := range []tenant.Work{
-		{ID: "send-unit", Kind: tenant.SendKind("peer"), Subject: "job-1", Due: now},
-		{ID: "dead-unit", Kind: kindQuiet, Subject: "rc-gone", Due: now},
+		{ID: "send-unit", Kind: tenant.SendKind("peer"), Target: "job-1", Due: now},
+		{ID: "dead-unit", Kind: kindQuiet, Target: "rc-gone", Due: now},
 	} {
 		if _, _, err := e.store.EnqueueWork(e.ctx, w, now); err != nil {
 			t.Fatal(err)

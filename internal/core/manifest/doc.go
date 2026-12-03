@@ -1,5 +1,5 @@
-// Package manifest is the format of a scan's manifest: the list, kept on the
-// storage beside the scan's files, of every file of the scan with its key,
+// Package manifest is the format of a series' manifest: the list, kept on the
+// storage beside the series' files, of every file of the series with its key,
 // its byte range, its size, its SHA-256 and its SOP Instance UID. With the
 // manifests alone a storage can be checked, and the catalog rebuilt, without
 // opening a DICOM file.
@@ -14,7 +14,7 @@
 // A manifest is JSON, written in one form only:
 //
 //	{"version":1,"files":[
-//	{"key":"data/S/E/C/1.2.3.dcm","offset":0,"length":1234,"size":1234,"sha256":"<64 hex>","sop_instance_uid":"1.2.3"}
+//	{"key":"data/<patient>/<study>/<series>/1.2.3.dcm","offset":0,"length":1234,"size":1234,"sha256":"<64 hex>","sop_instance_uid":"1.2.3"}
 //	]}
 //
 // one file per line, its fields in that order, the files sorted by key and
@@ -34,9 +34,9 @@
 // # Reading
 //
 // Decode is strict, because a manifest it accepts is trusted to say where
-// a scan's data is: it reads at most MaxBytes, refuses a version it does not
+// a series' data is: it reads at most MaxBytes, refuses a version it does not
 // know, a field it does not know, a file listed twice, a key outside the
-// layout, files of different scans, and any byte form other than the one
+// layout, files of different series, and any byte form other than the one
 // Encode writes (which also refuses a field given twice, since JSON
 // decoders disagree on which of the two counts).
 //

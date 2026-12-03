@@ -194,7 +194,7 @@ type Request struct {
 	Object string
 	// Target is what a download link must name for the request to be the
 	// one it lets through (Link.Target.Path): for a download, its path's
-	// subject, session and scan as sent, joined by "/". Unlike Object it is
+	// patient, study and series as sent, joined by "/". Unlike Object it is
 	// never cut, escaped or replaced, so no two paths share one; it is not
 	// written to any entry. Empty for a request no link may make.
 	Target string

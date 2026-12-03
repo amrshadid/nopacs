@@ -79,14 +79,14 @@ func receiverNaming(ctx context.Context, tx SendingTx, storage string) (string, 
 }
 
 // storageHoldsData says why a storage holds data, or "": an instance, a
-// session, a reception not ended that names it (a reception keeps ended as
+// study, a reception not ended that names it (a reception keeps ended as
 // a job does, so the dialect's condition of a job not ended reads it).
 func (k Sending) storageHoldsData(ctx context.Context, tx SendingTx, storage string) (string, error) {
-	if held, err := exists(ctx, tx, `SELECT 1 FROM scans WHERE storage = ? AND instances > 0`, storage); err != nil || held {
+	if held, err := exists(ctx, tx, `SELECT 1 FROM series WHERE storage = ? AND instances > 0`, storage); err != nil || held {
 		return "it holds archived files", err
 	}
-	if named, err := exists(ctx, tx, `SELECT 1 FROM sessions WHERE storage = ?`, storage); err != nil || named {
-		return "a session's files are on it", err
+	if named, err := exists(ctx, tx, `SELECT 1 FROM studies WHERE storage = ?`, storage); err != nil || named {
+		return "a study's files are on it", err
 	}
 	if used, err := exists(ctx, tx, `SELECT 1 FROM receptions WHERE storage = ? AND `+k.D.NotEnded, storage); err != nil || used {
 		return "a reception in progress archives to it", err
@@ -120,7 +120,7 @@ func (k Sending) attachFacts(ctx context.Context, tx SendingTx, r, p tenant.Stor
 	if f.Switching, err = switchRunning(ctx, tx, p.Name); err != nil {
 		return f, err
 	}
-	f.Purging, err = exists(ctx, tx, `SELECT 1 FROM corrections AS c JOIN correction_scans AS cs ON cs.correction_id = c.id
+	f.Purging, err = exists(ctx, tx, `SELECT 1 FROM corrections AS c JOIN correction_series AS cs ON cs.correction_id = c.id
 		WHERE c.state = 'purging' AND cs.storage = ?`, p.Name)
 	return f, err
 }
@@ -151,7 +151,7 @@ func (k Sending) CheckNewStorage(ctx context.Context, tx SendingTx, s tenant.Sto
 }
 
 // AfterNewStorage begins what a storage added as a replica holds: its
-// counts, and every scan of its primary pending for it as its backfill.
+// counts, and every series of its primary pending for it as its backfill.
 func (k Sending) AfterNewStorage(ctx context.Context, tx SendingTx, s tenant.Storage, now time.Time) error {
 	if s.ReplicaOf == "" {
 		return nil

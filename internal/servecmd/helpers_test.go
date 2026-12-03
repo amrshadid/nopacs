@@ -221,14 +221,14 @@ func (r *workRig) archived(want int) bool {
 	return done == want && len(rs) == want
 }
 
-// inStep reports whether every scan of main is in step on copy.
+// inStep reports whether every series of main is in step on copy.
 func (r *workRig) inStep() bool {
 	r.t.Helper()
 	f, err := r.db.SwitchFacts(r.ctx, "main", "copy")
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	return f.ScansNotInStep == 0
+	return f.SeriesNotInStep == 0
 }
 
 // files returns every file under the place at path below the tenant's
@@ -261,15 +261,15 @@ func (r *workRig) files(path, prefix string) map[string]string {
 
 // catalogKeys returns the key, size and SHA-256 of every instance the
 // catalog holds, by key.
-func (r *workRig) catalogKeys() map[string]tenant.ScanInstance {
+func (r *workRig) catalogKeys() map[string]tenant.SeriesInstance {
 	r.t.Helper()
-	scans, err := r.db.ListScans(r.ctx, tenant.ScanFilter{Order: tenant.OrderLabel}, master.Page{Limit: 1000})
+	seriesList, err := r.db.ListSeries(r.ctx, tenant.SeriesFilter{Order: tenant.OrderLabel}, master.Page{Limit: 1000})
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	out := map[string]tenant.ScanInstance{}
-	for _, s := range scans.Items {
-		ins, _, err := r.db.ListHeldInstances(r.ctx, label.Path{Subject: s.SubjectLabel, Session: s.SessionLabel, Scan: s.Label},
+	out := map[string]tenant.SeriesInstance{}
+	for _, s := range seriesList.Items {
+		ins, _, err := r.db.ListHeldInstances(r.ctx, label.Path{Patient: s.PatientLabel, Study: s.StudyLabel, Series: s.Label},
 			master.Page{Limit: 1000})
 		if err != nil {
 			r.t.Fatal(err)

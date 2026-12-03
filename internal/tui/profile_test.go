@@ -17,7 +17,7 @@ func trialAnswer() *v1.TryProfileResponse {
 	return &v1.TryProfileResponse{
 		Version: &v1.ProfileVersion{Name: "research", Version: 2}, Checksum: "abc123",
 		Results: []*v1.TrialResult{{
-			Name: "scan1.dcm", Verdict: v1.TrialVerdict_TRIAL_VERDICT_PASSED, DeidentificationOnly: true,
+			Name: "series1.dcm", Verdict: v1.TrialVerdict_TRIAL_VERDICT_PASSED, DeidentificationOnly: true,
 			Elements: []*v1.TrialElement{
 				{Path: "(0010,0020)", Keyword: "PatientID", Vr: "LO", Action: "replace", Rule: 3, RuleName: "ids", Changed: true, PresentAfter: true,
 					Before: "ORIGINAL-ID-77", After: "CODE0001", BeforeLength: 14, AfterLength: 8},
@@ -33,7 +33,7 @@ func heldAnswer() *v1.TryProfileResponse {
 	return &v1.TryProfileResponse{
 		Version: &v1.ProfileVersion{Name: "research", Version: 2}, Checksum: "abc123",
 		Results: []*v1.TrialResult{{
-			Name: "scan1.dcm", Verdict: v1.TrialVerdict_TRIAL_VERDICT_HELD, Reason: "deid_failed", Cause: "pixel_text_risk", Path: "(7FE0,0010)", Rule: "pix-1",
+			Name: "series1.dcm", Verdict: v1.TrialVerdict_TRIAL_VERDICT_HELD, Reason: "deid_failed", Cause: "pixel_text_risk", Path: "(7FE0,0010)", Rule: "pix-1",
 		}},
 		Summary: &v1.TrialSummary{Files: 1, Held: 1, ByReason: []*v1.TrialCount{{Key: "deid_failed", Count: 1}}},
 	}
@@ -57,7 +57,7 @@ func profileTrialRig(t *testing.T, size [2]int) (*rig, string) {
 			t.Fatal(err)
 		}
 	}
-	file := filepath.Join(t.TempDir(), "scan1.dcm")
+	file := filepath.Join(t.TempDir(), "series1.dcm")
 	if err := os.WriteFile(file, []byte("DICM"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +104,7 @@ func TestProfileTrialShowsWhatChangedAndWhatIsRefused(t *testing.T) {
 			q.GetReception().GetReceiver() != "scanner1" || q.GetShowValues() {
 			t.Fatalf("the trial asked: %v", q)
 		}
-		r.expect("Trial of research", "research@2", "File scan1.dcm", "passed: it would be archived",
+		r.expect("Trial of research", "research@2", "File series1.dcm", "passed: it would be archived",
 			"PatientID", "replace, length 14 -> 8, ids", "PatientName", "remove, length 8 -> absent", "Unchanged", "1 elements kept as they were",
 			"1 file(s): 1 passed, 0 held, 0 undecided")
 		r.refuse("ORIGINAL-ID-77", "Doe^Jane", "Modality")
@@ -178,7 +178,7 @@ func TestProfileTrialKeysFollowTheRole(t *testing.T) {
 	r.expect("try on a file", "explain on a file", "diff two versions")
 	r.key("x")
 	r.key("t")
-	file := filepath.Join(t.TempDir(), "scan1.dcm")
+	file := filepath.Join(t.TempDir(), "series1.dcm")
 	if err := os.WriteFile(file, []byte("DICM"), 0o600); err != nil {
 		t.Fatal(err)
 	}

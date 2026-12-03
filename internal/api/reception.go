@@ -62,11 +62,11 @@ func receptionFor(d access.Decision, r tenant.Reception) *v1.Reception {
 	return m
 }
 
-// receptionScanFor returns a scan a reception archived into as the contract
+// receptionSeriesFor returns a series a reception archived into as the contract
 // writes it for the caller of d: for a masked key without its Series
 // Instance UID, the one received.
-func receptionScanFor(d access.Decision, sc tenant.ReceptionScan) *v1.ReceptionScan {
-	m := &v1.ReceptionScan{Label: sc.Label, SeriesInstanceUid: sc.SeriesUID, Files: sc.Instances, Bytes: sc.Bytes}
+func receptionSeriesFor(d access.Decision, sc tenant.ReceptionSeries) *v1.ReceptionSeries {
+	m := &v1.ReceptionSeries{Label: sc.Label, SeriesInstanceUid: sc.SeriesUID, Files: sc.Instances, Bytes: sc.Bytes}
 	if d.Masked() {
 		m.SeriesInstanceUid = ""
 	}
@@ -86,7 +86,7 @@ func receptionMessage(r tenant.Reception) *v1.Reception {
 			BytesArchived: c.BytesArchived, FilesDuplicate: c.FilesDuplicate, BytesDuplicate: c.BytesDuplicate,
 			FilesQuarantined: c.FilesQuarantined, BytesQuarantined: c.BytesQuarantined, FilesReleased: c.FilesReleased,
 		},
-		SubjectLabel: r.SubjectLabel, SessionLabel: r.SessionLabel, Storage: r.Storage, Failure: r.Failure,
+		PatientLabel: r.PatientLabel, StudyLabel: r.StudyLabel, Storage: r.Storage, Failure: r.Failure,
 		StartTime: timestamp(r.Started), LastFileTime: timestamp(r.LastFile), StepTime: timestamp(r.StepTime),
 		EndTime: timestamp(r.Ended), Associations: r.Associations, CallingAeTitles: r.CallingAETitles,
 		CallingAeTitlesTruncated: r.CallingAETitlesTruncated, RetryOf: r.RetryOf, RetryReception: r.RetryReception,
@@ -199,7 +199,7 @@ func (s receptionService) ListReceptions(ctx context.Context, req *v1.ListRecept
 	return out, nil
 }
 
-// GetReception answers one reception, the scans it archived into and the
+// GetReception answers one reception, the series it archived into and the
 // arrivals of its study.
 func (s receptionService) GetReception(ctx context.Context, req *v1.GetReceptionRequest) (*v1.GetReceptionResponse, error) {
 	c := s.c
@@ -218,14 +218,14 @@ func (s receptionService) GetReception(ctx context.Context, req *v1.GetReception
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
-	scans, more, err := p.ReceptionScans(ctx, req.GetId())
+	seriesList, more, err := p.ReceptionSeries(ctx, req.GetId())
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
 	c.done(d, st)
-	out := &v1.GetReceptionResponse{Reception: receptionFor(d, r), ScansTruncated: more}
-	for _, sc := range scans {
-		out.Scans = append(out.Scans, receptionScanFor(d, sc))
+	out := &v1.GetReceptionResponse{Reception: receptionFor(d, r), SeriesTruncated: more}
+	for _, sc := range seriesList {
+		out.Series = append(out.Series, receptionSeriesFor(d, sc))
 	}
 	for _, a := range arrivals {
 		out.Arrivals = append(out.Arrivals, &v1.ReceptionArrival{Id: a.ID, Arrival: int32(a.Arrival), Step: stepOf(a.State), StartTime: timestamp(a.Started)}) //nolint:gosec // G115: an arrival number, far below 2^31.

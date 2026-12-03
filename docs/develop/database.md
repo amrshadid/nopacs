@@ -361,36 +361,36 @@ total of the files held and their bytes.
 
 ```mermaid
 erDiagram
-    subjects {
+    patients {
         int id PK
         text ref UK "stable id"
         text label
         text folded UK "unique"
-        int session_count
+        int study_count
         int instance_count
         int bytes
     }
-    sessions {
+    studies {
         int id PK
         text study_uid UK
-        int subject_id "names subjects.id"
+        int patient_id "names patients.id"
         text ref UK "stable id"
-        text subject_ref "the subject's"
+        text patient_ref "the patient's"
         text label
         text folded
         text storage
         text study_date
         text receiver
-        int scan_count
-        int as_received "a scan holds an instance archived as received"
+        int series_count
+        int as_received "a series holds an instance archived as received"
     }
-    scans {
+    series {
         int id PK
-        int session_id "names sessions.id"
+        int study_id "names studies.id"
         text series_uid UK
         text ref UK "stable id"
-        text session_ref "the session's"
-        text subject_ref "the subject's"
+        text study_ref "the study's"
+        text patient_ref "the patient's"
         text label
         text folded
         int instances
@@ -399,12 +399,12 @@ erDiagram
         text series_description
         int as_received "an instance was archived as received"
     }
-    session_modalities {
-        int session_id PK
+    study_modalities {
+        int study_id PK
         text modality PK
     }
     instances {
-        int scan_id PK
+        int series_id PK
         text sop_instance_uid PK
         text reception_id
         blob sha256
@@ -415,9 +415,9 @@ erDiagram
         int held_at
         int profile_version_id
     }
-    reception_scans {
+    reception_series {
         text reception_id PK
-        int scan_id PK
+        int series_id PK
         int instances
         int bytes
     }
@@ -427,45 +427,45 @@ erDiagram
         int marked_at
     }
     catalog_totals {
-        int subjects
-        int sessions
-        int scans
+        int patients
+        int studies
+        int series
         int instances
     }
     receptions
     profile_versions
-    subjects ||..o{ sessions : "subject_id"
-    sessions ||..o{ scans : "session_id"
-    sessions ||..o{ session_modalities : "session_id"
-    scans ||..o{ instances : "scan_id"
-    scans ||..o{ reception_scans : "scan_id"
-    receptions ||..o{ reception_scans : "reception_id"
+    patients ||..o{ studies : "patient_id"
+    studies ||..o{ series : "study_id"
+    studies ||..o{ study_modalities : "study_id"
+    series ||..o{ instances : "series_id"
+    series ||..o{ reception_series : "series_id"
+    receptions ||..o{ reception_series : "reception_id"
     receptions ||..o{ instances : "reception_id"
     profile_versions ||..o{ instances : "profile_version_id"
     instances ||..o| instance_damage : "sop_instance_uid"
 ```
 
-Subject, session and scan are the three levels of the catalog, and `instances` is where a
+Patient, study and series are the three levels of the catalog, and `instances` is where a
 file's bytes are found (`storage_key`, `byte_offset`, `byte_length`). A label is unique at
-each level, compared in its folded form: `subjects.folded`, `(subject_id, folded)` on
-sessions, and unique indexes on `(subject_folded, folded)` and
-`(subject_folded, session_folded, folded)` so a session or scan is found by its labels. A
+each level, compared in its folded form: `patients.folded`, `(patient_id, folded)` on
+studies, and unique indexes on `(patient_folded, folded)` and
+`(patient_folded, study_folded, folded)` so a study or series is found by its labels. A
 SOP Instance UID is unique across the whole tenant (the unique index `instances_by_uid`).
-The counts on a subject, session and scan are columns, and `catalog_totals` is a single-row
-total. `as_received` on a scan is set when an instance it holds records no profile version
-(it was archived as received), and on a session when one of its scans is: the commit that adds
+The counts on a patient, study and series are columns, and `catalog_totals` is a single-row
+total. `as_received` on a series is set when an instance it holds records no profile version
+(it was archived as received), and on a study when one of its series is: the commit that adds
 such an instance sets it, and every write that removes, replaces or changes the profile of an
 instance, and a rebuild, works it out again from the rows beneath, in the same transaction.
 The catalog's lists for a key that may not learn original values filter and mark by this column
 and read no instance. A delete moves these rows to [the hidden tables](#rows-a-delete-hides).
 
-`ref` is a row's stable id (`sub_`, `ses_` or `scn_` and 16 random characters), unique in the
-tenant (`subjects_by_ref`, `sessions_by_ref`, `scans_by_ref`), given when the row is first made
+`ref` is a row's stable id (`pat_`, `stu_` or `ser_` and 16 random characters), unique in the
+tenant (`patients_by_ref`, `studies_by_ref`, `series_by_ref`), given when the row is first made
 and never changed by a relabel, a move or an edit; the integer `id` stays the database's own
-key. A session keeps its subject's `ref` and a scan its session's and subject's, as they keep
+key. A study keeps its patient's `ref` and a series its study's and patient's, as they keep
 their parents' labels, so a list reads one table; a move or a merge changes those copies in its
 publishing transaction. A commit whose ids are not those of the rows it meets is refused, so
-each scan's metadata file names the ids its rows have, and a rebuild reads them back from it.
+each series' metadata file names the ids its rows have, and a rebuild reads them back from it.
 
 ### Work and events
 
@@ -474,7 +474,7 @@ erDiagram
     work {
         text id PK
         text kind
-        text subject
+        text patient
         text reception_id
         text unique_key "unique while queued or leased"
         text state "queued, leased, done, failed"
@@ -563,7 +563,7 @@ erDiagram
     }
     deid_coverage_jobs {
         text job_id PK
-        int after_scan_id
+        int after_series_id
         int instances
         int elements
         int reported "one report per tenant"
@@ -604,9 +604,9 @@ erDiagram
         text id PK
         text kind "includes deid"
         text sender "names senders.name"
-        text subject_label
-        text session_label
-        text scan_label
+        text patient_label
+        text study_label
+        text series_label
         text reception_id
         text unique_key UK "unique"
         text state
@@ -618,9 +618,9 @@ erDiagram
         text profile_name
         int profile_version
     }
-    job_scans {
+    job_series {
         text job_id PK
-        int scan_id PK
+        int series_id PK
         text work_id UK "unique"
         int instances
         int sent
@@ -629,19 +629,19 @@ erDiagram
     }
     job_resends {
         text job_id PK
-        int scan_id PK
+        int series_id PK
         text sop_instance_uid PK
     }
     job_owed {
         text job_id PK
-        int scan_id PK
+        int series_id PK
         text sop_instance_uid PK
     }
     job_failures {
         text job_id PK
-        text subject_label PK
-        text session_label PK
-        text scan_label PK
+        text patient_label PK
+        text study_label PK
+        text series_label PK
         text sop_instance_uid PK
         text code
         int warning
@@ -659,17 +659,17 @@ erDiagram
         text destination
         text level
     }
-    scans
+    series
     work
     senders ||..o{ jobs : "sender"
-    jobs ||..o{ job_scans : "job_id"
+    jobs ||..o{ job_series : "job_id"
     jobs ||..o{ job_resends : "job_id"
     jobs ||..o{ job_owed : "job_id"
     jobs ||..o{ job_failures : "job_id"
     jobs ||..o{ job_tallies : "job_id"
     jobs ||..o| qr_jobs : "job_id"
-    scans ||..o{ job_scans : "scan_id"
-    work ||..o| job_scans : "work_id"
+    series ||..o{ job_series : "series_id"
+    work ||..o| job_series : "work_id"
 ```
 
 `jobs` is the common part of every job: a send, an import, a scrub, a repair and the others
@@ -677,7 +677,7 @@ all have a row here, and the kind-specific tables in the other areas hold "the j
 part" keyed by the same `job_id`. A unique index on `unique_key` means a forward is made
 once per reception and sender. Checks hold that a job is of kind `deid` exactly when it has a
 `deid_mode`, and that its sent, warned and refused counts, and their bytes, never add up to
-more than its instances and bytes. `job_scans` is one scan of a job and the unit of work that
+more than its instances and bytes. `job_series` is one series of a job and the unit of work that
 carries it (`work_id` is unique). `job_failures` lists the instances that failed or warned, and
 `job_tallies` holds a de-identification job's counts per key. A C-MOVE or C-GET a DIMSE
 receiver answered is a job of kind `qr_move` or `qr_get` with no unit of work, made running
@@ -723,7 +723,7 @@ erDiagram
 
 A storage commitment request a DIMSE receiver took (PS3.4 Annex J) is a row of
 `commitments`, decided from the catalog itself (`instances`, `instance_damage`,
-and for a protected one each replica's `replica_scans` row of the scan) and
+and for a protected one each replica's `replica_series` row of the series) and
 reported to its requestor. Its instances are kept by the UID the receiver
 archives them under, the keyed remapping of the UID as received at a receiver
 that de-identifies; the Transaction UID and the references as received are in
@@ -776,7 +776,7 @@ erDiagram
         time created
         time updated
         time ended_at
-        bool completed "session_completed written"
+        bool completed "study_completed written"
         time remove_at
         time next_check "when an owed check is due"
     }
@@ -808,7 +808,7 @@ prefiltered by. A step and its stations are removed in one transaction at
 `remove_at`. An MPPS a receiver took (PS3.4 Annex F) is a row of `mpps`
 keeping no value of its data set: its UID, studies and instances are those
 the receiver archives under, its times the server's. A completed one owes
-its `session_completed` events until each instance of `mpps_instances` is in
+its `study_completed` events until each instance of `mpps_instances` is in
 `instances` or `quarantine`: it is checked when `next_check` comes (each
 check that finds one missing moves it later, a reception of one of its
 studies settling makes it now, both in `mpps_owed`'s order), counted in a
@@ -868,7 +868,7 @@ secrets are one row per version, each sealed under a context naming the tenant, 
 and the version; a rotation gives the version before it a `not_after` (at most seven days
 away) and stops any older at once, so a delivery carries at most two signatures.
 `format` and `mode` say whether a delivery carries the event or an
-[ImagingStudy](../use/fhir.md) of its session, posted or put on a FHIR server; a FHIR
+[ImagingStudy](../use/fhir.md) of its study, posted or put on a FHIR server; a FHIR
 server's bearer token is `credential`, sealed under a context naming the tenant and the
 webhook, and removed when the webhook leaves that mode.
 Its delivery log is one row per attempt, written by the delivery's own update,
@@ -913,8 +913,8 @@ erDiagram
         int duplicate
         int quarantined
         int foreign_files
-        text subject_label
-        text session_label
+        text patient_label
+        text study_label
         int differs
         text detail
     }
@@ -942,8 +942,8 @@ whether it is set. A retrieve job's `selection` is the original Study Instance U
 the node for, sealed with the installation key under a context naming the tenant and the
 job, read only by the job's runner and set to NULL in the transaction that ends the job,
 whether it ends by itself or is canceled. Every other row names a study by its archived UID
-(the keyed remapping of the original when the receiver de-identifies) and a subject and
-session by label: what arrived is found in `receptions` by that UID, without a map of
+(the keyed remapping of the original when the receiver de-identifies) and a patient and
+study by label: what arrived is found in `receptions` by that UID, without a map of
 originals. Through a receiver that archives as received (`as_received`, allowed only to a
 node with `allow_identified`), that UID is the original, and the report withholds it from a
 masked key. `study_key` is a keyed digest of the original UID, under a key derived from the
@@ -1013,9 +1013,9 @@ erDiagram
     }
     transfer_items {
         text job_id PK
-        text subject_label PK
-        text session_label PK
-        text scan_label PK
+        text patient_label PK
+        text study_label PK
+        text series_label PK
         text sop_instance_uid PK
         int revision
         text state
@@ -1045,7 +1045,7 @@ An import job walks a folder tree in units, one folder each (a unique index on `
 within the job, and one on `work_id`). Its counts are held by checks: what was found is what
 was skipped plus what was handed in, and what was handed in is what was archived, already held,
 quarantined, lost, failed, discarded or still processing, on the job and on each unit. A
-path an index holds is at most 2048 bytes in both drivers. A transfer job copies a scan list
+path an index holds is at most 2048 bytes in both drivers. A transfer job copies a series list
 into another tenant: `target_tenant` and the receiver it names there are named, not enforced,
 and the runner reads them again at each step. `transfer_provenance` records, on the target,
 where a copied instance came from, and holds no UID of the source.
@@ -1056,7 +1056,7 @@ where a copied instance came from, and holds no UID of the source.
 erDiagram
     jobs
     storages
-    scans
+    series
     scrub_jobs {
         text job_id PK
         text storage "empty for every storage"
@@ -1102,15 +1102,15 @@ erDiagram
     scrub_jobs ||..o{ scrub_findings : "job_id"
     storages ||..o{ scrub_findings : "storage"
     storages ||..o{ scrub_verified : "storage"
-    scans ||..o{ scrub_verified : "series_uid"
+    series ||..o{ scrub_verified : "series_uid"
     rebuild_jobs ||..o{ rebuild_differences : "job_id"
 ```
 
 A scrub job reads every stored object of one storage (or of every storage) again and compares
-it with the catalog and the scan's manifest; a finding is one disagreement. A unique index on
+it with the catalog and the series' manifest; a finding is one disagreement. A unique index on
 `(storage, object_key, kind)` over findings not yet cleared keeps one open finding per object
 and kind. A check holds that a finding with a clearing job is cleared. `scrub_verified` is the
-coverage: when each scan was last verified on each storage. A rebuild job makes the catalog again from what the storages hold
+coverage: when each series was last verified on each storage. A rebuild job makes the catalog again from what the storages hold
 into a shadow catalog, never into the one in use: in compare mode the shadow is compared with the
 catalog and dropped, and `rebuild_differences` keeps the first 1000 differences; in replace mode one
 transaction makes the shadow the catalog, and sets `activated`, which never changes after.
@@ -1120,7 +1120,7 @@ transaction makes the shadow the catalog, and sets `activated`, which never chan
 ```mermaid
 erDiagram
     storages
-    scans
+    series
     scrub_findings
     replica_totals {
         text replica PK
@@ -1130,7 +1130,7 @@ erDiagram
         int backfill
         text last_fault
     }
-    replica_scans {
+    replica_series {
         text replica PK
         text series_uid PK
         text state "pending, copying, in_step, damaged"
@@ -1147,7 +1147,7 @@ erDiagram
         int revision
         text finding_id
     }
-    scan_sidecars {
+    series_sidecars {
         text series_uid PK
         blob manifest_sha256
         blob sha256
@@ -1198,11 +1198,11 @@ erDiagram
         int ended_at
     }
     storages ||..o| replica_totals : "replica"
-    storages ||..o{ replica_scans : "replica"
-    scans ||..o{ replica_scans : "series_uid"
+    storages ||..o{ replica_series : "replica"
+    series ||..o{ replica_series : "series_uid"
     storages ||..o{ replica_damage : "replica"
     scrub_findings ||..o{ replica_damage : "finding_id"
-    scans ||..o| scan_sidecars : "series_uid"
+    series ||..o| series_sidecars : "series_uid"
     storages ||..o{ recalls : "storage"
     scrub_findings ||..o{ repairs : "finding_id"
     repair_jobs ||..o{ repairs : "job_id"
@@ -1211,12 +1211,12 @@ erDiagram
     storages ||..o{ storage_switches : "primary_name, replica_name"
 ```
 
-A replica is a storage with `replica_of` set, and `replica_scans` is the queue of scans it
+A replica is a storage with `replica_of` set, and `replica_series` is the queue of series it
 still has to copy: checks hold that a row is `in_step` exactly when it has no `queued_at`, and
 `copying` exactly when it has a `lease_until`. `repairs` holds one mend of one damaged object,
 with checks that tie its outcome to its `repaired_at` and keep its open work, attempt and hold
 time all set or all null; a finished repair holds no open work. `repair_jobs` and
-`replicate_jobs` are the own parts of those job kinds. `scan_sidecars` holds the digest of each scan's metadata file beside the manifest digest it was
+`replicate_jobs` are the own parts of those job kinds. `series_sidecars` holds the digest of each series' metadata file beside the manifest digest it was
 written with. `recalls` holds one recall per object of an archive-tier storage, shared by every
 request waiting for it. `storage_switches` is the move of a primary to a replica; its confirm token is
 unique and checks tie its ended and swapped times to its state.
@@ -1231,9 +1231,9 @@ erDiagram
         text level
         text state "prepared, committed, purging, purged, undone, abandoned"
         text origin "person or retention"
-        text subject_label
-        text session_label
-        text scan_label
+        text patient_label
+        text study_label
+        text series_label
         text instance_uid
         text to_label
         text confirm_token UK "unique when set"
@@ -1242,11 +1242,11 @@ erDiagram
         int ended_at
         text retention_rule
     }
-    correction_scans {
+    correction_series {
         text correction_id PK
         text series_uid PK
         text storage
-        text new_subject
+        text new_patient
         int instances
         int bytes
     }
@@ -1300,7 +1300,7 @@ erDiagram
         blob old_sha256
         blob new_sha256
     }
-    correction_edit_scans {
+    correction_edit_series {
         text correction_id PK
         text series_uid PK
         text modality
@@ -1310,10 +1310,10 @@ erDiagram
         text correction_id PK
         text level
         text new_label
-        text old_subject
+        text old_patient
     }
     merged_refs {
-        text ref PK "the absorbed subject's"
+        text ref PK "the absorbed patient's"
         text into_ref "the survivor's"
         text correction_id
     }
@@ -1325,7 +1325,7 @@ erDiagram
         int one PK
         int trusted "last time the clock was trusted"
     }
-    corrections ||..o{ correction_scans : "correction_id"
+    corrections ||..o{ correction_series : "correction_id"
     corrections ||..o{ correction_keys : "correction_id"
     corrections ||..o{ correction_objects : "correction_id"
     corrections ||..o{ correction_records_owed : "correction_id"
@@ -1333,7 +1333,7 @@ erDiagram
     corrections ||..o{ deleted_targets : "correction_id"
     corrections ||..o{ instance_revisions : "correction_id"
     corrections ||..o{ correction_edits : "correction_id"
-    corrections ||..o{ correction_edit_scans : "correction_id"
+    corrections ||..o{ correction_edit_series : "correction_id"
     corrections ||..o| relabels : "correction_id"
     corrections ||..o| merged_refs : "correction_id"
 ```
@@ -1343,9 +1343,9 @@ A correction is an edit, a relabel, a move or a delete, and it goes forward from
 that a committed correction has a purge time and one not committed does not, that a correction
 is ended exactly when it is purged, undone or abandoned, that it came from retention exactly
 when it names a retention rule, and that an override of retention carries its reason.
-`merged_refs` keeps, for the tenant's life, the stable id of each subject a merge absorbed and
-the id of the subject it went into, so a lookup by the absorbed id answers where the data went
-(an undo removes the row and gives the subject its id back).
+`merged_refs` keeps, for the tenant's life, the stable id of each patient a merge absorbed and
+the id of the patient it went into, so a lookup by the absorbed id answers where the data went
+(an undo removes the row and gives the patient its id back).
 `instance_revisions` keeps every revision of an instance so an edit can be undone until its
 purge; `correction_objects` lists the stored objects a correction replaced and when each may be
 purged. `purge_totals` is a single-row total and `correction_clock` is the last time the
@@ -1356,25 +1356,25 @@ server's clock was trusted for an automatic purge.
 ```mermaid
 erDiagram
     corrections
-    hidden_subjects {
+    hidden_patients {
         text correction_id PK
         int id PK
         text label
-        int session_count
+        int study_count
         int instance_count
     }
-    hidden_sessions {
+    hidden_studies {
         text correction_id PK
         int id PK
         text study_uid
-        int subject_id "names hidden_subjects.id"
+        int patient_id "names hidden_patients.id"
         text label
-        int scan_count
+        int series_count
     }
-    hidden_scans {
+    hidden_series {
         text correction_id PK
         int id PK
-        int session_id "names hidden_sessions.id"
+        int study_id "names hidden_studies.id"
         text series_uid
         text label
         int instances
@@ -1382,33 +1382,33 @@ erDiagram
     hidden_instances {
         text correction_id PK
         text sop_instance_uid PK
-        int scan_id "names hidden_scans.id"
+        int series_id "names hidden_series.id"
         blob sha256
         text storage_key
         int byte_offset
     }
-    hidden_session_modalities {
+    hidden_study_modalities {
         text correction_id PK
-        int session_id PK
+        int study_id PK
         text modality PK
     }
-    hidden_reception_scans {
+    hidden_reception_series {
         text correction_id PK
         text reception_id PK
-        int scan_id PK
+        int series_id PK
         int instances
     }
-    corrections ||..o{ hidden_subjects : "correction_id"
-    corrections ||..o{ hidden_sessions : "correction_id"
-    corrections ||..o{ hidden_scans : "correction_id"
+    corrections ||..o{ hidden_patients : "correction_id"
+    corrections ||..o{ hidden_studies : "correction_id"
+    corrections ||..o{ hidden_series : "correction_id"
     corrections ||..o{ hidden_instances : "correction_id"
-    corrections ||..o{ hidden_session_modalities : "correction_id"
-    corrections ||..o{ hidden_reception_scans : "correction_id"
-    hidden_subjects ||..o{ hidden_sessions : "subject_id"
-    hidden_sessions ||..o{ hidden_scans : "session_id"
-    hidden_scans ||..o{ hidden_instances : "scan_id"
-    hidden_sessions ||..o{ hidden_session_modalities : "session_id"
-    hidden_scans ||..o{ hidden_reception_scans : "scan_id"
+    corrections ||..o{ hidden_study_modalities : "correction_id"
+    corrections ||..o{ hidden_reception_series : "correction_id"
+    hidden_patients ||..o{ hidden_studies : "patient_id"
+    hidden_studies ||..o{ hidden_series : "study_id"
+    hidden_series ||..o{ hidden_instances : "series_id"
+    hidden_studies ||..o{ hidden_study_modalities : "study_id"
+    hidden_series ||..o{ hidden_reception_series : "series_id"
 ```
 
 When a delete commits, its transaction moves the catalog rows it hides into these tables, each
@@ -1421,7 +1421,7 @@ in [search](#search).
 
 ```mermaid
 erDiagram
-    sessions
+    studies
     storages
     corrections
     retention_rules {
@@ -1435,7 +1435,7 @@ erDiagram
         int dispose_days
         text action
     }
-    retention_sessions {
+    retention_studies {
         text study_uid PK
         int start_at
         int keep_until
@@ -1453,9 +1453,9 @@ erDiagram
     holds {
         text id PK
         text level
-        text subject_label
-        text session_label
-        text scan_label
+        text patient_label
+        text study_label
+        text series_label
         text state
         text placed_by
         int released_at
@@ -1471,7 +1471,7 @@ erDiagram
         int scheduled
         text confirm_token UK "unique when set"
     }
-    dispose_sessions {
+    dispose_studies {
         text job_id PK
         int ord PK
         text study_uid
@@ -1488,9 +1488,9 @@ erDiagram
     delete_batch_targets {
         text job_id PK
         int ord PK
-        text subject_label
-        text session_label
-        text scan_label
+        text patient_label
+        text study_label
+        text series_label
         text outcome
         text correction_id
     }
@@ -1498,22 +1498,22 @@ erDiagram
         text job_id PK
         int paused_at
     }
-    sessions ||..o| retention_sessions : "study_uid"
-    retention_rules ||..o{ retention_sessions : "rule"
+    studies ||..o| retention_studies : "study_uid"
+    retention_rules ||..o{ retention_studies : "rule"
     retention_rules ||..o{ dispose_jobs : "rule"
-    dispose_jobs ||..o{ dispose_sessions : "job_id"
-    corrections ||..o| dispose_sessions : "correction_id"
+    dispose_jobs ||..o{ dispose_studies : "job_id"
+    corrections ||..o| dispose_studies : "correction_id"
     holds ||..o{ hold_records : "hold_id"
     storages ||..o{ hold_records : "storage"
     delete_batch_jobs ||..o{ delete_batch_targets : "job_id"
     corrections ||..o| delete_batch_targets : "correction_id"
 ```
 
-A retention rule says how long to keep a session and when to dispose of it; a rule must set at
-least one of its four durations. `retention_sessions` holds the clock of each session, and a
-check holds that a session has a due time exactly when it has a rule. A dispose job and a batch
-delete job each list their sessions or targets and record the correction made for each in
-`correction_id`. A hold names a subject, session or scan by its labels, as the catalog has them now; checks hold that a hold is released exactly when it has a release time, and that only
+A retention rule says how long to keep a study and when to dispose of it; a rule must set at
+least one of its four durations. `retention_studies` holds the clock of each study, and a
+check holds that a study has a due time exactly when it has a rule. A dispose job and a batch
+delete job each list their studies or targets and record the correction made for each in
+`correction_id`. A hold names a patient, study or series by its labels, as the catalog has them now; checks hold that a hold is released exactly when it has a release time, and that only
 an active hold can be releasing. `hold_records` says on which storages the hold's record goes and the count it was last written at.
 `retention_state` is a single-row state of the daily pass, and a check ties `paused` to its
 time. A dispose job made by a person carries the confirm token of its preview, used once, and
@@ -1523,11 +1523,11 @@ the daily pass has none.
 
 ```mermaid
 erDiagram
-    scans
+    series
     corrections
     jobs
-    scan_search {
-        int scan_id PK
+    series_search {
+        int series_id PK
         text source_uid
         text modality
         text series_description
@@ -1540,47 +1540,47 @@ erDiagram
         text patient_id
         text study_time
     }
-    scan_search_image_type {
-        int scan_id
+    series_search_image_type {
+        int series_id
         text image_type
         text image_type_folded
     }
-    scan_search_scanning_sequence {
-        int scan_id
+    series_search_scanning_sequence {
+        int series_id
         text scanning_sequence
     }
-    scan_search_operators_name {
-        int scan_id
+    series_search_operators_name {
+        int series_id
         text operators_name
     }
-    scan_search_patient_name {
-        int scan_id
+    series_search_patient_name {
+        int series_id
         text patient_name
     }
-    hidden_scan_search {
+    hidden_series_search {
         text correction_id
-        int scan_id
+        int series_id
         text modality
         text series_description
     }
-    hidden_scan_search_image_type {
+    hidden_series_search_image_type {
         text correction_id
-        int scan_id
+        int series_id
         text image_type
     }
-    hidden_scan_search_scanning_sequence {
+    hidden_series_search_scanning_sequence {
         text correction_id
-        int scan_id
+        int series_id
         text scanning_sequence
     }
-    hidden_scan_search_operators_name {
+    hidden_series_search_operators_name {
         text correction_id
-        int scan_id
+        int series_id
         text operators_name
     }
-    hidden_scan_search_patient_name {
+    hidden_series_search_patient_name {
         text correction_id
-        int scan_id
+        int series_id
         text patient_name
     }
     correction_search {
@@ -1595,32 +1595,32 @@ erDiagram
     search_backfill_jobs {
         text job_id PK
         text fields
-        int after_scan_id
+        int after_series_id
         int skipped
     }
-    scans ||..o| scan_search : "scan_id"
-    scan_search ||..o{ scan_search_image_type : "scan_id"
-    scan_search ||..o{ scan_search_scanning_sequence : "scan_id"
-    scan_search ||..o{ scan_search_operators_name : "scan_id"
-    scan_search ||..o{ scan_search_patient_name : "scan_id"
-    corrections ||..o{ hidden_scan_search : "correction_id"
-    hidden_scan_search ||..o{ hidden_scan_search_image_type : "correction_id, scan_id"
-    hidden_scan_search ||..o{ hidden_scan_search_scanning_sequence : "correction_id, scan_id"
-    hidden_scan_search ||..o{ hidden_scan_search_operators_name : "correction_id, scan_id"
-    hidden_scan_search ||..o{ hidden_scan_search_patient_name : "correction_id, scan_id"
+    series ||..o| series_search : "series_id"
+    series_search ||..o{ series_search_image_type : "series_id"
+    series_search ||..o{ series_search_scanning_sequence : "series_id"
+    series_search ||..o{ series_search_operators_name : "series_id"
+    series_search ||..o{ series_search_patient_name : "series_id"
+    corrections ||..o{ hidden_series_search : "correction_id"
+    hidden_series_search ||..o{ hidden_series_search_image_type : "correction_id, series_id"
+    hidden_series_search ||..o{ hidden_series_search_scanning_sequence : "correction_id, series_id"
+    hidden_series_search ||..o{ hidden_series_search_operators_name : "correction_id, series_id"
+    hidden_series_search ||..o{ hidden_series_search_patient_name : "correction_id, series_id"
     corrections ||..o{ correction_search : "correction_id"
     jobs ||..o| search_backfill_jobs : "job_id"
 ```
 
-`scan_search` holds one row per scan with the header values a search reads, each text value
+`series_search` holds one row per series with the header values a search reads, each text value
 with a folded copy for case-insensitive compare; the four child tables hold the attributes
 that have several values (image type, scanning sequence, operators' names, patient's name). The hidden tables
-are what a delete moves out, as the hidden catalog tables are. `correction_search` keeps the edits a correction made to a scan's row, as the row was before, so an
-undo gives the values back. The tables with a `scan_id` and no primary key are indexed by it and by value. Three text columns are also searched by
-substring: SQLite keeps three trigram full-text tables beside `scan_search`, with three
+are what a delete moves out, as the hidden catalog tables are. `correction_search` keeps the edits a correction made to a series' row, as the row was before, so an
+undo gives the values back. The tables with a `series_id` and no primary key are indexed by it and by value. Three text columns are also searched by
+substring: SQLite keeps three trigram full-text tables beside `series_search`, with three
 triggers that keep them in step with every write, and Postgres uses trigram indexes on the
 same columns. `search_attributes` records which attributes are ready to search, and the
-backfill job fills them for scans archived before.
+backfill job fills them for series archived before.
 
 ## Where SQLite and Postgres differ
 
@@ -1642,7 +1642,7 @@ wrong type, and the contract suite runs unchanged against both.
 | `reception_steps` | a table kept by three triggers on `receptions` | not made |
 | `tenant_identity` | not made | a one-row table naming the tenant that owns the schema |
 | Rule set versions never change | two triggers (before update, before delete) | one trigger function (before update or delete) |
-| Substring search of scans | three `fts5` trigram virtual tables, with three triggers keeping them in step | the `pg_trgm` extension and three GIN indexes |
+| Substring search of series | three `fts5` trigram virtual tables, with three triggers keeping them in step | the `pg_trgm` extension and three GIN indexes |
 | Foreign keys | the master's two, with `foreign_keys` turned on for each connection | the master's two |
 
 So the tenant has 109 tables in each driver and 110 across both: `reception_steps` on SQLite and

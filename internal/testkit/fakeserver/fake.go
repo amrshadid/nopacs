@@ -39,7 +39,7 @@ type Server struct {
 	// Now is the clock; the real time when nil.
 	Now func() time.Time
 	// LinkPage, when positive, bounds the links one MakeLinks answers,
-	// whatever page size is asked, so a test sees a scan's links over
+	// whatever page size is asked, so a test sees a series' links over
 	// several pages.
 	LinkPage int
 	// RequireKey, when not empty, is the one key the server accepts, as

@@ -13,12 +13,12 @@ func sendingEnv(t *testing.T, p tenant.Pipeline, seq int) *senv {
 	return &senv{eenv: &eenv{penv: &penv{env: &env{T: t, s: p, ctx: context.Background(), seq: seq}, p: p}}}
 }
 
-// StartedJobUnit sets up, through the port, a job "j1" of a session of one
-// scan of two instances to a sender "orthanc", lists it, claims its scan's
-// unit and starts it, and returns the unit and the scan's stream. It is
+// StartedJobUnit sets up, through the port, a job "j1" of a study of one
+// series of two instances to a sender "orthanc", lists it, claims its series'
+// unit and starts it, and returns the unit and the series' stream. It is
 // for a driver's own test of what the port cannot reach, such as a row the
 // store never writes itself.
-func StartedJobUnit(t *testing.T, p tenant.Pipeline) (tenant.Work, []tenant.ScanInstance) {
+func StartedJobUnit(t *testing.T, p tenant.Pipeline) (tenant.Work, []tenant.SeriesInstance) {
 	t.Helper()
 	e := sendingEnv(t, p, 0)
 	_, target := e.setup("orthanc", 1, 2)
@@ -32,7 +32,7 @@ func StartedJobUnit(t *testing.T, p tenant.Pipeline) (tenant.Work, []tenant.Scan
 
 // RefuseFirst returns the progress of a unit's write that refuses the
 // first instance of its stream, as the peer answered.
-func RefuseFirst(w tenant.Work, ins []tenant.ScanInstance) tenant.JobProgress {
-	return progress(w, "", ins[:1], 0, func(int, tenant.ScanInstance) tenant.JobFailureCode { return tenant.FailurePeerRefused },
+func RefuseFirst(w tenant.Work, ins []tenant.SeriesInstance) tenant.JobProgress {
+	return progress(w, "", ins[:1], 0, func(int, tenant.SeriesInstance) tenant.JobFailureCode { return tenant.FailurePeerRefused },
 		at(3710))
 }

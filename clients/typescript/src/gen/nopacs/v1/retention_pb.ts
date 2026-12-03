@@ -22,17 +22,17 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/retention.proto.
  */
 export const file_nopacs_v1_retention: GenFile = /*@__PURE__*/
-  fileDesc("Chlub3BhY3MvdjEvcmV0ZW50aW9uLnByb3RvEglub3BhY3MudjEiLgoPUmV0ZW50aW9uUGVyaW9kEg0KBXllYXJzGAEgASgFEgwKBGRheXMYAiABKAUiRQoRUmV0ZW50aW9uU2VsZWN0b3ISEAoIcmVjZWl2ZXIYASABKAkSDQoFcm91dGUYAiABKAkSDwoHc3RvcmFnZRgDIAEoCSKXAwoNUmV0ZW50aW9uUnVsZRIMCgRuYW1lGAEgASgJEi4KCHNlbGVjdG9yGAIgASgLMhwubm9wYWNzLnYxLlJldGVudGlvblNlbGVjdG9yEjEKDWtlZXBfYXRfbGVhc3QYAyABKAsyGi5ub3BhY3MudjEuUmV0ZW50aW9uUGVyaW9kEjEKDWRpc3Bvc2VfYWZ0ZXIYBCABKAsyGi5ub3BhY3MudjEuUmV0ZW50aW9uUGVyaW9kEioKBmFjdGlvbhgFIAEoDjIaLm5vcGFjcy52MS5SZXRlbnRpb25BY3Rpb24SLwoLY3JlYXRlX3RpbWUYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC3VwZGF0ZV90aW1lGAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIMCgRldGFnGAogASgJEjAKDG5vdGljZV91bnRpbBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFAoMc2Vzc2lvbnNfZHVlGAkgASgDIpICCgpEdWVTZXNzaW9uEhUKDXN1YmplY3RfbGFiZWwYASABKAkSFQoNc2Vzc2lvbl9sYWJlbBgCIAEoCRIMCgRydWxlGAMgASgJEioKBmFjdGlvbhgEIAEoDjIaLm5vcGFjcy52MS5SZXRlbnRpb25BY3Rpb24SLgoKc3RhcnRfdGltZRgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLAoIZHVlX3RpbWUYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEgwKBGhlbGQYByABKAgSEQoJaW5zdGFuY2VzGAggASgDEg0KBWJ5dGVzGAkgASgDEg4KBnVuZG9uZRgKIAEoCCKPAwoPUmV0ZW50aW9uU3RhdHVzEg0KBXJ1bGVzGAEgASgDEhQKDHNlc3Npb25zX2R1ZRgCIAEoAxIbChNzZXNzaW9uc19kdWVfcmV2aWV3GAMgASgDEhkKEXNlc3Npb25zX2R1ZV9oZWxkGAQgASgDEjEKDW5leHRfZHVlX3RpbWUYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjIKDmxhc3RfcGFzc190aW1lGAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIOCgZwYXVzZWQYByABKAgSFAoMcGF1c2VfcmVhc29uGAggASgJEi0KCmNsb2NrX3N0ZXAYCSABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SFAoMYWN0aXZlX2hvbGRzGAogASgDEhkKEWhvbGRfcmVjb3Jkc19vd2VkGAsgASgDEjIKDm5leHRfcGFzc190aW1lGAwgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJwCgpIb2xkVGFyZ2V0EhUKDXN1YmplY3RfbGFiZWwYASABKAkSFQoNc2Vzc2lvbl9sYWJlbBgCIAEoCRISCgpzY2FuX2xhYmVsGAMgASgJEhQKDHdob2xlX3RlbmFudBgEIAEoCBIKCgJpZBgFIAEoCSLkAgoESG9sZBIKCgJpZBgBIAEoCRIlCgZ0YXJnZXQYAiABKAsyFS5ub3BhY3MudjEuSG9sZFRhcmdldBIOCgZyZWFzb24YAyABKAkSIwoFc3RhdGUYBCABKA4yFC5ub3BhY3MudjEuSG9sZFN0YXRlEhgKEHBsYWNlZF9ieV9rZXlfaWQYBSABKAkSLgoKcGxhY2VfdGltZRgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFgoOcmVsZWFzZV9yZWFzb24YByABKAkSGgoScmVsZWFzZWRfYnlfa2V5X2lkGAggASgJEjAKDHJlbGVhc2VfdGltZRgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASGAoQZm91bmRfb25fc3RvcmFnZRgKIAEoCBIQCghzdG9yYWdlcxgLIAMoCRIYChBzdG9yYWdlc19wZW5kaW5nGAwgAygJIoQBChpDcmVhdGVSZXRlbnRpb25SdWxlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSJgoEcnVsZRgCIAEoCzIYLm5vcGFjcy52MS5SZXRlbnRpb25SdWxlEhUKDXZhbGlkYXRlX29ubHkYAyABKAgSFwoPaWRlbXBvdGVuY3lfa2V5GAQgASgJIncKG0NyZWF0ZVJldGVudGlvblJ1bGVSZXNwb25zZRImCgRydWxlGAEgASgLMhgubm9wYWNzLnYxLlJldGVudGlvblJ1bGUSMAoHcHJldmlldxgCIAEoCzIfLm5vcGFjcy52MS5SZXRlbnRpb25SdWxlUHJldmlldyLRAgoUUmV0ZW50aW9uUnVsZVByZXZpZXcSGAoQc2Vzc2lvbnNfZHVlX25vdxgBIAEoAxIVCg1ieXRlc19kdWVfbm93GAIgASgDEh8KF3Nlc3Npb25zX2R1ZV9ub3dfYmVmb3JlGAMgASgDEhwKFGJ5dGVzX2R1ZV9ub3dfYmVmb3JlGAQgASgDEiwKBm1vbnRocxgFIAMoCzIcLm5vcGFjcy52MS5SZXRlbnRpb25EdWVNb250aBIYChBzZXNzaW9uc19jaGFuZ2VkGAYgASgDEjMKCHNlc3Npb25zGAcgAygLMiEubm9wYWNzLnYxLlJldGVudGlvblNlc3Npb25DaGFuZ2USGgoSc2Vzc2lvbnNfaGVsZF9iYWNrGAggASgDEjAKDG5vdGljZV91bnRpbBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiwQEKEVJldGVudGlvbkR1ZU1vbnRoEi4KCnN0YXJ0X3RpbWUYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiwKCGVuZF90aW1lGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIQCghzZXNzaW9ucxgDIAEoAxINCgVieXRlcxgEIAEoAxIXCg9zZXNzaW9uc19iZWZvcmUYBSABKAMSFAoMYnl0ZXNfYmVmb3JlGAYgASgDIpMCChZSZXRlbnRpb25TZXNzaW9uQ2hhbmdlEhUKDXN1YmplY3RfbGFiZWwYASABKAkSFQoNc2Vzc2lvbl9sYWJlbBgCIAEoCRIzCg9kdWVfdGltZV9iZWZvcmUYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiwKCGR1ZV90aW1lGAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIMCgRydWxlGAUgASgJEioKBmFjdGlvbhgGIAEoDjIaLm5vcGFjcy52MS5SZXRlbnRpb25BY3Rpb24SDAoEaGVsZBgHIAEoCBIRCglpbnN0YW5jZXMYCCABKAMSDQoFYnl0ZXMYCSABKAMiNwoXR2V0UmV0ZW50aW9uUnVsZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgwKBG5hbWUYAiABKAkiQgoYR2V0UmV0ZW50aW9uUnVsZVJlc3BvbnNlEiYKBHJ1bGUYASABKAsyGC5ub3BhY3MudjEuUmV0ZW50aW9uUnVsZSJSChlMaXN0UmV0ZW50aW9uUnVsZXNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIRCglwYWdlX3NpemUYAiABKAUSEgoKcGFnZV90b2tlbhgDIAEoCSJeChpMaXN0UmV0ZW50aW9uUnVsZXNSZXNwb25zZRInCgVydWxlcxgBIAMoCzIYLm5vcGFjcy52MS5SZXRlbnRpb25SdWxlEhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSKqAQoaVXBkYXRlUmV0ZW50aW9uUnVsZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEiYKBHJ1bGUYAiABKAsyGC5ub3BhY3MudjEuUmV0ZW50aW9uUnVsZRIvCgt1cGRhdGVfbWFzaxgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5GaWVsZE1hc2sSFQoNdmFsaWRhdGVfb25seRgEIAEoCBIMCgRldGFnGAUgASgJIncKG1VwZGF0ZVJldGVudGlvblJ1bGVSZXNwb25zZRImCgRydWxlGAEgASgLMhgubm9wYWNzLnYxLlJldGVudGlvblJ1bGUSMAoHcHJldmlldxgCIAEoCzIfLm5vcGFjcy52MS5SZXRlbnRpb25SdWxlUHJldmlldyJRChpEZWxldGVSZXRlbnRpb25SdWxlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCRIVCg12YWxpZGF0ZV9vbmx5GAMgASgIIncKG0RlbGV0ZVJldGVudGlvblJ1bGVSZXNwb25zZRImCgRydWxlGAEgASgLMhgubm9wYWNzLnYxLlJldGVudGlvblJ1bGUSMAoHcHJldmlldxgCIAEoCzIfLm5vcGFjcy52MS5SZXRlbnRpb25SdWxlUHJldmlldyKjAQoWTGlzdER1ZVNlc3Npb25zUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEcnVsZRgCIAEoCRIUCgxpbmNsdWRlX2hlbGQYAyABKAgSEQoJcGFnZV9zaXplGAQgASgFEhIKCnBhZ2VfdG9rZW4YBSABKAkSLgoKZHVlX2JlZm9yZRgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiWwoXTGlzdER1ZVNlc3Npb25zUmVzcG9uc2USJwoIc2Vzc2lvbnMYASADKAsyFS5ub3BhY3MudjEuRHVlU2Vzc2lvbhIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkiqAEKDkRpc3Bvc2VSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIMCgRydWxlGAIgASgJEg4KBnJlYXNvbhgDIAEoCRIVCg12YWxpZGF0ZV9vbmx5GAQgASgIEg8KB2NvbmZpcm0YBSABKAkSFAoMbWF4X3Nlc3Npb25zGAYgASgFEioKCHNlc3Npb25zGAcgAygLMhgubm9wYWNzLnYxLkNob3NlblNlc3Npb24iSQoNQ2hvc2VuU2Vzc2lvbhIVCg1zdWJqZWN0X2xhYmVsGAEgASgJEhUKDXNlc3Npb25fbGFiZWwYAiABKAkSCgoCaWQYAyABKAkiugEKD0Rpc3Bvc2FsUHJldmlldxIMCgRydWxlGAEgASgJEicKCHNlc3Npb25zGAIgAygLMhUubm9wYWNzLnYxLkR1ZVNlc3Npb24SGwoTc2Vzc2lvbnNfbm90X2xpc3RlZBgDIAEoAxIVCg1zZXNzaW9uc19oZWxkGAQgASgDEisKBmNvdW50cxgFIAEoCzIbLm5vcGFjcy52MS5Db3JyZWN0aW9uQ291bnRzEg8KB2NvbmZpcm0YBiABKAkiWwoPRGlzcG9zZVJlc3BvbnNlEisKB3ByZXZpZXcYASABKAsyGi5ub3BhY3MudjEuRGlzcG9zYWxQcmV2aWV3EhsKA2pvYhgCIAEoCzIOLm5vcGFjcy52MS5Kb2IieQoTQ29uZmlybUNsb2NrUmVxdWVzdBIfCgVzY29wZRgBIAEoCzIQLm5vcGFjcy52MS5TY29wZRIxCg1vYnNlcnZlZF90aW1lGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIOCgZyZWFzb24YAyABKAkibAoUQ29uZmlybUNsb2NrUmVzcG9uc2USDwoHdGVuYW50cxgBIAMoCRIqCgZzdGF0dXMYAiABKAsyGi5ub3BhY3MudjEuUmV0ZW50aW9uU3RhdHVzEhcKD3RlbmFudHNfcmVmdXNlZBgDIAMoCSJyChBQbGFjZUhvbGRSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIlCgZ0YXJnZXQYAiABKAsyFS5ub3BhY3MudjEuSG9sZFRhcmdldBIOCgZyZWFzb24YAyABKAkSFwoPaWRlbXBvdGVuY3lfa2V5GAQgASgJIjIKEVBsYWNlSG9sZFJlc3BvbnNlEh0KBGhvbGQYASABKAsyDy5ub3BhY3MudjEuSG9sZCJAChJSZWxlYXNlSG9sZFJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgoKAmlkGAIgASgJEg4KBnJlYXNvbhgDIAEoCSI0ChNSZWxlYXNlSG9sZFJlc3BvbnNlEh0KBGhvbGQYASABKAsyDy5ub3BhY3MudjEuSG9sZCIsCg5HZXRIb2xkUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSCgoCaWQYAiABKAkiMAoPR2V0SG9sZFJlc3BvbnNlEh0KBGhvbGQYASABKAsyDy5ub3BhY3MudjEuSG9sZCKaAQoQTGlzdEhvbGRzUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSJAoGc3RhdGVzGAIgAygOMhQubm9wYWNzLnYxLkhvbGRTdGF0ZRIVCg1zdWJqZWN0X2xhYmVsGAMgASgJEhEKCXBhZ2Vfc2l6ZRgEIAEoBRISCgpwYWdlX3Rva2VuGAUgASgJEhIKCnN1YmplY3RfaWQYBiABKAkiTAoRTGlzdEhvbGRzUmVzcG9uc2USHgoFaG9sZHMYASADKAsyDy5ub3BhY3MudjEuSG9sZBIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkqbQoPUmV0ZW50aW9uQWN0aW9uEiAKHFJFVEVOVElPTl9BQ1RJT05fVU5TUEVDSUZJRUQQABIbChdSRVRFTlRJT05fQUNUSU9OX1JFVklFVxABEhsKF1JFVEVOVElPTl9BQ1RJT05fREVMRVRFEAIqVwoJSG9sZFN0YXRlEhoKFkhPTERfU1RBVEVfVU5TUEVDSUZJRUQQABIVChFIT0xEX1NUQVRFX0FDVElWRRABEhcKE0hPTERfU1RBVEVfUkVMRUFTRUQQAjLICAoQUmV0ZW50aW9uU2VydmljZRJkChNDcmVhdGVSZXRlbnRpb25SdWxlEiUubm9wYWNzLnYxLkNyZWF0ZVJldGVudGlvblJ1bGVSZXF1ZXN0GiYubm9wYWNzLnYxLkNyZWF0ZVJldGVudGlvblJ1bGVSZXNwb25zZRJgChBHZXRSZXRlbnRpb25SdWxlEiIubm9wYWNzLnYxLkdldFJldGVudGlvblJ1bGVSZXF1ZXN0GiMubm9wYWNzLnYxLkdldFJldGVudGlvblJ1bGVSZXNwb25zZSIDkAIBEmYKEkxpc3RSZXRlbnRpb25SdWxlcxIkLm5vcGFjcy52MS5MaXN0UmV0ZW50aW9uUnVsZXNSZXF1ZXN0GiUubm9wYWNzLnYxLkxpc3RSZXRlbnRpb25SdWxlc1Jlc3BvbnNlIgOQAgESaQoTVXBkYXRlUmV0ZW50aW9uUnVsZRIlLm5vcGFjcy52MS5VcGRhdGVSZXRlbnRpb25SdWxlUmVxdWVzdBomLm5vcGFjcy52MS5VcGRhdGVSZXRlbnRpb25SdWxlUmVzcG9uc2UiA5ACAhJpChNEZWxldGVSZXRlbnRpb25SdWxlEiUubm9wYWNzLnYxLkRlbGV0ZVJldGVudGlvblJ1bGVSZXF1ZXN0GiYubm9wYWNzLnYxLkRlbGV0ZVJldGVudGlvblJ1bGVSZXNwb25zZSIDkAICEl0KD0xpc3REdWVTZXNzaW9ucxIhLm5vcGFjcy52MS5MaXN0RHVlU2Vzc2lvbnNSZXF1ZXN0GiIubm9wYWNzLnYxLkxpc3REdWVTZXNzaW9uc1Jlc3BvbnNlIgOQAgESRQoHRGlzcG9zZRIZLm5vcGFjcy52MS5EaXNwb3NlUmVxdWVzdBoaLm5vcGFjcy52MS5EaXNwb3NlUmVzcG9uc2UiA5ACAhJUCgxDb25maXJtQ2xvY2sSHi5ub3BhY3MudjEuQ29uZmlybUNsb2NrUmVxdWVzdBofLm5vcGFjcy52MS5Db25maXJtQ2xvY2tSZXNwb25zZSIDkAICEksKCVBsYWNlSG9sZBIbLm5vcGFjcy52MS5QbGFjZUhvbGRSZXF1ZXN0Ghwubm9wYWNzLnYxLlBsYWNlSG9sZFJlc3BvbnNlIgOQAgISUQoLUmVsZWFzZUhvbGQSHS5ub3BhY3MudjEuUmVsZWFzZUhvbGRSZXF1ZXN0Gh4ubm9wYWNzLnYxLlJlbGVhc2VIb2xkUmVzcG9uc2UiA5ACAhJFCgdHZXRIb2xkEhkubm9wYWNzLnYxLkdldEhvbGRSZXF1ZXN0Ghoubm9wYWNzLnYxLkdldEhvbGRSZXNwb25zZSIDkAIBEksKCUxpc3RIb2xkcxIbLm5vcGFjcy52MS5MaXN0SG9sZHNSZXF1ZXN0Ghwubm9wYWNzLnYxLkxpc3RIb2xkc1Jlc3BvbnNlIgOQAgFiBnByb3RvMw", [file_google_protobuf_duration, file_google_protobuf_field_mask, file_google_protobuf_timestamp, file_nopacs_v1_correction, file_nopacs_v1_job, file_nopacs_v1_scope]);
+  fileDesc("Chlub3BhY3MvdjEvcmV0ZW50aW9uLnByb3RvEglub3BhY3MudjEiLgoPUmV0ZW50aW9uUGVyaW9kEg0KBXllYXJzGAEgASgFEgwKBGRheXMYAiABKAUiRQoRUmV0ZW50aW9uU2VsZWN0b3ISEAoIcmVjZWl2ZXIYASABKAkSDQoFcm91dGUYAiABKAkSDwoHc3RvcmFnZRgDIAEoCSKWAwoNUmV0ZW50aW9uUnVsZRIMCgRuYW1lGAEgASgJEi4KCHNlbGVjdG9yGAIgASgLMhwubm9wYWNzLnYxLlJldGVudGlvblNlbGVjdG9yEjEKDWtlZXBfYXRfbGVhc3QYAyABKAsyGi5ub3BhY3MudjEuUmV0ZW50aW9uUGVyaW9kEjEKDWRpc3Bvc2VfYWZ0ZXIYBCABKAsyGi5ub3BhY3MudjEuUmV0ZW50aW9uUGVyaW9kEioKBmFjdGlvbhgFIAEoDjIaLm5vcGFjcy52MS5SZXRlbnRpb25BY3Rpb24SLwoLY3JlYXRlX3RpbWUYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC3VwZGF0ZV90aW1lGAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIMCgRldGFnGAogASgJEjAKDG5vdGljZV91bnRpbBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEwoLc3R1ZGllc19kdWUYCSABKAMijgIKCER1ZVN0dWR5EhUKDXBhdGllbnRfbGFiZWwYASABKAkSEwoLc3R1ZHlfbGFiZWwYAiABKAkSDAoEcnVsZRgDIAEoCRIqCgZhY3Rpb24YBCABKA4yGi5ub3BhY3MudjEuUmV0ZW50aW9uQWN0aW9uEi4KCnN0YXJ0X3RpbWUYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiwKCGR1ZV90aW1lGAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIMCgRoZWxkGAcgASgIEhEKCWluc3RhbmNlcxgIIAEoAxINCgVieXRlcxgJIAEoAxIOCgZ1bmRvbmUYCiABKAgijAMKD1JldGVudGlvblN0YXR1cxINCgVydWxlcxgBIAEoAxITCgtzdHVkaWVzX2R1ZRgCIAEoAxIaChJzdHVkaWVzX2R1ZV9yZXZpZXcYAyABKAMSGAoQc3R1ZGllc19kdWVfaGVsZBgEIAEoAxIxCg1uZXh0X2R1ZV90aW1lGAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIyCg5sYXN0X3Bhc3NfdGltZRgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDgoGcGF1c2VkGAcgASgIEhQKDHBhdXNlX3JlYXNvbhgIIAEoCRItCgpjbG9ja19zdGVwGAkgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEhQKDGFjdGl2ZV9ob2xkcxgKIAEoAxIZChFob2xkX3JlY29yZHNfb3dlZBgLIAEoAxIyCg5uZXh0X3Bhc3NfdGltZRgMIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAicAoKSG9sZFRhcmdldBIVCg1wYXRpZW50X2xhYmVsGAEgASgJEhMKC3N0dWR5X2xhYmVsGAIgASgJEhQKDHNlcmllc19sYWJlbBgDIAEoCRIUCgx3aG9sZV90ZW5hbnQYBCABKAgSCgoCaWQYBSABKAki5AIKBEhvbGQSCgoCaWQYASABKAkSJQoGdGFyZ2V0GAIgASgLMhUubm9wYWNzLnYxLkhvbGRUYXJnZXQSDgoGcmVhc29uGAMgASgJEiMKBXN0YXRlGAQgASgOMhQubm9wYWNzLnYxLkhvbGRTdGF0ZRIYChBwbGFjZWRfYnlfa2V5X2lkGAUgASgJEi4KCnBsYWNlX3RpbWUYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhYKDnJlbGVhc2VfcmVhc29uGAcgASgJEhoKEnJlbGVhc2VkX2J5X2tleV9pZBgIIAEoCRIwCgxyZWxlYXNlX3RpbWUYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhgKEGZvdW5kX29uX3N0b3JhZ2UYCiABKAgSEAoIc3RvcmFnZXMYCyADKAkSGAoQc3RvcmFnZXNfcGVuZGluZxgMIAMoCSKEAQoaQ3JlYXRlUmV0ZW50aW9uUnVsZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEiYKBHJ1bGUYAiABKAsyGC5ub3BhY3MudjEuUmV0ZW50aW9uUnVsZRIVCg12YWxpZGF0ZV9vbmx5GAMgASgIEhcKD2lkZW1wb3RlbmN5X2tleRgEIAEoCSJ3ChtDcmVhdGVSZXRlbnRpb25SdWxlUmVzcG9uc2USJgoEcnVsZRgBIAEoCzIYLm5vcGFjcy52MS5SZXRlbnRpb25SdWxlEjAKB3ByZXZpZXcYAiABKAsyHy5ub3BhY3MudjEuUmV0ZW50aW9uUnVsZVByZXZpZXciygIKFFJldGVudGlvblJ1bGVQcmV2aWV3EhcKD3N0dWRpZXNfZHVlX25vdxgBIAEoAxIVCg1ieXRlc19kdWVfbm93GAIgASgDEh4KFnN0dWRpZXNfZHVlX25vd19iZWZvcmUYAyABKAMSHAoUYnl0ZXNfZHVlX25vd19iZWZvcmUYBCABKAMSLAoGbW9udGhzGAUgAygLMhwubm9wYWNzLnYxLlJldGVudGlvbkR1ZU1vbnRoEhcKD3N0dWRpZXNfY2hhbmdlZBgGIAEoAxIwCgdzdHVkaWVzGAcgAygLMh8ubm9wYWNzLnYxLlJldGVudGlvblN0dWR5Q2hhbmdlEhkKEXN0dWRpZXNfaGVsZF9iYWNrGAggASgDEjAKDG5vdGljZV91bnRpbBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAivwEKEVJldGVudGlvbkR1ZU1vbnRoEi4KCnN0YXJ0X3RpbWUYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiwKCGVuZF90aW1lGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIPCgdzdHVkaWVzGAMgASgDEg0KBWJ5dGVzGAQgASgDEhYKDnN0dWRpZXNfYmVmb3JlGAUgASgDEhQKDGJ5dGVzX2JlZm9yZRgGIAEoAyKPAgoUUmV0ZW50aW9uU3R1ZHlDaGFuZ2USFQoNcGF0aWVudF9sYWJlbBgBIAEoCRITCgtzdHVkeV9sYWJlbBgCIAEoCRIzCg9kdWVfdGltZV9iZWZvcmUYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiwKCGR1ZV90aW1lGAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIMCgRydWxlGAUgASgJEioKBmFjdGlvbhgGIAEoDjIaLm5vcGFjcy52MS5SZXRlbnRpb25BY3Rpb24SDAoEaGVsZBgHIAEoCBIRCglpbnN0YW5jZXMYCCABKAMSDQoFYnl0ZXMYCSABKAMiNwoXR2V0UmV0ZW50aW9uUnVsZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgwKBG5hbWUYAiABKAkiQgoYR2V0UmV0ZW50aW9uUnVsZVJlc3BvbnNlEiYKBHJ1bGUYASABKAsyGC5ub3BhY3MudjEuUmV0ZW50aW9uUnVsZSJSChlMaXN0UmV0ZW50aW9uUnVsZXNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIRCglwYWdlX3NpemUYAiABKAUSEgoKcGFnZV90b2tlbhgDIAEoCSJeChpMaXN0UmV0ZW50aW9uUnVsZXNSZXNwb25zZRInCgVydWxlcxgBIAMoCzIYLm5vcGFjcy52MS5SZXRlbnRpb25SdWxlEhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSKqAQoaVXBkYXRlUmV0ZW50aW9uUnVsZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEiYKBHJ1bGUYAiABKAsyGC5ub3BhY3MudjEuUmV0ZW50aW9uUnVsZRIvCgt1cGRhdGVfbWFzaxgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5GaWVsZE1hc2sSFQoNdmFsaWRhdGVfb25seRgEIAEoCBIMCgRldGFnGAUgASgJIncKG1VwZGF0ZVJldGVudGlvblJ1bGVSZXNwb25zZRImCgRydWxlGAEgASgLMhgubm9wYWNzLnYxLlJldGVudGlvblJ1bGUSMAoHcHJldmlldxgCIAEoCzIfLm5vcGFjcy52MS5SZXRlbnRpb25SdWxlUHJldmlldyJRChpEZWxldGVSZXRlbnRpb25SdWxlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCRIVCg12YWxpZGF0ZV9vbmx5GAMgASgIIncKG0RlbGV0ZVJldGVudGlvblJ1bGVSZXNwb25zZRImCgRydWxlGAEgASgLMhgubm9wYWNzLnYxLlJldGVudGlvblJ1bGUSMAoHcHJldmlldxgCIAEoCzIfLm5vcGFjcy52MS5SZXRlbnRpb25SdWxlUHJldmlldyKiAQoVTGlzdER1ZVN0dWRpZXNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIMCgRydWxlGAIgASgJEhQKDGluY2x1ZGVfaGVsZBgDIAEoCBIRCglwYWdlX3NpemUYBCABKAUSEgoKcGFnZV90b2tlbhgFIAEoCRIuCgpkdWVfYmVmb3JlGAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJXChZMaXN0RHVlU3R1ZGllc1Jlc3BvbnNlEiQKB3N0dWRpZXMYASADKAsyEy5ub3BhY3MudjEuRHVlU3R1ZHkSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJIqQBCg5EaXNwb3NlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEcnVsZRgCIAEoCRIOCgZyZWFzb24YAyABKAkSFQoNdmFsaWRhdGVfb25seRgEIAEoCBIPCgdjb25maXJtGAUgASgJEhMKC21heF9zdHVkaWVzGAYgASgFEicKB3N0dWRpZXMYByADKAsyFi5ub3BhY3MudjEuQ2hvc2VuU3R1ZHkiRQoLQ2hvc2VuU3R1ZHkSFQoNcGF0aWVudF9sYWJlbBgBIAEoCRITCgtzdHVkeV9sYWJlbBgCIAEoCRIKCgJpZBgDIAEoCSK1AQoPRGlzcG9zYWxQcmV2aWV3EgwKBHJ1bGUYASABKAkSJAoHc3R1ZGllcxgCIAMoCzITLm5vcGFjcy52MS5EdWVTdHVkeRIaChJzdHVkaWVzX25vdF9saXN0ZWQYAyABKAMSFAoMc3R1ZGllc19oZWxkGAQgASgDEisKBmNvdW50cxgFIAEoCzIbLm5vcGFjcy52MS5Db3JyZWN0aW9uQ291bnRzEg8KB2NvbmZpcm0YBiABKAkiWwoPRGlzcG9zZVJlc3BvbnNlEisKB3ByZXZpZXcYASABKAsyGi5ub3BhY3MudjEuRGlzcG9zYWxQcmV2aWV3EhsKA2pvYhgCIAEoCzIOLm5vcGFjcy52MS5Kb2IieQoTQ29uZmlybUNsb2NrUmVxdWVzdBIfCgVzY29wZRgBIAEoCzIQLm5vcGFjcy52MS5TY29wZRIxCg1vYnNlcnZlZF90aW1lGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIOCgZyZWFzb24YAyABKAkibAoUQ29uZmlybUNsb2NrUmVzcG9uc2USDwoHdGVuYW50cxgBIAMoCRIqCgZzdGF0dXMYAiABKAsyGi5ub3BhY3MudjEuUmV0ZW50aW9uU3RhdHVzEhcKD3RlbmFudHNfcmVmdXNlZBgDIAMoCSJyChBQbGFjZUhvbGRSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIlCgZ0YXJnZXQYAiABKAsyFS5ub3BhY3MudjEuSG9sZFRhcmdldBIOCgZyZWFzb24YAyABKAkSFwoPaWRlbXBvdGVuY3lfa2V5GAQgASgJIjIKEVBsYWNlSG9sZFJlc3BvbnNlEh0KBGhvbGQYASABKAsyDy5ub3BhY3MudjEuSG9sZCJAChJSZWxlYXNlSG9sZFJlcXVlc3QSDgoGdGVuYW50GAEgASgJEgoKAmlkGAIgASgJEg4KBnJlYXNvbhgDIAEoCSI0ChNSZWxlYXNlSG9sZFJlc3BvbnNlEh0KBGhvbGQYASABKAsyDy5ub3BhY3MudjEuSG9sZCIsCg5HZXRIb2xkUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSCgoCaWQYAiABKAkiMAoPR2V0SG9sZFJlc3BvbnNlEh0KBGhvbGQYASABKAsyDy5ub3BhY3MudjEuSG9sZCKaAQoQTGlzdEhvbGRzUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSJAoGc3RhdGVzGAIgAygOMhQubm9wYWNzLnYxLkhvbGRTdGF0ZRIVCg1wYXRpZW50X2xhYmVsGAMgASgJEhEKCXBhZ2Vfc2l6ZRgEIAEoBRISCgpwYWdlX3Rva2VuGAUgASgJEhIKCnBhdGllbnRfaWQYBiABKAkiTAoRTGlzdEhvbGRzUmVzcG9uc2USHgoFaG9sZHMYASADKAsyDy5ub3BhY3MudjEuSG9sZBIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkqbQoPUmV0ZW50aW9uQWN0aW9uEiAKHFJFVEVOVElPTl9BQ1RJT05fVU5TUEVDSUZJRUQQABIbChdSRVRFTlRJT05fQUNUSU9OX1JFVklFVxABEhsKF1JFVEVOVElPTl9BQ1RJT05fREVMRVRFEAIqVwoJSG9sZFN0YXRlEhoKFkhPTERfU1RBVEVfVU5TUEVDSUZJRUQQABIVChFIT0xEX1NUQVRFX0FDVElWRRABEhcKE0hPTERfU1RBVEVfUkVMRUFTRUQQAjLFCAoQUmV0ZW50aW9uU2VydmljZRJkChNDcmVhdGVSZXRlbnRpb25SdWxlEiUubm9wYWNzLnYxLkNyZWF0ZVJldGVudGlvblJ1bGVSZXF1ZXN0GiYubm9wYWNzLnYxLkNyZWF0ZVJldGVudGlvblJ1bGVSZXNwb25zZRJgChBHZXRSZXRlbnRpb25SdWxlEiIubm9wYWNzLnYxLkdldFJldGVudGlvblJ1bGVSZXF1ZXN0GiMubm9wYWNzLnYxLkdldFJldGVudGlvblJ1bGVSZXNwb25zZSIDkAIBEmYKEkxpc3RSZXRlbnRpb25SdWxlcxIkLm5vcGFjcy52MS5MaXN0UmV0ZW50aW9uUnVsZXNSZXF1ZXN0GiUubm9wYWNzLnYxLkxpc3RSZXRlbnRpb25SdWxlc1Jlc3BvbnNlIgOQAgESaQoTVXBkYXRlUmV0ZW50aW9uUnVsZRIlLm5vcGFjcy52MS5VcGRhdGVSZXRlbnRpb25SdWxlUmVxdWVzdBomLm5vcGFjcy52MS5VcGRhdGVSZXRlbnRpb25SdWxlUmVzcG9uc2UiA5ACAhJpChNEZWxldGVSZXRlbnRpb25SdWxlEiUubm9wYWNzLnYxLkRlbGV0ZVJldGVudGlvblJ1bGVSZXF1ZXN0GiYubm9wYWNzLnYxLkRlbGV0ZVJldGVudGlvblJ1bGVSZXNwb25zZSIDkAICEloKDkxpc3REdWVTdHVkaWVzEiAubm9wYWNzLnYxLkxpc3REdWVTdHVkaWVzUmVxdWVzdBohLm5vcGFjcy52MS5MaXN0RHVlU3R1ZGllc1Jlc3BvbnNlIgOQAgESRQoHRGlzcG9zZRIZLm5vcGFjcy52MS5EaXNwb3NlUmVxdWVzdBoaLm5vcGFjcy52MS5EaXNwb3NlUmVzcG9uc2UiA5ACAhJUCgxDb25maXJtQ2xvY2sSHi5ub3BhY3MudjEuQ29uZmlybUNsb2NrUmVxdWVzdBofLm5vcGFjcy52MS5Db25maXJtQ2xvY2tSZXNwb25zZSIDkAICEksKCVBsYWNlSG9sZBIbLm5vcGFjcy52MS5QbGFjZUhvbGRSZXF1ZXN0Ghwubm9wYWNzLnYxLlBsYWNlSG9sZFJlc3BvbnNlIgOQAgISUQoLUmVsZWFzZUhvbGQSHS5ub3BhY3MudjEuUmVsZWFzZUhvbGRSZXF1ZXN0Gh4ubm9wYWNzLnYxLlJlbGVhc2VIb2xkUmVzcG9uc2UiA5ACAhJFCgdHZXRIb2xkEhkubm9wYWNzLnYxLkdldEhvbGRSZXF1ZXN0Ghoubm9wYWNzLnYxLkdldEhvbGRSZXNwb25zZSIDkAIBEksKCUxpc3RIb2xkcxIbLm5vcGFjcy52MS5MaXN0SG9sZHNSZXF1ZXN0Ghwubm9wYWNzLnYxLkxpc3RIb2xkc1Jlc3BvbnNlIgOQAgFiBnByb3RvMw", [file_google_protobuf_duration, file_google_protobuf_field_mask, file_google_protobuf_timestamp, file_nopacs_v1_correction, file_nopacs_v1_job, file_nopacs_v1_scope]);
 
 /**
- * RetentionPeriod is a length of time counted from a session's start time:
+ * RetentionPeriod is a length of time counted from a study's start time:
  * whole calendar years, then whole days, in UTC. A year added to February
  * 29 ends on March 1, the later day, so a period never ends early. At
  * least 1 day, at most 100 years: years 0 to 100, days 0 to 365, not both
  * 0, and days 0 with 100 years. Two periods are compared by years, then by
  * days: with days at most 365, the one that compares larger ends no
  * earlier from every start time, so "dispose_after not shorter than
- * keep_at_least" holds for every session.
+ * keep_at_least" holds for every study.
  *
  * @generated from message nopacs.v1.RetentionPeriod
  */
@@ -60,15 +60,15 @@ export const RetentionPeriodSchema: GenMessage<RetentionPeriod> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_retention, 0);
 
 /**
- * RetentionSelector names the scans a rule matches, by what they were
- * archived through. All empty for every session of the tenant; otherwise
+ * RetentionSelector names the series a rule matches, by what they were
+ * archived through. All empty for every study of the tenant; otherwise
  * a receiver, a route of a receiver, or a primary storage.
  *
  * @generated from message nopacs.v1.RetentionSelector
  */
 export type RetentionSelector = Message<"nopacs.v1.RetentionSelector"> & {
   /**
-   * The name of the receiver the scans arrived at. Must be empty with
+   * The name of the receiver the series arrived at. Must be empty with
    * storage.
    *
    * @generated from field: string receiver = 1;
@@ -76,7 +76,7 @@ export type RetentionSelector = Message<"nopacs.v1.RetentionSelector"> & {
   receiver: string;
 
   /**
-   * The name of a route of that receiver (Route.name) the scans were
+   * The name of a route of that receiver (Route.name) the series were
    * archived by. Needs receiver.
    *
    * @generated from field: string route = 2;
@@ -84,7 +84,7 @@ export type RetentionSelector = Message<"nopacs.v1.RetentionSelector"> & {
   route: string;
 
   /**
-   * The name of the storage the scans were archived to first: a primary,
+   * The name of the storage the series were archived to first: a primary,
    * never a replica (precondition). Must be empty with receiver.
    *
    * @generated from field: string storage = 3;
@@ -100,7 +100,7 @@ export const RetentionSelectorSchema: GenMessage<RetentionSelector> = /*@__PURE_
   messageDesc(file_nopacs_v1_retention, 1);
 
 /**
- * RetentionRule is one rule of a tenant: which sessions it matches, how
+ * RetentionRule is one rule of a tenant: which studies it matches, how
  * long it keeps them at least, when they are due, and what is done then.
  *
  * @generated from message nopacs.v1.RetentionRule
@@ -115,14 +115,14 @@ export type RetentionRule = Message<"nopacs.v1.RetentionRule"> & {
   name: string;
 
   /**
-   * The scans it matches. Absent for every session of the tenant.
+   * The series it matches. Absent for every study of the tenant.
    *
    * @generated from field: nopacs.v1.RetentionSelector selector = 2;
    */
   selector?: RetentionSelector | undefined;
 
   /**
-   * How long a matched session is kept at least: until then, a person's
+   * How long a matched study is kept at least: until then, a person's
    * delete of it is refused (precondition, reason RETENTION_MINIMUM)
    * unless it overrides with a reason, and no rule makes it due. Absent
    * for none.
@@ -132,7 +132,7 @@ export type RetentionRule = Message<"nopacs.v1.RetentionRule"> & {
   keepAtLeast?: RetentionPeriod | undefined;
 
   /**
-   * When a matched session is due, counted from its start time. Absent for
+   * When a matched study is due, counted from its start time. Absent for
    * never: the rule then only keeps. Not shorter than keep_at_least.
    *
    * @generated from field: nopacs.v1.RetentionPeriod dispose_after = 4;
@@ -140,7 +140,7 @@ export type RetentionRule = Message<"nopacs.v1.RetentionRule"> & {
   disposeAfter?: RetentionPeriod | undefined;
 
   /**
-   * What is done with its due sessions.
+   * What is done with its due studies.
    *
    * @generated from field: nopacs.v1.RetentionAction action = 5;
    */
@@ -174,7 +174,7 @@ export type RetentionRule = Message<"nopacs.v1.RetentionRule"> & {
   /**
    * Until when the clamp of its last change that made anything due sooner
    * or kept it less holds (the change's time plus
-   * retention.shorten-notice): no session becomes due sooner by that
+   * retention.shorten-notice): no study becomes due sooner by that
    * change before then. Absent once passed, or when no change clamps.
    * Answered by the server; ignored in a request.
    *
@@ -183,12 +183,12 @@ export type RetentionRule = Message<"nopacs.v1.RetentionRule"> & {
   noticeUntil?: Timestamp | undefined;
 
   /**
-   * The sessions due now under it, held ones included. Answered by the
+   * The studies due now under it, held ones included. Answered by the
    * server; ignored in a request.
    *
-   * @generated from field: int64 sessions_due = 9;
+   * @generated from field: int64 studies_due = 9;
    */
-  sessionsDue: bigint;
+  studiesDue: bigint;
 };
 
 /**
@@ -199,24 +199,24 @@ export const RetentionRuleSchema: GenMessage<RetentionRule> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_retention, 2);
 
 /**
- * DueSession is one session due under a rule.
+ * DueStudy is one study due under a rule.
  *
- * @generated from message nopacs.v1.DueSession
+ * @generated from message nopacs.v1.DueStudy
  */
-export type DueSession = Message<"nopacs.v1.DueSession"> & {
+export type DueStudy = Message<"nopacs.v1.DueStudy"> & {
   /**
-   * The label of its subject.
+   * The label of its patient.
    *
-   * @generated from field: string subject_label = 1;
+   * @generated from field: string patient_label = 1;
    */
-  subjectLabel: string;
+  patientLabel: string;
 
   /**
    * Its label.
    *
-   * @generated from field: string session_label = 2;
+   * @generated from field: string study_label = 2;
    */
-  sessionLabel: string;
+  studyLabel: string;
 
   /**
    * The name of its rule: the rule with the earliest dispose_after that
@@ -277,7 +277,7 @@ export type DueSession = Message<"nopacs.v1.DueSession"> & {
    * Whether a person undid a retention delete of it under this rule, so
    * the daily pass leaves it alone until a person disposes of it with
    * Dispose or the rule changes. Listed, and disposed of by Dispose, like
-   * any due session.
+   * any due study.
    *
    * @generated from field: bool undone = 10;
    */
@@ -285,10 +285,10 @@ export type DueSession = Message<"nopacs.v1.DueSession"> & {
 };
 
 /**
- * Describes the message nopacs.v1.DueSession.
- * Use `create(DueSessionSchema)` to create a new message.
+ * Describes the message nopacs.v1.DueStudy.
+ * Use `create(DueStudySchema)` to create a new message.
  */
-export const DueSessionSchema: GenMessage<DueSession> = /*@__PURE__*/
+export const DueStudySchema: GenMessage<DueStudy> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_retention, 3);
 
 /**
@@ -305,28 +305,28 @@ export type RetentionStatus = Message<"nopacs.v1.RetentionStatus"> & {
   rules: bigint;
 
   /**
-   * The sessions due now and not held, whatever their action.
+   * The studies due now and not held, whatever their action.
    *
-   * @generated from field: int64 sessions_due = 2;
+   * @generated from field: int64 studies_due = 2;
    */
-  sessionsDue: bigint;
+  studiesDue: bigint;
 
   /**
-   * Of those, the sessions whose action is review: waiting for a person.
+   * Of those, the studies whose action is review: waiting for a person.
    *
-   * @generated from field: int64 sessions_due_review = 3;
+   * @generated from field: int64 studies_due_review = 3;
    */
-  sessionsDueReview: bigint;
+  studiesDueReview: bigint;
 
   /**
-   * The sessions due now that a hold keeps.
+   * The studies due now that a hold keeps.
    *
-   * @generated from field: int64 sessions_due_held = 4;
+   * @generated from field: int64 studies_due_held = 4;
    */
-  sessionsDueHeld: bigint;
+  studiesDueHeld: bigint;
 
   /**
-   * When the next session not yet due becomes due. Absent when none will.
+   * When the next study not yet due becomes due. Absent when none will.
    *
    * @generated from field: google.protobuf.Timestamp next_due_time = 5;
    */
@@ -400,36 +400,36 @@ export const RetentionStatusSchema: GenMessage<RetentionStatus> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_retention, 4);
 
 /**
- * HoldTarget names what a hold covers: a subject, a session of it, a scan
+ * HoldTarget names what a hold covers: a patient, a study of it, a series
  * of that, or the whole tenant, by the labels the catalog has now.
  *
  * @generated from message nopacs.v1.HoldTarget
  */
 export type HoldTarget = Message<"nopacs.v1.HoldTarget"> & {
   /**
-   * The subject's label. Required unless whole_tenant.
+   * The patient's label. Required unless whole_tenant.
    *
-   * @generated from field: string subject_label = 1;
+   * @generated from field: string patient_label = 1;
    */
-  subjectLabel: string;
+  patientLabel: string;
 
   /**
-   * The label of the session of the subject. Empty for the whole subject.
+   * The label of the study of the patient. Empty for the whole patient.
    *
-   * @generated from field: string session_label = 2;
+   * @generated from field: string study_label = 2;
    */
-  sessionLabel: string;
+  studyLabel: string;
 
   /**
-   * The label of the scan of the session. Empty for the whole session;
-   * needs session_label.
+   * The label of the series of the study. Empty for the whole study;
+   * needs study_label.
    *
-   * @generated from field: string scan_label = 3;
+   * @generated from field: string series_label = 3;
    */
-  scanLabel: string;
+  seriesLabel: string;
 
   /**
-   * Every subject of the tenant, now and later. The labels must then be
+   * Every patient of the tenant, now and later. The labels must then be
    * empty; set on purpose, so an empty request never holds a whole tenant
    * by mistake.
    *
@@ -438,7 +438,7 @@ export type HoldTarget = Message<"nopacs.v1.HoldTarget"> & {
   wholeTenant: boolean;
 
   /**
-   * The stable id of the subject, session or scan held, instead of its labels: one or the other,
+   * The stable id of the patient, study or series held, instead of its labels: one or the other,
    * never both.
    * Never with whole_tenant.
    *
@@ -627,7 +627,7 @@ export const CreateRetentionRuleRequestSchema: GenMessage<CreateRetentionRuleReq
 export type CreateRetentionRuleResponse = Message<"nopacs.v1.CreateRetentionRuleResponse"> & {
   /**
    * The rule, as stored; with validate_only, as it would be stored, with
-   * the sessions it would make due now.
+   * the studies it would make due now.
    *
    * @generated from field: nopacs.v1.RetentionRule rule = 1;
    */
@@ -652,39 +652,39 @@ export const CreateRetentionRuleResponseSchema: GenMessage<CreateRetentionRuleRe
  * RetentionRulePreview is what a change of a tenant's rules would make
  * due, computed as the change would store it (the gentler reading, the
  * latest keep and earliest dispose, the clamp of the notice) from the
- * sessions the catalog holds now, saving nothing. The counts are of every
- * session of the tenant, under every rule as the change would leave them,
- * held sessions included, since a hold is released by a person and the
+ * studies the catalog holds now, saving nothing. The counts are of every
+ * study of the tenant, under every rule as the change would leave them,
+ * held studies included, since a hold is released by a person and the
  * rules still make them due; each is set beside the same count as the
- * rules stand now, so the difference is what the change does. Sessions
+ * rules stand now, so the difference is what the change does. Studies
  * archived later, and holds placed or released later, are not foreseen.
  *
  * @generated from message nopacs.v1.RetentionRulePreview
  */
 export type RetentionRulePreview = Message<"nopacs.v1.RetentionRulePreview"> & {
   /**
-   * The sessions that would be due now.
+   * The studies that would be due now.
    *
-   * @generated from field: int64 sessions_due_now = 1;
+   * @generated from field: int64 studies_due_now = 1;
    */
-  sessionsDueNow: bigint;
+  studiesDueNow: bigint;
 
   /**
-   * The bytes those sessions hold, as archived.
+   * The bytes those studies hold, as archived.
    *
    * @generated from field: int64 bytes_due_now = 2;
    */
   bytesDueNow: bigint;
 
   /**
-   * The sessions due now as the rules stand.
+   * The studies due now as the rules stand.
    *
-   * @generated from field: int64 sessions_due_now_before = 3;
+   * @generated from field: int64 studies_due_now_before = 3;
    */
-  sessionsDueNowBefore: bigint;
+  studiesDueNowBefore: bigint;
 
   /**
-   * The bytes those sessions hold, as archived.
+   * The bytes those studies hold, as archived.
    *
    * @generated from field: int64 bytes_due_now_before = 4;
    */
@@ -692,7 +692,7 @@ export type RetentionRulePreview = Message<"nopacs.v1.RetentionRulePreview"> & {
 
   /**
    * The next 12 months, by calendar month in UTC: the first from now to
-   * the end of this month, then each whole month. A session is counted in
+   * the end of this month, then each whole month. A study is counted in
    * the month it would become due, once.
    *
    * @generated from field: repeated nopacs.v1.RetentionDueMonth months = 5;
@@ -700,29 +700,29 @@ export type RetentionRulePreview = Message<"nopacs.v1.RetentionRulePreview"> & {
   months: RetentionDueMonth[];
 
   /**
-   * The sessions whose due time the change would move, sooner, later or
+   * The studies whose due time the change would move, sooner, later or
    * to never, of those due by the end of the 12 months before or after
    * the change.
    *
-   * @generated from field: int64 sessions_changed = 6;
+   * @generated from field: int64 studies_changed = 6;
    */
-  sessionsChanged: bigint;
+  studiesChanged: bigint;
 
   /**
    * The first of those, at most 20, by the earlier of their two due
-   * times, then by subject and session label.
+   * times, then by patient and study label.
    *
-   * @generated from field: repeated nopacs.v1.RetentionSessionChange sessions = 7;
+   * @generated from field: repeated nopacs.v1.RetentionStudyChange studies = 7;
    */
-  sessions: RetentionSessionChange[];
+  studies: RetentionStudyChange[];
 
   /**
-   * The sessions the notice would hold back: the rules alone would make
+   * The studies the notice would hold back: the rules alone would make
    * them due sooner than the change stores.
    *
-   * @generated from field: int64 sessions_held_back = 8;
+   * @generated from field: int64 studies_held_back = 8;
    */
-  sessionsHeldBack: bigint;
+  studiesHeldBack: bigint;
 
   /**
    * Until when the notice would hold them back: the change's time plus
@@ -741,7 +741,7 @@ export const RetentionRulePreviewSchema: GenMessage<RetentionRulePreview> = /*@_
   messageDesc(file_nopacs_v1_retention, 9);
 
 /**
- * RetentionDueMonth is the sessions that would become due in one month.
+ * RetentionDueMonth is the studies that would become due in one month.
  *
  * @generated from message nopacs.v1.RetentionDueMonth
  */
@@ -761,28 +761,28 @@ export type RetentionDueMonth = Message<"nopacs.v1.RetentionDueMonth"> & {
   endTime?: Timestamp | undefined;
 
   /**
-   * The sessions that would become due in it.
+   * The studies that would become due in it.
    *
-   * @generated from field: int64 sessions = 3;
+   * @generated from field: int64 studies = 3;
    */
-  sessions: bigint;
+  studies: bigint;
 
   /**
-   * The bytes those sessions hold, as archived.
+   * The bytes those studies hold, as archived.
    *
    * @generated from field: int64 bytes = 4;
    */
   bytes: bigint;
 
   /**
-   * The sessions that become due in it as the rules stand.
+   * The studies that become due in it as the rules stand.
    *
-   * @generated from field: int64 sessions_before = 5;
+   * @generated from field: int64 studies_before = 5;
    */
-  sessionsBefore: bigint;
+  studiesBefore: bigint;
 
   /**
-   * The bytes those sessions hold, as archived.
+   * The bytes those studies hold, as archived.
    *
    * @generated from field: int64 bytes_before = 6;
    */
@@ -797,24 +797,24 @@ export const RetentionDueMonthSchema: GenMessage<RetentionDueMonth> = /*@__PURE_
   messageDesc(file_nopacs_v1_retention, 10);
 
 /**
- * RetentionSessionChange is one session whose due time a change moves.
+ * RetentionStudyChange is one study whose due time a change moves.
  *
- * @generated from message nopacs.v1.RetentionSessionChange
+ * @generated from message nopacs.v1.RetentionStudyChange
  */
-export type RetentionSessionChange = Message<"nopacs.v1.RetentionSessionChange"> & {
+export type RetentionStudyChange = Message<"nopacs.v1.RetentionStudyChange"> & {
   /**
-   * The label of its subject.
+   * The label of its patient.
    *
-   * @generated from field: string subject_label = 1;
+   * @generated from field: string patient_label = 1;
    */
-  subjectLabel: string;
+  patientLabel: string;
 
   /**
    * Its label.
    *
-   * @generated from field: string session_label = 2;
+   * @generated from field: string study_label = 2;
    */
-  sessionLabel: string;
+  studyLabel: string;
 
   /**
    * Its due time as the rules stand now. Absent when no rule makes it
@@ -840,7 +840,7 @@ export type RetentionSessionChange = Message<"nopacs.v1.RetentionSessionChange">
   rule: string;
 
   /**
-   * That rule's action, as DueSession.action says; unspecified when it
+   * That rule's action, as DueStudy.action says; unspecified when it
    * would never be due.
    *
    * @generated from field: nopacs.v1.RetentionAction action = 6;
@@ -870,10 +870,10 @@ export type RetentionSessionChange = Message<"nopacs.v1.RetentionSessionChange">
 };
 
 /**
- * Describes the message nopacs.v1.RetentionSessionChange.
- * Use `create(RetentionSessionChangeSchema)` to create a new message.
+ * Describes the message nopacs.v1.RetentionStudyChange.
+ * Use `create(RetentionStudyChangeSchema)` to create a new message.
  */
-export const RetentionSessionChangeSchema: GenMessage<RetentionSessionChange> = /*@__PURE__*/
+export const RetentionStudyChangeSchema: GenMessage<RetentionStudyChange> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_retention, 11);
 
 /**
@@ -1059,7 +1059,7 @@ export const UpdateRetentionRuleRequestSchema: GenMessage<UpdateRetentionRuleReq
 export type UpdateRetentionRuleResponse = Message<"nopacs.v1.UpdateRetentionRuleResponse"> & {
   /**
    * The rule, as stored; with validate_only, as it would be stored, with
-   * the sessions it would make due now.
+   * the studies it would make due now.
    *
    * @generated from field: nopacs.v1.RetentionRule rule = 1;
    */
@@ -1129,7 +1129,7 @@ export type DeleteRetentionRuleResponse = Message<"nopacs.v1.DeleteRetentionRule
   rule?: RetentionRule | undefined;
 
   /**
-   * With validate_only, what the removal would change: the sessions that
+   * With validate_only, what the removal would change: the studies that
    * would stop being due under it and those that would become due once
    * the notice ends. Absent otherwise.
    *
@@ -1146,11 +1146,11 @@ export const DeleteRetentionRuleResponseSchema: GenMessage<DeleteRetentionRuleRe
   messageDesc(file_nopacs_v1_retention, 19);
 
 /**
- * ListDueSessionsRequest asks for a page of a tenant's due sessions.
+ * ListDueStudiesRequest asks for a page of a tenant's due studies.
  *
- * @generated from message nopacs.v1.ListDueSessionsRequest
+ * @generated from message nopacs.v1.ListDueStudiesRequest
  */
-export type ListDueSessionsRequest = Message<"nopacs.v1.ListDueSessionsRequest"> & {
+export type ListDueStudiesRequest = Message<"nopacs.v1.ListDueStudiesRequest"> & {
   /**
    * The tenant, by name. Required.
    *
@@ -1159,21 +1159,21 @@ export type ListDueSessionsRequest = Message<"nopacs.v1.ListDueSessionsRequest">
   tenant: string;
 
   /**
-   * Only the sessions whose rule has this name. Empty for every rule.
+   * Only the studies whose rule has this name. Empty for every rule.
    *
    * @generated from field: string rule = 2;
    */
   rule: string;
 
   /**
-   * List the held sessions too, marked held. False leaves them out.
+   * List the held studies too, marked held. False leaves them out.
    *
    * @generated from field: bool include_held = 3;
    */
   includeHeld: boolean;
 
   /**
-   * The most sessions to answer: zero means 100; at most 1000. A larger or
+   * The most studies to answer: zero means 100; at most 1000. A larger or
    * negative value is invalid.
    *
    * @generated from field: int32 page_size = 4;
@@ -1190,10 +1190,10 @@ export type ListDueSessionsRequest = Message<"nopacs.v1.ListDueSessionsRequest">
   pageToken: string;
 
   /**
-   * List the sessions whose due time stored is at or before this time,
+   * List the studies whose due time stored is at or before this time,
    * whether due yet or not, to answer what comes due by a date: those due
-   * now are among them. Absent for the sessions due now. A forecast from
-   * the rules and catalog as they stand: a session archived, a rule
+   * now are among them. Absent for the studies due now. A forecast from
+   * the rules and catalog as they stand: a study archived, a rule
    * changed or a hold placed later changes it, and while retention is
    * paused none of them becomes due.
    *
@@ -1203,25 +1203,25 @@ export type ListDueSessionsRequest = Message<"nopacs.v1.ListDueSessionsRequest">
 };
 
 /**
- * Describes the message nopacs.v1.ListDueSessionsRequest.
- * Use `create(ListDueSessionsRequestSchema)` to create a new message.
+ * Describes the message nopacs.v1.ListDueStudiesRequest.
+ * Use `create(ListDueStudiesRequestSchema)` to create a new message.
  */
-export const ListDueSessionsRequestSchema: GenMessage<ListDueSessionsRequest> = /*@__PURE__*/
+export const ListDueStudiesRequestSchema: GenMessage<ListDueStudiesRequest> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_retention, 20);
 
 /**
- * ListDueSessionsResponse is a page of due sessions.
+ * ListDueStudiesResponse is a page of due studies.
  *
- * @generated from message nopacs.v1.ListDueSessionsResponse
+ * @generated from message nopacs.v1.ListDueStudiesResponse
  */
-export type ListDueSessionsResponse = Message<"nopacs.v1.ListDueSessionsResponse"> & {
+export type ListDueStudiesResponse = Message<"nopacs.v1.ListDueStudiesResponse"> & {
   /**
-   * The sessions of this page, oldest due first, then by subject and
-   * session label.
+   * The studies of this page, oldest due first, then by patient and
+   * study label.
    *
-   * @generated from field: repeated nopacs.v1.DueSession sessions = 1;
+   * @generated from field: repeated nopacs.v1.DueStudy studies = 1;
    */
-  sessions: DueSession[];
+  studies: DueStudy[];
 
   /**
    * The page_token that asks for the next page. Empty on the last page.
@@ -1232,14 +1232,14 @@ export type ListDueSessionsResponse = Message<"nopacs.v1.ListDueSessionsResponse
 };
 
 /**
- * Describes the message nopacs.v1.ListDueSessionsResponse.
- * Use `create(ListDueSessionsResponseSchema)` to create a new message.
+ * Describes the message nopacs.v1.ListDueStudiesResponse.
+ * Use `create(ListDueStudiesResponseSchema)` to create a new message.
  */
-export const ListDueSessionsResponseSchema: GenMessage<ListDueSessionsResponse> = /*@__PURE__*/
+export const ListDueStudiesResponseSchema: GenMessage<ListDueStudiesResponse> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_retention, 21);
 
 /**
- * DisposeRequest names the rule whose due sessions to delete, why, and,
+ * DisposeRequest names the rule whose due studies to delete, why, and,
  * unless only a preview is asked for, the confirm token of the preview.
  *
  * @generated from message nopacs.v1.DisposeRequest
@@ -1284,25 +1284,25 @@ export type DisposeRequest = Message<"nopacs.v1.DisposeRequest"> & {
   confirm: string;
 
   /**
-   * With validate_only, the most sessions the preview lists, and so the
+   * With validate_only, the most studies the preview lists, and so the
    * job deletes: 1 to 1000, and no more than retention.max-per-pass; 0
    * means 100. Ignored without validate_only, where the token decides,
-   * and with sessions, which decide.
+   * and with studies, which decide.
    *
-   * @generated from field: int32 max_sessions = 6;
+   * @generated from field: int32 max_studies = 6;
    */
-  maxSessions: number;
+  maxStudies: number;
 
   /**
-   * The sessions to dispose of, of the rule's due sessions: exactly these
+   * The studies to dispose of, of the rule's due studies: exactly these
    * and no other (the service says how). At most 1000, each once. Empty
-   * for the rule's due sessions, oldest due first, as max_sessions bounds
-   * them. A disposal sends the same sessions as the preview its token is
+   * for the rule's due studies, oldest due first, as max_studies bounds
+   * them. A disposal sends the same studies as the preview its token is
    * from.
    *
-   * @generated from field: repeated nopacs.v1.ChosenSession sessions = 7;
+   * @generated from field: repeated nopacs.v1.ChosenStudy studies = 7;
    */
-  sessions: ChosenSession[];
+  studies: ChosenStudy[];
 };
 
 /**
@@ -1313,28 +1313,28 @@ export const DisposeRequestSchema: GenMessage<DisposeRequest> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_retention, 22);
 
 /**
- * ChosenSession names one session a disposal takes: by its stable id or
+ * ChosenStudy names one study a disposal takes: by its stable id or
  * by its labels, one or the other.
  *
- * @generated from message nopacs.v1.ChosenSession
+ * @generated from message nopacs.v1.ChosenStudy
  */
-export type ChosenSession = Message<"nopacs.v1.ChosenSession"> & {
+export type ChosenStudy = Message<"nopacs.v1.ChosenStudy"> & {
   /**
-   * The label of its subject. Required unless id.
+   * The label of its patient. Required unless id.
    *
-   * @generated from field: string subject_label = 1;
+   * @generated from field: string patient_label = 1;
    */
-  subjectLabel: string;
+  patientLabel: string;
 
   /**
    * Its label. Required unless id.
    *
-   * @generated from field: string session_label = 2;
+   * @generated from field: string study_label = 2;
    */
-  sessionLabel: string;
+  studyLabel: string;
 
   /**
-   * Its stable id (Session.id), instead of the labels.
+   * Its stable id (Study.id), instead of the labels.
    *
    * @generated from field: string id = 3;
    */
@@ -1342,15 +1342,15 @@ export type ChosenSession = Message<"nopacs.v1.ChosenSession"> & {
 };
 
 /**
- * Describes the message nopacs.v1.ChosenSession.
- * Use `create(ChosenSessionSchema)` to create a new message.
+ * Describes the message nopacs.v1.ChosenStudy.
+ * Use `create(ChosenStudySchema)` to create a new message.
  */
-export const ChosenSessionSchema: GenMessage<ChosenSession> = /*@__PURE__*/
+export const ChosenStudySchema: GenMessage<ChosenStudy> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_retention, 23);
 
 /**
  * DisposalPreview is what a disposal deletes, as the catalog and the rules
- * hold it now. It never passes 4 MB: at most 1000 sessions of at most a
+ * hold it now. It never passes 4 MB: at most 1000 studies of at most a
  * few hundred bytes each.
  *
  * @generated from message nopacs.v1.DisposalPreview
@@ -1364,30 +1364,30 @@ export type DisposalPreview = Message<"nopacs.v1.DisposalPreview"> & {
   rule: string;
 
   /**
-   * The sessions it deletes, oldest due first: at most max_sessions, none
-   * held; with sessions chosen, exactly those.
+   * The studies it deletes, oldest due first: at most max_studies, none
+   * held; with studies chosen, exactly those.
    *
-   * @generated from field: repeated nopacs.v1.DueSession sessions = 2;
+   * @generated from field: repeated nopacs.v1.DueStudy studies = 2;
    */
-  sessions: DueSession[];
+  studies: DueStudy[];
 
   /**
-   * The sessions due under the rule and not held, past those listed (with
-   * sessions chosen, those not chosen): a later disposal takes them.
+   * The studies due under the rule and not held, past those listed (with
+   * studies chosen, those not chosen): a later disposal takes them.
    *
-   * @generated from field: int64 sessions_not_listed = 3;
+   * @generated from field: int64 studies_not_listed = 3;
    */
-  sessionsNotListed: bigint;
+  studiesNotListed: bigint;
 
   /**
-   * The sessions due under the rule that a hold keeps, never deleted.
+   * The studies due under the rule that a hold keeps, never deleted.
    *
-   * @generated from field: int64 sessions_held = 4;
+   * @generated from field: int64 studies_held = 4;
    */
-  sessionsHeld: bigint;
+  studiesHeld: bigint;
 
   /**
-   * What the listed sessions cover.
+   * What the listed studies cover.
    *
    * @generated from field: nopacs.v1.CorrectionCounts counts = 5;
    */
@@ -1395,7 +1395,7 @@ export type DisposalPreview = Message<"nopacs.v1.DisposalPreview"> & {
 
   /**
    * The token the disposal must carry: opaque, at most 128 bytes, a digest
-   * of the rule, the sessions listed, whether they were chosen, their
+   * of the rule, the studies listed, whether they were chosen, their
    * counts and the time it was issued. It matches only while a preview made now would list the same,
    * for at most one hour after its issue; once used, it answers the job
    * it made.
@@ -1726,13 +1726,13 @@ export type ListHoldsRequest = Message<"nopacs.v1.ListHoldsRequest"> & {
   states: HoldState[];
 
   /**
-   * Only the holds whose target is this subject, a session or a scan of
+   * Only the holds whose target is this patient, a study or a series of
    * it, and the whole tenant's holds, which cover it too. Empty for every
    * hold.
    *
-   * @generated from field: string subject_label = 3;
+   * @generated from field: string patient_label = 3;
    */
-  subjectLabel: string;
+  patientLabel: string;
 
   /**
    * The most holds to answer: zero means 100; at most 1000. A larger or
@@ -1752,12 +1752,12 @@ export type ListHoldsRequest = Message<"nopacs.v1.ListHoldsRequest"> & {
   pageToken: string;
 
   /**
-   * Only the holds that cover the subject with this stable id, instead of
-   * subject_label: one or the other, never both.
+   * Only the holds that cover the patient with this stable id, instead of
+   * patient_label: one or the other, never both.
    *
-   * @generated from field: string subject_id = 6;
+   * @generated from field: string patient_id = 6;
    */
-  subjectId: string;
+  patientId: string;
 };
 
 /**
@@ -1796,7 +1796,7 @@ export const ListHoldsResponseSchema: GenMessage<ListHoldsResponse> = /*@__PURE_
   messageDesc(file_nopacs_v1_retention, 35);
 
 /**
- * RetentionAction is what is done with a rule's due sessions. An action
+ * RetentionAction is what is done with a rule's due studies. An action
  * added later is a new value; a client shows one it does not know as a
  * listing only.
  *
@@ -1811,7 +1811,7 @@ export enum RetentionAction {
   UNSPECIFIED = 0,
 
   /**
-   * The due sessions are listed for a person (ListDueSessions), who may
+   * The due studies are listed for a person (ListDueStudies), who may
    * dispose of them (Dispose). Nothing goes by itself.
    *
    * @generated from enum value: RETENTION_ACTION_REVIEW = 1;
@@ -1819,7 +1819,7 @@ export enum RetentionAction {
   REVIEW = 1,
 
   /**
-   * The daily pass queues a dispose job for the due sessions, each deleted
+   * The daily pass queues a dispose job for the due studies, each deleted
    * with origin retention.
    *
    * @generated from enum value: RETENTION_ACTION_DELETE = 2;
@@ -1875,42 +1875,42 @@ export const HoldStateSchema: GenEnum<HoldState> = /*@__PURE__*/
  * server makes no claim of it.
  *
  * Rules. A rule has a name, a selector (the whole tenant, or the receiver,
- * a route of it, or the primary storage a session's scans were archived
+ * a route of it, or the primary storage a study's series were archived
  * through), a keep_at_least period and a dispose_after period, either or
- * both, and an action: review (list the due sessions for a person) or
+ * both, and an action: review (list the due studies for a person) or
  * delete. A receiver, route or storage removed later keeps matching the
- * scans archived through it; a replica is never a selector's storage,
+ * series archived through it; a replica is never a selector's storage,
  * since nothing is archived to it first. There is no grouping above the
- * subject: a platform with its own collections places holds and deletes by
- * subject through the API.
+ * patient: a platform with its own collections places holds and deletes by
+ * patient through the API.
  *
- * Which sessions a rule matches. A session's scans may have arrived
+ * Which studies a rule matches. A study's series may have arrived
  * through different receivers, routes or storages. The gentler reading
- * wins: a session matches a rule's keep_at_least when any of its scans
+ * wins: a study matches a rule's keep_at_least when any of its series
  * arrived through the rule's selector, and a rule's dispose_after only
- * when all of them did. A whole-tenant rule matches every session.
+ * when all of them did. A whole-tenant rule matches every study.
  *
- * Start time. A period counts from a session's start time: when the session
+ * Start time. A period counts from a study's start time: when the study
  * was first archived, by the server's clock, never a DICOM date, shifted or
  * not; or the retention_start an admin gave the import job that archived
- * it (ImportJob), audited, and then the session is never due before the
+ * it (ImportJob), audited, and then the study is never due before the
  * time it was archived plus the notice below. A file's header never sets
- * it. A scan that arrives later joins its session's start time, and the
- * session's due and keep times are stored again with it.
+ * it. A series that arrives later joins its study's start time, and the
+ * study's due and keep times are stored again with it.
  *
- * When a session is due. Of the rules that match a session, the latest
- * keep_at_least and the earliest dispose_after apply: the session is due
+ * When a study is due. Of the rules that match a study, the latest
+ * keep_at_least and the earliest dispose_after apply: the study is due
  * once its start time plus that dispose_after has passed and no matching
- * rule still keeps it. A session no rule's dispose_after matches is never
+ * rule still keeps it. A study no rule's dispose_after matches is never
  * due. Its rule is the one with the earliest dispose_after (by name on a
  * tie), and its action is delete only when every rule whose dispose_after
- * matches it says delete. Due and keep times are stored per session when
- * it is archived, when a scan joins it and when a rule changes, so a
+ * matches it says delete. Due and keep times are stored per study when
+ * it is archived, when a series joins it and when a rule changes, so a
  * listing reads them and computes nothing.
  *
  * Changes, and the notice. Every change of a rule (adding, changing,
  * removing) applies at once, and the due and keep times it stores are
- * clamped: a change that would make a session due sooner, or keep it for
+ * clamped: a change that would make a study due sooner, or keep it for
  * less, makes it due no sooner, and keeps it at least until, the change's
  * time plus the tenant's setting retention.shorten-notice (a period such as
  * "30d", from "1d" to "365d"; set on a tenant by the installation's admin
@@ -1936,27 +1936,27 @@ export const HoldStateSchema: GenEnum<HoldState> = /*@__PURE__*/
  * clock moved back only delays, the safe direction. No time source outside
  * the server is asked: that would send data out.
  *
- * Disposal. The due sessions of a rule are deleted by a dispose job
+ * Disposal. The due studies of a rule are deleted by a dispose job
  * (DisposeJob): the daily pass queues one for each delete rule with due
- * sessions and no dispose job queued or running, and an admin's Dispose
- * queues one from the list the admin saw. Each session is deleted through
+ * studies and no dispose job queued or running, and an admin's Dispose
+ * queues one from the list the admin saw. Each study is deleted through
  * CorrectionService's ordinary delete with origin retention and the rule's
  * name; a delete an admin's Dispose made carries that admin's key and
  * reason, and one the daily pass made carries no key and the reason the
  * server writes, "retention rule <rule>, due <date>". It is then a delete
  * in every way (records, publish, grace, undo, purge on every copy,
  * arriving again). A person who undoes a retention delete exempts its
- * session from that rule's daily pass (DueSession.undone) until a person
+ * study from that rule's daily pass (DueStudy.undone) until a person
  * disposes of it with Dispose or the rule changes: the pass never deletes
  * again what a person brought back. A hold is the other way to keep it,
  * with a reason, against every rule. At most the tenant's setting
- * retention.max-per-pass sessions go per job (a whole number from 1 to
+ * retention.max-per-pass studies go per job (a whole number from 1 to
  * 100000; set on a tenant by the installation's admin only, with an
  * installation value; built-in default "1000"), the oldest due first. A
- * held session is never disposed of, and no DICOM date changes when
+ * held study is never disposed of, and no DICOM date changes when
  * anything goes.
  *
- * Holds. A hold is a mark, with a reason, on a subject, a session, a scan
+ * Holds. A hold is a mark, with a reason, on a patient, a study, a series
  * or the whole tenant, placed and released by an admin. It has no expiry:
  * it lasts until a person releases it. It covers what it names now and
  * what arrives under it later, and follows a relabel. While it holds, a
@@ -1981,8 +1981,8 @@ export const HoldStateSchema: GenEnum<HoldState> = /*@__PURE__*/
  *
  * Who sees a hold. That a hold exists, its id and what it covers are
  * shown wherever it stops something: a delete's refusal and preview, a due
- * session marked held, the EVENT_TYPE_HOLD_CHANGED event. Its reason, a
- * person's words about a subject, is answered only to an operator or more
+ * study marked held, the EVENT_TYPE_HOLD_CHANGED event. Its reason, a
+ * person's words about a patient, is answered only to an operator or more
  * (GetHold, ListHolds).
  *
  * Every method acts inside one tenant, named by the request's tenant field
@@ -2120,9 +2120,9 @@ export const RetentionService: GenService<{
     output: typeof DeleteRetentionRuleResponseSchema;
   },
   /**
-   * ListDueSessions answers the sessions due now, by rule, oldest due
-   * first; it changes nothing. Held sessions are left out unless asked
-   * for, and then marked. With due_before it answers the sessions coming
+   * ListDueStudies answers the studies due now, by rule, oldest due
+   * first; it changes nothing. Held studies are left out unless asked
+   * for, and then marked. With due_before it answers the studies coming
    * due by then instead, those due now among them.
    *
    * Role: reader on the tenant.
@@ -2133,58 +2133,58 @@ export const RetentionService: GenService<{
    * not exist, for a caller who may list every tenant), unavailable (the
    * tenant's database does not answer, or the tenant is not ready).
    *
-   * @generated from rpc nopacs.v1.RetentionService.ListDueSessions
+   * @generated from rpc nopacs.v1.RetentionService.ListDueStudies
    */
-  listDueSessions: {
+  listDueStudies: {
     methodKind: "unary";
-    input: typeof ListDueSessionsRequestSchema;
-    output: typeof ListDueSessionsResponseSchema;
+    input: typeof ListDueStudiesRequestSchema;
+    output: typeof ListDueStudiesResponseSchema;
   },
   /**
-   * Dispose queues a dispose job (DisposeJob) that deletes due sessions of
+   * Dispose queues a dispose job (DisposeJob) that deletes due studies of
    * a rule as a preview listed them; or, with validate_only, answers which
-   * sessions it would delete, at most max_sessions of them, the oldest due
+   * studies it would delete, at most max_studies of them, the oldest due
    * first, none held, and the confirm token a disposal must carry: a digest
-   * of the rule, the sessions listed and their counts, and the time it was
+   * of the rule, the studies listed and their counts, and the time it was
    * issued. With the token, within an hour of its issue, it queues a job
-   * that deletes exactly the sessions listed, and is refused when a preview
+   * that deletes exactly the studies listed, and is refused when a preview
    * made now would list others (data due since, a hold placed, a rule
    * changed), so a disposal acts on what a person saw. The token is
    * recorded in the transaction that makes the job: a Dispose that carries
    * a token already used answers the job it made, whatever its state, so a
    * client that lost the answer may send the same request again.
    *
-   * Sessions chosen. With sessions, the disposal takes exactly the
-   * sessions named, of the rule's due sessions, and no other: the preview
+   * Studies chosen. With studies, the disposal takes exactly the
+   * studies named, of the rule's due studies, and no other: the preview
    * lists those, its token binds that set, and the disposal sends the
-   * same sessions with it (a token of a preview of other sessions, or of
-   * the whole rule, is refused). A session named that is not due under
+   * same studies with it (a token of a preview of other studies, or of
+   * the whole rule, is refused). A study named that is not due under
    * the rule now, or that a hold covers, refuses the whole request, so a
    * person never disposes of less than they chose without being told.
    *
    * Role: admin on the tenant.
    * Audit: one entry in the tenant's log, with the rule's name as its
-   * object, and validate_only, the sessions, the number of sessions
+   * object, and validate_only, the studies, the number of studies
    * chosen, the job's id and the reason in details; and each delete's own
    * entry, as CorrectionService writes it.
    * Errors: unauthenticated, permission denied (no grant; also a tenant that
    * does not exist, for a caller who may not list every tenant), invalid
    * (also a missing or too long reason; a confirm token with validate_only,
-   * or none without it; max_sessions outside 0 to 1000; more than 1000
-   * sessions, a session named twice, a session by both its id and its
+   * or none without it; max_studies outside 0 to 1000; more than 1000
+   * studies, a study named twice, a study by both its id and its
    * labels, a label that breaks the label rule, an id that is not a
-   * session's), not found (the tenant has no rule with that name, or no
-   * session a chosen id or labels name; a tenant that does not exist, for a
+   * study's), not found (the tenant has no rule with that name, or no
+   * study a chosen id or labels name; a tenant that does not exist, for a
    * caller who may list every tenant), precondition (the confirm token does
    * not match what the disposal would now delete, or is more than an hour
-   * old; a chosen session not due under the rule now; a chosen session a
-   * hold covers, with the reason HELD; more sessions chosen than the
+   * old; a chosen study not due under the rule now; a chosen study a
+   * hold covers, with the reason HELD; more studies chosen than the
    * tenant's retention.max-per-pass; nothing is due under the rule; the
    * tenant's retention is paused
    * for a clock jump; a rebuild of the tenant is running; the tenant moved
    * or fenced, with the reason TENANT_MOVED or TENANT_FENCED), unavailable
    * (the tenant's database does not answer, or the tenant is not ready).
-   * Limits: a preview lists at most max_sessions and never passes 4 MB; a
+   * Limits: a preview lists at most max_studies and never passes 4 MB; a
    * job deletes at most retention.max-per-pass.
    *
    * @generated from rpc nopacs.v1.RetentionService.Dispose
@@ -2228,11 +2228,11 @@ export const RetentionService: GenService<{
     output: typeof ConfirmClockResponseSchema;
   },
   /**
-   * PlaceHold places a hold on a subject, a session of it, a scan of that,
+   * PlaceHold places a hold on a patient, a study of it, a series of that,
    * or the whole tenant. Its record is put on the primary of everything the
    * target touches before its row commits as active; a replica that does
    * not answer is owed it (the service says how), so only a primary that
-   * does not answer leaves no hold placed. A subject, session or scan
+   * does not answer leaves no hold placed. A patient, study or series
    * under a committed delete not yet purged can be held, by the labels it
    * had: its purge then waits. An active hold with the same target and
    * reason is answered instead, so a repeated call places nothing more.
@@ -2246,7 +2246,7 @@ export const RetentionService: GenService<{
    * (also a missing or too long reason; a label that does not pass the label
    * rule; a level named without the one above it; no label and not
    * whole_tenant, or labels with whole_tenant), not found (the tenant holds
-   * no such subject, session or scan, nor one under a committed delete; a
+   * no such patient, study or series, nor one under a committed delete; a
    * tenant that does not exist, for a caller who may list every tenant),
    * precondition (the target's data is purged already; the tenant moved or
    * fenced), precondition (also IDEMPOTENCY_KEY_REUSED: the idempotency_key
@@ -2306,7 +2306,7 @@ export const RetentionService: GenService<{
   },
   /**
    * ListHolds answers a tenant's holds, newest first, filtered by state and
-   * subject, with their reasons.
+   * patient, with their reasons.
    *
    * Role: operator on the tenant.
    * Audit: one entry in the tenant's log, with the filters in details.

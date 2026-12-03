@@ -96,7 +96,7 @@ func TestDestinationIsCheckedAtEachConnection(t *testing.T) {
 					line += " private-address"
 				}
 				f.inst.dests = mustDestinations(t, line)
-				f.archive("ses-1", scanFiles{"mr", generated(t, 1, 256)})
+				f.archive("stu-1", seriesFiles{"mr", generated(t, 1, 256)})
 				var arrivals func() int
 				if kind == "dimse" {
 					peer := &dimsePeer{}
@@ -114,7 +114,7 @@ func TestDestinationIsCheckedAtEachConnection(t *testing.T) {
 					})
 					arrivals = func() int { peer.mu.Lock(); defer peer.mu.Unlock(); return peer.requests }
 				}
-				job := f.createJob("peer", "ses-1")
+				job := f.createJob("peer", "stu-1")
 				l := &changingLookup{}
 				// The first address listens nowhere: ::1 on the peer's port.
 				l.set("::1", "127.0.0.1")

@@ -11,7 +11,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/fault"
 )
 
-// This file is sending from the program: S on a subject, a session or a scan
+// This file is sending from the program: S on a patient, a study or a series
 // (in the catalog or a search's results) picks one of the tenant's senders and
 // makes a send job, then shows the job, live; the rows marked in the catalog
 // may go in the same step, one job each.
@@ -36,12 +36,12 @@ func sendActions(c *ctx, tenant string, ref func(any) []string) []action {
 // searchRef is the labels a search result row stands for.
 func searchRef(r any) []string {
 	switch s := r.(type) {
-	case *v1.Subject:
+	case *v1.Patient:
 		return []string{s.GetLabel()}
-	case *v1.Session:
-		return []string{s.GetSubjectLabel(), s.GetLabel()}
-	case *v1.Scan:
-		return []string{s.GetSubjectLabel(), s.GetSessionLabel(), s.GetLabel()}
+	case *v1.Study:
+		return []string{s.GetPatientLabel(), s.GetLabel()}
+	case *v1.Series:
+		return []string{s.GetPatientLabel(), s.GetStudyLabel(), s.GetLabel()}
 	}
 	return nil
 }
@@ -129,12 +129,12 @@ func createSendJobs(c *ctx, owner int, tenant, sender string, targets []string) 
 		var jobs []string
 		for i, t := range targets {
 			parts := strings.SplitN(t, "/", 3)
-			sj := &v1.SendJob{Sender: sender, SubjectLabel: parts[0]}
+			sj := &v1.SendJob{Sender: sender, PatientLabel: parts[0]}
 			if len(parts) > 1 {
-				sj.SessionLabel = parts[1]
+				sj.StudyLabel = parts[1]
 			}
 			if len(parts) > 2 {
-				sj.ScanLabel = parts[2]
+				sj.SeriesLabel = parts[2]
 			}
 			res, err := client.Call(ctx, cl, "job create", func(ctx context.Context) (*v1.CreateJobResponse, error) {
 				return cl.Jobs.CreateJob(ctx, &v1.CreateJobRequest{Tenant: tenant, Kind: &v1.CreateJobRequest_Send{Send: sj}})

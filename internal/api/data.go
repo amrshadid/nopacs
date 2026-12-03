@@ -35,27 +35,27 @@ const (
 
 // The messages of what ReadFiles finds missing.
 const (
-	messageNoReadSubject = "the tenant has no subject with this label"
-	messageNoReadSession = "the tenant has no session with these labels"
+	messageNoReadPatient = "the tenant has no patient with this label"
+	messageNoReadStudy   = "the tenant has no study with these labels"
 )
 
 // dataService is DataService: the archived bytes of a tenant's instances,
-// streamed with each instance's place, length and SHA-256 from its scan's
+// streamed with each instance's place, length and SHA-256 from its series'
 // manifest, so a client checks each as it reads it.
 type dataService struct{ c *core }
 
 var _ nopacsv1connect.DataServiceHandler = dataService{}
 
 // position is a place in the order of ReadFiles: the folded labels of a
-// session and a scan, and an instance id, compared in that order, each in
+// study and a series, and an instance id, compared in that order, each in
 // byte order (data.proto, ReadFiles).
 type position struct {
-	session, scan, instance string
+	study, series, instance string
 }
 
 // readQuery is a ReadFilesRequest, checked.
 type readQuery struct {
-	subject, session, scan, instance string
+	patient, study, series, instance string
 	// after is the position to resume after, or nil.
 	after *position
 	// announceOnly sends the markers and announcements alone.
@@ -70,34 +70,34 @@ func labelField(field, s string) error {
 	return nil
 }
 
-// readQueryOf checks a request: a subject, each level below given only
+// readQueryOf checks a request: a patient, each level below given only
 // with the levels above it, each label a label, an instance id a UID, and
 // a start_after that names a position inside what is asked for.
 func readQueryOf(r *v1.ReadFilesRequest) (readQuery, error) {
-	q := readQuery{subject: r.GetSubjectLabel(), session: r.GetSessionLabel(), scan: r.GetScanLabel(),
+	q := readQuery{patient: r.GetPatientLabel(), study: r.GetStudyLabel(), series: r.GetSeriesLabel(),
 		instance: r.GetInstanceId(), announceOnly: r.GetAnnounceOnly()}
-	if q.subject == "" {
-		return q, invalid("subject_label", "is required")
+	if q.patient == "" {
+		return q, invalid("patient_label", "is required")
 	}
-	if err := labelField("subject_label", q.subject); err != nil {
+	if err := labelField("patient_label", q.patient); err != nil {
 		return q, err
 	}
-	if q.session != "" {
-		if err := labelField("session_label", q.session); err != nil {
+	if q.study != "" {
+		if err := labelField("study_label", q.study); err != nil {
 			return q, err
 		}
 	}
-	if q.scan != "" {
-		if q.session == "" {
-			return q, invalid("scan_label", "is given only with session_label")
+	if q.series != "" {
+		if q.study == "" {
+			return q, invalid("series_label", "is given only with study_label")
 		}
-		if err := labelField("scan_label", q.scan); err != nil {
+		if err := labelField("series_label", q.series); err != nil {
 			return q, err
 		}
 	}
 	if q.instance != "" {
-		if q.scan == "" {
-			return q, invalid("instance_id", "is given only with scan_label")
+		if q.series == "" {
+			return q, invalid("instance_id", "is given only with series_label")
 		}
 		if err := tenant.ValidateInstanceUID(q.instance); err != nil {
 			return q, fieldOf("instance_id", err)
@@ -128,11 +128,11 @@ func positionOf(q readQuery, sa *v1.ReadPosition) (position, error) {
 		}
 		return got, labelField(field, got)
 	}
-	session, err := level("start_after.session_label", sa.GetSessionLabel(), q.session)
+	study, err := level("start_after.study_label", sa.GetStudyLabel(), q.study)
 	if err != nil {
 		return position{}, err
 	}
-	scan, err := level("start_after.scan_label", sa.GetScanLabel(), q.scan)
+	series, err := level("start_after.series_label", sa.GetSeriesLabel(), q.series)
 	if err != nil {
 		return position{}, err
 	}
@@ -142,7 +142,7 @@ func positionOf(q readQuery, sa *v1.ReadPosition) (position, error) {
 	if err := tenant.ValidateInstanceUID(sa.GetInstanceId()); err != nil {
 		return position{}, fieldOf("start_after.instance_id", err)
 	}
-	return position{session: label.Fold(session), scan: label.Fold(scan), instance: sa.GetInstanceId()}, nil
+	return position{study: label.Fold(study), series: label.Fold(series), instance: sa.GetInstanceId()}, nil
 }
 
 // exists answers NotFound unless the tenant holds the deepest level the
@@ -150,34 +150,34 @@ func positionOf(q readQuery, sa *v1.ReadPosition) (position, error) {
 func (q readQuery) exists(ctx context.Context, p tenant.Pipeline) error {
 	switch {
 	case q.instance != "":
-		_, err := p.HeldInstance(ctx, label.Path{Subject: q.subject, Session: q.session, Scan: q.scan}, q.instance)
+		_, err := p.HeldInstance(ctx, label.Path{Patient: q.patient, Study: q.study, Series: q.series}, q.instance)
 		if fault.KindOf(err) == fault.NotFound {
-			// The scan's own absence first, so the message says which.
-			if _, serr := lookupScan(ctx, p, label.Path{Subject: q.subject, Session: q.session, Scan: q.scan}); serr != nil {
+			// The series' own absence first, so the message says which.
+			if _, serr := lookupSeries(ctx, p, label.Path{Patient: q.patient, Study: q.study, Series: q.series}); serr != nil {
 				return serr
 			}
 			return fault.Wrap(fault.NotFound, err, messageNoInstance)
 		}
 		return err
-	case q.scan != "":
-		_, err := lookupScan(ctx, p, label.Path{Subject: q.subject, Session: q.session, Scan: q.scan})
+	case q.series != "":
+		_, err := lookupSeries(ctx, p, label.Path{Patient: q.patient, Study: q.study, Series: q.series})
 		return err
-	case q.session != "":
-		_, err := p.CatalogSession(ctx, q.subject, q.session)
+	case q.study != "":
+		_, err := p.CatalogStudy(ctx, q.patient, q.study)
 		if fault.KindOf(err) == fault.NotFound {
-			return relabeled(ctx, p, label.Path{Subject: q.subject, Session: q.session}, fault.Wrap(fault.NotFound, err, messageNoReadSession))
+			return relabeled(ctx, p, label.Path{Patient: q.patient, Study: q.study}, fault.Wrap(fault.NotFound, err, messageNoReadStudy))
 		}
 		return err
 	}
-	_, err := p.CatalogSubject(ctx, q.subject)
+	_, err := p.CatalogPatient(ctx, q.patient)
 	if fault.KindOf(err) == fault.NotFound {
-		return relabeled(ctx, p, label.Path{Subject: q.subject}, fault.Wrap(fault.NotFound, err, messageNoReadSubject))
+		return relabeled(ctx, p, label.Path{Patient: q.patient}, fault.Wrap(fault.NotFound, err, messageNoReadPatient))
 	}
 	return err
 }
 
-// ReadFiles streams the instances of an instance, a scan, a session or a
-// subject, as the contract says: each scan's marker, then each instance's
+// ReadFiles streams the instances of an instance, a series, a study or a
+// patient, as the contract says: each series' marker, then each instance's
 // announcement and its bytes, checked against its manifest as they are
 // sent; resumed after a position; the caller's key checked again while it
 // is open; one audit entry when it opens and one when it ends.
@@ -195,10 +195,10 @@ func (s dataService) ReadFiles(ctx context.Context, req *v1.ReadFilesRequest, st
 	if req.GetId() != "" {
 		levels := anyLevel
 		if req.GetInstanceId() != "" {
-			levels = scanLevel
+			levels = seriesLevel
 		}
 		req = proto.CloneOf(req)
-		if err := fillLabels(ctx, p, "id", &req.Id, &req.SubjectLabel, &req.SessionLabel, &req.ScanLabel, levels...); err != nil {
+		if err := fillLabels(ctx, p, "id", &req.Id, &req.PatientLabel, &req.StudyLabel, &req.SeriesLabel, levels...); err != nil {
 			return c.failIn(d, st, err)
 		}
 	}
@@ -268,23 +268,23 @@ type fileReader struct {
 	files, bytes int64
 }
 
-// run sends the subject's sessions, or the one session named, in order of
+// run sends the patient's studies, or the one study named, in order of
 // their folded labels.
 func (r *fileReader) run(ctx context.Context) error {
-	if r.q.session != "" {
-		return r.session(ctx, r.q.session)
+	if r.q.study != "" {
+		return r.study(ctx, r.q.study)
 	}
 	page := master.Page{Limit: master.MaxPageLimit}
 	for {
-		got, err := r.p.ListSessions(ctx, tenant.SessionFilter{SubjectLabel: r.q.subject, Order: tenant.OrderLabel}, page)
+		got, err := r.p.ListStudies(ctx, tenant.StudyFilter{PatientLabel: r.q.patient, Order: tenant.OrderLabel}, page)
 		if err != nil {
 			return err
 		}
 		for _, se := range got.Items {
-			if r.q.after != nil && label.Fold(se.Label) < r.q.after.session {
+			if r.q.after != nil && label.Fold(se.Label) < r.q.after.study {
 				continue
 			}
-			if err := r.session(ctx, se.Label); err != nil {
+			if err := r.study(ctx, se.Label); err != nil {
 				return err
 			}
 		}
@@ -295,27 +295,27 @@ func (r *fileReader) run(ctx context.Context) error {
 	}
 }
 
-// session sends a session's scans, or the one scan named, in order of
+// study sends a study's series, or the one series named, in order of
 // their folded labels.
-func (r *fileReader) session(ctx context.Context, session string) error {
-	if r.q.scan != "" {
-		scan, err := lookupScan(ctx, r.p, label.Path{Subject: r.q.subject, Session: session, Scan: r.q.scan})
+func (r *fileReader) study(ctx context.Context, study string) error {
+	if r.q.series != "" {
+		series, err := lookupSeries(ctx, r.p, label.Path{Patient: r.q.patient, Study: study, Series: r.q.series})
 		if err != nil {
 			return err
 		}
-		return r.scan(ctx, scan)
+		return r.series(ctx, series)
 	}
 	page := master.Page{Limit: master.MaxPageLimit}
 	for {
-		got, err := r.p.ListScans(ctx, tenant.ScanFilter{SubjectLabel: r.q.subject, SessionLabel: session, Order: tenant.OrderLabel}, page)
+		got, err := r.p.ListSeries(ctx, tenant.SeriesFilter{PatientLabel: r.q.patient, StudyLabel: study, Order: tenant.OrderLabel}, page)
 		if err != nil {
 			return err
 		}
 		for _, sc := range got.Items {
-			if a := r.q.after; a != nil && label.Fold(sc.SessionLabel) == a.session && label.Fold(sc.Label) < a.scan {
+			if a := r.q.after; a != nil && label.Fold(sc.StudyLabel) == a.study && label.Fold(sc.Label) < a.series {
 				continue
 			}
-			if err := r.scan(ctx, sc); err != nil {
+			if err := r.series(ctx, sc); err != nil {
 				return err
 			}
 		}
@@ -326,18 +326,18 @@ func (r *fileReader) session(ctx context.Context, session string) error {
 	}
 }
 
-// scan sends a scan's marker and its instances in order of instance id,
-// after the position to resume after when it lies in this scan.
-func (r *fileReader) scan(ctx context.Context, sc tenant.CatalogScan) error {
-	path := label.Path{Subject: sc.SubjectLabel, Session: sc.SessionLabel, Scan: sc.Label}
+// series sends a series' marker and its instances in order of instance id,
+// after the position to resume after when it lies in this series.
+func (r *fileReader) series(ctx context.Context, sc tenant.CatalogSeries) error {
+	path := label.Path{Patient: sc.PatientLabel, Study: sc.StudyLabel, Series: sc.Label}
 	after := ""
-	if a := r.q.after; a != nil && label.Fold(sc.SessionLabel) == a.session && label.Fold(sc.Label) == a.scan {
+	if a := r.q.after; a != nil && label.Fold(sc.StudyLabel) == a.study && label.Fold(sc.Label) == a.series {
 		after = a.instance
 	}
-	if err := r.send(&v1.ReadFilesResponse{Part: &v1.ReadFilesResponse_Scan{Scan: &v1.ScanMarker{
-		SubjectLabel: sc.SubjectLabel, SessionLabel: sc.SessionLabel, ScanLabel: sc.Label,
+	if err := r.send(&v1.ReadFilesResponse{Part: &v1.ReadFilesResponse_Series{Series: &v1.SeriesMarker{
+		PatientLabel: sc.PatientLabel, StudyLabel: sc.StudyLabel, SeriesLabel: sc.Label,
 		ManifestSha256: sc.ManifestSHA256.String(), InstanceCount: sc.Instances,
-		ScanId: sc.ID, SessionId: sc.SessionID, SubjectId: sc.SubjectID,
+		SeriesId: sc.ID, StudyId: sc.StudyID, PatientId: sc.PatientID,
 	}}}); err != nil {
 		return err
 	}
@@ -385,16 +385,16 @@ func (r *fileReader) scan(ctx context.Context, sc tenant.CatalogScan) error {
 // whose primary cannot serve its bytes (marked, missing, not online, or a
 // storage that does not answer) is read from the replica, checked as the
 // primary's would be.
-func (r *fileReader) instance(ctx context.Context, path label.Path, series string, in tenant.ScanInstance) error {
+func (r *fileReader) instance(ctx context.Context, path label.Path, seriesUID string, in tenant.SeriesInstance) error {
 	if err := refuseAsReceived(r.d, in); err != nil {
 		// Before its announcement, whose SOP Instance UID is the sender's.
 		return err
 	}
-	obj := checkedread.InstanceObject(in, series, path)
+	obj := checkedread.InstanceObject(in, seriesUID, path)
 	marked := r.stores.Readable(ctx, obj)
 	if err := r.send(&v1.ReadFilesResponse{Part: &v1.ReadFilesResponse_File{File: &v1.ArchivedFile{
 		InstanceId: in.SOPInstanceUID, SopInstanceUid: in.SOPInstanceUID,
-		SubjectLabel: path.Subject, SessionLabel: path.Session, ScanLabel: path.Scan,
+		PatientLabel: path.Patient, StudyLabel: path.Study, SeriesLabel: path.Series,
 		Key: in.Key, Offset: in.Offset, Length: in.Length, Sha256: in.ArchivedSHA256.String(),
 	}}}); err != nil {
 		return err
@@ -404,8 +404,8 @@ func (r *fileReader) instance(ctx context.Context, path label.Path, series strin
 		return nil
 	}
 	if marked != nil {
-		scan := path.Subject + "/" + path.Session + "/" + path.Scan
-		return fault.Wrap(fault.DataLoss, marked, "an instance of the scan "+scan+
+		series := path.Patient + "/" + path.Study + "/" + path.Series
+		return fault.Wrap(fault.DataLoss, marked, "an instance of the series "+series+
 			" was found missing or damaged on its storage by a scrub; it is announced and none of its bytes is sent: resume after it")
 	}
 	o, err := r.stores.Open(ctx, obj, in.Offset, in.Length)
@@ -431,23 +431,23 @@ func (r *fileReader) instance(ctx context.Context, path label.Path, series strin
 
 // instanceFailure returns the error of reading an instance's bytes: one
 // missing from its storage, or whose bytes are not what its manifest
-// records, is data loss, and its message names the scan, never the
+// records, is data loss, and its message names the series, never the
 // instance, whose id is an identifier as received; a storage that fails
 // otherwise is the storage not answering, and the client resumes. An error
 // of the stream itself (the client went away) passes as it is.
 func instanceFailure(err error, path label.Path) error {
-	scan := path.Subject + "/" + path.Session + "/" + path.Scan
+	series := path.Patient + "/" + path.Study + "/" + path.Series
 	switch {
 	case errors.Is(err, blob.ErrNotOnline):
-		return notOnline(err, "an instance of the scan "+scan+" cannot be read")
+		return notOnline(err, "an instance of the series "+series+" cannot be read")
 	case fault.KindOf(err) == fault.NotFound:
-		return fault.Wrap(fault.DataLoss, err, "an instance of the scan "+scan+" is missing from its storage")
+		return fault.Wrap(fault.DataLoss, err, "an instance of the series "+series+" is missing from its storage")
 	case errors.Is(err, checkedread.ErrMarked):
-		return fault.Wrap(fault.DataLoss, err, "an instance of the scan "+scan+" was found damaged on its storage by a scrub; none of its bytes is sent")
+		return fault.Wrap(fault.DataLoss, err, "an instance of the series "+series+" was found damaged on its storage by a scrub; none of its bytes is sent")
 	case checkedread.Mismatched(err):
-		return fault.Wrap(fault.DataLoss, err, "an instance of the scan "+scan+" does not match the scan's manifest; the bytes of it already sent are not to be kept")
+		return fault.Wrap(fault.DataLoss, err, "an instance of the series "+series+" does not match the series' manifest; the bytes of it already sent are not to be kept")
 	case isFault(err):
-		return storageFailure(err, "an instance of the scan "+scan+" cannot be read; resume after the last instance received whole")
+		return storageFailure(err, "an instance of the series "+series+" cannot be read; resume after the last instance received whole")
 	}
 	return err
 }

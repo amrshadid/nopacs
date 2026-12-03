@@ -111,7 +111,7 @@ type TenantRef struct {
 // skipped the check can neither call a function of this package that takes
 // a Decision nor make an audit entry the master takes.
 //
-// A Decision is for one request. It is not a session: every change made
+// A Decision is for one request. It is not a study: every change made
 // for a key carries the key as its Actor, and the master checks it again in
 // the change's transaction; every read this package makes for a key checks
 // it again first. So a key revoked since the check is refused even with a

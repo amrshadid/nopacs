@@ -116,7 +116,7 @@ func (s ImportSkip) Validate() error {
 		return err
 	}
 	if !s.Code.Valid() {
-		return invalid("a skip's code is one of not_part10, outside_layout, unmapped_session, directory_too_wide, unreadable, not_regular, too_large, path_too_long, bad_name")
+		return invalid("a skip's code is one of not_part10, outside_layout, unmapped_study, directory_too_wide, unreadable, not_regular, too_large, path_too_long, bad_name")
 	}
 	if s.Code == SkipBadName {
 		if err := validateBadName(s.Path); err != nil {

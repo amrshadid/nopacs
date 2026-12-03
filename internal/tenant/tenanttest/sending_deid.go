@@ -13,17 +13,17 @@ import (
 )
 
 // deidSetup adds a receiver and a profile version, and archives two
-// sessions of two subjects' worth: ses-1 (two scans of three instances)
-// as received, and ses-2 (one scan of two) de-identified by the version,
+// studies of two patients' worth: stu-1 (two series of three instances)
+// as received, and stu-2 (one series of two) de-identified by the version,
 // which it returns.
 func (e *senv) deidSetup() tenant.ProfileRef {
 	e.Helper()
 	e.createReceiver("recv", "store", 11112)
 	v, _, err := e.p.CreateProfileVersion(e.ctx, newVersion("research", "one"), at(0), e.audit(), nil)
 	e.ok("CreateProfileVersion", err)
-	e.archive("recv", 1, 2, 3, 0, at(-3600), "ses-1")
+	e.archive("recv", 1, 2, 3, 0, at(-3600), "stu-1")
 	e.profile = v.Ref()
-	e.archive("recv", 2, 1, 2, 100, at(-3600), "ses-2")
+	e.archive("recv", 2, 1, 2, 100, at(-3600), "stu-2")
 	e.profile = tenant.ProfileRef{}
 	return v.Ref()
 }
@@ -42,7 +42,7 @@ func (e *senv) claimDeid(owner string, now time.Time) (tenant.Work, error) {
 	return e.p.ClaimWork(e.ctx, tenant.DeidWorkKind, owner, now, time.Minute)
 }
 
-// listDeid claims a deid job's listing unit and lists every scan.
+// listDeid claims a deid job's listing unit and lists every series.
 func (e *senv) listDeid(now time.Time) tenant.Job {
 	e.Helper()
 	w, err := e.claimDeid("lister", now)
@@ -53,8 +53,8 @@ func (e *senv) listDeid(now time.Time) tenant.Job {
 		e.Fatalf("the first unit of a deid job is %+v, want its listing", u)
 	}
 	for range 1000 {
-		j, more, err := e.p.ListJobScans(e.ctx, w.Fence(), now)
-		e.ok("ListJobScans", err)
+		j, more, err := e.p.ListJobSeries(e.ctx, w.Fence(), now)
+		e.ok("ListJobSeries", err)
 		if !more {
 			return j
 		}
@@ -66,7 +66,7 @@ func (e *senv) listDeid(now time.Time) tenant.Job {
 // testDeidJobs guards the jobs that judge archived instances against a
 // profile version: a deid job names no sender, a mode, and a profile
 // version only for a dry run, which must exist; it may name the whole
-// tenant, whose listing finds every scan of every subject; its units are
+// tenant, whose listing finds every series of every patient; its units are
 // of one kind of their own, never a sender's; its stream says which
 // version each instance records; its progress records passes, notes and
 // refusals with the counts per key, a write sent again counting nothing
@@ -87,9 +87,9 @@ func testDeidJobs(e *senv) {
 	e.wantKind("a send job of the whole tenant", mk(tenant.NewJob{Sender: "orthanc"}), fault.Invalid)
 	e.wantKind("a dry run of a version not stored",
 		mk(tenant.NewJob{Kind: tenant.JobDeid, Mode: tenant.DeidDryRun, Profile: tenant.ProfileRef{Name: "research", Version: 2}}), fault.NotFound)
-	e.wantKind("a deid job of a subject not there",
-		mk(tenant.NewJob{Kind: tenant.JobDeid, Mode: tenant.DeidCheck, Target: tenant.JobTarget{SubjectLabel: "sub-99"}}), fault.NotFound)
-	dry := e.createDeid("dry", tenant.DeidDryRun, ref, tenant.JobTarget{SubjectLabel: "sub-01", SessionLabel: "ses-2"}, at(50))
+	e.wantKind("a deid job of a patient not there",
+		mk(tenant.NewJob{Kind: tenant.JobDeid, Mode: tenant.DeidCheck, Target: tenant.JobTarget{PatientLabel: "pat-99"}}), fault.NotFound)
+	dry := e.createDeid("dry", tenant.DeidDryRun, ref, tenant.JobTarget{PatientLabel: "pat-01", StudyLabel: "stu-2"}, at(50))
 	if dry.Kind != tenant.JobDeid || dry.Mode != tenant.DeidDryRun || dry.Profile != ref || dry.Sender != "" {
 		e.Errorf("a dry run made reads %+v", dry)
 	}
@@ -116,15 +116,15 @@ func testDeidJobs(e *senv) {
 		u, err := e.p.StartJobUnit(e.ctx, w.Fence(), at(200))
 		e.ok("StartJobUnit", err)
 		ins := e.instances(w, "")
-		deidentified := u.Scan.Path.Session == "ses-2"
+		deidentified := u.Series.Path.Study == "stu-2"
 		for _, in := range ins {
 			if want := map[bool]tenant.ProfileRef{true: ref}[deidentified]; in.Profile != want {
-				e.Errorf("instance %s of %s records %v in a job's stream, want %v", in.SOPInstanceUID, u.Scan.Path, in.Profile, want)
+				e.Errorf("instance %s of %s records %v in a job's stream, want %v", in.SOPInstanceUID, u.Series.Path, in.Profile, want)
 			}
 		}
 		// As received: each passed with a note. De-identified: the first
 		// refused, the other passed.
-		outcome := func(i int, _ tenant.ScanInstance) tenant.JobFailureCode {
+		outcome := func(i int, _ tenant.SeriesInstance) tenant.JobFailureCode {
 			switch {
 			case !deidentified:
 				return tenant.FailureNotDeidentified
@@ -144,9 +144,9 @@ func testDeidJobs(e *senv) {
 		e.ok("RecordJobProgress", err)
 		_, err = e.p.RecordJobProgress(e.ctx, p)
 		e.ok("RecordJobProgress sent again", err)
-		last, err = e.p.EndJobScan(e.ctx, tenant.JobProgress{Fence: w.Fence(), From: p.To, To: p.To,
+		last, err = e.p.EndJobSeries(e.ctx, tenant.JobProgress{Fence: w.Fence(), From: p.To, To: p.To,
 			FailuresKept: tenant.DefaultFailuresKept, Now: at(220)})
-		e.ok("EndJobScan", err)
+		e.ok("EndJobSeries", err)
 	}
 	e.wantCounts("the check ended", last, 8, 1, 6, 1, 3, 3, true)
 	if last.State != tenant.JobPartial {
@@ -205,7 +205,7 @@ func sorted(uids ...string) []string {
 // kept go on counting; and a write that counts no instance adds to none.
 func testDeidJobTallies(e *senv) {
 	e.deidSetup()
-	e.createDeid("chk", tenant.DeidCheck, tenant.ProfileRef{}, tenant.JobTarget{SubjectLabel: "sub-01", SessionLabel: "ses-1"}, at(100))
+	e.createDeid("chk", tenant.DeidCheck, tenant.ProfileRef{}, tenant.JobTarget{PatientLabel: "pat-01", StudyLabel: "stu-1"}, at(100))
 	e.listDeid(at(100))
 	w, err := e.claimDeid("worker", at(200))
 	e.ok("ClaimWork", err)
@@ -214,7 +214,7 @@ func testDeidJobTallies(e *senv) {
 	ins := e.instances(w, "")
 	cursor := ""
 	for i, in := range ins {
-		p := progress(w, cursor, []tenant.ScanInstance{in}, i, allSent, at(210))
+		p := progress(w, cursor, []tenant.SeriesInstance{in}, i, allSent, at(210))
 		p.Tallies = map[string]int64{"check|kept": 1}
 		for k := range 400 {
 			p.Tallies["rule|r"+strconv.Itoa(i*400+k)+"|remove"] = 2
@@ -251,28 +251,28 @@ func testDeidJobTallies(e *senv) {
 }
 
 // testSeenUIDs guards the lookup a check makes of the catalog's UIDs: a
-// series', a study's or an instance's UID is found among every scan and
+// series', a study's or an instance's UID is found among every series and
 // instance; among what was archived as received, only the UIDs of
-// instances that record no profile version, and of their scans and
+// instances that record no profile version, and of their series and
 // studies; among what was archived de-identified, only those of instances
 // that record one; a UID the catalog does not hold is never found; and a
 // call past its bound is refused.
 func testSeenUIDs(e *senv) {
 	e.deidSetup()
-	received := uidOf(3, 0)     // an instance of ses-1, as received
-	deid := uidOf(3, 100)       // an instance of ses-2, de-identified
-	series := uidOf(2, 100)     // the first scan of ses-1
-	deidSeries := uidOf(2, 200) // the scan of ses-2
-	study := uidOf(1, 1)
+	received := uidOf(3, 0)     // an instance of stu-1, as received
+	deid := uidOf(3, 100)       // an instance of stu-2, de-identified
+	seriesUID := uidOf(2, 100)  // the first series of stu-1
+	deidSeries := uidOf(2, 200) // the series of stu-2
+	studyUID := uidOf(1, 1)
 	deidStudy := uidOf(1, 2)
-	all := []string{received, deid, series, deidSeries, study, deidStudy, "1.2.3.4"}
+	all := []string{received, deid, seriesUID, deidSeries, studyUID, deidStudy, "1.2.3.4"}
 	seen, err := e.p.SeenUIDs(e.ctx, all, all)
 	e.ok("SeenUIDs", err)
-	wantKeyed := fmt.Sprint(sorted(received, deid, series, deidSeries, study, deidStudy))
+	wantKeyed := fmt.Sprint(sorted(received, deid, seriesUID, deidSeries, studyUID, deidStudy))
 	if got := fmt.Sprint(seen.Keyed); got != wantKeyed {
 		e.Errorf("SeenUIDs keyed = %s, want %s", got, wantKeyed)
 	}
-	if got, want := fmt.Sprint(seen.AsReceived), fmt.Sprint(sorted(received, series, study)); got != want {
+	if got, want := fmt.Sprint(seen.AsReceived), fmt.Sprint(sorted(received, seriesUID, studyUID)); got != want {
 		e.Errorf("SeenUIDs as received = %s, want %s", got, want)
 	}
 	if got, want := fmt.Sprint(seen.Deidentified), fmt.Sprint(sorted(deid, deidSeries, deidStudy)); got != want {

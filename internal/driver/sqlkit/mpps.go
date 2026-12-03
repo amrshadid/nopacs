@@ -66,7 +66,7 @@ func mppsIn(ctx context.Context, tx SendingTx, uid, lock string) (tenant.MPPSRec
 
 // writeMPPSInstances replaces the instances an MPPS names, and returns how
 // many instances and series they are.
-func writeMPPSInstances(ctx context.Context, tx SendingTx, id string, list []tenant.MPPSInstance) (instances, series int64, err error) {
+func writeMPPSInstances(ctx context.Context, tx SendingTx, id string, list []tenant.MPPSInstance) (instances, seriesUID int64, err error) {
 	if _, err := tx.Exec(ctx, `DELETE FROM mpps_instances WHERE mpps_id = ?`, id); err != nil {
 		return 0, 0, err
 	}
@@ -103,11 +103,11 @@ func writeMPPSInstances(ctx context.Context, tx SendingTx, id string, list []ten
 	return instances, int64(len(seriesSeen)), nil
 }
 
-// sessionOfStudy returns the labels of the session of an archived Study
+// studyOfUID returns the labels of the study of an archived Study
 // Instance UID, empty when the catalog holds none.
-func sessionOfStudy(ctx context.Context, tx SendingTx, study string) (subject, session string, err error) {
-	_, err = tx.QueryRow(ctx, `SELECT subject_label, label FROM sessions WHERE study_uid = ?`, []any{study}, &subject, &session)
-	return subject, session, err
+func studyOfUID(ctx context.Context, tx SendingTx, studyUID string) (patient, study string, err error) {
+	_, err = tx.QueryRow(ctx, `SELECT patient_label, label FROM studies WHERE study_uid = ?`, []any{studyUID}, &patient, &study)
+	return patient, study, err
 }
 
 // mppsEvent returns the event of m reaching status s.
@@ -118,12 +118,12 @@ func mppsEvent(ctx context.Context, tx SendingTx, m tenant.MPPSRecord, now time.
 		e.Caller.Address = ap.Addr().String()
 	}
 	for _, s := range m.Studies {
-		sub, ses, err := sessionOfStudy(ctx, tx, s)
+		sub, ses, err := studyOfUID(ctx, tx, s)
 		if err != nil {
 			return tenant.EventRecord{}, err
 		}
 		if ses != "" {
-			e.SubjectLabel, e.SessionLabel = sub, ses
+			e.PatientLabel, e.StudyLabel = sub, ses
 			break
 		}
 	}
@@ -158,11 +158,11 @@ func (k Sending) CreateMPPS(ctx context.Context, c tenant.MPPSCreate, audit mast
 				return err
 			}
 		}
-		instances, series, err := writeMPPSInstances(ctx, tx, r.ID, c.Instances)
+		instances, seriesUID, err := writeMPPSInstances(ctx, tx, r.ID, c.Instances)
 		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `UPDATE mpps SET instances = ?, series = ? WHERE id = ?`, instances, series, r.ID); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE mpps SET instances = ?, series = ? WHERE id = ?`, instances, seriesUID, r.ID); err != nil {
 			return err
 		}
 		if out, err = mppsIn(ctx, tx, r.UID, ""); err != nil {
@@ -222,11 +222,11 @@ func (k Sending) SetMPPS(ctx context.Context, s tenant.MPPSSet, audit master.Aud
 			return err
 		}
 		if s.Instances != nil {
-			instances, series, err := writeMPPSInstances(ctx, tx, cur.ID, *s.Instances)
+			instances, seriesUID, err := writeMPPSInstances(ctx, tx, cur.ID, *s.Instances)
 			if err != nil {
 				return err
 			}
-			if _, err := tx.Exec(ctx, `UPDATE mpps SET instances = ?, series = ? WHERE id = ?`, instances, series, cur.ID); err != nil {
+			if _, err := tx.Exec(ctx, `UPDATE mpps SET instances = ?, series = ? WHERE id = ?`, instances, seriesUID, cur.ID); err != nil {
 				return err
 			}
 		}
@@ -275,13 +275,13 @@ const (
 		AND NOT EXISTS (SELECT 1 FROM instances AS i WHERE i.sop_instance_uid = m.sop_instance_uid) GROUP BY q.reason ORDER BY q.reason`
 	mppsExpectedSeriesSQL = `SELECT count(DISTINCT series_uid) FROM mpps_instances WHERE mpps_id = ?`
 	mppsArchivedSeriesSQL = `SELECT count(DISTINCT m.series_uid) FROM mpps_instances AS m WHERE m.mpps_id = ?
-		AND EXISTS (SELECT 1 FROM scans AS s WHERE s.series_uid = m.series_uid)`
+		AND EXISTS (SELECT 1 FROM series AS s WHERE s.series_uid = m.series_uid)`
 	mppsMissingSeriesSQL = `SELECT count(DISTINCT m.series_uid) FROM mpps_instances AS m WHERE m.mpps_id = ?
-		AND NOT EXISTS (SELECT 1 FROM scans AS s WHERE s.series_uid = m.series_uid)
+		AND NOT EXISTS (SELECT 1 FROM series AS s WHERE s.series_uid = m.series_uid)
 		AND NOT EXISTS (SELECT 1 FROM quarantine AS q WHERE q.series_uid = m.series_uid)`
 	mppsQuarantinedSeriesSQL = `SELECT q.reason, count(DISTINCT m.series_uid) FROM mpps_instances AS m
 		JOIN quarantine AS q ON q.series_uid = m.series_uid WHERE m.mpps_id = ?
-		AND NOT EXISTS (SELECT 1 FROM scans AS s WHERE s.series_uid = m.series_uid) GROUP BY q.reason ORDER BY q.reason`
+		AND NOT EXISTS (SELECT 1 FROM series AS s WHERE s.series_uid = m.series_uid) GROUP BY q.reason ORDER BY q.reason`
 )
 
 // mppsAccount is what of an MPPS is accounted for.
@@ -381,7 +381,7 @@ func mppsRecheck(ended, now time.Time) time.Time {
 }
 
 // completeOne checks one completed MPPS: its counts read in a read
-// transaction, then, when nothing is missing, its session_completed events
+// transaction, then, when nothing is missing, its study_completed events
 // written and the MPPS marked in a short write that checks it is still
 // owed; otherwise its next check moved later. It answers whether it
 // completed it.
@@ -398,12 +398,12 @@ func (k Sending) completeOne(ctx context.Context, uid string, now time.Time) (bo
 		if a, err = accountMPPS(ctx, tx, m.ID); err != nil || a.missing > 0 {
 			return err
 		}
-		for _, study := range m.Studies {
-			sub, ses, err := sessionOfStudy(ctx, tx, study)
+		for _, studyUID := range m.Studies {
+			sub, ses, err := studyOfUID(ctx, tx, studyUID)
 			if err != nil {
 				return err
 			}
-			ev, err := tenant.NewEvent(&tenant.SessionCompleted{Receiver: m.Receiver, MPPS: m.ID, SubjectLabel: sub, SessionLabel: ses,
+			ev, err := tenant.NewEvent(&tenant.StudyCompleted{Receiver: m.Receiver, MPPS: m.ID, PatientLabel: sub, StudyLabel: ses,
 				Expected: a.expected, Archived: a.archived, Quarantined: a.quarantined}, now)
 			if err != nil {
 				return err
@@ -444,9 +444,9 @@ func (k Sending) completeOne(ctx context.Context, uid string, now time.Time) (bo
 // checkMPPSOfStudy makes the completed MPPS whose events are owed and that
 // name the archived study due for a check now: a reception of the study
 // settled, which may have brought what they wait for.
-func checkMPPSOfStudy(ctx context.Context, tx SendingTx, d SendingDialect, study string, now time.Time) error {
+func checkMPPSOfStudy(ctx context.Context, tx SendingTx, d SendingDialect, studyUID string, now time.Time) error {
 	_, err := tx.Exec(ctx, `UPDATE mpps SET next_check = ? WHERE status = 'completed' AND completed = ?
-		AND id IN (SELECT mpps_id FROM mpps_studies WHERE study_uid = ?)`, d.Time(now), d.Bool(false), study)
+		AND id IN (SELECT mpps_id FROM mpps_studies WHERE study_uid = ?)`, d.Time(now), d.Bool(false), studyUID)
 	return err
 }
 
@@ -484,13 +484,13 @@ func (k Sending) RemoveMPPS(ctx context.Context, now time.Time, limit int) (int,
 	return n, err
 }
 
-// mppsSummary returns what the latest MPPS of the archived study study
-// says, for the summary of its settled reception.
-func mppsSummary(ctx context.Context, tx SendingTx, study string) (tenant.MPPSSummary, error) {
+// mppsSummary returns what the latest MPPS of the archived study with Study Instance UID
+// studyUID says, for the summary of its settled reception.
+func mppsSummary(ctx context.Context, tx SendingTx, studyUID string) (tenant.MPPSSummary, error) {
 	out := tenant.MPPSSummary{State: tenant.MPPSSummaryNone}
 	var id, status string
 	found, err := tx.QueryRow(ctx, `SELECT m.id, m.status FROM mpps AS m JOIN mpps_studies AS s ON s.mpps_id = m.id
-		WHERE s.study_uid = ? ORDER BY m.updated DESC, m.id DESC LIMIT 1`, []any{study}, &id, &status)
+		WHERE s.study_uid = ? ORDER BY m.updated DESC, m.id DESC LIMIT 1`, []any{studyUID}, &id, &status)
 	if err != nil || !found {
 		return out, err
 	}

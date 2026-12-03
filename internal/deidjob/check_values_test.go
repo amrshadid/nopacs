@@ -27,13 +27,13 @@ func TestCheckFindsValuesTheVersionEmpties(t *testing.T) {
 			}
 		}
 	}
-	files := f.deidSession("ses-1", ref, map[string][]string{"ct": {"ct5n-2062.dcm"}, "mr": {"MR_small.dcm"}, "ct2": {"ct2n-6293.dcm"}},
+	files := f.deidStudy("stu-1", ref, map[string][]string{"ct": {"ct5n-2062.dcm"}, "mr": {"MR_small.dcm"}, "ct2": {"ct2n-6293.dcm"}},
 		map[string]func(*dataset.Dataset){
 			"ct5n-2062.dcm": set(tag.New(0x0008, 0x0020), "DA", "20200101"),
 			"MR_small.dcm":  set(tag.New(0x0018, 0x1000), "LO", "SN-0042"),
 		})
 	s := f.start(f.config())
-	j := f.createDeid(tenant.DeidCheck, tenant.ProfileRef{}, "ses-1")
+	j := f.createDeid(tenant.DeidCheck, tenant.ProfileRef{}, "stu-1")
 	s.Poke("lab")
 	j = f.waitJob(s, j.ID, 30*time.Second, ended)
 	got := f.failures(j.ID)
@@ -59,8 +59,8 @@ func TestReceivedDeidentifiedDataIsNoReceivedUID(t *testing.T) {
 	ref := f.storeVersion("research", basicProfile())
 	first := deidentify(t, corpus(t, "ct5n-2062.dcm"), basicProfile(), ref)
 	again := deidentify(t, first, basicProfile(), ref)
-	f.archive("ses-1", scanFiles{label: "ct", files: [][]byte{first}, profile: ref})
-	f.archive("ses-2", scanFiles{label: "ct", files: [][]byte{again}, profile: ref})
+	f.archive("stu-1", seriesFiles{label: "ct", files: [][]byte{first}, profile: ref})
+	f.archive("stu-2", seriesFiles{label: "ct", files: [][]byte{again}, profile: ref})
 	s := f.start(f.config())
 	j := f.createDeid(tenant.DeidCheck, tenant.ProfileRef{}, "")
 	s.Poke("lab")

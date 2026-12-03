@@ -19,13 +19,13 @@ const (
 	// so the longest one put of an object may take (ParseRepairLease). It is
 	// read before each claim of a repair job's unit.
 	ReplicaRepairLease = "replica.repair-lease"
-	// ReplicaLagAlert is how long a replica's oldest scan not in step may
+	// ReplicaLagAlert is how long a replica's oldest series not in step may
 	// wait before the server reports the replica behind with an event, and
 	// again when it is back under it (ParseLagAlert).
 	ReplicaLagAlert = "replica.lag-alert"
 	// ReplicaRate is the most bytes a second the replicator puts on one
 	// replica, or "0" for no bound (ParseReplicaRate). It is read at each
-	// claim of scans to copy.
+	// claim of series to copy.
 	ReplicaRate = "replica.rate"
 	// RecallWait is how long a recall may stay requested or in progress
 	// before the server gives it up as failed (ParseRecallWait).
@@ -41,7 +41,7 @@ const (
 	// time (ParseMaxClockStep). Set on a tenant by the installation's admin
 	// only, for the same reason.
 	RetentionMaxClockStep = "retention.max-clock-step"
-	// RetentionMaxPerPass is the most sessions one daily pass of a delete
+	// RetentionMaxPerPass is the most studies one daily pass of a delete
 	// rule disposes of (ParseMaxPerPass).
 	RetentionMaxPerPass = "retention.max-per-pass" //nolint:gosec // G101: a setting's name, not a credential.
 	// QuarantineWarnAge is the age of the oldest held file past which a
@@ -222,7 +222,7 @@ func replicaDefinitions() []Definition {
 		Default:  "2d",
 		Validate: func(v string) error { _, err := ParseMaxClockStep(v); return err },
 	}, {
-		// A thousand sessions a day: a rule that makes a large backlog due at
+		// A thousand studies a day: a rule that makes a large backlog due at
 		// once disposes of it over days, each day's deletes small enough for
 		// a person to read in the next morning's list.
 		// Set on a tenant by the installation's admin only: it bounds what a

@@ -12,7 +12,7 @@ import (
 
 // stepsBound bounds a correction's steps from its prepare on, which run
 // apart from the request that asked (detached): a record on each storage
-// the target touches, each scan's manifest and metadata read or written
+// the target touches, each series' manifest and metadata read or written
 // once, a replace's new object written and read back. Five minutes is far
 // past what they take on a slow storage, and bounds how long a storage
 // that hangs keeps the tenant's requests behind the next Recover, and the

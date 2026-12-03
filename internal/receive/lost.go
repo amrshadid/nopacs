@@ -17,7 +17,7 @@ import (
 // early duplicate), is not lost and stays. It runs before any claim, so a
 // lost file never leaves a claim behind. The record's id is the one
 // holdRecord makes, so a run again writes nothing new.
-func (p *Pipeline) dropLost(ctx context.Context, w tenant.Work, r tenant.Reception, groups []series) ([]series, error) {
+func (p *Pipeline) dropLost(ctx context.Context, w tenant.Work, r tenant.Reception, groups []seriesUID) ([]seriesUID, error) {
 	var records []tenant.QuarantinedFile
 	out := groups[:0:0]
 	for _, g := range groups {
@@ -37,7 +37,7 @@ func (p *Pipeline) dropLost(ctx context.Context, w tenant.Work, r tenant.Recepti
 			p.log.Error("a received file's incoming copy is gone; it is held as lost", "reception", r.ID)
 		}
 		if len(kept) > 0 {
-			out = append(out, series{uid: g.uid, files: kept})
+			out = append(out, seriesUID{uid: g.uid, files: kept})
 		}
 	}
 	if err := p.hold(ctx, w, records); err != nil {

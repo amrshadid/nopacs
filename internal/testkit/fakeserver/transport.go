@@ -63,7 +63,7 @@ func (s *Server) handler() http.Handler {
 	s.Register(srv)
 	mux := http.NewServeMux()
 	connecthttp.Mount(mux, srv)
-	mux.HandleFunc("GET /tenants/{tenant}/instances/{subject}/{session}/{scan}/{id}", s.serveInstance)
+	mux.HandleFunc("GET /tenants/{tenant}/instances/{patient}/{study}/{series}/{id}", s.serveInstance)
 	mux.HandleFunc("GET /tenants/{tenant}/export", func(w http.ResponseWriter, r *http.Request) {
 		if s.ExportHandler == nil {
 			http.NotFound(w, r)

@@ -61,7 +61,7 @@ lab1 from context prod"):
     <tenant> <id>, tenant show <name>) it is filled when the arguments given are
     one short of what the command needs, so "nopacs storage show main" means
     "storage show <default tenant> main". A command whose one argument could be
-    the tenant or its next argument (catalog sessions <tenant> [<subject>],
+    the tenant or its next argument (catalog studies <tenant> [<patient>],
     search) takes it as the tenant, as ever, and needs the tenant named;
   - a command that removes something or changes archived data never takes it:
     the verbs remove, delete, delete-batch, purge, cancel, discard, reject,

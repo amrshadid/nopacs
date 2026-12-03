@@ -1,5 +1,5 @@
 """The steps of the proof of de-identification that judge what a person does
-around the profile: the forward lookup from a Patient ID to its subject,
+around the profile: the forward lookup from a Patient ID to its patient,
 refused by GET and kept out of every log; lookup codes imported and then
 written into an archived file; a version's described method record against
 the archived file's; a trial run with no server; a release under a named
@@ -32,13 +32,13 @@ NAMES = 16
 
 def forward_lookup(p, st):
     """11.1 and 11.2: deid code answers, from a Patient ID read on standard
-    input, the subject label the storage holds; the value is in neither the
+    input, the patient label the storage holds; the value is in neither the
     audit log nor the server's log; the same request by GET is refused, and
     its value is logged nowhere either."""
     out = p.run("deid", "code", "lab", "--patient-id", "-", "--json", stdin=deidkit.PATIENT_ID + "\n")
     res = json.loads(out.stdout) if out.returncode == 0 else {}
-    subj = [s for s in res.get("subjects", []) if s.get("receiver") == "deid"]
-    label = subj[0].get("subjectLabel") if subj else None
+    subj = [s for s in res.get("patients", []) if s.get("receiver") == "deid"]
+    label = subj[0].get("patientLabel") if subj else None
     on_storage = bool(label) and os.path.isdir(p.storage_path("main", "data/" + label))
     audit = p.run("audit", "list", "--tenant", "lab", "--json").stdout
     entries = json.loads(audit).get("entries", []) if audit.strip().startswith("{") else []
@@ -46,10 +46,10 @@ def forward_lookup(p, st):
     with open(os.path.join(p.work, "serve.log")) as f:
         log = f.read()
     leaked = [w for w, text in (("audit log", audit), ("server log", log)) if deidkit.PATIENT_ID in text]
-    p.result("11.1 deid code gives the subject label on the storage path, and the Patient ID is in neither log",
-             out.returncode == 0 and label == st["subject"] and subj[0].get("held") and on_storage and code_entries and not leaked,
-             "exit %d; receiver deid: subject %s, held %s (the main study's subject %s); data/%s on storage main: %s; audit entries of "
-             "the call: %d; the value found in: %s" % (out.returncode, label, subj[0].get("held") if subj else "-", st["subject"], label,
+    p.result("11.1 deid code gives the patient label on the storage path, and the Patient ID is in neither log",
+             out.returncode == 0 and label == st["patient"] and subj[0].get("held") and on_storage and code_entries and not leaked,
+             "exit %d; receiver deid: patient %s, held %s (the main Study Instance UID's patient %s); data/%s on storage main: %s; audit entries of "
+             "the call: %d; the value found in: %s" % (out.returncode, label, subj[0].get("held") if subj else "-", st["patient"], label,
                                                       on_storage, len(code_entries), leaked or "neither"),
              [out.stderr.strip()[:200]])
     p.needles.add_text("value sent by GET", GET_VALUE)

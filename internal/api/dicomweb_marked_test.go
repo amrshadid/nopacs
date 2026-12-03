@@ -14,9 +14,9 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// markDamaged marks the instance in of the scan p as found damaged by a
+// markDamaged marks the instance in of the series p as found damaged by a
 // scrub, as the scrub's finding does, without changing its object.
-func (a *archive) markDamaged(t *testing.T, p label.Path, in tenant.ScanInstance) {
+func (a *archive) markDamaged(t *testing.T, p label.Path, in tenant.SeriesInstance) {
 	t.Helper()
 	ctx := context.Background()
 	now := time.Now().UTC().Truncate(time.Microsecond)
@@ -52,35 +52,35 @@ func TestStudyRetrieveRefusesAMarkedInstanceBeforeItsFirstByte(t *testing.T) {
 	files := [][]byte{base, reUID(t, base, '1'), reUID(t, base, '2')}
 	a := receiveArchive(t, f, files)
 	a.settle(t)
-	scans := a.scans(t)
-	if len(scans) != 1 {
-		t.Fatalf("the archive holds %d scans, want 1", len(scans))
+	seriesList := a.seriesList(t)
+	if len(seriesList) != 1 {
+		t.Fatalf("the archive holds %d series, want 1", len(seriesList))
 	}
-	p := scans[0]
+	p := seriesList[0]
 	held := a.held(t, p)
 	if len(held) != 3 {
-		t.Fatalf("the scan holds %d instances, want 3", len(held))
+		t.Fatalf("the series holds %d instances, want 3", len(held))
 	}
-	sc, err := a.p.CatalogScan(context.Background(), p)
+	sc, err := a.p.CatalogSeries(context.Background(), p)
 	if err != nil {
 		t.Fatal(err)
 	}
-	se, err := a.p.CatalogSession(context.Background(), p.Subject, p.Session)
+	se, err := a.p.CatalogStudy(context.Background(), p.Patient, p.Study)
 	if err != nil {
 		t.Fatal(err)
 	}
 	web := serveWeb(t, f.env)
-	study := "studies/" + se.StudyUID
-	series := study + "/series/" + sc.SeriesUID
+	studyUID := "studies/" + se.StudyUID
+	seriesUID := studyUID + "/series/" + sc.SeriesUID
 	accept := `multipart/related; type="application/dicom"`
-	whole := web.get(t, http.MethodGet, webPath(series), f.lab1Reader, "Accept", accept)
+	whole := web.get(t, http.MethodGet, webPath(seriesUID), f.lab1Reader, "Accept", accept)
 	parts := partsOf(t, whole, "application/dicom")
 	if len(parts) != 3 {
 		t.Fatalf("the unmarked series answers %d parts, want 3", len(parts))
 	}
 	// The instance the answer sends last is the one marked: every byte sent
 	// before it is already on its way when it is met.
-	var last tenant.ScanInstance
+	var last tenant.SeriesInstance
 	for _, h := range held {
 		if bytes.Equal(a.object(t, h.Key), parts[2].body) {
 			last = h
@@ -90,7 +90,7 @@ func TestStudyRetrieveRefusesAMarkedInstanceBeforeItsFirstByte(t *testing.T) {
 		t.Fatal("no instance holds the bytes of the last part")
 	}
 	a.markDamaged(t, p, last)
-	for _, path := range []string{study, series} {
+	for _, path := range []string{studyUID, seriesUID} {
 		got := web.get(t, http.MethodGet, webPath(path), f.lab1Reader, "Accept", accept)
 		if got.status != http.StatusInternalServerError || len(got.body) != 0 {
 			t.Errorf("a retrieve of %s with a marked instance: %d, %d bytes; want data loss before the first byte", path, got.status, len(got.body))
@@ -101,8 +101,8 @@ func TestStudyRetrieveRefusesAMarkedInstanceBeforeItsFirstByte(t *testing.T) {
 // renumbered returns the file as another instance of its series: its SOP
 // Instance UID, in the file meta information and in the data set alike, ends
 // in the two digits of n (10 to 99), and, when series is not empty, the
-// series' UID is changed to end in series' last digit, another scan.
-func renumbered(t testing.TB, file []byte, n int, series string) []byte {
+// series' UID is changed to end in series' last digit, another series.
+func renumbered(t testing.TB, file []byte, n int, seriesUID string) []byte {
 	t.Helper()
 	h, err := header.Read(bytes.NewReader(file), int64(len(file)))
 	if err != nil {
@@ -113,9 +113,9 @@ func renumbered(t testing.TB, file []byte, n int, series string) []byte {
 		t.Fatalf("a UID %q or number %d that cannot be renumbered", old, n)
 	}
 	out := bytes.ReplaceAll(file, []byte(old), []byte(old[:len(old)-2]+strconv.Itoa(n)))
-	if series != "" {
+	if seriesUID != "" {
 		const mrSeries = "1.3.6.1.4.1.5962.1.3.4.1.20040826185059.5457"
-		out = bytes.ReplaceAll(out, []byte(mrSeries), []byte(mrSeries[:len(mrSeries)-1]+series))
+		out = bytes.ReplaceAll(out, []byte(mrSeries), []byte(mrSeries[:len(mrSeries)-1]+seriesUID))
 	}
 	return out
 }
@@ -138,11 +138,11 @@ func TestStudyMetadataRefusesAMarkedInstanceBeforeItsFirstByte(t *testing.T) {
 	}
 	a := receiveArchive(t, f, files)
 	a.settle(t)
-	scans := a.scans(t)
-	if len(scans) != 2 {
-		t.Fatalf("the archive holds %d scans, want 2", len(scans))
+	seriesList := a.seriesList(t)
+	if len(seriesList) != 2 {
+		t.Fatalf("the archive holds %d series, want 2", len(seriesList))
 	}
-	se, err := a.p.CatalogSession(context.Background(), scans[0].Subject, scans[0].Session)
+	se, err := a.p.CatalogStudy(context.Background(), seriesList[0].Patient, seriesList[0].Study)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,11 +154,11 @@ func TestStudyMetadataRefusesAMarkedInstanceBeforeItsFirstByte(t *testing.T) {
 	}
 	// The instance named last in the answer is marked.
 	var (
-		lastIn   tenant.ScanInstance
+		lastIn   tenant.SeriesInstance
 		lastPath label.Path
 		lastAt   = -1
 	)
-	for _, p := range scans {
+	for _, p := range seriesList {
 		for _, h := range a.held(t, p) {
 			if at := bytes.LastIndex(whole.body, []byte(h.SOPInstanceUID)); at > lastAt {
 				lastIn, lastPath, lastAt = h, p, at

@@ -13,7 +13,7 @@ import (
 )
 
 // endedImport makes the import fixture with the worker running, a text
-// file in its session folder, and an import job of proj1 waited to its
+// file in its study folder, and an import job of proj1 waited to its
 // end; it returns the fixture, the job's id and the id of a scrub job, a
 // job of another kind.
 func endedImport(t *testing.T) (*importFixture, string, string) {

@@ -2,15 +2,15 @@
 
 [Documentation index](../README.md) · [The command line](command-line.md) · [Routing studies with rule sets](routing.md) · [Reading the archive](reading.md) · [DICOMweb](../api/dicomweb.md)
 
-A search finds the subjects, sessions or scans of a tenant by the header values
-their files hold: every scan that is MR with a slice thickness under 1.5 mm,
-every session that has a CT scan, every subject all of whose sessions have a
-T1 scan. It is answered from the tenant's own database alone, by indexes, and
+A search finds the patients, studies or series of a tenant by the header values
+their files hold: every series that is MR with a slice thickness under 1.5 mm,
+every study that has a CT series, every patient all of whose studies have a
+T1 series. It is answered from the tenant's own database alone, by indexes, and
 never reads a file from a storage.
 
 ```sh
 nopacs search lab1 'Modality == "MR" and SliceThickness < 1.5' --count
-nopacs search lab1 'has scan (Modality == "CT")' --level session
+nopacs search lab1 'has series (Modality == "CT")' --level study
 nopacs search lab1 'Manufacturer = "siemens"' --facet ManufacturerModelName
 ```
 
@@ -30,7 +30,7 @@ time `2024-01-31T10:30:00`, and a recent one `last 30 days`.
 
 A search does not read every attribute a file holds. It reads the attributes the
 tenant's search table has a column and an index for, and a condition that names
-any other is refused, naming the attribute. A scan has one value for each (or none),
+any other is refused, naming the attribute. A series has one value for each (or none),
 read from its file with the lowest SOP Instance UID, so the answer does not
 depend on the order the files arrived in; an [edit](correcting.md) of that
 file changes it.
@@ -39,10 +39,10 @@ file changes it.
 |---|---|---|
 | `Modality`, `BodyPartExamined`, `Manufacturer`, `ManufacturerModelName`, `StationName`, `SequenceName` | text | `=` and `==`, `in`, `prefix`, `like` |
 | `SeriesDescription`, `ProtocolName`, `StudyDescription` | text | the same, and `contains`, `words` and a `like` that begins with `*` |
-| `ImageType`, `ScanningSequence`, `OperatorsName` | text, with several values a scan | the same as the first row; a comparison holds when one value does |
+| `ImageType`, `ScanningSequence`, `OperatorsName` | text, with several values a series | the same as the first row; a comparison holds when one value does |
 | `PatientSex`, `PatientAge` | text | `==`, `in`, `prefix` (exact only) |
 | `PatientID`, `AccessionNumber`, `StudyID` | text | the same as the first row |
-| `PatientName` | person's name, with several values a scan | the same as the first row; a name matches by each of its component groups (alphabetic, ideographic, phonetic), as `OperatorsName` does |
+| `PatientName` | person's name, with several values a series | the same as the first row; a name matches by each of its component groups (alphabetic, ideographic, phonetic), as `OperatorsName` does |
 | `SeriesNumber`, `MagneticFieldStrength`, `SliceThickness`, `RepetitionTime`, `EchoTime`, `FlipAngle` | number | `==`, `in`, `<`, `<=`, `>`, `>=`, `between` |
 | `AcquisitionDate` | date | the same, with dates |
 | `AcquisitionDateTime` | date and time | the same, with dates and times |
@@ -50,10 +50,10 @@ file changes it.
 
 `PatientID` and `PatientName` are the values the archive holds, which are the
 de-identified ones when the receiver's profile changed them: a search never
-reads who the patient was before de-identification. A scan archived as received
+reads who the patient was before de-identification. A series archived as received
 (no profile) holds the values as they arrived, so a [masked key](#masked-keys)
 never sees it. The patient's, accession and study attributes are those of the
-scan's file with the lowest SOP Instance UID like the others, and are what a
+series' file with the lowest SOP Instance UID like the others, and are what a
 DICOM query by patient or study matches.
 
 `nopacs search attributes <tenant>` lists every field a search can name with
@@ -61,30 +61,30 @@ what it holds, its kind (text, code, person name, number, date, time, date and
 time), an example value and whether it is ready; the API's
 `SearchService.ListSearchAttributes` answers the same, with the catalog fields.
 
-The catalog fields `session.date`, `session.receiver`, `calling_ae` and `called_ae`
-belong to the session, and `subject.label` to the subject. An attribute a file
+The catalog fields `study.date`, `study.receiver`, `calling_ae` and `called_ae`
+belong to the study, and `patient.label` to the patient. An attribute a file
 does not hold makes a comparison false, never an error, so `not Modality == "CT"` holds for a
-scan without a modality, as it does in routing. A new attribute is filled by a
-backfill job for the scans already archived; until it is, a condition that names it
+series without a modality, as it does in routing. A new attribute is filled by a
+backfill job for the series already archived; until it is, a condition that names it
 is refused as not ready.
 
 ## Levels, has and every
 
-`--level` says what is listed: scans (the default), sessions or subjects. The
-attributes of a scan are compared at the scan level; to use them from another level
+`--level` says what is listed: series (the default), studies or patients. The
+attributes of a series are compared at the series level; to use them from another level
 a condition reaches across with `has` and `every`:
 
 ```text
-has scan (Modality == "MR" and SliceThickness < 1.5)              # sessions
-every scan (SeriesDescription present)                            # sessions
-has session (has scan (Modality == "PT"))                         # subjects
-every session (session.date >= 2023-01-01) and Modality == "CT"   # scans
+has series (Modality == "MR" and SliceThickness < 1.5)              # studies
+every series (SeriesDescription present)                            # studies
+has study (has series (Modality == "PT"))                         # patients
+every study (study.date >= 2023-01-01) and Modality == "CT"   # series
 ```
 
 `has LEVEL (...)` holds when one row of that level that belongs with this one
 meets the condition, and `every LEVEL (...)` when at least one exists and all of them
-do. They reach down (a subject's sessions and scans, a session's scans) and up (the
-session or subject a scan is in), and nest.
+do. They reach down (a patient's studies and series, a study's series) and up (the
+study or patient a series is in), and nest.
 
 ## An index must serve the query
 
@@ -132,15 +132,15 @@ nopacs setting set search.facet-rows 5000000 --tenant lab1
 
 Counts, facets and searches across levels cost in proportion to the rows they
 match; a page of an equality or a range does not (its first page is the same
-whether the tenant holds a thousand scans or a million). Pages are in the order of
+whether the tenant holds a thousand series or a million). Pages are in the order of
 the rows' ids and resume from a cursor, so a row archived or removed between two
 pages neither shifts one nor repeats a row.
 
 ## Masked keys
 
 A key made with `--masked` may not learn the values a file held as it was
-received. Its search therefore never returns a scan archived as received, nor a
-session that has one: the rows are the values of files that were read before any
+received. Its search therefore never returns a series archived as received, nor a
+study that has one: the rows are the values of files that were read before any
 de-identification, so a row's presence would tell the key a value, whatever
 the condition. This is stricter than the catalog, which lists such rows with
 their values withheld. Counts and facets over a masked key's rows are exact over
@@ -150,10 +150,10 @@ them. See [the security model](../concepts/security.md).
 
 ## The command
 
-`nopacs search <tenant> [<condition>] [--level scan|session|subject] [--count] [--facet FIELD] [--limit N | --all]`;
+`nopacs search <tenant> [<condition>] [--level series|study|patient] [--count] [--facet FIELD] [--limit N | --all]`;
 `nopacs search attributes <tenant>` lists the fields.
 Quote the condition for the shell. Without a condition every row of the level is
-listed. `--json` writes the rows as `{"scans": [...], "more": ..., "totalCount": ...}`
-(or `sessions`, `subjects`) and, with `--facet`, the facet as a second document
+listed. `--json` writes the rows as `{"series": [...], "more": ..., "totalCount": ...}`
+(or `studies`, `patients`) and, with `--facet`, the facet as a second document
 `{"facet": [{"value": ..., "count": ...}]}`. Every flag is in
 [the command reference](../reference/commands.md#nopacs-search).

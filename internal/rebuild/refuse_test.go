@@ -38,7 +38,7 @@ func TestRebuildRefusalEndsTheJob(t *testing.T) {
 		spoil        func(r *rig, scratch string)
 	}{
 		{"tables not its own", "the scratch schema holds tables that are not this rebuild's shadow", func(r *rig, scratch string) {
-			testkit.PostgresExec(r.t, r.address, `CREATE TABLE `+scratch+`.subjects (x integer)`, `INSERT INTO `+scratch+`.subjects VALUES (42)`)
+			testkit.PostgresExec(r.t, r.address, `CREATE TABLE `+scratch+`.patients (x integer)`, `INSERT INTO `+scratch+`.patients VALUES (42)`)
 		}},
 		{"shared with another role", "the scratch schema grants access to a role other than the tenant's", func(r *rig, scratch string) {
 			role := "rbworker_" + scratch[len(scratch)-8:]
@@ -64,7 +64,7 @@ func TestRebuildRefusalEndsTheJob(t *testing.T) {
 			pgAssert(t, r.address, `NOT EXISTS (SELECT 1 FROM pg_tables WHERE schemaname = '`+scratch+`' AND tablename LIKE 'rebuild%')`,
 				"the job's mark is left in the scratch schema")
 			if c.name == "tables not its own" {
-				pgAssert(t, r.address, `(SELECT x FROM `+scratch+`.subjects) = 42`, "a table that was never the job's lost its row")
+				pgAssert(t, r.address, `(SELECT x FROM `+scratch+`.patients) = 42`, "a table that was never the job's lost its row")
 			}
 		})
 	}
@@ -102,12 +102,12 @@ func TestRebuildRecordsARefusalAsItIs(t *testing.T) {
 	}
 }
 
-// copyScanAs writes, beside the scan at from, a scan at to of the series
+// copySeriesAs writes, beside the series at from, a series at to of the series
 // given whose manifest and metadata name the same instances (each under a
 // key of to) and, before them, one instance of its own, extra: a storage
-// that names an instance in two scans, the second written in more than one
+// that names an instance in two series, the second written in more than one
 // batch.
-func (r *rig) copyScanAs(from, to label.Path, series, extra string) {
+func (r *rig) copySeriesAs(from, to label.Path, seriesUID, extra string) {
 	r.t.Helper()
 	read := func(key string) []byte {
 		rc, err := r.storage.Read(r.ctx, key, 0, -1)
@@ -149,8 +149,8 @@ func (r *rig) copyScanAs(from, to label.Path, series, extra string) {
 		}
 		lines = append(lines, in)
 	}
-	head := *rd.Scan()
-	head.SeriesUID = series
+	head := *rd.Series()
+	head.SeriesUID = seriesUID
 	first := lines[0]
 	first.SOPInstanceUID = extra
 	lines = append(lines, first)
@@ -182,32 +182,32 @@ func (r *rig) copyScanAs(from, to label.Path, series, extra string) {
 }
 
 // TestRebuildLeavesOutAnInstanceHeldTwice guards a storage that names one
-// instance in two of its scans, the second met in a later batch of the
-// second scan: every instance of a scan is asked of the shadow before its
-// first write, so the scan is left out whole, tallied as one storage that
+// instance in two of its series, the second met in a later batch of the
+// second series: every instance of a series is asked of the shadow before its
+// first write, so the series is left out whole, tallied as one storage that
 // holds an instance twice (not as two storages), and the build ends rather
-// than failing every attempt on a scan written in part.
+// than failing every attempt on a series written in part.
 func TestRebuildLeavesOutAnInstanceHeldTwice(t *testing.T) {
 	r := newRig(t, false)
 	r.archive(studyFiles...)
-	from := r.scanPaths()[0]
-	sc, err := r.p.CatalogScan(r.ctx, from)
+	from := r.seriesPaths()[0]
+	sc, err := r.p.CatalogSeries(r.ctx, from)
 	if err != nil {
 		t.Fatal(err)
 	}
-	to := label.Path{Subject: from.Subject, Session: from.Session, Scan: "zzzz"}
-	r.copyScanAs(from, to, sc.SeriesUID+".9", "1.1")
+	to := label.Path{Patient: from.Patient, Study: from.Study, Series: "zzzz"}
+	r.copySeriesAs(from, to, sc.SeriesUID+".9", "1.1")
 	var writes atomic.Int64
 	j, tallies := r.run(withBatch(r.config(&writes), 1), tenant.RebuildCompare)
 	if tallies[tenant.TallyLeftOutHeldElsewhere] != 1 || tallies[tenant.TallySeriesOnTwoStorages] != 0 {
-		t.Errorf("the tallies are %v, want the scan that names an instance held elsewhere left out as one storage's", tallies)
+		t.Errorf("the tallies are %v, want the series that names an instance held elsewhere left out as one storage's", tallies)
 	}
 	if j.State != tenant.JobPartial || j.Counts.InstancesRefused != sc.Instances+1 {
 		t.Errorf("the compare ended %+v, want %d instances left out", j, sc.Instances+1)
 	}
 	for k := range tallies {
 		if strings.HasPrefix(k, "differs|") {
-			t.Errorf("the scan left out made the compare differ: %v", tallies)
+			t.Errorf("the series left out made the compare differ: %v", tallies)
 		}
 	}
 }

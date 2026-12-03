@@ -3,13 +3,13 @@ grammar and the DICOM standard, not from the archive's code.
 
 A search answer must equal what this module computes from the files that were
 received: the files are read with pydicom, grouped as the archive groups them
-(a subject by Patient ID, a session by Study Instance UID, a scan by Series
+(a patient by Patient ID, a study by Study Instance UID, a series by Series
 Instance UID), and a condition is parsed and evaluated here on those rows.
 
 The functions take their input and return data; none changes a global or
 reads the environment.
 
-The reading of a scan follows the archive's published rule: a scan is
+The reading of a series follows the archive's published rule: a series is
 described by the file of its series with the lowest SOP Instance UID (compared
 as text), so the row does not depend on the order the files arrived in.
 """
@@ -149,36 +149,36 @@ def read_instance(path):
 
 
 def build_rows(paths):
-    """The rows of the three levels from the files: scans (by series), with
-    the values of the file of the lowest SOP Instance UID, sessions (by
-    study) and subjects (by patient), each a dict, linked by `session` and
-    `subject` keys on a scan and `scans` and `sessions` lists above."""
+    """The rows of the three levels from the files: series (by series), with
+    the values of the file of the lowest SOP Instance UID, studies (by
+    study) and patients (by patient), each a dict, linked by `study` and
+    `patient` keys on a series and `series` and `studies` lists above."""
     lowest = {}
     for path in paths:
         i = read_instance(path)
         if i["series"] not in lowest or i["sop"] < lowest[i["series"]]["sop"]:
             lowest[i["series"]] = i
-    subjects, sessions, scans = {}, {}, {}
+    patients, studies, series = {}, {}, {}
     for series, i in lowest.items():
-        subject = subjects.setdefault(i["patient"], {"id": i["patient"], "sessions": [], "scans": []})
-        session = sessions.get(i["study"])
-        if session is None:
-            session = sessions[i["study"]] = {"id": i["study"], "date": i["date"], "scans": [], "subject": subject}
-            subject["sessions"].append(session)
-        scan = {"id": series, "values": i["values"], "session": session, "subject": subject}
-        session["scans"].append(scan)
-        subject["scans"].append(scan)
-        scans[series] = scan
-    return {"subject": subjects, "session": sessions, "scan": scans}
+        patient = patients.setdefault(i["patient"], {"id": i["patient"], "studies": [], "series": []})
+        study = studies.get(i["study"])
+        if study is None:
+            study = studies[i["study"]] = {"id": i["study"], "date": i["date"], "series": [], "patient": patient}
+            patient["studies"].append(study)
+        series = {"id": series, "values": i["values"], "study": study, "patient": patient}
+        study["series"].append(series)
+        patient["series"].append(series)
+        series[series] = series
+    return {"patient": patients, "study": studies, "series": series}
 
 
 def key_of(level, row):
-    """How an answer names a row: a scan by its Series Instance UID, a
-    session by its Study Instance UID and a subject by the sorted Study
-    Instance UIDs of its sessions."""
-    if level == "scan" or level == "session":
+    """How an answer names a row: a series by its Series Instance UID, a
+    study by its Study Instance UID and a patient by the sorted Study
+    Instance UIDs of its studies."""
+    if level == "series" or level == "study":
         return row["id"]
-    return ",".join(sorted(s["id"] for s in row["sessions"]))
+    return ",".join(sorted(s["id"] for s in row["studies"]))
 
 
 # The tokens of a condition.
@@ -334,16 +334,16 @@ def parse(text):
 
 
 # The level each catalog field is held at.
-CATALOG = {"session.date": "session"}
+CATALOG = {"study.date": "study"}
 
 
 def field_level(field):
-    return CATALOG.get(field, "scan")
+    return CATALOG.get(field, "series")
 
 
 def field_values(field, row):
     """The values a row has for a field."""
-    if field == "session.date":
+    if field == "study.date":
         return [row["date"]] if row["date"] else []
     return row["values"][field]
 
@@ -388,12 +388,12 @@ def related(row, level, to):
     """The rows at level `to` that belong with a row at level `level`."""
     if to == level:
         return [row]
-    if to == "subject":
-        return [row["subject"]]
-    if to == "session":
-        return [row["session"]] if level == "scan" else row["sessions"] if level == "subject" else [row]
-    # to == "scan"
-    return row["scans"] if level in ("session", "subject") else [row]
+    if to == "patient":
+        return [row["patient"]]
+    if to == "study":
+        return [row["study"]] if level == "series" else row["studies"] if level == "patient" else [row]
+    # to == "series"
+    return row["series"] if level in ("study", "patient") else [row]
 
 
 def holds(node, level, row):

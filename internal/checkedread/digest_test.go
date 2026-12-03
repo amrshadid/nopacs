@@ -13,7 +13,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// putMetadata puts b as the scan's metadata file on the storage named and
+// putMetadata puts b as the series' metadata file on the storage named and
 // returns its key.
 func (f *fixture) putMetadata(storage string, b []byte) string {
 	f.t.Helper()
@@ -38,7 +38,7 @@ func TestMetadataReadWholeFromAReplicaIsChecked(t *testing.T) {
 	key := f.putMetadata("main", good)
 	f.attach("copy1")
 	f.inStep("copy1")
-	obj := checkedread.Object{Storage: "main", Key: key, SeriesUID: f.series, Path: f.path, SHA256: tenant.SHA256(sha256.Sum256(good))}
+	obj := checkedread.Object{Storage: "main", Key: key, SeriesUID: f.seriesUID, Path: f.path, SHA256: tenant.SHA256(sha256.Sum256(good))}
 	read := func(s *checkedread.Stores) ([]byte, checkedread.Opened, error) {
 		o, err := s.Open(f.ctx, obj, 0, -1)
 		if err != nil {
@@ -71,7 +71,7 @@ func TestMetadataReadWholeFromAReplicaIsChecked(t *testing.T) {
 // digest the catalog keeps, its storage keeping its own SHA-256: a primary
 // that keeps another file turns the read, before its first byte, to a
 // replica in step that keeps the catalog's; a replica in step that keeps
-// another file is recorded as the replica's damage of the scan, and with
+// another file is recorded as the replica's damage of the series, and with
 // no copy keeping the catalog's file the primary's is answered.
 func TestMetadataOtherFileTurnsToTheReplica(t *testing.T) {
 	f := newFixture(t, 1, 64)
@@ -85,7 +85,7 @@ func TestMetadataOtherFileTurnsToTheReplica(t *testing.T) {
 	s, all := f.stores()
 	all["main"].set(func(s *faulty) { s.sum = &other })
 	all["copy1"].set(func(s *faulty) { s.sum = &digest })
-	obj := checkedread.Object{Storage: "main", Key: key, SeriesUID: f.series, Path: f.path, SHA256: digest}
+	obj := checkedread.Object{Storage: "main", Key: key, SeriesUID: f.seriesUID, Path: f.path, SHA256: digest}
 	src := s.Source(obj)
 	if _, err := src.Stat(f.ctx); err != nil {
 		t.Fatalf("Stat of a metadata file the primary keeps otherwise = %v; want the replica's", err)
@@ -104,7 +104,7 @@ func TestMetadataOtherFileTurnsToTheReplica(t *testing.T) {
 	if o, _ := src2.Opened(); o.Storage != "main" || o.Replica {
 		t.Errorf("with every copy keeping another file the read was served by %+v; want the primary", o)
 	}
-	row, err := f.p.ReplicaScan(f.ctx, "copy1", f.series)
+	row, err := f.p.ReplicaSeries(f.ctx, "copy1", f.seriesUID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,11 +113,11 @@ func TestMetadataOtherFileTurnsToTheReplica(t *testing.T) {
 	}
 }
 
-// recordDigest records sum as the catalog's digest of the scan's metadata
+// recordDigest records sum as the catalog's digest of the series' metadata
 // file on "main".
 func (f *fixture) recordDigest(sum tenant.SHA256) {
 	f.t.Helper()
-	if ok, err := f.p.RecordSidecarRewritten(f.ctx, f.series, "main", sum, time.Now()); err != nil || !ok {
+	if ok, err := f.p.RecordSidecarRewritten(f.ctx, f.seriesUID, "main", sum, time.Now()); err != nil || !ok {
 		f.t.Fatalf("RecordSidecarRewritten = %v, %v", ok, err)
 	}
 }
@@ -136,7 +136,7 @@ func TestMetadataRewrittenSinceTheReaderReadTheCatalog(t *testing.T) {
 	f.recordDigest(old)
 	f.attach("copy1")
 	f.inStep("copy1")
-	obj := checkedread.Object{Storage: "main", Key: key, SeriesUID: f.series, Path: f.path, SHA256: old}
+	obj := checkedread.Object{Storage: "main", Key: key, SeriesUID: f.seriesUID, Path: f.path, SHA256: old}
 	f.recordDigest(rewritten)
 	f.inStep("copy1")
 	s, all := f.stores()
@@ -145,7 +145,7 @@ func TestMetadataRewrittenSinceTheReaderReadTheCatalog(t *testing.T) {
 	if _, err := s.Source(obj).Stat(f.ctx); err != nil {
 		t.Fatalf("Stat = %v; want the primary's file answered", err)
 	}
-	row, err := f.p.ReplicaScan(f.ctx, "copy1", f.series)
+	row, err := f.p.ReplicaSeries(f.ctx, "copy1", f.seriesUID)
 	if err != nil {
 		t.Fatal(err)
 	}

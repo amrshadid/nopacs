@@ -203,7 +203,7 @@ func (a *app) switchText(w io.Writer, args []string, validate bool, res *v1.Swit
 		pairs := []output.Pair{
 			{Label: "Switch", Value: replica + " becomes the primary " + primary},
 			{Label: "Ready", Value: ready},
-			{Label: "Scans not in step", Value: strconv.FormatInt(res.GetScansPending(), 10)},
+			{Label: "Series not in step", Value: strconv.FormatInt(res.GetSeriesPending(), 10)},
 			{Label: "Receivers paused", Value: output.Dash(output.Clean(strings.Join(res.GetReceivers(), ", ")))},
 			{Label: "Generation", Value: strconv.FormatInt(res.GetSwitchGeneration(), 10)},
 		}
@@ -227,7 +227,7 @@ func (a *app) switchText(w io.Writer, args []string, validate bool, res *v1.Swit
 	return output.Details(w, a.style(), []output.Pair{
 		{Label: "Switched", Value: replica + " is now the primary " + primary + ", on the place the replica held; the old place is now " + replica + ", a replica of it"},
 		{Label: "Switch time", Value: a.whenOr(res.GetSwitchTime(), "-")},
-		{Label: "Scans drained", Value: strconv.FormatInt(res.GetScansPending(), 10)},
+		{Label: "Series drained", Value: strconv.FormatInt(res.GetSeriesPending(), 10)},
 		{Label: "Writes paused for", Value: pauseText(res.GetPause())},
 		{Label: "Associations refused", Value: strconv.FormatInt(res.GetAssociationsRefused(), 10) + " (each is tried again by its sender)"},
 		{Label: "Generation", Value: strconv.FormatInt(res.GetSwitchGeneration(), 10)},

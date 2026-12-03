@@ -11,7 +11,7 @@ func TestKnownNamesTheAttributesTheTablesHold(t *testing.T) {
 			t.Errorf("%s is an attribute and is not known", a.Keyword)
 		}
 	}
-	for _, k := range []string{"", "echotime", "00180081", "PatientBirthDate", "session.date"} {
+	for _, k := range []string{"", "echotime", "00180081", "PatientBirthDate", "study.date"} {
 		if Known(k) {
 			t.Errorf("%q is known", k)
 		}

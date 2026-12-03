@@ -20,9 +20,9 @@ import (
 	_ "modernc.org/sqlite"             //nolint:depguard // the check runs the compiled SQL on SQLite itself
 )
 
-// scanRow is one row of the scan search table the database checks fill.
-type scanRow struct {
-	id, session     int
+// seriesRow is one row of the series search table the database checks fill.
+type seriesRow struct {
+	id, study       int
 	description     string
 	modality        string
 	thickness       *float64
@@ -31,34 +31,34 @@ type scanRow struct {
 	operators       string // a PN value, its groups separated by "="
 }
 
-// sessionRow is one row of the session search table; date is "" for none.
-type sessionRow struct {
-	id, subject int
+// studyRow is one row of the study search table; date is "" for none.
+type studyRow struct {
+	id, patient int
 	date        string
 }
 
 // fixture is the rows the database checks hold, and the data set routing
-// reads for each scan.
+// reads for each series.
 type fixture struct {
-	subjects []int
-	sessions []sessionRow
-	scans    []scanRow
-	sets     map[int]*dataset.Dataset
+	patients   []int
+	studies    []studyRow
+	seriesList []seriesRow
+	sets       map[int]*dataset.Dataset
 }
 
-// fillerScans is how many plain rows follow the rows written by hand.
-const fillerScans = 3000
+// fillerSeries is how many plain rows follow the rows written by hand.
+const fillerSeries = 3000
 
 // newFixture returns the rows: text with case, accents (composed and
 // decomposed), "_", "%", "[", Greek with a final sigma and Han; NULL
 // numbers, absent makers, protocols and dates; multi-valued attributes
-// and person names with three component groups; then fillerScans plain
+// and person names with three component groups; then fillerSeries plain
 // rows, a third without a slice thickness.
 func newFixture() *fixture {
 	f := func(v float64) *float64 { return &v }
 	fx := &fixture{
-		sessions: []sessionRow{{1, 1, "20240115"}, {2, 1, "20230101"}, {3, 2, "20261101"}, {4, 2, "20250601"}, {5, 3, ""}},
-		scans: []scanRow{
+		studies: []studyRow{{1, 1, "20240115"}, {2, 1, "20230101"}, {3, 2, "20261101"}, {4, 2, "20250601"}, {5, 3, ""}},
+		seriesList: []seriesRow{
 			{1, 1, "T1_MPRAGE", "MR", f(1), "T1W sag", "SIEMENS", `ORIGINAL\PRIMARY\AXIAL`, "Doe^John=山田^太郎=やまだ^たろう"},
 			{2, 1, "Localizer", "MR", f(5), "loc", "", `ORIGINAL\PRIMARY\LOCALIZER`, ""},
 			{3, 2, "CT Head 5mm", "CT", f(5), "head", "GE", `ORIGINAL\PRIMARY\AXIAL`, "Roe^Ann"},
@@ -68,19 +68,19 @@ func newFixture() *fixture {
 			{7, 4, "Müller Straße", "MR", nil, "", "", "", ""},
 			{8, 4, "[MPRAGE] ΟΔΟΣ", "MR", nil, "", "", `DERIVED\PRIMARY`, ""},
 			{9, 4, "山田太郎 οδος", "CT", nil, "", "", "", ""},
-			{10, 5, "plain scan", "MR", f(3), "plain", "GE", "", ""},
+			{10, 5, "plain series", "MR", f(3), "plain", "GE", "", ""},
 		},
-		subjects: []int{1, 2, 3},
+		patients: []int{1, 2, 3},
 		sets:     map[int]*dataset.Dataset{},
 	}
 	modalities := []string{"MR", "CT", "PT", "US", "XA", "NM"}
-	for i := range fillerScans {
-		session := 101 + i/3
+	for i := range fillerSeries {
+		study := 101 + i/3
 		if i%3 == 0 {
 			date := "2020" + pad2(1+i%12) + pad2(1+i%28)
-			fx.sessions = append(fx.sessions, sessionRow{session, 10 + session%40, date})
+			fx.studies = append(fx.studies, studyRow{study, 10 + study%40, date})
 		}
-		r := scanRow{id: 1001 + i, session: session, description: "filler series " + strconv.Itoa(i), modality: modalities[i%6]}
+		r := seriesRow{id: 1001 + i, study: study, description: "filler series " + strconv.Itoa(i), modality: modalities[i%6]}
 		if i%3 != 0 {
 			r.thickness = f(float64(i%7) / 2)
 		}
@@ -96,12 +96,12 @@ func newFixture() *fixture {
 		if i%11 == 0 {
 			r.operators = "Filler^Op" + strconv.Itoa(i%7)
 		}
-		fx.scans = append(fx.scans, r)
+		fx.seriesList = append(fx.seriesList, r)
 	}
 	for s := 10; s < 50; s++ {
-		fx.subjects = append(fx.subjects, s)
+		fx.patients = append(fx.patients, s)
 	}
-	for _, r := range fx.scans {
+	for _, r := range fx.seriesList {
 		fx.sets[r.id] = r.dataSet()
 	}
 	return fx
@@ -111,7 +111,7 @@ func newFixture() *fixture {
 func pad2(n int) string { return strconv.Itoa(100 + n)[1:] }
 
 // dataSet returns a row as the data set routing would read.
-func (r scanRow) dataSet() *dataset.Dataset {
+func (r seriesRow) dataSet() *dataset.Dataset {
 	ds := dataset.NewDataset()
 	add := func(g, e uint16, vr dataelem.VR, v string) {
 		if v != "" {
@@ -130,14 +130,14 @@ func (r scanRow) dataSet() *dataset.Dataset {
 	return ds
 }
 
-// session returns a session's row.
-func (fx *fixture) session(id int) sessionRow {
-	for _, s := range fx.sessions {
+// study returns a study's row.
+func (fx *fixture) study(id int) studyRow {
+	for _, s := range fx.studies {
 		if s.id == id {
 			return s
 		}
 	}
-	return sessionRow{}
+	return studyRow{}
 }
 
 // related returns the ids of the rows at level to that belong with the row
@@ -145,32 +145,32 @@ func (fx *fixture) session(id int) sessionRow {
 func (fx *fixture) related(from, to Level, id int) []int {
 	var out []int
 	switch {
-	case from == LevelSession && to == LevelScan:
-		for _, r := range fx.scans {
-			if r.session == id {
+	case from == LevelStudy && to == LevelSeries:
+		for _, r := range fx.seriesList {
+			if r.study == id {
 				out = append(out, r.id)
 			}
 		}
-	case from == LevelScan && to == LevelSession:
-		for _, r := range fx.scans {
+	case from == LevelSeries && to == LevelStudy:
+		for _, r := range fx.seriesList {
 			if r.id == id {
-				out = append(out, r.session)
+				out = append(out, r.study)
 			}
 		}
-	case from == LevelSubject && to == LevelSession:
-		for _, s := range fx.sessions {
-			if s.subject == id {
+	case from == LevelPatient && to == LevelStudy:
+		for _, s := range fx.studies {
+			if s.patient == id {
 				out = append(out, s.id)
 			}
 		}
-	case from == LevelSession && to == LevelSubject:
-		out = append(out, fx.session(id).subject)
+	case from == LevelStudy && to == LevelPatient:
+		out = append(out, fx.study(id).patient)
 	}
 	return out
 }
 
 // holds is the reference answer: a leaf as routing evaluates it over the
-// row (the scan's data set, or the session's and subject's catalog
+// row (the series' data set, or the study's and patient's catalog
 // fields), and "has" over the rows that belong with it.
 func (fx *fixture) holds(t *testing.T, n Node, level Level, id int) bool {
 	t.Helper()
@@ -202,17 +202,17 @@ func (fx *fixture) holds(t *testing.T, n Node, level Level, id int) bool {
 		}
 		return some
 	case *Leaf:
-		s := Subject{Dataset: dataset.NewDataset(), Catalog: func(name string) (string, bool, error) {
+		s := Input{Dataset: dataset.NewDataset(), Catalog: func(name string) (string, bool, error) {
 			switch {
-			case level == LevelSession && name == "session.date":
-				d := fx.session(id).date
+			case level == LevelStudy && name == "study.date":
+				d := fx.study(id).date
 				return d, d != "", nil
-			case level == LevelSubject && name == "subject.label":
+			case level == LevelPatient && name == "patient.label":
 				return "SUBJ-" + strconv.Itoa(id), true, nil
 			}
 			return "", false, errors.New("no such field")
 		}}
-		if level == LevelScan {
+		if level == LevelSeries {
 			s.Dataset = fx.sets[id]
 		}
 		r, err := Eval(n, s)
@@ -229,16 +229,16 @@ func (fx *fixture) holds(t *testing.T, n Node, level Level, id int) bool {
 func (fx *fixture) ids(level Level) []int {
 	var out []int
 	switch level {
-	case LevelScan:
-		for _, r := range fx.scans {
+	case LevelSeries:
+		for _, r := range fx.seriesList {
 			out = append(out, r.id)
 		}
-	case LevelSession:
-		for _, s := range fx.sessions {
+	case LevelStudy:
+		for _, s := range fx.studies {
 			out = append(out, s.id)
 		}
-	case LevelSubject:
-		out = append(out, fx.subjects...)
+	case LevelPatient:
+		out = append(out, fx.patients...)
 	}
 	slices.Sort(out)
 	return out
@@ -255,67 +255,67 @@ type checked struct {
 // "[" in prefixes and patterns, multi-valued attributes and person names,
 // and "has" and "every" up and down the levels.
 var conditions = []checked{
-	{`Modality == "MR"`, LevelScan},
-	{`Modality = "mr"`, LevelScan},
-	{`Modality in ("CT", "PT")`, LevelScan},
-	{`SliceThickness >= 2`, LevelScan},
-	{`SliceThickness between 0.9 and 1`, LevelScan},
-	{`SliceThickness absent`, LevelScan},
-	{`SliceThickness present and Modality == "MR"`, LevelScan},
-	{`Modality == "MR" and not SliceThickness = 5`, LevelScan},
-	{`Modality == "MR" and not SliceThickness in (1, 5)`, LevelScan},
-	{`Modality == "CT" and not SliceThickness between 1 and 3`, LevelScan},
-	{`Modality == "MR" and not (SliceThickness between 0.5 and 1 or Manufacturer in ("GE"))`, LevelScan},
-	{`not Manufacturer == "GE" and Modality == "MR"`, LevelScan},
-	{`SeriesDescription prefix "T1_"`, LevelScan},
-	{`SeriesDescription prefix "T1"`, LevelScan},
-	{`SeriesDescription prefix "[MPR"`, LevelScan},
-	{`SeriesDescription nocase prefix "t1"`, LevelScan},
-	{`SeriesDescription nocase prefix "müller"`, LevelScan},
-	{`SeriesDescription = "MÜLLER STRASSE"`, LevelScan},
-	{`SeriesDescription like "T1_*"`, LevelScan},
-	{`SeriesDescription like "T1?MPRAGE"`, LevelScan},
-	{`SeriesDescription like "M??ller*"`, LevelScan},
-	{`SeriesDescription like "*Stra?e"`, LevelScan},
-	{`SeriesDescription nocase like "*mprage*"`, LevelScan},
-	{`SeriesDescription nocase like "*[mprage]*"`, LevelScan},
-	{`SeriesDescription like "*MPRAGE"`, LevelScan},
-	{`SeriesDescription contains "mprage"`, LevelScan},
-	{`SeriesDescription contains "unï"`, LevelScan},
-	{`SeriesDescription contains "100%"`, LevelScan},
-	{`SeriesDescription contains "_mprage"`, LevelScan},
-	{`SeriesDescription contains "[mpr"`, LevelScan},
-	{`SeriesDescription contains "ΟΔΟΣ"`, LevelScan},
-	{`SeriesDescription contains "山田太"`, LevelScan},
-	{`ProtocolName words "sag t1w"`, LevelScan},
-	{`ProtocolName present`, LevelScan},
-	{`ProtocolName present and Modality == "MR"`, LevelScan},
-	{`ProtocolName absent and Modality == "CT"`, LevelScan},
-	{`Modality == "MR" or SliceThickness = 5`, LevelScan},
-	{`ImageType == "AXIAL"`, LevelScan},
-	{`ImageType nocase in ("derived", "localizer")`, LevelScan},
-	{`ImageType prefix "LOC"`, LevelScan},
-	{`Modality == "MR" and not ImageType == "PRIMARY"`, LevelScan},
-	{`ImageType absent and Modality == "MR"`, LevelScan},
-	{`OperatorsName == "山田^太郎"`, LevelScan},
-	{`OperatorsName = "doe^jane"`, LevelScan},
-	{`OperatorsName nocase prefix "doe"`, LevelScan},
-	{`has session (session.date between 2024-01-01 and 2024-12-31) and Modality == "MR"`, LevelScan},
-	{`has session (session.date >= 2026-01-01)`, LevelScan},
-	{`has scan (Modality == "CT")`, LevelSession},
-	{`every scan (Modality == "MR")`, LevelSession},
-	{`has scan (Modality == "MR") and has scan (Modality == "CT")`, LevelSession},
-	{`session.date >= 2024-01-01 and not has scan (Modality == "PT")`, LevelSession},
-	{`every scan (SliceThickness <= 1 or SliceThickness absent)`, LevelSession},
-	{`has scan (ImageType == "DERIVED")`, LevelSession},
-	{`session.date absent and has scan (Modality == "MR")`, LevelSession},
-	{`has subject (subject.label = "subj-1")`, LevelSession},
-	{`has session (has scan (Modality == "CT"))`, LevelSubject},
-	{`every session (session.date >= 2024-01-01)`, LevelSubject},
+	{`Modality == "MR"`, LevelSeries},
+	{`Modality = "mr"`, LevelSeries},
+	{`Modality in ("CT", "PT")`, LevelSeries},
+	{`SliceThickness >= 2`, LevelSeries},
+	{`SliceThickness between 0.9 and 1`, LevelSeries},
+	{`SliceThickness absent`, LevelSeries},
+	{`SliceThickness present and Modality == "MR"`, LevelSeries},
+	{`Modality == "MR" and not SliceThickness = 5`, LevelSeries},
+	{`Modality == "MR" and not SliceThickness in (1, 5)`, LevelSeries},
+	{`Modality == "CT" and not SliceThickness between 1 and 3`, LevelSeries},
+	{`Modality == "MR" and not (SliceThickness between 0.5 and 1 or Manufacturer in ("GE"))`, LevelSeries},
+	{`not Manufacturer == "GE" and Modality == "MR"`, LevelSeries},
+	{`SeriesDescription prefix "T1_"`, LevelSeries},
+	{`SeriesDescription prefix "T1"`, LevelSeries},
+	{`SeriesDescription prefix "[MPR"`, LevelSeries},
+	{`SeriesDescription nocase prefix "t1"`, LevelSeries},
+	{`SeriesDescription nocase prefix "müller"`, LevelSeries},
+	{`SeriesDescription = "MÜLLER STRASSE"`, LevelSeries},
+	{`SeriesDescription like "T1_*"`, LevelSeries},
+	{`SeriesDescription like "T1?MPRAGE"`, LevelSeries},
+	{`SeriesDescription like "M??ller*"`, LevelSeries},
+	{`SeriesDescription like "*Stra?e"`, LevelSeries},
+	{`SeriesDescription nocase like "*mprage*"`, LevelSeries},
+	{`SeriesDescription nocase like "*[mprage]*"`, LevelSeries},
+	{`SeriesDescription like "*MPRAGE"`, LevelSeries},
+	{`SeriesDescription contains "mprage"`, LevelSeries},
+	{`SeriesDescription contains "unï"`, LevelSeries},
+	{`SeriesDescription contains "100%"`, LevelSeries},
+	{`SeriesDescription contains "_mprage"`, LevelSeries},
+	{`SeriesDescription contains "[mpr"`, LevelSeries},
+	{`SeriesDescription contains "ΟΔΟΣ"`, LevelSeries},
+	{`SeriesDescription contains "山田太"`, LevelSeries},
+	{`ProtocolName words "sag t1w"`, LevelSeries},
+	{`ProtocolName present`, LevelSeries},
+	{`ProtocolName present and Modality == "MR"`, LevelSeries},
+	{`ProtocolName absent and Modality == "CT"`, LevelSeries},
+	{`Modality == "MR" or SliceThickness = 5`, LevelSeries},
+	{`ImageType == "AXIAL"`, LevelSeries},
+	{`ImageType nocase in ("derived", "localizer")`, LevelSeries},
+	{`ImageType prefix "LOC"`, LevelSeries},
+	{`Modality == "MR" and not ImageType == "PRIMARY"`, LevelSeries},
+	{`ImageType absent and Modality == "MR"`, LevelSeries},
+	{`OperatorsName == "山田^太郎"`, LevelSeries},
+	{`OperatorsName = "doe^jane"`, LevelSeries},
+	{`OperatorsName nocase prefix "doe"`, LevelSeries},
+	{`has study (study.date between 2024-01-01 and 2024-12-31) and Modality == "MR"`, LevelSeries},
+	{`has study (study.date >= 2026-01-01)`, LevelSeries},
+	{`has series (Modality == "CT")`, LevelStudy},
+	{`every series (Modality == "MR")`, LevelStudy},
+	{`has series (Modality == "MR") and has series (Modality == "CT")`, LevelStudy},
+	{`study.date >= 2024-01-01 and not has series (Modality == "PT")`, LevelStudy},
+	{`every series (SliceThickness <= 1 or SliceThickness absent)`, LevelStudy},
+	{`has series (ImageType == "DERIVED")`, LevelStudy},
+	{`study.date absent and has series (Modality == "MR")`, LevelStudy},
+	{`has patient (patient.label = "subj-1")`, LevelStudy},
+	{`has study (has series (Modality == "CT"))`, LevelPatient},
+	{`every study (study.date >= 2024-01-01)`, LevelPatient},
 }
 
 // tableKeys are the key column of each level's table.
-var tableKeys = map[Level]string{LevelSubject: "subject_id", LevelSession: "session_id", LevelScan: "scan_id"}
+var tableKeys = map[Level]string{LevelPatient: "patient_id", LevelStudy: "study_id", LevelSeries: "series_id"}
 
 // schema is the test's search tables, with an index for each index the
 // registry declares and on each join column, in SQL both databases read;
@@ -323,25 +323,25 @@ var tableKeys = map[Level]string{LevelSubject: "subject_id", LevelSession: "sess
 func schema(collate string) []string {
 	text := " TEXT" + collate
 	stmts := []string{
-		`CREATE TABLE subject_search (subject_id INTEGER PRIMARY KEY, label` + text + `, label_folded` + text + `)`,
-		`CREATE TABLE session_search (session_id INTEGER PRIMARY KEY, subject_id INTEGER, study_date` + text + `, study_time` + text + `, calling_ae` + text + `)`,
-		`CREATE TABLE scan_search (scan_id INTEGER PRIMARY KEY, session_id INTEGER, subject_id INTEGER,
+		`CREATE TABLE patient_search (patient_id INTEGER PRIMARY KEY, label` + text + `, label_folded` + text + `)`,
+		`CREATE TABLE study_search (study_id INTEGER PRIMARY KEY, patient_id INTEGER, study_date` + text + `, study_time` + text + `, calling_ae` + text + `)`,
+		`CREATE TABLE series_search (series_id INTEGER PRIMARY KEY, study_id INTEGER, patient_id INTEGER,
 			series_description` + text + `, series_description_folded` + text + `, modality` + text + `, modality_folded` + text + `,
 			slice_thickness DOUBLE PRECISION, protocol_name` + text + `, protocol_name_folded` + text + `, manufacturer` + text + `,
 			acquisition_datetime` + text + `, csa_0029_10` + text + `)`,
-		`CREATE TABLE scan_search_image_type (scan_id INTEGER, image_type` + text + `, image_type_folded` + text + `)`,
-		`CREATE TABLE scan_search_operators_name (scan_id INTEGER, operators_name` + text + `, operators_name_folded` + text + `)`,
+		`CREATE TABLE series_search_image_type (series_id INTEGER, image_type` + text + `, image_type_folded` + text + `)`,
+		`CREATE TABLE series_search_operators_name (series_id INTEGER, operators_name` + text + `, operators_name_folded` + text + `)`,
 	}
 	for _, ix := range []struct {
 		table string
 		cols  []string
 	}{
-		{"subject_search", []string{"label", "label_folded"}},
-		{"session_search", []string{"subject_id", "study_date", "study_time", "calling_ae"}},
-		{"scan_search", []string{"session_id", "subject_id", "series_description", "series_description_folded", "modality", "modality_folded",
+		{"patient_search", []string{"label", "label_folded"}},
+		{"study_search", []string{"patient_id", "study_date", "study_time", "calling_ae"}},
+		{"series_search", []string{"study_id", "patient_id", "series_description", "series_description_folded", "modality", "modality_folded",
 			"slice_thickness", "protocol_name_folded", "acquisition_datetime", "csa_0029_10"}},
-		{"scan_search_image_type", []string{"scan_id", "image_type", "image_type_folded"}},
-		{"scan_search_operators_name", []string{"scan_id", "operators_name", "operators_name_folded"}},
+		{"series_search_image_type", []string{"series_id", "image_type", "image_type_folded"}},
+		{"series_search_operators_name", []string{"series_id", "operators_name", "operators_name_folded"}},
 	} {
 		for _, c := range ix.cols {
 			stmts = append(stmts, `CREATE INDEX `+ix.table+`_`+c+` ON `+ix.table+` (`+c+`)`)
@@ -375,28 +375,28 @@ func fill(t *testing.T, db *sql.DB, fx *fixture, d Dialect) {
 		return s
 	}
 	folded := func(s string) any { return nullable(Fold(s)) }
-	for _, s := range fx.subjects {
+	for _, s := range fx.patients {
 		label := "SUBJ-" + strconv.Itoa(s)
-		insert("subject_search", "subject_id, label, label_folded", s, label, Fold(label))
+		insert("patient_search", "patient_id, label, label_folded", s, label, Fold(label))
 	}
-	for _, s := range fx.sessions {
-		insert("session_search", "session_id, subject_id, study_date", s.id, s.subject, nullable(s.date))
+	for _, s := range fx.studies {
+		insert("study_search", "study_id, patient_id, study_date", s.id, s.patient, nullable(s.date))
 	}
 	multi := []struct {
 		table, cols string
 		field       Field
 	}{
-		{"scan_search_image_type", "scan_id, image_type, image_type_folded", mustField(t, "ImageType")},
-		{"scan_search_operators_name", "scan_id, operators_name, operators_name_folded", mustField(t, "OperatorsName")},
+		{"series_search_image_type", "series_id, image_type, image_type_folded", mustField(t, "ImageType")},
+		{"series_search_operators_name", "series_id, operators_name, operators_name_folded", mustField(t, "OperatorsName")},
 	}
-	for _, r := range fx.scans {
+	for _, r := range fx.seriesList {
 		var th any
 		if r.thickness != nil {
 			th = *r.thickness
 		}
-		insert("scan_search", "scan_id, session_id, subject_id, series_description, series_description_folded, modality, modality_folded, "+
+		insert("series_search", "series_id, study_id, patient_id, series_description, series_description_folded, modality, modality_folded, "+
 			"slice_thickness, protocol_name, protocol_name_folded, manufacturer",
-			r.id, r.session, fx.session(r.session).subject, nullable(r.description), folded(r.description), nullable(r.modality), folded(r.modality),
+			r.id, r.study, fx.study(r.study).patient, nullable(r.description), folded(r.description), nullable(r.modality), folded(r.modality),
 			th, nullable(r.protocol), folded(r.protocol), nullable(r.maker))
 		for _, m := range multi {
 			vals, err := Values(fx.sets[r.id], m.field, false)
@@ -415,10 +415,10 @@ func fill(t *testing.T, db *sql.DB, fx *fixture, d Dialect) {
 
 // checkDatabase fills the database (prepare finishes what the database
 // needs after), compares its answers with the reference's, so search and
-// routing mean the same by one condition, and checks with scans, which
+// routing mean the same by one condition, and checks with series, which
 // returns the lines of a condition's plan that read a table whole, that no
 // condition the compiler serves is answered so.
-func checkDatabase(t *testing.T, db *sql.DB, d Dialect, prepare func(), scans func(q SQL) []string) {
+func checkDatabase(t *testing.T, db *sql.DB, d Dialect, prepare func(), seriesList func(q SQL) []string) {
 	fx := newFixture()
 	fill(t, db, fx, d)
 	prepare()
@@ -443,7 +443,7 @@ func checkDatabase(t *testing.T, db *sql.DB, d Dialect, prepare func(), scans fu
 		if got := answer(t, db, q, tableKeys[k.level]); !slices.Equal(got, want) {
 			t.Errorf("%q: the database selects %v, routing %v", k.cond, short(got), short(want))
 		}
-		if bad := scans(q); len(bad) > 0 {
+		if bad := seriesList(q); len(bad) > 0 {
 			t.Errorf("%q reads a table whole: %s\n%s", k.cond, strings.Join(bad, "; "), q.Where)
 		}
 	}
@@ -454,7 +454,7 @@ func checkDatabase(t *testing.T, db *sql.DB, d Dialect, prepare func(), scans fu
 // routing selects, and its query plan reads no table whole (no "SCAN" of a
 // table; an FTS5 table is searched through its index). The tables are not
 // analyzed, so the planner takes an index wherever one can serve, and a
-// scan in the plan means none could.
+// series in the plan means none could.
 func TestSQLiteAnswersAsRouting(t *testing.T) {
 	db, err := sql.Open("sqlite", ":memory:")
 	if err != nil {
@@ -463,8 +463,8 @@ func TestSQLiteAnswersAsRouting(t *testing.T) {
 	defer func() { _ = db.Close() }()
 	db.SetMaxOpenConns(1)
 	stmts := append(schema(""),
-		`CREATE VIRTUAL TABLE scan_search_description_fts USING fts5(series_description_folded, content='scan_search', content_rowid='scan_id', tokenize='trigram')`,
-		`CREATE VIRTUAL TABLE scan_search_protocol_fts USING fts5(protocol_name_folded, content='scan_search', content_rowid='scan_id', tokenize='trigram')`)
+		`CREATE VIRTUAL TABLE series_search_description_fts USING fts5(series_description_folded, content='series_search', content_rowid='series_id', tokenize='trigram')`,
+		`CREATE VIRTUAL TABLE series_search_protocol_fts USING fts5(protocol_name_folded, content='series_search', content_rowid='series_id', tokenize='trigram')`)
 	for _, s := range stmts {
 		if _, err := db.Exec(s); err != nil {
 			t.Fatalf("%s: %v", s, err)
@@ -472,8 +472,8 @@ func TestSQLiteAnswersAsRouting(t *testing.T) {
 	}
 	prepare := func() {
 		for _, s := range []string{
-			`INSERT INTO scan_search_description_fts(scan_search_description_fts) VALUES ('rebuild')`,
-			`INSERT INTO scan_search_protocol_fts(scan_search_protocol_fts) VALUES ('rebuild')`,
+			`INSERT INTO series_search_description_fts(series_search_description_fts) VALUES ('rebuild')`,
+			`INSERT INTO series_search_protocol_fts(series_search_protocol_fts) VALUES ('rebuild')`,
 		} {
 			if _, err := db.Exec(s); err != nil {
 				t.Fatal(err)
@@ -519,15 +519,15 @@ func TestPostgresAnswersAsRouting(t *testing.T) {
 		t.Fatal(err)
 	}
 	stmts := append(schema(` COLLATE "C"`),
-		`CREATE INDEX ON scan_search USING gin (series_description_folded gin_trgm_ops)`,
-		`CREATE INDEX ON scan_search USING gin (protocol_name_folded gin_trgm_ops)`)
+		`CREATE INDEX ON series_search USING gin (series_description_folded gin_trgm_ops)`,
+		`CREATE INDEX ON series_search USING gin (protocol_name_folded gin_trgm_ops)`)
 	for _, s := range stmts {
 		if _, err := db.Exec(s); err != nil {
 			t.Fatalf("%s: %v", s, err)
 		}
 	}
 	prepare := func() {
-		for _, s := range []string{`ANALYZE subject_search, session_search, scan_search, scan_search_image_type, scan_search_operators_name`, `SET enable_seqscan = off`} {
+		for _, s := range []string{`ANALYZE patient_search, study_search, series_search, series_search_image_type, series_search_operators_name`, `SET enable_seqscan = off`} {
 			if _, err := db.Exec(s); err != nil {
 				t.Fatal(err)
 			}

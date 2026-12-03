@@ -33,7 +33,7 @@ func tenantActions(c *ctx, name string) []action {
 		{key: "w", help: "jobs", need: v1.Role_ROLE_READER, do: open(newJobList)},
 		{key: "e", help: "receptions", need: v1.Role_ROLE_READER, do: open(newReceptionList)},
 		{key: "h", help: "quarantine", need: v1.Role_ROLE_READER, do: open(newQuarantineList)},
-		{key: "c", help: "catalog", need: v1.Role_ROLE_READER, do: open(newSubjectList)},
+		{key: "c", help: "catalog", need: v1.Role_ROLE_READER, do: open(newPatientList)},
 		{key: "b", help: "replicas", need: v1.Role_ROLE_READER, do: open(newReplicaList)},
 		{key: "y", help: "transfers", need: v1.Role_ROLE_OPERATOR, do: open(newTransferList)},
 		{key: "i", help: "retention", need: v1.Role_ROLE_READER, do: open(newRuleList)},
@@ -193,7 +193,7 @@ func flowPanel(c *ctx, st *v1.TenantStatus) panelSpec {
 	}}
 }
 
-// carePanel is each replica as a bar of the scans it holds in step, and where
+// carePanel is each replica as a bar of the series it holds in step, and where
 // retention stands.
 func carePanel(c *ctx, st *v1.TenantStatus) panelSpec {
 	return panelSpec{title: "Replicas and retention", lines: func(inner int) []string {
@@ -207,7 +207,7 @@ func carePanel(c *ctx, st *v1.TenantStatus) panelSpec {
 			lines = append(lines, replicaMeter(c, r, nameW, inner)...)
 		}
 		if rs := st.GetRetention(); rs != nil {
-			v := num(rs.GetRules()) + " rule(s), " + num(rs.GetSessionsDue()) + " session(s) due, " + num(rs.GetActiveHolds()) + " hold(s)"
+			v := num(rs.GetRules()) + " rule(s), " + num(rs.GetStudiesDue()) + " studies due, " + num(rs.GetActiveHolds()) + " hold(s)"
 			if rs.GetPaused() {
 				v += ", " + c.st.bad("paused") + ": " + rs.GetPauseReason()
 			}
@@ -217,24 +217,24 @@ func carePanel(c *ctx, st *v1.TenantStatus) panelSpec {
 	}}
 }
 
-// replicaMeter draws a replica as a bar of its scans in step out of all it
+// replicaMeter draws a replica as a bar of its series in step out of all it
 // should hold, with the numbers under it.
 func replicaMeter(c *ctx, r *v1.ReplicaStatus, nameW, inner int) []string {
-	total := r.GetScansInStep() + r.GetScansPending() + r.GetScansCopying()
+	total := r.GetSeriesInStep() + r.GetSeriesPending() + r.GetSeriesCopying()
 	t := toneGood
-	if r.GetScansPending()+r.GetScansCopying() > 0 {
+	if r.GetSeriesPending()+r.GetSeriesCopying() > 0 {
 		t = toneWarn
 	}
-	if r.GetScansDamaged() > 0 {
+	if r.GetSeriesDamaged() > 0 {
 		t = toneBad
 	}
-	words := num(r.GetScansInStep()) + " of " + num(total) + " scans in step, copy of " + clean(r.GetPrimary())
-	if r.GetScansDamaged() > 0 {
-		words += ", " + num(r.GetScansDamaged()) + " damaged"
+	words := num(r.GetSeriesInStep()) + " of " + num(total) + " series in step, copy of " + clean(r.GetPrimary())
+	if r.GetSeriesDamaged() > 0 {
+		words += ", " + num(r.GetSeriesDamaged()) + " damaged"
 	}
 	bar := ""
 	if total > 0 {
-		bar = percentBar(r.GetScansInStep(), total, barCells)
+		bar = percentBar(r.GetSeriesInStep(), total, barCells)
 	}
 	return meterRows(c, trunc(clean(r.GetReplica()), nameW), nameW, bar, words, t, inner)
 }

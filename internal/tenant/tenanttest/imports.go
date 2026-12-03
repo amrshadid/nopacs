@@ -91,7 +91,7 @@ func (e *ienv) newImport(id, path string) tenant.Job {
 	return j
 }
 
-// newImportStarting makes an import job of the path, at T0, whose sessions
+// newImportStarting makes an import job of the path, at T0, whose studies
 // count their retention from start.
 func (e *ienv) newImportStarting(id, path string, start time.Time) tenant.Job {
 	e.Helper()
@@ -146,8 +146,8 @@ func (e *ienv) endWalk(w tenant.Work, now time.Time) tenant.Job {
 
 // importFile returns received file n of study for the reception, handed in
 // by the unit w from path: no association brought it.
-func importFile(r tenant.Reception, study, n int, w tenant.Work, path string) tenant.ReceivedFile {
-	f := file(r, study, n)
+func importFile(r tenant.Reception, studyUID, n int, w tenant.Work, path string) tenant.ReceivedFile {
+	f := file(r, studyUID, n)
 	f.Association = ""
 	f.Import = &tenant.ImportArrival{Fence: w.Fence(), Path: path, Size: f.Size}
 	return f
@@ -172,8 +172,8 @@ func held(id string, f tenant.ReceivedFile, reason tenant.QuarantineReason, deta
 	return q
 }
 
-// badLabel is the details of a file held for a subject label it lacks.
-var badLabel = map[string]string{"label": "subject", "fault": "empty"}
+// badLabel is the details of a file held for a patient label it lacks.
+var badLabel = map[string]string{"label": "patient", "fault": "empty"}
 
 // hold records the records, failing the test on an error.
 func (e *ienv) hold(files ...tenant.QuarantinedFile) {
@@ -285,7 +285,7 @@ func testImportCreate(e *ienv) {
 	e.setupImport()
 	j := e.newImport("imp1", "proj")
 	if j.Kind != tenant.JobImport || j.State != tenant.JobQueued || j.Receiver != importReceiver || j.Sender != "" ||
-		j.Import == nil || j.Import.Path != "proj" || j.Import.Counts.Units != 1 || j.Counts.Scans != 1 || j.Counts.Listed {
+		j.Import == nil || j.Import.Path != "proj" || j.Import.Counts.Units != 1 || j.Counts.Series != 1 || j.Counts.Listed {
 		e.Fatalf("CreateImportJob = %+v (import %+v), want a queued import job of one unit", j, j.Import)
 	}
 	e.reconciled("a job made", "imp1")
@@ -307,7 +307,7 @@ func testImportCreate(e *ienv) {
 	if err != nil && strings.Contains(err.Error(), "PATIENT") {
 		e.Errorf("the refusal of a path repeats it: %v", err)
 	}
-	m := tenant.ImportMap{KeyColumns: []string{"label"}, ValueColumn: "subject_label", KeyParts: []string{"session"}, Gives: "subject"}
+	m := tenant.ImportMap{KeyColumns: []string{"label"}, ValueColumn: "subject_label", KeyParts: []string{"study"}, Gives: "patient"}
 	csv := []byte("label,subject_label\nS1,P1\n")
 	_, err = e.p.CreateImportJob(e.ctx, tenant.NewImportJob{ID: "imp6", Receiver: importReceiver, Path: "maps", MapCSV: csv, Map: m,
 		FailuresKept: tenant.MinFailuresKept, Created: T0}, e.audit(), nil)
@@ -315,7 +315,7 @@ func testImportCreate(e *ienv) {
 	full, err := e.p.ImportJob(e.ctx, "imp6")
 	e.ok("ImportJob", err)
 	if string(full.Import.MapCSV) != string(csv) || !slices.Equal(full.Import.Map.KeyColumns, m.KeyColumns) ||
-		full.Import.Map.Gives != "subject" || !slices.Equal(full.Import.Map.KeyParts, m.KeyParts) {
+		full.Import.Map.Gives != "patient" || !slices.Equal(full.Import.Map.KeyParts, m.KeyParts) {
 		e.Errorf("ImportJob's import = %+v, want the map as given", full.Import)
 	}
 	plain, err := e.p.Job(e.ctx, "imp6")
@@ -328,7 +328,7 @@ func testImportCreate(e *ienv) {
 	jobs, _, err := e.p.ListJobs(e.ctx, tenant.JobFilter{}, master.Page{Limit: 10})
 	e.ok("ListJobs", err)
 	for _, l := range jobs {
-		if l.Kind != tenant.JobImport || l.Import == nil || l.Counts.Scans != 1 {
+		if l.Kind != tenant.JobImport || l.Import == nil || l.Counts.Series != 1 {
 			e.Errorf("ListJobs answered %+v, want import jobs with their counts", l)
 		}
 	}

@@ -17,8 +17,8 @@ import (
 
 // newTransfer builds the transfer noun.
 func (a *app) newTransfer() *cobra.Command {
-	return group("transfer", "Copy or move a subject or a session into another tenant",
-		`A transfer reads the archived bytes of a subject or a session of one tenant
+	return group("transfer", "Copy or move a patient or a study into another tenant",
+		`A transfer reads the archived bytes of a patient or a study of one tenant
 and hands them to a receiver of type job of another, so the target's own
 routing, de-identification profile, naming rule and checks apply and its labels
 are its own. It is a job of the source tenant, in four steps the database
@@ -47,9 +47,9 @@ func transferStepText(s v1.TransferStep) string {
 // transferDetails lists one transfer as labeled values.
 func (a *app) transferDetails(t *v1.Transfer) []output.Pair {
 	j := t.GetJob()
-	what := t.GetSubjectLabel()
-	if t.GetSessionLabel() != "" {
-		what += "/" + t.GetSessionLabel()
+	what := t.GetPatientLabel()
+	if t.GetStudyLabel() != "" {
+		what += "/" + t.GetStudyLabel()
 	}
 	mode := "copy"
 	if t.GetMove() {
@@ -89,8 +89,8 @@ func (a *app) transferPreviewOut(w io.Writer, p *v1.TransferPreview) error {
 		deid = "yes"
 	}
 	return output.Details(w, a.style(), []output.Pair{
-		{Label: "Sessions", Value: strconv.FormatInt(p.GetSessions(), 10)},
-		{Label: "Scans", Value: strconv.FormatInt(p.GetScans(), 10)},
+		{Label: "Studies", Value: strconv.FormatInt(p.GetStudies(), 10)},
+		{Label: "Series", Value: strconv.FormatInt(p.GetSeries(), 10)},
 		{Label: "Instances", Value: strconv.FormatInt(p.GetInstances(), 10)},
 		{Label: "Bytes", Value: output.Bytes(p.GetBytes())},
 		{Label: "Through the receiver", Value: output.Clean(p.GetReceiver())},
@@ -104,9 +104,9 @@ func (a *app) newTransferCreate() *cobra.Command {
 	var to, via, reason, idempotencyKey string
 	var move, preview, yes, wait bool
 	cmd := &cobra.Command{
-		Use:   "create <tenant> <subject>[/<session>] --to TENANT --reason TEXT [--move] [--via RECEIVER] [--preview] [--yes] [--wait]",
-		Short: "Copy or move a subject or a session into another tenant, as a job",
-		Long: `Copy a subject, or one of its sessions, of the tenant into the tenant named by
+		Use:   "create <tenant> <patient>[/<study>] --to TENANT --reason TEXT [--move] [--via RECEIVER] [--preview] [--yes] [--wait]",
+		Short: "Copy or move a patient or a study into another tenant, as a job",
+		Long: `Copy a patient, or one of its studies, of the tenant into the tenant named by
 --to, or with --move move it: the source is deleted once every instance is
 confirmed in the target. The target's receiver is its only enabled receiver of
 type job, or the one --via names.
@@ -123,9 +123,9 @@ and "job watch" follow it, "job failures" lists each instance that failed and
 why, and "job cancel" stops it (what was copied stays in the target). With
 --wait the command follows the job until it ends, as "job watch" does, with its
 exit codes.`,
-		Example: `  nopacs transfer create lab1 sub-0017/ses-1 --to lab2 --reason "study belongs to the trial in lab2" --preview
-  nopacs transfer create lab1 sub-0017 --to lab2 --reason "consent moved to lab2" --move --yes --wait
-  nopacs transfer create lab1 sub-0017/ses-1 --to lab2 --via from-lab1 --reason "second reading"`,
+		Example: `  nopacs transfer create lab1 pat-0017/stu-1 --to lab2 --reason "study belongs to the trial in lab2" --preview
+  nopacs transfer create lab1 pat-0017 --to lab2 --reason "consent moved to lab2" --move --yes --wait
+  nopacs transfer create lab1 pat-0017/stu-1 --to lab2 --via from-lab1 --reason "second reading"`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			if err := checkReason(reason); err != nil {
@@ -135,17 +135,17 @@ exit codes.`,
 				return fault.New(fault.Invalid, "--to names the tenant to transfer into")
 			}
 			parts := []string{""}
-			id := refID(args[1], "subject", "session")
+			id := refID(args[1], "patient", "study")
 			if id == "" {
 				var err error
-				if parts, err = splitRef(args[1], 1, 2, "<subject> or <subject>/<session>, or an id"); err != nil {
+				if parts, err = splitRef(args[1], 1, 2, "<patient> or <patient>/<study>, or an id"); err != nil {
 					return err
 				}
 			}
-			req := &v1.CreateTransferRequest{Tenant: args[0], SubjectLabel: parts[0], TargetTenant: to, Receiver: via, Move: move, Reason: reason,
+			req := &v1.CreateTransferRequest{Tenant: args[0], PatientLabel: parts[0], TargetTenant: to, Receiver: via, Move: move, Reason: reason,
 				IdempotencyKey: idempotencyKey, Id: id}
 			if len(parts) > 1 {
-				req.SessionLabel = parts[1]
+				req.StudyLabel = parts[1]
 			}
 			c, closeClient, err := a.open(cmd)
 			if err != nil {
@@ -273,9 +273,9 @@ func (a *app) newTransferList() *cobra.Command {
 			return listOut(a, "transfers", ts, more, func() error {
 				rows := make([][]string, 0, len(ts))
 				for _, t := range ts {
-					what := t.GetSubjectLabel()
-					if t.GetSessionLabel() != "" {
-						what += "/" + t.GetSessionLabel()
+					what := t.GetPatientLabel()
+					if t.GetStudyLabel() != "" {
+						what += "/" + t.GetStudyLabel()
 					}
 					mode := "copy"
 					if t.GetMove() {

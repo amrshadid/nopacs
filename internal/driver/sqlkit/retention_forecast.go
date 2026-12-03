@@ -9,8 +9,8 @@ import (
 )
 
 // A preview of a change of rules (tenant.Retention.PreviewRetentionChange)
-// reads what a change would read (the rules, every session's row and what
-// its scans arrived through) and computes the times with the port's rules
+// reads what a change would read (the rules, every study's row and what
+// its series arrived through) and computes the times with the port's rules
 // and clamp, as storeRetention would store them, in a read transaction that
 // writes nothing. So what it answers is what the change, made next at the
 // same time, stores.
@@ -44,7 +44,7 @@ func (k Sending) rulePreviewIn(ctx context.Context, tx SendingTx, c tenant.Reten
 	if err != nil {
 		return tenant.RetentionPreview{}, err
 	}
-	changed, subject, err := k.changedRules(ctx, tx, rules, c, ch.Now)
+	changed, patient, err := k.changedRules(ctx, tx, rules, c, ch.Now)
 	if err != nil {
 		return tenant.RetentionPreview{}, err
 	}
@@ -68,27 +68,27 @@ func (k Sending) rulePreviewIn(ctx context.Context, tx SendingTx, c tenant.Reten
 	if err != nil {
 		return tenant.RetentionPreview{}, err
 	}
-	sessions := make([]tenant.PreviewSession, 0, len(arrivals))
+	studies := make([]tenant.PreviewStudy, 0, len(arrivals))
 	clampedAny := false
-	for study, a := range arrivals {
-		f, live := facts[study]
+	for studyUID, a := range arrivals {
+		f, live := facts[studyUID]
 		if !live {
 			continue
 		}
-		row, had := rows[study]
+		row, had := rows[studyUID]
 		if !had {
-			// A session with no row yet gets one started at its earliest
+			// A study with no row yet gets one started at its earliest
 			// held time, as storeRetention makes it; until then nothing is
 			// stored, so it is due under no rule.
 			var start DBTime
-			if _, err := tx.QueryRow(ctx, `SELECT min(i.held_at) FROM instances AS i JOIN scans AS sc ON sc.id = i.scan_id
-				JOIN sessions AS s ON s.id = sc.session_id WHERE s.study_uid = ?`, []any{study}, &start); err != nil {
+			if _, err := tx.QueryRow(ctx, `SELECT min(i.held_at) FROM instances AS i JOIN series AS sc ON sc.id = i.series_id
+				JOIN studies AS s ON s.id = sc.study_id WHERE s.study_uid = ?`, []any{studyUID}, &start); err != nil {
 				return tenant.RetentionPreview{}, err
 			}
 			if start.T.IsZero() {
 				start.T = ch.Now
 			}
-			row = retentionRow{study: study, start: start.T, archived: start.T}
+			row = retentionRow{studyUID: studyUID, start: start.T, archived: start.T}
 		}
 		raw := tenant.RetentionTimesOf(changed, row.start, row.floor, a)
 		after, clamped := tenant.ClampRetention(row.times(), raw, had, ch.Now, ch.Notice)
@@ -97,28 +97,28 @@ func (k Sending) rulePreviewIn(ctx context.Context, tx SendingTx, c tenant.Reten
 		if had {
 			before = row.times()
 		}
-		sessions = append(sessions, tenant.PreviewSession{SubjectLabel: f.subject, SessionLabel: f.session, Before: before, After: after,
-			HeldBack: !raw.Due.IsZero() && after.Due.After(raw.Due), Held: holds.covering(f.subjectFolded, f.sessionFolded) != "",
+		studies = append(studies, tenant.PreviewStudy{PatientLabel: f.patient, StudyLabel: f.study, Before: before, After: after,
+			HeldBack: !raw.Due.IsZero() && after.Due.After(raw.Due), Held: holds.covering(f.patientFolded, f.studyFolded) != "",
 			Instances: f.instances, Bytes: f.bytes})
-		if subject != nil && c.Op != tenant.RetentionRemoveRule && after.Rule == subject.Name && !after.Due.IsZero() && !after.Due.After(eff) {
-			subject.SessionsDue++
+		if patient != nil && c.Op != tenant.RetentionRemoveRule && after.Rule == patient.Name && !after.Due.IsZero() && !after.Due.After(eff) {
+			patient.StudiesDue++
 		}
 	}
-	out := tenant.BuildRetentionPreview(sessions, eff, ch.Now, ch.Notice)
-	if subject != nil {
+	out := tenant.BuildRetentionPreview(studies, eff, ch.Now, ch.Notice)
+	if patient != nil {
 		if c.Op != tenant.RetentionRemoveRule && clampedAny {
 			// The change would mark its rule with the notice's end, as
 			// restoreAll does.
-			subject.NoticeUntil = ch.Now.Add(ch.Notice)
+			patient.NoticeUntil = ch.Now.Add(ch.Notice)
 		}
-		out.Rule = *subject
+		out.Rule = *patient
 	}
 	return out, nil
 }
 
 // changedRules returns rules as c would leave them, and the rule c
 // concerns as the change would leave it (as it stands, for a removal),
-// with SessionsDue left for the caller to count, or the refusal the change
+// with StudiesDue left for the caller to count, or the refusal the change
 // itself would answer.
 func (k Sending) changedRules(ctx context.Context, tx SendingTx, rules []tenant.RetentionRule, c tenant.RetentionRuleChange,
 	now time.Time) ([]tenant.RetentionRule, *tenant.RetentionRule, error) {
@@ -142,7 +142,7 @@ func (k Sending) changedRules(ctx context.Context, tx SendingTx, rules []tenant.
 			return nil, nil, err
 		}
 		r := c.Rule
-		r.Created, r.Updated, r.NoticeUntil, r.SessionsDue = now, now, time.Time{}, 0
+		r.Created, r.Updated, r.NoticeUntil, r.StudiesDue = now, now, time.Time{}, 0
 		out = append(append(out, rules...), r)
 		return out, &r, nil
 	case tenant.RetentionSetRule:
@@ -162,7 +162,7 @@ func (k Sending) changedRules(ctx context.Context, tx SendingTx, rules []tenant.
 			r.Selector, r.KeepAtLeast, r.DisposeAfter, r.Action, r.Updated = c.Rule.Selector, c.Rule.KeepAtLeast, c.Rule.DisposeAfter,
 				c.Rule.Action, tenant.NextUpdated(r.Updated, now)
 		}
-		r.SessionsDue = 0
+		r.StudiesDue = 0
 		out = append(out, rules...)
 		out[at] = r
 		return out, &r, nil
@@ -173,11 +173,11 @@ func (k Sending) changedRules(ctx context.Context, tx SendingTx, rules []tenant.
 	r := rules[at]
 	out = append(append(out, rules[:at]...), rules[at+1:]...)
 	n, err := k.dueUnder(ctx, tx, name, now)
-	r.SessionsDue = n
+	r.StudiesDue = n
 	return out, &r, err
 }
 
-// dueUnder counts the sessions due under the rule named at now, as
+// dueUnder counts the studies due under the rule named at now, as
 // ruleWithDue does.
 func (k Sending) dueUnder(ctx context.Context, tx SendingTx, name string, now time.Time) (int64, error) {
 	eff, err := effectiveNow(ctx, tx, now)
@@ -185,27 +185,27 @@ func (k Sending) dueUnder(ctx context.Context, tx SendingTx, name string, now ti
 		return 0, err
 	}
 	var n int64
-	_, err = tx.QueryRow(ctx, `SELECT count(*) FROM retention_sessions AS r WHERE r.due_at IS NOT NULL AND r.rule = ? AND r.due_at <= ?
-		AND EXISTS (SELECT 1 FROM sessions AS s WHERE s.study_uid = r.study_uid)`, []any{name, k.D.Time(eff)}, &n)
+	_, err = tx.QueryRow(ctx, `SELECT count(*) FROM retention_studies AS r WHERE r.due_at IS NOT NULL AND r.rule = ? AND r.due_at <= ?
+		AND EXISTS (SELECT 1 FROM studies AS s WHERE s.study_uid = r.study_uid)`, []any{name, k.D.Time(eff)}, &n)
 	return n, err
 }
 
-// previewFact is what a preview shows of one session the catalog holds.
+// previewFact is what a preview shows of one study the catalog holds.
 type previewFact struct {
-	subject, session             string
-	subjectFolded, sessionFolded string
-	instances, bytes             int64
+	patient, study             string
+	patientFolded, studyFolded string
+	instances, bytes           int64
 }
 
-// previewFacts reads every session the catalog holds, by Study Instance
+// previewFacts reads every study the catalog holds, by Study Instance
 // UID: its labels and what it holds.
 func previewFacts(ctx context.Context, tx SendingTx) (map[string]previewFact, error) {
 	out := map[string]previewFact{}
-	err := tx.Query(ctx, `SELECT study_uid, subject_label, subject_folded, label, folded, instance_count, bytes FROM sessions`, nil,
+	err := tx.Query(ctx, `SELECT study_uid, patient_label, patient_folded, label, folded, instance_count, bytes FROM studies`, nil,
 		func(r Row) error {
 			var uid string
 			var f previewFact
-			if err := r.Scan(&uid, &f.subject, &f.subjectFolded, &f.session, &f.sessionFolded, &f.instances, &f.bytes); err != nil {
+			if err := r.Scan(&uid, &f.patient, &f.patientFolded, &f.study, &f.studyFolded, &f.instances, &f.bytes); err != nil {
 				return err
 			}
 			out[uid] = f

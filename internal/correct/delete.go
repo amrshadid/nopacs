@@ -27,8 +27,8 @@ type DeleteRequest struct {
 	// KeyID is the key that asked, empty for the local operator.
 	KeyID string
 	// Retention, for a delete a disposal of a retention rule makes, is the
-	// rule and due time its session was listed under; the store checks again
-	// that the session is due and not held (tenant.CorrectionPrepare). Nil
+	// rule and due time its study was listed under; the store checks again
+	// that the study is due and not held (tenant.CorrectionPrepare). Nil
 	// for a person's delete.
 	Retention *tenant.RetentionOrigin
 	// Batch, for a delete a batch delete job makes, is the job and the
@@ -151,15 +151,15 @@ func (e *Engine) Delete(ctx context.Context, r DeleteRequest) (tenant.Correction
 	if err := e.reached(c, "records"); err != nil {
 		return c, err
 	}
-	var snapshots map[string]tenant.ScanSnapshot
+	var snapshots map[string]tenant.SeriesSnapshot
 	if c.Level != record.LevelInstance {
 		if snapshots, err = e.snapshots(ctx, c.ID); err != nil {
 			return e.abandon(ctx, c, reasonStorage, err)
 		}
 	}
 	if c.Level == record.LevelInstance {
-		// The scan's search row, when it was read from the instance deleted,
-		// is read again from the next lowest instance the scan holds.
+		// The series' search row, when it was read from the instance deleted,
+		// is read again from the next lowest instance the series holds.
 		rows := e.searchAfterInstanceDelete(ctx, c)
 		return e.published(ctx, c, func() (tenant.Correction, string, error) {
 			return e.commit(ctx, tenant.CorrectionCommit{ID: c.ID, Search: rows})
@@ -248,21 +248,21 @@ type usedToken struct {
 	id     string
 }
 
-// snapshots reads each scan of a correction's manifest and metadata under
+// snapshots reads each series of a correction's manifest and metadata under
 // the labels it has now: what its purge may remove, and only while their
 // bytes are these.
-func (e *Engine) snapshots(ctx context.Context, id string) (map[string]tenant.ScanSnapshot, error) {
-	scans, err := e.cfg.Store.CorrectionScans(ctx, id)
+func (e *Engine) snapshots(ctx context.Context, id string) (map[string]tenant.SeriesSnapshot, error) {
+	seriesList, err := e.cfg.Store.CorrectionSeries(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	out := map[string]tenant.ScanSnapshot{}
-	for _, s := range scans {
+	out := map[string]tenant.SeriesSnapshot{}
+	for _, s := range seriesList {
 		st, err := e.cfg.OpenStorage(ctx, s.Storage)
 		if err != nil {
 			return nil, err
 		}
-		snap, err := tenant.ReadScanSnapshot(ctx, st, s.Path)
+		snap, err := tenant.ReadSeriesSnapshot(ctx, st, s.Path)
 		if err != nil {
 			return nil, err
 		}
@@ -274,14 +274,14 @@ func (e *Engine) snapshots(ctx context.Context, id string) (map[string]tenant.Sc
 // publish runs the publishing transaction of a prepared correction and
 // rewrites its records.
 func (e *Engine) publish(ctx context.Context, c tenant.Correction, manifests map[string]tenant.SHA256,
-	snapshots map[string]tenant.ScanSnapshot) (tenant.Correction, error) {
+	snapshots map[string]tenant.SeriesSnapshot) (tenant.Correction, error) {
 	return e.publishWith(ctx, c, manifests, snapshots, nil)
 }
 
 // publishWith is publish with, for a relabel, the manifests it wrote on
 // replicas in step (tenant.CorrectionCommit.ReplicaManifests).
 func (e *Engine) publishWith(ctx context.Context, c tenant.Correction, manifests map[string]tenant.SHA256,
-	snapshots map[string]tenant.ScanSnapshot, replicas map[string]map[string]tenant.SHA256) (tenant.Correction, error) {
+	snapshots map[string]tenant.SeriesSnapshot, replicas map[string]map[string]tenant.SHA256) (tenant.Correction, error) {
 	return e.published(ctx, c, func() (tenant.Correction, string, error) {
 		return e.commit(ctx, tenant.CorrectionCommit{ID: c.ID, Manifests: manifests, Snapshots: snapshots, ReplicaManifests: replicas})
 	}, func() {})
@@ -396,11 +396,11 @@ func (e *Engine) undoWrites(ctx context.Context, c tenant.Correction) error {
 }
 
 // Undo undoes a committed delete in its grace period (its rows shown
-// again, its records rewritten undone), or a committed move (its sessions
+// again, its records rewritten undone), or a committed move (its studies
 // filed back, its copies under the destination removed), or stops a
 // prepared relabel or move (its copies removed, abandoned).
 func (e *Engine) Undo(ctx context.Context, id, reason string, audit master.AuditEntry, guard tenant.Guard) (tenant.Correction, error) {
-	// An edit's undo writes its scans' manifests and metadata before the
+	// An edit's undo writes its series' manifests and metadata before the
 	// store publishes it (UndoEdit).
 	if cur, err := e.cfg.Store.Correction(ctx, id); err == nil && cur.Kind == record.KindEdit {
 		return e.UndoEdit(ctx, id, reason, audit, guard)

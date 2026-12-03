@@ -10,7 +10,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// finishArchived takes an identified reception whose scans are committed
+// finishArchived takes an identified reception whose series are committed
 // through archived and verified to done, one second apart from second s.
 func (e *eenv) finishArchived(r tenant.Reception, s int) tenant.Reception {
 	e.Helper()
@@ -22,33 +22,33 @@ func (e *eenv) finishArchived(r tenant.Reception, s int) tenant.Reception {
 	return r
 }
 
-// settledEvents returns the session_settled payloads of the feed after
+// settledEvents returns the study_settled payloads of the feed after
 // start, in the order written.
-func (e *eenv) settledEvents(start string) []*tenant.SessionSettled {
+func (e *eenv) settledEvents(start string) []*tenant.StudySettled {
 	e.Helper()
-	all, _ := e.readAll(start, 100, tenant.EventSessionSettled)
-	out := make([]*tenant.SessionSettled, len(all))
+	all, _ := e.readAll(start, 100, tenant.EventStudySettled)
+	out := make([]*tenant.StudySettled, len(all))
 	for i, ev := range all {
-		p, ok := ev.Payload.(*tenant.SessionSettled)
+		p, ok := ev.Payload.(*tenant.StudySettled)
 		if !ok {
-			e.Fatalf("an event of type %s carries %T, want a session settled", ev.Type, ev.Payload)
+			e.Fatalf("an event of type %s carries %T, want a study settled", ev.Type, ev.Payload)
 		}
 		out[i] = p
 	}
 	return out
 }
 
-// testSessionSettled guards the event that says an arrival ended: a
-// reception of two scans that ends done writes one event with each scan's
+// testStudySettled guards the event that says an arrival ended: a
+// reception of two series that ends done writes one event with each series'
 // counts, the files quarantined by reason, and its arrival number; a second
 // arrival of the study says it is not the first; an arrival whose files were
 // all quarantined still writes one; and no payload holds a UID.
-func testSessionSettled(e *eenv) {
+func testStudySettled(e *eenv) {
 	e.createReceiver("a", "store", 11112)
 	start := e.now()
-	r := e.archiveStudy(studySpec{receiver: "a", subject: "sub-01", session: "ses-01", study: 1, at: 100, scans: []scanSpec{
-		{label: "scan-a", modality: "MR", instances: 3},
-		{label: "scan-b", modality: "CT", instances: 2},
+	r := e.archiveStudy(studySpec{receiver: "a", patient: "pat-01", study: "stu-01", studyUID: 1, at: 100, seriesList: []seriesSpec{
+		{label: "ser-a", modality: "MR", instances: 3},
+		{label: "ser-b", modality: "CT", instances: 2},
 	}})
 	held := e.heldFile("a", 100, 90)
 	held.ReceptionID = r.ID
@@ -66,18 +66,18 @@ func testSessionSettled(e *eenv) {
 	}
 	p := got[0]
 	if p.Reception != first.ID || p.Receiver != "a" || p.Arrival != 1 || !p.FirstArrival || p.State != reception.Done ||
-		p.SubjectLabel != "sub-01" || p.SessionLabel != "ses-01" || p.RetryOf != "" {
-		e.Errorf("the settled event = %+v, want the first arrival of sub-01/ses-01 done", p)
+		p.PatientLabel != "pat-01" || p.StudyLabel != "stu-01" || p.RetryOf != "" {
+		e.Errorf("the settled event = %+v, want the first arrival of pat-01/stu-01 done", p)
 	}
 	if c := p.Counts; c.FilesArchived != 5 || c.FilesQuarantined != 2 || c.FilesReceived != first.Counts.FilesReceived {
 		e.Errorf("the settled event's counts = %+v, want 5 archived and 2 quarantined", c)
 	}
-	wantScans := []tenant.SettledScan{
-		{Label: "scan-a", InstancesArchivedNow: 3, InstancesInScanNow: 3, Bytes: p.Scans[0].Bytes},
-		{Label: "scan-b", InstancesArchivedNow: 2, InstancesInScanNow: 2, Bytes: p.Scans[1].Bytes},
+	wantSeries := []tenant.SettledSeries{
+		{Label: "ser-a", InstancesArchivedNow: 3, InstancesInSeriesNow: 3, Bytes: p.Series[0].Bytes},
+		{Label: "ser-b", InstancesArchivedNow: 2, InstancesInSeriesNow: 2, Bytes: p.Series[1].Bytes},
 	}
-	if len(p.Scans) != 2 || p.Scans[0] != wantScans[0] || p.Scans[1] != wantScans[1] || p.Scans[0].Bytes <= 0 || p.ScansTruncated {
-		e.Errorf("the settled event's scans = %+v, want scan-a with 3 and scan-b with 2 instances", p.Scans)
+	if len(p.Series) != 2 || p.Series[0] != wantSeries[0] || p.Series[1] != wantSeries[1] || p.Series[0].Bytes <= 0 || p.SeriesTruncated {
+		e.Errorf("the settled event's series = %+v, want ser-a with 3 and ser-b with 2 instances", p.Series)
 	}
 	if len(p.Quarantined) != 2 || p.Quarantined[0] != (tenant.QuarantineCount{Code: tenant.QuarantineNotDICOM, Files: 1}) ||
 		p.Quarantined[1] != (tenant.QuarantineCount{Code: tenant.QuarantineTooLarge, Files: 1}) {
@@ -107,9 +107,9 @@ func testSessionSettled(e *eenv) {
 	if len(got) != 3 {
 		e.Fatalf("an arrival that was all quarantined left %d settled events in all, want 3", len(got))
 	}
-	if q := got[2]; q.Reception != all.ID || q.State != reception.Quarantined || len(q.Scans) != 0 || q.SubjectLabel != "" ||
+	if q := got[2]; q.Reception != all.ID || q.State != reception.Quarantined || len(q.Series) != 0 || q.PatientLabel != "" ||
 		len(q.Quarantined) != 1 || q.Quarantined[0] != (tenant.QuarantineCount{Code: tenant.QuarantineNotDICOM, Files: 1}) {
-		e.Errorf("the all-quarantined arrival's settled event = %+v, want state quarantined, no scans, not_dicom 1", q)
+		e.Errorf("the all-quarantined arrival's settled event = %+v, want state quarantined, no series, not_dicom 1", q)
 	}
 
 	// No payload carries a UID, a Patient ID or a name: the JSON of each
@@ -123,40 +123,40 @@ func testSessionSettled(e *eenv) {
 	}
 }
 
-// testSessionIngest guards the read of a session's arrivals: every arrival
+// testStudyIngest guards the read of a study's arrivals: every arrival
 // of its study in the order they came, each with its state, counts and what
-// it brought, equal to what its settled event said; and a session the
+// it brought, equal to what its settled event said; and a study the
 // tenant does not have is not found.
-func testSessionIngest(e *eenv) {
+func testStudyIngest(e *eenv) {
 	e.createReceiver("a", "store", 11112)
 	start := e.now()
-	r := e.archiveStudy(studySpec{receiver: "a", subject: "sub-01", session: "ses-01", study: 1, at: 100, scans: []scanSpec{
-		{label: "scan-a", modality: "MR", instances: 3},
-		{label: "scan-b", modality: "CT", instances: 2},
+	r := e.archiveStudy(studySpec{receiver: "a", patient: "pat-01", study: "stu-01", studyUID: 1, at: 100, seriesList: []seriesSpec{
+		{label: "ser-a", modality: "MR", instances: 3},
+		{label: "ser-b", modality: "CT", instances: 2},
 	}})
 	e.finishArchived(r, 110)
 	second := e.openReception("a", 1, at(200))
 	_, err := e.p.AddReceivedFiles(e.ctx, []tenant.ReceivedFile{file(second, 1, 500)}, at(201), nil)
 	e.ok("AddReceivedFiles", err)
 	// The second arrival is still receiving: the read shows it so far.
-	got, err := e.p.SessionIngest(e.ctx, "sub-01", "ses-01")
-	e.ok("SessionIngest", err)
+	got, err := e.p.StudyIngest(e.ctx, "pat-01", "stu-01")
+	e.ok("StudyIngest", err)
 	if len(got.Arrivals) != 2 || got.Truncated {
-		e.Fatalf("SessionIngest listed %d arrivals (truncated %v), want 2", len(got.Arrivals), got.Truncated)
+		e.Fatalf("StudyIngest listed %d arrivals (truncated %v), want 2", len(got.Arrivals), got.Truncated)
 	}
 	a1, a2 := got.Arrivals[0], got.Arrivals[1]
-	if a1.Reception.ID != r.ID || a1.Reception.Arrival != 1 || a1.Reception.State != reception.Done || len(a1.Summary.Scans) != 2 ||
-		a1.Summary.Scans[0].Label != "scan-a" || a1.Summary.Scans[0].InstancesArchivedNow != 3 || a1.Summary.Scans[1].InstancesArchivedNow != 2 {
-		e.Errorf("the first arrival = %+v, want %s, arrival 1, done, scan-a with 3 and scan-b with 2", a1, r.ID)
+	if a1.Reception.ID != r.ID || a1.Reception.Arrival != 1 || a1.Reception.State != reception.Done || len(a1.Summary.Series) != 2 ||
+		a1.Summary.Series[0].Label != "ser-a" || a1.Summary.Series[0].InstancesArchivedNow != 3 || a1.Summary.Series[1].InstancesArchivedNow != 2 {
+		e.Errorf("the first arrival = %+v, want %s, arrival 1, done, ser-a with 3 and ser-b with 2", a1, r.ID)
 	}
-	if a2.Reception.ID != second.ID || a2.Reception.Arrival != 2 || a2.Reception.State != reception.Receiving || len(a2.Summary.Scans) != 0 {
-		e.Errorf("the second arrival = %+v, want %s, arrival 2, receiving, no scans", a2, second.ID)
+	if a2.Reception.ID != second.ID || a2.Reception.Arrival != 2 || a2.Reception.State != reception.Receiving || len(a2.Summary.Series) != 0 {
+		e.Errorf("the second arrival = %+v, want %s, arrival 2, receiving, no series", a2, second.ID)
 	}
 	if ev := e.settledEvents(start); len(ev) != 1 || !sameSummary(ev[0].IngestSummary, a1.Summary) {
 		e.Errorf("the settled event %+v and the read's summary %+v differ", ev, a1.Summary)
 	}
-	_, err = e.p.SessionIngest(e.ctx, "sub-01", "ses-99")
-	e.wantKind("SessionIngest of a session the tenant does not have", err, fault.NotFound)
+	_, err = e.p.StudyIngest(e.ctx, "pat-01", "stu-99")
+	e.wantKind("StudyIngest of a study the tenant does not have", err, fault.NotFound)
 }
 
 // sameSummary reports whether two summaries say the same.
@@ -166,18 +166,18 @@ func sameSummary(a, b tenant.IngestSummary) bool {
 	return string(x) == string(y)
 }
 
-// testSessionSettledOnGiveUpAndRetry guards the event of a reception that
+// testStudySettledOnGiveUpAndRetry guards the event of a reception that
 // ends because its unit of work gave up, by either way a unit is held as
 // failed (a claim that finds the last attempt's lease ended, a failed last
 // attempt), and of the retry of a failed reception: each writes exactly one
-// session_settled event, state failed, in the transaction that failed it, a
+// study_settled event, state failed, in the transaction that failed it, a
 // second claim over the same unit writes no other, and a retry's event names
 // the reception it runs again.
-func testSessionSettledOnGiveUpAndRetry(e *eenv) {
+func testStudySettledOnGiveUpAndRetry(e *eenv) {
 	e.createReceiver("a", "store", 11112)
 	start := e.now()
-	give := func(id string, study int) tenant.Reception {
-		r, _ := e.identified("a", study, study)
+	give := func(id string, studyUID int) tenant.Reception {
+		r, _ := e.identified("a", studyUID, studyUID)
 		_, _, err := e.p.EnqueueWork(e.ctx, tenant.Work{ID: id, Kind: "archive", ReceptionID: r.ID, Due: at(0), MaxAttempts: 1}, T0)
 		e.ok("EnqueueWork", err)
 		return r

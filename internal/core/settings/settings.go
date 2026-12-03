@@ -268,7 +268,7 @@ func builtin() []Definition {
 		Validate: func(v string) error { _, err := ParseHeaderLimit(v); return err },
 	}, {
 		// Off by default: a receiver that archives identified data, and
-		// so puts identified and de-identified sessions side by side, is
+		// so puts identified and de-identified studies side by side, is
 		// something the installation's admin writes down for a tenant.
 		// The installation's value is every tenant's default.
 		Name:                    ReceiverAllowAsReceived,

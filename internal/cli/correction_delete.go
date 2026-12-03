@@ -20,9 +20,9 @@ func (a *app) previewDetails(t *v1.CorrectionTarget, p *v1.DeletePreview) []outp
 	c := p.GetCounts()
 	pairs := []output.Pair{
 		{Label: "Target", Value: targetText(t)},
-		{Label: "Subjects", Value: strconv.FormatInt(c.GetSubjects(), 10)},
-		{Label: "Sessions", Value: strconv.FormatInt(c.GetSessions(), 10)},
-		{Label: "Scans", Value: strconv.FormatInt(c.GetScans(), 10)},
+		{Label: "Patients", Value: strconv.FormatInt(c.GetPatients(), 10)},
+		{Label: "Studies", Value: strconv.FormatInt(c.GetStudies(), 10)},
+		{Label: "Series", Value: strconv.FormatInt(c.GetSeries(), 10)},
 		{Label: "Instances", Value: strconv.FormatInt(c.GetInstances(), 10)},
 		{Label: "Bytes", Value: output.Bytes(c.GetBytes())},
 		{Label: "Storages", Value: output.Dash(strings.Join(p.GetStorages(), ", "))},
@@ -68,10 +68,10 @@ func (a *app) newCorrectionDelete() *cobra.Command {
 	var reason, instance, overrideReason, confirm string
 	var yes, preview, override bool
 	cmd := &cobra.Command{
-		Use:   "delete <tenant> <subject>[/<session>[/<scan>]] [--instance UID] --reason TEXT [--preview] [--yes]",
-		Short: "Delete a subject, a session, a scan or one instance, after a preview",
-		Long: `Delete archived data: a subject, one session of it, one scan, or with
---instance one instance of a scan, by its id as the catalog names it.
+		Use:   "delete <tenant> <patient>[/<study>[/<series>]] [--instance UID] --reason TEXT [--preview] [--yes]",
+		Short: "Delete a patient, a study, a series or one instance, after a preview",
+		Long: `Delete archived data: a patient, one study of it, one series, or with
+--instance one instance of a series, by its id as the catalog names it.
 
 The command first asks the server what the delete would remove and shows it:
 the counts and bytes, the storages that hold it and what each will do with a
@@ -95,10 +95,10 @@ a consent withdrawn; the override is recorded with the correction and in the
 audit log. Only an admin on the installation may override: a tenant's admin is
 refused, since the person who wants a delete is not the one who lifts the rule
 that refuses it. A hold is never overridden: release it first.`,
-		Example: `  nopacs correction delete lab1 sub-3f9a --reason "consent withdrawn" --preview
-  nopacs correction delete lab1 sub-3f9a/ses-81c2 --reason "wrong patient at the scanner"
-  nopacs correction delete lab1 sub-3f9a --reason "consent withdrawn" --yes --json
-  nopacs correction delete lab1 sub-3f9a --reason "consent withdrawn" --override-retention --override-reason "participant withdrew consent in writing" --preview`,
+		Example: `  nopacs correction delete lab1 pat-3f9a --reason "consent withdrawn" --preview
+  nopacs correction delete lab1 pat-3f9a/stu-81c2 --reason "wrong patient at the scanner"
+  nopacs correction delete lab1 pat-3f9a --reason "consent withdrawn" --yes --json
+  nopacs correction delete lab1 pat-3f9a --reason "consent withdrawn" --override-retention --override-reason "participant withdrew consent in writing" --preview`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			if err := checkReason(reason); err != nil {
@@ -157,7 +157,7 @@ that refuses it. A hold is never overridden: release it first.`,
 	cmd.Flags().StringVar(&confirm, "confirm", "", "the confirm token of a preview, to delete exactly what it showed")
 	_ = cmd.Flags().MarkHidden("confirm")
 	cmd.Flags().StringVar(&reason, "reason", "", "why, in your own words, kept with the correction (required)")
-	cmd.Flags().StringVar(&instance, "instance", "", "delete only this instance of the scan, by its id")
+	cmd.Flags().StringVar(&instance, "instance", "", "delete only this instance of the series, by its id")
 	cmd.Flags().BoolVar(&preview, "preview", false, "show what the delete would remove, and delete nothing")
 	cmd.Flags().BoolVar(&yes, "yes", false, "do not ask for the target to be typed again")
 	cmd.Flags().BoolVar(&override, "override-retention", false, "delete data a retention rule keeps at least until a time to come; needs --override-reason and an admin on the installation")

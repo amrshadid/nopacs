@@ -14,7 +14,7 @@ func (a *app) newDeidRerun() *cobra.Command {
 	var profileRef, reason string
 	var preview, wait bool
 	cmd := &cobra.Command{
-		Use:   "rerun <tenant> [<subject>[/<session>[/<scan>]]] --profile <name>[@<version>] --reason TEXT [--preview] [--wait]",
+		Use:   "rerun <tenant> [<patient>[/<study>[/<series>]]] --profile <name>[@<version>] --reason TEXT [--preview] [--wait]",
 		Short: "Run a newer profile version over archived data, a new revision of each file it changes",
 		Long: `Run a newer profile version over data already archived de-identified. The
 archived file is the only original there is, and what the version that made it
@@ -41,7 +41,7 @@ pause", "job cancel" and "job retry" work on it, and it goes on after a
 restart. It needs the admin role on the tenant, never a masked key; --reason is
 recorded in the audit log.` + deidLong,
 		Example: `  nopacs deid rerun lab1 --profile research@5 --reason "the site now removes KVP" --preview --wait
-  nopacs deid rerun lab1 sub-0017 --profile research@5 --reason "the site now removes KVP" --wait`,
+  nopacs deid rerun lab1 pat-0017 --profile research@5 --reason "the site now removes KVP" --wait`,
 		Args: rangeArgs(1, 2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			if profileRef == "" {
@@ -58,7 +58,7 @@ recorded in the audit log.` + deidLong,
 			if preview {
 				dj.Mode, dj.Reason = v1.DeidJobMode_DEID_JOB_MODE_RERUN_PREVIEW, ""
 			}
-			if dj.SubjectLabel, dj.SessionLabel, dj.ScanLabel, err = parseTarget(args[1:]); err != nil {
+			if dj.PatientLabel, dj.StudyLabel, dj.SeriesLabel, err = parseTarget(args[1:]); err != nil {
 				return err
 			}
 			dj.Id = targetID(args[1:])

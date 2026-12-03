@@ -136,7 +136,7 @@ func (t *Tenant) HoldFiles(ctx context.Context, files []tenant.QuarantinedFile, 
 	n := len(batch)
 	text := func() []string { return make([]string, 0, n) }
 	ids, reasons, details, receivers, rids, calling, called, addrs := text(), text(), text(), text(), text(), text(), text(), text()
-	classes, uids, studies, series, syntaxes, incoming, from := text(), text(), text(), text(), text(), text(), text()
+	classes, uids, studyUIDs, seriesUID, syntaxes, incoming, from := text(), text(), text(), text(), text(), text(), text()
 	causes, makers, models, stations := text(), text(), text(), text()
 	sizes := make([]int64, 0, n)
 	sums, kept := make([][]byte, 0, n), make([][]byte, 0, n)
@@ -157,8 +157,8 @@ func (t *Tenant) HoldFiles(ctx context.Context, files []tenant.QuarantinedFile, 
 		ids, reasons, details, receivers = append(ids, q.ID), append(reasons, string(q.Reason)), append(details, d), append(receivers, q.Receiver)
 		rids, calling, called = append(rids, q.ReceptionID), append(calling, q.Caller.CallingAETitle), append(called, q.Caller.CalledAETitle)
 		addrs, sizes, sums, kept = append(addrs, q.Caller.Address), append(sizes, q.Size), append(sums, sum), append(kept, keptSum)
-		classes, uids, studies = append(classes, q.SOPClassUID), append(uids, q.SOPInstanceUID), append(studies, q.StudyUID)
-		series, syntaxes, incoming = append(series, q.SeriesUID), append(syntaxes, q.TransferSyntaxUID), append(incoming, q.Incoming)
+		classes, uids, studyUIDs = append(classes, q.SOPClassUID), append(uids, q.SOPInstanceUID), append(studyUIDs, q.StudyUID)
+		seriesUID, syntaxes, incoming = append(seriesUID, q.SeriesUID), append(syntaxes, q.TransferSyntaxUID), append(incoming, q.Incoming)
 		contentKept, ats, from = append(contentKept, q.ContentKept), append(ats, micros(q.Quarantined)), append(from, q.ReleasedFrom)
 		deidentified = append(deidentified, q.Deidentified)
 		causes, makers = append(causes, q.Cause()), append(makers, q.Device.Manufacturer)
@@ -189,7 +189,7 @@ func (t *Tenant) HoldFiles(ctx context.Context, files []tenant.QuarantinedFile, 
 			}
 		}
 		rows, err := tx.Query(ctx, insertQuarantineSQL, ids, reasons, details, receivers, rids, calling, called, addrs, sizes,
-			sums, kept, classes, uids, studies, series, syntaxes, incoming, contentKept, ats, from, deidentified, causes, makers, models, stations)
+			sums, kept, classes, uids, studyUIDs, seriesUID, syntaxes, incoming, contentKept, ats, from, deidentified, causes, makers, models, stations)
 		written, err := collect(rows, err, func(row scanner) (string, error) {
 			var id string
 			err := row.Scan(&id)

@@ -15,8 +15,8 @@ import (
 )
 
 // A search of studies is served by the catalog's lists when it names only
-// the keys the catalog holds of a session (studyKeys), each matched on the
-// row read; and by the search tables, at the session level, when it names
+// the keys the catalog holds of a study (studyKeys), each matched on the
+// row read; and by the search tables, at the study level, when it names
 // one of the patient's or the study's attributes they index
 // (search.StudyAttributes): every key then goes to the tables, mapped onto
 // the same column a C-FIND's key of that attribute is (search.KeyCondition),
@@ -43,7 +43,7 @@ func studySearchOf(conds []keyCond) (query.Node, bool) {
 		if c.node == nil {
 			continue
 		}
-		n, _, ok := search.KeyCondition(query.LevelSession, uint32(c.key.Tag), c.node)
+		n, _, ok := search.KeyCondition(query.LevelStudy, uint32(c.key.Tag), c.node)
 		if !ok {
 			return nil, false
 		}
@@ -60,15 +60,15 @@ func studySearchOf(conds []keyCond) (query.Node, bool) {
 	return &query.And{Children: parts}, true
 }
 
-// sessionValues returns what a session's row of the catalog holds of an
+// studyValues returns what a study's row of the catalog holds of an
 // attribute a search of studies matches from the catalog.
-func sessionValues(s tenant.CatalogSession) func(tag.Tag) ([]string, error) {
+func studyValues(s tenant.CatalogStudy) func(tag.Tag) ([]string, error) {
 	return func(t tag.Tag) ([]string, error) {
 		switch t {
 		case dicomweb.TagStudyInstanceUID:
 			return []string{s.StudyUID}, nil
 		case dicomweb.TagPatientID:
-			return []string{s.SubjectLabel}, nil
+			return []string{s.PatientLabel}, nil
 		case dicomweb.TagStudyDate:
 			return []string{s.StudyDate}, nil
 		case dicomweb.TagModalitiesInStudy:
@@ -97,21 +97,21 @@ func dateBounds(k dicomweb.Key) (string, string, bool) {
 	return low, high, true
 }
 
-// studiesFromCatalog iterates the sessions the catalog's lists hold for a
-// search of studies: of one or more Study Instance UIDs, of a subject, in a
-// range of study dates, with a scan of a modality, or all of them newest
+// studiesFromCatalog iterates the studies the catalog's lists hold for a
+// search of studies: of one or more Study Instance UIDs, of a patient, in a
+// range of study dates, with a series of a modality, or all of them newest
 // first. Each key is matched again on every row read, so a list that
 // serves one key only narrows what the others match.
-func (x *webRequest) studiesFromCatalog(ctx context.Context, q dicomweb.Query) (iterator[tenant.CatalogSession], error) {
+func (x *webRequest) studiesFromCatalog(ctx context.Context, q dicomweb.Query) (iterator[tenant.CatalogStudy], error) {
 	studyKey, byStudy := q.Key(dicomweb.TagStudyInstanceUID)
 	patient, byPatient := q.Key(dicomweb.TagPatientID)
 	date, byDate := q.Key(dicomweb.TagStudyDate)
 	modality, byModality := q.Key(dicomweb.TagModalitiesInStudy)
 	switch {
 	case byStudy:
-		var rows []tenant.CatalogSession
+		var rows []tenant.CatalogStudy
 		for _, u := range uidsOf(studyKey) {
-			s, err := x.session(ctx, u)
+			s, err := x.study(ctx, u)
 			if k := fault.KindOf(err); k == fault.NotFound || k == fault.Invalid {
 				// A UID the tenant does not hold matches nothing, and so does
 				// text that is no UID at all, as a C-FIND's key of it does:
@@ -124,33 +124,33 @@ func (x *webRequest) studiesFromCatalog(ctx context.Context, q dicomweb.Query) (
 			}
 			rows = append(rows, s)
 		}
-		return &rowsOf[tenant.CatalogSession]{rows: rows}, nil
+		return &rowsOf[tenant.CatalogStudy]{rows: rows}, nil
 	case byPatient && patient.Match == dicomweb.MatchSingle:
-		if tenant.ValidateLabel("subject", patient.Value) != nil {
-			return none[tenant.CatalogSession]{}, nil
+		if tenant.ValidateLabel("patient", patient.Value) != nil {
+			return none[tenant.CatalogStudy]{}, nil
 		}
-		f := tenant.SessionFilter{SubjectLabel: patient.Value, Order: tenant.OrderLabel}
+		f := tenant.StudyFilter{PatientLabel: patient.Value, Order: tenant.OrderLabel}
 		if byDate {
 			low, high, ok := dateBounds(date)
 			if !ok {
-				return none[tenant.CatalogSession]{}, nil
+				return none[tenant.CatalogStudy]{}, nil
 			}
-			f = tenant.SessionFilter{SubjectLabel: patient.Value, StudyDateStart: low, StudyDateEnd: high, Order: tenant.OrderStudyDate}
+			f = tenant.StudyFilter{PatientLabel: patient.Value, StudyDateStart: low, StudyDateEnd: high, Order: tenant.OrderStudyDate}
 		}
-		return x.sessions(f, pageSize(q)), nil
+		return x.studies(f, pageSize(q)), nil
 	case byDate:
 		low, high, ok := dateBounds(date)
 		if !ok {
-			return none[tenant.CatalogSession]{}, nil
+			return none[tenant.CatalogStudy]{}, nil
 		}
-		return x.sessions(tenant.SessionFilter{StudyDateStart: low, StudyDateEnd: high, Order: tenant.OrderStudyDate}, pageSize(q)), nil
+		return x.studies(tenant.StudyFilter{StudyDateStart: low, StudyDateEnd: high, Order: tenant.OrderStudyDate}, pageSize(q)), nil
 	case byModality && modality.Match == dicomweb.MatchSingle:
 		if tenant.ValidateModality(modality.Value) != nil {
-			return none[tenant.CatalogSession]{}, nil
+			return none[tenant.CatalogStudy]{}, nil
 		}
-		return x.sessions(tenant.SessionFilter{Modality: modality.Value}, pageSize(q)), nil
+		return x.studies(tenant.StudyFilter{Modality: modality.Value}, pageSize(q)), nil
 	}
-	return x.sessions(tenant.SessionFilter{}, pageSize(q)), nil
+	return x.studies(tenant.StudyFilter{}, pageSize(q)), nil
 }
 
 // searchStudies answers a search of studies, from the catalog's lists or
@@ -161,16 +161,16 @@ func (x *webRequest) searchStudies(ctx context.Context, q dicomweb.Query, ls *li
 		return searchAnswer{}, perr
 	}
 	cond, viaSearch := studySearchOf(conds)
-	var it iterator[tenant.CatalogSession]
+	var it iterator[tenant.CatalogStudy]
 	if viaSearch {
-		it = x.searchedSessions(cond, pageSize(q))
+		it = x.searchedStudies(cond, pageSize(q))
 	} else {
 		var err error
 		if it, err = x.studiesFromCatalog(ctx, q); err != nil {
 			return searchAnswer{}, err
 		}
 	}
-	keep := func(s tenant.CatalogSession) (bool, error) {
+	keep := func(s tenant.CatalogStudy) (bool, error) {
 		if x.d.Masked() && s.AsReceived {
 			// A study that holds an instance archived as received is left out of
 			// a masked key's search: its values are the sender's, whichever
@@ -183,7 +183,7 @@ func (x *webRequest) searchStudies(ctx context.Context, q dicomweb.Query, ls *li
 			// Every key was matched by the search tables.
 			return true, nil
 		}
-		return rowMatches(conds, nil, sessionValues(s))
+		return rowMatches(conds, nil, studyValues(s))
 	}
 	rows, more, err := walk(ctx, it, keep, q.Offset, q.Limit)
 	if err != nil && viaSearch {
@@ -213,22 +213,22 @@ func (x *webRequest) searchStudies(ctx context.Context, q dicomweb.Query, ls *li
 	}}, nil
 }
 
-// sessions iterates a list of sessions.
-func (x *webRequest) sessions(f tenant.SessionFilter, size int) iterator[tenant.CatalogSession] {
-	return pagesOf(func(ctx context.Context, page master.Page) ([]tenant.CatalogSession, string, error) {
+// studies iterates a list of studies.
+func (x *webRequest) studies(f tenant.StudyFilter, size int) iterator[tenant.CatalogStudy] {
+	return pagesOf(func(ctx context.Context, page master.Page) ([]tenant.CatalogStudy, string, error) {
 		f.Originals = omittedFor(x.d)
-		got, err := x.p.ListSessions(ctx, f, page)
+		got, err := x.p.ListStudies(ctx, f, page)
 		return got.Items, got.Next, err
 	}, size)
 }
 
-// searchedSessions iterates the sessions the search tables answer for
+// searchedStudies iterates the studies the search tables answer for
 // cond, in order of their ids. A key that may not learn original values is
-// never answered a session that holds a scan archived as received.
-func (x *webRequest) searchedSessions(cond query.Node, size int) iterator[tenant.CatalogSession] {
-	return pagesOf(func(ctx context.Context, page master.Page) ([]tenant.CatalogSession, string, error) {
-		got, err := x.p.Search(ctx, tenant.SearchQuery{Level: query.LevelSession, Condition: cond, Page: page,
+// never answered a study that holds a series archived as received.
+func (x *webRequest) searchedStudies(cond query.Node, size int) iterator[tenant.CatalogStudy] {
+	return pagesOf(func(ctx context.Context, page master.Page) ([]tenant.CatalogStudy, string, error) {
+		got, err := x.p.Search(ctx, tenant.SearchQuery{Level: query.LevelStudy, Condition: cond, Page: page,
 			Hide: originalsFor(x.d) == tenant.OriginalsHidden, Now: x.c.now()})
-		return got.Sessions, got.Next, err
+		return got.Studies, got.Next, err
 	}, size)
 }

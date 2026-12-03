@@ -132,9 +132,9 @@ func testInstancePixelRisk(e *senv) {
 	v, _, err := e.p.CreateProfileVersion(e.ctx, newVersion("research", "one"), at(0), e.audit(), nil)
 	e.ok("CreateProfileVersion", err)
 	e.profile, e.pixelRisk = v.Ref(), true
-	risky := e.archive("recv", 1, 1, 2, 0, at(-3600), "ses-1")
+	risky := e.archive("recv", 1, 1, 2, 0, at(-3600), "stu-1")
 	e.pixelRisk = false
-	clean := e.archive("recv", 2, 1, 2, 100, at(-3600), "ses-2")
+	clean := e.archive("recv", 2, 1, 2, 100, at(-3600), "stu-2")
 	e.profile = tenant.ProfileRef{}
 	want := map[string]bool{}
 	for _, f := range risky.files {
@@ -143,7 +143,7 @@ func testInstancePixelRisk(e *senv) {
 	for _, f := range clean.files {
 		want[f.SOPInstanceUID] = false
 	}
-	e.createJob("j1", "pacs", tenant.JobTarget{SubjectLabel: "sub-01"}, at(0))
+	e.createJob("j1", "pacs", tenant.JobTarget{PatientLabel: "pat-01"}, at(0))
 	e.list("pacs", at(0))
 	seen := 0
 	for range 2 {
@@ -175,13 +175,13 @@ func testInstancePixelRisk(e *senv) {
 			e.Errorf("HeldInstance answers %s with risk %v", one.SOPInstanceUID, one.PixelRiskAccepted)
 		}
 	}
-	p := label.Path{Subject: "sub-01", Session: "ses-3", Scan: "scan-1"}
+	p := label.Path{Patient: "pat-01", Study: "stu-3", Series: "ser-1"}
 	key, err := layout.InstanceKey(p, "1.2.3.4.5")
 	e.ok("InstanceKey", err)
-	c := tenant.ScanCommit{ReceptionID: risky.r.ID, StudyUID: risky.r.StudyUID, SeriesUID: "1.2.3.4", SubjectLabel: p.Subject,
-		SessionLabel: p.Session, ScanLabel: p.Scan, Storage: "store", At: at(0), Instances: []tenant.ConfirmedInstance{{
+	c := tenant.SeriesCommit{ReceptionID: risky.r.ID, StudyUID: risky.r.StudyUID, SeriesUID: "1.2.3.4", PatientLabel: p.Patient,
+		StudyLabel: p.Study, SeriesLabel: p.Series, Storage: "store", At: at(0), Instances: []tenant.ConfirmedInstance{{
 			SOPInstanceUID: "1.2.3.4.5", Key: key, Length: 1, Size: 1, ArchivedSHA256: sum(1), PixelRiskAccepted: true}}}
-	_, err = e.p.CommitScan(e.ctx, c)
+	_, err = e.p.CommitSeries(e.ctx, c)
 	if fault.KindOf(err) != fault.Invalid || !strings.Contains(fault.Message(err), "pixel risk") {
 		e.Errorf("a commit of an accepted pixel risk without a profile version: %v, want Invalid naming it", err)
 	}

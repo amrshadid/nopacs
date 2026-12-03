@@ -126,12 +126,12 @@ func items(ds *dataset.Dataset, t tag.Tag) ([]*dataset.Dataset, bool) {
 // Composite SOP Instance Sequences' instances, and a series with neither as
 // one entry without an instance.
 func performed(ds *dataset.Dataset) ([]tenant.MPPSInstance, bool) {
-	series, ok := items(ds, tagPerformedSeriesSeq)
+	seriesUID, ok := items(ds, tagPerformedSeriesSeq)
 	if !ok {
 		return nil, false
 	}
 	out := []tenant.MPPSInstance{}
-	for _, s := range series {
+	for _, s := range seriesUID {
 		su, _ := Text(s, tagSeriesInstanceUID)
 		if su == "" {
 			continue
@@ -253,19 +253,19 @@ func (s *Service) create(ctx context.Context, p tenant.Pipeline, r MPPSRequest) 
 	if !ok || len(scheduled) == 0 {
 		missing = append(missing, tagScheduledStepAttrsSeq)
 	}
-	var studies []string
+	var studyUIDs []string
 	for _, it := range scheduled {
 		su, _ := Text(it, tagStudyInstanceUID)
 		if su == "" {
 			missing = append(missing, tagStudyInstanceUID)
 			break
 		}
-		studies = append(studies, su)
+		studyUIDs = append(studyUIDs, su)
 	}
 	if len(missing) > 0 {
 		return Answer{Status: StatusMissingAttribute, Comment: "a type 1 attribute of PS3.4 Table F.7.2-1 is missing", Missing: missing}, ""
 	}
-	if len(dedupe(studies)) > tenant.MaxMPPSStudies {
+	if len(dedupe(studyUIDs)) > tenant.MaxMPPSStudies {
 		return Answer{Status: StatusInvalidAttributeValue, Comment: "an MPPS names at most 16 studies", Offending: []tag.Tag{tagScheduledStepAttrsSeq}}, ""
 	}
 	instance, assigned := r.Instance, ""
@@ -273,7 +273,7 @@ func (s *Service) create(ctx context.Context, p tenant.Pipeline, r MPPSRequest) 
 		instance = uid.Generate()
 		assigned = instance
 	}
-	rec, refs, err := s.record(ctx, p, r, instance, studies, ds)
+	rec, refs, err := s.record(ctx, p, r, instance, studyUIDs, ds)
 	if err != nil {
 		return s.failed(err), ""
 	}
@@ -314,7 +314,7 @@ func dedupe(list []string) []string {
 
 // record returns the row of an N-CREATE: its UIDs as the receiver archives
 // them, and the step it performs.
-func (s *Service) record(ctx context.Context, p tenant.Pipeline, r MPPSRequest, instance string, studies []string,
+func (s *Service) record(ctx context.Context, p tenant.Pipeline, r MPPSRequest, instance string, studyUIDs []string,
 	ds *dataset.Dataset) (tenant.MPPSRecord, []tenant.MPPSInstance, error) {
 	keep, err := s.cfg.Settings(p).MPPSKeep(ctx)
 	if err != nil {
@@ -325,7 +325,7 @@ func (s *Service) record(ctx context.Context, p tenant.Pipeline, r MPPSRequest, 
 		return tenant.MPPSRecord{}, nil, err
 	}
 	var archived []string
-	for _, su := range dedupe(studies) {
+	for _, su := range dedupe(studyUIDs) {
 		a, err := s.cfg.ArchivedUID(ctx, r.Receiver.Name, su)
 		if err != nil {
 			return tenant.MPPSRecord{}, nil, err
@@ -367,8 +367,8 @@ func (s *Service) findStep(ctx context.Context, p tenant.Pipeline, archived []st
 	if err != nil {
 		return ""
 	}
-	for _, study := range archived {
-		key, err := s.cfg.JoinKey(ctx, study)
+	for _, studyUID := range archived {
+		key, err := s.cfg.JoinKey(ctx, studyUID)
 		if err != nil {
 			return ""
 		}
@@ -542,7 +542,7 @@ func (s *Service) set(ctx context.Context, p tenant.Pipeline, r MPPSRequest) (An
 	return Answer{}, cur.ID
 }
 
-// Complete writes the session_completed events owed by the receiver's
+// Complete writes the study_completed events owed by the receiver's
 // completed MPPS whose every instance is now accounted for. The listener
 // calls it after a final N-SET and periodically while it runs, since
 // images often arrive after the final N-SET; it never fails.

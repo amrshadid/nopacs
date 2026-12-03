@@ -79,7 +79,7 @@ func (f *findings) verdict() {
 // hold, and none when the IOD keeps it as it is. An element whose decision
 // rests on a condition the archive cannot answer (receptionFacts,
 // judgeable) is a note, never a finding and never a silent pass.
-func (j *judge) check(ctx context.Context, in tenant.ScanInstance, file []byte, h *header.Header, herr error, facts receptionFacts, v *verdict) error {
+func (j *judge) check(ctx context.Context, in tenant.SeriesInstance, file []byte, h *header.Header, herr error, facts receptionFacts, v *verdict) error {
 	if in.Profile.IsZero() {
 		v.kind, v.code, v.detail = resultNoted, tenant.FailureNotDeidentified, detailAsReceived
 		v.tallies[tallyAsReceived]++

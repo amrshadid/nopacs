@@ -15,8 +15,8 @@ import (
 
 // finishArrived counts what arrived of each study arriving whose
 // receptions have all ended, and ends it done.
-func (u *unitRun) finishArrived(ctx context.Context, studies []tenant.RetrieveStudy) error {
-	for _, s := range studies {
+func (u *unitRun) finishArrived(ctx context.Context, studyUIDs []tenant.RetrieveStudy) error {
+	for _, s := range studyUIDs {
 		if s.State != tenant.RetrieveArriving {
 			continue
 		}
@@ -61,8 +61,8 @@ func (u *unitRun) finishOne(ctx context.Context, s tenant.RetrieveStudy) error {
 		a.Archived += rc.Counts.FilesArchived
 		a.Duplicate += rc.Counts.FilesDuplicate
 		a.Quarantined += rc.Counts.FilesQuarantined
-		if a.SubjectLabel == "" && rc.SubjectLabel != "" {
-			a.SubjectLabel, a.SessionLabel = rc.SubjectLabel, rc.SessionLabel
+		if a.PatientLabel == "" && rc.PatientLabel != "" {
+			a.PatientLabel, a.StudyLabel = rc.PatientLabel, rc.StudyLabel
 		}
 		if rc.Counts.FilesQuarantined > 0 {
 			return u.quarantined(ctx, rc.ID, a.QuarantinedByReason)
@@ -201,19 +201,19 @@ func (u *unitRun) quarantined(ctx context.Context, receptionID string, counts ma
 func (u *unitRun) verify(ctx context.Context, s tenant.RetrieveStudy) ([]string, int64, error) {
 	cfg := u.r.cfg
 	original := u.originals[s.Unit]
-	var series []string
+	var seriesUID []string
 	if _, err := u.client.Find(ctx, remote.SeriesOfStudy(original), maxVerifyInstances, func(m remote.Match) error {
 		// A series UID that is not one is left out: it would name nothing
 		// in an IMAGE query, and is no instance the catalog could hold.
-		if v := m.Value(0x0020000E); uid.Valid(v) && !slices.Contains(series, v) {
-			series = append(series, v)
+		if v := m.Value(0x0020000E); uid.Valid(v) && !slices.Contains(seriesUID, v) {
+			seriesUID = append(seriesUID, v)
 		}
 		return nil
 	}); err != nil {
 		return nil, 0, err
 	}
 	var archived []string
-	for _, se := range series {
+	for _, se := range seriesUID {
 		req := remote.InstancesOfSeries(original, se)
 		var mapErr error
 		if _, err := u.client.Find(ctx, req, maxVerifyInstances, func(m remote.Match) error {

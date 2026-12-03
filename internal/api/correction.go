@@ -256,7 +256,7 @@ func (s correctionService) Relabel(ctx context.Context, req *v1.RelabelRequest) 
 	case target.Validate() != nil:
 		return nil, c.failWith(d, st, facts, fieldOf("target", target.Validate()))
 	case target.Instance != "":
-		return nil, c.failWith(d, st, facts, invalid("target.instance_id", "is empty: a relabel names a subject, a session or a scan"))
+		return nil, c.failWith(d, st, facts, invalid("target.instance_id", "is empty: a relabel names a patient, a study or a series"))
 	case label.Check(req.GetToLabel()) != nil:
 		return nil, c.failWith(d, st, facts, invalid("to_label", label.Check(req.GetToLabel()).Error()))
 	}
@@ -330,7 +330,7 @@ func (s correctionService) Replace(ctx context.Context, req *v1.ReplaceRequest) 
 	if err != nil {
 		return nil, c.failWith(d, st, facts, err)
 	}
-	facts.Details[detailTarget] = labelPath(src.Path.Subject, src.Path.Session, src.Path.Scan)
+	facts.Details[detailTarget] = labelPath(src.Path.Patient, src.Path.Study, src.Path.Series)
 	facts.Details[detailOldSHA256] = archivedSum(old).String()
 	facts.Details[detailNewSHA256] = src.SHA256.String()
 	e, release, err := c.engine(ctx, req.GetTenant(), st)
@@ -355,7 +355,7 @@ func (s correctionService) Replace(ctx context.Context, req *v1.ReplaceRequest) 
 }
 
 // archivedSum returns the checksum of an instance's archived bytes.
-func archivedSum(in tenant.ScanInstance) tenant.SHA256 {
+func archivedSum(in tenant.SeriesInstance) tenant.SHA256 {
 	if !in.ArchivedSHA256.IsZero() {
 		return in.ArchivedSHA256
 	}
@@ -466,7 +466,7 @@ func heldValueOf(v *v1.HeldValue) (tenant.HeldValue, error) {
 	}
 	kind, ok := mapKey(heldKinds, v.GetKind())
 	if !ok {
-		return tenant.HeldValue{}, invalid("value.kind", "is subject, study, series or instance")
+		return tenant.HeldValue{}, invalid("value.kind", "is patient, study, series or instance")
 	}
 	out := tenant.HeldValue{Kind: kind, Value: v.GetValue()}
 	if err := out.Validate(); err != nil {

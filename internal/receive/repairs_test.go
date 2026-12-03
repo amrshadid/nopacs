@@ -14,12 +14,12 @@ import (
 // and returns the finding.
 func (e *env) markDamaged() tenant.ScrubFinding {
 	e.t.Helper()
-	scans, err := e.store.ListScans(e.ctx, tenant.ScanFilter{Order: tenant.OrderLabel}, master.Page{Limit: 10})
-	if err != nil || len(scans.Items) != 1 {
-		e.t.Fatalf("the scans: %v, %v", scans.Items, err)
+	seriesList, err := e.store.ListSeries(e.ctx, tenant.SeriesFilter{Order: tenant.OrderLabel}, master.Page{Limit: 10})
+	if err != nil || len(seriesList.Items) != 1 {
+		e.t.Fatalf("the series: %v, %v", seriesList.Items, err)
 	}
-	s := scans.Items[0]
-	p := label.Path{Subject: s.SubjectLabel, Session: s.SessionLabel, Scan: s.Label}
+	s := seriesList.Items[0]
+	p := label.Path{Patient: s.PatientLabel, Study: s.StudyLabel, Series: s.Label}
 	held, _, err := e.store.ListHeldInstances(e.ctx, p, master.Page{Limit: 10})
 	if err != nil || len(held) != 1 {
 		e.t.Fatalf("the instances: %v, %v", held, err)

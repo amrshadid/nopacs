@@ -113,14 +113,14 @@ class Storage(_message.Message):
     def __init__(self, name: _Optional[str] = ..., directory: _Optional[_Union[DirectoryStorage, _Mapping]] = ..., s3: _Optional[_Union[S3Storage, _Mapping]] = ..., capacity_bytes: _Optional[int] = ..., create_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., update_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., etag: _Optional[str] = ..., replica_of: _Optional[str] = ..., tier: _Optional[_Union[StorageTier, str]] = ..., switch_generation: _Optional[int] = ...) -> None: ...
 
 class ReplicaStatus(_message.Message):
-    __slots__ = ("replica", "primary", "tier", "scans_in_step", "scans_pending", "scans_copying", "scans_damaged", "objects_damaged", "lag", "oldest_pending_time", "shares_bucket", "last_fault", "last_fault_time", "backfill_job", "recalls_in_progress")
+    __slots__ = ("replica", "primary", "tier", "series_in_step", "series_pending", "series_copying", "series_damaged", "objects_damaged", "lag", "oldest_pending_time", "shares_bucket", "last_fault", "last_fault_time", "backfill_job", "recalls_in_progress")
     REPLICA_FIELD_NUMBER: _ClassVar[int]
     PRIMARY_FIELD_NUMBER: _ClassVar[int]
     TIER_FIELD_NUMBER: _ClassVar[int]
-    SCANS_IN_STEP_FIELD_NUMBER: _ClassVar[int]
-    SCANS_PENDING_FIELD_NUMBER: _ClassVar[int]
-    SCANS_COPYING_FIELD_NUMBER: _ClassVar[int]
-    SCANS_DAMAGED_FIELD_NUMBER: _ClassVar[int]
+    SERIES_IN_STEP_FIELD_NUMBER: _ClassVar[int]
+    SERIES_PENDING_FIELD_NUMBER: _ClassVar[int]
+    SERIES_COPYING_FIELD_NUMBER: _ClassVar[int]
+    SERIES_DAMAGED_FIELD_NUMBER: _ClassVar[int]
     OBJECTS_DAMAGED_FIELD_NUMBER: _ClassVar[int]
     LAG_FIELD_NUMBER: _ClassVar[int]
     OLDEST_PENDING_TIME_FIELD_NUMBER: _ClassVar[int]
@@ -132,10 +132,10 @@ class ReplicaStatus(_message.Message):
     replica: str
     primary: str
     tier: StorageTier
-    scans_in_step: int
-    scans_pending: int
-    scans_copying: int
-    scans_damaged: int
+    series_in_step: int
+    series_pending: int
+    series_copying: int
+    series_damaged: int
     objects_damaged: int
     lag: _duration_pb2.Duration
     oldest_pending_time: _timestamp_pb2.Timestamp
@@ -144,7 +144,7 @@ class ReplicaStatus(_message.Message):
     last_fault_time: _timestamp_pb2.Timestamp
     backfill_job: str
     recalls_in_progress: int
-    def __init__(self, replica: _Optional[str] = ..., primary: _Optional[str] = ..., tier: _Optional[_Union[StorageTier, str]] = ..., scans_in_step: _Optional[int] = ..., scans_pending: _Optional[int] = ..., scans_copying: _Optional[int] = ..., scans_damaged: _Optional[int] = ..., objects_damaged: _Optional[int] = ..., lag: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., oldest_pending_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., shares_bucket: _Optional[bool] = ..., last_fault: _Optional[_Union[StorageFault, str]] = ..., last_fault_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., backfill_job: _Optional[str] = ..., recalls_in_progress: _Optional[int] = ...) -> None: ...
+    def __init__(self, replica: _Optional[str] = ..., primary: _Optional[str] = ..., tier: _Optional[_Union[StorageTier, str]] = ..., series_in_step: _Optional[int] = ..., series_pending: _Optional[int] = ..., series_copying: _Optional[int] = ..., series_damaged: _Optional[int] = ..., objects_damaged: _Optional[int] = ..., lag: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., oldest_pending_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., shares_bucket: _Optional[bool] = ..., last_fault: _Optional[_Union[StorageFault, str]] = ..., last_fault_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., backfill_job: _Optional[str] = ..., recalls_in_progress: _Optional[int] = ...) -> None: ...
 
 class DirectoryStorage(_message.Message):
     __slots__ = ("root", "path", "encrypted_at_rest_declared")

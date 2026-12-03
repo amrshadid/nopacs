@@ -25,11 +25,11 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// rewrittenAfterTail is a storage on which the scan's metadata file is
+// rewrittenAfterTail is a storage on which the series' metadata file is
 // replaced by next right after the first ranged read of its tail, which is
 // where the file's index is read: the index read is then the old file's,
 // and every read after it sees the new one, as when the frame pass or an
-// archive into the scan rewrites the file between the two reads.
+// archive into the series rewrites the file between the two reads.
 type rewrittenAfterTail struct {
 	blob.Store
 	key     string
@@ -53,14 +53,14 @@ func (s *rewrittenAfterTail) Read(ctx context.Context, key string, off, n int64)
 	return io.NopCloser(bytes.NewReader(b)), nil
 }
 
-// indexedSidecar returns a metadata file of 600 instances of the scan p,
+// indexedSidecar returns a metadata file of 600 instances of the series p,
 // each line's data set padded with pad characters, so the file is long
 // enough to be read from its index; and the catalog's rows of them.
-func indexedSidecar(t *testing.T, p label.Path, pad int) ([]byte, []tenant.ScanInstance) {
+func indexedSidecar(t *testing.T, p label.Path, pad int) ([]byte, []tenant.SeriesInstance) {
 	t.Helper()
 	var buf bytes.Buffer
 	w := sidecar.NewWriter(&buf)
-	var held []tenant.ScanInstance
+	var held []tenant.SeriesInstance
 	for i := range 600 {
 		u := fmt.Sprintf("1.2.3.%d", 1000+i)
 		k, err := layout.InstanceKey(p, u)
@@ -71,7 +71,7 @@ func indexedSidecar(t *testing.T, p label.Path, pad int) ([]byte, []tenant.ScanI
 		if err := w.Add(sidecar.Instance{SOPInstanceUID: u, Key: k, Size: 10, SHA256: strings.Repeat("a", 64), Dataset: ds}); err != nil {
 			t.Fatal(err)
 		}
-		held = append(held, tenant.ScanInstance{SOPInstanceUID: u, Key: k, Length: 10, Size: 10})
+		held = append(held, tenant.SeriesInstance{SOPInstanceUID: u, Key: k, Length: 10, Size: 10})
 	}
 	if err := w.Close(); err != nil {
 		t.Fatal(err)
@@ -80,7 +80,7 @@ func indexedSidecar(t *testing.T, p label.Path, pad int) ([]byte, []tenant.ScanI
 }
 
 // dirSource returns a metadata source over a directory storage that holds
-// the scan p's metadata file meta, with the storage wrap makes of it.
+// the series p's metadata file meta, with the storage wrap makes of it.
 func dirSource(t *testing.T, p label.Path, meta []byte, wrap func(blob.Store, string) blob.Store) *metaSource {
 	t.Helper()
 	st, err := blobdir.Open(t.TempDir())
@@ -103,13 +103,13 @@ func dirSource(t *testing.T, p label.Path, meta []byte, wrap func(blob.Store, st
 }
 
 // TestLineOfReadsAgainAfterARewrite guards a read of a line that races a
-// rewrite of the scan's metadata file: the index read from the old file
+// rewrite of the series' metadata file: the index read from the old file
 // names a place in the middle of a line of the new one, and the read is
 // made once more with the index read again, so it answers the line, never
 // data loss; and a file whose index names a wrong place on both reads is
 // data loss.
 func TestLineOfReadsAgainAfterARewrite(t *testing.T) {
-	p := label.Path{Subject: "sub1", Session: "ses1", Scan: "scan1"}
+	p := label.Path{Patient: "sub1", Study: "ses1", Series: "series1"}
 	old, held := indexedSidecar(t, p, 500)
 	next, _ := indexedSidecar(t, p, 700)
 	var swap *rewrittenAfterTail
@@ -166,15 +166,15 @@ func shiftIndex(t *testing.T, meta []byte, d int64) []byte {
 }
 
 // TestSearchReadsOfMetadataAreBounded guards the bound on what a request
-// reads of the scans' metadata files: the bytes read count toward it as
+// reads of the series' metadata files: the bytes read count toward it as
 // they come from the storage, a read once it is met stops, and the
 // request knows it met the bound, which a search answers with 413.
 func TestSearchReadsOfMetadataAreBounded(t *testing.T) {
-	p := label.Path{Subject: "sub1", Session: "ses1", Scan: "scan1"}
+	p := label.Path{Patient: "sub1", Study: "ses1", Series: "series1"}
 	meta, held := indexedSidecar(t, p, 500)
 	src := dirSource(t, p, meta, nil)
 	l := &lines{max: 32 << 10}
-	sl := &scanLines{src: src, close: func() {}, wrap: l.count}
+	sl := &seriesLines{src: src, close: func() {}, wrap: l.count}
 	// The first line comes with the first buffer read, which meets the
 	// bound; the next one, 300 lines on, needs reads past it.
 	if _, err := sl.line(context.Background(), held[260].SOPInstanceUID); err != nil {
@@ -185,7 +185,7 @@ func TestSearchReadsOfMetadataAreBounded(t *testing.T) {
 		t.Fatalf("a read past a bound of 32 KiB: %v, bound met %v after %d bytes", err, l.exceeded(), l.read)
 	}
 	l = &lines{max: 4 << 20}
-	sl = &scanLines{src: src, close: func() {}, wrap: l.count}
+	sl = &seriesLines{src: src, close: func() {}, wrap: l.count}
 	if _, err := sl.line(context.Background(), held[590].SOPInstanceUID); err != nil || l.exceeded() || l.read == 0 {
 		t.Errorf("a read within the bound: %v, %d bytes counted", err, l.read)
 	}
@@ -239,7 +239,7 @@ func TestFramesArePlannedFromOneTable(t *testing.T) {
 		t.Fatal(err)
 	}
 	sop, _ := h.UID(header.SOPInstanceUID)
-	p := label.Path{Subject: "sub1", Session: "ses1", Scan: "scan1"}
+	p := label.Path{Patient: "sub1", Study: "ses1", Series: "series1"}
 	k, err := layout.InstanceKey(p, sop)
 	if err != nil {
 		t.Fatal(err)
@@ -255,7 +255,7 @@ func TestFramesArePlannedFromOneTable(t *testing.T) {
 	sum := sha256.Sum256(b)
 	line := sidecar.Instance{SOPInstanceUID: sop, Key: k, Size: int64(len(b)), SHA256: hex.EncodeToString(sum[:]),
 		PixelData: &sidecar.PixelData{Offset: h.PixelData.Offset, Length: h.PixelData.Length}}
-	held := tenant.ScanInstance{SOPInstanceUID: sop, Key: k, Size: int64(len(b)), Length: int64(len(b))}
+	held := tenant.SeriesInstance{SOPInstanceUID: sop, Key: k, Size: int64(len(b)), Length: int64(len(b))}
 	reads := func(numbers []int) int {
 		cs := &countedStore{Store: st, reads: map[string]int{}}
 		src := &metaSource{store: cs, path: p, limit: 1 << 20}

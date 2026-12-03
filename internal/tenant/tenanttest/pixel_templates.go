@@ -45,7 +45,7 @@ func testPixelTemplates(e *penv) {
 	for _, q := range []tenant.PixelTemplateQuery{
 		{Manufacturer: "ACME Imaging", Model: "Scan One", Rows: 512, Columns: 511},
 		{Manufacturer: "ACME Imaging", Model: "Scan One", Rows: 511, Columns: 512},
-		{Manufacturer: "ACME Imaging", Model: "Scan"},
+		{Manufacturer: "ACME Imaging", Model: "Series"},
 		{Manufacturer: "ACME", Model: "Scan One", Rows: 512, Columns: 512},
 	} {
 		if _, found, err := st.FindPixelTemplate(e.ctx, q); err != nil || found {

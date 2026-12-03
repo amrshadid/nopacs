@@ -53,13 +53,13 @@ func newCoverage(c *ctx, tenant string) (screen, tea.Cmd) {
 }
 
 // newRefreshCoverage asks before the report is built again: the job reads the
-// metadata of every scan once, which is work the server does for a while.
+// metadata of every series once, which is work the server does for a while.
 func newRefreshCoverage(c *ctx, tenant string) screen {
 	f := formScreen{
 		base:    base{c.newID()},
 		heading: "Build the coverage report of " + clean(tenant),
 		intro: []string{
-			"This queues a job that reads the metadata file of every scan once and builds the report again.",
+			"This queues a job that reads the metadata file of every series once and builds the report again.",
 			"Nothing is read from an instance's file and no value is kept. The report before it stands until the job ends.",
 		},
 		fields:  []formField{{label: "Build the report", choices: []string{"no", "yes"}}},
@@ -154,8 +154,8 @@ func newRemoveTemplate(c *ctx, tenant string, t *v1.PixelTemplate) screen {
 	return f
 }
 
-// newRerunForm asks for what a re-run of a profile version covers: a subject,
-// a session, a scan, or the whole tenant, and whether to count what would
+// newRerunForm asks for what a re-run of a profile version covers: a patient,
+// a study, a series, or the whole tenant, and whether to count what would
 // change or to change it. It asks for the tenant's name to be typed first,
 // because a run writes a new revision of every file the version changes.
 func newRerunForm(c *ctx, tenant, profileName string) screen {
@@ -169,7 +169,7 @@ func newRerunForm(c *ctx, tenant, profileName string) screen {
 		fields: []formField{
 			{label: "Type the tenant", hint: tenant},
 			filled("Profile", "NAME or NAME@VERSION; the version is fixed when the job is made", profileName),
-			{label: "Target", hint: "subject, subject/session or subject/session/scan; empty: the whole tenant"},
+			{label: "Target", hint: "patient, patient/study or patient/study/series; empty: the whole tenant"},
 			{label: "Mode", choices: []string{"preview", "run"}},
 			{label: "Reason", hint: "run only: why the profile is re-run, kept in the audit log"},
 		},
@@ -190,7 +190,7 @@ func newRerunForm(c *ctx, tenant, profileName string) screen {
 			if err != nil {
 				return nil, err
 			}
-			dj.SubjectLabel, dj.SessionLabel, dj.ScanLabel = t.GetSubjectLabel(), t.GetSessionLabel(), t.GetScanLabel()
+			dj.PatientLabel, dj.StudyLabel, dj.SeriesLabel = t.GetPatientLabel(), t.GetStudyLabel(), t.GetSeriesLabel()
 		}
 		if f.value(3) == "run" {
 			if f.value(4) == "" {

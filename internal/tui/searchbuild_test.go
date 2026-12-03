@@ -30,14 +30,14 @@ func addCondition(r *rig, rights int, value string) {
 func TestSearchIsBuiltInSteps(t *testing.T) {
 	r := newRig(t, 100, 30, searchSetup)
 	r.key("enter", "enter", "m")
-	r.expect("Search attributes of t000", "MEANING", "EXAMPLE", "kind of scan, such as MR, CT or PT", "session.date",
-		"Looking for scans: every one, no condition yet", "Matches: not counted yet", "$ nopacs search t000 --count")
+	r.expect("Search attributes of t000", "MEANING", "EXAMPLE", "kind of series, such as MR, CT or PT", "study.date",
+		"Looking for series: every one, no condition yet", "Matches: not counted yet", "$ nopacs search t000 --count")
 	// Step 1: the attribute under the cursor; step 2 and 3: how, and the value.
 	r.key("enter")
-	r.expect("Add a condition on Modality", "kind of scan", "Example: Modality is MR", "Match", "is exactly", "starts with", "Value", "e.g. MR")
+	r.expect("Add a condition on Modality", "kind of series", "Example: Modality is MR", "Match", "is exactly", "starts with", "Value", "e.g. MR")
 	r.key("tab", "esc")
 	addCondition(r, 0, "MR")
-	r.expect(`Looking for scans where Modality is "MR"`, `$ nopacs search t000 'Modality = "MR"' --count`, "condition added")
+	r.expect(`Looking for series where Modality is "MR"`, `$ nopacs search t000 'Modality = "MR"' --count`, "condition added")
 	r.refuse("Search of t000")
 	if len(r.fake.SearchRequests()) != 0 {
 		t.Fatalf("a search was sent before the person ran it")
@@ -51,26 +51,26 @@ func TestSearchIsBuiltInSteps(t *testing.T) {
 	r.key("esc")
 	// The level and a condition of another level.
 	r.key("l")
-	r.expect(`Looking for sessions where Modality is "MR" (in one of its scans)`, `'has scan (Modality = "MR")' --level session --count`)
+	r.expect(`Looking for studies where Modality is "MR" (in one of its series)`, `'has series (Modality = "MR")' --level study --count`)
 	r.key("l")
-	r.expect("subjects where", `has session (has scan (Modality = "MR"))`)
+	r.expect("patients where", `has study (has series (Modality = "MR"))`)
 	r.key("l")
 	// Run: the request is the one the command sends, and the count is kept.
 	r.key("r")
 	reqs := r.fake.SearchRequests()
-	if q := reqs[len(reqs)-1]; q.GetQuery() != `Modality = "MR"` || !q.GetCount() || q.GetLevel() != v1.SearchLevel_SEARCH_LEVEL_SCAN {
+	if q := reqs[len(reqs)-1]; q.GetQuery() != `Modality = "MR"` || !q.GetCount() || q.GetLevel() != v1.SearchLevel_SEARCH_LEVEL_SERIES {
 		t.Fatalf("the search asked: %v", q)
 	}
-	r.expect("Search of t000: scans", "105 rows match")
+	r.expect("Search of t000: series", "105 rows match")
 	r.key("esc")
-	r.expect("Matches: 105 scans")
+	r.expect("Matches: 105 series")
 	// Remove the last condition, then take a ready example.
 	r.key("x")
 	r.expect("no condition yet")
 	r.key("e")
-	r.expect("Search examples", "MR scans", "Sessions that hold a CT scan", "Subjects that have a PET scan")
+	r.expect("Search examples", "MR series", "Studies that hold a CT series", "Patients that have a PET series")
 	r.key("down", "down", "down", "enter")
-	r.expect(`sessions where Modality is "CT" (in one of its scans)`, "example taken")
+	r.expect(`studies where Modality is "CT" (in one of its series)`, "example taken")
 }
 
 // TestSearchConditionValuesAreChecked guards the value of a condition: a number,
@@ -98,12 +98,12 @@ func TestSearchConditionValuesAreChecked(t *testing.T) {
 			t.Errorf("valueFor(%q, %q) = %q, %v; want an error holding %q", tc.kind, tc.in, got, err, tc.bad)
 		}
 	}
-	b := searchBuild{level: v1.SearchLevel_SEARCH_LEVEL_SESSION, conds: []searchCond{
-		{"session.date", opsFor("date")[3], []string{"2024-01-01", "2024-12-31"}},
+	b := searchBuild{level: v1.SearchLevel_SEARCH_LEVEL_STUDY, conds: []searchCond{
+		{"study.date", opsFor("date")[3], []string{"2024-01-01", "2024-12-31"}},
 		{"Modality", opsFor("text")[5], []string{`"MR"`, `"CT"`}},
 		{"SliceThickness", opsFor("number")[4], []string{"1.5"}},
 	}}
-	want := `session.date between 2024-01-01 and 2024-12-31 and has scan (Modality in ("MR", "CT") and SliceThickness < 1.5)`
+	want := `study.date between 2024-01-01 and 2024-12-31 and has series (Modality in ("MR", "CT") and SliceThickness < 1.5)`
 	if got := b.queryText(); got != want {
 		t.Errorf("queryText = %q, want %q", got, want)
 	}

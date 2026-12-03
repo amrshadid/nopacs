@@ -190,10 +190,10 @@ type env struct {
 	seq      atomic.Int64
 }
 
-// The receiver's layout: project, session and scan folders, then the file;
-// one unit per session folder.
+// The receiver's layout: project, study and series folders, then the file;
+// one unit per study folder.
 const (
-	testPattern   = `^(?P<project>[^/]+)/(?P<session>[^/]+)/(?P<scan>[^/]+)/[^/]+$`
+	testPattern   = `^(?P<project>[^/]+)/(?P<study>[^/]+)/(?P<series>[^/]+)/[^/]+$`
 	testUnitDepth = 2
 	// testMaxFile is the receiver's largest file: jpeg_3frame_nobot.dcm
 	// (53380 bytes) passes it.
@@ -269,17 +269,17 @@ func newEnv(t *testing.T, postgres string) *env {
 }
 
 // testReceiver is the import receiver: the pattern layout, a map that
-// gives each session folder's subject, and a naming rule over the parts.
+// gives each study folder's patient, and a naming rule over the parts.
 func testReceiver() tenant.Receiver {
 	return tenant.Receiver{Name: "old-import", Type: tenant.ReceiverImport, Enabled: true, Storage: "main",
 		QuietPeriod: 5 * time.Second, MaxOpenTime: time.Minute, MaxFileBytes: testMaxFile,
-		Naming: &naming.Spec{Subject: "{project}_{subject}", Session: "{project}_{session}", Scan: "{scan}"},
+		Naming: &naming.Spec{Patient: "{project}_{patient}", Study: "{project}_{study}", Series: "{series}"},
 		Import: tenant.ImportReceiver{Root: "old", Layout: importpath.Pattern, Pattern: testPattern, UnitDepth: testUnitDepth,
 			Map: tenant.ImportMap{KeyColumns: []string{"project", "label"}, ValueColumn: "subject_label",
-				KeyParts: []string{"project", "session"}, Gives: "subject"}}}
+				KeyParts: []string{"project", "study"}, Gives: "patient"}}}
 }
 
-// testMap is the job's map: every session folder of the tree but sessGone,
+// testMap is the job's map: every study folder of the tree but sessGone,
 // whose files are so skipped as unmapped.
 const testMap = "project,label,subject_label\nproj1,sessA,subj1\nproj1,sessB,subj2\nproj1,sessC,subj3\nproj1,sessL,subj4\nproj1,wide,subj5\n"
 
@@ -364,26 +364,26 @@ type file struct {
 	// or "" for a file of its own bytes.
 	path, corpus string
 	body         []byte
-	// labels is the subject, session and scan it is archived under, empty
+	// labels is the patient, study and series it is archived under, empty
 	// for a file not archived from this path.
 	labels [3]string
 }
 
 // testTree is the tree the import reads. Its traps: a text file
 // (not_part10), a link (not_regular), a file deeper than the layout and
-// one at the listing's level (outside_layout), a session the map does not
-// list (unmapped_session), a file larger than the receiver's largest
+// one at the listing's level (outside_layout), a study the map does not
+// list (unmapped_study), a file larger than the receiver's largest
 // (too_large), a folder of nine files past the lowered
 // import.max-dir-entries of 8 (directory_too_wide), a path past 2048 bytes
-// (path_too_long), and one instance in two session folders (archived once,
+// (path_too_long), and one instance in two study folders (archived once,
 // already held once).
 func testTree() []file {
 	a := [3]string{"proj1_subj1", "proj1_sessA", ""}
-	scan := func(l [3]string, s string) [3]string { l[2] = s; return l }
+	series := func(l [3]string, s string) [3]string { l[2] = s; return l }
 	out := []file{
 		{path: "proj1/readme.txt", body: []byte("notes about the project\n")},
-		{path: "proj1/sessA/ct2/ct2n-6293.dcm", corpus: "ct2n-6293.dcm", labels: scan(a, "ct2")},
-		{path: "proj1/sessA/ct2/ct2n-6924.dcm", corpus: "ct2n-6924.dcm", labels: scan(a, "ct2")},
+		{path: "proj1/sessA/ct2/ct2n-6293.dcm", corpus: "ct2n-6293.dcm", labels: series(a, "ct2")},
+		{path: "proj1/sessA/ct2/ct2n-6924.dcm", corpus: "ct2n-6924.dcm", labels: series(a, "ct2")},
 		{path: "proj1/sessA/big/jpeg_3frame_nobot.dcm", corpus: "jpeg_3frame_nobot.dcm"},
 		{path: "proj1/sessA/ct5/notes.txt", body: bytes.Repeat([]byte("x"), 300)},
 		{path: "proj1/sessB/mr/MR_small.dcm", corpus: "MR_small.dcm", labels: [3]string{"proj1_subj2", "proj1_sessB", "mr"}},
@@ -393,7 +393,7 @@ func testTree() []file {
 		{path: "proj1/sessGone/x/liver_1frame.dcm", corpus: "liver_1frame.dcm"},
 	}
 	for _, n := range []string{"2062", "2392", "2693", "3023", "3353"} {
-		out = append(out, file{path: "proj1/sessA/ct5/ct5n-" + n + ".dcm", corpus: "ct5n-" + n + ".dcm", labels: scan(a, "ct5")})
+		out = append(out, file{path: "proj1/sessA/ct5/ct5n-" + n + ".dcm", corpus: "ct5n-" + n + ".dcm", labels: series(a, "ct5")})
 	}
 	for i := range 9 {
 		out = append(out, file{path: "proj1/wide/f" + strconv.Itoa(i) + ".dcm", corpus: "MR_small_RLE.dcm"})

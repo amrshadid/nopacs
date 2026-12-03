@@ -22,29 +22,29 @@ type Reader struct {
 	// version is the version its first line states, 0 for a reader that
 	// starts at an instance's line (NewReaderFrom).
 	version int
-	// scan is the header of a sidecar of version 3.
-	scan *ScanHeader
+	// series is the header of a sidecar of version 3.
+	series *SeriesHeader
 }
 
 // Version returns the version of the sidecar, known once Next has read
 // its first line: 0 before, and for a reader started at an instance's line.
 func (r *Reader) Version() int { return r.version }
 
-// Scan returns the scan's header, known once Next has read the first line of
+// Series returns the series' header, known once Next has read the first line of
 // a sidecar of version 3; nil before, for older versions, and for a reader
 // started at an instance's line.
-func (r *Reader) Scan() *ScanHeader { return r.scan }
+func (r *Reader) Series() *SeriesHeader { return r.series }
 
 // parseHead reads a sidecar's first line (without its newline): its version
-// and, for version 3, its scan's header.
-func parseHead(h []byte) (int, *ScanHeader, error) {
+// and, for version 3, its series' header.
+func parseHead(h []byte) (int, *SeriesHeader, error) {
 	switch s := string(h); {
 	case s == header[:len(header)-1]:
 		return VersionFrames, nil, nil
 	case s == headerV1[:len(headerV1)-1]:
 		return 1, nil, nil
 	case strings.HasPrefix(s, headV3) && strings.HasSuffix(s, tailV3):
-		var sh ScanHeader
+		var sh SeriesHeader
 		dec := json.NewDecoder(strings.NewReader(s[len(headV3) : len(s)-len(tailV3)]))
 		dec.DisallowUnknownFields()
 		if err := dec.Decode(&sh); err != nil || dec.More() {
@@ -79,7 +79,7 @@ func (r *Reader) Next() (Instance, []byte, error) {
 		if err != nil {
 			return Instance{}, nil, fmt.Errorf("%w: header", ErrFormat)
 		}
-		if r.version, r.scan, err = parseHead(h); err != nil {
+		if r.version, r.series, err = parseHead(h); err != nil {
 			return Instance{}, nil, err
 		}
 		r.start = true

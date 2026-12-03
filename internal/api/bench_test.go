@@ -155,15 +155,15 @@ func newReadBench(b *testing.B, files [][]byte) *readBench {
 	return &readBench{e: e, p: p, s: serveWeb(b, e), reader: reader}
 }
 
-// firstScan returns the path of lab1's first scan by label.
-func (r *readBench) firstScan(b *testing.B) label.Path {
+// firstSeries returns the path of lab1's first series by label.
+func (r *readBench) firstSeries(b *testing.B) label.Path {
 	b.Helper()
-	scans, err := r.p.ListScans(context.Background(), tenant.ScanFilter{Order: tenant.OrderLabel}, master.Page{Limit: 1})
-	if err != nil || len(scans.Items) != 1 {
-		b.Fatalf("the scan: %v", err)
+	seriesList, err := r.p.ListSeries(context.Background(), tenant.SeriesFilter{Order: tenant.OrderLabel}, master.Page{Limit: 1})
+	if err != nil || len(seriesList.Items) != 1 {
+		b.Fatalf("the series: %v", err)
 	}
-	sc := scans.Items[0]
-	return label.Path{Subject: sc.SubjectLabel, Session: sc.SessionLabel, Scan: sc.Label}
+	sc := seriesList.Items[0]
+	return label.Path{Patient: sc.PatientLabel, Study: sc.StudyLabel, Series: sc.Label}
 }
 
 // fetch makes one GET of the path with the headers given in pairs, reads
@@ -194,7 +194,7 @@ func (r *readBench) fetch(b *testing.B, path string, want int, size int64, heade
 // its SOP Instance UID, and of its Series Instance UID when series is not
 // zero, replaced by those of 1000 plus each number: a file of its own,
 // in a series of its own when asked, of the same length.
-func numbered(b *testing.B, sop, series int) []byte {
+func numbered(b *testing.B, sop, seriesUID int) []byte {
 	b.Helper()
 	file := corpusFile(b, "MR_small.dcm")
 	u := uidsOfFile(b, file)
@@ -202,8 +202,8 @@ func numbered(b *testing.B, sop, series int) []byte {
 		return bytes.ReplaceAll(file, []byte(uid), []byte(uid[:len(uid)-4]+strconv.Itoa(1000+n)))
 	}
 	file = swap(file, u.sop, sop)
-	if series != 0 {
-		file = swap(file, u.series, series)
+	if seriesUID != 0 {
+		file = swap(file, u.seriesUID, seriesUID)
 	}
 	return file
 }
@@ -226,7 +226,7 @@ func largeFiles(b *testing.B) [][]byte {
 func BenchmarkDownload(b *testing.B) {
 	files := largeFiles(b)
 	r := newReadBench(b, files)
-	path := downloadPath(r.firstScan(b), uidOf(b, files[0]))
+	path := downloadPath(r.firstSeries(b), uidOf(b, files[0]))
 	b.SetBytes(int64(len(files[0])))
 	b.ReportAllocs()
 	b.ResetTimer()
@@ -242,7 +242,7 @@ func BenchmarkDownload(b *testing.B) {
 func BenchmarkDownloadRange(b *testing.B) {
 	files := largeFiles(b)
 	r := newReadBench(b, files)
-	path := downloadPath(r.firstScan(b), uidOf(b, files[0]))
+	path := downloadPath(r.firstSeries(b), uidOf(b, files[0]))
 	size := int64(len(files[0])) - 1
 	b.SetBytes(size)
 	b.ReportAllocs()
@@ -252,15 +252,15 @@ func BenchmarkDownloadRange(b *testing.B) {
 	}
 }
 
-// BenchmarkReadFiles measures ReadFiles of a scan of three instances of
+// BenchmarkReadFiles measures ReadFiles of a series of three instances of
 // 16 MiB over a loopback connection, in MB/s: 1 MiB chunks, each checked
 // against its instance's SHA-256 as it passes, marshaled and sent, and
 // the client receiving every message.
 func BenchmarkReadFiles(b *testing.B) {
 	files := largeFiles(b)
 	r := newReadBench(b, files)
-	path := r.firstScan(b)
-	req := &v1.ReadFilesRequest{Tenant: "lab1", SubjectLabel: path.Subject, SessionLabel: path.Session, ScanLabel: path.Scan}
+	path := r.firstSeries(b)
+	req := &v1.ReadFilesRequest{Tenant: "lab1", PatientLabel: path.Patient, StudyLabel: path.Study, SeriesLabel: path.Series}
 	total := int64(0)
 	for _, f := range files {
 		total += int64(len(f))
@@ -298,7 +298,7 @@ func BenchmarkReadFiles(b *testing.B) {
 func BenchmarkRetrieveStudy(b *testing.B) {
 	files := largeFiles(b)
 	r := newReadBench(b, files)
-	path := webPath("studies/" + uidsOfFile(b, files[0]).study)
+	path := webPath("studies/" + uidsOfFile(b, files[0]).studyUID)
 	total := int64(0)
 	for _, f := range files {
 		total += int64(len(f))
@@ -321,7 +321,7 @@ func BenchmarkRetrieveFrames(b *testing.B) {
 	files := largeFiles(b)
 	r := newReadBench(b, files)
 	u := uidsOfFile(b, files[0])
-	path := webPath("studies/" + u.study + "/series/" + u.series + "/instances/" + u.sop + "/frames/1")
+	path := webPath("studies/" + u.studyUID + "/series/" + u.seriesUID + "/instances/" + u.sop + "/frames/1")
 	b.ReportAllocs()
 	b.ResetTimer()
 	for b.Loop() {
@@ -329,46 +329,46 @@ func BenchmarkRetrieveFrames(b *testing.B) {
 	}
 }
 
-// BenchmarkGetScanMetadata measures GetScanMetadata of a scan of 300
+// BenchmarkGetSeriesMetadata measures GetSeriesMetadata of a series of 300
 // instances, a page of all of them, through the check and the handler
 // without the network: the catalog's page, each instance's sidecar read
 // from the storage, and its DICOM JSON written.
-func BenchmarkGetScanMetadata(b *testing.B) {
+func BenchmarkGetSeriesMetadata(b *testing.B) {
 	files := make([][]byte, 300)
 	for i := range files {
 		files[i] = numbered(b, i, 0)
 	}
 	r := newReadBench(b, files)
-	req := scanRequest(r.firstScan(b))
+	req := seriesRequest(r.firstSeries(b))
 	req.PageSize = 1000
 	cl := r.e.inProcess(b, r.reader)
 	b.ReportAllocs()
 	b.ResetTimer()
 	for b.Loop() {
-		res, err := cl.metadata.GetScanMetadata(context.Background(), req)
+		res, err := cl.metadata.GetSeriesMetadata(context.Background(), req)
 		if err != nil || len(res.GetInstances()) != len(files) {
 			b.Fatalf("%d instances, %v", len(res.GetInstances()), err)
 		}
 	}
 }
 
-// BenchmarkListScans measures a page of 100 scans of ListScans by label,
+// BenchmarkListSeries measures a page of 100 series of ListSeries by label,
 // through the check and the handler without the network: the catalog's
 // indexed page, the conversion of each row and the audit entry.
-func BenchmarkListScans(b *testing.B) {
+func BenchmarkListSeries(b *testing.B) {
 	files := make([][]byte, 100)
 	for i := range files {
 		files[i] = numbered(b, i, i+1)
 	}
 	r := newReadBench(b, files)
-	req := &v1.ListScansRequest{Tenant: "lab1", Order: v1.CatalogOrder_CATALOG_ORDER_LABEL, PageSize: 100}
+	req := &v1.ListSeriesRequest{Tenant: "lab1", Order: v1.CatalogOrder_CATALOG_ORDER_LABEL, PageSize: 100}
 	cl := r.e.inProcess(b, r.reader)
 	b.ReportAllocs()
 	b.ResetTimer()
 	for b.Loop() {
-		res, err := cl.catalog.ListScans(context.Background(), req)
-		if err != nil || len(res.GetScans()) != len(files) {
-			b.Fatalf("%d scans, %v", len(res.GetScans()), err)
+		res, err := cl.catalog.ListSeries(context.Background(), req)
+		if err != nil || len(res.GetSeries()) != len(files) {
+			b.Fatalf("%d series, %v", len(res.GetSeries()), err)
 		}
 	}
 }

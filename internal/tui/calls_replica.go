@@ -28,8 +28,8 @@ func replicaRow(r *v1.ReplicaStatus) row {
 	if r.GetLag() != nil && r.GetLag().AsDuration() > 0 {
 		wait = output.Span(r.GetLag().AsDuration())
 	}
-	return row{cells: []string{r.GetReplica(), r.GetPrimary(), output.StorageTier(r.GetTier()), itoa(r.GetScansInStep()),
-		itoa(r.GetScansPending()), itoa(r.GetScansDamaged()), wait}, ref: r}
+	return row{cells: []string{r.GetReplica(), r.GetPrimary(), output.StorageTier(r.GetTier()), itoa(r.GetSeriesInStep()),
+		itoa(r.GetSeriesPending()), itoa(r.GetSeriesDamaged()), wait}, ref: r}
 }
 
 // replicasPage asks for one page of a tenant's replicas.
@@ -136,7 +136,7 @@ func findingsPage(c *ctx, owner, gen int, token, tenant, storage string, mendabl
 		return answer(res, err, func(r *v1.ListScrubFindingsResponse) tea.Msg {
 			rows := make([]row, 0, len(r.GetFindings()))
 			for _, f := range r.GetFindings() {
-				rows = append(rows, row{cells: []string{f.GetId(), output.FindingKind(f.GetKind()), f.GetStorage(), f.GetSubjectLabel() + "/" + f.GetSessionLabel() + "/" + f.GetScanLabel(),
+				rows = append(rows, row{cells: []string{f.GetId(), output.FindingKind(f.GetKind()), f.GetStorage(), f.GetPatientLabel() + "/" + f.GetStudyLabel() + "/" + f.GetSeriesLabel(),
 					output.Dash(f.GetInstanceId()), listTime(f.GetFindTime(), loc)}, ref: f})
 			}
 			return pageMsg{gen: gen, rows: rows, next: r.GetNextPageToken()}

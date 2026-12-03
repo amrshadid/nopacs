@@ -13,7 +13,7 @@ type basket struct {
 	refs   []string
 }
 
-// toggle marks a reference (subject, subject/session or subject/session/scan)
+// toggle marks a reference (patient, patient/study or patient/study/series)
 // of a tenant, or unmarks it when it is marked, and says whether it is marked
 // now. Marking under another tenant starts the basket afresh: a batch names
 // one tenant's targets.

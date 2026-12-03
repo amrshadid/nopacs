@@ -77,9 +77,9 @@ func (t *Tenant) AddReceivedFiles(ctx context.Context, files []tenant.ReceivedFi
 		total := 0
 		insert, insertAssoc := tx.StmtContext(ctx, s.insertReceived), tx.StmtContext(ctx, s.insertAssociation)
 		for _, id := range order {
-			var study, titlesText string
+			var studyUID, titlesText string
 			var truncated bool
-			err := tx.StmtContext(ctx, s.receptionForBatch).QueryRowContext(ctx, id).Scan(&study, &titlesText, &truncated)
+			err := tx.StmtContext(ctx, s.receptionForBatch).QueryRowContext(ctx, id).Scan(&studyUID, &titlesText, &truncated)
 			if errors.Is(err, sql.ErrNoRows) {
 				has, err := exists(ctx, tx, `SELECT 1 FROM receptions WHERE id = ?`, id)
 				if err != nil {
@@ -99,7 +99,7 @@ func (t *Tenant) AddReceivedFiles(ctx context.Context, files []tenant.ReceivedFi
 			}
 			var nFiles, nBytes, nReleased, nAssoc int64
 			for _, f := range byReception[id] {
-				if f.StudyUID != study {
+				if f.StudyUID != studyUID {
 					return fault.New(fault.Invalid, "a received file's Study Instance UID is its reception's")
 				}
 				args := []any{f.ReceptionID, f.SOPInstanceUID, f.SHA256[:], f.SeriesUID, f.StudyUID,

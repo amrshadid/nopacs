@@ -39,7 +39,7 @@ func (a *activatedStore) ListStorages(ctx context.Context, page master.Page) ([]
 // hold its records hold.
 func TestTheWorkerAdoptsAgainAfterEachActivation(t *testing.T) {
 	r := newRig(t)
-	h := r.place(r.writer(), r.subjects[0])
+	h := r.place(r.writer(), r.patients[0])
 	fresh := openTenant(t, 1)
 	st := &activatedStore{Store: fresh}
 	st.history.Store("first")

@@ -110,9 +110,9 @@ type TenantResult struct {
 	QuarantineMarked int64
 	// Owners are the owner generations taken, by storage.
 	Owners []Owner
-	// Added, Moved, Disagreed and Scans count the correction records
+	// Added, Moved, Disagreed and Series count the correction records
 	// adopted (tenant.Adopted); Records counts every record read.
-	Added, Moved, Disagreed, Scans, Records int
+	Added, Moved, Disagreed, Series, Records int
 	// Held counts the deletes the backup holds committed that the restore
 	// kept, each now unresolved until an admin confirms it
 	// (tenant.Restoring.HoldCommittedDeletes).

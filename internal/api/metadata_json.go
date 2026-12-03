@@ -42,7 +42,7 @@ var pixelMembers = map[string]bool{"7FE00010": true, "7FE00008": true, "7FE00009
 // holds it, found by a walk over the text once encoding/json has found it
 // valid, and only Pixel Data is written anew. Decoding the data set into
 // values and writing it again cost some 90 us an instance, most of the
-// time of a scan's page.
+// time of a series' page.
 func datasetFromSidecar(in sidecar.Instance, ts string, uri func(offset, length int64) string) []byte {
 	hdr, known := headerLength(ts)
 	if !known {

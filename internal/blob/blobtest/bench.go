@@ -11,33 +11,33 @@ import (
 	"github.com/amrshadid/nopacs/internal/blob"
 )
 
-// PackedScanInstances is how many instances the packed scan benchmark's
-// scan holds: a series of a few hundred slices, the common case of MR and
+// PackedSeriesInstances is how many instances the packed series benchmark's
+// series holds: a series of a few hundred slices, the common case of MR and
 // CT, where the cost of a request per object adds up.
-const PackedScanInstances = 500
+const PackedSeriesInstances = 500
 
-// packedScanReaders is how many reads at once the concurrent cases make,
-// as a server reading a scan for one client would.
-const packedScanReaders = 8
+// packedSeriesReaders is how many reads at once the concurrent cases make,
+// as a server reading a series for one client would.
+const packedSeriesReaders = 8
 
-// BenchPackedScan measures reading a whole scan of PackedScanInstances
-// small instances from s, the same scan kept two ways: one object per
+// BenchPackedSeries measures reading a whole series of PackedSeriesInstances
+// small instances from s, the same series kept two ways: one object per
 // instance, read one object each, and one packed object holding them all
 // end to end, read by one ranged Read per instance (what a client asking
 // for each instance in turn would cost) or by one Read of the whole object.
-// Each way is read one request at a time and packedScanReaders at once,
+// Each way is read one request at a time and packedSeriesReaders at once,
 // for instances of 16 KiB and of 128 KiB (a small MR slice, a CT slice).
-// It reports the time of one scan and its MB/s, and fails if a byte read
+// It reports the time of one series and its MB/s, and fails if a byte read
 // differs from what was put, so a fast wrong answer cannot pass. A
 // driver's benchmark calls it with a fresh store.
-func BenchPackedScan(b *testing.B, s blob.Store) {
+func BenchPackedSeries(b *testing.B, s blob.Store) {
 	ctx := context.Background()
 	var seed uint64 // each instance's bytes differ, so a read of the wrong one fails
 	for _, size := range []int{16 << 10, 128 << 10} {
-		objects := make([]string, PackedScanInstances)
+		objects := make([]string, PackedSeriesInstances)
 		var packed bytes.Buffer
 		for i := range objects {
-			objects[i] = fmt.Sprintf("bench/scan-%d/one/%04d.dcm", size, i)
+			objects[i] = fmt.Sprintf("bench/ser-%d/one/%04d.dcm", size, i)
 			seed++
 			data := PatternBytes(seed, size)
 			if _, err := s.Put(ctx, objects[i], bytes.NewReader(data)); err != nil {
@@ -45,7 +45,7 @@ func BenchPackedScan(b *testing.B, s blob.Store) {
 			}
 			packed.Write(data)
 		}
-		packedKey := fmt.Sprintf("bench/scan-%d/packed.bin", size)
+		packedKey := fmt.Sprintf("bench/ser-%d/packed.bin", size)
 		want := packed.Bytes()
 		if _, err := s.Put(ctx, packedKey, bytes.NewReader(want)); err != nil {
 			b.Fatal(err)
@@ -62,13 +62,13 @@ func BenchPackedScan(b *testing.B, s blob.Store) {
 			}},
 		}
 		for _, w := range ways {
-			for _, readers := range []int{1, packedScanReaders} {
+			for _, readers := range []int{1, packedSeriesReaders} {
 				b.Run(fmt.Sprintf("%dKB/%s/readers-%d", size>>10, w.name, readers), func(b *testing.B) {
 					b.SetBytes(int64(len(want)))
 					for b.Loop() {
-						readScan(b, w.read, want, size, readers)
+						readSeries(b, w.read, want, size, readers)
 					}
-					b.ReportMetric(float64(b.Elapsed().Milliseconds())/float64(b.N), "ms/scan")
+					b.ReportMetric(float64(b.Elapsed().Milliseconds())/float64(b.N), "ms/series")
 				})
 			}
 		}
@@ -85,14 +85,14 @@ func BenchPackedScan(b *testing.B, s blob.Store) {
 					b.Fatalf("the packed object read back %d bytes, %v; want its %d bytes as put", len(got), err, len(want))
 				}
 			}
-			b.ReportMetric(float64(b.Elapsed().Milliseconds())/float64(b.N), "ms/scan")
+			b.ReportMetric(float64(b.Elapsed().Milliseconds())/float64(b.N), "ms/series")
 		})
 	}
 }
 
-// readScan reads every instance of the scan by read, readers at once, and
+// readSeries reads every instance of the series by read, readers at once, and
 // fails b unless each is the bytes put.
-func readScan(b *testing.B, read func(i int) (io.ReadCloser, error), want []byte, size, readers int) {
+func readSeries(b *testing.B, read func(i int) (io.ReadCloser, error), want []byte, size, readers int) {
 	next := make(chan int)
 	var wg sync.WaitGroup
 	var mu sync.Mutex

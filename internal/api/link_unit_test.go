@@ -40,11 +40,11 @@ func TestWithoutLinkReadsTheQueryAsTheServerDoes(t *testing.T) {
 }
 
 // TestLinkInstanceAndBytes guards the handler's two comparisons of a link:
-// another instance of its scan is refused as the check refuses (Denied),
+// another instance of its series is refused as the check refuses (Denied),
 // and its instance answered with other bytes than it was made for (a
 // replace or an edit since) is not found.
 func TestLinkInstanceAndBytes(t *testing.T) {
-	in := tenant.ScanInstance{SOPInstanceUID: "1.2.3", ArchivedSHA256: tenant.SHA256{1, 2, 3}}
+	in := tenant.SeriesInstance{SOPInstanceUID: "1.2.3", ArchivedSHA256: tenant.SHA256{1, 2, 3}}
 	l := access.Link{Target: access.LinkTarget{Instance: "1.2.3", SHA256: in.ArchivedSHA256.String()}}
 	if err := linkInstance(l, "1.2.3"); err != nil {
 		t.Errorf("its own instance: %v", err)
@@ -69,7 +69,7 @@ func TestLinkInstanceAndBytes(t *testing.T) {
 // digest whenever the storage keeps one.
 func TestDirectFallsBackToTheServer(t *testing.T) {
 	sum := tenant.SHA256{7, 7, 7}
-	good := tenant.ScanInstance{Profile: tenant.ProfileRef{Name: "research", Version: 1}, Length: 100, ArchivedSHA256: sum}
+	good := tenant.SeriesInstance{Profile: tenant.ProfileRef{Name: "research", Version: 1}, Length: 100, ArchivedSHA256: sum}
 	if !directInstance(good) {
 		t.Fatal("a de-identified whole instance is refused")
 	}
@@ -79,7 +79,7 @@ func TestDirectFallsBackToTheServer(t *testing.T) {
 	damaged.Damaged = true
 	packed := good
 	packed.Offset = 10
-	for name, in := range map[string]tenant.ScanInstance{"as received": asReceived, "damaged": damaged, "inside a larger object": packed} {
+	for name, in := range map[string]tenant.SeriesInstance{"as received": asReceived, "damaged": damaged, "inside a larger object": packed} {
 		if directInstance(in) {
 			t.Errorf("%s: may go direct", name)
 		}

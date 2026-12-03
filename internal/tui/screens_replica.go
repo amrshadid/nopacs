@@ -74,16 +74,16 @@ func newReplicaList(c *ctx, tenant string) (screen, tea.Cmd) {
 // replicaPairs are the lines of one replica's state.
 func replicaPairs(c *ctx, ref any) []pair {
 	r, _ := ref.(*v1.ReplicaStatus)
-	inStep := itoa(r.GetScansInStep()) + " scans"
-	if total := r.GetScansInStep() + r.GetScansPending() + r.GetScansCopying(); total > 0 {
-		inStep = percentBar(r.GetScansInStep(), total, barCells) + "  " + num(r.GetScansInStep()) + " of " + num(total) + " scans"
+	inStep := itoa(r.GetSeriesInStep()) + " series"
+	if total := r.GetSeriesInStep() + r.GetSeriesPending() + r.GetSeriesCopying(); total > 0 {
+		inStep = percentBar(r.GetSeriesInStep(), total, barCells) + "  " + num(r.GetSeriesInStep()) + " of " + num(total) + " series"
 	}
 	ps := []pair{
 		{"Replica", r.GetReplica()}, {"Primary", r.GetPrimary()}, {"Tier", output.StorageTier(r.GetTier())},
 		{"In step", inStep},
-		{"Waiting", itoa(r.GetScansPending()) + " scans to be copied"},
-		{"Being copied", itoa(r.GetScansCopying()) + " scans"},
-		{"Damaged", itoa(r.GetScansDamaged()) + " scans, " + itoa(r.GetObjectsDamaged()) + " objects"},
+		{"Waiting", itoa(r.GetSeriesPending()) + " series to be copied"},
+		{"Being copied", itoa(r.GetSeriesCopying()) + " series"},
+		{"Damaged", itoa(r.GetSeriesDamaged()) + " series, " + itoa(r.GetObjectsDamaged()) + " objects"},
 	}
 	if r.GetLag() != nil && r.GetLag().AsDuration() > 0 {
 		ps = append(ps, pair{"Oldest wait", output.Span(r.GetLag().AsDuration())})
@@ -150,7 +150,7 @@ func newAttachReplica(c *ctx, tenant string) screen {
 		heading: "Attach a replica to " + clean(tenant),
 		intro: []string{
 			"The storage must hold no archived file and no object of the tenant, and no receiver or route may name it.",
-			"The server then copies what the primary holds, and every scan archived from now on, behind the reception.",
+			"The server then copies what the primary holds, and every series archived from now on, behind the reception.",
 		},
 		fields: []formField{
 			{label: "Storage", hint: "the empty storage that becomes the replica"},
@@ -239,7 +239,7 @@ func newBackfillReplica(c *ctx, tenant, replica string) screen {
 // r repairs the one under the cursor and a all of them, each after the
 // storage's name is typed.
 func newRepairList(c *ctx, tenant, storage string) (screen, tea.Cmd) {
-	l := newList(c, topicFindings, "Findings on "+clean(storage), []column{{"ID", 8, 26}, {"KIND", 6, 18}, {"STORAGE", 7, 40}, {"SCAN", 8, 60}, {"INSTANCE", 8, 26}, {"FOUND", 8, 19}},
+	l := newList(c, topicFindings, "Findings on "+clean(storage), []column{{"ID", 8, 26}, {"KIND", 6, 18}, {"STORAGE", 7, 40}, {"SERIES", 8, 60}, {"INSTANCE", 8, 26}, {"FOUND", 8, 19}},
 		"no finding holds on this storage: nothing to repair")
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd {
 		return findingsPage(c, l.id, l.gen, token, tenant, storage, true)

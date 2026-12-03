@@ -10,37 +10,37 @@ import (
 	"github.com/amrshadid/nopacs/internal/testkit/fakeserver"
 )
 
-// basketSetup is the catalog of tenant t000 with a second subject and a second
+// basketSetup is the catalog of tenant t000 with a second patient and a second
 // tenant to transfer into, and holds served.
 func basketSetup(f *fakeserver.Server) {
 	catalogSetup(f)
 	addTenants(f, 2)
-	f.AddSubject("t000", &v1.Subject{Label: "sub-b", SessionCount: 1, InstanceCount: 1, SizeBytes: 100, ArchiveTime: timestamp(-5)})
-	f.AddSession("t000", &v1.Session{SubjectLabel: "sub-b", Label: "ses-9", StudyDate: "20240301", ScanCount: 1, InstanceCount: 1, SizeBytes: 100, ArchiveTime: timestamp(-5)})
+	f.AddPatient("t000", &v1.Patient{Label: "pat-b", StudyCount: 1, InstanceCount: 1, SizeBytes: 100, ArchiveTime: timestamp(-5)})
+	f.AddStudy("t000", &v1.Study{PatientLabel: "pat-b", Label: "stu-9", StudyDate: "20240301", SeriesCount: 1, InstanceCount: 1, SizeBytes: 100, ArchiveTime: timestamp(-5)})
 	f.ServeHolds()
 }
 
-// markSubject marks the first subject row (newest first: sub-a) of the
-// subjects list the rig is on, and says so.
-func markSubject(r *rig) {
+// markPatient marks the first patient row (newest first: pat-a) of the
+// patients list the rig is on, and says so.
+func markPatient(r *rig) {
 	r.key("enter", "enter", "c")
-	r.expect("Subjects of t000")
+	r.expect("Patients of t000")
 	r.key("x")
 	r.expect("marked (1 marked)")
 }
 
-// TestMarkedRowsGoAlongWithADownload guards the download from a scan with a
+// TestMarkedRowsGoAlongWithADownload guards the download from a series with a
 // row marked elsewhere: the form offers the marked row, chosen, both targets
 // run one after the other into the same folder, and the screen says it is two.
 func TestMarkedRowsGoAlongWithADownload(t *testing.T) {
 	forSizes3(t, func(t *testing.T, w, h int) {
 		dir := filepath.Join(t.TempDir(), "out")
 		r := newRig(t, w, h, basketSetup)
-		markSubject(r)
+		markPatient(r)
 		r.key("enter", "enter")
-		r.expect("Scans of sub-a/ses-1", "scan-1")
+		r.expect("Series of pat-a/stu-1", "ser-1")
 		r.key("d")
-		r.expect("Download sub-a/ses-1/scan-1", lblMarkedToo, "1 marked row more")
+		r.expect("Download pat-a/stu-1/ser-1", lblMarkedToo, "1 marked row more")
 		r.focus("Directory")
 		for range len("./nopacs-download") {
 			r.key("backspace")
@@ -49,25 +49,25 @@ func TestMarkedRowsGoAlongWithADownload(t *testing.T) {
 		r.pick(lblMarkedToo, "yes: 1 marked row more, downloaded one after the other")
 		r.submit()
 		r.expect("and 1 more target", "done")
-		// scan-1 is fetched first; sub-a, which holds it, finds both files whole.
+		// ser-1 is fetched first; pat-a, which holds it, finds both files whole.
 		r.expect("2 files fetched, 2 already complete")
-		if _, err := os.Stat(filepath.Join(dir, "sub-a", "ses-1", "scan-1", "1.2.3.1.dcm")); err != nil {
+		if _, err := os.Stat(filepath.Join(dir, "pat-a", "stu-1", "ser-1", "1.2.3.1.dcm")); err != nil {
 			t.Errorf("the first target was not written: %v", err)
 		}
 	})
 }
 
-// TestMarkedRowsGoAlongWithAHold guards the hold from a session: the marked
-// subject is held too when chosen, one hold each with the one reason, and a
+// TestMarkedRowsGoAlongWithAHold guards the hold from a study: the marked
+// patient is held too when chosen, one hold each with the one reason, and a
 // refusal is not offered to a reader, who has no key for it.
 func TestMarkedRowsGoAlongWithAHold(t *testing.T) {
 	forSizes3(t, func(t *testing.T, w, h int) {
 		r := newRig(t, w, h, basketSetup)
-		markSubject(r)
+		markPatient(r)
 		r.key("enter")
-		r.expect("Sessions of sub-a", "ses-1")
+		r.expect("Studies of pat-a", "stu-1")
 		r.key("H")
-		r.expect("Hold sub-a/ses-1", "1 marked row more", "$ nopacs hold place t000 sub-a/ses-1")
+		r.expect("Hold pat-a/stu-1", "1 marked row more", "$ nopacs hold place t000 pat-a/stu-1")
 		r.submit()
 		r.expect("say why the hold is placed")
 		r.put("Reason", "audit in progress")
@@ -79,31 +79,31 @@ func TestMarkedRowsGoAlongWithAHold(t *testing.T) {
 		}
 		var req v1.PlaceHoldRequest
 		lastRequest(t, r, "PlaceHold", &req)
-		if req.GetTarget().GetSubjectLabel() != "sub-a" || req.GetTarget().GetSessionLabel() != "" || req.GetReason() != "audit in progress" {
-			t.Errorf("the marked subject was not held with the reason: %v", &req)
+		if req.GetTarget().GetPatientLabel() != "pat-a" || req.GetTarget().GetStudyLabel() != "" || req.GetReason() != "audit in progress" {
+			t.Errorf("the marked patient was not held with the reason: %v", &req)
 		}
 	})
 }
 
-// TestMarkedRowsGoAlongWithATransfer guards the transfer from a session with a
-// subject marked: one preview of both and one confirmation, then one transfer
-// each; a source that is a scan is refused before any call.
+// TestMarkedRowsGoAlongWithATransfer guards the transfer from a study with a
+// patient marked: one preview of both and one confirmation, then one transfer
+// each; a source that is a series is refused before any call.
 func TestMarkedRowsGoAlongWithATransfer(t *testing.T) {
 	forSizes3(t, func(t *testing.T, w, h int) {
 		r := newRig(t, w, h, basketSetup)
 		r.key("enter", "enter", "c")
-		r.expect("Subjects of t000", "sub-b")
+		r.expect("Patients of t000", "pat-b")
 		r.key("down", "x")
-		r.expect("sub-b marked (1 marked)")
+		r.expect("pat-b marked (1 marked)")
 		r.key("up", "enter")
-		r.expect("Sessions of sub-a", "ses-1")
+		r.expect("Studies of pat-a", "stu-1")
 		r.key("t")
-		r.expect("Transfer data out of t000", lblMarkedToo, "Source", "sub-a/ses-1")
+		r.expect("Transfer data out of t000", lblMarkedToo, "Source", "pat-a/stu-1")
 		r.put("To tenant", "t001")
 		r.put("Reason", "moved to the study's tenant")
-		r.pick(lblMarkedToo, "yes: 1 marked row more, one transfer each, subjects and sessions only")
+		r.pick(lblMarkedToo, "yes: 1 marked row more, one transfer each, patients and studies only")
 		r.submit()
-		r.expect("Transfer 2 targets to t001", "sub-a/ses-1", "sub-b", "Instances")
+		r.expect("Transfer 2 targets to t001", "pat-a/stu-1", "pat-b", "Instances")
 		if r.calls("CreateTransfer") != 2 {
 			t.Fatalf("%d previews were asked for, want one for each target", r.calls("CreateTransfer"))
 		}
@@ -126,17 +126,17 @@ func TestMarkedRowsGoAlongWithATransfer(t *testing.T) {
 func TestTransferOfMarkedRowsStopsAtARefusalAndSaysWhich(t *testing.T) {
 	r := newRig(t, 120, 40, basketSetup)
 	r.key("enter", "enter", "c", "x", "enter")
-	r.expect("Sessions of sub-a")
+	r.expect("Studies of pat-a")
 	r.key("t")
 	r.put("To tenant", "t001")
 	r.put("Reason", "x")
-	r.pick(lblMarkedToo, "yes: 1 marked row more, one transfer each, subjects and sessions only")
+	r.pick(lblMarkedToo, "yes: 1 marked row more, one transfer each, patients and studies only")
 	r.submit()
 	r.expect("Transfer 2 targets to t001")
 	r.key("c")
 	r.pick("Start the copies", "yes")
 	r.submit()
-	r.expect("Stopped part way: copy transfers to t001", "Done", "sub-a/ses-1", "Not done", "refused", "one runs at a time")
+	r.expect("Stopped part way: copy transfers to t001", "Done", "pat-a/stu-1", "Not done", "refused", "one runs at a time")
 	if _, ok := r.m.top().(formScreen); ok {
 		t.Fatal("the confirmation stays armed after a partial start")
 	}
@@ -145,20 +145,20 @@ func TestTransferOfMarkedRowsStopsAtARefusalAndSaysWhich(t *testing.T) {
 			t.Errorf("a form of the batch stays under the result: %q", s.title(r.m.c))
 		}
 	}
-	if got := r.m.c.marked.marked("t000"); len(got) != 1 || got[0] != "sub-a" {
+	if got := r.m.c.marked.marked("t000"); len(got) != 1 || got[0] != "pat-a" {
 		t.Errorf("the refused row is not the one marked: %v", got)
 	}
-	// A scan cannot be transferred: refused before any call.
+	// A series cannot be transferred: refused before any call.
 	r.key("esc")
-	r.expect("Sessions of sub-a")
+	r.expect("Studies of pat-a")
 	r.key("t")
 	r.put("To tenant", "t001")
 	r.put("Reason", "x")
-	r.put("Source", "/scan-1")
+	r.put("Source", "/ser-1")
 	n := r.calls("CreateTransfer")
 	r.submit()
-	r.expect("is a scan")
+	r.expect("is a series")
 	if strings.Contains(r.screen(), "Transfer 2") || r.calls("CreateTransfer") != n {
-		t.Errorf("a scan was sent to the server")
+		t.Errorf("a series was sent to the server")
 	}
 }

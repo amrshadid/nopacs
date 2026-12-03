@@ -26,12 +26,12 @@ from nopacs_scripts.paths import ROOT
 CORPUS = os.path.join(ROOT, "internal", "receive", "testdata")
 CT = ["ct2n-6293.dcm", "ct2n-6924.dcm", "ct5n-2062.dcm", "ct5n-2392.dcm", "ct5n-2693.dcm", "ct5n-3023.dcm", "ct5n-3353.dcm"]
 
-# The other files of the whole session: MR in four transfer syntaxes
+# The other files of the whole study: MR in four transfer syntaxes
 # (explicit little endian, RLE, JPEG 2000 and JPEG-LS lossless), a
 # secondary capture of two RLE frames, an ultrasound multi-frame of three
 # JPEG baseline frames, a segmentation (an enhanced multi-frame object with
 # functional groups). With the CT series that is five storage classes and
-# five transfer syntaxes in one session. The names are looked for in this
+# five transfer syntaxes in one study. The names are looked for in this
 # repository's corpus first, then in pydicom's.
 OTHERS = ["MR_small.dcm", "MR_small_RLE.dcm", "MR_small_jp2klossless.dcm", "MR_small_jpeg_ls_lossless.dcm",
           "SC_rgb_rle_2frame.dcm", "jpeg_3frame_nobot.dcm", "liver_1frame.dcm"]
@@ -95,31 +95,31 @@ def rewrite(sources, out, patient_id, patient_name, series_of=None, extra=None):
 
 def many(source, out, n, patient_id, series=1):
     """n copies of one source file in one new study of `series` series, each
-    with its own SOP Instance UID: a session big enough to stop midway."""
+    with its own SOP Instance UID: a study big enough to stop midway."""
     return rewrite([source] * n, out, patient_id, "Prove^Many", series_of=lambda i: i % series)
 
 
 # ---- the archive ----
 
 # The archived instances of a study: each with its key on the storage, which
-# a row keeps only when it is not the layout's key of its scan and UID, and
+# a row keeps only when it is not the layout's key of its series and UID, and
 # where it is inside that object.
-HELD = """SELECT i.sop_instance_uid AS uid, s.subject_label AS subject, s.session_label AS session,
-    CASE WHEN i.storage_key = '' THEN 'data/' || s.subject_label || '/' || s.session_label || '/' || s.label || '/'
+HELD = """SELECT i.sop_instance_uid AS uid, s.patient_label AS patient, s.study_label AS study,
+    CASE WHEN i.storage_key = '' THEN 'data/' || s.patient_label || '/' || s.study_label || '/' || s.label || '/'
         || i.sop_instance_uid || '.dcm' ELSE i.storage_key END AS storage_key,
     i.byte_offset AS byte_offset, i.byte_length AS byte_length
-    FROM instances AS i JOIN scans AS s ON s.id = i.scan_id WHERE s.study_uid = ?"""
+    FROM instances AS i JOIN series AS s ON s.id = i.series_id WHERE s.study_uid = ?"""
 
 
 def archived(db_path, storage_root, study):
     """{SOP Instance UID: the archived file's bytes, read from the storage
-    directory} for a study, and its subject and session labels."""
+    directory} for a study, and its patient and study labels."""
     out, labels = {}, None
     for r in query(db_path, HELD, study):
         with open(os.path.join(storage_root, r["storage_key"]), "rb") as f:
             f.seek(r["byte_offset"])
             out[r["uid"]] = f.read(r["byte_length"]) if r["byte_length"] else f.read()
-        labels = (r["subject"], r["session"])
+        labels = (r["patient"], r["study"])
     return out, labels
 
 

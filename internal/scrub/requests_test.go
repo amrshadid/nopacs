@@ -40,7 +40,7 @@ func (c *stepClock) add(d time.Duration) {
 func TestRequestsAreDeduplicatedBoundedAndRateLimited(t *testing.T) {
 	clock := &stepClock{t: time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)}
 	q := &requests{rate: 3, max: 4, now: clock.Now}
-	p := label.Path{Subject: "sub-01", Session: "ses-1", Scan: "1"}
+	p := label.Path{Patient: "pat-01", Study: "stu-1", Series: "1"}
 	req := func(n string) InstanceRequest {
 		return InstanceRequest{Path: p, SOPInstanceUID: "1.2.826.0.1.3680043.10.506." + n}
 	}

@@ -165,17 +165,17 @@ func (x *TransferItemCounts) GetFailed() int64 {
 	return 0
 }
 
-// Transfer is a transfer of a subject or a session into another tenant.
+// Transfer is a transfer of a patient or a study into another tenant.
 type Transfer struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The job, of the source tenant: its id, state, counts (instances and
 	// bytes listed; sent are those confirmed in the target; refused those that
 	// failed), reason, key and times. It has no kind-specific part.
 	Job *Job `protobuf:"bytes,1,opt,name=job,proto3" json:"job,omitempty"`
-	// The subject transferred, by its label in the source.
-	SubjectLabel string `protobuf:"bytes,2,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
-	// Its session when one is named; empty for every session of the subject.
-	SessionLabel string `protobuf:"bytes,3,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
+	// The patient transferred, by its label in the source.
+	PatientLabel string `protobuf:"bytes,2,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
+	// Its study when one is named; empty for every study of the patient.
+	StudyLabel string `protobuf:"bytes,3,opt,name=study_label,json=studyLabel,proto3" json:"study_label,omitempty"`
 	// The tenant it goes to.
 	TargetTenant string `protobuf:"bytes,4,opt,name=target_tenant,json=targetTenant,proto3" json:"target_tenant,omitempty"`
 	// That tenant's receiver of type job it goes through.
@@ -232,16 +232,16 @@ func (x *Transfer) GetJob() *Job {
 	return nil
 }
 
-func (x *Transfer) GetSubjectLabel() string {
+func (x *Transfer) GetPatientLabel() string {
 	if x != nil {
-		return x.SubjectLabel
+		return x.PatientLabel
 	}
 	return ""
 }
 
-func (x *Transfer) GetSessionLabel() string {
+func (x *Transfer) GetStudyLabel() string {
 	if x != nil {
-		return x.SessionLabel
+		return x.StudyLabel
 	}
 	return ""
 }
@@ -299,10 +299,10 @@ func (x *Transfer) GetDeleteCorrectionId() string {
 // target's receiver stand now.
 type TransferPreview struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The sessions it covers in the source.
-	Sessions int64 `protobuf:"varint,1,opt,name=sessions,proto3" json:"sessions,omitempty"`
-	// The scans it covers.
-	Scans int64 `protobuf:"varint,2,opt,name=scans,proto3" json:"scans,omitempty"`
+	// The studies it covers in the source.
+	Studies int64 `protobuf:"varint,1,opt,name=studies,proto3" json:"studies,omitempty"`
+	// The series it covers.
+	Series int64 `protobuf:"varint,2,opt,name=series,proto3" json:"series,omitempty"`
 	// The instances it covers.
 	Instances int64 `protobuf:"varint,3,opt,name=instances,proto3" json:"instances,omitempty"`
 	// The bytes of those instances' files.
@@ -352,16 +352,16 @@ func (*TransferPreview) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_transfer_proto_rawDescGZIP(), []int{2}
 }
 
-func (x *TransferPreview) GetSessions() int64 {
+func (x *TransferPreview) GetStudies() int64 {
 	if x != nil {
-		return x.Sessions
+		return x.Studies
 	}
 	return 0
 }
 
-func (x *TransferPreview) GetScans() int64 {
+func (x *TransferPreview) GetSeries() int64 {
 	if x != nil {
-		return x.Scans
+		return x.Series
 	}
 	return 0
 }
@@ -413,11 +413,11 @@ type CreateTransferRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The source tenant, by name. Required.
 	Tenant string `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
-	// The subject, by label. Required.
-	SubjectLabel string `protobuf:"bytes,2,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
-	// One of its sessions, by label; empty transfers every session of the
-	// subject.
-	SessionLabel string `protobuf:"bytes,3,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
+	// The patient, by label. Required.
+	PatientLabel string `protobuf:"bytes,2,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
+	// One of its studies, by label; empty transfers every study of the
+	// patient.
+	StudyLabel string `protobuf:"bytes,3,opt,name=study_label,json=studyLabel,proto3" json:"study_label,omitempty"`
 	// The tenant to transfer into, by name. Required; not the source.
 	TargetTenant string `protobuf:"bytes,4,opt,name=target_tenant,json=targetTenant,proto3" json:"target_tenant,omitempty"`
 	// The target's receiver of type job to go through; empty for the only
@@ -438,7 +438,7 @@ type CreateTransferRequest struct {
 	// FAILED_PRECONDITION with the reason IDEMPOTENCY_KEY_REUSED; two requests
 	// with the key at once are each answered what the first made.
 	IdempotencyKey string `protobuf:"bytes,9,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
-	// The stable id of the subject or session transferred, instead of its labels: one or the other,
+	// The stable id of the patient or study transferred, instead of its labels: one or the other,
 	// never both.
 	Id            string `protobuf:"bytes,10,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -482,16 +482,16 @@ func (x *CreateTransferRequest) GetTenant() string {
 	return ""
 }
 
-func (x *CreateTransferRequest) GetSubjectLabel() string {
+func (x *CreateTransferRequest) GetPatientLabel() string {
 	if x != nil {
-		return x.SubjectLabel
+		return x.PatientLabel
 	}
 	return ""
 }
 
-func (x *CreateTransferRequest) GetSessionLabel() string {
+func (x *CreateTransferRequest) GetStudyLabel() string {
 	if x != nil {
-		return x.SessionLabel
+		return x.StudyLabel
 	}
 	return ""
 }
@@ -829,11 +829,12 @@ const file_nopacs_v1_transfer_proto_rawDesc = "" +
 	"\x06listed\x18\x01 \x01(\x03R\x06listed\x12\x16\n" +
 	"\x06copied\x18\x02 \x01(\x03R\x06copied\x12\x1c\n" +
 	"\tconfirmed\x18\x03 \x01(\x03R\tconfirmed\x12\x16\n" +
-	"\x06failed\x18\x04 \x01(\x03R\x06failed\"\xf7\x02\n" +
+	"\x06failed\x18\x04 \x01(\x03R\x06failed\"\xf3\x02\n" +
 	"\bTransfer\x12 \n" +
 	"\x03job\x18\x01 \x01(\v2\x0e.nopacs.v1.JobR\x03job\x12#\n" +
-	"\rsubject_label\x18\x02 \x01(\tR\fsubjectLabel\x12#\n" +
-	"\rsession_label\x18\x03 \x01(\tR\fsessionLabel\x12#\n" +
+	"\rpatient_label\x18\x02 \x01(\tR\fpatientLabel\x12\x1f\n" +
+	"\vstudy_label\x18\x03 \x01(\tR\n" +
+	"studyLabel\x12#\n" +
 	"\rtarget_tenant\x18\x04 \x01(\tR\ftargetTenant\x12\x1a\n" +
 	"\breceiver\x18\x05 \x01(\tR\breceiver\x12\x12\n" +
 	"\x04move\x18\x06 \x01(\bR\x04move\x12\x16\n" +
@@ -842,19 +843,20 @@ const file_nopacs_v1_transfer_proto_rawDesc = "" +
 	"\x05items\x18\t \x01(\v2\x1d.nopacs.v1.TransferItemCountsR\x05items\x120\n" +
 	"\x14delete_correction_id\x18\n" +
 	" \x01(\tR\x12deleteCorrectionId\"\xa0\x02\n" +
-	"\x0fTransferPreview\x12\x1a\n" +
-	"\bsessions\x18\x01 \x01(\x03R\bsessions\x12\x14\n" +
-	"\x05scans\x18\x02 \x01(\x03R\x05scans\x12\x1c\n" +
+	"\x0fTransferPreview\x12\x18\n" +
+	"\astudies\x18\x01 \x01(\x03R\astudies\x12\x16\n" +
+	"\x06series\x18\x02 \x01(\x03R\x06series\x12\x1c\n" +
 	"\tinstances\x18\x03 \x01(\x03R\tinstances\x12\x14\n" +
 	"\x05bytes\x18\x04 \x01(\x03R\x05bytes\x12\x1a\n" +
 	"\breceiver\x18\x05 \x01(\tR\breceiver\x123\n" +
 	"\x15receiver_deidentifies\x18\x06 \x01(\bR\x14receiverDeidentifies\x12+\n" +
 	"\x11refused_instances\x18\a \x01(\x03R\x10refusedInstances\x12)\n" +
-	"\x10refusals_counted\x18\b \x01(\bR\x0frefusalsCounted\"\xc4\x02\n" +
+	"\x10refusals_counted\x18\b \x01(\bR\x0frefusalsCounted\"\xc0\x02\n" +
 	"\x15CreateTransferRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12#\n" +
-	"\rsubject_label\x18\x02 \x01(\tR\fsubjectLabel\x12#\n" +
-	"\rsession_label\x18\x03 \x01(\tR\fsessionLabel\x12#\n" +
+	"\rpatient_label\x18\x02 \x01(\tR\fpatientLabel\x12\x1f\n" +
+	"\vstudy_label\x18\x03 \x01(\tR\n" +
+	"studyLabel\x12#\n" +
 	"\rtarget_tenant\x18\x04 \x01(\tR\ftargetTenant\x12\x1a\n" +
 	"\breceiver\x18\x05 \x01(\tR\breceiver\x12\x12\n" +
 	"\x04move\x18\x06 \x01(\bR\x04move\x12\x16\n" +

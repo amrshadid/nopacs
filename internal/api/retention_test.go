@@ -87,16 +87,16 @@ func testCreateRetentionRule(t *testing.T) {
 				}
 			}},
 		{name: "the name again", as: c.lab1Admin, call: addRule(keep), code: connect.CodeAlreadyExists},
-		{name: "a delete's preview counts what the rule keeps", as: c.lab1Admin, call: deleteCall(subjectTarget(c.subject), "consent withdrawn", "", true),
+		{name: "a delete's preview counts what the rule keeps", as: c.lab1Admin, call: deleteCall(patientTarget(c.patient), "consent withdrawn", "", true),
 			check: func(t *testing.T, o outcome) {
 				p := o.res.(*v1.DeleteResponse).GetPreview()
 				confirm = p.GetConfirm()
-				if p.GetSessionsUnderMinimum() != 1 || p.GetKeepUntil() == nil {
+				if p.GetStudiesUnderMinimum() != 1 || p.GetKeepUntil() == nil {
 					t.Errorf("preview %v", p)
 				}
 			}},
 		{name: "a delete the rule keeps", as: c.lab1Admin, call: func(cl clients) outcome {
-			return deleteCall(subjectTarget(c.subject), "consent withdrawn", confirm, false)(cl)
+			return deleteCall(patientTarget(c.patient), "consent withdrawn", confirm, false)(cl)
 		}, code: connect.CodeFailedPrecondition, msg: "RETENTION_MINIMUM", check: func(t *testing.T, o outcome) {
 			r := reasonOf(t, o)
 			if r.Reason != "RETENTION_MINIMUM" || r.Domain != codes.Domain {
@@ -107,11 +107,11 @@ func testCreateRetentionRule(t *testing.T) {
 			}
 		}},
 		{name: "a tenant's admin may not override", as: c.lab1Admin, call: func(cl clients) outcome {
-			return call(cl.corrections.Delete, &v1.DeleteRequest{Tenant: "lab1", Target: subjectTarget(c.subject), Reason: "consent withdrawn",
+			return call(cl.corrections.Delete, &v1.DeleteRequest{Tenant: "lab1", Target: patientTarget(c.patient), Reason: "consent withdrawn",
 				Confirm: confirm, OverrideRetention: true, OverrideReason: "the participant withdrew"})
 		}, code: connect.CodePermissionDenied},
 		{name: "the local operator overrides", as: local, call: func(cl clients) outcome {
-			return call(cl.corrections.Delete, &v1.DeleteRequest{Tenant: "lab1", Target: subjectTarget(c.subject), Reason: "consent withdrawn",
+			return call(cl.corrections.Delete, &v1.DeleteRequest{Tenant: "lab1", Target: patientTarget(c.patient), Reason: "consent withdrawn",
 				Confirm: confirm, OverrideRetention: true, OverrideReason: "the participant withdrew"})
 		}, check: func(t *testing.T, o outcome) {
 			cr := o.res.(*v1.DeleteResponse).GetCorrection()
@@ -133,7 +133,7 @@ func overrideCall(target *v1.CorrectionTarget, confirm string, validate bool) fu
 // TestRetentionOverrideRoles guards who may lift a keep-at-least: a
 // tenant's admin is refused before its request is validated; a key that
 // loses its installation grant after the request was let in is refused at
-// the delete's commit, and the subject stays; a key that is admin on the
+// the delete's commit, and the patient stays; a key that is admin on the
 // installation and on the tenant lifts it and deletes.
 func TestRetentionOverrideRoles(t *testing.T) {
 	c := newCorrectionArchive(t)
@@ -142,7 +142,7 @@ func TestRetentionOverrideRoles(t *testing.T) {
 	keeping, _ := c.key(onInstallation(master.RoleAdmin), c.onTenant("lab1", master.RoleAdmin))
 	var confirm string
 	preview := func(as caller) tcase {
-		return tcase{name: "a preview", as: as, call: deleteCall(subjectTarget(c.subject), "consent withdrawn", "", true),
+		return tcase{name: "a preview", as: as, call: deleteCall(patientTarget(c.patient), "consent withdrawn", "", true),
 			check: func(t *testing.T, o outcome) { confirm = o.res.(*v1.DeleteResponse).GetPreview().GetConfirm() }}
 	}
 	c.run(t, []tcase{
@@ -161,11 +161,11 @@ func TestRetentionOverrideRoles(t *testing.T) {
 	})
 	c.run(t, []tcase{
 		{name: "the installation grant removed before the commit", as: losing, call: func(cl clients) outcome {
-			return overrideCall(subjectTarget(c.subject), confirm, false)(cl)
+			return overrideCall(patientTarget(c.patient), confirm, false)(cl)
 		}, code: connect.CodePermissionDenied},
-		{name: "the subject stays", as: c.lab1Admin, call: deleteCall(subjectTarget(c.subject), "consent withdrawn", "", true),
+		{name: "the patient stays", as: c.lab1Admin, call: deleteCall(patientTarget(c.patient), "consent withdrawn", "", true),
 			check: func(t *testing.T, o outcome) {
-				if p := o.res.(*v1.DeleteResponse).GetPreview(); p.GetSessionsUnderMinimum() != 1 {
+				if p := o.res.(*v1.DeleteResponse).GetPreview(); p.GetStudiesUnderMinimum() != 1 {
 					t.Errorf("preview %v", p)
 				}
 			}},
@@ -177,7 +177,7 @@ func TestRetentionOverrideRoles(t *testing.T) {
 	c.run(t, []tcase{
 		preview(keeping),
 		{name: "an installation admin overrides", as: keeping, call: func(cl clients) outcome {
-			return overrideCall(subjectTarget(c.subject), confirm, false)(cl)
+			return overrideCall(patientTarget(c.patient), confirm, false)(cl)
 		}, check: func(t *testing.T, o outcome) {
 			cr := o.res.(*v1.DeleteResponse).GetCorrection()
 			if !cr.GetOverrideRetention() || cr.GetOverrideReason() != "the participant withdrew" {
@@ -276,7 +276,7 @@ func testGetRetentionRule(t *testing.T) {
 		{name: "read", as: f.lab1Reader, call: get("trial7"), audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: "trial7"},
 			check: func(t *testing.T, o outcome) {
 				r := o.res.(*v1.GetRetentionRuleResponse).GetRule()
-				if r.GetDisposeAfter().GetYears() != 15 || r.GetAction() != v1.RetentionAction_RETENTION_ACTION_DELETE || r.GetSessionsDue() != 0 {
+				if r.GetDisposeAfter().GetYears() != 15 || r.GetAction() != v1.RetentionAction_RETENTION_ACTION_DELETE || r.GetStudiesDue() != 0 {
 					t.Errorf("rule %v", r)
 				}
 			}},
@@ -329,7 +329,7 @@ func testUpdateRetentionRule(t *testing.T) {
 		{name: "no mask", as: f.lab1Admin, call: setRule(&v1.RetentionRule{Name: "trial7"}), code: connect.CodeInvalidArgument, msg: "update_mask"},
 		{name: "*", as: f.lab1Admin, call: setRule(&v1.RetentionRule{Name: "trial7"}, "*"), code: connect.CodeInvalidArgument, msg: `"*"`},
 		{name: "the name", as: f.lab1Admin, call: setRule(&v1.RetentionRule{Name: "trial7"}, "name"), code: connect.CodeInvalidArgument, msg: "does not change"},
-		{name: "a server field", as: f.lab1Admin, call: setRule(&v1.RetentionRule{Name: "trial7"}, "sessions_due"), code: connect.CodeInvalidArgument, msg: "answered by the server"},
+		{name: "a server field", as: f.lab1Admin, call: setRule(&v1.RetentionRule{Name: "trial7"}, "studies_due"), code: connect.CodeInvalidArgument, msg: "answered by the server"},
 		{name: "no such rule", as: f.lab1Admin, call: setRule(&v1.RetentionRule{Name: "none"}, "action"), code: connect.CodeNotFound},
 		{name: "dispose shorter than keep as it would stand", as: f.lab1Admin, call: setRule(&v1.RetentionRule{Name: "trial7", DisposeAfter: years(5)}, "dispose_after"),
 			code: connect.CodeInvalidArgument, msg: "not shorter"},
@@ -364,14 +364,14 @@ func testDeleteRetentionRule(t *testing.T) {
 	})
 }
 
-// testListDueSessions guards ListDueSessions: reader on the tenant; a rule
+// testListDueStudies guards ListDueStudies: reader on the tenant; a rule
 // the tenant does not have is not found; nothing archived is nothing due.
-func testListDueSessions(t *testing.T) {
+func testListDueStudies(t *testing.T) {
 	f := newFixture(t)
 	mustAddRule(t, f.env, &v1.RetentionRule{Name: "trial7", DisposeAfter: days(1)})
 	list := func(rule string) func(clients) outcome {
 		return func(c clients) outcome {
-			return call(c.retention.ListDueSessions, &v1.ListDueSessionsRequest{Tenant: "lab1", Rule: rule, IncludeHeld: true})
+			return call(c.retention.ListDueStudies, &v1.ListDueStudiesRequest{Tenant: "lab1", Rule: rule, IncludeHeld: true})
 		}
 	}
 	f.run(t, []tcase{
@@ -381,7 +381,7 @@ func testListDueSessions(t *testing.T) {
 		{name: "nothing due", as: f.lab1Reader, call: list("trial7"),
 			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, details: map[string]string{"rule": "trial7", "include_held": "true"}},
 			check: func(t *testing.T, o outcome) {
-				if s := o.res.(*v1.ListDueSessionsResponse).GetSessions(); len(s) != 0 {
+				if s := o.res.(*v1.ListDueStudiesResponse).GetStudies(); len(s) != 0 {
 					t.Errorf("due %v", s)
 				}
 			}},
@@ -391,13 +391,13 @@ func testListDueSessions(t *testing.T) {
 // disposeCall is a call of Dispose on lab1.
 func disposeCall(rule, reason, confirm string, validate bool, most int32) func(clients) outcome {
 	return func(c clients) outcome {
-		return call(c.retention.Dispose, &v1.DisposeRequest{Tenant: "lab1", Rule: rule, Reason: reason, Confirm: confirm, ValidateOnly: validate, MaxSessions: most})
+		return call(c.retention.Dispose, &v1.DisposeRequest{Tenant: "lab1", Rule: rule, Reason: reason, Confirm: confirm, ValidateOnly: validate, MaxStudies: most})
 	}
 }
 
 // testDispose guards Dispose: admin on the tenant; a reason, the token
-// with validate_only only, max_sessions 0 to 1000; a token this server did
-// not make, or made over other sessions, is refused; a preview lists what
+// with validate_only only, max_studies 0 to 1000; a token this server did
+// not make, or made over other studies, is refused; a preview lists what
 // is due with a keyed token, the disposal queues a dispose job over
 // exactly that, and the token sent again answers the same job.
 func testDispose(t *testing.T) {
@@ -412,14 +412,14 @@ func testDispose(t *testing.T) {
 		{name: "no reason", as: c.lab1Admin, call: disposeCall("trial7", "", "", true, 0), code: connect.CodeInvalidArgument, msg: "reason"},
 		{name: "a token with validate_only", as: c.lab1Admin, call: disposeCall("trial7", "end", "k1.x", true, 0), code: connect.CodeInvalidArgument, msg: "confirm"},
 		{name: "no token", as: c.lab1Admin, call: disposeCall("trial7", "end", "", false, 0), code: connect.CodeInvalidArgument, msg: "confirm"},
-		{name: "max_sessions past 1000", as: c.lab1Admin, call: disposeCall("trial7", "end", "", true, 1001), code: connect.CodeInvalidArgument, msg: "max_sessions"},
+		{name: "max_studies past 1000", as: c.lab1Admin, call: disposeCall("trial7", "end", "", true, 1001), code: connect.CodeInvalidArgument, msg: "max_studies"},
 		{name: "no such rule", as: c.lab1Admin, call: disposeCall("none", "end", "", true, 0), code: connect.CodeNotFound},
 		{name: "a preview", as: c.lab1Admin, call: disposeCall("trial7", "end of study", "", true, 0),
-			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: "trial7", details: map[string]string{"validate_only": "true", "sessions": "2"}},
+			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: "trial7", details: map[string]string{"validate_only": "true", "studies": "2"}},
 			check: func(t *testing.T, o outcome) {
 				p := o.res.(*v1.DisposeResponse).GetPreview()
 				token = p.GetConfirm()
-				if len(p.GetSessions()) != 2 || !strings.HasPrefix(token, "k1.d1.") || len(token) > 128 || o.res.(*v1.DisposeResponse).GetJob() != nil {
+				if len(p.GetStudies()) != 2 || !strings.HasPrefix(token, "k1.d1.") || len(token) > 128 || o.res.(*v1.DisposeResponse).GetJob() != nil {
 					t.Errorf("preview %v, token %q (%d bytes)", p, token, len(token))
 				}
 			}},
@@ -441,7 +441,7 @@ func testDispose(t *testing.T) {
 			check: func(t *testing.T, o outcome) {
 				j := o.res.(*v1.DisposeResponse).GetJob()
 				job = j.GetId()
-				if d := j.GetDispose(); job == "" || d.GetRule() != "trial7" || d.GetReason() != "end of study" || d.GetSessions() != 2 || d.GetScheduled() {
+				if d := j.GetDispose(); job == "" || d.GetRule() != "trial7" || d.GetReason() != "end of study" || d.GetStudies() != 2 || d.GetScheduled() {
 					t.Errorf("job %v", j)
 				}
 			}},
@@ -522,19 +522,19 @@ func testGetHold(t *testing.T) {
 }
 
 // testListHolds guards ListHolds: operator on the tenant; states named
-// only as active or released; a subject label that is not one invalid;
+// only as active or released; a patient label that is not one invalid;
 // none placed is none listed.
 func testListHolds(t *testing.T) {
 	f := newFixture(t)
-	list := func(states []v1.HoldState, subject string) func(clients) outcome {
+	list := func(states []v1.HoldState, patient string) func(clients) outcome {
 		return func(c clients) outcome {
-			return call(c.retention.ListHolds, &v1.ListHoldsRequest{Tenant: "lab1", States: states, SubjectLabel: subject})
+			return call(c.retention.ListHolds, &v1.ListHoldsRequest{Tenant: "lab1", States: states, PatientLabel: patient})
 		}
 	}
 	f.run(t, []tcase{
 		{name: "reader", as: f.lab1Reader, call: list(nil, ""), code: connect.CodePermissionDenied},
 		{name: "unspecified state", as: f.lab1Operator, call: list([]v1.HoldState{v1.HoldState_HOLD_STATE_UNSPECIFIED}, ""), code: connect.CodeInvalidArgument, msg: "states"},
-		{name: "a subject that is not a label", as: f.lab1Operator, call: list(nil, "a/b"), code: connect.CodeInvalidArgument, msg: "subject_label"},
+		{name: "a patient that is not a label", as: f.lab1Operator, call: list(nil, "a/b"), code: connect.CodeInvalidArgument, msg: "patient_label"},
 		{name: "none", as: f.lab1Operator, call: list([]v1.HoldState{v1.HoldState_HOLD_STATE_ACTIVE}, "S1"), audit: inTenant("lab1", master.OutcomeDone),
 			check: func(t *testing.T, o outcome) {
 				if h := o.res.(*v1.ListHoldsResponse).GetHolds(); len(h) != 0 {

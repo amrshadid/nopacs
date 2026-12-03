@@ -9,28 +9,28 @@ import (
 	"github.com/amrshadid/nopacs/internal/testkit/fakeserver"
 )
 
-// batchSetup is tenant t000 with one session of two scans, and a hold and a
-// retention minimum on the first scan's preview.
+// batchSetup is tenant t000 with one study of two series, and a hold and a
+// retention minimum on the first series' preview.
 func batchSetup(f *fakeserver.Server) {
 	catalogSetup(f)
 	f.SetBatchItem(func(it *v1.DeleteBatchItem) {
-		if it.GetTarget().GetScanLabel() == "scan-1" {
+		if it.GetTarget().GetSeriesLabel() == "ser-1" {
 			it.Holds = []string{"litigation"}
 		}
-		if it.GetTarget().GetScanLabel() == "scan-2" {
-			it.SessionsUnderMinimum, it.KeepUntil, it.Replicas = 1, timestamp(24*30), []string{"copy"}
+		if it.GetTarget().GetSeriesLabel() == "ser-2" {
+			it.StudiesUnderMinimum, it.KeepUntil, it.Replicas = 1, timestamp(24*30), []string{"copy"}
 		}
 	})
 }
 
-// markBoth opens the scans of the first session and marks both for a batch.
+// markBoth opens the series of the first study and marks both for a batch.
 func markBoth(r *rig) {
 	r.key("enter", "enter", "c", "enter", "enter")
-	r.expect("Scans of sub-a/ses-1", "scan-1", "scan-2")
+	r.expect("Series of pat-a/stu-1", "ser-1", "ser-2")
 	r.key("x")
-	r.expect("sub-a/ses-1/scan-1 marked (1 marked)")
+	r.expect("pat-a/stu-1/ser-1 marked (1 marked)")
 	r.key("down", "x")
-	r.expect("sub-a/ses-1/scan-2 marked (2 marked)")
+	r.expect("pat-a/stu-1/ser-2 marked (2 marked)")
 }
 
 // TestBatchDeleteFromMarkedRowsPreviewsThenFollowsItsJob guards the whole batch
@@ -61,8 +61,8 @@ func TestBatchDeleteFromMarkedRowsPreviewsThenFollowsItsJob(t *testing.T) {
 	r.expectRow("Instances", "2")
 	r.expectRow("Confirm token", "fake-batch.")
 	r.expectWhole("─ Targets ", "HELD by litigation", "KEPT by a retention rule", "replicas copy")
-	r.expectRow("sub-a/ses-1/scan-1", "1 instances")
-	r.expectRow("sub-a/ses-1/scan-2", "1 instances")
+	r.expectRow("pat-a/stu-1/ser-1", "1 instances")
+	r.expectRow("pat-a/stu-1/ser-2", "1 instances")
 
 	r.key("c")
 	r.expect("deletes each target in turn")
@@ -82,7 +82,7 @@ func TestBatchDeleteFromMarkedRowsPreviewsThenFollowsItsJob(t *testing.T) {
 
 	// The targets, and what became of each.
 	r.key("t")
-	r.expect("Targets of job job_1", "sub-a/ses-1/scan-1", "pending", "sub-a/ses-1/scan-2")
+	r.expect("Targets of job job_1", "pat-a/stu-1/ser-1", "pending", "pat-a/stu-1/ser-2")
 	r.fake.SetBatchOutcome("t000", "job_1", 1, v1.DeleteBatchOutcome_DELETE_BATCH_OUTCOME_SKIPPED_HELD, "")
 	r.fake.SetBatchOutcome("t000", "job_1", 2, v1.DeleteBatchOutcome_DELETE_BATCH_OUTCOME_DELETED, "cor_9")
 	r.key("ctrl+r")
@@ -116,14 +116,14 @@ func TestBatchDeleteFromMarkedRowsPreviewsThenFollowsItsJob(t *testing.T) {
 }
 
 // TestBatchDeleteTakesATypedListOrAFilterAndNotBoth guards the targets of a
-// batch: typed references, or a catalog filter that selects the scans, one of
-// the two; a filter that selects no scan, or is not key=value, says so.
+// batch: typed references, or a catalog filter that selects the series, one of
+// the two; a filter that selects no series, or is not key=value, says so.
 func TestBatchDeleteTakesATypedListOrAFilterAndNotBoth(t *testing.T) {
 	r := newRig(t, 120, 40, batchSetup)
 	r.key("enter", "enter", "x", "b")
 	r.expect("Delete a batch in t000", "0 marked")
 	batches := r.calls("DeleteBatch")
-	r.fill("sub-a/ses-1", "modality=SR", "duplicates")
+	r.fill("pat-a/stu-1", "modality=SR", "duplicates")
 	r.key("enter")
 	r.expect("name the targets or give a filter, one of the two")
 	r.key("shift+tab", "shift+tab", "ctrl+u")
@@ -135,7 +135,7 @@ func TestBatchDeleteTakesATypedListOrAFilterAndNotBoth(t *testing.T) {
 	r.key("shift+tab", "ctrl+u")
 	r.typeText("modality=PT")
 	r.key("enter", "enter")
-	r.expect("no scan of the tenant matches the filter")
+	r.expect("no series of the tenant matches the filter")
 	if r.calls("DeleteBatch") != batches {
 		t.Fatalf("a batch was previewed with no target")
 	}
@@ -143,7 +143,7 @@ func TestBatchDeleteTakesATypedListOrAFilterAndNotBoth(t *testing.T) {
 	r.typeText("modality=SR")
 	r.key("enter", "enter")
 	r.expect("Delete 1 targets of t000")
-	r.expectRow("sub-a/ses-1/scan-2", "1 instances")
+	r.expectRow("pat-a/stu-1/ser-2", "1 instances")
 	if r.calls("DeleteBatch") != batches+1 {
 		t.Fatalf("the filter's preview was not asked for")
 	}
@@ -156,7 +156,7 @@ func TestBatchDeleteRefusedToAMaskedKeyShowsItsReason(t *testing.T) {
 	r := newRig(t, 120, 40, batchSetup)
 	r.fake.SetCallerMasked(true)
 	r.key("enter", "enter", "x", "b")
-	r.fill("sub-a", "", "duplicates")
+	r.fill("pat-a", "", "duplicates")
 	r.key("enter")
 	r.expect("a masked key may not delete in bulk; a person does", "Delete a batch in t000")
 }
@@ -167,12 +167,12 @@ func TestBatchDeleteRefusedToAMaskedKeyShowsItsReason(t *testing.T) {
 func TestBatchRefusalAtTheConfirmationShowsItsReasonCode(t *testing.T) {
 	r := newRig(t, 120, 40, batchSetup)
 	r.key("enter", "enter", "x", "b")
-	r.fill("sub-a", "", "duplicates")
+	r.fill("pat-a", "", "duplicates")
 	r.key("enter", "c")
-	r.fake.FailWithReason(nopacsv1connect.CorrectionServiceDeleteBatchProcedure, fault.Precondition, "a retention rule keeps sub-a", fault.ReasonRetentionMinimum, 0)
+	r.fake.FailWithReason(nopacsv1connect.CorrectionServiceDeleteBatchProcedure, fault.Precondition, "a retention rule keeps pat-a", fault.ReasonRetentionMinimum, 0)
 	r.typeText("t000")
 	r.key("enter")
-	r.expect("RETENTION_MINIMUM: a retention rule keeps sub-a", "deletes each target in turn")
+	r.expect("RETENTION_MINIMUM: a retention rule keeps pat-a", "deletes each target in turn")
 }
 
 // TestBatchJobKeysFollowTheRole guards the keys of a batch job: an operator
@@ -182,7 +182,7 @@ func TestBatchJobKeysFollowTheRole(t *testing.T) {
 	setup := func(f *fakeserver.Server) {
 		addTenants(f, 1)
 		f.AddJob("t000", &v1.Job{Id: "job_8", State: v1.JobState_JOB_STATE_RUNNING, Paused: true, CreateTime: timestamp(-1), StateTime: timestamp(-1),
-			Kind: &v1.Job_DeleteBatch{DeleteBatch: &v1.DeleteBatchJob{Reason: "consent withdrawn", Targets: 3}}, Counts: &v1.JobCounts{Scans: 3, Listed: true}})
+			Kind: &v1.Job_DeleteBatch{DeleteBatch: &v1.DeleteBatchJob{Reason: "consent withdrawn", Targets: 3}}, Counts: &v1.JobCounts{Series: 3, Listed: true}})
 	}
 	open := func(r *rig) {
 		r.key("w", "enter")

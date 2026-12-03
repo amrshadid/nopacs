@@ -16,8 +16,8 @@ import (
 const HoldKind = "hold"
 
 // LevelTenant is the level of a hold of the whole tenant; a hold of a
-// subject, a session or a scan names LevelSubject, LevelSession or
-// LevelScan.
+// patient, a study or a series names LevelPatient, LevelStudy or
+// LevelSeries.
 const LevelTenant = "tenant"
 
 // The states of a hold record.
@@ -46,13 +46,13 @@ type Hold struct {
 	ID string `json:"id"`
 	// Tenant is the tenant's id, which the MAC binds too.
 	Tenant string `json:"tenant"`
-	// Level is LevelTenant, LevelSubject, LevelSession or LevelScan.
+	// Level is LevelTenant, LevelPatient, LevelStudy or LevelSeries.
 	Level string `json:"level"`
-	// Subject, Session and Scan are the labels down to Level; empty below
+	// Patient, Study and Series are the labels down to Level; empty below
 	// it, and all empty for the whole tenant.
-	Subject string `json:"subject,omitempty"`
-	Session string `json:"session,omitempty"`
-	Scan    string `json:"scan,omitempty"`
+	Patient string `json:"patient,omitempty"`
+	Study   string `json:"study,omitempty"`
+	Series  string `json:"series,omitempty"`
 	// State is HoldActive or HoldReleased.
 	State string `json:"state"`
 	// ReasonSHA256 is the SHA-256 of the reason text, in lowercase hex
@@ -136,16 +136,16 @@ func (h Hold) validTarget() error {
 	want := 0
 	switch h.Level {
 	case LevelTenant:
-	case LevelSubject:
+	case LevelPatient:
 		want = 1
-	case LevelSession:
+	case LevelStudy:
 		want = 2
-	case LevelScan:
+	case LevelSeries:
 		want = 3
 	default:
-		return bad("level is tenant, subject, session or scan")
+		return bad("level is tenant, patient, study or series")
 	}
-	for i, l := range []string{h.Subject, h.Session, h.Scan} {
+	for i, l := range []string{h.Patient, h.Study, h.Series} {
 		switch {
 		case i < want && !label.Valid(l):
 			return bad("a hold names a valid label at each level down to its own")

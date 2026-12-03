@@ -30,8 +30,8 @@ const (
 	EventReceiverHealth EventType = "receiver_health"
 	// EventStorageSpace is a storage becoming nearly full or recovering.
 	EventStorageSpace EventType = "storage_space"
-	// EventFramesAdded is the pass that gives frame tables to scans
-	// archived before them rewriting a scan's metadata, or ending.
+	// EventFramesAdded is the pass that gives frame tables to series
+	// archived before them rewriting a series' metadata, or ending.
 	EventFramesAdded EventType = "frames_added"
 	// EventJobStep is a job made or reaching a state.
 	EventJobStep EventType = "job_step"
@@ -64,10 +64,10 @@ func EventTypes() []EventType {
 	return []EventType{EventAssociationFailed, EventReceptionStep, EventFileQuarantined, EventQuarantineDecided,
 		EventReceiverHealth, EventStorageSpace, EventFramesAdded, EventJobStep, EventJobProgress, EventSenderHealth,
 		EventScrubFinding, EventCatalogChanged, EventCatalogRebuilt, EventReplicaBehind, EventStorageSwitched,
-		EventQuarantineAging, EventSenderAllowIdentified, EventQuota, EventSessionMoved, EventSubjectMerged, EventSessionSettled,
+		EventQuarantineAging, EventSenderAllowIdentified, EventQuota, EventStudyMoved, EventPatientMerged, EventStudySettled,
 		EventWebhookHealth, EventQRRefused, EventCommitmentRequested, EventCommitmentAnswered, EventCommitmentRefused,
 		EventWorklistStepCreated, EventWorklistStepUpdated, EventWorklistStepCanceled, EventWorklistStepRemoved, EventWorklistRefused,
-		EventMPPSInProgress, EventMPPSCompleted, EventMPPSDiscontinued, EventSessionCompleted, EventRetentionDue,
+		EventMPPSInProgress, EventMPPSCompleted, EventMPPSDiscontinued, EventStudyCompleted, EventRetentionDue,
 		EventKeyChanged, EventGrantChanged, EventTenantChanged, EventConfigChanged}
 }
 
@@ -91,7 +91,7 @@ func ValidateEventTypes(types []EventType) error {
 	}
 	for _, t := range types {
 		if !t.Valid() {
-			return invalid("an event type is one of association_failed, reception_step, file_quarantined, quarantine_decided, receiver_health, storage_space, frames_added, job_step, job_progress, sender_health, scrub_finding, catalog_changed, catalog_rebuilt, replica_behind, storage_switched, quarantine_aging, sender_allow_identified, quota, session_moved, subject_merged, session_settled, webhook_health, qr_refused, commitment_requested, commitment_answered, commitment_refused, worklist_step_created, worklist_step_updated, worklist_step_canceled, worklist_step_removed, worklist_refused, mpps_in_progress, mpps_completed, mpps_discontinued, session_completed, retention_due, key_changed, grant_changed, tenant_changed, config_changed")
+			return invalid("an event type is one of association_failed, reception_step, file_quarantined, quarantine_decided, receiver_health, storage_space, frames_added, job_step, job_progress, sender_health, scrub_finding, catalog_changed, catalog_rebuilt, replica_behind, storage_switched, quarantine_aging, sender_allow_identified, quota, study_moved, patient_merged, study_settled, webhook_health, qr_refused, commitment_requested, commitment_answered, commitment_refused, worklist_step_created, worklist_step_updated, worklist_step_canceled, worklist_step_removed, worklist_refused, mpps_in_progress, mpps_completed, mpps_discontinued, study_completed, retention_due, key_changed, grant_changed, tenant_changed, config_changed")
 		}
 	}
 	return nil
@@ -214,14 +214,14 @@ func DecodeEvent(t EventType, payload string) (EventPayload, bool) {
 		p = &QuarantineAgingChanged{}
 	case EventSenderAllowIdentified:
 		p = &SenderAllowIdentifiedChanged{}
-	case EventSessionMoved:
-		p = &SessionMoved{}
-	case EventSubjectMerged:
-		p = &SubjectMerged{}
+	case EventStudyMoved:
+		p = &StudyMoved{}
+	case EventPatientMerged:
+		p = &PatientMerged{}
 	case EventQuota:
 		p = &QuotaChanged{}
-	case EventSessionSettled:
-		p = &SessionSettled{}
+	case EventStudySettled:
+		p = &StudySettled{}
 	case EventWebhookHealth:
 		p = &WebhookHealthChanged{}
 	case EventQRRefused:
@@ -244,8 +244,8 @@ func DecodeEvent(t EventType, payload string) (EventPayload, bool) {
 		p = &MPPSCompletedEvent{}
 	case EventMPPSDiscontinued:
 		p = &MPPSDiscontinuedEvent{}
-	case EventSessionCompleted:
-		p = &SessionCompleted{}
+	case EventStudyCompleted:
+		p = &StudyCompleted{}
 	case EventRetentionDue:
 		p = &RetentionDue{}
 	case EventKeyChanged:
@@ -418,32 +418,32 @@ func (p *StorageSpaceChanged) validate() error {
 }
 
 // FramesAdded is the progress of the pass that gives frame tables to the
-// metadata of scans archived before tables existed, the contract's message
-// of that name: one scan's metadata rewritten with its tables, or, with
-// Finished, a pass that rewrote any having checked every scan.
+// metadata of series archived before tables existed, the contract's message
+// of that name: one series' metadata rewritten with its tables, or, with
+// Finished, a pass that rewrote any having checked every series.
 type FramesAdded struct {
-	// SubjectLabel, SessionLabel and ScanLabel place the scan rewritten;
+	// PatientLabel, StudyLabel and SeriesLabel place the series rewritten;
 	// empty when Finished.
-	SubjectLabel string `json:"subject_label"`
-	// SessionLabel is the scan's session's label.
-	SessionLabel string `json:"session_label"`
-	// ScanLabel is the scan's label.
-	ScanLabel string `json:"scan_label"`
-	// SubjectID, SessionID and ScanID are the ids of the rows the labels
+	PatientLabel string `json:"patient_label"`
+	// StudyLabel is the series' study's label.
+	StudyLabel string `json:"study_label"`
+	// SeriesLabel is the series' label.
+	SeriesLabel string `json:"series_label"`
+	// PatientID, StudyID and SeriesID are the ids of the rows the labels
 	// name, empty when the catalog holds none when the event is written (the
 	// store fills them, FillEventIDs).
-	SubjectID string `json:"subject_id,omitempty"`
-	SessionID string `json:"session_id,omitempty"`
-	ScanID    string `json:"scan_id,omitempty"`
-	// Instances is how many of the scan's instances were given a table; 0
+	PatientID string `json:"patient_id,omitempty"`
+	StudyID   string `json:"study_id,omitempty"`
+	SeriesID  string `json:"series_id,omitempty"`
+	// Instances is how many of the series' instances were given a table; 0
 	// when Finished.
 	Instances int64 `json:"instances"`
-	// ScansDone and InstancesDone are the pass's totals so far: scans
+	// SeriesDone and InstancesDone are the pass's totals so far: series
 	// rewritten and instances given a table.
-	ScansDone int64 `json:"scans_done"`
+	SeriesDone int64 `json:"series_done"`
 	// InstancesDone is the pass's total of instances given a table.
 	InstancesDone int64 `json:"instances_done"`
-	// Finished says the pass ended, every scan of the tenant checked.
+	// Finished says the pass ended, every series of the tenant checked.
 	Finished bool `json:"finished"`
 }
 
@@ -452,22 +452,22 @@ func (*FramesAdded) EventType() EventType { return EventFramesAdded }
 
 // validate implements EventPayload.
 func (p *FramesAdded) validate() error {
-	if err := validateEventIDs(p.SubjectID, p.SessionID, p.ScanID); err != nil {
+	if err := validateEventIDs(p.PatientID, p.StudyID, p.SeriesID); err != nil {
 		return err
 	}
-	if p.Instances < 0 || p.ScansDone < 0 || p.InstancesDone < p.Instances {
-		return invalid("a frames event's counts are not negative, and its totals hold its scan's")
+	if p.Instances < 0 || p.SeriesDone < 0 || p.InstancesDone < p.Instances {
+		return invalid("a frames event's counts are not negative, and its totals hold its series'")
 	}
 	if p.Finished {
-		if p.SubjectLabel != "" || p.SessionLabel != "" || p.ScanLabel != "" || p.Instances != 0 {
-			return invalid("a finished frames event names no scan")
+		if p.PatientLabel != "" || p.StudyLabel != "" || p.SeriesLabel != "" || p.Instances != 0 {
+			return invalid("a finished frames event names no series")
 		}
 		return nil
 	}
-	if p.ScansDone < 1 {
-		return invalid("a frames event of a scan counts that scan in its totals")
+	if p.SeriesDone < 1 {
+		return invalid("a frames event of a series counts that series in its totals")
 	}
-	for _, l := range []struct{ level, value string }{{"subject", p.SubjectLabel}, {"session", p.SessionLabel}, {"scan", p.ScanLabel}} {
+	for _, l := range []struct{ level, value string }{{"patient", p.PatientLabel}, {"study", p.StudyLabel}, {"series", p.SeriesLabel}} {
 		if err := ValidateLabel(l.level, l.value); err != nil {
 			return err
 		}

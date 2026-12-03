@@ -2,7 +2,7 @@
 
 [Documentation index](../README.md) · [The command line](command-line.md) · [Receiving](receiving.md) · [Sending data on](sending.md) · [Correcting archived data](correcting.md) · [Settings](../operate/settings.md)
 
-A *transfer* copies a subject, or one session of it, from one tenant into another
+A *transfer* copies a patient, or one study of it, from one tenant into another
 tenant of the same installation, or moves it: the source is deleted once every
 copy is confirmed. The rules are in [transfer](../../internal/transfer/doc.go) and
 in the contract's comments on
@@ -37,9 +37,9 @@ every file; a receiver with no profile archives the files as they are.
 ## Making a transfer
 
 ```sh
-nopacs transfer create lab1 sub-0017/ses-1 --to lab2 --reason "the study belongs to the trial in lab2" --preview
-nopacs transfer create lab1 sub-0017/ses-1 --to lab2 --reason "the study belongs to the trial in lab2"
-nopacs transfer create lab1 sub-0017 --to lab2 --reason "consent moved to lab2" --move --yes
+nopacs transfer create lab1 pat-0017/stu-1 --to lab2 --reason "the study belongs to the trial in lab2" --preview
+nopacs transfer create lab1 pat-0017/stu-1 --to lab2 --reason "the study belongs to the trial in lab2"
+nopacs transfer create lab1 pat-0017 --to lab2 --reason "consent moved to lab2" --move --yes
 nopacs transfer show lab1 <id>
 nopacs transfer list lab1
 nopacs job failures lab1 <id>
@@ -49,7 +49,7 @@ nopacs job failures lab1 <id>
 that receiver de-identifies and how many instances the rule below would fail, and
 makes nothing. A copy then starts at once. A move first asks for the source
 tenant's name to be typed on a terminal, or takes `--yes`; with no terminal and
-no `--yes` it moves nothing and exits 2. One transfer of a subject runs at a time.
+no `--yes` it moves nothing and exits 2. One transfer of a patient runs at a time.
 
 A transfer needs **admin on the source and writer on the target**, never a masked
 key: where archived data goes is a person's choice. The server checks both when
@@ -85,7 +85,7 @@ sent twice.
    delete the job reads the target again and finds every confirmed instance there
    with the checksum the confirmation found; reads the source again and finds exactly
    the instances that were copied; and compares the delete's own preview with them,
-   the same instances and scans. Then comes the source's ordinary preview and
+   the same instances and series. Then comes the source's ordinary preview and
    [delete](correcting.md#delete), with the reason `moved to <target> (transfer
    <id>)`. So a hold, a retention rule's keep-at-least, the grace period, undo and
    purge apply as to any delete. A hold or a rule that stops it, or any of those
@@ -156,4 +156,4 @@ does not replace it.
   that is busy or over its quota, make the job wait. It waits at most `transfer.wait`
   (24 hours by default, [settings](../operate/settings.md)), counted from the first
   pass that waited and forgotten when the server restarts; past it the job ends
-  failed and its subject is free for another.
+  failed and its patient is free for another.

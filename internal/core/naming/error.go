@@ -69,7 +69,7 @@ func (f Fault) String() string {
 // which can identify a patient before de-identification; the value is in
 // Err's *label.Error where there is one, for a caller entitled to it.
 type Error struct {
-	// Level is "subject", "session" or "scan".
+	// Level is "patient", "study" or "series".
 	Level string
 	// Attribute is the attribute as the rule writes it, such as
 	// "PatientID" or "(0010,4000)". For BadLabel it lists every attribute

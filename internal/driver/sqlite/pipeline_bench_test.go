@@ -93,7 +93,7 @@ func BenchmarkReceivedBatch(b *testing.B) {
 }
 
 // fillHeld writes a million held instances into a tenant's catalog (1000
-// sessions of one scan of 1000 instances), straight through SQL, and an
+// studies of one series of 1000 instances), straight through SQL, and an
 // identified reception to claim with, and runs ANALYZE.
 func fillHeld(b *testing.B, path string) {
 	b.Helper()
@@ -103,21 +103,21 @@ func fillHeld(b *testing.B, path string) {
 	}
 	defer func() { _ = db.Close() }()
 	for _, stmt := range []string{
-		`INSERT INTO subjects (id, label, folded, created, ref) VALUES (1, 'sub-01', 'sub-01', 0, 'sub_aaaaaaaaaaaaaaaa')`,
+		`INSERT INTO patients (id, label, folded, created, ref) VALUES (1, 'pat-01', 'pat-01', 0, 'pat_aaaaaaaaaaaaaaaa')`,
 		`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1000)
-		 INSERT INTO sessions (id, study_uid, subject_id, label, folded, storage, created, ref, subject_ref)
-		 SELECT i, '2.25.1.' || i, 1, 'ses-' || i, 'ses-' || i, 'store', 0, printf('ses_%016d', i), 'sub_aaaaaaaaaaaaaaaa' FROM n`,
+		 INSERT INTO studies (id, study_uid, patient_id, label, folded, storage, created, ref, patient_ref)
+		 SELECT i, '2.25.1.' || i, 1, 'stu-' || i, 'stu-' || i, 'store', 0, printf('stu_%016d', i), 'pat_aaaaaaaaaaaaaaaa' FROM n`,
 		`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1000)
-		 INSERT INTO scans (id, session_id, series_uid, label, folded, instances, bytes, manifest_sha256, created, updated, storage, study_uid,
-		   ref, session_ref, subject_ref)
-		 SELECT i, i, '2.25.2.' || i, 'scan-' || i, 'scan-' || i, 1000, 524288000, NULL, 0, 0, 'store', '2.25.1.' || i,
-		   printf('scn_%016d', i), printf('ses_%016d', i), 'sub_aaaaaaaaaaaaaaaa' FROM n`,
+		 INSERT INTO series (id, study_id, series_uid, label, folded, instances, bytes, manifest_sha256, created, updated, storage, study_uid,
+		   ref, study_ref, patient_ref)
+		 SELECT i, i, '2.25.2.' || i, 'ser-' || i, 'ser-' || i, 1000, 524288000, NULL, 0, 0, 'store', '2.25.1.' || i,
+		   printf('ser_%016d', i), printf('stu_%016d', i), 'pat_aaaaaaaaaaaaaaaa' FROM n`,
 		`WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 999999)
 		 INSERT INTO instances SELECT i / 1000 + 1, '2.25.3.' || (i + 1), 'held' || (i / 1000), randomblob(32), NULL, '', 0, 524288, 524288, 0, NULL, 0
 		 FROM n`,
-		`UPDATE catalog_totals SET subjects = 1, sessions = 1000, scans = 1000, instances = 1000000`,
+		`UPDATE catalog_totals SET patients = 1, studies = 1000, series = 1000, instances = 1000000`,
 		`INSERT INTO receptions SELECT 'claimer', 'dimse', '2.25.1.5000', 1, 'identified', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-		   'sub-01', 'ses-5000', 'store', '', 0, 0, 0, NULL, 0, '[]', 0, '', '', '', NULL, ''`,
+		   'pat-01', 'stu-5000', 'store', '', 0, 0, 0, NULL, 0, '[]', 0, '', '', '', NULL, ''`,
 		`ANALYZE`,
 	} {
 		if _, err := db.Exec(stmt); err != nil {
@@ -131,15 +131,15 @@ func fillHeld(b *testing.B, path string) {
 func queriesOf(size, round int) []tenant.InstanceClaim {
 	out := make([]tenant.InstanceClaim, size)
 	for i := range out {
-		n, study := i*997%1000000, 0
+		n, studyUID := i*997%1000000, 0
 		if i%2 == 1 {
 			n = 2000000 + round*size + i
-			study = 5000 - 1
+			studyUID = 5000 - 1
 		} else {
-			study = n / 1000
+			studyUID = n / 1000
 		}
 		out[i] = tenant.InstanceClaim{SOPInstanceUID: fmt.Sprintf("2.25.3.%d", n+1),
-			StudyUID: fmt.Sprintf("2.25.1.%d", study+1), SeriesUID: fmt.Sprintf("2.25.2.%d", study+1), SHA256: tenant.SHA256{1}}
+			StudyUID: fmt.Sprintf("2.25.1.%d", studyUID+1), SeriesUID: fmt.Sprintf("2.25.2.%d", studyUID+1), SHA256: tenant.SHA256{1}}
 	}
 	return out
 }
@@ -232,11 +232,11 @@ func BenchmarkClaimInstances(b *testing.B) {
 	}
 }
 
-// BenchmarkCommitScan measures one scan's catalog commit of 100 and 1000
-// instances (a new subject, session and scan, and the confirmation of each
+// BenchmarkCommitSeries measures one series' catalog commit of 100 and 1000
+// instances (a new patient, study and series, and the confirmation of each
 // instance), one transaction each, against a catalog of one million held
 // instances; it reports instances a second. Skipped under -short.
-func BenchmarkCommitScan(b *testing.B) {
+func BenchmarkCommitSeries(b *testing.B) {
 	if testing.Short() {
 		b.Skip("builds a table of one million rows")
 	}
@@ -251,15 +251,15 @@ func BenchmarkCommitScan(b *testing.B) {
 			for range b.N {
 				b.StopTimer()
 				seq++
-				study, series := fmt.Sprintf("2.25.11.%d", seq), fmt.Sprintf("2.25.12.%d", seq)
-				r, _, err := s.OpenReception(ctx, "dimse", study, fmt.Sprintf("commit%d", seq), benchTime)
+				studyUID, seriesUID := fmt.Sprintf("2.25.11.%d", seq), fmt.Sprintf("2.25.12.%d", seq)
+				r, _, err := s.OpenReception(ctx, "dimse", studyUID, fmt.Sprintf("commit%d", seq), benchTime)
 				if err != nil {
 					b.Fatal(err)
 				}
 				files := make([]tenant.ReceivedFile, size)
 				for i := range files {
 					files[i] = tenant.ReceivedFile{ReceptionID: r.ID, SOPInstanceUID: fmt.Sprintf("2.25.13.%d.%d", seq, i+1),
-						SeriesUID: series, StudyUID: study, SOPClassUID: "1.2.840.10008.5.1.4.1.1.4",
+						SeriesUID: seriesUID, StudyUID: studyUID, SOPClassUID: "1.2.840.10008.5.1.4.1.1.4",
 						TransferSyntaxUID: "1.2.840.10008.1.2.1", Size: 524288, SHA256: tenant.SHA256{2},
 						Incoming: fmt.Sprintf("%s/%d.dcm", r.ID, i)}
 				}
@@ -267,19 +267,19 @@ func BenchmarkCommitScan(b *testing.B) {
 					b.Fatal(err)
 				}
 				for _, ev := range []reception.Event{reception.Quiet, reception.Identify} {
-					st := tenant.ReceptionStep{ID: r.ID, From: r.State, Event: ev, At: benchTime, SubjectLabel: "sub-01",
-						SessionLabel: fmt.Sprintf("ses-b%d", seq), Storage: "store"}
+					st := tenant.ReceptionStep{ID: r.ID, From: r.State, Event: ev, At: benchTime, PatientLabel: "pat-01",
+						StudyLabel: fmt.Sprintf("stu-b%d", seq), Storage: "store"}
 					if r, err = s.StepReception(ctx, st, nil); err != nil {
 						b.Fatal(err)
 					}
 				}
 				claims := make([]tenant.InstanceClaim, size)
-				path := label.Path{Subject: "sub-01", Session: fmt.Sprintf("ses-b%d", seq), Scan: "scan-1"}
-				c := tenant.ScanCommit{ReceptionID: r.ID, StudyUID: study, SeriesUID: series, SubjectLabel: path.Subject,
-					SessionLabel: path.Session, ScanLabel: path.Scan, Storage: "store", ManifestSHA256: tenant.SHA256{9}, At: benchTime}
+				path := label.Path{Patient: "pat-01", Study: fmt.Sprintf("stu-b%d", seq), Series: "ser-1"}
+				c := tenant.SeriesCommit{ReceptionID: r.ID, StudyUID: studyUID, SeriesUID: seriesUID, PatientLabel: path.Patient,
+					StudyLabel: path.Study, SeriesLabel: path.Series, Storage: "store", ManifestSHA256: tenant.SHA256{9}, At: benchTime}
 				for i := range claims {
 					uid := fmt.Sprintf("2.25.13.%d.%d", seq, i+1)
-					claims[i] = tenant.InstanceClaim{SOPInstanceUID: uid, StudyUID: study, SeriesUID: series, SHA256: tenant.SHA256{2}}
+					claims[i] = tenant.InstanceClaim{SOPInstanceUID: uid, StudyUID: studyUID, SeriesUID: seriesUID, SHA256: tenant.SHA256{2}}
 					key, err := layout.InstanceKey(path, uid)
 					if err != nil {
 						b.Fatal(err)
@@ -291,7 +291,7 @@ func BenchmarkCommitScan(b *testing.B) {
 					b.Fatal(err)
 				}
 				b.StartTimer()
-				if _, err := s.CommitScan(ctx, c); err != nil {
+				if _, err := s.CommitSeries(ctx, c); err != nil {
 					b.Fatal(err)
 				}
 			}

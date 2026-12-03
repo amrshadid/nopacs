@@ -48,14 +48,14 @@ func (t *Tenant) ListRetentionRules(ctx context.Context, now time.Time, page mas
 	return t.sending().ListRetentionRules(ctx, now, page)
 }
 
-// DueSessions implements tenant.Retention.
-func (t *Tenant) DueSessions(ctx context.Context, f tenant.DueFilter, page master.Page) ([]tenant.DueSession, string, error) {
-	return t.sending().DueSessions(ctx, f, page)
+// DueStudies implements tenant.Retention.
+func (t *Tenant) DueStudies(ctx context.Context, f tenant.DueFilter, page master.Page) ([]tenant.DueStudy, string, error) {
+	return t.sending().DueStudies(ctx, f, page)
 }
 
-// SessionRetention implements tenant.Retention.
-func (t *Tenant) SessionRetention(ctx context.Context, studyUID string) (tenant.SessionRetention, error) {
-	return t.sending().SessionRetention(ctx, studyUID)
+// StudyRetention implements tenant.Retention.
+func (t *Tenant) StudyRetention(ctx context.Context, studyUID string) (tenant.StudyRetention, error) {
+	return t.sending().StudyRetention(ctx, studyUID)
 }
 
 // CheckRetentionClock implements tenant.Retention.

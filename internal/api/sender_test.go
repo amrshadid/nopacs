@@ -374,8 +374,8 @@ func testDeleteSender(t *testing.T) {
 	f := d.sf
 	f.addedSenders(t, stowTo("orthanc", "https://orthanc.lab.example/dicom-web", v1.StowAuthentication_STOW_AUTHENTICATION_BASIC, "user", "s3cret-token"),
 		dimseTo("busy", "pacs.lab.example", 11112), dimseTo("fwd", "pacs.lab.example", 104))
-	subject := d.session.GetSubjectLabel()
-	job := d.makeJob(t, "busy", subject)
+	patient := d.study.GetPatientLabel()
+	job := d.makeJob(t, "busy", patient)
 	mustCall[*v1.CreateReceiverResponse](t, "a receiver that forwards", createReceiver("lab1", func() *v1.Receiver {
 		r := dimseReceiver("scanner2", "main", 11120)
 		r.ForwardTo = []string{"fwd"}

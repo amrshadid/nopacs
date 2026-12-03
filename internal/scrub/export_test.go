@@ -8,7 +8,7 @@ import (
 // withRenew sets the interval of lease renewal.
 func withRenew(c Config, d time.Duration) Config { c.seams.renew = d; return c }
 
-// withSettle sets the wait before a second look at a scan's files.
+// withSettle sets the wait before a second look at a series' files.
 func withSettle(c Config, d time.Duration) Config { c.seams.settle = d; return c }
 
 // withSleep sets how a unit waits.

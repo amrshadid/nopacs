@@ -23,7 +23,7 @@ import (
 )
 
 // What a rebuild reads from one storage, and nothing else: its correction
-// records, the list of its scans under meta/, and each scan's manifest and
+// records, the list of its series under meta/, and each series' manifest and
 // metadata.
 
 // errUnreadableRecord is a correction record that cannot be read: the build
@@ -31,12 +31,12 @@ import (
 var errUnreadableRecord = errors.New("a correction record cannot be read")
 
 // hides is what a storage's correction records keep out of a rebuild:
-// whole scans, and instances of scans, each scan by its labels and its
+// whole series, and instances of series, each series by its labels and its
 // Series Instance UID together, as a record names it.
 type hides struct {
-	// scans are the scans hidden whole.
-	scans map[string]bool
-	// instances are the instances hidden in a scan that stays.
+	// series are the series hidden whole.
+	seriesList map[string]bool
+	// instances are the instances hidden in a series that stays.
 	instances map[string]map[string]bool
 	// unresolved counts the deletes applied with no row in the tenant's
 	// database to confirm them.
@@ -56,25 +56,25 @@ type recordAuth struct {
 	keys     record.Keyring
 }
 
-// hideKey names a scan by its labels and its series.
-func hideKey(p label.Path, series string) string {
-	return p.Subject + "/" + p.Session + "/" + p.Scan + "\x00" + series
+// hideKey names a series by its labels and its series.
+func hideKey(p label.Path, seriesUID string) string {
+	return p.Patient + "/" + p.Study + "/" + p.Series + "\x00" + seriesUID
 }
 
-// pathOf returns a record's scan's labels.
-func pathOf(s record.Scan) label.Path {
-	return label.Path{Subject: s.Subject, Session: s.Session, Scan: s.Scan}
+// pathOf returns a record's series' labels.
+func pathOf(s record.Series) label.Path {
+	return label.Path{Patient: s.Patient, Study: s.Study, Series: s.Series}
 }
 
 // relabeled returns p with its label at level changed to to.
 func relabeled(p label.Path, level, to string) label.Path {
 	switch level {
-	case record.LevelSubject:
-		p.Subject = to
-	case record.LevelSession:
-		p.Session = to
+	case record.LevelPatient:
+		p.Patient = to
+	case record.LevelStudy:
+		p.Study = to
 	default:
-		p.Scan = to
+		p.Series = to
 	}
 	return p
 }
@@ -84,7 +84,7 @@ func relabeled(p label.Path, level, to string) label.Path {
 // row says otherwise and a delete is fail-closed. A relabel hides the tree
 // that is not the archive's: the old labels once it was published, the new
 // ones before (its copy may be partial). A move hides as a relabel does,
-// its new tree being the old one under the destination subject; undone, it
+// its new tree being the old one under the destination patient; undone, it
 // hides that new tree too. A replace hides nothing: the manifest names the
 // revision it read back before naming it.
 //
@@ -115,10 +115,10 @@ func (h *hides) hide(c record.Correction) {
 		if c.State == record.StateUndone || c.State == record.StateAbandoned {
 			return
 		}
-		for _, s := range c.Scans {
+		for _, s := range c.Series {
 			k := hideKey(pathOf(s), s.SeriesUID)
 			if c.Level != record.LevelInstance {
-				h.scans[k] = true
+				h.seriesList[k] = true
 				continue
 			}
 			if h.instances[k] == nil {
@@ -129,24 +129,24 @@ func (h *hides) hide(c record.Correction) {
 			}
 		}
 	case record.KindRelabel:
-		for _, s := range c.Scans {
+		for _, s := range c.Series {
 			p := pathOf(s)
 			if !c.State.Published() {
 				p = relabeled(p, c.Relabel.Level, c.Relabel.To)
 			}
-			h.scans[hideKey(p, s.SeriesUID)] = true
+			h.seriesList[hideKey(p, s.SeriesUID)] = true
 		}
 	case record.KindMove:
 		// As a relabel: the old tree once it was published, the tree under
 		// the destination before (its copy may be partial) and once it was
-		// undone (its copies not yet swept). A merge's subject is left with
-		// no scan, so no row of it is made.
-		for _, s := range c.Scans {
+		// undone (its copies not yet swept). A merge's patient is left with
+		// no series, so no row of it is made.
+		for _, s := range c.Series {
 			p := pathOf(s)
 			if !c.State.Published() {
 				p = tenant.MovedPath(p, c.Move.To)
 			}
-			h.scans[hideKey(p, s.SeriesUID)] = true
+			h.seriesList[hideKey(p, s.SeriesUID)] = true
 		}
 	}
 }
@@ -160,10 +160,10 @@ type decider func(c record.Correction) (record.Correction, bool, error)
 // unit fails on. A record whose MAC is missing or does not verify was not
 // written by this installation for this tenant, or was changed since:
 // anyone who can write to a storage can put one there, and applying it
-// would let them hide a live scan for good, so it hides nothing and is
+// would let them hide a live series for good, so it hides nothing and is
 // counted, and the build goes on.
 func readHides(ctx context.Context, st Storage, auth recordAuth, decide decider) (*hides, error) {
-	h := &hides{scans: map[string]bool{}, instances: map[string]map[string]bool{}, applied: map[string]bool{}}
+	h := &hides{seriesList: map[string]bool{}, instances: map[string]map[string]bool{}, applied: map[string]bool{}}
 	token := ""
 	for range maxListPages {
 		page, err := st.List(ctx, blob.ListOptions{Prefix: layout.CorrectionsPrefix, Token: token})
@@ -218,21 +218,21 @@ func readRecord(ctx context.Context, st Storage, key string, auth recordAuth) (r
 	return c, nil
 }
 
-// scanKeys is one scan as a listing of meta/ answers it: its labels and the
+// seriesKeys is one series as a listing of meta/ answers it: its labels and the
 // first of its keys the listing gave, which orders it.
-type scanKeys struct {
+type seriesKeys struct {
 	path label.Path
 	key  string
 }
 
-// listScans calls fn with each scan of the storage whose first key is after
-// after, in the listing's order: byte order of keys, in which a scan's two
+// listSeries calls fn with each series of the storage whose first key is after
+// after, in the listing's order: byte order of keys, in which a series' two
 // files are next to each other, since they share its directory and no
-// other key lies between them. The records under meta/ are not a scan's
-// and are passed over, as is a key of no scan.
-func listScans(ctx context.Context, st Storage, after string, fn func(scanKeys) error) error {
+// other key lies between them. The records under meta/ are not a series'
+// and are passed over, as is a key of no series.
+func listSeries(ctx context.Context, st Storage, after string, fn func(seriesKeys) error) error {
 	token := ""
-	var cur *scanKeys
+	var cur *seriesKeys
 	flush := func() error {
 		if cur == nil || cur.key <= after {
 			return nil
@@ -258,7 +258,7 @@ func listScans(ctx context.Context, st Storage, after string, fn func(scanKeys) 
 			if err := flush(); err != nil {
 				return err
 			}
-			cur = &scanKeys{path: k.Path, key: key}
+			cur = &seriesKeys{path: k.Path, key: key}
 		}
 		if token = page.Next; token == "" {
 			return flush()
@@ -267,14 +267,14 @@ func listScans(ctx context.Context, st Storage, after string, fn func(scanKeys) 
 	return fault.New(fault.Unavailable, "the listing of meta/ did not end")
 }
 
-// scanRead is what a scan's manifest and metadata say, or why the scan is
+// seriesRead is what a series' manifest and metadata say, or why the series is
 // left out.
-type scanRead struct {
-	// scan is its rows; instances its instances, in order of SOP Instance
+type seriesRead struct {
+	// series is its rows; instances its instances, in order of SOP Instance
 	// UID.
-	scan      tenant.RebuiltScan
+	series    tenant.RebuiltSeries
 	instances []tenant.RebuiltInstance
-	// unreadable, when set, says why the scan cannot be cataloged; files
+	// unreadable, when set, says why the series cannot be cataloged; files
 	// and bytes then count what its manifest listed, when it could be
 	// read.
 	unreadable string
@@ -282,9 +282,9 @@ type scanRead struct {
 	bytes      int64
 }
 
-// readScan reads the scan at path on the storage named storage.
-func readScan(ctx context.Context, st Storage, storage string, path label.Path) (scanRead, error) {
-	out := scanRead{scan: tenant.RebuiltScan{Storage: storage, Path: path}}
+// readSeries reads the series at path on the storage named storage.
+func readSeries(ctx context.Context, st Storage, storage string, path label.Path) (seriesRead, error) {
+	out := seriesRead{series: tenant.RebuiltSeries{Storage: storage, Path: path}}
 	mk, err := layout.ManifestKey(path)
 	if err != nil {
 		return out, err
@@ -308,7 +308,7 @@ func readScan(ctx context.Context, st Storage, storage string, path label.Path) 
 		files[f.SOPInstanceUID] = f
 		out.bytes += f.Length
 	}
-	out.scan.ManifestSHA256 = sha256.Sum256(raw)
+	out.series.ManifestSHA256 = sha256.Sum256(raw)
 	sk, err := layout.MetadataKey(path)
 	if err != nil {
 		return out, err
@@ -335,7 +335,7 @@ func readScan(ctx context.Context, st Storage, storage string, path label.Path) 
 		if err != nil {
 			return out, err
 		}
-		if rd.Version() != sidecar.Version || rd.Scan() == nil {
+		if rd.Version() != sidecar.Version || rd.Series() == nil {
 			out.unreadable = "the metadata is of a form older than version " + strconv.Itoa(sidecar.Version)
 			return out, nil
 		}
@@ -346,8 +346,8 @@ func readScan(ctx context.Context, st Storage, storage string, path label.Path) 
 		}
 		if len(out.instances) == 0 {
 			// The lines are in order of SOP Instance UID: the first is the
-			// file the scan's search values are read from.
-			out.scan.Search = search.ExtractJSON(line.Dataset, line.SOPInstanceUID)
+			// file the series' search values are read from.
+			out.series.Search = search.ExtractJSON(line.Dataset, line.SOPInstanceUID)
 		}
 		out.instances = append(out.instances, in)
 	}
@@ -355,16 +355,16 @@ func readScan(ctx context.Context, st Storage, storage string, path label.Path) 
 		out.unreadable = "the manifest and the metadata list other instances"
 		return out, nil
 	}
-	h := rd.Scan()
-	out.scan.StudyUID, out.scan.SeriesUID = h.StudyUID, h.SeriesUID
-	// The ids the catalog gave the scan, its session and its subject, so a
+	h := rd.Series()
+	out.series.StudyUID, out.series.SeriesUID = h.StudyUID, h.SeriesUID
+	// The ids the catalog gave the series, its study and its patient, so a
 	// platform's references hold across the rebuild; none in a header
 	// written before they were kept, whose rows the shadow gives new ones.
-	out.scan.IDs = h.IDs.Tenant()
-	out.scan.SessionReceiver, out.scan.Receiver = h.SessionReceiver, h.Receiver
-	out.scan.Route = h.Route.Tenant()
-	out.scan.Values = h.Values.Tenant()
-	out.scan.Created, out.scan.Updated = h.Created, h.Updated
+	out.series.IDs = h.IDs.Tenant()
+	out.series.StudyReceiver, out.series.Receiver = h.StudyReceiver, h.Receiver
+	out.series.Route = h.Route.Tenant()
+	out.series.Values = h.Values.Tenant()
+	out.series.Created, out.series.Updated = h.Created, h.Updated
 	return out, nil
 }
 

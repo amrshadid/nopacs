@@ -263,18 +263,18 @@ func receiveArchiveVia(t *testing.T, f *placeFixture, files [][]byte, wrap func(
 	return a
 }
 
-// scans returns the paths of lab1's scans, by label.
-func (a *archive) scans(t *testing.T) []label.Path {
+// series returns the paths of lab1's series, by label.
+func (a *archive) seriesList(t *testing.T) []label.Path {
 	t.Helper()
 	var out []label.Path
 	page := master.Page{Limit: master.MaxPageLimit}
 	for {
-		got, err := a.p.ListScans(context.Background(), tenant.ScanFilter{Order: tenant.OrderLabel}, page)
+		got, err := a.p.ListSeries(context.Background(), tenant.SeriesFilter{Order: tenant.OrderLabel}, page)
 		if err != nil {
 			t.Fatal(err)
 		}
 		for _, s := range got.Items {
-			out = append(out, label.Path{Subject: s.SubjectLabel, Session: s.SessionLabel, Scan: s.Label})
+			out = append(out, label.Path{Patient: s.PatientLabel, Study: s.StudyLabel, Series: s.Label})
 		}
 		if got.Next == "" {
 			return out
@@ -283,10 +283,10 @@ func (a *archive) scans(t *testing.T) []label.Path {
 	}
 }
 
-// held returns the instances a scan holds, in order.
-func (a *archive) held(t *testing.T, path label.Path) []tenant.ScanInstance {
+// held returns the instances a series holds, in order.
+func (a *archive) held(t *testing.T, path label.Path) []tenant.SeriesInstance {
 	t.Helper()
-	var out []tenant.ScanInstance
+	var out []tenant.SeriesInstance
 	page := master.Page{Limit: master.MaxPageLimit}
 	for {
 		got, next, err := a.p.ListHeldInstances(context.Background(), path, page)
@@ -316,7 +316,7 @@ func (a *archive) object(t testing.TB, key string) []byte {
 	return b.Bytes()
 }
 
-// sidecarKey returns the key of a scan's metadata file.
+// sidecarKey returns the key of a series' metadata file.
 func sidecarKey(t testing.TB, path label.Path) string {
 	t.Helper()
 	k, err := layout.MetadataKey(path)
@@ -326,14 +326,14 @@ func sidecarKey(t testing.TB, path label.Path) string {
 	return k
 }
 
-// scanRequest names a scan of lab1.
-func scanRequest(p label.Path) *v1.GetScanMetadataRequest {
-	return &v1.GetScanMetadataRequest{Tenant: "lab1", SubjectLabel: p.Subject, SessionLabel: p.Session, ScanLabel: p.Scan}
+// seriesRequest names a series of lab1.
+func seriesRequest(p label.Path) *v1.GetSeriesMetadataRequest {
+	return &v1.GetSeriesMetadataRequest{Tenant: "lab1", PatientLabel: p.Patient, StudyLabel: p.Study, SeriesLabel: p.Series}
 }
 
-// instanceRequest names an instance of a scan of lab1.
+// instanceRequest names an instance of a series of lab1.
 func instanceRequest(p label.Path, id string) *v1.GetInstanceMetadataRequest {
-	return &v1.GetInstanceMetadataRequest{Tenant: "lab1", SubjectLabel: p.Subject, SessionLabel: p.Session, ScanLabel: p.Scan, InstanceId: id}
+	return &v1.GetInstanceMetadataRequest{Tenant: "lab1", PatientLabel: p.Patient, StudyLabel: p.Study, SeriesLabel: p.Series, InstanceId: id}
 }
 
 // bulkURI is what a BulkDataURI of the contract names.
@@ -343,11 +343,11 @@ type bulkURI struct {
 }
 
 // parseURI reads a BulkDataURI of the contract: a relative reference of the
-// form /tenants/<tenant>/instances/<subject>/<session>/<scan>/<id>?offset=
+// form /tenants/<tenant>/instances/<patient>/<study>/<series>/<id>?offset=
 // &length=.
 func parseURI(t testing.TB, s string, p label.Path, id string) bulkURI {
 	t.Helper()
-	want := "/tenants/lab1/instances/" + p.Subject + "/" + p.Session + "/" + p.Scan + "/" + id + "?offset="
+	want := "/tenants/lab1/instances/" + p.Patient + "/" + p.Study + "/" + p.Series + "/" + id + "?offset="
 	if !strings.HasPrefix(s, want) {
 		t.Fatalf("BulkDataURI %q does not start with %q", s, want)
 	}

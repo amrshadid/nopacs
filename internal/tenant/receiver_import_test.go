@@ -15,11 +15,11 @@ import (
 func importReceiver() Receiver {
 	return Receiver{Name: "old-import", Type: ReceiverImport, Enabled: true, Storage: "main", QuietPeriod: 5 * time.Second,
 		MaxOpenTime: time.Minute, MaxFileBytes: 1 << 20,
-		Naming: &naming.Spec{Subject: "{project}_{subject}", Session: "{project}_{session}", Scan: "{scan}"},
+		Naming: &naming.Spec{Patient: "{project}_{patient}", Study: "{project}_{study}", Series: "{series}"},
 		Import: ImportReceiver{Root: "old", Layout: importpath.Pattern, UnitDepth: 2,
-			Pattern: `^(?P<project>[^/]+)/(?P<session>[^/]+)/(?P<scan>[^/]+)/[^/]+$`,
-			Map: ImportMap{KeyColumns: []string{"project", "label"}, ValueColumn: "subject_label", KeyParts: []string{"project", "session"},
-				Gives: "subject"}}}
+			Pattern: `^(?P<project>[^/]+)/(?P<study>[^/]+)/(?P<series>[^/]+)/[^/]+$`,
+			Map: ImportMap{KeyColumns: []string{"project", "label"}, ValueColumn: "subject_label", KeyParts: []string{"project", "study"},
+				Gives: "patient"}}}
 }
 
 // TestAnImportReceiverIsCheckedWithTheParts guards an import receiver's
@@ -32,7 +32,7 @@ func TestAnImportReceiverIsCheckedWithTheParts(t *testing.T) {
 	if err := importReceiver().Validate(); err != nil {
 		t.Fatalf("a valid import receiver was refused: %v", err)
 	}
-	if got := importReceiver().GivenParts(); !slices.Equal(got, []string{"project", "session", "scan", "subject"}) {
+	if got := importReceiver().GivenParts(); !slices.Equal(got, []string{"project", "study", "series", "patient"}) {
 		t.Errorf("given parts %v", got)
 	}
 	plain := importReceiver()
@@ -46,9 +46,9 @@ func TestAnImportReceiverIsCheckedWithTheParts(t *testing.T) {
 		change func(*Receiver)
 		kind   fault.Kind
 	}{
-		{"a part nothing gives", func(r *Receiver) { r.Naming.Scan = "{series}" }, fault.Invalid},
+		{"a part nothing gives", func(r *Receiver) { r.Naming.Series = "{visit}" }, fault.Invalid},
 		{"a map keyed by a part the layout lacks", func(r *Receiver) { r.Import.Map.KeyParts = []string{"project", "visit"} }, fault.Precondition},
-		{"a map giving a part the layout gives", func(r *Receiver) { r.Import.Map.Gives = "scan"; r.Naming.Subject = "{project}" }, fault.Precondition},
+		{"a map giving a part the layout gives", func(r *Receiver) { r.Import.Map.Gives = "series"; r.Naming.Patient = "{project}" }, fault.Precondition},
 		{"a dimse configuration", func(r *Receiver) { r.DIMSE.Port = 104 }, fault.Invalid},
 		{"no root", func(r *Receiver) { r.Import.Root = "" }, fault.Invalid},
 		{"a plain layout with a pattern", func(r *Receiver) { r.Import.Layout = importpath.Plain }, fault.Invalid},
@@ -96,7 +96,7 @@ func TestImportShapeFollowsWhatAFolderAndItsNamesDependOn(t *testing.T) {
 		t.Errorf("an explicit default naming rule, a size bound and the enabled flag changed the shape")
 	}
 	custom := naming.DefaultSpec()
-	custom.Scan = "{a}"
+	custom.Series = "{a}"
 	for what, change := range map[string]func(*Receiver){
 		"root":        func(r *Receiver) { r.Import.Root = "other" },
 		"pattern":     func(r *Receiver) { r.Import.Pattern = `^(?P<b>[^/]+)/.+$` },
@@ -105,7 +105,7 @@ func TestImportShapeFollowsWhatAFolderAndItsNamesDependOn(t *testing.T) {
 		"map columns": func(r *Receiver) { r.Import.Map.KeyColumns = []string{"k"} },
 		"map value":   func(r *Receiver) { r.Import.Map.ValueColumn = "v" },
 		"map parts":   func(r *Receiver) { r.Import.Map.KeyParts = []string{"a"} },
-		"map gives":   func(r *Receiver) { r.Import.Map.Gives = "subject" },
+		"map gives":   func(r *Receiver) { r.Import.Map.Gives = "patient" },
 		"naming rule": func(r *Receiver) { r.Naming = &custom },
 		"namespace":   func(r *Receiver) { r.Namespace = "ns" },
 		"layout":      func(r *Receiver) { r.Import.Layout = importpath.Plain },

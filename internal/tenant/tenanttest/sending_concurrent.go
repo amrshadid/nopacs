@@ -27,7 +27,7 @@ func (e *senv) workAtOnce(units []tenant.Work, stores []tenant.Pipeline, now tim
 				errs[i] = err
 				return
 			}
-			ins, err := s.JobScanInstances(e.ctx, w.Fence(), "", tenant.MaxJobInstancePage)
+			ins, err := s.JobSeriesInstances(e.ctx, w.Fence(), "", tenant.MaxJobInstancePage)
 			if err != nil {
 				errs[i] = err
 				return
@@ -41,7 +41,7 @@ func (e *senv) workAtOnce(units []tenant.Work, stores []tenant.Pipeline, now tim
 				}
 				cursor = p.To
 			}
-			_, errs[i] = s.EndJobScan(e.ctx, tenant.JobProgress{Fence: w.Fence(), From: cursor, To: cursor,
+			_, errs[i] = s.EndJobSeries(e.ctx, tenant.JobProgress{Fence: w.Fence(), From: cursor, To: cursor,
 				FailuresKept: tenant.DefaultFailuresKept, Now: now})
 		}()
 	}
@@ -115,7 +115,7 @@ func testCancelRacesUnit(e *senv) {
 				break
 			}
 		}
-		_, err := e.p.EndJobScan(e.ctx, tenant.JobProgress{Fence: w.Fence(), From: cursor, To: cursor,
+		_, err := e.p.EndJobSeries(e.ctx, tenant.JobProgress{Fence: w.Fence(), From: cursor, To: cursor,
 			FailuresKept: tenant.DefaultFailuresKept, Now: at(3720)})
 		done <- err
 	}()
@@ -129,8 +129,8 @@ func testCancelRacesUnit(e *senv) {
 	if j.State != tenant.JobCanceled && j.State != tenant.JobDone {
 		e.Errorf("a job canceled while a unit wrote ended %s", j.State)
 	}
-	if j.Counts.InstancesSent != recorded || j.Counts.ScansDone != 1 {
-		e.Errorf("the job counts %d sent and %d scans done; the worker recorded %d", j.Counts.InstancesSent, j.Counts.ScansDone, recorded)
+	if j.Counts.InstancesSent != recorded || j.Counts.SeriesDone != 1 {
+		e.Errorf("the job counts %d sent and %d series done; the worker recorded %d", j.Counts.InstancesSent, j.Counts.SeriesDone, recorded)
 	}
 	if j.State == tenant.JobCanceled && recorded < int64(len(ins)) && !told {
 		e.Error("the worker was not told of the cancel at its next write")
@@ -159,13 +159,13 @@ func testCrashResumes(e *senv) {
 	b := e.claim("orthanc", "b", at(3800))
 	u, err := e.p.StartJobUnit(e.ctx, b.Fence(), at(3800))
 	e.ok("StartJobUnit after the crash", err)
-	rest := e.instances(b, u.Scan.Cursor)
+	rest := e.instances(b, u.Series.Cursor)
 	peer = append(peer, uidsOf(rest)...)
 	_, err = e.p.RecordJobProgress(e.ctx, progress(a, recorded.To, ins[batch:batch+2], batch, allSent, at(3801)))
 	if !errors.Is(err, tenant.ErrLeaseLost) {
 		e.Errorf("the crashed lease wrote after the takeover: %v", err)
 	}
-	j := e.sendScan(b, batch, allSent, at(3810))
+	j := e.sendSeries(b, batch, allSent, at(3810))
 	counts := map[string]int{}
 	twice := 0
 	for _, uid := range peer {

@@ -48,17 +48,17 @@ func relabeled(ctx context.Context, st tenant.Store, p label.Path, err error) er
 		map[string]string{"correction": moved.Correction, "to_label": deepestLabel(moved.To)}, 0)
 }
 
-// deepestLabel returns the label of p at the depth it names: the scan's,
-// else the session's, else the subject's, the one label a relabel's
+// deepestLabel returns the label of p at the depth it names: the series',
+// else the study's, else the patient's, the one label a relabel's
 // to_label gives.
 func deepestLabel(p label.Path) string {
 	switch {
-	case p.Scan != "":
-		return p.Scan
-	case p.Session != "":
-		return p.Session
+	case p.Series != "":
+		return p.Series
+	case p.Study != "":
+		return p.Study
 	}
-	return p.Subject
+	return p.Patient
 }
 
 // readsCorrections reports whether the request in ctx was decided for a
@@ -79,21 +79,21 @@ func readsCorrections(ctx context.Context) bool {
 
 // labelsText writes labels at the depth they name, for a message.
 func labelsText(p label.Path) string {
-	s := "subject " + p.Subject
-	if p.Session != "" {
-		s += ", session " + p.Session
+	s := "patient " + p.Patient
+	if p.Study != "" {
+		s += ", study " + p.Study
 	}
-	if p.Scan != "" {
-		s += ", scan " + p.Scan
+	if p.Series != "" {
+		s += ", series " + p.Series
 	}
 	return s
 }
 
-// filterPath returns the labels a list's filter names, from the subject
+// filterPath returns the labels a list's filter names, from the patient
 // down, stopping at the first empty one.
-func filterPath(subject, session string) label.Path {
-	if subject == "" {
+func filterPath(patient, study string) label.Path {
+	if patient == "" {
 		return label.Path{}
 	}
-	return label.Path{Subject: subject, Session: session}
+	return label.Path{Patient: patient, Study: study}
 }

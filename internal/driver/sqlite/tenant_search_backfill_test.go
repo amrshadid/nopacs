@@ -13,7 +13,7 @@ import (
 // TestSearchBackfillContract runs the contract of the search backfill, and of
 // the search rows through corrections, on SQLite, with the statements the
 // port cannot make: an attribute put in state building (what the migration
-// that adds a column does for a tenant holding scans), a statement run as
+// that adds a column does for a tenant holding series), a statement run as
 // written, and a count of the rows of every table that hold a text.
 func TestSearchBackfillContract(t *testing.T) {
 	write := func(tb testing.TB, p tenant.Pipeline, fn func(ctx context.Context, tx *sql.Tx) error) {

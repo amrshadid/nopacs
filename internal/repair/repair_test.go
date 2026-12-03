@@ -70,7 +70,7 @@ func TestRepairsMissingObject(t *testing.T) {
 	f.wantCleared(fd.ID, job.ID, 0)
 	reps := f.repairsOf(fd.ID)
 	if len(reps) != 1 || !reps[0].Done() || reps[0].FoundSize != nil || reps[0].From != "copy" || reps[0].Job != job.ID ||
-		reps[0].ID != tenant.RepairID(job.ID, fd.ID) || reps[0].SeriesUID != f.series || reps[0].Changed {
+		reps[0].ID != tenant.RepairID(job.ID, fd.ID) || reps[0].SeriesUID != f.seriesUID || reps[0].Changed {
 		t.Errorf("the repairs of the finding are %+v; want one ended, from copy, nothing found", reps)
 	}
 	row := f.job(job.ID)
@@ -172,7 +172,7 @@ func TestRecordsBeforePut(t *testing.T) {
 
 // TestRefusesWrongReplica guards a replica whose object is not the
 // catalog's bytes: it is never put on the primary, it is recorded as the
-// replica's damage (its scan no longer in step), and the finding is left
+// replica's damage (its series no longer in step), and the finding is left
 // open as having no good copy.
 func TestRefusesWrongReplica(t *testing.T) {
 	t.Parallel()
@@ -192,7 +192,7 @@ func TestRefusesWrongReplica(t *testing.T) {
 	if _, sum, _ := f.measure(f.primary.Store, f.keys[0]); sum != damagedSum {
 		t.Error("the primary's object changed")
 	}
-	row, err := f.p.ReplicaScan(f.ctx, "copy", f.series)
+	row, err := f.p.ReplicaSeries(f.ctx, "copy", f.seriesUID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -207,7 +207,7 @@ func TestRefusesWrongReplica(t *testing.T) {
 	}
 }
 
-// TestNoReplicaInStep guards a scan no replica is in step for: refused with
+// TestNoReplicaInStep guards a series no replica is in step for: refused with
 // no good copy, the replica never read, nothing recorded or put.
 func TestNoReplicaInStep(t *testing.T) {
 	t.Parallel()
@@ -452,14 +452,14 @@ func TestModes(t *testing.T) {
 	f.remove(f.primary.Store, f.keys[1])
 	missing := f.find(1)
 	key := mustKey(layout.ManifestKey(f.path))
-	scan, err := f.p.CatalogScan(f.ctx, f.path)
+	series, err := f.p.CatalogSeries(f.ctx, f.path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	f.damage(f.primary.Store, key)
 	size, sum, _ := f.measure(f.primary.Store, key)
 	man := f.record(tenant.ScrubFinding{Kind: tenant.FindingManifestDamaged, Storage: "main", Key: key, Path: f.path,
-		ExpectedSHA256: scan.ManifestSHA256, FoundSize: &size, FoundSHA256: sum})
+		ExpectedSHA256: series.ManifestSHA256, FoundSize: &size, FoundSHA256: sum})
 	auto := Job{ID: f.id("rj"), Storage: "main", Mode: ModeAuto}
 	res, err := f.run(f.config(), auto)
 	if err != nil || !res.Done {
@@ -477,7 +477,7 @@ func TestModes(t *testing.T) {
 		t.Fatalf("the Run of all = %+v, %v", res, err)
 	}
 	wantCounts(t, res, map[OutcomeKind]int64{Repaired: 1})
-	if _, got, _ := f.measure(f.primary.Store, key); got != scan.ManifestSHA256 {
+	if _, got, _ := f.measure(f.primary.Store, key); got != series.ManifestSHA256 {
 		t.Error("the manifest was not put back at the catalog's digest")
 	}
 	if got := f.findingOf(man.ID); got.Holds() || got.ClearJob != all.ID {

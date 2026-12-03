@@ -16,7 +16,7 @@ import (
 
 // verify checks that a reception's work is whole, then lets its incoming
 // copies go and finishes it. Every file was read back before its row was
-// committed (archiveScan), so this step reads no file again: it checks what
+// committed (archiveSeries), so this step reads no file again: it checks what
 // is cheap and would show a step that lost something, before the copies
 // that could repair it are removed.
 //
@@ -26,10 +26,10 @@ import (
 //     the check passed before a crash; go to 4.
 //  2. Check (checkWhole): every instance this reception confirmed is on its
 //     storage at its key with the size it was committed with (Stat); each
-//     scan's manifest on the storage lists every instance this reception
+//     series' manifest on the storage lists every instance this reception
 //     confirmed with its checksum, every instance the catalog holds in the
-//     scan, whichever reception confirmed it, with its place and checksum
-//     (scanListed), and every entry it lists is held by the catalog under
+//     series, whichever reception confirmed it, with its place and checksum
+//     (seriesListed), and every entry it lists is held by the catalog under
 //     that UID, study, series and checksum; and no claim of
 //     this reception is left but those a held record of it keeps (a file
 //     whose read-back failed, whose claim the finish step releases). A
@@ -137,14 +137,14 @@ func notWhole(message string) error {
 }
 
 // checkWhole checks a reception's work (see verify, step 2). Its memory is
-// one scan's manifest at a time and a page of files.
+// one series' manifest at a time and a page of files.
 func (p *Pipeline) checkWhole(ctx context.Context, r tenant.Reception) error {
-	scans, more, err := p.store.ReceptionScans(ctx, r.ID)
+	seriesList, more, err := p.store.ReceptionSeries(ctx, r.ID)
 	if err != nil {
 		return err
 	}
 	if more {
-		return fault.New(fault.Internal, "a reception confirmed more scans than can be listed for its verification")
+		return fault.New(fault.Internal, "a reception confirmed more series than can be listed for its verification")
 	}
 	kept, err := p.heldPaths(ctx, r.ID)
 	if err != nil {
@@ -154,29 +154,29 @@ func (p *Pipeline) checkWhole(ctx context.Context, r tenant.Reception) error {
 	if err != nil {
 		return err
 	}
-	type scanCheck struct {
+	type seriesCheck struct {
 		path      label.Path
 		listed    map[string]manifest.File
-		held      map[string]tenant.ScanInstance
+		held      map[string]tenant.SeriesInstance
 		want      int64
 		confirmed int64
 	}
-	bySeries := make(map[string]*scanCheck, len(scans))
-	for _, sc := range scans {
-		path := label.Path{Subject: r.SubjectLabel, Session: r.SessionLabel, Scan: sc.Label}
+	bySeries := make(map[string]*seriesCheck, len(seriesList))
+	for _, sc := range seriesList {
+		path := label.Path{Patient: r.PatientLabel, Study: r.StudyLabel, Series: sc.Label}
 		key, err := layout.ManifestKey(path)
 		if err != nil {
-			return fault.Wrap(fault.Internal, err, "a scan's labels make no key")
+			return fault.Wrap(fault.Internal, err, "a series' labels make no key")
 		}
 		m, err := readManifest(ctx, store, key)
 		if err != nil {
 			return err
 		}
-		c := &scanCheck{path: path, listed: make(map[string]manifest.File, len(m.Files)), want: sc.Instances}
+		c := &seriesCheck{path: path, listed: make(map[string]manifest.File, len(m.Files)), want: sc.Instances}
 		for _, f := range m.Files {
 			c.listed[f.SOPInstanceUID] = f
 		}
-		if c.held, err = p.scanListed(ctx, sc.SeriesUID, c.listed); err != nil {
+		if c.held, err = p.seriesListed(ctx, sc.SeriesUID, c.listed); err != nil {
 			return err
 		}
 		if err := manifestHeld(m.Files, c.held); err != nil {
@@ -196,7 +196,7 @@ func (p *Pipeline) checkWhole(ctx context.Context, r tenant.Reception) error {
 		}
 		c, ok := bySeries[j.f.SeriesUID]
 		if !ok {
-			return notWhole("an instance this reception confirmed is in none of its scans")
+			return notWhole("an instance this reception confirmed is in none of its series")
 		}
 		c.confirmed++
 		k, err := layout.InstanceKey(c.path, j.f.SOPInstanceUID)
@@ -204,14 +204,14 @@ func (p *Pipeline) checkWhole(ctx context.Context, r tenant.Reception) error {
 			return fault.Wrap(fault.Internal, err, "a confirmed instance makes no key")
 		}
 		// The catalog's row of the instance, which the manifest lists as
-		// it is (scanListed), holds the checksum it was received with and
+		// it is (seriesListed), holds the checksum it was received with and
 		// that of what was archived, which differ for a file
 		// de-identified: the received file is matched by the one, the
 		// object on the storage by the other.
 		in, held := c.held[j.f.SOPInstanceUID]
 		e, ok := c.listed[j.f.SOPInstanceUID]
 		if !ok || !held || e.Key != k || in.SHA256 != j.f.SHA256 || e.SHA256 != in.ArchivedSHA256.String() || e.Size != in.Size {
-			return notWhole("the scan's manifest does not list an instance this reception confirmed")
+			return notWhole("the series' manifest does not list an instance this reception confirmed")
 		}
 		p.at("verify.before-stat")
 		info, err := store.Stat(ctx, k)
@@ -230,22 +230,22 @@ func (p *Pipeline) checkWhole(ctx context.Context, r tenant.Reception) error {
 	}
 	for _, c := range bySeries {
 		if c.confirmed != c.want {
-			return notWhole("the catalog and the reception's files disagree on what it confirmed in a scan")
+			return notWhole("the catalog and the reception's files disagree on what it confirmed in a series")
 		}
 	}
 	return nil
 }
 
-// manifestHeld checks that every entry of a scan's manifest is an instance
-// the catalog holds in the scan (held, as scanListed read it) with that
-// place, size and checksum of what was archived: with scanListed, which
+// manifestHeld checks that every entry of a series' manifest is an instance
+// the catalog holds in the series (held, as seriesListed read it) with that
+// place, size and checksum of what was archived: with seriesListed, which
 // checks the other way, the manifest and the catalog list the same
 // instances.
-func manifestHeld(files []manifest.File, held map[string]tenant.ScanInstance) error {
+func manifestHeld(files []manifest.File, held map[string]tenant.SeriesInstance) error {
 	for _, f := range files {
 		in, ok := held[f.SOPInstanceUID]
 		if !ok || f != manifestFile(in) {
-			return notWhole("the scan's manifest lists an instance the catalog does not hold as listed")
+			return notWhole("the series' manifest lists an instance the catalog does not hold as listed")
 		}
 	}
 	return nil

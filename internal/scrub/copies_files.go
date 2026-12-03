@@ -12,9 +12,9 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// copyLook is what one look at a replica's copy of a scan's files found.
+// copyLook is what one look at a replica's copy of a series' files found.
 type copyLook struct {
-	// ok says the catalog still holds the scan at the planned manifest
+	// ok says the catalog still holds the series at the planned manifest
 	// digest; a look that is not ok found nothing.
 	ok bool
 	// manifest is what was read of the manifest when it is not the
@@ -29,11 +29,11 @@ type copyLook struct {
 	// the line says; linesGood those read good, by SOP Instance UID.
 	lines     map[string]lineDiff
 	linesGood map[string]string
-	// strays are the objects under the scan's keys the manifest does not
+	// strays are the objects under the series' keys the manifest does not
 	// name; straysLooked says the look listed them.
 	strays       map[string]bool
 	straysLooked bool
-	// agrees are the keys a finding that the scan's files disagree with the
+	// agrees are the keys a finding that the series' files disagree with the
 	// catalog names, read to agree now: an instance's key whose line in a
 	// manifest at the catalog's digest says what the catalog's row says, and
 	// the sidecar's key when its lines agree (read only when such a finding
@@ -81,9 +81,9 @@ func (r copyLook) both(next copyLook) copyLook {
 	return out
 }
 
-// files compares the replica's copy of the scan's manifest with the
+// files compares the replica's copy of the series' manifest with the
 // catalog's digest, reads the objects of the manifest's lines the catalog
-// does not serve, and lists the objects under the scan's keys for those
+// does not serve, and lists the objects under the series' keys for those
 // the manifest does not name. A difference is believed only when a second
 // look, SettleDelay later, finds it too. It records what it believes, and
 // clears what it read good again.
@@ -145,13 +145,13 @@ func (c *copyCheck) files() outcome {
 			return out
 		}
 		found[findingKey{k, f.Kind}] = true
-		c.u.log.Warn("scrubs: a replica holds an object its scan's manifest does not name; it is recorded, never removed by a scrub",
+		c.u.log.Warn("scrubs: a replica holds an object its series' manifest does not name; it is recorded, never removed by a scrub",
 			"storage", c.name)
 	}
 	return c.clear(r, found)
 }
 
-// clear clears each finding of the scan's files on the replica's name that
+// clear clears each finding of the series' files on the replica's name that
 // held when the unit started and that this look read good: an orphan no
 // longer there or now named, a manifest read at the catalog's digest, a
 // disagreement whose line (or sidecar) now agrees. A finding of an
@@ -182,7 +182,7 @@ func (c *copyCheck) clear(r copyLook, found map[findingKey]bool) outcome {
 	return outcome{}
 }
 
-// look reads the replica's copy of the scan's files once.
+// look reads the replica's copy of the series' files once.
 func (c *copyCheck) look() (copyLook, outcome) {
 	r := copyLook{lines: map[string]lineDiff{}, linesGood: map[string]string{}, strays: map[string]bool{}, agrees: map[string]bool{},
 		tallies: map[string]int64{}}
@@ -197,7 +197,7 @@ func (c *copyCheck) look() (copyLook, outcome) {
 	r.ok = true
 	mk, err := layout.ManifestKey(c.path)
 	if err != nil {
-		return r, c.u.failure(fault.Wrap(fault.Internal, err, "the scan's labels make no key"), reasonInternal)
+		return r, c.u.failure(fault.Wrap(fault.Internal, err, "the series' labels make no key"), reasonInternal)
 	}
 	data, p, err := c.u.readWhole(c.store, c.name, mk, int64(manifest.MaxBytes))
 	switch {
@@ -229,7 +229,7 @@ func (c *copyCheck) look() (copyLook, outcome) {
 	m, err := manifest.Decode(bytes.NewReader(data))
 	if err != nil {
 		// The catalog's own manifest does not decode: the scrub of the
-		// scan's storage finds it there; nothing here names an object.
+		// series' storage finds it there; nothing here names an object.
 		return r, outcome{}
 	}
 	r.manifestGood = true
@@ -252,18 +252,18 @@ func (c *copyCheck) look() (copyLook, outcome) {
 }
 
 // lookSidecar reads the replica's sidecar. When the catalog keeps the
-// digest of the scan's metadata file, the replica's file is read whole
+// digest of the series' metadata file, the replica's file is read whole
 // against it: a file of other bytes, or none, is the replica's damage,
 // recorded and copied again. Otherwise it is read against the catalog's
-// rows, as the scan's storage's is read (scanCheck.lookSidecar), only when
+// rows, as the series' storage's is read (seriesCheck.lookSidecar), only when
 // a finding that it disagrees holds on the replica's name (a switch moves
 // one there with its place): with no digest to read it against, a
 // replica's sidecar is otherwise not read, since the replicator copies it
-// with the scan. A file read good clears that finding.
+// with the series. A file read good clears that finding.
 func (c *copyCheck) lookSidecar(v catalogView, r *copyLook) outcome {
 	sk, err := layout.MetadataKey(c.path)
 	if err != nil {
-		return c.u.failure(fault.Wrap(fault.Internal, err, "the scan's labels make no key"), reasonInternal)
+		return c.u.failure(fault.Wrap(fault.Internal, err, "the series' labels make no key"), reasonInternal)
 	}
 	if !c.sidecar.IsZero() {
 		m, err := c.u.measure(c.store, c.name, sk, 0, -1)
@@ -293,7 +293,7 @@ func (c *copyCheck) lookSidecar(v catalogView, r *copyLook) outcome {
 }
 
 // sidecarDamaged records the replica's metadata file, found as m and not
-// of the digest the catalog keeps, as the replica's damage of the scan's
+// of the digest the catalog keeps, as the replica's damage of the series'
 // manifest or metadata, with a finding that it disagrees on the replica's
 // name, so the replicator copies it again from the primary.
 func (c *copyCheck) sidecarDamaged(m measured) outcome {
@@ -329,7 +329,7 @@ func (c *copyCheck) lookLines(v catalogView, m manifest.Manifest, r *copyLook) o
 	var purging map[string]bool
 	for _, f := range m.Files {
 		if _, held := v.byUID[f.SOPInstanceUID]; held {
-			continue // read with the scan's instances
+			continue // read with the series' instances
 		}
 		if purging == nil {
 			var err error
@@ -341,7 +341,7 @@ func (c *copyCheck) lookLines(v catalogView, m manifest.Manifest, r *copyLook) o
 			r.tallies[TallyReplicaPurging]++
 			continue
 		}
-		offset, length, size := ownBytes(tenant.ScanInstance{Offset: f.Offset, Length: f.Length, Size: f.Size})
+		offset, length, size := ownBytes(tenant.SeriesInstance{Offset: f.Offset, Length: f.Length, Size: f.Size})
 		sum := hexSHA256(f.SHA256)
 		got, err := c.measure(f.Key, offset, length, size, sum, f.Size)
 		if err != nil {
@@ -359,14 +359,14 @@ func (c *copyCheck) lookLines(v catalogView, m manifest.Manifest, r *copyLook) o
 	return outcome{}
 }
 
-// lookStrays lists the objects under the scan's keys on the replica, in
+// lookStrays lists the objects under the series' keys on the replica, in
 // data/ and meta/, and keeps each that the manifest does not name (listed),
 // that is not the manifest or the metadata file, and that no correction
 // not yet purged keeps there (a replace's other revision).
 func (c *copyCheck) lookStrays(listed map[string]bool, r *copyLook) outcome {
 	data, err := layout.InstancePrefix(c.path)
 	if err != nil {
-		return c.u.failure(fault.Wrap(fault.Internal, err, "the scan's labels make no key"), reasonInternal)
+		return c.u.failure(fault.Wrap(fault.Internal, err, "the series' labels make no key"), reasonInternal)
 	}
 	mk, _ := layout.ManifestKey(c.path)
 	sk, _ := layout.MetadataKey(c.path)
@@ -392,7 +392,7 @@ func (c *copyCheck) lookStrays(listed map[string]bool, r *copyLook) outcome {
 	return outcome{}
 }
 
-// purging returns the instances of the scan a delete in state purging
+// purging returns the instances of the series a delete in state purging
 // hides, by the tenant's database.
 func (c *copyCheck) purging() (map[string]bool, error) {
 	out := map[string]bool{}

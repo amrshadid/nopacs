@@ -13,11 +13,11 @@ import (
 // TestPutPastLeaseLeavesNothingUnrecorded guards a worker whose lease's due
 // passes while its put streams (it lost the database, or its renewals are
 // late). Past the due, within the grace, a delete and purge of the
-// instance are refused as the scan being repaired. Once the grace too has
+// instance are refused as the series being repaired. Once the grace too has
 // passed they are taken, the instance's object removed and the manifest
 // rewritten; the put that then lands puts bytes back no catalog row names,
 // so the repair ends changed, its finding left holding, and the key is
-// recorded as an orphan of the scan for a scrub to read again: never bytes
+// recorded as an orphan of the series for a scrub to read again: never bytes
 // on the storage nothing records.
 func TestPutPastLeaseLeavesNothingUnrecorded(t *testing.T) {
 	t.Parallel()
@@ -38,8 +38,8 @@ func TestPutPastLeaseLeavesNothingUnrecorded(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Run = %+v, %v", res, err)
 	}
-	if !errors.Is(late.err, tenant.ErrScanRepairing) || late.committed {
-		t.Errorf("a delete past the lease's due, within the grace = %+v; want refused as the scan being repaired", late)
+	if !errors.Is(late.err, tenant.ErrSeriesRepairing) || late.committed {
+		t.Errorf("a delete past the lease's due, within the grace = %+v; want refused as the series being repaired", late)
 	}
 	if after.err != nil || !after.purged {
 		t.Fatalf("a delete once the grace ran out = %+v; want published and purged", after)
@@ -56,14 +56,14 @@ func TestPutPastLeaseLeavesNothingUnrecorded(t *testing.T) {
 	}
 	stray := f.findingOf(tenant.ScrubFindingID(tenant.RepairID(res.Job, fd.ID), "main", f.keys[0], tenant.FindingOrphan))
 	if stray.Kind != tenant.FindingOrphan || !stray.Holds() || stray.Path != f.path || stray.Job != res.Job {
-		t.Errorf("the bytes the put left are recorded as %+v; want an orphan of the scan that holds", stray)
+		t.Errorf("the bytes the put left are recorded as %+v; want an orphan of the series that holds", stray)
 	}
 }
 
 // TestPutCutBeforeLeaseDue guards the deadline of a put to the primary: it
 // is the due of the unit's lease less the margin, not the bound of one
 // object's read or put, which may be far longer, so a worker that lost the
-// database has ended its put before its hold of the scan runs out.
+// database has ended its put before its hold of the series runs out.
 func TestPutCutBeforeLeaseDue(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, synthetic(2, 4096))
@@ -93,11 +93,11 @@ func TestPutCutBeforeLeaseDue(t *testing.T) {
 	}
 }
 
-// TestFailedPutLetsScanGo guards the way out of an object whose put failed:
-// the repair's hold of the scan is let go at once, so a delete of another
-// instance of the scan is taken right after, not refused for the rest of
+// TestFailedPutLetsSeriesGo guards the way out of an object whose put failed:
+// the repair's hold of the series is let go at once, so a delete of another
+// instance of the series is taken right after, not refused for the rest of
 // the job or until the hold runs out.
-func TestFailedPutLetsScanGo(t *testing.T) {
+func TestFailedPutLetsSeriesGo(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, synthetic(2, 4096))
 	f.remove(f.primary.Store, f.keys[0])

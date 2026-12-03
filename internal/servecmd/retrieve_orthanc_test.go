@@ -89,12 +89,12 @@ func TestRetrieveFromOrthanc(t *testing.T) {
 	for _, b := range files {
 		loaded[o.studyUIDOf(o.upload(b))]++
 	}
-	var studies []string
+	var studyUIDs []string
 	for u := range loaded {
-		studies = append(studies, u)
+		studyUIDs = append(studyUIDs, u)
 	}
-	slices.Sort(studies)
-	t.Logf("Orthanc holds %d files in %d studies", len(files), len(studies))
+	slices.Sort(studyUIDs)
+	t.Logf("Orthanc holds %d files in %d studies", len(files), len(studyUIDs))
 
 	dataDir := shortDir(t)
 	if _, err := run(t, nil, "init", "--data-dir", dataDir); err != nil {
@@ -185,18 +185,18 @@ func TestRetrieveFromOrthanc(t *testing.T) {
 		}
 		for u, c := range loaded {
 			if got[u] != strconv.Itoa(c) {
-				t.Errorf("node %s: study %d answered %q instances, want %d", n, slices.Index(studies, u), got[u], c)
+				t.Errorf("node %s: study %d answered %q instances, want %d", n, slices.Index(studyUIDs, u), got[u], c)
 			}
 		}
 	}
 	// A condition narrows the query, as Orthanc matches it.
-	if one := queryStudies(t, nodes, tenantName, "orthanc-move", `StudyInstanceUID == "`+studies[0]+`"`); len(one) != 1 {
+	if one := queryStudies(t, nodes, tenantName, "orthanc-move", `StudyInstanceUID == "`+studyUIDs[0]+`"`); len(one) != 1 {
 		t.Errorf("a query by Study Instance UID answered %d studies", len(one))
 	}
 
 	// Each node retrieves a third of the studies.
 	groups := map[string][]string{}
-	for i, u := range studies {
+	for i, u := range studyUIDs {
 		n := []string{"orthanc-move", "orthanc-get", "orthanc-web"}[i%3]
 		groups[n] = append(groups[n], u)
 	}
@@ -221,7 +221,7 @@ func TestRetrieveFromOrthanc(t *testing.T) {
 		checkRetrieveReport(t, hc, tenantName, n, final, groups[n], loaded)
 	}
 	log := child.stderr.String()
-	for _, u := range studies {
+	for _, u := range studyUIDs {
 		if strings.Contains(log, u) {
 			t.Errorf("the server's log names an original Study Instance UID")
 			break
@@ -266,7 +266,7 @@ func queryStudies(t *testing.T, nodes nopacsv1connect.NodeServiceClient, tenantN
 // loaded with, study by study, and the catalog with the archived UIDs.
 func checkRetrieveReport(t *testing.T, hc *http.Client, tenantName, node string, rep *v1.GetJobReportResponse, asked []string, loaded map[string]int) {
 	t.Helper()
-	studies := rep.GetRetrieve().GetStudies()
+	studyUIDs := rep.GetRetrieve().GetStudies()
 	quarantined := 0
 	defer func() {
 		want := v1.JobState_JOB_STATE_DONE
@@ -277,22 +277,22 @@ func checkRetrieveReport(t *testing.T, hc *http.Client, tenantName, node string,
 			t.Errorf("node %s: the retrieve ended %s (%q), want %s", node, s, rep.GetJob().GetReason(), want)
 		}
 	}()
-	if len(studies) != len(asked) {
-		t.Fatalf("node %s: the report has %d studies, want %d", node, len(studies), len(asked))
+	if len(studyUIDs) != len(asked) {
+		t.Fatalf("node %s: the report has %d studies, want %d", node, len(studyUIDs), len(asked))
 	}
-	var sessions struct {
-		Sessions []struct {
+	var studies struct {
+		Studies []struct {
 			StudyInstanceUID string `json:"studyInstanceUid"`
-		} `json:"sessions"`
+		} `json:"studies"`
 	}
-	if err := json.Unmarshal(post(t, hc, "/nopacs.v1.CatalogService/ListSessions", `{"tenant":"`+tenantName+`","pageSize":1000}`), &sessions); err != nil {
+	if err := json.Unmarshal(post(t, hc, "/nopacs.v1.CatalogService/ListStudies", `{"tenant":"`+tenantName+`","pageSize":1000}`), &studies); err != nil {
 		t.Fatal(err)
 	}
 	held := map[string]bool{}
-	for _, s := range sessions.Sessions {
+	for _, s := range studies.Studies {
 		held[s.StudyInstanceUID] = true
 	}
-	for _, s := range studies {
+	for _, s := range studyUIDs {
 		want := int64(loaded[asked[s.GetUnit()]])
 		label := fmt.Sprintf("node %s, study %d", node, s.GetUnit())
 		// A file the receiver's profile holds in quarantine is the
@@ -322,10 +322,10 @@ func checkRetrieveReport(t *testing.T, hc *http.Client, tenantName, node string,
 			t.Errorf("%s: the archived Study Instance UID is not the keyed remapping of the original", label)
 		}
 		if s.GetArchived() > 0 && !held[uid] {
-			t.Errorf("%s: the catalog has no session of the archived Study Instance UID", label)
+			t.Errorf("%s: the catalog has no study of the archived Study Instance UID", label)
 		}
-		if s.GetSubjectLabel() == "" {
-			t.Errorf("%s: the report names no subject label", label)
+		if s.GetPatientLabel() == "" {
+			t.Errorf("%s: the report names no patient label", label)
 		}
 	}
 }

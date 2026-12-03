@@ -9,7 +9,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// identify gives a complete reception its subject and session labels and its
+// identify gives a complete reception its patient and study labels and its
 // storage, and holds the files whose labels cannot be made.
 //
 // Order of effects, each safe to repeat or to stop after:
@@ -23,16 +23,16 @@ import (
 //     storage, so a later arrival lands beside the first. The rest are named
 //     by the receiver's rule over the header of a file of each, the same
 //     file every run (the first of its series by UID whose bytes are here),
-//     so a run again makes the same labels. A study with no session whose
+//     so a run again makes the same labels. A study with no study whose
 //     receiver was removed is held as unrouted (receiver_removed): its
-//     subject would be named under the receiver's namespace, gone with it.
-//  4. Hold, with the label reason, every file of a series whose scan label
-//     cannot be made, or every file when the subject or session label cannot
+//     patient would be named under the receiver's namespace, gone with it.
+//  4. Hold, with the label reason, every file of a series whose series label
+//     cannot be made, or every file when the patient or study label cannot
 //     be. A record's id is made from the reception and the file, so a run
 //     again writes nothing new.
 //     Then hold, as was_deleted, every file that names data a delete
 //     removed (holdDeleted), the same way.
-//  5. Route the study: a session the catalog holds gives its storage and
+//  5. Route the study: a study the catalog holds gives its storage and
 //     what was chosen for it; else another reception of the study in
 //     flight, already identified, gives what was chosen for it (one not
 //     yet identified that arrived first is waited for: the step is tried
@@ -90,39 +90,39 @@ func (p *Pipeline) identify(ctx context.Context, w tenant.Work) error {
 	if err != nil && !removed {
 		return err
 	}
-	if removed && catalog.Session == nil {
-		// A new subject is named under the receiver's namespace, which
+	if removed && catalog.Study == nil {
+		// A new patient is named under the receiver's namespace, which
 		// is gone with the receiver; named under the default one, the
-		// same patient would become a second subject, and a delete of the
+		// same patient would become a second patient, and a delete of the
 		// first would not hold its files. Fail closed: hold the study.
 		return p.holdUnrouted(ctx, w, r, groups, map[string]string{"cause": tenant.UnroutedReceiverRemoved})
 	}
-	var subject, session, storage string
-	if s := catalog.Session; s != nil {
-		subject, session, storage = s.SubjectLabel, s.SessionLabel, s.Storage
+	var patient, study, storage string
+	if s := catalog.Study; s != nil {
+		patient, study, storage = s.PatientLabel, s.StudyLabel, s.Storage
 	} else {
-		// The subject and session labels come from the first series whose
-		// file the rule names whole. A fault at the subject or session
-		// level is the study's: no session can be made, and every file is
-		// held. A fault at the scan level is that series' alone, and the
+		// The patient and study labels come from the first series whose
+		// file the rule names whole. A fault at the patient or study
+		// level is the study's: no study can be made, and every file is
+		// held. A fault at the series level is that series' alone, and the
 		// next series is tried.
 		for _, g := range groups {
 			path, lf, err := p.labelsOf(ctx, rule, g)
 			if err != nil {
 				return err
 			}
-			if lf != nil && lf.level != "scan" {
+			if lf != nil && lf.level != "series" {
 				return p.holdEverything(ctx, w, r, groups, lf)
 			}
 			if lf == nil {
-				subject, session = path.Subject, path.Session
+				patient, study = path.Patient, path.Study
 				break
 			}
 		}
-		if subject == "" {
-			// Every series failed its scan label: hold each with its
+		if patient == "" {
+			// Every series failed its series label: hold each with its
 			// fault, and nothing is left.
-			if _, err := p.holdBadScans(ctx, w, r, groups, catalog, rule); err != nil {
+			if _, err := p.holdBadSeries(ctx, w, r, groups, catalog, rule); err != nil {
 				return err
 			}
 			return p.quarantineAll(ctx, w, r)
@@ -130,20 +130,20 @@ func (p *Pipeline) identify(ctx context.Context, w tenant.Work) error {
 	}
 	// A file of data a delete removed is held as was_deleted, before the
 	// study is routed, so a study sent again never lands again.
-	if groups, err = p.holdDeleted(ctx, w, r, groups, subject); err != nil {
+	if groups, err = p.holdDeleted(ctx, w, r, groups, patient); err != nil {
 		return err
 	}
 	if len(groups) == 0 {
 		return p.quarantineAll(ctx, w, r)
 	}
-	// A study is routed once, for its session: a later arrival goes by
-	// what was chosen for the session, a reception of a study another
+	// A study is routed once, at its first reception: a later arrival goes by
+	// what was chosen for the study, a reception of a study another
 	// reception in flight was routed for goes by that, and only the first
-	// reception of a new session evaluates the routes. What is chosen is
+	// reception of a new study evaluates the routes. What is chosen is
 	// kept with the step, so a step run again after the step finds it
 	// taken, and the steps after go by it.
 	var way routed
-	if s := catalog.Session; s != nil {
+	if s := catalog.Study; s != nil {
 		way = routed{choice: s.Route.Archived(), storage: s.Storage}
 	} else {
 		sibling, found, err := p.routedInFlight(ctx, r, arrivals)
@@ -163,12 +163,12 @@ func (p *Pipeline) identify(ctx context.Context, w tenant.Work) error {
 		return p.holdUnrouted(ctx, w, r, groups, way.unrouted)
 	}
 	// The forward rules are each reception's own: every arrival of a
-	// session is forwarded by the rules its receiver runs now, over its
+	// study is forwarded by the rules its receiver runs now, over its
 	// own series.
 	if way.choice.ForwardRuleSet, way.choice.Forwards, err = p.forwards(ctx, rcv, groups); err != nil {
 		return err
 	}
-	left, err := p.holdBadScans(ctx, w, r, groups, catalog, rule)
+	left, err := p.holdBadSeries(ctx, w, r, groups, catalog, rule)
 	if err != nil {
 		return err
 	}
@@ -177,7 +177,7 @@ func (p *Pipeline) identify(ctx context.Context, w tenant.Work) error {
 	}
 	p.at("identify.before-step")
 	if _, err := p.step(ctx, w, tenant.ReceptionStep{ID: r.ID, From: reception.Complete, Event: reception.Identify,
-		SubjectLabel: subject, SessionLabel: session, Storage: storage, Route: way.choice}); err != nil {
+		PatientLabel: patient, StudyLabel: study, Storage: storage, Route: way.choice}); err != nil {
 		return err
 	}
 	p.at("identify.after-step")
@@ -185,13 +185,13 @@ func (p *Pipeline) identify(ctx context.Context, w tenant.Work) error {
 	return p.complete(ctx, w, &next)
 }
 
-// holdBadScans holds the files of each series whose scan label cannot be
+// holdBadSeries holds the files of each series whose series label cannot be
 // made, and returns how many series can go on.
-func (p *Pipeline) holdBadScans(ctx context.Context, w tenant.Work, r tenant.Reception, groups []series, catalog tenant.CatalogLabels, rule *naming.Rule) (int, error) {
+func (p *Pipeline) holdBadSeries(ctx context.Context, w tenant.Work, r tenant.Reception, groups []seriesUID, catalog tenant.CatalogLabels, rule *naming.Rule) (int, error) {
 	left := 0
 	var records []tenant.QuarantinedFile
 	for _, g := range groups {
-		if _, ok := catalog.Scans[g.uid]; ok {
+		if _, ok := catalog.Series[g.uid]; ok {
 			left++
 			continue
 		}
@@ -212,7 +212,7 @@ func (p *Pipeline) holdBadScans(ctx context.Context, w tenant.Work, r tenant.Rec
 
 // holdEverything holds every file of the reception with the label fault,
 // then ends it as quarantined.
-func (p *Pipeline) holdEverything(ctx context.Context, w tenant.Work, r tenant.Reception, groups []series, lf *labelFault) error {
+func (p *Pipeline) holdEverything(ctx context.Context, w tenant.Work, r tenant.Reception, groups []seriesUID, lf *labelFault) error {
 	var records []tenant.QuarantinedFile
 	for _, g := range groups {
 		for _, f := range g.files {

@@ -33,26 +33,26 @@ func (r *replicaRig) allFindings() []tenant.ScrubFinding {
 	return got
 }
 
-// TestScrubOfAReplicaReadsItsScans guards that a scrub of one storage that
+// TestScrubOfAReplicaReadsItsSeries guards that a scrub of one storage that
 // is a replica (what the schedule makes for each storage) lists its
-// primary's scans and reads each of them on the replica alone: an object
+// primary's series and reads each of them on the replica alone: an object
 // changed on the replica is found, the replica's row is damaged, and the
-// primary is not read for the scan.
-func TestScrubOfAReplicaReadsItsScans(t *testing.T) {
+// primary is not read for the series.
+func TestScrubOfAReplicaReadsItsSeries(t *testing.T) {
 	r := newReplicaRig(t)
-	_, series, keys := r.archiveTwo("s1", "1.2.826.0.1.3680043.10.521")
+	_, seriesUID, keys := r.archiveTwo("s1", "1.2.826.0.1.3680043.10.521")
 	copy1 := r.addReplica("copy")
 	r.copyAll()
 	r.putOn(copy1, keys[1], []byte("bytes that are not what was archived"))
 
 	j := r.scrubOf("copy", r.config())
-	if j.Counts.Scans != 1 {
-		t.Errorf("the scrub of the replica listed %d scans; want its primary's one scan", j.Counts.Scans)
+	if j.Counts.Series != 1 {
+		t.Errorf("the scrub of the replica listed %d series; want its primary's one series", j.Counts.Series)
 	}
 	if got := r.tallies(j.ID)[TallyReplicaDamaged]; got != 1 {
 		t.Errorf("the scrub of the replica tallied %d objects damaged on it; want 1", got)
 	}
-	if row := r.row("copy", series); row.State != tenant.ReplicaDamaged || row.Damaged != 1 {
+	if row := r.row("copy", seriesUID); row.State != tenant.ReplicaDamaged || row.Damaged != 1 {
 		t.Errorf("after the scrub of the replica its row is %s with %d damaged; want damaged with 1", row.State, row.Damaged)
 	}
 	if r.replicaReads["copy"].Load() == 0 {
@@ -67,7 +67,7 @@ func TestScrubOfAReplicaReadsItsScans(t *testing.T) {
 // with it, by no job.
 func TestReplicaDamageIsListedAndClearedWithIt(t *testing.T) {
 	r := newReplicaRig(t)
-	p, series, keys := r.archiveTwo("s1", "1.2.826.0.1.3680043.10.522")
+	p, seriesUID, keys := r.archiveTwo("s1", "1.2.826.0.1.3680043.10.522")
 	copy1 := r.addReplica("copy")
 	r.copyAll()
 	good := r.read(copy1, keys[0])
@@ -95,7 +95,7 @@ func TestReplicaDamageIsListedAndClearedWithIt(t *testing.T) {
 	// The replicator copies the damaged object again from the primary.
 	r.putOn(copy1, keys[0], good)
 	r.copyAll()
-	if row := r.row("copy", series); row.State != tenant.ReplicaInStep || row.Damaged != 0 {
+	if row := r.row("copy", seriesUID); row.State != tenant.ReplicaInStep || row.Damaged != 0 {
 		t.Fatalf("after the copy the replica's row is %s with %d damaged", row.State, row.Damaged)
 	}
 	all = r.allFindings()
@@ -109,7 +109,7 @@ func TestReplicaDamageIsListedAndClearedWithIt(t *testing.T) {
 // damage, the finding recorded with it, by its own job.
 func TestReplicaFindingClearedByTheScrubThatReadsItGood(t *testing.T) {
 	r := newReplicaRig(t)
-	_, series, keys := r.archiveTwo("s1", "1.2.826.0.1.3680043.10.523")
+	_, seriesUID, keys := r.archiveTwo("s1", "1.2.826.0.1.3680043.10.523")
 	copy1 := r.addReplica("copy")
 	r.copyAll()
 	good := r.read(copy1, keys[1])
@@ -118,7 +118,7 @@ func TestReplicaFindingClearedByTheScrubThatReadsItGood(t *testing.T) {
 	r.putOn(copy1, keys[1], good)
 
 	j := r.scrubAll(r.config())
-	if row := r.row("copy", series); row.State != tenant.ReplicaInStep || row.Damaged != 0 {
+	if row := r.row("copy", seriesUID); row.State != tenant.ReplicaInStep || row.Damaged != 0 {
 		t.Errorf("after the second scrub the replica's row is %s with %d damaged", row.State, row.Damaged)
 	}
 	all := r.allFindings()

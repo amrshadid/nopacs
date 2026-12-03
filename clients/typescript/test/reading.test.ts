@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 
 import { Code, makeLinks, NopacsError, pages } from "../src/browser.js";
 import { createNopacsClient } from "../src/node.js";
-import type { ArchivedFile, ReadFilesResponse, ScanMarker } from "../src/gen/nopacs/v1/data_pb.js";
+import type { ArchivedFile, ReadFilesResponse, SeriesMarker } from "../src/gen/nopacs/v1/data_pb.js";
 import { findStorescu, read, sha256, startArchive, STUDY, TENANT } from "./archive.js";
 import type { Server } from "./server.js";
 
@@ -29,7 +29,7 @@ describe.skipIf(!storescu)("reading an archived study", () => {
     // The reception ends after its quiet period; wait until the catalog holds every instance.
     for (let i = 0; i < 300; i++) {
       let n = 0n;
-      for await (const s of pages(reader.catalog.listSubjects, { tenant: TENANT }, "subjects")) n += s.instanceCount;
+      for await (const s of pages(reader.catalog.listPatients, { tenant: TENANT }, "patients")) n += s.instanceCount;
       if (n === BigInt(STUDY.length)) return;
       await new Promise((r) => setTimeout(r, 100));
     }
@@ -40,30 +40,30 @@ describe.skipIf(!storescu)("reading an archived study", () => {
     await server?.close();
   });
 
-  /** The subject, session and scans of the catalog. */
+  /** The patient, study and series of the catalog. */
   async function walk() {
     const out = [];
-    for await (const sub of pages(reader.catalog.listSubjects, { tenant: TENANT }, "subjects")) {
-      for await (const ses of pages(reader.catalog.listSessions, { tenant: TENANT, subjectLabel: sub.label }, "sessions")) {
-        for await (const scan of pages(reader.catalog.listScans, { tenant: TENANT, subjectLabel: sub.label, sessionLabel: ses.label }, "scans")) {
-          out.push({ sub, ses, scan });
+    for await (const sub of pages(reader.catalog.listPatients, { tenant: TENANT }, "patients")) {
+      for await (const ses of pages(reader.catalog.listStudies, { tenant: TENANT, patientLabel: sub.label }, "studies")) {
+        for await (const series of pages(reader.catalog.listSeries, { tenant: TENANT, patientLabel: sub.label, studyLabel: ses.label }, "series")) {
+          out.push({ sub, ses, series });
         }
       }
     }
     return out;
   }
 
-  /** Reads a ReadFiles stream into announcements with their bytes, and the scan markers. */
+  /** Reads a ReadFiles stream into announcements with their bytes, and the series markers. */
   async function collect(stream: AsyncIterable<ReadFilesResponse>) {
     const files: { file: ArchivedFile; body: Uint8Array }[] = [];
-    const markers: ScanMarker[] = [];
+    const markers: SeriesMarker[] = [];
     let cur: ArchivedFile | undefined;
     let chunks: Uint8Array[] = [];
     const finish = () => {
       if (cur) files.push({ file: cur, body: Buffer.concat(chunks) });
     };
     for await (const m of stream) {
-      if (m.part.case === "scan") markers.push(m.part.value);
+      if (m.part.case === "series") markers.push(m.part.value);
       else if (m.part.case === "file") {
         finish();
         cur = m.part.value;
@@ -77,21 +77,21 @@ describe.skipIf(!storescu)("reading an archived study", () => {
     return { files, markers };
   }
 
-  it("lists the study as one subject with one session and two scans", async () => {
+  it("lists the study as one patient with one study and two series", async () => {
     const walked = await walk();
-    expect(walked.map((w) => Number(w.scan.instanceCount)).sort()).toEqual([1, 2]);
-    expect(walked[0]!.sub.sessionCount).toBe(1n);
+    expect(walked.map((w) => Number(w.series.instanceCount)).sort()).toEqual([1, 2]);
+    expect(walked[0]!.sub.studyCount).toBe(1n);
     expect(walked[0]!.sub.instanceCount).toBe(3n);
     expect(walked[0]!.ses.modalities).toContain("CT");
-    for (const w of walked) expect(w.scan.manifestSha256).toHaveLength(64);
+    for (const w of walked) expect(w.series.manifestSha256).toHaveLength(64);
   });
 
-  it("answers each scan's headers as DICOM JSON that names the instances it holds", async () => {
+  it("answers each series' headers as DICOM JSON that names the instances it holds", async () => {
     const seen = new Set<string>();
-    for (const { sub, ses, scan } of await walk()) {
-      const res = await reader.metadata.getScanMetadata({ tenant: TENANT, subjectLabel: sub.label, sessionLabel: ses.label, scanLabel: scan.label });
-      expect(res.manifestSha256).toBe(scan.manifestSha256);
-      expect(res.instances).toHaveLength(Number(scan.instanceCount));
+    for (const { sub, ses, series } of await walk()) {
+      const res = await reader.metadata.getSeriesMetadata({ tenant: TENANT, patientLabel: sub.label, studyLabel: ses.label, seriesLabel: series.label });
+      expect(res.manifestSha256).toBe(series.manifestSha256);
+      expect(res.instances).toHaveLength(Number(series.instanceCount));
       for (const inst of res.instances) {
         const header = JSON.parse(inst.dicomJson) as Record<string, { Value: string[] }>;
         expect(header["00080060"]!.Value).toEqual(["CT"]);
@@ -104,7 +104,7 @@ describe.skipIf(!storescu)("reading an archived study", () => {
 
   it("streams the archived bytes with the checksums the server announced, and they are what lies on the storage", async () => {
     const { sub } = (await walk())[0]!;
-    const { files, markers } = await collect(reader.data.readFiles({ tenant: TENANT, subjectLabel: sub.label }));
+    const { files, markers } = await collect(reader.data.readFiles({ tenant: TENANT, patientLabel: sub.label }));
     expect(files).toHaveLength(STUDY.length);
     expect(markers).toHaveLength(2);
     for (const { file, body } of files) {
@@ -117,15 +117,15 @@ describe.skipIf(!storescu)("reading an archived study", () => {
 
   it("resumes a stream after the last whole instance, and announces without bytes", async () => {
     const { sub } = (await walk())[0]!;
-    const all = (await collect(reader.data.readFiles({ tenant: TENANT, subjectLabel: sub.label }))).files;
+    const all = (await collect(reader.data.readFiles({ tenant: TENANT, patientLabel: sub.label }))).files;
     const first = all[0]!.file;
     const rest = await collect(reader.data.readFiles({
-      tenant: TENANT, subjectLabel: sub.label,
-      startAfter: { sessionLabel: first.sessionLabel, scanLabel: first.scanLabel, instanceId: first.instanceId },
+      tenant: TENANT, patientLabel: sub.label,
+      startAfter: { studyLabel: first.studyLabel, seriesLabel: first.seriesLabel, instanceId: first.instanceId },
     }));
     expect(rest.files.map((f) => f.file.instanceId)).toEqual(all.slice(1).map((f) => f.file.instanceId));
     let announced = 0;
-    for await (const m of reader.data.readFiles({ tenant: TENANT, subjectLabel: sub.label, announceOnly: true })) {
+    for await (const m of reader.data.readFiles({ tenant: TENANT, patientLabel: sub.label, announceOnly: true })) {
       expect(m.part.case).not.toBe("chunk");
       if (m.part.case === "file") announced++;
     }
@@ -134,11 +134,11 @@ describe.skipIf(!storescu)("reading an archived study", () => {
 
   it("makes download links that fetch each instance with no key, and refuses one past its end", async () => {
     let made = 0;
-    for (const { sub, ses, scan } of await walk()) {
+    for (const { sub, ses, series } of await walk()) {
       const links = await makeLinks(reader, {
-        baseUrl: `http://${server.address}`, tenant: TENANT, subjectLabel: sub.label, sessionLabel: ses.label, scanLabel: scan.label,
+        baseUrl: `http://${server.address}`, tenant: TENANT, patientLabel: sub.label, studyLabel: ses.label, seriesLabel: series.label,
       });
-      expect(links).toHaveLength(Number(scan.instanceCount));
+      expect(links).toHaveLength(Number(series.instanceCount));
       for (const l of links) {
         expect(l.url.startsWith(`http://${server.address}/tenants/${TENANT}/instances/`)).toBe(true);
         expect(l.expires.getTime()).toBeGreaterThan(Date.now() + 14 * 60_000);
@@ -152,17 +152,17 @@ describe.skipIf(!storescu)("reading an archived study", () => {
       }
     }
     expect(made).toBe(STUDY.length);
-    const { sub, ses, scan } = (await walk())[0]!;
+    const { sub, ses, series } = (await walk())[0]!;
     const [short] = await makeLinks(reader, {
-      baseUrl: `http://${server.address}`, tenant: TENANT, subjectLabel: sub.label, sessionLabel: ses.label, scanLabel: scan.label, lifetimeSeconds: 1,
+      baseUrl: `http://${server.address}`, tenant: TENANT, patientLabel: sub.label, studyLabel: ses.label, seriesLabel: series.label, lifetimeSeconds: 1,
     });
     await new Promise((r) => setTimeout(r, 2000));
     expect((await fetch(short!.url)).status).toBe(401);
   });
 
-  it("answers a scan that does not exist as not found", async () => {
+  it("answers a series that does not exist as not found", async () => {
     try {
-      await reader.catalog.getScan({ tenant: TENANT, subjectLabel: "nope", sessionLabel: "nope", scanLabel: "nope" });
+      await reader.catalog.getSeries({ tenant: TENANT, patientLabel: "nope", studyLabel: "nope", seriesLabel: "nope" });
     } catch (err) {
       expect(err).toBeInstanceOf(NopacsError);
       expect((err as NopacsError).code).toBe(Code.NotFound);

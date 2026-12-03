@@ -7,7 +7,7 @@ copies put back with the server stopped and nopacs-server backup restore
 with tools that are not NoPACs: sqlite3, curl, catalog_dump.py, os.walk and
 the event feed read by Python's standard library.
 
-  reconcile  the delete made after the copy applied (its subject hidden, the
+  reconcile  the delete made after the copy applied (its patient hidden, the
              correction unresolved for an admin), every key refused (curl
              401) until the local operator reinstates it, the catalog equal
              to the dump taken before the copy was put back and to the
@@ -75,20 +75,20 @@ def group_reconcile(p):
         online_copy(db, out)
         copies.append(out)
     be = row_of(p, s.uids["be1"][0])
-    subject = be["subject"]
-    cid = p.mj("correction", "delete", "lab", subject, "--reason", "consent withdrawn", "--yes")["correction"]["id"]
+    patient = be["patient"]
+    cid = p.mj("correction", "delete", "lab", patient, "--reason", "consent withdrawn", "--yes")["correction"]["id"]
     p.m("key", "revoke", second_id, "--yes")
     live = p.dump("live.json")
     p.stop()
 
     for db, copy in zip(databases(p), copies):
         put_back(db, copy)
-    rows = query(p.catalog(), "SELECT count(*) AS n FROM subjects WHERE label = ?", subject)[0]["n"]
+    rows = query(p.catalog(), "SELECT count(*) AS n FROM patients WHERE label = ?", patient)[0]["n"]
     revoked = query(os.path.join(p.data, "master.db"), "SELECT revoked, suspended FROM api_keys WHERE id = ?", second_id)
     corr = query(p.catalog(), "SELECT count(*) AS n FROM corrections WHERE id = ?", cid)[0]["n"]
     p.result("11 the copy put back is the installation before the delete and the revocation (sqlite3)", rows > 0 and corr == 0 and revoked and
              revoked[0]["revoked"] is None and revoked[0]["suspended"] is None,
-             "rows of the deleted subject %d, rows of its correction %d, the revoked key's revoked %s, suspended %s" %
+             "rows of the deleted patient %d, rows of its correction %d, the revoked key's revoked %s, suspended %s" %
              (rows, corr, revoked[0]["revoked"] if revoked else "missing", revoked[0]["suspended"] if revoked else "missing"))
 
     r = p.run("backup", "restore", "--reconcile-only")
@@ -109,15 +109,15 @@ def group_reconcile(p):
              "reinstated key HTTP %d; the other HTTP %d" % (code3, code4))
     corrs = p.mj("correction", "list", "lab")["corrections"]
     made = [c for c in corrs if c["id"] == cid]
-    rows = query(p.catalog(), "SELECT count(*) AS n FROM subjects WHERE label = ?", subject)[0]["n"]
-    p.result("11 the delete made after the copy is applied: its subject hidden (sqlite3), the correction committed and unresolved for an admin",
+    rows = query(p.catalog(), "SELECT count(*) AS n FROM patients WHERE label = ?", patient)[0]["n"]
+    p.result("11 the delete made after the copy is applied: its patient hidden (sqlite3), the correction committed and unresolved for an admin",
              len(made) == 1 and made[0].get("unresolved") is True and made[0]["state"] == "CORRECTION_STATE_COMMITTED" and rows == 0,
-             "the correction %s: state %s, unresolved %s; rows of its subject %d" % (cid[-8:], made[0]["state"].replace("CORRECTION_STATE_", "") if made else "missing",
+             "the correction %s: state %s, unresolved %s; rows of its patient %d" % (cid[-8:], made[0]["state"].replace("CORRECTION_STATE_", "") if made else "missing",
                                                                                      made[0].get("unresolved") if made else None, rows))
     after = p.dump("reconciled.json")
     held = {x["uid"] for x in p.held()}
     listed = in_manifests(root)
-    p.result("11 the catalog equals the dump taken before the copy was put back (catalog_dump.py) and the storage's manifests but the deleted subject's",
+    p.result("11 the catalog equals the dump taken before the copy was put back (catalog_dump.py) and the storage's manifests but the deleted patient's",
              filecmp.cmp(live, after, shallow=False) and held == listed - set(s.uids["be1"]),
              "dumps equal: %s; %d held, %d in manifests, %d hidden by the delete" % (filecmp.cmp(live, after, shallow=False), len(held), len(listed), len(s.uids["be1"])))
     st, evs2, _, end = events(p, {"scope": {"tenant": "lab"}, "cursor": old_cursor}, seconds=8)

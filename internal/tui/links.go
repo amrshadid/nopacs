@@ -18,8 +18,8 @@ import (
 // and copied to the clipboard, and never written into the command shown
 // beside a screen, into a note or into a log.
 
-// maxLinkPages bounds how many pages of a scan's links one press reads: a
-// scan of tens of thousands of instances is the command line's to list.
+// maxLinkPages bounds how many pages of a series' links one press reads: a
+// series of tens of thousands of instances is the command line's to list.
 const maxLinkPages = 10
 
 // linkSet is the links made, with when the earliest ends.
@@ -33,19 +33,19 @@ type linkSet struct {
 // linksMsg is the answer of the calls that made links.
 type linksMsg struct{ set linkSet }
 
-// linkAction is the L key of a scan's or an instance's row: links for the
-// row's instance, or for each instance of its scan. It is left out on the
+// linkAction is the L key of a series' or an instance's row: links for the
+// row's instance, or for each instance of its series. It is left out on the
 // server's local socket, whose operator holds no key a link could be checked
-// as, and withheld for a masked key on a scan archived as received, which the
+// as, and withheld for a masked key on a series archived as received, which the
 // server refuses it.
-func linkAction(tenant string, ref func(any) (scan *v1.Scan, instance string)) []action {
+func linkAction(tenant string, ref func(any) (series *v1.Series, instance string)) []action {
 	return []action{{key: "L", help: "copy link", group: "Data out", needsRow: true, do: func(c *ctx, _ screen, r any) tea.Cmd {
 		s, instance := ref(r)
 		if s == nil {
 			return nil
 		}
 		if c.acc.maskedKey() && s.GetValuesWithheld() {
-			return say("no link: a masked key makes none for a scan archived as received")
+			return say("no link: a masked key makes none for a series archived as received")
 		}
 		sc, cmd := newLinks(c, tenant, s, instance)
 		return push(sc, cmd)
@@ -56,12 +56,12 @@ func linkAction(tenant string, ref func(any) (scan *v1.Scan, instance string)) [
 // local operator, which the server refuses.
 func linksOffered(c *ctx) bool { return !c.acc.local() }
 
-// makeLinks reads the links of one instance, or of each instance of a scan a
+// makeLinks reads the links of one instance, or of each instance of a series a
 // page at a time, the earliest end kept as the end of all.
-func makeLinks(c *ctx, owner int, tenant string, s *v1.Scan, instance string) tea.Cmd {
+func makeLinks(c *ctx, owner int, tenant string, s *v1.Series, instance string) tea.Cmd {
 	cl := c.client
 	return c.call(owner, func(ctx context.Context) tea.Msg {
-		req := &v1.MakeLinksRequest{Tenant: tenant, SubjectLabel: s.GetSubjectLabel(), SessionLabel: s.GetSessionLabel(), ScanLabel: s.GetLabel(),
+		req := &v1.MakeLinksRequest{Tenant: tenant, PatientLabel: s.GetPatientLabel(), StudyLabel: s.GetStudyLabel(), SeriesLabel: s.GetLabel(),
 			InstanceId: instance, PageSize: 1000}
 		set := linkSet{base: cl.Base()}
 		for page := 0; ; page++ {
@@ -99,8 +99,8 @@ type linksScreen struct {
 }
 
 // newLinks makes the screen of a row's links and asks for them.
-func newLinks(c *ctx, tenant string, s *v1.Scan, instance string) (screen, tea.Cmd) {
-	path := clean(s.GetSubjectLabel()) + "/" + clean(s.GetSessionLabel()) + "/" + clean(s.GetLabel())
+func newLinks(c *ctx, tenant string, s *v1.Series, instance string) (screen, tea.Cmd) {
+	path := clean(s.GetPatientLabel()) + "/" + clean(s.GetStudyLabel()) + "/" + clean(s.GetLabel())
 	heading, cmd := "Links of "+path, "nopacs link "+clean(tenant)+" "+path
 	if instance != "" {
 		heading = "Link of instance " + clean(instance)

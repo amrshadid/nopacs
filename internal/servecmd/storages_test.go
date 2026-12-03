@@ -156,7 +156,7 @@ func TestAStoreOpenedBesideAnotherKeepsItsPutInProgress(t *testing.T) {
 	pr, pw := io.Pipe()
 	put := make(chan error, 1)
 	go func() {
-		_, err := a.Put(ctx, "s/scan/1.dcm", pr)
+		_, err := a.Put(ctx, "s/series/1.dcm", pr)
 		_ = pr.CloseWithError(io.ErrClosedPipe) // A Put that ended early does not leave the writes below blocked.
 		put <- err
 	}()
@@ -174,7 +174,7 @@ func TestAStoreOpenedBesideAnotherKeepsItsPutInProgress(t *testing.T) {
 	if err := <-put; err != nil {
 		t.Fatalf("the Put in progress while another store opened failed: %v", err)
 	}
-	rc, err := b.Read(ctx, "s/scan/1.dcm", 0, -1)
+	rc, err := b.Read(ctx, "s/series/1.dcm", 0, -1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,7 +183,7 @@ func TestAStoreOpenedBesideAnotherKeepsItsPutInProgress(t *testing.T) {
 	if err != nil || string(got) != "first part last part" {
 		t.Fatalf("the object read through the other store = %q, %v", got, err)
 	}
-	if _, err := b.Put(ctx, "s/scan/2.dcm", strings.NewReader("x")); err != nil {
+	if _, err := b.Put(ctx, "s/series/2.dcm", strings.NewReader("x")); err != nil {
 		t.Fatalf("a Put through the store opened beside: %v", err)
 	}
 }

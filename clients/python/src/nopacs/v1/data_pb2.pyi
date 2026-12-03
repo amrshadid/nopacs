@@ -11,26 +11,26 @@ from typing import ClassVar as _ClassVar, Optional as _Optional, Union as _Union
 DESCRIPTOR: _descriptor.FileDescriptor
 
 class MakeLinksRequest(_message.Message):
-    __slots__ = ("tenant", "subject_label", "session_label", "scan_label", "instance_id", "lifetime", "page_size", "page_token", "id")
+    __slots__ = ("tenant", "patient_label", "study_label", "series_label", "instance_id", "lifetime", "page_size", "page_token", "id")
     TENANT_FIELD_NUMBER: _ClassVar[int]
-    SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
-    SESSION_LABEL_FIELD_NUMBER: _ClassVar[int]
-    SCAN_LABEL_FIELD_NUMBER: _ClassVar[int]
+    PATIENT_LABEL_FIELD_NUMBER: _ClassVar[int]
+    STUDY_LABEL_FIELD_NUMBER: _ClassVar[int]
+    SERIES_LABEL_FIELD_NUMBER: _ClassVar[int]
     INSTANCE_ID_FIELD_NUMBER: _ClassVar[int]
     LIFETIME_FIELD_NUMBER: _ClassVar[int]
     PAGE_SIZE_FIELD_NUMBER: _ClassVar[int]
     PAGE_TOKEN_FIELD_NUMBER: _ClassVar[int]
     ID_FIELD_NUMBER: _ClassVar[int]
     tenant: str
-    subject_label: str
-    session_label: str
-    scan_label: str
+    patient_label: str
+    study_label: str
+    series_label: str
     instance_id: str
     lifetime: _duration_pb2.Duration
     page_size: int
     page_token: str
     id: str
-    def __init__(self, tenant: _Optional[str] = ..., subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., scan_label: _Optional[str] = ..., instance_id: _Optional[str] = ..., lifetime: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., page_size: _Optional[int] = ..., page_token: _Optional[str] = ..., id: _Optional[str] = ...) -> None: ...
+    def __init__(self, tenant: _Optional[str] = ..., patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., series_label: _Optional[str] = ..., instance_id: _Optional[str] = ..., lifetime: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., page_size: _Optional[int] = ..., page_token: _Optional[str] = ..., id: _Optional[str] = ...) -> None: ...
 
 class DownloadLink(_message.Message):
     __slots__ = ("instance_id", "url", "length", "sha256", "direct")
@@ -56,33 +56,33 @@ class MakeLinksResponse(_message.Message):
     next_page_token: str
     def __init__(self, links: _Optional[_Iterable[_Union[DownloadLink, _Mapping]]] = ..., expire_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., next_page_token: _Optional[str] = ...) -> None: ...
 
-class ScanMarker(_message.Message):
-    __slots__ = ("subject_label", "session_label", "scan_label", "manifest_sha256", "instance_count", "scan_id", "session_id", "subject_id")
-    SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
-    SESSION_LABEL_FIELD_NUMBER: _ClassVar[int]
-    SCAN_LABEL_FIELD_NUMBER: _ClassVar[int]
+class SeriesMarker(_message.Message):
+    __slots__ = ("patient_label", "study_label", "series_label", "manifest_sha256", "instance_count", "series_id", "study_id", "patient_id")
+    PATIENT_LABEL_FIELD_NUMBER: _ClassVar[int]
+    STUDY_LABEL_FIELD_NUMBER: _ClassVar[int]
+    SERIES_LABEL_FIELD_NUMBER: _ClassVar[int]
     MANIFEST_SHA256_FIELD_NUMBER: _ClassVar[int]
     INSTANCE_COUNT_FIELD_NUMBER: _ClassVar[int]
-    SCAN_ID_FIELD_NUMBER: _ClassVar[int]
-    SESSION_ID_FIELD_NUMBER: _ClassVar[int]
-    SUBJECT_ID_FIELD_NUMBER: _ClassVar[int]
-    subject_label: str
-    session_label: str
-    scan_label: str
+    SERIES_ID_FIELD_NUMBER: _ClassVar[int]
+    STUDY_ID_FIELD_NUMBER: _ClassVar[int]
+    PATIENT_ID_FIELD_NUMBER: _ClassVar[int]
+    patient_label: str
+    study_label: str
+    series_label: str
     manifest_sha256: str
     instance_count: int
-    scan_id: str
-    session_id: str
-    subject_id: str
-    def __init__(self, subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., scan_label: _Optional[str] = ..., manifest_sha256: _Optional[str] = ..., instance_count: _Optional[int] = ..., scan_id: _Optional[str] = ..., session_id: _Optional[str] = ..., subject_id: _Optional[str] = ...) -> None: ...
+    series_id: str
+    study_id: str
+    patient_id: str
+    def __init__(self, patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., series_label: _Optional[str] = ..., manifest_sha256: _Optional[str] = ..., instance_count: _Optional[int] = ..., series_id: _Optional[str] = ..., study_id: _Optional[str] = ..., patient_id: _Optional[str] = ...) -> None: ...
 
 class ArchivedFile(_message.Message):
-    __slots__ = ("instance_id", "sop_instance_uid", "subject_label", "session_label", "scan_label", "key", "offset", "length", "sha256", "revision")
+    __slots__ = ("instance_id", "sop_instance_uid", "patient_label", "study_label", "series_label", "key", "offset", "length", "sha256", "revision")
     INSTANCE_ID_FIELD_NUMBER: _ClassVar[int]
     SOP_INSTANCE_UID_FIELD_NUMBER: _ClassVar[int]
-    SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
-    SESSION_LABEL_FIELD_NUMBER: _ClassVar[int]
-    SCAN_LABEL_FIELD_NUMBER: _ClassVar[int]
+    PATIENT_LABEL_FIELD_NUMBER: _ClassVar[int]
+    STUDY_LABEL_FIELD_NUMBER: _ClassVar[int]
+    SERIES_LABEL_FIELD_NUMBER: _ClassVar[int]
     KEY_FIELD_NUMBER: _ClassVar[int]
     OFFSET_FIELD_NUMBER: _ClassVar[int]
     LENGTH_FIELD_NUMBER: _ClassVar[int]
@@ -90,15 +90,15 @@ class ArchivedFile(_message.Message):
     REVISION_FIELD_NUMBER: _ClassVar[int]
     instance_id: str
     sop_instance_uid: str
-    subject_label: str
-    session_label: str
-    scan_label: str
+    patient_label: str
+    study_label: str
+    series_label: str
     key: str
     offset: int
     length: int
     sha256: str
     revision: int
-    def __init__(self, instance_id: _Optional[str] = ..., sop_instance_uid: _Optional[str] = ..., subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., scan_label: _Optional[str] = ..., key: _Optional[str] = ..., offset: _Optional[int] = ..., length: _Optional[int] = ..., sha256: _Optional[str] = ..., revision: _Optional[int] = ...) -> None: ...
+    def __init__(self, instance_id: _Optional[str] = ..., sop_instance_uid: _Optional[str] = ..., patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., series_label: _Optional[str] = ..., key: _Optional[str] = ..., offset: _Optional[int] = ..., length: _Optional[int] = ..., sha256: _Optional[str] = ..., revision: _Optional[int] = ...) -> None: ...
 
 class FileChunk(_message.Message):
     __slots__ = ("offset", "data")
@@ -109,41 +109,41 @@ class FileChunk(_message.Message):
     def __init__(self, offset: _Optional[int] = ..., data: _Optional[bytes] = ...) -> None: ...
 
 class ReadPosition(_message.Message):
-    __slots__ = ("session_label", "scan_label", "instance_id")
-    SESSION_LABEL_FIELD_NUMBER: _ClassVar[int]
-    SCAN_LABEL_FIELD_NUMBER: _ClassVar[int]
+    __slots__ = ("study_label", "series_label", "instance_id")
+    STUDY_LABEL_FIELD_NUMBER: _ClassVar[int]
+    SERIES_LABEL_FIELD_NUMBER: _ClassVar[int]
     INSTANCE_ID_FIELD_NUMBER: _ClassVar[int]
-    session_label: str
-    scan_label: str
+    study_label: str
+    series_label: str
     instance_id: str
-    def __init__(self, session_label: _Optional[str] = ..., scan_label: _Optional[str] = ..., instance_id: _Optional[str] = ...) -> None: ...
+    def __init__(self, study_label: _Optional[str] = ..., series_label: _Optional[str] = ..., instance_id: _Optional[str] = ...) -> None: ...
 
 class ReadFilesRequest(_message.Message):
-    __slots__ = ("tenant", "subject_label", "session_label", "scan_label", "instance_id", "start_after", "announce_only", "id")
+    __slots__ = ("tenant", "patient_label", "study_label", "series_label", "instance_id", "start_after", "announce_only", "id")
     TENANT_FIELD_NUMBER: _ClassVar[int]
-    SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
-    SESSION_LABEL_FIELD_NUMBER: _ClassVar[int]
-    SCAN_LABEL_FIELD_NUMBER: _ClassVar[int]
+    PATIENT_LABEL_FIELD_NUMBER: _ClassVar[int]
+    STUDY_LABEL_FIELD_NUMBER: _ClassVar[int]
+    SERIES_LABEL_FIELD_NUMBER: _ClassVar[int]
     INSTANCE_ID_FIELD_NUMBER: _ClassVar[int]
     START_AFTER_FIELD_NUMBER: _ClassVar[int]
     ANNOUNCE_ONLY_FIELD_NUMBER: _ClassVar[int]
     ID_FIELD_NUMBER: _ClassVar[int]
     tenant: str
-    subject_label: str
-    session_label: str
-    scan_label: str
+    patient_label: str
+    study_label: str
+    series_label: str
     instance_id: str
     start_after: ReadPosition
     announce_only: bool
     id: str
-    def __init__(self, tenant: _Optional[str] = ..., subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., scan_label: _Optional[str] = ..., instance_id: _Optional[str] = ..., start_after: _Optional[_Union[ReadPosition, _Mapping]] = ..., announce_only: _Optional[bool] = ..., id: _Optional[str] = ...) -> None: ...
+    def __init__(self, tenant: _Optional[str] = ..., patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., series_label: _Optional[str] = ..., instance_id: _Optional[str] = ..., start_after: _Optional[_Union[ReadPosition, _Mapping]] = ..., announce_only: _Optional[bool] = ..., id: _Optional[str] = ...) -> None: ...
 
 class ReadFilesResponse(_message.Message):
-    __slots__ = ("file", "chunk", "scan")
+    __slots__ = ("file", "chunk", "series")
     FILE_FIELD_NUMBER: _ClassVar[int]
     CHUNK_FIELD_NUMBER: _ClassVar[int]
-    SCAN_FIELD_NUMBER: _ClassVar[int]
+    SERIES_FIELD_NUMBER: _ClassVar[int]
     file: ArchivedFile
     chunk: FileChunk
-    scan: ScanMarker
-    def __init__(self, file: _Optional[_Union[ArchivedFile, _Mapping]] = ..., chunk: _Optional[_Union[FileChunk, _Mapping]] = ..., scan: _Optional[_Union[ScanMarker, _Mapping]] = ...) -> None: ...
+    series: SeriesMarker
+    def __init__(self, file: _Optional[_Union[ArchivedFile, _Mapping]] = ..., chunk: _Optional[_Union[FileChunk, _Mapping]] = ..., series: _Optional[_Union[SeriesMarker, _Mapping]] = ...) -> None: ...

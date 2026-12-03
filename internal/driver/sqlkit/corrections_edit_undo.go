@@ -80,13 +80,13 @@ func (k Sending) UndoEdit(ctx context.Context, u tenant.EditUndo) (tenant.Correc
 		if err := k.afterEditRows(ctx, tx, *c, rows, u.Manifests); err != nil {
 			return err
 		}
-		for series, m := range u.Manifests {
-			if err := SetSidecarInTx(ctx, tx, series, m, u.Sidecars[series]); err != nil {
+		for seriesUID, m := range u.Manifests {
+			if err := SetSidecarInTx(ctx, tx, seriesUID, m, u.Sidecars[seriesUID]); err != nil {
 				return err
 			}
 		}
 		// The replicas hold the new revisions the publish queued them for:
-		// each scan is queued again as the catalog now says, a copy under way
+		// each series is queued again as the catalog now says, a copy under way
 		// is ended, and the removal of the new revisions waits for a put it
 		// had under way.
 		due, err := k.endCopies(ctx, tx, c.ID, u.Now)
@@ -133,8 +133,8 @@ func (k Sending) AbandonEditUndo(ctx context.Context, u tenant.EditUndo) (tenant
 	if err := u.Audit.Validate(); err != nil {
 		return tenant.Correction{}, err
 	}
-	for series := range u.Manifests {
-		if err := tenant.ValidateSeriesUID(series); err != nil {
+	for seriesUID := range u.Manifests {
+		if err := tenant.ValidateSeriesUID(seriesUID); err != nil {
 			return tenant.Correction{}, err
 		}
 	}
@@ -142,18 +142,18 @@ func (k Sending) AbandonEditUndo(ctx context.Context, u tenant.EditUndo) (tenant
 		if c.Kind != corr.KindEdit || c.State != corr.StateCommitted || c.StateReason != tenant.StateReasonUndoing {
 			return nil
 		}
-		for series, m := range u.Manifests {
-			ours, err := exists(ctx, tx, `SELECT 1 FROM correction_scans WHERE correction_id = ? AND series_uid = ?`, c.ID, series)
+		for seriesUID, m := range u.Manifests {
+			ours, err := exists(ctx, tx, `SELECT 1 FROM correction_series WHERE correction_id = ? AND series_uid = ?`, c.ID, seriesUID)
 			if err != nil {
 				return err
 			}
 			if !ours || m.IsZero() {
-				return tenant.Precondition("a scan whose digests are given is not one of the edit's")
+				return tenant.Precondition("a series whose digests are given is not one of the edit's")
 			}
-			if _, err := tx.Exec(ctx, `UPDATE scans SET manifest_sha256 = ? WHERE series_uid = ?`, m[:], series); err != nil {
+			if _, err := tx.Exec(ctx, `UPDATE series SET manifest_sha256 = ? WHERE series_uid = ?`, m[:], seriesUID); err != nil {
 				return err
 			}
-			if err := SetSidecarInTx(ctx, tx, series, m, u.Sidecars[series]); err != nil {
+			if err := SetSidecarInTx(ctx, tx, seriesUID, m, u.Sidecars[seriesUID]); err != nil {
 				return err
 			}
 		}
@@ -186,7 +186,7 @@ func (k Sending) undoEditRow(ctx context.Context, tx SendingTx, id string, row e
 	if err := k.setInstanceBytes(ctx, tx, row, row.Storage, raw, row.OldSHA256, row.OldSize); err != nil {
 		return err
 	}
-	if err := setProfileOfLine(ctx, tx, row.scanID, row.UID, row.RestoreLine); err != nil {
+	if err := setProfileOfLine(ctx, tx, row.seriesID, row.UID, row.RestoreLine); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM instance_revisions WHERE sop_instance_uid = ? AND revision = ? AND correction_id = ?`, row.UID,
@@ -196,31 +196,31 @@ func (k Sending) undoEditRow(ctx context.Context, tx SendingTx, id string, row e
 	return k.ownSuperseded(ctx, tx, id, row.Storage, row.Path, row.UID, newKey, newKey, row.NewSize, row.NewSHA256, row.NewRevision)
 }
 
-// restoreEditValues gives each scan of an edit the catalog values it had
+// restoreEditValues gives each series of an edit the catalog values it had
 // before the edit.
 func restoreEditValues(ctx context.Context, tx SendingTx, id string) error {
-	type scan struct {
-		series, modality, description string
-		number                        *int64
+	type series struct {
+		seriesUID, modality, description string
+		number                           *int64
 	}
-	var scans []scan
-	err := tx.Query(ctx, `SELECT series_uid, modality, series_description, series_number FROM correction_edit_scans WHERE correction_id = ?`,
+	var seriesList []series
+	err := tx.Query(ctx, `SELECT series_uid, modality, series_description, series_number FROM correction_edit_series WHERE correction_id = ?`,
 		[]any{id}, func(r Row) error {
-			var s scan
-			err := r.Scan(&s.series, &s.modality, &s.description, &s.number)
-			scans = append(scans, s)
+			var s series
+			err := r.Scan(&s.seriesUID, &s.modality, &s.description, &s.number)
+			seriesList = append(seriesList, s)
 			return err
 		})
 	if err != nil {
 		return err
 	}
-	for _, s := range scans {
+	for _, s := range seriesList {
 		var n any
 		if s.number != nil {
 			n = *s.number
 		}
-		if _, err := tx.Exec(ctx, `UPDATE scans SET modality = ?, series_description = ?, description_folded = ?, series_number = ?
-			WHERE series_uid = ?`, s.modality, s.description, tenant.FoldDescription(s.description), n, s.series); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE series SET modality = ?, series_description = ?, description_folded = ?, series_number = ?
+			WHERE series_uid = ?`, s.modality, s.description, tenant.FoldDescription(s.description), n, s.seriesUID); err != nil {
 			return err
 		}
 	}

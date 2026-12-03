@@ -62,7 +62,7 @@ func exampleWords(line string) []string {
 	var words []string
 	var word strings.Builder
 	inWord, quote := false, rune(0)
-scan:
+series:
 	for _, r := range strings.TrimSpace(line) {
 		switch {
 		case quote != 0 && r == quote:
@@ -72,7 +72,7 @@ scan:
 		case r == '\'' || r == '"':
 			quote, inWord = r, true
 		case r == '#' && !inWord:
-			break scan
+			break series
 		case r == ' ' || r == '\t':
 			if inWord {
 				words = append(words, word.String())

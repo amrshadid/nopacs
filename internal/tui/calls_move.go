@@ -18,11 +18,11 @@ import (
 // describe it on the screens.
 type moveAsk struct {
 	tenant string
-	// what moves, and under which subject.
+	// what moves, and under which patient.
 	what, to string
 	rewrite  bool
 	reason   string
-	// merge says what moves is a whole subject; otherwise a session.
+	// merge says what moves is a whole patient; otherwise a study.
 	merge bool
 }
 
@@ -43,14 +43,14 @@ type moveDoneMsg struct {
 func moveCall(ctx context.Context, cl *client.Client, ask moveAsk, confirm string) (*v1.MovePreview, *v1.Correction, error) {
 	if ask.merge {
 		res, err := client.Call(ctx, cl, "correction merge", func(ctx context.Context) (*v1.MergeResponse, error) {
-			return cl.Corrections.Merge(ctx, &v1.MergeRequest{Tenant: ask.tenant, SubjectLabel: ask.what, IntoSubjectLabel: ask.to, Reason: ask.reason,
+			return cl.Corrections.Merge(ctx, &v1.MergeRequest{Tenant: ask.tenant, PatientLabel: ask.what, IntoPatientLabel: ask.to, Reason: ask.reason,
 				ValidateOnly: confirm == "", Confirm: confirm, RewriteIdentity: ask.rewrite})
 		})
 		return res.GetPreview(), res.GetCorrection(), err
 	}
-	subject, session, _ := strings.Cut(ask.what, "/")
+	patient, study, _ := strings.Cut(ask.what, "/")
 	res, err := client.Call(ctx, cl, "correction move", func(ctx context.Context) (*v1.MoveResponse, error) {
-		return cl.Corrections.Move(ctx, &v1.MoveRequest{Tenant: ask.tenant, SubjectLabel: subject, SessionLabel: session, ToSubjectLabel: ask.to, Reason: ask.reason,
+		return cl.Corrections.Move(ctx, &v1.MoveRequest{Tenant: ask.tenant, PatientLabel: patient, StudyLabel: study, ToPatientLabel: ask.to, Reason: ask.reason,
 			ValidateOnly: confirm == "", Confirm: confirm, RewriteIdentity: ask.rewrite})
 	})
 	return res.GetPreview(), res.GetCorrection(), err
@@ -87,12 +87,12 @@ func movePreviewLines(c *ctx, ref any) []pair {
 	p, n := m.prev, m.prev.GetCounts()
 	rewrite := "no"
 	if m.ask.rewrite {
-		rewrite = "yes: once the move is published, the moved instances are given the other subject's archived Patient ID and issuer by an edit of their own"
+		rewrite = "yes: once the move is published, the moved instances are given the other patient's archived Patient ID and issuer by an edit of their own"
 	}
 	return []pair{
 		{"Moves", m.ask.what}, {"Under", m.ask.to},
-		{"Sessions", output.Dash(strings.Join(p.GetSessions(), ", "))},
-		{"Scans", itoa(n.GetScans())}, {"Instances", itoa(n.GetInstances())}, {"Bytes", output.Bytes(n.GetBytes())},
+		{"Studies", output.Dash(strings.Join(p.GetStudies(), ", "))},
+		{"Series", itoa(n.GetSeries())}, {"Instances", itoa(n.GetInstances())}, {"Bytes", output.Bytes(n.GetBytes())},
 		{"Storages", output.Dash(strings.Join(p.GetStorages(), ", "))},
 		{"Holds", output.Dash(strings.Join(p.GetHolds(), ", "))},
 		{"Labels held", output.Dash(strings.Join(p.GetClashes(), ", "))},

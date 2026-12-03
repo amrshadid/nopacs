@@ -26,10 +26,10 @@ type transferBatchStartedMsg struct{ ts []*v1.Transfer }
 
 // transferTargetWord is a transfer request's source as the labels a person typed.
 func transferTargetWord(r *v1.CreateTransferRequest) string {
-	if r.GetSessionLabel() != "" {
-		return r.GetSubjectLabel() + "/" + r.GetSessionLabel()
+	if r.GetStudyLabel() != "" {
+		return r.GetPatientLabel() + "/" + r.GetStudyLabel()
 	}
-	return r.GetSubjectLabel()
+	return r.GetPatientLabel()
 }
 
 // previewTransfers asks what each transfer would cover, one after the other;
@@ -39,7 +39,7 @@ func previewTransfers(c *ctx, owner int, reqs []*v1.CreateTransferRequest) tea.C
 	return c.call(owner, func(ctx context.Context) tea.Msg {
 		var out transferBatchPreviewMsg
 		for _, req := range reqs {
-			preview := &v1.CreateTransferRequest{Tenant: req.GetTenant(), SubjectLabel: req.GetSubjectLabel(), SessionLabel: req.GetSessionLabel(),
+			preview := &v1.CreateTransferRequest{Tenant: req.GetTenant(), PatientLabel: req.GetPatientLabel(), StudyLabel: req.GetStudyLabel(),
 				TargetTenant: req.GetTargetTenant(), Receiver: req.GetReceiver(), Move: req.GetMove(), Reason: req.GetReason(), ValidateOnly: true}
 			res, err := client.Call(ctx, cl, "transfer create", func(ctx context.Context) (*v1.CreateTransferResponse, error) {
 				return cl.Transfers.CreateTransfer(ctx, preview)
@@ -61,7 +61,7 @@ func startTransfers(c *ctx, owner int, reqs []*v1.CreateTransferRequest) tea.Cmd
 	return c.call(owner, func(ctx context.Context) tea.Msg {
 		var out transferBatchStartedMsg
 		for i, req := range reqs {
-			real := &v1.CreateTransferRequest{Tenant: req.GetTenant(), SubjectLabel: req.GetSubjectLabel(), SessionLabel: req.GetSessionLabel(),
+			real := &v1.CreateTransferRequest{Tenant: req.GetTenant(), PatientLabel: req.GetPatientLabel(), StudyLabel: req.GetStudyLabel(),
 				TargetTenant: req.GetTargetTenant(), Receiver: req.GetReceiver(), Move: req.GetMove(), Reason: req.GetReason()}
 			res, err := client.Call(ctx, cl, "transfer create", func(ctx context.Context) (*v1.CreateTransferResponse, error) {
 				return cl.Transfers.CreateTransfer(ctx, real)

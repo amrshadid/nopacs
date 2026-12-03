@@ -194,16 +194,16 @@ def group_writer(p):
     s = scene(p, deid=False)
     be = row_of(p, s.uids["be1"][0])
     al = row_of(p, s.uids["al1"][0])
-    cid = p.mj("correction", "delete", "lab", be["subject"], "--reason", "consent withdrawn", "--yes")["correction"]["id"]
+    cid = p.mj("correction", "delete", "lab", be["patient"], "--reason", "consent withdrawn", "--yes")["correction"]["id"]
     held_before = len(p.held())
     export, tkey = os.path.join(p.work, "lab.export"), os.path.join(p.work, "lab.transfer")
     p.m("tenant", "export", "lab", "--out", export, "--key-out", tkey)
     more = make_study(p.args.pydicom_corpus, os.path.join(p.work, "studies"), "After^Export", "AE-1", ["CT_small.dcm"])
     n, out = p.storescu(p.raw_port, more)
     code, _, body, _ = p.curl(instance_route(al))
-    st, subjects = p.call("nopacs.v1.CatalogService/ListSubjects", {"tenant": "lab", "pageSize": 100})
+    st, patients = p.call("nopacs.v1.CatalogService/ListPatients", {"tenant": "lab", "pageSize": 100})
     p.result("11 after the export, A refuses an arrival (storescu) and still serves a read (curl, hashlib)", n == 0 and code == 200
-             and hashlib.sha256(body).hexdigest() == al["sha256"], "storescu: %d of 1 answered success (%s); GET of an instance HTTP %d %s; ListSubjects HTTP %d"
+             and hashlib.sha256(body).hexdigest() == al["sha256"], "storescu: %d of 1 answered success (%s); GET of an instance HTTP %d %s; ListPatients HTTP %d"
              % (n, " ".join([x for x in out.splitlines() if "Association" in x or "Rejected" in x or "Failed" in x][:2])[:160], code,
                 body[:80] if code != 200 else "", st), ["server log: " + x[:300] for x in server_errors(p) if "TENANT_MOVED" in x][:2])
     p.stop()
@@ -242,22 +242,22 @@ def group_writer(p):
         id_b = f.read().strip()
     code, _, body, _ = p.curl(instance_route(al))
     qcode, _, qbody, _ = p.curl("/tenants/lab/dicom-web/studies")
-    st, answer = p.call("nopacs.v1.CatalogService/ListSubjects", {"tenant": "lab", "pageSize": 100})
+    st, answer = p.call("nopacs.v1.CatalogService/ListPatients", {"tenant": "lab", "pageSize": 100})
     def fenced(c, b):
         text = b.decode("utf-8", "replace") if isinstance(b, bytes) else str(b)
-        return c == 400 and "TENANT_FENCED: the tenant lab serves no data" in text and id_b in text and al["subject"] not in text
+        return c == 400 and "TENANT_FENCED: the tenant lab serves no data" in text and id_b in text and al["patient"] not in text
     p.result("11 the fenced A refuses reads with TENANT_FENCED naming B, and shows its state (curl, nopacs tenant show)",
              fenced(code, body) and fenced(qcode, qbody) and fenced(st, answer) and id_b in state
              and ("TENANT_STATE_FENCED" in state or '"fenced"' in state.lower()),
-             "GET of an instance HTTP %d %s; QIDO-RS HTTP %d; ListSubjects HTTP %d %s" % (code, body[:200], qcode, st, str(answer)[:200]))
+             "GET of an instance HTTP %d %s; QIDO-RS HTTP %d; ListPatients HTTP %d %s" % (code, body[:200], qcode, st, str(answer)[:200]))
     n2, out2 = p.storescu(p.raw_port, more)
     p.result("11 the fenced A refuses a reception (storescu)", n2 == 0 and len(p.held()) == held_before,
              "storescu: %d of 1 answered success; A's catalog holds %d instances (it held %d)" % (n2, len(p.held()), held_before))
     before = listing(p.storage_root())
     r = p.run("correction", "purge", "lab", cid, "--wait", "--yes")
-    left = objects_under(listing(p.storage_root()), "data/%s/" % be["subject"])
+    left = objects_under(listing(p.storage_root()), "data/%s/" % be["patient"])
     p.result("11 the fenced A refuses a purge of a delete made before the export, and the objects stay (os.walk)", r.returncode != 0 and left
-             and listing(p.storage_root()) == before, "purge exit %d: %s; %d objects of the subject still listed"
+             and listing(p.storage_root()) == before, "purge exit %d: %s; %d objects of the patient still listed"
              % (r.returncode, r.stderr.strip()[:200], len(left)))
     r = p.run("tenant", "reclaim", "lab")
     p.result("11 nopacs tenant reclaim on A is refused, the record naming B", r.returncode != 0, "reclaim exit %d: %s" % (r.returncode, r.stderr.strip()[:240]))

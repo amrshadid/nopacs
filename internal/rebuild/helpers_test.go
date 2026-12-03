@@ -329,45 +329,45 @@ func (r *rig) tallies(id string) map[string]int64 {
 	return out
 }
 
-// scanPaths returns the catalog's scans' labels, in order.
-func (r *rig) scanPaths() []label.Path {
+// seriesPaths returns the catalog's series' labels, in order.
+func (r *rig) seriesPaths() []label.Path {
 	r.t.Helper()
-	page, err := r.p.ListScans(r.ctx, tenant.ScanFilter{Order: tenant.OrderNewest}, master.Page{Limit: 1000})
+	page, err := r.p.ListSeries(r.ctx, tenant.SeriesFilter{Order: tenant.OrderNewest}, master.Page{Limit: 1000})
 	if err != nil {
 		r.t.Fatal(err)
 	}
 	var out []label.Path
 	for _, s := range page.Items {
-		out = append(out, label.Path{Subject: s.SubjectLabel, Session: s.SessionLabel, Scan: s.Label})
+		out = append(out, label.Path{Patient: s.PatientLabel, Study: s.StudyLabel, Series: s.Label})
 	}
-	key := func(p label.Path) string { return p.Subject + "/" + p.Session + "/" + p.Scan }
+	key := func(p label.Path) string { return p.Patient + "/" + p.Study + "/" + p.Series }
 	sort.Slice(out, func(i, j int) bool { return key(out[i]) < key(out[j]) })
 	return out
 }
 
 // catalogText is the catalog in use as its reads answer it, one line a
-// row: every subject, session, scan and instance with every value a read
+// row: every patient, study, series and instance with every value a read
 // gives, and the totals.
 func (r *rig) catalogText() string {
 	r.t.Helper()
 	var lines []string
-	subs, err := r.p.ListSubjects(r.ctx, tenant.SubjectFilter{Order: tenant.OrderLabel}, master.Page{Limit: 1000})
+	subs, err := r.p.ListPatients(r.ctx, tenant.PatientFilter{Order: tenant.OrderLabel}, master.Page{Limit: 1000})
 	if err != nil {
 		r.t.Fatal(err)
 	}
 	for _, s := range subs.Items {
-		lines = append(lines, fmt.Sprintf("subject %+v", s))
+		lines = append(lines, fmt.Sprintf("patient %+v", s))
 	}
-	for _, p := range r.scanPaths() {
-		se, err := r.p.CatalogSession(r.ctx, p.Subject, p.Session)
+	for _, p := range r.seriesPaths() {
+		se, err := r.p.CatalogStudy(r.ctx, p.Patient, p.Study)
 		if err != nil {
 			r.t.Fatal(err)
 		}
-		sc, err := r.p.CatalogScan(r.ctx, p)
+		sc, err := r.p.CatalogSeries(r.ctx, p)
 		if err != nil {
 			r.t.Fatal(err)
 		}
-		lines = append(lines, fmt.Sprintf("session %+v", se), fmt.Sprintf("scan %+v", sc))
+		lines = append(lines, fmt.Sprintf("study %+v", se), fmt.Sprintf("series %+v", sc))
 		ins, _, err := r.p.ListHeldInstances(r.ctx, p, master.Page{Limit: 1000})
 		if err != nil {
 			r.t.Fatal(err)
@@ -390,9 +390,9 @@ func (r *rig) catalogText() string {
 // alone must make again.
 func (r *rig) forgetCatalog() {
 	r.t.Helper()
-	stmts := []string{"DELETE FROM instances", "DELETE FROM reception_scans", "DELETE FROM session_modalities", "DELETE FROM scans",
-		"DELETE FROM sessions", "DELETE FROM subjects", "DELETE FROM storage_totals",
-		"UPDATE catalog_totals SET subjects = 0, sessions = 0, scans = 0, instances = 0"}
+	stmts := []string{"DELETE FROM instances", "DELETE FROM reception_series", "DELETE FROM study_modalities", "DELETE FROM series",
+		"DELETE FROM studies", "DELETE FROM patients", "DELETE FROM storage_totals",
+		"UPDATE catalog_totals SET patients = 0, studies = 0, series = 0, instances = 0"}
 	if r.address != "" {
 		testkit.PostgresExec(r.t, r.address, stmts...)
 		return

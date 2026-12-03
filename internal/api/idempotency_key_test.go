@@ -124,7 +124,7 @@ func TestCreatesAnswerTheirIdempotencyKey(t *testing.T) {
 		mk := func(key, name string) func(clients) outcome {
 			return func(c clients) outcome {
 				return call(c.webhooks.CreateWebhook, &v1.CreateWebhookRequest{Tenant: "lab1", Name: name, Url: "https://hooks.lab.example/in",
-					EventTypes: []v1.EventType{v1.EventType_EVENT_TYPE_SESSION_SETTLED}, IdempotencyKey: key})
+					EventTypes: []v1.EventType{v1.EventType_EVENT_TYPE_STUDY_SETTLED}, IdempotencyKey: key})
 			}
 		}
 		name := func(o outcome) string { return o.res.(*v1.CreateWebhookResponse).GetWebhook().GetName() }
@@ -173,7 +173,7 @@ func TestCreatesAnswerTheirIdempotencyKey(t *testing.T) {
 		c := newCorrectionArchive(t)
 		mk := func(key, reason string) func(clients) outcome {
 			return func(cl clients) outcome {
-				return call(cl.retention.PlaceHold, &v1.PlaceHoldRequest{Tenant: "lab1", Target: &v1.HoldTarget{SubjectLabel: c.subject},
+				return call(cl.retention.PlaceHold, &v1.PlaceHoldRequest{Tenant: "lab1", Target: &v1.HoldTarget{PatientLabel: c.patient},
 					Reason: reason, IdempotencyKey: key})
 			}
 		}

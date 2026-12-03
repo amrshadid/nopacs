@@ -41,12 +41,12 @@ var worklistStatuses = []v1.WorklistStepStatus{
 
 // worklistEvents are the events that change what the worklist shows: a step
 // made, changed, canceled or removed, an MPPS that moves its status, and a
-// session completed by one.
+// study completed by one.
 var worklistEvents = []v1.EventType{
 	v1.EventType_EVENT_TYPE_WORKLIST_STEP_CREATED, v1.EventType_EVENT_TYPE_WORKLIST_STEP_UPDATED,
 	v1.EventType_EVENT_TYPE_WORKLIST_STEP_CANCELED, v1.EventType_EVENT_TYPE_WORKLIST_STEP_REMOVED,
 	v1.EventType_EVENT_TYPE_MPPS_IN_PROGRESS, v1.EventType_EVENT_TYPE_MPPS_COMPLETED, v1.EventType_EVENT_TYPE_MPPS_DISCONTINUED,
-	v1.EventType_EVENT_TYPE_SESSION_COMPLETED, v1.EventType_EVENT_TYPE_WORKLIST_REFUSED,
+	v1.EventType_EVENT_TYPE_STUDY_COMPLETED, v1.EventType_EVENT_TYPE_WORKLIST_REFUSED,
 }
 
 // maxWorklistLines is how many of the latest worklist events the pane says.

@@ -52,7 +52,7 @@ func (f Fault) String() string {
 	case DeviceName:
 		return "is a name Windows reserves for a device"
 	case IDShape:
-		return "has the shape of a stable id (sub_, ses_ or scn_ and 16 of a-z and 2-7), which only an id has"
+		return "has the shape of a stable id (pat_, stu_ or ser_ and 16 of a-z and 2-7), which only an id has"
 	}
 	return "Fault(" + strconv.Itoa(int(f)) + ")"
 }
@@ -107,11 +107,11 @@ func Check(s string) error {
 	return nil
 }
 
-// The kind prefixes of the stable ids of subjects, sessions and scans.
+// The kind prefixes of the stable ids of patients, studies and series.
 const (
-	SubjectIDPrefix = "sub_"
-	SessionIDPrefix = "ses_"
-	ScanIDPrefix    = "scn_"
+	PatientIDPrefix = "pat_"
+	StudyIDPrefix   = "stu_"
+	SeriesIDPrefix  = "ser_"
 )
 
 // IDTail is how many characters follow an id's prefix.
@@ -126,7 +126,7 @@ func IDShaped(s string) bool {
 	if len(s) != 4+IDTail {
 		return false
 	}
-	if p := s[:4]; p != SubjectIDPrefix && p != SessionIDPrefix && p != ScanIDPrefix {
+	if p := s[:4]; p != PatientIDPrefix && p != StudyIDPrefix && p != SeriesIDPrefix {
 		return false
 	}
 	for i := 4; i < len(s); i++ {
@@ -179,11 +179,11 @@ func IsDeviceName(s string) bool {
 	return false
 }
 
-// Path is the three labels that place a scan: its subject's, its session's
+// Path is the three labels that place a series: its patient's, its study's
 // and its own, in that order. The naming rule makes one; the layout of a
 // storage turns one into keys.
 type Path struct {
-	Subject, Session, Scan string
+	Patient, Study, Series string
 }
 
 // Check returns nil if each of the three labels is valid, else the first
@@ -191,7 +191,7 @@ type Path struct {
 func (p Path) Check() error {
 	for _, l := range []struct {
 		level, value string
-	}{{"subject", p.Subject}, {"session", p.Session}, {"scan", p.Scan}} {
+	}{{"patient", p.Patient}, {"study", p.Study}, {"series", p.Series}} {
 		if err := Check(l.value); err != nil {
 			return &PathError{Level: l.level, Err: err}
 		}
@@ -201,7 +201,7 @@ func (p Path) Check() error {
 
 // PathError is a fault of one label of a Path.
 type PathError struct {
-	// Level is "subject", "session" or "scan".
+	// Level is "patient", "study" or "series".
 	Level string
 	// Err is the label's *Error.
 	Err error

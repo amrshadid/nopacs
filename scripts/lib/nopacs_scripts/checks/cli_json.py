@@ -8,7 +8,7 @@ output relies on:
 
   * the file is exactly one JSON document: json.load refuses trailing text, so
     a note or a second document on standard output fails here;
-  * the document is an object whose first key is "schemaVersion", equal to 1;
+  * the document is an object whose first key is "schemaVersion", equal to 2;
   * every command of the grammar left a document, and no file is unexpected,
     so a command added without a check, or dropped without one, is noticed;
   * a list command's document holds its array under its field and a boolean
@@ -38,7 +38,7 @@ EXPECTED = {
     "storage-add-replica": None, "replica-list": "replicas", "replica-detach": None, "replica-attach": None, "replica-backfill": None,
     "repair": None, "switch-validate": None, "switch": None, "storage-status": None, "storage-status-one": None,
     "retention-rule-add": None, "retention-rule-set": None, "retention-rule-list": "rules", "retention-rule-show": None,
-    "retention-due": "sessions", "retention-dispose-preview": None, "retention-dispose": None, "retention-clock": None,
+    "retention-due": "studies", "retention-dispose-preview": None, "retention-dispose": None, "retention-clock": None,
     "retention-clock-confirm": None, "retention-rule-remove": None,
     "hold-list": "holds", "hold-show": None, "hold-place": None, "hold-release": None, "key-list-tenant": "keys",
     "profile-create": None, "profile-get": None, "profile-list": "profiles", "profile-versions": "versions",
@@ -106,8 +106,8 @@ def main(argv):
         if not isinstance(doc, list) or not doc:
             fail("%s is not an object" % name)
         keys = [k for k, _ in doc]
-        if keys[0] != "schemaVersion" or doc[0][1] != 1:
-            fail("%s does not start with schemaVersion 1: %r" % (name, doc[0]))
+        if keys[0] != "schemaVersion" or doc[0][1] != 2:
+            fail("%s does not start with schemaVersion 2: %r" % (name, doc[0]))
         if len(set(keys)) != len(keys):
             fail("%s has a repeated key: %r" % (name, keys))
         plain = json.loads(text)
@@ -119,5 +119,5 @@ def main(argv):
         if "db.example.org" in text:
             fail("%s holds a database address" % name)
         print("ok  %-24s %s" % (name, " ".join(keys)))
-    print("check-json: %d documents, each one JSON object starting with schemaVersion 1" % len(EXPECTED))
+    print("check-json: %d documents, each one JSON object starting with schemaVersion 2" % len(EXPECTED))
 

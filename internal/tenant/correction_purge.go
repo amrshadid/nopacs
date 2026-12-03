@@ -14,9 +14,9 @@ import (
 // What a correction owns, what its purge does with each object, and what a
 // delete holds arrivals by.
 
-// ScanSnapshot is what was read of a scan's manifest and metadata: the
+// SeriesSnapshot is what was read of a series' manifest and metadata: the
 // SHA-256 and size of each, zero for one not there.
-type ScanSnapshot struct {
+type SeriesSnapshot struct {
 	Manifest, Metadata         SHA256
 	ManifestSize, MetadataSize int64
 }
@@ -26,11 +26,11 @@ type ObjectReader interface {
 	Read(ctx context.Context, key string, offset, length int64) (io.ReadCloser, error)
 }
 
-// ReadScanSnapshot reads the manifest and metadata of the scan at p on a
-// storage: what a delete's purge may remove of the scan, and only while
+// ReadSeriesSnapshot reads the manifest and metadata of the series at p on a
+// storage: what a delete's purge may remove of the series, and only while
 // their bytes are these. One not there stays zero.
-func ReadScanSnapshot(ctx context.Context, st ObjectReader, p label.Path) (ScanSnapshot, error) {
-	var snap ScanSnapshot
+func ReadSeriesSnapshot(ctx context.Context, st ObjectReader, p label.Path) (SeriesSnapshot, error) {
+	var snap SeriesSnapshot
 	mk, err := layout.ManifestKey(p)
 	if err != nil {
 		return snap, err
@@ -64,8 +64,8 @@ func ReadScanSnapshot(ctx context.Context, st ObjectReader, p label.Path) (ScanS
 }
 
 // The order of a correction's objects, the order a purge removes them in:
-// the instances, then each scan's metadata, then its manifest, which says
-// what the scan held.
+// the instances, then each series' metadata, then its manifest, which says
+// what the series held.
 const (
 	TargetInstance = 1
 	TargetMetadata = 2
@@ -86,7 +86,7 @@ type PurgeTarget struct {
 	Size   int64
 	SHA256 SHA256
 	// Shared says a live row of the catalog resolves to it now: an
-	// instance's object, or a live scan's manifest or metadata.
+	// instance's object, or a live series' manifest or metadata.
 	Shared bool
 	// Done names the copies (Storage, or a replica of it) whose removal of
 	// it is recorded already, while another copy has not answered
@@ -187,7 +187,7 @@ func (s PurgeSettled) Validate(id string) error {
 	return nil
 }
 
-// HeldValue is one value a delete holds arrivals by: Kind is subject (a
+// HeldValue is one value a delete holds arrivals by: Kind is patient (a
 // label), study, series or instance (a UID).
 type HeldValue struct {
 	Kind, Value string
@@ -195,7 +195,7 @@ type HeldValue struct {
 
 // The kinds of a HeldValue.
 const (
-	HeldSubject  = "subject"
+	HeldPatient  = "patient"
 	HeldStudy    = "study"
 	HeldSeries   = "series"
 	HeldInstance = "instance"
@@ -204,19 +204,19 @@ const (
 // Validate returns an Invalid error unless v names a value of its kind.
 func (v HeldValue) Validate() error {
 	switch v.Kind {
-	case HeldSubject:
+	case HeldPatient:
 		if !label.Valid(v.Value) {
-			return invalid("a held subject label passes the label rule")
+			return invalid("a held patient label passes the label rule")
 		}
 		return nil
 	case HeldStudy, HeldSeries, HeldInstance:
 		return validateUID("held UID", v.Value)
 	}
-	return invalid("a held value is a subject, a study, a series or an instance")
+	return invalid("a held value is a patient, a study, a series or an instance")
 }
 
 // CorrectionHold is a correction not ended that holds a path for
-// arrivals, and at which level (subject, session, scan or instance).
+// arrivals, and at which level (patient, study, series or instance).
 type CorrectionHold struct {
 	Correction, Level string
 }

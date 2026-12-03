@@ -22,7 +22,7 @@ func (a *app) newJob() *cobra.Command {
 	return group("job", "Create, list, show, watch, cancel and retry a tenant's jobs",
 		`A job is a piece of work a person or a rule asks for, kept until it ends, so it
 survives a restart of the server midway. A send job sends the archived instances
-of a subject, a session or a scan to one of the tenant's senders; a receiver that
+of a patient, a study or a series to one of the tenant's senders; a receiver that
 lists a sender in its forward-to makes one for each reception it completes. A
 deid job judges archived instances against a de-identification profile version
 and changes nothing ("deid check", "deid dry-run"). An import job hands the
@@ -127,11 +127,11 @@ func (a *app) newJobCreate() *cobra.Command {
 	var sender, idempotencyKey, file, search, level string
 	var wait bool
 	cmd := &cobra.Command{
-		Use:   "create <tenant> --sender NAME (<subject>[/<session>[/<scan>]] | --file LIST | --from-search CONDITION [--level LEVEL]) [--wait] [--idempotency-key KEY]",
-		Short: "Send a subject, a session or a scan, or many of them, to a sender",
-		Long: `Make a send job and queue its work. Name what to send by labels: a subject, a
-session of it (<subject>/<session>) or a scan of that
-(<subject>/<session>/<scan>). The job sends the instances the catalog holds for
+		Use:   "create <tenant> --sender NAME (<patient>[/<study>[/<series>]] | --file LIST | --from-search CONDITION [--level LEVEL]) [--wait] [--idempotency-key KEY]",
+		Short: "Send a patient, a study or a series, or many of them, to a sender",
+		Long: `Make a send job and queue its work. Name what to send by labels: a patient, a
+study of it (<patient>/<study>) or a series of that
+(<patient>/<study>/<series>). The job sends the instances the catalog holds for
 the target now; what is archived into it later is sent by a new job, or by a
 receiver's forward-to. The sender may be stopped: its jobs wait until it is
 enabled. A sender the tenant does not have, or a target the catalog does not
@@ -144,38 +144,39 @@ failed or canceled. Interrupting the wait stops only the watching, never the
 job.
 
 Many targets at once: --file names a file of targets, one
-<subject>[/<session>[/<scan>]] per line (blank lines and lines starting with #
+<patient>[/<study>[/<series>]] per line (blank lines and lines starting with #
 ignored; - reads standard input); --from-search names a search condition, as
-"search" takes it, whose rows at --level (subject, session or scan; scan by
+"search" takes it, whose rows at --level (patient, study or series; series by
 default) are the targets, matched by the server when it makes the jobs. The
 server makes one send job per target, all or none, at most the tenant's
 job.send-batch-max (10000 by default), the same target named twice once; the
 answer lists every job. --wait follows one job only, so it is refused with a
 batch.`,
-		Example: `  nopacs job create lab1 --sender pacs sub-0017
-  nopacs job create lab1 --sender archive2 sub-0017/ses-2026-03-02 --wait
-  nopacs job create lab1 --sender pacs sub-0017/ses-2026-03-02/scan-0004 --json
+		Example: `  nopacs job create lab1 --sender pacs pat-0017
+  nopacs job create lab1 --sender archive2 pat-0017/stu-2026-03-02 --wait
+  nopacs job create lab1 --sender pacs pat-0017/stu-2026-03-02/ser-0004 --json
   nopacs job create lab1 --sender pacs --file cohort.txt
-  nopacs job create lab1 --sender pacs --from-search 'has scan (Modality == "MR")' --level session`,
+  nopacs job create lab1 --sender pacs --from-search 'has series (Modality == "MR")' --level study`,
 		Args: rangeArgs(1, 2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
+			level = renamedLevel(level)
 			if file != "" || search != "" || level != "" || len(args) == 1 {
 				return a.createSendBatch(ctx, cmd, args, sender, idempotencyKey, file, search, level, wait)
 			}
 			parts := []string{""}
 			var id string
-			if id = refID(args[1], "subject", "session", "scan"); id == "" {
+			if id = refID(args[1], "patient", "study", "series"); id == "" {
 				var err error
-				if parts, err = splitRef(args[1], 1, 3, "<subject>, <subject>/<session> or <subject>/<session>/<scan>, or an id"); err != nil {
+				if parts, err = splitRef(args[1], 1, 3, "<patient>, <patient>/<study> or <patient>/<study>/<series>, or an id"); err != nil {
 					return err
 				}
 			}
-			job := &v1.SendJob{Sender: sender, SubjectLabel: parts[0], Id: id}
+			job := &v1.SendJob{Sender: sender, PatientLabel: parts[0], Id: id}
 			if len(parts) > 1 {
-				job.SessionLabel = parts[1]
+				job.StudyLabel = parts[1]
 			}
 			if len(parts) > 2 {
-				job.ScanLabel = parts[2]
+				job.SeriesLabel = parts[2]
 			}
 			c, closeClient, err := a.open(cmd)
 			if err != nil {
@@ -204,9 +205,9 @@ batch.`,
 	}
 	cmd.Flags().BoolVar(&wait, "wait", false, `follow the job until it ends, as "job watch" does, with its exit codes`)
 	cmd.Flags().StringVar(&sender, "sender", "", "the name of the tenant's sender to send to (required)")
-	cmd.Flags().StringVar(&file, "file", "", "send many targets: a file of them, one <subject>[/<session>[/<scan>]] per line; - reads standard input")
+	cmd.Flags().StringVar(&file, "file", "", "send many targets: a file of them, one <patient>[/<study>[/<series>]] per line; - reads standard input")
 	cmd.Flags().StringVar(&search, "from-search", "", `send many targets: the rows a search condition matches, as "search" takes it`)
-	cmd.Flags().StringVar(&level, "level", "", "with --from-search, the level whose rows are the targets: subject, session or scan (the default)")
+	cmd.Flags().StringVar(&level, "level", "", "with --from-search, the level whose rows are the targets: patient, study or series (the default)")
 	addIdempotencyKeyFlagWithAlias(cmd, &idempotencyKey)
 	_ = cmd.MarkFlagRequired("sender")
 	return cmd
@@ -423,7 +424,7 @@ take, an instance whose stored bytes were not what was archived), each with the
 peer's status and a reason. --warnings adds the instances the peer kept with a
 warning, since it changed what it keeps. How many are kept is the setting
 job.failures-kept; past it each is still counted in "job show", and not listed.
-An instance is named by its catalog id (its SOP Instance UID) and its scan's
+An instance is named by its catalog id (its SOP Instance UID) and its series'
 labels; no other value from its file is shown.
 
 The peer's status is a DICOM status in hexadecimal (a DIMSE peer's C-STORE
@@ -459,12 +460,12 @@ such as "HTTP 415".`,
 				for _, f := range failures {
 					status := peerStatus(f)
 					rows = append(rows, []string{
-						f.GetSubjectLabel() + "/" + f.GetSessionLabel() + "/" + f.GetScanLabel(), f.GetInstanceId(),
+						f.GetPatientLabel() + "/" + f.GetStudyLabel() + "/" + f.GetSeriesLabel(), f.GetInstanceId(),
 						output.JobFailureCode(f.GetCode()), status, output.Dash(f.GetDetail()), a.when(f.GetTime()),
 					})
 				}
 				return a.write(func(w io.Writer) error {
-					return output.Table(w, a.style(), []string{"SCAN", "INSTANCE", "WHY", "PEER STATUS", "DETAIL", "TIME"}, rows)
+					return output.Table(w, a.style(), []string{"SERIES", "INSTANCE", "WHY", "PEER STATUS", "DETAIL", "TIME"}, rows)
 				})
 			})
 		}),
@@ -518,7 +519,7 @@ Exit codes: 0 when the job ended done, 1 when it ended partial, failed or
 canceled (so a script sees that something was not sent), and the codes of any
 call for a job or tenant that is not there. Interrupting the command stops only
 the watching, never the job.`,
-		Example: `  nopacs job create lab1 --sender pacs sub-0017
+		Example: `  nopacs job create lab1 --sender pacs pat-0017
   nopacs job watch lab1 job_8Qm2`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {

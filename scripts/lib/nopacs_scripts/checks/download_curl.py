@@ -7,11 +7,11 @@ Input: the path of a JSON file
                key; optional>,
    "socket": <the path of the server's local socket, which curl reaches
               with --unix-socket and which needs no key; optional>,
-   "manifests": [<path of a scan's manifest, as the storage holds it>, ...]}
+   "manifests": [<path of a series' manifest, as the storage holds it>, ...]}
 
 Each manifest is read here as the storage holds it (its JSON form), and for
 every file it lists, the download at
-/tenants/<tenant>/instances/<subject>/<session>/<scan>/<SOP Instance UID>,
+/tenants/<tenant>/instances/<patient>/<study>/<series>/<SOP Instance UID>,
 the labels read from the file's key, must give:
 
   * the whole file: 200, Content-Length its length, ETag its SHA-256 in
@@ -80,15 +80,15 @@ def check_file(work, cfg, entry, problems):
     if len(parts) != 5 or parts[0] != "data" or not parts[4].endswith(".dcm"):
         problems.append("%s: not a key of the data tree" % entry["key"])
         return
-    _, subject, session, scan, name = parts
+    _, patient, study, series, name = parts
     uid = name[: -len(".dcm")]
     if uid != entry["sop_instance_uid"]:
         problems.append("%s: the key does not end in the file's UID" % entry["key"])
         return
-    url = "%s/tenants/%s/instances/%s/%s/%s/%s" % (cfg["base"], cfg["tenant"], subject, session, scan, uid)
+    url = "%s/tenants/%s/instances/%s/%s/%s/%s" % (cfg["base"], cfg["tenant"], patient, study, series, uid)
     length, want = entry["length"], entry["sha256"]
     tag = '"%s"' % want
-    where = "%s/%s/%s/<instance>" % (subject, session, scan)
+    where = "%s/%s/%s/<instance>" % (patient, study, series)
 
     def expect(what, cond):
         if not cond:

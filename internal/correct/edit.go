@@ -23,7 +23,7 @@ import (
 // EditRequest is an edit a person asked for, with the token of its preview
 // (PreviewEdit).
 type EditRequest struct {
-	// Target is the subject, session, scan or instance whose every
+	// Target is the patient, study, series or instance whose every
 	// instance the edit changes; Changes what it does to each.
 	Target  tenant.CorrectionTarget
 	Changes []EditChange
@@ -58,7 +58,7 @@ const reasonCharset = "a file's character set would not be kept"
 // records on every storage it touches, then for each instance its bytes
 // read and checked against the catalog, the changes made on its data set
 // by the DICOM library's writer, the new file judged (Config.Judge, the
-// check after) and put at its next revision key, read back; each scan's
+// check after) and put at its next revision key, read back; each series'
 // manifest and metadata written to name the new revisions; then the
 // publish, which keeps every superseded revision for the purge (or an
 // undo). A failure before the publish writes the manifests and metadata
@@ -91,7 +91,7 @@ func (e *Engine) Edit(ctx context.Context, r EditRequest) (tenant.Correction, er
 	if err != nil {
 		return tenant.Correction{}, err
 	}
-	lines, err := e.scanLines(ctx, targets)
+	lines, err := e.seriesLines(ctx, targets)
 	if err != nil {
 		return tenant.Correction{}, err
 	}
@@ -128,7 +128,7 @@ func (e *Engine) Edit(ctx context.Context, r EditRequest) (tenant.Correction, er
 	return e.writeEdit(ctx, c, targets, editWith{changes: r.Changes, fromArchive: r.fromArchive})
 }
 
-// writeEdit writes a prepared edit's new revisions and each scan's
+// writeEdit writes a prepared edit's new revisions and each series'
 // manifest and metadata naming them, then publishes it. The storages'
 // gates are held from before the first write until the publish is
 // answered, as a replace holds its storage's, so a switch never leaves a
@@ -157,15 +157,15 @@ func (e *Engine) writeEdit(ctx context.Context, c tenant.Correction, targets []t
 		for end < len(targets) && targets[end].SeriesUID == targets[start].SeriesUID {
 			end++
 		}
-		scan := targets[start:end]
+		series := targets[start:end]
 		start = end
-		st, err := e.cfg.OpenStorage(ctx, scan[0].Storage)
+		st, err := e.cfg.OpenStorage(ctx, series[0].Storage)
 		if err != nil {
 			return abandon(reasonStorage, err)
 		}
-		lines := make(map[string]sidecar.Instance, len(scan))
-		files := make(map[string]manifest.File, len(scan))
-		for _, t := range scan {
+		lines := make(map[string]sidecar.Instance, len(series))
+		files := make(map[string]manifest.File, len(series))
+		for _, t := range series {
 			in, ok := prepared[t.UID]
 			if !ok {
 				return abandon(reasonChanged, fault.New(fault.Internal, "an instance of the edit was not prepared"))
@@ -183,38 +183,38 @@ func (e *Engine) writeEdit(ctx context.Context, c tenant.Correction, targets []t
 		var change func(*sidecar.Values)
 		if named {
 			change = func(v *sidecar.Values) { applyValues(v, values) }
-			cc.Values[scan[0].SeriesUID] = values
+			cc.Values[series[0].SeriesUID] = values
 		}
-		// The scan's search row, read from the new header of the changed file
+		// The series' search row, read from the new header of the changed file
 		// with the lowest SOP Instance UID: the publish applies it when the
 		// row was read from that file.
-		low := scan[0].UID
-		for _, t := range scan {
+		low := series[0].UID
+		for _, t := range series {
 			low = min(low, t.UID)
 		}
 		if js := lines[low].Dataset; len(js) > 0 {
 			if cc.Search == nil {
 				cc.Search = map[string]search.Row{}
 			}
-			cc.Search[scan[0].SeriesUID] = search.ExtractJSON(js, low)
+			cc.Search[series[0].SeriesUID] = search.ExtractJSON(js, low)
 		}
-		meta, err := e.rewriteMetaMany(ctx, st, scan[0].Storage, scan[0].Path, lines, files, change, nil)
+		meta, err := e.rewriteMetaMany(ctx, st, series[0].Storage, series[0].Path, lines, files, change, nil)
 		if err != nil {
 			return abandon(reasonStorage, err)
 		}
 		if err := e.reached(c, "meta"); err != nil {
 			return c, err
 		}
-		cc.Manifests[scan[0].SeriesUID] = meta.after
+		cc.Manifests[series[0].SeriesUID] = meta.after
 		if !meta.metadata.IsZero() {
-			cc.Sidecars[scan[0].SeriesUID] = meta.metadata
+			cc.Sidecars[series[0].SeriesUID] = meta.metadata
 		}
 	}
 	return e.published(ctx, c, func() (tenant.Correction, string, error) { return e.commit(ctx, cc) }, release)
 }
 
 // editOne makes, judges and puts one instance's new revision, and returns
-// its line of the scan's metadata, its manifest entry and what was written;
+// its line of the series' metadata, its manifest entry and what was written;
 // on failure, the state reason to abandon with. fromArchive is the
 // request's (EditedFile.FromArchive).
 func (e *Engine) editOne(ctx context.Context, st blob.Store, t tenant.EditTarget, in tenant.EditedInstance,

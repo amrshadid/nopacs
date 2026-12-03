@@ -31,12 +31,12 @@ func TestOpenOneReceptionAtOnce(t *testing.T) {
 		e.receiver(r, "store", 11112+i)
 	}
 	for round := range 20 {
-		study := cUID(1, round)
+		studyUID := cUID(1, round)
 		const n = 24
 		got := make([]tenant.Reception, n)
 		errs := make([]error, n)
 		atOnce(n, func(i int) {
-			got[i], _, errs[i] = e.stores[i%3].OpenReception(e.ctx, receivers[i%3], study, fmt.Sprintf("o%02d-%02d", round, i), cT0)
+			got[i], _, errs[i] = e.stores[i%3].OpenReception(e.ctx, receivers[i%3], studyUID, fmt.Sprintf("o%02d-%02d", round, i), cT0)
 		})
 		byReceiver := map[string]string{}
 		arrivals := map[int]string{}
@@ -55,7 +55,7 @@ func TestOpenOneReceptionAtOnce(t *testing.T) {
 		if len(byReceiver) != 3 || len(arrivals) != 3 || arrivals[1] == "" || arrivals[2] == "" || arrivals[3] == "" {
 			t.Fatalf("round %d: receptions %v, arrivals %v; want one at each receiver, arrivals 1 to 3", round, byReceiver, arrivals)
 		}
-		if rows := e.scalar(`SELECT count(*) FROM receptions WHERE study_uid = $1`, study); rows != 3 {
+		if rows := e.scalar(`SELECT count(*) FROM receptions WHERE study_uid = $1`, studyUID); rows != 3 {
 			t.Fatalf("round %d: %d rows for the study, want 3", round, rows)
 		}
 	}
@@ -79,7 +79,7 @@ func TestClaimsInOppositeOrders(t *testing.T) {
 	e.receiver("b", "store", 11113)
 	const files = 200
 	for round := range 40 {
-		study := cUID(1, round)
+		studyUID := cUID(1, round)
 		mkFiles := func(r tenant.Reception) []tenant.ReceivedFile {
 			out := make([]tenant.ReceivedFile, files)
 			for i := range out {
@@ -87,8 +87,8 @@ func TestClaimsInOppositeOrders(t *testing.T) {
 			}
 			return out
 		}
-		r1, f1 := e.identified("a", study, "store", "sub-01", "ses-"+study, mkFiles)
-		r2, f2 := e.identified("b", study, "store", "sub-01", "ses-"+study, mkFiles)
+		r1, f1 := e.identified("a", studyUID, "store", "pat-01", "stu-"+studyUID, mkFiles)
+		r2, f2 := e.identified("b", studyUID, "store", "pat-01", "stu-"+studyUID, mkFiles)
 		c1, c2 := make2Claims(f1, false), make2Claims(f2, true)
 		recs := []tenant.Reception{r1, r2}
 		claims := [][]tenant.InstanceClaim{c1, c2}
@@ -148,21 +148,21 @@ func make2Claims(files []tenant.ReceivedFile, descending bool) []tenant.Instance
 	return out
 }
 
-// TestCommitsShareCatalogRows guards CommitScan with many writers, in ten
-// rounds each with a new subject:
+// TestCommitsShareCatalogRows guards CommitSeries with many writers, in ten
+// rounds each with a new patient:
 //
 //   - six receptions of one new study, at six receivers, commit their
-//     scans at once (one series all share, and one of each's own): one
-//     subject, one session, seven scans;
-//   - six receptions of six new studies of that subject commit at once:
-//     still one subject, and six more sessions;
-//   - two new studies of the subject with one session label commit at
+//     series at once (one series all share, and one of each's own): one
+//     patient, one study, seven series;
+//   - six receptions of six new studies of that patient commit at once:
+//     still one patient, and six more studies;
+//   - two new studies of the patient with one study label commit at
 //     once: one is made, the other is a label conflict held by another
-//     session, never an unclassified failure.
+//     study, never an unclassified failure.
 //
 // Each commit carries a modality. After each round the running totals of
-// the catalog, its subjects, sessions and scans equal a recount of the
-// rows, and each session's modalities are its scans'.
+// the catalog, its patients, studies and series equal a recount of the
+// rows, and each study's modalities are its series'.
 func TestCommitsShareCatalogRows(t *testing.T) {
 	e := newCenv(t, 3, 8)
 	e.storage("store")
@@ -171,9 +171,9 @@ func TestCommitsShareCatalogRows(t *testing.T) {
 		e.receiver(fmt.Sprintf("r%d", i), "store", 11112+i)
 	}
 	n := 0
-	files := func(r tenant.Reception, series ...int) []tenant.ReceivedFile {
+	files := func(r tenant.Reception, seriesUID ...int) []tenant.ReceivedFile {
 		var out []tenant.ReceivedFile
-		for _, se := range series {
+		for _, se := range seriesUID {
 			for range 20 {
 				n++
 				out = append(out, cFile(r, se, n))
@@ -182,32 +182,32 @@ func TestCommitsShareCatalogRows(t *testing.T) {
 		return out
 	}
 	// Each commit carries a modality of its own among four, so commits of
-	// one scan at once race to give it theirs and commits of one session
-	// to add its modalities; checkTotals then compares the session's
-	// modalities with its scans'.
+	// one series at once race to give it theirs and commits of one study
+	// to add its modalities; checkTotals then compares the study's
+	// modalities with its series'.
 	modalities := []string{"MR", "CT", "PT", "SR"}
-	commitAll := func(round int, commits []tenant.ScanCommit) []error {
+	commitAll := func(round int, commits []tenant.SeriesCommit) []error {
 		errs := make([]error, len(commits))
 		atOnce(len(commits), func(i int) {
 			c := commits[i]
-			c.Values = tenant.ScanValuesOf("20200101", modalities[(round+i)%len(modalities)], "", "")
-			_, errs[i] = e.stores[i%len(e.stores)].CommitScan(e.ctx, c)
+			c.Values = tenant.SeriesValuesOf("20200101", modalities[(round+i)%len(modalities)], "", "")
+			_, errs[i] = e.stores[i%len(e.stores)].CommitSeries(e.ctx, c)
 		})
 		return errs
 	}
 	for round := range 10 {
-		subject := fmt.Sprintf("sub-%02d", round)
+		patient := fmt.Sprintf("pat-%02d", round)
 		before, err := e.p().CatalogTotals(e.ctx)
 		e.ok("CatalogTotals", err)
 
 		// One new study at six receivers.
-		study := cUID(1, 100+round)
-		session := "ses-" + study
+		studyUID := cUID(1, 100+round)
+		study := "stu-" + studyUID
 		shared := 10000 + round*100
-		var commits []tenant.ScanCommit
+		var commits []tenant.SeriesCommit
 		for i := range k {
 			own := shared + 1 + i
-			r, fs := e.identified(fmt.Sprintf("r%d", i), study, "store", subject, session, func(r tenant.Reception) []tenant.ReceivedFile {
+			r, fs := e.identified(fmt.Sprintf("r%d", i), studyUID, "store", patient, study, func(r tenant.Reception) []tenant.ReceivedFile {
 				return files(r, shared, own)
 			})
 			claims := make([]tenant.InstanceClaim, len(fs))
@@ -216,24 +216,24 @@ func TestCommitsShareCatalogRows(t *testing.T) {
 			}
 			_, err := e.p().ClaimInstances(e.ctx, r.ID, claims, cT0, nil)
 			e.ok("ClaimInstances", err)
-			commits = append(commits, scanCommit(r, subject, session, "scan-shared", "store", fs[:20]),
-				scanCommit(r, subject, session, fmt.Sprintf("scan-%d", i), "store", fs[20:]))
+			commits = append(commits, seriesCommit(r, patient, study, "ser-shared", "store", fs[:20]),
+				seriesCommit(r, patient, study, fmt.Sprintf("ser-%d", i), "store", fs[20:]))
 		}
 		for _, err := range commitAll(round, commits) {
-			e.ok("CommitScan of one study at once", err)
+			e.ok("CommitSeries of one study at once", err)
 		}
 		after, err := e.p().CatalogTotals(e.ctx)
 		e.ok("CatalogTotals", err)
-		if d := (tenant.CatalogCounts{Subjects: after.Subjects - before.Subjects, Sessions: after.Sessions - before.Sessions,
-			Scans: after.Scans - before.Scans, Instances: after.Instances - before.Instances}); d != (tenant.CatalogCounts{Subjects: 1, Sessions: 1, Scans: 1 + k, Instances: 40 * k}) {
-			t.Fatalf("round %d: one study at once made %+v, want 1 subject, 1 session, %d scans, %d instances", round, d, 1+k, 40*k)
+		if d := (tenant.CatalogCounts{Patients: after.Patients - before.Patients, Studies: after.Studies - before.Studies,
+			Series: after.Series - before.Series, Instances: after.Instances - before.Instances}); d != (tenant.CatalogCounts{Patients: 1, Studies: 1, Series: 1 + k, Instances: 40 * k}) {
+			t.Fatalf("round %d: one study at once made %+v, want 1 patient, 1 study, %d series, %d instances", round, d, 1+k, 40*k)
 		}
 
-		// Six new studies of the subject.
+		// Six new studies of the patient.
 		commits = commits[:0]
 		for i := range k {
 			st := cUID(1, 1000+round*10+i)
-			r, fs := e.identified(fmt.Sprintf("r%d", i), st, "store", subject, "ses-"+st, func(r tenant.Reception) []tenant.ReceivedFile {
+			r, fs := e.identified(fmt.Sprintf("r%d", i), st, "store", patient, "stu-"+st, func(r tenant.Reception) []tenant.ReceivedFile {
 				return files(r, 20000+round*10+i)
 			})
 			claims := make([]tenant.InstanceClaim, len(fs))
@@ -242,23 +242,23 @@ func TestCommitsShareCatalogRows(t *testing.T) {
 			}
 			_, err := e.p().ClaimInstances(e.ctx, r.ID, claims, cT0, nil)
 			e.ok("ClaimInstances", err)
-			commits = append(commits, scanCommit(r, subject, "ses-"+st, "scan-1", "store", fs))
+			commits = append(commits, seriesCommit(r, patient, "stu-"+st, "ser-1", "store", fs))
 		}
 		for _, err := range commitAll(round, commits) {
-			e.ok("CommitScan of six studies of one subject at once", err)
+			e.ok("CommitSeries of six studies of one patient at once", err)
 		}
 		final, err := e.p().CatalogTotals(e.ctx)
 		e.ok("CatalogTotals", err)
-		if final.Subjects != after.Subjects || final.Sessions != after.Sessions+k {
-			t.Fatalf("round %d: six studies of one subject made %d subjects and %d sessions, want 0 and %d",
-				round, final.Subjects-after.Subjects, final.Sessions-after.Sessions, k)
+		if final.Patients != after.Patients || final.Studies != after.Studies+k {
+			t.Fatalf("round %d: six studies of one patient made %d patients and %d studies, want 0 and %d",
+				round, final.Patients-after.Patients, final.Studies-after.Studies, k)
 		}
 
-		// Two studies, one session label.
+		// Two studies, one study label.
 		commits = commits[:0]
 		for i := range 2 {
 			st := cUID(1, 5000+round*10+i)
-			r, fs := e.identified(fmt.Sprintf("r%d", i), st, "store", subject, "ses-twice", func(r tenant.Reception) []tenant.ReceivedFile {
+			r, fs := e.identified(fmt.Sprintf("r%d", i), st, "store", patient, "stu-twice", func(r tenant.Reception) []tenant.ReceivedFile {
 				return files(r, 30000+round*10+i)
 			})
 			claims := make([]tenant.InstanceClaim, len(fs))
@@ -267,7 +267,7 @@ func TestCommitsShareCatalogRows(t *testing.T) {
 			}
 			_, err := e.p().ClaimInstances(e.ctx, r.ID, claims, cT0, nil)
 			e.ok("ClaimInstances", err)
-			commits = append(commits, scanCommit(r, subject, "ses-twice", "scan-1", "store", fs))
+			commits = append(commits, seriesCommit(r, patient, "stu-twice", "ser-1", "store", fs))
 		}
 		errs := commitAll(round, commits)
 		made, refused := 0, 0
@@ -276,14 +276,14 @@ func TestCommitsShareCatalogRows(t *testing.T) {
 			switch {
 			case err == nil:
 				made++
-			case errors.As(err, &lc) && lc.Label == "session" && lc.Fault == tenant.FaultHeldByAnotherSession && fault.KindOf(err) == fault.Conflict:
+			case errors.As(err, &lc) && lc.Label == "study" && lc.Fault == tenant.FaultHeldByAnotherStudy && fault.KindOf(err) == fault.Conflict:
 				refused++
 			default:
-				t.Fatalf("round %d: a commit of a session label taken at once: %v", round, err)
+				t.Fatalf("round %d: a commit of a study label taken at once: %v", round, err)
 			}
 		}
 		if made != 1 || refused != 1 {
-			t.Fatalf("round %d: two sessions with one label at once: %d made, %d refused; want 1 and 1", round, made, refused)
+			t.Fatalf("round %d: two studies with one label at once: %d made, %d refused; want 1 and 1", round, made, refused)
 		}
 		e.checkTotals(fmt.Sprintf("round %d", round))
 	}
@@ -336,8 +336,8 @@ func TestClaimRacesEnd(t *testing.T) {
 	e.storage("store")
 	e.receiver("a", "store", 11112)
 	for round := range 100 {
-		study := cUID(1, round)
-		r, fs := e.identified("a", study, "store", "sub-01", "ses-"+study, func(r tenant.Reception) []tenant.ReceivedFile {
+		studyUID := cUID(1, round)
+		r, fs := e.identified("a", studyUID, "store", "pat-01", "stu-"+studyUID, func(r tenant.Reception) []tenant.ReceivedFile {
 			out := make([]tenant.ReceivedFile, 50)
 			for i := range out {
 				out[i] = cFile(r, round, round*100+i)
@@ -367,7 +367,7 @@ func TestClaimRacesEnd(t *testing.T) {
 	}
 }
 
-// TestCommitRacesEnd guards the order of a scan's commit and the step that
+// TestCommitRacesEnd guards the order of a series' commit and the step that
 // ends its reception, a hundred rounds: a commit of a hundred claimed
 // instances and a Fail step at once leave either the instances held (the
 // commit came first) or released (the step came first, and the commit is
@@ -379,8 +379,8 @@ func TestCommitRacesEnd(t *testing.T) {
 	e.storage("store")
 	e.receiver("a", "store", 11112)
 	for round := range 100 {
-		study := cUID(1, round)
-		r, fs := e.identified("a", study, "store", "sub-01", "ses-"+study, func(r tenant.Reception) []tenant.ReceivedFile {
+		studyUID := cUID(1, round)
+		r, fs := e.identified("a", studyUID, "store", "pat-01", "stu-"+studyUID, func(r tenant.Reception) []tenant.ReceivedFile {
 			out := make([]tenant.ReceivedFile, 100)
 			for i := range out {
 				out[i] = cFile(r, round, round*1000+i)
@@ -396,7 +396,7 @@ func TestCommitRacesEnd(t *testing.T) {
 		var commit, end error
 		atOnce(2, func(i int) {
 			if i == 0 {
-				_, commit = e.stores[0].CommitScan(e.ctx, scanCommit(r, "sub-01", "ses-"+study, "scan-1", "store", fs))
+				_, commit = e.stores[0].CommitSeries(e.ctx, seriesCommit(r, "pat-01", "stu-"+studyUID, "ser-1", "store", fs))
 			} else {
 				_, end = e.stores[1].StepReception(e.ctx, tenant.ReceptionStep{ID: r.ID, From: reception.Identified, Event: reception.Fail,
 					At: cT0, Failure: "storage unreachable"}, nil)
@@ -427,12 +427,12 @@ func TestOpenSameIDAtOnce(t *testing.T) {
 	e := newCenv(t, 1, 4)
 	e.storage("store")
 	e.receiver("a", "store", 11112)
-	study := cUID(1, 0)
+	studyUID := cUID(1, 0)
 
 	first, err := e.p().pool.Begin(e.ctx)
 	e.ok("begin", err)
 	defer func() { _ = first.Rollback(e.ctx) }() // After the commit below it does nothing.
-	inserted, err := insertReception(e.ctx, first, "rc-same", "a", study, reception.Receiving, "", cT0)
+	inserted, err := insertReception(e.ctx, first, "rc-same", "a", studyUID, reception.Receiving, "", cT0)
 	e.ok("the first call's insert", err)
 	if !inserted {
 		t.Fatal("the first call's insert wrote nothing")
@@ -445,7 +445,7 @@ func TestOpenSameIDAtOnce(t *testing.T) {
 	}
 	done := make(chan result, 1)
 	go func() {
-		r, opened, err := e.p().OpenReception(e.ctx, "a", study, "rc-same", cT0)
+		r, opened, err := e.p().OpenReception(e.ctx, "a", studyUID, "rc-same", cT0)
 		done <- result{r, opened, err}
 	}()
 	e.waitBlocked(1)

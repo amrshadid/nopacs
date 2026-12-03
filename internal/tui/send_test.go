@@ -20,13 +20,13 @@ func sendTenant(f *fakeserver.Server) {
 		Type: &v1.Sender_Stow{Stow: &v1.StowSender{Url: "https://pacs2.lab.example/dicom-web", Authentication: v1.StowAuthentication_STOW_AUTHENTICATION_BEARER, CredentialSet: true, MaxRequestBytes: 1 << 28}}})
 	f.SetSenderHealth("t000", "pacs", &v1.SenderHealth{State: v1.SenderState_SENDER_STATE_UP, Since: timestamp(-1)})
 	f.AddJob("t000", &v1.Job{Id: "job_1", State: v1.JobState_JOB_STATE_RUNNING, CreateTime: timestamp(-1), StateTime: timestamp(-1),
-		Kind:   &v1.Job_Send{Send: &v1.SendJob{Sender: "pacs", SubjectLabel: "sub-0017", SessionLabel: "ses-1"}},
-		Counts: &v1.JobCounts{Instances: 100, InstancesSent: 20, InstancesRemaining: 80, Scans: 2, ScansDone: 0, Listed: true}})
+		Kind:   &v1.Job_Send{Send: &v1.SendJob{Sender: "pacs", PatientLabel: "pat-0017", StudyLabel: "stu-1"}},
+		Counts: &v1.JobCounts{Instances: 100, InstancesSent: 20, InstancesRemaining: 80, Series: 2, SeriesDone: 0, Listed: true}})
 }
 
 // jobCounts makes the counts of a job of 100 instances of which sent are sent.
 func jobCounts(sent, refused int64) *v1.JobCounts {
-	return &v1.JobCounts{Instances: 100, InstancesSent: sent, InstancesRefused: refused, InstancesRemaining: 100 - sent - refused, Scans: 2, ScansDone: 1, Listed: true}
+	return &v1.JobCounts{Instances: 100, InstancesSent: sent, InstancesRefused: refused, InstancesRemaining: 100 - sent - refused, Series: 2, SeriesDone: 1, Listed: true}
 }
 
 // TestSendersShowTheirHealthAndTheirTest guards a tenant's senders: the list
@@ -105,7 +105,7 @@ func TestJobListFollowsTheEventFeed(t *testing.T) {
 	})
 	pages := r.calls("ListJobs")
 	r.key("enter", "enter", "w")
-	r.expect("Jobs of t000", "job_1", "pacs", "sub-0017/ses-1", "done", "100%")
+	r.expect("Jobs of t000", "job_1", "pacs", "pat-0017/stu-1", "done", "100%")
 	r.refuse("running", "20%")
 	if got := r.calls("ListJobs") - pages; got != 2 {
 		t.Errorf("the jobs were listed %d times, want 2: on opening, and after the event", got)
@@ -119,11 +119,11 @@ func TestJobFailuresCancelAndRetry(t *testing.T) {
 	r := newRig(t, 120, 30, func(f *fakeserver.Server) {
 		sendTenant(f)
 		f.AddJob("t000", &v1.Job{Id: "job_2", State: v1.JobState_JOB_STATE_PARTIAL, CreateTime: timestamp(-3), StateTime: timestamp(-3),
-			Kind:   &v1.Job_Send{Send: &v1.SendJob{Sender: "pacs", SubjectLabel: "sub-0018"}},
+			Kind:   &v1.Job_Send{Send: &v1.SendJob{Sender: "pacs", PatientLabel: "pat-0018"}},
 			Counts: jobCounts(90, 10)})
-		f.AddJobFailure("t000", "job_2", &v1.JobFailure{InstanceId: "i-1", SubjectLabel: "sub-0018", SessionLabel: "ses-1", ScanLabel: "scan-4",
+		f.AddJobFailure("t000", "job_2", &v1.JobFailure{InstanceId: "i-1", PatientLabel: "pat-0018", StudyLabel: "stu-1", SeriesLabel: "ser-4",
 			Code: v1.JobFailureCode_JOB_FAILURE_CODE_PEER_REFUSED, PeerStatus: 0xA900, Detail: "cannot understand", Time: timestamp(-3)})
-		f.AddJobFailure("t000", "job_2", &v1.JobFailure{InstanceId: "i-2", SubjectLabel: "sub-0018", SessionLabel: "ses-1", ScanLabel: "scan-5",
+		f.AddJobFailure("t000", "job_2", &v1.JobFailure{InstanceId: "i-2", PatientLabel: "pat-0018", StudyLabel: "stu-1", SeriesLabel: "ser-5",
 			Code: v1.JobFailureCode_JOB_FAILURE_CODE_PEER_WARNING, PeerStatus: 0xB000, Detail: "coerced", Time: timestamp(-3)})
 	})
 	r.key("enter", "enter", "w")
@@ -132,7 +132,7 @@ func TestJobFailuresCancelAndRetry(t *testing.T) {
 	r.key("down", "enter")
 	r.expect("Job job_2", "f failures", "c cancel", "r retry")
 	r.key("f")
-	r.expect("Failures of job job_2", "sub-0018/ses-1/scan-4", "peer refused", "A900", "peer warning", "B000")
+	r.expect("Failures of job job_2", "pat-0018/stu-1/ser-4", "peer refused", "A900", "peer warning", "B000")
 	r.key("enter")
 	r.expect("Failure of i-1", "cannot understand")
 	r.key("esc", "esc")
@@ -180,7 +180,7 @@ func TestSendJobPausesAndResumes(t *testing.T) {
 	r := newRig(t, 120, 30, func(f *fakeserver.Server) {
 		sendTenant(f)
 		f.AddJob("t000", &v1.Job{Id: "job_2", State: v1.JobState_JOB_STATE_QUEUED, CreateTime: timestamp(-3), StateTime: timestamp(-3),
-			Kind: &v1.Job_Send{Send: &v1.SendJob{Sender: "pacs", SubjectLabel: "sub-0018"}}, Counts: jobCounts(90, 0)})
+			Kind: &v1.Job_Send{Send: &v1.SendJob{Sender: "pacs", PatientLabel: "pat-0018"}}, Counts: jobCounts(90, 0)})
 	})
 	r.key("enter", "enter", "w")
 	r.expect("job_1", "job_2")

@@ -21,10 +21,10 @@ import (
 // refused every change (exit 3).
 func TestWebhookCommands(t *testing.T) {
 	r := newArchiveRig(t)
-	res := r.run("webhook", "create", "lab1", "platform", "https://hooks.lab.example/in", "--type", "session-settled")
+	res := r.run("webhook", "create", "lab1", "platform", "https://hooks.lab.example/in", "--type", "study-settled")
 	first := strings.TrimSpace(res.stdout)
 	if res.code != 0 || !strings.HasPrefix(first, "whsec_") || strings.Count(res.stdout, "\n") != 1 ||
-		!strings.Contains(res.stderr, "only time the secret is shown") || !strings.Contains(res.stderr, "session-settled") {
+		!strings.Contains(res.stderr, "only time the secret is shown") || !strings.Contains(res.stderr, "study-settled") {
 		t.Fatalf("webhook create: %+v", res)
 	}
 	doc := document(t, r.run("webhook", "create", "lab1", "other", "https://hooks.lab.example/other", "--json"))
@@ -32,7 +32,7 @@ func TestWebhookCommands(t *testing.T) {
 		t.Errorf("webhook create --json: %v", doc)
 	}
 	show := r.run("webhook", "show", "lab1", "platform")
-	if show.code != 0 || strings.Contains(show.stdout, first) || !strings.Contains(show.stdout, "session-settled") ||
+	if show.code != 0 || strings.Contains(show.stdout, first) || !strings.Contains(show.stdout, "study-settled") ||
 		!strings.Contains(show.stdout, "active") || !strings.Contains(show.stdout, "cursor-0") {
 		t.Errorf("webhook show: %+v", show)
 	}
@@ -65,7 +65,7 @@ func TestWebhookCommands(t *testing.T) {
 	if res := r.run("webhook", "skip", "lab1", "platform"); res.code != 2 || r.fake.Requests() != before {
 		t.Errorf("webhook skip without --yes: %+v", res)
 	}
-	if res := r.run("webhook", "skip", "lab1", "platform", "--yes"); res.code != 0 || !strings.Contains(res.stdout, "past one event of type session-settled") {
+	if res := r.run("webhook", "skip", "lab1", "platform", "--yes"); res.code != 0 || !strings.Contains(res.stdout, "past one event of type study-settled") {
 		t.Errorf("webhook skip: %+v", res)
 	}
 	if res := r.run("webhook", "test", "lab1", "platform"); res.code != 0 || !strings.Contains(res.stdout, "HTTP 204") {

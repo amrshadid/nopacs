@@ -43,7 +43,7 @@ func testRebuildPauseUntilActivated(e *renv) {
 	e.wantReplacing("with a replace queued", true)
 	w = e.claimRebuild(at(10))
 	e.wantReplacing("with a replace running", true)
-	e.build(w, e.liveScans(), 1000)
+	e.build(w, e.liveSeries(), 1000)
 	e.wantReplacing("with a replace built, not yet activated", true)
 	j, err := e.p.ActivateCatalog(e.ctx, w.Fence(), at(20))
 	e.ok("ActivateCatalog", err)
@@ -113,9 +113,9 @@ func (e *renv) wantRunning(when string, want bool) {
 func testRebuildHoldsPurges(e *renv) {
 	e.rebuildSetup()
 	c := &cenv{senv: e.senv}
-	due := c.prepareDelete(tenant.CorrectionTarget{Subject: "sub-01", Session: "ses-2"}, 100)
+	due := c.prepareDelete(tenant.CorrectionTarget{Patient: "pat-01", Study: "stu-2"}, 100)
 	c.commit(due.ID, 110, nil)
-	going := c.prepareDelete(tenant.CorrectionTarget{Subject: "sub-01", Session: "ses-1"}, 120)
+	going := c.prepareDelete(tenant.CorrectionTarget{Patient: "pat-01", Study: "stu-1"}, 120)
 	c.commit(going.ID, 130, nil)
 	after := at(130).Add(grace + time.Hour)
 	_, err := e.p.StartPurge(e.ctx, going.ID, after, nil, nil)
@@ -126,7 +126,7 @@ func testRebuildHoldsPurges(e *renv) {
 	e.wantReplacing("with a compare queued", false)
 	_, err = e.p.StartPurge(e.ctx, due.ID, after, nil, nil)
 	e.wantKind("the server's StartPurge while a rebuild is queued", err, fault.Precondition)
-	err = e.p.RecordPurgedObject(e.ctx, tenant.PurgedObject{ID: going.ID, Storage: "store", Key: "data/sub-01/x.dcm", Size: 1,
+	err = e.p.RecordPurgedObject(e.ctx, tenant.PurgedObject{ID: going.ID, Storage: "store", Key: "data/pat-01/x.dcm", Size: 1,
 		SHA256: sum(1), Disposition: tenant.DispositionRemoved, Now: after})
 	e.wantKind("RecordPurgedObject while a rebuild is queued", err, fault.Precondition)
 	e.wantKind("SettlePurgeTargets while a rebuild is queued", e.p.SettlePurgeTargets(e.ctx, going.ID, nil), fault.Precondition)
@@ -143,7 +143,7 @@ func testRebuildHoldsPurges(e *renv) {
 	e.ok("StartPurge once the rebuild ended", err)
 	e.ok("SettlePurgeTargets once the rebuild ended", e.p.SettlePurgeTargets(e.ctx, going.ID, nil))
 	e.ok("RecordPurgedObject once the rebuild ended", e.p.RecordPurgedObject(e.ctx, tenant.PurgedObject{ID: going.ID, Storage: "store",
-		Key: "data/sub-01/x.dcm", Size: 1, SHA256: sum(1), Disposition: tenant.DispositionRemoved, Now: after}))
+		Key: "data/pat-01/x.dcm", Size: 1, SHA256: sum(1), Disposition: tenant.DispositionRemoved, Now: after}))
 	f, err := e.p.FinishPurge(e.ctx, tenant.PurgeFinish{ID: going.ID, Now: after})
 	e.ok("FinishPurge once the rebuild ended", err)
 	if f.State != record.StatePurged {
@@ -160,7 +160,7 @@ func testRebuildHoldsPurges(e *renv) {
 func testRebuildHoldsCorrections(e *renv) {
 	e.rebuildSetup()
 	c := &cenv{senv: e.senv}
-	prepared := c.prepareDelete(tenant.CorrectionTarget{Subject: "sub-01", Session: "ses-2"}, 100)
+	prepared := c.prepareDelete(tenant.CorrectionTarget{Patient: "pat-01", Study: "stu-2"}, 100)
 	before := c.totals()
 	e.createRebuild("rb-1", tenant.RebuildReplace)
 	_, err := e.p.CommitCorrection(e.ctx, tenant.CorrectionCommit{ID: prepared.ID, Now: at(200), Grace: grace})
@@ -168,10 +168,10 @@ func testRebuildHoldsCorrections(e *renv) {
 	w := e.claimRebuild(at(210))
 	_, err = e.p.CommitCorrection(e.ctx, tenant.CorrectionCommit{ID: prepared.ID, Now: at(220), Grace: grace})
 	e.wantKind("CommitCorrection while a replace is running", err, fault.Precondition)
-	p, err := e.p.PreviewDelete(e.ctx, tenant.CorrectionTarget{Subject: "sub-01", Session: "ses-1"}, at(230))
+	p, err := e.p.PreviewDelete(e.ctx, tenant.CorrectionTarget{Patient: "pat-01", Study: "stu-1"}, at(230))
 	e.ok("PreviewDelete while a replace is running", err)
 	_, _, err = e.p.PrepareCorrection(e.ctx, tenant.CorrectionPrepare{ID: c.newID(231), Kind: record.KindDelete,
-		Target: tenant.CorrectionTarget{Subject: "sub-01", Session: "ses-1"}, Reason: "consent withdrawn", Confirm: p.Confirm, Now: at(231)},
+		Target: tenant.CorrectionTarget{Patient: "pat-01", Study: "stu-1"}, Reason: "consent withdrawn", Confirm: p.Confirm, Now: at(231)},
 		e.audit(), nil)
 	e.wantKind("PrepareCorrection while a replace is running", err, fault.Precondition)
 	if got := c.totals(); got != before {

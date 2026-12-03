@@ -53,7 +53,7 @@ flowchart LR
     master[("master database<br/>tenants, keys, grants,<br/>settings, audit")]
     tenantdb[("tenant databases<br/>storages, receivers, receptions,<br/>catalog, quarantine, work, events")]
     incoming[("incoming area<br/>in the data directory")]
-    storage[("storages, directory or S3<br/>files, manifest and sidecar per scan")]
+    storage[("storages, directory or S3<br/>files, manifest and sidecar per series")]
 
     sender --> receivers
     client --> server
@@ -171,10 +171,10 @@ Each part is documented where it lives:
   [correct](../../internal/correct/doc.go) (delete, relabel and replace),
   [holds](../../internal/holds/doc.go) (the records of holds on a storage),
   [jobmeet](../../internal/jobmeet/jobmeet.go) (lets a job read the archive as it is now) and
-  [transfer](../../internal/transfer/doc.go) (copies or moves a subject or session into another tenant).
+  [transfer](../../internal/transfer/doc.go) (copies or moves a patient or study into another tenant).
 - **Storage upkeep**:
   [scrub](../../internal/scrub/doc.go) (rereads every stored object and compares it),
-  [replicate](../../internal/replicate/doc.go) (copies each scan to the replicas),
+  [replicate](../../internal/replicate/doc.go) (copies each series to the replicas),
   [repair](../../internal/repair/doc.go) (puts back what a scrub found missing or damaged),
   [storageswitch](../../internal/storageswitch/doc.go) (makes a replica the primary),
   [recall](../../internal/recall/doc.go) (brings cold objects back from an archive tier),
@@ -194,7 +194,7 @@ Each part is documented where it lives:
 - **Outward connections and integrations**:
   [dialer](../../internal/dialer/dialer.go) (connects out only to allowed addresses),
   [webhook](../../internal/webhook/doc.go) (delivers events to platforms),
-  [fhir](../../internal/fhir/imagingstudy.go) (writes a session as a FHIR ImagingStudy) and
+  [fhir](../../internal/fhir/imagingstudy.go) (writes a study as a FHIR ImagingStudy) and
   [mcp](../../internal/mcp/doc.go) (the Model Context Protocol server).
 - **Importing**: [dirimport](../../internal/dirimport/doc.go) (import jobs from a directory) and
   [mapping](../../internal/dirimport/mapping/mapping.go) (an import's map file).
@@ -272,7 +272,7 @@ The tables of both kinds of database are drawn in [the databases](database.md).
   work queue, events, the tenant's audit log.
 - **The data directory**: the key file, the SQLite files, the local socket, the
   incoming area, a lock that keeps a second server away.
-- **Storages**: the archived objects, a manifest and a sidecar per scan.
+- **Storages**: the archived objects, a manifest and a sidecar per series.
 
 A restart loses nothing held only in memory: a reception in progress, a unit of
 work and an event not yet delivered are all rows.
@@ -302,7 +302,7 @@ The gates are in [Gates and outside checks](gates.md).
 ## Next
 
 - [A reception, end to end](../use/receiving.md): what happens from a sender's first
-  file to a verified scan.
+  file to a verified series.
 - [Reading the archive](../use/reading.md): the catalog, metadata, data and DICOMweb,
   and what a read checks.
 - Extending: [a database driver](guides/database-driver.md),

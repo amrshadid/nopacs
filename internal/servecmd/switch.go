@@ -321,7 +321,7 @@ func compareFrom(j tenant.Job) string {
 // given of its background work: the gate of its switcher, which its every
 // write to a primary asks first (receive.Config.Pause), and the call after
 // each commit (receive.Config.Wake), which wakes the tenant's event streams
-// (wake) and its replicator, since a commit queues its scan for the
+// (wake) and its replicator, since a commit queues its series for the
 // replicas. The switcher is made, ending the switches a stopped server
 // left, before it answers, so no file is taken before then.
 func (w *tenantWork) receptionWrites(ctx context.Context, name string, st tenantDB, wake func(string)) (receive.WritePause, func(), error) {

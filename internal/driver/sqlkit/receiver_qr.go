@@ -15,8 +15,8 @@ import (
 // not one of its DIMSE senders, or two that share a called AE title
 // (tenant.CheckQRDestinations), each sender's row held from removal to the
 // commit; a required key whose search attribute is still being filled for
-// the scans already archived, since a required key must be matched (PS3.4
-// C.2.2.1.1); and, without allow_identified, a tenant that holds a session
+// the series already archived, since a required key must be matched (PS3.4
+// C.2.2.1.1); and, without allow_identified, a tenant that holds a study
 // archived as received or has a receiver that archives as received, since
 // a DIMSE caller has no masked key to keep it from those values. A driver
 // calls it in the transaction that adds or changes the receiver, with the
@@ -53,12 +53,12 @@ func CheckQueryRetrieve(ctx context.Context, tx SendingTx, d SendingDialect, r t
 	}
 	if len(building) > 0 {
 		return tenant.Precondition("dimse.query_retrieve: the search attributes " + strings.Join(building, ", ") +
-			" are still being filled for the scans already archived, and a C-FIND must match every required key; enable it when the fill ends")
+			" are still being filled for the series already archived, and a C-FIND must match every required key; enable it when the fill ends")
 	}
 	if q.AllowIdentified {
 		return nil
 	}
-	held, err := exists(ctx, tx, `SELECT 1 FROM sessions WHERE as_received = ?`, d.Bool(true))
+	held, err := exists(ctx, tx, `SELECT 1 FROM studies WHERE as_received = ?`, d.Bool(true))
 	if err != nil {
 		return err
 	}

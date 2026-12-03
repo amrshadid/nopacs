@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// The attributes a subject identity is read from (PS3.3 C.7.1.1 and its
+// The attributes a patient identity is read from (PS3.3 C.7.1.1 and its
 // Issuer of Patient ID Macro, Table 10-18).
 const (
 	// TagPatientID is Patient ID (0010,0020).
@@ -18,22 +18,22 @@ const (
 )
 
 // IdentityPlaceholder is the name a template's {#...} placeholder gives the
-// keyed hash of a file's subject identity (SubjectIdentity.Key): the Patient
+// keyed hash of a file's patient identity (PatientIdentity.Key): the Patient
 // ID together with the issuer that gave it, or the receiver's namespace when
 // the file names no issuer. It is not a keyword of PS3.6, and is only ever
 // hashed: the identity is not text a label may hold.
-const IdentityPlaceholder = "SubjectIdentity"
+const IdentityPlaceholder = "PatientIdentity"
 
-// IdentityVersion is the version of the encoding SubjectIdentity.Key writes
+// IdentityVersion is the version of the encoding PatientIdentity.Key writes
 // for an identity that names an issuer or a namespace. It is written into
 // the encoding, so a later change of what an identity holds is a new
-// version whose keys cannot equal this one's, and the subjects it made can
+// version whose keys cannot equal this one's, and the patients it made can
 // be found and moved.
 const IdentityVersion = 1
 
 // identityMark starts every versioned encoding. A Patient ID is LO text,
 // which holds no control character but ESC (PS3.5 6.1.2.3, 6.2), and
-// ReadSubjectIdentity refuses one that holds a NUL, so no Patient ID alone,
+// ReadPatientIdentity refuses one that holds a NUL, so no Patient ID alone,
 // which is the encoding of an identity with no issuer and no namespace, can
 // begin with it.
 const identityMark = 0x00
@@ -41,7 +41,7 @@ const identityMark = 0x00
 // QualifierPaths are the values of the Issuer of Patient ID Qualifiers
 // Sequence (0010,0024) that name an issuer, each a path through the first
 // item of each sequence it passes (the standard permits one item, PS3.3
-// Table 10-18), in the order SubjectIdentity.Qualifiers holds them: the
+// Table 10-18), in the order PatientIdentity.Qualifiers holds them: the
 // Universal Entity ID (0040,0032) and its Type (0040,0033), the Identifier
 // Type Code (0040,0035); the Assigning Facility Sequence's (0040,0036)
 // Local Namespace Entity ID (0040,0031), Universal Entity ID and its Type
@@ -110,14 +110,14 @@ type ItemAttributes interface {
 	Item(path []Tag) (value string, present bool, err error)
 }
 
-// SubjectIdentity is who a file's subject is, as the archive tells two
-// subjects apart: the Patient ID and the issuer that gave it, since two
+// PatientIdentity is who a file's patient is, as the archive tells two
+// patients apart: the Patient ID and the issuer that gave it, since two
 // hospitals may give one Patient ID to two patients (PS3.3 C.7.1.1: a
 // Patient ID is unique only within its issuer). A file that names no
 // issuer takes the namespace of the receiver it came through, so two
 // receivers whose senders share no Patient IDs can be kept apart, and one
 // receiver's files stay one population.
-type SubjectIdentity struct {
+type PatientIdentity struct {
 	// PatientID is the Patient ID (0010,0020), its padding removed.
 	PatientID string
 	// Issuer is the Issuer of Patient ID (0010,0021), its padding
@@ -129,13 +129,13 @@ type SubjectIdentity struct {
 	// Namespace is the receiver's namespace, empty for the tenant's
 	// default. It is part of the identity only when the file names no
 	// issuer (HasIssuer): an issuer names the population itself, so one
-	// issuer's files through two receivers are one subject.
+	// issuer's files through two receivers are one patient.
 	Namespace string
 }
 
 // HasIssuer reports whether the identity names an issuer: an Issuer of
 // Patient ID or any qualifier with a value.
-func (s SubjectIdentity) HasIssuer() bool {
+func (s PatientIdentity) HasIssuer() bool {
 	if s.Issuer != "" {
 		return true
 	}
@@ -153,7 +153,7 @@ func (s SubjectIdentity) HasIssuer() bool {
 //
 // An identity that names no issuer, under the tenant's default namespace,
 // is its Patient ID alone, exactly the bytes a Patient ID was keyed by
-// before issuers were told apart: so such a subject keeps its label, its
+// before issuers were told apart: so such a patient keeps its label, its
 // date shift and its lookup codes. Any other identity is identityMark, the
 // IdentityVersion byte, then each field length-prefixed (an unsigned
 // varint of its length, then its bytes): the Patient ID, the issuer, each
@@ -162,7 +162,7 @@ func (s SubjectIdentity) HasIssuer() bool {
 // length, so no two identities share an encoding, whatever bytes their
 // values hold; and the mark keeps every such encoding apart from a bare
 // Patient ID.
-func (s SubjectIdentity) Key() []byte {
+func (s PatientIdentity) Key() []byte {
 	issuer := s.HasIssuer()
 	if !issuer && s.Namespace == "" {
 		return []byte(s.PatientID)
@@ -190,10 +190,10 @@ func (s SubjectIdentity) Key() []byte {
 	return out
 }
 
-// ReadSubjectIdentity reads the subject identity of the data set a gives,
+// ReadPatientIdentity reads the patient identity of the data set a gives,
 // under the receiver's namespace ns (empty for the tenant's default). An
-// *Error with Level "subject" names the attribute and the fault: a Patient
-// ID missing or empty (a file that names no patient has no subject), a
+// *Error with Level "patient" names the attribute and the fault: a Patient
+// ID missing or empty (a file that names no patient has no patient), a
 // value longer than MaxValueLength, or a Patient ID holding a NUL, which LO
 // text never holds and which would let a Patient ID pose as another
 // identity's encoding. A value that is there but cannot be read (left in
@@ -203,7 +203,7 @@ func (s SubjectIdentity) Key() []byte {
 // one that does not, while the data set holds the Issuer of Patient ID or
 // the qualifiers sequence, is refused with the fault Missing on it, so an
 // issuer is never dropped because the caller could not read it.
-func ReadSubjectIdentity(a Attributes, ns string) (SubjectIdentity, error) {
+func ReadPatientIdentity(a Attributes, ns string) (PatientIdentity, error) {
 	id, err := readIdentity(a, ns)
 	if err != nil {
 		return id, err
@@ -211,10 +211,10 @@ func ReadSubjectIdentity(a Attributes, ns string) (SubjectIdentity, error) {
 	return id, nil
 }
 
-// readIdentity is ReadSubjectIdentity, its error an *Error.
-func readIdentity(a Attributes, ns string) (SubjectIdentity, *Error) {
-	fail := func(attr string, f Fault) *Error { return &Error{Level: "subject", Attribute: attr, Fault: f} }
-	id := SubjectIdentity{Namespace: ns}
+// readIdentity is ReadPatientIdentity, its error an *Error.
+func readIdentity(a Attributes, ns string) (PatientIdentity, *Error) {
+	fail := func(attr string, f Fault) *Error { return &Error{Level: "patient", Attribute: attr, Fault: f} }
+	id := PatientIdentity{Namespace: ns}
 	items, nested := a.(ItemAttributes)
 	if !nested {
 		v, ok := a.Lookup(TagPatientID)
@@ -252,12 +252,12 @@ func readIdentity(a Attributes, ns string) (SubjectIdentity, *Error) {
 	return id, nil
 }
 
-// checkPatientID refuses a Patient ID that cannot be a subject's: absent,
+// checkPatientID refuses a Patient ID that cannot be a patient's: absent,
 // empty, longer than MaxValueLength, or holding a NUL, which LO text never
 // holds (PS3.5 6.2) and which would let a Patient ID pose as another
 // identity's encoding (identityMark).
 func checkPatientID(v string, present bool) *Error {
-	fail := func(f Fault) *Error { return &Error{Level: "subject", Attribute: "PatientID", Fault: f} }
+	fail := func(f Fault) *Error { return &Error{Level: "patient", Attribute: "PatientID", Fault: f} }
 	switch {
 	case !present:
 		return fail(Missing)

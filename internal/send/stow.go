@@ -243,7 +243,7 @@ func statusFailure(code int) *connectError {
 // item is one instance of a stow unit's window: sent, and answered, in
 // the stream's order, and recorded in that order once answered.
 type item struct {
-	in  tenant.ScanInstance
+	in  tenant.SeriesInstance
 	res *result
 	// rev is the revision of in's file, set when its transfer starts.
 	rev int
@@ -251,11 +251,11 @@ type item struct {
 	settle bool
 }
 
-// sendStow sends a scan's instances after its cursor by STOW-RS, a request
+// sendStow sends a series' instances after its cursor by STOW-RS, a request
 // at a time of at most the sender's instances and bytes, recording the
 // answers in the stream's order. The instances owed to the unit are tried
 // again first, and those left unaccounted again before the unit ends.
-func (u *unitRun) sendStow(scan tenant.JobScan, rec *recorder) outcome {
+func (u *unitRun) sendStow(series tenant.JobSeries, rec *recorder) outcome {
 	ctx := u.ctx
 	peer, err := u.sup.stowPeerOf(ctx, u.sr.t.name, u.row, u.sealed)
 	if err != nil {
@@ -267,14 +267,14 @@ func (u *unitRun) sendStow(scan tenant.JobScan, rec *recorder) outcome {
 	}
 	defer peer.close()
 	var owedQueue []*item
-	for _, in := range scan.Owed {
+	for _, in := range series.Owed {
 		owedQueue = append(owedQueue, &item{in: in, settle: true})
 	}
 	if out, stop := u.settleOwed(peer, rec, owedQueue); stop {
 		return out
 	}
 	owedQueue = nil
-	it := newInstances(u, scan.Cursor)
+	it := newInstances(u, series.Cursor)
 	var window []*item
 	exhausted := false
 	for {
@@ -460,7 +460,7 @@ func (u *unitRun) stowRequest(peer *stowPeer, req []*item) *outcome {
 				x.res = &r
 				continue
 			}
-			st, err := openStream(ctx, u.stores, u.scan, x.in, u.bufs, u.log)
+			st, err := openStream(ctx, u.stores, u.series, x.in, u.bufs, u.log)
 			switch {
 			case errors.Is(err, errMissing):
 				u.dataLoss(detailMissing)

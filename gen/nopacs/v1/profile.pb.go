@@ -654,9 +654,9 @@ type ProfileDocument struct {
 	// element when none does (PS3.15 Annex E keeps what Table E.1-1 does not
 	// list).
 	Unnamed UnnamedElements `protobuf:"varint,3,opt,name=unnamed,proto3,enum=nopacs.v1.UnnamedElements" json:"unnamed,omitempty"`
-	// The largest date shift, in days: each subject's dates move back by a
+	// The largest date shift, in days: each patient's dates move back by a
 	// whole number of days from 1 to this number, the same for every file of
-	// that subject. Zero takes it from the last base that says, and 365 when
+	// that patient. Zero takes it from the last base that says, and 365 when
 	// none does. At most 3650.
 	DateShiftDays int32 `protobuf:"varint,4,opt,name=date_shift_days,json=dateShiftDays,proto3" json:"date_shift_days,omitempty"`
 	// The rules for images whose pixels may carry burned-in text, in order.
@@ -2015,7 +2015,7 @@ type ProfileAction_Uid struct {
 }
 
 type ProfileAction_Shift struct {
-	// A date is moved back by the subject's date shift
+	// A date is moved back by the patient's date shift
 	// (ProfileDocument.date_shift_days); the time of day is kept. VR DA or
 	// DT only.
 	Shift *ShiftAction `protobuf:"bytes,8,opt,name=shift,proto3,oneof"`
@@ -2479,7 +2479,7 @@ func (*UidAction) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_profile_proto_rawDescGZIP(), []int{16}
 }
 
-// ShiftAction moves a date back by the subject's shift. It has no fields.
+// ShiftAction moves a date back by the patient's shift. It has no fields.
 type ShiftAction struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -5543,7 +5543,7 @@ type TrialResult struct {
 	// and "unrouted".
 	Reason string `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
 	// For a held file, the fixed cause: the engine's (such as "bad_value",
-	// "lookup_missing", "too_large", "no_subject", "uid_not_remapped",
+	// "lookup_missing", "too_large", "no_patient", "uid_not_remapped",
 	// "redact_invalid", "too_many_matches",
 	// "unreadable", "after_unreadable": the file the check passed could not
 	// be read back to answer its values, "pixels_too_large" and the other
@@ -5583,7 +5583,7 @@ type TrialResult struct {
 	// file has no Pixel Data or was held before the pixels were judged.
 	Pixels *TrialPixels `protobuf:"bytes,15,opt,name=pixels,proto3" json:"pixels,omitempty"`
 	// With a receiver that routes (Receiver.routing), the route its routing
-	// would choose for the file, tried as the first file of a new session;
+	// would choose for the file, tried as the first file of a new study;
 	// empty when none would, or with no receiver. A file the routing would
 	// not route is held, reason "unrouted", cause "no_match" or
 	// "route_unusable".

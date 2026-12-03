@@ -17,7 +17,7 @@ import (
 )
 
 // uidsOf reads a corpus file's SOP Class, SOP Instance and Series UIDs.
-func uidsOf(t *testing.T, b []byte) (class, instance, series string) {
+func uidsOf(t *testing.T, b []byte) (class, instance, seriesUID string) {
 	t.Helper()
 	h, err := header.Read(bytes.NewReader(b), int64(len(b)))
 	if err != nil {
@@ -25,8 +25,8 @@ func uidsOf(t *testing.T, b []byte) (class, instance, series string) {
 	}
 	class, _ = h.UID(header.SOPClassUID)
 	instance, _ = h.UID(header.SOPInstanceUID)
-	series, _ = h.UID(header.SeriesUID)
-	return class, instance, series
+	seriesUID, _ = h.UID(header.SeriesUID)
+	return class, instance, seriesUID
 }
 
 // TestServeStoresEveryPartAsSent guards the plain case: a study of seven
@@ -54,9 +54,9 @@ func TestServeStoresEveryPartAsSent(t *testing.T) {
 	}
 	got := r.sink.stored()
 	for i, b := range bodies {
-		class, instance, series := uidsOf(t, b)
+		class, instance, seriesUID := uidsOf(t, b)
 		want := storedItem{class: class, instance: instance,
-			url: "http://archive.test/tenants/lab1/dicom-web/studies/" + ctStudy + "/series/" + series + "/instances/" + instance}
+			url: "http://archive.test/tenants/lab1/dicom-web/studies/" + ctStudy + "/series/" + seriesUID + "/instances/" + instance}
 		if a.stored[i] != want {
 			t.Errorf("item %d: %+v, want %+v", i, a.stored[i], want)
 		}
@@ -66,7 +66,7 @@ func TestServeStoresEveryPartAsSent(t *testing.T) {
 		told := r.sink.told[i]
 		if told.Receiver != "web" || told.SOPInstanceUID != instance || told.SOPClassUID != class ||
 			told.Caller.Address != "192.0.2.7:51234" || told.Association != "req-1" || told.TransferSyntaxUID == "" ||
-			told.StudyUID != ctStudy || told.SeriesUID != series {
+			told.StudyUID != ctStudy || told.SeriesUID != seriesUID {
 			t.Errorf("part %d was told as %+v", i, told)
 		}
 	}

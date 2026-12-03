@@ -7,15 +7,15 @@ import (
 )
 
 // What a store keeps of a held instance is what no other row gives: a
-// store keeps neither the storage, which is its scan's, nor its key while
-// that is the layout's key of its scan and UID, the only key a commit is
-// given (ScanCommit.Validate). At ten million instances the key alone was
+// store keeps neither the storage, which is its series', nor its key while
+// that is the layout's key of its series and UID, the only key a commit is
+// given (SeriesCommit.Validate). At ten million instances the key alone was
 // about 1.2 GB of rows, a hundred and twenty bytes an instance made again
 // from four strings the read has at hand.
 
 // InstanceKey returns an instance's key on its storage from what a store
 // keeps of it: stored when a store kept a key, which only a row from before
-// this rule holds, and otherwise the layout's key of the scan at p and the
+// this rule holds, and otherwise the layout's key of the series at p and the
 // instance's UID.
 func InstanceKey(p label.Path, sopInstanceUID, stored string) (string, error) {
 	if stored != "" {

@@ -41,7 +41,7 @@ func (x *webRequest) frames(ctx context.Context) error {
 	in := *t.instance
 	ls := x.newLines()
 	defer ls.closeAll()
-	sl, err := ls.of(ctx, t.scan)
+	sl, err := ls.of(ctx, t.series)
 	if err != nil {
 		return x.fail(err)
 	}
@@ -111,7 +111,7 @@ func (x *webRequest) frames(ctx context.Context) error {
 		_ = body.Close()
 		if err != nil {
 			x.c.mismatched(ctx, src.Mismatch, err)
-			return stream.end(instanceFailure(err, pathOf(t.scan)), i)
+			return stream.end(instanceFailure(err, pathOf(t.series)), i)
 		}
 		if part == nil {
 			// A frame of no bytes still has its part.
@@ -140,7 +140,7 @@ type plannedFrame struct {
 // (framesOf). A list of more frames than the instance has is refused with
 // 400; a number past its frames is NotFound; a range outside the instance,
 // or a checksum not in its form, is data loss.
-func (s *metaSource) planFrames(ctx context.Context, held tenant.ScanInstance, line sidecar.Instance, numbers []int) (string, []plannedFrame, error) {
+func (s *metaSource) planFrames(ctx context.Context, held tenant.SeriesInstance, line sidecar.Instance, numbers []int) (string, []plannedFrame, error) {
 	all, err := s.framesOf(ctx, held, line)
 	if err != nil {
 		return "", nil, err

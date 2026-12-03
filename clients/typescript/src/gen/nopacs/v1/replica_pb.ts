@@ -20,7 +20,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/replica.proto.
  */
 export const file_nopacs_v1_replica: GenFile = /*@__PURE__*/
-  fileDesc("Chdub3BhY3MvdjEvcmVwbGljYS5wcm90bxIJbm9wYWNzLnYxIl0KE0xpc3RSZXBsaWNhc1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEg8KB3ByaW1hcnkYAiABKAkSEQoJcGFnZV9zaXplGAMgASgFEhIKCnBhZ2VfdG9rZW4YBCABKAkiWwoUTGlzdFJlcGxpY2FzUmVzcG9uc2USKgoIcmVwbGljYXMYASADKAsyGC5ub3BhY3MudjEuUmVwbGljYVN0YXR1cxIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkiSAoUQXR0YWNoUmVwbGljYVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEg8KB3JlcGxpY2EYAiABKAkSDwoHcHJpbWFyeRgDIAEoCSJeChVBdHRhY2hSZXBsaWNhUmVzcG9uc2USIwoHc3RvcmFnZRgBIAEoCzISLm5vcGFjcy52MS5TdG9yYWdlEiAKCGJhY2tmaWxsGAIgASgLMg4ubm9wYWNzLnYxLkpvYiJnChREZXRhY2hSZXBsaWNhUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDwoHcmVwbGljYRgCIAEoCRIWCg5hYmFuZG9uX3B1cmdlcxgDIAEoCBIWCg5hYmFuZG9uX3JlYXNvbhgEIAEoCSI8ChVEZXRhY2hSZXBsaWNhUmVzcG9uc2USIwoHc3RvcmFnZRgBIAEoCzISLm5vcGFjcy52MS5TdG9yYWdlIjkKFkJhY2tmaWxsUmVwbGljYVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEg8KB3JlcGxpY2EYAiABKAkiNgoXQmFja2ZpbGxSZXBsaWNhUmVzcG9uc2USGwoDam9iGAEgASgLMg4ubm9wYWNzLnYxLkpvYiJdCg1SZXBhaXJSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIPCgdzdG9yYWdlGAIgASgJEgwKBGZyb20YAyABKAkSEAoIZmluZGluZ3MYBCADKAkSCwoDYWxsGAUgASgIIi0KDlJlcGFpclJlc3BvbnNlEhsKA2pvYhgBIAEoCzIOLm5vcGFjcy52MS5Kb2IitAEKDVJlY2FsbFJlcXVlc3QSDgoGdGVuYW50GAEgASgJEhUKDXN1YmplY3RfbGFiZWwYAiABKAkSFQoNc2Vzc2lvbl9sYWJlbBgDIAEoCRISCgpzY2FuX2xhYmVsGAQgASgJEg8KB3N0b3JhZ2UYBSABKAkSDAoEZGF5cxgGIAEoBRIVCg12YWxpZGF0ZV9vbmx5GAcgASgIEg8KB2NvbmZpcm0YCCABKAkSCgoCaWQYCSABKAkiugEKDlJlY2FsbFJlc3BvbnNlEhAKCHN0b3JhZ2VzGAEgAygJEg8KB29iamVjdHMYAiABKAMSDQoFYnl0ZXMYAyABKAMSFgoOb2JqZWN0c19vbmxpbmUYBCABKAMSGQoRb2JqZWN0c19yZWNhbGxpbmcYBSABKAMSGQoRb2JqZWN0c19yZXF1ZXN0ZWQYBiABKAMSFwoPYnl0ZXNfcmVxdWVzdGVkGAcgASgDEg8KB2NvbmZpcm0YCCABKAki0gEKFFN3aXRjaFN0b3JhZ2VSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIPCgdwcmltYXJ5GAIgASgJEg8KB3JlcGxpY2EYAyABKAkSFQoNdmFsaWRhdGVfb25seRgEIAEoCBIwCg1kcmFpbl90aW1lb3V0GAUgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEg8KB2NvbmZpcm0YBiABKAkSGQoRc2tpcF92ZXJpZmljYXRpb24YByABKAgSEwoLc2tpcF9yZWFzb24YCCABKAki0QIKFVN3aXRjaFN0b3JhZ2VSZXNwb25zZRINCgVyZWFkeRgBIAEoCBIQCghibG9ja2VycxgCIAMoCRIVCg1zY2Fuc19wZW5kaW5nGAMgASgDEhEKCXJlY2VpdmVycxgEIAMoCRIjCgdwcmltYXJ5GAUgASgLMhIubm9wYWNzLnYxLlN0b3JhZ2USIwoHcmVwbGljYRgGIAEoCzISLm5vcGFjcy52MS5TdG9yYWdlEigKBXBhdXNlGAcgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEhwKFGFzc29jaWF0aW9uc19yZWZ1c2VkGAggASgDEi8KC3N3aXRjaF90aW1lGAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIPCgdjb25maXJtGAogASgJEhkKEXN3aXRjaF9nZW5lcmF0aW9uGAsgASgDImEKE1ZlcmlmeVNhbXBsZVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEg8KB3N0b3JhZ2UYAiABKAkSDQoFY291bnQYAyABKAUSEQoEc2VlZBgEIAEoA0gAiAEBQgcKBV9zZWVkIrsBCg1TYW1wbGVkT2JqZWN0EgsKA2tleRgBIAEoCRISCgpzaXplX2J5dGVzGAIgASgDEg4KBnNoYTI1NhgDIAEoCRITCgtpbnN0YW5jZV9pZBgEIAEoCRIQCghyZXZpc2lvbhgFIAEoBRIVCg1zdWJqZWN0X2xhYmVsGAYgASgJEhUKDXNlc3Npb25fbGFiZWwYByABKAkSEgoKc2Nhbl9sYWJlbBgIIAEoCRIQCgh3aXRoaGVsZBgJIAEoCCJVChRWZXJpZnlTYW1wbGVSZXNwb25zZRIpCgdvYmplY3RzGAEgAygLMhgubm9wYWNzLnYxLlNhbXBsZWRPYmplY3QSEgoKcG9wdWxhdGlvbhgCIAEoAzKuBQoOUmVwbGljYVNlcnZpY2USVAoMTGlzdFJlcGxpY2FzEh4ubm9wYWNzLnYxLkxpc3RSZXBsaWNhc1JlcXVlc3QaHy5ub3BhY3MudjEuTGlzdFJlcGxpY2FzUmVzcG9uc2UiA5ACARJXCg1BdHRhY2hSZXBsaWNhEh8ubm9wYWNzLnYxLkF0dGFjaFJlcGxpY2FSZXF1ZXN0GiAubm9wYWNzLnYxLkF0dGFjaFJlcGxpY2FSZXNwb25zZSIDkAICElcKDURldGFjaFJlcGxpY2ESHy5ub3BhY3MudjEuRGV0YWNoUmVwbGljYVJlcXVlc3QaIC5ub3BhY3MudjEuRGV0YWNoUmVwbGljYVJlc3BvbnNlIgOQAgISXQoPQmFja2ZpbGxSZXBsaWNhEiEubm9wYWNzLnYxLkJhY2tmaWxsUmVwbGljYVJlcXVlc3QaIi5ub3BhY3MudjEuQmFja2ZpbGxSZXBsaWNhUmVzcG9uc2UiA5ACAhJCCgZSZXBhaXISGC5ub3BhY3MudjEuUmVwYWlyUmVxdWVzdBoZLm5vcGFjcy52MS5SZXBhaXJSZXNwb25zZSIDkAICEkIKBlJlY2FsbBIYLm5vcGFjcy52MS5SZWNhbGxSZXF1ZXN0Ghkubm9wYWNzLnYxLlJlY2FsbFJlc3BvbnNlIgOQAgISVwoNU3dpdGNoU3RvcmFnZRIfLm5vcGFjcy52MS5Td2l0Y2hTdG9yYWdlUmVxdWVzdBogLm5vcGFjcy52MS5Td2l0Y2hTdG9yYWdlUmVzcG9uc2UiA5ACAhJUCgxWZXJpZnlTYW1wbGUSHi5ub3BhY3MudjEuVmVyaWZ5U2FtcGxlUmVxdWVzdBofLm5vcGFjcy52MS5WZXJpZnlTYW1wbGVSZXNwb25zZSIDkAIBYgZwcm90bzM", [file_google_protobuf_duration, file_google_protobuf_timestamp, file_nopacs_v1_job, file_nopacs_v1_storage]);
+  fileDesc("Chdub3BhY3MvdjEvcmVwbGljYS5wcm90bxIJbm9wYWNzLnYxIl0KE0xpc3RSZXBsaWNhc1JlcXVlc3QSDgoGdGVuYW50GAEgASgJEg8KB3ByaW1hcnkYAiABKAkSEQoJcGFnZV9zaXplGAMgASgFEhIKCnBhZ2VfdG9rZW4YBCABKAkiWwoUTGlzdFJlcGxpY2FzUmVzcG9uc2USKgoIcmVwbGljYXMYASADKAsyGC5ub3BhY3MudjEuUmVwbGljYVN0YXR1cxIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkiSAoUQXR0YWNoUmVwbGljYVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEg8KB3JlcGxpY2EYAiABKAkSDwoHcHJpbWFyeRgDIAEoCSJeChVBdHRhY2hSZXBsaWNhUmVzcG9uc2USIwoHc3RvcmFnZRgBIAEoCzISLm5vcGFjcy52MS5TdG9yYWdlEiAKCGJhY2tmaWxsGAIgASgLMg4ubm9wYWNzLnYxLkpvYiJnChREZXRhY2hSZXBsaWNhUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDwoHcmVwbGljYRgCIAEoCRIWCg5hYmFuZG9uX3B1cmdlcxgDIAEoCBIWCg5hYmFuZG9uX3JlYXNvbhgEIAEoCSI8ChVEZXRhY2hSZXBsaWNhUmVzcG9uc2USIwoHc3RvcmFnZRgBIAEoCzISLm5vcGFjcy52MS5TdG9yYWdlIjkKFkJhY2tmaWxsUmVwbGljYVJlcXVlc3QSDgoGdGVuYW50GAEgASgJEg8KB3JlcGxpY2EYAiABKAkiNgoXQmFja2ZpbGxSZXBsaWNhUmVzcG9uc2USGwoDam9iGAEgASgLMg4ubm9wYWNzLnYxLkpvYiJdCg1SZXBhaXJSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIPCgdzdG9yYWdlGAIgASgJEgwKBGZyb20YAyABKAkSEAoIZmluZGluZ3MYBCADKAkSCwoDYWxsGAUgASgIIi0KDlJlcGFpclJlc3BvbnNlEhsKA2pvYhgBIAEoCzIOLm5vcGFjcy52MS5Kb2IitAEKDVJlY2FsbFJlcXVlc3QSDgoGdGVuYW50GAEgASgJEhUKDXBhdGllbnRfbGFiZWwYAiABKAkSEwoLc3R1ZHlfbGFiZWwYAyABKAkSFAoMc2VyaWVzX2xhYmVsGAQgASgJEg8KB3N0b3JhZ2UYBSABKAkSDAoEZGF5cxgGIAEoBRIVCg12YWxpZGF0ZV9vbmx5GAcgASgIEg8KB2NvbmZpcm0YCCABKAkSCgoCaWQYCSABKAkiugEKDlJlY2FsbFJlc3BvbnNlEhAKCHN0b3JhZ2VzGAEgAygJEg8KB29iamVjdHMYAiABKAMSDQoFYnl0ZXMYAyABKAMSFgoOb2JqZWN0c19vbmxpbmUYBCABKAMSGQoRb2JqZWN0c19yZWNhbGxpbmcYBSABKAMSGQoRb2JqZWN0c19yZXF1ZXN0ZWQYBiABKAMSFwoPYnl0ZXNfcmVxdWVzdGVkGAcgASgDEg8KB2NvbmZpcm0YCCABKAki0gEKFFN3aXRjaFN0b3JhZ2VSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIPCgdwcmltYXJ5GAIgASgJEg8KB3JlcGxpY2EYAyABKAkSFQoNdmFsaWRhdGVfb25seRgEIAEoCBIwCg1kcmFpbl90aW1lb3V0GAUgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEg8KB2NvbmZpcm0YBiABKAkSGQoRc2tpcF92ZXJpZmljYXRpb24YByABKAgSEwoLc2tpcF9yZWFzb24YCCABKAki0gIKFVN3aXRjaFN0b3JhZ2VSZXNwb25zZRINCgVyZWFkeRgBIAEoCBIQCghibG9ja2VycxgCIAMoCRIWCg5zZXJpZXNfcGVuZGluZxgDIAEoAxIRCglyZWNlaXZlcnMYBCADKAkSIwoHcHJpbWFyeRgFIAEoCzISLm5vcGFjcy52MS5TdG9yYWdlEiMKB3JlcGxpY2EYBiABKAsyEi5ub3BhY3MudjEuU3RvcmFnZRIoCgVwYXVzZRgHIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbhIcChRhc3NvY2lhdGlvbnNfcmVmdXNlZBgIIAEoAxIvCgtzd2l0Y2hfdGltZRgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDwoHY29uZmlybRgKIAEoCRIZChFzd2l0Y2hfZ2VuZXJhdGlvbhgLIAEoAyJhChNWZXJpZnlTYW1wbGVSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIPCgdzdG9yYWdlGAIgASgJEg0KBWNvdW50GAMgASgFEhEKBHNlZWQYBCABKANIAIgBAUIHCgVfc2VlZCK7AQoNU2FtcGxlZE9iamVjdBILCgNrZXkYASABKAkSEgoKc2l6ZV9ieXRlcxgCIAEoAxIOCgZzaGEyNTYYAyABKAkSEwoLaW5zdGFuY2VfaWQYBCABKAkSEAoIcmV2aXNpb24YBSABKAUSFQoNcGF0aWVudF9sYWJlbBgGIAEoCRITCgtzdHVkeV9sYWJlbBgHIAEoCRIUCgxzZXJpZXNfbGFiZWwYCCABKAkSEAoId2l0aGhlbGQYCSABKAgiVQoUVmVyaWZ5U2FtcGxlUmVzcG9uc2USKQoHb2JqZWN0cxgBIAMoCzIYLm5vcGFjcy52MS5TYW1wbGVkT2JqZWN0EhIKCnBvcHVsYXRpb24YAiABKAMyrgUKDlJlcGxpY2FTZXJ2aWNlElQKDExpc3RSZXBsaWNhcxIeLm5vcGFjcy52MS5MaXN0UmVwbGljYXNSZXF1ZXN0Gh8ubm9wYWNzLnYxLkxpc3RSZXBsaWNhc1Jlc3BvbnNlIgOQAgESVwoNQXR0YWNoUmVwbGljYRIfLm5vcGFjcy52MS5BdHRhY2hSZXBsaWNhUmVxdWVzdBogLm5vcGFjcy52MS5BdHRhY2hSZXBsaWNhUmVzcG9uc2UiA5ACAhJXCg1EZXRhY2hSZXBsaWNhEh8ubm9wYWNzLnYxLkRldGFjaFJlcGxpY2FSZXF1ZXN0GiAubm9wYWNzLnYxLkRldGFjaFJlcGxpY2FSZXNwb25zZSIDkAICEl0KD0JhY2tmaWxsUmVwbGljYRIhLm5vcGFjcy52MS5CYWNrZmlsbFJlcGxpY2FSZXF1ZXN0GiIubm9wYWNzLnYxLkJhY2tmaWxsUmVwbGljYVJlc3BvbnNlIgOQAgISQgoGUmVwYWlyEhgubm9wYWNzLnYxLlJlcGFpclJlcXVlc3QaGS5ub3BhY3MudjEuUmVwYWlyUmVzcG9uc2UiA5ACAhJCCgZSZWNhbGwSGC5ub3BhY3MudjEuUmVjYWxsUmVxdWVzdBoZLm5vcGFjcy52MS5SZWNhbGxSZXNwb25zZSIDkAICElcKDVN3aXRjaFN0b3JhZ2USHy5ub3BhY3MudjEuU3dpdGNoU3RvcmFnZVJlcXVlc3QaIC5ub3BhY3MudjEuU3dpdGNoU3RvcmFnZVJlc3BvbnNlIgOQAgISVAoMVmVyaWZ5U2FtcGxlEh4ubm9wYWNzLnYxLlZlcmlmeVNhbXBsZVJlcXVlc3QaHy5ub3BhY3MudjEuVmVyaWZ5U2FtcGxlUmVzcG9uc2UiA5ACAWIGcHJvdG8z", [file_google_protobuf_duration, file_google_protobuf_timestamp, file_nopacs_v1_job, file_nopacs_v1_storage]);
 
 /**
  * ListReplicasRequest asks for a page of a tenant's replicas.
@@ -301,7 +301,7 @@ export type RepairRequest = Message<"nopacs.v1.RepairRequest"> & {
 
   /**
    * The name of the replica to read the good bytes from. Empty for any
-   * replica of the storage in step for each object's scan, online ones
+   * replica of the storage in step for each object's series, online ones
    * first.
    *
    * @generated from field: string from = 3;
@@ -368,26 +368,26 @@ export type RecallRequest = Message<"nopacs.v1.RecallRequest"> & {
   tenant: string;
 
   /**
-   * The subject's label. Required.
+   * The patient's label. Required.
    *
-   * @generated from field: string subject_label = 2;
+   * @generated from field: string patient_label = 2;
    */
-  subjectLabel: string;
+  patientLabel: string;
 
   /**
-   * The label of the session of the subject. Empty for the whole subject.
+   * The label of the study of the patient. Empty for the whole patient.
    *
-   * @generated from field: string session_label = 3;
+   * @generated from field: string study_label = 3;
    */
-  sessionLabel: string;
+  studyLabel: string;
 
   /**
-   * The label of the scan of the session. Empty for the whole session;
-   * needs session_label.
+   * The label of the series of the study. Empty for the whole study;
+   * needs study_label.
    *
-   * @generated from field: string scan_label = 4;
+   * @generated from field: string series_label = 4;
    */
-  scanLabel: string;
+  seriesLabel: string;
 
   /**
    * The name of the archive-tier storage to recall from. Empty for each
@@ -421,7 +421,7 @@ export type RecallRequest = Message<"nopacs.v1.RecallRequest"> & {
   confirm: string;
 
   /**
-   * The stable id of the subject, session or scan recalled, instead of its labels: one or the other,
+   * The stable id of the patient, study or series recalled, instead of its labels: one or the other,
    * never both.
    *
    * @generated from field: string id = 9;
@@ -609,7 +609,7 @@ export type SwitchStorageResponse = Message<"nopacs.v1.SwitchStorageResponse"> &
 
   /**
    * What stands in the way, in words for a person, from a fixed set of
-   * phrases the server has, such as "replica not in step: 12 scans",
+   * phrases the server has, such as "replica not in step: 12 series",
    * "records owed to the replica", "no clean scrub of the replica since
    * its backfill", "no empty compare from the replica" or "correction
    * prepared"; each at most 256 bytes. Empty when ready.
@@ -619,12 +619,12 @@ export type SwitchStorageResponse = Message<"nopacs.v1.SwitchStorageResponse"> &
   blockers: string[];
 
   /**
-   * The scans not in step on the replica now (with validate_only), or
+   * The series not in step on the replica now (with validate_only), or
    * that the drain copied (without it).
    *
-   * @generated from field: int64 scans_pending = 3;
+   * @generated from field: int64 series_pending = 3;
    */
-  scansPending: bigint;
+  seriesPending: bigint;
 
   /**
    * The names of the receivers whose data, or a route of whose, goes to the
@@ -789,25 +789,25 @@ export type SampledObject = Message<"nopacs.v1.SampledObject"> & {
   revision: number;
 
   /**
-   * The label of its subject.
+   * The label of its patient.
    *
-   * @generated from field: string subject_label = 6;
+   * @generated from field: string patient_label = 6;
    */
-  subjectLabel: string;
+  patientLabel: string;
 
   /**
-   * The label of its session.
+   * The label of its study.
    *
-   * @generated from field: string session_label = 7;
+   * @generated from field: string study_label = 7;
    */
-  sessionLabel: string;
+  studyLabel: string;
 
   /**
-   * The label of its scan.
+   * The label of its series.
    *
-   * @generated from field: string scan_label = 8;
+   * @generated from field: string series_label = 8;
    */
-  scanLabel: string;
+  seriesLabel: string;
 
   /**
    * Whether key and instance_id were left empty for this caller: a masked
@@ -843,7 +843,7 @@ export type VerifySampleResponse = Message<"nopacs.v1.VerifySampleResponse"> & {
 
   /**
    * How many instances the sample was drawn from: every instance of the
-   * storage, or, for a replica, of its scans in step.
+   * storage, or, for a replica, of its series in step.
    *
    * @generated from field: int64 population = 2;
    */
@@ -864,20 +864,20 @@ export const VerifySampleResponseSchema: GenMessage<VerifySampleResponse> = /*@_
  * objects from an archive-tier replica, and moves a tenant off a storage by
  * making a replica its primary.
  *
- * The copy. The transaction that publishes a change of a scan (a
+ * The copy. The transaction that publishes a change of a series (a
  * reception's commit, a replace's or a relabel's publish) also records the
- * scan as pending for each replica of its storage, so a crash between the
+ * series as pending for each replica of its storage, so a crash between the
  * commit and the copy forgets nothing. The server then copies each object
- * the scan's manifest names that the replica lacks, reading it through the
+ * the series' manifest names that the replica lacks, reading it through the
  * same check as every read (its length and SHA-256 against the catalog's),
  * putting it on the replica and verifying it there (read back, or the
  * store's own SHA-256 confirmation at the put where it gives one, S3's
  * x-amz-checksum-sha256), and puts the manifest and metadata last, so a
- * replica's scan is whole once its manifest is there. It never copies what
+ * replica's series is whole once its manifest is there. It never copies what
  * a delete hid. It runs behind the reception, at most the tenant's setting
  * replica.rate per replica (bytes per second, such as "64MiB"; built-in
- * default "64MiB"), and a replica that does not answer leaves its scans
- * pending and never refuses a sender. So until a scan is in step its only
+ * default "64MiB"), and a replica that does not answer leaves its series
+ * pending and never refuses a sender. So until a series is in step its only
  * copy is the primary's: the lag (ReplicaStatus.lag) is shown, in the
  * status, in a metric, and by an EVENT_TYPE_REPLICA_BEHIND event past the
  * tenant's setting replica.lag-alert (a period such as "1h", from "1m" to
@@ -885,7 +885,7 @@ export const VerifySampleResponseSchema: GenMessage<VerifySampleResponse> = /*@_
  *
  * Reads. The one path that opens an archived instance for every read (a
  * download, DICOMweb, frames, DataService.ReadFiles, a send, a deid job)
- * tries the primary, and turns to a replica in step for that scan at the
+ * tries the primary, and turns to a replica in step for that series at the
  * catalog's manifest when the primary's object is marked damaged or
  * missing, answers not found or not online, or its storage does not answer.
  * It turns before the first byte, never midway: bytes a reader already has
@@ -894,7 +894,7 @@ export const VerifySampleResponseSchema: GenMessage<VerifySampleResponse> = /*@_
  * once; once the check confirms it, every later read goes to the replica.
  * The bytes from a replica are checked against the catalog's SHA-256 as the
  * primary's are, so no answer field changes; the audit entry and a metric
- * say which storage served. A replica not in step for a scan is never read
+ * say which storage served. A replica not in step for a series is never read
  * for it: the answer is the primary's error.
  *
  * Repair. A replica's damaged or missing object is copied again from the
@@ -970,7 +970,7 @@ export const ReplicaService: GenService<{
   /**
    * AttachReplica makes an existing storage of the tenant a replica of a
    * primary and queues a replicate job (ReplicateJob) that copies what the
-   * primary holds; scans archived from then on are copied as they come.
+   * primary holds; series archived from then on are copied as they come.
    * The copy never takes an object of a correction whose purge has
    * started, and a purge running when the replica is attached adds it to
    * its set of copies, so a withdrawal in progress also covers whatever
@@ -1008,7 +1008,7 @@ export const ReplicaService: GenService<{
   },
   /**
    * DetachReplica makes a replica an ordinary storage again: copying to it
-   * stops, its replicate jobs are canceled, its state per scan and the
+   * stops, its replicate jobs are canceled, its state per series and the
    * records owed to it are dropped, and reads no longer turn to it. It
    * deletes nothing: the files it holds stay where they are, and since the
    * catalog names none of them, StorageService.DeleteStorage may then
@@ -1073,7 +1073,7 @@ export const ReplicaService: GenService<{
   /**
    * Repair queues a repair job (RepairJob) that puts back on a primary the
    * objects scrubs found missing or damaged there, each read whole from a
-   * replica in step for its scan and checked against the catalog's length
+   * replica in step for its series and checked against the catalog's length
    * and SHA-256. The damaged object's size and found SHA-256 are recorded
    * first (they stay on its finding); then exactly the bytes the catalog
    * names are put at the same key, so no key ever holds bytes other than
@@ -1113,7 +1113,7 @@ export const ReplicaService: GenService<{
   },
   /**
    * Recall asks an archive-tier storage to bring back the objects of a
-   * subject, a session of it or a scan of that, for recall_days, so a
+   * patient, a study of it or a series of that, for recall_days, so a
    * later read or job finds them online; or, with validate_only, answers
    * how many objects and bytes it would recall and how many are online or
    * being recalled already, and a confirm token, asking nothing of the
@@ -1139,8 +1139,8 @@ export const ReplicaService: GenService<{
    * a storage's recall_days asked by an operator), invalid (also a label
    * that does not pass the label rule, a level named without the one above
    * it, days outside 0 to 365, a confirm token with validate_only or none
-   * without it), not found (the tenant holds no such subject, session or
-   * scan, or no storage of that name; a tenant that does not exist, for a
+   * without it), not found (the tenant holds no such patient, study or
+   * series, or no storage of that name; a tenant that does not exist, for a
    * caller who may list every tenant), precondition (the confirm token
    * does not match what the recall would now ask for, or is more than an
    * hour old; a storage named that is not of the archive tier or holds
@@ -1169,7 +1169,7 @@ export const ReplicaService: GenService<{
    * ReleaseHold that touch it wait or are answered UNAVAILABLE with the
    * reason STORAGE_SWITCHING (access.proto). Reads go on: a read begun
    * before the swap finishes on the old place, whole. Then the copy drains
-   * every scan pending for the replica and every record owed to it; then
+   * every series pending for the replica and every record owed to it; then
    * the server takes the owner record on the replica's place; then one
    * transaction swaps the two storages' places and raises both storages'
    * switch_generation: the primary's name, which the catalog, the
@@ -1179,11 +1179,11 @@ export const ReplicaService: GenService<{
    * of each name move with its place (the primary's become the replica's,
    * and the replica's, if any, the primary's), the instance marks those
    * findings set are lifted, since reads now go to the new place, which
-   * the switch's checks read whole, and every scan is recorded in step on
+   * the switch's checks read whole, and every series is recorded in step on
    * the replica's new place, which held the primary's bytes until the
-   * pause. Every scan committed before the pause is in step on the new
+   * pause. Every series committed before the pause is in step on the new
    * place before the swap, or the switch is refused and every write
-   * resumes on the old place as before; every scan after it lands on the
+   * resumes on the old place as before; every series after it lands on the
    * new place; the associations refused meanwhile are counted.
    *
    * The switch is recorded in the tenant's database when it is accepted,
@@ -1215,7 +1215,7 @@ export const ReplicaService: GenService<{
    * Role: admin on the tenant.
    * Audit: one entry in the tenant's log, with the primary's name as its
    * object, and the replica's name, validate_only, skip_verification and
-   * its reason, the scans drained and the associations refused in details;
+   * its reason, the series drained and the associations refused in details;
    * a switch that ends after its call writes another, made by the server.
    * Errors: unauthenticated, permission denied (no grant; also a tenant that
    * does not exist, for a caller who may not list every tenant), invalid
@@ -1228,7 +1228,7 @@ export const ReplicaService: GenService<{
    * used token whose switch was refused, with that refusal's phrase; the
    * replica is not a replica of the primary, or is of the archive tier;
    * no clean scrub or no empty compare of the replica, without
-   * skip_verification; a scan or a record still not on it when
+   * skip_verification; a series or a record still not on it when
    * drain_timeout passed; a correction of the primary prepared; a rebuild
    * of the tenant or another switch running; a scrub finding that holds on
    * the replica; the tenant moved or fenced, with the reason TENANT_MOVED
@@ -1249,7 +1249,7 @@ export const ReplicaService: GenService<{
    * each with its key, size and SHA-256 as the catalog holds them, so a
    * tool outside the server can read those objects straight from the
    * storage, hash and decode them, and compare. For a replica, only the
-   * objects of scans in step on it are sampled. Each call draws a new
+   * objects of series in step on it are sampled. Each call draws a new
    * sample unless it gives a seed: the same seed over the same population
    * answers the same sample, so a check can be repeated. It reads no
    * object itself.

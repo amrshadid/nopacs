@@ -51,7 +51,7 @@ const (
 	benchEventPayload = `{"reception":"rc0123456789","receiver":"dimse","arrival":1,"step":"archived",` +
 		`"counts":{"files_received":3000,"bytes_received":1572864000,"files_archived":3000,"bytes_archived":1572864000,` +
 		`"files_duplicate":0,"bytes_duplicate":0,"files_quarantined":0,"bytes_quarantined":0,"files_released":0},` +
-		`"subject_label":"sub-0001","session_label":"ses-0001","retry_of":""}`
+		`"patient_label":"pat-0001","study_label":"stu-0001","retry_of":""}`
 )
 
 // BenchmarkReadEventsPage measures reading a page of 1000 events from a

@@ -8,7 +8,7 @@ package nopacs.v1;
 import "nopacs/v1/catalog.proto";
 import "nopacs/v1/job.proto";
 
-// SearchService finds the subjects, sessions and scans of a tenant by a
+// SearchService finds the patients, studies and series of a tenant by a
 // condition on the values their files hold, in the condition language a
 // receiver's routing rules are written in. It reads the tenant's database
 // alone, never a storage.
@@ -19,29 +19,29 @@ import "nopacs/v1/job.proto";
 //	  and SliceThickness between 0.8 and 1.2
 //
 // Its leaves compare an attribute (a DICOM keyword or tag) or a catalog
-// field (session.date, subject.label, calling_ae, called_ae,
-// session.receiver) with a value: =, == (exact), !=, in, <, <=, >, >=,
+// field (study.date, patient.label, calling_ae, called_ae,
+// study.receiver) with a value: =, == (exact), !=, in, <, <=, >, >=,
 // between, prefix, like (with "*" and "?"), contains, words, present and
 // absent; "and", "or" and "not" join them. "has" and "every" reach across
-// levels: `has scan (Modality == "CT")` asks of a session that it holds a
-// scan of that modality, `every scan (...)` that all its scans meet a
-// condition, and the same of a subject's sessions. A text comparison with
+// levels: `has series (Modality == "CT")` asks of a study that it holds a
+// series of that modality, `every series (...)` that all its series meet a
+// condition, and the same of a patient's studies. A text comparison with
 // "=" ignores case and accents; "==" does not.
 //
-// What is searchable. The search tables hold, for each scan, a column for
+// What is searchable. The search tables hold, for each series, a column for
 // each attribute listed by ListSearchAttributes, read from the header of the
-// scan's file with the lowest SOP Instance UID as the archive keeps it (de-
+// series' file with the lowest SOP Instance UID as the archive keeps it (de-
 // identified, never the original a profile changed), so a series is
 // described by one of its files: an attribute that varies inside a series
-// describes that file. A session's date, its receiver and AE titles, and a
-// subject's label are the catalog's.
+// describes that file. A study's date, its receiver and AE titles, and a
+// patient's label are the catalog's.
 //
 // Indexes. A search is refused as invalid, with a message that names the
 // attribute to index, unless an index serves it: an "and" is served when one
 // of its parts is, an "or" when every part is, and a "not" alone never; a
 // "contains", "words" or a "like" pattern needs three characters in a row
 // between its wildcards; "matches" is for routing and is never served. So a
-// page costs about the same at ten thousand scans as at ten million, and a
+// page costs about the same at ten thousand series as at ten million, and a
 // client learns at once what cannot be asked.
 //
 // Pages, counts and facets. A page is of the rows of one level in the order
@@ -53,17 +53,17 @@ import "nopacs/v1/job.proto";
 // precondition failure that names the setting.
 //
 // Masked keys. A key that may not learn original values (access.proto, masked
-// keys) never finds a scan archived as received, nor a session holding one:
+// keys) never finds a series archived as received, nor a study holding one:
 // such rows match no condition, are in no count or facet, and are never
 // answered, since which rows a condition keeps would tell the values of the
 // files. Everything else is searched as for any key. The exclusion is of
 // whole rows, also for a condition on a label only.
 //
-// An attribute added to the search tables after scans were archived is
-// searchable once those scans have been read for it (a search job); a search
+// An attribute added to the search tables after series were archived is
+// searchable once those series have been read for it (a search job); a search
 // that names it before then is refused as a precondition failure.
 service SearchService {
-  // Search answers a page of the subjects, sessions or scans of a tenant that
+  // Search answers a page of the patients, studies or series of a tenant that
   // meet a condition, with a count and the values of one field when asked.
   //
   // Role: reader on the tenant.
@@ -97,8 +97,8 @@ service SearchService {
   }
 
   // BackfillAttribute makes the job (SearchBackfillJob) that fills the search
-  // tables for the scans archived before an attribute was added: it reads each
-  // scan's metadata file and writes the scan's search row as the archive
+  // tables for the series archived before an attribute was added: it reads each
+  // series' metadata file and writes the series' search row as the archive
   // writes it, then makes every attribute still being filled ready to search
   // and analyzes the table. The attribute named must be one of those being
   // filled. The job is the tenant's one at a time, resumes where it stood
@@ -121,7 +121,7 @@ service SearchService {
 }
 
 // BackfillAttributeRequest asks for the fill of an attribute added after
-// scans were archived.
+// series were archived.
 message BackfillAttributeRequest {
   // The tenant, by name. Required.
   string tenant = 1;
@@ -139,14 +139,14 @@ message BackfillAttributeResponse {
 
 // SearchLevel is the level whose rows a search lists.
 enum SearchLevel {
-  // Not given: scans.
+  // Not given: series.
   SEARCH_LEVEL_UNSPECIFIED = 0;
-  // The scans (series) that meet the condition.
-  SEARCH_LEVEL_SCAN = 1;
-  // The sessions (studies) that meet it.
-  SEARCH_LEVEL_SESSION = 2;
-  // The subjects that meet it.
-  SEARCH_LEVEL_SUBJECT = 3;
+  // The series that meet the condition.
+  SEARCH_LEVEL_SERIES = 1;
+  // The studies that meet it.
+  SEARCH_LEVEL_STUDY = 2;
+  // The patients that meet it.
+  SEARCH_LEVEL_PATIENT = 3;
 }
 
 // SearchRequest is a search.
@@ -154,7 +154,7 @@ message SearchRequest {
   // The tenant, by name. Required.
   string tenant = 1;
 
-  // The level whose rows are listed. Unspecified is scans.
+  // The level whose rows are listed. Unspecified is series.
   SearchLevel level = 2;
 
   // The condition, at most 4096 bytes, within the language's bounds (depth
@@ -182,14 +182,14 @@ message SearchRequest {
 
 // SearchResponse is a page of a search.
 message SearchResponse {
-  // The page's subjects, when the level is subject.
-  repeated Subject subjects = 1;
+  // The page's patients, when the level is patient.
+  repeated Patient patients = 1;
 
-  // The page's sessions, when the level is session.
-  repeated Session sessions = 2;
+  // The page's studies, when the level is study.
+  repeated Study studies = 2;
 
-  // The page's scans, when the level is scan.
-  repeated Scan scans = 3;
+  // The page's series, when the level is series.
+  repeated Series series = 3;
 
   // The token of the next page, empty after the last.
   string next_page_token = 4;
@@ -229,8 +229,8 @@ message ListSearchAttributesResponse {
   repeated SearchAttribute attributes = 1;
 
   // The catalog fields a condition can also name, each described as an
-  // attribute is: the session's date, receiver and application entity titles
-  // and the subject's label.
+  // attribute is: the study's date, receiver and application entity titles
+  // and the patient's label.
   repeated SearchCatalogField catalog_fields = 2;
 }
 
@@ -239,15 +239,15 @@ message SearchAttribute {
   // The attribute's DICOM keyword.
   string field = 1;
 
-  // Whether its column is filled for every scan: a search that names it
+  // Whether its column is filled for every series: a search that names it
   // before is refused.
   bool ready = 2;
 
-  // How many scans the last search backfill that covered the attribute could
+  // How many series the last search backfill that covered the attribute could
   // not read (their metadata was missing or not in its form): they hold no
   // value for it, so a fill that ended partial shows here. Zero when none, or
   // when no backfill covered it.
-  int64 scans_skipped = 3;
+  int64 series_skipped = 3;
 
   // What the attribute holds, in one line of plain words.
   string description = 4;
@@ -261,7 +261,7 @@ message SearchAttribute {
   // number, 2024-03-15 for a date, 09:30:00 for a time.
   string example = 6;
 
-  // Whether a scan may hold several values of it, a comparison holding when
+  // Whether a series may hold several values of it, a comparison holding when
   // one of them does (an image type, a person's name given in groups).
   bool multi = 7;
 }
@@ -269,10 +269,10 @@ message SearchAttribute {
 // SearchCatalogField is a field of the catalog a condition can name, beside
 // the attributes read from the files' headers.
 message SearchCatalogField {
-  // The field as a condition writes it, such as "session.date".
+  // The field as a condition writes it, such as "study.date".
   string field = 1;
 
-  // The level that holds it: "session" or "subject".
+  // The level that holds it: "study" or "patient".
   string level = 2;
 
   // What the field holds, in one line of plain words.

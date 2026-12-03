@@ -40,7 +40,7 @@ type InstanceProvenance struct {
 }
 
 // Provenance returns the facts of in that SendRefusal judges.
-func (in ScanInstance) Provenance() InstanceProvenance {
+func (in SeriesInstance) Provenance() InstanceProvenance {
 	return InstanceProvenance{Profile: in.Profile, PixelRiskAccepted: in.PixelRiskAccepted}
 }
 

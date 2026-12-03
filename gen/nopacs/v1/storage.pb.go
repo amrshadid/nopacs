@@ -420,12 +420,12 @@ func (StorageFault) EnumDescriptor() ([]byte, []int) {
 }
 
 // Storage is a place a tenant's archived files are written to. In this
-// version its keys form two trees, data/<subject>/<session>/<scan>/ for the
-// DICOM files, one object per instance, and meta/<subject>/<session>/<scan>/
-// for each scan's manifest and metadata, with the records of corrections
+// version its keys form two trees, data/<patient>/<study>/<series>/ for the
+// DICOM files, one object per instance, and meta/<patient>/<study>/<series>/
+// for each series' manifest and metadata, with the records of corrections
 // under meta/.corrections/ (CorrectionService) and of holds under
 // meta/.holds/ (RetentionService); labels never start with a dot, so these
-// are never a subject's tree. The catalog records each file's
+// are never a patient's tree. The catalog records each file's
 // place as a key, an offset and a length, so a later version may pack files
 // differently without changing what this API answers. It never carries a
 // secret.
@@ -628,9 +628,9 @@ func (*Storage_Directory) isStorage_Type() {}
 func (*Storage_S3) isStorage_Type() {}
 
 // ReplicaStatus is how far one replica is from its primary. A replica is
-// in step for a scan when it holds, verified, every object the scan's
+// in step for a series when it holds, verified, every object the series'
 // current manifest names, and that manifest; reads turn only to a replica
-// in step for the scan they read. The counts are kept in the tenant's
+// in step for the series they read. The counts are kept in the tenant's
 // database with each copy, so they are not counted per call.
 type ReplicaStatus struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -640,29 +640,29 @@ type ReplicaStatus struct {
 	Primary string `protobuf:"bytes,2,opt,name=primary,proto3" json:"primary,omitempty"`
 	// Its tier.
 	Tier StorageTier `protobuf:"varint,3,opt,name=tier,proto3,enum=nopacs.v1.StorageTier" json:"tier,omitempty"`
-	// The primary's scans it holds in step, at the manifest the catalog
+	// The primary's series it holds in step, at the manifest the catalog
 	// holds now.
-	ScansInStep int64 `protobuf:"varint,4,opt,name=scans_in_step,json=scansInStep,proto3" json:"scans_in_step,omitempty"`
-	// The scans waiting to be copied to it: archived, replaced or relabeled
+	SeriesInStep int64 `protobuf:"varint,4,opt,name=series_in_step,json=seriesInStep,proto3" json:"series_in_step,omitempty"`
+	// The series waiting to be copied to it: archived, replaced or relabeled
 	// on the primary since it was last in step for them, or never copied.
-	ScansPending int64 `protobuf:"varint,5,opt,name=scans_pending,json=scansPending,proto3" json:"scans_pending,omitempty"`
-	// The scans being copied to it now.
-	ScansCopying int64 `protobuf:"varint,6,opt,name=scans_copying,json=scansCopying,proto3" json:"scans_copying,omitempty"`
-	// The scans for which a scrub found an object of the replica missing or
+	SeriesPending int64 `protobuf:"varint,5,opt,name=series_pending,json=seriesPending,proto3" json:"series_pending,omitempty"`
+	// The series being copied to it now.
+	SeriesCopying int64 `protobuf:"varint,6,opt,name=series_copying,json=seriesCopying,proto3" json:"series_copying,omitempty"`
+	// The series for which a scrub found an object of the replica missing or
 	// damaged; the server copies those objects again from the primary,
 	// verified, unasked, since a replica is the server's own copy.
-	ScansDamaged int64 `protobuf:"varint,7,opt,name=scans_damaged,json=scansDamaged,proto3" json:"scans_damaged,omitempty"`
+	SeriesDamaged int64 `protobuf:"varint,7,opt,name=series_damaged,json=seriesDamaged,proto3" json:"series_damaged,omitempty"`
 	// The objects of the replica a scrub found missing or damaged and not
 	// yet copied again.
 	ObjectsDamaged int64 `protobuf:"varint,8,opt,name=objects_damaged,json=objectsDamaged,proto3" json:"objects_damaged,omitempty"`
-	// How long the oldest scan not in step has waited, measured by the
+	// How long the oldest series not in step has waited, measured by the
 	// server's clock from the commit that made it pending; zero when every
-	// scan is in step. Past the tenant's replica.lag-alert an
-	// EVENT_TYPE_REPLICA_BEHIND event is made. Until a scan is in step its
+	// series is in step. Past the tenant's replica.lag-alert an
+	// EVENT_TYPE_REPLICA_BEHIND event is made. Until a series is in step its
 	// only copy is the primary's.
 	Lag *durationpb.Duration `protobuf:"bytes,9,opt,name=lag,proto3" json:"lag,omitempty"`
-	// When the oldest scan not in step became pending. Absent when every
-	// scan is in step.
+	// When the oldest series not in step became pending. Absent when every
+	// series is in step.
 	OldestPendingTime *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=oldest_pending_time,json=oldestPendingTime,proto3" json:"oldest_pending_time,omitempty"`
 	// Whether the replica lies at the same S3 endpoint and in the same bucket
 	// as its primary (under another prefix, as two storages of a tenant must
@@ -671,7 +671,7 @@ type ReplicaStatus struct {
 	SharesBucket bool `protobuf:"varint,11,opt,name=shares_bucket,json=sharesBucket,proto3" json:"shares_bucket,omitempty"`
 	// Why the last copy to it, or read from it, failed, from a fixed list;
 	// STORAGE_FAULT_UNSPECIFIED when the last one succeeded. A replica that
-	// does not answer holds its scans pending: it never fails a reception.
+	// does not answer holds its series pending: it never fails a reception.
 	LastFault StorageFault `protobuf:"varint,12,opt,name=last_fault,json=lastFault,proto3,enum=nopacs.v1.StorageFault" json:"last_fault,omitempty"`
 	// When last_fault was seen. Absent with no fault.
 	LastFaultTime *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=last_fault_time,json=lastFaultTime,proto3" json:"last_fault_time,omitempty"`
@@ -736,30 +736,30 @@ func (x *ReplicaStatus) GetTier() StorageTier {
 	return StorageTier_STORAGE_TIER_UNSPECIFIED
 }
 
-func (x *ReplicaStatus) GetScansInStep() int64 {
+func (x *ReplicaStatus) GetSeriesInStep() int64 {
 	if x != nil {
-		return x.ScansInStep
+		return x.SeriesInStep
 	}
 	return 0
 }
 
-func (x *ReplicaStatus) GetScansPending() int64 {
+func (x *ReplicaStatus) GetSeriesPending() int64 {
 	if x != nil {
-		return x.ScansPending
+		return x.SeriesPending
 	}
 	return 0
 }
 
-func (x *ReplicaStatus) GetScansCopying() int64 {
+func (x *ReplicaStatus) GetSeriesCopying() int64 {
 	if x != nil {
-		return x.ScansCopying
+		return x.SeriesCopying
 	}
 	return 0
 }
 
-func (x *ReplicaStatus) GetScansDamaged() int64 {
+func (x *ReplicaStatus) GetSeriesDamaged() int64 {
 	if x != nil {
-		return x.ScansDamaged
+		return x.SeriesDamaged
 	}
 	return 0
 }
@@ -1938,15 +1938,15 @@ const file_nopacs_v1_storage_proto_rawDesc = "" +
 	"replica_of\x18\a \x01(\tR\treplicaOf\x12*\n" +
 	"\x04tier\x18\b \x01(\x0e2\x16.nopacs.v1.StorageTierR\x04tier\x12+\n" +
 	"\x11switch_generation\x18\t \x01(\x03R\x10switchGenerationB\x06\n" +
-	"\x04type\"\x98\x05\n" +
+	"\x04type\"\xa0\x05\n" +
 	"\rReplicaStatus\x12\x18\n" +
 	"\areplica\x18\x01 \x01(\tR\areplica\x12\x18\n" +
 	"\aprimary\x18\x02 \x01(\tR\aprimary\x12*\n" +
-	"\x04tier\x18\x03 \x01(\x0e2\x16.nopacs.v1.StorageTierR\x04tier\x12\"\n" +
-	"\rscans_in_step\x18\x04 \x01(\x03R\vscansInStep\x12#\n" +
-	"\rscans_pending\x18\x05 \x01(\x03R\fscansPending\x12#\n" +
-	"\rscans_copying\x18\x06 \x01(\x03R\fscansCopying\x12#\n" +
-	"\rscans_damaged\x18\a \x01(\x03R\fscansDamaged\x12'\n" +
+	"\x04tier\x18\x03 \x01(\x0e2\x16.nopacs.v1.StorageTierR\x04tier\x12$\n" +
+	"\x0eseries_in_step\x18\x04 \x01(\x03R\fseriesInStep\x12%\n" +
+	"\x0eseries_pending\x18\x05 \x01(\x03R\rseriesPending\x12%\n" +
+	"\x0eseries_copying\x18\x06 \x01(\x03R\rseriesCopying\x12%\n" +
+	"\x0eseries_damaged\x18\a \x01(\x03R\rseriesDamaged\x12'\n" +
 	"\x0fobjects_damaged\x18\b \x01(\x03R\x0eobjectsDamaged\x12+\n" +
 	"\x03lag\x18\t \x01(\v2\x19.google.protobuf.DurationR\x03lag\x12J\n" +
 	"\x13oldest_pending_time\x18\n" +

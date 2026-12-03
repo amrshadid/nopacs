@@ -107,7 +107,7 @@ func TestRacingRetriesAreAnsweredTheFirst(t *testing.T) {
 		c := newCorrectionArchive(t)
 		got := race(t, func() outcome {
 			return call(c.as(c.lab1Admin).retention.PlaceHold, &v1.PlaceHoldRequest{Tenant: "lab1",
-				Target: &v1.HoldTarget{SubjectLabel: c.subject}, Reason: "a lawsuit", IdempotencyKey: "race-h"})
+				Target: &v1.HoldTarget{PatientLabel: c.patient}, Reason: "a lawsuit", IdempotencyKey: "race-h"})
 		})
 		ids := map[string]bool{}
 		for i, o := range got {

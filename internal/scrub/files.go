@@ -18,39 +18,39 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// catalogView is what the catalog holds of a scan now: its manifest's
+// catalogView is what the catalog holds of a series now: its manifest's
 // checksum and its instances by SOP Instance UID, every one held whatever
 // the job's bound, since the manifest and the sidecar list them all.
 type catalogView struct {
 	manifestSHA256 tenant.SHA256
-	byUID          map[string]tenant.ScanInstance
-	byKey          map[string]tenant.ScanInstance
+	byUID          map[string]tenant.SeriesInstance
+	byKey          map[string]tenant.SeriesInstance
 	studyUID       string
 	seriesUID      string
 }
 
-// view reads the catalog's view of the scan; false when the catalog no
+// view reads the catalog's view of the series; false when the catalog no
 // longer holds it.
-func (s *scanCheck) view() (catalogView, bool, error) {
+func (s *seriesCheck) view() (catalogView, bool, error) {
 	u := s.u
 	ctx, cancel := context.WithTimeout(u.ctx, opTimeout)
 	defer cancel()
-	sc, err := u.p.CatalogScan(ctx, s.scan.Path)
+	sc, err := u.p.CatalogSeries(ctx, s.series.Path)
 	if fault.KindOf(err) == fault.NotFound {
 		return catalogView{}, false, nil
 	}
 	if err != nil {
 		return catalogView{}, false, err
 	}
-	ses, err := u.p.CatalogSession(ctx, s.scan.Path.Subject, s.scan.Path.Session)
+	ses, err := u.p.CatalogStudy(ctx, s.series.Path.Patient, s.series.Path.Study)
 	if err != nil {
 		return catalogView{}, false, err
 	}
-	v := catalogView{manifestSHA256: sc.ManifestSHA256, byUID: map[string]tenant.ScanInstance{}, byKey: map[string]tenant.ScanInstance{},
+	v := catalogView{manifestSHA256: sc.ManifestSHA256, byUID: map[string]tenant.SeriesInstance{}, byKey: map[string]tenant.SeriesInstance{},
 		studyUID: ses.StudyUID, seriesUID: sc.SeriesUID}
 	page := master.Page{Limit: instancePage}
 	for range maxListPages {
-		rows, next, err := u.p.ListHeldInstances(ctx, s.scan.Path, page)
+		rows, next, err := u.p.ListHeldInstances(ctx, s.series.Path, page)
 		if err != nil {
 			return catalogView{}, false, err
 		}
@@ -62,21 +62,21 @@ func (s *scanCheck) view() (catalogView, bool, error) {
 		}
 		page.Cursor = next
 	}
-	return catalogView{}, false, fault.New(fault.Internal, "scrub: a scan's instances did not end")
+	return catalogView{}, false, fault.New(fault.Internal, "scrub: a series' instances did not end")
 }
 
-// files compares the scan's manifest, sidecar and objects with the
+// files compares the series' manifest, sidecar and objects with the
 // catalog, recording what differs. Each difference is believed only when a
 // second look, SettleDelay later and with the catalog read again, finds it
-// too: a reception writes a scan's files before it commits their catalog
+// too: a reception writes a series' files before it commits their catalog
 // rows, so one look can fall between the two.
-func (s *scanCheck) files() outcome {
+func (s *seriesCheck) files() outcome {
 	first, ok, err := s.look()
 	if err != nil {
 		return s.u.failure(err, reasonStorage)
 	}
 	if !ok {
-		return outcome{} // the scan is no longer in the catalog
+		return outcome{} // the series is no longer in the catalog
 	}
 	if len(first.findings) > 0 {
 		if err := s.u.sup.cfg.seams.sleep(s.u.ctx, s.u.sup.cfg.seams.settle); err != nil {
@@ -105,7 +105,7 @@ func (s *scanCheck) files() outcome {
 	return outcome{}
 }
 
-// lookResult is what one look at a scan's files found: the differences,
+// lookResult is what one look at a series' files found: the differences,
 // the findings it checked and found gone, and the tallies.
 type lookResult struct {
 	findings []tenant.ScrubFinding
@@ -125,9 +125,9 @@ func (r lookResult) both(next lookResult) lookResult {
 	return out
 }
 
-// look reads the catalog's view of the scan and compares its manifest, its
+// look reads the catalog's view of the series and compares its manifest, its
 // sidecar and the objects under its keys with it once.
-func (s *scanCheck) look() (lookResult, bool, error) {
+func (s *seriesCheck) look() (lookResult, bool, error) {
 	s.exp, s.recs = nil, nil // a correction may have moved since the last look
 	v, ok, err := s.view()
 	if err != nil || !ok {
@@ -147,10 +147,10 @@ func (s *scanCheck) look() (lookResult, bool, error) {
 	return r, true, nil
 }
 
-// readAll reads the whole object at key on the scan's storage, at most
+// readAll reads the whole object at key on the series' storage, at most
 // limit bytes, under a read slot and paced (readWhole).
-func (s *scanCheck) readAll(key string, limit int64) ([]byte, presence, error) {
-	return s.u.readWhole(s.store, s.scan.Storage, key, limit)
+func (s *seriesCheck) readAll(key string, limit int64) ([]byte, presence, error) {
+	return s.u.readWhole(s.store, s.series.Storage, key, limit)
 }
 
 // readWhole reads the whole object at key on store, the storage named
@@ -187,23 +187,23 @@ func (u *unitRun) readWhole(store Storage, storage, key string, limit int64) ([]
 	return b.Bytes(), present, nil
 }
 
-// lookManifest compares the scan's manifest with the catalog: its SHA-256
+// lookManifest compares the series' manifest with the catalog: its SHA-256
 // with the one the catalog holds, then each line with the catalog's row of
 // its instance. It returns the keys the manifest lists, for the look for
 // orphans.
-func (s *scanCheck) lookManifest(v catalogView, r *lookResult) (map[string]bool, error) {
-	key, err := layout.ManifestKey(s.scan.Path)
+func (s *seriesCheck) lookManifest(v catalogView, r *lookResult) (map[string]bool, error) {
+	key, err := layout.ManifestKey(s.series.Path)
 	if err != nil {
-		return nil, fault.Wrap(fault.Internal, err, "the scan's labels make no key")
+		return nil, fault.Wrap(fault.Internal, err, "the series' labels make no key")
 	}
 	data, p, err := s.readAll(key, int64(manifest.MaxBytes))
 	if p == notOnline && err == nil {
-		s.short = true // not compared now: the scan is not read whole
+		s.short = true // not compared now: the series is not read whole
 	}
 	if err != nil || p == notOnline {
 		return nil, err
 	}
-	damaged := tenant.ScrubFinding{Kind: tenant.FindingManifestDamaged, Storage: s.scan.Storage, Key: key, Path: s.scan.Path,
+	damaged := tenant.ScrubFinding{Kind: tenant.FindingManifestDamaged, Storage: s.series.Storage, Key: key, Path: s.series.Path,
 		ExpectedSHA256: v.manifestSHA256}
 	if p == missing {
 		r.findings = append(r.findings, damaged)
@@ -217,7 +217,7 @@ func (s *scanCheck) lookManifest(v catalogView, r *lookResult) (map[string]bool,
 			return nil, err
 		}
 		if inFlight {
-			// A reception put the scan's next manifest and has not
+			// A reception put the series' next manifest and has not
 			// committed its rows: nothing to record, nothing to clear.
 			return listed, nil
 		}
@@ -258,13 +258,13 @@ func (s *scanCheck) lookManifest(v catalogView, r *lookResult) (map[string]bool,
 		}
 		f := lines[uid]
 		found := f.Size
-		r.findings = append(r.findings, tenant.ScrubFinding{Kind: tenant.FindingDisagreeing, Storage: s.scan.Storage, Key: f.Key,
-			Path: s.scan.Path, FoundSize: &found, FoundSHA256: hexSHA256(f.SHA256)})
+		r.findings = append(r.findings, tenant.ScrubFinding{Kind: tenant.FindingDisagreeing, Storage: s.series.Storage, Key: f.Key,
+			Path: s.series.Path, FoundSize: &found, FoundSHA256: hexSHA256(f.SHA256)})
 	}
 	for uid, in := range v.byUID {
 		k := findingKey{in.Key, tenant.FindingDisagreeing}
 		expected := in.Size
-		d := tenant.ScrubFinding{Kind: tenant.FindingDisagreeing, Storage: s.scan.Storage, Key: in.Key, Path: s.scan.Path,
+		d := tenant.ScrubFinding{Kind: tenant.FindingDisagreeing, Storage: s.series.Storage, Key: in.Key, Path: s.series.Path,
 			SOPInstanceUID: uid, Revision: revisionOf(in.Key), ExpectedSize: &expected, ExpectedSHA256: in.ArchivedSHA256}
 		f, ok := lines[uid]
 		switch {
@@ -283,13 +283,13 @@ func (s *scanCheck) lookManifest(v catalogView, r *lookResult) (map[string]bool,
 
 // manifestInFlight reports whether a manifest that is not of the checksum
 // the catalog holds is the next one of a reception in flight: a reception
-// puts the scan's manifest, listing every instance the catalog holds and
+// puts the series' manifest, listing every instance the catalog holds and
 // its own, before it commits its rows with the new checksum. It is when
 // the manifest decodes,
 // lists every instance the catalog holds, and lists at least one more,
 // each of which a reception claims and has not committed. It returns the
 // keys the manifest lists then.
-func (s *scanCheck) manifestInFlight(v catalogView, data []byte) (map[string]bool, bool, error) {
+func (s *seriesCheck) manifestInFlight(v catalogView, data []byte) (map[string]bool, bool, error) {
 	m, err := manifest.Decode(bytes.NewReader(data))
 	if err != nil {
 		return nil, false, nil
@@ -323,15 +323,15 @@ func (s *scanCheck) manifestInFlight(v catalogView, data []byte) (map[string]boo
 	return listed, true, nil
 }
 
-// lookSidecar compares the scan's sidecar with the catalog: each line's
+// lookSidecar compares the series' sidecar with the catalog: each line's
 // key, size and SHA-256 with the catalog's row of its instance, and that
 // each lists the same instances. A difference is one finding on the
-// sidecar's key; a sidecar not there is a tally, since a scan archived
+// sidecar's key; a sidecar not there is a tally, since a series archived
 // before sidecars has none.
-func (s *scanCheck) lookSidecar(v catalogView, r *lookResult) error {
-	key, err := layout.MetadataKey(s.scan.Path)
+func (s *seriesCheck) lookSidecar(v catalogView, r *lookResult) error {
+	key, err := layout.MetadataKey(s.series.Path)
 	if err != nil {
-		return fault.Wrap(fault.Internal, err, "the scan's labels make no key")
+		return fault.Wrap(fault.Internal, err, "the series' labels make no key")
 	}
 	u := s.u
 	release, err := u.sup.cfg.Reads.Take(ReadOwner)
@@ -350,7 +350,7 @@ func (s *scanCheck) lookSidecar(v catalogView, r *lookResult) error {
 		return err
 	}
 	defer func() { _ = body.Close() }() // only read from; nothing to lose
-	rd := sidecar.NewReader(&pacedReader{ctx: u.ctx, r: body, p: u.t.pacer(s.scan.Storage), rate: u.rate})
+	rd := sidecar.NewReader(&pacedReader{ctx: u.ctx, r: body, p: u.t.pacer(s.series.Storage), rate: u.rate})
 	seen := map[string]bool{}
 	var unknown []string
 	agrees := true
@@ -401,22 +401,22 @@ func (s *scanCheck) lookSidecar(v catalogView, r *lookResult) error {
 		r.good[findingKey{key, tenant.FindingDisagreeing}] = true
 		return nil
 	}
-	r.findings = append(r.findings, tenant.ScrubFinding{Kind: tenant.FindingDisagreeing, Storage: s.scan.Storage, Key: key, Path: s.scan.Path})
+	r.findings = append(r.findings, tenant.ScrubFinding{Kind: tenant.FindingDisagreeing, Storage: s.series.Storage, Key: key, Path: s.series.Path})
 	return nil
 }
 
-// lookOrphans lists the objects under the scan's keys, in data/ and meta/,
+// lookOrphans lists the objects under the series' keys, in data/ and meta/,
 // and records each that neither the catalog, the manifest, a correction
 // not yet purged nor a claim of a reception in flight names, and that is
-// not the scan's manifest or sidecar. An open orphan finding of the scan whose object is gone, or now
+// not the series' manifest or sidecar. An open orphan finding of the series whose object is gone, or now
 // named, is found good.
-func (s *scanCheck) lookOrphans(v catalogView, listed map[string]bool, r *lookResult) error {
-	data, err := layout.InstancePrefix(s.scan.Path)
+func (s *seriesCheck) lookOrphans(v catalogView, listed map[string]bool, r *lookResult) error {
+	data, err := layout.InstancePrefix(s.series.Path)
 	if err != nil {
-		return fault.Wrap(fault.Internal, err, "the scan's labels make no key")
+		return fault.Wrap(fault.Internal, err, "the series' labels make no key")
 	}
-	manifestKey, _ := layout.ManifestKey(s.scan.Path)
-	metadataKey, _ := layout.MetadataKey(s.scan.Path)
+	manifestKey, _ := layout.ManifestKey(s.series.Path)
+	metadataKey, _ := layout.MetadataKey(s.series.Path)
 	meta := manifestKey[:len(manifestKey)-len(layout.ManifestName)]
 	var orphans []string
 	uidOf := map[string]string{}
@@ -454,7 +454,7 @@ func (s *scanCheck) lookOrphans(v catalogView, listed map[string]bool, r *lookRe
 			continue // a reception's file not yet committed
 		}
 		isOrphan[k] = true
-		r.findings = append(r.findings, tenant.ScrubFinding{Kind: tenant.FindingOrphan, Storage: s.scan.Storage, Key: k, Path: s.scan.Path})
+		r.findings = append(r.findings, tenant.ScrubFinding{Kind: tenant.FindingOrphan, Storage: s.series.Storage, Key: k, Path: s.series.Path})
 	}
 	for k := range s.open {
 		if k.kind == tenant.FindingOrphan && !isOrphan[k.key] {
@@ -464,8 +464,8 @@ func (s *scanCheck) lookOrphans(v catalogView, listed map[string]bool, r *lookRe
 	return nil
 }
 
-// list returns every key under prefix on the scan's storage.
-func (s *scanCheck) list(prefix string) ([]string, error) {
+// list returns every key under prefix on the series' storage.
+func (s *seriesCheck) list(prefix string) ([]string, error) {
 	return listAll(s.u.ctx, s.store, prefix, "")
 }
 
@@ -492,14 +492,14 @@ func listAll(ctx context.Context, store Storage, prefix, delimiter string) ([]st
 // claimed returns which of uids a reception claims now and has not
 // committed: their objects and lines are written before their catalog rows,
 // so they are in flight, not differences.
-func (s *scanCheck) claimed(v catalogView, uids []string) (map[string]bool, error) {
+func (s *seriesCheck) claimed(v catalogView, uids []string) (map[string]bool, error) {
 	out := map[string]bool{}
 	for start := 0; start < len(uids); start += tenant.MaxDuplicateBatch {
 		part := uids[start:min(start+tenant.MaxDuplicateBatch, len(uids))]
 		qs := make([]tenant.DuplicateQuery, len(part))
 		for i, u := range part {
 			// The answer Claimed is given whatever the study, series and
-			// checksum asked with, so the scan's own and any checksum do.
+			// checksum asked with, so the series' own and any checksum do.
 			qs[i] = tenant.DuplicateQuery{SOPInstanceUID: u, StudyUID: v.studyUID, SeriesUID: v.seriesUID, SHA256: anySum}
 		}
 		ctx, cancel := context.WithTimeout(s.u.ctx, opTimeout)

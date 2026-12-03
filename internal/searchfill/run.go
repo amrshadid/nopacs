@@ -34,9 +34,9 @@ type Config struct {
 	// Store is the tenant's database, each write fenced as the caller's
 	// background work fences it.
 	Store Store
-	// Storages opens the storages the scans' metadata is read from.
+	// Storages opens the storages the series' metadata is read from.
 	Storages func(ctx context.Context) (Storages, error)
-	// Page is how many scans one write holds, 1 to tenant.MaxSearchBackfillPage;
+	// Page is how many series one write holds, 1 to tenant.MaxSearchBackfillPage;
 	// zero is DefaultPage.
 	Page int
 	// Now is the clock the job's times come from.
@@ -45,12 +45,12 @@ type Config struct {
 	Log *slog.Logger
 }
 
-// MaxStalePages is how many times a pass reads a page again because a scan
+// MaxStalePages is how many times a pass reads a page again because a series
 // of it changed meanwhile, before it stops with the error and leaves the
 // page to the next pass.
 const MaxStalePages = 3
 
-// DefaultPage is the scans one write holds when Config.Page is zero: a page
+// DefaultPage is the series one write holds when Config.Page is zero: a page
 // is one transaction of a few hundred rows, each a row and its values.
 const DefaultPage = 200
 
@@ -80,12 +80,12 @@ func New(cfg Config) (*Runner, error) {
 type Result struct {
 	// Ended says the job has ended, by this pass or before it.
 	Ended bool
-	// Written counts the scans this pass wrote or skipped.
+	// Written counts the series this pass wrote or skipped.
 	Written int
 }
 
 // Run takes the job as far as it goes: page after page from the place it
-// stands at, until the last scan, then its end. It returns when ctx ends or
+// stands at, until the last series, then its end. It returns when ctx ends or
 // on the first error, the job left where the last page put it.
 func (r *Runner) Run(ctx context.Context, jobID string) (Result, error) {
 	var res Result
@@ -108,11 +108,11 @@ func (r *Runner) Run(ctx context.Context, jobID string) (Result, error) {
 		if err := ctx.Err(); err != nil {
 			return res, err
 		}
-		scans, err := r.cfg.Store.SearchBackfillScans(ctx, after, r.cfg.Page)
+		seriesList, err := r.cfg.Store.SearchBackfillSeries(ctx, after, r.cfg.Page)
 		if err != nil {
 			return res, err
 		}
-		if len(scans) == 0 {
+		if len(seriesList) == 0 {
 			ended, err := r.cfg.Store.EndSearchBackfill(ctx, jobID, r.cfg.Now())
 			if err != nil {
 				return res, err
@@ -120,8 +120,8 @@ func (r *Runner) Run(ctx context.Context, jobID string) (Result, error) {
 			res.Ended = ended.State.Ended()
 			return res, nil
 		}
-		rows := make([]tenant.SearchBackfillRow, len(scans))
-		for i, s := range scans {
+		rows := make([]tenant.SearchBackfillRow, len(seriesList))
+		for i, s := range seriesList {
 			row, skipped, err := r.read(ctx, sts, s)
 			if err != nil {
 				return res, err
@@ -130,7 +130,7 @@ func (r *Runner) Run(ctx context.Context, jobID string) (Result, error) {
 		}
 		got, err := r.cfg.Store.ApplySearchBackfill(ctx, tenant.SearchBackfillApply{JobID: jobID, After: after, Rows: rows, Now: r.cfg.Now()})
 		if errors.Is(err, tenant.ErrSearchBackfillStale) && stale < MaxStalePages {
-			// A scan of the page changed after its metadata was read: the
+			// A series of the page changed after its metadata was read: the
 			// page is listed and read again, which finds the change.
 			stale++
 			continue
@@ -153,11 +153,11 @@ func (r *Runner) Run(ctx context.Context, jobID string) (Result, error) {
 	}
 }
 
-// read returns the row of the scan from the first line of its metadata
-// file, and true for a scan whose metadata is missing or not in its form,
+// read returns the row of the series from the first line of its metadata
+// file, and true for a series whose metadata is missing or not in its form,
 // which is skipped. A storage that does not answer, or a metadata file that
 // cannot be read to its first line, is an error: the pass stops.
-func (r *Runner) read(ctx context.Context, sts Storages, s tenant.SearchBackfillScan) (search.Row, bool, error) {
+func (r *Runner) read(ctx context.Context, sts Storages, s tenant.SearchBackfillSeries) (search.Row, bool, error) {
 	key, err := layout.MetadataKey(s.Path)
 	if err != nil {
 		return search.Row{}, true, nil
@@ -181,10 +181,10 @@ func (r *Runner) read(ctx context.Context, sts Storages, s tenant.SearchBackfill
 		return search.Row{}, true, nil
 	case err != nil:
 		return search.Row{}, false, err
-	case rd.Version() != sidecar.Version || rd.Scan() == nil:
+	case rd.Version() != sidecar.Version || rd.Series() == nil:
 		return search.Row{}, true, nil
 	}
 	// The lines are in order of SOP Instance UID: the first is the file the
-	// scan's search values are read from, as the archive step reads them.
+	// series' search values are read from, as the archive step reads them.
 	return search.ExtractJSON(line.Dataset, line.SOPInstanceUID), false, nil
 }

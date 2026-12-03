@@ -99,12 +99,12 @@ type Config struct {
 	// EventJSON returns an event as the API's JSON answers it, the body's
 	// data.event.
 	EventJSON func(tenantName string, e tenant.Event) ([]byte, error)
-	// Study reads the session of the tenant named tenantName with these
+	// Study reads the study of the tenant named tenantName with these
 	// labels from its catalog, for a webhook of the FHIR format, with the
 	// values of rows archived as received only when identified (fhir.Load:
-	// fhir.ErrNoSession for none, fhir.ErrAsReceived for nothing
+	// fhir.ErrNoStudy for none, fhir.ErrAsReceived for nothing
 	// de-identified); nil fails each such delivery with its phrase.
-	Study func(ctx context.Context, tenantName, subjectLabel, sessionLabel string, identified bool) (fhir.Study, error)
+	Study func(ctx context.Context, tenantName, patientLabel, studyLabel string, identified bool) (fhir.Study, error)
 	// Wake is called with a tenant's name after a write that wrote an
 	// event of it (a webhook stopped); nil does nothing.
 	Wake func(tenantName string)

@@ -64,7 +64,7 @@ func (s *Server) createImportJob(tenant string, in *v1.ImportJob) (*v1.CreateJob
 	ij := proto.Clone(in).(*v1.ImportJob)
 	ij.Counts = &v1.ImportCounts{Units: 1}
 	j := &v1.Job{Id: s.newJobID(tenant), Kind: &v1.Job_ImportJob{ImportJob: ij}, State: v1.JobState_JOB_STATE_QUEUED,
-		Counts: &v1.JobCounts{Scans: 1}, CreateTime: timestamppb.New(s.now()), StateTime: timestamppb.New(s.now())}
+		Counts: &v1.JobCounts{Series: 1}, CreateTime: timestamppb.New(s.now()), StateTime: timestamppb.New(s.now())}
 	s.arch.jobs[key(tenant, j.GetId())] = j
 	return &v1.CreateJobResponse{Job: proto.Clone(j).(*v1.Job)}, nil
 }

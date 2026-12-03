@@ -19,14 +19,14 @@ var macField = regexp.MustCompile(`,"mac":"[0-9a-f]{64}"`)
 // a storage whose MAC is missing or does not verify for the tenant under
 // the key file, here deletes made after the backup and rewritten without a
 // MAC, with another tenant's, and with another installation's, is neither
-// adopted nor applied: no correction is made of it, the subject it names
+// adopted nor applied: no correction is made of it, the patient it names
 // stays in the rebuilt catalog, the rebuild tallies it, and the report
 // counts and names it, on each database type.
 func TestRestoreTreatsAnUnauthenticatedRecordAsAbsent(t *testing.T) {
 	onBoth(t, func(t *testing.T, pg bool) {
 		r := newRig(t, pg)
 		r.archive(studyFiles...)
-		all := r.subjects(r.p)
+		all := r.patients(r.p)
 		path, _ := r.backup()
 		other := testkit.InstallationKeys(t)
 		forgeries := []func(c record.Correction) []byte{
@@ -54,12 +54,12 @@ func TestRestoreTreatsAnUnauthenticatedRecordAsAbsent(t *testing.T) {
 		}
 		n := min(len(all), len(forgeries))
 		if n < 2 {
-			t.Fatalf("the corpus made %d subjects, want at least 2", len(all))
+			t.Fatalf("the corpus made %d patients, want at least 2", len(all))
 		}
 		var ids []string
 		e := r.engine()
 		for i := range n {
-			c := r.deleteSubject(e, all[i])
+			c := r.deletePatient(e, all[i])
 			r.rewriteRecord(c.ID, forgeries[i])
 			ids = append(ids, c.ID)
 		}
@@ -67,8 +67,8 @@ func TestRestoreTreatsAnUnauthenticatedRecordAsAbsent(t *testing.T) {
 		if err != nil {
 			t.Fatalf("the restore failed: %v", err)
 		}
-		if got := r.subjects(r.p); !slices.Equal(got, all) {
-			t.Fatalf("the restored catalog holds %v, want every subject %v", got, all)
+		if got := r.patients(r.p); !slices.Equal(got, all) {
+			t.Fatalf("the restored catalog holds %v, want every patient %v", got, all)
 		}
 		for _, id := range ids {
 			if c, err := r.p.Correction(r.ctx, id); fault.KindOf(err) != fault.NotFound {

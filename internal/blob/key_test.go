@@ -16,7 +16,7 @@ func TestCheckKeyAccepts(t *testing.T) {
 	for _, key := range []string{
 		"a",
 		"data/S001/20260101-1.2.3/1-1.2.3.4/1.2.840.10008.5.1.4.1.1.2.dcm",
-		"meta/S001/sess/scan/manifest.json",
+		"meta/S001/sess/series/manifest.json",
 		".hidden",
 		"a..b",
 		"con-not-a-device",

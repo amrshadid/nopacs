@@ -252,11 +252,11 @@ func (f *placeFixture) receiving(t *testing.T) {
 // failedReception makes a reception of study at receiver in lab1 that
 // failed, as the pipeline would after a storage stopped answering, and
 // returns its id.
-func (f *placeFixture) failedReception(t *testing.T, receiver, study string) string {
+func (f *placeFixture) failedReception(t *testing.T, receiver, studyUID string) string {
 	t.Helper()
 	p := f.pipelineOf("lab1")
 	id := f.newID()
-	if _, _, err := p.OpenReception(ctx, receiver, study, id, f.now()); err != nil {
+	if _, _, err := p.OpenReception(ctx, receiver, studyUID, id, f.now()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := p.StepReception(ctx, tenant.ReceptionStep{ID: id, From: reception.Receiving, Event: reception.Fail, At: f.now(), Failure: "storage unreachable"}, nil); err != nil {
@@ -273,7 +273,7 @@ func (f *placeFixture) heldFile(t *testing.T, receiver string, tooLarge bool) st
 	id := f.newID()
 	q := tenant.QuarantinedFile{
 		ID: id, Reason: tenant.QuarantineBadLabel, Receiver: receiver,
-		Details:     map[string]string{"label": "subject", "attribute": "PatientID", "fault": "missing"},
+		Details:     map[string]string{"label": "patient", "attribute": "PatientID", "fault": "missing"},
 		Caller:      tenant.Caller{CallingAETitle: "PRISMA1", CalledAETitle: "NOPACS", Address: "10.20.0.31:50288"},
 		Size:        528650,
 		SHA256:      sha256.Sum256([]byte(id)),

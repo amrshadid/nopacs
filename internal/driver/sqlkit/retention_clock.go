@@ -33,7 +33,7 @@ func effectiveNow(ctx context.Context, tx SendingTx, now time.Time) (time.Time, 
 
 // storeTime returns the time a change at now stores retention times at:
 // now, or the latest time retention trusted when the clock reads earlier
-// (tenant.RetentionClock.StoreTime). A session archived, or a rule changed,
+// (tenant.RetentionClock.StoreTime). A study archived, or a rule changed,
 // while the clock was set back is then started and clamped at the trusted
 // time, so it is not due early once the clock is put right.
 func storeTime(ctx context.Context, tx SendingTx, now time.Time) (time.Time, error) {

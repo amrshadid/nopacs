@@ -21,8 +21,8 @@ const mcpConditions = "# The condition language of a NoPACs search\n\n" +
 	"```\n" +
 	"Modality == \"MR\" and SliceThickness < 1.5\n" +
 	"Modality in (\"CT\", \"MR\") and SeriesDescription contains \"t1\"\n" +
-	"has scan (Modality == \"CT\")                       (at level session)\n" +
-	"session.date last 30 days\n" +
+	"has series (Modality == \"CT\")                       (at level study)\n" +
+	"study.date last 30 days\n" +
 	"StudyTime between 09:00:00 and 10:00:00\n" +
 	"```\n\n" +
 	"## Comparisons\n\n" +
@@ -36,18 +36,18 @@ const mcpConditions = "# The condition language of a NoPACs search\n\n" +
 	"Text is in double quotes. `and`, `or` and `not` join leaves; parentheses group them.\n\n" +
 	"## Fields\n\n" +
 	"A field is a DICOM keyword (`SeriesDescription`) or tag (`(0008,103E)`) the tenant indexes, or a catalog field: " +
-	"`session.date`, `session.receiver`, `calling_ae`, `called_ae` (of the session) and `subject.label`. " +
+	"`study.date`, `study.receiver`, `calling_ae`, `called_ae` (of the study) and `patient.label`. " +
 	"Call search_attributes for the fields a tenant indexes, each with its kind and an example value; a field it does not list is refused.\n\n" +
 	"An attribute a file does not hold makes a comparison false, never an error. A field with several values " +
 	"(ImageType, PatientName, ...) matches when one of them does. PatientID and PatientName are the archived, de-identified values.\n\n" +
 	"## Levels\n\n" +
-	"A search lists scans (the default), sessions or subjects. A scan's attributes are compared at the scan level; " +
+	"A search lists series (the default), studies or patients. A series' attributes are compared at the series level; " +
 	"from another level a condition reaches across with `has LEVEL (...)` (one row of that level that belongs with this one matches) " +
 	"and `every LEVEL (...)` (at least one exists and all match). They reach down and up and nest:\n\n" +
 	"```\n" +
-	"has scan (Modality == \"MR\" and SliceThickness < 1.5)              sessions with a thin MR scan\n" +
-	"has session (has scan (Modality == \"PT\"))                         subjects with a PET scan\n" +
-	"every session (session.date >= 2023-01-01) and Modality == \"CT\"   CT scans of subjects seen only since 2023\n" +
+	"has series (Modality == \"MR\" and SliceThickness < 1.5)              studies with a thin MR series\n" +
+	"has study (has series (Modality == \"PT\"))                         patients with a PET series\n" +
+	"every study (study.date >= 2023-01-01) and Modality == \"CT\"   CT series of patients seen only since 2023\n" +
 	"```\n\n" +
 	"## What is refused\n\n" +
 	"A search no index serves is refused, naming the field, rather than run slowly:\n\n" +
@@ -60,7 +60,7 @@ const mcpConditions = "# The condition language of a NoPACs search\n\n" +
 	"`count` counts the matches up to the tenant's setting search.facet-rows (1,000,000 by default); past it the count is a lower bound. " +
 	"`facet` lists the values of one field among the matches with how many rows have each, the most frequent first, at most 1,000, " +
 	"and is refused when more rows match than search.facet-rows: narrow the condition.\n\n" +
-	"A masked key never sees a scan archived as received (without de-identification), nor a session that has one: " +
+	"A masked key never sees a series archived as received (without de-identification), nor a study that has one: " +
 	"they are left out of every search, count and facet.\n"
 
 // resources lists the resources: the two guides, and the search fields of

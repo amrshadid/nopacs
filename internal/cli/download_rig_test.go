@@ -158,7 +158,7 @@ func runCtx(ctx context.Context, env map[string]string, args ...string) result {
 	return result{stdout: stdout.String(), stderr: stderr.String(), code: code}
 }
 
-// seedMany puts n scans in lab1, sub-p/ses-1/scan-1 to scan-n, each with per
+// seedMany puts n series in lab1, pat-p/stu-1/ser-1 to ser-n, each with per
 // instances of size bytes, and returns every instance's bytes by the path a
 // download writes it to.
 func seedMany(r *rig, n, per, size int) map[string][]byte {
@@ -168,9 +168,9 @@ func seedMany(r *rig, n, per, size int) map[string][]byte {
 		for i := 1; i <= per; i++ {
 			in := inst(fmt.Sprintf("1.7.%d.%d", s, i), size+i)
 			insts = append(insts, in)
-			want[fmt.Sprintf("sub-p/ses-1/scan-%d/%s.dcm", s, in.ID)] = in.Data
+			want[fmt.Sprintf("pat-p/stu-1/ser-%d/%s.dcm", s, in.ID)] = in.Data
 		}
-		r.fake.AddScan("lab1", &v1.Scan{SubjectLabel: "sub-p", SessionLabel: "ses-1", Label: fmt.Sprintf("scan-%d", s), InstanceCount: int64(per), Modality: "MR", ArchiveTime: timestamppb.New(fixedNow)}, insts...)
+		r.fake.AddSeries("lab1", &v1.Series{PatientLabel: "pat-p", StudyLabel: "stu-1", Label: fmt.Sprintf("ser-%d", s), InstanceCount: int64(per), Modality: "MR", ArchiveTime: timestamppb.New(fixedNow)}, insts...)
 	}
 	return want
 }

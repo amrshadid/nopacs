@@ -11,7 +11,7 @@ import (
 // primaries alone: a replica holds its primary's keys, so read too it would
 // make every scan one series on two storages, and read first (its name
 // sorts before its primary's) it would name the replica as where each
-// scan's files are. Here the replica answers what its primary holds, as an
+// series' files are. Here the replica answers what its primary holds, as an
 // in-step replica does, and the compare still finds the catalog equal.
 func TestRebuildReadsNoReplica(t *testing.T) {
 	drivers(t, func(t *testing.T, postgres bool) {
@@ -28,7 +28,7 @@ func TestRebuildReadsNoReplica(t *testing.T) {
 		}
 		var writes atomic.Int64
 		j, tallies := r.run(r.config(&writes), tenant.RebuildCompare)
-		if j.State != tenant.JobDone || j.Counts.InstancesSent != totals.Instances || j.Counts.Scans != totals.Scans {
+		if j.State != tenant.JobDone || j.Counts.InstancesSent != totals.Instances || j.Counts.Series != totals.Series {
 			t.Errorf("the compare with a replica ended %+v, the catalog holds %+v", j, totals)
 		}
 		if len(tallies) != 0 {

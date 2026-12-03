@@ -33,7 +33,7 @@ func runRebuilding(t *testing.T, open OpenEvents, scratch Scratch) {
 		{"RebuildAsReceived", testRebuildAsReceived},
 		{"RebuildKeepsAETitles", testRebuildKeepsAETitles},
 		{"RebuildResumes", testRebuildResumes},
-		{"RebuildScanRefusals", testRebuildScanRefusals},
+		{"RebuildSeriesRefusals", testRebuildSeriesRefusals},
 		{"RebuildJobRefusals", testRebuildJobRefusals},
 		{"RebuildCanceled", testRebuildCanceled},
 		{"RebuildGivenUp", testRebuildGivenUp},
@@ -41,7 +41,7 @@ func runRebuilding(t *testing.T, open OpenEvents, scratch Scratch) {
 		{"RebuildActivationRefused", testRebuildActivationRefused},
 		{"RebuildTradesLabels", testRebuildTradesLabels},
 		{"RebuildRemakesSearch", testRebuildRemakesSearch},
-		{"RebuildSessionReceiver", testRebuildSessionReceiver},
+		{"RebuildStudyReceiver", testRebuildStudyReceiver},
 		{"RebuildPauseUntilActivated", testRebuildPauseUntilActivated},
 		{"RebuildPauseEndsAnyWay", testRebuildPauseEndsAnyWay},
 		{"RebuildHoldsCorrections", testRebuildHoldsCorrections},
@@ -72,19 +72,19 @@ type renv struct {
 	another func() string
 }
 
-// rebuildSetup archives two sessions of subject sub-01 on the storage
-// "store": one of two scans of three instances, with header values, and
-// one of one scan of two instances.
+// rebuildSetup archives two studies of patient pat-01 on the storage
+// "store": one of two series of three instances, with header values, and
+// one of one series of two instances.
 func (e *renv) rebuildSetup() {
 	e.Helper()
 	e.createReceiver("recv", "store", 11112)
-	a := e.archive("recv", 1, 2, 3, 0, at(-7200), "ses-1")
+	a := e.archive("recv", 1, 2, 3, 0, at(-7200), "stu-1")
 	e.finish(a)
-	b := e.archive("recv", 2, 1, 2, 500, at(-3600), "ses-2")
+	b := e.archive("recv", 2, 1, 2, 500, at(-3600), "stu-2")
 	e.finish(b)
-	e.ok("FillScanValues", e.p.FillScanValues(e.ctx, uidOf(2, 100), tenant.ScanValues{StudyDate: "20240131", Modality: "CT",
+	e.ok("FillSeriesValues", e.p.FillSeriesValues(e.ctx, uidOf(2, 100), tenant.SeriesValues{StudyDate: "20240131", Modality: "CT",
 		SeriesDescription: "Axial", SeriesNumber: 3, HasSeriesNumber: true}))
-	e.ok("FillScanValues", e.p.FillScanValues(e.ctx, uidOf(2, 101), tenant.ScanValues{Modality: "MR"}))
+	e.ok("FillSeriesValues", e.p.FillSeriesValues(e.ctx, uidOf(2, 101), tenant.SeriesValues{Modality: "MR"}))
 }
 
 // createRebuild makes a rebuild job of the mode, failing the test on an
@@ -110,39 +110,39 @@ func (e *renv) claimRebuild(now time.Time) tenant.Work {
 	return w
 }
 
-// liveScan is one scan of the catalog in use, as a storage would hold it:
+// liveSeries is one series of the catalog in use, as a storage would hold it:
 // its rows and its instances.
-type liveScan struct {
+type liveSeries struct {
 	key       string
-	scan      tenant.RebuiltScan
+	series    tenant.RebuiltSeries
 	instances []tenant.RebuiltInstance
 }
 
-// liveScans reads every scan of the catalog in use through the catalog's
+// liveSeries reads every series of the catalog in use through the catalog's
 // reads, in order of their manifest's key, as a rebuild would read them
 // from the storages.
-func (e *renv) liveScans() []liveScan {
+func (e *renv) liveSeries() []liveSeries {
 	e.Helper()
-	var out []liveScan
+	var out []liveSeries
 	cursor := ""
 	for {
-		page, err := e.p.ListScans(e.ctx, tenant.ScanFilter{Order: tenant.OrderNewest}, master.Page{Limit: 1000, Cursor: cursor})
-		e.ok("ListScans", err)
+		page, err := e.p.ListSeries(e.ctx, tenant.SeriesFilter{Order: tenant.OrderNewest}, master.Page{Limit: 1000, Cursor: cursor})
+		e.ok("ListSeries", err)
 		for _, sc := range page.Items {
-			path := label.Path{Subject: sc.SubjectLabel, Session: sc.SessionLabel, Scan: sc.Label}
-			se, err := e.p.CatalogSession(e.ctx, sc.SubjectLabel, sc.SessionLabel)
-			e.ok("CatalogSession", err)
+			path := label.Path{Patient: sc.PatientLabel, Study: sc.StudyLabel, Series: sc.Label}
+			se, err := e.p.CatalogStudy(e.ctx, sc.PatientLabel, sc.StudyLabel)
+			e.ok("CatalogStudy", err)
 			labels, err := e.p.CatalogLabels(e.ctx, se.StudyUID, nil)
 			e.ok("CatalogLabels", err)
 			key, err := layout.ManifestKey(path)
 			e.ok("ManifestKey", err)
 			v := sc.Values
 			v.StudyDate = se.StudyDate
-			// The ids each scan's metadata names, as the catalog gives them: a
+			// The ids each series' metadata names, as the catalog gives them: a
 			// shadow built so holds every id the catalog does.
-			ids := tenant.CatalogIDs{Subject: sc.SubjectID, Session: sc.SessionID, Scan: sc.ID}
-			ls := liveScan{key: key, scan: tenant.RebuiltScan{Storage: sc.Storage, Path: path, StudyUID: se.StudyUID, SeriesUID: sc.SeriesUID,
-				IDs: ids, SessionReceiver: se.Receiver, Receiver: sc.Receiver, Route: labels.Session.Route, Values: v, Created: sc.Created,
+			ids := tenant.CatalogIDs{Patient: sc.PatientID, Study: sc.StudyID, Series: sc.ID}
+			ls := liveSeries{key: key, series: tenant.RebuiltSeries{Storage: sc.Storage, Path: path, StudyUID: se.StudyUID, SeriesUID: sc.SeriesUID,
+				IDs: ids, StudyReceiver: se.Receiver, Receiver: sc.Receiver, Route: labels.Study.Route, Values: v, Created: sc.Created,
 				Updated: sc.Updated, ManifestSHA256: sc.ManifestSHA256}}
 			ins, _, err := e.p.ListHeldInstances(e.ctx, path, master.Page{Limit: 1000})
 			e.ok("ListHeldInstances", err)
@@ -161,17 +161,17 @@ func (e *renv) liveScans() []liveScan {
 	return out
 }
 
-// build writes scans into the shadow of the unit, storage by storage in
-// order of name, each scan in batches of at most batch instances, from the
+// build writes series into the shadow of the unit, storage by storage in
+// order of name, each series in batches of at most batch instances, from the
 // progress the shadow answers (so a build goes on where it stopped), and
 // finishes it.
-func (e *renv) build(w tenant.Work, scans []liveScan, batch int) tenant.RebuildProgress {
+func (e *renv) build(w tenant.Work, seriesList []liveSeries, batch int) tenant.RebuildProgress {
 	e.Helper()
 	prog, err := e.p.PrepareShadow(e.ctx, w.Fence())
 	e.ok("PrepareShadow", err)
 	storages := map[string]bool{}
-	for _, s := range scans {
-		storages[s.scan.Storage] = true
+	for _, s := range seriesList {
+		storages[s.series.Storage] = true
 	}
 	names := make([]string, 0, len(storages))
 	for n := range storages {
@@ -186,8 +186,8 @@ func (e *renv) build(w tenant.Work, scans []liveScan, batch int) tenant.RebuildP
 			prog, err = e.p.FinishRebuildStorage(e.ctx, w.Fence(), prog.Cursor.Storage, name, nil)
 			e.ok("FinishRebuildStorage", err)
 		}
-		for _, s := range scans {
-			if s.scan.Storage != name || s.key <= prog.Cursor.After {
+		for _, s := range seriesList {
+			if s.series.Storage != name || s.key <= prog.Cursor.After {
 				continue
 			}
 			ins := s.instances
@@ -198,10 +198,10 @@ func (e *renv) build(w tenant.Work, scans []liveScan, batch int) tenant.RebuildP
 			}
 			for {
 				n := min(batch, len(ins))
-				sc := s.scan
-				prog, err = e.p.RebuildScan(e.ctx, tenant.RebuildScanWrite{Fence: w.Fence(), From: prog.Cursor, Key: s.key, Scan: &sc,
+				sc := s.series
+				prog, err = e.p.RebuildSeries(e.ctx, tenant.RebuildSeriesWrite{Fence: w.Fence(), From: prog.Cursor, Key: s.key, Series: &sc,
 					Instances: ins[:n], Done: n == len(ins)})
-				e.ok("RebuildScan", err)
+				e.ok("RebuildSeries", err)
 				if ins = ins[n:]; len(ins) == 0 {
 					break
 				}
@@ -221,17 +221,17 @@ func (e *renv) build(w tenant.Work, scans []liveScan, batch int) tenant.RebuildP
 func (e *renv) catalogText() string {
 	e.Helper()
 	var lines []string
-	subs, err := e.p.ListSubjects(e.ctx, tenant.SubjectFilter{Order: tenant.OrderLabel}, master.Page{Limit: 1000})
-	e.ok("ListSubjects", err)
+	subs, err := e.p.ListPatients(e.ctx, tenant.PatientFilter{Order: tenant.OrderLabel}, master.Page{Limit: 1000})
+	e.ok("ListPatients", err)
 	for _, s := range subs.Items {
-		lines = append(lines, fmt.Sprintf("subject %+v", s))
+		lines = append(lines, fmt.Sprintf("patient %+v", s))
 	}
-	for _, s := range e.liveScans() {
-		se, err := e.p.CatalogSession(e.ctx, s.scan.Path.Subject, s.scan.Path.Session)
-		e.ok("CatalogSession", err)
-		sc, err := e.p.CatalogScan(e.ctx, s.scan.Path)
-		e.ok("CatalogScan", err)
-		lines = append(lines, fmt.Sprintf("session %+v", se), fmt.Sprintf("scan %+v", sc))
+	for _, s := range e.liveSeries() {
+		se, err := e.p.CatalogStudy(e.ctx, s.series.Path.Patient, s.series.Path.Study)
+		e.ok("CatalogStudy", err)
+		sc, err := e.p.CatalogSeries(e.ctx, s.series.Path)
+		e.ok("CatalogSeries", err)
+		lines = append(lines, fmt.Sprintf("study %+v", se), fmt.Sprintf("series %+v", sc))
 		for _, in := range s.instances {
 			lines = append(lines, fmt.Sprintf("instance %+v", in))
 		}
@@ -254,9 +254,9 @@ func testRebuildCompareEqual(e *renv) {
 		e.Fatalf("the rebuild job made is %+v", j)
 	}
 	w := e.claimRebuild(at(10))
-	prog := e.build(w, e.liveScans(), 2)
-	if prog.Scans != 3 || prog.Instances != 8 || prog.LeftOut != 0 {
-		e.Fatalf("the build counts %+v, want 3 scans and 8 instances", prog)
+	prog := e.build(w, e.liveSeries(), 2)
+	if prog.Series != 3 || prog.Instances != 8 || prog.LeftOut != 0 {
+		e.Fatalf("the build counts %+v, want 3 series and 8 instances", prog)
 	}
 	cmp, err := e.p.CompareCatalog(e.ctx, w.Fence())
 	e.ok("CompareCatalog", err)
@@ -280,20 +280,20 @@ func testRebuildCompareEqual(e *renv) {
 }
 
 // testRebuildCompareDiffers guards that a compare names what differs: a
-// scan the storage no longer holds, and a value that changed, counted by
+// series the storage no longer holds, and a value that changed, counted by
 // table and kind and kept as the job's tallies.
 func testRebuildCompareDiffers(e *renv) {
 	e.rebuildSetup()
 	e.createRebuild("rb-1", tenant.RebuildCompare)
 	w := e.claimRebuild(at(10))
-	scans := e.liveScans()
-	var kept []liveScan
-	for _, s := range scans {
-		switch s.scan.SeriesUID {
+	seriesList := e.liveSeries()
+	var kept []liveSeries
+	for _, s := range seriesList {
+		switch s.series.SeriesUID {
 		case uidOf(2, 101):
 			continue // the storage lost it
 		case uidOf(2, 100):
-			s.scan.Values.SeriesDescription = "Coronal"
+			s.series.Values.SeriesDescription = "Coronal"
 		}
 		kept = append(kept, s)
 	}
@@ -301,7 +301,7 @@ func testRebuildCompareDiffers(e *renv) {
 	cmp, err := e.p.CompareCatalog(e.ctx, w.Fence())
 	e.ok("CompareCatalog", err)
 	want := map[string]tenant.TableDifference{
-		"scans":     {Removed: 1, Changed: 1},
+		"series":    {Removed: 1, Changed: 1},
 		"instances": {Removed: 3},
 	}
 	for table, d := range want {
@@ -309,17 +309,17 @@ func testRebuildCompareDiffers(e *renv) {
 			e.Errorf("table %s differs by %+v, want %+v (all: %+v)", table, cmp.Tables[table], d, cmp.Tables)
 		}
 	}
-	if cmp.Tables["catalog_totals"].Changed != 1 || cmp.Tables["reception_scans"].Removed != 1 || cmp.Tables["sessions"].Changed != 1 {
+	if cmp.Tables["catalog_totals"].Changed != 1 || cmp.Tables["reception_series"].Removed != 1 || cmp.Tables["studies"].Changed != 1 {
 		e.Errorf("the derived tables' differences are %+v", cmp.Tables)
 	}
 	found := false
 	for _, d := range cmp.Differences {
-		if d.Table == "scans" && d.Kind == "removed" && d.Key == uidOf(2, 101) {
+		if d.Table == "series" && d.Kind == "removed" && d.Key == uidOf(2, 101) {
 			found = true
 		}
 	}
 	if !found {
-		e.Errorf("the differences do not name the scan removed by its Series Instance UID: %+v", cmp.Differences)
+		e.Errorf("the differences do not name the series removed by its Series Instance UID: %+v", cmp.Differences)
 	}
 	end, err := e.p.EndRebuild(e.ctx, w.Fence(), cmp, at(20))
 	e.ok("EndRebuild", err)
@@ -329,7 +329,7 @@ func testRebuildCompareDiffers(e *renv) {
 	for _, t := range tallies {
 		got[t.Key] = t.Count
 	}
-	if got[tenant.DifferTally("scans", "removed")] != 1 || got[tenant.DifferTally("instances", "removed")] != 3 {
+	if got[tenant.DifferTally("series", "removed")] != 1 || got[tenant.DifferTally("instances", "removed")] != 3 {
 		e.Errorf("the job's tallies are %v", got)
 	}
 	// The differences by name outlive the shadow, kept with the job in the
@@ -358,23 +358,23 @@ func testRebuildActivates(e *renv) {
 	before := e.catalogText()
 	e.createRebuild("rb-1", tenant.RebuildReplace)
 	w := e.claimRebuild(at(10))
-	var shadow []liveScan
-	for _, s := range e.liveScans() {
-		if s.scan.SeriesUID == uidOf(2, 101) {
+	var shadow []liveSeries
+	for _, s := range e.liveSeries() {
+		if s.series.SeriesUID == uidOf(2, 101) {
 			continue // the storage lost it
 		}
 		shadow = append(shadow, s)
 	}
-	// A scan only the storages hold, of a subject the catalog does not
+	// A series only the storages hold, of a patient the catalog does not
 	// have.
 	extra := shadow[0]
-	extra.scan.Path = label.Path{Subject: "sub-02", Session: "ses-9", Scan: "scan-9"}
-	extra.scan.StudyUID, extra.scan.SeriesUID = uidOf(1, 9), uidOf(2, 900)
-	extra.key, _ = layout.ManifestKey(extra.scan.Path)
+	extra.series.Path = label.Path{Patient: "pat-02", Study: "stu-9", Series: "ser-9"}
+	extra.series.StudyUID, extra.series.SeriesUID = uidOf(1, 9), uidOf(2, 900)
+	extra.key, _ = layout.ManifestKey(extra.series.Path)
 	extra.instances = nil
 	for i := range 2 {
 		uid := uidOf(3, 9000+i)
-		key, err := layout.InstanceKey(extra.scan.Path, uid)
+		key, err := layout.InstanceKey(extra.series.Path, uid)
 		e.ok("InstanceKey", err)
 		extra.instances = append(extra.instances, tenant.RebuiltInstance{SOPInstanceUID: uid, Key: key, Length: 10, Size: 10,
 			ReceivedSHA256: sum(90 + i), ArchivedSHA256: sum(90 + i), Reception: "rc-gone", HeldAt: at(-60)})
@@ -402,7 +402,7 @@ func testRebuildActivates(e *renv) {
 			default:
 			}
 			c, err := e.p.CatalogTotals(e.ctx)
-			if err == nil && c != old && c != (tenant.CatalogCounts{Subjects: 2, Sessions: 3, Scans: 3, Instances: 7}) {
+			if err == nil && c != old && c != (tenant.CatalogCounts{Patients: 2, Studies: 3, Series: 3, Instances: 7}) {
 				odd = append(odd, c)
 			}
 		}
@@ -417,22 +417,22 @@ func testRebuildActivates(e *renv) {
 		e.Fatalf("the activated job is %+v", j)
 	}
 	e.wantCounts("the replace job", j, 7, 7, 0, 0, 3, 3, true)
-	if _, err := e.p.CatalogScan(e.ctx, label.Path{Subject: "sub-01", Session: "ses-1", Scan: "scan-" + uidOf(2, 101)}); fault.KindOf(err) != fault.NotFound {
-		e.Errorf("the scan the shadow lacked is still in the catalog: %v", err)
+	if _, err := e.p.CatalogSeries(e.ctx, label.Path{Patient: "pat-01", Study: "stu-1", Series: "ser-" + uidOf(2, 101)}); fault.KindOf(err) != fault.NotFound {
+		e.Errorf("the series the shadow lacked is still in the catalog: %v", err)
 	}
-	sc, err := e.p.CatalogScan(e.ctx, extra.scan.Path)
-	e.ok("CatalogScan of the scan only the shadow held", err)
+	sc, err := e.p.CatalogSeries(e.ctx, extra.series.Path)
+	e.ok("CatalogSeries of the series only the shadow held", err)
 	if sc.Instances != 2 || sc.Bytes != 20 || sc.SeriesUID != uidOf(2, 900) {
-		e.Errorf("the scan only the shadow held is %+v", sc)
+		e.Errorf("the series only the shadow held is %+v", sc)
 	}
-	kept, err := e.p.CatalogScan(e.ctx, label.Path{Subject: "sub-01", Session: "ses-1", Scan: "scan-" + uidOf(2, 100)})
-	e.ok("CatalogScan of a scan both held", err)
+	kept, err := e.p.CatalogSeries(e.ctx, label.Path{Patient: "pat-01", Study: "stu-1", Series: "ser-" + uidOf(2, 100)})
+	e.ok("CatalogSeries of a series both held", err)
 	if kept.Values.SeriesDescription != "Axial" || kept.Values.Modality != "CT" || kept.Instances != 3 {
-		e.Errorf("a scan both held is %+v", kept)
+		e.Errorf("a series both held is %+v", kept)
 	}
 	totals, err := e.p.CatalogTotals(e.ctx)
 	e.ok("CatalogTotals", err)
-	if totals != (tenant.CatalogCounts{Subjects: 2, Sessions: 3, Scans: 3, Instances: 7}) {
+	if totals != (tenant.CatalogCounts{Patients: 2, Studies: 3, Series: 3, Instances: 7}) {
 		e.Errorf("the catalog's totals after activation are %+v", totals)
 	}
 	after, err := e.p.EventHistory(e.ctx)
@@ -456,47 +456,47 @@ func testRebuildActivates(e *renv) {
 	}
 	e.ok("DropShadow", e.p.DropShadow(e.ctx, "rb-1"))
 	// A catalog rebuilt takes new commits as the one before did.
-	b := e.archive("recv", 3, 1, 1, 700, at(40), "ses-3")
+	b := e.archive("recv", 3, 1, 1, 700, at(40), "stu-3")
 	e.finish(b)
 	totals, err = e.p.CatalogTotals(e.ctx)
 	e.ok("CatalogTotals", err)
-	if totals.Instances != 8 || totals.Scans != 4 {
+	if totals.Instances != 8 || totals.Series != 4 {
 		e.Errorf("the totals after a commit into the rebuilt catalog are %+v", totals)
 	}
 }
 
 // testRebuildResumes guards that a build stopped anywhere goes on from the
-// last scan written: a lease taken over fences the old worker out, the new
-// one reads the shadow's cursor, writes a scan's rest, and the result
+// last series written: a lease taken over fences the old worker out, the new
+// one reads the shadow's cursor, writes a series' rest, and the result
 // equals the catalog.
 func testRebuildResumes(e *renv) {
 	e.rebuildSetup()
 	e.createRebuild("rb-1", tenant.RebuildCompare)
 	w := e.claimRebuild(at(10))
-	scans := e.liveScans()
+	seriesList := e.liveSeries()
 	_, err := e.p.PrepareShadow(e.ctx, w.Fence())
 	e.ok("PrepareShadow", err)
 	prog, err := e.p.FinishRebuildStorage(e.ctx, w.Fence(), "", "store", nil)
 	e.ok("FinishRebuildStorage", err)
-	first := scans[0]
-	sc := first.scan
-	prog, err = e.p.RebuildScan(e.ctx, tenant.RebuildScanWrite{Fence: w.Fence(), From: prog.Cursor, Key: first.key, Scan: &sc,
+	first := seriesList[0]
+	sc := first.series
+	prog, err = e.p.RebuildSeries(e.ctx, tenant.RebuildSeriesWrite{Fence: w.Fence(), From: prog.Cursor, Key: first.key, Series: &sc,
 		Instances: first.instances[:1]})
-	e.ok("RebuildScan of a part", err)
+	e.ok("RebuildSeries of a part", err)
 	if prog.Cursor.Partial != first.key || prog.Cursor.PartialUID != first.instances[0].SOPInstanceUID {
 		e.Fatalf("the cursor after a part is %+v", prog.Cursor)
 	}
 	stale := prog.Cursor
 	stale.PartialUID = ""
-	_, err = e.p.RebuildScan(e.ctx, tenant.RebuildScanWrite{Fence: w.Fence(), From: stale, Key: first.key, Scan: &sc,
+	_, err = e.p.RebuildSeries(e.ctx, tenant.RebuildSeriesWrite{Fence: w.Fence(), From: stale, Key: first.key, Series: &sc,
 		Instances: first.instances[1:2]})
-	e.wantIs("RebuildScan from a cursor left", err, tenant.ErrRebuildMoved, fault.Precondition)
+	e.wantIs("RebuildSeries from a cursor left", err, tenant.ErrRebuildMoved, fault.Precondition)
 	// The lease runs out; another worker takes the unit.
 	w2, err := e.p.ClaimWork(e.ctx, tenant.RebuildWorkKind, "second", at(200), time.Minute)
 	e.ok("ClaimWork after the lease ran out", err)
-	_, err = e.p.RebuildScan(e.ctx, tenant.RebuildScanWrite{Fence: w.Fence(), From: prog.Cursor, Key: first.key, Scan: &sc,
+	_, err = e.p.RebuildSeries(e.ctx, tenant.RebuildSeriesWrite{Fence: w.Fence(), From: prog.Cursor, Key: first.key, Series: &sc,
 		Instances: first.instances[1:]})
-	e.wantIs("RebuildScan of the lease taken over", err, tenant.ErrLeaseLost, fault.Conflict)
+	e.wantIs("RebuildSeries of the lease taken over", err, tenant.ErrLeaseLost, fault.Conflict)
 	j, err := e.p.StartRebuildUnit(e.ctx, w2.Fence(), at(200))
 	e.ok("StartRebuildUnit again", err)
 	if j.State != tenant.JobRunning {
@@ -504,10 +504,10 @@ func testRebuildResumes(e *renv) {
 	}
 	again, err := e.p.PrepareShadow(e.ctx, w2.Fence())
 	e.ok("PrepareShadow again", err)
-	if again.Cursor != prog.Cursor || again.Scans != 1 {
+	if again.Cursor != prog.Cursor || again.Series != 1 {
 		e.Fatalf("the shadow found again is at %+v, want %+v", again, prog)
 	}
-	e.build(w2, scans, 1)
+	e.build(w2, seriesList, 1)
 	cmp, err := e.p.CompareCatalog(e.ctx, w2.Fence())
 	e.ok("CompareCatalog", err)
 	if !cmp.Equal() {

@@ -45,7 +45,7 @@ const instanceAvailability = "ONLINE"
 // The search attributes each level's answer takes from the search tables:
 // those of the patient at the patient level; of the patient and the study
 // at the study level, as Study Root holds the patient's attributes there
-// (C.6.2.1.2); every one at the series level, where the row is the scan's
+// (C.6.2.1.2); every one at the series level, where the row is the series'
 // own. A QIDO-RS search of studies matches the same list.
 var (
 	patientAttributes = search.PatientAttributes()
@@ -117,39 +117,39 @@ func (c candidate) dataset() *dataset.Dataset {
 	return ds
 }
 
-// patientCandidate returns a subject as a patient: its label as Patient
+// patientCandidate returns a patient as a patient: its label as Patient
 // ID, its counts, and the patient's attributes of v, the search values of
-// one of its scans.
-func patientCandidate(s tenant.CatalogSubject, v tenant.SearchValues) candidate {
+// one of its series.
+func patientCandidate(s tenant.CatalogPatient, v tenant.SearchValues) candidate {
 	c := candidate{tagQueryRetrieveLevel: "PATIENT"}
 	c.set(tagPatientID, s.Label)
-	c.setCount(tagNumberOfPatientRelatedStudies, s.Sessions)
+	c.setCount(tagNumberOfPatientRelatedStudies, s.Studies)
 	c.setCount(tagNumberOfPatientRelatedInst, s.Instances)
 	c.values(v, patientAttributes)
 	return c
 }
 
-// studyCandidate returns a session as a study: its archived Study
-// Instance UID, date, subject's label as Patient ID, modalities and counts
+// studyCandidate returns a study as a study: its archived Study
+// Instance UID, date, patient's label as Patient ID, modalities and counts
 // from the catalog, and the study's attributes of v, the search values of
-// one of its scans.
-func studyCandidate(s tenant.CatalogSession, v tenant.SearchValues) candidate {
+// one of its series.
+func studyCandidate(s tenant.CatalogStudy, v tenant.SearchValues) candidate {
 	c := candidate{tagQueryRetrieveLevel: "STUDY"}
 	c.set(tagStudyInstanceUID, s.StudyUID)
 	c.set(tagStudyDate, s.StudyDate)
-	c.set(tagPatientID, s.SubjectLabel)
+	c.set(tagPatientID, s.PatientLabel)
 	c.set(tagModalitiesInStudy, strings.Join(s.Modalities, `\`))
-	c.setCount(tagNumberOfStudyRelatedSeries, s.Scans)
+	c.setCount(tagNumberOfStudyRelatedSeries, s.Series)
 	c.setCount(tagNumberOfStudyRelatedInst, s.Instances)
 	c.set(tagInstanceAvailability, instanceAvailability)
 	c.values(v, studyAttributes)
 	return c
 }
 
-// seriesCandidate returns a scan as a series: its archived Series Instance
+// seriesCandidate returns a series as a series: its archived Series Instance
 // UID, catalog values and count, every search value of its row, and the
 // study and patient it is in, which the identifier names as the keys above.
-func seriesCandidate(s tenant.CatalogScan, v tenant.SearchValues) candidate {
+func seriesCandidate(s tenant.CatalogSeries, v tenant.SearchValues) candidate {
 	c := candidate{tagQueryRetrieveLevel: "SERIES"}
 	c.allValues(v)
 	c.set(tagSeriesInstanceUID, s.SeriesUID)
@@ -160,20 +160,20 @@ func seriesCandidate(s tenant.CatalogScan, v tenant.SearchValues) candidate {
 	}
 	c.setCount(tagNumberOfSeriesRelatedInst, s.Instances)
 	c.set(tagInstanceAvailability, instanceAvailability)
-	c.set(tagPatientID, s.SubjectLabel)
-	c.set(tagStudyInstanceUID, first(v["session.study_uid"]))
-	c.set(tagStudyDate, first(v["session.date"]))
+	c.set(tagPatientID, s.PatientLabel)
+	c.set(tagStudyInstanceUID, first(v["study.study_uid"]))
+	c.set(tagStudyDate, first(v["study.date"]))
 	return c
 }
 
 // imageCandidate returns an instance as an image: its archived SOP
 // Instance UID, SOP class, Instance Number and stored transfer syntax (read
-// from the scan's metadata file), over every value of the series it is in,
+// from the series' metadata file), over every value of the series it is in,
 // so a key of the series a viewer sends at the image level (Modality) is
 // answered, and matched, from its series.
-func imageCandidate(series candidate, in tenant.ScanInstance, line instanceLine) candidate {
-	c := make(candidate, len(series)+6)
-	for t, v := range series {
+func imageCandidate(seriesUID candidate, in tenant.SeriesInstance, line instanceLine) candidate {
+	c := make(candidate, len(seriesUID)+6)
+	for t, v := range seriesUID {
 		c[t] = v
 	}
 	c[tagQueryRetrieveLevel] = "IMAGE"
@@ -194,10 +194,10 @@ func first(vs []string) string {
 	return vs[0]
 }
 
-// scanFields are the search fields a scan's row is read with: every
-// attribute, and the session's and subject's fields an answer holds.
-func scanFields() []string {
-	out := []string{"session.study_uid", "session.date", "subject.label"}
+// seriesFields are the search fields a series' row is read with: every
+// attribute, and the study's and patient's fields an answer holds.
+func seriesFields() []string {
+	out := []string{"study.study_uid", "study.date", "patient.label"}
 	for _, a := range search.Attributes() {
 		out = append(out, a.Keyword)
 	}
@@ -211,7 +211,7 @@ func (c candidate) satisfies(conds []keyCond) (bool, error) {
 	if len(conds) == 0 {
 		return true, nil
 	}
-	subject := query.Subject{Values: func(f query.Field) ([]string, error) {
+	input := query.Input{Values: func(f query.Field) ([]string, error) {
 		v, ok := c[f.Path[len(f.Path)-1].Tag]
 		if !ok || v == "" {
 			return nil, nil
@@ -219,7 +219,7 @@ func (c candidate) satisfies(conds []keyCond) (bool, error) {
 		return strings.Split(v, `\`), nil
 	}}
 	for _, k := range conds {
-		r, err := query.Eval(k.node, subject)
+		r, err := query.Eval(k.node, input)
 		if err != nil {
 			return false, fault.Wrap(fault.Internal, err, "qr: a key cannot be matched on a row")
 		}

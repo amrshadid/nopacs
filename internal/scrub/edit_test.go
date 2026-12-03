@@ -52,11 +52,11 @@ func (r *corrRig) editEngine(db tenant.Corrections, store blob.Store) *correct.E
 	return e
 }
 
-// edit previews and makes an edit of the scan s's series description with
+// edit previews and makes an edit of the series s's series description with
 // e.
-func (r *corrRig) edit(e *correct.Engine, s tenant.CatalogScan) (tenant.Correction, error) {
+func (r *corrRig) edit(e *correct.Engine, s tenant.CatalogSeries) (tenant.Correction, error) {
 	r.t.Helper()
-	target := tenant.CorrectionTarget{Subject: s.SubjectLabel, Session: s.SessionLabel, Scan: s.Label}
+	target := tenant.CorrectionTarget{Patient: s.PatientLabel, Study: s.StudyLabel, Series: s.Label}
 	changes := []correct.EditChange{{Tag: 0x0008103E, Value: "Scout view"}}
 	p, err := e.PreviewEdit(r.ctx, correct.EditPreviewRequest{Target: target, Changes: changes})
 	if err != nil {
@@ -75,21 +75,21 @@ func (r *corrRig) edit(e *correct.Engine, s tenant.CatalogScan) (tenant.Correcti
 // superseded revisions are gone and it still finds nothing.
 func TestScrubDuringAnEditFindsNothing(t *testing.T) {
 	r := newCorrRig(t)
-	var scans []tenant.CatalogScan
-	for _, s := range r.scans() {
+	var seriesList []tenant.CatalogSeries
+	for _, s := range r.seriesList() {
 		if s.Instances >= 2 {
-			scans = append(scans, s)
+			seriesList = append(seriesList, s)
 		}
 	}
-	if len(scans) < 2 {
-		t.Fatalf("the corpus gave fewer than two scans of two instances: %+v", r.scans())
+	if len(seriesList) < 2 {
+		t.Fatalf("the corpus gave fewer than two series of two instances: %+v", r.seriesList())
 	}
 	edits := r.p.(tenant.Edits)
 
 	// An edit stopped at its publish: nothing is rolled back.
-	first := pathOf(scans[0])
+	first := pathOf(seriesList[0])
 	stopped := r.editEngine(editsStopAt{stopAt: stopAt{Corrections: r.p, commit: true}, Edits: edits}, r.store)
-	if _, err := r.edit(stopped, scans[0]); !errors.Is(err, errStop) {
+	if _, err := r.edit(stopped, seriesList[0]); !errors.Is(err, errStop) {
 		t.Fatalf("the edit did not stop at its publish: %v", err)
 	}
 	in := r.held(first)[0]
@@ -99,10 +99,10 @@ func TestScrubDuringAnEditFindsNothing(t *testing.T) {
 	}
 	r.scrubClean("with an edit stopped before its publish")
 
-	second := pathOf(scans[1])
+	second := pathOf(seriesList[1])
 	before := r.held(second)
 	e := r.editEngine(r.p, r.store)
-	c, err := r.edit(e, scans[1])
+	c, err := r.edit(e, seriesList[1])
 	if err != nil || c.State != record.StateCommitted {
 		t.Fatalf("Edit = %+v, %v", c, err)
 	}
@@ -130,7 +130,7 @@ func TestScrubDuringAnEditFindsNothing(t *testing.T) {
 	r.scrubClean("after the edit's purge")
 
 	// An edit undone whose sweep could not remove its new revisions.
-	u, err := r.edit(e, scans[1])
+	u, err := r.edit(e, seriesList[1])
 	if err != nil || u.State != record.StateCommitted {
 		t.Fatalf("Edit = %+v, %v", u, err)
 	}

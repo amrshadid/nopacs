@@ -35,8 +35,8 @@ func correctionWord(name, prefix string) string {
 
 // targetWord writes a correction's target as a path of labels.
 func targetWord(t *v1.CorrectionTarget) string {
-	parts := []string{t.GetSubjectLabel()}
-	for _, p := range []string{t.GetSessionLabel(), t.GetScanLabel()} {
+	parts := []string{t.GetPatientLabel()}
+	for _, p := range []string{t.GetStudyLabel(), t.GetSeriesLabel()} {
 		if p != "" {
 			parts = append(parts, p)
 		}
@@ -100,7 +100,7 @@ func deleteData(c *ctx, owner int, req *v1.DeleteRequest, token string) tea.Cmd 
 	})
 }
 
-// relabelData gives a subject, a session or a scan a new label.
+// relabelData gives a patient, a study or a series a new label.
 func relabelData(c *ctx, owner int, tenant string, target *v1.CorrectionTarget, to, reason string) tea.Cmd {
 	cl := c.client
 	return c.call(owner, func(ctx context.Context) tea.Msg {
@@ -127,7 +127,7 @@ func replaceInstance(c *ctx, owner int, tenant, file, reason string) tea.Cmd {
 	})
 }
 
-// undoCorrection shows a deleted subject again, or stops a relabel copying.
+// undoCorrection shows a deleted patient again, or stops a relabel copying.
 func undoCorrection(c *ctx, owner int, tenant, id, reason string) tea.Cmd {
 	cl := c.client
 	return c.call(owner, func(ctx context.Context) tea.Msg {
@@ -159,7 +159,7 @@ func previewLines(c *ctx, ref any) []pair {
 	p, n := m.prev, m.prev.GetCounts()
 	ps := []pair{
 		{"Target", targetWord(m.req.GetTarget())},
-		{"Removes", itoa(n.GetSubjects()) + " subjects, " + itoa(n.GetSessions()) + " sessions, " + itoa(n.GetScans()) + " scans, " + itoa(n.GetInstances()) + " instances, " + output.Bytes(n.GetBytes())},
+		{"Removes", itoa(n.GetPatients()) + " patients, " + itoa(n.GetStudies()) + " studies, " + itoa(n.GetSeries()) + " series, " + itoa(n.GetInstances()) + " instances, " + output.Bytes(n.GetBytes())},
 		{"Storages", output.Dash(strings.Join(p.GetStorages(), ", "))},
 		{"Purged after", output.Time(p.GetPurgeTime(), c.loc)},
 	}

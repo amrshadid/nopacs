@@ -54,9 +54,9 @@ site trusts.
 
 What arrives is archived to the tenant's storage named by --storage, under
 labels the naming rule makes. Without --naming-* the default rule is used, which
-carries no value the sender gave: its subject label is the keyed hash of the
+carries no value the sender gave: its patient label is the keyed hash of the
 Patient ID together with the Issuer of Patient ID and its qualifiers, so two
-hospitals' patients of one Patient ID are two subjects. A file with no issuer
+hospitals' patients of one Patient ID are two patients. A file with no issuer
 takes the receiver's --namespace in the issuer's place; leave it out for the
 tenant's default namespace, under which such a file is named by its Patient ID
 alone. A reception is complete after --quiet-period
@@ -79,7 +79,7 @@ jobs (nopacs job import) read from a directory under an import root the
 installation allotted to the tenant (--root; the settings import.roots and
 import.allowed-roots). --layout plain reads nothing of a file's path; --layout
 pattern reads it by --pattern, an RE2 pattern with named parts the naming
-templates use ({project}, {session}), and makes one unit of work per folder
+templates use ({project}, {study}), and makes one unit of work per folder
 --unit-depth levels down. A map, a CSV file under the root (--map-file) or one
 given with each job, fills one more part (--map-gives) from the row whose
 --map-key-column values are the file's --map-key-part values, read from
@@ -106,10 +106,10 @@ with the reason, such as a port the server could not take.`,
   nopacs receiver create lab1 open --storage main --port 11113 --aet OPEN --any-caller
   nopacs receiver create lab1 web --type stow --storage main --allow-key 7QmXc2LpZ4 --enabled
   nopacs receiver create lab1 old-tree --type import --storage main --root old --layout pattern \
-      --pattern '^(?P<project>[^/]+)/(?P<session>[^/]+)/.+$' --unit-depth 2 \
-      --naming-subject '{project}_{subject}' --naming-session '{project}_{session}' --naming-scan '{#SeriesInstanceUID}' \
-      --map-file subjects.csv --map-key-column project --map-key-column label --map-key-part project \
-      --map-key-part session --map-value-column subject_label --map-gives subject --as-received --enabled`,
+      --pattern '^(?P<project>[^/]+)/(?P<study>[^/]+)/.+$' --unit-depth 2 \
+      --naming-patient '{project}_{patient}' --naming-study '{project}_{study}' --naming-series '{#SeriesInstanceUID}' \
+      --map-file patients.csv --map-key-column project --map-key-column label --map-key-part project \
+      --map-key-part study --map-value-column subject_label --map-gives patient --as-received --enabled`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			r, _, err := f.receiver(cmd, args[1])
@@ -216,7 +216,7 @@ func namingText(n *v1.NamingRule) string {
 	if n == nil {
 		return "default"
 	}
-	text := fmt.Sprintf("subject %s, session %s, scan %s", n.GetSubject(), n.GetSession(), n.GetScan())
+	text := fmt.Sprintf("patient %s, study %s, series %s", n.GetPatient(), n.GetStudy(), n.GetSeries())
 	if p := n.GetPattern(); p != nil {
 		text += fmt.Sprintf("; pattern %s on %s", p.GetExpression(), p.GetAttribute())
 	}
@@ -426,7 +426,7 @@ running.`,
   nopacs receiver update lab1 scanner1 --forward-to pacs --forward-to archive2
   nopacs receiver update lab1 scanner1 --profile research@4
   nopacs receiver update lab1 web --allow-key 7QmXc2LpZ4 --allow-key 9FvTb8RkW3
-  nopacs receiver update lab1 old-tree --pattern '^(?P<project>[^/]+)/arc[0-9]{3}/(?P<session>[^/]+)/.+$' --unit-depth 3`,
+  nopacs receiver update lab1 old-tree --pattern '^(?P<project>[^/]+)/arc[0-9]{3}/(?P<study>[^/]+)/.+$' --unit-depth 3`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			r, paths, err := f.receiver(cmd, args[1])

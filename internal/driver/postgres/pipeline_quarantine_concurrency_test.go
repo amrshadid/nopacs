@@ -33,7 +33,7 @@ func TestHoldRacesReceivedBatch(t *testing.T) {
 		e.ok("OpenReception", err)
 		f := cFile(r, round, round)
 		q := tenant.QuarantinedFile{ID: e.id("q"), Reason: tenant.QuarantineBadLabel,
-			Details: map[string]string{"label": "subject", "fault": tenant.FaultEmpty}, Receiver: "a", ReceptionID: r.ID,
+			Details: map[string]string{"label": "patient", "fault": tenant.FaultEmpty}, Receiver: "a", ReceptionID: r.ID,
 			SOPInstanceUID: f.SOPInstanceUID, StudyUID: f.StudyUID, SeriesUID: f.SeriesUID, SOPClassUID: f.SOPClassUID,
 			TransferSyntaxUID: f.TransferSyntaxUID, SHA256: f.SHA256, Size: f.Size, Incoming: f.Incoming, ContentKept: true, Quarantined: cT0}
 		var errs [2]error
@@ -71,7 +71,7 @@ func TestReleaseRacesQuietStep(t *testing.T) {
 		e.ok("OpenReception", err)
 		f := cFile(r, round, round)
 		q := tenant.QuarantinedFile{ID: e.id("q"), Reason: tenant.QuarantineBadLabel,
-			Details: map[string]string{"label": "subject", "fault": tenant.FaultEmpty}, Receiver: "a",
+			Details: map[string]string{"label": "patient", "fault": tenant.FaultEmpty}, Receiver: "a",
 			SOPInstanceUID: f.SOPInstanceUID, StudyUID: f.StudyUID, SeriesUID: f.SeriesUID, SOPClassUID: f.SOPClassUID,
 			TransferSyntaxUID: f.TransferSyntaxUID, SHA256: f.SHA256, Size: f.Size, Incoming: "quarantine/" + f.SOPInstanceUID,
 			ContentKept: true, Quarantined: cT0}
@@ -118,7 +118,7 @@ func TestDecisionsOnOneRecordAtOnce(t *testing.T) {
 		e.ok("open", err)
 		f := cFile(r, round, round)
 		q := tenant.QuarantinedFile{ID: e.id("q"), Reason: tenant.QuarantineBadLabel,
-			Details: map[string]string{"label": "subject", "fault": tenant.FaultEmpty}, Receiver: "a",
+			Details: map[string]string{"label": "patient", "fault": tenant.FaultEmpty}, Receiver: "a",
 			SOPInstanceUID: f.SOPInstanceUID, StudyUID: f.StudyUID, SeriesUID: f.SeriesUID, SOPClassUID: f.SOPClassUID,
 			TransferSyntaxUID: f.TransferSyntaxUID, SHA256: f.SHA256, Size: f.Size, Incoming: f.Incoming, ContentKept: true, Quarantined: cT0}
 		_, err = e.p().HoldFiles(e.ctx, []tenant.QuarantinedFile{q}, nil)

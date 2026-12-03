@@ -14,7 +14,7 @@ func heldSetup(f *fakeserver.Server) {
 	f.CreateStorage("lab1", &v1.Storage{Name: "spare"})
 	f.AddQuarantined("lab1", &v1.QuarantinedFile{Id: "q-0002", Reason: v1.QuarantineReason_QUARANTINE_REASON_UNROUTED,
 		State: v1.QuarantineState_QUARANTINE_STATE_HELD, Receiver: "scanner1", SizeBytes: 2048, ContentKept: true, QuarantineTime: timestamp(-2)},
-		`{"00080060":{"vr":"CS","Value":["MR"]},"00100020":{"vr":"LO","Value":["sub-x"]}}`)
+		`{"00080060":{"vr":"CS","Value":["MR"]},"00100020":{"vr":"LO","Value":["pat-x"]}}`)
 	f.AddQuarantined("lab1", &v1.QuarantinedFile{Id: "q-0003", Reason: v1.QuarantineReason_QUARANTINE_REASON_DIFFERENT_FILE,
 		State: v1.QuarantineState_QUARANTINE_STATE_HELD, Receiver: "scanner1", SizeBytes: 2048, ContentKept: true, QuarantineTime: timestamp(-3)}, "")
 }
@@ -105,14 +105,14 @@ func TestHeldHeaderValuesAreAskedFor(t *testing.T) {
 	openHeld(r, "q-0002")
 	r.key("H")
 	r.expect("Header of q-0002", "(0008,0060)", "CS", "v shows the values", "show values")
-	r.refuse("sub-x", "CS: MR")
+	r.refuse("pat-x", "CS: MR")
 	var req v1.GetQuarantinedFileRequest
 	lastRequest(t, r, "GetQuarantinedFile", &req)
 	if !req.GetIncludeHeader() || req.GetShowValues() {
 		t.Errorf("the first read of a header asked %v, want the header without values", &req)
 	}
 	r.key("v")
-	r.expect("CS: MR", "sub-x", "recorded in the audit log", "--header --show-values", "hide values")
+	r.expect("CS: MR", "pat-x", "recorded in the audit log", "--header --show-values", "hide values")
 	lastRequest(t, r, "GetQuarantinedFile", &req)
 	if !req.GetShowValues() {
 		t.Errorf("v did not ask for the values: %v", &req)

@@ -104,7 +104,7 @@ func checkDeleteBatch(ctx context.Context, r tenant.CatalogIDReads, req *v1.Dele
 	}
 	switch {
 	case len(req.GetTargets()) == 0:
-		return nil, invalid("targets", "name at least one subject, session or scan")
+		return nil, invalid("targets", "name at least one patient, study or series")
 	case len(req.GetTargets()) > most:
 		return nil, invalid("targets", "are at most "+strconv.Itoa(most)+", the tenant's "+settings.CorrectionBatchMax)
 	case req.GetValidateOnly() && req.GetConfirm() != "":
@@ -211,7 +211,7 @@ func batchPreviewMessage(p tenant.DeleteBatchPreview, confirm string, purge time
 		Confirm: confirm, Items: make([]*v1.DeleteBatchItem, 0, len(p.Items))}
 	for _, it := range p.Items {
 		item := &v1.DeleteBatchItem{Target: targetMessage(it.Target), Counts: correctionCounts(it.Counts), Storages: it.Storages,
-			Holds: it.Holds, SessionsUnderMinimum: it.SessionsUnderMinimum, KeepUntil: timestamp(it.KeepUntil)}
+			Holds: it.Holds, StudiesUnderMinimum: it.StudiesUnderMinimum, KeepUntil: timestamp(it.KeepUntil)}
 		for _, r := range it.Replicas {
 			item.Replicas = append(item.Replicas, r.Replica)
 		}

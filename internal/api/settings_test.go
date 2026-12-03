@@ -116,6 +116,7 @@ func testGetSetting(t *testing.T) {
 			check: wantSetting(lifetime, "installation", "30d", fromInst)},
 		{name: "no such setting", as: f.instReader, call: getSetting("no.such", installation()), code: connect.CodeNotFound, msg: "no setting", audit: failed("no setting")},
 		{name: "no such setting on a tenant", as: f.lab1Reader, call: getSetting("no.such", tenantScope("lab1")), code: connect.CodeNotFound, audit: inTenant("lab1", master.OutcomeFailed)},
+		{name: "a setting's earlier name", as: f.instReader, call: getSetting("deid.change-trial-sessions", installation()), code: connect.CodeNotFound, msg: "it is named deid.change-trial-studies now"},
 		{name: "name at 128", as: f.instReader, call: getSetting(strings.Repeat("n", 128), installation()), code: connect.CodeNotFound},
 		{name: "name at 129", as: f.instReader, call: getSetting(strings.Repeat("n", 129), installation()), code: connect.CodeInvalidArgument, msg: "name"},
 		{name: "a malformed name", as: f.instReader, call: getSetting("Key", installation()), code: connect.CodeInvalidArgument, msg: "name", audit: failed("name")},
@@ -165,6 +166,7 @@ func testSetSetting(t *testing.T) {
 		{name: "tenant, a value the setting refuses", as: f.lab1Admin, call: setSetting(testRetention, tenantScope("lab1"), "soon"), code: connect.CodeInvalidArgument, msg: "setting.value", audit: inTenant("lab1", master.OutcomeFailed)},
 		{name: "no such setting", as: f.instAdmin, call: setSetting("no.such", installation(), "1"), code: connect.CodeNotFound, msg: "no setting"},
 		{name: "no such setting on a tenant", as: f.lab1Admin, call: setSetting("no.such", tenantScope("lab1"), "1"), code: connect.CodeNotFound, audit: inTenant("lab1", master.OutcomeFailed)},
+		{name: "a setting's earlier name", as: f.instAdmin, call: setSetting("deid.change-trial-sessions", installation(), "20"), code: connect.CodeNotFound, msg: "it is named deid.change-trial-studies now"},
 		{name: "value at 64 KiB", as: f.instAdmin, call: setSetting(testText, installation(), strings.Repeat("v", 64<<10))},
 		{name: "value at 64 KiB and one", as: f.instAdmin, call: setSetting(testText, installation(), strings.Repeat("v", 64<<10+1)), code: connect.CodeInvalidArgument, msg: "setting.value"},
 		{name: "an empty value the setting takes", as: f.instAdmin, call: setSetting(testText, installation(), ""), check: wantSetting(testText, "installation", "", fromInst)},
@@ -284,7 +286,7 @@ func testListSettings(t *testing.T) {
 				want := "access.allowed-networks=@/BUILT_IN,access.block-time=15m@/BUILT_IN,access.denied-networks=@/BUILT_IN,access.failure-limit=10@/BUILT_IN," +
 					"access.failure-window=1m@/BUILT_IN,access.forwarded-header=x-forwarded-for@/BUILT_IN,access.tenant-networks=@/BUILT_IN,access.trusted-proxies=@/BUILT_IN," +
 					"api.cors-origins=@/BUILT_IN,audit.retention=0@/BUILT_IN,audit.seal-interval=10m@/BUILT_IN,backup.max-duration=6h@/BUILT_IN," +
-					"commitment.timeout=1h@/BUILT_IN,correction.batch-max=10000@/BUILT_IN,deid.base-profile=@/BUILT_IN,deid.change-trial-sessions=20@/BUILT_IN," +
+					"commitment.timeout=1h@/BUILT_IN,correction.batch-max=10000@/BUILT_IN,deid.base-profile=@/BUILT_IN,deid.change-trial-studies=20@/BUILT_IN," +
 					"deid.list-cache-bytes=256MiB@/BUILT_IN,deid.memory=2GiB@/BUILT_IN,deid.pixel-limit=1GiB@/BUILT_IN,delete.grace=7d@/BUILT_IN," +
 					"download.direct=false@/BUILT_IN,download.link-lifetime=15m@/BUILT_IN,events.retention=90d@/BUILT_IN,import.allowed-roots=@/BUILT_IN," +
 					"import.max-dir-entries=200000@/BUILT_IN,import.max-units=4@/BUILT_IN,import.roots=@/BUILT_IN,import.server-max-units=8@/BUILT_IN," +
@@ -315,7 +317,7 @@ func testListSettings(t *testing.T) {
 			}},
 		{name: "installation, the next page", as: f.instReader, call: func(c clients) outcome { return list(installation(), 15, token)(c) },
 			check: func(t *testing.T, o outcome) {
-				if got, next := names(o), o.res.(*v1.ListSettingsResponse).GetNextPageToken(); got != "deid.change-trial-sessions=20@/BUILT_IN,deid.list-cache-bytes=256MiB@/BUILT_IN,deid.memory=2GiB@/BUILT_IN,deid.pixel-limit=1GiB@/BUILT_IN,"+
+				if got, next := names(o), o.res.(*v1.ListSettingsResponse).GetNextPageToken(); got != "deid.change-trial-studies=20@/BUILT_IN,deid.list-cache-bytes=256MiB@/BUILT_IN,deid.memory=2GiB@/BUILT_IN,deid.pixel-limit=1GiB@/BUILT_IN,"+
 					"delete.grace=7d@/BUILT_IN,download.direct=false@/BUILT_IN,download.link-lifetime=15m@/BUILT_IN,events.retention=90d@/BUILT_IN,"+
 					"import.allowed-roots=@/BUILT_IN,import.max-dir-entries=200000@/BUILT_IN,import.max-units=4@/BUILT_IN,import.roots=@/BUILT_IN,"+
 					"import.server-max-units=8@/BUILT_IN,incoming.limit=0@/BUILT_IN,job.failures-kept=10000@/BUILT_IN" || next == "" {

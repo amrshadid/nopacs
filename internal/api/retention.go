@@ -40,14 +40,13 @@ const (
 	detailIncludeHeld = "include_held"
 	detailObserved    = "observed_time"
 	detailServerTime  = "server_time"
-	detailSessions    = "sessions"
-	detailSubject     = "subject_label"
-	detailChosen      = "sessions_chosen"
+	detailPatient     = "patient_label"
+	detailChosen      = "studies_chosen"
 	detailDueBefore   = "due_before"
 )
 
 // retentionService is RetentionService: a tenant's retention rules, the
-// sessions due under them, their disposal, the clock they are read
+// studies due under them, their disposal, the clock they are read
 // against, and holds, kept in the tenant's store. A hold is placed and
 // released through the tenant's hold writer (Config.Holds), which puts its
 // record on every storage its target touches before its row commits, so it
@@ -119,12 +118,12 @@ func (c *core) retentionNotice(ctx context.Context, st tenant.Store) (time.Durat
 }
 
 // maxPerPass returns retention.max-per-pass on the tenant of st, the most
-// sessions one dispose job deletes; tenant.MaxDisposeSessions when the
+// studies one dispose job deletes; tenant.MaxDisposeStudies when the
 // server's list does not hold it.
 func (c *core) maxPerPass(ctx context.Context, st tenant.Store) (int, error) {
 	v, known, err := c.tenantSetting(ctx, st, settingMaxPerPass)
 	if err != nil || !known {
-		return tenant.MaxDisposeSessions, err
+		return tenant.MaxDisposeStudies, err
 	}
 	n, err := strconv.Atoi(v)
 	if err != nil || n < 1 || n > tenant.MaxPerPass {
@@ -220,7 +219,7 @@ func ruleOf(m *v1.RetentionRule) (tenant.RetentionRule, error) {
 func ruleMessage(r tenant.RetentionRule) *v1.RetentionRule {
 	m := &v1.RetentionRule{Name: r.Name, KeepAtLeast: periodMessage(r.KeepAtLeast), DisposeAfter: periodMessage(r.DisposeAfter),
 		Action: actionMessage(r.Action), CreateTime: timestamp(r.Created), UpdateTime: timestamp(r.Updated), Etag: tenant.ETag(r.Updated),
-		NoticeUntil: timestamp(r.NoticeUntil), SessionsDue: r.SessionsDue}
+		NoticeUntil: timestamp(r.NoticeUntil), StudiesDue: r.StudiesDue}
 	if !r.Selector.IsZero() {
 		m.Selector = &v1.RetentionSelector{Receiver: r.Selector.Receiver, Route: r.Selector.Route, Storage: r.Selector.Storage}
 	}
@@ -307,7 +306,7 @@ func (s retentionService) serveCreateRetentionRule(ctx context.Context, req *v1.
 	return &v1.CreateRetentionRuleResponse{Rule: ruleMessage(out)}, nil
 }
 
-// GetRetentionRule answers one rule of a tenant, with its sessions due now.
+// GetRetentionRule answers one rule of a tenant, with its studies due now.
 func (s retentionService) GetRetentionRule(ctx context.Context, req *v1.GetRetentionRuleRequest) (*v1.GetRetentionRuleResponse, error) {
 	c := s.c
 	d, err := c.decision(ctx, nopacsv1connect.RetentionServiceGetRetentionRuleProcedure)
@@ -375,7 +374,7 @@ var ruleMask = maskRules{
 		"create_time":       "is answered by the server and cannot be set",
 		"update_time":       "is answered by the server and cannot be set",
 		"notice_until":      "is answered by the server and cannot be set",
-		"sessions_due":      "is answered by the server and cannot be set",
+		"studies_due":       "is answered by the server and cannot be set",
 	},
 }
 
@@ -501,17 +500,17 @@ func (s retentionService) DeleteRetentionRule(ctx context.Context, req *v1.Delet
 	return &v1.DeleteRetentionRuleResponse{Rule: ruleMessage(out)}, nil
 }
 
-// dueMessage returns a due session as the contract writes it.
-func dueMessage(s tenant.DueSession) *v1.DueSession {
-	return &v1.DueSession{SubjectLabel: s.SubjectLabel, SessionLabel: s.SessionLabel, Rule: s.Rule, Action: actionMessage(s.Action),
+// dueMessage returns a due study as the contract writes it.
+func dueMessage(s tenant.DueStudy) *v1.DueStudy {
+	return &v1.DueStudy{PatientLabel: s.PatientLabel, StudyLabel: s.StudyLabel, Rule: s.Rule, Action: actionMessage(s.Action),
 		StartTime: timestamp(s.Start), DueTime: timestamp(s.Due), Held: s.Held, Instances: s.Instances, Bytes: s.Bytes, Undone: s.Undone}
 }
 
-// ListDueSessions answers a page of the sessions due now, oldest due
+// ListDueStudies answers a page of the studies due now, oldest due
 // first.
-func (s retentionService) ListDueSessions(ctx context.Context, req *v1.ListDueSessionsRequest) (*v1.ListDueSessionsResponse, error) {
+func (s retentionService) ListDueStudies(ctx context.Context, req *v1.ListDueStudiesRequest) (*v1.ListDueStudiesResponse, error) {
 	c := s.c
-	d, err := c.decision(ctx, nopacsv1connect.RetentionServiceListDueSessionsProcedure)
+	d, err := c.decision(ctx, nopacsv1connect.RetentionServiceListDueStudiesProcedure)
 	if err != nil {
 		return nil, err
 	}
@@ -549,14 +548,14 @@ func (s retentionService) ListDueSessions(ctx context.Context, req *v1.ListDueSe
 			return nil, c.failWith(d, st, facts, ruleError(err))
 		}
 	}
-	items, next, err := rs.DueSessions(ctx, tenant.DueFilter{Rule: req.GetRule(), IncludeHeld: req.GetIncludeHeld(), Now: now, Before: before}, page)
+	items, next, err := rs.DueStudies(ctx, tenant.DueFilter{Rule: req.GetRule(), IncludeHeld: req.GetIncludeHeld(), Now: now, Before: before}, page)
 	if err != nil {
 		return nil, c.failWith(d, st, facts, listError(err, page.Cursor))
 	}
 	c.record(d, st, master.OutcomeDone, "", facts)
-	out := &v1.ListDueSessionsResponse{Sessions: make([]*v1.DueSession, 0, len(items)), NextPageToken: next}
+	out := &v1.ListDueStudiesResponse{Studies: make([]*v1.DueStudy, 0, len(items)), NextPageToken: next}
 	for _, it := range items {
-		out.Sessions = append(out.Sessions, dueMessage(it))
+		out.Studies = append(out.Studies, dueMessage(it))
 	}
 	return out, nil
 }
@@ -574,7 +573,7 @@ const disposeMACLength = 16
 // installation's confirm key, so only this server makes a token a disposal
 // takes: the store's token is a digest a client could compute from what
 // the preview shows. The store's token stays readable inside it, so a
-// disposal sent again after its job deleted the sessions (when no preview
+// disposal sent again after its job deleted the studies (when no preview
 // would list them any more) still finds the job its token made.
 func keyedDisposeConfirm(key *secret.DerivedKey, token string) (string, error) {
 	mac, err := key.MAC([]byte(token))
@@ -615,16 +614,16 @@ func (c *core) confirmKey() (*secret.DerivedKey, error) {
 
 // disposalMessage returns a disposal's preview as the contract writes it.
 func disposalMessage(p tenant.DisposalPreview, confirm string) *v1.DisposalPreview {
-	m := &v1.DisposalPreview{Rule: p.Rule, SessionsNotListed: p.NotListed, SessionsHeld: p.Held, Counts: correctionCounts(p.Counts),
-		Confirm: confirm, Sessions: make([]*v1.DueSession, 0, len(p.Sessions))}
-	for _, s := range p.Sessions {
-		m.Sessions = append(m.Sessions, dueMessage(s))
+	m := &v1.DisposalPreview{Rule: p.Rule, StudiesNotListed: p.NotListed, StudiesHeld: p.Held, Counts: correctionCounts(p.Counts),
+		Confirm: confirm, Studies: make([]*v1.DueStudy, 0, len(p.Studies))}
+	for _, s := range p.Studies {
+		m.Studies = append(m.Studies, dueMessage(s))
 	}
 	return m
 }
 
 // checkDispose returns the Invalid error of a disposal request, and the
-// most sessions its preview lists.
+// most studies its preview lists.
 func checkDispose(req *v1.DisposeRequest) (int, error) {
 	if err := itemName("rule", req.GetRule()); err != nil {
 		return 0, err
@@ -639,12 +638,12 @@ func checkDispose(req *v1.DisposeRequest) (int, error) {
 		return 0, invalid("confirm", "is the confirm token of a preview (validate_only) of the same rule")
 	case len(req.GetConfirm()) > tenant.MaxConfirmLength:
 		return 0, invalid("confirm", "is at most 128 bytes")
-	case req.GetMaxSessions() < 0 || req.GetMaxSessions() > tenant.MaxDisposeSessions:
-		return 0, invalid("max_sessions", "is 0 to 1000; 0 asks for 100")
+	case req.GetMaxStudies() < 0 || req.GetMaxStudies() > tenant.MaxDisposeStudies:
+		return 0, invalid("max_studies", "is 0 to 1000; 0 asks for 100")
 	}
-	limit := int(req.GetMaxSessions())
+	limit := int(req.GetMaxStudies())
 	if limit == 0 {
-		limit = tenant.DefaultDisposeSessions
+		limit = tenant.DefaultDisposeStudies
 	}
 	return limit, nil
 }
@@ -675,10 +674,10 @@ func (s retentionService) Dispose(ctx context.Context, req *v1.DisposeRequest) (
 	if err != nil {
 		return nil, c.failWith(d, st, facts, err)
 	}
-	chosen, err := chosenSessions(ctx, p, req.GetSessions(), req.GetValidateOnly())
+	chosen, err := chosenStudies(ctx, p, req.GetStudies(), req.GetValidateOnly())
 	if err != nil && !req.GetValidateOnly() && fault.KindOf(err) == fault.NotFound {
-		// A disposal sent again after its job deleted the sessions finds
-		// no session by an id any more; its token alone finds the job it
+		// A disposal sent again after its job deleted the studies finds
+		// no study by an id any more; its token alone finds the job it
 		// made, and a token not yet used is refused as matching nothing.
 		chosen, err = nil, nil
 	}
@@ -692,7 +691,7 @@ func (s retentionService) Dispose(ctx context.Context, req *v1.DisposeRequest) (
 			return nil, c.failWith(d, st, facts, err)
 		}
 		if len(chosen) > most {
-			return nil, c.failWith(d, st, facts, precondition("more sessions are chosen than the tenant's retention.max-per-pass, "+strconv.Itoa(most)))
+			return nil, c.failWith(d, st, facts, precondition("more studies are chosen than the tenant's retention.max-per-pass, "+strconv.Itoa(most)))
 		}
 	}
 	if req.GetValidateOnly() {
@@ -701,7 +700,7 @@ func (s retentionService) Dispose(ctx context.Context, req *v1.DisposeRequest) (
 			return nil, c.failWith(d, st, facts, err)
 		}
 		if limit > most && len(chosen) == 0 {
-			return nil, c.failWith(d, st, facts, invalid("max_sessions", "is no more than the tenant's retention.max-per-pass, "+strconv.Itoa(most)))
+			return nil, c.failWith(d, st, facts, invalid("max_studies", "is no more than the tenant's retention.max-per-pass, "+strconv.Itoa(most)))
 		}
 		var pv tenant.DisposalPreview
 		if len(chosen) > 0 {
@@ -716,7 +715,7 @@ func (s retentionService) Dispose(ctx context.Context, req *v1.DisposeRequest) (
 		if err != nil {
 			return nil, c.failWith(d, st, facts, err)
 		}
-		facts.Details[detailSessions] = strconv.Itoa(len(pv.Sessions))
+		facts.Details[detailStudies] = strconv.Itoa(len(pv.Studies))
 		c.record(d, st, master.OutcomeDone, "", facts)
 		return &v1.DisposeResponse{Preview: disposalMessage(pv, keyed)}, nil
 	}
@@ -730,7 +729,7 @@ func (s retentionService) Dispose(ctx context.Context, req *v1.DisposeRequest) (
 	}
 	facts.Details[detailJob] = id
 	job, pv, made, err := dp.QueueDispose(ctx, tenant.DisposeQueue{ID: id, Rule: req.GetRule(), Reason: req.GetReason(), Confirm: token,
-		KeyID: callerKeyID(d), Sessions: chosen, Now: c.now()}, changeEntry(d, facts), c.roleGuard(d, master.RoleAdmin))
+		KeyID: callerKeyID(d), Studies: chosen, Now: c.now()}, changeEntry(d, facts), c.roleGuard(d, master.RoleAdmin))
 	if err != nil {
 		return nil, c.failWith(d, st, facts, ruleError(err))
 	}
@@ -902,7 +901,7 @@ func holdMessage(h tenant.Hold) *v1.Hold {
 	if h.State == tenant.HoldReleased {
 		state = v1.HoldState_HOLD_STATE_RELEASED
 	}
-	return &v1.Hold{Id: h.ID, Target: &v1.HoldTarget{SubjectLabel: h.Target.Subject, SessionLabel: h.Target.Session, ScanLabel: h.Target.Scan,
+	return &v1.Hold{Id: h.ID, Target: &v1.HoldTarget{PatientLabel: h.Target.Patient, StudyLabel: h.Target.Study, SeriesLabel: h.Target.Series,
 		WholeTenant: h.Target.WholeTenant}, Reason: h.Reason, State: state, PlacedByKeyId: h.PlacedBy, PlaceTime: timestamp(h.Placed),
 		ReleaseReason: h.ReleaseReason, ReleasedByKeyId: h.ReleasedBy, ReleaseTime: timestamp(h.Released), FoundOnStorage: h.FoundOnStorage,
 		Storages: h.Storages, StoragesPending: h.StoragesPending}
@@ -951,16 +950,16 @@ func (s retentionService) ListHolds(ctx context.Context, req *v1.ListHoldsReques
 	for _, s := range req.GetStates() {
 		states = append(states, s.String())
 	}
-	facts := access.Facts{Details: map[string]string{detailStates: clip(joinDetail(states), 256), detailSubject: req.GetSubjectLabel()}}
+	facts := access.Facts{Details: map[string]string{detailStates: clip(joinDetail(states), 256), detailPatient: req.GetPatientLabel()}}
 	p, st, err := c.inTenant(ctx, d, req.GetTenant(), facts.Details)
 	if err != nil {
 		return nil, err
 	}
-	subject, err := byID(ctx, p, "subject_id", req.GetSubjectId(), labelsOf(req.GetSubjectLabel(), "", ""), subjectLevel...)
+	patient, err := byID(ctx, p, "patient_id", req.GetPatientId(), labelsOf(req.GetPatientLabel(), "", ""), patientLevel...)
 	if err != nil {
 		return nil, c.failWith(d, st, facts, err)
 	}
-	f := tenant.HoldFilter{Subject: subject.Subject}
+	f := tenant.HoldFilter{Patient: patient.Patient}
 	if len(req.GetStates()) > tenant.MaxHoldStates {
 		return nil, c.failWith(d, st, facts, invalid("states", "names at most 16 states"))
 	}
@@ -975,7 +974,7 @@ func (s retentionService) ListHolds(ctx context.Context, req *v1.ListHoldsReques
 		}
 	}
 	if err := f.Validate(); err != nil {
-		return nil, c.failWith(d, st, facts, fieldOf("subject_label", err))
+		return nil, c.failWith(d, st, facts, fieldOf("patient_label", err))
 	}
 	page, err := pageOf(req.GetPageSize(), req.GetPageToken())
 	if err != nil {

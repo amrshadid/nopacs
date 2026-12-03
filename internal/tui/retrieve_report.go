@@ -14,13 +14,13 @@ import (
 // This file is the report of a retrieve job: each study it pulls, what the
 // node said it holds and sent, what arrived and what differs, and one study's
 // detail. A report names studies by the UID the tenant archives them under and
-// subjects and sessions by label, never by an original identifier.
+// patients and studies by label, never by an original identifier.
 
 // reportRow is what a row of the report stands for: the study and the job it
 // belongs to, which the line under the table says.
 type reportRow struct {
-	study *v1.RetrieveStudyReport
-	job   *v1.Job
+	studyUID *v1.RetrieveStudyReport
+	job      *v1.Job
 }
 
 // retrieveStateWord is a study's state in a word; a study that ended but
@@ -41,12 +41,12 @@ func expectedWord(s *v1.RetrieveStudyReport) string {
 	return num(s.GetExpected())
 }
 
-// filedAs is the subject and session a study was archived under.
+// filedAs is the patient and study labels a study was archived under.
 func filedAs(s *v1.RetrieveStudyReport) string {
-	if s.GetSubjectLabel() == "" {
+	if s.GetPatientLabel() == "" {
 		return "-"
 	}
-	return s.GetSubjectLabel() + "/" + s.GetSessionLabel()
+	return s.GetPatientLabel() + "/" + s.GetStudyLabel()
 }
 
 // missingCount is how many instances the catalog lacks, listed or not.
@@ -105,14 +105,14 @@ func newRetrieveReport(c *ctx, tenant, id string) (screen, tea.Cmd) {
 			return nil
 		}
 		rr, _ := sel.ref.(reportRow)
-		return paneCard(c, l.paneRoom(c), "Study "+num(int64(rr.study.GetUnit())), present([]pair{
-			{"Archived UID", rr.study.GetArchivedStudyInstanceUid()},
-			{"Filed as", filedAs(rr.study)},
-			{"State", retrieveStateWord(rr.study)},
-			{"Node said", nodeSaid(rr.study)},
-			{"Arrived", num(rr.study.GetReceived()) + " received, " + num(rr.study.GetArchived()) + " archived, " + num(rr.study.GetDuplicate()) +
-				" duplicate, " + num(rr.study.GetQuarantined()) + " quarantined"},
-			{"Why", rr.study.GetDetail()},
+		return paneCard(c, l.paneRoom(c), "Study "+num(int64(rr.studyUID.GetUnit())), present([]pair{
+			{"Archived UID", rr.studyUID.GetArchivedStudyInstanceUid()},
+			{"Filed as", filedAs(rr.studyUID)},
+			{"State", retrieveStateWord(rr.studyUID)},
+			{"Node said", nodeSaid(rr.studyUID)},
+			{"Arrived", num(rr.studyUID.GetReceived()) + " received, " + num(rr.studyUID.GetArchived()) + " archived, " + num(rr.studyUID.GetDuplicate()) +
+				" duplicate, " + num(rr.studyUID.GetQuarantined()) + " quarantined"},
+			{"Why", rr.studyUID.GetDetail()},
 		}))
 	}
 	nl, cmd := l.start(c)
@@ -130,7 +130,7 @@ func reportPage(c *ctx, owner, gen int, token, tenant, id string) tea.Cmd {
 		return answer(res, err, func(r *v1.GetJobReportResponse) tea.Msg {
 			rows := make([]row, 0, len(r.GetRetrieve().GetStudies()))
 			for _, s := range r.GetRetrieve().GetStudies() {
-				rows = append(rows, row{cells: reportCells(s), ref: reportRow{study: s, job: r.GetJob()}})
+				rows = append(rows, row{cells: reportCells(s), ref: reportRow{studyUID: s, job: r.GetJob()}})
 			}
 			return pageMsg{gen: gen, rows: rows, next: r.GetNextPageToken()}
 		})
@@ -141,13 +141,13 @@ func reportPage(c *ctx, owner, gen int, token, tenant, id string) tea.Cmd {
 // the node said, what arrived, why it differs, the files held in quarantine by
 // reason, and the archived UIDs of the instances the catalog lacks.
 func newStudyReport(c *ctx, tenant string, rr reportRow) screen {
-	s := rr.study
+	s := rr.studyUID
 	d := detailScreen{base: base{c.newID()}, heading: "Study " + num(int64(s.GetUnit())) + " of retrieve " + clean(rr.job.GetId()), ref: rr, topic: topicRetrieve}
 	d.crumbText = "study"
 	d.cmd = retrieveReportCommand(tenant, rr.job.GetId())
 	d.panels = func(c *ctx, ref any) []panelSpec {
 		rr, _ := ref.(reportRow)
-		return studyReportPanels(c, rr.study)
+		return studyReportPanels(c, rr.studyUID)
 	}
 	return d
 }

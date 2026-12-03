@@ -99,21 +99,21 @@ func synthetic(n int, size int64) []entry {
 }
 
 // fixture is a tenant's SQLite database with a directory storage "main"
-// holding one archived scan, and a directory storage "copy" made its
+// holding one archived series, and a directory storage "copy" made its
 // replica and brought in step.
 type fixture struct {
-	t       testing.TB
-	ctx     context.Context
-	p       tenant.Pipeline
-	clock   *fakeClock
-	primary *store
-	replica *store
-	seq     atomic.Int64
-	path    label.Path
-	study   string
-	series  string
-	files   []entry
-	keys    []string
+	t         testing.TB
+	ctx       context.Context
+	p         tenant.Pipeline
+	clock     *fakeClock
+	primary   *store
+	replica   *store
+	seq       atomic.Int64
+	path      label.Path
+	studyUID  string
+	seriesUID string
+	files     []entry
+	keys      []string
 	// scrubFence is the scrub unit findings are recorded under; scrubJob
 	// its job.
 	scrubFence tenant.WorkFence
@@ -122,14 +122,14 @@ type fixture struct {
 	made map[string]bool
 }
 
-// newFixture archives files into one scan on "main", makes "copy" its
-// replica and copies the scan to it.
+// newFixture archives files into one series on "main", makes "copy" its
+// replica and copies the series to it.
 func newFixture(t testing.TB, files []entry) *fixture {
 	t.Helper()
 	f := &fixture{t: t, ctx: context.Background(), clock: &fakeClock{t: time.Now().UTC().Truncate(time.Second)}, files: files,
-		made:  map[string]bool{},
-		path:  label.Path{Subject: "sub-01", Session: "ses-01", Scan: "scan-01"},
-		study: "1.2.826.0.1.3680043.2.1125.8.1", series: "1.2.826.0.1.3680043.2.1125.9.1"}
+		made:     map[string]bool{},
+		path:     label.Path{Patient: "pat-01", Study: "stu-01", Series: "ser-01"},
+		studyUID: "1.2.826.0.1.3680043.2.1125.8.1", seriesUID: "1.2.826.0.1.3680043.2.1125.9.1"}
 	d := t.TempDir()
 	s, err := (driver.SQLiteTenants{DataDir: d}).Open(f.ctx, testTenantID, "lab", "")
 	if err != nil {
@@ -186,20 +186,20 @@ func (f *fixture) audit() master.AuditEntry {
 // id returns a new id with prefix.
 func (f *fixture) id(prefix string) string { return fmt.Sprintf("%s%08d", prefix, f.seq.Add(1)) }
 
-// archive archives the fixture's files into its scan on "main" as a
+// archive archives the fixture's files into its series on "main" as a
 // reception does: each file put, the sidecar and manifest written, the
 // catalog rows committed.
 func (f *fixture) archive() {
 	t := f.t
 	t.Helper()
 	at := time.Now().Add(-time.Hour)
-	r, _, err := f.p.OpenReception(f.ctx, "recv", f.study, f.id("rc"), at)
+	r, _, err := f.p.OpenReception(f.ctx, "recv", f.studyUID, f.id("rc"), at)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var received []tenant.ReceivedFile
 	for _, e := range f.files {
-		received = append(received, tenant.ReceivedFile{ReceptionID: r.ID, SOPInstanceUID: e.uid, SeriesUID: f.series, StudyUID: f.study,
+		received = append(received, tenant.ReceivedFile{ReceptionID: r.ID, SOPInstanceUID: e.uid, SeriesUID: f.seriesUID, StudyUID: f.studyUID,
 			SOPClassUID: "1.2.840.10008.5.1.4.1.1.4", TransferSyntaxUID: "1.2.840.10008.1.2.1", Size: e.size, SHA256: sumOf(e),
 			Incoming: r.ID + "/" + e.uid + ".dcm", Association: "assoc1",
 			Caller: tenant.Caller{CallingAETitle: "SCANNER1", CalledAETitle: "ARCHIVE", Address: "192.0.2.7:51234"}})
@@ -211,7 +211,7 @@ func (f *fixture) archive() {
 		t.Helper()
 		st := tenant.ReceptionStep{ID: r.ID, From: from, Event: ev, At: r.StepTime.Add(time.Second)}
 		if ev == reception.Identify {
-			st.SubjectLabel, st.SessionLabel, st.Storage = f.path.Subject, f.path.Session, "main"
+			st.PatientLabel, st.StudyLabel, st.Storage = f.path.Patient, f.path.Study, "main"
 		}
 		if r, err = f.p.StepReception(f.ctx, st, nil); err != nil {
 			t.Fatalf("step %s: %v", ev, err)
@@ -248,10 +248,10 @@ func (f *fixture) archive() {
 		t.Fatal(err)
 	}
 	f.putPrimary(mustKey(layout.ManifestKey(f.path)), m)
-	c := tenant.ScanCommit{ReceptionID: r.ID, StudyUID: f.study, SeriesUID: f.series, SubjectLabel: f.path.Subject,
-		SessionLabel: f.path.Session, ScanLabel: f.path.Scan, Storage: "main", ManifestSHA256: tenant.SHA256(sha256.Sum256(m)),
+	c := tenant.SeriesCommit{ReceptionID: r.ID, StudyUID: f.studyUID, SeriesUID: f.seriesUID, PatientLabel: f.path.Patient,
+		StudyLabel: f.path.Study, SeriesLabel: f.path.Series, Storage: "main", ManifestSHA256: tenant.SHA256(sha256.Sum256(m)),
 		At: r.StepTime, Instances: confirmed}
-	if _, err := f.p.CommitScan(f.ctx, c); err != nil {
+	if _, err := f.p.CommitSeries(f.ctx, c); err != nil {
 		t.Fatal(err)
 	}
 	step(reception.Identified, reception.Archive)
@@ -289,7 +289,7 @@ func (f *fixture) opener() OpenFunc {
 	}
 }
 
-// copyToReplica runs the replicator until the scan is in step on "copy".
+// copyToReplica runs the replicator until the series is in step on "copy".
 func (f *fixture) copyToReplica() {
 	f.t.Helper()
 	w, err := replicate.New(replicate.Config{Queue: f.p, Catalog: f.p, Now: f.clock.Now, Owner: "replicator-test",
@@ -301,21 +301,21 @@ func (f *fixture) copyToReplica() {
 		f.t.Fatal(err)
 	}
 	if !f.inStep() {
-		f.t.Fatal("the scan is not in step on the replica after its copy")
+		f.t.Fatal("the series is not in step on the replica after its copy")
 	}
 }
 
-// inStep reports whether "copy" is in step for the scan.
+// inStep reports whether "copy" is in step for the series.
 func (f *fixture) inStep() bool {
 	f.t.Helper()
-	m, err := f.p.InStepReplicas(f.ctx, []string{f.series})
+	m, err := f.p.InStepReplicas(f.ctx, []string{f.seriesUID})
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	return len(m[f.series]) == 1 && m[f.series][0] == "copy"
+	return len(m[f.seriesUID]) == 1 && m[f.seriesUID][0] == "copy"
 }
 
-// startScrub makes a scrub job of "main", lists it and claims its scan's
+// startScrub makes a scrub job of "main", lists it and claims its series'
 // unit, under whose fence the test records findings.
 func (f *fixture) startScrub() {
 	t := f.t
@@ -333,7 +333,7 @@ func (f *fixture) startScrub() {
 		t.Fatal(err)
 	}
 	for more := true; more; {
-		if _, more, err = f.p.ListJobScans(f.ctx, w.Fence(), now); err != nil {
+		if _, more, err = f.p.ListJobSeries(f.ctx, w.Fence(), now); err != nil {
 			t.Fatal(err)
 		}
 	}

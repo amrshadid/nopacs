@@ -142,7 +142,7 @@ func TestArchiveRuleProfileWithPixelRules(t *testing.T) {
 
 // TestMaskedKeyDryRunRefusedOverAsReceived guards that a masked key is
 // never answered from headers archived as received: a dry run reads each
-// scan's first header, so it answers whether a condition held over the
+// series' first header, so it answers whether a condition held over the
 // original, which explain refuses for the same instance.
 func TestMaskedKeyDryRunRefusedOverAsReceived(t *testing.T) {
 	f := newPlaceFixture(t)
@@ -151,18 +151,18 @@ func TestMaskedKeyDryRunRefusedOverAsReceived(t *testing.T) {
 	mc := f.as(masked)
 	mustCall[*v1.CreateRuleSetResponse](t, "probe version", createRuleSet("scanner1", &v1.RuleSet{
 		ArchiveRules: []*v1.ArchiveRule{{Name: "probe", Storage: "main", When: `Modality == "CT"`}}}, false)(mc))
-	dry := call(mc.routes.DryRunRoutes, &v1.DryRunRoutesRequest{Tenant: "lab1", Receiver: "scanner1", Version: 2, Sessions: 10})
+	dry := call(mc.routes.DryRunRoutes, &v1.DryRunRoutesRequest{Tenant: "lab1", Receiver: "scanner1", Version: 2, Studies: 10})
 	if dry.err == nil {
-		t.Errorf("a dry run over an as-received session is answered to a masked key: %v", dry.res)
+		t.Errorf("a dry run over an as-received study is answered to a masked key: %v", dry.res)
 	}
 	// An unmasked key is still answered.
 	mustCall[*v1.DryRunRoutesResponse](t, "unmasked", call(f.as(f.lab1Operator).routes.DryRunRoutes,
-		&v1.DryRunRoutesRequest{Tenant: "lab1", Receiver: "scanner1", Version: 2, Sessions: 10}))
+		&v1.DryRunRoutesRequest{Tenant: "lab1", Receiver: "scanner1", Version: 2, Studies: 10}))
 }
 
 // TestMaskedKeyDryRunAnsweredOverDeidentified guards that the refusal of a
 // dry run to a masked key is for headers archived as received only: over a
-// session a receiver de-identified, the headers hold no original value and
+// study a receiver de-identified, the headers hold no original value and
 // the run is answered.
 func TestMaskedKeyDryRunAnsweredOverDeidentified(t *testing.T) {
 	f := newPlaceFixture(t)
@@ -177,8 +177,8 @@ func TestMaskedKeyDryRunAnsweredOverDeidentified(t *testing.T) {
 	mustCall[*v1.CreateRuleSetResponse](t, "probe version", createRuleSet("deid", &v1.RuleSet{
 		ArchiveRules: []*v1.ArchiveRule{{Name: "probe", Storage: "main", When: `Modality == "CT"`}}}, false)(mc))
 	got := mustCall[*v1.DryRunRoutesResponse](t, "masked dry run", call(mc.routes.DryRunRoutes,
-		&v1.DryRunRoutesRequest{Tenant: "lab1", Receiver: "deid", Version: 1, Sessions: 10}))
-	if len(got.GetSessions()) != 1 {
-		t.Errorf("the masked dry run over a de-identified session: %v", got)
+		&v1.DryRunRoutesRequest{Tenant: "lab1", Receiver: "deid", Version: 1, Studies: 10}))
+	if len(got.GetStudies()) != 1 {
+		t.Errorf("the masked dry run over a de-identified study: %v", got)
 	}
 }

@@ -120,7 +120,7 @@ func editPreviewLines(c *ctx, ref any) []pair {
 			ps = append(ps, pair{"More", strconv.Itoa(len(p.GetInstances())-i) + " instances not drawn here"})
 			break
 		}
-		where := in.GetSubjectLabel() + "/" + in.GetSessionLabel() + "/" + in.GetScanLabel() + " " + in.GetInstanceId()
+		where := in.GetPatientLabel() + "/" + in.GetStudyLabel() + "/" + in.GetSeriesLabel() + " " + in.GetInstanceId()
 		ps = append(ps, pair{where, "revision " + strconv.Itoa(int(in.GetRevision()))})
 		for _, a := range in.GetAttributes() {
 			ps = append(ps, pair{"  " + a.GetAttribute(), editAttributeText(a, m.req.GetShowValues())})

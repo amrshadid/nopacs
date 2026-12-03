@@ -24,7 +24,7 @@ func (a *app) newJobScrub() *cobra.Command {
 		Short: "Read every stored object again and compare it with the catalog",
 		Long: `Make a scrub job: it reads each stored object of the tenant, or of one of its
 storages, in full and compares its length and SHA-256 with what the catalog
-and the scan's manifest say it should be, and lists the objects no scan names.
+and the series' manifest say it should be, and lists the objects no series names.
 Every difference is read a second time before it is believed, then recorded as
 a finding ("job findings"). A damaged or missing instance is marked, so a read
 of it answers data loss at once instead of streaming bytes that are not what
@@ -70,7 +70,7 @@ and sends.
 --mode compare tallies each difference between the shadow and the catalog in
 use, then drops the shadow. It changes nothing and is the way to see what a
 replace would do. --from-storage builds the shadow from one storage alone, as
-if the tenant had no other, and compares it with that storage's scans (or, for
+if the tenant had no other, and compares it with that storage's series (or, for
 a replica, its primary's): the check before a switch, which must find no
 difference.
 
@@ -79,7 +79,7 @@ is complete. It needs the admin role on the tenant and --yes. Until the job
 ends, however it ends, the tenant's receivers refuse new data (a sender tries
 again; cancel the job to lift it at once), corrections and purges are refused,
 and the build starts only once the receptions and corrections in flight have
-ended. A scan the build leaves out (its metadata names a profile version the
+ended. A series the build leaves out (its metadata names a profile version the
 tenant does not have, a committed delete hides it, its manifest cannot be read)
 is removed from the catalog in use; its files stay on the storage. Run a
 compare first and read its tallies. Without --yes the command asks on a
@@ -91,7 +91,7 @@ the database's administrator made for the shadow; it is emptied again when the
 job ends. On SQLite it must be left out.
 
 The job's counts read: sent, the instances cataloged (or compared); refused,
-those left out. "job show" adds its tallies, each counting scans, such as
+those left out. "job show" adds its tallies, each counting series, such as
 left_out|deleted, differs|<table>|<added|removed|changed> and activated. Only
 one rebuild of a tenant can be queued or running (exit 5). With --wait the
 command follows the job, as "job watch" does, with its exit codes.`,
@@ -111,7 +111,7 @@ command follows the job, as "job watch" does, with its exit codes.`,
 				}
 				if err := a.confirmTyped(yes, args[0], "started", "replace the catalog of tenant "+args[0]+" with one built from its storages: "+
 					"its receivers refuse new data until the job ends; corrections and purges are refused meanwhile; "+
-					"scans the build leaves out are removed from the catalog in use, their files staying on the storage; "+
+					"series the build leaves out are removed from the catalog in use, their files staying on the storage; "+
 					"run a compare first (--mode compare)"); err != nil {
 					return err
 				}

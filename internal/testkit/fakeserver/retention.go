@@ -18,13 +18,13 @@ import (
 )
 
 // retention is what the fake keeps for RetentionService: each tenant's rules,
-// due sessions and holds as a test gave them or the calls made them. Only the
+// due studies and holds as a test gave them or the calls made them. Only the
 // flows are exercised (a rule's mask, a disposal's preview and token, a
 // clock's confirmation), not the server's rules, which the API's own tests
 // hold.
 type retention struct {
 	rules  map[string][]*v1.RetentionRule
-	due    map[string][]*v1.DueSession
+	due    map[string][]*v1.DueStudy
 	holds  map[string][]*v1.Hold
 	status map[string]*v1.RetentionStatus
 	// holdsServed makes PlaceHold and ReleaseHold answer; the server does not
@@ -32,7 +32,7 @@ type retention struct {
 	holdsServed bool
 	next        int
 	// maxPerPass is retention.max-per-pass, which bounds a preview's
-	// max_sessions; 0 is the server's 1000.
+	// max_studies; 0 is the server's 1000.
 	maxPerPass int
 	// statusAs makes a tenant's status answer name another tenant, as a
 	// server that answered for the wrong one would.
@@ -52,15 +52,15 @@ func (s *Server) registerRetention(srv *connect.Server) {
 	nopacsv1connect.RegisterRetentionServiceHandler(srv, retentionHandler{s: s})
 }
 
-// AddDueSession gives a tenant a session that is due, as the daily pass would
+// AddDueStudy gives a tenant a study that is due, as the daily pass would
 // have found it.
-func (s *Server) AddDueSession(tenant string, d *v1.DueSession) {
+func (s *Server) AddDueStudy(tenant string, d *v1.DueStudy) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.ret.due == nil {
-		s.ret.due = map[string][]*v1.DueSession{}
+		s.ret.due = map[string][]*v1.DueStudy{}
 	}
-	s.ret.due[tenant] = append(s.ret.due[tenant], proto.Clone(d).(*v1.DueSession))
+	s.ret.due[tenant] = append(s.ret.due[tenant], proto.Clone(d).(*v1.DueStudy))
 }
 
 // AddHold gives a tenant a hold.
@@ -116,17 +116,17 @@ func checkRule(r *v1.RetentionRule) error {
 	return nil
 }
 
-// rulePreview answers a preview of a change of rules from the due sessions
+// rulePreview answers a preview of a change of rules from the due studies
 // a test gave the tenant: they count as due now, before and after alike,
 // over 12 empty months. It computes nothing of the rules; the server's own
 // preview is tested against the server.
 func (s *Server) rulePreview(tenant string) *v1.RetentionRulePreview {
 	p := &v1.RetentionRulePreview{}
 	for _, d := range s.ret.due[tenant] {
-		p.SessionsDueNow++
+		p.StudiesDueNow++
 		p.BytesDueNow += d.GetBytes()
 	}
-	p.SessionsDueNowBefore, p.BytesDueNowBefore = p.SessionsDueNow, p.BytesDueNow
+	p.StudiesDueNowBefore, p.BytesDueNowBefore = p.StudiesDueNow, p.BytesDueNow
 	start := s.now().UTC()
 	first := time.Date(start.Year(), start.Month(), 1, 0, 0, 0, 0, time.UTC)
 	for i := 1; i <= 12; i++ {
@@ -262,9 +262,9 @@ func (h retentionHandler) DeleteRetentionRule(_ context.Context, req *v1.DeleteR
 	return &v1.DeleteRetentionRuleResponse{Rule: r}, nil
 }
 
-// ListDueSessions answers the due sessions a test gave, by rule, with the
+// ListDueStudies answers the due studies a test gave, by rule, with the
 // held ones only when asked for.
-func (h retentionHandler) ListDueSessions(_ context.Context, req *v1.ListDueSessionsRequest) (*v1.ListDueSessionsResponse, error) {
+func (h retentionHandler) ListDueStudies(_ context.Context, req *v1.ListDueStudiesRequest) (*v1.ListDueStudiesResponse, error) {
 	s := h.s
 	err := s.begin(req.GetTenant())
 	defer s.mu.Unlock()
@@ -276,10 +276,10 @@ func (h retentionHandler) ListDueSessions(_ context.Context, req *v1.ListDueSess
 			return nil, err
 		}
 	}
-	var all []*v1.DueSession
+	var all []*v1.DueStudy
 	for _, d := range s.ret.due[req.GetTenant()] {
-		// A forecast keeps the sessions due by its time, as the server's
-		// does; without one every session a test gave is listed.
+		// A forecast keeps the studies due by its time, as the server's
+		// does; without one every study a test gave is listed.
 		coming := req.GetDueBefore() == nil || !d.GetDueTime().AsTime().After(req.GetDueBefore().AsTime())
 		if (req.GetRule() == "" || d.GetRule() == req.GetRule()) && (req.GetIncludeHeld() || !d.GetHeld()) && coming {
 			all = append(all, d)
@@ -289,11 +289,11 @@ func (h retentionHandler) ListDueSessions(_ context.Context, req *v1.ListDueSess
 	if err != nil {
 		return nil, err
 	}
-	return &v1.ListDueSessionsResponse{Sessions: all[from:to], NextPageToken: next}, nil
+	return &v1.ListDueStudiesResponse{Studies: all[from:to], NextPageToken: next}, nil
 }
 
 // disposeToken is the fake's confirm token of a disposal: the rule and how
-// many sessions are listed, so a session that fell due since is refused.
+// many studies are listed, so a study that fell due since is refused.
 func disposeToken(rule string, n int) string { return fmt.Sprintf("dp.%s.%d", rule, n) }
 
 // AnswerStatusAs makes the status asked for a tenant come back holding another
@@ -307,7 +307,7 @@ func (s *Server) AnswerStatusAs(tenant, other string) {
 	s.ret.statusAs[tenant] = other
 }
 
-// SetMaxPerPass sets the fake's retention.max-per-pass, the most sessions a
+// SetMaxPerPass sets the fake's retention.max-per-pass, the most studies a
 // preview may ask to list.
 func (s *Server) SetMaxPerPass(n int) {
 	s.mu.Lock()
@@ -335,24 +335,24 @@ func (h retentionHandler) Dispose(_ context.Context, req *v1.DisposeRequest) (*v
 		if h.s.ret.maxPerPass > 0 && h.s.ret.maxPerPass < 1000 {
 			bound = int32(h.s.ret.maxPerPass) // #nosec G115 -- below 1000
 		}
-		if n := req.GetMaxSessions(); n < 0 || n > 1000 || n > bound {
-			return nil, fault.New(fault.Invalid, fmt.Sprintf("max_sessions: is 1 to 1000 and no more than retention.max-per-pass (%d); 0 means 100", bound))
+		if n := req.GetMaxStudies(); n < 0 || n > 1000 || n > bound {
+			return nil, fault.New(fault.Invalid, fmt.Sprintf("max_studies: is 1 to 1000 and no more than retention.max-per-pass (%d); 0 means 100", bound))
 		}
 	}
-	// Sessions chosen by labels are taken alone, as the server takes them: a
-	// chosen session not due under the rule, or held, refuses the request.
+	// Studies chosen by labels are taken alone, as the server takes them: a
+	// chosen study not due under the rule, or held, refuses the request.
 	want := map[string]bool{}
-	for _, c := range req.GetSessions() {
-		want[c.GetSubjectLabel()+"/"+c.GetSessionLabel()] = true
+	for _, c := range req.GetStudies() {
+		want[c.GetPatientLabel()+"/"+c.GetStudyLabel()] = true
 	}
-	var listed []*v1.DueSession
+	var listed []*v1.DueStudy
 	var held int64
 	for _, d := range s.ret.due[req.GetTenant()] {
-		name := d.GetSubjectLabel() + "/" + d.GetSessionLabel()
+		name := d.GetPatientLabel() + "/" + d.GetStudyLabel()
 		switch {
 		case d.GetRule() != req.GetRule():
 		case len(want) > 0 && want[name] && d.GetHeld():
-			return nil, fault.New(fault.Precondition, "HELD: a hold covers the session "+name)
+			return nil, fault.New(fault.Precondition, "HELD: a hold covers the study "+name)
 		case d.GetHeld():
 			held++
 		case len(want) > 0 && !want[name]:
@@ -362,29 +362,29 @@ func (h retentionHandler) Dispose(_ context.Context, req *v1.DisposeRequest) (*v
 		}
 	}
 	if len(want) > 0 {
-		return nil, fault.New(fault.Precondition, "a session chosen is not due under the rule now")
+		return nil, fault.New(fault.Precondition, "a study chosen is not due under the rule now")
 	}
 	if len(listed) == 0 {
 		return nil, fault.New(fault.Precondition, "nothing is due under the rule")
 	}
 	token := disposeToken(req.GetRule(), len(listed))
-	if len(req.GetSessions()) > 0 {
+	if len(req.GetStudies()) > 0 {
 		token += ".chosen"
 	}
 	if req.GetValidateOnly() {
 		var counts v1.CorrectionCounts
 		for _, d := range listed {
-			counts.Sessions++
+			counts.Studies++
 			counts.Instances += d.GetInstances()
 			counts.Bytes += d.GetBytes()
 		}
-		return &v1.DisposeResponse{Preview: &v1.DisposalPreview{Rule: req.GetRule(), Sessions: listed, SessionsHeld: held, Counts: &counts, Confirm: token}}, nil
+		return &v1.DisposeResponse{Preview: &v1.DisposalPreview{Rule: req.GetRule(), Studies: listed, StudiesHeld: held, Counts: &counts, Confirm: token}}, nil
 	}
 	if req.GetConfirm() != token {
 		return nil, fault.New(fault.Precondition, "the confirm token does not match what the disposal would now delete")
 	}
 	j := &v1.Job{Id: s.newJobID(req.GetTenant()), State: v1.JobState_JOB_STATE_QUEUED, Counts: &v1.JobCounts{},
-		Kind:       &v1.Job_Dispose{Dispose: &v1.DisposeJob{Rule: req.GetRule(), Reason: req.GetReason(), Sessions: int64(len(listed))}},
+		Kind:       &v1.Job_Dispose{Dispose: &v1.DisposeJob{Rule: req.GetRule(), Reason: req.GetReason(), Studies: int64(len(listed))}},
 		CreateTime: timestamppb.New(s.now()), StateTime: timestamppb.New(s.now())}
 	s.arch.jobs[key(req.GetTenant(), j.GetId())] = j
 	return &v1.DisposeResponse{Job: proto.Clone(j).(*v1.Job)}, nil
@@ -509,7 +509,7 @@ func (h retentionHandler) GetHold(_ context.Context, req *v1.GetHoldRequest) (*v
 }
 
 // ListHolds answers a page of a tenant's holds, newest first as given, by the
-// states and the subject asked for.
+// states and the patient asked for.
 func (h retentionHandler) ListHolds(_ context.Context, req *v1.ListHoldsRequest) (*v1.ListHoldsResponse, error) {
 	s := h.s
 	err := s.begin(req.GetTenant())
@@ -520,7 +520,7 @@ func (h retentionHandler) ListHolds(_ context.Context, req *v1.ListHoldsRequest)
 	var all []*v1.Hold
 	for _, hold := range s.ret.holds[req.GetTenant()] {
 		if (len(req.GetStates()) == 0 || slices.Contains(req.GetStates(), hold.GetState())) &&
-			(req.GetSubjectLabel() == "" || req.GetSubjectLabel() == hold.GetTarget().GetSubjectLabel()) {
+			(req.GetPatientLabel() == "" || req.GetPatientLabel() == hold.GetTarget().GetPatientLabel()) {
 			all = append(all, hold)
 		}
 	}

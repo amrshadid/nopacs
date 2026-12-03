@@ -18,30 +18,30 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// archivedSubject archives MR_small.dcm through the rig's pipeline and
-// returns the label of its subject.
-func archivedSubject(t *testing.T, r *workRig) string {
+// archivedPatient archives MR_small.dcm through the rig's pipeline and
+// returns the label of its patient.
+func archivedPatient(t *testing.T, r *workRig) string {
 	t.Helper()
 	p := r.pipeline()
 	r.accept(p, "MR_small.dcm")
 	r.waitFor("the reception to be archived", time.Minute, func() bool { return r.archived(1) })
-	scans, err := r.db.ListScans(r.ctx, tenant.ScanFilter{Order: tenant.OrderLabel}, master.Page{Limit: 10})
-	if err != nil || len(scans.Items) != 1 {
-		t.Fatalf("the scans archived: %+v, %v", scans.Items, err)
+	seriesList, err := r.db.ListSeries(r.ctx, tenant.SeriesFilter{Order: tenant.OrderLabel}, master.Page{Limit: 10})
+	if err != nil || len(seriesList.Items) != 1 {
+		t.Fatalf("the series archived: %+v, %v", seriesList.Items, err)
 	}
-	return scans.Items[0].SubjectLabel
+	return seriesList.Items[0].PatientLabel
 }
 
 // putLostHoldRecord puts on the storage named the active record of a hold
-// of subject this database never had, as a database lost and made again
+// of patient this database never had, as a database lost and made again
 // leaves one, and returns the hold's id.
-func putLostHoldRecord(t *testing.T, r *workRig, storage, subject string) string {
+func putLostHoldRecord(t *testing.T, r *workRig, storage, patient string) string {
 	t.Helper()
 	lost, err := tenant.NewCorrectionID(time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := record.EncodeHold(record.Hold{Format: record.Format, Kind: record.HoldKind, ID: lost, Level: record.LevelSubject, Subject: subject,
+	b, err := record.EncodeHold(record.Hold{Format: record.Format, Kind: record.HoldKind, ID: lost, Level: record.LevelPatient, Patient: patient,
 		State: record.HoldActive, ReasonSHA256: record.ReasonDigest("audit"), Placed: time.Now().UTC().Truncate(time.Second), Seq: 3},
 		"T0000000000001", r.keys)
 	if err != nil {
@@ -82,12 +82,12 @@ func holdRecordOn(t *testing.T, r *workRig, storage, id string) record.Hold {
 func TestTheServersHoldWriterAndStartAdoption(t *testing.T) {
 	r := newWorkRig(t)
 	r.w.tenants = oneTenantStore{st: r.db}
-	subject := archivedSubject(t, r)
+	patient := archivedPatient(t, r)
 	w, err := r.w.HoldWriter(r.ctx, "lab")
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, made, err := w.Place(r.ctx, holds.Placing{Target: tenant.HoldTarget{Subject: subject}, Reason: "litigation", Audit: r.audit()})
+	h, made, err := w.Place(r.ctx, holds.Placing{Target: tenant.HoldTarget{Patient: patient}, Reason: "litigation", Audit: r.audit()})
 	if err != nil || !made || len(h.StoragesPending) != 0 {
 		t.Fatalf("Place through the server's writer = %+v, %v, %v", h, made, err)
 	}
@@ -98,14 +98,14 @@ func TestTheServersHoldWriterAndStartAdoption(t *testing.T) {
 		}
 	}
 
-	lost := putLostHoldRecord(t, r, "main", subject)
+	lost := putLostHoldRecord(t, r, "main", patient)
 	r.start()
 	var got tenant.Hold
 	r.waitFor("the start to adopt the hold found", time.Minute, func() bool {
 		got, err = r.db.Hold(r.ctx, lost)
 		return err == nil
 	})
-	if got.State != tenant.HoldActive || !got.FoundOnStorage || got.Target.Subject != subject || got.Seq != 3 {
+	if got.State != tenant.HoldActive || !got.FoundOnStorage || got.Target.Patient != patient || got.Seq != 3 {
 		t.Fatalf("the hold adopted at the start is %+v", got)
 	}
 }
@@ -117,14 +117,14 @@ func TestTheServersHoldWriterAndStartAdoption(t *testing.T) {
 // worker adopts the hold and writes the record.
 func TestAFencedTenantsHoldWorkerWritesNothing(t *testing.T) {
 	r := newWorkRig(t)
-	subject := archivedSubject(t, r)
+	patient := archivedPatient(t, r)
 	// A hold whose record is on main only: the replica is owed it.
-	h, _, err := r.db.PlaceHold(r.ctx, tenant.HoldPlace{ID: mustCorrectionID(t), Target: tenant.HoldTarget{Subject: subject}, Reason: "litigation",
+	h, _, err := r.db.PlaceHold(r.ctx, tenant.HoldPlace{ID: mustCorrectionID(t), Target: tenant.HoldTarget{Patient: patient}, Reason: "litigation",
 		Written: []string{"main"}, Now: time.Now()}, r.audit(), nil)
 	if err != nil || !slices.Equal(h.StoragesPending, []string{"copy"}) {
 		t.Fatalf("PlaceHold = %+v, %v", h, err)
 	}
-	lost := putLostHoldRecord(t, r, "main", subject)
+	lost := putLostHoldRecord(t, r, "main", patient)
 	f := &refusingFence{}
 	f.refuse.Store(true)
 	run := r.w.holdRecords("T0000000000001", "lab", fenceDB(r.db, f.check), fencedOpen(r.w.openFor(place0(r), r.db), f.check), nil, r.w.log)
@@ -157,12 +157,12 @@ func TestAFencedTenantsHoldWorkerWritesNothing(t *testing.T) {
 func TestARelabelsHoldRecordsAreWrittenAtOnce(t *testing.T) {
 	r := newWorkRig(t)
 	r.w.tenants = oneTenantStore{st: r.db}
-	subject := archivedSubject(t, r)
+	patient := archivedPatient(t, r)
 	w, err := r.w.HoldWriter(r.ctx, "lab")
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, _, err := w.Place(r.ctx, holds.Placing{Target: tenant.HoldTarget{Subject: subject}, Reason: "litigation", Audit: r.audit()})
+	h, _, err := w.Place(r.ctx, holds.Placing{Target: tenant.HoldTarget{Patient: patient}, Reason: "litigation", Audit: r.audit()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,7 +171,7 @@ func TestARelabelsHoldRecordsAreWrittenAtOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, err := e.Relabel(r.ctx, correct.RelabelRequest{Target: tenant.CorrectionTarget{Subject: subject}, ToLabel: "sub-renamed",
+	c, err := e.Relabel(r.ctx, correct.RelabelRequest{Target: tenant.CorrectionTarget{Patient: patient}, ToLabel: "pat-renamed",
 		Reason: "wrong label", Audit: r.audit()})
 	if err == nil {
 		_, err = e.ContinueRelabel(r.ctx, c.ID)
@@ -180,13 +180,13 @@ func TestARelabelsHoldRecordsAreWrittenAtOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := r.db.Hold(r.ctx, h.ID); err != nil || got.Target.Subject != "sub-renamed" || len(got.StoragesPending) != 2 {
+	if got, err := r.db.Hold(r.ctx, h.ID); err != nil || got.Target.Patient != "pat-renamed" || len(got.StoragesPending) != 2 {
 		t.Fatalf("after the relabel the hold is %+v (%v), want it moved with its records owed", got, err)
 	}
 	r.w.WriteHoldsOwed(r.ctx, "lab")
 	for _, storage := range []string{"main", "copy"} {
-		if rec := holdRecordOn(t, r, storage, h.ID); rec.Subject != "sub-renamed" || rec.Seq != 2 {
-			t.Fatalf("the record on %s after the relabel names %q at count %d, want sub-renamed at 2", storage, rec.Subject, rec.Seq)
+		if rec := holdRecordOn(t, r, storage, h.ID); rec.Patient != "pat-renamed" || rec.Seq != 2 {
+			t.Fatalf("the record on %s after the relabel names %q at count %d, want pat-renamed at 2", storage, rec.Patient, rec.Seq)
 		}
 	}
 	if got, err := r.db.Hold(r.ctx, h.ID); err != nil || len(got.StoragesPending) != 0 {

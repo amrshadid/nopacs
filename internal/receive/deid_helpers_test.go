@@ -38,7 +38,7 @@ var testProfile = tenant.ProfileRef{Name: "research", Version: 1}
 // basicProfile is PS3.15 Annex E's basic profile with the changes the
 // public test files need for the check after to pass them, as a site's
 // profile would: a segmentation's content label removed (liver_1frame: it names its maker, as Manufacturer
-// does), the scan's options removed (CT: SCOUT MODE holds the series
+// does), the series' options removed (CT: SCOUT MODE holds the series
 // description the basic profile removes), and the device's maker and model
 // removed, since a vendor's name can hold the institution's (MR_small:
 // TOSHIBA in TOSHIBA_MEC).
@@ -49,7 +49,7 @@ func basicProfile() *v1.ProfileDocument {
 	}
 	return &v1.ProfileDocument{Bases: []string{profile.AnnexE("basic")}, Rules: []*v1.ProfileRule{
 		{Name: "content-label", Selector: kw("ContentLabel"), Action: remove},
-		{Name: "scan-options", Selector: kw("ScanOptions"), Action: remove},
+		{Name: "series-options", Selector: kw("ScanOptions"), Action: remove},
 		{Name: "maker", Selector: kw("Manufacturer"), Action: remove},
 		{Name: "model", Selector: kw("ManufacturerModelName"), Action: remove},
 	}}
@@ -179,16 +179,16 @@ func (c *recordingCheck) setFind(f func(uid string) *check.Residual) {
 func remapped(u string) string { return engine.RemapUID(testDeidKeys.UID, u) }
 
 // fileUIDs returns a file's study, series and instance UIDs.
-func fileUIDs(t *testing.T, b []byte) (study, series, inst string) {
+func fileUIDs(t *testing.T, b []byte) (studyUID, seriesUID, inst string) {
 	t.Helper()
 	h, err := header.Read(bytes.NewReader(b), int64(len(b)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	study, _ = h.UID(header.StudyUID)
-	series, _ = h.UID(header.SeriesUID)
+	studyUID, _ = h.UID(header.StudyUID)
+	seriesUID, _ = h.UID(header.SeriesUID)
 	inst, _ = h.UID(header.SOPInstanceUID)
-	return study, series, inst
+	return studyUID, seriesUID, inst
 }
 
 // rewrite reads a file whole with the DICOM library, lets change change its
@@ -239,14 +239,14 @@ func deflatedCorpus(t *testing.T) []byte {
 }
 
 // fileUIDsB is fileUIDs for a benchmark.
-func fileUIDsB(b *testing.B, body []byte) (study, series, inst string) {
+func fileUIDsB(b *testing.B, body []byte) (studyUID, seriesUID, inst string) {
 	b.Helper()
 	h, err := header.Read(bytes.NewReader(body), int64(len(body)))
 	if err != nil {
 		b.Fatal(err)
 	}
-	study, _ = h.UID(header.StudyUID)
-	series, _ = h.UID(header.SeriesUID)
+	studyUID, _ = h.UID(header.StudyUID)
+	seriesUID, _ = h.UID(header.SeriesUID)
 	inst, _ = h.UID(header.SOPInstanceUID)
-	return study, series, inst
+	return studyUID, seriesUID, inst
 }

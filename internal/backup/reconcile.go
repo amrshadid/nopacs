@@ -100,11 +100,11 @@ func reconcile(ctx context.Context, cfg RestoreConfig, m master.Store, installat
 	if res.Held, err = rs.HoldCommittedDeletes(ctx); err != nil {
 		return res, err
 	}
-	// Once every record is adopted, a relabel's among them: a subject's
+	// Once every record is adopted, a relabel's among them: a patient's
 	// delete made from its record names only the label its record holds,
-	// and data arriving under a label the subject had before would be
+	// and data arriving under a label the patient had before would be
 	// archived again, though the delete withdrew it.
-	if _, err := rs.HoldEarlierSubjectLabels(ctx); err != nil {
+	if _, err := rs.HoldEarlierPatientLabels(ctx); err != nil {
 		return res, err
 	}
 	// The deletes made committed from their records hide nothing yet: the
@@ -143,13 +143,13 @@ func reconcile(ctx context.Context, cfg RestoreConfig, m master.Store, installat
 		return res, err
 	}
 	res.Tallies = addTally(res.Tallies, tenant.TallyUnresolvedCorrection, hidden.Unresolved)
-	res.Tallies = addTally(res.Tallies, tenant.TallyLeftOutDeleted, hidden.Scans)
+	res.Tallies = addTally(res.Tallies, tenant.TallyLeftOutDeleted, hidden.Series)
 	res.Relinked, err = rs.RelinkHidden(ctx)
 	return res, err
 }
 
-// snapshotsOf reads, for each delete of ids, its scans' manifest and
-// metadata on their storages (tenant.ReadScanSnapshot), under the labels
+// snapshotsOf reads, for each delete of ids, its series' manifest and
+// metadata on their storages (tenant.ReadSeriesSnapshot), under the labels
 // the delete names them by.
 func snapshotsOf(ctx context.Context, p tenant.Pipeline, ids []string, open func(context.Context, string) (blob.Store, error)) ([]tenant.DeleteToHide, error) {
 	out := make([]tenant.DeleteToHide, 0, len(ids))
@@ -160,12 +160,12 @@ func snapshotsOf(ctx context.Context, p tenant.Pipeline, ids []string, open func
 		}
 	}()
 	for _, id := range ids {
-		scans, err := p.CorrectionScans(ctx, id)
+		seriesList, err := p.CorrectionSeries(ctx, id)
 		if err != nil {
 			return nil, err
 		}
-		d := tenant.DeleteToHide{ID: id, Snapshots: map[string]tenant.ScanSnapshot{}}
-		for _, s := range scans {
+		d := tenant.DeleteToHide{ID: id, Snapshots: map[string]tenant.SeriesSnapshot{}}
+		for _, s := range seriesList {
 			st, ok := held[s.Storage]
 			if !ok {
 				if st, err = open(ctx, s.Storage); err != nil {
@@ -173,7 +173,7 @@ func snapshotsOf(ctx context.Context, p tenant.Pipeline, ids []string, open func
 				}
 				held[s.Storage] = st
 			}
-			if d.Snapshots[s.SeriesUID], err = tenant.ReadScanSnapshot(ctx, st, s.Path); err != nil {
+			if d.Snapshots[s.SeriesUID], err = tenant.ReadSeriesSnapshot(ctx, st, s.Path); err != nil {
 				return nil, err
 			}
 		}
@@ -360,12 +360,12 @@ func adoptRecords(ctx context.Context, st blob.Store, rs tenant.Restoring, auth 
 				if len(res.Disagreements) < maxDisagreements {
 					res.Disagreements = append(res.Disagreements, rec.ID)
 				}
-			case tenant.AdoptedScans:
-				res.Scans++
+			case tenant.AdoptedSeries:
+				res.Series++
 			}
 			// An edit has a record on each storage it touches, each naming
-			// the instances of its scans there: each one adopted owns them.
-			if got == tenant.AdoptedAdded || got == tenant.AdoptedScans {
+			// the instances of its series there: each one adopted owns them.
+			if got == tenant.AdoptedAdded || got == tenant.AdoptedSeries {
 				if err := rs.OwnAdoptedEdit(ctx, rec, storage, sizeOf, now); err != nil {
 					return err
 				}

@@ -9,12 +9,12 @@ import (
 )
 
 // editRecords returns what an edit's record on one storage names of its
-// instances: those in the scans given, in byte order of SOP Instance UID,
-// each with its scan's Series Instance UID, its revisions and checksums
+// instances: those in the series given, in byte order of SOP Instance UID,
+// each with its series' Series Instance UID, its revisions and checksums
 // (the new one once the edit is published).
-func editRecords(edits []tenant.EditedInstance, scans []tenant.CorrectionScan) []record.Replacement {
-	in := make(map[string]bool, len(scans))
-	for _, s := range scans {
+func editRecords(edits []tenant.EditedInstance, seriesList []tenant.CorrectionSeries) []record.Replacement {
+	in := make(map[string]bool, len(seriesList))
+	for _, s := range seriesList {
 		in[s.SeriesUID] = true
 	}
 	var out []record.Replacement

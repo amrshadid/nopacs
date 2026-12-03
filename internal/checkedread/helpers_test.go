@@ -43,7 +43,7 @@ func (r roots) DirectoryRoots(context.Context) (settings.DirectoryRoots, error) 
 func (roots) S3Endpoints(context.Context) (settings.S3Endpoints, error) { return nil, nil }
 
 // fixture is the tenant "lab" in a SQLite database, with the directory
-// storage "main" holding one archived scan and the directory storages
+// storage "main" holding one archived series and the directory storages
 // "copy1" and "copy2", which a test makes replicas of "main".
 type fixture struct {
 	t    testing.TB
@@ -51,21 +51,21 @@ type fixture struct {
 	p    tenant.Pipeline
 	root string
 	seq  atomic.Int64
-	// path, study and series name the scan; files maps each instance's
+	// path, study and series name the series; files maps each instance's
 	// UID to its bytes.
-	path          label.Path
-	study, series string
-	files         map[string][]byte
+	path                label.Path
+	studyUID, seriesUID string
+	files               map[string][]byte
 }
 
 // newFixture makes the tenant, its storages and receiver, and archives a
-// scan of n instances of size bytes each into "main".
+// series of n instances of size bytes each into "main".
 func newFixture(t testing.TB, n int, size int) *fixture {
 	t.Helper()
 	d := t.TempDir()
 	f := &fixture{t: t, ctx: context.Background(), root: filepath.Join(d, "roots"),
-		path:  label.Path{Subject: "sub-01", Session: "ses-01", Scan: "t1w"},
-		study: "1.2.826.0.1.3680043.2.1125.8.1", series: "1.2.826.0.1.3680043.2.1125.9.1", files: map[string][]byte{}}
+		path:     label.Path{Patient: "pat-01", Study: "stu-01", Series: "t1w"},
+		studyUID: "1.2.826.0.1.3680043.2.1125.8.1", seriesUID: "1.2.826.0.1.3680043.2.1125.9.1", files: map[string][]byte{}}
 	s, err := (driver.SQLiteTenants{DataDir: d}).Open(f.ctx, testTenantID, "lab", "")
 	if err != nil {
 		t.Fatal(err)
@@ -113,13 +113,13 @@ func (f *fixture) dirOf(name string) blob.Store {
 }
 
 // archive archives n more instances of size bytes, numbered from first,
-// into the scan on "main" as a reception does: each file put, the catalog
+// into the series on "main" as a reception does: each file put, the catalog
 // rows committed with a new manifest digest.
 func (f *fixture) archive(first, n, size int) {
 	f.t.Helper()
 	t := f.t
 	at := time.Now().Add(-time.Hour)
-	r, _, err := f.p.OpenReception(f.ctx, "recv", f.study, fmt.Sprintf("rc%08d", f.seq.Add(1)), at)
+	r, _, err := f.p.OpenReception(f.ctx, "recv", f.studyUID, fmt.Sprintf("rc%08d", f.seq.Add(1)), at)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +136,7 @@ func (f *fixture) archive(first, n, size int) {
 		}
 		f.files[uid] = b
 		sum := tenant.SHA256(sha256.Sum256(b))
-		received = append(received, tenant.ReceivedFile{ReceptionID: r.ID, SOPInstanceUID: uid, SeriesUID: f.series, StudyUID: f.study,
+		received = append(received, tenant.ReceivedFile{ReceptionID: r.ID, SOPInstanceUID: uid, SeriesUID: f.seriesUID, StudyUID: f.studyUID,
 			SOPClassUID: "1.2.840.10008.5.1.4.1.1.4", TransferSyntaxUID: "1.2.840.10008.1.2.1", Size: int64(size), SHA256: sum,
 			Incoming: r.ID + "/" + uid + ".dcm", Association: "assoc1",
 			Caller: tenant.Caller{CallingAETitle: "SCANNER1", CalledAETitle: "ARCHIVE", Address: "192.0.2.7:51234"}})
@@ -156,7 +156,7 @@ func (f *fixture) archive(first, n, size int) {
 		t.Helper()
 		st := tenant.ReceptionStep{ID: r.ID, From: from, Event: ev, At: r.StepTime.Add(time.Second)}
 		if ev == reception.Identify {
-			st.SubjectLabel, st.SessionLabel, st.Storage = f.path.Subject, f.path.Session, "main"
+			st.PatientLabel, st.StudyLabel, st.Storage = f.path.Patient, f.path.Study, "main"
 		}
 		if r, err = f.p.StepReception(f.ctx, st, nil); err != nil {
 			t.Fatalf("step %s: %v", ev, err)
@@ -172,8 +172,8 @@ func (f *fixture) archive(first, n, size int) {
 		t.Fatal(err)
 	}
 	digest := tenant.SHA256(sha256.Sum256([]byte("manifest " + strconv.Itoa(first))))
-	if _, err := f.p.CommitScan(f.ctx, tenant.ScanCommit{ReceptionID: r.ID, StudyUID: f.study, SeriesUID: f.series, SubjectLabel: f.path.Subject,
-		SessionLabel: f.path.Session, ScanLabel: f.path.Scan, Storage: "main", ManifestSHA256: digest, At: r.StepTime, Instances: confirmed}); err != nil {
+	if _, err := f.p.CommitSeries(f.ctx, tenant.SeriesCommit{ReceptionID: r.ID, StudyUID: f.studyUID, SeriesUID: f.seriesUID, PatientLabel: f.path.Patient,
+		StudyLabel: f.path.Study, SeriesLabel: f.path.Series, Storage: "main", ManifestSHA256: digest, At: r.StepTime, Instances: confirmed}); err != nil {
 		t.Fatal(err)
 	}
 	step(reception.Identified, reception.Archive)
@@ -182,7 +182,7 @@ func (f *fixture) archive(first, n, size int) {
 }
 
 // held returns the catalog's row of the instance uid.
-func (f *fixture) held(uid string) tenant.ScanInstance {
+func (f *fixture) held(uid string) tenant.SeriesInstance {
 	f.t.Helper()
 	in, err := f.p.HeldInstance(f.ctx, f.path, uid)
 	if err != nil {
@@ -194,7 +194,7 @@ func (f *fixture) held(uid string) tenant.ScanInstance {
 // uid returns the UID of the n-th instance archived, from 1.
 func uid(n int) string { return fmt.Sprintf("1.2.826.0.1.3680043.2.1125.7.1.%d", n) }
 
-// attach makes the storage replica a replica of "main", every scan pending
+// attach makes the storage replica a replica of "main", every series pending
 // for it.
 func (f *fixture) attach(replica string) {
 	f.t.Helper()
@@ -224,26 +224,26 @@ func (f *fixture) copyTo(replica string) {
 	}
 }
 
-// inStep copies "main" to replica and makes the replica's row of the scan
+// inStep copies "main" to replica and makes the replica's row of the series
 // in step at the catalog's manifest digest, as the replicator does once it
 // verified the copy; a claim of another replica is put back pending.
 func (f *fixture) inStep(replica string) {
 	f.t.Helper()
 	f.copyTo(replica)
 	now := time.Now()
-	claims, err := f.p.ClaimReplicaScans(f.ctx, "test", now, time.Minute, tenant.MaxReplicaClaim)
+	claims, err := f.p.ClaimReplicaSeries(f.ctx, "test", now, time.Minute, tenant.MaxReplicaClaim)
 	if err != nil {
 		f.t.Fatal(err)
 	}
 	ended := false
 	for _, c := range claims {
 		if c.Fence.Replica != replica {
-			if err := f.p.FailReplicaScan(f.ctx, tenant.ReplicaFailure{Fence: c.Fence, Fault: tenant.FaultUnreachable, Reason: "not this test's replica", Retry: now, Now: now}); err != nil {
+			if err := f.p.FailReplicaSeries(f.ctx, tenant.ReplicaFailure{Fence: c.Fence, Fault: tenant.FaultUnreachable, Reason: "not this test's replica", Retry: now, Now: now}); err != nil {
 				f.t.Fatal(err)
 			}
 			continue
 		}
-		state, err := f.p.EndReplicaScan(f.ctx, c.Fence, c.ManifestSHA256, now)
+		state, err := f.p.EndReplicaSeries(f.ctx, c.Fence, c.ManifestSHA256, now)
 		if err != nil || state != tenant.ReplicaInStep {
 			f.t.Fatalf("ending the copy to %s: %s, %v", replica, state, err)
 		}
@@ -276,7 +276,7 @@ func (f *fixture) stores() (*checkedread.Stores, map[string]*faulty) {
 
 // readAll reads in through s whole, checked against the catalog as every
 // reader checks it, and returns the bytes and the storage that served.
-func readAll(ctx context.Context, s *checkedread.Stores, obj checkedread.Object, in tenant.ScanInstance) ([]byte, checkedread.Opened, error) {
+func readAll(ctx context.Context, s *checkedread.Stores, obj checkedread.Object, in tenant.SeriesInstance) ([]byte, checkedread.Opened, error) {
 	o, err := s.Open(ctx, obj, in.Offset, in.Length)
 	if err != nil {
 		return nil, o, err
@@ -382,8 +382,8 @@ func (c *countingReplicas) InStepReplicas(ctx context.Context, uids []string) (m
 	return c.Replicas.InStepReplicas(ctx, uids)
 }
 
-// CatalogScan counts, then asks.
-func (c *countingReplicas) CatalogScan(ctx context.Context, p label.Path) (tenant.CatalogScan, error) {
+// CatalogSeries counts, then asks.
+func (c *countingReplicas) CatalogSeries(ctx context.Context, p label.Path) (tenant.CatalogSeries, error) {
 	c.lookups.Add(1)
-	return c.Replicas.CatalogScan(ctx, p)
+	return c.Replicas.CatalogSeries(ctx, p)
 }

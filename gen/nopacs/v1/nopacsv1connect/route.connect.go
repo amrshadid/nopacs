@@ -179,7 +179,7 @@ type RouteServiceClient interface {
 	// rule: each rule's result, and the comparison that decided it, with the
 	// attribute's tag and VR and whether it is present. The file is one sent
 	// with the request (as the receiver would receive it), or an instance the
-	// archive holds, read from its scan's metadata file: that header is
+	// archive holds, read from its series' metadata file: that header is
 	// de-identified, so a comparison on an attribute its profile removes or
 	// replaces is unknown, and so is a rule it decides. The values the
 	// comparison saw are left out unless show_values is set, which the audit
@@ -200,21 +200,21 @@ type RouteServiceClient interface {
 	// ready).
 	ExplainRoute(context.Context, *v1.ExplainRouteRequest) (*v1.ExplainRouteResponse, error)
 	// DryRunRoutes answers what a rule set would decide for the receiver's
-	// latest sessions, newest first, beside what the rules that routed them
-	// decided: one metadata file read per scan (its first instance, by SOP
-	// Instance UID: the study's first scan for the archive rules and the
-	// forward rules' conditions, each scan for the series filters), and the
-	// session's AE titles. The headers read are the archive's, de-identified,
-	// so a comparison on an attribute the session's profile removes or
-	// replaces is unknown, and a session whose result depends on one is
+	// latest studies, newest first, beside what the rules that routed them
+	// decided: one metadata file read per series (its first instance, by SOP
+	// Instance UID: the study's first series for the archive rules and the
+	// forward rules' conditions, each series for the series filters), and the
+	// study's AE titles. The headers read are the archive's, de-identified,
+	// so a comparison on an attribute the study's profile removes or
+	// replaces is unknown, and a study whose result depends on one is
 	// counted as unknown, never as matching or not. Nothing changes.
 	//
 	// Role: operator on the tenant.
 	// Audit: one entry in the tenant's log, with the receiver as its object,
-	// and the version and the number of sessions in details.
+	// and the version and the number of studies in details.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant), invalid
-	// (sessions out of 1 to 1000), not found (the tenant has no such receiver
+	// (studies out of 1 to 1000), not found (the tenant has no such receiver
 	// or version; a tenant that does not exist, for a caller who may list
 	// every tenant), unavailable (the tenant's database or a storage does not
 	// answer, or the tenant is not ready).
@@ -316,7 +316,7 @@ type RouteServiceHandler interface {
 	// rule: each rule's result, and the comparison that decided it, with the
 	// attribute's tag and VR and whether it is present. The file is one sent
 	// with the request (as the receiver would receive it), or an instance the
-	// archive holds, read from its scan's metadata file: that header is
+	// archive holds, read from its series' metadata file: that header is
 	// de-identified, so a comparison on an attribute its profile removes or
 	// replaces is unknown, and so is a rule it decides. The values the
 	// comparison saw are left out unless show_values is set, which the audit
@@ -337,21 +337,21 @@ type RouteServiceHandler interface {
 	// ready).
 	ExplainRoute(context.Context, *v1.ExplainRouteRequest) (*v1.ExplainRouteResponse, error)
 	// DryRunRoutes answers what a rule set would decide for the receiver's
-	// latest sessions, newest first, beside what the rules that routed them
-	// decided: one metadata file read per scan (its first instance, by SOP
-	// Instance UID: the study's first scan for the archive rules and the
-	// forward rules' conditions, each scan for the series filters), and the
-	// session's AE titles. The headers read are the archive's, de-identified,
-	// so a comparison on an attribute the session's profile removes or
-	// replaces is unknown, and a session whose result depends on one is
+	// latest studies, newest first, beside what the rules that routed them
+	// decided: one metadata file read per series (its first instance, by SOP
+	// Instance UID: the study's first series for the archive rules and the
+	// forward rules' conditions, each series for the series filters), and the
+	// study's AE titles. The headers read are the archive's, de-identified,
+	// so a comparison on an attribute the study's profile removes or
+	// replaces is unknown, and a study whose result depends on one is
 	// counted as unknown, never as matching or not. Nothing changes.
 	//
 	// Role: operator on the tenant.
 	// Audit: one entry in the tenant's log, with the receiver as its object,
-	// and the version and the number of sessions in details.
+	// and the version and the number of studies in details.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant), invalid
-	// (sessions out of 1 to 1000), not found (the tenant has no such receiver
+	// (studies out of 1 to 1000), not found (the tenant has no such receiver
 	// or version; a tenant that does not exist, for a caller who may list
 	// every tenant), unavailable (the tenant's database or a storage does not
 	// answer, or the tenant is not ready).

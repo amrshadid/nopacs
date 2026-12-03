@@ -89,8 +89,8 @@ func worklistEventMessage(m *v1.Event, p tenant.EventPayload) {
 	}
 	mpps := func(e tenant.MPPSEvent) *v1.MppsChanged {
 		return &v1.MppsChanged{Receiver: e.Receiver, Mpps: e.MPPS, Caller: caller(e.Caller), Modality: e.Modality, Step: e.Step,
-			SubjectLabel: e.SubjectLabel, SessionLabel: e.SessionLabel, Instances: e.Instances, Series: e.Series, ReasonCode: e.ReasonCode,
-			IncorrectWorklistEntry: e.IncorrectWorklistEntry, SubjectId: e.SubjectID, SessionId: e.SessionID}
+			PatientLabel: e.PatientLabel, StudyLabel: e.StudyLabel, Instances: e.Instances, Series: e.Series, ReasonCode: e.ReasonCode,
+			IncorrectWorklistEntry: e.IncorrectWorklistEntry, PatientId: e.PatientID, StudyId: e.StudyID}
 	}
 	switch p := p.(type) {
 	case *tenant.WorklistStepChanged:
@@ -116,13 +116,13 @@ func worklistEventMessage(m *v1.Event, p tenant.EventPayload) {
 		m.Payload = &v1.Event_MppsCompleted{MppsCompleted: mpps(p.MPPSEvent)}
 	case *tenant.MPPSDiscontinuedEvent:
 		m.Payload = &v1.Event_MppsDiscontinued{MppsDiscontinued: mpps(p.MPPSEvent)}
-	case *tenant.SessionCompleted:
-		c := &v1.SessionCompleted{Receiver: p.Receiver, Mpps: p.MPPS, SubjectLabel: p.SubjectLabel, SessionLabel: p.SessionLabel,
-			Expected: p.Expected, Archived: p.Archived, Missing: p.Missing, SubjectId: p.SubjectID, SessionId: p.SessionID}
+	case *tenant.StudyCompleted:
+		c := &v1.StudyCompleted{Receiver: p.Receiver, Mpps: p.MPPS, PatientLabel: p.PatientLabel, StudyLabel: p.StudyLabel,
+			Expected: p.Expected, Archived: p.Archived, Missing: p.Missing, PatientId: p.PatientID, StudyId: p.StudyID}
 		for _, q := range p.Quarantined {
 			c.Quarantined = append(c.Quarantined, &v1.IngestQuarantine{Code: reasons[q.Code], Files: q.Files})
 		}
-		m.Payload = &v1.Event_SessionCompleted{SessionCompleted: c}
+		m.Payload = &v1.Event_StudyCompleted{StudyCompleted: c}
 	}
 }
 

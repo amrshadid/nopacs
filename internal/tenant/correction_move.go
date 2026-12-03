@@ -15,33 +15,33 @@ import (
 )
 
 // Moves is what the tenant's database answers of a move before it is made:
-// a session filed under another subject, or a subject merged into another
+// a study filed under another patient, or a patient merged into another
 // (record.KindMove). The move itself is a correction like the others
 // (Corrections): PrepareCorrection with Kind record.KindMove, the target's
-// session (a session's move) or subject (a merge), ToLabel the subject it
+// study (a study's move) or patient (a merge), ToLabel the patient it
 // goes under and Confirm the preview's token; the caller copies every
-// object to its key under the new subject (CorrectionScans' NewPath) and
+// object to its key under the new patient (CorrectionSeries' NewPath) and
 // CommitCorrection publishes it.
 //
 // # What a move does
 //
-// Its publishing transaction files each session it moves under the
-// destination subject at once: the session's row and the copies of the
-// subject's label in its scans, the keys of the instances whose revision is
-// past the first, each scan's manifest digest, the two subjects' counts.
-// A merge's emptied subject is hidden: its row leaves the catalog, and its
+// Its publishing transaction files each study it moves under the
+// destination patient at once: the study's row and the copies of the
+// patient's label in its series, the keys of the instances whose revision is
+// past the first, each series' manifest digest, the two patients' counts.
+// A merge's emptied patient is hidden: its row leaves the catalog, and its
 // label is held for arrivals until the merge ends; a lookup by its labels
 // answers where the data is now (RelabeledTo). It writes an
-// EventCatalogChanged and an EventSessionMoved (or EventSubjectMerged).
+// EventCatalogChanged and an EventStudyMoved (or EventPatientMerged).
 // Its purge removes the old tree, as a relabel's does.
 //
 // UndoCorrection takes a committed move back before its purge: every
-// session filed under its subject again, the merged subject shown again,
+// study filed under its patient again, the merged patient shown again,
 // the manifests and metadata digests it had; the copies under the
 // destination are the caller's to sweep (MarkSwept), as an abandoned
 // relabel's are. An undo is refused while an active hold covers what it
 // moved, and once anything changed in what it moved since its publish (an
-// instance or a scan arrived, another correction touched a scan): the old
+// instance or a series arrived, another correction touched a series): the old
 // tree would no longer be what the catalog names.
 //
 // # What a move refuses
@@ -50,17 +50,17 @@ import (
 // does not match the preview made now, a destination that is the source,
 // a source or destination an active hold covers (HELD), a source or
 // destination a correction not ended covers, a reception of the source
-// not ended; and as a label conflict a session label the destination
-// holds already, compared case folded (relabel it first). A session's
-// move of its subject's last session is refused: that is a merge.
+// not ended; and as a label conflict a study label the destination
+// holds already, compared case folded (relabel it first). A study's
+// move of its patient's last study is refused: that is a merge.
 //
 // While a move is committed an edit may be made of what it moved (the
 // identity rewrite a move asks for is one): it is the one correction
 // allowed to overlap a move not ended, and the move's undo is refused
-// while it, or any later correction of its scans, exists.
+// while it, or any later correction of its series, exists.
 type Moves interface {
-	// PreviewMove answers what a move of target (a subject, or a session
-	// of it) under the subject labeled to would do, as the catalog holds it
+	// PreviewMove answers what a move of target (a patient, or a study
+	// of it) under the patient labeled to would do, as the catalog holds it
 	// now, and the token a move must carry (MoveConfirm): a digest of the
 	// answer and of now. A target or destination the tenant does not hold
 	// is NotFound.
@@ -82,12 +82,12 @@ type Moves interface {
 	// made: what the pass tries again.
 	OwedIdentityRewrites(ctx context.Context, after string, limit int) ([]Correction, error)
 	// IdentityEdit answers the latest edit made for the move's identity
-	// rewrite (CorrectionPrepare.IdentityMove) of the session and scan given
-	// (the scan empty for an edit of the whole session), in any state, and
+	// rewrite (CorrectionPrepare.IdentityMove) of the study and series given
+	// (the series empty for an edit of the whole study), in any state, and
 	// false when none was made. It is found by the move's id and the labels,
 	// by an index, never by reading the tenant's other corrections; an edit
 	// made for another move is never answered.
-	IdentityEdit(ctx context.Context, move, session, scan string) (Correction, bool, error)
+	IdentityEdit(ctx context.Context, move, study, series string) (Correction, bool, error)
 }
 
 // The fixed phrases a refused identity rewrite is recorded with: never a
@@ -102,22 +102,22 @@ const (
 	// IdentityRefusedNoID is a rewrite whose destination's files hold no
 	// Patient ID to give.
 	IdentityRefusedNoID = "the destination's files hold no Patient ID"
-	// IdentityRefusedTooLarge is a rewrite of a scan that holds more
-	// instances than one edit changes (MaxEditInstances); a session of
-	// several scans is rewritten a scan at a time.
-	IdentityRefusedTooLarge = "a scan holds more instances than one edit changes"
+	// IdentityRefusedTooLarge is a rewrite of a series that holds more
+	// instances than one edit changes (MaxEditInstances); a study of
+	// several series is rewritten a series at a time.
+	IdentityRefusedTooLarge = "a series holds more instances than one edit changes"
 )
 
 // MovePreview is what a move would do.
 type MovePreview struct {
-	// Target is what moves: a subject (a merge) or a session of it; To the
-	// label of the subject it goes under.
+	// Target is what moves: a patient (a merge) or a study of it; To the
+	// label of the patient it goes under.
 	Target CorrectionTarget
 	To     string
-	// Counts are what moves: its sessions, scans, instances and bytes.
+	// Counts are what moves: its studies, series, instances and bytes.
 	Counts CorrectionCounts
-	// Sessions are the labels of the sessions that move, in order.
-	Sessions []string
+	// Studies are the labels of the studies that move, in order.
+	Studies []string
 	// Storages are the storages that hold any of it, by name; Replicas
 	// their replicas, by primary then name: the copy reaches each.
 	Storages []string
@@ -125,16 +125,16 @@ type MovePreview struct {
 	// Holds are the ids of the active holds that cover the target or the
 	// destination, in order; a move is refused while any is.
 	Holds []string
-	// Clashes are the labels of the sessions that move which the
+	// Clashes are the labels of the studies that move which the
 	// destination holds already (case folded), in order; a move is refused
 	// while any is.
 	Clashes []string
-	// Scans are the catalog's id and manifest SHA-256 of every scan that
+	// Series are the catalog's id and manifest SHA-256 of every series that
 	// moves, and ToID the destination's id: what names the rows and their
 	// content, so a token of one set never matches another with the same
 	// labels and counts. In the digest only; never answered.
-	Scans []ScanIdentity
-	ToID  int64
+	Series []SeriesIdentity
+	ToID   int64
 	// Issued is when the preview was made; Confirm its token.
 	Issued  time.Time
 	Confirm string
@@ -156,8 +156,8 @@ func MoveConfirm(p MovePreview) string {
 	}
 	n := func(v int64) string { return strconv.FormatInt(v, 10) }
 	t, c := p.Target, p.Counts
-	w("nopacs-move-preview-1", issued, t.Subject, t.Session, p.To, n(p.ToID), n(c.Sessions), n(c.Scans), n(c.Instances), n(c.Bytes))
-	for _, list := range [][]string{p.Sessions, p.Storages, p.Holds, p.Clashes} {
+	w("nopacs-move-preview-1", issued, t.Patient, t.Study, p.To, n(p.ToID), n(c.Studies), n(c.Series), n(c.Instances), n(c.Bytes))
+	for _, list := range [][]string{p.Studies, p.Storages, p.Holds, p.Clashes} {
 		w(n(int64(len(list))))
 		w(list...)
 	}
@@ -165,10 +165,10 @@ func MoveConfirm(p MovePreview) string {
 	for _, r := range p.Replicas {
 		w(r.Primary, r.Replica)
 	}
-	scans := slices.Clone(p.Scans)
-	slices.SortFunc(scans, func(a, b ScanIdentity) int { return cmp.Compare(a.ID, b.ID) })
-	w(n(int64(len(scans))))
-	for _, s := range scans {
+	seriesList := slices.Clone(p.Series)
+	slices.SortFunc(seriesList, func(a, b SeriesIdentity) int { return cmp.Compare(a.ID, b.ID) })
+	w(n(int64(len(seriesList))))
+	for _, s := range seriesList {
 		w(n(s.ID), s.Manifest.String())
 	}
 	sum := sha256.Sum256([]byte(b.String()))
@@ -176,109 +176,109 @@ func MoveConfirm(p MovePreview) string {
 }
 
 // ValidateMove returns an Invalid error unless target and to can name a
-// move: a subject, or a session of it, by valid labels, and another
-// subject's valid label (case folded).
+// move: a patient, or a study of it, by valid labels, and another
+// patient's valid label (case folded).
 func ValidateMove(target CorrectionTarget, to string) error {
 	if err := target.Validate(); err != nil {
 		return err
 	}
-	if target.Scan != "" || target.Instance != "" {
-		return invalid("a move names a session, or a subject to merge")
+	if target.Series != "" || target.Instance != "" {
+		return invalid("a move names a study, or a patient to merge")
 	}
 	if !label.Valid(to) {
-		return invalid("a move's destination subject label passes the label rule")
+		return invalid("a move's destination patient label passes the label rule")
 	}
-	if label.Fold(to) == label.Fold(target.Subject) {
-		return invalid("a move files its sessions under another subject")
+	if label.Fold(to) == label.Fold(target.Patient) {
+		return invalid("a move files its studies under another patient")
 	}
 	return nil
 }
 
 // The events of a move's publish and of its undo.
 const (
-	// EventSessionMoved is a session filed under another subject, or taken
-	// back (SessionMoved).
-	EventSessionMoved EventType = "session_moved"
-	// EventSubjectMerged is a subject merged into another, or taken back
-	// (SubjectMerged).
-	EventSubjectMerged EventType = "subject_merged"
+	// EventStudyMoved is a study filed under another patient, or taken
+	// back (StudyMoved).
+	EventStudyMoved EventType = "study_moved"
+	// EventPatientMerged is a patient merged into another, or taken back
+	// (PatientMerged).
+	EventPatientMerged EventType = "patient_merged"
 )
 
-// SessionMoved is a session's move published or undone, the contract's
+// StudyMoved is a study's move published or undone, the contract's
 // message of that name. It names labels and counts only.
-type SessionMoved struct {
+type StudyMoved struct {
 	// Correction is the move's id; State committed or undone.
 	Correction string       `json:"correction"`
 	State      record.State `json:"state"`
-	// FromSubject and ToSubject are the subjects' labels; SessionLabel the
-	// session's.
-	FromSubject  string `json:"from_subject"`
-	ToSubject    string `json:"to_subject"`
-	SessionLabel string `json:"session_label"`
-	// FromSubjectID, ToSubjectID and SessionID are the subjects' and the
-	// session's ids (the session keeps its own), as the move recorded them
+	// FromPatient and ToPatient are the patients' labels; StudyLabel the
+	// study's.
+	FromPatient string `json:"from_patient"`
+	ToPatient   string `json:"to_patient"`
+	StudyLabel  string `json:"study_label"`
+	// FromPatientID, ToPatientID and StudyID are the patients' and the
+	// study's ids (the study keeps its own), as the move recorded them
 	// when it was prepared (Correction.TargetIDs and ToID).
-	FromSubjectID string `json:"from_subject_id,omitempty"`
-	ToSubjectID   string `json:"to_subject_id,omitempty"`
-	SessionID     string `json:"session_id,omitempty"`
-	// Scans and Instances count what moved.
-	Scans     int64 `json:"scans"`
+	FromPatientID string `json:"from_patient_id,omitempty"`
+	ToPatientID   string `json:"to_patient_id,omitempty"`
+	StudyID       string `json:"study_id,omitempty"`
+	// Series and Instances count what moved.
+	Series    int64 `json:"series"`
 	Instances int64 `json:"instances"`
 }
 
 // EventType implements EventPayload.
-func (*SessionMoved) EventType() EventType { return EventSessionMoved }
+func (*StudyMoved) EventType() EventType { return EventStudyMoved }
 
 // validate implements EventPayload.
-func (p *SessionMoved) validate() error {
-	if err := validateEventIDs(p.FromSubjectID, p.SessionID, "", p.ToSubjectID); err != nil {
+func (p *StudyMoved) validate() error {
+	if err := validateEventIDs(p.FromPatientID, p.StudyID, "", p.ToPatientID); err != nil {
 		return err
 	}
-	if err := validateMoveEvent(p.Correction, p.State, p.FromSubject, p.ToSubject, p.Scans, p.Instances); err != nil {
+	if err := validateMoveEvent(p.Correction, p.State, p.FromPatient, p.ToPatient, p.Series, p.Instances); err != nil {
 		return err
 	}
-	if !label.Valid(p.SessionLabel) {
-		return invalid("a moved session's label passes the label rule")
+	if !label.Valid(p.StudyLabel) {
+		return invalid("a moved study's label passes the label rule")
 	}
 	return nil
 }
 
-// SubjectMerged is a merge published or undone, the contract's message of
+// PatientMerged is a merge published or undone, the contract's message of
 // that name. It names labels and counts only.
-type SubjectMerged struct {
+type PatientMerged struct {
 	// Correction is the merge's id; State committed or undone.
 	Correction string       `json:"correction"`
 	State      record.State `json:"state"`
-	// FromSubject is the subject merged; ToSubject the one it merged into.
-	FromSubject string `json:"from_subject"`
-	ToSubject   string `json:"to_subject"`
-	// FromSubjectID is the id of the subject merged, which then answers
-	// MERGED; ToSubjectID the id of the one it merged into, which the data
+	// FromPatient is the patient merged; ToPatient the one it merged into.
+	FromPatient string `json:"from_patient"`
+	ToPatient   string `json:"to_patient"`
+	// FromPatientID is the id of the patient merged, which then answers
+	// MERGED; ToPatientID the id of the one it merged into, which the data
 	// keeps; as the merge recorded them when it was prepared.
-	FromSubjectID string `json:"from_subject_id,omitempty"`
-	ToSubjectID   string `json:"to_subject_id,omitempty"`
-	// Sessions, Scans and Instances count what moved.
-	Sessions  int64 `json:"sessions"`
-	Scans     int64 `json:"scans"`
+	FromPatientID string `json:"from_patient_id,omitempty"`
+	ToPatientID   string `json:"to_patient_id,omitempty"`
+	// Studies, Series and Instances count what moved.
+	Studies   int64 `json:"studies"`
+	Series    int64 `json:"series"`
 	Instances int64 `json:"instances"`
 }
 
 // EventType implements EventPayload.
-func (*SubjectMerged) EventType() EventType { return EventSubjectMerged }
+func (*PatientMerged) EventType() EventType { return EventPatientMerged }
 
 // validate implements EventPayload.
-func (p *SubjectMerged) validate() error {
-	if err := validateEventIDs(p.FromSubjectID, "", "", p.ToSubjectID); err != nil {
+func (p *PatientMerged) validate() error {
+	if err := validateEventIDs(p.FromPatientID, "", "", p.ToPatientID); err != nil {
 		return err
 	}
-	if p.Sessions < 0 {
+	if p.Studies < 0 {
 		return invalid("a merge's counts are not negative")
 	}
-	return validateMoveEvent(p.Correction, p.State, p.FromSubject, p.ToSubject, p.Scans, p.Instances)
+	return validateMoveEvent(p.Correction, p.State, p.FromPatient, p.ToPatient, p.Series, p.Instances)
 }
 
 // validateMoveEvent checks what both events of a move carry.
-func validateMoveEvent(id string, state record.State, from, to string, scans, instances int64) error {
+func validateMoveEvent(id string, state record.State, from, to string, seriesList, instances int64) error {
 	if err := ValidateCorrectionID(id); err != nil {
 		return err
 	}
@@ -286,32 +286,32 @@ func validateMoveEvent(id string, state record.State, from, to string, scans, in
 		return invalid("a move's event is of its publish or its undo")
 	}
 	if !label.Valid(from) || !label.Valid(to) {
-		return invalid("a move's subject labels pass the label rule")
+		return invalid("a move's patient labels pass the label rule")
 	}
-	if scans < 0 || instances < 0 {
+	if seriesList < 0 || instances < 0 {
 		return invalid("a move's counts are not negative")
 	}
 	return nil
 }
 
 // MoveEvent returns the event of a move c reaching its state (committed or
-// undone) at the time given: SessionMoved for a session's move,
-// SubjectMerged for a merge.
+// undone) at the time given: StudyMoved for a study's move,
+// PatientMerged for a merge.
 func MoveEvent(c Correction, at time.Time) (EventRecord, error) {
-	if c.Level == record.LevelSession {
-		return NewEvent(&SessionMoved{Correction: c.ID, State: c.State, FromSubject: c.Target.Subject, ToSubject: c.ToLabel,
-			SessionLabel: c.Target.Session, Scans: c.Counts.Scans, Instances: c.Counts.Instances, FromSubjectID: c.TargetIDs.Subject,
-			ToSubjectID: c.ToID, SessionID: c.TargetIDs.Session}, at)
+	if c.Level == record.LevelStudy {
+		return NewEvent(&StudyMoved{Correction: c.ID, State: c.State, FromPatient: c.Target.Patient, ToPatient: c.ToLabel,
+			StudyLabel: c.Target.Study, Series: c.Counts.Series, Instances: c.Counts.Instances, FromPatientID: c.TargetIDs.Patient,
+			ToPatientID: c.ToID, StudyID: c.TargetIDs.Study}, at)
 	}
-	return NewEvent(&SubjectMerged{Correction: c.ID, State: c.State, FromSubject: c.Target.Subject, ToSubject: c.ToLabel,
-		Sessions: c.Counts.Sessions, Scans: c.Counts.Scans, Instances: c.Counts.Instances, FromSubjectID: c.TargetIDs.Subject,
-		ToSubjectID: c.ToID}, at)
+	return NewEvent(&PatientMerged{Correction: c.ID, State: c.State, FromPatient: c.Target.Patient, ToPatient: c.ToLabel,
+		Studies: c.Counts.Studies, Series: c.Counts.Series, Instances: c.Counts.Instances, FromPatientID: c.TargetIDs.Patient,
+		ToPatientID: c.ToID}, at)
 }
 
-// MovedPath returns p as a move from the subject labeled from to the one
-// labeled to leaves it: the subject's label replaced, the session's and
-// scan's kept.
+// MovedPath returns p as a move from the patient labeled from to the one
+// labeled to leaves it: the patient's label replaced, the study's and
+// series' kept.
 func MovedPath(p label.Path, to string) label.Path {
-	p.Subject = to
+	p.Patient = to
 	return p
 }

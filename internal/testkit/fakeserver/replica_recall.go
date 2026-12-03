@@ -20,7 +20,7 @@ const (
 
 // fakeRecallToken is the token the fake's preview of a target gives.
 func fakeRecallToken(req *v1.RecallRequest) string {
-	return fmt.Sprintf("r1.%s/%s/%s.%d", req.GetSubjectLabel(), req.GetSessionLabel(), req.GetScanLabel(), req.GetDays())
+	return fmt.Sprintf("r1.%s/%s/%s.%d", req.GetPatientLabel(), req.GetStudyLabel(), req.GetSeriesLabel(), req.GetDays())
 }
 
 // Recall answers a preview of a target with its token, and the recall a
@@ -68,9 +68,9 @@ func (h replicaHandler) VerifySample(_ context.Context, req *v1.VerifySampleRequ
 	}
 	for i := range int64(req.GetCount()) {
 		n := start + i
-		out.Objects = append(out.Objects, &v1.SampledObject{Key: fmt.Sprintf("data/sub-01/ses-01/t1w/1.2.3.%03d.dcm", n), SizeBytes: 1000 + n,
-			Sha256: fmt.Sprintf("%064x", n), InstanceId: fmt.Sprintf("1.2.3.%03d", n), Revision: 1, SubjectLabel: "sub-01",
-			SessionLabel: "ses-01", ScanLabel: "t1w"})
+		out.Objects = append(out.Objects, &v1.SampledObject{Key: fmt.Sprintf("data/pat-01/stu-01/t1w/1.2.3.%03d.dcm", n), SizeBytes: 1000 + n,
+			Sha256: fmt.Sprintf("%064x", n), InstanceId: fmt.Sprintf("1.2.3.%03d", n), Revision: 1, PatientLabel: "pat-01",
+			StudyLabel: "stu-01", SeriesLabel: "t1w"})
 	}
 	return out, nil
 }

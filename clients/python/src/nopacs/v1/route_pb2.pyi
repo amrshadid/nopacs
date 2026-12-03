@@ -195,16 +195,16 @@ class ExplainRouteRequest(_message.Message):
     def __init__(self, tenant: _Optional[str] = ..., receiver: _Optional[str] = ..., version: _Optional[int] = ..., file: _Optional[bytes] = ..., instance: _Optional[_Union[RouteInstance, _Mapping]] = ..., calling_ae_title: _Optional[str] = ..., called_ae_title: _Optional[str] = ..., show_values: _Optional[bool] = ...) -> None: ...
 
 class RouteInstance(_message.Message):
-    __slots__ = ("subject_label", "session_label", "scan_label", "instance_id")
-    SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
-    SESSION_LABEL_FIELD_NUMBER: _ClassVar[int]
-    SCAN_LABEL_FIELD_NUMBER: _ClassVar[int]
+    __slots__ = ("patient_label", "study_label", "series_label", "instance_id")
+    PATIENT_LABEL_FIELD_NUMBER: _ClassVar[int]
+    STUDY_LABEL_FIELD_NUMBER: _ClassVar[int]
+    SERIES_LABEL_FIELD_NUMBER: _ClassVar[int]
     INSTANCE_ID_FIELD_NUMBER: _ClassVar[int]
-    subject_label: str
-    session_label: str
-    scan_label: str
+    patient_label: str
+    study_label: str
+    series_label: str
     instance_id: str
-    def __init__(self, subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., scan_label: _Optional[str] = ..., instance_id: _Optional[str] = ...) -> None: ...
+    def __init__(self, patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., series_label: _Optional[str] = ..., instance_id: _Optional[str] = ...) -> None: ...
 
 class ExplainRouteResponse(_message.Message):
     __slots__ = ("version", "decision", "rules")
@@ -267,35 +267,35 @@ class DecidingComparison(_message.Message):
     def __init__(self, comparison: _Optional[str] = ..., field: _Optional[str] = ..., tag: _Optional[str] = ..., vr: _Optional[str] = ..., present: _Optional[bool] = ..., truth: _Optional[_Union[RouteTruth, str]] = ..., values: _Optional[_Iterable[str]] = ...) -> None: ...
 
 class DryRunRoutesRequest(_message.Message):
-    __slots__ = ("tenant", "receiver", "version", "sessions")
+    __slots__ = ("tenant", "receiver", "version", "studies")
     TENANT_FIELD_NUMBER: _ClassVar[int]
     RECEIVER_FIELD_NUMBER: _ClassVar[int]
     VERSION_FIELD_NUMBER: _ClassVar[int]
-    SESSIONS_FIELD_NUMBER: _ClassVar[int]
+    STUDIES_FIELD_NUMBER: _ClassVar[int]
     tenant: str
     receiver: str
     version: int
-    sessions: int
-    def __init__(self, tenant: _Optional[str] = ..., receiver: _Optional[str] = ..., version: _Optional[int] = ..., sessions: _Optional[int] = ...) -> None: ...
+    studies: int
+    def __init__(self, tenant: _Optional[str] = ..., receiver: _Optional[str] = ..., version: _Optional[int] = ..., studies: _Optional[int] = ...) -> None: ...
 
 class DryRunRoutesResponse(_message.Message):
-    __slots__ = ("version", "sessions", "same", "changed", "unknown")
+    __slots__ = ("version", "studies", "same", "changed", "unknown")
     VERSION_FIELD_NUMBER: _ClassVar[int]
-    SESSIONS_FIELD_NUMBER: _ClassVar[int]
+    STUDIES_FIELD_NUMBER: _ClassVar[int]
     SAME_FIELD_NUMBER: _ClassVar[int]
     CHANGED_FIELD_NUMBER: _ClassVar[int]
     UNKNOWN_FIELD_NUMBER: _ClassVar[int]
     version: int
-    sessions: _containers.RepeatedCompositeFieldContainer[DryRunSession]
+    studies: _containers.RepeatedCompositeFieldContainer[DryRunStudy]
     same: int
     changed: int
     unknown: int
-    def __init__(self, version: _Optional[int] = ..., sessions: _Optional[_Iterable[_Union[DryRunSession, _Mapping]]] = ..., same: _Optional[int] = ..., changed: _Optional[int] = ..., unknown: _Optional[int] = ...) -> None: ...
+    def __init__(self, version: _Optional[int] = ..., studies: _Optional[_Iterable[_Union[DryRunStudy, _Mapping]]] = ..., same: _Optional[int] = ..., changed: _Optional[int] = ..., unknown: _Optional[int] = ...) -> None: ...
 
-class DryRunSession(_message.Message):
-    __slots__ = ("subject_label", "session_label", "recorded_version", "recorded_archive_rule", "recorded_forward_rules", "archive_rule", "archive_unknown", "forward_rules", "forward_unknown", "outcome", "unreadable")
-    SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
-    SESSION_LABEL_FIELD_NUMBER: _ClassVar[int]
+class DryRunStudy(_message.Message):
+    __slots__ = ("patient_label", "study_label", "recorded_version", "recorded_archive_rule", "recorded_forward_rules", "archive_rule", "archive_unknown", "forward_rules", "forward_unknown", "outcome", "unreadable")
+    PATIENT_LABEL_FIELD_NUMBER: _ClassVar[int]
+    STUDY_LABEL_FIELD_NUMBER: _ClassVar[int]
     RECORDED_VERSION_FIELD_NUMBER: _ClassVar[int]
     RECORDED_ARCHIVE_RULE_FIELD_NUMBER: _ClassVar[int]
     RECORDED_FORWARD_RULES_FIELD_NUMBER: _ClassVar[int]
@@ -305,8 +305,8 @@ class DryRunSession(_message.Message):
     FORWARD_UNKNOWN_FIELD_NUMBER: _ClassVar[int]
     OUTCOME_FIELD_NUMBER: _ClassVar[int]
     UNREADABLE_FIELD_NUMBER: _ClassVar[int]
-    subject_label: str
-    session_label: str
+    patient_label: str
+    study_label: str
     recorded_version: int
     recorded_archive_rule: str
     recorded_forward_rules: _containers.RepeatedScalarFieldContainer[str]
@@ -316,7 +316,7 @@ class DryRunSession(_message.Message):
     forward_unknown: _containers.RepeatedScalarFieldContainer[str]
     outcome: DryRunOutcome
     unreadable: str
-    def __init__(self, subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., recorded_version: _Optional[int] = ..., recorded_archive_rule: _Optional[str] = ..., recorded_forward_rules: _Optional[_Iterable[str]] = ..., archive_rule: _Optional[str] = ..., archive_unknown: _Optional[bool] = ..., forward_rules: _Optional[_Iterable[str]] = ..., forward_unknown: _Optional[_Iterable[str]] = ..., outcome: _Optional[_Union[DryRunOutcome, str]] = ..., unreadable: _Optional[str] = ...) -> None: ...
+    def __init__(self, patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., recorded_version: _Optional[int] = ..., recorded_archive_rule: _Optional[str] = ..., recorded_forward_rules: _Optional[_Iterable[str]] = ..., archive_rule: _Optional[str] = ..., archive_unknown: _Optional[bool] = ..., forward_rules: _Optional[_Iterable[str]] = ..., forward_unknown: _Optional[_Iterable[str]] = ..., outcome: _Optional[_Union[DryRunOutcome, str]] = ..., unreadable: _Optional[str] = ...) -> None: ...
 
 class GetRouteHitsRequest(_message.Message):
     __slots__ = ("tenant", "receiver", "version")

@@ -42,13 +42,13 @@ func TestWriteJSONOutputs(t *testing.T) {
 	for _, id := range []string{"q-release", "q-reject", "q-replace"} {
 		r.fake.AddQuarantined("lab1", &v1.QuarantinedFile{Id: id, Reason: v1.QuarantineReason_QUARANTINE_REASON_BAD_LABEL, State: v1.QuarantineState_QUARANTINE_STATE_HELD, Receiver: "scanner1", ContentKept: true, QuarantineTime: timestamppb.New(fixedNow)}, `{}`)
 	}
-	r.fake.AddScrubFinding("lab1", &v1.ScrubFinding{Id: "fnd_1", Kind: v1.ScrubFindingKind_SCRUB_FINDING_KIND_MISSING, Storage: "main", Key: "k", SubjectLabel: "sub-1",
-		SessionLabel: "ses-1", ScanLabel: "scan-1", InstanceId: "i-1", ExpectedSize: proto.Int64(10), Job: "job_2", FindTime: timestamppb.New(fixedNow)})
-	r.fake.AddDueSession("lab1", &v1.DueSession{SubjectLabel: "sub-9", SessionLabel: "ses-1", Rule: "seven-years", Action: v1.RetentionAction_RETENTION_ACTION_DELETE,
+	r.fake.AddScrubFinding("lab1", &v1.ScrubFinding{Id: "fnd_1", Kind: v1.ScrubFindingKind_SCRUB_FINDING_KIND_MISSING, Storage: "main", Key: "k", PatientLabel: "pat-1",
+		StudyLabel: "stu-1", SeriesLabel: "ser-1", InstanceId: "i-1", ExpectedSize: proto.Int64(10), Job: "job_2", FindTime: timestamppb.New(fixedNow)})
+	r.fake.AddDueStudy("lab1", &v1.DueStudy{PatientLabel: "pat-9", StudyLabel: "stu-1", Rule: "seven-years", Action: v1.RetentionAction_RETENTION_ACTION_DELETE,
 		DueTime: timestamppb.New(fixedNow), Instances: 3, Bytes: 3072})
-	r.fake.AddHold("lab1", &v1.Hold{Id: "hold_a", Target: &v1.HoldTarget{SubjectLabel: "sub-1"}, Reason: "litigation", State: v1.HoldState_HOLD_STATE_ACTIVE,
+	r.fake.AddHold("lab1", &v1.Hold{Id: "hold_a", Target: &v1.HoldTarget{PatientLabel: "pat-1"}, Reason: "litigation", State: v1.HoldState_HOLD_STATE_ACTIVE,
 		PlacedByKeyId: "k1", PlaceTime: timestamppb.New(fixedNow)})
-	r.fake.SetRetentionStatus("lab1", &v1.RetentionStatus{Rules: 1, SessionsDue: 1})
+	r.fake.SetRetentionStatus("lab1", &v1.RetentionStatus{Rules: 1, StudiesDue: 1})
 	r.fake.ServeBackfill()
 	r.fake.ServeHolds()
 	work := t.TempDir()
@@ -66,7 +66,7 @@ func TestWriteJSONOutputs(t *testing.T) {
 	routes := filepath.Join(work, "routes.json")
 	rules := writeFile(t, work, "rules.json", `{"archiveRules":[{"name":"ct","when":"Modality == \"CT\"","storage":"main"}]}`)
 	r.fake.SetRouteAnswers(&v1.ExplainRouteResponse{Version: 1, Decision: &v1.RouteDecision{ArchiveRule: "ct", Storage: "main"}},
-		&v1.DryRunRoutesResponse{Version: 1, Same: 1, Sessions: []*v1.DryRunSession{{SubjectLabel: "s", SessionLabel: "e", Outcome: v1.DryRunOutcome_DRY_RUN_OUTCOME_SAME}}},
+		&v1.DryRunRoutesResponse{Version: 1, Same: 1, Studies: []*v1.DryRunStudy{{PatientLabel: "s", StudyLabel: "e", Outcome: v1.DryRunOutcome_DRY_RUN_OUTCOME_SAME}}},
 		[]*v1.RouteHit{{Version: 1, Phase: v1.RulePhase_RULE_PHASE_ARCHIVE, Rule: "ct", Receptions: 2}})
 	steps := []struct {
 		name string
@@ -107,7 +107,7 @@ func TestWriteJSONOutputs(t *testing.T) {
 		{"tenant-status", []string{"tenant", "status", "lab1"}},
 		{"reception-list", []string{"reception", "list", "lab1"}},
 		{"reception-show", []string{"reception", "show", "lab1", "rcp-retry"}},
-		{"session-ingest", []string{"session", "ingest", "lab1", "sub-xyz/ses-abc"}},
+		{"study-ingest", []string{"study", "ingest", "lab1", "pat-xyz/stu-abc"}},
 		{"reception-retry", []string{"reception", "retry", "lab1", "rcp-retry"}},
 		{"reception-discard", []string{"reception", "discard", "lab1", "rcp-discard", "--reason", "test data", "--yes"}},
 		{"quarantine-list", []string{"quarantine", "list", "lab1", "--state", "held"}},
@@ -143,18 +143,18 @@ func TestWriteJSONOutputs(t *testing.T) {
 		{"profile-explain", []string{"profile", "explain", "lab1", "--profile", "research", dcm}},
 		{"profile-diff", []string{"profile", "diff", "lab1", "research@1", "research@1"}},
 		{"profile-try-local", []string{"profile", "try", "--local", "--document", doc, dcm}},
-		{"profile-lookup-import", []string{"profile", "lookup", "import", "lab1", "subjects", codes}},
+		{"profile-lookup-import", []string{"profile", "lookup", "import", "lab1", "patients", codes}},
 		{"profile-lookup-list", []string{"profile", "lookup", "list", "lab1"}},
 		{"deid-code", []string{"deid", "code", "lab1", "--patient-id", "PID-0001"}},
-		{"correction-delete-preview", []string{"correction", "delete", "lab1", "sub-1", "--reason", "consent withdrawn", "--preview"}},
-		{"correction-delete", []string{"correction", "delete", "lab1", "sub-1", "--reason", "consent withdrawn", "--yes"}},
+		{"correction-delete-preview", []string{"correction", "delete", "lab1", "pat-1", "--reason", "consent withdrawn", "--preview"}},
+		{"correction-delete", []string{"correction", "delete", "lab1", "pat-1", "--reason", "consent withdrawn", "--yes"}},
 		{"correction-list", []string{"correction", "list", "lab1"}},
 		{"correction-show", []string{"correction", "show", "lab1", fakeCorrection(1)}},
-		{"correction-undo", []string{"correction", "undo", "lab1", fakeCorrection(1), "--reason", "wrong subject"}},
-		{"correction-delete-again", []string{"correction", "delete", "lab1", "sub-2/ses-1", "--reason", "consent withdrawn", "--yes"}},
+		{"correction-undo", []string{"correction", "undo", "lab1", fakeCorrection(1), "--reason", "wrong patient"}},
+		{"correction-delete-again", []string{"correction", "delete", "lab1", "pat-2/stu-1", "--reason", "consent withdrawn", "--yes"}},
 		{"correction-purge", []string{"correction", "purge", "lab1", fakeCorrection(2), "--yes", "--wait"}},
-		{"correction-allow", []string{"correction", "allow", "lab1", fakeCorrection(2), "--subject", "sub-2", "--reason", "consent given again"}},
-		{"correction-relabel", []string{"correction", "relabel", "lab1", "sub-3", "--to", "sub-4", "--reason", "wrong subject id", "--wait"}},
+		{"correction-allow", []string{"correction", "allow", "lab1", fakeCorrection(2), "--patient", "pat-2", "--reason", "consent given again"}},
+		{"correction-relabel", []string{"correction", "relabel", "lab1", "pat-3", "--to", "pat-4", "--reason", "wrong patient id", "--wait"}},
 		{"correction-replace", []string{"correction", "replace", "lab1", "q-replace", "--reason", "corrected file sent again"}},
 		{"storage-add-replica", []string{"storage", "add", "lab1", "copy", "--type", "dir", "--root", "slow", "--replica-of", "main", "--encrypted-at-rest-declared"}},
 		{"replica-list", []string{"replica", "list", "lab1"}},
@@ -178,7 +178,7 @@ func TestWriteJSONOutputs(t *testing.T) {
 		{"retention-rule-remove", []string{"retention", "rule", "remove", "lab1", "seven-years", "--yes"}},
 		{"hold-list", []string{"hold", "list", "lab1"}},
 		{"hold-show", []string{"hold", "show", "lab1", "hold_a"}},
-		{"hold-place", []string{"hold", "place", "lab1", "sub-2", "--reason", "audit"}},
+		{"hold-place", []string{"hold", "place", "lab1", "pat-2", "--reason", "audit"}},
 		{"hold-release", []string{"hold", "release", "lab1", "hold_1", "--reason", "closed", "--yes"}},
 		{"key-list-tenant", []string{"key", "list", "--tenant", "lab1"}},
 		{"tenant-remove", []string{"tenant", "remove", "lab1", "--yes"}},

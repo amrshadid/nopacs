@@ -43,10 +43,10 @@ func identifier(t *testing.T, level string, keys map[uint32]string) *dataset.Dat
 }
 
 // TestConditionPartsMapKeysOntoTheSearch guards the mapping of a C-FIND's
-// keys onto the search: Patient ID on the subject's label, exact and found
-// by its folded index; a list of Study Instance UIDs on the session's UID;
-// Modalities in Study as a scan of the modality; a date range on the
-// session's date; a scan-level attribute reached through "has" from a
+// keys onto the search: Patient ID on the patient's label, exact and found
+// by its folded index; a list of Study Instance UIDs on the study's UID;
+// Modalities in Study as a series of the modality; a date range on the
+// study's date; a series-level attribute reached through "has" from a
 // study; a key no search field holds, and a universal key, left out.
 func TestConditionPartsMapKeysOntoTheSearch(t *testing.T) {
 	ds := identifier(t, "STUDY", map[uint32]string{
@@ -57,7 +57,7 @@ func TestConditionPartsMapKeysOntoTheSearch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	parts, err := conditionParts(query.LevelSession, keys, func(uint32) bool { return true })
+	parts, err := conditionParts(query.LevelStudy, keys, func(uint32) bool { return true })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,11 +66,11 @@ func TestConditionPartsMapKeysOntoTheSearch(t *testing.T) {
 		got[p.field] = query.Print(p.node)
 	}
 	want := map[string]string{
-		"subject.label":     `has subject (subject.label = "SUBJ-1" and subject.label == "SUBJ-1")`,
-		"session.study_uid": `session.study_uid in ("1.2.3", "1.2.4")`,
-		"Modality":          `has scan (Modality == "MR")`,
-		"session.date":      `session.date between 2024-01-01 and 2024-01-31`,
-		"AccessionNumber":   `has scan (AccessionNumber like "ACC*")`,
+		"patient.label":   `has patient (patient.label = "SUBJ-1" and patient.label == "SUBJ-1")`,
+		"study.study_uid": `study.study_uid in ("1.2.3", "1.2.4")`,
+		"Modality":        `has series (Modality == "MR")`,
+		"study.date":      `study.date between 2024-01-01 and 2024-01-31`,
+		"AccessionNumber": `has series (AccessionNumber like "ACC*")`,
 	}
 	if len(got) != len(want) {
 		t.Errorf("parts %v, want %v", got, want)
@@ -89,7 +89,7 @@ func TestConditionPartsRefuseABadValue(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = conditionParts(query.LevelSession, keys, func(uint32) bool { return true })
+	_, err = conditionParts(query.LevelStudy, keys, func(uint32) bool { return true })
 	var r *Refusal
 	if !errors.As(err, &r) || r.Status != StatusIdentifierDoesNotMatch || !strings.Contains(r.Comment, "StudyDate") || strings.Contains(r.Comment, "SECRET") {
 		t.Fatalf("got %v, want A900 naming StudyDate without its value", err)
@@ -178,7 +178,7 @@ func TestRequestBlockIsClosed(t *testing.T) {
 	refused("a receiver with no block", none, opFind)
 }
 
-// TestLineAndPersonNamesReadTheMetadata guards what is read from a scan's
+// TestLineAndPersonNamesReadTheMetadata guards what is read from a series'
 // metadata file: an instance's SOP class, Instance Number (written as a
 // number or a string) and stored transfer syntax; and a person's name with
 // its component groups joined by "=", which the search tables keep apart.
@@ -210,12 +210,12 @@ type fakeStore struct {
 	progress []tenant.QRJobProgress
 	ended    []tenant.QRJobEnd
 	audits   []master.AuditEntry
-	// scans is how many scans Search finds; searches counts its calls.
-	scans, searches int
-	// sessions is how many sessions a search of sessions finds, each with
-	// one scan that a search of scans finds by its Study Instance UID;
-	// scanSearches counts the searches of scans.
-	sessions, scanSearches int
+	// series is how many series Search finds; searches counts its calls.
+	seriesList, searches int
+	// studies is how many studies a search of studies finds, each with
+	// one series that a search of series finds by its Study Instance UID;
+	// seriesSearches counts the searches of series.
+	studies, seriesSearches int
 	// conditions are the conditions searched, printed.
 	conditions []string
 	// maxMatches is qr.max-matches; zero is 100.
@@ -276,7 +276,7 @@ func (f *fakeStore) StartQRJob(_ context.Context, s tenant.QRJobStart) (tenant.J
 	return tenant.Job{ID: s.ID, Kind: s.Kind, State: tenant.JobRunning}, s.Validate()
 }
 
-// Search answers a search of scans from f.scans, page by page, counting the
+// Search answers a search of series from f.series, page by page, counting the
 // pages read.
 func (f *fakeStore) Search(_ context.Context, q tenant.SearchQuery) (tenant.SearchResult, error) {
 	f.mu.Lock()
@@ -288,34 +288,34 @@ func (f *fakeStore) Search(_ context.Context, q tenant.SearchQuery) (tenant.Sear
 		from, _ = strconv.Atoi(q.Page.Cursor)
 	}
 	var out tenant.SearchResult
-	if q.Level == query.LevelScan {
-		f.scanSearches++
+	if q.Level == query.LevelSeries {
+		f.seriesSearches++
 	}
-	if f.sessions > 0 {
-		return f.sessionRows(q, from), nil
+	if f.studies > 0 {
+		return f.studyRows(q, from), nil
 	}
-	for i := from; i < f.scans && i < from+q.Page.Limit; i++ {
-		out.Scans = append(out.Scans, tenant.CatalogScan{Label: "scan-" + strconv.Itoa(i)})
+	for i := from; i < f.seriesList && i < from+q.Page.Limit; i++ {
+		out.Series = append(out.Series, tenant.CatalogSeries{Label: "ser-" + strconv.Itoa(i)})
 		out.Values = append(out.Values, tenant.SearchValues{})
 	}
-	if from+q.Page.Limit < f.scans {
+	if from+q.Page.Limit < f.seriesList {
 		out.Next = strconv.Itoa(from + q.Page.Limit)
 	}
 	return out, nil
 }
 
-// sessionRows answers a search of sessions with f.sessions sessions, and
-// one of scans with the scan of each session whose Study Instance UID the
+// studyRows answers a search of studies with f.studies studies, and
+// one of series with the series of each study whose Study Instance UID the
 // condition or the query names.
-func (f *fakeStore) sessionRows(q tenant.SearchQuery, from int) tenant.SearchResult {
+func (f *fakeStore) studyRows(q tenant.SearchQuery, from int) tenant.SearchResult {
 	var out tenant.SearchResult
 	cond := query.Print(q.Condition)
 	n := 0
-	for i := 0; i < f.sessions; i++ {
+	for i := 0; i < f.studies; i++ {
 		uid := "1.2.3." + strconv.Itoa(i+1)
-		if q.Level == query.LevelSession {
+		if q.Level == query.LevelStudy {
 			if i >= from && i < from+q.Page.Limit {
-				out.Sessions = append(out.Sessions, tenant.CatalogSession{StudyUID: uid, SubjectLabel: "S1", Scans: 1})
+				out.Studies = append(out.Studies, tenant.CatalogStudy{StudyUID: uid, PatientLabel: "S1", Series: 1})
 			}
 			continue
 		}
@@ -323,12 +323,12 @@ func (f *fakeStore) sessionRows(q tenant.SearchQuery, from int) tenant.SearchRes
 			continue
 		}
 		if n >= from && n < from+q.Page.Limit {
-			out.Scans = append(out.Scans, tenant.CatalogScan{SubjectLabel: "S1", Label: "scan-" + strconv.Itoa(i)})
-			out.Values = append(out.Values, tenant.SearchValues{"session.study_uid": {uid}, "PatientSex": {"F"}})
+			out.Series = append(out.Series, tenant.CatalogSeries{PatientLabel: "S1", Label: "ser-" + strconv.Itoa(i)})
+			out.Values = append(out.Values, tenant.SearchValues{"study.study_uid": {uid}, "PatientSex": {"F"}})
 		}
 		n++
 	}
-	if q.Level == query.LevelSession && from+q.Page.Limit < f.sessions {
+	if q.Level == query.LevelStudy && from+q.Page.Limit < f.studies {
 		out.Next = strconv.Itoa(from + q.Page.Limit)
 	}
 	return out
@@ -395,7 +395,7 @@ func plannedRetrieval(s *Service, st *fakeStore, n int) *Retrieval {
 	rv.r.Identifier = dataset.NewDataset()
 	for i := 0; i < n; i++ {
 		rv.items = append(rv.items, planned{class: "1.2.840.10008.5.1.4.1.1.4", syntax: "1.2.840.10008.1.2.1",
-			in: tenant.ScanInstance{SOPInstanceUID: "1.2.3." + string(rune('1'+i)), Size: 10}})
+			in: tenant.SeriesInstance{SOPInstanceUID: "1.2.3." + string(rune('1'+i)), Size: 10}})
 	}
 	return rv
 }
@@ -493,16 +493,16 @@ func TestAnUnmatchedKeyFiltersNothing(t *testing.T) {
 	if err := s.Find(t.Context(), r, func(*dataset.Dataset, bool) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
-	if len(st.conditions) == 0 || strings.Contains(st.conditions[0], "BodyPartExamined") || !strings.Contains(st.conditions[0], "session.date") {
+	if len(st.conditions) == 0 || strings.Contains(st.conditions[0], "BodyPartExamined") || !strings.Contains(st.conditions[0], "study.date") {
 		t.Errorf("searched %v, want the date and not the unmatched key", st.conditions)
 	}
 }
 
-// TestPlanStopsAtItsBound guards that a retrieve naming more scans than
+// TestPlanStopsAtItsBound guards that a retrieve naming more series than
 // qr.max-matches allows is refused A700 at the first page past the bound,
 // never paged whole into memory.
 func TestPlanStopsAtItsBound(t *testing.T) {
-	st := &fakeStore{scans: 5000}
+	st := &fakeStore{seriesList: 5000}
 	s := runService(t, st, 1)
 	_, err := s.Plan(t.Context(), getRequest(t, "PATIENT", map[uint32]string{tagPatientID: "S1"}))
 	var r *Refusal
@@ -510,7 +510,7 @@ func TestPlanStopsAtItsBound(t *testing.T) {
 		t.Fatalf("got %v, want A700", err)
 	}
 	if st.searches != 1 {
-		t.Errorf("read %d pages of scans, want the one past the bound of 100", st.searches)
+		t.Errorf("read %d pages of series, want the one past the bound of 100", st.searches)
 	}
 }
 
@@ -530,7 +530,7 @@ func findRequest(t *testing.T, level string, keys map[uint32]string) Request {
 // key on MR) ends A700 "narrow the query" after ten times qr.max-matches
 // rows, never reading the whole tenant for no match.
 func TestFindBoundsTheRowsItReads(t *testing.T) {
-	st := &fakeStore{scans: 5000}
+	st := &fakeStore{seriesList: 5000}
 	s := runService(t, st, 1)
 	err := s.Find(t.Context(), findRequest(t, "SERIES", map[uint32]string{tagStudyInstanceUID: "1.2.3", tagModality: "MR"}),
 		func(*dataset.Dataset, bool) error { return nil })
@@ -543,12 +543,12 @@ func TestFindBoundsTheRowsItReads(t *testing.T) {
 	}
 }
 
-// TestFindReadsTheScansOfAPageTogether guards that a study's answer that
-// needs a value held on its scans (Patient's Sex) has it from one search
-// of the scans of a page of studies, not one search a study, and that each
-// study is answered its own scan's value.
-func TestFindReadsTheScansOfAPageTogether(t *testing.T) {
-	st := &fakeStore{sessions: 300, maxMatches: 1000}
+// TestFindReadsTheSeriesOfAPageTogether guards that a study's answer that
+// needs a value held on its series (Patient's Sex) has it from one search
+// of the series of a page of studies, not one search a study, and that each
+// study is answered its own series' value.
+func TestFindReadsTheSeriesOfAPageTogether(t *testing.T) {
+	st := &fakeStore{studies: 300, maxMatches: 1000}
 	s := runService(t, st, 1)
 	answered, withSex := 0, 0
 	err := s.Find(t.Context(), findRequest(t, "STUDY", map[uint32]string{tagStudyInstanceUID: "", 0x00100040: ""}),
@@ -563,20 +563,20 @@ func TestFindReadsTheScansOfAPageTogether(t *testing.T) {
 		t.Fatal(err)
 	}
 	if answered != 300 || withSex != 300 {
-		t.Errorf("answered %d studies, %d with their scan's sex; want 300 and 300", answered, withSex)
+		t.Errorf("answered %d studies, %d with their series' sex; want 300 and 300", answered, withSex)
 	}
-	if st.scanSearches != 2 {
-		t.Errorf("searched scans %d times for 2 pages of studies, want 2", st.scanSearches)
+	if st.seriesSearches != 2 {
+		t.Errorf("searched series %d times for 2 pages of studies, want 2", st.seriesSearches)
 	}
 }
 
 // TestFindReadsNamesOnlyForARowTheOtherKeysMatch guards that a study's
-// person names, read from its scan's metadata file, are read only once the
+// person names, read from its series' metadata file, are read only once the
 // cheaper keys matched: here no study has the description asked, so no
 // file is read (the fake storage has none, and a read would end the query
 // C000).
 func TestFindReadsNamesOnlyForARowTheOtherKeysMatch(t *testing.T) {
-	st := &fakeStore{sessions: 3}
+	st := &fakeStore{studies: 3}
 	s := runService(t, st, 1)
 	err := s.Find(t.Context(), findRequest(t, "STUDY", map[uint32]string{tagStudyInstanceUID: "", 0x00081030: "BRAIN", 0x00100010: "DOE^J*"}),
 		func(*dataset.Dataset, bool) error { return nil })
@@ -664,8 +664,8 @@ func TestKeysMatchByValueAsASearchDoes(t *testing.T) {
 		t.Error("a pattern in an Instance Number is not refused, as a search refuses it")
 	}
 
-	study := keysAt("STUDY", map[uint32]string{tagStudyInstanceUID: "", 0x00080030: "223420.250000", 0x00081030: "BRAIN"})
-	exact, _, err = exactKeys(matching.LevelStudy, study, map[uint32]bool{})
+	studyUID := keysAt("STUDY", map[uint32]string{tagStudyInstanceUID: "", 0x00080030: "223420.250000", 0x00081030: "BRAIN"})
+	exact, _, err = exactKeys(matching.LevelStudy, studyUID, map[uint32]bool{})
 	if err != nil || !exact[0x00080030] || exact[0x00081030] {
 		t.Errorf("study keys left to the search: %v, %v; want Study Time and not Study Description", exact, err)
 	}
@@ -819,19 +819,19 @@ func refusedOf(t *testing.T, ev tenant.EventRecord) tenant.QRRefused {
 // Error Comment, a wildcard unique key, A900, and an upper key in a
 // retrieve, which stays strict, A900.
 func TestPrepareMakesViewerIdentifiersFit(t *testing.T) {
-	const study, series = "1.2.3", "1.2.3.4"
-	horos, err := prepare(identifier(t, "SERIES", map[uint32]string{tagStudyInstanceUID: study, tagSeriesInstanceUID: "",
+	const studyUID, seriesUID = "1.2.3", "1.2.3.4"
+	horos, err := prepare(identifier(t, "SERIES", map[uint32]string{tagStudyInstanceUID: studyUID, tagSeriesInstanceUID: "",
 		0x00080090: "", 0x00324000: "", tagModality: ""}), matching.StudyRoot, matching.OperationFind)
 	if err != nil || horos.level != matching.LevelSeries || len(horos.aside) != 1 || horos.aside[0].tag != 0x00080090 {
 		t.Errorf("Horos's series query: %+v, %v", horos, err)
 	}
 	for _, universal := range []string{"", "*"} {
-		if _, err := prepare(identifier(t, "IMAGE", map[uint32]string{tagStudyInstanceUID: study, tagSeriesInstanceUID: universal, tagSOPInstanceUID: ""}),
+		if _, err := prepare(identifier(t, "IMAGE", map[uint32]string{tagStudyInstanceUID: studyUID, tagSeriesInstanceUID: universal, tagSOPInstanceUID: ""}),
 			matching.StudyRoot, matching.OperationFind); err != nil {
 			t.Errorf("an IMAGE query of a whole study, series %q: %v", universal, err)
 		}
 	}
-	slicer, err := prepare(identifier(t, "SERIES", map[uint32]string{tagStudyInstanceUID: study, tagSeriesInstanceUID: "",
+	slicer, err := prepare(identifier(t, "SERIES", map[uint32]string{tagStudyInstanceUID: studyUID, tagSeriesInstanceUID: "",
 		tagPatientID: "S1", 0x00100010: ""}), matching.StudyRoot, matching.OperationFind)
 	if err != nil || len(slicer.aside) != 2 || slicer.aside[0].tag != 0x00100010 || slicer.aside[1].tag != tagPatientID || slicer.aside[1].text != "S1" {
 		t.Errorf("Slicer's series query with the patient's keys: %+v, %v", slicer.aside, err)
@@ -843,7 +843,7 @@ func TestPrepareMakesViewerIdentifiersFit(t *testing.T) {
 	if v, _ := textValue(mod.ds, tagModalitiesInStudy); err != nil || !mod.modality || v != "CT" {
 		t.Errorf("Modality at the STUDY level: %+v %q, %v", mod, v, err)
 	}
-	get, err := prepare(identifier(t, "SERIES", map[uint32]string{tagStudyInstanceUID: study, tagSeriesInstanceUID: series, tagPatientID: "S1"}),
+	get, err := prepare(identifier(t, "SERIES", map[uint32]string{tagStudyInstanceUID: studyUID, tagSeriesInstanceUID: seriesUID, tagPatientID: "S1"}),
 		matching.StudyRoot, matching.OperationRetrieve)
 	if err != nil || get.patientID != "S1" {
 		t.Errorf("Slicer's retrieve with a Patient ID: %+v, %v", get, err)
@@ -878,7 +878,7 @@ func TestPrepareMakesViewerIdentifiersFit(t *testing.T) {
 		}
 	}
 	var h *matching.HierarchyError
-	if _, err := prepare(identifier(t, "SERIES", map[uint32]string{tagStudyInstanceUID: study, tagSeriesInstanceUID: series, 0x00100010: ""}),
+	if _, err := prepare(identifier(t, "SERIES", map[uint32]string{tagStudyInstanceUID: studyUID, tagSeriesInstanceUID: seriesUID, 0x00100010: ""}),
 		matching.StudyRoot, matching.OperationRetrieve); !errors.As(err, &h) {
 		t.Errorf("a retrieve with a key of an upper level: %v, want A900", err)
 	}
@@ -1043,8 +1043,8 @@ func TestAnImageAnswersItsSeriesKeys(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	series := candidate{tagStudyInstanceUID: "1.2.3", tagSeriesInstanceUID: "1.2.3.4", tagModality: "MR"}
-	image := imageCandidate(series, tenant.ScanInstance{SOPInstanceUID: "1.2.3.4.5"}, instanceLine{})
+	seriesUID := candidate{tagStudyInstanceUID: "1.2.3", tagSeriesInstanceUID: "1.2.3.4", tagModality: "MR"}
+	image := imageCandidate(seriesUID, tenant.SeriesInstance{SOPInstanceUID: "1.2.3.4.5"}, instanceLine{})
 	if ok, _, err := asideMatch(image, conds); err != nil || !ok {
 		t.Errorf("an image of an MR series does not match Modality MR: %v", err)
 	}
@@ -1056,8 +1056,8 @@ func TestAnImageAnswersItsSeriesKeys(t *testing.T) {
 	if v, _ := textValue(answer, tagModality); v != "MR" {
 		t.Errorf("the image is answered Modality %q, want its series' MR", v)
 	}
-	series[tagModality] = "CT"
-	if ok, _, _ := asideMatch(imageCandidate(series, tenant.ScanInstance{SOPInstanceUID: "1.2.3.4.6"}, instanceLine{}), conds); ok {
+	seriesUID[tagModality] = "CT"
+	if ok, _, _ := asideMatch(imageCandidate(seriesUID, tenant.SeriesInstance{SOPInstanceUID: "1.2.3.4.6"}, instanceLine{}), conds); ok {
 		t.Error("an image of a CT series matches Modality MR")
 	}
 	sq := identifier(t, "SERIES", map[uint32]string{tagStudyInstanceUID: "1.2.3", tagSeriesInstanceUID: ""})

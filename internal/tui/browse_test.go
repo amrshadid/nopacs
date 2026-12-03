@@ -9,8 +9,8 @@ import (
 )
 
 // TestArchiveBrowserWalksFourLevels guards the browser of a tenant's archive:
-// subjects, a subject's sessions, a session's scans and a scan's instances,
-// each with the columns a person needs, in order (scans by series number,
+// patients, a patient's studies, a study's series and a series' instances,
+// each with the columns a person needs, in order (series by series number,
 // instances by instance number), a pane that says what the selected row holds
 // and where it came from, enter going down and esc coming back, at both small
 // and large terminals.
@@ -18,32 +18,32 @@ func TestArchiveBrowserWalksFourLevels(t *testing.T) {
 	for _, s := range []struct{ w, h int }{{80, 24}, {120, 40}} {
 		r := newRig(t, s.w, s.h, addLab)
 		r.key("enter", "enter", "c")
-		r.expect("Subjects of lab1  [2 rows]", "SUBJECT", "SESSIONS", "INSTANCES", "SIZE", "FIRST ARCHIVED",
-			"sub-u7ltdkd4", "9,000", "3.0 GiB", "sub-b2c9m1xq", "enter sessions",
-			"─ sub-u7ltdkd4 ", "Holds     2 session(s), 9,000 instance(s), 3.0 GiB", "first 2026-11-15 15:00:00")
+		r.expect("Patients of lab1  [2 rows]", "PATIENT", "STUDIES", "INSTANCES", "SIZE", "FIRST ARCHIVED",
+			"pat-u7ltdkd4", "9,000", "3.0 GiB", "pat-b2c9m1xq", "enter studies",
+			"─ pat-u7ltdkd4 ", "Holds     2 studies, 9,000 instance(s), 3.0 GiB", "first 2026-11-15 15:00:00")
 
 		r.key("enter")
-		r.expect("Sessions of sub-u7ltdkd4  [2 rows]", "STUDY DATE", "MODALITIES", "ses-k9w0p4ra", "20260212", "CT,MR", "enter scans",
+		r.expect("Studies of pat-u7ltdkd4  [2 rows]", "STUDY DATE", "MODALITIES", "stu-k9w0p4ra", "20260212", "CT,MR", "enter series",
 			"storage main, received by scanne")
 
 		r.key("enter")
-		r.expect("Scans of sub-u7ltdkd4/ses-k9w0p4ra  [3 rows]", "SERIES", "DESCRIPTION", "enter instances")
+		r.expect("Series of pat-u7ltdkd4/stu-k9w0p4ra  [3 rows]", "SERIES", "DESCRIPTION", "enter instances")
 		var order []string
 		for _, l := range r.lines() {
 			for _, d := range []string{"localizer", "T2 flair", "T1 axial"} {
-				if strings.Contains(l, "  "+d) && strings.HasPrefix(strings.TrimLeft(l, "> "), "scan-") {
+				if strings.Contains(l, "  "+d) && strings.HasPrefix(strings.TrimLeft(l, "> "), "ser-") {
 					order = append(order, d)
 				}
 			}
 		}
 		if strings.Join(order, ",") != "localizer,T2 flair,T1 axial" {
-			t.Errorf("the scans are not in series order (1, 2, 3): %v", order)
+			t.Errorf("the series are not in series order (1, 2, 3): %v", order)
 		}
-		r.expect("─ scan-f1abc ", "Series    MR series 1, \"localizer\"")
+		r.expect("─ ser-f1abc ", "Series    MR series 1, \"localizer\"")
 
 		r.key("enter")
-		r.expect("Instances of scan-f1abc  [2 rows]", "NUMBER", "SOP CLASS", "MR Image Storage", "Explicit VR Little Endian", "whole", "enter header",
-			"instance scan-f1abc-i001")
+		r.expect("Instances of ser-f1abc  [2 rows]", "NUMBER", "SOP CLASS", "MR Image Storage", "Explicit VR Little Endian", "whole", "enter header",
+			"instance ser-f1abc-i001")
 		lines := r.lines()
 		i1, i2 := -1, -1
 		for i, l := range lines {
@@ -61,29 +61,29 @@ func TestArchiveBrowserWalksFourLevels(t *testing.T) {
 		}
 
 		r.key("enter")
-		r.expect("Header of scan-f1abc-i001", "(0008,0016)", "(0020,0013)")
+		r.expect("Header of ser-f1abc-i001", "(0008,0016)", "(0020,0013)")
 		r.key("esc")
-		r.expect("Instances of scan-f1abc")
+		r.expect("Instances of ser-f1abc")
 		r.key("esc")
-		r.expect("Scans of sub-u7ltdkd4/ses-k9w0p4ra")
+		r.expect("Series of pat-u7ltdkd4/stu-k9w0p4ra")
 		r.key("i")
-		r.expect("Scan sub-u7ltdkd4/ses-k9w0p4ra/scan-f1abc", "m instances")
+		r.expect("Series pat-u7ltdkd4/stu-k9w0p4ra/ser-f1abc", "m instances")
 		r.expectRow("Number", "1")
 		r.key("esc", "esc")
-		r.expect("Sessions of sub-u7ltdkd4")
+		r.expect("Studies of pat-u7ltdkd4")
 		r.key("esc")
-		r.expect("Subjects of lab1")
+		r.expect("Patients of lab1")
 		r.key("esc")
-		r.expect("Tenant lab1", "─ Holds ", "Subjects        2", "Sessions        3", "Scans           5", "Instances  12,345")
+		r.expect("Tenant lab1", "─ Holds ", "Patients        2", "Studies         3", "Series          5", "Instances  12,345")
 	}
 }
 
 // TestBrowserEmptyStatesSayWhatToDo guards the first thing a person sees in an
-// archive that holds nothing yet: the subjects list says what to do next.
+// archive that holds nothing yet: the patients list says what to do next.
 func TestBrowserEmptyStatesSayWhatToDo(t *testing.T) {
 	r := newRig(t, 100, 30, func(f *fakeserver.Server) { addTenants(f, 1) })
 	r.key("enter", "enter", "c")
-	r.expect("Subjects of t000  [0 rows]", "no subject yet: nothing has been archived. Send a study to one of this tenant's receivers")
+	r.expect("Patients of t000  [0 rows]", "no patient yet: nothing has been archived. Send a study to one of this tenant's receivers")
 }
 
 // TestTenantScreenSaysWhatItHoldsAndOffers guards the tenant screen: its state,

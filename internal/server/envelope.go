@@ -145,7 +145,7 @@ func (s *Server) envelope(next http.Handler) http.Handler {
 
 		ctx := context.WithValue(withRequestID(r.Context(), id), pathMarkKey{}, mark)
 		if s.isLong(r) {
-			// A long method has no deadline of its own (a subject's instances
+			// A long method has no deadline of its own (a patient's instances
 			// may take hours); a client that stops reading is cut by the
 			// write stall bound instead.
 			sw.stall = s.stall

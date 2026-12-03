@@ -15,15 +15,15 @@ const MaxRefusalsCounted = 100000
 
 // PreviewSource is the catalog as a preview reads it.
 type PreviewSource interface {
-	ScanLister
+	SeriesLister
 	tenant.InstanceReads
 }
 
 // Preview is what a transfer would cover and whether the target's receiver
 // would take all of it.
 type Preview struct {
-	// Sessions, Scans, Instances and Bytes are what it covers in the source.
-	Sessions, Scans, Instances, Bytes int64
+	// Studies, Series, Instances and Bytes are what it covers in the source.
+	Studies, Series, Instances, Bytes int64
 	// Refused counts the instances the send rule (tenant.SendRefusal) would
 	// fail for a receiver that de-identifies, or not; RefusalsCounted says
 	// the count was made.
@@ -31,17 +31,17 @@ type Preview struct {
 	RefusalsCounted bool
 }
 
-// PreviewOf reads what a transfer of the subject or session t covers, and,
+// PreviewOf reads what a transfer of the patient or study t covers, and,
 // while it covers at most MaxRefusalsCounted instances, how many of them the
 // send rule would fail for a receiver that de-identifies when deid is set.
 func PreviewOf(ctx context.Context, src PreviewSource, t tenant.JobTarget, deid bool) (Preview, error) {
 	var p Preview
 	var paths []label.Path
-	sessions := map[string]bool{}
-	err := EachScan(ctx, src, t, func(path label.Path, sc tenant.CatalogScan) error {
-		sessions[path.Session] = true
+	studies := map[string]bool{}
+	err := EachSeries(ctx, src, t, func(path label.Path, sc tenant.CatalogSeries) error {
+		studies[path.Study] = true
 		paths = append(paths, path)
-		p.Scans++
+		p.Series++
 		p.Instances += sc.Instances
 		p.Bytes += sc.Bytes
 		return nil
@@ -49,7 +49,7 @@ func PreviewOf(ctx context.Context, src PreviewSource, t tenant.JobTarget, deid 
 	if err != nil {
 		return Preview{}, err
 	}
-	p.Sessions = int64(len(sessions))
+	p.Studies = int64(len(studies))
 	if p.Instances > MaxRefusalsCounted {
 		return p, nil
 	}

@@ -25,8 +25,8 @@ func TestChangingKeysFollowTheRoleAndTheMaskOfTheCaller(t *testing.T) {
 	}
 	catalog := func(r *rig) {
 		r.key("c")
-		r.expect("Subjects of t000")
-		helpOf(r, "Subjects of t000")
+		r.expect("Patients of t000")
+		helpOf(r, "Patients of t000")
 	}
 
 	r := openKeyTenant(t, []keyGrant{{tenant: "t000", role: v1.Role_ROLE_OPERATOR}}, setup)
@@ -35,7 +35,7 @@ func TestChangingKeysFollowTheRoleAndTheMaskOfTheCaller(t *testing.T) {
 	r.refuse(changing...)
 	r.key("x", "esc")
 	r.key("c")
-	helpOf(r, "Subjects of t000")
+	helpOf(r, "Patients of t000")
 	r.expect("download", "mark")
 	r.refuse("edit headers", "batch delete", "merge", "transfer", "hold")
 

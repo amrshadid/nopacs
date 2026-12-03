@@ -185,13 +185,13 @@ func (a *archive) incomingFiles() int {
 // each object against its manifest entry's size and SHA-256.
 func (a *archive) archived(r tenant.Reception) map[string][]byte {
 	a.t.Helper()
-	scans, _, err := a.store.ReceptionScans(a.ctx, r.ID)
+	seriesList, _, err := a.store.ReceptionSeries(a.ctx, r.ID)
 	if err != nil {
 		a.t.Fatal(err)
 	}
 	out := map[string][]byte{}
-	for _, sc := range scans {
-		mk, err := layout.ManifestKey(label.Path{Subject: r.SubjectLabel, Session: r.SessionLabel, Scan: sc.Label})
+	for _, sc := range seriesList {
+		mk, err := layout.ManifestKey(label.Path{Patient: r.PatientLabel, Study: r.StudyLabel, Series: sc.Label})
 		if err != nil {
 			a.t.Fatal(err)
 		}

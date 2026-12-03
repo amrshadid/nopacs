@@ -16,7 +16,7 @@ import (
 // restore as it did before; a line without it is rebuilt without it.
 func TestRebuiltInstanceKeepsPixelRisk(t *testing.T) {
 	sum := strings.Repeat("ab", 32)
-	key := "sub-01/ses-1/mr/1.2.3.dcm"
+	key := "pat-01/stu-1/mr/1.2.3.dcm"
 	files := map[string]manifest.File{"1.2.3": {Key: key, Length: 10, Size: 10, SHA256: sum, SOPInstanceUID: "1.2.3"}}
 	line := sidecar.Instance{SOPInstanceUID: "1.2.3", Key: key, Size: 10, SHA256: sum, Profile: "research@3", PixelRiskAccepted: true,
 		Reception: "rc1", HeldAt: time.Date(2026, 3, 2, 10, 0, 0, 0, time.UTC)}

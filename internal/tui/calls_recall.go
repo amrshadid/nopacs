@@ -20,15 +20,15 @@ import (
 type recallPreviewMsg struct {
 	res *v1.RecallResponse
 	req *v1.RecallRequest
-	// target is the subject, session or scan as a person typed it.
+	// target is the patient, study or series as a person typed it.
 	target string
 }
 
 // recallRequest is a recall's request: with validate_only, the preview's, or
 // with the token it gave, the recall.
 func recallRequest(base *v1.RecallRequest, validate bool, confirm string) *v1.RecallRequest {
-	return &v1.RecallRequest{Tenant: base.GetTenant(), SubjectLabel: base.GetSubjectLabel(), SessionLabel: base.GetSessionLabel(),
-		ScanLabel: base.GetScanLabel(), Storage: base.GetStorage(), Days: base.GetDays(), ValidateOnly: validate, Confirm: confirm}
+	return &v1.RecallRequest{Tenant: base.GetTenant(), PatientLabel: base.GetPatientLabel(), StudyLabel: base.GetStudyLabel(),
+		SeriesLabel: base.GetSeriesLabel(), Storage: base.GetStorage(), Days: base.GetDays(), ValidateOnly: validate, Confirm: confirm}
 }
 
 // previewRecall asks what a recall would ask the archive tier for; nothing is
@@ -89,7 +89,7 @@ func samplePage(c *ctx, owner, gen int, tenant, storage string, count int32, see
 			rows := make([]row, 0, len(r.GetObjects()))
 			for _, o := range r.GetObjects() {
 				rows = append(rows, row{cells: []string{o.GetKey(), itoa(o.GetSizeBytes()), o.GetSha256(), itoa(int64(o.GetRevision())),
-					o.GetSubjectLabel() + "/" + o.GetSessionLabel() + "/" + o.GetScanLabel()}, ref: o})
+					o.GetPatientLabel() + "/" + o.GetStudyLabel() + "/" + o.GetSeriesLabel()}, ref: o})
 			}
 			return sampleMsg{page: pageMsg{gen: gen, rows: rows}, population: r.GetPopulation()}
 		})

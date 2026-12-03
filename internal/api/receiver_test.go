@@ -53,7 +53,7 @@ func testCreateReceiver(t *testing.T) {
 		{name: "a SOP class that is not a UID", as: f.lab1Admin, call: add(receiverWith(func(r *v1.Receiver) { r.GetDimse().SopClasses = []string{"CT"} })), code: connect.CodeInvalidArgument, msg: "UID"},
 		{name: "an AE title too long", as: f.lab1Admin, call: add(receiverWith(func(r *v1.Receiver) { r.GetDimse().AeTitle = strings.Repeat("A", 17) })), code: connect.CodeInvalidArgument, msg: "AE title"},
 		{name: "a naming rule with an unknown keyword", as: f.lab1Admin, call: add(receiverWith(func(r *v1.Receiver) {
-			r.Naming = &v1.NamingRule{Subject: "sub-{NoSuchKeyword}", Session: "ses-{#StudyInstanceUID}", Scan: "scan-{#SeriesInstanceUID}"}
+			r.Naming = &v1.NamingRule{Patient: "pat-{NoSuchKeyword}", Study: "stu-{#StudyInstanceUID}", Series: "ser-{#SeriesInstanceUID}"}
 		})), code: connect.CodeInvalidArgument, msg: "naming rule"},
 		{name: "a quiet period too short", as: f.lab1Admin, call: add(receiverWith(func(r *v1.Receiver) { r.QuietPeriod = seconds(4) })), code: connect.CodeInvalidArgument, msg: "quiet period"},
 		{name: "a quiet period in fractions", as: f.lab1Admin, call: add(receiverWith(func(r *v1.Receiver) { r.QuietPeriod = seconds(10); r.QuietPeriod.Nanos = 5 })), code: connect.CodeInvalidArgument, msg: "quiet_period"},

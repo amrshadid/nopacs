@@ -514,7 +514,7 @@ type RepairRequest struct {
 	// The name of the primary storage to repair. Required.
 	Storage string `protobuf:"bytes,2,opt,name=storage,proto3" json:"storage,omitempty"`
 	// The name of the replica to read the good bytes from. Empty for any
-	// replica of the storage in step for each object's scan, online ones
+	// replica of the storage in step for each object's series, online ones
 	// first.
 	From string `protobuf:"bytes,3,opt,name=from,proto3" json:"from,omitempty"`
 	// The ids of the findings to mend (ListScrubFindings): missing, damaged,
@@ -644,13 +644,13 @@ type RecallRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The tenant, by name. Required.
 	Tenant string `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
-	// The subject's label. Required.
-	SubjectLabel string `protobuf:"bytes,2,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
-	// The label of the session of the subject. Empty for the whole subject.
-	SessionLabel string `protobuf:"bytes,3,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
-	// The label of the scan of the session. Empty for the whole session;
-	// needs session_label.
-	ScanLabel string `protobuf:"bytes,4,opt,name=scan_label,json=scanLabel,proto3" json:"scan_label,omitempty"`
+	// The patient's label. Required.
+	PatientLabel string `protobuf:"bytes,2,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
+	// The label of the study of the patient. Empty for the whole patient.
+	StudyLabel string `protobuf:"bytes,3,opt,name=study_label,json=studyLabel,proto3" json:"study_label,omitempty"`
+	// The label of the series of the study. Empty for the whole study;
+	// needs study_label.
+	SeriesLabel string `protobuf:"bytes,4,opt,name=series_label,json=seriesLabel,proto3" json:"series_label,omitempty"`
 	// The name of the archive-tier storage to recall from. Empty for each
 	// archive-tier storage that holds any of the target.
 	Storage string `protobuf:"bytes,5,opt,name=storage,proto3" json:"storage,omitempty"`
@@ -662,7 +662,7 @@ type RecallRequest struct {
 	// The confirm token of a preview of the same target, storage and days.
 	// Required unless validate_only; must be empty with it.
 	Confirm string `protobuf:"bytes,8,opt,name=confirm,proto3" json:"confirm,omitempty"`
-	// The stable id of the subject, session or scan recalled, instead of its labels: one or the other,
+	// The stable id of the patient, study or series recalled, instead of its labels: one or the other,
 	// never both.
 	Id            string `protobuf:"bytes,9,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -706,23 +706,23 @@ func (x *RecallRequest) GetTenant() string {
 	return ""
 }
 
-func (x *RecallRequest) GetSubjectLabel() string {
+func (x *RecallRequest) GetPatientLabel() string {
 	if x != nil {
-		return x.SubjectLabel
+		return x.PatientLabel
 	}
 	return ""
 }
 
-func (x *RecallRequest) GetSessionLabel() string {
+func (x *RecallRequest) GetStudyLabel() string {
 	if x != nil {
-		return x.SessionLabel
+		return x.StudyLabel
 	}
 	return ""
 }
 
-func (x *RecallRequest) GetScanLabel() string {
+func (x *RecallRequest) GetSeriesLabel() string {
 	if x != nil {
-		return x.ScanLabel
+		return x.SeriesLabel
 	}
 	return ""
 }
@@ -1004,14 +1004,14 @@ type SwitchStorageResponse struct {
 	// blockers is not empty; without it, true.
 	Ready bool `protobuf:"varint,1,opt,name=ready,proto3" json:"ready,omitempty"`
 	// What stands in the way, in words for a person, from a fixed set of
-	// phrases the server has, such as "replica not in step: 12 scans",
+	// phrases the server has, such as "replica not in step: 12 series",
 	// "records owed to the replica", "no clean scrub of the replica since
 	// its backfill", "no empty compare from the replica" or "correction
 	// prepared"; each at most 256 bytes. Empty when ready.
 	Blockers []string `protobuf:"bytes,2,rep,name=blockers,proto3" json:"blockers,omitempty"`
-	// The scans not in step on the replica now (with validate_only), or
+	// The series not in step on the replica now (with validate_only), or
 	// that the drain copied (without it).
-	ScansPending int64 `protobuf:"varint,3,opt,name=scans_pending,json=scansPending,proto3" json:"scans_pending,omitempty"`
+	SeriesPending int64 `protobuf:"varint,3,opt,name=series_pending,json=seriesPending,proto3" json:"series_pending,omitempty"`
 	// The names of the receivers whose data, or a route of whose, goes to the
 	// primary: those that pause during the switch. Ordered by name.
 	Receivers []string `protobuf:"bytes,4,rep,name=receivers,proto3" json:"receivers,omitempty"`
@@ -1085,9 +1085,9 @@ func (x *SwitchStorageResponse) GetBlockers() []string {
 	return nil
 }
 
-func (x *SwitchStorageResponse) GetScansPending() int64 {
+func (x *SwitchStorageResponse) GetSeriesPending() int64 {
 	if x != nil {
-		return x.ScansPending
+		return x.SeriesPending
 	}
 	return 0
 }
@@ -1240,12 +1240,12 @@ type SampledObject struct {
 	InstanceId string `protobuf:"bytes,4,opt,name=instance_id,json=instanceId,proto3" json:"instance_id,omitempty"`
 	// The revision the object holds (ArchivedFile.revision).
 	Revision int32 `protobuf:"varint,5,opt,name=revision,proto3" json:"revision,omitempty"`
-	// The label of its subject.
-	SubjectLabel string `protobuf:"bytes,6,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
-	// The label of its session.
-	SessionLabel string `protobuf:"bytes,7,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
-	// The label of its scan.
-	ScanLabel string `protobuf:"bytes,8,opt,name=scan_label,json=scanLabel,proto3" json:"scan_label,omitempty"`
+	// The label of its patient.
+	PatientLabel string `protobuf:"bytes,6,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
+	// The label of its study.
+	StudyLabel string `protobuf:"bytes,7,opt,name=study_label,json=studyLabel,proto3" json:"study_label,omitempty"`
+	// The label of its series.
+	SeriesLabel string `protobuf:"bytes,8,opt,name=series_label,json=seriesLabel,proto3" json:"series_label,omitempty"`
 	// Whether key and instance_id were left empty for this caller: a masked
 	// key is never answered a key or id that holds a SOP Instance UID as
 	// received, nor one of an instance the catalog no longer vouches for. So
@@ -1321,23 +1321,23 @@ func (x *SampledObject) GetRevision() int32 {
 	return 0
 }
 
-func (x *SampledObject) GetSubjectLabel() string {
+func (x *SampledObject) GetPatientLabel() string {
 	if x != nil {
-		return x.SubjectLabel
+		return x.PatientLabel
 	}
 	return ""
 }
 
-func (x *SampledObject) GetSessionLabel() string {
+func (x *SampledObject) GetStudyLabel() string {
 	if x != nil {
-		return x.SessionLabel
+		return x.StudyLabel
 	}
 	return ""
 }
 
-func (x *SampledObject) GetScanLabel() string {
+func (x *SampledObject) GetSeriesLabel() string {
 	if x != nil {
-		return x.ScanLabel
+		return x.SeriesLabel
 	}
 	return ""
 }
@@ -1355,7 +1355,7 @@ type VerifySampleResponse struct {
 	// The sampled instances, ordered by key.
 	Objects []*SampledObject `protobuf:"bytes,1,rep,name=objects,proto3" json:"objects,omitempty"`
 	// How many instances the sample was drawn from: every instance of the
-	// storage, or, for a replica, of its scans in step.
+	// storage, or, for a replica, of its series in step.
 	Population    int64 `protobuf:"varint,2,opt,name=population,proto3" json:"population,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1448,10 +1448,10 @@ const file_nopacs_v1_replica_proto_rawDesc = "" +
 	"\x03job\x18\x01 \x01(\v2\x0e.nopacs.v1.JobR\x03job\"\x8d\x02\n" +
 	"\rRecallRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12#\n" +
-	"\rsubject_label\x18\x02 \x01(\tR\fsubjectLabel\x12#\n" +
-	"\rsession_label\x18\x03 \x01(\tR\fsessionLabel\x12\x1d\n" +
-	"\n" +
-	"scan_label\x18\x04 \x01(\tR\tscanLabel\x12\x18\n" +
+	"\rpatient_label\x18\x02 \x01(\tR\fpatientLabel\x12\x1f\n" +
+	"\vstudy_label\x18\x03 \x01(\tR\n" +
+	"studyLabel\x12!\n" +
+	"\fseries_label\x18\x04 \x01(\tR\vseriesLabel\x12\x18\n" +
 	"\astorage\x18\x05 \x01(\tR\astorage\x12\x12\n" +
 	"\x04days\x18\x06 \x01(\x05R\x04days\x12#\n" +
 	"\rvalidate_only\x18\a \x01(\bR\fvalidateOnly\x12\x18\n" +
@@ -1475,11 +1475,11 @@ const file_nopacs_v1_replica_proto_rawDesc = "" +
 	"\aconfirm\x18\x06 \x01(\tR\aconfirm\x12+\n" +
 	"\x11skip_verification\x18\a \x01(\bR\x10skipVerification\x12\x1f\n" +
 	"\vskip_reason\x18\b \x01(\tR\n" +
-	"skipReason\"\xd0\x03\n" +
+	"skipReason\"\xd2\x03\n" +
 	"\x15SwitchStorageResponse\x12\x14\n" +
 	"\x05ready\x18\x01 \x01(\bR\x05ready\x12\x1a\n" +
-	"\bblockers\x18\x02 \x03(\tR\bblockers\x12#\n" +
-	"\rscans_pending\x18\x03 \x01(\x03R\fscansPending\x12\x1c\n" +
+	"\bblockers\x18\x02 \x03(\tR\bblockers\x12%\n" +
+	"\x0eseries_pending\x18\x03 \x01(\x03R\rseriesPending\x12\x1c\n" +
 	"\treceivers\x18\x04 \x03(\tR\treceivers\x12,\n" +
 	"\aprimary\x18\x05 \x01(\v2\x12.nopacs.v1.StorageR\aprimary\x12,\n" +
 	"\areplica\x18\x06 \x01(\v2\x12.nopacs.v1.StorageR\areplica\x12/\n" +
@@ -1504,10 +1504,10 @@ const file_nopacs_v1_replica_proto_rawDesc = "" +
 	"\vinstance_id\x18\x04 \x01(\tR\n" +
 	"instanceId\x12\x1a\n" +
 	"\brevision\x18\x05 \x01(\x05R\brevision\x12#\n" +
-	"\rsubject_label\x18\x06 \x01(\tR\fsubjectLabel\x12#\n" +
-	"\rsession_label\x18\a \x01(\tR\fsessionLabel\x12\x1d\n" +
-	"\n" +
-	"scan_label\x18\b \x01(\tR\tscanLabel\x12\x1a\n" +
+	"\rpatient_label\x18\x06 \x01(\tR\fpatientLabel\x12\x1f\n" +
+	"\vstudy_label\x18\a \x01(\tR\n" +
+	"studyLabel\x12!\n" +
+	"\fseries_label\x18\b \x01(\tR\vseriesLabel\x12\x1a\n" +
 	"\bwithheld\x18\t \x01(\bR\bwithheld\"j\n" +
 	"\x14VerifySampleResponse\x122\n" +
 	"\aobjects\x18\x01 \x03(\v2\x18.nopacs.v1.SampledObjectR\aobjects\x12\x1e\n" +

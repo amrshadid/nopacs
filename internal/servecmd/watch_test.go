@@ -17,7 +17,7 @@ const streamDeadline = time.Second
 // queuedJob archives a corpus file into a new site whose server ends every
 // call without its own deadline after streamDeadline, adds a stopped
 // sender (whose jobs wait, queued, until it is enabled) and returns the
-// site and the archived subject's label.
+// site and the archived patient's label.
 func queuedJobSite(t *testing.T) (*stowSite, string) {
 	t.Helper()
 	s := newSTOWSite(t, 1<<20, "--default-deadline", streamDeadline.String())
@@ -31,15 +31,15 @@ func queuedJobSite(t *testing.T) (*stowSite, string) {
 		`{"setting":{"name":"sender.destinations","scope":{"installation":{}},"value":"127.0.0.1"}}`)
 	post(t, s.hc, "/nopacs.v1.SenderService/CreateSender", `{"tenant":"`+s.tenant+`","sender":{"name":"peer","enabled":false,`+
 		`"dimse":{"host":"127.0.0.1","port":`+strconv.Itoa(freePort(t))+`,"calledAeTitle":"PEER","callingAeTitle":"NOPACS"}}}`)
-	var subjects struct {
-		Subjects []struct {
+	var patients struct {
+		Patients []struct {
 			Label string `json:"label"`
-		} `json:"subjects"`
+		} `json:"patients"`
 	}
-	if err := json.Unmarshal(post(t, s.hc, "/nopacs.v1.CatalogService/ListSubjects", `{"tenant":"`+s.tenant+`"}`), &subjects); err != nil || len(subjects.Subjects) != 1 {
-		t.Fatalf("subjects: %v %+v", err, subjects)
+	if err := json.Unmarshal(post(t, s.hc, "/nopacs.v1.CatalogService/ListPatients", `{"tenant":"`+s.tenant+`"}`), &patients); err != nil || len(patients.Patients) != 1 {
+		t.Fatalf("patients: %v %+v", err, patients)
 	}
-	return s, subjects.Subjects[0].Label
+	return s, patients.Patients[0].Label
 }
 
 // cancelAfter cancels the site's one job in progress once d has passed,
@@ -78,13 +78,13 @@ func TestJobWatchOutlastsTheStreamDeadline(t *testing.T) {
 	if testing.Short() {
 		t.Skip("runs a server process; left out under -short")
 	}
-	s, subject := queuedJobSite(t)
+	s, patient := queuedJobSite(t)
 	// No deadline on the commands' context, as a person's run has none: a
 	// deadline would go with each stream and the server would keep to it
 	// instead of its own.
 	ctx := t.Context()
 
-	code, out, errOut := nopacs(ctx, s.dataDir, "job", "create", s.tenant, "--sender", "peer", subject, "--json")
+	code, out, errOut := nopacs(ctx, s.dataDir, "job", "create", s.tenant, "--sender", "peer", patient, "--json")
 	var made struct {
 		Job struct {
 			ID string `json:"id"`
@@ -104,7 +104,7 @@ func TestJobWatchOutlastsTheStreamDeadline(t *testing.T) {
 
 	cancelAfter(t, s, follow)
 	start = time.Now()
-	code, out, errOut = nopacs(ctx, s.dataDir, "job", "create", s.tenant, "--sender", "peer", subject, "--wait")
+	code, out, errOut = nopacs(ctx, s.dataDir, "job", "create", s.tenant, "--sender", "peer", patient, "--wait")
 	if took := time.Since(start); code != 1 || !strings.HasSuffix(errOut, " ended canceled\n") || took < follow ||
 		!strings.Contains(out, "queued") {
 		t.Fatalf("job create --wait over %s: exit %d after %s\nstdout:\n%s\nstderr:\n%s", follow, code, took, out, errOut)

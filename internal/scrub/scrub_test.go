@@ -32,15 +32,15 @@ func changed(b []byte, i int) []byte {
 // byte flipped is found damaged and one deleted found missing, each
 // refused in the job's counts with its failure, recorded with what was
 // archived and what was found, and its instance marked so the catalog
-// answers it damaged; an object in the scan's tree that nothing names, and
-// objects under a scan the catalog does not hold, are orphans; the
+// answers it damaged; an object in the series' tree that nothing names, and
+// objects under a series the catalog does not hold, are orphans; the
 // instance left whole is read good and not marked; the job ends partial
 // with its tallies; and the storage is exactly what it was, no object
 // written or removed by the scrub.
 func TestScrubFindsWhatChangedAndWritesNothing(t *testing.T) {
 	f := newFixture(t)
 	a, b, c := corpus(t, "MR_small.dcm"), corpus(t, "ct2n-6293.dcm"), corpus(t, "ct5n-2062.dcm")
-	p := f.archive("scan-a", a, b, c)
+	p := f.archive("ser-a", a, b, c)
 	_, _, ua := uidsOf(t, a)
 	_, _, ub := uidsOf(t, b)
 	_, _, uc := uidsOf(t, c)
@@ -50,8 +50,8 @@ func TestScrubFindsWhatChangedAndWritesNothing(t *testing.T) {
 	if err := f.store.Delete(f.ctx, f.keys[ub]); err != nil {
 		t.Fatal(err)
 	}
-	strays := []string{"data/sub-01/ses-scan-a/scan-a/2.25.999.dcm", "data/sub-02/ses-9/scan-z/2.25.998.dcm", "data/stray.txt",
-		"meta/sub-02/ses-9/scan-z/manifest.json"}
+	strays := []string{"data/pat-01/stu-series-a/ser-a/2.25.999.dcm", "data/pat-02/stu-9/ser-z/2.25.998.dcm", "data/stray.txt",
+		"meta/pat-02/stu-9/ser-z/manifest.json"}
 	for _, k := range strays {
 		if _, err := f.store.Put(f.ctx, k, strings.NewReader("not archived")); err != nil {
 			t.Fatal(err)
@@ -106,12 +106,12 @@ func TestScrubFindsWhatChangedAndWritesNothing(t *testing.T) {
 
 // TestScrubOfAWholeArchiveFindsNothing guards that a scrub of an archive
 // whose objects are what was archived ends done, every instance read good,
-// with no finding, no mark and no tally but its scan's missing metadata
+// with no finding, no mark and no tally but its series' missing metadata
 // file.
 func TestScrubOfAWholeArchiveFindsNothing(t *testing.T) {
 	f := newFixture(t)
 	a, b := corpus(t, "MR_small.dcm"), corpus(t, "ct2n-6293.dcm")
-	p := f.archive("scan-a", a, b)
+	p := f.archive("ser-a", a, b)
 	j := f.scrub(f.config())
 	if j.State != tenant.JobDone || j.Counts.InstancesSent != 2 {
 		t.Errorf("a scrub of a whole archive ended as %+v", j)
@@ -119,10 +119,10 @@ func TestScrubOfAWholeArchiveFindsNothing(t *testing.T) {
 	if got := f.findings(true); len(got) != 0 {
 		t.Errorf("a whole archive has findings %v", got)
 	}
-	// The fixture writes no metadata file, as a scan archived before they
+	// The fixture writes no metadata file, as a series archived before they
 	// were written has none: counted, never a finding.
 	if tallies := f.tallies(j.ID); len(tallies) != 1 || tallies[tenant.TallySidecarMissing] != 1 {
-		t.Errorf("a whole archive's scrub has tallies %v, want only its scan without a metadata file", tallies)
+		t.Errorf("a whole archive's scrub has tallies %v, want only its series without a metadata file", tallies)
 	}
 	_, _, ua := uidsOf(t, a)
 	if f.marked(p, ua) {
@@ -137,7 +137,7 @@ func TestScrubOfAWholeArchiveFindsNothing(t *testing.T) {
 func TestScrubReadsAMismatchTwice(t *testing.T) {
 	f := newFixture(t)
 	a := corpus(t, "MR_small.dcm")
-	p := f.archive("scan-a", a)
+	p := f.archive("ser-a", a)
 	_, _, ua := uidsOf(t, a)
 	key := f.keys[ua]
 	if _, err := f.store.Put(f.ctx, key, bytes.NewReader(changed(a, 10))); err != nil {
@@ -171,10 +171,10 @@ func TestScrubReadsAMismatchTwice(t *testing.T) {
 func TestScrubClearsWhatReadsGoodAgain(t *testing.T) {
 	f := newFixture(t)
 	a := corpus(t, "MR_small.dcm")
-	p := f.archive("scan-a", a)
+	p := f.archive("ser-a", a)
 	_, _, ua := uidsOf(t, a)
 	key := f.keys[ua]
-	orphan := "data/sub-01/ses-scan-a/scan-a/2.25.999.dcm"
+	orphan := "data/pat-01/stu-series-a/ser-a/2.25.999.dcm"
 	if _, err := f.store.Put(f.ctx, key, bytes.NewReader(changed(a, 10))); err != nil {
 		t.Fatal(err)
 	}
@@ -247,7 +247,7 @@ func (n coldStore) Read(ctx context.Context, key string, offset, length int64) (
 func TestScrubTalliesAnObjectNotOnline(t *testing.T) {
 	f := newFixture(t)
 	a, b := corpus(t, "MR_small.dcm"), corpus(t, "ct2n-6293.dcm")
-	p := f.archive("scan-a", a, b)
+	p := f.archive("ser-a", a, b)
 	_, _, ua := uidsOf(t, a)
 	var mu sync.Mutex
 	coldReads := 0
@@ -277,7 +277,7 @@ func TestScrubTalliesAnObjectNotOnline(t *testing.T) {
 	}
 }
 
-// TestScrubFindsAManifestDamagedOrDisagreeing guards the checks of a scan's
+// TestScrubFindsAManifestDamagedOrDisagreeing guards the checks of a series'
 // manifest: one whose bytes are not of the checksum the catalog holds is
 // found damaged; one whole by its checksum whose line says another
 // checksum of an instance than the catalog is found disagreeing on that
@@ -293,9 +293,9 @@ func TestScrubFindsAManifestDamagedOrDisagreeing(t *testing.T) {
 			}
 		}
 	}
-	p := f.archive("scan-a", a)
+	p := f.archive("ser-a", a)
 	f.editManifest = nil
-	q := f.archive("scan-b", b)
+	q := f.archive("ser-b", b)
 	mk, _ := layout.ManifestKey(q)
 	if _, err := f.store.Put(f.ctx, mk, strings.NewReader("{}\n")); err != nil {
 		t.Fatal(err)
@@ -350,7 +350,7 @@ func (c *fakeClock) sleep(ctx context.Context, d time.Duration) error {
 func TestScrubIsPacedByItsRate(t *testing.T) {
 	f := newFixture(t)
 	files := [][]byte{corpus(t, "ct2n-6293.dcm"), corpus(t, "ct2n-6924.dcm"), corpus(t, "ct5n-2062.dcm"), corpus(t, "ct5n-2392.dcm")}
-	f.archive("scan-a", files...)
+	f.archive("ser-a", files...)
 	var instances int64
 	for _, b := range files {
 		instances += int64(len(b))

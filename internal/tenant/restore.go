@@ -27,7 +27,7 @@ type Restoring interface {
 	// RelinkHidden points the rows a committed delete hid at the catalog
 	// rows they hang from, by name, once the catalog is rebuilt under new
 	// ids, so an undo puts them back under the right parent: a hidden
-	// session's subject, a hidden scan's session, a hidden instance's scan,
+	// study's patient, a hidden series' study, a hidden instance's series,
 	// when the delete did not hide that parent too. It answers how many rows
 	// it changed.
 	RelinkHidden(ctx context.Context) (int64, error)
@@ -53,7 +53,7 @@ type Restoring interface {
 		sizeOf func(ctx context.Context, key string) (int64, error), now time.Time) error
 	// OwnAdoptedEdit gives an edit AdoptCorrection made committed from its
 	// records what its publish writes outside the catalog, for each of its
-	// instances whose scan is on storage (one record of an edit on each
+	// instances whose series is on storage (one record of an edit on each
 	// storage it touches): the superseded revision it owns (its size from
 	// sizeOf, the storage's; one gone from the storage owns nothing), which
 	// its purge removes, and the revision in the instance's history. An
@@ -65,12 +65,12 @@ type Restoring interface {
 	// not (StateReasonRestoreHeld), so none is purged until an admin
 	// confirms it, and answers how many it marked.
 	HoldCommittedDeletes(ctx context.Context) (int64, error)
-	// HoldEarlierSubjectLabels makes every delete of a subject that is
-	// committed name, beside each subject label it names, every label that
-	// subject had before a relabel published before the delete began, as a
+	// HoldEarlierPatientLabels makes every delete of a patient that is
+	// committed name, beside each patient label it names, every label that
+	// patient had before a relabel published before the delete began, as a
 	// delete's publish names them, so data arriving under a label a scanner
-	// still knows the subject by is held; a relabel that began after the
-	// delete (one that gave its label to another subject once the delete
+	// still knows the patient by is held; a relabel that began after the
+	// delete (one that gave its label to another patient once the delete
 	// was purged) is not followed. A delete AdoptCorrection made from its record
 	// names only the label its record holds, and the relabel that gave up
 	// an earlier label may be adopted after it (the records are read in
@@ -78,7 +78,7 @@ type Restoring interface {
 	// record is adopted. A delete purged is left as it is: an admin may
 	// have allowed arrivals under one of its labels since
 	// (Corrections.AllowArrivals). It answers how many labels it added.
-	HoldEarlierSubjectLabels(ctx context.Context) (int64, error)
+	HoldEarlierPatientLabels(ctx context.Context) (int64, error)
 	// EndRebuilds ends every rebuild job not ended as canceled, with the
 	// reason JobReasonEndedByRestore and its event, and answers their ids.
 	// A database brought back may hold a rebuild a server was working when
@@ -113,19 +113,19 @@ type StorageOwner struct {
 }
 
 // Hidden is what HideDeletes hid: how many of the deletes that hid
-// something are unresolved, and the scans they hid whole or some
+// something are unresolved, and the series they hid whole or some
 // instances of, as a rebuild tallies what it leaves out
 // (TallyUnresolvedCorrection, TallyLeftOutDeleted).
 type Hidden struct {
-	Unresolved, Scans int64
+	Unresolved, Series int64
 }
 
 // DeleteToHide is a delete HideDeletes hides, with what was read of its
-// scans' manifest and metadata on the storages, by Series Instance UID,
+// series' manifest and metadata on the storages, by Series Instance UID,
 // which its purge may remove while their bytes are these.
 type DeleteToHide struct {
 	ID        string
-	Snapshots map[string]ScanSnapshot
+	Snapshots map[string]SeriesSnapshot
 }
 
 // Adopted is what AdoptCorrection did.
@@ -141,7 +141,7 @@ type Adopted string
 //
 // A record whose correction has no row gets one, its reason unknown (a
 // record holds only the reason's digest; StateReasonUnresolved says so),
-// with the record's scans of that storage. A delete committed, purging,
+// with the record's series of that storage. A delete committed, purging,
 // purged or still prepared becomes committed and unresolved, naming its
 // data so an arrival of it is held: an admin decides it by an undo or a
 // purge, and a record alone never purges data. A delete abandoned or undone
@@ -149,7 +149,7 @@ type Adopted string
 // relabel or replace, whose writes no row can finish or undo, becomes
 // abandoned; one published becomes committed and unresolved, never purged.
 // The same correction's record on another storage adds that storage's
-// scans to the row it made. The row keeps the record's state as the state
+// series to the row it made. The row keeps the record's state as the state
 // its records were written with, so a start writes them again from the row.
 //
 // A row the backup holds prepared, whose record is ahead of it
@@ -187,9 +187,9 @@ const (
 	// AdoptedDisagrees is a record that disagrees with the backup's row,
 	// which stays as it is.
 	AdoptedDisagrees Adopted = "disagrees"
-	// AdoptedScans is a row made from another storage's record, given this
-	// storage's scans.
-	AdoptedScans Adopted = "scans"
+	// AdoptedSeries is a row made from another storage's record, given this
+	// storage's series.
+	AdoptedSeries Adopted = "series"
 	// AdoptedNone is a row already as far as the record, or further.
 	AdoptedNone Adopted = ""
 )

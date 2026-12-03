@@ -11,7 +11,7 @@ import (
 // TestDeidCode guards "deid code": --patient-id sends the value as Patient
 // ID, and --patient-id - reads it from standard input; --attribute with
 // --value - reads the value from standard input; the
-// answer shows the keyed hash, each receiver's subject label and whether
+// answer shows the keyed hash, each receiver's patient label and whether
 // it is held, and each table's code, and --json is the answer; the value
 // is never shown; giving no value, or --patient-id with --value, is
 // refused before anything is sent.
@@ -19,11 +19,11 @@ func TestDeidCode(t *testing.T) {
 	r := newRig(t)
 	r.must("tenant", "create", "lab1")
 	r.fake.SetCodeAnswer(&v1.CodeResponse{Attribute: "00100020", Code: "abcdefghijklmnop",
-		Subjects: []*v1.SubjectLabelCode{{Receiver: "scanner1", SubjectLabel: "sub-abcdefghijklmnop", Held: true}},
-		Lookups:  []*v1.LookupTableCode{{Table: "subjects", Code: "P001"}}})
+		Patients: []*v1.PatientLabelCode{{Receiver: "scanner1", PatientLabel: "pat-abcdefghijklmnop", Held: true}},
+		Lookups:  []*v1.LookupTableCode{{Table: "patients", Code: "P001"}}})
 	res := r.run("deid", "code", "lab1", "--patient-id", "SECRET-ID-1")
 	if res.code != 0 || !strings.Contains(res.stdout, "abcdefghijklmnop") || !strings.Contains(res.stdout, "scanner1") ||
-		!strings.Contains(res.stdout, "sub-abcdefghijklmnop  yes") || !strings.Contains(res.stdout, "subjects      P001") {
+		!strings.Contains(res.stdout, "pat-abcdefghijklmnop  yes") || !strings.Contains(res.stdout, "patients      P001") {
 		t.Errorf("deid code:\n%+v", res)
 	}
 	if strings.Contains(res.stdout+res.stderr, "SECRET-ID-1") {
@@ -104,27 +104,27 @@ func TestProfileLookupCommands(t *testing.T) {
 	r.must("tenant", "create", "lab1")
 	dir := t.TempDir()
 	good := writeFile(t, dir, "codes.csv", "value,code\nPID-0001,P001\nPID-0002,P002\n")
-	res := r.run("profile", "lookup", "import", "lab1", "subjects", good)
+	res := r.run("profile", "lookup", "import", "lab1", "patients", good)
 	if res.code != 0 || !strings.Contains(res.stdout, "Added:              2") || strings.Contains(res.stdout, "PID-0001") {
 		t.Fatalf("import:\n%+v", res)
 	}
-	if d := document(t, r.run("profile", "lookup", "import", "lab1", "subjects", good, "--json")); d["unchanged"] != float64(2) {
+	if d := document(t, r.run("profile", "lookup", "import", "lab1", "patients", good, "--json")); d["unchanged"] != float64(2) {
 		t.Errorf("again: %v", d)
 	}
 	other := writeFile(t, dir, "other.csv", "PID-0003,P003\nPID-0001,P009\n")
-	if res := r.run("profile", "lookup", "import", "lab1", "subjects", other); res.code != 5 {
+	if res := r.run("profile", "lookup", "import", "lab1", "patients", other); res.code != 5 {
 		t.Errorf("a value coded otherwise: %+v", res)
 	}
 	bad := writeFile(t, dir, "bad.csv", "PID-0004,P004,HOSP_A,site-b,extra\n")
-	if res := r.run("profile", "lookup", "import", "lab1", "subjects", bad); res.code != 2 || !strings.Contains(res.stderr, "line 1") || strings.Contains(res.stderr, "PID-0004") {
+	if res := r.run("profile", "lookup", "import", "lab1", "patients", bad); res.code != 2 || !strings.Contains(res.stderr, "line 1") || strings.Contains(res.stderr, "PID-0004") {
 		t.Errorf("a malformed CSV: %+v", res)
 	}
 	ragged := writeFile(t, dir, "ragged.csv", "PID-0004,P004,HOSP_A\nPID-0005,P005\n")
-	if res := r.run("profile", "lookup", "import", "lab1", "subjects", ragged); res.code != 2 || !strings.Contains(res.stderr, "line 2") || strings.Contains(res.stderr, "PID-000") {
+	if res := r.run("profile", "lookup", "import", "lab1", "patients", ragged); res.code != 2 || !strings.Contains(res.stderr, "line 2") || strings.Contains(res.stderr, "PID-000") {
 		t.Errorf("a CSV whose lines have two counts of columns: %+v", res)
 	}
 	issued := writeFile(t, dir, "issued.csv", "value,code,issuer,namespace\nPID-0005,P005,HOSP_A,\nPID-0006,P006,,site-b\nPID-0007,P007,,\n")
-	if res := r.run("profile", "lookup", "import", "lab1", "subjects", issued); res.code != 0 {
+	if res := r.run("profile", "lookup", "import", "lab1", "patients", issued); res.code != 0 {
 		t.Errorf("a CSV with issuer and namespace columns: %+v", res)
 	}
 	imports := r.fake.ImportRequests()
@@ -137,7 +137,7 @@ func TestProfileLookupCommands(t *testing.T) {
 		t.Errorf("the issuer and namespace columns were sent as %v", e)
 	}
 	list := r.run("profile", "lookup", "list", "lab1")
-	if list.code != 0 || !strings.Contains(list.stdout, "subjects  5") {
+	if list.code != 0 || !strings.Contains(list.stdout, "patients  5") {
 		t.Errorf("list:\n%+v", list)
 	}
 	if d := document(t, r.run("profile", "lookup", "list", "lab1", "--json")); len(d["tables"].([]any)) != 1 {
@@ -199,8 +199,8 @@ func TestRouteCreateExportActivate(t *testing.T) {
 	if asked := r.fake.LastExplain(); asked.GetShowValues() || asked.GetCallingAeTitle() != "LAB_A" || string(asked.GetFile()) != "DICM" {
 		t.Errorf("explain asked %v", asked)
 	}
-	r.must("route", "explain", "lab1", "scanner1", "--instance", "sub/ses/scan", "--show-values")
-	if in := r.fake.LastExplain(); !in.GetShowValues() || in.GetInstance().GetScanLabel() != "scan" {
+	r.must("route", "explain", "lab1", "scanner1", "--instance", "sub/ses/series", "--show-values")
+	if in := r.fake.LastExplain(); !in.GetShowValues() || in.GetInstance().GetSeriesLabel() != "series" {
 		t.Errorf("explain of an instance asked %v", in)
 	}
 	if res := r.run("route", "explain", "lab1", "scanner1"); res.code != 2 {

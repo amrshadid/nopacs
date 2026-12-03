@@ -11,9 +11,9 @@ import (
 )
 
 // searchAfterInstanceDelete returns, by Series Instance UID, the search row
-// of the scan of a prepared instance delete read from the next lowest
-// instance the scan holds, for the publish to give the scan when its row
-// was read from the instance deleted. Nil when the scan holds no other
+// of the series of a prepared instance delete read from the next lowest
+// instance the series holds, for the publish to give the series when its row
+// was read from the instance deleted. Nil when the series holds no other
 // instance, or its metadata cannot be read: the row then stays, as it was,
 // which is the values of a file of the same series.
 func (e *Engine) searchAfterInstanceDelete(ctx context.Context, c tenant.Correction) map[string]search.Row {
@@ -21,11 +21,11 @@ func (e *Engine) searchAfterInstanceDelete(ctx context.Context, c tenant.Correct
 	if !ok {
 		return nil
 	}
-	scans, err := e.cfg.Store.CorrectionScans(ctx, c.ID)
-	if err != nil || len(scans) != 1 {
+	seriesList, err := e.cfg.Store.CorrectionSeries(ctx, c.ID)
+	if err != nil || len(seriesList) != 1 {
 		return nil
 	}
-	s := scans[0]
+	s := seriesList[0]
 	held, _, err := reads.ListHeldInstances(ctx, s.Path, master.Page{Limit: 2})
 	if err != nil {
 		return nil

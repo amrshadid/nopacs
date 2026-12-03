@@ -21,8 +21,8 @@ import (
 // it does SenderChanges; a server that does not answers a trial as
 // unavailable.
 type ChangeTrials interface {
-	// TryChange runs the version over the first file of each scan of the
-	// receiver's newest sessions and returns the counts.
+	// TryChange runs the version over the first file of each series of the
+	// receiver's newest studies and returns the counts.
 	TryChange(ctx context.Context, tenantName string, t deidjob.ChangeTrial) (deidjob.ChangeTrialResult, error)
 }
 
@@ -71,24 +71,24 @@ func (s receiverService) TryReceiverProfile(ctx context.Context, req *v1.TryRece
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
-	sessions, err := c.values().OnTenant(st).ChangeTrialSessions(ctx)
+	studies, err := c.values().OnTenant(st).ChangeTrialStudies(ctx)
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
-	got, err := trials.TryChange(ctx, req.GetTenant(), deidjob.ChangeTrial{Receiver: req.GetReceiver(), Profile: v.Ref(), Sessions: sessions})
+	got, err := trials.TryChange(ctx, req.GetTenant(), deidjob.ChangeTrial{Receiver: req.GetReceiver(), Profile: v.Ref(), Studies: studies})
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
 	now := c.now()
 	facts := access.Facts{Object: req.GetReceiver(), Details: map[string]string{detailProfile: v.Ref().String(),
-		"sessions": strconv.FormatInt(got.Sessions, 10), "files": strconv.FormatInt(got.Files, 10),
+		"studies": strconv.FormatInt(got.Studies, 10), "files": strconv.FormatInt(got.Files, 10),
 		"changed": strconv.FormatInt(got.Changed, 10), "held": strconv.FormatInt(got.Held, 10)}}
 	err = rec.RecordProfileTrial(ctx, tenant.ProfileTrial{Receiver: req.GetReceiver(), Profile: v.Ref(), Tried: now, KeyID: callerKeyID(d),
-		Sessions: got.Sessions, Files: got.Files, Changed: got.Changed, Held: got.Held}, changeEntry(d, facts), c.adminGuard(d))
+		Studies: got.Studies, Files: got.Files, Changed: got.Changed, Held: got.Held}, changeEntry(d, facts), c.adminGuard(d))
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
-	out := &v1.TryReceiverProfileResponse{Profile: v.Name, ProfileVersion: v.Version, Tried: timestamppb.New(now), Sessions: got.Sessions,
+	out := &v1.TryReceiverProfileResponse{Profile: v.Name, ProfileVersion: v.Version, Tried: timestamppb.New(now), Studies: got.Studies,
 		Files: got.Files, Changed: got.Changed, Held: got.Held, Unchanged: got.Unchanged, Skipped: got.Skipped}
 	for _, e := range got.Elements {
 		out.Elements = append(out.Elements, &v1.ChangeElement{Tag: e.Tag, Action: e.Action, Files: e.Files})

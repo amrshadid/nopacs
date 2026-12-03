@@ -193,7 +193,7 @@ var (
 
 // CorrectionServiceClient is a client for the nopacs.v1.CorrectionService service.
 type CorrectionServiceClient interface {
-	// Delete hides a subject, a session, a scan or one instance from every
+	// Delete hides a patient, a study, a series or one instance from every
 	// read, and removes its bytes after the grace period; or, with
 	// validate_only, answers what it would delete and the confirm token a
 	// delete must carry.
@@ -206,7 +206,7 @@ type CorrectionServiceClient interface {
 	// Role: admin on the tenant.
 	// Audit: one entry in the tenant's log, with the new correction's id as
 	// its object (none for validate_only), and the target's path of labels
-	// (an instance as its scan's path, never its id, which holds a UID as
+	// (an instance as its series' path, never its id, which holds a UID as
 	// received), validate_only, the counts and the reason in details; with
 	// override_retention, that and its reason too.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
@@ -219,7 +219,7 @@ type CorrectionServiceClient interface {
 	// label rule; a level named without the one above it; a confirm token
 	// with validate_only, or none without it; override_retention without an
 	// override_reason, or an override_reason without it), not found (the tenant holds no
-	// such subject, session, scan or instance; a tenant that does not exist,
+	// such patient, study, series or instance; a tenant that does not exist,
 	// for a caller who may list every tenant), precondition (the confirm
 	// token does not match what the delete would now remove, or is more than
 	// an hour old; a hold covers any of the target, with the reason HELD and
@@ -235,7 +235,7 @@ type CorrectionServiceClient interface {
 	// or the tenant is not ready; or the tenant's corrections are still
 	// taking up what the server's last stop left).
 	Delete(context.Context, *v1.DeleteRequest) (*v1.DeleteResponse, error)
-	// DeleteBatch deletes many subjects, sessions or scans with one reason:
+	// DeleteBatch deletes many patients, studies or series with one reason:
 	// with validate_only it answers each target's preview (its counts, the
 	// storages and replicas that hold it, the holds that cover it and what
 	// retention keeps) and one confirm token; with that token it makes a job
@@ -290,7 +290,7 @@ type CorrectionServiceClient interface {
 	// caller who may list every tenant), unavailable (the tenant's database
 	// does not answer, or the tenant is not ready).
 	ListDeleteBatchTargets(context.Context, *v1.ListDeleteBatchTargetsRequest) (*v1.ListDeleteBatchTargetsResponse, error)
-	// Relabel gives a subject, a session or a scan a new label, moving its
+	// Relabel gives a patient, a study or a series a new label, moving its
 	// stored objects to keys under that label. A Relabel with the same
 	// target and new label as a correction not abandoned answers that
 	// correction, so a lost answer is safe to ask again.
@@ -303,7 +303,7 @@ type CorrectionServiceClient interface {
 	// does not exist, for a caller who may not list every tenant), invalid
 	// (also a missing or too long reason; a label or a new label that does
 	// not pass the label rule; an instance named), not found (the tenant
-	// holds no such subject, session or scan; a tenant that does not exist,
+	// holds no such patient, study or series; a tenant that does not exist,
 	// for a caller who may list every tenant), conflict (the new label is
 	// held at that level, or differs from one held there only in the case of
 	// its letters), precondition (the target is deleted, or a correction on
@@ -327,7 +327,7 @@ type CorrectionServiceClient interface {
 	//
 	// Role: admin on the tenant.
 	// Audit: one entry in the tenant's log, with the new correction's id as
-	// its object, and the quarantined file's id, the scan's path of labels,
+	// its object, and the quarantined file's id, the series' path of labels,
 	// the old and new SHA-256 and the reason in details.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant), invalid
@@ -346,7 +346,7 @@ type CorrectionServiceClient interface {
 	// not ready).
 	Replace(context.Context, *v1.ReplaceRequest) (*v1.ReplaceResponse, error)
 	// Edit sets, changes or removes named attributes of every instance of a
-	// subject, session, scan or instance, each instance given a later
+	// patient, study, series or instance, each instance given a later
 	// revision through the path a replace takes; the revisions it supersedes
 	// are kept until its purge, and UndoCorrection takes it back until then.
 	// Each new revision is judged by the tenant's profile and its check after
@@ -375,11 +375,11 @@ type CorrectionServiceClient interface {
 	// Patient Identity Removed, De-identification Method or Longitudinal
 	// Temporal Information Modified; in an edit of one instance, Series
 	// Description, Modality or Series Number, which the catalog keeps for the
-	// whole scan;
+	// whole series;
 	// an attribute of a binary VR; a value that does not fit its VR or is not
 	// printable ASCII; a removal with a value; a confirm token with
 	// validate_only, or none without it; show_values without validate_only),
-	// not found (the tenant holds no such subject, session, scan or instance;
+	// not found (the tenant holds no such patient, study, series or instance;
 	// a tenant that does not exist, for a caller who may list every tenant),
 	// precondition (the confirm token is not this server's preview of the
 	// same edit, the target changed since, or it is more than an hour old;
@@ -391,21 +391,21 @@ type CorrectionServiceClient interface {
 	// database or a storage does not answer before anything is written; the
 	// server judges no edits; the tenant is not ready).
 	Edit(context.Context, *v1.EditRequest) (*v1.EditResponse, error)
-	// Move files a session, with its scans, under another subject the tenant
+	// Move files a study, with its series, under another patient the tenant
 	// holds: the study filed under the wrong patient. With validate_only it
 	// answers the preview (what moves, the storages and replicas it reaches,
-	// the holds and the session labels that refuse it) and the token to
+	// the holds and the study labels that refuse it) and the token to
 	// confirm it; with that token it records the move and answers it
 	// prepared, then copies every object to its key under the destination
 	// in the background, each read back and compared by SHA-256, and
 	// publishes it at once (CORRECTION_STATE_COMMITTED, with
-	// EVENT_TYPE_CATALOG_CHANGED and EVENT_TYPE_SESSION_MOVED). The old
+	// EVENT_TYPE_CATALOG_CHANGED and EVENT_TYPE_STUDY_MOVED). The old
 	// objects are kept until its purge after the grace period, and
-	// UndoCorrection files the session back until then. A lookup by the
-	// session's old labels answers not found with the reason RELABELED,
+	// UndoCorrection files the study back until then. A lookup by the
+	// study's old labels answers not found with the reason RELABELED,
 	// naming the new ones. With rewrite_identity, once published, every moved
 	// instance is given the destination's archived Patient ID and Issuer of
-	// Patient ID by an edit of the session (CORRECTION_KIND_EDIT, its own
+	// Patient ID by an edit of the study (CORRECTION_KIND_EDIT, its own
 	// correction), each new revision judged by the profile and its check
 	// after; an edit refused is abandoned with its reason and the move
 	// stands. A token used once answers the move it made.
@@ -413,45 +413,45 @@ type CorrectionServiceClient interface {
 	// Role: admin on the tenant, never a masked key: where archived data is
 	// filed is a person's choice.
 	// Audit: one entry in the tenant's log, with the move's id as its object
-	// (none for validate_only), and the session's path of labels, the
+	// (none for validate_only), and the study's path of labels, the
 	// destination, validate_only, rewrite_identity and the reason in details.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant
 	// that does not exist, for a caller who may not list every tenant; a
 	// masked key), invalid (also a missing or too long reason; a label that
-	// does not pass the label rule; a destination that is the session's own
-	// subject; a confirm token with validate_only, or none without it), not
-	// found (the tenant holds no such subject, session or destination; a
+	// does not pass the label rule; a destination that is the study's own
+	// patient; a confirm token with validate_only, or none without it), not
+	// found (the tenant holds no such patient, study or destination; a
 	// tenant that does not exist, for a caller who may list every tenant),
-	// conflict (the destination holds a session of the same label, compared
+	// conflict (the destination holds a study of the same label, compared
 	// case folded: relabel one first), precondition (the confirm token is
 	// not this server's preview of the same move, what it moves changed
-	// since, or it is more than an hour old; the session is its subject's
-	// last, which is a merge; a hold covers the session or the destination,
+	// since, or it is more than an hour old; the study is its patient's
+	// last, which is a merge; a hold covers the study or the destination,
 	// with the reason HELD; a correction on either is prepared or not yet
-	// purged; a reception of the session is in progress; a rebuild of the
+	// purged; a reception of the study is in progress; a rebuild of the
 	// tenant is running; the tenant is moved or fenced, with the reason
 	// TENANT_MOVED or TENANT_FENCED), unavailable (the tenant's database or
 	// a storage does not answer before anything is written; the server runs
 	// no corrections; the tenant is not ready).
 	Move(context.Context, *v1.MoveRequest) (*v1.MoveResponse, error)
-	// Merge merges a whole subject into another the tenant holds: every
-	// session moves as Move moves one, in one correction published at once
-	// (with EVENT_TYPE_SUBJECT_MERGED), and the emptied subject is hidden;
+	// Merge merges a whole patient into another the tenant holds: every
+	// study moves as Move moves one, in one correction published at once
+	// (with EVENT_TYPE_PATIENT_MERGED), and the emptied patient is hidden;
 	// its label is held for arrivals until the merge ends, and a lookup by
 	// it answers not found with the reason RELABELED, naming the
-	// destination. UndoCorrection makes the subject again with every
-	// session until the purge. validate_only, the token and rewrite_identity
+	// destination. UndoCorrection makes the patient again with every
+	// study until the purge. validate_only, the token and rewrite_identity
 	// are Move's.
 	//
 	// Role: admin on the tenant, never a masked key: where archived data is
 	// filed is a person's choice.
-	// Audit: one entry in the tenant's log, as Move's, with the subject's
+	// Audit: one entry in the tenant's log, as Move's, with the patient's
 	// label and the destination in details.
-	// Errors: those of Move, but for a session: invalid (also a destination
-	// that is the subject itself), conflict (the destination holds a session
-	// of the label of one of the subject's), precondition (a hold covers the
-	// subject or the destination; a correction on either is prepared or not
-	// yet purged; a reception of the subject is in progress).
+	// Errors: those of Move, but for a study: invalid (also a destination
+	// that is the patient itself), conflict (the destination holds a study
+	// of the label of one of the patient's), precondition (a hold covers the
+	// patient or the destination; a correction on either is prepared or not
+	// yet purged; a reception of the patient is in progress).
 	Merge(context.Context, *v1.MergeRequest) (*v1.MergeResponse, error)
 	// ListCorrections answers a tenant's corrections, newest first, filtered
 	// by kind and state.
@@ -482,13 +482,13 @@ type CorrectionServiceClient interface {
 	// applied fail-closed, and how a prepared relabel is stopped: it is
 	// abandoned and its copies removed, nothing having changed for any
 	// reader. A committed edit is undone the same way before its purge: each
-	// instance back at the revision it superseded, the scans' values as they
+	// instance back at the revision it superseded, the series' values as they
 	// were, its new revisions removed from every copy; while it is being
 	// undone it is never purged, and an undo that may no longer be published
 	// (a hold placed over it meanwhile) is taken back, the edit committed as
 	// it was, to be asked for again. A committed move or merge is undone
-	// before its purge too: its sessions filed back under their subject (a
-	// merged subject made again), the old manifests named again, its copies
+	// before its purge too: its studies filed back under their patient (a
+	// merged patient made again), the old manifests named again, its copies
 	// under the destination removed from every copy; a prepared one is
 	// stopped as a relabel is. A correction already
 	// undone, or a relabel already abandoned, is answered as it stands, so a
@@ -535,7 +535,7 @@ type CorrectionServiceClient interface {
 	// tenant's database does not answer, or the tenant is not ready).
 	PurgeCorrection(context.Context, *v1.PurgeCorrectionRequest) (*v1.PurgeCorrectionResponse, error)
 	// AllowArrivals lets data a delete named arrive again, one held value at
-	// a time (Correction.holds): a file whose subject label or Study, Series
+	// a time (Correction.holds): a file whose patient label or Study, Series
 	// or SOP Instance UID is that value is archived from then on instead of
 	// quarantined as was deleted, as when a consent withdrawn is given
 	// again, unless another value a delete holds still matches it. A file
@@ -564,7 +564,7 @@ type CorrectionServiceClient interface {
 	// answer, or the tenant is not ready).
 	AllowArrivals(context.Context, *v1.AllowArrivalsRequest) (*v1.AllowArrivalsResponse, error)
 	// ListScrubFindings answers what scrubs found in a tenant (ScrubJob):
-	// the stored objects that are missing, damaged, not named by any scan,
+	// the stored objects that are missing, damaged, not named by any series,
 	// or that disagree with the catalog, ordered by storage, then key, each
 	// compared byte by byte.
 	//
@@ -608,7 +608,7 @@ func NewCorrectionServiceClient(client *connect.Client) CorrectionServiceClient 
 
 // CorrectionServiceHandler is an implementation of the nopacs.v1.CorrectionService service.
 type CorrectionServiceHandler interface {
-	// Delete hides a subject, a session, a scan or one instance from every
+	// Delete hides a patient, a study, a series or one instance from every
 	// read, and removes its bytes after the grace period; or, with
 	// validate_only, answers what it would delete and the confirm token a
 	// delete must carry.
@@ -621,7 +621,7 @@ type CorrectionServiceHandler interface {
 	// Role: admin on the tenant.
 	// Audit: one entry in the tenant's log, with the new correction's id as
 	// its object (none for validate_only), and the target's path of labels
-	// (an instance as its scan's path, never its id, which holds a UID as
+	// (an instance as its series' path, never its id, which holds a UID as
 	// received), validate_only, the counts and the reason in details; with
 	// override_retention, that and its reason too.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
@@ -634,7 +634,7 @@ type CorrectionServiceHandler interface {
 	// label rule; a level named without the one above it; a confirm token
 	// with validate_only, or none without it; override_retention without an
 	// override_reason, or an override_reason without it), not found (the tenant holds no
-	// such subject, session, scan or instance; a tenant that does not exist,
+	// such patient, study, series or instance; a tenant that does not exist,
 	// for a caller who may list every tenant), precondition (the confirm
 	// token does not match what the delete would now remove, or is more than
 	// an hour old; a hold covers any of the target, with the reason HELD and
@@ -650,7 +650,7 @@ type CorrectionServiceHandler interface {
 	// or the tenant is not ready; or the tenant's corrections are still
 	// taking up what the server's last stop left).
 	Delete(context.Context, *v1.DeleteRequest) (*v1.DeleteResponse, error)
-	// DeleteBatch deletes many subjects, sessions or scans with one reason:
+	// DeleteBatch deletes many patients, studies or series with one reason:
 	// with validate_only it answers each target's preview (its counts, the
 	// storages and replicas that hold it, the holds that cover it and what
 	// retention keeps) and one confirm token; with that token it makes a job
@@ -705,7 +705,7 @@ type CorrectionServiceHandler interface {
 	// caller who may list every tenant), unavailable (the tenant's database
 	// does not answer, or the tenant is not ready).
 	ListDeleteBatchTargets(context.Context, *v1.ListDeleteBatchTargetsRequest) (*v1.ListDeleteBatchTargetsResponse, error)
-	// Relabel gives a subject, a session or a scan a new label, moving its
+	// Relabel gives a patient, a study or a series a new label, moving its
 	// stored objects to keys under that label. A Relabel with the same
 	// target and new label as a correction not abandoned answers that
 	// correction, so a lost answer is safe to ask again.
@@ -718,7 +718,7 @@ type CorrectionServiceHandler interface {
 	// does not exist, for a caller who may not list every tenant), invalid
 	// (also a missing or too long reason; a label or a new label that does
 	// not pass the label rule; an instance named), not found (the tenant
-	// holds no such subject, session or scan; a tenant that does not exist,
+	// holds no such patient, study or series; a tenant that does not exist,
 	// for a caller who may list every tenant), conflict (the new label is
 	// held at that level, or differs from one held there only in the case of
 	// its letters), precondition (the target is deleted, or a correction on
@@ -742,7 +742,7 @@ type CorrectionServiceHandler interface {
 	//
 	// Role: admin on the tenant.
 	// Audit: one entry in the tenant's log, with the new correction's id as
-	// its object, and the quarantined file's id, the scan's path of labels,
+	// its object, and the quarantined file's id, the series' path of labels,
 	// the old and new SHA-256 and the reason in details.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant), invalid
@@ -761,7 +761,7 @@ type CorrectionServiceHandler interface {
 	// not ready).
 	Replace(context.Context, *v1.ReplaceRequest) (*v1.ReplaceResponse, error)
 	// Edit sets, changes or removes named attributes of every instance of a
-	// subject, session, scan or instance, each instance given a later
+	// patient, study, series or instance, each instance given a later
 	// revision through the path a replace takes; the revisions it supersedes
 	// are kept until its purge, and UndoCorrection takes it back until then.
 	// Each new revision is judged by the tenant's profile and its check after
@@ -790,11 +790,11 @@ type CorrectionServiceHandler interface {
 	// Patient Identity Removed, De-identification Method or Longitudinal
 	// Temporal Information Modified; in an edit of one instance, Series
 	// Description, Modality or Series Number, which the catalog keeps for the
-	// whole scan;
+	// whole series;
 	// an attribute of a binary VR; a value that does not fit its VR or is not
 	// printable ASCII; a removal with a value; a confirm token with
 	// validate_only, or none without it; show_values without validate_only),
-	// not found (the tenant holds no such subject, session, scan or instance;
+	// not found (the tenant holds no such patient, study, series or instance;
 	// a tenant that does not exist, for a caller who may list every tenant),
 	// precondition (the confirm token is not this server's preview of the
 	// same edit, the target changed since, or it is more than an hour old;
@@ -806,21 +806,21 @@ type CorrectionServiceHandler interface {
 	// database or a storage does not answer before anything is written; the
 	// server judges no edits; the tenant is not ready).
 	Edit(context.Context, *v1.EditRequest) (*v1.EditResponse, error)
-	// Move files a session, with its scans, under another subject the tenant
+	// Move files a study, with its series, under another patient the tenant
 	// holds: the study filed under the wrong patient. With validate_only it
 	// answers the preview (what moves, the storages and replicas it reaches,
-	// the holds and the session labels that refuse it) and the token to
+	// the holds and the study labels that refuse it) and the token to
 	// confirm it; with that token it records the move and answers it
 	// prepared, then copies every object to its key under the destination
 	// in the background, each read back and compared by SHA-256, and
 	// publishes it at once (CORRECTION_STATE_COMMITTED, with
-	// EVENT_TYPE_CATALOG_CHANGED and EVENT_TYPE_SESSION_MOVED). The old
+	// EVENT_TYPE_CATALOG_CHANGED and EVENT_TYPE_STUDY_MOVED). The old
 	// objects are kept until its purge after the grace period, and
-	// UndoCorrection files the session back until then. A lookup by the
-	// session's old labels answers not found with the reason RELABELED,
+	// UndoCorrection files the study back until then. A lookup by the
+	// study's old labels answers not found with the reason RELABELED,
 	// naming the new ones. With rewrite_identity, once published, every moved
 	// instance is given the destination's archived Patient ID and Issuer of
-	// Patient ID by an edit of the session (CORRECTION_KIND_EDIT, its own
+	// Patient ID by an edit of the study (CORRECTION_KIND_EDIT, its own
 	// correction), each new revision judged by the profile and its check
 	// after; an edit refused is abandoned with its reason and the move
 	// stands. A token used once answers the move it made.
@@ -828,45 +828,45 @@ type CorrectionServiceHandler interface {
 	// Role: admin on the tenant, never a masked key: where archived data is
 	// filed is a person's choice.
 	// Audit: one entry in the tenant's log, with the move's id as its object
-	// (none for validate_only), and the session's path of labels, the
+	// (none for validate_only), and the study's path of labels, the
 	// destination, validate_only, rewrite_identity and the reason in details.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant
 	// that does not exist, for a caller who may not list every tenant; a
 	// masked key), invalid (also a missing or too long reason; a label that
-	// does not pass the label rule; a destination that is the session's own
-	// subject; a confirm token with validate_only, or none without it), not
-	// found (the tenant holds no such subject, session or destination; a
+	// does not pass the label rule; a destination that is the study's own
+	// patient; a confirm token with validate_only, or none without it), not
+	// found (the tenant holds no such patient, study or destination; a
 	// tenant that does not exist, for a caller who may list every tenant),
-	// conflict (the destination holds a session of the same label, compared
+	// conflict (the destination holds a study of the same label, compared
 	// case folded: relabel one first), precondition (the confirm token is
 	// not this server's preview of the same move, what it moves changed
-	// since, or it is more than an hour old; the session is its subject's
-	// last, which is a merge; a hold covers the session or the destination,
+	// since, or it is more than an hour old; the study is its patient's
+	// last, which is a merge; a hold covers the study or the destination,
 	// with the reason HELD; a correction on either is prepared or not yet
-	// purged; a reception of the session is in progress; a rebuild of the
+	// purged; a reception of the study is in progress; a rebuild of the
 	// tenant is running; the tenant is moved or fenced, with the reason
 	// TENANT_MOVED or TENANT_FENCED), unavailable (the tenant's database or
 	// a storage does not answer before anything is written; the server runs
 	// no corrections; the tenant is not ready).
 	Move(context.Context, *v1.MoveRequest) (*v1.MoveResponse, error)
-	// Merge merges a whole subject into another the tenant holds: every
-	// session moves as Move moves one, in one correction published at once
-	// (with EVENT_TYPE_SUBJECT_MERGED), and the emptied subject is hidden;
+	// Merge merges a whole patient into another the tenant holds: every
+	// study moves as Move moves one, in one correction published at once
+	// (with EVENT_TYPE_PATIENT_MERGED), and the emptied patient is hidden;
 	// its label is held for arrivals until the merge ends, and a lookup by
 	// it answers not found with the reason RELABELED, naming the
-	// destination. UndoCorrection makes the subject again with every
-	// session until the purge. validate_only, the token and rewrite_identity
+	// destination. UndoCorrection makes the patient again with every
+	// study until the purge. validate_only, the token and rewrite_identity
 	// are Move's.
 	//
 	// Role: admin on the tenant, never a masked key: where archived data is
 	// filed is a person's choice.
-	// Audit: one entry in the tenant's log, as Move's, with the subject's
+	// Audit: one entry in the tenant's log, as Move's, with the patient's
 	// label and the destination in details.
-	// Errors: those of Move, but for a session: invalid (also a destination
-	// that is the subject itself), conflict (the destination holds a session
-	// of the label of one of the subject's), precondition (a hold covers the
-	// subject or the destination; a correction on either is prepared or not
-	// yet purged; a reception of the subject is in progress).
+	// Errors: those of Move, but for a study: invalid (also a destination
+	// that is the patient itself), conflict (the destination holds a study
+	// of the label of one of the patient's), precondition (a hold covers the
+	// patient or the destination; a correction on either is prepared or not
+	// yet purged; a reception of the patient is in progress).
 	Merge(context.Context, *v1.MergeRequest) (*v1.MergeResponse, error)
 	// ListCorrections answers a tenant's corrections, newest first, filtered
 	// by kind and state.
@@ -897,13 +897,13 @@ type CorrectionServiceHandler interface {
 	// applied fail-closed, and how a prepared relabel is stopped: it is
 	// abandoned and its copies removed, nothing having changed for any
 	// reader. A committed edit is undone the same way before its purge: each
-	// instance back at the revision it superseded, the scans' values as they
+	// instance back at the revision it superseded, the series' values as they
 	// were, its new revisions removed from every copy; while it is being
 	// undone it is never purged, and an undo that may no longer be published
 	// (a hold placed over it meanwhile) is taken back, the edit committed as
 	// it was, to be asked for again. A committed move or merge is undone
-	// before its purge too: its sessions filed back under their subject (a
-	// merged subject made again), the old manifests named again, its copies
+	// before its purge too: its studies filed back under their patient (a
+	// merged patient made again), the old manifests named again, its copies
 	// under the destination removed from every copy; a prepared one is
 	// stopped as a relabel is. A correction already
 	// undone, or a relabel already abandoned, is answered as it stands, so a
@@ -950,7 +950,7 @@ type CorrectionServiceHandler interface {
 	// tenant's database does not answer, or the tenant is not ready).
 	PurgeCorrection(context.Context, *v1.PurgeCorrectionRequest) (*v1.PurgeCorrectionResponse, error)
 	// AllowArrivals lets data a delete named arrive again, one held value at
-	// a time (Correction.holds): a file whose subject label or Study, Series
+	// a time (Correction.holds): a file whose patient label or Study, Series
 	// or SOP Instance UID is that value is archived from then on instead of
 	// quarantined as was deleted, as when a consent withdrawn is given
 	// again, unless another value a delete holds still matches it. A file
@@ -979,7 +979,7 @@ type CorrectionServiceHandler interface {
 	// answer, or the tenant is not ready).
 	AllowArrivals(context.Context, *v1.AllowArrivalsRequest) (*v1.AllowArrivalsResponse, error)
 	// ListScrubFindings answers what scrubs found in a tenant (ScrubJob):
-	// the stored objects that are missing, damaged, not named by any scan,
+	// the stored objects that are missing, damaged, not named by any series,
 	// or that disagree with the catalog, ordered by storage, then key, each
 	// compared byte by byte.
 	//

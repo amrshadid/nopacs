@@ -283,7 +283,7 @@ func testIdentifyStorage(e *penv) {
 	e.createReceiver("a", "store", 11112)
 	r := e.stepTo(e.openReception("a", 1, at(1)), "complete", "store")
 	_, err := e.p.StepReception(e.ctx, tenant.ReceptionStep{ID: r.ID, From: r.State, Event: "identify", At: at(100),
-		SubjectLabel: "sub-01", SessionLabel: "ses-01", Storage: "nosuch"}, nil)
+		PatientLabel: "pat-01", StudyLabel: "stu-01", Storage: "nosuch"}, nil)
 	e.wantPrecondition("identify to a storage the tenant does not have", err)
 	if got, _, _ := e.p.Reception(e.ctx, r.ID); got.State != "complete" {
 		e.Errorf("a refused identify moved the reception to %s", got.State)
@@ -365,7 +365,7 @@ func testReceivers(e *penv) {
 	r.DIMSE.TLS = &tenant.ReceiverTLS{CertificateFile: "cert.pem", PrivateKeyFile: "key.pem"}
 	r.DIMSE.SOPClasses = []string{"1.2.840.10008.5.1.4.1.1.4", "1.2.840.10008.5.1.4.1.1.2"}
 	r.DIMSE.TransferSyntaxes = []string{"1.2.840.10008.1.2.1"}
-	r.Naming = &naming.Spec{Subject: "sub-{#PatientID}", Session: "ses-{#StudyInstanceUID}", Scan: "scan-{SeriesNumber}"}
+	r.Naming = &naming.Spec{Patient: "pat-{#PatientID}", Study: "stu-{#StudyInstanceUID}", Series: "ser-{SeriesNumber}"}
 	r.Namespace = "site-b"
 	got, err := e.p.CreateReceiver(e.ctx, r, at(1), e.audit(), nil)
 	e.ok("CreateReceiver", err)
@@ -413,7 +413,7 @@ func testReceivers(e *penv) {
 			x.DIMSE.TLS = &tenant.ReceiverTLS{CertificateFile: "../cert", PrivateKeyFile: "k"}
 		},
 		func(x *tenant.Receiver) { x.DIMSE.SOPClasses = []string{"1.2.03"} },
-		func(x *tenant.Receiver) { x.Naming = &naming.Spec{Subject: "{Nope}", Session: "s", Scan: "x"} },
+		func(x *tenant.Receiver) { x.Naming = &naming.Spec{Patient: "{Nope}", Study: "s", Series: "x"} },
 		func(x *tenant.Receiver) { x.Type = "dicomweb" },
 		func(x *tenant.Receiver) { x.Namespace = "Site B" },
 	} {
@@ -437,7 +437,7 @@ func testReceivers(e *penv) {
 		e.Errorf("the namespace after returning to the default: answered %q, read %q", got.Namespace, read.Namespace)
 	}
 	// Once a receiver has received data its namespace is fixed: the same
-	// patient's next study must not become a new subject.
+	// patient's next study must not become a new patient.
 	if _, _, err := e.p.OpenReception(e.ctx, "full", uidOf(1, 77), e.id("rc"), at(3)); err != nil {
 		e.Fatalf("OpenReception: %v", err)
 	}

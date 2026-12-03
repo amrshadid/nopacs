@@ -13,7 +13,7 @@ import "google/protobuf/timestamp.proto";
 // A sender is a way for archived data to leave a tenant: one named
 // destination, the peer (a PACS, an Orthanc, another archive), and how to
 // reach it. What a sender sends, and when, is a job (JobService): a person
-// asks for a subject, a session or a scan to be sent, or a receiver that
+// asks for a patient, a study or a series to be sent, or a receiver that
 // names the sender in its forward_to sends each reception it completes. A
 // sender sends nothing by itself.
 //
@@ -101,10 +101,10 @@ import "google/protobuf/timestamp.proto";
 // marked sender sends (its host, port, AE titles, URL, TLS or account);
 // each change of the mark is audited with the detail
 // allow_identified and reported as an event
-// (EVENT_TYPE_SENDER_ALLOW_IDENTIFIED). A mark cleared while a scan is
+// (EVENT_TYPE_SENDER_ALLOW_IDENTIFIED). A mark cleared while a series is
 // being sent takes effect at its next instance once the server has read
 // the change (at once after UpdateSender); a mark set takes effect at the
-// next scan.
+// next series.
 //
 // Every method acts inside one tenant, named by the request's tenant field,
 // so a request into a tenant that is not ready is answered UNAVAILABLE. No
@@ -329,7 +329,7 @@ message Sender {
   bool enabled = 4;
 
   // The most associations (for a stow sender, requests) the sender holds
-  // open at once, each sending one scan of a job at a time: 1 to 16. Zero
+  // open at once, each sending one series of a job at a time: 1 to 16. Zero
   // in CreateSender means the default, 2, which is stored as the sender's
   // value. The tenant's sender.tenant-max-associations and the
   // installation's sender.max-associations bound all senders together.
@@ -385,7 +385,7 @@ message Sender {
 // DimseSender is a DICOM peer the server opens associations with, as the
 // requester (PS3.8 7.1), and sends instances to by C-STORE. Each association
 // proposes one presentation context for each pair of SOP class and stored
-// transfer syntax among the instances of the scan it sends, each with that
+// transfer syntax among the instances of the series it sends, each with that
 // one syntax (PS3.8 9.3.2.2). An instance whose context the peer rejects is
 // refused for it (JOB_FAILURE_CODE_CLASS_NOT_ACCEPTED or
 // JOB_FAILURE_CODE_SYNTAX_NOT_ACCEPTED); the others are sent. DIMSE user
@@ -424,7 +424,7 @@ message DimseSender {
 // STOW-RS (PS3.18 10.5): a POST of multipart/related;
 // type="application/dicom" (PS3.18 10.5.1.1.1) to <url>/studies, each part
 // one archived file as it is stored, the body streamed as it is read. A
-// request carries instances of one scan of a job, at most
+// request carries instances of one series of a job, at most
 // max_instances_per_request of them and at most max_request_bytes, except
 // that an instance larger than that is sent alone in its own request.
 //
@@ -432,7 +432,7 @@ message DimseSender {
 // its Referenced SOP Sequence (0008,1199) is sent, with a warning when it
 // has a Warning Reason (0008,1196); one listed in its Failed SOP Sequence
 // (0008,1198) is refused, with its Failure Reason (0008,1197); one listed
-// in neither is sent once more later in the same scan's sending, and then
+// in neither is sent once more later in the same series' sending, and then
 // refused as JOB_FAILURE_CODE_PEER_UNACCOUNTED. A 5xx answer, 408, 429, a
 // connection cut or a timeout is a failure of the whole request, tried
 // again later (JobService).

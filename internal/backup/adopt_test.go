@@ -71,27 +71,27 @@ func (b beforeCommit) CommitCorrection(ctx context.Context, cc tenant.Correction
 // TestRestoreReadsEachDeleteRecordAsItSays guards the one rule by which a
 // restore reads the records of deletes made after its backup, which a
 // rebuild reads a record with no row by: a delete committed hides its
-// subject, committed and unresolved; one undone and one abandoned (its
-// publish failed) show their subjects, undone and abandoned, naming
-// nothing an arrival is held for; one still prepared hides its subject,
+// patient, committed and unresolved; one undone and one abandoned (its
+// publish failed) show their patients, undone and abandoned, naming
+// nothing an arrival is held for; one still prepared hides its patient,
 // committed and unresolved, on each database type.
 func TestRestoreReadsEachDeleteRecordAsItSays(t *testing.T) {
 	onBoth(t, func(t *testing.T, pg bool) {
 		r := newRig(t, pg)
 		r.archive(studyFiles...)
-		all := r.subjects(r.p)
+		all := r.patients(r.p)
 		if len(all) < 4 {
-			t.Fatalf("the corpus made %d subjects, want 4", len(all))
+			t.Fatalf("the corpus made %d patients, want 4", len(all))
 		}
 		path, _ := r.backup()
 		e := r.engine()
-		committed := r.deleteSubject(e, all[0])
-		undone := r.deleteSubject(e, all[1])
+		committed := r.deletePatient(e, all[0])
+		undone := r.deletePatient(e, all[1])
 		if _, err := e.Undo(r.ctx, undone.ID, "deleted by mistake", r.audit(), nil); err != nil {
 			t.Fatal(err)
 		}
 		failing := r.engineOver(beforeCommit{Corrections: r.p, step: func() error { return fault.New(fault.Unavailable, "the database stopped") }})
-		target := tenant.CorrectionTarget{Subject: all[2]}
+		target := tenant.CorrectionTarget{Patient: all[2]}
 		p, err := r.p.PreviewDelete(r.ctx, target, time.Now())
 		if err != nil {
 			t.Fatal(err)
@@ -100,7 +100,7 @@ func TestRestoreReadsEachDeleteRecordAsItSays(t *testing.T) {
 		if err == nil || abandoned.State != record.StateAbandoned {
 			t.Fatalf("the delete whose publish failed is %s (%v), want abandoned", abandoned.State, err)
 		}
-		prepared := r.deleteSubject(e, all[3])
+		prepared := r.deletePatient(e, all[3])
 		r.forgeRecord(prepared.ID, func(c *record.Correction) {
 			c.State, c.CommittedAt, c.PurgeAfter = record.StatePrepared, time.Time{}, time.Time{}
 		})
@@ -111,12 +111,12 @@ func TestRestoreReadsEachDeleteRecordAsItSays(t *testing.T) {
 		want := []string{all[1], all[2]}
 		want = append(want, all[4:]...)
 		slices.Sort(want)
-		if got := r.subjects(r.p); !slices.Equal(got, want) {
+		if got := r.patients(r.p); !slices.Equal(got, want) {
 			t.Fatalf("the restored catalog holds %v, want %v", got, want)
 		}
 		for _, c := range []struct {
 			id         string
-			subject    string
+			patient    string
 			state      record.State
 			unresolved bool
 		}{
@@ -127,12 +127,12 @@ func TestRestoreReadsEachDeleteRecordAsItSays(t *testing.T) {
 		} {
 			got, err := r.p.Correction(r.ctx, c.id)
 			if err != nil || got.State != c.state || got.Unresolved != c.unresolved {
-				t.Errorf("the delete of %s is %s, unresolved %v (%v); want %s, unresolved %v", c.subject, got.State, got.Unresolved, err,
+				t.Errorf("the delete of %s is %s, unresolved %v (%v); want %s, unresolved %v", c.patient, got.State, got.Unresolved, err,
 					c.state, c.unresolved)
 			}
-			match, err := r.p.DeletedMatches(r.ctx, tenant.DeletedProbe{Subject: c.subject, StudyUID: "1.2.3"})
-			if err != nil || (match.Subject == c.id) != (c.state == record.StateCommitted) {
-				t.Errorf("the delete of %s (%s) names its subject: %+v (%v)", c.subject, c.state, match, err)
+			match, err := r.p.DeletedMatches(r.ctx, tenant.DeletedProbe{Patient: c.patient, StudyUID: "1.2.3"})
+			if err != nil || (match.Patient == c.id) != (c.state == record.StateCommitted) {
+				t.Errorf("the delete of %s (%s) names its patient: %+v (%v)", c.patient, c.state, match, err)
 			}
 		}
 		if res := rep.Tenants[0]; res.Added != 4 || res.Moved != 0 || res.Disagreed != 0 {
@@ -141,26 +141,26 @@ func TestRestoreReadsEachDeleteRecordAsItSays(t *testing.T) {
 	})
 }
 
-// replaceRequest holds a corrected copy of the first instance of a scan of
+// replaceRequest holds a corrected copy of the first instance of a series of
 // two or more as a different file, and returns the replace of it and the
 // instance's new revision key.
 func (r *rig) replaceRequest() (correct.ReplaceRequest, string) {
 	r.t.Helper()
-	page, err := r.p.ListScans(r.ctx, tenant.ScanFilter{Order: tenant.OrderLabel}, master.Page{Limit: 1000})
+	page, err := r.p.ListSeries(r.ctx, tenant.SeriesFilter{Order: tenant.OrderLabel}, master.Page{Limit: 1000})
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	var s tenant.CatalogScan
+	var s tenant.CatalogSeries
 	for _, x := range page.Items {
 		if x.Instances >= 2 {
 			s = x
 			break
 		}
 	}
-	path := label.Path{Subject: s.SubjectLabel, Session: s.SessionLabel, Scan: s.Label}
+	path := label.Path{Patient: s.PatientLabel, Study: s.StudyLabel, Series: s.Label}
 	held, _, err := r.p.ListHeldInstances(r.ctx, path, master.Page{Limit: 1000})
 	if err != nil || len(held) == 0 {
-		r.t.Fatalf("the scan %v holds no instance: %v", path, err)
+		r.t.Fatalf("the series %v holds no instance: %v", path, err)
 	}
 	in := held[0]
 	rc, err := r.storage.Read(r.ctx, in.Key, 0, -1)
@@ -194,7 +194,7 @@ func (r *rig) replaceRequest() (correct.ReplaceRequest, string) {
 		Line: r.lineOf(path, in.SOPInstanceUID), Reason: "corrected re-send", Audit: r.audit()}, key
 }
 
-// lineOf returns the instance's line of the scan's metadata.
+// lineOf returns the instance's line of the series' metadata.
 func (r *rig) lineOf(p label.Path, uid string) sidecar.Instance {
 	r.t.Helper()
 	key, err := layout.MetadataKey(p)

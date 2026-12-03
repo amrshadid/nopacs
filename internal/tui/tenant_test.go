@@ -23,7 +23,7 @@ func TestTenantStatusFollowsItsEvents(t *testing.T) {
 			addTenants(f, 1)
 			f.CreateStorage("t000", &v1.Storage{Name: "main"})
 			f.CreateReceiver("t000", &v1.Receiver{Name: "scanner1", Storage: "main", Type: &v1.Receiver_Dimse{Dimse: &v1.DimseReceiver{AeTitle: "ARCHIVE", Port: 11112}}})
-			f.SetStatusCounts("t000", &v1.TenantCounts{Subjects: 1, Sessions: 2, Scans: 3, Instances: 40})
+			f.SetStatusCounts("t000", &v1.TenantCounts{Patients: 1, Studies: 2, Series: 3, Instances: 40})
 		})
 		r.key("enter", "enter")
 		r.expect("t status")
@@ -33,7 +33,7 @@ func TestTenantStatusFollowsItsEvents(t *testing.T) {
 		r.fake.QueueEvent("t000", &v1.Event{Cursor: "c1", Type: v1.EventType_EVENT_TYPE_RECEPTION_STEP})
 		status, watches := r.calls("GetStatus"), r.calls("Watch")
 		r.key("t")
-		r.expect("Status of t000", "Database  ● ready", "Subjects    1", "Instances  40", "─ Space ", "main ", "─ Nodes ", "in  scanner1")
+		r.expect("Status of t000", "Database  ● ready", "Patients    1", "Instances  40", "─ Space ", "main ", "─ Nodes ", "in  scanner1")
 		if got := r.calls("GetStatus") - status; got != 2 {
 			t.Errorf("the status was asked for %d times, want 2: on opening, and after the event", got)
 		}

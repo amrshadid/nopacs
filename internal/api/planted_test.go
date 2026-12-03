@@ -104,7 +104,7 @@ func TestPlantedIdentifiersReachNoMaskedKey(t *testing.T) {
 	f := newPlaceFixture(t)
 	file := plantedFile(t)
 	a := receiveArchive(t, f, [][]byte{file})
-	path := a.scans(t)[0]
+	path := a.seriesList(t)[0]
 	in := a.held(t, path)[0]
 	storeVersion(t, f.env, "research", basicDocument())
 	held := f.heldFile(t, "scanner1", false)
@@ -120,7 +120,7 @@ func TestPlantedIdentifiersReachNoMaskedKey(t *testing.T) {
 		t.Fatalf("the archive's reception: %v %v", receptions, err)
 	}
 	receptionID := receptions[0].ID
-	sess, err := a.p.CatalogSession(ctx, path.Subject, path.Session)
+	sess, err := a.p.CatalogStudy(ctx, path.Patient, path.Study)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,18 +182,18 @@ func TestPlantedIdentifiersReachNoMaskedKey(t *testing.T) {
 		"import of the planted ID": func(c clients) outcome {
 			return call(c.deid.ImportLookupCodes, &v1.ImportLookupCodesRequest{Tenant: "lab1", Table: "ids", Entries: []*v1.LookupEntry{{Value: plantedID, Code: "P1"}}})
 		},
-		"scan metadata": func(c clients) outcome { return call(c.metadata.GetScanMetadata, scanRequest(path)) },
+		"series metadata": func(c clients) outcome { return call(c.metadata.GetSeriesMetadata, seriesRequest(path)) },
 		"instance metadata": func(c clients) outcome {
 			return call(c.metadata.GetInstanceMetadata, instanceRequest(path, in.SOPInstanceUID))
 		},
 		"read files": func(c clients) outcome {
-			return readFilesAll(c, &v1.ReadFilesRequest{Tenant: "lab1", SubjectLabel: path.Subject})
+			return readFilesAll(c, &v1.ReadFilesRequest{Tenant: "lab1", PatientLabel: path.Patient})
 		},
-		"sessions": func(c clients) outcome {
-			return call(c.catalog.ListSessions, &v1.ListSessionsRequest{Tenant: "lab1", SubjectLabel: path.Subject})
+		"studies": func(c clients) outcome {
+			return call(c.catalog.ListStudies, &v1.ListStudiesRequest{Tenant: "lab1", PatientLabel: path.Patient})
 		},
-		"scan": func(c clients) outcome {
-			return call(c.catalog.GetScan, &v1.GetScanRequest{Tenant: "lab1", SubjectLabel: path.Subject, SessionLabel: path.Session, ScanLabel: path.Scan})
+		"series": func(c clients) outcome {
+			return call(c.catalog.GetSeries, &v1.GetSeriesRequest{Tenant: "lab1", PatientLabel: path.Patient, StudyLabel: path.Study, SeriesLabel: path.Series})
 		},
 		"events": func(c clients) outcome { return watchOnce(c, &v1.WatchRequest{Scope: tenantScope("lab1")}) },
 		"receptions": func(c clients) outcome {
@@ -203,7 +203,7 @@ func TestPlantedIdentifiersReachNoMaskedKey(t *testing.T) {
 			return call(c.receptions.GetReception, &v1.GetReceptionRequest{Tenant: "lab1", Id: receptionID})
 		},
 		"a send job": func(c clients) outcome {
-			return call(c.jobs.CreateJob, &v1.CreateJobRequest{Tenant: "lab1", Kind: &v1.CreateJobRequest_Send{Send: target("pacs", path.Subject)}})
+			return call(c.jobs.CreateJob, &v1.CreateJobRequest{Tenant: "lab1", Kind: &v1.CreateJobRequest_Send{Send: target("pacs", path.Patient)}})
 		},
 	}
 	search := func(who, name string, o outcome) {

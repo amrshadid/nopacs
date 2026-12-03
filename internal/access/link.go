@@ -51,7 +51,7 @@ const (
 type LinkTarget struct {
 	// Tenant is the tenant's name, as the route's path names it.
 	Tenant string
-	// Path is the scan's "<subject>/<session>/<scan>" as the route's path
+	// Path is the series' "<patient>/<study>/<series>" as the route's path
 	// carries it, which Check compares with Request.Target whole.
 	Path string
 	// Instance is the instance's id, the last segment of the route's path,

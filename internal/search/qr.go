@@ -9,16 +9,16 @@ import (
 // The search fields a Query/Retrieve identifier's keys are matched on
 // (PS3.4 C.6.1.1, C.6.2.1): the unique keys and the catalog's own fields
 // by the catalog, every other key by the search attribute of its keyword.
-// Patient ID is the subject's label, as a QIDO-RS search answers it, so the
+// Patient ID is the patient's label, as a QIDO-RS search answers it, so the
 // two services agree on what a patient is; on an archive that
 // de-identifies, it is the identifier the archive gave, and a query by an
 // original Patient ID matches nothing.
 var cfindFields = map[uint32]string{
-	0x00100020: "subject.label",     // Patient ID
-	0x0020000D: "session.study_uid", // Study Instance UID
-	0x00080020: "session.date",      // Study Date
-	0x0020000E: "scan.series_uid",   // Series Instance UID
-	0x00080061: "Modality",          // Modalities in Study: a scan of the modality
+	0x00100020: "patient.label",     // Patient ID
+	0x0020000D: "study.study_uid",   // Study Instance UID
+	0x00080020: "study.date",        // Study Date
+	0x0020000E: "series.series_uid", // Series Instance UID
+	0x00080061: "Modality",          // Modalities in Study: a series of the modality
 }
 
 // CFindField returns the search field that matches the key t of a
@@ -64,7 +64,7 @@ func KeyCondition(level query.Level, t uint32, n query.Node) (cond query.Node, f
 }
 
 // onField returns n with each leaf comparing f. With folded, the column has
-// no index of its exact value (a subject's label, unique by its folded
+// no index of its exact value (a patient's label, unique by its folded
 // form), so each exact leaf is joined with the same leaf on the folded
 // value, which the index serves; the exact one keeps the answer exact.
 func onField(n query.Node, f query.Field, folded bool) query.Node {
@@ -90,7 +90,7 @@ func onField(n query.Node, f query.Field, folded bool) query.Node {
 
 // PatientAttributes are the search attributes of a patient (PS3.4
 // C.6.1.1.2), the same in each of its files, which a patient's answer
-// takes from one of its scans and a search of patients matches.
+// takes from one of its series and a search of patients matches.
 func PatientAttributes() []string { return []string{"PatientName", "PatientSex"} }
 
 // StudyAttributes are the search attributes a study is matched on and
@@ -106,8 +106,8 @@ func StudyAttributes() []string {
 // Study Instance UID; Modality, Series Number and Series Instance UID. A
 // receiver may answer Query/Retrieve only while each is searchable, since
 // a required key must be matched. The image level's keys are read from
-// the catalog and the scan's metadata file.
+// the catalog and the series' metadata file.
 func QueryRetrieveFields() []string {
-	return []string{"PatientName", "subject.label", "session.date", "StudyTime", "AccessionNumber", "StudyID", "session.study_uid",
-		"Modality", "SeriesNumber", "scan.series_uid"}
+	return []string{"PatientName", "patient.label", "study.date", "StudyTime", "AccessionNumber", "StudyID", "study.study_uid",
+		"Modality", "SeriesNumber", "series.series_uid"}
 }

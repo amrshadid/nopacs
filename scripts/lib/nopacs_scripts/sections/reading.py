@@ -10,9 +10,9 @@ reads of the archived files:
 
   setup     13: the tenants, storages, receivers and keys; the studies sent
             with storescu and archived; each archived data set the one sent
-  catalog   14: every ListSubjects, ListSessions and ListScans answer, paged,
+  catalog   14: every ListPatients, ListStudies and ListSeries answer, paged,
             equals pydicom's reading (scripts/check/catalog-pydicom.py)
-  metadata  15: every scan's GetScanMetadata, paged, equals pydicom's
+  metadata  15: every series' GetSeriesMetadata, paged, equals pydicom's
             to_json_dict but for bulk data (scripts/check/metadata-pydicom.py)
   downloads 16: every file whole, in ranges and resumed with curl
             (scripts/check/download-curl.py), random ranges equal the file's
@@ -201,34 +201,34 @@ def catalog_answers(state, tenant, key):
     scripts/check/catalog-pydicom.py reads, every list paged three at a
     time; also the number of pages."""
     t = {"tenant": tenant}
-    subjects, n1 = rk.pages(state, "nopacs.v1.CatalogService/ListSubjects", t, key, "subjects", 3)
-    sessions, n2 = rk.pages(state, "nopacs.v1.CatalogService/ListSessions", t, key, "sessions", 3)
-    scans, n3 = rk.pages(state, "nopacs.v1.CatalogService/ListScans", t, key, "scans", 3)
+    patients, n1 = rk.pages(state, "nopacs.v1.CatalogService/ListPatients", t, key, "patients", 3)
+    studies, n2 = rk.pages(state, "nopacs.v1.CatalogService/ListStudies", t, key, "studies", 3)
+    series, n3 = rk.pages(state, "nopacs.v1.CatalogService/ListSeries", t, key, "series", 3)
     out = {
-        "subjects": [{"label": s["label"], "session_count": int(s.get("sessionCount", 0)), "instance_count": int(s.get("instanceCount", 0)),
-                      "size_bytes": int(s.get("sizeBytes", 0))} for s in subjects],
-        "sessions": [{"subject_label": s["subjectLabel"], "label": s["label"], "study_instance_uid": s["studyInstanceUid"],
-                      "study_date": s.get("studyDate", ""), "modalities": s.get("modalities", []), "scan_count": int(s.get("scanCount", 0)),
-                      "instance_count": int(s.get("instanceCount", 0)), "size_bytes": int(s.get("sizeBytes", 0))} for s in sessions],
-        "scans": [],
+        "patients": [{"label": s["label"], "study_count": int(s.get("studyCount", 0)), "instance_count": int(s.get("instanceCount", 0)),
+                      "size_bytes": int(s.get("sizeBytes", 0))} for s in patients],
+        "studies": [{"patient_label": s["patientLabel"], "label": s["label"], "study_instance_uid": s["studyInstanceUid"],
+                      "study_date": s.get("studyDate", ""), "modalities": s.get("modalities", []), "series_count": int(s.get("seriesCount", 0)),
+                      "instance_count": int(s.get("instanceCount", 0)), "size_bytes": int(s.get("sizeBytes", 0))} for s in studies],
+        "series": [],
     }
-    for s in scans:
-        row = {"subject_label": s["subjectLabel"], "session_label": s["sessionLabel"], "label": s["label"],
+    for s in series:
+        row = {"patient_label": s["patientLabel"], "study_label": s["studyLabel"], "label": s["label"],
                "series_instance_uid": s["seriesInstanceUid"], "modality": s.get("modality", ""), "series_description": s.get("seriesDescription", ""),
                "instance_count": int(s.get("instanceCount", 0)), "size_bytes": int(s.get("sizeBytes", 0))}
         if "seriesNumber" in s:
             row["series_number"] = int(s["seriesNumber"])
-        out["scans"].append(row)
-    by_date, _ = rk.pages(state, "nopacs.v1.CatalogService/ListSessions", dict(t, order="CATALOG_ORDER_STUDY_DATE"), key, "sessions", 3)
-    out["sessions_by_study_date"] = [s["studyInstanceUid"] for s in by_date]
-    by_desc, _ = rk.pages(state, "nopacs.v1.CatalogService/ListScans", dict(t, order="CATALOG_ORDER_SERIES_DESCRIPTION"), key, "scans", 3)
-    out["scans_by_series_description"] = [s["seriesInstanceUid"] for s in by_desc]
-    out["sessions_by_modality"], out["scans_by_modality"] = {}, {}
-    for m in sorted({s["modality"] for s in out["scans"] if s["modality"]}):
-        got, _ = rk.pages(state, "nopacs.v1.CatalogService/ListSessions", dict(t, modality=m), key, "sessions", 3)
-        out["sessions_by_modality"][m] = [s["studyInstanceUid"] for s in got]
-        got, _ = rk.pages(state, "nopacs.v1.CatalogService/ListScans", dict(t, modality=m), key, "scans", 3)
-        out["scans_by_modality"][m] = [s["seriesInstanceUid"] for s in got]
+        out["series"].append(row)
+    by_date, _ = rk.pages(state, "nopacs.v1.CatalogService/ListStudies", dict(t, order="CATALOG_ORDER_STUDY_DATE"), key, "studies", 3)
+    out["studies_by_study_date"] = [s["studyInstanceUid"] for s in by_date]
+    by_desc, _ = rk.pages(state, "nopacs.v1.CatalogService/ListSeries", dict(t, order="CATALOG_ORDER_SERIES_DESCRIPTION"), key, "series", 3)
+    out["series_by_series_description"] = [s["seriesInstanceUid"] for s in by_desc]
+    out["studies_by_modality"], out["series_by_modality"] = {}, {}
+    for m in sorted({s["modality"] for s in out["series"] if s["modality"]}):
+        got, _ = rk.pages(state, "nopacs.v1.CatalogService/ListStudies", dict(t, modality=m), key, "studies", 3)
+        out["studies_by_modality"][m] = [s["studyInstanceUid"] for s in got]
+        got, _ = rk.pages(state, "nopacs.v1.CatalogService/ListSeries", dict(t, modality=m), key, "series", 3)
+        out["series_by_modality"][m] = [s["seriesInstanceUid"] for s in got]
     return out, n1 + n2 + n3
 
 
@@ -248,9 +248,9 @@ def cmd_catalog(work, args):
             json.dump(got, f)
         rc, out, full = rk.run_check(work, sys.executable, "catalog-pydicom.py", [path])
         work.result("14.1 the catalog of %s (%s) equals pydicom's reading of the archived files" % (name, t["db"]), rc == 0,
-                    "%d subjects, %d sessions, %d scans over %d pages of three, the study date and series description orders and "
+                    "%d patients, %d studies, %d series over %d pages of three, the study date and series description orders and "
                     "each modality's lists; catalog-pydicom.py: %s" % (
-                        len(got["subjects"]), len(got["sessions"]), len(got["scans"]), n_pages, rk.last_line(out)),
+                        len(got["patients"]), len(got["studies"]), len(got["series"]), n_pages, rk.last_line(out)),
                     full.splitlines()[-20:])
     return 0
 
@@ -263,13 +263,13 @@ def cmd_metadata(work, args):
         held = rk.archived(state, name, "main")
         entries, problems, n_pages = [], [], 0
         try:
-            scans, _ = rk.pages(state, "nopacs.v1.CatalogService/ListScans", {"tenant": name}, key, "scans", 100)
-            for s in scans:
-                body = {"tenant": name, "subjectLabel": s["subjectLabel"], "sessionLabel": s["sessionLabel"], "scanLabel": s["label"]}
-                got, n = rk.pages(state, "nopacs.v1.MetadataService/GetScanMetadata", body, key, "instances", 2)
+            series, _ = rk.pages(state, "nopacs.v1.CatalogService/ListSeries", {"tenant": name}, key, "series", 100)
+            for s in series:
+                body = {"tenant": name, "patientLabel": s["patientLabel"], "studyLabel": s["studyLabel"], "seriesLabel": s["label"]}
+                got, n = rk.pages(state, "nopacs.v1.MetadataService/GetSeriesMetadata", body, key, "instances", 2)
                 n_pages += n
                 if len(got) != int(s["instanceCount"]):
-                    problems.append("scan %s: %d instances answered, the catalog counts %s" % (s["label"], len(got), s["instanceCount"]))
+                    problems.append("series %s: %d instances answered, the catalog counts %s" % (s["label"], len(got), s["instanceCount"]))
                 for i in got:
                     uid = i.get("sopInstanceUid", "")
                     if i.get("jsonTooLarge") or uid not in held:
@@ -287,7 +287,7 @@ def cmd_metadata(work, args):
         with open(path, "w") as f:
             json.dump(entries, f)
         rc, out, full = rk.run_check(work, sys.executable, "metadata-pydicom.py", [path])
-        work.result("15.1 every scan's metadata in %s (%s) equals pydicom's to_json_dict of its files, but for bulk data" % (name, t["db"]),
+        work.result("15.1 every series' metadata in %s (%s) equals pydicom's to_json_dict of its files, but for bulk data" % (name, t["db"]),
                     rc == 0 and not problems,
                     "%d instances over %d pages of two, each with its transfer syntax; metadata-pydicom.py (each BulkDataURI's "
                     "offset and length read back from the file; Specific Character Set as ISO_IR 192): %s" % (

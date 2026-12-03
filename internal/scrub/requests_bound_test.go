@@ -97,19 +97,19 @@ func TestFailingRequestDoesNotHoldBackTheScrub(t *testing.T) {
 	}
 }
 
-// TestRequestScrubIsScanSized guards that a request, when no scrub runs,
-// makes a scrub of the one scan it names on that scan's storage, not of the
-// whole storage: the job names the scan, its run reads that scan's
-// instances only (another scan of the storage is not read, and no walk for
+// TestRequestScrubIsSeriesSized guards that a request, when no scrub runs,
+// makes a scrub of the one series it names on that series' storage, not of the
+// whole storage: the job names the series, its run reads that series'
+// instances only (another series of the storage is not read, and no walk for
 // orphans is made), and a later request makes another such scrub once the
 // first has ended, with no wait of a scrub.interval, while one queued
 // already serves.
-func TestRequestScrubIsScanSized(t *testing.T) {
+func TestRequestScrubIsSeriesSized(t *testing.T) {
 	f := newFixture(t)
 	files := synthetic("1.2.826.0.1.3680043.10.517", 1)
 	p := f.archiveEntries("s1", "1.2.826.0.1.3680043.10.517.90", "1.2.826.0.1.3680043.10.517.80", files)
 	f.archiveEntries("s2", "1.2.826.0.1.3680043.10.518.90", "1.2.826.0.1.3680043.10.518.80", synthetic("1.2.826.0.1.3680043.10.518", 3))
-	if _, err := f.store.Put(f.ctx, "data/stray.txt", strings.NewReader("an object no scan names")); err != nil {
+	if _, err := f.store.Put(f.ctx, "data/stray.txt", strings.NewReader("an object no series names")); err != nil {
 		t.Fatal(err)
 	}
 	clock := &stepClock{t: time.Now()}
@@ -136,7 +136,7 @@ func TestRequestScrubIsScanSized(t *testing.T) {
 		t.Fatalf("the first request-driven look made %d scrubs; want 1", len(jobs()))
 	}
 	j := jobs()[0]
-	want := tenant.JobTarget{SubjectLabel: p.Subject, SessionLabel: p.Session, ScanLabel: p.Scan}
+	want := tenant.JobTarget{PatientLabel: p.Patient, StudyLabel: p.Study, SeriesLabel: p.Series}
 	if j.Kind != tenant.JobScrub || j.Storage != "main" || j.Target != want {
 		t.Fatalf("the scrub made for a request is %s of %q targeting %+v; want a scrub of main targeting %+v", j.Kind, j.Storage, j.Target, want)
 	}
@@ -151,12 +151,12 @@ func TestRequestScrubIsScanSized(t *testing.T) {
 	if err := run.Stop(stopCtx); err != nil {
 		t.Fatal(err)
 	}
-	if got.Counts.Scans != 1 || got.Counts.InstancesSent != 1 {
-		t.Errorf("the request's scrub read %d scans and %d instances; want the one scan of 1 instance", got.Counts.Scans,
+	if got.Counts.Series != 1 || got.Counts.InstancesSent != 1 {
+		t.Errorf("the request's scrub read %d series and %d instances; want the one series of 1 instance", got.Counts.Series,
 			got.Counts.InstancesSent)
 	}
 	if found := f.findings(false); len(found) != 0 {
-		t.Errorf("the request's scrub recorded %v; a scrub of one scan does not walk the storage for orphans", found)
+		t.Errorf("the request's scrub recorded %v; a scrub of one series does not walk the storage for orphans", found)
 	}
 	// The request still waits in this supervisor (another ran the job), as a
 	// request made after the first scrub ended would.

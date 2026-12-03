@@ -24,7 +24,7 @@ import (
 // eventTypePrefix starts the name of every event type in the contract.
 const eventTypePrefix = "EVENT_TYPE_"
 
-// eventWord is an event type as the command line writes it: session-settled.
+// eventWord is an event type as the command line writes it: study-settled.
 func eventWord(t v1.EventType) string {
 	return strings.ReplaceAll(strings.ToLower(strings.TrimPrefix(t.String(), eventTypePrefix)), "_", "-")
 }
@@ -35,7 +35,7 @@ func eventTypes(list string) ([]v1.EventType, error) {
 	for _, w := range commaList(list) {
 		n, ok := v1.EventType_value[eventTypePrefix+strings.ToUpper(strings.ReplaceAll(w, "-", "_"))]
 		if !ok || n == 0 {
-			return nil, fault.New(fault.Invalid, "\""+w+"\" is not an event type; such as session-settled, reception-done, job-ended")
+			return nil, fault.New(fault.Invalid, "\""+w+"\" is not an event type; such as study-settled, reception-done, job-ended")
 		}
 		out = append(out, v1.EventType(n))
 	}

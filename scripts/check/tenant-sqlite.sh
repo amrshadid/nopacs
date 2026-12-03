@@ -69,11 +69,11 @@ echo
 echo "== tables"
 "$SQLITE3" -batch "$db" '.tables'
 tables_hold "$(q "SELECT group_concat(name, ' ') FROM (SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name)")" \
-	subjects sessions scans instances receptions quarantine storages receivers senders corrections audit storage_owners schema_migrations settings events jobs profiles tenant_secrets reception_steps \
-	storage_generations replica_totals replica_scans replica_damage recalls repairs repair_jobs replicate_jobs repair_outcomes delete_batch_jobs delete_batch_targets transfer_jobs transfer_items transfer_provenance route_rule_sets route_matches purge_totals scan_search scan_search_image_type scan_search_scanning_sequence scan_search_operators_name scan_search_patient_name hidden_scan_search hidden_scan_search_image_type hidden_scan_search_scanning_sequence hidden_scan_search_operators_name hidden_scan_search_patient_name correction_search search_attributes search_backfill_jobs deid_coverage_jobs deid_coverage_elements profile_trials pixel_templates storage_switches \
-	scrub_verified scan_sidecars webhooks webhook_secrets webhook_attempts \
+	patients studies series instances receptions quarantine storages receivers senders corrections audit storage_owners schema_migrations settings events jobs profiles tenant_secrets reception_steps \
+	storage_generations replica_totals replica_series replica_damage recalls repairs repair_jobs replicate_jobs repair_outcomes delete_batch_jobs delete_batch_targets transfer_jobs transfer_items transfer_provenance route_rule_sets route_matches purge_totals series_search series_search_image_type series_search_scanning_sequence series_search_operators_name series_search_patient_name hidden_series_search hidden_series_search_image_type hidden_series_search_scanning_sequence hidden_series_search_operators_name hidden_series_search_patient_name correction_search search_attributes search_backfill_jobs deid_coverage_jobs deid_coverage_elements profile_trials pixel_templates storage_switches \
+	scrub_verified series_sidecars webhooks webhook_secrets webhook_attempts \
 	correction_keys correction_objects correction_records_owed correction_copies_abandoned \
-	retention_rules retention_sessions retention_state holds hold_records dispose_jobs dispose_sessions
+	retention_rules retention_studies retention_state holds hold_records dispose_jobs dispose_studies
 
 show schema_migrations "SELECT version, name, hex(checksum) AS checksum, applied FROM schema_migrations"
 show settings "SELECT * FROM settings"
@@ -86,7 +86,7 @@ want "the newest migration" "$(printf '%s' "$mig" | awk '{print $(NF-1), $NF}')"
 # A receiver is of type dimse, on a port of its own, or stow, import or job, on no port.
 want "the receivers' rule of types and ports" 1 \
 	"$(q "SELECT instr(sql, 'CHECK ((type = ''dimse'' AND port BETWEEN 1 AND 65535) OR (type IN (''stow'', ''import'', ''job'') AND port = 0 AND bind_address = ''''))') > 0 FROM sqlite_schema WHERE type = 'table' AND name = 'receivers'")"
-# A repair holds its scan only while it runs: an ended one holds nothing.
+# A repair holds its series only while it runs: an ended one holds nothing.
 want "the repairs' rule of an ended repair's hold" 1 \
 	"$(q "SELECT instr(sql, 'CHECK (repaired_at IS NULL OR open_work IS NULL)') > 0 FROM sqlite_schema WHERE type = 'table' AND name = 'repairs'")"
 # A hold that stands has its end; one let go has none.

@@ -30,7 +30,7 @@
 //     the pending status FF01 (C.2.2.1.2).
 //   - Archived values only. An answer holds the values the archive holds,
 //     after de-identification, and the archived (remapped) UIDs; Patient ID
-//     is the subject's label, as a QIDO-RS search answers it. No answer and
+//     is the patient's label, as a QIDO-RS search answers it. No answer and
 //     no retrieve reaches an original value: a query by an original matches
 //     nothing. Without the block's allow_identified, nothing archived as
 //     received is answered or sent.
@@ -49,12 +49,12 @@
 //     answered its C-STORE Success, warned on a warning, refused otherwise,
 //     each failure with a fixed phrase saying why, so a job agrees with the
 //     Failed SOP Instance UID List its requestor is sent.
-//   - A scan's metadata file is a guide, not a source of bytes. A plan
+//   - A series' metadata file is a guide, not a source of bytes. A plan
 //     reads each instance's class and syntax from it, and an answer its
 //     person names; it is read through the same checked reads, but checked
 //     against the digest the catalog keeps only where that costs no extra
 //     read (a storage's own SHA-256, a replica read whole). The primary's
-//     bytes are not hashed: a reception into the scan writes its next file
+//     bytes are not hashed: a reception into the series writes its next file
 //     there before it commits, so a file newer than the digest is not
 //     damage. A wrong line sends nothing wrong: each instance's own bytes
 //     are checked, and an instance whose file meta information names

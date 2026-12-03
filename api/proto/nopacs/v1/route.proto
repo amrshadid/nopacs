@@ -11,7 +11,7 @@ import "nopacs/v1/receiver.proto";
 // RouteService keeps each receiver's routing rule sets: which storage and
 // profile each study goes to, and which copies are forwarded to which
 // senders. It answers what the rules decide for a file (ExplainRoute), what
-// they would have decided for the receiver's latest sessions (DryRunRoutes),
+// they would have decided for the receiver's latest studies (DryRunRoutes),
 // and how often each rule routed (GetRouteHits).
 //
 // A rule set is a version, numbered from 1 per receiver, never changed once
@@ -20,12 +20,12 @@ import "nopacs/v1/receiver.proto";
 // means the rules it was routed by. A version outlives its receiver.
 //
 // Two phases. Archive rules run in order over the first file of the first
-// reception of a new session (the first file, by SOP Instance UID, of its
+// reception of a new study (the first file, by SOP Instance UID, of its
 // first series, by Series Instance UID), as received, before any byte of it
-// is de-identified: the first whose condition holds chooses the session's
+// is de-identified: the first whose condition holds chooses the study's
 // storage, and the profile version its files are de-identified with in
-// place of the receiver's. A study is routed once, for its session: every
-// later arrival of the session goes where the first did, whatever the
+// place of the receiver's. A study is routed once, at its first reception:
+// every later arrival of the study goes where the first did, whatever the
 // rules say by then. None holds, and quarantine_unmatched decides: the
 // receiver's storage and profile, or every file held as
 // QUARANTINE_REASON_UNROUTED. An archive rule that cannot be evaluated
@@ -33,7 +33,7 @@ import "nopacs/v1/receiver.proto";
 // are each reception's own: every one is evaluated over the reception's
 // first file, and each whose condition holds makes, when the reception
 // reaches done, a send job (JobService) per sender it names, for the whole
-// session or, with a series filter, one per series whose first file the
+// study or, with a series filter, one per series whose first file the
 // filter holds for; each copy is de-identified with the rule's destination
 // profile when it names one. Forwards never delay a reception or change how
 // it ends, and every send obeys the sender's own eligibility rule and byte
@@ -143,7 +143,7 @@ service RouteService {
   // rule: each rule's result, and the comparison that decided it, with the
   // attribute's tag and VR and whether it is present. The file is one sent
   // with the request (as the receiver would receive it), or an instance the
-  // archive holds, read from its scan's metadata file: that header is
+  // archive holds, read from its series' metadata file: that header is
   // de-identified, so a comparison on an attribute its profile removes or
   // replaces is unknown, and so is a rule it decides. The values the
   // comparison saw are left out unless show_values is set, which the audit
@@ -167,21 +167,21 @@ service RouteService {
   }
 
   // DryRunRoutes answers what a rule set would decide for the receiver's
-  // latest sessions, newest first, beside what the rules that routed them
-  // decided: one metadata file read per scan (its first instance, by SOP
-  // Instance UID: the study's first scan for the archive rules and the
-  // forward rules' conditions, each scan for the series filters), and the
-  // session's AE titles. The headers read are the archive's, de-identified,
-  // so a comparison on an attribute the session's profile removes or
-  // replaces is unknown, and a session whose result depends on one is
+  // latest studies, newest first, beside what the rules that routed them
+  // decided: one metadata file read per series (its first instance, by SOP
+  // Instance UID: the study's first series for the archive rules and the
+  // forward rules' conditions, each series for the series filters), and the
+  // study's AE titles. The headers read are the archive's, de-identified,
+  // so a comparison on an attribute the study's profile removes or
+  // replaces is unknown, and a study whose result depends on one is
   // counted as unknown, never as matching or not. Nothing changes.
   //
   // Role: operator on the tenant.
   // Audit: one entry in the tenant's log, with the receiver as its object,
-  // and the version and the number of sessions in details.
+  // and the version and the number of studies in details.
   // Errors: unauthenticated, permission denied (no grant; also a tenant that
   // does not exist, for a caller who may not list every tenant), invalid
-  // (sessions out of 1 to 1000), not found (the tenant has no such receiver
+  // (studies out of 1 to 1000), not found (the tenant has no such receiver
   // or version; a tenant that does not exist, for a caller who may list
   // every tenant), unavailable (the tenant's database or a storage does not
   // answer, or the tenant is not ready).
@@ -217,7 +217,7 @@ message RuleSet {
   // The archive rules, in order: the first that holds chooses. At most 64.
   repeated ArchiveRule archive_rules = 3;
 
-  // What happens to a new session no archive rule chooses. False, the
+  // What happens to a new study no archive rule chooses. False, the
   // default: it goes as the receiver says, to its storage, with its
   // profile. True: every file of the study is held as
   // QUARANTINE_REASON_UNROUTED, and a person decides where it goes, by
@@ -254,7 +254,7 @@ message ArchiveRule {
   // reads). Empty holds for every study.
   string when = 2;
 
-  // The tenant's storage a new session the rule chooses is archived to.
+  // The tenant's storage a new study the rule chooses is archived to.
   // Required.
   string storage = 3;
 
@@ -278,7 +278,7 @@ message ForwardRule {
 
   // A condition over each series' first file, by SOP Instance UID: only the
   // series it holds for are forwarded, a send job each. Empty forwards the
-  // whole session in one job. A series filter forwards per series, so a
+  // whole study in one job. A series filter forwards per series, so a
   // destination can hold a study in part.
   string series = 3;
 
@@ -456,15 +456,15 @@ message ExplainRouteRequest {
     // redacted wherever the server logs.
     bytes file = 4 [debug_redact = true];
 
-    // An instance the archive holds, by its scan's labels and its SOP
-    // Instance UID; or the scan's first instance, by SOP Instance UID,
+    // An instance the archive holds, by its series' labels and its SOP
+    // Instance UID; or the series' first instance, by SOP Instance UID,
     // with no instance_id.
     RouteInstance instance = 5;
   }
 
   // The calling AE title a file sent with the request is explained as
   // received with; empty for none. An instance of the archive is explained
-  // with its session's.
+  // with its study's.
   string calling_ae_title = 6;
 
   // The called AE title, as calling_ae_title.
@@ -478,16 +478,16 @@ message ExplainRouteRequest {
 
 // RouteInstance names an instance of the archive.
 message RouteInstance {
-  // The scan's subject label. Required.
-  string subject_label = 1;
+  // The series' patient label. Required.
+  string patient_label = 1;
 
-  // The scan's session label. Required.
-  string session_label = 2;
+  // The series' study label. Required.
+  string study_label = 2;
 
-  // The scan's label. Required.
-  string scan_label = 3;
+  // The series' label. Required.
+  string series_label = 3;
 
-  // The instance's SOP Instance UID; empty for the scan's first.
+  // The instance's SOP Instance UID; empty for the series' first.
   string instance_id = 4;
 }
 
@@ -582,7 +582,7 @@ message DecidingComparison {
   repeated string values = 7 [debug_redact = true];
 }
 
-// DryRunRoutesRequest names the rule set and how many sessions to try it
+// DryRunRoutesRequest names the rule set and how many studies to try it
 // on.
 message DryRunRoutesRequest {
   // The tenant, by name. Required.
@@ -594,19 +594,19 @@ message DryRunRoutesRequest {
   // The version; 0 for the one the receiver runs.
   int32 version = 3;
 
-  // How many of the receiver's latest sessions: 1 to 1000; zero means 100.
-  int32 sessions = 4;
+  // How many of the receiver's latest studies: 1 to 1000; zero means 100.
+  int32 studies = 4;
 }
 
-// DryRunRoutesResponse is what a rule set would decide for the sessions.
+// DryRunRoutesResponse is what a rule set would decide for the studies.
 message DryRunRoutesResponse {
   // The version tried.
   int32 version = 1;
 
-  // Each session, newest first.
-  repeated DryRunSession sessions = 2;
+  // Each study, newest first.
+  repeated DryRunStudy studies = 2;
 
-  // How many sessions would go as they went.
+  // How many studies would go as they went.
   int32 same = 3;
 
   // How many would go otherwise.
@@ -616,13 +616,13 @@ message DryRunRoutesResponse {
   int32 unknown = 5;
 }
 
-// DryRunSession is one session's routing, as it went and as it would go.
-message DryRunSession {
-  // The session's subject label.
-  string subject_label = 1;
+// DryRunStudy is one study's routing, as it went and as it would go.
+message DryRunStudy {
+  // The study's patient label.
+  string patient_label = 1;
 
-  // The session's label.
-  string session_label = 2;
+  // The study's label.
+  string study_label = 2;
 
   // The rule set version that chose its archive rule, from its record; 0
   // when no rule set did.
@@ -641,21 +641,21 @@ message DryRunSession {
   bool archive_unknown = 7;
 
   // The forward rules of the version tried whose condition holds, with
-  // each series filter holding for at least one scan.
+  // each series filter holding for at least one series.
   repeated string forward_rules = 8;
 
   // The forward rules whose condition or filter is unknown.
   repeated string forward_unknown = 9;
 
-  // How the session compares: SAME, CHANGED or UNKNOWN.
+  // How the study compares: SAME, CHANGED or UNKNOWN.
   DryRunOutcome outcome = 10;
 
-  // Why a session could not be read (its metadata file missing or
+  // Why a study could not be read (its metadata file missing or
   // damaged), naming no value; empty when it was.
   string unreadable = 11;
 }
 
-// How a session's routing by the version tried compares with how it went.
+// How a study's routing by the version tried compares with how it went.
 enum DryRunOutcome {
   // Never answered.
   DRY_RUN_OUTCOME_UNSPECIFIED = 0;
@@ -664,7 +664,7 @@ enum DryRunOutcome {
   // Another archive rule, or other forward rules.
   DRY_RUN_OUTCOME_CHANGED = 2;
   // A result that depends on a value the archive's header does not hold,
-  // or a session that could not be read.
+  // or a study that could not be read.
   DRY_RUN_OUTCOME_UNKNOWN = 3;
 }
 
@@ -702,7 +702,7 @@ message RouteHit {
   int64 receptions = 4;
 
   // How many series its forwards sent: 0 for an archive rule, and for a
-  // forward of whole sessions.
+  // forward of whole studies.
   int64 series = 5;
 
   // When it last routed a reception.

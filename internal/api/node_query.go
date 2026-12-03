@@ -162,23 +162,23 @@ func retrieveSelection(ctx context.Context, client *remote.Client, req *v1.Retri
 	case len(named) > tenant.MaxRetrieveStudies:
 		return nil, nil, invalid("study_instance_uids", "names at most "+strconv.Itoa(tenant.MaxRetrieveStudies)+" studies")
 	}
-	var studies []string
+	var studyUIDs []string
 	counts := map[string]int64{}
 	if len(named) > 0 {
 		for _, u := range named {
 			if err := tenant.ValidateStudyUID(u); err != nil {
 				return nil, nil, fieldOf("study_instance_uids", err)
 			}
-			if slices.Contains(studies, u) {
+			if slices.Contains(studyUIDs, u) {
 				return nil, nil, invalid("study_instance_uids", "names each study once")
 			}
-			studies = append(studies, u)
+			studyUIDs = append(studyUIDs, u)
 		}
 		// A query of the studies named, by lists of UIDs (PS3.4
 		// C.2.2.2.2), for what each holds; a node that refuses it leaves
 		// those counts unknown, and the retrieve goes on.
-		for start := 0; start < len(studies); start += query.MaxListValues {
-			part := studies[start:min(start+query.MaxListValues, len(studies))]
+		for start := 0; start < len(studyUIDs); start += query.MaxListValues {
+			part := studyUIDs[start:min(start+query.MaxListValues, len(studyUIDs))]
 			in := `StudyInstanceUID in ("` + strings.Join(part, `", "`) + `")`
 			if r, err := remote.Build(in, remote.LevelStudy, nil, tenant.NodeStudyRoot); err == nil {
 				_, _ = client.Find(ctx, r, len(part), func(m remote.Match) error {
@@ -196,10 +196,10 @@ func retrieveSelection(ctx context.Context, client *remote.Client, req *v1.Retri
 		}
 		res, err := client.Find(ctx, r, tenant.MaxRetrieveStudies, func(m remote.Match) error {
 			u := m.Value(0x0020000D)
-			if tenant.ValidateStudyUID(u) != nil || slices.Contains(studies, u) {
+			if tenant.ValidateStudyUID(u) != nil || slices.Contains(studyUIDs, u) {
 				return nil
 			}
-			studies = append(studies, u)
+			studyUIDs = append(studyUIDs, u)
 			if n, err := strconv.ParseInt(m.Value(0x00201208), 10, 64); err == nil && n >= 0 {
 				counts[u] = n
 			}
@@ -211,18 +211,18 @@ func retrieveSelection(ctx context.Context, client *remote.Client, req *v1.Retri
 		if res.Truncated {
 			return nil, nil, invalid("condition", "matches more than "+strconv.Itoa(tenant.MaxRetrieveStudies)+" studies; narrow it")
 		}
-		if len(studies) == 0 {
+		if len(studyUIDs) == 0 {
 			return nil, nil, precondition("condition: the node has no study that matches")
 		}
 	}
-	expected := make([]int64, len(studies))
-	for i, u := range studies {
+	expected := make([]int64, len(studyUIDs))
+	for i, u := range studyUIDs {
 		expected[i] = tenant.UnknownExpected
 		if n, ok := counts[u]; ok {
 			expected[i] = n
 		}
 	}
-	return studies, expected, nil
+	return studyUIDs, expected, nil
 }
 
 // Retrieve makes a retrieve job of whole studies of a node, the originals
@@ -293,7 +293,7 @@ func (s nodeService) serveRetrieve(ctx context.Context, req *v1.RetrieveRequest)
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
-	studies, expected, err := retrieveSelection(ctx, client, req, n.DIMSE.Model)
+	studyUIDs, expected, err := retrieveSelection(ctx, client, req, n.DIMSE.Model)
 	release()
 	if err != nil {
 		var ne *remote.NodeError
@@ -307,15 +307,15 @@ func (s nodeService) serveRetrieve(ctx context.Context, req *v1.RetrieveRequest)
 		return nil, c.failIn(d, st, fault.New(fault.Internal, "api: the id source made a job id that is not valid"))
 	}
 	ref, _ := d.Tenant()
-	sealed, err := place.SealRetrieveSelection(c.keys, ref.ID, id, studies)
+	sealed, err := place.SealRetrieveSelection(c.keys, ref.ID, id, studyUIDs)
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
-	keys, err := c.retrieveStudyKeys(ref.ID, studies)
+	keys, err := c.retrieveStudyKeys(ref.ID, studyUIDs)
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
-	facts := access.Facts{Object: id, Details: map[string]string{detailNode: n.Name, detailStudies: strconv.Itoa(len(studies)),
+	facts := access.Facts{Object: id, Details: map[string]string{detailNode: n.Name, detailStudies: strconv.Itoa(len(studyUIDs)),
 		detailVerify: strconv.FormatBool(req.GetVerifyInstances()), detailReason: req.GetReason()}}
 	job, err := rdb.QueueRetrieve(ctx, tenant.RetrieveQueue{ID: id, Node: n.Name, Receiver: n.Receiver, Method: n.Method(),
 		Verify: req.GetVerifyInstances(), Reason: req.GetReason(), KeyID: callerKeyID(d), Selection: sealed, Expected: expected,
@@ -325,8 +325,8 @@ func (s nodeService) serveRetrieve(ctx context.Context, req *v1.RetrieveRequest)
 	}
 	m := jobMessage(job, "")
 	m.Kind = &v1.Job_Retrieve{Retrieve: &v1.RetrieveJob{Node: n.Name, Receiver: n.Receiver, Method: methodMessage(n.Method()),
-		Studies: int64(len(studies)), VerifyInstances: req.GetVerifyInstances(), Reason: req.GetReason(), AsReceived: !rcv.Deidentifies()}}
-	return &v1.RetrieveResponse{Job: m, Studies: int64(len(studies))}, nil
+		Studies: int64(len(studyUIDs)), VerifyInstances: req.GetVerifyInstances(), Reason: req.GetReason(), AsReceived: !rcv.Deidentifies()}}
+	return &v1.RetrieveResponse{Job: m, Studies: int64(len(studyUIDs))}, nil
 }
 
 // retrieveStudyKeys returns, for each original Study Instance UID, its key:
@@ -335,13 +335,13 @@ func (s nodeService) serveRetrieve(ctx context.Context, req *v1.RetrieveRequest)
 // two retrieves of one study apart without keeping the original, and opens
 // to nothing without the installation key; the use's name keeps it apart
 // from a confirm token made under the same key.
-func (c *core) retrieveStudyKeys(tenantID string, studies []string) ([]string, error) {
+func (c *core) retrieveStudyKeys(tenantID string, studyUIDs []string) ([]string, error) {
 	key, err := c.confirmKey()
 	if err != nil {
 		return nil, err
 	}
-	out := make([]string, len(studies))
-	for i, u := range studies {
+	out := make([]string, len(studyUIDs))
+	for i, u := range studyUIDs {
 		mac, err := key.MAC([]byte("nopacs/retrieve-study/v1\x00" + tenantID + "\x00" + u))
 		if err != nil {
 			return nil, err

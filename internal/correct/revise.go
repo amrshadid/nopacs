@@ -34,7 +34,7 @@ type ReviseRequest struct {
 	ProfileSHA256, Base string
 	Unnamed             []sidecar.UnnamedElement
 	UnnamedOver         int
-	// Values are the catalog values of the scan File changes, as an edit
+	// Values are the catalog values of the series File changes, as an edit
 	// would set them (Series Description, Modality, Series Number); a
 	// removed or emptied one is given with an empty Value.
 	Values []EditChange
@@ -47,7 +47,7 @@ type ReviseRequest struct {
 
 // Revise publishes File as the next revision of one instance, through the
 // edit's own path: its row and records on every storage it touches, the
-// bytes read back, the scan's manifest and metadata naming the new
+// bytes read back, the series' manifest and metadata naming the new
 // revision, the superseded revision kept for the purge and for an undo. It
 // is an edit by its kind (an undo, a purge, a hold and a rebuild treat it
 // as one) whose new file was made by a profile instead of by named values,
@@ -67,8 +67,8 @@ func (e *Engine) Revise(ctx context.Context, r ReviseRequest) (tenant.Correction
 	}
 	if len(r.Values) > 0 {
 		for _, c := range r.Values {
-			if !scanValueTags[c.Tag] {
-				return tenant.Correction{}, fault.New(fault.Invalid, "a revision names catalog values of the scan only")
+			if !seriesValueTags[c.Tag] {
+				return tenant.Correction{}, fault.New(fault.Invalid, "a revision names catalog values of the series only")
 			}
 		}
 	}
@@ -79,7 +79,7 @@ func (e *Engine) Revise(ctx context.Context, r ReviseRequest) (tenant.Correction
 	if len(targets) != 1 || targets[0].SHA256 != r.OldSHA256 {
 		return tenant.Correction{}, fault.Wrap(fault.Precondition, tenant.ErrTargetChanged, "the instance changed since its new revision was made")
 	}
-	lines, err := e.scanLines(ctx, targets)
+	lines, err := e.seriesLines(ctx, targets)
 	if err != nil {
 		return tenant.Correction{}, err
 	}

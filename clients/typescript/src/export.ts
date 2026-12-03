@@ -17,8 +17,8 @@ export interface ExportOptions {
   tenant: string;
   /** The search condition, such as `Modality == "MR"`; empty or absent for every row. */
   query?: string;
-  /** What a row is: `"scan"` (the default), `"session"` or `"subject"`. */
-  level?: "scan" | "session" | "subject";
+  /** What a row is: `"series"` (the default), `"study"` or `"patient"`. */
+  level?: "series" | "study" | "patient";
   /** The search fields written after the level's fixed columns; absent for every indexed attribute of the level. */
   fields?: string[];
   /** `"csv"` (the default) or `"jsonl"`. */
@@ -202,7 +202,7 @@ function checkEnd(res: IncomingMessage, format: string, rows: number): void {
 
 /**
  * Streams the rows of a search over a tenant, from the bulk route
- * `GET /tenants/<tenant>/export`, one object for each subject, session or scan.
+ * `GET /tenants/<tenant>/export`, one object for each patient, study or series.
  *
  * With CSV each row is an object of strings keyed by the header, a field with
  * several values one string joined by a backslash. With JSON Lines it is the
@@ -224,7 +224,7 @@ function checkEnd(res: IncomingMessage, format: string, rows: number): void {
  *
  * @example
  * for await (const row of exportRows({ baseUrl, key, tenant: "lab1", query: 'Modality == "MR"', format: "jsonl" })) {
- *   console.log(row.subject, row.instances);
+ *   console.log(row.patient, row.instances);
  * }
  */
 export async function* exportRows(options: ExportOptions): AsyncGenerator<Record<string, unknown>> {
@@ -235,7 +235,7 @@ export async function* exportRows(options: ExportOptions): AsyncGenerator<Record
     throw new TypeError("limit is a whole number of at least 1, or absent for every row");
   }
   assertSecure(options.baseUrl, options.allowInsecure);
-  const params = new URLSearchParams({ format, level: options.level ?? "scan" });
+  const params = new URLSearchParams({ format, level: options.level ?? "series" });
   if (options.query) params.set("q", options.query);
   if (options.fields?.length) params.set("fields", options.fields.join(","));
   if (options.spreadsheetSafe) params.set("spreadsheet_safe", "true");

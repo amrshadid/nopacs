@@ -21,14 +21,14 @@ func TestWebhookMadeShowsItsSecretOnce(t *testing.T) {
 		r.put("Name", "platform")
 		r.put("URL", "https://platform.example/in")
 		r.expect("Event types", "none chosen")
-		r.mark("Event types", "session-settled")
-		r.expect("1 chosen: session-settled")
+		r.mark("Event types", "study-settled")
+		r.expect("1 chosen: study-settled")
 		r.submit()
 		r.expect("New webhook secret", "whsec_", "This is the only time the secret is shown", "platform")
 		var req v1.CreateWebhookRequest
 		lastRequest(t, r, "CreateWebhook", &req)
 		if req.GetName() != "platform" || req.GetUrl() != "https://platform.example/in" || len(req.GetEventTypes()) != 1 ||
-			req.GetEventTypes()[0] != v1.EventType_EVENT_TYPE_SESSION_SETTLED {
+			req.GetEventTypes()[0] != v1.EventType_EVENT_TYPE_STUDY_SETTLED {
 			t.Errorf("the webhook sent is not what was typed: %v", &req)
 		}
 		r.key("enter", "y")

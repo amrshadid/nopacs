@@ -291,11 +291,11 @@ func testClaimNextWork(e *penv) {
 	e.wantKind("ClaimNextWork with no lease", err, fault.Invalid)
 }
 
-// testScanInstances guards the catalog's list of a scan: every instance
+// testSeriesInstances guards the catalog's list of a series: every instance
 // held in it, whichever reception confirmed it, in order of SOP Instance
 // UID, read back as committed, paged by a cursor bound to its series; a
-// claim not confirmed is not listed; a series with no scan lists nothing.
-func testScanInstances(e *penv) {
+// claim not confirmed is not listed; a series with no series lists nothing.
+func testSeriesInstances(e *penv) {
 	pp := e.parts()
 	e.createReceiver("a", "store", 11112)
 	first, files := e.identified("a", 1, 3, 1, 2)
@@ -304,20 +304,22 @@ func testScanInstances(e *penv) {
 	e.commit(second, more...)
 	third, pending := e.identified("a", 1, 5)
 	e.claim(third, claimOf(pending[0]))
-	series := uidOf(2, 1)
-	list := allPages(e, 2, func(p master.Page) ([]tenant.ScanInstance, string, error) { return pp.ScanInstances(e.ctx, series, p) })
+	seriesUID := uidOf(2, 1)
+	list := allPages(e, 2, func(p master.Page) ([]tenant.SeriesInstance, string, error) {
+		return pp.SeriesInstances(e.ctx, seriesUID, p)
+	})
 	var uids []string
 	for _, in := range list {
 		uids = append(uids, in.SOPInstanceUID)
 	}
 	if want := []string{uidOf(3, 1), uidOf(3, 2), uidOf(3, 3), uidOf(3, 4)}; !slices.Equal(uids, want) {
-		e.Fatalf("ScanInstances = %q, want %q", uids, want)
+		e.Fatalf("SeriesInstances = %q, want %q", uids, want)
 	}
 	byUID := map[string]tenant.ReceivedFile{}
 	for _, f := range append(files, more...) {
 		byUID[f.SOPInstanceUID] = f
 	}
-	labels := e.labelsOf(first.StudyUID, series)
+	labels := e.labelsOf(first.StudyUID, seriesUID)
 	for _, in := range list {
 		f := byUID[in.SOPInstanceUID]
 		key, err := layout.InstanceKey(labels, in.SOPInstanceUID)
@@ -328,20 +330,20 @@ func testScanInstances(e *penv) {
 		}
 		if in.ReceptionID != by || in.Storage != "store" || in.Size != f.Size || in.Length != f.Size || in.Offset != 0 ||
 			in.SHA256 != f.SHA256 || in.ArchivedSHA256 != f.SHA256 || in.Key != key || in.Held.IsZero() {
-			e.Errorf("an instance of the scan reads %+v", in)
+			e.Errorf("an instance of the series reads %+v", in)
 		}
 	}
-	none, next, err := pp.ScanInstances(e.ctx, uidOf(2, 99), master.Page{Limit: 10})
-	e.ok("ScanInstances of a series with no scan", err)
+	none, next, err := pp.SeriesInstances(e.ctx, uidOf(2, 99), master.Page{Limit: 10})
+	e.ok("SeriesInstances of a series with no series", err)
 	if len(none) != 0 || next != "" {
-		e.Errorf("a series with no scan lists %d instances", len(none))
+		e.Errorf("a series with no series lists %d instances", len(none))
 	}
-	_, cursor, err := pp.ScanInstances(e.ctx, series, master.Page{Limit: 1})
-	e.ok("ScanInstances", err)
-	_, _, err = pp.ScanInstances(e.ctx, uidOf(2, 99), master.Page{Limit: 1, Cursor: cursor})
-	e.wantKind("ScanInstances with another series' cursor", err, fault.Invalid)
-	_, _, err = pp.ScanInstances(e.ctx, "1.2.x", master.Page{Limit: 1})
-	e.wantKind("ScanInstances of a malformed UID", err, fault.Invalid)
+	_, cursor, err := pp.SeriesInstances(e.ctx, seriesUID, master.Page{Limit: 1})
+	e.ok("SeriesInstances", err)
+	_, _, err = pp.SeriesInstances(e.ctx, uidOf(2, 99), master.Page{Limit: 1, Cursor: cursor})
+	e.wantKind("SeriesInstances with another series' cursor", err, fault.Invalid)
+	_, _, err = pp.SeriesInstances(e.ctx, "1.2.x", master.Page{Limit: 1})
+	e.wantKind("SeriesInstances of a malformed UID", err, fault.Invalid)
 }
 
 // testNewQuarantineReasons guards the rules of the reasons a header past

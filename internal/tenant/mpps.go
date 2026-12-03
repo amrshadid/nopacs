@@ -85,7 +85,7 @@ type MPPSRecord struct {
 	// Created, Updated and Ended are when it was received, last set, and
 	// reached a final status (zero before).
 	Created, Updated, Ended time.Time
-	// Completed says its session_completed events were written.
+	// Completed says its study_completed events were written.
 	Completed bool
 	// RemoveAt is when retention removes it: mpps.keep after it ends, or
 	// after it was made for one that never does.
@@ -110,7 +110,7 @@ func validateMPPSInstances(list []MPPSInstance) error {
 	if len(list) > MaxMPPSInstances {
 		return invalid("an MPPS names at most 20000 instances")
 	}
-	series := map[string]bool{}
+	seriesUID := map[string]bool{}
 	for _, in := range list {
 		if err := ValidateSeriesUID(in.SeriesUID); err != nil {
 			return err
@@ -120,9 +120,9 @@ func validateMPPSInstances(list []MPPSInstance) error {
 				return err
 			}
 		}
-		series[in.SeriesUID] = true
+		seriesUID[in.SeriesUID] = true
 	}
-	if len(series) > MaxMPPSSeries {
+	if len(seriesUID) > MaxMPPSSeries {
 		return invalid("an MPPS names at most 1000 series")
 	}
 	return nil
@@ -173,7 +173,7 @@ func (c MPPSCreate) Validate() error {
 }
 
 // validateMPPSFields checks the fields an N-CREATE and an N-SET give.
-func validateMPPSFields(modality, reason string, studies []string, step string) error {
+func validateMPPSFields(modality, reason string, studyUIDs []string, step string) error {
 	if modality != "" {
 		if err := validateCodeString("modality", modality); err != nil {
 			return err
@@ -182,14 +182,14 @@ func validateMPPSFields(modality, reason string, studies []string, step string) 
 	if len(reason) > 16 {
 		return invalid("a discontinuation reason's code value is at most 16 characters")
 	}
-	if len(studies) > MaxMPPSStudies {
+	if len(studyUIDs) > MaxMPPSStudies {
 		return invalid("an MPPS names at most 16 studies")
 	}
-	for i, s := range studies {
+	for i, s := range studyUIDs {
 		if err := validateUID("Study Instance UID", s); err != nil {
 			return err
 		}
-		if slices.Contains(studies[:i], s) {
+		if slices.Contains(studyUIDs[:i], s) {
 			return invalid("an MPPS names each study once")
 		}
 	}
@@ -259,7 +259,7 @@ type MPPSRecords interface {
 	// again when a reception of one of its studies settles. One whose every instance
 	// named is in the catalog (archived, or a duplicate of one held) or
 	// quarantined, or, for one that names series alone, every series of it
-	// has a scan or a quarantined file, gets one session_completed event
+	// has a series or a quarantined file, gets one study_completed event
 	// per study it names, and is marked completed. It answers how many it
 	// completed.
 	CompleteMPPS(ctx context.Context, receiver string, now time.Time) (int, error)

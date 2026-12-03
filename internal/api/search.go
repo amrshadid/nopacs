@@ -12,7 +12,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// searchService is SearchService: a tenant's subjects, sessions and scans
+// searchService is SearchService: a tenant's patients, studies and series
 // found by a condition on the values their files hold, read from its
 // database alone.
 type searchService struct{ c *core }
@@ -25,12 +25,12 @@ const maxSearchQuery = 4096
 // searchLevel returns the level a request asks for.
 func searchLevel(l v1.SearchLevel) (query.Level, error) {
 	switch l {
-	case v1.SearchLevel_SEARCH_LEVEL_UNSPECIFIED, v1.SearchLevel_SEARCH_LEVEL_SCAN:
-		return query.LevelScan, nil
-	case v1.SearchLevel_SEARCH_LEVEL_SESSION:
-		return query.LevelSession, nil
-	case v1.SearchLevel_SEARCH_LEVEL_SUBJECT:
-		return query.LevelSubject, nil
+	case v1.SearchLevel_SEARCH_LEVEL_UNSPECIFIED, v1.SearchLevel_SEARCH_LEVEL_SERIES:
+		return query.LevelSeries, nil
+	case v1.SearchLevel_SEARCH_LEVEL_STUDY:
+		return query.LevelStudy, nil
+	case v1.SearchLevel_SEARCH_LEVEL_PATIENT:
+		return query.LevelPatient, nil
 	}
 	return "", invalid("level", "is a level the contract defines")
 }
@@ -82,14 +82,14 @@ func (s searchService) Search(ctx context.Context, req *v1.SearchRequest) (*v1.S
 		n := got.Total
 		out.TotalCount = &n
 	}
-	for _, it := range got.Subjects {
-		out.Subjects = append(out.Subjects, subjectMessage(it))
+	for _, it := range got.Patients {
+		out.Patients = append(out.Patients, patientMessage(it))
 	}
-	for _, it := range got.Sessions {
-		out.Sessions = append(out.Sessions, sessionMessage(it))
+	for _, it := range got.Studies {
+		out.Studies = append(out.Studies, studyMessage(it))
 	}
-	for _, it := range got.Scans {
-		out.Scans = append(out.Scans, scanMessage(it))
+	for _, it := range got.Series {
+		out.Series = append(out.Series, seriesMessage(it))
 	}
 	for _, f := range got.Facet {
 		out.Facet = append(out.Facet, &v1.FacetValue{Value: f.Value, Count: f.Count})
@@ -120,11 +120,11 @@ func (s searchService) ListSearchAttributes(ctx context.Context, req *v1.ListSea
 	}
 	for _, a := range got {
 		d := described[a.Field]
-		out.Attributes = append(out.Attributes, &v1.SearchAttribute{Field: a.Field, Ready: a.Ready, ScansSkipped: a.ScansSkipped,
+		out.Attributes = append(out.Attributes, &v1.SearchAttribute{Field: a.Field, Ready: a.Ready, SeriesSkipped: a.SeriesSkipped,
 			Description: d.Text, Kind: d.Kind, Example: d.Example, Multi: d.Multi})
 	}
 	for _, d := range search.Descriptions() {
-		if d.Level != "scan" {
+		if d.Level != "series" {
 			out.CatalogFields = append(out.CatalogFields, &v1.SearchCatalogField{Field: d.Field, Level: d.Level, Description: d.Text, Kind: d.Kind, Example: d.Example})
 		}
 	}

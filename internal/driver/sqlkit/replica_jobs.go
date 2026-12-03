@@ -17,25 +17,25 @@ import (
 // sample need.
 
 // insertReplicateJob writes a replicate job of replica, running, that
-// counts the scans its backfill marked; followReplicateJobs, run after the
+// counts the series its backfill marked; followReplicateJobs, run after the
 // replica's counts are made again in the same transaction, moves it and
 // ends it done once the backfill owes nothing. It writes the job's event.
-func (k Sending) insertReplicateJob(ctx context.Context, tx SendingTx, id, keyID string, r tenant.ReplicateJob, scans int64, now time.Time) error {
+func (k Sending) insertReplicateJob(ctx context.Context, tx SendingTx, id, keyID string, r tenant.ReplicateJob, seriesList int64, now time.Time) error {
 	if _, err := tx.Exec(ctx, `INSERT INTO replicate_jobs (job_id, replica, primary_name, scheduled) VALUES (?, ?, ?, ?)`,
 		id, r.Replica, r.Primary, k.D.Bool(r.Scheduled)); err != nil {
 		return err
 	}
 	// No unit of work: the replica's rows are the work, which the
-	// replicator copies. Every scan is listed at once.
-	if _, err := tx.Exec(ctx, `INSERT INTO jobs (id, kind, sender, subject_label, session_label, scan_label, reception_id,
+	// replicator copies. Every series is listed at once.
+	if _, err := tx.Exec(ctx, `INSERT INTO jobs (id, kind, sender, patient_label, study_label, series_label, reception_id,
 		receiver, unique_key, state, ended, reason, created_by_key, created, started, state_at, ended_at, bound_at, retry_of,
-		retry_job, list_work, listed, retry_listed, target_listed, retry_after, list_session, list_scan, list_id, scans,
-		scans_done, instances, bytes, sent, sent_bytes, warned, warned_bytes, refused, refused_bytes, failures_listed,
+		retry_job, list_work, listed, retry_listed, target_listed, retry_after, list_study, list_series, list_id, series,
+		series_done, instances, bytes, sent, sent_bytes, warned, warned_bytes, refused, refused_bytes, failures_listed,
 		failures_not_listed, progress_at, progress_mark, deid_mode, profile_name, profile_version)
 		VALUES (?, 'replicate', '', '', '', '', '', '', NULL, 'running', ?, '', ?, ?, ?, ?, NULL, ?, '', '', '', ?, ?, ?, 0, '', '', 0, ?,
 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, NULL, 0, '', '', 0)`,
 		id, k.D.Bool(false), keyID, k.D.Time(now), k.D.Time(now), k.D.Time(now), k.D.Time(now), k.D.Bool(true), k.D.Bool(true),
-		k.D.Bool(true), scans); err != nil {
+		k.D.Bool(true), seriesList); err != nil {
 		return err
 	}
 	j, err := jobInTx(ctx, tx, id, "")
@@ -64,7 +64,7 @@ func (k Sending) openReplicateJob(ctx context.Context, tx SendingTx, replica, lo
 }
 
 // followReplicateJobs brings each replicate job of replica ("" for every
-// replica) that is running to its replica's backfill count: the scans the
+// replica) that is running to its replica's backfill count: the series the
 // replica still owes its backfill are not done, and once it owes none the
 // job ends done, with its event.
 func (k Sending) followReplicateJobs(ctx context.Context, tx SendingTx, replica string, now time.Time) error {
@@ -93,16 +93,16 @@ func (k Sending) followReplicateJobs(ctx context.Context, tx SendingTx, replica 
 		if err != nil {
 			return err
 		}
-		c := tenant.BackfillCounts(before.job.Counts.Scans, o.owed)
+		c := tenant.BackfillCounts(before.job.Counts.Series, o.owed)
 		if o.owed > 0 {
-			if c.ScansDone != before.job.Counts.ScansDone {
-				if _, err := tx.Exec(ctx, `UPDATE jobs SET scans_done = ? WHERE id = ?`, c.ScansDone, o.id); err != nil {
+			if c.SeriesDone != before.job.Counts.SeriesDone {
+				if _, err := tx.Exec(ctx, `UPDATE jobs SET series_done = ? WHERE id = ?`, c.SeriesDone, o.id); err != nil {
 					return err
 				}
 			}
 			continue
 		}
-		if _, err := tx.Exec(ctx, `UPDATE jobs SET state = 'done', ended = ?, reason = '', state_at = ?, ended_at = ?, scans_done = scans
+		if _, err := tx.Exec(ctx, `UPDATE jobs SET state = 'done', ended = ?, reason = '', state_at = ?, ended_at = ?, series_done = series
 			WHERE id = ?`, k.D.Bool(true), k.D.Time(now), k.D.Time(now), o.id); err != nil {
 			return err
 		}
@@ -182,10 +182,10 @@ func (k Sending) ReplicateJob(ctx context.Context, replica string) (tenant.Job, 
 // of its cursors.
 const ListStorageObjects = "tenant-storage-objects"
 
-// StorageObjects implements tenant.Replication. The scans are read from
-// scans_by_storage (a primary's) or by their rows in step on the replica,
-// each scan's instances as a range of the instances' key, so a page stops
-// at its limit; a cursor holds the last scan's id and SOP Instance UID, so
+// StorageObjects implements tenant.Replication. The series are read from
+// series_by_storage (a primary's) or by their rows in step on the replica,
+// each series' instances as a range of the instances' key, so a page stops
+// at its limit; a cursor holds the last series' id and SOP Instance UID, so
 // it is good for one walk, not across a rebuild that makes the catalog's
 // ids again.
 func (k Sending) StorageObjects(ctx context.Context, q tenant.StorageObjectQuery, page master.Page) ([]tenant.StoredObject, string, error) {
@@ -195,22 +195,22 @@ func (k Sending) StorageObjects(ctx context.Context, q tenant.StorageObjectQuery
 	if err := page.Validate(); err != nil {
 		return nil, "", err
 	}
-	binding := k.Host.Binding(q.Storage, q.Path.Subject, q.Path.Session, q.Path.Scan)
-	var afterScan int64
+	binding := k.Host.Binding(q.Storage, q.Path.Patient, q.Path.Study, q.Path.Series)
+	var afterSeries int64
 	afterUID := ""
 	if page.Cursor != "" {
 		f, err := DecodeCursor(page.Cursor, ListStorageObjects, binding, 2)
 		if err != nil {
 			return nil, "", err
 		}
-		if afterScan, err = DecodeCursorInt(f[0]); err != nil {
+		if afterSeries, err = DecodeCursorInt(f[0]); err != nil {
 			return nil, "", err
 		}
 		afterUID = f[1]
 	}
 	type row struct {
-		scan int64
-		o    tenant.StoredObject
+		series int64
+		o      tenant.StoredObject
 	}
 	var out []row
 	err := k.Host.Read(ctx, "the storage's objects cannot be read", func(tx SendingTx) error {
@@ -226,33 +226,33 @@ func (k Sending) StorageObjects(ctx context.Context, q tenant.StorageObjectQuery
 		args := []any{q.Storage}
 		if s.ReplicaOf != "" {
 			// In step at the catalog's digest as a read that turns to a
-			// replica judges it (sameManifest): a scan with no manifest
+			// replica judges it (sameManifest): a series with no manifest
 			// digest is in step at none.
-			where = `s.storage = ? AND EXISTS (SELECT 1 FROM replica_scans AS r WHERE r.replica = ? AND r.series_uid = s.series_uid
+			where = `s.storage = ? AND EXISTS (SELECT 1 FROM replica_series AS r WHERE r.replica = ? AND r.series_uid = s.series_uid
 				AND r.state = 'in_step' AND ` + sameManifest + `)`
 			args = []any{s.ReplicaOf, q.Storage}
 		}
-		if p := q.Path; p.Subject != "" {
-			where += ` AND s.subject_folded = ? AND s.subject_label = ?`
-			args = append(args, label.Fold(p.Subject), p.Subject)
-			if p.Session != "" {
-				where += ` AND s.session_folded = ? AND s.session_label = ?`
-				args = append(args, label.Fold(p.Session), p.Session)
+		if p := q.Path; p.Patient != "" {
+			where += ` AND s.patient_folded = ? AND s.patient_label = ?`
+			args = append(args, label.Fold(p.Patient), p.Patient)
+			if p.Study != "" {
+				where += ` AND s.study_folded = ? AND s.study_label = ?`
+				args = append(args, label.Fold(p.Study), p.Study)
 			}
-			if p.Scan != "" {
+			if p.Series != "" {
 				where += ` AND s.folded = ? AND s.label = ?`
-				args = append(args, label.Fold(p.Scan), p.Scan)
+				args = append(args, label.Fold(p.Series), p.Series)
 			}
 		}
-		args = append(args, afterScan, afterScan, afterUID, page.Limit+1)
-		return tx.Query(ctx, `SELECT s.id, s.subject_label, s.session_label, s.label, s.series_uid, i.sop_instance_uid, i.storage_key,
-			i.size, i.sha256, i.archived_sha256 FROM scans AS s JOIN instances AS i ON i.scan_id = s.id
+		args = append(args, afterSeries, afterSeries, afterUID, page.Limit+1)
+		return tx.Query(ctx, `SELECT s.id, s.patient_label, s.study_label, s.label, s.series_uid, i.sop_instance_uid, i.storage_key,
+			i.size, i.sha256, i.archived_sha256 FROM series AS s JOIN instances AS i ON i.series_id = s.id
 			WHERE `+where+` AND (s.id > ? OR (s.id = ? AND i.sop_instance_uid > ?))
 			ORDER BY s.id, i.sop_instance_uid LIMIT ?`, args, func(r Row) error { // #nosec G202 -- every fragment is a constant above; values are parameters.
 			var x row
 			var raw string
 			var sum, archived []byte
-			if err := r.Scan(&x.scan, &x.o.Path.Subject, &x.o.Path.Session, &x.o.Path.Scan, &x.o.SeriesUID, &x.o.SOPInstanceUID,
+			if err := r.Scan(&x.series, &x.o.Path.Patient, &x.o.Path.Study, &x.o.Path.Series, &x.o.SeriesUID, &x.o.SOPInstanceUID,
 				&raw, &x.o.Size, &sum, &archived); err != nil {
 				return err
 			}
@@ -280,7 +280,7 @@ func (k Sending) StorageObjects(ctx context.Context, q tenant.StorageObjectQuery
 	if !more {
 		return objects, "", nil
 	}
-	return objects, EncodeCursor(ListStorageObjects, binding, strconv.FormatInt(last.scan, 10), last.o.SOPInstanceUID), nil
+	return objects, EncodeCursor(ListStorageObjects, binding, strconv.FormatInt(last.series, 10), last.o.SOPInstanceUID), nil
 }
 
 // RecallsOf implements tenant.Recalls.

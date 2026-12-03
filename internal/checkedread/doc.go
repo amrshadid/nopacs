@@ -27,8 +27,8 @@
 // reads the primary first and turns to a replica only when the primary's
 // object is marked damaged by a scrub, is not found, is not online, or its
 // storage does not answer, each judged by the error's kind. It reads only a
-// replica the tenant's database holds in step for the object's scan at the
-// catalog's manifest digest now: a replica that has not copied the scan's
+// replica the tenant's database holds in step for the object's series at the
+// catalog's manifest digest now: a replica that has not copied the series'
 // latest change is never read, however close it is. Replicas are tried in
 // order of name, each once, and none is tried again within a read. A
 // replica's bytes pass through CopyChecked against the catalog's length and

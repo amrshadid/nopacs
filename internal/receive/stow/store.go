@@ -93,7 +93,7 @@ type Result struct {
 
 // outcome is what became of one part.
 type outcome struct {
-	class, instance, study, series string
+	class, instance, studyUID, seriesUID string
 	// reason is 0 for a part stored.
 	reason uint16
 	// listed says the part has the UIDs an item of the answer needs.
@@ -345,7 +345,7 @@ func (e *Endpoint) storePart(ctx context.Context, part *multipart.Part, req Requ
 		return outcome{}, err
 	}
 	id, idErr := header.Identify(prefix, whole)
-	o := outcome{class: id.SOPClassUID, instance: id.SOPInstanceUID, study: id.StudyUID, series: id.SeriesUID}
+	o := outcome{class: id.SOPClassUID, instance: id.SOPInstanceUID, studyUID: id.StudyUID, seriesUID: id.SeriesUID}
 	o.listed = idErr == nil && uid.Valid(o.class) && uid.Valid(o.instance)
 	over := body.n > limit
 	switch {
@@ -369,7 +369,7 @@ func (e *Endpoint) storePart(ctx context.Context, part *multipart.Part, req Requ
 	if !over {
 		// Placed by what the prefix said: the pipeline holds the file if
 		// its whole header says otherwise (receive.Arrival).
-		a.StudyUID, a.SeriesUID = o.study, o.series
+		a.StudyUID, a.SeriesUID = o.studyUID, o.seriesUID
 	}
 	if err := ctx.Err(); err != nil {
 		// Cut by Stop or by a refusal of the caller while the part was

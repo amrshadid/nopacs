@@ -29,29 +29,29 @@ const (
 type SearchLevel int32
 
 const (
-	// Not given: scans.
+	// Not given: series.
 	SearchLevel_SEARCH_LEVEL_UNSPECIFIED SearchLevel = 0
-	// The scans (series) that meet the condition.
-	SearchLevel_SEARCH_LEVEL_SCAN SearchLevel = 1
-	// The sessions (studies) that meet it.
-	SearchLevel_SEARCH_LEVEL_SESSION SearchLevel = 2
-	// The subjects that meet it.
-	SearchLevel_SEARCH_LEVEL_SUBJECT SearchLevel = 3
+	// The series that meet the condition.
+	SearchLevel_SEARCH_LEVEL_SERIES SearchLevel = 1
+	// The studies that meet it.
+	SearchLevel_SEARCH_LEVEL_STUDY SearchLevel = 2
+	// The patients that meet it.
+	SearchLevel_SEARCH_LEVEL_PATIENT SearchLevel = 3
 )
 
 // Enum value maps for SearchLevel.
 var (
 	SearchLevel_name = map[int32]string{
 		0: "SEARCH_LEVEL_UNSPECIFIED",
-		1: "SEARCH_LEVEL_SCAN",
-		2: "SEARCH_LEVEL_SESSION",
-		3: "SEARCH_LEVEL_SUBJECT",
+		1: "SEARCH_LEVEL_SERIES",
+		2: "SEARCH_LEVEL_STUDY",
+		3: "SEARCH_LEVEL_PATIENT",
 	}
 	SearchLevel_value = map[string]int32{
 		"SEARCH_LEVEL_UNSPECIFIED": 0,
-		"SEARCH_LEVEL_SCAN":        1,
-		"SEARCH_LEVEL_SESSION":     2,
-		"SEARCH_LEVEL_SUBJECT":     3,
+		"SEARCH_LEVEL_SERIES":      1,
+		"SEARCH_LEVEL_STUDY":       2,
+		"SEARCH_LEVEL_PATIENT":     3,
 	}
 )
 
@@ -83,7 +83,7 @@ func (SearchLevel) EnumDescriptor() ([]byte, []int) {
 }
 
 // BackfillAttributeRequest asks for the fill of an attribute added after
-// scans were archived.
+// series were archived.
 type BackfillAttributeRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The tenant, by name. Required.
@@ -190,7 +190,7 @@ type SearchRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The tenant, by name. Required.
 	Tenant string `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
-	// The level whose rows are listed. Unspecified is scans.
+	// The level whose rows are listed. Unspecified is series.
 	Level SearchLevel `protobuf:"varint,2,opt,name=level,proto3,enum=nopacs.v1.SearchLevel" json:"level,omitempty"`
 	// The condition, at most 4096 bytes, within the language's bounds (depth
 	// 16, 64 leaves, 100 values in a list, 1 KiB a value). Empty for every
@@ -295,12 +295,12 @@ func (x *SearchRequest) GetFacet() string {
 // SearchResponse is a page of a search.
 type SearchResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The page's subjects, when the level is subject.
-	Subjects []*Subject `protobuf:"bytes,1,rep,name=subjects,proto3" json:"subjects,omitempty"`
-	// The page's sessions, when the level is session.
-	Sessions []*Session `protobuf:"bytes,2,rep,name=sessions,proto3" json:"sessions,omitempty"`
-	// The page's scans, when the level is scan.
-	Scans []*Scan `protobuf:"bytes,3,rep,name=scans,proto3" json:"scans,omitempty"`
+	// The page's patients, when the level is patient.
+	Patients []*Patient `protobuf:"bytes,1,rep,name=patients,proto3" json:"patients,omitempty"`
+	// The page's studies, when the level is study.
+	Studies []*Study `protobuf:"bytes,2,rep,name=studies,proto3" json:"studies,omitempty"`
+	// The page's series, when the level is series.
+	Series []*Series `protobuf:"bytes,3,rep,name=series,proto3" json:"series,omitempty"`
 	// The token of the next page, empty after the last.
 	NextPageToken string `protobuf:"bytes,4,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
 	// How many rows match, when count was asked; absent otherwise.
@@ -345,23 +345,23 @@ func (*SearchResponse) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_search_proto_rawDescGZIP(), []int{3}
 }
 
-func (x *SearchResponse) GetSubjects() []*Subject {
+func (x *SearchResponse) GetPatients() []*Patient {
 	if x != nil {
-		return x.Subjects
+		return x.Patients
 	}
 	return nil
 }
 
-func (x *SearchResponse) GetSessions() []*Session {
+func (x *SearchResponse) GetStudies() []*Study {
 	if x != nil {
-		return x.Sessions
+		return x.Studies
 	}
 	return nil
 }
 
-func (x *SearchResponse) GetScans() []*Scan {
+func (x *SearchResponse) GetSeries() []*Series {
 	if x != nil {
-		return x.Scans
+		return x.Series
 	}
 	return nil
 }
@@ -503,8 +503,8 @@ type ListSearchAttributesResponse struct {
 	// Each attribute, by keyword.
 	Attributes []*SearchAttribute `protobuf:"bytes,1,rep,name=attributes,proto3" json:"attributes,omitempty"`
 	// The catalog fields a condition can also name, each described as an
-	// attribute is: the session's date, receiver and application entity titles
-	// and the subject's label.
+	// attribute is: the study's date, receiver and application entity titles
+	// and the patient's label.
 	CatalogFields []*SearchCatalogField `protobuf:"bytes,2,rep,name=catalog_fields,json=catalogFields,proto3" json:"catalog_fields,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -559,14 +559,14 @@ type SearchAttribute struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The attribute's DICOM keyword.
 	Field string `protobuf:"bytes,1,opt,name=field,proto3" json:"field,omitempty"`
-	// Whether its column is filled for every scan: a search that names it
+	// Whether its column is filled for every series: a search that names it
 	// before is refused.
 	Ready bool `protobuf:"varint,2,opt,name=ready,proto3" json:"ready,omitempty"`
-	// How many scans the last search backfill that covered the attribute could
+	// How many series the last search backfill that covered the attribute could
 	// not read (their metadata was missing or not in its form): they hold no
 	// value for it, so a fill that ended partial shows here. Zero when none, or
 	// when no backfill covered it.
-	ScansSkipped int64 `protobuf:"varint,3,opt,name=scans_skipped,json=scansSkipped,proto3" json:"scans_skipped,omitempty"`
+	SeriesSkipped int64 `protobuf:"varint,3,opt,name=series_skipped,json=seriesSkipped,proto3" json:"series_skipped,omitempty"`
 	// What the attribute holds, in one line of plain words.
 	Description string `protobuf:"bytes,4,opt,name=description,proto3" json:"description,omitempty"`
 	// What kind of value it holds: "text", "code", "person name", "number",
@@ -576,7 +576,7 @@ type SearchAttribute struct {
 	// An example value as a condition writes it: "MR" for a text, 1.5 for a
 	// number, 2024-03-15 for a date, 09:30:00 for a time.
 	Example string `protobuf:"bytes,6,opt,name=example,proto3" json:"example,omitempty"`
-	// Whether a scan may hold several values of it, a comparison holding when
+	// Whether a series may hold several values of it, a comparison holding when
 	// one of them does (an image type, a person's name given in groups).
 	Multi         bool `protobuf:"varint,7,opt,name=multi,proto3" json:"multi,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -627,9 +627,9 @@ func (x *SearchAttribute) GetReady() bool {
 	return false
 }
 
-func (x *SearchAttribute) GetScansSkipped() int64 {
+func (x *SearchAttribute) GetSeriesSkipped() int64 {
 	if x != nil {
-		return x.ScansSkipped
+		return x.SeriesSkipped
 	}
 	return 0
 }
@@ -666,9 +666,9 @@ func (x *SearchAttribute) GetMulti() bool {
 // the attributes read from the files' headers.
 type SearchCatalogField struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The field as a condition writes it, such as "session.date".
+	// The field as a condition writes it, such as "study.date".
 	Field string `protobuf:"bytes,1,opt,name=field,proto3" json:"field,omitempty"`
-	// The level that holds it: "session" or "subject".
+	// The level that holds it: "study" or "patient".
 	Level string `protobuf:"bytes,2,opt,name=level,proto3" json:"level,omitempty"`
 	// What the field holds, in one line of plain words.
 	Description string `protobuf:"bytes,3,opt,name=description,proto3" json:"description,omitempty"`
@@ -765,9 +765,9 @@ const file_nopacs_v1_search_proto_rawDesc = "" +
 	"\x05count\x18\x06 \x01(\bR\x05count\x12\x14\n" +
 	"\x05facet\x18\a \x01(\tR\x05facet\"\xd3\x02\n" +
 	"\x0eSearchResponse\x12.\n" +
-	"\bsubjects\x18\x01 \x03(\v2\x12.nopacs.v1.SubjectR\bsubjects\x12.\n" +
-	"\bsessions\x18\x02 \x03(\v2\x12.nopacs.v1.SessionR\bsessions\x12%\n" +
-	"\x05scans\x18\x03 \x03(\v2\x0f.nopacs.v1.ScanR\x05scans\x12&\n" +
+	"\bpatients\x18\x01 \x03(\v2\x12.nopacs.v1.PatientR\bpatients\x12*\n" +
+	"\astudies\x18\x02 \x03(\v2\x10.nopacs.v1.StudyR\astudies\x12)\n" +
+	"\x06series\x18\x03 \x03(\v2\x11.nopacs.v1.SeriesR\x06series\x12&\n" +
 	"\x0fnext_page_token\x18\x04 \x01(\tR\rnextPageToken\x12$\n" +
 	"\vtotal_count\x18\x05 \x01(\x03H\x00R\n" +
 	"totalCount\x88\x01\x01\x12/\n" +
@@ -784,11 +784,11 @@ const file_nopacs_v1_search_proto_rawDesc = "" +
 	"\n" +
 	"attributes\x18\x01 \x03(\v2\x1a.nopacs.v1.SearchAttributeR\n" +
 	"attributes\x12D\n" +
-	"\x0ecatalog_fields\x18\x02 \x03(\v2\x1d.nopacs.v1.SearchCatalogFieldR\rcatalogFields\"\xc8\x01\n" +
+	"\x0ecatalog_fields\x18\x02 \x03(\v2\x1d.nopacs.v1.SearchCatalogFieldR\rcatalogFields\"\xca\x01\n" +
 	"\x0fSearchAttribute\x12\x14\n" +
 	"\x05field\x18\x01 \x01(\tR\x05field\x12\x14\n" +
-	"\x05ready\x18\x02 \x01(\bR\x05ready\x12#\n" +
-	"\rscans_skipped\x18\x03 \x01(\x03R\fscansSkipped\x12 \n" +
+	"\x05ready\x18\x02 \x01(\bR\x05ready\x12%\n" +
+	"\x0eseries_skipped\x18\x03 \x01(\x03R\rseriesSkipped\x12 \n" +
 	"\vdescription\x18\x04 \x01(\tR\vdescription\x12\x12\n" +
 	"\x04kind\x18\x05 \x01(\tR\x04kind\x12\x18\n" +
 	"\aexample\x18\x06 \x01(\tR\aexample\x12\x14\n" +
@@ -800,10 +800,10 @@ const file_nopacs_v1_search_proto_rawDesc = "" +
 	"\x04kind\x18\x04 \x01(\tR\x04kind\x12\x18\n" +
 	"\aexample\x18\x05 \x01(\tR\aexample*v\n" +
 	"\vSearchLevel\x12\x1c\n" +
-	"\x18SEARCH_LEVEL_UNSPECIFIED\x10\x00\x12\x15\n" +
-	"\x11SEARCH_LEVEL_SCAN\x10\x01\x12\x18\n" +
-	"\x14SEARCH_LEVEL_SESSION\x10\x02\x12\x18\n" +
-	"\x14SEARCH_LEVEL_SUBJECT\x10\x032\xa1\x02\n" +
+	"\x18SEARCH_LEVEL_UNSPECIFIED\x10\x00\x12\x17\n" +
+	"\x13SEARCH_LEVEL_SERIES\x10\x01\x12\x16\n" +
+	"\x12SEARCH_LEVEL_STUDY\x10\x02\x12\x18\n" +
+	"\x14SEARCH_LEVEL_PATIENT\x10\x032\xa1\x02\n" +
 	"\rSearchService\x12B\n" +
 	"\x06Search\x12\x18.nopacs.v1.SearchRequest\x1a\x19.nopacs.v1.SearchResponse\"\x03\x90\x02\x01\x12l\n" +
 	"\x14ListSearchAttributes\x12&.nopacs.v1.ListSearchAttributesRequest\x1a'.nopacs.v1.ListSearchAttributesResponse\"\x03\x90\x02\x01\x12^\n" +
@@ -837,16 +837,16 @@ var file_nopacs_v1_search_proto_goTypes = []any{
 	(*SearchAttribute)(nil),              // 8: nopacs.v1.SearchAttribute
 	(*SearchCatalogField)(nil),           // 9: nopacs.v1.SearchCatalogField
 	(*Job)(nil),                          // 10: nopacs.v1.Job
-	(*Subject)(nil),                      // 11: nopacs.v1.Subject
-	(*Session)(nil),                      // 12: nopacs.v1.Session
-	(*Scan)(nil),                         // 13: nopacs.v1.Scan
+	(*Patient)(nil),                      // 11: nopacs.v1.Patient
+	(*Study)(nil),                        // 12: nopacs.v1.Study
+	(*Series)(nil),                       // 13: nopacs.v1.Series
 }
 var file_nopacs_v1_search_proto_depIdxs = []int32{
 	10, // 0: nopacs.v1.BackfillAttributeResponse.job:type_name -> nopacs.v1.Job
 	0,  // 1: nopacs.v1.SearchRequest.level:type_name -> nopacs.v1.SearchLevel
-	11, // 2: nopacs.v1.SearchResponse.subjects:type_name -> nopacs.v1.Subject
-	12, // 3: nopacs.v1.SearchResponse.sessions:type_name -> nopacs.v1.Session
-	13, // 4: nopacs.v1.SearchResponse.scans:type_name -> nopacs.v1.Scan
+	11, // 2: nopacs.v1.SearchResponse.patients:type_name -> nopacs.v1.Patient
+	12, // 3: nopacs.v1.SearchResponse.studies:type_name -> nopacs.v1.Study
+	13, // 4: nopacs.v1.SearchResponse.series:type_name -> nopacs.v1.Series
 	5,  // 5: nopacs.v1.SearchResponse.facet:type_name -> nopacs.v1.FacetValue
 	8,  // 6: nopacs.v1.ListSearchAttributesResponse.attributes:type_name -> nopacs.v1.SearchAttribute
 	9,  // 7: nopacs.v1.ListSearchAttributesResponse.catalog_fields:type_name -> nopacs.v1.SearchCatalogField

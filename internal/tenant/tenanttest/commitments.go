@@ -87,8 +87,8 @@ func (e *penv) commitStart(id, key, sender string, uids ...string) tenant.Commit
 // CommitmentKeep later.
 func testCommitments(e *penv) {
 	e.createReceiver("commit", "store", 11122)
-	e.archiveStudy(studySpec{receiver: "commit", subject: "S1", session: "S1_MR1", study: 7, at: 5, date: "20240101",
-		scans: []scanSpec{{label: "1", modality: "MR", instances: 2}}})
+	e.archiveStudy(studySpec{receiver: "commit", patient: "S1", study: "S1_MR1", studyUID: 7, at: 5, date: "20240101",
+		seriesList: []seriesSpec{{label: "1", modality: "MR", instances: 2}}})
 	held, missing := instanceOf(7, 0, 0), uidOf(3, 999999)
 	audit := e.audit()
 	start, err := e.p.StartCommitment(e.ctx, e.commitStart("c1", "a", "modality", held, missing), audit)

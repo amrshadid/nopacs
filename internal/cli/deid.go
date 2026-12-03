@@ -22,12 +22,12 @@ func (a *app) newDeid() *cobra.Command {
 nothing: no catalog row, no stored byte, no lookup table. Each is a job of the
 kind deid, which "job watch", "job show", "job failures", "job cancel" and "job
 retry" work on as on any job; "job show" adds its counts per rule and per
-reason. A target is a subject, a session of it (<subject>/<session>) or a scan
-of that (<subject>/<session>/<scan>); with none, the whole tenant. Both need the
+reason. A target is a patient, a study of it (<patient>/<study>) or a series
+of that (<patient>/<study>/<series>); with none, the whole tenant. Both need the
 operator role on the tenant.
 
 "deid code" is the forward lookup: from a value a person has (a Patient ID) to
-the codes the archive gives it, such as the subject's label, for a withdrawal
+the codes the archive gives it, such as the patient's label, for a withdrawal
 of consent. It needs the admin role.
 
 "deid rerun" runs a newer profile version over data already archived, a new
@@ -36,7 +36,7 @@ it needs the admin role.
 
 "deid coverage" lists the elements archived files held that no rule of their
 profile named, with counts and never a value, from a report a job builds out of
-each scan's metadata. It needs the operator role.
+each series' metadata. It needs the operator role.
 
 "deid template" keeps the per-device pixel templates a profile's
 redact_by_template pixel rule fills by: add, import, list, remove. Changing
@@ -45,13 +45,13 @@ them needs the admin role.`,
 }
 
 // parseTarget reads an optional target: none for the whole tenant, or a
-// subject, a session or a scan by labels. A target given as an id (refID)
+// patient, a study or a series by labels. A target given as an id (refID)
 // is answered as targetID's, its labels empty.
-func parseTarget(args []string) (subject, session, scan string, err error) {
+func parseTarget(args []string) (patient, study, series string, err error) {
 	if len(args) == 0 || targetID(args) != "" {
 		return "", "", "", nil
 	}
-	parts, err := splitRef(args[0], 1, 3, "<subject>, <subject>/<session> or <subject>/<session>/<scan>, or an id")
+	parts, err := splitRef(args[0], 1, 3, "<patient>, <patient>/<study> or <patient>/<study>/<series>, or an id")
 	if err != nil {
 		return "", "", "", err
 	}
@@ -64,7 +64,7 @@ func targetID(args []string) string {
 	if len(args) == 0 {
 		return ""
 	}
-	return refID(args[0], "subject", "session", "scan")
+	return refID(args[0], "patient", "study", "series")
 }
 
 // createDeidJob makes the deid job and answers it, or follows it with
@@ -107,7 +107,7 @@ anywhere, only names of rules, actions, reasons, element tags and SOP classes.`
 func (a *app) newDeidCheck() *cobra.Command {
 	var wait bool
 	cmd := &cobra.Command{
-		Use:   "check <tenant> [<subject>[/<session>[/<scan>]]] [--wait]",
+		Use:   "check <tenant> [<patient>[/<study>[/<series>]]] [--wait]",
 		Short: "Verify archived instances against the profile version each records",
 		Long: `Verify each archived instance of the target against the profile version its
 catalog row records, as a job, by what that version would leave of each element
@@ -122,15 +122,15 @@ archived, is not. A rule whose condition the archive cannot answer (see
 "deid dry-run") makes a note, check|undecidable, not a finding. An instance
 archived as received records no version and passes with a note.` + deidLong,
 		Example: `  nopacs deid check lab1 --wait
-  nopacs deid check lab1 sub-0017/ses-2026-03-02 --json`,
+  nopacs deid check lab1 pat-0017/stu-2026-03-02 --json`,
 		Args: rangeArgs(1, 2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
-			sub, ses, scan, err := parseTarget(args[1:])
+			sub, ses, series, err := parseTarget(args[1:])
 			if err != nil {
 				return err
 			}
 			return a.createDeidJob(ctx, cmd, args[0], &v1.DeidJob{Mode: v1.DeidJobMode_DEID_JOB_MODE_CHECK,
-				SubjectLabel: sub, SessionLabel: ses, ScanLabel: scan, Id: targetID(args[1:])}, wait)
+				PatientLabel: sub, StudyLabel: ses, SeriesLabel: series, Id: targetID(args[1:])}, wait)
 		}),
 	}
 	cmd.Flags().BoolVar(&wait, "wait", false, `follow the job until it ends, as "job watch" does, with its exit codes`)
@@ -141,7 +141,7 @@ archived as received records no version and passes with a note.` + deidLong,
 func (a *app) newDeidDryRun() *cobra.Command {
 	var wait, own bool
 	cmd := &cobra.Command{
-		Use:   "dry-run <tenant> (<profile>[@<version>] | --own) [<subject>[/<session>[/<scan>]]] [--wait]",
+		Use:   "dry-run <tenant> (<profile>[@<version>] | --own) [<patient>[/<study>[/<series>]]] [--wait]",
 		Short: "Run a profile version over archived instances and say what it would hold",
 		Long: `Run a profile version over each archived instance of the target in memory, as
 "profile try" runs it over sample files, and say what it would archive and what
@@ -161,9 +161,9 @@ kept that element; on de-identified data such a condition may decide
 otherwise than at reception. A file larger than 64 MiB is not read (a note),
 and an image a pixel rule decodes is bounded by the lower of deid.pixel-limit
 and 256 MiB.` + deidLong,
-		Example: `  nopacs deid dry-run lab1 research@4 sub-0017 --wait
+		Example: `  nopacs deid dry-run lab1 research@4 pat-0017 --wait
   nopacs deid dry-run lab1 research --json
-  nopacs deid dry-run lab1 --own sub-0017/ses-2026-03-02`,
+  nopacs deid dry-run lab1 --own pat-0017/stu-2026-03-02`,
 		Args: rangeArgs(1, 3),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			dj := &v1.DeidJob{Mode: v1.DeidJobMode_DEID_JOB_MODE_DRY_RUN}
@@ -182,7 +182,7 @@ and 256 MiB.` + deidLong,
 				return fault.New(fault.Invalid, "at most one target follows the profile")
 			}
 			var err error
-			if dj.SubjectLabel, dj.SessionLabel, dj.ScanLabel, err = parseTarget(rest); err != nil {
+			if dj.PatientLabel, dj.StudyLabel, dj.SeriesLabel, err = parseTarget(rest); err != nil {
 				return err
 			}
 			dj.Id = targetID(rest)
@@ -212,10 +212,10 @@ func deidMode(m v1.DeidJobMode) string {
 // deidTarget writes what a deid job judges: its labels, or the whole
 // tenant.
 func deidTarget(d *v1.DeidJob) string {
-	if d.GetSubjectLabel() == "" {
+	if d.GetPatientLabel() == "" {
 		return "the whole tenant"
 	}
-	return output.JobTarget(&v1.SendJob{SubjectLabel: d.GetSubjectLabel(), SessionLabel: d.GetSessionLabel(), ScanLabel: d.GetScanLabel()})
+	return output.JobTarget(&v1.SendJob{PatientLabel: d.GetPatientLabel(), StudyLabel: d.GetStudyLabel(), SeriesLabel: d.GetSeriesLabel()})
 }
 
 // deidVersion writes the version a deid job runs.

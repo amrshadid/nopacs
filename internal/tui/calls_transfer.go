@@ -29,12 +29,12 @@ func transferWord(s v1.TransferStep) string {
 	return strings.ToLower(strings.TrimPrefix(s.String(), "TRANSFER_STEP_"))
 }
 
-// transferWhat is what a transfer carries: a subject, or one session of it.
+// transferWhat is what a transfer carries: a patient, or one study of it.
 func transferWhat(t *v1.Transfer) string {
-	if t.GetSessionLabel() != "" {
-		return t.GetSubjectLabel() + "/" + t.GetSessionLabel()
+	if t.GetStudyLabel() != "" {
+		return t.GetPatientLabel() + "/" + t.GetStudyLabel()
 	}
-	return t.GetSubjectLabel()
+	return t.GetPatientLabel()
 }
 
 // transferMode is "move" or "copy".
@@ -83,7 +83,7 @@ func getTransfer(c *ctx, owner int, tenant, id string) tea.Cmd {
 // previewTransfer asks what a transfer would cover; nothing is copied.
 func previewTransfer(c *ctx, owner int, req *v1.CreateTransferRequest) tea.Cmd {
 	cl := c.client
-	preview := &v1.CreateTransferRequest{Tenant: req.GetTenant(), SubjectLabel: req.GetSubjectLabel(), SessionLabel: req.GetSessionLabel(),
+	preview := &v1.CreateTransferRequest{Tenant: req.GetTenant(), PatientLabel: req.GetPatientLabel(), StudyLabel: req.GetStudyLabel(),
 		TargetTenant: req.GetTargetTenant(), Receiver: req.GetReceiver(), Move: req.GetMove(), Reason: req.GetReason(), ValidateOnly: true}
 	return c.call(owner, func(ctx context.Context) tea.Msg {
 		res, err := client.Call(ctx, cl, "transfer create", func(ctx context.Context) (*v1.CreateTransferResponse, error) {
@@ -96,7 +96,7 @@ func previewTransfer(c *ctx, owner int, req *v1.CreateTransferRequest) tea.Cmd {
 // startTransfer makes the transfer a preview showed.
 func startTransfer(c *ctx, owner int, req *v1.CreateTransferRequest) tea.Cmd {
 	cl := c.client
-	real := &v1.CreateTransferRequest{Tenant: req.GetTenant(), SubjectLabel: req.GetSubjectLabel(), SessionLabel: req.GetSessionLabel(),
+	real := &v1.CreateTransferRequest{Tenant: req.GetTenant(), PatientLabel: req.GetPatientLabel(), StudyLabel: req.GetStudyLabel(),
 		TargetTenant: req.GetTargetTenant(), Receiver: req.GetReceiver(), Move: req.GetMove(), Reason: req.GetReason()}
 	return c.call(owner, func(ctx context.Context) tea.Msg {
 		res, err := client.Call(ctx, cl, "transfer create", func(ctx context.Context) (*v1.CreateTransferResponse, error) {
@@ -118,13 +118,13 @@ func transferPreviewLines(c *ctx, ref any) []pair {
 	if p.GetReceiverDeidentifies() {
 		deid = "yes"
 	}
-	what := m.req.GetSubjectLabel()
-	if m.req.GetSessionLabel() != "" {
-		what += "/" + m.req.GetSessionLabel()
+	what := m.req.GetPatientLabel()
+	if m.req.GetStudyLabel() != "" {
+		what += "/" + m.req.GetStudyLabel()
 	}
 	return []pair{
 		{"Transfers", what + " as a " + transferMode(m.req.GetMove()) + " to " + m.req.GetTargetTenant()},
-		{"Sessions", itoa(p.GetSessions())}, {"Scans", itoa(p.GetScans())}, {"Instances", itoa(p.GetInstances())}, {"Bytes", output.Bytes(p.GetBytes())},
+		{"Studies", itoa(p.GetStudies())}, {"Series", itoa(p.GetSeries())}, {"Instances", itoa(p.GetInstances())}, {"Bytes", output.Bytes(p.GetBytes())},
 		{"Through the receiver", p.GetReceiver()}, {"The receiver de-identifies", deid}, {"Instances it would refuse", refused},
 	}
 }

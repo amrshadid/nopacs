@@ -23,8 +23,8 @@ name it is one table of every storage; with a name it is that storage in full.
 
 For each storage: the space it has used and has left; its tier (an archive-tier
 replica may hold objects that must be recalled before they read); for a replica,
-its primary and how far it is behind (the scans in step with the primary and the
-scans still waiting to be copied); whether a switch of it is in progress (then
+its primary and how far it is behind (the series in step with the primary and the
+series still waiting to be copied); whether a switch of it is in progress (then
 its receivers refuse new data for a moment, and every sender tries again) and
 when the last one ended; whether it encrypts what it holds at rest, never more
 strongly than the storage or its admin said (a directory shows the admin's
@@ -80,12 +80,12 @@ func lagText(r *v1.ReplicaStatus) string {
 	if r == nil {
 		return "-"
 	}
-	s := fmt.Sprintf("%d scans in step, %d waiting", r.GetScansInStep(), r.GetScansPending())
-	if r.GetScansCopying() > 0 {
-		s += fmt.Sprintf(", %d being copied", r.GetScansCopying())
+	s := fmt.Sprintf("%d series in step, %d waiting", r.GetSeriesInStep(), r.GetSeriesPending())
+	if r.GetSeriesCopying() > 0 {
+		s += fmt.Sprintf(", %d being copied", r.GetSeriesCopying())
 	}
-	if r.GetScansDamaged() > 0 {
-		s += fmt.Sprintf(", %d with damaged objects (%d objects)", r.GetScansDamaged(), r.GetObjectsDamaged())
+	if r.GetSeriesDamaged() > 0 {
+		s += fmt.Sprintf(", %d with damaged objects (%d objects)", r.GetSeriesDamaged(), r.GetObjectsDamaged())
 	}
 	if r.GetLag() != nil && r.GetLag().AsDuration() > 0 {
 		s += ", behind by " + output.Span(r.GetLag().AsDuration())

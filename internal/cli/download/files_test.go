@@ -17,7 +17,7 @@ import (
 // set: one reference a line, comments and blank lines ignored, a bad line
 // refused by its number, nothing guessed.
 func TestReadRefsAcceptsTheListFormat(t *testing.T) {
-	in := "# a set\n\nsub-a\n  sub-b/ses-1  \nsub-c/ses-2/scan-9\r\n#sub-x\n"
+	in := "# a set\n\npat-a\n  pat-b/stu-1  \npat-c/stu-2/ser-9\r\n#pat-x\n"
 	refs, err := ReadRefs(strings.NewReader(in))
 	if err != nil {
 		t.Fatal(err)
@@ -26,14 +26,14 @@ func TestReadRefsAcceptsTheListFormat(t *testing.T) {
 	for _, r := range refs {
 		got = append(got, refText(r))
 	}
-	if strings.Join(got, ",") != "sub-a,sub-b/ses-1,sub-c/ses-2/scan-9" {
+	if strings.Join(got, ",") != "pat-a,pat-b/stu-1,pat-c/stu-2/ser-9" {
 		t.Errorf("read %q", got)
 	}
 	for in, want := range map[string]string{
-		"sub-a\n../x\n":           "line 2",
+		"pat-a\n../x\n":           "line 2",
 		"a/b/c/d\n":               "line 1",
-		"sub-a//scan\n":           "a part is empty",
-		"sub-a/ses\x00\n":         "not a label",
+		"pat-a//series\n":         "a part is empty",
+		"pat-a/ses\x00\n":         "not a label",
 		"sub a\n":                 "not a label",
 		strings.Repeat("a", 2000): "line 1",
 	} {
@@ -63,7 +63,7 @@ func TestSelectionSavesAtomicallyAndResumes(t *testing.T) {
 	sum := sha256.Sum256([]byte("hello"))
 	sha := hex.EncodeToString(sum[:])
 
-	s, err := loadSelection(path, "lab1", "", []string{"sub-a", "sub-b/ses-1"})
+	s, err := loadSelection(path, "lab1", "", []string{"pat-a", "pat-b/stu-1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +113,7 @@ func TestSelectionSavesAtomicallyAndResumes(t *testing.T) {
 	}
 
 	tenant, layout, refs, found, err := SelectionRefs(path)
-	if err != nil || !found || tenant != "lab1" || layout != "" || len(refs) != 2 || refText(refs[1]) != "sub-b/ses-1" {
+	if err != nil || !found || tenant != "lab1" || layout != "" || len(refs) != 2 || refText(refs[1]) != "pat-b/stu-1" {
 		t.Errorf("SelectionRefs: %q %q %v %v %v", tenant, layout, refs, found, err)
 	}
 	if _, _, _, found, err := SelectionRefs(filepath.Join(dir, "none.json")); found || err != nil {
@@ -151,9 +151,9 @@ func TestWriteBagMatchesRFC8493(t *testing.T) {
 	dir := t.TempDir()
 	sum := func(s string) string { h := sha256.Sum256([]byte(s)); return hex.EncodeToString(h[:]) }
 	files := []BagFile{
-		{Path: "data/sub-b/ses-1/scan-1/2.dcm", SHA256: sum("two"), Bytes: 3},
-		{Path: "data/sub-a/ses-1/scan-1/1.dcm", SHA256: sum("one!"), Bytes: 4},
-		{Path: "data/sub-a/odd%name\nx.dcm", SHA256: sum("x"), Bytes: 1},
+		{Path: "data/pat-b/stu-1/ser-1/2.dcm", SHA256: sum("two"), Bytes: 3},
+		{Path: "data/pat-a/stu-1/ser-1/1.dcm", SHA256: sum("one!"), Bytes: 4},
+		{Path: "data/pat-a/odd%name\nx.dcm", SHA256: sum("x"), Bytes: 1},
 	}
 	when := time.Date(2026, 11, 27, 23, 59, 0, 0, time.UTC)
 	if err := writeBag(dir, files, bagInfo{date: when, description: "line one\nline two"}); err != nil {
@@ -175,9 +175,9 @@ func TestWriteBagMatchesRFC8493(t *testing.T) {
 			t.Errorf("bag-info.txt lacks %q:\n%s", want, info)
 		}
 	}
-	wantManifest := sum("x") + "  data/sub-a/odd%25name%0Ax.dcm\n" +
-		sum("one!") + "  data/sub-a/ses-1/scan-1/1.dcm\n" +
-		sum("two") + "  data/sub-b/ses-1/scan-1/2.dcm\n"
+	wantManifest := sum("x") + "  data/pat-a/odd%25name%0Ax.dcm\n" +
+		sum("one!") + "  data/pat-a/stu-1/ser-1/1.dcm\n" +
+		sum("two") + "  data/pat-b/stu-1/ser-1/2.dcm\n"
 	if got := read("manifest-sha256.txt"); got != wantManifest {
 		t.Errorf("manifest-sha256.txt:\n%s\nwant\n%s", got, wantManifest)
 	}

@@ -24,16 +24,16 @@ func TestLikeOnExactTextKeepsSpacesAtTheEnds(t *testing.T) {
 	}
 	defer func() { _ = db.Close() }()
 	db.SetMaxOpenConns(1)
-	for _, s := range []string{`CREATE TABLE subjects (id INTEGER PRIMARY KEY, label TEXT, folded TEXT)`,
-		`CREATE TABLE sessions (id INTEGER PRIMARY KEY, subject_id INTEGER, study_date TEXT, receiver TEXT, calling_ae TEXT, called_ae TEXT, study_uid TEXT)`,
-		`CREATE TABLE scans (id INTEGER PRIMARY KEY, session_id INTEGER, series_uid TEXT)`, search.DDL(search.SQLite)} {
+	for _, s := range []string{`CREATE TABLE patients (id INTEGER PRIMARY KEY, label TEXT, folded TEXT)`,
+		`CREATE TABLE studies (id INTEGER PRIMARY KEY, patient_id INTEGER, study_date TEXT, receiver TEXT, calling_ae TEXT, called_ae TEXT, study_uid TEXT)`,
+		`CREATE TABLE series (id INTEGER PRIMARY KEY, study_id INTEGER, series_uid TEXT)`, search.DDL(search.SQLite)} {
 		if _, err := db.Exec(s); err != nil {
 			t.Fatal(err)
 		}
 	}
-	values := []string{" T1 axial", "T1 axial ", "  Brain scan  ", "T1 axial", "T1  axial", "x y"}
+	values := []string{" T1 axial", "T1 axial ", "  Brain series  ", "T1 axial", "T1  axial", "x y"}
 	for i, v := range values {
-		if _, err := db.Exec(`INSERT INTO scans (id, session_id) VALUES (?, 1)`, i+1); err != nil {
+		if _, err := db.Exec(`INSERT INTO series (id, study_id) VALUES (?, 1)`, i+1); err != nil {
 			t.Fatal(err)
 		}
 		row := search.Empty()
@@ -59,18 +59,18 @@ func TestLikeOnExactTextKeepsSpacesAtTheEnds(t *testing.T) {
 		return regexp.MustCompile(b.String() + "$")
 	}
 	compared := 0
-	for _, p := range []string{"* T1*", " T1*", "*axial ", "*al *", "* axial", "*1 a*", "* Brain*", " Brain*", "*scan *", "*n  *", "*T1 ax*", "T1*", "*xial"} {
+	for _, p := range []string{"* T1*", " T1*", "*axial ", "*al *", "* axial", "*1 a*", "* Brain*", " Brain*", "*series *", "*n  *", "*T1 ax*", "T1*", "*xial"} {
 		n, err := query.Parse(`SeriesDescription like ` + strconv.Quote(p))
 		if err != nil {
 			t.Fatal(err)
 		}
 		c := query.Compiler{Registry: search.Registry(), Dialect: query.SQLite, Now: time.Now()}
-		q, err := c.Compile(n, query.LevelScan)
+		q, err := c.Compile(n, query.LevelSeries)
 		if err != nil {
 			continue // not served by an index: nothing to compare
 		}
 		// #nosec G202 -- the compiler's text: registry names and placeholders.
-		rows, err := db.Query(`SELECT t0.scan_id FROM `+q.From+` WHERE `+q.Where, q.Args...)
+		rows, err := db.Query(`SELECT t0.series_id FROM `+q.From+` WHERE `+q.Where, q.Args...)
 		if err != nil {
 			t.Fatal(err)
 		}

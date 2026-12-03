@@ -51,8 +51,8 @@ func (c *paceClock) total() time.Duration {
 // without waiting.
 func TestPutsArePacedByReplicaRate(t *testing.T) {
 	f := newFixture(t)
-	f.archive(1, "scan-a", synthetic(1, 1, 5, 30000))
-	f.archive(2, "scan-b", synthetic(2, 1, 3, 70000))
+	f.archive(1, "ser-a", synthetic(1, 1, 5, 30000))
+	f.archive(2, "ser-b", synthetic(2, 1, 3, 70000))
 	f.attach()
 	const rate = 64 << 10
 	var current atomic.Int64
@@ -64,7 +64,7 @@ func TestPutsArePacedByReplicaRate(t *testing.T) {
 	w := f.worker(cfg)
 	p := f.runOnce(w)
 	if p.InStep != 2 || p.Bytes < 250000 {
-		t.Fatalf("the pass is %+v, want both scans in step", p)
+		t.Fatalf("the pass is %+v, want both series in step", p)
 	}
 	low := time.Duration(float64(p.Bytes)/rate*float64(time.Second)) - pace.MaxBurst - time.Millisecond
 	high := time.Duration(float64(p.Bytes)/rate*float64(time.Second)) + 10*time.Millisecond
@@ -75,9 +75,9 @@ func TestPutsArePacedByReplicaRate(t *testing.T) {
 
 	current.Store(0)
 	before := clock.total()
-	f.archive(3, "scan-c", synthetic(3, 1, 4, 50000))
+	f.archive(3, "ser-c", synthetic(3, 1, 4, 50000))
 	if p := f.runOnce(w); p.InStep != 1 || p.Bytes < 200000 {
-		t.Fatalf("the pass after is %+v, want the new scan in step", p)
+		t.Fatalf("the pass after is %+v, want the new series in step", p)
 	}
 	if waited := clock.total() - before; waited != 0 {
 		t.Errorf("with replica.rate 0 the pass waited %v; want no wait", waited)

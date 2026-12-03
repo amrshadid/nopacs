@@ -11,8 +11,8 @@ import (
 )
 
 // Disposals (tenant.Disposal) on a SQL database: the preview of a rule's
-// due, unheld sessions, the dispose job a confirmed preview or the daily
-// pass makes, and what became of each session. Each session is deleted by
+// due, unheld studies, the dispose job a confirmed preview or the daily
+// pass makes, and what became of each study. Each study is deleted by
 // the ordinary delete (PrepareCorrection with its Retention set), never
 // here.
 
@@ -20,19 +20,19 @@ import (
 const disposePage = 1000
 
 // disposalIn makes the preview of a disposal of rule at now: at most limit
-// due sessions not held (and, for the daily pass, not exempt), oldest due
-// first, and the counts of the rest; with chosen, exactly the sessions
+// due studies not held (and, for the daily pass, not exempt), oldest due
+// first, and the counts of the rest; with chosen, exactly the studies
 // chosen, every one of them due under the rule and not held. A rule the
 // tenant does not have is NotFound; a paused retention a precondition
 // failure.
 func (k Sending) disposalIn(ctx context.Context, tx SendingTx, rule string, limit int, chosen []label.Path, now time.Time,
 	scheduled bool) (tenant.DisposalPreview, error) {
 	p := tenant.DisposalPreview{Rule: rule, Max: limit, Issued: now.UTC().Truncate(time.Microsecond), Chosen: len(chosen) > 0}
-	// want holds the chosen sessions by folded labels, as the catalog and
+	// want holds the chosen studies by folded labels, as the catalog and
 	// the holds match them; each is struck off once its due row is read.
 	want := make(map[label.Path]bool, len(chosen))
 	for _, c := range chosen {
-		want[label.Path{Subject: label.Fold(c.Subject), Session: label.Fold(c.Session)}] = true
+		want[label.Path{Patient: label.Fold(c.Patient), Study: label.Fold(c.Study)}] = true
 	}
 	if _, found, err := ruleIn(ctx, tx, rule, ""); err != nil || !found {
 		if err != nil {
@@ -59,15 +59,15 @@ func (k Sending) disposalIn(ctx context.Context, tx SendingTx, rule string, limi
 			return p, err
 		}
 		for _, r := range rows {
-			key := label.Path{Subject: r.subjectFolded, Session: r.sessionFolded}
+			key := label.Path{Patient: r.patientFolded, Study: r.studyFolded}
 			hold := ""
 			if r.live {
-				hold = holds.covering(r.subjectFolded, r.sessionFolded)
+				hold = holds.covering(r.patientFolded, r.studyFolded)
 			}
 			switch {
 			case !r.live:
 			case p.Chosen && want[key] && hold != "":
-				// A session chosen and held refuses the whole disposal rather
+				// A study chosen and held refuses the whole disposal rather
 				// than being skipped: the person chose it and is told why it
 				// cannot go.
 				return p, tenant.HoldRefusalError(hold)
@@ -78,15 +78,15 @@ func (k Sending) disposalIn(ctx context.Context, tx SendingTx, rule string, limi
 				p.NotListed++
 			case p.Chosen:
 				delete(want, key)
-				p.Sessions = append(p.Sessions, r.s)
-				p.Counts.Sessions++
-				p.Counts.Scans += r.scans
+				p.Studies = append(p.Studies, r.s)
+				p.Counts.Studies++
+				p.Counts.Series += r.seriesList
 				p.Counts.Instances += r.s.Instances
 				p.Counts.Bytes += r.s.Bytes
-			case len(p.Sessions) < limit:
-				p.Sessions = append(p.Sessions, r.s)
-				p.Counts.Sessions++
-				p.Counts.Scans += r.scans
+			case len(p.Studies) < limit:
+				p.Studies = append(p.Studies, r.s)
+				p.Counts.Studies++
+				p.Counts.Series += r.seriesList
 				p.Counts.Instances += r.s.Instances
 				p.Counts.Bytes += r.s.Bytes
 			default:
@@ -101,8 +101,8 @@ func (k Sending) disposalIn(ctx context.Context, tx SendingTx, rule string, limi
 	}
 	if len(want) > 0 {
 		for _, c := range chosen {
-			if want[label.Path{Subject: label.Fold(c.Subject), Session: label.Fold(c.Session)}] {
-				return p, tenant.NotDueError("the session " + c.Subject + "/" + c.Session + " is not due under the rule " + rule +
+			if want[label.Path{Patient: label.Fold(c.Patient), Study: label.Fold(c.Study)}] {
+				return p, tenant.NotDueError("the study " + c.Patient + "/" + c.Study + " is not due under the rule " + rule +
 					" now; it is not disposed of")
 			}
 		}
@@ -136,7 +136,7 @@ func (k Sending) PreviewChosenDisposal(ctx context.Context, rule string, chosen 
 	if err := tenant.ValidateName("rule", rule); err != nil {
 		return tenant.DisposalPreview{}, err
 	}
-	if err := tenant.ValidateChosenSessions(chosen); err != nil {
+	if err := tenant.ValidateChosenStudies(chosen); err != nil {
 		return tenant.DisposalPreview{}, err
 	}
 	if err := master.ValidateTime("time", now); err != nil {
@@ -217,25 +217,25 @@ func (k Sending) QueueDispose(ctx context.Context, d tenant.DisposeQueue, audit 
 			}
 			// The preview is made again at the token's time and bound, from
 			// the rows, holds and clock as they stand now, and must list what
-			// the person saw: a hold placed, a rule changed, a session
+			// the person saw: a hold placed, a rule changed, a study
 			// deleted, or retention paused since make it list otherwise (or
 			// refuse). Made at the token's time, not now, it does not count
-			// the sessions that only became due since, which on a busy
+			// the studies that only became due since, which on a busy
 			// tenant would refuse nearly every token.
-			// Sessions chosen are previewed again as chosen: the token of a
-			// preview of the rule's oldest due, or of other sessions, then
+			// Studies chosen are previewed again as chosen: the token of a
+			// preview of the rule's oldest due, or of other studies, then
 			// differs, so a token binds the set the person saw.
-			if len(d.Sessions) > 0 && limit != len(d.Sessions) {
+			if len(d.Studies) > 0 && limit != len(d.Studies) {
 				return tenant.Precondition("the confirm token does not match what the disposal would now delete")
 			}
-			if preview, err = k.disposalIn(ctx, tx, d.Rule, limit, d.Sessions, issued, false); err != nil {
+			if preview, err = k.disposalIn(ctx, tx, d.Rule, limit, d.Studies, issued, false); err != nil {
 				return err
 			}
 			if preview.Confirm != d.Confirm {
 				return tenant.Precondition("the confirm token does not match what the disposal would now delete")
 			}
 		}
-		if len(preview.Sessions) == 0 {
+		if len(preview.Studies) == 0 {
 			return tenant.Precondition("nothing is due under the rule " + d.Rule)
 		}
 		if job, err = k.insertDisposeJob(ctx, tx, d, preview); err != nil {
@@ -266,18 +266,18 @@ func answeredEntry(audit master.AuditEntry, made, answered string) master.AuditE
 	return audit
 }
 
-// insertDisposeJob writes a dispose job of preview's sessions, queued,
+// insertDisposeJob writes a dispose job of preview's studies, queued,
 // with its event.
 func (k Sending) insertDisposeJob(ctx context.Context, tx SendingTx, d tenant.DisposeQueue, p tenant.DisposalPreview) (tenant.Job, error) {
-	if _, err := tx.Exec(ctx, `INSERT INTO jobs (id, kind, sender, subject_label, session_label, scan_label, reception_id,
+	if _, err := tx.Exec(ctx, `INSERT INTO jobs (id, kind, sender, patient_label, study_label, series_label, reception_id,
 		receiver, unique_key, state, ended, reason, created_by_key, created, started, state_at, ended_at, bound_at, retry_of,
-		retry_job, list_work, listed, retry_listed, target_listed, retry_after, list_session, list_scan, list_id, scans,
-		scans_done, instances, bytes, sent, sent_bytes, warned, warned_bytes, refused, refused_bytes, failures_listed,
+		retry_job, list_work, listed, retry_listed, target_listed, retry_after, list_study, list_series, list_id, series,
+		series_done, instances, bytes, sent, sent_bytes, warned, warned_bytes, refused, refused_bytes, failures_listed,
 		failures_not_listed, progress_at, progress_mark, deid_mode, profile_name, profile_version)
 		VALUES (?, 'dispose', '', '', '', '', '', '', NULL, 'queued', ?, '', ?, ?, NULL, ?, NULL, ?, '', '', '', ?, ?, ?, 0, '', '', 0,
 		?, 0, ?, ?, 0, 0, 0, 0, 0, 0, 0, 0, NULL, 0, '', '', 0)`,
 		d.ID, k.D.Bool(false), d.KeyID, k.D.Time(d.Now), k.D.Time(d.Now), k.D.Time(d.Now), k.D.Bool(true), k.D.Bool(true), k.D.Bool(true),
-		int64(len(p.Sessions)), p.Counts.Instances, p.Counts.Bytes); err != nil {
+		int64(len(p.Studies)), p.Counts.Instances, p.Counts.Bytes); err != nil {
 		return tenant.Job{}, err
 	}
 	var confirm any
@@ -288,9 +288,9 @@ func (k Sending) insertDisposeJob(ctx context.Context, tx SendingTx, d tenant.Di
 		d.Rule, d.Reason, k.D.Bool(d.Scheduled), confirm); err != nil {
 		return tenant.Job{}, err
 	}
-	for i, s := range p.Sessions {
-		if _, err := tx.Exec(ctx, `INSERT INTO dispose_sessions (job_id, ord, study_uid, subject_label, session_label, due_at, instances,
-			bytes, outcome, correction_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', '')`, d.ID, i+1, s.StudyUID, s.SubjectLabel, s.SessionLabel,
+	for i, s := range p.Studies {
+		if _, err := tx.Exec(ctx, `INSERT INTO dispose_studies (job_id, ord, study_uid, patient_label, study_label, due_at, instances,
+			bytes, outcome, correction_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', '')`, d.ID, i+1, s.StudyUID, s.PatientLabel, s.StudyLabel,
 			k.D.Time(s.Due), s.Instances, s.Bytes); err != nil {
 			return tenant.Job{}, err
 		}
@@ -327,14 +327,14 @@ func (k Sending) DisposeJob(ctx context.Context, id string) (tenant.DisposeJob, 
 			return err
 		}
 		out.Job = r.job
-		return tx.Query(ctx, `SELECT study_uid, subject_label, session_label, due_at, instances, bytes, outcome, correction_id
-			FROM dispose_sessions WHERE job_id = ? ORDER BY ord`, []any{id}, func(row Row) error {
-			var s tenant.DisposeSession
+		return tx.Query(ctx, `SELECT study_uid, patient_label, study_label, due_at, instances, bytes, outcome, correction_id
+			FROM dispose_studies WHERE job_id = ? ORDER BY ord`, []any{id}, func(row Row) error {
+			var s tenant.DisposeStudy
 			var due DBTime
 			var outcome string
-			err := row.Scan(&s.StudyUID, &s.SubjectLabel, &s.SessionLabel, &due, &s.Instances, &s.Bytes, &outcome, &s.Correction)
+			err := row.Scan(&s.StudyUID, &s.PatientLabel, &s.StudyLabel, &due, &s.Instances, &s.Bytes, &outcome, &s.Correction)
 			s.Due, s.Outcome = due.T, tenant.DisposeOutcome(outcome)
-			out.Sessions = append(out.Sessions, s)
+			out.Studies = append(out.Studies, s)
 			return err
 		})
 	})
@@ -350,29 +350,29 @@ func (k Sending) RecordDisposed(ctx context.Context, jobID, studyUID string, out
 		return err
 	}
 	if !outcome.Valid() {
-		return fault.New(fault.Invalid, "a disposed session's outcome is deleted or one of the skips")
+		return fault.New(fault.Invalid, "a disposed study's outcome is deleted or one of the skips")
 	}
 	if (outcome == tenant.DisposeDeleted) != (correction != "") {
-		return fault.New(fault.Invalid, "a session deleted names its delete, and only then")
+		return fault.New(fault.Invalid, "a study deleted names its delete, and only then")
 	}
 	if correction != "" {
 		if err := tenant.ValidateCorrectionID(correction); err != nil {
 			return err
 		}
 	}
-	return k.Host.Write(ctx, "the disposed session cannot be recorded", func(tx SendingTx) error {
-		if has, err := exists(ctx, tx, `SELECT 1 FROM dispose_sessions WHERE job_id = ? AND study_uid = ?`, jobID, studyUID); err != nil || !has {
+	return k.Host.Write(ctx, "the disposed study cannot be recorded", func(tx SendingTx) error {
+		if has, err := exists(ctx, tx, `SELECT 1 FROM dispose_studies WHERE job_id = ? AND study_uid = ?`, jobID, studyUID); err != nil || !has {
 			if err != nil {
 				return err
 			}
-			return notFound("the dispose job does not list this session")
+			return notFound("the dispose job does not list this study")
 		}
 		// An ended job's tallies are final: a cancel stops what the runner
 		// records, as it stops what it deletes.
 		if err := k.checkDisposeJobOpen(ctx, tx, jobID); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `UPDATE dispose_sessions SET outcome = ?, correction_id = ? WHERE job_id = ? AND study_uid = ? AND outcome = ''`,
+		_, err := tx.Exec(ctx, `UPDATE dispose_studies SET outcome = ?, correction_id = ? WHERE job_id = ? AND study_uid = ? AND outcome = ''`,
 			string(outcome), correction, jobID, studyUID)
 		return err
 	})

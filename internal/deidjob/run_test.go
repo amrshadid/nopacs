@@ -20,12 +20,12 @@ import (
 // errNoRandom is the failure of a source of keys a test plants.
 var errNoRandom = errors.New("the test's source of keys failed")
 
-// generatedSession archives n instances made from the MR image as
-// received into session ses-gen, in one scan.
-func (f *fixture) generatedSession(n int) {
+// generatedStudy archives n instances made from the MR image as
+// received into study stu-gen, in one series.
+func (f *fixture) generatedStudy(n int) {
 	f.t.Helper()
 	g := testkit.NewGenerator(f.t, corpus(f.t, "MR_small.dcm"))
-	s := scanFiles{label: "gen"}
+	s := seriesFiles{label: "gen"}
 	for i := range n {
 		r, _ := g.File(i, 0)
 		b, err := io.ReadAll(r)
@@ -34,7 +34,7 @@ func (f *fixture) generatedSession(n int) {
 		}
 		s.files = append(s.files, b)
 	}
-	f.archive("ses-gen", s)
+	f.archive("stu-gen", s)
 }
 
 // TestCancelEndsUnitsWithinABatch guards a cancel of a deid job while its
@@ -44,7 +44,7 @@ func (f *fixture) generatedSession(n int) {
 func TestCancelEndsUnitsWithinABatch(t *testing.T) {
 	f := newFixture(t)
 	ref := f.storeVersion("research", basicProfile())
-	f.generatedSession(3 * MaxBatch)
+	f.generatedStudy(3 * MaxBatch)
 	var seen recorded
 	canceled := make(chan struct{})
 	var job tenant.Job
@@ -57,11 +57,13 @@ func TestCancelEndsUnitsWithinABatch(t *testing.T) {
 			close(canceled)
 		}
 	})
-	job = f.createDeid(tenant.DeidDryRun, ref, "ses-gen")
+	job = f.createDeid(tenant.DeidDryRun, ref, "stu-gen")
 	s := f.start(cfg)
 	s.Poke("lab")
 	<-canceled
-	j := f.waitJob(s, job.ID, 30*time.Second, func(j tenant.Job) bool { return j.State == tenant.JobCanceled && j.Counts.ScansDone == j.Counts.Scans })
+	j := f.waitJob(s, job.ID, 30*time.Second, func(j tenant.Job) bool {
+		return j.State == tenant.JobCanceled && j.Counts.SeriesDone == j.Counts.Series
+	})
 	judged := j.Counts.InstancesSent + j.Counts.InstancesWarned + j.Counts.InstancesRefused
 	if judged == 0 || judged >= int64(3*MaxBatch) || j.Counts.InstancesRemaining() == 0 {
 		t.Fatalf("a job canceled midway counts %+v", j.Counts)
@@ -81,7 +83,7 @@ func TestStopAndRestartGoOnFromTheCursor(t *testing.T) {
 	f := newFixture(t)
 	ref := f.storeVersion("research", basicProfile())
 	const total = 3 * MaxBatch
-	f.generatedSession(total)
+	f.generatedStudy(total)
 	var first, second recorded
 	reached := make(chan struct{})
 	cfg := withJudged(f.config(), func(u string) {
@@ -90,7 +92,7 @@ func TestStopAndRestartGoOnFromTheCursor(t *testing.T) {
 			close(reached)
 		}
 	})
-	job := f.createDeid(tenant.DeidDryRun, ref, "ses-gen")
+	job := f.createDeid(tenant.DeidDryRun, ref, "stu-gen")
 	s1, err := New(cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -129,7 +131,7 @@ func TestStopAndRestartGoOnFromTheCursor(t *testing.T) {
 	// and one attempt allowed more for the one given back.
 	w, err := f.p.Work(f.ctx, tenant.JobUnitID(job.ID, "1"))
 	if err != nil || w.State != tenant.WorkDone || w.Attempt != 2 || w.MaxAttempts != tenant.JobUnitAttempts+1 {
-		t.Errorf("the scan's unit after a stop and a restart: %+v, %v", w, err)
+		t.Errorf("the series' unit after a stop and a restart: %+v, %v", w, err)
 	}
 	// Each instance tallied once, whatever was judged again.
 	tallies := f.tallies(job.ID)
@@ -147,9 +149,9 @@ func TestStopAndRestartGoOnFromTheCursor(t *testing.T) {
 func TestRetryJudgesWhatWasRefused(t *testing.T) {
 	f := newFixture(t)
 	ref := f.storeVersion("research", basicProfile())
-	names := f.rawSession()
+	names := f.rawStudy()
 	s := f.start(f.config())
-	j := f.createDeid(tenant.DeidDryRun, ref, "ses-raw")
+	j := f.createDeid(tenant.DeidDryRun, ref, "stu-raw")
 	s.Poke("lab")
 	f.waitJob(s, j.ID, 30*time.Second, ended)
 	var seen recorded
@@ -183,7 +185,7 @@ func TestRetryJudgesWhatWasRefused(t *testing.T) {
 func TestTheUIDKeyIsZeroedWhenTheUnitEnds(t *testing.T) {
 	f := newFixture(t)
 	ref := f.storeVersion("research", basicProfile())
-	f.deidSession("ses-1", ref, map[string][]string{"mr": {"MR_small.dcm"}}, nil)
+	f.deidStudy("stu-1", ref, map[string][]string{"mr": {"MR_small.dcm"}}, nil)
 	var mu sync.Mutex
 	var given [][]byte
 	cfg := f.config()
@@ -201,7 +203,7 @@ func TestTheUIDKeyIsZeroedWhenTheUnitEnds(t *testing.T) {
 	if err := s.Start(f.ctx); err != nil {
 		t.Fatal(err)
 	}
-	j := f.createDeid(tenant.DeidCheck, tenant.ProfileRef{}, "ses-1")
+	j := f.createDeid(tenant.DeidCheck, tenant.ProfileRef{}, "stu-1")
 	s.Poke("lab")
 	f.waitJob(s, j.ID, 30*time.Second, ended)
 	ctx, cancel := context.WithTimeout(f.ctx, 30*time.Second)
@@ -227,9 +229,9 @@ func TestTheUIDKeyIsZeroedWhenTheUnitEnds(t *testing.T) {
 func TestAFileTooLargeIsANote(t *testing.T) {
 	f := newFixture(t)
 	ref := f.storeVersion("research", basicProfile())
-	f.rawSession()
+	f.rawStudy()
 	s := f.start(withMaxFileBytes(f.config(), 1000))
-	j := f.createDeid(tenant.DeidDryRun, ref, "ses-raw")
+	j := f.createDeid(tenant.DeidDryRun, ref, "stu-raw")
 	s.Poke("lab")
 	j = f.waitJob(s, j.ID, 30*time.Second, ended)
 	if j.State != tenant.JobDone || j.Counts.InstancesWarned != 5 || j.Counts.InstancesRefused != 0 {
@@ -248,7 +250,7 @@ func TestAFileTooLargeIsANote(t *testing.T) {
 func TestKeysThatCannotBeMadeSpendAnAttempt(t *testing.T) {
 	f := newFixture(t)
 	ref := f.storeVersion("research", basicProfile())
-	f.rawSession()
+	f.rawStudy()
 	var tries atomic.Int64
 	cfg := withKeys(f.config(), func() (engine.Keys, error) {
 		tries.Add(1)
@@ -261,7 +263,7 @@ func TestKeysThatCannotBeMadeSpendAnAttempt(t *testing.T) {
 	if err := s.Start(f.ctx); err != nil {
 		t.Fatal(err)
 	}
-	j := f.createDeid(tenant.DeidDryRun, ref, "ses-raw")
+	j := f.createDeid(tenant.DeidDryRun, ref, "stu-raw")
 	s.Poke("lab")
 	deadline := time.Now().Add(20 * time.Second)
 	for tries.Load() == 0 && time.Now().Before(deadline) {
@@ -287,7 +289,7 @@ func TestKeysThatCannotBeMadeSpendAnAttempt(t *testing.T) {
 	}
 }
 
-// TestJobMeetsTheArchiveBetweenInstances guards a deid job over a scan from
+// TestJobMeetsTheArchiveBetweenInstances guards a deid job over a series from
 // which a correction deletes an instance after the unit read its stream,
 // before the unit reaches it: the instance is not read or judged, and is
 // refused as deleted in the archive; every other instance is judged, and
@@ -295,7 +297,7 @@ func TestKeysThatCannotBeMadeSpendAnAttempt(t *testing.T) {
 func TestJobMeetsTheArchiveBetweenInstances(t *testing.T) {
 	f := newFixture(t)
 	ref := f.storeVersion("research", basicProfile())
-	f.generatedSession(6)
+	f.generatedStudy(6)
 	var uids []string
 	for uid := range f.files {
 		uids = append(uids, uid)
@@ -307,11 +309,11 @@ func TestJobMeetsTheArchiveBetweenInstances(t *testing.T) {
 	cfg := withJudged(f.config(), func(u string) {
 		seen.add(u)
 		once.Do(func() {
-			testkit.DeleteTarget(t, f.p, f.audit(), tenant.CorrectionTarget{Subject: "sub-01", Session: "ses-gen", Scan: "gen",
+			testkit.DeleteTarget(t, f.p, f.audit(), tenant.CorrectionTarget{Patient: "pat-01", Study: "stu-gen", Series: "gen",
 				Instance: victim}, f.clock.Now())
 		})
 	})
-	job := f.createDeid(tenant.DeidDryRun, ref, "ses-gen")
+	job := f.createDeid(tenant.DeidDryRun, ref, "stu-gen")
 	s := f.start(cfg)
 	j := f.waitJob(s, job.ID, 30*time.Second, ended)
 	if _, judged := seen.n[victim]; judged {
@@ -353,7 +355,7 @@ func (n *notServed) Store(name string) (tenant.Store, error) {
 func TestUnitStopsWhenItsTenantIsNoLongerServed(t *testing.T) {
 	f := newFixture(t)
 	ref := f.storeVersion("research", basicProfile())
-	f.generatedSession(20)
+	f.generatedStudy(20)
 	tenants := &notServed{Tenants: &oneTenant{p: f.p}}
 	var seen recorded
 	stopped := make(chan struct{})
@@ -368,7 +370,7 @@ func TestUnitStopsWhenItsTenantIsNoLongerServed(t *testing.T) {
 		}
 	})
 	cfg.Tenants = tenants
-	job := f.createDeid(tenant.DeidDryRun, ref, "ses-gen")
+	job := f.createDeid(tenant.DeidDryRun, ref, "stu-gen")
 	s := f.start(cfg)
 	<-stopped
 	time.Sleep(300 * time.Millisecond)

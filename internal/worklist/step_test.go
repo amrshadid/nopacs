@@ -10,10 +10,10 @@ import (
 
 // stepJSON is a synthetic step of Table K.6-1's keys, its patient invented;
 // study is its Study Instance UID, empty for none.
-func stepJSON(study string) string {
+func stepJSON(studyUID string) string {
 	uid := ""
-	if study != "" {
-		uid = `"0020000D":{"vr":"UI","Value":["` + study + `"]},`
+	if studyUID != "" {
+		uid = `"0020000D":{"vr":"UI","Value":["` + studyUID + `"]},`
 	}
 	return `{"00080005":{"vr":"CS","Value":["ISO_IR 192"]},"00100010":{"vr":"PN","Value":[{"Alphabetic":"MÜLLER^JÖRG"}]},` +
 		`"00100020":{"vr":"LO","Value":["P004"]},"00401001":{"vr":"SH","Value":["RP004"]},` + uid +

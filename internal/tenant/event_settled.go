@@ -9,30 +9,30 @@ import (
 	"github.com/amrshadid/nopacs/internal/master"
 )
 
-// EventSessionSettled is a reception reaching an end (SessionSettled): the
+// EventStudySettled is a reception reaching an end (StudySettled): the
 // signal a platform waits for to know what an arrival of a study brought.
-const EventSessionSettled EventType = "session_settled"
+const EventStudySettled EventType = "study_settled"
 
-// MaxSettledScans is the most scans one summary lists; a reception that
-// archived into more says so (IngestSummary.ScansTruncated).
-const MaxSettledScans = 1000
+// MaxSettledSeries is the most series one summary lists; a reception that
+// archived into more says so (IngestSummary.SeriesTruncated).
+const MaxSettledSeries = 1000
 
-// MaxSessionArrivals is the most arrivals SessionIngest answers, the
-// earliest first; a session received more times says so.
-const MaxSessionArrivals = 50
+// MaxStudyArrivals is the most arrivals StudyIngest answers, the
+// earliest first; a study received more times says so.
+const MaxStudyArrivals = 50
 
-// SettledScan is what one reception did to one scan: its labels place the
-// scan, and no value read from a file is in it.
-type SettledScan struct {
-	// Label is the scan's label.
+// SettledSeries is what one reception did to one series: its labels place the
+// series, and no value read from a file is in it.
+type SettledSeries struct {
+	// Label is the series' label.
 	Label string `json:"label"`
 	// InstancesArchivedNow is how many instances the reception confirmed
-	// in the scan.
+	// in the series.
 	InstancesArchivedNow int64 `json:"instances_archived_now"`
-	// InstancesInScanNow is how many instances the scan holds, whichever
+	// InstancesInSeriesNow is how many instances the series holds, whichever
 	// arrival brought them.
-	InstancesInScanNow int64 `json:"instances_in_scan_now"`
-	// Bytes are the bytes the reception archived into the scan.
+	InstancesInSeriesNow int64 `json:"instances_in_series_now"`
+	// Bytes are the bytes the reception archived into the series.
 	Bytes int64 `json:"bytes"`
 }
 
@@ -45,13 +45,13 @@ type QuarantineCount struct {
 }
 
 // IngestSummary is what a reception brought, read from its own rows: the
-// scans it archived into and the files it quarantined by reason.
+// series it archived into and the files it quarantined by reason.
 type IngestSummary struct {
-	// Scans are the scans it confirmed instances in, by scan id (the
-	// order they were made), at most MaxSettledScans.
-	Scans []SettledScan `json:"scans"`
-	// ScansTruncated says there were more scans than Scans lists.
-	ScansTruncated bool `json:"scans_truncated"`
+	// Series are the series it confirmed instances in, by series id (the
+	// order they were made), at most MaxSettledSeries.
+	Series []SettledSeries `json:"series"`
+	// SeriesTruncated says there were more series than Series lists.
+	SeriesTruncated bool `json:"series_truncated"`
 	// Quarantined are the files it quarantined, by reason code in byte
 	// order, each reason once.
 	Quarantined []QuarantineCount `json:"quarantined"`
@@ -64,22 +64,22 @@ type IngestSummary struct {
 	// ProfileVersion is the version of Profile.
 	ProfileVersion int32 `json:"profile_version"`
 	// MPPS is what the study's latest MPPS said: a platform that receives
-	// MPPS waits for its session_completed, one without keeps to the quiet
+	// MPPS waits for its study_completed, one without keeps to the quiet
 	// period.
 	MPPS MPPSSummary `json:"mpps"`
 }
 
 // validate returns an Invalid error unless s holds only what a summary may.
 func (s IngestSummary) validate() error {
-	if len(s.Scans) > MaxSettledScans {
-		return invalid("a summary lists at most " + strconv.Itoa(MaxSettledScans) + " scans")
+	if len(s.Series) > MaxSettledSeries {
+		return invalid("a summary lists at most " + strconv.Itoa(MaxSettledSeries) + " series")
 	}
-	for _, sc := range s.Scans {
+	for _, sc := range s.Series {
 		if !label.Valid(sc.Label) {
 			return invalid("an event's labels are valid labels")
 		}
-		if sc.InstancesArchivedNow < 0 || sc.InstancesInScanNow < 0 || sc.Bytes < 0 {
-			return invalid("a scan's counts are not negative")
+		if sc.InstancesArchivedNow < 0 || sc.InstancesInSeriesNow < 0 || sc.Bytes < 0 {
+			return invalid("a series' counts are not negative")
 		}
 	}
 	for _, q := range s.Quarantined {
@@ -102,13 +102,13 @@ func (s IngestSummary) validate() error {
 	return nil
 }
 
-// SessionSettled is a reception reaching an end, the contract's message of
+// StudySettled is a reception reaching an end, the contract's message of
 // that name: written with the step that ended it, so a platform that reads
 // the feed learns, once per arrival, what the arrival brought and how it
 // ended. "Settled" is quiet, not whole: a sender that pauses past the quiet
 // period makes a later arrival, which says FirstArrival false. It carries
 // labels, codes, ids and counts, never a UID, a Patient ID or a name.
-type SessionSettled struct {
+type StudySettled struct {
 	// Reception is the reception's id.
 	Reception string `json:"reception"`
 	// Receiver names the receiver it arrived at.
@@ -117,21 +117,21 @@ type SessionSettled struct {
 	Arrival int `json:"arrival"`
 	// FirstArrival is true for the study's first arrival at the tenant.
 	FirstArrival bool `json:"first_arrival"`
-	// SubjectLabel and SessionLabel are its labels, empty for a reception
+	// PatientLabel and StudyLabel are its labels, empty for a reception
 	// that ended before it was identified (every file quarantined).
-	SubjectLabel string `json:"subject_label"`
-	// SessionLabel is its session's label.
-	SessionLabel string `json:"session_label"`
-	// SubjectID and SessionID are the ids of the subject and the session
+	PatientLabel string `json:"patient_label"`
+	// StudyLabel is its study's label.
+	StudyLabel string `json:"study_label"`
+	// PatientID and StudyID are the ids of the patient and the study
 	// the labels name, empty when the catalog holds none when the event is
 	// written (the store fills them, FillEventIDs).
-	SubjectID string `json:"subject_id,omitempty"`
-	SessionID string `json:"session_id,omitempty"`
+	PatientID string `json:"patient_id,omitempty"`
+	StudyID   string `json:"study_id,omitempty"`
 	// State is the end it reached: done, quarantined or failed.
 	State reception.State `json:"state"`
 	// Counts are its totals at the end.
 	Counts EventCounts `json:"counts"`
-	// IngestSummary is the scans it archived into and what it quarantined.
+	// IngestSummary is the series it archived into and what it quarantined.
 	IngestSummary
 	// RetryOf is the failed reception it runs again, empty unless made by
 	// RetryReception.
@@ -139,11 +139,11 @@ type SessionSettled struct {
 }
 
 // EventType implements EventPayload.
-func (*SessionSettled) EventType() EventType { return EventSessionSettled }
+func (*StudySettled) EventType() EventType { return EventStudySettled }
 
 // validate implements EventPayload.
-func (p *SessionSettled) validate() error {
-	if err := validateEventIDs(p.SubjectID, p.SessionID, ""); err != nil {
+func (p *StudySettled) validate() error {
+	if err := validateEventIDs(p.PatientID, p.StudyID, ""); err != nil {
 		return err
 	}
 	if err := master.ValidateID("reception id", p.Reception); err != nil {
@@ -158,7 +158,7 @@ func (p *SessionSettled) validate() error {
 	if !slices.Contains([]reception.State{reception.Done, reception.Quarantined, reception.Failed}, p.State) {
 		return invalid("a settled reception ended as done, quarantined or failed")
 	}
-	for _, l := range []string{p.SubjectLabel, p.SessionLabel} {
+	for _, l := range []string{p.PatientLabel, p.StudyLabel} {
 		if l != "" && !label.Valid(l) {
 			return invalid("an event's labels are valid labels")
 		}
@@ -179,39 +179,39 @@ func (p *SessionSettled) validate() error {
 	return nil
 }
 
-// SessionSettledEvent returns the event of a reception that has reached an
+// StudySettledEvent returns the event of a reception that has reached an
 // end, with what it brought, at the time of its last step. A reception not
 // at an end has no such event.
-func SessionSettledEvent(r Reception, s IngestSummary) (EventRecord, error) {
-	if s.Scans == nil {
-		s.Scans = []SettledScan{}
+func StudySettledEvent(r Reception, s IngestSummary) (EventRecord, error) {
+	if s.Series == nil {
+		s.Series = []SettledSeries{}
 	}
 	if s.Quarantined == nil {
 		s.Quarantined = []QuarantineCount{}
 	}
-	return NewEvent(&SessionSettled{
+	return NewEvent(&StudySettled{
 		Reception: r.ID, Receiver: r.Receiver, Arrival: r.Arrival, FirstArrival: r.Arrival == 1,
-		SubjectLabel: r.SubjectLabel, SessionLabel: r.SessionLabel, State: r.State, Counts: EventCounts(r.Counts),
+		PatientLabel: r.PatientLabel, StudyLabel: r.StudyLabel, State: r.State, Counts: EventCounts(r.Counts),
 		IngestSummary: s, RetryOf: r.RetryOf,
 	}, r.StepTime)
 }
 
-// SessionArrival is one arrival of a session as SessionIngest answers it: the
+// StudyArrival is one arrival of a study as StudyIngest answers it: the
 // reception, where it is, and what it brought so far.
-type SessionArrival struct {
+type StudyArrival struct {
 	// Reception is the reception as the store keeps it.
 	Reception Reception
 	// Summary is what it brought; for one in progress, so far.
 	Summary IngestSummary
 }
 
-// SessionIngest is every arrival of a session, the earliest first, as the
+// StudyIngest is every arrival of a study, the earliest first, as the
 // read of a study's completion answers.
-type SessionIngest struct {
-	// Arrivals are the receptions of the session's study, at most
-	// MaxSessionArrivals.
-	Arrivals []SessionArrival
-	// Truncated says the session was received more times than Arrivals
+type StudyIngest struct {
+	// Arrivals are the receptions of the study's Study Instance UID, at most
+	// MaxStudyArrivals.
+	Arrivals []StudyArrival
+	// Truncated says the study was received more times than Arrivals
 	// lists.
 	Truncated bool
 }

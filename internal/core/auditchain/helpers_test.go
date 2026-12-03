@@ -51,7 +51,7 @@ func testEntries(first uint64, n int) []Entry {
 			RemoteAddress: "192.0.2." + s + ":4" + s,
 			Method:        "/nopacs.v1.TenantService/GetTenant",
 			TenantName:    "lab1",
-			Object:        "subject/SUBJ" + s,
+			Object:        "patient/SUBJ" + s,
 			Outcome:       outcomes[i%3],
 			RequestID:     "req-" + s,
 		}

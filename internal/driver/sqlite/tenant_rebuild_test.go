@@ -63,7 +63,7 @@ func TestRebuildShadowFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if prog.Job != "rb-1" || prog.Scans != 0 {
+	if prog.Job != "rb-1" || prog.Series != 0 {
 		t.Fatalf("the shadow prepared is %+v", prog)
 	}
 	info, err := os.Stat(shadow)
@@ -181,17 +181,17 @@ func TestRebuildDropLeavesAnotherJobsShadow(t *testing.T) {
 	}
 }
 
-// benchSessions is how many sessions the compare benchmark's catalog
-// holds, each of one scan of one instance, of a subject of its own.
-const benchSessions = 8000
+// benchStudies is how many studies the compare benchmark's catalog
+// holds, each of one series of one instance, of a patient of its own.
+const benchStudies = 8000
 
 // BenchmarkRebuildCompare measures CompareCatalog over a catalog of
-// benchSessions sessions and a shadow equal to it, the tables that name a
-// row by its reference (session_modalities, reception_scans) among them.
+// benchStudies studies and a shadow equal to it, the tables that name a
+// row by its reference (study_modalities, reception_series) among them.
 func BenchmarkRebuildCompare(b *testing.B) {
 	ctx := context.Background()
 	ts, path := rebuildTenant(b)
-	n := fmt.Sprint(benchSessions)
+	n := fmt.Sprint(benchStudies)
 	live, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(10000)")
 	if err != nil {
 		b.Fatal(err)
@@ -201,23 +201,23 @@ func BenchmarkRebuildCompare(b *testing.B) {
 	live.SetMaxOpenConns(1)
 	gen := `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ` + n + `) `
 	for _, s := range []string{
-		gen + `INSERT INTO subjects (id, label, folded, created, session_count, instance_count, bytes, updated, ref)
-			SELECT i, 'sub-' || i, 'sub-' || i, 1, 1, 1, 10, 1, printf('sub_%016d', i) FROM n`,
-		gen + `INSERT INTO sessions (id, study_uid, subject_id, label, folded, storage, created, subject_label, subject_folded, study_date,
-			receiver, scan_count, instance_count, bytes, updated, route, ref, subject_ref)
-			SELECT i, '1.2.' || i, i, 'ses-1', 'ses-1', 'store', 1, 'sub-' || i, 'sub-' || i, '', '', 1, 1, 10, 1, '',
-			printf('ses_%016d', i), printf('sub_%016d', i) FROM n`,
-		gen + `INSERT INTO scans (id, session_id, series_uid, label, folded, instances, bytes, manifest_sha256, created, updated,
-			subject_label, subject_folded, session_label, session_folded, storage, modality, series_description, description_folded,
-			series_number, receiver, study_uid, ref, session_ref, subject_ref)
-			SELECT i, i, '1.3.' || i, 'scan-1', 'scan-1', 1, 10, NULL, 1, 1, 'sub-' || i, 'sub-' || i, 'ses-1', 'ses-1', 'store', 'CT',
-			'', '', NULL, '', '1.2.' || i, printf('scn_%016d', i), printf('ses_%016d', i), printf('sub_%016d', i) FROM n`,
-		gen + `INSERT INTO instances (scan_id, sop_instance_uid, reception_id, sha256, archived_sha256, storage_key, byte_offset,
+		gen + `INSERT INTO patients (id, label, folded, created, study_count, instance_count, bytes, updated, ref)
+			SELECT i, 'pat-' || i, 'pat-' || i, 1, 1, 1, 10, 1, printf('pat_%016d', i) FROM n`,
+		gen + `INSERT INTO studies (id, study_uid, patient_id, label, folded, storage, created, patient_label, patient_folded, study_date,
+			receiver, series_count, instance_count, bytes, updated, route, ref, patient_ref)
+			SELECT i, '1.2.' || i, i, 'stu-1', 'stu-1', 'store', 1, 'pat-' || i, 'pat-' || i, '', '', 1, 1, 10, 1, '',
+			printf('stu_%016d', i), printf('pat_%016d', i) FROM n`,
+		gen + `INSERT INTO series (id, study_id, series_uid, label, folded, instances, bytes, manifest_sha256, created, updated,
+			patient_label, patient_folded, study_label, study_folded, storage, modality, series_description, description_folded,
+			series_number, receiver, study_uid, ref, study_ref, patient_ref)
+			SELECT i, i, '1.3.' || i, 'ser-1', 'ser-1', 1, 10, NULL, 1, 1, 'pat-' || i, 'pat-' || i, 'stu-1', 'stu-1', 'store', 'CT',
+			'', '', NULL, '', '1.2.' || i, printf('ser_%016d', i), printf('stu_%016d', i), printf('pat_%016d', i) FROM n`,
+		gen + `INSERT INTO instances (series_id, sop_instance_uid, reception_id, sha256, archived_sha256, storage_key, byte_offset,
 			byte_length, size, held_at, profile_version_id) SELECT i, '1.4.' || i, 'rc1', zeroblob(32), NULL, '', 0, 10, 10, 1, NULL FROM n`,
-		gen + `INSERT INTO session_modalities (session_id, modality, created) SELECT i, 'CT', 1 FROM n`,
-		gen + `INSERT INTO reception_scans (reception_id, scan_id, instances, bytes) SELECT 'rc1', i, 1, 10 FROM n`,
+		gen + `INSERT INTO study_modalities (study_id, modality, created) SELECT i, 'CT', 1 FROM n`,
+		gen + `INSERT INTO reception_series (reception_id, series_id, instances, bytes) SELECT 'rc1', i, 1, 10 FROM n`,
 		`INSERT INTO storage_totals (storage, bytes) VALUES ('store', ` + n + `0)`,
-		`UPDATE catalog_totals SET subjects = ` + n + `, sessions = ` + n + `, scans = ` + n + `, instances = ` + n,
+		`UPDATE catalog_totals SET patients = ` + n + `, studies = ` + n + `, series = ` + n + `, instances = ` + n,
 	} {
 		if _, err := live.Exec(s); err != nil {
 			b.Fatalf("%s: %v", s, err)

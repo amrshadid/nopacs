@@ -80,7 +80,7 @@ func receiveWithTenantKey(t *testing.T, f *placeFixture, receiver string, files 
 // attribute that is not a standard element's, and a value empty, too long
 // or not a UID where the attribute's VR is UI, refused; the answer's code
 // is the tenant's keyed hash of the value, its padding removed, and the
-// subject label scanner1 gives it is the label of the subject archived
+// patient label scanner1 gives it is the label of the patient archived
 // from a file with that Patient ID, which the catalog holds; a lookup
 // table's code for the value is answered; the audit entry names the
 // attribute, never the value, and no entry of the tenant's log or line of
@@ -95,12 +95,12 @@ func testCode(t *testing.T) {
 		t.Fatal(err)
 	}
 	code := hasher.Hash([]byte(ctID))
-	held := mustCall[*v1.ListSubjectsResponse](t, "subjects", call(f.as(local).catalog.ListSubjects, &v1.ListSubjectsRequest{Tenant: "lab1"})).GetSubjects()
-	if len(held) != 1 || held[0].GetLabel() != "sub-"+code {
-		t.Fatalf("the archive's subjects: %v, want sub-%s", held, code)
+	held := mustCall[*v1.ListPatientsResponse](t, "patients", call(f.as(local).catalog.ListPatients, &v1.ListPatientsRequest{Tenant: "lab1"})).GetPatients()
+	if len(held) != 1 || held[0].GetLabel() != "pat-"+code {
+		t.Fatalf("the archive's patients: %v, want pat-%s", held, code)
 	}
 	if _, err := f.pipelineOf("lab1").(tenant.LookupTables).AssignLookupCodes(ctx,
-		[]tenant.LookupKey{{Table: "subjects", Key: code}}, f.now()); err != nil {
+		[]tenant.LookupKey{{Table: "patients", Key: code}}, f.now()); err != nil {
 		t.Fatal(err)
 	}
 	f.run(t, []tcase{
@@ -114,24 +114,24 @@ func testCode(t *testing.T) {
 		{name: "too long", as: f.lab1Admin, call: codeOf("", strings.Repeat("1", 1025)), code: connect.CodeInvalidArgument, msg: "value"},
 		{name: "not a UID", as: f.lab1Admin, call: codeOf("StudyInstanceUID", "not-a-uid"), code: connect.CodeInvalidArgument, msg: "UID"},
 		{name: "admin, with padding", as: f.lab1Admin, call: codeOf("", ctID+"  "),
-			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: "00100020", details: map[string]string{"subjects": "1", "lookups": "1"}},
+			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: "00100020", details: map[string]string{"patients": "1", "lookups": "1"}},
 			check: func(t *testing.T, o outcome) {
 				res := o.res.(*v1.CodeResponse)
 				if res.GetCode() != code || res.GetAttribute() != "00100020" {
 					t.Errorf("code %q of %s, want %q", res.GetCode(), res.GetAttribute(), code)
 				}
-				s := res.GetSubjects()
-				if len(s) != 1 || s[0].GetReceiver() != "scanner1" || s[0].GetSubjectLabel() != held[0].GetLabel() || !s[0].GetHeld() {
-					t.Errorf("subjects %v, want scanner1's %s, held", s, held[0].GetLabel())
+				s := res.GetPatients()
+				if len(s) != 1 || s[0].GetReceiver() != "scanner1" || s[0].GetPatientLabel() != held[0].GetLabel() || !s[0].GetHeld() {
+					t.Errorf("patients %v, want scanner1's %s, held", s, held[0].GetLabel())
 				}
-				if l := res.GetLookups(); len(l) != 1 || l[0].GetTable() != "subjects" || l[0].GetCode() != "1" {
+				if l := res.GetLookups(); len(l) != 1 || l[0].GetTable() != "patients" || l[0].GetCode() != "1" {
 					t.Errorf("lookups %v", l)
 				}
 			}},
 		{name: "a value never archived", as: f.lab1Admin, call: codeOf("PatientID", "NOBODY-1"),
 			check: func(t *testing.T, o outcome) {
 				res := o.res.(*v1.CodeResponse)
-				if s := res.GetSubjects(); len(s) != 1 || s[0].GetHeld() || len(res.GetLookups()) != 0 {
+				if s := res.GetPatients(); len(s) != 1 || s[0].GetHeld() || len(res.GetLookups()) != 0 {
 					t.Errorf("a value never archived: %v", res)
 				}
 			}},
@@ -225,22 +225,22 @@ func testImportLookupCodes(t *testing.T) {
 	f := newFixture(t)
 	e := func(v, c string) *v1.LookupEntry { return &v1.LookupEntry{Value: v, Code: c} }
 	f.run(t, []tcase{
-		{name: "operator", as: f.lab1Operator, call: importCodes("subjects", e(ctID, "P001")), code: connect.CodePermissionDenied},
-		{name: "a malformed table", as: f.lab1Admin, call: importCodes("Subjects", e(ctID, "P001")), code: connect.CodeInvalidArgument, msg: "table"},
-		{name: "no entry", as: f.lab1Admin, call: importCodes("subjects"), code: connect.CodeInvalidArgument, msg: "entries"},
-		{name: "a code in lower case", as: f.lab1Admin, call: importCodes("subjects", e(ctID, "p001")), code: connect.CodeInvalidArgument, msg: "entry 1 code"},
-		{name: "an empty value", as: f.lab1Admin, call: importCodes("subjects", e(ctID, "P001"), e(" ", "P002")), code: connect.CodeInvalidArgument, msg: "entry 2 value"},
-		{name: "a value given two codes", as: f.lab1Admin, call: importCodes("subjects", e(ctID, "P001"), e(ctID+" ", "P002")), code: connect.CodeInvalidArgument, msg: "entry 2"},
-		{name: "admin", as: f.lab1Admin, call: importCodes("subjects", e(ctID, "P001"), e("OTHER-2", "P002"), e(ctID, "P001")),
-			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: "subjects", details: map[string]string{"entries": "2", "added": "2", "unchanged": "0"}},
+		{name: "operator", as: f.lab1Operator, call: importCodes("patients", e(ctID, "P001")), code: connect.CodePermissionDenied},
+		{name: "a malformed table", as: f.lab1Admin, call: importCodes("Patients", e(ctID, "P001")), code: connect.CodeInvalidArgument, msg: "table"},
+		{name: "no entry", as: f.lab1Admin, call: importCodes("patients"), code: connect.CodeInvalidArgument, msg: "entries"},
+		{name: "a code in lower case", as: f.lab1Admin, call: importCodes("patients", e(ctID, "p001")), code: connect.CodeInvalidArgument, msg: "entry 1 code"},
+		{name: "an empty value", as: f.lab1Admin, call: importCodes("patients", e(ctID, "P001"), e(" ", "P002")), code: connect.CodeInvalidArgument, msg: "entry 2 value"},
+		{name: "a value given two codes", as: f.lab1Admin, call: importCodes("patients", e(ctID, "P001"), e(ctID+" ", "P002")), code: connect.CodeInvalidArgument, msg: "entry 2"},
+		{name: "admin", as: f.lab1Admin, call: importCodes("patients", e(ctID, "P001"), e("OTHER-2", "P002"), e(ctID, "P001")),
+			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: "patients", details: map[string]string{"entries": "2", "added": "2", "unchanged": "0"}},
 			check: func(t *testing.T, o outcome) {
 				if res := o.res.(*v1.ImportLookupCodesResponse); res.GetAdded() != 2 || res.GetUnchanged() != 0 || res.GetCodes() != 2 {
 					t.Errorf("import %v", res)
 				}
 			}},
-		{name: "a value coded otherwise", as: f.lab1Admin, call: importCodes("subjects", e("NEW-3", "P003"), e("OTHER-2", "P009"), e("NEW-4", "P001")),
+		{name: "a value coded otherwise", as: f.lab1Admin, call: importCodes("patients", e("NEW-3", "P003"), e("OTHER-2", "P009"), e("NEW-4", "P001")),
 			code: connect.CodeFailedPrecondition, msg: "2 of the entries conflict",
-			audit: &wantAudit{log: "lab1", outcome: master.OutcomeFailed, object: "subjects", details: map[string]string{"entries": "3", "conflicts": "2"}},
+			audit: &wantAudit{log: "lab1", outcome: master.OutcomeFailed, object: "patients", details: map[string]string{"entries": "3", "conflicts": "2"}},
 			check: func(t *testing.T, o outcome) {
 				if strings.Contains(o.message(), "entry") {
 					t.Errorf("a conflict names an entry: %s", o.message())
@@ -252,7 +252,7 @@ func testImportLookupCodes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, found, _ := p.LookupCode(ctx, tenant.LookupKey{Table: "subjects", Key: hasher.Hash([]byte("NEW-3"))}); found {
+	if _, found, _ := p.LookupCode(ctx, tenant.LookupKey{Table: "patients", Key: hasher.Hash([]byte("NEW-3"))}); found {
 		t.Error("a refused import stored an entry before the one refused")
 	}
 	f.flush()
@@ -267,8 +267,8 @@ func testImportLookupCodes(t *testing.T) {
 	// The engine with the tenant's keys and tables: an imported value is
 	// coded, a value not imported is held for its missing code.
 	doc := basicDocument()
-	doc.Rules = []*v1.ProfileRule{{Name: "code-subject", Selector: &v1.ProfileSelector{Kind: &v1.ProfileSelector_Keyword{Keyword: "PatientID"}},
-		Action: &v1.ProfileAction{Kind: &v1.ProfileAction_Lookup{Lookup: &v1.LookupAction{Table: "subjects", OnMissing: v1.LookupMissing_LOOKUP_MISSING_QUARANTINE}}}}}
+	doc.Rules = []*v1.ProfileRule{{Name: "code-patient", Selector: &v1.ProfileSelector{Kind: &v1.ProfileSelector_Keyword{Keyword: "PatientID"}},
+		Action: &v1.ProfileAction{Kind: &v1.ProfileAction_Lookup{Lookup: &v1.LookupAction{Table: "patients", OnMissing: v1.LookupMissing_LOOKUP_MISSING_QUARANTINE}}}}}
 	v, err := profile.New("coded", 1, doc, profile.Shipped())
 	if err != nil {
 		t.Fatal(err)
@@ -332,7 +332,7 @@ func (l tenantLookups) Assign(ctx context.Context, keys []engine.LookupKey) ([]s
 // each table with its count, by name, and nothing else.
 func testListLookupTables(t *testing.T) {
 	f := newFixture(t)
-	mustCall[*v1.ImportLookupCodesResponse](t, "import", importCodes("subjects", &v1.LookupEntry{Value: "A-1", Code: "S1"}, &v1.LookupEntry{Value: "A-2", Code: "S2"})(f.as(f.lab1Admin)))
+	mustCall[*v1.ImportLookupCodesResponse](t, "import", importCodes("patients", &v1.LookupEntry{Value: "A-1", Code: "S1"}, &v1.LookupEntry{Value: "A-2", Code: "S2"})(f.as(f.lab1Admin)))
 	mustCall[*v1.ImportLookupCodesResponse](t, "import", importCodes("accessions", &v1.LookupEntry{Value: "X-1", Code: "AC1"})(f.as(f.lab1Admin)))
 	list := func(size int32) func(clients) outcome {
 		return func(c clients) outcome {
@@ -343,7 +343,7 @@ func testListLookupTables(t *testing.T) {
 		{name: "reader", as: f.lab1Reader, call: list(0), code: connect.CodePermissionDenied},
 		{name: "operator", as: f.lab1Operator, call: list(0), audit: inTenant("lab1", master.OutcomeDone), check: func(t *testing.T, o outcome) {
 			ts := o.res.(*v1.ListLookupTablesResponse).GetTables()
-			if len(ts) != 2 || ts[0].GetName() != "accessions" || ts[0].GetCodes() != 1 || ts[1].GetName() != "subjects" || ts[1].GetCodes() != 2 {
+			if len(ts) != 2 || ts[0].GetName() != "accessions" || ts[0].GetCodes() != 1 || ts[1].GetName() != "patients" || ts[1].GetCodes() != 2 {
 				t.Errorf("tables %v", ts)
 			}
 		}},
@@ -432,7 +432,7 @@ func testDescribeProfile(t *testing.T) {
 // TestInstanceMetadataNamesItsProfile guards the profile version an
 // instance's metadata answers: an instance archived by a receiver that
 // de-identifies is answered with the version that made it (and its line
-// of the scan's metadata file, whose checksum is of the de-identified
+// of the series' metadata file, whose checksum is of the de-identified
 // bytes, is accepted), while one archived as received names none.
 func TestInstanceMetadataNamesItsProfile(t *testing.T) {
 	f := newPlaceFixture(t)
@@ -442,19 +442,19 @@ func TestInstanceMetadataNamesItsProfile(t *testing.T) {
 	deid.Deidentification = &v1.Receiver_Profile{Profile: &v1.ProfileVersionRef{Name: "research", Version: 1}}
 	mustCall[*v1.CreateReceiverResponse](t, "add deid1", createReceiver("lab1", deid)(f.as(local)))
 	receiveWithTenantKey(t, f, "deid1", corpusFile(t, "ct5n-2062.dcm"))
-	scans := mustCall[*v1.ListScansResponse](t, "scans", call(f.as(local).catalog.ListScans, &v1.ListScansRequest{Tenant: "lab1"})).GetScans()
-	if len(scans) != 1 {
-		t.Fatalf("%d scans", len(scans))
+	seriesList := mustCall[*v1.ListSeriesResponse](t, "series", call(f.as(local).catalog.ListSeries, &v1.ListSeriesRequest{Tenant: "lab1"})).GetSeries()
+	if len(seriesList) != 1 {
+		t.Fatalf("%d series", len(seriesList))
 	}
-	s := scans[0]
+	s := seriesList[0]
 	md := f.as(f.lab1Reader).metadata
-	res := mustCall[*v1.GetScanMetadataResponse](t, "metadata", call(md.GetScanMetadata, &v1.GetScanMetadataRequest{Tenant: "lab1",
-		SubjectLabel: s.GetSubjectLabel(), SessionLabel: s.GetSessionLabel(), ScanLabel: s.GetLabel()}))
+	res := mustCall[*v1.GetSeriesMetadataResponse](t, "metadata", call(md.GetSeriesMetadata, &v1.GetSeriesMetadataRequest{Tenant: "lab1",
+		PatientLabel: s.GetPatientLabel(), StudyLabel: s.GetStudyLabel(), SeriesLabel: s.GetLabel()}))
 	if ins := res.GetInstances(); len(ins) != 1 || ins[0].GetProfile().GetName() != "research" || ins[0].GetProfile().GetVersion() != 1 {
 		t.Errorf("the instance's metadata: %v", ins)
 	}
 	one := mustCall[*v1.GetInstanceMetadataResponse](t, "instance", call(md.GetInstanceMetadata, &v1.GetInstanceMetadataRequest{Tenant: "lab1",
-		SubjectLabel: s.GetSubjectLabel(), SessionLabel: s.GetSessionLabel(), ScanLabel: s.GetLabel(), InstanceId: res.GetInstances()[0].GetInstanceId()}))
+		PatientLabel: s.GetPatientLabel(), StudyLabel: s.GetStudyLabel(), SeriesLabel: s.GetLabel(), InstanceId: res.GetInstances()[0].GetInstanceId()}))
 	if one.GetInstance().GetProfile().GetName() != "research" {
 		t.Errorf("GetInstanceMetadata: %v", one.GetInstance().GetProfile())
 	}

@@ -21,20 +21,20 @@ func (a *app) newDownload() *cobra.Command {
 	var parallel int
 	var set downloadSet
 	cmd := &cobra.Command{
-		Use:   "download <tenant> [<subject>[/<session>[/<scan>]]...] --to <dir> [--refs-file F | scan filters] [--parallel N] [--limit-rate R] [--selection F] [--layout bagit]",
-		Short: "Download chosen subjects, sessions or scans, checked as they arrive",
+		Use:   "download <tenant> [<patient>[/<study>[/<series>]]...] --to <dir> [--refs-file F | series filters] [--parallel N] [--limit-rate R] [--selection F] [--layout bagit]",
+		Short: "Download chosen patients, studies or series, checked as they arrive",
 		Long: `Download the DICOM files of a chosen set, each as it was archived, byte for byte.
 
-The set is any mix of: references after the tenant (a subject, one session of
-it, or one scan), a file of references (--refs-file, one per line, - for
-standard input), the scans a filter selects (--modality, --description-prefix,
---receiver, --archived-since, --archived-until: the filters of catalog scans,
+The set is any mix of: references after the tenant (a patient, one study of
+it, or one series), a file of references (--refs-file, one per line, - for
+standard input), the series a filter selects (--modality, --description-prefix,
+--receiver, --archived-since, --archived-until: the filters of catalog series,
 over the whole tenant), or, to resume, the references a --selection file from
 an earlier run holds. A file that two references name is fetched once.
 
 Layout: every file is written to
-<dir>/<subject>/<session>/<scan>/<instance id>.dcm, under the labels the
-archive holds, so two scans never share a directory. Directories are made
+<dir>/<patient>/<study>/<series>/<instance id>.dcm, under the labels the
+archive holds, so two series never share a directory. Directories are made
 private to you (0700) and files too (0600), since they hold what the senders
 sent. With --layout bagit the directory is a BagIt bag (RFC 8493): the files
 under data/, bagit.txt, bag-info.txt, manifest-sha256.txt (the SHA-256 the
@@ -48,7 +48,7 @@ match is removed, named on standard error, and the command exits 1 after the
 rest are done.
 
 Parallel: --parallel streams (default 4, at most 16) run at once, each a run of
-consecutive files of one scan. The server refuses a caller past its own bound
+consecutive files of one series. The server refuses a caller past its own bound
 (the setting read.per-caller) instead of queueing it; this command then waits,
 with growing pauses, holds fewer streams, and tries one more after a quiet
 stretch, so it settles at what the server allows instead of failing.
@@ -69,11 +69,11 @@ on a terminal; --quiet turns it off. --progress json writes one JSON document
 per line to standard error instead, for a program that drives the command (see
 the command line page of the documentation for its fields). The result is on
 standard output. Needs the reader role on the tenant.`,
-		Example: `  nopacs download lab1 sub-3f9a --to ./out
-  nopacs download lab1 sub-3f9a/ses-81c2/scan-07d4 --to ./out --quiet
-  nopacs download lab1 --refs-file scans.txt --to ./out --parallel 8 --selection ./out.selection.json
+		Example: `  nopacs download lab1 pat-3f9a --to ./out
+  nopacs download lab1 pat-3f9a/stu-81c2/ser-07d4 --to ./out --quiet
+  nopacs download lab1 --refs-file series.txt --to ./out --parallel 8 --selection ./out.selection.json
   nopacs download lab1 --modality MR --archived-since 30d --to ./mr --limit-rate 50MiB
-  nopacs download lab1 sub-3f9a --to ./bag --layout bagit --progress json`,
+  nopacs download lab1 pat-3f9a --to ./bag --layout bagit --progress json`,
 		Args: rangeArgs(1, 100000),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			if strings.TrimSpace(to) == "" {
@@ -125,7 +125,7 @@ standard output. Needs the reader role on the tenant.`,
 	cmd.Flags().BoolVar(&quiet, "quiet", false, "show no progress on standard error (the same as --progress none)")
 	cmd.Flags().IntVar(&parallel, "parallel", download.DefaultParallel, fmt.Sprintf("how many streams to hold open at once, from 1 to %d; lowered by itself when the server refuses one", download.MaxParallel))
 	cmd.Flags().StringVar(&rate, "limit-rate", "", "the most bytes per second all streams receive together, such as 10MiB (default: no bound)")
-	cmd.Flags().StringVar(&layout, "layout", "plain", "plain: <subject>/<session>/<scan>/<id>.dcm under --to; bagit: a BagIt bag (RFC 8493) in --to")
+	cmd.Flags().StringVar(&layout, "layout", "plain", "plain: <patient>/<study>/<series>/<id>.dcm under --to; bagit: a BagIt bag (RFC 8493) in --to")
 	cmd.Flags().StringVar(&progress, "progress", "auto", "auto (a line on a terminal), text, json (one JSON document per line on standard error) or none")
 	_ = cmd.RegisterFlagCompletionFunc("layout", cobra.FixedCompletions([]string{"plain", "bagit"}, cobra.ShellCompDirectiveNoFileComp))
 	_ = cmd.RegisterFlagCompletionFunc("progress", cobra.FixedCompletions([]string{"auto", "text", "json", "none"}, cobra.ShellCompDirectiveNoFileComp))

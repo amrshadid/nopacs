@@ -35,7 +35,7 @@ func TestMemoryIsBoundedWhateverTheFileSize(t *testing.T) {
 			f := newFixture(t)
 			f.inst.plain = true
 			files := generated(t, 1, size)
-			f.archive("ses-1", scanFiles{"mr", files})
+			f.archive("stu-1", seriesFiles{"mr", files})
 			uid := uidOf(t, files[0])
 			var want [32]byte
 			var got func() [32]byte
@@ -74,7 +74,7 @@ func TestMemoryIsBoundedWhateverTheFileSize(t *testing.T) {
 			// the heap's peak is near what is live.
 			delete(f.files, uid)
 			defer debug.SetGCPercent(debug.SetGCPercent(10))
-			job := f.createJob("peer", "ses-1")
+			job := f.createJob("peer", "stu-1")
 			runtime.GC()
 			var m runtime.MemStats
 			runtime.ReadMemStats(&m)

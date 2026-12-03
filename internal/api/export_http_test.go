@@ -137,14 +137,14 @@ func searchKeys(t *testing.T, f *placeFixture, c caller, level v1.SearchLevel, c
 	t.Helper()
 	r := mustCall[*v1.SearchResponse](t, "Search", call(f.as(c).search.Search, &v1.SearchRequest{Tenant: "lab1", Level: level, Query: cond, PageSize: 1000, Count: true}))
 	var out []string
-	for _, s := range r.GetSubjects() {
-		out = append(out, subjectKey(s))
+	for _, s := range r.GetPatients() {
+		out = append(out, patientKey(s))
 	}
-	for _, s := range r.GetSessions() {
-		out = append(out, sessionKey(s))
+	for _, s := range r.GetStudies() {
+		out = append(out, studyKey(s))
 	}
-	for _, s := range r.GetScans() {
-		out = append(out, scanKey(s))
+	for _, s := range r.GetSeries() {
+		out = append(out, seriesKey(s))
 	}
 	slices.Sort(out)
 	return out, r.GetTotalCount()
@@ -155,7 +155,7 @@ func exportKeys(header []string, rows [][]string, level string) []string {
 	var out []string
 	for _, r := range rows {
 		var parts []string
-		for _, n := range []string{"subject", "session", "scan"}[:map[string]int{"subject": 1, "session": 2, "scan": 3}[level]] {
+		for _, n := range []string{"patient", "study", "series"}[:map[string]int{"patient": 1, "study": 2, "series": 3}[level]] {
 			parts = append(parts, r[slices.Index(header, n)])
 		}
 		out = append(out, strings.Join(parts, "/"))
@@ -179,12 +179,12 @@ func TestExportAnswersWhatSearchFinds(t *testing.T) {
 		pb    v1.SearchLevel
 		cond  string
 	}{
-		{"every subject", "subject", v1.SearchLevel_SEARCH_LEVEL_SUBJECT, ""},
-		{"every session", "session", v1.SearchLevel_SEARCH_LEVEL_SESSION, ""},
-		{"every scan", "scan", v1.SearchLevel_SEARCH_LEVEL_SCAN, ""},
-		{"the scans of MR", "scan", v1.SearchLevel_SEARCH_LEVEL_SCAN, `Modality == "MR"`},
-		{"the sessions with a CT scan", "session", v1.SearchLevel_SEARCH_LEVEL_SESSION, `has scan (Modality == "CT")`},
-		{"the subjects with a scan", "subject", v1.SearchLevel_SEARCH_LEVEL_SUBJECT, `has session (has scan (Modality present))`},
+		{"every patient", "patient", v1.SearchLevel_SEARCH_LEVEL_PATIENT, ""},
+		{"every study", "study", v1.SearchLevel_SEARCH_LEVEL_STUDY, ""},
+		{"every series", "series", v1.SearchLevel_SEARCH_LEVEL_SERIES, ""},
+		{"the series of MR", "series", v1.SearchLevel_SEARCH_LEVEL_SERIES, `Modality == "MR"`},
+		{"the studies with a CT series", "study", v1.SearchLevel_SEARCH_LEVEL_STUDY, `has series (Modality == "CT")`},
+		{"the patients with a series", "patient", v1.SearchLevel_SEARCH_LEVEL_PATIENT, `has study (has series (Modality present))`},
 	} {
 		want, total := searchKeys(t, d.f, reader, c.pb, c.cond)
 		q := "level=" + c.level + "&q=" + urlQuery(c.cond)
@@ -208,7 +208,7 @@ func TestExportAnswersWhatSearchFinds(t *testing.T) {
 				t.Fatalf("%s: a line is not JSON: %v: %s", c.name, err, l)
 			}
 			var parts []string
-			for _, n := range []string{"subject", "session", "scan"}[:map[string]int{"subject": 1, "session": 2, "scan": 3}[c.level]] {
+			for _, n := range []string{"patient", "study", "series"}[:map[string]int{"patient": 1, "study": 2, "series": 3}[c.level]] {
 				parts = append(parts, row[n].(string))
 			}
 			got = append(got, strings.Join(parts, "/"))
@@ -220,43 +220,43 @@ func TestExportAnswersWhatSearchFinds(t *testing.T) {
 	}
 
 	// The fields asked, in the order asked, hold the catalog's values.
-	header, rows := csvRows(t, s.export(t, reader, "fields=SeriesNumber,Modality,session.date,subject.label"))
-	if want := []string{"subject", "session", "scan", "subject_id", "session_id", "scan_id", "series_uid", "instances", "bytes", "created", "updated",
-		"SeriesNumber", "Modality", "session.date", "subject.label"}; !slices.Equal(header, want) {
+	header, rows := csvRows(t, s.export(t, reader, "fields=SeriesNumber,Modality,study.date,patient.label"))
+	if want := []string{"patient", "study", "series", "patient_id", "study_id", "series_id", "series_uid", "instances", "bytes", "created", "updated",
+		"SeriesNumber", "Modality", "study.date", "patient.label"}; !slices.Equal(header, want) {
 		t.Errorf("the header is %v, want %v", header, want)
 	}
-	byKey := map[string]*v1.Scan{}
-	for _, sc := range d.scans {
-		byKey[scanKey(sc)] = sc
+	byKey := map[string]*v1.Series{}
+	for _, sc := range d.seriesList {
+		byKey[seriesKey(sc)] = sc
 	}
-	bySession := map[string]*v1.Session{}
-	for _, se := range d.sessions {
-		bySession[sessionKey(se)] = se
+	byStudy := map[string]*v1.Study{}
+	for _, se := range d.studies {
+		byStudy[studyKey(se)] = se
 	}
 	for _, r := range rows {
 		sc := byKey[r[0]+"/"+r[1]+"/"+r[2]]
 		if sc == nil {
-			t.Fatalf("the export holds a scan the catalog lacks: %v", r[:3])
+			t.Fatalf("the export holds a series the catalog lacks: %v", r[:3])
 		}
 		sn := ""
 		if sc.SeriesNumber != nil {
 			sn = strconv.Itoa(int(sc.GetSeriesNumber()))
 		}
 		// The ids are the catalog's own, beside the labels.
-		if r[3] != sc.GetSubjectId() || r[4] != sc.GetSessionId() || r[5] != sc.GetId() || sc.GetId() == "" {
-			t.Errorf("the row of %s names the ids %v; the catalog holds %v", scanKey(sc), r[3:6], sc)
+		if r[3] != sc.GetPatientId() || r[4] != sc.GetStudyId() || r[5] != sc.GetId() || sc.GetId() == "" {
+			t.Errorf("the row of %s names the ids %v; the catalog holds %v", seriesKey(sc), r[3:6], sc)
 		}
-		if r[11] != sn || r[12] != sc.GetModality() || r[13] != bySession[r[0]+"/"+r[1]].GetStudyDate() || r[14] != r[0] || r[7] != strconv.FormatInt(sc.GetInstanceCount(), 10) ||
+		if r[11] != sn || r[12] != sc.GetModality() || r[13] != byStudy[r[0]+"/"+r[1]].GetStudyDate() || r[14] != r[0] || r[7] != strconv.FormatInt(sc.GetInstanceCount(), 10) ||
 			r[8] != strconv.FormatInt(sc.GetSizeBytes(), 10) || r[6] != sc.GetSeriesInstanceUid() {
-			t.Errorf("the row of %s is %v; the catalog holds %v", scanKey(sc), r, sc)
+			t.Errorf("the row of %s is %v; the catalog holds %v", seriesKey(sc), r, sc)
 		}
 	}
 
-	// With no field named, a scan's row holds every indexed attribute of the
-	// scan and above.
+	// With no field named, a series' row holds every indexed attribute of the
+	// series and above.
 	header, _ = csvRows(t, s.export(t, reader, ""))
-	want := []string{"subject", "session", "scan", "subject_id", "session_id", "scan_id", "series_uid", "instances", "bytes", "created", "updated",
-		"session.date", "session.receiver", "calling_ae", "called_ae"}
+	want := []string{"patient", "study", "series", "patient_id", "study_id", "series_id", "series_uid", "instances", "bytes", "created", "updated",
+		"study.date", "study.receiver", "calling_ae", "called_ae"}
 	for _, a := range search.Attributes() {
 		want = append(want, a.Keyword)
 	}
@@ -271,11 +271,11 @@ func urlQuery(s string) string {
 }
 
 // TestExportMaskedKeyGetsOnlyWhatItsSearchFinds guards a masked key's export:
-// it holds only the scans and sessions not archived as received, the same a
+// it holds only the series and studies not archived as received, the same a
 // search of that key finds, whatever the condition, so the export says
 // nothing of how many rows were left out; a plain reader's export holds them.
 func TestExportMaskedKeyGetsOnlyWhatItsSearchFinds(t *testing.T) {
-	f, _, path, clean := mixedScan(t)
+	f, _, path, clean := mixedSeries(t)
 	s := serveExport(t, f.env)
 	masked, _ := f.maskedKey(f.onTenant("lab1", master.RoleReader))
 	for _, c := range []struct {
@@ -283,11 +283,11 @@ func TestExportMaskedKeyGetsOnlyWhatItsSearchFinds(t *testing.T) {
 		pb    v1.SearchLevel
 		cond  string
 	}{
-		{"scan", v1.SearchLevel_SEARCH_LEVEL_SCAN, ""},
-		{"scan", v1.SearchLevel_SEARCH_LEVEL_SCAN, `Modality present`},
-		{"session", v1.SearchLevel_SEARCH_LEVEL_SESSION, ""},
-		{"session", v1.SearchLevel_SEARCH_LEVEL_SESSION, `has scan (Modality present)`},
-		{"subject", v1.SearchLevel_SEARCH_LEVEL_SUBJECT, ""},
+		{"series", v1.SearchLevel_SEARCH_LEVEL_SERIES, ""},
+		{"series", v1.SearchLevel_SEARCH_LEVEL_SERIES, `Modality present`},
+		{"study", v1.SearchLevel_SEARCH_LEVEL_STUDY, ""},
+		{"study", v1.SearchLevel_SEARCH_LEVEL_STUDY, `has series (Modality present)`},
+		{"patient", v1.SearchLevel_SEARCH_LEVEL_PATIENT, ""},
 	} {
 		want, total := searchKeys(t, f, masked, c.pb, c.cond)
 		header, rows := csvRows(t, s.export(t, masked, "level="+c.level+"&q="+urlQuery(c.cond)))
@@ -295,10 +295,10 @@ func TestExportMaskedKeyGetsOnlyWhatItsSearchFinds(t *testing.T) {
 		if !slices.Equal(got, want) || int64(len(rows)) != total {
 			t.Errorf("a masked key's %s export %q holds %v, its search finds %v", c.level, c.cond, got, want)
 		}
-		if c.level == "scan" && (slices.Contains(got, path.Subject+"/"+path.Session+"/"+path.Scan) || !slices.Contains(got, clean.Subject+"/"+clean.Session+"/"+clean.Scan)) {
-			t.Errorf("a masked key's scan export %q is %v: want the de-identified scan and not the one archived as received", c.cond, got)
+		if c.level == "series" && (slices.Contains(got, path.Patient+"/"+path.Study+"/"+path.Series) || !slices.Contains(got, clean.Patient+"/"+clean.Study+"/"+clean.Series)) {
+			t.Errorf("a masked key's series export %q is %v: want the de-identified series and not the one archived as received", c.cond, got)
 		}
-		if c.level != "subject" {
+		if c.level != "patient" {
 			plain, _ := searchKeys(t, f, f.lab1Reader, c.pb, c.cond)
 			if len(plain) <= len(want) {
 				t.Errorf("a plain reader's %s search %q finds %v, not more than the masked key's %v", c.level, c.cond, plain, want)
@@ -309,32 +309,32 @@ func TestExportMaskedKeyGetsOnlyWhatItsSearchFinds(t *testing.T) {
 			}
 		}
 	}
-	// A subject is listed, with its totals, over the sessions the key finds
-	// alone: one that holds only sessions archived as received is not
+	// A patient is listed, with its totals, over the studies the key finds
+	// alone: one that holds only studies archived as received is not
 	// listed, and the others' instances and bytes are not counted in.
-	sessions := mustCall[*v1.SearchResponse](t, "Search", call(f.as(masked).search.Search, &v1.SearchRequest{Tenant: "lab1", Level: v1.SearchLevel_SEARCH_LEVEL_SESSION, PageSize: 1000}))
-	type totals struct{ sessions, instances, bytes int64 }
+	studies := mustCall[*v1.SearchResponse](t, "Search", call(f.as(masked).search.Search, &v1.SearchRequest{Tenant: "lab1", Level: v1.SearchLevel_SEARCH_LEVEL_STUDY, PageSize: 1000}))
+	type totals struct{ studies, instances, bytes int64 }
 	seen := map[string]totals{}
-	for _, se := range sessions.GetSessions() {
-		acc := seen[se.GetSubjectLabel()]
-		seen[se.GetSubjectLabel()] = totals{acc.sessions + 1, acc.instances + se.GetInstanceCount(), acc.bytes + se.GetSizeBytes()}
+	for _, se := range studies.GetStudies() {
+		acc := seen[se.GetPatientLabel()]
+		seen[se.GetPatientLabel()] = totals{acc.studies + 1, acc.instances + se.GetInstanceCount(), acc.bytes + se.GetSizeBytes()}
 	}
 	if len(seen) == 0 {
-		t.Fatal("the masked key finds no session: the fixture holds none archived de-identified")
+		t.Fatal("the masked key finds no study: the fixture holds none archived de-identified")
 	}
-	everyone := mustCall[*v1.SearchResponse](t, "Search", call(f.as(f.lab1Reader).search.Search, &v1.SearchRequest{Tenant: "lab1", Level: v1.SearchLevel_SEARCH_LEVEL_SUBJECT, PageSize: 1000}))
-	if len(everyone.GetSubjects()) <= len(seen) {
-		t.Fatalf("a plain reader finds %d subjects, the masked key's sessions are of %d: the fixture holds no subject with only sessions archived as received", len(everyone.GetSubjects()), len(seen))
+	everyone := mustCall[*v1.SearchResponse](t, "Search", call(f.as(f.lab1Reader).search.Search, &v1.SearchRequest{Tenant: "lab1", Level: v1.SearchLevel_SEARCH_LEVEL_PATIENT, PageSize: 1000}))
+	if len(everyone.GetPatients()) <= len(seen) {
+		t.Fatalf("a plain reader finds %d patients, the masked key's studies are of %d: the fixture holds no patient with only studies archived as received", len(everyone.GetPatients()), len(seen))
 	}
-	found := mustCall[*v1.SearchResponse](t, "Search", call(f.as(masked).search.Search, &v1.SearchRequest{Tenant: "lab1", Level: v1.SearchLevel_SEARCH_LEVEL_SUBJECT, PageSize: 1000}))
-	for _, su := range found.GetSubjects() {
-		if got, want := (totals{su.GetSessionCount(), su.GetInstanceCount(), su.GetSizeBytes()}), seen[su.GetLabel()]; got != want {
-			t.Errorf("a masked key's search answers subject %s totals %v, want those of the sessions it finds: %v", su.GetLabel(), got, want)
+	found := mustCall[*v1.SearchResponse](t, "Search", call(f.as(masked).search.Search, &v1.SearchRequest{Tenant: "lab1", Level: v1.SearchLevel_SEARCH_LEVEL_PATIENT, PageSize: 1000}))
+	for _, su := range found.GetPatients() {
+		if got, want := (totals{su.GetStudyCount(), su.GetInstanceCount(), su.GetSizeBytes()}), seen[su.GetLabel()]; got != want {
+			t.Errorf("a masked key's search answers patient %s totals %v, want those of the studies it finds: %v", su.GetLabel(), got, want)
 		}
 	}
-	header, rows := csvRows(t, s.export(t, masked, "level=subject"))
+	header, rows := csvRows(t, s.export(t, masked, "level=patient"))
 	if len(rows) != len(seen) {
-		t.Errorf("a masked key's subject export holds %d rows, want the %d subjects whose sessions it may see", len(rows), len(seen))
+		t.Errorf("a masked key's patient export holds %d rows, want the %d patients whose studies it may see", len(rows), len(seen))
 	}
 	for _, r := range rows {
 		n := func(col string) int64 {
@@ -344,15 +344,15 @@ func TestExportMaskedKeyGetsOnlyWhatItsSearchFinds(t *testing.T) {
 			}
 			return v
 		}
-		if got, want := (totals{n("sessions"), n("instances"), n("bytes")}), seen[r[slices.Index(header, "subject")]]; got != want {
-			t.Errorf("a masked key's subject export gives %v totals %v, want those of the sessions it may see: %v", r, got, want)
+		if got, want := (totals{n("studies"), n("instances"), n("bytes")}), seen[r[slices.Index(header, "patient")]]; got != want {
+			t.Errorf("a masked key's patient export gives %v totals %v, want those of the studies it may see: %v", r, got, want)
 		}
 	}
-	// The values of the scans archived as received are not reachable by a
+	// The values of the series archived as received are not reachable by a
 	// condition either: no row matches a value read from their files.
 	header, rows = csvRows(t, s.export(t, masked, "q=Modality%20%3D%3D%20%22CT%22"))
 	if len(rows) != 0 {
-		t.Errorf("a masked key's export of the CT scans holds %v (%v), want none: they are archived as received", rows, header)
+		t.Errorf("a masked key's export of the CT series holds %v (%v), want none: they are archived as received", rows, header)
 	}
 }
 
@@ -378,9 +378,9 @@ func TestExportRefusalsAndAudit(t *testing.T) {
 		{"a condition that does not parse", reader, "q=Modality%20%3D%3D", http.StatusBadRequest},
 		{"a condition no index serves", reader, "q=not%20Modality%20%3D%3D%20%22MR%22", http.StatusBadRequest},
 		{"a field the tables do not hold", reader, "fields=PatientBirthDate", http.StatusBadRequest},
-		{"a field below the level", reader, "level=session&fields=Modality", http.StatusBadRequest},
+		{"a field below the level", reader, "level=study&fields=Modality", http.StatusBadRequest},
 		{"a parameter that is not one", reader, "page_size=10", http.StatusBadRequest},
-		{"a parameter given twice", reader, "level=scan&level=scan", http.StatusBadRequest},
+		{"a parameter given twice", reader, "level=series&level=series", http.StatusBadRequest},
 		{"the guard asked of JSON Lines", reader, "format=jsonl&spreadsheet_safe=true", http.StatusBadRequest},
 	} {
 		a := s.export(t, c.as, c.query)
@@ -397,7 +397,7 @@ func TestExportRefusalsAndAudit(t *testing.T) {
 	}
 
 	secretValue := "Smith^John"
-	a := s.export(t, reader, "level=session&format=jsonl&q=session.receiver%20%3D%3D%20%22"+secretValue+"%22")
+	a := s.export(t, reader, "level=study&format=jsonl&q=study.receiver%20%3D%3D%20%22"+secretValue+"%22")
 	if a.status != http.StatusOK {
 		t.Fatalf("an export of no row answered %d: %s", a.status, a.body)
 	}
@@ -407,8 +407,8 @@ func TestExportRefusalsAndAudit(t *testing.T) {
 		t.Fatalf("%d entries with the request id, want 1", len(en))
 	}
 	e := en[0]
-	if e.Method != api.ExportPattern || e.Outcome != master.OutcomeDone || e.TenantName != "lab1" || e.Details["level"] != "session" || e.Details["format"] != "jsonl" ||
-		e.Details["results"] != "0" || e.Details["fields"] != "session.receiver" || e.Details["spreadsheet_safe"] != "false" {
+	if e.Method != api.ExportPattern || e.Outcome != master.OutcomeDone || e.TenantName != "lab1" || e.Details["level"] != "study" || e.Details["format"] != "jsonl" ||
+		e.Details["results"] != "0" || e.Details["fields"] != "study.receiver" || e.Details["spreadsheet_safe"] != "false" {
 		t.Errorf("the export's entry is %+v", e)
 	}
 	for _, en := range append(log, d.f.masterLog()...) {
@@ -420,9 +420,9 @@ func TestExportRefusalsAndAudit(t *testing.T) {
 			t.Errorf("an entry holds a value of the condition: %+v", en)
 		}
 	}
-	whole := s.export(t, reader, "level=scan")
-	if got := entriesOf(d.f.tenantLog("lab1"), whole.header.Get(api.RequestIDHeader)); len(got) != 1 || got[0].Details["results"] != strconv.Itoa(len(d.scans)) {
-		t.Errorf("the entry of an export of %d scans is %+v", len(d.scans), got)
+	whole := s.export(t, reader, "level=series")
+	if got := entriesOf(d.f.tenantLog("lab1"), whole.header.Get(api.RequestIDHeader)); len(got) != 1 || got[0].Details["results"] != strconv.Itoa(len(d.seriesList)) {
+		t.Errorf("the entry of an export of %d series is %+v", len(d.seriesList), got)
 	}
 }
 
@@ -463,12 +463,12 @@ func TestExportSpreadsheetSafeAsked(t *testing.T) {
 }
 
 // TestExportReadsEveryPage guards the stream over many pages: a tenant of
-// several pages of scans is exported whole, once each, in the order
+// several pages of series is exported whole, once each, in the order
 // of their ids, counted by the trailer to equal Search's count.
 func TestExportReadsEveryPage(t *testing.T) {
 	f := newPlaceFixture(t)
-	rows := exportScanCount
-	generateScans(t, f, rows)
+	rows := exportSeriesCount
+	generateSeries(t, f, rows)
 	s := serveExport(t, f.env, exportPageRows)
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, s.url+"/tenants/lab1/export?format=jsonl", nil)
 	if err != nil {
@@ -493,11 +493,11 @@ func TestExportReadsEveryPage(t *testing.T) {
 			}
 			break
 		}
-		var row struct{ Subject, Session, Scan string }
+		var row struct{ Patient, Study, Series string }
 		if err := json.Unmarshal([]byte(line), &row); err != nil {
 			t.Fatal(err)
 		}
-		key := row.Subject + "/" + row.Session + "/" + row.Scan
+		key := row.Patient + "/" + row.Study + "/" + row.Series
 		if seen[key] {
 			t.Fatalf("%s is written twice", key)
 		}
@@ -512,54 +512,54 @@ func TestExportReadsEveryPage(t *testing.T) {
 	if n != rows || res.Trailer.Get(api.ExportRowsTrailer) != strconv.Itoa(rows) || res.Trailer.Get(api.ExportCompleteTrailer) != "true" {
 		t.Errorf("%d rows (last %s) with trailers %v, want %d and complete", n, last, res.Trailer, rows)
 	}
-	if _, total := searchKeys(t, f, f.lab1Reader, v1.SearchLevel_SEARCH_LEVEL_SCAN, ""); total != int64(rows) {
-		t.Errorf("Search counts %d scans, want %d", total, rows)
+	if _, total := searchKeys(t, f, f.lab1Reader, v1.SearchLevel_SEARCH_LEVEL_SERIES, ""); total != int64(rows) {
+		t.Errorf("Search counts %d series, want %d", total, rows)
 	}
 }
 
-// exportScanCount is how many scans the paging test makes: more than four
+// exportSeriesCount is how many series the paging test makes: more than four
 // pages of exportPageRows, the rows a page reads there.
 const (
-	exportScanCount = 450
-	exportPageRows  = 100
+	exportSeriesCount = 450
+	exportPageRows    = 100
 )
 
-// generateScans writes n synthetic scans (a search row each) into lab1 through
+// generateSeries writes n synthetic series (a search row each) into lab1 through
 // the port, as reception does.
-func generateScans(t *testing.T, f *placeFixture, n int) {
+func generateSeries(t *testing.T, f *placeFixture, n int) {
 	t.Helper()
 	profile := testkit.FileProfile{SOPClassUID: "1.2.840.10008.5.1.4.1.1.4", TransferSyntaxUID: "1.2.840.10008.1.2.1", Size: 524288, Modality: "MR"}
-	got, err := testkit.GenerateTenant(context.Background(), f.pipelineOf("lab1"), testkit.TenantShape{Instances: int64(n), ScanInstances: 1, SearchRows: true, Seed: 7,
+	got, err := testkit.GenerateTenant(context.Background(), f.pipelineOf("lab1"), testkit.TenantShape{Instances: int64(n), SeriesInstances: 1, SearchRows: true, Seed: 7,
 		Profiles: []testkit.FileProfile{profile}, Workers: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Scans != int64(n) {
-		t.Fatalf("%d scans written, want %d", got.Scans, n)
+	if got.Series != int64(n) {
+		t.Fatalf("%d series written, want %d", got.Series, n)
 	}
 }
 
-// TestExportMaskedKeyScanGetsNoValueOfASessionArchivedAsReceived guards a
-// masked key's scan export: a scan archived de-identified that sits in a
-// session which also holds a scan archived as received is listed, but the
-// values of its session (date, receiver, AE titles) are left empty, as the
-// catalog withholds them; its subject label, which the archive gave, stays.
+// TestExportMaskedKeySeriesGetsNoValueOfAStudyArchivedAsReceived guards a
+// masked key's series export: a series archived de-identified that sits in a
+// study which also holds a series archived as received is listed, but the
+// values of its study (date, receiver, AE titles) are left empty, as the
+// catalog withholds them; its patient label, which the archive gave, stays.
 // A plain reader's export holds them.
-func TestExportMaskedKeyScanGetsNoValueOfASessionArchivedAsReceived(t *testing.T) {
-	f, _, _, clean := mixedScan(t)
+func TestExportMaskedKeySeriesGetsNoValueOfAStudyArchivedAsReceived(t *testing.T) {
+	f, _, _, clean := mixedSeries(t)
 	db, err := sql.Open("sqlite", filepath.Join(f.data, "tenants", "lab1.db")+"?_pragma=busy_timeout(10000)")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = db.Close() }()
-	// The session of the de-identified scan gains a scan archived as received.
-	if _, err := db.ExecContext(ctx, `UPDATE sessions SET as_received = 1 WHERE subject_label = ? AND label = ?`, clean.Subject, clean.Session); err != nil {
+	// The study of the de-identified series gains a series archived as received.
+	if _, err := db.ExecContext(ctx, `UPDATE studies SET as_received = 1 WHERE patient_label = ? AND label = ?`, clean.Patient, clean.Study); err != nil {
 		t.Fatal(err)
 	}
 	s := serveExport(t, f.env)
 	masked, _ := f.maskedKey(f.onTenant("lab1", master.RoleReader))
-	const query = "fields=session.date,session.receiver,calling_ae,called_ae,subject.label"
-	want := clean.Subject + "/" + clean.Session + "/" + clean.Scan
+	const query = "fields=study.date,study.receiver,calling_ae,called_ae,patient.label"
+	want := clean.Patient + "/" + clean.Study + "/" + clean.Series
 	rowOf := func(c caller) (map[string]string, bool) {
 		header, rows := csvRows(t, s.export(t, c, query))
 		for _, r := range rows {
@@ -574,19 +574,19 @@ func TestExportMaskedKeyScanGetsNoValueOfASessionArchivedAsReceived(t *testing.T
 		return nil, false
 	}
 	plain, ok := rowOf(f.lab1Reader)
-	if !ok || plain["session.date"] == "" || plain["session.receiver"] == "" {
-		t.Fatalf("a plain reader's export of %s is %v (found %v), want its session's date and receiver", want, plain, ok)
+	if !ok || plain["study.date"] == "" || plain["study.receiver"] == "" {
+		t.Fatalf("a plain reader's export of %s is %v (found %v), want its study's date and receiver", want, plain, ok)
 	}
 	got, ok := rowOf(masked)
 	if !ok {
-		t.Fatalf("a masked key's scan export lacks %s, a scan archived de-identified", want)
+		t.Fatalf("a masked key's series export lacks %s, a series archived de-identified", want)
 	}
-	for _, field := range []string{"session.date", "session.receiver", "calling_ae", "called_ae"} {
+	for _, field := range []string{"study.date", "study.receiver", "calling_ae", "called_ae"} {
 		if got[field] != "" {
-			t.Errorf("a masked key's export gives %s = %q for a scan of a session archived as received, want empty", field, got[field])
+			t.Errorf("a masked key's export gives %s = %q for a series of a study archived as received, want empty", field, got[field])
 		}
 	}
-	if got["subject.label"] != clean.Subject {
-		t.Errorf("subject.label is %q, want %q", got["subject.label"], clean.Subject)
+	if got["patient.label"] != clean.Patient {
+		t.Errorf("patient.label is %q, want %q", got["patient.label"], clean.Patient)
 	}
 }

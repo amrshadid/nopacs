@@ -42,13 +42,13 @@ func readObject(t *testing.T, s blob.Store, key string) []byte {
 // themselves. sent maps each SOP Instance UID to the bytes handed in.
 func checkArchive(t *testing.T, e *env, r tenant.Reception, sent map[string][]byte) {
 	t.Helper()
-	scans, _, err := e.store.ReceptionScans(e.ctx, r.ID)
+	seriesList, _, err := e.store.ReceptionSeries(e.ctx, r.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	seen := map[string]bool{}
-	for _, sc := range scans {
-		path := label.Path{Subject: r.SubjectLabel, Session: r.SessionLabel, Scan: sc.Label}
+	for _, sc := range seriesList {
+		path := label.Path{Patient: r.PatientLabel, Study: r.StudyLabel, Series: sc.Label}
 		mk, _ := layout.ManifestKey(path)
 		m, err := manifest.Decode(bytes.NewReader(readObject(t, e.storage, mk)))
 		if err != nil {
@@ -95,7 +95,7 @@ func checkArchive(t *testing.T, e *env, r tenant.Reception, sent map[string][]by
 			}
 		}
 		if n != len(m.Files) {
-			t.Errorf("scan %s: sidecar lists %d instances, manifest %d", sc.Label, n, len(m.Files))
+			t.Errorf("series %s: sidecar lists %d instances, manifest %d", sc.Label, n, len(m.Files))
 		}
 	}
 	for u := range sent {
@@ -112,28 +112,28 @@ func checkArchive(t *testing.T, e *env, r tenant.Reception, sent map[string][]by
 // files), and the receiver and totals the commits left.
 func checkCatalogValues(t *testing.T, e *env, r tenant.Reception) {
 	t.Helper()
-	ses, err := e.store.CatalogSession(e.ctx, r.SubjectLabel, r.SessionLabel)
+	ses, err := e.store.CatalogStudy(e.ctx, r.PatientLabel, r.StudyLabel)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if ses.StudyDate != "20010101" || len(ses.Modalities) != 1 || ses.Modalities[0] != "CT" || ses.Receiver != r.Receiver ||
-		ses.Scans != 2 || ses.Instances != 7 || ses.Bytes != r.Counts.BytesArchived {
-		t.Errorf("the session as the catalog keeps it: %+v", ses)
+		ses.Series != 2 || ses.Instances != 7 || ses.Bytes != r.Counts.BytesArchived {
+		t.Errorf("the study as the catalog keeps it: %+v", ses)
 	}
-	page, err := e.store.ListScans(e.ctx, tenant.ScanFilter{Order: tenant.OrderSeriesDescription}, master.Page{Limit: 10})
+	page, err := e.store.ListSeries(e.ctx, tenant.SeriesFilter{Order: tenant.OrderSeriesDescription}, master.Page{Limit: 10})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []tenant.ScanValues{
+	want := []tenant.SeriesValues{
 		{Modality: "CT", SeriesDescription: "Scout", SeriesNumber: 4, HasSeriesNumber: true},
 		{Modality: "CT", SeriesDescription: "SmartScore - Gated 0.5 sec", SeriesNumber: 5, HasSeriesNumber: true},
 	}
 	if len(page.Items) != len(want) {
-		t.Fatalf("scans by description: %+v", page.Items)
+		t.Fatalf("series by description: %+v", page.Items)
 	}
 	for i, sc := range page.Items {
 		if sc.Values != want[i] || sc.Instances != int64(2+3*i) || sc.Receiver != r.Receiver {
-			t.Errorf("scan %d: %+v, want values %+v", i, sc, want[i])
+			t.Errorf("series %d: %+v, want values %+v", i, sc, want[i])
 		}
 	}
 }
@@ -173,7 +173,7 @@ func TestStudyIsArchivedByteForByte(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if totals != (tenant.CatalogCounts{Subjects: 1, Sessions: 1, Scans: 2, Instances: 7}) {
+	if totals != (tenant.CatalogCounts{Patients: 1, Studies: 1, Series: 2, Instances: 7}) {
 		t.Fatalf("catalog totals %+v", totals)
 	}
 	checkCatalogValues(t, e, r)

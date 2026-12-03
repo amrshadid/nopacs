@@ -417,7 +417,7 @@ func (h *entryHeap) Pop() any {
 
 // The bounds of the listing cache. A directory with more names than
 // maxCachedNames is never cached and is listed in chunks, a read per page;
-// the archive's directories hold one scan's files, thousands at most, and a
+// the archive's directories hold one series' files, thousands at most, and a
 // rebuild of the catalog pages through them one after another, so a few are
 // enough. The names held cost about 50 bytes each, so the bound is about
 // 20 MB.

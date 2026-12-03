@@ -19,20 +19,20 @@ func refreshCoverage() func(clients) outcome {
 	}
 }
 
-// finishCoverage counts every scan of lab1 into the coverage job id with the
+// finishCoverage counts every series of lab1 into the coverage job id with the
 // elements given and ends it, as the server's runner does, through the port.
 func finishCoverage(t *testing.T, d *catalogData, id string, elements []tenant.CoverageElement) {
 	t.Helper()
 	p := d.f.pipelineOf("lab1")
-	scans, err := p.DeidCoverageScans(ctx, 0, 100)
-	if err != nil || len(scans) != len(d.scans) {
-		t.Fatalf("the coverage job lists %d scans (%v), want %d", len(scans), err, len(d.scans))
+	seriesList, err := p.DeidCoverageSeries(ctx, 0, 100)
+	if err != nil || len(seriesList) != len(d.seriesList) {
+		t.Fatalf("the coverage job lists %d series (%v), want %d", len(seriesList), err, len(d.seriesList))
 	}
-	rows := make([]tenant.DeidCoverageScanRow, len(scans))
-	for i, s := range scans {
-		rows[i] = tenant.DeidCoverageScanRow{ID: s.ID, Instances: 1, Recorded: 1}
+	rows := make([]tenant.DeidCoverageSeriesRow, len(seriesList))
+	for i, s := range seriesList {
+		rows[i] = tenant.DeidCoverageSeriesRow{ID: s.ID, Instances: 1, Recorded: 1}
 	}
-	if _, err := p.ApplyDeidCoverage(ctx, tenant.DeidCoverageApply{JobID: id, Scans: rows, Elements: elements, Now: d.f.now()}); err != nil {
+	if _, err := p.ApplyDeidCoverage(ctx, tenant.DeidCoverageApply{JobID: id, Series: rows, Elements: elements, Now: d.f.now()}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := p.EndDeidCoverage(ctx, id, d.f.now()); err != nil {
@@ -41,7 +41,7 @@ func finishCoverage(t *testing.T, d *catalogData, id string, elements []tenant.C
 }
 
 // testRefreshCoverage guards RefreshCoverage: the operator on the tenant
-// makes a queued deid_coverage job over the tenant's scans, a masked key may
+// makes a queued deid_coverage job over the tenant's series, a masked key may
 // too (the job writes the database only), a reader is refused as is a key of
 // another tenant, a second request while the job has not ended is a
 // precondition failure, GetJob answers the job, and every attempt is audited
@@ -57,8 +57,8 @@ func testRefreshCoverage(t *testing.T) {
 	})
 	r := mustCall[*v1.RefreshCoverageResponse](t, "RefreshCoverage", refreshCoverage()(d.f.as(masked)))
 	j := r.GetJob()
-	if j.GetState() != v1.JobState_JOB_STATE_QUEUED || j.GetDeidCoverage() == nil || j.GetCounts().GetInstances() != int64(len(d.scans)) {
-		t.Errorf("the job is %v, want queued, of kind deid_coverage, over %d scans", j, len(d.scans))
+	if j.GetState() != v1.JobState_JOB_STATE_QUEUED || j.GetDeidCoverage() == nil || j.GetCounts().GetInstances() != int64(len(d.seriesList)) {
+		t.Errorf("the job is %v, want queued, of kind deid_coverage, over %d series", j, len(d.seriesList))
 	}
 	got := mustCall[*v1.GetJobResponse](t, "GetJob", call(d.f.as(d.f.lab1Reader).jobs.GetJob, &v1.GetJobRequest{Tenant: "lab1", Id: j.GetId()}))
 	if got.GetJob().GetDeidCoverage() == nil || got.GetJob().GetId() != j.GetId() {
@@ -115,8 +115,8 @@ func testGetCoverage(t *testing.T) {
 	})
 	for _, as := range []caller{d.f.lab1Operator, masked} {
 		r := mustCall[*v1.GetCoverageResponse](t, "GetCoverage", get("", 0)(d.f.as(as)))
-		if r.GetReport().GetJobId() != first.GetId() || r.GetReport().GetScansRead() != int64(len(d.scans)) || r.GetReport().GetInstances() != int64(len(d.scans)) ||
-			r.GetReport().GetInstancesRecorded() != int64(len(d.scans)) || r.GetReport().GetDistinctElements() != 4 || r.GetReport().GetEndTime() == nil || r.GetRefreshing() != nil {
+		if r.GetReport().GetJobId() != first.GetId() || r.GetReport().GetSeriesRead() != int64(len(d.seriesList)) || r.GetReport().GetInstances() != int64(len(d.seriesList)) ||
+			r.GetReport().GetInstancesRecorded() != int64(len(d.seriesList)) || r.GetReport().GetDistinctElements() != 4 || r.GetReport().GetEndTime() == nil || r.GetRefreshing() != nil {
 			t.Fatalf("the report is %v", r)
 		}
 		var tags []string

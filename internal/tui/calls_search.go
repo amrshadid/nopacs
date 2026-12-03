@@ -37,43 +37,43 @@ type searchPageMsg struct {
 }
 
 // searchLevelWords are the levels the form offers, as the command takes them.
-var searchLevelWords = []string{"scan", "session", "subject"}
+var searchLevelWords = []string{"series", "study", "patient"}
 
 // searchLevelOf is the level a word stands for.
 func searchLevelOf(word string) v1.SearchLevel {
 	switch word {
-	case "session":
-		return v1.SearchLevel_SEARCH_LEVEL_SESSION
-	case "subject":
-		return v1.SearchLevel_SEARCH_LEVEL_SUBJECT
+	case "study":
+		return v1.SearchLevel_SEARCH_LEVEL_STUDY
+	case "patient":
+		return v1.SearchLevel_SEARCH_LEVEL_PATIENT
 	}
-	return v1.SearchLevel_SEARCH_LEVEL_SCAN
+	return v1.SearchLevel_SEARCH_LEVEL_SERIES
 }
 
 // searchColumns are the columns of a search's rows, by level.
 func searchColumns(level v1.SearchLevel) []column {
 	switch level {
-	case v1.SearchLevel_SEARCH_LEVEL_SESSION:
-		return []column{{"SUBJECT", 12, 40}, {"SESSION", 12, 40}, {"DATE", 8, 10}, {"SCANS", 5, 6}, {"INSTANCES", 9, 10}, {"SIZE", 6, 10}}
-	case v1.SearchLevel_SEARCH_LEVEL_SUBJECT:
-		return []column{{"SUBJECT", 7, 40}, {"SESSIONS", 8, 8}, {"INSTANCES", 9, 10}, {"SIZE", 6, 10}}
+	case v1.SearchLevel_SEARCH_LEVEL_STUDY:
+		return []column{{"PATIENT", 12, 40}, {"STUDY", 12, 40}, {"DATE", 8, 10}, {"SERIES", 5, 6}, {"INSTANCES", 9, 10}, {"SIZE", 6, 10}}
+	case v1.SearchLevel_SEARCH_LEVEL_PATIENT:
+		return []column{{"PATIENT", 7, 40}, {"STUDIES", 8, 8}, {"INSTANCES", 9, 10}, {"SIZE", 6, 10}}
 	}
-	return []column{{"SUBJECT", 12, 40}, {"SESSION", 12, 40}, {"SCAN", 10, 40}, {"MODALITY", 8, 10}, {"SERIES", 6, 8}, {"DESCRIPTION", 11, 40}, {"INSTANCES", 9, 10}, {"SIZE", 6, 10}}
+	return []column{{"PATIENT", 12, 40}, {"STUDY", 12, 40}, {"SERIES", 10, 40}, {"MODALITY", 8, 10}, {"NUMBER", 6, 8}, {"DESCRIPTION", 11, 40}, {"INSTANCES", 9, 10}, {"SIZE", 6, 10}}
 }
 
 // searchRows are the rows of a search's answer, each of the level it is. A
 // value the server withheld from a masked key is shown as withheld.
 func searchRows(r *v1.SearchResponse) []row {
 	var rows []row
-	for _, s := range r.GetSubjects() {
-		rows = append(rows, row{cells: []string{s.GetLabel(), itoa(s.GetSessionCount()), itoa(s.GetInstanceCount()), output.Human(s.GetSizeBytes())}, ref: s})
+	for _, s := range r.GetPatients() {
+		rows = append(rows, row{cells: []string{s.GetLabel(), itoa(s.GetStudyCount()), itoa(s.GetInstanceCount()), output.Human(s.GetSizeBytes())}, ref: s})
 	}
-	for _, s := range r.GetSessions() {
-		rows = append(rows, row{cells: []string{s.GetSubjectLabel(), s.GetLabel(), output.Value(s.GetValuesWithheld(), s.GetStudyDate()),
-			itoa(s.GetScanCount()), itoa(s.GetInstanceCount()), output.Human(s.GetSizeBytes())}, ref: s})
+	for _, s := range r.GetStudies() {
+		rows = append(rows, row{cells: []string{s.GetPatientLabel(), s.GetLabel(), output.Value(s.GetValuesWithheld(), s.GetStudyDate()),
+			itoa(s.GetSeriesCount()), itoa(s.GetInstanceCount()), output.Human(s.GetSizeBytes())}, ref: s})
 	}
-	for _, s := range r.GetScans() {
-		rows = append(rows, row{cells: []string{s.GetSubjectLabel(), s.GetSessionLabel(), s.GetLabel(), output.Value(s.GetValuesWithheld(), s.GetModality()),
+	for _, s := range r.GetSeries() {
+		rows = append(rows, row{cells: []string{s.GetPatientLabel(), s.GetStudyLabel(), s.GetLabel(), output.Value(s.GetValuesWithheld(), s.GetModality()),
 			seriesText(s), output.Value(s.GetValuesWithheld(), s.GetSeriesDescription()), itoa(s.GetInstanceCount()), output.Human(s.GetSizeBytes())}, ref: s})
 	}
 	return rows
@@ -111,8 +111,8 @@ func searchAttributesPage(c *ctx, owner, gen int, tenant string) tea.Cmd {
 					ready = "no: filling"
 				}
 				skipped := "-"
-				if a.GetScansSkipped() > 0 {
-					skipped = itoa(a.GetScansSkipped())
+				if a.GetSeriesSkipped() > 0 {
+					skipped = itoa(a.GetSeriesSkipped())
 				}
 				g := guideOf(a.GetField())
 				rows = append(rows, row{cells: []string{a.GetField(), g.meaning, g.example, ready, skipped}, ref: a})

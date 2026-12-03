@@ -32,23 +32,23 @@ type caller struct {
 	role string
 }
 
-// scanRef names a scan and one of its instances as the catalog does.
-type scanRef struct {
-	subject, session, scan, instanceID, sopUID, seriesUID string
+// seriesRef names a series and one of its instances as the catalog does.
+type seriesRef struct {
+	patient, study, series, instanceID, sopUID, seriesUID string
 }
 
 // world is what the setup made: the names and ids the calls need.
 type world struct {
 	tenant, other string
-	// deid is a scan a receiver that de-identifies archived; raw is one the
+	// deid is a series a receiver that de-identifies archived; raw is one the
 	// receiver that archives as received did.
-	deid, raw scanRef
+	deid, raw seriesRef
 	// quarantined are the files held back, by reason: residual value and
 	// text-list term.
 	quarantined []string
 	receptions  []string
 	jobID       string
-	// holdID is a hold the setup placed on the de-identified subject.
+	// holdID is a hold the setup placed on the de-identified patient.
 	holdID string
 	// own is a seeded file's bytes, which a key sends to a trial as its own.
 	own []byte
@@ -75,7 +75,7 @@ func profileDocument() string {
 		return `{"name":"` + name + `","selector":{"keyword":"` + kw + `"},"action":{"remove":{}}}`
 	}
 	return `{"bases":["annex-e/basic:2026d"],"textLists":[{"name":"staff","version":1,"terms":` + string(terms) + `}],"rules":[` +
-		rm("content-label", "ContentLabel") + `,` + rm("scan-options", "ScanOptions") + `,` +
+		rm("content-label", "ContentLabel") + `,` + rm("series-options", "ScanOptions") + `,` +
 		rm("maker", "Manufacturer") + `,` + rm("model", "ManufacturerModelName") + `,` +
 		`{"name":"clean-comments","selector":{"keyword":"ImageComments"},"action":{"clean":{"lists":["staff"]}}},` +
 		`{"name":"keep-series-description","selector":{"keyword":"SeriesDescription"},"action":{"keep":{}},"reason":"a site's series names are wanted"}]}`
@@ -210,8 +210,8 @@ func (s *site) setUp(t *testing.T, files []seedFile) *world {
 		s.post("/nopacs.v1.ReceiverService/CreateReceiver", fmt.Sprintf(`{"tenant":"lab1","receiver":{"name":%q,"enabled":true,"storage":%q,"quietPeriod":"5s",%s,`+
 			`"dimse":{"port":%d,"aeTitle":"ARCHIVE","allowedCallers":{"rules":[{"callingAeTitle":"STORESCU"}]}}}}`, name, storage, how, port))
 	}
-	dimse("scan-deid", w.deidPort, "main", `"profile":{"name":"research","version":1}`)
-	dimse("scan-raw", w.rawPort, "raw", `"asReceived":{}`)
+	dimse("ser-deid", w.deidPort, "main", `"profile":{"name":"research","version":1}`)
+	dimse("ser-raw", w.rawPort, "raw", `"asReceived":{}`)
 	s.post("/nopacs.v1.ReceiverService/CreateReceiver", fmt.Sprintf(`{"tenant":"lab1","receiver":{"name":"web-deid","enabled":true,"storage":"main","quietPeriod":"5s",`+
 		`"profile":{"name":"research","version":1},"stow":{"keyIds":[%q]}}}`, w.scanner.id))
 	s.waitFor("the receivers to be up", 30*time.Second, func() bool {
@@ -230,33 +230,33 @@ func (s *site) setUp(t *testing.T, files []seedFile) *world {
 	sendDIMSE(t, scu, w.rawPort, path("raw-dimse"))
 	s.sendSTOW(w.scanner.secret, path("deid-stow"), path("held-list-term"))
 
-	var scans struct {
-		Scans []struct {
-			SubjectLabel, SessionLabel, Label, SeriesInstanceUid, Receiver string
-		} `json:"scans"`
+	var seriesList struct {
+		Series []struct {
+			PatientLabel, StudyLabel, Label, SeriesInstanceUid, Receiver string
+		} `json:"series"`
 	}
 	s.waitFor("the files to be archived and held", 90*time.Second, func() bool {
-		s.postInto("/nopacs.v1.CatalogService/ListScans", `{"tenant":"lab1"}`, &scans)
+		s.postInto("/nopacs.v1.CatalogService/ListSeries", `{"tenant":"lab1"}`, &seriesList)
 		var held struct {
 			Files []struct{ ID string } `json:"files"`
 		}
 		s.postInto("/nopacs.v1.QuarantineService/ListQuarantinedFiles", `{"tenant":"lab1"}`, &held)
-		return len(scans.Scans) == 3 && len(held.Files) == 2
+		return len(seriesList.Series) == 3 && len(held.Files) == 2
 	})
-	for _, sc := range scans.Scans {
-		ref := scanRef{subject: sc.SubjectLabel, session: sc.SessionLabel, scan: sc.Label, seriesUID: sc.SeriesInstanceUid}
+	for _, sc := range seriesList.Series {
+		ref := seriesRef{patient: sc.PatientLabel, study: sc.StudyLabel, series: sc.Label, seriesUID: sc.SeriesInstanceUid}
 		var md struct {
 			Instances []struct{ InstanceId, SopInstanceUid string } `json:"instances"`
 		}
-		s.postInto("/nopacs.v1.MetadataService/GetScanMetadata", fmt.Sprintf(`{"tenant":"lab1","subjectLabel":%q,"sessionLabel":%q,"scanLabel":%q}`,
-			ref.subject, ref.session, ref.scan), &md)
+		s.postInto("/nopacs.v1.MetadataService/GetSeriesMetadata", fmt.Sprintf(`{"tenant":"lab1","patientLabel":%q,"studyLabel":%q,"seriesLabel":%q}`,
+			ref.patient, ref.study, ref.series), &md)
 		if len(md.Instances) == 0 {
-			t.Fatalf("scan %s/%s/%s holds no instance", ref.subject, ref.session, ref.scan)
+			t.Fatalf("series %s/%s/%s holds no instance", ref.patient, ref.study, ref.series)
 		}
 		ref.instanceID, ref.sopUID = md.Instances[0].InstanceId, md.Instances[0].SopInstanceUid
-		if sc.Receiver == "scan-raw" {
+		if sc.Receiver == "ser-raw" {
 			w.raw = ref
-		} else if w.deid.subject == "" {
+		} else if w.deid.patient == "" {
 			w.deid = ref
 		}
 	}
@@ -274,7 +274,7 @@ func (s *site) setUp(t *testing.T, files []seedFile) *world {
 	for _, r := range recs.Receptions {
 		w.receptions = append(w.receptions, r.ID)
 	}
-	if w.raw.subject == "" || w.deid.subject == "" || len(w.quarantined) != 2 || len(w.receptions) == 0 {
+	if w.raw.patient == "" || w.deid.patient == "" || len(w.quarantined) != 2 || len(w.receptions) == 0 {
 		t.Fatalf("the setup found %+v", w)
 	}
 	var job struct {
@@ -283,7 +283,7 @@ func (s *site) setUp(t *testing.T, files []seedFile) *world {
 	s.postInto("/nopacs.v1.JobService/CreateJob", `{"tenant":"lab1","scrub":{"storage":"main"}}`, &job)
 	w.jobID = job.Job.ID
 	s.post("/nopacs.v1.SenderService/CreateSender", `{"tenant":"lab1","sender":{"name":"pacs","enabled":true,"dimse":{"host":"127.0.0.1","port":1,"calledAeTitle":"PACS","callingAeTitle":"NOPACS"}}}`)
-	s.post("/nopacs.v1.RetentionService/PlaceHold", fmt.Sprintf(`{"tenant":"lab1","target":{"subjectLabel":%q},"reason":"a hold for the test"}`, w.deid.subject))
+	s.post("/nopacs.v1.RetentionService/PlaceHold", fmt.Sprintf(`{"tenant":"lab1","target":{"patientLabel":%q},"reason":"a hold for the test"}`, w.deid.patient))
 	var holds struct {
 		Holds []struct{ ID string } `json:"holds"`
 	}

@@ -64,7 +64,7 @@ func TestRebuildMarksItsScratch(t *testing.T) {
 	if job != "rb-1" || made {
 		t.Errorf("the mark names %q, made %v; want rb-1, not made", job, made)
 	}
-	mustExec(t, admin(t, base), `CREATE TABLE `+scratch+`.subjects (x integer)`, `INSERT INTO `+scratch+`.subjects VALUES (42)`,
+	mustExec(t, admin(t, base), `CREATE TABLE `+scratch+`.patients (x integer)`, `INSERT INTO `+scratch+`.patients VALUES (42)`,
 		`CREATE TABLE `+scratch+`.instances (x integer)`)
 	_, err := ts.PrepareShadow(ctx, w.Fence())
 	if !errors.Is(err, tenant.ErrRebuildRefused) || fault.KindOf(err) != fault.Precondition {
@@ -76,14 +76,14 @@ func TestRebuildMarksItsScratch(t *testing.T) {
 	if err := ts.DropShadow(ctx, "rb-1"); err != nil {
 		t.Fatal(err)
 	}
-	if n := scratchCount(t, base, scratch, `SELECT count(*) FROM pg_tables WHERE schemaname = $1 AND tablename IN ('subjects', 'instances')`); n != 2 {
+	if n := scratchCount(t, base, scratch, `SELECT count(*) FROM pg_tables WHERE schemaname = $1 AND tablename IN ('patients', 'instances')`); n != 2 {
 		t.Errorf("DropShadow left %d of the 2 tables that were never the job's", n)
 	}
 	if n := scratchCount(t, base, scratch, `SELECT count(*) FROM pg_tables WHERE schemaname = $1 AND tablename = 'rebuild_state'`); n != 0 {
 		t.Errorf("DropShadow left the job's mark")
 	}
 	var kept int
-	if err := admin(t, base).QueryRow(ctx, `SELECT x FROM `+scratch+`.subjects`).Scan(&kept); err != nil || kept != 42 {
+	if err := admin(t, base).QueryRow(ctx, `SELECT x FROM `+scratch+`.patients`).Scan(&kept); err != nil || kept != 42 {
 		t.Errorf("a table that was never the job's lost its row: %v %v", kept, err)
 	}
 }

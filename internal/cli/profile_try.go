@@ -142,7 +142,7 @@ of up to 64MiB is read at a time, so a directory of any number of files can be
 tried; receiver.header-limit and deid.pixel-limit take their defaults. For
 people and agents iterating on a profile offline.`,
 		Example: `  nopacs profile try lab1 --profile research@2 ./samples/
-  nopacs profile try lab1 --document draft.json scan1.dcm --json
+  nopacs profile try lab1 --document draft.json series1.dcm --json
   nopacs profile try --local --document draft.json ./samples/ --changed-only
   nopacs profile try lab1 --profile research --record 01J9Z3K4 --changed-only`,
 		Args: minimumArgs(1),
@@ -389,7 +389,7 @@ matches it with why it does not decide: its conditions do not hold, a more
 specific rule decides, a later rule of the same kind decides, or the engine's
 floor (which never keeps a person's name or identifiers) overrides it. No value
 of the file is shown. Nothing is stored.`,
-		Example: `  nopacs profile explain lab1 --profile research@2 scan1.dcm
+		Example: `  nopacs profile explain lab1 --profile research@2 series1.dcm
   nopacs profile explain lab1 --document draft.json --record 01J9Z3K4 --json`,
 		Args: rangeArgs(1, 2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {

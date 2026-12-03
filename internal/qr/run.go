@@ -33,13 +33,13 @@ const (
 )
 
 // errNotPlanned is an instance whose SOP class or transfer syntax neither
-// its scan's metadata file nor its own file meta information says.
+// its series' metadata file nor its own file meta information says.
 var errNotPlanned = errors.New("qr: the instance's SOP class or transfer syntax is not known")
 
 // errDisagrees is an instance whose file meta information names another
-// SOP class or transfer syntax than its scan's metadata file: the context
+// SOP class or transfer syntax than its series' metadata file: the context
 // it was planned on is not the one its bytes need.
-var errDisagrees = errors.New("qr: the instance's file meta information disagrees with its scan's metadata")
+var errDisagrees = errors.New("qr: the instance's file meta information disagrees with its series' metadata")
 
 // errTooLargeToTranscode is an instance the peer accepted no context of its
 // stored syntax for, too large to be decoded or re-encoded for it: the
@@ -50,7 +50,7 @@ var errTooLargeToTranscode = errors.New("qr: the instance is larger than qr.tran
 // of the instance, nor an error's own text.
 const (
 	whyNotPlanned        = "its SOP class or transfer syntax is not known"
-	whyDisagrees         = "its file meta information disagrees with its scan's metadata"
+	whyDisagrees         = "its file meta information disagrees with its series' metadata"
 	whyNoReadSlot        = "too many reads of archived bytes were open"
 	whyTooLarge          = "larger than qr.transcode-max-bytes, and the peer accepted no context of its stored syntax"
 	whyDamaged           = "its stored bytes do not match their checksum"

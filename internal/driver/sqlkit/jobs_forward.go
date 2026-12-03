@@ -12,13 +12,13 @@ import (
 // done, the send jobs of its forwards, and returns their events, which the
 // driver writes with the step's:
 //   - one per sender its receiver forwards to (tenant.Receiver.ForwardTo),
-//     for the reception's whole session;
+//     for the reception's whole study;
 //   - one per sender and series of each forward rule that held for it
 //     (tenant.ReceptionRoute.Forwards), chosen when it was identified, so
 //     even a receiver removed meanwhile forwards what its rules chose: one
 //     per series the reception archived, or only those a series filter
 //     chose, each with the rule's destination profile, which the sender
-//     applies to every copy. A session's earlier arrivals are never sent.
+//     applies to every copy. A study's earlier arrivals are never sent.
 //
 // A sender removed meanwhile is skipped; one forwarded to already is not
 // made twice (tenant.ForwardKey, tenant.RuleForwardKey). A reception not
@@ -42,7 +42,7 @@ func (k Sending) Forward(ctx context.Context, tx SendingTx, r tenant.Reception) 
 			return nil, err
 		}
 	}
-	session := tenant.JobTarget{SubjectLabel: r.SubjectLabel, SessionLabel: r.SessionLabel}
+	study := tenant.JobTarget{PatientLabel: r.PatientLabel, StudyLabel: r.StudyLabel}
 	var events []tenant.EventRecord
 	add := func(sender, id, key string, target tenant.JobTarget, profile tenant.ProfileRef) error {
 		has, err := k.lockSender(ctx, tx, sender)
@@ -61,18 +61,18 @@ func (k Sending) Forward(ctx context.Context, tx SendingTx, r tenant.Reception) 
 	}
 	// A receiver removed meanwhile forwards to none of its own senders.
 	for _, sender := range c.ForwardTo {
-		if err := add(sender, tenant.ForwardJobID(r.ID, sender), tenant.ForwardKey(r.ID, sender), session, tenant.ProfileRef{}); err != nil {
+		if err := add(sender, tenant.ForwardJobID(r.ID, sender), tenant.ForwardKey(r.ID, sender), study, tenant.ProfileRef{}); err != nil {
 			return nil, err
 		}
 	}
 	// The series this reception brought: a forward rule was judged on this
-	// reception's files, so a session's earlier arrivals are not its to send.
-	type brought struct{ uid, scan string }
+	// reception's files, so a study's earlier arrivals are not its to send.
+	type brought struct{ uid, series string }
 	var arrived []brought
-	err = tx.Query(ctx, `SELECT s.series_uid, s.label FROM scans AS s JOIN reception_scans AS r ON r.scan_id = s.id
+	err = tx.Query(ctx, `SELECT s.series_uid, s.label FROM series AS s JOIN reception_series AS r ON r.series_id = s.id
 		WHERE r.reception_id = ? AND r.instances > 0 ORDER BY s.series_uid`, []any{r.ID}, func(row Row) error {
 		var b brought
-		err := row.Scan(&b.uid, &b.scan)
+		err := row.Scan(&b.uid, &b.series)
 		arrived = append(arrived, b)
 		return err
 	})
@@ -87,8 +87,8 @@ func (k Sending) Forward(ctx context.Context, tx SendingTx, r tenant.Reception) 
 				if f.Filtered && !slices.Contains(f.Series, b.uid) {
 					continue
 				}
-				target := session
-				target.ScanLabel = b.scan
+				target := study
+				target.SeriesLabel = b.series
 				if err := add(sender, tenant.RuleForwardJobID(r.ID, f.Rule, sender, b.uid), tenant.RuleForwardKey(r.ID, f.Rule, sender, b.uid),
 					target, f.Profile); err != nil {
 					return nil, err

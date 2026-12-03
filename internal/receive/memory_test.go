@@ -40,7 +40,7 @@ func TestScaleLargeFileInBoundedMemory(t *testing.T) {
 
 // TestScaleManyFilesKeepTheHeapFlat guards that memory does not grow with
 // the number of files in a reception beyond their rows: one reception of
-// 5,000 small files, one scan, peaks within 32 MiB of a reception of 500.
+// 5,000 small files, one series, peaks within 32 MiB of a reception of 500.
 func TestScaleManyFilesKeepTheHeapFlat(t *testing.T) {
 	if testing.Short() || raceEnabled || os.Getenv(scaleEnv) == "" {
 		t.Skip("a reception of 5,000 files, minutes on a disk whose sync is slow; run by make test-scale (" + scaleEnv + "=1)")

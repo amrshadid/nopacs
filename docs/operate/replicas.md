@@ -45,7 +45,7 @@ Attaching is refused while a purge on the primary runs or a switch of the primar
 progress.
 
 What the attach copies is **backfill**: every object the primary already holds, every
-superseded revision not yet purged, every correction record and every hold record. Scans
+superseded revision not yet purged, every correction record and every hold record. Series
 archived from then on are copied as they arrive. To copy again what a replica lacks (it was
 restored from elsewhere, or you want to be sure before a switch):
 
@@ -54,31 +54,31 @@ nopacs replica backfill lab1 copy2 --wait
 ```
 
 `replica backfill` and the attach queue a `replicate` job; a job of the replica that is
-queued or running is answered instead of a second one. The job counts the scans its
-backfill marked: every scan of the primary, those the replica holds in step included,
+queued or running is answered instead of a second one. The job counts the series its
+backfill marked: every series of the primary, those the replica holds in step included,
 whose objects the copy verifies again against the replica's own verified manifest and puts
 only where they are missing or wrong. It ends done once the replica holds each of them
 verified, and `job show` and `job watch` follow it like any job. While the last copy to
 the replica failed (its `last fault` in `storage status`), the job, still running, gives
-the reason `replica not answering`. A scan archived after the
+the reason `replica not answering`. A series archived after the
 backfill began is copied as it arrives but is not the job's. The copy never takes an
 instance that a delete being purged withdraws, nor the manifest that purge is replacing:
-the purge took its copies when it began. Canceling the job stops nothing (the scans stay
+the purge took its copies when it began. Canceling the job stops nothing (the series stay
 owed to the replica until each is in step); detaching the replica cancels it.
 
 ## What "in step" means
 
 The copy is a job that runs behind the reception, so a sender is never made to wait for a
-replica. The same transaction that makes a scan visible records the scan as pending for each
+replica. The same transaction that makes a series visible records the series as pending for each
 replica, so a crash between the commit and the copy forgets nothing. The server then copies
-each object the scan's manifest names that the replica lacks: it reads it through the
+each object the series' manifest names that the replica lacks: it reads it through the
 checked read (length and SHA-256 against the catalog), puts it on the replica, and verifies
 it there (read back, or the store's own SHA-256 confirmation at the put where the store
-gives one). The scan's manifest and metadata are put **last**, so a replica's scan is whole
+gives one). The series' manifest and metadata are put **last**, so a replica's series is whole
 once its manifest is there.
 
-A replica is **in step** for a scan when it holds, verified, every object the scan's
-current manifest names, and that manifest. Until a scan is in step its only copy is the
+A replica is **in step** for a series when it holds, verified, every object the series'
+current manifest names, and that manifest. Until a series is in step its only copy is the
 primary's. The copy holds an instance that was deleted but not yet purged too, since a
 delete can be undone until its purge ([correcting](../use/correcting.md)); it never copies
 what a purge has begun to remove.
@@ -88,11 +88,11 @@ nopacs replica list lab1
 nopacs storage status lab1 copy2
 ```
 
-`replica list` shows, for each replica, the scans in step, waiting and damaged, and how long
-the oldest waiting scan has waited (REPLICA, PRIMARY, TIER, IN STEP, WAITING, DAMAGED, OLDEST
-WAIT). `storage status` on the replica adds `Behind its primary`, such as `1204 scans in
+`replica list` shows, for each replica, the series in step, waiting and damaged, and how long
+the oldest waiting series has waited (REPLICA, PRIMARY, TIER, IN STEP, WAITING, DAMAGED, OLDEST
+WAIT). `storage status` on the replica adds `Behind its primary`, such as `1204 series in
 step, 3 waiting, 1 being copied, behind by 12m`. A replica that does not answer leaves its
-scans waiting; it never refuses a reception. The event `REPLICA_BEHIND` is written when a
+series waiting; it never refuses a reception. The event `REPLICA_BEHIND` is written when a
 replica's lag passes its alert threshold and again when it falls back
 ([events](../reference/events.md)).
 
@@ -106,20 +106,20 @@ nopacs setting set replica.lag-alert 6h --tenant lab1
 nopacs setting set replica.rate 50MiB --tenant lab1
 ```
 
-The lag is also in the metrics `nopacs_replica_lag_seconds` (the age of the oldest scan not
-in step) and `nopacs_replica_scans_behind` ([metrics](../reference/metrics.md)).
+The lag is also in the metrics `nopacs_replica_lag_seconds` (the age of the oldest series not
+in step) and `nopacs_replica_series_behind` ([metrics](../reference/metrics.md)).
 
 ## Reads fall over to a replica
 
 The one place that opens an archived instance for every read (a download, DICOMweb, frames,
 sending on, a de-identification job) tries the primary first. It turns to a replica **in
-step for that scan** when the primary's object is marked damaged, is missing, is not
+step for that series** when the primary's object is marked damaged, is missing, is not
 online, or its storage does not answer. It turns before the first byte, never midway: a
 reader never gets one copy's bytes joined to another's. The replica's bytes are checked
 against the catalog's SHA-256 exactly as the primary's are, so a reader sees no difference;
 the audit entry and a metric say which storage served.
 
-A replica that is not in step for a scan is never read for it: the reader gets the
+A replica that is not in step for a series is never read for it: the reader gets the
 primary's error. If damage is found midway through an answer, that answer still aborts, as
 it does without a replica, and a check of the instance is queued at once; once the check
 confirms the damage, later reads go to the replica.
@@ -127,7 +127,7 @@ confirms the damage, later reads go to the replica.
 ## A replica's damage, and repair
 
 [A scrub](scrub-coverage.md) reads a replica like a primary (`nopacs job scrub lab1
---storage copy2`). What it finds there marks the replica's scan damaged; it never marks the
+--storage copy2`). What it finds there marks the replica's series damaged; it never marks the
 instance damaged, since reads still have the primary. The server copies a replica's damaged
 or missing object again from the primary, verified, without being asked: a replica is the
 server's own copy.
@@ -142,7 +142,7 @@ nopacs repair lab1 main --all --from copy2 --wait
 ```
 
 `nopacs repair` (admin) queues a repair job. For each finding it reads the object whole from
-a replica in step for its scan (any replica, or the one `--from` names) and checks it
+a replica in step for its series (any replica, or the one `--from` names) and checks it
 against the catalog's length and SHA-256; records the damaged object's size and checksum on
 the finding first; puts exactly the bytes the catalog names at the same key; reads them
 back; and clears the finding. An object no replica holds good is left as it is and counted
@@ -150,8 +150,8 @@ refused with the detail `no good copy`; a replace from a file sent again
 ([correcting](../use/correcting.md)) is then the way to mend it. A repair with the same
 storage, replica and findings that is already queued or running is answered instead.
 
-A repair and a change of the same scan exclude each other: while a repair of a scan's
-object stands, a correction of that scan and a reception's commit to it are refused as
+A repair and a change of the same series exclude each other: while a repair of a series'
+object stands, a correction of that series and a reception's commit to it are refused as
 retryable, and the repair checks again before it finishes that the catalog still names
 those bytes. A repair is short, so a sender's retry finds the way clear.
 
@@ -215,12 +215,12 @@ send, a de-identification job, a repair) asks for the recall and waits, in a sta
 preview and its confirm token (days above the storage's own need an admin), and there is one
 recall per object however many requests wait for it.
 
-An operator's recall names a subject, a session of it or a scan of that:
+An operator's recall names a patient, a study of it or a series of that:
 
 ```
-nopacs recall lab1 sub-3f9a/ses-81c2 --dry-run
-nopacs recall lab1 sub-3f9a/ses-81c2
-nopacs recall lab1 sub-3f9a --storage cold --days 14 --yes
+nopacs recall lab1 pat-3f9a/stu-81c2 --dry-run
+nopacs recall lab1 pat-3f9a/stu-81c2
+nopacs recall lab1 pat-3f9a --storage cold --days 14 --yes
 ```
 
 The command first shows the preview, which asks nothing of the store: the archive-tier
@@ -250,8 +250,8 @@ before you rely on it.
   so each storage a tenant has costs its full size in reads (and, from a cloud store,
   egress) once every `scrub.interval` (30 days by default). [Scrub coverage](scrub-coverage.md)
   shows whether the scrub keeps up.
-- **Asynchronous copy.** Until a scan is in step its only copy is the primary's. A primary
-  lost inside that window loses the scans not yet copied. Watch `OLDEST WAIT`.
+- **Asynchronous copy.** Until a series is in step its only copy is the primary's. A primary
+  lost inside that window loses the series not yet copied. Watch `OLDEST WAIT`.
 - **Same disk, same account.** See the first section: it protects little.
 - **Not a backup of the catalog.** A replica holds the archive's files and records, and a
   catalog can be rebuilt from it, but replication of the tenant's database is the job of

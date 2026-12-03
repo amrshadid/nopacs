@@ -25,11 +25,11 @@ func (a *app) newRouteExplain() *cobra.Command {
 	var file, instance, calling, called string
 	var show bool
 	cmd := &cobra.Command{
-		Use:   "explain <tenant> <receiver> (--file FILE.dcm [--calling-aet AE] [--called-aet AE] | --instance SUBJECT/SESSION/SCAN[/UID]) [--version N] [--show-values]",
+		Use:   "explain <tenant> <receiver> (--file FILE.dcm [--calling-aet AE] [--called-aet AE] | --instance PATIENT/STUDY/SERIES[/UID]) [--version N] [--show-values]",
 		Short: "Show what a rule set decides for one file, rule by rule",
 		Long: `Show what a receiver's rule set (the version it runs, or --version N) decides
 for one file: a DICOM file read from --file, as the receiver would receive it
-from --calling-aet, or an instance the archive holds (--instance, its scan's
+from --calling-aet, or an instance the archive holds (--instance, its series'
 first instance without a UID). For each rule: its result (true, false, unknown
 or unusable) and the comparison that decided it, with the attribute's tag, VR
 and whether the file holds it. The values the comparison saw are hidden unless
@@ -37,7 +37,7 @@ and whether the file holds it. The values the comparison saw are hidden unless
 An archived header is de-identified, so a comparison on an attribute its profile
 removed is unknown. Needs the operator role on the tenant.`,
 		Example: `  nopacs route explain lab1 scanner1 --file study/0001.dcm --calling-aet SCANNER1
-  nopacs route explain lab1 scanner1 --instance sub-01/ses-01/scan-01 --json`,
+  nopacs route explain lab1 scanner1 --instance pat-01/stu-01/ser-01 --json`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			v, err := boundedInt32("version", version, 0, 1000000)
@@ -58,9 +58,9 @@ removed is unknown. Needs the operator role on the tenant.`,
 			default:
 				parts := strings.Split(instance, "/")
 				if len(parts) < 3 || len(parts) > 4 {
-					return fault.New(fault.Invalid, "--instance is SUBJECT/SESSION/SCAN or SUBJECT/SESSION/SCAN/UID")
+					return fault.New(fault.Invalid, "--instance is PATIENT/STUDY/SERIES or PATIENT/STUDY/SERIES/UID")
 				}
-				in := &v1.RouteInstance{SubjectLabel: parts[0], SessionLabel: parts[1], ScanLabel: parts[2]}
+				in := &v1.RouteInstance{PatientLabel: parts[0], StudyLabel: parts[1], SeriesLabel: parts[2]}
 				if len(parts) == 4 {
 					in.InstanceId = parts[3]
 				}
@@ -82,7 +82,7 @@ removed is unknown. Needs the operator role on the tenant.`,
 	}
 	versionFlag(cmd, &version, "the version to explain; 0, the default, for the one the receiver runs")
 	cmd.Flags().StringVar(&file, "file", "", "a DICOM file to explain, as the receiver would receive it")
-	cmd.Flags().StringVar(&instance, "instance", "", "an archived instance: SUBJECT/SESSION/SCAN, or with /UID")
+	cmd.Flags().StringVar(&instance, "instance", "", "an archived instance: PATIENT/STUDY/SERIES, or with /UID")
 	cmd.Flags().StringVar(&calling, "calling-aet", "", "the calling AE title --file is explained as received from")
 	cmd.Flags().StringVar(&called, "called-aet", "", "the called AE title --file is explained as received with")
 	cmd.Flags().BoolVar(&show, "show-values", false, "show the values each deciding comparison saw (audited; refused to a masked key)")
@@ -175,26 +175,26 @@ func (a *app) explainTable(w io.Writer, res *v1.ExplainRouteResponse, show bool)
 
 // newRouteDryRun builds "route dry-run".
 func (a *app) newRouteDryRun() *cobra.Command {
-	var version, sessions int
+	var version, studies int
 	cmd := &cobra.Command{
-		Use:   "dry-run <tenant> <receiver> [--version N] [--sessions N]",
-		Short: "Try a rule set version on a receiver's latest sessions",
+		Use:   "dry-run <tenant> <receiver> [--version N] [--studies N]",
+		Short: "Try a rule set version on a receiver's latest studies",
 		Long: `Try a rule set version (the one the receiver runs, or --version N) on the
-receiver's latest sessions (--sessions, 100 by default, at most 1000), and show
+receiver's latest studies (--studies, 100 by default, at most 1000), and show
 for each the rules that routed it beside the rules the version would choose:
-same, changed, or unknown. It reads one metadata file per scan and the
-session's AE titles, and changes nothing. The archive's headers are
-de-identified, so a session whose result depends on a value its profile removed
+same, changed, or unknown. It reads one metadata file per series and the
+study's AE titles, and changes nothing. The archive's headers are
+de-identified, so a study whose result depends on a value its profile removed
 is unknown, never counted as matching or not. Needs the operator role.`,
 		Example: `  nopacs route create lab1 scanner1 new.json
-  nopacs route dry-run lab1 scanner1 --version 4 --sessions 200`,
+  nopacs route dry-run lab1 scanner1 --version 4 --studies 200`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			v, err := boundedInt32("version", version, 0, 1000000)
 			if err != nil {
 				return err
 			}
-			n, err := boundedInt32("sessions", sessions, 1, 1000)
+			n, err := boundedInt32("studies", studies, 1, 1000)
 			if err != nil {
 				return err
 			}
@@ -204,14 +204,14 @@ is unknown, never counted as matching or not. Needs the operator role.`,
 			}
 			defer closeClient()
 			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.DryRunRoutesResponse, error) {
-				return c.Routes.DryRunRoutes(ctx, &v1.DryRunRoutesRequest{Tenant: args[0], Receiver: args[1], Version: v, Sessions: n})
+				return c.Routes.DryRunRoutes(ctx, &v1.DryRunRoutesRequest{Tenant: args[0], Receiver: args[1], Version: v, Studies: n})
 			})
 			if err != nil {
 				return err
 			}
 			return messageOut(a, res, func(w io.Writer) error {
-				rows := make([][]string, 0, len(res.GetSessions()))
-				for _, s := range res.GetSessions() {
+				rows := make([][]string, 0, len(res.GetStudies()))
+				for _, s := range res.GetStudies() {
 					would := output.Dash(s.GetArchiveRule())
 					if s.GetArchiveUnknown() {
 						would = "unknown"
@@ -224,11 +224,11 @@ is unknown, never counted as matching or not. Needs the operator role.`,
 					if s.GetUnreadable() != "" {
 						outcome += ": " + s.GetUnreadable()
 					}
-					rows = append(rows, []string{s.GetSubjectLabel() + "/" + s.GetSessionLabel(),
+					rows = append(rows, []string{s.GetPatientLabel() + "/" + s.GetStudyLabel(),
 						output.Dash(s.GetRecordedArchiveRule()) + " @" + strconv.Itoa(int(s.GetRecordedVersion())),
 						output.Dash(strings.Join(s.GetRecordedForwardRules(), ", ")), would, output.Dash(fwd), outcome})
 				}
-				if err := output.Table(w, a.style(), []string{"SESSION", "WENT BY", "FORWARDED BY", "WOULD GO BY", "WOULD FORWARD BY", "OUTCOME"}, rows); err != nil {
+				if err := output.Table(w, a.style(), []string{"STUDY", "WENT BY", "FORWARDED BY", "WOULD GO BY", "WOULD FORWARD BY", "OUTCOME"}, rows); err != nil {
 					return err
 				}
 				_, err := fmt.Fprintf(w, "Version %d: %d the same, %d changed, %d unknown\n", res.GetVersion(), res.GetSame(), res.GetChanged(), res.GetUnknown())
@@ -237,7 +237,7 @@ is unknown, never counted as matching or not. Needs the operator role.`,
 		}),
 	}
 	versionFlag(cmd, &version, "the version to try; 0, the default, for the one the receiver runs")
-	cmd.Flags().IntVar(&sessions, "sessions", 100, "how many of the latest sessions to try it on, 1 to 1000")
+	cmd.Flags().IntVar(&studies, "studies", 100, "how many of the latest studies to try it on, 1 to 1000")
 	return cmd
 }
 

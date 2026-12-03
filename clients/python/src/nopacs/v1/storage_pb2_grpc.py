@@ -70,7 +70,7 @@ class StorageServiceStub:
     installation allows it.
 
     Primaries and replicas. The storage a receiver or a route names, where a
-    scan is archived first, is a primary. A replica is another storage of the
+    series is archived first, is a primary. A replica is another storage of the
     same tenant, with replica_of naming its primary, that holds a
     byte-identical copy of the primary's objects under the same keys: the
     DICOM files, the manifests and metadata, the correction records and the
@@ -178,7 +178,7 @@ class StorageServiceServicer:
     installation allows it.
 
     Primaries and replicas. The storage a receiver or a route names, where a
-    scan is archived first, is a primary. A replica is another storage of the
+    series is archived first, is a primary. A replica is another storage of the
     same tenant, with replica_of naming its primary, that holds a
     byte-identical copy of the primary's objects under the same keys: the
     DICOM files, the manifests and metadata, the correction records and the
@@ -481,7 +481,7 @@ class StorageService:
     installation allows it.
 
     Primaries and replicas. The storage a receiver or a route names, where a
-    scan is archived first, is a primary. A replica is another storage of the
+    series is archived first, is a primary. A replica is another storage of the
     same tenant, with replica_of naming its primary, that holds a
     byte-identical copy of the primary's objects under the same keys: the
     DICOM files, the manifests and metadata, the correction records and the

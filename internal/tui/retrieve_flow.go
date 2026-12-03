@@ -81,7 +81,7 @@ func typedUIDs(text string) ([]string, error) {
 // retrieveStartedMsg is the answer of a retrieve job made.
 type retrieveStartedMsg struct {
 	job, node string
-	studies   int64
+	studyUIDs int64
 }
 
 // newRetrieveForm asks which node, which studies (the marked ones and any
@@ -122,28 +122,28 @@ func newRetrieveForm(c *ctx, tenant, first string, uids []string, set choiceSet)
 		if err != nil {
 			return nil, err
 		}
-		studies := slices.Clone(uids)
+		studyUIDs := slices.Clone(uids)
 		for _, u := range typed {
-			if !slices.Contains(studies, u) {
-				studies = append(studies, u)
+			if !slices.Contains(studyUIDs, u) {
+				studyUIDs = append(studyUIDs, u)
 			}
 		}
 		switch {
-		case len(studies) == 0:
+		case len(studyUIDs) == 0:
 			return nil, fault.New(fault.Invalid, "name at least one study: mark rows in a query and press R, or type Study Instance UIDs")
-		case len(studies) > maxRetrieveStudies:
+		case len(studyUIDs) > maxRetrieveStudies:
 			return nil, fault.New(fault.Invalid, "a retrieve names at most 1000 studies")
 		case f.valueOf(lblRReason) == "":
 			return nil, fault.New(fault.Invalid, "say why, in words for whoever reads the record later")
 		}
-		req := &v1.RetrieveRequest{Tenant: tenant, Node: f.valueOf(lblRNode), StudyInstanceUids: studies,
+		req := &v1.RetrieveRequest{Tenant: tenant, Node: f.valueOf(lblRNode), StudyInstanceUids: studyUIDs,
 			VerifyInstances: f.valueOf(lblRVerify) == "yes", Reason: f.valueOf(lblRReason)}
 		return c.call(f.id, func(ctx context.Context) tea.Msg {
 			res, err := client.Call(ctx, cl, "retrieve", func(ctx context.Context) (*v1.RetrieveResponse, error) {
 				return cl.Nodes.Retrieve(ctx, req)
 			})
 			return answer(res, err, func(r *v1.RetrieveResponse) tea.Msg {
-				return retrieveStartedMsg{job: r.GetJob().GetId(), node: req.GetNode(), studies: r.GetStudies()}
+				return retrieveStartedMsg{job: r.GetJob().GetId(), node: req.GetNode(), studyUIDs: r.GetStudies()}
 			})
 		}), nil
 	}
@@ -153,7 +153,7 @@ func newRetrieveForm(c *ctx, tenant, first string, uids []string, set choiceSet)
 			return f, nil, false
 		}
 		js, cmd := newJobDetail(c, tenant, m.job)
-		note := "job " + m.job + " pulls " + studiesWords(int(m.studies)) + " from node " + clean(m.node) + "; R shows the report"
+		note := "job " + m.job + " pulls " + studiesWords(int(m.studyUIDs)) + " from node " + clean(m.node) + "; R shows the report"
 		return f, tea.Batch(func() tea.Msg { return replaceMsg{s: js, cmd: cmd} }, say(note)), true
 	}
 	return f

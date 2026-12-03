@@ -79,11 +79,11 @@ func TestTransferCreateWait(t *testing.T) {
 	r.must("tenant", "create", "lab2")
 	r.fake.FailAfter(nopacsv1connect.MonitorServiceWatchProcedure, 0, connect.CodeUnavailable, streamEndedMessage)
 	finishLater(t, r, "job_1", v1.JobState_JOB_STATE_DONE)
-	res := r.run("transfer", "create", "lab1", "sub-a/ses-1", "--to", "lab2", "--via", "from-lab1", "--reason", "study belongs to lab2", "--wait")
+	res := r.run("transfer", "create", "lab1", "pat-a/stu-1", "--to", "lab2", "--via", "from-lab1", "--reason", "study belongs to lab2", "--wait")
 	if res.code != 0 || field(res.stdout, "State") != "done" {
 		t.Errorf("transfer create --wait: %+v", res)
 	}
-	if res := r.run("transfer", "create", "lab1", "sub-a/ses-1", "--to", "lab2", "--reason", "x", "--preview", "--wait"); res.code != 2 {
+	if res := r.run("transfer", "create", "lab1", "pat-a/stu-1", "--to", "lab2", "--reason", "x", "--preview", "--wait"); res.code != 2 {
 		t.Errorf("--preview with --wait: %+v, want exit 2", res)
 	}
 }

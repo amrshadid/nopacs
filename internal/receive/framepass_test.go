@@ -24,23 +24,23 @@ import (
 // empty Basic Offset Table.
 var framedFiles = append(append([]string{}, studyFiles...), "SC_rgb_rle_2frame.dcm", "jpeg_3frame_nobot.dcm")
 
-// scanPaths returns the path of every scan the receptions archived into.
-func scanPaths(t *testing.T, e *env, rs []tenant.Reception) []label.Path {
+// seriesPaths returns the path of every series the receptions archived into.
+func seriesPaths(t *testing.T, e *env, rs []tenant.Reception) []label.Path {
 	t.Helper()
 	var out []label.Path
 	for _, r := range rs {
-		scans, _, err := e.store.ReceptionScans(e.ctx, r.ID)
+		seriesList, _, err := e.store.ReceptionSeries(e.ctx, r.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, sc := range scans {
-			out = append(out, label.Path{Subject: r.SubjectLabel, Session: r.SessionLabel, Scan: sc.Label})
+		for _, sc := range seriesList {
+			out = append(out, label.Path{Patient: r.PatientLabel, Study: r.StudyLabel, Series: sc.Label})
 		}
 	}
 	return out
 }
 
-// sidecarLines reads a scan's sidecar from the storage: its version and
+// sidecarLines reads a series' sidecar from the storage: its version and
 // its lines.
 func sidecarLines(t *testing.T, e *env, path label.Path) (int, []sidecar.Instance) {
 	t.Helper()
@@ -59,7 +59,7 @@ func sidecarLines(t *testing.T, e *env, path label.Path) (int, []sidecar.Instanc
 	}
 }
 
-// checkTables checks that every scan's sidecar is of this version and
+// checkTables checks that every series' sidecar is of this version and
 // that each line's table is the one read, outside the pipeline, from the
 // bytes that were sent, with each frame's checksum that of its bytes.
 func checkTables(t *testing.T, e *env, paths []label.Path, sent map[string][]byte) int {
@@ -68,7 +68,7 @@ func checkTables(t *testing.T, e *env, paths []label.Path, sent map[string][]byt
 	for _, path := range paths {
 		version, ins := sidecarLines(t, e, path)
 		if version != sidecar.Version {
-			t.Errorf("scan %s: sidecar version %d", path.Scan, version)
+			t.Errorf("series %s: sidecar version %d", path.Series, version)
 		}
 		for _, in := range ins {
 			b := sent[in.SOPInstanceUID]
@@ -104,7 +104,7 @@ func checkTables(t *testing.T, e *env, paths []label.Path, sent map[string][]byt
 }
 
 // TestArchiveRecordsFrameTables guards the archive step: every instance's
-// line of its scan's sidecar holds its frame table, equal to the one read
+// line of its series' sidecar holds its frame table, equal to the one read
 // from the bytes sent, for native pixel data, RLE of two frames and JPEG
 // of three frames in three fragments each, and the sidecar is this
 // version.
@@ -117,24 +117,24 @@ func TestArchiveRecordsFrameTables(t *testing.T) {
 			t.Fatalf("reception %+v", r)
 		}
 	}
-	if n := checkTables(t, e, scanPaths(t, e, rs), sentMap(t, framedFiles...)); n != len(framedFiles) {
+	if n := checkTables(t, e, seriesPaths(t, e, rs), sentMap(t, framedFiles...)); n != len(framedFiles) {
 		t.Fatalf("%d lines checked, want %d", n, len(framedFiles))
 	}
 }
 
 // TestStartGivesOldSidecarsTheirTables guards the pass a start runs: an
 // archive whose sidecars were written before frame tables (version 1, no
-// line with a table) has every scan's sidecar rewritten to this version
+// line with a table) has every series' sidecar rewritten to this version
 // with the tables the archive step would have written, and the feed holds
-// one frames event a scan and one for the pass's end. Each rewrite, of
-// both passes, asks the pipeline's write gate of the scan's storage first
+// one frames event a series and one for the pass's end. Each rewrite, of
+// both passes, asks the pipeline's write gate of the series' storage first
 // and releases it.
 func TestStartGivesOldSidecarsTheirTables(t *testing.T) {
 	pause := &fakePause{}
 	e := newEnv(t, envOptions{pause: pause})
 	e.send(framedFiles...)
 	rs := e.settle(3)
-	paths := scanPaths(t, e, rs)
+	paths := seriesPaths(t, e, rs)
 	if err := e.p.Stop(e.ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +176,7 @@ func TestStartGivesOldSidecarsTheirTables(t *testing.T) {
 		return len(got) > 0 && got[len(got)-1].Payload.(*tenant.FramesAdded).Finished
 	})
 	if len(got) != len(paths)+1 {
-		t.Errorf("%d frames events, want one for each of %d scans and the end", len(got), len(paths))
+		t.Errorf("%d frames events, want one for each of %d series and the end", len(got), len(paths))
 	}
 	// The pass of tables is followed by the rewrite of the sidecars to the
 	// form that holds the catalog's values.
@@ -194,7 +194,7 @@ func TestStartGivesOldSidecarsTheirTables(t *testing.T) {
 		return entered == released
 	})
 	if _, entered, _ := pause.counts(); entered-enteredBefore < 2*len(paths) {
-		t.Errorf("the passes entered the write gate %d times for %d scans; want at least once a scan in each pass", entered-enteredBefore, len(paths))
+		t.Errorf("the passes entered the write gate %d times for %d series; want at least once a series in each pass", entered-enteredBefore, len(paths))
 	}
 }
 

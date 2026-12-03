@@ -14,7 +14,7 @@ import (
 // the bytes of one answer never come from two storages and a read never
 // turns to a replica midway. A first call that no storage served is kept
 // as well: every later call returns its error, so one answer tries each
-// storage once (a Stat of the scan's metadata file, then its Read) and a
+// storage once (a Stat of the series' metadata file, then its Read) and a
 // replica's missing object is never found twice.
 type Source struct {
 	s   *Stores

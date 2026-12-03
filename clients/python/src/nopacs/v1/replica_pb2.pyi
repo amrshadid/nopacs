@@ -102,26 +102,26 @@ class RepairResponse(_message.Message):
     def __init__(self, job: _Optional[_Union[_job_pb2.Job, _Mapping]] = ...) -> None: ...
 
 class RecallRequest(_message.Message):
-    __slots__ = ("tenant", "subject_label", "session_label", "scan_label", "storage", "days", "validate_only", "confirm", "id")
+    __slots__ = ("tenant", "patient_label", "study_label", "series_label", "storage", "days", "validate_only", "confirm", "id")
     TENANT_FIELD_NUMBER: _ClassVar[int]
-    SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
-    SESSION_LABEL_FIELD_NUMBER: _ClassVar[int]
-    SCAN_LABEL_FIELD_NUMBER: _ClassVar[int]
+    PATIENT_LABEL_FIELD_NUMBER: _ClassVar[int]
+    STUDY_LABEL_FIELD_NUMBER: _ClassVar[int]
+    SERIES_LABEL_FIELD_NUMBER: _ClassVar[int]
     STORAGE_FIELD_NUMBER: _ClassVar[int]
     DAYS_FIELD_NUMBER: _ClassVar[int]
     VALIDATE_ONLY_FIELD_NUMBER: _ClassVar[int]
     CONFIRM_FIELD_NUMBER: _ClassVar[int]
     ID_FIELD_NUMBER: _ClassVar[int]
     tenant: str
-    subject_label: str
-    session_label: str
-    scan_label: str
+    patient_label: str
+    study_label: str
+    series_label: str
     storage: str
     days: int
     validate_only: bool
     confirm: str
     id: str
-    def __init__(self, tenant: _Optional[str] = ..., subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., scan_label: _Optional[str] = ..., storage: _Optional[str] = ..., days: _Optional[int] = ..., validate_only: _Optional[bool] = ..., confirm: _Optional[str] = ..., id: _Optional[str] = ...) -> None: ...
+    def __init__(self, tenant: _Optional[str] = ..., patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., series_label: _Optional[str] = ..., storage: _Optional[str] = ..., days: _Optional[int] = ..., validate_only: _Optional[bool] = ..., confirm: _Optional[str] = ..., id: _Optional[str] = ...) -> None: ...
 
 class RecallResponse(_message.Message):
     __slots__ = ("storages", "objects", "bytes", "objects_online", "objects_recalling", "objects_requested", "bytes_requested", "confirm")
@@ -164,10 +164,10 @@ class SwitchStorageRequest(_message.Message):
     def __init__(self, tenant: _Optional[str] = ..., primary: _Optional[str] = ..., replica: _Optional[str] = ..., validate_only: _Optional[bool] = ..., drain_timeout: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., confirm: _Optional[str] = ..., skip_verification: _Optional[bool] = ..., skip_reason: _Optional[str] = ...) -> None: ...
 
 class SwitchStorageResponse(_message.Message):
-    __slots__ = ("ready", "blockers", "scans_pending", "receivers", "primary", "replica", "pause", "associations_refused", "switch_time", "confirm", "switch_generation")
+    __slots__ = ("ready", "blockers", "series_pending", "receivers", "primary", "replica", "pause", "associations_refused", "switch_time", "confirm", "switch_generation")
     READY_FIELD_NUMBER: _ClassVar[int]
     BLOCKERS_FIELD_NUMBER: _ClassVar[int]
-    SCANS_PENDING_FIELD_NUMBER: _ClassVar[int]
+    SERIES_PENDING_FIELD_NUMBER: _ClassVar[int]
     RECEIVERS_FIELD_NUMBER: _ClassVar[int]
     PRIMARY_FIELD_NUMBER: _ClassVar[int]
     REPLICA_FIELD_NUMBER: _ClassVar[int]
@@ -178,7 +178,7 @@ class SwitchStorageResponse(_message.Message):
     SWITCH_GENERATION_FIELD_NUMBER: _ClassVar[int]
     ready: bool
     blockers: _containers.RepeatedScalarFieldContainer[str]
-    scans_pending: int
+    series_pending: int
     receivers: _containers.RepeatedScalarFieldContainer[str]
     primary: _storage_pb2.Storage
     replica: _storage_pb2.Storage
@@ -187,7 +187,7 @@ class SwitchStorageResponse(_message.Message):
     switch_time: _timestamp_pb2.Timestamp
     confirm: str
     switch_generation: int
-    def __init__(self, ready: _Optional[bool] = ..., blockers: _Optional[_Iterable[str]] = ..., scans_pending: _Optional[int] = ..., receivers: _Optional[_Iterable[str]] = ..., primary: _Optional[_Union[_storage_pb2.Storage, _Mapping]] = ..., replica: _Optional[_Union[_storage_pb2.Storage, _Mapping]] = ..., pause: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., associations_refused: _Optional[int] = ..., switch_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., confirm: _Optional[str] = ..., switch_generation: _Optional[int] = ...) -> None: ...
+    def __init__(self, ready: _Optional[bool] = ..., blockers: _Optional[_Iterable[str]] = ..., series_pending: _Optional[int] = ..., receivers: _Optional[_Iterable[str]] = ..., primary: _Optional[_Union[_storage_pb2.Storage, _Mapping]] = ..., replica: _Optional[_Union[_storage_pb2.Storage, _Mapping]] = ..., pause: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., associations_refused: _Optional[int] = ..., switch_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., confirm: _Optional[str] = ..., switch_generation: _Optional[int] = ...) -> None: ...
 
 class VerifySampleRequest(_message.Message):
     __slots__ = ("tenant", "storage", "count", "seed")
@@ -202,26 +202,26 @@ class VerifySampleRequest(_message.Message):
     def __init__(self, tenant: _Optional[str] = ..., storage: _Optional[str] = ..., count: _Optional[int] = ..., seed: _Optional[int] = ...) -> None: ...
 
 class SampledObject(_message.Message):
-    __slots__ = ("key", "size_bytes", "sha256", "instance_id", "revision", "subject_label", "session_label", "scan_label", "withheld")
+    __slots__ = ("key", "size_bytes", "sha256", "instance_id", "revision", "patient_label", "study_label", "series_label", "withheld")
     KEY_FIELD_NUMBER: _ClassVar[int]
     SIZE_BYTES_FIELD_NUMBER: _ClassVar[int]
     SHA256_FIELD_NUMBER: _ClassVar[int]
     INSTANCE_ID_FIELD_NUMBER: _ClassVar[int]
     REVISION_FIELD_NUMBER: _ClassVar[int]
-    SUBJECT_LABEL_FIELD_NUMBER: _ClassVar[int]
-    SESSION_LABEL_FIELD_NUMBER: _ClassVar[int]
-    SCAN_LABEL_FIELD_NUMBER: _ClassVar[int]
+    PATIENT_LABEL_FIELD_NUMBER: _ClassVar[int]
+    STUDY_LABEL_FIELD_NUMBER: _ClassVar[int]
+    SERIES_LABEL_FIELD_NUMBER: _ClassVar[int]
     WITHHELD_FIELD_NUMBER: _ClassVar[int]
     key: str
     size_bytes: int
     sha256: str
     instance_id: str
     revision: int
-    subject_label: str
-    session_label: str
-    scan_label: str
+    patient_label: str
+    study_label: str
+    series_label: str
     withheld: bool
-    def __init__(self, key: _Optional[str] = ..., size_bytes: _Optional[int] = ..., sha256: _Optional[str] = ..., instance_id: _Optional[str] = ..., revision: _Optional[int] = ..., subject_label: _Optional[str] = ..., session_label: _Optional[str] = ..., scan_label: _Optional[str] = ..., withheld: _Optional[bool] = ...) -> None: ...
+    def __init__(self, key: _Optional[str] = ..., size_bytes: _Optional[int] = ..., sha256: _Optional[str] = ..., instance_id: _Optional[str] = ..., revision: _Optional[int] = ..., patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., series_label: _Optional[str] = ..., withheld: _Optional[bool] = ...) -> None: ...
 
 class VerifySampleResponse(_message.Message):
     __slots__ = ("objects", "population")

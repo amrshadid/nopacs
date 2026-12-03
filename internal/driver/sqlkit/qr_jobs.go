@@ -28,10 +28,10 @@ func (k Sending) StartQRJob(ctx context.Context, s tenant.QRJobStart) (tenant.Jo
 			}
 			return fault.New(fault.Conflict, "a job with this id exists")
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO jobs (id, kind, sender, subject_label, session_label, scan_label, reception_id,
+		if _, err := tx.Exec(ctx, `INSERT INTO jobs (id, kind, sender, patient_label, study_label, series_label, reception_id,
 			receiver, unique_key, state, ended, reason, created_by_key, created, started, state_at, ended_at, bound_at, retry_of,
-			retry_job, list_work, listed, retry_listed, target_listed, retry_after, list_session, list_scan, list_id, scans,
-			scans_done, instances, bytes, sent, sent_bytes, warned, warned_bytes, refused, refused_bytes, failures_listed,
+			retry_job, list_work, listed, retry_listed, target_listed, retry_after, list_study, list_series, list_id, series,
+			series_done, instances, bytes, sent, sent_bytes, warned, warned_bytes, refused, refused_bytes, failures_listed,
 			failures_not_listed, progress_at, progress_mark, deid_mode, profile_name, profile_version)
 			VALUES (?, ?, '', '', '', '', '', ?, NULL, 'running', ?, '', '', ?, ?, ?, NULL, ?, '', '', '', ?, ?, ?, 0, '', '', 0,
 			0, 0, ?, ?, 0, 0, 0, 0, 0, 0, 0, 0, NULL, 0, '', '', 0)`,
@@ -115,17 +115,17 @@ func (k Sending) RecordQRJob(ctx context.Context, p tenant.QRJobProgress) (tenan
 				notListed++
 				continue
 			}
-			var scanID int64
-			if _, err := tx.QueryRow(ctx, `SELECT id FROM scans WHERE subject_label = ? AND session_label = ? AND label = ?`,
-				[]any{f.Path.Subject, f.Path.Session, f.Path.Scan}, &scanID); err != nil {
+			var seriesID int64
+			if _, err := tx.QueryRow(ctx, `SELECT id FROM series WHERE patient_label = ? AND study_label = ? AND label = ?`,
+				[]any{f.Path.Patient, f.Path.Study, f.Path.Series}, &seriesID); err != nil {
 				return err
 			}
 			// An instance fails once in a retrieve; a second row of it is
 			// the same failure, so it is kept once.
-			n, err := tx.Exec(ctx, `INSERT INTO job_failures (job_id, subject_label, session_label, scan_label, sop_instance_uid,
-				scan_id, warning, code, peer_status, sop_class_uid, transfer_syntax_uid, detail, at)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`, p.ID, f.Path.Subject, f.Path.Session, f.Path.Scan,
-				f.SOPInstanceUID, scanID, k.D.Bool(!f.Code.Refused()), string(f.Code), f.PeerStatus, f.SOPClassUID,
+			n, err := tx.Exec(ctx, `INSERT INTO job_failures (job_id, patient_label, study_label, series_label, sop_instance_uid,
+				series_id, warning, code, peer_status, sop_class_uid, transfer_syntax_uid, detail, at)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`, p.ID, f.Path.Patient, f.Path.Study, f.Path.Series,
+				f.SOPInstanceUID, seriesID, k.D.Bool(!f.Code.Refused()), string(f.Code), f.PeerStatus, f.SOPClassUID,
 				f.TransferSyntaxUID, f.Detail, k.D.Time(f.Time))
 			if err != nil {
 				return err

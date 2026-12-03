@@ -15,7 +15,7 @@ import (
 )
 
 // crashFiles are what the crash tests archive: one CT study of two series
-// and one MR file, a subject each.
+// and one MR file, a patient each.
 var crashFiles = studyFiles[:8]
 
 // crashed runs fn with the engine stopping at step, then a new engine's
@@ -47,9 +47,9 @@ func TestDeleteCrashes(t *testing.T) {
 		t.Run(tt.step, func(t *testing.T) {
 			r := newRig(t, false)
 			r.archive(crashFiles...)
-			subject := r.scanWith(2).SubjectLabel
+			patient := r.seriesWith(2).PatientLabel
 			c, _ := crashed(t, r, tt.step, func(e *Engine) (tenant.Correction, error) {
-				return r.deleteNow(e, tenant.CorrectionTarget{Subject: subject})
+				return r.deleteNow(e, tenant.CorrectionTarget{Patient: patient})
 			})
 			got := r.state(c.ID)
 			if got.State != tt.want || got.RecordsState != tt.want {
@@ -58,13 +58,13 @@ func TestDeleteCrashes(t *testing.T) {
 			if rec := r.correctionRecord(c.ID); rec.State != tt.want {
 				t.Fatalf("the record on the storage is %s", rec.State)
 			}
-			_, err := r.p.CatalogSubject(r.ctx, subject)
+			_, err := r.p.CatalogPatient(r.ctx, patient)
 			if visible := err == nil; visible != (tt.want == record.StateAbandoned) {
-				t.Fatalf("after the restart the subject's visibility is %v (%v)", visible, err)
+				t.Fatalf("after the restart the patient's visibility is %v (%v)", visible, err)
 			}
-			m, err := r.p.DeletedMatches(r.ctx, tenant.DeletedProbe{Subject: subject})
-			if err != nil || (m.Subject != "") != (tt.want == record.StateCommitted) {
-				t.Fatalf("after the restart the subject matches %q, %v", m.Subject, err)
+			m, err := r.p.DeletedMatches(r.ctx, tenant.DeletedProbe{Patient: patient})
+			if err != nil || (m.Patient != "") != (tt.want == record.StateCommitted) {
+				t.Fatalf("after the restart the patient matches %q, %v", m.Patient, err)
 			}
 		})
 	}
@@ -75,34 +75,34 @@ func TestDeleteCrashes(t *testing.T) {
 func TestUndoCrash(t *testing.T) {
 	r := newRig(t, false)
 	r.archive(crashFiles...)
-	subject := r.scanWith(2).SubjectLabel
-	c, err := r.deleteNow(r.engine(), tenant.CorrectionTarget{Subject: subject})
+	patient := r.seriesWith(2).PatientLabel
+	c, err := r.deleteNow(r.engine(), tenant.CorrectionTarget{Patient: patient})
 	if err != nil {
 		t.Fatal(err)
 	}
 	crashed(t, r, "undone", func(e *Engine) (tenant.Correction, error) {
-		return e.Undo(r.ctx, c.ID, "the wrong subject", r.audit(), nil)
+		return e.Undo(r.ctx, c.ID, "the wrong patient", r.audit(), nil)
 	})
 	if got := r.state(c.ID); got.State != record.StateUndone || r.correctionRecord(c.ID).State != record.StateUndone {
 		t.Fatalf("after the restart the undo is %s", got.State)
 	}
-	if _, err := r.p.CatalogSubject(r.ctx, subject); err != nil {
-		t.Fatalf("an undone subject is not read: %v", err)
+	if _, err := r.p.CatalogPatient(r.ctx, patient); err != nil {
+		t.Fatalf("an undone patient is not read: %v", err)
 	}
 }
 
 // TestPurgeCrashes guards a purge stopped at each of its steps: the
-// restart goes on to purged, no object of the subject is left, every other
+// restart goes on to purged, no object of the patient is left, every other
 // object is as it was, and each object removed is recorded once.
 func TestPurgeCrashes(t *testing.T) {
 	for _, step := range []string{"purge-started", "purge-object", "purge-objects", "purged"} {
 		t.Run(step, func(t *testing.T) {
 			r := newRig(t, false)
 			r.archive(crashFiles...)
-			subject := r.scanWith(2).SubjectLabel
-			gone := []string{"data/" + subject + "/", "meta/" + subject + "/"}
+			patient := r.seriesWith(2).PatientLabel
+			gone := []string{"data/" + patient + "/", "meta/" + patient + "/"}
 			before := r.objects()
-			c, err := r.deleteNow(r.engine(), tenant.CorrectionTarget{Subject: subject})
+			c, err := r.deleteNow(r.engine(), tenant.CorrectionTarget{Patient: patient})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -124,7 +124,7 @@ func TestPurgeCrashes(t *testing.T) {
 }
 
 // TestInstancePurgeCrash guards an instance's purge stopped after it wrote
-// the scan's manifest without the instance and before its end: the restart
+// the series' manifest without the instance and before its end: the restart
 // ends it, and the catalog holds the checksum of the manifest on the
 // storage, though the catalog still held the one from before the delete.
 func TestInstancePurgeCrash(t *testing.T) {
@@ -132,9 +132,9 @@ func TestInstancePurgeCrash(t *testing.T) {
 		t.Run(step, func(t *testing.T) {
 			r := newRig(t, false)
 			r.archive(crashFiles...)
-			path := pathOf(r.scanWith(2))
+			path := pathOf(r.seriesWith(2))
 			victim := r.held(path)[0]
-			c, err := r.deleteNow(r.engine(), tenant.CorrectionTarget{Subject: path.Subject, Session: path.Session, Scan: path.Scan,
+			c, err := r.deleteNow(r.engine(), tenant.CorrectionTarget{Patient: path.Patient, Study: path.Study, Series: path.Series,
 				Instance: victim.SOPInstanceUID})
 			if err != nil {
 				t.Fatal(err)
@@ -148,7 +148,7 @@ func TestInstancePurgeCrash(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			sc, err := r.p.CatalogScan(r.ctx, path)
+			sc, err := r.p.CatalogSeries(r.ctx, path)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -160,17 +160,17 @@ func TestInstancePurgeCrash(t *testing.T) {
 }
 
 // TestRelabelCrashes guards that a relabel left prepared at any step goes
-// on at the restart: copied, published, the subject under its new label
+// on at the restart: copied, published, the patient under its new label
 // with every object it names stored, its record committed.
 func TestRelabelCrashes(t *testing.T) {
 	for _, step := range []string{"prepared", "records", "relabel-object", "copied", "committed"} {
 		t.Run(step, func(t *testing.T) {
 			r := newRig(t, false)
 			r.archive(crashFiles...)
-			subject := r.scanWith(2).SubjectLabel
+			patient := r.seriesWith(2).PatientLabel
 			c, _ := crashed(t, r, step, func(e *Engine) (tenant.Correction, error) {
-				c, err := e.Relabel(r.ctx, RelabelRequest{Target: tenant.CorrectionTarget{Subject: subject}, ToLabel: "renamed-1",
-					Reason: "wrong subject id", Audit: r.audit()})
+				c, err := e.Relabel(r.ctx, RelabelRequest{Target: tenant.CorrectionTarget{Patient: patient}, ToLabel: "renamed-1",
+					Reason: "wrong patient id", Audit: r.audit()})
 				if err != nil {
 					return c, err
 				}
@@ -180,9 +180,9 @@ func TestRelabelCrashes(t *testing.T) {
 				t.Fatalf("after the restart the relabel is %s", got.State)
 			}
 			objs := r.objects()
-			for _, s := range r.scans() {
-				if s.SubjectLabel == subject {
-					t.Fatalf("a scan is still under %s", subject)
+			for _, s := range r.seriesList() {
+				if s.PatientLabel == patient {
+					t.Fatalf("a series is still under %s", patient)
 				}
 				for _, in := range r.held(pathOf(s)) {
 					if _, ok := objs[in.Key]; !ok {
@@ -195,7 +195,7 @@ func TestRelabelCrashes(t *testing.T) {
 }
 
 // TestReplaceCrashes guards that a replace left prepared at any step is
-// abandoned at the restart and leaves the archive as it was: the scan's
+// abandoned at the restart and leaves the archive as it was: the series'
 // manifest byte for byte, the metadata naming the old key, no object at
 // the new revision's key, the catalog's instance untouched; one stopped
 // after its publish stays committed.
@@ -204,7 +204,7 @@ func TestReplaceCrashes(t *testing.T) {
 		t.Run(step, func(t *testing.T) {
 			r := newRig(t, false)
 			r.archive(crashFiles...)
-			s := r.scanWith(2)
+			s := r.seriesWith(2)
 			path := pathOf(s)
 			in := r.held(path)[0]
 			old, err := readAll(r.ctx, r.storage, in.Key, 1<<30)

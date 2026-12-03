@@ -15,7 +15,7 @@ import (
 
 const (
 	// laneFiles and laneBytes cut a long run of files still to fetch into
-	// pieces that separate streams can take: a scan of ten thousand
+	// pieces that separate streams can take: a series of ten thousand
 	// instances is no longer one stream. A piece ends at the first bound
 	// reached.
 	laneFiles = 256
@@ -28,7 +28,7 @@ const (
 
 // list asks the archive, with announcements only (no file bytes), what each
 // reference holds, drops what is already whole on disk, and cuts the rest
-// into lanes: runs of consecutive files of one scan that one stream will
+// into lanes: runs of consecutive files of one series that one stream will
 // fetch. A set is what the archive held when the listing ran; a file archived
 // later is fetched by the next run.
 func (r *run) list(ctx context.Context, refs [][]string) ([]*lane, error) {
@@ -93,12 +93,12 @@ func (r *run) announce(ctx context.Context, ref []string) ([]*v1.ArchivedFile, e
 func (r *run) announceOnce(ctx context.Context, ref []string) ([]*v1.ArchivedFile, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	req := &v1.ReadFilesRequest{Tenant: r.tenant, SubjectLabel: ref[0], AnnounceOnly: true}
+	req := &v1.ReadFilesRequest{Tenant: r.tenant, PatientLabel: ref[0], AnnounceOnly: true}
 	if len(ref) > 1 {
-		req.SessionLabel = ref[1]
+		req.StudyLabel = ref[1]
 	}
 	if len(ref) > 2 {
-		req.ScanLabel = ref[2]
+		req.SeriesLabel = ref[2]
 	}
 	st, err := r.c.Data.ReadFiles(ctx, req)
 	if err != nil {
@@ -140,8 +140,8 @@ func (r *run) cut(files []*v1.ArchivedFile, seen map[string]bool) ([]*lane, erro
 		cur, curBytes = nil, 0
 	}
 	for _, f := range files {
-		// A lane is one scan: a change of scan ends the run in hand.
-		if prev != nil && (prev.GetSessionLabel() != f.GetSessionLabel() || prev.GetScanLabel() != f.GetScanLabel()) {
+		// A lane is one series: a change of series ends the run in hand.
+		if prev != nil && (prev.GetStudyLabel() != f.GetStudyLabel() || prev.GetSeriesLabel() != f.GetSeriesLabel()) {
 			flush()
 			prev = nil
 		}
@@ -200,7 +200,7 @@ func (r *run) alreadyWhole(final string, f *v1.ArchivedFile) bool {
 
 // position is the place of an announced file in the stream's order.
 func position(f *v1.ArchivedFile) *v1.ReadPosition {
-	return &v1.ReadPosition{SessionLabel: f.GetSessionLabel(), ScanLabel: f.GetScanLabel(), InstanceId: f.GetInstanceId()}
+	return &v1.ReadPosition{StudyLabel: f.GetStudyLabel(), SeriesLabel: f.GetSeriesLabel(), InstanceId: f.GetInstanceId()}
 }
 
 // complete says whether a file already on disk is the announced one: the

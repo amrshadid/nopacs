@@ -18,7 +18,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file nopacs/v1/receiver.proto.
  */
 export const file_nopacs_v1_receiver: GenFile = /*@__PURE__*/
-  fileDesc("Chhub3BhY3MvdjEvcmVjZWl2ZXIucHJvdG8SCW5vcGFjcy52MSKOBgoIUmVjZWl2ZXISDAoEbmFtZRgBIAEoCRIpCgVkaW1zZRgCIAEoCzIYLm5vcGFjcy52MS5EaW1zZVJlY2VpdmVySAASJwoEc3RvdxgMIAEoCzIXLm5vcGFjcy52MS5TdG93UmVjZWl2ZXJIABItCghpbXBvcnRlchgRIAEoCzIZLm5vcGFjcy52MS5JbXBvcnRSZWNlaXZlckgAEiUKA2pvYhgUIAEoCzIWLm5vcGFjcy52MS5Kb2JSZWNlaXZlckgAEg8KB2VuYWJsZWQYAyABKAgSDwoHc3RvcmFnZRgEIAEoCRIlCgZuYW1pbmcYBSABKAsyFS5ub3BhY3MudjEuTmFtaW5nUnVsZRIRCgluYW1lc3BhY2UYEiABKAkSLwoMcXVpZXRfcGVyaW9kGAYgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEjAKDW1heF9vcGVuX3RpbWUYByABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SFgoObWF4X2ZpbGVfYnl0ZXMYCCABKAMSKQoGaGVhbHRoGAkgASgLMhkubm9wYWNzLnYxLlJlY2VpdmVySGVhbHRoEi8KC2NyZWF0ZV90aW1lGAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgt1cGRhdGVfdGltZRgLIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDAoEZXRhZxgVIAEoCRISCgpmb3J3YXJkX3RvGA0gAygJEiwKC2FzX3JlY2VpdmVkGA4gASgLMhUubm9wYWNzLnYxLkFzUmVjZWl2ZWRIARIvCgdwcm9maWxlGA8gASgLMhwubm9wYWNzLnYxLlByb2ZpbGVWZXJzaW9uUmVmSAESLwoHcm91dGluZxgQIAEoCzIaLm5vcGFjcy52MS5SZWNlaXZlclJvdXRpbmdCAhgBEhgKEHJ1bGVfc2V0X3ZlcnNpb24YEyABKAVCBgoEdHlwZUISChBkZWlkZW50aWZpY2F0aW9uIlUKD1JlY2VpdmVyUm91dGluZxIgCgZyb3V0ZXMYASADKAsyEC5ub3BhY3MudjEuUm91dGUSHAoUcXVhcmFudGluZV91bm1hdGNoZWQYAiABKAg6AhgBIrkBCgVSb3V0ZRIMCgRuYW1lGAEgASgJEi8KCmNvbmRpdGlvbnMYAiADKAsyGy5ub3BhY3MudjEuUHJvZmlsZUNvbmRpdGlvbhIPCgdzdG9yYWdlGAMgASgJEi0KB3Byb2ZpbGUYBCABKAsyHC5ub3BhY3MudjEuUHJvZmlsZVZlcnNpb25SZWYSLQoKZm9yd2FyZF90bxgFIAEoCzIZLm5vcGFjcy52MS5Sb3V0ZUZvcndhcmRUbzoCGAEiJQoOUm91dGVGb3J3YXJkVG8SDwoHc2VuZGVycxgBIAMoCToCGAEiDAoKQXNSZWNlaXZlZCIyChFQcm9maWxlVmVyc2lvblJlZhIMCgRuYW1lGAEgASgJEg8KB3ZlcnNpb24YAiABKAUihAMKDURpbXNlUmVjZWl2ZXISDAoEcG9ydBgBIAEoBRIUCgxiaW5kX2FkZHJlc3MYAiABKAkSEAoIYWVfdGl0bGUYAyABKAkSNAoPYWxsb3dlZF9jYWxsZXJzGAQgASgLMhkubm9wYWNzLnYxLkFsbG93ZWRDYWxsZXJzSAASFAoKYW55X2NhbGxlchgFIAEoCEgAEiMKA3RscxgGIAEoCzIWLm5vcGFjcy52MS5SZWNlaXZlclRscxITCgtzb3BfY2xhc3NlcxgHIAMoCRIZChF0cmFuc2Zlcl9zeW50YXhlcxgIIAMoCRIwCg5xdWVyeV9yZXRyaWV2ZRgJIAEoCzIYLm5vcGFjcy52MS5RdWVyeVJldHJpZXZlEjAKCmNvbW1pdG1lbnQYCiABKAsyHC5ub3BhY3MudjEuU3RvcmFnZUNvbW1pdG1lbnQSLQoId29ya2xpc3QYCyABKAsyGy5ub3BhY3MudjEuTW9kYWxpdHlXb3JrbGlzdEIJCgdjYWxsZXJzIm8KEE1vZGFsaXR5V29ya2xpc3QSDAoEZmluZBgBIAEoCBIMCgRtcHBzGAIgASgIEioKB2NhbGxlcnMYAyADKAsyGS5ub3BhY3MudjEuV29ya2xpc3RDYWxsZXISEwoLcmVxdWlyZV90bHMYBCABKAgiRwoOV29ya2xpc3RDYWxsZXISIwoEcnVsZRgBIAEoCzIVLm5vcGFjcy52MS5DYWxsZXJSdWxlEhAKCHN0YXRpb25zGAIgAygJIqIBChFTdG9yYWdlQ29tbWl0bWVudBImCgdjYWxsZXJzGAEgAygLMhUubm9wYWNzLnYxLkNhbGxlclJ1bGUSEwoLcmVxdWlyZV90bHMYAiABKAgSFAoMZGVzdGluYXRpb25zGAMgAygJEicKBHdhaXQYBCABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SEQoJcHJvdGVjdGVkGAUgASgIIs8BCg1RdWVyeVJldHJpZXZlEgwKBGZpbmQYASABKAgSDAoEbW92ZRgCIAEoCBILCgNnZXQYAyABKAgSFAoMcGF0aWVudF9yb290GAQgASgIEhIKCnN0dWR5X3Jvb3QYBSABKAgSJgoHY2FsbGVycxgGIAMoCzIVLm5vcGFjcy52MS5DYWxsZXJSdWxlEhQKDGRlc3RpbmF0aW9ucxgHIAMoCRIYChBhbGxvd19pZGVudGlmaWVkGAggASgIEhMKC3JlcXVpcmVfdGxzGAkgASgIIjoKDFN0b3dSZWNlaXZlchIPCgdrZXlfaWRzGAEgAygJEhkKEW1heF9yZXF1ZXN0X2J5dGVzGAIgASgDIuUBCg5JbXBvcnRSZWNlaXZlchIMCgRyb290GAEgASgJEicKBmxheW91dBgCIAEoDjIXLm5vcGFjcy52MS5JbXBvcnRMYXlvdXQSFAoMcGF0aF9wYXR0ZXJuGAMgASgJEhIKCnVuaXRfZGVwdGgYBCABKAUSFQoIbWFwX2ZpbGUYBSABKAlCA4ABARIXCg9tYXBfa2V5X2NvbHVtbnMYBiADKAkSGAoQbWFwX3ZhbHVlX2NvbHVtbhgHIAEoCRIVCg1tYXBfa2V5X3BhcnRzGAggAygJEhEKCW1hcF9naXZlcxgJIAEoCSI2Cg5BbGxvd2VkQ2FsbGVycxIkCgVydWxlcxgBIAMoCzIVLm5vcGFjcy52MS5DYWxsZXJSdWxlIlkKCkNhbGxlclJ1bGUSGAoQY2FsbGluZ19hZV90aXRsZRgBIAEoCRIVCg1hZGRyZXNzX3JhbmdlGAIgASgJEhoKEmNlcnRpZmljYXRlX3NoYTI1NhgDIAEoCSJZCgtSZWNlaXZlclRscxIYChBjZXJ0aWZpY2F0ZV9maWxlGAEgASgJEhgKEHByaXZhdGVfa2V5X2ZpbGUYAiABKAkSFgoOY2xpZW50X2NhX2ZpbGUYAyABKAkiZwoKTmFtaW5nUnVsZRIPCgdzdWJqZWN0GAEgASgJEg8KB3Nlc3Npb24YAiABKAkSDAoEc2NhbhgDIAEoCRIpCgdwYXR0ZXJuGAQgASgLMhgubm9wYWNzLnYxLk5hbWluZ1BhdHRlcm4iNgoNTmFtaW5nUGF0dGVybhIRCglhdHRyaWJ1dGUYASABKAkSEgoKZXhwcmVzc2lvbhgCIAEoCSKoAQoOUmVjZWl2ZXJIZWFsdGgSJwoFc3RhdGUYASABKA4yGC5ub3BhY3MudjEuUmVjZWl2ZXJTdGF0ZRIyCgtkb3duX3JlYXNvbhgCIAEoDjIdLm5vcGFjcy52MS5SZWNlaXZlckRvd25SZWFzb24SDgoGZGV0YWlsGAMgASgJEikKBXNpbmNlGAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJ+ChVDcmVhdGVSZWNlaXZlclJlcXVlc3QSDgoGdGVuYW50GAEgASgJEiUKCHJlY2VpdmVyGAIgASgLMhMubm9wYWNzLnYxLlJlY2VpdmVyEhUKDXZhbGlkYXRlX29ubHkYAyABKAgSFwoPaWRlbXBvdGVuY3lfa2V5GAQgASgJImoKFkNyZWF0ZVJlY2VpdmVyUmVzcG9uc2USJQoIcmVjZWl2ZXIYASABKAsyEy5ub3BhY3MudjEuUmVjZWl2ZXISKQoGY2hlY2tzGAIgASgLMhkubm9wYWNzLnYxLlJlY2VpdmVyQ2hlY2tzIn0KDVJlY2VpdmVyQ2hlY2sSKgoEc3RlcBgBIAEoDjIcLm5vcGFjcy52MS5SZWNlaXZlckNoZWNrU3RlcBIwCgdvdXRjb21lGAIgASgOMh8ubm9wYWNzLnYxLlJlY2VpdmVyQ2hlY2tPdXRjb21lEg4KBmRldGFpbBgDIAEoCSJLCg5SZWNlaXZlckNoZWNrcxIOCgZwYXNzZWQYASABKAgSKQoHcmVzdWx0cxgCIAMoCzIYLm5vcGFjcy52MS5SZWNlaXZlckNoZWNrIjIKEkdldFJlY2VpdmVyUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCSI8ChNHZXRSZWNlaXZlclJlc3BvbnNlEiUKCHJlY2VpdmVyGAEgASgLMhMubm9wYWNzLnYxLlJlY2VpdmVyIk0KFExpc3RSZWNlaXZlcnNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIRCglwYWdlX3NpemUYAiABKAUSEgoKcGFnZV90b2tlbhgDIAEoCSJYChVMaXN0UmVjZWl2ZXJzUmVzcG9uc2USJgoJcmVjZWl2ZXJzGAEgAygLMhMubm9wYWNzLnYxLlJlY2VpdmVyEhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSLlAQoVVXBkYXRlUmVjZWl2ZXJSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIlCghyZWNlaXZlchgCIAEoCzITLm5vcGFjcy52MS5SZWNlaXZlchIvCgt1cGRhdGVfbWFzaxgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5GaWVsZE1hc2sSDQoFZm9yY2UYBSABKAgSFAoMZm9yY2VfcmVhc29uGAYgASgJEhUKDXZhbGlkYXRlX29ubHkYByABKAgSDAoEZXRhZxgIIAEoCUoECAQQBVIUZXhwZWN0ZWRfdXBkYXRlX3RpbWUiagoWVXBkYXRlUmVjZWl2ZXJSZXNwb25zZRIlCghyZWNlaXZlchgBIAEoCzITLm5vcGFjcy52MS5SZWNlaXZlchIpCgZjaGVja3MYAiABKAsyGS5ub3BhY3MudjEuUmVjZWl2ZXJDaGVja3MiNQoVRGVsZXRlUmVjZWl2ZXJSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIMCgRuYW1lGAIgASgJIj8KFkRlbGV0ZVJlY2VpdmVyUmVzcG9uc2USJQoIcmVjZWl2ZXIYASABKAsyEy5ub3BhY3MudjEuUmVjZWl2ZXIiDQoLSm9iUmVjZWl2ZXIiZwoZVHJ5UmVjZWl2ZXJQcm9maWxlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSEAoIcmVjZWl2ZXIYAiABKAkSDwoHcHJvZmlsZRgDIAEoCRIXCg9wcm9maWxlX3ZlcnNpb24YBCABKAUipwIKGlRyeVJlY2VpdmVyUHJvZmlsZVJlc3BvbnNlEg8KB3Byb2ZpbGUYASABKAkSFwoPcHJvZmlsZV92ZXJzaW9uGAIgASgFEikKBXRyaWVkGAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIQCghzZXNzaW9ucxgEIAEoAxINCgVmaWxlcxgFIAEoAxIPCgdjaGFuZ2VkGAYgASgDEgwKBGhlbGQYByABKAMSEQoJdW5jaGFuZ2VkGAggASgDEg8KB3NraXBwZWQYCSABKAMSKgoIZWxlbWVudHMYCiADKAsyGC5ub3BhY3MudjEuQ2hhbmdlRWxlbWVudBIkCgVob2xkcxgLIAMoCzIVLm5vcGFjcy52MS5DaGFuZ2VIb2xkIjsKDUNoYW5nZUVsZW1lbnQSCwoDdGFnGAEgASgJEg4KBmFjdGlvbhgCIAEoCRINCgVmaWxlcxgDIAEoAyIrCgpDaGFuZ2VIb2xkEg4KBnJlYXNvbhgBIAEoCRINCgVmaWxlcxgCIAEoAypnCgxJbXBvcnRMYXlvdXQSHQoZSU1QT1JUX0xBWU9VVF9VTlNQRUNJRklFRBAAEhcKE0lNUE9SVF9MQVlPVVRfUExBSU4QARIZChVJTVBPUlRfTEFZT1VUX1BBVFRFUk4QAyIECAIQAiqVAQoNUmVjZWl2ZXJTdGF0ZRIeChpSRUNFSVZFUl9TVEFURV9VTlNQRUNJRklFRBAAEhsKF1JFQ0VJVkVSX1NUQVRFX1NUQVJUSU5HEAESFQoRUkVDRUlWRVJfU1RBVEVfVVAQAhIXChNSRUNFSVZFUl9TVEFURV9ET1dOEAMSFwoTUkVDRUlWRVJfU1RBVEVfSURMRRAEKr0DChJSZWNlaXZlckRvd25SZWFzb24SJAogUkVDRUlWRVJfRE9XTl9SRUFTT05fVU5TUEVDSUZJRUQQABIhCh1SRUNFSVZFUl9ET1dOX1JFQVNPTl9ESVNBQkxFRBABEicKI1JFQ0VJVkVSX0RPV05fUkVBU09OX0FERFJFU1NfSU5fVVNFEAISKgomUkVDRUlWRVJfRE9XTl9SRUFTT05fUEVSTUlTU0lPTl9ERU5JRUQQAxIuCipSRUNFSVZFUl9ET1dOX1JFQVNPTl9BRERSRVNTX05PVF9BVkFJTEFCTEUQBBIcChhSRUNFSVZFUl9ET1dOX1JFQVNPTl9UTFMQBRIkCiBSRUNFSVZFUl9ET1dOX1JFQVNPTl9ORUFSTFlfRlVMTBAGEikKJVJFQ0VJVkVSX0RPV05fUkVBU09OX1RFTkFOVF9OT1RfUkVBRFkQBxIhCh1SRUNFSVZFUl9ET1dOX1JFQVNPTl9TVE9QUElORxAIEh4KGlJFQ0VJVkVSX0RPV05fUkVBU09OX09USEVSEAkSJwojUkVDRUlWRVJfRE9XTl9SRUFTT05fSU5DT01JTkdfTElNSVQQCiqUAQoRUmVjZWl2ZXJDaGVja1N0ZXASIwofUkVDRUlWRVJfQ0hFQ0tfU1RFUF9VTlNQRUNJRklFRBAAEhwKGFJFQ0VJVkVSX0NIRUNLX1NURVBfUE9SVBABEhsKF1JFQ0VJVkVSX0NIRUNLX1NURVBfVExTEAISHwobUkVDRUlWRVJfQ0hFQ0tfU1RFUF9QUk9GSUxFEAMqqAEKFFJlY2VpdmVyQ2hlY2tPdXRjb21lEiYKIlJFQ0VJVkVSX0NIRUNLX09VVENPTUVfVU5TUEVDSUZJRUQQABIhCh1SRUNFSVZFUl9DSEVDS19PVVRDT01FX1BBU1NFRBABEiEKHVJFQ0VJVkVSX0NIRUNLX09VVENPTUVfRkFJTEVEEAISIgoeUkVDRUlWRVJfQ0hFQ0tfT1VUQ09NRV9TS0lQUEVEEAMyrwQKD1JlY2VpdmVyU2VydmljZRJVCg5DcmVhdGVSZWNlaXZlchIgLm5vcGFjcy52MS5DcmVhdGVSZWNlaXZlclJlcXVlc3QaIS5ub3BhY3MudjEuQ3JlYXRlUmVjZWl2ZXJSZXNwb25zZRJRCgtHZXRSZWNlaXZlchIdLm5vcGFjcy52MS5HZXRSZWNlaXZlclJlcXVlc3QaHi5ub3BhY3MudjEuR2V0UmVjZWl2ZXJSZXNwb25zZSIDkAIBElcKDUxpc3RSZWNlaXZlcnMSHy5ub3BhY3MudjEuTGlzdFJlY2VpdmVyc1JlcXVlc3QaIC5ub3BhY3MudjEuTGlzdFJlY2VpdmVyc1Jlc3BvbnNlIgOQAgESWgoOVXBkYXRlUmVjZWl2ZXISIC5ub3BhY3MudjEuVXBkYXRlUmVjZWl2ZXJSZXF1ZXN0GiEubm9wYWNzLnYxLlVwZGF0ZVJlY2VpdmVyUmVzcG9uc2UiA5ACAhJaCg5EZWxldGVSZWNlaXZlchIgLm5vcGFjcy52MS5EZWxldGVSZWNlaXZlclJlcXVlc3QaIS5ub3BhY3MudjEuRGVsZXRlUmVjZWl2ZXJSZXNwb25zZSIDkAICEmEKElRyeVJlY2VpdmVyUHJvZmlsZRIkLm5vcGFjcy52MS5UcnlSZWNlaXZlclByb2ZpbGVSZXF1ZXN0GiUubm9wYWNzLnYxLlRyeVJlY2VpdmVyUHJvZmlsZVJlc3BvbnNlYgZwcm90bzM", [file_google_protobuf_duration, file_google_protobuf_field_mask, file_google_protobuf_timestamp, file_nopacs_v1_profile]);
+  fileDesc("Chhub3BhY3MvdjEvcmVjZWl2ZXIucHJvdG8SCW5vcGFjcy52MSKOBgoIUmVjZWl2ZXISDAoEbmFtZRgBIAEoCRIpCgVkaW1zZRgCIAEoCzIYLm5vcGFjcy52MS5EaW1zZVJlY2VpdmVySAASJwoEc3RvdxgMIAEoCzIXLm5vcGFjcy52MS5TdG93UmVjZWl2ZXJIABItCghpbXBvcnRlchgRIAEoCzIZLm5vcGFjcy52MS5JbXBvcnRSZWNlaXZlckgAEiUKA2pvYhgUIAEoCzIWLm5vcGFjcy52MS5Kb2JSZWNlaXZlckgAEg8KB2VuYWJsZWQYAyABKAgSDwoHc3RvcmFnZRgEIAEoCRIlCgZuYW1pbmcYBSABKAsyFS5ub3BhY3MudjEuTmFtaW5nUnVsZRIRCgluYW1lc3BhY2UYEiABKAkSLwoMcXVpZXRfcGVyaW9kGAYgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEjAKDW1heF9vcGVuX3RpbWUYByABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SFgoObWF4X2ZpbGVfYnl0ZXMYCCABKAMSKQoGaGVhbHRoGAkgASgLMhkubm9wYWNzLnYxLlJlY2VpdmVySGVhbHRoEi8KC2NyZWF0ZV90aW1lGAogASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgt1cGRhdGVfdGltZRgLIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDAoEZXRhZxgVIAEoCRISCgpmb3J3YXJkX3RvGA0gAygJEiwKC2FzX3JlY2VpdmVkGA4gASgLMhUubm9wYWNzLnYxLkFzUmVjZWl2ZWRIARIvCgdwcm9maWxlGA8gASgLMhwubm9wYWNzLnYxLlByb2ZpbGVWZXJzaW9uUmVmSAESLwoHcm91dGluZxgQIAEoCzIaLm5vcGFjcy52MS5SZWNlaXZlclJvdXRpbmdCAhgBEhgKEHJ1bGVfc2V0X3ZlcnNpb24YEyABKAVCBgoEdHlwZUISChBkZWlkZW50aWZpY2F0aW9uIlUKD1JlY2VpdmVyUm91dGluZxIgCgZyb3V0ZXMYASADKAsyEC5ub3BhY3MudjEuUm91dGUSHAoUcXVhcmFudGluZV91bm1hdGNoZWQYAiABKAg6AhgBIrkBCgVSb3V0ZRIMCgRuYW1lGAEgASgJEi8KCmNvbmRpdGlvbnMYAiADKAsyGy5ub3BhY3MudjEuUHJvZmlsZUNvbmRpdGlvbhIPCgdzdG9yYWdlGAMgASgJEi0KB3Byb2ZpbGUYBCABKAsyHC5ub3BhY3MudjEuUHJvZmlsZVZlcnNpb25SZWYSLQoKZm9yd2FyZF90bxgFIAEoCzIZLm5vcGFjcy52MS5Sb3V0ZUZvcndhcmRUbzoCGAEiJQoOUm91dGVGb3J3YXJkVG8SDwoHc2VuZGVycxgBIAMoCToCGAEiDAoKQXNSZWNlaXZlZCIyChFQcm9maWxlVmVyc2lvblJlZhIMCgRuYW1lGAEgASgJEg8KB3ZlcnNpb24YAiABKAUihAMKDURpbXNlUmVjZWl2ZXISDAoEcG9ydBgBIAEoBRIUCgxiaW5kX2FkZHJlc3MYAiABKAkSEAoIYWVfdGl0bGUYAyABKAkSNAoPYWxsb3dlZF9jYWxsZXJzGAQgASgLMhkubm9wYWNzLnYxLkFsbG93ZWRDYWxsZXJzSAASFAoKYW55X2NhbGxlchgFIAEoCEgAEiMKA3RscxgGIAEoCzIWLm5vcGFjcy52MS5SZWNlaXZlclRscxITCgtzb3BfY2xhc3NlcxgHIAMoCRIZChF0cmFuc2Zlcl9zeW50YXhlcxgIIAMoCRIwCg5xdWVyeV9yZXRyaWV2ZRgJIAEoCzIYLm5vcGFjcy52MS5RdWVyeVJldHJpZXZlEjAKCmNvbW1pdG1lbnQYCiABKAsyHC5ub3BhY3MudjEuU3RvcmFnZUNvbW1pdG1lbnQSLQoId29ya2xpc3QYCyABKAsyGy5ub3BhY3MudjEuTW9kYWxpdHlXb3JrbGlzdEIJCgdjYWxsZXJzIm8KEE1vZGFsaXR5V29ya2xpc3QSDAoEZmluZBgBIAEoCBIMCgRtcHBzGAIgASgIEioKB2NhbGxlcnMYAyADKAsyGS5ub3BhY3MudjEuV29ya2xpc3RDYWxsZXISEwoLcmVxdWlyZV90bHMYBCABKAgiRwoOV29ya2xpc3RDYWxsZXISIwoEcnVsZRgBIAEoCzIVLm5vcGFjcy52MS5DYWxsZXJSdWxlEhAKCHN0YXRpb25zGAIgAygJIqIBChFTdG9yYWdlQ29tbWl0bWVudBImCgdjYWxsZXJzGAEgAygLMhUubm9wYWNzLnYxLkNhbGxlclJ1bGUSEwoLcmVxdWlyZV90bHMYAiABKAgSFAoMZGVzdGluYXRpb25zGAMgAygJEicKBHdhaXQYBCABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SEQoJcHJvdGVjdGVkGAUgASgIIs8BCg1RdWVyeVJldHJpZXZlEgwKBGZpbmQYASABKAgSDAoEbW92ZRgCIAEoCBILCgNnZXQYAyABKAgSFAoMcGF0aWVudF9yb290GAQgASgIEhIKCnN0dWR5X3Jvb3QYBSABKAgSJgoHY2FsbGVycxgGIAMoCzIVLm5vcGFjcy52MS5DYWxsZXJSdWxlEhQKDGRlc3RpbmF0aW9ucxgHIAMoCRIYChBhbGxvd19pZGVudGlmaWVkGAggASgIEhMKC3JlcXVpcmVfdGxzGAkgASgIIjoKDFN0b3dSZWNlaXZlchIPCgdrZXlfaWRzGAEgAygJEhkKEW1heF9yZXF1ZXN0X2J5dGVzGAIgASgDIuUBCg5JbXBvcnRSZWNlaXZlchIMCgRyb290GAEgASgJEicKBmxheW91dBgCIAEoDjIXLm5vcGFjcy52MS5JbXBvcnRMYXlvdXQSFAoMcGF0aF9wYXR0ZXJuGAMgASgJEhIKCnVuaXRfZGVwdGgYBCABKAUSFQoIbWFwX2ZpbGUYBSABKAlCA4ABARIXCg9tYXBfa2V5X2NvbHVtbnMYBiADKAkSGAoQbWFwX3ZhbHVlX2NvbHVtbhgHIAEoCRIVCg1tYXBfa2V5X3BhcnRzGAggAygJEhEKCW1hcF9naXZlcxgJIAEoCSI2Cg5BbGxvd2VkQ2FsbGVycxIkCgVydWxlcxgBIAMoCzIVLm5vcGFjcy52MS5DYWxsZXJSdWxlIlkKCkNhbGxlclJ1bGUSGAoQY2FsbGluZ19hZV90aXRsZRgBIAEoCRIVCg1hZGRyZXNzX3JhbmdlGAIgASgJEhoKEmNlcnRpZmljYXRlX3NoYTI1NhgDIAEoCSJZCgtSZWNlaXZlclRscxIYChBjZXJ0aWZpY2F0ZV9maWxlGAEgASgJEhgKEHByaXZhdGVfa2V5X2ZpbGUYAiABKAkSFgoOY2xpZW50X2NhX2ZpbGUYAyABKAkiZwoKTmFtaW5nUnVsZRIPCgdwYXRpZW50GAEgASgJEg0KBXN0dWR5GAIgASgJEg4KBnNlcmllcxgDIAEoCRIpCgdwYXR0ZXJuGAQgASgLMhgubm9wYWNzLnYxLk5hbWluZ1BhdHRlcm4iNgoNTmFtaW5nUGF0dGVybhIRCglhdHRyaWJ1dGUYASABKAkSEgoKZXhwcmVzc2lvbhgCIAEoCSKoAQoOUmVjZWl2ZXJIZWFsdGgSJwoFc3RhdGUYASABKA4yGC5ub3BhY3MudjEuUmVjZWl2ZXJTdGF0ZRIyCgtkb3duX3JlYXNvbhgCIAEoDjIdLm5vcGFjcy52MS5SZWNlaXZlckRvd25SZWFzb24SDgoGZGV0YWlsGAMgASgJEikKBXNpbmNlGAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJ+ChVDcmVhdGVSZWNlaXZlclJlcXVlc3QSDgoGdGVuYW50GAEgASgJEiUKCHJlY2VpdmVyGAIgASgLMhMubm9wYWNzLnYxLlJlY2VpdmVyEhUKDXZhbGlkYXRlX29ubHkYAyABKAgSFwoPaWRlbXBvdGVuY3lfa2V5GAQgASgJImoKFkNyZWF0ZVJlY2VpdmVyUmVzcG9uc2USJQoIcmVjZWl2ZXIYASABKAsyEy5ub3BhY3MudjEuUmVjZWl2ZXISKQoGY2hlY2tzGAIgASgLMhkubm9wYWNzLnYxLlJlY2VpdmVyQ2hlY2tzIn0KDVJlY2VpdmVyQ2hlY2sSKgoEc3RlcBgBIAEoDjIcLm5vcGFjcy52MS5SZWNlaXZlckNoZWNrU3RlcBIwCgdvdXRjb21lGAIgASgOMh8ubm9wYWNzLnYxLlJlY2VpdmVyQ2hlY2tPdXRjb21lEg4KBmRldGFpbBgDIAEoCSJLCg5SZWNlaXZlckNoZWNrcxIOCgZwYXNzZWQYASABKAgSKQoHcmVzdWx0cxgCIAMoCzIYLm5vcGFjcy52MS5SZWNlaXZlckNoZWNrIjIKEkdldFJlY2VpdmVyUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSDAoEbmFtZRgCIAEoCSI8ChNHZXRSZWNlaXZlclJlc3BvbnNlEiUKCHJlY2VpdmVyGAEgASgLMhMubm9wYWNzLnYxLlJlY2VpdmVyIk0KFExpc3RSZWNlaXZlcnNSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIRCglwYWdlX3NpemUYAiABKAUSEgoKcGFnZV90b2tlbhgDIAEoCSJYChVMaXN0UmVjZWl2ZXJzUmVzcG9uc2USJgoJcmVjZWl2ZXJzGAEgAygLMhMubm9wYWNzLnYxLlJlY2VpdmVyEhcKD25leHRfcGFnZV90b2tlbhgCIAEoCSLlAQoVVXBkYXRlUmVjZWl2ZXJSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIlCghyZWNlaXZlchgCIAEoCzITLm5vcGFjcy52MS5SZWNlaXZlchIvCgt1cGRhdGVfbWFzaxgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5GaWVsZE1hc2sSDQoFZm9yY2UYBSABKAgSFAoMZm9yY2VfcmVhc29uGAYgASgJEhUKDXZhbGlkYXRlX29ubHkYByABKAgSDAoEZXRhZxgIIAEoCUoECAQQBVIUZXhwZWN0ZWRfdXBkYXRlX3RpbWUiagoWVXBkYXRlUmVjZWl2ZXJSZXNwb25zZRIlCghyZWNlaXZlchgBIAEoCzITLm5vcGFjcy52MS5SZWNlaXZlchIpCgZjaGVja3MYAiABKAsyGS5ub3BhY3MudjEuUmVjZWl2ZXJDaGVja3MiNQoVRGVsZXRlUmVjZWl2ZXJSZXF1ZXN0Eg4KBnRlbmFudBgBIAEoCRIMCgRuYW1lGAIgASgJIj8KFkRlbGV0ZVJlY2VpdmVyUmVzcG9uc2USJQoIcmVjZWl2ZXIYASABKAsyEy5ub3BhY3MudjEuUmVjZWl2ZXIiDQoLSm9iUmVjZWl2ZXIiZwoZVHJ5UmVjZWl2ZXJQcm9maWxlUmVxdWVzdBIOCgZ0ZW5hbnQYASABKAkSEAoIcmVjZWl2ZXIYAiABKAkSDwoHcHJvZmlsZRgDIAEoCRIXCg9wcm9maWxlX3ZlcnNpb24YBCABKAUipgIKGlRyeVJlY2VpdmVyUHJvZmlsZVJlc3BvbnNlEg8KB3Byb2ZpbGUYASABKAkSFwoPcHJvZmlsZV92ZXJzaW9uGAIgASgFEikKBXRyaWVkGAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIPCgdzdHVkaWVzGAQgASgDEg0KBWZpbGVzGAUgASgDEg8KB2NoYW5nZWQYBiABKAMSDAoEaGVsZBgHIAEoAxIRCgl1bmNoYW5nZWQYCCABKAMSDwoHc2tpcHBlZBgJIAEoAxIqCghlbGVtZW50cxgKIAMoCzIYLm5vcGFjcy52MS5DaGFuZ2VFbGVtZW50EiQKBWhvbGRzGAsgAygLMhUubm9wYWNzLnYxLkNoYW5nZUhvbGQiOwoNQ2hhbmdlRWxlbWVudBILCgN0YWcYASABKAkSDgoGYWN0aW9uGAIgASgJEg0KBWZpbGVzGAMgASgDIisKCkNoYW5nZUhvbGQSDgoGcmVhc29uGAEgASgJEg0KBWZpbGVzGAIgASgDKmcKDEltcG9ydExheW91dBIdChlJTVBPUlRfTEFZT1VUX1VOU1BFQ0lGSUVEEAASFwoTSU1QT1JUX0xBWU9VVF9QTEFJThABEhkKFUlNUE9SVF9MQVlPVVRfUEFUVEVSThADIgQIAhACKpUBCg1SZWNlaXZlclN0YXRlEh4KGlJFQ0VJVkVSX1NUQVRFX1VOU1BFQ0lGSUVEEAASGwoXUkVDRUlWRVJfU1RBVEVfU1RBUlRJTkcQARIVChFSRUNFSVZFUl9TVEFURV9VUBACEhcKE1JFQ0VJVkVSX1NUQVRFX0RPV04QAxIXChNSRUNFSVZFUl9TVEFURV9JRExFEAQqvQMKElJlY2VpdmVyRG93blJlYXNvbhIkCiBSRUNFSVZFUl9ET1dOX1JFQVNPTl9VTlNQRUNJRklFRBAAEiEKHVJFQ0VJVkVSX0RPV05fUkVBU09OX0RJU0FCTEVEEAESJwojUkVDRUlWRVJfRE9XTl9SRUFTT05fQUREUkVTU19JTl9VU0UQAhIqCiZSRUNFSVZFUl9ET1dOX1JFQVNPTl9QRVJNSVNTSU9OX0RFTklFRBADEi4KKlJFQ0VJVkVSX0RPV05fUkVBU09OX0FERFJFU1NfTk9UX0FWQUlMQUJMRRAEEhwKGFJFQ0VJVkVSX0RPV05fUkVBU09OX1RMUxAFEiQKIFJFQ0VJVkVSX0RPV05fUkVBU09OX05FQVJMWV9GVUxMEAYSKQolUkVDRUlWRVJfRE9XTl9SRUFTT05fVEVOQU5UX05PVF9SRUFEWRAHEiEKHVJFQ0VJVkVSX0RPV05fUkVBU09OX1NUT1BQSU5HEAgSHgoaUkVDRUlWRVJfRE9XTl9SRUFTT05fT1RIRVIQCRInCiNSRUNFSVZFUl9ET1dOX1JFQVNPTl9JTkNPTUlOR19MSU1JVBAKKpQBChFSZWNlaXZlckNoZWNrU3RlcBIjCh9SRUNFSVZFUl9DSEVDS19TVEVQX1VOU1BFQ0lGSUVEEAASHAoYUkVDRUlWRVJfQ0hFQ0tfU1RFUF9QT1JUEAESGwoXUkVDRUlWRVJfQ0hFQ0tfU1RFUF9UTFMQAhIfChtSRUNFSVZFUl9DSEVDS19TVEVQX1BST0ZJTEUQAyqoAQoUUmVjZWl2ZXJDaGVja091dGNvbWUSJgoiUkVDRUlWRVJfQ0hFQ0tfT1VUQ09NRV9VTlNQRUNJRklFRBAAEiEKHVJFQ0VJVkVSX0NIRUNLX09VVENPTUVfUEFTU0VEEAESIQodUkVDRUlWRVJfQ0hFQ0tfT1VUQ09NRV9GQUlMRUQQAhIiCh5SRUNFSVZFUl9DSEVDS19PVVRDT01FX1NLSVBQRUQQAzKvBAoPUmVjZWl2ZXJTZXJ2aWNlElUKDkNyZWF0ZVJlY2VpdmVyEiAubm9wYWNzLnYxLkNyZWF0ZVJlY2VpdmVyUmVxdWVzdBohLm5vcGFjcy52MS5DcmVhdGVSZWNlaXZlclJlc3BvbnNlElEKC0dldFJlY2VpdmVyEh0ubm9wYWNzLnYxLkdldFJlY2VpdmVyUmVxdWVzdBoeLm5vcGFjcy52MS5HZXRSZWNlaXZlclJlc3BvbnNlIgOQAgESVwoNTGlzdFJlY2VpdmVycxIfLm5vcGFjcy52MS5MaXN0UmVjZWl2ZXJzUmVxdWVzdBogLm5vcGFjcy52MS5MaXN0UmVjZWl2ZXJzUmVzcG9uc2UiA5ACARJaCg5VcGRhdGVSZWNlaXZlchIgLm5vcGFjcy52MS5VcGRhdGVSZWNlaXZlclJlcXVlc3QaIS5ub3BhY3MudjEuVXBkYXRlUmVjZWl2ZXJSZXNwb25zZSIDkAICEloKDkRlbGV0ZVJlY2VpdmVyEiAubm9wYWNzLnYxLkRlbGV0ZVJlY2VpdmVyUmVxdWVzdBohLm5vcGFjcy52MS5EZWxldGVSZWNlaXZlclJlc3BvbnNlIgOQAgISYQoSVHJ5UmVjZWl2ZXJQcm9maWxlEiQubm9wYWNzLnYxLlRyeVJlY2VpdmVyUHJvZmlsZVJlcXVlc3QaJS5ub3BhY3MudjEuVHJ5UmVjZWl2ZXJQcm9maWxlUmVzcG9uc2ViBnByb3RvMw", [file_google_protobuf_duration, file_google_protobuf_field_mask, file_google_protobuf_timestamp, file_nopacs_v1_profile]);
 
 /**
  * Receiver is a way for data to arrive at a tenant, and how what arrives is
@@ -104,8 +104,8 @@ export type Receiver = Message<"nopacs.v1.Receiver"> & {
    * (Storage.replica_of) or a storage of the archive tier is a
    * precondition failure, since a primary is read at once and nothing is
    * archived to a replica first.
-   * A file of a session that already has files on another storage is
-   * archived where that session is, whatever the receiver names now, so a
+   * A file of a study that already has files on another storage is
+   * archived where that study is, whatever the receiver names now, so a
    * later arrival always lands beside the first.
    *
    * @generated from field: string storage = 4;
@@ -113,11 +113,11 @@ export type Receiver = Message<"nopacs.v1.Receiver"> & {
   storage: string;
 
   /**
-   * How the labels of a new subject, session and scan are made from what is
+   * How the labels of a new patient, study and series are made from what is
    * received. Absent means the default rule (NamingRule), which carries no
-   * value the sender gave. A session or scan that already has a
-   * label keeps it: a file is matched to its session by its Study Instance
-   * UID and to its scan by its Series Instance UID first, and the rule runs
+   * value the sender gave. A study or series that already has a
+   * label keeps it: a file is matched to its study by its Study Instance
+   * UID and to its series by its Series Instance UID first, and the rule runs
    * only for one that is new.
    *
    * @generated from field: nopacs.v1.NamingRule naming = 5;
@@ -125,14 +125,14 @@ export type Receiver = Message<"nopacs.v1.Receiver"> & {
   naming?: NamingRule | undefined;
 
   /**
-   * The namespace of the subject identity of a file that names no issuer
+   * The namespace of the patient identity of a file that names no issuer
    * of its Patient ID. A Patient ID is unique only within the issuer that
-   * gave it (PS3.3 C.7.1.1), so the default naming rule's subject label is
+   * gave it (PS3.3 C.7.1.1), so the default naming rule's patient label is
    * the keyed hash of the Patient ID together with its Issuer of Patient ID
    * (0010,0021) and the Issuer of Patient ID Qualifiers Sequence
    * (0010,0024); a file with neither takes this namespace in the issuer's
    * place. Two receivers of two namespaces give one Patient ID that comes
-   * with no issuer two subjects; one issuer's files are one subject through
+   * with no issuer two patients; one issuer's files are one patient through
    * every receiver, whatever their namespaces. The same identity keys the
    * date shift and the lookup codes of the Patient ID. Empty, the default,
    * is the tenant's one default namespace, under which a file with no
@@ -140,10 +140,10 @@ export type Receiver = Message<"nopacs.v1.Receiver"> & {
    * Otherwise 1 to 63 characters under the rule of a tenant's name. It is
    * fixed once the receiver has received anything (a reception or a
    * quarantined file names it): a change is then a precondition failure,
-   * since the same patient's next study would become a new subject and a
-   * deleted subject's re-sent files would no longer be held; a receiver
+   * since the same patient's next study would become a new patient and a
+   * deleted patient's re-sent files would no longer be held; a receiver
    * for another population is a new receiver. A reception whose receiver
-   * was removed before its study had a session is held as
+   * was removed before its study was in the catalog is held as
    * QUARANTINE_REASON_UNROUTED, cause "receiver_removed", never named
    * under another namespace.
    *
@@ -226,7 +226,7 @@ export type Receiver = Message<"nopacs.v1.Receiver"> & {
    * server makes one send job per sender named (JobService), in the same
    * transaction, for exactly the instances that reception archived, and
    * never two for the same reception and sender. So a later arrival of a
-   * session is forwarded on its own, and the peer's session grows as the
+   * study is forwarded on its own, and the peer's study grows as the
    * archive's did. A reception that ends quarantined or failed is not
    * forwarded; one that RetryReception makes, or that a release from
    * quarantine joins, is forwarded when it reaches done. Forwarding never
@@ -302,10 +302,10 @@ export type Receiver = Message<"nopacs.v1.Receiver"> & {
 
   /**
    * The version of the routing rule set the receiver runs (RouteService),
-   * which chooses each new session's storage and profile version in place
+   * which chooses each new study's storage and profile version in place
    * of storage and the profile, and forwards copies besides forward_to; 0
    * when it runs none, and every study goes as those fields say. A study's
-   * choice is kept with its session, so a later arrival goes where the
+   * choice is kept with its study, so a later arrival goes where the
    * first did, whatever version runs by then. A storage or a sender a rule
    * of the version it runs names cannot be removed. Answered by the
    * server; ignored in a request: it changes only through RouteService.
@@ -324,24 +324,24 @@ export const ReceiverSchema: GenMessage<Receiver> = /*@__PURE__*/
 
 /**
  * ReceiverRouting is a receiver's routes, in order, and what happens to a
- * study none of them chooses. A study is routed once, for its session: the
- * routes are evaluated for the first reception of a new session (the files
+ * study none of them chooses. A study is routed once, at its first
+ * reception: the routes are evaluated for the first reception of a new study (the files
  * of one study arriving at the receiver), when it is complete, over the
  * first file its naming rule reads (the first, by SOP Instance UID, of its
  * first series, by Series Instance UID), as received, before any byte of
  * it is de-identified; the first route whose conditions all hold chooses.
  * What it chose (the storage, the profile version and the senders) is kept
- * with the reception and, when its first scan is archived, with the
- * session, so the reception's later steps, a step run again after a
- * restart, and every later arrival of the session go by it, whatever the
+ * with the reception and, when its first series is archived, with the
+ * study, so the reception's later steps, a step run again after a
+ * restart, and every later arrival of the study go by it, whatever the
  * routes say by then and whichever AE title the later arrival comes from.
  * A reception of a study whose first reception is still being archived
  * goes by what was chosen for that one; one that arrives while the first is
  * being identified waits for it. Should two receptions of a study be
  * routed apart all the same (they arrived at two receivers at the same
- * moment), the second to archive finds the session on another storage and
+ * moment), the second to archive finds the study on another storage and
  * its files are held as QUARANTINE_REASON_UNROUTED (cause
- * "session_elsewhere") before any is stored.
+ * "study_elsewhere") before any is stored.
  *
  * A route that cannot be evaluated (one stored by a later version of the
  * server with a condition this one does not know, or a condition whose
@@ -370,7 +370,7 @@ export type ReceiverRouting = Message<"nopacs.v1.ReceiverRouting"> & {
   routes: Route[];
 
   /**
-   * What happens to a new session no route chooses. False, the default:
+   * What happens to a new study no route chooses. False, the default:
    * it goes as the receiver says, to its storage, with its profile and its
    * forward_to. True: every file of the study is held as
    * QUARANTINE_REASON_UNROUTED, and a person decides where it goes, by
@@ -416,7 +416,7 @@ export type Route = Message<"nopacs.v1.Route"> & {
    * empty value absent; an AE title as the association gave it, absent
    * for a file not received by DIMSE. A value longer than 1024 bytes
    * is not tested: the route cannot be evaluated (ReceiverRouting), as
-   * no value of these subjects is that long (PS3.5 6.2). An equals or prefix text is at most
+   * no value of these patients is that long (PS3.5 6.2). An equals or prefix text is at most
    * 1024 bytes; a pattern (RE2, matched against the whole value) at most
    * 256 bytes, with no repetition counted above 100, and compiling to at
    * most 10000 instructions and ranges; the patterns of a receiver's
@@ -427,7 +427,7 @@ export type Route = Message<"nopacs.v1.Route"> & {
   conditions: ProfileCondition[];
 
   /**
-   * The name of the tenant's storage a new session this route chooses is
+   * The name of the tenant's storage a new study this route chooses is
    * archived to. Required; a storage the tenant does not have, a replica
    * or a storage of the archive tier is a precondition failure, and a
    * storage a route names cannot be removed.
@@ -732,9 +732,9 @@ export const DimseReceiverSchema: GenMessage<DimseReceiver> = /*@__PURE__*/
  * after its final one; an N-CREATE that names no instance UID is given
  * one. Nothing of its data set is kept but its UIDs as the receiver
  * archives them (remapped at a receiver that de-identifies), its status,
- * modality and discontinuation reason; a completed MPPS's session is
+ * modality and discontinuation reason; a completed MPPS's study is
  * complete once each instance it names is archived or quarantined
- * (SessionCompleted). Images and their MPPS come through receivers of the
+ * (StudyCompleted). Images and their MPPS come through receivers of the
  * same kind (both de-identifying, or both as received).
  *
  * Every refused caller is audited and reported (WorklistRefused); each
@@ -825,7 +825,7 @@ export const WorklistCallerSchema: GenMessage<WorklistCaller> = /*@__PURE__*/
  * file was written to the receiver's storage and read back against its
  * SHA-256 before its row was kept, and no scrub or read has since marked it
  * damaged; with protected, once every replica of its storage also holds its
- * scan in step. A duplicate of an instance held counts as held; a file
+ * series in step. A duplicate of an instance held counts as held; a file
  * quarantined does not. When commitment.timeout passes, an instance not
  * held whole is reported failed: Failure Reason 0112H when the catalog
  * holds no instance of the UID, 0110H when it holds one it cannot vouch
@@ -926,7 +926,7 @@ export const StorageCommitmentSchema: GenMessage<StorageCommitment> = /*@__PURE_
  * admitted only to query is refused (0124).
  *
  * What it answers is what the archive holds: the archived (de-identified)
- * values and the archived (remapped) UIDs. Patient ID is the subject's
+ * values and the archived (remapped) UIDs. Patient ID is the patient's
  * label, as a QIDO-RS search answers it; a query by an original value
  * matches nothing. A required key is always matched; an optional key no
  * search attribute holds is not matched, is answered empty, and each match
@@ -1175,45 +1175,45 @@ export const StowReceiverSchema: GenMessage<StowReceiver> = /*@__PURE__*/
  *
  * Labels from a path. The layout reads each file's path, relative to the
  * root, for named parts, which the naming rule's templates use as they use
- * a NamingPattern's parts ({project}, {#session}); a receiver may have both,
+ * a NamingPattern's parts ({project}, {#study}); a receiver may have both,
  * with no part name in both. The path and the map file only name: which
- * session and scan a file belongs to is its Study and Series Instance
- * UIDs, as for any reception, and a session already labelled keeps its
+ * study and series a file belongs to is its Study and Series Instance
+ * UIDs, as for any reception, and a study already labelled keeps its
  * label whatever a path says (counted as label_differs in the job's
  * counts). Every label made still passes the label rule or the file is
  * quarantined with QUARANTINE_REASON_BAD_LABEL, never cleaned. A file whose
  * path the layout does not match is skipped as IMPORT_SKIP_CODE_OUTSIDE_LAYOUT.
  *
- * The map. A tree often names its sessions but not their subjects, which
+ * The map. A tree often names its studies but not their patients, which
  * the system that wrote it kept elsewhere. A map is a CSV file (RFC 4180),
  * in UTF-8, whose first row names its columns, that fills one part
- * (map_gives, such as "subject") for each file from the values of other
+ * (map_gives, such as "patient") for each file from the values of other
  * parts: the file's values of the parts map_key_parts names, in order,
  * are looked up in the columns map_key_columns names, in the same order,
  * and the row found gives the value of map_value_column. For example, a
- * tree <project>/<session>/<file> read by
- * "^(?P<project>[^/]+)/(?P<session>[^/]+)/[^/]+$" and a map with the
+ * tree <project>/<study>/<file> read by
+ * "^(?P<project>[^/]+)/(?P<study>[^/]+)/[^/]+$" and a map with the
  * columns proj, visit and participant, configured as map_key_columns
- * ["proj", "visit"], map_key_parts ["project", "session"],
- * map_value_column "participant" and map_gives "subject", gives each file
- * the {subject} of the row whose proj and visit are the file's project
- * and session. A map is read when a job is made and kept with the job as
+ * ["proj", "visit"], map_key_parts ["project", "study"],
+ * map_value_column "participant" and map_gives "patient", gives each file
+ * the {patient} of the row whose proj and visit are the file's project
+ * and study. A map is read when a job is made and kept with the job as
  * read then, so it is at most 3 MiB, whether read from a file or given
  * inline (ImportJob.map_csv); a larger map file is refused by its size
  * before it is read. A map in which one key names two values, or that lacks a
  * configured column, is refused whole, and so is the job; a refusal names
  * the line at fault by its number only, never a cell, the header or the
  * file's path. A file whose key is not a row of the map is skipped as
- * IMPORT_SKIP_CODE_UNMAPPED_SESSION, so a folder its source system had
+ * IMPORT_SKIP_CODE_UNMAPPED_STUDY, so a folder its source system had
  * deleted from its records is not brought back.
  *
  * A label from a file's header (Patient Name, say) needs nothing here: it
  * is the naming rule's, a template such as "{project}_{PatientName}".
  *
- * Labels unique only within a part of the tree (a session label unique
+ * Labels unique only within a part of the tree (a study label unique
  * within a project, say) collide when two such parts land in one tenant;
- * a naming rule that puts that part first, such as "{project}_{subject}"
- * and "{project}_{session}", keeps them apart.
+ * a naming rule that puts that part first, such as "{project}_{patient}"
+ * and "{project}_{study}", keeps them apart.
  *
  * @generated from message nopacs.v1.ImportReceiver
  */
@@ -1242,7 +1242,7 @@ export type ImportReceiver = Message<"nopacs.v1.ImportReceiver"> & {
    * For IMPORT_LAYOUT_PATTERN, a regular expression in RE2 syntax over the
    * file's path relative to the root, its segments joined by "/", with at
    * least one named part, such as
-   * "^(?P<study>[^/]+)/(?P<subject>[^/]+)/(?P<session>[^/]+)/.+$". It must
+   * "^(?P<trial>[^/]+)/(?P<patient>[^/]+)/(?P<study>[^/]+)/.+$". It must
    * match the whole path: the server anchors it at both ends. Required for
    * that layout and empty for plain, which takes no pattern; at most 1024
    * bytes; a part's name is a lowercase ASCII letter followed by lowercase
@@ -1308,8 +1308,8 @@ export type ImportReceiver = Message<"nopacs.v1.ImportReceiver"> & {
   mapKeyParts: string[];
 
   /**
-   * The part the map fills, such as "subject", which the naming rule's
-   * templates use as {subject} or {#subject}; under the rule of a part's
+   * The part the map fills, such as "patient", which the naming rule's
+   * templates use as {patient} or {#patient}; under the rule of a part's
    * name. Refused (precondition) when the layout already gives it, and
    * (invalid) when the naming pattern does, so no part has two sources.
    *
@@ -1445,11 +1445,11 @@ export const ReceiverTlsSchema: GenMessage<ReceiverTls> = /*@__PURE__*/
   messageDesc(file_nopacs_v1_receiver, 15);
 
 /**
- * NamingRule is how a receiver makes the labels of a new subject, session
- * and scan: three templates, one per label, and optionally a pattern that
+ * NamingRule is how a receiver makes the labels of a new patient, study
+ * and series: three templates, one per label, and optionally a pattern that
  * takes named parts out of one attribute for the templates to use. A
- * receiver with no rule uses the default: subject "sub-{#SubjectIdentity}",
- * session "ses-{#StudyInstanceUID}", scan "scan-{#SeriesInstanceUID}".
+ * receiver with no rule uses the default: patient "pat-{#PatientIdentity}",
+ * study "stu-{#StudyInstanceUID}", series "ser-{#SeriesInstanceUID}".
  *
  * A label is what the rule makes from the data sent, and it is exactly as
  * identifying as the rule: a rule that uses {PatientID} puts the patient's
@@ -1479,7 +1479,7 @@ export const ReceiverTlsSchema: GenMessage<ReceiverTls> = /*@__PURE__*/
  *     tenant, sealed with the installation key, and never leaves the
  *     server; it cannot be changed, since a new secret would give a known
  *     value a new label.
- *   - {#SubjectIdentity} is the keyed hash of the file's subject identity:
+ *   - {#PatientIdentity} is the keyed hash of the file's patient identity:
  *     its Patient ID with its Issuer of Patient ID (0010,0021) and the
  *     values of the Issuer of Patient ID Qualifiers Sequence (0010,0024)
  *     that name an issuer (Universal Entity ID and its type, Identifier
@@ -1488,7 +1488,7 @@ export const ReceiverTlsSchema: GenMessage<ReceiverTls> = /*@__PURE__*/
  *     the file names no issuer, with the receiver's namespace
  *     (Receiver.namespace). A file with no issuer under the default
  *     namespace hashes as {#PatientID} does. It is only hashed; written as
- *     {SubjectIdentity} it is refused. {#PatientID} in a rule a site writes
+ *     {PatientIdentity} it is refused. {#PatientID} in a rule a site writes
  *     still hashes the Patient ID alone.
  *
  * When a rule is set, a template that is empty or longer than 256 bytes, a
@@ -1511,25 +1511,25 @@ export const ReceiverTlsSchema: GenMessage<ReceiverTls> = /*@__PURE__*/
  */
 export type NamingRule = Message<"nopacs.v1.NamingRule"> & {
   /**
-   * The template of a new subject's label. Required.
+   * The template of a new patient's label. Required.
    *
-   * @generated from field: string subject = 1;
+   * @generated from field: string patient = 1;
    */
-  subject: string;
+  patient: string;
 
   /**
-   * The template of a new session's label. Required.
+   * The template of a new study's label. Required.
    *
-   * @generated from field: string session = 2;
+   * @generated from field: string study = 2;
    */
-  session: string;
+  study: string;
 
   /**
-   * The template of a new scan's label. Required.
+   * The template of a new series' label. Required.
    *
-   * @generated from field: string scan = 3;
+   * @generated from field: string series = 3;
    */
-  scan: string;
+  series: string;
 
   /**
    * The pattern whose named parts the templates may use. Absent for none.
@@ -1563,7 +1563,7 @@ export type NamingPattern = Message<"nopacs.v1.NamingPattern"> & {
 
   /**
    * A regular expression in RE2 syntax, with at least one named part, such
-   * as "(?P<project>[^^]+)\^(?P<subject>[^^]+)". It must match the
+   * as "(?P<project>[^^]+)\^(?P<patient>[^^]+)". It must match the
    * attribute's whole value, with its padding removed: the server anchors
    * it at both ends. Required; at most 1024 bytes; the value it reads is at
    * most 64 KiB. A part's name is a lowercase ASCII letter followed by
@@ -2153,14 +2153,14 @@ export type TryReceiverProfileResponse = Message<"nopacs.v1.TryReceiverProfileRe
   tried?: Timestamp | undefined;
 
   /**
-   * The sessions read: at most deid.change-trial-sessions.
+   * The studies read: at most deid.change-trial-studies.
    *
-   * @generated from field: int64 sessions = 4;
+   * @generated from field: int64 studies = 4;
    */
-  sessions: bigint;
+  studies: bigint;
 
   /**
-   * The files read: the first of each scan of those sessions.
+   * The files read: the first of each series of those studies.
    *
    * @generated from field: int64 files = 5;
    */
@@ -2860,8 +2860,8 @@ export const ReceiverService: GenService<{
    * TryReceiverProfile tries a profile version over what a receiver last
    * received (change control), before the receiver is pointed at it: the
    * version is run, as a re-run's preview runs it, over the first archived
-   * file of each scan of the receiver's newest deid.change-trial-sessions
-   * sessions, which changes nothing. The answer counts the files the
+   * file of each series of the receiver's newest deid.change-trial-studies
+   * studies, which changes nothing. The answer counts the files the
    * version would change, leave and hold, names each element it changes
    * with its action and how many files, and why files would be held; it
    * holds no value of any file. The result is recorded for the receiver and
@@ -2876,7 +2876,7 @@ export const ReceiverService: GenService<{
    * Errors: unauthenticated, permission denied (no grant; also a tenant that
    * does not exist, for a caller who may not list every tenant; a masked
    * key), invalid, not found (the tenant has no such receiver or profile
-   * version), precondition (the receiver's newest sessions hold more scans
+   * version), precondition (the receiver's newest studies hold more series
    * than one trial reads), unavailable (the tenant's database does not
    * answer, or the tenant is not ready).
    *

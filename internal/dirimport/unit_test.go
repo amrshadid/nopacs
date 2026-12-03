@@ -288,7 +288,7 @@ func TestAUnitUsesOnlyTheMapItsJobKept(t *testing.T) {
 			t.Errorf("%s: %v", c.name, err)
 		case c.ok:
 			parts, why := r.Resolve("proj1/sessA/ct2/x.dcm")
-			if why != importpath.NoSkip || parts["subject"] != "subj1" {
+			if why != importpath.NoSkip || parts["patient"] != "subj1" {
 				t.Errorf("%s: the kept map gave %v (%v), want subj1", c.name, parts, why)
 			}
 		case !errors.Is(err, errMapNotKept):

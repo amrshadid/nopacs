@@ -76,7 +76,7 @@ func (t *mcpTools) callChange(ctx context.Context, tool string, args mcp.Args) (
 	if token == "" {
 		return t.preview(ctx, cc)
 	}
-	kept, err := t.confirms.Redeem(token, cc.subject())
+	kept, err := t.confirms.Redeem(token, cc.patient())
 	if err != nil {
 		return "", errors.New("INVALID_ARGUMENT: " + err.Error())
 	}
@@ -334,9 +334,9 @@ func (cc *mcpCommandCall) stdin() *string {
 	return &cc.document
 }
 
-// subject is the change a confirm token is bound to: the tool, the command
+// patient is the change a confirm token is bound to: the tool, the command
 // line as it runs (flags sorted) and the document's digest.
-func (cc *mcpCommandCall) subject() string {
+func (cc *mcpCommandCall) patient() string {
 	sum := sha256.Sum256([]byte(cc.document))
 	return cc.tool + "\n" + strings.Join(cc.argv(), "\x00") + "\n" + fmt.Sprint(cc.hasDocument) + hex.EncodeToString(sum[:])
 }
@@ -427,7 +427,7 @@ func (t *mcpTools) preview(ctx context.Context, cc *mcpCommandCall) (string, err
 		}
 	}
 	doc["commandLine"] = commandLine(cc.words("", cc.runExtra(kept)...))
-	token, exp, err := t.confirms.IssueKeeping(cc.subject(), kept)
+	token, exp, err := t.confirms.IssueKeeping(cc.patient(), kept)
 	if err != nil {
 		return "", errors.New("RESOURCE_EXHAUSTED: " + err.Error())
 	}

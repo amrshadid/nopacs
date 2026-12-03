@@ -415,7 +415,7 @@ func (s *Server) buildRoutes() error {
 
 // uncompressedLong returns, for a long procedure, the option that sends
 // every message of its answer uncompressed, whatever the client accepts. A
-// long procedure streams archived bytes for as long as a subject takes,
+// long procedure streams archived bytes for as long as a patient takes,
 // and gzip (RFC 1952) runs at some 80 MB/s per stream on DICOM files, a
 // tenth of a gigabit link and a twentieth of what the stream otherwise
 // sends; DICOM's compressed transfer syntaxes do not shrink at all. A

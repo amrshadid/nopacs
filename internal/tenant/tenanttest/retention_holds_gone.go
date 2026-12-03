@@ -12,12 +12,12 @@ import (
 // longer on.
 func testHoldRecordsOfAStorageGone(e *tenv) {
 	e.createReceiver("recv", "store", 11112)
-	e.archiveScans("recv", 1, []int{100}, 0, at(0), "ses-1", nil)
+	e.archiveSeries("recv", 1, []int{100}, 0, at(0), "stu-1", nil)
 	e.createStorage("copy")
 	if _, _, _, err := e.p.AttachReplica(e.ctx, "copy", "store", at(1), e.audit(), nil); err != nil {
 		e.Fatalf("AttachReplica: %v", err)
 	}
-	h := e.place(tenant.HoldTarget{Subject: "sub-01"}, "audit", 10)
+	h := e.place(tenant.HoldTarget{Patient: "pat-01"}, "audit", 10)
 	if !slices.Equal(h.Storages, []string{"copy", "store"}) || !slices.Equal(h.StoragesPending, []string{"copy"}) {
 		e.Fatalf("a hold with its replica not written is on %v owing %v", h.Storages, h.StoragesPending)
 	}
@@ -36,7 +36,7 @@ func testHoldRecordsOfAStorageGone(e *tenv) {
 	// A record found on a storage that holds no instance makes a row there;
 	// the storage may still be removed.
 	e.createStorage("spare")
-	found := tenant.HoldFound{ID: e.holdID(30), Target: tenant.HoldTarget{Subject: "sub-07"}, Reason: "kept by the record",
+	found := tenant.HoldFound{ID: e.holdID(30), Target: tenant.HoldTarget{Patient: "pat-07"}, Reason: "kept by the record",
 		Placed: at(5), Storage: "spare", Now: at(30)}
 	a, adopted, err := e.p.AdoptHold(e.ctx, found, e.audit())
 	e.ok("AdoptHold", err)

@@ -35,7 +35,7 @@ type column struct {
 // right edge as a number is read: the columns that count or measure.
 func rightAligned(name string) bool {
 	switch name {
-	case "SESSIONS", "SCANS", "INSTANCES", "SUBJECTS", "SIZE", "BYTES", "SERIES", "NUMBER", "HELD", "FILES", "PORT", "RECEIVED", "ARCHIVED FILES", "EXPECTED", "DUPLICATE", "QUARANTINED", "MISSING":
+	case "STUDIES", "SERIES", "INSTANCES", "PATIENTS", "SIZE", "BYTES", "NUMBER", "HELD", "FILES", "PORT", "RECEIVED", "ARCHIVED FILES", "EXPECTED", "DUPLICATE", "QUARANTINED", "MISSING":
 		return true
 	}
 	return false

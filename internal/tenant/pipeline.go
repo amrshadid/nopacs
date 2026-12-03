@@ -56,7 +56,7 @@ import (
 // Every list is paged by a cursor bound to its list, its filter and the
 // tenant, and every list, claim and lookup is answered from an index.
 // Batches are bounded (MaxReceivedBatch, MaxQuarantineBatch,
-// MaxDuplicateBatch, MaxClaimBatch, MaxScanCommit); a larger one is Invalid.
+// MaxDuplicateBatch, MaxClaimBatch, MaxSeriesCommit); a larger one is Invalid.
 //
 // # Instances: claimed, then confirmed
 //
@@ -64,8 +64,8 @@ import (
 // UID, never a reading of receptions' states. A reception that archives
 // first claims its instances (ClaimInstances), before it writes anything to
 // a storage; after the files are on the storage and read back, it confirms
-// them (CommitScan) in the transaction that writes their scan's catalog
-// rows, one scan at a time. A reception that ends, or is discarded or
+// them (CommitSeries) in the transaction that writes their series' catalog
+// rows, one series at a time. A reception that ends, or is discarded or
 // retried, releases the claims it did not confirm in the transaction of
 // that step; what it confirmed stays held whatever becomes of it. So two
 // receptions in flight never both archive one instance: the second is told
@@ -109,12 +109,12 @@ import (
 //     Claimed (or a held answer once confirmed). A batch claims its UIDs in
 //     sorted order, whatever order the caller gave, so two batches that
 //     share UIDs never wait for each other in a cycle;
-//   - CommitScan: its subject, session and scan are each found or made by
+//   - CommitSeries: its patient, study and series are each found or made by
 //     an insert that does nothing when the row is there, then a read, so
-//     two commits at once of two studies of one subject share that subject,
+//     two commits at once of two studies of one patient share that patient,
 //     and a label taken meanwhile is a LabelConflict, never an unclassified
 //     failure;
-//   - a storage's row is the lock of its use: CommitScan and an Identify
+//   - a storage's row is the lock of its use: CommitSeries and an Identify
 //     step update it (changing nothing) in their transaction, and removing
 //     a storage or changing where its files are updates it first and checks
 //     whether it is in use after, so neither can pass the other unseen;
@@ -154,14 +154,14 @@ type Pipeline interface {
 	// Invalid; the access key id and the secret are named together or not
 	// at all, and a secret named is not empty. A change of where its files
 	// are is a precondition failure while the storage is in use: it holds
-	// an instance, a session names it, or a reception that has not ended
+	// an instance, a study names it, or a reception that has not ended
 	// names it. The rules of CreateStorage
 	// apply to the result. An S3 endpoint is kept as NormalizeEndpoint
 	// spells it.
 	UpdateStorage(ctx context.Context, s Storage, fields []StorageField, now time.Time, audit master.AuditEntry, guard Guard) (Storage, error)
 	// DeleteStorage removes the storage and returns it as it was. A storage
-	// a receiver or one of its routes names, or that is in use (it holds an instance, a session
-	// names it, so every later arrival of the session goes to it, or a
+	// a receiver or one of its routes names, or that is in use (it holds an instance, a study
+	// names it, so every later arrival of the study goes to it, or a
 	// reception that has not ended names it), is a precondition failure
 	// whose message says which. A storage not there is NotFound.
 	DeleteStorage(ctx context.Context, name string, audit master.AuditEntry, guard Guard) (Storage, error)
@@ -324,52 +324,52 @@ type Pipeline interface {
 	// confirmed meanwhile, and changes nothing. fence, when not nil, is the
 	// lease the claim is made under.
 	ClaimInstances(ctx context.Context, receptionID string, files []InstanceClaim, now time.Time, fence *WorkFence) ([]Duplicate, error)
-	// CommitScan writes one scan's catalog rows and confirms the
+	// CommitSeries writes one series' catalog rows and confirms the
 	// instances given (at least one), which the reception must claim, in
 	// one transaction, for a reception identified and not ended. The
 	// commit's study is the reception's, and each instance's study and
 	// series are the commit's, as the claim recorded them; anything else is
 	// a precondition failure. The storage must be the tenant's, and its row
 	// is held to the commit's end (see Several writers).
-	// the subject found or made by its label, the session by its Study
-	// Instance UID, the scan by its Series Instance UID under that session,
+	// the patient found or made by its label, the study by its Study
+	// Instance UID, the series by its Series Instance UID under that study,
 	// each kept with the label it was first given. A label held at the
 	// same level by another (or the same but for case, label.Fold) is a
-	// LabelConflict; another subject for an existing session is one
-	// (FaultTwoSubjectsForOneStudy); a series of another session holds
+	// LabelConflict; another patient for an existing study is one
+	// (FaultTwoPatientsForOneStudy); a series of another study holds
 	// ErrSeriesElsewhere; labels or storage other than an existing
-	// session's or scan's own are a precondition failure. An instance
+	// study's or series' own are a precondition failure. An instance
 	// confirmed again (a commit written again after a crash) is counted
-	// once. Each confirmed instance adds to the scan's counts, to its
-	// session's and subject's running totals (a new scan to the session's,
-	// a new session to the subject's), to the reception's archived
+	// once. Each confirmed instance adds to the series' counts, to its
+	// study's and patient's running totals (a new series to the study's,
+	// a new study to the patient's), to the reception's archived
 	// counts, and to the catalog's totals, in the same transaction, which
-	// moves the scan's, session's and subject's update time to the
-	// commit's. A scan and a session made take the commit's Values and the
+	// moves the series', study's and patient's update time to the
+	// commit's. A series and a study made take the commit's Values and the
 	// receiver of its reception; one already there fills only the values
-	// it holds empty (ScanValues). A scan of more than MaxScanCommit
+	// it holds empty (SeriesValues). A series of more than MaxSeriesCommit
 	// instances is committed in several calls. A commit to an existing
-	// scan a repair holds at c.At (Repairs) is refused with
-	// ScanRepairingError, writing nothing: the step is tried again.
-	CommitScan(ctx context.Context, c ScanCommit) (Scan, error)
-	// CatalogLabels returns the labels and storage of the study's session
-	// and the labels of those of its series that have scans, as the
+	// series a repair holds at c.At (Repairs) is refused with
+	// SeriesRepairingError, writing nothing: the step is tried again.
+	CommitSeries(ctx context.Context, c SeriesCommit) (Series, error)
+	// CatalogLabels returns the labels and storage of the Study Instance UID's study
+	// and the labels of those of its series that have series, as the
 	// catalog holds them.
 	CatalogLabels(ctx context.Context, studyUID string, seriesUIDs []string) (CatalogLabels, error)
 	// CatalogTotals returns the catalog's running totals.
 	CatalogTotals(ctx context.Context) (CatalogCounts, error)
-	// ReceptionScans returns the scans a reception confirmed instances in,
-	// in order of label, up to MaxReceptionScans, and whether there were
+	// ReceptionSeries returns the series a reception confirmed instances in,
+	// in order of label, up to MaxReceptionSeries, and whether there were
 	// more.
-	ReceptionScans(ctx context.Context, receptionID string) ([]ReceptionScan, bool, error)
-	// SessionIngest returns the arrivals of the session with these labels,
-	// the earliest first, up to MaxSessionArrivals, each with what it
-	// brought (the scans it archived into and the files it quarantined by
-	// reason), read in one snapshot. The session is found as the catalog
-	// finds it (CatalogSession: NotFound when it has no such session) and
-	// its arrivals as its study's receptions, so a session that was
+	ReceptionSeries(ctx context.Context, receptionID string) ([]ReceptionSeries, bool, error)
+	// StudyIngest returns the arrivals of the study with these labels,
+	// the earliest first, up to MaxStudyArrivals, each with what it
+	// brought (the series it archived into and the files it quarantined by
+	// reason), read in one snapshot. The study is found as the catalog
+	// finds it (CatalogStudy: NotFound when it has no such study) and
+	// its arrivals as its study's receptions, so a study that was
 	// relabeled is read under its present labels.
-	SessionIngest(ctx context.Context, subjectLabel, sessionLabel string) (SessionIngest, error)
+	StudyIngest(ctx context.Context, patientLabel, studyLabel string) (StudyIngest, error)
 
 	// HoldFiles records files in quarantine, held, up to
 	// MaxQuarantineBatch, all or none, and returns how many were new. A

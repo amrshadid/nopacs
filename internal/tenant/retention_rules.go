@@ -6,11 +6,11 @@ import (
 	"github.com/amrshadid/nopacs/internal/master"
 )
 
-// The rules of retention (Retention): a rule's bounds, which sessions it
+// The rules of retention (Retention): a rule's bounds, which studies it
 // matches, the times it gives them, and the clamp a change is held to. Every
 // store applies them; none is written in a driver.
 
-// RetentionPeriod is a length of time counted from a session's start:
+// RetentionPeriod is a length of time counted from a study's start:
 // whole calendar years, then whole days, in UTC. Its zero value is no
 // period.
 type RetentionPeriod struct {
@@ -56,19 +56,19 @@ func (p RetentionPeriod) Compare(q RetentionPeriod) int {
 	return 0
 }
 
-// RetentionAction is what is done with a rule's due sessions.
+// RetentionAction is what is done with a rule's due studies.
 type RetentionAction string
 
 // The actions.
 const (
-	// RetentionReview lists the due sessions for a person.
+	// RetentionReview lists the due studies for a person.
 	RetentionReview RetentionAction = "review"
 	// RetentionDelete has the daily pass dispose of them.
 	RetentionDelete RetentionAction = "delete"
 )
 
-// RetentionSelector names the scans a rule matches by what they were
-// archived through: all empty for every scan of the tenant, or a receiver
+// RetentionSelector names the series a rule matches by what they were
+// archived through: all empty for every series of the tenant, or a receiver
 // (and optionally a route of it), or a primary storage.
 type RetentionSelector struct {
 	Receiver, Route, Storage string
@@ -95,16 +95,16 @@ func (s RetentionSelector) Validate() error {
 	return nil
 }
 
-// ScanArrival is what one scan of a session was archived through.
-type ScanArrival struct {
+// SeriesArrival is what one series of a study was archived through.
+type SeriesArrival struct {
 	// Receiver is the receiver it arrived at; Route the route that chose
-	// for its session ("" for none); Storage the primary it was archived
+	// for its study ("" for none); Storage the primary it was archived
 	// to.
 	Receiver, Route, Storage string
 }
 
-// Matches reports whether s selects a scan that arrived as a.
-func (s RetentionSelector) Matches(a ScanArrival) bool {
+// Matches reports whether s selects a series that arrived as a.
+func (s RetentionSelector) Matches(a SeriesArrival) bool {
 	switch {
 	case s.Storage != "":
 		return a.Storage == s.Storage
@@ -118,11 +118,11 @@ func (s RetentionSelector) Matches(a ScanArrival) bool {
 type RetentionRule struct {
 	// Name is unique in the tenant, under the rule of a tenant's name.
 	Name string
-	// Selector is the scans it matches.
+	// Selector is the series it matches.
 	Selector RetentionSelector
 	// KeepAtLeast and DisposeAfter are its periods, zero for none.
 	KeepAtLeast, DisposeAfter RetentionPeriod
-	// Action is what is done with its due sessions.
+	// Action is what is done with its due studies.
 	Action RetentionAction
 	// Created and Updated are the server's; NoticeUntil is until when the
 	// clamp of its last change that made anything due sooner or kept it
@@ -133,9 +133,9 @@ type RetentionRule struct {
 	// still has it. A field of its own, never Updated, so a caller that
 	// changes a rule it read is not held to that read unasked.
 	IfUpdated time.Time
-	// SessionsDue counts the sessions due under it at the time asked,
+	// StudiesDue counts the studies due under it at the time asked,
 	// held ones included; answered by reads only.
-	SessionsDue int64
+	StudiesDue int64
 }
 
 // Validate returns an Invalid error unless r can be stored.
@@ -194,12 +194,12 @@ func CheckRetentionSelector(s RetentionSelector, f SelectorFacts) error {
 	case s.Storage != "" && !f.StorageFound:
 		return Precondition("the tenant has no storage named " + s.Storage)
 	case s.Storage != "" && f.Storage.ReplicaOf != "":
-		return Precondition("the storage " + s.Storage + " is a replica; a rule names the primary its scans were archived to")
+		return Precondition("the storage " + s.Storage + " is a replica; a rule names the primary its series were archived to")
 	}
 	return nil
 }
 
-// RetentionTimes are the times the rules give one session.
+// RetentionTimes are the times the rules give one study.
 type RetentionTimes struct {
 	// KeepUntil is the latest time a rule keeps it until, zero for none.
 	KeepUntil time.Time
@@ -212,14 +212,14 @@ type RetentionTimes struct {
 	Action RetentionAction
 }
 
-// RetentionTimesOf returns the times rules give a session that started at
-// start and whose scans arrived as arrivals: a keep-at-least matches when
-// any scan came through its rule's selector, a dispose-after only when all
-// did; the latest keep and the earliest dispose apply, and the session is
+// RetentionTimesOf returns the times rules give a study that started at
+// start and whose series arrived as arrivals: a keep-at-least matches when
+// any series came through its rule's selector, a dispose-after only when all
+// did; the latest keep and the earliest dispose apply, and the study is
 // due no sooner than its keep. floor, when not zero, is the time it is
-// never due before (an import's retention start). A session with no scan
+// never due before (an import's retention start). A study with no series
 // matches nothing.
-func RetentionTimesOf(rules []RetentionRule, start, floor time.Time, arrivals []ScanArrival) RetentionTimes {
+func RetentionTimesOf(rules []RetentionRule, start, floor time.Time, arrivals []SeriesArrival) RetentionTimes {
 	var out RetentionTimes
 	if len(arrivals) == 0 {
 		return out
@@ -273,7 +273,7 @@ func latest(ts ...time.Time) time.Time {
 	return out
 }
 
-// ClampRetention returns the times a change at now stores for a session
+// ClampRetention returns the times a change at now stores for a study
 // that had old (had says it had any) and that the rules now give raw: a
 // due time sooner than before is no sooner than now + notice and no later
 // than before; a keep-until less than before stays at least until now +
@@ -303,7 +303,7 @@ func ClampRetention(old, raw RetentionTimes, had bool, now time.Time, notice tim
 			out.KeepUntil, clamped = c, true
 		}
 	}
-	// A session kept longer than it is due is due when it is no longer
+	// A study kept longer than it is due is due when it is no longer
 	// kept.
 	if !out.Due.IsZero() && out.KeepUntil.After(out.Due) {
 		out.Due = out.KeepUntil

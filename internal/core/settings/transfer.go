@@ -12,7 +12,7 @@ const TransferWait = "transfer.wait"
 
 // MinTransferWait and MaxTransferWait bound transfer.wait: at least an hour,
 // so a target restarted or briefly full does not fail a transfer; at most
-// thirty days, so a subject is never held by a transfer for ever.
+// thirty days, so a patient is never held by a transfer for ever.
 const (
 	MinTransferWait = time.Hour
 	MaxTransferWait = 30 * 24 * time.Hour
@@ -59,7 +59,7 @@ func transferDefinitions() []Definition {
 	}, {
 		// A day: a target restarted over a night or a weekend's quota wait
 		// is waited out; one that is still refusing after a day needs a
-		// person, and the subject is free again.
+		// person, and the patient is free again.
 		Name:           TransferWait,
 		Default:        "24h",
 		TenantOverride: true,

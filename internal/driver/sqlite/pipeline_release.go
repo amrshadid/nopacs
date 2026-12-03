@@ -245,7 +245,7 @@ func (t *Tenant) RejectQuarantined(ctx context.Context, id, reason string, now t
 
 // setReleased keeps, with a reception still receiving, the storage and the
 // profile version a release into it named (tenant.Release.Storage and
-// Profile); its identify step archives a new session on that storage, and
+// Profile); its identify step archives a new study on that storage, and
 // its archive step de-identifies with that version. One that keeps another
 // a release named is a precondition failure (sqlkit.ReleasedRoute).
 func setReleased(ctx context.Context, tx *sql.Tx, r tenant.Reception, storage string, profile tenant.ProfileRef) error {

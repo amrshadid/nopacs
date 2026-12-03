@@ -15,8 +15,8 @@ import (
 // scaleSearchRounds is how many times each search shape is timed.
 const scaleSearchRounds = 60
 
-// TestScaleSearch builds a synthetic tenant of NOPACS_SCALE_INSTANCES scans
-// (each of one instance, so the variable counts scans, with the row a
+// TestScaleSearch builds a synthetic tenant of NOPACS_SCALE_INSTANCES series
+// (each of one instance, so the variable counts series, with the row a
 // search table holds of each) through the port, as reception writes one,
 // and measures what a search of it costs on SQLite: the build's rate, the
 // size of each table and index, and, for each shape of search a research
@@ -45,14 +45,14 @@ func TestScaleSearch(t *testing.T) {
 	if err := s.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
-	sum := testkit.NewSummary(t, fmt.Sprintf("Search on SQLite, %d scans", n))
+	sum := testkit.NewSummary(t, fmt.Sprintf("Search on SQLite, %d series", n))
 	// The bulk is written with commits not synced and a large page cache,
 	// and the settings a server has are back before anything is measured.
 	if err := s.setBulkWrites(ctx, true, 1024); err != nil {
 		t.Fatal(err)
 	}
 	began := time.Now()
-	g, err := testkit.GenerateTenant(ctx, s, testkit.TenantShape{Instances: n, ScanInstances: 1, SearchRows: true, Seed: 1,
+	g, err := testkit.GenerateTenant(ctx, s, testkit.TenantShape{Instances: n, SeriesInstances: 1, SearchRows: true, Seed: 1,
 		Profiles: scaleProfiles(t), Workers: 4})
 	if err != nil {
 		t.Fatal(err)
@@ -60,8 +60,8 @@ func TestScaleSearch(t *testing.T) {
 	if err := s.setBulkWrites(ctx, false, 0); err != nil {
 		t.Fatal(err)
 	}
-	sum.Add("build (commits not synced, 1 GiB cache)", fmt.Sprintf("%d scans in %d sessions in %v (%.0f scans/s, 4 writers)", g.Scans, g.Studies,
-		time.Since(began).Round(time.Second), float64(g.Scans)/time.Since(began).Seconds()))
+	sum.Add("build (commits not synced, 1 GiB cache)", fmt.Sprintf("%d series in %d studies in %v (%.0f series/s, 4 writers)", g.Series, g.Studies,
+		time.Since(began).Round(time.Second), float64(g.Series)/time.Since(began).Seconds()))
 	db, err := sql.Open("sqlite", path)
 	if err != nil {
 		t.Fatal(err)

@@ -34,7 +34,8 @@ type fhirResource struct {
 		System string `json:"system"`
 		Value  string `json:"value"`
 	} `json:"identifier"`
-	Status  string `json:"status"`
+	Status string `json:"status"`
+	// Subject is FHIR ImagingStudy.subject (1..1), the Patient reference.
 	Subject struct {
 		Identifier struct {
 			System string `json:"system"`
@@ -147,26 +148,26 @@ func TestFHIRWithHAPI(t *testing.T) {
 		t.Errorf("the delivery log holds %v, newest first; want 200 (updated) after 201 (created)", codes)
 	}
 
-	var sessions struct {
-		Sessions []struct {
-			SubjectLabel     string `json:"subjectLabel"`
+	var studies struct {
+		Studies []struct {
+			PatientLabel     string `json:"patientLabel"`
 			Label            string `json:"label"`
 			StudyInstanceUID string `json:"studyInstanceUid"`
-		} `json:"sessions"`
+		} `json:"studies"`
 	}
-	if err := json.Unmarshal(post(t, hc, "/nopacs.v1.CatalogService/ListSessions", `{"tenant":"`+tenantName+`"}`), &sessions); err != nil || len(sessions.Sessions) != 1 {
-		t.Fatalf("the catalog's sessions: %v, %v", sessions, err)
+	if err := json.Unmarshal(post(t, hc, "/nopacs.v1.CatalogService/ListStudies", `{"tenant":"`+tenantName+`"}`), &studies); err != nil || len(studies.Studies) != 1 {
+		t.Fatalf("the catalog's studies: %v, %v", studies, err)
 	}
-	sess := sessions.Sessions[0]
-	var scans struct {
-		Scans []struct {
+	sess := studies.Studies[0]
+	var seriesList struct {
+		Series []struct {
 			SeriesInstanceUID string `json:"seriesInstanceUid"`
 			Modality          string `json:"modality"`
 			InstanceCount     string `json:"instanceCount"`
-		} `json:"scans"`
+		} `json:"series"`
 	}
-	// Every scan of the tenant, which holds the one session.
-	if err := json.Unmarshal(post(t, hc, "/nopacs.v1.CatalogService/ListScans", `{"tenant":"`+tenantName+`"}`), &scans); err != nil {
+	// Every series of the tenant, which holds the one study.
+	if err := json.Unmarshal(post(t, hc, "/nopacs.v1.CatalogService/ListSeries", `{"tenant":"`+tenantName+`"}`), &seriesList); err != nil {
 		t.Fatal(err)
 	}
 
@@ -180,15 +181,15 @@ func TestFHIRWithHAPI(t *testing.T) {
 	}
 	r := found[0]
 	if r.Meta.VersionID != "2" || r.Status != "available" || r.Identifier[0].System != "urn:dicom:uid" ||
-		r.Identifier[0].Value != "urn:oid:"+sess.StudyInstanceUID || r.Subject.Identifier.Value != sess.SubjectLabel {
+		r.Identifier[0].Value != "urn:oid:"+sess.StudyInstanceUID || r.Subject.Identifier.Value != sess.PatientLabel {
 		t.Errorf("the resource: version %q, status %q, identifier %+v, subject %+v", r.Meta.VersionID, r.Status, r.Identifier, r.Subject)
 	}
-	if r.NumberOfSeries != len(scans.Scans) || r.NumberOfInstances != len(ctStudy) || len(r.Series) != len(scans.Scans) {
-		t.Errorf("the resource counts %d series and %d instances, the catalog %d and %d", r.NumberOfSeries, r.NumberOfInstances, len(scans.Scans), len(ctStudy))
+	if r.NumberOfSeries != len(seriesList.Series) || r.NumberOfInstances != len(ctStudy) || len(r.Series) != len(seriesList.Series) {
+		t.Errorf("the resource counts %d series and %d instances, the catalog %d and %d", r.NumberOfSeries, r.NumberOfInstances, len(seriesList.Series), len(ctStudy))
 	}
 	listed := 0
 	for _, se := range r.Series {
-		i := slices.IndexFunc(scans.Scans, func(s struct {
+		i := slices.IndexFunc(seriesList.Series, func(s struct {
 			SeriesInstanceUID string `json:"seriesInstanceUid"`
 			Modality          string `json:"modality"`
 			InstanceCount     string `json:"instanceCount"`
@@ -199,7 +200,7 @@ func TestFHIRWithHAPI(t *testing.T) {
 			t.Errorf("the resource's series %s is not in the catalog", se.UID)
 			continue
 		}
-		if c := scans.Scans[i]; strconv.Itoa(se.NumberOfInstances) != c.InstanceCount || se.Modality.Code != c.Modality || len(se.Instance) != se.NumberOfInstances {
+		if c := seriesList.Series[i]; strconv.Itoa(se.NumberOfInstances) != c.InstanceCount || se.Modality.Code != c.Modality || len(se.Instance) != se.NumberOfInstances {
 			t.Errorf("series %s: %d instances (%d listed), modality %s; the catalog %s, %s", se.UID, se.NumberOfInstances, len(se.Instance), se.Modality.Code,
 				c.InstanceCount, c.Modality)
 		}

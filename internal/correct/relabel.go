@@ -20,7 +20,7 @@ import (
 
 // RelabelRequest is a relabel a person asked for.
 type RelabelRequest struct {
-	// Target is the subject, session or scan; ToLabel its new label.
+	// Target is the patient, study or series; ToLabel its new label.
 	Target  tenant.CorrectionTarget
 	ToLabel string
 	// TargetID is the stable id the request named the target by, empty for
@@ -92,7 +92,7 @@ func (e *Engine) ContinueRelabel(ctx context.Context, id string) (tenant.Correct
 			return c, err
 		}
 	}
-	scans, err := e.cfg.Store.CorrectionScans(ctx, id)
+	seriesList, err := e.cfg.Store.CorrectionSeries(ctx, id)
 	if err != nil {
 		return c, err
 	}
@@ -106,8 +106,8 @@ func (e *Engine) ContinueRelabel(ctx context.Context, id string) (tenant.Correct
 	// switch waits for the relabel (or is refused at its drain's end), and
 	// never swaps a place between two of its writes, which would leave some
 	// copies on a place the catalog then names no longer.
-	written := make([]string, 0, len(scans)+len(copies))
-	for _, s := range scans {
+	written := make([]string, 0, len(seriesList)+len(copies))
+	for _, s := range seriesList {
 		written = append(written, s.Storage)
 	}
 	for _, cp := range copies {
@@ -120,15 +120,15 @@ func (e *Engine) ContinueRelabel(ctx context.Context, id string) (tenant.Correct
 	defer release()
 	manifests := map[string]tenant.SHA256{}
 	sidecars := map[string]tenant.SHA256{}
-	snapshots := map[string]tenant.ScanSnapshot{}
+	snapshots := map[string]tenant.SeriesSnapshot{}
 	replicas := map[string]map[string]tenant.SHA256{}
 	var copied int64
-	for _, s := range scans {
+	for _, s := range seriesList {
 		st, err := e.cfg.OpenStorage(ctx, s.Storage)
 		if err != nil {
 			return c, err
 		}
-		sum, snap, meta, n, err := e.copyScan(ctx, c, st, s, &copied, tenant.SHA256{})
+		sum, snap, meta, n, err := e.copySeries(ctx, c, st, s, &copied, tenant.SHA256{})
 		if errors.Is(err, errStopped) {
 			release()
 			return e.stopped(ctx, id)
@@ -143,17 +143,17 @@ func (e *Engine) ContinueRelabel(ctx context.Context, id string) (tenant.Correct
 		manifests[s.SeriesUID], snapshots[s.SeriesUID] = sum, snap
 		if !meta.IsZero() {
 			// The new metadata file's digest is kept with the new manifest,
-			// so the scan's metadata stays checked under its new labels.
+			// so the series' metadata stays checked under its new labels.
 			sidecars[s.SeriesUID] = meta
 		}
 		copied += n
-		// Each replica in step for the scan gets the new keys before the
+		// Each replica in step for the series gets the new keys before the
 		// publish, from its own objects, so a read may turn to it the moment
 		// the labels switch; a replica not in step, or that does not answer,
 		// is not waited for: the publish queues it, and the replicator
-		// copies the scan under its new labels.
+		// copies the series under its new labels.
 		for _, cp := range copies {
-			if cp.Primary != s.Storage || !cp.HoldsScan(s.SeriesUID) {
+			if cp.Primary != s.Storage || !cp.HoldsSeries(s.SeriesUID) {
 				continue
 			}
 			rsum, err := e.copyToReplica(ctx, c, cp.Replica, s, snap.Manifest)
@@ -162,7 +162,7 @@ func (e *Engine) ContinueRelabel(ctx context.Context, id string) (tenant.Correct
 				return e.stopped(ctx, id)
 			}
 			if err != nil {
-				e.cfg.Log.Warn("a relabel did not copy to a replica in step; the replica copies the scan after the publish", "correction", id,
+				e.cfg.Log.Warn("a relabel did not copy to a replica in step; the replica copies the series after the publish", "correction", id,
 					"replica", cp.Replica, "error", err.Error())
 				continue
 			}
@@ -184,19 +184,19 @@ func (e *Engine) ContinueRelabel(ctx context.Context, id string) (tenant.Correct
 	return e.published(ctx, c, func() (tenant.Correction, string, error) { return e.commit(ctx, cc) }, release)
 }
 
-// copyToReplica copies one scan of a relabel on a replica in step for it:
+// copyToReplica copies one series of a relabel on a replica in step for it:
 // from the replica's own objects under the old labels to their keys under
 // the new ones, each read back and compared, and the new metadata and
 // manifest. It answers the new manifest's SHA-256. The replica's manifest
 // must be the primary's (want), read before the copy; one that is not is
 // not in step, and nothing is written there.
-func (e *Engine) copyToReplica(ctx context.Context, c tenant.Correction, replica string, s tenant.CorrectionScan,
+func (e *Engine) copyToReplica(ctx context.Context, c tenant.Correction, replica string, s tenant.CorrectionSeries,
 	want tenant.SHA256) (tenant.SHA256, error) {
 	st, err := e.cfg.OpenStorage(ctx, replica)
 	if err != nil {
 		return tenant.SHA256{}, err
 	}
-	sum, _, _, _, err := e.copyScan(ctx, c, st, s, nil, want)
+	sum, _, _, _, err := e.copySeries(ctx, c, st, s, nil, want)
 	return sum, err
 }
 
@@ -224,12 +224,12 @@ func (e *Engine) stopped(ctx context.Context, id string) (tenant.Correction, err
 // errStopped is a relabel an admin stopped while it copied.
 var errStopped = errors.New("the relabel was stopped")
 
-// errNotInStep is a replica whose manifest of a scan is not the primary's:
+// errNotInStep is a replica whose manifest of a series is not the primary's:
 // a relabel does not copy to it before the publish.
 var errNotInStep = errors.New("the replica's manifest is not the primary's")
 
-// newKey returns the key of an object of the relabel's scan s under its
-// new labels: the same name, revision and all, in the new scan's tree.
+// newKey returns the key of an object of the relabel's series s under its
+// new labels: the same name, revision and all, in the new series' tree.
 func newKey(key string, to label.Path) (string, error) {
 	k, err := layout.Parse(key)
 	if err != nil {
@@ -239,20 +239,20 @@ func newKey(key string, to label.Path) (string, error) {
 	return k.String()
 }
 
-// copyScan copies one scan's objects on st and writes its manifest and
+// copySeries copies one series' objects on st and writes its manifest and
 // metadata under the new labels; it answers the new manifest's SHA-256,
 // what it read of the old manifest and metadata (what the purge may
-// remove), the new metadata file's SHA-256 (zero when the scan has none),
+// remove), the new metadata file's SHA-256 (zero when the series has none),
 // and how many objects it copied. The relabel's row is read before every
 // write, and its progress recorded from copied (nil for a replica's copy,
-// which counts nothing). want, when not zero, is the manifest the scan's
+// which counts nothing). want, when not zero, is the manifest the series'
 // must be (a replica's, the primary's): another is errNotInStep, before
 // anything is written. The caller holds st's write gate.
-func (e *Engine) copyScan(ctx context.Context, c tenant.Correction, st blob.Store, s tenant.CorrectionScan,
-	copied *int64, want tenant.SHA256) (sum tenant.SHA256, snap tenant.ScanSnapshot, meta tenant.SHA256, n int64, err error) {
+func (e *Engine) copySeries(ctx context.Context, c tenant.Correction, st blob.Store, s tenant.CorrectionSeries,
+	copied *int64, want tenant.SHA256) (sum tenant.SHA256, snap tenant.SeriesSnapshot, meta tenant.SHA256, n int64, err error) {
 	// The results are named so each failure below answers what was done so
 	// far (snap, n) with no new manifest and no metadata digest.
-	fail := func(err error) (tenant.SHA256, tenant.ScanSnapshot, tenant.SHA256, int64, error) {
+	fail := func(err error) (tenant.SHA256, tenant.SeriesSnapshot, tenant.SHA256, int64, error) {
 		return tenant.SHA256{}, snap, tenant.SHA256{}, n, err
 	}
 	progress := func() int64 {
@@ -308,7 +308,7 @@ func (e *Engine) copyScan(ctx context.Context, c tenant.Correction, st blob.Stor
 	}
 	b, err := manifest.Encode(manifest.Manifest{Files: files})
 	if err != nil {
-		return fail(fault.Wrap(fault.Internal, err, "a scan's manifest cannot be made"))
+		return fail(fault.Wrap(fault.Internal, err, "a series' manifest cannot be made"))
 	}
 	if err := e.checkStill(ctx, c.ID, progress()); err != nil {
 		return fail(err)
@@ -369,12 +369,12 @@ func copyObject(ctx context.Context, st blob.Store, from, to string, size int64,
 	return nil
 }
 
-// movedInto returns the id of the subject a move files its sessions under,
+// movedInto returns the id of the patient a move files its studies under,
 // as the move recorded it when it was prepared (Correction.ToID), which the
-// moved scans' metadata names as their subject's from then on (a session
-// and a scan keep their own ids); "" for a relabel, which changes no id. The
+// moved series' metadata names as their patient's from then on (a study
+// and a series keep their own ids); "" for a relabel, which changes no id. The
 // publish refuses a destination that no longer holds it, so the metadata
-// never names a subject the catalog does not file the sessions under.
+// never names a patient the catalog does not file the studies under.
 func (e *Engine) movedInto(_ context.Context, c tenant.Correction) (string, error) {
 	if c.Kind != record.KindMove {
 		return "", nil
@@ -382,11 +382,11 @@ func (e *Engine) movedInto(_ context.Context, c tenant.Correction) (string, erro
 	return c.ToID, nil
 }
 
-// copyMetadata writes the scan's metadata under the new labels, each
+// copyMetadata writes the series' metadata under the new labels, each
 // line's key the object's under them, and answers the SHA-256 and size of
-// the metadata it read and the SHA-256 of the one it wrote. A scan with no
+// the metadata it read and the SHA-256 of the one it wrote. A series with no
 // metadata has none to copy, and answers no digest of a file written.
-// into, when not empty, is the id of the subject a move files the scan
+// into, when not empty, is the id of the patient a move files the series
 // under, which its header then names.
 func copyMetadata(ctx context.Context, st blob.Store, from, to label.Path, into string) (tenant.SHA256, int64, tenant.SHA256, error) {
 	var sum, none tenant.SHA256
@@ -413,11 +413,11 @@ func copyMetadata(ctx context.Context, st blob.Store, from, to label.Path, into 
 			return sum, 0, none, errors.Join(errCopy, err)
 		}
 		if w == nil {
-			if hd := rd.Scan(); hd != nil {
+			if hd := rd.Series(); hd != nil {
 				h := *hd
 				if into != "" && h.IDs != nil {
 					ids := *h.IDs
-					ids.Subject = into
+					ids.Patient = into
 					h.IDs = &ids
 				}
 				w = sidecar.NewWriterV3(&buf, h)
@@ -435,7 +435,7 @@ func copyMetadata(ctx context.Context, st blob.Store, from, to label.Path, into 
 	// What the reader left unread (none for a whole sidecar) is hashed
 	// too, so the checksum is the object's.
 	if _, err := io.Copy(io.Discard, counted); err != nil {
-		return sum, 0, none, fault.Wrap(fault.Unavailable, err, "a scan's metadata cannot be read")
+		return sum, 0, none, fault.Wrap(fault.Unavailable, err, "a series' metadata cannot be read")
 	}
 	h.Sum(sum[:0])
 	if w == nil {
@@ -468,16 +468,16 @@ func (c *countingReader) Read(p []byte) (int, error) {
 // removeCopies removes what a relabel that will not be published copied:
 // each object's key under the new labels, as the old manifest names the
 // objects, and the new manifests and metadata, then the directories that
-// leaves empty. Each key is the relabel's own while no live scan and no
-// other correction not ended holds its new path (SweepableScans); a scan
+// leaves empty. Each key is the relabel's own while no live series and no
+// other correction not ended holds its new path (SweepableSeries); a series
 // whose new path is held since (the relabel was stopped long ago, and the
 // label taken) is left, its copies the holder's to judge.
 func (e *Engine) removeCopies(ctx context.Context, c tenant.Correction) error {
-	scans, err := e.cfg.Store.CorrectionScans(ctx, c.ID)
+	seriesList, err := e.cfg.Store.CorrectionSeries(ctx, c.ID)
 	if err != nil {
 		return err
 	}
-	free, err := e.cfg.Store.SweepableScans(ctx, c.ID)
+	free, err := e.cfg.Store.SweepableSeries(ctx, c.ID)
 	if err != nil {
 		return err
 	}
@@ -485,7 +485,7 @@ func (e *Engine) removeCopies(ctx context.Context, c tenant.Correction) error {
 	if err != nil {
 		return err
 	}
-	for _, s := range scans {
+	for _, s := range seriesList {
 		if !free[s.SeriesUID] {
 			e.cfg.Log.Warn("a stopped relabel's copies are left: their new labels are held since", "correction", c.ID)
 			continue
@@ -510,7 +510,7 @@ func (e *Engine) removeCopies(ctx context.Context, c tenant.Correction) error {
 		}
 		// A replica the copy reached holds the same keys under the new
 		// labels. One that does not answer keeps them: the same bytes under
-		// labels nothing reads, which a later copy of a scan there writes
+		// labels nothing reads, which a later copy of a series there writes
 		// over, and no reason to keep the relabel prepared.
 		for _, cp := range copies {
 			if cp.Primary != s.Storage {
@@ -526,11 +526,11 @@ func (e *Engine) removeCopies(ctx context.Context, c tenant.Correction) error {
 	return nil
 }
 
-// removeCopiesOn removes, from one copy, a relabel's copies of scan s:
+// removeCopiesOn removes, from one copy, a relabel's copies of series s:
 // each object the old manifest names (files) at its key under the new
 // labels, then the new metadata and manifest, then the directories that
 // leaves empty. The caller holds st's write gate.
-func (e *Engine) removeCopiesOn(ctx context.Context, st blob.Store, s tenant.CorrectionScan, files []manifest.File) error {
+func (e *Engine) removeCopiesOn(ctx context.Context, st blob.Store, s tenant.CorrectionSeries, files []manifest.File) error {
 	for _, f := range files {
 		to, err := newKey(f.Key, s.NewPath)
 		if err != nil {

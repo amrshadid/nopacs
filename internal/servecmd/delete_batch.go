@@ -106,7 +106,7 @@ func (b *tenantBatches) work(ctx context.Context, es *correct.Engines, j tenant.
 			// in its details and on the delete itself (Correction.KeyID),
 			// never as the entry's caller, which the server is.
 			a := serverAudit(b.name, batchMethod, j.ID, now)
-			a.Details = map[string]string{"job": j.ID, "target": strings.Join(nonEmpty(t.Subject, t.Session, t.Scan), "/")}
+			a.Details = map[string]string{"job": j.ID, "target": strings.Join(nonEmpty(t.Patient, t.Study, t.Series), "/")}
 			if j.CreatedByKeyID != "" {
 				a.Details["key"] = j.CreatedByKeyID
 			}

@@ -74,7 +74,7 @@ func (s stopAfterReads) Read(ctx context.Context, key string, offset, length int
 	return s.Store.Read(ctx, key, offset, length)
 }
 
-// coverageRunner makes a coverage runner of one-scan pages over the env's
+// coverageRunner makes a coverage runner of one-series pages over the env's
 // storage.
 func coverageRunner(t *testing.T, e *env, reads *int, n int, stop context.CancelFunc) *deidcoverage.Runner {
 	t.Helper()
@@ -113,7 +113,7 @@ func coverageReport(t *testing.T, e *env) (tenant.DeidCoverageReport, []tenant.C
 }
 
 // TestCoverageReportsTheUnnamedElementsOfArchivedFiles guards the coverage
-// report over files a receiver de-identified: each line of a scan's
+// report over files a receiver de-identified: each line of a series'
 // metadata records the elements no rule named, and the job reports exactly
 // the private elements the files carry, by creator and element with their
 // VRs and counts, and the public elements no rule of the profile named; a
@@ -126,9 +126,9 @@ func TestCoverageReportsTheUnnamedElementsOfArchivedFiles(t *testing.T) {
 		e.sendBytes(f, Received)
 	}
 	e.settle(2)
-	// The lines of the archived scans record what the engine found.
+	// The lines of the archived series record what the engine found.
 	lines := 0
-	for _, path := range scanPaths(t, e, e.receptions()) {
+	for _, path := range seriesPaths(t, e, e.receptions()) {
 		_, in := sidecarOf(t, e, path)
 		for _, l := range in {
 			lines++
@@ -148,11 +148,11 @@ func TestCoverageReportsTheUnnamedElementsOfArchivedFiles(t *testing.T) {
 	reads := 0
 	res, err := coverageRunner(t, e, &reads, 0, func() {}).Run(e.ctx, j.ID)
 	if err != nil || !res.Ended || reads != 2 {
-		t.Fatalf("the pass: ended %v, %d reads, %v; want ended after one read of each of the 2 scans", res.Ended, reads, err)
+		t.Fatalf("the pass: ended %v, %d reads, %v; want ended after one read of each of the 2 series", res.Ended, reads, err)
 	}
 	rep, elements := coverageReport(t, e)
-	if rep.Partial || rep.Scans != 2 || rep.ScansSkipped != 0 || rep.Instances != 2 || rep.Recorded != 2 || rep.Capped != 0 {
-		t.Errorf("the report is %+v, want 2 scans, 2 instances, both recorded", rep)
+	if rep.Partial || rep.Series != 2 || rep.SeriesSkipped != 0 || rep.Instances != 2 || rep.Recorded != 2 || rep.Capped != 0 {
+		t.Errorf("the report is %+v, want 2 series, 2 instances, both recorded", rep)
 	}
 	got := map[string]tenant.CoverageElement{}
 	for _, el := range elements {
@@ -196,9 +196,9 @@ func TestCoverageReportsTheUnnamedElementsOfArchivedFiles(t *testing.T) {
 }
 
 // TestCoverageResumesAfterARestart guards a job stopped between two pages: it
-// stands at the first scan counted, a runner made anew reads only the scans
+// stands at the first series counted, a runner made anew reads only the series
 // after it, and the report is the one an uninterrupted job makes, every
-// scan counted once.
+// series counted once.
 func TestCoverageResumesAfterARestart(t *testing.T) {
 	e := newEnv(t, envOptions{deid: &deidOptions{}})
 	for _, f := range [][]byte{coverageFile(t, "ct5n-2062.dcm"), coverageFile(t, "MR_small.dcm")} {
@@ -219,27 +219,27 @@ func TestCoverageResumesAfterARestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The pass stops as the second scan is read, after the first was counted.
+	// The pass stops as the second series is read, after the first was counted.
 	ctx, cancel := context.WithCancel(e.ctx)
 	reads = 0
 	res, err := coverageRunner(t, e, &reads, 2, cancel).Run(ctx, j.ID)
 	cancel()
 	if err == nil || res.Ended || res.Written != 1 {
-		t.Fatalf("the stopped pass: wrote %d scans, ended %v, %v; want one scan, not ended, an error", res.Written, res.Ended, err)
+		t.Fatalf("the stopped pass: wrote %d series, ended %v, %v; want one series, not ended, an error", res.Written, res.Ended, err)
 	}
 	mid, err := e.store.DeidCoverageJob(e.ctx, j.ID)
 	if err != nil || mid.Job.State != tenant.JobRunning || mid.Job.Counts.InstancesSent != 1 || mid.Instances != 1 || mid.After == 0 {
-		t.Fatalf("the stopped job is %+v (%v), want running with one scan counted", mid, err)
+		t.Fatalf("the stopped job is %+v (%v), want running with one series counted", mid, err)
 	}
-	// A runner made anew goes on from the database's place: one read, the scan
+	// A runner made anew goes on from the database's place: one read, the series
 	// not yet counted.
 	reads = 0
 	res, err = coverageRunner(t, e, &reads, 0, func() {}).Run(e.ctx, j.ID)
 	if err != nil || !res.Ended || res.Written != 1 || reads != 1 {
-		t.Fatalf("the resumed pass: wrote %d scans with %d reads, ended %v, %v; want one of each, ended", res.Written, reads, res.Ended, err)
+		t.Fatalf("the resumed pass: wrote %d series with %d reads, ended %v, %v; want one of each, ended", res.Written, reads, res.Ended, err)
 	}
 	gotRep, got := coverageReport(t, e)
-	if gotRep.JobID != j.ID || gotRep.Instances != wantRep.Instances || gotRep.Recorded != wantRep.Recorded || gotRep.Scans != wantRep.Scans {
+	if gotRep.JobID != j.ID || gotRep.Instances != wantRep.Instances || gotRep.Recorded != wantRep.Recorded || gotRep.Series != wantRep.Series {
 		t.Errorf("the resumed report is %+v, the uninterrupted one's %+v", gotRep, wantRep)
 	}
 	if !slices.Equal(got, want) {

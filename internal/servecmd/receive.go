@@ -48,7 +48,7 @@ type Runner interface {
 // memory is the server's bound on de-identification's memory, which every
 // pipeline's check after takes its copy of a file from.
 //
-// Each tenant's pipelines take its scan locks from locks, shared with its
+// Each tenant's pipelines take its series locks from locks, shared with its
 // corrections engine, and each is published in pipes while it runs, for
 // the replaces made through it. Its storages are opened to write with
 // cleanups, the server's one (writingOpener).
@@ -60,7 +60,7 @@ type Runner interface {
 //
 // Each DIMSE receiver answers its Query/Retrieve block through qrw.
 func newReception(d Deps, reg *registry.Registry, wake, forwarded func(tenantName string), stowReceivers *stow.Directory, memory check.Memory,
-	locks *tenantScanLocks, pipes *runningPipelines, cleanups *place.Cleanups, work *tenantWork, qrw qrWiring) (*supervise.Supervisor, error) {
+	locks *tenantSeriesLocks, pipes *runningPipelines, cleanups *place.Cleanups, work *tenantWork, qrw qrWiring) (*supervise.Supervisor, error) {
 	incomingRoot := filepath.Join(d.DataDir, IncomingDirName)
 	if err := os.MkdirAll(incomingRoot, 0o700); err != nil {
 		return nil, fault.Wrap(fault.Unavailable, err, "the incoming area cannot be made in the data directory")
@@ -137,7 +137,7 @@ func newReception(d Deps, reg *registry.Registry, wake, forwarded func(tenantNam
 				Check: func(maxFileBytes int64) receive.Checker {
 					return check.New(check.Options{MaxFileBytes: maxFileBytes, Memory: memory})
 				},
-				ScanLocks: locks.of(name),
+				SeriesLocks: locks.of(name),
 			})
 			if err != nil {
 				return nil, err

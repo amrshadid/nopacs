@@ -89,9 +89,9 @@ func fillSendPaused(ctx context.Context, tx SendingTx, j *tenant.Job) error {
 }
 
 // sendJobUnits is the condition on work's id that names a send job's
-// units not ended: its listing unit and the units of its scans not ended.
+// units not ended: its listing unit and the units of its series not ended.
 const sendJobUnits = `(id = (SELECT list_work FROM jobs WHERE id = ?)
-	OR id IN (SELECT work_id FROM job_scans WHERE job_id = ? AND ended = ?))`
+	OR id IN (SELECT work_id FROM job_series WHERE job_id = ? AND ended = ?))`
 
 // PauseSendJob implements tenant.SendBatches. A pause moves the job's
 // queued units past any claim (tenant.PausedUntil); a resume makes them due

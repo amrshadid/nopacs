@@ -39,8 +39,8 @@ type seriesTenant struct {
 	p tenant.Pipeline
 	// lowest is each series' file with the lowest SOP Instance UID, the one
 	// its search row is read from, by series; study is each series' study.
-	lowest, study map[string]string
-	series        []string
+	lowest, studyUID map[string]string
+	seriesUID        []string
 }
 
 // newSeriesTenant receives the files.
@@ -48,18 +48,18 @@ func newSeriesTenant(t *testing.T) *seriesTenant {
 	t.Helper()
 	made := testkit.SearchFiles(t, filepath.Join("..", "receive", "testdata"), 1)
 	files := make([][]byte, len(made))
-	st := &seriesTenant{lowest: map[string]string{}, study: map[string]string{}}
+	st := &seriesTenant{lowest: map[string]string{}, studyUID: map[string]string{}}
 	for i, m := range made {
 		files[i] = m.Bytes
 		if cur, ok := st.lowest[m.Series]; !ok || m.SOP < cur {
 			st.lowest[m.Series] = m.SOP
 		}
-		st.study[m.Series] = m.Study
+		st.studyUID[m.Series] = m.Study
 	}
 	for se := range st.lowest {
-		st.series = append(st.series, se)
+		st.seriesUID = append(st.seriesUID, se)
 	}
-	slices.Sort(st.series)
+	slices.Sort(st.seriesUID)
 	st.f = newPlaceFixture(t)
 	st.p = receiveArchive(t, st.f, files).p
 	st.s = serveWeb(t, st.f.env)
@@ -80,8 +80,8 @@ func (st *seriesTenant) values(t *testing.T, a search.Attribute) []string {
 	t.Helper()
 	hex := fmt.Sprintf("%08X", a.Tag())
 	var seen []string
-	for _, se := range st.series {
-		r := results(t, st.get(t, st.f.lab1Reader, "studies/"+st.study[se]+"/series/"+se+"/instances/"+st.lowest[se]+"/metadata"))
+	for _, se := range st.seriesUID {
+		r := results(t, st.get(t, st.f.lab1Reader, "studies/"+st.studyUID[se]+"/series/"+se+"/instances/"+st.lowest[se]+"/metadata"))
 		if len(r) != 1 {
 			t.Fatalf("series %s: %d metadata answers", se, len(r))
 		}
@@ -150,9 +150,9 @@ func TestSeriesSearchThroughSearchTables(t *testing.T) {
 func seriesSearchEqualsMetadataFiles(t *testing.T, st *seriesTenant) {
 	masked, _ := st.f.maskedKey(st.f.onTenant("lab1", master.RoleReader))
 	reader := st.f.lab1Reader
-	studies := map[string]bool{}
-	for _, se := range st.series {
-		studies[st.study[se]] = true
+	studyUIDs := map[string]bool{}
+	for _, se := range st.seriesUID {
+		studyUIDs[st.studyUID[se]] = true
 	}
 	compared, nonEmpty, refused, notServed := 0, 0, 0, 0
 	for _, a := range search.Attributes() {
@@ -204,16 +204,16 @@ func seriesSearchEqualsMetadataFiles(t *testing.T, st *seriesTenant) {
 				nonEmpty++
 			}
 			if vi < 2 {
-				for study := range studies {
-					inStudy := seriesOf(t, st.get(t, reader, "studies/"+study+"/series?limit=1000&"+param))
+				for studyUID := range studyUIDs {
+					inStudy := seriesOf(t, st.get(t, reader, "studies/"+studyUID+"/series?limit=1000&"+param))
 					var wantStudy []string
 					for _, se := range want {
-						if st.study[se] == study {
+						if st.studyUID[se] == studyUID {
 							wantStudy = append(wantStudy, se)
 						}
 					}
 					if !slices.Equal(inStudy, wantStudy) {
-						t.Errorf("%s in study %s: %v, want %v", param, study, inStudy, wantStudy)
+						t.Errorf("%s in study %s: %v, want %v", param, studyUID, inStudy, wantStudy)
 					}
 				}
 			}
@@ -255,7 +255,7 @@ func seriesSearchNamesWithoutRegardToCase(t *testing.T, st *seriesTenant) {
 	se := asWritten[0]
 	sops := func(name string) []string {
 		var out []string
-		for _, r := range results(t, st.get(t, reader, "studies/"+st.study[se]+"/series/"+se+"/instances?OperatorsName="+name)) {
+		for _, r := range results(t, st.get(t, reader, "studies/"+st.studyUID[se]+"/series/"+se+"/instances?OperatorsName="+name)) {
 			out = append(out, value(r, "00080018"))
 		}
 		slices.Sort(out)
@@ -270,7 +270,7 @@ func seriesSearchNamesWithoutRegardToCase(t *testing.T, st *seriesTenant) {
 // while the search tables' column of an attribute is still being filled: a
 // key the catalog also holds (modality) is answered from the catalog's
 // lists, as it was before the tables, so it never answers from a part of the
-// scans; a key only the tables hold is refused with the precondition that
+// series; a key only the tables hold is refused with the precondition that
 // names it, and answers once the column is ready.
 func seriesSearchWhileFilling(t *testing.T, st *seriesTenant) {
 	reader := st.f.lab1Reader

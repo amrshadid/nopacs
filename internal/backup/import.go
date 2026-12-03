@@ -326,7 +326,7 @@ func reconcileImport(ctx context.Context, cfg ImportConfig, row master.Tenant, s
 	// As a restore's reconcile does: the export's rows were written by the
 	// exporting installation, which may itself have made a delete from its
 	// record.
-	if _, err := rs.HoldEarlierSubjectLabels(ctx); err != nil {
+	if _, err := rs.HoldEarlierPatientLabels(ctx); err != nil {
 		return res, rewritten, err
 	}
 	rcfg := RestoreConfig{Keys: cfg.Keys, Scratch: cfg.Scratch, Log: cfg.Log, RebuildTimeout: cfg.RebuildTimeout, method: ImportMethod, localUser: importUser}

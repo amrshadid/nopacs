@@ -128,9 +128,9 @@ func receiversTone(text string) tone {
 // acts on come before the long counts.
 var homeCols = []column{
 	{name: "TENANT", min: 8, max: 24},
-	{name: "SUBJECTS", min: 8, max: 9},
-	{name: "SESSIONS", min: 8, max: 9},
-	{name: "SCANS", min: 5, max: 9},
+	{name: "PATIENTS", min: 8, max: 9},
+	{name: "STUDIES", min: 8, max: 9},
+	{name: "SERIES", min: 5, max: 9},
 	{name: "INSTANCES", min: 9, max: 12},
 	{name: "RECEIVERS", min: 11, max: 26},
 	{name: "HELD", min: 4, max: 8},
@@ -149,7 +149,7 @@ func homeRows(sts []*v1.TenantStatus) [][]string {
 			rows = append(rows, []string{name + " (" + clean(output.State(st.GetDatabaseState())) + ")", "-", "-", "-", "-", rcv, "-"})
 			continue
 		}
-		rows = append(rows, []string{name, num(n.GetSubjects()), num(n.GetSessions()), num(n.GetScans()), num(n.GetInstances()),
+		rows = append(rows, []string{name, num(n.GetPatients()), num(n.GetStudies()), num(n.GetSeries()), num(n.GetInstances()),
 			rcv, num(n.GetQuarantinedFiles())})
 	}
 	return rows

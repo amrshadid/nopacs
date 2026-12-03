@@ -29,10 +29,10 @@ func (t *Tenant) ClearObjectFindings(ctx context.Context, fence tenant.WorkFence
 	return t.sending().ClearObjectFindings(ctx, fence, storage, key, kinds, now)
 }
 
-// ScanScrubFindings implements tenant.Scrubbing.
-func (t *Tenant) ScanScrubFindings(ctx context.Context, storage string, path label.Path, afterKey string,
+// SeriesScrubFindings implements tenant.Scrubbing.
+func (t *Tenant) SeriesScrubFindings(ctx context.Context, storage string, path label.Path, afterKey string,
 	afterKind tenant.ScrubFindingKind) ([]tenant.ScrubFinding, error) {
-	return t.sending().ScanScrubFindings(ctx, storage, path, afterKey, afterKind)
+	return t.sending().SeriesScrubFindings(ctx, storage, path, afterKey, afterKind)
 }
 
 // AddScrubTallies implements tenant.Scrubbing.
@@ -65,14 +65,14 @@ func (t *Tenant) DamagedInstances(ctx context.Context, uids []string) (map[strin
 	return t.sending().DamagedInstances(ctx, uids)
 }
 
-// RecordScanVerified implements tenant.VerificationRecorder.
-func (t *Tenant) RecordScanVerified(ctx context.Context, v tenant.ScanVerified) error {
-	return t.sending().RecordScanVerified(ctx, v)
+// RecordSeriesVerified implements tenant.VerificationRecorder.
+func (t *Tenant) RecordSeriesVerified(ctx context.Context, v tenant.SeriesVerified) error {
+	return t.sending().RecordSeriesVerified(ctx, v)
 }
 
-// ScanVerifications implements tenant.VerificationSource.
-func (t *Tenant) ScanVerifications(ctx context.Context, storage, after string, limit int) ([]tenant.ScanVerification, string, error) {
-	return t.sending().ScanVerifications(ctx, storage, after, limit)
+// SeriesVerifications implements tenant.VerificationSource.
+func (t *Tenant) SeriesVerifications(ctx context.Context, storage, after string, limit int) ([]tenant.SeriesVerification, string, error) {
+	return t.sending().SeriesVerifications(ctx, storage, after, limit)
 }
 
 // RecordSidecarRewritten implements tenant.SidecarRewrites.

@@ -27,8 +27,8 @@ number of series stays bounded whatever callers send.
 | `nopacs_audit_seal_failures_unencodable_total` | counter | - | Sealing passes held back by an unsealed audit entry that cannot be encoded. |
 | `nopacs_audit_seal_failures_other_total` | counter | - | Audit logs a sealing pass could not seal, anchor or check for another reason, mostly a database that did not answer. |
 | `nopacs_audit_unsealed_oldest_age_seconds` | gauge | - | Age of the oldest audit entry the last sealing pass left unsealed, 0 for none. |
-| `nopacs_replica_lag_seconds` | gauge | `replica`, `tenant` | How long the oldest scan not in step on a replica has waited, by tenant and replica, 0 when every scan is in step. |
-| `nopacs_replica_scans_behind` | gauge | `replica`, `tenant` | Scans not in step on a replica (pending, copying or damaged), by tenant and replica. |
+| `nopacs_replica_lag_seconds` | gauge | `replica`, `tenant` | How long the oldest series not in step on a replica has waited, by tenant and replica, 0 when every series is in step. |
+| `nopacs_replica_series_behind` | gauge | `replica`, `tenant` | Series not in step on a replica (pending, copying or damaged), by tenant and replica. |
 | `nopacs_quarantine_oldest_seconds` | gauge | `tenant` | How long the oldest quarantined file of a tenant has been held, by tenant, 0 when none is held. |
 | `nopacs_quarantine_held_bytes` | gauge | `tenant` | Bytes a tenant holds in quarantine, by tenant. |
 | `nopacs_quota_used_bytes` | gauge | `tenant` | Bytes of the files a tenant holds against its storage quota, by tenant. |

@@ -11,7 +11,7 @@ import (
 // TestEndedScrubKeepsItsStoragesCoverage guards the coverage the server's
 // metrics read: none is kept before a scrub ends; once a scrub of the whole
 // tenant ends, the coverage of each storage it read is kept by tenant and
-// storage (the primary wholly verified, the replica half, its other scan
+// storage (the primary wholly verified, the replica half, its other series
 // pending there); and a tenant removed drops what was kept of it.
 func TestEndedScrubKeepsItsStoragesCoverage(t *testing.T) {
 	r := newReplicaRig(t)

@@ -65,7 +65,7 @@ func newReplicaRig(t *testing.T) *replicaRig {
 }
 
 // addReplica adds a directory storage of that name and attaches it to
-// "main" as its replica, which queues every scan of "main" for it.
+// "main" as its replica, which queues every series of "main" for it.
 func (r *replicaRig) addReplica(name string) blob.Store {
 	r.t.Helper()
 	root := filepath.Join(r.t.TempDir(), name)
@@ -89,12 +89,12 @@ func (r *replicaRig) addReplica(name string) blob.Store {
 	return s
 }
 
-// copyAll brings every scan due for a replica in step, as the replicator
+// copyAll brings every series due for a replica in step, as the replicator
 // would: each object the primary's manifest names and the manifest put on
 // the replica, then the copy ended at the manifest's digest.
 func (r *replicaRig) copyAll() {
 	r.t.Helper()
-	claims, err := r.p.ClaimReplicaScans(r.ctx, "rig", time.Now(), time.Minute, tenant.MaxReplicaClaim)
+	claims, err := r.p.ClaimReplicaSeries(r.ctx, "rig", time.Now(), time.Minute, tenant.MaxReplicaClaim)
 	if err != nil {
 		r.t.Fatal(err)
 	}
@@ -113,8 +113,8 @@ func (r *replicaRig) copyAll() {
 			r.putOn(to, f.Key, r.read(r.store, f.Key))
 		}
 		r.putOn(to, mk, data)
-		if st, err := r.p.EndReplicaScan(r.ctx, c.Fence, c.ManifestSHA256, time.Now()); err != nil || st != tenant.ReplicaInStep {
-			r.t.Fatalf("EndReplicaScan = %v, %v", st, err)
+		if st, err := r.p.EndReplicaSeries(r.ctx, c.Fence, c.ManifestSHA256, time.Now()); err != nil || st != tenant.ReplicaInStep {
+			r.t.Fatalf("EndReplicaSeries = %v, %v", st, err)
 		}
 	}
 }
@@ -174,21 +174,21 @@ func (r *replicaRig) scrubAll(cfg Config) tenant.Job {
 }
 
 // row returns the replica's row of the series.
-func (r *replicaRig) row(replica, series string) tenant.ReplicaScan {
+func (r *replicaRig) row(replica, seriesUID string) tenant.ReplicaSeries {
 	r.t.Helper()
-	row, err := r.p.ReplicaScan(r.ctx, replica, series)
+	row, err := r.p.ReplicaSeries(r.ctx, replica, seriesUID)
 	if err != nil {
 		r.t.Fatal(err)
 	}
 	return row
 }
 
-// archiveTwo archives a scan of two synthetic instances and returns its
+// archiveTwo archives a series of two synthetic instances and returns its
 // labels, its series UID and its instances' keys.
-func (r *replicaRig) archiveTwo(scan, base string) (label.Path, string, []string) {
+func (r *replicaRig) archiveTwo(series, base string) (label.Path, string, []string) {
 	r.t.Helper()
 	files := synthetic(base, 2)
-	p := r.archiveEntries(scan, base+".9", base+".8", files)
+	p := r.archiveEntries(series, base+".9", base+".8", files)
 	return p, base + ".8", []string{r.keys[files[0].uid], r.keys[files[1].uid]}
 }
 
@@ -201,17 +201,17 @@ func (r *replicaRig) archiveTwo(scan, base string) (label.Path, string, []string
 // reads it good clears the damage and puts the row in step again.
 func TestReplicaDamageIsTheReplicasNeverTheInstances(t *testing.T) {
 	r := newReplicaRig(t)
-	p, series, keys := r.archiveTwo("s1", "1.2.826.0.1.3680043.10.501")
+	p, seriesUID, keys := r.archiveTwo("s1", "1.2.826.0.1.3680043.10.501")
 	copy1 := r.addReplica("copy")
 	r.copyAll()
-	if row := r.row("copy", series); row.State != tenant.ReplicaInStep {
+	if row := r.row("copy", seriesUID); row.State != tenant.ReplicaInStep {
 		t.Fatalf("the replica's row before the scrub is %+v", row)
 	}
 	good := r.read(copy1, keys[0])
 	r.putOn(copy1, keys[0], []byte("bytes that are not what was archived"))
 
 	j := r.scrubAll(r.config())
-	row := r.row("copy", series)
+	row := r.row("copy", seriesUID)
 	if row.State != tenant.ReplicaDamaged || row.Damaged != 1 {
 		t.Errorf("after a scrub that read a changed object the replica's row is %s with %d damaged; want damaged with 1", row.State, row.Damaged)
 	}
@@ -239,7 +239,7 @@ func TestReplicaDamageIsTheReplicasNeverTheInstances(t *testing.T) {
 
 	r.putOn(copy1, keys[0], good)
 	j = r.scrubAll(r.config())
-	if row := r.row("copy", series); row.State != tenant.ReplicaInStep || row.Damaged != 0 {
+	if row := r.row("copy", seriesUID); row.State != tenant.ReplicaInStep || row.Damaged != 0 {
 		t.Errorf("after a scrub that read the object good again the replica's row is %s with %d damaged; want in step with none",
 			row.State, row.Damaged)
 	}
@@ -251,8 +251,8 @@ func TestReplicaDamageIsTheReplicasNeverTheInstances(t *testing.T) {
 	}
 }
 
-// held returns a scan's instances.
-func (r *replicaRig) held(p label.Path) []tenant.ScanInstance {
+// held returns a series' instances.
+func (r *replicaRig) held(p label.Path) []tenant.SeriesInstance {
 	r.t.Helper()
 	ins, _, err := r.p.ListHeldInstances(r.ctx, p, pageOf(100))
 	if err != nil {
@@ -271,21 +271,21 @@ func sorted(s []string) []string {
 	return out
 }
 
-// TestPendingReplicaScanIsSkipped guards that a scan a replica has not yet
+// TestPendingReplicaSeriesIsSkipped guards that a series a replica has not yet
 // copied (its row pending) is not read there: nothing of it is called
-// missing, its row stays pending, and the scan is counted skipped.
-func TestPendingReplicaScanIsSkipped(t *testing.T) {
+// missing, its row stays pending, and the series is counted skipped.
+func TestPendingReplicaSeriesIsSkipped(t *testing.T) {
 	r := newReplicaRig(t)
-	_, series, _ := r.archiveTwo("s1", "1.2.826.0.1.3680043.10.502")
+	_, seriesUID, _ := r.archiveTwo("s1", "1.2.826.0.1.3680043.10.502")
 	r.addReplica("copy")
 	j := r.scrubAll(r.config())
-	row := r.row("copy", series)
+	row := r.row("copy", seriesUID)
 	if row.State != tenant.ReplicaPending || row.Damaged != 0 {
-		t.Errorf("after a scrub the pending scan's row is %s with %d damaged; want pending with none", row.State, row.Damaged)
+		t.Errorf("after a scrub the pending series' row is %s with %d damaged; want pending with none", row.State, row.Damaged)
 	}
 	tallies := r.tallies(j.ID)
 	if tallies[TallyReplicaSkipped] != 1 || tallies[TallyReplicaMissing] != 0 {
-		t.Errorf("the scrub tallied %v; want the scan skipped once and nothing missing", tallies)
+		t.Errorf("the scrub tallied %v; want the series skipped once and nothing missing", tallies)
 	}
 	if got := r.findings(false); len(got) != 0 {
 		t.Errorf("the scrub holds findings %v", got)
@@ -296,46 +296,46 @@ func TestPendingReplicaScanIsSkipped(t *testing.T) {
 }
 
 // TestStrayOnReplicaIsRecordedNeverRemoved guards that an object on a
-// replica that no manifest names, under a scan's keys or under no scan of
+// replica that no manifest names, under a series' keys or under no series of
 // the catalog, is recorded as an orphan on the replica and left where it
 // is; and that once a person removes it, the next scrub clears the
 // finding.
 func TestStrayOnReplicaIsRecordedNeverRemoved(t *testing.T) {
 	r := newReplicaRig(t)
-	p, series, _ := r.archiveTwo("s1", "1.2.826.0.1.3680043.10.503")
+	p, seriesUID, _ := r.archiveTwo("s1", "1.2.826.0.1.3680043.10.503")
 	copy1 := r.addReplica("copy")
 	r.copyAll()
-	inScan, err := layout.InstanceKey(p, "1.2.826.0.1.3680043.10.503.77")
+	inSeries, err := layout.InstanceKey(p, "1.2.826.0.1.3680043.10.503.77")
 	if err != nil {
 		t.Fatal(err)
 	}
-	outside, err := layout.InstanceKey(label.Path{Subject: "sub-99", Session: "ses-x", Scan: "x"}, "1.2.826.0.1.3680043.10.503.78")
+	outside, err := layout.InstanceKey(label.Path{Patient: "pat-99", Study: "stu-x", Series: "x"}, "1.2.826.0.1.3680043.10.503.78")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, k := range []string{inScan, outside} {
+	for _, k := range []string{inSeries, outside} {
 		r.putOn(copy1, k, []byte("a copy that landed after its purge"))
 	}
 
 	j := r.scrubAll(r.config())
 	got := r.findingsOn("copy")
-	want := []string{"orphan " + inScan, "orphan " + outside}
+	want := []string{"orphan " + inSeries, "orphan " + outside}
 	if strings.Join(got, ",") != strings.Join(sorted(want), ",") {
 		t.Errorf("the findings on the replica are %v; want %v", got, sorted(want))
 	}
-	for _, k := range []string{inScan, outside} {
+	for _, k := range []string{inSeries, outside} {
 		if _, err := copy1.Stat(r.ctx, k); err != nil {
 			t.Errorf("the stray %s is gone after the scrub (%v); a scrub never removes an object", k, err)
 		}
 	}
-	if row := r.row("copy", series); row.State != tenant.ReplicaInStep || row.Damaged != 0 {
+	if row := r.row("copy", seriesUID); row.State != tenant.ReplicaInStep || row.Damaged != 0 {
 		t.Errorf("a stray made the replica's row %s with %d damaged; want in step", row.State, row.Damaged)
 	}
 	if r.tallies(j.ID)[tenant.TallyOrphanObjects] != 2 {
 		t.Errorf("the scrub tallied %v; want two orphan objects", r.tallies(j.ID))
 	}
 
-	for _, k := range []string{inScan, outside} {
+	for _, k := range []string{inSeries, outside} {
 		if err := copy1.Delete(r.ctx, k); err != nil {
 			t.Fatal(err)
 		}

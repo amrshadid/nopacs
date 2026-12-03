@@ -14,7 +14,7 @@ import (
 // down; without it the event came with its type and nothing else.
 func TestSendEventsCarryTheirPayload(t *testing.T) {
 	counts := tenant.EventJobCounts{Instances: 5, Bytes: 500, InstancesSent: 3, BytesSent: 300, InstancesRefused: 1, BytesRefused: 100,
-		InstancesRemaining: 1, BytesRemaining: 100, Scans: 2, ScansDone: 1, Listed: true}
+		InstancesRemaining: 1, BytesRemaining: 100, Series: 2, SeriesDone: 1, Listed: true}
 	step := eventMessage("lab1", tenant.Event{Cursor: "a", Type: tenant.EventJobStep, Payload: &tenant.JobStepReached{
 		Job: "j1", State: tenant.JobRunning, PreviousState: tenant.JobQueued, Counts: counts, Sender: "pacs",
 		Receiver: "scanner1", Reception: "r1", RetryOf: "j0", Reason: "why"}}).GetJobStep()
@@ -27,7 +27,7 @@ func TestSendEventsCarryTheirPayload(t *testing.T) {
 	progress := eventMessage("lab1", tenant.Event{Cursor: "b", Type: tenant.EventJobProgress, Payload: &tenant.JobProgressed{
 		Job: "j1", Counts: counts, Sender: "pacs"}}).GetJobProgress()
 	if progress == nil || progress.GetJob() != "j1" || progress.GetSender() != "pacs" ||
-		progress.GetCounts().GetInstances() != 5 || progress.GetCounts().GetScansDone() != 1 || progress.GetCounts().GetInstancesRemaining() != 1 {
+		progress.GetCounts().GetInstances() != 5 || progress.GetCounts().GetSeriesDone() != 1 || progress.GetCounts().GetInstancesRemaining() != 1 {
 		t.Errorf("a job's progress answered as %v", progress)
 	}
 	since := time.Date(2026, 11, 21, 8, 0, 0, 0, time.UTC)

@@ -42,9 +42,9 @@ const (
 	// RetentionServiceDeleteRetentionRuleProcedure is the procedure name of the RetentionService's
 	// DeleteRetentionRule RPC.
 	RetentionServiceDeleteRetentionRuleProcedure = "/nopacs.v1.RetentionService/DeleteRetentionRule"
-	// RetentionServiceListDueSessionsProcedure is the procedure name of the RetentionService's
-	// ListDueSessions RPC.
-	RetentionServiceListDueSessionsProcedure = "/nopacs.v1.RetentionService/ListDueSessions"
+	// RetentionServiceListDueStudiesProcedure is the procedure name of the RetentionService's
+	// ListDueStudies RPC.
+	RetentionServiceListDueStudiesProcedure = "/nopacs.v1.RetentionService/ListDueStudies"
 	// RetentionServiceDisposeProcedure is the procedure name of the RetentionService's Dispose RPC.
 	RetentionServiceDisposeProcedure = "/nopacs.v1.RetentionService/Dispose"
 	// RetentionServiceConfirmClockProcedure is the procedure name of the RetentionService's
@@ -101,11 +101,11 @@ var (
 			IdempotencyLevel: connect.IdempotencyIdempotent,
 		}
 	})
-	retentionServiceListDueSessionsSpec = sync.OnceValue(func() connect.Spec {
+	retentionServiceListDueStudiesSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType:       connect.StreamTypeUnary,
-			Schema:           v1.File_nopacs_v1_retention_proto.Services().ByName("RetentionService").Methods().ByName("ListDueSessions"),
-			Procedure:        RetentionServiceListDueSessionsProcedure,
+			Schema:           v1.File_nopacs_v1_retention_proto.Services().ByName("RetentionService").Methods().ByName("ListDueStudies"),
+			Procedure:        RetentionServiceListDueStudiesProcedure,
 			IdempotencyLevel: connect.IdempotencyNoSideEffects,
 		}
 	})
@@ -247,9 +247,9 @@ type RetentionServiceClient interface {
 	// tenant moved or fenced), unavailable (the tenant's database does not
 	// answer, or the tenant is not ready).
 	DeleteRetentionRule(context.Context, *v1.DeleteRetentionRuleRequest) (*v1.DeleteRetentionRuleResponse, error)
-	// ListDueSessions answers the sessions due now, by rule, oldest due
-	// first; it changes nothing. Held sessions are left out unless asked
-	// for, and then marked. With due_before it answers the sessions coming
+	// ListDueStudies answers the studies due now, by rule, oldest due
+	// first; it changes nothing. Held studies are left out unless asked
+	// for, and then marked. With due_before it answers the studies coming
 	// due by then instead, those due now among them.
 	//
 	// Role: reader on the tenant.
@@ -259,51 +259,51 @@ type RetentionServiceClient interface {
 	// (also a due_before that is not a valid time), not found (the tenant has no rule with that name; a tenant that does
 	// not exist, for a caller who may list every tenant), unavailable (the
 	// tenant's database does not answer, or the tenant is not ready).
-	ListDueSessions(context.Context, *v1.ListDueSessionsRequest) (*v1.ListDueSessionsResponse, error)
-	// Dispose queues a dispose job (DisposeJob) that deletes due sessions of
+	ListDueStudies(context.Context, *v1.ListDueStudiesRequest) (*v1.ListDueStudiesResponse, error)
+	// Dispose queues a dispose job (DisposeJob) that deletes due studies of
 	// a rule as a preview listed them; or, with validate_only, answers which
-	// sessions it would delete, at most max_sessions of them, the oldest due
+	// studies it would delete, at most max_studies of them, the oldest due
 	// first, none held, and the confirm token a disposal must carry: a digest
-	// of the rule, the sessions listed and their counts, and the time it was
+	// of the rule, the studies listed and their counts, and the time it was
 	// issued. With the token, within an hour of its issue, it queues a job
-	// that deletes exactly the sessions listed, and is refused when a preview
+	// that deletes exactly the studies listed, and is refused when a preview
 	// made now would list others (data due since, a hold placed, a rule
 	// changed), so a disposal acts on what a person saw. The token is
 	// recorded in the transaction that makes the job: a Dispose that carries
 	// a token already used answers the job it made, whatever its state, so a
 	// client that lost the answer may send the same request again.
 	//
-	// Sessions chosen. With sessions, the disposal takes exactly the
-	// sessions named, of the rule's due sessions, and no other: the preview
+	// Studies chosen. With studies, the disposal takes exactly the
+	// studies named, of the rule's due studies, and no other: the preview
 	// lists those, its token binds that set, and the disposal sends the
-	// same sessions with it (a token of a preview of other sessions, or of
-	// the whole rule, is refused). A session named that is not due under
+	// same studies with it (a token of a preview of other studies, or of
+	// the whole rule, is refused). A study named that is not due under
 	// the rule now, or that a hold covers, refuses the whole request, so a
 	// person never disposes of less than they chose without being told.
 	//
 	// Role: admin on the tenant.
 	// Audit: one entry in the tenant's log, with the rule's name as its
-	// object, and validate_only, the sessions, the number of sessions
+	// object, and validate_only, the studies, the number of studies
 	// chosen, the job's id and the reason in details; and each delete's own
 	// entry, as CorrectionService writes it.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant), invalid
 	// (also a missing or too long reason; a confirm token with validate_only,
-	// or none without it; max_sessions outside 0 to 1000; more than 1000
-	// sessions, a session named twice, a session by both its id and its
+	// or none without it; max_studies outside 0 to 1000; more than 1000
+	// studies, a study named twice, a study by both its id and its
 	// labels, a label that breaks the label rule, an id that is not a
-	// session's), not found (the tenant has no rule with that name, or no
-	// session a chosen id or labels name; a tenant that does not exist, for a
+	// study's), not found (the tenant has no rule with that name, or no
+	// study a chosen id or labels name; a tenant that does not exist, for a
 	// caller who may list every tenant), precondition (the confirm token does
 	// not match what the disposal would now delete, or is more than an hour
-	// old; a chosen session not due under the rule now; a chosen session a
-	// hold covers, with the reason HELD; more sessions chosen than the
+	// old; a chosen study not due under the rule now; a chosen study a
+	// hold covers, with the reason HELD; more studies chosen than the
 	// tenant's retention.max-per-pass; nothing is due under the rule; the
 	// tenant's retention is paused
 	// for a clock jump; a rebuild of the tenant is running; the tenant moved
 	// or fenced, with the reason TENANT_MOVED or TENANT_FENCED), unavailable
 	// (the tenant's database does not answer, or the tenant is not ready).
-	// Limits: a preview lists at most max_sessions and never passes 4 MB; a
+	// Limits: a preview lists at most max_studies and never passes 4 MB; a
 	// job deletes at most retention.max-per-pass.
 	Dispose(context.Context, *v1.DisposeRequest) (*v1.DisposeResponse, error)
 	// ConfirmClock ends a pause of retention for a clock jump, on one tenant
@@ -331,11 +331,11 @@ type RetentionServiceClient interface {
 	// confirmed; a tenant moved or fenced), unavailable (the database of the
 	// scope does not answer, or the tenant is not ready).
 	ConfirmClock(context.Context, *v1.ConfirmClockRequest) (*v1.ConfirmClockResponse, error)
-	// PlaceHold places a hold on a subject, a session of it, a scan of that,
+	// PlaceHold places a hold on a patient, a study of it, a series of that,
 	// or the whole tenant. Its record is put on the primary of everything the
 	// target touches before its row commits as active; a replica that does
 	// not answer is owed it (the service says how), so only a primary that
-	// does not answer leaves no hold placed. A subject, session or scan
+	// does not answer leaves no hold placed. A patient, study or series
 	// under a committed delete not yet purged can be held, by the labels it
 	// had: its purge then waits. An active hold with the same target and
 	// reason is answered instead, so a repeated call places nothing more.
@@ -349,7 +349,7 @@ type RetentionServiceClient interface {
 	// (also a missing or too long reason; a label that does not pass the label
 	// rule; a level named without the one above it; no label and not
 	// whole_tenant, or labels with whole_tenant), not found (the tenant holds
-	// no such subject, session or scan, nor one under a committed delete; a
+	// no such patient, study or series, nor one under a committed delete; a
 	// tenant that does not exist, for a caller who may list every tenant),
 	// precondition (the target's data is purged already; the tenant moved or
 	// fenced), precondition (also IDEMPOTENCY_KEY_REUSED: the idempotency_key
@@ -385,7 +385,7 @@ type RetentionServiceClient interface {
 	// tenant's database does not answer, or the tenant is not ready).
 	GetHold(context.Context, *v1.GetHoldRequest) (*v1.GetHoldResponse, error)
 	// ListHolds answers a tenant's holds, newest first, filtered by state and
-	// subject, with their reasons.
+	// patient, with their reasons.
 	//
 	// Role: operator on the tenant.
 	// Audit: one entry in the tenant's log, with the filters in details.
@@ -491,9 +491,9 @@ type RetentionServiceHandler interface {
 	// tenant moved or fenced), unavailable (the tenant's database does not
 	// answer, or the tenant is not ready).
 	DeleteRetentionRule(context.Context, *v1.DeleteRetentionRuleRequest) (*v1.DeleteRetentionRuleResponse, error)
-	// ListDueSessions answers the sessions due now, by rule, oldest due
-	// first; it changes nothing. Held sessions are left out unless asked
-	// for, and then marked. With due_before it answers the sessions coming
+	// ListDueStudies answers the studies due now, by rule, oldest due
+	// first; it changes nothing. Held studies are left out unless asked
+	// for, and then marked. With due_before it answers the studies coming
 	// due by then instead, those due now among them.
 	//
 	// Role: reader on the tenant.
@@ -503,51 +503,51 @@ type RetentionServiceHandler interface {
 	// (also a due_before that is not a valid time), not found (the tenant has no rule with that name; a tenant that does
 	// not exist, for a caller who may list every tenant), unavailable (the
 	// tenant's database does not answer, or the tenant is not ready).
-	ListDueSessions(context.Context, *v1.ListDueSessionsRequest) (*v1.ListDueSessionsResponse, error)
-	// Dispose queues a dispose job (DisposeJob) that deletes due sessions of
+	ListDueStudies(context.Context, *v1.ListDueStudiesRequest) (*v1.ListDueStudiesResponse, error)
+	// Dispose queues a dispose job (DisposeJob) that deletes due studies of
 	// a rule as a preview listed them; or, with validate_only, answers which
-	// sessions it would delete, at most max_sessions of them, the oldest due
+	// studies it would delete, at most max_studies of them, the oldest due
 	// first, none held, and the confirm token a disposal must carry: a digest
-	// of the rule, the sessions listed and their counts, and the time it was
+	// of the rule, the studies listed and their counts, and the time it was
 	// issued. With the token, within an hour of its issue, it queues a job
-	// that deletes exactly the sessions listed, and is refused when a preview
+	// that deletes exactly the studies listed, and is refused when a preview
 	// made now would list others (data due since, a hold placed, a rule
 	// changed), so a disposal acts on what a person saw. The token is
 	// recorded in the transaction that makes the job: a Dispose that carries
 	// a token already used answers the job it made, whatever its state, so a
 	// client that lost the answer may send the same request again.
 	//
-	// Sessions chosen. With sessions, the disposal takes exactly the
-	// sessions named, of the rule's due sessions, and no other: the preview
+	// Studies chosen. With studies, the disposal takes exactly the
+	// studies named, of the rule's due studies, and no other: the preview
 	// lists those, its token binds that set, and the disposal sends the
-	// same sessions with it (a token of a preview of other sessions, or of
-	// the whole rule, is refused). A session named that is not due under
+	// same studies with it (a token of a preview of other studies, or of
+	// the whole rule, is refused). A study named that is not due under
 	// the rule now, or that a hold covers, refuses the whole request, so a
 	// person never disposes of less than they chose without being told.
 	//
 	// Role: admin on the tenant.
 	// Audit: one entry in the tenant's log, with the rule's name as its
-	// object, and validate_only, the sessions, the number of sessions
+	// object, and validate_only, the studies, the number of studies
 	// chosen, the job's id and the reason in details; and each delete's own
 	// entry, as CorrectionService writes it.
 	// Errors: unauthenticated, permission denied (no grant; also a tenant that
 	// does not exist, for a caller who may not list every tenant), invalid
 	// (also a missing or too long reason; a confirm token with validate_only,
-	// or none without it; max_sessions outside 0 to 1000; more than 1000
-	// sessions, a session named twice, a session by both its id and its
+	// or none without it; max_studies outside 0 to 1000; more than 1000
+	// studies, a study named twice, a study by both its id and its
 	// labels, a label that breaks the label rule, an id that is not a
-	// session's), not found (the tenant has no rule with that name, or no
-	// session a chosen id or labels name; a tenant that does not exist, for a
+	// study's), not found (the tenant has no rule with that name, or no
+	// study a chosen id or labels name; a tenant that does not exist, for a
 	// caller who may list every tenant), precondition (the confirm token does
 	// not match what the disposal would now delete, or is more than an hour
-	// old; a chosen session not due under the rule now; a chosen session a
-	// hold covers, with the reason HELD; more sessions chosen than the
+	// old; a chosen study not due under the rule now; a chosen study a
+	// hold covers, with the reason HELD; more studies chosen than the
 	// tenant's retention.max-per-pass; nothing is due under the rule; the
 	// tenant's retention is paused
 	// for a clock jump; a rebuild of the tenant is running; the tenant moved
 	// or fenced, with the reason TENANT_MOVED or TENANT_FENCED), unavailable
 	// (the tenant's database does not answer, or the tenant is not ready).
-	// Limits: a preview lists at most max_sessions and never passes 4 MB; a
+	// Limits: a preview lists at most max_studies and never passes 4 MB; a
 	// job deletes at most retention.max-per-pass.
 	Dispose(context.Context, *v1.DisposeRequest) (*v1.DisposeResponse, error)
 	// ConfirmClock ends a pause of retention for a clock jump, on one tenant
@@ -575,11 +575,11 @@ type RetentionServiceHandler interface {
 	// confirmed; a tenant moved or fenced), unavailable (the database of the
 	// scope does not answer, or the tenant is not ready).
 	ConfirmClock(context.Context, *v1.ConfirmClockRequest) (*v1.ConfirmClockResponse, error)
-	// PlaceHold places a hold on a subject, a session of it, a scan of that,
+	// PlaceHold places a hold on a patient, a study of it, a series of that,
 	// or the whole tenant. Its record is put on the primary of everything the
 	// target touches before its row commits as active; a replica that does
 	// not answer is owed it (the service says how), so only a primary that
-	// does not answer leaves no hold placed. A subject, session or scan
+	// does not answer leaves no hold placed. A patient, study or series
 	// under a committed delete not yet purged can be held, by the labels it
 	// had: its purge then waits. An active hold with the same target and
 	// reason is answered instead, so a repeated call places nothing more.
@@ -593,7 +593,7 @@ type RetentionServiceHandler interface {
 	// (also a missing or too long reason; a label that does not pass the label
 	// rule; a level named without the one above it; no label and not
 	// whole_tenant, or labels with whole_tenant), not found (the tenant holds
-	// no such subject, session or scan, nor one under a committed delete; a
+	// no such patient, study or series, nor one under a committed delete; a
 	// tenant that does not exist, for a caller who may list every tenant),
 	// precondition (the target's data is purged already; the tenant moved or
 	// fenced), precondition (also IDEMPOTENCY_KEY_REUSED: the idempotency_key
@@ -629,7 +629,7 @@ type RetentionServiceHandler interface {
 	// tenant's database does not answer, or the tenant is not ready).
 	GetHold(context.Context, *v1.GetHoldRequest) (*v1.GetHoldResponse, error)
 	// ListHolds answers a tenant's holds, newest first, filtered by state and
-	// subject, with their reasons.
+	// patient, with their reasons.
 	//
 	// Role: operator on the tenant.
 	// Audit: one entry in the tenant's log, with the filters in details.
@@ -651,7 +651,7 @@ func RegisterRetentionServiceHandler(server *connect.Server, svc RetentionServic
 		connect.Method{Spec: retentionServiceListRetentionRulesSpec(), Handler: adapter.listRetentionRules},
 		connect.Method{Spec: retentionServiceUpdateRetentionRuleSpec(), Handler: adapter.updateRetentionRule},
 		connect.Method{Spec: retentionServiceDeleteRetentionRuleSpec(), Handler: adapter.deleteRetentionRule},
-		connect.Method{Spec: retentionServiceListDueSessionsSpec(), Handler: adapter.listDueSessions},
+		connect.Method{Spec: retentionServiceListDueStudiesSpec(), Handler: adapter.listDueStudies},
 		connect.Method{Spec: retentionServiceDisposeSpec(), Handler: adapter.dispose},
 		connect.Method{Spec: retentionServiceConfirmClockSpec(), Handler: adapter.confirmClock},
 		connect.Method{Spec: retentionServicePlaceHoldSpec(), Handler: adapter.placeHold},
@@ -684,8 +684,8 @@ func (UnimplementedRetentionServiceHandler) DeleteRetentionRule(context.Context,
 	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.RetentionService.DeleteRetentionRule is not implemented")
 }
 
-func (UnimplementedRetentionServiceHandler) ListDueSessions(context.Context, *v1.ListDueSessionsRequest) (*v1.ListDueSessionsResponse, error) {
-	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.RetentionService.ListDueSessions is not implemented")
+func (UnimplementedRetentionServiceHandler) ListDueStudies(context.Context, *v1.ListDueStudiesRequest) (*v1.ListDueStudiesResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "nopacs.v1.RetentionService.ListDueStudies is not implemented")
 }
 
 func (UnimplementedRetentionServiceHandler) Dispose(context.Context, *v1.DisposeRequest) (*v1.DisposeResponse, error) {
@@ -756,9 +756,9 @@ func (c *retentionServiceClient) DeleteRetentionRule(ctx context.Context, req *v
 	return &res, nil
 }
 
-func (c *retentionServiceClient) ListDueSessions(ctx context.Context, req *v1.ListDueSessionsRequest) (*v1.ListDueSessionsResponse, error) {
-	var res v1.ListDueSessionsResponse
-	if err := c.client.CallUnary(ctx, retentionServiceListDueSessionsSpec(), req, &res); err != nil {
+func (c *retentionServiceClient) ListDueStudies(ctx context.Context, req *v1.ListDueStudiesRequest) (*v1.ListDueStudiesResponse, error) {
+	var res v1.ListDueStudiesResponse
+	if err := c.client.CallUnary(ctx, retentionServiceListDueStudiesSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -874,12 +874,12 @@ func (h retentionServiceHandler) deleteRetentionRule(ctx context.Context, _ conn
 	return stream.Send(res)
 }
 
-func (h retentionServiceHandler) listDueSessions(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.ListDueSessionsRequest
+func (h retentionServiceHandler) listDueStudies(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListDueStudiesRequest
 	if err := stream.Receive(&req); err != nil {
 		return err
 	}
-	res, err := h.svc.ListDueSessions(ctx, &req)
+	res, err := h.svc.ListDueStudies(ctx, &req)
 	if err != nil {
 		return err
 	}

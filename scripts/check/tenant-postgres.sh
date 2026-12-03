@@ -76,11 +76,11 @@ m="\"$mschema\""
 echo
 echo "== the tenant's tables"
 tables_hold "$(q "SELECT string_agg(table_name, ' ' ORDER BY table_name COLLATE \"C\") FROM information_schema.tables WHERE table_schema = '$schema'")" \
-	subjects sessions scans instances receptions quarantine storages receivers senders corrections audit storage_owners schema_migrations settings events jobs profiles tenant_secrets tenant_identity \
-	storage_generations replica_totals replica_scans replica_damage recalls repairs repair_jobs replicate_jobs repair_outcomes delete_batch_jobs delete_batch_targets transfer_jobs transfer_items transfer_provenance route_rule_sets route_matches purge_totals scan_search scan_search_image_type scan_search_scanning_sequence scan_search_operators_name scan_search_patient_name hidden_scan_search hidden_scan_search_image_type hidden_scan_search_scanning_sequence hidden_scan_search_operators_name hidden_scan_search_patient_name correction_search search_attributes search_backfill_jobs deid_coverage_jobs deid_coverage_elements profile_trials pixel_templates storage_switches \
-	scrub_verified scan_sidecars webhooks webhook_secrets webhook_attempts \
+	patients studies series instances receptions quarantine storages receivers senders corrections audit storage_owners schema_migrations settings events jobs profiles tenant_secrets tenant_identity \
+	storage_generations replica_totals replica_series replica_damage recalls repairs repair_jobs replicate_jobs repair_outcomes delete_batch_jobs delete_batch_targets transfer_jobs transfer_items transfer_provenance route_rule_sets route_matches purge_totals series_search series_search_image_type series_search_scanning_sequence series_search_operators_name series_search_patient_name hidden_series_search hidden_series_search_image_type hidden_series_search_scanning_sequence hidden_series_search_operators_name hidden_series_search_patient_name correction_search search_attributes search_backfill_jobs deid_coverage_jobs deid_coverage_elements profile_trials pixel_templates storage_switches \
+	scrub_verified series_sidecars webhooks webhook_secrets webhook_attempts \
 	correction_keys correction_objects correction_records_owed correction_copies_abandoned \
-	retention_rules retention_sessions retention_state holds hold_records dispose_jobs dispose_sessions
+	retention_rules retention_studies retention_state holds hold_records dispose_jobs dispose_studies
 
 show schema_migrations "SELECT version, name, encode(checksum, 'hex') AS checksum, applied FROM $t.schema_migrations"
 show tenant_identity "SELECT * FROM $t.tenant_identity"
@@ -95,7 +95,7 @@ want "the newest migration" "$(printf '%s' "$mig" | awk '{print $(NF-1), $NF}')"
 want "the receivers' rules of types and ports" "CHECK ((((type = 'dimse'::text) AND ((port >= 1) AND (port <= 65535))) OR ((type = ANY (ARRAY['stow'::text, 'import'::text, 'job'::text])) AND (port = 0) AND (bind_address = ''::text)))) CHECK ((type = ANY (ARRAY['dimse'::text, 'stow'::text, 'import'::text, 'job'::text])))" \
 	"$(q "SELECT string_agg(pg_get_constraintdef(oid), ' ' ORDER BY conname) FROM pg_constraint WHERE conname IN ('receivers_type_check', 'receivers_port_check') AND connamespace = '$schema'::regnamespace")"
 want "the schema records the tenant's id" sample-tenant "$(q "SELECT id FROM $t.tenant_identity")"
-# A repair holds its scan only while it runs: an ended one holds nothing.
+# A repair holds its series only while it runs: an ended one holds nothing.
 want "the repairs' rule of an ended repair's hold" "CHECK ((((open_work IS NULL) = (open_attempt IS NULL)) AND ((open_work IS NULL) = (hold_until IS NULL)) AND ((repaired_at IS NULL) OR (open_work IS NULL))))" \
 	"$(q "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'repairs_hold_check' AND connamespace = '$schema'::regnamespace")"
 want "the index of the repairs that hold" "CREATE INDEX repairs_holding ON $schema.repairs USING btree (series_uid) WHERE (open_work IS NOT NULL)" \
@@ -120,7 +120,7 @@ show "the pipeline's constraints" "SELECT c.conrelid::regclass AS table_name, c.
 show "the pipeline's indexes" "SELECT tablename, indexname, indexdef FROM pg_indexes WHERE schemaname = '$schema' AND tablename NOT IN ('audit', 'settings', 'tenant_identity', 'schema_migrations') ORDER BY 1, 2"
 want "the pipeline's indexes (at least the 78 the baseline schema has)" t \
 	"$(q "SELECT count(*) >= 78 FROM pg_indexes WHERE schemaname = '$schema' AND tablename NOT IN ('audit', 'settings', 'tenant_identity', 'schema_migrations')")"
-want "the instances' indexes" "instances_by_scan instances_pkey" \
+want "the instances' indexes" "instances_by_series instances_pkey" \
 	"$(q "SELECT string_agg(indexname, ' ' ORDER BY indexname COLLATE \"C\") FROM pg_indexes WHERE schemaname = '$schema' AND tablename = 'instances'")"
 want "one open reception per receiver and study, and one arrival number per study" "receptions_arrival receptions_open" \
 	"$(q "SELECT string_agg(indexname, ' ' ORDER BY indexname COLLATE \"C\") FROM pg_indexes WHERE schemaname = '$schema' AND tablename = 'receptions' AND indexdef LIKE 'CREATE UNIQUE INDEX%' AND indexname <> 'receptions_pkey'")"
@@ -128,7 +128,7 @@ want "the work claim's index leaves out finished units" "WHERE (state = ANY (ARR
 	"$(q "SELECT substring(indexdef from 'WHERE .*') FROM pg_indexes WHERE schemaname = '$schema' AND indexname = 'work_claimable'")"
 want "checksums are 32 bytes" "CHECK ((octet_length(sha256) = 32))" \
 	"$(q "SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'instances_sha256_check' AND connamespace = '$schema'::regnamespace")"
-want "the catalog's totals, one row" "1 0 0 0 0" "$(q "SELECT count(*) || ' ' || max(subjects) || ' ' || max(sessions) || ' ' || max(scans) || ' ' || max(instances) FROM $t.catalog_totals")"
+want "the catalog's totals, one row" "1 0 0 0 0" "$(q "SELECT count(*) || ' ' || max(patients) || ' ' || max(studies) || ' ' || max(series) || ' ' || max(instances) FROM $t.catalog_totals")"
 want "the quarantine's totals, one row" "1 0 0" "$(q "SELECT count(*) || ' ' || max(files) || ' ' || max(bytes) FROM $t.quarantine_totals")"
 want "a held instance with a checksum of the wrong length is refused by the database" "refused" \
 	"$(q "DO \$\$ BEGIN INSERT INTO $t.instances VALUES ('2.25.1', 1, 'r', decode('00', 'hex'), NULL, '', 0, 0, 0, now()); RAISE NOTICE 'kept'; EXCEPTION WHEN check_violation THEN NULL; END \$\$; SELECT CASE WHEN count(*) = 0 THEN 'refused' ELSE 'kept' END FROM $t.instances")"

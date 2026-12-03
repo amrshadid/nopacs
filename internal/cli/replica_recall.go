@@ -40,9 +40,9 @@ func (a *app) newRecall() *cobra.Command {
 	var days int
 	var dryRun, yes bool
 	cmd := &cobra.Command{
-		Use:   "recall <tenant> <subject>[/<session>[/<scan>]] [--storage NAME] [--days N] [--dry-run] [--yes]",
-		Short: "Bring a subject's, session's or scan's objects back from an archive tier",
-		Long: `Ask the archive-tier storages that hold a subject, a session of it or a scan of
+		Use:   "recall <tenant> <patient>[/<study>[/<series>]] [--storage NAME] [--days N] [--dry-run] [--yes]",
+		Short: "Bring a patient's, study's or series' objects back from an archive tier",
+		Long: `Ask the archive-tier storages that hold a patient, a study of it or a series of
 that to bring its objects back, so that later reads and jobs find them online.
 A read of an object that is not online answers "not online" and starts no
 recall: recalling costs what the store charges, so a person asks for it here.
@@ -60,9 +60,9 @@ is run again. --storage names one archive-tier storage; without it every one
 that holds the target is asked. --days is how long the objects stay readable,
 1 to 365; without it each storage's own recall days. Days above a storage's own
 need the admin role on the tenant; the operator role does the rest.`,
-		Example: `  nopacs recall lab1 sub-3f9a --dry-run
-  nopacs recall lab1 sub-3f9a/ses-81c2 --days 7
-  nopacs recall lab1 sub-3f9a/ses-81c2/t1w --storage cold --yes --json`,
+		Example: `  nopacs recall lab1 pat-3f9a --dry-run
+  nopacs recall lab1 pat-3f9a/stu-81c2 --days 7
+  nopacs recall lab1 pat-3f9a/stu-81c2/t1w --storage cold --yes --json`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			target, err := correctionTarget(args[1], "")
@@ -81,8 +81,8 @@ need the admin role on the tenant; the operator role does the rest.`,
 			}
 			defer closeClient()
 			req := func(validate bool, confirm string) *v1.RecallRequest {
-				return &v1.RecallRequest{Tenant: args[0], SubjectLabel: target.GetSubjectLabel(), SessionLabel: target.GetSessionLabel(),
-					ScanLabel: target.GetScanLabel(), Storage: storage, Days: d, ValidateOnly: validate, Confirm: confirm}
+				return &v1.RecallRequest{Tenant: args[0], PatientLabel: target.GetPatientLabel(), StudyLabel: target.GetStudyLabel(),
+					SeriesLabel: target.GetSeriesLabel(), Storage: storage, Days: d, ValidateOnly: validate, Confirm: confirm}
 			}
 			show := func(r *v1.RecallResponse, asked bool) func(w io.Writer) error {
 				return func(w io.Writer) error { return output.Details(w, a.style(), recallDetails(args[1], r, asked)) }
@@ -153,7 +153,7 @@ func (a *app) newReplicaVerify() *cobra.Command {
 storage, its size and its SHA-256 as the catalog holds them, so a tool outside
 the server can read those objects straight from the storage (under the storage's
 directory, or its bucket and prefix), hash and decode them, and compare. For a
-replica, only the objects of scans in step on it are sampled. The server reads
+replica, only the objects of series in step on it are sampled. The server reads
 no object itself.
 
 Each run draws a new sample unless --seed is given: the same seed over the same
@@ -186,13 +186,13 @@ operator role on the tenant is needed.`,
 			}
 			return messageOut(a, res, func(w io.Writer) error {
 				// Tab-separated, one object a line, for a script to read.
-				if _, err := fmt.Fprintf(w, "# %d of %d objects of %s\nkey\tsize\tsha256\trevision\tsubject\tsession\tscan\n",
+				if _, err := fmt.Fprintf(w, "# %d of %d objects of %s\nkey\tsize\tsha256\trevision\tpatient\tstudy\tseries\n",
 					len(res.GetObjects()), res.GetPopulation(), output.Clean(args[1])); err != nil {
 					return err
 				}
 				for _, o := range res.GetObjects() {
 					if _, err := fmt.Fprintf(w, "%s\t%d\t%s\t%d\t%s\t%s\t%s\n", output.Clean(o.GetKey()), o.GetSizeBytes(), output.Clean(o.GetSha256()),
-						o.GetRevision(), output.Clean(o.GetSubjectLabel()), output.Clean(o.GetSessionLabel()), output.Clean(o.GetScanLabel())); err != nil {
+						o.GetRevision(), output.Clean(o.GetPatientLabel()), output.Clean(o.GetStudyLabel()), output.Clean(o.GetSeriesLabel())); err != nil {
 						return err
 					}
 				}

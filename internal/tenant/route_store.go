@@ -7,9 +7,9 @@ import (
 	"github.com/amrshadid/nopacs/internal/master"
 )
 
-// MaxDryRunSessions bounds the sessions a dry run of a rule set reads: each
-// costs one metadata file read per scan.
-const MaxDryRunSessions = 1000
+// MaxDryRunStudies bounds the studies a dry run of a rule set reads: each
+// costs one metadata file read per series.
+const MaxDryRunStudies = 1000
 
 // RouteHit is how many receptions one rule of a rule set version routed,
 // counted from the receptions' records.
@@ -27,13 +27,13 @@ type RouteHit struct {
 	Last       time.Time
 }
 
-// RoutedSession is a session a receiver made, as a dry run of a rule set
+// RoutedStudy is a study a receiver made, as a dry run of a rule set
 // reads it: its labels and storage, what the routing chose for it, and the
 // rules its receptions were routed by.
-type RoutedSession struct {
-	// SubjectLabel and SessionLabel name it; StudyUID is its Study
+type RoutedStudy struct {
+	// PatientLabel and StudyLabel name it; StudyUID is its Study
 	// Instance UID as the catalog holds it.
-	SubjectLabel, SessionLabel, StudyUID string
+	PatientLabel, StudyLabel, StudyUID string
 	// Storage is where it is archived.
 	Storage string
 	// Route is what the routing chose for it (ReceptionRoute.Archived),
@@ -75,7 +75,7 @@ type Routing interface {
 	// receptions it routed: of one version, or of every version for 0, in
 	// order of version, phase and rule.
 	RouteHits(ctx context.Context, receiver string, version int32) ([]RouteHit, error)
-	// RecentSessions answers the latest sessions the receiver made, the
-	// newest first, at most limit (1 to MaxDryRunSessions).
-	RecentSessions(ctx context.Context, receiver string, limit int) ([]RoutedSession, error)
+	// RecentStudies answers the latest studies the receiver made, the
+	// newest first, at most limit (1 to MaxDryRunStudies).
+	RecentStudies(ctx context.Context, receiver string, limit int) ([]RoutedStudy, error)
 }

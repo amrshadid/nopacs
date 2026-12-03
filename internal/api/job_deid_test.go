@@ -53,11 +53,11 @@ func TestDeidJobs(t *testing.T) {
 			code: connect.CodeNotFound},
 		{name: "a version not there", as: d.operator, call: createDeid(&v1.DeidJob{Mode: v1.DeidJobMode_DEID_JOB_MODE_DRY_RUN, Profile: "research", ProfileVersion: 9}),
 			code: connect.CodeNotFound},
-		{name: "a bad label", as: d.operator, call: createDeid(&v1.DeidJob{Mode: v1.DeidJobMode_DEID_JOB_MODE_CHECK, SubjectLabel: "Smith^John"}),
+		{name: "a bad label", as: d.operator, call: createDeid(&v1.DeidJob{Mode: v1.DeidJobMode_DEID_JOB_MODE_CHECK, PatientLabel: "Smith^John"}),
 			code: connect.CodeInvalidArgument, msg: "label"},
 		{name: "a dry run of the latest version", as: d.operator,
-			call:  createDeid(&v1.DeidJob{Mode: v1.DeidJobMode_DEID_JOB_MODE_DRY_RUN, Profile: "research", SubjectLabel: d.session.GetSubjectLabel()}),
-			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, details: map[string]string{"kind": "deid", "mode": "dry_run", "profile": "research@1", "target": d.session.GetSubjectLabel()}},
+			call:  createDeid(&v1.DeidJob{Mode: v1.DeidJobMode_DEID_JOB_MODE_DRY_RUN, Profile: "research", PatientLabel: d.study.GetPatientLabel()}),
+			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, details: map[string]string{"kind": "deid", "mode": "dry_run", "profile": "research@1", "target": d.study.GetPatientLabel()}},
 			check: func(t *testing.T, o outcome) {
 				j := o.res.(*v1.CreateJobResponse).GetJob()
 				if dj := j.GetDeid(); dj.GetMode() != v1.DeidJobMode_DEID_JOB_MODE_DRY_RUN || dj.GetProfile() != "research" || dj.GetProfileVersion() != 1 ||
@@ -69,7 +69,7 @@ func TestDeidJobs(t *testing.T) {
 			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, details: map[string]string{"kind": "deid", "mode": "check"}},
 			check: func(t *testing.T, o outcome) {
 				made = o.res.(*v1.CreateJobResponse).GetJob()
-				if dj := made.GetDeid(); dj.GetMode() != v1.DeidJobMode_DEID_JOB_MODE_CHECK || dj.GetSubjectLabel() != "" || dj.GetProfile() != "" {
+				if dj := made.GetDeid(); dj.GetMode() != v1.DeidJobMode_DEID_JOB_MODE_CHECK || dj.GetPatientLabel() != "" || dj.GetProfile() != "" {
 					t.Errorf("the check made: %v", made)
 				}
 			}},
@@ -78,7 +78,7 @@ func TestDeidJobs(t *testing.T) {
 		t.Fatal("no check was made")
 	}
 	// The work of the server, through the store: the listing, then each
-	// scan's instances passed and tallied.
+	// series' instances passed and tallied.
 	now := f.now()
 	for range 100 {
 		w, err := p.ClaimWork(ctx, tenant.DeidWorkKind, "test", now, time.Minute)
@@ -91,13 +91,13 @@ func TestDeidJobs(t *testing.T) {
 		}
 		if u.Listing {
 			for more := true; more; {
-				if _, more, err = p.ListJobScans(ctx, w.Fence(), now); err != nil {
+				if _, more, err = p.ListJobSeries(ctx, w.Fence(), now); err != nil {
 					t.Fatal(err)
 				}
 			}
 			continue
 		}
-		ins, err := p.JobScanInstances(ctx, w.Fence(), "", tenant.MaxJobInstancePage)
+		ins, err := p.JobSeriesInstances(ctx, w.Fence(), "", tenant.MaxJobInstancePage)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -106,7 +106,7 @@ func TestDeidJobs(t *testing.T) {
 		for _, in := range ins {
 			prog.To, prog.Sent, prog.SentBytes = in.SOPInstanceUID, prog.Sent+1, prog.SentBytes+in.Size
 		}
-		if _, err := p.EndJobScan(ctx, prog); err != nil {
+		if _, err := p.EndJobSeries(ctx, prog); err != nil {
 			t.Fatal(err)
 		}
 	}

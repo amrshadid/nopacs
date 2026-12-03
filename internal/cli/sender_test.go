@@ -268,7 +268,7 @@ func TestSenderRemoveRefusals(t *testing.T) {
 		t.Errorf("a receiver forwards to it: %+v", res)
 	}
 	r.must("receiver", "set", "lab1", "scanner1", "--forward-to", "")
-	job := r.must("job", "create", "lab1", "--sender", "pacs", "sub-0017")
+	job := r.must("job", "create", "lab1", "--sender", "pacs", "pat-0017")
 	if !strings.Contains(job.stdout, "State:") {
 		t.Fatalf("job create: %+v", job)
 	}

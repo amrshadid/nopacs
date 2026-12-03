@@ -46,7 +46,7 @@ type seedFile struct {
 // staff member in a free-text element the profile cleans, a second name in a
 // private element, a birth date and a study date, and the three UIDs the
 // file is placed by.
-func seedValues(n int) (name, id string, other [2]string, accession, staff, private, birth, study string, uids [3]string) {
+func seedValues(n int) (name, id string, other [2]string, accession, staff, private, birth, studyUID string, uids [3]string) {
 	name = fmt.Sprintf("Zxqvnt%d^Kwalbrix%d", n, n)
 	id = fmt.Sprintf("SEEDID-7K93X%d", n)
 	other = [2]string{fmt.Sprintf("OPID-W3V9Q%d", n), fmt.Sprintf("OPID-R8M2T%d", n)}
@@ -54,7 +54,7 @@ func seedValues(n int) (name, id string, other [2]string, accession, staff, priv
 	staff = fmt.Sprintf("Ozmanthe%d Quillfeather%d", n, n)
 	private = fmt.Sprintf("Qorvanth%d^Belisar%d", n, n)
 	birth = fmt.Sprintf("1937052%d", n)
-	study = fmt.Sprintf("2016022%d", n)
+	studyUID = fmt.Sprintf("2016022%d", n)
 	root := fmt.Sprintf("1.2.826.0.1.3680043.8.498.77%d", n)
 	uids = [3]string{root + ".1", root + ".2", root + ".3"}
 	return
@@ -86,8 +86,8 @@ func staffList() []string {
 func seeds() []seedFile {
 	benign := func(seedFile) string { return "Head routine" }
 	mk := func(name, base string, n int, sd func(seedFile) string) seedFile {
-		nm, id, other, acc, staff, priv, birth, study, uids := seedValues(n)
-		vals := []string{nm, id, other[0], other[1], acc, staff, priv, birth, study, uids[0], uids[1], uids[2]}
+		nm, id, other, acc, staff, priv, birth, studyUID, uids := seedValues(n)
+		vals := []string{nm, id, other[0], other[1], acc, staff, priv, birth, studyUID, uids[0], uids[1], uids[2]}
 		return seedFile{name: name, base: base, n: n, seriesDescription: sd, values: vals}
 	}
 	return []seedFile{
@@ -133,7 +133,7 @@ func writeSeed(t *testing.T, dir string, s *seedFile) {
 		t.Fatalf("%s: %v", s.base, err)
 	}
 	ds := df.GetDataset()
-	name, id, other, accession, staff, private, birth, study, uids := seedValues(s.n)
+	name, id, other, accession, staff, private, birth, studyUID, uids := seedValues(s.n)
 	set := func(g, e uint16, vr, v string) {
 		ds.Remove(tag.New(g, e))
 		if err := ds.Add(dataelem.NewDataElement(tag.New(g, e), dataelem.VR(vr), even(vr, v))); err != nil {
@@ -149,7 +149,7 @@ func writeSeed(t *testing.T, dir string, s *seedFile) {
 	set(0x0009, 0x0010, "LO", privateCreator)
 	set(0x0009, 0x1001, "LO", private)
 	set(0x0010, 0x0030, "DA", birth)
-	set(0x0008, 0x0020, "DA", study)
+	set(0x0008, 0x0020, "DA", studyUID)
 	set(0x0020, 0x000D, "UI", uids[0])
 	set(0x0020, 0x000E, "UI", uids[1])
 	set(0x0008, 0x0018, "UI", uids[2])

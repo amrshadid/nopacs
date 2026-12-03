@@ -38,14 +38,14 @@ type Revision struct {
 	// JobID and KeyID name the job and the key that made it, which the
 	// publish is audited and guarded by.
 	JobID, KeyID string
-	// Target names the instance: its scan's labels and its UID.
+	// Target names the instance: its series' labels and its UID.
 	Target tenant.CorrectionTarget
 	// OldSHA256 is the archived checksum of the revision File was made from.
 	OldSHA256 tenant.SHA256
 	// File is the new revision's bytes; Profile the version that made it.
 	File    []byte
 	Profile tenant.ProfileRef
-	// Catalog are the scan's catalog values the file changes.
+	// Catalog are the series' catalog values the file changes.
 	Catalog []receive.CatalogValue
 	// ProfileSHA256 is the checksum of the newer version's expanded text and
 	// Base the tenant's base profile in force, "name@version", empty for
@@ -78,7 +78,7 @@ type rerunState struct {
 	reviser Reviser
 	jobID   string
 	keyID   string
-	scan    label.Path
+	series  label.Path
 	// loosening caches, by the pair of versions, the problem code that
 	// refuses the newer over the older, "" for none.
 	loosening map[[2]tenant.ProfileRef]string
@@ -113,7 +113,7 @@ func (j *judge) loosens(older, newer tenant.ProfileRef) string {
 
 // rerun judges one archived file of a re-run, and for a re-run proper
 // publishes its new revision. An error is a cause that is not the file's.
-func (j *judge) rerun(ctx context.Context, in tenant.ScanInstance, file []byte, facts receptionFacts, v *verdict) error {
+func (j *judge) rerun(ctx context.Context, in tenant.SeriesInstance, file []byte, facts receptionFacts, v *verdict) error {
 	refuse := func(detail string, tally ...string) {
 		v.kind, v.code, v.detail = resultRefused, tenant.FailureWouldHold, detail
 		v.tallies[tallyKey(append([]string{tallyHold}, tally...)...)]++
@@ -174,7 +174,7 @@ func (j *judge) rerun(ctx context.Context, in tenant.ScanInstance, file []byte, 
 		return nil
 	}
 	err = j.rr.reviser.Revise(ctx, Revision{JobID: j.rr.jobID, KeyID: j.rr.keyID,
-		Target:    tenant.CorrectionTarget{Subject: j.rr.scan.Subject, Session: j.rr.scan.Session, Scan: j.rr.scan.Scan, Instance: in.SOPInstanceUID},
+		Target:    tenant.CorrectionTarget{Patient: j.rr.series.Patient, Study: j.rr.series.Study, Series: j.rr.series.Series, Instance: in.SOPInstanceUID},
 		OldSHA256: archivedSum(in), File: t.Written, Profile: newer, Catalog: t.Catalog,
 		ProfileSHA256: j.sums[newer], Base: baseText(j.base), Unnamed: t.Unnamed, UnnamedOver: t.UnnamedOver})
 	switch {
@@ -213,7 +213,7 @@ type expandedOf map[tenant.ProfileRef]*v1.ExpandedProfile
 
 // archivedSum is the checksum of the revision an instance holds now: what
 // was archived, or what was received when the two are the same file.
-func archivedSum(in tenant.ScanInstance) tenant.SHA256 {
+func archivedSum(in tenant.SeriesInstance) tenant.SHA256 {
 	if !in.ArchivedSHA256.IsZero() {
 		return in.ArchivedSHA256
 	}

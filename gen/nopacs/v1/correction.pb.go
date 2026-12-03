@@ -35,15 +35,15 @@ const (
 	CorrectionKind_CORRECTION_KIND_UNSPECIFIED CorrectionKind = 0
 	// Data hidden at once and its bytes removed after the grace period.
 	CorrectionKind_CORRECTION_KIND_DELETE CorrectionKind = 1
-	// A subject, a session or a scan given a new label, its objects moved.
+	// A patient, a study or a series given a new label, its objects moved.
 	CorrectionKind_CORRECTION_KIND_RELABEL CorrectionKind = 2
 	// An archived instance replaced by its corrected file.
 	CorrectionKind_CORRECTION_KIND_REPLACE CorrectionKind = 3
-	// Named attributes of every instance of a subject, session, scan or
+	// Named attributes of every instance of a patient, study, series or
 	// instance set, changed or removed, each instance given a later revision.
 	CorrectionKind_CORRECTION_KIND_EDIT CorrectionKind = 4
-	// A session filed under another subject (Move), or a whole subject
-	// merged into another (Merge), its objects copied under the new subject.
+	// A study filed under another patient (Move), or a whole patient
+	// merged into another (Merge), its objects copied under the new patient.
 	CorrectionKind_CORRECTION_KIND_MOVE CorrectionKind = 5
 )
 
@@ -104,7 +104,7 @@ const (
 	CorrectionOrigin_CORRECTION_ORIGIN_UNSPECIFIED CorrectionOrigin = 0
 	// A person, by Delete, Relabel or Replace, with their own reason.
 	CorrectionOrigin_CORRECTION_ORIGIN_PERSON CorrectionOrigin = 1
-	// A retention rule: a delete of a due session, made by the server's
+	// A retention rule: a delete of a due study, made by the server's
 	// daily pass for a rule whose action is delete, or by an admin's
 	// RetentionService.Dispose. retention_rule names the rule.
 	CorrectionOrigin_CORRECTION_ORIGIN_RETENTION CorrectionOrigin = 2
@@ -314,11 +314,11 @@ type HeldValueKind int32
 const (
 	// Never answered by the server; refused as invalid.
 	HeldValueKind_HELD_VALUE_KIND_UNSPECIFIED HeldValueKind = 0
-	// A subject's label.
-	HeldValueKind_HELD_VALUE_KIND_SUBJECT HeldValueKind = 1
-	// A session's Study Instance UID.
+	// A patient's label.
+	HeldValueKind_HELD_VALUE_KIND_PATIENT HeldValueKind = 1
+	// A study's Study Instance UID.
 	HeldValueKind_HELD_VALUE_KIND_STUDY HeldValueKind = 2
-	// A scan's Series Instance UID.
+	// A series' Series Instance UID.
 	HeldValueKind_HELD_VALUE_KIND_SERIES HeldValueKind = 3
 	// An instance's SOP Instance UID.
 	HeldValueKind_HELD_VALUE_KIND_INSTANCE HeldValueKind = 4
@@ -328,14 +328,14 @@ const (
 var (
 	HeldValueKind_name = map[int32]string{
 		0: "HELD_VALUE_KIND_UNSPECIFIED",
-		1: "HELD_VALUE_KIND_SUBJECT",
+		1: "HELD_VALUE_KIND_PATIENT",
 		2: "HELD_VALUE_KIND_STUDY",
 		3: "HELD_VALUE_KIND_SERIES",
 		4: "HELD_VALUE_KIND_INSTANCE",
 	}
 	HeldValueKind_value = map[string]int32{
 		"HELD_VALUE_KIND_UNSPECIFIED": 0,
-		"HELD_VALUE_KIND_SUBJECT":     1,
+		"HELD_VALUE_KIND_PATIENT":     1,
 		"HELD_VALUE_KIND_STUDY":       2,
 		"HELD_VALUE_KIND_SERIES":      3,
 		"HELD_VALUE_KIND_INSTANCE":    4,
@@ -460,17 +460,17 @@ const (
 	// An object the catalog and the manifest name is not on the storage.
 	// Its instance is marked: a read of it answers data loss.
 	ScrubFindingKind_SCRUB_FINDING_KIND_MISSING ScrubFindingKind = 1
-	// An object is on the storage under the tenant's keys, and no scan, no
+	// An object is on the storage under the tenant's keys, and no series, no
 	// manifest and no pending correction names it.
 	ScrubFindingKind_SCRUB_FINDING_KIND_ORPHAN ScrubFindingKind = 2
 	// An object's length or SHA-256 is not what was archived, read twice.
 	// Its instance is marked: a read of it answers data loss.
 	ScrubFindingKind_SCRUB_FINDING_KIND_DAMAGED ScrubFindingKind = 3
-	// A scan's manifest is whole (its SHA-256 is the catalog's), but a line
+	// A series' manifest is whole (its SHA-256 is the catalog's), but a line
 	// of it disagrees with the catalog's row for that instance (another key,
 	// place, size or SHA-256), or one names an instance the other does not.
 	ScrubFindingKind_SCRUB_FINDING_KIND_DISAGREEING ScrubFindingKind = 4
-	// A scan's manifest is missing, cannot be read, or its SHA-256 is not
+	// A series' manifest is missing, cannot be read, or its SHA-256 is not
 	// the one the catalog holds.
 	ScrubFindingKind_SCRUB_FINDING_KIND_MANIFEST_DAMAGED ScrubFindingKind = 5
 )
@@ -584,31 +584,31 @@ func (InstanceDisposition) EnumDescriptor() ([]byte, []int) {
 	return file_nopacs_v1_correction_proto_rawDescGZIP(), []int{7}
 }
 
-// CorrectionTarget names what a correction acts on: a subject, a session of
-// it, a scan of that, or one instance of the scan, by labels and instance
+// CorrectionTarget names what a correction acts on: a patient, a study of
+// it, a series of that, or one instance of the series, by labels and instance
 // id, as the catalog names them.
 type CorrectionTarget struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The subject's label. Required.
-	SubjectLabel string `protobuf:"bytes,1,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
-	// The label of the session of the subject. Empty for the whole subject.
-	SessionLabel string `protobuf:"bytes,2,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
-	// The label of the scan of the session. Empty for the whole session;
-	// needs session_label.
-	ScanLabel string `protobuf:"bytes,3,opt,name=scan_label,json=scanLabel,proto3" json:"scan_label,omitempty"`
-	// The id of one instance of the scan, as DataService names it. Empty for
-	// the whole scan; needs scan_label. Never written to a log or an event:
+	// The patient's label. Required.
+	PatientLabel string `protobuf:"bytes,1,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
+	// The label of the study of the patient. Empty for the whole patient.
+	StudyLabel string `protobuf:"bytes,2,opt,name=study_label,json=studyLabel,proto3" json:"study_label,omitempty"`
+	// The label of the series of the study. Empty for the whole study;
+	// needs study_label.
+	SeriesLabel string `protobuf:"bytes,3,opt,name=series_label,json=seriesLabel,proto3" json:"series_label,omitempty"`
+	// The id of one instance of the series, as DataService names it. Empty for
+	// the whole series; needs series_label. Never written to a log or an event:
 	// in this version it holds a SOP Instance UID as received.
 	InstanceId string `protobuf:"bytes,4,opt,name=instance_id,json=instanceId,proto3" json:"instance_id,omitempty"`
-	// The stable id of the subject, session or scan the target is, instead
+	// The stable id of the patient, study or series the target is, instead
 	// of the labels: one or the other, never both. With instance_id it is a
-	// scan's id. A merged subject's id answers not found with the reason
+	// series' id. A merged patient's id answers not found with the reason
 	// MERGED.
 	Id string `protobuf:"bytes,5,opt,name=id,proto3" json:"id,omitempty"`
 	// Whether instance_id was left empty for this caller although the target
 	// names one instance: an id that is a SOP Instance UID as received, or
 	// one the catalog no longer vouches for, is never answered to a masked
-	// key. So a client tells a whole scan's target (instance_id empty,
+	// key. So a client tells a whole series' target (instance_id empty,
 	// withheld false) from one instance withheld. Answered by the server;
 	// ignored in a request. False for every other caller.
 	Withheld      bool `protobuf:"varint,6,opt,name=withheld,proto3" json:"withheld,omitempty"`
@@ -646,23 +646,23 @@ func (*CorrectionTarget) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_correction_proto_rawDescGZIP(), []int{0}
 }
 
-func (x *CorrectionTarget) GetSubjectLabel() string {
+func (x *CorrectionTarget) GetPatientLabel() string {
 	if x != nil {
-		return x.SubjectLabel
+		return x.PatientLabel
 	}
 	return ""
 }
 
-func (x *CorrectionTarget) GetSessionLabel() string {
+func (x *CorrectionTarget) GetStudyLabel() string {
 	if x != nil {
-		return x.SessionLabel
+		return x.StudyLabel
 	}
 	return ""
 }
 
-func (x *CorrectionTarget) GetScanLabel() string {
+func (x *CorrectionTarget) GetSeriesLabel() string {
 	if x != nil {
-		return x.ScanLabel
+		return x.SeriesLabel
 	}
 	return ""
 }
@@ -899,12 +899,12 @@ func (x *StoragePurge) GetReplicaOf() string {
 // CorrectionCounts are what a correction covers and how far it got.
 type CorrectionCounts struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The subjects it covers.
-	Subjects int64 `protobuf:"varint,1,opt,name=subjects,proto3" json:"subjects,omitempty"`
-	// The sessions it covers.
-	Sessions int64 `protobuf:"varint,2,opt,name=sessions,proto3" json:"sessions,omitempty"`
-	// The scans it covers.
-	Scans int64 `protobuf:"varint,3,opt,name=scans,proto3" json:"scans,omitempty"`
+	// The patients it covers.
+	Patients int64 `protobuf:"varint,1,opt,name=patients,proto3" json:"patients,omitempty"`
+	// The studies it covers.
+	Studies int64 `protobuf:"varint,2,opt,name=studies,proto3" json:"studies,omitempty"`
+	// The series it covers.
+	Series int64 `protobuf:"varint,3,opt,name=series,proto3" json:"series,omitempty"`
 	// The instances it covers.
 	Instances int64 `protobuf:"varint,4,opt,name=instances,proto3" json:"instances,omitempty"`
 	// The bytes of those instances, as archived.
@@ -922,11 +922,11 @@ type CorrectionCounts struct {
 	ObjectsSuperseded int64 `protobuf:"varint,9,opt,name=objects_superseded,json=objectsSuperseded,proto3" json:"objects_superseded,omitempty"`
 	// The objects its purge left where they are, so far: those a live row of
 	// the catalog resolves to, and a manifest or metadata whose bytes are no
-	// longer the ones read before the publish (a reception wrote the scan
+	// longer the ones read before the publish (a reception wrote the series
 	// since). Kept on purpose, never counted removed.
 	ObjectsKept int64 `protobuf:"varint,10,opt,name=objects_kept,json=objectsKept,proto3" json:"objects_kept,omitempty"`
 	// Every object it owns and its purge settles, fixed by its publishing
-	// transaction (each instance's object of its target, and each scan's
+	// transaction (each instance's object of its target, and each series'
 	// manifest and metadata it hides or relabels), settled or not. The purge
 	// is done with its objects when objects_removed and objects_kept together
 	// reach it. 0 before the publish.
@@ -965,23 +965,23 @@ func (*CorrectionCounts) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_correction_proto_rawDescGZIP(), []int{3}
 }
 
-func (x *CorrectionCounts) GetSubjects() int64 {
+func (x *CorrectionCounts) GetPatients() int64 {
 	if x != nil {
-		return x.Subjects
+		return x.Patients
 	}
 	return 0
 }
 
-func (x *CorrectionCounts) GetSessions() int64 {
+func (x *CorrectionCounts) GetStudies() int64 {
 	if x != nil {
-		return x.Sessions
+		return x.Studies
 	}
 	return 0
 }
 
-func (x *CorrectionCounts) GetScans() int64 {
+func (x *CorrectionCounts) GetSeries() int64 {
 	if x != nil {
-		return x.Scans
+		return x.Series
 	}
 	return 0
 }
@@ -1188,9 +1188,9 @@ type DeletePreview struct {
 	JobsNotListed int64 `protobuf:"varint,5,opt,name=jobs_not_listed,json=jobsNotListed,proto3" json:"jobs_not_listed,omitempty"`
 	// The token the delete must carry: opaque, at most 128 bytes, a digest of
 	// the target, counts, storages, sent_to, jobs, storage_purges, holds,
-	// sessions_under_minimum, keep_until, quarantined, receptions,
-	// held_after_purge, the catalog's rows it takes with each scan's manifest
-	// checksum (so sessions swapped by relabels, or an instance replaced or
+	// studies_under_minimum, keep_until, quarantined, receptions,
+	// held_after_purge, the catalog's rows it takes with each series' manifest
+	// checksum (so studies swapped by relabels, or an instance replaced or
 	// edited, never match), and the
 	// time it was issued (purge_time is left out, since it moves with the
 	// clock). It matches only while a preview made now would answer the same
@@ -1209,24 +1209,24 @@ type DeletePreview struct {
 	// (precondition, reason HELD); the preview answers them so a person sees
 	// why.
 	Holds []string `protobuf:"bytes,9,rep,name=holds,proto3" json:"holds,omitempty"`
-	// The sessions of it that a retention rule keeps at least until a time
+	// The studies of it that a retention rule keeps at least until a time
 	// to come. A delete of them needs override_retention with its reason.
-	SessionsUnderMinimum int64 `protobuf:"varint,10,opt,name=sessions_under_minimum,json=sessionsUnderMinimum,proto3" json:"sessions_under_minimum,omitempty"`
+	StudiesUnderMinimum int64 `protobuf:"varint,10,opt,name=studies_under_minimum,json=studiesUnderMinimum,proto3" json:"studies_under_minimum,omitempty"`
 	// The latest time any retention rule keeps any of it until. Absent when
-	// sessions_under_minimum is 0.
+	// studies_under_minimum is 0.
 	KeepUntil *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=keep_until,json=keepUntil,proto3" json:"keep_until,omitempty"`
 	// The quarantined files of its target, held or decided, whose records
 	// and kept bytes its purge removes too: what a sender sent of the data
 	// and the archive held back. Part of the digest the confirm token is.
 	Quarantined int64 `protobuf:"varint,12,opt,name=quarantined,proto3" json:"quarantined,omitempty"`
-	// For a session or a subject, the receptions of its sessions whose
+	// For a study or a patient, the receptions of its studies whose
 	// received files its purge removes and whose labels and study it blanks,
-	// naming the delete instead; 0 for a scan or an instance. Part of the
+	// naming the delete instead; 0 for a series or an instance. Part of the
 	// digest the confirm token is.
 	Receptions int64 `protobuf:"varint,13,opt,name=receptions,proto3" json:"receptions,omitempty"`
-	// The subject labels arrivals stay held under after the purge (Arriving
-	// again): for a subject's delete, its label and each label it had before
-	// a relabel, ordered by label; empty for a session, a scan or an
+	// The patient labels arrivals stay held under after the purge (Arriving
+	// again): for a patient's delete, its label and each label it had before
+	// a relabel, ordered by label; empty for a study, a series or an
 	// instance, which are held by their UIDs. Part of the digest the confirm
 	// token is.
 	HeldAfterPurge []string `protobuf:"bytes,14,rep,name=held_after_purge,json=heldAfterPurge,proto3" json:"held_after_purge,omitempty"`
@@ -1332,9 +1332,9 @@ func (x *DeletePreview) GetHolds() []string {
 	return nil
 }
 
-func (x *DeletePreview) GetSessionsUnderMinimum() int64 {
+func (x *DeletePreview) GetStudiesUnderMinimum() int64 {
 	if x != nil {
-		return x.SessionsUnderMinimum
+		return x.StudiesUnderMinimum
 	}
 	return 0
 }
@@ -1394,7 +1394,7 @@ type Correction struct {
 	// What it acts on. For a replace, the instance replaced.
 	Target *CorrectionTarget `protobuf:"bytes,4,opt,name=target,proto3" json:"target,omitempty"`
 	// For a relabel, the new label of the target's level; for a move, the
-	// label of the subject its sessions went under.
+	// label of the patient its studies went under.
 	ToLabel string `protobuf:"bytes,5,opt,name=to_label,json=toLabel,proto3" json:"to_label,omitempty"`
 	// For a replace, the id of the quarantined file that took the
 	// instance's place.
@@ -1464,10 +1464,10 @@ type Correction struct {
 	Unresolved bool `protobuf:"varint,23,opt,name=unresolved,proto3" json:"unresolved,omitempty"`
 	// Who asked for it: a person, or a retention rule.
 	Origin CorrectionOrigin `protobuf:"varint,24,opt,name=origin,proto3,enum=nopacs.v1.CorrectionOrigin" json:"origin,omitempty"`
-	// For origin retention, the name of the rule whose due session it
+	// For origin retention, the name of the rule whose due study it
 	// deletes. A rule removed later keeps its name here.
 	RetentionRule string `protobuf:"bytes,25,opt,name=retention_rule,json=retentionRule,proto3" json:"retention_rule,omitempty"`
-	// For origin retention, the due time the tenant held for the session
+	// For origin retention, the due time the tenant held for the study
 	// when it was disposed of: the latest of its start time plus the
 	// earliest dispose_after of its rules, its start time plus every
 	// matching keep_at_least, and any notice a rule change set
@@ -1503,12 +1503,12 @@ type Correction struct {
 	// from a fixed set of phrases the server has, never a value of the data:
 	// "the profile or its check after refused the rewritten files", "a
 	// file's character set would not be kept", "the destination's files
-	// hold no Patient ID" or "a session holds more instances than one edit
+	// hold no Patient ID" or "a study holds more instances than one edit
 	// changes". The move stands and the moved instances keep the
 	// identity they have. Empty while the rewrite is made, owed (it is
 	// tried again each pass, and stays owed under a hold) or not asked.
 	IdentityRewriteRefused string `protobuf:"bytes,33,opt,name=identity_rewrite_refused,json=identityRewriteRefused,proto3" json:"identity_rewrite_refused,omitempty"`
-	// Whether holds lists only the subject's labels because the values it
+	// Whether holds lists only the patient's labels because the values it
 	// holds arrivals by are left out for this caller: a masked key, when
 	// the correction's target held data archived as received (or the
 	// catalog no longer vouches for it), is never answered a UID a sender
@@ -1960,7 +1960,7 @@ type DeleteBatchRequest struct {
 	// The tenant, by name. Required.
 	Tenant string `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
 	// What to delete, in order: 1 to the tenant's correction.batch-max (at
-	// most 10000) subjects, sessions or scans, each instance_id empty, none
+	// most 10000) patients, studies or series, each instance_id empty, none
 	// named twice (labels compared ignoring case) and none inside another.
 	// Required.
 	Targets []*CorrectionTarget `protobuf:"bytes,2,rep,name=targets,proto3" json:"targets,omitempty"`
@@ -2059,11 +2059,11 @@ type DeleteBatchItem struct {
 	// The ids of the active holds that cover any of it, ordered by id: the
 	// job skips it.
 	Holds []string `protobuf:"bytes,5,rep,name=holds,proto3" json:"holds,omitempty"`
-	// The sessions of it a retention rule keeps at least until a time to
+	// The studies of it a retention rule keeps at least until a time to
 	// come: the job skips it while any is, never overriding the rule.
-	SessionsUnderMinimum int64 `protobuf:"varint,6,opt,name=sessions_under_minimum,json=sessionsUnderMinimum,proto3" json:"sessions_under_minimum,omitempty"`
+	StudiesUnderMinimum int64 `protobuf:"varint,6,opt,name=studies_under_minimum,json=studiesUnderMinimum,proto3" json:"studies_under_minimum,omitempty"`
 	// The latest time any rule keeps any of it until. Absent when
-	// sessions_under_minimum is 0.
+	// studies_under_minimum is 0.
 	KeepUntil *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=keep_until,json=keepUntil,proto3" json:"keep_until,omitempty"`
 	// The senders any of it was sent to, ordered by name: their copies are
 	// out of the archive's reach.
@@ -2137,9 +2137,9 @@ func (x *DeleteBatchItem) GetHolds() []string {
 	return nil
 }
 
-func (x *DeleteBatchItem) GetSessionsUnderMinimum() int64 {
+func (x *DeleteBatchItem) GetStudiesUnderMinimum() int64 {
 	if x != nil {
-		return x.SessionsUnderMinimum
+		return x.StudiesUnderMinimum
 	}
 	return 0
 }
@@ -2541,7 +2541,7 @@ type RelabelRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The tenant, by name. Required.
 	Tenant string `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
-	// The subject, session or scan to relabel; its instance_id must be
+	// The patient, study or series to relabel; its instance_id must be
 	// empty. Required.
 	Target *CorrectionTarget `protobuf:"bytes,2,opt,name=target,proto3" json:"target,omitempty"`
 	// The new label of the target's level, under the label rule
@@ -2847,7 +2847,7 @@ type EditRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The tenant, by name. Required.
 	Tenant string `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
-	// The subject, session, scan or instance whose every instance is edited.
+	// The patient, study, series or instance whose every instance is edited.
 	// Required.
 	Target *CorrectionTarget `protobuf:"bytes,2,opt,name=target,proto3" json:"target,omitempty"`
 	// What to change: 1 to 64, each attribute once. Required.
@@ -3043,12 +3043,12 @@ func (x *EditPreviewAttribute) GetRemove() bool {
 // EditPreviewInstance is one instance an edit changes.
 type EditPreviewInstance struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Its subject's label.
-	SubjectLabel string `protobuf:"bytes,1,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
-	// Its session's label.
-	SessionLabel string `protobuf:"bytes,2,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
-	// Its scan's label.
-	ScanLabel string `protobuf:"bytes,3,opt,name=scan_label,json=scanLabel,proto3" json:"scan_label,omitempty"`
+	// Its patient's label.
+	PatientLabel string `protobuf:"bytes,1,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
+	// Its study's label.
+	StudyLabel string `protobuf:"bytes,2,opt,name=study_label,json=studyLabel,proto3" json:"study_label,omitempty"`
+	// Its series' label.
+	SeriesLabel string `protobuf:"bytes,3,opt,name=series_label,json=seriesLabel,proto3" json:"series_label,omitempty"`
 	// Its id, as DataService names it.
 	InstanceId string `protobuf:"bytes,4,opt,name=instance_id,json=instanceId,proto3" json:"instance_id,omitempty"`
 	// Its revision now; the edit gives it a later one.
@@ -3089,23 +3089,23 @@ func (*EditPreviewInstance) Descriptor() ([]byte, []int) {
 	return file_nopacs_v1_correction_proto_rawDescGZIP(), []int{24}
 }
 
-func (x *EditPreviewInstance) GetSubjectLabel() string {
+func (x *EditPreviewInstance) GetPatientLabel() string {
 	if x != nil {
-		return x.SubjectLabel
+		return x.PatientLabel
 	}
 	return ""
 }
 
-func (x *EditPreviewInstance) GetSessionLabel() string {
+func (x *EditPreviewInstance) GetStudyLabel() string {
 	if x != nil {
-		return x.SessionLabel
+		return x.StudyLabel
 	}
 	return ""
 }
 
-func (x *EditPreviewInstance) GetScanLabel() string {
+func (x *EditPreviewInstance) GetSeriesLabel() string {
 	if x != nil {
-		return x.ScanLabel
+		return x.SeriesLabel
 	}
 	return ""
 }
@@ -3134,7 +3134,7 @@ func (x *EditPreviewInstance) GetAttributes() []*EditPreviewAttribute {
 // EditPreview is what an edit would change.
 type EditPreview struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Every instance, in order of storage, scan and SOP Instance UID.
+	// Every instance, in order of storage, series and SOP Instance UID.
 	Instances []*EditPreviewInstance `protobuf:"bytes,1,rep,name=instances,proto3" json:"instances,omitempty"`
 	// The storages that hold them, by name.
 	Storages []string `protobuf:"bytes,2,rep,name=storages,proto3" json:"storages,omitempty"`
@@ -3262,18 +3262,18 @@ func (x *EditResponse) GetCorrection() *Correction {
 	return nil
 }
 
-// MoveRequest asks to file one session under another subject.
+// MoveRequest asks to file one study under another patient.
 type MoveRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The tenant, by name. Required.
 	Tenant string `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
-	// The label of the session's subject. Required.
-	SubjectLabel string `protobuf:"bytes,2,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
-	// The session's label. Required.
-	SessionLabel string `protobuf:"bytes,3,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
-	// The label of the subject it goes under, which the tenant holds.
+	// The label of the study's patient. Required.
+	PatientLabel string `protobuf:"bytes,2,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
+	// The study's label. Required.
+	StudyLabel string `protobuf:"bytes,3,opt,name=study_label,json=studyLabel,proto3" json:"study_label,omitempty"`
+	// The label of the patient it goes under, which the tenant holds.
 	// Required.
-	ToSubjectLabel string `protobuf:"bytes,4,opt,name=to_subject_label,json=toSubjectLabel,proto3" json:"to_subject_label,omitempty"`
+	ToPatientLabel string `protobuf:"bytes,4,opt,name=to_patient_label,json=toPatientLabel,proto3" json:"to_patient_label,omitempty"`
 	// Why: 1 to 1024 bytes of UTF-8, no control character; kept with the
 	// correction, and its SHA-256 in its records. Required.
 	Reason string `protobuf:"bytes,5,opt,name=reason,proto3" json:"reason,omitempty"`
@@ -3286,12 +3286,12 @@ type MoveRequest struct {
 	// Issuer of Patient ID once the move is published, by an edit judged by
 	// the profile (see Move).
 	RewriteIdentity bool `protobuf:"varint,8,opt,name=rewrite_identity,json=rewriteIdentity,proto3" json:"rewrite_identity,omitempty"`
-	// The stable id of the session moved, instead of subject_label and
-	// session_label: one or the other, never both. The session keeps it.
+	// The stable id of the study moved, instead of patient_label and
+	// study_label: one or the other, never both. The study keeps it.
 	Id string `protobuf:"bytes,9,opt,name=id,proto3" json:"id,omitempty"`
-	// The stable id of the subject the session is filed under, instead of
-	// to_subject_label: one or the other, never both.
-	ToSubjectId   string `protobuf:"bytes,10,opt,name=to_subject_id,json=toSubjectId,proto3" json:"to_subject_id,omitempty"`
+	// The stable id of the patient the study is filed under, instead of
+	// to_patient_label: one or the other, never both.
+	ToPatientId   string `protobuf:"bytes,10,opt,name=to_patient_id,json=toPatientId,proto3" json:"to_patient_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3333,23 +3333,23 @@ func (x *MoveRequest) GetTenant() string {
 	return ""
 }
 
-func (x *MoveRequest) GetSubjectLabel() string {
+func (x *MoveRequest) GetPatientLabel() string {
 	if x != nil {
-		return x.SubjectLabel
+		return x.PatientLabel
 	}
 	return ""
 }
 
-func (x *MoveRequest) GetSessionLabel() string {
+func (x *MoveRequest) GetStudyLabel() string {
 	if x != nil {
-		return x.SessionLabel
+		return x.StudyLabel
 	}
 	return ""
 }
 
-func (x *MoveRequest) GetToSubjectLabel() string {
+func (x *MoveRequest) GetToPatientLabel() string {
 	if x != nil {
-		return x.ToSubjectLabel
+		return x.ToPatientLabel
 	}
 	return ""
 }
@@ -3389,23 +3389,23 @@ func (x *MoveRequest) GetId() string {
 	return ""
 }
 
-func (x *MoveRequest) GetToSubjectId() string {
+func (x *MoveRequest) GetToPatientId() string {
 	if x != nil {
-		return x.ToSubjectId
+		return x.ToPatientId
 	}
 	return ""
 }
 
-// MergeRequest asks to merge a whole subject into another.
+// MergeRequest asks to merge a whole patient into another.
 type MergeRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The tenant, by name. Required.
 	Tenant string `protobuf:"bytes,1,opt,name=tenant,proto3" json:"tenant,omitempty"`
-	// The subject to merge, by label. Required.
-	SubjectLabel string `protobuf:"bytes,2,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
-	// The label of the subject it merges into, which the tenant holds.
+	// The patient to merge, by label. Required.
+	PatientLabel string `protobuf:"bytes,2,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
+	// The label of the patient it merges into, which the tenant holds.
 	// Required.
-	IntoSubjectLabel string `protobuf:"bytes,3,opt,name=into_subject_label,json=intoSubjectLabel,proto3" json:"into_subject_label,omitempty"`
+	IntoPatientLabel string `protobuf:"bytes,3,opt,name=into_patient_label,json=intoPatientLabel,proto3" json:"into_patient_label,omitempty"`
 	// Why, as MoveRequest's. Required.
 	Reason string `protobuf:"bytes,4,opt,name=reason,proto3" json:"reason,omitempty"`
 	// Answer the preview only, changing nothing.
@@ -3413,14 +3413,14 @@ type MergeRequest struct {
 	// The confirm token of a preview of the same merge; required without
 	// validate_only, empty with it.
 	Confirm string `protobuf:"bytes,6,opt,name=confirm,proto3" json:"confirm,omitempty"`
-	// As MoveRequest's, for every session merged.
+	// As MoveRequest's, for every study merged.
 	RewriteIdentity bool `protobuf:"varint,7,opt,name=rewrite_identity,json=rewriteIdentity,proto3" json:"rewrite_identity,omitempty"`
-	// The stable id of the subject merged, instead of subject_label: one or
+	// The stable id of the patient merged, instead of patient_label: one or
 	// the other, never both. It answers MERGED once the merge is published.
 	Id string `protobuf:"bytes,8,opt,name=id,proto3" json:"id,omitempty"`
-	// The stable id of the subject merged into, instead of
-	// into_subject_label: one or the other, never both. The data keeps it.
-	IntoSubjectId string `protobuf:"bytes,9,opt,name=into_subject_id,json=intoSubjectId,proto3" json:"into_subject_id,omitempty"`
+	// The stable id of the patient merged into, instead of
+	// into_patient_label: one or the other, never both. The data keeps it.
+	IntoPatientId string `protobuf:"bytes,9,opt,name=into_patient_id,json=intoPatientId,proto3" json:"into_patient_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3462,16 +3462,16 @@ func (x *MergeRequest) GetTenant() string {
 	return ""
 }
 
-func (x *MergeRequest) GetSubjectLabel() string {
+func (x *MergeRequest) GetPatientLabel() string {
 	if x != nil {
-		return x.SubjectLabel
+		return x.PatientLabel
 	}
 	return ""
 }
 
-func (x *MergeRequest) GetIntoSubjectLabel() string {
+func (x *MergeRequest) GetIntoPatientLabel() string {
 	if x != nil {
-		return x.IntoSubjectLabel
+		return x.IntoPatientLabel
 	}
 	return ""
 }
@@ -3511,9 +3511,9 @@ func (x *MergeRequest) GetId() string {
 	return ""
 }
 
-func (x *MergeRequest) GetIntoSubjectId() string {
+func (x *MergeRequest) GetIntoPatientId() string {
 	if x != nil {
-		return x.IntoSubjectId
+		return x.IntoPatientId
 	}
 	return ""
 }
@@ -3521,10 +3521,10 @@ func (x *MergeRequest) GetIntoSubjectId() string {
 // MovePreview is what a move or a merge would do.
 type MovePreview struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// What moves: its sessions, scans, instances and bytes.
+	// What moves: its studies, series, instances and bytes.
 	Counts *CorrectionCounts `protobuf:"bytes,1,opt,name=counts,proto3" json:"counts,omitempty"`
-	// The labels of the sessions that move, ordered by label.
-	Sessions []string `protobuf:"bytes,2,rep,name=sessions,proto3" json:"sessions,omitempty"`
+	// The labels of the studies that move, ordered by label.
+	Studies []string `protobuf:"bytes,2,rep,name=studies,proto3" json:"studies,omitempty"`
 	// The names of the storages that hold any of it, ordered by name; the
 	// copy reaches each, and each of their replicas.
 	Storages []string `protobuf:"bytes,3,rep,name=storages,proto3" json:"storages,omitempty"`
@@ -3532,7 +3532,7 @@ type MovePreview struct {
 	// ordered by id. The move is refused while any is listed (precondition,
 	// reason HELD).
 	Holds []string `protobuf:"bytes,4,rep,name=holds,proto3" json:"holds,omitempty"`
-	// The labels of the sessions that move which the destination holds
+	// The labels of the studies that move which the destination holds
 	// already, compared case folded, ordered by label. The move is refused
 	// while any is listed (conflict): relabel one first.
 	Clashes []string `protobuf:"bytes,5,rep,name=clashes,proto3" json:"clashes,omitempty"`
@@ -3542,7 +3542,7 @@ type MovePreview struct {
 	// plus the tenant's delete.grace.
 	PurgeTime *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=purge_time,json=purgeTime,proto3" json:"purge_time,omitempty"`
 	// The token the move must carry: opaque, at most 128 bytes, a digest of
-	// what moves (the catalog's rows with each scan's manifest checksum),
+	// what moves (the catalog's rows with each series' manifest checksum),
 	// the destination, the storages and their replicas, the holds, the
 	// clashes and the time it was issued. It matches only while a preview
 	// made now would answer the same, for at most one hour, and once.
@@ -3588,9 +3588,9 @@ func (x *MovePreview) GetCounts() *CorrectionCounts {
 	return nil
 }
 
-func (x *MovePreview) GetSessions() []string {
+func (x *MovePreview) GetStudies() []string {
 	if x != nil {
-		return x.Sessions
+		return x.Studies
 	}
 	return nil
 }
@@ -4227,7 +4227,7 @@ type AllowArrivalsRequest struct {
 	Reason string `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
 	// The one value of the delete's holds (Correction.holds) to let arrive
 	// again, as GetCorrection answers it. Required: a person allows a
-	// subject's label, or a study, a series or an instance, one at a time,
+	// patient's label, or a study, a series or an instance, one at a time,
 	// so a withdrawal is never lifted wider than meant.
 	Value         *HeldValue `protobuf:"bytes,4,opt,name=value,proto3" json:"value,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -4355,13 +4355,13 @@ type ScrubFinding struct {
 	// DataService says. Never written to a log or an event: it holds a SOP
 	// Instance UID as received.
 	Key string `protobuf:"bytes,4,opt,name=key,proto3" json:"key,omitempty"`
-	// The label of the subject of the scan it belongs to. Empty for an
-	// orphan whose key names no scan the catalog holds.
-	SubjectLabel string `protobuf:"bytes,5,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
-	// The label of that scan's session. Empty as subject_label.
-	SessionLabel string `protobuf:"bytes,6,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
-	// The label of that scan. Empty as subject_label.
-	ScanLabel string `protobuf:"bytes,7,opt,name=scan_label,json=scanLabel,proto3" json:"scan_label,omitempty"`
+	// The label of the patient of the series it belongs to. Empty for an
+	// orphan whose key names no series the catalog holds.
+	PatientLabel string `protobuf:"bytes,5,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
+	// The label of that series' study. Empty as patient_label.
+	StudyLabel string `protobuf:"bytes,6,opt,name=study_label,json=studyLabel,proto3" json:"study_label,omitempty"`
+	// The label of that series. Empty as patient_label.
+	SeriesLabel string `protobuf:"bytes,7,opt,name=series_label,json=seriesLabel,proto3" json:"series_label,omitempty"`
 	// The id of the instance, as DataService names it, for an instance's
 	// object. Empty for a manifest, and for an orphan.
 	InstanceId string `protobuf:"bytes,8,opt,name=instance_id,json=instanceId,proto3" json:"instance_id,omitempty"`
@@ -4473,23 +4473,23 @@ func (x *ScrubFinding) GetKey() string {
 	return ""
 }
 
-func (x *ScrubFinding) GetSubjectLabel() string {
+func (x *ScrubFinding) GetPatientLabel() string {
 	if x != nil {
-		return x.SubjectLabel
+		return x.PatientLabel
 	}
 	return ""
 }
 
-func (x *ScrubFinding) GetSessionLabel() string {
+func (x *ScrubFinding) GetStudyLabel() string {
 	if x != nil {
-		return x.SessionLabel
+		return x.StudyLabel
 	}
 	return ""
 }
 
-func (x *ScrubFinding) GetScanLabel() string {
+func (x *ScrubFinding) GetSeriesLabel() string {
 	if x != nil {
-		return x.ScanLabel
+		return x.SeriesLabel
 	}
 	return ""
 }
@@ -4819,13 +4819,13 @@ type ResolvedInstance struct {
 	// still on the storage, unserved, because that correction is not yet
 	// purged.
 	BytesKept bool `protobuf:"varint,6,opt,name=bytes_kept,json=bytesKept,proto3" json:"bytes_kept,omitempty"`
-	// For current and superseded, the instance's subject label now (after
+	// For current and superseded, the instance's patient label now (after
 	// any relabel); empty otherwise.
-	SubjectLabel string `protobuf:"bytes,7,opt,name=subject_label,json=subjectLabel,proto3" json:"subject_label,omitempty"`
-	// For current and superseded, its session label now; empty otherwise.
-	SessionLabel string `protobuf:"bytes,8,opt,name=session_label,json=sessionLabel,proto3" json:"session_label,omitempty"`
-	// For current and superseded, its scan label now; empty otherwise.
-	ScanLabel     string `protobuf:"bytes,9,opt,name=scan_label,json=scanLabel,proto3" json:"scan_label,omitempty"`
+	PatientLabel string `protobuf:"bytes,7,opt,name=patient_label,json=patientLabel,proto3" json:"patient_label,omitempty"`
+	// For current and superseded, its study label now; empty otherwise.
+	StudyLabel string `protobuf:"bytes,8,opt,name=study_label,json=studyLabel,proto3" json:"study_label,omitempty"`
+	// For current and superseded, its series label now; empty otherwise.
+	SeriesLabel   string `protobuf:"bytes,9,opt,name=series_label,json=seriesLabel,proto3" json:"series_label,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4902,23 +4902,23 @@ func (x *ResolvedInstance) GetBytesKept() bool {
 	return false
 }
 
-func (x *ResolvedInstance) GetSubjectLabel() string {
+func (x *ResolvedInstance) GetPatientLabel() string {
 	if x != nil {
-		return x.SubjectLabel
+		return x.PatientLabel
 	}
 	return ""
 }
 
-func (x *ResolvedInstance) GetSessionLabel() string {
+func (x *ResolvedInstance) GetStudyLabel() string {
 	if x != nil {
-		return x.SessionLabel
+		return x.StudyLabel
 	}
 	return ""
 }
 
-func (x *ResolvedInstance) GetScanLabel() string {
+func (x *ResolvedInstance) GetSeriesLabel() string {
 	if x != nil {
-		return x.ScanLabel
+		return x.SeriesLabel
 	}
 	return ""
 }
@@ -5030,10 +5030,10 @@ const file_nopacs_v1_correction_proto_rawDesc = "" +
 	"\n" +
 	"\x1anopacs/v1/correction.proto\x12\tnopacs.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x13nopacs/v1/job.proto\"\xc8\x01\n" +
 	"\x10CorrectionTarget\x12#\n" +
-	"\rsubject_label\x18\x01 \x01(\tR\fsubjectLabel\x12#\n" +
-	"\rsession_label\x18\x02 \x01(\tR\fsessionLabel\x12\x1d\n" +
-	"\n" +
-	"scan_label\x18\x03 \x01(\tR\tscanLabel\x12\x1f\n" +
+	"\rpatient_label\x18\x01 \x01(\tR\fpatientLabel\x12\x1f\n" +
+	"\vstudy_label\x18\x02 \x01(\tR\n" +
+	"studyLabel\x12!\n" +
+	"\fseries_label\x18\x03 \x01(\tR\vseriesLabel\x12\x1f\n" +
 	"\vinstance_id\x18\x04 \x01(\tR\n" +
 	"instanceId\x12\x0e\n" +
 	"\x02id\x18\x05 \x01(\tR\x02id\x12\x1a\n" +
@@ -5056,9 +5056,9 @@ const file_nopacs_v1_correction_proto_rawDesc = "" +
 	"\n" +
 	"replica_of\x18\x04 \x01(\tR\treplicaOf\"\x80\x03\n" +
 	"\x10CorrectionCounts\x12\x1a\n" +
-	"\bsubjects\x18\x01 \x01(\x03R\bsubjects\x12\x1a\n" +
-	"\bsessions\x18\x02 \x01(\x03R\bsessions\x12\x14\n" +
-	"\x05scans\x18\x03 \x01(\x03R\x05scans\x12\x1c\n" +
+	"\bpatients\x18\x01 \x01(\x03R\bpatients\x12\x18\n" +
+	"\astudies\x18\x02 \x01(\x03R\astudies\x12\x16\n" +
+	"\x06series\x18\x03 \x01(\x03R\x06series\x12\x1c\n" +
 	"\tinstances\x18\x04 \x01(\x03R\tinstances\x12\x14\n" +
 	"\x05bytes\x18\x05 \x01(\x03R\x05bytes\x12'\n" +
 	"\x0fobjects_removed\x18\x06 \x01(\x03R\x0eobjectsRemoved\x12#\n" +
@@ -5074,7 +5074,7 @@ const file_nopacs_v1_correction_proto_rawDesc = "" +
 	"\bPeerCopy\x12\x16\n" +
 	"\x06sender\x18\x01 \x01(\tR\x06sender\x12\x1c\n" +
 	"\tinstances\x18\x02 \x01(\x03R\tinstances\x12@\n" +
-	"\x0elast_send_time\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\flastSendTime\"\xf3\x04\n" +
+	"\x0elast_send_time\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\flastSendTime\"\xf1\x04\n" +
 	"\rDeletePreview\x123\n" +
 	"\x06counts\x18\x01 \x01(\v2\x1b.nopacs.v1.CorrectionCountsR\x06counts\x12\x1a\n" +
 	"\bstorages\x18\x02 \x03(\tR\bstorages\x12,\n" +
@@ -5085,9 +5085,9 @@ const file_nopacs_v1_correction_proto_rawDesc = "" +
 	"\n" +
 	"purge_time\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tpurgeTime\x12>\n" +
 	"\x0estorage_purges\x18\b \x03(\v2\x17.nopacs.v1.StoragePurgeR\rstoragePurges\x12\x14\n" +
-	"\x05holds\x18\t \x03(\tR\x05holds\x124\n" +
-	"\x16sessions_under_minimum\x18\n" +
-	" \x01(\x03R\x14sessionsUnderMinimum\x129\n" +
+	"\x05holds\x18\t \x03(\tR\x05holds\x122\n" +
+	"\x15studies_under_minimum\x18\n" +
+	" \x01(\x03R\x13studiesUnderMinimum\x129\n" +
 	"\n" +
 	"keep_until\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\tkeepUntil\x12 \n" +
 	"\vquarantined\x18\f \x01(\x03R\vquarantined\x12\x1e\n" +
@@ -5160,14 +5160,14 @@ const file_nopacs_v1_correction_proto_rawDesc = "" +
 	"\atargets\x18\x02 \x03(\v2\x1b.nopacs.v1.CorrectionTargetR\atargets\x12\x16\n" +
 	"\x06reason\x18\x03 \x01(\tR\x06reason\x12#\n" +
 	"\rvalidate_only\x18\x04 \x01(\bR\fvalidateOnly\x12\x18\n" +
-	"\aconfirm\x18\x05 \x01(\tR\aconfirm\"\xd3\x02\n" +
+	"\aconfirm\x18\x05 \x01(\tR\aconfirm\"\xd1\x02\n" +
 	"\x0fDeleteBatchItem\x123\n" +
 	"\x06target\x18\x01 \x01(\v2\x1b.nopacs.v1.CorrectionTargetR\x06target\x123\n" +
 	"\x06counts\x18\x02 \x01(\v2\x1b.nopacs.v1.CorrectionCountsR\x06counts\x12\x1a\n" +
 	"\bstorages\x18\x03 \x03(\tR\bstorages\x12\x1a\n" +
 	"\breplicas\x18\x04 \x03(\tR\breplicas\x12\x14\n" +
-	"\x05holds\x18\x05 \x03(\tR\x05holds\x124\n" +
-	"\x16sessions_under_minimum\x18\x06 \x01(\x03R\x14sessionsUnderMinimum\x129\n" +
+	"\x05holds\x18\x05 \x03(\tR\x05holds\x122\n" +
+	"\x15studies_under_minimum\x18\x06 \x01(\x03R\x13studiesUnderMinimum\x129\n" +
 	"\n" +
 	"keep_until\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tkeepUntil\x12\x17\n" +
 	"\asent_to\x18\b \x03(\tR\x06sentTo\"\x96\x02\n" +
@@ -5237,10 +5237,10 @@ const file_nopacs_v1_correction_proto_rawDesc = "" +
 	"\tnew_value\x18\x05 \x01(\tB\x03\x80\x01\x01R\bnewValue\x12\x16\n" +
 	"\x06remove\x18\x06 \x01(\bR\x06remove\"\xfc\x01\n" +
 	"\x13EditPreviewInstance\x12#\n" +
-	"\rsubject_label\x18\x01 \x01(\tR\fsubjectLabel\x12#\n" +
-	"\rsession_label\x18\x02 \x01(\tR\fsessionLabel\x12\x1d\n" +
-	"\n" +
-	"scan_label\x18\x03 \x01(\tR\tscanLabel\x12\x1f\n" +
+	"\rpatient_label\x18\x01 \x01(\tR\fpatientLabel\x12\x1f\n" +
+	"\vstudy_label\x18\x02 \x01(\tR\n" +
+	"studyLabel\x12!\n" +
+	"\fseries_label\x18\x03 \x01(\tR\vseriesLabel\x12\x1f\n" +
 	"\vinstance_id\x18\x04 \x01(\tR\n" +
 	"instanceId\x12\x1a\n" +
 	"\brevision\x18\x05 \x01(\x05R\brevision\x12?\n" +
@@ -5257,32 +5257,33 @@ const file_nopacs_v1_correction_proto_rawDesc = "" +
 	"\apreview\x18\x01 \x01(\v2\x16.nopacs.v1.EditPreviewR\apreview\x125\n" +
 	"\n" +
 	"correction\x18\x02 \x01(\v2\x15.nopacs.v1.CorrectionR\n" +
-	"correction\"\xcf\x02\n" +
+	"correction\"\xcb\x02\n" +
 	"\vMoveRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12#\n" +
-	"\rsubject_label\x18\x02 \x01(\tR\fsubjectLabel\x12#\n" +
-	"\rsession_label\x18\x03 \x01(\tR\fsessionLabel\x12(\n" +
-	"\x10to_subject_label\x18\x04 \x01(\tR\x0etoSubjectLabel\x12\x16\n" +
+	"\rpatient_label\x18\x02 \x01(\tR\fpatientLabel\x12\x1f\n" +
+	"\vstudy_label\x18\x03 \x01(\tR\n" +
+	"studyLabel\x12(\n" +
+	"\x10to_patient_label\x18\x04 \x01(\tR\x0etoPatientLabel\x12\x16\n" +
 	"\x06reason\x18\x05 \x01(\tR\x06reason\x12#\n" +
 	"\rvalidate_only\x18\x06 \x01(\bR\fvalidateOnly\x12\x18\n" +
 	"\aconfirm\x18\a \x01(\tR\aconfirm\x12)\n" +
 	"\x10rewrite_identity\x18\b \x01(\bR\x0frewriteIdentity\x12\x0e\n" +
 	"\x02id\x18\t \x01(\tR\x02id\x12\"\n" +
-	"\rto_subject_id\x18\n" +
-	" \x01(\tR\vtoSubjectId\"\xb3\x02\n" +
+	"\rto_patient_id\x18\n" +
+	" \x01(\tR\vtoPatientId\"\xb3\x02\n" +
 	"\fMergeRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x12#\n" +
-	"\rsubject_label\x18\x02 \x01(\tR\fsubjectLabel\x12,\n" +
-	"\x12into_subject_label\x18\x03 \x01(\tR\x10intoSubjectLabel\x12\x16\n" +
+	"\rpatient_label\x18\x02 \x01(\tR\fpatientLabel\x12,\n" +
+	"\x12into_patient_label\x18\x03 \x01(\tR\x10intoPatientLabel\x12\x16\n" +
 	"\x06reason\x18\x04 \x01(\tR\x06reason\x12#\n" +
 	"\rvalidate_only\x18\x05 \x01(\bR\fvalidateOnly\x12\x18\n" +
 	"\aconfirm\x18\x06 \x01(\tR\aconfirm\x12)\n" +
 	"\x10rewrite_identity\x18\a \x01(\bR\x0frewriteIdentity\x12\x0e\n" +
 	"\x02id\x18\b \x01(\tR\x02id\x12&\n" +
-	"\x0finto_subject_id\x18\t \x01(\tR\rintoSubjectId\"\xba\x02\n" +
+	"\x0finto_patient_id\x18\t \x01(\tR\rintoPatientId\"\xb8\x02\n" +
 	"\vMovePreview\x123\n" +
-	"\x06counts\x18\x01 \x01(\v2\x1b.nopacs.v1.CorrectionCountsR\x06counts\x12\x1a\n" +
-	"\bsessions\x18\x02 \x03(\tR\bsessions\x12\x1a\n" +
+	"\x06counts\x18\x01 \x01(\v2\x1b.nopacs.v1.CorrectionCountsR\x06counts\x12\x18\n" +
+	"\astudies\x18\x02 \x03(\tR\astudies\x12\x1a\n" +
 	"\bstorages\x18\x03 \x03(\tR\bstorages\x12\x14\n" +
 	"\x05holds\x18\x04 \x03(\tR\x05holds\x12\x18\n" +
 	"\aclashes\x18\x05 \x03(\tR\aclashes\x129\n" +
@@ -5348,10 +5349,10 @@ const file_nopacs_v1_correction_proto_rawDesc = "" +
 	"\x04kind\x18\x02 \x01(\x0e2\x1b.nopacs.v1.ScrubFindingKindR\x04kind\x12\x18\n" +
 	"\astorage\x18\x03 \x01(\tR\astorage\x12\x10\n" +
 	"\x03key\x18\x04 \x01(\tR\x03key\x12#\n" +
-	"\rsubject_label\x18\x05 \x01(\tR\fsubjectLabel\x12#\n" +
-	"\rsession_label\x18\x06 \x01(\tR\fsessionLabel\x12\x1d\n" +
-	"\n" +
-	"scan_label\x18\a \x01(\tR\tscanLabel\x12\x1f\n" +
+	"\rpatient_label\x18\x05 \x01(\tR\fpatientLabel\x12\x1f\n" +
+	"\vstudy_label\x18\x06 \x01(\tR\n" +
+	"studyLabel\x12!\n" +
+	"\fseries_label\x18\a \x01(\tR\vseriesLabel\x12\x1f\n" +
 	"\vinstance_id\x18\b \x01(\tR\n" +
 	"instanceId\x12(\n" +
 	"\rexpected_size\x18\t \x01(\x03H\x00R\fexpectedSize\x88\x01\x01\x12\"\n" +
@@ -5399,10 +5400,10 @@ const file_nopacs_v1_correction_proto_rawDesc = "" +
 	"correction\x12\x1d\n" +
 	"\n" +
 	"bytes_kept\x18\x06 \x01(\bR\tbytesKept\x12#\n" +
-	"\rsubject_label\x18\a \x01(\tR\fsubjectLabel\x12#\n" +
-	"\rsession_label\x18\b \x01(\tR\fsessionLabel\x12\x1d\n" +
-	"\n" +
-	"scan_label\x18\t \x01(\tR\tscanLabel\"c\n" +
+	"\rpatient_label\x18\a \x01(\tR\fpatientLabel\x12\x1f\n" +
+	"\vstudy_label\x18\b \x01(\tR\n" +
+	"studyLabel\x12!\n" +
+	"\fseries_label\x18\t \x01(\tR\vseriesLabel\"c\n" +
 	"\x17ResolveInstancesRequest\x12\x16\n" +
 	"\x06tenant\x18\x01 \x01(\tR\x06tenant\x120\n" +
 	"\amembers\x18\x02 \x03(\v2\x16.nopacs.v1.InstanceRefR\amembers\"U\n" +
@@ -5435,7 +5436,7 @@ const file_nopacs_v1_correction_proto_rawDesc = "" +
 	"\x1aOBJECT_DISPOSITION_UNKNOWN\x10\x04*\xa2\x01\n" +
 	"\rHeldValueKind\x12\x1f\n" +
 	"\x1bHELD_VALUE_KIND_UNSPECIFIED\x10\x00\x12\x1b\n" +
-	"\x17HELD_VALUE_KIND_SUBJECT\x10\x01\x12\x19\n" +
+	"\x17HELD_VALUE_KIND_PATIENT\x10\x01\x12\x19\n" +
 	"\x15HELD_VALUE_KIND_STUDY\x10\x02\x12\x1a\n" +
 	"\x16HELD_VALUE_KIND_SERIES\x10\x03\x12\x1c\n" +
 	"\x18HELD_VALUE_KIND_INSTANCE\x10\x04*\xf1\x02\n" +

@@ -18,7 +18,7 @@ import (
 // DICOMweb. Its pattern is an http.ServeMux pattern with an HTTP method,
 // a literal first segment, and a "{tenant}" wildcard, such as
 //
-//	GET /tenants/{tenant}/instances/{subject}/{session}/{scan}/{instance}
+//	GET /tenants/{tenant}/instances/{patient}/{study}/{series}/{instance}
 //
 // A last wildcard may be "{name...}", for a subtree served by one handler.
 // The requirement is computed for each request, from its path, before any

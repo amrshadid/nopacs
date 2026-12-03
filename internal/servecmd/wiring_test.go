@@ -58,7 +58,7 @@ func (r *workRig) waitJob(what, id string, poke func()) tenant.Job {
 
 // TestAReplicaScrubbedAndComparedEmptyPassesTheSwitchBlockers guards the
 // switch's checks of a replica as serve wires them: a scrub of the replica
-// run through serve's scrub configuration records when each of its scans
+// run through serve's scrub configuration records when each of its series
 // was read whole (rows a storage's coverage is read from), and a rebuild
 // compare built from the replica alone that found no difference lifts the
 // empty-compare blocker, so once both are done the switch's preview has no
@@ -69,7 +69,7 @@ func TestAReplicaScrubbedAndComparedEmptyPassesTheSwitchBlockers(t *testing.T) {
 	p := r.pipeline()
 	r.accept(p, workStudy...)
 	r.waitFor("the reception to be archived", time.Minute, func() bool { return r.archived(1) })
-	r.waitFor("every scan to be in step on the replica", time.Minute, r.inStep)
+	r.waitFor("every series to be in step on the replica", time.Minute, r.inStep)
 	sw, err := r.w.switcherFor(r.ctx, "lab", r.db)
 	if err != nil {
 		t.Fatal(err)
@@ -98,16 +98,16 @@ func TestAReplicaScrubbedAndComparedEmptyPassesTheSwitchBlockers(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.waitJob("the replica's scrub", "scrub-copy-1", func() { scrubs.Poke("lab") })
-	verified, _, err := r.db.ScanVerifications(r.ctx, "copy", "", tenant.MaxVerificationPage)
+	verified, _, err := r.db.SeriesVerifications(r.ctx, "copy", "", tenant.MaxVerificationPage)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(verified) == 0 {
-		t.Fatal("the scrub of the replica recorded no scan read whole")
+		t.Fatal("the scrub of the replica recorded no series read whole")
 	}
 	for _, v := range verified {
 		if v.Verified.IsZero() || v.Objects == 0 {
-			t.Fatalf("a scan of the replica is recorded %+v after its scrub, want read whole", v)
+			t.Fatalf("a series of the replica is recorded %+v after its scrub, want read whole", v)
 		}
 	}
 
@@ -207,7 +207,7 @@ func TestAReceiverRefusesAssociationsWhileItsStorageSwitches(t *testing.T) {
 	p := r.pipeline()
 	r.accept(p, workStudy...)
 	r.waitFor("the reception to be archived", time.Minute, func() bool { return r.archived(1) })
-	r.waitFor("every scan to be in step on the replica", time.Minute, r.inStep)
+	r.waitFor("every series to be in step on the replica", time.Minute, r.inStep)
 	if err := p.Stop(r.ctx); err != nil {
 		t.Fatal(err)
 	}

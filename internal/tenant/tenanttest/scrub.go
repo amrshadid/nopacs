@@ -26,7 +26,7 @@ func runScrubbing(t *testing.T, open OpenEvents) {
 		{"ScrubFindingsSeenAgain", testScrubFindingsSeenAgain},
 		{"ScrubFindingsList", testScrubFindingsList},
 		{"ScrubFindingsRefused", testScrubFindingsRefused},
-		{"ScrubFindingsOfScan", testScrubFindingsOfScan},
+		{"ScrubFindingsOfSeries", testScrubFindingsOfSeries},
 		{"ScrubObjectClears", testScrubObjectClears},
 		{"ScrubFindingFoundAgainAfterAClear", testScrubFindingFoundAgainAfterAClear},
 		{"ScrubTalliesAndLast", testScrubTalliesAndLast},
@@ -41,12 +41,12 @@ func runScrubbing(t *testing.T, open OpenEvents) {
 	}
 }
 
-// scrubSetup adds the storage "store" with two scans of three instances,
+// scrubSetup adds the storage "store" with two series of three instances,
 // and the empty storage "cold".
 func (e *senv) scrubSetup() {
 	e.Helper()
 	e.createReceiver("recv", "store", 11112)
-	e.archive("recv", 1, 2, 3, 0, at(-3600), "ses-1")
+	e.archive("recv", 1, 2, 3, 0, at(-3600), "stu-1")
 	e.createStorage("cold")
 }
 
@@ -68,7 +68,7 @@ func (e *senv) claimScrub(owner string, now time.Time) tenant.Work {
 }
 
 // listScrub claims the next scrub unit, which must be a listing, and lists
-// every scan of it.
+// every series of it.
 func (e *senv) listScrub(now time.Time) tenant.Job {
 	e.Helper()
 	w := e.claimScrub("lister", now)
@@ -78,8 +78,8 @@ func (e *senv) listScrub(now time.Time) tenant.Job {
 		e.Fatalf("the unit claimed is %+v, want a scrub's listing", u)
 	}
 	for range 1000 {
-		j, more, err := e.p.ListJobScans(e.ctx, w.Fence(), now)
-		e.ok("ListJobScans", err)
+		j, more, err := e.p.ListJobSeries(e.ctx, w.Fence(), now)
+		e.ok("ListJobSeries", err)
 		if !more {
 			return j
 		}
@@ -88,21 +88,21 @@ func (e *senv) listScrub(now time.Time) tenant.Job {
 	return tenant.Job{}
 }
 
-// scrubScan claims the next scrub unit, which must be a scan's, and returns
-// it with its scan and stream.
-func (e *senv) scrubScan(now time.Time) (tenant.Work, tenant.JobScan, []tenant.ScanInstance) {
+// scrubSeries claims the next scrub unit, which must be a series', and returns
+// it with its series and stream.
+func (e *senv) scrubSeries(now time.Time) (tenant.Work, tenant.JobSeries, []tenant.SeriesInstance) {
 	e.Helper()
 	w := e.claimScrub("scrubber", now)
 	u, err := e.p.StartJobUnit(e.ctx, w.Fence(), now)
 	e.ok("StartJobUnit", err)
 	if u.Listing {
-		e.Fatal("the unit claimed is a listing, want a scan's")
+		e.Fatal("the unit claimed is a listing, want a series'")
 	}
-	return w, u.Scan, e.instances(w, "")
+	return w, u.Series, e.instances(w, "")
 }
 
-// finding returns a finding of the scan unit's job, its id made from it.
-func finding(job string, kind tenant.ScrubFindingKind, path label.Path, in tenant.ScanInstance) tenant.ScrubFinding {
+// finding returns a finding of the series unit's job, its id made from it.
+func finding(job string, kind tenant.ScrubFindingKind, path label.Path, in tenant.SeriesInstance) tenant.ScrubFinding {
 	size, found := in.Size, in.Size+1
 	f := tenant.ScrubFinding{Kind: kind, Storage: "store", Key: in.Key, Path: path, SOPInstanceUID: in.SOPInstanceUID,
 		Revision: 1, ExpectedSize: &size, ExpectedSHA256: in.ArchivedSHA256}
@@ -131,7 +131,7 @@ func (e *senv) tallies(job string) string {
 
 // marked returns which of the instances given the catalog's read of each
 // answers marked, in order.
-func (e *senv) marked(path label.Path, ins []tenant.ScanInstance) []bool {
+func (e *senv) marked(path label.Path, ins []tenant.SeriesInstance) []bool {
 	e.Helper()
 	out := make([]bool, len(ins))
 	for i, in := range ins {
@@ -148,7 +148,7 @@ func (e *senv) marked(path label.Path, ins []tenant.ScanInstance) []bool {
 // or running is refused, and so is a scrub of every storage then, while a
 // scrub of another storage is not; the job reads back its storage and
 // whether it was scheduled; its units are of the kind of scrubs; a scrub of
-// one storage lists that storage's scans only, and one of an empty storage
+// one storage lists that storage's series only, and one of an empty storage
 // ends done with nothing; a scrub is not retried.
 func testScrubJobs(e *senv) {
 	e.scrubSetup()
@@ -158,10 +158,10 @@ func testScrubJobs(e *senv) {
 		return err
 	}
 	e.wantKind("a scrub naming a sender", mk(tenant.NewJob{Kind: tenant.JobScrub, Sender: "orthanc"}), fault.Invalid)
-	e.wantKind("a scrub naming a target", mk(tenant.NewJob{Kind: tenant.JobScrub, Target: tenant.JobTarget{SubjectLabel: "sub-01"}}), fault.Invalid)
+	e.wantKind("a scrub naming a target", mk(tenant.NewJob{Kind: tenant.JobScrub, Target: tenant.JobTarget{PatientLabel: "pat-01"}}), fault.Invalid)
 	e.wantKind("a scrub naming a mode", mk(tenant.NewJob{Kind: tenant.JobScrub, Mode: tenant.DeidCheck}), fault.Invalid)
 	e.wantKind("a send job naming a storage", mk(tenant.NewJob{Sender: "orthanc", Storage: "store",
-		Target: tenant.JobTarget{SubjectLabel: "sub-01"}}), fault.Invalid)
+		Target: tenant.JobTarget{PatientLabel: "pat-01"}}), fault.Invalid)
 	e.wantKind("a scrub of a malformed storage", mk(tenant.NewJob{Kind: tenant.JobScrub, Storage: "Bad Name"}), fault.Invalid)
 	e.wantPrecondition("a scrub of a storage the tenant does not have", mk(tenant.NewJob{Kind: tenant.JobScrub, Storage: "nope"}))
 	j, err := e.p.CreateJob(e.ctx, tenant.NewJob{ID: "s1", Kind: tenant.JobScrub, Storage: "store", Scheduled: true, Created: at(100)},
@@ -193,23 +193,23 @@ func testScrubJobs(e *senv) {
 	second := e.listScrub(at(120))
 	byID := map[string]tenant.Job{first.ID: first, second.ID: second}
 	e.wantCounts("a scrub of the storage listed", byID["s1"], 6, 0, 0, 0, 2, 0, true)
-	if c := byID["s2"]; c.State != tenant.JobDone || c.Counts.Scans != 0 || !c.Counts.Listed {
+	if c := byID["s2"]; c.State != tenant.JobDone || c.Counts.Series != 0 || !c.Counts.Listed {
 		e.Errorf("a scrub of an empty storage ended as %+v, want done with nothing", c)
 	}
 	e.wantPrecondition("a scrub of every storage while one still runs", mk(tenant.NewJob{Kind: tenant.JobScrub}))
-	w, scan, ins := e.scrubScan(at(130))
-	if scan.Storage != "store" || len(ins) != 3 {
-		e.Errorf("a scrub's scan unit reads %+v with %d instances", scan, len(ins))
+	w, series, ins := e.scrubSeries(at(130))
+	if series.Storage != "store" || len(ins) != 3 {
+		e.Errorf("a scrub's series unit reads %+v with %d instances", series, len(ins))
 	}
 	for _, in := range ins {
 		if in.Damaged {
 			e.Errorf("instance %s of a whole archive reads marked", in.SOPInstanceUID)
 		}
 	}
-	end, err := e.p.EndJobScan(e.ctx, progress(w, "", ins, 0, allSent, at(140)))
-	e.ok("EndJobScan", err)
+	end, err := e.p.EndJobSeries(e.ctx, progress(w, "", ins, 0, allSent, at(140)))
+	e.ok("EndJobSeries", err)
 	if end.State.Ended() {
-		e.Errorf("a scrub with a scan left ended %s", end.State)
+		e.Errorf("a scrub with a series left ended %s", end.State)
 	}
 	_, _, err = e.p.RetryJob(e.ctx, "s2", "s3", at(150), e.audit(), nil)
 	e.wantPrecondition("a retry of a scrub", err)
@@ -218,10 +218,10 @@ func testScrubJobs(e *senv) {
 // testScrubFindings guards recording and clearing findings: a finding is
 // recorded once per job, its tallies counted once however often the write
 // is sent; one of an instance missing or damaged marks the instance, which
-// every catalog read of it then answers (one read, a page of the scan, a
+// every catalog read of it then answers (one read, a page of the series, a
 // job's stream) and DamagedInstances names with its finding; an orphan's is
 // tallied as an orphan object and marks nothing; each recorded and cleared
-// finding writes its event, which names the scan and never the key; a
+// finding writes its event, which names the series and never the key; a
 // clear removes the mark, but an instance stays marked while another finding
 // that marks it holds; a clear sent again changes nothing.
 func testScrubFindings(e *senv) {
@@ -229,8 +229,8 @@ func testScrubFindings(e *senv) {
 	e.createScrub("s1", "store", at(100))
 	e.listScrub(at(100))
 	start := e.now()
-	w, scan, ins := e.scrubScan(at(110))
-	path := scan.Path
+	w, series, ins := e.scrubSeries(at(110))
+	path := series.Path
 	damaged := finding("s1", tenant.FindingDamaged, path, ins[0])
 	got, made := e.record(w, damaged, at(120))
 	if !made || got.ID != damaged.ID || got.Job != "s1" || got.LastJob != "s1" || !got.Holds() || got.Kind != tenant.FindingDamaged ||
@@ -241,7 +241,7 @@ func testScrubFindings(e *senv) {
 		e.Error("a finding written again was made again")
 	}
 	orphan := tenant.ScrubFinding{Kind: tenant.FindingOrphan, Storage: "store", Path: path,
-		Key: "data/" + path.Subject + "/" + path.Session + "/" + path.Scan + "/2.25.9.9.dcm"}
+		Key: "data/" + path.Patient + "/" + path.Study + "/" + path.Series + "/2.25.9.9.dcm"}
 	orphan.ID = tenant.ScrubFindingID("s1", "store", orphan.Key, orphan.Kind)
 	e.record(w, orphan, at(122))
 	missing := finding("s1", tenant.FindingMissing, path, ins[1])
@@ -252,7 +252,7 @@ func testScrubFindings(e *senv) {
 	page, _, err := e.p.ListHeldInstances(e.ctx, path, firstPage(10))
 	e.ok("ListHeldInstances", err)
 	if len(page) != 3 || !page[0].Damaged || !page[1].Damaged || page[2].Damaged {
-		e.Errorf("a page of the scan reads the marks as %v", page)
+		e.Errorf("a page of the series reads the marks as %v", page)
 	}
 	stream := e.instances(w, "")
 	if !stream[0].Damaged || !stream[1].Damaged || stream[2].Damaged {
@@ -309,7 +309,7 @@ func testScrubFindings(e *senv) {
 		if !ok {
 			e.Fatalf("a scrub event carries %T", ev.Payload)
 		}
-		if p.Job != "s1" || p.Storage != "store" || p.ScanLabel != path.Scan || p.SubjectLabel != path.Subject {
+		if p.Job != "s1" || p.Storage != "store" || p.SeriesLabel != path.Series || p.PatientLabel != path.Patient {
 			e.Errorf("a scrub event reads %+v", p)
 		}
 		if text := fmt.Sprintf("%+v", *p); strings.Contains(text, "2.25.3.") || strings.Contains(text, "data/") {
@@ -334,28 +334,28 @@ func testScrubFindingsSeenAgain(e *senv) {
 	e.scrubSetup()
 	e.createScrub("s1", "store", at(100))
 	e.listScrub(at(100))
-	w, scan, ins := e.scrubScan(at(110))
-	first := finding("s1", tenant.FindingDamaged, scan.Path, ins[0])
+	w, series, ins := e.scrubSeries(at(110))
+	first := finding("s1", tenant.FindingDamaged, series.Path, ins[0])
 	e.record(w, first, at(120))
 	_, err := e.p.CancelJob(e.ctx, "s1", at(130), e.audit(), nil)
 	e.ok("CancelJob", err)
-	_, err = e.p.EndJobScan(e.ctx, tenant.JobProgress{Fence: w.Fence(), FailuresKept: tenant.DefaultFailuresKept, Now: at(131)})
-	e.ok("EndJobScan of the canceled job's unit", err)
+	_, err = e.p.EndJobSeries(e.ctx, tenant.JobProgress{Fence: w.Fence(), FailuresKept: tenant.DefaultFailuresKept, Now: at(131)})
+	e.ok("EndJobSeries of the canceled job's unit", err)
 	e.createScrub("s2", "store", at(200))
 	var w2 tenant.Work
-	var scan2 tenant.JobScan
-	var ins2 []tenant.ScanInstance
+	var series2 tenant.JobSeries
+	var ins2 []tenant.SeriesInstance
 	e.listScrub(at(200))
 	for range 2 {
-		w2, scan2, ins2 = e.scrubScan(at(210))
-		if scan2.Path == scan.Path {
+		w2, series2, ins2 = e.scrubSeries(at(210))
+		if series2.Path == series.Path {
 			break
 		}
 	}
-	if scan2.Path != scan.Path {
-		e.Fatal("the later scrub's units did not reach the scan")
+	if series2.Path != series.Path {
+		e.Fatal("the later scrub's units did not reach the series")
 	}
-	again := finding("s2", tenant.FindingDamaged, scan2.Path, ins2[0])
+	again := finding("s2", tenant.FindingDamaged, series2.Path, ins2[0])
 	got, made := e.record(w2, again, at(220))
 	if made || got.ID != first.ID || got.Job != "s1" || got.LastJob != "s2" || !got.LastSeen.Equal(at(220)) {
 		e.Errorf("a finding found again reads %+v (made %v), want the first, seen again by s2", got, made)
@@ -374,54 +374,54 @@ func testScrubFindingsSeenAgain(e *senv) {
 	}
 }
 
-// orphanOf returns an orphan finding of the scan unit's job under the
-// scan's keys, named by n.
+// orphanOf returns an orphan finding of the series unit's job under the
+// series' keys, named by n.
 func orphanOf(job string, path label.Path, n int) tenant.ScrubFinding {
 	f := tenant.ScrubFinding{Kind: tenant.FindingOrphan, Storage: "store", Path: path,
-		Key: fmt.Sprintf("data/%s/%s/%s/2.25.9.%04d.dcm", path.Subject, path.Session, path.Scan, n)}
+		Key: fmt.Sprintf("data/%s/%s/%s/2.25.9.%04d.dcm", path.Patient, path.Study, path.Series, n)}
 	f.ID = tenant.ScrubFindingID(job, f.Storage, f.Key, f.Kind)
 	return f
 }
 
-// testScrubFindingsOfScan guards the read of a scan's findings a unit
+// testScrubFindingsOfSeries guards the read of a series' findings a unit
 // clears at its end: only those of its files (an orphan, a disagreeing
 // manifest), never one of an instance's bytes, which the read of the
-// instance clears; every one of them, page by page past MaxScanFindings, in
+// instance clears; every one of them, page by page past MaxSeriesFindings, in
 // order of key, each once; none of another storage's.
-func testScrubFindingsOfScan(e *senv) {
+func testScrubFindingsOfSeries(e *senv) {
 	e.scrubSetup()
 	e.createScrub("s1", "store", at(100))
 	e.listScrub(at(100))
-	w, scan, ins := e.scrubScan(at(110))
-	e.record(w, finding("s1", tenant.FindingDamaged, scan.Path, ins[0]), at(120))
-	want := tenant.MaxScanFindings + 2
+	w, series, ins := e.scrubSeries(at(110))
+	e.record(w, finding("s1", tenant.FindingDamaged, series.Path, ins[0]), at(120))
+	want := tenant.MaxSeriesFindings + 2
 	for i := range want {
-		e.record(w, orphanOf("s1", scan.Path, i), at(120))
+		e.record(w, orphanOf("s1", series.Path, i), at(120))
 	}
 	var got []string
 	afterKey, afterKind := "", tenant.ScrubFindingKind("")
 	for range 10 {
-		page, err := e.p.ScanScrubFindings(e.ctx, "store", scan.Path, afterKey, afterKind)
-		e.ok("ScanScrubFindings", err)
+		page, err := e.p.SeriesScrubFindings(e.ctx, "store", series.Path, afterKey, afterKind)
+		e.ok("SeriesScrubFindings", err)
 		for _, f := range page {
 			if f.Kind != tenant.FindingOrphan {
-				e.Errorf("ScanScrubFindings answers a finding of kind %s", f.Kind)
+				e.Errorf("SeriesScrubFindings answers a finding of kind %s", f.Kind)
 			}
 			got = append(got, f.Key)
 		}
-		if len(page) < tenant.MaxScanFindings {
+		if len(page) < tenant.MaxSeriesFindings {
 			break
 		}
 		afterKey, afterKind = page[len(page)-1].Key, page[len(page)-1].Kind
 	}
-	if len(got) != want || !slices.IsSorted(got) || got[0] != orphanOf("s1", scan.Path, 0).Key {
-		e.Errorf("ScanScrubFindings answered %d findings (sorted %v), want %d in order of key", len(got), slices.IsSorted(got), want)
+	if len(got) != want || !slices.IsSorted(got) || got[0] != orphanOf("s1", series.Path, 0).Key {
+		e.Errorf("SeriesScrubFindings answered %d findings (sorted %v), want %d in order of key", len(got), slices.IsSorted(got), want)
 	}
-	other, err := e.p.ScanScrubFindings(e.ctx, "cold", scan.Path, "", "")
-	if e.ok("ScanScrubFindings of another storage", err); len(other) != 0 {
-		e.Errorf("ScanScrubFindings of another storage = %+v", other)
+	other, err := e.p.SeriesScrubFindings(e.ctx, "cold", series.Path, "", "")
+	if e.ok("SeriesScrubFindings of another storage", err); len(other) != 0 {
+		e.Errorf("SeriesScrubFindings of another storage = %+v", other)
 	}
-	_, err = e.p.ScanScrubFindings(e.ctx, "store", scan.Path, "data/x", "bad")
+	_, err = e.p.SeriesScrubFindings(e.ctx, "store", series.Path, "data/x", "bad")
 	e.wantKind("a page after an unknown kind", err, fault.Invalid)
 }
 
@@ -434,12 +434,12 @@ func testScrubObjectClears(e *senv) {
 	e.scrubSetup()
 	e.createScrub("s1", "store", at(100))
 	e.listScrub(at(100))
-	w, scan, ins := e.scrubScan(at(110))
-	missing := finding("s1", tenant.FindingMissing, scan.Path, ins[0])
-	damaged := finding("s1", tenant.FindingDamaged, scan.Path, ins[0])
-	disagreeing := tenant.ScrubFinding{Kind: tenant.FindingDisagreeing, Storage: "store", Key: ins[0].Key, Path: scan.Path}
+	w, series, ins := e.scrubSeries(at(110))
+	missing := finding("s1", tenant.FindingMissing, series.Path, ins[0])
+	damaged := finding("s1", tenant.FindingDamaged, series.Path, ins[0])
+	disagreeing := tenant.ScrubFinding{Kind: tenant.FindingDisagreeing, Storage: "store", Key: ins[0].Key, Path: series.Path}
 	disagreeing.ID = tenant.ScrubFindingID("s1", "store", disagreeing.Key, disagreeing.Kind)
-	other := finding("s1", tenant.FindingDamaged, scan.Path, ins[1])
+	other := finding("s1", tenant.FindingDamaged, series.Path, ins[1])
 	for _, f := range []tenant.ScrubFinding{missing, damaged, disagreeing, other} {
 		e.record(w, f, at(120))
 	}
@@ -448,7 +448,7 @@ func testScrubObjectClears(e *senv) {
 	if e.ok("ClearObjectFindings", err); n != 2 {
 		e.Errorf("ClearObjectFindings cleared %d, want the missing and the damaged finding", n)
 	}
-	if got := fmt.Sprint(e.marked(scan.Path, ins)); got != "[false true false]" {
+	if got := fmt.Sprint(e.marked(series.Path, ins)); got != "[false true false]" {
 		e.Errorf("after the clear of an object the marks read %s", got)
 	}
 	open, _, err := e.p.ListScrubFindings(e.ctx, tenant.ScrubFindingFilter{}, firstPage(10))
@@ -485,8 +485,8 @@ func testScrubFindingFoundAgainAfterAClear(e *senv) {
 	e.scrubSetup()
 	e.createScrub("s1", "store", at(100))
 	e.listScrub(at(100))
-	w, scan, ins := e.scrubScan(at(110))
-	f := finding("s1", tenant.FindingDamaged, scan.Path, ins[0])
+	w, series, ins := e.scrubSeries(at(110))
+	f := finding("s1", tenant.FindingDamaged, series.Path, ins[0])
 	e.record(w, f, at(120))
 	_, _, err := e.p.ClearScrubFinding(e.ctx, w.Fence(), f.ID, at(121))
 	e.ok("ClearScrubFinding", err)
@@ -498,7 +498,7 @@ func testScrubFindingFoundAgainAfterAClear(e *senv) {
 	if e.ok("RecordScrubFinding sent again", err); made || again.ID != got.ID {
 		e.Errorf("the write sent again reads %+v (made %v)", again, made)
 	}
-	if got := fmt.Sprint(e.marked(scan.Path, ins)); got != "[true false false]" {
+	if got := fmt.Sprint(e.marked(series.Path, ins)); got != "[true false false]" {
 		e.Errorf("the marks read %s, want the instance marked again", got)
 	}
 }
@@ -544,14 +544,14 @@ func testScrubFindingsList(e *senv) {
 	e.scrubSetup()
 	e.createScrub("s1", "store", at(100))
 	e.listScrub(at(100))
-	w, scan, ins := e.scrubScan(at(110))
+	w, series, ins := e.scrubSeries(at(110))
 	var ids []string
 	for i, in := range ins {
 		kind := tenant.FindingDamaged
 		if i == 1 {
 			kind = tenant.FindingMissing
 		}
-		f := finding("s1", kind, scan.Path, in)
+		f := finding("s1", kind, series.Path, in)
 		e.record(w, f, at(120))
 		ids = append(ids, f.ID)
 	}
@@ -594,16 +594,16 @@ func testScrubFindingsList(e *senv) {
 // testScrubFindingsRefused guards what a finding's write refuses: a unit of
 // a job that is not a scrub, a lease taken over, a key past 1024 bytes, an
 // orphan that states an expected size, a finding of an instance without its
-// scan; and a lookup of marks past its bound.
+// series; and a lookup of marks past its bound.
 func testScrubFindingsRefused(e *senv) {
 	e.scrubSetup()
 	e.createSender("orthanc")
-	e.createJob("send", "orthanc", tenant.JobTarget{SubjectLabel: "sub-01"}, at(50))
+	e.createJob("send", "orthanc", tenant.JobTarget{PatientLabel: "pat-01"}, at(50))
 	sw := e.claim("orthanc", "sender", at(60))
 	e.createScrub("s1", "store", at(100))
 	e.listScrub(at(100))
-	w, scan, ins := e.scrubScan(at(110))
-	f := finding("s1", tenant.FindingDamaged, scan.Path, ins[0])
+	w, series, ins := e.scrubSeries(at(110))
+	f := finding("s1", tenant.FindingDamaged, series.Path, ins[0])
 	_, _, err := e.p.RecordScrubFinding(e.ctx, tenant.ScrubFindingRecord{Fence: sw.Fence(), Finding: f, Now: at(120)})
 	e.wantPrecondition("a finding of a send job's unit", err)
 	stale := w.Fence()
@@ -618,10 +618,10 @@ func testScrubFindingsRefused(e *senv) {
 	orphan.Kind = tenant.FindingOrphan
 	_, _, err = e.p.RecordScrubFinding(e.ctx, tenant.ScrubFindingRecord{Fence: w.Fence(), Finding: orphan, Now: at(120)})
 	e.wantKind("an orphan stating what was expected", err, fault.Invalid)
-	noScan := f
-	noScan.Path = label.Path{}
-	_, _, err = e.p.RecordScrubFinding(e.ctx, tenant.ScrubFindingRecord{Fence: w.Fence(), Finding: noScan, Now: at(120)})
-	e.wantKind("an instance's finding without its scan", err, fault.Invalid)
+	noSeries := f
+	noSeries.Path = label.Path{}
+	_, _, err = e.p.RecordScrubFinding(e.ctx, tenant.ScrubFindingRecord{Fence: w.Fence(), Finding: noSeries, Now: at(120)})
+	e.wantKind("an instance's finding without its series", err, fault.Invalid)
 	if marks, err := e.p.DamagedInstances(e.ctx, []string{ins[0].SOPInstanceUID}); err != nil || len(marks) != 0 {
 		e.Errorf("after refused writes the marks are %v, %v", marks, err)
 	}

@@ -110,7 +110,7 @@ func outsideFiles(t *testing.T) [][]byte {
 	return out
 }
 
-// TestOutsideStorescp sends an archived session to dcmtk's storescp,
+// TestOutsideStorescp sends an archived study to dcmtk's storescp,
 // which writes each data set exactly as it arrived (+B): each one's data
 // set is byte for byte the stored file's, and the job ends done.
 func TestOutsideStorescp(t *testing.T) {
@@ -120,9 +120,9 @@ func TestOutsideStorescp(t *testing.T) {
 	addr := freePort(t)
 	_, port, _ := net.SplitHostPort(addr)
 	startProcess(t, addr, storescp, "-aet", "PEER", "+B", "+xa", "-od", out, port)
-	f.archive("ses-1", scanFiles{"a", outsideFiles(t)})
+	f.archive("stu-1", seriesFiles{"a", outsideFiles(t)})
 	f.addDIMSE("peer", addr)
-	job := f.createJob("peer", "ses-1")
+	job := f.createJob("peer", "stu-1")
 	s := f.start(f.config())
 	j := f.waitJob(s, job.ID, 60*time.Second, ended)
 	if j.State != tenant.JobDone {
@@ -131,7 +131,7 @@ func TestOutsideStorescp(t *testing.T) {
 	compareReceived(t, f, out, func(b []byte) []byte { ds, _ := dataSetOfFile(t, b); return ds })
 }
 
-// TestOutsidePynetdicom sends an archived session to a pynetdicom peer,
+// TestOutsidePynetdicom sends an archived study to a pynetdicom peer,
 // which writes each data set as the bytes it received
 // (event.request.DataSet): each is byte for byte the stored file's data
 // set.
@@ -146,9 +146,9 @@ func TestOutsidePynetdicom(t *testing.T) {
 		t.Fatal(err)
 	}
 	startProcess(t, addr, py, "-I", script, port, out)
-	f.archive("ses-1", scanFiles{"a", outsideFiles(t)})
+	f.archive("stu-1", seriesFiles{"a", outsideFiles(t)})
 	f.addDIMSE("peer", addr)
-	job := f.createJob("peer", "ses-1")
+	job := f.createJob("peer", "stu-1")
 	s := f.start(f.config())
 	j := f.waitJob(s, job.ID, 60*time.Second, ended)
 	if j.State != tenant.JobDone {
@@ -157,7 +157,7 @@ func TestOutsidePynetdicom(t *testing.T) {
 	compareReceived(t, f, out, func(b []byte) []byte { return b })
 }
 
-// TestOutsideStorescpGetsOnlyDeidentified sends a session to dcmtk's
+// TestOutsideStorescpGetsOnlyDeidentified sends a study to dcmtk's
 // storescp through a sender not marked to send identified data: the
 // instance archived as received and the one whose accepted pixel risk the
 // catalog records are refused for their reasons, and storescp writes
@@ -180,9 +180,9 @@ func TestOutsideStorescpGetsOnlyDeidentified(t *testing.T) {
 		}
 		return tenant.InstanceProvenance{Profile: fixtureProfile}
 	}
-	f.archive("ses-1", scanFiles{"a", files})
+	f.archive("stu-1", seriesFiles{"a", files})
 	f.addDIMSE("peer", addr)
-	job := f.createJob("peer", "ses-1")
+	job := f.createJob("peer", "stu-1")
 	s := f.start(f.config())
 	j := f.waitJob(s, job.ID, 60*time.Second, ended)
 	if j.State != tenant.JobPartial || j.Counts.InstancesSent != int64(len(files)-2) || j.Counts.InstancesRefused != 2 {

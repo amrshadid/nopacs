@@ -50,22 +50,22 @@ func holdsAfterAttach(ctx context.Context, tx SendingTx) error {
 	return oweHoldRecords(ctx, tx, holds)
 }
 
-// CommitHolds owes, in a commit's transaction that made a new scan, the
-// records of the active holds that cover the scan to its storage and that
+// CommitHolds owes, in a commit's transaction that made a new series, the
+// records of the active holds that cover the series to its storage and that
 // storage's replicas when a hold has none there (oweHoldRecords): a held
-// subject's or session's new scan may land on a primary its hold was never
+// patient's or study's new series may land on a primary its hold was never
 // put on. It reads the holds after the commit holds retention's row shared
 // (CommitRetention, orderRetention), so a hold placed beside it, which
-// takes that row for update, either sees the scan or is seen by it.
-func (k Sending) CommitHolds(ctx context.Context, tx SendingTx, c tenant.ScanCommit, newScan bool) error {
-	if !newScan {
+// takes that row for update, either sees the series or is seen by it.
+func (k Sending) CommitHolds(ctx context.Context, tx SendingTx, c tenant.SeriesCommit, newSeries bool) error {
+	if !newSeries {
 		return nil
 	}
 	holds, err := activeHolds(ctx, tx)
 	if err != nil || len(holds) == 0 {
 		return err
 	}
-	p := label.Path{Subject: c.SubjectLabel, Session: c.SessionLabel, Scan: c.ScanLabel}
+	p := label.Path{Patient: c.PatientLabel, Study: c.StudyLabel, Series: c.SeriesLabel}
 	var covering heldSet
 	for _, h := range holds {
 		if h.target.Covers(p) {
@@ -83,16 +83,16 @@ func relabelHolds(ctx context.Context, tx SendingTx, c tenant.Correction) error 
 	var q string
 	var args []any
 	switch c.Level {
-	case corr.LevelSubject:
-		q, args = `UPDATE holds SET subject_label = ?, subject_folded = ?, seq = seq + 1
-			WHERE state = 'active' AND level <> 'tenant' AND subject_folded = ?`, []any{to, folded, label.Fold(t.Subject)}
-	case corr.LevelSession:
-		q, args = `UPDATE holds SET session_label = ?, session_folded = ?, seq = seq + 1
-			WHERE state = 'active' AND subject_folded = ? AND session_folded = ?`, []any{to, folded, label.Fold(t.Subject), label.Fold(t.Session)}
+	case corr.LevelPatient:
+		q, args = `UPDATE holds SET patient_label = ?, patient_folded = ?, seq = seq + 1
+			WHERE state = 'active' AND level <> 'tenant' AND patient_folded = ?`, []any{to, folded, label.Fold(t.Patient)}
+	case corr.LevelStudy:
+		q, args = `UPDATE holds SET study_label = ?, study_folded = ?, seq = seq + 1
+			WHERE state = 'active' AND patient_folded = ? AND study_folded = ?`, []any{to, folded, label.Fold(t.Patient), label.Fold(t.Study)}
 	default:
-		q, args = `UPDATE holds SET scan_label = ?, scan_folded = ?, seq = seq + 1
-			WHERE state = 'active' AND subject_folded = ? AND session_folded = ? AND scan_folded = ?`,
-			[]any{to, folded, label.Fold(t.Subject), label.Fold(t.Session), label.Fold(t.Scan)}
+		q, args = `UPDATE holds SET series_label = ?, series_folded = ?, seq = seq + 1
+			WHERE state = 'active' AND patient_folded = ? AND study_folded = ? AND series_folded = ?`,
+			[]any{to, folded, label.Fold(t.Patient), label.Fold(t.Study), label.Fold(t.Series)}
 	}
 	_, err := tx.Exec(ctx, q, args...)
 	return err

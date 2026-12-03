@@ -30,18 +30,18 @@ class JobServiceStub:
     piece of work a person or a rule asks for, kept in the tenant's database
     until it ends, so it survives a restart of the server midway and goes on
     from where it was. A job has a kind: send, the archived instances of a
-    subject, a session or a scan sent to one of the tenant's senders
-    (SenderService); or deid, the archived instances of a subject, a session,
-    a scan or the whole tenant read and judged against a de-identification
+    patient, a study or a series sent to one of the tenant's senders
+    (SenderService); or deid, the archived instances of a patient, a study,
+    a series or the whole tenant read and judged against a de-identification
     profile version, changing nothing (DeidJob); scrub, every stored object of
-    the tenant read again and compared with what the catalog and the scan's
+    the tenant read again and compared with what the catalog and the series'
     manifest say it should be (ScrubJob); or rebuild, the catalog made again
     from what the tenant's storages hold (RebuildJob); or import, the files of
     a directory under one of the installation's roots handed to an import
     receiver (ImportJob); or replicate, what a primary storage holds copied to
     a replica (ReplicateJob); or repair, objects a scrub found missing or
     damaged on a primary put back from a replica (RepairJob); or dispose, a
-    retention rule's due sessions deleted (DisposeJob). A replicate or repair
+    retention rule's due studies deleted (DisposeJob). A replicate or repair
     job is made by ReplicaService or by the server, and a dispose job by
     RetentionService.Dispose or the server's daily retention pass, never by
     CreateJob; once made it is read and canceled by these methods like any
@@ -51,9 +51,9 @@ class JobServiceStub:
 
     What a send job sends. The instances the catalog held for its target when
     the job was made: each instance archived at or before the job's
-    create_time. An instance archived later into the same session is sent by
+    create_time. An instance archived later into the same study is sent by
     its own forward or by a new job, never by this one. An archive that began
-    before create_time and ended after the job listed its scan is the job's
+    before create_time and ended after the job listed its series is the job's
     all the same: it is sent, and the counts grow by it when it is. A job
     made by a receiver's forward_to (Receiver) sends exactly the instances
     one reception archived, and names that reception and its receiver; the
@@ -62,8 +62,8 @@ class JobServiceStub:
     same reception and sender, so a step run again makes nothing twice.
     Forwarding never delays a reception or changes how it ends.
 
-    How a send job runs. Its work is one unit per scan of its target, each
-    sending the scan's instances in the catalog's order on one association
+    How a send job runs. Its work is one unit per series of its target, each
+    sending the series' instances in the catalog's order on one association
     (for a stow sender, a series of requests). A unit records how far the
     peer has answered, in batches of at most 64 instances or one second; a
     unit taken over after a crash or a lost lease goes on after the last
@@ -96,7 +96,7 @@ class JobServiceStub:
     is made and none is used, so a peer down overnight does not fail a job. A
     unit whose attempts run out ends with its instances not sent, and its job
     ends failed once its other units end. When the unit that lists the job's
-    scans runs out, the job ends failed at once with its units that have not
+    series runs out, the job ends failed at once with its units that have not
     started, and a unit still sending records nothing more: a job's counts
     are final once it ends failed. RetryJob sends what was not sent; it may
     send again at most one batch of each unit that was still sending.
@@ -119,7 +119,7 @@ class JobServiceStub:
     listed.
 
     What a deid job does. Its work is the same as a send job's: a listing
-    unit, then one unit per scan, each reading the scan's instances in the
+    unit, then one unit per series, each reading the series' instances in the
     catalog's order after its cursor, every byte checked against the length
     and SHA-256 the catalog holds as a send reads it, and recording how far
     it got in batches of at most 64 instances or one second; a cancel takes
@@ -178,15 +178,15 @@ class JobServiceStub:
     What a scrub job does. A storage is the archive's truth, and a byte can
     change on it without anyone writing it (a failing disk, an operator's
     mistake, a bucket edited by hand); a scrub finds such a change before a
-    reader does. Its work is a unit per scan, which reads each instance of
-    the scan in full and compares its length and SHA-256 (FIPS 180-4) with
+    reader does. Its work is a unit per series, which reads each instance of
+    the series in full and compares its length and SHA-256 (FIPS 180-4) with
     the catalog's, and the manifest's SHA-256 with the one the catalog holds
     and its lines with the catalog's rows; and a unit that lists each
-    storage's keys one level at a time, for objects no scan names. A storage
+    storage's keys one level at a time, for objects no series names. A storage
     that does not answer that listing is passed over and tallied
-    "unreadable|storage"; the others are listed and every scan is read. What
-    a reception has put and not yet committed (a scan's next manifest, a new
-    scan's files) is never a finding. A correction (CorrectionService) not
+    "unreadable|storage"; the others are listed and every series is read. What
+    a reception has put and not yet committed (a series' next manifest, a new
+    series' files) is never a finding. A correction (CorrectionService) not
     yet purged is checked against what it is doing, so its work is never a
     finding: a delete's objects kept for its grace (neither orphans nor
     missing, and not read for damage, since the catalog no longer serves
@@ -197,7 +197,7 @@ class JobServiceStub:
     purge. An object beside them that none of this names is still an
     orphan. The tenant's database says which corrections are pending; a
     correction record on a storage whose correction has no row is tallied
-    "correction|record_only" and explains only objects that scan's own
+    "correction|record_only" and explains only objects that series' own
     manifest names, never a difference. An object the storage answers as not online (held in
     a tier it cannot read at once) is tallied "unreadable|not_online", never
     a finding and never a mark: not readable now is not missing. Every
@@ -223,9 +223,9 @@ class JobServiceStub:
     with CreateJob. Its counts read: sent, the instances read good; refused,
     those with a finding; and its tallies, "finding|<kind>" for the findings
     recorded, "cleared" for those cleared, "orphan_objects" for the objects
-    no scan names, "unreadable|not_online" for the objects not online,
-    "sidecar|missing" for the scans whose metadata file is not on their
-    storage (a scan archived before metadata files were written has none;
+    no series names, "unreadable|not_online" for the objects not online,
+    "sidecar|missing" for the series whose metadata file is not on their
+    storage (a series archived before metadata files were written has none;
     no finding), and "unreadable|storage" for the storages whose keys could
     not be listed in this job, and "correction|record_only" for the
     correction records on a storage whose correction the database holds no
@@ -239,7 +239,7 @@ class JobServiceStub:
     (ScrubFinding.replica_of says it is one). A finding on a replica marks
     the replica's copy, never the instance, whose reads keep going to the
     primary, and the server copies the object again from the primary,
-    verified, unasked. A scan still pending on a replica (its copy not yet
+    verified, unasked. A series still pending on a replica (its copy not yet
     made) is not read there, and nothing of it is called missing. On a
     storage of the archive tier, an object that cannot be read now is
     checked by presence: listed, its size compared, and the store's own
@@ -255,16 +255,16 @@ class JobServiceStub:
 
     What a rebuild job does. It reads the correction records on each of the
     tenant's storages first, then lists their "meta/" keys and reads each
-    scan's manifest and metadata, and opens no DICOM file. In both modes it
+    series' manifest and metadata, and opens no DICOM file. In both modes it
     builds a shadow catalog, in a scratch database of the tenant's database
-    type, scan by scan, each write fenced by its unit's attempt, so a crash
-    or a lost lease goes on from the last scan written to the shadow
+    type, series by series, each write fenced by its unit's attempt, so a crash
+    or a lost lease goes on from the last series written to the shadow
     (RetryJob likewise) and the catalog in use is never touched while it is
-    built: it keeps answering reads and sends. A scan under a committed
+    built: it keeps answering reads and sends. A series under a committed
     delete is left out and tallied; a correction record whose row the
     tenant's database lacks is applied fail-closed (a delete as committed)
     and tallied, and the correction listed as unresolved for an admin; a
-    scan whose metadata names a profile version the tenant does not have is
+    series whose metadata names a profile version the tenant does not have is
     left out and tallied, never cataloged as archived as received; two
     storages holding one Series Instance UID is a tally, not a choice the
     job makes, except a relabel's two trees, which its record resolves. In
@@ -279,22 +279,22 @@ class JobServiceStub:
     goes on once the job has ended. While the receptions or corrections do
     not stop for its build, each attempt fails and is tried again, about a
     day in all at worst. A replace that ends partial removes from the catalog
-    in use the scans it left out, whose files stay on the storage; once the
+    in use the series it left out, whose files stay on the storage; once the
     build is complete
     (every key listed, every manifest read, the counts adding up) one
     transaction makes the shadow the catalog in use, with an
     EVENT_TYPE_CATALOG_REBUILT event, so every read sees the whole old
     catalog or the whole new one, never part of either. Its counts read:
     sent, the instances cataloged (or compared); refused, those left out.
-    Its tallies, each counting scans: "left_out|profile_unknown" (its
+    Its tallies, each counting series: "left_out|profile_unknown" (its
     metadata names a profile version the tenant does not have),
     "left_out|deleted" (a delete's correction record hides it, whole or
     in part), "left_out|unreadable" (its manifest or metadata cannot be
     read, is of a form older than the one a catalog is made from, or says
     another thing of an instance than the other), "left_out|label_conflict"
-    (its labels are held by another scan the shadow already has),
-    "series_on_two_storages" (a scan of another storage holds its series or
-    one of its instances); "left_out|held_elsewhere" (another scan of the
+    (its labels are held by another series the shadow already has),
+    "series_on_two_storages" (a series of another storage holds its series or
+    one of its instances); "left_out|held_elsewhere" (another series of the
     same storage holds its series or one of its instances);
     "unresolved_correction", counting the delete
     records applied with no row in the tenant's database to confirm them;
@@ -309,14 +309,14 @@ class JobServiceStub:
     a rebuild reads primaries, and compares replicas. A compare that names
     from_storage builds its shadow from that one storage alone, as if it
     were the only one the tenant had, and compares it with the catalog's
-    scans on that storage, or, for a replica, on its primary: the check
+    series on that storage, or, for a replica, on its primary: the check
     before a switch (ReplicaService), which must find no difference.
 
     What a replicate job does. It copies to one replica every object of its
-    primary the replica does not hold verified: each scan's current objects,
+    primary the replica does not hold verified: each series' current objects,
     the superseded revisions not yet purged, the correction records and the
     hold records, by the same copy as the server's own (ReplicaService), one
-    unit per scan, each put verified and its manifest and metadata put last.
+    unit per series, each put verified and its manifest and metadata put last.
     The server makes one when a replica is attached to a primary that holds
     data; BackfillReplica makes one on a person's word. It never copies what
     a delete hid, and it reads at most the tenant's replica.rate, behind
@@ -329,7 +329,7 @@ class JobServiceStub:
 
     What a repair job does. It puts back on a primary the objects its scrub
     findings name, each read whole from a replica in step for the object's
-    scan and checked against the catalog's length and SHA-256, and put at the
+    series and checked against the catalog's length and SHA-256, and put at the
     same key after the damaged object's size and found SHA-256 are recorded
     (ReplicaService.Repair says each step). Its counts read: sent, the
     objects repaired; refused, those no replica holds good
@@ -339,24 +339,24 @@ class JobServiceStub:
     cleared). A replica's object not online is recalled, and the unit waits
     with the reason "recalling".
 
-    What a dispose job does. It deletes the sessions a disposal listed
+    What a dispose job does. It deletes the studies a disposal listed
     (RetentionService.Dispose, or the daily pass for a delete rule), one at
     a time, oldest due first, each through CorrectionService's ordinary
     delete with origin retention, the rule's name, and the admin's reason
     (Dispose) or the server's "retention rule <rule>, due <date>" (the daily
     pass); the confirm token of a Dispose is recorded in the transaction
     that makes the job, so a Dispose sent again with that token answers
-    this job and deletes nothing twice. Before each session it checks the
-    session again: one held, deleted already, no longer due since the
+    this job and deletes nothing twice. Before each study it checks the
+    study again: one held, deleted already, no longer due since the
     preview, or, for the daily pass, exempt after a person undid its
     retention delete, is skipped and counted refused, never deleted. Its
-    counts read: instances and bytes, those of the sessions listed; sent,
-    the instances of the sessions deleted; refused, those of the sessions
-    skipped; scans and scans_done count sessions. Its tallies: "deleted",
+    counts read: instances and bytes, those of the studies listed; sent,
+    the instances of the studies deleted; refused, those of the studies
+    skipped; series and series_done count studies. Its tallies: "deleted",
     "skipped|held", "skipped|not_due", "skipped|already_deleted",
     "skipped|undone", "skipped|overlap" (another correction holds the
-    session), "skipped|refused" (its delete was refused for a reason that does
-    not pass by itself). A cancel stops it within one session; the deletes made
+    study), "skipped|refused" (its delete was refused for a reason that does
+    not pass by itself). A cancel stops it within one study; the deletes made
     stay, each undone by UndoCorrection during its grace. While the
     tenant's retention is paused for a clock jump, a dispose job the daily
     pass made waits with the reason "clock jumped". The daily pass queues no
@@ -366,14 +366,14 @@ class JobServiceStub:
     receiver's root (ImportReceiver) and hands each DICOM file in it to the
     receiver, one at a time, as a file that arrived; it never writes, moves
     or deletes anything in the root. For example, a tree kept as
-    <study>/<session>/series/<scan>/<file>, with a map from (study, session)
-    to subject, is read by an import receiver with the pattern layout
-    "^(?P<study>[^/]+)/(?P<session>[^/]+)/series/(?P<scan>[^/]+)/[^/]+$",
-    unit depth 2 (one unit per session folder), map_key_columns naming the
-    map's study and session columns, map_key_parts ["study", "session"],
-    map_value_column its subject column and map_gives "subject", and the
-    naming rule "{study}_{subject}", "{study}_{session}",
-    "{scan}". Its work is a listing unit and one unit
+    <trial>/<visit>/series/<series>/<file>, with a map from (trial, visit)
+    to patient, is read by an import receiver with the pattern layout
+    "^(?P<trial>[^/]+)/(?P<visit>[^/]+)/series/(?P<series>[^/]+)/[^/]+$",
+    unit depth 2 (one unit per visit folder), map_key_columns naming the
+    map's trial and visit columns, map_key_parts ["trial", "visit"],
+    map_value_column its patient column and map_gives "patient", and the
+    naming rule "{trial}_{patient}", "{trial}_{visit}",
+    "{series}". Its work is a listing unit and one unit
     per folder. The listing unit lists the folders at the layout's unit depth
     under the job's path, a page at a time, and queues one unit per folder
     (one unit for a path at or below that depth); it also judges every file
@@ -467,7 +467,7 @@ class JobServiceStub:
     done, every file found has an outcome and none was quarantined, lost,
     failed or discarded, or skipped as unreadable, too large, as a
     directory too wide or as a path too long (files skipped by design, not
-    DICOM, outside the layout, of an unmapped session, or not regular files,
+    DICOM, outside the layout, of an unmapped study, or not regular files,
     leave it done); partial, otherwise; failed, a unit's attempts ran out or
     its root was unavailable, with what it had handed in still counted and
     still settling; canceled, by CancelJob, which withdraws nothing already
@@ -489,7 +489,7 @@ class JobServiceStub:
     A job meets the archive as it is now, before each instance: an instance
     deleted since the job was made is counted refused
     (JOB_FAILURE_CODE_DELETED_IN_ARCHIVE), one marked damaged is read from a
-    replica in step for its scan when the tenant has one and fails as data
+    replica in step for its series when the tenant has one and fails as data
     loss otherwise, and a replaced one is sent or read at its current revision, which
     its outcome records. An instance whose transfer had started when a
     correction committed finishes, since a store cannot be taken back, and
@@ -579,18 +579,18 @@ class JobServiceServicer:
     piece of work a person or a rule asks for, kept in the tenant's database
     until it ends, so it survives a restart of the server midway and goes on
     from where it was. A job has a kind: send, the archived instances of a
-    subject, a session or a scan sent to one of the tenant's senders
-    (SenderService); or deid, the archived instances of a subject, a session,
-    a scan or the whole tenant read and judged against a de-identification
+    patient, a study or a series sent to one of the tenant's senders
+    (SenderService); or deid, the archived instances of a patient, a study,
+    a series or the whole tenant read and judged against a de-identification
     profile version, changing nothing (DeidJob); scrub, every stored object of
-    the tenant read again and compared with what the catalog and the scan's
+    the tenant read again and compared with what the catalog and the series'
     manifest say it should be (ScrubJob); or rebuild, the catalog made again
     from what the tenant's storages hold (RebuildJob); or import, the files of
     a directory under one of the installation's roots handed to an import
     receiver (ImportJob); or replicate, what a primary storage holds copied to
     a replica (ReplicateJob); or repair, objects a scrub found missing or
     damaged on a primary put back from a replica (RepairJob); or dispose, a
-    retention rule's due sessions deleted (DisposeJob). A replicate or repair
+    retention rule's due studies deleted (DisposeJob). A replicate or repair
     job is made by ReplicaService or by the server, and a dispose job by
     RetentionService.Dispose or the server's daily retention pass, never by
     CreateJob; once made it is read and canceled by these methods like any
@@ -600,9 +600,9 @@ class JobServiceServicer:
 
     What a send job sends. The instances the catalog held for its target when
     the job was made: each instance archived at or before the job's
-    create_time. An instance archived later into the same session is sent by
+    create_time. An instance archived later into the same study is sent by
     its own forward or by a new job, never by this one. An archive that began
-    before create_time and ended after the job listed its scan is the job's
+    before create_time and ended after the job listed its series is the job's
     all the same: it is sent, and the counts grow by it when it is. A job
     made by a receiver's forward_to (Receiver) sends exactly the instances
     one reception archived, and names that reception and its receiver; the
@@ -611,8 +611,8 @@ class JobServiceServicer:
     same reception and sender, so a step run again makes nothing twice.
     Forwarding never delays a reception or changes how it ends.
 
-    How a send job runs. Its work is one unit per scan of its target, each
-    sending the scan's instances in the catalog's order on one association
+    How a send job runs. Its work is one unit per series of its target, each
+    sending the series' instances in the catalog's order on one association
     (for a stow sender, a series of requests). A unit records how far the
     peer has answered, in batches of at most 64 instances or one second; a
     unit taken over after a crash or a lost lease goes on after the last
@@ -645,7 +645,7 @@ class JobServiceServicer:
     is made and none is used, so a peer down overnight does not fail a job. A
     unit whose attempts run out ends with its instances not sent, and its job
     ends failed once its other units end. When the unit that lists the job's
-    scans runs out, the job ends failed at once with its units that have not
+    series runs out, the job ends failed at once with its units that have not
     started, and a unit still sending records nothing more: a job's counts
     are final once it ends failed. RetryJob sends what was not sent; it may
     send again at most one batch of each unit that was still sending.
@@ -668,7 +668,7 @@ class JobServiceServicer:
     listed.
 
     What a deid job does. Its work is the same as a send job's: a listing
-    unit, then one unit per scan, each reading the scan's instances in the
+    unit, then one unit per series, each reading the series' instances in the
     catalog's order after its cursor, every byte checked against the length
     and SHA-256 the catalog holds as a send reads it, and recording how far
     it got in batches of at most 64 instances or one second; a cancel takes
@@ -727,15 +727,15 @@ class JobServiceServicer:
     What a scrub job does. A storage is the archive's truth, and a byte can
     change on it without anyone writing it (a failing disk, an operator's
     mistake, a bucket edited by hand); a scrub finds such a change before a
-    reader does. Its work is a unit per scan, which reads each instance of
-    the scan in full and compares its length and SHA-256 (FIPS 180-4) with
+    reader does. Its work is a unit per series, which reads each instance of
+    the series in full and compares its length and SHA-256 (FIPS 180-4) with
     the catalog's, and the manifest's SHA-256 with the one the catalog holds
     and its lines with the catalog's rows; and a unit that lists each
-    storage's keys one level at a time, for objects no scan names. A storage
+    storage's keys one level at a time, for objects no series names. A storage
     that does not answer that listing is passed over and tallied
-    "unreadable|storage"; the others are listed and every scan is read. What
-    a reception has put and not yet committed (a scan's next manifest, a new
-    scan's files) is never a finding. A correction (CorrectionService) not
+    "unreadable|storage"; the others are listed and every series is read. What
+    a reception has put and not yet committed (a series' next manifest, a new
+    series' files) is never a finding. A correction (CorrectionService) not
     yet purged is checked against what it is doing, so its work is never a
     finding: a delete's objects kept for its grace (neither orphans nor
     missing, and not read for damage, since the catalog no longer serves
@@ -746,7 +746,7 @@ class JobServiceServicer:
     purge. An object beside them that none of this names is still an
     orphan. The tenant's database says which corrections are pending; a
     correction record on a storage whose correction has no row is tallied
-    "correction|record_only" and explains only objects that scan's own
+    "correction|record_only" and explains only objects that series' own
     manifest names, never a difference. An object the storage answers as not online (held in
     a tier it cannot read at once) is tallied "unreadable|not_online", never
     a finding and never a mark: not readable now is not missing. Every
@@ -772,9 +772,9 @@ class JobServiceServicer:
     with CreateJob. Its counts read: sent, the instances read good; refused,
     those with a finding; and its tallies, "finding|<kind>" for the findings
     recorded, "cleared" for those cleared, "orphan_objects" for the objects
-    no scan names, "unreadable|not_online" for the objects not online,
-    "sidecar|missing" for the scans whose metadata file is not on their
-    storage (a scan archived before metadata files were written has none;
+    no series names, "unreadable|not_online" for the objects not online,
+    "sidecar|missing" for the series whose metadata file is not on their
+    storage (a series archived before metadata files were written has none;
     no finding), and "unreadable|storage" for the storages whose keys could
     not be listed in this job, and "correction|record_only" for the
     correction records on a storage whose correction the database holds no
@@ -788,7 +788,7 @@ class JobServiceServicer:
     (ScrubFinding.replica_of says it is one). A finding on a replica marks
     the replica's copy, never the instance, whose reads keep going to the
     primary, and the server copies the object again from the primary,
-    verified, unasked. A scan still pending on a replica (its copy not yet
+    verified, unasked. A series still pending on a replica (its copy not yet
     made) is not read there, and nothing of it is called missing. On a
     storage of the archive tier, an object that cannot be read now is
     checked by presence: listed, its size compared, and the store's own
@@ -804,16 +804,16 @@ class JobServiceServicer:
 
     What a rebuild job does. It reads the correction records on each of the
     tenant's storages first, then lists their "meta/" keys and reads each
-    scan's manifest and metadata, and opens no DICOM file. In both modes it
+    series' manifest and metadata, and opens no DICOM file. In both modes it
     builds a shadow catalog, in a scratch database of the tenant's database
-    type, scan by scan, each write fenced by its unit's attempt, so a crash
-    or a lost lease goes on from the last scan written to the shadow
+    type, series by series, each write fenced by its unit's attempt, so a crash
+    or a lost lease goes on from the last series written to the shadow
     (RetryJob likewise) and the catalog in use is never touched while it is
-    built: it keeps answering reads and sends. A scan under a committed
+    built: it keeps answering reads and sends. A series under a committed
     delete is left out and tallied; a correction record whose row the
     tenant's database lacks is applied fail-closed (a delete as committed)
     and tallied, and the correction listed as unresolved for an admin; a
-    scan whose metadata names a profile version the tenant does not have is
+    series whose metadata names a profile version the tenant does not have is
     left out and tallied, never cataloged as archived as received; two
     storages holding one Series Instance UID is a tally, not a choice the
     job makes, except a relabel's two trees, which its record resolves. In
@@ -828,22 +828,22 @@ class JobServiceServicer:
     goes on once the job has ended. While the receptions or corrections do
     not stop for its build, each attempt fails and is tried again, about a
     day in all at worst. A replace that ends partial removes from the catalog
-    in use the scans it left out, whose files stay on the storage; once the
+    in use the series it left out, whose files stay on the storage; once the
     build is complete
     (every key listed, every manifest read, the counts adding up) one
     transaction makes the shadow the catalog in use, with an
     EVENT_TYPE_CATALOG_REBUILT event, so every read sees the whole old
     catalog or the whole new one, never part of either. Its counts read:
     sent, the instances cataloged (or compared); refused, those left out.
-    Its tallies, each counting scans: "left_out|profile_unknown" (its
+    Its tallies, each counting series: "left_out|profile_unknown" (its
     metadata names a profile version the tenant does not have),
     "left_out|deleted" (a delete's correction record hides it, whole or
     in part), "left_out|unreadable" (its manifest or metadata cannot be
     read, is of a form older than the one a catalog is made from, or says
     another thing of an instance than the other), "left_out|label_conflict"
-    (its labels are held by another scan the shadow already has),
-    "series_on_two_storages" (a scan of another storage holds its series or
-    one of its instances); "left_out|held_elsewhere" (another scan of the
+    (its labels are held by another series the shadow already has),
+    "series_on_two_storages" (a series of another storage holds its series or
+    one of its instances); "left_out|held_elsewhere" (another series of the
     same storage holds its series or one of its instances);
     "unresolved_correction", counting the delete
     records applied with no row in the tenant's database to confirm them;
@@ -858,14 +858,14 @@ class JobServiceServicer:
     a rebuild reads primaries, and compares replicas. A compare that names
     from_storage builds its shadow from that one storage alone, as if it
     were the only one the tenant had, and compares it with the catalog's
-    scans on that storage, or, for a replica, on its primary: the check
+    series on that storage, or, for a replica, on its primary: the check
     before a switch (ReplicaService), which must find no difference.
 
     What a replicate job does. It copies to one replica every object of its
-    primary the replica does not hold verified: each scan's current objects,
+    primary the replica does not hold verified: each series' current objects,
     the superseded revisions not yet purged, the correction records and the
     hold records, by the same copy as the server's own (ReplicaService), one
-    unit per scan, each put verified and its manifest and metadata put last.
+    unit per series, each put verified and its manifest and metadata put last.
     The server makes one when a replica is attached to a primary that holds
     data; BackfillReplica makes one on a person's word. It never copies what
     a delete hid, and it reads at most the tenant's replica.rate, behind
@@ -878,7 +878,7 @@ class JobServiceServicer:
 
     What a repair job does. It puts back on a primary the objects its scrub
     findings name, each read whole from a replica in step for the object's
-    scan and checked against the catalog's length and SHA-256, and put at the
+    series and checked against the catalog's length and SHA-256, and put at the
     same key after the damaged object's size and found SHA-256 are recorded
     (ReplicaService.Repair says each step). Its counts read: sent, the
     objects repaired; refused, those no replica holds good
@@ -888,24 +888,24 @@ class JobServiceServicer:
     cleared). A replica's object not online is recalled, and the unit waits
     with the reason "recalling".
 
-    What a dispose job does. It deletes the sessions a disposal listed
+    What a dispose job does. It deletes the studies a disposal listed
     (RetentionService.Dispose, or the daily pass for a delete rule), one at
     a time, oldest due first, each through CorrectionService's ordinary
     delete with origin retention, the rule's name, and the admin's reason
     (Dispose) or the server's "retention rule <rule>, due <date>" (the daily
     pass); the confirm token of a Dispose is recorded in the transaction
     that makes the job, so a Dispose sent again with that token answers
-    this job and deletes nothing twice. Before each session it checks the
-    session again: one held, deleted already, no longer due since the
+    this job and deletes nothing twice. Before each study it checks the
+    study again: one held, deleted already, no longer due since the
     preview, or, for the daily pass, exempt after a person undid its
     retention delete, is skipped and counted refused, never deleted. Its
-    counts read: instances and bytes, those of the sessions listed; sent,
-    the instances of the sessions deleted; refused, those of the sessions
-    skipped; scans and scans_done count sessions. Its tallies: "deleted",
+    counts read: instances and bytes, those of the studies listed; sent,
+    the instances of the studies deleted; refused, those of the studies
+    skipped; series and series_done count studies. Its tallies: "deleted",
     "skipped|held", "skipped|not_due", "skipped|already_deleted",
     "skipped|undone", "skipped|overlap" (another correction holds the
-    session), "skipped|refused" (its delete was refused for a reason that does
-    not pass by itself). A cancel stops it within one session; the deletes made
+    study), "skipped|refused" (its delete was refused for a reason that does
+    not pass by itself). A cancel stops it within one study; the deletes made
     stay, each undone by UndoCorrection during its grace. While the
     tenant's retention is paused for a clock jump, a dispose job the daily
     pass made waits with the reason "clock jumped". The daily pass queues no
@@ -915,14 +915,14 @@ class JobServiceServicer:
     receiver's root (ImportReceiver) and hands each DICOM file in it to the
     receiver, one at a time, as a file that arrived; it never writes, moves
     or deletes anything in the root. For example, a tree kept as
-    <study>/<session>/series/<scan>/<file>, with a map from (study, session)
-    to subject, is read by an import receiver with the pattern layout
-    "^(?P<study>[^/]+)/(?P<session>[^/]+)/series/(?P<scan>[^/]+)/[^/]+$",
-    unit depth 2 (one unit per session folder), map_key_columns naming the
-    map's study and session columns, map_key_parts ["study", "session"],
-    map_value_column its subject column and map_gives "subject", and the
-    naming rule "{study}_{subject}", "{study}_{session}",
-    "{scan}". Its work is a listing unit and one unit
+    <trial>/<visit>/series/<series>/<file>, with a map from (trial, visit)
+    to patient, is read by an import receiver with the pattern layout
+    "^(?P<trial>[^/]+)/(?P<visit>[^/]+)/series/(?P<series>[^/]+)/[^/]+$",
+    unit depth 2 (one unit per visit folder), map_key_columns naming the
+    map's trial and visit columns, map_key_parts ["trial", "visit"],
+    map_value_column its patient column and map_gives "patient", and the
+    naming rule "{trial}_{patient}", "{trial}_{visit}",
+    "{series}". Its work is a listing unit and one unit
     per folder. The listing unit lists the folders at the layout's unit depth
     under the job's path, a page at a time, and queues one unit per folder
     (one unit for a path at or below that depth); it also judges every file
@@ -1016,7 +1016,7 @@ class JobServiceServicer:
     done, every file found has an outcome and none was quarantined, lost,
     failed or discarded, or skipped as unreadable, too large, as a
     directory too wide or as a path too long (files skipped by design, not
-    DICOM, outside the layout, of an unmapped session, or not regular files,
+    DICOM, outside the layout, of an unmapped study, or not regular files,
     leave it done); partial, otherwise; failed, a unit's attempts ran out or
     its root was unavailable, with what it had handed in still counted and
     still settling; canceled, by CancelJob, which withdraws nothing already
@@ -1038,7 +1038,7 @@ class JobServiceServicer:
     A job meets the archive as it is now, before each instance: an instance
     deleted since the job was made is counted refused
     (JOB_FAILURE_CODE_DELETED_IN_ARCHIVE), one marked damaged is read from a
-    replica in step for its scan when the tenant has one and fails as data
+    replica in step for its series when the tenant has one and fails as data
     loss otherwise, and a replaced one is sent or read at its current revision, which
     its outcome records. An instance whose transfer had started when a
     correction committed finishes, since a store cannot be taken back, and
@@ -1063,9 +1063,9 @@ class JobServiceServicer:
     def CreateJob(self, request, context):
         """CreateJob makes a job and queues its work. A send job names a sender
         the tenant has, enabled or not (a disabled sender's jobs wait), and a
-        subject, a session of it or a scan of that, by labels. A deid job names
-        its mode, a profile version for a dry run, and a subject, a session of
-        it, a scan of that, or none for the whole tenant. A scrub job names a
+        patient, a study of it or a series of that, by labels. A deid job names
+        its mode, a profile version for a dry run, and a patient, a study of
+        it, a series of that, or none for the whole tenant. A scrub job names a
         storage, or none for every storage. A rebuild job names its mode; one
         that replaces the catalog also needs admin on the tenant, checked after
         the requirement below, since it empties the catalog and fills it again,
@@ -1118,7 +1118,7 @@ class JobServiceServicer:
         and a map configuration given in part or that breaks its rule; for a
         batch send, both targets and a query, neither, a level without a query or
         not one of the three words, and a query that does not parse or is longer
-        than 4096 bytes), not found (the tenant holds no subject, session or scan
+        than 4096 bytes), not found (the tenant holds no patient, study or series
         with those labels, for a batch send naming the target's place, "target
         3"; a batch send's search that matches no row; the tenant has no profile
         version of that name and number; a tenant that does not exist, for a
@@ -1305,8 +1305,8 @@ class JobServiceServicer:
     def ListJobFailures(self, request, context):
         """ListJobFailures answers the instances a job's peer refused, or that
         were refused before they reached it, each with its reason; and, with
-        include_warnings, those sent with a warning. Ordered by subject label,
-        session label, scan label, then SOP Instance UID, each compared byte by
+        include_warnings, those sent with a warning. Ordered by patient label,
+        study label, series label, then SOP Instance UID, each compared byte by
         byte. At most job.failures-kept are kept per job; the job's
         failures_not_listed counts the others. An import job's files are listed
         by ListImportFiles, to an operator, since they are named by path; this
@@ -1376,8 +1376,8 @@ class JobServiceServicer:
         keeps a report: a retrieve job (RetrieveReport), study by study, what
         the node said each study held, what it said it sent, and what arrived
         (received, archived, duplicate, quarantined by reason, missing by
-        archived UID). A report names studies by archived UID and subjects and
-        sessions by label only. A page never passes 4 MB, so it may hold fewer
+        archived UID). A report names studies by archived UID and patients and
+        studies by label only. A page never passes 4 MB, so it may hold fewer
         studies than page_size, or none; only an empty next_page_token means
         the last page.
 
@@ -1465,18 +1465,18 @@ class JobService:
     piece of work a person or a rule asks for, kept in the tenant's database
     until it ends, so it survives a restart of the server midway and goes on
     from where it was. A job has a kind: send, the archived instances of a
-    subject, a session or a scan sent to one of the tenant's senders
-    (SenderService); or deid, the archived instances of a subject, a session,
-    a scan or the whole tenant read and judged against a de-identification
+    patient, a study or a series sent to one of the tenant's senders
+    (SenderService); or deid, the archived instances of a patient, a study,
+    a series or the whole tenant read and judged against a de-identification
     profile version, changing nothing (DeidJob); scrub, every stored object of
-    the tenant read again and compared with what the catalog and the scan's
+    the tenant read again and compared with what the catalog and the series'
     manifest say it should be (ScrubJob); or rebuild, the catalog made again
     from what the tenant's storages hold (RebuildJob); or import, the files of
     a directory under one of the installation's roots handed to an import
     receiver (ImportJob); or replicate, what a primary storage holds copied to
     a replica (ReplicateJob); or repair, objects a scrub found missing or
     damaged on a primary put back from a replica (RepairJob); or dispose, a
-    retention rule's due sessions deleted (DisposeJob). A replicate or repair
+    retention rule's due studies deleted (DisposeJob). A replicate or repair
     job is made by ReplicaService or by the server, and a dispose job by
     RetentionService.Dispose or the server's daily retention pass, never by
     CreateJob; once made it is read and canceled by these methods like any
@@ -1486,9 +1486,9 @@ class JobService:
 
     What a send job sends. The instances the catalog held for its target when
     the job was made: each instance archived at or before the job's
-    create_time. An instance archived later into the same session is sent by
+    create_time. An instance archived later into the same study is sent by
     its own forward or by a new job, never by this one. An archive that began
-    before create_time and ended after the job listed its scan is the job's
+    before create_time and ended after the job listed its series is the job's
     all the same: it is sent, and the counts grow by it when it is. A job
     made by a receiver's forward_to (Receiver) sends exactly the instances
     one reception archived, and names that reception and its receiver; the
@@ -1497,8 +1497,8 @@ class JobService:
     same reception and sender, so a step run again makes nothing twice.
     Forwarding never delays a reception or changes how it ends.
 
-    How a send job runs. Its work is one unit per scan of its target, each
-    sending the scan's instances in the catalog's order on one association
+    How a send job runs. Its work is one unit per series of its target, each
+    sending the series' instances in the catalog's order on one association
     (for a stow sender, a series of requests). A unit records how far the
     peer has answered, in batches of at most 64 instances or one second; a
     unit taken over after a crash or a lost lease goes on after the last
@@ -1531,7 +1531,7 @@ class JobService:
     is made and none is used, so a peer down overnight does not fail a job. A
     unit whose attempts run out ends with its instances not sent, and its job
     ends failed once its other units end. When the unit that lists the job's
-    scans runs out, the job ends failed at once with its units that have not
+    series runs out, the job ends failed at once with its units that have not
     started, and a unit still sending records nothing more: a job's counts
     are final once it ends failed. RetryJob sends what was not sent; it may
     send again at most one batch of each unit that was still sending.
@@ -1554,7 +1554,7 @@ class JobService:
     listed.
 
     What a deid job does. Its work is the same as a send job's: a listing
-    unit, then one unit per scan, each reading the scan's instances in the
+    unit, then one unit per series, each reading the series' instances in the
     catalog's order after its cursor, every byte checked against the length
     and SHA-256 the catalog holds as a send reads it, and recording how far
     it got in batches of at most 64 instances or one second; a cancel takes
@@ -1613,15 +1613,15 @@ class JobService:
     What a scrub job does. A storage is the archive's truth, and a byte can
     change on it without anyone writing it (a failing disk, an operator's
     mistake, a bucket edited by hand); a scrub finds such a change before a
-    reader does. Its work is a unit per scan, which reads each instance of
-    the scan in full and compares its length and SHA-256 (FIPS 180-4) with
+    reader does. Its work is a unit per series, which reads each instance of
+    the series in full and compares its length and SHA-256 (FIPS 180-4) with
     the catalog's, and the manifest's SHA-256 with the one the catalog holds
     and its lines with the catalog's rows; and a unit that lists each
-    storage's keys one level at a time, for objects no scan names. A storage
+    storage's keys one level at a time, for objects no series names. A storage
     that does not answer that listing is passed over and tallied
-    "unreadable|storage"; the others are listed and every scan is read. What
-    a reception has put and not yet committed (a scan's next manifest, a new
-    scan's files) is never a finding. A correction (CorrectionService) not
+    "unreadable|storage"; the others are listed and every series is read. What
+    a reception has put and not yet committed (a series' next manifest, a new
+    series' files) is never a finding. A correction (CorrectionService) not
     yet purged is checked against what it is doing, so its work is never a
     finding: a delete's objects kept for its grace (neither orphans nor
     missing, and not read for damage, since the catalog no longer serves
@@ -1632,7 +1632,7 @@ class JobService:
     purge. An object beside them that none of this names is still an
     orphan. The tenant's database says which corrections are pending; a
     correction record on a storage whose correction has no row is tallied
-    "correction|record_only" and explains only objects that scan's own
+    "correction|record_only" and explains only objects that series' own
     manifest names, never a difference. An object the storage answers as not online (held in
     a tier it cannot read at once) is tallied "unreadable|not_online", never
     a finding and never a mark: not readable now is not missing. Every
@@ -1658,9 +1658,9 @@ class JobService:
     with CreateJob. Its counts read: sent, the instances read good; refused,
     those with a finding; and its tallies, "finding|<kind>" for the findings
     recorded, "cleared" for those cleared, "orphan_objects" for the objects
-    no scan names, "unreadable|not_online" for the objects not online,
-    "sidecar|missing" for the scans whose metadata file is not on their
-    storage (a scan archived before metadata files were written has none;
+    no series names, "unreadable|not_online" for the objects not online,
+    "sidecar|missing" for the series whose metadata file is not on their
+    storage (a series archived before metadata files were written has none;
     no finding), and "unreadable|storage" for the storages whose keys could
     not be listed in this job, and "correction|record_only" for the
     correction records on a storage whose correction the database holds no
@@ -1674,7 +1674,7 @@ class JobService:
     (ScrubFinding.replica_of says it is one). A finding on a replica marks
     the replica's copy, never the instance, whose reads keep going to the
     primary, and the server copies the object again from the primary,
-    verified, unasked. A scan still pending on a replica (its copy not yet
+    verified, unasked. A series still pending on a replica (its copy not yet
     made) is not read there, and nothing of it is called missing. On a
     storage of the archive tier, an object that cannot be read now is
     checked by presence: listed, its size compared, and the store's own
@@ -1690,16 +1690,16 @@ class JobService:
 
     What a rebuild job does. It reads the correction records on each of the
     tenant's storages first, then lists their "meta/" keys and reads each
-    scan's manifest and metadata, and opens no DICOM file. In both modes it
+    series' manifest and metadata, and opens no DICOM file. In both modes it
     builds a shadow catalog, in a scratch database of the tenant's database
-    type, scan by scan, each write fenced by its unit's attempt, so a crash
-    or a lost lease goes on from the last scan written to the shadow
+    type, series by series, each write fenced by its unit's attempt, so a crash
+    or a lost lease goes on from the last series written to the shadow
     (RetryJob likewise) and the catalog in use is never touched while it is
-    built: it keeps answering reads and sends. A scan under a committed
+    built: it keeps answering reads and sends. A series under a committed
     delete is left out and tallied; a correction record whose row the
     tenant's database lacks is applied fail-closed (a delete as committed)
     and tallied, and the correction listed as unresolved for an admin; a
-    scan whose metadata names a profile version the tenant does not have is
+    series whose metadata names a profile version the tenant does not have is
     left out and tallied, never cataloged as archived as received; two
     storages holding one Series Instance UID is a tally, not a choice the
     job makes, except a relabel's two trees, which its record resolves. In
@@ -1714,22 +1714,22 @@ class JobService:
     goes on once the job has ended. While the receptions or corrections do
     not stop for its build, each attempt fails and is tried again, about a
     day in all at worst. A replace that ends partial removes from the catalog
-    in use the scans it left out, whose files stay on the storage; once the
+    in use the series it left out, whose files stay on the storage; once the
     build is complete
     (every key listed, every manifest read, the counts adding up) one
     transaction makes the shadow the catalog in use, with an
     EVENT_TYPE_CATALOG_REBUILT event, so every read sees the whole old
     catalog or the whole new one, never part of either. Its counts read:
     sent, the instances cataloged (or compared); refused, those left out.
-    Its tallies, each counting scans: "left_out|profile_unknown" (its
+    Its tallies, each counting series: "left_out|profile_unknown" (its
     metadata names a profile version the tenant does not have),
     "left_out|deleted" (a delete's correction record hides it, whole or
     in part), "left_out|unreadable" (its manifest or metadata cannot be
     read, is of a form older than the one a catalog is made from, or says
     another thing of an instance than the other), "left_out|label_conflict"
-    (its labels are held by another scan the shadow already has),
-    "series_on_two_storages" (a scan of another storage holds its series or
-    one of its instances); "left_out|held_elsewhere" (another scan of the
+    (its labels are held by another series the shadow already has),
+    "series_on_two_storages" (a series of another storage holds its series or
+    one of its instances); "left_out|held_elsewhere" (another series of the
     same storage holds its series or one of its instances);
     "unresolved_correction", counting the delete
     records applied with no row in the tenant's database to confirm them;
@@ -1744,14 +1744,14 @@ class JobService:
     a rebuild reads primaries, and compares replicas. A compare that names
     from_storage builds its shadow from that one storage alone, as if it
     were the only one the tenant had, and compares it with the catalog's
-    scans on that storage, or, for a replica, on its primary: the check
+    series on that storage, or, for a replica, on its primary: the check
     before a switch (ReplicaService), which must find no difference.
 
     What a replicate job does. It copies to one replica every object of its
-    primary the replica does not hold verified: each scan's current objects,
+    primary the replica does not hold verified: each series' current objects,
     the superseded revisions not yet purged, the correction records and the
     hold records, by the same copy as the server's own (ReplicaService), one
-    unit per scan, each put verified and its manifest and metadata put last.
+    unit per series, each put verified and its manifest and metadata put last.
     The server makes one when a replica is attached to a primary that holds
     data; BackfillReplica makes one on a person's word. It never copies what
     a delete hid, and it reads at most the tenant's replica.rate, behind
@@ -1764,7 +1764,7 @@ class JobService:
 
     What a repair job does. It puts back on a primary the objects its scrub
     findings name, each read whole from a replica in step for the object's
-    scan and checked against the catalog's length and SHA-256, and put at the
+    series and checked against the catalog's length and SHA-256, and put at the
     same key after the damaged object's size and found SHA-256 are recorded
     (ReplicaService.Repair says each step). Its counts read: sent, the
     objects repaired; refused, those no replica holds good
@@ -1774,24 +1774,24 @@ class JobService:
     cleared). A replica's object not online is recalled, and the unit waits
     with the reason "recalling".
 
-    What a dispose job does. It deletes the sessions a disposal listed
+    What a dispose job does. It deletes the studies a disposal listed
     (RetentionService.Dispose, or the daily pass for a delete rule), one at
     a time, oldest due first, each through CorrectionService's ordinary
     delete with origin retention, the rule's name, and the admin's reason
     (Dispose) or the server's "retention rule <rule>, due <date>" (the daily
     pass); the confirm token of a Dispose is recorded in the transaction
     that makes the job, so a Dispose sent again with that token answers
-    this job and deletes nothing twice. Before each session it checks the
-    session again: one held, deleted already, no longer due since the
+    this job and deletes nothing twice. Before each study it checks the
+    study again: one held, deleted already, no longer due since the
     preview, or, for the daily pass, exempt after a person undid its
     retention delete, is skipped and counted refused, never deleted. Its
-    counts read: instances and bytes, those of the sessions listed; sent,
-    the instances of the sessions deleted; refused, those of the sessions
-    skipped; scans and scans_done count sessions. Its tallies: "deleted",
+    counts read: instances and bytes, those of the studies listed; sent,
+    the instances of the studies deleted; refused, those of the studies
+    skipped; series and series_done count studies. Its tallies: "deleted",
     "skipped|held", "skipped|not_due", "skipped|already_deleted",
     "skipped|undone", "skipped|overlap" (another correction holds the
-    session), "skipped|refused" (its delete was refused for a reason that does
-    not pass by itself). A cancel stops it within one session; the deletes made
+    study), "skipped|refused" (its delete was refused for a reason that does
+    not pass by itself). A cancel stops it within one study; the deletes made
     stay, each undone by UndoCorrection during its grace. While the
     tenant's retention is paused for a clock jump, a dispose job the daily
     pass made waits with the reason "clock jumped". The daily pass queues no
@@ -1801,14 +1801,14 @@ class JobService:
     receiver's root (ImportReceiver) and hands each DICOM file in it to the
     receiver, one at a time, as a file that arrived; it never writes, moves
     or deletes anything in the root. For example, a tree kept as
-    <study>/<session>/series/<scan>/<file>, with a map from (study, session)
-    to subject, is read by an import receiver with the pattern layout
-    "^(?P<study>[^/]+)/(?P<session>[^/]+)/series/(?P<scan>[^/]+)/[^/]+$",
-    unit depth 2 (one unit per session folder), map_key_columns naming the
-    map's study and session columns, map_key_parts ["study", "session"],
-    map_value_column its subject column and map_gives "subject", and the
-    naming rule "{study}_{subject}", "{study}_{session}",
-    "{scan}". Its work is a listing unit and one unit
+    <trial>/<visit>/series/<series>/<file>, with a map from (trial, visit)
+    to patient, is read by an import receiver with the pattern layout
+    "^(?P<trial>[^/]+)/(?P<visit>[^/]+)/series/(?P<series>[^/]+)/[^/]+$",
+    unit depth 2 (one unit per visit folder), map_key_columns naming the
+    map's trial and visit columns, map_key_parts ["trial", "visit"],
+    map_value_column its patient column and map_gives "patient", and the
+    naming rule "{trial}_{patient}", "{trial}_{visit}",
+    "{series}". Its work is a listing unit and one unit
     per folder. The listing unit lists the folders at the layout's unit depth
     under the job's path, a page at a time, and queues one unit per folder
     (one unit for a path at or below that depth); it also judges every file
@@ -1902,7 +1902,7 @@ class JobService:
     done, every file found has an outcome and none was quarantined, lost,
     failed or discarded, or skipped as unreadable, too large, as a
     directory too wide or as a path too long (files skipped by design, not
-    DICOM, outside the layout, of an unmapped session, or not regular files,
+    DICOM, outside the layout, of an unmapped study, or not regular files,
     leave it done); partial, otherwise; failed, a unit's attempts ran out or
     its root was unavailable, with what it had handed in still counted and
     still settling; canceled, by CancelJob, which withdraws nothing already
@@ -1924,7 +1924,7 @@ class JobService:
     A job meets the archive as it is now, before each instance: an instance
     deleted since the job was made is counted refused
     (JOB_FAILURE_CODE_DELETED_IN_ARCHIVE), one marked damaged is read from a
-    replica in step for its scan when the tenant has one and fails as data
+    replica in step for its series when the tenant has one and fails as data
     loss otherwise, and a replaced one is sent or read at its current revision, which
     its outcome records. An instance whose transfer had started when a
     correction committed finishes, since a store cannot be taken back, and

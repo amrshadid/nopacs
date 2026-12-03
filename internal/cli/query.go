@@ -154,7 +154,7 @@ func queryTable(w io.Writer, a *app, out *v1.QueryResponse) error {
 
 // newRetrieve builds "retrieve".
 func (a *app) newRetrieve() *cobra.Command {
-	var studies []string
+	var studyUIDs []string
 	var fromQuery, reason string
 	var verify bool
 	cmd := &cobra.Command{
@@ -183,7 +183,7 @@ never a masked key.`,
 			if err := checkReason(reason); err != nil {
 				return err
 			}
-			if (len(studies) == 0) == (fromQuery == "") {
+			if (len(studyUIDs) == 0) == (fromQuery == "") {
 				return fault.New(fault.Invalid, "name the studies with --study, or a query with --from-query; one of the two")
 			}
 			c, closeClient, err := a.open(cmd)
@@ -192,7 +192,7 @@ never a masked key.`,
 			}
 			defer closeClient()
 			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.RetrieveResponse, error) {
-				return c.Nodes.Retrieve(ctx, &v1.RetrieveRequest{Tenant: args[0], Node: args[1], StudyInstanceUids: studies, Condition: fromQuery,
+				return c.Nodes.Retrieve(ctx, &v1.RetrieveRequest{Tenant: args[0], Node: args[1], StudyInstanceUids: studyUIDs, Condition: fromQuery,
 					VerifyInstances: verify, Reason: reason})
 			})
 			if err != nil {
@@ -206,7 +206,7 @@ never a masked key.`,
 			})
 		}),
 	}
-	cmd.Flags().StringSliceVar(&studies, "study", nil, "a Study Instance UID as the node holds it; repeat, or separate by commas")
+	cmd.Flags().StringSliceVar(&studyUIDs, "study", nil, "a Study Instance UID as the node holds it; repeat, or separate by commas")
 	cmd.Flags().StringVar(&fromQuery, "from-query", "", "a STUDY-level condition, as \"query\" takes; the studies it matches now")
 	cmd.Flags().StringVar(&reason, "reason", "", "why, in your own words, kept with the job (required)")
 	cmd.Flags().BoolVar(&verify, "verify-instances", false, "ask the node for each study's instances and list those the catalog lacks")
@@ -251,7 +251,7 @@ original identifier.`,
 			}
 			defer closeClient()
 			var job *v1.Job
-			studies, more, err := fetchPages(ctx, l, func(ctx context.Context, size int32, token string) ([]*v1.RetrieveStudyReport, string, error) {
+			studyUIDs, more, err := fetchPages(ctx, l, func(ctx context.Context, size int32, token string) ([]*v1.RetrieveStudyReport, string, error) {
 				res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.GetJobReportResponse, error) {
 					return c.Jobs.GetJobReport(ctx, &v1.GetJobReportRequest{Tenant: args[0], Id: args[1], PageSize: size, PageToken: token})
 				})
@@ -264,8 +264,8 @@ original identifier.`,
 			if err != nil {
 				return err
 			}
-			return listOut(a, "studies", studies, more, func() error {
-				return a.write(func(w io.Writer) error { return a.reportTable(w, job, studies) })
+			return listOut(a, "studies", studyUIDs, more, func() error {
+				return a.write(func(w io.Writer) error { return a.reportTable(w, job, studyUIDs) })
 			})
 		}),
 	}
@@ -276,7 +276,7 @@ original identifier.`,
 // reportTable writes a retrieve job's state and its studies as a table, and
 // each study's detail, files of another study refused, what a masked key
 // is not shown, quarantine reasons and missing instances under it.
-func (a *app) reportTable(w io.Writer, job *v1.Job, studies []*v1.RetrieveStudyReport) error {
+func (a *app) reportTable(w io.Writer, job *v1.Job, studyUIDs []*v1.RetrieveStudyReport) error {
 	if _, err := fmt.Fprintf(w, "job %s is %s", output.Clean(job.GetId()), output.JobState(job.GetState())); err != nil {
 		return err
 	}
@@ -289,15 +289,15 @@ func (a *app) reportTable(w io.Writer, job *v1.Job, studies []*v1.RetrieveStudyR
 		return err
 	}
 	num := func(n int64) string { return strconv.FormatInt(n, 10) }
-	rows := make([][]string, 0, len(studies))
-	for _, s := range studies {
+	rows := make([][]string, 0, len(studyUIDs))
+	for _, s := range studyUIDs {
 		expected := "?"
 		if s.GetExpected() >= 0 {
 			expected = num(s.GetExpected())
 		}
 		filed := "-"
-		if s.GetSubjectLabel() != "" {
-			filed = output.Clean(s.GetSubjectLabel()) + "/" + output.Clean(s.GetSessionLabel())
+		if s.GetPatientLabel() != "" {
+			filed = output.Clean(s.GetPatientLabel()) + "/" + output.Clean(s.GetStudyLabel())
 		}
 		mark := ""
 		if s.GetDiffers() {
@@ -313,7 +313,7 @@ func (a *app) reportTable(w io.Writer, job *v1.Job, studies []*v1.RetrieveStudyR
 		"RECEIVED", "ARCHIVED", "DUPLICATE", "QUARANTINED", "MISSING", ""}, rows); err != nil {
 		return err
 	}
-	for _, s := range studies {
+	for _, s := range studyUIDs {
 		if s.GetDetail() != "" {
 			if _, err := fmt.Fprintf(w, "study %d: %s\n", s.GetUnit(), output.Clean(s.GetDetail())); err != nil {
 				return err

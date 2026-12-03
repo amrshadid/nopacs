@@ -15,32 +15,32 @@ import (
 )
 
 // Object names one archived object a read opens: where the catalog places
-// it, and the scan it belongs to, which says what replicas hold it.
+// it, and the series it belongs to, which says what replicas hold it.
 type Object struct {
-	// Storage is the storage the catalog places the object on, its scan's
+	// Storage is the storage the catalog places the object on, its series'
 	// primary; Key is its key there, the same on every replica.
 	Storage, Key string
-	// SOPInstanceUID is the instance the object holds; empty for a scan's
+	// SOPInstanceUID is the instance the object holds; empty for a series'
 	// metadata file.
 	SOPInstanceUID string
-	// SeriesUID names the object's scan when the reader knows it; Path
+	// SeriesUID names the object's series when the reader knows it; Path
 	// otherwise, looked up only when the read turns from the primary.
 	SeriesUID string
 	Path      label.Path
 	// Damaged says a scrub found the primary's object missing or not what
-	// was archived (tenant.ScanInstance.Damaged): a replica in step is read
+	// was archived (tenant.SeriesInstance.Damaged): a replica in step is read
 	// instead, and the primary not at all.
 	Damaged bool
 	// SHA256 is the SHA-256 of the whole object the catalog keeps, for a
-	// scan's metadata file whose digest it keeps
-	// (tenant.CatalogScan.SidecarSHA256); zero when the reader knows none,
+	// series' metadata file whose digest it keeps
+	// (tenant.CatalogSeries.SidecarSHA256); zero when the reader knows none,
 	// and then the object is not checked here (checkFile).
 	SHA256 tenant.SHA256
 }
 
-// InstanceObject returns the object of the instance in, of the scan whose
+// InstanceObject returns the object of the instance in, of the series whose
 // series is seriesUID (empty when not known) and whose labels are path.
-func InstanceObject(in tenant.ScanInstance, seriesUID string, path label.Path) Object {
+func InstanceObject(in tenant.SeriesInstance, seriesUID string, path label.Path) Object {
 	return Object{Storage: in.Storage, Key: in.Key, SOPInstanceUID: in.SOPInstanceUID, SeriesUID: seriesUID, Path: path, Damaged: in.Damaged}
 }
 
@@ -51,11 +51,11 @@ type Opened struct {
 	Body io.ReadCloser
 	// Storage names the storage that serves the read; Replica says it is
 	// a replica of the object's storage rather than the storage itself.
-	Storage string
-	Replica bool
-	store   blob.Store
-	obj     Object
-	series  string
+	Storage   string
+	Replica   bool
+	store     blob.Store
+	obj       Object
+	seriesUID string
 }
 
 // recordTimeout bounds the write of a replica's damage, made after the
@@ -70,8 +70,8 @@ const recordTimeout = 10 * time.Second
 // all), is not found, is not online (blob.ErrNotOnline), or its storage
 // does not answer (fault.Unavailable, judged by the error's kind, never its
 // text). A replica is read only when the tenant's database says it is in
-// step for the object's scan at the catalog's manifest digest now, so a
-// replica that has not yet copied the scan's latest change is never read.
+// step for the object's series at the catalog's manifest digest now, so a
+// replica that has not yet copied the series' latest change is never read.
 // Replicas are tried in order of name, each opened once; nothing is tried
 // again within one call. When no replica serves it, the error is the
 // primary's, as a read with no replica answers, or ErrMarked for an object
@@ -153,7 +153,7 @@ func (s *Stores) stat(ctx context.Context, obj Object, record bool) (blob.Info, 
 	if err != nil && other != nil && !obj.Damaged && errors.Is(err, ErrOtherFile) {
 		// The primary keeps another file than the catalog's digest names and
 		// no replica in step serves the catalog's: the primary's file is
-		// answered, as before digests were kept. A reception into the scan
+		// answered, as before digests were kept. A reception into the series
 		// puts its next file before it commits, so the primary holds a file
 		// newer than the catalog's for a moment, and a read then is not data
 		// loss.
@@ -173,7 +173,7 @@ func (s *Stores) Readable(ctx context.Context, obj Object) error {
 	if !obj.Damaged {
 		return nil
 	}
-	o := Opened{obj: obj, series: obj.SeriesUID}
+	o := Opened{obj: obj, seriesUID: obj.SeriesUID}
 	names, err := s.inStep(ctx, &o)
 	if err != nil || len(names) == 0 {
 		return ErrMarked
@@ -208,7 +208,7 @@ func (s *Stores) Mismatch(ctx context.Context, o Opened, err error) error {
 // as Open says, and answers which served it. A replica in step that answers
 // not found is recorded as its damage only when record is set.
 func (s *Stores) serve(ctx context.Context, obj Object, record bool, try func(blob.Store) error) (Opened, error) {
-	o := Opened{obj: obj, series: obj.SeriesUID}
+	o := Opened{obj: obj, seriesUID: obj.SeriesUID}
 	first := ErrMarked
 	if !obj.Damaged {
 		st, err := s.Get(ctx, obj.Storage)
@@ -262,7 +262,7 @@ func (s *Stores) serve(ctx context.Context, obj Object, record bool, try func(bl
 					size = &other.size
 				}
 				cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), recordTimeout)
-				_ = s.recordDamage(cctx, Opened{Storage: name, Replica: true, obj: obj, series: o.series}, size) // The read fails over or fails as it would; a record that fails is found again by the next read or scrub.
+				_ = s.recordDamage(cctx, Opened{Storage: name, Replica: true, obj: obj, seriesUID: o.seriesUID}, size) // The read fails over or fails as it would; a record that fails is found again by the next read or scrub.
 				cancel()
 			}
 			continue
@@ -332,25 +332,25 @@ func turns(ctx context.Context, err error) bool {
 	return errors.Is(err, blob.ErrNotOnline) || errors.Is(err, ErrOtherFile)
 }
 
-// inStep returns the replicas in step for o's scan now, by name, without
-// the object's own storage, finding the scan's series from its labels when
+// inStep returns the replicas in step for o's series now, by name, without
+// the object's own storage, finding the series' Series Instance UID from its labels when
 // the reader did not know it.
 func (s *Stores) inStep(ctx context.Context, o *Opened) ([]string, error) {
 	if s.replicas == nil {
 		return nil, nil
 	}
-	if o.series == "" {
-		sc, err := s.replicas.CatalogScan(ctx, o.obj.Path)
+	if o.seriesUID == "" {
+		sc, err := s.replicas.CatalogSeries(ctx, o.obj.Path)
 		if err != nil {
 			return nil, err
 		}
-		o.series = sc.SeriesUID
+		o.seriesUID = sc.SeriesUID
 	}
-	in, err := s.replicas.InStepReplicas(ctx, []string{o.series})
+	in, err := s.replicas.InStepReplicas(ctx, []string{o.seriesUID})
 	if err != nil {
 		return nil, err
 	}
-	names := slices.Sorted(slices.Values(in[o.series]))
+	names := slices.Sorted(slices.Values(in[o.seriesUID]))
 	return slices.DeleteFunc(names, func(n string) bool { return n == o.obj.Storage }), nil
 }
 
@@ -358,15 +358,15 @@ func (s *Stores) inStep(ctx context.Context, o *Opened) ([]string, error) {
 // holding size bytes that are not the catalog's, when the catalog says the
 // replica must hold that object now.
 //
-// An instance's object is recorded, and a scan's metadata file only when
+// An instance's object is recorded, and a series' metadata file only when
 // the catalog keeps its digest (Object.SHA256): the replicator then puts
 // the file against that digest, so a replica in step holds it, and one
 // missing or other there is its damage. A metadata file with no digest is
-// not recorded (a scan archived before metadata files were written has
+// not recorded (a series archived before metadata files were written has
 // none anywhere, and nothing says which file a replica must hold); a
 // scrub, which reads every object of the copy, says what is. Recording it
-// would mark the scan damaged on the replica after each copy and turn off
-// its reads for every instance of the scan.
+// would mark the series damaged on the replica after each copy and turn off
+// its reads for every instance of the series.
 //
 // A metadata file is recorded only while the catalog still keeps the
 // digest the reader read it against: a pass that rewrites the file records
@@ -382,14 +382,14 @@ func (s *Stores) inStep(ctx context.Context, o *Opened) ([]string, error) {
 // nothing; the next read or scrub finds a real damage again.
 func (s *Stores) recordDamage(ctx context.Context, o Opened, size *int64) error {
 	if o.obj.SOPInstanceUID == "" {
-		if o.obj.SHA256.IsZero() || o.series == "" || o.obj.Path == (label.Path{}) {
+		if o.obj.SHA256.IsZero() || o.seriesUID == "" || o.obj.Path == (label.Path{}) {
 			return nil
 		}
-		if sc, err := s.replicas.CatalogScan(ctx, o.obj.Path); err != nil || sc.SeriesUID != o.series ||
+		if sc, err := s.replicas.CatalogSeries(ctx, o.obj.Path); err != nil || sc.SeriesUID != o.seriesUID ||
 			sc.SidecarSHA256 != o.obj.SHA256 {
 			return nil
 		}
-		_, err := s.replicas.RecordReplicaDamage(ctx, tenant.ReplicaDamageRecord{Replica: o.Storage, SeriesUID: o.series,
+		_, err := s.replicas.RecordReplicaDamage(ctx, tenant.ReplicaDamageRecord{Replica: o.Storage, SeriesUID: o.seriesUID,
 			Damage: tenant.ReplicaDamage{FoundSize: size, Found: s.now()}})
 		return err
 	}
@@ -401,7 +401,7 @@ func (s *Stores) recordDamage(ctx context.Context, o Opened, size *int64) error 
 	if in, err := s.replicas.HeldInstance(ctx, o.obj.Path, o.obj.SOPInstanceUID); err != nil || in.Key != o.obj.Key {
 		return nil
 	}
-	_, err = s.replicas.RecordReplicaDamage(ctx, tenant.ReplicaDamageRecord{Replica: o.Storage, SeriesUID: o.series,
+	_, err = s.replicas.RecordReplicaDamage(ctx, tenant.ReplicaDamageRecord{Replica: o.Storage, SeriesUID: o.seriesUID,
 		Damage: tenant.ReplicaDamage{SOPInstanceUID: o.obj.SOPInstanceUID, Revision: rev, FoundSize: size, Found: s.now()}})
 	return err
 }

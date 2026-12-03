@@ -11,13 +11,13 @@ import (
 	"github.com/amrshadid/nopacs/internal/testkit/fakeserver"
 )
 
-// retentionSetup is a tenant with a storage, and two sessions due, one held.
+// retentionSetup is a tenant with a storage, and two studies due, one held.
 func retentionSetup(f *fakeserver.Server) {
 	addTenants(f, 1)
 	f.CreateStorage("t000", &v1.Storage{Name: "main"})
-	f.AddDueSession("t000", &v1.DueSession{SubjectLabel: "sub-1", SessionLabel: "ses-1", Rule: "seven-years", Action: v1.RetentionAction_RETENTION_ACTION_DELETE,
+	f.AddDueStudy("t000", &v1.DueStudy{PatientLabel: "pat-1", StudyLabel: "stu-1", Rule: "seven-years", Action: v1.RetentionAction_RETENTION_ACTION_DELETE,
 		DueTime: timestamppb.New(fixedNow.AddDate(0, -1, 0)), Instances: 120, Bytes: 50 << 20})
-	f.AddDueSession("t000", &v1.DueSession{SubjectLabel: "sub-2", SessionLabel: "ses-1", Rule: "seven-years", Action: v1.RetentionAction_RETENTION_ACTION_DELETE,
+	f.AddDueStudy("t000", &v1.DueStudy{PatientLabel: "pat-2", StudyLabel: "stu-1", Rule: "seven-years", Action: v1.RetentionAction_RETENTION_ACTION_DELETE,
 		DueTime: timestamppb.New(fixedNow.AddDate(0, -1, 0)), Held: true, Instances: 3, Bytes: 1024})
 }
 
@@ -43,7 +43,7 @@ func TestRetentionRulesAddChangeRemove(t *testing.T) {
 		r.key("enter", "enter", "i")
 		r.expect("Retention rules of t000", "no rule yet")
 		addSevenYears(r)
-		r.expect("Retention rules of t000", "retention rule seven-years added", "seven-years", "every session", "7y", "10y", "delete")
+		r.expect("Retention rules of t000", "retention rule seven-years added", "seven-years", "every study", "7y", "10y", "delete")
 
 		// A change: the form holds what the rule has; the dispose period moves.
 		r.key("e")
@@ -97,25 +97,25 @@ func TestDisposeShowsItsPreviewAndNeedsTheRuleNameTyped(t *testing.T) {
 		r.key("x")
 		r.expect("Dispose of what is due under seven-years", "Nothing is deleted until you confirm it there")
 		r.key("enter")
-		r.expect("say why the sessions are disposed of")
+		r.expect("say why the studies are disposed of")
 		if r.calls("Dispose") != 0 {
 			t.Fatalf("a preview was asked for with no reason")
 		}
 		r.typeText("retention period over")
 		r.key("enter")
 		r.expect("Dispose under seven-years", "─ Disposal ")
-		r.expectWhole("1 listed", "1 held and", "dp.seven-years.1", "sub-1/ses-1")
-		r.expectRow("Sessions", "1 listed")
+		r.expectWhole("1 listed", "1 held and", "dp.seven-years.1", "pat-1/stu-1")
+		r.expectRow("Studies", "1 listed")
 		r.expectRow("Confirm token", "dp.seven-years.1")
-		r.refuse("sub-2")
+		r.refuse("pat-2")
 		if got := r.calls("Dispose"); got != 1 {
 			t.Fatalf("Dispose was called %d times for the preview, want 1", got)
 		}
 
-		// A session falls due after the preview: the server refuses its token.
+		// A study falls due after the preview: the server refuses its token.
 		r.key("c")
-		r.expect("Delete 1 sessions under seven-years", "exactly the sessions the preview listed")
-		r.fake.AddDueSession("t000", &v1.DueSession{SubjectLabel: "sub-3", SessionLabel: "ses-1", Rule: "seven-years", DueTime: timestamp(-1)})
+		r.expect("Delete 1 studies under seven-years", "exactly the studies the preview listed")
+		r.fake.AddDueStudy("t000", &v1.DueStudy{PatientLabel: "pat-3", StudyLabel: "stu-1", Rule: "seven-years", DueTime: timestamp(-1)})
 		r.key("enter")
 		r.expect("not done: type seven-years exactly")
 		r.typeText("seven-years")
@@ -133,21 +133,21 @@ func TestDisposeShowsItsPreviewAndNeedsTheRuleNameTyped(t *testing.T) {
 		r.typeText("seven-years")
 		r.key("enter")
 		r.expect("Retention rules of t000", "disposal queued as job job_1")
-		if dj := r.fake.Job("t000", "job_1").GetDispose(); dj.GetRule() != "seven-years" || dj.GetReason() != "retention period over" || dj.GetSessions() != 2 {
+		if dj := r.fake.Job("t000", "job_1").GetDispose(); dj.GetRule() != "seven-years" || dj.GetReason() != "retention period over" || dj.GetStudies() != 2 {
 			t.Errorf("the dispose job: %v", dj)
 		}
 	})
 }
 
-// TestDueRowDisposesOnlyItsSession guards the due list's two disposals: x
-// on a row disposes of that session alone (its preview lists it and no
+// TestDueRowDisposesOnlyItsStudy guards the due list's two disposals: x
+// on a row disposes of that study alone (its preview lists it and no
 // other, and the confirmation sends the session with the token), while X
 // still offers the rule's whole due set; the state screen says when the
 // daily pass runs next.
-func TestDueRowDisposesOnlyItsSession(t *testing.T) {
+func TestDueRowDisposesOnlyItsStudy(t *testing.T) {
 	r := newRig(t, 120, 30, func(f *fakeserver.Server) {
 		retentionSetup(f)
-		f.AddDueSession("t000", &v1.DueSession{SubjectLabel: "sub-3", SessionLabel: "ses-1", Rule: "seven-years", Action: v1.RetentionAction_RETENTION_ACTION_DELETE,
+		f.AddDueStudy("t000", &v1.DueStudy{PatientLabel: "pat-3", StudyLabel: "stu-1", Rule: "seven-years", Action: v1.RetentionAction_RETENTION_ACTION_DELETE,
 			DueTime: timestamppb.New(fixedNow.AddDate(0, -1, 0)), Instances: 7, Bytes: 2048})
 		f.SetRetentionStatus("t000", &v1.RetentionStatus{Rules: 1, LastPassTime: timestamppb.New(fixedNow.Add(-time.Hour)),
 			NextPassTime: timestamppb.New(fixedNow.Add(23 * time.Hour))})
@@ -155,44 +155,44 @@ func TestDueRowDisposesOnlyItsSession(t *testing.T) {
 	r.key("enter", "enter", "i")
 	addSevenYears(r)
 	r.key("u")
-	r.expect("Sessions due in t000 under seven-years", "sub-3/ses-1")
+	r.expect("Studies due in t000 under seven-years", "pat-3/stu-1")
 	r.key("down", "down", "X")
 	r.expect("Dispose of what is due under seven-years")
 	r.key("esc")
 	r.key("x")
-	r.expect("Dispose of session sub-3/ses-1 under seven-years", "Only this session is disposed of")
+	r.expect("Dispose of study pat-3/stu-1 under seven-years", "Only this study is disposed of")
 	r.typeText("consent withdrawn")
 	r.key("enter")
-	r.expectRow("Sessions", "1 listed")
-	r.expectWhole("sub-3/ses-1", "dp.seven-years.1.chosen")
-	r.refuse("sub-1/ses-1")
+	r.expectRow("Studies", "1 listed")
+	r.expectWhole("pat-3/stu-1", "dp.seven-years.1.chosen")
+	r.refuse("pat-1/stu-1")
 	r.key("c")
 	r.typeText("seven-years")
 	r.key("enter")
 	r.expect("disposal queued as job job_1")
-	if dj := r.fake.Job("t000", "job_1").GetDispose(); dj.GetSessions() != 1 || dj.GetReason() != "consent withdrawn" {
-		t.Errorf("the dispose job of one session: %v", dj)
+	if dj := r.fake.Job("t000", "job_1").GetDispose(); dj.GetStudies() != 1 || dj.GetReason() != "consent withdrawn" {
+		t.Errorf("the dispose job of one study: %v", dj)
 	}
 	r.key("esc", "t")
 	r.expect("Retention of t000")
 	r.expectRow("Next pass", "2026-11-18 14:00")
 }
 
-// TestDueListAndRetentionClock guards the due sessions, held ones marked, and
+// TestDueListAndRetentionClock guards the due studies, held ones marked, and
 // the clock: the retention state says it is paused, and the confirmation takes
 // the time the person typed with its offset, refusing one that is not a time.
 func TestDueListAndRetentionClock(t *testing.T) {
 	r := newRig(t, 120, 30, func(f *fakeserver.Server) {
 		retentionSetup(f)
-		f.SetRetentionStatus("t000", &v1.RetentionStatus{Rules: 1, SessionsDue: 2, SessionsDueHeld: 1, Paused: true, PauseReason: "clock jumped",
+		f.SetRetentionStatus("t000", &v1.RetentionStatus{Rules: 1, StudiesDue: 2, StudiesDueHeld: 1, Paused: true, PauseReason: "clock jumped",
 			ClockStep: durationpb.New(72 * time.Hour), ActiveHolds: 1})
 	})
 	r.key("enter", "enter", "i")
 	addSevenYears(r)
 	r.key("u")
-	r.expect("Sessions due in t000 under seven-years", "sub-1/ses-1", "sub-2/ses-1", "held", "50.0 MiB")
+	r.expect("Studies due in t000 under seven-years", "pat-1/stu-1", "pat-2/stu-1", "held", "50.0 MiB")
 	r.key("esc", "t")
-	r.expect("Retention of t000", "─ Clock ", "─ Due ", "2 session(s) due", "to dispose ██████████ 1", "held       ██████████ 1")
+	r.expect("Retention of t000", "─ Clock ", "─ Due ", "2 studies due", "to dispose ██████████ 1", "held       ██████████ 1")
 	r.expectRow("State", "○ paused: clock jumped")
 	r.expectRow("Clock step", "3 days")
 	r.expectRow("Active", "1")
@@ -224,8 +224,8 @@ func TestDueListAndRetentionClock(t *testing.T) {
 func TestRetentionClocksShowEveryTenantAndConfirmForAllPaused(t *testing.T) {
 	setup := func(f *fakeserver.Server) {
 		addTenants(f, 3)
-		f.SetRetentionStatus("t000", &v1.RetentionStatus{Rules: 1, SessionsDue: 2, Paused: true, PauseReason: "clock jumped"})
-		f.SetRetentionStatus("t001", &v1.RetentionStatus{Rules: 2, SessionsDue: 5, LastPassTime: timestamp(-3)})
+		f.SetRetentionStatus("t000", &v1.RetentionStatus{Rules: 1, StudiesDue: 2, Paused: true, PauseReason: "clock jumped"})
+		f.SetRetentionStatus("t001", &v1.RetentionStatus{Rules: 2, StudiesDue: 5, LastPassTime: timestamp(-3)})
 		f.SetRetentionStatus("t002", &v1.RetentionStatus{Rules: 1, Paused: true, PauseReason: "clock jumped"})
 	}
 	forSizes(t, func(t *testing.T, w, h int) {
@@ -296,14 +296,14 @@ func TestHoldsPlaceReleaseAndNotServed(t *testing.T) {
 	forSizes(t, func(t *testing.T, w, h int) {
 		r := newRig(t, w, h, func(f *fakeserver.Server) {
 			retentionSetup(f)
-			f.AddHold("t000", &v1.Hold{Id: "hold_a", Target: &v1.HoldTarget{SubjectLabel: "sub-1"}, Reason: "litigation 114", State: v1.HoldState_HOLD_STATE_ACTIVE,
+			f.AddHold("t000", &v1.Hold{Id: "hold_a", Target: &v1.HoldTarget{PatientLabel: "pat-1"}, Reason: "litigation 114", State: v1.HoldState_HOLD_STATE_ACTIVE,
 				PlacedByKeyId: "k1", PlaceTime: timestamp(-5), Storages: []string{"main"}})
 		})
 		r.key("enter", "enter", "l")
-		r.expect("Holds of t000", "hold_a", "sub-1", "active", "litigation 114")
+		r.expect("Holds of t000", "hold_a", "pat-1", "active", "litigation 114")
 		r.key("enter")
 		r.expect("Hold hold_a")
-		r.expectRow("Covers", "sub-1")
+		r.expectRow("Covers", "pat-1")
 		r.expectRow("Reason", "litigation 114")
 		r.expectWhole("─ Record on the storages ", "main")
 		r.key("esc")
@@ -312,7 +312,7 @@ func TestHoldsPlaceReleaseAndNotServed(t *testing.T) {
 		r.key("p")
 		r.expect("Place a hold in t000")
 		r.key("tab")
-		r.typeText("sub-2")
+		r.typeText("pat-2")
 		r.key("tab")
 		r.typeText("audit")
 		r.key("enter")

@@ -50,8 +50,8 @@ func adminMaster(t *testing.T, id string) master.Store {
 // TestAPersonsDisposalStopsWhenItsKeyIsDemoted guards a person's dispose
 // job against the key that confirmed it: an admin queues a disposal, then
 // loses the admin role on the tenant before the runner reaches it; the
-// session's delete is refused in its own transaction, nothing is deleted,
-// and the job ends failed with the reason, its session left without an
+// study's delete is refused in its own transaction, nothing is deleted,
+// and the job ends failed with the reason, its study left without an
 // outcome, rather than deleting in the name of a key that may no longer.
 func TestAPersonsDisposalStopsWhenItsKeyIsDemoted(t *testing.T) {
 	r, _ := disposalRig(t, "MR_small.dcm")
@@ -61,8 +61,8 @@ func TestAPersonsDisposalStopsWhenItsKeyIsDemoted(t *testing.T) {
 	later := time.Now().Add(72 * time.Hour)
 	r.w.now = func() time.Time { return time.Now().Add(72 * time.Hour) }
 	p, err := r.db.PreviewDisposal(r.ctx, "trial7", 100, later)
-	if err != nil || len(p.Sessions) != 1 {
-		t.Fatalf("the preview lists %+v (%v), want the one session", p.Sessions, err)
+	if err != nil || len(p.Studies) != 1 {
+		t.Fatalf("the preview lists %+v (%v), want the one study", p.Studies, err)
 	}
 	if _, _, _, err := r.db.QueueDispose(r.ctx, tenant.DisposeQueue{ID: "jdispose00001", Rule: "trial7", Reason: "the trial ended",
 		Confirm: p.Confirm, KeyID: key, Now: later}, r.audit(), nil); err != nil {
@@ -84,8 +84,8 @@ func TestAPersonsDisposalStopsWhenItsKeyIsDemoted(t *testing.T) {
 	if dj.Job.State != tenant.JobFailed || !strings.Contains(dj.Job.Reason, master.RefusedNoRole) {
 		t.Fatalf("the disposal of a key demoted is %s (%q), want failed for the key's lost role", dj.Job.State, dj.Job.Reason)
 	}
-	if s := dj.Sessions[0]; s.Outcome != "" || s.Correction != "" {
-		t.Fatalf("the session of a disposal stopped is %+v, want no outcome and no delete", s)
+	if s := dj.Studies[0]; s.Outcome != "" || s.Correction != "" {
+		t.Fatalf("the study of a disposal stopped is %+v, want no outcome and no delete", s)
 	}
 	cs, _, err := r.db.ListCorrections(r.ctx, tenant.CorrectionFilter{}, master.Page{Limit: 10})
 	if err != nil || len(cs) != 0 {

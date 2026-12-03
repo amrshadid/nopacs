@@ -55,7 +55,7 @@ func TestStorageRemovalRacesIdentifyAndCommit(t *testing.T) {
 		atOnce(2, func(i int) {
 			if i == 0 {
 				_, identify = e.stores[0].StepReception(e.ctx, tenant.ReceptionStep{ID: r.ID, From: reception.Complete, Event: reception.Identify,
-					At: cT0, SubjectLabel: "sub-01", SessionLabel: "ses-" + r.ID, Storage: name}, hook)
+					At: cT0, PatientLabel: "pat-01", StudyLabel: "stu-" + r.ID, Storage: name}, hook)
 				return
 			}
 			if move {
@@ -88,8 +88,8 @@ func TestStorageRemovalRacesIdentifyAndCommit(t *testing.T) {
 	for round := range 20 {
 		name := fmt.Sprintf("c%03d", round)
 		e.storage(name)
-		study := cUID(1, 1000+round)
-		r, fs := e.identified("a", study, name, "sub-01", "ses-"+study, func(r tenant.Reception) []tenant.ReceivedFile {
+		studyUID := cUID(1, 1000+round)
+		r, fs := e.identified("a", studyUID, name, "pat-01", "stu-"+studyUID, func(r tenant.Reception) []tenant.ReceivedFile {
 			return []tenant.ReceivedFile{cFile(r, 1000+round, 100000+round)}
 		})
 		_, err := e.p().ClaimInstances(e.ctx, r.ID, []tenant.InstanceClaim{claimOfFile(fs[0])}, cT0, nil)
@@ -97,7 +97,7 @@ func TestStorageRemovalRacesIdentifyAndCommit(t *testing.T) {
 		var commit, remove error
 		atOnce(2, func(i int) {
 			if i == 0 {
-				_, commit = e.stores[0].CommitScan(e.ctx, scanCommit(r, "sub-01", "ses-"+study, "scan-1", name, fs))
+				_, commit = e.stores[0].CommitSeries(e.ctx, seriesCommit(r, "pat-01", "stu-"+studyUID, "ser-1", name, fs))
 			} else {
 				_, remove = e.stores[1].DeleteStorage(e.ctx, name, e.audit(), nil)
 			}
@@ -181,7 +181,7 @@ func TestStorageMoveWaitsForIdentify(t *testing.T) {
 	go func() {
 		var once sync.Once
 		_, err := e.p().StepReception(e.ctx, tenant.ReceptionStep{ID: r.ID, From: reception.Complete, Event: reception.Identify,
-			At: cT0.Add(2 * time.Minute), SubjectLabel: "sub-01", SessionLabel: "ses-01", Storage: "store"},
+			At: cT0.Add(2 * time.Minute), PatientLabel: "pat-01", StudyLabel: "stu-01", Storage: "store"},
 			func(context.Context, tenant.Reception, tenant.Reception) error {
 				once.Do(func() {
 					close(inside)

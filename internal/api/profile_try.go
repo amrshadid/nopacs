@@ -157,7 +157,7 @@ type trialInput struct {
 	receiver *tenant.Receiver
 	// study is the Study Instance UID a held file's record names, as the
 	// catalog would hold it; "" for a file sent with the request.
-	study string
+	studyUID string
 }
 
 // trialReception checks the reception a request gives its sent files.
@@ -235,7 +235,7 @@ func (c *core) heldInput(ctx context.Context, tenantName string, p tenant.Pipeli
 	if err != nil {
 		return trialInput{}, err
 	}
-	in := trialInput{record: f.ID, file: b, study: f.StudyUID, received: engine.Reception{
+	in := trialInput{record: f.ID, file: b, studyUID: f.StudyUID, received: engine.Reception{
 		Receiver: f.Receiver, CallingAETitle: f.Caller.CallingAETitle, CalledAETitle: f.Caller.CalledAETitle}}
 	rcv, err := p.Receiver(ctx, f.Receiver)
 	switch {

@@ -42,10 +42,10 @@ type countingDB struct {
 	writes atomic.Int64
 }
 
-// ClaimReplicaScans counts, then claims.
-func (c *countingDB) ClaimReplicaScans(ctx context.Context, owner string, now time.Time, lease time.Duration, limit int) ([]tenant.ReplicaClaim, error) {
+// ClaimReplicaSeries counts, then claims.
+func (c *countingDB) ClaimReplicaSeries(ctx context.Context, owner string, now time.Time, lease time.Duration, limit int) ([]tenant.ReplicaClaim, error) {
 	c.writes.Add(1)
-	return c.countedParts.ClaimReplicaScans(ctx, owner, now, lease, limit)
+	return c.countedParts.ClaimReplicaSeries(ctx, owner, now, lease, limit)
 }
 
 // ClaimWork counts, then claims.
@@ -483,7 +483,7 @@ func TestAFencedDatabaseRefusesEveryWorkWrite(t *testing.T) {
 	f.refuse.Store(true)
 	db := fenceDB(r.db, f.check)
 	now := time.Now()
-	found := tenant.HoldFound{ID: mustCorrectionID(t), Target: tenant.HoldTarget{Subject: "sub-07"}, Reason: "kept by the record", Placed: now,
+	found := tenant.HoldFound{ID: mustCorrectionID(t), Target: tenant.HoldTarget{Patient: "pat-07"}, Reason: "kept by the record", Placed: now,
 		Storage: "main", Now: now}
 	writes := map[string]func() error{
 		"hold adopted": func() error {
@@ -503,7 +503,7 @@ func TestAFencedDatabaseRefusesEveryWorkWrite(t *testing.T) {
 			return err
 		},
 		"hold records owed again": func() error { _, err := db.OweHoldRecordsNotSealedUnder(r.ctx, 2); return err },
-		"replica claim":           func() error { _, err := db.ClaimReplicaScans(r.ctx, "w-1", now, time.Minute, 1); return err },
+		"replica claim":           func() error { _, err := db.ClaimReplicaSeries(r.ctx, "w-1", now, time.Minute, 1); return err },
 		"repair claim": func() error {
 			_, err := db.ClaimWork(r.ctx, string(tenant.JobRepair), "w-1", now, time.Minute)
 			return err

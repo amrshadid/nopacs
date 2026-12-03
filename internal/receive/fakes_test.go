@@ -98,7 +98,7 @@ func (f *faultyStorage) setStall() func() {
 // port over the real driver.
 type faultyDB struct {
 	tenant.Pipeline
-	// commitFails fails that many next CommitScan calls as Unavailable.
+	// commitFails fails that many next CommitSeries calls as Unavailable.
 	commitFails atomic.Int64
 	// claimFails fails that many next ClaimInstances calls.
 	claimFails atomic.Int64
@@ -138,11 +138,11 @@ func (d *faultyDB) AddReceivedFiles(ctx context.Context, files []tenant.Received
 	return d.Pipeline.AddReceivedFiles(ctx, files, at, fence)
 }
 
-func (d *faultyDB) CommitScan(ctx context.Context, c tenant.ScanCommit) (tenant.Scan, error) {
+func (d *faultyDB) CommitSeries(ctx context.Context, c tenant.SeriesCommit) (tenant.Series, error) {
 	if d.commitFails.Add(-1) >= 0 {
-		return tenant.Scan{}, fault.New(fault.Unavailable, "the test database refuses this commit")
+		return tenant.Series{}, fault.New(fault.Unavailable, "the test database refuses this commit")
 	}
-	return d.Pipeline.CommitScan(ctx, c)
+	return d.Pipeline.CommitSeries(ctx, c)
 }
 
 func (d *faultyDB) ClaimInstances(ctx context.Context, id string, files []tenant.InstanceClaim, now time.Time, fence *tenant.WorkFence) ([]tenant.Duplicate, error) {

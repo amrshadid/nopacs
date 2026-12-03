@@ -216,9 +216,9 @@ const (
 	// a crash (ClaimInstances only). The file goes on to the storage.
 	ClaimedBefore
 	// ArchivedBefore is the UID held, with the same checksum, by this same
-	// reception: a commit of its scan happened before a crash, and the step
+	// reception: a commit of its series happened before a crash, and the step
 	// is running again (ClaimInstances only). The file is archived already
-	// and counted so (CommitScan counted it): it is neither written again
+	// and counted so (CommitSeries counted it): it is neither written again
 	// nor counted duplicate.
 	ArchivedBefore
 )

@@ -172,7 +172,7 @@ func value(r map[string]map[string]any, key string) string {
 }
 
 // uids are the UIDs of a file of the corpus.
-type uids struct{ study, series, sop string }
+type uids struct{ studyUID, seriesUID, sop string }
 
 // uidsOfFile reads the UIDs of a file.
 func uidsOfFile(t testing.TB, b []byte) uids {

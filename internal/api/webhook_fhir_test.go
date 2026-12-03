@@ -54,7 +54,7 @@ func TestFHIRWebhookMark(t *testing.T) {
 		{name: "a marked webhook's URL by the tenant's admin", as: f.lab1Admin, call: update(&v1.Webhook{Name: "fhir", Url: base + "2"}, "url"),
 			code: connect.CodePermissionDenied, msg: "allow_identified"},
 		{name: "a marked webhook's types by the tenant's admin", as: f.lab1Admin,
-			call: update(&v1.Webhook{Name: "fhir", EventTypes: []v1.EventType{v1.EventType_EVENT_TYPE_SESSION_SETTLED}}, "event_types")},
+			call: update(&v1.Webhook{Name: "fhir", EventTypes: []v1.EventType{v1.EventType_EVENT_TYPE_STUDY_SETTLED}}, "event_types")},
 		{name: "a marked webhook's URL by the local operator", as: local, call: update(&v1.Webhook{Name: "fhir", Url: base + "2"}, "url")},
 		{name: "marked on the installation", as: local, call: func(c clients) outcome {
 			return call(c.webhooks.CreateWebhook, &v1.CreateWebhookRequest{Name: "inst", Url: base, AllowIdentified: true})
@@ -88,7 +88,7 @@ func TestFHIRWebhookFields(t *testing.T) {
 		{name: "a FHIR server of events", as: f.lab1Admin, call: createFHIRWebhook("lab1", "fhir", base, events, server, ""), code: connect.CodeInvalidArgument, msg: "fhir_imagingstudy"},
 		{name: "a FHIR server's query", as: f.lab1Admin, call: createFHIRWebhook("lab1", "fhir", base+"?a=b", fhirFmt, server, ""), code: connect.CodeInvalidArgument, msg: "query"},
 		{name: "a FHIR body of job steps", as: f.lab1Admin, call: createFHIRWebhook("lab1", "fhir", base, fhirFmt, notify, "", v1.EventType_EVENT_TYPE_JOB_STEP),
-			code: connect.CodeInvalidArgument, msg: "session_settled"},
+			code: connect.CodeInvalidArgument, msg: "study_settled"},
 		{name: "a credential for a notification", as: f.lab1Admin, call: createFHIRWebhook("lab1", "fhir", base, fhirFmt, notify, fhirToken),
 			code: connect.CodeInvalidArgument, msg: "credential"},
 		{name: "a credential of control bytes", as: f.lab1Admin, call: createFHIRWebhook("lab1", "fhir", base, fhirFmt, server, "a\nb"),

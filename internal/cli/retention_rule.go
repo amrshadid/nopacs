@@ -22,11 +22,11 @@ var retentionActionNames = []string{"review", "delete"}
 func (a *app) newRetentionRule() *cobra.Command {
 	return group("rule", "Create, update, delete, list and show a tenant's retention rules",
 		`A rule has a name, which is its id and never changes, a selector (every
-session of the tenant, or those archived through one receiver, one route of it,
-or one primary storage), a period to keep sessions at least, a period after
+study of the tenant, or those archived through one receiver, one route of it,
+or one primary storage), a period to keep studies at least, a period after
 which they are due, and an action. Periods are whole years and days counted from
-a session's start: 7y, 90d or 2y90d. Of the rules that match a session, the
-latest keep and the earliest dispose apply, and the session is deleted by a
+a study's start: 7y, 90d or 2y90d. Of the rules that match a study, the
+latest keep and the earliest dispose apply, and the study is deleted by a
 rule's action only when every rule whose dispose period matches it says delete.
 
 Every change of a rule applies at once, and what it would make due sooner is
@@ -44,16 +44,16 @@ type ruleDefFlags struct {
 // add registers the flags on a command.
 func (f *ruleDefFlags) add(cmd *cobra.Command) {
 	fl := cmd.Flags()
-	fl.StringVar(&f.receiver, "receiver", "", "match the sessions archived through this receiver; empty for every session")
-	fl.StringVar(&f.route, "route", "", "with --receiver: match only the scans archived by this route of it")
-	fl.StringVar(&f.storage, "storage", "", "match the sessions archived first to this primary storage (not with --receiver)")
-	fl.StringVar(&f.keep, "keep-at-least", "", `how long a matched session is kept at least, such as 7y or 90d; "none" for no minimum`)
-	fl.StringVar(&f.dispose, "dispose-after", "", `how long after its start a matched session is due, such as 10y; not shorter than --keep-at-least; "none" to only keep`)
-	fl.StringVar(&f.action, "action", "", "what is done with due sessions: review (list them for a person, the default) or delete (the daily pass deletes them)")
+	fl.StringVar(&f.receiver, "receiver", "", "match the studies archived through this receiver; empty for every study")
+	fl.StringVar(&f.route, "route", "", "with --receiver: match only the series archived by this route of it")
+	fl.StringVar(&f.storage, "storage", "", "match the studies archived first to this primary storage (not with --receiver)")
+	fl.StringVar(&f.keep, "keep-at-least", "", `how long a matched study is kept at least, such as 7y or 90d; "none" for no minimum`)
+	fl.StringVar(&f.dispose, "dispose-after", "", `how long after its start a matched study is due, such as 10y; not shorter than --keep-at-least; "none" to only keep`)
+	fl.StringVar(&f.action, "action", "", "what is done with due studies: review (list them for a person, the default) or delete (the daily pass deletes them)")
 	_ = cmd.RegisterFlagCompletionFunc("action", cobra.FixedCompletions(retentionActionNames, cobra.ShellCompDirectiveNoFileComp))
 }
 
-// selector builds the rule's selector from the flags; nil for every session.
+// selector builds the rule's selector from the flags; nil for every study.
 func (f *ruleDefFlags) selector() *v1.RetentionSelector {
 	if f.receiver == "" && f.route == "" && f.storage == "" {
 		return nil
@@ -92,7 +92,7 @@ func (a *app) ruleDetails(r *v1.RetentionRule) []output.Pair {
 		{Label: "Keep at least", Value: output.RetentionPeriod(r.GetKeepAtLeast())},
 		{Label: "Due after", Value: output.RetentionPeriod(r.GetDisposeAfter())},
 		{Label: "Action", Value: output.RetentionAction(r.GetAction())},
-		{Label: "Sessions due now", Value: strconv.FormatInt(r.GetSessionsDue(), 10)},
+		{Label: "Studies due now", Value: strconv.FormatInt(r.GetStudiesDue(), 10)},
 		{Label: "Created", Value: a.when(r.GetCreateTime())},
 		{Label: "Changed", Value: a.when(r.GetUpdateTime())},
 		{Label: "Etag", Value: output.Dash(r.GetEtag())},
@@ -124,7 +124,7 @@ is never a selector's storage, since nothing is archived to it first.
 
 --test-only saves nothing: it shows what the rule would make due now and in
 each of the next 12 months, beside the same as the rules stand, how many
-sessions the notice would hold back and until when, and the first sessions
+studies the notice would hold back and until when, and the first studies
 whose due time it would move.`,
 		Example: `  nopacs retention rule create lab1 seven-years --keep-at-least 7y --dispose-after 10y --action review
   nopacs retention rule create lab1 trial-end --dispose-after 2y --action delete --test-only
@@ -184,7 +184,7 @@ func (a *app) newRuleUpdate() *cobra.Command {
 		Long: `Change the fields of a rule that the flags name, and no other. A period given as
 "none" removes it. The selector is changed as a whole: give any of --receiver,
 --route and --storage and the selector becomes exactly what is given, and
---receiver "" returns the rule to every session. The change applies at once, and
+--receiver "" returns the rule to every study. The change applies at once, and
 what it would make due sooner is held back for the tenant's notice.
 
 --test-only saves nothing: it shows what the rule as changed would make due,
@@ -327,7 +327,7 @@ func (a *app) newRuleList() *cobra.Command {
 		Use:   "list <tenant>",
 		Short: "List a tenant's retention rules",
 		Long: `List a tenant's rules ordered by name, with what each matches, its two periods,
-its action and how many sessions are due under it now.`,
+its action and how many studies are due under it now.`,
 		Example: `  nopacs retention rule list lab1
   nopacs retention rule list lab1 --json`,
 		Args: exactArgs(1),
@@ -356,7 +356,7 @@ its action and how many sessions are due under it now.`,
 				rows := make([][]string, 0, len(rules))
 				for _, r := range rules {
 					rows = append(rows, []string{output.Clean(r.GetName()), output.Clean(output.RetentionSelector(r.GetSelector())), output.RetentionPeriod(r.GetKeepAtLeast()),
-						output.RetentionPeriod(r.GetDisposeAfter()), output.RetentionAction(r.GetAction()), strconv.FormatInt(r.GetSessionsDue(), 10)})
+						output.RetentionPeriod(r.GetDisposeAfter()), output.RetentionAction(r.GetAction()), strconv.FormatInt(r.GetStudiesDue(), 10)})
 				}
 				return a.write(func(w io.Writer) error {
 					return output.Table(w, a.style(), []string{"NAME", "MATCHES", "KEEP AT LEAST", "DUE AFTER", "ACTION", "DUE NOW"}, rows)
@@ -373,7 +373,7 @@ func (a *app) newRuleShow() *cobra.Command {
 	return &cobra.Command{
 		Use:   "show <tenant> <name>",
 		Short: "Show one retention rule",
-		Long: `Show one rule: what it matches, its periods and action, the sessions due under it
+		Long: `Show one rule: what it matches, its periods and action, the studies due under it
 now, when it was added and last changed, and, while a change of it is held back
 by the tenant's notice, until when.`,
 		Example: `  nopacs retention rule show lab1 seven-years`,

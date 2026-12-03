@@ -53,7 +53,7 @@ func (c *receiverCache) get(ctx context.Context, name string) (tenant.Receiver, 
 }
 
 // receptionKey is one study at one receiver.
-type receptionKey struct{ receiver, study string }
+type receptionKey struct{ receiver, studyUID string }
 
 // receptionCache keeps the reception each study at each receiver is
 // receiving into, so a file does not cost a write to find it. An entry is

@@ -24,8 +24,8 @@ func (a *app) movePreviewDetails(what, to string, p *v1.MovePreview) []output.Pa
 	return []output.Pair{
 		{Label: "Moves", Value: output.Clean(what)},
 		{Label: "Under", Value: output.Clean(to)},
-		{Label: "Sessions", Value: output.Dash(output.Clean(strings.Join(p.GetSessions(), ", ")))},
-		{Label: "Scans", Value: strconv.FormatInt(c.GetScans(), 10)},
+		{Label: "Studies", Value: output.Dash(output.Clean(strings.Join(p.GetStudies(), ", ")))},
+		{Label: "Series", Value: strconv.FormatInt(c.GetSeries(), 10)},
 		{Label: "Instances", Value: strconv.FormatInt(c.GetInstances(), 10)},
 		{Label: "Bytes", Value: strconv.FormatInt(c.GetBytes(), 10)},
 		{Label: "Storages", Value: output.Dash(output.Clean(strings.Join(p.GetStorages(), ", ")))},
@@ -36,8 +36,8 @@ func (a *app) movePreviewDetails(what, to string, p *v1.MovePreview) []output.Pa
 	}
 }
 
-// subjectLabel returns arg as a subject's label, or why it is not one.
-func subjectLabel(arg, what string) (string, error) {
+// patientLabel returns arg as a patient's label, or why it is not one.
+func patientLabel(arg, what string) (string, error) {
 	if err := label.Check(arg); err != nil {
 		return "", fault.New(fault.Invalid, fmt.Sprintf("%s %q is not a label: %s", what, output.Clean(arg), err))
 	}
@@ -87,22 +87,22 @@ func (a *app) newCorrectionMove() *cobra.Command {
 	var reason, to string
 	var preview, rewrite bool
 	cmd := &cobra.Command{
-		Use:   "move <tenant> <subject>/<session> --to <subject> --reason TEXT [--preview] [--rewrite-identity]",
-		Short: "File a session under another subject",
-		Long: `File a session, with its scans, under another subject the tenant holds: a
+		Use:   "move <tenant> <patient>/<study> --to <patient> --reason TEXT [--preview] [--rewrite-identity]",
+		Short: "File a study under another patient",
+		Long: `File a study, with its series, under another patient the tenant holds: a
 study filed under the wrong patient. Every object is copied to its key under the
-other subject, read back and compared by SHA-256, and the session switches at
+other patient, read back and compared by SHA-256, and the study switches at
 once; the old objects stay until the correction is purged after the grace
-period, and "correction undo" files the session back until then. A lookup by
-the old labels answers where the session is now.
+period, and "correction undo" files the study back until then. A lookup by
+the old labels answers where the study is now.
 
-Refused: a session label the other subject holds (relabel one first), a hold on
-either subject, a correction on either not ended, a reception of the session in
-progress, a subject's last session (use "correction merge"), and a masked key.
+Refused: a study label the other patient holds (relabel one first), a hold on
+either patient, a correction on either not ended, a reception of the study in
+progress, a patient's last study (use "correction merge"), and a masked key.
 
 With --rewrite-identity, once the move is published, every moved instance is
-given the other subject's archived Patient ID and Issuer of Patient ID by an
-edit of the session (a correction of its own), each new revision judged by the
+given the other patient's archived Patient ID and Issuer of Patient ID by an
+edit of the study (a correction of its own), each new revision judged by the
 tenant's profile and its check after; an edit refused is abandoned with its
 reason and the move stands.
 
@@ -110,47 +110,47 @@ The command first asks the server for a preview: what moves, the storages it
 reaches, the holds and labels that refuse it. --preview shows it and stops;
 without it the command shows it and moves with its token, which holds only
 while what moves is unchanged.`,
-		Example: `  nopacs correction move lab1 sub-3f9a/ses-81c2 --to sub-77c0 --reason "study filed under the wrong patient" --preview
-  nopacs correction move lab1 sub-3f9a/ses-81c2 --to sub-77c0 --reason "study filed under the wrong patient" --rewrite-identity --json`,
+		Example: `  nopacs correction move lab1 pat-3f9a/stu-81c2 --to pat-77c0 --reason "study filed under the wrong patient" --preview
+  nopacs correction move lab1 pat-3f9a/stu-81c2 --to pat-77c0 --reason "study filed under the wrong patient" --rewrite-identity --json`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			if err := checkReason(reason); err != nil {
 				return err
 			}
-			id, ref := refID(args[1], "session"), []string{"", ""}
+			id, ref := refID(args[1], "study"), []string{"", ""}
 			what := args[1]
 			if id == "" {
 				var err error
-				if ref, err = splitRef(args[1], 2, 2, "a session: use <subject>/<session>, or its id"); err != nil {
+				if ref, err = splitRef(args[1], 2, 2, "a study: use <patient>/<study>, or its id"); err != nil {
 					return err
 				}
 				for _, p := range ref {
-					if _, err := subjectLabel(p, "the label"); err != nil {
+					if _, err := patientLabel(p, "the label"); err != nil {
 						return err
 					}
 				}
 				what = ref[0] + "/" + ref[1]
 			}
-			toID, dest := refID(to, "subject"), ""
+			toID, dest := refID(to, "patient"), ""
 			if toID == "" {
 				var err error
-				if dest, err = subjectLabel(to, "--to"); err != nil {
+				if dest, err = patientLabel(to, "--to"); err != nil {
 					return err
 				}
 			}
 			return a.runMove(ctx, cmd, moveRun{tenant: args[0], what: what, to: to, preview: preview,
 				ask: func(ctx context.Context, c *client.Client, confirm string) (*v1.MovePreview, *v1.Correction, error) {
-					req := &v1.MoveRequest{Tenant: args[0], SubjectLabel: ref[0], SessionLabel: ref[1], ToSubjectLabel: dest, Reason: reason,
-						ValidateOnly: confirm == "", Confirm: confirm, RewriteIdentity: rewrite, Id: id, ToSubjectId: toID}
+					req := &v1.MoveRequest{Tenant: args[0], PatientLabel: ref[0], StudyLabel: ref[1], ToPatientLabel: dest, Reason: reason,
+						ValidateOnly: confirm == "", Confirm: confirm, RewriteIdentity: rewrite, Id: id, ToPatientId: toID}
 					res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.MoveResponse, error) { return c.Corrections.Move(ctx, req) })
 					return res.GetPreview(), res.GetCorrection(), err
 				}})
 		}),
 	}
-	cmd.Flags().StringVar(&to, "to", "", "the label or id of the subject the session goes under (required)")
+	cmd.Flags().StringVar(&to, "to", "", "the label or id of the patient the study goes under (required)")
 	cmd.Flags().StringVar(&reason, "reason", "", "why, in your own words, kept with the correction (required)")
 	cmd.Flags().BoolVar(&preview, "preview", false, "show what the move would do, and change nothing")
-	cmd.Flags().BoolVar(&rewrite, "rewrite-identity", false, "give the moved instances the other subject's archived Patient ID and issuer")
+	cmd.Flags().BoolVar(&rewrite, "rewrite-identity", false, "give the moved instances the other patient's archived Patient ID and issuer")
 	_ = cmd.MarkFlagRequired("to")
 	_ = cmd.MarkFlagRequired("reason")
 	return cmd
@@ -161,52 +161,52 @@ func (a *app) newCorrectionMerge() *cobra.Command {
 	var reason, into string
 	var preview, rewrite bool
 	cmd := &cobra.Command{
-		Use:   "merge <tenant> <subject> --into <subject> --reason TEXT [--preview] [--rewrite-identity]",
-		Short: "Merge a subject into another",
-		Long: `Merge a whole subject into another the tenant holds: one patient archived
-under two subjects. Every session moves as "correction move" moves one, in one
-correction published at once, and the emptied subject is hidden; its label is
+		Use:   "merge <tenant> <patient> --into <patient> --reason TEXT [--preview] [--rewrite-identity]",
+		Short: "Merge a patient into another",
+		Long: `Merge a whole patient into another the tenant holds: one patient archived
+under two patients. Every study moves as "correction move" moves one, in one
+correction published at once, and the emptied patient is hidden; its label is
 held for arrivals until the merge is purged, and a lookup by it answers where its
-sessions are now. "correction undo" makes the subject again with every session
+studies are now. "correction undo" makes the patient again with every study
 until the purge.
 
-Refused as a move is: a session label the other subject holds, a hold on
-either subject, a correction on either not ended, a reception of the subject in
+Refused as a move is: a study label the other patient holds, a hold on
+either patient, a correction on either not ended, a reception of the patient in
 progress, and a masked key. --rewrite-identity and --preview are a move's.`,
-		Example: `  nopacs correction merge lab1 sub-3f9a --into sub-77c0 --reason "one patient under two ids" --preview
-  nopacs correction merge lab1 sub-3f9a --into sub-77c0 --reason "one patient under two ids" --json`,
+		Example: `  nopacs correction merge lab1 pat-3f9a --into pat-77c0 --reason "one patient under two ids" --preview
+  nopacs correction merge lab1 pat-3f9a --into pat-77c0 --reason "one patient under two ids" --json`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			if err := checkReason(reason); err != nil {
 				return err
 			}
-			id, from := refID(args[1], "subject"), ""
+			id, from := refID(args[1], "patient"), ""
 			if id == "" {
 				var err error
-				if from, err = subjectLabel(args[1], "the subject"); err != nil {
+				if from, err = patientLabel(args[1], "the patient"); err != nil {
 					return err
 				}
 			}
-			intoID, dest := refID(into, "subject"), ""
+			intoID, dest := refID(into, "patient"), ""
 			if intoID == "" {
 				var err error
-				if dest, err = subjectLabel(into, "--into"); err != nil {
+				if dest, err = patientLabel(into, "--into"); err != nil {
 					return err
 				}
 			}
 			return a.runMove(ctx, cmd, moveRun{tenant: args[0], what: args[1], to: into, preview: preview,
 				ask: func(ctx context.Context, c *client.Client, confirm string) (*v1.MovePreview, *v1.Correction, error) {
-					req := &v1.MergeRequest{Tenant: args[0], SubjectLabel: from, IntoSubjectLabel: dest, Reason: reason,
-						ValidateOnly: confirm == "", Confirm: confirm, RewriteIdentity: rewrite, Id: id, IntoSubjectId: intoID}
+					req := &v1.MergeRequest{Tenant: args[0], PatientLabel: from, IntoPatientLabel: dest, Reason: reason,
+						ValidateOnly: confirm == "", Confirm: confirm, RewriteIdentity: rewrite, Id: id, IntoPatientId: intoID}
 					res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.MergeResponse, error) { return c.Corrections.Merge(ctx, req) })
 					return res.GetPreview(), res.GetCorrection(), err
 				}})
 		}),
 	}
-	cmd.Flags().StringVar(&into, "into", "", "the label or id of the subject it merges into (required)")
+	cmd.Flags().StringVar(&into, "into", "", "the label or id of the patient it merges into (required)")
 	cmd.Flags().StringVar(&reason, "reason", "", "why, in your own words, kept with the correction (required)")
 	cmd.Flags().BoolVar(&preview, "preview", false, "show what the merge would do, and change nothing")
-	cmd.Flags().BoolVar(&rewrite, "rewrite-identity", false, "give the moved instances the other subject's archived Patient ID and issuer")
+	cmd.Flags().BoolVar(&rewrite, "rewrite-identity", false, "give the moved instances the other patient's archived Patient ID and issuer")
 	_ = cmd.MarkFlagRequired("into")
 	_ = cmd.MarkFlagRequired("reason")
 	return cmd

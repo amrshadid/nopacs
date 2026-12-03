@@ -71,7 +71,7 @@ func (s *spy) Hash(v []byte) string {
 // hold characters a label may not.
 func TestHashedForm(t *testing.T) {
 	s := Spec{
-		Subject: "sub-{#PatientName}", Session: "{#(0020,000D)}", Scan: "v-{visit}-{#visit}",
+		Patient: "pat-{#PatientName}", Study: "{#(0020,000D)}", Series: "v-{visit}-{#visit}",
 		PatternAttribute: "PatientComments", Pattern: `[^^]+\^[^^]+\^(?P<visit>.+)`,
 	}
 	r, err := Parse(s)
@@ -91,15 +91,15 @@ func TestHashedForm(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := label.Path{
-		Subject: "sub-" + HashText(testKey, []byte("Doe^Jane")),
-		Session: HashText(testKey, []byte("1.2.826.0.1.3680043.8.498.1")),
-		Scan:    "v-Visit2-" + HashText(testKey, []byte("Visit2")),
+		Patient: "pat-" + HashText(testKey, []byte("Doe^Jane")),
+		Study:   HashText(testKey, []byte("1.2.826.0.1.3680043.8.498.1")),
+		Series:  "v-Visit2-" + HashText(testKey, []byte("Visit2")),
 	}
 	if got != want {
 		t.Fatalf("got %+v, want %+v", got, want)
 	}
-	if got.Session != "c5wqt65watttzhoo" {
-		t.Fatalf("session %q does not match the outside vector", got.Session)
+	if got.Study != "c5wqt65watttzhoo" {
+		t.Fatalf("study %q does not match the outside vector", got.Study)
 	}
 	same, _ := r.Labels(a, testHasher(t))
 	if same != got {
@@ -110,13 +110,13 @@ func TestHashedForm(t *testing.T) {
 		t.Fatal(err)
 	}
 	diff, err := r.Labels(a, other)
-	if err != nil || diff.Subject == got.Subject || diff.Session == got.Session {
+	if err != nil || diff.Patient == got.Patient || diff.Study == got.Study {
 		t.Errorf("another key gave %+v, %v", diff, err)
 	}
 	if Default().Hashes() != true {
 		t.Error("the default rule does not hash")
 	}
-	plain, _ := Parse(Spec{Subject: "{PatientID}", Session: "{StudyInstanceUID}", Scan: "{SeriesInstanceUID}"})
+	plain, _ := Parse(Spec{Patient: "{PatientID}", Study: "{StudyInstanceUID}", Series: "{SeriesInstanceUID}"})
 	if plain.Hashes() {
 		t.Error("a rule without '#' hashes")
 	}
@@ -183,7 +183,7 @@ func TestHashedFaults(t *testing.T) {
 		t.Errorf("uid fault not wrapped: %v", err)
 	}
 	// A part of the pattern that is empty is not hashed either.
-	r, _ := Parse(Spec{Subject: "{#visit}", Session: "{StudyInstanceUID}", Scan: "{SeriesInstanceUID}",
+	r, _ := Parse(Spec{Patient: "{#visit}", Study: "{StudyInstanceUID}", Series: "{SeriesInstanceUID}",
 		PatternAttribute: "PatientComments", Pattern: `[^^]+\^[^^]+\^(?P<visit>.*)`})
 	a = studyAttrs(t)
 	a[kw(t, "PatientComments")] = "Proj^Sub01^"
@@ -197,16 +197,16 @@ func TestHashedFaults(t *testing.T) {
 // hash's 16 characters count toward the 128 of a label.
 func TestHashedParse(t *testing.T) {
 	d := DefaultSpec()
-	for _, subject := range []string{"{#}", "{##PatientID}", "{#Nope}", "{#(0002,0010)}", "{# PatientID}", "{#sub}", ".{#PatientID}", "{#PatientID}."} {
+	for _, patient := range []string{"{#}", "{##PatientID}", "{#Nope}", "{#(0002,0010)}", "{# PatientID}", "{#sub}", ".{#PatientID}", "{#PatientID}."} {
 		s := d
-		s.Subject = subject
+		s.Patient = patient
 		if _, err := Parse(s); err == nil {
-			t.Errorf("%q accepted", subject)
+			t.Errorf("%q accepted", patient)
 		}
 	}
 	fits, over := d, d
-	fits.Subject = strings.Repeat("a", label.MaxLength-HashLength) + "{#PatientID}"
-	over.Subject = strings.Repeat("a", label.MaxLength-HashLength+1) + "{#PatientID}"
+	fits.Patient = strings.Repeat("a", label.MaxLength-HashLength) + "{#PatientID}"
+	over.Patient = strings.Repeat("a", label.MaxLength-HashLength+1) + "{#PatientID}"
 	for _, c := range []struct {
 		s  Spec
 		ok bool
@@ -217,7 +217,7 @@ func TestHashedParse(t *testing.T) {
 		}
 		_, err = r.Labels(studyAttrs(t), testHasher(t))
 		if (err == nil) != c.ok || (!c.ok && !isFault(err, BadLabel)) {
-			t.Errorf("%d bytes of literal: %v", len(c.s.Subject)-len("{#PatientID}"), err)
+			t.Errorf("%d bytes of literal: %v", len(c.s.Patient)-len("{#PatientID}"), err)
 		}
 	}
 }
@@ -254,7 +254,7 @@ func TestDefaultHidesValues(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%q: %v", vals, err)
 		}
-		for _, l := range []string{p.Subject, p.Session, p.Scan} {
+		for _, l := range []string{p.Patient, p.Study, p.Series} {
 			for _, v := range vals {
 				for i := 0; i+6 <= len(v); i++ {
 					if strings.Contains(l, v[i:i+6]) {
@@ -267,7 +267,7 @@ func TestDefaultHidesValues(t *testing.T) {
 }
 
 // TestTrimValueRemovesOnlyPadding guards the one trimming of a value
-// before it is hashed or keys a subject (PS3.5 6.2): trailing spaces and
+// before it is hashed or keys a patient (PS3.5 6.2): trailing spaces and
 // NULs always, leading spaces only where the VR says they are not
 // significant, and nothing inside the value.
 func TestTrimValueRemovesOnlyPadding(t *testing.T) {

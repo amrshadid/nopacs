@@ -33,7 +33,7 @@ func wholeGet(r *http.Request, win window) bool {
 // directInstance reports whether the catalog's row of an instance lets its
 // fetch go to its storage: archived de-identified, not marked damaged, and
 // the whole of its object, so the object's bytes are the instance's.
-func directInstance(in tenant.ScanInstance) bool {
+func directInstance(in tenant.SeriesInstance) bool {
 	return !in.Profile.IsZero() && !in.Damaged && in.Offset == 0
 }
 
@@ -45,7 +45,7 @@ func directInstance(in tenant.ScanInstance) bool {
 // even when it holds another file than the catalog's (a reception about to
 // commit a newer one): the server would then refuse those bytes, and a
 // redirect must not hand them on.
-func directObject(in tenant.ScanInstance, info blob.Info, opened checkedread.Opened) bool {
+func directObject(in tenant.SeriesInstance, info blob.Info, opened checkedread.Opened) bool {
 	return !opened.Replica && info.State == blob.Online && info.Size == in.Length &&
 		(!info.HasSHA256 || tenant.SHA256(info.SHA256) == in.ArchivedSHA256)
 }
@@ -60,7 +60,7 @@ func directObject(in tenant.ScanInstance, info blob.Info, opened checkedread.Ope
 // has run before it: the link, its key and grant, the masked key's
 // refusal, the instance's lookup and the damaged-copy refusal.
 func (c *core) redirectDirect(ctx context.Context, w http.ResponseWriter, d access.Decision, st tenant.Store,
-	stores *checkedread.Stores, in tenant.ScanInstance, obj checkedread.Object, details map[string]string) (bool, error) {
+	stores *checkedread.Stores, in tenant.SeriesInstance, obj checkedread.Object, details map[string]string) (bool, error) {
 	on, err := c.values().OnTenant(st).DownloadDirect(ctx)
 	if err != nil || !on || !directInstance(in) {
 		return false, err

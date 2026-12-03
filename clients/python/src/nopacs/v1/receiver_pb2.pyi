@@ -307,16 +307,16 @@ class ReceiverTls(_message.Message):
     def __init__(self, certificate_file: _Optional[str] = ..., private_key_file: _Optional[str] = ..., client_ca_file: _Optional[str] = ...) -> None: ...
 
 class NamingRule(_message.Message):
-    __slots__ = ("subject", "session", "scan", "pattern")
-    SUBJECT_FIELD_NUMBER: _ClassVar[int]
-    SESSION_FIELD_NUMBER: _ClassVar[int]
-    SCAN_FIELD_NUMBER: _ClassVar[int]
+    __slots__ = ("patient", "study", "series", "pattern")
+    PATIENT_FIELD_NUMBER: _ClassVar[int]
+    STUDY_FIELD_NUMBER: _ClassVar[int]
+    SERIES_FIELD_NUMBER: _ClassVar[int]
     PATTERN_FIELD_NUMBER: _ClassVar[int]
-    subject: str
-    session: str
-    scan: str
+    patient: str
+    study: str
+    series: str
     pattern: NamingPattern
-    def __init__(self, subject: _Optional[str] = ..., session: _Optional[str] = ..., scan: _Optional[str] = ..., pattern: _Optional[_Union[NamingPattern, _Mapping]] = ...) -> None: ...
+    def __init__(self, patient: _Optional[str] = ..., study: _Optional[str] = ..., series: _Optional[str] = ..., pattern: _Optional[_Union[NamingPattern, _Mapping]] = ...) -> None: ...
 
 class NamingPattern(_message.Message):
     __slots__ = ("attribute", "expression")
@@ -465,11 +465,11 @@ class TryReceiverProfileRequest(_message.Message):
     def __init__(self, tenant: _Optional[str] = ..., receiver: _Optional[str] = ..., profile: _Optional[str] = ..., profile_version: _Optional[int] = ...) -> None: ...
 
 class TryReceiverProfileResponse(_message.Message):
-    __slots__ = ("profile", "profile_version", "tried", "sessions", "files", "changed", "held", "unchanged", "skipped", "elements", "holds")
+    __slots__ = ("profile", "profile_version", "tried", "studies", "files", "changed", "held", "unchanged", "skipped", "elements", "holds")
     PROFILE_FIELD_NUMBER: _ClassVar[int]
     PROFILE_VERSION_FIELD_NUMBER: _ClassVar[int]
     TRIED_FIELD_NUMBER: _ClassVar[int]
-    SESSIONS_FIELD_NUMBER: _ClassVar[int]
+    STUDIES_FIELD_NUMBER: _ClassVar[int]
     FILES_FIELD_NUMBER: _ClassVar[int]
     CHANGED_FIELD_NUMBER: _ClassVar[int]
     HELD_FIELD_NUMBER: _ClassVar[int]
@@ -480,7 +480,7 @@ class TryReceiverProfileResponse(_message.Message):
     profile: str
     profile_version: int
     tried: _timestamp_pb2.Timestamp
-    sessions: int
+    studies: int
     files: int
     changed: int
     held: int
@@ -488,7 +488,7 @@ class TryReceiverProfileResponse(_message.Message):
     skipped: int
     elements: _containers.RepeatedCompositeFieldContainer[ChangeElement]
     holds: _containers.RepeatedCompositeFieldContainer[ChangeHold]
-    def __init__(self, profile: _Optional[str] = ..., profile_version: _Optional[int] = ..., tried: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., sessions: _Optional[int] = ..., files: _Optional[int] = ..., changed: _Optional[int] = ..., held: _Optional[int] = ..., unchanged: _Optional[int] = ..., skipped: _Optional[int] = ..., elements: _Optional[_Iterable[_Union[ChangeElement, _Mapping]]] = ..., holds: _Optional[_Iterable[_Union[ChangeHold, _Mapping]]] = ...) -> None: ...
+    def __init__(self, profile: _Optional[str] = ..., profile_version: _Optional[int] = ..., tried: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., studies: _Optional[int] = ..., files: _Optional[int] = ..., changed: _Optional[int] = ..., held: _Optional[int] = ..., unchanged: _Optional[int] = ..., skipped: _Optional[int] = ..., elements: _Optional[_Iterable[_Union[ChangeElement, _Mapping]]] = ..., holds: _Optional[_Iterable[_Union[ChangeHold, _Mapping]]] = ...) -> None: ...
 
 class ChangeElement(_message.Message):
     __slots__ = ("tag", "action", "files")
