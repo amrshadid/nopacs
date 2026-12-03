@@ -40,7 +40,7 @@ func openQuery(t *testing.T, w, h int, setup func(*fakeserver.Server)) *rig {
 	t.Helper()
 	r := newRig(t, w, h, setup)
 	r.key("1", "enter", "N", "down", "down", "down", "down", "Q")
-	r.expect("Ask a node of lab1", "ORIGINAL values", "$ nopacs query lab1 pacs-lab")
+	r.expect("Ask a node of lab1", "ORIGINAL values", "$ nopacs node query lab1 pacs-lab")
 	return r
 }
 
@@ -104,7 +104,7 @@ func TestMarkedStudiesArePulledInFromTheQuery(t *testing.T) {
 		r.key("down", "x")
 		r.expect("[x]", "1 marked: R pulls them in")
 		r.key("R")
-		r.expect("Pull studies into lab1", "$ nopacs retrieve lab1 pacs-lab")
+		r.expect("Pull studies into lab1", "$ nopacs node retrieve lab1 pacs-lab")
 		r.expectWhole("1 study marked in the query")
 		r.submit()
 		r.expect("say why")

@@ -145,6 +145,7 @@ every row of the level is listed.`,
 	l.add(cmd)
 	cmd.AddCommand(a.newSearchBackfill())
 	cmd.AddCommand(a.newSearchAttributes())
+	cmd.AddCommand(a.newExport())
 	return cmd
 }
 

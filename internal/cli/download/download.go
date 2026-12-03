@@ -36,13 +36,23 @@ type Options struct {
 	Client *client.Client
 	// Tenant is the tenant's name.
 	Tenant string
-	// Ref is one reference: the patient, then optionally its study and the
-	// study's series, every part a valid label. It is the same as a single
-	// entry in Refs.
+	// Ref is one reference: the patient, then optionally its study, the
+	// study's series and one instance of the series, every part a valid
+	// label. It is the same as a single entry in Refs.
 	Ref []string
 	// Refs are further references, each like Ref. A file named by more than
 	// one of them is fetched once.
 	Refs [][]string
+	// Exclude are references, each like Ref, whose files are taken out of the
+	// set Ref and Refs make: "these three patients but not that study" is
+	// three references and one exclusion.
+	Exclude [][]string
+	// PlanOnly ends the run once the listing is done: Result.Plan says what
+	// the set holds, and nothing is fetched, written or recorded.
+	PlanOnly bool
+	// OnPlan, when set, is told what the set holds once the listing is done,
+	// before the first byte is fetched. It is serialized with OnProgress.
+	OnPlan func(Plan)
 	// Dir is the directory to download into, made when missing.
 	Dir string
 	// Parallel is how many streams are held open at once: DefaultParallel
@@ -96,33 +106,46 @@ type Result struct {
 	Elapsed time.Duration
 	// Bag is the directory of the bag written, or empty.
 	Bag string
+	// Plan is what the set held when it was listed.
+	Plan Plan
 }
 
-// refs returns the references of o, each checked to be one to three labels.
-func (o Options) refs() ([][]string, error) {
+// refs returns the references and the exclusions of o, each checked as
+// ParseRef checks one, and each named once.
+func (o Options) refs() (refs, excludes [][]string, err error) {
 	var all [][]string
 	if len(o.Ref) > 0 {
 		all = append(all, o.Ref)
 	}
 	all = append(all, o.Refs...)
+	if refs, err = checkedRefs(all); err != nil {
+		return nil, nil, err
+	}
+	if len(refs) == 0 {
+		return nil, nil, fault.New(fault.Invalid, "name what to download: a patient, a study, a series or an instance")
+	}
+	if excludes, err = checkedRefs(o.Exclude); err != nil {
+		return nil, nil, err
+	}
+	return refs, excludes, nil
+}
+
+// checkedRefs returns refs without repeats, each checked as ParseRef checks
+// a reference written as text.
+func checkedRefs(refs [][]string) ([][]string, error) {
 	seen := map[string]bool{}
 	var out [][]string
-	for _, ref := range all {
-		if len(ref) < 1 || len(ref) > 3 {
-			return nil, fault.New(fault.Invalid, fmt.Sprintf("%q is not a patient, study or series: use <patient>[/<study>[/<series>]]", output.Clean(refText(ref))))
+	for _, ref := range refs {
+		if len(ref) < 1 || len(ref) > 4 {
+			return nil, fault.New(fault.Invalid, fmt.Sprintf("%q is not a patient, study, series or instance: use %s", output.Clean(refText(ref)), refForm))
 		}
-		for _, p := range ref {
-			if err := label.Check(p); err != nil {
-				return nil, fault.New(fault.Invalid, fmt.Sprintf("%q is not a label: %s", output.Clean(p), err))
-			}
+		if _, err := ParseRef(refText(ref)); err != nil {
+			return nil, err
 		}
 		if k := refText(ref); !seen[k] {
 			seen[k] = true
 			out = append(out, ref)
 		}
-	}
-	if len(out) == 0 {
-		return nil, fault.New(fault.Invalid, "name what to download: a patient, a study or a series")
 	}
 	return out, nil
 }
@@ -138,7 +161,7 @@ func Run(ctx context.Context, o Options) (*Result, error) {
 
 // start is Run with the clock it waits by.
 func start(ctx context.Context, o Options, clk clock) (*Result, error) {
-	refs, err := o.refs()
+	refs, excludes, err := o.refs()
 	if err != nil {
 		return nil, err
 	}
@@ -156,23 +179,40 @@ func start(ctx context.Context, o Options, clk clock) (*Result, error) {
 	if o.Layout == LayoutBagIt {
 		root = filepath.Join(o.Dir, bagPayloadDir)
 	}
-	if err := os.MkdirAll(root, 0o700); err != nil {
-		return nil, fault.Wrap(fault.Invalid, err, "cannot make the directory "+root+": "+err.Error())
+	// A plan only looks: it makes no directory and writes no selection file,
+	// though it reads one to know what is already whole.
+	if !o.PlanOnly {
+		if err := os.MkdirAll(root, 0o700); err != nil {
+			return nil, fault.Wrap(fault.Invalid, err, "cannot make the directory "+root+": "+err.Error())
+		}
 	}
-	texts := make([]string, len(refs))
-	for i, ref := range refs {
-		texts[i] = refText(ref)
-	}
-	sel, err := loadSelection(o.SelectionPath, o.Tenant, o.Layout, texts)
+	sel, err := loadSelection(o.SelectionPath, o.Tenant, o.Layout, refTexts(refs), refTexts(excludes))
 	if err != nil {
 		return nil, fault.Wrap(fault.Invalid, err, err.Error())
 	}
+	if o.PlanOnly {
+		sel.path = ""
+	}
 	r := &run{o: o, c: o.Client, tenant: o.Tenant, root: root, clk: clk, sel: sel, phase: PhaseListing,
-		lim: newLimiter(o.LimitRate, clk), gate: newGate(parallel, clk), started: clk.now()}
+		lim: newLimiter(o.LimitRate, clk), gate: newGate(parallel, clk), started: clk.now(), count: newCount(excludes)}
 	lanes, err := r.list(ctx, refs)
 	if err != nil {
 		_ = sel.save()
 		return nil, r.interrupted(ctx, err)
+	}
+	plan := r.plan()
+	if plan.Files == 0 && plan.ExcludedFiles > 0 {
+		return nil, fault.New(fault.Invalid, "the exclusions take out every file the references name: nothing is left to download")
+	}
+	if o.OnPlan != nil {
+		r.repMu.Lock()
+		o.OnPlan(plan)
+		r.repMu.Unlock()
+	}
+	if o.PlanOnly {
+		res := r.result()
+		res.Plan = plan
+		return res, nil
 	}
 	r.setPhase(PhaseDownloading)
 	r.report(true)
@@ -186,6 +226,7 @@ func start(ctx context.Context, o Options, clk clock) (*Result, error) {
 		return nil, fault.Wrap(fault.Internal, err, "the files are whole, but "+err.Error())
 	}
 	res := r.result()
+	res.Plan = plan
 	if o.Layout == LayoutBagIt && len(res.Failures) == 0 {
 		if err := r.bag(); err != nil {
 			return nil, fault.Wrap(fault.Internal, err, err.Error())
@@ -215,6 +256,7 @@ type run struct {
 	failures                []string
 	current                 string
 	tr                      tracker
+	count                   *count
 
 	// repMu serializes the caller's callbacks.
 	repMu      sync.Mutex

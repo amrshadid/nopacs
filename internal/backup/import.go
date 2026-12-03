@@ -17,6 +17,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/place"
+	"github.com/amrshadid/nopacs/internal/randid"
 	"github.com/amrshadid/nopacs/internal/registry"
 	"github.com/amrshadid/nopacs/internal/secret"
 	"github.com/amrshadid/nopacs/internal/server"
@@ -405,7 +406,7 @@ func register(ctx context.Context, cfg ImportConfig, row master.Tenant, rep Impo
 	for _, o := range rep.Result.Owners {
 		owners = append(owners, o.Storage+"="+strconv.FormatInt(o.Generation, 10))
 	}
-	e := master.AuditEntry{ID: server.NewID(), Time: now, LocalUser: importUser, Method: ImportMethod, TenantName: row.Name,
+	e := master.AuditEntry{ID: randid.ID(), Time: now, LocalUser: importUser, Method: ImportMethod, TenantName: row.Name,
 		Object: "tenant/" + row.Name, Outcome: master.OutcomeDone,
 		Reason: "the tenant imported from installation " + rep.From + ", exported at " + rep.Exported.Format(time.RFC3339)}
 	e = e.WithDetails("from_installation", rep.From, "exported", rep.Exported.Format(time.RFC3339Nano), "section_sha256", rep.Section.SHA256,

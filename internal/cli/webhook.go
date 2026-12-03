@@ -20,8 +20,8 @@ import (
 // newWebhook builds the webhook noun.
 func (a *app) newWebhook() *cobra.Command {
 	return group("webhook", "Make, list, show, change and control a tenant's webhooks",
-		`A webhook delivers each event of a tenant's feed (what "nopacs watch" follows)
-to a URL a platform serves, as one HTTP POST signed by the Standard Webhooks
+		`A webhook delivers each event of a tenant's feed (what "nopacs tenant watch"
+follows) to a URL a platform serves, as one HTTP POST signed by the Standard Webhooks
 scheme, in the feed's order, one at a time, at least once: a platform verifies
 each delivery with that scheme's libraries and deduplicates by its webhook-id.
 A delivery that fails is tried again for about three days, then the webhook is
@@ -32,8 +32,8 @@ changing and controlling need the admin role on the tenant, never a masked key;
 list, show and deliveries need the reader role.
 
 In place of a tenant, @installation names the installation's own webhooks,
-which deliver the installation's feed (what "nopacs watch --installation"
-follows: keys, grants, tenants and every change of configuration); every
+which deliver the installation's feed (what "nopacs tenant watch
+--installation" follows: keys, grants, tenants and every change of configuration); every
 command on them, reading included, needs the admin role on the installation.`,
 		a.newWebhookCreate(), a.newWebhookList(), a.newWebhookShow(), a.newWebhookDeliveries(), a.newWebhookUpdate(), a.newWebhookRotate(),
 		a.newWebhookPause(), a.newWebhookResume(), a.newWebhookSkip(), a.newWebhookTest(), a.newWebhookDelete())
@@ -152,7 +152,7 @@ func (a *app) secretOut(res interface{ GetSecret() string }, m interface{ GetWeb
 // newWebhookCreate builds "webhook create".
 func (a *app) newWebhookCreate() *cobra.Command {
 	var idempotencyKey string
-	var testOnly bool
+	var testOnly, existsOk bool
 	var types []string
 	var body webhookBodyFlags
 	cmd := &cobra.Command{
@@ -198,15 +198,30 @@ A TYPE is one of: ` + strings.Join(enumNames(v1.EventType_name, eventTypePrefix)
 				return err
 			}
 			defer closeClient()
+			req := &v1.CreateWebhookRequest{IdempotencyKey: idempotencyKey, Tenant: webhookTenant(args[0]), Name: args[1], Url: args[2], EventTypes: ets,
+				Format: w.GetFormat(), Mode: w.GetMode(), Credential: w.GetCredential(), AllowIdentified: w.GetAllowIdentified(), ValidateOnly: testOnly}
 			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.CreateWebhookResponse, error) {
-				return c.Webhooks.CreateWebhook(ctx, &v1.CreateWebhookRequest{IdempotencyKey: idempotencyKey, Tenant: webhookTenant(args[0]), Name: args[1], Url: args[2], EventTypes: ets,
-					Format: w.GetFormat(), Mode: w.GetMode(), Credential: w.GetCredential(), AllowIdentified: w.GetAllowIdentified(), ValidateOnly: testOnly})
+				return c.Webhooks.CreateWebhook(ctx, req)
 			})
+			made := err == nil
+			if !testOnly {
+				res, err = existsOK(ctx, cmd, res, err, existsOk, req, func(ctx context.Context) (*v1.CreateWebhookResponse, *v1.Webhook, error) {
+					got, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.GetWebhookResponse, error) {
+						return c.Webhooks.GetWebhook(ctx, &v1.GetWebhookRequest{Tenant: webhookTenant(args[0]), Name: args[1]})
+					})
+					return &v1.CreateWebhookResponse{Webhook: got.GetWebhook()}, got.GetWebhook(), err
+				})
+			}
 			if err != nil {
 				return err
 			}
 			if testOnly {
 				return a.webhookTestOnlyOut(res, res.GetWebhook(), res.GetTest(), args[0])
+			}
+			if !made {
+				// The webhook was there already: its secret was shown when it
+				// was made and is never shown again.
+				return messageOut(a, res, func(w io.Writer) error { return a.webhookDetails(w, res.GetWebhook()) })
 			}
 			return a.secretOut(res, res, func() error { return messageOut(a, res, nil) })
 		}),
@@ -216,6 +231,7 @@ A TYPE is one of: ` + strings.Join(enumNames(v1.EventType_name, eventTypePrefix)
 	body.add(cmd, false)
 	addTestOnly(cmd, &testOnly, "make one test delivery to the URL, signed with a secret made for it alone (no secret is shown)")
 	addIdempotencyKeyFlag(cmd, &idempotencyKey)
+	addExistsOK(cmd, &existsOk)
 	return cmd
 }
 
@@ -391,9 +407,9 @@ an older secret stops at once.`,
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			req := &v1.RotateWebhookSecretRequest{Tenant: webhookTenant(args[0]), Name: args[1]}
 			if cmd.Flags().Changed("overlap") {
-				d, err := parseSpan(overlap)
+				d, err := spanFlag("overlap", overlap, true)
 				if err != nil {
-					return fault.New(fault.Invalid, fmt.Sprintf("--overlap %q is not a length of time; use a number and s, m, h or d, such as 24h", output.Clean(overlap)))
+					return err
 				}
 				req.Overlap = durationpb.New(d)
 			}

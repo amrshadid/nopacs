@@ -130,7 +130,8 @@ Each part is documented where it lives:
   [checkedread](../../internal/checkedread/doc.go) (bytes checked as they are read),
   [registry](../../internal/registry/doc.go), [events](../../internal/events/doc.go),
   [place](../../internal/place/doc.go) (where data may be),
-  [settingvalue](../../internal/settingvalue/doc.go), [secret](../../internal/secret/doc.go),
+  [settingvalue](../../internal/settingvalue/doc.go), [randid](../../internal/randid/doc.go) (the random ids),
+  [secret](../../internal/secret/doc.go),
   [obs](../../internal/obs/doc.go) and [redact](../../internal/obs/redact/doc.go).
 - **Reception**: [receive](../../internal/receive/doc.go) (the pipeline),
   [dimse](../../internal/receive/dimse/doc.go), [stow](../../internal/receive/stow/doc.go),

@@ -123,7 +123,7 @@ A held study, and a study of a `review` rule, is noted too: the event says the s
 may now be reviewed or disposed of, not that it was. Nothing is noted while retention is
 paused for its clock. A study a delete hides when it becomes due is not noted, even after
 an undo. A check notes at most 10,000 studies; a rule that makes more due at once is noted
-over the next hours. `nopacs watch lab1 --type retention-due` follows them, and a webhook
+over the next hours. `nopacs tenant watch lab1 --type retention-due` follows them, and a webhook
 delivers them (`--type retention-due`, see [Webhooks](webhooks.md)).
 
 ## The trusted clock

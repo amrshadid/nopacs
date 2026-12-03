@@ -34,7 +34,7 @@ func TestScrubSettingsRules(t *testing.T) {
 		}
 	}
 	check(ScrubRate, []string{"1MiB", "1048576", "64MiB", "64GiB"}, []string{"", "0", "1048575", "1023KiB", "65GiB", "64MB", "-1MiB", "1.5MiB"})
-	check(ScrubInterval, []string{"0", "1d", "24h", "30d", "3650d"}, []string{"", "23h", "3651d", "-1d", "00", "1w", "30 d"})
+	check(ScrubInterval, []string{"0", "1d", "24h", "30d", "1w", "3650d"}, []string{"", "23h", "3651d", "-1d", "00", "1y", "30 d"})
 	if d, _ := tab.Lookup(ScrubRate); d.Default != "64MiB" {
 		t.Errorf("scrub.rate's default = %q, want 64MiB", d.Default)
 	}

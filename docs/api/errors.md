@@ -83,7 +83,7 @@ $ nopacs correction delete lab1 pat-3f9a --reason "consent withdrawn" --yes
 nopacs: HELD: a hold covers this patient (request 8f1c...)
 $ echo $?
 5
-$ nopacs switch lab1 main newb --confirm sw1_4Zq8fN2k
+$ nopacs replica switch lab1 main newb --confirm sw1_4Zq8fN2k
 nopacs: STORAGE_SWITCHING: another switch is running (try again in 30s)
 $ echo $?
 1
@@ -108,7 +108,7 @@ answered; `metadata` holds the case's facts (`{"hold":"..."}` for `HELD`) and is
 when there are none; `retryAfterSeconds` (rounded up) and `requestId` are left out when
 there is no delay or no answer. A failure before any answer (a usage mistake, a server that
 cannot be reached) has the general reason of its kind: `INVALID_ARGUMENT` for a usage
-mistake (exit 2), `UNAVAILABLE` for a server that does not answer.
+mistake (exit 2), `UNAVAILABLE` for a server that does not answer (exit 9).
 
 ## Reading them from another language
 

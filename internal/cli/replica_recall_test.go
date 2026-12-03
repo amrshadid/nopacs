@@ -15,7 +15,7 @@ import (
 // before any request.
 func TestRecallPreviewsThenAsks(t *testing.T) {
 	r := replicaRig(t)
-	res := r.run("recall", "lab1", "pat-01/stu-01", "--dry-run")
+	res := r.run("replica", "recall", "lab1", "pat-01/stu-01", "--dry-run")
 	if res.code != 0 {
 		t.Fatalf("the preview: %+v", res)
 	}
@@ -25,7 +25,7 @@ func TestRecallPreviewsThenAsks(t *testing.T) {
 		}
 	}
 	before := r.fake.Requests()
-	if res := r.run("recall", "lab1", "pat-01/stu-01"); res.code != 2 || !strings.Contains(res.stderr, "nothing was recalled") || r.fake.Requests() != before+1 {
+	if res := r.run("replica", "recall", "lab1", "pat-01/stu-01"); res.code != 2 || !strings.Contains(res.stderr, "nothing was recalled") || r.fake.Requests() != before+1 {
 		t.Errorf("a recall with no terminal and no --yes: %+v, %d requests (want the preview alone)", res, r.fake.Requests()-before)
 	}
 	if res := typed(r.env, "pat-02\n", "recall", "lab1", "pat-01/stu-01"); res.code != 2 || !strings.Contains(res.stderr, "not the id given") {
@@ -34,22 +34,22 @@ func TestRecallPreviewsThenAsks(t *testing.T) {
 	if res := typed(r.env, "pat-01/stu-01\n", "recall", "lab1", "pat-01/stu-01"); res.code != 0 || !strings.Contains(res.stdout, "Asked for:") {
 		t.Errorf("the right target typed: %+v", res)
 	}
-	res = r.run("recall", "lab1", "pat-01", "--days", "7", "--yes")
+	res = r.run("replica", "recall", "lab1", "pat-01", "--days", "7", "--yes")
 	if res.code != 0 || !strings.Contains(res.stdout, "Asked for:") || !strings.Contains(res.stdout, "2 (") {
 		t.Errorf("a recall with --yes: %+v", res)
 	}
-	doc := document(t, r.run("recall", "lab1", "pat-01", "--yes", "--json"))
+	doc := document(t, r.run("replica", "recall", "lab1", "pat-01", "--yes", "--json"))
 	if doc["objectsRequested"] != "2" && doc["objectsRequested"] != float64(2) {
 		t.Errorf("recall --json: %v", doc)
 	}
-	if res := r.run("recall", "lab1", "pat-01", "--storage", "main", "--yes"); res.code != 5 || !strings.Contains(res.stderr, "not of the archive tier") {
+	if res := r.run("replica", "recall", "lab1", "pat-01", "--storage", "main", "--yes"); res.code != 5 || !strings.Contains(res.stderr, "not of the archive tier") {
 		t.Errorf("a recall from an online storage: %+v", res)
 	}
 	before = r.fake.Requests()
-	if res := r.run("recall", "lab1", "pat-01", "--days", "0"); res.code != 2 || r.fake.Requests() != before {
+	if res := r.run("replica", "recall", "lab1", "pat-01", "--days", "0"); res.code != 2 || r.fake.Requests() != before {
 		t.Errorf("a recall of 0 days: %+v", res)
 	}
-	if res := r.run("recall", "lab1", "pat-01/stu-01/t1w/extra"); res.code != 2 {
+	if res := r.run("replica", "recall", "lab1", "pat-01/stu-01/t1w/extra"); res.code != 2 {
 		t.Errorf("a target of four levels: %+v", res)
 	}
 }

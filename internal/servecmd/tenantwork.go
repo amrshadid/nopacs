@@ -16,11 +16,11 @@ import (
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/place"
+	"github.com/amrshadid/nopacs/internal/randid"
 	"github.com/amrshadid/nopacs/internal/recall"
 	"github.com/amrshadid/nopacs/internal/registry"
 	"github.com/amrshadid/nopacs/internal/replicate"
 	"github.com/amrshadid/nopacs/internal/secret"
-	"github.com/amrshadid/nopacs/internal/server"
 	"github.com/amrshadid/nopacs/internal/settingvalue"
 	"github.com/amrshadid/nopacs/internal/storageswitch"
 	"github.com/amrshadid/nopacs/internal/tenant"
@@ -515,7 +515,7 @@ func (w *tenantWork) startSet(ctx context.Context, name string, st tenantDB, epo
 	var lag *replicate.Lag
 	if lagDB, ok := lagDBOf(st, db, w.fenceOf(name)); ok {
 		lag, err = replicate.NewLag(replicate.LagConfig{Replicas: lagDB, Alert: values.LagAlert,
-			Now: w.now, NewID: server.NewID, Interval: w.lagInterval, Log: log, Wake: func() {
+			Now: w.now, NewID: randid.ID, Interval: w.lagInterval, Log: log, Wake: func() {
 				if w.wakeFeed != nil {
 					w.wakeFeed(name)
 				}
@@ -617,6 +617,6 @@ func (w *tenantWork) WakeRepairs(name string) {
 // serverAudit returns the audit entry of a step the server takes by itself
 // on the tenant named.
 func serverAudit(tenantName, method, object string, now time.Time) master.AuditEntry {
-	return master.AuditEntry{ID: server.NewID(), Time: now.UTC().Truncate(time.Microsecond), LocalUser: "server", Method: method,
+	return master.AuditEntry{ID: randid.ID(), Time: now.UTC().Truncate(time.Microsecond), LocalUser: "server", Method: method,
 		TenantName: tenantName, Object: object, Outcome: master.OutcomeDone}
 }

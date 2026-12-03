@@ -39,7 +39,7 @@ func (a *app) newAuditVerify() *cobra.Command {
 	var tenant, expectDigest string
 	var from, to, expectSeq int64
 	cmd := &cobra.Command{
-		Use:   "verify [--tenant NAME] [--from SEQ] [--to SEQ] [--expect-seq N] [--expect-digest HEX]",
+		Use:   "verify [--tenant NAME] [--from-seq SEQ] [--to-seq SEQ] [--expect-seq N] [--expect-digest HEX]",
 		Short: "Recompute an audit log's hash chain and check its signed checkpoints",
 		Long: `Have the server recompute the hash chain of the installation's audit log, or
 with --tenant of that tenant's, check each signed checkpoint against it with the
@@ -57,7 +57,7 @@ A log with a problem is a result, not an error: each problem is listed with
 its kind and seq, and the command exits 1 so a script sees it.`,
 		Example: `  nopacs audit verify
   nopacs audit verify --tenant lab1 --expect-seq 120344
-  nopacs audit verify --from 5000 --to 9000 --json`,
+  nopacs audit verify --from-seq 5000 --to-seq 9000 --json`,
 		Args: exactArgs(0),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, _ []string) error {
 			tenant, err := a.defaultTenant(cmd, tenant)
@@ -65,7 +65,7 @@ its kind and seq, and the command exits 1 so a script sees it.`,
 				return err
 			}
 			req := &v1.VerifyAuditRequest{Scope: optionalScope(tenant), FromSeq: from}
-			if cmd.Flags().Changed("to") {
+			if cmd.Flags().Changed("to-seq") {
 				req.ToSeq = &to
 			}
 			if cmd.Flags().Changed("expect-seq") {
@@ -122,10 +122,11 @@ its kind and seq, and the command exits 1 so a script sees it.`,
 		}),
 	}
 	cmd.Flags().StringVar(&tenant, "tenant", "", "verify this tenant's log (default: the installation's log)")
-	cmd.Flags().Int64Var(&from, "from", 0, "the first seq to verify; moved back to the start of the checkpoint that covers it (default: the first)")
-	cmd.Flags().Int64Var(&to, "to", 0, "the last seq to verify (default: the last sealed entry)")
+	cmd.Flags().Int64Var(&from, "from-seq", 0, "the first seq to verify; moved back to the start of the checkpoint that covers it (default: the first)")
+	cmd.Flags().Int64Var(&to, "to-seq", 0, "the last seq to verify (default: the last sealed entry)")
 	cmd.Flags().Int64Var(&expectSeq, "expect-seq", 0, "a seq the log is known to have reached, kept outside the installation")
 	cmd.Flags().StringVar(&expectDigest, "expect-digest", "", "the digest of a checkpoint known to be in the log, in hexadecimal, kept outside the installation")
+	a.renameFlags(cmd, "from", "from-seq", "to", "to-seq")
 	return cmd
 }
 
@@ -311,7 +312,7 @@ func (a *app) newAuditExport() *cobra.Command {
 	var tenant, out string
 	var from, to int64
 	cmd := &cobra.Command{
-		Use:   "export [--tenant NAME] [--from SEQ] [--to SEQ] [--out FILE]",
+		Use:   "export [--tenant NAME] [--from-seq SEQ] [--to-seq SEQ] [--out FILE]",
 		Short: "Export an audit log's sealed entries and checkpoints as JSON lines",
 		Long: `Export the sealed entries of the installation's audit log, or with --tenant of
 that tenant's, with what checks them without the server: first a header (the
@@ -326,7 +327,7 @@ scripts/prove/audit_verify.py, with the public key kept outside the
 installation (audit public-key), never with the key in the file.
 
 A range is of seq, never of time, and starts at the beginning of the checkpoint
-that covers --from. With --out the file is written to a new temporary beside
+that covers --from-seq. With --out the file is written to a new temporary beside
 FILE (.FILE.<random>.part, readable by its owner alone) and given the name
 FILE when the export is whole; an existing FILE is never replaced, one that
 appears while the export is written included, and the command says what it
@@ -334,8 +335,8 @@ exported. Without --out the lines go to standard output.
 
 Export before setting audit.retention: what retention prunes is gone.`,
 		Example: `  nopacs audit export --out audit.jsonl
-  nopacs audit export --tenant lab1 --from 120001 --out lab1-audit.jsonl
-  nopacs audit export --to 5000`,
+  nopacs audit export --tenant lab1 --from-seq 120001 --out lab1-audit.jsonl
+  nopacs audit export --to-seq 5000`,
 		Args: exactArgs(0),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, _ []string) error {
 			toStdout := out == "" || out == "-"
@@ -347,7 +348,7 @@ Export before setting audit.retention: what retention prunes is gone.`,
 				return err
 			}
 			req := &v1.ExportAuditRequest{Scope: optionalScope(tenant), FromSeq: from}
-			if cmd.Flags().Changed("to") {
+			if cmd.Flags().Changed("to-seq") {
 				req.ToSeq = &to
 			}
 			if !toStdout {
@@ -389,9 +390,10 @@ Export before setting audit.retention: what retention prunes is gone.`,
 		}),
 	}
 	cmd.Flags().StringVar(&tenant, "tenant", "", "export this tenant's log (default: the installation's log)")
-	cmd.Flags().Int64Var(&from, "from", 0, "the first seq to export; moved back to the start of the checkpoint that covers it (default: the first kept)")
-	cmd.Flags().Int64Var(&to, "to", 0, "the last seq to export; the export ends with the checkpoint that covers it (default: the last sealed entry)")
+	cmd.Flags().Int64Var(&from, "from-seq", 0, "the first seq to export; moved back to the start of the checkpoint that covers it (default: the first kept)")
+	cmd.Flags().Int64Var(&to, "to-seq", 0, "the last seq to export; the export ends with the checkpoint that covers it (default: the last sealed entry)")
 	cmd.Flags().StringVar(&out, "out", "", "write the export to this file, never replacing one (default: standard output)")
 	_ = cmd.MarkFlagFilename("out")
+	a.renameFlags(cmd, "from", "from-seq", "to", "to-seq")
 	return cmd
 }

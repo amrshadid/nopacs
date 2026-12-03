@@ -16,7 +16,7 @@ import (
 // eventTypePrefix is what every name of an event type starts with.
 const eventTypePrefix = "EVENT_TYPE_"
 
-// newWatch builds "watch".
+// newWatch builds "tenant watch".
 func (a *app) newWatch() *cobra.Command {
 	var types []string
 	var cursor string
@@ -49,10 +49,10 @@ webhook changed; and every tenant's changes of configuration (receivers,
 senders, storages, nodes, webhooks, routes, retention rules, profiles,
 settings), each naming its tenant. Each names ids, the acting key and the audit
 entry, never a key's value. It needs the admin role on the installation.`,
-		Example: `  nopacs watch lab1
-  nopacs watch lab1 --type job-step --type sender-health
-  nopacs watch lab1 --cursor "$(nopacs tenant status lab1 --json | jq -r '.tenants[0].eventCursor')" --json
-  nopacs watch --installation --type key-changed --json`,
+		Example: `  nopacs tenant watch lab1
+  nopacs tenant watch lab1 --type job-step --type sender-health
+  nopacs tenant watch lab1 --cursor "$(nopacs tenant status lab1 --json | jq -r '.tenants[0].eventCursor')" --json
+  nopacs tenant watch --installation --type key-changed --json`,
 		Args: rangeArgs(0, 1),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			if count < 0 {

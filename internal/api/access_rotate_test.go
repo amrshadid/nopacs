@@ -47,7 +47,7 @@ func testRotateKey(t *testing.T) {
 		{name: "the successor holds the grants", as: caller{}, call: func(c clients) outcome {
 			return call(f.as(successor).storages.ListStorages, &v1.ListStoragesRequest{Tenant: "lab1"})
 		}},
-		{name: "again", as: f.instAdmin, call: rotate(victimID, nil), code: connect.CodeAlreadyExists},
+		{name: "again", as: f.instAdmin, call: rotate(victimID, nil), code: connect.CodeFailedPrecondition},
 		{name: "overlap past 30 days", as: f.instAdmin, call: rotate(f.noGrantID, durationpb.New(31*24*time.Hour)), code: connect.CodeInvalidArgument},
 		{name: "unknown", as: f.instAdmin, call: rotate("nokey0000000", nil), code: connect.CodeNotFound},
 		{name: "empty id", as: f.instAdmin, call: rotate("", nil), code: connect.CodeInvalidArgument},

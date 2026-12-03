@@ -27,14 +27,14 @@ func (a *app) whenOr(ts *timestamppb.Timestamp, absent string) string {
 
 // newTenant builds the tenant noun.
 func (a *app) newTenant() *cobra.Command {
-	return group("tenant", "Create, list, show, check, delete and hand off tenants",
+	return group("tenant", "Create, list, show, check, watch, delete and hand off tenants",
 		`A tenant is an independent archive inside an installation, with its own
 database. These commands need the admin role on the installation, except list
-and show, which need the reader role, and status, which needs the reader role
-on the tenant. A tenant moves to another installation by export there and
-import here; reclaim is the local operator's, and import is a command of
-nopacs-server, run on the machine that holds the data directory.`,
-		a.newTenantCreate(), a.newTenantList(), a.newTenantShow(), a.newTenantStatus(), a.newTenantDelete(),
+and show, which need the reader role, and status and watch, which need the
+reader role on the tenant. A tenant moves to another installation by export
+there and import here; reclaim is the local operator's, and import is a
+command of nopacs-server, run on the machine that holds the data directory.`,
+		a.newTenantCreate(), a.newTenantList(), a.newTenantShow(), a.newTenantStatus(), a.newWatch(), a.newTenantDelete(),
 		a.newTenantExport(), a.newTenantReclaim(), moved("import", "nopacs-server tenant import"))
 }
 
@@ -77,6 +77,7 @@ func quotaPairs(q *v1.TenantQuota) []output.Pair {
 // newTenantCreate builds "tenant create".
 func (a *app) newTenantCreate() *cobra.Command {
 	var idempotencyKey string
+	var existsOk bool
 	var dbEnv, dbFile string
 	cmd := &cobra.Command{
 		Use:   "create <name> [--db-env VAR | --db-file PATH]",
@@ -116,6 +117,12 @@ a letter. It is used in paths on the server, so nothing else is accepted.`,
 			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.CreateTenantResponse, error) {
 				return c.Tenants.CreateTenant(ctx, req)
 			})
+			res, err = existsOK(ctx, cmd, res, err, existsOk, req, func(ctx context.Context) (*v1.CreateTenantResponse, *v1.Tenant, error) {
+				got, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.GetTenantResponse, error) {
+					return c.Tenants.GetTenant(ctx, &v1.GetTenantRequest{Name: args[0]})
+				})
+				return &v1.CreateTenantResponse{Tenant: got.GetTenant()}, got.GetTenant(), err
+			})
 			if err != nil {
 				return err
 			}
@@ -128,6 +135,7 @@ a letter. It is used in paths on the server, so nothing else is accepted.`,
 	cmd.Flags().StringVar(&dbFile, "db-file", "", "path of a file that holds the Postgres address of the tenant's database")
 	cmd.MarkFlagsMutuallyExclusive("db-env", "db-file")
 	addIdempotencyKeyFlag(cmd, &idempotencyKey)
+	addExistsOK(cmd, &existsOk)
 	return cmd
 }
 

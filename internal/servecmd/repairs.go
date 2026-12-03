@@ -10,8 +10,8 @@ import (
 	"github.com/amrshadid/nopacs/internal/blob"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/randid"
 	"github.com/amrshadid/nopacs/internal/repair"
-	"github.com/amrshadid/nopacs/internal/server"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -234,7 +234,7 @@ func (r *tenantRepairs) autoOnce(ctx context.Context) error {
 			continue
 		}
 		now := r.w.now().UTC().Truncate(time.Microsecond)
-		j := repair.Job{ID: server.NewID(), Storage: p, Mode: repair.ModeAuto}
+		j := repair.Job{ID: randid.ID(), Storage: p, Mode: repair.ModeAuto}
 		if _, err := r.st.CreateJob(ctx, j.NewJob(now), serverAudit(r.name, "repair.automatic", p, now), nil); err != nil {
 			return err
 		}

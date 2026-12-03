@@ -12,8 +12,8 @@ import (
 )
 
 // exitNotServing is the exit status of "health" when the server answered and
-// is not serving: 1, the status of a failure, the same as a server that cannot
-// be reached, so a probe needs to tell nothing apart.
+// is not serving: 1, the status of a failure. A server that cannot be reached
+// is 9, unavailable, as for every command; a probe reads only zero or not.
 const exitNotServing = 1
 
 // healthDoc is the JSON form of "health".

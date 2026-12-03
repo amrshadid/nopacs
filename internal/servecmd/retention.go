@@ -10,7 +10,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/holds"
 	"github.com/amrshadid/nopacs/internal/master"
-	"github.com/amrshadid/nopacs/internal/server"
+	"github.com/amrshadid/nopacs/internal/randid"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -256,7 +256,7 @@ func (r *tenantRetention) pass(ctx context.Context, now time.Time) error {
 				continue
 			}
 			at := now.UTC().Truncate(time.Microsecond)
-			id := server.NewID()
+			id := randid.ID()
 			_, _, made, err := r.st.QueueDispose(ctx, tenant.DisposeQueue{ID: id, Rule: rule.Name, Scheduled: true, Max: max, Now: at},
 				serverAudit(r.name, disposeMethod, rule.Name, at), nil)
 			switch {

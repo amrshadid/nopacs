@@ -2,9 +2,7 @@ package incoming
 
 import (
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -17,6 +15,7 @@ import (
 
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/randid"
 )
 
 // IDLength is the length of a file's id: 128 random bits in lowercase hex.
@@ -158,12 +157,8 @@ func Open(root, tenantName string) (*Area, error) {
 // Close releases the area.
 func (a *Area) Close() error { return a.root.Close() }
 
-// NewID returns a new random id.
-func NewID() string {
-	var b [IDLength / 2]byte
-	_, _ = rand.Read(b[:]) // crypto/rand.Read never fails (Go 1.24 and later).
-	return hex.EncodeToString(b[:])
-}
+// NewID returns a new random id: IDLength lowercase hex digits.
+func NewID() string { return randid.Hex(IDLength / 2) }
 
 // PathOf returns the recorded path of the file with id that came to the
 // receiver named.

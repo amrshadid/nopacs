@@ -201,7 +201,7 @@ key cannot resume.
 | `nopacs job list`, `show` | Jobs with their state and how many instances are sent, refused and remaining (`job get` is the same as `job show`) |
 | `nopacs job watch`, `nopacs job create --wait` | One job, live, until it ends |
 | `nopacs tenant status` | The tenant's receivers, storages, jobs in progress by state, and senders with their health |
-| `nopacs watch` | The tenant's event feed as it happens, optionally only some types of event |
+| `nopacs tenant watch` | The tenant's event feed as it happens, optionally only some types of event |
 | The interactive program | On a tenant, `n` lists the senders with their health and tests a peer; `w` lists the jobs with a progress bar that follows the event feed, a job's screen opens its failures, cancel and retry ask for the job's id typed, and a send job not ended offers `p` pause, then `u` resume. See [The command line](command-line.md) |
 | The API | `SenderService`, `JobService`, and `MonitorService.Watch` for the events; the Python and TypeScript clients each have an example that makes a job and follows it, in `clients/python/examples/follow_job.py` and `clients/typescript/examples/follow-job.ts` |
 

@@ -38,6 +38,61 @@ func renamedFlagName(_ *pflag.FlagSet, name string) pflag.NormalizedName {
 	return pflag.NormalizedName(name)
 }
 
+// Some flags were renamed on one command only, so that each name keeps one
+// meaning across the tree: --to names where data goes (a tenant, a patient),
+// --out a file or directory written here, --since and --until a time,
+// --from-seq and --to-seq a position in the audit log, --label a new label,
+// and a filter by a quarantine's own reason --quarantine-reason, as on
+// release and reject, since --reason is the justification a change
+// records. The earlier name of such a flag is read through the command's
+// own table, so a script keeps working while the help shows only the name
+// now.
+
+// renameFlags records, for cmd's own flags, earlier names that are read as
+// the names they became, given as pairs: earlier, now.
+func (a *app) renameFlags(cmd *cobra.Command, pairs ...string) {
+	if a.flagRenames == nil {
+		a.flagRenames = map[*pflag.FlagSet]map[string]string{}
+	}
+	m := a.flagRenames[cmd.Flags()]
+	if m == nil {
+		m = map[string]string{}
+		a.flagRenames[cmd.Flags()] = m
+	}
+	for i := 0; i+1 < len(pairs); i += 2 {
+		m[pairs[i]] = pairs[i+1]
+	}
+}
+
+// flagName is the normalization the root sets on every command: a name a
+// command renamed on its own is read first, then a name every command
+// renamed.
+func (a *app) flagName(fs *pflag.FlagSet, name string) pflag.NormalizedName {
+	if now, ok := a.flagRenames[fs][name]; ok {
+		return pflag.NormalizedName(now)
+	}
+	return renamedFlagName(fs, name)
+}
+
+// movedVerbs are the commands that were verbs of their own at the top of
+// the tree and are now verbs of the noun they act on, so that every command
+// reads nopacs <noun> <verb>: repair, recall and switch of a replica, query
+// and retrieve of a node, link of a series, watch of a tenant, export of a
+// search and download of a dataset. Each earlier name stays as a hidden
+// copy, so a script keeps working; nothing new is written with it. version,
+// health and whoami stay at the top: they ask about this program and its
+// connection, not about a thing of the archive.
+func (a *app) movedVerbs() []*cobra.Command {
+	cmds := []*cobra.Command{
+		a.newRepair(), a.newRecall(), a.newSwitch(), a.newQuery(), a.newRetrieve(),
+		a.newLink(), a.newWatch(), a.newExport(), a.newDownload(),
+	}
+	for _, c := range cmds {
+		c.Hidden = true
+	}
+	return cmds
+}
+
 // renamedLevel returns a --level value with an earlier word replaced by its
 // word now; any other value is returned as given.
 func renamedLevel(v string) string {

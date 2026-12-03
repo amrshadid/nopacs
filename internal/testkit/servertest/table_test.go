@@ -28,6 +28,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/driver/sqlite"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/obs"
+	"github.com/amrshadid/nopacs/internal/randid"
 	"github.com/amrshadid/nopacs/internal/server"
 	"github.com/amrshadid/nopacs/internal/testkit/servertest"
 )
@@ -248,7 +249,7 @@ func localClient(t *testing.T) *connect.Client {
 		t.Fatal(err)
 	}
 	log := obs.NewLogger(io.Discard, obs.LogOptions{Format: obs.JSON})
-	a, err := access.New(access.Config{Store: m, Clock: time.Now, NewID: server.NewID, Log: log})
+	a, err := access.New(access.Config{Store: m, Clock: time.Now, NewID: randid.ID, Log: log})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -81,6 +81,9 @@ func (h receiverHandler) CreateReceiver(_ context.Context, req *v1.CreateReceive
 	if st := r.GetStow(); st != nil && st.GetMaxRequestBytes() == 0 {
 		st.MaxRequestBytes = 1 << 34
 	}
+	if r.GetDeidentification() == nil {
+		r.Deidentification = &v1.Receiver_AsReceived{AsReceived: &v1.AsReceived{}}
+	}
 	r.CreateTime, r.UpdateTime = timestamppb.New(s.now()), timestamppb.New(s.now())
 	s.arch.receivers[k] = r
 	return &v1.CreateReceiverResponse{Receiver: s.answered(req.GetTenant(), r)}, nil

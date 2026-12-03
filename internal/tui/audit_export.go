@@ -35,7 +35,7 @@ type auditExportedMsg struct{ sum auditexport.Summary }
 
 // auditExportCommand is the command that writes the same export.
 func auditExportCommand(scope *v1.Scope) string {
-	return "nopacs audit export" + auditScopeFlag(scope) + " [--from SEQ] [--to SEQ] --out FILE"
+	return "nopacs audit export" + auditScopeFlag(scope) + " [--from-seq SEQ] [--to-seq SEQ] --out FILE"
 }
 
 // scopeAdmin says whether the caller is an admin of the log a scope names: of

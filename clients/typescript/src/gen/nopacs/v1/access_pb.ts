@@ -1523,7 +1523,7 @@ export const AccessService: GenService<{
    * is not a key id, such as a whole key or more than 12 characters, which
    * is never repeated in the answer or the log), not found (no key has that
    * id, or no tenant has the scope's name: a caller who passes the role
-   * check may list every tenant, so it is told), conflict (the key is
+   * check may list every tenant, so it is told), precondition (the key is
    * revoked), unavailable (the master database does not answer).
    *
    * @generated from rpc nopacs.v1.AccessService.SetGrant
@@ -1625,7 +1625,7 @@ export const AccessService: GenService<{
    * rotating a key that is not masked), invalid (also an id that is
    * not a key id, such as a whole key or more than 12 characters, which is
    * never repeated in the answer or the log), not found (no key has that
-   * id), conflict (the key is revoked, has expired, or was already
+   * id), precondition (the key is revoked, has expired, or was already
    * rotated), unavailable (the master database does not answer).
    *
    * @generated from rpc nopacs.v1.AccessService.RotateKey
@@ -1652,8 +1652,9 @@ export const AccessService: GenService<{
    * not a key id, such as a whole key or more than 12 characters, which is
    * never repeated in the answer or the log; and an end that is not later
    * than the present one or is beyond key.max-lifetime), not found (no key
-   * has that id), conflict (the key is revoked, has expired, never expires or
-   * was already rotated), unavailable (the master database does not answer).
+   * has that id), precondition (the key is revoked, has expired, never
+   * expires or was already rotated), conflict (its end changed while the
+   * extension was made), unavailable (the master database does not answer).
    *
    * @generated from rpc nopacs.v1.AccessService.ExtendKey
    */
@@ -1673,7 +1674,7 @@ export const AccessService: GenService<{
    * Errors: unauthenticated, permission denied, invalid (also an id that is
    * not a key id, such as a whole key or more than 12 characters, which is
    * never repeated in the answer or the log), not found (no key has that
-   * id), conflict (the key is revoked), unavailable (the master database
+   * id), precondition (the key is revoked), unavailable (the master database
    * does not answer).
    *
    * @generated from rpc nopacs.v1.AccessService.SetKeyRules

@@ -236,8 +236,8 @@ func TestKeyRevokeSaysWhatWasRevokedOnFailure(t *testing.T) {
 			r.fake.FailWith(procedure, connect.CodeUnavailable, "the master does not answer")
 		}
 		res := r.run(c.args...)
-		if res.code != 1 || res.stdout != "" || !strings.Contains(res.stderr, "the master does not answer") {
-			t.Errorf("%s: %+v, want exit 1 with the server's error", c.name, res)
+		if res.code != 9 || res.stdout != "" || !strings.Contains(res.stderr, "the master does not answer") {
+			t.Errorf("%s: %+v, want exit 9 with the server's error", c.name, res)
 		}
 		for _, id := range c.revoked {
 			if !strings.Contains(res.stderr, "nopacs: key "+id+" (ci) was revoked at ") {

@@ -100,11 +100,11 @@ func TestJSONErrorCarriesTheServersReason(t *testing.T) {
 	r := replicaRig(t)
 	r.fake.FailWithReason(nopacsv1connect.ReplicaServiceBackfillReplicaProcedure, fault.Unavailable, "the storage is switching", fault.ReasonStorageSwitching, 1500*time.Millisecond)
 	res := r.run("--json", "replica", "backfill", "lab1", "copy")
-	if res.code != 1 || res.stdout != "" {
-		t.Fatalf("%+v, want exit 1 and nothing on standard output", res)
+	if res.code != 9 || res.stdout != "" {
+		t.Fatalf("%+v, want exit 9 and nothing on standard output", res)
 	}
 	e := decodeErrorJSON(t, res.stderr).Error
-	if e.Reason != fault.ReasonStorageSwitching || e.Domain != codes.Domain || e.Code != "unavailable" || e.ExitCode != 1 ||
+	if e.Reason != fault.ReasonStorageSwitching || e.Domain != codes.Domain || e.Code != "unavailable" || e.ExitCode != 9 ||
 		e.RetryAfterSeconds != 2 || e.RequestID == "" || !strings.Contains(e.Message, "replica backfill: STORAGE_SWITCHING: the storage is switching (try again in 2s)") {
 		t.Errorf("error document %+v", e)
 	}

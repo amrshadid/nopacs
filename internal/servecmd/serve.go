@@ -22,6 +22,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/obs"
+	"github.com/amrshadid/nopacs/internal/randid"
 	"github.com/amrshadid/nopacs/internal/secret"
 	"github.com/amrshadid/nopacs/internal/server"
 	"github.com/amrshadid/nopacs/internal/settingvalue"
@@ -284,7 +285,7 @@ func checkKeyFile(ctx context.Context, m master.Store, dir string, keys *secret.
 	check, err := m.Setting(ctx, server.KeyCheckSetting)
 	switch {
 	case fault.KindOf(err) == fault.NotFound:
-		return fault.New(fault.Conflict, server.MessageNoKeyCheck)
+		return fault.New(fault.Precondition, server.MessageNoKeyCheck)
 	case err != nil:
 		return err
 	}
@@ -350,7 +351,7 @@ func open(ctx context.Context, opts Options, f serveFlags, dir, keyPath string, 
 	// master closes.
 	notices := newKeyNotices(log, m)
 	a, err = access.New(access.Config{
-		Store: m, Clock: clock.Now, NewID: server.NewID, Log: log,
+		Store: m, Clock: clock.Now, NewID: randid.ID, Log: log,
 		Events: notices.Events(),
 		TenantNetworks: func(ctx context.Context, t access.TenantRef) (settings.Networks, error) {
 			if tenantNetworks == nil {

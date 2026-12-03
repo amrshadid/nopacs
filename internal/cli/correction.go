@@ -208,7 +208,7 @@ func (a *app) newCorrectionRelabel() *cobra.Command {
 	var reason, to string
 	var wait bool
 	cmd := &cobra.Command{
-		Use:   "relabel <tenant> <patient>[/<study>[/<series>]] --to LABEL --reason TEXT [--wait]",
+		Use:   "relabel <tenant> <patient>[/<study>[/<series>]] --label LABEL --reason TEXT [--wait]",
 		Short: "Give a patient, a study or a series a new label",
 		Long: `Give a patient, one study of it, or one series a new label. Every stored
 object of it is copied to its key under the new label and checked, in the
@@ -218,15 +218,15 @@ period. A lookup by the old label then answers not found, naming the new one.
 
 The command answers once the relabel is recorded; --wait waits until it is
 switched or abandoned. "correction undo" stops a relabel still copying.`,
-		Example: `  nopacs correction relabel lab1 pat-3f9a --to pat-0042 --reason "wrong patient id at the scanner"
-  nopacs correction relabel lab1 pat-3f9a/stu-81c2 --to stu-baseline --reason "study named by mistake" --wait`,
+		Example: `  nopacs correction relabel lab1 pat-3f9a --label pat-0042 --reason "wrong patient id at the scanner"
+  nopacs correction relabel lab1 pat-3f9a/stu-81c2 --label stu-baseline --reason "study named by mistake" --wait`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			if err := checkReason(reason); err != nil {
 				return err
 			}
 			if err := label.Check(to); err != nil {
-				return fault.New(fault.Invalid, fmt.Sprintf("--to %q is not a label: %s", output.Clean(to), err))
+				return fault.New(fault.Invalid, fmt.Sprintf("--label %q is not a label: %s", output.Clean(to), err))
 			}
 			target, err := correctionTarget(args[1], "")
 			if err != nil {
@@ -257,11 +257,12 @@ switched or abandoned. "correction undo" stops a relabel still copying.`,
 			return a.correctionOut(res, res.GetCorrection(), say)
 		}),
 	}
-	cmd.Flags().StringVar(&to, "to", "", "the new label (required)")
+	cmd.Flags().StringVar(&to, "label", "", "the new label (required)")
 	cmd.Flags().StringVar(&reason, "reason", "", "why, in your own words, kept with the correction (required)")
 	cmd.Flags().BoolVar(&wait, "wait", false, "wait until the relabel is switched or abandoned")
-	_ = cmd.MarkFlagRequired("to")
+	_ = cmd.MarkFlagRequired("label")
 	_ = cmd.MarkFlagRequired("reason")
+	a.renameFlags(cmd, "to", "label")
 	return cmd
 }
 

@@ -12,7 +12,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/place"
-	"github.com/amrshadid/nopacs/internal/server"
+	"github.com/amrshadid/nopacs/internal/randid"
 	"github.com/amrshadid/nopacs/internal/settingvalue"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -156,7 +156,7 @@ func fenceTenant(ctx context.Context, cfg RestoreConfig, m master.Store, row mas
 		user, method = reconcileUser, reconcileMethod
 	}
 	reason := fitText(why, master.MaxStateReasonLength)
-	e := master.AuditEntry{ID: server.NewID(), Time: now, LocalUser: user, Method: method, TenantName: row.Name,
+	e := master.AuditEntry{ID: randid.ID(), Time: now, LocalUser: user, Method: method, TenantName: row.Name,
 		Object: "tenant/" + row.Name, Outcome: master.OutcomeDone,
 		Reason: "the tenant left fenced, not reconciled: another installation's owner record is on one of its storages"}
 	return m.SetTenantState(ctx, row.ID, master.StateFenced, reason, e, master.LocalOperator())

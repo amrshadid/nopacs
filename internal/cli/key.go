@@ -144,6 +144,11 @@ goes (send jobs, replicas, storages, senders, forwarding receivers). The flag
 is kept by every rotation and can never be removed; make a new key instead.
 A masked key can make and rotate only masked keys.
 
+There is no --exists-ok: each run makes a new secret, so a key made again is
+never the key made before. To retry a run whose answer was lost, give
+--idempotency-key: the same key within a day answers which key the first run
+made, without its secret, to revoke.
+
 --role gives the key a role as it is made, in the same step: the key and its
 grants are written together, so a key is never left without the roles it was
 made for, and a grant the server refuses makes no key at all. Repeat --role
@@ -172,9 +177,9 @@ selected context's tenant.`,
 			case noExpiry:
 				req.Expiry = &v1.CreateKeyRequest_NeverExpire{NeverExpire: true}
 			case expires != "":
-				d, err := parseSpan(expires)
+				d, err := spanFlag("expires", expires, false)
 				if err != nil {
-					return fault.New(fault.Invalid, fmt.Sprintf("--expires %q is not a length of time; use a number and s, m, h, d or w, such as 90d", output.Clean(expires)))
+					return err
 				}
 				req.Expiry = &v1.CreateKeyRequest_ExpireAfter{ExpireAfter: durationpb.New(d)}
 			}

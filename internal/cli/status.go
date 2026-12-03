@@ -27,7 +27,7 @@ server's memory, so they are shown also when the database does not answer.
 
 It needs the reader role on the tenant. With --json the answer is the status
 as the API gives it, the position of the tenant's event feed included, from
-which "nopacs watch" can follow what changes next.`,
+which "nopacs tenant watch" can follow what changes next.`,
 		Example: `  nopacs tenant status lab1
   nopacs tenant status lab1 --json`,
 		Args: exactArgs(1),

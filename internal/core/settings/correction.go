@@ -3,7 +3,6 @@ package settings
 import (
 	"errors"
 	"strconv"
-	"strings"
 	"time"
 )
 
@@ -18,15 +17,12 @@ const DeleteGrace = "delete.grace"
 // MaxDeleteGrace bounds delete.grace: ninety days.
 const MaxDeleteGrace = 90 * 24 * time.Hour
 
-// ParseDeleteGrace reads delete.grace: a duration (ParseDuration) of at
-// most 90d, or a zero count of any of its units ("0d", "0s"), for a delete
-// purged at the server's next pass.
+// ParseDeleteGrace reads delete.grace: a duration (ParseDurationOrZero) of
+// at most 90d, where a zero count of any unit ("0d", "0s") purges a delete at
+// the server's next pass.
 func ParseDeleteGrace(v string) (time.Duration, error) {
 	bad := errors.New(`is a period from 0d to 90d, such as 7d, 36h or 0d`)
-	if len(v) == 2 && v[0] == '0' && strings.ContainsRune("smhd", rune(v[1])) {
-		return 0, nil
-	}
-	d, err := ParseDuration(v)
+	d, err := ParseDurationOrZero(v)
 	if err != nil || d > MaxDeleteGrace {
 		return 0, bad
 	}

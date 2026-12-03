@@ -97,7 +97,7 @@ func headerPairs(in *v1.InstanceMetadata) []pair {
 	ps := []pair{{"Instance", in.GetInstanceId()}, {"SOP instance UID", output.Dash(in.GetSopInstanceUid())}, {"Transfer syntax", output.Dash(in.GetTransferSyntaxUid())}}
 	switch {
 	case in.GetJsonTooLarge():
-		return append(ps, pair{"Header", "not shown: it is longer than 1 MiB; \"nopacs download\" gets the file"})
+		return append(ps, pair{"Header", "not shown: it is longer than 1 MiB; \"nopacs dataset download\" gets the file"})
 	case in.GetDicomJson() == "":
 		return append(ps, pair{"Header", "none"})
 	}
@@ -192,7 +192,7 @@ func newDownloadForm(c *ctx, tenant string, ref []string) screen {
 		},
 		fields: fields,
 		verb:   "download",
-		cmd:    "nopacs download " + clean(tenant) + " " + clean(target) + " --dir D",
+		cmd:    "nopacs dataset download " + clean(tenant) + " " + clean(target) + " --out DIR",
 		topic:  topicDownload,
 	}
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {

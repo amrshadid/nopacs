@@ -21,7 +21,7 @@ func TestDeleteGraceRules(t *testing.T) {
 			t.Errorf("delete.grace %q: %v", v, err)
 		}
 	}
-	for _, v := range []string{"", "0", "00d", "91d", "2161h", "-1d", "1w", "7 d", "1.5d"} {
+	for _, v := range []string{"", "0", "00d", "91d", "2161h", "-1d", "13w", "7 d", "1.5d"} {
 		if err := d.Validate(v); err == nil {
 			t.Errorf("delete.grace %q accepted", v)
 		}

@@ -6,9 +6,9 @@ import (
 	"github.com/amrshadid/nopacs/internal/checkedread"
 	"github.com/amrshadid/nopacs/internal/clock"
 	"github.com/amrshadid/nopacs/internal/place"
+	"github.com/amrshadid/nopacs/internal/randid"
 	"github.com/amrshadid/nopacs/internal/registry"
 	"github.com/amrshadid/nopacs/internal/scrub"
-	"github.com/amrshadid/nopacs/internal/server"
 	"github.com/amrshadid/nopacs/internal/settingvalue"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -40,7 +40,7 @@ func scrubConfig(d Deps, values settingvalue.Reader, opener place.Opener, tenant
 		},
 		Reads:    reads,
 		Now:      clock.Now,
-		NewID:    server.NewID,
+		NewID:    randid.ID,
 		Wake:     wake,
 		Logger:   d.Log,
 		Keys:     d.Keys,

@@ -26,7 +26,7 @@ func TestLinkCommand(t *testing.T) {
 	var calls atomic.Int64
 	r.fake.Now = func() time.Time { return fixedNow.Add(time.Duration(calls.Add(1)) * time.Hour) }
 
-	got := r.run("link", "lab1", "pat-l/stu-1/ser-1", "--json")
+	got := r.run("series", "link", "lab1", "pat-l/stu-1/ser-1", "--json")
 	if got.code != 0 {
 		t.Fatalf("link --json: %+v", got)
 	}
@@ -54,7 +54,7 @@ func TestLinkCommand(t *testing.T) {
 		t.Errorf("the links end at %s, want the earliest page's %s", doc.ExpireTime, want)
 	}
 
-	text := r.run("link", "lab1", "pat-l/stu-1/ser-1", "--instance", "1.2.3.7.2")
+	text := r.run("series", "link", "lab1", "pat-l/stu-1/ser-1", "--instance", "1.2.3.7.2")
 	if text.code != 0 || !strings.Contains(text.stdout, "1.2.3.7.2") || strings.Contains(text.stdout, "1.2.3.7.1") || !strings.Contains(text.stdout, "1 links, ending ") {
 		t.Errorf("link --instance: %+v", text)
 	}

@@ -5,7 +5,8 @@
 Every setting the server knows, with its default, where it may hold a value, who may set it and
 whether a change needs a restart. A setting is read with `nopacs setting get` or `list` and changed
 with `nopacs setting set` and `unset` (`--tenant NAME` for a tenant's value). A period is a whole number
-followed by `s`, `m`, `h` or `d`; a size is a whole number of bytes, or a number followed by `KiB`, `MiB`,
+followed by `s`, `m`, `h`, `d` or `w` (a week), the same form every flag of the command line takes;
+a size is a whole number of bytes, or a number followed by `KiB`, `MiB`,
 `GiB`, `TiB` or `PiB`.
 
 None of these needs a restart: each is read from the database when it is used, or kept for a few seconds.
@@ -69,7 +70,7 @@ The server's own flags and files (`--listen`, the key file, the data directory) 
 | `receiver.start-limit` | `15m` | the installation (every tenant's default) and each tenant | admin on the installation | `1m` to `24h` | A period. The longest a tenant's reception pipeline may take to start, which reconciles the incoming area with the database after a stop or a crash; a start that passes it is cut and tried again from its beginning, and the tenant's receivers refuse files as a temporary failure meanwhile, so nothing is lost. | no |
 | `replica.lag-alert` | `1h` | the installation, which each tenant may override | admin on the installation; the tenant's admin for the tenant's value | `1m` to `30d` | A period. When a replica's oldest series not in step has waited longer, the server writes one `REPLICA_BEHIND` event, and one more (`recovered`) when the replica is back under it. Looked at every minute. | no |
 | `replica.rate` | `0` | the installation, which each tenant may override | admin on the installation; the tenant's admin for the tenant's value | `0`, or `1MiB` to `10GiB` | `0` for no bound, or a size, put each second. The most bytes a second the replicator puts on one replica, shared by every copy to it at once; a put's time limit grows with the time the bound makes it take. Read at each claim of series to copy. | no |
-| `replica.repair` | `manual` | the installation, which each tenant may override | admin on the installation; the tenant's admin for the tenant's value | - | `manual` or `auto`. Whether a primary's object a scrub found damaged or missing is repaired from a replica by a person's `nopacs repair`, or by the server by itself after the scrub. | no |
+| `replica.repair` | `manual` | the installation, which each tenant may override | admin on the installation; the tenant's admin for the tenant's value | - | `manual` or `auto`. Whether a primary's object a scrub found damaged or missing is repaired from a replica by a person's `nopacs replica repair`, or by the server by itself after the scrub. | no |
 | `replica.repair-lease` | `1m` | the installation, which each tenant may override | admin on the installation; the tenant's admin for the tenant's value | `30s` to `1h` | A period. How long a repair's claim holds its unit, which bounds one put of an object. A lease too short to put the largest file a receiver of the tenant accepts at 100 MiB a second is refused, logged, and no repair runs until it is lengthened. | no |
 | `retention.max-clock-step` | `2d` | the installation only | admin on the installation | `1h` to `30d` | A period. How far forward the server's clock may move between two checks before retention pauses until an admin confirms the time. | no |
 | `retention.max-per-pass` | `1000` | the installation (every tenant's default) and each tenant | admin on the installation | `1` to `100000` | A whole number. The most studies one daily pass of a delete rule disposes of. | no |

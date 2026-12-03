@@ -12,7 +12,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/core/record"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
-	"github.com/amrshadid/nopacs/internal/server"
+	"github.com/amrshadid/nopacs/internal/randid"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -171,7 +171,7 @@ const AdoptMethod = "hold.adopt"
 // its record found on the storage named, in the tenant named, by the local
 // user named (the server's own work, or a restore's), at now.
 func AdoptEntry(tenantName, localUser, id, storage string, now time.Time) master.AuditEntry {
-	return master.AuditEntry{ID: server.NewID(), Time: now, LocalUser: localUser, Method: AdoptMethod, TenantName: tenantName, Object: id,
+	return master.AuditEntry{ID: randid.ID(), Time: now, LocalUser: localUser, Method: AdoptMethod, TenantName: tenantName, Object: id,
 		Outcome: master.OutcomeDone, Reason: "a hold record found active on the storage " + storage + " with no row in the tenant's database"}
 }
 

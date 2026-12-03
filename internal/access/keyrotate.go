@@ -78,7 +78,7 @@ const (
 
 // SetKeyRules replaces where the key id may be used from with rules, and
 // returns the key with them. It needs the installation's admin. Rules that
-// are not valid are Invalid, an unknown id NotFound, a revoked key Conflict.
+// are not valid are Invalid, an unknown id NotFound, a revoked key Precondition.
 // The audit entry names the key and the new rules. The key's next request is
 // judged by them, since every check reads the key.
 func (a *Access) SetKeyRules(ctx context.Context, d Decision, id string, rules master.KeyRules) (master.Key, error) {
@@ -143,7 +143,7 @@ func (a *Access) SetKeyRules(ctx context.Context, d Decision, id string, rules m
 // overlap of at least MinSelfRotationOverlap. Any other caller is Denied. A
 // masked caller may rotate only masked keys: a plain key is refused it as
 // Denied with MessageMasked, since the successor's secret, answered to the
-// caller, would be plain. A key revoked, expired or already rotated is Conflict:
+// caller, would be plain. A key revoked, expired or already rotated is Precondition:
 // a key makes at most one successor. The rotation and its audit entry, which
 // names both keys, are one transaction, and an EventKeyRotated is raised.
 func (a *Access) RotateKey(ctx context.Context, d Decision, id string, overlap, maxLifetime time.Duration) (CreatedKey, master.Key, error) {

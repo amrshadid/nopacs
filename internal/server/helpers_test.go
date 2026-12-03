@@ -32,6 +32,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/driver/sqlite"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/obs"
+	"github.com/amrshadid/nopacs/internal/randid"
 	"github.com/amrshadid/nopacs/internal/server"
 	"github.com/amrshadid/nopacs/internal/testkit/servertest"
 )
@@ -168,7 +169,7 @@ func newEnv(tb testing.TB, o options) *env {
 	if o.clock != nil {
 		clock = o.clock
 	}
-	a, err := access.New(access.Config{Store: st, Clock: clock, NewID: server.NewID, Log: log, AuditInterval: o.auditWait, RefusalQueue: o.refusalQueue, Events: o.events})
+	a, err := access.New(access.Config{Store: st, Clock: clock, NewID: randid.ID, Log: log, AuditInterval: o.auditWait, RefusalQueue: o.refusalQueue, Events: o.events})
 	if err != nil {
 		tb.Fatal(err)
 	}

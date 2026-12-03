@@ -2,14 +2,13 @@ package send
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"log/slog"
 	"sync"
 	"time"
 
 	"github.com/amrshadid/nopacs/internal/checkedread"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/randid"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -272,8 +271,4 @@ func (s *Supervisor) takeRead(owner string) (func(), error) {
 }
 
 // newKey returns a random key for an event the supervisor appends.
-func newKey() string {
-	var b [16]byte
-	_, _ = rand.Read(b[:]) // crypto/rand.Read never fails (Go 1.24 and later).
-	return "s" + hex.EncodeToString(b[:])
-}
+func newKey() string { return "s" + randid.Hex(16) }

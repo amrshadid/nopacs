@@ -125,7 +125,7 @@ def instance_route(r, label=None):
 
 
 def quarantine(p, reason=None):
-    a = ["quarantine", "list", "lab", "--all"] + (["--reason", reason] if reason else [])
+    a = ["quarantine", "list", "lab", "--all"] + (["--quarantine-reason", reason] if reason else [])
     files = p.mj(*a).get("files", [])
     # The command takes the reason as a word; the answer carries the contract's name of it.
     return [f for f in files if not reason or f["reason"] == "QUARANTINE_REASON_" + reason.upper().replace("-", "_")]
@@ -156,7 +156,7 @@ def group_rebuild(p):
     # relabel
     before = listing(p.storage_root())
     old_objects = objects_under(before, "data/%s/" % al["patient"], "meta/%s/" % al["patient"])
-    out = p.mj("correction", "relabel", "lab", al["patient"], "--to", "pat-alpha-fixed", "--reason", "wrong patient id at the scanner", "--wait")
+    out = p.mj("correction", "relabel", "lab", al["patient"], "--label", "pat-alpha-fixed", "--reason", "wrong patient id at the scanner", "--wait")
     relabel_id = out["correction"]["id"]
     after = listing(p.storage_root())
     new_prefix = {"data/%s/" % al["patient"]: "data/pat-alpha-fixed/", "meta/%s/" % al["patient"]: "meta/pat-alpha-fixed/"}

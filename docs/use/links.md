@@ -9,7 +9,7 @@ on the tenant makes it; whoever holds the URL fetches that one file until it
 ends.
 
 ```
-$ nopacs link lab1 pat-3f9a/stu-81c2/ser-07d4 --lifetime 5m
+$ nopacs series link lab1 pat-3f9a/stu-81c2/ser-07d4 --lifetime 5m
 INSTANCE              SIZE     SHA-256        LINK
 1.2.826.0.1.3680043…  513 KiB  6c1f…9a0e      https://nopacs.example.org:8443/tenants/lab1/instances/pat-3f9a/stu-81c2/ser-07d4/1.2.826…?link=AQAAAAE…
 2 links, ending 2026-11-30 14:05:12
@@ -107,6 +107,6 @@ a directory storage, is always served through the server.
 - A link is the URL of the address the client called (`--server`); behind a
   proxy, use the address the people fetching it reach.
 - The local socket's caller holds no key to revoke, so it makes no link:
-  `nopacs link` needs `--server` and a key.
+  `nopacs series link` needs `--server` and a key.
 - A series' links come a page at a time (up to 1,000 a page; the command line
   and the clients ask for every page).

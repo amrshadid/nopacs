@@ -1,6 +1,7 @@
 package fault
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -37,9 +38,9 @@ func TestKindOf(t *testing.T) {
 
 // TestExitCode guards the exit status of each kind, which scripts depend on:
 // Invalid 2, Unauthenticated and Denied 3, NotFound 4, Precondition and Aborted 5,
-// OutOfRange 6, Exhausted 7, every other kind 1 (DataLoss among them: a
-// failure of the archive, which the caller did not cause and cannot mend
-// by sending something else).
+// OutOfRange 6, Exhausted 7, Conflict 8 (already exists: safe to skip),
+// Unavailable 9 (a retry may help), DataLoss 10 (a person mends it), every
+// other kind 1.
 func TestExitCode(t *testing.T) {
 	want := map[Kind]int{
 		Internal:        1,
@@ -47,12 +48,12 @@ func TestExitCode(t *testing.T) {
 		Unauthenticated: 3,
 		Denied:          3,
 		NotFound:        4,
-		Conflict:        1,
-		Unavailable:     1,
+		Conflict:        8,
+		Unavailable:     9,
 		Precondition:    5,
 		OutOfRange:      6,
 		Exhausted:       7,
-		DataLoss:        1,
+		DataLoss:        10,
 		Aborted:         5,
 		Kind(-1):        1,
 		Kind(99):        1,
@@ -60,6 +61,29 @@ func TestExitCode(t *testing.T) {
 	for kind, code := range want {
 		if got := kind.ExitCode(); got != code {
 			t.Errorf("%v.ExitCode() = %d, want %d", kind, got, code)
+		}
+	}
+}
+
+// TestExitCodeOfCanceled guards the status of an operation a person stopped:
+// a cancellation exits 1 (failed) even under the kind a layer gave it, such
+// as a database reported unavailable because its connection was canceled,
+// so a script never retries what was stopped on purpose; any other error
+// exits by its kind.
+func TestExitCodeOfCanceled(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		err  error
+		want int
+	}{
+		{"canceled, as unavailable", Wrap(Unavailable, fmt.Errorf("dial: %w", context.Canceled), "the master database cannot be opened"), 1},
+		{"canceled alone", context.Canceled, 1},
+		{"unavailable", Wrap(Unavailable, errors.New("refused"), "the server does not answer"), 9},
+		{"deadline", Wrap(Unavailable, context.DeadlineExceeded, "too slow"), 9},
+		{"conflict", New(Conflict, "exists"), 8},
+	} {
+		if got := ExitCodeOf(c.err); got != c.want {
+			t.Errorf("%s: ExitCodeOf = %d, want %d", c.name, got, c.want)
 		}
 	}
 }

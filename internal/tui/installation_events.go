@@ -12,7 +12,7 @@ import (
 
 // This file is the installation's own events as they happen
 // (MonitorService.Watch with installation_feed): keys, grants, tenants and
-// every change of configuration, each line worded as "nopacs watch
+// every change of configuration, each line worded as "nopacs tenant watch
 // --installation" words it, with the key that acted and the audit entry that
 // records the change, one key away from the audit log. Only the
 // installation's admin follows the feed.
@@ -250,7 +250,7 @@ func newInstallationEvents(c *ctx) (screen, tea.Cmd) {
 	l.crumbText = "events"
 	l.openWhat = "audit entry"
 	l.cmdOf = func(l listScreen) string {
-		cmd := "nopacs watch --installation"
+		cmd := "nopacs tenant watch --installation"
 		if t := instKinds[instParamsOf(l).kind].typ; t != v1.EventType_EVENT_TYPE_UNSPECIFIED {
 			cmd += " --type " + eventWord(t)
 		}

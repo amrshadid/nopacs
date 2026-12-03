@@ -44,7 +44,7 @@ func TestExportWritesAWholeStreamAndSendsItsParameters(t *testing.T) {
 		got = req.URL.RawQuery
 		h(w, req)
 	})
-	res := r.run("export", "lab1", `Modality == "MR"`, "--level", "study", "--fields", "study.date,calling_ae", "--spreadsheet-safe")
+	res := r.run("search", "export", "lab1", `Modality == "MR"`, "--level", "study", "--fields", "study.date,calling_ae", "--spreadsheet-safe")
 	if res.code != 0 || res.stdout != "patient,study\r\npat-1,stu-1\r\n" || !strings.Contains(res.stderr, "exported 1 rows") {
 		t.Fatalf("exit %d, stdout %q, stderr %q", res.code, res.stdout, res.stderr)
 	}
@@ -54,7 +54,7 @@ func TestExportWritesAWholeStreamAndSendsItsParameters(t *testing.T) {
 		}
 	}
 	file := filepath.Join(t.TempDir(), "out.csv")
-	if res := r.run("export", "lab1", "--to", file); res.code != 0 {
+	if res := r.run("search", "export", "lab1", "--out", file); res.code != 0 {
 		t.Fatalf("--to: exit %d: %s", res.code, res.stderr)
 	}
 	if b, err := os.ReadFile(file); err != nil || string(b) != "patient,study\r\npat-1,stu-1\r\n" {
@@ -76,11 +76,11 @@ func TestExportLimitReachesTheRouteAndSaysMore(t *testing.T) {
 		w.Header().Set("Nopacs-Complete", "true")
 		w.Header().Set("Nopacs-More", "true")
 	})
-	res := r.run("export", "lab1", "--limit", "1")
+	res := r.run("search", "export", "lab1", "--limit", "1")
 	if res.code != 0 || !strings.Contains(got, "limit=1") || !strings.Contains(res.stderr, "more rows match; --limit 1 stopped the export there") {
 		t.Errorf("exit %d, query %q, stderr %q", res.code, got, res.stderr)
 	}
-	if res := r.run("export", "lab1", "--limit", "0"); res.code != 2 {
+	if res := r.run("search", "export", "lab1", "--limit", "0"); res.code != 2 {
 		t.Errorf("--limit 0: exit %d, %q", res.code, res.stderr)
 	}
 }
@@ -125,7 +125,7 @@ func TestExportRefusesAStreamWithoutProofOfItsEnd(t *testing.T) {
 	for name, h := range cases {
 		r := exportRig(t, h)
 		file := filepath.Join(t.TempDir(), "out.csv")
-		args := []string{"export", "lab1", "--to", file}
+		args := []string{"search", "export", "lab1", "--out", file}
 		if strings.HasPrefix(name, "jsonl") {
 			args = append(args, "--format", "jsonl")
 		}
@@ -141,7 +141,7 @@ func TestExportRefusesAStreamWithoutProofOfItsEnd(t *testing.T) {
 		}
 	}
 	ok := exportRig(t, jsonl("{\"a\":1}\n{\"_end\": true, \"rows\": 1}\n", "1"))
-	if res := ok.run("export", "lab1", "--format", "jsonl"); res.code != 0 || !strings.Contains(res.stdout, `"_end"`) {
+	if res := ok.run("search", "export", "lab1", "--format", "jsonl"); res.code != 0 || !strings.Contains(res.stdout, `"_end"`) {
 		t.Errorf("a whole JSON Lines export: exit %d, %q", res.code, res.stderr)
 	}
 }
@@ -154,14 +154,14 @@ func TestExportShowsTheServersRefusal(t *testing.T) {
 		w.WriteHeader(http.StatusBadRequest)
 		_, _ = w.Write([]byte(`{"code":"invalid_argument","message":"level: is patient, study or series"}`))
 	})
-	res := r.run("export", "lab1", "--level", "series")
+	res := r.run("search", "export", "lab1", "--level", "series")
 	if res.code == 0 || !strings.Contains(res.stderr, "level: is patient, study or series") || res.stdout != "" {
 		t.Errorf("exit %d, stdout %q, stderr %q", res.code, res.stdout, res.stderr)
 	}
-	if res := r.run("export", "lab1", "--level", "instance"); res.code == 0 || !strings.Contains(res.stderr, "--level") {
+	if res := r.run("search", "export", "lab1", "--level", "instance"); res.code == 0 || !strings.Contains(res.stderr, "--level") {
 		t.Errorf("a level that does not exist: exit %d, %q", res.code, res.stderr)
 	}
-	if res := r.run("export", "lab1", "--format", "jsonl", "--spreadsheet-safe"); res.code == 0 || !strings.Contains(res.stderr, "csv") {
+	if res := r.run("search", "export", "lab1", "--format", "jsonl", "--spreadsheet-safe"); res.code == 0 || !strings.Contains(res.stderr, "csv") {
 		t.Errorf("the guard asked of JSON Lines: exit %d, %q", res.code, res.stderr)
 	}
 }
@@ -201,7 +201,7 @@ func TestExportCanceledMidStreamLeavesNoFile(t *testing.T) {
 		cancel()
 	}()
 	var stdout, stderr bytes.Buffer
-	code := cli.Run(ctx, []string{"export", "lab1", "--to", file}, cli.Env{
+	code := cli.Run(ctx, []string{"search", "export", "lab1", "--out", file}, cli.Env{
 		Stdout: &stdout, Stderr: &stderr, Getenv: func(k string) string { return r.env[k] }, Now: func() time.Time { return fixedNow }, Location: zone,
 	})
 	if left := <-partial; len(left) != 1 {

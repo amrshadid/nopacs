@@ -75,7 +75,7 @@ service name the server does not know, and the server once it was stopped:
 $ nopacs health --server https://127.0.0.1:18443
 nopacs: health check: refusing to connect to https://127.0.0.1:18443: its certificate is not trusted by this system (signed by an unknown authority)
 $ echo $?
-1
+5
 $ nopacs health --data-dir /srv/demo/data --service nopacs.v1.Nope
 nopacs: health check: unknown service nopacs.v1.Nope (request id lc6vy34eoxryhz2v)
 $ echo $?
@@ -83,11 +83,11 @@ $ echo $?
 $ nopacs health --data-dir /srv/demo/data
 nopacs: health check: cannot reach the server at /srv/demo/data/run/nopacs.sock: connect: no such file or directory
 $ echo $?
-1
+9
 $ nopacs health --server https://127.0.0.1:18443 --ca-file /srv/demo/cert.pem
 nopacs: health check: cannot reach the server at https://127.0.0.1:18443: connect: connection refused
 $ echo $?
-1
+9
 ```
 
 The `not serving` line was not seen from the real server: it lasts only while
@@ -306,7 +306,7 @@ no sender
 
 A tenant whose database does not answer shows that line instead of counts, while
 the receivers and senders, which the server holds in memory, are still shown.
-`nopacs watch <tenant>` follows the changes as they happen
+`nopacs tenant watch <tenant>` follows the changes as they happen
 ([Running NoPACs](running.md#make-a-tenant-that-receives)).
 
 ## What it is doing

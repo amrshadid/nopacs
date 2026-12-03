@@ -13,6 +13,7 @@ import (
 	"github.com/amrshadid/go-dicom/network"
 
 	"github.com/amrshadid/nopacs/internal/tenant"
+	"github.com/amrshadid/nopacs/internal/version"
 )
 
 // dimsePeer is a DICOM peer on go-dicom's own SCP, which takes each data set
@@ -315,8 +316,8 @@ func TestDIMSEJobProposesTheLargePDU(t *testing.T) {
 	f.start(f.config())
 	select {
 	case got := <-proposed:
-		if got != 128<<10 {
-			t.Errorf("the job proposed a maximum PDU length of %d, want %d", got, 128<<10)
+		if got != version.MaxPDULength {
+			t.Errorf("the job proposed a maximum PDU length of %d, want %d", got, version.MaxPDULength)
 		}
 	case <-time.After(20 * time.Second):
 		t.Fatal("no association request reached the listener")

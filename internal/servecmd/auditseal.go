@@ -7,6 +7,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/auditseal"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/obs"
+	"github.com/amrshadid/nopacs/internal/randid"
 	"github.com/amrshadid/nopacs/internal/registry"
 	"github.com/amrshadid/nopacs/internal/secret"
 	"github.com/amrshadid/nopacs/internal/server"
@@ -38,7 +39,7 @@ func newSealer(d Deps, reg *registry.Registry) (*auditseal.Sealer, error) {
 		Signer:       signer,
 		Interval:     values.AuditSealInterval,
 		Retention:    values.AuditRetention,
-		NewID:        server.NewID,
+		NewID:        randid.ID,
 		Log:          d.Log,
 	})
 }

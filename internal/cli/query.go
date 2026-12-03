@@ -15,7 +15,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/fault"
 )
 
-// newQuery builds "query".
+// newQuery builds "node query".
 func (a *app) newQuery() *cobra.Command {
 	var level string
 	var fields, hide []string
@@ -40,10 +40,10 @@ A DICOMweb node is asked the same keys as QIDO-RS parameters.
 
 --fields asks for more attributes, by keyword; --hide blanks attributes in
 the table and the JSON (the matches still came to this machine).`,
-		Example: `  nopacs query lab1 pacs 'PatientID == "P-0042" and StudyDate >= 2024-01-01'
-  nopacs query lab1 pacs 'ModalitiesInStudy in ("CT", "MR") and StudyDate between 2024-01-01 and 2024-03-31' --limit 50
-  nopacs query lab1 pacs 'StudyInstanceUID == "1.2.3"' --level series
-  nopacs query lab1 pacs 'PatientName like "DOE^*"' --hide PatientName --json`,
+		Example: `  nopacs node query lab1 pacs 'PatientID == "P-0042" and StudyDate >= 2024-01-01'
+  nopacs node query lab1 pacs 'ModalitiesInStudy in ("CT", "MR") and StudyDate between 2024-01-01 and 2024-03-31' --limit 50
+  nopacs node query lab1 pacs 'StudyInstanceUID == "1.2.3"' --level series
+  nopacs node query lab1 pacs 'PatientName like "DOE^*"' --hide PatientName --json`,
 		Args: rangeArgs(2, 3),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			req := &v1.QueryRequest{Tenant: args[0], Node: args[1], Fields: fields}
@@ -152,13 +152,13 @@ func queryTable(w io.Writer, a *app, out *v1.QueryResponse) error {
 	return err
 }
 
-// newRetrieve builds "retrieve".
+// newRetrieve builds "node retrieve".
 func (a *app) newRetrieve() *cobra.Command {
 	var studyUIDs []string
-	var fromQuery, reason string
-	var verify bool
+	var fromQuery, reason, idempotencyKey string
+	var verify, wait bool
 	cmd := &cobra.Command{
-		Use:   "retrieve <tenant> <node> (--study UID ... | --from-query '<condition>') --reason TEXT [--verify-instances]",
+		Use:   "retrieve <tenant> <node> (--study UID ... | --from-query '<condition>') --reason TEXT [--verify-instances] [--wait] [--idempotency-key KEY]",
 		Short: "Pull whole studies in from a node, as a job",
 		Long: `Pull whole studies in from one of the tenant's nodes, as a job (kind
 retrieve) of one unit per study, at most the node's max associations at once.
@@ -171,13 +171,16 @@ routing, de-identification, quarantine and checksums apply. Each study waits
 until its receptions end (the receiver's quiet period), then what arrived is
 counted; --verify-instances also asks the node for each study's instances and
 lists, by archived UID, those the catalog does not hold. "job report" shows
-it study by study; "job watch" follows the job.
+it study by study; "job watch" follows the job, and --wait follows it here,
+with the exit codes of "job watch".
 
 The originals the job asks for are kept sealed and deleted when it ends, so a
-retrieve job is never retried: a new one asks again. Needs the operator role,
-never a masked key.`,
-		Example: `  nopacs retrieve lab1 pacs --study 1.2.840.113619.2.55.3.4 --reason "second reading"
-  nopacs retrieve lab1 pacs --from-query 'PatientID == "P-0042"' --verify-instances --reason "trial intake"`,
+retrieve job is never retried: a new one asks again. Run again with the same
+--idempotency-key after a lost answer, the command answers the job the first
+run made instead of asking the node twice. Needs the operator role, never a
+masked key.`,
+		Example: `  nopacs node retrieve lab1 pacs --study 1.2.840.113619.2.55.3.4 --reason "second reading"
+  nopacs node retrieve lab1 pacs --from-query 'PatientID == "P-0042"' --verify-instances --reason "trial intake" --wait`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			if err := checkReason(reason); err != nil {
@@ -191,12 +194,23 @@ never a masked key.`,
 				return err
 			}
 			defer closeClient()
+			cursor := ""
+			if wait {
+				// The feed's place before the job is made, so no event of it
+				// is missed.
+				if cursor, err = a.feedCursor(ctx, c, cmd, args[0]); err != nil {
+					return err
+				}
+			}
 			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.RetrieveResponse, error) {
 				return c.Nodes.Retrieve(ctx, &v1.RetrieveRequest{Tenant: args[0], Node: args[1], StudyInstanceUids: studyUIDs, Condition: fromQuery,
-					VerifyInstances: verify, Reason: reason})
+					VerifyInstances: verify, Reason: reason, IdempotencyKey: idempotencyKey})
 			})
 			if err != nil {
 				return err
+			}
+			if wait {
+				return a.followJob(ctx, c, cmd, args[0], res.GetJob().GetId(), cursor)
 			}
 			return messageOut(a, res, func(w io.Writer) error {
 				_, err := fmt.Fprintf(w, "retrieve %s is %s: %d studies from node %s\nfollow it with: nopacs job watch %s %s\nwhat arrived: nopacs job report %s %s\n",
@@ -207,9 +221,11 @@ never a masked key.`,
 		}),
 	}
 	cmd.Flags().StringSliceVar(&studyUIDs, "study", nil, "a Study Instance UID as the node holds it; repeat, or separate by commas")
-	cmd.Flags().StringVar(&fromQuery, "from-query", "", "a STUDY-level condition, as \"query\" takes; the studies it matches now")
+	cmd.Flags().StringVar(&fromQuery, "from-query", "", "a STUDY-level condition, as \"node query\" takes; the studies it matches now")
 	cmd.Flags().StringVar(&reason, "reason", "", "why, in your own words, kept with the job (required)")
 	cmd.Flags().BoolVar(&verify, "verify-instances", false, "ask the node for each study's instances and list those the catalog lacks")
+	cmd.Flags().BoolVar(&wait, "wait", false, `follow the job until it ends, as "job watch" does, with its exit codes`)
+	addIdempotencyKeyFlag(cmd, &idempotencyKey)
 	cmd.MarkFlagsMutuallyExclusive("study", "from-query")
 	return cmd
 }

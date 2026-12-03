@@ -3,8 +3,6 @@ package storageswitch
 import (
 	"context"
 	"crypto/hmac"
-	"crypto/rand"
-	"encoding/hex"
 	"log/slog"
 	"sync"
 	"time"
@@ -14,6 +12,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/place"
+	"github.com/amrshadid/nopacs/internal/randid"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -441,8 +440,4 @@ func (s *Switcher) audit(sw tenant.StorageSwitch, step string) master.AuditEntry
 
 // randomID returns 32 random lowercase hex digits, an id master.ValidateID
 // takes.
-func randomID() string {
-	var b [16]byte
-	_, _ = rand.Read(b[:]) // crypto/rand.Read never fails (Go 1.24 and later).
-	return hex.EncodeToString(b[:])
-}
+func randomID() string { return randid.Hex(16) }

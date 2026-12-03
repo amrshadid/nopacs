@@ -133,7 +133,7 @@ func manifestLine(line string) (manifestEntry, error) {
 	p := decodeBagPath(strings.TrimLeft(rest, " \t"))
 	parts := strings.Split(p, "/")
 	if len(parts) != 5 || parts[0] != "data" || !strings.HasSuffix(parts[4], ".dcm") {
-		return manifestEntry{}, fmt.Errorf("%q is not data/<patient>/<study>/<series>/<instance>.dcm, the layout of \"download --layout bagit\"", output.Clean(p))
+		return manifestEntry{}, fmt.Errorf("%q is not data/<patient>/<study>/<series>/<instance>.dcm, the layout of \"dataset download --layout bagit\"", output.Clean(p))
 	}
 	e := manifestEntry{Path: p, SHA256: strings.ToLower(sum), Patient: parts[1], Study: parts[2], Series: parts[3], Instance: strings.TrimSuffix(parts[4], ".dcm")}
 	for _, l := range []string{e.Patient, e.Study, e.Series, e.Instance} {
@@ -179,11 +179,12 @@ func judge(e manifestEntry, r *v1.ResolvedInstance) datasetRow {
 
 // newDataset builds the dataset noun.
 func (a *app) newDataset() *cobra.Command {
-	return group("dataset", "Check a set of files taken from the archive against it",
-		`A dataset is a set of files taken from a tenant, such as a bag "download
---layout bagit" wrote. "dataset check" asks the tenant what became of each file
-since. It needs the reader role on the tenant.`,
-		a.newDatasetCheck())
+	return group("dataset", "Download a set of files from the archive, and check one against it",
+		`A dataset is a set of files taken from a tenant. "dataset download" takes
+one, checked as it arrives, into a directory or a bag (--layout bagit);
+"dataset check" asks the tenant what became of each file of a bag since. Both
+need the reader role on the tenant.`,
+		a.newDownload(), a.newDatasetCheck())
 }
 
 // newDatasetCheck builds "dataset check".
@@ -191,8 +192,8 @@ func (a *app) newDatasetCheck() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "check <tenant> <manifest>",
 		Short: "Say which files of a downloaded bag the tenant still serves as they are",
-		Long: `Read the manifest of a bag that "download --layout bagit" wrote (its
-manifest-sha256.txt, or the bag's directory) and ask the tenant, a thousand
+		Long: `Read the manifest of a bag that "dataset download --layout bagit" wrote
+(its manifest-sha256.txt, or the bag's directory) and ask the tenant, a thousand
 files a call, what became of each file's instance since:
 
   present   the tenant serves the same bytes (a relabel since is said)

@@ -20,6 +20,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/correct"
 	"github.com/amrshadid/nopacs/internal/driver"
 	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/randid"
 	"github.com/amrshadid/nopacs/internal/receive"
 	"github.com/amrshadid/nopacs/internal/registry"
 	"github.com/amrshadid/nopacs/internal/secret"
@@ -105,7 +106,7 @@ func newRig(t testing.TB, postgres bool) *rig {
 		r.tenantAddr, _ = testkit.PostgresSchema(t)
 	}
 	r.openMaster()
-	r.id = server.NewID()
+	r.id = randid.ID()
 	if err := r.m.SetSetting(r.ctx, server.InstallationIDSetting, r.id, r.masterAudit(), master.Server()); err != nil {
 		t.Fatal(err)
 	}

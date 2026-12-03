@@ -16,6 +16,8 @@ const (
 	exitOK     = 0
 	exitFailed = 1
 	exitUsage  = 2
+	// exitUnavailable is the status of a server that does not answer now.
+	exitUnavailable = 9
 )
 
 // versionLine is the shape of what the version command prints: the version,
@@ -203,15 +205,15 @@ func TestBuiltBinary(t *testing.T) {
 	}
 
 	// An unknown command exits 2 with one line, and a command that cannot
-	// reach a server exits 1 with one line: the codes cross the process
+	// reach a server exits 9 (unavailable: a retry may help) with one line: the codes cross the process
 	// boundary as the table says.
 	for name, c := range map[string]struct {
 		args []string
 		exit int
 		line string
 	}{
-		"usage":  {[]string{"nope"}, exitUsage, `nopacs: unknown command "nope" for "nopacs"; try "nopacs --help"`},
-		"failed": {[]string{"--data-dir", t.TempDir(), "whoami"}, exitFailed, "nopacs: whoami: cannot reach the server at "},
+		"usage":       {[]string{"nope"}, exitUsage, `nopacs: unknown command "nope" for "nopacs"; try "nopacs --help"`},
+		"unavailable": {[]string{"--data-dir", t.TempDir(), "whoami"}, exitUnavailable, "nopacs: whoami: cannot reach the server at "},
 	} {
 		stdout.Reset()
 		stderr.Reset()

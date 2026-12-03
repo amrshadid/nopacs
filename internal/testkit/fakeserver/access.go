@@ -184,7 +184,7 @@ func (h accessHandler) SetGrant(_ context.Context, req *v1.SetGrantRequest) (*v1
 		}
 	}
 	if k.key.GetRevokeTime() != nil {
-		return nil, fault.New(fault.Conflict, "the key is revoked")
+		return nil, fault.New(fault.Precondition, "the key is revoked")
 	}
 	gk := req.GetKeyId() + "|" + scopeText(req.GetScope())
 	prev := s.grants[gk]

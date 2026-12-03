@@ -262,7 +262,7 @@ func TestStorageErrorsKeepTheirExitCodes(t *testing.T) {
 	}{
 		{[]string{"storage", "show", "lab1", "nope"}, 4, "nopacs: storage show: the tenant has no storage with this name (request id "},
 		{[]string{"storage", "list", "nope"}, 4, "nopacs: storage list: no tenant has that name (request id "},
-		{[]string{"storage", "add", "lab1", "main", "--type", "dir", "--root", "fast"}, 1, "nopacs: storage create: the tenant has a storage with that name (request id "},
+		{[]string{"storage", "add", "lab1", "main", "--type", "dir", "--root", "fast"}, 8, "nopacs: storage create: the tenant has a storage with that name (request id "},
 		{[]string{"storage", "remove", "lab1", "main", "--yes"}, 5, "nopacs: storage delete: a receiver names the storage (request id "},
 		{[]string{"storage", "remove", "lab1", "old", "--yes"}, 5, "nopacs: storage delete: the storage holds archived files (request id "},
 		{[]string{"storage", "add", "lab1", "Bad_Name", "--type", "dir", "--root", "fast"}, 2, "nopacs: storage create: storage.name: is 1 to 63 of a-z, 0-9 and -, starting with a letter (request id "},

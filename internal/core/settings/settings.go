@@ -388,13 +388,23 @@ func (t *Table) Lookup(name string) (Definition, bool) {
 func (t *Table) Names() []string { return t.names }
 
 // ParseDuration reads a duration written as a positive whole number followed
-// by one unit: "s" for seconds, "m" for minutes, "h" for hours or "d" for
-// days of 24 hours: "90d", "2160h", "15m", "30s". It is the one form a
-// duration setting takes, so a value reads the same in every place it is
-// shown, and it has no fractions, no signs and no mixed units to misread.
-// Each setting holds the result to its own bounds.
-func ParseDuration(s string) (time.Duration, error) {
-	bad := errors.New("is a whole number of seconds, minutes, hours or days, such as 30s, 15m, 2160h or 90d")
+// by one unit: "s" for seconds, "m" for minutes, "h" for hours, "d" for days
+// of 24 hours or "w" for weeks of 7 days: "90d", "2160h", "15m", "30s", "2w".
+// It is the one form a length of time takes, in a setting, a flag of the
+// command line and a field of the interactive program, so a value reads the
+// same in every place it is typed or shown, and it has no fractions, no
+// signs, no leading zeros and no mixed units to misread. Each caller holds
+// the result to its own bounds.
+func ParseDuration(s string) (time.Duration, error) { return parseDuration(s, false) }
+
+// ParseDurationOrZero reads what ParseDuration reads and also a zero count
+// of any unit ("0s", "0d"), for a length that may be nothing: a delete
+// purged at the next pass, a secret replaced with no overlap.
+func ParseDurationOrZero(s string) (time.Duration, error) { return parseDuration(s, true) }
+
+// parseDuration is ParseDuration, taking a zero count when zero is true.
+func parseDuration(s string, zero bool) (time.Duration, error) {
+	bad := errors.New("is a whole number of seconds, minutes, hours, days or weeks, such as 30s, 15m, 2160h, 90d or 2w")
 	if len(s) < 2 {
 		return 0, bad
 	}
@@ -408,11 +418,19 @@ func ParseDuration(s string) (time.Duration, error) {
 		unit = time.Hour
 	case 'd':
 		unit = 24 * time.Hour
+	case 'w':
+		unit = 7 * 24 * time.Hour
 	default:
 		return 0, bad
 	}
 	digits := s[:len(s)-1]
-	if strings.Trim(digits, "0123456789") != "" || digits[0] == '0' {
+	if strings.Trim(digits, "0123456789") != "" {
+		return 0, bad
+	}
+	if digits == "0" && zero {
+		return 0, nil
+	}
+	if digits[0] == '0' {
 		return 0, bad
 	}
 	n, err := strconv.ParseInt(digits, 10, 64)

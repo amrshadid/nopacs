@@ -136,23 +136,6 @@ func Who(e *v1.AuditEntry) string {
 	return "-"
 }
 
-// ParseSpan reads a length of time written as a number and a unit: s, m, h, d
-// (24 hours) or w (7 days), such as 90d or 36h.
-func ParseSpan(s string) (time.Duration, error) {
-	if len(s) < 2 {
-		return 0, fmt.Errorf("not a length of time")
-	}
-	unit := map[byte]time.Duration{
-		's': time.Second, 'm': time.Minute, 'h': time.Hour,
-		'd': 24 * time.Hour, 'w': 7 * 24 * time.Hour,
-	}[s[len(s)-1]]
-	n, err := strconv.ParseInt(s[:len(s)-1], 10, 64)
-	if unit == 0 || err != nil || n <= 0 || n > int64(time.Duration(1<<62)/unit) {
-		return 0, fmt.Errorf("not a length of time")
-	}
-	return time.Duration(n) * unit, nil
-}
-
 // CheckKeyID refuses a value that is a whole key. A key id is public; a whole
 // key is a secret, and one typed as an argument would be in the process list
 // and in shell history, and one typed into a field would be drawn on the

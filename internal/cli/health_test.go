@@ -43,16 +43,16 @@ func TestHealthCommandAnswersServingAndNotServing(t *testing.T) {
 }
 
 // TestHealthCommandUnreachableAndUnknownService guards the failures: no
-// socket and a closed network address are exit 1 with one line that says why
-// and nothing on standard output; a service the server does not know is not
-// found, exit 4.
+// socket and a closed network address are exit 9 (unavailable) with one line
+// that says why and nothing on standard output; a service the server does not
+// know is not found, exit 4.
 func TestHealthCommandUnreachableAndUnknownService(t *testing.T) {
 	res := runWith(map[string]string{client.EnvDataDir: t.TempDir()}, "health")
-	if res.code != 1 || res.stdout != "" || !strings.Contains(res.stderr, "cannot reach the server at") {
+	if res.code != 9 || res.stdout != "" || !strings.Contains(res.stderr, "cannot reach the server at") {
 		t.Errorf("no socket: %+v", res)
 	}
 	res = runWith(nil, "health", "--server", "http://127.0.0.1:1")
-	if res.code != 1 || res.stdout != "" || !strings.Contains(res.stderr, "cannot reach the server at http://127.0.0.1:1") {
+	if res.code != 9 || res.stdout != "" || !strings.Contains(res.stderr, "cannot reach the server at http://127.0.0.1:1") {
 		t.Errorf("closed address: %+v", res)
 	}
 	r := newRig(t)

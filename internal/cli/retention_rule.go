@@ -107,7 +107,7 @@ func (a *app) ruleDetails(r *v1.RetentionRule) []output.Pair {
 func (a *app) newRuleCreate() *cobra.Command {
 	var idempotencyKey string
 	var f ruleDefFlags
-	var testOnly bool
+	var testOnly, existsOk bool
 	cmd := &cobra.Command{
 		Use:     "create <tenant> <name> [--receiver R [--route RT] | --storage S] [--keep-at-least P] [--dispose-after P] [--action review|delete] [--test-only]",
 		Aliases: []string{"add"},
@@ -156,6 +156,14 @@ whose due time it would move.`,
 			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.CreateRetentionRuleResponse, error) {
 				return c.Retention.CreateRetentionRule(ctx, &v1.CreateRetentionRuleRequest{IdempotencyKey: idempotencyKey, Tenant: args[0], Rule: rule, ValidateOnly: testOnly})
 			})
+			if !testOnly {
+				res, err = existsOK(ctx, cmd, res, err, existsOk, rule, func(ctx context.Context) (*v1.CreateRetentionRuleResponse, *v1.RetentionRule, error) {
+					got, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.GetRetentionRuleResponse, error) {
+						return c.Retention.GetRetentionRule(ctx, &v1.GetRetentionRuleRequest{Tenant: args[0], Name: args[1]})
+					})
+					return &v1.CreateRetentionRuleResponse{Rule: got.GetRule()}, got.GetRule(), err
+				})
+			}
 			if err != nil {
 				return err
 			}
@@ -169,6 +177,7 @@ whose due time it would move.`,
 	f.add(cmd)
 	addRuleTestOnly(cmd, &testOnly)
 	addIdempotencyKeyFlag(cmd, &idempotencyKey)
+	addExistsOK(cmd, &existsOk)
 	return cmd
 }
 

@@ -39,7 +39,7 @@ func TestAgentGuideListsEveryCommand(t *testing.T) {
 		t.Fatalf("the tree has %d commands; the walk is broken", len(want))
 	}
 	doc := document(t, runWith(map[string]string{}, "agent-guide", "--json"))
-	if doc["guideVersion"] != float64(cli.AgentGuideVersion) || len(doc["exitCodes"].([]any)) != 8 || !strings.Contains(doc["values"].(string), "--show-values") {
+	if doc["guideVersion"] != float64(cli.AgentGuideVersion) || len(doc["exitCodes"].([]any)) != 11 || !strings.Contains(doc["values"].(string), "--show-values") {
 		t.Errorf("the agent guide's head: version %v, exit codes %v, values %v", doc["guideVersion"], doc["exitCodes"], doc["values"])
 	}
 	listed := map[string]map[string]any{}

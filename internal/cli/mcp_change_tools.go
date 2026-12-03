@@ -73,7 +73,7 @@ var mcpChangeTools = []mcpChangeTool{
 	{toolCorrections, "Corrections", "Delete one target (with the server's preview), relabel, replace from a held file, undo, purge, allow arrivals again.",
 		[]string{"correction"}, true, false},
 	{toolJobs, "Jobs", "Cancel, pause, resume and retry jobs; start a scrub, a rebuild, an import, a de-identification check or dry run, a search backfill.",
-		[]string{"job", "transfer", "retrieve"}, true, false},
+		[]string{"job", "transfer"}, true, false},
 	{toolAudit, "Verify the audit log", "Check the audit log's hash chain and seals, from the installation's or a tenant's log.",
 		[]string{"audit"}, false, true},
 }
@@ -107,26 +107,19 @@ var mcpDeniedFlags = map[string]string{ //nolint:gosec // G101: flag names and w
 	"document":         `give the document in the "document" argument`,
 }
 
-// mcpFileFlag says whether a flag named "to" names a file of this computer
-// (route export, profile export, export) rather than a label or a tenant.
-func mcpFileFlag(f *pflag.Flag) bool {
-	return strings.Contains(strings.ToLower(f.Usage), "file")
-}
-
 // mcpPreviewFlags are the flags that make a command say what it would do
 // and change nothing; a call with one runs at once, without a token.
 var mcpPreviewFlags = []string{"dry-run", "preview", "validate"}
 
 // flagRefusal returns why a tool does not take flag f of a command, or ""
-// when it does. "to" names a file for some commands and a label or a tenant
-// for others, so it is judged by what it says it names.
+// when it does. A file this computer writes is always --out, and --to
+// always names where data goes in the archive (a tenant, a patient), so each
+// is judged by its name alone.
 func flagRefusal(c mcpCover, f *pflag.Flag) string {
 	name := f.Name
 	switch {
 	case mcpGlobalFlags[name]:
 		return "a flag of the connection or the output: the tools use the key this server was started with and answer JSON"
-	case name == "to" && mcpFileFlag(f):
-		return "it writes a file of this computer"
 	case name == "from" && c.document != "":
 		return `give the document in the "document" argument`
 	}

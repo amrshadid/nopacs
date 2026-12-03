@@ -33,7 +33,7 @@ var queryLevels = []string{"study", "series", "image"}
 
 // queryCommand is the command that asks the same.
 func queryCommand(tenant, node string) string {
-	return "nopacs query " + clean(tenant) + " " + orWords(clean(node), "NODE") + " '<condition>' [--level study|series|image] [--fields K,...] [--limit N]"
+	return "nopacs node query " + clean(tenant) + " " + orWords(clean(node), "NODE") + " '<condition>' [--level study|series|image] [--fields K,...] [--limit N]"
 }
 
 // newQueryFlow reads the tenant's nodes, then opens the form that asks one of

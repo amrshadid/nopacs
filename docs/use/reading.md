@@ -10,8 +10,8 @@ on the tenant, and every read is audited. The contract is in
 |---|---|
 | Patients, studies and series, with filters and pages | `CatalogService` (`nopacs catalog`) |
 | Each instance's DICOM header as JSON | `MetadataService` (`nopacs series show --metadata`) |
-| The files of a series, checked as they stream | `DataService` over gRPC and Connect; one instance over HTTP, resumable by range (`nopacs download`) |
-| A URL that fetches a file without a key, for a few minutes | `DataService.MakeLinks` (`nopacs link`); see [download links](links.md) |
+| The files of a series, checked as they stream | `DataService` over gRPC and Connect; one instance over HTTP, resumable by range (`nopacs dataset download`) |
+| A URL that fetches a file without a key, for a few minutes | `DataService.MakeLinks` (`nopacs series link`); see [download links](links.md) |
 | Search, retrieve, metadata, frames and bulk data in the DICOMweb way | QIDO-RS and WADO-RS under `/tenants/<name>/dicom-web` (PS3.18 10.4, 10.6) |
 | Store through HTTP | STOW-RS at the same path, into a receiver that lists the key (PS3.18 10.5); see [a reception](receiving.md) |
 

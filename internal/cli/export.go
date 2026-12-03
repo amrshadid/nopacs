@@ -46,13 +46,13 @@ func (t *tailWriter) Write(p []byte) (int, error) {
 	return n, err
 }
 
-// newExport builds "export".
+// newExport builds "search export".
 func (a *app) newExport() *cobra.Command {
 	var level, format, fields, to string
 	var safe bool
 	var limit int
 	cmd := &cobra.Command{
-		Use:   "export <tenant> [<condition>] [--level series|study|patient] [--format csv|jsonl] [--fields A,B] [--spreadsheet-safe] [--limit N] [--to FILE]",
+		Use:   "export <tenant> [<condition>] [--level series|study|patient] [--format csv|jsonl] [--fields A,B] [--spreadsheet-safe] [--limit N] [--out FILE]",
 		Short: "Write the rows of a search, with their values, as CSV or JSON Lines",
 		Long: `Write one row for each patient, study or series a condition finds (every row
 of the level when there is none), with the labels that place it, its counts
@@ -66,8 +66,8 @@ any size is exported with no more memory than a page. It is a stream of
 separate reads: a row changed while it runs may appear twice or not at all.
 The server ends it with proof that it reached the last row; a stream that
 stops anywhere else (the server stopped, the connection broke) is refused:
-the command says so and exits with an error, and a file named by --to is not
-kept. Without --to the rows go to standard output, which cannot be taken back.
+the command says so and exits with an error, and a file named by --out is not
+kept. Without --out the rows go to standard output, which cannot be taken back.
 
 --spreadsheet-safe writes a CSV cell that starts with =, +, -, @, a tab or a
 carriage return with a leading apostrophe, so a spreadsheet shows it as text
@@ -77,9 +77,9 @@ instead of running it; a negative number starts with - and gets it too.
 and a line on standard error says when rows that match were left out.
 A key that may not see original values is exported what its search finds: no
 row archived as received. Needs the reader role on the tenant.`,
-		Example: `  nopacs export lab1 'Modality == "MR"' --to mr.csv
-  nopacs export lab1 --level study --format jsonl --fields study.date,calling_ae
-  nopacs export lab1 'SliceThickness < 1.5' --spreadsheet-safe --to thin.csv`,
+		Example: `  nopacs search export lab1 'Modality == "MR"' --out mr.csv
+  nopacs search export lab1 --level study --format jsonl --fields study.date,calling_ae
+  nopacs search export lab1 'SliceThickness < 1.5' --spreadsheet-safe --out thin.csv`,
 		Args: rangeArgs(1, 2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			level = renamedLevel(level)
@@ -146,7 +146,8 @@ row archived as received. Needs the reader role on the tenant.`,
 	cmd.Flags().StringVar(&fields, "fields", "", "the search fields to write, comma separated (default: every indexed attribute of the level and above)")
 	cmd.Flags().BoolVar(&safe, "spreadsheet-safe", false, "write a CSV cell that starts with = + - @, a tab or a carriage return with a leading apostrophe")
 	cmd.Flags().IntVar(&limit, "limit", 0, "write at most this many rows; the server stops there and the export is still whole (default: every row that matches)")
-	cmd.Flags().StringVar(&to, "to", "", "write to this file, kept only when the export is whole (default: standard output)")
+	cmd.Flags().StringVar(&to, "out", "", "write to this file, kept only when the export is whole (default: standard output)")
+	a.renameFlags(cmd, "to", "out")
 	_ = cmd.RegisterFlagCompletionFunc("level", cobra.FixedCompletions([]string{"series", "study", "patient"}, cobra.ShellCompDirectiveNoFileComp))
 	_ = cmd.RegisterFlagCompletionFunc("format", cobra.FixedCompletions([]string{"csv", "jsonl"}, cobra.ShellCompDirectiveNoFileComp))
 	return cmd

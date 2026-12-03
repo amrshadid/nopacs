@@ -7,7 +7,7 @@ import (
 
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
-	"github.com/amrshadid/nopacs/internal/server"
+	"github.com/amrshadid/nopacs/internal/randid"
 )
 
 // What a restore, and a reconcile of a site's own copy, write in the
@@ -30,7 +30,7 @@ func suspendKeys(ctx context.Context, m master.Store, method, user string, now t
 	if !ok {
 		return 0, fault.New(fault.Internal, "backup: this database type cannot suspend keys")
 	}
-	return ks.SuspendKeys(ctx, now, master.AuditEntry{ID: server.NewID(), Time: now, LocalUser: user, Method: method,
+	return ks.SuspendKeys(ctx, now, master.AuditEntry{ID: randid.ID(), Time: now, LocalUser: user, Method: method,
 		Object: "keys", Outcome: master.OutcomeDone,
 		Reason: "every key a restore brings back is suspended, since a key revoked after its recovery point would work again; the local operator reinstates each key to be used again"})
 }
@@ -38,7 +38,7 @@ func suspendKeys(ctx context.Context, m master.Store, method, user string, now t
 // appendRestoreAudit writes the restore's own entry, with what it lost and
 // the tenants it left fenced, in the master's log.
 func appendRestoreAudit(ctx context.Context, m master.Store, rep Report, now time.Time) error {
-	e := master.AuditEntry{ID: server.NewID(), Time: now, LocalUser: restoreUser, Method: restoreMethod, Object: rep.Installation,
+	e := master.AuditEntry{ID: randid.ID(), Time: now, LocalUser: restoreUser, Method: restoreMethod, Object: rep.Installation,
 		Outcome: master.OutcomeDone, Reason: "the installation restored from a backup made at " + rep.BackupTime.Format(time.RFC3339)}
 	pairs := []string{"backup_time", rep.BackupTime.Format(time.RFC3339Nano), "keys_suspended", strconv.FormatInt(rep.KeysSuspended, 10)}
 	if rep.ReconcileOnly {

@@ -26,7 +26,7 @@ var repairKinds = []v1.ScrubFindingKind{
 	v1.ScrubFindingKind_SCRUB_FINDING_KIND_MANIFEST_DAMAGED,
 }
 
-// newRepair builds "repair".
+// newRepair builds "replica repair".
 func (a *app) newRepair() *cobra.Command {
 	var findings, instances []string
 	var all, wait bool
@@ -57,9 +57,9 @@ answered instead of starting another.
 The answer is the job as queued. --wait follows it as "job watch" does, with the
 same exit codes; interrupting the wait stops only the watching.`,
 		Example: `  nopacs job findings lab1 --storage main --kind damaged
-  nopacs repair lab1 main --finding 01jd0000000000000000000001
-  nopacs repair lab1 main --instance 7a3c9d --from copy --wait
-  nopacs repair lab1 main --all`,
+  nopacs replica repair lab1 main --finding 01jd0000000000000000000001
+  nopacs replica repair lab1 main --instance 7a3c9d --from copy --wait
+  nopacs replica repair lab1 main --all`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			if len(findings) > maxRepairFindings {

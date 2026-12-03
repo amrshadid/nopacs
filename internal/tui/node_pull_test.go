@@ -280,7 +280,7 @@ func TestRemovingANodeAsksForItsName(t *testing.T) {
 	forSizes3(t, func(t *testing.T, w, h int) {
 		r := newRig(t, w, h, addPullNodes)
 		r.key("1", "enter", "N", "down", "down", "down", "d")
-		r.expect("Remove node cloud", "$ nopacs node delete lab1 cloud")
+		r.expect("Remove node cloud", "$ nopacs node delete lab1 cloud --yes")
 		r.key("enter")
 		r.expect("not done: type cloud exactly")
 		r.typeText("cloud")

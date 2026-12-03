@@ -107,7 +107,7 @@ func (a *app) newQuarantineList() *cobra.Command {
 	var f quarantineFilter
 	var l listFlags
 	cmd := &cobra.Command{
-		Use:   "list <tenant> [--state STATE] [--reason REASON] [--receiver NAME] [--reception ID] [--since TIME] [--until TIME]",
+		Use:   "list <tenant> [--state STATE] [--quarantine-reason REASON] [--from-receiver NAME] [--reception ID] [--since TIME] [--until TIME]",
 		Short: "List a tenant's quarantined files, newest first",
 		Long: `List a tenant's quarantined files, newest first by the time they were
 quarantined, optionally only those in one state, for one reason, at one
@@ -124,7 +124,7 @@ is inclusive and --until is exclusive.
 is a search for a person's data: they need the operator role and are recorded in
 the audit log as present, not as their value.`,
 		Example: `  nopacs quarantine list lab1 --state held
-  nopacs quarantine list lab1 --reason bad-label --since 7d --json`,
+  nopacs quarantine list lab1 --quarantine-reason bad-label --since 7d --json`,
 		Args: exactArgs(1),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			if err := l.check(); err != nil {
@@ -165,8 +165,9 @@ the audit log as present, not as their value.`,
 			})
 		}),
 	}
-	f.add(cmd, "reason", "receiver")
+	f.add(cmd)
 	l.add(cmd)
+	a.renameFlags(cmd, "reason", "quarantine-reason", "receiver", "from-receiver")
 	return cmd
 }
 
@@ -369,7 +370,7 @@ goes on. Exit 5 when a file was refused. At most 100000 files at once.`,
 	}
 	cmd.Flags().BoolVar(&all, "all", false, "release every held file the filters select, in place of one file named by its id")
 	cmd.Flags().BoolVar(&yes, "yes", false, "with --all, do not ask for the tenant's name to be typed")
-	f.add(cmd, "quarantine-reason", "from-receiver")
+	f.add(cmd)
 	cmd.Flags().StringVar(&receiver, "receiver", "", "the receiver whose storage and naming rule the file runs by (default: the receiver it first came to)")
 	cmd.Flags().StringVar(&reason, "reason", "", "why the file is released, kept with its record (1 to 1024 bytes, not only spaces)")
 	cmd.Flags().StringVar(&storage, "storage", "", "the storage the study is archived to, in place of what the receiver's routes choose")
@@ -466,7 +467,7 @@ most 100000 files at once.`,
 	cmd.Flags().StringVar(&reason, "reason", "", "why the file is rejected, in words for whoever reads the record later (required)")
 	cmd.Flags().BoolVar(&yes, "yes", false, "do not ask for the id to be typed again (with --all, the tenant's name)")
 	cmd.Flags().BoolVar(&all, "all", false, "reject every held file the filters select, in place of one file named by its id")
-	f.add(cmd, "quarantine-reason", "from-receiver")
+	f.add(cmd)
 	_ = cmd.MarkFlagRequired("reason")
 	return cmd
 }

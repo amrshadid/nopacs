@@ -2,7 +2,6 @@ package tui
 
 import (
 	"context"
-	"fmt"
 	"strconv"
 	"strings"
 
@@ -10,7 +9,7 @@ import (
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/cli/client"
-	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/cli/output"
 )
 
 // This file holds the calls of the header edit screens.
@@ -27,29 +26,24 @@ type editPreviewMsg struct {
 type editDoneMsg struct{ cor *v1.Correction }
 
 // editChanges reads what a person typed as an edit's changes: set is Tag=Value
-// pairs and remove is tags, each list separated by semicolons, each set first.
+// pairs and remove is tags, each list separated by semicolons. The pieces are
+// read as the command line reads its --set and --remove flags
+// (output.EditChanges); an empty piece, as after a last semicolon, is skipped.
 // A value holds no semicolon: the command line takes one in a repeated flag.
 func editChanges(set, remove string) ([]*v1.EditChange, error) {
-	var out []*v1.EditChange
-	for _, s := range strings.Split(set, ";") {
-		if strings.TrimSpace(s) == "" {
-			continue
-		}
-		k, v, ok := strings.Cut(s, "=")
-		if !ok || strings.TrimSpace(k) == "" {
-			return nil, fault.New(fault.Invalid, fmt.Sprintf("%q is not Tag=Value", clean(strings.TrimSpace(s))))
-		}
-		out = append(out, &v1.EditChange{Attribute: strings.TrimSpace(k), Value: strings.TrimSpace(v)})
-	}
-	for _, k := range strings.Split(remove, ";") {
-		if strings.TrimSpace(k) != "" {
-			out = append(out, &v1.EditChange{Attribute: strings.TrimSpace(k), Remove: true})
+	return output.EditChanges(pieces(set), pieces(remove), "Set", "Remove")
+}
+
+// pieces splits text at its semicolons, leaving out the pieces that are only
+// spaces.
+func pieces(text string) []string {
+	var out []string
+	for _, p := range strings.Split(text, ";") {
+		if strings.TrimSpace(p) != "" {
+			out = append(out, p)
 		}
 	}
-	if len(out) == 0 {
-		return nil, fault.New(fault.Invalid, "name what to change: Tag=Value to set, or a Tag to remove")
-	}
-	return out, nil
+	return out
 }
 
 // previewEdit asks what an edit would change and for the token it must carry;

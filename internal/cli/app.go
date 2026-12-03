@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/amrshadid/nopacs/internal/cli/client"
 	"github.com/amrshadid/nopacs/internal/cli/output"
@@ -82,7 +83,10 @@ type app struct {
 	// the command is checked by the server as a call of the masked key the
 	// server already named, never of another found anew.
 	shared *client.Client
-	opts   struct {
+	// flagRenames holds, per command's flag set, the earlier names of its
+	// flags that renameFlags recorded (renamed.go).
+	flagRenames map[*pflag.FlagSet]map[string]string
+	opts        struct {
 		dataDir string
 		context string
 		server  string
@@ -180,7 +184,7 @@ func (a *app) report(cmd *cobra.Command, err error) int {
 	default:
 		a.fail(fault.Message(err), err)
 	}
-	return kind.ExitCode()
+	return fault.ExitCodeOf(err)
 }
 
 // line writes one line to standard error, cleaned of anything that would act
@@ -324,9 +328,7 @@ Output is a table for a person. With --json it is one JSON document with a
 "schemaVersion" field, for a program. An error is one line on standard error;
 with --json that line is a JSON object whose "reason" is a fixed word.
 
-Exit codes: 0 done, 1 failed, 2 wrong usage, 3 refused (not authenticated, or
-not allowed), 4 not found, 5 a state that forbids the change, 6 a position
-that can no longer be answered, 7 a bound of the server reached.`,
+` + exitCodesText(),
 		Version:       version.Get().String(),
 		SilenceUsage:  true,
 		SilenceErrors: true,
@@ -356,7 +358,7 @@ that can no longer be answered, 7 a bound of the server reached.`,
 	f.StringVar(&a.opts.caFile, "ca-file", "", "path of a PEM file of certificate authorities to trust for --server, instead of the system's, for a private authority (default: "+client.EnvCAFile+"); it has no effect on the local socket")
 	f.StringVar(&a.opts.clientCert, "tls-client-cert", "", "path of a PEM file of a TLS client certificate to present to --server, for a key that works only with it; needs --tls-client-key (default: "+client.EnvClientCert+")")
 	f.StringVar(&a.opts.clientKey, "tls-client-key", "", "path of the PEM file of that certificate's private key, private to you (default: "+client.EnvClientKey+")")
-	f.DurationVar(&a.opts.timeout, "timeout", client.DefaultTimeout, "how long one call to the server may take")
+	spanVar(f, &a.opts.timeout, "timeout", client.DefaultTimeout, true, "how long one call to the server may take: a whole number and s, m or h, such as 30s or 2m; 0s for the default")
 	f.BoolVar(&a.opts.json, "json", false, "write one JSON document with schemaVersion instead of a table")
 
 	root.AddCommand(
@@ -374,9 +376,6 @@ that can no longer be answered, 7 a bound of the server reached.`,
 		a.newAudit(),
 		a.newStorage(),
 		a.newReplica(),
-		a.newRepair(),
-		a.newRecall(),
-		a.newSwitch(),
 		a.newRetention(),
 		a.newHold(),
 		a.newReceiver(),
@@ -388,26 +387,21 @@ that can no longer be answered, 7 a bound of the server reached.`,
 		a.newWebhook(),
 		a.newJob(),
 		a.newDeid(),
-		a.newWatch(),
 		a.newProfile(),
 		a.newQuarantine(),
 		a.newCorrection(),
 		a.newTransfer(),
 		a.newNode(),
 		a.newWorklist(),
-		a.newQuery(),
-		a.newRetrieve(),
 		a.newCatalog(),
 		a.newSeries(),
 		a.newSearch(),
-		a.newExport(),
-		a.newDownload(),
-		a.newLink(),
 		a.newDataset(),
 		a.newBackup(),
 	)
 	root.AddCommand(hiddenAs(a.newPatient(), "subject"), hiddenAs(a.newStudy(), "session"), hiddenAs(a.newSeries(), "scan"))
-	root.SetGlobalNormalizationFunc(renamedFlagName)
+	root.AddCommand(a.movedVerbs()...)
+	root.SetGlobalNormalizationFunc(a.flagName)
 	// A run through a shared client names every argument itself, so the
 	// command shown for it is the one that runs, with no tenant taken from
 	// a context.

@@ -53,7 +53,7 @@ func renderEvents(root string) (string, error) {
 		return "", err
 	}
 	var b strings.Builder
-	b.WriteString("A tenant's events are its live feed: `nopacs watch <tenant>` and `MonitorService.Watch` follow them, and\n" +
+	b.WriteString("A tenant's events are its live feed: `nopacs tenant watch <tenant>` and `MonitorService.Watch` follow them, and\n" +
 		"`--type` (`types` in the call) keeps only the types named. An event is written in the same transaction as the\n" +
 		"change it reports, and is kept for the tenant's `events.retention`. A client skips an event of a type it does\n" +
 		"not know and takes its cursor, so a type added in a later version breaks no client.\n\n" +
@@ -61,7 +61,7 @@ func renderEvents(root string) (string, error) {
 		"`study_id`, `series_id`; a move's `from_patient_id` and `to_patient_id`), read from the catalog when the event is\n" +
 		"written: a relabel and a move keep them, so a platform follows the data by them, and an id is empty only when\n" +
 		"the catalog held no row under the labels then (a reception not yet identified).\n\n" +
-		"The installation has a feed of its own, which `nopacs watch --installation` and `MonitorService.Watch` with\n" +
+		"The installation has a feed of its own, which `nopacs tenant watch --installation` and `MonitorService.Watch` with\n" +
 		"`installation_feed` follow, and the installation's webhooks deliver: `KEY_CHANGED`, `GRANT_CHANGED` and\n" +
 		"`TENANT_CHANGED`, each written with the audit entry of its change, `CONFIG_CHANGED` for the installation's\n" +
 		"settings and webhooks, and a copy of every tenant's `CONFIG_CHANGED`. It is kept for the installation's\n" +

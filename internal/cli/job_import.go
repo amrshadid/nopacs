@@ -31,11 +31,11 @@ const maxInlineMap = 3 << 20
 
 // newJobImport builds "job import".
 func (a *app) newJobImport() *cobra.Command {
-	var mapFile, mapCSV, valueColumn, gives, retentionStart string
+	var mapFile, mapCSV, valueColumn, gives, retentionStart, idempotencyKey string
 	var keyColumns, keyParts []string
 	var wait bool
 	cmd := &cobra.Command{
-		Use:   "import <tenant> <receiver> [<path>] [--map-file PATH | --map-csv FILE] [--wait]",
+		Use:   "import <tenant> <receiver> [<path>] [--map-file PATH | --map-csv FILE] [--wait] [--idempotency-key KEY]",
 		Short: "Hand the files of a directory under an import root to an import receiver",
 		Long: `Make an import job: the server reads the directory <path> under the import
 receiver's root (the whole root when <path> is left out), segments joined by
@@ -64,7 +64,8 @@ tenant's retention.shorten-notice.
 A path can name a person, so the job's path is shown to operators only. The
 job ends done when every file found has an outcome and none was held, partial
 otherwise. With --wait the command follows it, as "job watch" does, with its
-exit codes.`,
+exit codes. Run again with the same --idempotency-key after a lost answer, the
+command answers the job the first run made instead of reading the tree twice.`,
 		Example: `  nopacs job import lab1 old-tree proj1
   nopacs job import lab1 old-tree proj1/sess-0017 --map-csv patients.csv --wait
   nopacs job import lab1 old-tree proj1 --retention-start 2019-03-01
@@ -105,7 +106,7 @@ exit codes.`,
 				}
 			}
 			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.CreateJobResponse, error) {
-				return c.Jobs.CreateJob(ctx, &v1.CreateJobRequest{Tenant: args[0], Kind: &v1.CreateJobRequest_ImportJob{ImportJob: job}})
+				return c.Jobs.CreateJob(ctx, &v1.CreateJobRequest{Tenant: args[0], Kind: &v1.CreateJobRequest_ImportJob{ImportJob: job}, IdempotencyKey: idempotencyKey})
 			})
 			if err != nil {
 				return err
@@ -118,6 +119,7 @@ exit codes.`,
 	}
 	fl := cmd.Flags()
 	fl.BoolVar(&wait, "wait", false, `follow the job until it ends, as "job watch" does, with its exit codes`)
+	addIdempotencyKeyFlag(cmd, &idempotencyKey)
 	fl.StringVar(&mapFile, "map-file", "", "the map, a CSV file under the receiver's root, by its path under the root")
 	fl.StringVar(&mapCSV, "map-csv", "", "the map, a CSV file on this computer, sent with the job (at most 3 MiB)")
 	fl.StringArrayVar(&keyColumns, "map-key-column", nil, "a column of the map's header that forms a row's key; repeat, in order (replaces the receiver's map configuration)")

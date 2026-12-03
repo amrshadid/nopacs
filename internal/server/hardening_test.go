@@ -26,6 +26,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/access"
 	"github.com/amrshadid/nopacs/internal/driver/sqlite"
 	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/randid"
 	"github.com/amrshadid/nopacs/internal/server"
 	"github.com/amrshadid/nopacs/internal/testkit/servertest"
 )
@@ -764,7 +765,7 @@ func TestListenErrorHasCause(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = busy.Close() }()
-	a, err := access.New(access.Config{Store: nilStore{}, Clock: time.Now, NewID: server.NewID})
+	a, err := access.New(access.Config{Store: nilStore{}, Clock: time.Now, NewID: randid.ID})
 	if err != nil {
 		t.Fatal(err)
 	}

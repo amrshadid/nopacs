@@ -95,16 +95,51 @@ func TestAccessBounds(t *testing.T) {
 	}
 }
 
-// TestParseDurationUnits guards the four units and the forms refused.
+// TestParseDurationUnits guards the five units and the forms refused: the
+// one grammar of a length of time, so a week typed as 2w is read the same by
+// a setting as by a flag. A zero count is taken only by ParseDurationOrZero.
 func TestParseDurationUnits(t *testing.T) {
-	for v, want := range map[string]time.Duration{"30s": 30 * time.Second, "15m": 15 * time.Minute, "2h": 2 * time.Hour, "3d": 72 * time.Hour} {
+	for v, want := range map[string]time.Duration{"30s": 30 * time.Second, "15m": 15 * time.Minute, "2h": 2 * time.Hour, "3d": 72 * time.Hour,
+		"2w": 14 * 24 * time.Hour} {
 		if d, err := ParseDuration(v); err != nil || d != want {
 			t.Errorf("%q = %v, %v; want %v", v, d, err, want)
 		}
+		if d, err := ParseDurationOrZero(v); err != nil || d != want {
+			t.Errorf("or zero: %q = %v, %v; want %v", v, d, err, want)
+		}
 	}
-	for _, v := range []string{"1ms", "1w", "1M", "1.5h", "1h30m", "0s", "s"} {
+	for _, v := range []string{"1ms", "1M", "1y", "1.5h", "1h30m", "0s", "0w", "s", "05d", "+5d", "-5d", "9223372036854775807h"} {
 		if _, err := ParseDuration(v); err == nil {
 			t.Errorf("%q accepted", v)
 		}
+	}
+	for _, v := range []string{"0s", "0m", "0h", "0d", "0w"} {
+		if d, err := ParseDurationOrZero(v); err != nil || d != 0 {
+			t.Errorf("or zero: %q = %v, %v; want 0", v, d, err)
+		}
+	}
+	for _, v := range []string{"0", "00s", "0ms", "-0s"} {
+		if _, err := ParseDurationOrZero(v); err == nil {
+			t.Errorf("or zero: %q accepted", v)
+		}
+	}
+}
+
+// TestDurationSettingsTakeWeeks guards that a duration setting reads a week
+// the way a flag of the command line does: events.retention 2w was once
+// refused while key create --expires 2w was taken.
+func TestDurationSettingsTakeWeeks(t *testing.T) {
+	d, ok := MustBuiltin().Lookup("events.retention")
+	if !ok {
+		t.Fatal("events.retention is not built in")
+	}
+	if err := d.Validate("2w"); err != nil {
+		t.Errorf("events.retention 2w: %v", err)
+	}
+	if got, err := ParseRetention("2w"); err != nil || got != 14*24*time.Hour {
+		t.Errorf("ParseRetention(2w) = %v, %v; want 336h", got, err)
+	}
+	if err := d.Validate("600w"); err == nil {
+		t.Error("events.retention 600w, past 3650d, accepted")
 	}
 }

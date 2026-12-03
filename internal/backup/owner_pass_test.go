@@ -15,9 +15,9 @@ import (
 	"github.com/amrshadid/nopacs/internal/driver"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/randid"
 	"github.com/amrshadid/nopacs/internal/registry"
 	"github.com/amrshadid/nopacs/internal/secret"
-	"github.com/amrshadid/nopacs/internal/server"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -116,7 +116,7 @@ func (r *rig) suspendedKeys() int {
 func TestReconcileLeavesATenantAnotherInstallationWrites(t *testing.T) {
 	r := newRig(t, false)
 	r.archive(studyFiles[:1]...)
-	other := server.NewID()
+	other := randid.ID()
 	handed := r.addTenant("T0000000000002", "aaa")
 	r.putOwner(handed, other, "T0000000000002", 3, otherKeys(t))
 	_ = r.st.Close()
@@ -212,7 +212,7 @@ func TestRestoreLeavesATenantAnotherInstallationWrites(t *testing.T) {
 	r.archive(studyFiles[:1]...)
 	handed := r.addTenant("T0000000000002", "aaa")
 	path, _ := r.backup()
-	other := server.NewID()
+	other := randid.ID()
 	r.putOwner(handed, other, "T0000000000002", 1, otherKeys(t))
 	rep, err := r.restoreFresh(path)
 	if err != nil {

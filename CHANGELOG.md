@@ -92,7 +92,7 @@ series, keeps it whole, and serves it through an API with keys.
   connections that stand unused for a minute are closed and opened again
   when needed.
 - Routing of each study per receiver, a status and a live event stream per
-  tenant (`MonitorService`, `nopacs watch`), and metrics (`nopacs_*`).
+  tenant (`MonitorService`, `nopacs tenant watch`), and metrics (`nopacs_*`).
 - Routing rule sets: each receiver runs an immutable, numbered rule set version
   (RouteService, `nopacs route`). Archive rules choose a new study's storage
   and profile, the first that holds; forward rules all fire, each with senders,
@@ -351,7 +351,7 @@ series, keeps it whole, and serves it through an API with keys.
   and durable audit entries name counts, never UIDs. Checked with a
   pynetdicom requestor on both paths, the stored files searched afterwards
   for the UIDs sent.
-- Download links: `DataService.MakeLinks` (`nopacs link`, `client.make_links`,
+- Download links: `DataService.MakeLinks` (`nopacs series link`, `client.make_links`,
   `makeLinks`) makes, for one instance or each instance of a series, a URL any
   HTTP client fetches without a key for up to 15 minutes (tenant setting
   `download.link-lifetime`). A link is the plain HTTP download with a token
@@ -398,10 +398,10 @@ series, keeps it whole, and serves it through an API with keys.
 - Pulling studies from other archives: a tenant's nodes, DICOM peers asked by
   C-FIND, C-MOVE and C-GET or DICOMweb services asked by QIDO-RS and WADO-RS,
   every connection through sender.destinations, a DICOMweb credential sealed
-  with the installation key (NodeService, `nopacs node`). `nopacs query` asks a
+  with the installation key (NodeService, `nopacs node`). `nopacs node query` asks a
   node with the condition language restricted to what an identifier can say and
   streams its original answers to an operator only, never stored, logged or
-  audited by value. `nopacs retrieve` pulls whole studies in as a job, one unit
+  audited by value. `nopacs node retrieve` pulls whole studies in as a job, one unit
   per study, each file landing through the tenant's own receiver (C-MOVE to a
   DIMSE receiver, C-GET and WADO-RS through a receiver of type job); what arrived
   is counted by the study's archived UID without a map of originals, and
@@ -486,6 +486,52 @@ series, keeps it whole, and serves it through an API with keys.
 
 #### API, command line and clients
 
+- Exit codes name the kind of failure: 0 done, 1 failed, 2 wrong usage, 3
+  refused, 4 not found, 5 a precondition (a TLS trust error, a key file that
+  does not match), 7 exhausted, 8 conflict (already exists, or changed
+  meanwhile), 9 unavailable, 10 data loss. `agent-guide` lists them.
+- `--exists-ok` on `tenant`, `storage`, `receiver`, `sender`, `node`,
+  `webhook`, `retention rule`, `deid template`, `profile`, `route` and
+  `worklist create`: one already there with every value the command sets
+  (defaults included; secrets are not compared) exits 0, one with other
+  values exits 8 naming them; `key create` has none, since each run makes a
+  new secret. Only a name already taken is read back: a refusal by a setting
+  or a moved tenant stays exit 5. A receiver created again without `--port`
+  is told its name is taken; `worklist create` matches only steps still open
+  (scheduled or in progress); for `profile create`, another document past
+  `--expect-latest` is exit 5.
+- A key that is revoked, expired, already rotated or never expires is
+  refused as a failed precondition (exit 5, `FAILED_PRECONDITION`) by `key
+  extend`, `key rotate`, `key set` and `grant set`.
+- An operation stopped by an interrupt exits 1 (failed), not the kind of the
+  failure it caused, so a script does not retry what a person stopped.
+- `node delete` needs `--yes` without a terminal (exit 2 otherwise, nothing
+  sent); `--dry-run` says what it would remove.
+- A header edit (`correction edit --set`, and the interactive program's
+  edit) trims the trailing spaces of a value and keeps its leading ones,
+  which are content in a text value (PS3.5 6.2).
+- `--timeout` and `replica switch --drain-timeout` read lengths of time as
+  every other flag does: a whole number and s, m, h, d or w.
+- One grammar, `nopacs <noun> <verb>`: `replica repair|recall|switch`, `node
+  query|retrieve`, `series link`, `tenant watch`, `search export`, `dataset
+  download`. Flags: `--out` for every file written (download, export, route
+  export, profile export), `correction relabel --label`, `catalog
+  --since/--until`, `audit verify|export --from-seq/--to-seq`, `quarantine list
+  --quarantine-reason/--from-receiver`. The earlier names still work, hidden.
+- `node delete --yes` (and `--dry-run`); `node retrieve --wait
+  --idempotency-key`; `job import --idempotency-key`.
+- Every length of time, in flags and settings, reads one way: a whole number
+  and s, m, h, d or w (weeks), such as `90d` or `2w`.
+- An edit's tags and values are trimmed one way by the command line and
+  the interactive program.
+- `nopacs profile edit <tenant> <name>` opens the latest version in VISUAL or
+  EDITOR, lists a document's problems and opens again, shows the changes line
+  by line, and stores the next version on confirmation only if the version
+  read is still the latest (`--yes --note` without a terminal). A document
+  the server could not check is kept in a file the message names; an
+  interrupt removes it.
+- Retrieval from a remote archive proposes the same 128 KiB maximum PDU
+  length as sending and receiving (PS3.8 D.1).
 - The contract's words are uniform: every resource takes Create, Get, List,
   Update and Delete (`CreateStorage`, `UpdateReceiver`, `DeleteSender`,
   `CreateRetentionRule`, `DeleteTenant`, `UpdatePixelTemplate`, ...); Set
@@ -807,7 +853,7 @@ series, keeps it whole, and serves it through an API with keys.
   series its backfill owes, ends done once each is in step, says "replica not
   answering" while copies to the replica fail, and is answered again to a
   repeated call. Attaching a replica makes the same job for what the primary
-  held. `nopacs recall` (ReplicaService.Recall) brings a patient's, study's
+  held. `nopacs replica recall` (ReplicaService.Recall) brings a patient's, study's
   or series' objects back from archive-tier storages after a preview and its
   confirm token, joining recalls already asked for and asking nothing twice;
   days above a storage's own need an admin. `nopacs replica verify`
@@ -904,7 +950,7 @@ series, keeps it whole, and serves it through an API with keys.
   the master's transaction. `override_retention` is taken only from an
   installation admin or the local operator, checked again when the delete
   commits.
-- The command line gains `replica`, `repair`, `switch`, `retention` (rules,
+- The command line gains `replica` (with `repair`, `recall` and `switch`), `retention` (rules,
   due studies, disposal, clock), `hold` and `storage status`; storages take
   tier, recall and declared-encryption flags; a delete takes a retention
   override; `key list --tenant` serves a tenant's admin; errors show the
@@ -1053,7 +1099,7 @@ series, keeps it whole, and serves it through an API with keys.
   `manage_receivers`, `manage_profiles`, `manage_retention`,
   `manage_quarantine`, `manage_jobs`, ...; `command_help`). Every change is
   previewed first (the exact command line run, the fields before and after,
-  the server's own preview; `correction delete` and `recall` carry the
+  the server's own preview; `correction delete` and `replica recall` carry the
   server's own token to the change) and made only by a second call with the preview's
   confirm token: single-use, 5 minutes, bound to the exact arguments by an HMAC under a key each run draws. The token binds the change to its preview; it does not prove a person saw it, since the assistant receives it with the preview: a person's approval comes from the assistant host's own tool-approval prompt. `correction allow` is not offered to an assistant. Still a masked key only; the server
   refuses whatever chooses a destination or answers original values, and no
@@ -1094,7 +1140,7 @@ series, keeps it whole, and serves it through an API with keys.
   interactive program, as the root help and `agent-guide` say.
 - Event `retention_due` (`RetentionDue`: the study's labels and the rule):
   written once for a study under a rule by the hourly check of retention's
-  clock, never while retention is paused; `nopacs watch` prints it and a
+  clock, never while retention is paused; `nopacs tenant watch` prints it and a
   webhook delivers it.
 - The installation's event feed: key, grant, tenant and configuration
   changes told as they commit. The master keeps a feed of its own, with a
@@ -1113,7 +1159,7 @@ series, keeps it whole, and serves it through an API with keys.
   the installation's (a tenant's last changes before its removal included).
   Each names ids, the acting key, the audit entry and the fields a change
   named, never a key's value, a secret or a field's value.
-  `MonitorService.Watch` with `installation_feed` and `nopacs watch
+  `MonitorService.Watch` with `installation_feed` and `nopacs tenant watch
   --installation` follow it; `WebhookService` with no tenant, and `nopacs
   webhook ... @installation`, make webhooks that deliver it; both are the
   installation's admin's alone. A restore of the master begins a new history
@@ -1193,7 +1239,7 @@ series, keeps it whole, and serves it through an API with keys.
   (a systemd unit, a Dockerfile with a health check, where each kind of
   configuration lives) show how to run and watch the server.
 - Learn when a study arrived: a tenant event `study_settled` (read by
-  `MonitorService.Watch` and `nopacs watch --type study-settled`) is
+  `MonitorService.Watch` and `nopacs tenant watch --type study-settled`) is
   written in the same transaction as the step that ends a reception (done,
   quarantined, or failed after its retries). It names the reception,
   receiver, arrival number and whether it is the first, the study's labels,
@@ -1236,9 +1282,9 @@ series, keeps it whole, and serves it through an API with keys.
   only to an admin of its scope whose key is not masked; every other reader
   gets its scheme, host and port, since a platform may put a token in the
   path or query.
-- Bulk metadata export: `GET /tenants/<tenant>/export` and `nopacs export
+- Bulk metadata export: `GET /tenants/<tenant>/export` and `nopacs search export
   <tenant> ['<condition>'] [--level series|study|patient] [--format csv|jsonl]
-  [--fields ...] [--spreadsheet-safe] [--limit N] [--to FILE]` write the rows of a search
+  [--fields ...] [--spreadsheet-safe] [--limit N] [--out FILE]` write the rows of a search
   (labels, counts and the indexed header values of the level and above) as
   RFC 4180 CSV or JSON Lines, read in pages of 1,000 and streamed, the end
   proved by the trailers `Nopacs-Rows` and `Nopacs-Complete` (and a last JSON
@@ -1309,8 +1355,8 @@ series, keeps it whole, and serves it through an API with keys.
   header and a trial answer no values unless `--show-values`, which is
   audited. `nopacs agent-guide` describes the commands and their JSON for an
   agent.
-- `nopacs download` fetches a chosen set: references after the tenant, a file of
-  references (`--refs-file`, one `patient[/study[/series]]` a line), or the series
+- `nopacs dataset download` fetches a chosen set: references after the tenant, a file of
+  references (`--refs-file`, one `patient[/study[/series[/instance]]]` a line), or the series
   a catalog filter selects (`--modality`, `--description-prefix`, `--receiver`,
   `--archived-since`, `--archived-until`). It holds `--parallel` streams open
   (default 4, at most 16), each a run of consecutive files of one series, and
@@ -1323,7 +1369,16 @@ series, keeps it whole, and serves it through an API with keys.
   of thousands of series resumes with the same command and skips them without
   reading them again. `--layout bagit` writes a BagIt bag (RFC 8493) with a
   SHA-256 manifest and tag manifest. The interactive program's download screen
-  shows the same overall progress.
+  shows the same overall progress. References name a patient, study, series
+  or one instance. `--exclude REF` (or a `!REF` line in `--refs-file`; `!` is never part of a
+  label, so a label starting with `-` is a reference) takes a
+  study, series or instance out of what the references name, and the
+  selection file keeps the exclusions. Before any byte, the plan of what will
+  come (patients, studies, series, files and bytes, what is already whole,
+  what was excluded) is shown on standard error, or as a `plan` event under
+  `--progress json`, and is part of the result; `--plan` prints it and stops,
+  writing nothing. An exclusion that takes nothing out is named; exclusions
+  that leave nothing, and an instance the series does not hold, are refused.
 - Quarantine warnings: tenant status and the status screen warn when the
   oldest held file passes `quarantine.warn-age` or the bytes held pass
   `quarantine.warn-bytes`, with gauges and an event when a warning starts and

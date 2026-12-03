@@ -303,7 +303,7 @@ func testFailuresWriteNoAudit(e *env) {
 			_, err := e.s.SetGrant(e.ctx, master.Grant{KeyID: k.ID, Scope: master.TenantScope("nope"), Role: master.RoleReader}, a, master.LocalOperator())
 			return err
 		}},
-		{"SetGrant, revoked key", fault.Conflict, func(a master.AuditEntry) error {
+		{"SetGrant, revoked key", fault.Precondition, func(a master.AuditEntry) error {
 			_, err := e.s.SetGrant(e.ctx, master.Grant{KeyID: gone.ID, Scope: master.Installation, Role: master.RoleReader}, a, master.LocalOperator())
 			return err
 		}},

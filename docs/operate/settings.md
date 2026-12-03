@@ -258,7 +258,7 @@ A tenant at its bound gets room back by a purge (a delete's bytes count until it
 grace ends and its purge runs; `nopacs correction purge` runs it sooner) or by a
 raised bound.
 
-A period is a whole number followed by `s`, `m`, `h` or `d`; a size is a whole number
+A period is a whole number followed by `s`, `m`, `h`, `d` or `w` (a week); a size is a whole number
 of bytes, or a number followed by `KiB`, `MiB`, `GiB`, `TiB` or `PiB`.
 
 ## Which changes take effect without a restart

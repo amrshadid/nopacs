@@ -29,14 +29,17 @@ type catalogFlags struct {
 	l        listFlags
 }
 
-// add registers the shared flags.
-func (f *catalogFlags) add(cmd *cobra.Command, what string) {
+// add registers the shared flags. The span is --since and --until, as every
+// other list that bounds a time names it; --from and --to are their earlier
+// names.
+func (f *catalogFlags) add(a *app, cmd *cobra.Command, what string) {
 	cmd.Flags().StringVar(&f.order, "order", "", "how to order the "+what+": "+strings.Join(enumNames(v1.CatalogOrder_name, catalogOrderPrefix), ", ")+" (default newest)")
 	cmd.Flags().StringVar(&f.prefix, "label-prefix", "", "only the "+what+" whose label starts with this, ignoring case (order label)")
-	cmd.Flags().StringVar(&f.from, "from", "", "only the "+what+" first archived at or after this time: a date, a time with its offset, or an age such as 7d (order newest)")
-	cmd.Flags().StringVar(&f.to, "to", "", "only the "+what+" first archived before this time, written like --from (order newest)")
+	cmd.Flags().StringVar(&f.from, "since", "", "only the "+what+" first archived at or after this time: a date, a time with its offset, or an age such as 7d (order newest)")
+	cmd.Flags().StringVar(&f.to, "until", "", "only the "+what+" first archived before this time, written like --since (order newest)")
 	enumCompletion(cmd, "order", v1.CatalogOrder_name, catalogOrderPrefix)
 	f.l.add(cmd)
+	a.renameFlags(cmd, "from", "since", "to", "until")
 }
 
 // read turns the shared flags into the contract's order and time bounds.
@@ -51,21 +54,21 @@ func (f *catalogFlags) read(a *app) (order v1.CatalogOrder, from, to *timestampp
 	}
 	now := a.env.Now()
 	if f.from != "" {
-		t, err := parseTime("from", f.from, now, a.env.Location)
+		t, err := parseTime("since", f.from, now, a.env.Location)
 		if err != nil {
 			return 0, nil, nil, err
 		}
 		from = timestamppb.New(t)
 	}
 	if f.to != "" {
-		t, err := parseTime("to", f.to, now, a.env.Location)
+		t, err := parseTime("until", f.to, now, a.env.Location)
 		if err != nil {
 			return 0, nil, nil, err
 		}
 		to = timestamppb.New(t)
 	}
 	if from != nil && to != nil && !to.AsTime().After(from.AsTime()) {
-		return 0, nil, nil, fault.New(fault.Invalid, "--to must be after --from")
+		return 0, nil, nil, fault.New(fault.Invalid, "--until must be after --since")
 	}
 	return order, from, to, nil
 }
@@ -127,7 +130,7 @@ func catalogOut[T proto.Message](a *app, field, one string, items []T, more bool
 func (a *app) newCatalogPatients() *cobra.Command {
 	var f catalogFlags
 	cmd := &cobra.Command{
-		Use:   "patients <tenant> [--label-prefix P] [--from T --to T] [--order O] [--limit N | --all]",
+		Use:   "patients <tenant> [--label-prefix P] [--since T --until T] [--order O] [--limit N | --all]",
 		Short: "List a tenant's patients, newest first or by label",
 		Long: `List a tenant's patients with their study and instance counts and their
 size. A page of 100 is shown by default; --limit N shows N and --all follows
@@ -173,7 +176,7 @@ order, which is the default.`,
 			})
 		}),
 	}
-	f.add(cmd, "patients")
+	f.add(a, cmd, "patients")
 	return cmd
 }
 
@@ -193,7 +196,7 @@ date range (YYYYMMDD, both ends inclusive) comes with --order study-date; a
 modality or a receiver comes with the newest order, and the server refuses a
 combination it does not serve.`,
 		Example: `  nopacs catalog studies lab1 pat-3f9a
-  nopacs catalog studies lab1 --modality MR --from 7d
+  nopacs catalog studies lab1 --modality MR --since 7d
   nopacs catalog studies lab1 --order study-date --study-date-from 20240101 --study-date-to 20241231`,
 		Args: rangeArgs(1, 2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
@@ -248,7 +251,7 @@ combination it does not serve.`,
 			})
 		}),
 	}
-	f.add(cmd, "studies")
+	f.add(a, cmd, "studies")
 	cmd.Flags().StringVar(&dateFrom, "study-date-from", "", "only studies whose study date is on or after this date, YYYYMMDD (order study-date)")
 	cmd.Flags().StringVar(&dateTo, "study-date-to", "", "only studies whose study date is on or before this date, YYYYMMDD (order study-date)")
 	cmd.Flags().StringVar(&modality, "modality", "", "only studies with a series of this modality, such as MR (order newest)")
@@ -344,7 +347,7 @@ not serve.`,
 			})
 		}),
 	}
-	f.add(cmd, "series")
+	f.add(a, cmd, "series")
 	cmd.Flags().StringVar(&modality, "modality", "", "only series of this modality, such as MR (order newest)")
 	cmd.Flags().StringVar(&description, "description-prefix", "", "only series whose series description starts with this, ignoring case (order series-description)")
 	cmd.Flags().StringVar(&receiver, "receiver", "", "only series first archived through the receiver of this name (order newest)")

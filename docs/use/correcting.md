@@ -239,7 +239,7 @@ sends them again.
 ## Relabel
 
 ```
-nopacs correction relabel lab1 pat-3f9a --to pat-0042 --reason "wrong patient id at the scanner" --wait
+nopacs correction relabel lab1 pat-3f9a --label pat-0042 --reason "wrong patient id at the scanner" --wait
 ```
 
 Labels are part of every stored object's key, so a relabel copies each object
@@ -263,7 +263,7 @@ conflict naming the correction, and is released once the correction has ended.
 ## Replace
 
 ```
-nopacs quarantine list lab1 --reason different-file
+nopacs quarantine list lab1 --quarantine-reason different-file
 nopacs correction replace lab1 q_41Ab --reason "corrected file sent again by the site"
 ```
 

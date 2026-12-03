@@ -316,7 +316,7 @@ func RefusedAtChange(err error) (reason string, refusal error) {
 // failAfter records why an allowed request did not complete, and returns the
 // error its caller is shown. A change refused because its key may no longer
 // act is a refusal, recorded and answered as RefusedAtChange says. What the
-// caller may know (Invalid, NotFound, Conflict) keeps its kind and message. A
+// caller may know (Invalid, NotFound, Conflict, Precondition) keeps its kind and message. A
 // store's failure is Unavailable or Internal, with a message that says
 // nothing of the cause. The entry is the one the failed change did not write
 // (a change and its entry are both written or neither), so its id is still
@@ -341,7 +341,7 @@ func (a *Access) failAfter(e master.AuditEntry, err error) error {
 	}
 	e.Outcome = master.OutcomeFailed
 	switch fault.KindOf(err) {
-	case fault.Invalid, fault.NotFound, fault.Conflict:
+	case fault.Invalid, fault.NotFound, fault.Conflict, fault.Precondition:
 		e.Reason = auditText(fault.Message(err), master.MaxAuditReasonLength)
 		a.enqueueRecord(a.store, e)
 		return err
@@ -673,7 +673,7 @@ func (a *Access) resolve(ctx context.Context, s Scope) (master.Scope, error) {
 // that tenant's admin, held to what a tenant's admin may do
 // (master.CheckGrantChange, in the change's transaction). Writer is not a
 // role on the installation and is Invalid there; an unknown key or tenant is
-// NotFound; a revoked key is Conflict. The audit entry has the scope and,
+// NotFound; a revoked key is Precondition. The audit entry has the scope and,
 // from the master, the old and the new role.
 func (a *Access) SetGrant(ctx context.Context, d Decision, keyID string, scope Scope, role master.Role) (Grant, master.Role, error) {
 	entry, by, err := a.changeGrants(ctx, d, scope, master.KeyObject(keyID), map[string]string{detailScope: scope.String()})
@@ -700,7 +700,7 @@ func (a *Access) SetGrant(ctx context.Context, d Decision, keyID string, scope S
 	if err != nil {
 		return Grant{}, "", a.failAfter(entry, err)
 	}
-	// The port refuses a revoked key as Conflict in the transaction that
+	// The port refuses a revoked key as Precondition in the transaction that
 	// would write the grant, so no grant follows a revocation.
 	previous, err := a.store.SetGrant(ctx, master.Grant{KeyID: keyID, Scope: ms, Role: role}, entry, by)
 	if err != nil {

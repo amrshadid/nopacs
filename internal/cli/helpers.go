@@ -10,7 +10,9 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
@@ -69,8 +71,65 @@ func parseOutcome(s string) (v1.AuditOutcome, error) {
 	return 0, fault.New(fault.Invalid, fmt.Sprintf("--outcome %q is not an outcome; use done, refused or failed", output.Clean(s)))
 }
 
-// parseSpan reads a length of time written as a number and a unit, such as 90d.
-func parseSpan(s string) (time.Duration, error) { return output.ParseSpan(s) }
+// spanForm says how a length of time is written, in a flag's message.
+const spanForm = "a whole number and s, m, h, d or w, such as 24h"
+
+// parseSpan reads a length of time written as a number and a unit, such as
+// 90d or 2w: the grammar a setting takes (settings.ParseDuration), so a value
+// typed into a flag is never refused as a setting's value, or the reverse.
+func parseSpan(s string) (time.Duration, error) { return settings.ParseDuration(s) }
+
+// spanFlag reads the length of time the flag named holds, taking a zero count
+// ("0s") only when zero is true, and says the form when it does not read.
+func spanFlag(flag, s string, zero bool) (time.Duration, error) {
+	parse := settings.ParseDuration
+	if zero {
+		parse = settings.ParseDurationOrZero
+	}
+	d, err := parse(s)
+	if err != nil {
+		return 0, fault.New(fault.Invalid, fmt.Sprintf("--%s %q is not a length of time; use %s", flag, output.Clean(s), spanForm))
+	}
+	return d, nil
+}
+
+// spanValue is a flag that holds a length of time read as every length of
+// time is read (spanFlag), so a flag never takes Go's own forms ("1m30s",
+// "1.5h") beside the one grammar the others take.
+type spanValue struct {
+	d    *time.Duration
+	name string
+	zero bool
+}
+
+// Set reads a length of time given to the flag.
+func (v *spanValue) Set(s string) error {
+	d, err := spanFlag(v.name, s, v.zero)
+	if err != nil {
+		// The flag parser names the flag and the value itself.
+		return fault.New(fault.Invalid, "not a length of time; use "+spanForm)
+	}
+	*v.d = d
+	return nil
+}
+
+// String writes the flag's value in the form it is given in.
+func (v *spanValue) String() string {
+	if v.d == nil || *v.d == 0 {
+		return "0s"
+	}
+	return spanText(durationpb.New(*v.d))
+}
+
+// Type names the flag's kind in the help.
+func (v *spanValue) Type() string { return "duration" }
+
+// spanVar registers a flag of a length of time on fs, with its default;
+// zero says whether 0s is taken.
+func spanVar(fs *pflag.FlagSet, p *time.Duration, name string, def time.Duration, zero bool, usage string) {
+	*p = def
+	fs.Var(&spanValue{d: p, name: name, zero: zero}, name, usage)
+}
 
 // parseTime reads the --since and --until forms: an age such as 24h or 7d
 // (that long before now), a date (midnight in the zone times are shown in) or

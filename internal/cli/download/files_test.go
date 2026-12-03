@@ -14,30 +14,33 @@ import (
 )
 
 // TestReadRefsAcceptsTheListFormat guards the one input form of a chosen
-// set: one reference a line, comments and blank lines ignored, a bad line
-// refused by its number, nothing guessed.
+// set: one reference a line at any of the four levels, a line !REF taking a
+// part out (a label may start with "-", so "-p1" is a patient, never an
+// exclusion), comments and blank lines ignored, a bad line refused by its
+// number, nothing guessed.
 func TestReadRefsAcceptsTheListFormat(t *testing.T) {
-	in := "# a set\n\npat-a\n  pat-b/stu-1  \npat-c/stu-2/ser-9\r\n#pat-x\n"
-	refs, err := ReadRefs(strings.NewReader(in))
+	in := "# a set\n\npat-a\n  pat-b/stu-1  \npat-c/stu-2/ser-9\r\n#pat-x\n!pat-a/stu-7\n-p1\npat-d/stu-1/ser-1/1.2.840.10008.9\n"
+	refs, excludes, err := ReadRefs(strings.NewReader(in))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var got []string
-	for _, r := range refs {
-		got = append(got, refText(r))
-	}
-	if strings.Join(got, ",") != "pat-a,pat-b/stu-1,pat-c/stu-2/ser-9" {
+	if got := strings.Join(refTexts(refs), ","); got != "pat-a,pat-b/stu-1,pat-c/stu-2/ser-9,-p1,pat-d/stu-1/ser-1/1.2.840.10008.9" {
 		t.Errorf("read %q", got)
 	}
+	if got := strings.Join(refTexts(excludes), ","); got != "pat-a/stu-7" {
+		t.Errorf("read the exclusions %q", got)
+	}
 	for in, want := range map[string]string{
-		"pat-a\n../x\n":           "line 2",
-		"a/b/c/d\n":               "line 1",
-		"pat-a//series\n":         "a part is empty",
-		"pat-a/ses\x00\n":         "not a label",
-		"sub a\n":                 "not a label",
-		strings.Repeat("a", 2000): "line 1",
+		"pat-a\n../x\n": "line 2",
+		"a/b/c/d/e\n":   "line 1",
+		"!\n":           "line 1",
+		"a/b/c/" + strings.Repeat("1", 65) + "\n": "longer than 64",
+		"pat-a//series\n":                         "a part is empty",
+		"pat-a/ses\x00\n":                         "not a label",
+		"sub a\n":                                 "not a label",
+		strings.Repeat("a", 2000):                 "line 1",
 	} {
-		_, err := ReadRefs(strings.NewReader(in))
+		_, _, err := ReadRefs(strings.NewReader(in))
 		if err == nil || !strings.Contains(fault.Message(err)+err.Error(), want) {
 			t.Errorf("%q: error %v, want one saying %q", in, err, want)
 		}
@@ -63,7 +66,7 @@ func TestSelectionSavesAtomicallyAndResumes(t *testing.T) {
 	sum := sha256.Sum256([]byte("hello"))
 	sha := hex.EncodeToString(sum[:])
 
-	s, err := loadSelection(path, "lab1", "", []string{"pat-a", "pat-b/stu-1"})
+	s, err := loadSelection(path, "lab1", "", []string{"pat-a", "pat-b/stu-1"}, []string{"pat-a/stu-9"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +86,7 @@ func TestSelectionSavesAtomicallyAndResumes(t *testing.T) {
 		t.Errorf("the selection file is not private: %v %v", info, err)
 	}
 
-	back, err := loadSelection(path, "lab1", "", nil)
+	back, err := loadSelection(path, "lab1", "", nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,18 +115,19 @@ func TestSelectionSavesAtomicallyAndResumes(t *testing.T) {
 		t.Errorf("after pruning the entries are %v, want only a.dcm", got)
 	}
 
-	tenant, layout, refs, found, err := SelectionRefs(path)
-	if err != nil || !found || tenant != "lab1" || layout != "" || len(refs) != 2 || refText(refs[1]) != "pat-b/stu-1" {
-		t.Errorf("SelectionRefs: %q %q %v %v %v", tenant, layout, refs, found, err)
+	saved, found, err := SelectionRefs(path)
+	if err != nil || !found || saved.Tenant != "lab1" || saved.Layout != "" || len(saved.Refs) != 2 || refText(saved.Refs[1]) != "pat-b/stu-1" ||
+		len(saved.Excludes) != 1 || refText(saved.Excludes[0]) != "pat-a/stu-9" {
+		t.Errorf("SelectionRefs: %+v %v %v", saved, found, err)
 	}
-	if _, _, _, found, err := SelectionRefs(filepath.Join(dir, "none.json")); found || err != nil {
+	if _, found, err := SelectionRefs(filepath.Join(dir, "none.json")); found || err != nil {
 		t.Errorf("a missing file: found %v, error %v", found, err)
 	}
 
-	if _, err := loadSelection(path, "lab2", "", nil); err == nil || !strings.Contains(err.Error(), "tenant") {
+	if _, err := loadSelection(path, "lab2", "", nil, nil); err == nil || !strings.Contains(err.Error(), "tenant") {
 		t.Errorf("another tenant: %v", err)
 	}
-	if _, err := loadSelection(path, "lab1", LayoutBagIt, nil); err == nil || !strings.Contains(err.Error(), "layout") {
+	if _, err := loadSelection(path, "lab1", LayoutBagIt, nil, nil); err == nil || !strings.Contains(err.Error(), "layout") {
 		t.Errorf("another layout: %v", err)
 	}
 	bad := filepath.Join(dir, "bad.json")
@@ -131,7 +135,7 @@ func TestSelectionSavesAtomicallyAndResumes(t *testing.T) {
 		if err := os.WriteFile(bad, []byte(content), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := loadSelection(bad, "lab1", "", nil); err == nil || !strings.Contains(err.Error(), "not a selection file") {
+		if _, err := loadSelection(bad, "lab1", "", nil, nil); err == nil || !strings.Contains(err.Error(), "not a selection file") {
 			t.Errorf("%q: %v, want a refusal", content, err)
 		}
 		if b, _ := os.ReadFile(bad); string(b) != content {

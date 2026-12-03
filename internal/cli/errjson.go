@@ -84,7 +84,7 @@ func jsonAsked(args []string) bool {
 // message.
 func errorJSON(message string, err error) []byte {
 	kind := fault.KindOf(err)
-	body := errorBody{Message: message, ExitCode: kind.ExitCode(), Domain: codes.Domain}
+	body := errorBody{Message: message, ExitCode: fault.ExitCodeOf(err), Domain: codes.Domain}
 	code := codes.Code(kind)
 	if d, ok := client.DetailOf(err); ok {
 		code = d.Code

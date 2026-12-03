@@ -437,7 +437,7 @@ func TestGrantCommands(t *testing.T) {
 	expect(t, res, 4, "", "nopacs: grant set: no key has that id (request id req-000014)\n")
 	r.must("key", "revoke", "k00000000001", "--yes")
 	res = r.run("grant", "set", "k00000000001", "--role", "reader", "--tenant", "lab1")
-	expect(t, res, 1, "", "nopacs: grant set: the key is revoked (request id req-000016)\n")
+	expect(t, res, 5, "", "nopacs: grant set: the key is revoked (request id req-000016)\n")
 
 	for name, args := range map[string][]string{
 		"no scope":    {"grant", "set", "k1", "--role", "reader"},

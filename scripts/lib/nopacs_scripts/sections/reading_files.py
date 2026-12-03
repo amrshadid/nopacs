@@ -1,5 +1,5 @@
 """Sections 16 and 18 of the proof (scripts/prove/reading.py): files
-downloaded with curl and with "nopacs download", and the Python client of
+downloaded with curl and with "nopacs dataset download", and the Python client of
 clients/python against the real server."""
 
 import hashlib
@@ -103,7 +103,7 @@ class Slow:
 
 
 def check_tree(state, tenant, to, patient):
-    """What "nopacs download" left in to for a patient, against the storage's
+    """What "nopacs dataset download" left in to for a patient, against the storage's
     manifests: (files whole, files expected, .part files, problems), each
     file's SHA-256 by the system's sha256sum."""
     want = {}
@@ -127,7 +127,7 @@ def check_tree(state, tenant, to, patient):
 
 
 def download_resumed(work, state, t):
-    """16.3: "nopacs download" of the patient that holds the largest file,
+    """16.3: "nopacs dataset download" of the patient that holds the largest file,
     through a relay that passes 1 MiB a second, killed with signal 9 once
     that file's .part holds some of its bytes, then run again."""
     name = t["name"]
@@ -144,7 +144,7 @@ def download_resumed(work, state, t):
 
     def command(port):
         return [state["bin"], "--server", "https://127.0.0.1:%d" % port, "--key-file", keyfile, "--ca-file", state["ca"],
-                "download", name, patient, "--to", to, "--quiet"]
+                "dataset", "download", name, patient, "--out", to, "--quiet"]
 
     large_part = os.path.join(to, *largest["key"].split("/")[1:]) + ".part"
 
@@ -175,7 +175,7 @@ def download_resumed(work, state, t):
     after, n, left, problems = check_tree(state, name, to, patient)
     ok = (interrupted and 0 < held_part < largest["length"] and second.returncode == 0 and after == n and not left and not problems
           and fetched < missing + (64 << 10))
-    work.result("16.3 nopacs download of %s, killed midway and run again, leaves every file whole" % name, ok,
+    work.result("16.3 nopacs dataset download of %s, killed midway and run again, leaves every file whole" % name, ok,
                 "a patient of %d files, %d bytes, the largest file %d bytes, through a relay passing 1 MiB/s; killed by signal 9 "
                 "after %d bytes from the server: %d whole, %d .part and record files, the largest file's .part holding %d bytes; "
                 "run again: exit %d, %d bytes from the server "

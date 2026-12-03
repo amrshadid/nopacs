@@ -38,7 +38,7 @@ func TestAuditVerify(t *testing.T) {
 	r.fake.SetVerifyAnswer(nil, 2)
 	before := len(r.fake.VerifyRequests())
 	digest := strings.Repeat("ab", 32)
-	res := r.run("audit", "verify", "--expect-seq", "40", "--expect-digest", digest, "--to", "100", "--json")
+	res := r.run("audit", "verify", "--expect-seq", "40", "--expect-digest", digest, "--to-seq", "100", "--json")
 	reqs := r.fake.VerifyRequests()[before:]
 	if res.code != 0 || len(reqs) != 3 || reqs[0].GetFromSeq() != 0 || reqs[1].GetFromSeq() != 5 || reqs[2].GetFromSeq() != 9 {
 		t.Fatalf("a long log: exit %d, requests %v", res.code, reqs)
@@ -158,7 +158,7 @@ func TestAuditExport(t *testing.T) {
 		t.Errorf("a part file was left: %v", err)
 	}
 	second := filepath.Join(dir, "range.jsonl")
-	doc := document(t, r.run("audit", "export", "--from", "6", "--to", "7", "--out", second, "--json"))
+	doc := document(t, r.run("audit", "export", "--from-seq", "6", "--to-seq", "7", "--out", second, "--json"))
 	if doc["fromSeq"] != float64(5) || doc["toSeq"] != float64(8) || doc["entries"] != float64(4) || doc["checkpoints"] != float64(1) || doc["file"] != second {
 		t.Errorf("a range: %v", doc)
 	}

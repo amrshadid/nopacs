@@ -10,6 +10,7 @@ import (
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/cli/output"
+	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/fault"
 )
 
@@ -242,14 +243,14 @@ func commitFields(set choiceSet, s *v1.StorageCommitment) []formField {
 // cmLabels are the labels of the fields commitChange reads.
 var cmLabels = []string{lblCMOn, lblCMCallers, lblCMDest, lblCMWait, lblCMWhen, lblCMOver}
 
-// commitWait reads the wait field: whole seconds, with s or m, 0 to 60
-// seconds.
+// commitWait reads the wait field: a length of time from 0s to 60 seconds,
+// written as every other length of time is (settings.ParseDurationOrZero).
 func commitWait(text string) (time.Duration, error) {
 	if text == "" {
 		return 0, nil
 	}
-	d, err := time.ParseDuration(text)
-	if err != nil || d < 0 || d > maxCommitWait || d%time.Second != 0 {
+	d, err := settings.ParseDurationOrZero(text)
+	if err != nil || d > maxCommitWait {
 		return 0, fault.New(fault.Invalid, "the commitment wait is whole seconds from 0s to 60s, such as 10s")
 	}
 	return d, nil

@@ -517,7 +517,7 @@ func newRemoveNode(c *ctx, tenant, name string, pop int) screen {
 		verb:     "remove",
 		pop:      pop,
 		refusal:  true,
-		cmd:      "nopacs node delete " + clean(tenant) + " " + clean(name),
+		cmd:      "nopacs node delete " + clean(tenant) + " " + clean(name) + " --yes",
 		topic:    topicNodes,
 	}
 	cl := c.client

@@ -16,13 +16,14 @@ import (
 	"github.com/amrshadid/nopacs/internal/fault"
 )
 
-// downloadSet is the flags that choose what "download" fetches besides the
+// downloadSet is the flags that choose what "dataset download" fetches besides the
 // references named after the tenant: a file of references, and the filters of
 // "catalog series". Every way of choosing ends as the same list of references
 // (download.ReadRefs's form), so a search that comes later adds a way of
 // making that list and changes nothing downstream.
 type downloadSet struct {
 	refsFile                     string
+	exclude                      []string
 	modality, description        string
 	receiver                     string
 	archivedSince, archivedUntil string
@@ -32,7 +33,8 @@ type downloadSet struct {
 // add registers the flags.
 func (s *downloadSet) add(cmd *cobra.Command) {
 	f := cmd.Flags()
-	f.StringVar(&s.refsFile, "refs-file", "", "a file of references to download, one <patient>[/<study>[/<series>]] per line, blank lines and lines starting with # ignored; - reads standard input")
+	f.StringVar(&s.refsFile, "refs-file", "", "a file of references to download, one <patient>[/<study>[/<series>[/<instance>]]] per line, a line !REF taking that part out, blank lines and lines starting with # ignored; - reads standard input")
+	f.StringArrayVar(&s.exclude, "exclude", nil, "take this <patient>[/<study>[/<series>[/<instance>]]] out of the set the references make (repeat for more)")
 	f.StringVar(&s.modality, "modality", "", "download every series of this modality in the tenant, such as MR (the filter of catalog series; names no reference)")
 	f.StringVar(&s.description, "description-prefix", "", "download every series whose series description starts with this, ignoring case (the filter of catalog series; names no reference)")
 	f.StringVar(&s.receiver, "receiver", "", "download every series first archived through the receiver of this name (the filter of catalog series; names no reference)")
@@ -46,72 +48,81 @@ func (s *downloadSet) filtered() bool {
 	return s.modality != "" || s.description != "" || s.receiver != "" || s.archivedSince != "" || s.archivedUntil != ""
 }
 
-// refs resolves the references of a download: those named after the tenant,
-// those in the file, or the series a filter selects, or, when none of these is
-// given, those a selection file already holds.
-func (a *app) downloadRefs(ctx context.Context, cmd *cobra.Command, c *client.Client, tenant string, named []string, s *downloadSet) ([][]string, error) {
-	var refs [][]string
+// downloadRefs resolves the references and the exclusions of a download:
+// the references named after the tenant, those in the file, or the series a
+// filter selects, or, when none of these is given, those a selection file
+// already holds; the exclusions of --exclude and of the file's !REF lines,
+// or the selection file's when the set is resumed from it.
+func (a *app) downloadRefs(ctx context.Context, cmd *cobra.Command, c *client.Client, tenant string, named []string, s *downloadSet) (refs, excludes [][]string, err error) {
 	for _, arg := range named {
 		ref, err := download.ParseRef(arg)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		refs = append(refs, ref)
 	}
-	if s.refsFile != "" {
-		r, err := a.readRefsFile(s.refsFile)
+	for _, arg := range s.exclude {
+		ref, err := download.ParseRef(arg)
 		if err != nil {
-			return nil, err
+			return nil, nil, fault.Wrap(fault.Invalid, err, "--exclude: "+fault.Message(err))
 		}
-		refs = append(refs, r...)
+		excludes = append(excludes, ref)
+	}
+	if s.refsFile != "" {
+		r, ex, err := a.readRefsFile(s.refsFile)
+		if err != nil {
+			return nil, nil, err
+		}
+		refs, excludes = append(refs, r...), append(excludes, ex...)
 	}
 	if s.filtered() {
 		if len(refs) > 0 {
-			return nil, fault.New(fault.Invalid, "a series filter selects series of the whole tenant: name no references with it")
+			return nil, nil, fault.New(fault.Invalid, "a series filter selects series of the whole tenant: name no references with it (exclusions are taken)")
 		}
-		return a.filteredSeries(ctx, cmd, c, tenant, s)
+		refs, err := a.filteredSeries(ctx, cmd, c, tenant, s)
+		return refs, excludes, err
 	}
 	if len(refs) > 0 {
-		return refs, nil
+		return refs, excludes, nil
 	}
-	if s.selection != "" {
-		t, _, saved, found, err := download.SelectionRefs(s.selection)
+	if s.selection != "" && len(excludes) == 0 {
+		saved, found, err := download.SelectionRefs(s.selection)
 		if err != nil {
-			return nil, fault.Wrap(fault.Invalid, err, err.Error())
+			return nil, nil, fault.Wrap(fault.Invalid, err, err.Error())
 		}
 		if found {
-			if t != tenant {
-				return nil, fault.New(fault.Invalid, fmt.Sprintf("the selection file %s was made for tenant %q, not %q", output.Clean(s.selection), output.Clean(t), output.Clean(tenant)))
+			if saved.Tenant != tenant {
+				return nil, nil, fault.New(fault.Invalid, fmt.Sprintf("the selection file %s was made for tenant %q, not %q", output.Clean(s.selection), output.Clean(saved.Tenant), output.Clean(tenant)))
 			}
-			return saved, nil
+			return saved.Refs, saved.Excludes, nil
 		}
 	}
-	return nil, fault.New(fault.Invalid, "name what to download: a <patient>[/<study>[/<series>]], --refs-file, a series filter such as --modality, or a --selection file from an earlier run")
+	return nil, nil, fault.New(fault.Invalid, "name what to download: a <patient>[/<study>[/<series>[/<instance>]]], --refs-file, a series filter such as --modality, or a --selection file from an earlier run; an exclusion alone names nothing")
 }
 
-// readRefsFile reads a list of references from a file, or from standard input
-// for "-".
-func (a *app) readRefsFile(path string) ([][]string, error) {
+// readRefsFile reads a list of references and exclusions from a file, or
+// from standard input for "-".
+func (a *app) readRefsFile(path string) (refs, excludes [][]string, err error) {
 	r := a.env.Stdin
 	if path == "-" && r == nil {
-		return nil, fault.New(fault.Invalid, "--refs-file - reads standard input, and there is none")
+		return nil, nil, fault.New(fault.Invalid, "--refs-file - reads standard input, and there is none")
 	}
 	if path != "-" {
 		f, err := os.Open(path) // #nosec G304 -- the file the person named with --refs-file
 		if err != nil {
-			return nil, fault.Wrap(fault.Invalid, err, "cannot read "+output.Clean(path)+": "+err.Error())
+			return nil, nil, fault.Wrap(fault.Invalid, err, "cannot read "+output.Clean(path)+": "+err.Error())
 		}
 		defer func() { _ = f.Close() }()
 		r = f
 	}
-	refs, err := download.ReadRefs(r)
+	refs, excludes, err = download.ReadRefs(r)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	if len(refs) == 0 {
-		return nil, fault.New(fault.Invalid, output.Clean(path)+" names no reference")
+	if len(refs)+len(excludes) == 0 {
+		return nil, nil, fault.New(fault.Invalid, output.Clean(path)+" names no reference")
 	}
-	return refs, nil
+	return refs, excludes, nil
 }
 
 // filteredSeries lists every series the filters of "catalog series" select, page
@@ -165,6 +176,25 @@ func (a *app) filteredSeries(ctx context.Context, cmd *cobra.Command, c *client.
 			return nil, fault.New(fault.Internal, "the server listed a series under a name that is not a label: "+output.Clean(strings.Join(ref, "/")))
 		}
 		refs = append(refs, ref)
+	}
+	return refs, nil
+}
+
+// readTargetsFile reads the list of a batch, in the form of --refs-file, for
+// a command whose targets are whole patients, studies or series: an instance
+// or an exclusion would be dropped silently by it, so either is refused.
+func (a *app) readTargetsFile(path string) ([][]string, error) {
+	refs, excludes, err := a.readRefsFile(path)
+	if err != nil {
+		return nil, err
+	}
+	if len(excludes) > 0 {
+		return nil, fault.New(fault.Invalid, output.Clean(path)+" takes a part out (!"+output.Clean(strings.Join(excludes[0], "/"))+"); a batch names only what it acts on")
+	}
+	for _, r := range refs {
+		if len(r) > 3 {
+			return nil, fault.New(fault.Invalid, output.Clean(path)+" names an instance ("+output.Clean(strings.Join(r, "/"))+"); a batch names patients, studies or series")
+		}
 	}
 	return refs, nil
 }

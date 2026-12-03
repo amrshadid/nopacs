@@ -17,7 +17,7 @@ import (
 
 // newReplica builds the replica noun.
 func (a *app) newReplica() *cobra.Command {
-	return group("replica", "List, attach, detach and fill a tenant's replicas",
+	return group("replica", "List, attach, detach, fill, repair from and switch to a tenant's replicas, and recall from an archive tier",
 		`A replica is a second copy of a primary storage's data, on another storage of
 the same tenant. The server copies each series that is archived, replaced or
 relabeled on the primary to its replicas, behind the reception, so until a series
@@ -30,10 +30,11 @@ cold storage class) may hold objects that must be recalled before they read.
 
 Every command takes the tenant first. Listing needs the reader role on the
 tenant, backfilling and sampling the operator role, attaching and detaching the
-admin role. "repair" puts a primary's damaged objects back from a replica,
-"recall" brings objects back from an archive tier, and "switch" moves a tenant
-onto a replica.`,
-		a.newReplicaList(), a.newReplicaAttach(), a.newReplicaDetach(), a.newReplicaBackfill(), a.newReplicaVerify())
+admin role. "replica repair" puts a primary's damaged objects back from a
+replica, "replica recall" brings objects back from an archive tier, and
+"replica switch" moves a tenant onto a replica.`,
+		a.newReplicaList(), a.newReplicaAttach(), a.newReplicaDetach(), a.newReplicaBackfill(), a.newReplicaVerify(),
+		a.newRepair(), a.newRecall(), a.newSwitch())
 }
 
 // replicaRow is one replica as a table row.

@@ -2,7 +2,7 @@
 
 # Event types
 
-A tenant's events are its live feed: `nopacs watch <tenant>` and `MonitorService.Watch` follow them, and
+A tenant's events are its live feed: `nopacs tenant watch <tenant>` and `MonitorService.Watch` follow them, and
 `--type` (`types` in the call) keeps only the types named. An event is written in the same transaction as the
 change it reports, and is kept for the tenant's `events.retention`. A client skips an event of a type it does
 not know and takes its cursor, so a type added in a later version breaks no client.
@@ -12,7 +12,7 @@ An event that names a patient, a study or a series carries their stable ids besi
 written: a relabel and a move keep them, so a platform follows the data by them, and an id is empty only when
 the catalog held no row under the labels then (a reception not yet identified).
 
-The installation has a feed of its own, which `nopacs watch --installation` and `MonitorService.Watch` with
+The installation has a feed of its own, which `nopacs tenant watch --installation` and `MonitorService.Watch` with
 `installation_feed` follow, and the installation's webhooks deliver: `KEY_CHANGED`, `GRANT_CHANGED` and
 `TENANT_CHANGED`, each written with the audit entry of its change, `CONFIG_CHANGED` for the installation's
 settings and webhooks, and a copy of every tenant's `CONFIG_CHANGED`. It is kept for the installation's

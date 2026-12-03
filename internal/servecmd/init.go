@@ -15,6 +15,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/driver"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/randid"
 	"github.com/amrshadid/nopacs/internal/secret"
 	"github.com/amrshadid/nopacs/internal/server"
 )
@@ -154,9 +155,9 @@ func writeIdentity(ctx context.Context, m master.Store, dir string, keys *secret
 	} else if fault.KindOf(err) != fault.NotFound {
 		return err
 	}
-	id := server.NewID()
+	id := randid.ID()
 	audit := master.AuditEntry{
-		ID: server.NewID(), Time: time.Now().UTC(), Method: "nopacs init", Object: server.InstallationIDSetting,
+		ID: randid.ID(), Time: time.Now().UTC(), Method: "nopacs init", Object: server.InstallationIDSetting,
 		Outcome: master.OutcomeDone, Reason: "the installation's identity, which serve checks against the data directory",
 	}
 	if err := m.SetSetting(ctx, server.InstallationIDSetting, id, audit, master.Server()); err != nil {
@@ -167,7 +168,7 @@ func writeIdentity(ctx context.Context, m master.Store, dir string, keys *secret
 		return err
 	}
 	audit = master.AuditEntry{
-		ID: server.NewID(), Time: time.Now().UTC(), Method: "nopacs init", Object: server.KeyCheckSetting,
+		ID: randid.ID(), Time: time.Now().UTC(), Method: "nopacs init", Object: server.KeyCheckSetting,
 		Outcome: master.OutcomeDone, Reason: "the key check, which serve opens with its key file before it starts",
 	}
 	if err := m.SetSetting(ctx, server.KeyCheckSetting, check, audit, master.Server()); err != nil {

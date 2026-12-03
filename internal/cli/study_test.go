@@ -59,7 +59,7 @@ func TestWatchStudySettled(t *testing.T) {
 			Counts: &v1.ReceptionCounts{FilesArchived: 5, FilesQuarantined: 1},
 			Summary: &v1.IngestSummary{Series: []*v1.IngestSeries{{Label: "ser-a"}, {Label: "ser-b"}},
 				Quarantined: []*v1.IngestQuarantine{{Code: v1.QuarantineReason_QUARANTINE_REASON_NOT_DICOM, Files: 1}}}}}})
-	res := r.run("watch", "lab1", "--count", "1")
+	res := r.run("tenant", "watch", "lab1", "--count", "1")
 	if res.code != 0 || !strings.Contains(res.stdout, "study-settled") ||
 		!strings.Contains(res.stdout, "arrival 1 of pat-01/stu-01 ended done: 2 series, 5 files archived, 1 quarantined (the first)") {
 		t.Errorf("watch of a settled event: %+v", res)

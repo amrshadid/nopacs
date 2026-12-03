@@ -15,11 +15,12 @@ type quarantineFilter struct {
 	cause, manufacturer, model, station                             string
 }
 
-// add defines the filter's flags on cmd. reasonFlag and receiverFlag are
-// the names of the reason and receiver filters: "reason" and "receiver" for
-// a list, and other names where a command already uses those for something
-// else (a decision's reason, the receiver a file is released at).
-func (f *quarantineFilter) add(cmd *cobra.Command, reasonFlag, receiverFlag string) {
+// add defines the filter's flags on cmd. The reason and receiver filters
+// are --quarantine-reason and --from-receiver on every command, since
+// --reason is the justification a decision records and --receiver the
+// receiver a file is released at.
+func (f *quarantineFilter) add(cmd *cobra.Command) {
+	const reasonFlag, receiverFlag = "quarantine-reason", "from-receiver"
 	cmd.Flags().StringVar(&f.state, "state", "", "only the files in this state")
 	cmd.Flags().StringVar(&f.reason, reasonFlag, "", "only the files quarantined for this reason")
 	cmd.Flags().StringVar(&f.receiver, receiverFlag, "", "only the files that arrived at the receiver of this name")
@@ -49,7 +50,7 @@ func (f *quarantineFilter) request(a *app, tenant string, defaultState v1.Quaran
 		}
 	}
 	if f.reason != "" {
-		if req.Reason, err = parseEnum[v1.QuarantineReason]("reason", f.reason, v1.QuarantineReason_name, quarantineReasonPrefix); err != nil {
+		if req.Reason, err = parseEnum[v1.QuarantineReason]("quarantine-reason", f.reason, v1.QuarantineReason_name, quarantineReasonPrefix); err != nil {
 			return nil, err
 		}
 	}

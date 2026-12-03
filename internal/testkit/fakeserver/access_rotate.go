@@ -27,9 +27,9 @@ func (h accessHandler) RotateKey(_ context.Context, req *v1.RotateKeyRequest) (*
 	}
 	switch {
 	case k.key.GetRevokeTime() != nil:
-		return nil, fault.New(fault.Conflict, "the key is revoked")
+		return nil, fault.New(fault.Precondition, "the key is revoked")
 	case k.key.GetSuccessorId() != "":
-		return nil, fault.New(fault.Conflict, "the key was already rotated")
+		return nil, fault.New(fault.Precondition, "the key was already rotated")
 	}
 	overlap := 24 * time.Hour
 	if o := req.GetOverlap(); o != nil {
@@ -131,11 +131,11 @@ func (h accessHandler) ExtendKey(_ context.Context, req *v1.ExtendKeyRequest) (*
 	case req.GetExpireTime() == nil:
 		return nil, fault.New(fault.Invalid, "expire_time is required")
 	case k.key.GetRevokeTime() != nil:
-		return nil, fault.New(fault.Conflict, "the key is revoked")
+		return nil, fault.New(fault.Precondition, "the key is revoked")
 	case k.key.GetExpireTime() == nil:
-		return nil, fault.New(fault.Conflict, "the key never expires, so it has no end to extend")
+		return nil, fault.New(fault.Precondition, "the key never expires, so it has no end to extend")
 	case !k.key.GetExpireTime().AsTime().After(now):
-		return nil, fault.New(fault.Conflict, "the key has expired: renew it with a rotation instead")
+		return nil, fault.New(fault.Precondition, "the key has expired: renew it with a rotation instead")
 	case !ends.After(k.key.GetExpireTime().AsTime()):
 		return nil, fault.New(fault.Invalid, "expire_time must be later than the key's present end")
 	case ends.After(now.Add(3650 * 24 * time.Hour)):
@@ -155,7 +155,7 @@ func (h accessHandler) SetKeyRules(_ context.Context, req *v1.SetKeyRulesRequest
 		return nil, err
 	}
 	if k.key.GetRevokeTime() != nil {
-		return nil, fault.New(fault.Conflict, "the key is revoked")
+		return nil, fault.New(fault.Precondition, "the key is revoked")
 	}
 	k.key.Networks, k.key.ClientCertSha256 = req.GetNetworks(), req.GetClientCertSha256()
 	return &v1.SetKeyRulesResponse{Key: k.key}, nil

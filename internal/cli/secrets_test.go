@@ -174,7 +174,7 @@ func TestCAFileThroughTheCommands(t *testing.T) {
 
 	// Without it the system's store judges the test's own certificate.
 	res := runWith(noCA, "whoami")
-	if res.code != 1 || !strings.Contains(res.stderr, "not trusted by this system") {
+	if res.code != 5 || !strings.Contains(res.stderr, "not trusted by this system") {
 		t.Errorf("without a CA file: %+v", res)
 	}
 	// The variable and the flag each work.
@@ -215,7 +215,7 @@ func TestCAFileThroughTheCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 	res = runWith(n.env, "--ca-file", wrong, "whoami")
-	if res.code != 1 || !strings.Contains(res.stderr, "not trusted by the CA file "+wrong) {
+	if res.code != 5 || !strings.Contains(res.stderr, "not trusted by the CA file "+wrong) {
 		t.Errorf("a wrong CA file: %+v", res)
 	}
 

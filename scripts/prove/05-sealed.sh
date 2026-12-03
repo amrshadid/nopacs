@@ -60,9 +60,9 @@ fi
 wait "$cpid" 2> /dev/null || refused=$?
 untrack "$cpid"
 line=$(grep -v '^{' "$work/copy.log" | head -1 || true)
-if [ "$refused" = 1 ] && printf '%s' "$line" | grep -q 'the key file is not the one this installation was made with; nothing was changed' &&
+if [ "$refused" = 5 ] && printf '%s' "$line" | grep -q 'the key file is not the one this installation was made with; nothing was changed' &&
 	[ "$socket_made" = no ] && [ "$port_status" = 7 ]; then
-	ok "5.7 serve refuses another key file before it opens anything" "exit 1: '$line'; no socket made, the TLS port refuses connections (curl exit 7)"
+	ok "5.7 serve refuses another key file before it opens anything" "exit 5: '$line'; no socket made, the TLS port refuses connections (curl exit 7)"
 else
 	fail "5.7 serve refuses another key file before it opens anything" "exit $refused, socket made: $socket_made, curl on the port exit $port_status" "$(cat "$work/copy.log")"
 fi

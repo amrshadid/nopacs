@@ -173,7 +173,8 @@ func TestSeededIdentifiersReachNoSurface(t *testing.T) {
 			keys = append(keys, cliKey{k.name, k.secret})
 		}
 	}
-	codes := runCLICases(t, bin, s.listen, w, f, keys, rec)
+	codes, edits := runCLICases(t, bin, s.listen, w, f, keys, rec)
+	checkProfileEdit(t, s, bin, w, f, edits)
 	t.Logf("the command line: %v", time.Since(start).Round(time.Second))
 	leaves := guideLeaves(t, bin)
 	covered := map[string]bool{}

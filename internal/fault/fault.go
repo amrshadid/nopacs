@@ -1,6 +1,7 @@
 package fault
 
 import (
+	"context"
 	"errors"
 	"strconv"
 )
@@ -96,14 +97,19 @@ func (k Kind) String() string {
 // ExitCode returns the status the command line exits with for an error of
 // this kind. Scripts tell a usage mistake (2), a refusal (3), a missing thing
 // (4), a state that forbids the change (5), a position that can no longer be
-// answered (6) and a bound of the server reached (7) apart by it; every other
+// answered (6), a bound of the server reached (7), something that already
+// exists (8), a server or a part of it that does not answer now (9) and
+// archived data found missing or damaged (10) apart by it; every other
 // failure is 1. Unauthenticated and Denied share 3 because a caller must not
 // learn from the status whether its key or its grant was the problem. Each
-// of 5, 6 and 7 asks the script for something different: change the state
-// first, start over, or send less or later; none of them is a usage mistake
-// (2), since the request was well formed. Aborted shares 5: the state the
-// change was written against is gone, and a script reads it again before it
-// tries again.
+// of 5 to 10 asks the script for something different: change the state
+// first, start over, send less or later, skip what is already there, try
+// again later, or call a person to mend the data; none of them is a usage
+// mistake (2), since the request was well formed. Aborted shares 5: the
+// state the change was written against is gone, and a script reads it again
+// before it tries again. A provisioning script tells "already there" (8, safe
+// to skip) from "server down" (9, worth a retry) from "data damaged" (10,
+// never retried) without reading the message.
 func (k Kind) ExitCode() int {
 	switch k {
 	case Invalid:
@@ -118,8 +124,27 @@ func (k Kind) ExitCode() int {
 		return 6
 	case Exhausted:
 		return 7
+	case Conflict:
+		return 8
+	case Unavailable:
+		return 9
+	case DataLoss:
+		return 10
 	}
 	return 1
+}
+
+// ExitCodeOf returns the status the command line exits with for err: its
+// kind's (Kind.ExitCode), except that an operation stopped because it was
+// canceled, by an interrupt or a deadline of the caller's own, exits 1,
+// failed, whatever kind a layer on the way gave it. A canceled database
+// connection is reported as the database being unavailable (9), which would
+// tell a script to retry what a person chose to stop.
+func ExitCodeOf(err error) int {
+	if errors.Is(err, context.Canceled) {
+		return 1
+	}
+	return KindOf(err).ExitCode()
 }
 
 // Error is an error with a kind, a message that is safe to show the caller,

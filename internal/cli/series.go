@@ -49,9 +49,9 @@ func refID(arg string, levels ...string) string {
 
 // newSeries builds the series noun.
 func (a *app) newSeries() *cobra.Command {
-	return group("series", "Show a series of the archive, and its DICOM headers",
+	return group("series", "Show a series of the archive and its DICOM headers, and make download links for it",
 		`A series is one DICOM series of a study of one patient, as the catalog
-holds it. Name it as <patient>/<study>/<series> after the tenant.`, a.newSeriesShow())
+holds it. Name it as <patient>/<study>/<series> after the tenant.`, a.newSeriesShow(), a.newLink())
 }
 
 // seriesDetails lists a series' catalog row as labeled values.
@@ -121,7 +121,7 @@ storage and the SHA-256 of its manifest.
 --metadata also shows the header of every instance of the series, a page at a
 time, in the DICOM JSON model (PS3.18 Annex F) with bulk data referred to by
 URI. --instance ID shows the header of that one instance alone (the id as
-"catalog series" and "download" name it), with or without --metadata. An
+"catalog series" and "dataset download" name it), with or without --metadata. An
 instance whose header is longer than 1 MiB, or whose file is in the deflated
 transfer syntax, is marked as such. With --json each header is a JSON object
 under "dicomJson". Headers hold what the sender sent, identifying data

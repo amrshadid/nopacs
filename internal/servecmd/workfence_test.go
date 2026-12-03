@@ -18,9 +18,9 @@ import (
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/place"
+	"github.com/amrshadid/nopacs/internal/randid"
 	"github.com/amrshadid/nopacs/internal/receive/supervise"
 	"github.com/amrshadid/nopacs/internal/registry"
-	"github.com/amrshadid/nopacs/internal/server"
 	"github.com/amrshadid/nopacs/internal/tenant"
 	"github.com/amrshadid/nopacs/internal/testkit"
 )
@@ -163,7 +163,7 @@ func newRegistryRig(t *testing.T) *registryRig {
 		_ = r.reg.Close(ctx)
 	})
 	r.create()
-	r.w, err = newTenantWork(Deps{Keys: keys, Master: m, Log: slog.New(slog.DiscardHandler)}, r.reg, &place.Cleanups{}, server.NewID(),
+	r.w, err = newTenantWork(Deps{Keys: keys, Master: m, Log: slog.New(slog.DiscardHandler)}, r.reg, &place.Cleanups{}, randid.ID(),
 		&ownerLocks{})
 	if err != nil {
 		t.Fatal(err)
@@ -188,7 +188,7 @@ func (r *registryRig) audit(method string) master.AuditEntry {
 // create creates the tenant lab, with a new id.
 func (r *registryRig) create() {
 	r.t.Helper()
-	if _, _, err := r.reg.Create(r.ctx, registry.NewTenant{ID: server.NewID(), Name: "lab", Driver: driver.SQLiteDriver},
+	if _, _, err := r.reg.Create(r.ctx, registry.NewTenant{ID: randid.ID(), Name: "lab", Driver: driver.SQLiteDriver},
 		r.audit("CreateTenant"), master.LocalOperator()); err != nil {
 		r.t.Fatal(err)
 	}

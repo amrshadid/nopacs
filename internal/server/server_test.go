@@ -27,6 +27,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/obs"
+	"github.com/amrshadid/nopacs/internal/randid"
 	"github.com/amrshadid/nopacs/internal/server"
 	"github.com/amrshadid/nopacs/internal/testkit/servertest"
 )
@@ -111,7 +112,7 @@ func TestScopeRequirementReadsMessage(t *testing.T) {
 	ctx := e.ctx
 	for id, name := range map[string]string{"t1": "lab", "t2": "clinic"} {
 		if err := e.master.CreateTenant(ctx, master.Tenant{ID: id, Name: name, Driver: "sqlite", SealedAddress: []byte{1}, State: master.StateReady, Created: time.Now().UTC().Truncate(time.Microsecond)},
-			master.AuditEntry{ID: server.NewID(), Time: time.Now(), Method: "test", Outcome: master.OutcomeDone}, master.LocalOperator()); err != nil {
+			master.AuditEntry{ID: randid.ID(), Time: time.Now(), Method: "test", Outcome: master.OutcomeDone}, master.LocalOperator()); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -490,7 +491,7 @@ func TestStreamingRequiresKey(t *testing.T) {
 // TestNewRefusesUncheckedMethod guards that a method registered without an
 // entry in the table is refused at New, never served.
 func TestNewRefusesUncheckedMethod(t *testing.T) {
-	a, err := access.New(access.Config{Store: nilStore{}, Clock: time.Now, NewID: server.NewID})
+	a, err := access.New(access.Config{Store: nilStore{}, Clock: time.Now, NewID: randid.ID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -514,7 +515,7 @@ type nilStore struct{ access.Store }
 // needs its key and an address; a certificate that does not load is
 // refused with the reason.
 func TestListenRules(t *testing.T) {
-	a, err := access.New(access.Config{Store: nilStore{}, Clock: time.Now, NewID: server.NewID})
+	a, err := access.New(access.Config{Store: nilStore{}, Clock: time.Now, NewID: randid.ID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -719,7 +720,7 @@ func build(t *testing.T, dir string) (*server.Server, *access.Access, error) {
 	if err := m.Migrate(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	a, err := access.New(access.Config{Store: m, Clock: time.Now, NewID: server.NewID})
+	a, err := access.New(access.Config{Store: m, Clock: time.Now, NewID: randid.ID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -880,7 +881,7 @@ func TestTableFactsReachAudit(t *testing.T) {
 	if err := m.Migrate(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	a, err := access.New(access.Config{Store: m, Clock: time.Now, NewID: server.NewID})
+	a, err := access.New(access.Config{Store: m, Clock: time.Now, NewID: randid.ID})
 	if err != nil {
 		t.Fatal(err)
 	}

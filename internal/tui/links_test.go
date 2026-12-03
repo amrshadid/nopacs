@@ -38,7 +38,7 @@ func TestLinksOfAScanJoinTheServersAddress(t *testing.T) {
 			t.Errorf("a link is not joined to %s:\n%s", base, r.whole())
 		}
 		hint := r.lines()[h-3]
-		if !strings.Contains(hint, "nopacs link lab1 pat-u7ltdkd4/stu-k9w0p4ra/ser-f1abc") || strings.Contains(hint, "link=") {
+		if !strings.Contains(hint, "nopacs series link lab1 pat-u7ltdkd4/stu-k9w0p4ra/ser-f1abc") || strings.Contains(hint, "link=") {
 			t.Errorf("the command shown is %q", hint)
 		}
 	})

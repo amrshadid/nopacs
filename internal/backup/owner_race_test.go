@@ -84,50 +84,150 @@ func TestRestoreTakingTheOwnerRecordLosesToARival(t *testing.T) {
 	}
 }
 
+// bothRead is a store whose conditional write of the owner record waits until
+// every racer of the round has reached its own: each has then read the
+// record, so the writes contend on the version they read and the store's
+// condition alone decides. Without the wait the scheduler may run one take
+// whole before the other reads, and a take told to take over then rightly
+// writes over the record it finds.
+type bothRead struct {
+	*dir.Store
+	arrive *sync.WaitGroup
+}
+
+// PutIf waits for the other racers, then forwards.
+func (s bothRead) PutIf(ctx context.Context, key string, r io.Reader, current blob.Version) (blob.Written, error) {
+	if key == layout.OwnerKey {
+		s.arrive.Done()
+		s.arrive.Wait()
+	}
+	return s.Store.PutIf(ctx, key, r, current)
+}
+
+// take is one racer's outcome in raceForOwner.
+type take struct {
+	installation string
+	generation   int64
+	err          error
+}
+
+// raceForOwner has the installations of keys, each with its own store on a
+// new directory, take its empty storage at once, and returns the outcomes
+// and the store the first installation opened. With aligned set, every
+// racer has read the record before any writes it (bothRead).
+func raceForOwner(t *testing.T, keys map[string]*secret.Keys, takeOver, aligned bool) ([]take, blob.Store) {
+	t.Helper()
+	ctx := context.Background()
+	root := t.TempDir()
+	var arrive sync.WaitGroup
+	arrive.Add(len(keys))
+	stores := map[string]blob.Store{}
+	var first blob.Store
+	for id := range keys {
+		open := dir.OpenBeside
+		if id == "inst-a" {
+			open = dir.Open
+		}
+		s, err := open(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = s.Close() })
+		stores[id] = s
+		if aligned {
+			stores[id] = bothRead{Store: s, arrive: &arrive}
+		}
+		if id == "inst-a" {
+			first = s
+		}
+	}
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	var out []take
+	start := make(chan struct{})
+	for id, st := range stores {
+		wg.Go(func() {
+			<-start
+			gen, err := takeOwner(ctx, st, ownerClaim{installation: id, tenantID: "T1", storage: "main", takeOver: takeOver, keys: keys[id]},
+				time.Now().UTC())
+			mu.Lock()
+			defer mu.Unlock()
+			out = append(out, take{installation: id, generation: gen, err: err})
+		})
+	}
+	close(start)
+	wg.Wait()
+	return out, first
+}
+
 // TestTwoRestoresRacingForOneStorageCannotBothTakeIt guards the same take
 // with two real racers: two installations, each with its own key file and
-// store on one directory, take an empty storage at the same time; of each
-// round exactly one succeeds and the record names it.
+// store on one directory, take an empty storage at the same time. When both
+// have read the empty storage before either writes, exactly one succeeds,
+// even when both are told to take over; the other is refused naming it, and
+// the record names the winner. A race between the read and the write must
+// never let both write a record they each believe is the first.
 func TestTwoRestoresRacingForOneStorageCannotBothTakeIt(t *testing.T) {
-	ctx := context.Background()
 	keys := map[string]*secret.Keys{"inst-a": testkit.InstallationKeys(t), "inst-b": testkit.InstallationKeys(t)}
-	for round := range 20 {
-		root := t.TempDir()
-		stores := map[string]blob.Store{}
-		for id := range keys {
-			open := dir.OpenBeside
-			if id == "inst-a" {
-				open = dir.Open
-			}
-			s, err := open(root)
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { _ = s.Close() })
-			stores[id] = s
-		}
-		var wg sync.WaitGroup
-		var mu sync.Mutex
-		var winners []string
-		start := make(chan struct{})
-		for id, st := range stores {
-			wg.Go(func() {
-				<-start
-				_, err := takeOwner(ctx, st, ownerClaim{installation: id, tenantID: "T1", storage: "main", takeOver: true, keys: keys[id]}, time.Now().UTC())
-				mu.Lock()
-				defer mu.Unlock()
-				if err == nil {
-					winners = append(winners, id)
+	for _, takeOver := range []bool{false, true} {
+		for round := range 20 {
+			takes, st := raceForOwner(t, keys, takeOver, true)
+			var won, lost []take
+			for _, tk := range takes {
+				if tk.err == nil {
+					won = append(won, tk)
+				} else {
+					lost = append(lost, tk)
 				}
-			})
+			}
+			if len(won) != 1 || len(lost) != 1 {
+				t.Fatalf("takeOver=%v round %d: %+v, want exactly one take to succeed", takeOver, round, takes)
+			}
+			w, l := won[0], lost[0]
+			if fault.KindOf(l.err) != fault.Precondition || !strings.Contains(fault.Message(l.err), w.installation) {
+				t.Fatalf("takeOver=%v round %d: the losing take = %v, want a Precondition refusal naming %s", takeOver, round, l.err, w.installation)
+			}
+			if o := ownerOf(t, st); o.Installation != w.installation || o.Generation != 1 || w.generation != 1 {
+				t.Fatalf("takeOver=%v round %d: the record names %s at generation %d (the winner %s took %d), want the winner at 1",
+					takeOver, round, o.Installation, o.Generation, w.installation, w.generation)
+			}
 		}
-		close(start)
-		wg.Wait()
-		if len(winners) != 1 {
-			t.Fatalf("round %d: %v took the storage, want exactly one", round, winners)
-		}
-		if o := ownerOf(t, stores[winners[0]]); o.Installation != winners[0] {
-			t.Fatalf("round %d: the record names %s, want %s", round, o.Installation, winners[0])
+	}
+}
+
+// TestRestoresTakingOneStorageInAnyOrderLoseNoWrite guards the same take
+// when the scheduler, not the test, orders the racers: one may run whole
+// before the other reads. Without take-over the second is refused, so
+// exactly one owns the storage. With take-over the second may write over the
+// first, as it is told to, but only over the record it read: no two takes
+// share a generation, and the record names the last at the generation of
+// the count of takes that succeeded.
+func TestRestoresTakingOneStorageInAnyOrderLoseNoWrite(t *testing.T) {
+	keys := map[string]*secret.Keys{"inst-a": testkit.InstallationKeys(t), "inst-b": testkit.InstallationKeys(t)}
+	for _, takeOver := range []bool{false, true} {
+		for round := range 20 {
+			takes, st := raceForOwner(t, keys, takeOver, false)
+			var last take
+			won := 0
+			for _, tk := range takes {
+				if tk.err != nil {
+					continue
+				}
+				won++
+				if tk.generation == last.generation {
+					t.Fatalf("takeOver=%v round %d: %+v, two takes wrote generation %d", takeOver, round, takes, tk.generation)
+				}
+				if tk.generation > last.generation {
+					last = tk
+				}
+			}
+			if won == 0 || (!takeOver && won != 1) {
+				t.Fatalf("takeOver=%v round %d: %+v, want one take to succeed (or, taking over, one after the other)", takeOver, round, takes)
+			}
+			if o := ownerOf(t, st); o.Installation != last.installation || o.Generation != int64(won) {
+				t.Fatalf("takeOver=%v round %d: the record names %s at generation %d, want %s at %d", takeOver, round, o.Installation, o.Generation,
+					last.installation, won)
+			}
 		}
 	}
 }

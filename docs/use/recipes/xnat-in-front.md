@@ -151,7 +151,7 @@ XNAT adds it to the study it already holds by its Study Instance UID. See
 | Forwards waiting or running | `nopacs job list lab1 --sender xnat --in-progress` |
 | Why an instance was not sent | `nopacs job failures lab1 <job id>` (XNAT's DICOM status for each one it refused) |
 | Whether XNAT answers | `nopacs sender show lab1 xnat` (its health), `nopacs sender test lab1 xnat` |
-| Each study as it completes and each job as it moves | `nopacs watch lab1 --type study-settled --type job-step --type sender-health` |
+| Each study as it completes and each job as it moves | `nopacs tenant watch lab1 --type study-settled --type job-step --type sender-health` |
 | What a study's arrivals brought | `nopacs study ingest lab1 <patient>/<study>` |
 | What each forward rule sent | `nopacs route hits lab1 front` |
 

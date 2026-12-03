@@ -280,7 +280,7 @@ func testSetGrant(t *testing.T) {
 		{name: "on the installation", as: f.instAdmin, call: set(f.noGrantID, installation(), v1.Role_ROLE_OPERATOR)},
 		{name: "unknown key", as: f.instAdmin, call: set("nokey0000000", installation(), v1.Role_ROLE_READER), code: connect.CodeNotFound, audit: failed("")},
 		{name: "unknown tenant", as: f.instAdmin, call: set(f.noGrantID, tenantScope("nolab"), v1.Role_ROLE_READER), code: connect.CodeNotFound, msg: "no tenant"},
-		{name: "revoked key", as: f.instAdmin, call: set(revokedID, installation(), v1.Role_ROLE_READER), code: connect.CodeAlreadyExists},
+		{name: "revoked key", as: f.instAdmin, call: set(revokedID, installation(), v1.Role_ROLE_READER), code: connect.CodeFailedPrecondition},
 		{name: "no scope", as: f.instAdmin, call: set(f.noGrantID, nil, v1.Role_ROLE_READER), code: connect.CodeInvalidArgument, msg: "scope"},
 		{name: "malformed tenant", as: f.instAdmin, call: set(f.noGrantID, tenantScope("Lab1"), v1.Role_ROLE_READER), code: connect.CodeInvalidArgument, msg: "scope.tenant"},
 		{name: "no role", as: f.instAdmin, call: set(f.noGrantID, installation(), v1.Role_ROLE_UNSPECIFIED), code: connect.CodeInvalidArgument, msg: "role"},

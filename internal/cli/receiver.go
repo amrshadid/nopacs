@@ -38,7 +38,7 @@ admin role on the tenant; list and show need the reader role.`,
 func (a *app) newReceiverCreate() *cobra.Command {
 	var idempotencyKey string
 	var f receiverFlags
-	var testOnly bool
+	var testOnly, existsOk bool
 	cmd := &cobra.Command{
 		Use:     "create <tenant> <name> --storage NAME [--port N] --aet TITLE [--allow-aet T | --allow-from CIDR | --any-caller] [--enabled] | --type stow --storage NAME [--allow-key ID] [--enabled] | --type import --storage NAME --root ROOT --layout plain|pattern [--pattern RE --unit-depth N] [--enabled]",
 		Aliases: []string{"add"},
@@ -127,6 +127,14 @@ with the reason, such as a port the server could not take.`,
 			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.CreateReceiverResponse, error) {
 				return c.Receivers.CreateReceiver(ctx, &v1.CreateReceiverRequest{IdempotencyKey: idempotencyKey, Tenant: args[0], Receiver: r, ValidateOnly: testOnly})
 			})
+			if !testOnly {
+				res, err = existsOK(ctx, cmd, res, err, existsOk, r, func(ctx context.Context) (*v1.CreateReceiverResponse, *v1.Receiver, error) {
+					got, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.GetReceiverResponse, error) {
+						return c.Receivers.GetReceiver(ctx, &v1.GetReceiverRequest{Tenant: args[0], Name: args[1]})
+					})
+					return &v1.CreateReceiverResponse{Receiver: got.GetReceiver()}, got.GetReceiver(), err
+				})
+			}
 			if err != nil {
 				return err
 			}
@@ -139,6 +147,7 @@ with the reason, such as a port the server could not take.`,
 	f.add(cmd, false)
 	addTestOnly(cmd, &testOnly, "what needs no listening (the port free, the TLS files readable and matching, the profile loadable)")
 	addIdempotencyKeyFlag(cmd, &idempotencyKey)
+	addExistsOK(cmd, &existsOk)
 	return cmd
 }
 

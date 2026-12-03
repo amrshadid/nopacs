@@ -42,7 +42,8 @@
 // is inserted meanwhile.
 //
 // A failure is an error from package fault with the kind a caller acts on:
-// Invalid for a value this package refuses, NotFound, Conflict, Unavailable
+// Invalid for a value this package refuses, NotFound, Conflict, Precondition
+// (a key revoked, expired, rotated or that never expires), Unavailable
 // when the database cannot be reached, Internal for the rest.
 //
 // # What this package must never do

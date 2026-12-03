@@ -14,7 +14,6 @@ import (
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/cli/client"
-	"github.com/amrshadid/nopacs/internal/cli/output"
 	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/fault"
 	private "github.com/amrshadid/nopacs/internal/secret"
@@ -126,9 +125,9 @@ func spanText(d *durationpb.Duration) string {
 
 // parseSpanField reads a length of time typed in a form, for the field named.
 func parseSpanField(label, text string) (*durationpb.Duration, error) {
-	d, err := output.ParseSpan(text)
+	d, err := settings.ParseDuration(text)
 	if err != nil {
-		return nil, fault.New(fault.Invalid, label+" is a length of time: a number and s, m or h, such as 30s")
+		return nil, fault.New(fault.Invalid, label+" is a length of time: a whole number and s, m, h, d or w, such as 30s")
 	}
 	return durationpb.New(d), nil
 }

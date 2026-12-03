@@ -11,8 +11,10 @@ import (
 
 	"github.com/spf13/cobra"
 	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/cli/client"
 	"github.com/amrshadid/nopacs/internal/cli/output"
 	"github.com/amrshadid/nopacs/internal/cli/ruleset"
 	"github.com/amrshadid/nopacs/internal/fault"
@@ -69,7 +71,7 @@ func (a *app) readRuleSetFile(from string) (*v1.RuleSet, error) {
 // newRouteCreate builds "route create".
 func (a *app) newRouteCreate() *cobra.Command {
 	var idempotencyKey string
-	var activate, force bool
+	var activate, force, existsOk bool
 	var comment, forceReason string
 	cmd := &cobra.Command{
 		Use:   "create <tenant> <receiver> FILE|- [--activate] [--comment TEXT]",
@@ -100,6 +102,15 @@ file's.`,
 				return err
 			}
 			defer closeClient()
+			if existsOk {
+				same, err := sameLatestRuleSet(ctx, c, cmd, args[0], args[1], rs, activate)
+				if err != nil {
+					return err
+				}
+				if same != nil {
+					return a.ruleSetOut(same)
+				}
+			}
 			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.CreateRuleSetResponse, error) {
 				return c.Routes.CreateRuleSet(ctx, &v1.CreateRuleSetRequest{IdempotencyKey: idempotencyKey, Tenant: args[0], Receiver: args[1], RuleSet: rs, Activate: activate,
 					Force: force, ForceReason: forceReason})
@@ -115,7 +126,43 @@ file's.`,
 	cmd.Flags().BoolVar(&activate, "activate", false, "make the receiver run the new version at once")
 	cmd.Flags().StringVar(&comment, "comment", "", "why the version is made, at most 1024 bytes on one line")
 	addIdempotencyKeyFlag(cmd, &idempotencyKey)
+	cmd.Flags().BoolVar(&existsOk, "exists-ok", false, "when the receiver's latest version holds these same rules and comment (and, with --activate, is the one it runs), answer it, make no version and exit 0")
 	return cmd
+}
+
+// sameLatestRuleSet returns the receiver's latest rule set version when it
+// is what rs asks for (every rule, the choice for an unmatched study and the
+// comment; the receiver, version, time and maker are the server's), and,
+// with activate, the receiver runs it; nil when there is none or it differs,
+// so a version is made. A rule set is a series of versions, never a name
+// taken, so --exists-ok on "route create" asks whether the next version
+// would only repeat the last.
+func sameLatestRuleSet(ctx context.Context, c *client.Client, cmd *cobra.Command, tenantName, receiver string, rs *v1.RuleSet, activate bool) (*v1.RuleSet, error) {
+	list, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.ListRuleSetsResponse, error) {
+		return c.Routes.ListRuleSets(ctx, &v1.ListRuleSetsRequest{Tenant: tenantName, Receiver: receiver, PageSize: 1})
+	})
+	if err != nil || len(list.GetRuleSets()) == 0 {
+		return nil, err
+	}
+	got, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.GetRuleSetResponse, error) {
+		return c.Routes.GetRuleSet(ctx, &v1.GetRuleSetRequest{Tenant: tenantName, Receiver: receiver, Version: list.GetRuleSets()[0].GetVersion()})
+	})
+	if err != nil {
+		return nil, err
+	}
+	latest := got.GetRuleSet()
+	if activate && !latest.GetActive() {
+		return nil, nil
+	}
+	asked := proto.CloneOf(rs)
+	have := proto.CloneOf(latest)
+	for _, m := range []*v1.RuleSet{asked, have} {
+		m.Receiver, m.Version, m.CreateTime, m.CreatedByKey, m.Active = "", 0, nil, "", false
+	}
+	if !proto.Equal(asked, have) {
+		return nil, nil
+	}
+	return latest, nil
 }
 
 // versionFlag registers --version on cmd.
@@ -326,12 +373,12 @@ func (a *app) newRouteExport() *cobra.Command {
 	var version int
 	var to string
 	cmd := &cobra.Command{
-		Use:   "export <tenant> <receiver> [--version N] [--to FILE]",
+		Use:   "export <tenant> <receiver> [--version N] [--out FILE]",
 		Short: "Write a receiver's rule set to a file, to edit and give to create",
 		Long: `Write a receiver's rule set, the version it runs or --version N, as the JSON
 file "route create" reads: its rules, its default and its comment, without what
-the server answers (its version and times). To standard output, or --to.`,
-		Example: `  nopacs route export lab1 scanner1 --to rules.json`,
+the server answers (its version and times). To standard output, or --out.`,
+		Example: `  nopacs route export lab1 scanner1 --out rules.json`,
 		Args:    exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			v, err := boundedInt32("version", version, 0, 1000000)
@@ -363,12 +410,13 @@ the server answers (its version and times). To standard output, or --to.`,
 				return a.write(func(w io.Writer) error { _, err := w.Write(b.Bytes()); return err })
 			}
 			if err := os.WriteFile(to, b.Bytes(), 0o600); err != nil {
-				return fault.Wrap(fault.Invalid, err, "cannot write --to "+to)
+				return fault.Wrap(fault.Invalid, err, "cannot write --out "+to)
 			}
 			return nil
 		}),
 	}
 	versionFlag(cmd, &version, "the version to write; 0, the default, for the one the receiver runs")
-	cmd.Flags().StringVar(&to, "to", "", "the file to write; standard output when not given")
+	cmd.Flags().StringVar(&to, "out", "", "the file to write; standard output when not given")
+	a.renameFlags(cmd, "to", "out")
 	return cmd
 }

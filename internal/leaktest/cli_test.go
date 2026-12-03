@@ -21,12 +21,15 @@ type cliCase struct {
 	args []string
 	// last runs the case after the others of its key.
 	last bool
+	// env are variables of the program's environment, "NAME=value", added to
+	// the ones every run has.
+	env []string
 }
 
 // cliFiles are the files the commands read: made once, in a directory of the
 // test's own.
 type cliFiles struct {
-	dir, basic, lists, own, patients, lookup, templates, step, home, out string
+	dir, basic, lists, edited, own, patients, lookup, templates, step, home, out string
 }
 
 // writeCLIFiles makes the files the commands name.
@@ -43,6 +46,9 @@ func writeCLIFiles(t *testing.T, w *world, files []seedFile) cliFiles {
 	}
 	f.basic = write("basic.json", `{"bases":["annex-e/basic:2026d"]}`)
 	f.lists = write("lists.json", w.profile)
+	// The edited profile is the receivers' document with one more rule: a
+	// profile edit that stores it makes a version that differs from the last.
+	f.edited = write("edited.json", strings.TrimSuffix(w.profile, "]}")+`,{"name":"remove-station","selector":{"keyword":"StationName"},"action":{"remove":{}}}]}`)
 	f.own = write("own.dcm", string(w.own))
 	f.patients = write("patients.txt", w.deid.patient+"\n")
 	f.lookup = write("lookup.csv", "alpha,A\n")
@@ -68,12 +74,18 @@ func cliCases(w *world, f cliFiles, key string) map[string][]cliCase {
 	ulid := "01jd0000000000000000000000"
 	c := func(args ...string) cliCase { return cliCase{args: args} }
 	last := func(args ...string) cliCase { return cliCase{args: args, last: true} }
+	// edit is "profile edit" with an editor that copies the edited document
+	// over the file it is given, run after the other cases of its key: a stored
+	// version changes what "research" names.
+	edit := func(name string) cliCase {
+		return cliCase{args: []string{"profile", "edit", T, name, "--yes", "--note", "x"}, last: true, env: []string{"EDITOR=cp " + f.edited}}
+	}
 	m := map[string][]cliCase{
 		"agent-guide":       {c("agent-guide")},
 		"version":           {c("version")},
 		"whoami":            {c("whoami")},
 		"audit checkpoints": {c("audit", "checkpoints"), c("audit", "checkpoints", "--tenant", T)},
-		"audit export":      {c("audit", "export", "--out", filepath.Join(f.out, "audit-"+key+".jsonl")), c("audit", "export", "--tenant", T)},
+		"audit export":      {c("audit", "export", "--out", filepath.Join(f.out, "audit-"+key+".jsonl")), c("audit", "export", "--tenant", T, "--from-seq", "1", "--to-seq", "50")},
 		"audit list": {c("audit", "list"), c("audit", "list", "--tenant", T, "--outcome", "refused"), c("audit", "list", "--tenant", T, "--outcome", "done"),
 			c("audit", "list", "--outcome", "failed", "--all")},
 		"audit public-key":         {c("audit", "public-key")},
@@ -96,7 +108,7 @@ func cliCases(w *world, f cliFiles, key string) map[string][]cliCase {
 			c("correction", "edit", T, path(s), "--remove", "PatientComments", "--reason", "x", "--preview", "--show-values")},
 		"correction list":    {c("correction", "list", T), c("correction", "list", T, "--kind", "delete")},
 		"correction purge":   {c("correction", "purge", T, ulid, "--yes")},
-		"correction relabel": {c("correction", "relabel", T, "pat-nosuchsubject", "--to", "pat-other", "--reason", "x")},
+		"correction relabel": {c("correction", "relabel", T, "pat-nosuchsubject", "--label", "pat-other", "--reason", "x")},
 		"correction replace": {last("correction", "replace", T, w.quarantined[0], "--reason", "x")},
 		"correction show":    {c("correction", "show", T, ulid)},
 		"correction undo":    {c("correction", "undo", T, ulid, "--reason", "x")},
@@ -112,7 +124,7 @@ func cliCases(w *world, f cliFiles, key string) map[string][]cliCase {
 		"deid template update": {c("deid", "template", "set", T, "--manufacturer", "Agent Co", "--model", "A1", "--rows", "64", "--columns", "64",
 			"--rect", "0,0,64,16")},
 		"deid template delete": {c("deid", "template", "remove", T, "--manufacturer", "Agent Co", "--model", "A1", "--rows", "64", "--columns", "64")},
-		"download":             {c("download", T, path(s), "--to", filepath.Join(f.out, "dl-"+key), "--quiet"), c("download", T, path(r), "--to", filepath.Join(f.out, "dlraw-"+key), "--quiet")},
+		"dataset download":     {c("dataset", "download", T, path(s), "--out", filepath.Join(f.out, "dl-"+key), "--quiet"), c("dataset", "download", T, path(r), "--out", filepath.Join(f.out, "dlraw-"+key), "--quiet")},
 		"grant list":           {c("grant", "list", "--installation"), c("grant", "list", "--tenant", T), c("grant", "list", "--key-id", w.victim.id)},
 		"grant unset":          {c("grant", "remove", w.victim.id, "--tenant", T)},
 		"grant set":            {c("grant", "set", w.victim.id, "--role", "reader", "--tenant", T)},
@@ -145,6 +157,7 @@ func cliCases(w *world, f cliFiles, key string) map[string][]cliCase {
 		"key show":             {c("key", "show", w.victim.id), c("key", "show", w.plainVictim.id)},
 		"profile create":       {c("profile", "create", T, "agent-profile", "--document", f.basic), c("profile", "create", T, "research", "--document", f.lists)},
 		"profile describe":     {c("profile", "describe", T, "research@1"), c("profile", "describe", T, "--document", f.basic), c("profile", "describe", T, "--document", f.lists)},
+		"profile edit":         {edit("research"), edit("no-such-profile")},
 		"profile diff":         {c("profile", "diff", T, "research@1", "research@1")},
 		"profile explain": {c("profile", "explain", T, "--document", f.basic, f.own), c("profile", "explain", T, "--profile", "research@1", f.own),
 			c("profile", "explain", T, "--document", f.basic, "--record", w.quarantined[0])},
@@ -158,12 +171,12 @@ func cliCases(w *world, f cliFiles, key string) map[string][]cliCase {
 			c("profile", "try", T, "--document", f.basic, "--record", w.quarantined[0]), c("profile", "try", "--local", "--document", f.basic, f.own)},
 		"profile validate":   {c("profile", "validate", T, "--document", f.basic), c("profile", "validate", T, "--document", f.lists)},
 		"profile versions":   {c("profile", "versions", T, "research")},
-		"quarantine list":    {c("quarantine", "list", T), c("quarantine", "list", T, "--reason", "residual-value")},
+		"quarantine list":    {c("quarantine", "list", T), c("quarantine", "list", T, "--quarantine-reason", "residual-value"), c("quarantine", "list", T, "--from-receiver", "ser-deid")},
 		"quarantine reject":  {last("quarantine", "reject", T, w.quarantined[1], "--reason", "x", "--yes")},
 		"quarantine release": {last("quarantine", "release", T, w.quarantined[0], "--storage", "main")},
 		"quarantine show": {c("quarantine", "show", T, w.quarantined[0]), c("quarantine", "show", T, w.quarantined[1], "--header"),
 			c("quarantine", "show", T, w.quarantined[0], "--header", "--show-values"), c("quarantine", "show", T, "q1")},
-		"recall":          {c("recall", T, path(s), "--dry-run")},
+		"replica recall":  {c("replica", "recall", T, path(s), "--dry-run")},
 		"receiver create": {c("receiver", "add", T, "extra", "--storage", "main", "--port", "11999", "--aet", "EXTRA", "--any-caller")},
 		"receiver list":   {c("receiver", "list", T)},
 		"receiver delete": {c("receiver", "remove", T, "no-such-receiver", "--yes")},
@@ -188,7 +201,7 @@ func cliCases(w *world, f cliFiles, key string) map[string][]cliCase {
 		"reception list":        {c("reception", "list", T), c("reception", "list", T, "--receiver", "ser-raw")},
 		"reception retry":       {last("reception", "retry", T, w.receptions[0])},
 		"reception show":        {c("reception", "show", T, w.receptions[0]), c("reception", "show", T, w.receptions[len(w.receptions)-1]), c("reception", "show", T, "r1")},
-		"repair":                {c("repair", T, "main", "--all")},
+		"replica repair":        {c("replica", "repair", T, "main", "--all")},
 		"replica attach":        {c("replica", "attach", T, "spare", "--primary", "main")},
 		"replica backfill":      {c("replica", "backfill", T, "spare")},
 		"replica detach":        {c("replica", "detach", T, "spare", "--yes")},
@@ -206,17 +219,17 @@ func cliCases(w *world, f cliFiles, key string) map[string][]cliCase {
 		// commands names the verb: its cases hold the searches too.
 		"search backfill":   {c("search", "backfill", T, "Modality"), c("search", T), c("search", T, "Modality present", "--count", "--facet", "Modality")},
 		"search attributes": {c("search", "attributes", T)},
-		"export":            {c("export", T, "--to", filepath.Join(f.out, "export-"+key+".csv")), c("export", T, "--format", "jsonl")},
+		"search export":     {c("search", "export", T, "--out", filepath.Join(f.out, "export-"+key+".csv")), c("search", "export", T, "--format", "jsonl")},
 		"key extend":        {c("key", "extend", w.victim.id, "--by", "30d")},
 		"study show":        {c("study", "show", T, s.patient+"/"+s.study), c("study", "show", T, r.patient+"/"+r.study), c("study", "show", T, "pat-nosuch/stu-nosuch")},
 		"patient show":      {c("patient", "show", T, s.patient), c("patient", "show", T, r.patient), c("patient", "show", T, "pat-nosuchsubject")},
 		"dataset check":     {c("dataset", "check", T, filepath.Join(f.out, "no-such-manifest.json"))},
 		"job report":        {c("job", "report", T, w.jobID)},
-		"link":              {c("link", T, path(s)), c("link", T, path(r)), c("link", T, path(s), "--lifetime", "1m")},
+		"series link":       {c("series", "link", T, path(s)), c("series", "link", T, path(r)), c("series", "link", T, path(s), "--lifetime", "1m")},
 		"mcp":               {c("mcp")},
 		"profile bases":     {c("profile", "bases")},
-		"query":             {c("query", T, "peer", "PatientName = X")},
-		"retrieve":          {c("retrieve", T, "peer", "--study", "1.2.3", "--reason", "x")},
+		"node query":        {c("node", "query", T, "peer", "PatientName = X")},
+		"node retrieve":     {c("node", "retrieve", T, "peer", "--study", "1.2.3", "--reason", "x")},
 		"node create": {c("node", "create", T, "peer", "--receiver", "ser-deid", "--host", "127.0.0.1", "--port", "1", "--called-aet", "PACS",
 			"--calling-aet", "NOPACS")},
 		"node list":          {c("node", "list", T)},
@@ -260,7 +273,7 @@ func cliCases(w *world, f cliFiles, key string) map[string][]cliCase {
 		"storage show":       {c("storage", "show", T, "main"), c("storage", "show", T, "raw")},
 		"storage status":     {c("storage", "status", T), c("storage", "status", T, "main")},
 		"storage test":       {c("storage", "test", T, "main")},
-		"switch":             {c("switch", T, "main", "spare", "--validate")},
+		"replica switch":     {c("replica", "switch", T, "main", "spare", "--validate")},
 		"tenant create":      {c("tenant", "create", "lab8")},
 		"tenant export":      {c("tenant", "export", T, "--out", filepath.Join(f.out, "t-"+key+".tenant"), "--key-out", filepath.Join(f.out, "t-"+key+".key"))},
 		"tenant list":        {c("tenant", "list")},
@@ -268,7 +281,7 @@ func cliCases(w *world, f cliFiles, key string) map[string][]cliCase {
 		"tenant delete":      {last("tenant", "remove", w.other, "--yes"), last("tenant", "remove", "nosuch", "--yes")},
 		"tenant show":        {c("tenant", "show", T), c("tenant", "show", "nosuch")},
 		"tenant status":      {c("tenant", "status", T)},
-		"watch":              {c("watch", T, "--count", "50")},
+		"tenant watch":       {c("tenant", "watch", T, "--count", "50")},
 	}
 	return m
 }
@@ -314,11 +327,11 @@ func guideLeaves(t *testing.T, bin string) []string {
 // runCLI runs the command line with args as a caller of the server at addr
 // with key (or none), and records what it wrote to standard output and
 // standard error, apart, at label.
-func runCLI(bin, addr, key, who, home string, rec *recorder, label string, args []string) (code int) {
+func runCLI(bin, addr, key, who, home string, rec *recorder, label string, args, env []string) (code int) {
 	// A command that follows a feed or a job is given a few seconds to
 	// print what it holds now.
 	limit := 25 * time.Second
-	if args[0] == "watch" || (args[0] == "job" && args[1] == "watch") {
+	if len(args) > 1 && (args[0] == "tenant" || args[0] == "job") && args[1] == "watch" {
 		limit = 6 * time.Second
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
@@ -328,6 +341,7 @@ func runCLI(bin, addr, key, who, home string, rec *recorder, label string, args 
 	if key != "" {
 		cmd.Env = append(cmd.Env, "NOPACS_KEY="+key)
 	}
+	cmd.Env = append(cmd.Env, env...)
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	err := cmd.Run()
@@ -350,10 +364,12 @@ type cliKey struct{ name, secret string }
 // runCLICases runs every case of every command as each key, as written and
 // with --json, and records the output. It returns how many runs of each key
 // ended with each exit code, so that a key whose every run ended in a usage
-// error is seen.
-func runCLICases(t *testing.T, bin, addr string, w *world, f cliFiles, keys []cliKey, rec *recorder) map[string]map[int]int {
+// error is seen, and the exit code of each key's "profile edit" of research as
+// written.
+func runCLICases(t *testing.T, bin, addr string, w *world, f cliFiles, keys []cliKey, rec *recorder) (codes map[string]map[int]int, edits map[string]int) {
 	t.Helper()
-	codes := map[string]map[int]int{}
+	codes = map[string]map[int]int{}
+	edits = map[string]int{}
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, 4)
@@ -387,7 +403,13 @@ func runCLICases(t *testing.T, bin, addr string, w *world, f cliFiles, keys []cl
 								args = append(args, "--json")
 								label += " --json"
 							}
-							mine[runCLI(bin, addr, k.secret, k.name, home, rec, label, args)]++
+							code := runCLI(bin, addr, k.secret, k.name, home, rec, label, args, cc.env)
+							mine[code]++
+							if n == "profile edit" && !js && args[3] == "research" {
+								mu.Lock()
+								edits[k.name] = code
+								mu.Unlock()
+							}
 						}
 					}
 				}
@@ -398,5 +420,44 @@ func runCLICases(t *testing.T, bin, addr string, w *world, f cliFiles, keys []cl
 		}()
 	}
 	wg.Wait()
-	return codes
+	return codes, edits
+}
+
+// checkProfileEdit proves what "profile edit" does for the two kinds of key,
+// so that a run that failed early cannot pass unseen. Every key the cases run
+// as is masked, and a masked key must be refused (exit 3) before any edit,
+// since the profile's text lists hold original terms: the profile must still
+// lack the rule the editor adds. A key that is not masked, made here and kept
+// out of the scanned surfaces (its answers hold the lists' terms by right),
+// must store the version: exit 0, and the profile then holds the rule.
+func checkProfileEdit(t *testing.T, s *site, bin string, w *world, f cliFiles, edits map[string]int) {
+	t.Helper()
+	if code, ok := edits["tenant-admin"]; !ok || code != 3 {
+		t.Errorf("profile edit as the masked tenant-admin ended with %d (ran: %v), want 3", code, ok)
+	}
+	home := filepath.Join(f.home, "check-edit")
+	if err := os.MkdirAll(home, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	probe := &recorder{}
+	admin := s.makeKey("unmasked-admin", false, false, "ROLE_ADMIN")
+	run := func(label string, args ...string) (int, string) {
+		t.Helper()
+		before := len(probe.items)
+		code := runCLI(bin, s.listen, admin.secret, admin.name, home, probe, label, args, []string{"EDITOR=cp " + f.edited})
+		var out strings.Builder
+		for _, it := range probe.items[before:] {
+			out.WriteString(it.text)
+		}
+		return code, out.String()
+	}
+	if code, out := run("get before", "profile", "get", w.tenant, "research", "--full", "--json"); code != 0 || strings.Contains(out, "remove-station") {
+		t.Fatalf("before the edit: exit %d, output:\n%s", code, out)
+	}
+	if code, out := run("edit", "profile", "edit", w.tenant, "research", "--yes", "--note", "x"); code != 0 {
+		t.Fatalf("profile edit as a key that is not masked ended with %d:\n%s", code, out)
+	}
+	if code, out := run("get after", "profile", "get", w.tenant, "research", "--full", "--json"); code != 0 || !strings.Contains(out, "remove-station") {
+		t.Errorf("after the edit: exit %d; the latest version of research lacks the rule the edit added:\n%s", code, out)
+	}
 }

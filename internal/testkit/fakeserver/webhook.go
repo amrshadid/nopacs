@@ -110,6 +110,13 @@ func (h webhookHandler) CreateWebhook(_ context.Context, req *v1.CreateWebhookRe
 	w := &v1.Webhook{Name: req.GetName(), Url: req.GetUrl(), EventTypes: req.GetEventTypes(), State: v1.WebhookState_WEBHOOK_STATE_ACTIVE,
 		History: "history-1", Cursor: FakeWebhookCursor, SecretVersions: []*v1.WebhookSecretVersion{{Version: 1}}, CreateTime: now, UpdateTime: now,
 		Format: req.GetFormat(), Mode: req.GetMode(), AllowIdentified: req.GetAllowIdentified(), CredentialSet: req.GetCredential() != ""}
+	// Unspecified is answered as what it is read as, as the contract says.
+	if w.Format == v1.WebhookFormat_WEBHOOK_FORMAT_UNSPECIFIED {
+		w.Format = v1.WebhookFormat_WEBHOOK_FORMAT_EVENT_JSON
+	}
+	if w.Mode == v1.WebhookMode_WEBHOOK_MODE_UNSPECIFIED {
+		w.Mode = v1.WebhookMode_WEBHOOK_MODE_NOTIFY
+	}
 	s.hooks.made[key(req.GetTenant(), req.GetName())] = w
 	return &v1.CreateWebhookResponse{Webhook: proto.CloneOf(w), Secret: s.newWebhookSecret()}, nil
 }

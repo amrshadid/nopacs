@@ -53,7 +53,7 @@ study back from being settled again.
 With the command line:
 
 ```
-nopacs watch lab1 --type study-settled
+nopacs tenant watch lab1 --type study-settled
 ```
 
 Each line says how an arrival ended and what it brought. With `--json` each

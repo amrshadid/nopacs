@@ -67,7 +67,7 @@ func (c *Client) open(ctx context.Context, ctxs []network.PresentationContextIte
 	cfg := network.SCUConfig{
 		CallingAE: n.DIMSE.CallingAETitle, CalledAE: n.DIMSE.CalledAETitle, DialFunc: c.cfg.Dial, Logger: c.log,
 		Network: network.NetworkConfig{ARTIMTimeout: n.ConnectTimeout, DIMSETimeout: n.ResponseTimeout, NetworkTimeout: n.ConnectTimeout,
-			MaxPDUSize: 128 << 10, MaxDataSetSize: maxAnswerDataSet,
+			MaxPDUSize: version.MaxPDULength, MaxDataSetSize: maxAnswerDataSet,
 			// The archive's own implementation identity (PS3.7 D.3.3.2), so
 			// the node is told which program is speaking rather than the
 			// DICOM library's name.

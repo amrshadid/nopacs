@@ -22,7 +22,7 @@ func TestReceiverCommands(t *testing.T) {
 			"Storage:           main\nPort:              11112\nBind address:      -\nAE title:          NOPACS\n"+
 			"Admits:            PRISMA1; from 10.20.0.0/24; SKYRA from 10.0.0.0/8\nTLS:               none (plain TCP)\n"+
 			"SOP classes:       the server's default set\nTransfer syntaxes: the server's default set\nNaming:            default\n"+
-			"Quiet period:      1m\nMax open time:     1h\nMax file size:     4GiB\n"+
+			"Quiet period:      1m\nMax open time:     1h\nMax file size:     4GiB\nDe-identification: none: archived as received\n"+
 			"Created:           2026-11-17 15:00:00 +03:00\nUpdated:           2026-11-17 15:00:00 +03:00\nEtag:              -\n", "")
 
 	r.must("receiver", "add", "lab1", "closed", "--storage", "main", "--port", "11113", "--aet", "CLOSED")
@@ -71,12 +71,12 @@ func TestReceiverSTOWCommands(t *testing.T) {
 	r.must("storage", "add", "lab1", "main", "--type", "dir", "--root", "fast")
 	add := r.run("receiver", "add", "lab1", "web", "--type", "stow", "--storage", "main", "--allow-key", "k1", "--allow-key", "k2",
 		"--max-request-size", "1GiB", "--enabled")
-	if add.code != 0 || !strings.Contains(add.stdout, "Type:             stow\n") || !strings.Contains(add.stdout, "Takes keys:       k1, k2\n") ||
-		!strings.Contains(add.stdout, "Max request size: 1GiB\n") || strings.Contains(add.stdout, "Port:") {
+	if add.code != 0 || !strings.Contains(add.stdout, "Type:              stow\n") || !strings.Contains(add.stdout, "Takes keys:        k1, k2\n") ||
+		!strings.Contains(add.stdout, "Max request size:  1GiB\n") || strings.Contains(add.stdout, "Port:") {
 		t.Errorf("add --type stow:\n%+v", add)
 	}
 	set := r.run("receiver", "set", "lab1", "web", "--no-keys")
-	if set.code != 0 || !strings.Contains(set.stdout, "Takes keys:       no key\n") || !strings.Contains(set.stdout, "Max request size: 1GiB\n") {
+	if set.code != 0 || !strings.Contains(set.stdout, "Takes keys:        no key\n") || !strings.Contains(set.stdout, "Max request size:  1GiB\n") {
 		t.Errorf("set --no-keys:\n%+v", set)
 	}
 	expect(t, r.run("receiver", "list", "lab1"), 0,
@@ -188,7 +188,7 @@ func TestReceiverErrorsKeepTheirExitCodes(t *testing.T) {
 	}{
 		{[]string{"receiver", "show", "lab1", "nope"}, 4, "nopacs: receiver show: the tenant has no receiver with that name (request id "},
 		{[]string{"receiver", "remove", "lab1", "nope", "--yes"}, 4, "nopacs: receiver delete: the tenant has no receiver with that name (request id "},
-		{[]string{"receiver", "add", "lab1", "scanner1", "--storage", "main", "--port", "11115", "--aet", "A"}, 1, "nopacs: receiver create: the tenant has a receiver with that name (request id "},
+		{[]string{"receiver", "add", "lab1", "scanner1", "--storage", "main", "--port", "11115", "--aet", "A"}, 8, "nopacs: receiver create: the tenant has a receiver with that name (request id "},
 		{[]string{"receiver", "add", "lab1", "r2", "--storage", "none", "--port", "11115", "--aet", "A"}, 5, "nopacs: receiver create: the tenant has no storage with that name (request id "},
 		{[]string{"receiver", "set", "lab1", "nope", "--port", "11115"}, 4, "nopacs: receiver update: the tenant has no receiver with that name (request id "},
 	}

@@ -16,10 +16,10 @@ import (
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/place"
+	"github.com/amrshadid/nopacs/internal/randid"
 	"github.com/amrshadid/nopacs/internal/rebuild"
 	"github.com/amrshadid/nopacs/internal/registry"
 	"github.com/amrshadid/nopacs/internal/secret"
-	"github.com/amrshadid/nopacs/internal/server"
 	"github.com/amrshadid/nopacs/internal/settingvalue"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -420,7 +420,7 @@ func rebuildCatalog(ctx context.Context, cfg RestoreConfig, m master.Store, t op
 		method, user, after = reconcileMethod, reconcileUser, "a restore by the site's own point-in-time recovery"
 	}
 	job, err := p.CreateJob(ctx, tenant.NewJob{ID: user + hex.EncodeToString(id), Kind: tenant.JobRebuild, Rebuild: rj, Created: now},
-		master.AuditEntry{ID: server.NewID(), Time: now, LocalUser: user, Method: method, TenantName: t.row.Name,
+		master.AuditEntry{ID: randid.ID(), Time: now, LocalUser: user, Method: method, TenantName: t.row.Name,
 			Outcome: master.OutcomeDone, Reason: "the catalog rebuilt from the storages after " + after}, nil)
 	if err != nil {
 		return tenant.Job{}, nil, err

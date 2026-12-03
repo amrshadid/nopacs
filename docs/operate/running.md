@@ -164,7 +164,7 @@ everyone is something you write down (`--any-caller`). A STOW-RS receiver
 (`--type stow --allow-key ID`) takes HTTP requests from the keys it lists.
 
 From here: send a study ([a reception, end to end](../use/receiving.md)), look at what
-was archived with `nopacs catalog patients lab1` and `nopacs download`
+was archived with `nopacs catalog patients lab1` and `nopacs dataset download`
 ([reading the archive](../use/reading.md)), and follow a tenant with the interactive
 program (`nopacs`).
 
@@ -197,7 +197,7 @@ nopacs tenant status lab1
   API's requests in flight, not the sends. A second signal exits at once, and
   a unit cut short is taken up again once its lease runs out.
 - **Where to look.** `nopacs tenant status lab1` shows each sender's health and
-  the jobs in progress; `nopacs watch lab1 --type job-step --type sender-health`
+  the jobs in progress; `nopacs tenant watch lab1 --type job-step --type sender-health`
   follows them as they change.
 
 ## What next

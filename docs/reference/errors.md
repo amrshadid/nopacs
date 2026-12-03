@@ -16,12 +16,12 @@ contract in `api/proto/nopacs/v1`.
 | unauthenticated | `UNAUTHENTICATED` | 401 | 3 | No key, or a key that is malformed, unknown, expired, revoked or suspended. All of these get one answer, so a caller cannot tell which. |
 | denied | `PERMISSION_DENIED` | 403 | 3 | The key is good but holds no grant with the role the method needs. A tenant that does not exist is answered the same way to a caller who may not list tenants. |
 | not found | `NOT_FOUND` | 404 | 4 | The thing named does not exist, among the things the caller may see. |
-| conflict | `ALREADY_EXISTS` | 409 | 1 | The change would collide with what exists, such as a second tenant with the same name. |
-| unavailable | `UNAVAILABLE` | 503 | 1 | A database or a storage the request needs does not answer, or a tenant is not ready. Sending it again later may succeed. |
+| conflict | `ALREADY_EXISTS` | 409 | 8 | The change would collide with what exists, such as a second tenant with the same name. |
+| unavailable | `UNAVAILABLE` | 503 | 9 | A database or a storage the request needs does not answer, or a tenant is not ready. Sending it again later may succeed. |
 | precondition | `FAILED_PRECONDITION` | 400 | 5 | What the request names is in a state that forbids the change: a storage that still holds files, a port the installation has not allotted. It fails again until that state changes. |
 | out of range | `OUT_OF_RANGE` | 400 | 6 | A position that can no longer be answered, such as an event cursor older than the oldest event kept. Start over from a status. |
 | exhausted | `RESOURCE_EXHAUSTED` | 429 | 7 | A bound of the server is reached: a message over the size limit, too many streams or reads open. Send less, or later. |
-| data loss | `DATA_LOSS` | 500 | 1 | Archived data is missing or damaged: a file gone from its storage, or bytes that do not match the SHA-256 recorded when they were archived. The message names the series to mend. |
+| data loss | `DATA_LOSS` | 500 | 10 | Archived data is missing or damaged: a file gone from its storage, or bytes that do not match the SHA-256 recorded when they were archived. The message names the series to mend. |
 | aborted | `ABORTED` | 409 | 5 | The change named an etag the thing it changes no longer has: another change came after the caller read it. Read it again and make the change on what it holds now. |
 
 ## Every code
@@ -32,12 +32,12 @@ caller's mistake.
 
 | API code | HTTP status | Taken for the kind | Exit status |
 |---|---|---|---|
-| `CANCELED` | 499 | unavailable | 1 |
+| `CANCELED` | 499 | unavailable | 9 |
 | `UNKNOWN` | 500 | internal | 1 |
 | `INVALID_ARGUMENT` | 400 | invalid | 2 |
-| `DEADLINE_EXCEEDED` | 504 | unavailable | 1 |
+| `DEADLINE_EXCEEDED` | 504 | unavailable | 9 |
 | `NOT_FOUND` | 404 | not found | 4 |
-| `ALREADY_EXISTS` | 409 | conflict | 1 |
+| `ALREADY_EXISTS` | 409 | conflict | 8 |
 | `PERMISSION_DENIED` | 403 | denied | 3 |
 | `RESOURCE_EXHAUSTED` | 429 | exhausted | 7 |
 | `FAILED_PRECONDITION` | 400 | precondition | 5 |
@@ -45,8 +45,8 @@ caller's mistake.
 | `OUT_OF_RANGE` | 400 | out of range | 6 |
 | `UNIMPLEMENTED` | 501 | internal | 1 |
 | `INTERNAL` | 500 | internal | 1 |
-| `UNAVAILABLE` | 503 | unavailable | 1 |
-| `DATA_LOSS` | 500 | data loss | 1 |
+| `UNAVAILABLE` | 503 | unavailable | 9 |
+| `DATA_LOSS` | 500 | data loss | 10 |
 | `UNAUTHENTICATED` | 401 | unauthenticated | 3 |
 
 ## Reasons

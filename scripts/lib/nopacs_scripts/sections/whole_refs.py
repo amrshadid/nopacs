@@ -95,7 +95,7 @@ def group_resolve(p):
     old = be["patient"]
     # A correction on a target waits for the one before to be purged.
     p.m("correction", "purge", "lab", corr["id"], "--wait", "--yes")
-    p.m("correction", "relabel", "lab", old, "--to", "pat-beta-new", "--reason", "wrong patient id at the scanner", "--wait")
+    p.m("correction", "relabel", "lab", old, "--label", "pat-beta-new", "--reason", "wrong patient id at the scanner", "--wait")
     after = resolve(p, [(current, 1)])
     p.result("12 after a relabel the revision is still current, and names the new label", after and after[0].get("disposition") == DISP + "CURRENT"
              and after[0].get("patientLabel") == "pat-beta-new", "answered %s, patient label %s" % (after[0].get("disposition") if after else None,
@@ -184,7 +184,7 @@ def group_references(p):
              "%d Referenced SOP Instance UIDs kept in the archived SEG (of %d sent; the profile removes the frames' Source Image Sequence) naming %d distinct "
              "instances, all among the %d CT instances held, none a UID as sent; patient %s"
              % (len(refs), len(sent_refs), len(set(refs)), len(ct_uids), rows[0]["patient"]), ["refs %s" % sorted(set(refs))[:3], "held %s" % sorted(ct_uids)[:3]])
-    rel = p.mj("correction", "relabel", "lab", rows[0]["patient"], "--to", "pat-seg-fixed", "--reason", "wrong patient id at the scanner", "--wait")
+    rel = p.mj("correction", "relabel", "lab", rows[0]["patient"], "--label", "pat-seg-fixed", "--reason", "wrong patient id at the scanner", "--wait")
     # A correction on a target waits for the one before to be purged.
     p.m("correction", "purge", "lab", rel["correction"]["id"], "--wait", "--yes")
     corr = replace_by(p, p.deid_port, corrected_copy(cts[1], os.path.join(sd, "ct-corrected.dcm")))

@@ -89,7 +89,7 @@ and `nopacs receiver show <tenant> <name>`.
   tenant` is answered when the receiver is made. Set `receiver.ports` on the tenant.
 - **The sender is rejected.** A receiver admits only the callers it lists, by
   Calling AE title, by address range, or both. The tenant's events say why
-  (`nopacs watch <tenant> --type association-failed`): caller not allowed, called AE
+  (`nopacs tenant watch <tenant> --type association-failed`): caller not allowed, called AE
   title not recognized, no acceptable presentation context, nearly full, or the
   incoming limit.
 - **Rejected as nearly full.** The incoming area or the storage has less free space than
@@ -111,7 +111,7 @@ and `nopacs receiver show <tenant> <name>`.
 
 ## Reads fail
 
-- **`DATA_LOSS` (exit 1).** A stored file is missing or its bytes do not match the
+- **`DATA_LOSS` (exit 10).** A stored file is missing or its bytes do not match the
   checksum recorded when it was archived. The message names the series. Mend it from
   another copy of the storage; NoPACs never repairs it itself.
 - **`RESOURCE_EXHAUSTED` (exit 7).** Too many reads are open (`read.per-caller`,

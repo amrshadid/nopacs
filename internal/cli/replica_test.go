@@ -164,8 +164,8 @@ func TestErrorsShowTheServersReasonAndRetryDelay(t *testing.T) {
 		exit   int
 		want   string
 	}{
-		{"STORAGE_SWITCHING", fault.Unavailable, 30 * time.Second, 1, "replica backfill: STORAGE_SWITCHING: the storage is switching (try again in 30s)"},
-		{"NOT_ONLINE", fault.Unavailable, 0, 1, "replica backfill: NOT_ONLINE: the storage is switching"},
+		{"STORAGE_SWITCHING", fault.Unavailable, 30 * time.Second, 9, "replica backfill: STORAGE_SWITCHING: the storage is switching (try again in 30s)"},
+		{"NOT_ONLINE", fault.Unavailable, 0, 9, "replica backfill: NOT_ONLINE: the storage is switching"},
 		{"HELD", fault.Precondition, 0, 5, "replica backfill: HELD: the storage is switching"},
 		{"RETENTION_MINIMUM", fault.Precondition, 0, 5, "replica backfill: RETENTION_MINIMUM: the storage is switching"},
 	}

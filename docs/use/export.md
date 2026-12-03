@@ -10,8 +10,8 @@ the header values the search tables hold. It reads only the tenant's database, n
 file from a storage, and it needs the reader role on the tenant.
 
 ```sh
-nopacs export lab1 'Modality == "MR" and SliceThickness < 1.5' --to thin-mr.csv
-nopacs export lab1 --level study --format jsonl --to studies.jsonl
+nopacs search export lab1 'Modality == "MR" and SliceThickness < 1.5' --out thin-mr.csv
+nopacs search export lab1 --level study --format jsonl --out studies.jsonl
 ```
 
 ## What a row holds
@@ -61,7 +61,7 @@ It changes exactly those cells, a negative number among them (`-1.5` is written
 with its trailers, and in JSON Lines with its end line, which then says
 `"more": true` when rows that match were left out (`{"_end": true, "rows": N,
 "more": true}`); the trailer `Nopacs-More` says the same in both formats, and
-`nopacs export` prints a line on standard error. The audit entry records the
+`nopacs search export` prints a line on standard error. The audit entry records the
 limit and the rows written.
 
 ## Knowing the export is whole
@@ -70,7 +70,7 @@ An export is a long answer, and a server that stops in the middle of one leaves 
 file that looks fine and is short. So the end is proved: after the last byte the
 server sends the HTTP trailers `Nopacs-Rows` (how many rows it wrote) and
 `Nopacs-Complete: true`, and JSON Lines also ends with the line above. A stream
-without them is not whole. `nopacs export` checks them: when they are missing, or
+without them is not whole. `nopacs search export` checks them: when they are missing, or
 the connection broke, or the JSON Lines end line disagrees with the trailer, the
 command says so, exits with an error and does not keep the file named by `--to`
 (it is written beside its name and renamed only once the end is proved). Without
@@ -143,10 +143,10 @@ studies = [json.loads(l) for l in lines[:-1]]
 ```
 
 Python's `http.client` does not hand trailers to the caller, which is why the end
-line is there: for CSV, use `nopacs export`, or `curl -D headers.txt` and read the
+line is there: for CSV, use `nopacs search export`, or `curl -D headers.txt` and read the
 trailers from that file. Reading a CSV is `csv.DictReader(io.StringIO(text))`.
 
-DuckDB reads the file `nopacs export` wrote:
+DuckDB reads the file `nopacs search export` wrote:
 
 ```sql
 SELECT Modality, count(*) FROM read_csv('thin-mr.csv', header = true) GROUP BY Modality;

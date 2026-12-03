@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -30,8 +31,11 @@ type selectionDoc struct {
 	Tenant string `json:"tenant"`
 	// Layout is "" for the plain layout or "bagit".
 	Layout string `json:"layout,omitempty"`
-	// Refs are the references the set was chosen by, as patient[/study[/series]].
+	// Refs are the references the set was chosen by, as
+	// patient[/study[/series[/instance]]].
 	Refs []string `json:"refs"`
+	// Exclude are the references taken out of the set, written as Refs.
+	Exclude []string `json:"exclude,omitempty"`
 	// Files are the files known to be whole and checked, in path order.
 	Files []selFile `json:"files"`
 }
@@ -56,10 +60,11 @@ type selFile struct {
 // memory for every download, because the BagIt manifest is written from it,
 // and saved to a file only when the caller names one.
 type selection struct {
-	path   string
-	tenant string
-	layout string
-	refs   []string
+	path     string
+	tenant   string
+	layout   string
+	refs     []string
+	excludes []string
 
 	mu    sync.Mutex
 	files map[string]selFile
@@ -77,8 +82,8 @@ const saveEvery = 5 * time.Second
 // loadSelection reads the selection file at path, or starts an empty one when
 // path names no file yet. A file of another tenant or layout, or one that is
 // not a selection file, is an error, never replaced: the person decides.
-func loadSelection(path, tenant, layout string, refs []string) (*selection, error) {
-	s := &selection{path: path, tenant: tenant, layout: layout, refs: refs, files: map[string]selFile{}}
+func loadSelection(path, tenant, layout string, refs, excludes []string) (*selection, error) {
+	s := &selection{path: path, tenant: tenant, layout: layout, refs: refs, excludes: excludes, files: map[string]selFile{}}
 	if path == "" {
 		return s, nil
 	}
@@ -101,33 +106,52 @@ func loadSelection(path, tenant, layout string, refs []string) (*selection, erro
 	for _, e := range doc.Files {
 		s.files[e.Path] = e
 	}
+	// A set chosen otherwise than the file says is written back at the next
+	// save, so the file always names the set its files belong to.
+	if !slices.Equal(doc.Refs, refs) || !slices.Equal(doc.Exclude, excludes) {
+		s.dirty = true
+	}
 	return s, nil
 }
 
-// SelectionRefs reads the tenant, layout and references a selection file
-// was made for, so the same download can be resumed by naming the file alone.
-// It returns found false, and no error, when there is no such file.
-func SelectionRefs(path string) (tenant, layout string, refs [][]string, found bool, err error) {
+// Saved is the set a selection file was made for.
+type Saved struct {
+	// Tenant and Layout are the tenant's name and the layout.
+	Tenant, Layout string
+	// Refs and Excludes are the references and the exclusions.
+	Refs, Excludes [][]string
+}
+
+// SelectionRefs reads the set a selection file was made for, so the same
+// download can be resumed by naming the file alone. It returns found false,
+// and no error, when there is no such file.
+func SelectionRefs(path string) (saved Saved, found bool, err error) {
 	f, err := os.Open(path) // #nosec G304 -- the path the person named with --selection
 	if errors.Is(err, fs.ErrNotExist) {
-		return "", "", nil, false, nil
+		return Saved{}, false, nil
 	}
 	if err != nil {
-		return "", "", nil, false, fmt.Errorf("cannot read the selection file %s: %w", path, err)
+		return Saved{}, false, fmt.Errorf("cannot read the selection file %s: %w", path, err)
 	}
 	defer func() { _ = f.Close() }()
 	var doc selectionDoc
 	if err := json.NewDecoder(io.LimitReader(f, maxSelectionBytes)).Decode(&doc); err != nil || doc.Format != SelectionFormat {
-		return "", "", nil, false, fmt.Errorf("%s is not a selection file this program wrote (format %q): move it away, or name another with --selection", path, SelectionFormat)
+		return Saved{}, false, fmt.Errorf("%s is not a selection file this program wrote (format %q): move it away, or name another with --selection", path, SelectionFormat)
 	}
-	for _, text := range doc.Refs {
-		ref, err := ParseRef(text)
-		if err != nil {
-			return "", "", nil, false, fmt.Errorf("the selection file %s holds a reference that is not one: %w", path, err)
+	saved = Saved{Tenant: doc.Tenant, Layout: doc.Layout}
+	for _, list := range []struct {
+		texts []string
+		out   *[][]string
+	}{{doc.Refs, &saved.Refs}, {doc.Exclude, &saved.Excludes}} {
+		for _, text := range list.texts {
+			ref, err := ParseRef(text)
+			if err != nil {
+				return Saved{}, false, fmt.Errorf("the selection file %s holds a reference that is not one: %w", path, err)
+			}
+			*list.out = append(*list.out, ref)
 		}
-		refs = append(refs, ref)
 	}
-	return doc.Tenant, doc.Layout, refs, true, nil
+	return saved, true, nil
 }
 
 // vouches says whether the selection file already knows rel as whole and the
@@ -209,7 +233,7 @@ func (s *selection) save() error {
 	s.dirty = false
 	s.mu.Unlock()
 	began := time.Now()
-	doc := selectionDoc{Format: SelectionFormat, Tenant: s.tenant, Layout: s.layout, Refs: s.refs, Files: s.entries()}
+	doc := selectionDoc{Format: SelectionFormat, Tenant: s.tenant, Layout: s.layout, Refs: s.refs, Exclude: s.excludes, Files: s.entries()}
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	if err := enc.Encode(&doc); err != nil {
@@ -263,5 +287,14 @@ func writeAtomic(path string, data []byte) error {
 	return nil
 }
 
-// refText writes a reference as patient[/study[/series]].
+// refText writes a reference as patient[/study[/series[/instance]]].
 func refText(ref []string) string { return strings.Join(ref, "/") }
+
+// refTexts writes each reference as refText does.
+func refTexts(refs [][]string) []string {
+	out := make([]string, len(refs))
+	for i, ref := range refs {
+		out[i] = refText(ref)
+	}
+	return out
+}

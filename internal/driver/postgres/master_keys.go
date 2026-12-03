@@ -350,7 +350,7 @@ func (m *Master) SetKeyRules(ctx context.Context, id string, rules master.KeyRul
 			return notFoundIn(err, "no such key")
 		}
 		if revoked != nil {
-			return fault.New(fault.Conflict, "the key is revoked")
+			return fault.New(fault.Precondition, "the key is revoked")
 		}
 		if _, err := tx.Exec(ctx, `UPDATE api_keys SET networks = $1, client_cert = $2 WHERE id = $3`,
 			rules.Networks.String(), rules.ClientCert, id); err != nil {
@@ -397,11 +397,11 @@ func (m *Master) ExtendKey(ctx context.Context, id string, expires, previous tim
 		}
 		switch {
 		case revoked != nil:
-			return fault.New(fault.Conflict, "the key is revoked")
+			return fault.New(fault.Precondition, "the key is revoked")
 		case successor != "":
-			return fault.New(fault.Conflict, "the key was rotated")
+			return fault.New(fault.Precondition, "the key was rotated")
 		case ends == nil:
-			return fault.New(fault.Conflict, "the key never expires")
+			return fault.New(fault.Precondition, "the key never expires")
 		case !ends.Truncate(time.Microsecond).Equal(previous.Truncate(time.Microsecond)):
 			return fault.New(fault.Conflict, "the key's end changed since it was read")
 		}

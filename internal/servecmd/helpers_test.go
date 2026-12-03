@@ -23,9 +23,9 @@ import (
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/place"
+	"github.com/amrshadid/nopacs/internal/randid"
 	"github.com/amrshadid/nopacs/internal/receive"
 	"github.com/amrshadid/nopacs/internal/secret"
-	"github.com/amrshadid/nopacs/internal/server"
 	"github.com/amrshadid/nopacs/internal/settingvalue"
 	"github.com/amrshadid/nopacs/internal/tenant"
 	"github.com/amrshadid/nopacs/internal/testkit"
@@ -119,7 +119,7 @@ func newWorkRig(t *testing.T) *workRig {
 	ctx, cancel := context.WithCancel(context.Background())
 	r.w = &tenantWork{d: Deps{Keys: r.keys, Master: oneTenant{}, Log: log}, values: settingvalue.Reader{Master: noSettings{}},
 		opener:       place.Opener{Values: roots{{Name: "fast", Path: root}}, Keys: r.keys, Cleanups: &place.Cleanups{}},
-		installation: server.NewID(), confirmKey: key, owners: &ownerLocks{}, owner: workerName("test.host", 1), log: log, interval: time.Hour,
+		installation: randid.ID(), confirmKey: key, owners: &ownerLocks{}, owner: workerName("test.host", 1), log: log, interval: time.Hour,
 		now: time.Now, switchers: map[string]*tenantSwitcher{}, sets: map[string]*tenantSet{}, ctx: ctx, cancel: cancel}
 	t.Cleanup(func() {
 		sctx, scancel := context.WithTimeout(context.Background(), time.Minute)

@@ -17,7 +17,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/fault"
 )
 
-// newSwitch builds "switch".
+// newSwitch builds "replica switch".
 func (a *app) newSwitch() *cobra.Command {
 	var validate, skip, wait bool
 	var confirm, reason string
@@ -53,9 +53,9 @@ from the replica alone) and needs --reason, which goes in the audit log.
 
 It needs the admin role on the tenant. A refusal is shown with the server's
 reason, such as STORAGE_SWITCHING when another switch runs.`,
-		Example: `  nopacs switch lab1 main copy --validate
-  nopacs switch lab1 main copy --confirm sw1_4Zq8fN2k
-  nopacs switch lab1 main copy --confirm sw1_4Zq8fN2k --skip-verification --reason "scrub of the new volume ran elsewhere" --wait`,
+		Example: `  nopacs replica switch lab1 main copy --validate
+  nopacs replica switch lab1 main copy --confirm sw1_4Zq8fN2k
+  nopacs replica switch lab1 main copy --confirm sw1_4Zq8fN2k --skip-verification --reason "scrub of the new volume ran elsewhere" --wait`,
 		Args: exactArgs(3),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			if validate == (confirm != "") {
@@ -122,7 +122,7 @@ reason, such as STORAGE_SWITCHING when another switch runs.`,
 	fl.StringVar(&confirm, "confirm", "", "the confirm token that --validate showed, to do the switch")
 	fl.BoolVar(&skip, "skip-verification", false, "switch although the replica has no clean scrub since its backfill or no empty compare from it alone; needs --reason")
 	fl.StringVar(&reason, "reason", "", "why the checks are passed over, in your own words, kept in the audit entry (with --skip-verification)")
-	fl.DurationVar(&drain, "drain-timeout", 0, "how long the copy may take to drain before the switch is refused, 1s to 1h; the server's ten minutes when not given")
+	spanVar(fl, &drain, "drain-timeout", 0, false, "how long the copy may take to drain before the switch is refused, 1s to 1h, such as 90s or 15m; the server's ten minutes when not given")
 	fl.BoolVar(&wait, "wait", false, "if the call times out, read the storage's status until the switch is over, and exit 0 only if it happened; a refusal the server sends ends the command at once")
 	cmd.MarkFlagsMutuallyExclusive("validate", "confirm")
 	cmd.MarkFlagsOneRequired("validate", "confirm")
@@ -219,7 +219,7 @@ func (a *app) switchText(w io.Writer, args []string, validate bool, res *v1.Swit
 			return err
 		}
 		if res.GetReady() {
-			_, err := fmt.Fprintf(w, "\nto switch: nopacs switch %s %s %s --confirm %s\n", tenant, primary, replica, output.Clean(res.GetConfirm()))
+			_, err := fmt.Fprintf(w, "\nto switch: nopacs replica switch %s %s %s --confirm %s\n", tenant, primary, replica, output.Clean(res.GetConfirm()))
 			return err
 		}
 		return nil

@@ -49,20 +49,20 @@ func TestNodeCommands(t *testing.T) {
 	}
 	r.fake.SetQueryMatches([]*v1.QueryMatch{{Attributes: []*v1.QueryAttribute{
 		{Tag: "00100010", Keyword: "PatientName", Value: "DOE^JOHN"}, {Tag: "0020000D", Keyword: "StudyInstanceUID", Value: "1.2.3"}}}})
-	q := r.run("query", "lab1", "pacs", `PatientName == "DOE^JOHN"`)
+	q := r.run("node", "query", "lab1", "pacs", `PatientName == "DOE^JOHN"`)
 	if q.code != 0 || !strings.Contains(q.stdout, "DOE^JOHN") || !strings.Contains(q.stdout, "1 matches") || !strings.Contains(q.stdout, "StudyInstanceUID") {
 		t.Errorf("query: %+v", q)
 	}
-	if q := r.run("query", "lab1", "pacs", "--hide", "PatientName"); q.code != 0 || strings.Contains(q.stdout, "DOE^JOHN") {
+	if q := r.run("node", "query", "lab1", "pacs", "--hide", "PatientName"); q.code != 0 || strings.Contains(q.stdout, "DOE^JOHN") {
 		t.Errorf("query --hide: %+v", q)
 	}
-	if res := r.run("retrieve", "lab1", "pacs", "--reason", "trial intake"); res.code != 2 {
+	if res := r.run("node", "retrieve", "lab1", "pacs", "--reason", "trial intake"); res.code != 2 {
 		t.Errorf("retrieve with no studies: %+v, want exit 2", res)
 	}
-	if res := r.run("retrieve", "lab1", "pacs", "--study", "1.2.3"); res.code != 2 {
+	if res := r.run("node", "retrieve", "lab1", "pacs", "--study", "1.2.3"); res.code != 2 {
 		t.Errorf("retrieve with no reason: %+v, want exit 2", res)
 	}
-	doc := document(t, r.run("retrieve", "lab1", "pacs", "--study", "1.2.3,1.2.4", "--reason", "trial intake", "--json"))
+	doc := document(t, r.run("node", "retrieve", "lab1", "pacs", "--study", "1.2.3,1.2.4", "--reason", "trial intake", "--json"))
 	job, _ := doc["job"].(map[string]any)
 	id, _ := job["id"].(string)
 	if id == "" || doc["studies"] != "2" {

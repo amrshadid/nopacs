@@ -12,6 +12,15 @@ import "strings"
 // which release is speaking.
 const ImplementationClassUID = "2.25.244434108095642205602113645982811265327"
 
+// MaxPDULength is the Maximum Length of a P-DATA-TF PDU this archive offers
+// in every association it negotiates, as a sender, a retriever or a
+// listener (PS3.8 D.1, the Maximum Length Sub-Item; PS3.7 D.3.3.1): 128
+// KiB, so a large instance crosses in few PDUs over a link with latency,
+// where the library's default of 16 KiB cuts it into many, while the two
+// PDUs the library holds per association stay small. The peer's own limit
+// still bounds what is sent to it (PS3.8 9.3.1).
+const MaxPDULength = 128 << 10
+
 // implementationPrefix starts every implementation version name.
 const implementationPrefix = "NOPACS-"
 

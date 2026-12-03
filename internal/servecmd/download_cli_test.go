@@ -60,7 +60,7 @@ func shasum() func(t *testing.T, path string) string {
 	return nil
 }
 
-// checkCLIDownload downloads the archived study with "nopacs download" from
+// checkCLIDownload downloads the archived study with "nopacs dataset download" from
 // the real server and holds every file to the storage: the same bytes as the
 // object the manifest names, and the manifest's SHA-256 as shasum computes
 // it. It then breaks the download two ways and runs it again: a context
@@ -117,7 +117,7 @@ func checkCLIDownload(t *testing.T, dataDir, tenantName string, store blob.Store
 		}
 	}
 
-	code, out, errOut := nopacs(t.Context(), dataDir, "download", tenantName, patient, "--to", dest, "--json")
+	code, out, errOut := nopacs(t.Context(), dataDir, "dataset", "download", tenantName, patient, "--out", dest, "--json")
 	if code != 0 {
 		t.Fatalf("download: exit %d\n%s\n%s", code, out, errOut)
 	}
@@ -130,6 +130,7 @@ func checkCLIDownload(t *testing.T, dataDir, tenantName string, store blob.Store
 		t.Fatalf("download result %q (%v), want %d files", out, err, len(files))
 	}
 	check("first download")
+	checkChosenDownload(t, dataDir, tenantName, firstKey(files), len(files))
 
 	// A download canceled while it runs, then run again.
 	if err := os.RemoveAll(dest); err != nil {
@@ -156,10 +157,10 @@ func checkCLIDownload(t *testing.T, dataDir, tenantName string, store blob.Store
 			time.Sleep(time.Millisecond)
 		}
 	}()
-	_, _, _ = nopacs(ctx, dataDir, "download", tenantName, patient, "--to", dest, "--quiet")
+	_, _, _ = nopacs(ctx, dataDir, "dataset", "download", tenantName, patient, "--out", dest, "--quiet")
 	cancel()
 	<-stopped
-	if code, out, errOut := nopacs(t.Context(), dataDir, "download", tenantName, patient, "--to", dest, "--quiet"); code != 0 {
+	if code, out, errOut := nopacs(t.Context(), dataDir, "dataset", "download", tenantName, patient, "--out", dest, "--quiet"); code != 0 {
 		t.Fatalf("download after a cancel: exit %d\n%s\n%s", code, out, errOut)
 	}
 	check("after a cancel")
@@ -196,7 +197,7 @@ func checkCLIDownload(t *testing.T, dataDir, tenantName string, store blob.Store
 	if err := os.WriteFile(cut+".part.sha256", []byte(hex.EncodeToString(wholeSum[:])+"\n"), 0o600); err != nil { //nolint:gosec // G703: a path under the test's own temporary directory.
 		t.Fatal(err)
 	}
-	code, out, errOut = nopacs(t.Context(), dataDir, "download", tenantName, patient, "--to", dest, "--json")
+	code, out, errOut = nopacs(t.Context(), dataDir, "dataset", "download", tenantName, patient, "--out", dest, "--json")
 	if code != 0 {
 		t.Fatalf("download after a kill: exit %d\n%s\n%s", code, out, errOut)
 	}
@@ -212,4 +213,38 @@ func firstKey(m map[string]manifestFile) string {
 		return k
 	}
 	return ""
+}
+
+// checkChosenDownload holds a set chosen to the instance to the real server:
+// the plan of a patient less one instance counts every file but that one,
+// and the instance named alone downloads as one file, the object at key.
+func checkChosenDownload(t *testing.T, dataDir, tenantName, key string, total int) {
+	t.Helper()
+	parts := strings.Split(strings.TrimSuffix(strings.TrimPrefix(key, "data/"), ".dcm"), "/")
+	if len(parts) != 4 {
+		t.Fatalf("a storage key %q is not data/<patient>/<study>/<series>/<instance>.dcm", key)
+	}
+	instance := strings.Join(parts, "/")
+	code, out, errOut := nopacs(t.Context(), dataDir, "dataset", "download", tenantName, parts[0], "--exclude", instance,
+		"--out", filepath.Join(shortDir(t), "never"), "--plan", "--json")
+	var plan struct {
+		Files    int `json:"files"`
+		Excluded struct {
+			Files int `json:"files"`
+		} `json:"excluded"`
+	}
+	if code != 0 || json.Unmarshal([]byte(out), &plan) != nil || plan.Files != total-1 || plan.Excluded.Files != 1 {
+		t.Errorf("the plan of the patient less %s: exit %d, %s %s; want %d files and 1 excluded", instance, code, out, errOut, total-1)
+	}
+	one := filepath.Join(shortDir(t), "one")
+	code, out, errOut = nopacs(t.Context(), dataDir, "dataset", "download", tenantName, instance, "--out", one, "--json")
+	var res struct {
+		Files int `json:"files"`
+	}
+	if code != 0 || json.Unmarshal([]byte(out), &res) != nil || res.Files != 1 {
+		t.Errorf("the instance %s alone: exit %d, %s %s", instance, code, out, errOut)
+	}
+	if _, err := os.Stat(filepath.Join(one, filepath.FromSlash(instance)+".dcm")); err != nil {
+		t.Errorf("the instance %s alone: %v", instance, err)
+	}
 }

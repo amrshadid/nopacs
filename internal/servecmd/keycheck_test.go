@@ -22,6 +22,7 @@ import (
 
 	"github.com/amrshadid/nopacs/internal/driver/sqlite"
 	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/randid"
 	"github.com/amrshadid/nopacs/internal/servecmd"
 	"github.com/amrshadid/nopacs/internal/server"
 )
@@ -201,7 +202,7 @@ func TestNoKeyCheckRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := m.UnsetSetting(ctx, server.KeyCheckSetting, master.AuditEntry{
-		ID: server.NewID(), Time: time.Now().UTC(), Method: "test", Outcome: master.OutcomeDone,
+		ID: randid.ID(), Time: time.Now().UTC(), Method: "test", Outcome: master.OutcomeDone,
 	}, master.LocalOperator()); err != nil {
 		t.Fatal(err)
 	}

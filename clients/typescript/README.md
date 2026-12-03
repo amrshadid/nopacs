@@ -142,7 +142,7 @@ try {
     arrives against what the server announced, deletes one that differs and
     throws `NopacsError` (`Code.DataLoss`), and writes `manifest-sha256.txt` in
     the format `sha256sum -c` reads. Whole studies and patients, resuming and
-    a BagIt bag are what `nopacs download` does.
+    a BagIt bag are what `nopacs dataset download` does.
   - `verifyWebhook(secret, headers, body, { toleranceSeconds?, now? })` checks
     a webhook delivery's [signature](../../docs/use/webhooks.md#verifying-a-delivery)
     (Standard Webhooks: HMAC-SHA256 over `id.timestamp.body` keyed with the

@@ -55,9 +55,9 @@ the new end and the one it replaces.`,
 					return err
 				}
 			} else {
-				span, err := parseSpan(by)
+				span, err := spanFlag("by", by, false)
 				if err != nil {
-					return fault.New(fault.Invalid, fmt.Sprintf("--by %q is not a length of time; use a number and s, m, h, d or w, such as 30d", output.Clean(by)))
+					return err
 				}
 				k, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.GetKeyResponse, error) {
 					return c.Access.GetKey(ctx, &v1.GetKeyRequest{Id: args[0]})
@@ -66,7 +66,7 @@ the new end and the one it replaces.`,
 					return err
 				}
 				if k.GetKey().GetExpireTime() == nil {
-					return fault.New(fault.Conflict, "the key never expires, so it has no end to extend")
+					return fault.New(fault.Precondition, "the key never expires, so it has no end to extend")
 				}
 				ends = k.GetKey().GetExpireTime().AsTime().Add(span)
 			}

@@ -2,13 +2,11 @@ package webhook
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/base32"
 	"encoding/json"
-	"strings"
 	"time"
 
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/randid"
 	"github.com/amrshadid/nopacs/internal/secret"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -73,9 +71,7 @@ func (s *Supervisor) TestCandidate(ctx context.Context, tenantName string, w ten
 // test makes the test delivery to w, of st, signed with sign, or with the
 // secrets st holds for w when sign is empty.
 func (s *Supervisor) test(ctx context.Context, st Store, tenantName string, w tenant.Webhook, sign []secret.WebhookSecret) (TestResult, error) {
-	var b [16]byte
-	_, _ = rand.Read(b[:]) // crypto/rand.Read never fails (Go 1.24 and later).
-	id := "evt_" + strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(b[:]))[:26]
+	id := "evt_" + randid.ID()
 	event, err := json.Marshal(struct {
 		Webhook string `json:"webhook"`
 	}{w.Name})

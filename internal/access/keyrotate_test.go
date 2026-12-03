@@ -93,7 +93,7 @@ func TestRotateKeySelf(t *testing.T) {
 		t.Errorf("successor rotating itself: %v", err)
 	}
 	_, _, err = e.access.RotateKey(e.ctx, e.admin("RotateKey"), self.id, time.Hour, maxLife)
-	wantErr(t, "a key rotated twice", err, fault.Conflict, "")
+	wantErr(t, "a key rotated twice", err, fault.Precondition, "")
 }
 
 // TestRotateKeyRefusals guards the bounds of a rotation: an overlap out of
@@ -113,7 +113,7 @@ func TestRotateKeyRefusals(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, _, err = e.access.RotateKey(e.ctx, e.admin("RotateKey"), gone.id, time.Hour, maxLife)
-	wantErr(t, "revoked", err, fault.Conflict, "")
+	wantErr(t, "revoked", err, fault.Precondition, "")
 	never := e.key(time.Time{})
 	made, rotated, err := e.access.RotateKey(e.ctx, e.admin("RotateKey"), never.id, time.Hour, time.Hour)
 	if err != nil {

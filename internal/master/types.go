@@ -107,7 +107,9 @@ const (
 	StateReady TenantState = "ready"
 	// StateUnreachable is a tenant whose database does not answer.
 	StateUnreachable TenantState = "unreachable"
-	// StateUpgrading is a tenant whose database is being migrated.
+	// StateUpgrading is a tenant whose creation or migration has not finished;
+	// it stays so while its database does not answer, and the server finishes it
+	// when the database answers again.
 	StateUpgrading TenantState = "upgrading"
 	// StateFailed is a tenant that cannot be served until a person acts; the
 	// reason says why.

@@ -34,7 +34,7 @@ func recallDetails(target string, r *v1.RecallResponse, asked bool) []output.Pai
 	return append(pairs, output.Pair{Label: label, Value: strconv.FormatInt(ask, 10) + " (" + output.Bytes(r.GetBytesRequested()) + ")"})
 }
 
-// newRecall builds "recall".
+// newRecall builds "replica recall".
 func (a *app) newRecall() *cobra.Command {
 	var storage, confirm string
 	var days int
@@ -60,9 +60,9 @@ is run again. --storage names one archive-tier storage; without it every one
 that holds the target is asked. --days is how long the objects stay readable,
 1 to 365; without it each storage's own recall days. Days above a storage's own
 need the admin role on the tenant; the operator role does the rest.`,
-		Example: `  nopacs recall lab1 pat-3f9a --dry-run
-  nopacs recall lab1 pat-3f9a/stu-81c2 --days 7
-  nopacs recall lab1 pat-3f9a/stu-81c2/t1w --storage cold --yes --json`,
+		Example: `  nopacs replica recall lab1 pat-3f9a --dry-run
+  nopacs replica recall lab1 pat-3f9a/stu-81c2 --days 7
+  nopacs replica recall lab1 pat-3f9a/stu-81c2/t1w --storage cold --yes --json`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			target, err := correctionTarget(args[1], "")

@@ -128,7 +128,7 @@ func TestSenderCredentialSources(t *testing.T) {
 	for name, extra := range map[string][]string{"env": {"--credential-env", "STOWSECRET"}, "file": {"--credential-file", fakeserver.PrivateFile(t, stowToken+"\n")}} {
 		res := r.run(append(append([]string{}, base...), extra...)...)
 		res2 := r.run(append(append([]string{}, base...), extra...)...) // a second add of the name is a conflict
-		if res.code != 0 || strings.Contains(res.stdout+res.stderr, stowToken) || res2.code != 1 {
+		if res.code != 0 || strings.Contains(res.stdout+res.stderr, stowToken) || res2.code != 8 {
 			t.Fatalf("add from %s: %+v then %+v", name, res, res2)
 		}
 		if got := r.fake.SenderCredential("lab1", "x"); got != stowToken {

@@ -49,9 +49,9 @@ until the node is changed or removed.
 ## Ask a node
 
 ```
-nopacs query lab1 pacs 'PatientID == "P-0042" and StudyDate >= 2024-01-01'
-nopacs query lab1 pacs 'StudyInstanceUID == "1.2.3"' --level series
-nopacs query lab1 pacs 'PatientName like "DOE^*"' --hide PatientName --json
+nopacs node query lab1 pacs 'PatientID == "P-0042" and StudyDate >= 2024-01-01'
+nopacs node query lab1 pacs 'StudyInstanceUID == "1.2.3"' --level series
+nopacs node query lab1 pacs 'PatientName like "DOE^*"' --hide PatientName --json
 ```
 
 The condition is the language of routing and search, restricted to what a
@@ -72,8 +72,8 @@ the tags asked and the count.
 ## Pull studies in
 
 ```
-nopacs retrieve lab1 pacs --study 1.2.840.113619.2.55.3.4 --reason "second reading"
-nopacs retrieve lab1 pacs --from-query 'PatientID == "P-0042"' --verify-instances --reason "trial intake"
+nopacs node retrieve lab1 pacs --study 1.2.840.113619.2.55.3.4 --reason "second reading"
+nopacs node retrieve lab1 pacs --from-query 'PatientID == "P-0042"' --verify-instances --reason "trial intake"
 nopacs job watch lab1 <id>
 nopacs job report lab1 <id>
 ```

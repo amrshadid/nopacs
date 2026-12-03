@@ -18,7 +18,7 @@ import (
 
 // newNode builds the node noun.
 func (a *app) newNode() *cobra.Command {
-	return group("node", "Add, list, show, change, remove and try the archives a tenant pulls studies in from",
+	return group("node", "Add, list, show, change, remove, try, query and retrieve from the archives a tenant pulls studies in from",
 		`A node is another archive a tenant queries and pulls studies in from: a DICOM
 peer asked by C-FIND, C-MOVE and C-GET, or a DICOMweb service asked by QIDO-RS
 and WADO-RS. Every connection to it is resolved once and made only to an
@@ -29,12 +29,14 @@ What a node sends comes in through the tenant's own receiver, so routing,
 de-identification, quarantine and checksums apply: a C-MOVE names the tenant's
 DIMSE receiver (its AE title is the Move Destination, which the node's own
 table must route to the receiver's host and port); a C-GET and a DICOMweb node
-land each file through the tenant's receiver of type job. "query" asks a node,
-"retrieve" pulls studies in as a job, and "job report" says what arrived.
+land each file through the tenant's receiver of type job. "node query" asks a
+node, "node retrieve" pulls studies in as a job, and "job report" says what
+arrived.
 
 Adding, changing and removing a node need admin on the tenant, never a masked
 key; showing and listing need reader; "node echo" needs operator.`,
-		a.newNodeCreate(), a.newNodeList(), a.newNodeShow(), a.newNodeUpdate(), a.newNodeDelete(), a.newNodeEcho())
+		a.newNodeCreate(), a.newNodeList(), a.newNodeShow(), a.newNodeUpdate(), a.newNodeDelete(), a.newNodeEcho(),
+		a.newQuery(), a.newRetrieve())
 }
 
 // nodeFlags are the flags that describe a node, for create and for update.
@@ -292,10 +294,11 @@ func (a *app) nodeOut(w io.Writer, n *v1.Node, warnings []string) error {
 func (a *app) newNodeCreate() *cobra.Command {
 	var idempotencyKey string
 	var f nodeFlags
-	var testOnly bool
+	var testOnly, existsOk bool
 	cmd := &cobra.Command{
-		Use:   "create <tenant> <name> --receiver NAME (--host H --port P --called-aet AE --calling-aet AE | --url URL --authentication A)",
-		Short: "Add a node: a DICOM peer or a DICOMweb service the tenant pulls studies in from",
+		Use:     "create <tenant> <name> --receiver NAME (--host H --port P --called-aet AE --calling-aet AE | --url URL --authentication A)",
+		Aliases: []string{"add"},
+		Short:   "Add a node: a DICOM peer or a DICOMweb service the tenant pulls studies in from",
 		Long: `Add a node. A DICOM peer takes --host, --port, --called-aet and --calling-aet,
 with --model (study-root, the default, or patient-root) and --method (move, the
 default, or get). A DICOMweb service takes --url and --authentication, and a
@@ -333,6 +336,14 @@ check.`,
 			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.CreateNodeResponse, error) {
 				return c.Nodes.CreateNode(ctx, &v1.CreateNodeRequest{IdempotencyKey: idempotencyKey, Tenant: args[0], Node: n, ValidateOnly: testOnly})
 			})
+			if !testOnly {
+				res, err = existsOK(ctx, cmd, res, err, existsOk, n, func(ctx context.Context) (*v1.CreateNodeResponse, *v1.Node, error) {
+					got, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.GetNodeResponse, error) {
+						return c.Nodes.GetNode(ctx, &v1.GetNodeRequest{Tenant: args[0], Name: args[1]})
+					})
+					return &v1.CreateNodeResponse{Node: got.GetNode()}, got.GetNode(), err
+				})
+			}
 			if err != nil {
 				return err
 			}
@@ -346,6 +357,7 @@ check.`,
 	_ = cmd.MarkFlagRequired("receiver")
 	addTestOnly(cmd, &testOnly, "try the node (an echo, then for a DICOM peer a C-FIND that matches nothing and asks for nothing naming a patient)")
 	addIdempotencyKeyFlag(cmd, &idempotencyKey)
+	addExistsOK(cmd, &existsOk)
 	return cmd
 }
 
@@ -502,13 +514,26 @@ off.`,
 
 // newNodeDelete builds "node delete".
 func (a *app) newNodeDelete() *cobra.Command {
-	return &cobra.Command{
-		Use:     "delete <tenant> <name>",
+	var cf confirmFlags
+	cmd := &cobra.Command{
+		Use:     "delete <tenant> <name> [--yes | --dry-run]",
+		Aliases: []string{"remove"},
 		Short:   "Remove a node and its credential",
-		Long:    `Remove a node and its sealed credential. A retrieve job of the node that has not ended is refused: cancel it first. What was pulled in stays.`,
-		Example: "  nopacs node delete lab1 pacs",
-		Args:    exactArgs(2),
+		Long: `Remove a node and its sealed credential, which cannot be given back: adding
+the node again needs the credential again. A retrieve job of the node that has
+not ended is refused: cancel it first. What was pulled in stays.
+
+On a terminal the command asks for the node's name to be typed again; --yes
+skips the question, and without a terminal --yes is required (exit 2
+otherwise, nothing sent). --dry-run says what it would do and sends nothing.`,
+		Example: `  nopacs node delete lab1 pacs --dry-run
+  nopacs node delete lab1 pacs --yes`,
+		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
+			if ok, err := a.gate(cf, "the name of node", args[1], "removed",
+				fmt.Sprintf("remove node %q of tenant %q and its credential; what was pulled in stays", output.Clean(args[1]), output.Clean(args[0]))); !ok {
+				return err
+			}
 			c, closeClient, err := a.open(cmd)
 			if err != nil {
 				return err
@@ -526,6 +551,8 @@ func (a *app) newNodeDelete() *cobra.Command {
 			})
 		}),
 	}
+	cf.add(cmd)
+	return cmd
 }
 
 // newNodeEcho builds "node echo".

@@ -116,6 +116,47 @@ func TestCreationAuditedByHowItEnded(t *testing.T) {
 		}
 	})
 
+	// A start whose open of the interrupted creation is refused (the
+	// database out of connection slots after the crash) shows it
+	// unreachable but keeps its row upgrading, so the check that finds
+	// the database again writes ready at once, naming the request.
+	t.Run("crash-then-down", func(t *testing.T) {
+		ctx := context.Background()
+		e := newEnv(t)
+		crashed := e.newRegistry(e.config())
+		crashed.afterRow = func() error { return errors.New("crash") }
+		audit := e.audit("CreateTenant")
+		nt := NewTenant{ID: "id-lab", Name: "lab", Driver: flakyDriver, Address: flakyAddress("lab")}
+		if _, _, err := crashed.Create(ctx, nt, audit, master.LocalOperator()); err == nil {
+			t.Fatal("the crash did not stop Create")
+		}
+		if err := crashed.Close(ctx); err != nil {
+			t.Fatal(err)
+		}
+		e.flaky.set("lab", down)
+		e.clock.Add(time.Second)
+		r := e.newRegistry(e.config())
+		if err := r.Start(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if st, _ := r.State("lab"); st.State != master.StateUnreachable {
+			t.Fatalf("after a start with the database down the view is %s, want unreachable", st.State)
+		}
+		if got := e.masterTenant("lab"); got.State != master.StateUpgrading {
+			t.Errorf("after a start with the database down the master holds %s, want upgrading", got.State)
+		}
+		e.flaky.set("lab", up)
+		e.clock.Add(time.Second) // well inside StateChangeInterval
+		checkNow(r)
+		if got := e.masterTenant("lab"); got.State != master.StateReady {
+			t.Errorf("after the check that found the database the master holds %s, want ready", got.State)
+		}
+		want := []string{started, SystemMethod + " done ->ready finishes " + audit.RequestID}
+		if got := e.byRequest(audit.RequestID); !slices.Equal(got, want) {
+			t.Errorf("entries of the request = %q, want %q", got, want)
+		}
+	})
+
 	t.Run("repeat", func(t *testing.T) {
 		ctx := context.Background()
 		e := newEnv(t)

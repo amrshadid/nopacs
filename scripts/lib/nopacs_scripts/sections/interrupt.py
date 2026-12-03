@@ -303,7 +303,7 @@ def relabel_round(p, step, uids, new):
     p.arm("correction:relabel:" + step)
     with Loop(lambda: labels_of(db, uids), pause=0.005) as cat, Loop(pair) as http:
         time.sleep(0.3)  # reads before the request, so some are read before the kill whatever step it is
-        r = p.run("correction", "relabel", "lab", old, "--to", new, "--reason", "wrong patient id at the scanner")
+        r = p.run("correction", "relabel", "lab", old, "--label", new, "--reason", "wrong patient id at the scanner")
         killed, seen = p.died()
         p.restart()
         mine = [c for c in p.corrections("relabel") if c.get("toLabel") == new]

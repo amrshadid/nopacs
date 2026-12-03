@@ -164,7 +164,7 @@ its backfill.
 First ask what would happen, changing nothing:
 
 ```
-nopacs switch lab1 main newb --validate
+nopacs replica switch lab1 main newb --validate
 ```
 
 It lists `blockers` in words, such as `replica not in step: 12 series`, `records owed to the
@@ -173,7 +173,7 @@ replica` or `correction prepared`, the receivers that would pause, and a **confi
 The command exits 5 when the switch is not ready. When it is:
 
 ```
-nopacs switch lab1 main newb --confirm sw1_4Zq8fN2k --wait
+nopacs replica switch lab1 main newb --confirm sw1_4Zq8fN2k --wait
 ```
 
 The token digests both storages' places and the primary's switch generation and is good for

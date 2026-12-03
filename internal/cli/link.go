@@ -28,7 +28,7 @@ type linksJSON struct {
 	ExpireTime string     `json:"expireTime"`
 }
 
-// newLink builds "link".
+// newLink builds "series link".
 func (a *app) newLink() *cobra.Command {
 	var instance, lifetime string
 	cmd := &cobra.Command{
@@ -49,9 +49,9 @@ this command needs --server and a key.
 Each link is printed whole: anyone who holds it fetches the file until it
 ends, so hand it only to whom the fetch is meant for. The SHA-256 beside it is
 what the fetched file must hash to. Needs the reader role on the tenant.`,
-		Example: `  nopacs link lab1 pat-3f9a/stu-81c2/ser-07d4
-  nopacs link lab1 pat-3f9a/stu-81c2/ser-07d4 --instance i-5b1e2c --lifetime 5m
-  nopacs link lab1 pat-3f9a/stu-81c2/ser-07d4 --json`,
+		Example: `  nopacs series link lab1 pat-3f9a/stu-81c2/ser-07d4
+  nopacs series link lab1 pat-3f9a/stu-81c2/ser-07d4 --instance i-5b1e2c --lifetime 5m
+  nopacs series link lab1 pat-3f9a/stu-81c2/ser-07d4 --json`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			id, ref := refID(args[1], "series"), []string{"", "", ""}

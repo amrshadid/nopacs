@@ -103,7 +103,7 @@ identifier. Then, with the labels you got:
 
 ```sh
 nopacs series show lab1 PATIENT/STUDY/SERIES --metadata
-nopacs download lab1 PATIENT --to ./downloaded
+nopacs dataset download lab1 PATIENT --out ./downloaded
 ```
 
 `series show --metadata` prints each instance's DICOM header as JSON: the name and the

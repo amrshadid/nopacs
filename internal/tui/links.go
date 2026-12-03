@@ -101,7 +101,7 @@ type linksScreen struct {
 // newLinks makes the screen of a row's links and asks for them.
 func newLinks(c *ctx, tenant string, s *v1.Series, instance string) (screen, tea.Cmd) {
 	path := clean(s.GetPatientLabel()) + "/" + clean(s.GetStudyLabel()) + "/" + clean(s.GetLabel())
-	heading, cmd := "Links of "+path, "nopacs link "+clean(tenant)+" "+path
+	heading, cmd := "Links of "+path, "nopacs series link "+clean(tenant)+" "+path
 	if instance != "" {
 		heading = "Link of instance " + clean(instance)
 		cmd += " --instance " + clean(instance)
@@ -148,7 +148,7 @@ func linksBody(c *ctx, ref any) []string {
 	lines = append(lines, hangLines("Copied   ", "the first link, to the terminal's clipboard where it allows it (OSC 52); otherwise copy it from below", c.w)...)
 	lines = append(lines, hangLines("Holding  ", "a link fetches its file until it ends, without a key: hand it only to whom the fetch is meant for", c.w)...)
 	if set.capped {
-		lines = append(lines, hangLines("Shown    ", "the first "+num(int64(len(set.links)))+" links; nopacs link lists every one", c.w)...)
+		lines = append(lines, hangLines("Shown    ", "the first "+num(int64(len(set.links)))+" links; nopacs series link lists every one", c.w)...)
 	}
 	for _, l := range set.links {
 		lines = append(lines, "", c.st.bold(trunc("instance "+clean(l.GetInstanceId())+", "+output.Human(l.GetLength())+", sha256 "+clean(l.GetSha256()), c.w)))

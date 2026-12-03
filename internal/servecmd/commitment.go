@@ -8,7 +8,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/place"
-	"github.com/amrshadid/nopacs/internal/server"
+	"github.com/amrshadid/nopacs/internal/randid"
 	"github.com/amrshadid/nopacs/internal/settingvalue"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -81,6 +81,6 @@ func commitmentConfig(w qrWiring, pipes *runningPipelines, tenantName string) *c
 				w.d.Access.RecordEntryTo(p, e)
 			}
 		},
-		NewID: server.NewID,
+		NewID: randid.ID,
 	}
 }

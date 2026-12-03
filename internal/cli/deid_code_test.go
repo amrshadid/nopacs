@@ -166,7 +166,7 @@ func TestRouteCreateExportActivate(t *testing.T) {
 		t.Fatalf("create:\n%+v", res)
 	}
 	file := dir + "/export.json"
-	r.must("route", "export", "lab1", "scanner1", "--to", file)
+	r.must("route", "export", "lab1", "scanner1", "--out", file)
 	text := readText(t, file)
 	if strings.Contains(text, `"version"`) || strings.Contains(text, "createTime") || !strings.Contains(text, "by site") {
 		t.Errorf("export:\n%q", text)

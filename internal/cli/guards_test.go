@@ -48,8 +48,9 @@ func TestEveryErrorKindHasItsExitCode(t *testing.T) {
 		{connect.CodeUnauthenticated, 3, "UNAUTHENTICATED"},
 		{connect.CodePermissionDenied, 3, "PERMISSION_DENIED"},
 		{connect.CodeNotFound, 4, "NOT_FOUND"},
-		{connect.CodeAlreadyExists, 1, "ALREADY_EXISTS"},
-		{connect.CodeUnavailable, 1, "UNAVAILABLE"},
+		{connect.CodeAlreadyExists, 8, "ALREADY_EXISTS"},
+		{connect.CodeUnavailable, 9, "UNAVAILABLE"},
+		{connect.CodeDataLoss, 10, "DATA_LOSS"},
 		{connect.CodeInternal, 1, "INTERNAL"},
 		{connect.CodeFailedPrecondition, 5, "FAILED_PRECONDITION"},
 		{connect.CodeOutOfRange, 6, "OUT_OF_RANGE"},
@@ -68,13 +69,14 @@ func TestEveryErrorKindHasItsExitCode(t *testing.T) {
 
 // TestDeadlineExceededIsAFailureWithTheTimeout guards the one code the
 // contract has any method answer outside its list of kinds: a server that
-// says DEADLINE_EXCEEDED gives exit 1 and a line that names the --timeout
-// that ran out, with the request id, rather than the server's own words.
+// says DEADLINE_EXCEEDED gives exit 9 (a retry may help) and a line that
+// names the --timeout that ran out, with the request id, rather than the
+// server's own words.
 func TestDeadlineExceededIsAFailureWithTheTimeout(t *testing.T) {
 	r := newRig(t)
 	r.fake.FailWith(nopacsv1connect.TenantServiceGetTenantProcedure, connect.CodeDeadlineExceeded, "the deadline passed")
 	res := r.run("tenant", "show", "lab1")
-	if res.code != 1 || res.stdout != "" || !strings.HasSuffix(res.stderr, " within 30s (see --timeout) (request id req-000001)\n") || strings.Count(res.stderr, "\n") != 1 {
+	if res.code != 9 || res.stdout != "" || !strings.HasSuffix(res.stderr, " within 30s (see --timeout) (request id req-000001)\n") || strings.Count(res.stderr, "\n") != 1 {
 		t.Errorf("%+v", res)
 	}
 }
@@ -241,7 +243,7 @@ func TestServerAddressRules(t *testing.T) {
 	// so it is judged by the system's authorities, which do not know it.
 	n := newNetworkRig(t)
 	res = runWith(without(n.env, client.EnvCAFile), "tenant", "list")
-	if res.code != 1 || res.stdout != "" || strings.Count(res.stderr, "\n") != 1 ||
+	if res.code != 5 || res.stdout != "" || strings.Count(res.stderr, "\n") != 1 ||
 		!strings.Contains(res.stderr, "refusing to connect to https://127.0.0.1:") ||
 		!strings.Contains(res.stderr, "its certificate is not trusted by this system (signed by an unknown authority)") {
 		t.Errorf("untrusted certificate: %+v", res)
@@ -348,12 +350,12 @@ func TestUsageErrors(t *testing.T) {
 		"no command":     {nil, "nopacs: no command (usage: nopacs <noun> <verb> [flags], for example nopacs tenant list); try \"nopacs --help\"\n"},
 		"unknown":        {[]string{"nope"}, "nopacs: unknown command \"nope\" for \"nopacs\"; try \"nopacs --help\"\n"},
 		"terminal codes": {[]string{"\x1b[2J"}, "nopacs: unknown command \"\\x1b[2J\" for \"nopacs\"; try \"nopacs --help\"\n"},
-		"no verb":        {[]string{"tenant"}, "nopacs: tenant needs a verb: create, delete, export, import, list, reclaim, show, status; try \"nopacs tenant --help\"\n"},
+		"no verb":        {[]string{"tenant"}, "nopacs: tenant needs a verb: create, delete, export, import, list, reclaim, show, status, watch; try \"nopacs tenant --help\"\n"},
 		"wrong verb":     {[]string{"tenant", "nope"}, "nopacs: unknown command \"nope\" for \"nopacs tenant\"; try \"nopacs tenant --help\"\n"},
 		"extra words":    {[]string{"version", "now"}, "nopacs: unknown command \"now\" for \"nopacs version\"; try \"nopacs version --help\"\n"},
 		"missing name":   {[]string{"tenant", "show"}, "nopacs: wrong number of arguments (want 1, got 0); usage: nopacs tenant show <name> [flags]; try \"nopacs tenant show --help\"\n"},
 		"unknown flag":   {[]string{"whoami", "--nope"}, "nopacs: unknown flag: --nope; try \"nopacs whoami --help\"\n"},
-		"bad timeout":    {[]string{"--timeout", "soon", "whoami"}, "nopacs: invalid argument \"soon\" for \"--timeout\" flag: time: invalid duration \"soon\"; try \"nopacs whoami --help\"\n"},
+		"bad timeout":    {[]string{"--timeout", "soon", "whoami"}, "nopacs: invalid argument \"soon\" for \"--timeout\" flag: not a length of time; use a whole number and s, m, h, d or w, such as 24h; try \"nopacs whoami --help\"\n"},
 	}
 	for name, c := range cases {
 		res := runWith(nil, c.args...)
@@ -441,7 +443,7 @@ func TestGrammar(t *testing.T) {
 		"job scrub": true, "job rebuild": true, "job findings": true, "job finding": true,
 		"deid check": true, "deid dry-run": true, "deid code": true, "deid rerun": true, "deid coverage": true, "receiver try-profile": true,
 		"deid template create": true, "deid template update": true, "deid template import": true, "deid template list": true, "deid template delete": true,
-		"profile create": true, "profile get": true, "profile list": true, "profile versions": true, "profile export": true,
+		"profile create": true, "profile edit": true, "profile get": true, "profile list": true, "profile versions": true, "profile export": true,
 		"profile validate": true, "profile describe": true, "profile try": true, "profile explain": true, "profile diff": true,
 		"profile lookup import": true, "profile lookup list": true,
 		"reception list": true, "reception show": true, "reception retry": true, "reception discard": true, "study ingest": true,
@@ -453,12 +455,13 @@ func TestGrammar(t *testing.T) {
 		"transfer create": true, "transfer show": true, "transfer list": true,
 		"node create": true, "node list": true, "node show": true, "node update": true, "node delete": true, "node echo": true,
 		"worklist create": true, "worklist update": true, "worklist cancel": true, "worklist show": true, "worklist list": true,
-		"query": true, "retrieve": true, "job report": true,
-		"catalog patients": true, "catalog studies": true, "catalog series": true, "series show": true, "search backfill": true, "search attributes": true, "download": true, "export": true, "link": true,
-		"watch": true, "backup create": true,
+		"node query": true, "node retrieve": true, "job report": true,
+		"catalog patients": true, "catalog studies": true, "catalog series": true, "series show": true, "search backfill": true, "search attributes": true,
+		"dataset download": true, "search export": true, "series link": true,
+		"tenant watch": true, "backup create": true,
 		"storage status": true,
 		"replica list":   true, "replica attach": true, "replica detach": true, "replica backfill": true, "replica verify": true,
-		"repair": true, "recall": true, "switch": true,
+		"replica repair": true, "replica recall": true, "replica switch": true,
 		"retention rule create": true, "retention rule update": true, "retention rule delete": true, "retention rule list": true, "retention rule show": true,
 		"retention due": true, "retention dispose": true, "retention clock": true,
 		"hold list": true, "hold show": true, "hold place": true, "hold release": true,

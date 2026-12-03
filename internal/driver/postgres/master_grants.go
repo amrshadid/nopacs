@@ -45,7 +45,7 @@ func (m *Master) SetGrant(ctx context.Context, g master.Grant, audit master.Audi
 		if revoked {
 			// Decided under the key's row lock, which RevokeKey also takes,
 			// so no grant is written after the key's revocation.
-			return fault.New(fault.Conflict, "the key is revoked")
+			return fault.New(fault.Precondition, "the key is revoked")
 		}
 		var old *string
 		err = tx.QueryRow(ctx, `WITH previous AS (SELECT role FROM grants WHERE key_id = $1 AND scope = $2)

@@ -35,7 +35,9 @@
 // written at most once a minute per tenant (StateChangeInterval), so a
 // flapping database cannot fill the master's audit log; the limit bounds the
 // writes to the master only, never the view. The master records upgrading
-// only for a tenant being created (its row is written that way first).
+// only for a tenant being created (its row is written that way first), and
+// keeps it while that tenant's database does not answer: the view says
+// unreachable, the row still says the creation has not finished.
 //
 // # What a reason, an error and a log line hold
 //
@@ -90,7 +92,9 @@
 // returns the failure; nothing stays registered. So a request's id leads to
 // how it ended, and its entry is written once. Only a crash between the two
 // leaves an upgrading row, which the next start or round opens like any
-// other, recording that it finished the creation that request began; a
+// other, recording that it finished the creation that request began (a
+// start that finds its database not answering leaves the row upgrading, so
+// the round that finds it again still does); a
 // repeated Create with the same id, name, type and address finishes what the
 // first began. Remove unregisters the tenant and leaves its data where it is,
 // so a mistaken removal loses no data, and says where: the database type and

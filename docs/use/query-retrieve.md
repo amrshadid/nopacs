@@ -95,7 +95,7 @@ studies. So who may ask is decided more strictly than who may store:
   installation's admin's to set on a tenant.
 - **Seen.** Every refused attempt (a caller not listed, plain TCP where TLS
   is required, a bound passed) is an entry of the tenant's audit log and an
-  event `qr_refused` (`nopacs watch lab1 --type qr_refused`, and webhooks):
+  event `qr_refused` (`nopacs tenant watch lab1 --type qr_refused`, and webhooks):
   the first at once, then at most one a minute for a caller's refusals of
   one kind, its count saying how many it stands for; a receiver writes at
   most 60 such events a minute, keeps at most 4,096 callers apart (the rest
@@ -144,7 +144,7 @@ studies. So who may ask is decided more strictly than who may store:
 
    Without `+tls` (or with a certificate the block does not name) the
    association is rejected, and the refusal is in `nopacs audit list
-   --tenant lab1` and on `nopacs watch lab1 --type qr_refused`. A
+   --tenant lab1` and on `nopacs tenant watch lab1 --type qr_refused`. A
    certificate the CA did not sign fails the TLS handshake itself, which the
    receiver reports as `association_failed` (`tls_failed`).
 

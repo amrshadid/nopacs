@@ -38,7 +38,7 @@ need the admin role on the tenant; list and show need the reader role.`,
 func (a *app) newSenderCreate() *cobra.Command {
 	var idempotencyKey string
 	var f senderFlags
-	var testOnly bool
+	var testOnly, existsOk bool
 	cmd := &cobra.Command{
 		Use:     "create <tenant> <name> --type dimse --host H --port N --called-aet T --calling-aet T [--enabled] | --type stow --url URL --authentication KIND [--credential-file F] [--enabled]",
 		Aliases: []string{"add"},
@@ -93,6 +93,14 @@ The answer says whether the sender is up, down or not yet connected to.`,
 			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.CreateSenderResponse, error) {
 				return c.Senders.CreateSender(ctx, &v1.CreateSenderRequest{IdempotencyKey: idempotencyKey, Tenant: args[0], Sender: s, ValidateOnly: testOnly})
 			})
+			if !testOnly {
+				res, err = existsOK(ctx, cmd, res, err, existsOk, s, func(ctx context.Context) (*v1.CreateSenderResponse, *v1.Sender, error) {
+					got, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.GetSenderResponse, error) {
+						return c.Senders.GetSender(ctx, &v1.GetSenderRequest{Tenant: args[0], Name: args[1]})
+					})
+					return &v1.CreateSenderResponse{Sender: got.GetSender()}, got.GetSender(), err
+				})
+			}
 			if err != nil {
 				return err
 			}
@@ -105,6 +113,7 @@ The answer says whether the sender is up, down or not yet connected to.`,
 	f.add(cmd, false)
 	addTestOnly(cmd, &testOnly, "try the peer as \"sender test\" does (a DICOM echo, or a stow sender's search of its studies)")
 	addIdempotencyKeyFlag(cmd, &idempotencyKey)
+	addExistsOK(cmd, &existsOk)
 	return cmd
 }
 

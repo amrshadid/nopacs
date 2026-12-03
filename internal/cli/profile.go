@@ -12,6 +12,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/cli/client"
 	"github.com/amrshadid/nopacs/internal/cli/output"
 	"github.com/amrshadid/nopacs/internal/deid/profile"
 	"github.com/amrshadid/nopacs/internal/fault"
@@ -34,11 +35,14 @@ try it on sample files (try), see why each element is treated as it is
 (explain), and see what a new version changes (diff). Nothing a trial run does
 is stored; its audit entry keeps the counts as evidence that it was tried.
 
-Every command but bases takes the tenant first. create needs the admin role on
-the tenant; bases needs only a key the server knows; the others need the
+To change a profile, edit opens its latest version in an editor and stores what
+is saved as the next version once it is checked, compared and confirmed.
+
+Every command but bases takes the tenant first. create and edit need the admin
+role on the tenant; bases needs only a key the server knows; the others need the
 operator role (a trial run answers the values of the files it is given, and can
 read held files). Every command takes --json.`,
-		a.newProfileCreate(), a.newProfileGet(), a.newProfileList(), a.newProfileBases(), a.newProfileVersions(), a.newProfileExport(),
+		a.newProfileCreate(), a.newProfileEdit(), a.newProfileGet(), a.newProfileList(), a.newProfileBases(), a.newProfileVersions(), a.newProfileExport(),
 		a.newProfileValidate(), a.newProfileDescribe(), a.newProfileTry(), a.newProfileExplain(), a.newProfileDiff(), a.newProfileLookup())
 }
 
@@ -140,7 +144,7 @@ func (a *app) versionDetails(w io.Writer, v *v1.ProfileVersion) error {
 func (a *app) newProfileCreate() *cobra.Command {
 	var document, from, note string
 	var expect int
-	var full bool
+	var full, existsOk bool
 	cmd := &cobra.Command{
 		Use:   "create <tenant> <name> (--document|--from) FILE|- [--note TEXT] [--expect-latest N]",
 		Short: "Store a document as the next version of a profile",
@@ -153,7 +157,11 @@ that version.
 
 --expect-latest N stores the version only when the profile's latest is N (0
 for a profile that does not exist yet), so two people who each read version 3
-do not both store a version 4 unaware of each other (exit 5 otherwise).
+do not both store a version 4 unaware of each other (exit 5 otherwise). With
+--exists-ok, a profile whose latest version holds this same document (the
+same expanded form) answers that version and exits 0 even when it is past N,
+so a script that stores version 1 runs again; another document is stored or
+refused as it would be without the flag (exit 5 past N).
 
 --from is the same as --document.`,
 		Example: `  nopacs profile create lab1 research --document research.json --note "basic profile, study id kept"
@@ -178,9 +186,16 @@ do not both store a version 4 unaware of each other (exit 5 otherwise).
 				return err
 			}
 			defer closeClient()
-			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.CreateProfileVersionResponse, error) {
-				return c.Profiles.CreateProfileVersion(ctx, req)
-			})
+			var res *v1.CreateProfileVersionResponse
+			found := false
+			if existsOk && req.ExpectedLatestVersion != nil {
+				res, found = profileExistsOK(ctx, c, cmd, req)
+			}
+			if !found {
+				res, err = call(ctx, c, cmd, func(ctx context.Context) (*v1.CreateProfileVersionResponse, error) {
+					return c.Profiles.CreateProfileVersion(ctx, req)
+				})
+			}
 			if err != nil {
 				return a.withProblems(err)
 			}
@@ -206,7 +221,31 @@ do not both store a version 4 unaware of each other (exit 5 otherwise).
 	cmd.Flags().StringVar(&note, "note", "", "why this version is made, at most 1024 bytes")
 	cmd.Flags().IntVar(&expect, "expect-latest", 0, "store only when the profile's latest version is this one (0: the profile does not exist yet)")
 	cmd.Flags().BoolVar(&full, "full", false, "answer the expanded form too (with --json)")
+	addExistsOK(cmd, &existsOk)
 	return cmd
+}
+
+// profileExistsOK answers, for --exists-ok, the profile's latest version
+// when it holds the same document as req: the same expanded form, by the
+// checksum the server gives both. It asks before the store, so the store's
+// own refusals (the latest past --expect-latest, a setting, a tenant moved
+// away) are never read as "it exists": a document that differs goes on to
+// the store, which answers it as it would without the flag. found is false
+// when the latest cannot be read or holds another document.
+func profileExistsOK(ctx context.Context, c *client.Client, cmd *cobra.Command, req *v1.CreateProfileVersionRequest) (res *v1.CreateProfileVersionResponse, found bool) {
+	checked, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.ValidateProfileResponse, error) {
+		return c.Profiles.ValidateProfile(ctx, &v1.ValidateProfileRequest{Tenant: req.GetTenant(), Document: req.GetDocument()})
+	})
+	if err != nil || checked.GetChecksum() == "" {
+		return nil, false
+	}
+	latest, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.GetProfileVersionResponse, error) {
+		return c.Profiles.GetProfileVersion(ctx, &v1.GetProfileVersionRequest{Tenant: req.GetTenant(), Name: req.GetName(), View: req.GetView()})
+	})
+	if err != nil || latest.GetVersion().GetChecksum() != checked.GetChecksum() {
+		return nil, false
+	}
+	return &v1.CreateProfileVersionResponse{Version: latest.GetVersion()}, true
 }
 
 // withProblems writes the problems a refused document's error carries, as
@@ -360,13 +399,13 @@ func (a *app) newProfileVersions() *cobra.Command {
 func (a *app) newProfileExport() *cobra.Command {
 	var to string
 	cmd := &cobra.Command{
-		Use:   "export <tenant> <name>[@<version>] [--to FILE]",
+		Use:   "export <tenant> <name>[@<version>] [--out FILE]",
 		Short: "Write a version's document in its file form",
 		Long: `Write the document of a version as it was given, in its file form (indented
-JSON), to standard output or to --to. Given back to "profile create" under any
+JSON), to standard output or to --out. Given back to "profile create" under any
 name, on a server of the same language edition, it expands to the same
 checksum. With --json the answer is the version, document included.`,
-		Example: `  nopacs profile export lab1 research --to research.json
+		Example: `  nopacs profile export lab1 research --out research.json
   nopacs profile export lab1 research@2`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
@@ -394,12 +433,13 @@ checksum. With --json the answer is the version, document included.`,
 				return a.write(func(w io.Writer) error { _, err := w.Write(text); return err })
 			}
 			if err := os.WriteFile(to, text, 0o600); err != nil {
-				return fault.Wrap(fault.Invalid, err, "cannot write --to "+to)
+				return fault.Wrap(fault.Invalid, err, "cannot write --out "+to)
 			}
 			return nil
 		}),
 	}
-	cmd.Flags().StringVar(&to, "to", "", "the file to write; standard output when not given")
+	cmd.Flags().StringVar(&to, "out", "", "the file to write; standard output when not given")
+	a.renameFlags(cmd, "to", "out")
 	return cmd
 }
 

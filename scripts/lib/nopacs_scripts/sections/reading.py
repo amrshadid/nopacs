@@ -16,7 +16,7 @@ reads of the archived files:
             to_json_dict but for bulk data (scripts/check/metadata-pydicom.py)
   downloads 16: every file whole, in ranges and resumed with curl
             (scripts/check/download-curl.py), random ranges equal the file's
-            bytes, and "nopacs download" killed midway and run again leaves
+            bytes, and "nopacs dataset download" killed midway and run again leaves
             every file whole (sha256sum)
   dicomweb  17: dicomweb-client searches and loads every study, its
             metadata and frames (scripts/check/dicomweb-client.py), and
@@ -115,6 +115,9 @@ def cmd_setup(work, args):
     problems = []
     try:
         rk.cli_ok(state, "setting", "set", "storage.directory-roots", "fast=" + state.d["roots"])
+        # The default reserve (10% free) would stop the receivers on a disk
+        # that is nearly full, which says nothing about what is proved here.
+        rk.cli_ok(state, "setting", "set", "storage.reserve", "1%,1GiB")
         reader, writer = make_key(state, "reader"), make_key(state, "writer")
         make_key(state, "nogrant")
         for t in tenants:

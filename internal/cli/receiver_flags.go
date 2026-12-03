@@ -173,11 +173,11 @@ func nonEmpty(values []string) []string {
 	return out
 }
 
-// parseDuration reads a length of time a flag takes, a number and s, m or h.
+// parseDuration reads a length of time a flag takes (spanFlag).
 func parseDuration(flag, s string) (*durationpb.Duration, error) {
-	d, err := parseSpan(s)
+	d, err := spanFlag(flag, s, false)
 	if err != nil {
-		return nil, fault.New(fault.Invalid, fmt.Sprintf("--%s %q is not a length of time; use a number and s, m or h, such as 5m", flag, output.Clean(s)))
+		return nil, err
 	}
 	return durationpb.New(d), nil
 }

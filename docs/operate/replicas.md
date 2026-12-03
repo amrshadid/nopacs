@@ -137,11 +137,11 @@ server:
 
 ```
 nopacs job findings lab1 --storage main
-nopacs repair lab1 main --finding <id> --wait
-nopacs repair lab1 main --all --from copy2 --wait
+nopacs replica repair lab1 main --finding <id> --wait
+nopacs replica repair lab1 main --all --from copy2 --wait
 ```
 
-`nopacs repair` (admin) queues a repair job. For each finding it reads the object whole from
+`nopacs replica repair` (admin) queues a repair job. For each finding it reads the object whole from
 a replica in step for its series (any replica, or the one `--from` names) and checks it
 against the catalog's length and SHA-256; records the damaged object's size and checksum on
 the finding first; puts exactly the bytes the catalog names at the same key; reads them
@@ -218,9 +218,9 @@ recall per object however many requests wait for it.
 An operator's recall names a patient, a study of it or a series of that:
 
 ```
-nopacs recall lab1 pat-3f9a/stu-81c2 --dry-run
-nopacs recall lab1 pat-3f9a/stu-81c2
-nopacs recall lab1 pat-3f9a --storage cold --days 14 --yes
+nopacs replica recall lab1 pat-3f9a/stu-81c2 --dry-run
+nopacs replica recall lab1 pat-3f9a/stu-81c2
+nopacs replica recall lab1 pat-3f9a --storage cold --days 14 --yes
 ```
 
 The command first shows the preview, which asks nothing of the store: the archive-tier

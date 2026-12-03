@@ -60,7 +60,7 @@ func (a *app) batchTargets(ctx context.Context, cmd *cobra.Command, c *client.Cl
 	case (file == "") == (search == ""):
 		return nil, fault.New(fault.Invalid, "name the targets with --file LIST or with --from-search QUERY, one of the two")
 	case file != "":
-		r, err := a.readRefsFile(file)
+		r, err := a.readTargetsFile(file)
 		if err != nil {
 			return nil, err
 		}

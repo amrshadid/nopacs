@@ -16,6 +16,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/place"
+	"github.com/amrshadid/nopacs/internal/randid"
 	"github.com/amrshadid/nopacs/internal/registry"
 	"github.com/amrshadid/nopacs/internal/secret"
 	"github.com/amrshadid/nopacs/internal/server"
@@ -55,7 +56,7 @@ func newTarget(t *testing.T, r *rig) *target {
 	if err := m.Migrate(r.ctx); err != nil {
 		t.Fatal(err)
 	}
-	tg.m, tg.id = m, server.NewID()
+	tg.m, tg.id = m, randid.ID()
 	if err := m.SetSetting(r.ctx, server.InstallationIDSetting, tg.id, r.masterAudit(), master.Server()); err != nil {
 		t.Fatal(err)
 	}

@@ -2,9 +2,7 @@ package dimse
 
 import (
 	"context"
-	"crypto/rand"
 	"crypto/x509"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -18,6 +16,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/commitment"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/qr"
+	"github.com/amrshadid/nopacs/internal/randid"
 	"github.com/amrshadid/nopacs/internal/receive"
 	"github.com/amrshadid/nopacs/internal/tenant"
 	"github.com/amrshadid/nopacs/internal/version"
@@ -34,10 +33,6 @@ const (
 	// once; a caller past it is rejected as transient, local-limit-exceeded
 	// (PS3.8 Table 9-21), and tries again.
 	DefaultMaxAssociations = 64
-	// maxPDUSize is the Maximum Length this side advertises (PS3.8 D.1):
-	// 128 KiB, so a large instance crosses in few PDUs, while the two PDUs
-	// the library holds per association stay small.
-	maxPDUSize = 128 << 10
 	// maxNonStoreDataSet bounds the data set of every request that is not a
 	// C-STORE: a C-FIND, C-MOVE or C-GET identifier, an N-ACTION, N-CREATE
 	// or N-SET attribute list. The library reads such a data set whole
@@ -215,10 +210,8 @@ func New(cfg Config) (*Listener, error) {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	var b [4]byte
-	_, _ = rand.Read(b[:]) // crypto/rand.Read never fails (Go 1.24 and later).
 	l := &Listener{
-		cfg: cfg, log: log.With("receiver", r.Name), tag: hex.EncodeToString(b[:]),
+		cfg: cfg, log: log.With("receiver", r.Name), tag: randid.Hex(4),
 		seams: seams{now: time.Now},
 	}
 	if cfg.QR != nil {
@@ -276,7 +269,7 @@ func (l *Listener) Start(ctx context.Context) error {
 		Port:        r.DIMSE.Port,
 		BindAddress: bindHost(l.cfg.BindAddress),
 		Network: network.NetworkConfig{
-			MaxPDUSize: maxPDUSize,
+			MaxPDUSize: version.MaxPDULength,
 			// The library aborts an association whose data set passes this,
 			// counted as its bytes arrive. Twice the receiver's largest file,
 			// so a file somewhat past the bound is answered out of resources,

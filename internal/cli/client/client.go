@@ -468,7 +468,9 @@ func (c *Client) classify(ctx context.Context, err error) error {
 	)
 	switch {
 	case errors.As(err, &unknown), errors.As(err, &invalid), errors.As(err, &host):
-		return fault.Wrap(fault.Unavailable, err, "refusing to connect to "+c.target+": its certificate is not trusted by "+c.trust+" ("+tlsReason(err)+")")
+		// Not Unavailable: trying again reaches the same certificate, so a
+		// script must not retry; the trust (--ca-file) is changed first.
+		return fault.Wrap(fault.Precondition, err, "refusing to connect to "+c.target+": its certificate is not trusted by "+c.trust+" ("+tlsReason(err)+")")
 	case errors.As(err, &op):
 		return fault.Wrap(fault.Unavailable, err, "cannot reach the server at "+c.target+": "+op.Err.Error())
 	}

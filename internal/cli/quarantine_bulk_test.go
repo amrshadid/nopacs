@@ -157,7 +157,7 @@ func TestQuarantineAllStopsWhenUnavailable(t *testing.T) {
 	seedBulk(r)
 	r.fake.FailAfter(nopacsv1connect.QuarantineServiceReleaseQuarantinedFileProcedure, 1, connect.CodeUnavailable, "the tenant's database does not answer")
 	res := r.run("quarantine", "release", "lab1", "--all", "--yes", "--quarantine-reason", "bad-label", "--storage", "main")
-	if res.code != 1 || !strings.HasPrefix(res.stdout, "released 1 of 3 files of tenant lab1\nnot asked 2: stopped (the tenant's database does not answer)") ||
+	if res.code != 9 || !strings.HasPrefix(res.stdout, "released 1 of 3 files of tenant lab1\nnot asked 2: stopped (the tenant's database does not answer)") ||
 		!strings.Contains(res.stderr, "the tenant's database does not answer") {
 		t.Errorf("--all against a server that stops answering: %+v", res)
 	}
@@ -209,7 +209,7 @@ func TestQuarantineAllDecidedByTheServer(t *testing.T) {
 	seedBulk(r)
 	r.fake.FailAfter(nopacsv1connect.QuarantineServiceDecideQuarantinedFilesProcedure, 1, connect.CodeUnavailable, "the tenant's database does not answer")
 	res := r.run("quarantine", "release", "lab1", "--all", "--yes", "--quarantine-reason", "bad-label")
-	if res.code != 1 || !strings.HasPrefix(res.stdout, "released 0 of 3 files of tenant lab1\nnot asked 3: stopped (the tenant's database does not answer)") {
+	if res.code != 9 || !strings.HasPrefix(res.stdout, "released 0 of 3 files of tenant lab1\nnot asked 3: stopped (the tenant's database does not answer)") {
 		t.Errorf("--all against a server that stops answering: %+v", res)
 	}
 	if got := stateOf(t, r); got != "hhhhhr" {

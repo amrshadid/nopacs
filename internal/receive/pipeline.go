@@ -2,7 +2,6 @@ package receive
 
 import (
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"log/slog"
@@ -14,6 +13,7 @@ import (
 
 	"github.com/amrshadid/nopacs/internal/core/uid"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/randid"
 	"github.com/amrshadid/nopacs/internal/receive/header"
 	"github.com/amrshadid/nopacs/internal/receive/incoming"
 	"github.com/amrshadid/nopacs/internal/tenant"
@@ -178,12 +178,9 @@ func (p *Pipeline) wakeWorkers() {
 	}
 }
 
-// newID returns a random id in the form master.ValidateID takes.
-func newID() string {
-	var b [16]byte
-	_, _ = rand.Read(b[:]) // crypto/rand.Read never fails (Go 1.24 and later).
-	return hex.EncodeToString(b[:])
-}
+// newID returns a random id in the form master.ValidateID takes: 128 bits in
+// lowercase hex.
+func newID() string { return randid.Hex(16) }
 
 // derivedID returns an id made from parts, the same each time for the same
 // parts: a record written again after a crash takes the id it took the first

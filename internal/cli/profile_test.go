@@ -93,7 +93,7 @@ func TestProfileCommands(t *testing.T) {
 		t.Errorf("export:\n%s\nwant:\n%s", export.stdout, want)
 	}
 	out := filepath.Join(dir, "out.json")
-	if res := r.run("profile", "export", "lab1", "research", "--to", out); res.code != 0 {
+	if res := r.run("profile", "export", "lab1", "research", "--out", out); res.code != 0 {
 		t.Errorf("export --to: %+v", res)
 	}
 	if b, _ := os.ReadFile(out); string(b) != string(want) { // #nosec G304 -- the test's own file.
@@ -322,7 +322,7 @@ func TestProfileExportRefusesWithheldTerms(t *testing.T) {
 		t.Errorf("export of a version with withheld terms: %+v", export)
 	}
 	out := filepath.Join(dir, "out.json")
-	if res := r.run("profile", "export", "lab1", "research", "--to", out); res.code != 3 {
+	if res := r.run("profile", "export", "lab1", "research", "--out", out); res.code != 3 {
 		t.Errorf("export --to of a version with withheld terms: %+v", res)
 	}
 	if _, err := os.Stat(out); !os.IsNotExist(err) {

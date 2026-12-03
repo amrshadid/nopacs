@@ -56,7 +56,7 @@ func TestInstallationEventsFollowTheFeed(t *testing.T) {
 			r.expect("receiver scanner1 updated in tenant lab1 (dimse.worklist)", "au-config")
 		}
 		r.key("f")
-		r.expect("the feed shows keys", "Installation events  [1 row]", "$ nopacs watch --installation --type key-changed")
+		r.expect("the feed shows keys", "Installation events  [1 row]", "$ nopacs tenant watch --installation --type key-changed")
 		r.refuse("grants  ")
 	})
 }

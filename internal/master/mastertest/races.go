@@ -133,7 +133,7 @@ func setGrantRevokeRace(e *env, s1, s2 master.Store, rounds int) {
 			if len(grants) != 1 {
 				e.Errorf("round %d: SetGrant succeeded but the key has %d grants", round, len(grants))
 			}
-		case fault.KindOf(gerr) == fault.Conflict:
+		case fault.KindOf(gerr) == fault.Precondition:
 			refused++
 			if len(grants) != 0 {
 				e.Errorf("round %d: SetGrant was refused but the key has %d grants: a grant written after revocation", round, len(grants))
@@ -142,10 +142,10 @@ func setGrantRevokeRace(e *env, s1, s2 master.Store, rounds int) {
 				e.Errorf("round %d: the refused SetGrant wrote its audit entry", round)
 			}
 		default:
-			e.Errorf("round %d: SetGrant racing RevokeKey: %v, want success or Conflict", round, gerr)
+			e.Errorf("round %d: SetGrant racing RevokeKey: %v, want success or Precondition", round, gerr)
 		}
 		_, err = s2.SetGrant(e.ctx, master.Grant{KeyID: k.ID, Scope: master.Installation, Role: master.RoleReader}, e.audit(), master.LocalOperator())
-		e.wantKind(fmt.Sprintf("round %d: SetGrant after RevokeKey", round), err, fault.Conflict)
+		e.wantKind(fmt.Sprintf("round %d: SetGrant after RevokeKey", round), err, fault.Precondition)
 	}
 	e.Logf("SetGrant racing RevokeKey: %d granted first, %d refused", granted, refused)
 }

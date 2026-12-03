@@ -9,10 +9,10 @@ import (
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/place"
 	"github.com/amrshadid/nopacs/internal/qr"
+	"github.com/amrshadid/nopacs/internal/randid"
 	"github.com/amrshadid/nopacs/internal/receive/dimse"
 	"github.com/amrshadid/nopacs/internal/registry"
 	"github.com/amrshadid/nopacs/internal/send"
-	"github.com/amrshadid/nopacs/internal/server"
 	"github.com/amrshadid/nopacs/internal/settingvalue"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -68,7 +68,7 @@ func (w qrWiring) config(tenantName string) *qr.Config {
 		},
 		// The listener gives the service its own logger, which names the
 		// receiver.
-		NewID: server.NewID,
+		NewID: randid.ID,
 	}
 }
 

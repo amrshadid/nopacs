@@ -52,7 +52,7 @@ var settingForms = map[string]string{
 	"recall.wait":                    "A period. How long a recall may stay requested or in progress; past it the server records it failed (\"the storage did not bring the object back within recall.wait\") and asks the store nothing more. Read at each pass of the recall worker.",
 	"replica.lag-alert":              "A period. When a replica's oldest series not in step has waited longer, the server writes one `REPLICA_BEHIND` event, and one more (`recovered`) when the replica is back under it. Looked at every minute.",
 	"replica.rate":                   "`0` for no bound, or a size, put each second. The most bytes a second the replicator puts on one replica, shared by every copy to it at once; a put's time limit grows with the time the bound makes it take. Read at each claim of series to copy.",
-	"replica.repair":                 "`manual` or `auto`. Whether a primary's object a scrub found damaged or missing is repaired from a replica by a person's `nopacs repair`, or by the server by itself after the scrub.",
+	"replica.repair":                 "`manual` or `auto`. Whether a primary's object a scrub found damaged or missing is repaired from a replica by a person's `nopacs replica repair`, or by the server by itself after the scrub.",
 	"replica.repair-lease":           "A period. How long a repair's claim holds its unit, which bounds one put of an object. A lease too short to put the largest file a receiver of the tenant accepts at 100 MiB a second is refused, logged, and no repair runs until it is lengthened.",
 	"retention.max-clock-step":       "A period. How far forward the server's clock may move between two checks before retention pauses until an admin confirms the time.",
 	"retention.max-per-pass":         "A whole number. The most studies one daily pass of a delete rule disposes of.",
@@ -190,7 +190,8 @@ func renderSettings(string) (string, error) {
 	b.WriteString("Every setting the server knows, with its default, where it may hold a value, who may set it and\n" +
 		"whether a change needs a restart. A setting is read with `nopacs setting get` or `list` and changed\n" +
 		"with `nopacs setting set` and `unset` (`--tenant NAME` for a tenant's value). A period is a whole number\n" +
-		"followed by `s`, `m`, `h` or `d`; a size is a whole number of bytes, or a number followed by `KiB`, `MiB`,\n" +
+		"followed by `s`, `m`, `h`, `d` or `w` (a week), the same form every flag of the command line takes;\n" +
+		"a size is a whole number of bytes, or a number followed by `KiB`, `MiB`,\n" +
 		"`GiB`, `TiB` or `PiB`.\n\n" +
 		"None of these needs a restart: each is read from the database when it is used, or kept for a few seconds.\n" +
 		"When a change is seen, setting by setting, is on [the settings page](../operate/settings.md#which-changes-take-effect-without-a-restart).\n" +

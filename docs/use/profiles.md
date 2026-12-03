@@ -40,7 +40,24 @@ was tried, never a value. At most two trials run at once on a server. `profile e
 file, which rule or base decides each element and why the others do not, with
 no value; `profile describe` says in plain words what a version does, with its
 method record and every rule it runs;
-`profile diff` shows what a new version changes. Trying needs the operator role
+`profile diff` shows what a new version changes.
+
+To change a profile, `nopacs profile edit lab1 research` opens its latest
+document in the editor `VISUAL` or `EDITOR` names. When the editor closes the
+document is checked as `profile validate` checks it; a problem is listed and
+the editor opens again on what was written. A valid document is shown line by
+line against the version it came from, with its warnings, and stored as the
+next version once confirmed, with a note (`--note`, or asked for), and only
+while the version opened is still the latest (exit 5 otherwise). A document
+whose spaces, line breaks or key order alone changed is unchanged and stores
+nothing. A changed document declined, refused or with problems is kept in a
+file the message names, and so is one the server could not check (unreachable,
+say), so a server that does not answer costs no edit; on an interrupt the file
+is removed. The editor is given standard input only when it is a terminal,
+so answers piped to the command stay the command's. Without a terminal it needs
+`--yes` and `--note`.
+
+Trying needs the operator role
 (it answers the files' values, and can read held files); making a version needs
 admin. Every command takes `--json`.
 

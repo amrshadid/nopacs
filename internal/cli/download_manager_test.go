@@ -34,7 +34,7 @@ func TestDownloadSetFromAFileAndFilters(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := filepath.Join(dir, "out")
-	res := r.run("download", "lab1", "pat-a/stu-2", "--refs-file", list, "--to", out, "--json")
+	res := r.run("dataset", "download", "lab1", "pat-a/stu-2", "--refs-file", list, "--out", out, "--json")
 	doc := document(t, res)
 	if doc["files"] != float64(5) || doc["total"] != float64(5) || doc["skipped"] != float64(0) {
 		t.Errorf("a set from references and a file: %v", doc)
@@ -45,7 +45,7 @@ func TestDownloadSetFromAFileAndFilters(t *testing.T) {
 	}
 
 	mr := filepath.Join(dir, "mr")
-	doc = document(t, r.run("download", "lab1", "--modality", "MR", "--to", mr, "--json"))
+	doc = document(t, r.run("dataset", "download", "lab1", "--modality", "MR", "--out", mr, "--json"))
 	if doc["files"] != float64(3) {
 		t.Errorf("a modality filter: %v", doc)
 	}
@@ -53,7 +53,7 @@ func TestDownloadSetFromAFileAndFilters(t *testing.T) {
 		t.Errorf("the MR series are %v, the CT series must not be there", keysOf(got))
 	}
 	two := filepath.Join(dir, "since")
-	doc = document(t, r.run("download", "lab1", "--receiver", "scanner2", "--archived-since", "30d", "--to", two, "--json"))
+	doc = document(t, r.run("dataset", "download", "lab1", "--receiver", "scanner2", "--archived-since", "30d", "--out", two, "--json"))
 	if doc["files"] != float64(1) {
 		t.Errorf("a receiver filter with a time bound: %v", doc)
 	}
@@ -63,15 +63,15 @@ func TestDownloadSetFromAFileAndFilters(t *testing.T) {
 		code int
 		say  string
 	}{
-		{[]string{"download", "lab1", "pat-a", "--modality", "MR", "--to", mr}, 2, "name no references"},
-		{[]string{"download", "lab1", "--modality", "PET", "--to", mr}, 4, "no series of the tenant matches"},
-		{[]string{"download", "lab1", "--to", mr}, 2, "name what to download"},
-		{[]string{"download", "lab1", "--refs-file", filepath.Join(dir, "missing"), "--to", mr}, 2, "cannot read"},
-		{[]string{"download", "lab1", "--parallel", "0", "pat-a", "--to", mr}, 2, "--parallel 0 is not from 1 to 16"},
-		{[]string{"download", "lab1", "--parallel", "17", "pat-a", "--to", mr}, 2, "--parallel 17 is not from 1 to 16"},
-		{[]string{"download", "lab1", "pat-a", "--limit-rate", "fast", "--to", mr}, 2, "--limit-rate"},
-		{[]string{"download", "lab1", "pat-a", "--layout", "zip", "--to", mr}, 2, "--layout"},
-		{[]string{"download", "lab1", "pat-a", "--progress", "loud", "--to", mr}, 2, "--progress"},
+		{[]string{"dataset", "download", "lab1", "pat-a", "--modality", "MR", "--out", mr}, 2, "name no references"},
+		{[]string{"dataset", "download", "lab1", "--modality", "PET", "--out", mr}, 4, "no series of the tenant matches"},
+		{[]string{"dataset", "download", "lab1", "--out", mr}, 2, "name what to download"},
+		{[]string{"dataset", "download", "lab1", "--refs-file", filepath.Join(dir, "missing"), "--out", mr}, 2, "cannot read"},
+		{[]string{"dataset", "download", "lab1", "--parallel", "0", "pat-a", "--out", mr}, 2, "--parallel 0 is not from 1 to 16"},
+		{[]string{"dataset", "download", "lab1", "--parallel", "17", "pat-a", "--out", mr}, 2, "--parallel 17 is not from 1 to 16"},
+		{[]string{"dataset", "download", "lab1", "pat-a", "--limit-rate", "fast", "--out", mr}, 2, "--limit-rate"},
+		{[]string{"dataset", "download", "lab1", "pat-a", "--layout", "zip", "--out", mr}, 2, "--layout"},
+		{[]string{"dataset", "download", "lab1", "pat-a", "--progress", "loud", "--out", mr}, 2, "--progress"},
 	} {
 		if got := r.run(c.args...); got.code != c.code || !strings.Contains(got.stderr, c.say) {
 			t.Errorf("%v: exit %d, standard error %q, want exit %d saying %q", c.args, got.code, got.stderr, c.code, c.say)
@@ -81,7 +81,7 @@ func TestDownloadSetFromAFileAndFilters(t *testing.T) {
 	if err := os.WriteFile(bad, []byte("pat-a\n../x\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got := r.run("download", "lab1", "--refs-file", bad, "--to", mr); got.code != 2 || !strings.Contains(got.stderr, "line 2") {
+	if got := r.run("dataset", "download", "lab1", "--refs-file", bad, "--out", mr); got.code != 2 || !strings.Contains(got.stderr, "line 2") {
 		t.Errorf("a bad line: exit %d, %q", got.code, got.stderr)
 	}
 }
@@ -97,7 +97,7 @@ func TestDownloadStaysWithinTheServersReadBound(t *testing.T) {
 	r.fake.SetChunkSize(1000)
 	p := newReadProxy(t, r.fake, 2, 4*time.Millisecond)
 	out := filepath.Join(t.TempDir(), "out")
-	res := runCtx(context.Background(), p.env(), "download", "lab1", "pat-p", "--to", out, "--parallel", "8", "--progress", "json", "--json")
+	res := runCtx(context.Background(), p.env(), "dataset", "download", "lab1", "pat-p", "--out", out, "--parallel", "8", "--progress", "json", "--json")
 	if res.code != 0 {
 		t.Fatalf("exit %d, standard error %q", res.code, res.stderr)
 	}
@@ -129,7 +129,7 @@ func TestDownloadStaysWithinTheServersReadBound(t *testing.T) {
 	// With the bound under the streams asked, a smaller ask is never refused.
 	p2 := newReadProxy(t, r.fake, 3, time.Millisecond)
 	again := filepath.Join(t.TempDir(), "again")
-	res = runCtx(context.Background(), p2.env(), "download", "lab1", "pat-p", "--to", again, "--parallel", "3", "--quiet", "--json")
+	res = runCtx(context.Background(), p2.env(), "dataset", "download", "lab1", "pat-p", "--out", again, "--parallel", "3", "--quiet", "--json")
 	if res.code != 0 {
 		t.Fatalf("exit %d, standard error %q", res.code, res.stderr)
 	}
@@ -141,14 +141,15 @@ func TestDownloadStaysWithinTheServersReadBound(t *testing.T) {
 
 // TestDownloadProgressLines guards the machine-readable progress: with
 // --progress json every line of standard error is one JSON document with the
-// documented fields, the last is the "done" phase with every file counted,
+// documented fields, one "plan" line says what the set holds before the
+// first byte, the last is the "done" phase with every file counted,
 // and a plain --json run still writes nothing to standard error.
 func TestDownloadProgressLines(t *testing.T) {
 	r := newArchiveRig(t)
 	want := seedMany(r, 6, 2, 2000)
 	p := newReadProxy(t, r.fake, 0, 2*time.Millisecond)
 	out := filepath.Join(t.TempDir(), "out")
-	res := runCtx(context.Background(), p.env(), "download", "lab1", "pat-p", "--to", out, "--progress", "json", "--json")
+	res := runCtx(context.Background(), p.env(), "dataset", "download", "lab1", "pat-p", "--out", out, "--progress", "json", "--json")
 	if res.code != 0 {
 		t.Fatalf("exit %d, standard error %q", res.code, res.stderr)
 	}
@@ -156,10 +157,27 @@ func TestDownloadProgressLines(t *testing.T) {
 	if len(lines) < 2 {
 		t.Fatalf("%d lines of progress:\n%s", len(lines), res.stderr)
 	}
+	// One "plan" line comes before any line of the downloading phase; every
+	// other line is progress.
+	plans, downloading := 0, false
 	for _, ev := range lines {
-		if ev["schemaVersion"] != float64(2) || ev["event"] != "progress" {
+		switch {
+		case ev["schemaVersion"] != float64(2):
+			t.Errorf("a line: %v", ev)
+		case ev["event"] == "plan":
+			plans++
+			plan, _ := ev["plan"].(map[string]any)
+			if downloading || plan["files"] != float64(12) || plan["series"] != float64(6) || plan["patients"] != float64(1) {
+				t.Errorf("the plan line, after a downloading line %v: %v", downloading, ev)
+			}
+		case ev["event"] == "progress":
+			downloading = downloading || ev["phase"] == "downloading"
+		default:
 			t.Errorf("a line: %v", ev)
 		}
+	}
+	if plans != 1 {
+		t.Errorf("%d plan lines, want 1", plans)
 	}
 	last := lines[len(lines)-1]
 	files := last["files"].(map[string]any)
@@ -177,12 +195,12 @@ func TestDownloadProgressLines(t *testing.T) {
 	checkTree(t, out, want)
 
 	plain := filepath.Join(t.TempDir(), "plain")
-	res = runCtx(context.Background(), p.env(), "download", "lab1", "pat-p", "--to", plain, "--json")
+	res = runCtx(context.Background(), p.env(), "dataset", "download", "lab1", "pat-p", "--out", plain, "--json")
 	if res.code != 0 || res.stderr != "" {
 		t.Errorf("--json alone: exit %d, standard error %q, want none", res.code, res.stderr)
 	}
 	text := filepath.Join(t.TempDir(), "text")
-	res = runCtx(context.Background(), p.env(), "download", "lab1", "pat-p", "--to", text, "--progress", "text")
+	res = runCtx(context.Background(), p.env(), "dataset", "download", "lab1", "pat-p", "--out", text, "--progress", "text")
 	if res.code != 0 || !strings.Contains(res.stderr, "12/12 files") {
 		t.Errorf("--progress text: exit %d, standard error %q", res.code, res.stderr)
 	}
@@ -198,7 +216,7 @@ func TestDownloadLimitRate(t *testing.T) {
 	r.fake.SetChunkSize(1000)
 	started := time.Now()
 	out := filepath.Join(t.TempDir(), "out")
-	if res := r.run("download", "lab1", "pat-p", "--to", out, "--parallel", "4", "--quiet"); res.code != 0 {
+	if res := r.run("dataset", "download", "lab1", "pat-p", "--out", out, "--parallel", "4", "--quiet"); res.code != 0 {
 		t.Fatalf("exit %d, standard error %q", res.code, res.stderr)
 	}
 	free := time.Since(started)
@@ -206,7 +224,7 @@ func TestDownloadLimitRate(t *testing.T) {
 
 	slow := filepath.Join(t.TempDir(), "slow")
 	started = time.Now()
-	res := r.run("download", "lab1", "pat-p", "--to", slow, "--parallel", "4", "--limit-rate", "20000", "--quiet", "--json")
+	res := r.run("dataset", "download", "lab1", "pat-p", "--out", slow, "--parallel", "4", "--limit-rate", "20000", "--quiet", "--json")
 	took := time.Since(started)
 	if res.code != 0 {
 		t.Fatalf("exit %d, standard error %q", res.code, res.stderr)
@@ -222,11 +240,11 @@ func TestDownloadLimitRate(t *testing.T) {
 		t.Logf("the unbounded download took %s", free)
 	}
 	for _, bad := range []string{"0", "-5", "10XiB"} {
-		if got := r.run("download", "lab1", "pat-p", "--to", slow, "--limit-rate", bad); got.code != 2 {
+		if got := r.run("dataset", "download", "lab1", "pat-p", "--out", slow, "--limit-rate", bad); got.code != 2 {
 			t.Errorf("--limit-rate %s: exit %d, want 2", bad, got.code)
 		}
 	}
-	if got := r.run("download", "lab1", "pat-p", "--to", filepath.Join(t.TempDir(), "x"), "--limit-rate", "10MiB/s", "--quiet"); got.code != 0 {
+	if got := r.run("dataset", "download", "lab1", "pat-p", "--out", filepath.Join(t.TempDir(), "x"), "--limit-rate", "10MiB/s", "--quiet"); got.code != 0 {
 		t.Errorf("--limit-rate 10MiB/s: exit %d, %q", got.code, got.stderr)
 	}
 }
@@ -247,7 +265,7 @@ func TestDownloadStoppedAndResumedWithASelectionFile(t *testing.T) {
 	base := t.TempDir()
 	out := filepath.Join(base, "out")
 	sel := filepath.Join(base, "selection.json")
-	args := []string{"download", "lab1", "pat-p", "--to", out, "--parallel", "4", "--selection", sel, "--quiet", "--json"}
+	args := []string{"dataset", "download", "lab1", "pat-p", "--out", out, "--parallel", "4", "--selection", sel, "--quiet", "--json"}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	stop := make(chan struct{})
@@ -372,12 +390,12 @@ func TestDownloadStoppedAndResumedWithASelectionFile(t *testing.T) {
 	if err := os.Remove(victim); err != nil {
 		t.Fatal(err)
 	}
-	rd = stdoutDoc(t, runCtx(context.Background(), p.env(), "download", "lab1", "--to", out, "--selection", sel, "--quiet", "--json"))
+	rd = stdoutDoc(t, runCtx(context.Background(), p.env(), "dataset", "download", "lab1", "--out", out, "--selection", sel, "--quiet", "--json"))
 	if rd["files"] != float64(1) || rd["skipped"] != float64(35) {
 		t.Errorf("resuming from the selection file alone: %v", rd)
 	}
 	checkTree(t, out, want)
-	if res := runCtx(context.Background(), p.env(), "download", "lab2", "--to", out, "--selection", sel); res.code != 2 || !strings.Contains(res.stderr, "made for tenant") {
+	if res := runCtx(context.Background(), p.env(), "dataset", "download", "lab2", "--out", out, "--selection", sel); res.code != 2 || !strings.Contains(res.stderr, "made for tenant") {
 		t.Errorf("a selection file of another tenant: exit %d, %q", res.code, res.stderr)
 	}
 }
@@ -394,7 +412,7 @@ func TestDownloadBagIt(t *testing.T) {
 	r := newArchiveRig(t)
 	seedArchive(r)
 	out := filepath.Join(t.TempDir(), "bag")
-	res := r.run("download", "lab1", "pat-a", "pat-b", "--to", out, "--layout", "bagit", "--parallel", "3")
+	res := r.run("dataset", "download", "lab1", "pat-a", "pat-b", "--out", out, "--layout", "bagit", "--parallel", "3")
 	expect(t, res, 0, "downloaded 5 files (4.1 KiB) to "+out+"; 0 already complete; 0 failed; BagIt bag written\n", "")
 	tree := readTree(t, out)
 	for _, name := range []string{"bagit.txt", "bag-info.txt", "manifest-sha256.txt", "tagmanifest-sha256.txt"} {
@@ -424,7 +442,7 @@ func TestDownloadBagIt(t *testing.T) {
 	}
 
 	// Run again over the finished bag: still a whole bag.
-	res = r.run("download", "lab1", "pat-a", "pat-b", "--to", out, "--layout", "bagit", "--json")
+	res = r.run("dataset", "download", "lab1", "pat-a", "pat-b", "--out", out, "--layout", "bagit", "--json")
 	if doc := document(t, res); doc["skipped"] != float64(5) || doc["layout"] != "bagit" {
 		t.Errorf("a rerun over a bag: %v", doc)
 	}
@@ -452,7 +470,7 @@ func TestDownloadBagIt(t *testing.T) {
 	damaged.AnnounceSHA256 = strings.Repeat("0", 64)
 	r.fake.AddSeries("lab1", &v1.Series{PatientLabel: "pat-d", StudyLabel: "stu-1", Label: "ser-1", InstanceCount: 2, ArchiveTime: timestamppb.New(fixedNow)}, damaged, inst("1.2.3.5.2", 300))
 	failed := filepath.Join(t.TempDir(), "failed")
-	if res := r.run("download", "lab1", "pat-d", "--to", failed, "--layout", "bagit"); res.code != 1 {
+	if res := r.run("dataset", "download", "lab1", "pat-d", "--out", failed, "--layout", "bagit"); res.code != 10 {
 		t.Errorf("a failed file in a bag: exit %d, %q", res.code, res.stderr)
 	}
 	for name := range readTree(t, failed) {

@@ -27,6 +27,7 @@ type guide struct {
 	ExitCodes    []guideExit    `json:"exitCodes"`
 	Values       string         `json:"values"`
 	Interactive  string         `json:"interactive"`
+	Repeat       string         `json:"repeat"`
 	GlobalFlags  []guideFlag    `json:"globalFlags"`
 	Commands     []guideCommand `json:"commands"`
 }
@@ -57,13 +58,28 @@ type guideFlag struct {
 // states them.
 var guideExitCodes = []guideExit{
 	{0, "done"},
-	{1, "failed"},
+	{1, "failed, an operation stopped by an interrupt among them"},
 	{2, "wrong usage"},
 	{3, "refused: not authenticated, or not allowed (a masked key asking for an original value among them)"},
 	{4, "not found"},
 	{5, "a state that forbids the change"},
 	{6, "a position that can no longer be answered"},
 	{7, "a bound of the server reached"},
+	{8, "already exists, or clashes with what is there (with --exists-ok: exists with other values)"},
+	{9, "unavailable: the server, or a database or storage it needs, does not answer now; a retry may help"},
+	{10, "data loss: archived data found missing or damaged; a person mends it, a retry does not"},
+}
+
+// exitCodesText is the part of the root's help that lists the exit codes,
+// one a line, made from guideExitCodes so the help and the agent guide never
+// disagree.
+func exitCodesText() string {
+	var b strings.Builder
+	b.WriteString("Exit codes:")
+	for _, e := range guideExitCodes {
+		fmt.Fprintf(&b, "\n  %2d  %s", e.Code, e.Meaning)
+	}
+	return b.String()
 }
 
 // The agent guide's fixed sentences: how --json is shaped, what a masked key
@@ -87,6 +103,30 @@ const (
 		`--yes skips that question and is required without a terminal (exit 2 otherwise, nothing sent); ` +
 		`--dry-run, where a command has it, says what it would do and sends nothing.`
 )
+
+// guideRepeat says how a script runs its creates again: the creates that
+// take --exists-ok, read from the tree so the list is this build's, and why
+// "key create" is not among them.
+func guideRepeat(root *cobra.Command) string {
+	var creates []string
+	var walk func(c *cobra.Command)
+	walk = func(c *cobra.Command) {
+		for _, sub := range c.Commands() {
+			if !GuideLists(sub) {
+				continue
+			}
+			if sub.Flags().Lookup("exists-ok") != nil {
+				creates = append(creates, strings.TrimPrefix(sub.CommandPath(), root.Name()+" "))
+			}
+			walk(sub)
+		}
+	}
+	walk(root)
+	return "To run a provisioning script again, give these creates --exists-ok: " + strings.Join(creates, ", ") +
+		". One already there with every value the command sets (its defaults included; secrets are not compared) exits 0; " +
+		"one with other values exits 8 naming them. key create has none: each run makes a new secret, " +
+		"so a key made again is never the same key; retry one with --idempotency-key."
+}
 
 // newAgentGuide builds "nopacs agent-guide".
 func (a *app) newAgentGuide() *cobra.Command {
@@ -117,7 +157,7 @@ in "guideVersion"; each command's --help says more.`,
 func buildGuide(root *cobra.Command) guide {
 	g := guide{
 		GuideVersion: AgentGuideVersion, Build: version.Get().String(),
-		JSON: guideJSON, ExitCodes: guideExitCodes, Values: guideValues, Interactive: guideInteractive,
+		JSON: guideJSON, ExitCodes: guideExitCodes, Values: guideValues, Interactive: guideInteractive, Repeat: guideRepeat(root),
 		GlobalFlags: flagsOf(root.PersistentFlags()), Commands: []guideCommand{},
 	}
 	var walk func(c *cobra.Command)
@@ -163,7 +203,7 @@ func flagsOf(fs *pflag.FlagSet) []guideFlag {
 func writeGuide(w io.Writer, g guide) error {
 	var b strings.Builder
 	fmt.Fprintf(&b, "nopacs agent guide, version %d (%s)\n\n", g.GuideVersion, g.Build)
-	fmt.Fprintf(&b, "JSON: %s\n\nValues: %s\n\nInteractive: %s\n\nExit codes:\n", g.JSON, g.Values, g.Interactive)
+	fmt.Fprintf(&b, "JSON: %s\n\nValues: %s\n\nInteractive: %s\n\nRepeat: %s\n\nExit codes:\n", g.JSON, g.Values, g.Interactive, g.Repeat)
 	for _, e := range g.ExitCodes {
 		fmt.Fprintf(&b, "  %d  %s\n", e.Code, e.Meaning)
 	}

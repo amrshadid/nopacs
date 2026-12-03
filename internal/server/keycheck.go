@@ -55,19 +55,20 @@ func SealKeyCheck(keys *secret.Keys, id string) (string, error) {
 
 // CheckKeyFile reports whether keys opens the key check stored as value
 // for the installation with this id. Any failure, whatever its cause (a
-// wrong key, a damaged or foreign value), is Conflict (exit 1) with
-// MessageWrongKeyFile: the remedy is the same, and the cause is not told.
+// wrong key, a damaged or foreign value), is Precondition (exit 5) with
+// MessageWrongKeyFile: the remedy is the same, putting the right file back
+// before starting again, and the cause is not told.
 func CheckKeyFile(keys *secret.Keys, id, value string) error {
 	sealed, err := base64.StdEncoding.DecodeString(value)
 	if err != nil {
-		return fault.Wrap(fault.Conflict, err, MessageWrongKeyFile)
+		return fault.Wrap(fault.Precondition, err, MessageWrongKeyFile)
 	}
 	plain, err := keys.Open(keyCheckContext, sealed)
 	if err != nil {
-		return fault.Wrap(fault.Conflict, err, MessageWrongKeyFile)
+		return fault.Wrap(fault.Precondition, err, MessageWrongKeyFile)
 	}
 	if subtle.ConstantTimeCompare(plain, []byte(id)) != 1 {
-		return fault.New(fault.Conflict, MessageWrongKeyFile)
+		return fault.New(fault.Precondition, MessageWrongKeyFile)
 	}
 	return nil
 }

@@ -2,8 +2,6 @@ package registry
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"log/slog"
 	"runtime/debug"
 	"sync"
@@ -12,6 +10,7 @@ import (
 
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/randid"
 	"github.com/amrshadid/nopacs/internal/secret"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -274,11 +273,7 @@ func New(cfg Config) (*Registry, error) {
 
 // randomID returns 128 random bits in hex: unique without coordination,
 // within master.MaxIDLength.
-func randomID() string {
-	var b [16]byte
-	_, _ = rand.Read(b[:]) // crypto/rand.Read never fails (Go 1.24).
-	return hex.EncodeToString(b[:])
-}
+func randomID() string { return randid.Hex(16) }
 
 // Store returns the store of the tenant named name, for one request. It is
 // on the path of every request: one atomic load of the map, one map read,

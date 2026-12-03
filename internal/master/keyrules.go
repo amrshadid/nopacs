@@ -172,9 +172,10 @@ func FindRotatedFrom(ctx context.Context, r RotationReader, id string, match fun
 	return "", nil
 }
 
-// RotationConflict returns the Conflict a rotation of old meets at now, or
-// nil: a key revoked, expired at now, or already rotated cannot be rotated,
-// so a lost or ended key makes no successor, and a key makes at most one.
+// RotationConflict returns the precondition failure a rotation of old meets
+// at now, or nil: a key revoked, expired at now, or already rotated cannot
+// be rotated, so a lost or ended key makes no successor, and a key makes at
+// most one.
 //
 // A suspended key can be rotated, by intent, and its successor is not
 // suspended: a restore suspends every key it brings back, and only the
@@ -185,11 +186,11 @@ func FindRotatedFrom(ctx context.Context, r RotationReader, id string, match fun
 func RotationConflict(old Key, now time.Time) error {
 	switch {
 	case !old.Revoked.IsZero():
-		return fault.New(fault.Conflict, "the key is revoked")
+		return fault.New(fault.Precondition, "the key is revoked")
 	case !old.Expires.IsZero() && !old.Expires.After(now):
-		return fault.New(fault.Conflict, "the key has expired")
+		return fault.New(fault.Precondition, "the key has expired")
 	case old.Successor != "":
-		return fault.New(fault.Conflict, "the key was already rotated; rotate its successor "+old.Successor)
+		return fault.New(fault.Precondition, "the key was already rotated; rotate its successor "+old.Successor)
 	}
 	return nil
 }

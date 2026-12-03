@@ -118,7 +118,7 @@ func TestWatchWebhookHealth(t *testing.T) {
 	r.fake.QueueEvent("lab1", &v1.Event{Cursor: "w1", Time: timestamppb.New(fixedNow), Type: v1.EventType_EVENT_TYPE_WEBHOOK_HEALTH,
 		Payload: &v1.Event_WebhookHealth{WebhookHealth: &v1.WebhookHealthChanged{Webhook: "platform", State: v1.WebhookState_WEBHOOK_STATE_PAUSED,
 			Reason: v1.WebhookReason_WEBHOOK_REASON_ATTEMPTS_RAN_OUT, LastCode: 503, ConsecutiveFailures: 10}}})
-	res := r.run("watch", "lab1", "--count", "1")
+	res := r.run("tenant", "watch", "lab1", "--count", "1")
 	if res.code != 0 || !strings.Contains(res.stdout, "webhook-health") ||
 		!strings.Contains(res.stdout, "webhook platform is paused (attempts ran out) after 10 failures in a row") {
 		t.Errorf("watch of a webhook_health event: %+v", res)

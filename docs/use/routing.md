@@ -92,7 +92,7 @@ A rule set is a JSON file (the API's `RuleSet`):
 nopacs route create lab1 scanner1 rules.json --activate
 nopacs route get lab1 scanner1                 # the version it runs
 nopacs route list lab1 scanner1                # every version, newest first
-nopacs route export lab1 scanner1 --to rules.json
+nopacs route export lab1 scanner1 --out rules.json
 nopacs route activate lab1 scanner1 2          # back to version 2; 0 runs none
 ```
 

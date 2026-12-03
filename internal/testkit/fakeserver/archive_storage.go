@@ -67,6 +67,10 @@ func (h storageHandler) CreateStorage(_ context.Context, req *v1.CreateStorageRe
 		return &v1.CreateStorageResponse{Storage: withoutSecret(proto.Clone(st).(*v1.Storage), st.GetS3() != nil), Test: test}, nil
 	}
 	stored := proto.Clone(st).(*v1.Storage)
+	if stored.GetTier() == v1.StorageTier_STORAGE_TIER_UNSPECIFIED {
+		// Read as online and answered so, as the contract says.
+		stored.Tier = v1.StorageTier_STORAGE_TIER_ONLINE
+	}
 	if s3 := stored.GetS3(); s3 != nil {
 		s.arch.secrets[k] = s3.GetSecretAccessKey()
 	}

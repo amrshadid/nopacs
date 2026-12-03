@@ -61,14 +61,14 @@ func TestQuarantineListAndShow(t *testing.T) {
 	}{
 		{nil, "q-label,q-large,q-rejected,q-released"},
 		{[]string{"--state", "rejected"}, "q-rejected"},
-		{[]string{"--reason", "too-large"}, "q-large"},
-		{[]string{"--reason", "label-conflict", "--state", "released"}, "q-released"},
+		{[]string{"--quarantine-reason", "too-large"}, "q-large"},
+		{[]string{"--quarantine-reason", "label-conflict", "--state", "released"}, "q-released"},
 		{[]string{"--reception", "rcp-1"}, "q-label"},
 		{[]string{"--study-uid", "1.2.3"}, "q-label"},
 		{[]string{"--sop-uid", "1.2.3.4"}, "q-label"},
 		{[]string{"--since", "90m"}, "q-label,q-large"},
 		{[]string{"--until", "2026-11-17T14:30:00+03:00"}, "q-large,q-rejected,q-released"},
-		{[]string{"--receiver", "other"}, ""},
+		{[]string{"--from-receiver", "other"}, ""},
 	} {
 		if got := ids(c.args...); got != c.want {
 			t.Errorf("quarantine list %v: %q, want %q", c.args, got, c.want)
@@ -119,8 +119,8 @@ func TestQuarantineListUsageErrors(t *testing.T) {
 	if res.code != 2 || res.stdout != "" || !strings.Contains(res.stderr, "--state \"kept\" is not one of: held, released, rejected") {
 		t.Errorf("a bad state: %+v", res)
 	}
-	res = r.run("quarantine", "list", "lab1", "--reason", "odd")
-	if res.code != 2 || !strings.Contains(res.stderr, "--reason \"odd\" is not one of: not-dicom, sop-class-not-accepted, too-large, bad-uid, bad-label, label-conflict, different-file, uid-elsewhere, storage-refused, read-back-mismatch, header-too-large, incoming-lost") {
+	res = r.run("quarantine", "list", "lab1", "--quarantine-reason", "odd")
+	if res.code != 2 || !strings.Contains(res.stderr, "--quarantine-reason \"odd\" is not one of: not-dicom, sop-class-not-accepted, too-large, bad-uid, bad-label, label-conflict, different-file, uid-elsewhere, storage-refused, read-back-mismatch, header-too-large, incoming-lost") {
 		t.Errorf("a bad reason: %+v", res)
 	}
 	if got := r.fake.Requests(); got != before {
@@ -244,7 +244,7 @@ func TestQuarantineNewReasons(t *testing.T) {
 		"ID        STATE  REASON            RECEIVER  RECEPTION  BYTES    QUARANTINED\n"+
 			"q-header  held   header too large  scanner1  -          3000000  2026-11-17 15:00:00 +03:00\n"+
 			"q-lost    held   incoming lost     scanner1  -          500      2026-11-17 14:00:00 +03:00\n", "")
-	if res := r.run("quarantine", "list", "lab1", "--reason", "incoming-lost", "--json"); !strings.Contains(res.stdout, `"id": "q-lost"`) || strings.Contains(res.stdout, "q-header") {
+	if res := r.run("quarantine", "list", "lab1", "--quarantine-reason", "incoming-lost", "--json"); !strings.Contains(res.stdout, `"id": "q-lost"`) || strings.Contains(res.stdout, "q-header") {
 		t.Errorf("the filter --reason incoming-lost: %+v", res)
 	}
 	if res := r.run("quarantine", "show", "lab1", "q-header"); !strings.Contains(res.stdout, "Reason:           header too large\n  limit:          1048576\n") {
@@ -256,10 +256,10 @@ func TestQuarantineNewReasons(t *testing.T) {
 	if res := r.run("quarantine", "release", "lab1", "q-header"); res.code != 0 || !strings.Contains(res.stdout, "(it was quarantined: header too large)") {
 		t.Errorf("release of a header-too-large file: %+v", res)
 	}
-	offered := runWith(nil, "__complete", "quarantine", "list", "lab1", "--reason", "").stdout
+	offered := runWith(nil, "__complete", "quarantine", "list", "lab1", "--quarantine-reason", "").stdout
 	for _, want := range []string{"header-too-large\n", "incoming-lost\n"} {
 		if !strings.Contains(offered, want) {
-			t.Errorf("--reason completion does not offer %q:\n%s", want, offered)
+			t.Errorf("--quarantine-reason completion does not offer %q:\n%s", want, offered)
 		}
 	}
 }
@@ -321,7 +321,7 @@ func TestArchiveCommandsComplete(t *testing.T) {
 		want []string
 	}{
 		{[]string{"quarantine", "list", "lab1", "--state", ""}, []string{"held", "released", "rejected"}},
-		{[]string{"quarantine", "list", "lab1", "--reason", ""}, []string{"not-dicom", "sop-class-not-accepted", "too-large"}},
+		{[]string{"quarantine", "list", "lab1", "--quarantine-reason", ""}, []string{"not-dicom", "sop-class-not-accepted", "too-large"}},
 		{[]string{"reception", "list", "lab1", "--step", ""}, []string{"receiving", "complete"}},
 		{[]string{"storage", "add", "lab1", "x", "--type", ""}, []string{"dir", "s3"}},
 	} {

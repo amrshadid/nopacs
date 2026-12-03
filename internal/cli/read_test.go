@@ -77,10 +77,10 @@ func TestCatalogCommands(t *testing.T) {
 	if got := r.run("catalog", "patients", "lab1", "--order", "alphabetical"); got.code != 2 || !strings.Contains(got.stderr, "--order \"alphabetical\" is not one of: newest, label, study-date, series-description") {
 		t.Errorf("a bad order: %d %q", got.code, got.stderr)
 	}
-	if got := r.run("catalog", "patients", "lab1", "--from", "2026-11-17", "--to", "2026-11-16"); got.code != 2 || !strings.Contains(got.stderr, "--to must be after --from") {
+	if got := r.run("catalog", "patients", "lab1", "--since", "2026-11-17", "--until", "2026-11-16"); got.code != 2 || !strings.Contains(got.stderr, "--until must be after --since") {
 		t.Errorf("a reversed span: %d %q", got.code, got.stderr)
 	}
-	if got := r.run("catalog", "patients", "lab1", "--from", "30d", "--to", "2h", "--json"); !strings.Contains(got.stdout, `"pat-a"`) || strings.Contains(got.stdout, `"pat-b"`) {
+	if got := r.run("catalog", "patients", "lab1", "--since", "30d", "--until", "2h", "--json"); !strings.Contains(got.stdout, `"pat-a"`) || strings.Contains(got.stdout, `"pat-b"`) {
 		t.Errorf("a span of time:\n%s", got.stdout)
 	}
 
@@ -236,7 +236,7 @@ func TestDownload(t *testing.T) {
 	r.fake.SetChunkSize(300)
 	out := filepath.Join(t.TempDir(), "out")
 
-	res := r.run("download", "lab1", "pat-a", "--to", out)
+	res := r.run("dataset", "download", "lab1", "pat-a", "--out", out)
 	expect(t, res, 0, "downloaded 4 files (4.0 KiB) to "+out+"; 0 already complete; 0 failed\n", "")
 	tree := readTree(t, out)
 	for path, want := range map[string]*fakeserver.Instance{
@@ -258,7 +258,7 @@ func TestDownload(t *testing.T) {
 	}
 
 	before := len(r.fake.ReadFilesRequests())
-	res = r.run("download", "lab1", "pat-a", "--to", out, "--json")
+	res = r.run("dataset", "download", "lab1", "pat-a", "--out", out, "--json")
 	doc := document(t, res)
 	if doc["files"] != float64(0) || doc["skipped"] != float64(4) || doc["bytes"] != float64(0) || len(doc["failed"].([]any)) != 0 {
 		t.Errorf("a rerun: %v", doc)
@@ -269,7 +269,7 @@ func TestDownload(t *testing.T) {
 	}
 
 	one := filepath.Join(t.TempDir(), "one")
-	expect(t, r.run("download", "lab1", "pat-b/stu-1/ser-1", "--to", one, "--quiet"), 0, "downloaded 1 files (100 B) to "+one+"; 0 already complete; 0 failed\n", "")
+	expect(t, r.run("dataset", "download", "lab1", "pat-b/stu-1/ser-1", "--out", one, "--quiet"), 0, "downloaded 1 files (100 B) to "+one+"; 0 already complete; 0 failed\n", "")
 	if got := readTree(t, one); len(got) != 1 || !bytes.Equal(got["pat-b/stu-1/ser-1/1.2.3.4.1.dcm"], inst("1.2.3.4.1", 100).Data) {
 		t.Errorf("a series: %v", got)
 	}
@@ -277,10 +277,10 @@ func TestDownload(t *testing.T) {
 		args []string
 		code int
 	}{
-		{[]string{"download", "lab1", "pat-a"}, 2},
-		{[]string{"download", "lab1", "../x", "--to", one}, 2},
-		{[]string{"download", "lab1", "pat-a//x", "--to", one}, 2},
-		{[]string{"download", "lab1", "nobody", "--to", one}, 4},
+		{[]string{"dataset", "download", "lab1", "pat-a"}, 2},
+		{[]string{"dataset", "download", "lab1", "../x", "--out", one}, 2},
+		{[]string{"dataset", "download", "lab1", "pat-a//x", "--out", one}, 2},
+		{[]string{"dataset", "download", "lab1", "nobody", "--out", one}, 4},
 	} {
 		if got := r.run(c.args...); got.code != c.code {
 			t.Errorf("%v: exit %d, want %d (%q)", c.args, got.code, c.code, got.stderr)
@@ -313,7 +313,7 @@ func TestDownloadResumes(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "1.2.3.1.2.dcm.part.sha256"), []byte(sum(whole.Data)+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	res := r.run("download", "lab1", "pat-a/stu-1/ser-1", "--to", out, "--json")
+	res := r.run("dataset", "download", "lab1", "pat-a/stu-1/ser-1", "--out", out, "--json")
 	doc := document(t, res)
 	if doc["files"] != float64(1) || doc["skipped"] != float64(1) || doc["resumed"] != float64(1) || doc["bytes"] != float64(800) {
 		t.Errorf("a resumed download: %v", doc)
@@ -349,8 +349,8 @@ func TestDownloadResumes(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(baddir, "1.2.3.3.1.dcm.part.sha256"), []byte(sum(inst("1.2.3.3.1", 1096).Data)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	res = r.run("download", "lab1", "pat-a/stu-2", "--to", bad)
-	if res.code != 1 || !strings.Contains(res.stderr, "1.2.3.3.1.dcm") || !strings.Contains(res.stderr, "SHA-256") {
+	res = r.run("dataset", "download", "lab1", "pat-a/stu-2", "--out", bad)
+	if res.code != 10 || !strings.Contains(res.stderr, "1.2.3.3.1.dcm") || !strings.Contains(res.stderr, "SHA-256") {
 		t.Errorf("a damaged partial copy: exit %d, %q", res.code, res.stderr)
 	}
 	if got := readTree(t, bad); len(got) != 0 {
@@ -362,7 +362,7 @@ func TestDownloadResumes(t *testing.T) {
 	r.fake.DropReadFilesAfter(1)
 	again := filepath.Join(t.TempDir(), "again")
 	before := len(r.fake.ReadFilesRequests())
-	expect(t, r.run("download", "lab1", "pat-a", "--to", again), 0, "downloaded 4 files (4.0 KiB) to "+again+"; 0 already complete; 0 failed\n", "")
+	expect(t, r.run("dataset", "download", "lab1", "pat-a", "--out", again), 0, "downloaded 4 files (4.0 KiB) to "+again+"; 0 already complete; 0 failed\n", "")
 	reqs := r.fake.ReadFilesRequests()[before:]
 	if len(reqs) < 3 || reqs[len(reqs)-1].GetStartAfter().GetInstanceId() != "1.2.3.1.1" {
 		t.Errorf("the stream was reopened with %v, want a start after the first instance", reqs)
@@ -392,7 +392,7 @@ func TestDownloadResumesTheFirstFileByRangeAlone(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "1.2.3.1.1.dcm.part.sha256"), []byte(sum(first.Data)+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	doc := document(t, r.run("download", "lab1", "pat-a", "--to", out, "--json"))
+	doc := document(t, r.run("dataset", "download", "lab1", "pat-a", "--out", out, "--json"))
 	if doc["files"] != float64(4) || doc["resumed"] != float64(1) || doc["bytes"] != float64(4096-300) {
 		t.Errorf("a download resumed at its first file: %v", doc)
 	}
@@ -420,8 +420,8 @@ func TestDownloadFailsClosed(t *testing.T) {
 	damaged.AnnounceSHA256 = strings.Repeat("0", 64)
 	r.fake.AddSeries("lab1", &v1.Series{PatientLabel: "pat-d", StudyLabel: "stu-1", Label: "ser-1", InstanceCount: 2, ArchiveTime: timestamppb.New(fixedNow)}, damaged, inst("1.2.3.5.2", 300))
 	out := filepath.Join(t.TempDir(), "out")
-	res := r.run("download", "lab1", "pat-d", "--to", out)
-	if res.code != 1 || !strings.Contains(res.stderr, filepath.FromSlash("pat-d/stu-1/ser-1/1.2.3.5.1.dcm")) || !strings.Contains(res.stdout, "1 failed") {
+	res := r.run("dataset", "download", "lab1", "pat-d", "--out", out)
+	if res.code != 10 || !strings.Contains(res.stderr, filepath.FromSlash("pat-d/stu-1/ser-1/1.2.3.5.1.dcm")) || !strings.Contains(res.stdout, "1 failed") {
 		t.Errorf("a file that does not match: exit %d\nstdout %q\nstderr %q", res.code, res.stdout, res.stderr)
 	}
 	if got := readTree(t, out); len(got) != 1 || got["pat-d/stu-1/ser-1/1.2.3.5.2.dcm"] == nil {
@@ -430,7 +430,7 @@ func TestDownloadFailsClosed(t *testing.T) {
 
 	parent := t.TempDir()
 	r.fake.AddSeries("lab1", &v1.Series{PatientLabel: "pat-e", StudyLabel: "..", Label: "ser-1", InstanceCount: 1, ArchiveTime: timestamppb.New(fixedNow)}, inst("1.2.3.6.1", 10))
-	res = r.run("download", "lab1", "pat-e", "--to", filepath.Join(parent, "out"))
+	res = r.run("dataset", "download", "lab1", "pat-e", "--out", filepath.Join(parent, "out"))
 	if res.code == 0 || !strings.Contains(res.stderr, "not a label") {
 		t.Errorf("a name with dots: exit %d, %q", res.code, res.stderr)
 	}
@@ -466,7 +466,7 @@ func TestDownloadContinuesOnlyItsOwnFile(t *testing.T) {
 			}
 		}
 		before := len(r.fake.SeenRequests())
-		doc := document(t, r.run("download", "lab1", "pat-a/stu-1/ser-1", "--to", out, "--json"))
+		doc := document(t, r.run("dataset", "download", "lab1", "pat-a/stu-1/ser-1", "--out", out, "--json"))
 		if doc["files"] != float64(2) || doc["resumed"] != float64(0) || doc["failures"] != nil {
 			t.Errorf("a .part with %s record: %v", name, doc)
 		}
@@ -495,8 +495,8 @@ func TestDownloadStopsAFileThatRunsLong(t *testing.T) {
 	long.AnnounceLength = 100
 	r.fake.AddSeries("lab1", &v1.Series{PatientLabel: "pat-f", StudyLabel: "stu-1", Label: "ser-1", InstanceCount: 2, ArchiveTime: timestamppb.New(fixedNow)}, long, inst("1.2.3.7.2", 300))
 	out := filepath.Join(t.TempDir(), "out")
-	res := r.run("download", "lab1", "pat-f", "--to", out)
-	if res.code != 1 || !strings.Contains(res.stderr, "1.2.3.7.1.dcm") || !strings.Contains(res.stderr, "more than the 100 bytes announced") {
+	res := r.run("dataset", "download", "lab1", "pat-f", "--out", out)
+	if res.code != 10 || !strings.Contains(res.stderr, "1.2.3.7.1.dcm") || !strings.Contains(res.stderr, "more than the 100 bytes announced") {
 		t.Errorf("a file longer than announced: exit %d\nstdout %q\nstderr %q", res.code, res.stdout, res.stderr)
 	}
 	if got := readTree(t, out); len(got) != 1 || got["pat-f/stu-1/ser-1/1.2.3.7.2.dcm"] == nil {
@@ -515,8 +515,8 @@ func TestDownloadStopsAFileThatRunsLong(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "1.2.3.7.1.dcm.part.sha256"), []byte(sum(long.Data)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	res = r.run("download", "lab1", "pat-f", "--to", again)
-	if res.code != 1 || !strings.Contains(res.stderr, "more than the 100 bytes announced") {
+	res = r.run("dataset", "download", "lab1", "pat-f", "--out", again)
+	if res.code != 10 || !strings.Contains(res.stderr, "more than the 100 bytes announced") {
 		t.Errorf("a range longer than announced: exit %d\nstdout %q\nstderr %q", res.code, res.stdout, res.stderr)
 	}
 	if got := readTree(t, again); len(got) != 1 || got["pat-f/stu-1/ser-1/1.2.3.7.2.dcm"] == nil {

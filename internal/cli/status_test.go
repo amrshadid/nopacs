@@ -65,7 +65,7 @@ func TestWatch(t *testing.T) {
 		Payload: &v1.Event_SenderHealth{SenderHealth: &v1.SenderHealthChanged{Sender: "pacs",
 			Health: &v1.SenderHealth{State: v1.SenderState_SENDER_STATE_UP, Since: timestamppb.New(fixedNow)}}}})
 
-	res := r.run("watch", "lab1", "--count", "2")
+	res := r.run("tenant", "watch", "lab1", "--count", "2")
 	lines := strings.Split(strings.TrimRight(res.stdout, "\n"), "\n")
 	if res.code != 0 || len(lines) != 2 {
 		t.Fatalf("watch --count 2: %+v", res)
@@ -78,14 +78,14 @@ func TestWatch(t *testing.T) {
 	}
 
 	r.fake.QueueEvent("lab1", jobStep("job_1", v1.JobState_JOB_STATE_DONE, counts(10, 10, 0, 0)))
-	js := r.run("watch", "lab1", "--count", "1", "--type", "job-step", "--json")
+	js := r.run("tenant", "watch", "lab1", "--count", "1", "--type", "job-step", "--json")
 	if js.code != 0 || !strings.Contains(js.stdout, `"cursor": "e-job_1-JOB_STATE_DONE"`) {
 		t.Errorf("watch --json: %+v", js)
 	}
-	if res := r.run("watch", "lab1", "--type", "everything"); res.code != 2 || res.stdout != "" {
+	if res := r.run("tenant", "watch", "lab1", "--type", "everything"); res.code != 2 || res.stdout != "" {
 		t.Errorf("an unknown type: %+v", res)
 	}
-	if res := r.run("watch", "lab1", "--count", "-1"); res.code != 2 {
+	if res := r.run("tenant", "watch", "lab1", "--count", "-1"); res.code != 2 {
 		t.Errorf("a negative count: %+v", res)
 	}
 }

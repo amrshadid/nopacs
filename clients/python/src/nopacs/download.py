@@ -70,7 +70,7 @@ def download_series(
 
     A series is downloaded whole each time: a call that failed is made again.
     Whole studies and patients, resuming, and a BagIt bag are the
-    ``nopacs download`` command's.
+    ``nopacs dataset download`` command's.
 
     Args:
         client: a nopacs.Client holding a key with the reader role on the tenant.

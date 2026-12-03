@@ -5,7 +5,7 @@
 A platform built on NoPACs (a pipeline, a viewer's index, a research
 database) wants to hear of what happens in a tenant without holding a stream
 open. A *webhook* delivers each event of the tenant's feed, the same events
-`nopacs watch` follows, to a URL the platform serves, as one HTTP `POST`.
+`nopacs tenant watch` follows, to a URL the platform serves, as one HTTP `POST`.
 
 - **In order, one at a time, at least once.** A webhook keeps its own place in
   the feed, in the tenant's database, and moves it only after the platform
@@ -205,7 +205,7 @@ place of a tenant; only an admin on the installation makes, changes or reads the
 ```sh
 nopacs webhook create @installation platform https://platform.lab.example/nopacs-admin \
     --type key-changed --type grant-changed > platform-admin.secret
-nopacs watch --installation        # the same feed, followed in a terminal
+nopacs tenant watch --installation        # the same feed, followed in a terminal
 ```
 
 The feed holds:

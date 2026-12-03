@@ -29,7 +29,7 @@ func (a *app) createSendBatch(ctx context.Context, cmd *cobra.Command, args []st
 	}
 	b := &v1.SendBatchJob{Sender: sender, Query: search, Level: level}
 	if file != "" {
-		refs, err := a.readRefsFile(file)
+		refs, err := a.readTargetsFile(file)
 		if err != nil {
 			return err
 		}

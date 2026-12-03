@@ -51,8 +51,8 @@ func pagesFeeds() map[topic]helpPage {
 				{"ctrl+p", "pauses the feed; ctrl+p again follows on from where it stopped"},
 			},
 			cmds: []keyHelp{
-				cmd("nopacs watch --installation", "follow the installation's feed, a line an event"),
-				cmd("nopacs watch --installation --type key-changed --json", "one kind of event, as JSON documents"),
+				cmd("nopacs tenant watch --installation", "follow the installation's feed, a line an event"),
+				cmd("nopacs tenant watch --installation --type key-changed --json", "one kind of event, as JSON documents"),
 				cmd("nopacs audit list --key-id <id>", "the entries of the key that acted"),
 				cmd("nopacs webhook create @installation <name> <url>", "deliver the installation's feed to a platform"),
 			},
@@ -69,8 +69,8 @@ func pagesFeeds() map[topic]helpPage {
 				{"esc", "leaves the links; they stay valid until they end"},
 			},
 			cmds: []keyHelp{
-				cmd("nopacs link <tenant> <patient>/<study>/<series>", "a link for each instance of a series"),
-				cmd("nopacs link <tenant> <patient>/<study>/<series> --instance ID --lifetime 5m", "one instance's link, for five minutes"),
+				cmd("nopacs series link <tenant> <patient>/<study>/<series>", "a link for each instance of a series"),
+				cmd("nopacs series link <tenant> <patient>/<study>/<series> --instance ID --lifetime 5m", "one instance's link, for five minutes"),
 			},
 			more: "docs/use/links.md",
 		},

@@ -4,12 +4,14 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/cli/client"
 	"github.com/amrshadid/nopacs/internal/cli/output"
 	"github.com/amrshadid/nopacs/internal/cli/pixeltemplate"
 	"github.com/amrshadid/nopacs/internal/fault"
@@ -144,6 +146,7 @@ role on the tenant; refused to a masked key.`,
 // newTemplateCreate builds "deid template create".
 func (a *app) newTemplateCreate() *cobra.Command {
 	var idempotencyKey string
+	var existsOk bool
 	var f templateFlags
 	cmd := &cobra.Command{
 		Use:     "create <tenant> --manufacturer M --model M --rows N --columns N --rect x,y,w,h...",
@@ -155,8 +158,9 @@ image of that manufacturer, model and size (and SOP class, when given). Each
 from-right and from-bottom after the four numbers to measure x from the right
 edge and y from the bottom. A template holds 1 to 64 rectangles, each inside the
 image. A device, size, SOP class and station the tenant already has a template
-for is refused (exit 5): change it with "update". Needs the admin role on the
-tenant.`,
+for is refused (exit 5): change it with "update"; with --exists-ok, one that
+holds these same rectangles answers and exits 0, and one that holds others
+exits 8. Needs the admin role on the tenant.`,
 		Example: `  nopacs deid template create lab1 --manufacturer "ACME Imaging" --model "Scan One" --rows 480 --columns 640 \
       --rect 0,0,640,40 --rect 10,10,120,20,from-right,from-bottom`,
 		Args: exactArgs(1),
@@ -165,12 +169,74 @@ tenant.`,
 			if err != nil {
 				return err
 			}
-			return a.addTemplates(ctx, cmd, args[0], []*v1.PixelTemplate{t})
+			if !existsOk {
+				return a.addTemplates(ctx, cmd, args[0], []*v1.PixelTemplate{t})
+			}
+			c, closeClient, err := a.open(cmd)
+			if err != nil {
+				return err
+			}
+			defer closeClient()
+			// The template is looked for before it is sent: the server refuses
+			// a second template of a device as a precondition failure, which
+			// --exists-ok never reads as "it exists", so the comparison is made
+			// first and a template of other rectangles is refused as a conflict.
+			res := &v1.CreatePixelTemplatesResponse{}
+			have, err := findTemplate(ctx, c, cmd, args[0], t)
+			switch {
+			case err == nil:
+				if diff := differs(withDefaults(t).ProtoReflect(), have.ProtoReflect(), ""); len(diff) > 0 {
+					sort.Strings(diff)
+					return fault.New(fault.Conflict, fmt.Sprintf("%s: already exists with other values: %s", what(cmd), strings.Join(diff, ", ")))
+				}
+			case fault.KindOf(err) == fault.NotFound:
+				res, err = call(ctx, c, cmd, func(ctx context.Context) (*v1.CreatePixelTemplatesResponse, error) {
+					return c.Deid.CreatePixelTemplates(ctx, &v1.CreatePixelTemplatesRequest{Tenant: args[0], Templates: []*v1.PixelTemplate{t}, IdempotencyKey: idempotencyKey})
+				})
+				if err != nil {
+					return err
+				}
+			default:
+				return err
+			}
+			return messageOut(a, res, func(w io.Writer) error {
+				if res.GetAdded() == 0 {
+					_, err := fmt.Fprintf(w, "tenant %s already has this template\n", output.Clean(args[0]))
+					return err
+				}
+				_, err := fmt.Fprintf(w, "%d pixel templates added to tenant %s\n", res.GetAdded(), output.Clean(args[0]))
+				return err
+			})
 		}),
 	}
 	f.add(cmd)
 	addIdempotencyKeyFlag(cmd, &idempotencyKey)
+	addExistsOK(cmd, &existsOk)
 	return cmd
+}
+
+// findTemplate reads the tenant's template of the same device, size, SOP
+// class and station as t, which is what a template is known by: none is
+// not found.
+func findTemplate(ctx context.Context, c *client.Client, cmd *cobra.Command, tenantName string, t *v1.PixelTemplate) (*v1.PixelTemplate, error) {
+	token := ""
+	for {
+		page, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.ListPixelTemplatesResponse, error) {
+			return c.Deid.ListPixelTemplates(ctx, &v1.ListPixelTemplatesRequest{Tenant: tenantName, PageSize: maxPageSize, PageToken: token})
+		})
+		if err != nil {
+			return nil, err
+		}
+		for _, h := range page.GetTemplates() {
+			if h.GetManufacturer() == t.GetManufacturer() && h.GetModel() == t.GetModel() && h.GetRows() == t.GetRows() &&
+				h.GetColumns() == t.GetColumns() && h.GetSopClass() == t.GetSopClass() && h.GetStation() == t.GetStation() {
+				return h, nil
+			}
+		}
+		if token = page.GetNextPageToken(); token == "" {
+			return nil, fault.New(fault.NotFound, "the tenant has no template of that device, size, SOP class and station")
+		}
+	}
 }
 
 // addTemplates sends templates and says how many were stored.

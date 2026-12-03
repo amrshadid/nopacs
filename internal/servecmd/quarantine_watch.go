@@ -11,7 +11,7 @@ import (
 
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/obs"
-	"github.com/amrshadid/nopacs/internal/server"
+	"github.com/amrshadid/nopacs/internal/randid"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -248,7 +248,7 @@ func (r *quarantineWatches) watch(w *tenantWork, name string, st tenantDB, log *
 	}
 	values := w.values.OnTenant(st)
 	q, err := newQuarantineWatch(quarantineConfig{Tenant: name, Aging: st.QuarantineAging, WarnAge: values.QuarantineWarnAge,
-		WarnBytes: values.QuarantineWarnBytes, Append: events.AppendEvents, Now: w.now, NewID: server.NewID,
+		WarnBytes: values.QuarantineWarnBytes, Append: events.AppendEvents, Now: w.now, NewID: randid.ID,
 		Interval: r.interval, Log: log, Wake: func() {
 			if w.wakeFeed != nil {
 				w.wakeFeed(name)

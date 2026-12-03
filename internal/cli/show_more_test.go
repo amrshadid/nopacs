@@ -180,7 +180,7 @@ func TestWatchRetentionDue(t *testing.T) {
 	r := jobRig(t)
 	r.fake.QueueEvent("lab1", &v1.Event{Cursor: "d1", Time: timestamppb.New(fixedNow), Type: v1.EventType_EVENT_TYPE_RETENTION_DUE,
 		Payload: &v1.Event_RetentionDue{RetentionDue: &v1.RetentionDue{PatientLabel: "pat-01", StudyLabel: "stu-01", Rule: "trial7"}}})
-	res := r.run("watch", "lab1", "--type", "retention-due", "--count", "1")
+	res := r.run("tenant", "watch", "lab1", "--type", "retention-due", "--count", "1")
 	if res.code != 0 || !strings.Contains(res.stdout, "retention-due") || !strings.Contains(res.stdout, "study pat-01/stu-01 is due under retention rule trial7") {
 		t.Errorf("watch of a retention_due event: %+v", res)
 	}

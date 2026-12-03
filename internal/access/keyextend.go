@@ -21,7 +21,7 @@ const MaxKeyGrants = 100
 // the key's present one and no later than maxLifetime from now (the
 // installation's key.max-lifetime), or it is Invalid. A key that never
 // expires, has expired, was revoked or was already rotated has nothing to
-// extend and is Conflict: an extension must not bring a key back that
+// extend and is Precondition: an extension must not bring a key back that
 // stopped. An unknown id is NotFound. The audit entry names the key, the new
 // end and the one replaced.
 func (a *Access) ExtendKey(ctx context.Context, d Decision, id string, expires time.Time, maxLifetime time.Duration) (master.Key, error) {
@@ -55,13 +55,13 @@ func (a *Access) ExtendKey(ctx context.Context, d Decision, id string, expires t
 	now := entry.Time
 	switch {
 	case !k.Revoked.IsZero():
-		err = fault.New(fault.Conflict, "the key is revoked")
+		err = fault.New(fault.Precondition, "the key is revoked")
 	case k.Successor != "":
-		err = fault.New(fault.Conflict, "the key was rotated: extend its successor")
+		err = fault.New(fault.Precondition, "the key was rotated: extend its successor")
 	case k.Expires.IsZero():
-		err = fault.New(fault.Conflict, "the key never expires, so it has no end to extend")
+		err = fault.New(fault.Precondition, "the key never expires, so it has no end to extend")
 	case !k.Expires.After(now):
-		err = fault.New(fault.Conflict, "the key has expired: renew it with a rotation instead")
+		err = fault.New(fault.Precondition, "the key has expired: renew it with a rotation instead")
 	case !expires.After(k.Expires):
 		err = fault.New(fault.Invalid, "expire_time must be later than the key's present end, "+k.Expires.UTC().Format(time.RFC3339))
 	case expires.After(now.Add(maxLifetime)):

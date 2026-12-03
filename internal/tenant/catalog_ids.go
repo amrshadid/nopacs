@@ -2,12 +2,11 @@ package tenant
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/base32"
 	"errors"
 
 	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/randid"
 )
 
 // The stable ids of the catalog's patients, studies and series. A label
@@ -42,19 +41,10 @@ const MaxCatalogIDLength = 4 + IDRandomLength
 // (a patient merged into one that was merged since).
 const MaxMergeSteps = 64
 
-// idEncoding is lowercase base32 without padding: 10 random bytes are
-// exactly 16 characters, each a letter or a digit 2 to 7, which a URL, a
-// file name and a shell word all take as they are.
-var idEncoding = base32.NewEncoding("abcdefghijklmnopqrstuvwxyz234567").WithPadding(base32.NoPadding)
-
-// newID returns a new id of the kind prefix: 80 bits from the operating
-// system's random source, which never fails on the systems the archive runs
-// on (crypto/rand.Read panics rather than answer bytes that are not random).
-func newID(prefix string) string {
-	var b [IDRandomLength * 5 / 8]byte
-	_, _ = rand.Read(b[:])
-	return prefix + idEncoding.EncodeToString(b[:])
-}
+// newID returns a new id of the kind prefix: 80 random bits, exactly
+// IDRandomLength characters of randid.Alphabet, which a URL, a file name and
+// a shell word all take as they are.
+func newID(prefix string) string { return prefix + randid.Base32(IDRandomLength*5/8) }
 
 // NewPatientID returns a new patient id.
 func NewPatientID() string { return newID(PatientIDPrefix) }

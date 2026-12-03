@@ -11,31 +11,7 @@ import (
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/cli/output"
-	"github.com/amrshadid/nopacs/internal/fault"
 )
-
-// editChanges reads --set Tag=Value and --remove Tag as an edit's changes,
-// each set first, in the order given.
-func editChanges(set, remove []string) ([]*v1.EditChange, error) {
-	var out []*v1.EditChange
-	for _, s := range set {
-		k, v, ok := strings.Cut(s, "=")
-		if !ok || strings.TrimSpace(k) == "" {
-			return nil, fault.New(fault.Invalid, fmt.Sprintf("--set %q is not Tag=Value", output.Clean(s)))
-		}
-		out = append(out, &v1.EditChange{Attribute: strings.TrimSpace(k), Value: v})
-	}
-	for _, k := range remove {
-		if strings.TrimSpace(k) == "" {
-			return nil, fault.New(fault.Invalid, "--remove names an attribute")
-		}
-		out = append(out, &v1.EditChange{Attribute: strings.TrimSpace(k), Remove: true})
-	}
-	if len(out) == 0 {
-		return nil, fault.New(fault.Invalid, "name what to change with --set Tag=Value or --remove Tag")
-	}
-	return out, nil
-}
 
 // editAttributeText writes what one change does to one instance.
 func editAttributeText(a *v1.EditPreviewAttribute, show bool) string {
@@ -109,7 +85,7 @@ holds only while the target is unchanged. A masked key is refused.`,
 			if err := checkReason(reason); err != nil {
 				return err
 			}
-			changes, err := editChanges(set, remove)
+			changes, err := output.EditChanges(set, remove, "--set", "--remove")
 			if err != nil {
 				return err
 			}

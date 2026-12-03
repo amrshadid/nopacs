@@ -61,7 +61,7 @@ func pagesCare() map[topic]helpPage {
 				cmd("nopacs replica list <tenant>", "the replicas"),
 				cmd("nopacs replica attach <tenant> <storage> --primary NAME", "attach one"),
 				cmd("nopacs replica verify <tenant> <storage>", "compare a random sample with the primary"),
-				cmd("nopacs repair <tenant> <storage> --all", "repair what a scrub found"),
+				cmd("nopacs replica repair <tenant> <storage> --all", "repair what a scrub found"),
 			},
 			more: "docs/operate/replicas.md",
 		},
@@ -87,7 +87,7 @@ func pagesCare() map[topic]helpPage {
 			cmds: []keyHelp{
 				cmd("nopacs job scrub <tenant> [--storage NAME]", "start a scrub"),
 				cmd("nopacs job findings <tenant>", "list what it found"),
-				cmd("nopacs repair <tenant> <storage> --finding ID", "repair one finding"),
+				cmd("nopacs replica repair <tenant> <storage> --finding ID", "repair one finding"),
 			},
 			more: "docs/operate/scrub-coverage.md",
 		},
@@ -126,7 +126,7 @@ func pagesCare() map[topic]helpPage {
 			},
 			cmds: []keyHelp{
 				cmd("nopacs correction list <tenant>", "the corrections"),
-				cmd("nopacs correction relabel <tenant> <patient> --to LABEL --reason TEXT --preview", "see one before doing it"),
+				cmd("nopacs correction relabel <tenant> <patient> --label LABEL --reason TEXT --preview", "see one before doing it"),
 				cmd("nopacs correction undo <tenant> <id> --reason TEXT", "undo one"),
 			},
 			more: "docs/use/correcting.md",

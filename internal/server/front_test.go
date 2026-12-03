@@ -27,6 +27,7 @@ import (
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
 	"github.com/amrshadid/nopacs/internal/access"
 	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/randid"
 	"github.com/amrshadid/nopacs/internal/secret"
 	"github.com/amrshadid/nopacs/internal/server"
 	"github.com/amrshadid/nopacs/internal/testkit/servertest"
@@ -96,7 +97,7 @@ func badCredentials(t *testing.T, e *env) []badCredential {
 		t.Fatal(err)
 	}
 	entry := func() master.AuditEntry {
-		return master.AuditEntry{ID: server.NewID(), Time: now, Method: "test", Outcome: master.OutcomeDone}
+		return master.AuditEntry{ID: randid.ID(), Time: now, Method: "test", Outcome: master.OutcomeDone}
 	}
 	if err := e.master.CreateKey(e.ctx, master.Key{ID: expired.ID, Hash: expired.Hash[:], Holder: "test", Created: now.Add(-2 * time.Hour), Expires: now.Add(-time.Hour)}, entry(), master.LocalOperator()); err != nil {
 		t.Fatal(err)

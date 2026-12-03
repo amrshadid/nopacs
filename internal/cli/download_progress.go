@@ -21,6 +21,8 @@ type downloadReporter interface {
 	failure(message string)
 	// throttled tells that the server refused a stream and the download waits.
 	throttled(wait time.Duration, streams int)
+	// plan tells what the set holds, before the first byte is fetched.
+	plan(download.Plan)
 	// end finishes what was drawn, so the next line starts clean.
 	end()
 }
@@ -31,6 +33,7 @@ type silentReporter struct{ w io.Writer }
 func (silentReporter) show(download.Progress)       {}
 func (silentReporter) throttled(time.Duration, int) {}
 func (silentReporter) end()                         {}
+func (silentReporter) plan(download.Plan)           {}
 func (s silentReporter) failure(message string)     { failedLine(s.w, message) }
 
 // failedLine says, on standard error, that a file was removed.
@@ -74,6 +77,16 @@ func (p *progressLine) failure(message string) {
 // throttled says the download is waiting for the server.
 func (p *progressLine) throttled(wait time.Duration, streams int) {
 	p.draw(fmt.Sprintf("the server asked for fewer streams: waiting %s, now at most %d", wait.Round(time.Second), streams))
+}
+
+// plan ends the line in hand and says what the set holds, and each exclusion
+// that took nothing out.
+func (p *progressLine) plan(pl download.Plan) {
+	p.end()
+	_, _ = fmt.Fprintln(p.w, planLine(pl))
+	for _, ref := range pl.Unmatched {
+		unmatchedLine(p.w, ref)
+	}
 }
 
 // end finishes the line.
@@ -137,6 +150,9 @@ type progressEvent struct {
 	// download waits, and how many streams it holds at most afterwards.
 	WaitSeconds *float64 `json:"waitSeconds,omitempty"`
 	Streams     *int     `json:"streams,omitempty"`
+	// Plan is what the set holds, on the one "plan" line written when the
+	// listing ends and before the first byte is fetched.
+	Plan *planJSON `json:"plan,omitempty"`
 }
 
 // progressFiles is the file counts of a progress line.
@@ -195,6 +211,12 @@ func (j *jsonLines) failure(message string) {
 func (j *jsonLines) throttled(wait time.Duration, streams int) {
 	w := math.Round(wait.Seconds()*1000) / 1000
 	j.emit(progressEvent{Event: "throttled", WaitSeconds: &w, Streams: &streams})
+}
+
+// plan writes the "plan" line.
+func (j *jsonLines) plan(p download.Plan) {
+	doc := planDoc(p)
+	j.emit(progressEvent{Event: "plan", Plan: &doc})
 }
 
 // end has nothing to finish: every line is whole.

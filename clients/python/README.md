@@ -72,7 +72,7 @@ with nopacs.Client("nopacs.example.org:8443", key) as client:
   what the server announced, deletes one that differs and raises
   `nopacs.Error` (`DATA_LOSS`), and writes `manifest-sha256.txt` in the format
   `sha256sum -c` reads. Whole studies and patients, resuming and a BagIt bag
-  are what `nopacs download` does.
+  are what `nopacs dataset download` does.
 - `client.make_links(tenant, patient, study, series, instance_id="", lifetime=, base_url=)`
   makes download links for one instance, or for every instance of a series: URLs any
   HTTP client fetches without a key, for a short time ([links](../../docs/use/links.md)).

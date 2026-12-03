@@ -2,8 +2,6 @@ package server
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/base32"
 	"errors"
 	"io"
 	"log/slog"
@@ -18,6 +16,7 @@ import (
 	"connectrpc.com/connect/v2"
 
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/randid"
 )
 
 // RequestIDHeader is the response header that carries the request's id
@@ -63,27 +62,11 @@ func requestIDFrom(ctx context.Context) (string, bool) {
 	return id, ok && id != ""
 }
 
-// idEncoding writes a request id in lowercase base32 without padding: only
+// newRequestID returns a new request id: 80 random bits, 16 characters of
 // letters and digits, so it is safe in a header, a log and an audit entry.
-var idEncoding = base32.NewEncoding("abcdefghijklmnopqrstuvwxyz234567").WithPadding(base32.NoPadding)
-
-// newRequestID returns a new request id: 80 random bits, 16 characters. The
-// contract asks for uniqueness, not secrecy; at 80 bits two ids collide
+// The contract asks for uniqueness, not secrecy; at 80 bits two ids collide
 // once in about 2^40 requests, beyond what an installation serves.
-func newRequestID() string {
-	var b [10]byte
-	_, _ = rand.Read(b[:]) // crypto/rand.Read never fails (Go 1.24 and later).
-	return idEncoding.EncodeToString(b[:])
-}
-
-// NewID returns a new id for an audit entry, of the form access.Config's
-// NewID needs: 26 characters of a-z and 2-7, 128 random bits, so ids made by
-// any number of servers on one master do not collide.
-func NewID() string {
-	var b [16]byte
-	_, _ = rand.Read(b[:])
-	return idEncoding.EncodeToString(b[:])
-}
+func newRequestID() string { return randid.Base32(10) }
 
 // envelope is the outermost handler of every listener: it runs for every
 // request before the front step and any route, so what it does holds for

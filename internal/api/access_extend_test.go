@@ -65,12 +65,12 @@ func testExtendKey(t *testing.T) {
 					t.Errorf("the end was not kept: %v", k)
 				}
 			}},
-		{name: "a key that never expires", as: f.instAdmin, call: extend(&foreverID, 10*day), code: connect.CodeAlreadyExists, audit: failedOrRefused()},
+		{name: "a key that never expires", as: f.instAdmin, call: extend(&foreverID, 10*day), code: connect.CodeFailedPrecondition, audit: failedOrRefused()},
 		{name: "unknown", as: f.instAdmin, call: func(c clients) outcome {
 			return call(c.access.ExtendKey, &v1.ExtendKeyRequest{Id: "nokey0000000", ExpireTime: timestamppb.New(t0.Add(10 * day))})
 		}, code: connect.CodeNotFound},
 		{name: "revoke", as: f.instAdmin, call: func(c clients) outcome { return call(c.access.RevokeKey, &v1.RevokeKeyRequest{Id: revokedID}) }},
-		{name: "a revoked key", as: f.instAdmin, call: extend(&revokedID, 10*day), code: connect.CodeAlreadyExists},
+		{name: "a revoked key", as: f.instAdmin, call: extend(&revokedID, 10*day), code: connect.CodeFailedPrecondition},
 	})
 }
 

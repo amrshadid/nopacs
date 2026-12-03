@@ -29,7 +29,7 @@ func TestRetentionRuleCommands(t *testing.T) {
 			t.Errorf("add: %s is %q, want %q:\n%s", label, got, want, res.stdout)
 		}
 	}
-	if res := r.run("retention", "rule", "add", "lab1", "seven-years", "--keep-at-least", "1y"); res.code != 1 || !strings.Contains(res.stderr, "has a rule with that name") {
+	if res := r.run("retention", "rule", "add", "lab1", "seven-years", "--keep-at-least", "1y"); res.code != 8 || !strings.Contains(res.stderr, "has a rule with that name") {
 		t.Errorf("a name taken: %+v", res)
 	}
 	r.must("retention", "rule", "add", "lab1", "scanner-days", "--receiver", "scanner1", "--keep-at-least", "180d")

@@ -105,9 +105,9 @@ a new key; with --json the whole answer is written there.`,
 			}
 			req := &v1.RotateKeyRequest{Id: args[0]}
 			if overlap != "" {
-				d, err := parseSpan(overlap)
+				d, err := spanFlag("overlap", overlap, true)
 				if err != nil {
-					return fault.New(fault.Invalid, fmt.Sprintf("--overlap %q is not a length of time; use a number and s, m, h, d or w, such as 24h", output.Clean(overlap)))
+					return err
 				}
 				req.Overlap = durationpb.New(d)
 			}

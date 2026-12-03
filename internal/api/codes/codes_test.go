@@ -58,9 +58,10 @@ func TestContractCodes(t *testing.T) {
 
 // TestReceivingSideCodes guards the codes any method may answer: a deadline
 // and a cancellation are unavailable, a bound of the server reached is
-// Exhausted (exit 7), data loss is DataLoss (exit 1), and every other code,
-// a code this version has never heard of among them, is Internal (exit 1),
-// never the caller's fault.
+// Exhausted (exit 7), data loss is DataLoss (exit 10), a deadline and a
+// cancellation exit 9 (a retry may help), and every other code, a code this
+// version has never heard of among them, is Internal (exit 1), never the
+// caller's fault.
 func TestReceivingSideCodes(t *testing.T) {
 	cases := map[connect.Code]fault.Kind{
 		connect.CodeResourceExhausted: fault.Exhausted,
@@ -75,8 +76,9 @@ func TestReceivingSideCodes(t *testing.T) {
 		if got := Kind(c); got != k {
 			t.Errorf("Kind(%v) = %v, want %v", c, got, k)
 		}
-		if got := Kind(c).ExitCode(); (k == fault.Unavailable || k == fault.Internal || k == fault.DataLoss) && got != 1 {
-			t.Errorf("Kind(%v) exits %d, want 1", c, got)
+		want := map[fault.Kind]int{fault.Unavailable: 9, fault.Internal: 1, fault.DataLoss: 10, fault.Exhausted: 7}[k]
+		if got := Kind(c).ExitCode(); got != want {
+			t.Errorf("Kind(%v) exits %d, want %d", c, got, want)
 		}
 	}
 	if got := Code(fault.Kind(99)); got != connect.CodeInternal {

@@ -11,9 +11,9 @@ import (
 )
 
 // TestServeRefusesAnotherKeyFile guards the program's answer to a key file
-// that is not the installation's: serve exits 1 (a failure, not a usage
-// mistake) with one line that says so, and prints nothing on standard
-// output.
+// that is not the installation's: serve exits 5 (a state to change before
+// starting again, not a usage mistake and not a conflict) with one line that
+// says so, and prints nothing on standard output.
 func TestServeRefusesAnotherKeyFile(t *testing.T) {
 	parent, err := os.MkdirTemp("", "mgk")
 	if err != nil {
@@ -37,8 +37,9 @@ func TestServeRefusesAnotherKeyFile(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	code := run(t.Context(), []string{"serve", "--data-dir", ours}, &stdout, &stderr)
 	want := "nopacs-server: " + mgserver.MessageWrongKeyFile + "\n"
-	if code != exitFailed || stderr.String() != want || stdout.Len() != 0 {
-		t.Fatalf("serve with another key file: exit %d, standard error %q, standard output %q; want exit %d and %q", code, stderr.String(), stdout.String(), exitFailed, want)
+	const exitState = 5
+	if code != exitState || stderr.String() != want || stdout.Len() != 0 {
+		t.Fatalf("serve with another key file: exit %d, standard error %q, standard output %q; want exit %d and %q", code, stderr.String(), stdout.String(), exitState, want)
 	}
 	if strings.Count(stderr.String(), "\n") != 1 {
 		t.Fatal("the refusal is not one line")

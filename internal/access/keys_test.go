@@ -289,7 +289,7 @@ func TestGrants(t *testing.T) {
 	}
 	e.reset()
 	_, err = set(access.TenantNamed("lab"), master.RoleReader)
-	wantErr(t, "revoked key", err, fault.Conflict, "")
+	wantErr(t, "revoked key", err, fault.Precondition, "")
 	if _, entries := e.recorded(); len(entries) != 1 || entries[0].Outcome != master.OutcomeFailed || entries[0].Details["scope"] != "tenant/lab" {
 		t.Fatalf("entries %+v", entries)
 	}

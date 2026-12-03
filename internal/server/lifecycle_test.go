@@ -22,6 +22,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/driver/sqlite"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/randid"
 	"github.com/amrshadid/nopacs/internal/secret"
 	"github.com/amrshadid/nopacs/internal/server"
 )
@@ -56,7 +57,7 @@ func adminKey(t *testing.T, e *env, created, expires time.Time) (string, string)
 		t.Fatal(err)
 	}
 	entry := func() master.AuditEntry {
-		return master.AuditEntry{ID: server.NewID(), Time: created, Method: "test", Outcome: master.OutcomeDone}
+		return master.AuditEntry{ID: randid.ID(), Time: created, Method: "test", Outcome: master.OutcomeDone}
 	}
 	if err := e.master.CreateKey(e.ctx, master.Key{ID: made.ID, Hash: made.Hash[:], Holder: "test", Created: created, Expires: expires}, entry(), master.LocalOperator()); err != nil {
 		t.Fatal(err)
@@ -124,7 +125,7 @@ func TestKeyRevokedWhileBodyArrives(t *testing.T) {
 		id, key := adminKey(t, e, time.Now().UTC().Add(-time.Hour), time.Time{})
 		ran := e.standins.Ran.Load()
 		finish := heldBody(t, e, reads, c.proc, "Bearer "+key, c.body)
-		if _, err := e.master.RevokeKey(e.ctx, id, time.Now().UTC(), master.AuditEntry{ID: server.NewID(), Time: time.Now(), Method: "test", Outcome: master.OutcomeDone}, master.LocalOperator()); err != nil {
+		if _, err := e.master.RevokeKey(e.ctx, id, time.Now().UTC(), master.AuditEntry{ID: randid.ID(), Time: time.Now(), Method: "test", Outcome: master.OutcomeDone}, master.LocalOperator()); err != nil {
 			t.Fatal(err)
 		}
 		resp, rid, body := finish()

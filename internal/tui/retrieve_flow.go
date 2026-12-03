@@ -33,7 +33,7 @@ const maxRetrieveStudies = 1000
 
 // retrieveCommand is the command that pulls the same.
 func retrieveCommand(tenant, node string) string {
-	return "nopacs retrieve " + clean(tenant) + " " + orWords(clean(node), "NODE") + " --study UID --reason TEXT [--verify-instances]"
+	return "nopacs node retrieve " + clean(tenant) + " " + orWords(clean(node), "NODE") + " --study UID --reason TEXT [--verify-instances]"
 }
 
 // newRetrieveFlow reads the tenant's nodes, then opens the form that pulls

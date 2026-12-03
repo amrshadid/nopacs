@@ -82,7 +82,7 @@ func testKeyRules(e *env) {
 	}
 	_, err = e.s.RevokeKey(e.ctx, plain.ID, T0.Add(time.Hour), e.audit(), master.LocalOperator())
 	e.ok("RevokeKey", err)
-	e.wantKind("SetKeyRules, revoked key", e.s.SetKeyRules(e.ctx, plain.ID, next, e.audit(), master.LocalOperator()), fault.Conflict)
+	e.wantKind("SetKeyRules, revoked key", e.s.SetKeyRules(e.ctx, plain.ID, next, e.audit(), master.LocalOperator()), fault.Precondition)
 }
 
 // testMarkKeyUsedAddress guards the last-used address: written with the
@@ -199,7 +199,7 @@ func testRotateKey(e *env) {
 
 	// A key rotated once is not rotated again; its successor may be.
 	_, err = e.s.RotateKey(e.ctx, old.ID, e.successorOf(at, time.Hour), ends, e.audit(), master.LocalOperator())
-	e.wantKind("RotateKey, already rotated", err, fault.Conflict)
+	e.wantKind("RotateKey, already rotated", err, fault.Precondition)
 	_, err = e.s.RotateKey(e.ctx, succ.ID, e.successorOf(at.Add(time.Minute), 0), at.Add(time.Minute), e.audit(), master.LocalOperator())
 	e.ok("RotateKey of the successor, at once", err)
 
@@ -243,8 +243,8 @@ func testRotateKey(e *env) {
 		kind fault.Kind
 	}{
 		{"unknown", "nope", e.successorOf(at, time.Hour), ends, fault.NotFound},
-		{"revoked", revoked.ID, e.successorOf(at, time.Hour), ends, fault.Conflict},
-		{"expired", expired.ID, e.successorOf(at, time.Hour), ends, fault.Conflict},
+		{"revoked", revoked.ID, e.successorOf(at, time.Hour), ends, fault.Precondition},
+		{"expired", expired.ID, e.successorOf(at, time.Hour), ends, fault.Precondition},
 		{"successor id taken", fresh.ID, func() master.Key { s := e.successorOf(at, time.Hour); s.ID = old.ID; return s }(), ends, fault.Conflict},
 		{"ends before the successor", fresh.ID, e.successorOf(at, time.Hour), at.Add(-time.Second), fault.Invalid},
 		{"successor with a short hash", fresh.ID, func() master.Key { s := e.successorOf(at, time.Hour); s.Hash = s.Hash[:3]; return s }(), ends, fault.Invalid},
@@ -358,8 +358,10 @@ func testRotateKeyActor(e *env) {
 		switch {
 		case err == nil:
 			won++
-		case fault.KindOf(err) != fault.Conflict:
-			e.Errorf("a racing rotation failed with %v, want Conflict", err)
+		case fault.KindOf(err) != fault.Conflict && fault.KindOf(err) != fault.Precondition:
+			// The loser meets the key rotated (a precondition) or the
+			// winner's write (a conflict), by when it read the key.
+			e.Errorf("a racing rotation failed with %v, want Conflict or Precondition", err)
 		}
 	}
 	if won != 1 {
@@ -402,18 +404,18 @@ func testExtendKey(e *env) {
 	forever.Expires = time.Time{}
 	wrote++
 	e.ok("CreateKey, never expires", e.s.CreateKey(e.ctx, forever, e.audit(), master.LocalOperator()))
-	e.wantKind("ExtendKey, never expires", e.s.ExtendKey(e.ctx, forever.ID, later, k.Expires, e.audit(), master.LocalOperator()), fault.Conflict)
+	e.wantKind("ExtendKey, never expires", e.s.ExtendKey(e.ctx, forever.ID, later, k.Expires, e.audit(), master.LocalOperator()), fault.Precondition)
 
 	rotated := e.mustKey()
 	succ := e.successorOf(T0.Add(time.Hour), 24*time.Hour)
 	_, err = e.s.RotateKey(e.ctx, rotated.ID, succ, T0.Add(2*time.Hour), e.audit(), master.LocalOperator())
 	e.ok("RotateKey", err)
-	e.wantKind("ExtendKey, rotated key", e.s.ExtendKey(e.ctx, rotated.ID, later, rotated.Expires, e.audit(), master.LocalOperator()), fault.Conflict)
+	e.wantKind("ExtendKey, rotated key", e.s.ExtendKey(e.ctx, rotated.ID, later, rotated.Expires, e.audit(), master.LocalOperator()), fault.Precondition)
 
 	revoked := e.mustKey()
 	_, err = e.s.RevokeKey(e.ctx, revoked.ID, T0.Add(time.Hour), e.audit(), master.LocalOperator())
 	e.ok("RevokeKey", err)
-	e.wantKind("ExtendKey, revoked key", e.s.ExtendKey(e.ctx, revoked.ID, later, revoked.Expires, e.audit(), master.LocalOperator()), fault.Conflict)
+	e.wantKind("ExtendKey, revoked key", e.s.ExtendKey(e.ctx, revoked.ID, later, revoked.Expires, e.audit(), master.LocalOperator()), fault.Precondition)
 	// Only the entries of making, rotating and revoking the two keys were written since the refusals began.
 	if got := len(e.auditIDs()); got != wrote+4 {
 		e.Errorf("a refused ExtendKey wrote an audit entry: %d entries, want %d", got, wrote+4)

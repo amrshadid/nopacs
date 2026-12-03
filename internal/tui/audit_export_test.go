@@ -19,7 +19,7 @@ func TestAuditExportWritesAPrivateFileAndKeepsAnExistingOne(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "audit.jsonl")
 		r := newRig(t, w, h, addAuditMix)
 		r.key("4", "x")
-		r.expect("Export the audit log of the installation", "$ nopacs audit export [--from SEQ]", "File")
+		r.expect("Export the audit log of the installation", "$ nopacs audit export [--from-seq SEQ]", "File")
 		r.submit()
 		r.expect("name the file to write")
 		r.put(lblExportFile, path)

@@ -15,6 +15,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/access"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/randid"
 	"github.com/amrshadid/nopacs/internal/server"
 )
 
@@ -64,7 +65,7 @@ func (e *env) makeTenants(names ...string) {
 	e.t.Helper()
 	for _, name := range names {
 		if err := e.master.CreateTenant(e.ctx, master.Tenant{ID: "id-" + name, Name: name, Driver: "sqlite", SealedAddress: []byte{1}, State: master.StateReady, Created: time.Now().UTC().Truncate(time.Microsecond)},
-			master.AuditEntry{ID: server.NewID(), Time: time.Now(), Method: "test", Outcome: master.OutcomeDone}, master.LocalOperator()); err != nil {
+			master.AuditEntry{ID: randid.ID(), Time: time.Now(), Method: "test", Outcome: master.OutcomeDone}, master.LocalOperator()); err != nil {
 			e.t.Fatal(err)
 		}
 	}

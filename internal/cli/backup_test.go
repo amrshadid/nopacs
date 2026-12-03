@@ -41,15 +41,18 @@ func TestBackupCreate(t *testing.T) {
 		size       int64
 		sha        []byte
 		want       string
+		exit       int
 	}{
-		"no summary":   {withoutEnd: true, want: "ended before its summary"},
-		"another size": {size: int64(len(data)) + 1, want: "is not the one the server's summary describes"},
-		"another SHA":  {sha: bytes.Repeat([]byte{7}, 32), want: "is not the one the server's summary describes"},
+		// A stream cut short is worth running again (9); bytes that differ
+		// from the server's own summary are not (1).
+		"no summary":   {withoutEnd: true, want: "ended before its summary", exit: 9},
+		"another size": {size: int64(len(data)) + 1, want: "is not the one the server's summary describes", exit: 1},
+		"another SHA":  {sha: bytes.Repeat([]byte{7}, 32), want: "is not the one the server's summary describes", exit: 1},
 	} {
 		r.fake.SetBackup(data, c.withoutEnd, c.size, c.sha)
 		failed := filepath.Join(dir, strings.ReplaceAll(name, " ", "-")+".backup")
 		res := r.run("backup", "create", "--out", failed)
-		if res.code != 1 || !strings.Contains(res.stderr, c.want) || res.stdout != "" {
+		if res.code != c.exit || !strings.Contains(res.stderr, c.want) || res.stdout != "" {
 			t.Errorf("%s: %+v", name, res)
 		}
 		if _, err := os.Lstat(failed); !os.IsNotExist(err) {

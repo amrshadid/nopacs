@@ -231,6 +231,7 @@ func (f *storageFlags) applyReplication(cmd *cobra.Command, st *v1.Storage) erro
 // newStorageCreate builds "storage create".
 func (a *app) newStorageCreate() *cobra.Command {
 	var idempotencyKey string
+	var existsOk bool
 	var f storageFlags
 	cmd := &cobra.Command{
 		Use:     "create <tenant> <name> --type dir --root ROOT [--path PATH] | --type s3 --endpoint URL --region R --bucket B --access-key-id ID (--credential-env VAR | --credential-file PATH)",
@@ -305,6 +306,14 @@ written to and how much room it has.`,
 			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.CreateStorageResponse, error) {
 				return c.Storages.CreateStorage(ctx, &v1.CreateStorageRequest{IdempotencyKey: idempotencyKey, Tenant: args[0], Storage: st, ValidateOnly: f.testOnly})
 			})
+			if !f.testOnly {
+				res, err = existsOK(ctx, cmd, res, err, existsOk, st, func(ctx context.Context) (*v1.CreateStorageResponse, *v1.Storage, error) {
+					got, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.GetStorageResponse, error) {
+						return c.Storages.GetStorage(ctx, &v1.GetStorageRequest{Tenant: args[0], Name: args[1]})
+					})
+					return &v1.CreateStorageResponse{Storage: got.GetStorage()}, got.GetStorage(), err
+				})
+			}
 			if err != nil {
 				return err
 			}
@@ -316,6 +325,7 @@ written to and how much room it has.`,
 	}
 	f.add(cmd, false)
 	addIdempotencyKeyFlag(cmd, &idempotencyKey)
+	addExistsOK(cmd, &existsOk)
 	return cmd
 }
 

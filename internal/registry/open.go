@@ -313,8 +313,10 @@ func (r *Registry) logFailure(e *entry, step string, err error) {
 // state, is written at most once per StateChangeInterval: a change not
 // written is written by a later check once the interval has passed, if it
 // still holds. A change to or from upgrading or failed is written at once:
-// those come from an open, not from a ping, and cannot flap. A master that
-// no longer has the tenant makes the registry retire it.
+// those come from an open, not from a ping, and cannot flap; but an upgrading
+// row, a creation not finished, is not made unreachable in the master, only
+// in the view. A master that no longer has the tenant makes the registry
+// retire it.
 func (r *Registry) settle(e *entry, state master.TenantState, reason string) {
 	if state == master.StateReady && e.readOnly != "" {
 		// A tenant held read only whose database answers shows the state
@@ -340,6 +342,16 @@ func (r *Registry) settle(e *entry, state master.TenantState, reason string) {
 		// The master keeps the read-only state while the database is down
 		// (master.CheckStateChange refuses the server any other): what a
 		// restart reads back must still be read only.
+		return
+	}
+	if e.written == master.StateUpgrading && state == master.StateUnreachable {
+		// A creation a crash interrupted, whose database did not answer
+		// this open (Postgres out of connection slots after the crash, for
+		// one), keeps its upgrading row: the row is the only record that
+		// the creation has not finished, so a later check, or the next
+		// start, still writes ready at once with the entry naming the
+		// request that began it, instead of a ready held back as a flap
+		// and an entry that names nothing.
 		return
 	}
 	limited := flapping(e.written, state) || state == e.written

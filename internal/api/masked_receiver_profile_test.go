@@ -20,7 +20,8 @@ import (
 // tenant's base profile, a version another receiver de-identifies with now,
 // or one a person's trial passed over another receiver; a trial that held
 // files does not count; and a person adds any version. The refusal is
-// written to the installation's log, marked masked.
+// written to the installation's log, marked masked, and is the same on a
+// name already taken when the server is left to choose the port.
 func TestMaskedKeyAddsAReceiverOnlyWithAProfileAPersonChose(t *testing.T) {
 	f := doorsFixture(t) // alpha in force on "deid"; beta and gamma stored, untried
 	lenient := basicDocument()
@@ -50,6 +51,10 @@ func TestMaskedKeyAddsAReceiverOnlyWithAProfileAPersonChose(t *testing.T) {
 		{name: "a version whose trial held files", as: masked, call: with("new2", "beta", 11123),
 			code: connect.CodePermissionDenied, msg: why},
 		{name: "the tenant's base profile", as: masked, call: with("new3", "base", 11124)},
+		// A name already taken, with no port: the masked key is refused,
+		// and recorded, as on a free name, never told the name is taken.
+		{name: "its own version, on a name taken and no port", as: masked, call: with("new3", "lenient", 0),
+			code: connect.CodePermissionDenied, msg: why, audit: refused},
 		{name: "a version another receiver runs", as: masked, call: with("new4", "alpha", 11125)},
 		{name: "a version a person's trial passed", as: masked, call: with("new5", "gamma", 11126)},
 		{name: "its own version, added by a person", as: f.lab1Admin, call: with("new6", "lenient", 11127)},

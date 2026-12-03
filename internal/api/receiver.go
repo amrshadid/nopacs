@@ -88,32 +88,19 @@ func (s receiverService) serveCreateReceiver(ctx context.Context, req *v1.Create
 	c.places.RLock()
 	defer c.places.RUnlock()
 	m := req.GetReceiver()
-	chosen := false
-	if dm := m.GetDimse(); dm != nil && dm.GetPort() == 0 {
-		chosen = true
-		// No port given: the server's lowest allotted port that no receiver
-		// of the tenant holds and that it can bind now, chosen under the
-		// lock a change of the allotment takes. The request is checked
-		// first, with a stand-in port, so the probe binds only an address
-		// that is valid for a receiver (an IP literal, never a name to
-		// resolve).
-		probe := proto.CloneOf(m)
-		probe.GetDimse().Port = 1
-		if _, err := receiverFromRequest("receiver", probe); err != nil {
-			return nil, c.failIn(d, st, err)
-		}
-		port, err := c.choosePort(ctx, p, st, dm.GetBindAddress())
-		if err != nil {
-			return nil, c.failIn(d, st, err)
-		}
-		m = proto.CloneOf(m)
-		m.GetDimse().Port = int32(port) //nolint:gosec // G115: a port of the allotment, 1 to 65535.
+	chosen := m.GetDimse() != nil && m.GetDimse().GetPort() == 0
+	asked := m
+	if chosen {
+		// No port given: the request is checked first with a stand-in port,
+		// so the probe below binds only an address that is valid for a
+		// receiver (an IP literal, never a name to resolve), and so a
+		// refusal of policy or a name already taken is answered as itself,
+		// never as a port the allotment could not give.
+		asked = proto.CloneOf(m)
+		asked.GetDimse().Port = 1
 	}
-	in, err := receiverFromRequest("receiver", m)
+	in, err := receiverFromRequest("receiver", asked)
 	if err != nil {
-		return nil, c.failIn(d, st, err)
-	}
-	if err := c.checkReceiverPlace(ctx, st, in); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
 	if err := c.checkImportReceiver(ctx, st, in); err != nil {
@@ -125,6 +112,9 @@ func (s receiverService) serveCreateReceiver(ctx context.Context, req *v1.Create
 	if err := maskedPlainNaming(d, in); err != nil {
 		return nil, c.failWith(d, nil, access.Facts{TenantName: req.GetTenant()}, err)
 	}
+	// The refusals of who the caller is come before the name is looked up,
+	// so a masked key or an admin who may not mark identified data is
+	// refused, and recorded, the same whether or not the name is taken.
 	if d.Masked() && in.Deidentifies() {
 		if err := c.maskedNewProfile(ctx, p, in.Profile); err != nil {
 			// A refusal goes to the installation's log, as the check's own
@@ -132,16 +122,46 @@ func (s receiverService) serveCreateReceiver(ctx context.Context, req *v1.Create
 			return nil, c.failWith(d, refusalSink(err, st), access.Facts{TenantName: req.GetTenant()}, err)
 		}
 	}
-	guard := c.adminGuard(d)
-	details := receiverDetails(in, true)
-	if q := in.DIMSE.QueryRetrieve; q != nil {
+	if q := in.DIMSE.QueryRetrieve; q != nil && blockMarks(nil, q) {
 		// A block with allow_identified lets its callers read, and its
 		// destinations receive, what was archived as received: the choice a
 		// sender's allow_identified is.
+		if err := mayMark(d, messageBlockMarkNotAdmin); err != nil {
+			return nil, c.markRefused(d, req.GetTenant(), err)
+		}
+	}
+	if chosen {
+		// The name is checked before a port is chosen: a create made again
+		// without a port is told the name is taken (a conflict a caller can
+		// read back), not that no port is free, which a receiver already
+		// holding one makes likely on a small allotment.
+		if _, err := p.Receiver(ctx, in.Name); err == nil {
+			return nil, c.failIn(d, st, fault.New(fault.Conflict, "the tenant has a receiver named "+in.Name))
+		} else if fault.KindOf(err) != fault.NotFound {
+			return nil, c.failIn(d, st, err)
+		}
+		// The server's lowest allotted port that no receiver of the tenant
+		// holds and that it can bind now, chosen under the lock a change of
+		// the allotment takes.
+		port, err := c.choosePort(ctx, p, st, m.GetDimse().GetBindAddress())
+		if err != nil {
+			return nil, c.failIn(d, st, err)
+		}
+		m = proto.CloneOf(m)
+		m.GetDimse().Port = int32(port) //nolint:gosec // G115: a port of the allotment, 1 to 65535.
+		if in, err = receiverFromRequest("receiver", m); err != nil {
+			return nil, c.failIn(d, st, err)
+		}
+	}
+	if err := c.checkReceiverPlace(ctx, st, in); err != nil {
+		return nil, c.failIn(d, st, err)
+	}
+	guard := c.adminGuard(d)
+	details := receiverDetails(in, true)
+	if q := in.DIMSE.QueryRetrieve; q != nil {
+		// A block that marks was allowed above; its change is written under
+		// the guard that checks the marking right again.
 		if blockMarks(nil, q) {
-			if err := mayMark(d, messageBlockMarkNotAdmin); err != nil {
-				return nil, c.markRefused(d, req.GetTenant(), err)
-			}
 			guard = c.markGuard(d)
 		}
 		details = withQRDetails(details, nil, q)

@@ -11,7 +11,7 @@ import (
 
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/obs"
-	"github.com/amrshadid/nopacs/internal/server"
+	"github.com/amrshadid/nopacs/internal/randid"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -278,7 +278,7 @@ func (r *quotaWatches) watch(w *tenantWork, name string, st tenantDB, log *slog.
 	}
 	values := w.values.OnTenant(st)
 	q, err := newQuotaWatch(quotaConfig{Tenant: name, Use: counts.QuotaUse, Bounds: values.QuotaBounds,
-		Append: events.AppendEvents, Now: w.now, NewID: server.NewID, Interval: r.interval, Log: log, Wake: func() {
+		Append: events.AppendEvents, Now: w.now, NewID: randid.ID, Interval: r.interval, Log: log, Wake: func() {
 			if w.wakeFeed != nil {
 				w.wakeFeed(name)
 			}

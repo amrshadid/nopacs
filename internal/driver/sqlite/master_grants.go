@@ -36,7 +36,7 @@ func (m *Master) SetGrant(ctx context.Context, g master.Grant, audit master.Audi
 			return err
 		}
 		if revoked {
-			return fault.New(fault.Conflict, "the key is revoked")
+			return fault.New(fault.Precondition, "the key is revoked")
 		}
 		var old string
 		err = tx.StmtContext(ctx, s.grantRole).QueryRowContext(ctx, g.KeyID, g.Scope.TenantID).Scan(&old)
