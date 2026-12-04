@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package mapping reads an import's map file: a CSV table that gives one
 // value by a key of one or more others, such as a study's patient by its
 // project and study labels, for a tree whose folders do not hold every

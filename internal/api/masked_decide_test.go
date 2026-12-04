@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -27,6 +29,7 @@ func maskedDecision(reason string) *wantAudit {
 // keep files as received. The same requests by a key that is not masked
 // get past the check.
 func TestMaskedKeyMayNotLetIdentifiedDataIn(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	f.receiving(t)
 	maskedLab, _ := f.maskedKey(f.onTenant("lab1", master.RoleAdmin))
@@ -70,6 +73,7 @@ func TestMaskedKeyMayNotLetIdentifiedDataIn(t *testing.T) {
 // only the host's operator can take back, is refused to a masked key that
 // is admin on the installation.
 func TestMaskedKeyMayNotRemoveATenant(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.tenant("lab2")
 	masked, _ := f.maskedKey(onInstallation(master.RoleAdmin))
@@ -87,6 +91,7 @@ func TestMaskedKeyMayNotRemoveATenant(t *testing.T) {
 // holds for a masked installation admin and a masked tenant admin alike,
 // and each refusal is recorded.
 func TestMaskedKeyActsOnlyOnMaskedKeys(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	maskedInst, maskedInstID := f.maskedKey(onInstallation(master.RoleAdmin))
 	maskedLab, _ := f.maskedKey(f.onTenant("lab1", master.RoleAdmin))

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -22,6 +24,7 @@ import (
 // used, and so is every root it nests with, so no storage of either is
 // added or opened while the two are not apart. No message names a path.
 func TestRootThroughLinkIntoAnotherTenant(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	mustCall[*v1.CreateStorageResponse](t, "lab2 add", createStorage("lab2", dirStorage("main", "fast", "data"))(f.as(f.lab2Admin)))
 	link := filepath.Join(f.dir, "roots", "slow")
@@ -65,6 +68,7 @@ func TestRootThroughLinkIntoAnotherTenant(t *testing.T) {
 // answering, and the message names no path, nor the directory's length,
 // from which the root's could be told.
 func TestDirectoryPathBound(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	parts := make([]string, 16)
 	for i := range parts {
@@ -94,6 +98,7 @@ func TestDirectoryPathBound(t *testing.T) {
 // the directory of the storage at "mri" there, and a device name with or
 // without an extension. Each is refused as invalid on every system.
 func TestDirectoryPathWindowsSegments(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	mustCall[*v1.CreateStorageResponse](t, "add mri", createStorage("lab1", dirStorage("a", "fast", "mri"))(f.as(f.lab1Admin)))
 	for i, p := range []string{"mri.", "mri..", "con", "nul.txt", "com1", "x/AUX"} {
@@ -109,6 +114,7 @@ func TestDirectoryPathWindowsSegments(t *testing.T) {
 // another storage's; into another storage's directory, or around it, it may
 // not.
 func TestUpdateStorageInsideItself(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	mustCall[*v1.CreateStorageResponse](t, "add a", createStorage("lab1", dirStorage("a", "fast", "mri"))(f.as(f.lab1Admin)))
 	mustCall[*v1.CreateStorageResponse](t, "add b", createStorage("lab1", dirStorage("b", "fast", "ct"))(f.as(f.lab1Admin)))

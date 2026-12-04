@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 import (
@@ -324,7 +326,7 @@ read is audited.`,
 					{Label: "Scheduled", Value: output.Clean(s.GetScheduledStartDate() + " " + s.GetScheduledStartTime())},
 					{Label: "Study Instance UID", Value: output.Clean(s.GetStudyInstanceUid())},
 					{Label: "Arrived", Value: strconv.FormatBool(s.GetArrived())},
-					{Label: "Removed at", Value: s.GetRemoveTime().AsTime().Format("2006-01-02 15:04:05Z07:00")}}
+					{Label: "Removed at", Value: a.when(s.GetRemoveTime())}}
 				pairs = append(pairs, a.verboseOnly("Etag", s.GetEtag())...)
 				if err := output.Details(w, a.style(), pairs); err != nil {
 					return err

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -16,7 +18,7 @@ import (
 func TestHomeWelcomesAndSummarizes(t *testing.T) {
 	for _, s := range []struct{ w, h int }{{80, 24}, {100, 30}, {140, 40}} {
 		r := newRig(t, s.w, s.h, addLab)
-		r.expect("NoPACs", "research imaging archive", "Server", "Version    unknown", "Signed in  local operator (user 501)", "Access     everything",
+		r.expect("NoPACs", "medical imaging archive", "Server", "Version    unknown", "Signed in  local operator (user 501)", "Access     everything",
 			"What the archive holds", "TENANT", "PATIENTS", "STUDIES", "SERIES", "INSTANCES", "RECEIVERS", "HELD",
 			"lab1", "12,345", "1 quarantined file(s) wait for a decision",
 			"1  Tenants", "2  Keys", "3  Settings", "4  Audit log", "5  Retention", "6  Contexts")

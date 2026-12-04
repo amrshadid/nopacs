@@ -1,9 +1,12 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
 	"context"
 	"slices"
 	"strings"
+	"time"
 
 	"google.golang.org/protobuf/proto"
 
@@ -38,19 +41,31 @@ func lookupReceiver(ctx context.Context, p tenant.Pipeline, name string) (tenant
 	return r, err
 }
 
-// message returns r as the contract writes it, with its health now, for
-// the caller of d: an import receiver, which holds no listener, is idle
-// while enabled, and its map file, a path, is answered to an operator or
-// more only (mayReadPaths).
+// message returns r as the contract writes it, with its health now
+// (receiverHealth), for the caller of d: an import receiver's map file, a
+// path, is answered to an operator or more only (mayReadPaths).
 func (s receiverService) message(d access.Decision, tenantName string, r tenant.Receiver) *v1.Receiver {
-	if r.Type != tenant.ReceiverImport {
-		return receiverMessage(r, s.c.receivers.Health(tenantName, r))
-	}
-	m := receiverMessage(r, importHealth(r))
-	if mayReadPaths(d) {
-		m.GetImporter().MapFile = r.Import.MapFile
+	m := receiverMessage(r, s.c.receiverHealth(tenantName, r))
+	switch r.Type {
+	case tenant.ReceiverDIMSE:
+		m.RefusedLately = s.c.refusedLately(tenantName, r.Name)
+	case tenant.ReceiverImport:
+		if mayReadPaths(d) {
+			m.GetImporter().MapFile = r.Import.MapFile
+		}
 	}
 	return m
+}
+
+// receiverHealth returns the health of the tenant's receiver r now: a
+// DIMSE or stow receiver's from the part that runs its listener; an import
+// or job receiver's, which holds none, from its row (listenerlessHealth).
+func (c *core) receiverHealth(tenantName string, r tenant.Receiver) Health {
+	switch r.Type {
+	case tenant.ReceiverImport, tenant.ReceiverJob:
+		return listenerlessHealth(r)
+	}
+	return c.receivers.Health(tenantName, r)
 }
 
 // CreateReceiver adds a receiver to a tenant, with the contract's defaults
@@ -492,6 +507,50 @@ func (c *core) receiversChanged(tenantName string) {
 	if rc, ok := c.receivers.(ReceiverChanges); ok {
 		rc.ReceiversChanged(tenantName)
 	}
+}
+
+// RefusedCaller is the caller a receiver turned away most recently because
+// none of its rules lists it (the contract's RefusedCaller): its titles and
+// host only, since no association was made.
+type RefusedCaller struct {
+	// CallingAETitle is the title the caller gave, empty when it was not a
+	// valid AE title; Address its host, without its port.
+	CallingAETitle, Address string
+	// Count is how many times that caller was turned away since it was
+	// first; Total how many callers the receiver turned away for not
+	// being listed since the server started.
+	Count, Total int64
+	// Last is when it was last turned away.
+	Last time.Time
+	// Service is the service it was turned away from, whose list would
+	// admit it.
+	Service tenant.RefusedService
+}
+
+// ReceiverRefusals tells of the callers each receiver turned away for not
+// being listed. Config.Receivers may implement it; one that does not
+// answers no receiver's refused_lately.
+type ReceiverRefusals interface {
+	// RefusedLately returns the caller the receiver named of the tenant
+	// named turned away most recently for not being listed, and whether
+	// it turned any away. It reads memory only: it is called on the
+	// request's path.
+	RefusedLately(tenantName, receiver string) (RefusedCaller, bool)
+}
+
+// refusedLately returns the receiver's refused_lately, nil when it turned
+// no caller away or nothing runs receivers that tells.
+func (c *core) refusedLately(tenantName, receiver string) *v1.RefusedCaller {
+	rr, ok := c.receivers.(ReceiverRefusals)
+	if !ok {
+		return nil
+	}
+	r, ok := rr.RefusedLately(tenantName, receiver)
+	if !ok {
+		return nil
+	}
+	return &v1.RefusedCaller{CallingAeTitle: r.CallingAETitle, Address: r.Address, Count: r.Count, Total: r.Total, LastTime: timestamp(r.Last),
+		Service: string(r.Service)}
 }
 
 // detailRemoved is the phrase of a removed receiver's health.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -51,12 +53,11 @@ func listDate(ts *timestamppb.Timestamp, loc *time.Location, absent string) stri
 	return ts.AsTime().In(loc).Format("2006-01-02")
 }
 
-// listTime is a time to the second in the person's zone, for the audit log.
+// listTime is a time in the person's zone written as every time in the
+// program is: the date, the time to the second and the offset from UTC
+// (output.TimeLayout), or "-" for none.
 func listTime(ts *timestamppb.Timestamp, loc *time.Location) string {
-	if ts == nil {
-		return "-"
-	}
-	return ts.AsTime().In(loc).Format("2006-01-02 15:04:05")
+	return output.Time(ts, loc)
 }
 
 // newList makes the common part of every list.
@@ -111,7 +112,7 @@ func newTenantList(c *ctx) (screen, tea.Cmd) {
 		// Removing a tenant, a loss only the host's operator can reclaim, is
 		// a person's decision: a masked key is not offered it.
 		l.actions = allowed(c, "", l.actions)
-		l.empty = "no tenant yet: press n to make one"
+		l.empty = "no tenant yet: tab, then new, makes one"
 	}
 	nl, cmd := l.start(c)
 	return nl, cmd

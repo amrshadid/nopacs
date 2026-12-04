@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package main
 
 import (
@@ -25,6 +27,7 @@ var settingForms = map[string]string{
 	"api.cors-origins":               "Origins, one per line, as a browser writes them (`https://app.example.org`), or `*` alone for any. Empty: no page in a browser may read an answer.",
 	"audit.retention":                "`0`, or a period. Whole sealed checkpoints older than it lose their entries at the next pass; every checkpoint stays. Export the log first: what is pruned is gone.",
 	"audit.seal-interval":            "A period. How often the server seals every audit log, and once more when it stops.",
+	"audit.reads":                    "`counted` or `durable`. How the entries of reads, and of changes that failed, reach the audit writer: `counted` hands each over without waiting, and under overload drops, counts, logs and meters it (`nopacs_audit_entries_dropped_*`); `durable` makes the request wait until its entry is queued, so none is dropped for a full queue and requests slow to the pace the audit log takes. Refusals stay droppable either way: they are never waited for, and are dropped and counted when the queue is full. The wait for an allowed entry ends when its request ends, the entry then counted as dropped. Read within five seconds of a change.",
 	"backup.max-duration":            "A period. The longest a backup over the API may run, read when it starts; past it the backup stops, without its summary. Meanwhile it holds a read transaction open, no audit log is sealed and no export runs.",
 	"correction.batch-max":           "A whole number. The most patients, studies or series one batch delete names (`nopacs correction delete-batch`).",
 	"deid.change-trial-studies":      "A whole number from 1 to 200. How many of a receiver's newest studies a profile version is tried over (`nopacs receiver try-profile`) before the receiver is pointed at it; the trial reads the first file of each of their series.",
@@ -57,6 +60,7 @@ var settingForms = map[string]string{
 	"retention.max-clock-step":       "A period. How far forward the server's clock may move between two checks before retention pauses until an admin confirms the time.",
 	"retention.max-per-pass":         "A whole number. The most studies one daily pass of a delete rule disposes of.",
 	"retention.shorten-notice":       "A period. A change of rules that would make data due sooner, or keep it less, takes effect no sooner than this after it is made.",
+	"server.public-url":              "Empty, or an absolute `http` or `https` URL with no query, such as `https://archive.example.org` (a path prefix is kept). The scheme and host the Retrieve URL and BulkDataURI of a DICOMweb answer name, for a server behind a reverse proxy that changes either. Empty: the scheme and host of each request. The program's panels that say what a peer must set (a receiver's host, a node's destination) name this address when it is set.",
 	"read.per-caller":                "A whole number. The most reads of archived bytes one caller (a key, or the local operator) holds open at once; a read past it is refused, never queued.",
 	"read.per-server":                "A whole number. The most reads the server holds open at once; it may not be below `read.per-caller`.",
 	"qr.max-matches":                 "A whole number. The most matches a C-FIND a DIMSE receiver answers sends, after which it ends out of resources (A700) asking to narrow the query; and the most instances a C-MOVE or C-GET plans, past which it is refused the same way before anything is sent.",
@@ -74,7 +78,7 @@ var settingForms = map[string]string{
 	"mpps.keep":                      "A period. How long the record of a Modality Performed Procedure Step (its status, counts and archived UIDs) is kept after it ends, or after it was made for one that never ends.",
 	"receiver.allow-as-received":     "`true` or `false`. Whether a receiver of the tenant may archive what it receives without de-identifying it.",
 	"receiver.bind-addresses":        "IP addresses separated by commas; the first is the default. Empty: listen on every address.",
-	"receiver.header-limit":          "A size. The most memory a file's header may take, counted with a fixed cost for each element and item beside the values (a header of many short elements counts about four to five times its bytes; a binary value left in the file counts for its element only); a larger one is quarantined with its bytes kept.",
+	"receiver.header-limit":          "A size. The most memory a file's header may take, counted with a fixed cost for each element and item beside the values (a header of many short elements counts about four to five times its bytes; a binary value left in the file counts for its element only); a larger one is quarantined with its bytes kept, unless its outline (the top level and the first item of each sequence) fits and its receiver neither de-identifies nor routes, when it is archived.",
 	"receiver.start-limit":           "A period. The longest a tenant's reception pipeline may take to start, which reconciles the incoming area with the database after a stop or a crash; a start that passes it is cut and tried again from its beginning, and the tenant's receivers refuse files as a temporary failure meanwhile, so nothing is lost.",
 	"receiver.ports":                 "Ports and ranges separated by commas, such as `11112,11120-11129`. The ports a tenant's DIMSE receivers may use. Empty: no DIMSE receiver.",
 	"scrub.archive-sample":           "A whole percentage. The share of the objects online on a storage of the archive tier whose bytes a scrub reads; the rest, and every object not online, are checked by presence only (size, and the store's own SHA-256 where it keeps one). A scrub never asks for a recall. Read at the start of each unit of a scrub.",

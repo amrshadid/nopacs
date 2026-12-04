@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -47,6 +49,7 @@ func hugeHeader(t testing.TB, n int, last byte) []byte {
 // stops before its DICOM JSON passes 3 MiB, with a token that resumes with
 // the instance it stopped before, so no instance is lost or repeated.
 func TestMetadataSizes(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	// Four instances of about 0.85 MiB each: three fit a page, four do
 	// not. One of 1.2 MiB is too large to answer.
@@ -98,6 +101,7 @@ func TestMetadataSizes(t *testing.T) {
 // not: a series whose metadata file is gone, and an instance whose file is
 // gone, are data loss, never not found and never an empty answer.
 func TestMetadataDataLoss(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	files, _ := metaFiles(t)
 	a := receiveArchive(t, f, files)
@@ -161,6 +165,7 @@ func storedInstance(t *testing.T, file []byte) (blob.Store, label.Path, tenant.S
 // instance is answered without its JSON, with json_too_large set and its
 // transfer syntax, and with the limit raised it is answered whole.
 func TestMetadataHeaderLimit(t *testing.T) {
+	t.Parallel()
 	store, path, held, line := storedInstance(t, corpusFile(t, "MR_small.dcm"))
 	small, err := api.MetaInstance(context.Background(), store, "lab1", path, 1024, held, line)
 	if err != nil {
@@ -180,6 +185,7 @@ func TestMetadataHeaderLimit(t *testing.T) {
 // series' path of labels as the object with a label that is not one written
 // "invalid", and an instance id recorded only as present, never as given.
 func TestMetadataAuditFacts(t *testing.T) {
+	t.Parallel()
 	var m api.Methods
 	const uid = "2.25.4711"
 	series, instance := nopacsv1connect.MetadataServiceGetSeriesMetadataProcedure, nopacsv1connect.MetadataServiceGetInstanceMetadataProcedure

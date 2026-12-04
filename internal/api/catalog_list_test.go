@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -72,6 +74,7 @@ func latest(times ...*timestamppb.Timestamp) *timestamppb.Timestamp {
 // end it answers exactly the rows the filter keeps, in the order asked for,
 // with the total only where a running total gives it.
 func TestCatalogListsPatients(t *testing.T) {
+	t.Parallel()
 	d := newCatalogData(t)
 	k := kind[*v1.Patient]{key: patientKey, full: d.patients, cmp: func(a, b *v1.Patient) int { return 0 }}
 	newest := func(a, b *v1.Patient) int { return b.GetArchiveTime().AsTime().Compare(a.GetArchiveTime().AsTime()) }
@@ -153,6 +156,7 @@ func TestCatalogListsPatients(t *testing.T) {
 // range; by label with a patient and a prefix; by study date with a patient
 // and a range of dates (both bounds inclusive).
 func TestCatalogListsStudies(t *testing.T) {
+	t.Parallel()
 	d := newCatalogData(t)
 	k := kind[*v1.Study]{key: studyKey, full: d.studies}
 	newest := func(a, b *v1.Study) int { return b.GetArchiveTime().AsTime().Compare(a.GetArchiveTime().AsTime()) }
@@ -243,6 +247,7 @@ func TestCatalogListsStudies(t *testing.T) {
 // label with a patient, a study and a prefix; by series description with
 // a prefix, series with no description left out.
 func TestCatalogListsSeries(t *testing.T) {
+	t.Parallel()
 	d := newCatalogData(t)
 	k := kind[*v1.Series]{key: seriesKey, full: d.seriesList}
 	newest := func(a, b *v1.Series) int { return b.GetArchiveTime().AsTime().Compare(a.GetArchiveTime().AsTime()) }
@@ -336,6 +341,7 @@ func TestCatalogListsSeries(t *testing.T) {
 // short last page: two pages of two hold every series once, in label order,
 // and the last carries no token.
 func TestCatalogPagesOfTwo(t *testing.T) {
+	t.Parallel()
 	d := newCatalogData(t)
 	first := mustCall[*v1.ListSeriesResponse](t, "first", call(d.cat.ListSeries,
 		&v1.ListSeriesRequest{Tenant: "lab1", Order: v1.CatalogOrder_CATALOG_ORDER_LABEL, PageSize: 2}))

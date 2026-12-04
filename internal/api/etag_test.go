@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -57,6 +59,7 @@ func (k etagCase) check(t *testing.T) {
 // names an etag another change made stale is refused as ABORTED with the
 // reason STALE_ETAG, so two writers never undo each other unseen.
 func TestUpdatesRefuseAStaleEtag(t *testing.T) {
+	t.Parallel()
 	t.Run("UpdateStorage", func(t *testing.T) {
 		f := newPlaceFixture(t)
 		made := mustCall[*v1.CreateStorageResponse](t, "add", createStorage("lab1", dirStorage("main", "fast", "mri"))(f.as(local)))

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Open a NoPACs backup file outside NoPACs: with the installation's key file,.
 
 The work is in nopacs_scripts.tools.backup_open; this file only starts it.

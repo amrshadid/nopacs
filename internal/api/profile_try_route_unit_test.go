@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -46,6 +48,7 @@ func byCallingAE(ae string) string { return `calling_ae == "` + ae + `"` }
 // it as unrouted here; a file with no study (or one sent with the
 // request) is routed by the receiver's routes.
 func TestATrialOfAHeldFileGoesByItsStudiesChoice(t *testing.T) {
+	t.Parallel()
 	const studyUID = "2.25.1234"
 	rcv := tenant.Receiver{Name: "deid", Profile: tenant.ProfileRef{Name: "research", Version: 1},
 		Routing: tenant.RuleSet{Receiver: "deid", Version: 1, QuarantineUnmatched: true, Archive: []tenant.ArchiveRule{{Name: "lab-a", Storage: "main",
@@ -79,6 +82,7 @@ func TestATrialOfAHeldFileGoesByItsStudiesChoice(t *testing.T) {
 // study's recorded one is used; the file is tried with the profile
 // asked for, and the route is still named.
 func TestATrialAtAnAsReceivedReceiverUsesNoRouteProfile(t *testing.T) {
+	t.Parallel()
 	const studyUID = "2.25.1234"
 	strict := tenant.ProfileRef{Name: "strict", Version: 1}
 	// Stored past the validation that refuses it, as a receiver changed

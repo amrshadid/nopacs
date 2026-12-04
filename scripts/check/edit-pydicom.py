@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Check the revisions an edit of header values wrote, with pydicom.
 
 The work is in nopacs_scripts.checks.edit_pydicom; this file only starts it.

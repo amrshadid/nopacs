@@ -1,8 +1,16 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
 	"context"
 	"encoding/hex"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -63,6 +71,9 @@ func newBackupForm(c *ctx) screen {
 		// Said on the form at once; the writer checks again when it gives the
 		// file its name.
 		if err := newfile.Absent(out, "backup"); err != nil {
+			if fault.KindOf(err) == fault.Precondition {
+				return nil, fault.New(fault.Precondition, fault.Message(err)+": for example "+output.Clean(freeBackupName(out)))
+			}
 			return nil, err
 		}
 		return backUp(c, f.id, out), nil
@@ -77,6 +88,21 @@ func newBackupForm(c *ctx) screen {
 		return d, nil, true
 	}
 	return f
+}
+
+// freeBackupName is a name like out that no file has: the same name with -2,
+// -3 and so on before its extension, the first one free, so a refusal offers a
+// name to take and the file that is there is never replaced.
+func freeBackupName(out string) string {
+	ext := filepath.Ext(out)
+	stem := strings.TrimSuffix(out, ext)
+	for n := 2; n < 1000; n++ {
+		name := stem + "-" + strconv.Itoa(n) + ext
+		if _, err := os.Lstat(name); errors.Is(err, fs.ErrNotExist) {
+			return name
+		}
+	}
+	return stem + "-new" + ext
 }
 
 // backUp writes the backup through backupfile, the writer the command line's

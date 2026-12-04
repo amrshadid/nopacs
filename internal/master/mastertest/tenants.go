@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package mastertest
 
 import (
@@ -56,6 +58,7 @@ func testTenants(e *env) {
 	e.wantKind("SetTenantState, unknown", e.s.SetTenantState(e.ctx, "nope", master.StateReady, "", e.audit(), master.LocalOperator()), fault.NotFound)
 	e.wantKind("SetTenantState, bad state", e.s.SetTenantState(e.ctx, t.ID, "gone", "", e.audit(), master.LocalOperator()), fault.Invalid)
 
+	e.ok("SetAuditAnchor", e.s.SetAuditAnchor(e.ctx, master.AuditAnchor{Log: t.ID, To: 9, Digest: master.AuditDigest{9}}))
 	k := e.mustKey()
 	e.mustGrant(k.ID, master.TenantScope(t.ID), master.RoleReader)
 	e.mustGrant(k.ID, master.Installation, master.RoleReader)
@@ -68,8 +71,34 @@ func testTenants(e *env) {
 		e.Errorf("grants after the tenant's removal = %+v, want the installation grant only", grants)
 	}
 	e.wantKind("DeleteTenant, unknown", e.s.DeleteTenant(e.ctx, t.ID, e.audit(), master.LocalOperator()), fault.NotFound)
+	if a := e.anchorOf(t.ID); a != nil {
+		e.Errorf("the anchor of a removed tenant's log is kept: %+v", *a)
+	}
 	// The name is free again once the tenant is gone.
 	e.mustTenant("lab")
+
+	// A tenant created again under an id whose log the master anchored
+	// (one handed back after it left) starts with no anchor: its log is
+	// sealed anew, and the old anchor would call it a log gone back.
+	back := e.tenant("back")
+	e.ok("SetAuditAnchor", e.s.SetAuditAnchor(e.ctx, master.AuditAnchor{Log: back.ID, To: 40, Digest: master.AuditDigest{4}}))
+	e.ok("CreateTenant, an anchored id", e.s.CreateTenant(e.ctx, back, e.audit(), master.LocalOperator()))
+	if a := e.anchorOf(back.ID); a != nil {
+		e.Errorf("a tenant created under an anchored id keeps the old anchor: %+v", *a)
+	}
+	e.ok("SetAuditAnchor, a new chain", e.s.SetAuditAnchor(e.ctx, master.AuditAnchor{Log: back.ID, To: 2, Digest: master.AuditDigest{2}}))
+}
+
+// anchorOf returns the anchor the master keeps of the log named log, or nil.
+func (e *env) anchorOf(log string) *master.AuditAnchor {
+	all, err := e.s.AuditAnchors(e.ctx)
+	e.ok("AuditAnchors", err)
+	for _, a := range all {
+		if a.Log == log {
+			return &a
+		}
+	}
+	return nil
 }
 
 // testTenantNameRace guards the unique tenant name under concurrency: many

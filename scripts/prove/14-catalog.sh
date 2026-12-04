@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # Sourced by scripts/prove/run.sh, in the order it gives: the checks of
 # section "14. the catalog equals pydicom's reading", made
 # by scripts/prove/reading.py (catalog) on the reading

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package profile_test
 
 import (
@@ -22,6 +24,17 @@ func manyPatterns(of func(r, c int) string) *v1.ProfileDocument {
 		doc.Rules = append(doc.Rules, rule)
 	}
 	return doc
+}
+
+// bestOf runs f n times and returns the shortest time one run took.
+func bestOf(n int, f func()) time.Duration {
+	best := time.Duration(1<<63 - 1)
+	for range n {
+		start := time.Now()
+		f()
+		best = min(best, time.Since(start))
+	}
+	return best
 }
 
 // TestPatternSizeIsBounded guards that a regular expression is bounded by
@@ -61,6 +74,16 @@ func TestPatternSizeIsBounded(t *testing.T) {
 // refused in well under a second with one problem, never compiled whole.
 func TestPatternBudgetBoundsADocument(t *testing.T) {
 	cat := testCatalog(t)
+	// The bound is relative to this machine's speed now: a document of the
+	// same size whose patterns are small costs the same walk through the
+	// rules and conditions, so the budget scales with load instead of
+	// being a number of seconds a loaded machine can pass. Compiling every
+	// pattern whole costs far more than this, so the budget still fails
+	// the check it exists for. The fastest of a few runs on
+	// each side is taken, as a pause hits one run, not all.
+	small := manyPatterns(func(int, int) string { return `CT|MR` })
+	calibration := bestOf(3, func() { _, _ = profile.Expand(small, cat) })
+	budget := max(15*calibration, 100*time.Millisecond)
 	for _, c := range []struct {
 		name string
 		of   func(r, c int) string
@@ -70,10 +93,11 @@ func TestPatternBudgetBoundsADocument(t *testing.T) {
 		{"patterns past their own bound", func(int, int) string { return `\pL{999}` }},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			start := time.Now()
-			_, problems := profile.Expand(manyPatterns(c.of), cat)
-			if took := time.Since(start); took > 3*time.Second {
-				t.Errorf("the check took %v", took)
+			doc := manyPatterns(c.of)
+			var problems []profile.Problem
+			took := bestOf(3, func() { _, problems = profile.Expand(doc, cat) })
+			if took > budget {
+				t.Errorf("the check took %v, more than %v (15 times the %v of a document of small patterns)", took, budget, calibration)
 			}
 			tooLarge := 0
 			for _, p := range problems {
@@ -95,7 +119,6 @@ func TestPatternBudgetBoundsADocument(t *testing.T) {
 		})
 	}
 	// Within the budget, a document of many small patterns is valid.
-	small := manyPatterns(func(int, int) string { return `CT|MR` })
 	if _, problems := profile.Expand(small, cat); len(problems) > 0 {
 		t.Errorf("small patterns: %v", problems[0])
 	}

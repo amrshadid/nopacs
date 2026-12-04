@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The proof of sending, from outside the binary.
 
 It builds and runs the real program, sets it up with its own command line,
@@ -436,6 +437,13 @@ def deidentified(p, orthanc, port):
                 sample.get("StudyDate", "") if sample else "-"), ["found: %s" % sorted(set(found))[:8]])
 
 
+def bearer(p, orthanc, fwd_labels):
+    """12: a stow sender with a bearer token sends the forwarded study."""
+    orthanc.clear()
+    j = p.wait_job(p.job("webauth", "%s/%s" % fwd_labels))
+    p.result("12 a stow sender with a bearer token sends", j["state"] == "JOB_STATE_DONE", "job %s (%s)" % (j["state"], counts(j)))
+
+
 def wait_up(p, receiver, timeout=30):
     deadline = time.time() + timeout
     while time.time() < deadline:
@@ -456,6 +464,9 @@ def main(argv):
     ap.add_argument("--pydicom-corpus", default=os.environ.get("PYDICOM_TEST_FILES", ""),
                     help="pydicom's test files, for the files this repository's corpus lacks (default: the installed pydicom's)")
     ap.add_argument("--many", type=int, default=400)
+    ap.add_argument("--only", default="", help="run only these steps, comma separated: whole bench restart forwarding refusal cancel deidentified "
+                                               "tls down damaged resources bearer secrets refusals identified postgres (the setup always runs)")
+    ap.add_argument("--skip", default="", help="leave out these steps, comma separated")
     ap.add_argument("--postgres", default="", help="a Postgres server's address, postgres://USER:PASSWORD@HOST:PORT/DB, for a tenant on Postgres")
     ap.add_argument("--psql", default="", help='the command that runs psql against it, such as "docker exec -i CONTAINER psql -U postgres"')
     args = ap.parse_args(argv)
@@ -529,25 +540,41 @@ def main(argv):
         wait_up(p, "fwd")
         peer = Peer(peer_port)
 
-        whole_study(p, orthanc, series_port)
-        sending_numbers.bench(p, orthanc, series_port)
-        held, labels = restart(p, orthanc, series_port)
-        fwd_held, fwd_labels = forwarding(p, orthanc, fwd_port)
-        refusal(p, peer, fwd_held, fwd_labels)
-        cancel_retry(p, orthanc, held, labels)
-        deidentified(p, orthanc, deid_port)
-        orthanc.clear()
-        sending_faults.over_tls(p, tls_port, fwd_held, fwd_labels)
-        sending_faults.down_then_up(p, later_port, fwd_held, fwd_labels)
-        sending_faults.damaged(p, dmg_port, series_port)
-        sending_faults.resources_then_retry(p, peer, fwd_held, fwd_labels)
-        orthanc.clear()
-        j = p.wait_job(p.job("webauth", "%s/%s" % fwd_labels))
-        p.result("12 a stow sender with a bearer token sends", j["state"] == "JOB_STATE_DONE", "job %s (%s)" % (j["state"], counts(j)))
-        sending_faults.secrets(p, token)
-        sending_faults.refusals(p, p.api_port, fwd_labels)
-        sending_faults.identified_refused(p, orthanc, fwd_held, fwd_labels)
-        sending_faults.on_postgres(p, orthanc, pg_port, aet, o_host, o_port)
+        # The steps run in this order; --only keeps some, --skip drops some.
+        # Later steps use the study the earlier ones sent (held, labels and
+        # the forwarded study's fwd_held, fwd_labels), so each step that
+        # needs them names the step that makes them, and that one runs first.
+        st = {}
+        steps = [
+            ("whole", lambda: whole_study(p, orthanc, series_port)),
+            ("bench", lambda: sending_numbers.bench(p, orthanc, series_port)),
+            ("restart", lambda: st.update(zip(("held", "labels"), restart(p, orthanc, series_port)))),
+            ("forwarding", lambda: st.update(zip(("fwd_held", "fwd_labels"), forwarding(p, orthanc, fwd_port)))),
+            ("refusal", lambda: refusal(p, peer, st["fwd_held"], st["fwd_labels"])),
+            ("cancel", lambda: cancel_retry(p, orthanc, st["held"], st["labels"])),
+            ("deidentified", lambda: deidentified(p, orthanc, deid_port)),
+            ("tls", lambda: (orthanc.clear(), sending_faults.over_tls(p, tls_port, st["fwd_held"], st["fwd_labels"]))),
+            ("down", lambda: sending_faults.down_then_up(p, later_port, st["fwd_held"], st["fwd_labels"])),
+            ("damaged", lambda: sending_faults.damaged(p, dmg_port, series_port)),
+            ("resources", lambda: sending_faults.resources_then_retry(p, peer, st["fwd_held"], st["fwd_labels"])),
+            ("bearer", lambda: bearer(p, orthanc, st["fwd_labels"])),
+            ("secrets", lambda: sending_faults.secrets(p, token)),
+            ("refusals", lambda: sending_faults.refusals(p, p.api_port, st["fwd_labels"])),
+            ("identified", lambda: sending_faults.identified_refused(p, orthanc, st["fwd_held"], st["fwd_labels"])),
+            ("postgres", lambda: sending_faults.on_postgres(p, orthanc, pg_port, aet, o_host, o_port)),
+        ]
+        needs = {"restart": [], "forwarding": [], "refusal": ["forwarding"], "cancel": ["restart"], "tls": ["forwarding"], "down": ["forwarding"],
+                 "resources": ["forwarding"], "bearer": ["forwarding"], "refusals": ["forwarding"], "identified": ["forwarding"]}
+        known = [n for n, _ in steps]
+        chosen = [n for n in args.only.split(",") if n] or known
+        dropped = [n for n in args.skip.split(",") if n]
+        bad = [n for n in chosen + dropped if n not in known]
+        if bad:
+            raise Failure("unknown step %s; the steps are %s" % (bad, ", ".join(known)))
+        chosen = set(chosen) | {m for n in chosen for m in needs.get(n, [])}
+        for name, fn in steps:
+            if name in chosen and name not in dropped:
+                fn()
     finally:
         p.stop()
         if peer:

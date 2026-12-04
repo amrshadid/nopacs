@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package engine
 
 import (
@@ -197,6 +199,9 @@ type j2kWalk struct {
 	// fields to lower.
 	drops   []j2kDrop
 	patches []j2kPatch
+	// irreversible says a COD or COC segment named the irreversible 9-7
+	// wavelet.
+	irreversible bool
 }
 
 // j2kCoding is what a header (the main one, or a tile's) set for coding.

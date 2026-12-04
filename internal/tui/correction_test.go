@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -263,9 +265,10 @@ func TestFindingsAreListedAndScrubAndRebuildAskFirst(t *testing.T) {
 
 	r.key("s")
 	r.expect("Scrub t000", "A scrub only reads")
-	r.key("enter")
+	r.expect("every storage", "scrub all of the tenant")
+	r.key("enter", "enter", "enter")
 	r.expect("scrub job job_1 queued")
-	if sj := r.fake.Job("t000", "job_1").GetScrub(); sj == nil {
+	if sj := r.fake.Job("t000", "job_1").GetScrub(); sj == nil || sj.GetStorage() != "" {
 		t.Errorf("the scrub job: %v", r.fake.Job("t000", "job_1"))
 	}
 
@@ -273,17 +276,24 @@ func TestFindingsAreListedAndScrubAndRebuildAskFirst(t *testing.T) {
 	r.key("b")
 	r.expect("Rebuild the catalog of t000", "replace swaps the catalog in use")
 	rebuilds := r.calls("CreateJob")
-	r.key("right", "enter", "enter", "enter")
+	r.key("right")
+	r.focus("Type the name")
+	r.key("enter")
 	r.expect("not done: type t000 exactly")
 	r.typeText("t000")
-	r.key("up")
+	r.focus("From storage")
 	r.typeText("main")
-	r.key("enter", "enter")
+	r.key("enter")
+	r.focus("Type the name")
+	r.key("enter")
 	if r.calls("CreateJob") != rebuilds {
 		t.Fatalf("a replace was sent with a stray storage and the name typed")
 	}
 	r.expect("a replace builds from every storage")
-	r.key("up", "ctrl+u", "down", "enter")
+	r.focus("From storage")
+	r.key("left")
+	r.focus("Type the name")
+	r.key("enter")
 	if r.calls("CreateJob") != rebuilds+1 {
 		t.Fatalf("the replace was not sent")
 	}

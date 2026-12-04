@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Check a tenant's DICOMweb services with dicomweb-client and pydicom.
 
 Usage: dicomweb-client.py <DICOMweb root URL> <file> [<file> ...]

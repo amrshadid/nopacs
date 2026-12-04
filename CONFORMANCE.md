@@ -4,7 +4,7 @@
 |---|---|
 | Product name | NoPACs: the server `nopacs-server` |
 | Product version | unreleased: the development line before the first release; a build says which it is with `nopacs-server version` (the version and the commit it was built from) |
-| Date of this statement | 2026-12-02 |
+| Date of this statement | 2026-12-04 |
 | Document version | 1.0 |
 
 [Documentation index](docs/README.md) · [Query/Retrieve](docs/use/query-retrieve.md) · [Storage commitment](docs/use/commitment.md) · [Worklist and MPPS](docs/use/worklist.md) · [Pulling from other archives](docs/use/pulling.md) · [Sending data on](docs/use/sending.md) · [DICOMweb](docs/api/dicomweb.md)
@@ -15,7 +15,7 @@ network and with what it receives.
 
 ## 1 Overview
 
-NoPACs is a research imaging archive. Each **tenant** (an archive of its own
+NoPACs is a medical imaging archive. Each **tenant** (an archive of its own
 inside one installation) has **receivers**, which take DICOM in, and
 **senders**, which send it out. A DIMSE receiver is one Application Entity on
 its own port and AE title. It always stores and answers Verification; a person
@@ -29,7 +29,7 @@ archives it as received.
 | SOP class | UID | User of service (SCU) | Provider of service (SCP) |
 |---|---|---|---|
 | Verification | 1.2.840.10008.1.1 | yes | yes |
-| Storage SOP classes (169, [Table 4.2-2](#storage-sop-classes)) | | yes | yes |
+| Storage SOP classes (174, [Table 4.2-2](#storage-sop-classes)) | | yes | yes |
 | Patient Root Query/Retrieve, FIND | 1.2.840.10008.5.1.4.1.2.1.1 | yes | yes |
 | Patient Root Query/Retrieve, MOVE | 1.2.840.10008.5.1.4.1.2.1.2 | no | yes |
 | Patient Root Query/Retrieve, GET | 1.2.840.10008.5.1.4.1.2.1.3 | no | yes |
@@ -72,7 +72,7 @@ DICOMweb (QIDO-RS, WADO-RS and STOW-RS, PS3.18) is described in
 
 | Document version | Date | Product version | Description |
 |---|---|---|---|
-| 1.0 | 2026-12-03 | unreleased (development line) | The statement of the development line before the first release: Verification, Storage, Query/Retrieve, Storage Commitment, Modality Worklist and MPPS, as SCP and SCU, checked against a running server. Until the first release this one row is kept true as the product changes; versions after it add rows |
+| 1.0 | 2026-12-04 | unreleased (development line) | The statement of the development line before the first release: Verification, Storage, Query/Retrieve, Storage Commitment, Modality Worklist and MPPS, as SCP and SCU, checked against a running server. Until the first release this one row is kept true as the product changes; versions after it add rows |
 
 A test of the repository (`internal/receive/dimse/conformance_test.go`) reads
 the tables of Storage SOP classes, of transfer syntaxes and of DIMSE statuses
@@ -106,15 +106,18 @@ the connection with the product at the other end does.
   non-patient Query/Retrieve models; Unified Procedure Step.
 - Storage Commitment Pull Model (retired), and Storage Commitment as SCU:
   the archive does not ask its peers to commit what it sends.
-- Transcoding by a sender; transcoding by DICOMweb.
+- Transcoding by a sender; transcoding by DICOMweb into another compressed
+  syntax (DICOMweb sends a frame as stored or decoded, never encoded again).
 - Encapsulated Uncompressed Explicit VR Little Endian in a receiver's
   default set.
-- Decoding JPEG 2000 Part 2 and JPEG XL for a C-GET or C-MOVE peer that does
+- Decoding a video syntax (MPEG-2, MPEG-4 AVC/H.264, HEVC/H.265), or a JPEG
+  XL image that uses splines, blended or cropped frames, floating-point
+  samples or the HLG transfer function, for a C-GET or C-MOVE peer that does
   not take the stored syntax.
 - PPS Exception Management; General Purpose Worklist; Instance Availability
   Notification; N-GET, N-DELETE.
-- Media interchange (DICOMDIR); Print; rendered images and thumbnails over
-  DICOMweb.
+- Media interchange (DICOMDIR); Print; annotation drawn on rendered images
+  over DICOMweb (the parameter is answered with a Warning).
 - User Identity Negotiation.
 
 #### 3.3.2 Known limits
@@ -441,8 +444,9 @@ C-ECHO is answered 0000 (Success) to every admitted caller (PS3.4 A.4).
 
 ###### Storage SOP classes
 
-By default a receiver accepts the 169 Storage SOP classes the go-dicom library
-lists (`network.AllStorageSOPClassUIDs`, PS3.4 Table B.5-1): image, waveform,
+By default a receiver accepts 174 of the Storage SOP classes the go-dicom library
+lists (`network.AllStorageSOPClassUIDs`, PS3.4 Table B.5-1), all but those named
+below the table: image, waveform,
 structured report, presentation state, document, radiotherapy, segmentation,
 whole slide and the other storage classes of the current standard. A
 receiver may list its own (`--sop-class`, at most 512); Verification is
@@ -463,6 +467,9 @@ always added. A class outside the list is rejected at negotiation
 | CT Image Storage | 1.2.840.10008.5.1.4.1.1.2 |
 | Enhanced CT Image Storage | 1.2.840.10008.5.1.4.1.1.2.1 |
 | Legacy Converted Enhanced CT Image Storage | 1.2.840.10008.5.1.4.1.1.2.2 |
+| CT Image Storage - For Processing | 1.2.840.10008.5.1.4.1.1.2.3 |
+| Enhanced CT Image Storage - For Processing | 1.2.840.10008.5.1.4.1.1.2.4 |
+| Legacy Converted Enhanced CT Image Storage - For Processing | 1.2.840.10008.5.1.4.1.1.2.5 |
 | MR Image Storage | 1.2.840.10008.5.1.4.1.1.4 |
 | Enhanced MR Image Storage | 1.2.840.10008.5.1.4.1.1.4.1 |
 | MR Spectroscopy Storage | 1.2.840.10008.5.1.4.1.1.4.2 |
@@ -470,6 +477,7 @@ always added. A class outside the list is rejected at negotiation
 | Legacy Converted Enhanced MR Image Storage | 1.2.840.10008.5.1.4.1.1.4.4 |
 | Ultrasound Multi-frame Image Storage | 1.2.840.10008.5.1.4.1.1.3.1 |
 | Ultrasound Image Storage | 1.2.840.10008.5.1.4.1.1.6.1 |
+| Ultrasound Waveform Storage | 1.2.840.10008.5.1.4.1.1.601.5 |
 | Enhanced US Volume Storage | 1.2.840.10008.5.1.4.1.1.6.2 |
 | Secondary Capture Image Storage | 1.2.840.10008.5.1.4.1.1.7 |
 | Multi-frame Single Bit Secondary Capture Image Storage | 1.2.840.10008.5.1.4.1.1.7.1 |
@@ -585,6 +593,7 @@ always added. A class outside the list is rejected at negotiation
 | Surface Scan Mesh Storage | 1.2.840.10008.5.1.4.1.1.68.1 |
 | Tractography Results Storage | 1.2.840.10008.5.1.4.1.1.66.6 |
 | Label Map Segmentation Storage | 1.2.840.10008.5.1.4.1.1.66.7 |
+| Height Map Segmentation Storage | 1.2.840.10008.5.1.4.1.1.66.8 |
 | Parametric Map Storage | 1.2.840.10008.5.1.4.1.1.30 |
 | Real World Value Mapping Storage | 1.2.840.10008.5.1.4.1.1.67 |
 | Raw Data Storage | 1.2.840.10008.5.1.4.1.1.66 |
@@ -622,6 +631,13 @@ always added. A class outside the list is rejected at negotiation
 | VL Slide-Coordinates Microscopic Image Storage | 1.2.840.10008.5.1.4.1.1.77.1.3 |
 | RT Beams Delivery Instruction Storage | 1.2.840.10008.5.1.4.34.7 |
 | RT Patient Position Acquisition Instruction Storage | 1.2.840.10008.5.1.4.1.1.481.25 |
+
+Not accepted by default, and accepted by a receiver that lists them: Hanging
+Protocol, Color Palette, Generic Implant Template, Implant Assembly Template,
+Implant Template Group, CT and XA Defined Procedure Protocol, Protocol Approval
+and Inventory Storage, objects of no patient that carry no Study Instance UID
+to place them by; and the DICOS and DICONDE (eddy current, thermography)
+Storage SOP classes, which are not medical imaging.
 
 ###### Transfer syntaxes a receiver accepts
 
@@ -679,6 +695,7 @@ State):
 | SMPTE ST 2110-20 Uncompressed Progressive Active Video | 1.2.840.10008.1.2.7.1 |
 | SMPTE ST 2110-20 Uncompressed Interlaced Active Video | 1.2.840.10008.1.2.7.2 |
 | SMPTE ST 2110-30 PCM Digital Audio | 1.2.840.10008.1.2.7.3 |
+| Deflated Image Frame Compression | 1.2.840.10008.1.2.8.1 |
 
 Not accepted by default: Encapsulated Uncompressed Explicit VR Little Endian
 (1.2.840.10008.1.2.1.98), and any syntax not listed; such a context is
@@ -797,7 +814,8 @@ names, and a mismatch refused A900.
   class (Explicit VR Little Endian first); lossy encoding is never chosen,
   and the archive's copy never changes. Such an instance is read whole into
   memory first; one past `qr.transcode-max-bytes` (1 GiB) is not decoded.
-  JPEG 2000 Part 2 and JPEG XL are not decoded.
+  Video syntaxes (MPEG-2, MPEG-4 AVC/H.264, HEVC/H.265) are not decoded, nor a
+  JPEG XL image using a coding feature the library refuses.
 
 Each C-MOVE and C-GET is a job of the tenant with its counts, and an entry
 of its audit log naming the caller, the level and the key tags (never their
@@ -1087,7 +1105,7 @@ certificate. A node is reached with the node's TLS.
 | `receiver.ports` | none | the ports the installation allots to each tenant's receivers |
 | `--max-file-size` (a receiver's largest file) | 4 GiB | 1 KiB to 256 GiB |
 | `receiver.header-limit` | 64 MiB | a header past it is held |
-| `--sop-class` | the 169 classes of Table 4.2-2 | at most 512 |
+| `--sop-class` | the 174 classes of Table 4.2-2 | at most 512 |
 | `--transfer-syntax` | the syntaxes of Table 4.2-3 | at most 64 |
 | `qr.caller-associations` | 8 | 1 to 64 |
 | `qr.caller-finds-per-minute` | 600 | |
@@ -1112,11 +1130,19 @@ reference](docs/reference/settings.md).
 ### 4.5 DICOMweb services
 
 Each tenant serves QIDO-RS (PS3.18 10.6), WADO-RS (PS3.18 10.4: instances,
-series, studies, metadata, frames and bulk data) and STOW-RS (PS3.18 10.5)
-under `/tenants/<tenant>/dicom-web`, with the API's keys, roles and audit.
-Searches match as C-FIND does; instances and frames are answered as stored,
-never transcoded (406 for another syntax); rendered resources and thumbnails
-are not served. The resources, media types and limits are in
+series, studies, metadata, frames, bulk data, rendered resources and
+thumbnails) and STOW-RS (PS3.18 10.5) under `/tenants/<tenant>/dicom-web`,
+with the API's keys, roles and audit. Searches match as C-FIND does;
+instances are answered as stored (406 for another syntax). Frames are
+answered as stored, or decoded to application/octet-stream in Explicit VR
+Little Endian when the request accepts only that; never encoded into
+another compressed syntax (406). Rendered resources of a study, a series,
+an instance or a frame list (PS3.18 10.4.1.1.3) and thumbnails (PS3.18
+10.4.1.1.6) are image/jpeg or image/png, with the query parameters window,
+viewport, quality and iccprofile of PS3.18 8.3.5.1; annotation is answered
+with a Warning and not drawn; image/gif is 406. A request turns at most 256
+frames into pixels, at most 128 MiB decoded a frame and 1 GiB in all (413
+past them). The resources, media types and limits are in
 [DICOMweb](docs/api/dicomweb.md).
 
 STOW-RS answers each part refused with a Failure Reason (0008,1197) in the

@@ -1,6 +1,7 @@
 import { Code } from "@connectrpc/connect";
 import { createHash, type Hash } from "node:crypto";
-import { mkdir, open, rename, rm, writeFile, type FileHandle } from "node:fs/promises";
+import { createReadStream } from "node:fs";
+import { mkdir, open, rename, rm, stat, writeFile, type FileHandle } from "node:fs/promises";
 import { basename, join } from "node:path";
 
 import type { NopacsClients } from "./core.js";
@@ -25,11 +26,13 @@ export interface DownloadedFile {
   revision: number;
 }
 
-/** A series written and checked. */
+/** What a call wrote and checked: `files` holds every instance of what was asked for. */
 export interface Download {
-  /** The SHA-256 of the manifest the server read the series from, lowercase hexadecimal. */
+  /** The SHA-256 of the manifest the server read the series from, lowercase hexadecimal (of the last series when more than one was asked for). */
   manifestSha256: string;
   files: DownloadedFile[];
+  /** How many of `files` were already on disk, whole and checked, and were not fetched again. */
+  resumed: number;
 }
 
 /** What {@link downloadSeries} takes. */
@@ -40,6 +43,22 @@ export interface DownloadSeriesOptions {
   seriesLabel: string;
   /** The directory the files are written into; made when absent. */
   directory: string;
+  /** Cancels the download. */
+  signal?: AbortSignal;
+}
+
+/** What {@link download} takes. */
+export interface DownloadOptions {
+  tenant: string;
+  patientLabel: string;
+  /** Empty for every study of the patient. */
+  studyLabel?: string;
+  /** Empty for every series of the study; needs `studyLabel`. */
+  seriesLabel?: string;
+  /** The directory the series' folders are made in; made when absent. */
+  directory: string;
+  /** Continue a cut download: fetch only what is not yet whole under `directory`. True when absent. */
+  resume?: boolean;
   /** Cancels the download. */
   signal?: AbortSignal;
 }
@@ -55,6 +74,33 @@ interface Open {
   hash: Hash;
   size: number;
   part: string;
+  key: string;
+}
+
+interface Info {
+  study: string;
+  series: string;
+  dir: string;
+  count: bigint;
+  manifest: string;
+}
+
+// A label as one safe directory name: characters outside A-Za-z0-9._- are
+// percent-encoded, and a leading dot too.
+function folder(label: string): string {
+  const name = [...new TextEncoder().encode(label)]
+    .map((b) => {
+      const c = String.fromCharCode(b);
+      return /[A-Za-z0-9._-]/.test(c) ? c : `%${b.toString(16).toUpperCase().padStart(2, "0")}`;
+    })
+    .join("");
+  return name.startsWith(".") ? `%2E${name.slice(1)}` : name;
+}
+
+async function sha256OfFile(path: string): Promise<string> {
+  const hash = createHash("sha256");
+  for await (const block of createReadStream(path)) hash.update(block as Buffer);
+  return hash.digest("hex");
 }
 
 /**
@@ -75,26 +121,115 @@ interface Open {
  * this client.
  *
  * A series is downloaded whole each time: a call that failed is made again.
- * Whole studies and patients, resuming and a BagIt bag are the `nopacs
- * download` command's.
+ * {@link download} takes a study or a patient and resumes.
  */
 export async function downloadSeries(clients: NopacsClients, options: DownloadSeriesOptions): Promise<Download> {
-  await mkdir(options.directory, { recursive: true });
-  const stream = clients.data.readFiles(
-    {
-      tenant: options.tenant,
-      patientLabel: options.patientLabel,
-      studyLabel: options.studyLabel,
-      seriesLabel: options.seriesLabel,
-    },
-    { signal: options.signal },
+  return run(clients, options, true, false);
+}
+
+/**
+ * Writes a patient's, a study's or a series' instances under a directory, each
+ * checked, resuming where an earlier call stopped.
+ *
+ * The deepest label given is what is downloaded. Each series goes into
+ * `<directory>/<study label>/<series label>/`, the labels' unsafe characters
+ * percent-encoded, and gets its own `manifest-sha256.txt` once all its
+ * instances are in, as {@link downloadSeries} writes it.
+ *
+ * With `resume` (the default) the call first reads what the server would send
+ * (the announcements alone, no bytes), checks the files already under the
+ * directory against them by length and SHA-256, and asks the stream to continue
+ * after the last instance of the unbroken run of files that are whole, which is
+ * how a cut download stops: a call that failed, a process that was killed, is
+ * made again with the same arguments. A file under its name that is not the
+ * announced one is fetched again. With `resume: false` every instance is
+ * fetched.
+ */
+export async function download(clients: NopacsClients, options: DownloadOptions): Promise<Download> {
+  if (options.seriesLabel && !options.studyLabel) throw new TypeError("a series needs its studyLabel");
+  return run(
+    clients,
+    { ...options, studyLabel: options.studyLabel ?? "", seriesLabel: options.seriesLabel ?? "" },
+    false,
+    options.resume ?? true,
   );
-  const done: DownloadedFile[] = [];
-  let manifestSha256 = "";
-  let expected = -1n;
+}
+
+async function run(
+  clients: NopacsClients,
+  options: DownloadSeriesOptions & { signal?: AbortSignal },
+  flat: boolean,
+  resume: boolean,
+): Promise<Download> {
+  await mkdir(options.directory, { recursive: true });
+  const base = {
+    tenant: options.tenant,
+    patientLabel: options.patientLabel,
+    studyLabel: options.studyLabel,
+    seriesLabel: options.seriesLabel,
+  };
+  const seriesDir = (study: string, series: string) =>
+    flat ? options.directory : join(options.directory, folder(study), folder(series));
+  const keyOf = (study: string, series: string) => JSON.stringify([study, series]);
+
+  const info = new Map<string, Info>();
+  const kept: { key: string; file: DownloadedFile }[] = [];
+  const fetched: { key: string; file: DownloadedFile }[] = [];
+  let startAfter: { studyLabel: string; seriesLabel: string; instanceId: string } | undefined;
+
+  const setSeries = (m: { studyLabel: string; seriesLabel: string; instanceCount: bigint; manifestSha256: string }) => {
+    const key = keyOf(m.studyLabel, m.seriesLabel);
+    info.set(key, {
+      study: m.studyLabel,
+      series: m.seriesLabel,
+      dir: seriesDir(m.studyLabel, m.seriesLabel),
+      count: m.instanceCount,
+      manifest: m.manifestSha256,
+    });
+    return key;
+  };
+
+  if (resume) {
+    const items: { key: string; study: string; series: string; ann: ArchivedFileLike }[] = [];
+    let key: string | undefined;
+    let study = "";
+    let series = "";
+    for await (const message of clients.data.readFiles({ ...base, announceOnly: true }, { signal: options.signal })) {
+      const part = message.part;
+      if (part.case === "series") {
+        key = setSeries(part.value);
+        study = part.value.studyLabel;
+        series = part.value.seriesLabel;
+      } else if (part.case === "file" && key !== undefined) {
+        items.push({ key, study, series, ann: part.value });
+      }
+    }
+    for (const it of items) {
+      const ann = it.ann;
+      if (!INSTANCE_ID.test(ann.instanceId) || ann.instanceId === "." || ann.instanceId === "..") break;
+      const path = join(info.get(it.key)!.dir, `${ann.instanceId}.dcm`);
+      try {
+        if (BigInt((await stat(path)).size) !== ann.length || (await sha256OfFile(path)) !== ann.sha256) break;
+      } catch {
+        break;
+      }
+      kept.push({
+        key: it.key,
+        file: { instanceId: ann.instanceId, path, length: Number(ann.length), sha256: ann.sha256, revision: ann.revision },
+      });
+    }
+    if (kept.length > 0) {
+      const last = items[kept.length - 1]!;
+      startAfter = { studyLabel: last.study, seriesLabel: last.series, instanceId: last.ann.instanceId };
+    }
+    if (items.length > 0 && kept.length === items.length) return finish(info, kept, fetched, flat);
+  }
+
+  const stream = clients.data.readFiles({ ...base, startAfter }, { signal: options.signal });
+  let key: string | undefined;
   let current: Open | undefined;
 
-  const finish = async () => {
+  const finishFile = async () => {
     const c = current;
     if (!c) return;
     current = undefined;
@@ -109,27 +244,27 @@ export async function downloadSeries(clients: NopacsClients, options: DownloadSe
     }
     const path = c.part.slice(0, -".part".length);
     await rename(c.part, path);
-    done.push({ instanceId: c.id, path, length: c.length, sha256: c.sha256, revision: c.revision });
+    fetched.push({ key: c.key, file: { instanceId: c.id, path, length: c.length, sha256: c.sha256, revision: c.revision } });
   };
 
   try {
     for await (const message of stream) {
       const part = message.part;
       if (part.case === "series") {
-        await finish();
-        manifestSha256 = part.value.manifestSha256;
-        expected = part.value.instanceCount;
+        await finishFile();
+        key = setSeries(part.value);
+        await mkdir(info.get(key)!.dir, { recursive: true });
       } else if (part.case === "file") {
-        await finish();
+        await finishFile();
         const ann = part.value;
-        if (expected < 0n) throw bad("an instance was announced before its series' marker");
+        if (key === undefined) throw bad("an instance was announced before its series' marker");
         if (!INSTANCE_ID.test(ann.instanceId) || ann.instanceId === "." || ann.instanceId === "..") {
           throw bad("the server announced an instance id that is not a safe file name");
         }
         if (!/^[0-9a-f]{64}$/.test(ann.sha256) || ann.length < 0n || ann.length > BigInt(Number.MAX_SAFE_INTEGER)) {
           throw bad("the server announced an instance without a valid length and SHA-256");
         }
-        const path = join(options.directory, `${ann.instanceId}.dcm.part`);
+        const path = join(info.get(key)!.dir, `${ann.instanceId}.dcm.part`);
         current = {
           id: ann.instanceId,
           length: Number(ann.length),
@@ -139,6 +274,7 @@ export async function downloadSeries(clients: NopacsClients, options: DownloadSe
           hash: createHash("sha256"),
           size: 0,
           part: path,
+          key,
         };
       } else if (part.case === "chunk") {
         const c = current;
@@ -151,7 +287,7 @@ export async function downloadSeries(clients: NopacsClients, options: DownloadSe
         c.size += data.length;
       }
     }
-    await finish();
+    await finishFile();
   } catch (err) {
     if (current) {
       await current.handle.close().catch(() => {});
@@ -159,12 +295,35 @@ export async function downloadSeries(clients: NopacsClients, options: DownloadSe
     }
     throw err;
   }
-  if (expected < 0n) throw bad("the series' marker never arrived");
-  if (BigInt(done.length) !== expected) throw bad(`the series has ${expected} instances and ${done.length} arrived`);
-  const sorted = [...done].sort((a, b) => (a.instanceId < b.instanceId ? -1 : a.instanceId > b.instanceId ? 1 : 0));
-  const listing = sorted.map((f) => `${f.sha256}  ${basename(f.path)}\n`).join("");
-  const tmp = join(options.directory, `${MANIFEST_NAME}.part`);
-  await writeFile(tmp, listing, "utf8");
-  await rename(tmp, join(options.directory, MANIFEST_NAME));
-  return { manifestSha256, files: done };
+  return finish(info, kept, fetched, flat);
+}
+
+type ArchivedFileLike = { instanceId: string; length: bigint; sha256: string; revision: number };
+
+// Checks each series is whole, writes its manifest, and answers.
+async function finish(
+  info: Map<string, Info>,
+  kept: { key: string; file: DownloadedFile }[],
+  fetched: { key: string; file: DownloadedFile }[],
+  flat: boolean,
+): Promise<Download> {
+  if (flat && info.size === 0) throw bad("the series' marker never arrived");
+  const bySeries = new Map<string, Map<string, DownloadedFile>>();
+  for (const { key, file } of [...kept, ...fetched]) {
+    if (!bySeries.has(key)) bySeries.set(key, new Map());
+    bySeries.get(key)!.set(file.instanceId, file);
+  }
+  let last = "";
+  for (const [key, series] of info) {
+    const files = bySeries.get(key) ?? new Map<string, DownloadedFile>();
+    if (BigInt(files.size) !== series.count) throw bad(`the series has ${series.count} instances and ${files.size} arrived`);
+    const sorted = [...files.values()].sort((a, b) => (a.instanceId < b.instanceId ? -1 : a.instanceId > b.instanceId ? 1 : 0));
+    const listing = sorted.map((f) => `${f.sha256}  ${basename(f.path)}\n`).join("");
+    await mkdir(series.dir, { recursive: true });
+    const tmp = join(series.dir, `${MANIFEST_NAME}.part`);
+    await writeFile(tmp, listing, "utf8");
+    await rename(tmp, join(series.dir, MANIFEST_NAME));
+    last = series.manifest;
+  }
+  return { manifestSha256: last, files: [...kept, ...fetched].map((e) => e.file), resumed: kept.length };
 }

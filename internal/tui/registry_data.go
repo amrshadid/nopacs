@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -102,7 +104,7 @@ func dataPlaces() []Place {
 		{ID: "tenant/batch", Parent: "tenant/catalog", Words: "batch delete", Title: "Delete a batch in {tenant}", Command: "nopacs correction delete-batch {tenant}",
 			Topic: string(topicBatch), need: adminPlain, Undo: "cannot be undone once purged: nopacs correction undo TENANT ID before",
 			Methods: []string{"CatalogService.ListSeries", "CorrectionService.DeleteBatch"},
-			open:    formOf(newBatchForm)},
+			open:    flowOf(newBatchFlow)},
 
 		{ID: "tenant/search", Parent: "tenant", Words: "search", Title: "Search attributes of {tenant}", Group: "Explore", Key: "m", Command: "nopacs search {tenant}",
 			Topic: string(topicSearchAttrs), need: readerNeed, jump: true,

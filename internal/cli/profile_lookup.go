@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 import (
@@ -10,6 +12,7 @@ import (
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/cli/lookupcsv"
 	"github.com/amrshadid/nopacs/internal/cli/output"
+	"github.com/amrshadid/nopacs/internal/fault"
 )
 
 // newProfileLookup builds "profile lookup".
@@ -29,10 +32,10 @@ value or a code.`,
 // newLookupImport builds "profile lookup import".
 func (a *app) newLookupImport() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "import <tenant> <table> FILE",
+		Use:   "import <tenant> <table> FILE|-",
 		Short: "Import chosen codes into a lookup table from a CSV of value,code[,issuer[,namespace]]",
 		Long: `Import the codes a person chose into a lookup table, from a CSV file of two
-columns: the original value and its code. A first line "value,code" is a header.
+columns: the original value and its code. FILE "-" reads standard input. A first line "value,code" is a header.
 A code is 1 to 16 of A-Z, 0-9 and _. The server stores each value as its keyed
 hash, never as given, with its padding removed as an LO value's (spaces before
 and after).
@@ -61,7 +64,16 @@ role on the tenant.`,
   nopacs profile lookup import lab1 patients cohort-codes.csv --json`,
 		Args: exactArgs(3),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
-			entries, err := lookupcsv.ReadFile(args[2])
+			var entries []*v1.LookupEntry
+			var err error
+			if args[2] == "-" {
+				if a.env.Stdin == nil {
+					return fault.New(fault.Invalid, "FILE - reads standard input, and there is none")
+				}
+				entries, err = lookupcsv.Read(a.env.Stdin, "standard input")
+			} else {
+				entries, err = lookupcsv.ReadFile(args[2])
+			}
 			if err != nil {
 				return err
 			}

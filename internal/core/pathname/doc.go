@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package pathname holds the rules of the names and paths a person writes
 // that the server later uses as names of files and directories, or compares
 // to tell whether two directories are one: the rule of a name (a tenant's,

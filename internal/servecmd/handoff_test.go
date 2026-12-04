@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package servecmd_test
 
 import (
@@ -15,6 +17,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/amrshadid/nopacs/internal/auditseal"
+	"github.com/amrshadid/nopacs/internal/secret"
+	"github.com/amrshadid/nopacs/internal/servecmd"
 	"github.com/amrshadid/nopacs/internal/server"
 )
 
@@ -177,6 +182,11 @@ func TestHandoffThroughServe(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "moved") {
 		t.Fatalf("tenant export: exit %d\n%s\n%s", code, out, errOut)
 	}
+	// The export names the key it was signed with, so the operator takes
+	// the import's fingerprint from the source itself.
+	if fp := auditKeyOfDir(t, dirA); !strings.Contains(out, "--source-audit-key "+fp) {
+		t.Fatalf("the export's output names no --source-audit-key %s:\n%s", fp, out)
+	}
 	if st, _ := tenantOf(t, hcA, tn); st != "TENANT_STATE_MOVED" {
 		t.Fatalf("after the export A's tenant is %s", st)
 	}
@@ -206,7 +216,9 @@ func TestHandoffThroughServe(t *testing.T) {
 	post(t, hcB, "/nopacs.v1.SettingsService/SetSetting", `{"setting":{"name":"storage.directory-roots","scope":{"installation":{}},"value":`+quoted("fast="+roots)+`}}`)
 	hcB.CloseIdleConnections()
 	stopServer(t, b)
-	out, err := run(t, nil, "tenant", "import", exportFile, "--transfer-key", keyFile, "--data-dir", dirB)
+	// The fingerprint of A's audit key, as A shows it, holds the import to
+	// A.
+	out, err := run(t, nil, "tenant", "import", exportFile, "--transfer-key", keyFile, "--source-audit-key", auditKeyOfDir(t, dirA), "--data-dir", dirB)
 	// The export took the owner record to generation 1; the import one
 	// further.
 	if err != nil || !strings.Contains(out, "storage main taken over at owner generation 2") {
@@ -296,4 +308,27 @@ func TestHandoffThroughServe(t *testing.T) {
 	}
 	stopServer(t, a)
 	stopServer(t, b)
+}
+
+// auditKeyOfDir returns the fingerprint of the newest audit key of the
+// installation in dir, as nopacs audit public-key there gives it.
+func auditKeyOfDir(t *testing.T, dir string) string {
+	t.Helper()
+	keys, err := secret.LoadKeyFile(filepath.Join(dir, servecmd.KeyFileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := server.ReadInstallationID(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub, err := auditseal.PublicKeys(keys, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fp, err := auditseal.KeyFingerprint(pub[len(pub)-1].Key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fp
 }

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package rebuild
 
 import (
@@ -14,6 +16,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/interrupt"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
+	"github.com/amrshadid/nopacs/internal/tenantkey"
 )
 
 // The reasons a unit fails an attempt, the last error the store keeps on
@@ -372,7 +375,7 @@ func (u *unitRun) build() error {
 	if err != nil {
 		return err
 	}
-	auth := recordAuth{tenantID: tenantID, keys: u.sup.cfg.Keys}
+	auth := recordAuth{tenantID: tenantID, keys: u.sup.cfg.Keys, manifestKey: u.manifestKeyOnce(tenantID)}
 	stores := u.sup.cfg.OpenStorages(u.t.name, u.p)
 	defer stores.Close()
 	for _, name := range names {
@@ -426,7 +429,7 @@ func (u *unitRun) build() error {
 				return err
 			}
 			var err error
-			prog, err = u.buildSeries(st, name, k, h, prog)
+			prog, err = u.buildSeries(st, name, k, h, auth, prog)
 			if err == nil {
 				u.reached("series")
 			}
@@ -473,8 +476,8 @@ func (u *unitRun) build() error {
 
 // buildSeries reads one series and writes it into the shadow, or what of it was
 // left out and why.
-func (u *unitRun) buildSeries(st Storage, storage string, k seriesKeys, h *hides, prog tenant.RebuildProgress) (tenant.RebuildProgress, error) {
-	r, err := readSeries(u.ctx, st, storage, k.path)
+func (u *unitRun) buildSeries(st Storage, storage string, k seriesKeys, h *hides, auth recordAuth, prog tenant.RebuildProgress) (tenant.RebuildProgress, error) {
+	r, err := readSeries(u.ctx, st, storage, k.path, auth)
 	if err != nil {
 		return prog, err
 	}
@@ -625,4 +628,46 @@ func (u *unitRun) profilesKnown(ins []tenant.RebuiltInstance) (bool, error) {
 		}
 	}
 	return true, nil
+}
+
+// manifestKeyOnce returns the reader of the tenant's manifest key that
+// reads it at the first manifest met and keeps it: a storage with no series
+// (an empty replica compared, a tenant not yet sent anything) asks nothing
+// of it, so the build of such a storage never depends on it.
+func (u *unitRun) manifestKeyOnce(tenantID string) func() ([]byte, error) {
+	var key []byte
+	return func() ([]byte, error) {
+		if key != nil {
+			return key, nil
+		}
+		ctx, cancel := u.op()
+		defer cancel()
+		k, err := u.manifestKey(ctx, tenantID)
+		if err != nil {
+			return nil, err
+		}
+		key = k
+		return key, nil
+	}
+}
+
+// manifestKey returns the key the tenant's manifests are sealed with,
+// derived from the UID key its database keeps (tenantkey.Manifest): the
+// tenant's own, so a manifest written on another installation the tenant
+// was exported from verifies here too. A database that does not answer is
+// tried again; a tenant whose UID key is missing, or does not open with
+// this key file, is a refusal no attempt gets past
+// (tenant.ErrRebuildRefused): with no key no manifest can be trusted, and
+// the build never goes on taking every manifest as unsealed.
+func (u *unitRun) manifestKey(ctx context.Context, tenantID string) ([]byte, error) {
+	key, err := tenantkey.Manifest(ctx, u.p, u.sup.cfg.Keys, tenantID)
+	switch {
+	case err == nil:
+		return key, nil
+	case fault.KindOf(err) == fault.NotFound || fault.KindOf(err) == fault.Internal:
+		return nil, fault.Wrap(fault.Precondition, errors.Join(tenant.ErrRebuildRefused, err),
+			"the tenant's UID key cannot be read with this key file; no manifest can be verified")
+	default:
+		return nil, err
+	}
 }

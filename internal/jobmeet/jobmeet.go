@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package jobmeet lets a job's unit meet the archive as it is now, before
 // each instance it reads, rather than as it was when the job was made: a
 // job outlives the state it was made in, and a correction (a delete, or a

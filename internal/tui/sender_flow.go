@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -444,5 +446,5 @@ func (sf *senderFlow) after(_ *ctx, _ string) []string {
 	if s.GetEnabled() {
 		return append(lines, "", "It is switched on: its queued jobs start sending now.")
 	}
-	return append(lines, "", "It is added switched off: press s on it to switch it on, and t to test the connection again.")
+	return append(lines, "", "It is added switched off: choose switch on or off on it to switch it on, and t to test the connection again.")
 }

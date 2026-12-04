@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli_test
 
 import (
@@ -228,5 +230,29 @@ func TestExportNotFoundIsNotFound(t *testing.T) {
 	res := r.run("search", "export", "lab1", `Modality == "MR"`)
 	if res.code != 4 || res.stdout != "" {
 		t.Errorf("a 404 export: exit %d, stdout %q, stderr %q, want exit 4", res.code, res.stdout, res.stderr)
+	}
+}
+
+// TestExportRefusesToReplaceAFile guards --out: a file already there is kept
+// and the export is refused (exit 5) before anything is read, unless --force
+// replaces it.
+func TestExportRefusesToReplaceAFile(t *testing.T) {
+	r := exportRig(t, wholeExport("patient,study\r\npat-1,stu-1\r\n", "1"))
+	file := filepath.Join(t.TempDir(), "out.csv")
+	if err := os.WriteFile(file, []byte("precious"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res := r.run("search", "export", "lab1", "--out", file)
+	if res.code != 5 || !strings.Contains(res.stderr, "exists") || !strings.Contains(res.stderr, "--force") {
+		t.Errorf("an export over a file: exit %d, %q", res.code, res.stderr)
+	}
+	if b, _ := os.ReadFile(file); string(b) != "precious" {
+		t.Errorf("the file was replaced: %q", b)
+	}
+	if res := r.run("search", "export", "lab1", "--out", file, "--force"); res.code != 0 {
+		t.Fatalf("--force: exit %d: %s", res.code, res.stderr)
+	}
+	if b, _ := os.ReadFile(file); string(b) != "patient,study\r\npat-1,stu-1\r\n" {
+		t.Errorf("--force left %q", b)
 	}
 }

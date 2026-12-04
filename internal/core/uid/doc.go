@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package uid decides whether a value is a well-formed DICOM unique
 // identifier (PS3.5 9.1), before it is used as the identity of a study,
 // a series or an instance, or as the name of a file in a storage key.

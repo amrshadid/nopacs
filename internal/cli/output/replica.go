@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package output
 
 import (
@@ -272,14 +274,17 @@ func FindingKind(k v1.ScrubFindingKind) string {
 
 // PurgeClaim says what one storage did with a correction's purged objects,
 // never more strongly than the storage said it.
-func PurgeClaim(d *v1.StorageDisposition) string {
+func PurgeClaim(d *v1.StorageDisposition) string { return PurgeClaimIn(d, time.Local) }
+
+// PurgeClaimIn is PurgeClaim with the time in it written in loc.
+func PurgeClaimIn(d *v1.StorageDisposition, loc *time.Location) string {
 	switch {
 	case d.GetObjectsHidden()+d.GetObjectsRetained()+d.GetObjectsUnknown() == 0:
 		return strconv.FormatInt(d.GetObjectsRemoved(), 10) + " removed: the bytes are gone from this storage"
 	case d.GetObjectsRetained() > 0:
 		until := "-"
 		if d.GetRetainUntil() != nil {
-			until = d.GetRetainUntil().AsTime().UTC().Format(time.RFC3339)
+			until = Moment(d.GetRetainUntil().AsTime(), loc)
 		}
 		return fmt.Sprintf("%d removed, %d retained by object lock until %s, %d hidden, %d unknown", d.GetObjectsRemoved(), d.GetObjectsRetained(),
 			until, d.GetObjectsHidden(), d.GetObjectsUnknown())

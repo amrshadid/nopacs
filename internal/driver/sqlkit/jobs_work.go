@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package sqlkit
 
 import (
@@ -47,7 +49,9 @@ func scanJobSeries(row Row) (jobSeriesRow, error) {
 // job_series row; false when the unit sends none. A series a delete hid whole
 // is still the unit's, with its labels as the delete hid them
 // (hiddenSeriesOf), so its unit starts, meets its instances deleted and
-// ends, rather than being refused as no job's on each attempt.
+// ends, rather than being refused as no job's on each attempt; so is one
+// whose delete was purged since, with the labels its correction recorded
+// (purgedSeriesOf).
 func jobSeriesOf(ctx context.Context, tx SendingTx, workID, lock string) (jobSeriesRow, bool, error) {
 	var out jobSeriesRow
 	found := false
@@ -60,7 +64,10 @@ func jobSeriesOf(ctx context.Context, tx SendingTx, workID, lock string) (jobSer
 	if err != nil || !found || out.series.Storage != "" {
 		return out, found, err
 	}
-	return out, true, hiddenSeriesOf(ctx, tx, &out)
+	if err := hiddenSeriesOf(ctx, tx, &out); err != nil || out.seriesUID != "" {
+		return out, true, err
+	}
+	return out, true, purgedSeriesOf(ctx, tx, &out)
 }
 
 // listingJobOf returns the id of the job whose listing unit is workID, or
@@ -353,6 +360,9 @@ func (k Sending) recordInTx(ctx context.Context, tx SendingTx, p tenant.JobProgr
 	if err := k.addTallies(ctx, tx, r.job.ID, p.Tallies); err != nil {
 		return tenant.Job{}, jobSeriesRow{}, nil, err
 	}
+	if err := k.recordRevisions(ctx, tx, s, p.Revisions); err != nil {
+		return tenant.Job{}, jobSeriesRow{}, nil, err
+	}
 	if _, err := tx.Exec(ctx, `UPDATE job_series SET cursor = ?, instances = instances + ?, bytes = bytes + ?, sent = sent + ?,
 		sent_bytes = sent_bytes + ?, warned = warned + ?, warned_bytes = warned_bytes + ?, refused = refused + ?,
 		refused_bytes = refused_bytes + ?, refused_not_listed = refused_not_listed + ? WHERE job_id = ? AND series_id = ?
@@ -444,7 +454,7 @@ func (k Sending) endIfDone(ctx context.Context, tx SendingTx, jobID string, now 
 	if r.job.State.Ended() || !c.Listed || c.SeriesDone < c.Series {
 		return r.job, nil, nil
 	}
-	state, reason := tenant.EndState(c)
+	state, reason := tenant.EndStateOf(r.job.Kind, c)
 	return k.endJob(ctx, tx, r.job, state, reason, now)
 }
 

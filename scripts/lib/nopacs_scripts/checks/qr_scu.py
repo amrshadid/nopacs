@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Check a DIMSE receiver's Query/Retrieve service with dcmtk and pynetdicom,
 against a reference filter over the files the tenant was sent.
 

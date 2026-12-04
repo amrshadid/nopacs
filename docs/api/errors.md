@@ -32,7 +32,6 @@ in [error kinds and codes](../reference/errors.md#reasons).
 | `HELD` | `FAILED_PRECONDITION` (400) | a delete of data a [hold](../use/retention.md#holds) covers | `hold`: the hold's id | none |
 | `RETENTION_MINIMUM` | `FAILED_PRECONDITION` (400) | a person's delete of data a [retention rule](../use/retention.md#keep-at-least-and-lifting-it) keeps at least until a time to come | `keep_until`: that time, RFC 3339, UTC | none |
 | `NOT_DUE` | `FAILED_PRECONDITION` (400) | a [disposal](../use/retention.md#disposal) that chooses a study not due under its rule now; the message names it | none | none |
-| `TENANT_RESTORING` | `UNAVAILABLE` (503) | the tenant is being reconciled after a restore | none | none |
 | `TENANT_MOVED` | `FAILED_PRECONDITION` (400) | a change to a tenant that was handed to another installation, now read only | none | none |
 | `TENANT_FENCED` | `FAILED_PRECONDITION` (400) | the tenant's storages name another installation or a later generation; it serves no data | none | none |
 | `RELABELED` | `NOT_FOUND` (404) | a label a relabel moved, asked by an operator or more | `correction`, `to_label` | none |
@@ -62,8 +61,7 @@ What to do:
   due; the list of what is due now shows when each study falls due.
 - **`MERGED`**. Do not retry. Replace the id you keep with `into_id` and ask again: the
   data is under that patient now. An undo of the merge makes the old id answer again.
-- **The tenant states.** `TENANT_RESTORING` passes by itself when the reconcile ends, so
-  retry with a backoff. `TENANT_MOVED` and `TENANT_FENCED` do not pass: the tenant is read
+- **The tenant states.** `TENANT_MOVED` and `TENANT_FENCED` do not pass: the tenant is read
   only (moved) or serves nothing (fenced) on this installation, and a person must act. Other
   `UNAVAILABLE` answers with no reason (a database or storage that does not answer, a tenant
   that is not ready) may pass; retry with a backoff.

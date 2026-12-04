@@ -1,0 +1,127 @@
+# Contributing to NoPACs
+
+Thank you for helping. NoPACs is a medical imaging archive in Go; this page
+says how to send a change that can be accepted. Questions about design go in
+a GitHub issue before the code, so that the work is not wasted.
+
+## Patient data
+
+Never attach, paste or describe a real patient file, an identifier or a
+screenshot of one in an issue, a pull request, a test or a log. Use synthetic
+files or files from a public corpus (for example the test files that ship with
+pydicom). Security problems are not reported in an issue: see
+[SECURITY.md](SECURITY.md).
+
+## Sign-off (DCO), no CLA
+
+NoPACs asks for no contributor license agreement. Instead every commit carries
+a sign-off line that says you have the right to submit the change under the
+project's license, as the [Developer Certificate of Origin](https://developercertificate.org)
+states. Add it with:
+
+```sh
+git commit -s
+```
+
+which appends `Signed-off-by: Your Name <you@example.com>` using your git name
+and email. Use an address you are willing to make public; GitHub's no-reply
+address works.
+
+## Commit messages
+
+[Conventional Commits](https://www.conventionalcommits.org), lowercase:
+
+```
+<type>(<scope>): <the effect, stated plainly>
+```
+
+Types: `feat`, `fix`, `docs`, `refactor`, `test`, `ci`, `chore`, `release`.
+The scope is a package name. The body says what was missing or wrong, how it
+showed, why this shape, and how you checked it (what you ran and what it
+showed). `develop` is never rewritten, so a wrong message is answered by a
+later commit.
+
+## Build and check
+
+NoPACs needs Go 1.26 or later and nothing else: it is pure Go.
+
+```sh
+go build ./cmd/nopacs ./cmd/nopacs-server
+```
+
+Before you send a change, run the gates on your tree. Each is a `make` target
+(see [docs/develop/gates.md](docs/develop/gates.md) for what each checks):
+
+```sh
+make fmt              # gofmt -s
+make vet              # go vet on 64 bits, GOARCH=386 and GOOS=windows
+make lint             # golangci-lint, for Linux, Windows and macOS
+make check-comments   # no comment refers to a note outside the repository
+make test             # go test -race -count=1 ./...
+```
+
+`make gates` runs these and the rest of the everyday list together. Check the
+exit code of each; do not pipe `make` into `tail`, which hides it.
+
+Run the race tests of the packages you change and of those that import them.
+Keep tests to a normal size: nothing above 200,000 instances. `make test-scale`
+is for a machine meant for it.
+
+Beyond them, by what your change touches:
+
+- **The API contract** (`api/proto`): `make proto-lint proto-breaking proto-check`,
+  and `go test ./api`.
+- **The clients**: `make client-python-test PYTHON=python3` and
+  `make client-ts-test`. They start the real server, so a server rule changed
+  under them can break them.
+- **Behavior seen from outside**: the proof targets (`make prove-reception`,
+  `prove-sending`, `prove-deid`, `prove-import`, `prove-whole`,
+  `prove-interrupt`, `prove-viewer`) and the `make check-*` targets run the real
+  binary against tools that are not NoPACs (dcmtk, pydicom, curl, psql,
+  sqlite3). They need those tools and, for some, Docker; the testing and gates
+  pages say which.
+- **A new dependency**: `make size`, and say why it is not written here.
+
+## Rules for the code
+
+- Pure Go, `CGO_ENABLED=0`; a dependency that needs C is not taken. Few
+  dependencies, each with a reason.
+- DICOM comes from go-dicom. NoPACs does not parse, write, send or receive
+  DICOM with its own code; what the library lacks is added to the library.
+- A fix comes with a test that fails without it: revert the fix, watch the
+  test fail, restore it. Assert on output, never only on an exit code.
+- Comments say why: the constraint, the failure it prevents, and the standard
+  (`PS3.15 E.1`). A comment stands on its own: it does not refer to anything
+  that is not in the repository. `make check-comments`
+  enforces this.
+- Every exported identifier has a doc comment; every test says what it guards.
+  US spelling.
+- Errors are handled or returned with context, never dropped.
+- A database is reached only through its port and storage only through the
+  storage interface; both database drivers and every storage driver pass the
+  same contract suite.
+- Secrets never appear in a log, an event, an error or an answer.
+- Files are named for what they hold; one implementation per job, so look for
+  the function that already does it.
+- Update `CHANGELOG.md` and the pages in `docs/` that describe the behavior you
+  change. The pages in `docs/reference` are generated: run `make docs`.
+
+## Where to read next
+
+- [docs/develop/architecture.md](docs/develop/architecture.md): the parts and
+  the rules each is held to.
+- [docs/develop/testing.md](docs/develop/testing.md): the kinds of test and
+  every `NOPACS_*` environment variable.
+- [docs/develop/gates.md](docs/develop/gates.md): every gate and outside check.
+- [docs/develop/database.md](docs/develop/database.md): the databases.
+- [docs/develop/guides](docs/develop/guides): how to add a driver, a command
+  and the like.
+
+## Code of conduct
+
+Taking part means following the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## License
+
+By contributing you agree that your contribution is licensed under the
+[Apache License 2.0](LICENSE), as the rest of the project is.

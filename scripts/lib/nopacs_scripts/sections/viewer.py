@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The viewer harness: a real web viewer reads the archive through DICOMweb.
 
 It builds and serves the real program, sets it up with its own commands (a
@@ -273,6 +274,9 @@ class Archive:
         self.serve()
         os.makedirs(self.roots)
         self.m("setting", "set", "storage.directory-roots", "fast=" + self.roots)
+        # The default reserve (10% free) would stop the receivers on a disk that
+        # is nearly full, which says nothing about what is proved here.
+        self.m("setting", "set", "storage.reserve", "1%,1GiB")
         self.m("setting", "set", "api.cors-origins", origin)
         self.m("tenant", "create", TENANT)
         dimse = free_port()

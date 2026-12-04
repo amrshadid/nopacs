@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -9,6 +11,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"strings"
 	"time"
 
 	"google.golang.org/protobuf/types/known/durationpb"
@@ -146,6 +149,12 @@ func probe(ctx context.Context, faultOf func(error) v1.StorageFault, open func(c
 		defer cancel()
 	}
 	results = append(results, timed(remove, faultOf, func() error { return store.Delete(rctx, key) }))
+	if pruner, ok := store.(blob.DirPruner); ok {
+		// A directory storage keeps the test object's directory after its
+		// removal; the test leaves nothing behind, so the empty directory goes
+		// too. A failure here changes no result: the object is gone.
+		_ = pruner.RemoveEmptyDirs(rctx, strings.TrimSuffix(probePrefix, "/"))
+	}
 	return results
 }
 

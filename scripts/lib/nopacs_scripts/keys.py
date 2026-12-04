@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The installation key file and the key derivation both formats use,
 written from the description in internal/secret/doc.go with hmac, hashlib
 and base64 only."""

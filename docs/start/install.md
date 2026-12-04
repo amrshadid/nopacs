@@ -149,6 +149,9 @@ TimeoutStopSec=150
 Restart=on-failure
 RestartSec=5
 
+# Each SQLite tenant holds about 9 files while served (at most 11).
+LimitNOFILE=65536
+
 # Files the server makes are for its user alone.
 UMask=0077
 # The data directory, made for the user by systemd if it is not there.
@@ -207,9 +210,13 @@ Why each option is safe for this server, from what it writes and opens:
 - **Its network**: TCP for the listener, the receivers and the senders, and a
   Unix socket in `run/`; nothing else, so `RestrictAddressFamilies` names those.
   A receiver's or sender's TLS files are under `<data-dir>/tls/<tenant>/`.
-- **No temporary files** outside the data directory, so `PrivateTmp` costs
-  nothing. It does not load code or generate it at run time, so
+- **No temporary files** outside the data directory (SQLite keeps its
+  temporary data in memory), so `PrivateTmp` costs nothing. It does not load code or generate it at run time, so
   `MemoryDenyWriteExecute` holds for a static Go program.
+- **The stop** is bounded by `TimeoutStopSec=150` (in Kubernetes,
+  `terminationGracePeriodSeconds: 150`; in Docker, `--stop-timeout 150`). Measured
+  on an Apple silicon Pro laptop with 30 tenants, a stop took 0.5 to 1.2 seconds; the limit is for
+  work that is slow to give back.
 - **The log** goes to the journal: `journalctl -u nopacs`, in JSON unless
   `--log-format text`.
 
@@ -223,88 +230,20 @@ works.
 
 ## Run it in a container
 
-There is no image published and no Dockerfile in the repository. This one builds
-the two programs from a checkout of the source, with `CGO_ENABLED=0` as the
-release is built, and runs the server as a user that is not root. Alpine is the
-base because it brings the system's certificate authorities (for S3 and
-Postgres over TLS) and a shell for `docker exec`.
-
-```dockerfile
-FROM golang:1.26-alpine AS build
-WORKDIR /src
-COPY go.mod go.sum ./
-RUN go mod download
-COPY . .
-RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/ ./cmd/nopacs ./cmd/nopacs-server
-
-FROM alpine:3.20
-RUN adduser -D -H -u 10001 nopacs \
- && install -d -o nopacs -g nopacs -m 0700 /var/lib/nopacs
-COPY --from=build /out/nopacs /out/nopacs-server /usr/local/bin/
-USER nopacs
-ENV NOPACS_DATA_DIR=/var/lib/nopacs
-VOLUME /var/lib/nopacs
-EXPOSE 8443
-HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 \
-  CMD ["nopacs", "health"]
-ENTRYPOINT ["nopacs-server"]
-CMD ["serve"]
-```
-
-Add a `.dockerignore` that leaves out `.git`, `bin` and `clients/*/node_modules`.
-With a release binary instead of the source, replace the build stage with
-`ARG TARGETARCH` and
-`COPY --chmod=0755 nopacs-linux-${TARGETARCH} /usr/local/bin/nopacs` and the same
-for `nopacs-server` (the names are those of a release, above); the final stage
-is the same.
+The image `ghcr.io/amrshadid/nopacs` (`linux/amd64` and `linux/arm64`) holds the
+two programs on a base with no shell, and runs the server as a user that is not
+root. Build it from a checkout with `make image`. How to make the installation in
+a volume, start the server, keep the key file outside the image, run the
+commands with `docker exec`, use Docker Compose with Postgres, upgrade and back
+up is in [Running NoPACs in a container](../operate/docker.md).
 
 ```sh
-docker build -t nopacs .
 docker volume create nopacs-data
-docker run --rm -v nopacs-data:/var/lib/nopacs nopacs init      # prints where the key file is
-docker run -d --name nopacs --restart on-failure \
-    -v nopacs-data:/var/lib/nopacs -v "$PWD/tls":/etc/nopacs:ro \
-    -p 8443:8443 nopacs serve --listen 0.0.0.0:8443 \
-    --tls-cert /etc/nopacs/cert.pem --tls-key /etc/nopacs/key.pem
-docker ps                                  # STATUS says (healthy) once the check passes
-docker exec nopacs nopacs whoami           # the local socket, as the user in the container
-docker stop nopacs                         # SIGTERM; the server exits 0 once it is drained
+docker run --rm -v nopacs-data:/var/lib/nopacs ghcr.io/amrshadid/nopacs init
+docker run -d --name nopacs --stop-timeout 150 --ulimit nofile=65536:65536 \
+  -v nopacs-data:/var/lib/nopacs ghcr.io/amrshadid/nopacs serve
+docker exec nopacs nopacs whoami        # the local socket, as the user in the container
 ```
-
-- **The volume** `/var/lib/nopacs` is the data directory: the databases, the
-  key file and the socket. It is the only place the server writes, so the
-  container runs with `--read-only --cap-drop ALL --security-opt
-  no-new-privileges`; give each directory storage its own volume and name its
-  path in `storage.directory-roots`. Copy the key file out of the volume
-  (`docker cp nopacs:/var/lib/nopacs/key .`) and keep it apart from the backups.
-- **The user** is `nopacs`, id 10001, who owns the volume's directory (a new
-  named volume takes the image's owner and mode; a bind mount must be made
-  `chown 10001:10001` and `chmod 700` first).
-- **The health check** runs `nopacs health` in the container: it asks the
-  server's health service on its local socket (the data directory comes from
-  `NOPACS_DATA_DIR`), sends no key, and exits 0 only when the server says it
-  serves. The image needs no `curl` for it. `docker ps` shows
-  `(health: starting)`, then `(healthy)`; a server that stops answering turns it
-  `(unhealthy)`. The network health service
-  ([Is the server up](../operate/health.md)) is for a monitor outside.
-- **The stop** is a `SIGTERM` to the server, which is process 1, and
-  `docker stop` waits ten seconds by default before it kills: give it
-  `--time 150` (or `stop_grace_period: 150s` in Compose), as the systemd unit's
-  `TimeoutStopSec` does.
-- **A port below 1024** for a receiver (DICOM's 104) needs `--cap-add
-  NET_BIND_SERVICE`, or a published port mapped onto a higher one inside
-  (`-p 104:11112`).
-
-This Dockerfile was built and run: the image built from the source with the
-Go 1.26 Alpine image, and its final stage run with the same two programs as
-`linux/arm64` files named as above, on Docker 29 with `init`, a TLS listener on
-a published port and `--read-only --cap-drop ALL`. The container turned
-`healthy`, the health service answered `SERVING` on the published port,
-`nopacs whoami` answered as user 10001, and `docker stop` ended the server with
-exit status 0. That run used `nopacs whoami` as the health check; the check
-became `nopacs health` afterwards and was not run in a container. The command
-itself was run against a real server ([Is the
-server up](../operate/health.md#ask-it-with-the-command-line)).
 
 ## Check it
 

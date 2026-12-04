@@ -1,8 +1,11 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package output
 
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 )
@@ -24,7 +27,10 @@ func spacedWord(name, prefix string) string {
 // EventSummary says in words what any event of a tenant's feed or of the
 // installation's reports; "" for an event of a type this version does not
 // word, which each caller says in its own words.
-func EventSummary(e *v1.Event) string {
+func EventSummary(e *v1.Event) string { return EventSummaryIn(e, time.Local) }
+
+// EventSummaryIn is EventSummary with the times in it written in loc.
+func EventSummaryIn(e *v1.Event, loc *time.Location) string {
 	switch p := e.GetPayload().(type) {
 	case *v1.Event_AssociationFailed:
 		f := p.AssociationFailed
@@ -95,7 +101,7 @@ func EventSummary(e *v1.Event) string {
 	if line := WorklistEventLine(e); line != "" {
 		return line
 	}
-	return InstallationEventLine(e)
+	return InstallationEventLineIn(e, loc)
 }
 
 // StepStatus is a worklist step's status in words: "in progress".
@@ -158,6 +164,8 @@ func WorklistEventLine(e *v1.Event) string {
 		return mpps("completed", p.MppsCompleted)
 	case *v1.Event_MppsDiscontinued:
 		return mpps("discontinued", p.MppsDiscontinued)
+	case *v1.Event_MppsExpired:
+		return mpps("expired at its keep time", p.MppsExpired)
 	case *v1.Event_StudyCompleted:
 		s := p.StudyCompleted
 		return fmt.Sprintf("study %s/%s complete by MPPS %s of receiver %s: %d of %d archived, %d quarantined", s.GetPatientLabel(),
@@ -197,7 +205,11 @@ func CommitmentEventLine(e *v1.Event) string {
 // InstallationEventLine says in words what an event of the installation's
 // feed reports, or a tenant's change of configuration; "" for any other. Each
 // names ids, the acting key and the audit entry, never a key's value.
-func InstallationEventLine(e *v1.Event) string {
+func InstallationEventLine(e *v1.Event) string { return InstallationEventLineIn(e, time.Local) }
+
+// InstallationEventLineIn is InstallationEventLine with the times in it
+// written in loc, as every time a person reads is.
+func InstallationEventLineIn(e *v1.Event, loc *time.Location) string {
 	by := func(actor, entry string) string {
 		s := ""
 		if actor != "" {
@@ -216,7 +228,7 @@ func InstallationEventLine(e *v1.Event) string {
 			line += " to " + k.GetSuccessor()
 		}
 		if k.GetUntil() != nil {
-			line += " until " + k.GetUntil().AsTime().UTC().Format("2006-01-02 15:04:05Z")
+			line += " until " + Moment(k.GetUntil().AsTime(), loc)
 		}
 		return line + by(k.GetActorKey(), k.GetAuditEntry())
 	case *v1.Event_GrantChanged:

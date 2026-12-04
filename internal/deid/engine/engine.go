@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package engine
 
 import (
@@ -98,6 +100,21 @@ type Reception struct {
 	IdentityGiven bool
 	// Identity is the key IdentityGiven speaks of.
 	Identity string
+	// Device, when set, is the device the file's series named as received,
+	// kept by its reception before the profile ran. It is for a pixel
+	// re-run over an archive (TemplateRegions), whose files may no longer
+	// hold the Manufacturer, model or Station Name the profile removed: the
+	// template is matched, and the pixel rule chosen, by it in place of the
+	// archived header's. A reception never sets it; nothing of it is written
+	// into the file or its record.
+	Device *Device
+}
+
+// Device is a device's elements as a file named them when received:
+// Manufacturer (0008,0070), Manufacturer's Model Name (0008,1090) and
+// Station Name (0008,1010), each without its padding, empty for none.
+type Device struct {
+	Manufacturer, Model, Station string
 }
 
 // Lookups reaches a tenant's lookup tables. A table is keyed by the keyed

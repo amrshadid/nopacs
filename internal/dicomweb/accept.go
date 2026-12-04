@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package dicomweb
 
 import (
@@ -65,6 +67,31 @@ func acceptOf(r *http.Request) []acceptEntry {
 			continue
 		}
 		out = append(out, acceptEntry{media: strings.ToLower(media), params: params})
+	}
+	return out
+}
+
+// AcceptRanges returns the media ranges a request accepts as it wrote
+// them, in its order, from the accept query parameter where it is given
+// (PS3.18 8.3.3.1) and from the Accept header otherwise, without those of
+// quality 0 and those that are not media ranges; none for a request that
+// names none. A caller that asks another reader about each form in turn
+// keeps the client's order with it.
+func AcceptRanges(r *http.Request) []string {
+	accept := strings.Join(r.Header.Values("Accept"), ",")
+	if p := r.URL.Query().Get(paramAccept); p != "" {
+		accept = p
+	}
+	var out []string
+	for _, part := range splitAccept(accept) {
+		_, params, err := mime.ParseMediaType(part)
+		if err != nil {
+			continue
+		}
+		if q, err := strconv.ParseFloat(params["q"], 64); err == nil && q == 0 {
+			continue
+		}
+		out = append(out, strings.TrimSpace(part))
 	}
 	return out
 }

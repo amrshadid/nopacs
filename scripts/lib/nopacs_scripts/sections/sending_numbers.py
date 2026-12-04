@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The numbers of the proof of sending: how fast a study goes to Orthanc
 by each kind of sender, with 1, 2 and 4 associations. sending.py runs it."""
 

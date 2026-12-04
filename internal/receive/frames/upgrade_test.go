@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package frames
 
 import (
@@ -52,6 +54,13 @@ func (c *upCatalog) RecordSidecarRewritten(context.Context, string, string, tena
 	defer c.mu.Unlock()
 	c.rewrites++
 	return true, nil
+}
+
+// RecordSidecarResealed counts what the pass told of a sidecar it
+// rewrote with its manifest sealed again.
+func (c *upCatalog) RecordSidecarResealed(ctx context.Context, seriesUID, storage string, sidecar, _, _ tenant.SHA256,
+	now time.Time) (bool, error) {
+	return c.RecordSidecarRewritten(ctx, seriesUID, storage, sidecar, now)
 }
 
 // ForgetSidecar drops nothing: the series of this catalog keep no metadata

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -32,13 +34,16 @@ func TestDeidJobStartsAfterASummaryOfWhatItReads(t *testing.T) {
 		r.key("enter", "enter")
 		wantCommand(r, "nopacs deid check t000 pat-a")
 		r.submitPicker()
-		r.expect("Start: check against the version each instance records", "Instances", "2", "counted by this program from the catalog")
-		if r.calls("CreateJob") != 0 {
-			t.Fatalf("a job was made before its preview, the summary, was confirmed")
+		r.expect("Start: check against the version each instance records", "Series", "Instances", "2")
+		r.refuse("counted by this program")
+		// The one call so far is the server's count, asked with validate_only.
+		first, _ := r.fake.LastRequest("/nopacs.v1.JobService/CreateJob").(*v1.CreateJobRequest)
+		if r.calls("CreateJob") != 1 || !first.GetValidateOnly() {
+			t.Fatalf("before the summary was confirmed: %d CreateJob calls, last %v; want one with validate_only", r.calls("CreateJob"), first)
 		}
 		r.key("x")
 		r.expect("Jobs of t000")
-		if r.calls("CreateJob") != 0 {
+		if r.calls("CreateJob") != 1 {
 			t.Fatalf("a job was made by leaving the summary")
 		}
 
@@ -78,7 +83,9 @@ func TestDeidJobStartsAfterASummaryOfWhatItReads(t *testing.T) {
 func TestDeidJobIsOfferedToOperatorsOnly(t *testing.T) {
 	r := openKeyTenant(t, []keyGrant{{tenant: "t000", role: v1.Role_ROLE_OPERATOR}}, deidJobSetup)
 	r.key("w")
-	r.expect("Jobs of t000", "v check de-identification")
+	r.expect("Jobs of t000")
+	r.key("tab")
+	r.expect("check de-identification")
 	r = openKeyTenant(t, []keyGrant{{tenant: "t000", role: v1.Role_ROLE_READER}}, deidJobSetup)
 	r.key("w")
 	r.expect("Jobs of t000")

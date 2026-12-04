@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tenant
 
 import (
@@ -288,6 +290,10 @@ type Corrections interface {
 	NotePurge(ctx context.Context, id, why string) error
 	// Correction returns the correction of that id, or NotFound.
 	Correction(ctx context.Context, id string) (Correction, error)
+	// ReplaceOf returns the newest replace not abandoned that used the
+	// quarantined file of that id, as Correction reads it, or NotFound for
+	// none: one read by the file, never a page through every replace.
+	ReplaceOf(ctx context.Context, quarantineID string) (Correction, error)
 	// ListCorrections returns a page of the corrections the filter keeps,
 	// newest first.
 	ListCorrections(ctx context.Context, filter CorrectionFilter, page master.Page) ([]Correction, string, error)
@@ -467,6 +473,11 @@ type DeletePreview struct {
 	// Holds are the ids of the active holds that cover any of it, in
 	// order; a delete of it is refused while any is.
 	Holds []string
+	// BlockedBy are the ids, in order, of the corrections not ended that
+	// cover any of it: a delete of it is refused while any is (ErrOverlap),
+	// until it is purged or its grace period ends. Not in the token's
+	// digest: a delete that one blocks cannot be made, whatever the token.
+	BlockedBy []string
 	// StudiesUnderMinimum counts its studies a rule keeps at least until
 	// a time to come, KeepUntil the latest such time (zero for none): a
 	// person's delete of them needs OverrideRetention.
@@ -517,6 +528,11 @@ type CorrectionPrepare struct {
 	// target was met already, and records the delete on the target in its
 	// transaction (DeleteBatches). Nil for any other delete.
 	Batch *BatchOrigin
+	// PurgeVersions maps a storage's name to its purge_versions setting at
+	// the preview the person confirmed; the store records it on each series
+	// the correction touches there (CorrectionSeries.PurgeVersions). A
+	// storage not in the map is recorded as off.
+	PurgeVersions map[string]bool
 	// OverrideRetention says a person's delete goes over a rule's
 	// keep-at-least, with its own OverrideReason. Who may ask it is
 	// checked before the store; the store records it and KeyID.
@@ -610,6 +626,12 @@ type CorrectionSeries struct {
 	StudyUID, SeriesUID string
 	// Instances and Bytes are what it held.
 	Instances, Bytes int64
+	// PurgeVersions is what its storage's purge_versions setting was when the
+	// correction was prepared (CorrectionPrepare.PurgeVersions): whether the
+	// purge was expected to remove every version of an object, not the live
+	// one alone. A purge that finds the setting changed since can tell it
+	// from what the person confirmed.
+	PurgeVersions bool
 }
 
 // Disposition is what a storage did with an object a purge removed.
@@ -727,6 +749,10 @@ type Correction struct {
 	Counts                      CorrectionCounts
 	Storages                    []string
 	Dispositions                []StorageDisposition
+	// SentTo are the senders a delete's data was sent to when it was
+	// prepared, as its preview listed them; empty for another kind. Only
+	// Corrections.Correction reads it, not a list.
+	SentTo []PeerCopy
 	// CopiesAbandoned are the replicas detached with abandon_purges while
 	// the correction counted them among its copies, by name: their objects
 	// not removed by then are recorded unknown, and the bytes may be there.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package stow is the STOW-RS receiver of a tenant (PS3.18 10.5): the
 // instances a client stores over HTTP into the tenant's DICOMweb service,
 // each part of the request written to the incoming area as it arrives and

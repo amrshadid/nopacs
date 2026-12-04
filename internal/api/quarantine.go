@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -45,6 +47,7 @@ var reasons = map[tenant.QuarantineReason]v1.QuarantineReason{
 	tenant.QuarantineBurnedInRisk:        v1.QuarantineReason_QUARANTINE_REASON_BURNED_IN_RISK,
 	tenant.QuarantineRepairsDamaged:      v1.QuarantineReason_QUARANTINE_REASON_REPAIRS_DAMAGED,
 	tenant.QuarantineWasDeleted:          v1.QuarantineReason_QUARANTINE_REASON_WAS_DELETED,
+	tenant.QuarantineRecordRefused:       v1.QuarantineReason_QUARANTINE_REASON_RECORD_REFUSED,
 }
 
 // quarantineStates pairs each state the store keeps with the contract's.

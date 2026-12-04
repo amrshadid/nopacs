@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package access
 
 import (
@@ -97,6 +99,16 @@ type Config struct {
 	// ExpiryInterval is how often the keys are read for EventKeyExpiring;
 	// zero is DefaultExpiryInterval.
 	ExpiryInterval time.Duration
+	// DurableReads returns whether the installation's audit.reads is
+	// durable (settings.ParseAuditReads); with it set, New starts a
+	// goroutine that reads it every ReadsInterval, and while it is durable
+	// Record, RecordTo and RecordEntryTo wait for room in their queue
+	// instead of dropping the entry. Nil is counted: every entry is handed
+	// over without waiting.
+	DurableReads func(ctx context.Context) (bool, error)
+	// ReadsInterval is how often DurableReads is called; zero is
+	// DefaultReadsInterval.
+	ReadsInterval time.Duration
 	// Keys is the installation key, from which the key that signs and
 	// checks download links is derived (MintLink, LinkToken). Nil makes and
 	// accepts no link.
@@ -120,6 +132,7 @@ type Access struct {
 	events         Events
 	tenantNetworks TenantNetworks
 	expiry         expiryWatch
+	reads          readsWatch
 	// keys signs and checks download links; nil for none.
 	keys *secret.Keys
 	// repeats holds the reads folded by Record for callers that repeat them
@@ -134,7 +147,11 @@ type Access struct {
 	sendMu sync.RWMutex
 	closed bool
 	once   sync.Once
-	stop   chan struct{}
+	// closing is closed when Close begins, before it takes sendMu: it
+	// ends the wait of an entry queued under audit.reads durable, the one
+	// sender that waits while it holds sendMu for reading.
+	closing chan struct{}
+	stop    chan struct{}
 	// workCtx is the context of every write the two workers make; Close
 	// cancels it when its own deadline passes.
 	workCtx    context.Context
@@ -281,6 +298,7 @@ func New(cfg Config) (*Access, error) {
 		clock:         cfg.Clock,
 		newID:         cfg.NewID,
 		log:           log,
+		closing:       make(chan struct{}),
 		stop:          make(chan struct{}),
 		workCtx:       ctx,
 		workCancel:    cancel,
@@ -305,6 +323,11 @@ func New(cfg Config) (*Access, error) {
 			done:     make(chan struct{}),
 			raised:   map[string]time.Time{},
 		},
+		reads: readsWatch{
+			read:     cfg.DurableReads,
+			interval: orDefault(cfg.ReadsInterval, DefaultReadsInterval),
+			done:     make(chan struct{}),
+		},
 	}
 	go a.markWorker()
 	go a.auditWriter()
@@ -312,6 +335,11 @@ func New(cfg Config) (*Access, error) {
 		go a.expiryWorker()
 	} else {
 		close(a.expiry.done)
+	}
+	if a.reads.read != nil {
+		go a.readsWorker()
+	} else {
+		close(a.reads.done)
 	}
 	return a, nil
 }
@@ -335,6 +363,7 @@ func orDefault[T int | time.Duration](v, def T) T {
 // Close does not close the store, which belongs to the caller.
 func (a *Access) Close(ctx context.Context) error {
 	a.once.Do(func() {
+		close(a.closing)
 		a.sendMu.Lock()
 		a.closed = true
 		a.sendMu.Unlock()
@@ -342,9 +371,11 @@ func (a *Access) Close(ctx context.Context) error {
 	})
 	marksOK := waitDone(ctx, a.marksDone)
 	auditOK := marksOK && waitDone(ctx, a.auditDone)
-	// The expiry worker writes nothing that must be counted; it is waited
-	// for so no goroutine outlives Close, and given up at the deadline.
+	// The expiry and audit.reads workers write nothing that must be
+	// counted; they are waited for so no goroutine outlives Close, and
+	// given up at the deadline.
 	_ = waitDone(ctx, a.expiry.done)
+	_ = waitDone(ctx, a.reads.done)
 	if marksOK && auditOK {
 		a.workCancel()
 		return nil

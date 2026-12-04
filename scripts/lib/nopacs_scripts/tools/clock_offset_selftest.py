@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The self-test of clock_offset.py: the offset file is written, read back,
 advanced and rewritten whole while another thread reads it, a malformed file
 is refused, the environment names the file, and, when GO names a Go tool

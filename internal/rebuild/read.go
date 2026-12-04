@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package rebuild
 
 import (
@@ -30,6 +32,22 @@ import (
 // stops rather than show what it may hide.
 var errUnreadableRecord = errors.New("a correction record cannot be read")
 
+// notARecord returns the refusal of an object under the correction records
+// that is not one: a key that is not a record's (key empty), or a record
+// at key whose bytes are not in the record's form. A storage that answered
+// with such bytes answers them again, so it holds tenant.ErrRebuildRefused
+// and the unit ends its job failed with the reason, rather than trying it
+// again; what the object would hide cannot be known, so the build never
+// goes on without it. The reason names the record by its operation id, a
+// ULID of the archive's, never by anything read from its bytes.
+func notARecord(key string, err error) error {
+	why := "an object under the correction records is not a correction record; the rebuild cannot know what it hides"
+	if id, perr := layout.ParseCorrectionKey(key); perr == nil {
+		why = "the correction record " + id + " is not in its form; the rebuild cannot know what it hides"
+	}
+	return fault.Wrap(fault.Precondition, errors.Join(tenant.ErrRebuildRefused, errUnreadableRecord, err), why)
+}
+
 // hides is what a storage's correction records keep out of a rebuild:
 // whole series, and instances of series, each series by its labels and its
 // Series Instance UID together, as a record names it.
@@ -50,10 +68,15 @@ type hides struct {
 }
 
 // recordAuth is what a record is checked against: the tenant's id and the
-// installation keys (record.DecodeCorrection).
+// installation keys (record.DecodeCorrection); and what a manifest is: the
+// tenant's id and its manifest key (record.VerifyManifest).
 type recordAuth struct {
 	tenantID string
 	keys     record.Keyring
+	// manifestKey reads the tenant's manifest key (tenantkey.Manifest),
+	// which each series' manifest is verified with, once, at the first
+	// manifest met.
+	manifestKey func() ([]byte, error)
 }
 
 // hideKey names a series by its labels and its series.
@@ -177,7 +200,7 @@ func readHides(ctx context.Context, st Storage, auth recordAuth, decide decider,
 		}
 		for _, key := range page.Keys {
 			if _, err := layout.ParseCorrectionKey(key); err != nil {
-				return nil, fault.Wrap(fault.Unavailable, errUnreadableRecord, "a key under the correction records is not a record's")
+				return nil, notARecord("", err)
 			}
 			c, err := readRecord(ctx, st, key, auth)
 			if errors.Is(err, record.ErrUnauthenticated) {
@@ -222,6 +245,12 @@ func readRecord(ctx context.Context, st Storage, key string, auth recordAuth) (r
 	c, err := record.DecodeCorrection(rc, auth.tenantID, auth.keys)
 	if errors.Is(err, record.ErrUnauthenticated) {
 		return record.Correction{}, err
+	}
+	if errors.Is(err, record.ErrFormat) {
+		// The storage answered and the bytes are not a record: no later
+		// attempt reads them otherwise, so the job ends failed, naming the
+		// record, rather than being tried again for as long as it runs.
+		return record.Correction{}, notARecord(key, err)
 	}
 	if err != nil {
 		return record.Correction{}, fault.Wrap(fault.Unavailable, errors.Join(errUnreadableRecord, err), "a correction record cannot be read")
@@ -293,8 +322,15 @@ type seriesRead struct {
 	bytes      int64
 }
 
-// readSeries reads the series at path on the storage named storage.
-func readSeries(ctx context.Context, st Storage, storage string, path label.Path) (seriesRead, error) {
+// readSeries reads the series at path on the storage named storage. Its
+// manifest must carry the seal the archive commits every manifest with
+// (record.SealManifest), for the tenant and under its manifest key of auth,
+// beside the series' metadata file as the storage holds it, whose digest
+// the seal covers: a manifest with none, or one that does not verify, was
+// not written by an installation holding this tenant, for it, or it or its
+// metadata file was changed since, and the series is left out, counted,
+// rather than cataloged as the storage now says it is.
+func readSeries(ctx context.Context, st Storage, storage string, path label.Path, auth recordAuth) (seriesRead, error) {
 	out := seriesRead{series: tenant.RebuiltSeries{Storage: storage, Path: path}}
 	mk, err := layout.ManifestKey(path)
 	if err != nil {
@@ -319,49 +355,104 @@ func readSeries(ctx context.Context, st Storage, storage string, path label.Path
 		files[f.SOPInstanceUID] = f
 		out.bytes += f.Length
 	}
-	out.series.ManifestSHA256 = sha256.Sum256(raw)
+	key, err := auth.manifestKey()
+	if err != nil {
+		return out, err
+	}
+	notSealed := "the manifest is not sealed with the tenant's manifest key"
+	if m.KeyVersion == 0 || m.MAC == "" {
+		out.unreadable = notSealed
+		return out, nil
+	}
 	sk, err := layout.MetadataKey(path)
 	if err != nil {
 		return out, err
 	}
+	// The seal covers the metadata file's digest too (record.SealManifest):
+	// the file is read whole through its digest, and the series is taken
+	// only once the manifest verifies beside it.
+	verify := func(metadata tenant.SHA256) (bool, error) {
+		err := record.VerifyManifest(m, auth.tenantID, key, metadata)
+		if err == nil {
+			return true, nil
+		}
+		if !errors.Is(err, record.ErrUnauthenticated) {
+			return false, err
+		}
+		return false, nil
+	}
 	rc, err := st.Read(ctx, sk, 0, -1)
 	if fault.KindOf(err) == fault.NotFound {
-		out.unreadable = "no metadata"
+		ok, err := verify(tenant.SHA256{})
+		switch {
+		case err != nil:
+			return out, err
+		case !ok:
+			out.unreadable = notSealed + " with no metadata file " + sk
+		default:
+			out.unreadable = "no metadata"
+		}
 		return out, nil
 	}
 	if err != nil {
 		return out, err
 	}
 	defer func() { _ = rc.Close() }()
-	rd := sidecar.NewReader(rc)
-	for {
+	digest := sha256.New()
+	rd := sidecar.NewReader(io.TeeReader(rc, digest))
+	var instances []tenant.RebuiltInstance
+	var searched search.Row
+	why := ""
+	for why == "" {
 		line, _, err := rd.Next()
 		if errors.Is(err, io.EOF) {
 			break
 		}
 		if errors.Is(err, sidecar.ErrFormat) {
-			out.unreadable = "the metadata is not in its form"
-			return out, nil
+			why = "the metadata is not in its form"
+			break
 		}
 		if err != nil {
 			return out, err
 		}
 		if rd.Version() != sidecar.Version || rd.Series() == nil {
-			out.unreadable = "the metadata is of a form older than version " + strconv.Itoa(sidecar.Version)
-			return out, nil
+			why = "the metadata is of a form older than version " + strconv.Itoa(sidecar.Version)
+			break
 		}
-		in, why := instanceOf(line, files)
-		if why != "" {
-			out.unreadable = why
-			return out, nil
+		in, bad := instanceOf(line, files)
+		if bad != "" {
+			why = bad
+			break
 		}
-		if len(out.instances) == 0 {
+		if len(instances) == 0 {
 			// The lines are in order of SOP Instance UID: the first is the
 			// file the series' search values are read from.
-			out.series.Search = search.ExtractJSON(line.Dataset, line.SOPInstanceUID)
+			searched = search.ExtractJSON(line.Dataset, line.SOPInstanceUID)
 		}
-		out.instances = append(out.instances, in)
+		instances = append(instances, in)
 	}
+	// What the reader left unread is hashed too, so the digest is the
+	// file's.
+	if _, err := io.Copy(io.Discard, io.TeeReader(rc, digest)); err != nil {
+		return out, err
+	}
+	var sum tenant.SHA256
+	digest.Sum(sum[:0])
+	ok, err := verify(sum)
+	if err != nil {
+		return out, err
+	}
+	if !ok {
+		out.unreadable = notSealed + " beside its metadata file " + sk + ": the manifest or the metadata file was changed since"
+		return out, nil
+	}
+	if why != "" {
+		out.unreadable = why
+		return out, nil
+	}
+	out.series.ManifestSHA256 = sha256.Sum256(raw)
+	out.series.Search = searched
+	out.instances = instances
 	if len(out.instances) != len(files) {
 		out.unreadable = "the manifest and the metadata list other instances"
 		return out, nil

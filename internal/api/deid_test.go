@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -159,6 +161,7 @@ func testCode(t *testing.T) {
 // not; a second later one more is allowed; and a refused call spends no
 // other bucket.
 func TestCodeRateBound(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.tenant("lab2")
 	both, _ := f.key(f.onTenant("lab1", master.RoleAdmin), f.onTenant("lab2", master.RoleAdmin))
@@ -189,6 +192,7 @@ func TestCodeRateBound(t *testing.T) {
 // ImportsPerHour of them, stored or refused, and the next is refused as
 // exhausted, audited; another key is not.
 func TestImportBound(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	other, _ := f.key(f.onTenant("lab1", master.RoleAdmin))
 	for i := range 10 {
@@ -435,6 +439,7 @@ func testDescribeProfile(t *testing.T) {
 // of the series' metadata file, whose checksum is of the de-identified
 // bytes, is accepted), while one archived as received names none.
 func TestInstanceMetadataNamesItsProfile(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	f.receiving(t)
 	storeVersion(t, f.env, "research", basicDocument())
@@ -482,6 +487,7 @@ func unflushed(t *testing.T, e *env, name string) []master.AuditEntry {
 // lookup that would answer, a refused lookup and a refused import are each
 // answered unavailable, with no codes, where a read would still answer.
 func TestDeidAuditedBeforeTheAnswer(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	if o := createTenant("pg", pgType, pgAddress)(e.as(local)); o.err != nil {
 		t.Fatal(o.err)
@@ -530,6 +536,7 @@ func TestDeidAuditedBeforeTheAnswer(t *testing.T) {
 // that proxies log and browsers repeat in Referer: GET is refused, where
 // POST of the same request answers.
 func TestCodeNotServedOverGET(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	q := url.Values{"encoding": {"json"}, "message": {`{"tenant":"lab1","value":"SECRET-778812"}`}}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, f.url+nopacsv1connect.DeidServiceCodeProcedure+"?"+q.Encode(), nil)

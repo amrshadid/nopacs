@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -36,6 +38,7 @@ func (valuesUnkept) FillSeriesValues(context.Context, string, tenant.SeriesValue
 // pydicom reads from the file (Study Date 20010101, Modality CT, Series
 // Description "Scout", Series Number 4).
 func TestQIDOFindsAnUpgradedArchiveOnceFilled(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	file := corpusFile(t, "ct2n-6293.dcm")
 	h, err := header.Read(bytes.NewReader(file), int64(len(file)))

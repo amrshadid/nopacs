@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -13,6 +15,7 @@ import (
 // client can tell which job moved, how far it is, and why a sender is
 // down; without it the event came with its type and nothing else.
 func TestSendEventsCarryTheirPayload(t *testing.T) {
+	t.Parallel()
 	counts := tenant.EventJobCounts{Instances: 5, Bytes: 500, InstancesSent: 3, BytesSent: 300, InstancesRefused: 1, BytesRefused: 100,
 		InstancesRemaining: 1, BytesRemaining: 100, Series: 2, SeriesDone: 1, Listed: true}
 	step := eventMessage("lab1", tenant.Event{Cursor: "a", Type: tenant.EventJobStep, Payload: &tenant.JobStepReached{

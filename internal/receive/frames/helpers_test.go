@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package frames
 
 import (
@@ -71,6 +73,9 @@ type catalog struct {
 	digests map[string]tenant.SHA256
 	// forgets lists the series of each digest the pass dropped, in order.
 	forgets []string
+	// resealed lists each manifest the pass told it sealed again, in
+	// order, as "<series> <digest before> <digest after>".
+	resealed []string
 	// failRecord, when set, fails each record it returns true for, as a
 	// database that stopped answering after the put does.
 	failRecord func() bool
@@ -89,6 +94,26 @@ func (c *catalog) RecordSidecarRewritten(_ context.Context, seriesUID, storage s
 		c.digests = map[string]tenant.SHA256{}
 	}
 	c.digests[seriesUID] = sidecar
+	return true, nil
+}
+
+// RecordSidecarResealed lists what the pass told of a metadata file it
+// rewrote with its manifest sealed again beside it, keeps the file's
+// digest, and moves the series' manifest digest from was to manifest.
+func (c *catalog) RecordSidecarResealed(ctx context.Context, seriesUID, storage string, sidecar, was, manifest tenant.SHA256,
+	now time.Time) (bool, error) {
+	ok, err := c.RecordSidecarRewritten(ctx, seriesUID, storage, sidecar, now)
+	if err != nil || !ok {
+		return ok, err
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.resealed = append(c.resealed, seriesUID+" "+was.String()+" "+manifest.String())
+	for i := range c.seriesList {
+		if c.seriesList[i].SeriesUID == seriesUID && c.seriesList[i].ManifestSHA256 == was {
+			c.seriesList[i].ManifestSHA256 = manifest
+		}
+	}
 	return true, nil
 }
 
@@ -113,6 +138,22 @@ func (c *catalog) CatalogSeries(_ context.Context, p label.Path) (tenant.Catalog
 		}
 	}
 	return tenant.CatalogSeries{}, fault.New(fault.NotFound, "no such series")
+}
+
+// SidecarsUnrecorded lists, after the UID after, the series with a manifest
+// digest whose metadata digest is not kept, in order of Series Instance UID,
+// as the tenant port does.
+func (c *catalog) SidecarsUnrecorded(_ context.Context, after string, limit int) ([]tenant.CatalogSeries, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var out []tenant.CatalogSeries
+	for _, sc := range c.seriesList {
+		if sc.SeriesUID > after && !sc.ManifestSHA256.IsZero() && c.digests[sc.SeriesUID].IsZero() {
+			out = append(out, sc)
+		}
+	}
+	slices.SortFunc(out, func(x, y tenant.CatalogSeries) int { return strings.Compare(x.SeriesUID, y.SeriesUID) })
+	return out[:min(limit, len(out))], nil
 }
 
 // fillAsked is one FillSeriesValues asked of the catalog.

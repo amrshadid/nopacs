@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tenant
 
 import (
@@ -65,8 +67,11 @@ func (s JobState) TakesProgress() bool { return !s.Ended() || s == JobCanceled }
 // sender.
 const (
 	JobReasonAttemptsRanOut = "attempts ran out"
-	JobReasonCanceled       = "canceled"
-	JobReasonSenderRemoved  = "canceled: its sender was removed"
+	// JobReasonAllRefused is the reason of a send job that ended failed
+	// because the peer refused every instance and none was sent.
+	JobReasonAllRefused    = "all refused"
+	JobReasonCanceled      = "canceled"
+	JobReasonSenderRemoved = "canceled: its sender was removed"
 )
 
 // The last errors a store gives a job's queued unit that it ends because
@@ -556,6 +561,18 @@ func EndState(c JobCounts) (JobState, string) {
 		return JobPartial, ""
 	}
 	return JobDone, ""
+}
+
+// EndStateOf is EndState for a job of kind: a send job none of whose
+// instances was sent, with or without a warning, and some of which were
+// refused, ended failed (JobReasonAllRefused), not partial, since "partial"
+// says some of it went. Any other kind ends as EndState says.
+func EndStateOf(kind JobKind, c JobCounts) (JobState, string) {
+	state, reason := EndState(c)
+	if state == JobPartial && (kind == JobSend || kind == "") && c.InstancesSent == 0 && c.InstancesWarned == 0 {
+		return JobFailed, JobReasonAllRefused
+	}
+	return state, reason
 }
 
 // ForwardKey is the unique key of the job a receiver's forward makes for a

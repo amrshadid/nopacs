@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package receive
 
 import (
@@ -24,8 +26,11 @@ const framePassRetry = time.Minute
 // sidecar written after it starts has its tables already, and every series
 // committed after it its values, because the archive step writes them, so
 // one pass that ends leaves none to do. A pass that stops on a
-// failure is run again after framePassRetry, and the next start runs one
-// again, which finds the series done by reading one small range of each.
+// failure is run again after framePassRetry. One that ends with every
+// series done is marked in the catalog (tenant.PassMarks), and a later start
+// then reads only the metadata of the series whose digest the catalog lost;
+// a start before that mark passes again, finding the series done by
+// reading one small range of each.
 // When it has ended the sidecars of the form before the series' header and
 // the catalog's values are rewritten from the catalog (upgradePass), in the
 // same goroutine, so a sidecar has its tables before it is rewritten.
@@ -54,12 +59,25 @@ func (p *Pipeline) frameTables(ctx context.Context) {
 		Wake:        p.cfg.Wake,
 		Clock:       p.cfg.Clock,
 		Logger:      p.log,
+		Sealer:      p.sealer(),
 	}
 	if ev, ok := p.store.(tenant.Events); ok {
 		cfg.Events = ev
 	}
+	ended, err := p.store.PassEnded(ctx, tenant.PassFrames)
+	if err != nil {
+		// Read as not ended: the whole pass costs reads, never a series
+		// left without its tables.
+		p.log.Warn("whether the pass of frame tables ended before cannot be read; it passes over every series", "reason", fault.Message(err))
+	}
+	if ended {
+		cfg.Settled = p.store
+	}
 	for ctx.Err() == nil {
 		rep, err := frames.Run(ctx, cfg)
+		if err == nil && !ended && rep.SeriesLeft == 0 {
+			p.markPass(ctx, tenant.PassFrames)
+		}
 		if rep.SeriesDone > 0 {
 			p.log.Info("frame tables were added to series archived before them", "series", rep.SeriesDone,
 				"instances", rep.InstancesDone, "checked", rep.SeriesChecked)
@@ -79,6 +97,30 @@ func (p *Pipeline) frameTables(ctx context.Context) {
 			return
 		case <-p.cfg.Clock.After(framePassRetry):
 		}
+	}
+}
+
+// sealer returns what the passes seal a series' manifest with beside the
+// metadata file they rewrite, as the archive step seals it
+// (encodeManifest); nil, leaving manifests as they are, for a pipeline
+// given no keys, whose manifests are unsealed.
+func (p *Pipeline) sealer() *frames.Sealer {
+	if p.cfg.TenantID == "" || p.cfg.Keys == nil {
+		return nil
+	}
+	return &frames.Sealer{TenantID: p.cfg.TenantID, Key: func(ctx context.Context) ([]byte, error) {
+		return p.manifestKey.Manifest(ctx, p.store, p.cfg.Keys, p.cfg.TenantID)
+	}}
+}
+
+// markPass records that the pass named ended with every series done, so the
+// next start reads no series' metadata for it (tenant.PassMarks). A mark
+// that fails is logged: the next start passes again, which costs reads and
+// changes nothing.
+func (p *Pipeline) markPass(ctx context.Context, pass string) {
+	if err := p.store.MarkPassEnded(ctx, pass, p.now()); err != nil {
+		p.log.Warn("a pass that ended with every series done could not be marked; the next start passes again", "pass", pass,
+			"reason", fault.Message(err))
 	}
 }
 
@@ -113,7 +155,8 @@ func (p *Pipeline) passLock(storage string, path label.Path) func() {
 // catalog does not agree with is left as it is and reported in the log. A
 // pass that stops on a failure is run again after framePassRetry, from the
 // first series, which finds the series done by reading the first bytes of
-// each, and the next start runs one again.
+// each. One that ends with no series left or waiting is marked in the
+// catalog (tenant.PassMarks), and no later start runs it again.
 func (p *Pipeline) upgradePass(ctx context.Context) {
 	cfg := frames.UpgradeConfig{
 		Catalog: p.store,
@@ -125,9 +168,18 @@ func (p *Pipeline) upgradePass(ctx context.Context) {
 		Busy:   p.busy,
 		Clock:  p.cfg.Clock,
 		Logger: p.log,
+		Sealer: p.sealer(),
+	}
+	if ended, err := p.store.PassEnded(ctx, tenant.PassUpgrade); err != nil {
+		p.log.Warn("whether the rewrite of older metadata ended before cannot be read; it passes over every series", "reason", fault.Message(err))
+	} else if ended {
+		return
 	}
 	for ctx.Err() == nil {
 		rep, err := frames.Upgrade(ctx, cfg)
+		if err == nil && rep.SeriesLeft == 0 && rep.SeriesWaiting == 0 {
+			p.markPass(ctx, tenant.PassUpgrade)
+		}
 		if rep.SeriesDone > 0 {
 			p.log.Info("series archived before the catalog's values were kept in their metadata were rewritten with them",
 				"series", rep.SeriesDone, "instances", rep.InstancesDone, "checked", rep.SeriesChecked)

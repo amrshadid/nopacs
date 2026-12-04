@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package correct
 
 import (
@@ -135,6 +137,7 @@ func (e *Engine) purge(ctx context.Context, c tenant.Correction) (tenant.Correct
 	if err != nil {
 		return c, err
 	}
+	ctx = choosingVersions(ctx, e.purgeChoices(ctx, c, seriesList))
 	if err := e.seedTargets(ctx, c, seriesList); err != nil {
 		return c, err
 	}
@@ -202,6 +205,14 @@ func (e *Engine) purgeInstance(ctx context.Context, c tenant.Correction, s tenan
 	}
 	for _, name := range copies.replicas(s.Storage) {
 		_, _, _, err := e.rewriteMetaLocked(ctx, name, s.Path, c.Target.Instance, nil, nil)
+		if errors.Is(err, blob.ErrNotOnline) {
+			// A replica of the archive tier holds the manifest or the
+			// metadata cold: both are asked for (cold.go), a recall of
+			// one that reads answering online at once.
+			sk, _ := layout.MetadataKey(s.Path)
+			_ = e.recallCold(ctx, c, name, sk, err)
+			return c, e.recallCold(ctx, c, name, mk, err)
+		}
 		if err != nil && fault.KindOf(err) != fault.NotFound {
 			return c, e.waitStorage(ctx, c, err)
 		}
@@ -373,7 +384,7 @@ func (e *Engine) purgeTarget(ctx context.Context, c tenant.Correction, t tenant.
 		var removals []blob.Removal
 		err := e.gated(ctx, name, func(st blob.Store) error {
 			var err error
-			removals, err = e.purgeKey(ctx, st, key)
+			removals, err = e.purgeKey(ctx, st, name, key)
 			return err
 		})
 		if err != nil {
@@ -404,11 +415,12 @@ func pending(s tenant.PurgeSettled) tenant.PurgeSettled {
 }
 
 // purgeKey removes one key through its storage's Purge and answers what
-// the storage did with each version. A storage that answers nothing knows
+// the storage did with each version. A delete removes it as its prepare
+// recorded the storage's purge_versions (purgeOn, versions.go). A storage that answers nothing knows
 // nothing is there (blob.Store.Purge): the bytes are not on it, which is
 // answered removed.
-func (e *Engine) purgeKey(ctx context.Context, st blob.Store, key string) ([]blob.Removal, error) {
-	removals, err := st.Purge(ctx, key)
+func (e *Engine) purgeKey(ctx context.Context, st blob.Store, storage, key string) ([]blob.Removal, error) {
+	removals, err := purgeOn(ctx, st, storage, key)
 	if err != nil {
 		return nil, err
 	}
@@ -441,12 +453,8 @@ func (e *Engine) purgeOlderMeta(ctx context.Context, c tenant.Correction, storag
 		}
 		var removals []blob.Removal
 		err = e.gated(ctx, storage, func(st blob.Store) error {
-			vp, ok := st.(blob.VersionPurger)
-			if !ok {
-				return nil
-			}
 			var err error
-			removals, err = vp.PurgeOlder(ctx, key)
+			removals, err = purgeOlderOn(ctx, st, storage, key)
 			return err
 		})
 		if err != nil {

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package replicate
 
 import (
@@ -120,10 +122,14 @@ type fixture struct {
 
 // newFixture makes the tenant "lab" with the storages "main" and "copy"
 // and a receiver into "main".
-func newFixture(t testing.TB) *fixture {
+func newFixture(t testing.TB) *fixture { return openFixture(t, t.TempDir(), true) }
+
+// openFixture is newFixture in directory d: with create set it makes the
+// storages and the receiver, and without it opens the ones a process before
+// it made there, as a restarted server does.
+func openFixture(t testing.TB, d string, create bool) *fixture {
 	t.Helper()
 	f := &fixture{t: t, ctx: context.Background(), clock: &fakeClock{t: time.Now().UTC().Truncate(time.Second)}, seriesList: map[string]*seriesInfo{}}
-	d := t.TempDir()
 	s, err := (driver.SQLiteTenants{DataDir: d}).Open(f.ctx, testTenantID, "lab", "")
 	if err != nil {
 		t.Fatal(err)
@@ -135,6 +141,9 @@ func newFixture(t testing.TB) *fixture {
 	f.p = s.(tenant.Pipeline)
 	f.primary = &store{Store: openDir(t, filepath.Join(d, "main"))}
 	f.replica = &store{Store: openDir(t, filepath.Join(d, "copy"))}
+	if !create {
+		return f
+	}
 	at := time.Now().Add(-48 * time.Hour)
 	for _, name := range []string{"main", "copy"} {
 		if _, err := f.p.CreateStorage(f.ctx, tenant.Storage{Name: name, Type: tenant.StorageDirectory, Tier: tenant.TierOnline,

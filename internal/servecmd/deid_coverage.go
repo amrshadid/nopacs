@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package servecmd
 
 import (
@@ -29,35 +31,32 @@ type tenantDeidCoverages struct {
 	// write fenced.
 	st  tenantDB
 	log *slog.Logger
+	// wake rings when a job is made or resumed (tenantWork.WakeJobs).
+	wake *bell
 }
 
-// run works the coverage jobs every deidCoverageInterval until ctx ends.
+// run works the coverage jobs every deidCoverageInterval while a job is not
+// ended, less often while none is (idleLoop), until ctx ends.
 func (t *tenantDeidCoverages) run(ctx context.Context) {
-	tick := time.NewTicker(deidCoverageInterval)
-	defer tick.Stop()
-	for {
-		if err := t.once(ctx); err != nil && ctx.Err() == nil {
-			t.log.Warn("deid coverage: a pass could not finish; it goes on at the next", "kind", fault.KindOf(err).String(), "reason", fault.Message(err))
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-tick.C:
-		}
-	}
+	idleLoop{first: deidCoverageInterval, max: maxJobPoll, wake: t.wake}.run(ctx, t.once, func(err error) {
+		t.log.Warn("deid coverage: a pass could not finish; it goes on at the next", "kind", fault.KindOf(err).String(), "reason", fault.Message(err))
+	})
 }
 
-// once takes every coverage job not ended as far as it goes.
-func (t *tenantDeidCoverages) once(ctx context.Context) error {
+// once takes every coverage job not ended as far as it goes, and reports
+// whether there was one.
+func (t *tenantDeidCoverages) once(ctx context.Context) (bool, error) {
 	var errs []error
+	busy := false
 	page := master.Page{Limit: master.MaxPageLimit}
 	for {
 		jobs, next, err := t.st.ListJobs(ctx, tenant.JobFilter{InProgress: true}, page)
 		if err != nil {
-			return err
+			return busy, err
 		}
 		for _, j := range jobs {
 			if j.Kind == tenant.JobDeidCoverage {
+				busy = true
 				errs = append(errs, t.work(ctx, j))
 			}
 		}
@@ -66,7 +65,7 @@ func (t *tenantDeidCoverages) once(ctx context.Context) error {
 		}
 		page.Cursor = next
 	}
-	return errors.Join(errs...)
+	return busy, errors.Join(errs...)
 }
 
 // work runs one pass of a coverage job.

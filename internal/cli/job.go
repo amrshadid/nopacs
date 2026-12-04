@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 import (
@@ -65,7 +67,7 @@ func (a *app) jobDetails(j *v1.Job) []output.Pair {
 		}
 	}
 	if ij := j.GetImportJob(); ij != nil {
-		pairs = append(pairs, importJobDetails(ij)...)
+		pairs = append(pairs, a.importJobDetails(ij)...)
 	}
 	if sj := j.GetScrub(); sj != nil {
 		pairs = append(pairs, scrubJobDetails(sj)...)
@@ -105,7 +107,7 @@ func (a *app) jobDetails(j *v1.Job) []output.Pair {
 		output.Pair{Label: "Warned", Value: fmt.Sprintf("%d, %s", cn.GetInstancesWarned(), output.Human(cn.GetBytesWarned()))},
 		output.Pair{Label: refusedLabel, Value: fmt.Sprintf("%d, %s", cn.GetInstancesRefused(), output.Human(cn.GetBytesRefused()))},
 		output.Pair{Label: "Remaining", Value: fmt.Sprintf("%d, %s", cn.GetInstancesRemaining(), output.Human(cn.GetBytesRemaining()))},
-		output.Pair{Label: "Created by", Value: output.Maker(j.GetCreatedByKeyId())},
+		output.Pair{Label: "Created by", Value: output.MakerOr(j.GetCreatedByKeyId(), forwardMaker(j.GetSend()))},
 		output.Pair{Label: "Created", Value: a.when(j.GetCreateTime())},
 		output.Pair{Label: "Started", Value: a.whenOr(j.GetStartTime(), "-")},
 		output.Pair{Label: "State since", Value: a.whenOr(j.GetStateTime(), "-")},
@@ -200,7 +202,11 @@ batch.`,
 			if wait {
 				return a.followJob(ctx, c, cmd, args[0], res.GetJob().GetId(), cursor)
 			}
-			return messageOut(a, res, func(w io.Writer) error { return a.jobOut(w, res.GetJob()) })
+			if err := messageOut(a, res, func(w io.Writer) error { return a.jobOut(w, res.GetJob()) }); err != nil {
+				return err
+			}
+			a.next(nextAfterJob(args[0], res.GetJob().GetId()))
+			return nil
 		}),
 	}
 	cmd.Flags().BoolVar(&wait, "wait", false, `follow the job until it ends, as "job watch" does, with its exit codes`)
@@ -238,7 +244,14 @@ its times. For a job a receiver's forward made it also says which reception.
 			if err != nil {
 				return err
 			}
-			return messageOut(a, res, func(w io.Writer) error { return a.jobOut(w, res.GetJob()) })
+			if err := messageOut(a, res, func(w io.Writer) error { return a.jobOut(w, res.GetJob()) }); err != nil {
+				return err
+			}
+			if j := res.GetJob(); (j.GetSend() != nil || j.GetDeid() != nil) && (j.GetCounts().GetInstancesRefused() > 0 || j.GetCounts().GetInstancesWarned() > 0) {
+				a.next("nopacs job failures " + word(args[0]) + " " + word(j.GetId()) + " lists each instance that was refused" +
+					" (add --warnings for those sent with a warning).")
+			}
+			return nil
 		}),
 	}
 }
@@ -308,7 +321,7 @@ is inclusive and --until is exclusive.`,
 					by, what := jobKindText(j)
 					rows = append(rows, []string{
 						j.GetId(), by, what, output.JobState(j.GetState()),
-						strconv.Itoa(output.JobPercent(cn)) + "%",
+						jobPercentText(j),
 						strconv.FormatInt(cn.GetInstancesSent()+cn.GetInstancesWarned(), 10), strconv.FormatInt(cn.GetInstancesRefused(), 10), strconv.FormatInt(cn.GetInstancesRemaining(), 10),
 						a.when(j.GetCreateTime()),
 					})
@@ -582,3 +595,22 @@ func (a *app) watchLine(j *v1.Job, when string) error {
 
 // padState pads a state's word to the longest one, so the bars line up.
 func padState(s string) string { return fmt.Sprintf("%-8s", s) }
+
+// forwardMaker names who made a send job that no key made: a receiver's
+// forward_to, when the job says which reception it sends; "" for any other.
+func forwardMaker(s *v1.SendJob) string {
+	if s.GetReception() == "" {
+		return ""
+	}
+	return "receiver " + s.GetReceiver() + " (forwarding)"
+}
+
+// jobPercentText writes a job's progress for a list: a percent, or a dash for
+// a job that ended with no instance to count (a scrub of an empty storage), so
+// "done, 0%" never reads as work left undone.
+func jobPercentText(j *v1.Job) string {
+	if j.GetCounts().GetInstances() <= 0 && j.GetState() == v1.JobState_JOB_STATE_DONE {
+		return "-"
+	}
+	return strconv.Itoa(output.JobPercent(j.GetCounts())) + "%"
+}

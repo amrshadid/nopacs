@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package servecmd
 
 import (
@@ -5,6 +7,7 @@ import (
 	"time"
 
 	"github.com/amrshadid/nopacs/internal/api"
+	"github.com/amrshadid/nopacs/internal/auditseal"
 	"github.com/amrshadid/nopacs/internal/backup"
 	"github.com/amrshadid/nopacs/internal/correct"
 	"github.com/amrshadid/nopacs/internal/fault"
@@ -29,6 +32,20 @@ type handoffs struct {
 	// work is the tenant's background work (the replicator, the recalls,
 	// the repairs, retention), stopped and waited for by each drain.
 	work quiescer
+	// sealer seals the tenant's audit log before an export; nil where the
+	// server seals no log (SealForExport then does nothing).
+	sealer *auditseal.Sealer
+}
+
+// SealForExport seals the whole audit log of the tenant id named name
+// before its export, moves the master's anchor of it to its last
+// checkpoint, and keeps the sealing passes off that log until resume is
+// called (auditseal.Sealer.HandOff).
+func (h handoffs) SealForExport(ctx context.Context, id, name string, st tenant.Store) (resume func(), err error) {
+	if h.sealer == nil {
+		return func() {}, nil
+	}
+	return h.sealer.HandOff(ctx, auditseal.TenantLog{ID: id, Name: name}, st)
 }
 
 // quiescer stops a tenant's background work and waits for it

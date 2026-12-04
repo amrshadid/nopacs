@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -141,7 +143,10 @@ func (s tenantService) GetTenant(ctx context.Context, req *v1.GetTenantRequest) 
 	c.done(d, nil)
 	m := c.tenantView(t)
 	m.Quota = c.namedTenantQuota(ctx, t.Name)
-	return &v1.GetTenantResponse{Tenant: m}, nil
+	// A setting that cannot be read is answered empty: the address is a help
+	// for the reader, and the tenant is still shown.
+	public, _ := c.values().PublicURL(ctx)
+	return &v1.GetTenantResponse{Tenant: m, ServerPublicUrl: public}, nil
 }
 
 // ListTenants answers the tenants the caller may see, ordered by name: every

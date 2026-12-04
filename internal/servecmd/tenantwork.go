@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package servecmd
 
 import (
@@ -170,6 +172,10 @@ type tenantSet struct {
 	recalls *recall.Worker
 	lag     *replicate.Lag
 	repairs chan struct{}
+	// jobs wakes the loops of the tenant's jobs (transfers, retrieves,
+	// batch deletes, search backfills, coverage jobs), which back off
+	// while they find none (idleLoop).
+	jobs bell
 }
 
 // newTenantWork returns the background work of every tenant, not started.
@@ -570,11 +576,11 @@ func (w *tenantWork) startSet(ctx context.Context, name string, st tenantDB, epo
 	run(r.autoLoop)
 	ret := &tenantRetention{w: w, name: name, st: db, base: st, log: log}
 	run(ret.run)
-	run((&tenantBatches{w: w, name: name, st: db, base: st, log: log}).run)
-	run((&tenantSearchFills{w: w, name: name, st: db, log: log}).run)
-	run((&tenantTransfers{w: w, name: name, st: db, base: st, log: log}).run)
-	run((&tenantRetrieves{w: w, name: name, st: db, log: log}).run)
-	run((&tenantDeidCoverages{w: w, name: name, st: db, log: log}).run)
+	run((&tenantBatches{w: w, name: name, st: db, base: st, log: log, wake: &s.jobs}).run)
+	run((&tenantSearchFills{w: w, name: name, st: db, log: log, wake: &s.jobs}).run)
+	run((&tenantTransfers{w: w, name: name, st: db, base: st, log: log, wake: &s.jobs}).run)
+	run((&tenantRetrieves{w: w, name: name, st: db, log: log, wake: &s.jobs}).run)
+	run((&tenantDeidCoverages{w: w, name: name, st: db, log: log, wake: &s.jobs}).run)
 	run((&tenantWorklist{w: w, name: name, st: db}).run)
 	run(w.holdRecords(id, name, db, open, sw.Gate(), log))
 	return nil
@@ -611,6 +617,16 @@ func (w *tenantWork) WakeRepairs(name string) {
 		case s.repairs <- struct{}{}:
 		default:
 		}
+	}
+}
+
+// WakeJobs asks the loops of the tenant's jobs to look for work at once: a
+// request that made or resumed a transfer, retrieve, batch delete, search
+// backfill or coverage job calls it, so the job starts now rather than at
+// the loops' next look, which a quiet tenant puts off for up to maxJobPoll.
+func (w *tenantWork) WakeJobs(name string) {
+	if s := w.set(name); s != nil {
+		s.jobs.ring()
 	}
 }
 

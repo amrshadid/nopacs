@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package dirimport
 
 import (
@@ -71,7 +73,11 @@ const (
 	// before it looks again; each empty look in a row doubles it, up to
 	// MaxPollInterval, and a poke ends the wait.
 	DefaultPollInterval = 2 * time.Second
-	MaxPollInterval     = 30 * time.Second
+	// MaxPollInterval is longer than a tenant database's idle connection
+	// time (a minute): a tenant with no work stops touching its database
+	// between looks, so its connections, each holding the database file
+	// and its write-ahead log open, close. A poke ends the wait.
+	MaxPollInterval = 90 * time.Second
 	// StallBound is how long a unit's walk may go without progress (a
 	// batch of names read, an entry judged, bytes of a file read) before
 	// it is taken for a file system that does not answer and fails for now.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -11,6 +13,7 @@ import (
 // JSON sent as a notification only, since the installation's feed names no
 // study; a tenant's webhook takes either format and mode.
 func TestInstallationWebhookFormat(t *testing.T) {
+	t.Parallel()
 	if err := installationWebhookFormat("", "", "", false); err != nil {
 		t.Errorf("the defaults refused: %v", err)
 	}

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -16,6 +18,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/place"
 	"github.com/amrshadid/nopacs/internal/query"
 	"github.com/amrshadid/nopacs/internal/remote"
+	"github.com/amrshadid/nopacs/internal/secret"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -323,6 +326,7 @@ func (s nodeService) serveRetrieve(ctx context.Context, req *v1.RetrieveRequest)
 	if err != nil {
 		return nil, c.failWith(d, st, facts, err)
 	}
+	c.sendersChanged(req.GetTenant()) // a quiet tenant's job loops start the retrieve now
 	m := jobMessage(job, "")
 	m.Kind = &v1.Job_Retrieve{Retrieve: &v1.RetrieveJob{Node: n.Name, Receiver: n.Receiver, Method: methodMessage(n.Method()),
 		Studies: int64(len(studyUIDs)), VerifyInstances: req.GetVerifyInstances(), Reason: req.GetReason(), AsReceived: !rcv.Deidentifies()}}
@@ -330,19 +334,19 @@ func (s nodeService) serveRetrieve(ctx context.Context, req *v1.RetrieveRequest)
 }
 
 // retrieveStudyKeys returns, for each original Study Instance UID, its key:
-// the HMAC-SHA-256 under the installation's confirm-token key of a message
+// the HMAC-SHA-256 under the key derived for retrieve study keys of a message
 // that names the use, the tenant and the UID, in hexadecimal. A key tells
 // two retrieves of one study apart without keeping the original, and opens
 // to nothing without the installation key; the use's name keeps it apart
-// from a confirm token made under the same key.
+// from any other MAC the installation makes.
 func (c *core) retrieveStudyKeys(tenantID string, studyUIDs []string) ([]string, error) {
-	key, err := c.confirmKey()
+	key, err := c.keys.Derive(secret.RetrieveStudy)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]string, len(studyUIDs))
 	for i, u := range studyUIDs {
-		mac, err := key.MAC([]byte("nopacs/retrieve-study/v1\x00" + tenantID + "\x00" + u))
+		mac, err := key.StudyMAC([]byte("nopacs/retrieve-study/v1\x00" + tenantID + "\x00" + u))
 		if err != nil {
 			return nil, err
 		}

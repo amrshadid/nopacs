@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -17,6 +19,7 @@ import (
 // rows that match leaves none), and is recorded done with the rows written,
 // not as a failed export; a limit out of range is refused.
 func TestExportLimit(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	generateSeries(t, f, exportSeriesCount)
 	s := serveExport(t, f.env, exportPageRows)

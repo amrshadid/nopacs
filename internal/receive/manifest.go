@@ -1,9 +1,12 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package receive
 
 import (
 	"context"
 
 	"github.com/amrshadid/nopacs/internal/core/manifest"
+	"github.com/amrshadid/nopacs/internal/core/record"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -80,4 +83,22 @@ func (p *Pipeline) seriesListed(ctx context.Context, seriesUID string, listed ma
 		return nil
 	})
 	return held, err
+}
+
+// encodeManifest returns the bytes of a series' manifest as the archive
+// step writes it: sealed for the tenant under its manifest key, read once
+// from its database with the installation keys (Config.TenantID,
+// Config.Keys, tenantkey.Manifest), so a rebuild from the storages alone,
+// here or on an installation the tenant moves to, takes it as the
+// archive's, with metadata, the digest of the series' metadata file written
+// just before it; unsealed when the pipeline was given no keys.
+func (p *Pipeline) encodeManifest(ctx context.Context, m manifest.Manifest, metadata tenant.SHA256) ([]byte, error) {
+	if p.cfg.TenantID == "" || p.cfg.Keys == nil {
+		return manifest.Encode(m)
+	}
+	key, err := p.manifestKey.Manifest(ctx, p.store, p.cfg.Keys, p.cfg.TenantID)
+	if err != nil {
+		return nil, err
+	}
+	return record.SealManifest(m, p.cfg.TenantID, key, metadata)
 }

@@ -19,10 +19,10 @@ export { Code } from "@connectrpc/connect";
 export { Reason } from "./reasons.js";
 export { exportRows } from "./export.js";
 export type { ExportOptions } from "./export.js";
-export { downloadSeries, MANIFEST_NAME } from "./download.js";
+export { download, downloadSeries, MANIFEST_NAME } from "./download.js";
 export { makeLinks } from "./links.js";
 export type { DownloadLink, MakeLinksOptions } from "./links.js";
-export type { Download, DownloadedFile, DownloadSeriesOptions } from "./download.js";
+export type { Download, DownloadedFile, DownloadOptions, DownloadSeriesOptions } from "./download.js";
 export { DEFAULT_WEBHOOK_TOLERANCE_SECONDS, verifyWebhook, WebhookVerificationError } from "./webhook.js";
 export type { VerifyWebhookOptions, WebhookHeaders } from "./webhook.js";
 
@@ -50,7 +50,10 @@ export type NopacsClientOptions =
       httpVersion?: "1.1" | "2";
       /**
        * Node's own options for the connection, such as `{ ca }` to trust a
-       * private certificate authority. The type is that of `node:http`,
+       * private certificate authority, or `{ ca, cert, key }` to also present
+       * a TLS client certificate (PEM, with its private key) to a server
+       * that holds the API key to that certificate; `exportRows` takes the
+       * same options. The type is that of `node:http`,
        * `node:https` or `node:http2`, as the HTTP version uses.
        */
       nodeOptions?: HttpRequestOptions | HttpsRequestOptions | ClientSessionOptions | SecureClientSessionOptions;

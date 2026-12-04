@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -70,7 +72,7 @@ func (s retentionService) servePlaceHold(ctx context.Context, req *v1.PlaceHoldR
 	// A request sent again with its idempotency key is answered the hold
 	// the first placed, as it stands now, released or not.
 	var first string
-	if d, first, err = c.keyedCreate(ctx, d, st, req, req.GetIdempotencyKey(), false); err != nil {
+	if d, first, err = c.keyedCreate(ctx, d, st, req, req.GetIdempotencyKey(), req.GetValidateOnly()); err != nil {
 		return nil, c.failWith(d, st, facts, err)
 	} else if first != "" {
 		hs, err := holdsOf(st)
@@ -104,6 +106,17 @@ func (s retentionService) servePlaceHold(ctx context.Context, req *v1.PlaceHoldR
 		return nil, c.failWith(d, st, facts, fieldOf("reason", tenant.ValidateUndoReason(req.GetReason())))
 	}
 	facts.Details[detailReason] = req.GetReason()
+	if req.GetValidateOnly() {
+		// Counted as a delete of the target would be previewed; nothing is
+		// written, so no key is claimed and no record put on a storage.
+		cv, err := c.coveredBy(ctx, p, st, tenant.CorrectionTarget{Patient: target.Patient, Study: target.Study, Series: target.Series}, target.WholeTenant)
+		if err != nil {
+			return nil, c.failWith(d, st, facts, err)
+		}
+		facts.Details[detailValidateOnly] = "true"
+		c.recordValidated(d, st, facts)
+		return &v1.PlaceHoldResponse{Preview: &v1.HoldPreview{Series: cv.Series, Instances: cv.Instances, Bytes: cv.Bytes}}, nil
+	}
 	w, err := c.holdWriter(ctx, req.GetTenant())
 	if err != nil {
 		return nil, c.failWith(d, st, facts, err)

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package backup
 
 import (
@@ -18,6 +20,9 @@ type Verified struct {
 	Ends   []SectionEnd
 	// Sums are each section's counts and digest, as the footer holds them.
 	Sums []FooterSection
+	// Footer is the file's footer, with the export's signature in an
+	// export.
+	Footer Footer
 	// Lost is, per tenant in order, what the backup holds as not finished
 	// at its recovery point and the restore cannot bring back.
 	Lost []TenantLoss
@@ -89,6 +94,7 @@ func Verify(r io.Reader, keys *secret.Keys) (Verified, error) {
 			v.Lost = append(v.Lost, loss.result(start.Tenant))
 		}
 	}
+	v.Footer = rd.footer
 	return v, nil
 }
 

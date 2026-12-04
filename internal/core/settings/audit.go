@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package settings
 
 import (
@@ -18,6 +20,26 @@ const (
 	// entry (ParseAuditRetention). Whole checkpoints older than it are
 	// pruned; every checkpoint stays.
 	AuditRetention = "audit.retention"
+	// AuditReads is how the entries of allowed requests that change
+	// nothing (reads, and changes that failed) reach the audit writer
+	// (ParseAuditReads): AuditReadsCounted, the default, hands each over
+	// without waiting and drops and counts it when the writer's queue is
+	// full; AuditReadsDurable makes the request wait for room, so no such
+	// entry is dropped for a full queue, at the price of requests slowed
+	// to the pace the audit log takes them. Refusals stay droppable either
+	// way: a flood of refusals is what an attacker controls, and waiting
+	// on them would let it slow every caller. Installation-only: the
+	// queue is the server's, which every tenant shares.
+	AuditReads = "audit.reads"
+)
+
+// The values of audit.reads.
+const (
+	// AuditReadsCounted drops, counts and logs an entry its queue has no
+	// room for.
+	AuditReadsCounted = "counted"
+	// AuditReadsDurable makes the request wait until its entry is queued.
+	AuditReadsDurable = "durable"
 )
 
 // The bounds of the audit seal's settings.
@@ -52,7 +74,25 @@ func auditDefinitions() []Definition {
 		// how long it must be kept, and exports it first.
 		Name: AuditRetention, Default: "0",
 		Validate: func(v string) error { _, err := ParseAuditRetention(v); return err },
+	}, {
+		// Counted by default: a server under a flood of reads keeps
+		// answering, and every entry it drops is counted, logged and
+		// metered, so the loss is never silent.
+		Name: AuditReads, Default: AuditReadsCounted,
+		Validate: func(v string) error { _, err := ParseAuditReads(v); return err },
 	}}
+}
+
+// ParseAuditReads reads audit.reads and reports whether it is
+// AuditReadsDurable.
+func ParseAuditReads(v string) (durable bool, err error) {
+	switch v {
+	case AuditReadsCounted:
+		return false, nil
+	case AuditReadsDurable:
+		return true, nil
+	}
+	return false, errors.New("is counted or durable")
 }
 
 // ParseSealInterval reads audit.seal-interval: a duration (ParseDuration)

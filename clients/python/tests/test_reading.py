@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The catalog, metadata and data services against a real server holding a real study."""
 
 import hashlib

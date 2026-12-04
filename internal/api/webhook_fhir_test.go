@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -23,6 +25,7 @@ const fhirToken = "fhir-bearer-token-71f3" //nolint:gosec // G101: a test's stan
 // operator (an admin on the installation) sets it and points it elsewhere;
 // the answer says it is set.
 func TestFHIRWebhookMark(t *testing.T) {
+	t.Parallel()
 	f := newWebhookFixture(t)
 	const base = "https://hooks.lab.example/fhir"
 	fhirFmt, notify := v1.WebhookFormat_WEBHOOK_FORMAT_FHIR_IMAGINGSTUDY, v1.WebhookMode_WEBHOOK_MODE_NOTIFY
@@ -79,6 +82,7 @@ func createFHIRWebhook(tenantName, name, url string, f v1.WebhookFormat, m v1.We
 // mode; and an update that changes the URL of a webhook holding a
 // credential refused unless it names the credential.
 func TestFHIRWebhookFields(t *testing.T) {
+	t.Parallel()
 	f := newWebhookFixture(t)
 	const base = "https://hooks.lab.example/fhir"
 	fhirFmt, server := v1.WebhookFormat_WEBHOOK_FORMAT_FHIR_IMAGINGSTUDY, v1.WebhookMode_WEBHOOK_MODE_FHIR_SERVER

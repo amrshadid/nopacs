@@ -1,6 +1,11 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
+	"context"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -82,6 +87,7 @@ func failedOrRefused() *wantAudit { return &wantAudit{outcome: master.OutcomeFai
 // of every key answers each key's roles to an admin on the installation, so a
 // screen need not ask for each key; a list of one tenant's keys answers none.
 func TestListKeysCarriesTheGrantsToTheInstallationAdmin(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	_, id := f.key(f.onTenant("lab1", master.RoleReader))
 	f.run(t, []tcase{
@@ -105,6 +111,104 @@ func TestListKeysCarriesTheGrantsToTheInstallationAdmin(t *testing.T) {
 					if len(k.GetGrants()) != 0 {
 						t.Errorf("a tenant's list carries grants: %v", k.GetGrants())
 					}
+				}
+			}},
+	})
+}
+
+// TestListKeysByIDPrefix guards ListKeysRequest.id_prefix: only the keys
+// whose id begins with it are answered, each with its grants, the whole id
+// answering that key alone; the entry records the prefix; a whole key
+// typed as the prefix is invalid and repeated neither in the answer nor in
+// the log; and a prefix with a tenant is invalid.
+func TestListKeysByIDPrefix(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	whole, id := f.key(f.onTenant("lab1", master.RoleReader))
+	list := func(prefix, tenant string) func(clients) outcome {
+		return func(c clients) outcome {
+			return call(c.access.ListKeys, &v1.ListKeysRequest{IdPrefix: prefix, Tenant: tenant})
+		}
+	}
+	only := func(prefix string, exact bool) func(*testing.T, outcome) {
+		return func(t *testing.T, o outcome) {
+			keys := o.res.(*v1.ListKeysResponse).GetKeys()
+			found := false
+			for _, k := range keys {
+				if !strings.HasPrefix(k.GetId(), prefix) {
+					t.Errorf("the key %s does not begin with %q", k.GetId(), prefix)
+				}
+				if k.GetId() == id {
+					found = len(k.GetGrants()) == 1
+				}
+			}
+			if !found || (exact && len(keys) != 1) {
+				t.Errorf("prefix %q answered %d keys; want the key %s with its grant%s", prefix, len(keys), id, map[bool]string{true: ", alone"}[exact])
+			}
+		}
+	}
+	f.run(t, []tcase{
+		{name: "the start of an id", as: f.instAdmin, call: list(id[:4], ""), check: only(id[:4], false),
+			audit: &wantAudit{outcome: master.OutcomeDone, details: map[string]string{"prefix": id[:4]}}},
+		{name: "a whole id", as: f.instAdmin, call: list(id, ""), check: only(id, true)},
+		{name: "a whole key", as: f.instAdmin, call: list(whole.key, ""), code: connect.CodeInvalidArgument,
+			audit: failedOrRefused(), check: func(t *testing.T, o outcome) {
+				if o.err != nil && strings.Contains(o.err.Error(), whole.key) {
+					t.Errorf("the refusal repeats the key: %v", o.err)
+				}
+			}},
+		{name: "with a tenant", as: f.instAdmin, call: list(id[:4], "lab1"), code: connect.CodeInvalidArgument, msg: "id_prefix"},
+		{name: "below the role", as: f.instOperator, call: list(id[:4], ""), code: connect.CodePermissionDenied},
+	})
+	for _, e := range f.masterLog() {
+		if strings.Contains(fmt.Sprint(e), whole.key) {
+			t.Errorf("an audit entry holds the whole key: %+v", e)
+		}
+	}
+}
+
+// TestListKeysSaysWhenAKeysGrantsWereCut guards Key.grants_cut: a key that
+// holds more grants than the list carries (100) is answered with the first
+// 100 and grants_cut set, so its roles do not look whole when they are not;
+// a key with exactly that many is not marked.
+func TestListKeysSaysWhenAKeysGrantsWereCut(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	ctx := context.Background()
+	var many, exact []master.Grant
+	for i := range 101 {
+		tn := master.Tenant{ID: fmt.Sprintf("cut%03d", i), Name: fmt.Sprintf("cut%03d", i), Driver: "sqlite", SealedAddress: []byte{1}, State: master.StateReady, Created: t0}
+		if err := f.master.CreateTenant(ctx, tn, f.setupEntry(), master.LocalOperator()); err != nil {
+			t.Fatal(err)
+		}
+		g := master.Grant{Scope: master.TenantScope(tn.ID), Role: master.RoleReader}
+		many = append(many, g)
+		if i < 100 {
+			exact = append(exact, g)
+		}
+	}
+	_, over := f.key(many...)
+	_, full := f.key(exact...)
+	f.run(t, []tcase{
+		{name: "all keys", as: f.instAdmin, call: func(c clients) outcome { return call(c.access.ListKeys, &v1.ListKeysRequest{}) },
+			check: func(t *testing.T, o outcome) {
+				seen := 0
+				for _, k := range o.res.(*v1.ListKeysResponse).GetKeys() {
+					switch k.GetId() {
+					case over:
+						seen++
+						if len(k.GetGrants()) != 100 || !k.GetGrantsCut() {
+							t.Errorf("101 grants: %d listed, cut %v", len(k.GetGrants()), k.GetGrantsCut())
+						}
+					case full:
+						seen++
+						if len(k.GetGrants()) != 100 || k.GetGrantsCut() {
+							t.Errorf("100 grants: %d listed, cut %v", len(k.GetGrants()), k.GetGrantsCut())
+						}
+					}
+				}
+				if seen != 2 {
+					t.Errorf("found %d of the two keys", seen)
 				}
 			}},
 	})

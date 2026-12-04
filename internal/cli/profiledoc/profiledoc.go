@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package profiledoc holds what the command line and the interactive program
 // share about a profile's document as a person edits it: the file form it is
 // opened in (with a commented template for a profile of bases alone), the

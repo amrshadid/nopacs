@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package send
 
 import (
@@ -37,6 +39,9 @@ type result struct {
 	// it is counted as sent all the same, and tallied so a person can send
 	// again.
 	superseded bool
+	// revision is the revision of the instance the send carried; zero when
+	// not known (a result that is not a send).
+	revision int
 }
 
 // The fixed phrases of an instance's failure (JobFailure.detail).
@@ -48,6 +53,7 @@ const (
 	detailUnaccounted   = "left unaccounted by the peer twice"
 	detailDamaged       = "its bytes on the storage are not what was archived"
 	detailMissing       = "its file is missing from the storage"
+	detailNotOnline     = "not sent: its file is held in a tier the storage cannot read at once; recall it, then retry the job's failures"
 	detailMetaDisagrees = "not sent: its file meta information and its data set name different SOP classes or instances"
 	detailNoMeta        = "not sent: its file meta information cannot be read, so what its data set is and where it starts are not known"
 	detailTooManyKinds  = "not sent: the series holds more kinds of instance than one association proposes"
@@ -114,6 +120,12 @@ func (r *recorder) tally(in tenant.SeriesInstance, res result) {
 		b.Warned, b.WarnedBytes = b.Warned+1, b.WarnedBytes+in.Size
 	case resultRefused:
 		b.Refused, b.RefusedBytes = b.Refused+1, b.RefusedBytes+in.Size
+	}
+	if res.revision >= tenant.MinReplacedRevision && (res.kind == resultSent || res.kind == resultWarned) {
+		if b.Revisions == nil {
+			b.Revisions = map[string]int{}
+		}
+		b.Revisions[in.SOPInstanceUID] = res.revision
 	}
 	if res.superseded && (res.kind == resultSent || res.kind == resultWarned) {
 		if b.Tallies == nil {

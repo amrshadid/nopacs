@@ -1,8 +1,11 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
 	"context"
 	"errors"
+	"time"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
@@ -137,7 +140,7 @@ func (c *core) tenantStatus(ctx context.Context, name string, st tenant.Store) *
 		ts.Quota = c.tenantQuota(ctx, st)
 	}
 	for _, r := range receivers {
-		rs := &v1.ReceiverStatus{Receiver: r.Name, Health: healthMessage(c.receivers.Health(name, r))}
+		rs := &v1.ReceiverStatus{Receiver: r.Name, Health: healthMessage(c.receiverHealth(name, r))}
 		if r.Type == tenant.ReceiverDIMSE {
 			rs.AnyCaller = r.DIMSE.AnyCaller
 		}
@@ -214,7 +217,73 @@ func (c *core) copiesStatus(ctx context.Context, st tenant.Store, ts *v1.TenantS
 	if rs, ok := st.(tenant.Retention); ok {
 		if clock, err := rs.RetentionClock(ctx); err == nil {
 			ts.Retention = retentionStatusMessage(clock)
+			c.retentionCounts(ctx, st, rs, clock, now, ts.Retention)
 		}
+	}
+}
+
+// maxStatusDueStudies bounds how many studies a status reads to count the
+// studies due: a status is polled, and a tenant with more due than this has
+// no use for the exact count in it (ListDueStudies pages through them).
+const maxStatusDueStudies = 5000
+
+// retentionCounts fills a tenant's retention status with its rules, the
+// studies due and when the next one becomes due, and its holds. A count that
+// cannot be read is left at zero, as the rest of a status is. The studies due
+// are counted over at most maxStatusDueStudies studies, oldest due first, so
+// the next due time is known only when it comes within them.
+func (c *core) retentionCounts(ctx context.Context, st tenant.Store, rs tenant.Retention, clock tenant.RetentionClock, now time.Time, m *v1.RetentionStatus) {
+	if rules, err := wholeList(ctx, "retention rules", func(ctx context.Context, p master.Page) ([]tenant.RetentionRule, string, error) {
+		return rs.ListRetentionRules(ctx, now, p)
+	}); err == nil {
+		m.Rules = int64(len(rules))
+	}
+	effective := clock.Effective(now)
+	page := master.Page{Limit: master.MaxPageLimit}
+	// A forecast to the end of time lists the studies due and those to come in
+	// one order, so one pass counts the first and finds the first of the
+	// second.
+	f := tenant.DueFilter{IncludeHeld: true, Now: effective, Before: effective.AddDate(100, 0, 0)}
+	seen := 0
+	for seen < maxStatusDueStudies {
+		items, next, err := rs.DueStudies(ctx, f, page)
+		if err != nil {
+			break
+		}
+		for _, it := range items {
+			seen++
+			switch {
+			case it.Due.After(effective):
+				m.NextDueTime = timestamp(it.Due)
+				seen = maxStatusDueStudies
+			case it.Held:
+				m.StudiesDueHeld++
+			case it.Action == tenant.RetentionReview:
+				m.StudiesDue++
+				m.StudiesDueReview++
+			default:
+				m.StudiesDue++
+			}
+			if seen == maxStatusDueStudies {
+				break
+			}
+		}
+		if next == "" {
+			break
+		}
+		page.Cursor = next
+	}
+	hs, ok := st.(tenant.Holds)
+	if !ok {
+		return
+	}
+	if holds, err := wholeList(ctx, "holds", func(ctx context.Context, p master.Page) ([]tenant.Hold, string, error) {
+		return hs.ListHolds(ctx, tenant.HoldFilter{States: []tenant.HoldState{tenant.HoldActive}}, p)
+	}); err == nil {
+		m.ActiveHolds = int64(len(holds))
+	}
+	if owed, err := hs.HoldRecordsOwed(ctx, tenant.HoldOwedPage{Limit: tenant.MaxHoldList}); err == nil {
+		m.HoldRecordsOwed = int64(len(owed))
 	}
 }
 

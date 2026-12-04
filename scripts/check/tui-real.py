@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Run the interactive program under a pseudo-terminal against a real server.
 
 The work is in nopacs_scripts.checks.tui_real; this file only starts it.

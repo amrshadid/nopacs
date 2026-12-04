@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Check de-identified files against their originals with pydicom.
 
 The work is in nopacs_scripts.checks.deid_pydicom; this file only starts it.

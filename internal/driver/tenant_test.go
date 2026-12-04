@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package driver
 
 import (
@@ -112,6 +114,179 @@ func TestSQLiteTenantsDirectoryCannotBeMade(t *testing.T) {
 	}
 	if err != nil && strings.Contains(err.Error(), data) {
 		t.Errorf("the error names the path: %v", err)
+	}
+}
+
+// TestSQLiteTenantOccupied guards what counts as a database already at a
+// SQLite tenant's file, which a new tenant of that name is refused over:
+// nothing there, or an empty file, is free; a file with bytes, a -wal file
+// beside it, or a database a tenant used is occupied. A link is left to
+// Open, which refuses it. Discard removes the file with its -wal and -shm
+// files, and finds nothing to do when they are gone.
+func TestSQLiteTenantOccupied(t *testing.T) {
+	ctx := context.Background()
+	d := SQLiteTenants{DataDir: t.TempDir()}
+	path, err := d.Path("lab")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	want := func(what string, occupied bool) {
+		t.Helper()
+		got, _, _, err := d.Occupied(ctx, "lab", "")
+		if err != nil || got != occupied {
+			t.Errorf("Occupied with %s = %v, %v; want %v", what, got, err, occupied)
+		}
+	}
+	reset := func() {
+		for _, s := range []string{"", "-wal", "-shm"} {
+			if err := os.Remove(path + s); err != nil && !os.IsNotExist(err) {
+				t.Fatal(err)
+			}
+		}
+	}
+	want("nothing at the path", false)
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	want("an empty file", false)
+	if err := os.WriteFile(path+"-wal", nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	want("an empty file and a -wal file", true)
+	reset()
+	if err := os.WriteFile(path, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	want("a file with bytes", true)
+	reset()
+	st, err := d.Open(ctx, "id-lab", "lab", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	want("a tenant's database", true)
+	if err := d.Discard(ctx, "id-lab", "lab", "", nil); err != nil {
+		t.Fatal(err)
+	}
+	want("the database discarded", false)
+	for _, s := range []string{"", "-wal", "-shm"} {
+		if _, err := os.Lstat(path + s); !os.IsNotExist(err) {
+			t.Errorf("Discard left %s%s (%v)", path, s, err)
+		}
+	}
+	if err := d.Discard(ctx, "id-lab", "lab", "", nil); err != nil {
+		t.Errorf("Discard with nothing there: %v", err)
+	}
+	if runtime.GOOS != "windows" {
+		target := filepath.Join(filepath.Dir(path), "elsewhere.db")
+		if err := os.WriteFile(target, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(target, path); err != nil {
+			t.Fatal(err)
+		}
+		want("a link", false)
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// TestSQLiteDiscardKeepsWhatWasThere guards that Discard removes only a file
+// the failed creation made: an operator's link at the tenant's path (which
+// Occupied counts as free and Open refuses) and an empty file that was
+// there before the creation are left in place, as Precondition, with the
+// link's target untouched, and a link put at the path after a check that
+// found nothing is not removed either.
+func TestSQLiteDiscardKeepsWhatWasThere(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("links need privileges on Windows")
+	}
+	ctx := context.Background()
+	d := SQLiteTenants{DataDir: t.TempDir()}
+	path, err := d.Path("lab")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(filepath.Dir(path), "elsewhere.db")
+	if err := os.WriteFile(target, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, path); err != nil {
+		t.Fatal(err)
+	}
+	occupied, _, before, err := d.Occupied(ctx, "lab", "")
+	if err != nil || occupied {
+		t.Fatalf("Occupied with a link = %v, %v; want free", occupied, err)
+	}
+	if err := d.Discard(ctx, "id-lab", "lab", "", before); fault.KindOf(err) != fault.Precondition {
+		t.Errorf("Discard over a link that was there = %v, want precondition", err)
+	}
+	if fi, err := os.Lstat(path); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		t.Errorf("the operator's link is gone or changed after Discard (%v)", err)
+	}
+	if b, err := os.ReadFile(target); err != nil || string(b) != "x" {
+		t.Errorf("the link's target reads %q, %v after Discard", b, err)
+	}
+
+	// Free when checked, a link when discarded: not the creation's file.
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	_, _, before, err = d.Occupied(ctx, "lab", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, path); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Discard(ctx, "id-lab", "lab", "", before); fault.KindOf(err) != fault.Precondition {
+		t.Errorf("Discard over a link put there later = %v, want precondition", err)
+	}
+	if _, err := os.Lstat(path); err != nil {
+		t.Errorf("the link put there later is gone after Discard (%v)", err)
+	}
+
+	// An empty file that was there before the creation.
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	occupied, _, before, err = d.Occupied(ctx, "lab", "")
+	if err != nil || occupied {
+		t.Fatalf("Occupied with an empty file = %v, %v; want free", occupied, err)
+	}
+	if err := os.WriteFile(path, []byte("written by the creation"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Discard(ctx, "id-lab", "lab", "", before); fault.KindOf(err) != fault.Precondition {
+		t.Errorf("Discard over a file that was there before = %v, want precondition", err)
+	}
+	if _, err := os.Lstat(path); err != nil {
+		t.Errorf("the file that was there before is gone after Discard (%v)", err)
+	}
+}
+
+// TestSQLiteOccupiedAnAddress guards that Occupied refuses an address, as a
+// SQLite tenant takes none.
+func TestSQLiteOccupiedAnAddress(t *testing.T) {
+	ctx := context.Background()
+	d := SQLiteTenants{DataDir: t.TempDir()}
+	if _, _, _, err := d.Occupied(ctx, "lab", "postgres://x/y"); fault.KindOf(err) != fault.Invalid {
+		t.Errorf("Occupied with an address = %v, want Invalid", err)
 	}
 }
 

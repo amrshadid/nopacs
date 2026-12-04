@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -89,6 +91,7 @@ func wantCode(t *testing.T, what string, o outcome, code connect.Code, msg strin
 // reads cannot be removed or moved, nor taken back from its tenant; and the
 // value is kept with each path resolved.
 func TestImportRootsSettingRules(t *testing.T) {
+	t.Parallel()
 	f := newImportFixture(t)
 	if err := os.Symlink(f.root, filepath.Join(f.dir, "import-alias")); err != nil {
 		t.Fatal(err)
@@ -135,6 +138,7 @@ func TestImportRootsSettingRules(t *testing.T) {
 // one and never as a whole message; and while one of its jobs is queued it
 // can be neither changed in its import fields nor removed.
 func TestImportReceiverRules(t *testing.T) {
+	t.Parallel()
 	f := newImportFixture(t)
 	add := func(mut func(r *v1.Receiver)) outcome {
 		r := importReceiverMsg("other")
@@ -183,6 +187,7 @@ func TestImportReceiverRules(t *testing.T) {
 // not an import receiver and a path overlapping a queued job's are refused;
 // a reader reads no path.
 func TestImportJobRules(t *testing.T) {
+	t.Parallel()
 	f := newImportFixture(t)
 	op := f.as(f.lab1Operator)
 	made := mustCall[*v1.CreateJobResponse](t, "an import using the receiver's map", call(op.jobs.CreateJob, importJob("proj1", nil)))
@@ -219,6 +224,7 @@ func TestImportJobRules(t *testing.T) {
 // with the job, answered by CreateJob and GetJob as given, and recorded in
 // the job's audit entry.
 func TestImportJobRetentionStart(t *testing.T) {
+	t.Parallel()
 	f := newImportFixture(t)
 	given := time.Date(2001, 2, 3, 4, 5, 6, 0, time.UTC)
 	withStart := func(ts *timestamppb.Timestamp) func(clients) outcome {

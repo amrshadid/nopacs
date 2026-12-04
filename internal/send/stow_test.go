@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package send
 
 import (
@@ -305,8 +307,8 @@ func TestStowFailuresOfTheWholeRequest(t *testing.T) {
 		job := f.createJob("pacs", "stu-1")
 		s := f.start(f.config())
 		j := f.waitJob(s, job.ID, 30*time.Second, ended)
-		if j.State != tenant.JobPartial || j.Counts.InstancesRefused != 2 {
-			t.Fatalf("job %s %+v, want both refused", j.State, j.Counts)
+		if j.State != tenant.JobFailed || j.Reason != tenant.JobReasonAllRefused || j.Counts.InstancesRefused != 2 {
+			t.Fatalf("job %s (%q) %+v, want failed, all refused, both refused", j.State, j.Reason, j.Counts)
 		}
 		for _, fl := range f.failures(job.ID) {
 			if fl.Code != tenant.FailurePeerRefused || fl.PeerStatus != http.StatusBadRequest {

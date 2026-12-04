@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tenant
 
 import (
@@ -31,6 +33,11 @@ const (
 	EventMPPSCompleted EventType = "mpps_completed"
 	// EventMPPSDiscontinued is an MPPS discontinued (MPPSDiscontinued).
 	EventMPPSDiscontinued EventType = "mpps_discontinued"
+	// EventMPPSExpired is an MPPS that ends without its study in the
+	// archive: removed at mpps.keep before its study was complete, or
+	// completed with every instance accounted for while none of its studies
+	// is in the catalog (MPPSExpiredEvent).
+	EventMPPSExpired EventType = "mpps_expired"
 	// EventStudyCompleted is a study whose completed MPPS's every
 	// instance is accounted for (StudyCompleted).
 	EventStudyCompleted EventType = "study_completed"
@@ -280,6 +287,18 @@ type MPPSDiscontinuedEvent struct{ MPPSEvent }
 
 // EventType implements EventPayload.
 func (*MPPSDiscontinuedEvent) EventType() EventType { return EventMPPSDiscontinued }
+
+// MPPSExpiredEvent is an MPPS that ends without its study in the archive:
+// one retention removed (mpps.keep) before its study was complete (never
+// ended, or completed while an instance it names never arrived), or one
+// completed whose every instance is accounted for while none of its studies
+// is in the catalog (each deleted since, or every file it names held in
+// quarantine), written at that check in place of study_completed. A
+// discontinued MPPS, whose images may never come by design, writes none.
+type MPPSExpiredEvent struct{ MPPSEvent }
+
+// EventType implements EventPayload.
+func (*MPPSExpiredEvent) EventType() EventType { return EventMPPSExpired }
 
 // NewMPPSEvent returns the event of an MPPS that reached status s: in
 // progress at its N-CREATE, completed or discontinued at its final N-SET.

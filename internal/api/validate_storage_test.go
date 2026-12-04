@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -103,6 +105,7 @@ func TestCreateStorageValidateOnly(t *testing.T) {
 // the lock is free again. Unbounded, a root on a network mount that stops
 // answering would stall every change of a place in the installation.
 func TestDirectoryStorageTestHasADeadline(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	api.SetDirectoryProbeTimeout(f.handlers, time.Nanosecond)
 	o := call(f.as(f.lab1Admin).storages.CreateStorage, &v1.CreateStorageRequest{Tenant: "lab1", Storage: dirStorage("main", "fast", "mri"), ValidateOnly: true})
@@ -125,6 +128,7 @@ func TestDirectoryStorageTestHasADeadline(t *testing.T) {
 // removed; a change the store refuses (into another storage's directory)
 // is refused as the change is.
 func TestUpdateStorageValidateOnly(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	mustCall[*v1.CreateStorageResponse](t, "add a", createStorage("lab1", dirStorage("a", "fast", "mri"))(f.as(f.lab1Admin)))
 	mustCall[*v1.CreateStorageResponse](t, "add b", createStorage("lab1", dirStorage("b", "fast", "ct"))(f.as(f.lab1Admin)))

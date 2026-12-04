@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package backup
 
 import (
@@ -129,7 +131,7 @@ func TestImportRefusesAnotherBaseline(t *testing.T) {
 			}
 			tg := newTarget(t, r)
 			_, err := ImportTenant(r.ctx, ImportConfig{File: crafted, TransferKey: key, Keys: tg.keys, Installation: tg.id, Master: tg.m,
-				DataDir: tg.dataDir, RebuildTimeout: time.Minute})
+				DataDir: tg.dataDir, RebuildTimeout: time.Minute, UnverifiedSource: true})
 			if fault.KindOf(err) != fault.Invalid || !strings.Contains(fault.Message(err), "made by an earlier development build") {
 				t.Fatalf("the import answered %v, want Invalid saying an earlier development build made it", err)
 			}

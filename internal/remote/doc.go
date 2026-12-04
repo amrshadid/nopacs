@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package remote asks a tenant's node, another archive: a query of its
 // studies, series or instances, and a retrieve of a whole study.
 //

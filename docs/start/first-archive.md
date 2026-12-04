@@ -106,8 +106,9 @@ nopacs series show lab1 PATIENT/STUDY/SERIES --metadata
 nopacs dataset download lab1 PATIENT --out ./downloaded
 ```
 
-`series show --metadata` prints each instance's DICOM header as JSON: the name and the
-patient identifier are gone, as the profile says. `download` writes the files
+`series show --metadata` prints each instance's DICOM header as a table of keyword, tag, VR
+and value (add `--json` for the DICOM JSON): the name and the patient identifier are gone, as
+the profile says. `download` writes the files
 under `downloaded/<patient>/<study>/<series>/`, each checked against the
 checksum the server announced before it is renamed into place. You can read a
 file with any DICOM tool to confirm that what is archived is what the profile

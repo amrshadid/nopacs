@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package repattern compiles a regular expression a person wrote into a
 // rule, within bounds a server can run it in: RE2 syntax (linear time in
 // the value), a short text, a bounded repetition, and a bounded compiled

@@ -466,6 +466,10 @@ key. A study keeps its patient's `ref` and a series its study's and patient's, a
 their parents' labels, so a list reads one table; a move or a merge changes those copies in its
 publishing transaction. A commit whose ids are not those of the rows it meets is refused, so
 each series' metadata file names the ids its rows have, and a rebuild reads them back from it.
+`passes_ended` names the passes over every series' metadata that a start runs and that have
+ended once with every series done (`frames`, `upgrade`): for a pass named there a start reads
+only the series whose digest the catalog lost. A catalog a rebuild or a restore activates clears
+every row.
 
 ### Work and events
 
@@ -578,6 +582,17 @@ erDiagram
         int occurrences
     }
     instances
+    study_identities {
+        text study_uid PK
+        text kind PK "named or joined"
+        blob sealed "1 to 8192 bytes"
+        int made
+    }
+    series_devices {
+        text series_uid PK
+        blob sealed "1 to 2048 bytes"
+        int made
+    }
     profiles ||..o{ profile_versions : "name"
     profile_versions ||..o{ profile_trials : "profile_name, profile_version"
     profile_versions ||..o{ instances : "profile_version_id"
@@ -593,7 +608,16 @@ codes assigned for a lookup table, with a unique index so one code is given once
 and `lookup_counters` the last one given. `pixel_templates` hold the rectangles of burned-in
 text by manufacturer, model, size and SOP class. A coverage job is a kind of job
 ([send jobs](#send-jobs)); the unique index on `reported` (where it is 1) keeps one job as the
-tenant's report.
+tenant's report. `study_identities` holds the sealed patient identity of a study, one row per
+kind: `named` is the identity the study was first committed by, and `joined` is the first
+issuer to join a study named with none. It is sealed with AES-256-GCM under a key derived from
+the tenant's UID key, so it never holds a readable identifier, and the first writer wins. Rows
+are removed by a delete's purge and by a rebuild's activation, for studies it no longer holds.
+`series_devices` holds the device a de-identified series named as received (Manufacturer,
+Manufacturer's Model Name, Station Name), keyed by its archived Series Instance UID and sealed
+(AES-256-GCM, a key derived from the tenant's UID key, bound to the series): what a pixel
+re-run matches a template on. It is written once, and removed with the series by a delete's
+purge and by a rebuild's activation.
 
 ### Send jobs
 
@@ -661,6 +685,13 @@ erDiagram
     }
     series
     work
+    job_unit_revisions {
+        text job_id PK
+        int series_id PK
+        text sop_instance_uid PK
+        int revision "2 or later"
+    }
+    jobs ||..o{ job_unit_revisions : "job_id"
     senders ||..o{ jobs : "sender"
     jobs ||..o{ job_series : "job_id"
     jobs ||..o{ job_resends : "job_id"
@@ -679,7 +710,9 @@ once per reception and sender. Checks hold that a job is of kind `deid` exactly 
 `deid_mode`, and that its sent, warned and refused counts, and their bytes, never add up to
 more than its instances and bytes. `job_series` is one series of a job and the unit of work that
 carries it (`work_id` is unique). `job_failures` lists the instances that failed or warned, and
-`job_tallies` holds a de-identification job's counts per key. A C-MOVE or C-GET a DIMSE
+`job_tallies` holds a de-identification job's counts per key. `job_unit_revisions` lists, per
+send unit, each replaced instance (revision 2 or later) the unit sent with the revision its send
+carried, so the job's report can say which revision went. A C-MOVE or C-GET a DIMSE
 receiver answered is a job of kind `qr_move` or `qr_get` with no unit of work, made running
 (the requestor waits on its association); `qr_jobs` holds its requestor's AE title and
 address, the sender a move went to and the level asked, and its failures are `job_failures`
@@ -917,6 +950,8 @@ erDiagram
         text study_label
         int differs
         text detail
+        int attempts "asks made again, across passes"
+        int retry_after "null unless a later pass will ask again"
     }
     retrieve_quarantine {
         text job_id PK
@@ -948,7 +983,9 @@ originals. Through a receiver that archives as received (`as_received`, allowed 
 node with `allow_identified`), that UID is the original, and the report withholds it from a
 masked key. `study_key` is a keyed digest of the original UID, under a key derived from the
 installation key, so a second retrieve of a study a retrieve not ended asks for is refused
-without the original kept in the clear. A receiver a node names is not removed.
+without the original kept in the clear. A receiver a node names is not removed. A study whose
+node could not be reached is asked for again at later passes: `attempts` counts the asks and
+`retry_after` is when the next pass may ask, null once the study is done or has failed for good.
 
 ### Imports and transfers
 
@@ -1249,6 +1286,7 @@ erDiagram
         text new_patient
         int instances
         int bytes
+        bool purge_versions "the storage's setting at the confirmed preview"
     }
     correction_keys {
         text correction_id PK
@@ -1287,10 +1325,31 @@ erDiagram
         text sop_instance_uid PK
         int revision PK
         blob sha256
+        int size
+        text storage
         text storage_key
         text correction_id
-        text fate
+        text fate "superseded or deleted"
         int purged
+    }
+    purged_instances {
+        text correction_id PK
+        text sop_instance_uid PK
+        int series_id "indexed with the instance"
+        text series_uid
+        text reception_id
+        int size
+        timestamp held_at
+    }
+    withdrawn_paths {
+        text correction_id PK
+        text incoming PK
+    }
+    correction_sent_to {
+        text correction_id PK
+        text sender PK
+        int instances
+        timestamp last_send
     }
     correction_edits {
         text correction_id PK
@@ -1332,6 +1391,9 @@ erDiagram
     corrections ||..o{ correction_copies_abandoned : "correction_id"
     corrections ||..o{ deleted_targets : "correction_id"
     corrections ||..o{ instance_revisions : "correction_id"
+    corrections ||..o{ purged_instances : "correction_id"
+    corrections ||..o{ withdrawn_paths : "correction_id"
+    corrections ||..o{ correction_sent_to : "correction_id"
     corrections ||..o{ correction_edits : "correction_id"
     corrections ||..o{ correction_edit_series : "correction_id"
     corrections ||..o| relabels : "correction_id"
@@ -1347,7 +1409,16 @@ when it names a retention rule, and that an override of retention carries its re
 the id of the patient it went into, so a lookup by the absorbed id answers where the data went
 (an undo removes the row and gives the patient its id back).
 `instance_revisions` keeps every revision of an instance so an edit can be undone until its
-purge; `correction_objects` lists the stored objects a correction replaced and when each may be
+purge. `purged_instances` records, per delete and instance, where each instance a purge
+removed was held (its series' id and Series Instance UID, its reception, its size and its held
+time), copied from the hidden rows when the purge drops them, so a job's unit that starts
+after the purge still lists the instance as deleted; an index by series finds a purged
+delete's instances. `withdrawn_paths` records the incoming paths whose rows a purging delete
+cleared, written in the transaction that cleared them, so the removal of bytes at a path asks
+here that the delete cleared it and never removes bytes no delete let go. `correction_sent_to`
+keeps, per delete, each sender its data was sent to, with the instances and the last send.
+`correction_series` records, per series, the storage's
+`purge_versions` setting at the preview a person confirmed. `correction_objects` lists the stored objects a correction replaced and when each may be
 purged. `purge_totals` is a single-row total and `correction_clock` is the last time the
 server's clock was trusted for an automatic purge.
 

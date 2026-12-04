@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Check NoPACs' backup file format against Python's standard library and.
 
 The work is in nopacs_scripts.checks.backup_cipher; this file only starts it.

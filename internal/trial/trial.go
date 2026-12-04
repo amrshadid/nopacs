@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package trial is what a trial run of a de-identification profile shares
 // between the server, which tries files for a caller, and the command line,
 // which tries them in its own process with no server: the lookups that assign

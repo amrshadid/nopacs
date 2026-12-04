@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package webhook
 
 import (
@@ -380,5 +382,37 @@ func TestTestCandidateDelivery(t *testing.T) {
 	}
 	if w := f.webhook("platform"); w.URL == f.ep.srv.URL+"/hooks/moved" || !w.LastAttempt.IsZero() {
 		t.Errorf("a test changed the webhook: %+v", w)
+	}
+}
+
+// TestTestCandidateSignatureAgainstTheRealSecret guards what an endpoint that
+// verifies signatures sees: the test of a change to a stored webhook verifies
+// with that webhook's real secret (the receiver accepts it), while the test of
+// an add, signed with a secret made for it alone, does not (the receiver
+// refuses it, which the add's screen says).
+func TestTestCandidateSignatureAgainstTheRealSecret(t *testing.T) {
+	f := newFixture(t)
+	real := f.addWebhook("platform")
+	s := f.start(f.config())
+	f.ep.answer = func(int, delivery) (int, http.Header) { return http.StatusNoContent, nil }
+	verifies := func(res TestResult, d delivery) bool {
+		ts, _ := strconv.ParseInt(d.timestamp, 10, 64)
+		return d.signature == secret.SignWebhook([]secret.WebhookSecret{real}, res.ID, ts, d.body)
+	}
+	change, err := s.TestCandidate(f.ctx, "lab", tenant.Webhook{Name: "platform", URL: f.ep.srv.URL + "/hooks/moved"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := f.ep.deliveries()
+	if len(got) != 1 || !verifies(change, got[0]) {
+		t.Errorf("the change's test does not verify with the webhook's real secret: %+v, %+v", change, got)
+	}
+	add, err := s.TestCandidate(f.ctx, "lab", tenant.Webhook{Name: "platform", URL: f.ep.srv.URL + "/hooks/new"}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got = f.ep.deliveries()
+	if len(got) != 2 || verifies(add, got[1]) {
+		t.Errorf("the add's test verifies with a real secret, or was not delivered: %+v, %+v", add, got)
 	}
 }

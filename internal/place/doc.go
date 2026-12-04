@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package place holds the rules of where a tenant's data may be, and opens
 // it there: a directory storage under a root the installation lists
 // (storage.directory-roots), inside that root's directory for the tenant and

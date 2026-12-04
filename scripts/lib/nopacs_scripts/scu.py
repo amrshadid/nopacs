@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """A DICOM sender on pynetdicom for the listener's tests: one action per
 call, its outcome returned as a dict. It is another implementation of the
 protocol than the one the listener is built on, so what it sees is evidence

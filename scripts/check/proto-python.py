@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Compile the API contract with Python's grpcio-tools, a second toolchain.
 
 The work is in nopacs_scripts.checks.proto_python; this file only starts it.

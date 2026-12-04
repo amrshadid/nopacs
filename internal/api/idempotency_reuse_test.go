@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -18,6 +20,7 @@ import (
 // key by mistake is never told its key exists as it asked. A repeat of a
 // key made with grants answers the grants too.
 func TestIdempotencyKeyReusedWithAnotherRequest(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	grant := func(role v1.Role) []*v1.Grant { return []*v1.Grant{{Scope: tenantScope("lab1"), Role: role}} }
 	first := mustCall[*v1.CreateKeyResponse](t, "first", createKey(&v1.CreateKeyRequest{Holder: "svc", Grants: grant(v1.Role_ROLE_READER),
@@ -71,6 +74,7 @@ func TestIdempotencyKeyReusedWithAnotherRequest(t *testing.T) {
 // none refused, so a client that retried on a timeout while its first call
 // still ran is never told a request failed that succeeded.
 func TestRacingRetriesAreAnsweredTheFirst(t *testing.T) {
+	t.Parallel()
 	const calls = 8
 	race := func(t *testing.T, call func() outcome) []outcome {
 		t.Helper()
@@ -128,6 +132,7 @@ func TestRacingRetriesAreAnsweredTheFirst(t *testing.T) {
 // claims no key, so its conflict (a name taken) is answered as it is, with
 // the one entry its request wrote.
 func TestValidateOnlyWithAKeyIsServedOnce(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	mustCall[*v1.CreateStorageResponse](t, "add", createStorage("lab1", dirStorage("main", "fast", "mri"))(f.as(local)))
 	o := call(f.as(f.lab1Admin).storages.CreateStorage, &v1.CreateStorageRequest{Tenant: "lab1", Storage: dirStorage("main", "fast", "other"),

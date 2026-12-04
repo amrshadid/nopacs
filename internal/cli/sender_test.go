@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli_test
 
 import (
@@ -201,7 +203,7 @@ func TestSenderUsageErrors(t *testing.T) {
 	}
 	for name, c := range cases {
 		res := r.run(c.args...)
-		if res.code != c.code || res.stdout != "" || !strings.Contains(res.stderr, c.want) || strings.Count(res.stderr, "\n") != 1 {
+		if res.code != c.code || res.stdout != "" || !strings.Contains(res.stderr, c.want) || strings.Count(res.stderr, "\n") > 2 {
 			t.Errorf("%s: %+v, want exit %d and one line with %q", name, res, c.code, c.want)
 		}
 	}

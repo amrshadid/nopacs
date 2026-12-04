@@ -155,14 +155,16 @@ class NodeTestResult(_message.Message):
     def __init__(self, step: _Optional[_Union[NodeTestStep, str]] = ..., outcome: _Optional[_Union[NodeTestOutcome, str]] = ..., phrase: _Optional[str] = ..., elapsed: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ...) -> None: ...
 
 class NodeTest(_message.Message):
-    __slots__ = ("passed", "results", "unreachable")
+    __slots__ = ("passed", "results", "unreachable", "destination_refused")
     PASSED_FIELD_NUMBER: _ClassVar[int]
     RESULTS_FIELD_NUMBER: _ClassVar[int]
     UNREACHABLE_FIELD_NUMBER: _ClassVar[int]
+    DESTINATION_REFUSED_FIELD_NUMBER: _ClassVar[int]
     passed: bool
     results: _containers.RepeatedCompositeFieldContainer[NodeTestResult]
     unreachable: bool
-    def __init__(self, passed: _Optional[bool] = ..., results: _Optional[_Iterable[_Union[NodeTestResult, _Mapping]]] = ..., unreachable: _Optional[bool] = ...) -> None: ...
+    destination_refused: bool
+    def __init__(self, passed: _Optional[bool] = ..., results: _Optional[_Iterable[_Union[NodeTestResult, _Mapping]]] = ..., unreachable: _Optional[bool] = ..., destination_refused: _Optional[bool] = ...) -> None: ...
 
 class GetNodeRequest(_message.Message):
     __slots__ = ("tenant", "name")

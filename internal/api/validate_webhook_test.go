@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -20,6 +22,7 @@ import (
 // are refused as the add refuses them, the second by the store's own
 // check; an operator and a masked admin are refused as for the add.
 func TestCreateWebhookValidateOnly(t *testing.T) {
+	t.Parallel()
 	f := newWebhookFixture(t)
 	f.added(t, "held")
 	validate := func(name, url string) func(clients) outcome {
@@ -55,6 +58,15 @@ func TestCreateWebhookValidateOnly(t *testing.T) {
 				t.Errorf("answered %v", res.GetTest())
 			}
 		}}})
+	f.hooks.result = api.WebhookTestResult{Phrase: "the host resolves to no address webhook.destinations allows", Refused: true}
+	f.run(t, []tcase{{name: "a destination refused at dial", as: f.lab1Admin, call: validate("platform", "https://hooks.lab.example/in"),
+		audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, details: map[string]string{"validate_only": "true", "delivered": "false"}},
+		check: func(t *testing.T, o outcome) {
+			test := o.res.(*v1.CreateWebhookResponse).GetTest()
+			if test.GetDelivered() || !test.GetDestinationRefused() || test.GetUnreachable() {
+				t.Errorf("test %v, want refused and not unreachable", test)
+			}
+		}}})
 	if n := f.hooks.changes(); n != 1 {
 		t.Errorf("the deliveries were told of %d changes, want only the one real add", n)
 	}
@@ -65,6 +77,7 @@ func TestCreateWebhookValidateOnly(t *testing.T) {
 // new URL), signed with its own secrets, and the stored webhook keeps its
 // URL.
 func TestUpdateWebhookValidateOnly(t *testing.T) {
+	t.Parallel()
 	f := newWebhookFixture(t)
 	f.added(t, "platform")
 	f.hooks.result = api.WebhookTestResult{ID: "evt_1", Code: 200, Delivered: true}

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -28,6 +30,7 @@ func createDeid(j *v1.DeidJob) func(clients) outcome {
 // GetJob answering the tallies the work recorded, most first, which no
 // other answer carries.
 func TestDeidJobs(t *testing.T) {
+	t.Parallel()
 	d := newJobData(t)
 	f := d.f
 	p := f.pipelineOf("lab1")

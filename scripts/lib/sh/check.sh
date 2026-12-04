@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # Shared by the outside checks of a database (scripts/check/*-sqlite.sh,
 # *-postgres.sh), which source it: how a check fails and how it compares.
 # shellcheck shell=bash

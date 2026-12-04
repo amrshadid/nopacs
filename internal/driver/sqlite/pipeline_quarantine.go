@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package sqlite
 
 import (
@@ -304,4 +306,9 @@ func quarantineQuery(filter tenant.QuarantineFilter, after []any, limit int) (st
 	}
 	query += " ORDER BY at DESC, id DESC LIMIT ?"
 	return query, append(args, limit)
+}
+
+// WithdrawnPath implements tenant.Pipeline.
+func (t *Tenant) WithdrawnPath(ctx context.Context, correctionID, path string) (bool, error) {
+	return t.sending().WithdrawnPath(ctx, correctionID, path)
 }

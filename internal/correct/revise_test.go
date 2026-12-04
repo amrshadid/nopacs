@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package correct
 
 import (
@@ -171,5 +173,47 @@ func TestReviseLineDescribesTheRunThatMadeIt(t *testing.T) {
 	}
 	if other := got[before[1].SOPInstanceUID]; other.BaseProfile != "" || other.Unnamed != nil || other.ProfileSHA256 != "" {
 		t.Errorf("an instance the revision did not touch has the line %+v", other)
+	}
+}
+
+// TestReviseKeepLineKeepsTheReplacedRun guards a revision whose pixels alone
+// were blanked again: with KeepLine its line keeps the replaced revision's
+// checksum, base and elements no rule named, whatever the request carries,
+// since the same run made its header.
+func TestReviseKeepLineKeepsTheReplacedRun(t *testing.T) {
+	r := newRig(t, false)
+	e := r.editEngine()
+	r.archive(studyFiles[:7]...)
+	s := r.seriesWith(2)
+	uid := r.held(pathOf(s))[0].SOPInstanceUID
+	first, _ := r.reviseRequest(t, e, s, uid)
+	first.ProfileSHA256, first.Base = strings.Repeat("ab", 32), "floor@3"
+	first.Unnamed = []sidecar.UnnamedElement{{Tag: 0x00090005, VR: "LO", Count: 2, Creator: "ACME"}}
+	c, err := e.Revise(r.ctx, first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.PurgeNow(r.ctx, c.ID, r.audit(), nil); err != nil {
+		t.Fatal(err)
+	}
+	pixels, _ := r.reviseRequest(t, e, s, uid)
+	pixels.Values, pixels.KeepLine = nil, true
+	pixels.ProfileSHA256, pixels.Base, pixels.Unnamed = strings.Repeat("cd", 32), "", nil
+	if _, err := e.Revise(r.ctx, pixels); err != nil {
+		t.Fatal(err)
+	}
+	var line sidecar.Instance
+	if err := readLines(r.ctx, r.storage, pathOf(s), func(in sidecar.Instance) error {
+		if in.SOPInstanceUID == uid {
+			line = in
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if line.Revision != 3 || line.ProfileSHA256 != first.ProfileSHA256 || line.BaseProfile != "floor@3" ||
+		len(line.Unnamed) != 1 || line.Unnamed[0].Creator != "ACME" {
+		t.Errorf("the pixel revision's line is revision %d, checksum %s, base %q, unnamed %v; want revision 3 with the replaced run's", line.Revision,
+			line.ProfileSHA256, line.BaseProfile, line.Unnamed)
 	}
 }

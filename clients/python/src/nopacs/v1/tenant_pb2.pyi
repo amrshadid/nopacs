@@ -112,10 +112,12 @@ class GetTenantRequest(_message.Message):
     def __init__(self, name: _Optional[str] = ...) -> None: ...
 
 class GetTenantResponse(_message.Message):
-    __slots__ = ("tenant",)
+    __slots__ = ("tenant", "server_public_url")
     TENANT_FIELD_NUMBER: _ClassVar[int]
+    SERVER_PUBLIC_URL_FIELD_NUMBER: _ClassVar[int]
     tenant: Tenant
-    def __init__(self, tenant: _Optional[_Union[Tenant, _Mapping]] = ...) -> None: ...
+    server_public_url: str
+    def __init__(self, tenant: _Optional[_Union[Tenant, _Mapping]] = ..., server_public_url: _Optional[str] = ...) -> None: ...
 
 class ListTenantsRequest(_message.Message):
     __slots__ = ("page_size", "page_token")

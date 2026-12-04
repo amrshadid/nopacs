@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package pace holds the background work that reads or writes a storage to
 // a rate in bytes a second (a scrub's reads, a replica's copies), so that
 // work leaves the rest of the storage's bandwidth to reception and reads.

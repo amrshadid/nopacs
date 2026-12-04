@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package sqlkit
 
 import (
@@ -364,9 +366,10 @@ func (k Sending) insertCorrection(ctx context.Context, tx SendingTx, p tenant.Co
 	for _, s := range r.seriesList {
 		np := newPath(s.path)
 		if _, err := tx.Exec(ctx, `INSERT INTO correction_series (correction_id, series_uid, study_uid, storage, patient_label,
-			study_label, series_label, new_patient, new_study, new_series, instances, bytes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			study_label, series_label, new_patient, new_study, new_series, instances, bytes, purge_versions)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			p.ID, s.seriesUID, s.studyUID, s.storage, s.path.Patient, s.path.Study, s.path.Series, np.Patient, np.Study, np.Series,
-			s.instances, s.bytes); err != nil {
+			s.instances, s.bytes, k.D.Bool(p.PurgeVersions[s.storage])); err != nil {
 			return err
 		}
 	}
@@ -493,6 +496,19 @@ func (k Sending) prepareDelete(ctx context.Context, tx SendingTx, p tenant.Corre
 	}
 	if err := k.insertCorrection(ctx, tx, p, r.level, r, r.counts(), samePath, r.instance); err != nil {
 		return err
+	}
+	// The senders the preview listed are kept with the delete: the send
+	// jobs that name them may be gone by the time a person asks which peers
+	// may still hold what it removed.
+	for _, pc := range preview.SentTo {
+		var at any
+		if !pc.LastSend.IsZero() {
+			at = k.D.Time(pc.LastSend)
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO correction_sent_to (correction_id, sender, instances, last_send) VALUES (?, ?, ?, ?)`,
+			p.ID, pc.Sender, pc.Instances, at); err != nil {
+			return err
+		}
 	}
 	if err := k.markRetention(ctx, tx, p); err != nil {
 		return err

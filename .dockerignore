@@ -1,0 +1,16 @@
+# The build needs only the Go module and its sources: everything else in the
+# checkout (local notes, editors' files, clients, test data) is left out of the
+# build context by listing what goes in, not what stays out.
+*
+!go.mod
+!go.sum
+!api/
+!cmd/
+!gen/
+!internal/
+!LICENSE
+!NOTICE
+**/node_modules
+**/__pycache__
+**/*_test.go
+**/testdata

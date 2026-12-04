@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Write synthetic DICOM files that hide identifying values where they are.
 
 The work is in nopacs_scripts.checks.deid_adversarial; this file only starts it.

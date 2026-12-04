@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tenant
 
 // Which archived instances may leave the archive. By default only an

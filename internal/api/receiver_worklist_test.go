@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -18,6 +20,7 @@ import (
 // the path "dimse.worklist", each change audited with its callers before
 // and after.
 func TestReceiverWorklistBlock(t *testing.T) {
+	t.Parallel()
 	f := newSenderFixture(t)
 	mustCall[*v1.CreateStorageResponse](t, "add storage", createStorage("lab1", dirStorage("main", "fast", "mri"))(f.as(local)))
 	block := &v1.ModalityWorklist{Find: true, Mpps: true, Callers: []*v1.WorklistCaller{
@@ -70,6 +73,7 @@ func TestReceiverWorklistBlock(t *testing.T) {
 // one, even with admin on the installation and the tenant; a key that is
 // not masked does both.
 func TestWorklistBlockIsAPersonsChoice(t *testing.T) {
+	t.Parallel()
 	f := newSenderFixture(t)
 	mustCall[*v1.CreateStorageResponse](t, "add storage", createStorage("lab1", dirStorage("main", "fast", "mri"))(f.as(local)))
 	both, _ := f.key(onInstallation(master.RoleAdmin), f.onTenant("lab1", master.RoleAdmin))

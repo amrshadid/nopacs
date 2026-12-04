@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -19,10 +21,12 @@ import (
 
 // TestReceiverQueryRetrieveBlock guards a DIMSE receiver's Query/Retrieve
 // block through the API: refused as invalid without a service, and as a
-// precondition when it names a sender the tenant lacks or, on a tenant
-// that archives as received, does not allow it; kept and answered whole
-// otherwise; changed whole and removed by the path "dimse.query_retrieve".
+// precondition when it names a sender the tenant lacks; on a tenant that
+// archives as received, taken without allow_identified (that data is left
+// out of its answers) and with it; kept and answered whole; changed whole
+// and removed by the path "dimse.query_retrieve".
 func TestReceiverQueryRetrieveBlock(t *testing.T) {
+	t.Parallel()
 	f := newSenderFixture(t)
 	mustCall[*v1.CreateStorageResponse](t, "add storage", createStorage("lab1", dirStorage("main", "fast", "mri"))(f.as(local)))
 	mustCall[*v1.CreateSenderResponse](t, "add sender", createSender("lab1", marked("viewer"))(f.as(local)))
@@ -39,12 +43,9 @@ func TestReceiverQueryRetrieveBlock(t *testing.T) {
 	if o := createReceiver("lab1", with(missing))(f.as(local)); connect.CodeOf(o.err) != connect.CodeFailedPrecondition {
 		t.Errorf("a block naming a sender the tenant lacks: %v", o.err)
 	}
-	// The fixture's receivers archive as received, so the block must allow
-	// that data, or be refused.
-	if o := createReceiver("lab1", with(block))(f.as(local)); connect.CodeOf(o.err) != connect.CodeFailedPrecondition {
-		t.Errorf("a block that does not allow data archived as received: %v", o.err)
-	}
-	block.AllowIdentified = true
+	// The fixture's receivers archive as received: a block without
+	// allow_identified is taken all the same, and leaves that data out of
+	// every answer.
 	got := mustCall[*v1.CreateReceiverResponse](t, "add with a block", createReceiver("lab1", with(block))(f.as(local)))
 	if !proto.Equal(got.GetReceiver().GetDimse().GetQueryRetrieve(), block) {
 		t.Errorf("the block answered %v, want %v", got.GetReceiver().GetDimse().GetQueryRetrieve(), block)
@@ -52,6 +53,10 @@ func TestReceiverQueryRetrieveBlock(t *testing.T) {
 	set := func(q *v1.QueryRetrieve) outcome {
 		return call(f.as(local).receivers.UpdateReceiver, &v1.UpdateReceiverRequest{Tenant: "lab1",
 			Receiver: &v1.Receiver{Name: "scanner1", Type: &v1.Receiver_Dimse{Dimse: &v1.DimseReceiver{QueryRetrieve: q}}}, UpdateMask: mask("dimse.query_retrieve")})
+	}
+	block.AllowIdentified = true
+	if o := set(block); o.err != nil || !proto.Equal(o.res.(*v1.UpdateReceiverResponse).GetReceiver().GetDimse().GetQueryRetrieve(), block) {
+		t.Errorf("the block changed to allow data archived as received: %v", o.err)
 	}
 	changed := &v1.QueryRetrieve{Get: true, PatientRoot: true, AllowIdentified: true}
 	if o := set(changed); o.err != nil || !proto.Equal(o.res.(*v1.UpdateReceiverResponse).GetReceiver().GetDimse().GetQueryRetrieve(), changed) {
@@ -73,6 +78,7 @@ func TestReceiverQueryRetrieveBlock(t *testing.T) {
 // pointed elsewhere; an admin on both does, and the entry of each change
 // names the block's callers and destinations before and after.
 func TestQueryRetrieveBlockIsAnAdminsChoice(t *testing.T) {
+	t.Parallel()
 	f := newSenderFixture(t)
 	mustCall[*v1.CreateStorageResponse](t, "add storage", createStorage("lab1", dirStorage("main", "fast", "mri"))(f.as(local)))
 	mustCall[*v1.CreateSenderResponse](t, "add a marked sender", createSender("lab1", marked("viewer"))(f.as(local)))
@@ -156,6 +162,7 @@ func TestQueryRetrieveBlockIsAnAdminsChoice(t *testing.T) {
 // far as the entry allows, so every caller is named or proven by the
 // digest; nothing past the entry's bound is cut silently.
 func TestABlockChangeLosesNoCaller(t *testing.T) {
+	t.Parallel()
 	f := newSenderFixture(t)
 	mustCall[*v1.CreateStorageResponse](t, "add storage", createStorage("lab1", dirStorage("main", "fast", "mri"))(f.as(local)))
 	mustCall[*v1.CreateSenderResponse](t, "add a marked sender", createSender("lab1", marked("viewer"))(f.as(local)))

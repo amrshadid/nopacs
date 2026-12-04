@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 import (
@@ -69,6 +71,25 @@ var guideExitCodes = []guideExit{
 	{9, "unavailable: the server, or a database or storage it needs, does not answer now; a retry may help"},
 	{10, "data loss: archived data found missing or damaged; a person mends it, a retry does not"},
 	{11, "a job ended partial (job watch, --wait): what it could do was done and the rest was refused or failed; read the job's failures"},
+}
+
+// ExitCode is one exit status of the command line and what it means.
+type ExitCode struct {
+	// Code is the exit status.
+	Code int
+	// Meaning is what it says, as the root's help and the agent guide word it.
+	Meaning string
+}
+
+// ExitCodes returns every exit status the command line keeps, in order, from
+// the table the help and the agent guide are made from, so a generated
+// reference never lists fewer than the command can return.
+func ExitCodes() []ExitCode {
+	out := make([]ExitCode, len(guideExitCodes))
+	for i, e := range guideExitCodes {
+		out[i] = ExitCode(e)
+	}
+	return out
 }
 
 // exitCodesText is the part of the root's help that lists the exit codes,

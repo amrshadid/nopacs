@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -162,6 +164,7 @@ func TestRuleSetsOverTheAPI(t *testing.T) {
 // not have is a precondition failure, and a storage it has is kept with the
 // reception the file joins, the release's audit entry naming it.
 func TestReleaseNamesStorage(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	f.receiving(t)
 	mustCall[*v1.CreateStorageResponse](t, "add lab-a", createStorage("lab1", dirStorage("lab-a", "fast", "lab-a"))(f.as(local)))
@@ -195,6 +198,7 @@ func TestReleaseNamesStorage(t *testing.T) {
 // message naming RouteService and nopacs route, and a receiver is always
 // answered with it empty.
 func TestDeprecatedRoutingFieldIsRefused(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	f.receiving(t)
 	routing := &v1.ReceiverRouting{Routes: []*v1.Route{{Name: "a", Storage: "main"}}} //nolint:staticcheck // the deprecated field is what is tested.

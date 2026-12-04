@@ -1,9 +1,12 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tenanttest
 
 import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -29,6 +32,8 @@ func runCorrections(t *testing.T, open OpenEvents) {
 		{"DeleteRefusals", testDeleteRefusals},
 		{"DeleteInstance", testDeleteInstance},
 		{"DeleteLastInstanceIsTheSeries", testDeleteLastInstance},
+		{"StudyIdentityGoesWithThePurge", testStudyIdentityGoesWithThePurge},
+		{"SeriesDeviceGoesWithThePurge", testSeriesDeviceGoesWithThePurge},
 		{"UndoAfterItsIDsWereTaken", testUndoAfterIDsTaken},
 		{"PurgeRecordsObjects", testPurgeRecordsObjects},
 		{"AbandonAndPending", testAbandonAndPending},
@@ -45,7 +50,13 @@ func runCorrections(t *testing.T, open OpenEvents) {
 		{"ListCorrections", testListCorrections},
 		{"DeleteHoldsItsLabels", testDeleteHoldsItsLabels},
 		{"ClockAndPurgeTargets", testClockAndPurgeTargets},
+		{"HiddenReads", testHiddenReads},
 		{"JobMeetsDeletes", testJobMeetsDeletes},
+		{"JobMeetsPurgedDeletes", testJobMeetsPurgedDeletes},
+		{"JobMeetsMixedDeletes", testJobMeetsMixedDeletes},
+		{"EditAfterPurgedDelete", testEditAfterPurgedDelete},
+		{"ForwardsMeetTwoPurgedDeletes", testForwardsMeetTwoPurgedDeletes},
+		{"PurgeVersionsRecorded", testPurgeVersionsRecorded},
 		{"MoveStudy", testMoveStudy},
 		{"MergePatients", testMergePatients},
 		{"MergeUndo", testMergeUndo},
@@ -333,6 +344,12 @@ func testDeleteRefusals(e *cenv) {
 	_, _, err = e.p.PrepareCorrection(e.ctx, tenant.CorrectionPrepare{ID: e.newID(551), Kind: record.KindDelete,
 		Target: tenant.CorrectionTarget{Patient: "pat-01"}, Reason: "r", Confirm: other.Confirm, Now: at(551)}, e.audit(), nil)
 	e.wantKind("a delete overlapping one prepared", err, fault.Precondition)
+	if !errors.Is(err, tenant.ErrOverlap) || !strings.Contains(err.Error(), c.ID) || !strings.Contains(err.Error(), "correction purge") {
+		e.Fatalf("the refusal is %q, want it to name the blocking correction %s and the way out", err, c.ID)
+	}
+	if len(other.BlockedBy) != 1 || other.BlockedBy[0] != c.ID || len(p.BlockedBy) != 0 {
+		e.Fatalf("the preview is blocked by %v (before the prepare: %v), want %s (none)", other.BlockedBy, p.BlockedBy, c.ID)
+	}
 	_, err = e.p.UndoCorrection(e.ctx, c.ID, "r", at(552), e.audit(), nil)
 	e.wantKind("an undo of a prepared delete", err, fault.Precondition)
 	_, err = e.p.StartPurge(e.ctx, c.ID, at(552), nil, nil)

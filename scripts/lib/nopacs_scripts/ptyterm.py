@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """A pseudo-terminal and a small terminal emulator, to drive the interactive
 program the way a person does.
 

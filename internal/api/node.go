@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -243,6 +245,7 @@ func (c *core) tryNode(ctx context.Context, d access.Decision, tenantName string
 		if err := try(ctx); err != nil {
 			r.Outcome, r.Phrase = v1.NodeTestOutcome_NODE_TEST_OUTCOME_FAILED, echoPhrase(err)
 			out.Unreachable = echoUnreachable(err)
+			out.DestinationRefused = echoRefused(err)
 			if ctx.Err() != nil {
 				r.Phrase = phraseNodeDeadline
 				out.Unreachable = true
@@ -546,6 +549,13 @@ func echoPhrase(err error) string {
 		return ne.Phrase
 	}
 	return remote.PhraseUnreachable
+}
+
+// echoRefused reports whether a try failed because the installation's rules
+// do not allow the node's address: nothing was sent.
+func echoRefused(err error) bool {
+	var ne *remote.NodeError
+	return errors.As(err, &ne) && ne.Refused
 }
 
 // echoUnreachable reports whether a try that failed never reached the node:

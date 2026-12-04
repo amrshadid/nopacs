@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Create a send job and follow its events until it ends.
 
 Sends a patient (or a study or a series of it) of a tenant to one of the

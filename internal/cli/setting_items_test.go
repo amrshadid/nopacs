@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli_test
 
 import (
@@ -51,5 +53,22 @@ func TestListSettingsChangeOneItem(t *testing.T) {
 	got := r.run("sender", "create", "lab1", "pacs", "--type", "dimse", "--host", "pacs.lab.example", "--port", "104", "--called-aet", "PACS", "--calling-aet", "NOPACS")
 	if got.code != 5 || !strings.Contains(got.stderr, "nopacs: an admin of the installation allows it with: nopacs setting add sender.destinations pacs.lab.example\n") {
 		t.Errorf("a refused host must print the command that allows it: %+v", got)
+	}
+}
+
+// TestSettingSetNamesOnlyWhatIsNoLongerCovered guards the note after "setting
+// set" of a destinations list: a line that is written differently but still
+// covered (the same host with more ports) is not called dropped; one
+// narrowed or gone is.
+func TestSettingSetNamesOnlyWhatIsNoLongerCovered(t *testing.T) {
+	r := newRig(t)
+	r.must("setting", "set", "sender.destinations", "127.0.0.1 ports=12294")
+	wide := r.run("setting", "set", "sender.destinations", "127.0.0.1 ports=12290,12291,12294")
+	if wide.code != 0 || strings.Contains(wide.stderr, "no longer listed") {
+		t.Errorf("a line widened was called dropped: %+v", wide)
+	}
+	narrow := r.run("setting", "set", "sender.destinations", "127.0.0.1 ports=12290")
+	if narrow.code != 0 || !strings.Contains(narrow.stderr, "no longer listed: 127.0.0.1 ports=12290,12291,12294") {
+		t.Errorf("a line narrowed was not called dropped: %+v", narrow)
 	}
 }

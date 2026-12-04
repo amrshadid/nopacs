@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package sqlkit
 
 import (
@@ -461,7 +463,10 @@ func heldQuarantine(ctx context.Context, tx SendingTx, id string) (heldFile, boo
 // ownSuperseded records what a published replace owns of the revision it
 // supersedes: the revision's object, the one its purge removes (raw is the
 // key the catalog held, "" for the layout's), and the revision in the
-// instance's history as superseded by it.
+// instance's history as superseded by it. A row of the revision already
+// there (a delete's, purged before the instance was received again) takes
+// the superseded revision's values whole; where the delete's instance was
+// held stays in purged_instances, the delete's own row.
 func (k Sending) ownSuperseded(ctx context.Context, tx SendingTx, id, storage string, p label.Path, uid, key, raw string, size int64,
 	sum tenant.SHA256, revision int) error {
 	owned, err := tx.Exec(ctx, `INSERT INTO correction_keys (correction_id, ord, storage, patient_label, study_label, series_label,

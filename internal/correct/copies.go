@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package correct
 
 import (
@@ -196,7 +198,7 @@ func (e *Engine) checkGone(ctx context.Context, c tenant.Correction) error {
 				var removals []blob.Removal
 				err = e.gated(ctx, name, func(st blob.Store) error {
 					var err error
-					removals, err = e.purgeKey(ctx, st, key)
+					removals, err = e.purgeKey(ctx, st, name, key)
 					return err
 				})
 				if err != nil {

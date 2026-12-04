@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -270,7 +272,7 @@ type httpAnswer struct {
 // get makes one plain HTTP request as c, with the headers given in pairs.
 func (s *dataServer) get(t testing.TB, method, path string, c caller, headers ...string) httpAnswer {
 	t.Helper()
-	req, err := http.NewRequestWithContext(context.Background(), method, s.url+path, nil)
+	req, err := http.NewRequestWithContext(context.Background(), method, s.url+path, nil) //nolint:gosec // G704: always the test's own server; the path is the test's own.
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -280,7 +282,7 @@ func (s *dataServer) get(t testing.TB, method, path string, c caller, headers ..
 	for i := 0; i+1 < len(headers); i += 2 {
 		req.Header.Add(headers[i], headers[i+1])
 	}
-	res, err := s.client.Do(req)
+	res, err := s.client.Do(req) //nolint:gosec // G704: the request built above, to the test's own server.
 	if err != nil {
 		t.Fatal(err)
 	}

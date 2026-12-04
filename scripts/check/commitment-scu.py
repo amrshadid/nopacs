@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """A storage commitment requestor made with pynetdicom.
 
 The work is in nopacs_scripts.checks.commitment_scu; this file only starts

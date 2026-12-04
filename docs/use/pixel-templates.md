@@ -168,6 +168,27 @@ data comes:
 3. Send an image of the same device in another size: it is held with
    `no_pixel_template`, because a template is exact on size.
 
+## Blanking images already archived
+
+A template added or changed applies to images received afterwards. To blank images
+already archived, run `nopacs deid rerun <tenant> [target] --pixels --reason TEXT`,
+which needs the admin role and writes a new revision of each image the current
+template changes. The re-run blanks each image by the tenant's templates as they
+are now, in the image's own transfer syntax: a lossless image stays lossless, and
+an image already blank (a lossy one within its coding's noise included) writes
+nothing. An image no template fits is listed by instance, as is one in a syntax
+with no encoder, which is kept as it is.
+
+A pixel re-run matches each image to a template by the device its series named
+when it arrived, kept sealed by the server, so a profile that removes
+Manufacturer, Manufacturer's Model Name or Station Name does not stop a template
+from reaching it. The kept device is never shown anywhere; the re-run reads it
+only to pick a template. A series archived before devices were kept, or brought
+back by a rebuild (the files no longer hold what the profile removed), is matched
+by its archived header: if its profile removed the maker or model it fits no
+template and is listed as `pixels_no_template`, and if it removed Station Name
+only a template for any station fits.
+
 ## What is weak
 
 - A template is exact on rows and columns. A device that writes the text at
@@ -184,10 +205,9 @@ data comes:
   command line's own process (`profile try --local`) has no tenant and so no
   template: it counts an image at risk as held for want of one.
 - A profile re-run over the archive refuses a version that has pixel rules, a
-  template rule among them (`rerun_pixel_rules`), whether or not the tenant has a
-  template: it rewrites headers and does not touch pixels. To apply a template to
-  files already archived, send them again through a receiver whose profile has the
-  rule.
+  template rule among them (`rerun_pixel_rules`): it rewrites headers and does not
+  touch pixels. To apply a template to files already archived, run a pixel re-run
+  (above).
 
 ## In the interactive program
 

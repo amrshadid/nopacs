@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The group of the proof of keeping the archive whole where a send job
 meets the archive as it is now, not as it was when the job was made: 200
 instances sent to a DICOM peer of pynetdicom, slowed so a person's
@@ -21,6 +22,25 @@ from nopacs_scripts.sections.whole_refs import replace_by, corrected_copy
 from nopacs_scripts.wholemore import failures, storescu, wait_job
 
 SERIES, PER = 4, 50  # four series of fifty: 200 instances, four series
+
+
+def revisions(p, tenant, jid):
+    """The revision of each replaced instance the job sent, from the job's
+    report (a send job records, with each send, the revision it carried; an
+    instance never replaced is not listed)."""
+    out, token = {}, ""
+    while True:
+        body = {"tenant": tenant, "id": jid, "pageSize": 500}
+        if token:
+            body["pageToken"] = token
+        st, a = p.call("nopacs.v1.JobService/GetJobReport", body)
+        if st != 200:
+            raise Failure("GetJobReport: HTTP %d %s" % (st, a))
+        for r in a.get("send", {}).get("revisions", []):
+            out[r["sopInstanceUid"]] = int(r.get("revision", 0))
+        token = a.get("nextPageToken", "")
+        if not token:
+            return out
 
 
 def group_jobs(p):
@@ -85,26 +105,32 @@ def group_jobs(p):
     name = "15 the instance replaced in the unit being sent reached the peer as its new revision"
     during = t.get("superseded_during_send", 0)
     got = peer.bytes.get(target, [])
-    # Skipped only when the old revision did reach the peer and the new one
-    # did not: that is what the unit reading the instance before the replace
-    # leaves. A peer with no copy of the instance, or one with the new
-    # revision among its copies, is decided below, so a server that never
-    # sends the new revision (and tallies superseded_during_send each time)
-    # fails here instead of skipping.
-    if (before_commit or during) and got and not r2:
-        # The unit read the instance before the replace committed: the old
-        # revision was the current one when its transfer started, so sending
-        # it was right, whether the transfer had finished at the replace
-        # (the peer's record already holds it) or was still going (the job
-        # tallies superseded_during_send). This run cannot show the new
-        # revision going out, so it is said as not shown rather than passed
-        # or failed; a strict run counts it.
-        p.skip(name, "the unit read the instance before the replace committed (%d copy at the peer, %d tallied superseded_during_send), so this run shows "
-               "the old revision going out, which is right then" % (len(got), during))
+    # The job's own record of the revision each send carried, read from its
+    # report: revision 2 listed for the instance says the unit sent the new
+    # revision, and the peer's copy must then be the .r2 data set.
+    sent_rev = revisions(p, "lab", jid)
+    recorded = sent_rev.get(target, 0)
+    if recorded >= 2:
+        p.result(name, len(r2) == 1 and recorded == 2,
+                 "the job recorded revision %d for the instance; copies at the peer equal to the .r2 data set: %d of %d (replace %s)"
+                 % (recorded, len(r2), len(got), corr.get("id", "")[-8:]))
+    elif (before_commit or during) and got and not r2:
+        # No revision 2 in the job's record, and the old revision at the
+        # peer: the unit met the instance before the replace committed, so
+        # the old revision was the current one when its transfer started and
+        # sending it was right, whether the transfer had finished at the
+        # replace (the peer's record already holds it) or was still going
+        # (the job tallies superseded_during_send). This run cannot show the
+        # new revision going out, so it is said as not shown rather than
+        # passed; a strict run counts it. A run where the replace committed
+        # before the instance's turn (neither sign) fails below with the
+        # job's record that no revision 2 was sent.
+        p.skip(name, "the unit met the instance before the replace committed (%d copy at the peer, %d tallied superseded_during_send, "
+               "no revision 2 in the job's record), so this run shows the old revision going out, which is right then" % (len(got), during))
     else:
-        p.result(name, len(r2) == 1,
-                 "copies equal to the .r2 data set: %d of %d (replace %s)"
-                 % (len(r2), len(peer.bytes.get(target, [])), corr.get("id", "")[-8:]))
+        p.result(name, False,
+                 "the job recorded no revision 2 for the instance; copies equal to the .r2 data set: %d of %d (replace %s)"
+                 % (len(r2), len(got), corr.get("id", "")[-8:]))
     # A job counts an instance deleted after it was made as refused, with a
     # failure DELETED_IN_ARCHIVE naming it (job.proto), and goes on.
     sent_said, refused = int(counts.get("instancesSent", 0)), int(counts.get("instancesRefused", 0))

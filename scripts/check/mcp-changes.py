@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """The changing tools of "nopacs mcp" against a real server with a masked
 admin key: previews, confirm tokens, refusals and the audit log.
 

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package check decides whether a de-identified file still holds any of the
 // values de-identification took out of it. It is a verdict, never an edit:
 // it reads the file and changes nothing.
@@ -55,7 +57,10 @@
 // identify no one and are not searched for.
 //
 // A form shorter than Options.MinLength characters is skipped, since it
-// matches inside ordinary words, and counted. A form in a script written
+// matches inside ordinary words, and counted; so is a form equal to a dummy
+// value the engine writes (engine.Dummy: "DUMMY", "19000101"), which it
+// writes into every file whose profile dummies an element, whoever the
+// patient is. A form in a script written
 // without spaces between words (Han, Hiragana, Katakana, Hangul) is judged
 // by Options.MinUnspaced instead, one character by default, as the engine
 // removes such a name part from free text at any length. In the raw bytes

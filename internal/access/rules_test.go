@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package access_test
 
 import (
@@ -99,7 +101,16 @@ func TestKeyNetworks(t *testing.T) {
 	}
 	got := s.all()
 	if len(got) != 8 || got[0].Kind != access.EventRefused || got[0].Rule != access.RuleKeyNetworks || got[0].KeyID != k.id || got[0].Address != "192.0.2.7:51000" {
-		t.Errorf("events %+v", got)
+		t.Fatalf("events %+v", got)
+	}
+	ids := map[string]bool{}
+	for _, en := range entries {
+		ids[en.ID] = true
+	}
+	for i, ev := range got {
+		if !ids[ev.AuditEntry] {
+			t.Errorf("event %d names the audit entry %q, which is none of the refusals' entries", i, ev.AuditEntry)
+		}
 	}
 	onSocket := from("M", "")
 	onSocket.Local = true
@@ -176,8 +187,8 @@ func TestTenantNetworks(t *testing.T) {
 
 	_, err := e.access.Check(e.ctx, access.APIKey(k.full), access.OnTenant("lab", master.RoleReader), from("M", "192.0.2.7:1"))
 	wantErr(t, "outside the lab's networks", err, fault.Unauthenticated, access.MessageUnauthenticated)
-	if got := s.all(); len(got) != 1 || got[0].Rule != access.RuleTenantNetworks || got[0].Tenant != "lab" {
-		t.Errorf("events %+v", got)
+	if got := s.all(); len(got) != 1 || got[0].Rule != access.RuleTenantNetworks || got[0].Tenant != "lab" || got[0].AuditEntry == "" {
+		t.Errorf("events %+v; want the tenant's rule, naming its audit entry", got)
 	}
 	if _, err := e.access.Check(e.ctx, access.APIKey(k.full), access.OnTenant("lab", master.RoleReader), from("M", "10.0.0.9:1")); err != nil {
 		t.Errorf("inside the lab's networks: %v", err)
@@ -208,7 +219,9 @@ func TestTenantNetworks(t *testing.T) {
 
 // TestRecordRefusal guards the record of a refusal the server judged: in the
 // master's log as refused with the rule's name, the key when known, and its
-// event, a block's carrying when it ends.
+// event, a block's carrying when it ends, each event naming the id of the
+// audit entry that records it, so a platform told of a block finds its
+// entry.
 func TestRecordRefusal(t *testing.T) {
 	s := &sink{}
 	e := newEnv(t, withEvents(s))
@@ -224,7 +237,12 @@ func TestRecordRefusal(t *testing.T) {
 	}
 	got := s.all()
 	if len(got) != 2 || got[0].Kind != access.EventRefused || got[1].Kind != access.EventBlocked || !got[1].Until.Equal(until) {
-		t.Errorf("events %+v", got)
+		t.Fatalf("events %+v", got)
+	}
+	for i := range got {
+		if got[i].AuditEntry == "" || got[i].AuditEntry != entries[i].ID {
+			t.Errorf("event %d names the audit entry %q, want %q", i, got[i].AuditEntry, entries[i].ID)
+		}
 	}
 }
 

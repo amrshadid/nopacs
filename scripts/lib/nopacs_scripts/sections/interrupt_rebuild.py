@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The rebuild group of the interruption harness (sections/interrupt.py): a
 rebuild that replaces the catalog, killed at each of its steps with catalog
 lists, QIDO-RS, downloads and a send to a DICOM peer running across the

@@ -26,8 +26,6 @@ export const Reason = {
   RELABELED: "RELABELED",
   /** The stable id of a patient a merge absorbed; metadata `into_id` (the surviving patient's id) and `correction`. */
   MERGED: "MERGED",
-  /** The tenant is being reconciled after a restore; retry with a backoff. */
-  TENANT_RESTORING: "TENANT_RESTORING",
   /** The storage holds the object in a tier it cannot read at once; metadata `recall_state`. */
   NOT_ONLINE: "NOT_ONLINE",
   /** A write waits for a storage to be switched to its replica; a retry delay comes with it. */
@@ -40,6 +38,8 @@ export const Reason = {
   STALE_ETAG: "STALE_ETAG",
   /** A create's idempotency key was given with another request within a day; send it with a key of its own. */
   IDEMPOTENCY_KEY_REUSED: "IDEMPOTENCY_KEY_REUSED",
+  /** A tenant's creation or import over data already there (its database location, incoming area or TLS directory); the message names the place. */
+  TENANT_DATA_LEFT: "TENANT_DATA_LEFT",
 } as const;
 
 /** One of the {@link Reason} words. */

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package receive
 
 import (
@@ -13,7 +15,10 @@ import (
 // that asks for it (Arrival.ReportConflict, a STOW-RS part) is given for a
 // file whose SOP Instance UID the catalog already holds: a different file is
 // reported as such, the very same file again is not, and a source that did
-// not ask is told nothing. The file is held in quarantine all the same.
+// not ask is told nothing. The same instance in another lossless transfer
+// syntax is reported as a different file, since the request path never
+// decodes, yet the archive step counts it a duplicate and holds nothing of
+// it. The different file is held in quarantine all the same.
 func TestAcceptTellsAFileTheTenantHoldsOtherwise(t *testing.T) {
 	e := newEnv(t, envOptions{})
 	e.send("MR_small.dcm")
@@ -28,13 +33,16 @@ func TestAcceptTellsAFileTheTenantHoldsOtherwise(t *testing.T) {
 		}
 		return out
 	}
-	if got := accept("MR_small_RLE.dcm", true).Conflict; got != ConflictDifferentFile {
+	if got := accept("MR_small_changed.dcm", true).Conflict; got != ConflictDifferentFile {
 		t.Errorf("a different file under a held UID: conflict %q, want %q", got, ConflictDifferentFile)
 	}
 	if got := accept("MR_small.dcm", true).Conflict; got != ConflictNone {
 		t.Errorf("the very same file again: conflict %q, want none", got)
 	}
-	if got := accept("MR_small_RLE.dcm", false).Conflict; got != ConflictNone {
+	if got := accept("MR_small_RLE.dcm", true).Conflict; got != ConflictDifferentFile {
+		t.Errorf("the same instance in another lossless transfer syntax, on the request path: conflict %q, want %q", got, ConflictDifferentFile)
+	}
+	if got := accept("MR_small_changed.dcm", false).Conflict; got != ConflictNone {
 		t.Errorf("a source that did not ask: conflict %q, want none", got)
 	}
 	e.waitFor("the different file to be held", time.Second, func() bool { return len(e.held()) >= 1 })
@@ -63,6 +71,12 @@ func (d *duplicateCounter) CheckDuplicates(_ context.Context, qs []tenant.Duplic
 		out[i].Kind = tenant.DifferentFile
 	}
 	return out, nil
+}
+
+// CatalogLabels answers no study, so a different file's content is never
+// compared (sameAsCatalog) and the answer stays a different file.
+func (d *duplicateCounter) CatalogLabels(context.Context, string, []string) (tenant.CatalogLabels, error) {
+	return tenant.CatalogLabels{}, nil
 }
 
 // TestConflictOfAsksNothingForADeidentifiedFile guards the catalog's

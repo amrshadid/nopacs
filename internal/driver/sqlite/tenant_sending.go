@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package sqlite
 
 import (
@@ -168,9 +170,31 @@ func (t *Tenant) ListJobs(ctx context.Context, filter tenant.JobFilter, page mas
 	return t.sending().ListJobs(ctx, filter, page)
 }
 
-// CancelJob implements tenant.Jobs.
+// CancelJob implements tenant.Jobs. A retrieve's sealed selection it
+// deletes leaves the write-ahead log with the change (forgetLog).
 func (t *Tenant) CancelJob(ctx context.Context, id string, now time.Time, audit master.AuditEntry, guard tenant.Guard) (tenant.Job, error) {
-	return t.sending().CancelJob(ctx, id, now, audit, guard)
+	j, err := t.sending().CancelJob(ctx, id, now, audit, guard)
+	if err == nil && j.Kind == tenant.JobRetrieve {
+		t.forgetLog(ctx)
+	}
+	return j, err
+}
+
+// forgetLog copies the write-ahead log into the database and truncates it
+// to nothing (sqlite.org/pragma.html#pragma_wal_checkpoint, TRUNCATE),
+// after a change that let a secret go (a retrieve's sealed selection, a
+// storage's sealed secret). The database's own pages hold zeros where the
+// secret was (secure_delete, the selection overwritten before it is
+// cleared), but the frames that wrote it stay in the -wal file until an
+// automatic checkpoint resets the log and later writes cover them: about
+// 75 ordinary changes measured, which a quiet tenant may not make for
+// days, while a copy of the database with its log would still hold the
+// secret. The change is committed whatever the checkpoint does: one that
+// fails (a reader holding the log, the disk) is not the change's failure,
+// and the next one, or the automatic one, does it.
+func (t *Tenant) forgetLog(ctx context.Context) {
+	var busy, logged, copied int
+	_ = t.p.write.QueryRowContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &logged, &copied)
 }
 
 // RetryJob implements tenant.Jobs.
@@ -181,6 +205,13 @@ func (t *Tenant) RetryJob(ctx context.Context, id, newID string, now time.Time, 
 // ListJobFailures implements tenant.Jobs.
 func (t *Tenant) ListJobFailures(ctx context.Context, id string, includeWarnings bool, page master.Page) ([]tenant.JobFailure, string, error) {
 	return t.sending().ListJobFailures(ctx, id, includeWarnings, page)
+}
+
+var _ tenant.JobRevisions = (*Tenant)(nil)
+
+// ListJobRevisions implements tenant.JobRevisions.
+func (t *Tenant) ListJobRevisions(ctx context.Context, id string, page master.Page) ([]tenant.JobRevision, string, error) {
+	return t.sending().ListJobRevisions(ctx, id, page)
 }
 
 // JobTallies implements tenant.Jobs.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package blobtest is the contract suite of blob.Store: the tests every
 // storage driver must pass. A driver's own test calls Run with a function
 // that opens a fresh, empty store; a driver that passes is interchangeable

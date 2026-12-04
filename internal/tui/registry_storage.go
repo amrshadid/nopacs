@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -53,7 +55,7 @@ func storagePlaces() []Place {
 		{ID: "tenant/replica/attach", Parent: "tenant/replicas", Words: "attach replica", Title: "Attach a replica to {tenant}", Command: "nopacs replica attach {tenant}",
 			Topic: string(topicReplicas), need: adminNeed, jump: true, Undo: "nopacs replica detach TENANT REPLICA",
 			Methods: []string{"ReplicaService.AttachReplica", "StorageService.UpdateStorage"},
-			open:    formOf(newAttachReplica)},
+			open:    flowOf(func(c *ctx, tenant string) tea.Cmd { return newAttachReplicaFlow(c, tenant, "") })},
 		{ID: "tenant/replica/detach", Parent: "tenant/replicas", Words: "detach replica", Title: "Detach replica {name}", Command: "nopacs replica detach {tenant} {name}",
 			Topic: string(topicReplicas), need: adminNeed, Undo: "nopacs replica attach TENANT PRIMARY REPLICA, then a backfill copies it again",
 			Methods: []string{"ReplicaService.DetachReplica"},
@@ -65,7 +67,7 @@ func storagePlaces() []Place {
 		{ID: "tenant/replica/recall", Parent: "tenant/replicas", Words: "recall from archive tier", Title: "Recall from an archive tier in {tenant}", Command: "nopacs replica recall {tenant}",
 			Topic: string(topicRecall), need: adminNeed, Undo: "cannot be undone: the recalled copies replace the damaged ones",
 			Methods: []string{"ReplicaService.Recall"},
-			open:    formOf(newRecallForm)},
+			open:    flowOf(newRecallFlow)},
 		{ID: "tenant/replica/verify", Parent: "tenant/replicas", Words: "verify replica sample", Title: "Sample {name}", Command: "nopacs replica verify {tenant} {name}",
 			Topic: string(topicReplicas), need: adminNeed, Methods: []string{"MonitorService.Watch", "ReplicaService.VerifySample"},
 			open: func(c *ctx, a placeArgs) (screen, tea.Cmd) { return newVerifyForm(c, a.tenant, a.name), nil }},

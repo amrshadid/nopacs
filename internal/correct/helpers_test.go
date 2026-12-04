@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package correct
 
 import (
@@ -24,6 +26,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/driver"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/receive"
+	"github.com/amrshadid/nopacs/internal/registry"
 	"github.com/amrshadid/nopacs/internal/secret"
 	"github.com/amrshadid/nopacs/internal/tenant"
 	"github.com/amrshadid/nopacs/internal/testkit"
@@ -103,6 +106,7 @@ func newRig(t testing.TB, postgres bool) *rig {
 	if err := st.Migrate(r.ctx); err != nil {
 		t.Fatal(err)
 	}
+	keepUIDKey(t, st, r.keys, rigTenantID)
 	r.p = st.(tenant.Pipeline)
 	r.root = filepath.Join(r.dataDir, "storage")
 	if err := os.MkdirAll(r.root, 0o700); err != nil {
@@ -220,7 +224,8 @@ func (r *rig) pipeline() *receive.Pipeline {
 		r.t.Fatal(err)
 	}
 	p, err := receive.New(receive.Config{Tenant: "lab", Store: r.p, Hasher: hasher, Clock: r.clock,
-		OpenStorage:  func(context.Context, string) (blob.Store, error) { return r.storage, nil },
+		OpenStorage: func(context.Context, string) (blob.Store, error) { return r.storage, nil },
+		TenantID:    rigTenantID, Keys: r.keys,
 		IncomingRoot: filepath.Join(r.dataDir, "incoming"), Workers: 2, Lease: 30 * time.Second, PollInterval: time.Second,
 		BatchInterval: time.Second, RetryInterval: 5 * time.Second, SeriesLocks: &r.seriesLocks})
 	if err != nil {
@@ -457,4 +462,22 @@ func (r *rig) reopen() (tenant.Store, error) {
 		return (driver.PostgresTenants{}).Open(r.ctx, rigTenantID, "lab", r.addr)
 	}
 	return (driver.SQLiteTenants{DataDir: r.dataDir}).Open(r.ctx, rigTenantID, "lab", "")
+}
+
+// keepUIDKey gives the rig's tenant, in its database st, a UID key sealed
+// under keys as the registry keeps one (registry.SecretContext): the key
+// every manifest's seal is derived from (tenantkey.Manifest).
+func keepUIDKey(t testing.TB, st tenant.Store, keys *secret.Keys, tenantID string) {
+	t.Helper()
+	sealed, err := keys.Seal(registry.SecretContext(tenantID, tenant.SecretUID), bytes.Repeat([]byte{0x42}, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ks, ok := st.(tenant.Secrets)
+	if !ok {
+		t.Fatal("the tenant's database keeps no secrets")
+	}
+	if _, err := ks.KeepTenantSecret(context.Background(), tenant.SecretUID, sealed, time.Now()); err != nil {
+		t.Fatal(err)
+	}
 }

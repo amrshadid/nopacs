@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package download fetches the files of a chosen set (patients, studies and
 // series named by references) from the Data service into a directory,
 // checking each against the SHA-256 the server announced as it arrives, and

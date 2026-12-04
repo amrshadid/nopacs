@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package deidjob
 
 import (
@@ -93,7 +95,11 @@ const (
 	// before it looks again; each empty look in a row doubles it, up to
 	// MaxPollInterval, and a poke ends the wait.
 	DefaultPollInterval = 2 * time.Second
-	MaxPollInterval     = 30 * time.Second
+	// MaxPollInterval is longer than a tenant database's idle connection
+	// time (a minute): a tenant with no work stops touching its database
+	// between looks, so its connections, each holding the database file
+	// and its write-ahead log open, close. A poke ends the wait.
+	MaxPollInterval = 90 * time.Second
 	// opTimeout bounds one read or write of a tenant's database.
 	opTimeout = 10 * time.Second
 	// readBuffer is the size of each of the two buffers of a checked read.
@@ -114,9 +120,10 @@ type Config struct {
 	OpenStorages func(name string, p tenant.Pipeline) Storages
 	// UIDKey returns the tenant's UID key alone, which a check uses to
 	// remap a file's UIDs as its reception did and look them up
-	// (tenant.JobWork.SeenUIDs); the unit zeroes it when it ends. The
-	// tenant's date and naming keys are never read. A dry run never calls
-	// it.
+	// (tenant.JobWork.SeenUIDs), and a pixel re-run to open the device each
+	// series kept at its reception (tenant.SeriesDevices); the unit zeroes
+	// it when it ends. The tenant's date and naming keys are never read. A
+	// dry run never calls it.
 	UIDKey func(ctx context.Context, tenantName string) ([]byte, error)
 	// Reads is the server's count of reads of archived bytes open, shared
 	// with the API and the senders so one bound covers them all.

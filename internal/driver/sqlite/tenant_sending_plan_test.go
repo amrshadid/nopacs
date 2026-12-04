@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package sqlite
 
 import (
@@ -39,6 +41,13 @@ func fillSending(tb testing.TB, path string) {
 		 INSERT INTO job_resends SELECT 'j' || (i % 2000 + 1), i % 2000, '2.25.3.' || i FROM n`,
 		`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000)
 		 INSERT INTO job_owed SELECT 'j' || (i % 2000 + 1), i % 2000, '2.25.3.' || i FROM n`,
+		// The instances purged deletes removed, each under a series; one in
+		// ten held again, the rest not in instances, so the stream's check
+		// that the catalog does not hold one finds nothing for most.
+		`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 50000)
+		 INSERT INTO purged_instances (correction_id, sop_instance_uid, series_id, series_uid, reception_id, size, held_at)
+		 SELECT 'c' || (i % 20000 + 1), CASE WHEN i % 10 = 0 THEN '2.25.3.' ELSE '2.25.5.' END || i, i % 20000 + 1,
+		   '2.25.2.' || (i % 20000 + 1), 'rc1', 1000, 1000000 FROM n`,
 		// A replica's queue: one row in four pending, one in four copying
 		// with its lease ended, the rest in step; due within a thousand
 		// seconds, so many rows share a time and the claim's order goes on

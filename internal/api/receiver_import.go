@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -181,10 +183,12 @@ func mayReadPaths(d access.Decision) bool {
 	return ok && p.Role(master.TenantScope(ref.ID)).Includes(master.RoleOperator)
 }
 
-// importHealth is the health of an import receiver, which holds no
-// listener: idle while enabled, down and disabled otherwise (receiver.proto,
-// RECEIVER_STATE_IDLE).
-func importHealth(r tenant.Receiver) Health {
+// listenerlessHealth is the health of an import or a job receiver, which
+// holds no listener and takes only what its jobs hand it: idle while
+// enabled, down and disabled otherwise (receiver.proto, RECEIVER_STATE_IDLE).
+// What runs receivers starts no listener for it, so its health is never
+// that part's to tell: asked, it would answer starting for ever.
+func listenerlessHealth(r tenant.Receiver) Health {
 	if !r.Enabled {
 		return Health{State: HealthDown, Reason: DownDisabled, Detail: tenant.PhraseDisabled, Since: r.Updated}
 	}

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package clock is the server's notion of "now" for what it records and
 // decides by the calendar: a time written to a catalog, a grace that ends, a
 // key that expires, a retention that falls due. A proof that must see a

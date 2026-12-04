@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -87,24 +89,16 @@ type auditPageMsg struct {
 	namesRead bool
 }
 
-// auditTime is an entry's time for a list's cell, in the person's zone: the
-// month, day and second when it is of this year, else the date and minute. The
-// detail screen shows it whole.
-func auditTime(ts *timestamppb.Timestamp, loc *time.Location, now time.Time) string {
-	if ts == nil {
-		return "-"
-	}
-	t := ts.AsTime().In(loc)
-	if t.Year() == now.In(loc).Year() {
-		return t.Format("Jan _2 15:04:05")
-	}
-	return t.Format("2006-01-02 15:04")
+// auditTime is an entry's time for a list's cell, in the person's zone, in the
+// one format every time of the program has (output.TimeLayout).
+func auditTime(ts *timestamppb.Timestamp, loc *time.Location) string {
+	return output.Time(ts, loc)
 }
 
 // auditRow is an entry as the cells of a row: time, outcome, who, what it did,
 // then the tenant when the list shows more than one, and the object.
 func auditRow(e *v1.AuditEntry, f auditFilter, names map[string]string, loc *time.Location, now time.Time) row {
-	cells := []string{auditTime(e.GetTime(), loc, now), output.Outcome(e.GetOutcome()), whoShort(e, names), methodOf(e.GetMethod()).words}
+	cells := []string{auditTime(e.GetTime(), loc), output.Outcome(e.GetOutcome()), whoShort(e, names), methodOf(e.GetMethod()).words}
 	if f.scope.GetTenant() == "" {
 		cells = append(cells, output.Dash(e.GetTenant()))
 	}

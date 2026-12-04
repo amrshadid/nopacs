@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -37,6 +39,7 @@ var (
 // the add refuses them, the second by the store's own check; an operator
 // and a masked admin are refused as for the add.
 func TestCreateSenderValidateOnly(t *testing.T) {
+	t.Parallel()
 	f := newSenderFixture(t)
 	fake := f.sending()
 	masked, _ := f.maskedKey(f.onTenant("lab1", master.RoleAdmin))
@@ -90,6 +93,7 @@ func TestCreateSenderValidateOnly(t *testing.T) {
 // credential it holds when the change gives none, and the stored sender
 // is unchanged after.
 func TestUpdateSenderValidateOnly(t *testing.T) {
+	t.Parallel()
 	f := newSenderFixture(t)
 	fake := f.sending()
 	fake.results = passedSteps

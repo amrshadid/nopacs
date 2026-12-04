@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package postgres is the Postgres database type: it implements master.Store
 // and tenant.Store, with the reception pipeline's operations (tenant.Pipeline),
 // on a Postgres database through github.com/jackc/pgx/v5 and its pool, pure
@@ -136,6 +138,13 @@
 // for each other; a unit it skipped is told of the cancel at its worker's
 // next write. A unit held as failed ends its job's series before the
 // reception step's event of the same unit, which a unit of a job never has.
+//
+// A rebuild's activation takes the configuration lock, its unit's and job's
+// rows, then every storage's row FOR NO KEY UPDATE in order of name and
+// retention's row FOR NO KEY UPDATE, before any row of the catalog or its
+// totals (package sqlkit, "Lock order"): a commit holds its storage's row
+// FOR SHARE before it shares retention's row, so the activation waits for
+// it at the storages instead of meeting it in a cycle at the totals.
 //
 // Each lock is the weakest that is enough, and a row is locked the first time
 // a change touches it with the strongest lock that change will take on it

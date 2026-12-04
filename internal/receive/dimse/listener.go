@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package dimse
 
 import (
@@ -15,6 +17,7 @@ import (
 
 	"github.com/amrshadid/nopacs/internal/commitment"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/qr"
 	"github.com/amrshadid/nopacs/internal/randid"
 	"github.com/amrshadid/nopacs/internal/receive"
@@ -58,16 +61,21 @@ type Refusal func() tenant.AssociationFailure
 // supervisor groups the failures and writes their events behind.
 type Report func(failure tenant.AssociationFailure, caller tenant.GroupCaller)
 
+// Refused is told of each caller turned away because none of a service's
+// rules lists it, with the service, so the receiver's record of refused
+// callers says which list would admit it. It is called on the library's
+// goroutine for the connection, so it must not block.
+type Refused func(service tenant.RefusedService, caller tenant.GroupCaller)
+
 // Config is what one listener is made from.
 type Config struct {
 	// Receiver is the receiver, a DIMSE receiver as stored.
 	Receiver tenant.Receiver
 	// BindAddress is the address to listen on: the receiver's own, or the
 	// installation's default when it names none. Empty is every address of
-	// both families: one socket on the IPv6 wildcard [::] that also takes
-	// IPv4 callers (as IPv4-mapped addresses, which admission compares as
-	// IPv4), after a check that no other program holds the port on the
-	// IPv4 wildcard 0.0.0.0 (probeIPv4).
+	// both families: a socket on the IPv4 wildcard 0.0.0.0 and one on the
+	// IPv6 wildcard [::], held together (listenEvery), so no other program
+	// holds the port for either beside the receiver.
 	BindAddress string
 	// TLSDir is the tenant's TLS directory, where the receiver's TLS files
 	// are named. Unused when the receiver has no TLS.
@@ -78,6 +86,16 @@ type Config struct {
 	Refusal Refusal
 	// Report is told of each caller turned away; nil tells no one.
 	Report Report
+	// Refused is told of each caller turned away because none of a
+	// service's rules lists it, with that service (refusedService); nil
+	// tells no one.
+	Refused Refused
+	// Audit records the audit entry of an association refused because no
+	// rule of the receiver lists the caller, when neither its
+	// Query/Retrieve nor its worklist service records it; it must not
+	// block (the access audit writer takes entries in batches). Nil
+	// records nothing.
+	Audit func(e master.AuditEntry)
 	// Drain bounds how long Stop waits for the stores in flight; 0 is
 	// DefaultDrain.
 	Drain time.Duration
@@ -173,6 +191,10 @@ type seams struct {
 	anyPort bool
 	// stall, when not zero, is the stall bound in place of stallBound.
 	stall time.Duration
+	// betweenBinds, when set, runs in listenEvery after the IPv4 wildcard
+	// is bound and before the IPv6 one, with the port, for a test of
+	// another program that comes then.
+	betweenBinds func(port int)
 }
 
 // discard is the logger the library's server is given. What its network
@@ -205,6 +227,12 @@ func New(cfg Config) (*Listener, error) {
 	}
 	if cfg.Report == nil {
 		cfg.Report = func(tenant.AssociationFailure, tenant.GroupCaller) {}
+	}
+	if cfg.Refused == nil {
+		cfg.Refused = func(tenant.RefusedService, tenant.GroupCaller) {}
+	}
+	if cfg.Audit == nil {
+		cfg.Audit = func(master.AuditEntry) {}
 	}
 	log := cfg.Logger
 	if log == nil {
@@ -314,13 +342,22 @@ func (l *Listener) Start(ctx context.Context) error {
 	if l.seams.anyPort {
 		scfg.Port = 0
 	}
-	if l.cfg.BindAddress == "" && scfg.Port != 0 {
-		if err := probeIPv4(scfg.Port); err != nil {
-			return listenError(err)
-		}
-	}
 	h := &handler{l: l}
-	srv, err := network.StartServer(context.WithoutCancel(ctx), scfg, h)
+	var srv *network.Server
+	var err error
+	if l.cfg.BindAddress == "" {
+		// Every address: the listener's own sockets on both wildcards
+		// (listenEvery), which the library serves as they are.
+		ln, lerr := listenEvery(scfg.Port, l.seams.betweenBinds)
+		if lerr != nil {
+			return listenError(lerr)
+		}
+		if srv, err = network.StartServerOn(context.WithoutCancel(ctx), scfg, h, ln); err != nil {
+			_ = ln.Close()
+		}
+	} else {
+		srv, err = network.StartServer(context.WithoutCancel(ctx), scfg, h)
+	}
 	if err != nil {
 		return listenError(err)
 	}
@@ -439,22 +476,6 @@ func (l *Listener) associationID(n uint64) string {
 	return "a" + l.tag + "-" + strconv.FormatUint(n, 10)
 }
 
-// probeIPv4 binds the port on the IPv4 wildcard for a moment and lets it go,
-// so a receiver of every address is refused, address in use, when another
-// program holds the port for IPv4. A dual-stack bind on [::] fails then on
-// Linux and Windows, but on macOS (and the BSDs) it succeeds beside the
-// other program, which then takes every IPv4 caller while the receiver
-// shows up: senders would reach the wrong program unseen. A program that
-// takes the port between this check and the bind is not seen; the window
-// is one system call.
-func probeIPv4(port int) error {
-	ln, err := net.Listen("tcp4", net.JoinHostPort("0.0.0.0", strconv.Itoa(port)))
-	if err != nil {
-		return err
-	}
-	return ln.Close()
-}
-
 // bindHost returns the host part the library joins with the port: an IPv6
 // address in brackets, so "::1" and port 104 make "[::1]:104", not
 // "::1:104".
@@ -470,13 +491,49 @@ func bindHost(addr string) string {
 
 // abstractSyntaxes returns the SOP classes a receiver negotiates: its own
 // list, or the server's default set (every Storage SOP Class the library
-// knows, PS3.4 Table B.5-1), and Verification always (receiver.proto,
-// sop_classes).
+// knows, PS3.4 Table B.5-1, but those notDefault names), and Verification
+// always (receiver.proto, sop_classes).
 func abstractSyntaxes(list []string) []string {
 	if len(list) == 0 {
-		list = network.AllStorageSOPClassUIDs()
+		for _, c := range network.AllStorageSOPClassUIDs() {
+			if !notDefault[c] {
+				list = append(list, c)
+			}
+		}
 	}
 	return withFirst(network.VerificationSOPClassUID, list)
+}
+
+// notDefault are the Storage SOP classes a receiver accepts only when its
+// own list names them. Objects that belong to no patient (PS3.3 A.44
+// Hanging Protocol, A.58 Color Palette, A.63 to A.65 Implant Templates,
+// A.83 Defined Procedure Protocol, A.86 Protocol Approval, A.88 Inventory)
+// hold no Study and Series Instance UID a file is placed by, so accepted
+// they would only be held as bad_uid; the sender is told at negotiation
+// instead. Security screening (DICOS) and nondestructive evaluation
+// (DICONDE: eddy current, thermography) images are not medical imaging; an
+// installation that archives them lists them on the receiver.
+var notDefault = map[string]bool{
+	"1.2.840.10008.5.1.4.38.1":        true, // Hanging Protocol Storage
+	"1.2.840.10008.5.1.4.39.1":        true, // Color Palette Storage
+	"1.2.840.10008.5.1.4.43.1":        true, // Generic Implant Template Storage
+	"1.2.840.10008.5.1.4.44.1":        true, // Implant Assembly Template Storage
+	"1.2.840.10008.5.1.4.45.1":        true, // Implant Template Group Storage
+	"1.2.840.10008.5.1.4.1.1.200.1":   true, // CT Defined Procedure Protocol Storage
+	"1.2.840.10008.5.1.4.1.1.200.3":   true, // Protocol Approval Storage
+	"1.2.840.10008.5.1.4.1.1.200.7":   true, // XA Defined Procedure Protocol Storage
+	"1.2.840.10008.5.1.4.1.1.201.1":   true, // Inventory Storage
+	"1.2.840.10008.5.1.4.1.1.501.1":   true, // DICOS CT Image Storage
+	"1.2.840.10008.5.1.4.1.1.501.2.1": true, // DICOS Digital X-Ray Image Storage - For Presentation
+	"1.2.840.10008.5.1.4.1.1.501.2.2": true, // DICOS Digital X-Ray Image Storage - For Processing
+	"1.2.840.10008.5.1.4.1.1.501.3":   true, // DICOS Threat Detection Report Storage
+	"1.2.840.10008.5.1.4.1.1.501.4":   true, // DICOS 2D AIT Storage
+	"1.2.840.10008.5.1.4.1.1.501.5":   true, // DICOS 3D AIT Storage
+	"1.2.840.10008.5.1.4.1.1.501.6":   true, // DICOS Quadrupole Resonance (QR) Storage
+	"1.2.840.10008.5.1.4.1.1.601.1":   true, // Eddy Current Image Storage
+	"1.2.840.10008.5.1.4.1.1.601.2":   true, // Eddy Current Multi-frame Image Storage
+	"1.2.840.10008.5.1.4.1.1.601.3":   true, // Thermography Image Storage
+	"1.2.840.10008.5.1.4.1.1.601.4":   true, // Thermography Multi-frame Image Storage
 }
 
 // transferSyntaxes returns the transfer syntaxes a receiver negotiates: its

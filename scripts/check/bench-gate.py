@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Fails when reception got slower than on a base commit.
 
 The work is in nopacs_scripts.checks.bench_gate; this file only starts it.

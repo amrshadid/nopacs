@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package backup
 
 import (
@@ -145,6 +147,9 @@ type TenantResult struct {
 	// maxDisagreements), as "<storage>: <key>".
 	HoldsRefused        int
 	HoldsRefusedRecords []string
+	// HoldsRewritten counts, on an import, the hold records written again
+	// on the tenant's storages under this installation's key (rewriteHolds).
+	HoldsRewritten int
 	// Loss is what could not be brought back.
 	Loss TenantLoss
 	// Credentials are the TLS files its receivers and senders name that the

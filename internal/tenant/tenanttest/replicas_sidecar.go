@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tenanttest
 
 import (
@@ -177,8 +179,10 @@ func testReplicaSeriesDamageKeepsBothFindings(e *renv) {
 // instance delete's purge rewrites: the purge puts the new file on every
 // copy before its end, so from its start the series keeps no digest (a read
 // turning to a replica, or a scrub, then checks nothing against the file
-// replaced), a pass's record of the file records nothing while it runs, and
-// so does a commit into the series meanwhile; another series keeps its digest.
+// replaced), a pass's record of the file records nothing while it runs, a
+// pass's rewrite of it is refused before it starts (ForgetSidecar), and a
+// commit into the series meanwhile records nothing; another series keeps
+// its digest.
 func testPurgeKeepsNoMetadataDigest(e *renv) {
 	e.replicaSetup()
 	seriesUID, other := uidOf(2, 920), uidOf(2, 921)
@@ -221,6 +225,10 @@ func testPurgeKeepsNoMetadataDigest(e *renv) {
 	if recorded, err := e.p.RecordSidecarRewritten(e.ctx, seriesUID, "store", sum(502), at(61)); err != nil || recorded {
 		e.Errorf("RecordSidecarRewritten while the purge runs = %v, %v; want nothing recorded", recorded, err)
 	}
+	// A pass's rewrite does not start while the purge rewrites the files:
+	// the purge puts its own metadata file on every copy next.
+	_, err = e.p.ForgetSidecar(e.ctx, seriesUID, "store")
+	e.wantKind("ForgetSidecar while the purge runs", err, fault.Unavailable)
 	c := e.arrive(seriesUID, 23, 70)
 	c.c.SidecarSHA256 = sum(503)
 	e.ok("commit into the series while the purge runs", c.commit(71))
@@ -234,5 +242,60 @@ func testPurgeKeepsNoMetadataDigest(e *renv) {
 	e.startPurge(id, 73)
 	if got := e.sidecarOfSeries(po); got != sum(601) {
 		e.Errorf("the purge started again dropped another series' digest: %v", got)
+	}
+}
+
+// testSidecarResealed guards the record of a series' metadata file
+// rewritten with its manifest sealed again beside it: the catalog takes the
+// new file's digest and the new manifest's digest together and queues the
+// series' replicas; it records nothing when the manifest it held is not the
+// one the writer read (another writer replaced it since), and refuses a
+// record with no manifest digest, either one.
+func testSidecarResealed(e *renv) {
+	e.replicaSetup()
+	seriesUID := uidOf(2, 910)
+	a := e.arrive(seriesUID, 20, 30)
+	a.c.SidecarSHA256 = sum(500)
+	e.ok("commit with a metadata digest", a.commit(31))
+	p := label.Path{Patient: "pat-01", Study: "stu-1", Series: "ser-" + seriesUID}
+	e.attach("copy", "store", 40)
+	for _, c := range e.claimAll(50) {
+		if _, err := e.p.EndReplicaSeries(e.ctx, c.Fence, c.ManifestSHA256, at(51)); err != nil {
+			e.Fatal(err)
+		}
+	}
+	if st := e.rowState("copy", seriesUID); st != tenant.ReplicaInStep {
+		e.Fatalf("before the rewrite the replica's row of the series is %s; want in step", st)
+	}
+	recorded, err := e.p.RecordSidecarResealed(e.ctx, seriesUID, "store", sum(501), sum(99), sum(21), at(60))
+	e.ok("RecordSidecarResealed from another manifest", err)
+	if sc, _ := e.p.CatalogSeries(e.ctx, p); recorded || sc.SidecarSHA256 != sum(500) || sc.ManifestSHA256 != sum(20) {
+		e.Errorf("a reseal from a manifest the catalog does not hold (%v) left metadata %v beside manifest %v; want nothing recorded",
+			recorded, sc.SidecarSHA256, sc.ManifestSHA256)
+	}
+	if st := e.rowState("copy", seriesUID); st != tenant.ReplicaInStep {
+		e.Errorf("a reseal that recorded nothing moved the replica's row to %s", st)
+	}
+	recorded, err = e.p.RecordSidecarResealed(e.ctx, seriesUID, "store", sum(501), sum(20), sum(21), at(61))
+	e.ok("RecordSidecarResealed", err)
+	if sc, _ := e.p.CatalogSeries(e.ctx, p); !recorded || sc.SidecarSHA256 != sum(501) || sc.ManifestSHA256 != sum(21) {
+		e.Errorf("after the reseal (%v) the series reads metadata %v beside manifest %v; want both new", recorded, sc.SidecarSHA256, sc.ManifestSHA256)
+	}
+	if st := e.rowState("copy", seriesUID); st != tenant.ReplicaPending {
+		e.Errorf("after the reseal the replica's row of the series is %s; want pending", st)
+	}
+	if st := e.rowState("copy", seriesA); st != tenant.ReplicaInStep {
+		e.Errorf("the reseal of one series moved another's row to %s", st)
+	}
+	if recorded, err := e.p.RecordSidecarResealed(e.ctx, seriesUID, "copy", sum(502), sum(21), sum(22), at(62)); err != nil || recorded {
+		e.Errorf("RecordSidecarResealed on another storage = %v, %v; want nothing recorded", recorded, err)
+	}
+	for name, d := range map[string][3]tenant.SHA256{
+		"no metadata digest":  {{}, sum(21), sum(22)},
+		"no manifest read":    {sum(502), {}, sum(22)},
+		"no manifest written": {sum(502), sum(21), {}},
+	} {
+		_, err := e.p.RecordSidecarResealed(e.ctx, seriesUID, "store", d[0], d[1], d[2], at(63))
+		e.wantKind("RecordSidecarResealed with "+name, err, fault.Invalid)
 	}
 }

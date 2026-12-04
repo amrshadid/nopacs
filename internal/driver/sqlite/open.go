@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package sqlite
 
 import (
@@ -105,6 +107,15 @@ func openPools(ctx context.Context, path string, name dbName, idle time.Duration
 	// retrieve selection, a revoked key's hash, a removed secret)
 	// (sqlite.org/pragma.html#pragma_secure_delete).
 	common.Add("_pragma", "secure_delete = ON")
+	// temp_store=MEMORY: the temporary tables, indexes and sorts a statement
+	// needs are kept in memory rather than in files SQLite would make in
+	// /var/tmp, /usr/tmp, /tmp or the working directory
+	// (sqlite.org/pragma.html#pragma_temp_store). From a read-only root file
+	// system without a writable /tmp (a container started with --read-only)
+	// SQLite finds no place for such a file and the statement fails, so no
+	// series could be committed. The sets a statement orders here are bounded
+	// by a series' size, not by the archive's.
+	common.Add("_pragma", "temp_store = MEMORY")
 
 	w := cloneValues(common)
 	// journal_mode=WAL: readers do not block the writer nor the writer the

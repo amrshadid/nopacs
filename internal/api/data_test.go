@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -231,6 +233,7 @@ func testReadFiles(t *testing.T) {
 // once when it opens and once when it ends, with the series' path, the
 // count of instances and bytes it sent, and never the instance id.
 func TestReadFilesRefusesAndAudits(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	a := receiveArchive(t, f, dataFiles(t))
 	s := serveData(t, f.env)
@@ -324,6 +327,7 @@ func TestReadFilesRefusesAndAudits(t *testing.T) {
 // chunk; one missing from its storage does too; and the closing audit
 // entry says so.
 func TestReadFilesDataLoss(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	big := largeFile(t, 5<<19, '5')
 	a := receiveArchive(t, f, [][]byte{big, corpusFile(t, "MR_small.dcm")})

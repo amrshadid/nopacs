@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -69,6 +71,7 @@ func (w *webFixture) removeMetadata(t *testing.T, studyUID string) tenant.Catalo
 // request is audited as failed with the reason, and the abort carries the
 // cause, data loss, for the server's log line of the request.
 func TestDICOMwebRetrieveCutAfterItBeganEndsShort(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	src := corpusFile(t, "MR_small.dcm")
 	files := [][]byte{src}
@@ -127,6 +130,7 @@ func TestDICOMwebRetrieveCutAfterItBeganEndsShort(t *testing.T) {
 // holds whether the series is the first result's or a later one's, whose
 // earlier results were made but not yet sent.
 func TestDICOMwebSearchWithoutAScansMetadataAnswersAnError(t *testing.T) {
+	t.Parallel()
 	w := newWebFixture(t)
 	whole := w.get(t, "studies?fuzzymatching=true")
 	all := results(t, whole)

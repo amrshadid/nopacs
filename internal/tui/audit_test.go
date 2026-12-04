@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -159,17 +161,23 @@ func auditToggle(t *testing.T, w, h int) {
 	r.key("4")
 	r.expect("Audit log of the installation · changes and refusals  [4 rows]", "made a key", "gave a key a role",
 		"revoked a key", "refused", "FutureService/DoThing", "holder 0", "WHO", "WHAT",
-		"changes and refusals: 4 shown; the server leaves the reads out", "s show everything")
+		"changes and refusals: 4 shown; the server leaves the reads out")
+	r.key("tab")
+	r.expect("Actions on", "show everything")
+	r.key("esc")
 	r.refuse("read the status")
 	r.key("s")
-	r.expect("Audit log of the installation · everything  [9 rows]", "read the status", "made a key", "s show refusals only")
+	r.expect("Audit log of the installation · everything  [9 rows]", "read the status", "made a key")
+	r.key("tab")
+	r.expect("show refusals only")
+	r.key("esc")
 	r.key("s")
 	r.expect("Audit log of the installation · refusals only  [1 row]", "revoked a key")
 	r.refuse("made a key", "read the status")
 	r.key("s")
 	r.expect("· changes and refusals  [4 rows]")
 	r.key("?")
-	r.expect("s", "shows the next view")
+	r.expect("shows the next view")
 }
 
 // TestAuditListReadsOnePage guards the reading: the server leaves the reads
@@ -221,7 +229,11 @@ func TestAuditDetailPanels(t *testing.T) {
 			r.key("enter")
 			r.expect("Audit entry r1", "What happened", "revoked a key", "AccessService/RevokeKey", "a refusal of a change",
 				"Who", "holder 0", "k00000000100", "Where", "Scope", "installation", "Outcome", "● refused", "Reason",
-				"Details", "alpha", "first", "zeta", "last", "r this request's entries")
+				"Details", "alpha", "first", "zeta", "last")
+			// The actions stand under the panels, reached by the arrows,
+			// which scroll them into view on a short terminal.
+			r.key("down")
+			r.expect("this request's entries")
 			// The reason is wrapped at spaces: every word of it is on the
 			// screen whole.
 			for _, word := range strings.Fields("the key lacks the admin role on the installation, which revoking another key needs, so nothing was changed") {

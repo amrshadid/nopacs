@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package sqlite
 
 import (
@@ -254,17 +256,29 @@ func (m *Master) ListWebhooks(ctx context.Context, page master.Page) ([]tenant.W
 
 // SetInstallationWebhook implements tenant.InstallationWebhooks.
 func (m *Master) SetInstallationWebhook(ctx context.Context, c tenant.WebhookChange, audit master.AuditEntry, by master.Actor) (tenant.Webhook, error) {
-	return m.webhooks(&by).SetWebhook(ctx, c, audit, nil)
+	out, err := m.webhooks(&by).SetWebhook(ctx, c, audit, nil)
+	if err == nil {
+		m.forgetLog(ctx)
+	}
+	return out, err
 }
 
 // RemoveInstallationWebhook implements tenant.InstallationWebhooks.
 func (m *Master) RemoveInstallationWebhook(ctx context.Context, name string, audit master.AuditEntry, by master.Actor) (tenant.Webhook, error) {
-	return m.webhooks(&by).RemoveWebhook(ctx, name, audit, nil)
+	out, err := m.webhooks(&by).RemoveWebhook(ctx, name, audit, nil)
+	if err == nil {
+		m.forgetLog(ctx)
+	}
+	return out, err
 }
 
 // RotateInstallationWebhookSecret implements tenant.InstallationWebhooks.
 func (m *Master) RotateInstallationWebhookSecret(ctx context.Context, r tenant.WebhookRotation, audit master.AuditEntry, by master.Actor) (tenant.Webhook, error) {
-	return m.webhooks(&by).RotateWebhookSecret(ctx, r, audit, nil)
+	out, err := m.webhooks(&by).RotateWebhookSecret(ctx, r, audit, nil)
+	if err == nil {
+		m.forgetLog(ctx)
+	}
+	return out, err
 }
 
 // PauseInstallationWebhook implements tenant.InstallationWebhooks.
@@ -305,4 +319,20 @@ func checkHostActor(ctx context.Context, tx *sql.Tx, s *statements, by *master.A
 		return nil
 	}
 	return checkActor(ctx, tx, s, *by)
+}
+
+// forgetLog copies the write-ahead log into the database and truncates it
+// to nothing (sqlite.org/pragma.html#pragma_wal_checkpoint, TRUNCATE) after
+// a change that let a sealed secret go (an installation webhook's secret
+// or credential removed, rotated away or replaced): secure_delete zeroes
+// the database's pages, but the frames that wrote the secret stay in the
+// -wal file until an automatic checkpoint resets the log, which a quiet
+// installation may not reach for days. The change is committed whatever
+// the checkpoint does; a failed one is done by the next.
+//
+// A revoked key keeps its hash in its row by design, so a revoke is not
+// such a change.
+func (m *Master) forgetLog(ctx context.Context) {
+	var busy, logged, copied int
+	_ = m.p.write.QueryRowContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &logged, &copied)
 }

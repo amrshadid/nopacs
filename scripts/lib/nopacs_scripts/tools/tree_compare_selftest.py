@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The self-test of tree_compare.py: two directory trees are made equal, then
 changed one way at a time (an object only on one side, a byte flipped with the
 size kept, a size changed, an ignored pattern), a bucket is stood in for by a

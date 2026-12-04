@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # Sourced by scripts/prove/run.sh, in the order it gives: the checks of
 # section "7. nothing half-made after a crash".
 # It uses the runner's variables and helpers (result, ok, fail, skip, api,

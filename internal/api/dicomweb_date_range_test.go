@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -18,6 +20,7 @@ import (
 // answers the tables' rows as they are; a QIDO-RS search, at each level,
 // also matches each row again.
 func TestADateRangeFindsNoRowWithoutADate(t *testing.T) {
+	t.Parallel()
 	made := testkit.SearchFiles(t, filepath.Join("..", "receive", "testdata"), 1)
 	dateless := testkit.DatelessSearchFile(t, filepath.Join("..", "receive", "testdata"))
 	files := [][]byte{dateless.Bytes}

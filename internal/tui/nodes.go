@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -188,7 +190,7 @@ func nodePane(c *ctx, l listScreen, sel *row, tenant string) []string {
 		}
 		return paneCard(c, l.paneRoom(c), n.name(), []pair{{"State", "disabled: this " + kind + " is switched off"},
 			{"Where", output.Dash(nodeWhere(n))},
-			{"Next", "press s to switch it on, after which t tries it or enter shows its settings"}})
+			{"Next", "tab then switch on or off turns it on, after which t tries it or enter shows its settings"}})
 	}
 	if n.receiver != nil {
 		return receiverPane(c, l, &inner)
@@ -249,7 +251,7 @@ func newNodeList(c *ctx, tenant string) (screen, tea.Cmd) {
 		{key: "s", help: "switch on or off", needsRow: true, need: v1.Role_ROLE_ADMIN, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			n, _ := ref.(nodeRef)
 			if n.node != nil {
-				return say("a node has no switch: it is asked only when you press Q or R; remove it with d to stop using it")
+				return say("a node has no switch: it is asked only when you choose query or retrieve (tab); remove it with d to stop using it")
 			}
 			// A masked key may switch a receiver but not a sender: where the
 			// archive sends is a person's choice.

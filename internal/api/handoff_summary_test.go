@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -28,6 +30,7 @@ import (
 // reclaim (the import's own check: a record past the generation the export
 // holds).
 func TestAnExportWhoseSummaryMayHaveGoneOutIsGivenBackPastIt(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	if o := call(f.as(local).storages.CreateStorage, &v1.CreateStorageRequest{Tenant: "lab1", Storage: dirStorage("main", "fast", "main")}); o.err != nil {
 		t.Fatal(o.err)

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 import (
@@ -16,13 +18,15 @@ import (
 func (a *app) newGrant() *cobra.Command {
 	return group("grant", "Give a key a role on a tenant or on the installation, and take it back",
 		`A grant gives one key one role on one scope: a tenant, or the installation. A
-key holds at most one grant per scope, and a role includes the roles below it:
-reader, writer, operator, admin. The writer role is not given on the
+key holds at most one grant per scope. The writer role is not given on the
 installation. Setting, changing and removing a grant need the admin role on the
 installation, or on the tenant the grant is on: a tenant's admin gives its own
 tenant's grants at reader, writer or operator, and never on its own key, never
 on a key that is admin there, and never the admin role itself. The server
-decides each case and says why when it refuses.`,
+decides each case and says why when it refuses.
+
+`+rolesText+`
+A key made with no role can do nothing until a grant gives it one.`,
 		a.newGrantSet(), a.newGrantList(), a.newGrantUnset())
 }
 
@@ -62,13 +66,17 @@ a grant.`,
 			if err != nil {
 				return err
 			}
-			return messageOut(a, res, func(w io.Writer) error {
+			if err := messageOut(a, res, func(w io.Writer) error {
 				_, err := fmt.Fprintf(w, "key %s now holds %s on %s (before: %s)\n", output.Clean(args[0]), roleText(res.GetGrant().GetRole()), output.Clean(scopeText(res.GetGrant().GetScope())), roleBefore(res.GetPreviousRole()))
 				return err
-			})
+			}); err != nil {
+				return err
+			}
+			a.next(nextAfterGrant())
+			return nil
 		}),
 	}
-	cmd.Flags().StringVar(&role, "role", "", "the role to give: reader, writer, operator or admin (required)")
+	cmd.Flags().StringVar(&role, "role", "", "the role to give: reader, writer, operator or admin; what each allows is in nopacs help roles (required)")
 	_ = cmd.MarkFlagRequired("role")
 	_ = cmd.RegisterFlagCompletionFunc("role", cobra.FixedCompletions(grantRoles, cobra.ShellCompDirectiveNoFileComp))
 	sc.add(cmd, "the role acts on")

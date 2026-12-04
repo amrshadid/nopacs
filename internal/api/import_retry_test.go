@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -58,6 +60,7 @@ func smallReceiver(name string) *v1.Receiver {
 // directory are refused as failed preconditions; the entry names the ended
 // job and the new one.
 func TestRetryImportJob(t *testing.T) {
+	t.Parallel()
 	f := newImportFixture(t)
 	f.runImports(t)
 	if err := os.WriteFile(filepath.Join(f.root, "proj1", "sess1", "big.bin"), make([]byte, 2048), 0o600); err != nil {
@@ -140,6 +143,7 @@ func TestRetryImportJob(t *testing.T) {
 // job that need no change of the tree: a job whose units have nothing to
 // walk again, and one still queued.
 func TestRetryImportJobRefusals(t *testing.T) {
+	t.Parallel()
 	f, id, _ := endedImport(t)
 	mustCall[*v1.CreateReceiverResponse](t, "add a disabled receiver", createReceiver("lab1", func() *v1.Receiver {
 		r := importReceiverMsg("off")
@@ -164,6 +168,7 @@ func TestRetryImportJobRefusals(t *testing.T) {
 // receiver's file and then failing every retried unit because the job kept no
 // map (a job reads the map it kept, never the receiver's file).
 func TestRetryImportJobReceiverGainsMap(t *testing.T) {
+	t.Parallel()
 	f := newImportFixture(t)
 	f.runImports(t)
 	if err := os.WriteFile(filepath.Join(f.root, "proj1", "sess1", "big.bin"), make([]byte, 2048), 0o600); err != nil {

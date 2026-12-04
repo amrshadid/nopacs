@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package place
 
 import (
@@ -123,9 +125,9 @@ func CheckDirectory(roots settings.DirectoryRoots, tenantName string, s tenant.S
 	if err != nil {
 		return Directory{}, err
 	}
-	if err := d.checkEmpty(); err != nil {
-		return Directory{}, err
-	}
+	// The other storages are looked at first: a directory that is not empty
+	// because it holds another storage's directory is told so, by that
+	// storage's name, not as "not empty".
 	mine := segments(d.Path())
 	for _, o := range others {
 		if o.Type != tenant.StorageDirectory || o.Name == s.Name {
@@ -141,8 +143,12 @@ func CheckDirectory(roots settings.DirectoryRoots, tenantName string, s tenant.S
 		}
 		other := filepath.Join(append([]string{real, tenantName}, tenant.DirectorySegments(o.Directory.Path)...)...)
 		if pathname.Nest(mine, segments(other)) {
-			return Directory{}, fault.New(fault.Precondition, "storage.directory: the directory is, contains or lies inside the directory of the storage "+o.Name)
+			return Directory{}, fault.New(fault.Precondition, "storage.directory: the directory is, contains or lies inside the directory of the storage "+o.Name+
+				"; give this storage a directory of its own with a path")
 		}
+	}
+	if err := d.checkEmpty(); err != nil {
+		return Directory{}, err
 	}
 	return d, nil
 }

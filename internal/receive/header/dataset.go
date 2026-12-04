@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package header
 
 import (
@@ -44,6 +46,9 @@ func (h *Header) FrameReader(file io.ReaderAt) (dataset.FrameReader, error) {
 // the stream as values are asked for (PS3.5 A.5). Nothing of a value
 // reaches the error's text.
 func (h *Header) Dataset(file io.ReaderAt) (ds *dataset.Dataset, source io.ReaderAt, littleEndian bool, err error) {
+	if err := h.whole(); err != nil {
+		return nil, nil, false, err
+	}
 	ds, source, err = h.file.GetDatasetWithValuesIn(file)
 	if err != nil {
 		return nil, nil, false, errors.New("header: the data set cannot be read with its values left in the file")

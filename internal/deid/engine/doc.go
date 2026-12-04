@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package engine de-identifies a DICOM data set by a profile: a pure
 // function from a data set, an expanded profile version and a tenant's
 // keys to the data set changed in place and a record of what was done to
@@ -103,7 +105,12 @@
 // of a vocabulary (Coding Scheme UID, Context Group Extension Creator
 // UID, Context UID, Mapping Resource UID: vocabularyUIDTags) that is not
 // registered is local, mostly the institution's own root, so it is
-// remapped even where the profile would keep it. A date is moved back by the
+// remapped even where the profile would keep it. Two UI attributes PS3.15
+// Table E.1-1 does not list name an instance or the equipment; when no
+// rule names them, they take the decision of their listed twin
+// (uidTwinTags): SOP Instance UID of Concatenation Source that of SOP
+// Instance UID, so it becomes the UID its source becomes, and
+// Creator-Version UID that of Device UID (E.1.1 item 5). A date is moved back by the
 // patient's shift, from 1 to the profile's most days, keyed by the
 // tenant's date key over the patient identity (the Patient ID with its
 // issuer, or with the reception's namespace, Reception.Namespace, when the

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package postgres
 
 import (
@@ -101,7 +103,7 @@ func TestShippedTenantMigrationsUnchanged(t *testing.T) {
 
 // shippedTenantBaseline is the SHA-256 of migrations/tenant/0001_baseline.sql
 // as this change ships it.
-const shippedTenantBaseline = "f4d13df0823e99c5b04fa277e0b435a86edb26b86902f52b2f509a427821ba4c"
+const shippedTenantBaseline = "23e29241c83a38677aeac57881e72c4687eace9a3134d3ec7a98f26b4c6da790"
 
 // TestTenantNotMigrated guards that a tenant store used before Migrate fails
 // as Unavailable with a message that says so, instead of a SQL error, and

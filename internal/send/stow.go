@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package send
 
 import (
@@ -13,6 +15,7 @@ import (
 
 	"github.com/amrshadid/go-dicom/dicomweb"
 
+	"github.com/amrshadid/nopacs/internal/blob"
 	"github.com/amrshadid/nopacs/internal/checkedread"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/tenant"
@@ -472,6 +475,11 @@ func (u *unitRun) stowRequest(peer *stowPeer, req []*item) *outcome {
 				r := refused(tenant.FailureDamagedInStorage, 0, detailDamaged)
 				x.res = &r
 				continue
+			case errors.Is(err, blob.ErrNotOnline):
+				// Held cold: listed, not tried again (dimse.go).
+				r := refused(tenant.FailureNotOnline, 0, detailNotOnline)
+				x.res = &r
+				continue
 			case err != nil:
 				storageErr = err
 				return nil, err
@@ -515,6 +523,7 @@ func (u *unitRun) stowRequest(peer *stowPeer, req []*item) *outcome {
 	for _, x := range opened {
 		if x.res != nil && (x.res.kind == resultSent || x.res.kind == resultWarned) {
 			x.res.superseded = u.supersededByReplace(x.in.SOPInstanceUID, x.rev)
+			x.res.revision = x.rev
 		}
 	}
 	return out

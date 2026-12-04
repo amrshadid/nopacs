@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -150,10 +152,18 @@ func (c *core) takenAway(ctx context.Context, scope access.Scope, name, value st
 		if err != nil {
 			return invalid("setting.value", err.Error())
 		}
+		was, err := c.values().SenderDestinations(ctx)
+		if err != nil {
+			return err
+		}
 		return c.eachSender(ctx, func(tenantName string, s tenant.Sender) error {
 			host, port, _ := senderEndpoint(s)
 			if next.Allowed(host, netip.Addr{}, port) != nil {
 				return precondition("the sender " + s.Name + " of the tenant " + tenantName + " uses a destination this value no longer allows; move or remove the sender first")
+			}
+			if kind := addressKindTakenAway(was, next, host, port); kind != "" {
+				return precondition("the sender " + s.Name + " of the tenant " + tenantName + " sends to a host name this value no longer lets resolve to a " +
+					kind + " address, where it may be connected now; move or remove the sender first")
 			}
 			return nil
 		})

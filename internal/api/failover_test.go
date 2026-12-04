@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -107,6 +109,7 @@ func (r *replicaFixture) instance(t *testing.T, size int64) (label.Path, tenant.
 // storages that served it: the replica, and the primary for what it still
 // served (the series' metadata file, the series' other instances).
 func TestReadsTurnToTheReplicaInStep(t *testing.T) {
+	t.Parallel()
 	r := newReplicaFixture(t)
 	big := largeFile(t, 5<<19, '5')
 	path, in := r.instance(t, int64(len(big)))
@@ -181,6 +184,7 @@ func TestReadsTurnToTheReplicaInStep(t *testing.T) {
 // the replica's row of the series is recorded damaged for the replicator to
 // copy again, and no wrong byte is passed as whole.
 func TestReplicaWithWrongBytesCutsTheDownload(t *testing.T) {
+	t.Parallel()
 	r := newReplicaFixture(t)
 	big := largeFile(t, 5<<19, '5')
 	path, in := r.instance(t, int64(len(big)))

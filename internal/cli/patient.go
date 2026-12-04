@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 import (
@@ -55,16 +57,29 @@ their size, when it was first archived and last changed. "catalog studies
 				return err
 			}
 			s := res.GetPatient()
+			var held string
+			var studies []*v1.Study
+			var more bool
+			if !a.opts.json {
+				held = coveringHold(ctx, c, cmd, args[0], s.GetLabel(), "")
+				studies, more, _ = studiesOf(ctx, c, cmd, args[0], s.GetLabel())
+			}
 			return messageOut(a, res, func(w io.Writer) error {
-				return output.Details(w, a.style(), []output.Pair{
-					{Label: "Patient", Value: s.GetLabel()},
-					{Label: "ID", Value: output.Dash(s.GetId())},
-					{Label: "Studies", Value: count(s.GetStudyCount())},
-					{Label: "Instances", Value: count(s.GetInstanceCount())},
-					{Label: "Size", Value: output.Human(s.GetSizeBytes())},
-					{Label: "Archived", Value: a.when(s.GetArchiveTime())},
-					{Label: "Updated", Value: a.when(s.GetUpdateTime())},
-				})
+				pairs := []output.Pair{{Label: "Patient", Value: s.GetLabel()}}
+				pairs = append(pairs, a.verboseOnly("ID", s.GetId())...)
+				pairs = append(pairs,
+					output.Pair{Label: "Studies", Value: count(s.GetStudyCount())},
+					output.Pair{Label: "Instances", Value: count(s.GetInstanceCount())},
+					output.Pair{Label: "Size", Value: output.Human(s.GetSizeBytes())},
+					output.Pair{Label: "Archived", Value: a.when(s.GetArchiveTime())},
+					output.Pair{Label: "Updated", Value: a.when(s.GetUpdateTime())})
+				if held != "" {
+					pairs = append(pairs, output.Pair{Label: "Held", Value: held})
+				}
+				if err := output.Details(w, a.style(), pairs); err != nil {
+					return err
+				}
+				return a.studiesTable(w, args[0], s.GetLabel(), studies, more)
 			})
 		}),
 	}
@@ -105,12 +120,18 @@ shows how it arrived.`,
 			}
 			s := res.GetStudy()
 			withheld := s.GetValuesWithheld()
+			var held string
+			var series []*v1.Series
+			var more bool
+			if !a.opts.json {
+				held = coveringHold(ctx, c, cmd, args[0], s.GetPatientLabel(), s.GetLabel())
+				series, more, _ = seriesOf(ctx, c, cmd, args[0], s.GetPatientLabel(), s.GetLabel())
+			}
 			return messageOut(a, res, func(w io.Writer) error {
-				return output.Details(w, a.style(), []output.Pair{
-					{Label: "Patient", Value: s.GetPatientLabel()},
-					{Label: "Study", Value: s.GetLabel()},
-					{Label: "ID", Value: output.Dash(s.GetId())},
-					{Label: "Patient id (archive)", Value: output.Dash(s.GetPatientId())},
+				pairs := []output.Pair{{Label: "Patient", Value: s.GetPatientLabel()}, {Label: "Study", Value: s.GetLabel()}}
+				pairs = append(pairs, a.verboseOnly("ID", s.GetId())...)
+				pairs = append(pairs, a.verboseOnly("Patient id (archive)", s.GetPatientId())...)
+				pairs = append(pairs, []output.Pair{
 					{Label: "Study UID", Value: output.Value(withheld, s.GetStudyInstanceUid())},
 					{Label: "Study date", Value: output.Value(withheld, s.GetStudyDate())},
 					{Label: "Modalities", Value: output.Value(withheld, strings.Join(s.GetModalities(), ", "))},
@@ -121,7 +142,14 @@ shows how it arrived.`,
 					{Label: "Receiver", Value: output.Dash(s.GetReceiver())},
 					{Label: "Archived", Value: a.when(s.GetArchiveTime())},
 					{Label: "Updated", Value: a.when(s.GetUpdateTime())},
-				})
+				}...)
+				if held != "" {
+					pairs = append(pairs, output.Pair{Label: "Held", Value: held})
+				}
+				if err := output.Details(w, a.style(), pairs); err != nil {
+					return err
+				}
+				return a.seriesTable(w, args[0], s.GetPatientLabel(), s.GetLabel(), series, more)
 			})
 		}),
 	}

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package receive
 
 import (
@@ -75,15 +77,22 @@ func (p *Pipeline) enqueue(ctx context.Context, w tenant.Work) error {
 	if _, _, err := p.store.EnqueueWork(ctx, w, p.now()); err != nil {
 		return err
 	}
+	p.due.note(w.Due)
 	p.wakeWorkers()
 	return nil
 }
 
 // worker is one of the pool's loops: it claims a unit of each kind in turn
-// and runs it, and waits for a poke or the poll interval when there is none.
+// and runs it, and waits for a poke, the earliest due time the pipeline
+// knows of, or its idle wait when there is none. The idle wait starts at
+// PollInterval and doubles at each look that finds nothing, up to
+// MaxPollInterval, so a quiet tenant's database is left alone long enough
+// for its idle connections to close; a claim or a poke sets it back.
 func (p *Pipeline) worker(owner string) {
 	defer p.wg.Done()
+	wait := p.cfg.PollInterval
 	for p.workCtx.Err() == nil {
+		p.due.reached(p.now())
 		did := false
 		for _, kind := range claimOrder {
 			if p.workCtx.Err() != nil {
@@ -101,18 +110,25 @@ func (p *Pipeline) worker(owner string) {
 				continue
 			}
 			did = true
+			// Another worker, perhaps deep in its idle wait, looks too:
+			// work found is often the first of a burst, and the pool takes
+			// it up together rather than one worker at a time.
+			p.wakeWorkers()
 			p.stepping.Add(1)
 			p.runUnit(c.Work)
 			p.stepping.Add(-1)
 		}
 		if did {
+			wait = p.cfg.PollInterval
 			continue
 		}
 		select {
 		case <-p.workCtx.Done():
 			return
 		case <-p.poke:
-		case <-p.cfg.Clock.After(p.cfg.PollInterval):
+			wait = p.cfg.PollInterval
+		case <-p.cfg.Clock.After(p.idleWait(wait)):
+			wait = min(2*wait, p.cfg.MaxPollInterval)
 		}
 	}
 }
@@ -173,9 +189,16 @@ func (p *Pipeline) runUnit(w tenant.Work) {
 	p.stats.StepsFailed.Add(1)
 	p.log.Warn("a step failed; it is tried again after its delay", "kind", w.Kind, "reception", w.ReceptionID,
 		"attempt", w.Attempt, "reason", safe(err))
-	if _, ferr := p.store.FailWork(context.WithoutCancel(ctx), w.Fence(), reasonText(err), p.now()); ferr != nil {
+	if failed, ferr := p.store.FailWork(context.WithoutCancel(ctx), w.Fence(), reasonText(err), p.now()); ferr != nil {
 		p.log.Warn("a failed attempt could not be recorded; its lease ends on its own", "kind", w.Kind, "reason", safe(ferr))
+		// Its lease ends at the latest a lease from now, when it is
+		// claimed again.
+		p.due.note(p.now().Add(p.cfg.Lease))
 	} else {
+		// Due again after its retry delay, unless it gave up.
+		if failed.State == tenant.WorkQueued {
+			p.due.note(failed.Due)
+		}
 		// A unit that gave up fails its reception in the same transaction,
 		// which writes an event.
 		p.wake()
@@ -249,6 +272,7 @@ func (p *Pipeline) complete(ctx context.Context, w tenant.Work, next *tenant.Wor
 		return err
 	}
 	if next != nil {
+		p.due.note(next.Due)
 		p.wakeWorkers()
 	}
 	return nil

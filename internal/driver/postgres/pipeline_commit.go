@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package postgres
 
 import (
@@ -108,7 +110,11 @@ func commitStudy(ctx context.Context, tx pgx.Tx, c tenant.SeriesCommit, receiver
 		// The study keeps what the routing chose for the reception that
 		// makes it, so every later arrival goes by the same choice, and
 		// the AE titles its first file came with, which a dry run of rules
-		// reads.
+		// reads. A later commit, even of a series held earlier, changes
+		// none of them: its metadata was written (or, refused with
+		// tenant.ErrCatalogIDsMoved, written again) with the study's
+		// receiver and route as the catalog holds them, so every series'
+		// metadata names this commit's and a rebuild derives the same.
 		var receptionRoute string
 		if _, err := findOne(ctx, tx, `SELECT route FROM receptions WHERE id = $1`, []any{c.ReceptionID}, &receptionRoute); err != nil {
 			return row, err

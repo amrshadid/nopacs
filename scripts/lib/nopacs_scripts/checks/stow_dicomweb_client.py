@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Check a tenant's STOW-RS service with dicomweb-client, hashlib and pydicom.
 
 Usage:

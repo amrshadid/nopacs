@@ -1,9 +1,12 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package registry
 
 import (
 	"context"
 	"crypto/subtle"
 	"errors"
+	"strconv"
 
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
@@ -71,6 +74,11 @@ type NewTenant struct {
 // there is nothing to write). A tenant of that name with another id, type or
 // address is Conflict. A repeat that cannot open the database records its
 // request as failed and leaves the row, which it did not write.
+//
+// A new tenant, one whose row does not exist yet, is refused as
+// Precondition before anything is written when its database location
+// already holds a database or one of its areas holds a file (CheckUnused):
+// what a removed tenant of the same name left is never taken over.
 func (r *Registry) Create(ctx context.Context, nt NewTenant, audit master.AuditEntry, by master.Actor) (master.Tenant, bool, error) {
 	if err := r.enter(); err != nil {
 		return master.Tenant{}, false, err
@@ -93,7 +101,8 @@ func (r *Registry) Create(ctx context.Context, nt NewTenant, audit master.AuditE
 	// an address the driver refuses never leaves a row behind. The driver's
 	// error is replaced by a fixed message of its kind: whatever it says,
 	// it was handed the address.
-	if _, err := drv.Location(nt.Name, nt.Address); err != nil {
+	loc, err := drv.Location(nt.Name, nt.Address)
+	if err != nil {
 		return master.Tenant{}, false, fault.New(fault.KindOf(err), "the database address is not one the database type "+nt.Driver+" takes")
 	}
 	audit = withDetails(audit, map[string]string{DetailDatabaseType: nt.Driver})
@@ -104,14 +113,19 @@ func (r *Registry) Create(ctx context.Context, nt NewTenant, audit master.AuditE
 	// The request's entry is written later, with a state change or a
 	// removal that add their details; it is checked now, at its largest, so
 	// nothing is written for an entry the master would refuse at the end.
-	if err := audit.ValidateWith(master.DetailOldState, master.DetailNewState, DetailUndone); err != nil {
+	if err := audit.ValidateWith(master.DetailOldState, master.DetailNewState, DetailUndone, DetailDiscarded); err != nil {
 		return master.Tenant{}, false, err
 	}
 	r.listing.RLock()
 	defer r.listing.RUnlock()
 	defer r.names.lock(nt.Name)()
+	// Held to the end, the undoing of a failure included: a creation of
+	// another name on the same database waits, so it neither finds the
+	// location free while this one migrates nor has its tables dropped
+	// when this one fails.
+	defer r.locations.lock(nt.Driver + "\x00" + loc)()
 
-	row, wrote, err := r.findOrWrite(ctx, nt, audit, by)
+	row, wrote, found, err := r.findOrWrite(ctx, nt, audit, by, drv)
 	if err != nil {
 		return master.Tenant{}, false, err
 	}
@@ -188,7 +202,7 @@ func (r *Registry) Create(ctx context.Context, nt NewTenant, audit master.AuditE
 		}
 		return master.Tenant{}, recorded, fault.New(kind, "the tenant's database cannot be used: "+v.reason)
 	}
-	recorded, err := r.undo(ctx, e, failed.WithDetails(DetailUndone, "true"))
+	recorded, err := r.undo(ctx, e, failed.WithDetails(DetailUndone, "true"), drv, nt.Address, found)
 	if err != nil {
 		return master.Tenant{}, false, fault.New(kind, "the tenant was not created, and its row could not be removed ("+
 			fault.Message(err)+"); it is "+string(v.state)+": "+v.reason)
@@ -204,21 +218,35 @@ func (r *Registry) Create(ctx context.Context, nt NewTenant, audit master.AuditE
 // returned. A row whose write returned an error but committed (the master
 // answered late) is found by reading the master again, so it is not left
 // behind unopened. The row is written by by, whom the master checks in the
-// same transaction; a refusal is returned as it is.
-func (r *Registry) findOrWrite(ctx context.Context, nt NewTenant, audit master.AuditEntry, by master.Actor) (master.Tenant, bool, error) {
+// same transaction; a refusal is returned as it is. Before a new row is
+// written, the tenant's database location (by drv) and its areas are
+// checked to hold nothing a tenant left (CheckUnused), and what the check
+// found is returned for the undoing of a creation that fails; a repeat,
+// whose row exists, is not checked, since its database is its own.
+func (r *Registry) findOrWrite(ctx context.Context, nt NewTenant, audit master.AuditEntry, by master.Actor, drv Driver) (master.Tenant, bool, Found, error) {
 	row, err := r.cfg.Master.TenantByName(ctx, nt.Name)
 	switch {
 	case err == nil:
 		if err := r.repeat(row, nt); err != nil {
-			return master.Tenant{}, false, err
+			return master.Tenant{}, false, Found{}, err
 		}
-		return row, false, nil
+		return row, false, Found{}, nil
 	case fault.KindOf(err) != fault.NotFound:
-		return master.Tenant{}, false, err
+		return master.Tenant{}, false, Found{}, err
+	}
+	var areas []Area
+	if r.cfg.Areas != nil {
+		areas = r.cfg.Areas(nt.Name)
+	}
+	cctx, cancel := context.WithTimeout(ctx, r.cfg.OpenTimeout)
+	found, err := CheckUnused(cctx, drv, nt.Name, nt.Address, areas)
+	cancel()
+	if err != nil {
+		return master.Tenant{}, false, Found{}, err
 	}
 	sealed, err := r.cfg.Keys.Seal(addressContext(nt.ID), []byte(nt.Address))
 	if err != nil {
-		return master.Tenant{}, false, err
+		return master.Tenant{}, false, Found{}, err
 	}
 	row = master.Tenant{
 		ID:            nt.ID,
@@ -244,28 +272,28 @@ func (r *Registry) findOrWrite(ctx context.Context, nt NewTenant, audit master.A
 	}
 	werr := r.cfg.Master.CreateTenant(ctx, row, started, by)
 	if werr == nil {
-		return row, true, nil
+		return row, true, found, nil
 	}
 	if _, refused := master.RefusalOf(werr); refused {
 		// Refused before anything was written: there is no row to find.
-		return master.Tenant{}, false, werr
+		return master.Tenant{}, false, Found{}, werr
 	}
 	existing, rerr := r.cfg.Master.TenantByName(ctx, nt.Name)
 	if rerr != nil {
-		return master.Tenant{}, false, werr
+		return master.Tenant{}, false, Found{}, werr
 	}
 	if fault.KindOf(werr) == fault.Conflict {
 		// Another creation of the same name wrote first.
 		if err := r.repeat(existing, nt); err != nil {
-			return master.Tenant{}, false, err
+			return master.Tenant{}, false, Found{}, err
 		}
-		return existing, false, nil
+		return existing, false, Found{}, nil
 	}
 	if existing.ID == nt.ID {
 		// The write committed although the call failed: this call wrote it.
-		return existing, true, nil
+		return existing, true, found, nil
 	}
-	return master.Tenant{}, false, werr
+	return master.Tenant{}, false, Found{}, werr
 }
 
 // repeat returns nil when row is the tenant nt asks for, so a creation that
@@ -319,7 +347,14 @@ func (r *Registry) recordRequest(ctx context.Context, audit master.AuditEntry) e
 // recorded alone. It reports whether the request's entry was written. The
 // caller holds e.op. On another error the entry stays registered, as the
 // master still has its row.
-func (r *Registry) undo(ctx context.Context, e *entry, failed master.AuditEntry) (bool, error) {
+//
+// Before the row goes, what the creation made at the tenant's location is
+// removed (discard), and the entry's detail discarded says whether it was:
+// the location held no tenant's database when the creation began (found),
+// so nothing a tenant used is removed, and a retry of the name is not
+// refused over the remains of this attempt.
+func (r *Registry) undo(ctx context.Context, e *entry, failed master.AuditEntry, drv Driver, address string, found Found) (bool, error) {
+	failed = failed.WithDetails(DetailDiscarded, strconv.FormatBool(r.discard(e, drv, address, found)))
 	recorded := true
 	err := r.cfg.Master.DeleteTenant(ctx, e.id, failed, master.Server())
 	switch {
@@ -338,6 +373,37 @@ func (r *Registry) undo(ctx context.Context, e *entry, failed master.AuditEntry)
 	r.unregister(e)
 	r.retireLocked(e)
 	return recorded, nil
+}
+
+// discard closes the store of a creation that failed, if it is open, and has
+// the driver remove what the creation made at the tenant's location,
+// keeping what was there when found was taken; the driver removes nothing
+// that another tenant claimed or that was there before. It reports whether
+// that was done. It is
+// not done while an open that outlived its deadline is still running, since
+// that open may still be writing there; the failure is logged, and a retry
+// of the name is then refused until a person moves the remains aside. The
+// caller holds e.op.
+func (r *Registry) discard(e *entry, drv Driver, address string, found Found) bool {
+	if found.Occupied {
+		return false
+	}
+	if e.opening.Load() {
+		r.log.Warn("a failed creation's database is left in place: its open is still running", "tenant", e.name)
+		return false
+	}
+	if err := e.closeStore(); err != nil {
+		r.log.Warn("a failed creation's database did not close cleanly", "tenant", e.name, "message", fault.Message(err))
+	}
+	e.view.Store(&view{state: master.StateUnreachable, reason: "the creation failed and is being undone", since: r.cfg.Now()})
+	ctx, cancel := context.WithTimeout(r.ctx, r.cfg.OpenTimeout)
+	defer cancel()
+	if err := drv.Discard(ctx, e.id, e.name, address, found.Before); err != nil {
+		r.log.Warn("a failed creation's database could not be removed", "tenant", e.name,
+			"kind", fault.KindOf(err).String(), "message", fault.Message(err))
+		return false
+	}
+	return true
 }
 
 // fitAuditReason cuts a text to the length an audit entry's reason may have.

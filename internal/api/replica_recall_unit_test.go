@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -53,6 +55,7 @@ func (s *stateRecalls) RequestRecalls(_ context.Context, a tenant.RecallAsk) (te
 // with the first ask, the call records nothing more, and the objects and
 // bytes answered are both those it asked for, not the plan's.
 func TestConfirmedRecallIsAlwaysRecorded(t *testing.T) {
+	t.Parallel()
 	objs := []tenant.StoredObject{{Storage: "cold", Key: "data/a.dcm", Size: 10}, {Storage: "cold", Key: "data/b.dcm", Size: 32}}
 	plan := recallPlan{storages: []recallStorage{{name: "cold", days: 3}}, askObjects: 2, askBytes: 42, path: label.Path{Patient: "pat-01"}}
 	entry := master.AuditEntry{ID: "e1"}

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tenant
 
 import (
@@ -84,6 +86,11 @@ const (
 	// withdrawn is not undone by the next send; "correction" names the
 	// delete it matched.
 	QuarantineWasDeleted QuarantineReason = "was_deleted"
+	// QuarantineRecordRefused is a file whose received row the database
+	// refused as not valid, which no retry changes: it is held, its bytes
+	// kept, rather than tried again every retry interval for ever. A
+	// release runs it through the pipeline again.
+	QuarantineRecordRefused QuarantineReason = "record_refused"
 )
 
 // DeidCauses are the causes a deid_failed record names: the
@@ -205,6 +212,7 @@ var reasonDetails = map[QuarantineReason]map[string]func(string) bool{
 	QuarantineUnrouted:         {"cause": oneOf(UnroutedCauses...), "route": isName},
 	QuarantineRepairsDamaged:   {"finding": func(v string) bool { return master.ValidateID("finding id", v) == nil }},
 	QuarantineWasDeleted:       {"correction": func(v string) bool { return ValidateCorrectionID(v) == nil }},
+	QuarantineRecordRefused:    {},
 }
 
 // rawPlaces are where outside any element a residual value can be found,

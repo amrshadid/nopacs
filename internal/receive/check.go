@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package receive
 
 import (
@@ -108,18 +110,27 @@ func (p *Pipeline) check(ctx context.Context, l landed) (decision, error) {
 	if err != nil {
 		return decision{}, err
 	}
-	h, err := header.ReadWithin(f, size, p.headerLimit(ctx))
+	limit := p.headerLimit(ctx)
+	h, err := header.ReadOutline(f, size, limit)
 	_ = f.Close()
 	var nd *header.NotDICOMError
 	var big *header.TooLargeError
 	if errors.As(err, &big) {
-		// A header past the bound is held with its bytes kept, never
-		// thrown away: it is often a file worth a person's look (an
-		// enhanced multi-frame object with very many frames, PS3.3
-		// C.7.6.16), released once the installation raises
+		// A header whose outline does not fit (a top-level value, or a
+		// first item, past the bound) is held with its bytes kept, never
+		// thrown away, and released once the installation raises
 		// receiver.header-limit. The bound it was read within is in the
 		// details.
 		return holdAtReceive(l, tenant.QuarantineHeaderTooLarge, map[string]string{"limit": strconv.FormatInt(big.Limit, 10)}, nil), nil
+	}
+	if err == nil && h.Outline() && (deidentifies || !rcv.Routing.IsZero()) {
+		// A header past the bound whose outline fits (an enhanced
+		// multi-frame object with very many frames, PS3.3 C.7.6.16) is
+		// archived as received from its outline. De-identification and a
+		// routing condition read the whole data set, which is not held
+		// past the bound, so at such a receiver it is held as before,
+		// released once the bound is raised.
+		return holdAtReceive(l, tenant.QuarantineHeaderTooLarge, map[string]string{"limit": strconv.FormatInt(limit, 10)}, nil), nil
 	}
 	if errors.As(err, &nd) {
 		return holdAtReceive(l, tenant.QuarantineNotDICOM, map[string]string{"offset": strconv.FormatInt(nd.Offset, 10)}, nil), nil

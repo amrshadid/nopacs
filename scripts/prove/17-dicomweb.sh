@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # Sourced by scripts/prove/run.sh, in the order it gives: the checks of
 # section "17. DICOMweb with dicomweb-client, STOW-RS included", made
 # by scripts/prove/reading.py (dicomweb) on the reading

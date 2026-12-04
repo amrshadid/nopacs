@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -13,8 +15,8 @@ import (
 
 // This file builds the screens of a tenant's holds: the list, one hold with
 // the key that releases it, and the steps that place one: what it covers
-// (picked from the catalog), a summary of what that is counted from the
-// catalog, and only then the hold.
+// (picked from the catalog), a summary of what that is, counted by the
+// server, and only then the hold.
 
 // newHoldList makes the list of a tenant's holds, newest first. a places a
 // hold and r releases the one under the cursor, each after asking; a server
@@ -124,7 +126,7 @@ func newHoldForm(c *ctx, tenant, target string) screen {
 		base: base{c.newID()}, heading: heading, verb: "summarize", topic: topicHolds, refusal: true, fields: fields,
 		intro: []string{
 			"A hold stops a delete, a purge and a retention disposal of what it covers, now and for what arrives under it later, until it is released.",
-			"The next screen counts what it covers from the catalog. Nothing is held until you choose to there.",
+			"The next screen shows what it covers, as the server counts it. Nothing is held until you choose to there.",
 		},
 	}
 	f.cmdOf = func(f formScreen) string {
@@ -208,40 +210,54 @@ func holdCommand(tenant string, refs []string, whole bool) string {
 	return cmd + " --reason TEXT"
 }
 
-// holdSummaryMsg is what the hold would cover, counted here from the catalog:
-// one row for each target, and the totals.
+// holdSummaryMsg is what the hold would cover as the server counted it: one
+// row for each target, and the totals.
 type holdSummaryMsg struct {
 	tenant, reason string
 	refs           []string
 	targets        []*v1.HoldTarget
 	whole          bool
 	rows           [][]string
+	series         int64
 	instances      int64
 	bytes          int64
 }
 
-// holdSummary counts what a hold covers from the catalog: each target's
-// studies, instances and bytes. The server counts nothing for a hold, so the
-// summary says it was counted here.
+// holdSummary asks the server what a hold covers, a placing with validate_only
+// for each target: its series, instances and bytes, which place nothing.
 func holdSummary(c *ctx, owner int, tenant string, refs []string, targets []*v1.HoldTarget, reason string, whole bool) tea.Cmd {
 	cl := c.client
 	return c.call(owner, func(ctx context.Context) tea.Msg {
 		m := holdSummaryMsg{tenant: tenant, reason: reason, refs: refs, targets: targets, whole: whole}
-		if whole {
-			return m
-		}
-		m.rows = [][]string{{"TARGET", "LEVEL", "STUDIES", "INSTANCES", "SIZE"}}
+		m.rows = [][]string{{"TARGET", "LEVEL", "SERIES", "INSTANCES", "SIZE"}}
 		for i, t := range targets {
-			studies, instances, bytes, level, err := holdCovers(ctx, cl, tenant, t)
+			res, err := client.Call(ctx, cl, "hold place", func(ctx context.Context) (*v1.PlaceHoldResponse, error) {
+				return cl.Retention.PlaceHold(ctx, &v1.PlaceHoldRequest{Tenant: tenant, Target: t, Reason: reason, ValidateOnly: true})
+			})
 			if err != nil {
 				return failMsg{err}
 			}
-			m.instances += instances
-			m.bytes += bytes
-			m.rows = append(m.rows, []string{refs[i], level, num(studies), num(instances), sizeText(bytes)})
+			p := res.GetPreview()
+			m.series += p.GetSeries()
+			m.instances += p.GetInstances()
+			m.bytes += p.GetBytes()
+			m.rows = append(m.rows, []string{refs[i], holdLevel(t), num(p.GetSeries()), num(p.GetInstances()), sizeText(p.GetBytes())})
 		}
 		return m
 	})
+}
+
+// holdLevel is the level a hold target is at, in words.
+func holdLevel(t *v1.HoldTarget) string {
+	switch {
+	case t.GetWholeTenant():
+		return "tenant"
+	case t.GetSeriesLabel() != "":
+		return "series"
+	case t.GetStudyLabel() != "":
+		return "study"
+	}
+	return "patient"
 }
 
 // holdCovers reads what one hold target covers from the catalog: its studies,
@@ -266,7 +282,7 @@ func holdCovers(ctx context.Context, cl *client.Client, tenant string, t *v1.Hol
 }
 
 // holdSummaryScreen is the summary of a hold before it is placed: what it
-// covers, counted from the catalog. s places it, e goes back to the values,
+// covers, counted by the server. s places it, e goes back to the values,
 // x leaves, and nothing is held until s.
 type holdSummaryScreen struct {
 	detailScreen
@@ -303,14 +319,16 @@ func newHoldSummary(c *ctx, m holdSummaryMsg, form formScreen) screen {
 }
 
 // holdSummaryPanels are the panels of the summary: why, what is covered as
-// a plan counted here, and what a hold does.
+// the server counted it, and what a hold does.
 func holdSummaryPanels(c *ctx, m holdSummaryMsg) []panelSpec {
-	plan := planView{computedHere: true, notes: []string{"a hold stops a delete, a purge and a retention disposal of what it covers, and covers what arrives under it later"}}
+	plan := planView{notes: []string{"a hold stops a delete, a purge and a retention disposal of what it covers, and covers what arrives under it later"}}
 	if m.whole {
-		plan.notes = append([]string{"every study of the tenant, those archived later too; the catalog is not counted for it"}, plan.notes...)
-	} else {
-		plan.counts = []planCount{{"Holds placed", int64(len(m.targets)), "one for each target"}, {"Instances covered", m.instances, ""}}
-		plan.bytes, plan.hasBytes, plan.sample = m.bytes, true, m.rows
+		plan.notes = append([]string{"every study of the tenant, those archived later too; the counts are what is archived now"}, plan.notes...)
+	}
+	plan.counts = []planCount{{"Holds placed", int64(len(m.targets)), "one for each target"}, {"Series covered", m.series, ""}, {"Instances covered", m.instances, ""}}
+	plan.bytes, plan.hasBytes = m.bytes, true
+	if !m.whole {
+		plan.sample = m.rows
 	}
 	return []panelSpec{
 		rowsPanel(c, "The hold", []pair{{"Reason", m.reason}}),
@@ -393,7 +411,9 @@ func newReleaseHold(c *ctx, tenant, id string) screen {
 // the study and series when they apply. It is the admin's, as placing a hold is.
 func holdAction(tenant string, ref func(any) []string) action {
 	return action{key: "H", help: "hold", needsRow: true, need: v1.Role_ROLE_ADMIN, do: func(c *ctx, _ screen, r any) tea.Cmd {
-		return push(newHoldRowsForm(c, tenant, strings.Join(ref(r), "/")), nil)
+		target := strings.Join(ref(r), "/")
+		return settledFlow(c, tenant, "Hold "+clean(target), "nopacs hold place "+clean(tenant)+" "+clean(target)+" --reason TEXT",
+			func(c *ctx) screen { return newHoldRowsForm(c, tenant, target) })
 	}}
 }
 

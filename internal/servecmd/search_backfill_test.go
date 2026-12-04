@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package servecmd
 
 import (
@@ -237,7 +239,7 @@ func TestSearchBackfillFillsAnArchiveAndResumesAfterARestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	loop := &tenantSearchFills{w: r.w, name: "lab", st: r.db, log: slog.New(slog.DiscardHandler)}
-	if err := loop.once(r.ctx); err != nil {
+	if _, err := loop.once(r.ctx); err != nil {
 		t.Fatal(err)
 	}
 	second, err := r.db.SearchBackfillJob(r.ctx, "sb-2")

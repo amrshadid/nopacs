@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package record
 
 // Alone returns the state a correction is taken in from its record alone,

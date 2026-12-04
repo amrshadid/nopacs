@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package registry
 
 import (
@@ -40,6 +42,56 @@ type Driver interface {
 	// written. The registry replaces its error with a fixed message of the
 	// same kind.
 	Location(name, address string) (string, error)
+	// Occupied says what is at the tenant's location, as Found's fields
+	// say: whether it already holds a tenant's database (a SQLite file that
+	// is not empty or has a -wal file, a Postgres schema that holds a
+	// tenant's tables), where more closely, and what else is there. Create
+	// and an import ask it before anything is written and refuse the
+	// tenant when it holds one, since removing a tenant leaves its database
+	// where it is and a new tenant of the same name must never take that
+	// over. An error is a location that cannot be checked, of the same
+	// kinds as Open's.
+	// The driver's record of what was at the location (before) is its own,
+	// read only by its Discard. It is a list of words, not a type, so the
+	// drivers need not import this package.
+	Occupied(ctx context.Context, name, address string) (occupied bool, where string, before []string, err error)
+	// Discard removes what the creation of the tenant whose id is id made at
+	// its location, which Occupied found free before it began, keeping what
+	// was there then (before, Occupied's record): Create calls it when the
+	// creation fails, after the store is closed, so a failure after the open
+	// does not leave a database that refuses every later creation of the
+	// name. It removes nothing, and returns an error, when the location no
+	// longer is where before says or holds what another tenant made there:
+	// a database another creation claimed in the meantime is never dropped,
+	// nor anything that was there before (an operator's link, a file).
+	Discard(ctx context.Context, id, name, address string, before []string) error
+}
+
+// Found is what Driver.Occupied found at a tenant's location, as CheckUnused
+// returns it.
+type Found struct {
+	// Occupied is whether the location already holds a tenant's database.
+	Occupied bool
+	// Where names the place more closely than Driver.Location does, for a
+	// refusal to say (a Postgres schema, "schema lab1"); empty when the
+	// location says it all.
+	Where string
+	// Before is the driver's record of what the location held (Occupied's
+	// before), which Discard keeps.
+	Before []string
+}
+
+// Area is a directory the server keeps for a tenant by its name beside its
+// database, which removing the tenant leaves as it is.
+type Area struct {
+	// Dir is the directory.
+	Dir string
+	// Holds says what a file there is, as a refusal names it ("files a
+	// removed tenant of that name received or quarantined").
+	Holds string
+	// Note is what a refusal adds after asking for the files to be moved
+	// aside; may be empty.
+	Note string
 }
 
 // StateChangeInterval is the shortest time between two writes to the master
@@ -75,6 +127,11 @@ const (
 	// DetailUndone, on a failed creation's request entry, is "true": the row
 	// the creation wrote was removed again.
 	DetailUndone = "undone"
+	// DetailDiscarded, on a failed creation's request entry, is "true" when
+	// what the creation made at the tenant's location (its SQLite file, the
+	// tables it made in its Postgres schema) was removed with its row, and
+	// "false" when it was left in place.
+	DetailDiscarded = "discarded"
 	// ActorSystem is the value of DetailActor on the registry's entries.
 	ActorSystem = "system"
 )
@@ -121,6 +178,13 @@ type Config struct {
 	// database is closed, so what runs for the tenant elsewhere (its
 	// sends) can stop at once. It must not block or call the registry.
 	Unregistered func(name string)
+	// Areas, when not nil, returns the directories the server keeps for a
+	// tenant by its name beside its database (its incoming area, its TLS
+	// files). Removing a tenant leaves them as they are, like its
+	// database, so Create refuses a new tenant while one of them holds a
+	// file, as it does while the database's location is occupied
+	// (CheckUnused). It must not block or call the registry.
+	Areas func(name string) []Area
 }
 
 // State is a tenant's state as the registry sees it now.
@@ -165,7 +229,12 @@ type Registry struct {
 	// registering of the tenant. listing is held for writing while Start or
 	// a reconciliation reads the tenants and registers them, and for reading
 	// by Create and Remove, so neither changes a tenant between the two.
-	names       nameLocks
+	names nameLocks
+	// locations serializes the creations of tenants whose databases are at
+	// one location (the database type and Driver.Location), taken after
+	// the name's lock: two names on one address would otherwise both find
+	// it free, and the one that fails would undo what the other made.
+	locations   nameLocks
 	listing     sync.RWMutex
 	reconciling atomic.Bool
 
@@ -216,6 +285,7 @@ type entry struct {
 	writtenReason string             // and its reason
 	lastWrite     time.Time          // when the registry last wrote it
 	lastKind      fault.Kind         // the kind of the last failure to open
+	lastCheck     time.Time          // when the store last answered an open or a ping
 	removed       bool
 	// holdWrite is set by Create while it opens the tenant: the state write
 	// that settles the creation is its own, with the request's entry.

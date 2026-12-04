@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package sqlkit
 
 import (
@@ -38,11 +40,15 @@ func oweHoldRecords(ctx context.Context, tx SendingTx, holds heldSet) error {
 	return nil
 }
 
-// holdsAfterAttach owes, in an attach's transaction after the replica is
-// recorded as one, the records of every active hold whose target has data
-// on its primary to the new replica (oweHoldRecords): the records were put
-// only on the storages the target touched when the hold was placed.
-func holdsAfterAttach(ctx context.Context, tx SendingTx) error {
+// holdsOnNewStorage owes, in the transaction that adds a storage or
+// attaches a replica, once it is recorded, the records of every active
+// hold that now reaches it (oweHoldRecords): a whole-tenant hold reaches
+// every storage, and a hold whose target has data on a primary reaches its
+// new replica, while the records were put only on the storages the hold
+// reached when it was placed. Both callers hold the configuration's lock,
+// which a hold's placing takes too, so a hold placed beside them either
+// sees the storage or is seen by it.
+func holdsOnNewStorage(ctx context.Context, tx SendingTx) error {
 	holds, err := activeHolds(ctx, tx)
 	if err != nil || len(holds) == 0 {
 		return err

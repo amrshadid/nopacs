@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli_test
 
 import (
@@ -91,5 +93,12 @@ func TestUnreachablePeersExitNine(t *testing.T) {
 	res = r.run("webhook", "test", "lab1", "quiet")
 	if res.code != 9 || !strings.Contains(res.stdout, "could not be reached in time") || strings.Contains(res.stdout, "refused") {
 		t.Errorf("a webhook test of an endpoint that does not answer: %+v, want exit 9 saying so", res)
+	}
+
+	// A webhook add or change tried first, at a destination the
+	// installation's rules do not allow, exits 5 like the sender test, not 1.
+	res = r.run("webhook", "create", "lab1", "barred", "https://hooks.lab.example/forbidden", "--test-only")
+	if res.code != 5 || !strings.Contains(res.stdout, "webhook.destinations allows") {
+		t.Errorf("a webhook test-only of a destination the installation does not allow: %+v, want exit 5 saying why", res)
 	}
 }

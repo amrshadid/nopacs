@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package newfile writes a file a person named that must never replace one:
 // an audit export or a backup, the evidence or the copy a person keeps
 // outside the server. What is written goes to a temporary beside the name,

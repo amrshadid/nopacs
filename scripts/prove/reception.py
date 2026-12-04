@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """The proof of reception, from outside the binary.
 
 The work is in nopacs_scripts.sections.reception; this file only starts it.

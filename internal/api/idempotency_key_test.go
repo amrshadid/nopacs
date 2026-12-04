@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -62,6 +64,7 @@ func (k keyedCase) check(t *testing.T) {
 // makes nothing more; another request under the key is refused; another
 // key makes its own.
 func TestCreatesAnswerTheirIdempotencyKey(t *testing.T) {
+	t.Parallel()
 	t.Run("CreateStorage", func(t *testing.T) {
 		f := newPlaceFixture(t)
 		mk := func(key, name string) func(clients) outcome {

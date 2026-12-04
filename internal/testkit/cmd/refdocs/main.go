@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Command refdocs writes the reference pages of docs/reference from the code
 // that defines what they list: the settings catalog, the command trees, the
 // error kinds and codes, the event types of the contract, the metrics a

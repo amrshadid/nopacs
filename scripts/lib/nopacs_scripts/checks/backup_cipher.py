@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Check NoPACs' backup file format against Python's standard library and
 the cryptography package.
 

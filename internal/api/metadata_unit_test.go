@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -32,6 +34,7 @@ func answer(in sidecar.Instance, ts string) string {
 // little endian (PS3.5 7.1), trailing padding is left out, and the other
 // members are kept as they are.
 func TestDatasetFromSidecarPlacesPixelData(t *testing.T) {
+	t.Parallel()
 	const set = `{"00100010":{"vr":"PN","Value":[{"Alphabetic":"A^B"}]},"00280010":{"vr":"US","Value":[64]},"7FE00010":{"vr":"OW"},"FFFCFFFC":{"vr":"OB","InlineBinary":"AAAA"}}`
 	for _, c := range []struct{ ts, want string }{
 		{"1.2.840.10008.1.2.1", `u?1012,4088`},
@@ -53,6 +56,7 @@ func TestDatasetFromSidecarPlacesPixelData(t *testing.T) {
 // register, and a line without a data set each return nothing, so the
 // instance's file is read.
 func TestDatasetFromSidecarSendsWhatItCannotSettleToTheFile(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat("x", 17<<10)
 	for name, c := range map[string]struct{ set, ts string }{
 		"a skipped binary":    {`{"7FE00010":{"vr":"OW"},"7FDF1001":{"vr":"OB"}}`, "1.2.840.10008.1.2.1"},
@@ -106,6 +110,7 @@ func reencoded(t *testing.T, in sidecar.Instance, ts string) string {
 // white space, a second value after the first) is answered with the same
 // members and values, or not at all when encoding/json would not.
 func TestDatasetFromSidecarIsWhatEncodingJSONWrites(t *testing.T) {
+	t.Parallel()
 	names, err := filepath.Glob(filepath.Join("..", "receive", "testdata", "*.dcm"))
 	if err != nil || len(names) < 10 {
 		t.Fatalf("the corpus: %d files, %v", len(names), err)

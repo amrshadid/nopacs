@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The group of the proof of keeping the archive whole that says what a
 client can rely on when a stored object is damaged: two 64 MiB synthetic
 instances, one with a byte flipped near its start and one at its end, read

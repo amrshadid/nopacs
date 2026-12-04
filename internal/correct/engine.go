@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package correct
 
 import (
@@ -20,6 +22,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/secret"
 	"github.com/amrshadid/nopacs/internal/tenant"
+	"github.com/amrshadid/nopacs/internal/tenantkey"
 )
 
 // Config is what an Engine needs.
@@ -211,6 +214,9 @@ type Engine struct {
 	// failed delete and how long it waited last (batchBackoff): pacing,
 	// not state, so a restart starts each afresh.
 	batchWaits map[string]batchWait
+	// manifestKey keeps the tenant's manifest key once read
+	// (sealManifest).
+	manifestKey tenantkey.Cache
 }
 
 // seams are the points a test changes the engine at.
@@ -381,6 +387,10 @@ func recordOf(c tenant.Correction, seriesList []tenant.CorrectionSeries, storage
 	if c.State.Published() || c.State == record.StateUndone {
 		r.CommittedAt, r.PurgeAfter = c.CommitTime, c.PurgeAfter
 	}
+	if !c.TargetIDs.IsZero() {
+		r.TargetIDs = &record.CatalogIDs{Patient: c.TargetIDs.Patient, Study: c.TargetIDs.Study, Series: c.TargetIDs.Series}
+	}
+	r.ToID = c.ToID
 	for _, s := range seriesList {
 		r.Series = append(r.Series, record.Series{Patient: s.Path.Patient, Study: s.Path.Study, Series: s.Path.Series,
 			StudyUID: s.StudyUID, SeriesUID: s.SeriesUID})

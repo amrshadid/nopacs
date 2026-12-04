@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """The sections of scripts/prove/run.sh that read the archive, from outside.
 
 The work is in nopacs_scripts.sections.reading; this file only starts it.

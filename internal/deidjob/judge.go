@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package deidjob
 
 import (
@@ -37,6 +39,7 @@ const (
 	detailUndecidable   = "undecidable: a rule's condition reads what the archive no longer says"
 	detailDamaged       = "its bytes on the storage are not what was archived"
 	detailMissing       = "its file is missing from the storage"
+	detailNotOnline     = "not judged: its file is held in a tier the storage cannot read at once; recall it, then run the job again"
 	detailDeleted       = "not judged: a correction deleted it after the job was made"
 	detailAsReceived    = "archived as received: it records no profile version"
 	detailUndecided     = "depends on a lookup table, which a dry run never reads"
@@ -103,6 +106,10 @@ type judge struct {
 	// base profile read for the unit: what a re-run's new lines record.
 	sums map[tenant.ProfileRef]string
 	base tenant.ProfileRef
+	// devices are the devices a pixel re-run read of the series it met, by
+	// archived Series Instance UID, opened with uidKey (keptDevice); nil
+	// for a series that keeps none.
+	devices map[string]*engine.Device
 }
 
 // throwawayKeys makes three random keys of the unit's own, never a
@@ -244,6 +251,8 @@ func (j *judge) judgeFile(ctx context.Context, in tenant.SeriesInstance, file []
 		err = j.check(ctx, in, file, h, herr, facts, &v)
 	case j.mode.Rerun():
 		err = j.rerun(ctx, in, file, facts, &v)
+	case j.mode == tenant.DeidRerunPixels:
+		err = j.rerunPixels(ctx, in, file, facts, &v)
 	default:
 		err = j.dryRun(ctx, in, file, facts, &v)
 	}

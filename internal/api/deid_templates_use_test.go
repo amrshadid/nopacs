@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -15,6 +17,7 @@ import (
 // with it; a version without such a rule, and one no receiver runs, are
 // not; with no such receiver the list is empty.
 func TestListPixelTemplatesSaysWhereTheyAreInForce(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	mustCall[*v1.CreateStorageResponse](t, "add main", createStorage("lab1", dirStorage("main", "fast", "main"))(f.as(local)))
 	storeVersion(t, f.env, "us", testkit.PixelTemplateProfile())
@@ -48,6 +51,7 @@ func TestListPixelTemplatesSaysWhereTheyAreInForce(t *testing.T) {
 // receiver that de-identifies, although the receiver's own profile has no
 // pixel rule, since a reception stacks the base's pixel rules under it.
 func TestListPixelTemplatesCountsTheBase(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	mustCall[*v1.CreateStorageResponse](t, "add main", createStorage("lab1", dirStorage("main", "fast", "main"))(f.as(local)))
 	storeVersion(t, f.env, "base", testkit.PixelTemplateProfile())

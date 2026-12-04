@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tenanttest
 
 import (
@@ -46,6 +48,8 @@ func runPipeline(t *testing.T, open OpenPipeline) {
 		{"WorklistSteps", testWorklistSteps},
 		{"MPPS", testMPPS},
 		{"MPPSStuckDoNotStarve", testMPPSStuckDoNotStarve},
+		{"MPPSExpired", testMPPSExpired},
+		{"MPPSGrouped", testMPPSGrouped},
 		{"Commitments", testCommitments},
 		{"CommitmentsEndWithTheirReceiver", testCommitmentsEndWithTheirReceiver},
 		{"CommitmentBounds", testCommitmentBounds},
@@ -119,6 +123,7 @@ func runPipeline(t *testing.T, open OpenPipeline) {
 		{"CatalogValuesFilled", testCatalogValuesFilled},
 		{"CatalogTotals", testCatalogTotals},
 		{"CatalogLargest", testCatalogLargest},
+		{"StorageSeriesCount", testStorageSeriesCount},
 		{"CatalogOriginals", testCatalogOriginals},
 		{"CatalogOriginalsOmitted", testCatalogOriginalsOmitted},
 		{"SearchMatchesRouting", testSearchMatchesRouting},

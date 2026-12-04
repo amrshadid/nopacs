@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package fault
 
 // The reasons: the fixed words the API contract names for a case inside a
@@ -32,8 +34,6 @@ const (
 	ReasonRelabeled = "RELABELED"
 	// ReasonMerged is a lookup by the id of a patient a merge absorbed.
 	ReasonMerged = "MERGED"
-	// ReasonTenantRestoring is a tenant being reconciled after a restore.
-	ReasonTenantRestoring = "TENANT_RESTORING"
 	// ReasonNotOnline is an object its storage holds in a tier it cannot
 	// read at once, with no copy in step online elsewhere.
 	ReasonNotOnline = "NOT_ONLINE"
@@ -52,6 +52,10 @@ const (
 	// ReasonIdempotencyKeyReused is a create whose idempotency key the same
 	// caller gave the same method with another request within the window.
 	ReasonIdempotencyKeyReused = "IDEMPOTENCY_KEY_REUSED"
+	// ReasonTenantDataLeft is a tenant's creation or import refused because
+	// its database location, incoming area or TLS directory still holds what
+	// a removed tenant of the same name (or another tenant) left there.
+	ReasonTenantDataLeft = "TENANT_DATA_LEFT"
 )
 
 // Case is one entry of the table of reasons: the reason, the one kind it is
@@ -77,13 +81,13 @@ var cases = [...]Case{
 	{ReasonNotDue, Precondition, nil},
 	{ReasonRelabeled, NotFound, []string{"correction", "to_label"}},
 	{ReasonMerged, NotFound, []string{"correction", "into_id"}},
-	{ReasonTenantRestoring, Unavailable, nil},
 	{ReasonNotOnline, Unavailable, []string{"recall_state"}},
 	{ReasonStorageSwitching, Unavailable, nil},
 	{ReasonCursorExpired, OutOfRange, nil},
 	{ReasonHistoryChanged, OutOfRange, nil},
 	{ReasonStaleETag, Aborted, nil},
 	{ReasonIdempotencyKeyReused, Precondition, nil},
+	{ReasonTenantDataLeft, Precondition, nil},
 }
 
 // Cases returns every reason of the table, in its order. The slice is a

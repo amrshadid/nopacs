@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Downloads the public files the proof of kinds of imaging uses, checks each
 against its SHA-256 pin, and builds the files no public source has.
 

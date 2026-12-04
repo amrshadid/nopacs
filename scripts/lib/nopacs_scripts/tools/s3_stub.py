@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """An archive tier for the proofs: a proxy in front of a real S3 server that
 makes chosen keys behave as S3 does for an object in an archive storage class
 (GLACIER, DEEP_ARCHIVE), and a control port to drive it.

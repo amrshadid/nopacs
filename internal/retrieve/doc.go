@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package retrieve runs a retrieve job: whole studies pulled in from one of
 // a tenant's nodes, one unit per study, at most the node's max associations
 // at once.

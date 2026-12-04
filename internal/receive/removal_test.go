@@ -1,8 +1,12 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package receive
 
 import (
 	"context"
+	"crypto/sha256"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -159,8 +163,20 @@ const (
 
 // relabelOrDelete is a database that answers two corrections of its own
 // (corrDelete a delete, corrRelabel a relabel) and the real store's
-// answer for any other id.
-type relabelOrDelete struct{ tenant.Pipeline }
+// answer for any other id, and answers that corrDelete cleared the paths in
+// withdrawn.
+type relabelOrDelete struct {
+	tenant.Pipeline
+	withdrawn *sync.Map
+}
+
+func (s relabelOrDelete) WithdrawnPath(ctx context.Context, id, path string) (bool, error) {
+	if id == corrDelete {
+		_, ok := s.withdrawn.Load(path)
+		return ok, nil
+	}
+	return s.Pipeline.WithdrawnPath(ctx, id, path)
+}
 
 func (s relabelOrDelete) Correction(ctx context.Context, id string) (tenant.Correction, error) {
 	switch id {
@@ -212,14 +228,56 @@ func TestARejectedRemovalNeverDeletesAnotherFilesBytes(t *testing.T) {
 	}
 }
 
+// TestADeidentifiedRejectedRemovalComparesItsKeyedSum guards the removal of
+// a rejected file's bytes held at a receiver that de-identifies: its record
+// keeps the keyed checksum of the bytes, so bytes of the record's size but
+// not its checksum are left, and the bytes whose keyed checksum is the
+// record's are removed.
+func TestADeidentifiedRejectedRemovalComparesItsKeyedSum(t *testing.T) {
+	e := newEnv(t, envOptions{deid: &deidOptions{asReceived: true}})
+	hold := func(id, body, summed string) string {
+		path := e.landOrphan(body)
+		q := tenant.QuarantinedFile{ID: id, Reason: tenant.QuarantineNotDICOM, Details: map[string]string{"offset": "128"},
+			Receiver: "dimse", Caller: tenant.Caller{CallingAETitle: "SCANNER1", Address: "192.0.2.7:51234"},
+			Size: int64(len(body)), SHA256: keyedSum(testDeidKeys, sha256.Sum256([]byte(summed))), Incoming: path,
+			ContentKept: true, Quarantined: e.p.now(), Deidentified: true}
+		if _, err := e.store.HoldFiles(e.ctx, []tenant.QuarantinedFile{q}, nil); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.store.RejectQuarantined(e.ctx, id, "a stray file", e.p.now(), e.audit(), nil); err != nil {
+			t.Fatal(err)
+		}
+		w, err := QueueRemoval(e.ctx, e.store, RejectedRemoval(id, path), e.p.now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.p.WakeWork()
+		e.waitFor("the removal unit to end", time.Second, e.removalDone(w))
+		return path
+	}
+	other := hold("q-other", "bytes put in their place", "bytes that were rejected")
+	if got, err := e.readIncoming(other); err != nil || string(got) != "bytes put in their place" {
+		t.Fatalf("bytes of the record's size but not its checksum after its removal: %q %v", got, err)
+	}
+	own := hold("q-own", "bytes that were rejected", "bytes that were rejected")
+	if _, _, err := e.p.area.Open(own); fault.KindOf(err) != fault.NotFound {
+		t.Fatalf("the rejected bytes after their removal: %v, want gone", err)
+	}
+}
+
 // TestAWithdrawnRemovalDeletesOnlyWhatNoRecordKeeps guards the removal after
 // a purged delete: a correction that is not a delete, one that is not there,
-// and a path a live quarantine record still keeps each delete nothing; a
-// delete correction and a path no row keeps delete the bytes.
+// a path a live quarantine record still keeps, and a path no row keeps that
+// the delete did not clear each delete nothing; a delete correction and a
+// path it cleared that no row keeps delete the bytes.
 func TestAWithdrawnRemovalDeletesOnlyWhatNoRecordKeeps(t *testing.T) {
-	e := newEnv(t, envOptions{db: func(p tenant.Pipeline) tenant.Pipeline { return relabelOrDelete{p} }})
+	withdrawn := &sync.Map{}
+	e := newEnv(t, envOptions{db: func(p tenant.Pipeline) tenant.Pipeline { return relabelOrDelete{p, withdrawn} }})
 	live := e.heldRecord("a held file")
 	orphan := e.landOrphan("bytes no row names")
+	stray := e.landOrphan("bytes no delete cleared")
+	withdrawn.Store(orphan, true)
+	withdrawn.Store(live.Incoming, true)
 	var units []tenant.Work
 	queue := func(r Removal) {
 		w, err := QueueRemoval(e.ctx, e.store, r, e.p.now())
@@ -231,12 +289,16 @@ func TestAWithdrawnRemovalDeletesOnlyWhatNoRecordKeeps(t *testing.T) {
 	queue(WithdrawnRemoval(corrRelabel, orphan))
 	queue(WithdrawnRemoval(corrNone, orphan))
 	queue(WithdrawnRemoval(corrDelete, live.Incoming))
+	queue(WithdrawnRemoval(corrDelete, stray))
 	e.p.WakeWork()
 	for _, w := range units {
 		e.waitFor("a removal unit to end", time.Second, e.removalDone(w))
 	}
 	if _, _, err := e.p.area.Open(orphan); err != nil {
 		t.Fatalf("bytes were removed without a delete correction: %v", err)
+	}
+	if _, _, err := e.p.area.Open(stray); err != nil {
+		t.Fatalf("bytes the delete did not clear were removed for it: %v", err)
 	}
 	if got, err := e.readIncoming(live.Incoming); err != nil || string(got) != "a held file" {
 		t.Fatalf("a live record's bytes after a withdrawn removal: %q %v", got, err)

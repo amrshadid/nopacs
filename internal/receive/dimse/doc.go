@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package dimse is the DICOM listener of one receiver: an association
 // acceptor (PS3.8) on the receiver's port and address that admits the
 // callers the receiver lists, answers C-ECHO (PS3.4 Annex A), and hands the

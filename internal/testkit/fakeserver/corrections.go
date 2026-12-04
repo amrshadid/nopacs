@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package fakeserver
 
 import (
@@ -29,7 +31,22 @@ type corrections struct {
 	// batchItem, when set, shapes each item of a batch preview: a test gives a
 	// target holds, replicas or a retention minimum with it.
 	batchItem func(*v1.DeleteBatchItem)
-	next      int
+	// blocked are the ids of the corrections not ended that a delete of a
+	// patient meets, by tenant and patient (BlockDelete).
+	blocked map[string][]string
+	next    int
+}
+
+// BlockDelete makes the preview of a delete of the patient list the corrections
+// ids as blocking it, and the delete itself refuse, as the server does while a
+// correction on the target is not yet purged.
+func (s *Server) BlockDelete(tenant, patient string, ids ...string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.corr.blocked == nil {
+		s.corr.blocked = map[string][]string{}
+	}
+	s.corr.blocked[key(tenant, patient)] = ids
 }
 
 // correctionHandler is the fake's CorrectionService.
@@ -109,12 +126,15 @@ func (h correctionHandler) Delete(_ context.Context, req *v1.DeleteRequest) (*v1
 	counts := &v1.CorrectionCounts{Patients: 1, Studies: 1, Series: 1, Instances: 1, Bytes: 1024}
 	prev := &v1.DeletePreview{Counts: counts, Storages: []string{"main"}, Confirm: tokenOf(t), PurgeTime: timestamppb.New(s.now().AddDate(0, 0, 7)),
 		StoragePurges:  []*v1.StoragePurge{{Storage: "main", Expected: v1.ObjectDisposition_OBJECT_DISPOSITION_REMOVED, Why: "directory"}},
-		HeldAfterPurge: []string{t.GetPatientLabel()}}
+		HeldAfterPurge: []string{t.GetPatientLabel()}, BlockedByCorrections: s.corr.blocked[key(req.GetTenant(), t.GetPatientLabel())]}
 	if req.GetValidateOnly() {
 		return &v1.DeleteResponse{Preview: prev}, nil
 	}
+	if len(prev.GetBlockedByCorrections()) > 0 {
+		return nil, fault.New(fault.Precondition, "a correction on the target is prepared or not yet purged: "+strings.Join(prev.GetBlockedByCorrections(), ", "))
+	}
 	if req.GetConfirm() != tokenOf(t) {
-		return nil, fault.New(fault.Precondition, "the confirm token does not match what the delete would now remove")
+		return nil, fault.New(fault.Precondition, "the confirm token is not one this server's preview gave, or the target changed since")
 	}
 	c := s.newCorrection(req.GetTenant(), &v1.Correction{Kind: v1.CorrectionKind_CORRECTION_KIND_DELETE, State: v1.CorrectionState_CORRECTION_STATE_COMMITTED,
 		Target: t, Reason: req.GetReason(), Counts: counts, CommitTime: timestamppb.New(s.now()), PurgeTime: prev.GetPurgeTime(),

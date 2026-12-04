@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tenant
 
 import (
@@ -420,6 +422,11 @@ type Pipeline interface {
 	// holds its content. Bytes a row keeps belong to it, whatever asked for
 	// their removal.
 	IncomingNamed(ctx context.Context, path string) (bool, error)
+	// WithdrawnPath reports whether the purging delete correctionID cleared
+	// the row that kept the bytes at the incoming path (ClearWithdrawn
+	// records each path it returns, in the transaction that clears it):
+	// bytes are removed for a delete only when that delete let them go.
+	WithdrawnPath(ctx context.Context, correctionID, path string) (bool, error)
 
 	// EnqueueWork queues a unit of work, due at w.Due, and returns it with
 	// created true; or, when w.UniqueKey is set and a unit with that key is

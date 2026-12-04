@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -106,7 +108,7 @@ func TestSealVerifyFailureIsNoVerdict(t *testing.T) {
 		t.Errorf("an answer that does not go forward is not drawn as a failure:\n%s", out)
 	}
 
-	for _, k := range []string{"ctrl+r", "v"} {
+	for _, k := range []string{"ctrl+r"} {
 		again, cmd := failed.update(c, keyMsg(k))
 		if cmd == nil || !strings.Contains(strings.Join(again.view(c), "\n"), "verifying") {
 			t.Errorf("%s after a failure did not verify again", k)

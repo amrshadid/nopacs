@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: "If you use NoPACs in your work, please cite it as below."
+title: NoPACs
+type: software
+authors:
+  - family-names: Shadid
+    given-names: Amr
+repository-code: "https://github.com/amrshadid/nopacs"
+license: Apache-2.0
+abstract: "NoPACs is a medical imaging archive that receives DICOM, de-identifies it, routes it to a storage, catalogs it as patient, study and series, and serves it through an API with keys."

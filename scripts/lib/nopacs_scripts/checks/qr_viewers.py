@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Check a DIMSE receiver's Query/Retrieve service against what desktop
 viewers send: Horos, Weasis, 3D Slicer (its classic dialog and its visual
 browser) and RadiAnt, each identifier and negotiation as the viewer makes
@@ -22,8 +23,8 @@ selection) and as 3D Slicer does (with it), must bring each instance in
 that syntax with the pixels pydicom decodes from the stored file: the same
 SHA-256 of pixel_array for the lossless ones, within a tolerance for the
 lossy one, decoded by another decoder. An instance in a syntax the archive
-does not decode (JPEG 2000 Part 2, JPEG XL) must be listed failed; the
-corpus has none, which is printed as a SKIP line. What the archive does not
+does not decode (a video syntax) must be listed failed; a corpus with none
+is printed as a SKIP line. What the archive does not
 do is printed as a LIMIT line, with what happened, never as a pass.
 
 Exit status 0 when every check agrees; each difference is printed.
@@ -60,9 +61,14 @@ EXPLICIT_LE = "1.2.840.10008.1.2.1"
 COMPRESSED = [("MR_small_RLE.dcm", True), ("SC_rgb_jpeg_gdcm.dcm", True), ("MR_small_jp2klossless.dcm", True),
               ("JPEG2000.dcm", False)]
 LOSSY_TOLERANCE = 2
-# The syntaxes the archive does not decode: JPEG 2000 Part 2 and JPEG XL.
-UNDECODED = {"1.2.840.10008.1.2.4.92", "1.2.840.10008.1.2.4.93", "1.2.840.10008.1.2.4.110",
-             "1.2.840.10008.1.2.4.111", "1.2.840.10008.1.2.4.112"}
+# The syntaxes the archive does not decode: the video syntaxes, MPEG-2,
+# MPEG-4 AVC/H.264 and HEVC/H.265, fragmentable or not (PS3.5 A.4.5 to A.4.7).
+UNDECODED = {"1.2.840.10008.1.2.4.100", "1.2.840.10008.1.2.4.100.1", "1.2.840.10008.1.2.4.101",
+             "1.2.840.10008.1.2.4.101.1", "1.2.840.10008.1.2.4.102", "1.2.840.10008.1.2.4.102.1",
+             "1.2.840.10008.1.2.4.103", "1.2.840.10008.1.2.4.103.1", "1.2.840.10008.1.2.4.104",
+             "1.2.840.10008.1.2.4.104.1", "1.2.840.10008.1.2.4.105", "1.2.840.10008.1.2.4.105.1",
+             "1.2.840.10008.1.2.4.106", "1.2.840.10008.1.2.4.106.1", "1.2.840.10008.1.2.4.107",
+             "1.2.840.10008.1.2.4.108"}
 
 HOROS_STUDY = dict(SpecificCharacterSet="ISO_IR 100", PatientName="", PatientID="", AccessionNumber="", PatientBirthDate="",
                    StudyDescription="", StudyDate="", StudyTime="", StudyInstanceUID="", StudyID="",
@@ -492,12 +498,12 @@ def send_study(spec, study, made, what, check):
 
 
 def undecoded_study(spec, check):
-    """An instance in a syntax the archive does not decode (JPEG 2000 Part 2,
-    JPEG XL), got by a C-GET offering Explicit VR Little Endian only, is not
-    sent and is listed failed, the C-GET ending A702. Without such a file in
-    the corpus, a SKIP line says so."""
+    """An instance in a syntax the archive does not decode (a video syntax),
+    got by a C-GET offering Explicit VR Little Endian only, is not sent and
+    is listed failed, the C-GET ending A702. Without such a file in the
+    corpus, a SKIP line says so."""
     name = undecoded_corpus_file(spec["corpus"])
-    what = "an instance in JPEG 2000 Part 2 or JPEG XL is listed failed"
+    what = "an instance in a video syntax is listed failed"
     if name is None:
         print("%-70s SKIP %s" % (what, "the corpus has no file in a syntax the archive does not decode"))
         return

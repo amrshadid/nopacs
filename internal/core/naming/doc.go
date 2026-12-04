@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package naming is a receiver's naming rule: how the patient, study and
 // series labels of a new series are made from the attributes of its first file.
 //

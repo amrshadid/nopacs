@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package receive
 
 import (
@@ -120,71 +122,24 @@ func ruleOf(rcv tenant.Receiver) (*naming.Rule, error) {
 	return rule, nil
 }
 
-// withIdentity returns rec carrying the file's patient identity read from
-// its header h under the namespace ns (naming.ReadPatientIdentity), the
-// same read the naming rule makes the patient label from, so the engine
-// shifts and hashes by the identity the label is of
-// (engine.Reception.IdentityGiven). A header with no identity it can read
-// gives an empty key, and the engine refuses every action that needs one.
-func withIdentity(rec engine.Reception, h *header.Header, ns string) engine.Reception {
+// withIdentity returns rec carrying the patient identity read from a
+// under the namespace ns (naming.ReadPatientIdentity), the same read the
+// naming rule makes the patient label from, so the engine shifts and
+// hashes by the identity the label is of (engine.Reception.IdentityGiven):
+// a file's header, or the reading of it studyIdentity chose. Attributes
+// with no identity it can read give an empty key, and the engine refuses
+// every action that needs one.
+func withIdentity(rec engine.Reception, a naming.Attributes, ns string) engine.Reception {
 	rec.IdentityGiven, rec.Identity, rec.Namespace = true, "", ns
-	if id, err := naming.ReadPatientIdentity(h, ns); err == nil {
+	if id, err := naming.ReadPatientIdentity(a, ns); err == nil {
 		rec.Identity = string(id.Key())
 	}
 	return rec
 }
 
-// patientMismatch is the deid_failed cause of a file whose own patient
-// label is not its study's patient (patientAgrees).
+// patientMismatch is the deid_failed cause of a file whose patient is not
+// its study's patient (studyIdentity).
 const patientMismatch = "patient_mismatch"
-
-// patientAgrees holds a file a receiver de-identifies unless the patient
-// label the receiver's rule makes from the file itself is the patient its
-// study is filed under (path.Patient), or the patient a chain of
-// committed relabels moved that label to. The study's patient was named
-// from one file of the study, or by an earlier arrival, and the engine
-// shifts and hashes each file by its own patient identity: a file whose
-// identity is another (an issuer one file has and another lacks, another
-// Patient ID) would put dates moved by two offsets, and two patients'
-// files, under one patient. It fails closed: such a file is held,
-// deid_failed with cause patient_mismatch; a file whose own label cannot
-// be made is held bad_label with its fault. A release runs the check again.
-// It returns the reason and details of the hold, or "" when the file
-// agrees.
-func (p *Pipeline) patientAgrees(ctx context.Context, rcv tenant.Receiver, path label.Path, f tenant.ReceivedFile, h *header.Header) (tenant.QuarantineReason, map[string]string, error) {
-	rule, err := ruleOf(rcv)
-	if err != nil {
-		return "", nil, err
-	}
-	var parts map[string]string
-	if len(rule.GivenParts()) > 0 {
-		if parts, _, err = p.store.ArrivalParts(ctx, f.ReceptionID, f.SOPInstanceUID, f.SHA256); err != nil {
-			return "", nil, err
-		}
-	}
-	own, err := rule.PatientWithParts(h, parts, p.cfg.Hasher)
-	if err != nil {
-		lf, err := labelFaultOf(err)
-		if err != nil {
-			return "", nil, err
-		}
-		return tenant.QuarantineBadLabel, lf.details(), nil
-	}
-	if own == path.Patient {
-		return "", nil, nil
-	}
-	// A patient a committed relabel renamed keeps its patient's files:
-	// their own label is the one it had (tenant.RelabelPointers, which
-	// follows only patient relabels for a patient's labels).
-	moved, ok, err := p.store.RelabeledTo(ctx, label.Path{Patient: own})
-	if err != nil {
-		return "", nil, err
-	}
-	if ok && moved.To.Patient == path.Patient {
-		return "", nil, nil
-	}
-	return tenant.QuarantineDeidFailed, map[string]string{"cause": patientMismatch}, nil
-}
 
 // labelFault is why a file's labels could not be made: the level, the
 // attribute when it is one a quarantine record may name, and the fault
@@ -274,14 +229,16 @@ func labelFaultOf(err error) (*labelFault, error) {
 }
 
 // readHeader reads the header of a file in the incoming area, within the
-// bound the check that recorded it read it within or a raised one.
+// header bound, as its outline when the whole is past it (ReadOutline): a
+// naming rule reads the top level and first items only, as the check that
+// recorded the file did.
 func (p *Pipeline) readHeader(ctx context.Context, path string) (*header.Header, error) {
 	f, size, err := p.area.Open(path)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = f.Close() }()
-	h, err := header.ReadWithin(f, size, p.headerLimit(ctx))
+	h, err := header.ReadOutline(f, size, p.headerLimit(ctx))
 	if err != nil {
 		return nil, fault.Wrap(fault.Internal, err, "a recorded file's header cannot be read")
 	}

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -15,6 +17,7 @@ import (
 // installation's ListSettings, and no answer, line of the log or audit
 // entry holds a path for them.
 func TestRootPathsAreTheInstallations(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	f.setSetting(installation(), settings.StorageDirectoryRoots, "fast="+f.root+"\nslow="+f.dir+"/slow")
 	get := func(c caller, scope *v1.Scope) string {

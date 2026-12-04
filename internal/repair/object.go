@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package repair
 
 import (
@@ -12,6 +14,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/core/layout"
 	"github.com/amrshadid/nopacs/internal/core/manifest"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/interrupt"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -156,6 +159,7 @@ func (u *run) finish(f tenant.ScrubFinding, t target, from string, found measure
 			u.release(stored.ID)
 		}
 	}()
+	interrupt.At("repair", "object", "recorded")
 	kind := AlreadyGood
 	if put {
 		kind = Repaired
@@ -167,6 +171,7 @@ func (u *run) finish(f tenant.ScrubFinding, t target, from string, found measure
 			}
 			return Outcome{Finding: f.ID, Kind: Retry, Reason: out}, nil
 		}
+		interrupt.At("repair", "object", "put")
 	} else if !made {
 		// Recorded by an earlier attempt of this job, whose put landed
 		// before its end was written.
@@ -179,6 +184,9 @@ func (u *run) finish(f tenant.ScrubFinding, t target, from string, found measure
 	done, err := u.r.cfg.DB.CompleteRepair(ctx, &u.fence, stored.ID, u.r.cfg.Now(), audit)
 	cancel()
 	ended = err == nil
+	if ended {
+		interrupt.At("repair", "object", "completed")
+	}
 	switch {
 	case errors.Is(err, tenant.ErrLeaseLost):
 		return u.retry(f, "", err)

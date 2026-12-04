@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The steps of the proof of de-identification that judge rules beyond the
 bases: pixel rules filling a band in every frame, JPEG comment segments
 removed, routing by calling AE title to two storages under two versions,

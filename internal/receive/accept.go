@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package receive
 
 import (
@@ -174,6 +176,12 @@ func (p *Pipeline) conflictOf(ctx context.Context, d decision) Conflict {
 	}
 	switch got[0].Kind {
 	case tenant.DifferentFile:
+		if p.sameAsCatalog(ctx, f) {
+			// The same instance under another File Meta Information or
+			// lossless transfer syntax: the archive step counts it a
+			// duplicate (sameAsHeld), so the source is told nothing.
+			return ConflictNone
+		}
 		return ConflictDifferentFile
 	case tenant.UIDElsewhere:
 		return ConflictUIDElsewhere

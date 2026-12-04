@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -26,6 +28,7 @@ import (
 // its value. A tenant's network rule is refused to a masked tenant admin
 // too, and a setting outside these classes stays the key's to change.
 func TestMaskedInstallationAdminChangesNoTrustOrTransportSetting(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	masked, _ := f.maskedKey(onInstallation(master.RoleAdmin))
 	maskedLab, _ := f.maskedKey(f.onTenant("lab1", master.RoleAdmin))
@@ -63,6 +66,7 @@ func TestMaskedInstallationAdminChangesNoTrustOrTransportSetting(t *testing.T) {
 		{"download.direct", "true", access.MessageMaskedDestination},
 		{"audit.retention", "90d", record},
 		{"audit.seal-interval", "1d", record},
+		{"audit.reads", "counted", record},
 		{"delete.grace", "0d", record},
 		{"events.retention", "1d", record},
 		{"key.default-lifetime", "3650d", trust},

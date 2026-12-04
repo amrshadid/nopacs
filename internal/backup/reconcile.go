@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package backup
 
 import (
@@ -233,8 +235,9 @@ type ownerClaim struct {
 	// one for a restore, the exporting one for an import; "" is
 	// installation. A record that names from but another installation's
 	// is read as it is, since only its writer can check its MAC: the
-	// export's own file, authenticated by the transfer key, says which
-	// owner and generation it held.
+	// export's own file says which owner and generation it held, and the
+	// transfer key it opens with proves only that its holder made or
+	// passed it on, not which installation did.
 	from string
 	// what names the file the held generation comes from, for the refusal:
 	// "the backup" or "the export".

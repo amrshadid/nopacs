@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -129,7 +131,7 @@ func newRetrieveForm(c *ctx, tenant, first string, uids []string, set choiceSet)
 		}
 		switch {
 		case len(studyUIDs) == 0:
-			return nil, fault.New(fault.Invalid, "name at least one study: mark rows in a query and press R, or type Study Instance UIDs")
+			return nil, fault.New(fault.Invalid, "name at least one study: mark rows in a query and choose retrieve, or type Study Instance UIDs")
 		case len(studyUIDs) > maxRetrieveStudies:
 			return nil, fault.New(fault.Invalid, "a retrieve names at most 1000 studies")
 		case f.valueOf(lblRReason) == "":
@@ -156,7 +158,7 @@ func newRetrieveForm(c *ctx, tenant, first string, uids []string, set choiceSet)
 			return f, nil, false
 		}
 		js, cmd := newJobDetail(c, tenant, m.job)
-		note := "job " + m.job + " pulls " + studiesWords(int(m.studyUIDs)) + " from node " + clean(m.node) + "; R shows the report"
+		note := "job " + m.job + " pulls " + studiesWords(int(m.studyUIDs)) + " from node " + clean(m.node) + "; choose report to see it"
 		return f, tea.Batch(func() tea.Msg { return replaceMsg{s: js, cmd: cmd} }, say(note)), true
 	}
 	return f

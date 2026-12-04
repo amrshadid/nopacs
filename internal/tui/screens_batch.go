@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -43,8 +45,15 @@ func markAction(tenant string, ref func(any) []string) action {
 // marked in the catalog.
 func batchAction(tenant string) action {
 	return action{key: "b", help: "batch delete", plain: true, do: func(c *ctx, _ screen, _ any) tea.Cmd {
-		return push(newBatchForm(c, tenant), nil)
+		return newBatchFlow(c, tenant)
 	}}
+}
+
+// newBatchFlow opens the batch delete form, after a selection that leaves
+// parts out is written as the references that remain.
+func newBatchFlow(c *ctx, tenant string) tea.Cmd {
+	return settledFlow(c, tenant, "Delete a batch in "+clean(tenant), "nopacs correction delete-batch "+clean(tenant)+" --reason TEXT TARGET...",
+		func(c *ctx) screen { return newBatchForm(c, tenant) })
 }
 
 // newBatchForm asks why the rows marked in the catalog are deleted, or which

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 import (
@@ -56,13 +58,17 @@ holds it. Name it as <patient>/<study>/<series> after the tenant.`, a.newSeriesS
 
 // seriesDetails lists a series' catalog row as labeled values.
 func (a *app) seriesDetails(s *v1.Series) []output.Pair {
-	return []output.Pair{
+	pairs := []output.Pair{
 		{Label: "Patient", Value: s.GetPatientLabel()},
 		{Label: "Study", Value: s.GetStudyLabel()},
 		{Label: "Series", Value: s.GetLabel()},
-		{Label: "ID", Value: output.Dash(s.GetId())},
-		{Label: "Study id (archive)", Value: output.Dash(s.GetStudyId())},
-		{Label: "Patient id (archive)", Value: output.Dash(s.GetPatientId())},
+	}
+	// The archive's ids are for a script that keeps them; a person names
+	// things by their labels, so the ids wait for --verbose.
+	pairs = append(pairs, a.verboseOnly("ID", s.GetId())...)
+	pairs = append(pairs, a.verboseOnly("Study id (archive)", s.GetStudyId())...)
+	pairs = append(pairs, a.verboseOnly("Patient id (archive)", s.GetPatientId())...)
+	return append(pairs, []output.Pair{
 		{Label: "Series UID", Value: output.Value(s.GetValuesWithheld(), s.GetSeriesInstanceUid())},
 		{Label: "Modality", Value: output.Value(s.GetValuesWithheld(), s.GetModality())},
 		{Label: "Series number", Value: seriesNumber(s)},
@@ -74,7 +80,7 @@ func (a *app) seriesDetails(s *v1.Series) []output.Pair {
 		{Label: "Receiver", Value: output.Dash(s.GetReceiver())},
 		{Label: "Archived", Value: a.when(s.GetArchiveTime())},
 		{Label: "Updated", Value: a.when(s.GetUpdateTime())},
-	}
+	}...)
 }
 
 // instanceJSON is one instance of "series show --metadata --json": its DICOM

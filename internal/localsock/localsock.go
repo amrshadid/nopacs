@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package localsock holds the one rule about the path of the server's local
 // socket that the server, its init command and the command line all apply,
 // so each says the same thing about a data directory whose path is too long.

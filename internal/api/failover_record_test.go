@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -72,6 +74,7 @@ func (r *replicaFixture) lastEntry(t *testing.T, method string) master.AuditEntr
 // in step, and an instance the replica served before it is served after it
 // as well.
 func TestMissingMetadataFileKeepsTheReplicaServing(t *testing.T) {
+	t.Parallel()
 	r := newReplicaFixture(t)
 	big := largeFile(t, 5<<19, '5')
 	path, in := r.instance(t, int64(len(big)))
@@ -113,6 +116,7 @@ func TestMissingMetadataFileKeepsTheReplicaServing(t *testing.T) {
 // The replica's right bytes are answered whole and byte for byte; its
 // wrong bytes cut the answer short and are recorded as its damage.
 func TestWholeRangeIsChecked(t *testing.T) {
+	t.Parallel()
 	r := newReplicaFixture(t)
 	big := largeFile(t, 5<<19, '5')
 	path, in := r.instance(t, int64(len(big)))
@@ -145,6 +149,7 @@ func TestWholeRangeIsChecked(t *testing.T) {
 // primary, GetInstanceMetadata and GetSeriesMetadata answer from the replica
 // in step, and each entry names the replica as having served it.
 func TestMetadataNamesTheStoragesThatServed(t *testing.T) {
+	t.Parallel()
 	r := newReplicaFixture(t)
 	big := largeFile(t, 5<<19, '5')
 	path, in := r.instance(t, int64(len(big)))
@@ -175,6 +180,7 @@ func TestMetadataNamesTheStoragesThatServed(t *testing.T) {
 // the primary's object is missing: the frame's bytes are those the primary
 // answered before, and the entry names the replica.
 func TestFramesTurnToTheReplica(t *testing.T) {
+	t.Parallel()
 	r := newReplicaFixture(t)
 	ctx := context.Background()
 	c := r.f.lab1Reader
@@ -214,6 +220,7 @@ func TestFramesTurnToTheReplica(t *testing.T) {
 // and records nothing either, since a storage not answering says nothing of
 // what it holds.
 func TestHeadAndAReplicaNotThereRecordNothing(t *testing.T) {
+	t.Parallel()
 	r := newReplicaFixture(t)
 	big := largeFile(t, 5<<19, '5')
 	path, in := r.instance(t, int64(len(big)))

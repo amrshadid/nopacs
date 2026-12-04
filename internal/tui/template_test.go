@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -201,6 +203,40 @@ func TestTemplateChangePreviewsThenSendsOneUpdateWithTheEtag(t *testing.T) {
 	}
 	if r.calls("CreatePixelTemplates") != 0 || r.calls("DeletePixelTemplate") != 0 {
 		t.Fatal("a change was made as a delete and a create")
+	}
+}
+
+// TestTemplateChangeSaysThatItChangedSinceItWasOpened guards the etag of a
+// template's change: another admin's change between the preview and the save
+// is refused, the screen says the template changed since it was opened and
+// offers no save anyway, and the stored template stays the other admin's.
+func TestTemplateChangeSaysThatItChangedSinceItWasOpened(t *testing.T) {
+	r := newRig(t, 120, 40, func(f *fakeserver.Server) {
+		templateSetup(f)
+		f.AddPixelTemplate("t000", &v1.PixelTemplate{Manufacturer: "ACME Imaging", Model: "Scan One", Rows: 480, Columns: 640, Station: "ST1",
+			Rectangles: []*v1.PixelRectangle{{X: 0, Y: 0, Width: 640, Height: 20}}})
+	})
+	withResearch(t, r)
+	r.key("enter", "enter", "z", "e", "e", "tab", "tab", "tab", "ctrl+u")
+	r.typeText("40")
+	r.key("enter", "enter")
+	r.key("n", "tab", "tab", "tab", "tab", "enter", "enter", "enter")
+	r.expect("Every sample fit")
+	listed, err := r.m.c.client.Deid.ListPixelTemplates(context.Background(), &v1.ListPixelTemplatesRequest{Tenant: "t000"})
+	if err != nil || len(listed.GetTemplates()) != 1 {
+		t.Fatalf("the template seeded: %v, %v", listed, err)
+	}
+	other := listed.GetTemplates()[0]
+	other.Rectangles = []*v1.PixelRectangle{{X: 0, Y: 0, Width: 640, Height: 60}}
+	if _, err := r.m.c.client.Deid.UpdatePixelTemplate(context.Background(), &v1.UpdatePixelTemplateRequest{Tenant: "t000", Template: other, Etag: other.GetEtag()}); err != nil {
+		t.Fatal(err)
+	}
+	r.key("enter")
+	r.expect("changed since you opened it")
+	r.refuse("Save anyway")
+	kept, err := r.m.c.client.Deid.ListPixelTemplates(context.Background(), &v1.ListPixelTemplatesRequest{Tenant: "t000"})
+	if err != nil || len(kept.GetTemplates()) != 1 || kept.GetTemplates()[0].GetRectangles()[0].GetHeight() != 60 {
+		t.Fatalf("the stored template is %v, %v; want the other admin's height 60", kept, err)
 	}
 }
 

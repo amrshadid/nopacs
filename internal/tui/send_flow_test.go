@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -95,7 +97,8 @@ func TestSendStoppedPartWayIsNotArmedAgain(t *testing.T) {
 func TestHoldStoppedPartWayUnmarksTheDoneRows(t *testing.T) {
 	r := newRig(t, 120, 40, func(f *fakeserver.Server) {
 		basketSetup(f)
-		f.FailAfter(nopacsv1connect.RetentionServicePlaceHoldProcedure, 1, connect.CodeFailedPrecondition, "the tenant holds too many")
+		// Two counts (validate_only, one per target), then one placing, then the failure.
+		f.FailAfter(nopacsv1connect.RetentionServicePlaceHoldProcedure, 3, connect.CodeFailedPrecondition, "the tenant holds too many")
 	})
 	r.key("enter", "enter", "c")
 	r.expect("Patients of t000", "pat-b")

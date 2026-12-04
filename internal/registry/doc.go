@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package registry holds one open store per tenant and is the only way the
 // rest of the server gets a tenant's database. It opens each tenant's
 // database from the address sealed in the master, upgrades it, watches it,
@@ -53,7 +55,11 @@
 // MaxOpening at once; a check of a tenant whose store is open is a ping
 // under its own PingTimeout, which takes no opening slot, so a ready tenant
 // that goes down is seen within one Interval and one PingTimeout however
-// many dead tenants are being opened. A timer round starts each tenant's
+// many dead tenants are being opened. A driver whose stores close idle
+// connections (IdleCloser) is checked less often when ready: a ping opens a
+// connection and would keep a quiet tenant's files open, so its check waits
+// for its idle time and half an Interval, and the tenant that goes down is
+// seen within that and one PingTimeout. A timer round starts each tenant's
 // check and does not wait for it; a tenant whose check or open is still
 // running is skipped. A driver that does not return by its deadline is left
 // to finish in a goroutine the registry still owns: the tenant is

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 import (
@@ -34,8 +36,7 @@ An instance archived as received is copied only into a receiver that
 de-identifies; any other is failed, as a send refuses it. The target records,
 for each instance, the source tenant, its labels there (left out for an
 instance archived as received), its revision there and the job; never a UID of
-the source and never an original identifier. A transfer needs admin on the
-source and writer on the target, and never a masked key.`,
+the source and never an original identifier. A masked key never makes one.`,
 		a.newTransferCreate(), a.newTransferShow(), a.newTransferList())
 }
 

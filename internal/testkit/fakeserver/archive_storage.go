@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package fakeserver
 
 import (
@@ -147,7 +149,29 @@ func (h storageHandler) GetStorage(_ context.Context, req *v1.GetStorageRequest)
 		return nil, err
 	}
 	_, held := s.arch.secrets[key(req.GetTenant(), req.GetName())]
-	return &v1.GetStorageResponse{Storage: withoutSecret(st, held)}, nil
+	uses := s.arch.storageUses(req.GetTenant(), req.GetName())
+	if s.arch.holdsFiles[key(req.GetTenant(), req.GetName())] {
+		uses.ArchivedSeries = 1
+	}
+	return &v1.GetStorageResponse{Storage: withoutSecret(st, held), Uses: uses}, nil
+}
+
+// storageUses counts what names a storage as the server does: the receivers
+// whose storage it is and the storages that are its replicas. The fake keeps
+// no archived bytes and no routes, so those stay empty.
+func (a *archive) storageUses(tenant, name string) *v1.StorageUses {
+	out := &v1.StorageUses{Receivers: []string{}, RoutingReceivers: []string{}, Replicas: []string{}}
+	for _, k := range forTenant(a.receivers, tenant) {
+		if r := a.receivers[k]; r.GetStorage() == name {
+			out.Receivers = append(out.Receivers, r.GetName())
+		}
+	}
+	for _, k := range forTenant(a.storages, tenant) {
+		if st := a.storages[k]; st.GetReplicaOf() == name {
+			out.Replicas = append(out.Replicas, st.GetName())
+		}
+	}
+	return out
 }
 
 // ListStorages answers a page of a tenant's storages by name.

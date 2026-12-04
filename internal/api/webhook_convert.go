@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -15,8 +17,23 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// messageNoWebhook answers a webhook name the tenant does not have.
-const messageNoWebhook = "the tenant has no webhook with this name"
+// messageNoWebhook answers a webhook name the tenant (or, when tenant is
+// empty, the installation) does not have.
+func messageNoWebhook(tenant string) string {
+	if tenant == "" {
+		return "the installation has no webhook with this name"
+	}
+	return "the tenant has no webhook with this name"
+}
+
+// webhookAddError words a Conflict from adding a webhook for the
+// installation when tenant is empty: the store speaks only of a tenant.
+func webhookAddError(err error, tenant, name string) error {
+	if tenant == "" && fault.KindOf(err) == fault.Conflict {
+		return fault.Wrap(fault.Conflict, err, "the installation has a webhook named "+name)
+	}
+	return err
+}
 
 // defaultWebhookOverlap is how long the secret before a rotation keeps
 // signing when the request names no overlap (webhook.proto,
@@ -138,10 +155,10 @@ func webhookName(field, name string) error {
 
 // lookupWebhook reads a webhook, answering one the tenant does not have as
 // NotFound with the contract's message.
-func lookupWebhook(ctx context.Context, p tenant.Webhooks, name string) (tenant.Webhook, error) {
+func lookupWebhook(ctx context.Context, p tenant.Webhooks, tenantName, name string) (tenant.Webhook, error) {
 	w, err := p.Webhook(ctx, name)
 	if fault.KindOf(err) == fault.NotFound {
-		return w, fault.Wrap(fault.NotFound, err, messageNoWebhook)
+		return w, fault.Wrap(fault.NotFound, err, messageNoWebhook(tenantName))
 	}
 	return w, err
 }

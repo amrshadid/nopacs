@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tenant
 
 import (
@@ -151,11 +153,18 @@ const (
 	// FindingManifestDamaged is a series' manifest missing, unreadable, or
 	// not of the SHA-256 the catalog holds.
 	FindingManifestDamaged ScrubFindingKind = "manifest_damaged"
+	// FindingRecordUnauthenticated is a correction record whose MAC is
+	// missing or does not verify under the installation key, named by its
+	// key: no instance's bytes are wrong, so it marks none, and a repair
+	// does not mend it (a record is never rewritten from a copy the scrub
+	// cannot trust).
+	FindingRecordUnauthenticated ScrubFindingKind = "record_unauthenticated"
 )
 
 // ScrubFindingKinds returns every kind, in the contract's order.
 func ScrubFindingKinds() []ScrubFindingKind {
-	return []ScrubFindingKind{FindingMissing, FindingOrphan, FindingDamaged, FindingDisagreeing, FindingManifestDamaged}
+	return []ScrubFindingKind{FindingMissing, FindingOrphan, FindingDamaged, FindingDisagreeing, FindingManifestDamaged,
+		FindingRecordUnauthenticated}
 }
 
 // Valid reports whether k is one of ScrubFindingKinds.
@@ -352,12 +361,18 @@ func (r ScrubFindingRecord) Validate() error {
 	if err := validateText("finding key", f.Key, 1, MaxScrubKeyLength); err != nil {
 		return err
 	}
-	if f.Path != (label.Path{}) {
+	// An orphan and a correction record are no series' objects; every
+	// other finding is of a series.
+	noSeries := f.Kind == FindingOrphan || f.Kind == FindingRecordUnauthenticated
+	switch {
+	case f.Path != (label.Path{}) && f.Kind == FindingRecordUnauthenticated:
+		return invalid("a correction record's finding names no series")
+	case f.Path != (label.Path{}):
 		if err := ValidateSeriesPath(f.Path); err != nil {
 			return err
 		}
-	} else if f.Kind != FindingOrphan {
-		return invalid("only an orphan's finding names no series")
+	case !noSeries:
+		return invalid("only an orphan's or a correction record's finding names no series")
 	}
 	if f.SOPInstanceUID != "" {
 		if err := ValidateInstanceUID(f.SOPInstanceUID); err != nil {

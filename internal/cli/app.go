@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 import (
@@ -179,8 +181,9 @@ func (a *app) report(cmd *cobra.Command, err error) int {
 		if kind == fault.NotFound {
 			line = notFoundLine(cmd, ce, line)
 		}
+		line = rewordRefusal(line)
 		a.fail(line, err)
-		if hint := settingHint(cmd, ce); hint != "" && !a.opts.json {
+		if hint := fixHint(cmd, ce); hint != "" && !a.opts.json {
 			a.line(hint)
 		}
 	case kind == fault.Invalid && cmd != nil:
@@ -314,29 +317,9 @@ func flagOrEnv(changed bool, flag, env string) string {
 // newRoot builds the root command with the options every command shares.
 func (a *app) newRoot() *cobra.Command {
 	root := &cobra.Command{
-		Use:   "nopacs",
-		Short: "Operate a NoPACs installation: tenants, keys, grants, settings, the audit log, and a tenant's storages, receivers, senders, jobs, receptions and quarantine",
-		Long: `nopacs operates a NoPACs installation through its API.
-
-Typed alone in a terminal, nopacs opens the interactive program: screens for
-every task the commands below do, each showing the command that does the same.
-In a script or a pipe, nopacs alone prints the usage and exits 2.
-
-By default it reaches the server on the local socket in the data directory
-(--data-dir, or NOPACS_DATA_DIR), as the operating system user that runs the
-server, with no key. With --server (or NOPACS_SERVER) it reaches a server on
-the network over TLS, with the key read from NOPACS_KEY or from the file named
-by --key-file. A key is never an argument: arguments are visible to every user
-of the machine and are kept in shell history. A key that works only with a TLS
-client certificate is used with --tls-client-cert and --tls-client-key. A
-context (nopacs context --help) saves a server with its key file and TLS files
-under a name: --context NAME, NOPACS_CONTEXT, or the current context.
-
-Output is a table for a person. With --json it is one JSON document with a
-"schemaVersion" field, for a program. An error is one line on standard error;
-with --json that line is a JSON object whose "reason" is a fixed word.
-
-` + exitCodesText(),
+		Use:           "nopacs",
+		Short:         "Operate a NoPACs installation: tenants, keys, grants, settings, the audit log, and a tenant's storages, receivers, senders, jobs, receptions and quarantine",
+		Long:          rootLong,
 		Version:       version.Get().String(),
 		SilenceUsage:  true,
 		SilenceErrors: true,
@@ -369,10 +352,11 @@ with --json that line is a JSON object whose "reason" is a fixed word.
 	f.StringVar(&a.opts.clientKey, "tls-client-key", "", "path of the PEM file of that certificate's private key, private to you (default: "+client.EnvClientKey+")")
 	spanVar(f, &a.opts.timeout, "timeout", client.DefaultTimeout, true, "how long one call to the server may take: a whole number and s, m, h, d or w, such as 30s or 2m; 0s for the default")
 	f.BoolVar(&a.opts.json, "json", false, "write one JSON document with schemaVersion instead of a table")
-	f.BoolVar(&a.opts.verbose, "verbose", false, "also show what a script uses and a person rarely needs: the etag a change can be guarded with (--if-match) and a feed's place (--json always has them)")
+	f.BoolVar(&a.opts.verbose, "verbose", false, "also show what a script uses and a person rarely needs: the archive ids of patients, studies and series, the etag a change can be guarded with (--if-match) and a feed's place (--json always has them)")
 
 	root.AddCommand(
 		a.newVersion(),
+		a.newLicenses(),
 		a.newAgentGuide(),
 		a.newMCP(),
 		moved("init", "nopacs-server init"), moved("serve", "nopacs-server serve"),
@@ -411,6 +395,9 @@ with --json that line is a JSON object whose "reason" is a fixed word.
 	)
 	root.AddCommand(hiddenAs(a.newPatient(), "subject"), hiddenAs(a.newStudy(), "session"), hiddenAs(a.newSeries(), "scan"))
 	root.AddCommand(a.movedVerbs()...)
+	root.SetHelpCommand(a.newHelp())
+	groupCommands(root)
+	applyRelations(root)
 	root.SetGlobalNormalizationFunc(a.flagName)
 	// A run through a shared client names every argument itself, so the
 	// command shown for it is the one that runs, with no tenant taken from

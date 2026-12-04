@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """What the proof of sending (scripts/prove/sending.py) uses that is not a
 step: Orthanc's REST API read with Python's standard library, a DICOM peer
 of pynetdicom that answers each C-STORE with a status the proof chooses, the

@@ -159,8 +159,9 @@ conformance:
   series, sent in that N-SET or held from an earlier one, else 0120;
   DISCONTINUED without a series is accepted by choice; the end date and time
   are not required there, because the store keeps the end only from the final
-  N-SET. An MPPS whose study never arrives is removed at `mpps.keep`, and
-  nothing is counted or told when it is.
+  N-SET. An MPPS whose study never arrives is removed at `mpps.keep` with the event
+  `mpps_expired`; one whose every instance is accounted for while none of its studies is in
+  the archive (deleted, or every file held) ends with `mpps_expired` at that check.
 - **Nothing of an MPPS's data set is kept** but its UIDs as the receiver
   archives them, its status, modality and discontinuation reason: no patient
   value, no operator, no date (a date-shifting profile would otherwise leak

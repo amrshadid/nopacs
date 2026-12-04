@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Check JPEG 2000 images whose comment segments were removed, with pydicom.
 
 Usage: python3 -I deid-j2k-pydicom.py <manifest.json>

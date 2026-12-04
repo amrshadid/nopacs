@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -36,6 +38,7 @@ func (m rootsMaster) Setting(_ context.Context, name string) (string, error) {
 // its own, the test's Put lost its temporary file to the pipeline's
 // cleanup and failed at its rename.
 func TestAStorageTestsPutSurvivesTheServersFirstOpen(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {

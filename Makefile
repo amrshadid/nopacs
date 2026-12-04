@@ -112,8 +112,8 @@ check: check-comments fmt vet lint vuln test build size
 # go vet on 64 bits, linux/386 and windows, lint, and the race tests of every
 # package. The scale variables are emptied, so a value left in the shell does
 # not turn a scale test on.
-gates: check-comments check-docs check-doc-links fmt vet lint
-	NOPACS_TEST_SCALE= NOPACS_TEST_ALL_SEEDS= NOPACS_SCALE_INSTANCES= $(GO) test -race -count=1 ./...
+gates: check-comments check-docs check-doc-links check-licenses check-spdx fmt vet lint
+	NOPACS_TEST_SCALE= NOPACS_TEST_ALL_SEEDS= NOPACS_SCALE_INSTANCES= $(GO) test -race -count=1 -timeout 30m ./...
 
 # The reference pages of docs/reference are written from the code that defines
 # what they list, so they cannot say what the programs do not do. check-docs
@@ -142,6 +142,27 @@ check-comments:
 	@command -v "$(PYTHON)" > /dev/null || { echo "check-comments: no interpreter $(PYTHON)" >&2; exit 1; }
 	$(PYTHON) -I scripts/check/comments.py
 
+# Every module either binary links (any system, cgo off) has a license on the
+# allow list in scripts/lib/nopacs_scripts/licenses.py, and
+# internal/notices/third_party.txt is what those modules produce. Needs the
+# modules in the module cache.
+.PHONY: check-licenses notices check-spdx
+check-licenses:
+	@command -v "$(PYTHON)" > /dev/null || { echo "check-licenses: no interpreter $(PYTHON)" >&2; exit 1; }
+	$(PYTHON) -I scripts/check/licenses.py
+
+# Rewrites the embedded third-party notices after a dependency change.
+notices:
+	@command -v "$(PYTHON)" > /dev/null || { echo "notices: no interpreter $(PYTHON)" >&2; exit 1; }
+	$(PYTHON) -I scripts/check/licenses.py --write
+
+# Every hand-written source file carries its SPDX line (scripts/tools/spdx.py
+# adds it); the tool is tried first on a tree of its own.
+check-spdx:
+	@command -v "$(PYTHON)" > /dev/null || { echo "check-spdx: no interpreter $(PYTHON)" >&2; exit 1; }
+	$(PYTHON) -I scripts/tools/spdx.py --self-test
+	$(PYTHON) -I scripts/tools/spdx.py --check
+
 # gofmt's exit status is checked as well as its list: a file that does not
 # parse is reported on standard error with status 2 and is not in the list, so
 # looking at the list alone would pass it.
@@ -169,7 +190,7 @@ lint: $(filter $(TOOLS)/%,$(GOLANGCI_LINT))
 	$(GOLANGCI_LINT) run ./...
 	GOOS=windows $(GOLANGCI_LINT) run ./...
 	GOOS=darwin $(GOLANGCI_LINT) run ./...
-	$(GOLANGCI_LINT) run --build-tags interrupt ./internal/interrupt/... ./internal/correct/... ./internal/rebuild/...
+	$(GOLANGCI_LINT) run --build-tags interrupt ./internal/interrupt/... ./internal/correct/... ./internal/rebuild/... ./internal/replicate/... ./internal/storageswitch/... ./internal/repair/... ./internal/holds/... ./internal/servecmd/... ./internal/testkit/...
 	$(GOLANGCI_LINT) run --build-tags clock ./internal/clock/...
 
 vuln: $(filter $(TOOLS)/%,$(GOVULNCHECK))
@@ -181,7 +202,7 @@ vuln: $(filter $(TOOLS)/%,$(GOVULNCHECK))
 # reports "(cached)": a race or a timing fault in it would never be looked
 # for again. Compiled code still comes from the cache.
 test:
-	$(GO) test -race -count=1 ./...
+	$(GO) test -race -count=1 -timeout 30m ./...
 
 # The scale tests, which the everyday run skips unless NOPACS_TEST_SCALE is
 # set: the registry at 1,000 tenants (TestScaleThousandTenants), the
@@ -201,8 +222,8 @@ test-scale:
 # machine; it fails when this one is slower by more than BENCH_MARGIN
 # percent. BENCH_BASE is the commit to compare with.
 BENCH_BASE   ?= origin/develop
-BENCH_MARGIN ?= 25
-BENCH_COUNT  ?= 5
+BENCH_MARGIN ?= 20
+BENCH_COUNT  ?= 7
 .PHONY: bench-gate
 bench-gate:
 	python3 scripts/check/bench-gate.py --go "$(GO)" --base "$(BENCH_BASE)" --count $(BENCH_COUNT) --margin $(BENCH_MARGIN)
@@ -224,6 +245,17 @@ build:
 			CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $$out ./cmd/$$prog; \
 		done; \
 	done
+
+# image builds the server's container image for this machine's architecture
+# from the root Dockerfile, tagged nopacs:dev (IMAGE=name:tag to change it),
+# with the version and commit stamped as a release's image is.
+.PHONY: image
+IMAGE ?= nopacs:dev
+image:
+	docker build -t $(IMAGE) \
+		--build-arg VERSION=$(VERSION) \
+		--build-arg COMMIT=$$(git rev-parse --short=12 HEAD) \
+		--build-arg BUILD_TIME=$$(date -u +%Y-%m-%dT%H:%M:%SZ) .
 
 # size reads what build made and does not depend on it: CI writes this target's
 # output to the job summary, and a rebuild here would put build commands there
@@ -264,7 +296,7 @@ check-backup-cipher:
 check-record-mac:
 	@test -n "$(PYTHON)" || { echo "check-record-mac: PYTHON is empty; name a Python interpreter" >&2; exit 1; }
 	@command -v "$(PYTHON)" > /dev/null || { echo "check-record-mac: no interpreter $(PYTHON)" >&2; exit 1; }
-	NOPACS_CHECK_RECORD_MAC_PYTHON="$(PYTHON)" $(GO) test -count=1 -v -run '^Test(Hold)?RecordMACInPython$$' ./internal/core/record
+	NOPACS_CHECK_RECORD_MAC_PYTHON="$(PYTHON)" $(GO) test -count=1 -v -run '^Test(Hold|Manifest)?(Record)?MACInPython$$' ./internal/core/record
 
 # The outside check of a webhook's signature: scripts/check/webhook-signature.py
 # signs a fixed delivery with the Standard Webhooks reference library and finds
@@ -331,7 +363,7 @@ check-frames:
 check-dicomweb:
 	@test -n "$(PYTHON)" || { echo "check-dicomweb: PYTHON is empty; name an interpreter that has dicomweb-client and pydicom" >&2; exit 1; }
 	@command -v "$(PYTHON)" > /dev/null || { echo "check-dicomweb: no interpreter $(PYTHON)" >&2; exit 1; }
-	NOPACS_CHECK_DICOMWEB_PYTHON="$(PYTHON)" $(CHECK_READING_ENV) $(GO) test -count=1 -v -run '^TestDICOMwebWithDicomwebClient$$' ./internal/api
+	NOPACS_CHECK_DICOMWEB_PYTHON="$(PYTHON)" $(CHECK_READING_ENV) $(GO) test -count=1 -v -run '^(TestDICOMwebWithDicomwebClient|TestDICOMwebPicturesWithDicomwebClient)$$' ./internal/api
 
 # Search against tools that are not NoPACs. check-search runs Search over a
 # tenant of synthetic files archived by reception and compares its rows, counts
@@ -402,10 +434,35 @@ check-worklist:
 # Download links against a real server process: links made by a reader's key
 # fetched with no key by net/http and curl and compared with the files on the
 # storage; expired, revoked, masked and misused links refused. With
-# NOPACS_TEST_S3 set it also checks the redirect to a presigned S3 URL.
+# NOPACS_TEST_S3 set it also checks the redirect to a presigned S3 URL; the
+# bucket must exist (check-links-s3 makes it).
 .PHONY: check-links
 check-links:
 	NOPACS_DCMTK="$(DCMTK)" $(GO) test -count=1 -v -run '^TestDownloadLinksThroughServe$$' ./internal/servecmd
+
+# Download links and the reading proof against each S3 server s3-up started.
+# The bucket is made first with curl's SigV4 (a server never makes one).
+.PHONY: check-links-s3 prove-reading-s3
+check-links-s3:
+	@$(docker-answers)
+	@set -e; $(s3-port); for s in $(S3_SERVERS); do \
+		port=$$(s3port $$s); \
+		[ -n "$$($(DOCKER) ps -q --filter "name=^/nopacs-test-$$s$(TEST_RUN)\$$")" ] || { echo "check-links-s3: $$s is not running; run make s3-up" >&2; exit 2; }; \
+		curl -sS -o /dev/null -X PUT --aws-sigv4 "aws:amz:us-east-1:s3" --user $(S3_KEY):$(S3_SECRET) http://127.0.0.1:$$port/nopacs-test; \
+		echo "check-links-s3: $$s"; \
+		NOPACS_TEST_S3="http://$(S3_KEY):$(S3_SECRET)@127.0.0.1:$$port/nopacs-test" NOPACS_REQUIRE_S3=1 \
+			NOPACS_DCMTK="$(DCMTK)" $(GO) test -count=1 -v -run '^TestDownloadLinksThroughServe$$' ./internal/servecmd; \
+	done
+prove-reading-s3:
+	@$(docker-answers)
+	@set -e; $(s3-port); for s in $(S3_SERVERS); do \
+		port=$$(s3port $$s); \
+		[ -n "$$($(DOCKER) ps -q --filter "name=^/nopacs-test-$$s$(TEST_RUN)\$$")" ] || { echo "prove-reading-s3: $$s is not running; run make s3-up" >&2; exit 2; }; \
+		curl -sS -o /dev/null -X PUT --aws-sigv4 "aws:amz:us-east-1:s3" --user $(S3_KEY):$(S3_SECRET) http://127.0.0.1:$$port/nopacs-test; \
+		echo "prove-reading-s3: $$s"; \
+		NOPACS_PROVE_ONLY=reading NOPACS_PROVE_S3="http://$(S3_KEY):$(S3_SECRET)@127.0.0.1:$$port/nopacs-test" \
+			GO="$(GO)" PYTHON="$(PYTHON)" GRPCURL="$(GRPCURL)" SQLITE3="$(SQLITE3)" DCMTK="$(DCMTK)" bash scripts/prove/run.sh; \
+	done
 
 # Storage commitment against pynetdicom on a real server process: stored
 # instances reported committed on a new association, a UID never received
@@ -534,9 +591,13 @@ PROVE_S3           ?=
 PROVE_POSTGRES     ?=
 PROVE_PSQL         ?=
 .PHONY: prove-reception
+# PROVE_RECEPTION_ONLY (steps: arrives two-parts corrected broken strangers
+# crash s3 postgres released full numbers slow) runs a part.
+PROVE_RECEPTION_ONLY ?=
 prove-reception:
 	"$(PYTHON)" scripts/prove/reception.py --go "$(GO)" --dcmtk "$(DCMTK)" --crash-rounds $(PROVE_CRASH_ROUNDS) \
-		--s3 "$(PROVE_S3)" --postgres "$(PROVE_POSTGRES)" --psql "$(PROVE_PSQL)"
+		--s3 "$(PROVE_S3)" --postgres "$(PROVE_POSTGRES)" --psql "$(PROVE_PSQL)" \
+		$(if $(PROVE_RECEPTION_ONLY),--only "$(PROVE_RECEPTION_ONLY)")
 
 # The proof of sending (scripts/prove/sending.py): the real program built,
 # served and set up with its own commands; public and synthetic studies
@@ -556,10 +617,15 @@ PROVE_ORTHANC_DIMSE ?= ORTHANC@127.0.0.1:4242
 PROVE_ORTHANC_LOGS  ?=
 PROVE_SEND_MANY     ?= 400
 .PHONY: prove-sending
+# PROVE_SENDING_ONLY (steps: whole bench restart forwarding refusal cancel
+# deidentified tls down damaged resources bearer secrets refusals identified
+# postgres) runs a part.
+PROVE_SENDING_ONLY ?=
 prove-sending:
 	"$(PYTHON)" scripts/prove/sending.py --go "$(GO)" --dcmtk "$(DCMTK)" --orthanc "$(PROVE_ORTHANC)" \
 		--orthanc-dimse "$(PROVE_ORTHANC_DIMSE)" --orthanc-logs "$(PROVE_ORTHANC_LOGS)" --many $(PROVE_SEND_MANY) \
-		$(if $(PROVE_POSTGRES),--postgres "$(PROVE_POSTGRES)" --psql "$(PROVE_PSQL)")
+		$(if $(PROVE_POSTGRES),--postgres "$(PROVE_POSTGRES)" --psql "$(PROVE_PSQL)") \
+		$(if $(PROVE_SENDING_ONLY),--only "$(PROVE_SENDING_ONLY)")
 
 # The proof of de-identification (scripts/prove/deid.py): the real program
 # built, served and set up with its own commands; public corpus files and
@@ -665,7 +731,7 @@ prove-import:
 # received bytes, what a client sees of a damaged instance, objects not online
 # and the purge clock. PROVE_WHOLE_ONLY (groups: rebuild scrub delete restore
 # records versions fresh cursor writer jobs resolve references provenance client
-# room) runs a part. versions and room start an S3 server (S3_SILO_IMAGE) in a
+# room moves templates) runs a part. versions and room start an S3 server (S3_SILO_IMAGE) in a
 # container named for the run and remove it after. Needs dcmtk (DCMTK=dir),
 # openssl, docker for those two, and a PYTHON with
 # scripts/requirements/prove-whole.txt.
@@ -682,8 +748,17 @@ prove-whole:
 # to a pynetdicom peer running across the kills, judged after each restart by
 # curl, hashlib, sqlite3, pydicom and catalog_dump.py
 # (scripts/prove/interrupt.py). No container. PROVE_INTERRUPT_ONLY (groups:
-# replace relabel rebuild delete) runs a part.
+# replace relabel rebuild delete replica) runs a part.
 PROVE_INTERRUPT_ONLY ?=
+# Crash tests inside the packages whose durable steps have no outside proof:
+# each runs its own test binary again as a child told to exit at a step
+# (status 86), reopens the same stores and checks the recovery. Built only
+# with the tag, so the untagged race run never compiles them.
+.PHONY: test-interrupt
+test-interrupt:
+	$(GO) test -tags interrupt -race -count=1 -timeout 30m ./internal/interrupt/... ./internal/replicate/... ./internal/storageswitch/... ./internal/repair/... ./internal/holds/...
+	$(GO) test -tags interrupt -race -count=1 -timeout 30m -run Crash ./internal/servecmd/
+
 .PHONY: prove-interrupt
 prove-interrupt:
 	"$(PYTHON)" scripts/prove/interrupt.py --go "$(GO)" --dcmtk "$(DCMTK)" --python "$(PYTHON)" --only "$(PROVE_INTERRUPT_ONLY)" \

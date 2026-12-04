@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
 # The outside check of a tenant's Postgres database: the registry creates a
 # tenant on Postgres, as the server will, in a schema of its own, with a
 # Postgres master in another, and the tenant suite's sample is written into

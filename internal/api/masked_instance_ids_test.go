@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -15,6 +17,7 @@ import (
 // which the catalog withholds from the same key, and each id left out is
 // marked withheld. A person reading the same list gets the ids, unmarked.
 func TestMaskedReaderGetsNoReceivedUIDFromJobFailures(t *testing.T) {
+	t.Parallel()
 	d := newJobData(t)
 	f := d.f
 	masked, _ := f.maskedKey(f.onTenant("lab1", master.RoleReader))
@@ -59,6 +62,7 @@ func TestMaskedReaderGetsNoReceivedUIDFromJobFailures(t *testing.T) {
 // target and the UIDs it holds arrivals by, and a scrub's finding of the
 // instance, are judged by the instance, which the catalog no longer holds.
 func TestMaskedKeyGetsNoReceivedUIDAfterItsInstanceIsDeleted(t *testing.T) {
+	t.Parallel()
 	f, a, path, _ := mixedSeries(t)
 	received := a.held(t, path)[1] // held[0] was given a profile by mixedSeries
 	a.markDamaged(t, path, received)
@@ -105,6 +109,7 @@ func TestMaskedKeyGetsNoReceivedUIDAfterItsInstanceIsDeleted(t *testing.T) {
 // of an instance, which answers the masked key unknown, as for a UID never
 // held, so it cannot tell whether a sender's UID is in the archive.
 func TestMaskedKeyGetsNoReceivedUIDFromInstanceLists(t *testing.T) {
+	t.Parallel()
 	c := newCorrectionArchive(t)
 	masked, _ := c.maskedKey(c.onTenant("lab1", master.RoleOperator))
 	// A series of the MR patient, which a person deletes below, and one of the

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Compare two storage trees object by object, from outside NoPACs: by key,
 size and SHA-256 (computed here, by reading every object).
 

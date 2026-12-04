@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package engine
 
 import (
@@ -308,7 +310,7 @@ func (r *run) element(ds *dataset.Dataset, t tag.Tag, elem *dataelem.DataElement
 	if err != nil {
 		return false, err
 	}
-	dec := r.en.dec.Decide(loc, r.facts)
+	dec := Decide(r.en.dec, loc, r.facts)
 	if err := patternFailure(dec, unread, path, ruleLabel(dec)); err != nil {
 		return false, err
 	}
@@ -497,7 +499,7 @@ func (r *run) subtreeNeedles(seq *sequence.Sequence, seqs []uint32, path string,
 					if err != nil {
 						return err
 					}
-					if err := patternFailure(r.en.dec.Decide(loc, r.facts), unread, p, ""); err != nil {
+					if err := patternFailure(Decide(r.en.dec, loc, r.facts), unread, p, ""); err != nil {
 						return err
 					}
 				}
@@ -517,7 +519,7 @@ func (r *run) subtreeNeedles(seq *sequence.Sequence, seqs []uint32, path string,
 			if err != nil {
 				return err
 			}
-			dec := r.en.dec.Decide(loc, r.facts)
+			dec := Decide(r.en.dec, loc, r.facts)
 			if err := patternFailure(dec, unread, p, ruleLabel(dec)); err != nil {
 				return err
 			}
@@ -557,7 +559,7 @@ func (r *run) removedWhole(t tag.Tag, seqs []uint32, concept *profile.Concept, v
 	if valueType != "" {
 		loc.ContentItem, loc.ValueType = concept, valueType
 	}
-	dec := r.en.dec.Decide(loc, r.facts)
+	dec := Decide(r.en.dec, loc, r.facts)
 	return dec.Rule >= 0 && dec.Action.Kind != ActKeep && dec.Action.Kind != ActClean
 }
 

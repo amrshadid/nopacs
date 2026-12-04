@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -35,7 +37,7 @@ var nodeMask = maskRules{
 func nodeModel(field string, m v1.NodeModel) (tenant.NodeModel, error) {
 	switch m {
 	case v1.NodeModel_NODE_MODEL_UNSPECIFIED:
-		return "", nil
+		return tenant.DefaultNodeModel, nil
 	case v1.NodeModel_NODE_MODEL_STUDY_ROOT:
 		return tenant.NodeStudyRoot, nil
 	case v1.NodeModel_NODE_MODEL_PATIENT_ROOT:
@@ -49,7 +51,7 @@ func nodeModel(field string, m v1.NodeModel) (tenant.NodeModel, error) {
 func nodeMethod(field string, m v1.NodeRetrieveMethod) (tenant.NodeMethod, error) {
 	switch m {
 	case v1.NodeRetrieveMethod_NODE_RETRIEVE_METHOD_UNSPECIFIED:
-		return "", nil
+		return tenant.DefaultNodeMethod, nil
 	case v1.NodeRetrieveMethod_NODE_RETRIEVE_METHOD_MOVE:
 		return tenant.NodeMove, nil
 	case v1.NodeRetrieveMethod_NODE_RETRIEVE_METHOD_GET:

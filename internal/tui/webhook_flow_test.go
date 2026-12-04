@@ -1,9 +1,13 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
 	"slices"
 	"strings"
 	"testing"
+
+	"google.golang.org/protobuf/types/known/fieldmaskpb"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/testkit/fakeserver"
@@ -118,6 +122,12 @@ func TestWebhookIsTestedBeforeItIsSaved(t *testing.T) {
 	forSizes(t, func(t *testing.T, w, h int) {
 		r := newRig(t, w, h, addPeers)
 		r.key("1", "enter", "W", "a")
+		flat := strings.Join(strings.Fields(r.screen()), " ")
+		for _, want := range []string{"signed with a secret made for the test alone, so an endpoint that checks the signature refuses it", "The real secret signs the first real delivery"} {
+			if !strings.Contains(flat, want) {
+				t.Errorf("the form does not say %q:\n%s", want, r.screen())
+			}
+		}
 		r.put(lblHookName, "platform")
 		r.put(lblHookURL, "https://platform.example/in")
 		r.markTypes("study-settled")
@@ -170,6 +180,13 @@ func TestWebhookChangeIsTestedThenSavedWithTheEtag(t *testing.T) {
 	})
 	r.key("1", "enter", "W", "e")
 	r.expect("Change webhook hook")
+	// The change's test is signed with the webhook's own secret, so the
+	// screen says an endpoint that checks signatures accepts it (the add's
+	// test, signed with a throwaway secret, says it refuses).
+	flat := strings.Join(strings.Fields(r.screen()), " ")
+	if !strings.Contains(flat, "signed with this webhook's own secret, so an endpoint that checks the signature accepts it") || strings.Contains(flat, "made for the test alone") {
+		t.Errorf("the change's form does not say what signs its test:\n%s", r.screen())
+	}
 	r.markTypes("study-settled")
 	r.submit()
 	r.expect("test delivery", "Save the change")
@@ -182,6 +199,31 @@ func TestWebhookChangeIsTestedThenSavedWithTheEtag(t *testing.T) {
 	if r.calls("UpdateWebhook") != 2 || req.GetValidateOnly() || req.GetEtag() == "" || strings.Join(req.GetUpdateMask().GetPaths(), ",") != "event_types" {
 		t.Fatalf("after Save: %d UpdateWebhook, last %v", r.calls("UpdateWebhook"), req)
 	}
+}
+
+// TestWebhookChangeSaysThatItChangedSinceItWasOpened guards the etag of a
+// webhook's change: another admin's change between the test delivery and the
+// save is refused, the screen says the webhook changed since it was opened and
+// offers to read it again, never to save it anyway.
+func TestWebhookChangeSaysThatItChangedSinceItWasOpened(t *testing.T) {
+	r := newRig(t, 120, 40, func(f *fakeserver.Server) {
+		addPeers(f)
+		f.AddWebhook("lab1", "hook", "https://h.example/in")
+	})
+	r.key("1", "enter", "W", "e")
+	r.expect("Change webhook hook")
+	r.markTypes("study-settled")
+	r.submit()
+	r.expect("test delivery", "Save the change")
+	if _, err := r.m.c.client.Webhooks.UpdateWebhook(t.Context(), &v1.UpdateWebhookRequest{Tenant: "lab1",
+		Webhook: &v1.Webhook{Name: "hook", Url: "https://h.example/other"}, UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"url"}}}); err != nil {
+		t.Fatal(err)
+	}
+	r.key("enter")
+	r.expect("changed since you opened it", "Read it again")
+	r.refuse("Save the change", "Save anyway")
+	r.key("enter")
+	r.expect("Change webhook hook")
 }
 
 // TestWebhookURLNeverReachesTheCommandOrANote guards a URL that may hold a

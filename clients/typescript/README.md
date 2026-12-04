@@ -53,6 +53,9 @@ const nopacs = createNopacsClient({
   key,
   protocol: "grpc", // "connect" (the default), "grpc" or "grpc-web"
   nodeOptions: { ca: readFileSync("ca.pem") }, // for a private certificate authority
+  // For a key made to work only with a TLS client certificate
+  // (`nopacs key create --client-cert`), present it with its private key:
+  // nodeOptions: { ca: readFileSync("ca.pem"), cert: readFileSync("client.pem"), key: readFileSync("client-key.pem") },
 });
 
 try {
@@ -141,8 +144,15 @@ try {
     writes one series' files with each one's length and SHA-256 checked as it
     arrives against what the server announced, deletes one that differs and
     throws `NopacsError` (`Code.DataLoss`), and writes `manifest-sha256.txt` in
-    the format `sha256sum -c` reads. Whole studies and patients, resuming and
-    a BagIt bag are what `nopacs dataset download` does.
+    the format `sha256sum -c` reads. A series is fetched whole each time.
+  - `download(clients, { tenant, patientLabel, studyLabel?, seriesLabel?, directory, resume? })`
+    does the same for a patient, a study or a series (the deepest label given),
+    one folder `<study>/<series>/` and one manifest per series. Called again
+    with the same arguments after a cut (an error, a killed process) it checks
+    the files already there against what the server announces, by length and
+    SHA-256, and fetches only from the first one that is missing or damaged
+    (`resumed` counts the files kept). A BagIt bag is what `nopacs dataset
+    download` makes.
   - `verifyWebhook(secret, headers, body, { toleranceSeconds?, now? })` checks
     a webhook delivery's [signature](../../docs/use/webhooks.md#verifying-a-delivery)
     (Standard Webhooks: HMAC-SHA256 over `id.timestamp.body` keyed with the

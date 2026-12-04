@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -15,6 +17,7 @@ import (
 // and one inside a message named whole too; nothing of a secret's value
 // is in any change.
 func TestChangesOfWritesEachNamedField(t *testing.T) {
+	t.Parallel()
 	before := &v1.Sender{Name: "pacs", Enabled: true, MaxAssociations: 2,
 		Type: &v1.Sender_Stow{Stow: &v1.StowSender{Url: "https://a.example/dicom-web", CredentialSet: true}}}
 	after := &v1.Sender{Name: "pacs", Enabled: false, MaxAssociations: 2,
@@ -53,6 +56,7 @@ func TestChangesOfWritesEachNamedField(t *testing.T) {
 // with its count, its SHA-256 and numbered pieces, and the entry never
 // holds more than access.MaxRequestDetails details.
 func TestWithChangesKeepsTheBound(t *testing.T) {
+	t.Parallel()
 	base := map[string]string{"update_mask": "a"}
 	few := withChanges(base, []fieldChange{{path: "a", before: "1", after: "2"}, {path: "s", replaced: true}})
 	if few["a_before"] != "1" || few["a_after"] != "2" || few["s"] != "replaced" || few["update_mask"] != "a" {

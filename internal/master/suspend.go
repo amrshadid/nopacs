@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package master
 
 import (
@@ -54,7 +56,10 @@ type KeyReinstatement interface {
 	//
 	// One audit entry is written per key reinstated, made from audit by
 	// ReinstatedEntry (its own id, the key's id as its object), with the
-	// change or not at all; nothing reinstated writes no entry.
+	// change or not at all. A request that reinstates nothing (every key
+	// named already working, or no key suspended) writes the one entry
+	// NoneReinstatedEntry makes, so the local operator's request is on the
+	// record whatever it changed.
 	ReinstateKeys(ctx context.Context, ids []string, all bool, audit AuditEntry, by Actor) ([]Key, int64, error)
 }
 
@@ -94,7 +99,7 @@ func ValidateReinstatement(ids []string, all bool, audit AuditEntry, by Actor) (
 			return nil, err
 		}
 	}
-	if err := audit.Validate(); err != nil {
+	if err := NoneReinstatedEntry(audit).Validate(); err != nil {
 		return nil, err
 	}
 	if len(audit.ID) > MaxIDLength-reinstateIndexDigits {
@@ -114,6 +119,22 @@ func ReinstatedEntry(audit AuditEntry, n int, keyID string) AuditEntry {
 	e := audit.WithDetails()
 	e.ID = audit.ID + "-" + strconv.Itoa(n)
 	e.Object = keyID
+	return e
+}
+
+// DetailReinstated is the detail of the entry NoneReinstatedEntry makes:
+// the count of keys the request reinstated, "0".
+const DetailReinstated = "reinstated"
+
+// NoneReinstatedEntry returns the audit entry ReinstateKeys writes when it
+// reinstates no key: audit with its own id, no object and DetailReinstated
+// "0". Without it a request of the local operator that changed nothing
+// would leave no trace, and a reader of the log could not tell a review
+// that found every key working from one never made. The copy has its own
+// details map.
+func NoneReinstatedEntry(audit AuditEntry) AuditEntry {
+	e := audit.WithDetails(DetailReinstated, "0")
+	e.Object = ""
 	return e
 }
 

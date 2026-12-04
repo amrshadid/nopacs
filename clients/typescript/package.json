@@ -1,7 +1,7 @@
 {
   "name": "nopacs",
   "version": "0.0.0",
-  "description": "TypeScript client for the NoPACs research imaging archive's API",
+  "description": "TypeScript client for the NoPACs medical imaging archive's API",
   "license": "Apache-2.0",
   "type": "module",
   "sideEffects": false,

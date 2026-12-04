@@ -522,10 +522,23 @@ Studies then need no map entry, so none is skipped as `unmapped_study`.
 
 **Not verified on a real archive.** The tree shape (`arc001`, `RESOURCES`,
 `ASSESSORS`, `*_catalog.xml`) and the export's column names come from public
-descriptions, not from a real archive. If the pattern does not match your tree,
-every file is skipped as `outside_layout`; nothing is lost and nothing is
-archived wrongly, and the pattern can be changed on the receiver and the job run
-again. Check the column names against your own export before relying on the map.
+descriptions, not from a real archive: XNAT's own containers run only on
+amd64 and need several gigabytes of memory, so the recipe has been proven
+against a tree built to that description, not against XNAT itself. Check it
+on your own archive before the real run, with a dry run on one project:
+
+1. Import one small project (or a copy of one session's folder) into a tenant
+   used for trying, and read the job's counts with `nopacs job show`.
+2. Every file skipped as `outside_layout` means the pattern does not match your
+   tree: list a few paths with `find <project> -type f | head` and change the
+   pattern on the receiver. Nothing was archived wrongly, and the job can be
+   run again.
+3. `unmapped_study` means the map has no row for a study folder: check the
+   export's column names (`project`, `label`, `subject_label`) against your own
+   file.
+4. Compare the studies `nopacs catalog studies` lists with the sessions XNAT
+   shows for that project.
+
 Importing from an archive while XNAT is writing to it can catch a file
 mid-write, which is then quarantined; import from a snapshot or a read-only
 mount.

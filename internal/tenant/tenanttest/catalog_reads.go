@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tenanttest
 
 import (
@@ -175,8 +177,12 @@ func testCatalogLists(e *penv) {
 		[]string{"pat-a/stu-1/ser-loc"}, -1)
 	seriesList("series by a description prefix outside ASCII", tenant.SeriesFilter{Order: tenant.OrderSeriesDescription, DescriptionPrefix: "pet Ä"},
 		[]string{"pat-c/stu-1/ser-pt"}, -1)
+	// A description is folded as the search tables fold it: in full case
+	// and without its accents, so another case and no accent find it too.
 	seriesList("series by a description prefix outside ASCII in another case", tenant.SeriesFilter{Order: tenant.OrderSeriesDescription,
-		DescriptionPrefix: "pet ä"}, []string{}, -1)
+		DescriptionPrefix: "pet ä"}, []string{"pat-c/stu-1/ser-pt"}, -1)
+	seriesList("series by a description prefix without its accent", tenant.SeriesFilter{Order: tenant.OrderSeriesDescription,
+		DescriptionPrefix: "PET A"}, []string{"pat-c/stu-1/ser-pt"}, -1)
 	// A prefix is folded, not trimmed: its spaces are part of it.
 	seriesList("series by a description prefix that ends in a space", tenant.SeriesFilter{Order: tenant.OrderSeriesDescription,
 		DescriptionPrefix: "T1 "}, []string{"pat-a/stu-1/ser-t1"}, -1)
@@ -231,7 +237,8 @@ func testCatalogRefusals(e *penv) {
 		"a modality with the series description order": {Order: tenant.OrderSeriesDescription, Modality: "MR"},
 		"a study with the series description order":    {Order: tenant.OrderSeriesDescription, PatientLabel: "pat-a", StudyLabel: "stu-1"},
 		"the study date order":                         {Order: tenant.OrderStudyDate},
-		"a description prefix too long":                {Order: tenant.OrderSeriesDescription, DescriptionPrefix: string(make([]byte, 65))},
+		"a description prefix too long": {Order: tenant.OrderSeriesDescription,
+			DescriptionPrefix: string(make([]byte, tenant.MaxFoldedDescriptionLength+1))},
 	} {
 		_, err := e.p.ListSeries(e.ctx, f, page)
 		e.wantKind("ListSeries with "+what, err, fault.Invalid)

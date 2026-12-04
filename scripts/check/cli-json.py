@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Check the JSON that every NoPACs command writes with --json, with Python.
 
 The work is in nopacs_scripts.checks.cli_json; this file only starts it.

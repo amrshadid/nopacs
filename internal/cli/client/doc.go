@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package client is how the command line reaches the API: it picks the
 // transport (the local socket, or the network over TLS), attaches the key,
 // bounds every call with a deadline, and turns an error answer into an error

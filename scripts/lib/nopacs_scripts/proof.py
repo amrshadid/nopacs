@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """What the run object of every proof does the same way: count and print
 results, tell which program a command belongs to, read a command's JSON and
 stop the server it started. A proof's own class adds what is its own (its

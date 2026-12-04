@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -15,7 +17,7 @@ import (
 func TestSenderShowsAndSetsTheAllowIdentifiedMark(t *testing.T) {
 	r := newRig(t, 120, 40, sendTenant)
 	r.key("enter", "enter", "n", "enter")
-	r.expect("Sender pacs", "i allow identified")
+	r.expect("Sender pacs", "allow identified")
 	r.expectRow("Allow identified", "no: sends only instances")
 	sets := r.calls("UpdateSender")
 	r.key("i")

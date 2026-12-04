@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """A Query/Retrieve caller that leaves in the middle of a C-FIND.
 
 The work is in nopacs_scripts.checks.qr_drop; this file only starts it.

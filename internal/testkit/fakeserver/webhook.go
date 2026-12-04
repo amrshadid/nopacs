@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package fakeserver
 
 import (
@@ -378,7 +380,9 @@ func (h webhookHandler) TestWebhook(_ context.Context, req *v1.TestWebhookReques
 
 // hookTest is the fake's test delivery to a URL: taken with 204, unless the
 // URL says "refuses" (answered 500), "closed" (a refused connection) or
-// "silent" (no answer in time); the last two are answered unreachable.
+// "silent" (no answer in time), or "forbidden" (a destination the
+// installation's rules do not allow); "closed" and "silent" are answered
+// unreachable, "forbidden" as a refused destination.
 func hookTest(url string) *v1.TestWebhookResponse {
 	res := &v1.TestWebhookResponse{Delivered: true, Code: 204, Phrase: "delivered", Duration: durationpb.New(12 * time.Millisecond), WebhookId: "evt_test"}
 	if strings.Contains(url, "refuses") {
@@ -387,6 +391,10 @@ func hookTest(url string) *v1.TestWebhookResponse {
 	if strings.Contains(url, "closed") {
 		res.Delivered, res.Code, res.Unreachable = false, 0, true
 		res.Phrase = "the endpoint refused the connection: nothing accepts connections at that address and port"
+	}
+	if strings.Contains(url, "forbidden") {
+		res.Delivered, res.Code, res.DestinationRefused = false, 0, true
+		res.Phrase = "the host resolves to no address webhook.destinations allows"
 	}
 	if strings.Contains(url, "silent") {
 		res.Delivered, res.Code, res.Unreachable = false, 0, true

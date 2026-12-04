@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -285,7 +287,7 @@ func testListSettings(t *testing.T) {
 			check: func(t *testing.T, o outcome) {
 				want := "access.allowed-networks=@/BUILT_IN,access.block-time=15m@/BUILT_IN,access.denied-networks=@/BUILT_IN,access.failure-limit=10@/BUILT_IN," +
 					"access.failure-window=1m@/BUILT_IN,access.forwarded-header=x-forwarded-for@/BUILT_IN,access.tenant-networks=@/BUILT_IN,access.trusted-proxies=@/BUILT_IN," +
-					"api.cors-origins=@/BUILT_IN,audit.retention=0@/BUILT_IN,audit.seal-interval=10m@/BUILT_IN,backup.max-duration=6h@/BUILT_IN," +
+					"api.cors-origins=@/BUILT_IN,audit.reads=counted@/BUILT_IN,audit.retention=0@/BUILT_IN,audit.seal-interval=10m@/BUILT_IN,backup.max-duration=6h@/BUILT_IN," +
 					"commitment.timeout=1h@/BUILT_IN,correction.batch-max=10000@/BUILT_IN,deid.base-profile=@/BUILT_IN,deid.change-trial-studies=20@/BUILT_IN," +
 					"deid.list-cache-bytes=256MiB@/BUILT_IN,deid.memory=2GiB@/BUILT_IN,deid.pixel-limit=1GiB@/BUILT_IN,delete.grace=7d@/BUILT_IN," +
 					"download.direct=false@/BUILT_IN,download.link-lifetime=15m@/BUILT_IN,events.retention=90d@/BUILT_IN,import.allowed-roots=@/BUILT_IN," +
@@ -300,7 +302,7 @@ func testListSettings(t *testing.T) {
 					"replica.repair-lease=1m@/BUILT_IN,retention.max-clock-step=2d@/BUILT_IN,retention.max-per-pass=1000@/BUILT_IN,retention.shorten-notice=30d@/BUILT_IN," +
 					"retrieve.max-study-bytes=16GiB@/BUILT_IN,scrub.archive-sample=0%@/BUILT_IN,scrub.interval=30d@/BUILT_IN,scrub.rate=64MiB@/BUILT_IN," +
 					"search.facet-rows=1000000@/BUILT_IN,sender.allow-plain-http=false@/BUILT_IN,sender.destinations=@/BUILT_IN,sender.max-associations=32@/BUILT_IN," +
-					"sender.tenant-max-associations=8@/BUILT_IN,storage.directory-roots=@/BUILT_IN,storage.reserve=10%,10GiB@/BUILT_IN,storage.s3-endpoints=@/BUILT_IN," +
+					"sender.tenant-max-associations=8@/BUILT_IN,server.public-url=@/BUILT_IN,storage.directory-roots=@/BUILT_IN,storage.reserve=10%,10GiB@/BUILT_IN,storage.s3-endpoints=@/BUILT_IN," +
 					"test.allotted=@/BUILT_IN,test.retention=100d@/INSTALLATION,test.secret=@/BUILT_IN,test.text=@/BUILT_IN," +
 					"transfer.wait=24h@/BUILT_IN,webhook.allow-plain-http=false@/BUILT_IN,webhook.destinations=@/BUILT_IN,worklist.charset=ISO_IR 192@/BUILT_IN," +
 					"worklist.expire=7d@/BUILT_IN,worklist.keep=3d@/BUILT_IN,worklist.max-matches=500@/BUILT_IN"
@@ -311,16 +313,16 @@ func testListSettings(t *testing.T) {
 		{name: "installation, a page of 15", as: f.instReader, call: list(installation(), 15, ""),
 			check: func(t *testing.T, o outcome) {
 				token = o.res.(*v1.ListSettingsResponse).GetNextPageToken()
-				if got := names(o); !strings.HasPrefix(got, "access.allowed-networks=") || !strings.HasSuffix(got, "deid.base-profile=@/BUILT_IN") || token == "" {
+				if got := names(o); !strings.HasPrefix(got, "access.allowed-networks=") || !strings.HasSuffix(got, "correction.batch-max=10000@/BUILT_IN") || token == "" {
 					t.Errorf("got %q, token %q", got, token)
 				}
 			}},
 		{name: "installation, the next page", as: f.instReader, call: func(c clients) outcome { return list(installation(), 15, token)(c) },
 			check: func(t *testing.T, o outcome) {
-				if got, next := names(o), o.res.(*v1.ListSettingsResponse).GetNextPageToken(); got != "deid.change-trial-studies=20@/BUILT_IN,deid.list-cache-bytes=256MiB@/BUILT_IN,deid.memory=2GiB@/BUILT_IN,deid.pixel-limit=1GiB@/BUILT_IN,"+
+				if got, next := names(o), o.res.(*v1.ListSettingsResponse).GetNextPageToken(); got != "deid.base-profile=@/BUILT_IN,deid.change-trial-studies=20@/BUILT_IN,deid.list-cache-bytes=256MiB@/BUILT_IN,deid.memory=2GiB@/BUILT_IN,deid.pixel-limit=1GiB@/BUILT_IN,"+
 					"delete.grace=7d@/BUILT_IN,download.direct=false@/BUILT_IN,download.link-lifetime=15m@/BUILT_IN,events.retention=90d@/BUILT_IN,"+
 					"import.allowed-roots=@/BUILT_IN,import.max-dir-entries=200000@/BUILT_IN,import.max-units=4@/BUILT_IN,import.roots=@/BUILT_IN,"+
-					"import.server-max-units=8@/BUILT_IN,incoming.limit=0@/BUILT_IN,job.failures-kept=10000@/BUILT_IN" || next == "" {
+					"import.server-max-units=8@/BUILT_IN,incoming.limit=0@/BUILT_IN" || next == "" {
 					t.Errorf("got %q, token %q", got, next)
 				}
 			}},

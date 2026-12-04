@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package storageswitch
 
 import (
@@ -68,9 +70,14 @@ type seriesInfo struct {
 }
 
 // newFixture makes the tenant, its storages and receiver, and the key file.
-func newFixture(t testing.TB) *fixture {
+func newFixture(t testing.TB) *fixture { return openFixture(t, t.TempDir(), true) }
+
+// openFixture is newFixture in directory d: with create set it makes the
+// storages, the receiver and the key file, and without it opens what a process
+// before it made there, as a restarted server does.
+func openFixture(t testing.TB, d string, create bool) *fixture {
 	t.Helper()
-	f := &fixture{t: t, ctx: context.Background(), d: t.TempDir(), seriesList: map[string]*seriesInfo{}, places: map[string]blob.Store{}}
+	f := &fixture{t: t, ctx: context.Background(), d: d, seriesList: map[string]*seriesInfo{}, places: map[string]blob.Store{}}
 	s, err := (driver.SQLiteTenants{DataDir: f.d}).Open(f.ctx, testTenantID, "lab", "")
 	if err != nil {
 		t.Fatal(err)
@@ -84,6 +91,25 @@ func newFixture(t testing.TB) *fixture {
 		t.Fatal("the SQLite tenant store does not implement the Switcher's port")
 	}
 	f.p = p
+	keyPath := filepath.Join(d, "keys", "nopacs.key")
+	if create {
+		f.create()
+		if err := os.Mkdir(filepath.Dir(keyPath), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := secret.CreateKeyFile(keyPath); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if f.keys, err = secret.LoadKeyFile(keyPath); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+// create makes the tenant's storages and receiver.
+func (f *fixture) create() {
+	t := f.t
 	at := time.Now().Add(-48 * time.Hour)
 	for _, name := range []string{"main", "copy"} {
 		if _, err := f.p.CreateStorage(f.ctx, tenant.Storage{Name: name, Type: tenant.StorageDirectory, Tier: tenant.TierOnline,
@@ -96,18 +122,6 @@ func newFixture(t testing.TB) *fixture {
 		DIMSE: tenant.DIMSEReceiver{Port: 11112, AETitle: "ARCHIVE", AnyCaller: true}}, at, f.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
-	keyDir := filepath.Join(t.TempDir(), "key")
-	if err := os.Mkdir(keyDir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(keyDir, "nopacs.key")
-	if err := secret.CreateKeyFile(path); err != nil {
-		t.Fatal(err)
-	}
-	if f.keys, err = secret.LoadKeyFile(path); err != nil {
-		t.Fatal(err)
-	}
-	return f
 }
 
 // audit returns a new audit entry for a change the test makes.

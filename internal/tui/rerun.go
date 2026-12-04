@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -116,7 +118,7 @@ func newRerunFormWith(c *ctx, tenant, name string, set choiceSet) formScreen {
 }
 
 // rerunSummary is the summary of a re-run before any job is made: what the job
-// reads, counted here from the catalog. p queues a preview job; r asks for the
+// reads, counted by the server. p queues a preview job; r asks for the
 // run, and refuses until a preview was queued from this screen.
 type rerunSummary struct {
 	detailScreen
@@ -132,16 +134,15 @@ func newRerunSummary(c *ctx, m deidSummaryMsg) screen {
 	d := detailScreen{base: base{c.newID()}, heading: "Re-run " + clean(ref), ref: m, topic: topicProfiles, crumbText: "summary", cmd: m.cmd,
 		panels: func(c *ctx, ref any) []panelSpec {
 			m, _ := ref.(deidSummaryMsg)
-			plan := planView{computedHere: true, notes: []string{
+			plan := planView{notes: []string{
 				"a file the version changes becomes a new revision; the one before it is kept until the purge",
 				"a version that would let through more than the one that made a file is refused, file by file",
 			}}
 			if m.whole {
-				plan.notes = append([]string{"every archived instance of the tenant; the job counts them as it reads"}, plan.notes...)
-			} else {
-				plan.counts = []planCount{{"Studies", m.studies, ""}, {"Instances", m.instances, ""}}
-				plan.bytes, plan.hasBytes = m.bytes, true
+				plan.notes = append([]string{"every archived instance of the tenant; what arrives before the job reads is read too"}, plan.notes...)
 			}
+			plan.counts = []planCount{{"Series", m.series, ""}, {"Instances", m.instances, ""}}
+			plan.bytes, plan.hasBytes = m.bytes, true
 			return []panelSpec{
 				rowsPanel(c, "The re-run", []pair{{"Profile version", m.job.GetProfile() + "@" + strconv.Itoa(int(m.job.GetProfileVersion()))}, {"Over", orWords(m.path, "the whole tenant")}}),
 				{title: "What it reads", wide: true, lines: func(inner int) []string { return planLines(c.st, plan, inner) }},
@@ -215,6 +216,41 @@ func newRerunConfirm(c *ctx, m deidSummaryMsg) screen {
 	return f
 }
 
+// newPixelRerunConfirm asks why the pixels are blanked again and for the
+// tenant's name typed, then makes the pixel re-run the summary m describes:
+// it writes a new revision of every image a template covers now.
+func newPixelRerunConfirm(c *ctx, m deidSummaryMsg) screen {
+	tenant := m.tenant
+	f := formScreen{
+		base:    base{c.newID()},
+		heading: "Blank the pixels again over " + orWords(m.path, "the whole tenant"),
+		intro: []string{
+			"This changes archived data: every image the tenant's templates cover now, where it is not already blank, becomes a new revision. The revision before it is kept until the purge, and a correction undo gives it back.",
+			"An image in JPEG XL lossy or a video syntax is kept as it is and listed by the job's failures. The reason is kept in the audit log.",
+		},
+		fields:   []formField{{label: "Type the tenant", hint: tenant}, {label: "Reason", hint: "why the pixels are blanked again, kept in the audit log"}},
+		want:     tenant,
+		confirms: true,
+		verb:     "run",
+		pop:      3,
+		topic:    topicJobs,
+		refusal:  true,
+		cmd:      "nopacs deid rerun " + clean(tenant) + " --pixels --reason TEXT",
+	}
+	f.cmdOf = func(f formScreen) string {
+		return "nopacs deid rerun " + clean(tenant) + " " + targetArgsOrNone(m.path) + " --pixels --reason " + orWords(argText(f.valueOf("Reason")), "TEXT")
+	}
+	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
+		if f.valueOf("Reason") == "" {
+			return nil, fault.New(fault.Invalid, "say why the pixels are blanked again")
+		}
+		dj := &v1.DeidJob{Mode: v1.DeidJobMode_DEID_JOB_MODE_RERUN_PIXELS, PatientLabel: m.job.GetPatientLabel(), StudyLabel: m.job.GetStudyLabel(),
+			SeriesLabel: m.job.GetSeriesLabel(), Reason: f.valueOf("Reason")}
+		return rerunDeid(c, f.id, tenant, dj), nil
+	}
+	return f
+}
+
 // targetArgsOrNone is a target as the command takes it, empty for the whole
 // tenant.
 func targetArgsOrNone(path string) string {
@@ -222,13 +258,4 @@ func targetArgsOrNone(path string) string {
 		return ""
 	}
 	return targetArgs(path)
-}
-
-// newRerunForm is the re-run form opened from a profile's own row, which has
-// no read of the tenant's profiles to make: the profile is the one the row
-// names, and the version is picked from the profile's versions once the
-// profile field is picked again; left empty it is the latest. The flow from
-// the tenant's screen reads both first.
-func newRerunForm(c *ctx, tenant, name string) screen {
-	return newRerunFormWith(c, tenant, name, choiceSet{profiles: []string{name}})
 }

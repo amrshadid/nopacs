@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package sqlite is the SQLite database type: it implements master.Store and
 // tenant.Store, each on a SQLite file of its own, through modernc.org/sqlite,
 // which is SQLite translated to Go, so the binary stays pure Go and static

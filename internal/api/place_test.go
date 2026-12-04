@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -24,6 +26,7 @@ import (
 // before anything is stored, and none of the refusals names the root's own
 // path.
 func TestDirectoryGuards(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	outside := filepath.Join(f.dir, "outside")
 	if err := os.MkdirAll(outside, 0o700); err != nil {
@@ -61,6 +64,7 @@ func TestDirectoryGuards(t *testing.T) {
 		{"another storage's path in other case", dirStorage("g", "fast", "Mri"), connect.CodeFailedPrecondition, ""},
 		{"a directory that is not empty", dirStorage("h", "fast", "full"), connect.CodeFailedPrecondition, "not empty"},
 		{"a root not listed", dirStorage("i", "slow", "x"), connect.CodeFailedPrecondition, "no directory root named slow"},
+		{"no path beside another storage", dirStorage("j", "fast", ""), connect.CodeFailedPrecondition, "the directory of the storage main; give this storage a directory of its own"},
 	} {
 		o := createStorage("lab1", c.s)(f.as(f.lab1Admin))
 		if o.code() != c.code || !strings.Contains(o.message(), c.msg) {
@@ -100,12 +104,29 @@ func TestDirectoryGuards(t *testing.T) {
 	}
 }
 
+// TestStorageTestLeavesNoDirectory guards what TestStorage leaves in a
+// directory storage: the test object's directory is removed with the object,
+// so a test changes nothing the next listing or add would meet.
+func TestStorageTestLeavesNoDirectory(t *testing.T) {
+	t.Parallel()
+	f := newPlaceFixture(t)
+	mustCall[*v1.CreateStorageResponse](t, "add", createStorage("lab1", dirStorage("main", "fast", "mri"))(f.as(local)))
+	res := mustCall[*v1.TestStorageResponse](t, "test", call(f.as(local).storages.TestStorage, &v1.TestStorageRequest{Tenant: "lab1", Name: "main"}))
+	if !res.GetPassed() {
+		t.Fatalf("the test did not pass: %v", res)
+	}
+	if _, err := os.Stat(filepath.Join(f.root, "lab1", "mri", "nopacs-test")); !os.IsNotExist(err) {
+		t.Errorf("the test object's directory is still there after the test (%v)", err)
+	}
+}
+
 // TestEndpointGuards guards the S3 endpoint a storage may use: it must be
 // one the installation lists, compared in the one spelling the port keeps,
 // so a spelling the list does not have word for word is still matched and
 // stored as the list's endpoint, a spelling of an address as a number is
 // refused, and an endpoint not listed is a precondition.
 func TestEndpointGuards(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	f.setSetting(installation(), settings.StorageS3Endpoints, "https://s3.example.com\nhttp://minio.lab.example:9000 plain-http private-address")
 	for i, c := range []struct {
@@ -172,6 +193,7 @@ func fakeS3(t *testing.T) string {
 // address the installation's entry does not allow is ADDRESS_NOT_ALLOWED,
 // with nothing sent; the store's own words are never answered.
 func TestS3StorageTest(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	url := fakeS3(t)
 	o := call(f.as(local).tenants.CreateTenant, &v1.CreateTenantRequest{Name: "pg1", DatabaseType: v1.DatabaseType_DATABASE_TYPE_POSTGRES, DatabaseAddress: pgAddress})
@@ -213,6 +235,7 @@ func TestS3StorageTest(t *testing.T) {
 // line of the log and no audit entry of either log, and is not in the
 // tenant's database as it was sent: it is sealed there.
 func TestSecretNeverLeaves(t *testing.T) {
+	t.Parallel()
 	const secret = "s3cr3t-Wh1ch-Must-N0t-Leak"
 	f := newPlaceFixture(t)
 	f.setSetting(installation(), settings.StorageS3Endpoints, "https://s3.example.com")

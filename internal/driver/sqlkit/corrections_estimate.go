@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package sqlkit
 
 import (
@@ -96,6 +98,9 @@ func (k Sending) previewIn(ctx context.Context, tx SendingTx, target tenant.Corr
 		return p, err
 	}
 	if err := k.previewRetention(ctx, tx, r, target, &p); err != nil {
+		return p, err
+	}
+	if p.BlockedBy, err = overlapping(ctx, tx, target.Path(), "", false); err != nil {
 		return p, err
 	}
 	p.Confirm = tenant.DeleteConfirm(p)

@@ -1,7 +1,10 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package auditseal
 
 import (
 	"strconv"
+	"time"
 
 	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/master"
@@ -28,8 +31,17 @@ import (
 //     log covers are those of prunings whose entries are gone, and are
 //     accepted; from that one on, each must be covered.
 
-// retentionSpan is the range of seq one pruning's entry names.
-type retentionSpan struct{ from, to int64 }
+// retentionSpan is the range of seq one pruning's entry names, and the time
+// the entry was written. A pruning is always written after the checkpoints
+// it prunes, so an entry covers only checkpoints made before it: the
+// pruning entries a tenant's log brought from the installation it was
+// handed off from name seqs of that installation's chain, and their times
+// come before every checkpoint the importing installation made when it
+// sealed the log again, so they cover none of them.
+type retentionSpan struct {
+	from, to int64
+	at       time.Time
+}
 
 // retentionCheck is what a verification gathers about pruned checkpoints.
 type retentionCheck struct {
@@ -58,6 +70,13 @@ func (r *retentionCheck) note(s master.SealedAuditEntry) {
 		r.noted = s.Seq
 	}
 	e := s.Entry
+	if e.LocalUser == ServerUser && e.Method == HandOffMethod && e.Outcome == master.OutcomeDone {
+		// The log was taken over from another installation here: the
+		// prunings before name seqs of that installation's chain, not of
+		// this one, and cover nothing in it.
+		r.spans = nil
+		return
+	}
 	if e.LocalUser != ServerUser || e.Method != RetentionMethod || e.Outcome != master.OutcomeDone {
 		return
 	}
@@ -69,24 +88,24 @@ func (r *retentionCheck) note(s master.SealedAuditEntry) {
 	if err != nil || from < 1 || to < from || s.Seq <= to {
 		return
 	}
-	r.spans = append(r.spans, retentionSpan{from: from, to: to})
+	r.spans = append(r.spans, retentionSpan{from: from, to: to, at: e.Time})
 }
 
 // covers reports whether a pruning's entry covers c.
 func (r *retentionCheck) covers(c master.AuditCheckpoint) bool {
 	for _, s := range r.spans {
-		if s.from <= c.From && c.To <= s.to {
+		if s.from <= c.From && c.To <= s.to && !s.at.Before(c.Time) {
 			return true
 		}
 	}
 	return false
 }
 
-// coveredAfter reports whether a pruning's entry names a range that starts
-// past seq.
-func (r *retentionCheck) coveredAfter(seq int64) bool {
+// coveredAfter reports whether a pruning's entry written at or after at
+// names a range that starts past seq.
+func (r *retentionCheck) coveredAfter(seq int64, at time.Time) bool {
 	for _, s := range r.spans {
-		if s.from > seq {
+		if s.from > seq && !s.at.Before(at) {
 			return true
 		}
 	}
@@ -132,6 +151,18 @@ func (v *verification) prunedCovered(last master.AuditCheckpoint) error {
 		}
 		next = page[len(page)-1].Seq + 1
 	}
+	for _, c := range r.uncovered() {
+		v.problem(EntryMissing, c.To, "a checkpoint marked pruned is in the range of no pruning the server sealed")
+	}
+	return nil
+}
+
+// uncovered returns the pruned checkpoints gathered that no pruning's entry
+// noted accounts for.
+func (r *retentionCheck) uncovered() []master.AuditCheckpoint {
+	if len(r.pruned) == 0 {
+		return nil
+	}
 	first := len(r.pruned)
 	for i, c := range r.pruned {
 		if r.covers(c) {
@@ -150,16 +181,17 @@ func (v *verification) prunedCovered(last master.AuditCheckpoint) error {
 	switch {
 	case r.before != nil && r.covers(*r.before):
 		first = 0
-	case first == len(r.pruned) && r.coveredAfter(r.pruned[len(r.pruned)-1].To):
+	case first == len(r.pruned) && r.coveredAfter(r.pruned[len(r.pruned)-1].To, r.pruned[len(r.pruned)-1].Time):
 		return nil
 	}
+	var out []master.AuditCheckpoint
 	for i, c := range r.pruned {
 		if first < len(r.pruned) && i < first {
 			continue
 		}
 		if !r.covers(c) {
-			v.problem(EntryMissing, c.To, "a checkpoint marked pruned is in the range of no pruning the server sealed")
+			out = append(out, c)
 		}
 	}
-	return nil
+	return out
 }

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package reception is the life of a reception, the files of one study
 // arriving at one receiver, as a state machine: its states, the one table
 // of steps allowed between them, and the decision of when a reception that

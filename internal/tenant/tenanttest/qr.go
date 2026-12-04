@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tenanttest
 
 import (
@@ -26,9 +28,11 @@ func qrBlock(destinations ...string) *tenant.QueryRetrieve {
 // testQueryRetrieveConfig guards a DIMSE receiver's Query/Retrieve block in
 // the store: kept whole and read back; refused, as a precondition, when a
 // destination is missing, is a stow sender, or shares its called AE title
-// with another (a C-MOVE names its destination by that title alone), and
-// when the tenant may hold data archived as received and the block does not
-// allow it; a sender a block lists may neither be removed nor be given the
+// with another (a C-MOVE names its destination by that title alone); taken
+// without allow_identified when the tenant may hold data archived as
+// received, which every answer then leaves out; a block with
+// allow_identified lists only senders marked to take such data; a sender a
+// block lists may neither be removed nor be given the
 // called AE title of another listed sender; removing the block frees it.
 func testQueryRetrieveConfig(e *penv) {
 	e.createStorage("store")
@@ -80,9 +84,15 @@ func testQueryRetrieveConfig(e *penv) {
 	e.ok("UpdateSender of a sender no block lists", err)
 
 	// A receiver that archives as received: the tenant may hold original
-	// values, which a DIMSE caller would read without a key to mask it.
+	// values, which a block without allow_identified leaves out of every
+	// answer, so the block is taken.
 	e.createReceiver("plain", "store", 11121)
-	set("a block that does not allow what is archived as received", qrBlock("viewer"), fault.Precondition)
+	set("a block that does not allow what is archived as received, beside a receiver that archives as received", qrBlock("viewer"), 0)
+	read, err = e.p.Receiver(e.ctx, "qr")
+	e.ok("Receiver", err)
+	if q := read.DIMSE.QueryRetrieve; q == nil || q.AllowIdentified {
+		e.Errorf("the block without allow_identified reads back as %+v", q)
+	}
 	allowed := qrBlock("viewer")
 	allowed.AllowIdentified = true
 	// Data archived as received goes only to a sender marked to take it.

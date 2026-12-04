@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """A pixel template made from a held file by arrows, previewed, saved and released; pydicom and numpy read the archived image back and find the rectangle blank and every other sample as received."""
 
 import json
@@ -82,8 +83,8 @@ def run(scene):
         scene.expect(s, "lab", "the tenant list is drawn")
         s.press(ENTER)
         scene.expect(s, "NoPACs › Tenants › lab", "the tenant is open")
-        s.press("z")
-        scene.expect(s, "Pixel templates of lab", "z opens the tenant's pixel templates")
+        scene.choose(s, "pixel templates")
+        scene.expect(s, "Pixel templates of lab", "choosing pixel templates opens the tenant's pixel templates")
         s.press("a")
         scene.expect(s, "Add pixel templates to lab", "a opens the guided add")
 
@@ -107,14 +108,14 @@ def run(scene):
             s.press(ENTER)
         s.press(ENTER)
         scene.expect(s, "lie inside the %d by %d image" % (cols, rows), "the live check says the rectangle fits")
-        s.press("o")
+        scene.choose(s, "outline", tab=True)
         scene.expect(s, "Outline of", "the outline is drawn")
         keys(s, ESC)
         scene.expect(s, "Rectangles of", "esc returns to the rectangles")
         scene.require(len(scene.mj("deid", "template", "list", "lab").get("templates", [])) == 0, "no template is saved before the preview")
 
         # Preview on the held file, then save.
-        s.press("n")
+        scene.choose(s, "next: preview on samples", tab=True)
         scene.expect(s, "Preview ", "n opens the preview")
         keys(s, *([TAB] * 4 + [ENTER] * 3))
         scene.expect(s, "Every sample fit; nothing is saved yet.", "the preview matched the held file and saved nothing")
@@ -126,7 +127,7 @@ def run(scene):
 
         # Release only that device's files, previewed first.
         scene.expect(s, "Held files of this device", "the held files of the device follow the save")
-        s.press("p")
+        scene.choose(s, "preview releasing them")
         scene.expect(s, "Decide the held files of this device", "p opens the release preview")
         keys(s, ENTER, ENTER)
         scene.expect(s, "release 1 held file", "the server counted the one file")

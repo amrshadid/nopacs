@@ -1,13 +1,12 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
 	"context"
-	"encoding/json"
 	"io"
 	"net/http"
 	"strings"
-
-	"github.com/amrshadid/go-dicom/dataelem"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/dicomweb"
@@ -22,8 +21,8 @@ import (
 // file a page of instances at a time, so a study is never held whole.
 // Each BulkDataURI names the bulk data resource of the instance (PS3.18
 // F.2.6), which answers the same bytes the plain download's window does.
-// An instance whose DICOM JSON is longer than one answer holds
-// (MaxInstanceJSON) is answered with its UIDs alone.
+// An instance whose DICOM JSON is longer than one answer holds (webMaxAnswer)
+// fails the answer, never listed with its UIDs alone.
 func (x *webRequest) metadata(ctx context.Context) error {
 	media, perr := dicomweb.AcceptJSON(x.r)
 	if perr != nil {
@@ -101,6 +100,9 @@ func (x *webRequest) seriesMetadata(ctx context.Context, s tenant.CatalogSeries,
 		return 0, err
 	}
 	defer closeSrc()
+	// An answer of this kind holds each instance whole, up to what one
+	// answer holds, since it has no field to say an instance was left out.
+	src.maxJSON = x.c.answerBound()
 	sess, err := x.p.CatalogStudy(ctx, s.PatientLabel, s.StudyLabel)
 	if err != nil {
 		return 0, err
@@ -120,7 +122,11 @@ func (x *webRequest) seriesMetadata(ctx context.Context, s tenant.CatalogSeries,
 				return err
 			}
 			for i, m := range got {
-				if err := write(x.webJSON(src, sess, s, batch[i], m)); err != nil {
+				js, err := x.webJSON(src, sess, s, batch[i], m)
+				if err != nil {
+					return err
+				}
+				if err := write(js); err != nil {
 					return err
 				}
 				n++
@@ -148,25 +154,24 @@ func (x *webRequest) seriesMetadata(ctx context.Context, s tenant.CatalogSeries,
 
 // webJSON returns an instance's DICOM JSON as the retrieve service answers
 // it: the metadata service's, with each BulkDataURI made the absolute URI
-// of the instance's bulk data resource, the same place in its query; or,
-// for an instance whose JSON is too long, its UIDs.
-func (x *webRequest) webJSON(src *metaSource, sess tenant.CatalogStudy, s tenant.CatalogSeries, held tenant.SeriesInstance, m *v1.InstanceMetadata) string {
+// of the instance's bulk data resource, the same place in its query. An
+// instance whose JSON is longer than one answer holds, or whose header is
+// longer than receiver.header-limit, is an error (tooLargeToAnswer): the
+// answer fails with 413 before its first byte or is cut visibly, and never
+// lists the instance with its UIDs alone as if that were all it holds.
+func (x *webRequest) webJSON(src *metaSource, sess tenant.CatalogStudy, s tenant.CatalogSeries, held tenant.SeriesInstance, m *v1.InstanceMetadata) (string, error) {
 	instance := x.base() + "/studies/" + sess.StudyUID + "/series/" + s.SeriesUID + "/instances/" + held.SOPInstanceUID
 	if m.GetJsonTooLarge() || m.GetDicomJson() == "" {
-		r := dicomweb.NewResult()
-		r.Set(dicomweb.TagSOPInstanceUID, dataelem.UI, held.SOPInstanceUID)
-		r.Set(dicomweb.TagSeriesInstanceUID, dataelem.UI, s.SeriesUID)
-		r.Set(dicomweb.TagStudyInstanceUID, dataelem.UI, sess.StudyUID)
-		b, err := json.Marshal(r)
-		if err != nil {
-			return "{}"
-		}
-		return string(b)
+		return "", tooLargeToAnswer(messageMetadataTooLarge)
 	}
 	// The metadata service writes each URI as the plain download's path
 	// and a query; every part of that path is a label or a UID, which JSON
 	// writes as they are, so the path is found as written.
 	from := src.uriFor(held.SOPInstanceUID)(0, 0)
 	from = `"` + from[:strings.IndexByte(from, '?')+1]
-	return strings.ReplaceAll(m.GetDicomJson(), from, `"`+instance+"/bulkdata?")
+	return strings.ReplaceAll(m.GetDicomJson(), from, `"`+instance+"/bulkdata?"), nil
 }
+
+// messageMetadataTooLarge is what a metadata answer says of an instance
+// whose header cannot be answered whole.
+const messageMetadataTooLarge = "an instance's header is too long to be answered as metadata; download the instance for its header"

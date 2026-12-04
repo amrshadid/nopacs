@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Check JPEG 2000 images whose comment segments were removed, with pydicom.
 
 The work is in nopacs_scripts.checks.deid_j2k_pydicom; this file only starts it.

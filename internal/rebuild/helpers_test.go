@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package rebuild
 
 import (
@@ -21,6 +23,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/driver"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/receive"
+	"github.com/amrshadid/nopacs/internal/registry"
 	"github.com/amrshadid/nopacs/internal/secret"
 	"github.com/amrshadid/nopacs/internal/tenant"
 	"github.com/amrshadid/nopacs/internal/testkit"
@@ -99,6 +102,7 @@ func newRig(t testing.TB, postgres bool) *rig {
 	if err := st.Migrate(r.ctx); err != nil {
 		t.Fatal(err)
 	}
+	keepUIDKey(t, st, r.keys, rigTenantID)
 	r.p = st.(tenant.Pipeline)
 	root := filepath.Join(r.dataDir, "storage")
 	if err := os.MkdirAll(root, 0o700); err != nil {
@@ -146,7 +150,8 @@ func (r *rig) archiveOn(store blob.Store, names ...string) {
 		r.t.Fatal(err)
 	}
 	p, err := receive.New(receive.Config{Tenant: "lab", Store: r.p, Hasher: hasher, Clock: r.clock,
-		OpenStorage:  func(context.Context, string) (blob.Store, error) { return store, nil },
+		OpenStorage: func(context.Context, string) (blob.Store, error) { return store, nil },
+		TenantID:    rigTenantID, Keys: r.keys,
 		IncomingRoot: filepath.Join(r.dataDir, "incoming"), Workers: 2, Lease: 30 * time.Second, PollInterval: time.Second,
 		BatchInterval: time.Second, RetryInterval: 5 * time.Second})
 	if err != nil {
@@ -167,7 +172,7 @@ func (r *rig) archiveOn(store blob.Store, names ...string) {
 			r.t.Fatalf("%s: outcome %v (%s)", n, out.Status, out.Reason)
 		}
 	}
-	deadline := time.Now().Add(60 * time.Second)
+	deadline := time.Now().Add(4 * time.Minute) // a ceiling on a hang; the loop ends when every reception has
 	for {
 		rs, _, err := r.p.ListReceptions(r.ctx, tenant.ReceptionFilter{}, master.Page{Limit: 1000})
 		if err != nil {
@@ -252,7 +257,7 @@ func (r *rig) start(cfg Config) *Supervisor {
 		r.t.Fatal(err)
 	}
 	r.t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		defer cancel()
 		_ = s.Stop(ctx)
 	})
@@ -282,7 +287,9 @@ func (r *rig) createRebuild(mode tenant.RebuildMode) tenant.Job {
 // supervisor, and returns it.
 func (r *rig) waitEnded(s *Supervisor, id string) tenant.Job {
 	r.t.Helper()
-	deadline := time.Now().Add(90 * time.Second)
+	// A ceiling on a hang, not a speed: the loop ends the moment the job
+	// has, so a machine loaded with other test runs only needs the room.
+	deadline := time.Now().Add(4 * time.Minute)
 	for {
 		j, err := r.p.Job(r.ctx, id)
 		if err != nil {
@@ -307,7 +314,7 @@ func (r *rig) run(cfg Config, mode tenant.RebuildMode) (tenant.Job, map[string]i
 	j := r.createRebuild(mode)
 	s := r.start(cfg)
 	j = r.waitEnded(s, j.ID)
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	if err := s.Stop(ctx); err != nil {
 		r.t.Fatal(err)
@@ -398,4 +405,22 @@ func (r *rig) forgetCatalog() {
 		return
 	}
 	sqliteExec(r.t, r.dbPath, stmts...)
+}
+
+// keepUIDKey gives the rig's tenant, in its database st, a UID key sealed
+// under keys as the registry keeps one (registry.SecretContext): the key
+// every manifest's seal is derived from (tenantkey.Manifest).
+func keepUIDKey(t testing.TB, st tenant.Store, keys *secret.Keys, tenantID string) {
+	t.Helper()
+	sealed, err := keys.Seal(registry.SecretContext(tenantID, tenant.SecretUID), bytes.Repeat([]byte{0x42}, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ks, ok := st.(tenant.Secrets)
+	if !ok {
+		t.Fatal("the tenant's database keeps no secrets")
+	}
+	if _, err := ks.KeepTenantSecret(context.Background(), tenant.SecretUID, sealed, time.Now()); err != nil {
+		t.Fatal(err)
+	}
 }

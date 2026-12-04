@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package postgres
 
 import (
@@ -413,4 +415,9 @@ func quarantineQuery(filter tenant.QuarantineFilter, after *sqlkit.TimePosition,
 		query += " WHERE " + strings.Join(where, " AND ") // #nosec G202 -- every fragment is a constant above; values are parameters.
 	}
 	return query + " ORDER BY at DESC, id DESC LIMIT " + arg(limit), args
+}
+
+// WithdrawnPath implements tenant.Pipeline.
+func (t *Tenant) WithdrawnPath(ctx context.Context, correctionID, path string) (bool, error) {
+	return t.sending().WithdrawnPath(ctx, correctionID, path)
 }

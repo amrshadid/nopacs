@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package frames
 
 import (
@@ -90,6 +92,19 @@ type Config struct {
 	// Logger receives the pass's log lines: labels, counts and fault
 	// messages only. Nil discards them.
 	Logger *slog.Logger
+	// Settled is set when an earlier pass over this catalog ended with
+	// every series done (tenant.PassMarks): no series is then of the form
+	// before frame tables, and every series archived since has its header
+	// values, so the pass reads only the metadata of the series whose
+	// digest the catalog lost, which Settled lists, to record it again,
+	// instead of the start of every series' metadata. Nil passes over
+	// every series.
+	Settled Unrecorded
+
+	// Sealer seals a series' manifest again beside the metadata file a
+	// rewrite puts (reseal.go). Nil leaves manifests as they are: a
+	// pipeline given no keys writes them unsealed.
+	Sealer *Sealer
 
 	// seams are a test's changes to the pass's bounds.
 	seams seams
@@ -113,6 +128,11 @@ type Report struct {
 	// SeriesFilled counts the series listed without a modality whose header
 	// values were handed to the catalog.
 	SeriesFilled int64
+	// SeriesLeft counts the series left for the next pass to try again (a
+	// sidecar that changed under the pass, or one a batch could not give a
+	// table to): a pass that leaves any has not ended with every series
+	// done.
+	SeriesLeft int64
 }
 
 // Run makes one pass over every series of the tenant, in label order, and
@@ -130,6 +150,9 @@ func Run(ctx context.Context, cfg Config) (Report, error) {
 		cfg.Logger = slog.New(slog.DiscardHandler)
 	}
 	r := &runner{cfg: cfg}
+	if cfg.Settled != nil {
+		return r.rep, r.settled(ctx)
+	}
 	cursor := ""
 	for {
 		page, err := cfg.Catalog.ListSeries(ctx, tenant.SeriesFilter{Order: tenant.OrderLabel}, master.Page{Limit: seriesPage, Cursor: cursor})
@@ -162,6 +185,46 @@ func Run(ctx context.Context, cfg Config) (Report, error) {
 type runner struct {
 	cfg Config
 	rep Report
+}
+
+// Unrecorded lists the series whose metadata digest the catalog lost
+// (tenant.PassMarks.SidecarsUnrecorded).
+type Unrecorded interface {
+	// SidecarsUnrecorded is tenant.PassMarks.SidecarsUnrecorded.
+	SidecarsUnrecorded(ctx context.Context, after string, limit int) ([]tenant.CatalogSeries, error)
+}
+
+// settled is the pass over a settled catalog (Config.Settled): only the
+// series whose metadata digest the catalog lost have their file read, and
+// their digest recorded again (settleDigest); every other series costs no
+// read of its storage.
+func (r *runner) settled(ctx context.Context) error {
+	after := ""
+	for {
+		page, err := r.cfg.Settled.SidecarsUnrecorded(ctx, after, seriesPage)
+		if err != nil {
+			return err
+		}
+		for _, sc := range page {
+			path := label.Path{Patient: sc.PatientLabel, Study: sc.StudyLabel, Series: sc.Label}
+			key, err := metadataKey(path)
+			if err != nil {
+				return err
+			}
+			at := r.cfg.Clock.Now()
+			r.rep.SeriesChecked++
+			if err := r.settleDigest(ctx, r.cfg.Catalog, sc.Storage, path, key); err != nil {
+				return err
+			}
+			if err := r.pause(ctx, r.cfg.Clock.Now().Sub(at)); err != nil {
+				return err
+			}
+		}
+		if len(page) < seriesPage {
+			return nil
+		}
+		after = page[len(page)-1].SeriesUID
+	}
 }
 
 // storage returns the storage of that name, opened for one series' reads: a
@@ -233,21 +296,42 @@ func (r *runner) event(ctx context.Context, p *tenant.FramesAdded, keyed string)
 }
 
 // recordRewrite tells the catalog that the metadata file of the series of
-// series on storage was rewritten as the bytes w, still under the series'
+// seriesUID, at path, on storage was rewritten as the bytes w, still under the series'
 // lock and the gate's admission: the catalog keeps the file's digest and
 // queues the series' replicas, which hold the old file. A file rewritten
 // without its manifest is otherwise news to nothing that copies or checks
-// it. The digest of the file it replaced was dropped before the put
-// (forgetDigest), so a record that fails here leaves the file unchecked
-// until the next pass records it (settleDigest).
-func recordRewrite(ctx context.Context, rec tenant.SidecarRewrites, now time.Time, seriesUID, storage string, w blob.Written) error {
+// it. When the manifest was written again beside it (resealing), from the
+// manifest of digest was to the one of digest manifest, the catalog takes
+// the new manifest's digest in the same record. The digest of the file it
+// replaced was dropped before the put (forgetDigest), so a record that
+// fails here leaves the file unchecked until the next pass records it
+// (settleDigest). A record the catalog declines (a purge or a correction
+// that rewrites the series meanwhile, or, for a reseal, a manifest digest
+// the catalog no longer names) is logged to log: the catalog then names a
+// file or manifest the storage no longer holds until the writer that holds
+// the series writes both again.
+func recordRewrite(ctx context.Context, rec tenant.SidecarRewrites, log *slog.Logger, now time.Time, path label.Path, seriesUID, storage string,
+	w blob.Written, was, manifest tenant.SHA256) error {
 	if rec == nil || tenant.SHA256(w.SHA256).IsZero() {
 		return nil
 	}
-	if _, err := rec.RecordSidecarRewritten(ctx, seriesUID, storage, tenant.SHA256(w.SHA256), now); err != nil {
-		return err
+	var err error
+	recorded := false
+	if manifest.IsZero() {
+		recorded, err = rec.RecordSidecarRewritten(ctx, seriesUID, storage, tenant.SHA256(w.SHA256), now)
+	} else {
+		// The manifest is written; its digest is recorded even when the
+		// pass is stopped, or the catalog would name a manifest the storage
+		// no longer holds.
+		rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), finishTimeout)
+		defer cancel()
+		recorded, err = rec.RecordSidecarResealed(rctx, seriesUID, storage, tenant.SHA256(w.SHA256), was, manifest, now)
 	}
-	return nil
+	if err == nil && !recorded {
+		log.Warn("the catalog did not record a series' metadata file rewritten; it names another until the series is written again",
+			"patient", path.Patient, "study", path.Study, "series", path.Series, "storage", storage, "manifest_written", !manifest.IsZero())
+	}
+	return err
 }
 
 // metadataKey returns the key of the series' sidecar.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -165,12 +167,119 @@ func checkFrame(t *testing.T, frame string, w, h int) {
 }
 
 // key sends one key by name: "enter", "esc", "down", "ctrl+c", "space", or a
-// single character.
+// single character. On a tenant's screen, whose places are reached by the
+// arrows and enter alone, a letter that names one of its places (the letter
+// the place has in the registry) is sent as the arrows that reach it and
+// enter, so a test says which place it opens; a letter the caller's role does
+// not offer is sent as it is and does nothing. rig.send gives a key to the
+// model untranslated.
 func (r *rig) key(names ...string) {
 	r.t.Helper()
 	for _, n := range names {
+		if ts, ok := r.m.top().(tenantScreen); ok && len([]rune(n)) == 1 {
+			acts := orderActions(ts.actions)
+			for i, a := range acts {
+				if a.key != n {
+					continue
+				}
+				for ; ts.sel < i; ts.sel++ {
+					r.send(keyMsg("down"))
+				}
+				for ; ts.sel > i; ts.sel-- {
+					r.send(keyMsg("up"))
+				}
+				n = "enter"
+				break
+			}
+		}
+		if len([]rune(n)) == 1 && !sharedLetters[n] && !r.m.bar.open {
+			r.chooseAction(n)
+			continue
+		}
 		r.send(keyMsg(n))
 	}
+}
+
+// chooseAction does the action of the list or detail screen on top whose
+// letter is n, by the arrows and enter (through the menu tab opens, on a
+// list), as a person now does. A letter that names no action of the screen is
+// sent as it is.
+func (r *rig) chooseAction(n string) {
+	r.t.Helper()
+	switch top := r.m.top().(type) {
+	case interface{ list() listScreen }:
+		acts := orderActions(top.list().rowActions())
+		for i, a := range acts {
+			if a.key != n {
+				continue
+			}
+			r.send(keyMsg("tab"))
+			for range i {
+				r.send(keyMsg("down"))
+			}
+			r.send(keyMsg("enter"))
+			return
+		}
+	case interface{ menu() []action }:
+		for i, a := range orderActions(top.menu()) {
+			if a.key != n {
+				continue
+			}
+			r.send(keyMsg("tab"))
+			for range i {
+				r.send(keyMsg("down"))
+			}
+			r.send(keyMsg("enter"))
+			return
+		}
+	case interface{ detail() detailScreen }:
+		d := top.detail()
+		for i, a := range orderActions(d.actions) {
+			if a.key != n {
+				continue
+			}
+			for ; d.sel < i; d.sel++ {
+				r.send(keyMsg("down"))
+			}
+			for ; d.sel > i; d.sel-- {
+				r.send(keyMsg("up"))
+			}
+			r.send(keyMsg("enter"))
+			return
+		}
+	}
+	r.send(keyMsg(n))
+}
+
+// list lets the rig reach the list inside every screen that embeds one.
+func (l listScreen) list() listScreen { return l }
+
+// detail lets the rig reach the detail screen inside every screen that embeds
+// one.
+func (d detailScreen) detail() detailScreen { return d }
+
+// openHome opens the item of the home screen with the label by the arrows
+// and enter.
+func (r *rig) openHome(label string) {
+	r.t.Helper()
+	m, ok := r.m.top().(menuScreen)
+	if !ok {
+		r.t.Fatalf("the screen on top is %T, not home", r.m.top())
+	}
+	for i, it := range m.items {
+		if it.label != label {
+			continue
+		}
+		for ; m.cursor < i; m.cursor++ {
+			r.key("down")
+		}
+		for ; m.cursor > i; m.cursor-- {
+			r.key("up")
+		}
+		r.key("enter")
+		return
+	}
+	r.t.Fatalf("home offers no %q", label)
 }
 
 // typeText sends each character of s as its own key.

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Make an operator key on lab by arrows and use it, then add a webhook by arrows: the test delivery reaches an endpoint before anything is saved, and after Add a study's settling is delivered with a signature the Standard Webhooks library verifies."""
 
 import base64
@@ -74,9 +75,9 @@ def webhooks(scene):
 
 def make_key(s, scene):
     """From the tenant lab: grants, a key made with a role here; operator picked by arrows; the summary; the secret is read from the screen and left."""
-    s.press("g")
-    scene.expect(s, "Grants on tenant lab", "g opens the tenant's grants")
-    s.press("m")
+    scene.choose(s, "grants")
+    scene.expect(s, "Grants on tenant lab", "choosing grants opens the tenant's grants")
+    scene.choose(s, "make a key with a role here", tab=True)
     scene.expect(s, "New key", "m opens the form for a key with a role here")
     s.press("scenario key")
     focus(s, scene, "Role")
@@ -127,8 +128,8 @@ def run(scene):
     # A webhook, tested before it is saved.
     s.press(ESC)
     scene.expect(s, "NoPACs › Tenants › lab", "esc returns to the tenant")
-    s.press("W")
-    scene.expect(s, "Webhooks of lab", "W opens the tenant's webhooks")
+    scene.choose(s, "webhooks")
+    scene.expect(s, "Webhooks of lab", "choosing webhooks opens the tenant's webhooks")
     scene.require(webhooks(scene) == [], "lab holds no webhook before")
     s.press("a")
     scene.expect(s, "Add a webhook to lab", "a opens the add flow")

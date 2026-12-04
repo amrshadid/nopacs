@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package sqlkit
 
 import (
@@ -321,8 +323,17 @@ func (k Sending) CommitRetention(ctx context.Context, tx SendingTx, c tenant.Ser
 // anew, unclamped and no longer exempt. Only a delete's purge removes a
 // row (dropPurgedRetention), when its study is gone for good. A rebuild
 // neither builds nor compares retention state; the rows outlive the
-// catalog's ids since they are keyed by UID.
+// catalog's ids since they are keyed by UID. It takes retention's row for
+// update first (orderRetention), as a change of rules does: a commit that
+// read the rules before it is waited for, one after it waits, so no study
+// is stored from rules a change beside it is replacing. The activation has
+// taken that row already, after every storage's row and before any row of
+// the catalog (lockBeforeCatalog), so taking it here waits for nothing and
+// closes no cycle with a commit.
 func (k Sending) ResyncRetention(ctx context.Context, tx SendingTx, now time.Time) error {
+	if err := orderRetention(ctx, tx, k.D.Lock); err != nil {
+		return err
+	}
 	now, err := storeTime(ctx, tx, now)
 	if err != nil {
 		return err

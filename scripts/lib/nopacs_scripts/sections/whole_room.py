@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The group of the proof of keeping the archive whole that checks what a
 cold tier and a long retention will rely on: an object the store answers as
 held in a tier it cannot read at once (InvalidObjectState, as S3 answers a

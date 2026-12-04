@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package fakeserver
 
 import (
@@ -498,6 +500,14 @@ func (h retentionHandler) PlaceHold(_ context.Context, req *v1.PlaceHoldRequest)
 	}
 	if strings.TrimSpace(req.GetReason()) == "" {
 		return nil, fault.New(fault.Invalid, "reason: is 1 to 1024 bytes, not only spaces")
+	}
+	if req.GetValidateOnly() {
+		t := req.GetTarget()
+		series, instances, bytes, err := s.covered(req.GetTenant(), t.GetPatientLabel(), t.GetStudyLabel(), t.GetSeriesLabel())
+		if err != nil {
+			return nil, err
+		}
+		return &v1.PlaceHoldResponse{Preview: &v1.HoldPreview{Series: series, Instances: instances, Bytes: bytes}}, nil
 	}
 	s.ret.next++
 	hold := &v1.Hold{Id: fmt.Sprintf("hold_%d", s.ret.next), Target: proto.Clone(req.GetTarget()).(*v1.HoldTarget), Reason: req.GetReason(),

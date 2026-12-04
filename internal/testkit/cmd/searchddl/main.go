@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Command searchddl prints the statements that make a tenant's search
 // tables for one database, "postgres" or "sqlite": the text the tenant
 // schema's search migration holds, written from the registry of searchable

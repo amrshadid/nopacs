@@ -1,8 +1,11 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package frames
 
 import (
 	"context"
 	"crypto/sha256"
+	"errors"
 	"io"
 
 	"github.com/amrshadid/nopacs/internal/blob"
@@ -87,6 +90,22 @@ func (r *runner) settleDigest(ctx context.Context, cat DigestCatalog, storage st
 		return err
 	}
 	if sc, held, err = seriesOf(ctx, cat, path, storage); err != nil || !held || sc.SidecarSHA256 == sum {
+		return err
+	}
+	// The digest kept is one a writer may later take the file by
+	// (record.VouchMetadata), so a file the manifest the catalog names is
+	// not sealed beside is not recorded: it is a file changed on the
+	// storage, which the scrub reports, never one the archive wrote.
+	reseal, err := r.cfg.Sealer.beginReseal(ctx, store, path, sc.ManifestSHA256)
+	if err == nil && reseal != nil {
+		err = reseal.beside(sum)
+	}
+	if errors.Is(err, errNotSealed) {
+		r.cfg.Logger.Warn("a series' metadata file is not the one its manifest is sealed beside; its digest is not recorded",
+			"patient", path.Patient, "study", path.Study, "series", path.Series)
+		return nil
+	}
+	if err != nil {
 		return err
 	}
 	if _, err := cat.RecordSidecarRewritten(ctx, sc.SeriesUID, storage, sum, r.cfg.Clock.Now()); err != nil {

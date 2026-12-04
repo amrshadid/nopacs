@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package readat reads a stored object at offsets (io.ReaderAt) through the
 // storage port's ranged reads, for a reader that takes a file in many small
 // pieces, such as go-dicom reading a header or walking the items of

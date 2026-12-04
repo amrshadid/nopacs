@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The proof of reception, from outside the binary.
 
 It builds and runs the real program, sets it up with its own command line,
@@ -745,7 +746,7 @@ def nearly_full(p, port):
     down = wait_up(p, "lab", "scanner", want="RECEIVER_STATE_DOWN", timeout=20)
     code, out = p.echoscu(port, "STORESCU")
     refused = code != 0 and "Association Rejected" in out and "Transient" in out
-    p.m("setting", "set", "storage.reserve", "1%")
+    p.m("setting", "set", "storage.reserve", "1%,1GiB")
     # Space is looked at every 5 seconds; a round of the tenant's worker
     # busy with other work has been seen to delay it to 25 seconds.
     up_started = time.time()
@@ -824,6 +825,9 @@ def main(argv):
     ap.add_argument("--go", default="go")
     ap.add_argument("--dcmtk", default="")
     ap.add_argument("--crash-rounds", type=int, default=2)
+    ap.add_argument("--only", default="", help="run only these steps, comma separated: arrives two-parts corrected broken strangers crash s3 "
+                                               "postgres released full numbers slow (the setup always runs)")
+    ap.add_argument("--skip", default="", help="leave out these steps, comma separated")
     ap.add_argument("--s3", default="", help="http://KEY:SECRET@HOST:PORT/BUCKET of an S3 server for the S3 checks")
     ap.add_argument("--postgres", default="", help="postgres://USER:PASSWORD@HOST:PORT/DB of a server the proof may make a database on")
     ap.add_argument("--psql", default="", help='the command that runs psql against that server, such as "docker exec -i CONTAINER psql -U postgres"')
@@ -842,6 +846,9 @@ def main(argv):
         p.api_key_id = p.api_key.split("_")[1]
         os.makedirs(os.path.join(p.work, "roots", "fast"))
         p.m("setting", "set", "storage.directory-roots", "fast=" + os.path.join(p.work, "roots", "fast"))
+        # The default reserve (10% free) would stop the receivers on a disk that
+        # is nearly full, which says nothing about what is proved here.
+        p.m("setting", "set", "storage.reserve", "1%,1GiB")
         setup_tenant(p, "lab", lab_port)
         setup_tenant(p, "crash", crash_port)
         if args.s3:
@@ -863,24 +870,36 @@ def main(argv):
             p.pg_tenants["pg"] = db
             setup_tenant(p, "pg", pg_port, create=["--db-env", "PROVE_PG_ADDRESS"])
         cursor = p.call("nopacs.v1.MonitorService/GetStatus", {"scope": {"tenant": "lab"}})["tenants"][0]["eventCursor"]
-        arrives(p, lab_port)
-        study, files = two_parts(p, lab_port)
-        corrected(p, lab_port, study, files)
-        broken(p, lab_port)
-        strangers(p, lab_port, closed_port)
-        crash_proof(p, crash_port, args.crash_rounds)
-        if args.s3:
-            on_s3(p, cloud_port)
-        else:
-            p.skip("10.1-10.3 a tenant on S3", "no --s3 given (make s3-up prints a URL)")
-        if p.pg_tenants:
-            on_postgres(p, pg_port)
-        else:
-            p.skip("11.1-11.3 a tenant on Postgres", "no --postgres and --psql given")
-        released_after_raise(p, lab_port)
-        nearly_full(p, lab_port)
-        numbers(p, cursor)
-        slow_watchers(p, lab_port)
+        # The steps run in this order; --only keeps some, --skip drops some.
+        # corrected needs the study two_parts makes, so two_parts always runs
+        # when corrected does.
+        made = {}
+        steps = [
+            ("arrives", lambda: arrives(p, lab_port)),
+            ("two-parts", lambda: made.update(zip(("study", "files"), two_parts(p, lab_port)))),
+            ("corrected", lambda: corrected(p, lab_port, made["study"], made["files"])),
+            ("broken", lambda: broken(p, lab_port)),
+            ("strangers", lambda: strangers(p, lab_port, closed_port)),
+            ("crash", lambda: crash_proof(p, crash_port, args.crash_rounds)),
+            ("s3", lambda: on_s3(p, cloud_port) if args.s3 else p.skip("10.1-10.3 a tenant on S3", "no --s3 given (make s3-up prints a URL)")),
+            ("postgres", lambda: on_postgres(p, pg_port) if p.pg_tenants
+             else p.skip("11.1-11.3 a tenant on Postgres", "no --postgres and --psql given")),
+            ("released", lambda: released_after_raise(p, lab_port)),
+            ("full", lambda: nearly_full(p, lab_port)),
+            ("numbers", lambda: numbers(p, cursor)),
+            ("slow", lambda: slow_watchers(p, lab_port)),
+        ]
+        known = [n for n, _ in steps]
+        chosen = [n for n in args.only.split(",") if n] or known
+        dropped = [n for n in args.skip.split(",") if n]
+        bad = [n for n in chosen + dropped if n not in known]
+        if bad:
+            raise Failure("unknown step %s; the steps are %s" % (bad, ", ".join(known)))
+        if "corrected" in chosen and "corrected" not in dropped and "two-parts" not in chosen:
+            chosen.append("two-parts")
+        for name, fn in steps:
+            if name in chosen and name not in dropped:
+                fn()
     finally:
         p.stop()
         if p.pg_made:

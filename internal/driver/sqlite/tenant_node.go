@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package sqlite
 
 import (
@@ -77,6 +79,11 @@ func (t *Tenant) StartRetrieveStudy(ctx context.Context, id string, unit int, no
 	return t.sending().StartRetrieveStudy(ctx, id, unit, now)
 }
 
+// DeferRetrieveStudy implements tenant.Retrieves.
+func (t *Tenant) DeferRetrieveStudy(ctx context.Context, id string, unit int, retryAfter, now time.Time) error {
+	return t.sending().DeferRetrieveStudy(ctx, id, unit, retryAfter, now)
+}
+
 // RecordRetrieveAnswer implements tenant.Retrieves.
 func (t *Tenant) RecordRetrieveAnswer(ctx context.Context, a tenant.RetrieveAnswer) error {
 	return t.sending().RecordRetrieveAnswer(ctx, a)
@@ -87,7 +94,12 @@ func (t *Tenant) FinishRetrieveStudy(ctx context.Context, a tenant.RetrieveArriv
 	return t.sending().FinishRetrieveStudy(ctx, a)
 }
 
-// EndRetrieve implements tenant.Retrieves.
+// EndRetrieve implements tenant.Retrieves. The sealed selection it deletes
+// leaves the write-ahead log with the change (forgetLog).
 func (t *Tenant) EndRetrieve(ctx context.Context, id string, state tenant.JobState, reason string, now time.Time) (tenant.Job, error) {
-	return t.sending().EndRetrieve(ctx, id, state, reason, now)
+	j, err := t.sending().EndRetrieve(ctx, id, state, reason, now)
+	if err == nil {
+		t.forgetLog(ctx)
+	}
+	return j, err
 }

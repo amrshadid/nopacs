@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """What the proof of de-identification (scripts/prove/deid.py) uses that is
 not a step: the files it sends, built with pydicom from public corpus files
 and from nothing, each with identifying values planted where they are known

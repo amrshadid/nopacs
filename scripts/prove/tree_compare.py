@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Compare two storage trees (directories or buckets) by key, size and SHA-256.
 
 The work is in nopacs_scripts.tools.tree_compare; this file only starts it.

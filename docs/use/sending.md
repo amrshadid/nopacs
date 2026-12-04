@@ -47,7 +47,8 @@ a sender connects the server resolves its host again and connects only to an
 address the setting allows. A host name's line admits a private or loopback
 address only with `private-address`, and a link-local one only with
 `link-local`; the cloud metadata addresses (`169.254.169.254`,
-`fd00:ec2::254`) are never allowed. See [Settings](../operate/settings.md).
+`fd00:ec2::254`) are never allowed. Changing the list is refused when it would
+take `private-address` or `link-local` from a host a sender uses. See [Settings](../operate/settings.md).
 
 ## What a sender may send
 

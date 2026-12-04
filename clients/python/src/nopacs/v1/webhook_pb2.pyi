@@ -268,20 +268,22 @@ class TestWebhookRequest(_message.Message):
     def __init__(self, tenant: _Optional[str] = ..., name: _Optional[str] = ...) -> None: ...
 
 class TestWebhookResponse(_message.Message):
-    __slots__ = ("delivered", "code", "phrase", "duration", "webhook_id", "unreachable")
+    __slots__ = ("delivered", "code", "phrase", "duration", "webhook_id", "unreachable", "destination_refused")
     DELIVERED_FIELD_NUMBER: _ClassVar[int]
     CODE_FIELD_NUMBER: _ClassVar[int]
     PHRASE_FIELD_NUMBER: _ClassVar[int]
     DURATION_FIELD_NUMBER: _ClassVar[int]
     WEBHOOK_ID_FIELD_NUMBER: _ClassVar[int]
     UNREACHABLE_FIELD_NUMBER: _ClassVar[int]
+    DESTINATION_REFUSED_FIELD_NUMBER: _ClassVar[int]
     delivered: bool
     code: int
     phrase: str
     duration: _duration_pb2.Duration
     webhook_id: str
     unreachable: bool
-    def __init__(self, delivered: _Optional[bool] = ..., code: _Optional[int] = ..., phrase: _Optional[str] = ..., duration: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., webhook_id: _Optional[str] = ..., unreachable: _Optional[bool] = ...) -> None: ...
+    destination_refused: bool
+    def __init__(self, delivered: _Optional[bool] = ..., code: _Optional[int] = ..., phrase: _Optional[str] = ..., duration: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., webhook_id: _Optional[str] = ..., unreachable: _Optional[bool] = ..., destination_refused: _Optional[bool] = ...) -> None: ...
 
 class WebhookDelivery(_message.Message):
     __slots__ = ("attempt_time", "code", "phrase", "latency", "event_cursor")

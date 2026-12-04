@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Check NoPACs' sealed-secret format against Python's cryptography package.
 
 A sealed value that only the code that made it can open proves nothing about

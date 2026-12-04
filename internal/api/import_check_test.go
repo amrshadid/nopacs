@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -39,6 +41,7 @@ func (g gateRoots) Root(context.Context, string, tenant.Store, string) (string, 
 // refuses the job, UNAVAILABLE, rather than making it under rules checked
 // of the receiver before the change.
 func TestImportJobCheckBounded(t *testing.T) {
+	t.Parallel()
 	f := newImportFixture(t)
 	op := f.as(f.lab1Operator)
 	dir, err := filepath.EvalSymlinks(f.root)
@@ -95,6 +98,7 @@ func TestImportJobCheckBounded(t *testing.T) {
 // API: a map file past the 3 MiB a job keeps is refused as a
 // precondition naming the bound, before the server reads it whole.
 func TestImportJobMapFileBound(t *testing.T) {
+	t.Parallel()
 	f := newImportFixture(t)
 	big := filepath.Join(f.root, "proj1", "big.csv")
 	if err := os.WriteFile(big, []byte(importMap), 0o600); err != nil {
@@ -112,6 +116,7 @@ func TestImportJobMapFileBound(t *testing.T) {
 // receiver while the job names it (ALREADY_EXISTS, as for a name a
 // reception holds).
 func TestImportJobEndedHoldsName(t *testing.T) {
+	t.Parallel()
 	f, _, _ := endedImport(t)
 	mustCall[*v1.DeleteReceiverResponse](t, "remove from-tree", call(f.as(local).receivers.DeleteReceiver,
 		&v1.DeleteReceiverRequest{Tenant: "lab1", Name: "from-tree"}))

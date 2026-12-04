@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package dimse_test
 
 import (
@@ -12,6 +14,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/receive/dimse"
 	"github.com/amrshadid/nopacs/internal/receive/supervise"
 	"github.com/amrshadid/nopacs/internal/tenant"
+	"github.com/amrshadid/nopacs/internal/testkit"
 )
 
 // oneTenant is the supervisor's view of an archive's one tenant.
@@ -19,13 +22,6 @@ type oneTenant struct{ a *archive }
 
 func (o oneTenant) Names(context.Context) ([]string, error) { return []string{"lab"}, nil }
 func (o oneTenant) Store(string) (tenant.Store, error)      { return o.a.store, nil }
-
-// noSettings is an installation with no setting stored.
-type noSettings struct{}
-
-func (noSettings) Setting(context.Context, string) (string, error) {
-	return "", fault.New(fault.NotFound, "no such setting")
-}
 
 // freePort returns a port no one listens on now.
 func freePort(t *testing.T) int {
@@ -62,7 +58,7 @@ func TestTheSupervisorRunsRealListeners(t *testing.T) {
 		t.Fatal(err)
 	}
 	sup, err := supervise.New(supervise.Config{
-		Tenants: oneTenant{a}, Installation: noSettings{}, Interval: time.Hour, MinBackoff: 10 * time.Millisecond,
+		Tenants: oneTenant{a}, Installation: testkit.Installation{}, Interval: time.Hour, MinBackoff: 10 * time.Millisecond,
 		MaxBackoff: 50 * time.Millisecond,
 		StartPipeline: func(context.Context, string, tenant.Pipeline, supervise.Gates) (supervise.Pipeline, error) {
 			return a.p, nil

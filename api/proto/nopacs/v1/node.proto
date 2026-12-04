@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 syntax = "proto3";
 
 // Package nopacs.v1: what holds for the whole package (callers, roles, error
@@ -513,6 +515,12 @@ message NodeTest {
   // connection or did not answer in time (as EchoNodeResponse.unreachable).
   // False when every step passed.
   bool unreachable = 3;
+
+  // Whether the step that failed was not made because the installation's
+  // rules do not allow the node's address (sender.destinations): nothing
+  // was sent, and no retry helps until the node or the setting changes.
+  // False when every step passed.
+  bool destination_refused = 4;
 }
 
 // GetNodeRequest names a node.

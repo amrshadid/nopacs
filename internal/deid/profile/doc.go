@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package profile is the language of de-identification profiles: a profile
 // as data, its checks, its expansion into a frozen version, and the
 // precedence by which one rule decides what happens to each element.

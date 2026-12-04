@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tenant
 
 import (
@@ -214,8 +216,11 @@ func (r RepairRecord) Validate() error {
 // Mendable reports whether a repair mends a finding of kind k: an object
 // missing or damaged, or a series' manifest or metadata disagreeing or
 // damaged, each put back whole from a replica. An orphan is not: no copy
-// should hold it.
-func (k ScrubFindingKind) Mendable() bool { return k.Valid() && k != FindingOrphan }
+// should hold it; nor a correction record that does not verify, which is
+// never rewritten from a copy.
+func (k ScrubFindingKind) Mendable() bool {
+	return k.Valid() && k != FindingOrphan && k != FindingRecordUnauthenticated
+}
 
 // CheckRepair returns a precondition failure unless finding f may be mended
 // on storage from replica from: f holds, is on storage and is of a mendable

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package retrieve
 
 import (
@@ -41,6 +43,9 @@ func New(cfg Config) (*Runner, error) {
 	}
 	if cfg.RetryWaits == nil {
 		cfg.RetryWaits = DefaultRetryWaits
+	}
+	if cfg.PassWaits == nil {
+		cfg.PassWaits = DefaultPassWaits
 	}
 	if cfg.MaxArriving == 0 {
 		cfg.MaxArriving = DefaultMaxArriving
@@ -109,7 +114,7 @@ func (r *Runner) Run(ctx context.Context, jobID string) (Result, error) {
 	// The client is made only when a study needs the node: a node that
 	// cannot be reached for good (refused by sender.destinations, a TLS file
 	// gone) fails what needs it, and a study arriving is still counted.
-	if needsNode(rj, studyUIDs) {
+	if needsNode(rj, studyUIDs, r.now()) {
 		client, err := r.cfg.Client(ctx, node)
 		switch {
 		case err == nil:
@@ -161,16 +166,23 @@ func (r *Runner) Run(ctx context.Context, jobID string) (Result, error) {
 	return r.end(ctx, rj, tenant.JobDone, "")
 }
 
-// needsNode reports whether a study needs the node now: one queued, one a
-// stop cut short while retrieving, or one arriving with a verification to
-// make.
-func needsNode(rj tenant.RetrieveJob, studyUIDs []tenant.RetrieveStudy) bool {
+// needsNode reports whether a study needs the node now: one queued and
+// due, one a stop cut short while retrieving, or one arriving with a
+// verification to make.
+func needsNode(rj tenant.RetrieveJob, studyUIDs []tenant.RetrieveStudy, now time.Time) bool {
 	for _, s := range studyUIDs {
-		if s.State == tenant.RetrieveQueued || s.State == tenant.RetrieveRetrieving || (s.State == tenant.RetrieveArriving && rj.Verify) {
+		if due(s, now) || s.State == tenant.RetrieveRetrieving || (s.State == tenant.RetrieveArriving && rj.Verify) {
 			return true
 		}
 	}
 	return false
+}
+
+// due reports whether a queued study is to be asked now: one never
+// deferred, or one whose wait after a pass that could not reach the node
+// has passed (tenant.Retrieves.DeferRetrieveStudy).
+func due(s tenant.RetrieveStudy, now time.Time) bool {
+	return s.State == tenant.RetrieveQueued && !s.RetryAfter.After(now)
 }
 
 // permanent reports whether a client that could not be made stays so
@@ -331,16 +343,17 @@ func (u *unitRun) receiverType() tenant.ReceiverType {
 	return tenant.ReceiverJob
 }
 
-// retrieveQueued retrieves every study queued, and every one a stop cut
-// short while retrieving, at most the node's max associations at once.
+// retrieveQueued retrieves every study queued and due, and every one a stop
+// cut short while retrieving, at most the node's max associations at once.
 func (u *unitRun) retrieveQueued(ctx context.Context, studyUIDs []tenant.RetrieveStudy) error {
 	if u.client == nil {
 		// The node could not be reached: what needed it was failed.
 		return nil
 	}
 	var todo []tenant.RetrieveStudy
+	now := u.r.now()
 	for _, s := range studyUIDs {
-		if s.State == tenant.RetrieveQueued || s.State == tenant.RetrieveRetrieving {
+		if due(s, now) || s.State == tenant.RetrieveRetrieving {
 			todo = append(todo, s)
 		}
 	}
@@ -399,9 +412,9 @@ func (u *unitRun) retrieveOne(ctx context.Context, s tenant.RetrieveStudy, rcv t
 	}
 	if ne := u.nodeDown(); ne != nil {
 		// Another study of this pass has waited out the node's retries: this
-		// one is not asked, and fails with the same answer.
+		// one is not asked, and waits for a later pass with it.
 		u.r.log.Info("retrieve: the node is unreachable; the study is not asked", "job", u.job.Job.ID, "unit", s.Unit)
-		return fail(tenant.RetrieveDetailUnreachable, ne.Status)
+		return u.unreachable(ctx, s, func() error { return fail(tenant.RetrieveDetailUnreachable, ne.Status) })
 	}
 	if err := cfg.Store.StartRetrieveStudy(ctx, u.job.Job.ID, s.Unit, u.r.now()); err != nil {
 		return err
@@ -466,11 +479,31 @@ func (u *unitRun) retrieveOne(ctx context.Context, s tenant.RetrieveStudy, rcv t
 				detail = tenant.RetrieveDetailRefused
 			}
 		}
+		if detail == tenant.RetrieveDetailUnreachable {
+			return u.unreachable(ctx, s, func() error { return fail(detail, status) })
+		}
 		u.r.log.Info("retrieve: the node did not retrieve a study", "job", u.job.Job.ID, "unit", s.Unit, "detail", detail, "status", status)
 		return fail(detail, status)
 	}
 	answer.Now = u.r.now()
 	return cfg.Store.RecordRetrieveAnswer(ctx, answer)
+}
+
+// unreachable queues a study the node could not be reached for, after the
+// pass's retries, for a later pass (Config.PassWaits), each such pass
+// counted on the study's row so a restart keeps the count; once the passes
+// are used up it fails the study with fail.
+func (u *unitRun) unreachable(ctx context.Context, s tenant.RetrieveStudy, fail func() error) error {
+	waits := u.r.cfg.PassWaits
+	if s.Attempts >= len(waits) {
+		u.r.log.Info("retrieve: the node could not be reached in any pass; the study fails", "job", u.job.Job.ID, "unit", s.Unit,
+			"passes", s.Attempts+1)
+		return fail()
+	}
+	now := u.r.now()
+	u.r.log.Info("retrieve: the node could not be reached; the study is asked again at a later pass", "job", u.job.Job.ID,
+		"unit", s.Unit, "pass", s.Attempts+1, "wait", waits[s.Attempts].String())
+	return u.r.cfg.Store.DeferRetrieveStudy(ctx, u.job.Job.ID, s.Unit, now.Add(waits[s.Attempts]), now)
 }
 
 // ask makes one request of the node for a study by the job's method. err

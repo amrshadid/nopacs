@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package access
 
 import (
@@ -157,7 +159,7 @@ func (a *Access) Check(ctx context.Context, cred Credential, req Requirement, fa
 		return Decision{}, fault.New(fault.Denied, MessageDenied)
 	}
 
-	d := Decision{newID: a.newID, clock: a.clock, entered: new(atomic.Bool), repeats: facts.RepeatedReads}
+	d := Decision{newID: a.newID, clock: a.clock, entered: new(atomic.Bool), repeats: facts.RepeatedReads, done: ctx.Done()}
 	var tenantMissing bool
 	switch {
 	case p.isKey:
@@ -335,7 +337,7 @@ func (a *Access) RecordUnchecked(cred Credential, facts Request, reason string) 
 	}
 	e.Outcome = master.OutcomeFailed
 	e.Reason = auditText(reason, master.MaxAuditReasonLength)
-	a.enqueueRecord(a.store, e)
+	a.enqueueRecord(a.store, e, nil)
 }
 
 // allows reports whether p meets req, given the id of the tenant req named
@@ -463,7 +465,7 @@ func (a *Access) ruleReason(k master.Key, facts Request, entry master.AuditEntry
 		return ""
 	}
 	a.raise(Event{Kind: EventRefused, Time: entry.Time, Rule: rule, KeyID: k.ID,
-		Address: entry.RemoteAddress, Tenant: entry.TenantName, Method: entry.Method})
+		Address: entry.RemoteAddress, Tenant: entry.TenantName, Method: entry.Method, AuditEntry: entry.ID})
 	return RuleReason(rule)
 }
 

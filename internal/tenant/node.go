@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tenant
 
 import (
@@ -37,6 +39,8 @@ const (
 	NodeStudyRoot NodeModel = "study_root"
 	// NodePatientRoot is the Patient Root model (PS3.4 C.3.1).
 	NodePatientRoot NodeModel = "patient_root"
+	// DefaultNodeModel is the model of a DIMSE node that names none.
+	DefaultNodeModel = NodeStudyRoot
 )
 
 // NodeMethod is how a node's studies are pulled in, the contract's
@@ -53,6 +57,8 @@ const (
 	// NodeWADO is a DICOMweb node's WADO-RS retrieve (PS3.18 10.4), each
 	// part landed through the tenant's receiver of type job.
 	NodeWADO NodeMethod = "wado"
+	// DefaultNodeMethod is the method of a DIMSE node that names none.
+	DefaultNodeMethod = NodeMove
 )
 
 // The bounds and defaults of a node, the contract's.
@@ -186,10 +192,10 @@ func (n Node) Normalize() Node {
 		d.CallingAETitle = strings.Trim(d.CallingAETitle, " ")
 		d.StoreAETitle = strings.Trim(d.StoreAETitle, " ")
 		if d.Model == "" {
-			d.Model = NodeStudyRoot
+			d.Model = DefaultNodeModel
 		}
 		if d.Method == "" {
-			d.Method = NodeMove
+			d.Method = DefaultNodeMethod
 		}
 	}
 	return n

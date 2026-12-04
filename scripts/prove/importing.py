@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """The proof of importing a directory, from outside the binary.
 
 The work is in nopacs_scripts.sections.importing; this file only starts it.

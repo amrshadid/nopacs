@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package storageswitch runs the switch that makes a replica the primary:
 // the last step of moving a tenant off a storage, after the replica was
 // copied, scrubbed and compared from its own bytes.

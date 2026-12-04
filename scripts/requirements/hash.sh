@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: Apache-2.0
 # Prints the hashed requirements of one outside check, for
 # scripts/requirements-<name>.txt. The packages and their versions are the
 # "name==version" lines of that file, so a version is changed there and this

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package servecmd
 
 import (
@@ -26,6 +28,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/settingvalue"
 	"github.com/amrshadid/nopacs/internal/storageswitch"
 	"github.com/amrshadid/nopacs/internal/tenant"
+	"github.com/amrshadid/nopacs/internal/testkit"
 )
 
 // readingOpener is the rig's storages opened for reading, as the scrubs and
@@ -69,7 +72,10 @@ func TestAReplicaScrubbedAndComparedEmptyPassesTheSwitchBlockers(t *testing.T) {
 	p := r.pipeline()
 	r.accept(p, workStudy...)
 	r.waitFor("the reception to be archived", time.Minute, func() bool { return r.archived(1) })
-	r.waitFor("every series to be in step on the replica", time.Minute, r.inStep)
+	// The replica's copy runs on its own pass after the archive; under the
+	// whole tree's parallel race run it was seen to take over a minute where
+	// alone it takes seconds, so the wait allows for a loaded machine.
+	r.waitFor("every series to be in step on the replica", 3*time.Minute, r.inStep)
 	sw, err := r.w.switcherFor(r.ctx, "lab", r.db)
 	if err != nil {
 		t.Fatal(err)
@@ -83,7 +89,7 @@ func TestAReplicaScrubbedAndComparedEmptyPassesTheSwitchBlockers(t *testing.T) {
 	}
 
 	opener := readingOpener(r)
-	cfg := scrubConfig(Deps{Keys: r.keys, Master: oneTenant{}}, settingvalue.Reader{Master: noSettings{}}, opener, oneTenantStore{st: r.db},
+	cfg := scrubConfig(Deps{Keys: r.keys, Master: oneTenant{}}, settingvalue.Reader{Master: testkit.Installation{}}, opener, oneTenantStore{st: r.db},
 		nil, &checkedread.Slots{})
 	scrubs, err := scrub.New(cfg)
 	if err != nil {
@@ -207,7 +213,10 @@ func TestAReceiverRefusesAssociationsWhileItsStorageSwitches(t *testing.T) {
 	p := r.pipeline()
 	r.accept(p, workStudy...)
 	r.waitFor("the reception to be archived", time.Minute, func() bool { return r.archived(1) })
-	r.waitFor("every series to be in step on the replica", time.Minute, r.inStep)
+	// The replica's copy runs on its own pass after the archive; under the
+	// whole tree's parallel race run it was seen to take over a minute where
+	// alone it takes seconds, so the wait allows for a loaded machine.
+	r.waitFor("every series to be in step on the replica", 3*time.Minute, r.inStep)
 	if err := p.Stop(r.ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -220,7 +229,7 @@ func TestAReceiverRefusesAssociationsWhileItsStorageSwitches(t *testing.T) {
 	if _, err := r.db.DeleteReceiver(r.ctx, "dimse", r.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
-	sup, err := supervise.New(supervise.Config{Tenants: oneTenantStore{st: r.db}, Installation: noSettings{},
+	sup, err := supervise.New(supervise.Config{Tenants: oneTenantStore{st: r.db}, Installation: testkit.Installation{},
 		StartPipeline: func(ctx context.Context, _ string, _ tenant.Pipeline, _ supervise.Gates) (supervise.Pipeline, error) {
 			return rigPipeline(ctx, r)
 		},

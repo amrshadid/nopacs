@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package publicaddr says whether an address is a global unicast address a
 // server may connect to on a stranger's word: the one rule every part of the
 // server that connects where a person pointed it (an S3 storage's endpoint,

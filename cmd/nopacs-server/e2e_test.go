@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package main
 
 import (
@@ -29,6 +31,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/cli"
 	"github.com/amrshadid/nopacs/internal/driver"
 	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/testkit"
 )
 
 // childArgsEnv carries the arguments of a child run of this test binary as
@@ -219,6 +222,15 @@ func (s *session) serve() *server {
 	return nil
 }
 
+// headroom sets the installation's storage reserve to the small one the
+// proofs use, so the host disk's free space never decides what a test's
+// server accepts. Call it once, after the first serve.
+func (s *session) headroom() {
+	s.t.Helper()
+	s.want("storage.reserve", s.ok(s.local, "setting", "set", "storage.reserve", testkit.Headroom),
+		"Value: "+testkit.Headroom, "From:  installation")
+}
+
 // stop sends serve a stop signal and waits for it to exit 0.
 func (s *session) stop(srv *server) {
 	s.t.Helper()
@@ -339,6 +351,7 @@ func TestRealServerEndToEnd(t *testing.T) {
 	out := s.ok(nil, "init", "--data-dir", s.dir)
 	s.want("init", out, "Made a new installation", "The key file is")
 	srv := s.serve()
+	s.headroom()
 
 	// Over the local socket, as the local operator.
 	s.want("whoami", s.ok(s.local, "whoami"), "Caller: local operator (user ", "Access: admin on the installation and on every tenant")
@@ -359,8 +372,8 @@ func TestRealServerEndToEnd(t *testing.T) {
 	s.want("grant set", s.ok(s.local, "grant", "set", keyID, "--role", "reader", "--tenant", "lab1"),
 		"key "+keyID+" now holds reader on tenant lab1 (before: no grant)")
 	s.want("setting set", s.ok(s.local, "setting", "set", "key.default-lifetime", "30d"), "Value: 30d", "From:  installation")
-	s.want("setting get", s.ok(s.local, "setting", "get", "key.default-lifetime"), "Value: 30d", "From:  installation")
-	s.want("setting get on a tenant", s.ok(s.local, "setting", "get", "key.default-lifetime", "--tenant", "lab1"), "Value: 30d", "From:  installation")
+	s.want("setting get", s.ok(s.local, "setting", "get", "key.default-lifetime"), "Value:   30d", "From:    installation")
+	s.want("setting get on a tenant", s.ok(s.local, "setting", "get", "key.default-lifetime", "--tenant", "lab1"), "Value:   30d", "From:    installation")
 	s.want("setting unset", s.ok(s.local, "setting", "unset", "key.default-lifetime"), "now applies: 90d (built-in default)")
 	// The server's own installation id, under the reserved prefix, does not
 	// exist for the API: the answer of any unknown name.
@@ -415,7 +428,7 @@ func TestRealServerEndToEnd(t *testing.T) {
 	s.listDoc(s.ok(s.local, "audit", "list", "--json"), "entries")
 
 	// A revoked key is refused on its next request.
-	s.want("key revoke", s.ok(s.local, "key", "revoke", keyID), "key "+keyID+" (e2e reader) revoked at")
+	s.want("key revoke", s.ok(s.local, "key", "revoke", keyID, "--yes"), "key "+keyID+" (e2e reader) revoked at")
 	if r := s.run(s.remote, "whoami"); r.code != 3 || !strings.Contains(r.stderr, "the request carries no valid key") {
 		t.Errorf("whoami with the revoked key: %+v", r)
 	}
@@ -430,7 +443,7 @@ func TestRealServerEndToEnd(t *testing.T) {
 
 	// A second serve on the same directory is refused while the first runs.
 	second := s.run(nil, "serve", "--data-dir", s.dir)
-	if second.code != 1 || !strings.Contains(second.stderr, "another nopacs-server serve is running on the data directory") {
+	if second.code != 8 || !strings.Contains(second.stderr, "another nopacs-server serve is running on the data directory") {
 		t.Errorf("a second serve: %+v", second)
 	}
 

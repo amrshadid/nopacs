@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -140,6 +142,7 @@ func outsideHashes(t *testing.T, root string, held []tenant.SeriesInstance) (mis
 // resuming after the announced instance reads every other instance whole;
 // and the instance read good answers as before.
 func TestScrubOfARealArchiveAgreesWithHashlib(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	a := receiveArchive(t, f, [][]byte{corpusFile(t, "MR_small.dcm"), corpusFile(t, "ct2n-6293.dcm"), corpusFile(t, "ct5n-2062.dcm")})
 	ctx := context.Background()

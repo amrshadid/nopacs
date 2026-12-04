@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package supervise makes what receives match what is configured: for every
 // tenant it runs the tenant's reception pipeline and one listener per
 // enabled receiver its database records, starts, stops and restarts them

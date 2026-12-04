@@ -1,7 +1,11 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
 	"context"
+	"strconv"
+	"unicode/utf8"
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -255,6 +259,10 @@ func (s catalogService) ListSeries(ctx context.Context, req *v1.ListSeriesReques
 	}
 	if err != nil {
 		return nil, c.failIn(d, st, err)
+	}
+	if n := utf8.RuneCountInString(req.GetSeriesDescriptionPrefix()); n > tenant.MaxSeriesDescriptionLength {
+		return nil, c.failIn(d, st, fieldOf("series_description_prefix", fault.New(fault.Invalid,
+			"a series description prefix is at most "+strconv.Itoa(tenant.MaxSeriesDescriptionLength)+" characters, folding makes it longer")))
 	}
 	f := tenant.SeriesFilter{
 		PatientLabel: parent.Patient, StudyLabel: parent.Study, LabelPrefix: req.GetLabelPrefix(),

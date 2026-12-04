@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -84,6 +86,7 @@ func bulkOf(t testing.TB, el map[string]any, p label.Path, id string, file []byt
 // start where the contract says), no file meta information and no trailing
 // padding, and the checksum of the series' manifest on the storage.
 func TestMetadataAnswersEveryInstanceOfAScan(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	files, _ := metaFiles(t)
 	a := receiveArchive(t, f, files)
@@ -182,6 +185,7 @@ func checkPixelBytes(t testing.TB, px map[string]any, p label.Path, id string, f
 // as BulkDataURIs naming exactly their bytes in the file, and an element
 // after the Pixel Data (trailing padding) is left out.
 func TestMetadataReadsFromTheFileWhatTheSidecarDoesNotHold(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	files, synthetic := metaFiles(t)
 	a := receiveArchive(t, f, files)
@@ -228,6 +232,7 @@ func TestMetadataReadsFromTheFileWhatTheSidecarDoesNotHold(t *testing.T) {
 // series, a page token made for another series is invalid, and a page size of
 // 1001 is refused.
 func TestMetadataPagesAreWholeAndOrdered(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	files, _ := metaFiles(t)
 	a := receiveArchive(t, f, files)

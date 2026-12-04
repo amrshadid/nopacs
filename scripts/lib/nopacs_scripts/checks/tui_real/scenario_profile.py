@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Add a rule that keeps StudyDescription to the profile basic in the rules editor, store it as version 2 after its comparison and a note, put it in force on the receiver deid, and try it on a file: pydicom reads what a file sent before kept (nothing) and what a file sent after keeps (the description), and the trial's "before" values are pydicom's."""
 
 import json
@@ -68,8 +69,8 @@ def to_profiles(s, scene):
     scene.expect(s, "lab", "the tenant list is drawn")
     s.press(ENTER)
     scene.expect(s, "NoPACs › Tenants › lab", "the tenant is open")
-    s.press("p")
-    scene.expect(s, "Profiles of lab", "p opens the tenant's profiles")
+    scene.choose(s, "profiles")
+    scene.expect(s, "Profiles of lab", "choosing profiles opens the tenant's profiles")
 
 
 def run(scene):
@@ -102,13 +103,13 @@ def run(scene):
     scene.expect(s, "the server takes it", "the server takes the rule")
 
     # Stored only after the comparison and a note.
-    s.press("s")
-    scene.expect(s, "Store basic as its next version", "s shows the comparison")
+    scene.choose(s, "store", tab=True)
+    scene.expect(s, "Store basic as its next version", "choosing store shows the comparison")
     scene.expect(s, "StudyDescription", "the comparison names the rule added")
     versions = json.loads(scene.m("profile", "versions", "lab", "basic", "--json") or "{}").get("versions", [])
     scene.require(len(versions) == 1, "nopacs profile versions: still one version while the comparison is shown")
-    s.press("s")
-    scene.expect(s, "Note for basic@2", "s asks for the note")
+    scene.choose(s, "store it with a note")
+    scene.expect(s, "Note for basic@2", "choosing store it with a note asks for the note")
     s.press("keep the study description" + ENTER)
     scene.expect(s, "Profile basic version 2", "the version is stored")
     got = json.loads(scene.m("profile", "get", "lab", "basic@2", "--json") or "{}")
@@ -118,8 +119,8 @@ def run(scene):
                   "nopacs profile get basic@2: one rule, keep StudyDescription")
 
     # Put in force on deid: the receiver's own change, tested before it is saved.
-    s.press("f")
-    scene.expect(s, "Put basic@2 in force", "f asks for the receiver")
+    scene.choose(s, "put it in force")
+    scene.expect(s, "Put basic@2 in force", "choosing put it in force asks for the receiver")
     s.press(ENTER)  # the picker of the one receiver that de-identifies, deid, picked already
     scene.expect(s, "deid  runs basic@1", "the picker offers deid, which runs basic@1")
     s.press(ENTER)

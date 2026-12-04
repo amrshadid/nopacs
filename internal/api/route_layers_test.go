@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -19,6 +21,7 @@ func removeRule(name, keyword string) *v1.ProfileRule {
 // than the new profile: the layer rule judged when a version is made or
 // activated holds for this change too, with the loosening as a detail.
 func TestReceiverProfileChangeKeepsLayers(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	mustCall[*v1.CreateStorageResponse](t, "add main", createStorage("lab1", dirStorage("main", "fast", "main"))(f.as(local)))
 	if _, err := f.pipelineOf("lab1").CreateSender(ctx, tenant.Sender{Name: "pacs", Type: tenant.SenderDIMSE, Enabled: true,
@@ -62,6 +65,7 @@ func TestReceiverProfileChangeKeepsLayers(t *testing.T) {
 // refused when the version is made and activated, and a receiver's profile
 // change that the active rule's profile would loosen is refused.
 func TestArchiveRuleProfileCannotLoosenReceiver(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	mustCall[*v1.CreateStorageResponse](t, "add main", createStorage("lab1", dirStorage("main", "fast", "main"))(f.as(local)))
 	stricter := basicDocument()
@@ -102,6 +106,7 @@ func TestArchiveRuleProfileCannotLoosenReceiver(t *testing.T) {
 // which fills a rectangle of an image, since a route's profile runs in place
 // of the receiver's and its pixel rules decide its images.
 func TestArchiveRuleProfileWithPixelRules(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	mustCall[*v1.CreateStorageResponse](t, "add main", createStorage("lab1", dirStorage("main", "fast", "main"))(f.as(local)))
 	pixels := func() *v1.ProfileDocument {
@@ -145,6 +150,7 @@ func TestArchiveRuleProfileWithPixelRules(t *testing.T) {
 // series' first header, so it answers whether a condition held over the
 // original, which explain refuses for the same instance.
 func TestMaskedKeyDryRunRefusedOverAsReceived(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	routedArchive(t, f)
 	masked, _ := f.maskedKey(f.onTenant("lab1", master.RoleAdmin))
@@ -165,6 +171,7 @@ func TestMaskedKeyDryRunRefusedOverAsReceived(t *testing.T) {
 // study a receiver de-identified, the headers hold no original value and
 // the run is answered.
 func TestMaskedKeyDryRunAnsweredOverDeidentified(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	f.receiving(t)
 	storeVersion(t, f.env, "research", basicDocument())

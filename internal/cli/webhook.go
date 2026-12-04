@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 import (
@@ -223,7 +225,11 @@ A TYPE is one of: ` + strings.Join(enumNames(v1.EventType_name, eventTypePrefix)
 				// was made and is never shown again.
 				return messageOut(a, res, func(w io.Writer) error { return a.webhookDetails(w, res.GetWebhook()) })
 			}
-			return a.secretOut(res, res, func() error { return messageOut(a, res, nil) })
+			if err := a.secretOut(res, res, func() error { return messageOut(a, res, nil) }); err != nil {
+				return err
+			}
+			a.next(nextAfterWebhook(args[0], args[1]))
+			return nil
 		}),
 	}
 	cmd.Flags().StringArrayVar(&types, "type", nil, "deliver only events of this type; repeat for more types (default: every type)")
@@ -578,13 +584,13 @@ script sees it.`,
 					{Label: "Delivered", Value: yesNo(res.GetDelivered())},
 					{Label: "Answer", Value: code + ", " + output.Clean(res.GetPhrase())},
 					{Label: "Took", Value: res.GetDuration().AsDuration().Round(time.Millisecond).String()},
-					{Label: "Webhook id", Value: res.GetWebhookId()},
+					{Label: "Event id", Value: res.GetWebhookId()},
 				})
 			}); err != nil {
 				return err
 			}
 			if !res.GetDelivered() {
-				return testFailure(unreachableCause(res.GetUnreachable()), fmt.Sprintf("webhook %s of tenant %s: the test delivery was not taken: %s", output.Clean(args[1]), output.Clean(args[0]), output.Clean(res.GetPhrase())))
+				return testFailure(refusedCause(res.GetDestinationRefused(), res.GetUnreachable()), fmt.Sprintf("webhook %s of tenant %s: the test delivery was not taken: %s", output.Clean(args[1]), output.Clean(args[0]), output.Clean(res.GetPhrase())))
 			}
 			return nil
 		}),

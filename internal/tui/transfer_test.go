@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -39,7 +41,7 @@ func TestTransferCopyShowsItsPreviewThenItsStepsAndOutcomes(t *testing.T) {
 	if r.calls("CreateTransfer") != creates+1 {
 		t.Fatalf("CreateTransfer was called %d times for the preview", r.calls("CreateTransfer")-creates)
 	}
-	r.expect("Transfer pat-a to t001", "─ Transfer ", "─ Size ", "─ Receiver ")
+	r.expect("Transfer pat-a/stu-1 to t001", "─ Transfer ", "─ Size ", "─ Receiver ")
 	r.expectRow("Transfers", "pat-a/stu-1 as a copy to t001")
 	r.expectRow("Instances", "3")
 	r.expectRow("Through the receiver", "xfer")
@@ -57,7 +59,7 @@ func TestTransferCopyShowsItsPreviewThenItsStepsAndOutcomes(t *testing.T) {
 	if r.calls("CreateTransfer") != creates+2 {
 		t.Fatalf("the copy was not started")
 	}
-	r.expect("Transfer job_1", "─ Progress ", "─ Transfer ", "r refresh")
+	r.expect("Transfer job_1", "─ Progress ", "─ Transfer ", "refresh")
 	r.expectRow("What", "pat-a/stu-1")
 	r.expectRow("As a", "copy")
 	r.expectRow("To tenant", "t001")

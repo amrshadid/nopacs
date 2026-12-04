@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package blob is the storage port: the operations through which NoPACs
 // puts, reads, lists and removes the bytes of a tenant's archive, whatever
 // holds them. A storage is reached only through Store, so no code outside a

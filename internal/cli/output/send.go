@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package output
 
 import (
@@ -222,6 +224,10 @@ func JobCountWords(j *v1.Job) (sent, refused string) {
 		return "deleted", "failed"
 	case *v1.Job_DeleteBatch:
 		return "deleted", "skipped"
+	case *v1.Job_ImportJob:
+		// Files archived (new or already held) and files refused (skipped,
+		// quarantined, lost, failed or discarded), as the job's counts mean them.
+		return "archived", "refused"
 	}
 	return "sent", "refused"
 }

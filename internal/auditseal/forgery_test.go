@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package auditseal
 
 import (
@@ -221,8 +223,8 @@ func TestPrunedCoveredInPart(t *testing.T) {
 		spans    []retentionSpan
 		problems int
 	}{
-		{"the one before covered", before, []retentionSpan{{1, 4}, {9, 12}}, 1},
-		{"the one before not covered, later ones covered", before, []retentionSpan{{9, 12}}, 0},
+		{"the one before covered", before, []retentionSpan{{from: 1, to: 4}, {from: 9, to: 12}}, 1},
+		{"the one before not covered, later ones covered", before, []retentionSpan{{from: 9, to: 12}}, 0},
 		{"nothing covered", nil, nil, 1},
 	} {
 		// The walk reached the log's end, so no entry is read past it.
@@ -232,6 +234,37 @@ func TestPrunedCoveredInPart(t *testing.T) {
 			t.Fatal(err)
 		}
 		if len(v.r.Problems) != tc.problems || (tc.problems == 1 && (v.r.Problems[0].Kind != EntryMissing || v.r.Problems[0].Seq != 8)) {
+			t.Errorf("%s: problems %+v; want %d", tc.name, v.r.Problems, tc.problems)
+		}
+	}
+}
+
+// TestPruningWrittenBeforeACheckpointCoversNothing guards a log sealed
+// again after a hand-off: it keeps the pruning entries of the installation
+// it came from, which name seqs of that installation's chain and were
+// written before every checkpoint of the new chain. Such an entry covers no
+// checkpoint made after it, neither directly nor as a later pruning that
+// lets earlier pruned checkpoints pass, so checkpoints of the new chain
+// marked pruned by hand are a missing entry; the same entry written after
+// them covers them.
+func TestPruningWrittenBeforeACheckpointCoversNothing(t *testing.T) {
+	made := t0.Add(48 * time.Hour)
+	for _, tc := range []struct {
+		name     string
+		spans    []retentionSpan
+		problems int
+	}{
+		{"written before", []retentionSpan{{from: 1, to: 8, at: t0}}, 2},
+		{"a later range written before", []retentionSpan{{from: 9, to: 12, at: t0}}, 2},
+		{"written after", []retentionSpan{{from: 1, to: 8, at: made.Add(time.Hour)}}, 0},
+	} {
+		v := &verification{ctx: context.Background()}
+		v.retention = retentionCheck{pruned: []master.AuditCheckpoint{{From: 1, To: 4, Pruned: true, Time: made}, {From: 5, To: 8, Pruned: true, Time: made}},
+			spans: tc.spans, walkedTo: 12}
+		if err := v.prunedCovered(master.AuditCheckpoint{To: 12}); err != nil {
+			t.Fatal(err)
+		}
+		if len(v.r.Problems) != tc.problems {
 			t.Errorf("%s: problems %+v; want %d", tc.name, v.r.Problems, tc.problems)
 		}
 	}

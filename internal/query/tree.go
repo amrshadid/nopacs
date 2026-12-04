@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package query
 
 // Node is one node of a condition's tree: *And, *Or, *Not, *Has or *Leaf.

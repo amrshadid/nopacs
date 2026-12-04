@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package registry
 
 import (
@@ -137,6 +139,7 @@ func (r *Registry) open(e *entry, first bool) {
 		return
 	}
 	e.store = s
+	e.lastCheck = r.cfg.Now()
 	r.fence(e)
 	r.settle(e, master.StateReady, "")
 }
@@ -173,6 +176,7 @@ func (r *Registry) ping(e *entry) {
 	})
 	switch {
 	case err == nil:
+		e.lastCheck = r.cfg.Now()
 		r.fence(e)
 		r.settle(e, master.StateReady, "")
 	case errors.Is(err, errPanic):

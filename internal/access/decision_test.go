@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package access_test
 
 import (
@@ -307,7 +309,7 @@ func TestChangeCarriesItsKey(t *testing.T) {
 		"SetGrant":   {"CheckActor", "SetGrant"},
 		"UnsetGrant": {"CheckActor", "UnsetGrant"},
 		"GetKey":     {"CheckActor", "Key"},
-		"ListKeys":   {"CheckActor"},
+		"ListKeys":   {"CheckActor", "ListKeysByPrefix"},
 		"ListGrants": {"CheckActor", "GrantsByKey"},
 		"WhoAmI":     {"CheckActor", "GrantsByKey"},
 	}

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -66,6 +68,87 @@ var (
 // actionListKey says a key is one that works an action list.
 func actionListKey(k keyHelp) bool { return k == keyChoose || k == keyDoIt }
 
+// placeEntry is an action that has no letter on its screen, as its help page
+// lists it: its words, the key that reaches it (tab on a list, enter on a
+// detail screen), what to do when the page has no note for it, and the letter
+// the page's notes know it by.
+type placeEntry struct{ letter, words, via, how string }
+
+// sharedLetters are the letters of actions that mean the same on every screen
+// that has them: add, change, remove, test and undo, and space, which marks. A
+// letter outside this set never does anything: every other action is reached
+// by the arrows and enter, from the screen's action list or the menu tab
+// opens, so a person learns no letter that opens a place.
+var sharedLetters = map[string]bool{"a": true, "e": true, "d": true, "t": true, "u": true, "space": true}
+
+// withSharedLetters clears the key of every entry that is not a shared
+// letter, so the entry is drawn by its words alone.
+func withSharedLetters(groups []keyColumn) []keyColumn {
+	for i := range groups {
+		ks := make([]keyHelp, len(groups[i].keys))
+		for j, k := range groups[i].keys {
+			ks[j] = k
+			if !sharedLetters[k.key] {
+				ks[j].key = ""
+			}
+		}
+		groups[i].keys = ks
+	}
+	return groups
+}
+
+// acrossGroups moves the selection of an action list to the first action of
+// the next group (forward) or the previous one, in orderActions' order; at the
+// last or first group it stays where it is.
+func acrossGroups(acts []action, sel int, forward bool) int {
+	group := func(a action) string {
+		if a.group == "" {
+			return defaultKeyGroup
+		}
+		return a.group
+	}
+	sel = max(min(sel, len(acts)-1), 0)
+	here := group(acts[sel])
+	if forward {
+		for i := sel + 1; i < len(acts); i++ {
+			if group(acts[i]) != here {
+				return i
+			}
+		}
+		return sel
+	}
+	// Back: the first action of this group when not already there, else of the
+	// group before it.
+	start := sel
+	for start > 0 && group(acts[start-1]) == here {
+		start--
+	}
+	if start < sel {
+		return start
+	}
+	if start == 0 {
+		return 0
+	}
+	prev := group(acts[start-1])
+	for start > 0 && group(acts[start-1]) == prev {
+		start--
+	}
+	return start
+}
+
+// withoutLetters clears the key of every entry, so an action list is drawn by
+// its words alone.
+func withoutLetters(groups []keyColumn) []keyColumn {
+	for i := range groups {
+		ks := make([]keyHelp, len(groups[i].keys))
+		for j, k := range groups[i].keys {
+			ks[j] = keyHelp{what: k.what}
+		}
+		groups[i].keys = ks
+	}
+	return groups
+}
+
 // moveSel moves a selection by delta inside n entries, staying at the ends.
 func moveSel(sel, delta, n int) int {
 	if n == 0 {
@@ -107,7 +190,16 @@ func newRowMenu(c *ctx, l listScreen, acts []action) rowMenu {
 		ref = r.ref
 		about = paneTitle(&r)
 	}
-	return rowMenu{base: base{c.newID()}, about: clean(about), acts: acts, list: l, ref: ref}
+	// The actions are kept in the order they are drawn, so the one the arrows
+	// select is the one drawn selected.
+	return rowMenu{base: base{c.newID()}, about: clean(about), acts: orderActions(acts), list: l, ref: ref}
+}
+
+// newActionMenu makes a menu of actions for a screen that is not a list: the
+// actions are done as they are from a list's menu, with the screen as the one
+// they were pressed on.
+func newActionMenu(c *ctx, about string, host screen, acts []action) rowMenu {
+	return rowMenu{base: base{c.newID()}, about: clean(about), acts: orderActions(acts), list: host}
 }
 
 // title names the row the menu acts on.
@@ -127,7 +219,9 @@ func (rowMenu) editing() bool { return false }
 func (m rowMenu) keys() []keyHelp {
 	ks := []keyHelp{keyChoose, keyDoIt}
 	for _, a := range orderActions(m.acts) {
-		ks = append(ks, keyHelp{a.key, a.help})
+		if sharedLetters[a.key] {
+			ks = append(ks, keyHelp{a.key, a.help})
+		}
 	}
 	return append(ks, keyHelp{"tab", "close"}, keyHelp{"esc", "back"})
 }
@@ -156,7 +250,7 @@ func (m rowMenu) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 		}
 	default:
 		for _, a := range m.acts {
-			if a.key == name {
+			if a.key == name && sharedLetters[name] {
 				return m, m.do(c, a)
 			}
 		}
@@ -176,8 +270,8 @@ func (m rowMenu) do(c *ctx, a action) tea.Cmd {
 // view draws the actions as a list, the selected one marked, each with its
 // letter and its words.
 func (m rowMenu) view(c *ctx) []string {
-	groups := keyGroupsSel(m.acts, m.sel)
-	lines := []string{c.st.faint(trunc("up/down choose, enter does it on "+m.about+"; the letter beside each does it from the list too", c.w)), ""}
+	groups := withSharedLetters(keyGroupsSel(m.acts, m.sel))
+	lines := []string{c.st.faint(trunc("up/down choose, enter does it on "+m.about+"; a letter beside an action does it from the list too", c.w)), ""}
 	return append(lines, keyRowsList(c, groups, c.w)...)
 }
 
@@ -206,6 +300,14 @@ func entryText(c *ctx, k keyHelp, selected bool, w int) string {
 	gutter := "  "
 	if selected {
 		gutter = selMarker
+	}
+	if k.key == "" {
+		// An entry with no letter is reached by the arrows alone.
+		text := trunc(k.what, max(w-width(gutter), 1))
+		if selected {
+			return c.st.reverse(gutter + text)
+		}
+		return gutter + text
 	}
 	text := trunc(k.what, max(w-width(gutter)-width(k.key)-1, 1))
 	if selected {

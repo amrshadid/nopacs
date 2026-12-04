@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package importpath holds the rules of the paths an import reads: the
 // rule of a path relative to an import root (Check), the order a walk
 // visits paths in (Compare), when two jobs' paths read the same files

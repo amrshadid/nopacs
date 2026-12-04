@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -304,5 +306,24 @@ func testDeleteTenant(t *testing.T) {
 	}
 	if _, ok := f.registry.State("lab2"); ok {
 		t.Error("the registry still holds the removed tenant")
+	}
+	// A tenant of the same name is refused while the removed one's file is
+	// in place, naming it, and created once the file is moved aside.
+	if o := createTenant("lab2", sqliteType, "")(f.as(f.instAdmin)); o.code() != connect.CodeFailedPrecondition || !strings.Contains(o.message(), file) {
+		t.Errorf("CreateTenant over the removed tenant's file: %v %q, want failed precondition naming %s", o.code(), o.message(), file)
+	}
+	if _, err := f.master.TenantByName(ctx, "lab2"); err == nil {
+		t.Error("the refused creation registered the tenant")
+	}
+	if err := os.Rename(file, file+".kept"); err != nil {
+		t.Fatal(err)
+	}
+	for _, suffix := range []string{"-wal", "-shm"} {
+		if err := os.Rename(file+suffix, file+".kept"+suffix); err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+	}
+	if o := createTenant("lab2", sqliteType, "")(f.as(f.instAdmin)); o.err != nil {
+		t.Errorf("CreateTenant once the file is moved aside: %v", o.err)
 	}
 }

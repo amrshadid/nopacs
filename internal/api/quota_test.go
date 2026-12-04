@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -16,6 +18,7 @@ import (
 // so is a masked key whatever its grants, setting or unsetting; the
 // warning's share is the tenant admin's to set; a bound of zero is refused.
 func TestQuotaIsSetByTheInstallation(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	maskedInst, _ := f.maskedKey(onInstallation(master.RoleAdmin))
 	f.run(t, []tcase{
@@ -51,6 +54,7 @@ func TestQuotaIsSetByTheInstallation(t *testing.T) {
 // GetStatus answer its use against its bounds, with the warning's share and
 // the state, and ListTenants leaves it out.
 func TestQuotaIsAnswered(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	call(f.as(f.instAdmin).settings.SetSetting, &v1.SetSettingRequest{Setting: &v1.Setting{Name: settings.QuotaBytes,
 		Scope: tenantScope("lab1"), Value: "1MiB"}})

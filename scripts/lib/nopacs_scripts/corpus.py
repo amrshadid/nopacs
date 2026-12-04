@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The public files the proof of kinds of imaging uses, and where they live.
 
 Nothing binary is committed: corpus_manifest.json pins each file by URL,

@@ -1,9 +1,12 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 import (
 	"context"
 	"fmt"
 	"io"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -108,7 +111,7 @@ func (a *app) correctionDetails(c *v1.Correction) []output.Pair {
 		{Label: "State", Value: enumWord(c.GetState().String(), correctionStatePrefix)},
 		{Label: "Target", Value: targetText(c.GetTarget())},
 		{Label: "Reason", Value: output.Clean(c.GetReason())},
-		{Label: "Made by", Value: output.Maker(c.GetCreatedByKeyId())},
+		{Label: "Made by", Value: output.MakerOr(c.GetCreatedByKeyId(), passMaker(c.GetReason()))},
 		{Label: "Made", Value: a.when(c.GetCreateTime())},
 		{Label: "Committed", Value: a.whenOr(c.GetCommitTime(), "-")},
 		{Label: "Purge after", Value: a.whenOr(c.GetPurgeTime(), "-")},
@@ -137,7 +140,7 @@ func (a *app) correctionDetails(c *v1.Correction) []output.Pair {
 	}
 	pairs = append(pairs,
 		output.Pair{Label: "Instances", Value: strconv.FormatInt(n.GetInstances(), 10)},
-		output.Pair{Label: "Bytes", Value: output.Bytes(n.GetBytes())},
+		output.Pair{Label: "Bytes", Value: output.Human(n.GetBytes())},
 		output.Pair{Label: "Objects owned", Value: strconv.FormatInt(n.GetObjectsOwned(), 10)},
 		output.Pair{Label: "Objects removed", Value: strconv.FormatInt(n.GetObjectsRemoved(), 10) + " (" + output.Bytes(n.GetBytesRemoved()) + ")"},
 		output.Pair{Label: "Objects kept", Value: strconv.FormatInt(n.GetObjectsKept(), 10)})
@@ -146,7 +149,7 @@ func (a *app) correctionDetails(c *v1.Correction) []output.Pair {
 		if d.GetReplicaOf() != "" {
 			label += " (replica of " + output.Clean(d.GetReplicaOf()) + ")"
 		}
-		pairs = append(pairs, output.Pair{Label: label, Value: purgeClaim(d)})
+		pairs = append(pairs, output.Pair{Label: label, Value: a.purgeClaim(d)})
 	}
 	if len(c.GetCopiesAbandoned()) > 0 {
 		pairs = append(pairs, output.Pair{Label: "Copies abandoned", Value: output.Clean(strings.Join(c.GetCopiesAbandoned(), ", ")) +
@@ -171,7 +174,9 @@ func (a *app) correctionDetails(c *v1.Correction) []output.Pair {
 }
 
 // purgeClaim says what one storage did with a correction's purged objects.
-func purgeClaim(d *v1.StorageDisposition) string { return output.PurgeClaim(d) }
+func (a *app) purgeClaim(d *v1.StorageDisposition) string {
+	return output.PurgeClaimIn(d, a.env.Location)
+}
 
 // correctionOut writes one correction: its JSON document with --json, or
 // the line say writes and its details.
@@ -272,6 +277,9 @@ switched or abandoned. "correction undo" stops a relabel still copying.`,
 				enumWord(res.GetCorrection().GetState().String(), correctionStatePrefix))
 			if err := a.correctionOut(res, res.GetCorrection(), say); err != nil {
 				return err
+			}
+			if !wait {
+				a.next(nextAfterCorrection(args[0], res.GetCorrection().GetId()))
 			}
 			return abandonedError("relabel "+res.GetCorrection().GetId(), res.GetCorrection())
 		}),
@@ -570,4 +578,17 @@ time, so a withdrawal is never lifted wider than meant.`,
 	cmd.Flags().StringVar(&reason, "reason", "", "why, kept with the correction (required)")
 	_ = cmd.MarkFlagRequired("reason")
 	return cmd
+}
+
+// passReason is the reason the daily pass writes, in its exact form.
+var passReason = regexp.MustCompile(`^retention rule [^,]+, due \d{4}-\d{2}-\d{2}$`)
+
+// passMaker names who made a correction that no key made: the daily retention
+// pass, whose reason the server writes as "retention rule <rule>, due <date>";
+// "" for any other reason.
+func passMaker(reason string) string {
+	if passReason.MatchString(reason) {
+		return "retention pass (scheduled)"
+	}
+	return ""
 }

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package header reads what the reception pipeline needs from a received
 // file: whether it is a DICOM file at all, its transfer syntax, its SOP class
 // and the three UIDs that place it (instance, series, study), where its pixel
@@ -36,6 +38,12 @@
 // library's own limit (MaxValueLength), so an element after the pixel data
 // is held to the same bound. A header that does not fit is a
 // *TooLargeError.
+//
+// A reader that needs only the top level and the first item of each
+// sequence (where a file is placed and how it is named) reads with
+// ReadOutline: a header past the bound is then read as that outline, the
+// later items of its sequences given back as they are read, within the same
+// bound, and refused only when the outline itself does not fit.
 //
 // # go-dicom's logger
 //

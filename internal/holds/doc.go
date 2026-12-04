@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package holds writes and reads the records of a tenant's holds on its
 // storages, so a hold outlives a lost database.
 //

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -110,11 +112,28 @@ func TestDeidCodeValueIsMaskedAndGoneAfterTheAnswer(t *testing.T) {
 func TestDeidCodeIsAnAdminsAndNeverAMaskedKeys(t *testing.T) {
 	r := openKeyTenant(t, []keyGrant{{tenant: "t000", role: v1.Role_ROLE_OPERATOR}}, codeSetup)
 	helpOf(r, "Tenant t000")
-	r.refuse("K            codes")
+	if helpNamesPlace(r, "codes") {
+		t.Errorf("an operator is offered the codes place:\n%s", r.screen())
+	}
 	r = openKeyTenant(t, []keyGrant{{tenant: "t000", role: v1.Role_ROLE_ADMIN}}, codeSetup)
 	helpOf(r, "Tenant t000")
-	r.expect("K            codes")
+	if !helpNamesPlace(r, "codes") {
+		t.Errorf("an admin is not offered the codes place:\n%s", r.screen())
+	}
 	r = openKeyTenant(t, []keyGrant{{role: v1.Role_ROLE_ADMIN}}, maskedKeySetup(codeSetup))
 	helpOf(r, "Tenant t000")
-	r.refuse("K            codes")
+	if helpNamesPlace(r, "codes") {
+		t.Errorf("a masked key is offered the codes place:\n%s", r.screen())
+	}
+}
+
+// helpNamesPlace says whether the help screen of a tenant lists the place with
+// the words, as a line that starts with them.
+func helpNamesPlace(r *rig, words string) bool {
+	for _, l := range r.lines() {
+		if strings.HasPrefix(strings.TrimSpace(l), words+" ") {
+			return true
+		}
+	}
+	return false
 }

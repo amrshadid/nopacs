@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package postgres
 
 // The pipeline's lookups that a test shows Postgres answers from an index

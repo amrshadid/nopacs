@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package servecmd
 
 import (
@@ -62,7 +64,7 @@ func (r *templateRig) addTemplate() {
 // template, as a reception archives it.
 func TestForwardCopyJudgesATemplateRuleByTheTenantsTemplates(t *testing.T) {
 	r := newTemplateRig(t)
-	copier := destinationCopies(settingvalue.Reader{Master: noSettings{}}, nil)("lab", r.db)
+	copier := destinationCopies(settingvalue.Reader{Master: testkit.Installation{}}, nil)("lab", r.db)
 	c, ok := copier.(*forward.Copies)
 	if !ok {
 		t.Fatalf("the copier is %T", copier)
@@ -92,7 +94,7 @@ func TestEditJudgeJudgesATemplateRuleByTheTenantsTemplates(t *testing.T) {
 	if !ok {
 		t.Fatal("the store keeps no settings")
 	}
-	j, err := editJudge(r.ctx, settingvalue.Reader{Master: noSettings{}}, src, r.db, nil)
+	j, err := editJudge(r.ctx, settingvalue.Reader{Master: testkit.Installation{}}, src, r.db, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

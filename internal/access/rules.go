@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package access
 
 import (
@@ -92,6 +94,12 @@ type Event struct {
 	Until time.Time
 	// Detail is the successor's id of a rotation; empty otherwise.
 	Detail string
+	// AuditEntry is the id of the audit entry that records what the event
+	// tells: the refusal of EventRefused and EventBlocked, the rotation of
+	// EventKeyRotated; empty for EventKeyExpiring, which no request made.
+	// A refusal's entry goes through the refusals' queue, so under a flood
+	// it may have been dropped (and counted) while its event is told.
+	AuditEntry string
 }
 
 // Events receives the access events. It is called on the request's path and
@@ -147,7 +155,7 @@ func (a *Access) tenantRuleRefusal(ctx context.Context, t TenantRef, facts Reque
 func (a *Access) refuseByRule(entry master.AuditEntry, rule, tenant string) error {
 	a.record(entry, master.OutcomeRefused, RuleReason(rule))
 	a.raise(Event{Kind: EventRefused, Time: entry.Time, Rule: rule, KeyID: entry.KeyID,
-		Address: entry.RemoteAddress, Tenant: tenant, Method: entry.Method})
+		Address: entry.RemoteAddress, Tenant: tenant, Method: entry.Method, AuditEntry: entry.ID})
 	return fault.New(fault.Unauthenticated, MessageUnauthenticated)
 }
 
@@ -170,7 +178,8 @@ func (a *Access) RecordRefusal(facts Request, keyID, rule string, blocked bool, 
 		entry.Method = "unknown"
 	}
 	a.record(entry, master.OutcomeRefused, RuleReason(rule))
-	e := Event{Kind: EventRefused, Time: entry.Time, Rule: rule, KeyID: entry.KeyID, Address: entry.RemoteAddress, Method: entry.Method}
+	e := Event{Kind: EventRefused, Time: entry.Time, Rule: rule, KeyID: entry.KeyID, Address: entry.RemoteAddress, Method: entry.Method,
+		AuditEntry: entry.ID}
 	if blocked {
 		e.Kind, e.Until = EventBlocked, until
 	}
@@ -225,7 +234,7 @@ func LogEvents(log *slog.Logger) Events {
 		attrs := []slog.Attr{slog.String("event", string(e.Kind))}
 		for _, f := range []struct{ k, v string }{
 			{"rule", e.Rule}, {"key_id", e.KeyID}, {"remote", e.Address}, {"tenant", e.Tenant},
-			{"method", e.Method}, {"detail", e.Detail},
+			{"method", e.Method}, {"detail", e.Detail}, {"audit_id", e.AuditEntry},
 		} {
 			if f.v != "" {
 				attrs = append(attrs, slog.String(f.k, f.v))

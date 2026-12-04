@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package commitment answers the Storage Commitment Push Model of PS3.4
 // Annex J for one DIMSE receiver of a tenant, as SCP: a requestor names
 // instances it sent (N-ACTION, action type 1) and is told by

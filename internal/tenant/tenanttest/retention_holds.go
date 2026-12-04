@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tenanttest
 
 import (
@@ -244,6 +246,34 @@ func testHoldRecordsFollowTarget(e *tenv) {
 	want := []string{h.ID + "@copy", h.ID + "@elsewhere", other.ID + "@copy"}
 	if !slices.Equal(pairs, want) {
 		e.Fatalf("the records owed are %v, want %v", pairs, want)
+	}
+}
+
+// testHoldRecordsOnNewStorage guards that a storage added while holds are
+// active owes, before any data lands on it, the record of each hold that
+// reaches it: a whole-tenant hold on any storage added, a patient's hold
+// on a storage added as a replica of its data's primary; a patient's hold
+// is owed nothing on a primary its data is not on.
+func testHoldRecordsOnNewStorage(e *tenv) {
+	e.createReceiver("recv", "store", 11112)
+	e.archiveSeries("recv", 1, []int{100}, 0, at(0), "stu-1", nil)
+	whole := e.place(tenant.HoldTarget{WholeTenant: true}, "litigation", 10)
+	patient := e.place(tenant.HoldTarget{Patient: "pat-01"}, "audit", 11)
+	e.createStorage("later")
+	copyOf := dirStorage("copy", "copy")
+	copyOf.ReplicaOf = "store"
+	if _, err := e.p.CreateStorage(e.ctx, copyOf, T0, e.audit(), nil); err != nil {
+		e.Fatalf("CreateStorage of a replica: %v", err)
+	}
+	got, err := e.p.Hold(e.ctx, whole.ID)
+	e.ok("Hold", err)
+	if !slices.Equal(got.Storages, []string{"copy", "later", "store"}) || !slices.Equal(got.StoragesPending, []string{"copy", "later"}) {
+		e.Fatalf("a whole-tenant hold is on %v owing %v, want both storages added owed", got.Storages, got.StoragesPending)
+	}
+	got, err = e.p.Hold(e.ctx, patient.ID)
+	e.ok("Hold", err)
+	if !slices.Equal(got.Storages, []string{"copy", "store"}) || !slices.Equal(got.StoragesPending, []string{"copy"}) {
+		e.Fatalf("a patient's hold is on %v owing %v, want the replica of its primary owed", got.Storages, got.StoragesPending)
 	}
 }
 

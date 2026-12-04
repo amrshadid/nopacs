@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -168,6 +170,7 @@ func (s *stowServer) post(t *testing.T, c caller, path string, files ...string) 
 // are refused before any part reaches the pipeline; a path that is not a
 // STOW-RS resource is 404.
 func TestSTOWTakesOnlyTheKeysItLists(t *testing.T) {
+	t.Parallel()
 	e := newEnv(t)
 	e.tenant("lab1")
 	writer, writerID := e.key(e.onTenant("lab1", master.RoleWriter))

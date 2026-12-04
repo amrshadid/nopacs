@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -138,6 +140,7 @@ func listedMethods(entry string) ([]protoreflect.MethodDescriptor, error) {
 // is neither, given twice, or a method of a service the list names whole,
 // is refused.
 func TestNotServedListForms(t *testing.T) {
+	t.Parallel()
 	got, err := parseNotServed("# a comment\nnopacs.v1.BackupService\n\nnopacs.v1.TenantService/ReclaimTenant\n")
 	if err != nil || !slices.Equal(got, []string{"nopacs.v1.BackupService", "nopacs.v1.TenantService/ReclaimTenant"}) {
 		t.Fatalf("parse: %q, %v", got, err)
@@ -169,6 +172,7 @@ func TestNotServedListForms(t *testing.T) {
 // listed stay served. It also shows the check itself reports a served
 // service or method put on the list and a listed service no file defines.
 func TestNotServedServices(t *testing.T) {
+	t.Parallel()
 	notServed := readNotServed(t)
 	lines := roleLines(t)
 	var m api.Methods

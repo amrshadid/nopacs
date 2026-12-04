@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package auditseal
 
 import (
@@ -104,6 +106,9 @@ type Sealer struct {
 	// held counts the Pause calls not yet resumed; a pass that starts while
 	// it is above zero seals nothing.
 	held int
+	// excluded counts, by tenant id, the HandOff calls not yet resumed: a
+	// pass leaves those tenants' logs alone.
+	excluded map[string]int
 }
 
 // Pause waits for a pass that is running to end and keeps any other from
@@ -244,6 +249,9 @@ func (s *Sealer) Pass(ctx context.Context) {
 	for _, t := range tenants {
 		if ctx.Err() != nil {
 			return
+		}
+		if s.handedOff(t.ID) {
+			continue
 		}
 		st, err := s.cfg.Tenants.Log(ctx, t.Name)
 		if err != nil {

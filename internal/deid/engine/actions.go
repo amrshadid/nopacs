@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package engine
 
 import (
@@ -266,6 +268,9 @@ func (r *run) actDummy(c *target) error {
 	}
 	r.record.Entries[c.entry].Changed = true
 	r.ops = append(r.ops, op{kind: opValue, ds: c.ds, tag: c.tag, value: d, vr: vrIfUN(c.elem, c.vr)})
+	if t := strings.Trim(string(d), " \x00"); t != "" && !slices.Contains(r.record.Written.Dummies, t) {
+		r.record.Written.Dummies = append(r.record.Written.Dummies, t)
+	}
 	return nil
 }
 

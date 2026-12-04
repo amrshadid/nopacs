@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package access
 
 import (
@@ -24,7 +26,8 @@ const reasonNotLocal = "only the local operator reinstates keys"
 // another's, before a person on the machine has reviewed them. The master
 // checks the request (master.ValidateReinstatement) and writes one entry
 // per key reinstated, with its id as the object, in the change's
-// transaction; a failure is recorded as every change's is. It returns the
+// transaction, or the request's own entry when it reinstates none
+// (master.NoneReinstatedEntry); a failure is recorded as every change's is. It returns the
 // keys reinstated, with ids only, and how many.
 func (a *Access) ReinstateKeys(ctx context.Context, d Decision, ids []string, all bool) ([]master.Key, int64, error) {
 	entry, by, err := a.actFor(d, true, "", map[string]string{detailAll: strconv.FormatBool(all)})

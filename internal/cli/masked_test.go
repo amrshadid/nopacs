@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli_test
 
 import (
@@ -20,5 +22,10 @@ func TestKeyCreateMasked(t *testing.T) {
 	}
 	if s := r.run("key", "show", "k00000000002").stdout; strings.Contains(s, "Masked") {
 		t.Errorf("a plain key's details speak of masking:\n%s", s)
+	}
+	list := strings.Split(strings.TrimSpace(r.run("key", "list").stdout), "\n")
+	if len(list) != 3 || !strings.Contains(list[0], "MASKED") || !strings.Contains(list[1], "review agent") || !strings.Contains(list[1], "yes") ||
+		!strings.Contains(list[2], "a person") || strings.Contains(list[2], "yes") {
+		t.Errorf("key list does not show which keys are masked:\n%s", strings.Join(list, "\n"))
 	}
 }

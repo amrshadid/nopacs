@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The multi-frame kinds with functional groups: enhanced MR and breast
 tomosynthesis, whose dates and UIDs inside per-frame items must move and be
 remapped like the top level's, and whose frames are counted as frames."""

@@ -89,6 +89,7 @@ These are for people who change the code. A test that needs an outside tool or a
 | `NOPACS_PROVE_PG_CONTAINER` | A running Postgres container (such as CI's service container) the proof uses instead of starting one. Needs `NOPACS_PROVE_PG_PORT`. |
 | `NOPACS_PROVE_PG_IMAGE` | The Postgres image the proof starts, when it starts its own container. |
 | `NOPACS_PROVE_PG_PORT` | The port of that container on `127.0.0.1`. |
+| `NOPACS_PROVE_S3` | The address of a bucket, `http://key:secret@host:port/bucket`, on an S3 server the reading proof reads from: one more tenant is made whose storages are prefixes of that bucket, and its data is read back through the bucket. Set by `make prove-reading-s3` for each S3 server it checks; unset, the section makes no S3 tenant. |
 | `NOPACS_PROVE_S3_SECRET` | The secret key the `versions` and `room` groups of `make prove-whole` hand the command line for the S3 server they start in a container (the command line reads a storage's secret from this variable, never from an argument). Set by those groups for the commands they run; nobody sets it by hand. |
 | `NOPACS_PROVE_STRICT` | `1`: a check of the proof that is skipped is a failure, as in CI. |
 | `NOPACS_PYDICOM_CORPUS` | pydicom's `test_files` directory, from which the metadata comparison also receives implicit VR, big endian, padded, JPEG-LS and explicit big endian files, and whose files with pixel data the frame table comparison adds. |
@@ -116,6 +117,7 @@ These are for people who change the code. A test that needs an outside tool or a
 | `NOPACS_STANDIN_DELAY` | How long the stand-in server holds a listing whose page token is `wait`, as a Go duration (default `200ms`) |
 | `NOPACS_STOW_KEY` | The key `scripts/check/stow-dicomweb-client.py` stores with, given the same way. |
 | `NOPACS_TEST_ALL_SEEDS` | When set, `TestPipelineModelAllSeeds` runs all 150 seeds of the SQLite pipeline model (minutes, without the race detector); the everyday run takes 8 seeds (6 under the race detector). |
+| `NOPACS_TEST_CRASH_DIR` | Set only by a crash test (`testkit.Crash`, built with `-tags interrupt`) for the copy of its own test binary it starts: the directory that copy works in, so the test reopens the same stores after the copy exits at its step. Never set by hand. |
 | `NOPACS_TEST_OTHER_USER` | The name of a second operating system user, for the test that the local socket refuses another user. It needs `sudo -n -u` to work without a password. |
 | `NOPACS_TEST_POSTGRES` | The address of a scratch Postgres database (`postgres://...`) the tests may make schemas in; each test that makes a tenant there gets a schema of its own (`testkit.PostgresSchema`). |
 | `NOPACS_TEST_S3` | How to reach a scratch S3 server, as `http://KEY:SECRET@host:port/bucket`, with `region=NAME` and `pathstyle=0` in the query when needed. |

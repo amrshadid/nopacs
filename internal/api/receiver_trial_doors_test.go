@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -61,6 +63,7 @@ func recordTrial(t *testing.T, f *placeFixture, receiver, name string, files, he
 // a profile never tried it is refused, and a force with a reason makes the
 // change and is audited.
 func TestChangeControlGivesAReceiverItsFirstProfileOnlyAfterATrial(t *testing.T) {
+	t.Parallel()
 	f := doorsFixture(t)
 	point := func(force bool, reason string) outcome {
 		return call(f.as(f.lab1Admin).receivers.UpdateReceiver, &v1.UpdateReceiverRequest{Tenant: "lab1", UpdateMask: mask("deidentification"),
@@ -81,6 +84,7 @@ func TestChangeControlGivesAReceiverItsFirstProfileOnlyAfterATrial(t *testing.T)
 // opens nothing: a receiver that received nothing cannot show a version
 // safe, so the change needs a force.
 func TestChangeControlAsksForFilesRead(t *testing.T) {
+	t.Parallel()
 	f := doorsFixture(t)
 	recordTrial(t, f, "deid", "beta", 0, 0)
 	o := call(f.as(f.lab1Admin).receivers.UpdateReceiver, &v1.UpdateReceiverRequest{Tenant: "lab1", UpdateMask: mask("deidentification"),
@@ -101,6 +105,7 @@ func TestChangeControlAsksForFilesRead(t *testing.T) {
 // existing version is activated, unless forced with a reason, which is
 // audited like a receiver's; a version tried clean is taken.
 func TestChangeControlCoversTheRuleSetsArchiveRules(t *testing.T) {
+	t.Parallel()
 	f := doorsFixture(t)
 	rule := func(name string) *v1.RuleSet {
 		return &v1.RuleSet{ArchiveRules: []*v1.ArchiveRule{{Name: "rest", Storage: "main", Profile: profileRef(name)}}}
@@ -140,6 +145,7 @@ func TestChangeControlCoversTheRuleSetsArchiveRules(t *testing.T) {
 // version that does not stack over the tenant's base is refused when the job
 // is made, with the loosening listed; a version that does is accepted.
 func TestARerunRefusesAVersionLooserThanTheBase(t *testing.T) {
+	t.Parallel()
 	f := baseFixture(t)
 	mustCall[*v1.SetSettingResponse](t, "set the base", setBase("floor@1")(f.as(f.lab1Admin)))
 	rerun := func(name string) outcome {

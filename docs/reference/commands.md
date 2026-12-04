@@ -11,39 +11,37 @@ with examples. Each program also has the commands `help` and `completion`, which
 
 ## nopacs
 
-nopacs operates a NoPACs installation through its API.
+NoPACs is a medical imaging archive. It receives DICOM, de-identifies it,
+keeps it whole, and gives it back to people and programs with keys. nopacs is
+its command line.
 
-Typed alone in a terminal, nopacs opens the interactive program: screens for
-every task the commands below do, each showing the command that does the same.
-In a script or a pipe, nopacs alone prints the usage and exits 2.
+How the things fit together:
 
-By default it reaches the server on the local socket in the data directory
-(--data-dir, or NOPACS_DATA_DIR), as the operating system user that runs the
-server, with no key. With --server (or NOPACS_SERVER) it reaches a server on
-the network over TLS, with the key read from NOPACS_KEY or from the file named
-by --key-file. A key is never an argument: arguments are visible to every user
-of the machine and are kept in shell history. A key that works only with a TLS
-client certificate is used with --tls-client-cert and --tls-client-key. A
-context (nopacs context --help) saves a server with its key file and TLS files
-under a name: --context NAME, NOPACS_CONTEXT, or the current context.
+    installation             one server and its data
+     └ tenant                one archive inside it, with its own database
+        ├ storage            where its files are kept (a directory or an S3 bucket)
+        ├ profile            how files are de-identified (versioned rules)
+        ├ receiver           how data arrives: writes to a storage, through a profile
+        ├ sender / node      where data goes to / is pulled in from
+        └ patient > study > series > instance     what it holds
+     key + grant             who may do what: a grant gives a key a role on a tenant
 
-Output is a table for a person. With --json it is one JSON document with a
-"schemaVersion" field, for a program. An error is one line on standard error;
-with --json that line is a JSON object whose "reason" is a fixed word.
+First steps (on the server's machine, no key needed; set NOPACS_DATA_DIR to
+the server's data directory, or pass --data-dir):
 
-Exit codes:
-   0  done
-   1  failed, an operation stopped by an interrupt among them
-   2  wrong usage
-   3  refused: not authenticated, or not allowed (a masked key asking for an original value among them)
-   4  not found
-   5  a state that forbids the change
-   6  a position that can no longer be answered
-   7  a bound of the server reached
-   8  already exists, or clashes with what is there (with --exists-ok: exists with other values)
-   9  unavailable: the server, or a database or storage it needs, does not answer now; a retry may help
-  10  data loss: archived data found missing or damaged; a person mends it, a retry does not
-  11  a job ended partial (job watch, --wait): what it could do was done and the rest was refused or failed; read the job's failures
+    nopacs tenant create lab1
+    nopacs tenant status lab1      what it has, and what it still needs to receive data
+    nopacs <noun> --help           what each thing is, what it needs, an example
+
+Typed alone in a terminal, nopacs opens guided screens for the same tasks. In a
+script or a pipe, nopacs alone prints the usage and exits 2.
+
+Output is a table for a person; with --json it is one JSON document for a
+program. More, by name:
+
+    nopacs help connecting         reach a server on the network: keys, TLS, contexts
+    nopacs help roles              what reader, writer, operator and admin may do
+    nopacs help exit-codes         what each exit status means
 
 Flags every command takes:
 
@@ -58,7 +56,7 @@ Flags every command takes:
 | `--timeout` | duration | `30s` | how long one call to the server may take: a whole number and s, m, h, d or w, such as 30s or 2m; 0s for the default |
 | `--tls-client-cert` | string |  | path of a PEM file of a TLS client certificate to present to --server, for a key that works only with it; needs --tls-client-key (default: NOPACS_TLS_CLIENT_CERT) |
 | `--tls-client-key` | string |  | path of the PEM file of that certificate's private key, private to you (default: NOPACS_TLS_CLIENT_KEY) |
-| `--verbose` | bool |  | also show what a script uses and a person rarely needs: the etag a change can be guarded with (--if-match) and a feed's place (--json always has them) |
+| `--verbose` | bool |  | also show what a script uses and a person rarely needs: the archive ids of patients, studies and series, the etag a change can be guarded with (--if-match) and a feed's place (--json always has them) |
 
 ### `nopacs agent-guide`
 
@@ -517,10 +515,11 @@ Usage: `nopacs deid dry-run <tenant> (<profile>[@<version>] | --own) [<patient>[
 
 Run a newer profile version over archived data, a new revision of each file it changes
 
-Usage: `nopacs deid rerun <tenant> [<patient>[/<study>[/<series>]]] --profile <name>[@<version>] --reason TEXT [--preview] [--wait] [flags]`
+Usage: `nopacs deid rerun <tenant> [<patient>[/<study>[/<series>]]] (--profile <name>[@<version>] [--preview] | --pixels) --reason TEXT [--wait] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
+| `--pixels` | bool |  | blank the archived images again by the tenant's pixel templates as they are now, in place of --profile |
 | `--preview` | bool |  | count what would change, by element and action, and write nothing |
 | `--profile` | string |  | the profile version to run, <name>[@<version>] |
 | `--reason` | string |  | why the profile is re-run; required unless --preview |
@@ -631,7 +630,7 @@ Usage: `nopacs grant set <key-id> --role ROLE (--tenant NAME | --installation) [
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--installation` | bool |  | the installation itself the role acts on, not a tenant |
-| `--role` | string |  | the role to give: reader, writer, operator or admin (required) |
+| `--role` | string |  | the role to give: reader, writer, operator or admin; what each allows is in nopacs help roles (required) |
 | `--tenant` | string |  | the tenant the role acts on |
 
 #### `nopacs grant unset`
@@ -833,7 +832,7 @@ Usage: `nopacs job rebuild <tenant> --mode compare|replace [--from-storage NAME]
 
 #### `nopacs job report`
 
-Show what a retrieve job found, study by study
+Show what a job found: a retrieve job study by study, a send job's replaced instances
 
 Usage: `nopacs job report <tenant> <id> [flags]`
 
@@ -912,7 +911,7 @@ Usage: `nopacs key create --holder TEXT [--role ROLE [--tenant NAME]]... [--inst
 | `--masked` | bool |  | make a masked key, for an AI agent or another outside service: never answered an original value; cannot be removed later |
 | `--network` | stringArray |  | a network the key may be used from, such as 10.0.0.0/8 or 192.0.2.7; give it once per network (default: every network) |
 | `--no-expiry` | bool |  | make a key that never expires (admin on the installation only) |
-| `--role` | stringArray |  | a role the key is made with: reader, writer, operator or admin; repeat for more grants |
+| `--role` | stringArray |  | a role the key is made with: reader, writer, operator or admin (what each allows: nopacs help roles); repeat for more grants |
 | `--tenant` | stringArray |  | the tenant of the --role at the same place (default: the selected context's tenant for every role) |
 
 #### `nopacs key extend`
@@ -987,6 +986,12 @@ Usage: `nopacs key set <id> [--network CIDR]... [--client-cert FILE | --client-c
 Show one key
 
 Usage: `nopacs key show <id>`
+
+### `nopacs licenses`
+
+Print the third-party licenses of this program
+
+Usage: `nopacs licenses`
 
 ### `nopacs mcp`
 
@@ -1160,10 +1165,11 @@ Usage: `nopacs profile bases`
 
 Store a document as the next version of a profile
 
-Usage: `nopacs profile create <tenant> <name> (--document|--from) FILE|- [--note TEXT] [--expect-latest N] [flags]`
+Usage: `nopacs profile create <tenant> <name> (--base BASE [--base BASE] | --document FILE|-) [--note TEXT] [--expect-latest N] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
+| `--base` | stringArray |  | start from this base the server ships, such as annex-e/basic:2026d (nopacs profile bases lists them); repeat for more; no file needed |
 | `--document` | string |  | the document's file, or - to read it from standard input |
 | `--exists-ok` | bool |  | when the name is taken by one made with the same values (every value this command sets, its defaults included), answer it and exit 0; when any differs, exit 8 naming the fields |
 | `--expect-latest` | int |  | store only when the profile's latest version is this one (0: the profile does not exist yet) |
@@ -1247,7 +1253,7 @@ Usage: `nopacs profile lookup`
 
 Import chosen codes into a lookup table from a CSV of value,code[,issuer[,namespace]]
 
-Usage: `nopacs profile lookup import <tenant> <table> FILE`
+Usage: `nopacs profile lookup import <tenant> <table> FILE|-`
 
 ##### `nopacs profile lookup list`
 
@@ -1412,7 +1418,7 @@ Usage: `nopacs receiver`
 
 Create a receiver in a tenant
 
-Usage: `nopacs receiver create <tenant> <name> --storage NAME [--port N] --aet TITLE [--allow-aet T | --allow-from CIDR | --any-caller] [--enabled] | --type stow --storage NAME [--allow-key ID] [--enabled] | --type import --storage NAME --root ROOT --layout plain|pattern [--pattern RE --unit-depth N] [--enabled] [flags]`
+Usage: `nopacs receiver create <tenant> <name> --storage NAME [--port N] --aet TITLE [--allow-aet T | --allow-from CIDR | --any-caller] [--enabled] | --type stow --storage NAME [--allow-key ID] [--enabled] | --type import --storage NAME --root NAME --layout plain|pattern [--pattern RE --unit-depth N] [--enabled] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -1462,14 +1468,14 @@ Usage: `nopacs receiver create <tenant> <name> --storage NAME [--port N] --aet T
 | `--qr-study-root` | bool |  | answer the Study Root model (default, with neither model flag: both) |
 | `--quiet-period` | string |  | how long without a file for a study before its reception is complete: a number and s, m, h, d or w, from 5s to 1h (default 60s) |
 | `--root` | string |  | import: the name of the import root, among those the installation allotted to the tenant (the setting import.allowed-roots), whose directory its jobs read |
-| `--sop-class` | stringArray |  | accept this SOP Class UID; repeat for more (default: every storage class the server knows) |
+| `--sop-class` | stringArray |  | accept this SOP Class UID; repeat for more (default: every storage class the server knows but objects of no patient, DICOS and DICONDE) |
 | `--storage` | string |  | the name of the tenant's storage that what arrives is archived to |
 | `--test-only` | bool |  | check everything the change checks and what needs no listening (the port free, the TLS files readable and matching, the profile loadable), and save nothing; exits 1 when a step fails |
 | `--tls-certificate-file` | string |  | the name of the certificate chain file, PEM, in the tenant's TLS directory on the server |
 | `--tls-client-ca-file` | string |  | the name of the file of CA certificates, PEM, in the tenant's TLS directory, that callers' client certificates are verified against (mutual TLS); --tls-client-ca-file "" on set stops asking for them |
 | `--tls-private-key-file` | string |  | the name of the private key file, PEM, in the tenant's TLS directory on the server; it is a file name, not the key |
 | `--transfer-syntax` | stringArray |  | accept this Transfer Syntax UID; repeat for more (default: every transfer syntax the server knows) |
-| `--type` | string | `dimse` | the receiver's type: dimse, a DICOM listener on a port; stow, the tenant's STOW-RS service for the keys it lists; or import, which takes the files its import jobs read from a directory |
+| `--type` | string | `dimse` | the receiver's type: dimse, a DICOM listener on a port; stow, the tenant's STOW-RS service for the keys it lists; import, which takes the files its import jobs read from a directory; or job, which takes only what a transfer from another tenant hands it |
 | `--unit-depth` | int |  | import: how many folders from the root make one unit of work, 1 to 16 (the pattern layout's) |
 | `--wl-caller` | stringArray |  | admit to the worklist and MPPS the caller written TITLE@CIDR, @CIDR or TITLE+sha256:DIGEST, as --qr-caller, followed by =STATION,STATION... for the scheduled stations whose steps it sees (* for every station; default the caller's own AE title); any --wl-* flag sets the whole worklist block, the flags left out off; repeat for more; none admits nobody |
 | `--wl-find` | bool |  | answer Modality Worklist C-FIND |
@@ -1576,7 +1582,7 @@ Usage: `nopacs receiver update <tenant> <name> [flags of the fields to change] [
 | `--qr-study-root` | bool |  | answer the Study Root model (default, with neither model flag: both) |
 | `--quiet-period` | string |  | how long without a file for a study before its reception is complete: a number and s, m, h, d or w, from 5s to 1h (default 60s) |
 | `--root` | string |  | import: the name of the import root, among those the installation allotted to the tenant (the setting import.allowed-roots), whose directory its jobs read |
-| `--sop-class` | stringArray |  | accept this SOP Class UID; repeat for more (default: every storage class the server knows) |
+| `--sop-class` | stringArray |  | accept this SOP Class UID; repeat for more (default: every storage class the server knows but objects of no patient, DICOS and DICONDE) |
 | `--storage` | string |  | the name of the tenant's storage that what arrives is archived to |
 | `--test-only` | bool |  | check everything the change checks and check the receiver as the change would leave it, without listening, and save nothing; exits 1 when a step fails |
 | `--tls-certificate-file` | string |  | the name of the certificate chain file, PEM, in the tenant's TLS directory on the server |
@@ -1986,15 +1992,16 @@ Usage: `nopacs search backfill <tenant> <attribute> [--wait] [flags]`
 
 Write the rows of a search, with their values, as CSV or JSON Lines
 
-Usage: `nopacs search export <tenant> [<condition>] [--level series|study|patient] [--format csv|jsonl] [--fields A,B] [--spreadsheet-safe] [--limit N] [--out FILE] [flags]`
+Usage: `nopacs search export <tenant> [<condition>] [--level series|study|patient] [--format csv|jsonl] [--fields A,B] [--spreadsheet-safe] [--limit N] [--out FILE [--force]] [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
 | `--fields` | string |  | the search fields to write, comma separated (default: every indexed attribute of the level and above) |
+| `--force` | bool |  | with --out, replace a file already there |
 | `--format` | string |  | csv (default) or jsonl |
 | `--level` | string |  | what each row is: series (default), study or patient |
 | `--limit` | int |  | write at most this many rows; the server stops there and the export is still whole (default: every row that matches) |
-| `--out` | string |  | write to this file, kept only when the export is whole (default: standard output) |
+| `--out` | string |  | write to this file, kept only when the export is whole (default: standard output); a file already there is refused unless --force |
 | `--spreadsheet-safe` | bool |  | write a CSV cell that starts with = + - @, a tab or a carriage return with a leading apostrophe |
 
 ### `nopacs sender`
@@ -2222,7 +2229,7 @@ Usage: `nopacs storage`
 
 Create a storage in a tenant
 
-Usage: `nopacs storage create <tenant> <name> --type dir --root ROOT [--path PATH] | --type s3 --endpoint URL --region R --bucket B --access-key-id ID (--credential-env VAR | --credential-file PATH) [flags]`
+Usage: `nopacs storage create <tenant> <name> --type dir --root NAME [--path PATH] | --type s3 --endpoint URL --region R --bucket B --access-key-id ID (--credential-env VAR | --credential-file PATH) [flags]`
 
 | Flag | Type | Default | What it does |
 |---|---|---|---|
@@ -2243,7 +2250,7 @@ Usage: `nopacs storage create <tenant> <name> --type dir --root ROOT [--path PAT
 | `--recall-tier` | string |  | s3, archive tier: how fast the store brings an object back: standard, bulk or expedited |
 | `--region` | string |  | s3: the region the bucket is in, such as eu-central-1 |
 | `--replica-of` | string |  | make the storage a replica of this primary of the tenant from the start; the server then copies what the primary holds |
-| `--root` | string |  | dir: the name of the root, as the setting storage.directory-roots names it |
+| `--root` | string |  | dir: the name of the root, the NAME of a NAME=/path line of the setting storage.directory-roots |
 | `--test-only` | bool |  | check everything the change checks and run the write, read, compare and remove test on the storage as it would be, and save nothing; exits 9 when the peer cannot be reached, 5 when the installation does not allow its address, 1 when another step fails |
 | `--tier` | string |  | online (every object reads at once, the default) or archive (some objects must be recalled first; a replica on S3 only) |
 | `--type` | string |  | the storage's type: dir (a directory on the server) or s3 (a bucket) (required) |
@@ -2312,7 +2319,7 @@ Usage: `nopacs storage update <tenant> <name> [--capacity SIZE] [directory or S3
 | `--recall-tier` | string |  | s3, archive tier: how fast the store brings an object back: standard, bulk or expedited |
 | `--region` | string |  | s3: the region the bucket is in, such as eu-central-1 |
 | `--replica-of` | string |  | refused here: a storage becomes a replica when it is added with --replica-of, or by "replica attach" |
-| `--root` | string |  | dir: the name of the root, as the setting storage.directory-roots names it |
+| `--root` | string |  | dir: the name of the root, the NAME of a NAME=/path line of the setting storage.directory-roots |
 | `--test-only` | bool |  | check everything the change checks and run the write, read, compare and remove test on the storage as it would be, and save nothing; exits 9 when the peer cannot be reached, 5 when the installation does not allow its address, 1 when another step fails |
 | `--tier` | string |  | online (every object reads at once, the default) or archive (some objects must be recalled first; a replica on S3 only) |
 
@@ -2719,6 +2726,12 @@ Usage: `nopacs-server init [flags]`
 |---|---|---|---|
 | `--master-env` | string |  | the name of an environment variable holding the master database's address, when it is not SQLite in the data directory |
 
+### `nopacs-server licenses`
+
+Print the third-party licenses of this program
+
+Usage: `nopacs-server licenses`
+
 ### `nopacs-server serve`
 
 Run the installation's server
@@ -2752,8 +2765,10 @@ Usage: `nopacs-server tenant import FILE --transfer-key FILE [flags]`
 | `--db-env` | string |  | the name of an environment variable holding the address of the empty Postgres schema to load the tenant into; without it the tenant is SQLite in the data directory |
 | `--master-env` | string |  | the name of an environment variable holding the master database's address, when it is not SQLite in the data directory |
 | `--scratch-schema` | string |  | the Postgres schema a tenant on Postgres has its catalog rebuilt in |
+| `--source-audit-key` | string |  | the fingerprint of the exporting installation's audit key, learned from that installation; a file another key signed, or changed after the export, is refused (required unless --unverified-source) |
 | `--take-over` | bool |  | take a storage over even when its owner record names another installation than the exporting one, or a later generation |
 | `--transfer-key` | string |  | the file holding the export's transfer key |
+| `--unverified-source` | bool |  | import without --source-audit-key: the file is checked only against itself, which proves nothing of who made it; the import's audit entry records it |
 
 ### `nopacs-server version`
 

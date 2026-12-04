@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package sqlkit
 
 import (
@@ -87,7 +89,7 @@ func (k Sending) AttachReplica(ctx context.Context, replica, primary string, now
 			if queued, err = k.beginReplica(ctx, tx, replica, primary, now); err != nil {
 				return err
 			}
-			if err := holdsAfterAttach(ctx, tx); err != nil {
+			if err := holdsOnNewStorage(ctx, tx); err != nil {
 				return err
 			}
 			attached = true

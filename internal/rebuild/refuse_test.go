@@ -1,8 +1,11 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package rebuild
 
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"sort"
 	"strings"
 	"sync/atomic"
@@ -12,8 +15,10 @@ import (
 	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/core/layout"
 	"github.com/amrshadid/nopacs/internal/core/manifest"
+	"github.com/amrshadid/nopacs/internal/core/record"
 	"github.com/amrshadid/nopacs/internal/receive/sidecar"
 	"github.com/amrshadid/nopacs/internal/tenant"
+	"github.com/amrshadid/nopacs/internal/tenantkey"
 	"github.com/amrshadid/nopacs/internal/testkit"
 )
 
@@ -106,7 +111,8 @@ func TestRebuildRecordsARefusalAsItIs(t *testing.T) {
 // given whose manifest and metadata name the same instances (each under a
 // key of to) and, before them, one instance of its own, extra: a storage
 // that names an instance in two series, the second written in more than one
-// batch.
+// batch. Its manifest is sealed as the server seals one it writes, so only
+// the instance held twice leaves it out.
 func (r *rig) copySeriesAs(from, to label.Path, seriesUID, extra string) {
 	r.t.Helper()
 	read := func(key string) []byte {
@@ -168,7 +174,11 @@ func (r *rig) copySeriesAs(from, to label.Path, seriesUID, extra string) {
 	if err := wr.Close(); err != nil {
 		r.t.Fatal(err)
 	}
-	enc, err := manifest.Encode(m)
+	sealKey, err := tenantkey.Manifest(r.ctx, r.p, r.keys, rigTenantID)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	enc, err := record.SealManifest(m, rigTenantID, sealKey, sha256.Sum256(meta.Bytes()))
 	if err != nil {
 		r.t.Fatal(err)
 	}
@@ -208,6 +218,38 @@ func TestRebuildLeavesOutAnInstanceHeldTwice(t *testing.T) {
 	for k := range tallies {
 		if strings.HasPrefix(k, "differs|") {
 			t.Errorf("the series left out made the compare differ: %v", tallies)
+		}
+	}
+}
+
+// putMetadataSealed puts meta as the metadata file of the series at p and
+// seals the series' manifest again beside it, as every writer of the file
+// does, so a test that changes one value of the file sees the rebuild judge
+// that value rather than the seal.
+func (r *rig) putMetadataSealed(p label.Path, meta []byte) {
+	r.t.Helper()
+	mk, _ := layout.ManifestKey(p)
+	sk, _ := layout.MetadataKey(p)
+	rc, err := r.storage.Read(r.ctx, mk, 0, -1)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	m, err := manifest.Decode(rc)
+	_ = rc.Close()
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	sealKey, err := tenantkey.Manifest(r.ctx, r.p, r.keys, rigTenantID)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	enc, err := record.SealManifest(manifest.Manifest{Files: m.Files}, rigTenantID, sealKey, sha256.Sum256(meta))
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	for _, kv := range [][2]any{{sk, meta}, {mk, enc}} {
+		if _, err := r.storage.Put(r.ctx, kv[0].(string), bytes.NewReader(kv[1].([]byte))); err != nil {
+			r.t.Fatal(err)
 		}
 	}
 }

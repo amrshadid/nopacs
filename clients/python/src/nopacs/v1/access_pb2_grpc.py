@@ -371,7 +371,8 @@ class AccessServiceServicer:
 
         Role: admin on the installation.
         Audit: one entry per key reinstated in the installation's log, with
-        the key's id as its object.
+        the key's id as its object; a call that reinstates no key writes one
+        entry with no object and the detail "reinstated" 0.
         Errors: unauthenticated, permission denied (also any caller but the
         local operator), invalid (also both key_ids and all, or neither; more
         than 1000 ids; an id that is not a key id, such as a whole key or more

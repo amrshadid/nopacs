@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The follow-a-job example against a real server, a real archived study and a real peer.
 
 The study is archived with dcmtk's storescu, and sent on to dcmtk's storescp by a

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Check a tenant's DICOMweb services with dicomweb-client and pydicom.
 
 The work is in nopacs_scripts.checks.dicomweb_client; this file only starts it.

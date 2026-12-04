@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package record
 
 import (
@@ -38,9 +40,11 @@ import (
 
 // ErrUnauthenticated is returned, wrapped, for a record in the form this
 // package writes whose MAC is missing, is not of the tenant and operation it
-// is read for, or does not match its content: a record not written by this
-// installation, or changed since. A reader never applies such a record.
-var ErrUnauthenticated = errors.New("record: not authenticated by the installation key")
+// is read for, or does not match its content: a record not written under
+// its key (the installation's for a correction, hold or owner record, the
+// tenant's manifest key for a manifest), or changed since. A reader never
+// applies such a record.
+var ErrUnauthenticated = errors.New("record: not authenticated by its key")
 
 // Keyring makes the MACs of the records a tenant's storages hold beside its
 // series, correction records and hold records, each kind under a key derived

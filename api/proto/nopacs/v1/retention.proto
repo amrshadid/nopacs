@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 syntax = "proto3";
 
 // Package nopacs.v1: what holds for the whole package (callers, roles, error
@@ -351,6 +353,14 @@ service RetentionService {
   // was given with another request within the last day), unavailable (the
   // tenant's database or a primary the target touches does not answer, or the
   // tenant is not ready).
+  //
+  // With validate_only it makes the same checks, counts what the target
+  // covers (the series, instances and bytes now archived under it, the
+  // tenant's whole catalog for whole_tenant) and answers them in preview,
+  // placing nothing. It is allowed to whoever the placing is, and answers
+  // not found for a target under a committed delete, which a placing would
+  // hold. Audit, with validate_only: one entry in the tenant's log, with
+  // validate_only "true" and the target in details.
   rpc PlaceHold(PlaceHoldRequest) returns (PlaceHoldResponse) {
     option idempotency_level = IDEMPOTENT;
   }
@@ -547,7 +557,10 @@ message RetentionStatus {
   // The tenant's rules.
   int64 rules = 1;
 
-  // The studies due now and not held, whatever their action.
+  // The studies due now and not held, whatever their action. The three
+  // counts of due studies and next_due_time are read over the first 5000
+  // studies in order of due time, so a tenant with more due reads 5000 at
+  // most; ListDueStudies pages through them all.
   int64 studies_due = 2;
 
   // Of those, the studies whose action is review: waiting for a person.
@@ -1101,13 +1114,37 @@ message PlaceHoldRequest {
   // IDEMPOTENCY_KEY_REUSED; two requests with the key at once are each
   // answered what the first made.
   string idempotency_key = 4;
+
+  // With validate_only (AIP-163) the request makes every check the placing
+  // makes, the same errors for the same faults, and answers in preview what
+  // the hold would cover, placing nothing: no row, no record on a storage,
+  // no event, and the idempotency_key is neither used nor kept.
+  bool validate_only = 5;
 }
 
 // PlaceHoldResponse is the hold placed, or the active one with the same
 // target and reason.
 message PlaceHoldResponse {
-  // The hold, active.
+  // The hold, active; absent with validate_only.
   Hold hold = 1;
+
+  // With validate_only, what the hold would cover now; absent otherwise.
+  HoldPreview preview = 2;
+}
+
+// HoldPreview is what a hold would cover, counted when asked: what is
+// archived under the target now. What arrives under it later is covered too
+// and is not counted.
+message HoldPreview {
+  // The series the target holds; 1 for a series, and the tenant's every
+  // series for the whole tenant.
+  int64 series = 1;
+
+  // The instances in those series.
+  int64 instances = 2;
+
+  // The bytes of those instances' files.
+  int64 bytes = 3;
 }
 
 // ReleaseHoldRequest names the hold to release, and why.

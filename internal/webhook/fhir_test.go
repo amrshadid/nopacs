@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package webhook
 
 import (
@@ -53,7 +55,7 @@ func (s *studyUIDs) studyUID(_ context.Context, tenantName, patient, study strin
 	if s.asReceived && !identified {
 		return fhir.Study{}, fhir.ErrAsReceived
 	}
-	if patient != "sub1" || study != "ses1" {
+	if patient != "sub1" || (study != "ses1" && study != "ses2") {
 		return fhir.Study{}, fhir.ErrNoStudy
 	}
 	uid := s.uid
@@ -145,10 +147,13 @@ var completionStudies = map[int64][2]string{1: {"sub1", "ses1"}, 2: {"gone", "se
 // of the fixture's study whose MPPS completed (5), and a published delete
 // that names no study id, as a restore makes it from its record (6).
 var correctionEvents = map[int64]tenant.EventPayload{
-	3: &tenant.CatalogChanged{Kind: record.KindDelete, State: record.StateCommitted, PatientLabel: "gone", StudyLabel: "ses9", StudyID: "std_gone"},
-	4: &tenant.CatalogChanged{Kind: record.KindRelabel, State: record.StateCommitted, PatientLabel: "sub1", StudyLabel: "old", ToLabel: "ses1", StudyID: "std_1"},
-	6: &tenant.CatalogChanged{Kind: record.KindDelete, State: record.StateCommitted, PatientLabel: "gone", StudyLabel: "ses9"},
-	5: &tenant.StudySettled{PatientLabel: "sub1", StudyLabel: "ses1", IngestSummary: tenant.IngestSummary{MPPS: tenant.MPPSSummary{State: "completed"}}},
+	3:  &tenant.CatalogChanged{Kind: record.KindDelete, State: record.StateCommitted, PatientLabel: "gone", StudyLabel: "ses9", StudyID: "std_gone"},
+	4:  &tenant.CatalogChanged{Kind: record.KindRelabel, State: record.StateCommitted, PatientLabel: "sub1", StudyLabel: "old", ToLabel: "ses1", StudyID: "std_1"},
+	6:  &tenant.CatalogChanged{Kind: record.KindDelete, State: record.StateCommitted, PatientLabel: "gone", StudyLabel: "ses9"},
+	17: &tenant.CatalogChanged{Kind: record.KindRelabel, State: record.StateCommitted, PatientLabel: "oldp", ToLabel: "sub1"},
+	18: &tenant.CatalogChanged{Kind: record.KindDelete, State: record.StateCommitted, PatientLabel: "gone"},
+	19: &tenant.CatalogChanged{Kind: record.KindMove, State: record.StateCommitted, PatientLabel: "mergedp", ToLabel: "sub1"},
+	5:  &tenant.StudySettled{PatientLabel: "sub1", StudyLabel: "ses1", IngestSummary: tenant.IngestSummary{MPPS: tenant.MPPSSummary{State: "completed"}}},
 }
 
 // ReadEvents implements Store.
@@ -215,6 +220,7 @@ func (f *fixture) fhirConfig(st *studyUIDs) Config {
 	cfg := f.config()
 	cfg.Tenants = oneTenant{st: completions{Store: f.raw, hookStore: f.st, feed: f.st}}
 	cfg.Study = st.studyUID
+	cfg.PatientStudies = patientStudies
 	return cfg
 }
 
@@ -491,5 +497,75 @@ func TestFHIRRemovalOfAStudyNeverSentIsNotSent(t *testing.T) {
 	got := f.ep.deliveries()
 	if len(got) != 1 || got[0].method != http.MethodDelete || !strings.HasPrefix(got[0].uri, "/fhir/marked/ImagingStudy?") {
 		t.Fatalf("%d requests (%v), want the marked webhook's DELETE alone", len(got), got)
+	}
+}
+
+// patientStudies implements Config.PatientStudies for the fixture: the
+// patient "sub1" holds the studies "ses1" and "ses2" and a study "gone9" the
+// catalog reads as absent, and a delete of the patient "gone" hid two studies,
+// each with its stable id.
+func patientStudies(_ context.Context, _, patient string, hidden bool) ([]fhir.StudyName, bool, error) {
+	switch {
+	case hidden && patient == "gone":
+		return []fhir.StudyName{{PatientLabel: "gone", StudyLabel: "a", StudyID: "std_a"}, {PatientLabel: "gone", StudyLabel: "b", StudyID: "std_b"}}, false, nil
+	case !hidden && patient == "sub1":
+		return []fhir.StudyName{{PatientLabel: "sub1", StudyLabel: "ses1", StudyID: "std_1"}, {PatientLabel: "sub1", StudyLabel: "ses2", StudyID: "std_2"}, {PatientLabel: "sub1", StudyLabel: "gone9", StudyID: "std_9"}}, false, nil
+	}
+	return nil, false, nil
+}
+
+// TestFHIRCorrectionOfAWholePatientIsFollowed guards the corrections that
+// name a patient and no study: a relabel of the patient and a merge are
+// each one update of every study the patient holds at the event (the
+// studies the catalog does not hold are passed), each request carrying a
+// message id of its own, and a published delete of the patient is a
+// conditional DELETE by stable id of each study it hid.
+func TestFHIRCorrectionOfAWholePatientIsFollowed(t *testing.T) {
+	f := newFixture(t)
+	f.addFHIRWebhook("fhir", tenant.WebhookModeFHIRServer, "tok")
+	f.addFHIRWebhook("notes", tenant.WebhookModeNotify, "")
+	s := f.start(f.fhirConfig(&studyUIDs{id: "std_1"}))
+	f.completed(17)
+	f.completed(19)
+	done := f.completed(18)
+	f.waitFor(s, "both webhooks past the last event", func() bool {
+		return f.webhook("fhir").Cursor == done && f.webhook("notes").Cursor == done
+	})
+	var server []delivery
+	var notes []delivery
+	for _, d := range f.ep.deliveries() {
+		if strings.HasPrefix(d.uri, "/fhir/fhir/") {
+			server = append(server, d)
+		} else {
+			notes = append(notes, d)
+		}
+	}
+	// Each of the relabel and the merge updates ses1 and ses2 (gone9 is
+	// passed); the delete removes a and b.
+	var got []string
+	for _, d := range server {
+		got = append(got, d.method+" "+d.uri[strings.Index(d.uri, "?")+1:])
+	}
+	idOf := func(id string) string { return "identifier=" + url.QueryEscape("urn:nopacs:lab:study-id|"+id) }
+	if len(got) != 6 {
+		t.Fatalf("the FHIR server got %d requests: %q", len(got), got)
+	}
+	for i := 0; i < 4; i++ {
+		if !strings.HasPrefix(got[i], http.MethodPut+" ") {
+			t.Errorf("request %d is %q, want a conditional update", i, got[i])
+		}
+	}
+	if got[4] != http.MethodDelete+" "+idOf("std_a") || got[5] != http.MethodDelete+" "+idOf("std_b") {
+		t.Errorf("the removals are %q", got[4:])
+	}
+	if len(notes) != 6 {
+		t.Fatalf("the notification webhook got %d requests, want 6", len(notes))
+	}
+	ids := map[string]bool{}
+	for _, d := range notes {
+		ids[d.id] = true
+	}
+	if len(ids) != 6 {
+		t.Errorf("%d message ids, want one for each of the six requests", len(ids))
 	}
 }

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package receive
 
 import (
@@ -7,6 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -497,6 +500,20 @@ func (b *batcher) writeReceived(ctx context.Context, items []batchItem) {
 		}
 		return
 	}
+	if fault.KindOf(err) == fault.Invalid {
+		// The database refused the rows as they are, which no retry
+		// changes: a batch is split so the others are written, and a file
+		// refused alone is held, its bytes kept, rather than tried again
+		// every retry interval for ever.
+		if len(items) > 1 {
+			for _, it := range items {
+				b.writeReceived(ctx, []batchItem{it})
+			}
+			return
+		}
+		b.holdRefused(ctx, items[0], err)
+		return
+	}
 	if err != nil {
 		b.p.log.Warn("received files could not be recorded; they are kept and tried again", "files", len(items), "reason", safe(err))
 		for _, it := range items {
@@ -530,6 +547,18 @@ func (b *batcher) writeReceived(ctx context.Context, items []batchItem) {
 		}
 		b.commitName(it.l)
 	}
+}
+
+// holdRefused holds a decided file whose row the database refused for good
+// (QuarantineRecordRefused), with the UIDs its decision read, its bytes
+// kept for a person to release once what refused it is mended, or reject.
+func (b *batcher) holdRefused(ctx context.Context, it batchItem, err error) {
+	b.p.log.Error("a received file's record was refused by the database; the file is held", "reason", safe(err))
+	d := b.p.holdAtReceive(it.l, tenant.QuarantineRecordRefused, nil, nil)
+	f := it.d.received
+	d.hold.SOPInstanceUID, d.hold.SOPClassUID, d.hold.StudyUID, d.hold.SeriesUID = f.SOPInstanceUID, f.SOPClassUID, f.StudyUID, f.SeriesUID
+	d.hold.TransferSyntaxUID, d.hold.ReceptionID = f.TransferSyntaxUID, f.ReceptionID
+	b.writeHolds(ctx, []batchItem{{l: it.l, d: d}})
 }
 
 // skipped returns, by index, the files of a written batch whose rows the

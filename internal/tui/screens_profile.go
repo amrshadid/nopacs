@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -69,7 +71,7 @@ func profileActions(c *ctx, tenant string) []action {
 	}
 	if c.acc.onTenantPlain(tenant, v1.Role_ROLE_ADMIN) {
 		as = append(as, action{key: "r", help: "re-run on archived data", group: "Change", needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
-			return push(newRerunForm(c, tenant, profileName(ref)), nil)
+			return newRerunFlow(c, tenant, profileName(ref))
 		}})
 	}
 	return as

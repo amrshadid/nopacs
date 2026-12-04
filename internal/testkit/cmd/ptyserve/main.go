@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Command ptyserve serves the in-process fake server on a temporary local
 // socket, for scripts/check/tui.py, which runs the built nopacs binary under
 // a pseudo-terminal against it.

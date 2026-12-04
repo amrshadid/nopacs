@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package access decides who is calling and what they may do, records each
 // request in the audit log, and manages API keys and their grants.
 //

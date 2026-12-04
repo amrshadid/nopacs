@@ -105,6 +105,14 @@ with and gives no Retrieve URL, neither the instance's nor the study's: the
 archive holds it under remapped UIDs, and a URL by them would hand the sender
 the mapping. How it works, step by step: [the reception pipeline](../../internal/receive/doc.go).
 
+When the profile empties or removes Patient ID, or replaces it with a
+placeholder, the archived file's Patient ID is the study's patient label (for
+example `pat-…`), so the archive's own de-identified output, sent on by a
+retrieve or a send job, can be received again and matches what C-FIND and QIDO
+answer. A Patient ID the profile sets to a value of its own (a lookup or a hash)
+is kept as the profile wrote it. A label longer than 64 characters, the limit of
+the attribute's type, is not written.
+
 ## Who a patient is
 
 A Patient ID is unique only within the issuer that gave it (PS3.3 C.7.1.1): two
@@ -148,12 +156,12 @@ file is also checked against its study: the patient label the receiver's rule
 makes from the file itself must be the study's patient (or the patient a
 committed relabel moved that label to). A file whose own patient is another is
 held (`deid_failed`, cause `patient_mismatch`), so one label never holds dates
-moved by two offsets, or two patients' files: a study mixing files that carry
-the Issuer of Patient ID with files that do not holds the files that disagree
-with the one the study was named from, and so does a study whose files carry
-two Patient IDs. A release checks the file again and holds it again unless it
-now agrees, as a file sent again with the issuer its study's other files carry
-does. The same check holds a later arrival of a study through a receiver whose
+moved by two offsets, or two patients' files. Within one study, a file that adds
+or lacks the Issuer of Patient ID is archived under the study's patient when its
+Patient ID matches: the study's identity is sealed per study, with one issuer
+allowed to join a study named without one, and only within the receiver's
+namespace. A file of another Patient ID or another issuer is held. A release
+checks the file again and holds it again unless it now agrees. The same check holds a later arrival of a study through a receiver whose
 naming rule or namespace would name it otherwise (its rule changed since, or a
 second receiver with another rule or namespace), since its files would be
 another patient's.

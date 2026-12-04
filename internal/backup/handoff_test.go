@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package backup
 
 import (
@@ -9,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/amrshadid/nopacs/internal/auditseal"
 	"github.com/amrshadid/nopacs/internal/core/layout"
 	"github.com/amrshadid/nopacs/internal/core/record"
 	"github.com/amrshadid/nopacs/internal/core/settings"
@@ -84,10 +87,26 @@ func (r *rig) export() (string, Summary, []byte) {
 	return path, sum, key
 }
 
-// importInto imports the export at path into tg.
+// importInto imports the export at path into tg, held to the rig's audit
+// key as an operator who learned its fingerprint from the rig would.
 func (tg *target) importInto(r *rig, path string, key []byte, takeOver bool) (ImportReport, error) {
 	return ImportTenant(r.ctx, ImportConfig{File: path, TransferKey: key, Keys: tg.keys, Installation: tg.id, Master: tg.m, DataDir: tg.dataDir,
-		TakeOver: takeOver, RebuildTimeout: time.Minute})
+		TakeOver: takeOver, RebuildTimeout: time.Minute, SourceAuditKey: auditKeyOf(r.t, r.keys, r.id)})
+}
+
+// auditKeyOf returns the fingerprint of the newest audit key of the
+// installation id whose key file is keys, as that installation shows it.
+func auditKeyOf(t testing.TB, keys *secret.Keys, id string) string {
+	t.Helper()
+	pub, err := auditseal.PublicKeys(keys, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fp, err := auditseal.KeyFingerprint(pub[len(pub)-1].Key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fp
 }
 
 // ownerCheck returns the owner check of the rig's installation.
@@ -280,7 +299,7 @@ func TestImportRefuses(t *testing.T) {
 		t.Error("a backup was imported")
 	}
 	if _, err := ImportTenant(r.ctx, ImportConfig{File: path, TransferKey: key, Keys: r.keys, Installation: r.id, Master: r.m,
-		DataDir: t.TempDir()}); fault.KindOf(err) != fault.Invalid || !strings.Contains(fault.Message(err), "reclaim") {
+		DataDir: t.TempDir(), UnverifiedSource: true}); fault.KindOf(err) != fault.Invalid || !strings.Contains(fault.Message(err), "reclaim") {
 		t.Errorf("an export given back to its installation: %v", err)
 	}
 	if _, err := Restore(r.ctx, RestoreConfig{File: path, Keys: r.keys, KeyFile: r.keyPath, DataDir: filepath.Join(t.TempDir(), "x"),
@@ -316,6 +335,62 @@ func TestImportRefuses(t *testing.T) {
 	rep, err := tg.importInto(r, path, key, true)
 	if err != nil || rep.Result.Owners[0].Generation != 2 {
 		t.Fatalf("the import with --take-over: %+v %v", rep.Result.Owners, err)
+	}
+}
+
+// TestImportRefusesATenantsDataLeft guards that an import, like a creation,
+// never takes over what a removed tenant of the same name left on the
+// target: a file in its incoming area, a file in its TLS directory, or a
+// database at its file (a -wal alone is enough) each refuse it as
+// Precondition with the reason TENANT_DATA_LEFT naming the place, before
+// anything is written, and leave the file as it was; once they are moved
+// aside the import succeeds.
+func TestImportRefusesATenantsDataLeft(t *testing.T) {
+	r := newRig(t, false)
+	path, _, key := r.export()
+	tg := newTarget(t, r)
+	areas := func(name string) []registry.Area {
+		return []registry.Area{
+			{Dir: filepath.Join(tg.dataDir, "incoming", name), Holds: "files a removed tenant received or quarantined"},
+			{Dir: filepath.Join(tg.dataDir, "tls", name), Holds: "a removed tenant's TLS credentials"},
+		}
+	}
+	importLab := func() error {
+		_, err := ImportTenant(r.ctx, ImportConfig{File: path, TransferKey: key, Keys: tg.keys, Installation: tg.id, Master: tg.m,
+			DataDir: tg.dataDir, Areas: areas, RebuildTimeout: time.Minute, SourceAuditKey: auditKeyOf(t, r.keys, r.id)})
+		return err
+	}
+	db, err := (driver.SQLiteTenants{DataDir: tg.dataDir}).Path("lab")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, left := range []struct{ file, names string }{
+		{filepath.Join(tg.dataDir, "incoming", "lab", "dicom", "ab", "0123456789abcdef0123456789abcdef"), filepath.Join(tg.dataDir, "incoming", "lab")},
+		{filepath.Join(tg.dataDir, "tls", "lab", "client.key"), filepath.Join(tg.dataDir, "tls", "lab")},
+		{db + "-wal", db},
+	} {
+		if err := os.MkdirAll(filepath.Dir(left.file), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(left.file, []byte("left by a removed tenant"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		err := importLab()
+		if msg := fault.Message(err); fault.KindOf(err) != fault.Precondition || !strings.HasPrefix(msg, fault.ReasonTenantDataLeft+": ") || !strings.Contains(msg, left.names) {
+			t.Errorf("an import over %s: %v, want precondition TENANT_DATA_LEFT naming %s", left.file, err, left.names)
+		}
+		if _, err := tg.m.TenantByName(r.ctx, "lab"); fault.KindOf(err) != fault.NotFound {
+			t.Errorf("a refused import registered the tenant: %v", err)
+		}
+		if b, err := os.ReadFile(left.file); err != nil || string(b) != "left by a removed tenant" { // #nosec G304 -- the test's own file.
+			t.Errorf("the refused import changed %s: %q %v", left.file, b, err)
+		}
+		if err := os.Remove(left.file); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := importLab(); err != nil {
+		t.Fatalf("the import once the data is moved aside: %v", err)
 	}
 }
 
@@ -460,11 +535,11 @@ func TestExportRefusesAValueThatDoesNotOpen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sealed, err := foreign.Seal(registry.SecretContext(tenantID, tenant.SecretUID), bytes.Repeat([]byte{1}, 32))
+	sealed, err := foreign.Seal(registry.SecretContext(tenantID, tenant.SecretDate), bytes.Repeat([]byte{1}, 32))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.st.(tenant.Secrets).KeepTenantSecret(r.ctx, tenant.SecretUID, sealed, time.Now()); err != nil {
+	if _, err := r.st.(tenant.Secrets).KeepTenantSecret(r.ctx, tenant.SecretDate, sealed, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer

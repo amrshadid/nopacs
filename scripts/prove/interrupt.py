@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """The interruption harness: the server killed at each named durable step of
 a correction and a rebuild, and judged from outside after each restart.
 

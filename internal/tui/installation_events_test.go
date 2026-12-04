@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -109,7 +111,7 @@ func TestInstallationScreensAreTheInstallationAdmins(t *testing.T) {
 func TestInstallationWebhooks(t *testing.T) {
 	forSizes3(t, func(t *testing.T, w, h int) {
 		r := newRig(t, w, h, addLab)
-		r.key("8")
+		r.key("9")
 		r.expect("Webhooks of the installation", "$ nopacs webhook list @installation")
 		r.key("a")
 		r.expect("Add a webhook to the installation", lblHookTypes)
@@ -126,7 +128,7 @@ func TestInstallationWebhooks(t *testing.T) {
 		r.key("esc", "y")
 		// Leaving the secret lands on the webhook, from where it is tested
 		// again and its deliveries are read.
-		r.expect("Webhook audit-sink", "t test delivery", "l deliveries")
+		r.expect("Webhook audit-sink", "t test delivery", "deliveries")
 		r.key("esc")
 		r.expect("Webhooks of the installation  [1 row]")
 	})

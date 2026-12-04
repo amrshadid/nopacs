@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -101,6 +103,7 @@ func surface(o outcome) string {
 // trial with show_values must show them: the search is shown to find what
 // is there.
 func TestPlantedIdentifiersReachNoMaskedKey(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	file := plantedFile(t)
 	a := receiveArchive(t, f, [][]byte{file})

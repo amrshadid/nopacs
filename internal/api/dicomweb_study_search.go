@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -185,7 +187,7 @@ func (x *webRequest) searchStudies(ctx context.Context, q dicomweb.Query, ls *li
 		}
 		return rowMatches(conds, nil, studyValues(s))
 	}
-	rows, more, err := walk(ctx, it, keep, q.Offset, q.Limit)
+	rows, more, err := walk(ctx, it, keep, q.Offset, q.Limit, x.c.passedBound())
 	if err != nil && viaSearch {
 		// No index serves what was asked (a 400 that says what to ask
 		// instead), or a column is still being filled (a 503 that ends by

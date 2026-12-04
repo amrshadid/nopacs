@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -59,6 +61,14 @@ func SetBackupDatabases(h Handlers, wrap func(tenantName string, db snapshot.Dat
 // SetBackupLimit makes every backup by h bounded by limit in place of
 // backup.max-duration, whose least value is a minute.
 func SetBackupLimit(h Handlers, limit time.Duration) { h.c.seams.backupLimit = limit }
+
+// SetWebMaxAnswer makes every DICOMweb answer by h hold at most n bytes of
+// results in place of the 64 MiB it holds.
+func SetWebMaxAnswer(h Handlers, n int64) { h.c.seams.maxAnswer = n }
+
+// SetWebMaxPassed makes every DICOMweb search by h pass over at most n rows
+// it does not keep, in place of the 10,000 it passes over.
+func SetWebMaxPassed(h Handlers, n int) { h.c.seams.maxPassed = n }
 
 // SetRecheck makes every stream by h check its caller's key again each
 // every, in place of RecheckInterval.

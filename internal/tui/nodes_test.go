@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -119,11 +121,12 @@ func openNodes(t *testing.T, grants []keyGrant, setup func(*fakeserver.Server)) 
 // offered test alone; a masked admin may switch a receiver and add one, but
 // is refused, before any call, a sender, where the server refuses it.
 func TestNodeKeysFollowTheRoleAndTheMaskOfTheCaller(t *testing.T) {
-	keys := []string{"switch on or off:", "add a node:", "test:", "change:", "remove:"}
+	keys := []string{"switch on or off", "add a node:", "test:", "change:", "remove:"}
 
 	r := openNodes(t, []keyGrant{{tenant: "lab1", role: v1.Role_ROLE_OPERATOR}}, addPeers)
 	helpOf(r, "DICOM nodes of lab1")
-	r.refuse("switch on or off:", "add a node:", "change:", "remove:")
+	r.refuse("add a node:", "change:", "remove:")
+	requirePlaces(t, r, false, "switch on or off")
 	r.expect("test:")
 	r.key("esc", "s")
 	r.refuse("Switch")
@@ -134,7 +137,13 @@ func TestNodeKeysFollowTheRoleAndTheMaskOfTheCaller(t *testing.T) {
 
 	r = openNodes(t, []keyGrant{{tenant: "lab1", role: v1.Role_ROLE_ADMIN}}, addPeers)
 	helpOf(r, "DICOM nodes of lab1")
-	r.expect(keys...)
+	for _, k := range keys {
+		if strings.HasSuffix(k, ":") {
+			r.expect(k)
+		} else {
+			requirePlaces(t, r, true, k)
+		}
+	}
 	r.key("esc", "a")
 	r.pick("It is", directions[dirSender])
 	r.expect("$ nopacs sender create lab1 NAME --type dimse")

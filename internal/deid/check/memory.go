@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package check
 
 import (
@@ -130,7 +132,9 @@ func Reservation(ctx context.Context, size, largestText int64, needles engine.Ne
 	}
 	n += textCopies * textSpread * min(largestText, DefaultMaxValueBytes)
 	c := New(Options{})
-	set, err := c.forms(needles)
+	// No dummy text is skipped: a form the check skips is counted here, so
+	// the reservation stays at least what the check takes.
+	set, err := c.forms(needles, nil)
 	if err != nil {
 		return n
 	}

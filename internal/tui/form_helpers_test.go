@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 // formOnTop is the form on top of the rig's stack, or a failure.

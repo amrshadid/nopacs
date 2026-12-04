@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -19,6 +21,7 @@ import (
 // receiver open to any caller is a person's decision on any receiver, one
 // that de-identifies included, added or changed.
 func TestMaskedKeyWidensNoAsReceivedReceiver(t *testing.T) {
+	t.Parallel()
 	f := doorsFixture(t) // "plain" archives as received, "deid" runs alpha
 	masked, _ := f.maskedKey(f.onTenant("lab1", master.RoleAdmin))
 	set := func(r *v1.Receiver, paths ...string) func(clients) outcome {
@@ -66,6 +69,7 @@ func TestMaskedKeyWidensNoAsReceivedReceiver(t *testing.T) {
 // set up for another title, so it is refused there, while its namespace,
 // which lets nothing more in, stays the key's. A person makes each change.
 func TestMaskedKeyPutsNoValueIntoLabelsNorClearsTLS(t *testing.T) {
+	t.Parallel()
 	f := doorsFixture(t) // "plain" archives as received, "deid" runs alpha
 	masked, _ := f.maskedKey(f.onTenant("lab1", master.RoleAdmin))
 	set := func(name string, r *v1.Receiver, paths ...string) func(clients) outcome {
@@ -114,6 +118,7 @@ func TestMaskedKeyPutsNoValueIntoLabelsNorClearsTLS(t *testing.T) {
 // check, before the correction is read, so a correction that does not
 // exist is refused alike.
 func TestMaskedKeyLiftsNoDeleteHold(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	masked, _ := f.maskedKey(f.onTenant("lab1", master.RoleAdmin))
 	f.run(t, []tcase{

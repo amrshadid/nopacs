@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package sqlkit
 
 import (
@@ -474,6 +476,18 @@ func (k Sending) insertAdopted(ctx context.Context, tx SendingTx, rec corr.Corre
 		k.D.Time(rec.Created), committed, purgeAfter, endedAt, tenant.StateReasonUnresolved, oldRev, newRev, oldSum, newSum,
 		k.D.Bool(false), k.D.Bool(unresolved), len(patients), len(studies), len(rec.Series))
 	if err != nil {
+		return err
+	}
+	// The stable ids the record carries under its MAC, as the prepare
+	// recorded them (recordTargetIDs), so the events this correction writes
+	// from here on name the rows they did before the restore; a record with
+	// none leaves them empty.
+	var ids corr.CatalogIDs
+	if rec.TargetIDs != nil {
+		ids = *rec.TargetIDs
+	}
+	if _, err := tx.Exec(ctx, `UPDATE corrections SET target_patient_ref = ?, target_study_ref = ?, target_series_ref = ?, to_ref = ? WHERE id = ?`,
+		ids.Patient, ids.Study, ids.Series, rec.ToID, rec.ID); err != nil {
 		return err
 	}
 	switch {

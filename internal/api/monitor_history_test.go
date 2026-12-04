@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -139,6 +141,7 @@ func endsWithHistoryChanged(t *testing.T, what string, s nopacsv1connect.Monitor
 // and a stream from the new status's cursor carries keep-alives of the new
 // history.
 func TestWatchAcrossANewHistory(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	oldCursor, oldHistory := f.statusHistory(t)
 	if len(oldHistory) != 32 || oldCursor == "" {

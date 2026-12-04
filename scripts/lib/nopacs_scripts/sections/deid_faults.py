@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The steps of the proof of de-identification that judge failure: every
 way a file is held instead of archived, each with its reason and its bytes
 kept, the releases that then archive it, and the server killed with signal
@@ -114,9 +115,9 @@ def fail_closed(p):
     # The file with no patient ID goes to a receiver whose patient label is
     # made from the study, since the default label, from the patient's ID,
     # would hold it first as bad_label.
-    before, before_study = p.receptions("deid"), p.receptions("bystudy")
-    statuses = p.send("deid", [v for k, v in sent.items() if k != "no-patient"]) + p.send("bystudy", [sent["no-patient"]])
-    recs = p.settle("deid", before) | p.settle("bystudy", before_study)
+    before, before_study = p.receptions("deid"), p.receptions("named-by-uid")
+    statuses = p.send("deid", [v for k, v in sent.items() if k != "no-patient"]) + p.send("named-by-uid", [sent["no-patient"]])
+    recs = p.settle("deid", before) | p.settle("named-by-uid", before_study)
     held = held_by_name(p, recs, sent)
     archived = p.archived(recs)
     for name, reason, (key, want) in CASES:

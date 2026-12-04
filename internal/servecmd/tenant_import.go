@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package servecmd
 
 import (
@@ -12,6 +14,7 @@ import (
 
 	"github.com/amrshadid/nopacs/internal/backup"
 	"github.com/amrshadid/nopacs/internal/cli/output"
+	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/driver"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
@@ -21,8 +24,8 @@ import (
 
 // importFlags are the flags of "tenant import".
 type importFlags struct {
-	transferKey, masterEnv, dbEnv, scratch string
-	takeOver                               bool
+	transferKey, masterEnv, dbEnv, scratch, sourceAuditKey string
+	takeOver, unverifiedSource                             bool
 }
 
 // TenantImport returns the "tenant import" command, which runs on this
@@ -54,7 +57,32 @@ names another installation than the exporting one, or a later generation, is
 refused unless --take-over is given. Every correction record is written again
 under this installation's key, the catalog is rebuilt from the storages, and
 a new event history begins. Keys and grants stay with the exporting
-installation: give this installation's keys grants on the tenant.
+installation: give this installation's keys grants on the tenant. The
+tenant's values of the settings an installation decides for its tenants
+(receiver.ports, the quotas, deid.pixel-limit and every other one only an
+admin of the installation sets) were the exporting installation's
+allotment: they are dropped, each named in the output and in the import's
+audit entry, and this installation's admin sets them anew. A setting this
+version does not know (a later version's) is dropped the same way, so it
+never takes effect unseen after an upgrade.
+
+The transfer key opens the file but says nothing of who made it: anyone who
+holds it can change the file and seal it again. So the exporting installation
+signs the whole export (every row of the tenant's database and its audit log)
+with its audit key, and the import needs --source-audit-key: the fingerprint
+of that key (the SHA-256 of its public key in DER), learned from the exporting
+installation itself, for example from nopacs audit public-key there piped to
+openssl pkey -pubin -outform DER | sha256sum. A match proves the file is, row
+for row, what the installation holding that key exported; a file signed by any
+other key, or changed after the export, is refused before anything is
+written. --unverified-source imports without it: the file is then checked
+only against itself, which proves nothing of who made it, and the import's
+audit entry and its output say so.
+
+The tenant's audit log comes with it: the import recomputes the exporting
+installation's chain from the file and checks it against the last checkpoint
+that installation signed. The log is then sealed again under this
+installation's key.
 
 A tenant of the same name or id here refuses the import. An import stopped
 half way leaves the tenant's database, named in the message, and no tenant:
@@ -65,7 +93,7 @@ alone. A tenant on Postgres is loaded into the empty schema whose address the
 variable --db-env names, its catalog rebuilt in --scratch-schema.
 
 The data directory is --data-dir, or NOPACS_DATA_DIR.`,
-		Example: `  nopacs-server tenant import lab1.export --transfer-key lab1.key --data-dir /var/lib/nopacs`,
+		Example: `  nopacs-server tenant import lab1.export --transfer-key lab1.key --source-audit-key 3f2a…e9 --data-dir /var/lib/nopacs`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			dir, err := dataDir(cmd, opts.Getenv)
@@ -83,6 +111,8 @@ The data directory is --data-dir, or NOPACS_DATA_DIR.`,
 	fl.StringVar(&f.masterEnv, "master-env", "", "the name of an environment variable holding the master database's address, when it is not SQLite in the data directory")
 	fl.StringVar(&f.dbEnv, "db-env", "", "the name of an environment variable holding the address of the empty Postgres schema to load the tenant into; without it the tenant is SQLite in the data directory")
 	fl.StringVar(&f.scratch, "scratch-schema", "", "the Postgres schema a tenant on Postgres has its catalog rebuilt in")
+	fl.StringVar(&f.sourceAuditKey, "source-audit-key", "", "the fingerprint of the exporting installation's audit key, learned from that installation; a file another key signed, or changed after the export, is refused (required unless --unverified-source)")
+	fl.BoolVar(&f.unverifiedSource, "unverified-source", false, "import without --source-audit-key: the file is checked only against itself, which proves nothing of who made it; the import's audit entry records it")
 	fl.BoolVar(&f.takeOver, "take-over", false, "take a storage over even when its owner record names another installation than the exporting one, or a later generation")
 	return cmd
 }
@@ -131,7 +161,8 @@ func runTenantImport(ctx context.Context, opts Options, dir, file string, f impo
 	if err != nil {
 		return err
 	}
-	cfg := backup.ImportConfig{File: file, TransferKey: key, Keys: keys, Installation: id, Master: m, DataDir: dir, Scratch: f.scratch, TakeOver: f.takeOver}
+	cfg := backup.ImportConfig{File: file, TransferKey: key, Keys: keys, Installation: id, Master: m, DataDir: dir, Scratch: f.scratch, TakeOver: f.takeOver,
+		Areas: tenantAreas(dir), SourceAuditKey: f.sourceAuditKey, UnverifiedSource: f.unverifiedSource}
 	if f.dbEnv != "" {
 		cfg.Driver, cfg.Address = master.PostgresDriver, opts.Getenv(f.dbEnv)
 		if cfg.Address == "" {
@@ -156,10 +187,30 @@ func printImport(w io.Writer, dir string, rep backup.ImportReport) error {
 	for _, o := range rep.Result.Owners {
 		fmt.Fprintf(&b, "  storage %s taken over at owner generation %d\n", c(o.Storage), o.Generation)
 	}
+	if !rep.SourceVerified {
+		fmt.Fprintf(&b, "  WARNING: the source was not verified (--unverified-source): the file was signed by key %s, which nothing here ties to "+
+			"installation %s; anyone holding the transfer key could have made it. The import's audit entry records this.\n",
+			rep.Audit.Checked.Fingerprint, c(rep.From))
+	}
+	fmt.Fprintf(&b, "  audit log: %d sealed entries checked against the exporting installation's last checkpoint (seq %d), signed by key %s",
+		rep.Audit.Checked.Entries, rep.Audit.Source.To, rep.Audit.Checked.Fingerprint)
+	if rep.Audit.Checked.Unsealed > 0 {
+		fmt.Fprintf(&b, ", and %d entries it had not sealed, vouched for by the export's signature alone", rep.Audit.Checked.Unsealed)
+	}
+	fmt.Fprintf(&b, "; sealed again here to seq %d\n", rep.Audit.Last.To)
 	fmt.Fprintf(&b, "  correction records written again under this installation's key: %d\n", rep.Rewritten)
 	fmt.Fprintf(&b, "  catalog rebuilt from the storages by job %s; a new event history begins\n", rep.Result.Rebuild.ID)
 	if rep.Result.QuarantineMarked > 0 {
 		fmt.Fprintf(&b, "  %d quarantined files' bytes stayed in the other installation's incoming area; their records say so\n", rep.Result.QuarantineMarked)
+	}
+	for _, name := range rep.DroppedSettings {
+		if _, known := settings.MustBuiltin().Lookup(name); !known {
+			fmt.Fprintf(&b, "  setting %s dropped: this version does not know it (a later version's, from installation %s); "+
+				"it takes no effect here and would take effect unseen after an upgrade\n", c(name), c(rep.From))
+			continue
+		}
+		fmt.Fprintf(&b, "  setting %s dropped: the tenant's value was installation %s's to give; this installation's admin sets it here "+
+			"(nopacs setting set %s VALUE --tenant %s)\n", c(name), c(rep.From), c(name), c(rep.Tenant))
 	}
 	b.WriteString(backup.CredentialsText(rep.Result.Credentials))
 	b.WriteString("Keys and grants stayed with the other installation: grant this installation's keys on the tenant.\n")

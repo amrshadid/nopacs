@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -100,25 +102,29 @@ func TestRuleSetVersionsAreListedViewedAndActivated(t *testing.T) {
 // they are asked for and then say they are audited; one source is needed, an
 // instance or a file; a file is read and sent.
 func TestExplainHidesValuesUnlessAskedAndSaysWhichSourceIsGiven(t *testing.T) {
-	r := newRig(t, 140, 40, routeSetup)
+	r := newRig(t, 140, 40, func(f *fakeserver.Server) {
+		routeSetup(f)
+		addCatalogPath(f, "t000", "pat-a", "stu-1", "ser-1")
+	})
 	makeRuleSets(t, r)
 	openRuleSets(r)
 	r.key("x")
 	r.expect("Explain rule set 2 of scanner1")
 	explains := r.calls("ExplainRoute")
 	// Neither source, then both.
-	r.key("enter", "enter", "enter", "enter", "enter")
+	r.submit()
 	r.expect("give an instance or a file, one of the two")
-	r.key("tab")
-	r.fill("pat-a/stu-1/ser-1", "/tmp/not-needed")
-	r.key("enter", "enter", "enter", "enter")
+	r.chooseCatalog("Instance", "pat-a/stu-1/ser-1")
+	r.put("File", "/tmp/not-needed")
+	r.submit()
 	r.expect("give an instance or a file, one of the two")
 	if r.calls("ExplainRoute") != explains {
 		t.Fatalf("an explanation was asked for with no source or two")
 	}
 	// Values hidden by default.
-	r.key("tab", "tab", "ctrl+u")
-	r.key("enter", "enter", "enter", "enter")
+	r.focus("File")
+	r.key("ctrl+u")
+	r.submit()
 	r.expect("Explanation by scanner1@2", "─ Decision ")
 	r.expectWhole("─ Rules ", "true, decided by PatientName = ? (tag 0010,0010, VR PN, present)")
 	r.expectRow("Decision", "archive rule lab-c to main")
@@ -132,8 +138,10 @@ func TestExplainHidesValuesUnlessAskedAndSaysWhichSourceIsGiven(t *testing.T) {
 
 	// Values asked for: drawn, and the screen says they were recorded.
 	r.key("esc", "x")
-	r.fill("pat-a/stu-1/ser-1", "", "", "", "")
-	r.key("right", "enter")
+	r.chooseCatalog("Instance", "pat-a/stu-1/ser-1")
+	r.focus("Show values")
+	r.key("right")
+	r.submit()
 	r.expect("saw Doe^Jane", "shown, and recorded in the audit log")
 	if !r.fake.LastExplain().GetShowValues() {
 		t.Errorf("the values were not asked for")
@@ -145,16 +153,17 @@ func TestExplainHidesValuesUnlessAskedAndSaysWhichSourceIsGiven(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.key("esc", "x")
-	r.fill("", file, "SCANNER1")
-	r.key("enter", "enter", "enter")
+	r.put("File", file)
+	r.put("Calling AE", "SCANNER1")
+	r.submit()
 	r.expect("Explanation by scanner1@2")
 	if got := r.fake.LastExplain(); string(got.GetFile()) != "DICM" || got.GetCallingAeTitle() != "SCANNER1" {
 		t.Errorf("the explanation asked: %v", got)
 	}
 	// A file that is not there says so.
 	r.key("esc", "x")
-	r.fill("", filepath.Join(t.TempDir(), "absent.dcm"))
-	r.key("enter", "enter", "enter", "enter")
+	r.put("File", filepath.Join(t.TempDir(), "absent.dcm"))
+	r.submit()
 	r.expect("cannot read")
 }
 
@@ -162,12 +171,16 @@ func TestExplainHidesValuesUnlessAskedAndSaysWhichSourceIsGiven(t *testing.T) {
 // masked key is offered no yes, and a server that refuses a masked caller's
 // request for values says why on the form.
 func TestExplainShowingValuesIsRefusedToAMaskedKey(t *testing.T) {
-	setup := func(f *fakeserver.Server) { routeSetup(f) }
+	setup := func(f *fakeserver.Server) {
+		routeSetup(f)
+		addCatalogPath(f, "t000", "pat-a", "stu-1", "ser-1")
+	}
 	r := newKeyRig(t, 140, 40, []keyGrant{{tenant: "t000", role: v1.Role_ROLE_OPERATOR}}, maskedKeySetup(setup))
 	makeRuleSets(t, r)
 	r.key("enter", "enter", "r", "enter", "v", "x")
 	r.expect("Explain rule set 2 of scanner1", "[no]")
-	r.key("tab", "tab", "tab", "tab", "right")
+	r.focus("Show values")
+	r.key("right")
 	r.expect("[no]")
 	r.refuse("[yes]")
 
@@ -177,8 +190,10 @@ func TestExplainShowingValuesIsRefusedToAMaskedKey(t *testing.T) {
 	openRuleSets(r)
 	r.fake.SetCallerMasked(true)
 	r.key("x")
-	r.fill("pat-a/stu-1/ser-1", "", "", "", "")
-	r.key("right", "enter")
+	r.chooseCatalog("Instance", "pat-a/stu-1/ser-1")
+	r.focus("Show values")
+	r.key("right")
+	r.submit()
 	r.expect("a masked key is never answered an original value", "Explain rule set 2 of scanner1")
 	r.refuse("saw Doe^Jane")
 }

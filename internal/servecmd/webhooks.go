@@ -1,7 +1,10 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package servecmd
 
 import (
 	"context"
+	"errors"
 
 	"github.com/amrshadid/nopacs/internal/api"
 	"github.com/amrshadid/nopacs/internal/checkedread"
@@ -43,12 +46,13 @@ func newWebhooks(d Deps, reg *registry.Registry, wake func(tenantName string)) (
 			row, err := d.Master.TenantByName(ctx, name)
 			return row.ID, err
 		},
-		Keys:      d.Keys,
-		EventJSON: api.EventJSON,
-		Study:     webhookStudies{d: d, reg: reg}.studyUID,
-		Wake:      feedWake,
-		UserAgent: "nopacs-webhook/" + version.Get().Version,
-		Logger:    d.Log,
+		Keys:           d.Keys,
+		EventJSON:      api.EventJSON,
+		Study:          webhookStudies{d: d, reg: reg}.studyUID,
+		PatientStudies: webhookStudies{d: d, reg: reg}.patientStudies,
+		Wake:           feedWake,
+		UserAgent:      "nopacs-webhook/" + version.Get().Version,
+		Logger:         d.Log,
 	})
 }
 
@@ -98,7 +102,36 @@ func (w webhookStudies) studyUID(ctx context.Context, tenantName, patientLabel, 
 		}
 		return out, nil
 	}
-	return fhir.Load(ctx, p, facts, tenantName, patientLabel, studyLabel, identified)
+	study, err := fhir.Load(ctx, p, facts, tenantName, patientLabel, studyLabel, identified)
+	if errors.Is(err, fhir.ErrNoStudy) {
+		// A study a published delete took is no longer in the catalog, and
+		// whether it was ever sent to this webhook is read from the rows the
+		// delete hides.
+		err = fhir.NoStudy(ctx, st, patientLabel, studyLabel, identified)
+	}
+	return study, err
+}
+
+// patientStudies names the studies of a patient for an event that corrects
+// the whole patient: the catalog's, or, for a published delete, those it
+// hides when the tenant's database can read them.
+func (w webhookStudies) patientStudies(ctx context.Context, tenantName, patientLabel string, hidden bool) ([]fhir.StudyName, bool, error) {
+	st, err := w.reg.Store(tenantName)
+	if err != nil {
+		return nil, false, err
+	}
+	if hidden {
+		hc, ok := st.(fhir.HiddenCatalog)
+		if !ok {
+			return nil, false, fhir.ErrNoHiddenRead
+		}
+		return fhir.HiddenStudies(ctx, hc, patientLabel)
+	}
+	reads, ok := st.(fhir.StudyReads)
+	if !ok {
+		return nil, false, fault.New(fault.Internal, "the tenant's database lacks the catalog a patient's studies are read from")
+	}
+	return fhir.PatientStudies(ctx, reads, patientLabel)
 }
 
 // webhookDeliveries answers the API's test of a webhook from the

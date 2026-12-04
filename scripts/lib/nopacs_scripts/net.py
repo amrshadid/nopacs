@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Loopback ports for the servers and peers a proof starts."""
 
 import socket

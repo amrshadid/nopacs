@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # Sourced by scripts/prove/run.sh, in the order it gives: the checks of
 # section "19. reading is closed by default", made by scripts/prove/reading.py
 # (closed) on the reading installation of section 13; then its server is

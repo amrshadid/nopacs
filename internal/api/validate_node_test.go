@@ -1,7 +1,10 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
 	"context"
+	"errors"
 	"net"
 	"strconv"
 	"strings"
@@ -27,6 +30,39 @@ func (dialNodes) Client(_ context.Context, _, _ string, n tenant.Node, _ func(co
 	return remote.New(remote.Config{Node: n, Dial: func(ctx context.Context) (net.Conn, error) { return (&net.Dialer{}).DialContext(ctx, "tcp", addr) }})
 }
 
+// refusingNodes reaches no node: its dialer fails as the guarded dialer
+// does for an address sender.destinations does not allow.
+type refusingNodes struct{}
+
+// Client returns a client of n whose every dial is refused by the rules.
+func (refusingNodes) Client(_ context.Context, _, _ string, n tenant.Node, _ func(context.Context) ([]byte, error)) (*remote.Client, error) {
+	return remote.New(remote.Config{Node: n,
+		Dial: func(context.Context) (net.Conn, error) { return nil, errors.New("barred") },
+		Phrase: func(error) (string, tenant.SenderFault, bool) {
+			return "the host resolves to no address sender.destinations allows", tenant.SenderFaultAddressNotAllowed, true
+		}})
+}
+
+// TestValidateNodeRefusedDestination guards the answer of a try whose
+// address the installation's rules refuse at dial time: destination_refused
+// is true and unreachable is false, so a caller can tell a refusal that
+// needs a person from a peer that may answer later.
+func TestValidateNodeRefusedDestination(t *testing.T) {
+	t.Parallel()
+	f := newNodeFixture(t)
+	api.SetNodes(f.handlers, refusingNodes{})
+	f.run(t, []tcase{{name: "refused at dial", as: f.lab1Admin, call: func(c clients) outcome {
+		return call(c.nodes.CreateNode, &v1.CreateNodeRequest{Tenant: "lab1", ValidateOnly: true, Node: &v1.Node{Name: "pacs", Receiver: "scanner",
+			Type: &v1.Node_Dimse{Dimse: &v1.DimseNode{Host: "127.0.0.1", Port: 104, CalledAeTitle: "PACS", CallingAeTitle: "NOPACS"}}}})
+	}, audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, details: map[string]string{"validate_only": "true", "passed": "false"}},
+		check: func(t *testing.T, o outcome) {
+			test := o.res.(*v1.CreateNodeResponse).GetTest()
+			if test.GetPassed() || !test.GetDestinationRefused() || test.GetUnreachable() {
+				t.Errorf("test %v, want refused and not unreachable", test)
+			}
+		}}})
+}
+
 // nodeSteps writes a node's try as STEP=OUTCOME, space-separated.
 func nodeSteps(test *v1.NodeTest) string {
 	var out []string
@@ -48,6 +84,7 @@ func nodeSteps(test *v1.NodeTest) string {
 // the add refuses them, the second by the store's own check; a masked
 // admin is refused as for the add.
 func TestCreateNodeValidateOnly(t *testing.T) {
+	t.Parallel()
 	f := newNodeFixture(t)
 	api.SetNodes(f.handlers, dialNodes{})
 	good, echoOnly := startNodePeer(t, true), startNodePeer(t, false)
@@ -103,6 +140,7 @@ func TestCreateNodeValidateOnly(t *testing.T) {
 // node as the change would leave it is tried (a port that listens nowhere
 // fails), and the stored node keeps its port.
 func TestUpdateNodeValidateOnly(t *testing.T) {
+	t.Parallel()
 	f := newNodeFixture(t)
 	api.SetNodes(f.handlers, dialNodes{})
 	good := startNodePeer(t, true)

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package backup makes a backup of an installation and restores one: what
 // the archive cannot make again from its storages (the master database and
 // each tenant's, without the catalog), encrypted with the installation key
@@ -22,6 +24,26 @@
 //	{"kind":"end","index":I,"tables":T,"rows":R,"point":POINT}
 //	...                                           the next section
 //	{"kind":"footer","sections":[{"index":I,"tenant":NAME,"tables":T,"rows":R,"sha256":HEX},...]}
+//
+// A tenant's export (ExportTenant) has the format "nopacs-tenant-export",
+// one section, the tenant's, and in its header "audit", what the export
+// found when it verified the tenant's audit log whole before its snapshot
+// (auditseal.HandOff):
+//
+//	{"installation":ID,"to_seq":N,"digest":HEX,"entries":E,"checkpoints":C,"unsealed":U,
+//	 "keys":[{"version":V,"key":BASE64},...],
+//	 "last":{"from_seq":F,"to_seq":N,"head":HEX,"previous":HEX,"time":T,"key_version":V,"signature":HEX}}
+//
+// "keys" are the exporting installation's audit public keys (Ed25519, RFC
+// 8032) and "last" its last checkpoint of the log, signed; "last" is
+// absent for a log with no checkpoint. A backup has none, and an export
+// without it is refused. The transfer key is symmetric, so a file proves
+// only that its maker held the key: an import recomputes the log from the
+// section's audit and audit_checkpoints rows, checks every checkpoint's
+// signature under "keys", and refuses the file unless the chain ends at
+// "last", "to_seq" and "digest" with the counts given; the fingerprint of
+// the key that signs "last" is what an import can hold the file to
+// (ImportConfig.SourceAuditKey).
 //
 // The master's section has "tenant", "tenant_id" and "driver" empty. T is
 // a time in RFC 3339 with its fraction, in UTC. KIND is one of int, text,

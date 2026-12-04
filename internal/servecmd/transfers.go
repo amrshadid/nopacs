@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package servecmd
 
 import (
@@ -64,39 +66,37 @@ type tenantTransfers struct {
 	log  *slog.Logger
 	// waits remembers, across passes, since when each job has waited.
 	waits *transfer.Waiting
+	// wake rings when a job is made or resumed (tenantWork.WakeJobs).
+	wake *bell
 }
 
-// run works the transfers every transferInterval until ctx ends.
+// run works the transfers every transferInterval while a job is not ended,
+// less often while none is (idleLoop), until ctx ends.
 func (t *tenantTransfers) run(ctx context.Context) {
-	tick := time.NewTicker(transferInterval)
-	defer tick.Stop()
-	for {
-		if err := t.once(ctx); err != nil && ctx.Err() == nil {
-			t.log.Warn("transfers: a pass could not finish; it goes on at the next", "kind", fault.KindOf(err).String(), "reason", fault.Message(err))
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-tick.C:
-		}
-	}
+	idleLoop{first: transferInterval, max: maxJobPoll, wake: t.wake}.run(ctx, t.once, func(err error) {
+		t.log.Warn("transfers: a pass could not finish; it goes on at the next", "kind", fault.KindOf(err).String(), "reason", fault.Message(err))
+	})
 }
 
-// once takes every transfer job not ended a step.
-func (t *tenantTransfers) once(ctx context.Context) error {
+// once takes every transfer job not ended a step, and reports whether there
+// was one. Until the server has handed the transfers what they use, it
+// reports one, so the loop looks again soon.
+func (t *tenantTransfers) once(ctx context.Context) (bool, error) {
 	deps := t.w.transfers.Load()
 	if deps == nil || t.w.engines.Load() == nil {
-		return nil
+		return true, nil
 	}
 	var errs []error
+	busy := false
 	page := master.Page{Limit: master.MaxPageLimit}
 	for {
 		jobs, next, err := t.st.ListTransfers(ctx, page)
 		if err != nil {
-			return err
+			return busy, err
 		}
 		for _, tj := range jobs {
 			if !tj.Job.State.Ended() {
+				busy = true
 				errs = append(errs, t.work(ctx, deps, tj))
 			}
 		}
@@ -105,7 +105,7 @@ func (t *tenantTransfers) once(ctx context.Context) error {
 		}
 		page.Cursor = next
 	}
-	return errors.Join(errs...)
+	return busy, errors.Join(errs...)
 }
 
 // work runs one pass of a transfer job.

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Quit leaves the terminal as it was found, on any screen of the real program."""
 
 import os

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Check a profile's text lists in de-identified files with pydicom.
 
 Input: the path of a JSON file:

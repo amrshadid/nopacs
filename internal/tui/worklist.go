@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -45,7 +47,7 @@ var worklistStatuses = []v1.WorklistStepStatus{
 var worklistEvents = []v1.EventType{
 	v1.EventType_EVENT_TYPE_WORKLIST_STEP_CREATED, v1.EventType_EVENT_TYPE_WORKLIST_STEP_UPDATED,
 	v1.EventType_EVENT_TYPE_WORKLIST_STEP_CANCELED, v1.EventType_EVENT_TYPE_WORKLIST_STEP_REMOVED,
-	v1.EventType_EVENT_TYPE_MPPS_IN_PROGRESS, v1.EventType_EVENT_TYPE_MPPS_COMPLETED, v1.EventType_EVENT_TYPE_MPPS_DISCONTINUED,
+	v1.EventType_EVENT_TYPE_MPPS_IN_PROGRESS, v1.EventType_EVENT_TYPE_MPPS_COMPLETED, v1.EventType_EVENT_TYPE_MPPS_DISCONTINUED, v1.EventType_EVENT_TYPE_MPPS_EXPIRED,
 	v1.EventType_EVENT_TYPE_STUDY_COMPLETED, v1.EventType_EVENT_TYPE_WORKLIST_REFUSED,
 }
 
@@ -153,7 +155,7 @@ func worklistOnMsg(c *ctx, l listScreen, msg tea.Msg) (listScreen, tea.Cmd, bool
 		if line := output.WorklistEventLine(msg.ev); line != "" {
 			p := wlParamsOf(l)
 			if t := msg.ev.GetTime(); t.IsValid() {
-				line = t.AsTime().In(c.loc).Format("15:04:05") + " " + line
+				line = output.Moment(t.AsTime(), c.loc) + " " + line
 			}
 			p.latest = append([]string{line}, p.latest...)
 			if len(p.latest) > maxWorklistLines {
@@ -199,7 +201,7 @@ func worklistPane(c *ctx, l listScreen, sel *row) []string {
 		ps = append(ps, pair{"Step", output.StepStatus(s.GetStatus()) + ", " + clean(s.GetModality()) + " on " + output.Stations(s.GetStationAeTitles()) +
 			", arrived " + yesNoWord(s.GetArrived())}, pair{"Times", when})
 	}
-	ps = append(ps, pair{"Values", "never in this list; v shows one step's, to an operator whose key is not masked"})
+	ps = append(ps, pair{"Values", "never in this list; choose values to see one step's, as an operator whose key is not masked"})
 	for i, line := range p.latest {
 		label := "Before"
 		if i == 0 {

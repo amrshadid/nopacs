@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package webhook
 
 import (
@@ -60,6 +62,14 @@ const (
 	// and the list of tenants: a backstop, since the API pokes the
 	// supervisor after every change of a tenant's webhooks.
 	DefaultInterval = 30 * time.Second
+	// MaxQuietInterval bounds the wait of a tenant that has no webhook, and
+	// of a webhook that is not active (paused, disabled, expired): each look
+	// that finds nothing to do doubles the wait from Interval up to this,
+	// which is longer than a tenant database's idle connection time (a
+	// minute), so a tenant with nothing to deliver stops touching its
+	// database between looks and its connections close. A change of the
+	// tenant's webhooks, which the API pokes, ends the wait at once.
+	MaxQuietInterval = 90 * time.Second
 	// DefaultPollInterval is how often an active webhook with nothing to
 	// deliver reads its feed again, which bounds how late an event is
 	// delivered after its commit.
@@ -108,6 +118,13 @@ type Config struct {
 	// every series was archived as received and identified is false, so its
 	// removal is not sent to a webhook that was never sent the study.
 	Study func(ctx context.Context, tenantName, patientLabel, studyLabel string, identified bool) (fhir.Study, error)
+	// PatientStudies names the studies of the patient with this label, for
+	// an event that corrects a whole patient (fhir.RefOf, Patient): those
+	// the catalog holds, or, when hidden is set (a published delete), those
+	// the delete hides (fhir.PatientStudies, fhir.HiddenStudies; more says
+	// some were left out, fhir.ErrNoHiddenRead a store that cannot read
+	// hidden rows). Nil passes every such event.
+	PatientStudies func(ctx context.Context, tenantName, patientLabel string, hidden bool) (names []fhir.StudyName, more bool, err error)
 	// Wake is called with a tenant's name after a write that wrote an
 	// event of it (a webhook stopped); nil does nothing.
 	Wake func(tenantName string)

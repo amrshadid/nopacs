@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Check NoPACs' metadata answers against pydicom.
 
 Input: the path of a JSON file, a list of

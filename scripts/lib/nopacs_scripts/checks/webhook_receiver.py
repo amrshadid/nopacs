@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """A platform's webhook endpoint, written with the Standard Webhooks reference
 library (the standardwebhooks package) and the standard library alone, for
 the outside check of NoPACs' webhook delivery against a real server:

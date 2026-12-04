@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -71,15 +73,15 @@ func TestFooterFitsTheWidth(t *testing.T) {
 		if w == 80 && !strings.HasSuffix(foot, "? more") {
 			t.Errorf("80 columns: a tenant has more keys than fit and the footer must end in \"? more\": %q", foot)
 		}
-		if w == 80 && !strings.HasPrefix(foot, "c catalog") {
-			t.Errorf("80 columns: the most useful key comes first, want c catalog: %q", foot)
+		if w == 80 && !strings.HasPrefix(foot, "up/down choose") {
+			t.Errorf("80 columns: the arrows come first, want up/down choose: %q", foot)
 		}
 	}
 	// A list whose keys almost fit keeps every one of its own and drops only
 	// quit, which "? more" then lists.
 	r := newRig(t, 80, 24, nil)
 	r.key("enter")
-	r.expect("up/down move  enter open tenant  / filter  n new  d remove  esc back  ? more")
+	r.expect("up/down move  enter open tenant  / filter  d remove  esc back  q quit  ? more")
 	r.refuse("pgup")
 }
 

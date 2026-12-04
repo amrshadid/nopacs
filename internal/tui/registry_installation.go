@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -87,7 +89,7 @@ func installationPlaces() []Place {
 			Methods: []string{"AuditService.ListAuditEntries", "MonitorService.Watch"},
 			open:    func(c *ctx, _ placeArgs) (screen, tea.Cmd) { return newInstallationEvents(c) }},
 		{ID: "backup", Parent: "home", Words: "backup", Title: "Back up the installation", Command: "nopacs backup create --out FILE", Topic: string(topicBackup),
-			need: need{installation: true, plain: true}, jump: true, offMenu: true,
+			about: "write the installation's databases and settings into one new file you name", need: need{installation: true, plain: true}, jump: true,
 			Undo: "nothing in the installation changes; remove the file written", Methods: []string{"BackupService.CreateBackup"},
 			open: func(c *ctx, _ placeArgs) (screen, tea.Cmd) { return newBackupForm(c), nil }},
 		{ID: "webhooks", Parent: "home", Words: "installation webhooks", Title: "Webhooks", Command: "nopacs webhook list --installation", Topic: string(topicWebhooks),

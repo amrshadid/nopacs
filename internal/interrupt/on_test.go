@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 //go:build interrupt
 
 package interrupt
@@ -55,7 +57,8 @@ func TestRefusesUnknownStep(t *testing.T) {
 // TestStepNames guards the table's shape: every name is scope:kind:step
 // with a known scope and kind, and says what is durable there.
 func TestStepNames(t *testing.T) {
-	kinds := map[string][]string{"correction": {"delete", "relabel", "replace"}, "rebuild": {"compare", "replace"}}
+	kinds := map[string][]string{"correction": {"delete", "relabel", "replace"}, "rebuild": {"compare", "replace"}, "replica": {"copy"}, "switch": {"swap"},
+		"repair": {"object"}, "hold": {"release"}, "retention": {"dispose"}}
 	for name, durable := range steps {
 		parts := strings.Split(name, ":")
 		if len(parts) != 3 || parts[2] == "" || durable == "" {

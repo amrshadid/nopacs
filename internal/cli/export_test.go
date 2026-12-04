@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 // SurfaceCommands is the surfaces table's command for each method, by

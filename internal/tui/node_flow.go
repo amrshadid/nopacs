@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -38,6 +40,9 @@ type nodeFlow struct {
 	n        *v1.Node
 	saved    *v1.Node
 	warnings []string
+	// public is the installation's server.public-url read when the node was
+	// added, empty when unset or not readable.
+	public string
 }
 
 // nodeChoices are what the flow reads before it opens: the receivers a node
@@ -271,6 +276,7 @@ func (nf *nodeFlow) save(ctx context.Context, cl *client.Client, v trialValues, 
 			return "", err
 		}
 		nf.saved, nf.warnings = res.GetNode(), res.GetWarnings()
+		nf.public = readPublicURL(ctx, cl, nf.tenant)
 		return nf.saved.GetName(), nil
 	}
 	res, err := client.Call(ctx, cl, "node update", func(ctx context.Context) (*v1.UpdateNodeResponse, error) {
@@ -301,7 +307,7 @@ func (nf *nodeFlow) after(c *ctx, _ string) []string {
 			rc = r
 		}
 	}
-	return nodeMustSet(nf.saved, rc, serverHost(c.where), nf.warnings)
+	return nodeMustSet(nf.saved, rc, serverHost(c.where, nf.public), nf.warnings)
 }
 
 // nodeMustSet is what the other side of a node must be given to reach this
@@ -331,5 +337,5 @@ func nodeMustSet(n *v1.Node, rc *v1.Receiver, host string, warnings []string) []
 	if len(warnings) > 0 {
 		lines = append(lines, "", "The server also said: "+strings.Join(warnings, "; "))
 	}
-	return append(lines, "", "Press t on the node to try it again, Q to ask it which studies it holds.")
+	return append(lines, "", "Press t on the node to try it again; tab then query asks it which studies it holds.")
 }

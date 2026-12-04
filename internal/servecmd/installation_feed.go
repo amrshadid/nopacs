@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package servecmd
 
 import (
@@ -8,6 +10,7 @@ import (
 	"log/slog"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/amrshadid/nopacs/internal/access"
@@ -28,11 +31,16 @@ import (
 // noticeTimeout bounds one append of a key's notice.
 const noticeTimeout = 10 * time.Second
 
-// maxNoticesInFlight bounds the appends of keys' notices running at once:
-// the access check hands a notice over on the request's path and never
-// waits, so a master that does not answer drops notices rather than holds
-// requests; a dropped one is logged, and the log line of the event stays.
+// maxNoticesInFlight bounds the appends of keys' notices running at once.
 const maxNoticesInFlight = 8
+
+// maxNoticesWaiting bounds the notices held for an append: the access check
+// hands a notice over on the request's path and never waits, so a burst of
+// refusals is queued past the appends running (a blocked key's notice is told
+// once whatever the burst), and only a master that stops answering fills the
+// queue, after which a notice is dropped, counted and logged; the log line of
+// the event stays.
+const maxNoticesWaiting = 4096
 
 // noticeKey returns the key of a key's notice, the same for the same notice
 // however often it is told, so the feed keeps it once.
@@ -52,19 +60,50 @@ func utcDay(t time.Time) time.Time {
 // keyNotices tells the installation's feed of the access check's key
 // events: a key expiring, once a UTC day, or a key blocked. Each append runs
 // apart from the request that raised it, at most maxNoticesInFlight at
-// once; Stop waits for those in flight, so none is cut by the master closing.
+// once; Stop waits for those queued while its context lasts, so none is cut
+// by the master closing, and no longer: a master that stops answering would
+// otherwise hold the stop for the whole queue, noticeTimeout each.
 type keyNotices struct {
-	log   *slog.Logger
-	feed  tenant.InstallationFeed
-	slots chan struct{}
-	wg    sync.WaitGroup
+	log     *slog.Logger
+	feed    tenant.InstallationFeed
+	slots   chan struct{}
+	waiting atomic.Int64
+	dropped atomic.Int64
+	wg      sync.WaitGroup
+
+	// mu guards closed, which Stop sets before it waits on wg: tell checks
+	// it and adds to wg under mu, so no Add from zero can race the Wait,
+	// which the sync package forbids ("WaitGroup is reused before previous
+	// Wait has returned").
+	mu     sync.Mutex
+	closed bool
+
+	// stopping is closed when Stop's context ends: a notice still waiting
+	// for a slot is dropped and counted, and cut cancels ctx, under which
+	// every append runs, so those in flight end too.
+	stopping chan struct{}
+	halt     sync.Once
+	ctx      context.Context
+	cut      context.CancelFunc
 }
+
+// Dropped returns how many notices were dropped: the queue of notices
+// waiting for an append was full, or Stop's context ended before their turn.
+func (k *keyNotices) Dropped() int64 { return k.dropped.Load() }
 
 // newKeyNotices returns the notices of the master m's feed, none when it
 // keeps no feed.
 func newKeyNotices(log *slog.Logger, m master.Store) *keyNotices {
 	feed, _ := m.(tenant.InstallationFeed)
-	return &keyNotices{log: log, feed: feed, slots: make(chan struct{}, maxNoticesInFlight)}
+	ctx, cut := context.WithCancel(context.Background())
+	return &keyNotices{log: log, feed: feed, slots: make(chan struct{}, maxNoticesInFlight),
+		stopping: make(chan struct{}), ctx: ctx, cut: cut}
+}
+
+// drop counts a notice not told and logs why.
+func (k *keyNotices) drop(keyID, why string) {
+	n := k.dropped.Add(1)
+	k.log.Warn("events: a key's notice was not told to the installation's feed: "+why, "key_id", keyID, "dropped", n)
 }
 
 // Events returns the access check's events sink: each event logged
@@ -94,20 +133,42 @@ func (k *keyNotices) tell(e access.Event) {
 	default:
 		return
 	}
-	rec, err := tenant.KeyNoticeEvent(e.KeyID, change, e.Until, "", at)
+	rec, err := tenant.KeyNoticeEvent(e.KeyID, change, e.Until, e.AuditEntry, at)
 	if err != nil {
 		k.log.Warn("events: a key's notice could not be made", "key_id", e.KeyID, "reason", fault.Message(err))
 		return
 	}
-	select {
-	case k.slots <- struct{}{}:
-	default:
-		k.log.Warn("events: a key's notice was not told to the installation's feed: too many in flight", "key_id", e.KeyID)
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.closed {
+		k.dropped.Add(1)
+		return
+	}
+	if k.waiting.Add(1) > maxNoticesWaiting {
+		k.waiting.Add(-1)
+		k.drop(e.KeyID, "the queue of notices is full")
 		return
 	}
 	k.wg.Go(func() {
+		defer k.waiting.Add(-1)
+		// Dropped at the stop's end are only counted: Stop logs them once,
+		// not a line for each of up to maxNoticesWaiting.
+		select {
+		case k.slots <- struct{}{}:
+		case <-k.stopping:
+			k.dropped.Add(1)
+			return
+		}
 		defer func() { <-k.slots }()
-		ctx, cancel := context.WithTimeout(context.Background(), noticeTimeout)
+		// A free slot and the stop's end may come together, and select
+		// picks either: the stop wins.
+		select {
+		case <-k.stopping:
+			k.dropped.Add(1)
+			return
+		default:
+		}
+		ctx, cancel := context.WithTimeout(k.ctx, noticeTimeout)
 		defer cancel()
 		if _, err := k.feed.AppendEvents(ctx, []tenant.EventAppend{{Key: key, Event: rec}}); err != nil {
 			k.log.Warn("events: a key's notice was not told to the installation's feed", "key_id", e.KeyID, "reason", fault.Message(err))
@@ -118,10 +179,28 @@ func (k *keyNotices) tell(e access.Event) {
 // Start implements Runner: the notices start with the access check.
 func (*keyNotices) Start(context.Context) error { return nil }
 
-// Stop implements Runner: it waits for the appends in flight, each bounded
-// by noticeTimeout.
-func (k *keyNotices) Stop(context.Context) error {
-	k.wg.Wait()
+// Stop implements Runner: it waits for the appends queued, each bounded by
+// noticeTimeout, until ctx ends; then the notices still waiting are dropped
+// and counted, the appends in flight are cut, and it returns, so a master
+// that stops answering holds the server's stop no longer than the time it
+// gives. A notice told once Stop has begun is dropped and counted.
+func (k *keyNotices) Stop(ctx context.Context) error {
+	k.mu.Lock()
+	k.closed = true
+	k.mu.Unlock()
+	done := make(chan struct{})
+	go func() {
+		k.wg.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+		return nil
+	case <-ctx.Done():
+	}
+	k.halt.Do(func() { close(k.stopping); k.cut() })
+	k.log.Warn("events: the server stopped before the master took every key's notice; those not yet told are dropped",
+		"not_told", k.waiting.Load(), "dropped_before", k.dropped.Load())
 	return nil
 }
 

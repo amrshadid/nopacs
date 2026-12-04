@@ -1,10 +1,14 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package output_test
 
 import (
+	"strings"
 	"testing"
 	"time"
 
 	"google.golang.org/protobuf/types/known/durationpb"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/cli/output"
@@ -89,5 +93,22 @@ func TestSpanAndCoverage(t *testing.T) {
 	c.Overdue, c.OldestUnverified = 2, durationpb.New(72*time.Hour)
 	if got := output.Coverage(c); got != "100.0% of 10 objects read within the interval, 2 overdue, the oldest unread for 3d" {
 		t.Errorf("overdue coverage is %q", got)
+	}
+}
+
+// TestTimesInWordsUseTheOneHumanFormat guards the times inside a sentence: a
+// key's end in the installation feed and the time a storage retains objects
+// until are written as every time a person reads is, in the zone asked with
+// its offset, never in UTC with a Z or in RFC 3339.
+func TestTimesInWordsUseTheOneHumanFormat(t *testing.T) {
+	zone := time.FixedZone("test", 3*3600)
+	at := time.Date(2026, 12, 4, 9, 30, 0, 0, time.UTC)
+	ev := &v1.Event{Payload: &v1.Event_KeyChanged{KeyChanged: &v1.KeyChanged{Key: "k1", Change: v1.KeyChange_KEY_CHANGE_REVOKED, Until: timestamppb.New(at)}}}
+	if got := output.EventSummaryIn(ev, zone); !strings.Contains(got, "until 2026-12-04 12:30:00 +03:00") {
+		t.Errorf("a key's end is written %q", got)
+	}
+	d := &v1.StorageDisposition{ObjectsRetained: 1, RetainUntil: timestamppb.New(at)}
+	if got := output.PurgeClaimIn(d, zone); !strings.Contains(got, "until 2026-12-04 12:30:00 +03:00") {
+		t.Errorf("a retention end is written %q", got)
 	}
 }

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -121,7 +123,7 @@ func TestNodesTryNeedsAnOperator(t *testing.T) {
 // installation's webhook offers: the four of the installation's feed.
 func TestInstallationWebhookOffersTheFeedsTypes(t *testing.T) {
 	r := newRig(t, 200, 40, addLab)
-	r.key("8", "a")
+	r.key("9", "a")
 	r.focus(lblHookTypes)
 	r.key("enter")
 	r.expect("key-changed", "grant-changed", "tenant-changed", "config-changed")

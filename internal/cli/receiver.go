@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 import (
@@ -24,7 +26,8 @@ func (a *app) newReceiver() *cobra.Command {
 		`A receiver is a way for data to arrive at a tenant: a DICOM listener on one
 port of the server that admits only the callers it lists (type dimse), or the
 tenant's STOW-RS service for the keys it lists (type stow), or the files its
-import jobs read from a directory the installation allotted (type import). Each
+import jobs read from a directory the installation allotted (type import), or
+the server's own transfers between tenants (type job). Each
 writes what it receives to the server's incoming area and groups it into receptions that
 are archived to its storage. The ports and addresses a DIMSE receiver may use
 are the installation's to allot (the settings receiver.ports and
@@ -40,7 +43,7 @@ func (a *app) newReceiverCreate() *cobra.Command {
 	var f receiverFlags
 	var testOnly, existsOk bool
 	cmd := &cobra.Command{
-		Use:     "create <tenant> <name> --storage NAME [--port N] --aet TITLE [--allow-aet T | --allow-from CIDR | --any-caller] [--enabled] | --type stow --storage NAME [--allow-key ID] [--enabled] | --type import --storage NAME --root ROOT --layout plain|pattern [--pattern RE --unit-depth N] [--enabled]",
+		Use:     "create <tenant> <name> --storage NAME [--port N] --aet TITLE [--allow-aet T | --allow-from CIDR | --any-caller] [--enabled] | --type stow --storage NAME [--allow-key ID] [--enabled] | --type import --storage NAME --root NAME --layout plain|pattern [--pattern RE --unit-depth N] [--enabled]",
 		Aliases: []string{"add"},
 		Short:   "Create a receiver in a tenant",
 		Long: `Add a DICOM receiver to a tenant. It listens on its port only when it is
@@ -144,7 +147,11 @@ with the reason, such as a port the server could not take.`,
 			if testOnly {
 				return a.receiverTestOnlyOut(res, res.GetReceiver(), res.GetChecks(), args[0])
 			}
-			return messageOut(a, res, func(w io.Writer) error { return a.receiverDetails(w, res.GetReceiver()) })
+			if err := messageOut(a, res, func(w io.Writer) error { return a.receiverDetails(w, res.GetReceiver()) }); err != nil {
+				return err
+			}
+			a.next(nextAfterReceiver(args[0], res.GetReceiver()))
+			return nil
 		}),
 	}
 	f.add(cmd, false)
@@ -235,21 +242,26 @@ func namingText(n *v1.NamingRule) string {
 	return text
 }
 
+// receiverType names a receiver's type: dimse, stow, import or job.
+func receiverType(r *v1.Receiver) string {
+	switch {
+	case r.GetStow() != nil:
+		return "stow"
+	case r.GetImporter() != nil:
+		return "import"
+	case r.GetJob() != nil:
+		return "job"
+	}
+	return "dimse"
+}
+
 // receiverDetails writes one receiver as labeled lines.
-func (a *app) receiverDetails(w io.Writer, r *v1.Receiver) error {
+func (a *app) receiverDetails(w io.Writer, r *v1.Receiver, extra ...output.Pair) error {
 	enabled := "no"
 	if r.GetEnabled() {
 		enabled = "yes"
 	}
-	typ := "dimse"
-	switch {
-	case r.GetStow() != nil:
-		typ = "stow"
-	case r.GetImporter() != nil:
-		typ = "import"
-	case r.GetJob() != nil:
-		typ = "job"
-	}
+	typ := receiverType(r)
 	pairs := []output.Pair{
 		{Label: "Name", Value: r.GetName()},
 		{Label: "Type", Value: typ},
@@ -312,6 +324,7 @@ func (a *app) receiverDetails(w io.Writer, r *v1.Receiver) error {
 	case r.GetAsReceived() != nil:
 		pairs = append(pairs, output.Pair{Label: "De-identification", Value: "none: archived as received"})
 	}
+	pairs = append(pairs, extra...)
 	pairs = append(pairs,
 		output.Pair{Label: "Created", Value: a.when(r.GetCreateTime())},
 		output.Pair{Label: "Updated", Value: a.when(r.GetUpdateTime())})
@@ -360,10 +373,10 @@ listed.`,
 					if d := r.GetDimse(); d != nil {
 						port, aet = strconv.Itoa(int(d.GetPort())), d.GetAeTitle()
 					}
-					rows = append(rows, []string{r.GetName(), port, aet, r.GetStorage(), output.ReceiverHealth(r.GetHealth())})
+					rows = append(rows, []string{r.GetName(), receiverType(r), port, aet, r.GetStorage(), receiverProfileText(r), output.ReceiverHealth(r.GetHealth())})
 				}
 				return a.write(func(w io.Writer) error {
-					return output.Table(w, a.style(), []string{"NAME", "PORT", "AET", "STORAGE", "HEALTH"}, rows)
+					return output.Table(w, a.style(), []string{"NAME", "TYPE", "PORT", "AET", "STORAGE", "PROFILE", "HEALTH"}, rows)
 				})
 			})
 		}),
@@ -378,7 +391,9 @@ func (a *app) newReceiverShow() *cobra.Command {
 		Use:   "show <tenant> <name>",
 		Short: "Show one receiver with its health now",
 		Long: `Show one receiver of a tenant: its port, AE title, the callers it admits, its
-TLS files, its naming rule and limits, and whether it accepts data now.`,
+TLS files, its naming rule and limits, and whether it accepts data now. "Used
+by" names the nodes that pull studies in through it; a transfer into the
+tenant lands through a receiver of type job, which the server checks.`,
 		Example: `  nopacs receiver show lab1 scanner1`,
 		Args:    exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
@@ -393,7 +408,11 @@ TLS files, its naming rule and limits, and whether it accepts data now.`,
 			if err != nil {
 				return err
 			}
-			return messageOut(a, res, func(w io.Writer) error { return a.receiverDetails(w, res.GetReceiver()) })
+			used := receiverUsedBy(ctx, c, cmd, args[0], args[1])
+			if rc := res.GetReceiver().GetRefusedLately(); rc != nil {
+				used = append(used, output.Pair{Label: "Refused lately", Value: a.refusedText(args[0], args[1], rc)})
+			}
+			return messageOut(a, res, func(w io.Writer) error { return a.receiverDetails(w, res.GetReceiver(), used...) })
 		}),
 	}
 }

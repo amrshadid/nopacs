@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -158,6 +160,7 @@ func studyKeyForms(vr string, held []string) []string {
 // there find the same SOP Instance UIDs; and a masked key finds no study
 // archived as received by a key only the search tables hold.
 func TestStudyAndInstanceKeysMatchAsCFind(t *testing.T) {
+	t.Parallel()
 	st := newSeriesTenant(t)
 	f := newFinder(t, st)
 	reader := st.f.lab1Reader
@@ -275,6 +278,7 @@ func TestStudyAndInstanceKeysMatchAsCFind(t *testing.T) {
 // with 400 at every level, never answered as no match; a time range's high
 // bound read as the start of the second it names.
 func TestQIDOKeysReadAsCFindReadsThem(t *testing.T) {
+	t.Parallel()
 	st := newSeriesTenant(t)
 	reader := st.f.lab1Reader
 	se := st.seriesUID[0]

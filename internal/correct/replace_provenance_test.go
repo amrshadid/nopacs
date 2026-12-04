@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package correct
 
 import (
@@ -61,7 +63,8 @@ func (r *rig) deidPipeline() *receive.Pipeline {
 	}
 	keys := engine.Keys{UID: bytes.Repeat([]byte{'k'}, 32), Date: bytes.Repeat([]byte{'s'}, 32), Hash: bytes.Repeat([]byte{7}, naming.MinKeyLength)}
 	p, err := receive.New(receive.Config{Tenant: "lab", Store: r.p, Hasher: hasher, Clock: r.clock,
-		OpenStorage:  func(context.Context, string) (blob.Store, error) { return r.storage, nil },
+		OpenStorage: func(context.Context, string) (blob.Store, error) { return r.storage, nil },
+		TenantID:    rigTenantID, Keys: r.keys,
 		IncomingRoot: filepath.Join(r.dataDir, "incoming"), Workers: 2, Lease: 30 * time.Second, PollInterval: time.Second,
 		BatchInterval: time.Second, RetryInterval: 5 * time.Second, SeriesLocks: &r.seriesLocks,
 		DeidKeys: func(context.Context) (engine.Keys, error) { return keys, nil },

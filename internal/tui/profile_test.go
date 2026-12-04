@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -451,4 +453,29 @@ func TestProfileExplainAndCompareShowTheirAnswers(t *testing.T) {
 	r.submitPicker()
 	r.expect("Comparison of research@1 and research@2", "─ Versions ")
 	r.expectRow("Largest date shift", "100 -> 30 days")
+}
+
+// TestTrialAnswerFollowsTheVersionTried guards that the trial screen shows what
+// the server answered for each version and not one answer for every trial: the
+// latest version holds the sample and the version before archives it, and the
+// screen says the verdict of each and where they differ.
+func TestTrialAnswerFollowsTheVersionTried(t *testing.T) {
+	r := profilesRig(t, 120, 40, profilesSetup)
+	r.fake.SetTrialAnswerFunc(func(req *v1.TryProfileRequest) *v1.TryProfileResponse {
+		res := trialAnswer()
+		v := req.GetProfile().GetVersion().GetVersion()
+		res.Version = &v1.ProfileVersion{Name: "research", Version: v}
+		if v == 2 {
+			res.Results[0].Verdict = v1.TrialVerdict_TRIAL_VERDICT_HELD
+			res.Summary = &v1.TrialSummary{Files: 1, Held: 1}
+		}
+		return res
+	})
+	r.key("t")
+	r.put(lblSampleFile, sampleFile(t))
+	r.choose(lblReceiver, "scanner1")
+	r.submit()
+	r.expect("Trial of research@2")
+	r.expectWhole("held", "research@1")
+	r.refuseWhole("passed: it would be archived")
 }

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package manifest
 
 import (
@@ -31,9 +33,16 @@ const MaxFiles = 1 << 17
 const maxLine = len(`{"key":"","offset":,"length":,"size":,"sha256":"","sop_instance_uid":""},`+"\n") +
 	layout.MaxKeyLength + 3*19 + 64 + uid.MaxLength
 
+// maxSeal is the longest seal a manifest ends with: the longest key
+// version and a MAC of 64 hexadecimal digits.
+const maxSeal = len(`,"mac_key_version":4294967295,"mac":""`) + macLength
+
+// macLength is the length of a manifest's MAC: an HMAC-SHA-256 in hex.
+const macLength = 64
+
 // MaxBytes is the most Decode reads: MaxFiles of the longest line and the
 // text around them, about 90 MiB.
-const MaxBytes = MaxFiles*maxLine + len(header) + len(footer)
+const MaxBytes = MaxFiles*maxLine + len(header) + len(footer) + maxSeal
 
 const (
 	header = `{"version":1,"files":[` + "\n"
@@ -62,6 +71,13 @@ type Manifest struct {
 	// Files is the series' files. Encode sorts a copy; Decode returns them
 	// sorted.
 	Files []File
+	// KeyVersion and MAC are the manifest's seal, as Decode read it: the
+	// version of the installation key its MAC's key is derived from, and
+	// the MAC in lowercase hex; zero and empty in a manifest written
+	// without one. Encode writes neither; EncodeSealed writes both. Who
+	// makes and checks a seal is package record's (record.SealManifest).
+	KeyVersion uint32
+	MAC        string
 }
 
 // The errors of this package, each wrapped with detail.
@@ -176,6 +192,33 @@ func Encode(m Manifest) ([]byte, error) {
 	return encode(files), nil
 }
 
+// EncodeSealed returns m in the one form a sealed manifest is written in:
+// the form Encode writes with `,"mac_key_version":<n>,"mac":"<hex>"` put
+// between the files' closing bracket and the closing brace. m must carry a
+// key version of at least 1 and a MAC of 64 lowercase hexadecimal digits.
+func EncodeSealed(m Manifest) ([]byte, error) {
+	if m.KeyVersion == 0 || !isSHA256(m.MAC) {
+		return nil, fmt.Errorf("%w: a seal is a key version of at least 1 and 64 lower case hexadecimal digits", ErrInvalid)
+	}
+	files := slices.Clone(m.Files)
+	slices.SortFunc(files, compareFiles)
+	if err := check(Manifest{Files: files}); err != nil {
+		return nil, err
+	}
+	return sealed(encode(files), m.KeyVersion, m.MAC), nil
+}
+
+// sealed returns plain, a manifest as encode writes it, with its seal.
+func sealed(plain []byte, version uint32, mac string) []byte {
+	b := make([]byte, 0, len(plain)+maxSeal)
+	b = append(b, plain[:len(plain)-len(footer)+1]...)
+	b = append(b, `,"mac_key_version":`...)
+	b = strconv.AppendUint(b, uint64(version), 10)
+	b = append(b, `,"mac":"`...)
+	b = append(b, mac...)
+	return append(b, "\"}\n"...)
+}
+
 // encode writes files, already valid and sorted. Every string has been
 // checked to hold only letters, digits and ".", "_", "-", "/", so none needs
 // escaping in JSON.
@@ -227,8 +270,10 @@ func Decode(r io.Reader) (Manifest, error) {
 		return Manifest{}, fmt.Errorf("%w: %.20q", ErrVersion, v.Version)
 	}
 	var w struct {
-		Version int    `json:"version"`
-		Files   []File `json:"files"`
+		Version    int    `json:"version"`
+		Files      []File `json:"files"`
+		KeyVersion uint32 `json:"mac_key_version"`
+		MAC        string `json:"mac"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
@@ -242,7 +287,15 @@ func Decode(r io.Reader) (Manifest, error) {
 	if err := check(m); err != nil {
 		return Manifest{}, err
 	}
-	if !bytes.Equal(encode(m.Files), data) {
+	want := encode(m.Files)
+	if w.MAC != "" || w.KeyVersion != 0 {
+		if w.KeyVersion == 0 || !isSHA256(w.MAC) {
+			return Manifest{}, fmt.Errorf("%w: a seal is a key version of at least 1 and 64 lower case hexadecimal digits", ErrInvalid)
+		}
+		want = sealed(want, w.KeyVersion, w.MAC)
+		m.KeyVersion, m.MAC = w.KeyVersion, w.MAC
+	}
+	if !bytes.Equal(want, data) {
 		return Manifest{}, ErrNotCanonical
 	}
 	return m, nil

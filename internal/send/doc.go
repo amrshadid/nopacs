@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package send carries out a tenant's send jobs: it passes archived
 // instances to the peers of the tenant's senders, by C-STORE (PS3.4 Annex B)
 // or by STOW-RS (PS3.18 10.5), and records in the tenant's database how far

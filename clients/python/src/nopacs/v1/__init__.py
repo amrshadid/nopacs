@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The messages and stubs of the nopacs.v1 API contract, generated from api/proto.
 
 Each service's messages are in <file>_pb2 and its stub in <file>_pb2_grpc, for

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """A Query/Retrieve caller that leaves in the middle of a C-FIND: it asks
 for every study, reads three answers, and then aborts the association
 (A-ABORT, as a viewer's stop button does), drops its connection without

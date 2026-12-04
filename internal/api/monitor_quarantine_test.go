@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -15,6 +17,7 @@ import (
 // quarantine.warn-bytes, and a value of 0 means no byte warning however much
 // is held.
 func TestQuarantineWarningsShowInStatus(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	f.receiving(t)
 	status := func() *v1.QuarantineWarnings {

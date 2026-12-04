@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tenant
 
 // ReplicaBehind is a replica's lag passing the tenant's replica.lag-alert,

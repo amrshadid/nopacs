@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -17,6 +19,7 @@ import (
 // value that would be bulk data left out, attribute and all, and
 // bulk_data_omitted set, while the rest of its header is answered.
 func TestMetadataOfADeflatedFile(t *testing.T) {
+	t.Parallel()
 	file := deflatedFile(t, corpusFile(t, "MR_small.dcm"), '0')
 	store, path, held, line := storedInstance(t, file)
 	got, err := api.MetaInstance(context.Background(), store, "lab1", path, 1<<20, held, line)
@@ -42,6 +45,7 @@ func TestMetadataOfADeflatedFile(t *testing.T) {
 // and its transfer syntax recorded, and the service must answer it with bulk
 // data omitted.
 func TestDeflatedFileIsReceivedArchivedAndAnswered(t *testing.T) {
+	t.Parallel()
 	file := deflatedFile(t, corpusFile(t, "MR_small.dcm"), '0')
 	f := newPlaceFixture(t)
 	a := receiveArchive(t, f, [][]byte{file})

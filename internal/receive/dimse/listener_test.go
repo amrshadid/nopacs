@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package dimse_test
 
 import (
@@ -507,6 +509,111 @@ func TestAReceiverOfEveryAddressTakesBothFamilies(t *testing.T) {
 			t.Fatalf("a caller over %s is not answered: %v", host, err)
 		}
 		_ = c.Close()
+	}
+}
+
+// TestAReceiverOfEveryAddressHoldsTheIPv4Wildcard guards that a receiver of
+// every address holds the port on 0.0.0.0 for as long as it runs: another
+// program that asks for the IPv4 wildcard of the port is refused, address
+// in use, and an IPv4 caller reaches the receiver. The receiver binds
+// 0.0.0.0 before [::] and keeps both, so there is no moment in which the
+// port is free for IPv4 while the receiver starts. Once it stops, the port
+// is free for IPv4 again.
+func TestAReceiverOfEveryAddressHoldsTheIPv4Wildcard(t *testing.T) {
+	if testing.Short() {
+		t.Skip("opens a port; left out under -short")
+	}
+	free, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := free.Addr().(*net.TCPAddr).Port
+	_ = free.Close()
+	l, err := dimse.New(dimse.Config{Receiver: row(func(r *tenant.Receiver) { r.DIMSE.Port = port }), Sink: &fakeSink{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	wildcard := net.JoinHostPort("0.0.0.0", strconv.Itoa(port))
+	other, err := net.Listen("tcp4", wildcard) // #nosec G102 -- the test stands for another program on the IPv4 wildcard.
+	if err == nil {
+		_ = other.Close()
+		_ = l.Stop(context.Background())
+		t.Fatal("another program bound the IPv4 wildcard of a running receiver's port")
+	}
+	c, err := net.DialTimeout("tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)), 5*time.Second)
+	if err != nil {
+		t.Fatalf("an IPv4 caller is not answered: %v", err)
+	}
+	_ = c.Close()
+	if err := l.Stop(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	after, err := net.Listen("tcp4", wildcard) // #nosec G102 -- the port is the test's own again.
+	if err != nil {
+		t.Fatalf("the port is still held for IPv4 after the receiver stopped: %v", err)
+	}
+	_ = after.Close()
+}
+
+// TestAProgramArrivingWhileAReceiverStartsIsSeen guards the moment a
+// receiver of every address starts, between its two binds: another program
+// that asks then for the port on the IPv4 wildcard is refused, since the
+// receiver already holds it, and one that takes the port on the IPv6
+// wildcard then makes the receiver down, address in use, with nothing left
+// listening. A check of 0.0.0.0 that lets the port go before a dual-stack
+// bind on [::] lets the first program in, and on macOS and the BSDs that
+// bind then succeeds beside it, so IPv4 callers reach the other program
+// while the receiver shows up.
+func TestAProgramArrivingWhileAReceiverStartsIsSeen(t *testing.T) {
+	if testing.Short() {
+		t.Skip("opens a port; left out under -short")
+	}
+	free, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := free.Addr().(*net.TCPAddr).Port
+	_ = free.Close()
+	l, err := dimse.New(dimse.Config{Receiver: row(func(r *tenant.Receiver) { r.DIMSE.Port = port }), Sink: &fakeSink{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v4Err error
+	var v6 net.Listener
+	dimse.SetBetweenBinds(l, func(p int) {
+		var other net.Listener
+		// #nosec G102 -- the test stands for another program on the wildcards.
+		if other, v4Err = net.Listen("tcp4", net.JoinHostPort("0.0.0.0", strconv.Itoa(p))); v4Err == nil {
+			// Held until the end of the test, as the other program would.
+			t.Cleanup(func() { _ = other.Close() })
+		}
+		v6, _ = net.Listen("tcp6", net.JoinHostPort("::", strconv.Itoa(p))) // #nosec G102 -- as above.
+	})
+	err = l.Start(context.Background())
+	if err == nil {
+		_ = l.Stop(context.Background())
+	}
+	if v4Err == nil {
+		t.Error("another program bound the IPv4 wildcard of the port while the receiver started")
+	}
+	if v6 == nil {
+		t.Skip("no IPv6 wildcard here")
+	}
+	defer func() { _ = v6.Close() }()
+	var d *dimse.DownError
+	if !errors.As(err, &d) || d.Reason != tenant.DownAddressInUse || d.Detail != tenant.PhraseAddressInUse {
+		t.Fatalf("Start: %v, want address in use", err)
+	}
+	if l.Addr() != "" {
+		t.Fatal("a listener that could not start listens")
+	}
+	if again, err := net.Listen("tcp4", net.JoinHostPort("0.0.0.0", strconv.Itoa(port))); err != nil { // #nosec G102 -- the port is the test's own.
+		t.Errorf("the receiver that did not start left the IPv4 wildcard bound: %v", err)
+	} else {
+		_ = again.Close()
 	}
 }
 

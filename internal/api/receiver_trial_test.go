@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -22,6 +24,7 @@ import (
 // forced, with the reason and why; a version tried clean is pointed at
 // without one.
 func TestChangeControlGatesAChangeOfAReceiversProfile(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	mustCall[*v1.CreateStorageResponse](t, "add main", createStorage("lab1", dirStorage("main", "fast", "mri"))(f.as(local)))
 	pipe := f.pipelineOf("lab1")
@@ -90,6 +93,7 @@ func TestChangeControlGatesAChangeOfAReceiversProfile(t *testing.T) {
 // TestTryReceiverProfileIsAnAdminsAndNeverAMaskedKeys guards the trial's
 // role: a reader is refused, and so is a masked key whatever its grant.
 func TestTryReceiverProfileIsAnAdminsAndNeverAMaskedKeys(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	reader, _ := f.key(f.onTenant("lab1", master.RoleReader))
 	masked, _ := f.maskedKey(f.onTenant("lab1", master.RoleAdmin))
@@ -105,6 +109,7 @@ func TestTryReceiverProfileIsAnAdminsAndNeverAMaskedKeys(t *testing.T) {
 // that re-runs a profile over the archive, or previews it, is refused to an
 // operator and to a masked key, and a re-run needs its reason.
 func TestARerunIsAnAdminsAndNeverAMaskedKeys(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	operator, _ := f.key(f.onTenant("lab1", master.RoleOperator))
 	masked, _ := f.maskedKey(f.onTenant("lab1", master.RoleAdmin))

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -17,6 +19,7 @@ import (
 // scope and writer on the installation are refused as invalid; the entry
 // names the grants.
 func TestCreateKeyWithGrants(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	masked, _ := f.maskedKey(onInstallation(master.RoleAdmin))
 	create := func(holder string, isMasked bool, grants ...*v1.Grant) func(clients) outcome {

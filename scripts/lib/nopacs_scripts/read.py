@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """What the reading sections of the proof share (scripts/prove/reading.py).
 
 The reading installation the proof builds is described by a state file in
@@ -20,6 +21,7 @@ import struct
 import subprocess
 import time
 
+from nopacs_scripts import s3read
 from nopacs_scripts.paths import ROOT, SCRIPTS
 
 
@@ -69,7 +71,16 @@ class State:
         return self.d.get("tenants", [])
 
     def storage_dir(self, tenant, storage):
-        """A directory storage's root: <directory root>/<tenant>/<path>."""
+        """A directory storage's root: <directory root>/<tenant>/<path>. For
+        a tenant whose storages are buckets, a directory that holds what the
+        bucket holds at this moment, read with a client of this proof's own
+        (s3read.mirror), so the checks that read the storage's files read
+        the bucket's objects."""
+        for t in self.tenants():
+            if t["name"] == tenant and t.get("s3"):
+                dest = os.path.join(self.dir, "mirror", tenant, storage)
+                s3read.mirror(s3read.parse(t["s3"]["url"]), t["s3"]["prefix"] + storage + "/", dest)
+                return dest
         return os.path.join(self.d["roots"], tenant, storage)
 
 

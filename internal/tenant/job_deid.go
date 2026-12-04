@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tenant
 
 import (
@@ -25,15 +27,25 @@ const (
 	// DeidRerunPreview judges what DeidRerun would do, as it would, and
 	// writes nothing.
 	DeidRerunPreview DeidMode = "rerun_preview"
+	// DeidRerunPixels blanks each archived image again by the tenant's pixel
+	// templates as they are now, under the profile version each instance
+	// records, and gives each image it changes a new revision (a pixel
+	// re-run): an image archived before a template for its device was added
+	// or changed keeps the blanking of the template in force when it came.
+	DeidRerunPixels DeidMode = "rerun_pixels"
 )
 
 // Valid reports whether m is one of the modes.
 func (m DeidMode) Valid() bool {
-	return m == DeidDryRun || m == DeidCheck || m == DeidRerun || m == DeidRerunPreview
+	return m == DeidDryRun || m == DeidCheck || m == DeidRerun || m == DeidRerunPreview || m == DeidRerunPixels
 }
 
 // Rerun reports whether m is a profile re-run or its preview.
 func (m DeidMode) Rerun() bool { return m == DeidRerun || m == DeidRerunPreview }
+
+// Revises reports whether m writes new revisions of archived files: a
+// profile re-run or a pixel re-run, never a preview.
+func (m DeidMode) Revises() bool { return m == DeidRerun || m == DeidRerunPixels }
 
 // DeidWorkKind is the kind of every unit of work of the tenant's deid
 // jobs: one kind, since a deid job waits for no sender, so the server's
@@ -58,14 +70,18 @@ func JobWorkKind(kind JobKind, sender string) string {
 }
 
 // validateDeidJob returns an Invalid error unless a deid job's sender,
-// mode and profile can be made: no sender, a mode, and a profile version
-// only for a dry run.
+// mode and profile can be made: no sender, a mode, a profile version for a
+// profile re-run and its preview, one or none for a dry run, and none for a
+// check or a pixel re-run.
 func validateDeidJob(sender string, mode DeidMode, p ProfileRef) error {
 	if sender != "" {
 		return invalid("a deid job names no sender")
 	}
 	if !mode.Valid() {
-		return invalid("a deid job's mode is dry_run, check, rerun or rerun_preview")
+		return invalid("a deid job's mode is dry_run, check, rerun, rerun_preview or rerun_pixels")
+	}
+	if mode == DeidRerunPixels && !p.IsZero() {
+		return invalid("a pixel re-run blanks each instance under the version it records, and names none")
 	}
 	if mode.Rerun() && p.IsZero() {
 		return invalid("a profile re-run names the profile version it runs")

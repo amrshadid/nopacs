@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package servecmd
 
 import (
@@ -7,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"sync"
 	"sync/atomic"
@@ -89,6 +92,16 @@ func (d *countingDriver) Open(ctx context.Context, id, name, address string) (te
 // Location is the SQLite driver's.
 func (d *countingDriver) Location(name, address string) (string, error) {
 	return d.inner.Location(name, address)
+}
+
+// Occupied is the SQLite driver's.
+func (d *countingDriver) Occupied(ctx context.Context, name, address string) (bool, string, []string, error) {
+	return d.inner.Occupied(ctx, name, address)
+}
+
+// Discard is the SQLite driver's.
+func (d *countingDriver) Discard(ctx context.Context, id, name, address string, before []string) error {
+	return d.inner.Discard(ctx, id, name, address, before)
 }
 
 // store returns the i-th store opened.
@@ -266,7 +279,8 @@ func TestTheBackgroundWorkWritesNothingForATenantNoLongerReady(t *testing.T) {
 	r.w.reconcile(r.ctx)
 	r.wantWrites("taken back", first, first.writes.Load())
 
-	if _, err := r.reg.Remove(r.ctx, "lab", r.audit("DeleteTenant"), master.LocalOperator()); err != nil {
+	removed, err := r.reg.Remove(r.ctx, "lab", r.audit("DeleteTenant"), master.LocalOperator())
+	if err != nil {
 		t.Fatal(err)
 	}
 	if r.w.set("lab") != nil {
@@ -274,6 +288,13 @@ func TestTheBackgroundWorkWritesNothingForATenantNoLongerReady(t *testing.T) {
 	}
 	r.wantNoWrites("removed", first)
 
+	// The removed tenant's file is moved aside, as it must be before a
+	// tenant of the same name is created again.
+	for _, suffix := range []string{"", "-wal", "-shm"} {
+		if err := os.Rename(removed.Location+suffix, removed.Location+".kept"+suffix); err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+	}
 	r.create()
 	r.w.reconcile(r.ctx)
 	second := r.drv.store(t, 1)
@@ -341,7 +362,7 @@ func rebuildingOK(r *workRig) bool {
 // the build.
 func TestEachDrainStopsTheTenantsBackgroundWork(t *testing.T) {
 	r := newWorkRig(t)
-	sup, err := supervise.New(supervise.Config{Tenants: oneTenantStore{st: r.db}, Installation: noSettings{},
+	sup, err := supervise.New(supervise.Config{Tenants: oneTenantStore{st: r.db}, Installation: testkit.Installation{},
 		StartPipeline: func(context.Context, string, tenant.Pipeline, supervise.Gates) (supervise.Pipeline, error) {
 			return nil, errors.New("no pipeline in this test")
 		},

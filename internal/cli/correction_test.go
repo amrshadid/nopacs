@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli_test
 
 import (
@@ -92,5 +94,22 @@ func TestCorrectionAllowNamesOneValue(t *testing.T) {
 	r.must("correction", "purge", "lab1", id, "--yes")
 	if out := mustOut(r, "correction", "allow", "lab1", id, "--patient", "pat-1", "--reason", "consent given again"); !regexp.MustCompile(`Arrivals allowed:\s+yes`).MatchString(out) {
 		t.Errorf("allow said %q", out)
+	}
+}
+
+// TestDeletePreviewShowsABlockingCorrection guards a delete whose target a
+// correction not yet purged covers: the preview lists the correction as a
+// blocker, the command refuses at the preview naming the correction and the
+// command that purges it, and nothing is asked or sent.
+func TestDeletePreviewShowsABlockingCorrection(t *testing.T) {
+	r := newArchiveRig(t)
+	seedArchive(r)
+	r.fake.BlockDelete("lab1", "pat-a", "01jd2k9w6m3x4c5v6b7n8p9q0r")
+	res := r.run("correction", "delete", "lab1", "pat-a", "--reason", "x", "--preview")
+	if res.code != 5 || !strings.Contains(res.stdout, "Blocked by") || !strings.Contains(res.stdout, "correction 01jd2k9w6m3x4c5v6b7n8p9q0r") {
+		t.Errorf("the preview does not show the blocking correction: %+v", res)
+	}
+	if !strings.Contains(res.stderr, "nopacs correction purge lab1 01jd2k9w6m3x4c5v6b7n8p9q0r --yes") || !strings.Contains(res.stderr, "nothing was deleted") {
+		t.Errorf("the refusal does not name the way out: %q", res.stderr)
 	}
 }

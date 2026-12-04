@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -16,8 +18,8 @@ func holdsSetup(f *fakeserver.Server) {
 }
 
 // TestHoldIsPlacedAfterASummaryCountedFromTheCatalog guards the steps of a
-// hold: the target is picked from the catalog, a summary counts what it
-// covers from the catalog (and says it was counted here, not by the server)
+// hold: the target is picked from the catalog, a summary the server counts
+// (a placing with validate_only, which holds nothing) shows what it covers
 // before any hold is placed, leaving the summary places nothing, and the
 // hold the server is asked for names the picked target and the reason.
 func TestHoldIsPlacedAfterASummaryCountedFromTheCatalog(t *testing.T) {
@@ -33,19 +35,19 @@ func TestHoldIsPlacedAfterASummaryCountedFromTheCatalog(t *testing.T) {
 		r.typeText("audit under way")
 		r.refuse("Hold: what it would cover")
 		r.key("enter")
-		r.expect("Hold: what it would cover", "Reason  audit under way", "pat-a/stu-1", "study", "counted by this program from the catalog")
+		r.expect("Hold: what it would cover", "Reason  audit under way", "pat-a/stu-1", "study", "Series covered", "Instances covered")
+		r.refuse("counted by this program")
 		r.expect("$ nopacs hold place t000 pat-a/stu-1 --reason TEXT")
-		if r.calls("PlaceHold") != 0 {
-			t.Fatalf("a hold was placed before its preview, the summary, was confirmed")
-		}
-		if r.calls("GetStudy") == 0 {
-			t.Fatalf("the summary was not counted from the catalog")
+		// The one call so far is the server's count, asked with validate_only.
+		first, _ := r.fake.LastRequest("/nopacs.v1.RetentionService/PlaceHold").(*v1.PlaceHoldRequest)
+		if r.calls("PlaceHold") != 1 || !first.GetValidateOnly() {
+			t.Fatalf("before the summary was confirmed: %d PlaceHold calls, last %v; want one with validate_only", r.calls("PlaceHold"), first)
 		}
 
 		// Leaving the summary holds nothing.
 		r.key("x")
 		r.expect("Holds of t000")
-		if r.calls("PlaceHold") != 0 {
+		if r.calls("PlaceHold") != 1 {
 			t.Fatalf("a hold was placed by leaving the summary")
 		}
 
@@ -58,11 +60,13 @@ func TestHoldIsPlacedAfterASummaryCountedFromTheCatalog(t *testing.T) {
 		r.key("enter")
 		r.key("s")
 		r.expect("Holds of t000", "placed on pat-a/stu-1")
-		if got := r.calls("PlaceHold"); got != 1 {
-			t.Fatalf("%d holds were placed, want 1", got)
+		// Three counts (the first summary, the second, the one after the
+		// change of values), then the one placing.
+		if got := r.calls("PlaceHold"); got != 4 {
+			t.Fatalf("%d PlaceHold calls, want 3 counts and 1 placing", got)
 		}
 		req, _ := r.fake.LastRequest("/nopacs.v1.RetentionService/PlaceHold").(*v1.PlaceHoldRequest)
-		if req.GetTarget().GetPatientLabel() != "pat-a" || req.GetTarget().GetStudyLabel() != "stu-1" || req.GetReason() != "audit under way" {
+		if req.GetValidateOnly() || req.GetTarget().GetPatientLabel() != "pat-a" || req.GetTarget().GetStudyLabel() != "stu-1" || req.GetReason() != "audit under way" {
 			t.Fatalf("the hold asked for: %v", req)
 		}
 	})
@@ -99,7 +103,7 @@ func TestHoldIsReleasedFromItsOwnScreen(t *testing.T) {
 	forSizes(t, func(t *testing.T, w, h int) {
 		r := newRig(t, w, h, holdsSetup)
 		r.key("enter", "enter", "l", "enter")
-		r.expect("Hold hold_a", "r release", "$ nopacs hold show t000 hold_a")
+		r.expect("Hold hold_a", "release", "$ nopacs hold show t000 hold_a")
 		// The hold's own screen is the preview of the release: it shows what is covered.
 		r.expectRow("Covers", "pat-a")
 		r.expectRow("Reason", "litigation 114")
@@ -149,5 +153,7 @@ func TestHoldsFollowTheRole(t *testing.T) {
 
 	r = openKeyTenant(t, []keyGrant{{tenant: "t000", role: v1.Role_ROLE_ADMIN}}, holdsSetup)
 	r.key("l")
-	r.expect("Holds of t000", "a place a hold", "r release")
+	r.expect("Holds of t000", "a place a hold")
+	r.key("tab")
+	r.expect("release")
 }

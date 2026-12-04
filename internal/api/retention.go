@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -155,7 +157,9 @@ func periodMessage(p tenant.RetentionPeriod) *v1.RetentionPeriod {
 // actionOf returns the action a request names: unspecified is review.
 func actionOf(field string, a v1.RetentionAction) (tenant.RetentionAction, error) {
 	switch a {
-	case v1.RetentionAction_RETENTION_ACTION_UNSPECIFIED, v1.RetentionAction_RETENTION_ACTION_REVIEW:
+	case v1.RetentionAction_RETENTION_ACTION_UNSPECIFIED:
+		return tenant.DefaultRetentionAction, nil
+	case v1.RetentionAction_RETENTION_ACTION_REVIEW:
 		return tenant.RetentionReview, nil
 	case v1.RetentionAction_RETENTION_ACTION_DELETE:
 		return tenant.RetentionDelete, nil

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -38,6 +40,7 @@ const importFolder = "Smith_John"
 // The import is carried out by the real worker, its files held as they
 // arrive (holdingSink), so the held file names the job and its path.
 func TestReaderAnswersCarryNoImportPaths(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	f.runImports(t)
 	root := filepath.Join(f.dir, "import")

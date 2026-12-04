@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Fail on a link in the documentation that does not lead anywhere.
 
 It reads README.md, CONFORMANCE.md and every Markdown page under docs/, and for each link whose

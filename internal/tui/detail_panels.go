@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -6,6 +8,8 @@ import (
 
 	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
+
+	"github.com/amrshadid/nopacs/internal/cli/output"
 )
 
 // This file holds what every detail screen drawn as panels shares: a panel of
@@ -97,7 +101,7 @@ func panelBodyOf(c *ctx, panels []panelSpec, acts []action) []string {
 	return withKeys(c, panelGrid(c, nonEmpty(panels, c.w-4), c.w), keyGroupsOf(acts))
 }
 
-// whenText says a time plainly: the day and the minute in the person's zone,
+// whenText says a time plainly: the date, time and offset in the person's zone,
 // then how long ago or how soon in words. It is empty for no time, so the row
 // that would hold it is left out.
 func whenText(c *ctx, ts *timestamppb.Timestamp) string {
@@ -105,7 +109,7 @@ func whenText(c *ctx, ts *timestamppb.Timestamp) string {
 		return ""
 	}
 	t := ts.AsTime()
-	return t.In(c.loc).Format("2006-01-02 15:04") + " (" + relTime(t, c.now()) + ")"
+	return output.Moment(t, c.loc) + " (" + relTime(t, c.now()) + ")"
 }
 
 // spanWords says a length of time in words, in the largest unit that keeps it

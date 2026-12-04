@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -12,6 +14,7 @@ import (
 	connect "connectrpc.com/connect/v2"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/api"
 	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/receive/header"
@@ -24,6 +27,7 @@ import (
 // UID of the files, whether or not the search names a value, and the plain
 // reader is answered the search.
 func TestMaskedKeyQIDOAnswersHoldNoOriginalValue(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	files := [][]byte{corpusFile(t, "ct5n-2062.dcm"), corpusFile(t, "ct5n-2392.dcm")}
 	a := receiveArchive(t, f, files)
@@ -79,14 +83,15 @@ func TestMaskedKeyQIDOAnswersHoldNoOriginalValue(t *testing.T) {
 }
 
 // TestMaskedKeyQIDOLeavesOutAScanWithAnInstanceAsReceived guards a search of
-// studies and series over a series that holds one instance archived
-// de-identified, the first in the order of UIDs, and one archived as received,
-// beside a series de-identified whole: a masked key is answered 200 or 204 with
-// the whole series only, no value of the other series or its study, whatever the
-// search names (the catalog's study and series values may be the sender's);
-// the instances of the mixed series are refused; the plain reader is answered
-// both.
+// studies, series and instances over a series that holds one instance
+// archived de-identified, the first in the order of UIDs, and one archived as
+// received, beside a series de-identified whole: a masked key is answered 200
+// or 204 with the whole series only, no value of the other series, its study
+// or its instances, whatever the search names (the catalog's study and series
+// values may be the sender's), never a refusal of the whole search; the plain
+// reader is answered both.
 func TestMaskedKeyQIDOLeavesOutAScanWithAnInstanceAsReceived(t *testing.T) {
+	t.Parallel()
 	f, a, path, cleanPath := mixedSeries(t)
 	sess, err := a.p.CatalogStudy(ctx, path.Patient, path.Study)
 	if err != nil {
@@ -104,6 +109,7 @@ func TestMaskedKeyQIDOLeavesOutAScanWithAnInstanceAsReceived(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	cleanHeld := a.held(t, cleanPath)[0]
 	if !sc.AsReceived || !sess.AsReceived || cleanSeries.AsReceived || cleanSess.AsReceived {
 		t.Fatalf("flags: mixed series %v study %v, whole series %v study %v", sc.AsReceived, sess.AsReceived, cleanSeries.AsReceived, cleanSess.AsReceived)
 	}
@@ -125,6 +131,10 @@ func TestMaskedKeyQIDOLeavesOutAScanWithAnInstanceAsReceived(t *testing.T) {
 		{"studies?limit=1", cleanSess.StudyUID}, {"series?limit=1", cleanSeries.SeriesUID},
 		{"studies?StudyDate=" + sess.StudyDate, ""}, {"series?Modality=" + sc.Values.Modality, ""},
 		{studyUID + "/series", ""}, {"studies?PatientID=" + path.Patient, ""},
+		{"instances", cleanHeld.SOPInstanceUID}, {"instances?includefield=all", cleanHeld.SOPInstanceUID},
+		{"instances?limit=1", cleanHeld.SOPInstanceUID}, {"instances?SOPInstanceUID=" + cleanHeld.SOPInstanceUID, cleanHeld.SOPInstanceUID},
+		{studyUID + "/instances", ""}, {seriesUID + "/instances", ""}, {seriesUID + "/instances?includefield=all", ""},
+		{seriesUID + "/instances?SOPInstanceUID=" + mixed[2], ""},
 	} {
 		got := web.get(t, http.MethodGet, webPath(q.path), masked, "Accept", "application/dicom+json")
 		if got.status != http.StatusOK && got.status != http.StatusNoContent {
@@ -139,12 +149,7 @@ func TestMaskedKeyQIDOLeavesOutAScanWithAnInstanceAsReceived(t *testing.T) {
 			t.Errorf("%s, masked: the answer lacks the series archived de-identified (%s): %d %q", q.path, q.want, got.status, clipBody(got.body))
 		}
 	}
-	for _, q := range []string{studyUID + "/instances", seriesUID + "/instances"} {
-		if got := web.get(t, http.MethodGet, webPath(q), masked, "Accept", "application/dicom+json"); got.status != http.StatusForbidden || len(got.body) != 0 {
-			t.Errorf("%s, masked: %d %q, want a refusal with no byte", q, got.status, clipBody(got.body))
-		}
-	}
-	for _, q := range []string{"studies", "series", studyUID + "/series"} {
+	for _, q := range []string{"studies", "series", studyUID + "/series", "instances", seriesUID + "/instances"} {
 		plain := web.get(t, http.MethodGet, webPath(q), f.lab1Reader, "Accept", "application/dicom+json")
 		if plain.status != http.StatusOK || !bytes.Contains(plain.body, []byte(sc.SeriesUID)) && q != "studies" {
 			t.Errorf("%s, plain reader: %d %q", q, plain.status, clipBody(plain.body))
@@ -206,6 +211,7 @@ func mixedSeries(t *testing.T) (*placeFixture, *archive, label.Path, label.Path)
 // message, not after the de-identified instance's announcement and bytes; a
 // plain reader reads both.
 func TestMaskedReadFilesIsRefusedBeforeItsFirstMessage(t *testing.T) {
+	t.Parallel()
 	f, _, path, _ := mixedSeries(t)
 	masked, _ := f.maskedKey(f.onTenant("lab1", master.RoleReader))
 	s := serveData(t, f.env)
@@ -221,5 +227,46 @@ func TestMaskedReadFilesIsRefusedBeforeItsFirstMessage(t *testing.T) {
 		if plain := s.readFiles(f.lab1Reader, req); plain.err != nil || len(plain.msgs) == 0 {
 			t.Errorf("%s, plain reader: %v, %d messages", name, plain.err, len(plain.msgs))
 		}
+	}
+}
+
+// TestMaskedKeyQIDOAnswersAHiddenSeriesAsAnAbsentOne guards a masked key's
+// search of instances that names a series or study archived as received:
+// it is answered as one of a UID the tenant does not hold (204), never as a
+// search too broad (413), even when the rows it would pass over are past
+// the bound, so the answer does not tell the key the original UID exists.
+// The bound still holds for rows a key turns down: the plain reader is
+// refused a search over the same series that keeps none of its rows.
+func TestMaskedKeyQIDOAnswersAHiddenSeriesAsAnAbsentOne(t *testing.T) {
+	t.Parallel()
+	f, a, path, _ := mixedSeries(t)
+	sess, err := a.p.CatalogStudy(ctx, path.Patient, path.Study)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sc, err := a.p.CatalogSeries(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	masked, _ := f.maskedKey(f.onTenant("lab1", master.RoleReader))
+	web := serveWeb(t, f.env)
+	// The series holds two instances: one passed over is within the bound,
+	// two are past it.
+	api.SetWebMaxPassed(web.h, 1)
+	const unknown = "1.2.826.0.1.3680043.2.1125.999999999"
+	for _, q := range [][2]string{
+		{"instances?SeriesInstanceUID=" + sc.SeriesUID, "instances?SeriesInstanceUID=" + unknown},
+		{"studies/" + sess.StudyUID + "/instances", "studies/" + unknown + "/instances"},
+		{"studies/" + sess.StudyUID + "/series/" + sc.SeriesUID + "/instances", "studies/" + sess.StudyUID + "/series/" + unknown + "/instances"},
+	} {
+		hidden := web.get(t, http.MethodGet, webPath(q[0]), masked, "Accept", "application/dicom+json")
+		absent := web.get(t, http.MethodGet, webPath(q[1]), masked, "Accept", "application/dicom+json")
+		if hidden.status != absent.status || hidden.status != http.StatusNoContent {
+			t.Errorf("%s, masked: %d %q; a UID not held: %d %q; want both 204", q[0], hidden.status, clipBody(hidden.body), absent.status, clipBody(absent.body))
+		}
+	}
+	broad := web.get(t, http.MethodGet, webPath("instances?SeriesInstanceUID="+sc.SeriesUID+"&InstanceNumber=99999"), f.lab1Reader, "Accept", "application/dicom+json")
+	if broad.status != http.StatusRequestEntityTooLarge {
+		t.Errorf("a search passing over both rows, plain reader: %d %q, want 413", broad.status, clipBody(broad.body))
 	}
 }

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 import (
@@ -12,6 +14,7 @@ import (
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/cli/client"
 	"github.com/amrshadid/nopacs/internal/cli/output"
+	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/fault"
 )
 
@@ -140,7 +143,7 @@ func (a *app) droppedNote(name string, form v1.SettingForm, before []string, aft
 	now := settingItems(form, after)
 	var dropped []string
 	for _, it := range before {
-		if !slices.Contains(now, it) {
+		if !slices.Contains(now, it) && !destinationStillCovered(name, it, now) {
 			dropped = append(dropped, it)
 		}
 	}
@@ -148,4 +151,52 @@ func (a *app) droppedNote(name string, form v1.SettingForm, before []string, aft
 		a.line("setting set replaced the whole list of " + output.Clean(name) + "; no longer listed: " + output.Clean(strings.Join(dropped, ", ")) +
 			" (setting add and setting remove change one item and keep the rest)")
 	}
+}
+
+// destinationStillCovered says whether a line of a destinations setting that
+// is no longer written the same way is still covered by a line that is: the
+// same host or range with every port it allowed and every flag it carried
+// (a line with no ports covers all of them). A line widened, as
+// "host ports=1,2" to "host ports=1,2,3", drops nothing; one narrowed does.
+// Any other setting, or a line that does not parse, is not covered.
+func destinationStillCovered(name, old string, now []string) bool {
+	if name != "sender.destinations" && name != "webhook.destinations" {
+		return false
+	}
+	was, err := settings.ParseDestinations(old)
+	if err != nil || len(was) != 1 {
+		return false
+	}
+	for _, line := range now {
+		now, err := settings.ParseDestinations(line)
+		if err != nil || len(now) != 1 {
+			continue
+		}
+		if destinationCovers(now[0], was[0]) {
+			return true
+		}
+	}
+	return false
+}
+
+// destinationCovers says whether the line n allows everything the line o
+// does: the same host or range, o's flags among n's, o's ports among n's.
+func destinationCovers(n, o settings.Destination) bool {
+	if n.Host != o.Host || n.Range != o.Range || (o.PrivateAddress && !n.PrivateAddress) || (o.LinkLocal && !n.LinkLocal) {
+		return false
+	}
+	if len(n.Ports) == 0 {
+		return true
+	}
+	if len(o.Ports) == 0 {
+		return false
+	}
+	for _, r := range o.Ports {
+		for port := r.Lo; port <= r.Hi; port++ {
+			if !n.Ports.Contains(port) {
+				return false
+			}
+		}
+	}
+	return true
 }

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package postgres_test
 
 import (
@@ -405,6 +407,9 @@ func TestRegistryServesPostgresTenants(t *testing.T) {
 	// A creation against a database that does not answer, and one against a
 	// database that does not exist, leave no row and no entry: an operator
 	// who mistypes an address gets an error, not a broken tenant to clean up.
+	// The check that the database holds no tenant's tables, made before the
+	// row is written, is where they fail, so the registry writes nothing and
+	// says so: the request is its caller's to record.
 	refused := url.URL{}
 	if u, err := url.Parse(in.base); err == nil {
 		refused = *u
@@ -415,8 +420,10 @@ func TestRegistryServesPostgresTenants(t *testing.T) {
 		"nodb":   in.address("no_such_database_" + dbB),
 	} {
 		audit := in.audit("CreateTenant")
-		_, _, err := in.r.Create(ctx, registry.NewTenant{ID: "id-" + name, Name: name, Driver: driver.PostgresDriver, Address: address}, audit, master.LocalOperator())
-		in.wantCreationTrail(audit.RequestID, false)
+		_, recorded, err := in.r.Create(ctx, registry.NewTenant{ID: "id-" + name, Name: name, Driver: driver.PostgresDriver, Address: address}, audit, master.LocalOperator())
+		if got := in.byRequest(audit.RequestID); len(got) != 0 || recorded {
+			t.Errorf("creating %s wrote the entries %q (recorded %v), want none: it failed before anything was written", name, got, recorded)
+		}
 		if fault.KindOf(err) != fault.Unavailable {
 			t.Errorf("creating %s against a database that does not answer = %v, want Unavailable", name, err)
 		}
@@ -471,7 +478,9 @@ func hostOf(address string) string {
 
 // TestRegistryRefusesTwoTenantsOnOneDatabase guards the decision for two
 // tenants pointed at one database through the registry: the second is
-// refused at creation, as Invalid with no row, and the first is untouched.
+// refused at creation, as Precondition before anything is written (the
+// schema already holds a tenant's tables), with no row and no entry, and
+// the first is untouched.
 func TestRegistryRefusesTwoTenantsOnOneDatabase(t *testing.T) {
 	ctx := context.Background()
 	in := newInstallation(t)
@@ -480,9 +489,11 @@ func TestRegistryRefusesTwoTenantsOnOneDatabase(t *testing.T) {
 		t.Fatalf("creating first: %s, %v", tn.State, err)
 	}
 	_, request, err := in.create("second", db)
-	in.wantCreationTrail(request, false)
-	if fault.KindOf(err) != fault.Invalid {
-		t.Errorf("creating a second tenant on the same database = %v, want Invalid", err)
+	if got := in.byRequest(request); len(got) != 0 {
+		t.Errorf("the refused creation wrote the entries %q, want none", got)
+	}
+	if fault.KindOf(err) != fault.Precondition {
+		t.Errorf("creating a second tenant on the same database = %v, want Precondition", err)
 	}
 	if _, merr := in.master.TenantByName(ctx, "second"); fault.KindOf(merr) != fault.NotFound {
 		t.Errorf("the master has a row for the second tenant (%v)", merr)

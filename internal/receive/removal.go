@@ -1,7 +1,10 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package receive
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -163,8 +166,9 @@ func (p *Pipeline) removal(ctx context.Context, w tenant.Work) error {
 }
 
 // removeRejectedBytes removes a rejected file's bytes after reading its
-// record: rejected, and, when the record kept the file's plain checksum, the
-// file at the path has it.
+// record: rejected, and, when the record kept the file's checksum, the
+// file at the path has it (keyed as the record's is, at a receiver that
+// de-identifies).
 func (p *Pipeline) removeRejectedBytes(ctx context.Context, r Removal) error {
 	q, err := p.store.QuarantinedFile(ctx, r.ref)
 	switch {
@@ -195,10 +199,10 @@ func (p *Pipeline) removeRejectedBytes(ctx context.Context, r Removal) error {
 		return err
 	}
 	// A record made at a receiver that de-identifies keeps a keyed
-	// checksum, which this code cannot compute (the tenant's
-	// de-identification keys are the reception pipeline's), so there the
-	// size and the path stand for it.
-	if !q.SHA256.IsZero() && !q.Deidentified {
+	// checksum (keyedSum under the tenant's UID key), so the bytes' plain
+	// checksum is keyed before it is compared; without the key nothing is
+	// removed, as nothing proves the bytes are the ones rejected.
+	if !q.SHA256.IsZero() {
 		sum, err := p.sumIncoming(r.path)
 		switch {
 		case fault.KindOf(err) == fault.NotFound:
@@ -208,7 +212,19 @@ func (p *Pipeline) removeRejectedBytes(ctx context.Context, r Removal) error {
 			return nil
 		case err != nil:
 			return err
-		case sum != q.SHA256:
+		}
+		if q.Deidentified {
+			keys, err := p.deidKeys(ctx)
+			if errors.Is(err, errNoKeys) {
+				p.log.Warn("the bytes of a rejected file are not removed: the tenant's de-identification keys are not there to check them", "record", r.ref)
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			sum = keyedSum(keys, sum)
+		}
+		if sum != q.SHA256 {
 			p.log.Warn("the bytes at a rejected file's path are not the ones rejected; they are left", "record", r.ref)
 			return nil
 		}
@@ -219,8 +235,7 @@ func (p *Pipeline) removeRejectedBytes(ctx context.Context, r Removal) error {
 
 // sameSize checks that the bytes at the record's place are as large as the
 // record says: NotFound when nothing is there, Conflict when the size
-// differs. It is the check left for a record made at a receiver that
-// de-identifies, whose keyed checksum is not computed here.
+// differs, before the file's bytes are read for their checksum.
 func (p *Pipeline) sameSize(q tenant.QuarantinedFile) error {
 	f, size, err := p.area.Open(q.Incoming)
 	if err != nil {
@@ -245,6 +260,16 @@ func (p *Pipeline) removeWithdrawnBytes(ctx context.Context, r Removal) error {
 		return err
 	case c.Kind != record.KindDelete:
 		p.log.Warn("the bytes of a correction are not removed: it is not a delete", "correction", r.ref)
+		return nil
+	}
+	// Only a path this delete's purge cleared is removed for it: a unit
+	// that names any other path ends and deletes nothing.
+	withdrawn, err := p.store.WithdrawnPath(ctx, r.ref, r.path)
+	if err != nil {
+		return err
+	}
+	if !withdrawn {
+		p.log.Warn("the bytes at a path are not removed: the delete did not clear it", "correction", r.ref)
 		return nil
 	}
 	// What a purge cleared is no row's any more; a path a live record

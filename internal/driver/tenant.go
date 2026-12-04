@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package driver
 
 import (
@@ -6,7 +8,9 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/amrshadid/nopacs/internal/driver/postgres"
 	"github.com/amrshadid/nopacs/internal/driver/sqlite"
@@ -76,6 +80,44 @@ func (d SQLiteTenants) Location(name, address string) (string, error) {
 	return d.Path(name)
 }
 
+// Occupied implements registry.Driver: whether the tenant's file already
+// holds a database (sqlite.TenantOccupied), such as the one a removed
+// tenant of the same name left in place. The path says where. Its record of
+// what was there (before) is sqliteExisted when anything at all was at the
+// path, an empty file, a link or a directory, and empty otherwise.
+func (d SQLiteTenants) Occupied(_ context.Context, name, address string) (bool, string, []string, error) {
+	path, err := d.Location(name, address)
+	if err != nil {
+		return false, "", nil, err
+	}
+	occupied, existed, err := sqlite.TenantOccupied(path)
+	if err != nil {
+		return false, "", nil, err
+	}
+	var before []string
+	if existed {
+		before = []string{sqliteExisted}
+	}
+	return occupied, "", before, nil
+}
+
+// sqliteExisted is SQLiteTenants.Occupied's record that something was at
+// the tenant's path before a creation.
+const sqliteExisted = "existed"
+
+// Discard implements registry.Driver: it removes the tenant's file with its
+// -wal and -shm files (sqlite.DiscardTenant), when the failed creation made
+// it: nothing was at the path before (before), and a regular file is there
+// now. A tenant's file is named for the tenant alone, so no other creation
+// shares it.
+func (d SQLiteTenants) Discard(_ context.Context, _, name, address string, before []string) error {
+	path, err := d.Location(name, address)
+	if err != nil {
+		return err
+	}
+	return sqlite.DiscardTenant(path, slices.Contains(before, sqliteExisted))
+}
+
 // SQLiteFilesPerTenant is the most files one SQLite tenant's store holds open:
 // its database file and its write-ahead log for each of its five connections
 // (one writer and four readers), and its shared-memory file, which SQLite
@@ -93,6 +135,12 @@ const SQLiteFilesPerTenant = 11
 // most. The registry reads it, as an optional method of its Driver, for its
 // warning about the process's limit on open files.
 func (SQLiteTenants) FilesPerTenant() int { return SQLiteFilesPerTenant }
+
+// IdleClose says how long a connection of a tenant's store may stand unused
+// before it is closed (sqlite.DefaultIdleConnection). The registry reads it,
+// as an optional method of its Driver, to skip the timer check of a ready
+// tenant until then, so a quiet tenant's store can close whole.
+func (SQLiteTenants) IdleClose() time.Duration { return sqlite.DefaultIdleConnection }
 
 // Open implements registry.Driver: it opens, creating them when they do not
 // exist, the tenants directory (readable by its owner only) and the tenant's
@@ -169,6 +217,44 @@ func (PostgresTenants) Open(ctx context.Context, id, _, address string) (tenant.
 		return nil, err
 	}
 	return s, nil
+}
+
+// Occupied implements registry.Driver: whether the schema the address names
+// already holds a tenant's tables (postgres.TenantOccupied), such as those a
+// removed tenant left in place, and the schema's name. Its record of what
+// was there (before) is the schema's name, as pgSchemaPrefix and the name,
+// then what else the schema holds (postgres.TenantOccupied's list).
+func (PostgresTenants) Occupied(ctx context.Context, _, address string) (bool, string, []string, error) {
+	occupied, schema, present, err := postgres.TenantOccupied(ctx, address)
+	if err != nil {
+		return false, "", nil, err
+	}
+	where := ""
+	if schema != "" {
+		where = "schema " + schema
+	}
+	return occupied, where, append([]string{pgSchemaPrefix + schema}, present...), nil
+}
+
+// pgSchemaPrefix begins the word of PostgresTenants.Occupied's record that
+// names the schema; no object of postgres.TenantOccupied's list begins so.
+const pgSchemaPrefix = "schema:"
+
+// Discard implements registry.Driver: it drops what the failed creation of
+// the tenant id made in the schema before names, keeping what was there
+// before, and drops nothing when the address names another schema now or
+// the schema was claimed by another tenant (postgres.DiscardTenant).
+func (PostgresTenants) Discard(ctx context.Context, id, _, address string, before []string) error {
+	schema := ""
+	var present []string
+	for _, w := range before {
+		if s, ok := strings.CutPrefix(w, pgSchemaPrefix); ok {
+			schema = s
+			continue
+		}
+		present = append(present, w)
+	}
+	return postgres.DiscardTenant(ctx, address, id, schema, present)
 }
 
 // FilesPerTenant says how many connections, each a socket, one tenant's store

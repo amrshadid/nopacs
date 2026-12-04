@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -30,6 +32,7 @@ func codeWith(value string, issuer *v1.PatientIDIssuer, namespace string) func(c
 // an issuer or a namespace with another attribute, and a malformed
 // namespace, are refused.
 func TestCodeTakesTheIssuer(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	f.receiving(t)
 	ns := dimseReceiver("scanner2", "main", 11120)

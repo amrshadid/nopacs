@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The six checks every kind of imaging gets, and what a kind is.
 
 A kind is a name, the corpus files that stand for it (and the files its
@@ -195,12 +196,6 @@ def received(p, k):
 def needles_of(path):
     n = deidkit.Needles()
     n.from_file(path, os.path.basename(path))
-    # Two UID attributes are in no row of PS3.15 Table E.1-1, so no profile
-    # built from it treats them: they are not looked for, and the report
-    # lists their being kept as a weak point.
-    for form, (lab, _) in list(n.forms.items()):
-        if "CreatorVersionUID" in lab or "SOPInstanceUIDOfConcatenationSource" in lab:
-            del n.forms[form]
     return n
 
 
@@ -237,10 +232,13 @@ def deidentified(p, k):
                 if o["state"] == "archived":
                     bad.append("%s: expected held as %s%s, but archived" % (name, reason, " (%s)" % cause if cause else ""))
                 elif not h or h["reason"] != reason or (cause and got[1] != cause):
-                    bad.append("%s: expected held as %s%s, got %s" % (name, reason, " (%s)" % cause if cause else "", got or o.get("why", "missing")))
+                    bad.append("%s: expected held as %s%s, got %s" % (name, reason, " (%s)" % cause if cause else "", o.get("why", "missing")))
                 else:
                     summary.append("%s held as %s %s" % (name, reason, h["details"]))
-        p.result(label(k, 2, "de-identified at %s" % rcv), not bad, "; ".join(summary)[:400], bad)
+        # A failing line names, on the line itself, the first file's outcome:
+        # the reason it was held and the field and kind of value its detail
+        # names ({"kind": ..., "path": ...}), not only the lines under it.
+        p.result(label(k, 2, "de-identified at %s" % rcv), not bad, "; ".join(bad[:1] or summary)[:400], bad)
 
 
 # ---- 3 cataloged ----

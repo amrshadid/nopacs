@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package scrub
 
 import (
@@ -121,6 +123,9 @@ func (u *unitRun) walkStorage(store Storage, storage string) outcome {
 				"storage", storage, "records", recs.unauthenticated)
 			u.walked[tenant.TallyCorrectionUnauthenticated] += recs.unauthenticated
 		}
+	}
+	if out := u.recordUnauthenticated(storage, recs.unauthenticatedKeys); out != (outcome{}) {
+		return out
 	}
 	believed := map[string]bool{}
 	if len(first) > 0 {

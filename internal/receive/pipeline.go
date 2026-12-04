@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package receive
 
 import (
@@ -17,6 +19,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/receive/header"
 	"github.com/amrshadid/nopacs/internal/receive/incoming"
 	"github.com/amrshadid/nopacs/internal/tenant"
+	"github.com/amrshadid/nopacs/internal/tenantkey"
 )
 
 // Pipeline is one tenant's reception pipeline: it takes files from sources
@@ -40,6 +43,9 @@ type Pipeline struct {
 	seriesLocks keyedMutex
 	// deid keeps the keys and engines of de-identification (deid.go).
 	deid deid
+	// manifestKey keeps the tenant's manifest key once read
+	// (encodeManifest).
+	manifestKey tenantkey.Cache
 	// quota admits new files against the tenant's quota (quota.go).
 	quota quotaGate
 
@@ -55,8 +61,11 @@ type Pipeline struct {
 	stopWork, abort  context.CancelFunc
 	workCtx, stepCtx context.Context
 	poke             chan struct{}
-	batchStop        chan struct{}
-	running          atomic.Bool
+	// due is the earliest due time of a unit queued for later, which an
+	// idle worker's wait does not pass (idle.go).
+	due       dueTimes
+	batchStop chan struct{}
+	running   atomic.Bool
 
 	stats Stats
 	// meter measures the throughput a status reports.

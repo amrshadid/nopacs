@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package access_test
 
 import (
@@ -806,5 +808,51 @@ func TestValidatedAtEnqueue(t *testing.T) {
 	}
 	if _, batches := m.stored(); len(batches) != 0 {
 		t.Fatalf("an invalid entry reached the store: %v", batches)
+	}
+}
+
+// TestDropNoticeIsAlsoLogged guards the warning on dropped entries: when the
+// audit writer writes the entry that reports refusals or reads dropped, it
+// also logs a warning with the count, so an operator watching the log sees a
+// server that sheds audit entries without reading the audit log.
+func TestDropNoticeIsAlsoLogged(t *testing.T) {
+	m, _ := newMem(t)
+	entered := make(chan struct{}, 1)
+	release := make(chan struct{})
+	m.appendFn = func(ctx context.Context, entries []master.AuditEntry) error {
+		if isNotice(entries) {
+			return nil
+		}
+		select {
+		case entered <- struct{}{}:
+		default:
+		}
+		select {
+		case <-release:
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	var log bytes.Buffer
+	var logMu sync.Mutex
+	a, err := access.New(access.Config{Store: m, Clock: func() time.Time { return t0 }, NewID: ids("w"), RefusalQueue: 1, AuditBatch: 1,
+		AuditInterval: time.Hour, Log: slog.New(slog.NewTextHandler(lockedWriter{&logMu, &log}, nil))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = a.Close(context.Background()) })
+	refuse(t, a, 1, "m")
+	<-entered
+	refuse(t, a, 2, "m") // one queued, one dropped
+	release <- struct{}{}
+	release <- struct{}{}
+	if err := a.FlushAudit(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	logMu.Lock()
+	defer logMu.Unlock()
+	if got := log.String(); !strings.Contains(got, "dropped under load") || !strings.Contains(got, "dropped=1") {
+		t.Errorf("the log after a drop notice: %q, want a warning with dropped=1", got)
 	}
 }

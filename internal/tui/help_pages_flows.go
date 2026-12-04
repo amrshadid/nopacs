@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 // topicWebhooks is the help page of a tenant's webhooks.

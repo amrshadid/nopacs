@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package backup
 
 import (
@@ -179,7 +181,30 @@ func (r *rig) openTenant() {
 	if err := st.Migrate(r.ctx); err != nil {
 		r.t.Fatal(err)
 	}
+	r.keepUIDKey(st)
 	r.st, r.p = st, st.(tenant.Pipeline)
+}
+
+// keepUIDKey gives the tenant a UID key sealed under the rig's keys, as the
+// registry makes one at a tenant's first open, unless it keeps one: the key
+// every manifest's seal is derived from (tenantkey.Manifest), which an
+// export carries to the installation that imports the tenant.
+func (r *rig) keepUIDKey(st tenant.Store) {
+	r.t.Helper()
+	ks, ok := st.(tenant.Secrets)
+	if !ok {
+		r.t.Fatal("the tenant's database keeps no secrets")
+	}
+	if _, err := ks.TenantSecret(r.ctx, tenant.SecretUID); err == nil {
+		return
+	}
+	sealed, err := r.keys.Seal(registry.SecretContext(tenantID, tenant.SecretUID), bytes.Repeat([]byte{0x42}, 32))
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	if _, err := ks.KeepTenantSecret(r.ctx, tenant.SecretUID, sealed, time.Now()); err != nil {
+		r.t.Fatal(err)
+	}
 }
 
 // configure gives the tenant its storage, receiver, profiles and a
@@ -262,7 +287,8 @@ func (r *rig) arrive(bodies ...[]byte) {
 		r.t.Fatal(err)
 	}
 	p, err := receive.New(receive.Config{Tenant: "lab", Store: r.p, Hasher: hasher, Clock: r.clock,
-		OpenStorage:  func(context.Context, string) (blob.Store, error) { return r.storage, nil },
+		OpenStorage: func(context.Context, string) (blob.Store, error) { return r.storage, nil },
+		TenantID:    tenantID, Keys: r.keys,
 		IncomingRoot: filepath.Join(r.dataDir, "incoming"), Workers: 2, Lease: 30 * time.Second, PollInterval: time.Second,
 		BatchInterval: time.Second, RetryInterval: 5 * time.Second})
 	if err != nil {

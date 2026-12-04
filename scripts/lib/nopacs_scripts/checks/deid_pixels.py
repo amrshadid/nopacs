@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Check images a pixel rule filled, with pydicom: an outside reading.
 
 Usage: python3 -I deid-pixels.py <pairs.json>

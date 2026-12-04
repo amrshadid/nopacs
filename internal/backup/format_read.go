@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package backup
 
 import (
@@ -139,6 +141,10 @@ func (rd *reader) readHeader() (Header, error) {
 		return h, badLayout("its format is neither " + Format + " nor " + ExportFormat)
 	case h.Format == ExportFormat && h.Sections != 1:
 		return h, badLayout("a tenant's export holds one section")
+	case h.Format == ExportFormat && h.Audit == nil:
+		return h, badLayout("a tenant's export says what it found of the tenant's audit log")
+	case h.Format == Format && h.Audit != nil:
+		return h, badLayout("a backup of an installation carries no hand-off of an audit log")
 	case h.Version != FormatVersion:
 		return h, fault.New(fault.Invalid, "backup: the file's layout is version "+strconv.Itoa(h.Version)+
 			", and this version reads "+strconv.Itoa(FormatVersion))

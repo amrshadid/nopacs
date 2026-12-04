@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 syntax = "proto3";
 
 // Package nopacs.v1: what holds for the whole package (callers, roles, error
@@ -85,7 +87,8 @@ import "nopacs/v1/quarantine.proto";
 //
 // How a job ends. Done: every instance sent, with or without a warning.
 // Partial: some refused, every other one sent. Failed: some instances not
-// sent because attempts ran out. Canceled: CancelJob, or the removal of
+// sent because attempts ran out, or every instance refused and none sent
+// (reason "all refused"). Canceled: CancelJob, or the removal of
 // its sender with cancel_jobs. Each state is reached in one transaction
 // with its event (EVENT_TYPE_JOB_STEP); while a job runs, its counts are
 // reported at most once every 10 seconds (EVENT_TYPE_JOB_PROGRESS). Events
@@ -528,6 +531,10 @@ service JobService {
   // A send job and a batch send are refused to a masked key (Key.masked):
   // what leaves the archive, and for whom, is a person's choice.
   //
+  // With validate_only, a deid job is checked as it would be made and
+  // answers in preview the series, instances and bytes it would read now,
+  // making nothing; its audit entry has validate_only "true" in details.
+  //
   // Role: operator on the tenant.
   // Audit: one entry in the tenant's log, with the new job's id as its
   // object, and its kind, its sender and the path of labels of its target
@@ -782,7 +789,9 @@ service JobService {
   }
 
   // GetJobReport answers what a job found, part by part, for a kind that
-  // keeps a report: a retrieve job (RetrieveReport), study by study, what
+  // keeps a report: a send job (SendReport), which lists each replaced
+  // instance it sent with the revision its send carried, in the order of
+  // series and SOP Instance UID; and a retrieve job (RetrieveReport), study by study, what
   // the node said each study held, what it said it sent, and what arrived
   // (received, archived, duplicate, quarantined by reason, missing by
   // archived UID). A report names studies by archived UID and patients and
@@ -828,10 +837,38 @@ message GetJobReportResponse {
   oneof report {
     // A retrieve job's studies.
     RetrieveReport retrieve = 2;
+
+    // A send job's replaced instances: the revision each send carried.
+    SendReport send = 4;
   }
 
   // Pass it as page_token for the next page; empty after the last.
   string next_page_token = 3;
+}
+
+// SendReport is what a send job's sends carried of the instances that were
+// replaced: the job's counts say only that an instance was answered, and
+// this says which of its revisions the peer was given.
+message SendReport {
+  // A page of the replaced instances the job sent, in the order of their
+  // series and SOP Instance UID. An instance never replaced is not listed.
+  repeated SentRevision revisions = 1;
+}
+
+// SentRevision is the revision of one replaced instance that a send job sent.
+message SentRevision {
+  // The instance's SOP Instance UID as the tenant archives it. Empty, with
+  // withheld set, for a masked key.
+  string sop_instance_uid = 1;
+
+  // The revision the send carried: 2 or later (revision 1 is the instance
+  // as first archived, and an instance that was never replaced is not listed).
+  int32 revision = 2;
+
+  // True when the instance's UID is withheld from a masked key: the report
+  // names no place for the instance to tell whether the tenant archived it
+  // as received, so a masked key is never answered its UID.
+  bool withheld = 3;
 }
 
 // JobState is where a job is. A job goes forward only; done, partial,
@@ -866,8 +903,9 @@ enum JobState {
   // settling timed out with files still processing.
   JOB_STATE_PARTIAL = 4;
 
-  // Ended without finishing: attempts ran out with instances not sent. The
-  // job's reason says why. RetryJob sends what it did not. For an import:
+  // Ended without finishing: attempts ran out with instances not sent, or, for
+  // a send job, every instance was refused and none sent. The job's reason
+  // says why. RetryJob sends what it did not. For an import:
   // a unit's attempts ran out or its root was unavailable; what it handed
   // in still goes on to its outcome, counted.
   JOB_STATE_FAILED = 5;
@@ -1061,6 +1099,37 @@ enum DeidJobMode {
   // ("rerun|element|<tag>|<action>"), those unchanged, and the holds. No
   // value is in the answer.
   DEID_JOB_MODE_RERUN_PREVIEW = 4;
+
+  // Blank the pixels of the archived images again by the tenant's pixel
+  // templates as they are now, for an image archived before a template
+  // for its device was added or changed (PS3.15 E.3.2). Each instance is
+  // judged under the profile version the catalog records for it: when that
+  // version's pixel rule for the image fills by template, and a template
+  // fits the image by its header as archived (its device's elements, size
+  // and SOP class), the template's rectangles are filled with black in
+  // every frame, in the transfer syntax the image is stored in (a lossy
+  // one coded again, its loss taken a second time; a reversible JPEG 2000
+  // or HTJ2K codestream under a syntax that allows loss coded again without
+  // loss), and the result becomes a new revision as DEID_JOB_MODE_RERUN's
+  // do. An image whose rectangles are already black (for a lossy image,
+  // within the coding's noise: a thirty-second of the samples' range, at
+  // least 16) and one whose rule fills by no template are left as they are
+  // and write nothing. One whose rule fills by template but that no
+  // template fits writes nothing and is listed by instance with a note
+  // (JOB_FAILURE_CODE_UNDECIDED, detail "pixels_no_template"). An image stored in
+  // a syntax no coder here writes (JPEG XL lossy or JPEG recompression, a
+  // video syntax) is kept as it is and recorded as a failure by instance,
+  // with the detail
+  // "pixels_kept/<transfer syntax UID>"; one archived as received passes
+  // with a note (JOB_FAILURE_CODE_NOT_DEIDENTIFIED). profile is empty;
+  // reason is required; the job needs the admin role, and is refused to a
+  // masked key. A template is matched by the device's elements the
+  // archived header still holds: an image whose profile version removed
+  // them (its manufacturer or model) fits no template, and is left as it
+  // is. The
+  // tallies count "rerun_pixels|revised", "rerun_pixels|unchanged",
+  // "rerun_pixels|no_template" and "rerun_pixels|kept|<transfer syntax UID>".
+  DEID_JOB_MODE_RERUN_PIXELS = 5;
 }
 
 // DeidJob is a job that judges archived instances against a
@@ -1073,7 +1142,8 @@ message DeidJob {
   // For a dry run, the name of the tenant's profile whose version it runs;
   // empty runs over each instance the version the catalog records for it,
   // and passes one archived as received with a note. Empty for a check,
-  // which always verifies against the version each instance records.
+  // which always verifies against the version each instance records, and
+  // for a pixel re-run, which judges each instance under its own.
   string profile = 2;
 
   // The version of profile: 0 in CreateJob for its latest, which the job
@@ -1092,10 +1162,11 @@ message DeidJob {
   // for every series of the study; needs study_label.
   string series_label = 6;
 
-  // Why a profile is re-run over the archive (DEID_JOB_MODE_RERUN):
-  // required then, 1 to 1,000 characters; recorded with the request in the
-  // audit log. The new revisions the job writes say which job made them.
-  // Empty in every other mode.
+  // Why a profile is re-run over the archive (DEID_JOB_MODE_RERUN), or the
+  // pixels blanked again (DEID_JOB_MODE_RERUN_PIXELS): required then, 1 to
+  // 1,000 characters; recorded with the request in the audit log. The new
+  // revisions the job writes say which job made them. Empty in every other
+  // mode.
   string reason = 7;
 
   // The stable id of the patient, study or series to run over, instead of
@@ -1876,7 +1947,7 @@ message Job {
 
   // Why it is not moving, or why it ended as it did, in words for a
   // person, from a fixed set of phrases the server has, such as "sender
-  // down", "sender disabled" or "attempts ran out"; for an import job
+  // down", "sender disabled", "attempts ran out" or "all refused"; for an import job
   // also "receiver disabled", "root unavailable", "settling" (running,
   // every walk ended, some files without an outcome yet), "settling
   // timed out" (ended partial with files still processing) and "quota
@@ -2138,16 +2209,41 @@ message CreateJobRequest {
   // IDEMPOTENCY_KEY_REUSED; two requests with the key at once are each
   // answered what the first made.
   string idempotency_key = 7;
+
+  // With validate_only (AIP-163), for a deid job only (any other kind is
+  // invalid), the request makes every check the creation makes, the same
+  // errors for the same faults, and answers in preview what the job would
+  // read, creating nothing: no job, no event, and the idempotency_key is
+  // neither used nor kept. It is allowed to whoever the creation is.
+  bool validate_only = 9;
 }
 
 // CreateJobResponse is the job made.
 message CreateJobResponse {
-  // The job, queued; for a batch send, the first of its jobs.
+  // The job, queued; for a batch send, the first of its jobs. Absent with
+  // validate_only.
   Job job = 1;
 
   // For a batch send, every job made, in the order of the targets; empty
   // for any other kind.
   repeated Job jobs = 2;
+
+  // With validate_only, what the job would read now; absent otherwise.
+  JobPreview preview = 3;
+}
+
+// JobPreview is what a deid job would read, counted when asked: the
+// archived instances under its target now.
+message JobPreview {
+  // The series the target holds; 1 for a series, and the tenant's every
+  // series for a job with no target.
+  int64 series = 1;
+
+  // The instances in those series.
+  int64 instances = 2;
+
+  // The bytes of those instances' files.
+  int64 bytes = 3;
 }
 
 // GetJobRequest names a job.

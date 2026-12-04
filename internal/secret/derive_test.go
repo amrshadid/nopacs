@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package secret
 
 import (
@@ -44,6 +46,8 @@ var knownDerived = []struct {
 	{2, AuditURL, "e9b3380f45adba7bc48f91004ffe1318871bc913415726c3cd4fc049e815ec4a", ""},
 	{1, RequestFingerprint, "f753999d1d0800b3d14ec152285a85376cdeffc5a72cc5a783d107ffae56bd45", ""},
 	{2, RequestFingerprint, "38dd81435898e56faff8ba2468190c8e40a1ae3c10e8e7c164f53c235e146e1e", ""},
+	{1, RetrieveStudy, "8ec1d10d6369e65c2fad3fa69312640cd0d02a0b4d9764186c77d7fae1efd5d7", ""},
+	{2, RetrieveStudy, "cc206aa1efa90bb7825980901b64155e1c54bfcd1e84332534c95b421710faee", ""},
 }
 
 // TestFingerprintMACKnownAnswer guards that FingerprintMAC is HMAC-SHA-256
@@ -340,7 +344,7 @@ func TestPurposesNeverShareAKey(t *testing.T) {
 // version is missing), and no key at all.
 func TestDeriveRefuses(t *testing.T) {
 	keys := mustKeys(t, keyLine(1, 1))
-	for _, p := range []Purpose{0, RequestFingerprint + 1, 255} {
+	for _, p := range []Purpose{0, RetrieveStudy + 1, 255} {
 		if _, err := keys.DeriveVersion(p, 1); fault.KindOf(err) != fault.Internal {
 			t.Errorf("purpose %d: err = %v, want Internal", p, err)
 		}
@@ -400,5 +404,40 @@ func TestSignerSignatureVerifies(t *testing.T) {
 	}
 	if ed25519.Verify(s.Public(), []byte("checkpoint texT"), sig) {
 		t.Error("the signature verifies for another message")
+	}
+}
+
+// TestStudyKeyAndConfirmTokenKeyDiffer guards that a retrieve's study keys
+// are made under a key of their own: the confirm token's key and the study
+// key differ for one message, and each key is refused by the other's
+// method, so a study key never verifies as a confirm token nor the other
+// way round.
+func TestStudyKeyAndConfirmTokenKeyDiffer(t *testing.T) {
+	keys := mustKeys(t, keyLine(1, 1))
+	confirm, err := keys.Derive(ConfirmToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	study, err := keys.Derive(RetrieveStudy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	msg := []byte("nopacs/retrieve-study/v1\x00lab\x001.2.3")
+	a, err := confirm.MAC(msg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := study.StudyMAC(msg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Equal(a, b) {
+		t.Error("a study key equals the confirm token's MAC of the same message")
+	}
+	if _, err := confirm.StudyMAC(msg); fault.KindOf(err) != fault.Internal {
+		t.Errorf("the confirm key made a study key: err = %v, want Internal", err)
+	}
+	if _, err := study.MAC(msg); fault.KindOf(err) != fault.Internal {
+		t.Errorf("the study key made a confirm MAC: err = %v, want Internal", err)
 	}
 }

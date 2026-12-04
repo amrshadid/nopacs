@@ -54,6 +54,15 @@ nopacs correction delete lab1 pat-3f9a --reason "consent withdrawn"
    senders it was sent to; the jobs that would meet it; the quarantined files
    and the receptions its purge clears; the patient labels arrivals stay held
    under after the purge; and when its bytes would be purged.
+   A line "Blocked by" says what refuses the delete: a hold that covers the data
+   (release it with `nopacs hold release`), or a correction on the same data
+   that is prepared or not yet purged. After a relabel, an edit, a replace or
+   an earlier delete the old values stay for the grace period, and the delete
+   is refused (exit 5) until then. The line and the refusal name the
+   correction by id; an admin ends the wait for a committed one with
+   `nopacs correction purge lab1 <id>`, or the delete is made when its grace
+   period ends. A correction that is only prepared, or an undone edit whose new
+   revisions are not yet swept, is waited for.
 2. **The confirmation.** Without `--yes` it asks for the target to be typed
    again; with no terminal it deletes nothing and exits 2.
 3. **The delete.** It carries the preview's token, a value only this server
@@ -335,7 +344,7 @@ would decide is judged as if every value had a code, and a judge that cannot
 decide refuses the edit.
 
 The preview says so before anything is written: it judges the first instance
-of each profile version among the target's, and a refusal is a `Warning:` line
+of each profile version among the target's, and a refusal is a `Refused:` line
 (the API's `warnings`) naming the attribute, the profile version and its rule,
 never the value. `nopacs correction edit` then stops with exit 5 and makes no
 edit; an edit the server abandons anyway (the target changed after the preview,

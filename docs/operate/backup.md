@@ -462,8 +462,11 @@ server then:
 
 1. makes the tenant **moved**: its reads are served while the storages' owner
    records still name this installation, every change is refused
-   (FAILED_PRECONDITION, reason `TENANT_MOVED`), and its receivers refuse new
-   files;
+   (FAILED_PRECONDITION, reason `TENANT_MOVED`), and its receivers stop
+   listening within 5 seconds, freeing their ports for the target: a modality
+   that sends then is refused at connection, not asked to retry, and `nopacs
+   receiver list` shows each receiver down with "the tenant was handed to
+   another installation by an export";
 2. **drains** it: the reception pipeline stops (what it holds is archived or
    left in the incoming area with its place kept) and the background work of
    corrections finishes the step it is at. The drain waits up to 90 seconds;
@@ -504,10 +507,36 @@ storages ready:
   tenant afterwards.
 
 ```sh
-nopacs-server tenant import lab1.export --transfer-key lab1.key --data-dir /var/lib/nopacs
+nopacs-server tenant import lab1.export --transfer-key lab1.key --source-audit-key <fingerprint> --data-dir /var/lib/nopacs
 ```
 
-The flags are `--transfer-key` (required), `--master-env`, `--db-env` (the
+The transfer key opens the file but says nothing of who made it. The source
+signs the whole export with its newest audit key, and the import needs that
+key's fingerprint, learned from the source itself: `nopacs tenant export`
+prints it ("Signed with") and the import line carrying it, and on the source
+`nopacs audit public-key | openssl pkey -pubin -outform DER | sha256sum` gives
+the same value. A match proves the file is, row for row, what the source
+exported; a file signed by another key, or changed after the export, is
+refused before anything is written. `--unverified-source` imports without it,
+checking the file only against itself; the import's audit entry and output say
+so, and so does the hand-off's marker in the tenant's own audit log
+(`source_verified` false, `source_key` empty; with the fingerprint, true and
+the fingerprint). The export's audit entry
+records `audit_to_seq`, `audit_digest`, `audit_key` and `section_sha256`, and
+the import's entry records the same values from the source side.
+
+The tenant's values of the settings an installation decides for its tenants
+(`receiver.ports`, the quotas, `deid.pixel-limit` and every other setting only
+an installation's admin sets) are dropped: where a tenant's data may go and what
+it may hold is the importing installation's decision. Each is named in the
+output and in the import's audit entry; set them again with `nopacs setting set
+NAME VALUE --tenant NAME`. A setting this version does not know (one from a
+later version) is dropped the same way, so it never takes effect unseen after an
+upgrade. An export whose source installation id is not a valid id is refused
+before anything is written.
+
+The flags are `--transfer-key` (required), `--source-audit-key` (required
+unless `--unverified-source`), `--unverified-source`, `--master-env`, `--db-env` (the
 variable holding the address of an *empty* Postgres schema to load the tenant
 into; without it the tenant is SQLite in the data directory), `--scratch-schema`
 (for a Postgres tenant's catalog) and `--take-over`.
@@ -523,7 +552,10 @@ written if that fails. Then:
   past the export's**. The source, at its next check of the records (within 30
   seconds if it is running, at once when it starts), fences the tenant: it
   writes nothing beside the target and serves none of the tenant's data;
-- every correction record is **written again under the target's key**;
+- every correction record and hold record is **written again under the target's
+  key**, so a rebuild or restore here verifies them. The tenant's manifests need
+  no rewrite: their seal comes from the tenant's own UID key, which moves with
+  the export;
 - the catalog is rebuilt from the storages and a new event history begins;
 - the tenant is registered last, with an audit entry, so a tenant the server
   opens was taken over whole.
@@ -533,6 +565,10 @@ owner record names an installation other than the source, or a later generation
 than the export's, is refused unless `--take-over` is given. An import stopped half
 way leaves the tenant's database, named in the message, and no tenant: remove that
 database and run the import again.
+
+A tenant's manifests verify wherever the tenant's UID key is held: after a
+restore with the same key file, and after an export and import into another
+installation. A manifest's seal covers its series' metadata file as well: a rebuild or restore leaves out, and logs naming the file, a series whose metadata file is not the one its manifest was sealed beside.
 
 Then start the target's server and give its keys grants on the tenant.
 
@@ -555,7 +591,10 @@ Reclaim takes each owner record **one generation further** before the tenant
 writes again. So the earlier export can no longer be imported: its generation is
 older than the storages' now, and an import of it is refused unless `--take-over`
 is given. Export again if the move is still wanted. A tenant already ready is
-answered as it stands.
+answered as it stands. Once the tenant is ready again its receivers start
+listening within 5 seconds, unless the target has since taken their ports on
+the same machine; then the receiver shows down with "the port is taken by
+another program".
 
 ### Fenced
 
@@ -569,7 +608,10 @@ metadata, files (download, DICOMweb, `ReadFiles`), settings, audit or events as
 well as a change, is refused as FAILED_PRECONDITION with a message that begins
 `TENANT_FENCED` and names the storage and the installation that owns it. Only
 its state and reason stay visible (`nopacs tenant show`, `tenant list`,
-`nopacs tenant status`). No other tenant is affected.
+`nopacs tenant status`). No other tenant is affected. Its receivers do not
+listen: their ports are free, a modality is refused at connection, and each
+receiver shows down with "the tenant is fenced: another installation owns one
+of its storages", also when the server starts while the tenant is fenced.
 
 Why reads stop too: once another installation owns the storage, a delete, a
 relabel or a replace made there never reaches this installation's catalog.
@@ -586,7 +628,8 @@ state is `fenced` and the reason names the storage and why. What to do:
 
 - after a move you made, nothing: the tenant is the target's now. Remove it here
   when you are sure (`nopacs tenant delete NAME --yes` unregisters it; its
-  database and files stay where they are);
+  database and files stay where they are; see "Using a deleted tenant's
+  name again" below);
 - if you did not expect it, find out which installation wrote the owner record
   before anything else writes that storage. `nopacs tenant reclaim` refuses a
   tenant whose record names another installation, so it cannot be used to
@@ -599,10 +642,11 @@ state is `fenced` and the reason names the storage and why. What to do:
   the next check. Taking an owner record is conditional (above), so two cannot
   both take it; a write that does not go through the owner record is not held
   to it.
-- **The audit chain is not verified across a move.** The tenant's audit log and
-  its checkpoints travel inside its database, but the target does not check them
-  against the source's audit public key; the import's own entry is in the
-  target's installation log.
+- **The audit log is sealed again on the target.** The export verifies it where
+  its key is and refuses a log that does not verify; the import keeps every entry
+  and seals them under the target's key, so the target verifies the log with its
+  own keys. The source's last checkpoint (seq and digest) is in the import's
+  entry in the target's installation log.
 - **Keys and grants do not travel.** The target needs its own keys and grants for
   the tenant.
 - **The source serves reads with what it had until the import is seen.** On the
@@ -648,3 +692,18 @@ state is `fenced` and the reason names the storage and why. What to do:
   moment's files.
 - **Storages are not part of a backup.** What a backup cannot bring back, the
   storages' own backups must.
+
+## Using a deleted tenant's name again
+
+Deleting a tenant unregisters it and deletes nothing: its database, its
+incoming area (`incoming/<name>`) and its TLS directory (`tls/<name>`) stay.
+A deleted tenant comes back only by restoring the installation's backup. A
+new tenant of the same name, or an import of one (`nopacs-server tenant
+import`), is refused with TENANT_DATA_LEFT while any of those hold data. To
+use the name again and keep the old data, move it aside: for SQLite the file
+`tenants/<name>.db` with its `-wal` and `-shm` files; for Postgres its
+tables, or give the new tenant another schema; and the two directories.
+Never move aside a schema another tenant or the master uses. TLS files can
+be moved back once the new tenant is made, to give it the old credentials on
+purpose. An import refuses an export made by the same installation, and a
+deleted tenant cannot be exported, so neither is a way back.

@@ -1,8 +1,12 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/hex"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -101,12 +105,25 @@ Needs the admin role on the installation.`,
 			if a.opts.json {
 				return a.write(func(w io.Writer) error { return output.JSONMessage(w, sum) })
 			}
+			// The export is signed with the installation's newest audit key,
+			// the one the server names current; the import checks the file
+			// against that key's fingerprint, so it is printed here, from the
+			// source. A key rotated between the export and this read gives a
+			// fingerprint the import refuses, never one it wrongly accepts.
+			signer := "not read: learn it here with nopacs audit public-key | openssl pkey -pubin -outform DER | sha256sum"
+			importKey := "<the fingerprint above>"
+			if fp, err := currentAuditKeyFingerprint(ctx, c); err == nil {
+				signer, importKey = fp+" (SHA-256 of the audit public key; nopacs audit public-key shows the same key)", fp
+			} else {
+				signer = "not read (" + fault.Message(err) + "); learn it here with nopacs audit public-key | openssl pkey -pubin -outform DER | sha256sum"
+			}
 			return a.write(func(w io.Writer) error {
 				return output.Details(w, a.style(), []output.Pair{
 					{Label: "Tenant", Value: args[0] + " moved: read only here until an import takes it over, or nopacs tenant reclaim takes it back"},
 					{Label: "Export", Value: fmt.Sprintf("%s: %s, SHA-256 %s", out, output.Human(sum.GetSizeBytes()), hex.EncodeToString(sum.GetSha256()))},
 					{Label: "Transfer key", Value: keyOut + " (readable by you alone; send it apart from the export)"},
-					{Label: "Import with", Value: "nopacs-server tenant import " + out + " --transfer-key " + keyOut + " --data-dir <the other installation's>"},
+					{Label: "Signed with", Value: signer},
+					{Label: "Import with", Value: "nopacs-server tenant import " + out + " --transfer-key " + keyOut + " --source-audit-key " + importKey + " --data-dir <the other installation's>"},
 				})
 			})
 		}),
@@ -116,6 +133,32 @@ Needs the admin role on the installation.`,
 	_ = cmd.MarkFlagFilename("out")
 	_ = cmd.MarkFlagFilename("key-out")
 	return cmd
+}
+
+// currentAuditKeyFingerprint returns the SHA-256, hex, of the
+// installation's current audit public key in DER (RFC 8410
+// SubjectPublicKeyInfo, the bytes its PEM wraps): what
+// `nopacs audit public-key | openssl pkey -pubin -outform DER | sha256sum`
+// prints, and what the import's --source-audit-key takes.
+func currentAuditKeyFingerprint(ctx context.Context, c *client.Client) (string, error) {
+	res, err := client.Call(ctx, c, "audit public-key", func(ctx context.Context) (*v1.GetAuditPublicKeyResponse, error) {
+		return c.AuditSeal.GetAuditPublicKey(ctx, &v1.GetAuditPublicKeyRequest{})
+	})
+	if err != nil {
+		return "", err
+	}
+	for _, k := range res.GetPublicKeys() {
+		if !k.GetCurrent() {
+			continue
+		}
+		block, _ := pem.Decode([]byte(k.GetPublicKeyPem()))
+		if block == nil || block.Type != "PUBLIC KEY" {
+			return "", fault.New(fault.Invalid, "the server's current audit public key is not a PEM public key")
+		}
+		sum := sha256.Sum256(block.Bytes)
+		return hex.EncodeToString(sum[:]), nil
+	}
+	return "", fault.New(fault.NotFound, "the server names no current audit public key")
 }
 
 // exportTenantTo streams an export of the tenant name to w and returns its

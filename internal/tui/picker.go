@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -39,6 +41,10 @@ type pickerOpts struct {
 	// used, after it passes typed: a key's id on a tenant whose keys the
 	// caller may not list. The server decides whether it names a thing.
 	typed func(text string) error
+	// always makes the picker ask narrow for every text typed even when the
+	// list is whole: the list shows the common choices and narrow reaches the
+	// rest (a profile's older versions).
+	always bool
 	// narrow, when set, asks the server for the choices that start with the
 	// text typed, for a list that was cut.
 	narrow func(ctx context.Context, cl *client.Client, prefix string) ([]pickItem, bool, error)
@@ -146,6 +152,10 @@ type pickerScreen struct {
 	// narrows a cut list.
 	all, items []pickItem
 	opts       pickerOpts
+	// wasCut is whether the list the field was opened with was cut: it keeps
+	// asking the server for each typed prefix (and falls back to all when the
+	// text is cleared) even after one answer was whole.
+	wasCut bool
 	// shown are the indices into items that match the filter, in order.
 	shown  []int
 	cursor int
@@ -276,13 +286,13 @@ func (p pickerScreen) refilter() pickerScreen {
 // when the list was cut and the field knows how to ask; it goes back to the
 // list read first when the text is cleared.
 func (p *pickerScreen) narrowCmd(c *ctx) tea.Cmd {
-	if !p.opts.cut || p.opts.narrow == nil || p.secretTyped() {
+	if !p.wasCut || p.opts.narrow == nil || p.secretTyped() {
 		return nil
 	}
 	p.narrowGen++
 	prefix := strings.TrimSpace(p.filter.value())
 	if prefix == "" {
-		p.items = p.all
+		p.items, p.opts.cut = p.all, p.wasCut && !p.opts.always
 		return nil
 	}
 	cl, gen, narrow := c.client, p.narrowGen, p.opts.narrow
@@ -436,6 +446,8 @@ func (p pickerScreen) view(c *ctx) []string {
 func (p pickerScreen) countText() string {
 	t := num(int64(len(p.shown))) + " of " + num(int64(len(p.items))) + " shown"
 	switch {
+	case p.opts.always && p.opts.narrow != nil:
+		t = "the common choices; type more to find others · " + t
 	case p.opts.cut && p.opts.narrow != nil:
 		t = "first " + num(choiceMost) + "; type to narrow · " + t
 	case p.opts.cut:

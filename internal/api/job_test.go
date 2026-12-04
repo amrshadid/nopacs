@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -186,8 +188,8 @@ func testListJobs(t *testing.T) {
 		{name: "a negative page size", as: f.lab1Reader, call: list(&v1.ListJobsRequest{PageSize: -1}), code: connect.CodeInvalidArgument, msg: "page_size"},
 		{name: "every job, newest first", as: f.lab1Reader, call: list(&v1.ListJobsRequest{}), check: want(third.GetId(), second.GetId(), first.GetId()),
 			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, object: "-"}},
-		{name: "by state", as: f.lab1Reader, call: list(&v1.ListJobsRequest{States: []v1.JobState{v1.JobState_JOB_STATE_PARTIAL}}), check: want(first.GetId()),
-			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, details: map[string]string{"states": "JOB_STATE_PARTIAL"}}},
+		{name: "by state", as: f.lab1Reader, call: list(&v1.ListJobsRequest{States: []v1.JobState{v1.JobState_JOB_STATE_FAILED}}), check: want(first.GetId()),
+			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, details: map[string]string{"states": "JOB_STATE_FAILED"}}},
 		{name: "in progress", as: f.lab1Reader, call: list(&v1.ListJobsRequest{InProgress: true}), check: want(third.GetId(), second.GetId()),
 			audit: &wantAudit{log: "lab1", outcome: master.OutcomeDone, details: map[string]string{"in_progress": "true"}}},
 		{name: "in progress and ended is nothing", as: f.lab1Reader, call: list(&v1.ListJobsRequest{InProgress: true, States: []v1.JobState{v1.JobState_JOB_STATE_DONE}}), check: want()},
@@ -280,7 +282,7 @@ func testRetryJob(t *testing.T) {
 			check: func(t *testing.T, o outcome) {
 				r := o.res.(*v1.RetryJobResponse)
 				if r.GetJob().GetId() != partial.GetId() || r.GetJob().GetRetryJob() != r.GetRetry().GetId() || r.GetRetry().GetRetryOf() != partial.GetId() ||
-					r.GetRetry().GetState() != v1.JobState_JOB_STATE_QUEUED || r.GetJob().GetState() != v1.JobState_JOB_STATE_PARTIAL ||
+					r.GetRetry().GetState() != v1.JobState_JOB_STATE_QUEUED || r.GetJob().GetState() != v1.JobState_JOB_STATE_FAILED || r.GetJob().GetReason() != "all refused" ||
 					r.GetRetry().GetSend().GetSender() != "pacs" || r.GetRetry().GetSend().GetPatientLabel() != patient {
 					t.Errorf("%v", r)
 				}
@@ -377,6 +379,7 @@ func testListJobFailures(t *testing.T) {
 // jobs changed, so a worker takes the work at once and not at its next
 // look.
 func TestJobChangesWakeTheSenders(t *testing.T) {
+	t.Parallel()
 	d := newJobData(t)
 	sending := d.f.sending()
 	j := d.makeJob(t, "pacs", d.study.GetPatientLabel())

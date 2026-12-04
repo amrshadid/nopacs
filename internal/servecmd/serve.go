@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package servecmd
 
 import (
@@ -360,6 +362,7 @@ func open(ctx context.Context, opts Options, f serveFlags, dir, keyPath string, 
 			return tenantNetworks(ctx, t)
 		},
 		ExpiryWarning: values.KeyExpiryWarning,
+		DurableReads:  values.AuditReadsDurable,
 		// Download links are signed with a key derived from the key file.
 		Keys: keys,
 	})

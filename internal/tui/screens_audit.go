@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -182,7 +184,7 @@ func auditEmpty(f auditFilter, more bool) string {
 		what += " yet; move down to read further"
 	}
 	if f.view != viewEverything {
-		what += "; s shows " + f.view.next().name()
+		what += "; tab, then show " + f.view.next().name()
 	}
 	return what
 }
@@ -284,7 +286,18 @@ func newAuditFilterFlow(c *ctx, listID int, cur auditFilter) tea.Cmd {
 		want = choiceWant{tenantKeys: true}
 	}
 	return withChoices(c, tenant, "Filter the audit log", "nopacs audit list"+auditScopeFlag(cur.scope)+" --key-id KEY --outcome OUTCOME", want,
-		func(c *ctx, set choiceSet) screen { return newAuditFilter(c, listID, cur, set.picks[pickKey]) })
+		func(c *ctx, set choiceSet) screen {
+			f := newAuditFilter(c, listID, cur, set.picks[pickKey])
+			if want.allKeys {
+				// Every key was asked for, so a long list is cut and narrows by
+				// the server's id prefix.
+				ff := f.(formScreen)
+				ff.fields[1].pick.cut = set.cut[pickKey]
+				ff.fields[1].pick.narrow = keyNarrow(set.picks[pickKey], c.loc)
+				return ff
+			}
+			return f
+		})
 }
 
 // newAuditFilter makes the form that asks which outcome and which key's entries
@@ -365,6 +378,9 @@ func newSealVerify(c *ctx, scope *v1.Scope) (screen, tea.Cmd) {
 	d.actions = []action{{key: "c", help: "checkpoints", group: "Open", do: func(c *ctx, _ screen, _ any) tea.Cmd {
 		s, cmd := newCheckpointList(c, scope)
 		return push(s, cmd)
+	}}, {key: "v", help: "verify again", group: "Open", do: func(c *ctx, self screen, _ any) tea.Cmd {
+		id := self.sid()
+		return func() tea.Msg { return deliverMsg{to: id, msg: reloadMsg{}} }
 	}}}
 	s := sealScreen{detailScreen: d, scope: scope, running: true}
 	return s, verifySealPage(c, s.id, scope, 0)
@@ -418,7 +434,7 @@ func (s sealScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 	case reloadMsg:
 		return s.restart(c)
 	case tea.KeyPressMsg:
-		if k := m.String(); k == "ctrl+r" || (k == "v" && !s.running) {
+		if k := m.String(); k == "ctrl+r" {
 			return s.restart(c)
 		}
 	}
@@ -450,9 +466,9 @@ func (s sealScreen) view(c *ctx) []string {
 	state, note := "verifying", "esc stops it; what is checked so far is counted below"
 	switch {
 	case s.failed != nil:
-		state, note = "failed: "+clean(s.failed.Error()), "this is no verdict on the whole log: ctrl+r or v starts it again from the first entry"
+		state, note = "failed: "+clean(s.failed.Error()), "this is no verdict on the whole log: ctrl+r or choosing verify again starts it again from the first entry"
 	case s.stopped:
-		state, note = "stopped", "this is no verdict on the whole log: ctrl+r or v starts it again from the first entry"
+		state, note = "stopped", "this is no verdict on the whole log: ctrl+r or choosing verify again starts it again from the first entry"
 	}
 	problems := "none so far"
 	if n := len(total.GetProblems()); n > 0 {
@@ -473,5 +489,5 @@ func (s sealScreen) keys() []keyHelp {
 	if s.running {
 		return []keyHelp{{"esc", "stop"}}
 	}
-	return append([]keyHelp{{"v", "verify again"}}, s.detailScreen.keys()...)
+	return append([]keyHelp{{"ctrl+r", "verify again"}}, s.detailScreen.keys()...)
 }

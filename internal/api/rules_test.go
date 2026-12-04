@@ -1,6 +1,9 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -26,9 +29,19 @@ func TestRecreatedTenantIsNotTheCheckedOne(t *testing.T) {
 	e.tenant("lab1")
 	admin, _ := e.key(e.onTenant("lab1", master.RoleAdmin))
 	recreate := func() {
-		if _, err := e.registry.Remove(ctx, "lab1", e.setupEntry(), master.LocalOperator()); err != nil {
+		removed, err := e.registry.Remove(ctx, "lab1", e.setupEntry(), master.LocalOperator())
+		if err != nil {
 			t.Error(err)
 			return
+		}
+		// The removed tenant's file is moved aside, as an operator must
+		// before a tenant of the same name is created again.
+		aside := removed.Location + ".kept-" + e.newID()
+		for _, suffix := range []string{"", "-wal", "-shm"} {
+			if err := os.Rename(removed.Location+suffix, aside+suffix); err != nil && !os.IsNotExist(err) {
+				t.Error(err)
+				return
+			}
 		}
 		nt := registry.NewTenant{ID: e.newID(), Name: "lab1", Driver: "sqlite"}
 		entry := e.setupEntry()
@@ -110,6 +123,7 @@ func TestReadyTenantHasNoReason(t *testing.T) {
 // lifetime, a value's length and the rule for a name must be those of the
 // access package and the master, or a value one accepts the other refuses.
 func TestSettingsLimitsAreTheMasters(t *testing.T) {
+	t.Parallel()
 	if settings.MaxKeyLifetime != access.MaxKeyLifetime {
 		t.Errorf("settings.MaxKeyLifetime %v, access.MaxKeyLifetime %v", settings.MaxKeyLifetime, access.MaxKeyLifetime)
 	}

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 // The topics of the worklist, of the installation's own events and of
@@ -17,8 +19,8 @@ func pagesFeeds() map[topic]helpPage {
 			name: "worklist",
 			what: []string{
 				"The worklist is the procedure steps scheduled on the tenant's modalities. A platform writes each step as its order is placed; a DICOM receiver whose worklist block lists the modality answers it by Modality Worklist C-FIND, so the scanner shows the patient and the exam without anyone typing them.",
-				"A step holds the order's values as its system holds them, never de-identified, since the modality writes them into its images. So this list shows only the step's id, status, modality and stations, whether its study arrived, and, to an operator whose key is not masked, when it was made and when it leaves. v shows one step's values to such an operator, behind a warning, and the read is audited.",
-				"How to schedule a modality and know when its study is complete: (1) on the screen of the receiver the modality talks to, W: mark worklist queries and MPPS, and list the modality as a caller with its stations, TITLE@CIDR=STATION; (2) here, a and the exam's patient, modality, station and start, or J and the step's DICOM JSON, or the platform's own call; (3) the modality queries, performs the step and reports it by MPPS: the status moves to in progress, then completed; (4) the study's arrivals (i on a study) show the MPPS's instances arriving, and the event study-completed says the study is whole, which a webhook can deliver.",
+				"A step holds the order's values as its system holds them, never de-identified, since the modality writes them into its images. So this list shows only the step's id, status, modality and stations, whether its study arrived, and, to an operator whose key is not masked, when it was made and when it leaves. choosing values shows one step's values to such an operator, behind a warning, and the read is audited.",
+				"How to schedule a modality and know when its study is complete: (1) on the screen of the receiver the modality talks to, choose worklist: mark worklist queries and MPPS, and list the modality as a caller with its stations, TITLE@CIDR=STATION; (2) here, a and the exam's patient, modality, station and start, or tab then the DICOM JSON form with the step's DICOM JSON, or the platform's own call; (3) the modality queries, performs the step and reports it by MPPS: the status moves to in progress, then completed; (4) the study's arrivals (i on a study) show the MPPS's instances arriving, and the event study-completed says the study is whole, which a webhook can deliver.",
 				"A step is removed with its values worklist.keep after its study arrives, its MPPS ends or it is canceled, or worklist.expire after its scheduled start when it was never performed. The list follows the tenant's events, so a status moves as the modality reports.",
 			},
 			keys: []keyHelp{
@@ -44,7 +46,7 @@ func pagesFeeds() map[topic]helpPage {
 			name: "installation events",
 			what: []string{
 				"The installation's own feed, as it happens: a key made, revoked, renewed, extended, suspended, blocked or expiring; a grant set or removed; a tenant made, removed or its state changed; and every change of configuration, the installation's and each tenant's (receivers, senders, storages, nodes, webhooks, routes, retention rules, profiles, settings), naming the tenant.",
-				"Each line names ids, the acting key and the audit entry that records the change, never a key's value. Only an admin on the installation follows it. f shows one kind of event at a time; enter opens the audit log where the entry is, the acting key's changes, so who did what is one key away.",
+				"Each line names ids, the acting key and the audit entry that records the change, never a key's value. Only an admin on the installation follows it. Choosing kind shown (tab) shows one kind of event at a time; enter opens the audit log where the entry is, the acting key's changes, so who did what is one key away.",
 			},
 			keys: []keyHelp{
 				{"f", "steps the kind shown: every kind, keys, grants, tenants, configuration; changes nothing"},

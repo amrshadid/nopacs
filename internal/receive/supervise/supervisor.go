@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package supervise
 
 import (
@@ -98,6 +100,10 @@ type ListenerSpec struct {
 	Refusal func() tenant.AssociationFailure
 	// Report is told of each caller turned away; it never blocks.
 	Report func(failure tenant.AssociationFailure, caller tenant.GroupCaller)
+	// Refused is told of each caller turned away because none of a
+	// service's rules lists it, with that service, for the receiver's
+	// record of refused callers (RefusedLately); it never blocks.
+	Refused func(service tenant.RefusedService, caller tenant.GroupCaller)
 }
 
 // NewListener makes a listener; it does not start it.
@@ -215,6 +221,9 @@ type Supervisor struct {
 	// on the API's path.
 	healthMu sync.RWMutex
 	health   map[healthKey]healthEntry
+	// refused is each receiver's caller turned away most recently for not
+	// being listed (RefusedLately).
+	refused refusals
 
 	poke chan struct{}
 	stop chan struct{}
@@ -413,6 +422,7 @@ func (s *Supervisor) syncTenants() {
 	for n, t := range s.tenants {
 		if !want[n] {
 			delete(s.tenants, n)
+			s.refused.forget(n)
 			t.retire()
 		}
 	}

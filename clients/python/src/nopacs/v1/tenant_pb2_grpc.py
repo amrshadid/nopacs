@@ -95,10 +95,15 @@ class TenantServiceServicer:
         Audit: one entry in the installation's log, with the tenant's name and
         its database type in details; never its database address.
         Errors: unauthenticated, permission denied, invalid, conflict (a tenant
-        with that name exists), precondition (also IDEMPOTENCY_KEY_REUSED: the
-        idempotency_key was given with another request within the last day),
-        unavailable (the master database or the tenant's database does not
-        answer).
+        with that name exists), precondition (TENANT_DATA_LEFT: the tenant's
+        database location already holds a tenant's database, such as the file a
+        removed tenant of that name left, or its incoming area or TLS directory
+        holds files left there, and the message names the place; also
+        IDEMPOTENCY_KEY_REUSED: the idempotency_key was given with another
+        request within the last day), unavailable (the master database or the
+        tenant's database does not answer). A creation that fails after its
+        database was opened removes what it made there, so the name is free
+        again.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -108,7 +113,8 @@ class TenantServiceServicer:
         """GetTenant answers one tenant, whatever its state: its registration from
         the master, its state from the server's current view, and what it holds
         against its storage quota (Tenant.quota), read from its database when
-        that answers and left out when it does not.
+        that answers and left out when it does not. It also answers the
+        installation's server.public-url, for the address a peer is given.
 
         Role: reader on that tenant, or reader on the installation.
         Audit: one entry in the installation's log, with the tenant's name.
@@ -141,7 +147,10 @@ class TenantServiceServicer:
     def DeleteTenant(self, request, context):
         """DeleteTenant unregisters a tenant. It touches nothing in the tenant's
         database: the SQLite file or the Postgres tables stay where they are,
-        and the answer says where. It works whatever the tenant's state, also
+        and the answer says where. The tenant comes back only by restoring the
+        installation's backup; a tenant of the same name cannot be created while
+        its data, incoming files or TLS files are there. It works whatever the
+        tenant's state, also
         when its database is gone. The tenant's name is sent twice, and the
         request is refused as invalid when the two differ, so a mistyped or
         misbound name cannot remove the wrong tenant. A repeated call finds no

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """A real NoPACs server on a temporary installation, for the tests to call.
 
 The binary is built from this repository (static, as the release is) and

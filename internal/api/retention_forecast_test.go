@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -46,6 +48,7 @@ func chosenDispose(rule, confirm string, validate bool, studies ...*v1.ChosenStu
 // labels is invalid, and the token of a preview of the whole rule is
 // refused for a disposal of a study chosen.
 func TestDisposeChosenStudies(t *testing.T) {
+	t.Parallel()
 	c := newCorrectionArchive(t)
 	mustAddRule(t, c.env, &v1.RetentionRule{Name: "trial7", DisposeAfter: days(1)})
 	c.advance(31 * 24 * time.Hour)
@@ -110,6 +113,7 @@ func TestDisposeChosenStudies(t *testing.T) {
 // NOT_DUE, in the message and as the error's reason, so a client tells it
 // from the disposal's other preconditions without reading the message.
 func TestDisposeChosenNotDue(t *testing.T) {
+	t.Parallel()
 	c := newCorrectionArchive(t)
 	mustAddRule(t, c.env, &v1.RetentionRule{Name: "trial7", DisposeAfter: days(365)})
 	c.advance(31 * 24 * time.Hour)
@@ -131,6 +135,7 @@ func TestDisposeChosenNotDue(t *testing.T) {
 // audited with validate_only; the same changes made after store what the
 // preview said is due now.
 func TestRetentionRulePreviewSavesNothing(t *testing.T) {
+	t.Parallel()
 	c := newCorrectionArchive(t)
 	mustAddRule(t, c.env, &v1.RetentionRule{Name: "keep", KeepAtLeast: days(1)})
 	c.advance(31 * 24 * time.Hour)
@@ -198,6 +203,7 @@ func TestRetentionRulePreviewSavesNothing(t *testing.T) {
 // then, though none is due now, and the retention status answers the next
 // daily pass a day after the last, absent before the first.
 func TestDueBeforeAndNextPass(t *testing.T) {
+	t.Parallel()
 	c := newCorrectionArchive(t)
 	mustAddRule(t, c.env, &v1.RetentionRule{Name: "trial7", DisposeAfter: days(60)})
 	list := func(before *timestamppb.Timestamp) []*v1.DueStudy {

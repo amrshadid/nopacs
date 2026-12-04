@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -531,7 +533,7 @@ func queryActions(c *ctx, q *queryState) []action {
 				if len(uids) == 0 {
 					r, ok := ref.(queryRow)
 					if !ok || r.uid == "" {
-						return say("mark the studies to pull in with x, then press R")
+						return say("mark the studies to pull in with x, then tab and choose retrieve")
 					}
 					uids = []string{r.uid}
 				}

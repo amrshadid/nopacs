@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli_test
 
 import (
@@ -158,10 +160,15 @@ func TestSeriesShow(t *testing.T) {
 	r.fake.AddSeries("lab1", &v1.Series{PatientLabel: "pat-c", StudyLabel: "stu-1", Label: "ser-1", InstanceCount: 2, ArchiveTime: timestamppb.New(fixedNow)}, inst("1.9.1", 10), big)
 
 	expect(t, r.run("series", "show", "lab1", "pat-a/stu-1/ser-1"), 0,
-		"Patient:              pat-a\nStudy:                stu-1\nSeries:               ser-1\nID:                   -\nStudy id (archive):   -\nPatient id (archive): -\n"+
-			"Series UID:           1.2.3.1\nModality:             MR\nSeries number:        7\n"+
-			"Description:          T1 axial\nInstances:            2\nSize:                 2.0 KiB\nStorage:              main\nManifest SHA-256:     "+strings.Repeat("ab", 32)+"\n"+
-			"Receiver:             scanner1\nArchived:             2026-11-17 05:00:00 +03:00\nUpdated:              2026-11-17 06:00:00 +03:00\n", "")
+		"Patient:          pat-a\nStudy:            stu-1\nSeries:           ser-1\n"+
+			"Series UID:       1.2.3.1\nModality:         MR\nSeries number:    7\n"+
+			"Description:      T1 axial\nInstances:        2\nSize:             2.0 KiB\nStorage:          main\nManifest SHA-256: "+strings.Repeat("ab", 32)+"\n"+
+			"Receiver:         scanner1\nArchived:         2026-11-17 05:00:00 +03:00\nUpdated:          2026-11-17 06:00:00 +03:00\n", "")
+	// The archive's ids are for a script; a person's page names labels, and
+	// --verbose adds the ids.
+	if res := r.run("series", "show", "lab1", "pat-a/stu-1/ser-1", "--verbose"); res.code != 0 || !strings.Contains(res.stdout, "ID:                   -\nStudy id (archive):   -\nPatient id (archive): -\n") {
+		t.Errorf("series show --verbose lacks the archive ids:\n%s", res.stdout)
+	}
 	res := r.run("series", "show", "lab1", "pat-a/stu-1/ser-1", "--metadata")
 	table := "KEYWORD   TAG          VR  VALUE\nModality  (0008,0060)  CS  MR\n"
 	want := "\nInstance 1.2.3.1.1 (transfer syntax Explicit VR Little Endian (1.2.840.10008.1.2.1))\n" + table +
@@ -174,7 +181,7 @@ func TestSeriesShow(t *testing.T) {
 	}
 	r.fake.AddSeries("lab1", &v1.Series{PatientLabel: "pat-d", StudyLabel: "stu-1", Label: "ser-1", Id: "ser_aaaaaaaaaaaaaaaa",
 		StudyId: "stu_bbbbbbbbbbbbbbbb", PatientId: "pat_cccccccccccccccc", InstanceCount: 1, ArchiveTime: timestamppb.New(fixedNow)}, inst("1.9.2", 10))
-	if res := r.run("series", "show", "lab1", "ser_aaaaaaaaaaaaaaaa", "--metadata"); res.code != 0 || !strings.Contains(res.stdout, "Series:               ser-1\n"+
+	if res := r.run("series", "show", "lab1", "ser_aaaaaaaaaaaaaaaa", "--metadata", "--verbose"); res.code != 0 || !strings.Contains(res.stdout, "Series:               ser-1\n"+
 		"ID:                   ser_aaaaaaaaaaaaaaaa\nStudy id (archive):   stu_bbbbbbbbbbbbbbbb\nPatient id (archive): pat_cccccccccccccccc\n") ||
 		!strings.Contains(res.stdout, "Instance 1.9.2 ") {
 		t.Errorf("a series named by its id: %d\n%s\n%s", res.code, res.stdout, res.stderr)

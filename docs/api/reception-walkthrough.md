@@ -159,7 +159,7 @@ What the answer shows:
   that de-identifies) gets readable labels
   that are exactly as identifying as the patient's identifier.
 - `dimse.sopClasses` and `dimse.transferSyntaxes` empty: the server's default
-  sets, every Storage SOP Class of PS3.4 Table B.5-1 and every transfer syntax
+  sets, every Storage SOP Class of PS3.4 Table B.5-1 but objects of no patient, DICOS and DICONDE, and every transfer syntax
   of PS3.5 Annex A that the server knows.
 - `health`: `RECEIVER_STATE_STARTING` or already `RECEIVER_STATE_UP`.
 
@@ -351,7 +351,10 @@ on from its cursor, and a tenant they do not name is one the client has not
 seen yet (created after that keep-alive) and starts from its first event, so
 nothing is lost between two streams. A keep-alive also names, in
 `unansweredTenants`, the tenants whose database is not answering; the stream
-goes on with the others and picks them up where they stopped.
+goes on with the others and picks them up where they stopped. When one tenant's
+history is renewed (a rebuild replaced its catalog, or a restore), the stream ends
+with an error that names that tenant; the client opens it again, as it does for
+one tenant, and takes that tenant's new position from its status.
 
 The stream has no deadline unless the client sets one. The server keeps no
 queue for the client: a client that reads slowly only falls behind.

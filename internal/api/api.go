@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -532,6 +534,12 @@ type core struct {
 		// begins: inside the change's transaction, after the request was
 		// let in, so a test can change the caller's grants between.
 		guarding func()
+		// maxAnswer, when positive, stands for webMaxAnswer, so a test
+		// meets the bound of a DICOMweb answer with small instances.
+		maxAnswer int64
+		// maxPassed, when positive, stands for webMaxPassed, so a test
+		// meets the bound on rows a search passes over with a few rows.
+		maxPassed int
 	}
 }
 

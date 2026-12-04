@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -250,7 +252,7 @@ func newHeldHeader(c *ctx, tenant, id string, values bool) (screen, tea.Cmd) {
 	}
 	d.panels = func(c *ctx, ref any) []panelSpec {
 		h, _ := ref.(heldHeader)
-		shown := "hidden: each attribute's VR only; v shows the values, and the read is recorded in the audit log"
+		shown := "hidden: each attribute's VR only; choose show values to see the values, and the read is recorded in the audit log"
 		if h.values {
 			shown = "shown, as the sender sent them; this read is recorded in the audit log"
 		}

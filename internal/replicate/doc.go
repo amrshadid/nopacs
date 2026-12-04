@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package replicate is the replicator: the worker that copies each series of a
 // primary storage to the primary's replicas, behind the reception.
 //

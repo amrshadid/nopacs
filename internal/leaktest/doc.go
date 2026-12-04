@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package leaktest holds the seeded-identifier test: one test that builds the
 // server and the command line from the tree, starts a real server, receives
 // synthetic files whose identifiers are unmistakable, and then drives the

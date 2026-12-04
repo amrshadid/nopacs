@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 // helpPages is the help of every topic. The text sits here, beside the topics,
@@ -26,7 +28,7 @@ func pagesGeneral() map[topic]helpPage {
 		topicProgram: {
 			name: "this program",
 			what: []string{
-				"This is the interactive program of NoPACs, a research imaging archive. Every screen is a task: pick a tenant (one independent archive), then open what it holds or what you may do to it.",
+				"This is the interactive program of NoPACs, a medical imaging archive. Every screen is a task: pick a tenant (one independent archive), then open what it holds or what you may do to it.",
 				"Press ? on any screen for its help page, esc to go back, q to quit. A screen that shows things changing on their own says \"live\" in the top line; ctrl+p pauses it.",
 				"Under most screens a dim line shows the command of the command line that does the same, so what you learn here works in scripts.",
 			},
@@ -42,10 +44,11 @@ func pagesGeneral() map[topic]helpPage {
 			what: []string{
 				"Home is the start: who you are connected as, what that key may do, and one line per tenant with what it holds, how its receivers stand and how many files wait in quarantine.",
 				"The numbered list opens the installation-wide screens: tenants, keys, settings, the audit log, retention clocks and the servers (contexts) this command line knows. Only what your grants allow is listed.",
+				"\"Back up the installation\" is for an admin on the installation whose key is not masked: choose it and press enter; a form asks for a new file to write, readable by you alone and never replacing a file, and shows its size and SHA-256 when it is whole.",
 			},
 			keys: []keyHelp{
+				{"up/down", "move the cursor over the list"},
 				{"enter", "opens the screen on the cursor; the numbers open the numbered one; nothing changes by opening it"},
-				{"b", "for an admin on the installation whose key is not masked: backs the installation up to a new file you name, readable by you alone and never replacing a file; shows its size and SHA-256 when it is whole"},
 				{"ctrl+r", "reads the summary again; it also refreshes by itself while this screen is open"},
 			},
 			cmds: []keyHelp{
@@ -76,20 +79,15 @@ func pagesGeneral() map[topic]helpPage {
 		topicTenant: {
 			name: "a tenant",
 			what: []string{
-				"This is one tenant, as four panels: Holds (patients, studies, series, instances, and receptions arriving now), Space (each storage and the quota), Nodes (the receivers that take data in and the senders that send it out, with their state, AE title and port) and Waiting (what needs a decision: quarantined files, a quota past its warning, scrub findings, corrections, retention due or paused). Under them are the keys that open everything it has, grouped by what you come to do.",
+				"This is one tenant, as four panels: Holds (patients, studies, series, instances, and receptions arriving now), Space (each storage and the quota), Nodes (the receivers that take data in and the senders that send it out, with their state, AE title and port) and Waiting (what needs a decision: quarantined files, a quota past its warning, scrub findings, corrections, retention due or paused). Under them are the places that open everything it has, grouped by what you come to do and reached by the arrows and enter: no letter opens a place.",
 				"A space bar shows what a storage uses against its capacity, or against what it uses and has free, and the quota bars use against each bound; the numbers and the percentage stand beside every bar. A dot's color says how a thing stands (green fine, orange waiting, red failed, gray off) and the word beside it says the same without color.",
 				"The panels stand two side by side on a terminal 78 columns wide or more, one under the other on a narrower one. The screen reads itself again every few seconds while it is in front.",
 			},
 			keys: []keyHelp{
-				{"c", "browse patient, study, series and instance, with sizes"},
-				{"r", "the receivers: who may send in"},
-				{"n", "the senders: where it sends out"},
-				{"h", "files held, to release or reject"},
-				{"W", "webhooks: where the tenant's events are delivered, and how delivery stands"},
-				{"s", "settings, in areas, with each value's source"},
-				{"g", "who may do what on this tenant (admin)"},
-				{"a", "this tenant's audit log (admin)"},
-				{"d", "unregisters the tenant after you type its name; nothing is deleted from disk (installation admin)"},
+				{"up/down", "move through the places under the panels, grouped by what you come to do; the one chosen is marked"},
+				{"left/right", "jump to the next or previous group (Explore, Data in, Data out, Care, De-identify, Admin)"},
+				{"enter", "opens the chosen place: catalog (patient, study, series and instance, with sizes), receivers, senders, quarantine (files held, to release or reject), webhooks, settings, grants and audit (admins), and the tenant's removal (installation admin)"},
+				{"/", "the command bar: type the start of a place and enter goes straight there"},
 			},
 			cmds: []keyHelp{
 				cmd("nopacs tenant show <tenant>", "the tenant's record"),

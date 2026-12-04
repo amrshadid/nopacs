@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """What the proof of importing (scripts/prove/importing.py) uses that is not a
 step: the directory trees it builds from the public corpus, the traps planted
 in them, a walk of a tree that opens each directory by its descriptor (so a

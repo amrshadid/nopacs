@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -15,11 +17,12 @@ import (
 func newSettingList(c *ctx, scope *v1.Scope) (screen, tea.Cmd) {
 	l := newList(c, topicSettings, "Settings of "+scopeName(scope), []column{{"NAME", 8, 40}, {"VALUE", 5, 60}, {"FROM", 4, 30}},
 		"nothing is set here")
-	l.params = scope
+	state := &settingListState{scope: scope}
+	l.params = state
 	l.crumbText = "settings"
 	l.cmd = "nopacs setting list" + auditScopeFlag(scope)
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd {
-		return settingsPage(c, l.id, l.gen, token, l.params.(*v1.Scope))
+		return settingsPage(c, l.id, l.gen, token, l.params.(*settingListState).scope)
 	}
 	if c.acc.maskedKey() {
 		// This list does not know which settings the server refuses a
@@ -29,18 +32,52 @@ func newSettingList(c *ctx, scope *v1.Scope) (screen, tea.Cmd) {
 		nl, cmd := l.start(c)
 		return nl, tea.Batch(cmd, say(maskedSettingRefusal))
 	}
-	l.actions = []action{{key: "a", help: "add a value", do: func(c *ctx, _ screen, _ any) tea.Cmd {
-		return newSetSetting(c, scope)
+	// The list remembers the last change made from it, so u puts it back as
+	// the settings screen's u does.
+	l.onMsg = func(_ *ctx, l listScreen, msg tea.Msg) (listScreen, tea.Cmd, bool) {
+		m, ok := msg.(settingChangedMsg)
+		if !ok {
+			return l, nil, false
+		}
+		state.undo = &m.was
+		if m.cleared || m.was.secret {
+			state.undo = nil
+		}
+		return l, nil, true
+	}
+	l.actions = []action{{key: "a", help: "add a value", do: func(c *ctx, s screen, _ any) tea.Cmd {
+		return newSetSetting(c, scope, listID(s))
 	}}}
 	// A value set on either scope can be removed: a tenant's override, or the
 	// installation's value, after which the built-in default applies.
-	l.actions = append(l.actions, action{key: "d", help: "remove its value", needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
+	l.actions = append(l.actions, action{key: "d", help: "remove its value", needsRow: true, do: func(c *ctx, owner screen, ref any) tea.Cmd {
 		st, _ := ref.(*v1.Setting)
-		s, cmd := newUnsetSetting(c, 0, settingWas{name: st.GetName(), scope: scope, had: true, value: st.GetValue()})
+		s, cmd := newUnsetSetting(c, listID(owner), settingWas{name: st.GetName(), scope: scope, had: true, value: st.GetValue()})
 		return push(s, cmd)
+	}}, action{key: "u", help: "undo the last change made here", do: func(c *ctx, owner screen, _ any) tea.Cmd {
+		if state.undo == nil {
+			return say("nothing to undo: no setting was changed on this list yet, or its earlier value was a secret, which is never kept")
+		}
+		return pushSettingUndo(c, listID(owner), *state.undo)
 	}})
 	nl, cmd := l.start(c)
 	return nl, cmd
+}
+
+// settingListState is what the plain list of settings keeps beside its rows:
+// its scope, and what the last change made from it held before, for u.
+type settingListState struct {
+	scope *v1.Scope
+	undo  *settingWas
+}
+
+// listID is the id of the list an action runs on, or 0 when the screen is
+// not a list.
+func listID(s screen) int {
+	if l, ok := s.(listScreen); ok {
+		return l.id
+	}
+	return 0
 }
 
 // The labels of the setting form's fields.
@@ -55,7 +92,7 @@ const (
 // and meaning, and the value field is then fitted to the one picked: a
 // choice of true or false, of the setting's own words, lines, or a line of
 // text with the form and range said under it, holding what applies now.
-func newSetSetting(c *ctx, scope *v1.Scope) tea.Cmd {
+func newSetSetting(c *ctx, scope *v1.Scope, owner int) tea.Cmd {
 	heading := "Set a setting on " + scopeName(scope)
 	return withChoices(c, scope.GetTenant(), heading, settingCommand(scope, "", "", false), choiceWant{settingDefs: true}, func(c *ctx, set choiceSet) screen {
 		defs := map[string]*v1.SettingDefinition{}
@@ -103,7 +140,7 @@ func newSetSetting(c *ctx, scope *v1.Scope) tea.Cmd {
 			}
 			// The value may be empty: whether a setting takes an empty value
 			// is the setting's own rule, which the server applies.
-			return overForm(f.id, pushSettingSummary(c, 0, scope, d, f.valueOf(lblSettingValue))), nil
+			return overForm(f.id, pushSettingSummary(c, owner, scope, d, f.valueOf(lblSettingValue))), nil
 		}
 		return f
 	})

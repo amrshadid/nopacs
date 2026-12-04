@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -467,20 +469,22 @@ func TestRemovingANodeAsksForItsName(t *testing.T) {
 func TestNodeKeysFollowTheRoleAndTheMask(t *testing.T) {
 	r := openNodes(t, []keyGrant{{tenant: "lab1", role: v1.Role_ROLE_READER}}, addPullNodes)
 	helpOf(r, "DICOM nodes of lab1")
-	r.refuse("query:", "retrieve:", "change:", "remove:")
+	r.refuse("change:", "remove:")
+	requirePlaces(t, r, false, "query", "retrieve")
 
 	r = openNodes(t, []keyGrant{{tenant: "lab1", role: v1.Role_ROLE_OPERATOR}}, addPullNodes)
 	helpOf(r, "DICOM nodes of lab1")
-	r.expect("query:", "retrieve:")
+	requirePlaces(t, r, true, "query", "retrieve")
 	r.refuse("remove:", "add a node")
 
 	r = openNodes(t, []keyGrant{{tenant: "lab1", role: v1.Role_ROLE_ADMIN}}, addPullNodes)
 	helpOf(r, "DICOM nodes of lab1")
-	r.expect("query:", "retrieve:", "change:", "remove:")
+	requirePlaces(t, r, true, "query", "retrieve")
+	r.expect("change:", "remove:")
 
 	r = openNodes(t, []keyGrant{{role: v1.Role_ROLE_ADMIN}}, maskedKeySetup(addPullNodes))
 	helpOf(r, "DICOM nodes of lab1")
-	r.refuse("query:", "retrieve:")
+	requirePlaces(t, r, false, "query", "retrieve")
 	r.key("esc", "down", "down", "down", "Q")
 	r.expect("DICOM nodes of lab1")
 	r.key("R")
@@ -495,6 +499,18 @@ func TestNodeKeysFollowTheRoleAndTheMask(t *testing.T) {
 	for _, m := range []string{"Query", "Retrieve", "CreateNode", "UpdateNode", "DeleteNode"} {
 		if got := r.calls(m); got != 0 {
 			t.Errorf("a masked key's keys made %d %s calls", got, m)
+		}
+	}
+}
+
+// requirePlaces fails the test unless the help screen on top lists each of the
+// places (an action with no letter of its own) when want is true, or lists
+// none of them when it is false.
+func requirePlaces(t *testing.T, r *rig, want bool, places ...string) {
+	t.Helper()
+	for _, p := range places {
+		if got := helpNamesPlace(r, p); got != want {
+			t.Errorf("help names %q: %v, want %v:\n%s", p, got, want, r.screen())
 		}
 	}
 }

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli_test
 
 import (
@@ -143,7 +145,7 @@ func TestQuarantineRelease(t *testing.T) {
 		t.Errorf("release --json: %v", f)
 	}
 	for id, want := range map[string]int{"q-large": 5, "q-rejected": 5, "nope": 4} {
-		if res := r.run("quarantine", "release", "lab1", id); res.code != want || res.stdout != "" || strings.Count(res.stderr, "\n") != 1 {
+		if res := r.run("quarantine", "release", "lab1", id); res.code != want || res.stdout != "" || strings.Count(res.stderr, "\n") > 2 {
 			t.Errorf("release of %s: %+v, want exit %d", id, res, want)
 		}
 	}

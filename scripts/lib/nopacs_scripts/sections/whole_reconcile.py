@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The group of the proof of keeping the archive whole that reconciles
 databases a site restored by its own point-in-time recovery: the SQLite
 databases copied while the server runs by the sqlite3 program's .backup

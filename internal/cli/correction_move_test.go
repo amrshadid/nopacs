@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli_test
 
 import (
@@ -34,7 +36,7 @@ func TestCorrectionMoveAndMerge(t *testing.T) {
 		t.Errorf("refused commands sent %d requests", got-before)
 	}
 	out := mustOut(r, "correction", "move", "lab1", "pat-1/stu-1", "--to", "pat-2", "--reason", "filed under the wrong patient", "--preview")
-	if !strings.Contains(out, "pat-1/stu-1") || !strings.Contains(out, "pat-2") || !strings.Contains(out, "Confirm") {
+	if !strings.Contains(out, "pat-1/stu-1") || !strings.Contains(out, "pat-2") || strings.Contains(out, "Confirm") {
 		t.Errorf("a preview said %q", out)
 	}
 	if out := mustOut(r, "correction", "list", "lab1"); strings.Contains(out, "move") {

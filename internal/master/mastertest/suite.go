@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package mastertest
 
 import (
@@ -39,6 +41,8 @@ func Run(t *testing.T, open Open) {
 		{"Keys", testKeys},
 		{"KeyGrants", testKeyGrants},
 		{"KeysListed", testKeysListed},
+		{"ListKeysByPrefix", testListKeysByPrefix},
+		{"GrantsByKeys", testGrantsByKeys},
 		{"KeyHolderUnicode", testKeyHolderUnicode},
 		{"MarkKeyUsed", testMarkKeyUsed},
 		{"MarkKeyUsedConcurrent", testMarkKeyUsedConcurrent},
@@ -89,6 +93,7 @@ func Run(t *testing.T, open Open) {
 		{"InstallationEvents", testInstallationEvents},
 		{"InstallationAppends", testInstallationAppends},
 		{"InstallationRotatedGrants", testInstallationRotatedGrants},
+		{"InstallationRemovedTenantGrants", testInstallationRemovedTenantGrants},
 		{"InstallationExpired", testInstallationExpired},
 		{"InstallationRelay", testInstallationRelay},
 		{"InstallationSuspended", testInstallationSuspended},

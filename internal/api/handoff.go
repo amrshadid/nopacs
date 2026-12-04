@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -37,12 +39,30 @@ type Handoffs interface {
 	Reclaim(ctx context.Context, id, name string, st tenant.Store) ([]backup.Owner, error)
 }
 
+// exportSealer is what a Handoffs also does when the server seals audit
+// logs: it seals the whole log of the tenant id named name now, moves the
+// master's anchor of it to its last checkpoint, and keeps every sealing
+// pass off that log until resume is called, so the log an export checks
+// and carries is sealed to its end and nothing changes it meanwhile.
+type exportSealer interface {
+	SealForExport(ctx context.Context, id, name string, st tenant.Store) (resume func(), err error)
+}
+
 // The details of an export's and a reclaim's audit entries.
 const (
 	detailHandoff          = "handoff"
 	detailSizeBytes        = "size_bytes"
 	detailSHA256           = "sha256"
 	detailOwnerGenerations = "owner_generations"
+	// detailAuditToSeq, detailAuditDigest and detailAuditKey are what an
+	// export found of the tenant's audit log: its last checkpoint's seq and
+	// digest, and the fingerprint of the key that signs it; with
+	// detailSectionSHA256, the digest of the tenant's database as the file
+	// carries it, an import's own entry is matched to the export's.
+	detailAuditToSeq    = "audit_to_seq"
+	detailAuditDigest   = "audit_digest"
+	detailAuditKey      = "audit_key"
+	detailSectionSHA256 = "section_sha256"
 	// detailGivenBackBy names who gives back a tenant whose export failed:
 	// the server, for the key that asked, which may since have been
 	// revoked or have expired.
@@ -216,11 +236,21 @@ func (s backupService) ExportTenant(ctx context.Context, req *v1.ExportTenantReq
 	if err := c.handoffs.Drain(ctx, name); err != nil {
 		return giveBack("its writers did not stop: "+fault.Message(err), err)
 	}
+	// The log is sealed to its end before the export checks it, so no entry
+	// travels outside a checkpoint the target can hold the file to, and no
+	// pass seals it again between the check and the snapshot.
+	if s, ok := c.handoffs.(exportSealer); ok {
+		resume, err := s.SealForExport(ctx, row.ID, name, st)
+		if err != nil {
+			return giveBack("its audit log could not be sealed: "+fault.Message(err), err)
+		}
+		defer resume()
+	}
 	w := &chunkWriter{send: func(b []byte) error {
 		return stream.Send(&v1.ExportTenantResponse{Kind: &v1.ExportTenantResponse_Data{Data: b}})
 	}}
 	sum, key, err := backup.ExportTenant(ctx, backup.ExportConfig{Installation: c.installation, Keys: c.keys, Tenant: name, TenantID: row.ID,
-		Driver: row.Driver, DB: sdb, Store: st, Owners: c.handoffs, Out: w})
+		Driver: row.Driver, DB: sdb, Store: st, Owners: c.handoffs, Out: w, Anchors: c.master})
 	if err == nil {
 		err = w.flush()
 	}
@@ -270,8 +300,25 @@ func (s backupService) ExportTenant(ctx context.Context, req *v1.ExportTenantReq
 	ended := facts
 	ended.Details = map[string]string{detailStream: "ended", detailEnded: "complete", detailHandoff: "moved",
 		detailSizeBytes: strconv.FormatInt(sum.Size, 10), detailSHA256: hex.EncodeToString(sum.SHA256)}
+	exportAuditDetails(ended.Details, sum)
 	c.record(d, nil, master.OutcomeDone, "", ended)
 	return nil
+}
+
+// exportAuditDetails adds to details what the export sum found of the
+// tenant's audit log, and the digest of its database's section.
+func exportAuditDetails(details map[string]string, sum backup.Summary) {
+	if len(sum.Sections) > 0 {
+		details[detailSectionSHA256] = sum.Sections[0].SHA256
+	}
+	if sum.Audit == nil {
+		return
+	}
+	details[detailAuditToSeq] = strconv.FormatInt(sum.Audit.To, 10)
+	details[detailAuditDigest] = sum.Audit.Digest
+	if fp, err := sum.Audit.Fingerprint(); err == nil {
+		details[detailAuditKey] = fp
+	}
 }
 
 // exportPreconditions refuses an export of a tenant a rebuild is running

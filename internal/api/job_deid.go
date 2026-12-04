@@ -1,7 +1,10 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
 	"context"
+	"maps"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/access"
@@ -22,6 +25,8 @@ func deidModeOf(m v1.DeidJobMode) (tenant.DeidMode, bool) {
 		return tenant.DeidRerun, true
 	case v1.DeidJobMode_DEID_JOB_MODE_RERUN_PREVIEW:
 		return tenant.DeidRerunPreview, true
+	case v1.DeidJobMode_DEID_JOB_MODE_RERUN_PIXELS:
+		return tenant.DeidRerunPixels, true
 	}
 	return "", false
 }
@@ -30,8 +35,9 @@ func deidModeOf(m v1.DeidJobMode) (tenant.DeidMode, bool) {
 // version, the latest when the request names version 0, fixed when the
 // job is made; or a check, which names none; or a re-run of a newer version
 // over the archive (DEID_JOB_MODE_RERUN) or its preview, which name one
-// and need the admin role, never a masked key. Its role, audit and errors
-// are CreateJob's.
+// and need the admin role, never a masked key; or a pixel re-run
+// (DEID_JOB_MODE_RERUN_PIXELS), which names none and needs the same. Its
+// role, audit and errors are CreateJob's.
 func (s jobService) createDeidJob(ctx context.Context, d access.Decision, p tenant.Pipeline, st tenant.Store, req *v1.CreateJobRequest) (*v1.CreateJobResponse, error) {
 	c := s.c
 	dj := req.GetDeid()
@@ -39,16 +45,29 @@ func (s jobService) createDeidJob(ctx context.Context, d access.Decision, p tena
 	if !ok {
 		return nil, c.failIn(d, st, invalid("deid.mode", "is required: DEID_JOB_MODE_DRY_RUN or DEID_JOB_MODE_CHECK"))
 	}
+	// A pixel re-run rewrites the archive's images, by templates a person
+	// chose, in bulk: as a profile re-run, admin on the tenant and never a
+	// masked key. The role is held again in the job's own transaction
+	// (guard below), so a request that passed a looser check still fails.
+	guardRole := master.RoleOperator
+	if mode == tenant.DeidRerunPixels {
+		if d.Masked() {
+			return nil, c.failIn(d, st, fault.New(fault.Denied, access.MessageMaskedWrite))
+		}
+		guardRole = master.RoleAdmin
+	}
 	var ref tenant.ProfileRef
 	switch {
 	case mode.Rerun() && dj.GetProfile() == "":
 		return nil, c.failIn(d, st, invalid("deid.profile", "is required: the profile whose newer version the re-run runs"))
-	case mode == tenant.DeidRerun && tenant.ValidateUndoReason(dj.GetReason()) != nil:
+	case mode.Revises() && tenant.ValidateUndoReason(dj.GetReason()) != nil:
 		return nil, c.failIn(d, st, invalid("deid.reason", "is required for a re-run: why, 1 to 1,000 characters"))
-	case !mode.Rerun() && dj.GetReason() != "":
-		return nil, c.failIn(d, st, invalid("deid.reason", "is empty unless the job re-runs a profile"))
+	case !mode.Rerun() && !mode.Revises() && dj.GetReason() != "":
+		return nil, c.failIn(d, st, invalid("deid.reason", "is empty unless the job re-runs a profile or the pixels"))
 	case mode == tenant.DeidCheck && (dj.GetProfile() != "" || dj.GetProfileVersion() != 0):
 		return nil, c.failIn(d, st, invalid("deid.profile", "is empty for a check, which verifies against the version each instance records"))
+	case mode == tenant.DeidRerunPixels && (dj.GetProfile() != "" || dj.GetProfileVersion() != 0):
+		return nil, c.failIn(d, st, invalid("deid.profile", "is empty for a pixel re-run, which blanks each instance under the version it records"))
 	case dj.GetProfile() == "" && dj.GetProfileVersion() != 0:
 		return nil, c.failIn(d, st, invalid("deid.profile_version", "is 0 when no profile is named"))
 	case dj.GetProfile() != "":
@@ -100,10 +119,26 @@ func (s jobService) createDeidJob(ctx context.Context, d access.Decision, p tena
 		facts.Details = createJobDetails(req)
 		facts.Details[detailProfile] = ref.String()
 	}
-	if mode == tenant.DeidRerun {
+	if mode.Revises() {
+		if facts.Details == nil {
+			facts.Details = createJobDetails(req)
+		}
 		facts.Details["reason"] = clip(dj.GetReason(), 200)
 	}
-	out, err := p.CreateJob(ctx, nj, changeEntry(d, facts), c.roleGuard(d, master.RoleOperator))
+	if req.GetValidateOnly() {
+		// Counted as a delete of the target would be previewed; no job is
+		// made and no event written.
+		cv, err := c.coveredBy(ctx, p, st, tenant.CorrectionTarget{Patient: target.Patient, Study: target.Study, Series: target.Series}, nj.Target.Whole())
+		if err != nil {
+			return nil, c.failIn(d, st, err)
+		}
+		details := createJobDetails(req)
+		maps.Copy(details, facts.Details)
+		details[detailValidateOnly] = "true"
+		c.recordValidated(d, st, access.Facts{Details: details})
+		return &v1.CreateJobResponse{Preview: &v1.JobPreview{Series: cv.Series, Instances: cv.Instances, Bytes: cv.Bytes}}, nil
+	}
+	out, err := p.CreateJob(ctx, nj, changeEntry(d, facts), c.roleGuard(d, guardRole))
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}

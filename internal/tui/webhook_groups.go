@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -69,6 +71,7 @@ const (
 	evMppsInProgress      = v1.EventType_EVENT_TYPE_MPPS_IN_PROGRESS
 	evMppsCompleted       = v1.EventType_EVENT_TYPE_MPPS_COMPLETED
 	evMppsDiscontinued    = v1.EventType_EVENT_TYPE_MPPS_DISCONTINUED
+	evMppsExpired         = v1.EventType_EVENT_TYPE_MPPS_EXPIRED
 	evStudyCompleted      = v1.EventType_EVENT_TYPE_STUDY_COMPLETED
 	evRetentionDue        = v1.EventType_EVENT_TYPE_RETENTION_DUE
 	evKeyChanged          = v1.EventType_EVENT_TYPE_KEY_CHANGED
@@ -88,7 +91,7 @@ var tenantEventGroups = []eventGroup{
 	{"Sending and Q/R", []v1.EventType{evSenderHealth, evSenderIdentified, evCommitmentRequested, evCommitmentAnswered}},
 	{"Corrections", []v1.EventType{evCatalogChanged, evStudyMoved, evPatientMerged}},
 	{"Retention and holds", []v1.EventType{evHoldChanged, evRetentionClock, evRetentionDue}},
-	{"Worklist and MPPS", []v1.EventType{evStepCreated, evStepUpdated, evStepCanceled, evStepRemoved, evMppsInProgress, evMppsCompleted, evMppsDiscontinued}},
+	{"Worklist and MPPS", []v1.EventType{evStepCreated, evStepUpdated, evStepCanceled, evStepRemoved, evMppsInProgress, evMppsCompleted, evMppsDiscontinued, evMppsExpired}},
 	{"Network refusals", []v1.EventType{evAssociationFailed, evQRRefused, evCommitmentRefused, evWorklistRefused}},
 	{"Configuration", []v1.EventType{evConfigChanged, evWebhookHealth}},
 }
@@ -153,6 +156,7 @@ var eventMeaning = map[v1.EventType]string{
 	evMppsInProgress:      "a modality started a procedure step",
 	evMppsCompleted:       "a procedure step was completed",
 	evMppsDiscontinued:    "a procedure step was discontinued",
+	evMppsExpired:         "a procedure step was removed at its keep time before its study was complete",
 	evStudyCompleted:      "a completed procedure step's images are all archived or quarantined",
 	evRetentionDue:        "a study became due under a retention rule",
 	evKeyChanged:          "a key was made, renewed, extended, revoked or reinstated",

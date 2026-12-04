@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -6,7 +8,9 @@ import (
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/gen/nopacs/v1/nopacsv1connect"
+	"github.com/amrshadid/nopacs/internal/access"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -79,6 +83,9 @@ func (s jobService) GetJobReport(ctx context.Context, req *v1.GetJobReportReques
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
+	if j.Kind == tenant.JobSend {
+		return s.sendReport(ctx, d, st, p, j, req.GetTenant(), page)
+	}
 	if j.Kind != tenant.JobRetrieve {
 		return nil, c.failIn(d, st, precondition("the job is of kind "+string(j.Kind)+", which keeps no report"))
 	}
@@ -123,4 +130,31 @@ func retrieveView(ctx context.Context, p tenant.Pipeline, j tenant.Job, m *v1.Jo
 			m.Kind = &v1.Job_Retrieve{Retrieve: retrieveJobMessage(rj)}
 		}
 	}
+}
+
+// sendReport answers a page of a send job's report: the revision each
+// replaced instance it sent was sent as. A masked key is never answered an
+// instance's UID, since the report names no place to judge whether the
+// tenant archived the instance as received.
+func (s jobService) sendReport(ctx context.Context, d access.Decision, st tenant.Store, p tenant.Pipeline, j tenant.Job, name string, page master.Page) (*v1.GetJobReportResponse, error) {
+	c := s.c
+	rdb, ok := st.(tenant.JobRevisions)
+	if !ok {
+		return nil, c.failIn(d, st, fault.New(fault.Internal, "api: the tenant's store keeps no job revisions"))
+	}
+	items, next, err := rdb.ListJobRevisions(ctx, j.ID, page)
+	if err != nil {
+		return nil, c.failIn(d, st, listError(err, page.Cursor))
+	}
+	rep := &v1.SendReport{Revisions: make([]*v1.SentRevision, 0, len(items))}
+	for _, it := range items {
+		m := &v1.SentRevision{SopInstanceUid: it.SOPInstanceUID, Revision: int32(it.Revision)} //nolint:gosec // G115: a revision is a small count.
+		if d.Masked() {
+			m.SopInstanceUid, m.Withheld = "", true
+		}
+		rep.Revisions = append(rep.Revisions, m)
+	}
+	jm := c.newJobViews(p, name).message(ctx, j)
+	c.done(d, st)
+	return &v1.GetJobReportResponse{Job: jm, Report: &v1.GetJobReportResponse_Send{Send: rep}, NextPageToken: next}, nil
 }

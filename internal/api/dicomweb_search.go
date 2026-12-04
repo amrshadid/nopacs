@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -399,7 +401,7 @@ func (x *webRequest) searchSeries(ctx context.Context, q dicomweb.Query, ls *lin
 		// search is in, are set aside.
 		return rowMatches(conds, func(k dicomweb.Key) bool { return skipStudy(k) || (viaSearch && indexedKey(k)) }, seriesValues(s))
 	}
-	rows, more, err := walk(ctx, it, keep, q.Offset, q.Limit)
+	rows, more, err := walk(ctx, it, keep, q.Offset, q.Limit, x.c.passedBound())
 	if err != nil && viaSearch {
 		switch kind := fault.KindOf(err); {
 		case ss.extended && (kind == fault.Invalid || kind == fault.Precondition):
@@ -417,7 +419,7 @@ func (x *webRequest) searchSeries(ctx context.Context, q dicomweb.Query, ls *lin
 			if it, err = fromCatalog(); err != nil {
 				return searchAnswer{}, err
 			}
-			rows, more, err = walk(ctx, it, keep, q.Offset, q.Limit)
+			rows, more, err = walk(ctx, it, keep, q.Offset, q.Limit, x.c.passedBound())
 		}
 	}
 	if err != nil {

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package settings
 
 // The settings of where a tenant's webhooks may deliver, each named where it

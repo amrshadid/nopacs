@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The steps of the proof of de-identification that judge the forms a value
 is written in: a name planted in a JPEG 2000 comment segment, a name written
 decomposed (Unicode NFD) in a free text value, and a value pattern written

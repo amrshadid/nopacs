@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The interruption harness: the real server killed at each named durable
 step of a correction and a rebuild, started again, and judged from outside.
 
@@ -12,7 +13,7 @@ records read as JSON, a pynetdicom peer a send delivers to. Each check
 prints one line, "ok" or "FAIL", with what it saw; the run ends with a table
 and exits 1 when one failed.
 
-  interrupt.py --go GO --dcmtk DIR [--python PY] [--only replace,relabel,rebuild,delete]   (make prove-interrupt)
+  interrupt.py --go GO --dcmtk DIR [--python PY] [--only replace,relabel,rebuild,delete,replica]   (make prove-interrupt)
 
 Groups, each with its own installation:
   replace  a replace killed after each of its steps, with readers across it:
@@ -60,6 +61,7 @@ from nopacs_scripts.interrupt import (CUT, CURL_CUT, PURGE_STEPS, Harness, Loop,
 from nopacs_scripts.report import Failure
 from nopacs_scripts.sections.interrupt_delete import group_delete
 from nopacs_scripts.sections.interrupt_rebuild import group_rebuild
+from nopacs_scripts.sections.interrupt_replica import group_replica
 from nopacs_scripts.sections.whole import instance_route, row_of
 from nopacs_scripts.whole import listing
 
@@ -352,7 +354,7 @@ def relabel_round(p, step, uids, new):
     return (corr.get("id", ""), old, new) if st == "committed" else ("", old, new)
 
 
-GROUPS = {"replace": group_replace, "relabel": group_relabel, "rebuild": group_rebuild, "delete": group_delete}
+GROUPS = {"replace": group_replace, "relabel": group_relabel, "rebuild": group_rebuild, "delete": group_delete, "replica": group_replica}
 
 
 def main(argv):

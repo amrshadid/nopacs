@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package output writes what a command found: a table or a few aligned lines
 // for a person, one JSON document for a program.
 //

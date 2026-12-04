@@ -1,7 +1,10 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tenanttest
 
 import (
 	"github.com/amrshadid/nopacs/internal/core/label"
+	"github.com/amrshadid/nopacs/internal/core/record"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
@@ -113,4 +116,41 @@ func testRelabeledTo(e *cenv) {
 	d := e.prepareDelete(tenant.CorrectionTarget{Patient: "pat-02"}, 1000)
 	e.commit(d.ID, 1002, nil)
 	e.wantRelabeled("a patient deleted since", old, "", label.Path{})
+}
+
+// testPurgeVersionsRecorded guards the purge_versions setting a storage had
+// at the preview a person confirmed: a delete prepared with the storage's
+// setting on records it on each series it touches there, one prepared with
+// the setting off, or with none given, records off, so a purge can tell a
+// setting changed after the confirmation from the one confirmed.
+func testPurgeVersionsRecorded(e *cenv) {
+	e.setupTwo()
+	e.archiveUnder("pat-01", "stu-3", 3, 3001, 30001, 400)
+	for _, tt := range []struct {
+		name   string
+		series string
+		given  map[string]bool
+		want   bool
+	}{
+		{"on", "stu-1", map[string]bool{"store": true}, true},
+		{"off", "stu-2", map[string]bool{"store": false}, false},
+		{"none given", "stu-3", nil, false},
+	} {
+		target := tenant.CorrectionTarget{Patient: "pat-01", Study: tt.series}
+		p, err := e.p.PreviewDelete(e.ctx, target, at(500))
+		e.ok("PreviewDelete", err)
+		c, _, err := e.p.PrepareCorrection(e.ctx, tenant.CorrectionPrepare{ID: e.newID(500), Kind: record.KindDelete, Target: target,
+			Reason: "consent withdrawn", Confirm: p.Confirm, PurgeVersions: tt.given, Now: at(501)}, e.audit(), nil)
+		e.ok("PrepareCorrection of a delete "+tt.name, err)
+		list, err := e.p.CorrectionSeries(e.ctx, c.ID)
+		e.ok("CorrectionSeries", err)
+		if len(list) == 0 {
+			e.Fatalf("a delete of study %s touches no series", tt.series)
+		}
+		for _, s := range list {
+			if s.PurgeVersions != tt.want {
+				e.Errorf("the delete prepared with the setting %s records %v on series %s, want %v", tt.name, s.PurgeVersions, s.SeriesUID, tt.want)
+			}
+		}
+	}
 }

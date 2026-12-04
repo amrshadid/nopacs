@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -120,7 +122,7 @@ func instRows(c *ctx, p instParams) []row {
 		}
 		at := "-"
 		if e.GetTime().IsValid() {
-			at = e.GetTime().AsTime().In(c.loc).Format("15:04:05")
+			at = output.Moment(e.GetTime().AsTime(), c.loc)
 		}
 		rows = append(rows, row{cells: []string{at, instKindWord(e), clean(output.Dash(e.GetTenant())), clean(line)}, ref: e})
 	}

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The groups of the proof of keeping the archive whole that follow an
 instance through its corrections: what ResolveInstances answers for each
 revision a platform kept, whether the references inside a segmentation
@@ -276,14 +277,14 @@ def group_provenance(p):
                  % (e.get("received_form"), e.get("received_syntax"), e.get("transfer_syntax"), e.get("sha256", "")[:12], archived[:12], held[u]["sha256"][:12], how),
                  ["sidecar line: %s" % json.dumps(e)[:400]])
     first_sha = sha_file(os.path.join(root, held[u1]["storage_key"]))
-    # again, the same bytes; then another transfer syntax; then a corrected copy
+    # again, the same bytes; then the same instance written another way (dcmconv to implicit VR, which storescu converts back); then a corrected copy
     p.storescu(p.raw_port, [d1])
     implicit = os.path.join(sd, "d1-implicit.dcm")
     subprocess.run([dcmtk(p, "dcmconv"), "+ti", d1, implicit], check=True, capture_output=True)
     n_imp, out_imp = storescu(p, p.raw_port, [implicit], "-R")
     corrected = corrected_copy(d1, os.path.join(sd, "d1-corrected.dcm"))
     p.storescu(p.raw_port, [corrected])
-    diff = wait_quarantine(p, 2, "different-file")
+    diff = wait_quarantine(p, 1, "different-file")
     mine = [f for f in diff if f.get("sopInstanceUid", u1) == u1]
     rs = p.mj("reception", "list", "lab", "--receiver", "raw", "--all").get("receptions", [])
     deadline = time.time() + 30
@@ -292,8 +293,9 @@ def group_provenance(p):
         rs = p.mj("reception", "list", "lab", "--receiver", "raw", "--all").get("receptions", [])
     dup = sum(int(r["counts"].get("filesDuplicate", 0)) for r in rs)
     imp_syntax = str(dcmread(implicit, stop_before_pixels=True).file_meta.TransferSyntaxUID)
-    p.result("14 the same bytes again are counted a duplicate; the copy in %s (dcmconv, sent as it is with storescu -R) and the corrected copy are held as different_file"
-             % imp_syntax, dup == 1 and len(mine) == 2 and n_imp == 1 and sha_file(os.path.join(root, held[u1]["storage_key"])) == first_sha and len(p.held()) == 3,
+    p.result("14 the same bytes again and dcmconv's copy in %s (which storescu converts back to explicit VR on the wire, its private elements "
+             "as UN: the same instance, its data set written another way) are counted duplicates; the corrected copy is held as different_file"
+             % imp_syntax, dup == 2 and len(mine) == 1 and n_imp == 1 and sha_file(os.path.join(root, held[u1]["storage_key"])) == first_sha and len(p.held()) == 3,
              "duplicates counted by the receptions: %d; different_file records of the instance: %d; the archived object unchanged: %s; %d held"
              % (dup, len(mine), sha_file(os.path.join(root, held[u1]["storage_key"])) == first_sha, len(p.held())),
              ["receptions: %s" % [(r["step"][15:], r["counts"]) for r in rs], "quarantine: %s" % [(f["reason"], f.get("sopInstanceUid")) for f in diff],

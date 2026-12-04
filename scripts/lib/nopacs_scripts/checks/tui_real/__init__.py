@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Run the interactive program under a pseudo-terminal against a real server.
 
 The terminal is Python's pty module (not NoPACs' code); the server is a real

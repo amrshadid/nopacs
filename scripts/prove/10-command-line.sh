@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # Sourced by scripts/prove/run.sh, in the order it gives: the checks of
 # section "10. both forms of the command line".
 # It uses the runner's variables and helpers (result, ok, fail, skip, api,
@@ -17,7 +18,7 @@ jsonout() {
 jsonout tenants /nopacs.v1.TenantService/ListTenants tenants "*" tenant list
 jsonout keys /nopacs.v1.AccessService/ListKeys keys "*" key list
 jsonout grants-inst /nopacs.v1.AccessService/ListGrants grants "*" grant list --installation
-jsonout grants-key /nopacs.v1.AccessService/ListGrants grants "*" grant list --key-id "$reader_id"
+jsonout grants-key /nopacs.v1.AccessService/ListGrants grants "*" grant list "$reader_id"
 jsonout grants-tenant /nopacs.v1.AccessService/ListGrants grants "*" grant list --tenant lite
 jsonout settings /nopacs.v1.SettingsService/ListSettings settings "*" setting list
 jsonout settings-lite /nopacs.v1.SettingsService/ListSettings settings lite setting list --tenant lite

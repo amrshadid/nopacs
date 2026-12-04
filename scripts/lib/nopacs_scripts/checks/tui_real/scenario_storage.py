@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Add a directory storage and a receiver by arrows, each tested before it is saved; dcmtk's echoscu and storescu then reach the receiver by what the screen says, and pydicom reads the archived file back."""
 
 import json
@@ -38,8 +39,8 @@ def to_storages(s, scene):
     scene.expect(s, "lab", "the tenant list is drawn")
     s.press(ENTER)
     scene.expect(s, "NoPACs › Tenants › lab", "the tenant is open")
-    s.press("o")
-    scene.expect(s, "Storages of lab", "o opens the tenant's storages")
+    scene.choose(s, "storages")
+    scene.expect(s, "Storages of lab", "choosing storages opens the tenant's storages")
 
 
 def fill_storage(s, scene, name, path):
@@ -100,8 +101,8 @@ def run(scene):
     scene.m("setting", "set", "receiver.ports", "%d,%d,%d" % (scene.raw_port, scene.deid_port, port), "--tenant", "lab")
     s.press(ESC)
     scene.expect(s, "NoPACs › Tenants › lab", "esc returns to the tenant")
-    s.press("r")
-    scene.expect(s, "Receivers of lab", "r opens the tenant's receivers")
+    scene.choose(s, "receivers")
+    scene.expect(s, "Receivers of lab", "choosing receivers opens the tenant's receivers")
     scene.require(names(scene, LIST_RECEIVERS, "receivers") == ["deid", "raw"], "lab holds the receivers raw and deid before")
     s.press("a")
     scene.expect(s, "Add a receiver to lab", "a opens the add flow")

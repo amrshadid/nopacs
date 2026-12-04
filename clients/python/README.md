@@ -29,7 +29,8 @@ with nopacs.Client("nopacs.example.org:8443", key) as client:
 ```
 
 - `nopacs.Client(address, key=None, tls=True, root_certificates=None,
-  timeout=60.0, allow_insecure=False)` opens the connection. `key` is the API
+  timeout=60.0, allow_insecure=False, client_certificate=None,
+  client_private_key=None)` opens the connection. `key` is the API
   key (`nopacs_<id>_<secret>`); it is sent with every call as
   `Authorization: Bearer <key>`. A key with a space, a line break or any other
   character a header cannot carry is refused with a `ValueError` that does not
@@ -40,6 +41,12 @@ with nopacs.Client("nopacs.example.org:8443", key) as client:
   authority. It replaces the roots `grpcio` bundles, not the operating
   system's certificate store: pass the whole set you want trusted, and leave
   it out to use the bundled roots.
+- `client_certificate` and `client_private_key` (PEM bytes, given together)
+  present a TLS client certificate, on the gRPC channel and on the HTTP routes
+  (export, links), for a key that was made to work only with that certificate
+  (`nopacs key create --client-cert`). The handshake proves the client holds the
+  private key, which stays in the process. Without the certificate such a key is
+  refused as an unknown key (`UNAUTHENTICATED`).
 - `tls=False` is for a server on this machine (127.0.0.0/8, `::1`,
   `localhost` or a Unix socket) started without a certificate. For any other
   address the client refuses, because the key would travel in clear; pass
@@ -66,13 +73,24 @@ with nopacs.Client("nopacs.example.org:8443", key) as client:
   before the first row, with the same `code` and `reason` a call has. The route
   is plain HTTP on the server's port, so the address must be `host:port`, and
   with TLS the operating system's certificate store is used (or
-  `root_certificates` when given), not `grpcio`'s bundled roots.
+  `root_certificates` when given), not `grpcio`'s bundled roots. The answer is
+  read with the standard library's sockets and a small reader of HTTP/1.1
+  chunked bodies, because `http.client` discards the trailers that hold the
+  proof. A proxy that drops trailers makes a CSV export raise; ask for
+  `format="jsonl"`, whose end line proves it without them.
 - `client.download_series(tenant, patient, study, series, directory)` writes one
   series' files with each one's length and SHA-256 checked as it arrives against
   what the server announced, deletes one that differs and raises
   `nopacs.Error` (`DATA_LOSS`), and writes `manifest-sha256.txt` in the format
-  `sha256sum -c` reads. Whole studies and patients, resuming and a BagIt bag
-  are what `nopacs dataset download` does.
+  `sha256sum -c` reads. A series is fetched whole each time.
+- `client.download(tenant, patient, directory, study_label=, series_label=, resume=True)`
+  does the same for a patient, a study or a series (the deepest label given),
+  one folder `<study>/<series>/` and one manifest per series. Called again
+  with the same arguments after a cut (an error, a killed process) it checks
+  the files already there against what the server announces, by length and
+  SHA-256, and fetches only from the first one that is missing or damaged
+  (`Download.resumed` counts the files kept). A BagIt bag is what
+  `nopacs dataset download` makes.
 - `client.make_links(tenant, patient, study, series, instance_id="", lifetime=, base_url=)`
   makes download links for one instance, or for every instance of a series: URLs any
   HTTP client fetches without a key, for a short time ([links](../../docs/use/links.md)).

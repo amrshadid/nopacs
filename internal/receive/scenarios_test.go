@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package receive
 
 import (
@@ -152,7 +154,7 @@ func TestChangedInstanceIsHeld(t *testing.T) {
 	e.send("MR_small.dcm")
 	e.settle(1)
 	e.clock.Advance(time.Minute)
-	e.send("MR_small_RLE.dcm")
+	e.send("MR_small_changed.dcm")
 	rs := byArrival(e.settle(2))
 	if !done(rs[1]) || rs[1].Counts.FilesQuarantined != 1 || rs[1].Counts.FilesArchived != 0 {
 		// A reception none of whose files go on ends quarantined.

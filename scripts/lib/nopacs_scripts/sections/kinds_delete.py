@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The sixth check of every kind: deleted and purged, and not back.
 
 Each kind's studies, as the catalog holds them for the copy received as

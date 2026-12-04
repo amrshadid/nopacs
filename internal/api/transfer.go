@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -208,6 +210,7 @@ func (s transferService) serveCreateTransfer(ctx context.Context, req *v1.Create
 	if err != nil {
 		return nil, c.failWith(d, st, facts, err)
 	}
+	c.sendersChanged(req.GetTenant()) // a quiet tenant's job loops start the transfer now
 	// The target's own entry: its log says that a transfer into it was made,
 	// by whom and from where, as the source's does.
 	c.record(d, tst, master.OutcomeDone, "", facts)

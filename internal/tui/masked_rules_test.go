@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -67,11 +69,11 @@ func TestMaskedKeyHasNoPowerOverPeoplesKeys(t *testing.T) {
 
 	r = maskedAdmin(t)
 	openKey(r, "k00000000200")
-	r.expectWhole("w renew", "x extend", "r revoke", "networks and certificate")
+	r.expectWhole("renew", "extend", "revoke", "networks and certificate")
 
 	r = maskedAdmin(t)
 	openKey(r, "k00000000001")
-	r.expectWhole("r revoke")
+	r.expectWhole("revoke")
 	r.refuseWhole("w renew", "x extend", "networks and certificate")
 }
 
@@ -106,11 +108,11 @@ func TestMaskedKeyNeverRemovesATenant(t *testing.T) {
 	r.refuse("remove")
 	r.key("x", "enter")
 	r.expect("Tenant lab1")
-	r.refuseWhole("d remove")
+	r.refuseWhole("remove")
 
 	r = newKeyRig(t, 120, 40, []keyGrant{{role: v1.Role_ROLE_ADMIN}}, addLab)
 	r.key("1", "enter")
-	r.expectWhole("d remove")
+	r.expectWhole("remove")
 }
 
 // TestMaskedKeyNotOfferedArchivingAsReceived guards the settings the server
@@ -128,7 +130,7 @@ func TestMaskedKeyNotOfferedArchivingAsReceived(t *testing.T) {
 	selectSetting(t, r, "quota.warn")
 	r.key("enter")
 	r.expect("Change quota.warn")
-	r.key("esc", "l")
+	r.key("esc", "tab", "enter")
 	r.expect("a masked key changes settings on the settings screen")
 	helpOf(r, "Settings of tenant lab1")
 	r.refuse("  s  ", "unset")

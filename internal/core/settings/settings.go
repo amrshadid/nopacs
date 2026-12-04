@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package settings
 
 import (
@@ -52,7 +54,10 @@ const (
 	// ReceiverHeaderLimit is the most memory the parsed header of a received
 	// file may take, counted with a fixed cost for each element and item
 	// beside the values (ParseHeaderLimit). A file whose header is larger
-	// is held with its bytes kept, never lost.
+	// is held with its bytes kept, never lost, unless its outline (the top
+	// level and the first item of each sequence) fits and its receiver
+	// neither de-identifies nor routes, which read the whole data set: such
+	// a file is archived.
 	// Installation-only: it bounds the server's memory, which tenants
 	// share.
 	ReceiverHeaderLimit = "receiver.header-limit"
@@ -314,7 +319,7 @@ func builtin() []Definition {
 		Default:        "90d",
 		TenantOverride: true,
 		Validate:       func(v string) error { _, err := ParseRetention(v); return err },
-	}}, append(append(append(append(accessDefinitions(), senderDefinitions()...), auditDefinitions()...), readDefinitions()...),
+	}}, append(append(append(append(accessDefinitions(), senderDefinitions()...), auditDefinitions()...), append(readDefinitions(), publicURLDefinitions()...)...),
 		append(append(append(append(scrubDefinitions(), importDefinitions()...), correctionDefinitions()...), backupDefinitions()...),
 			append(append(append(append(replicaDefinitions(), quotaDefinitions()...), searchDefinitions()...), transferDefinitions()...), append(deidDefinitions(), append(deidTrialDefinitions(), append(startDefinitions(), append(webhookDefinitions(), append(qrDefinitions(), append(commitmentDefinitions(), append(worklistDefinitions(), downloadDefinitions()...)...)...)...)...)...)...)...)...)...)...)
 }

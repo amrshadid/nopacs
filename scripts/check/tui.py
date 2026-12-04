@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Run the built nopacs binary's interactive program under a pseudo-terminal.
 
 The work is in nopacs_scripts.checks.tui; this file only starts it.

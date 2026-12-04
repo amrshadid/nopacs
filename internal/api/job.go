@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -154,6 +156,14 @@ func (s jobService) serveCreateJob(ctx context.Context, req *v1.CreateJobRequest
 	p, st, err := c.inTenant(ctx, d, req.GetTenant(), createJobDetails(req))
 	if err != nil {
 		return nil, err
+	}
+	// A request that only validates makes nothing, so it neither claims an
+	// idempotency key nor is answered by one; only a deid job has a preview.
+	if req.GetValidateOnly() {
+		if req.GetDeid() == nil {
+			return nil, c.failIn(d, st, invalid("validate_only", "is for a deid job only: no other kind has a preview"))
+		}
+		return s.createDeidJob(ctx, d, p, st, req)
 	}
 	// A request sent again with its id is answered the job the first made,
 	// whatever its kind.

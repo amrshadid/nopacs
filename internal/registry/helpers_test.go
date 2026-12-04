@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package registry
 
 import (
@@ -311,6 +313,12 @@ type flaky struct {
 	byName  map[string]int // opens begun, by tenant name
 	release chan struct{}
 
+	// leftOK makes Occupied answer false whatever the file holds, for a
+	// test of the registry's locking that removes and creates one name
+	// again and again, which the rule against taking over a removed
+	// tenant's database would otherwise refuse after the first removal.
+	leftOK atomic.Bool
+
 	opens, closes atomic.Int64 // stores opened and closed
 	opening       atomic.Int64 // opens running now
 	maxOpening    atomic.Int64 // the most that ran at once
@@ -404,6 +412,22 @@ func (f *flaky) Location(name, address string) (string, error) {
 		return "", fault.New(fault.Invalid, "not a flaky address: "+address)
 	}
 	return u.Host + u.Path, nil
+}
+
+// Occupied implements Driver: whether the tenant's SQLite file already holds
+// a database, as the real drivers answer for their own locations, unless
+// leftOK is set.
+func (f *flaky) Occupied(ctx context.Context, name, _ string) (bool, string, []string, error) {
+	if f.leftOK.Load() {
+		return false, "", nil, nil
+	}
+	return f.sqlite.Occupied(ctx, name, "")
+}
+
+// Discard implements Driver: it removes the tenant's SQLite file, as the
+// real drivers remove what a failed creation made.
+func (f *flaky) Discard(ctx context.Context, id, name, _ string, before []string) error {
+	return f.sqlite.Discard(ctx, id, name, "", before)
 }
 
 // flakyStore is a test driver tenant's store.

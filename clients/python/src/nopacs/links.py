@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Download links: URLs that fetch one archived instance without a key, for a short time."""
 
 from dataclasses import dataclass

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package server_test
 
 import (
@@ -421,17 +423,42 @@ func TestUnauthenticatedAnswerIsTheProtocols(t *testing.T) {
 			ids = append(ids, c.got.id)
 		}
 	}
-	entries := allAudit(t, e, haveIDs(ids...))
+	// Ready when every id has an entry, or the ids still without one are no
+	// more than the refusals the server says it dropped: waiting ten
+	// seconds for an entry that was dropped would only slow the run.
+	entries := allAudit(t, e, func(es []master.AuditEntry) bool {
+		seen := make(map[string]bool, len(es))
+		for _, en := range es {
+			seen[en.RequestID] = true
+		}
+		var absent uint64
+		for _, id := range ids {
+			if !seen[id] {
+				absent++
+			}
+		}
+		return absent <= e.access.AuditStats().DroppedRefusals
+	})
 	byID := map[string][]master.AuditEntry{}
 	for _, en := range entries {
 		byID[en.RequestID] = append(byID[en.RequestID], en)
 	}
+	// A refusal's entry may be dropped by design when the server is
+	// overwhelmed (a loaded machine fills the queue), and the server counts
+	// each one it drops: an entry may be missing only as often as the count
+	// says, so a lost entry that nothing counted still fails.
+	dropped := e.access.AuditStats().DroppedRefusals
+	var missing uint64
 	for _, c := range cells {
 		got := byID[c.got.id]
 		if c.path == "health" {
 			if len(got) != 0 {
 				t.Errorf("%s %s health check: %d audit entries, want none", c.transport, c.method, len(got))
 			}
+			continue
+		}
+		if len(got) == 0 && missing < dropped {
+			missing++
 			continue
 		}
 		if len(got) != 1 {
@@ -441,6 +468,9 @@ func TestUnauthenticatedAnswerIsTheProtocols(t *testing.T) {
 		if en := got[0]; en.RequestID != c.got.id || en.Outcome != master.OutcomeRefused || en.Method != c.audited || en.Reason != c.reason {
 			t.Errorf("%s %s %s %s %s: entry %s %q %q, want refused %q %q", c.transport, c.cred, c.method, c.path, c.content.name, en.Outcome, en.Method, en.Reason, c.audited, c.reason)
 		}
+	}
+	if dropped > 0 {
+		t.Logf("%d refusal entries were dropped by design under load; %d requests had none", dropped, missing)
 	}
 	t.Logf("%d unauthenticated requests in %d groups, one answer each; %d health checks", len(cells)-health, len(groups), health)
 }

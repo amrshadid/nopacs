@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The client against a real server: what it sends, what it returns, how it fails."""
 
 import re

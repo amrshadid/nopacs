@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package deidjob
 
 import (
@@ -54,6 +56,14 @@ type Revision struct {
 	ProfileSHA256, Base string
 	Unnamed             []sidecar.UnnamedElement
 	UnnamedOver         int
+	// Pixels marks a revision a pixel re-run made: only the image's pixels
+	// (and the elements of group 0028 that describe them) differ from the
+	// revision it replaces, which Profile still names. The publisher keeps
+	// the replaced revision's line of how it was made (version, checksum,
+	// base, elements no rule named), which ProfileSHA256, Base and Unnamed
+	// then repeat as well as this unit knows them, and says in the audit
+	// entry and the correction's reason that pixels were blanked.
+	Pixels bool
 }
 
 // Reviser publishes the new revisions of a re-run: the server's is the
@@ -173,20 +183,35 @@ func (j *judge) rerun(ctx context.Context, in tenant.SeriesInstance, file []byte
 		v.tallies[tallyKey(tallyRerun, "would_change")]++
 		return nil
 	}
-	err = j.rr.reviser.Revise(ctx, Revision{JobID: j.rr.jobID, KeyID: j.rr.keyID,
-		Target:    tenant.CorrectionTarget{Patient: j.rr.series.Patient, Study: j.rr.series.Study, Series: j.rr.series.Series, Instance: in.SOPInstanceUID},
-		OldSHA256: archivedSum(in), File: t.Written, Profile: newer, Catalog: t.Catalog,
-		ProfileSHA256: j.sums[newer], Base: baseText(j.base), Unnamed: t.Unnamed, UnnamedOver: t.UnnamedOver})
+	return j.publish(ctx, in, Revision{File: t.Written, Profile: newer, Catalog: t.Catalog,
+		ProfileSHA256: j.sums[newer], Base: baseText(j.base), Unnamed: t.Unnamed, UnnamedOver: t.UnnamedOver}, tallyRerun, v)
+}
+
+// publish hands a re-run's new revision of in to the Reviser, r naming the
+// file and how it was made (publish fills in the job, the key, the target
+// and the checksum it replaces), and records the answer in v under the
+// tallies of prefix: revised, or the fixed refusal or note of a hold, a key
+// that may no longer ask, or an instance changed since. An error is a cause
+// that is not the file's, tried again later.
+func (j *judge) publish(ctx context.Context, in tenant.SeriesInstance, r Revision, prefix string, v *verdict) error {
+	refuse := func(detail string, tally ...string) {
+		v.kind, v.code, v.detail = resultRefused, tenant.FailureWouldHold, detail
+		v.tallies[tallyKey(append([]string{tallyHold}, tally...)...)]++
+	}
+	r.JobID, r.KeyID, r.OldSHA256 = j.rr.jobID, j.rr.keyID, archivedSum(in)
+	r.Target = tenant.CorrectionTarget{Patient: j.rr.series.Patient, Study: j.rr.series.Study, Series: j.rr.series.Series, Instance: in.SOPInstanceUID}
+	v.kind = resultPassed
+	err := j.rr.reviser.Revise(ctx, r)
 	switch {
 	case err == nil:
-		v.tallies[tallyKey(tallyRerun, "revised")]++
+		v.tallies[tallyKey(prefix, "revised")]++
 	case errors.Is(err, tenant.ErrHeld):
 		refuse(detailHeldByHold, "skipped", "held")
 	case errors.Is(err, ErrKeyRefused):
 		refuse(detailKeyRefused, "skipped", "key_refused")
 	case errors.Is(err, tenant.ErrTargetChanged), errors.Is(err, tenant.ErrOverlap):
 		v.kind, v.code, v.detail = resultNoted, tenant.FailureUndecided, detailChangedSince
-		v.tallies[tallyKey(tallyRerun, "skipped", "changed")]++
+		v.tallies[tallyKey(prefix, "skipped", "changed")]++
 	case ctx.Err() != nil, fault.KindOf(err) == fault.Unavailable, fault.KindOf(err) == fault.Exhausted, fault.KindOf(err) == fault.Internal:
 		return err
 	default:

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 import (
@@ -20,7 +22,7 @@ import (
 func (a *app) newSender() *cobra.Command {
 	return group("sender", "Create, list, show, update, delete and test a tenant's senders",
 		`A sender is a way for archived data to leave a tenant: one named destination,
-the peer (a PACS, an Orthanc, another archive), and how to reach it. A dimse
+the peer (a PACS, a viewer, another archive), and how to reach it. A dimse
 sender opens associations with a DICOM peer and sends each instance by C-STORE;
 a stow sender stores instances into a DICOMweb service by STOW-RS. Both send the
 archived bytes as they are stored. A sender sends nothing by itself: a job asks
@@ -67,11 +69,11 @@ server refuses the sender (exit 5).
 
 The answer says whether the sender is up, down or not yet connected to.`,
 		Example: `  nopacs sender create lab1 pacs --type dimse --host pacs.lab.example --port 104 \
-      --called-aet ORTHANC --calling-aet NOPACS --enabled
+      --called-aet PACS --calling-aet NOPACS --enabled
   printf '%s' "$TOKEN" | nopacs sender create lab1 archive2 --type stow \
       --url https://pacs2.lab.example/dicom-web --authentication bearer --credential-stdin
-  nopacs sender create lab1 orthanc --type stow --url https://orthanc.lab.example/dicom-web \
-      --authentication basic --username nopacs --credential-file ./orthanc.pass`,
+  nopacs sender create lab1 archive3 --type stow --url https://archive3.lab.example/dicom-web \
+      --authentication basic --username nopacs --credential-file ./archive3.pass`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
 			s, _, err := f.sender(cmd, args[1], "")
@@ -107,7 +109,11 @@ The answer says whether the sender is up, down or not yet connected to.`,
 			if testOnly {
 				return a.senderTestOnlyOut(res, res.GetSender(), res.GetTest(), args[0])
 			}
-			return messageOut(a, res, func(w io.Writer) error { return a.senderDetails(w, res.GetSender()) })
+			if err := messageOut(a, res, func(w io.Writer) error { return a.senderDetails(w, res.GetSender()) }); err != nil {
+				return err
+			}
+			a.next(nextAfterSender(args[0], res.GetSender()))
+			return nil
 		}),
 	}
 	f.add(cmd, false)
@@ -146,7 +152,7 @@ func yesNo(b bool) string {
 
 // senderDetails writes one sender as labeled lines. The credential is never
 // one of them: the server does not answer it, only whether one is held.
-func (a *app) senderDetails(w io.Writer, s *v1.Sender) error {
+func (a *app) senderDetails(w io.Writer, s *v1.Sender, extra ...output.Pair) error {
 	pairs := []output.Pair{
 		{Label: "Name", Value: s.GetName()},
 		{Label: "Type", Value: output.SenderType(s)},
@@ -221,7 +227,7 @@ func (a *app) senderDetails(w io.Writer, s *v1.Sender) error {
 		output.Pair{Label: "Created", Value: a.when(s.GetCreateTime())},
 		output.Pair{Label: "Updated", Value: a.when(s.GetUpdateTime())})
 	pairs = append(pairs, a.verboseOnly("Etag", s.GetEtag())...)
-	return output.Details(w, a.style(), pairs)
+	return output.Details(w, a.style(), append(pairs, extra...))
 }
 
 // enumWordAuth is a stow authentication as the word the flag takes.
@@ -303,7 +309,11 @@ sender is never shown; the output says only whether one is held.`,
 			if err != nil {
 				return err
 			}
-			return messageOut(a, res, func(w io.Writer) error { return a.senderDetails(w, res.GetSender()) })
+			var used []output.Pair
+			if !a.opts.json {
+				used = senderUsedBy(ctx, c, cmd, args[0], args[1])
+			}
+			return messageOut(a, res, func(w io.Writer) error { return a.senderDetails(w, res.GetSender(), used...) })
 		}),
 	}
 }

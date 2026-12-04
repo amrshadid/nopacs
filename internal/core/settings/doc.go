@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package settings is the fixed list of settings the server knows, so an
 // unknown name or a bad value is refused instead of stored where nothing
 // reads it: for each, its name, its built-in default, whether a tenant may

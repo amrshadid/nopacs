@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package scrub
 
 import (
@@ -5,6 +7,7 @@ import (
 	"crypto/sha256"
 	"regexp"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -102,6 +105,15 @@ func TestScrubTrustsNoUnauthenticatedRecord(t *testing.T) {
 			tallies := r.tallies(j.ID)
 			if tallies[tenant.TallyCorrectionUnauthenticated] != 1 || tallies[tenant.TallyCorrectionRecordOnly] != 1 {
 				t.Errorf("the tallies are %v, want the record counted once with no row and once unauthenticated", tallies)
+			}
+			recordFindings := 0
+			for _, f := range got {
+				if strings.HasPrefix(f, string(tenant.FindingRecordUnauthenticated)+" "+layout.CorrectionsPrefix) {
+					recordFindings++
+				}
+			}
+			if recordFindings != 1 {
+				t.Errorf("the scrub holds %v, want one finding of the record that does not verify", got)
 			}
 		})
 	}

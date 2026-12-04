@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -130,7 +132,7 @@ func TestJobFailuresCancelAndRetry(t *testing.T) {
 	r.expect("job_1", "job_2")
 	// The list is newest first: job_1 is the row under the cursor.
 	r.key("down", "enter")
-	r.expect("Job job_2", "f failures", "c cancel", "r retry")
+	r.expect("Job job_2", "failures", "cancel", "retry")
 	r.key("f")
 	r.expect("Failures of job job_2", "pat-0018/stu-1/ser-4", "peer refused", "A900", "peer warning", "B000")
 	r.key("enter")
@@ -185,15 +187,15 @@ func TestSendJobPausesAndResumes(t *testing.T) {
 	r.key("enter", "enter", "w")
 	r.expect("job_1", "job_2")
 	r.key("down", "enter")
-	r.expect("Job job_2", "p pause")
+	r.expect("Job job_2", "pause")
 	r.refuse("p resume")
 	r.key("p")
-	r.expect("job job_2 is paused", "p resume")
+	r.expect("job job_2 is paused", "resume")
 	if r.calls("PauseJob") != 1 {
 		t.Fatal("the pause was not sent")
 	}
 	r.key("p")
-	r.expect("job job_2 is running again", "p pause")
+	r.expect("job job_2 is running again", "pause")
 	if r.calls("ResumeJob") != 1 {
 		t.Fatal("the resume was not sent")
 	}

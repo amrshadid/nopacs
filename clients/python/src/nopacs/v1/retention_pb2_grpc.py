@@ -577,6 +577,14 @@ class RetentionServiceServicer:
         was given with another request within the last day), unavailable (the
         tenant's database or a primary the target touches does not answer, or the
         tenant is not ready).
+
+        With validate_only it makes the same checks, counts what the target
+        covers (the series, instances and bytes now archived under it, the
+        tenant's whole catalog for whole_tenant) and answers them in preview,
+        placing nothing. It is allowed to whoever the placing is, and answers
+        not found for a target under a committed delete, which a placing would
+        hold. Audit, with validate_only: one entry in the tenant's log, with
+        validate_only "true" and the target in details.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')

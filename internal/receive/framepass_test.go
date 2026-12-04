@@ -1,13 +1,18 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package receive
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -165,6 +170,14 @@ func TestStartGivesOldSidecarsTheirTables(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, enteredBefore, _ := pause.counts()
+	// The first start marked both passes ended over its empty catalog; the
+	// archive of old sidecars is one whose catalog was never marked, as
+	// after an upgrade from a version that kept no marks.
+	unmarked := &unmarkedPasses{}
+	e.dbWrap = func(s tenant.Pipeline) tenant.Pipeline {
+		unmarked.Pipeline, unmarked.Events = s, s.(tenant.Events)
+		return unmarked
+	}
 	e.start()
 	var got []tenant.Event
 	e.waitFor("the pass's end", 10*time.Millisecond, func() bool {
@@ -189,6 +202,11 @@ func TestStartGivesOldSidecarsTheirTables(t *testing.T) {
 		return true
 	})
 	checkTables(t, e, paths, sentMap(t, framedFiles...))
+	// Each pass, ended with every series done, is marked so, so the next
+	// start reads no series' metadata for it.
+	e.waitFor("both passes marked ended", 10*time.Millisecond, func() bool {
+		return slices.Equal(unmarked.marks(), []string{tenant.PassFrames, tenant.PassUpgrade})
+	})
 	e.waitFor("every entry of the gate released", 10*time.Millisecond, func() bool {
 		_, entered, released := pause.counts()
 		return entered == released
@@ -205,4 +223,31 @@ func withoutV3(in sidecar.Instance) sidecar.Instance {
 	in.ReceivedForm, in.ReceivedSyntax, in.NopacsVersion = "", "", ""
 	in.Unnamed, in.UnnamedOver = nil, 0
 	return in
+}
+
+// unmarkedPasses is a database, with its feed, whose catalog no pass was
+// marked ended in, which keeps each mark the pipeline asks for.
+type unmarkedPasses struct {
+	tenant.Pipeline
+	tenant.Events
+	mu     sync.Mutex
+	marked []string
+}
+
+// PassEnded answers that no pass has ended.
+func (u *unmarkedPasses) PassEnded(context.Context, string) (bool, error) { return false, nil }
+
+// MarkPassEnded keeps the pass marked.
+func (u *unmarkedPasses) MarkPassEnded(_ context.Context, pass string, _ time.Time) error {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.marked = append(u.marked, pass)
+	return nil
+}
+
+// marks returns the passes marked so far.
+func (u *unmarkedPasses) marks() []string {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return slices.Clone(u.marked)
 }

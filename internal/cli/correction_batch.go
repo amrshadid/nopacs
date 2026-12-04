@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 import (
@@ -94,7 +96,7 @@ func (a *app) batchPreviewOut(w io.Writer, p *v1.DeleteBatchPreview) error {
 		{Label: "Held (skipped)", Value: strconv.FormatInt(p.GetTargetsHeld(), 10)},
 		{Label: "Kept by a rule (skipped)", Value: strconv.FormatInt(p.GetTargetsKept(), 10)},
 		{Label: "Instances", Value: strconv.FormatInt(c.GetInstances(), 10)},
-		{Label: "Bytes", Value: output.Bytes(c.GetBytes())},
+		{Label: "Bytes", Value: output.Human(c.GetBytes())},
 		{Label: "Purged after", Value: a.whenOr(p.GetPurgeTime(), "-") + " (each from its own delete)"},
 	}); err != nil {
 		return err
@@ -176,8 +178,8 @@ per tenant at a time.`,
 					return err
 				}
 			}
-			if err := a.confirmTyped(yes, args[0], "deleted", fmt.Sprintf("delete %d targets of tenant %s (%d instances), each its bytes purged after the grace period",
-				len(targets), args[0], prev.GetPreview().GetCounts().GetInstances())); err != nil {
+			if err := a.confirmTyped(yes, args[0], "deleted", fmt.Sprintf("delete %s of tenant %s (%s), each its bytes purged after the grace period",
+				nounCount(int64(len(targets)), "target", "targets"), args[0], nounCount(prev.GetPreview().GetCounts().GetInstances(), "instance", "instances"))); err != nil {
 				return err
 			}
 			res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.DeleteBatchResponse, error) {

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -191,9 +193,24 @@ func TestStorageChangeSendsTheEtagAndOnlyWhatChanged(t *testing.T) {
 	r.expect("Change storage cold")
 }
 
+// TestStorageUseWords guards how the server's count of what names a storage
+// reads: receivers, routes, replicas and the archived bytes each have a
+// phrase, and a storage nothing names has none.
+func TestStorageUseWords(t *testing.T) {
+	if got := storageUseWords(&v1.StorageUses{}); len(got) != 0 {
+		t.Errorf("an unused storage reads %q", got)
+	}
+	got := strings.Join(storageUseWords(&v1.StorageUses{Receivers: []string{"scanner1"}, RoutingReceivers: []string{"deid"}, Replicas: []string{"mirror"}, ArchivedBytes: 3 << 20, ArchivedSeries: 4}), "; ")
+	for _, want := range []string{"receiver scanner1", "a route of receiver deid", "replica mirror", "3.0 MiB of archived files in 4 series"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the uses read %q, want %q in it", got, want)
+		}
+	}
+}
+
 // TestStorageRemoveSaysWhatUsesIt guards the remove of a storage: the screen
-// lists the receivers and the replicas that name it, said to be counted by the
-// program, before the name is typed; a storage nothing names says so.
+// lists the receivers and the replicas that name it, as the server counted
+// them in GetStorage, before the name is typed; a storage nothing names says so.
 func TestStorageRemoveSaysWhatUsesIt(t *testing.T) {
 	forSizes3(t, func(t *testing.T, w, h int) {
 		r := newRig(t, w, h, func(f *fakeserver.Server) {
@@ -202,9 +219,11 @@ func TestStorageRemoveSaysWhatUsesIt(t *testing.T) {
 			f.CreateStorage("lab1", &v1.Storage{Name: "spare"})
 		})
 		r.key("1", "enter", "o", "d")
-		r.expect("Delete storage main", "In use by", "receiver scanner1", "replica mirror", "Counted here", "$ nopacs storage delete lab1 main --yes")
+		r.expect("Delete storage main", "In use by", "receiver scanner1", "replica mirror", "$ nopacs storage delete lab1 main --yes")
+		r.refuse("Counted here")
 		r.key("esc", "down", "down", "d")
-		r.expect("Delete storage spare", "No receiver and no replica names it")
+		r.expect("Delete storage spare", "No receiver, route or replica names it")
+		r.refuse("Counted here")
 		r.typeText("spare")
 		r.key("enter")
 		r.expect("storage spare removed")

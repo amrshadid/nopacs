@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package dimse
 
 import (
@@ -87,22 +89,32 @@ func (h *handler) HandleStorageCommitment(ctx context.Context, req *network.Stor
 	for i, in := range req.Instances {
 		refs[i] = commitment.Reference(in)
 	}
+	var rep *network.StorageCommitmentReporter
 	res, err := l.commit.Handle(ctx, commitment.Request{Receiver: l.cfg.Receiver, Caller: c, TransactionUID: req.TransactionUID,
-		Instances: refs, OnAssociation: func() commitment.ReportFunc { return reporterOf(ctx) }}, l.isStopping)
+		Instances: refs,
+		OnAssociation: func() commitment.ReportFunc {
+			rep = network.StorageCommitmentReporterFromContext(ctx)
+			return reporterOf(rep)
+		},
+		// Release does nothing on a reporter never claimed, and after the
+		// report was sent: the association is given back at once when the
+		// request is left to its sender, rather than held for the library's
+		// wait of up to reportWait.
+		ReleaseAssociation: func() { rep.Release() }}, l.isStopping)
 	if err != nil {
 		return nil, err
 	}
 	return resultOf(res), nil
 }
 
-// reporterOf claims the library's reporter of the request ctx was given
-// for, which holds the association open after the N-ACTION's answer for a
-// report sent on it later (PS3.4 J.3.3), or returns nil outside a request.
+// reporterOf wraps the library's reporter of a request, claimed by the
+// caller (nil outside a request). A claimed reporter holds the association
+// open after the N-ACTION's answer for a report sent on it later (PS3.4
+// J.3.3).
 // It is claimed only for a request the block's wait may answer there: a
 // claimed reporter keeps the association, and the requestor's next
 // requests, waiting up to the library's report wait (reportWait).
-func reporterOf(ctx context.Context) commitment.ReportFunc {
-	rep := network.StorageCommitmentReporterFromContext(ctx)
+func reporterOf(rep *network.StorageCommitmentReporter) commitment.ReportFunc {
 	if rep == nil {
 		return nil
 	}
@@ -210,14 +222,24 @@ func (l *Listener) sendReport(ctx context.Context, sender string, report *commit
 	if err == nil {
 		return nil
 	}
+	return reportFailure(err)
+}
+
+// reportFailure returns the error a report that could not be sent on a new
+// association is recorded with. A refusal is recorded by its status alone.
+// Any other failure is recorded by the fixed phrase of the stage it failed
+// at: the library's own text names the requestor's AE title and the report's
+// Transaction UID, which at a receiver that de-identifies is an original
+// identifier, so it is never kept.
+func reportFailure(err error) error {
 	if phrase, refused := refusalPhrase(err); refused {
 		return errors.New(phrase)
 	}
-	// The library's phrase names the requestor, its address and what
-	// failed, and the report's Transaction UID, which at a receiver that
-	// de-identifies is an original identifier: the phrase is recorded on
-	// the commitment, so the UID is taken out of it.
-	return errors.New(strings.ReplaceAll(err.Error(), result.TransactionUID, "(the request's)"))
+	var re *network.StorageCommitmentReportError
+	if errors.As(err, &re) {
+		return errors.New("the report could not be sent: " + re.Stage.String())
+	}
+	return errors.New("the report could not be sent")
 }
 
 // reportTargetKey carries the association a report is sent on from

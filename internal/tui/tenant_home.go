@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -25,7 +27,7 @@ type tenantScreen struct {
 // newTenantDetail makes the screen of one tenant and asks for what it shows.
 // fetch is true when only the name is known and the rest must be asked for.
 // Its places, those the caller may use, stand under the panels as an arrow
-// list grouped by what a person comes to do, each with its letter.
+// list grouped by what a person comes to do, reached by the arrows and enter.
 func newTenantDetail(c *ctx, t *v1.Tenant, fetch bool) (screen, tea.Cmd) {
 	d := detailScreen{base: base{c.newID()}, heading: "Tenant " + clean(t.GetName()), ref: t}
 	d.crumbText = t.GetName()
@@ -37,6 +39,7 @@ func newTenantDetail(c *ctx, t *v1.Tenant, fetch bool) (screen, tea.Cmd) {
 		return getTenant(c, id, t.GetName())
 	}
 	d.actions = allowed(c, t.GetName(), placeActions(c, "tenant", placeArgs{tenant: t.GetName()}))
+	d.arrowsOnly = true
 	s := tenantScreen{detailScreen: d, tenant: t.GetName()}
 	s.body = s.dashboard
 	first := []tea.Cmd{getStatus(c, s.id, s.tenant), s.readNodes(c)}
@@ -100,7 +103,8 @@ func (s tenantScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 	return next, cmd
 }
 
-// has says whether the caller may press a key on this screen.
+// has says whether the caller may open the place whose registry key is given
+// from this screen.
 func (s tenantScreen) has(key string) bool {
 	for _, a := range s.actions {
 		if a.key == key {

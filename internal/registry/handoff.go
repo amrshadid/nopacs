@@ -1,7 +1,10 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package registry
 
 import (
 	"context"
+	"strings"
 
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
@@ -91,9 +94,37 @@ func (r *Registry) SetHandoff(ctx context.Context, name string, state master.Ten
 // may have been revoked or have expired meanwhile, and a store refuses a
 // change by such a key, which would leave the tenant moved with no
 // transfer key anywhere. audit still names the key that asked.
+//
+// A give-back refused because the tenant is no longer moved still writes
+// audit, the record of the export that failed, with the state that kept
+// the tenant from being given back: the failure is audited whatever the
+// tenant's state became meanwhile.
 func (r *Registry) GiveBack(ctx context.Context, name string, audit master.AuditEntry) error {
-	return r.setHandoff(ctx, name, master.StateMoved, master.StateReady, "", audit, master.ExportGiveBack())
+	err := r.setHandoff(ctx, name, master.StateMoved, master.StateReady, "", audit, master.ExportGiveBack())
+	if fault.KindOf(err) != fault.Precondition {
+		return err
+	}
+	refused := audit
+	if refused.Outcome == master.OutcomeDone {
+		refused.Outcome = master.OutcomeFailed
+	}
+	refused.Reason = strings.TrimPrefix(refused.Reason+"; ", "; ") + "the tenant was not given back: " + fault.Message(err)
+	refused = refused.WithDetails(detailGivenBack, "refused")
+	if st, ok := r.State(name); ok {
+		refused = refused.WithDetails(detailHandoff, string(st.State))
+	}
+	if aerr := r.cfg.Master.AppendAudit(ctx, refused); aerr != nil {
+		return fault.Wrap(fault.Precondition, err, fault.Message(err)+"; its audit entry could not be written: "+fault.Message(aerr))
+	}
+	return err
 }
+
+// The details of an export's failure entry a refused give-back writes:
+// that the tenant was not given back, and the state it is in.
+const (
+	detailGivenBack = "given_back"
+	detailHandoff   = "handoff"
+)
 
 // CheckMoved returns nil when the tenant named name is held moved, read
 // under its entry's lock, so a hand-off or a fence check that changes it

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package sqlite
 
 import (
@@ -70,6 +72,9 @@ func (m *Master) ReinstateKeys(ctx context.Context, ids []string, all bool, audi
 			if err := auditWithEvent(ctx, tx, s, entry, e); err != nil {
 				return err
 			}
+		}
+		if len(reinstated) == 0 {
+			return insertAudit(ctx, tx, s, master.NoneReinstatedEntry(audit))
 		}
 		return nil
 	})

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -115,7 +117,7 @@ func TestTenantDetailAndItsScreens(t *testing.T) {
 				Object: "t000", Outcome: v1.AuditOutcome_AUDIT_OUTCOME_DONE, RequestId: "req-abc", KeyId: "k00000000001"})
 		})
 		r.key("enter", "enter")
-		r.expect("Tenant t000", "● ready · sqlite database · created 2026-11-17 15:00:00 +03:00", "g grants", "s settings", "A audit")
+		r.expect("Tenant t000", "● ready · sqlite database · created 2026-11-17 15:00:00 +03:00", "grants", "settings", "audit")
 		r.key("g")
 		r.expect("Grants on tenant t000", "no grant")
 		r.key("esc", "s")
@@ -147,7 +149,7 @@ func TestKeyListAndDetail(t *testing.T) {
 			r.expect("LAST USED", "never")
 		}
 		r.key("enter")
-		r.expect("Key k00000000100", "g grants", "r revoke")
+		r.expect("Key k00000000100", "grants", "revoke")
 		r.expectRow("Holder", "holder 0")
 		r.expectRow("Status", "● active")
 		r.expectRow("Expires", "")
@@ -269,6 +271,13 @@ func TestSettingsSetAndUnset(t *testing.T) {
 	r.typeText("test.retention")
 	r.key("enter")
 	r.expect("nothing is set here", "test.retention unset on tenant t000; undo: nopacs setting set test.retention 30d --tenant t000")
+	// The plain list has its own undo: u asks before it puts the value back.
+	r.key("u")
+	r.expect("Nothing is changed yet", "test.retention", "30d")
+	r.key("enter")
+	r.expect("test.retention", "30d", "is back to what tenant t000 held before")
+	r.key("u")
+	r.expect("nothing to undo")
 }
 
 // TestAuditFilter guards the audit screens: newest first as the server answers,

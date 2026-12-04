@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -128,6 +130,7 @@ func TestDICOMwebSearchStreamsItsAnswer(t *testing.T) {
 // one held, a search is refused with 429 and reads nothing, and once one
 // is free it is answered.
 func TestDICOMwebSearchHoldsAnOpenRead(t *testing.T) {
+	t.Parallel()
 	w := newWebFixture(t)
 	release := api.HoldServerReads(w.s.h)
 	for _, rest := range []string{"studies", "series", "instances?PatientName=nobody"} {
@@ -146,6 +149,7 @@ func TestDICOMwebSearchHoldsAnOpenRead(t *testing.T) {
 // held elsewhere (as the senders hold theirs, under their own owner names),
 // a search is refused with 429, and once one is free it is answered.
 func TestOpenReadsAreSharedWithSenders(t *testing.T) {
+	t.Parallel()
 	w := newWebFixture(t)
 	reads := &checkedread.Slots{}
 	s := serveWebWith(t, w.f.env, reads)
@@ -174,6 +178,7 @@ func TestOpenReadsAreSharedWithSenders(t *testing.T) {
 // the instance has is refused with 400 naming both counts, and a list of
 // each frame once is answered.
 func TestDICOMwebFrameListIsBounded(t *testing.T) {
+	t.Parallel()
 	w := newWebFixture(t)
 	u := uidsOfFile(t, corpusFile(t, "jpeg_3frame_nobot.dcm"))
 	base := "studies/" + u.studyUID + "/series/" + u.seriesUID + "/instances/" + u.sop + "/frames/"
@@ -196,6 +201,7 @@ func TestDICOMwebFrameListIsBounded(t *testing.T) {
 // answer begun, they would be sent whole and the body cut before its
 // closing boundary, as a changed instance is.
 func TestDICOMwebFramesCutAChangedFrame(t *testing.T) {
+	t.Parallel()
 	w := newWebFixture(t)
 	file := corpusFile(t, "jpeg_3frame_nobot.dcm")
 	u := uidsOfFile(t, file)

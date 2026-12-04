@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -31,6 +33,7 @@ func unset(name string, scope *v1.Scope) func(clients) outcome {
 // the installation scope; an installation-only setting refuses a tenant
 // scope; an ordinary one a tenant may override is the tenant admin's.
 func TestSettingKinds(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	f.run(t, []tcase{
 		{name: "ports, by the tenant's admin", as: f.lab1Admin, call: set(settings.ReceiverPorts, tenantScope("lab1"), "11112"), code: connect.CodePermissionDenied, msg: access.MessageDenied, audit: refused()},
@@ -81,6 +84,7 @@ func TestSettingKinds(t *testing.T) {
 // that keeps what is used is accepted. A tenant that is not ready cannot be
 // checked, so a change is refused as unavailable until it is.
 func TestValuesInUse(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	f.receiving(t)
 	f.setSetting(installation(), settings.StorageS3Endpoints, "https://s3.example.com")

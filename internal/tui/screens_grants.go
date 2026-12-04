@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -114,6 +116,9 @@ func newSetGrant(c *ctx, filter grantFilter) tea.Cmd {
 		key := pickerField(lblGrantKey, "the key that gets the role: its id, holder and expiry are listed", "key", set.picks[pickKey], "")
 		key.keyID = true
 		key.pick.cut = set.cut[pickKey]
+		if want.allKeys {
+			key.pick.narrow = keyNarrow(set.picks[pickKey], c.loc)
+		}
 		// A key the caller may not list is named by its id, which the server
 		// checks; a whole key typed there is refused before it is drawn.
 		key.pick.typed = output.CheckKeyID

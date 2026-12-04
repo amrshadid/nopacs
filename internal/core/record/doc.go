@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package record is the form of the three small records a storage holds
 // beside the series' trees, so that the catalog, its holds and the right to
 // write can be found again from the storage alone, without the tenant's
@@ -24,6 +26,11 @@
 // A hold record is written before its hold's row commits and rewritten
 // when the hold is released or a relabel moves what it names; like a
 // correction record it carries the reason's SHA-256, never the reason.
+//
+// It also seals each series' manifest (manifest.go) under a key of the
+// tenant's own, so a rebuild with no catalog, on this installation or on
+// another the tenant moved to, tells a manifest the archive committed from
+// one edited on the storage.
 //
 // Every record is JSON, written whole, read within a bound, and refused
 // when they hold an unknown field, a trailing byte, or a value that breaks a

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Compile the API contract with Python's grpcio-tools, a second toolchain.
 
 buf and protoc-gen-go are one toolchain; a contract that only they accept may

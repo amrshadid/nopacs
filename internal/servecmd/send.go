@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package servecmd
 
 import (
@@ -144,6 +146,9 @@ type senderHealths struct {
 	scrub    *scrub.Supervisor
 	imports  *dirimport.Supervisor
 	rebuilds *rebuild.Supervisor
+	// work runs the tenants' transfers, retrieves, batch deletes, search
+	// backfills and coverage jobs (tenantWork.WakeJobs); nil wakes none.
+	work *tenantWork
 }
 
 var (
@@ -171,6 +176,11 @@ func (h senderHealths) SendersChanged(tenantName string) {
 	}
 	if h.rebuilds != nil {
 		h.rebuilds.Poke(tenantName)
+	}
+	if h.work != nil {
+		// A job made, canceled, retried, paused or resumed: the loops of
+		// the jobs the tenant's background work runs look at once.
+		h.work.WakeJobs(tenantName)
 	}
 }
 

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -27,6 +29,7 @@ import (
 // (monitor_history_test.go), DATA_LOSS (data_test.go); every call of those
 // tests also passes checkErrorInfo.
 func TestEveryKindAnswersItsErrorInfo(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.downTenant("pgdown")
 	createTenant := func(name string) func(clients) outcome {

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """make_links without a server: how links are joined to an address, and every page asked for."""
 
 from nopacs.export import HttpTarget

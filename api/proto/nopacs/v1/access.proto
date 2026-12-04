@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 syntax = "proto3";
 
 // Package nopacs.v1 is the API of a NoPACs installation: the contract that
@@ -117,8 +119,7 @@ syntax = "proto3";
 //     on what it holds now.
 //   - unavailable: UNAVAILABLE (HTTP 503). A database the request needs does
 //     not answer, or a tenant is not ready. Sending it again later may
-//     succeed. With the reason TENANT_RESTORING, the tenant is being
-//     reconciled after a restore; with NOT_ONLINE, the storage holds the
+//     succeed. With the reason NOT_ONLINE, the storage holds the
 //     object in a tier it cannot read at once (never answered as not found
 //     or data loss: the bytes are not missing), and no copy in step on
 //     another storage is online. NOT_ONLINE carries the metadata
@@ -542,7 +543,8 @@ service AccessService {
   //
   // Role: admin on the installation.
   // Audit: one entry per key reinstated in the installation's log, with
-  // the key's id as its object.
+  // the key's id as its object; a call that reinstates no key writes one
+  // entry with no object and the detail "reinstated" 0.
   // Errors: unauthenticated, permission denied (also any caller but the
   // local operator), invalid (also both key_ids and all, or neither; more
   // than 1000 ids; an id that is not a key id, such as a whole key or more
@@ -655,6 +657,11 @@ message Key {
   // was made with; empty in every other answer, a tenant's list of keys and
   // GetKey included, where the grants are asked for with ListGrants.
   repeated Grant grants = 14;
+
+  // True when the key holds more grants than grants lists: the list was cut
+  // at 100 and the rest are read with ListGrants. False when grants is the
+  // whole of what the key holds, and in every answer that lists no grants.
+  bool grants_cut = 15;
 }
 
 // Grant gives one key one role on one scope.
@@ -787,6 +794,14 @@ message ListKeysRequest {
   // every key, which only an admin on the installation may list. A tenant
   // that does not exist is answered as for any request naming one.
   string tenant = 3;
+
+  // Only the keys whose id begins with this text, compared exactly (case
+  // counts), in the same order; empty for every key. At most 12 of A-Z,
+  // a-z, 0-9, _ and -, and never the start of a whole key ("nopacs_"),
+  // which is refused as invalid without being repeated. A picker sends
+  // what a person has typed so far, and the server reads only the keys
+  // that match. Not with tenant: invalid. The page_token is bound to it.
+  string id_prefix = 4;
 }
 
 // ListKeysResponse is a page of keys.

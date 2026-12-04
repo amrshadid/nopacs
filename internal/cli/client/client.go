@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package client
 
 import (
@@ -8,6 +10,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -476,7 +479,7 @@ func (c *Client) classify(ctx context.Context, err error) error {
 		// script must not retry; the trust (--ca-file) is changed first.
 		return fault.Wrap(fault.Precondition, err, "refusing to connect to "+c.target+": its certificate is not trusted by "+c.trust+" ("+tlsReason(err)+")")
 	case errors.As(err, &op):
-		return fault.Wrap(fault.Unavailable, err, "cannot reach the server at "+c.target+": "+op.Err.Error())
+		return fault.Wrap(fault.Unavailable, err, "cannot reach the server at "+c.target+": "+op.Err.Error()+"; "+c.reachHint())
 	}
 	if ce != nil && !ce.IsRemote() && errors.Is(err, io.ErrUnexpectedEOF) {
 		// The connection ended inside a message (a proxy or the network cut
@@ -501,8 +504,14 @@ func remoteError(ce *connect.Error) error {
 	err := codes.FromConnect(ce)
 	msg := fault.Message(err)
 	reason, retry := ReasonOf(ce)
-	if reason != "" && !codes.IsGeneral(reason) && !strings.HasPrefix(msg, reason) {
-		msg = reason + ": " + msg
+	// A message that already begins with its reason is not given it twice.
+	if reason != "" && !codes.IsGeneral(reason) {
+		// Some messages end with the reason in parentheses; the prefix says it,
+		// so it is not said twice.
+		msg = strings.TrimSuffix(msg, " ("+reason+")")
+		if !strings.HasPrefix(msg, reason) {
+			msg = reason + ": " + msg
+		}
 	}
 	if retry > 0 {
 		msg += " (try again in " + retry.Round(time.Second).String() + ")"
@@ -511,6 +520,17 @@ func remoteError(ce *connect.Error) error {
 		return err
 	}
 	return fault.Wrap(fault.KindOf(err), ce, msg)
+}
+
+// reachHint is what to check when the server cannot be reached: for the local
+// socket whether the server runs with this data directory, and for the
+// network whether the address is right and the server listens there.
+func (c *Client) reachHint() string {
+	if strings.Contains(c.target, "://") {
+		return "is the address right and the server listening there?"
+	}
+	dir := filepath.Dir(filepath.Dir(c.target))
+	return "is nopacs-server serve running with this data directory? (nopacs-server serve --data-dir " + dir + ")"
 }
 
 // IsNotServed says whether an error is the server's answer that it does not

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tenant
 
 import (
@@ -329,6 +331,11 @@ type JobProgress struct {
 	// or Refused, and is no longer owed. A write that only settles names
 	// From equal to To.
 	Settled []string
+	// Revisions maps the SOP Instance UID of each instance the write counts
+	// as sent or sent with a warning, and that had been replaced, to the
+	// revision (MinReplacedRevision or later) its send carried. An instance
+	// never replaced is not named.
+	Revisions map[string]int
 	// FailuresKept is the setting job.failures-kept, the most failures
 	// the job lists.
 	FailuresKept int
@@ -429,6 +436,9 @@ func (p JobProgress) Validate() error {
 		return invalid("a job keeps 100 to 1000000 failures")
 	}
 	if err := validateTallies(p.Tallies); err != nil {
+		return err
+	}
+	if err := p.validateRevisions(settled); err != nil {
 		return err
 	}
 	if len(p.Tallies) > 0 && p.From == p.To && len(p.Settled) == 0 {

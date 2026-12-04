@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package postgres
 
 import (
@@ -180,6 +182,13 @@ func (t *Tenant) RetryJob(ctx context.Context, id, newID string, now time.Time, 
 // ListJobFailures implements tenant.Jobs.
 func (t *Tenant) ListJobFailures(ctx context.Context, id string, includeWarnings bool, page master.Page) ([]tenant.JobFailure, string, error) {
 	return t.sending().ListJobFailures(ctx, id, includeWarnings, page)
+}
+
+var _ tenant.JobRevisions = (*Tenant)(nil)
+
+// ListJobRevisions implements tenant.JobRevisions.
+func (t *Tenant) ListJobRevisions(ctx context.Context, id string, page master.Page) ([]tenant.JobRevision, string, error) {
+	return t.sending().ListJobRevisions(ctx, id, page)
 }
 
 // JobTallies implements tenant.Jobs.

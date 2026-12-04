@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -23,10 +25,13 @@ import (
 // one: a frame whose bytes do not match is cut before its last piece, as a
 // whole instance is. The table is found once for the request, under the
 // caller's open read, however many frames it names; a list of more frames
-// than the instance has is refused. Frames that are not byte ranges of the
-// file (a deflated data set, 1-bit pixels that start inside a byte) can be
-// answered only decoded, which is not served: 406. An instance without
-// pixel data, or a frame number past its frames, is 404.
+// than the instance has is refused. A request that accepts compressed
+// frames only decoded (application/octet-stream in Explicit VR Little
+// Endian) is answered decoded (decodedFrames); one that asks for them
+// encoded into another compressed syntax is 406. Frames that are not byte
+// ranges of the file (a deflated data set, 1-bit pixels that start inside
+// a byte) are 406. An instance without pixel data, or a frame number past
+// its frames, is 404.
 func (x *webRequest) frames(ctx context.Context) error {
 	if err := x.holdRead(); err != nil {
 		return x.fail(err)
@@ -61,6 +66,9 @@ func (x *webRequest) frames(ctx context.Context) error {
 	}
 	media, syntax, perr := dicomweb.AcceptFrames(x.r, ts)
 	if perr != nil {
+		if decodable(x.r, ts) {
+			return x.decodedFrames(ctx, t, sl, len(plan))
+		}
 		return x.refuse(perr)
 	}
 	var mp *dicomweb.Multipart

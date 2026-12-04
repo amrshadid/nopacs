@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package access
 
 import (
@@ -159,12 +161,14 @@ func (a *Access) AuditStats() AuditStats {
 // read, or a change that failed) to the audit writer for the master's log:
 // the request concerned the installation. facts adds what the handler
 // learned after the check. A change does not use it: it writes d.Entry with
-// the change, in one transaction. Record never blocks and never fails; an
-// entry it cannot queue is dropped and counted (AuditStats).
+// the change, in one transaction. Record never fails; with audit.reads
+// counted it never blocks, and an entry it cannot queue is dropped and
+// counted (AuditStats); with audit.reads durable it waits for room in the
+// queue until the request checked into d ends (enqueueRecord).
 func (a *Access) Record(d Decision, outcome master.Outcome, reason string, facts Facts) {
 	e, write := a.fold(d, outcome, d.Entry(outcome, reason, facts))
 	if write {
-		a.enqueueRecord(a.store, e)
+		a.enqueueRecord(a.store, e, d.done)
 	}
 }
 
@@ -179,7 +183,7 @@ func (a *Access) RecordTo(sink Sink, d Decision, outcome master.Outcome, reason 
 		return
 	}
 	if sink == nil {
-		a.enqueueRecord(a.store, e)
+		a.enqueueRecord(a.store, e, d.done)
 		return
 	}
 	if !reflect.TypeOf(sink).Comparable() {
@@ -187,24 +191,27 @@ func (a *Access) RecordTo(sink Sink, d Decision, outcome master.Outcome, reason 
 		a.log.Error("access: an audit sink is not comparable; the entry was not written", "audit_id", e.ID, "method", e.Method)
 		return
 	}
-	a.enqueueRecord(sink, e)
+	a.enqueueRecord(sink, e, d.done)
 }
 
 // RecordEntryTo is RecordTo for a read that no key made and no check
 // decided, such as a C-FIND a DIMSE receiver answered for a caller that
 // holds no key (it was admitted by the receiver's own list): its entry,
 // made whole by the caller, goes to sink, the tenant's log, in batches, or
-// to the master's when the tenant's does not answer. It never blocks and
-// never fails; an entry it cannot queue, or one not valid, is dropped and
-// counted (AuditStats). A change never uses it: its entry is written in
-// its transaction.
+// to the master's when the tenant's does not answer. It never fails; an
+// entry not valid, a refused one it cannot queue (never waited on, so a
+// receiver's listener is never held by a caller it refuses), or any it
+// cannot queue under audit.reads counted, is dropped and counted
+// (AuditStats); any other waits for room under audit.reads durable
+// (enqueueRecord). A change never uses it: its entry is written in its
+// transaction.
 func (a *Access) RecordEntryTo(sink Sink, e master.AuditEntry) {
 	e = Facts{Object: e.Object, TenantName: e.TenantName, Details: e.Details}.apply(e)
 	if sink == nil || !reflect.TypeOf(sink).Comparable() {
-		a.enqueueRecord(a.store, e)
+		a.enqueueRecord(a.store, e, nil)
 		return
 	}
-	a.enqueueRecord(sink, e)
+	a.enqueueRecord(sink, e, nil)
 }
 
 // FlushAudit waits until the audit writer has written, or given up, every
@@ -260,10 +267,23 @@ func (a *Access) enqueueRefusal(e master.AuditEntry) {
 	}
 }
 
-// enqueueRecord hands an allowed request's entry to the writer without
-// waiting, on its own queue, so refusals never push it out. When the queue
-// is full, or Close has begun, it is dropped and counted.
-func (a *Access) enqueueRecord(sink Sink, e master.AuditEntry) {
+// enqueueRecord hands an allowed request's entry to the writer, on its own
+// queue, so refusals never push it out. With audit.reads counted it does
+// not wait: when the queue is full the entry is dropped and counted. With
+// audit.reads durable it waits for room, so the request is slowed to the
+// pace the audit log takes rather than lose its entry.
+//
+// A refused entry never waits, durable or not: the refusals a receiver
+// records for callers it does not list (RecordEntryTo) come at the pace an
+// attacker chooses, and waiting on them would let a flood of unlisted
+// callers hold the listener's goroutines and fill the queue every read
+// shares. The wait also ends when done is closed (the request ended: its
+// caller went away, so nothing is left to slow) and when Close begins
+// (closing), so a writer stuck in a store that ignores its context cannot
+// hold Close, which takes sendMu for writing, past its deadline. An entry
+// whose wait ends so is dropped and counted, as is any entry once Close
+// has begun.
+func (a *Access) enqueueRecord(sink Sink, e master.AuditEntry, done <-chan struct{}) {
 	if !a.valid(e) {
 		return
 	}
@@ -273,9 +293,24 @@ func (a *Access) enqueueRecord(sink Sink, e master.AuditEntry) {
 		a.auditAcct.add(auditDroppedRecords, 1)
 		return
 	}
+	it := auditItem{sink: sink, entry: e}
+	// Room is tried first, without waiting: a request whose context has
+	// already ended still queues its entry when there is room, since
+	// select picks at random among ready cases.
 	select {
-	case a.records <- auditItem{sink: sink, entry: e}:
+	case a.records <- it:
+		return
 	default:
+	}
+	if !a.reads.durable.Load() || e.Outcome == master.OutcomeRefused {
+		a.auditAcct.add(auditDroppedRecords, 1)
+		return
+	}
+	select {
+	case a.records <- it:
+	case <-done:
+		a.auditAcct.add(auditDroppedRecords, 1)
+	case <-a.closing:
 		a.auditAcct.add(auditDroppedRecords, 1)
 	}
 }
@@ -539,4 +574,5 @@ func (w *batchWriter) notice(final bool) {
 	}
 	w.noticed, w.lastNotice = dropped, now
 	a.auditAcct.add(auditNotices, 1)
+	a.log.Warn("access: audit entries of refusals or reads were dropped under load", "dropped", n, "dropped_total", dropped)
 }

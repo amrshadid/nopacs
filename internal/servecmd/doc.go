@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package servecmd is the commands of the nopacs-server program: the ones
 // that make and run an installation ("nopacs-server init" and "nopacs-server
 // serve") and the ones that must touch the data directory with the server

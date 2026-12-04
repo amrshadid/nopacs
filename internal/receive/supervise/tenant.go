@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package supervise
 
 import (
@@ -54,6 +56,9 @@ type tenantRun struct {
 	// starting while restartPipeline starts one, for Drained, which reads
 	// them from another goroutine.
 	stopping, starting atomic.Bool
+	// held is set while the tenant is held read only here (moved or
+	// fenced) and its listeners are stopped for it.
+	held bool
 }
 
 // newTenantRun returns the worker of the tenant named name.
@@ -136,9 +141,18 @@ func (t *tenantRun) reconcile(read bool) {
 			// files it holds finished or left in incoming with their
 			// place kept, so nothing more is written for the tenant here.
 			t.stopPipeline()
+			t.holdReadOnly(err, now)
+			return
 		}
 		t.refreshHealth(now)
 		return
+	}
+	if t.held {
+		// Reclaimed: the receivers are read again, since they may have
+		// changed while the tenant was held elsewhere, and every listener
+		// stopped by the hold starts at once.
+		t.held = false
+		read = true
 	}
 	p, ok := st.(tenant.Pipeline)
 	if !ok {

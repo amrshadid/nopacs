@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tenant
 
 import (
@@ -66,6 +68,9 @@ const (
 	// RetentionDelete has the daily pass dispose of them.
 	RetentionDelete RetentionAction = "delete"
 )
+
+// DefaultRetentionAction is the action of a rule that names none.
+const DefaultRetentionAction = RetentionReview
 
 // RetentionSelector names the series a rule matches by what they were
 // archived through: all empty for every series of the tenant, or a receiver

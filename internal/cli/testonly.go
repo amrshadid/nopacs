@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 import (
@@ -71,6 +73,16 @@ func unreachableCause(unreachable bool) testCause {
 		return causeUnreachable
 	}
 	return causeFailed
+}
+
+// refusedCause is causeRefused when the installation's rules refused the
+// destination, else unreachableCause: a refusal sent nothing, so it is
+// never also a peer that did not answer.
+func refusedCause(refused, unreachable bool) testCause {
+	if refused {
+		return causeRefused
+	}
+	return unreachableCause(unreachable)
 }
 
 // testOnlyFailed returns the error that ends a command after a test whose
@@ -172,7 +184,7 @@ func (a *app) webhookTestOnlyOut(res proto.Message, hook *v1.Webhook, test *v1.T
 	}); err != nil {
 		return err
 	}
-	return testOnlyFailed(test.GetDelivered(), unreachableCause(test.GetUnreachable()), what)
+	return testOnlyFailed(test.GetDelivered(), refusedCause(test.GetDestinationRefused(), test.GetUnreachable()), what)
 }
 
 // took writes a step's duration, or "-" for a step that did not run.
@@ -228,7 +240,7 @@ func (a *app) webhookTestDetails(w io.Writer, res *v1.TestWebhookResponse) error
 		{Label: "Delivered", Value: yesNo(res.GetDelivered())},
 		{Label: "Answer", Value: code + ", " + output.Clean(res.GetPhrase())},
 		{Label: "Took", Value: res.GetDuration().AsDuration().Round(time.Millisecond).String()},
-		{Label: "Webhook id", Value: res.GetWebhookId()},
+		{Label: "Event id", Value: res.GetWebhookId()},
 	})
 }
 

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -48,6 +50,7 @@ func frameBytes(file []byte, f api.StoredFrame) []byte {
 // joined without their item headers; a frame number outside 1 to 3 is
 // NotFound.
 func TestFrameOfALineWithoutATable(t *testing.T) {
+	t.Parallel()
 	file := corpusFile(t, "jpeg_3frame_nobot.dcm")
 	store, path, held, line := storedInstance(t, file)
 	h, err := header.Read(bytes.NewReader(file), int64(len(file)))
@@ -81,6 +84,7 @@ func TestFrameOfALineWithoutATable(t *testing.T) {
 // read at all, and is the frame the file's own table names, with the
 // checksum of its bytes.
 func TestFrameFromTheMetadataFile(t *testing.T) {
+	t.Parallel()
 	file := corpusFile(t, "SC_rgb_rle_2frame.dcm")
 	stored, path, held, line := storedInstance(t, file)
 	store := &readsCounted{Store: stored, reads: map[string]int{}}
@@ -127,6 +131,7 @@ func TestFrameFromTheMetadataFile(t *testing.T) {
 // precondition failure, for the route to decode instead; a line without
 // pixel data is NotFound.
 func TestFrameNotByRanges(t *testing.T) {
+	t.Parallel()
 	file := corpusFile(t, "MR_small.dcm")
 	store, path, held, line := storedInstance(t, file)
 	line.PixelData = &sidecar.PixelData{Offset: 1000, Length: 8000}

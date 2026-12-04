@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Whole slide images: a tiled volume, a label image, one of a slide's levels
 that names a concatenation, and the two halves of a real concatenation
 (PS3.3 C.7.6.16.2.2.4): two instances that are one image, whose Concatenation
@@ -10,10 +11,18 @@ from nopacs_scripts.sections import kinds_own as own
 
 
 def own_specimen(p, k):
-    """Specimen and container identifiers name a case: the basic profile
-    does not leave the identifiers the file came with."""
+    """Specimen and container identifiers name a case: a profile over the
+    basic profile does not leave the identifiers the file came with. Read at
+    the longitudinal receiver, whose profile removes the Issuer of Accession
+    Number Sequence the basic profile keeps (and is held for at basic)."""
     bad = []
-    for e, sent, arch in own.archived_pairs(k, "basic"):
+    pairs = own.archived_pairs(k, "longi")
+    if not pairs:
+        # A check of no archived copy would pass on nothing: fail, never skip.
+        p.result(label(k, 7, "specimen and container identifiers do not survive"), False,
+                 "", ["no copy was archived at the longitudinal receiver"])
+        return
+    for e, sent, arch in pairs:
         for seq in ("SpecimenDescriptionSequence",):
             a = [str(i.get("SpecimenIdentifier", "")) for i in sent.get(seq, [])]
             b = [str(i.get("SpecimenIdentifier", "")) for i in arch.get(seq, [])]
@@ -50,7 +59,14 @@ def own_concat(p, k):
 
 
 KINDS = [
-    Kind("wsi", ["public:wsi"], own=own_specimen, note="tiled volume, 25 frames"),
+    # Held at basic, rightly: the issuer of its container and specimen
+    # identifiers ("http://test.org/specimens/2019"), which the basic profile
+    # empties (Table E.1-1, Z), is also the issuer in its Issuer of Accession
+    # Number Sequence, which no row of the table names and so is kept; the
+    # file still names the issuing site. Archived at the longitudinal
+    # receiver, whose profile removes that sequence.
+    Kind("wsi", ["public:wsi"], via={"basic": held("residual_value", "identifier", key="kind"), "longi": ARCHIVED}, own=own_specimen,
+         note="tiled volume, 25 frames; an issuer the basic profile keeps"),
     Kind("wsi-label", ["built:wsi-label.dcm"], via={"basic": held("burned_in_risk", "slide_label")}, note="a slide label image: at risk of burned-in text"),
     Kind("wsi-ohif", ["public:wsi-ohif"], note="names a concatenation of one part"),
     Kind("wsi-concat", ["built:wsi-concat-1.dcm", "built:wsi-concat-2.dcm"], own=own_concat, note="two parts of one image"),

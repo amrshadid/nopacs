@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """A DICOM sender for the DIMSE listener's tests: one action per run, its
 outcome printed as one line of JSON.
 

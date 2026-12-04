@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # Sourced by scripts/prove/run.sh, in the order it gives: the checks of
 # section "13. a reading installation, built by sending public studies".
 # It makes an installation and a server of its own, so what sections 13 to
@@ -5,7 +6,9 @@
 # section and the main server's audit log keeps only the requests of its
 # ledger. A tenant on SQLite, and one on Postgres when this run has one,
 # each with a directory storage, a DIMSE receiver that dcmtk's storescu
-# sends public studies to, and a STOW-RS receiver; the checks are made by
+# sends public studies to, and a STOW-RS receiver; with NOPACS_PROVE_S3 (a
+# bucket's address, http://key:secret@host:port/bucket) one more tenant whose
+# storages are prefixes of that bucket, read back through the bucket; the checks are made by
 # scripts/prove/reading.py. Sections 14 to 19 read what it built; 19 stops
 # its server.
 # shellcheck shell=bash
@@ -57,6 +60,6 @@ fi
 
 if [ -n "$rd_pid" ]; then
 	"$PYTHON" "$reading" --work "$work" setup --bin "$bin" --data "$rd/d" --port "$rd_port" --ca "$rd/cert.pem" \
-		--storescu "$STORESCU" --pg-env "$rd_pg" || true
+		--storescu "$STORESCU" --pg-env "$rd_pg" ${NOPACS_PROVE_S3:+--s3 "$NOPACS_PROVE_S3"} || true
 fi
 unset RD_PG_DSN

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -116,6 +118,8 @@ func worklistEventMessage(m *v1.Event, p tenant.EventPayload) {
 		m.Payload = &v1.Event_MppsCompleted{MppsCompleted: mpps(p.MPPSEvent)}
 	case *tenant.MPPSDiscontinuedEvent:
 		m.Payload = &v1.Event_MppsDiscontinued{MppsDiscontinued: mpps(p.MPPSEvent)}
+	case *tenant.MPPSExpiredEvent:
+		m.Payload = &v1.Event_MppsExpired{MppsExpired: mpps(p.MPPSEvent)}
 	case *tenant.StudyCompleted:
 		c := &v1.StudyCompleted{Receiver: p.Receiver, Mpps: p.MPPS, PatientLabel: p.PatientLabel, StudyLabel: p.StudyLabel,
 			Expected: p.Expected, Archived: p.Archived, Missing: p.Missing, PatientId: p.PatientID, StudyId: p.StudyID}

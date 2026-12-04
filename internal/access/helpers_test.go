@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package access_test
 
 import (
@@ -146,6 +148,16 @@ func (c *counting) RolesFor(ctx context.Context, keyID, tenantName string) (mast
 func (c *counting) GrantsByKey(ctx context.Context, keyID string, p master.Page) ([]master.Grant, string, error) {
 	c.note("GrantsByKey")
 	return c.Store.GrantsByKey(ctx, keyID, p)
+}
+
+func (c *counting) GrantsByKeys(ctx context.Context, ids []string, perKey int) (map[string][]master.Grant, map[string]bool, error) {
+	c.note("GrantsByKeys")
+	return c.Store.GrantsByKeys(ctx, ids, perKey)
+}
+
+func (c *counting) ListKeysByPrefix(ctx context.Context, prefix string, p master.Page) ([]master.Key, string, error) {
+	c.note("ListKeysByPrefix")
+	return c.Store.ListKeysByPrefix(ctx, prefix, p)
 }
 
 func (c *counting) GrantsByScope(ctx context.Context, s master.Scope, p master.Page) ([]master.Grant, string, error) {

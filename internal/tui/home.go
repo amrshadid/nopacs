@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -202,7 +204,7 @@ func (m menuScreen) homeHead(c *ctx, who *v1.Principal, caller string, withBanne
 	if withBanner {
 		banner = bannerLines(c, bannerWord)
 	}
-	title := "NoPACs · research imaging archive"
+	title := "NoPACs · medical imaging archive"
 	box := card(c, outer, title, texts)
 	switch {
 	case banner != nil:
@@ -290,7 +292,7 @@ func (m menuScreen) summaryLines(c *ctx, room int) []string {
 		lines = append(lines, "  "+c.st.faint(trunc(more, max(c.w-2, 1))))
 	}
 	if held > 0 {
-		text := num(held) + " quarantined file(s) wait for a decision: open a tenant, then h (quarantine)"
+		text := num(held) + " quarantined file(s) wait for a decision: open a tenant, then choose quarantine"
 		lines = append(lines, "  "+c.st.warn(trunc(text, max(c.w-2, 1))))
 	}
 	return lines
@@ -328,6 +330,12 @@ func (m menuScreen) view(c *ctx) []string {
 		if room-extra+credit >= need {
 			lines, room, gap = with, room-extra+credit, false
 		}
+	}
+	// The summary is worth more than the blank line between the card and it:
+	// on a 24-row terminal the menu leaves room for the summary's heading, its
+	// column heads and one tenant only when that line goes.
+	if gap && room == 2 {
+		gap, room = false, 3
 	}
 	if sum := m.summaryLines(c, room); len(sum) > 0 {
 		if gap {

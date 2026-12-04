@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package tenanttest is the contract suite of tenant.Store: the tests every
 // database driver must pass for a tenant's database. A driver's own test
 // calls Run with a Driver, whose functions open fresh, migrated stores; Run

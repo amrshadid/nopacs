@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package dialer connects out of the server only to addresses an allow list
 // of the installation permits (settings.Destinations): senders, webhooks and
 // anything else that reaches a host a tenant's admin names go through it, so

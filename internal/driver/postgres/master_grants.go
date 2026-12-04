@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package postgres
 
 import (
@@ -171,6 +173,35 @@ func (m *Master) GrantsByKey(ctx context.Context, keyID string, page master.Page
 		return out, "", nil
 	}
 	return out, sqlkit.EncodeCursor(listGrantsByKey, keyID, last.Scope.TenantID), nil
+}
+
+// GrantsByKeys implements master.Store with one statement: the keys' ids
+// go in as one array, each a range of the grants' primary key, and a window
+// numbers each key's grants in GrantsByKey's order, so at most perKey+1 of
+// each come back, the one past perKey saying it was cut.
+func (m *Master) GrantsByKeys(ctx context.Context, keyIDs []string, perKey int) (map[string][]master.Grant, map[string]bool, error) {
+	ids, err := master.ValidateGrantsByKeys(keyIDs, perKey)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(ids) == 0 {
+		return map[string][]master.Grant{}, map[string]bool{}, nil
+	}
+	if err := m.open(); err != nil {
+		return nil, nil, err
+	}
+	rows, err := m.pool.Query(ctx, `SELECT key_id, scope, role, name FROM (
+		SELECT g.key_id, g.scope, g.role, coalesce(t.name, '') AS name,
+			row_number() OVER (PARTITION BY g.key_id ORDER BY g.scope) AS n
+		FROM grants g LEFT JOIN tenants t ON t.id = g.tenant_id
+		WHERE g.key_id = ANY($1)
+	) ranked WHERE n <= $2 ORDER BY key_id, scope`, ids, perKey+1)
+	out, err := collect(rows, err, scanGrant)
+	if err != nil {
+		return nil, nil, m.fail(ctx, err, "the keys' grants cannot be listed")
+	}
+	grants, cut := master.CutGrantsByKeys(out, perKey)
+	return grants, cut, nil
 }
 
 // scopeBinding is what a GrantsByScope cursor is bound to. The installation

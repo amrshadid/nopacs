@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tenanttest
 
 import (
@@ -5,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/amrshadid/nopacs/internal/core/record"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
@@ -127,6 +130,25 @@ func testJobList(e *senv) {
 	e.wantKind("ListJobs with another filter's cursor", err, fault.Invalid)
 	_, _, err = e.p.ListJobs(e.ctx, tenant.JobFilter{States: []tenant.JobState{"lost"}}, master.Page{Limit: 2})
 	e.wantKind("ListJobs of a state not known", err, fault.Invalid)
+}
+
+// testJobAllRefused guards how a send job ends when the peer refuses every
+// instance: failed, with the reason that says so, never partial (some of it
+// went); its refusals are listed all the same.
+func testJobAllRefused(e *senv) {
+	_, target := e.setup("orthanc", 1, 3)
+	e.createJob("j1", "orthanc", target, at(3600))
+	refuse := func(int, tenant.SeriesInstance) tenant.JobFailureCode { return tenant.FailurePeerRefused }
+	j := e.runJob("orthanc", refuse, at(3700))
+	if j.State != tenant.JobFailed || j.Reason != tenant.JobReasonAllRefused || j.Counts.InstancesRefused != 3 || j.Counts.InstancesSent != 0 {
+		e.Errorf("a job the peer refused whole ended %s %q with %+v, want failed %q with 3 refused", j.State, j.Reason, j.Counts, tenant.JobReasonAllRefused)
+	}
+	failures := allPages(e.penv, 10, func(p master.Page) ([]tenant.JobFailure, string, error) {
+		return e.p.ListJobFailures(e.ctx, "j1", false, p)
+	})
+	if len(failures) != 3 {
+		e.Errorf("a job the peer refused whole lists %d refusals, want 3", len(failures))
+	}
 }
 
 // testJobRun guards a job carried out: its listing lists the series with
@@ -310,8 +332,8 @@ func testJobFailuresBounded(e *senv) {
 	listed := allPages(e.penv, 1000, func(p master.Page) ([]tenant.JobFailure, string, error) {
 		return e.p.ListJobFailures(e.ctx, "j1", true, p)
 	})
-	if len(listed) != 100 || j.FailuresNotListed != 50 || j.Counts.InstancesRefused != 150 || j.State != tenant.JobPartial {
-		e.Errorf("past the bound: %d listed, %d not listed, %+v (%s); want 100, 50, 150 refused, partial", len(listed),
+	if len(listed) != 100 || j.FailuresNotListed != 50 || j.Counts.InstancesRefused != 150 || j.State != tenant.JobFailed {
+		e.Errorf("past the bound: %d listed, %d not listed, %+v (%s); want 100, 50, 150 refused, failed", len(listed),
 			j.FailuresNotListed, j.Counts, j.State)
 	}
 	_, retry, err := e.p.RetryJob(e.ctx, "j1", "j2", at(4000), e.audit(), nil)
@@ -532,5 +554,41 @@ func testJobsInStatus(e *senv) {
 	e.ok("StatusSnapshot", err)
 	if fmt.Sprint(s.JobsInProgress) != "[{queued 1} {running 1}]" {
 		e.Errorf("the status's jobs in progress: %v", s.JobsInProgress)
+	}
+}
+
+// testDeleteKeepsSentTo guards the senders a delete keeps: a study a send
+// job sent, deleted, has its correction name the sender as its preview
+// listed it (the instances it answered sent and when its job last changed
+// state), read back by Correction after the job is gone from the preview's
+// reach, and a study no job sent names none.
+func testDeleteKeepsSentTo(e *senv) {
+	a, target := e.setup("orthanc", 2, 5)
+	e.finish(a)
+	b := e.archive("recv", 2, 1, 2, 10000, at(100), "stu-2")
+	e.finish(b)
+	e.createJob("j1", "orthanc", target, at(3600))
+	if j := e.runJob("orthanc", allSent, at(3800)); j.Counts.InstancesSent != 10 {
+		e.Fatalf("the job sent %d, want 10", j.Counts.InstancesSent)
+	}
+	prepare := func(id, study string) (tenant.DeletePreview, tenant.Correction) {
+		e.Helper()
+		t := tenant.CorrectionTarget{Patient: "pat-01", Study: study}
+		p, err := e.p.PreviewDelete(e.ctx, t, at(4000))
+		e.ok("PreviewDelete", err)
+		_, _, err = e.p.PrepareCorrection(e.ctx, tenant.CorrectionPrepare{ID: id, Kind: record.KindDelete, Target: t,
+			Reason: "consent withdrawn", Confirm: p.Confirm, Now: at(4001)}, e.audit(), nil)
+		e.ok("PrepareCorrection of a delete", err)
+		c, err := e.p.Correction(e.ctx, id)
+		e.ok("Correction", err)
+		return p, c
+	}
+	p, c := prepare("01arz3ndektsv4rrffq69g5fb1", "stu-1")
+	if len(p.SentTo) != 1 || len(c.SentTo) != 1 || c.SentTo[0] != p.SentTo[0] || c.SentTo[0].Sender != "orthanc" ||
+		c.SentTo[0].Instances != 10 || c.SentTo[0].LastSend.IsZero() {
+		e.Fatalf("the delete names the senders %+v, its preview %+v; want orthanc with its 10 instances", c.SentTo, p.SentTo)
+	}
+	if _, c := prepare("01arz3ndektsv4rrffq69g5fb2", "stu-2"); len(c.SentTo) != 0 {
+		e.Fatalf("a delete of a study no job sent names the senders %+v", c.SentTo)
 	}
 }

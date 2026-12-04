@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package textmatch finds every pattern of a set in a text in one pass
 // over it: the automaton of Aho and Corasick (Communications of the ACM
 // 18(6), 1975). The check after de-identification searches a file for its

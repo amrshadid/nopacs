@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package storageswitch
 
 import (
@@ -7,6 +9,7 @@ import (
 	"time"
 
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/interrupt"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -63,6 +66,7 @@ func (s *Switcher) run(sw tenant.StorageSwitch, drain time.Duration) {
 				return
 			}
 			owned = true
+			interrupt.At("switch", "swap", "owner-taken")
 		}
 		done, err := s.swapQuiet(sw, f, max(drained, 0), refused0, start, deadline)
 		if err == nil {
@@ -162,6 +166,7 @@ func (s *Switcher) swap(sw tenant.StorageSwitch, f tenant.SwitchFacts, drained, 
 		AssociationsRefused: s.gate.refusedCount(sw.Primary) - refused0, Pause: max(s.cfg.Clock.Now().Sub(start), 0),
 		PrimarySecret: forPrimary, ReplicaSecret: forReplica, Now: now}, s.audit(sw, "swapped"))
 	if err == nil {
+		interrupt.At("switch", "swap", "swapped")
 		return done, nil
 	}
 	if got, gerr := s.cfg.DB.Switch(ctx, sw.ID); gerr == nil && (got.State == tenant.SwitchSwapped || got.State == tenant.SwitchDone) {
@@ -212,6 +217,9 @@ func (s *Switcher) step(id string, step tenant.SwitchStepName) error {
 	ctx, cancel := context.WithTimeout(s.root, writeTimeout)
 	defer cancel()
 	_, err := s.cfg.DB.SwitchStep(ctx, id, step, s.now())
+	if err == nil {
+		interrupt.At("switch", "swap", string(step))
+	}
 	return err
 }
 

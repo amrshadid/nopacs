@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -16,6 +18,7 @@ import (
 // so the filter cannot be used to probe for an order; a malformed UID, and a
 // page token with the filter, are invalid.
 func TestListStepsByStudyInstanceUID(t *testing.T) {
+	t.Parallel()
 	f := newWorklistFixture(t)
 	made := func() (id, uid string) {
 		r := mustCall[*v1.CreateStepResponse](t, "create a step", createStep(stepJSON("PAT001"))(f.as(f.writer)))

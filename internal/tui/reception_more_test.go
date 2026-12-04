@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -32,8 +34,9 @@ func TestFailedReceptionRetriedOnAnotherReceiver(t *testing.T) {
 		r.key("esc", "/")
 		r.typeText("rc-fail")
 		r.key("enter", "r")
-		r.expect("Retry reception rc-fail", "storage main did not answer", "scanner2")
-		r.key("right", "enter")
+		r.expect("Retry reception rc-fail", "storage main did not answer", "the one it came to")
+		r.choose("Receiver", "scanner2")
+		r.submit()
 		r.expect("Reception rc-fail-retry", "runs again as rc-fail-retry")
 		var req v1.RetryReceptionRequest
 		lastRequest(t, r, "RetryReception", &req)

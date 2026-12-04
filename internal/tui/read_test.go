@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -46,7 +48,7 @@ func TestBrowseSeriesAndHeaders(t *testing.T) {
 		r.key("enter")
 		r.expect("Series of pat-a/stu-1", "ser-1", "T1 axial")
 		r.key("i")
-		r.expect("Series pat-a/stu-1/ser-1", "m instances", "D download")
+		r.expect("Series pat-a/stu-1/ser-1", "instances", "download")
 		r.expectRow("Number", "7")
 		r.expectRow("Instances", "")
 		r.key("m")

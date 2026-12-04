@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package backup
 
 import (
@@ -7,6 +9,7 @@ import (
 	"io"
 	"time"
 
+	"github.com/amrshadid/nopacs/internal/auditseal"
 	"github.com/amrshadid/nopacs/internal/driver"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
@@ -69,6 +72,9 @@ type Summary struct {
 	KeyVersion int64
 	// Sections are its databases, the master first.
 	Sections []Section
+	// Audit is, for a tenant's export, what the export found of the
+	// tenant's audit log (Header.Audit); nil for a backup.
+	Audit *auditseal.HandOff
 }
 
 // OpenTenants opens the database of every tenant the master lists, in order
@@ -299,7 +305,7 @@ func Create(ctx context.Context, cfg CreateConfig) (Summary, error) {
 		}
 		sum.Sections = append(sum.Sections, Section{Tenant: d.Tenant, Tables: f.Tables, Rows: f.Rows, SHA256: f.SHA256, Point: point})
 	}
-	if err := pw.footer(); err != nil {
+	if err := pw.footer(nil); err != nil {
 		return Summary{}, err
 	}
 	if err := bw.Close(); err != nil {

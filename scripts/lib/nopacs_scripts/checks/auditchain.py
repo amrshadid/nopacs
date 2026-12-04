@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Check NoPACs' audit chain against Python's hashlib and openssl.
 
 A chain that only the code that made it can recompute proves nothing about

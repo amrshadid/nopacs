@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package scrub
 
 import (
@@ -22,6 +24,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/receive"
 	"github.com/amrshadid/nopacs/internal/receive/sidecar"
+	"github.com/amrshadid/nopacs/internal/registry"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
@@ -49,9 +52,11 @@ var errStop = errors.New("the server stopped here")
 
 // stopAt is the tenant's database as a corrections engine sees it, failing
 // the steps set: a publish (with the read of the correction an abandon
-// makes first, so nothing is rolled back), or a purge's end.
+// makes first, so nothing is rolled back), or a purge's end. It is the
+// whole database otherwise, so a correction reads the series it rewrites
+// and the tenant's keys from it as it does from the database itself.
 type stopAt struct {
-	tenant.Corrections
+	tenant.Pipeline
 	commit, finish bool
 }
 
@@ -60,7 +65,7 @@ func (s stopAt) CommitCorrection(ctx context.Context, c tenant.CorrectionCommit)
 	if s.commit {
 		return tenant.Correction{}, errStop
 	}
-	return s.Corrections.CommitCorrection(ctx, c)
+	return s.Pipeline.CommitCorrection(ctx, c)
 }
 
 // Correction fails when the publish is set to stop.
@@ -68,7 +73,7 @@ func (s stopAt) Correction(ctx context.Context, id string) (tenant.Correction, e
 	if s.commit {
 		return tenant.Correction{}, errStop
 	}
-	return s.Corrections.Correction(ctx, id)
+	return s.Pipeline.Correction(ctx, id)
 }
 
 // FinishPurge fails when the purge's end is set to stop.
@@ -76,7 +81,7 @@ func (s stopAt) FinishPurge(ctx context.Context, f tenant.PurgeFinish) (tenant.C
 	if s.finish {
 		return tenant.Correction{}, errStop
 	}
-	return s.Corrections.FinishPurge(ctx, f)
+	return s.Pipeline.FinishPurge(ctx, f)
 }
 
 // failPut is a storage whose puts of the keys failing answers fail: a
@@ -111,6 +116,7 @@ type corrRig struct {
 func newCorrRig(t *testing.T) *corrRig {
 	t.Helper()
 	r := &corrRig{fixture: newFixture(t), clock: quickClock{start: time.Now()}, reads: map[string]int{}}
+	r.keepUIDKey()
 	r.archiveCorpus(studyCorpus...)
 	cfg := withRead(r.config(), func(key string, _ int) {
 		r.mu.Lock()
@@ -120,6 +126,25 @@ func newCorrRig(t *testing.T) *corrRig {
 	cfg.Now = r.clock.Now
 	r.sup = r.start(cfg)
 	return r
+}
+
+// keepUIDKey gives the rig's tenant a UID key sealed under the
+// installation keys as the registry keeps one (registry.SecretContext):
+// the key a correction seals each manifest it writes with
+// (tenantkey.Manifest).
+func (r *corrRig) keepUIDKey() {
+	r.t.Helper()
+	sealed, err := r.installationKeys.Seal(registry.SecretContext(fixtureTenantID, tenant.SecretUID), bytes.Repeat([]byte{0x42}, 32))
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	ks, ok := r.p.(tenant.Secrets)
+	if !ok {
+		r.t.Fatal("the tenant's database keeps no secrets")
+	}
+	if _, err := ks.KeepTenantSecret(r.ctx, tenant.SecretUID, sealed, time.Now()); err != nil {
+		r.t.Fatal(err)
+	}
 }
 
 // readKeys returns the scrub's reads by key since it last answered.
@@ -139,7 +164,9 @@ func (r *corrRig) archiveCorpus(names ...string) {
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	p, err := receive.New(receive.Config{Tenant: "lab", Store: r.p, Hasher: hasher, Clock: r.clock,
+	// The pipeline seals each manifest under the tenant's key, as the
+	// server's does, so a correction checks the metadata file beside it.
+	p, err := receive.New(receive.Config{Tenant: "lab", TenantID: fixtureTenantID, Keys: r.installationKeys, Store: r.p, Hasher: hasher, Clock: r.clock,
 		OpenStorage:  func(context.Context, string) (blob.Store, error) { return r.store, nil },
 		IncomingRoot: filepath.Join(r.t.TempDir(), "incoming"), Workers: 2, Lease: 30 * time.Second, PollInterval: time.Second,
 		BatchInterval: time.Second, RetryInterval: 5 * time.Second})
@@ -334,7 +361,7 @@ func TestScrubDuringADeleteFindsNothing(t *testing.T) {
 	// The instance delete's purge removes the object and writes the series'
 	// manifest and metadata without it, then stops before its end: the
 	// catalog still holds the old manifest's checksum.
-	stopped := r.engine(stopAt{Corrections: r.p, finish: true}, r.store)
+	stopped := r.engine(stopAt{Pipeline: r.p, finish: true}, r.store)
 	if _, err := stopped.PurgeNow(r.ctx, one.ID, r.audit(), nil); !errors.Is(err, errStop) {
 		t.Fatalf("the purge did not stop before its end: %v", err)
 	}
@@ -445,7 +472,7 @@ func TestScrubDuringAReplaceFindsNothing(t *testing.T) {
 	// A replace stopped at its publish: nothing is rolled back.
 	first := pathOf(seriesList[0])
 	in := r.held(first)[0]
-	stopped := r.engine(stopAt{Corrections: r.p, commit: true}, r.store)
+	stopped := r.engine(stopAt{Pipeline: r.p, commit: true}, r.store)
 	if _, err := r.replace(stopped, seriesList[0], in, "qreplace0001"); !errors.Is(err, errStop) {
 		t.Fatalf("the replace did not stop at its publish: %v", err)
 	}

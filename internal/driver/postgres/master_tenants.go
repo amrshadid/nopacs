@@ -1,7 +1,11 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package postgres
 
 import (
 	"context"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -65,6 +69,9 @@ func (m *Master) CreateTenant(ctx context.Context, t master.Tenant, audit master
 		case isUniqueViolation(err):
 			return fault.Wrap(fault.Conflict, m.red.scrub(err), "a tenant with this id exists")
 		case err != nil:
+			return err
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM audit_anchors WHERE log = $1`, t.ID); err != nil {
 			return err
 		}
 		e, err := tenant.LifecycleEvent(audit, t, tenant.TenantCreated, "", t.State)
@@ -202,7 +209,32 @@ func (m *Master) DeleteTenant(ctx context.Context, id string, audit master.Audit
 		if err := tx.QueryRow(ctx, `SELECT name FROM tenants WHERE id = $1 `+lockUpdate, id).Scan(&name); err != nil {
 			return notFoundIn(err, "no such tenant")
 		}
-		if _, err := tx.Exec(ctx, `DELETE FROM grants WHERE scope = $1`, id); err != nil {
+		// The grants are read as they are deleted: the tenant's lock above
+		// keeps any grant from joining them meanwhile.
+		rows, err := tx.Query(ctx, `DELETE FROM grants WHERE scope = $1 RETURNING key_id, role`, id)
+		type grantRow struct{ key, role string }
+		removed, err := collect(rows, err, func(r scanner) (grantRow, error) {
+			var g grantRow
+			return g, r.Scan(&g.key, &g.role)
+		})
+		if err != nil {
+			return err
+		}
+		// RETURNING gives no order; the events go out by key id, as a
+		// reader of the feed would list them.
+		slices.SortFunc(removed, func(a, b grantRow) int { return strings.Compare(a.key, b.key) })
+		events := make([]tenant.EventRecord, 0, len(removed))
+		for _, g := range removed {
+			// A platform that caches grants by key learns each one is gone
+			// from the event it already reads for a grant removed, without
+			// having to know that a tenant's removal takes its grants.
+			e, err := tenant.GrantEvent(audit, g.key, master.Scope{TenantID: id}, name, master.Role(g.role), "")
+			if err != nil {
+				return err
+			}
+			events = append(events, e)
+		}
+		if err := writeEvents(ctx, tx, events...); err != nil {
 			return err
 		}
 		tag, err := tx.Exec(ctx, `DELETE FROM tenants WHERE id = $1`, id)
@@ -211,6 +243,12 @@ func (m *Master) DeleteTenant(ctx context.Context, id string, audit master.Audit
 		}
 		// Its feed is gone with it: where its copy stood is of no use.
 		if _, err := tx.Exec(ctx, `DELETE FROM event_relays WHERE tenant = $1`, name); err != nil {
+			return err
+		}
+		// So is the anchor of its audit log: a tenant handed back later
+		// brings a log sealed anew, which an anchor of the old chain would
+		// call a log gone back.
+		if _, err := tx.Exec(ctx, `DELETE FROM audit_anchors WHERE log = $1`, id); err != nil {
 			return err
 		}
 		e, err := tenant.LifecycleEvent(audit, master.Tenant{ID: id, Name: name}, tenant.TenantRemoved, "", "")

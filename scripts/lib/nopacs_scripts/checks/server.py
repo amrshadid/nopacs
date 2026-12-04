@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The server checked by Python's grpcio, a gRPC implementation that is not Go.
 
 Usage: server.py PROTO_DIR SOCKET TLS_ADDRESS CA_FILE NO_GRANT_KEY ADMIN_KEY METRICS_FILE

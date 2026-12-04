@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The steps of the proof of de-identification that judge what a person does
 around the profile: the forward lookup from a Patient ID to its patient,
 refused by GET and kept out of every log; lookup codes imported and then
@@ -86,9 +87,9 @@ def lookup_codes(p):
                               patient_id="PRV-COHORT-0002")[0]
     for f in (known, unknown):
         p.needles.from_file(f, "cohort")
-    before = p.receptions("cohort")
-    st = p.send("cohort", [known, unknown])
-    recs = p.settle("cohort", before)
+    before = p.receptions("coded")
+    st = p.send("coded", [known, unknown])
+    recs = p.settle("coded", before)
     rows = p.archived(recs)
     held = held_by_name(p, recs, {"known": known, "unknown": unknown})
     ds = p.read_archived(rows[0]) if len(rows) == 1 else None

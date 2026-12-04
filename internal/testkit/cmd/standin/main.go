@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Command standin runs the real "init" and "serve" commands with the
 // stand-in handlers of package servertest, so outside clients (grpcurl,
 // Python grpcio, curl) can be pointed at a real server process before the

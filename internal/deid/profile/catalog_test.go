@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package profile_test
 
 import (
@@ -104,8 +106,35 @@ func TestShippedCompositesAreValid(t *testing.T) {
 			own++
 		}
 	}
-	if strict.GetUnnamed() != v1.UnnamedElements_UNNAMED_ELEMENTS_REMOVE || own != 2 {
+	if strict.GetUnnamed() != v1.UnnamedElements_UNNAMED_ELEMENTS_REMOVE || own != 3 {
 		t.Errorf("strict: unnamed %v, %d rules of its own", strict.GetUnnamed(), own)
+	}
+}
+
+// TestOwnBasesRemoveTheIssuerOfAccessionNumber guards the Issuer of
+// Accession Number Sequence (0008,0051), which Table E.1-1 has no row for:
+// nopacs/longitudinal and nopacs/strict each remove it by a rule of their
+// own, so a site namespace there that equals an issuer the table removed
+// does not hold the file, while annex-e/basic names no rule for it and
+// stays exactly the table of its edition.
+func TestOwnBasesRemoveTheIssuerOfAccessionNumber(t *testing.T) {
+	removes := func(n string) (named, removed bool) {
+		e := mustExpand(t, &v1.ProfileDocument{Bases: []string{n}}, profile.Shipped())
+		for _, r := range e.GetRules() {
+			s := r.GetRule().GetSelector()
+			if s.GetKeyword() == "IssuerOfAccessionNumberSequence" || s.GetTag() == "00080051" {
+				named, removed = true, r.GetRule().GetAction().GetRemove() != nil && r.GetOrigin() == n
+			}
+		}
+		return named, removed
+	}
+	for _, n := range []string{"nopacs/longitudinal:1", "nopacs/strict:1"} {
+		if _, removed := removes(n); !removed {
+			t.Errorf("%s does not remove the Issuer of Accession Number Sequence by a rule of its own", n)
+		}
+	}
+	if named, _ := removes(profile.AnnexE("basic")); named {
+		t.Errorf("annex-e/basic names the Issuer of Accession Number Sequence, which its table has no row for")
 	}
 }
 

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -23,11 +25,15 @@ type instanceRow struct {
 }
 
 // seriesInstances iterates the instances of the series another iterator
-// yields, series after series, each in order of SOP Instance UID.
+// yields, series after series, each in order of SOP Instance UID. A
+// search sets omit: an instance archived as received is then yielded for
+// the search to leave out of a masked key's answer, not refused, as a
+// search of studies or series leaves such rows out.
 type seriesInstances struct {
 	x          *webRequest
 	seriesList iterator[tenant.CatalogSeries]
 	size       int
+	omit       bool
 	series     tenant.CatalogSeries
 	cur        iterator[tenant.SeriesInstance]
 }
@@ -48,8 +54,23 @@ func (it *seriesInstances) next(ctx context.Context) (instanceRow, bool, error) 
 		if err != nil || !ok {
 			return instanceRow{}, false, err
 		}
-		it.series, it.cur = s, it.x.heldOf(s, it.size)
+		it.series = s
+		if it.omit {
+			it.cur = it.x.listedOf(s, it.size)
+		} else {
+			it.cur = it.x.heldOf(s, it.size)
+		}
 	}
+}
+
+// listedOf iterates the instances a series holds, those archived as
+// received among them: for a search, which leaves them out of a masked
+// key's answer row by row (asReceivedRow) before anything of them is read.
+func (x *webRequest) listedOf(s tenant.CatalogSeries, size int) iterator[tenant.SeriesInstance] {
+	path := pathOf(s)
+	return pagesOf(func(ctx context.Context, page master.Page) ([]tenant.SeriesInstance, string, error) {
+		return x.p.ListHeldInstances(ctx, path, page)
+	}, size)
 }
 
 // heldOf iterates the instances a series holds. A page that holds an
@@ -79,6 +100,19 @@ func (x *webRequest) heldInstance(ctx context.Context, s tenant.CatalogSeries, u
 		return in, err
 	}
 	return in, refuseAsReceived(x.d, in)
+}
+
+// seriesHidden reports whether a masked key's search leaves out series s:
+// it, or its study, holds an instance archived as received.
+func (x *webRequest) seriesHidden(ctx context.Context, s tenant.CatalogSeries) (bool, error) {
+	if !x.d.Masked() {
+		return false, nil
+	}
+	if s.AsReceived {
+		return true, nil
+	}
+	sess, err := x.p.CatalogStudy(ctx, s.PatientLabel, s.StudyLabel)
+	return sess.AsReceived, err
 }
 
 // searchInstances answers a search of instances: of one series, of one
@@ -115,10 +149,21 @@ func (x *webRequest) searchInstances(ctx context.Context, q dicomweb.Query, ls *
 		if err != nil {
 			return searchAnswer{}, err
 		}
+		// A series a masked key does not see is answered as one the tenant
+		// does not hold, before any row is read: walked, its rows would be
+		// passed over and counted, and a search refused as too broad over a
+		// large one would tell the key its original UID exists.
+		if hidden, err := x.seriesHidden(ctx, s); err != nil || hidden {
+			if err != nil {
+				return searchAnswer{}, err
+			}
+			it = none[instanceRow]{}
+			break
+		}
 		if bySOP {
 			var rows []instanceRow
 			for _, u := range uidsOf(sopKey) {
-				in, err := x.heldInstance(ctx, s, u)
+				in, err := x.p.HeldInstance(ctx, pathOf(s), u)
 				if fault.KindOf(err) == fault.NotFound {
 					continue
 				}
@@ -130,16 +175,33 @@ func (x *webRequest) searchInstances(ctx context.Context, q dicomweb.Query, ls *
 			it = &rowsOf[instanceRow]{rows: rows}
 			break
 		}
-		it = &seriesInstances{x: x, seriesList: &rowsOf[tenant.CatalogSeries]{rows: []tenant.CatalogSeries{s}}, size: pageSize(q)}
+		it = &seriesInstances{x: x, seriesList: &rowsOf[tenant.CatalogSeries]{rows: []tenant.CatalogSeries{s}}, size: pageSize(q), omit: true}
 	case byStudy:
 		sess, err := x.study(ctx, studyKey.Value)
 		if err != nil {
 			return searchAnswer{}, err
 		}
-		it = &seriesInstances{x: x, size: pageSize(q),
-			seriesList: x.seriesList(tenant.SeriesFilter{PatientLabel: sess.PatientLabel, StudyLabel: sess.Label, Order: tenant.OrderLabel}, master.MaxPageLimit)}
+		it = &seriesInstances{x: x, size: pageSize(q), omit: true,
+			seriesList: x.seriesPages(tenant.SeriesFilter{PatientLabel: sess.PatientLabel, StudyLabel: sess.Label, Order: tenant.OrderLabel}, master.MaxPageLimit)}
 	default:
-		it = &seriesInstances{x: x, size: pageSize(q), seriesList: x.seriesList(tenant.SeriesFilter{Order: tenant.OrderLabel}, master.MaxPageLimit)}
+		it = &seriesInstances{x: x, size: pageSize(q), omit: true, seriesList: x.seriesPages(tenant.SeriesFilter{Order: tenant.OrderLabel}, master.MaxPageLimit)}
+	}
+	// A row archived as received, or in a series or study that holds one,
+	// is left out of a masked key's search, as a search of studies or
+	// series leaves it out: the answer holds the instance's header and the
+	// study's and series' values, which may be the sender's. The series
+	// lists are cut in the query (tenant.OriginalsOmitted); the instance
+	// and its study are read here, before any line of the row is.
+	studies := studiesOf(x)
+	asReceivedRow := func(row instanceRow) (bool, error) {
+		if !x.d.Masked() {
+			return false, nil
+		}
+		if row.series.AsReceived || row.held.Profile.IsZero() {
+			return true, nil
+		}
+		sess, err := studies(ctx, row.series)
+		return sess.AsReceived, err
 	}
 	// The length of each kept row's data set is what its result may take:
 	// the result holds the data set's members and what the catalog says,
@@ -152,7 +214,7 @@ func (x *webRequest) searchInstances(ctx context.Context, q dicomweb.Query, ls *
 		if err != nil {
 			return sidecar.Instance{}, err
 		}
-		line, err := sl.line(ctx, row.held.SOPInstanceUID)
+		line, err := sl.full(ctx, row.held)
 		if err != nil {
 			return line, err
 		}
@@ -160,6 +222,9 @@ func (x *webRequest) searchInstances(ctx context.Context, q dicomweb.Query, ls *
 		return line, nil
 	}
 	keep := func(row instanceRow) (bool, error) {
+		if left, err := asReceivedRow(row); err != nil || left {
+			return false, err
+		}
 		// A key other than the UIDs is matched on the instance's line of its
 		// series' metadata file, read at the first such key.
 		var members map[string]json.RawMessage
@@ -182,7 +247,7 @@ func (x *webRequest) searchInstances(ctx context.Context, q dicomweb.Query, ls *
 			return dicomweb.ElementValues(members[t.Hex()]), nil
 		})
 	}
-	rows, more, err := walk(ctx, it, keep, q.Offset, q.Limit)
+	rows, more, err := walk(ctx, it, keep, q.Offset, q.Limit, x.c.passedBound())
 	if err != nil {
 		return searchAnswer{}, err
 	}
@@ -197,13 +262,12 @@ func (x *webRequest) searchInstances(ctx context.Context, q dicomweb.Query, ls *
 		}
 		costs[i] = c
 	}
-	if n := answerFits(costs, webMaxAnswer); n < len(rows) {
+	if n := answerFits(costs, x.c.answerBound()); n < len(rows) {
 		rows, more = rows[:n], true
 	}
 	want := q.Returned()
 	all := q.AllAttributes()
 	return searchAnswer{n: len(rows), more: more, each: func(ctx context.Context, yield func(*dicomweb.Result) error) error {
-		studies := studiesOf(x)
 		for _, row := range rows {
 			s := row.series
 			sess, err := studies(ctx, s)
@@ -214,7 +278,7 @@ func (x *webRequest) searchInstances(ctx context.Context, q dicomweb.Query, ls *
 			if err != nil {
 				return err
 			}
-			line, err := sl.line(ctx, row.held.SOPInstanceUID)
+			line, err := sl.full(ctx, row.held)
 			if err != nil {
 				return err
 			}
@@ -247,6 +311,28 @@ const (
 	// members: the attributes the catalog answers and the Retrieve URL.
 	webResultOverhead = 4 << 10
 )
+
+// answerBound returns the most bytes of results one DICOMweb answer holds:
+// webMaxAnswer, or a test's smaller bound.
+func (c *core) answerBound() int64 {
+	if c.seams.maxAnswer > 0 {
+		return c.seams.maxAnswer
+	}
+	return webMaxAnswer
+}
+
+// tooLargeToAnswer is the refusal of an answer that would hold an instance
+// it cannot hold whole: its header past receiver.header-limit, or its
+// DICOM JSON past what one answer holds. It is 413 Content Too Large, the
+// status PS3.18 10.6.3 gives an answer a server will not make for its size
+// (a search too broad), and never 429 Too Many Requests (RFC 6585 4), which
+// says the same request may pass later: this one never does while the
+// instance and the bound stay as they are, and a client that obeys a 429
+// would ask again for nothing. 429 stays for a bound that passes, such as
+// the reads open at once. The message says what answers the header instead.
+func tooLargeToAnswer(message string) *dicomweb.Error {
+	return &dicomweb.Error{Status: http.StatusRequestEntityTooLarge, Message: message}
+}
 
 // answerFits returns how many of the results whose sizes are costs, in
 // order, fit in max bytes together: always the first, so an answer of one

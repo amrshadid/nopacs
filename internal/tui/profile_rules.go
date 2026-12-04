@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -132,8 +134,8 @@ func (ruleEditor) editing() bool { return false }
 // keys lists the editor's keys.
 func (ruleEditor) keys() []keyHelp {
 	return []keyHelp{{"up/down", "choose a rule"}, {"a", "add a rule after the one chosen"}, {"e/enter", "change the rule chosen"},
-		{"d", "remove the rule chosen (u brings it back)"}, {"[/]", "move the rule up or down"}, {"o", "options: bases, unnamed elements, date shift"},
-		{"u", "undo the last change"}, {"s", "store: the comparison, a note, then the next version"}, {"esc", "back; asks again when changes are not stored"}}
+		{"d", "remove the rule chosen (u brings it back)"},
+		{"u", "undo the last change"}, {"tab", "more: move the rule up or down, the options (bases, unnamed elements, date shift), store (the comparison, a note, then the next version)"}, {"esc", "back; asks again when changes are not stored"}}
 }
 
 // changed says the working copy differs from the version it came from.
@@ -174,6 +176,11 @@ func (e ruleEditor) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 		return e.apply(c, next, "")
 	case optionsSetMsg:
 		return e.apply(c, msg.doc, "options changed")
+	case ruleOpMsg:
+		if !e.loaded {
+			return e, nil
+		}
+		return e.operate(c, msg.op)
 	case tea.KeyPressMsg:
 		return e.key(c, msg)
 	}
@@ -211,7 +218,7 @@ func (e ruleEditor) key(c *ctx, k tea.KeyPressMsg) (screen, tea.Cmd) {
 	if name == "esc" {
 		if e.changed() && !e.leaving {
 			e.leaving = true
-			e.msg = "the changes are not stored: esc again leaves them, s stores them"
+			e.msg = "the changes are not stored: esc again leaves them, tab then store keeps them"
 			return e, nil
 		}
 		return e, back(false, "")
@@ -242,9 +249,45 @@ func (e ruleEditor) key(c *ctx, k tea.KeyPressMsg) (screen, tea.Cmd) {
 		gone := next.Rules[e.cursor]
 		next.Rules = append(next.Rules[:e.cursor], next.Rules[e.cursor+1:]...)
 		return e.apply(c, next, "removed rule "+strconv.Itoa(e.cursor+1)+" "+clean(gone.GetName())+": u brings it back")
-	case "[", "]":
+	case "u":
+		if len(e.undo) == 0 {
+			e.msg = "nothing to undo"
+			return e, nil
+		}
+		e.doc, e.undo = e.undo[len(e.undo)-1], e.undo[:len(e.undo)-1]
+		e.msg = "undone"
+		return e.recheck(c)
+	case "tab":
+		return e, push(newActionMenu(c, "the rules", e, e.menu()), nil)
+	}
+	return e, nil
+}
+
+// ruleOpMsg asks the editor for an operation from its menu: "up" or "down" to
+// move the rule chosen, "options" or "store".
+type ruleOpMsg struct{ op string }
+
+// menu is the editor's operations that are not a letter: moving the rule
+// chosen, the options of the version and storing it. The menu is what tab
+// opens.
+func (e ruleEditor) menu() []action {
+	op := func(key, help, op string) action {
+		return action{key: key, help: help, do: func(*ctx, screen, any) tea.Cmd {
+			return func() tea.Msg { return deliverMsg{to: e.id, msg: ruleOpMsg{op: op}} }
+		}}
+	}
+	return []action{op("[", "move the rule chosen up", "up"), op("]", "move the rule chosen down", "down"),
+		op("o", "options: bases, unnamed elements, date shift", "options"),
+		op("s", "store: the comparison, a note, then the next version", "store")}
+}
+
+// operate does an operation of the menu.
+func (e ruleEditor) operate(c *ctx, op string) (screen, tea.Cmd) {
+	n := len(e.doc.GetRules())
+	switch op {
+	case "up", "down":
 		to := e.cursor - 1
-		if name == "]" {
+		if op == "down" {
 			to = e.cursor + 1
 		}
 		if to < 0 || to >= n {
@@ -254,17 +297,9 @@ func (e ruleEditor) key(c *ctx, k tea.KeyPressMsg) (screen, tea.Cmd) {
 		next.Rules[e.cursor], next.Rules[to] = next.Rules[to], next.Rules[e.cursor]
 		e.cursor = to
 		return e.apply(c, next, "moved: a later rule wins over an earlier one equally specific")
-	case "o":
+	case "options":
 		return e, push(newOptionsForm(c, e.id, e.name, e.clone(), e.bases), nil)
-	case "u":
-		if len(e.undo) == 0 {
-			e.msg = "nothing to undo"
-			return e, nil
-		}
-		e.doc, e.undo = e.undo[len(e.undo)-1], e.undo[:len(e.undo)-1]
-		e.msg = "undone"
-		return e.recheck(c)
-	case "s":
+	case "store":
 		return e.store(c)
 	}
 	return e, nil
@@ -275,7 +310,7 @@ func (e ruleEditor) key(c *ctx, k tea.KeyPressMsg) (screen, tea.Cmd) {
 func (e ruleEditor) store(c *ctx) (screen, tea.Cmd) {
 	switch {
 	case e.checking:
-		e.msg = "the server is still checking the last change; s again once it has answered"
+		e.msg = "the server is still checking the last change; store again once it has answered"
 		return e, nil
 	case e.check == nil:
 		e.msg = "the server has not checked the rules; change one to check again"
@@ -357,7 +392,7 @@ func (e ruleEditor) view(c *ctx) []string {
 	case e.checking:
 		head = append(head, c.st.faint("checking with the server…"))
 	case e.check != nil && len(e.check.GetProblems()) > 0:
-		head = append(head, c.st.bad(trunc("refused: "+plural(len(e.check.GetProblems()), "problem")+", shown on their rules; fix them before s stores", w)))
+		head = append(head, c.st.bad(trunc("refused: "+plural(len(e.check.GetProblems()), "problem")+", shown on their rules; fix them before you store", w)))
 	case e.check != nil:
 		head = append(head, c.st.good(trunc("the server takes it: no problem, "+plural(len(e.check.GetWarnings()), "warning"), w)))
 	}

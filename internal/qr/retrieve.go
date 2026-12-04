@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package qr
 
 import (
@@ -77,7 +79,8 @@ const (
 	// decoded or re-encoded in.
 	NoContext
 	// Undecodable: its stored syntax is one the library does not decode
-	// (JPEG 2000 Part 2, JPEG XL), and the peer accepted no context of it.
+	// (a video syntax, or JPEG XL using a coding feature it refuses), and
+	// the peer accepted no context of it.
 	Undecodable
 	// DestinationUnreachable: a C-MOVE's destination could not be
 	// associated with.

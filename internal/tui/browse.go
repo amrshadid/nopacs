@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -113,7 +115,7 @@ func sortOnMsg(orders []v1.CatalogOrder) func(*ctx, listScreen, tea.Msg) (listSc
 // studies.
 func newPatientList(c *ctx, tenant string) (screen, tea.Cmd) {
 	l := newList(c, topicCatalog, "Patients of "+clean(tenant), []column{{"PATIENT", 8, 40}, {"STUDIES", 8, 8}, {"INSTANCES", 9, 10}, {"SIZE", 8, 10}, {"FIRST ARCHIVED", 14, 19}, {"LAST ARCHIVED", 13, 19}},
-		"no patient yet: nothing has been archived. Send a study to one of this tenant's receivers (esc, then r, lists them with their ports)")
+		"no patient yet: nothing has been archived. Send a study to one of this tenant's receivers (esc, then choose receivers, lists them with their ports)")
 	l.crumbText = "catalog"
 	l.params = v1.CatalogOrder_CATALOG_ORDER_NEWEST
 	l.cmdOf = func(l listScreen) string {
@@ -220,7 +222,7 @@ func newSeriesList(c *ctx, tenant, patient, study string) (screen, tea.Cmd) {
 			{"Series", output.Value(w, s.GetModality()) + " series " + seriesText(s) + ", " + quoted(w, s.GetSeriesDescription())},
 			{"Holds", num(s.GetInstanceCount()) + " instance(s), " + output.Human(s.GetSizeBytes())},
 			{"Kept on", "storage " + output.Dash(s.GetStorage()) + ", received by " + output.Dash(s.GetReceiver())},
-			{"Archived", listTime(s.GetArchiveTime(), c.loc) + "; enter lists its instances, i shows its record and checksum, space marks it"},
+			{"Archived", listTime(s.GetArchiveTime(), c.loc) + "; enter lists its instances, tab then record shows its record and checksum, space marks it"},
 		})
 	}
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd {

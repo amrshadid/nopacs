@@ -24,6 +24,23 @@ the `nopacs-server` command to run instead; `nopacs backup create` is the
 backup over the API, while the server runs. Both
 programs take the data directory as `--data-dir` or `NOPACS_DATA_DIR`.
 
+## Finding your way
+
+`nopacs help` shows the map: how the things fit together, with the commands grouped
+by task. `nopacs help connecting`, `nopacs help roles` and `nopacs help exit-codes`
+explain the rest, and `nopacs help NAME` for a name that is not a topic exits 2 with
+the list of topics. `nopacs NOUN --help` shows what a thing needs, what uses it and an
+example. `nopacs tenant status TENANT` shows whether the tenant can receive data and,
+when it cannot, what it still needs, with the command that makes each; a receiver
+counts as ready only when it admits at least one caller. `storage show`,
+`profile show` and `sender show` say what uses them, and a command that makes
+something prints the command to run next. A refusal is followed by the command that
+mends it, and a missing thing by the command that lists what exists.
+
+`receiver show` and `tenant status` show the last caller a receiver turned away and
+the `--allow-aet-from` line that admits it; `receiver update` replaces the whole
+caller list.
+
 ## The commands
 
 This table says what each command is for. Every command and every flag, with its type and default, is in [the command reference](../reference/commands.md), which is made from the programs themselves.
@@ -61,7 +78,7 @@ This table says what each command is for. Every command and every flag, with its
 | `nopacs-server backup` | `create --out FILE [--master-env VAR]`, `verify FILE [--key-file PATH]`, `restore FILE [--key-file PATH] [--master-env VAR] [--scratch-schema NAME] [--take-over]`: commands of `nopacs-server` that take `--data-dir`; create and restore need the server stopped. `nopacs tenant export <name> --out FILE --key-out FILE` (admin, `nopacs`), `nopacs-server tenant import FILE --transfer-key FILE [--db-env VAR] [--master-env VAR] [--scratch-schema NAME] [--take-over]` (on the server's machine, server stopped) and `nopacs tenant reclaim <name>` (local operator only, `nopacs`) move a tenant. See [Backup, restore and moving a tenant](../operate/backup.md) |
 | `nopacs catalog` | `patients <tenant>`, `studies <tenant> [<patient>]`, `series <tenant> [<patient>[/<study>]]`, with filters and `--order` |
 | `nopacs search` | `<tenant> [<condition>] [--level series\|study\|patient] [--count] [--facet FIELD] [--limit N \| --all]`: the series, studies or patients whose files hold the values a condition names, counted and faceted on request; a key that may not see original values is never shown a row archived as received; `attributes <tenant>` lists the fields a search can name with their kind, an example and what each holds. See [Searching a tenant](searching.md) |
-| `nopacs series show` | `<tenant> <patient>/<study>/<series> [--metadata] [--instance ID]`: a series, and the DICOM header of every instance, or of the one `--instance` names, as JSON |
+| `nopacs series show` | `<tenant> <patient>/<study>/<series> [--metadata] [--instance ID]`: a series, and the DICOM header of every instance, or of the one `--instance` names, as a table of keyword, tag, VR and value (`--json` has the DICOM JSON) |
 | `nopacs dataset download` | `<tenant> [<patient>[/<study>[/<series>[/<instance>]]]...] --out DIR [--exclude REF]... [--plan] [--refs-file FILE] [--modality M] [--description-prefix P] [--receiver R] [--since T] [--until T] [--parallel N] [--limit-rate RATE] [--selection FILE] [--layout plain\|bagit] [--progress auto\|text\|json\|none] [--quiet]`: a chosen set, several files at a time, checked as they arrive. See [Downloading a set](#downloading-a-set) |
 | `nopacs series link` | `<tenant> <patient>/<study>/<series> [--instance ID] [--lifetime 10m]`: download links, URLs that fetch each file without a key for a few minutes, checked as the key's at every fetch (needs `--server` and a key). See [Download links](links.md) |
 | `nopacs dataset` | `check <tenant> <manifest>`: reads a bag's `manifest-sha256.txt` (or the bag's directory) that `download --layout bagit` wrote and asks the tenant, a thousand files a call, what became of each file: present (the same bytes are served; a relabel since is said), changed (a replace made other bytes current) or missing (deleted, or never held); exits 1 when any file is not present. The files on disk are not read: a BagIt tool checks them against the manifest |
@@ -74,6 +91,10 @@ again and goes on only for the same text. `--yes` skips that question; without a
 terminal (a script, a pipe) `--yes` is required, and the command exits 2 and
 sends nothing without it. `--dry-run`, where the command has it, says what the
 command would do and sends nothing; it cannot be given with `--yes`.
+
+A delete confirmed after the data changed is refused with exit 5: the command shows
+the new preview and deletes nothing. Run it again after reading the preview; `--yes`
+never repeats a refused delete by itself.
 
 ### Four flags that show first
 
@@ -144,7 +165,10 @@ DONE, OK, NOT OK, REMAINING and CREATED.
   `--key-id`; a whole key given where an id goes is refused. `--key-file` must
   name a file only you can open (`chmod 600`).
 - **TLS.** TLS 1.2 or later. `--ca-file` (or `NOPACS_CA_FILE`) names the
-  certificate authorities to trust for `--server` instead of the system's. A key
+  certificate authorities to trust for `--server` instead of the system's. A server
+  whose certificate is not trusted is refused before any key is sent, with exit 5
+  (a state to change first, as the other refusals of 5: the trust), and a line
+  that names `--ca-file`; trying again alone reaches the same certificate. A key
   that works only with a TLS client certificate is used with `--tls-client-cert`
   and `--tls-client-key` (or `NOPACS_TLS_CLIENT_CERT` and `NOPACS_TLS_CLIENT_KEY`).
 - **Output.** A table, or with `--json` one document that starts with
@@ -415,7 +439,8 @@ secret, and a file with a field this program does not know is refused.
   `key_refused`), `reachable` (true only for `up`), `error`, `keyId`, `holder`,
   `expireTime`, `grants`, `serverVersion`, `serverCommit` and `versionDiffers`,
   and the counts `reachable` and `failed`). In the interactive program the
-  contexts screen shows the same states in its STATE column when `c` is pressed;
+  contexts screen shows the same states in its STATE column when "check servers" is chosen from
+  its actions;
   it asks no server anything before that.
 - **The server's version.** `whoami` shows the server's version and commit, and
   `whoami`, `context add` and `context list --check` warn, with one line on
@@ -482,7 +507,9 @@ for a moment, the TLS files and the profile version for a receiver, with a sampl
 file to try the profile on), and only then the save, with the etag the thing was
 read with, so a change made by someone else meanwhile says so and offers to read
 again. After a receiver is added the program says what the sender must set: the
-AE title, the port, the host and the callers allowed. A new tenant ends on a list
+AE title, the port, the host and the callers allowed; the host is the
+installation's `server.public-url` when it is set, and otherwise the host the
+program reached the server at. A new tenant ends on a list
 of next steps (a storage, a receiver, access, the tenant's own screen). Every
 change asks first. Retention shows the clock of every
 tenant and confirms the time for all that are paused; Contexts lists the
@@ -510,7 +537,8 @@ exits 2.
   sub-…`), so the screens teach the command line; and the last line lists the keys
   that fit the width, the most useful first, ending in `? more` when others do not
   fit (`?` lists them all). Counts are written with thousands separators, sizes in
-  binary units, times in the local zone, states by a word that is colored by its
+  binary units, times in the local zone as date, time to the second and offset
+  (2026-11-17 15:00:05 +03:00), states by a word that is colored by its
   meaning (the word is always there), and use against a bound as a bar with its
   percentage and numbers beside it.
 - **The title card.** The home screen opens with the name drawn in large block
@@ -543,7 +571,7 @@ exits 2.
   more). Page up and down move a page, home and end go to the first and last row,
   `/` filters, enter opens, and under the table a pane gives the selected row whole
   (every cell, uncut) or what its feature says about it.
-- **DICOM nodes.** On a tenant, `N` opens the receivers (who may send in) and the
+- **DICOM nodes.** On a tenant, the DICOM nodes place opens the receivers (who may send in) and the
   senders (where it sends out) as one table: direction, name, AE title, address,
   health and last activity, with the pane saying who may call a receiver or where a
   sender sends. `t` tries a sender's peer step by step, `e` switches a node on or
@@ -573,13 +601,13 @@ exits 2.
 - **Keys and their expiry.** The key list shows when each key stops as a date and
   as how far off ("in 12 days", "expired 3 days ago"), when it was last used and
   the roles each key holds (the server sends them with the list; `nopacs key list`
-  shows them too); `x` gives a key more time as it is (30 days, 90 days or a year, by
-  `nopacs key extend`: its secret does not change); `s` on the patient and study
-  lists steps through the orders the server answers (newest first, by name, and for
-  studies by study date); the instance level shows each file's size; `w` renews a
-  key, making a successor with the same holder and roles while the old key works
-  on for an overlap you choose; `r` revokes after asking for the id.
-- **Making a key** (`n` on the key list) is one guided flow: the holder, the
+  shows them too); choosing extend gives a key more time as it is (30 days, 90 days or a year, by
+  `nopacs key extend`: its secret does not change); the sort action on the patient
+  and study lists steps through the orders the server answers (newest first, by name, and for
+  studies by study date); the instance level shows each file's size; renew makes
+  a key's successor with the same holder and roles while the old key works
+  on for an overlap you choose; revoke asks for the id first.
+- **Making a key** (choose new on the key list) is one guided flow: the holder, the
   expiry (30 days, 90 days, a year or a date, bounded by the installation's
   longest key lifetime; a typed date lasts whole days, rounded up), masked or
   not, and the roles. A summary shows what will be made before anything is; one
@@ -599,27 +627,29 @@ exits 2.
   title and its command line. `/` opens a bar on any screen: it filters a list as
   you type, or goes to a place, to a thing already shown, or to an action named
   by the start of its words; tab completes, and the last places are offered
-  first. Arrows and enter reach everything; the tenant's screen and every detail
-  screen list their actions, and tab opens a row's actions on a list. Some
-  letters mean the same everywhere: `a` add, `e` change, `d` remove, `t` test and
-  `u` undo. On a tenant's screen, `S` is the status, `R` the receptions, `C` the
-  coverage and `A` the audit. Every table cell, numbers included, starts at the
-  left of its column.
+  first. Arrows and enter reach everything: on the home screen and a tenant's
+  screen the places are an arrow list (up and down choose, left and right move
+  between groups, enter opens), a detail screen lists its actions the same way,
+  and tab opens the menu of a list's actions. Only a few letters work as
+  shortcuts, because they mean the same everywhere: `a` add, `e` change, `d`
+  remove, `t` test and `u` undo, and space marks. No other letter opens a
+  screen. Every table cell, numbers included, starts at the left of its column.
 - **Marking and downloading.** Space marks a patient, study, series or instance in
   the catalog and in search results, per tenant, with the signs `[x]` (marked),
   `(x)` (inside a marked branch, taken out), `[-]` and `[~]` (part marked).
-  Marking inside a marked branch leaves that part out of it. `V` opens the
-  selection as a tree with counts and sizes, from which `D` downloads, `w`
-  shows examples, `S` sends, `T` transfers (admin) and `b` batch-deletes (admin).
-  A download shows its plan first (patients, studies, series, files, bytes, what
-  is already whole, what an exclusion left out) and fetches nothing until chosen,
-  with the command shown and a references file offered past six; `E` on search
-  results exports them as `nopacs search export` does. Send, transfer and batch
-  delete refuse a selection that holds exclusions where the command takes none.
+  Marking inside a marked branch leaves that part out of it. Tab opens the
+  list's actions; "view the selection" opens it as a tree with counts and sizes,
+  and its actions download it (with a plan first), show examples, send it,
+  transfer it (admin) and batch-delete it (admin). A download shows its plan first
+  (patients, studies, series, files, bytes, what is already whole, what an
+  exclusion left out) and fetches nothing until chosen, with the command shown and
+  a references file offered past six; "export" on search results does what
+  `nopacs search export` does. Send, transfer and batch delete refuse a selection
+  that holds exclusions where the command takes none.
 - **Receivers, senders, nodes and storages** are added as trials: a receiver,
-  sender or node on `a`, a try on `t`, a change on `e`, on or off on `s`, removal
-  on `d`; on a receiver `r` opens its routes, on a node `Q` queries it and `R`
-  retrieves, `w` opens the receptions or jobs, `i` sets allow-identified. A
+  sender or node on `a`, a try on `t`, a change on `e`, removal on `d`; turning
+  it on or off, a receiver's routes, a node's query and retrieve, its receptions
+  or jobs, and allow-identified are actions chosen from its screen. A
   sender or node is tried by the server without saving anything (a DICOM echo,
   then for a node a one-study C-FIND that asks for nothing that names a patient),
   each step shown with the peer's own words and time; a destination the
@@ -634,15 +664,15 @@ exits 2.
   A hold is placed from a target picked in the catalog after a summary and
   released on the hold's own screen. Correction forms pick their targets from the
   catalog and show their command; a relabel shows its before and after. A batch
-  delete pauses and resumes on one key, `p`. Check and dry-run de-identification
+  delete is paused and resumed from its screen. Check and dry-run de-identification
   jobs start with a version picker.
 - **Quarantine, templates and codes.** A pixel template is guided: start from a held
   file, an archived instance or a file, read the device and size from the sample,
   place rectangles with live checks, see a preview on samples, then a preview of
   releasing the held files of that device. The quarantine list filters by reason,
-  cause, receiver and device (`f`) and `D` decides only the filtered set; `L`
-  imports lookup codes from a CSV file, `K` finds the codes of a value without
-  keeping it, and `C` is the coverage report.
+  cause, receiver and device, and deciding then covers only the filtered set;
+  its actions import lookup codes from a CSV file, find the codes of a value
+  without keeping it, and open the coverage report.
 - **Webhooks, settings, audit, backup and the worklist.** A webhook is added or
   changed as a trial: the event types chosen by group and preset (at most 16, or
   every type), a test delivery before anything is saved, and the signing secret

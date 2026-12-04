@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -23,6 +25,7 @@ import (
 // request that gives an id and labels together, or an id of another level
 // than the field takes, is refused as invalid before anything is read.
 func TestIDsAnswerAsLabels(t *testing.T) {
+	t.Parallel()
 	c := newCorrectionArchive(t)
 	ctx := context.Background()
 	reader := c.as(c.lab1Reader)
@@ -115,6 +118,7 @@ func TestIDsAnswerAsLabels(t *testing.T) {
 // patient's and the series' ids, unchanged, name the data under its new
 // labels.
 func TestIDFollowsARelabel(t *testing.T) {
+	t.Parallel()
 	c := newCorrectionArchive(t)
 	ctx := context.Background()
 	reader := c.as(c.lab1Reader)
@@ -155,6 +159,7 @@ func TestIDFollowsARelabel(t *testing.T) {
 // the merge in its ErrorInfo; the survivor keeps its id; and once the merge
 // is undone the id names the patient again.
 func TestMergedIDAnswersMerged(t *testing.T) {
+	t.Parallel()
 	c := newCorrectionArchive(t)
 	ctx := context.Background()
 	reader := c.as(c.lab1Reader)

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 r"""Check value patterns and redact in de-identified files with pydicom.
 
 Input: the path of a JSON file:

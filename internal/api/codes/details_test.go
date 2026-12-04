@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package codes
 
 import (
@@ -95,7 +97,7 @@ func TestPrefixedReasons(t *testing.T) {
 		{master.ReadOnlyError("lab1", master.StateMoved, ""), master.ReasonTenantMoved, connect.CodeFailedPrecondition},
 		{master.ReadOnlyError("lab1", master.StateFenced, "why"), master.ReasonTenantFenced, connect.CodeFailedPrecondition},
 		{master.FencedReadError("lab1", ""), master.ReasonTenantFenced, connect.CodeFailedPrecondition},
-		{fault.New(fault.Unavailable, "TENANT_RESTORING: the tenant lab1 is being reconciled after a restore"), "TENANT_RESTORING", connect.CodeUnavailable},
+		{fault.New(fault.Unavailable, "STORAGE_SWITCHING: the storage disk1 is being switched to its replica"), "STORAGE_SWITCHING", connect.CodeUnavailable},
 		{tenant.CursorExpired(), tenant.ReasonCursorExpired, connect.CodeOutOfRange},
 		{tenant.HistoryChanged(), tenant.ReasonHistoryChanged, connect.CodeOutOfRange},
 	}

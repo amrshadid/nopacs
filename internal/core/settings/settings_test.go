@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package settings
 
 import (
@@ -44,6 +46,7 @@ func TestBuiltin(t *testing.T) {
 		DeidListCacheBytes:      {InstallationOnly, "256MiB", false},
 		DeidBaseProfile:         {Ordinary, "", true},
 		APICORSOrigins:          {InstallationOnly, "", false},
+		ServerPublicURL:         {InstallationOnly, "", false},
 		AccessTrustedProxies:    {InstallationOnly, "", false},
 		AccessForwardedHeader:   {InstallationOnly, "x-forwarded-for", false},
 		AccessAllowedNetworks:   {InstallationOnly, "", false},
@@ -65,6 +68,7 @@ func TestBuiltin(t *testing.T) {
 
 		AuditSealInterval: {InstallationOnly, "10m", false},
 		AuditRetention:    {InstallationOnly, "0", false},
+		AuditReads:        {InstallationOnly, "counted", false},
 
 		ReadPerCaller: {InstallationOnly, "16", false},
 		ReadPerServer: {InstallationOnly, "256", false},

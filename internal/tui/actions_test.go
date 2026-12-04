@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -16,7 +18,7 @@ func TestWalkByArrowsOnly(t *testing.T) {
 		r.key("enter")
 		r.expect("Tenants  [")
 		r.key("enter")
-		r.expect("Tenant lab1", selMarker+"c catalog")
+		r.expect("Tenant lab1", selMarker+"catalog")
 		r.key("enter")
 		r.expect("Patients of lab1")
 		r.key("enter")
@@ -33,25 +35,81 @@ func TestWalkByArrowsOnly(t *testing.T) {
 
 // TestTenantPlacesAreAnArrowList guards the tenant's screen: the places stand
 // as one list the arrows move through in the order drawn, the selection
-// marked so it reads without color, enter opens the selected one, and the
-// letters still open theirs.
+// marked so it reads without color, enter opens the selected one, and no
+// letter is drawn beside a place.
 func TestTenantPlacesAreAnArrowList(t *testing.T) {
 	r := newRig(t, 120, 40, addLab)
 	r.key("enter", "enter")
-	r.expect(selMarker + "c catalog")
-	r.key("down")
-	r.expect(selMarker + "N nodes")
-	r.refuse(selMarker + "c catalog")
-	r.key("up", "up")
-	r.expect(selMarker + "c catalog")
-	r.key("down", "down", "down")
-	r.expect(selMarker + "r receivers")
-	r.key("enter")
+	r.expect(selMarker + "catalog")
+	r.refuse(selMarker+"c catalog", "c catalog")
+	r.send(keyMsg("down"))
+	r.expect(selMarker + "nodes")
+	r.refuse(selMarker + "catalog")
+	r.send(keyMsg("up"))
+	r.send(keyMsg("up"))
+	r.expect(selMarker + "catalog")
+	for range 3 {
+		r.send(keyMsg("down"))
+	}
+	r.expect(selMarker + "receivers")
+	r.send(keyMsg("enter"))
 	r.expect("Receivers of lab1", "scanner1")
-	r.key("esc")
-	r.expect(selMarker + "r receivers")
-	r.key("o")
-	r.expect("Storages of lab1")
+	r.send(keyMsg("esc"))
+	r.expect(selMarker + "receivers")
+}
+
+// TestTenantSectionsOpenByArrowsAndEnterOnly guards the tenant's screen
+// against jump letters: left and right move between its groups, up and down
+// between places, enter opens the selected place, and a letter that used to
+// open a place (c, r, o, S, g, A, W) does nothing, as does a letter that is
+// no place's. Only the universal keys work as everywhere: / opens the bar and
+// ? the help.
+func TestTenantSectionsOpenByArrowsAndEnterOnly(t *testing.T) {
+	r := newRig(t, 120, 40, addLab)
+	r.key("enter", "enter")
+	r.expect("Tenant lab1")
+	for _, letter := range []string{"c", "N", "r", "o", "S", "g", "A", "W", "h", "s", "d", "x", "z"} {
+		r.send(keyMsg(letter))
+		if _, ok := r.m.top().(tenantScreen); !ok {
+			t.Fatalf("the letter %q left the tenant's screen for a %T", letter, r.m.top())
+		}
+		r.expect(selMarker + "catalog")
+	}
+	// Each group is reached by right, and the first place of it is selected.
+	groups := []struct{ group, first string }{{"Data in", "receivers"}, {"Data out", "senders"}, {"Care", "status"}, {"De-identify", "profiles"}, {"Admin", "grants"}}
+	for _, g := range groups {
+		r.send(keyMsg("right"))
+		r.expect(selMarker + g.first)
+	}
+	// Right on the last group stays there; left goes back one group.
+	r.send(keyMsg("right"))
+	r.expect(selMarker + "grants")
+	r.send(keyMsg("left"))
+	r.expect(selMarker + "profiles")
+	// Left inside a group goes to its first place, then to the group before.
+	r.send(keyMsg("down"))
+	r.send(keyMsg("left"))
+	r.expect(selMarker + "profiles")
+	// Every place opens by enter on it.
+	for range 6 {
+		r.send(keyMsg("left"))
+	}
+	r.expect(selMarker + "catalog")
+	r.send(keyMsg("enter"))
+	r.expect("Patients of lab1")
+	r.send(keyMsg("esc"))
+	r.send(keyMsg("right"))
+	r.send(keyMsg("enter"))
+	r.expect("Receivers of lab1")
+	r.send(keyMsg("esc"))
+	// The bar and the help are the universal keys.
+	r.send(keyMsg("?"))
+	r.expect("Help: Tenant lab1", "left/right", "catalog")
+	r.send(keyMsg("esc"))
+	r.send(keyMsg("/"))
+	if !r.m.bar.open {
+		t.Errorf("/ did not open the command bar")
+	}
 }
 
 // TestRowActionsByTab guards the menu over a list's row: tab opens the row's
@@ -62,7 +120,7 @@ func TestRowActionsByTab(t *testing.T) {
 	r.key("1")
 	r.expect("Tenants  [2 rows]")
 	r.key("tab")
-	r.expect("Actions on t000", selMarker+"n new", "d remove")
+	r.expect("Actions on t000", selMarker+"new", "d remove")
 	r.key("esc")
 	r.refuse("Actions on t000")
 	r.expect("Tenants  [2 rows]")
@@ -75,9 +133,9 @@ func TestRowActionsByTab(t *testing.T) {
 func TestDetailActionsByArrows(t *testing.T) {
 	r := newRig(t, 120, 40, addPeers)
 	r.key("1", "enter", "r", "enter")
-	r.expect("Receiver scanner1", selMarker+"r routes")
+	r.expect("Receiver scanner1", selMarker+"routes")
 	r.key("down")
-	r.expect(selMarker + "v versions")
+	r.expect(selMarker + "versions")
 	r.key("enter")
 	r.expect("Rule sets of scanner1")
 }

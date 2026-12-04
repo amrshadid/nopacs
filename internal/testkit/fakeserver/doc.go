@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package fakeserver is an in-memory implementation of the four services of
 // the API, written against the generated handler interfaces and the comments
 // of the contract, and served over the transports the real server will use: a

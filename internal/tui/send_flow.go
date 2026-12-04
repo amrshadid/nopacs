@@ -1,7 +1,10 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -63,26 +66,28 @@ func newSendFlow(c *ctx, tenant string, path []string) tea.Cmd {
 // summary the form opens with says how much will be sent.
 func newSendFlowInfo(c *ctx, tenant string, path []string, info refInfo) tea.Cmd {
 	target := strings.Join(path, "/")
-	return withChoices(c, tenant, "Send "+clean(target), sendCommand(tenant, "", target), choiceWant{senders: true}, func(c *ctx, set choiceSet) screen {
+	return withChoices(c, tenant, "Send "+clean(target), sendCommand(tenant, "", target), choiceWant{senders: true, resolveMarks: true}, func(c *ctx, set choiceSet) screen {
 		return newSendForm(c, tenant, target, info, set)
 	})
 }
 
 // newSelectionSend opens the send of the tenant's selection, one job for each
 // reference. A send job names a patient, a study or a series, so a selection
-// that names an instance or leaves a part out is refused here, with what to do,
-// rather than sent as something it is not.
+// that names an instance is refused here, with what to do, rather than sent as
+// something it is not. A selection that leaves a part out is written as the
+// references that remain, down to series; one that leaves an instance out
+// would need a job per instance, which a send does not take.
 func newSelectionSend(c *ctx, tenant string) tea.Cmd {
 	refs := c.marked.marked(tenant)
 	switch {
 	case len(refs) == 0:
 		return say("nothing is selected: space marks a row of the catalog")
-	case len(c.marked.excludedRefs(tenant)) > 0:
-		return say("the selection leaves parts out, which a send cannot say: take them again (d on the selection), or mark what to send")
+	case slices.ContainsFunc(c.marked.excludedRefs(tenant), func(r string) bool { return strings.Count(r, "/") >= 3 }):
+		return say("the selection leaves an instance out of a series, which a send cannot say: take it again (d on the selection), or leave out the whole series")
 	case !c.marked.withoutInstances(tenant):
 		return say("a send takes patients, studies and series: the selection names an instance (d takes it out)")
 	}
-	return withChoices(c, tenant, "Send the selection of "+clean(tenant), sendCommand(tenant, "", "REF"), choiceWant{senders: true}, func(c *ctx, set choiceSet) screen {
+	return withChoices(c, tenant, "Send the selection of "+clean(tenant), sendCommand(tenant, "", "REF"), choiceWant{senders: true, resolveMarks: true}, func(c *ctx, set choiceSet) screen {
 		return newSendFormOf(c, tenant, "", refInfo{}, set, true)
 	})
 }

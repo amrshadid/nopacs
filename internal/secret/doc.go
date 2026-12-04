@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package secret holds the installation's key file, seals and opens the
 // secrets stored in the master database with it, derives the keys that sign
 // the audit and encrypt backups, and makes and checks API keys.
@@ -82,7 +84,8 @@
 // "nopacs/audit-url/v1" for the digest an audit entry records of a peer
 // URL's path and query (Keys.URLMAC), and "nopacs/request-fingerprint/v1"
 // for the fingerprint a claim of an idempotency key keeps of its request
-// (Keys.FingerprintMAC).
+// (Keys.FingerprintMAC), and "nopacs/retrieve-study/v1" for the key a
+// retrieve keeps for each study it asks for (DerivedKey.StudyMAC).
 // Purposes are a closed set of
 // constants, so no caller can choose a label, and a key derived for one
 // purpose is refused by the code of another. A derived key, and the Ed25519

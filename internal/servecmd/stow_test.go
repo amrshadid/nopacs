@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package servecmd_test
 
 import (
@@ -287,8 +289,9 @@ func (s *stowSite) events(want ...string) []string {
 // server process, over the network with a key: a request into the CT
 // study holding its seven instances, an instance of another study, one
 // larger than the receiver's largest file and bytes that are not DICOM is
-// answered 202, the seven listed with their Retrieve URLs and the two
-// refused with A900H and A700H; a key with the same role the receiver
+// answered 202, the seven listed with their Retrieve URLs, the two
+// refused with A900H and A700H, and the bytes that are not DICOM refused
+// with C000H and empty UIDs, since they have none to read; a key with the same role the receiver
 // does not list is refused 403. The server is then killed at once, before
 // the quiet period could end: the seven files acknowledged are in the
 // incoming area, and a new server archives them, byte for byte as sent,
@@ -316,7 +319,8 @@ func TestAStudyStoredBySTOWIsArchived(t *testing.T) {
 		t.Fatalf("the answer is not JSON: %v\n%s", err, body)
 	}
 	stored, failed := answer["00081199"].Value, answer["00081198"].Value
-	if len(stored) != len(ctStudy) || len(failed) != 2 || !bytes.Contains(failed[0], []byte(`[43264]`)) || !bytes.Contains(failed[1], []byte(`[42752]`)) {
+	if len(stored) != len(ctStudy) || len(failed) != 3 || !bytes.Contains(failed[0], []byte(`[43264]`)) || !bytes.Contains(failed[1], []byte(`[42752]`)) ||
+		!bytes.Contains(failed[2], []byte(`"00081155":{"vr":"UI"}`)) || !bytes.Contains(failed[2], []byte(`[49152]`)) {
 		t.Fatalf("the answer lists %d stored and %d failed: %s", len(stored), len(failed), body)
 	}
 	if !bytes.Contains(stored[0], []byte(`"http://`+s.listen+`/tenants/`+s.tenant+`/dicom-web/studies/`+ctStudyUID+`/series/`)) {

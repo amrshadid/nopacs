@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 // The topics of the help pages, one per feature. A list is made with the topic

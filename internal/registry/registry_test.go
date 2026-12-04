@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package registry
 
 import (
@@ -514,6 +516,9 @@ func TestCreateRemoveTimerTogether(t *testing.T) {
 	e := newEnv(t)
 	cfg := e.config()
 	cfg.Interval = time.Millisecond
+	// The same name is created again after each removal; what is tested
+	// here is the locking, not the refusal of a removed tenant's database.
+	e.flaky.leftOK.Store(true)
 	r := e.newRegistry(cfg)
 	if err := r.Start(ctx); err != nil {
 		t.Fatal(err)

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package forward makes the copies a routing rule set's forward rules send
 // with a destination profile: each archived file de-identified once more,
 // in memory, by the profile version the rule names, and checked after by

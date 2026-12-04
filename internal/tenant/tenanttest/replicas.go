@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tenanttest
 
 import (
@@ -69,7 +71,9 @@ func runReplication(t *testing.T, open OpenEvents, scratch Scratch) {
 		{"ScrubVerifications", testScrubVerifications},
 		{"ReplicaDamageFindings", testReplicaDamageFindings},
 		{"SidecarDigest", testSidecarDigest},
+		{"SidecarResealed", testSidecarResealed},
 		{"ForgetSidecar", testForgetSidecar},
+		{"SidecarsUnrecorded", testSidecarsUnrecorded},
 		{"PurgeKeepsNoMetadataDigest", testPurgeKeepsNoMetadataDigest},
 		{"PreparedKeepsTheMetadataDigest", testPreparedKeepsTheMetadataDigest},
 		{"VerifiedFollowsTheSeries", testVerifiedFollowsTheSeries},

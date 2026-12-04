@@ -35,7 +35,7 @@ export interface ExportOptions {
    * proved whole. Absent for every row that matches.
    */
   limit?: number;
-  /** Node's own options for the connection, such as `{ ca }` for a private certificate authority. */
+  /** Node's own options for the connection, such as `{ ca }` for a private certificate authority, and `{ cert, key }` to present a TLS client certificate to a key bound to one. */
   nodeOptions?: RequestOptions;
   /** Send the key over plain `http:` to a host that is not this machine; off by default. */
   allowInsecure?: boolean;

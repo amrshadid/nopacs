@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The proof of de-identification, from outside the binary.
 
 It builds and runs the real program, sets it up with its own command line
@@ -274,7 +275,12 @@ class Proof(Reporting, Programs):
                          "directory (a pydicom installed by pip holds only part of it)" % (name, here))
 
 
-RECEIVERS = ("deid", "mrn", "routed", "flip", "plain", "bystudy", "cohort")
+# The receivers' names are stored beside random hexadecimal ids in the
+# databases that 1.6 searches raw, so none may end in letters that, with
+# hexadecimal after them, spell the start of a value looked for: "bystudy"
+# followed by an id starting with 1 once spelled rtplan.dcm's Study ID,
+# "study1".
+RECEIVERS = ("deid", "mrn", "routed", "flip", "plain", "named-by-uid", "coded")
 
 
 def setup(p):
@@ -288,6 +294,9 @@ def setup(p):
     p.serve()
     os.makedirs(p.roots)
     p.m("setting", "set", "storage.directory-roots", "fast=" + p.roots)
+    # The default reserve (10% free) would stop the receivers on a disk that
+    # is nearly full, which says nothing about what is proved here.
+    p.m("setting", "set", "storage.reserve", "1%,1GiB")
     p.m("tenant", "create", "lab")
     p.m("setting", "set", "receiver.ports", ",".join(str(x) for x in ports), "--tenant", "lab")
     p.m("setting", "set", "receiver.allow-as-received", "true", "--tenant", "lab")
@@ -308,10 +317,10 @@ def setup(p):
         "--allow-aet", "SITE_B", "--allow-aet", "OTHER", "--profile", research1, *common)
     p.m("receiver", "add", "lab", "flip", "--storage", "main", "--port", str(p.ports["flip"]), "--allow-aet", "PROVE",
         "--as-received", "--aet", "ARCHIVE", "--quiet-period", "20s", "--enabled")
-    p.m("receiver", "add", "lab", "bystudy", "--storage", "main", "--port", str(p.ports["bystudy"]), "--allow-aet", "PROVE",
+    p.m("receiver", "add", "lab", "named-by-uid", "--storage", "main", "--port", str(p.ports["named-by-uid"]), "--allow-aet", "PROVE",
         "--profile", research1, "--naming-patient", "pat-{#StudyInstanceUID}", "--naming-study", "stu-{#StudyInstanceUID}",
         "--naming-series", "ser-{#SeriesInstanceUID}", *common)
-    p.m("receiver", "add", "lab", "cohort", "--storage", "main", "--port", str(p.ports["cohort"]), "--allow-aet", "PROVE",
+    p.m("receiver", "add", "lab", "coded", "--storage", "main", "--port", str(p.ports["coded"]), "--allow-aet", "PROVE",
         "--profile", research4, *common)
     p.m("receiver", "add", "lab", "plain", "--storage", "main", "--port", str(p.ports["plain"]), "--allow-aet", "PROVE",
         "--as-received", *common)

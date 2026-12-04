@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package sqlkit holds what the SQL database drivers share: the migration
 // runner, the opaque cursors their lists are paged by, the encodings of the
 // values both keep alike (a checksum column, a JSON column, a receiver's
@@ -53,6 +55,33 @@
 // format version, its list, and a binding of the arguments the list was
 // called with (a key id, a scope, or Binding of a whole filter), and ends
 // with a check of its bytes; DecodeCursor refuses any mismatch as Invalid.
+//
+// # Lock order
+//
+// On a database with several writers (Postgres at read committed) the
+// changes this package runs lock in one order, so no two wait for each
+// other in a cycle; SQLite's one writer orders them already, and its lock
+// clauses are empty. The order, as each driver's doc says it for its own
+// statements: the tenant's configuration lock; a unit of work's row (the
+// fence); a reception's; a sender's, a job's, then its series'; a storage's
+// row; the catalog's patients, studies and series; instance rows; the
+// running totals last.
+//
+// Retention's one row (retention_state) is the exception, and why it closes
+// no cycle is this. A commit takes it shared after its storage's row and the
+// catalog's rows, before the totals (CommitRetention). A change of rules or
+// holds, and every step of a correction that stores a study's times, takes
+// the configuration lock before it. A rebuild's activation takes the
+// configuration lock, then its unit's and job's rows, then every storage's
+// row for update in order of name, then retention's row for update, and only
+// then any row of the catalog or its totals (lockBeforeCatalog). So by the
+// time the activation asks for retention's row no other transaction holds
+// it: each holder took first either the configuration lock, which the
+// activation holds, or a storage's row shared, which the activation waited
+// for; and a commit that begins after the activation took the storages
+// waits at its storage, holding nothing the activation needs. (A change of
+// rules reads a storage's row for key share only, which the activation's
+// lock does not block.)
 //
 // # What this package must never do
 //

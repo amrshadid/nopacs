@@ -15,6 +15,9 @@ on the tenant, and every read is audited. The contract is in
 | Search, retrieve, metadata, frames and bulk data in the DICOMweb way | QIDO-RS and WADO-RS under `/tenants/<name>/dicom-web` (PS3.18 10.4, 10.6) |
 | Store through HTTP | STOW-RS at the same path, into a receiver that lists the key (PS3.18 10.5); see [a reception](receiving.md) |
 
+A series description given as a prefix to the catalog (`--description-prefix`) is
+folded as search folds it (case and accents) and is at most 64 characters.
+
 ## How a read goes
 
 After the [path every request takes](../develop/architecture.md#the-path-of-a-request), a

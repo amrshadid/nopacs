@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package frames
 
 import (
@@ -88,6 +90,7 @@ func (r *runner) series(ctx context.Context, storage string, path label.Path, se
 		if n == 0 {
 			// A batch that gave no line a table would be read again and
 			// again; the next pass tries the series anew.
+			r.rep.SeriesLeft++
 			return nil
 		}
 	}
@@ -103,9 +106,10 @@ func (r *runner) series(ctx context.Context, storage string, path label.Path, se
 // or one that changed under the pass so a line it was to complete has no
 // table.
 func (r *runner) leave(path label.Path, err error) error {
-	if errors.Is(err, sidecar.ErrFormat) || errors.Is(err, sidecar.ErrOrder) || errors.Is(err, sidecar.ErrIncomplete) {
+	if errors.Is(err, sidecar.ErrFormat) || errors.Is(err, sidecar.ErrOrder) || errors.Is(err, sidecar.ErrIncomplete) || errors.Is(err, errNotSealed) {
 		r.cfg.Logger.Warn("frames: a series' metadata is left as it is for the next pass", "patient", path.Patient,
 			"study", path.Study, "series", path.Series, "reason", err.Error())
+		r.rep.SeriesLeft++
 		return nil
 	}
 	return err
@@ -176,7 +180,9 @@ func (r *runner) table(ctx context.Context, store blob.Store, in sidecar.Instanc
 	// instance is one object. A layout that packs instances records each
 	// one's place in its line before this pass may read it.
 	ra := readat.New(ctx, store, in.Key, in.Size)
-	h, err := header.ReadWithin(ra, in.Size, limit)
+	// The frame table reads the top level only, so a header past the bound
+	// is read as its outline (header.ReadOutline).
+	h, err := header.ReadOutline(ra, in.Size, limit)
 	if err == nil {
 		var t [][]sidecar.Range
 		if t, err = Table(h, ra); err == nil {
@@ -268,16 +274,24 @@ func (r *runner) rewrite(ctx context.Context, storage string, path label.Path, s
 		// Completed or removed meanwhile: nothing is left to give.
 		return 0, nil
 	}
-	old, err := store.Read(ctx, key, 0, -1)
+	// The manifest is taken only when it is the catalog's, and the metadata
+	// file's two reads are each read through a digest and checked against
+	// it before the put ends (reseal.go).
+	reseal, err := r.beginReseal(ctx, r.cfg.Catalog, store, storage, path)
+	if err != nil {
+		return 0, err
+	}
+	oldRead, err := store.Read(ctx, key, 0, -1)
 	if err != nil {
 		return 0, storageError(err, "the series' metadata cannot be read")
 	}
-	defer func() { _ = old.Close() }()
-	lines, err := store.Read(ctx, key, 0, -1)
+	defer func() { _ = oldRead.Close() }()
+	linesRead, err := store.Read(ctx, key, 0, -1)
 	if err != nil {
 		return 0, storageError(err, "the series' metadata cannot be read")
 	}
-	defer func() { _ = lines.Close() }()
+	defer func() { _ = linesRead.Close() }()
+	old, lines := hashed(oldRead), hashed(linesRead)
 	rd := sidecar.NewReader(lines)
 	given := int64(0)
 	added := func() (sidecar.Instance, bool, error) {
@@ -309,6 +323,9 @@ func (r *runner) rewrite(ctx context.Context, storage string, path label.Path, s
 		} else {
 			_, err = sidecar.Merge(pw, old, added, nil)
 		}
+		if err == nil {
+			err = reseal.check(old, lines)
+		}
 		_ = pw.CloseWithError(err)
 		done <- err
 	}()
@@ -320,7 +337,11 @@ func (r *runner) rewrite(ctx context.Context, storage string, path label.Path, s
 	if perr != nil {
 		return 0, storageError(perr, "the series' metadata cannot be written")
 	}
-	if err := recordRewrite(ctx, r.cfg.Catalog, r.cfg.Clock.Now(), seriesUID, storage, w); err != nil {
+	manifest, err := reseal.finish(ctx, store, tenant.SHA256(w.SHA256))
+	if err != nil {
+		return 0, err
+	}
+	if err := recordRewrite(ctx, r.cfg.Catalog, r.cfg.Logger, r.cfg.Clock.Now(), path, seriesUID, storage, w, reseal.was(), manifest); err != nil {
 		return 0, err
 	}
 	return given, nil

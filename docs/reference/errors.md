@@ -18,7 +18,7 @@ contract in `api/proto/nopacs/v1`.
 | not found | `NOT_FOUND` | 404 | 4 | The thing named does not exist, among the things the caller may see. |
 | conflict | `ALREADY_EXISTS` | 409 | 8 | The change would collide with what exists, such as a second tenant with the same name. |
 | unavailable | `UNAVAILABLE` | 503 | 9 | A database or a storage the request needs does not answer, or a tenant is not ready. Sending it again later may succeed. |
-| precondition | `FAILED_PRECONDITION` | 400 | 5 | What the request names is in a state that forbids the change: a storage that still holds files, a port the installation has not allotted. It fails again until that state changes. |
+| precondition | `FAILED_PRECONDITION` | 400 | 5 | What the request names is in a state that forbids the change: a storage that still holds files, a port the installation has not allotted, a tenant's database location that already holds a database. It fails again until that state changes. |
 | out of range | `OUT_OF_RANGE` | 400 | 6 | A position that can no longer be answered, such as an event cursor older than the oldest event kept. Start over from a status. |
 | exhausted | `RESOURCE_EXHAUSTED` | 429 | 7 | A bound of the server is reached: a message over the size limit, too many streams or reads open. Send less, or later. |
 | data loss | `DATA_LOSS` | 500 | 10 | Archived data is missing or damaged: a file gone from its storage, or bytes that do not match the SHA-256 recorded when they were archived. The message names the series to mend. |
@@ -67,10 +67,30 @@ the retry delays some carry: [Reasons and retry delays](../api/errors.md).
 | `NOT_DUE` | precondition | `FAILED_PRECONDITION` | none | A retention disposal that chooses a study not due under its rule now; the message names the study. |
 | `RELABELED` | not found | `NOT_FOUND` | `correction`, `to_label` | A patient, study or series asked for by a label a relabel moved, asked by a caller who may read the tenant's corrections. |
 | `MERGED` | not found | `NOT_FOUND` | `correction`, `into_id` | A patient asked for by the stable id of a patient a merge absorbed; into_id is the id of the patient that holds its data now. |
-| `TENANT_RESTORING` | unavailable | `UNAVAILABLE` | none | The tenant is being reconciled after a restore; retry with a backoff. |
 | `NOT_ONLINE` | unavailable | `UNAVAILABLE` | `recall_state` | The storage holds the object in a tier it cannot read at once, and no copy in step on another storage is online. A retry delay comes only while a recall runs. |
 | `STORAGE_SWITCHING` | unavailable | `UNAVAILABLE` | none | A write to a storage being switched to its replica waits for the swap; it carries a retry delay. |
 | `CURSOR_EXPIRED` | out of range | `OUT_OF_RANGE` | none | An event cursor before the oldest event kept; start over from a status. |
 | `EVENT_HISTORY_CHANGED` | out of range | `OUT_OF_RANGE` | none | An event cursor of another history of the tenant's feed, or past its newest event; start over from a status. |
 | `STALE_ETAG` | aborted | `ABORTED` | none | An update that named an etag the resource no longer has: another change came between the read and the write. Read the resource again and make the change on what it holds now. |
 | `IDEMPOTENCY_KEY_REUSED` | precondition | `FAILED_PRECONDITION` | none | A create whose idempotency key the same caller gave the same method with another request within the last day; answering the first request's result would tell the caller a request was made that was not. Send the request with a key of its own. |
+| `TENANT_DATA_LEFT` | precondition | `FAILED_PRECONDITION` | none | A tenant's creation or import over data already there: its database location holds a tenant's database, or its incoming area or TLS directory holds files, left by a removed tenant of the same name or used by another. The message names the place; move a removed tenant's data aside to keep it, then try again. |
+
+## Exit statuses of `nopacs`
+
+Every status the command can return, whether an API error gives it or not. A job followed with `job watch` or
+`--wait` that ended partial is status 11, which no error kind carries.
+
+| Exit status | What it means |
+|---|---|
+| 0 | done |
+| 1 | failed, an operation stopped by an interrupt among them |
+| 2 | wrong usage |
+| 3 | refused: not authenticated, or not allowed (a masked key asking for an original value among them) |
+| 4 | not found |
+| 5 | a state that forbids the change |
+| 6 | a position that can no longer be answered |
+| 7 | a bound of the server reached |
+| 8 | already exists, or clashes with what is there (with --exists-ok: exists with other values) |
+| 9 | unavailable: the server, or a database or storage it needs, does not answer now; a retry may help |
+| 10 | data loss: archived data found missing or damaged; a person mends it, a retry does not |
+| 11 | a job ended partial (job watch, --wait): what it could do was done and the rest was refused or failed; read the job's failures |

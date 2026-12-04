@@ -1,9 +1,14 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
+
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/testkit/fakeserver"
@@ -51,7 +56,7 @@ func TestTenantScreenIsADashboard(t *testing.T) {
 		r.expect("Tenant lab1", "● ready · sqlite database", "─ Holds ", "─ Space ", "─ Nodes ", "─ Waiting ",
 			"Instances  12,345", "main   ███░░░░░░░ 30%", "30.0 GiB of 100.0 GiB",
 			"in  scanner1", "out pacs1", "● up", "AE NOPACS, port 11199",
-			"1 file(s) in quarantine", "press h", "Explore", "c catalog", "Data out", "n senders")
+			"1 file(s) in quarantine", "quarantine below", "Explore", "catalog", "Data out", "senders")
 		r.refuse("of no bound", "Holds:", "Storage main:")
 		frame := r.screen()
 		if side := lineWith(frame, "─ Holds ", "─ Space "); side == "" {
@@ -73,7 +78,7 @@ func TestTenantScreenSaysNoQuotaAndWhenNothingWaits(t *testing.T) {
 	})
 	r.key("enter", "enter")
 	r.expect("Quota  no quota set (2.0 KiB, 3 instances counted)", "no file held in quarantine", "nothing else waits for a decision",
-		"no receiver or sender yet: press N")
+		"no receiver or sender yet: choose nodes below")
 }
 
 // TestPanelsStackOnANarrowTerminal guards the grid below 78 columns: the
@@ -177,7 +182,7 @@ func TestKeysFitAShortTerminal(t *testing.T) {
 	r := newRig(t, 80, 24, addLab)
 	r.key("enter", "enter")
 	// The selected place stands behind the marker; the others keep its room.
-	r.expect("Admin          g grants", "Explore      › c catalog   N nodes   m search")
+	r.expect("Admin          grants", "Explore      › catalog   nodes   search")
 	r = newRig(t, 140, 40, addLab)
 	r.key("enter", "enter")
 	if lineWith(r.screen(), "Explore", "Data in", "Admin") == "" {
@@ -249,5 +254,27 @@ func TestReplicaScreenDrawsItsStepAsABar(t *testing.T) {
 	}
 	if got != "████████░░ 75%  3 of 4 series" {
 		t.Errorf("the replica's step is %q", got)
+	}
+}
+
+// TestEveryTimeIsWrittenInTheOneLayout guards the way times read on screen:
+// a list cell, an audit row and a detail panel all show the date, the time to
+// the second and the offset from UTC, in the person's zone, so a time copied
+// from one screen matches the same time on another and on the command line.
+func TestEveryTimeIsWrittenInTheOneLayout(t *testing.T) {
+	ts := timestamppb.New(time.Date(2026, 11, 17, 12, 0, 5, 0, time.UTC))
+	const want = "2026-11-17 15:00:05 +03:00"
+	c := &ctx{loc: zone, now: func() time.Time { return fixedNow }}
+	for name, got := range map[string]string{
+		"list cell":   listTime(ts, zone),
+		"audit row":   auditTime(ts, zone),
+		"detail time": strings.SplitN(whenText(c, ts), " (", 2)[0],
+	} {
+		if got != want {
+			t.Errorf("%s: %q, want %q", name, got, want)
+		}
+	}
+	if got := listTime(nil, zone); got != "-" {
+		t.Errorf("no time is %q, want -", got)
 	}
 }

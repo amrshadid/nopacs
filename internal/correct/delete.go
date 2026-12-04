@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package correct
 
 import (
@@ -131,9 +133,18 @@ func (e *Engine) Delete(ctx context.Context, r DeleteRequest) (tenant.Correction
 	if err != nil {
 		return tenant.Correction{}, err
 	}
+	// Each storage's purge_versions as it stands now, resolved before the
+	// prepare records it, so the purge does what the preview showed
+	// (versions.go). A preview refused (a target deleted already, whose
+	// delete this request may have made) leaves the prepare to answer: it
+	// answers that delete, or refuses as the preview did.
+	versions, err := e.storageVersions(ctx, r.Target, now)
+	if err != nil && fault.KindOf(err) == fault.Unavailable {
+		return tenant.Correction{}, err
+	}
 	c, made, err := e.cfg.Store.PrepareCorrection(ctx, tenant.CorrectionPrepare{ID: id, Kind: record.KindDelete, Target: r.Target,
 		Reason: r.Reason, Confirm: confirm, KeyID: r.KeyID, Retention: r.Retention, Batch: r.Batch, OverrideRetention: r.OverrideRetention,
-		OverrideReason: r.OverrideReason, TargetID: r.TargetID, Now: now}, r.Audit, r.Guard)
+		OverrideReason: r.OverrideReason, TargetID: r.TargetID, PurgeVersions: versions, Now: now}, r.Audit, r.Guard)
 	if err == nil && e.cfg.ConfirmKey != nil {
 		e.remember(r.Confirm, confirm, r.Target)
 	}

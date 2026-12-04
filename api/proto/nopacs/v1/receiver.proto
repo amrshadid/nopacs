@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 syntax = "proto3";
 
 // Package nopacs.v1: what holds for the whole package (callers, roles, error
@@ -406,6 +408,19 @@ message Receiver {
   // server; ignored in a request.
   ReceiverHealth health = 9;
 
+  // The caller a DIMSE receiver turned away most recently because none of
+  // the rules of a service lists the caller, since the server started, with
+  // that service: so a person can tell a scanner sending to the wrong place,
+  // or a viewer querying from where its Query/Retrieve rule does not reach,
+  // from one the receiver should admit. Absent when it turned none away,
+  // and for a receiver of another type. A refused association is also an
+  // AssociationFailed event (failure ASSOCIATION_FAILURE_CALLER_NOT_ALLOWED)
+  // and an audit entry of method dimse.Associate; a caller admitted for
+  // another service whose Query/Retrieve or worklist rule does not admit it
+  // is offered none of that service's classes. Answered by the server;
+  // ignored in a request.
+  RefusedCaller refused_lately = 22;
+
   // When the receiver was added. Answered by the server; ignored in a
   // request.
   google.protobuf.Timestamp create_time = 10;
@@ -670,7 +685,8 @@ message DimseReceiver {
   // The SOP classes whose instances it accepts, by SOP Class UID (PS3.4
   // Annex B; each UID 1 to 64 characters of digits and dots, PS3.5 9.1).
   // Empty means the server's default set: every Storage SOP Class of PS3.4
-  // Table B.5-1 that the server's version knows. At most 512. A presentation
+  // Table B.5-1 that the server's version knows, but objects of no patient, DICOS
+  // and DICONDE. At most 512. A presentation
   // context proposed for another class is rejected in the association's
   // answer (PS3.8 9.3.3.2, "abstract-syntax-not-supported"). The
   // Verification SOP Class (PS3.4 Annex A) is answered whatever this list
@@ -908,11 +924,12 @@ message QueryRetrieve {
   // block lists cannot be removed.
   repeated string destinations = 7;
 
-  // Answer, and send, what the tenant archived as received. Without it a
-  // tenant that holds data archived as received, or has a receiver that
-  // archives as received, refuses the block as a precondition failure, and
-  // every answer leaves such data out: a DIMSE caller has no key that could
-  // be masked.
+  // Answer, and send, what the tenant archived as received. Without it
+  // every C-FIND answer, C-MOVE and C-GET, at every level, leaves out each
+  // instance archived as received and each series and study that holds one,
+  // as a masked key's search does: a DIMSE caller has no key that could be
+  // masked. A block without it is taken on any tenant, one that holds or
+  // receives such data among them.
   bool allow_identified = 8;
 
   // Refuse Query/Retrieve to a caller on plain TCP. It needs the receiver's
@@ -1330,9 +1347,9 @@ enum ReceiverState {
   // It does not accept data; the down reason says why.
   RECEIVER_STATE_DOWN = 3;
 
-  // It holds no listener and takes only what its jobs hand it: an import
-  // receiver that is enabled, whether a job of it runs now or not. A client
-  // that does not know this value shows it as up.
+  // It holds no listener and takes only what its jobs hand it: an import or
+  // job receiver that is enabled, whether a job of it runs now or not. A
+  // client that does not know this value shows it as up.
   RECEIVER_STATE_IDLE = 4;
 }
 
@@ -1383,6 +1400,40 @@ enum ReceiverDownReason {
   // associations are rejected as a temporary failure; it is up again when
   // the tenant is under its limit.
   RECEIVER_DOWN_REASON_INCOMING_LIMIT = 10;
+}
+
+// RefusedCaller is the caller a receiver turned away most recently because
+// none of the rules of a service lists it. It holds the caller's titles and
+// host only: nothing of a patient was sent or answered.
+message RefusedCaller {
+  // The calling AE title the caller gave; empty when it was not a valid AE
+  // title.
+  string calling_ae_title = 1;
+
+  // The caller's host, an IP address without its port.
+  string address = 2;
+
+  // How many times this caller (its calling AE title and host) was turned
+  // away from this service since it was first; another caller, or the same
+  // turned away from another service, starts the count again.
+  int64 count = 3;
+
+  // When it was last turned away.
+  google.protobuf.Timestamp last_time = 4;
+
+  // How many callers the receiver turned away for not being listed since
+  // the server started, whoever they were.
+  int64 total = 5;
+
+  // The service the caller was turned away from, whose list would admit
+  // it: "storage" (an association no rule of the receiver admits, from a
+  // title no Query/Retrieve or worklist rule names: the receiver's callers),
+  // "query_retrieve" (a title a rule of the Query/Retrieve block names, from
+  // an address or without a certificate that rule admits: the block's
+  // callers) or "worklist" (the same of the worklist block). A title is what
+  // a caller chose to send: it says which list to look at, never who the
+  // caller is.
+  string service = 6;
 }
 
 // ReceiverHealth is whether a receiver accepts data now, and why not.

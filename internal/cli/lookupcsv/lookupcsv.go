@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package lookupcsv reads a file of chosen lookup codes, a CSV of value and
 // code and optionally issuer and namespace, into the API's messages. The
 // interactive program imports a file the person names, and the format and its
@@ -42,11 +44,17 @@ func ReadFile(path string) ([]*v1.LookupEntry, error) {
 		return nil, err
 	}
 	defer func() { _ = f.Close() }()
-	r := csv.NewReader(io.LimitReader(f, maxFile+1))
+	return Read(f, path)
+}
+
+// Read reads an import's records from r, as ReadFile does from a file; name
+// is what the messages call the source (a path, or "standard input").
+func Read(src io.Reader, name string) ([]*v1.LookupEntry, error) {
+	r := csv.NewReader(io.LimitReader(src, maxFile+1))
 	r.FieldsPerRecord = 0
 	r.ReuseRecord = true
 	notCSV := func(why string) error {
-		return fault.New(fault.Invalid, fmt.Sprintf("%s is not a CSV of value and code, and optionally issuer and namespace: %s", output.Clean(path), why))
+		return fault.New(fault.Invalid, fmt.Sprintf("%s is not a CSV of value and code, and optionally issuer and namespace: %s", output.Clean(name), why))
 	}
 	var out []*v1.LookupEntry
 	for line := 1; ; line++ {
@@ -64,7 +72,7 @@ func ReadFile(path string) ([]*v1.LookupEntry, error) {
 			continue
 		}
 		if len(out) == MaxEntries {
-			return nil, fault.New(fault.Invalid, fmt.Sprintf("%s holds more than %d entries, the most one import takes; split it", output.Clean(path), MaxEntries))
+			return nil, fault.New(fault.Invalid, fmt.Sprintf("%s holds more than %d entries, the most one import takes; split it", output.Clean(name), MaxEntries))
 		}
 		e := &v1.LookupEntry{Value: rec[0], Code: strings.TrimSpace(rec[1])}
 		if len(rec) > 2 && rec[2] != "" {
@@ -76,7 +84,7 @@ func ReadFile(path string) ([]*v1.LookupEntry, error) {
 		out = append(out, e)
 	}
 	if len(out) == 0 {
-		return nil, fault.New(fault.Invalid, output.Clean(path)+" holds no entry")
+		return nil, fault.New(fault.Invalid, output.Clean(name)+" holds no entry")
 	}
 	return out, nil
 }

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """The server checked by Python's grpcio, a gRPC implementation that is not Go.
 
 The work is in nopacs_scripts.checks.server; this file only starts it.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -121,6 +123,9 @@ func (fld formField) chosenText() string {
 	return itoa(int64(len(ws))) + " chosen: " + strings.Join(ws, ", ")
 }
 
+// lblTypeName is the label of the field a confirmation is typed in.
+const lblTypeName = "Type the name"
+
 // formScreen is every screen that asks for something before it acts: making a
 // key, giving a grant a role, setting a setting, filtering the audit log, and
 // every confirmation. A confirmation is a form with one field and a word that
@@ -136,8 +141,9 @@ type formScreen struct {
 	// msg is why the last attempt to submit was refused, before anything was
 	// sent.
 	msg string
-	// want, when set, is the text the first field must hold for the form to be
-	// submitted.
+	// want, when set, is the text the confirming field must hold for the form
+	// to be submitted: the field labeled "Type the name" when the form has
+	// one, else the first field.
 	want string
 	// confirms marks a confirmation: it can be submitted only when the first
 	// field holds want, so an empty want (a name or an id the server left out)
@@ -367,7 +373,7 @@ func (f formScreen) send(c *ctx) (screen, tea.Cmd) {
 		f.msg = "not done: there is nothing to type to confirm, so nothing is sent; go back and reload the screen"
 		return f, nil
 	}
-	if f.want != "" && f.fields[0].in.value() != f.want {
+	if f.want != "" && f.fields[max(f.index(lblTypeName), 0)].in.value() != f.want {
 		f.msg = "not done: type " + f.want + " exactly, as shown, to go ahead"
 		return f, nil
 	}

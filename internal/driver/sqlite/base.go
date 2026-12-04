@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package sqlite
 
 import (
@@ -82,13 +84,24 @@ func (b *base) notReady(ctx context.Context, err error) error {
 	return ferr
 }
 
-// ping reaches both pools, since either failing fails requests.
+// ping reaches both pools, since either failing fails requests; but the
+// write pool of a store that closes idle connections is reached only while
+// it holds one. A ping opens a connection when the pool has none, and the
+// registry pings every open tenant more often than the idle time, so
+// pinging a write pool whose connection was let go would keep the write
+// connection (two open files) of every quiet tenant for as long as it is
+// served, against the process's limit on open files. The read ping opens
+// the same file with the same pragmas, and the next write opens its
+// connection again and fails there, with its kind, when it cannot.
 func (b *base) ping(ctx context.Context) error {
 	if err := b.open(); err != nil {
 		return err
 	}
 	if err := b.p.read.PingContext(ctx); err != nil {
 		return fault.Wrap(fault.Unavailable, err, "the "+string(b.name)+" does not answer")
+	}
+	if b.p.idle > 0 && b.p.write.Stats().OpenConnections == 0 {
+		return nil
 	}
 	if err := b.p.write.PingContext(ctx); err != nil {
 		return fault.Wrap(fault.Unavailable, err, "the "+string(b.name)+" does not answer")

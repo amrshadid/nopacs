@@ -246,7 +246,7 @@ nopacs hold place lab1 pat-3f9a/stu-01/ser-4 --reason "pending audit"
 nopacs hold place lab1 --whole-tenant --reason "regulator's request"
 nopacs hold list lab1 --state active
 nopacs hold show lab1 <id>
-nopacs hold release lab1 <id> --reason "case closed"
+nopacs hold release lab1 <id> --reason "case closed" --yes   # without --yes it asks for the id to be typed on a terminal
 ```
 
 A hold is on a patient, a study, a series or the whole tenant, and has a reason of 1 to 1024

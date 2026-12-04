@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package s3 is the S3 storage driver: a blob.Store on a bucket of Amazon S3
 // or of any server that speaks its API, below an optional prefix of the
 // bucket. A key is an object name below that prefix, so the archive's tree

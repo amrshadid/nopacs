@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package fhir
 
 import (
@@ -36,6 +38,124 @@ type Catalog interface {
 	ListSeries(ctx context.Context, filter tenant.SeriesFilter, page master.Page) (tenant.CatalogPage[tenant.CatalogSeries], error)
 	// ListHeldInstances reads a series' instances (tenant.InstanceReads).
 	ListHeldInstances(ctx context.Context, path label.Path, page master.Page) ([]tenant.SeriesInstance, string, error)
+}
+
+// StudyReads lists a patient's studies: a tenant's catalog.
+type StudyReads interface {
+	// ListStudies reads the patient's studies (tenant.StudyReads).
+	ListStudies(ctx context.Context, filter tenant.StudyFilter, page master.Page) (tenant.CatalogPage[tenant.CatalogStudy], error)
+}
+
+// HiddenCatalog is what a tenant's catalog says of the rows a published
+// delete hides until its purge: they are no longer in any list, but they
+// say which studies the delete took and whether they were archived as
+// received. A tenant's store that has no such read does not implement it,
+// and a removal is then sent as for any study the catalog does not hold.
+type HiddenCatalog interface {
+	// ListHiddenStudies lists the studies of the patient that a delete not
+	// yet purged hides, each with its stable id and labels.
+	ListHiddenStudies(ctx context.Context, patientLabel string) ([]tenant.CatalogStudy, error)
+	// ListHiddenSeries lists the series of the study that a delete not yet
+	// purged hides, each with whether it was archived as received.
+	ListHiddenSeries(ctx context.Context, patientLabel, studyLabel string) ([]tenant.CatalogSeries, error)
+}
+
+// ErrNoHiddenRead is a tenant's store that cannot read the rows a delete
+// hides (it does not implement HiddenCatalog).
+var ErrNoHiddenRead = errors.New("fhir: the tenant's store cannot read the rows a delete hides")
+
+// MaxPatientStudies bounds the studies one event of a whole patient sends:
+// a patient holding more is sent the first this many by label, and the
+// caller says so in its log. One correction thus never makes an unbounded
+// run of requests.
+const MaxPatientStudies = 2_000
+
+// StudyName names one study a platform may hold.
+type StudyName struct {
+	// PatientLabel and StudyLabel place it.
+	PatientLabel, StudyLabel string
+	// StudyID is its stable id, empty when the read does not give one.
+	StudyID string
+}
+
+// PatientStudies lists the studies the catalog holds under the patient, in
+// order of label, at most MaxPatientStudies; more reports whether it left
+// some out. A patient the catalog does not hold has none.
+func PatientStudies(ctx context.Context, cat StudyReads, patientLabel string) (names []StudyName, more bool, err error) {
+	page := master.Page{Limit: master.MaxPageLimit}
+	for i := 0; i < maxPages; i++ {
+		p, err := cat.ListStudies(ctx, tenant.StudyFilter{PatientLabel: patientLabel, Order: tenant.OrderLabel}, page)
+		if fault.KindOf(err) == fault.NotFound {
+			return names, false, nil
+		}
+		if err != nil {
+			return nil, false, err
+		}
+		for _, s := range p.Items {
+			if len(names) == MaxPatientStudies {
+				return names, true, nil
+			}
+			names = append(names, StudyName{PatientLabel: s.PatientLabel, StudyLabel: s.Label, StudyID: s.ID})
+		}
+		if p.Next == "" {
+			return names, false, nil
+		}
+		page.Cursor = p.Next
+	}
+	return nil, false, errors.New("fhir: the list of the patient's studies did not end")
+}
+
+// HiddenStudies lists the studies of the patient that a published delete
+// hides, as PatientStudies lists the live ones, bounded the same way.
+func HiddenStudies(ctx context.Context, cat HiddenCatalog, patientLabel string) (names []StudyName, more bool, err error) {
+	rows, err := cat.ListHiddenStudies(ctx, patientLabel)
+	if err != nil {
+		return nil, false, err
+	}
+	for _, s := range rows {
+		if len(names) == MaxPatientStudies {
+			return names, true, nil
+		}
+		names = append(names, StudyName{PatientLabel: s.PatientLabel, StudyLabel: s.Label, StudyID: s.ID})
+	}
+	return names, false, nil
+}
+
+// HiddenAsReceived reports whether the study a published delete hides held
+// series and every one was archived as received: such a study was never
+// sent to a webhook that may not carry what a sender gave, so its removal
+// is not either (ErrAsReceived).
+func HiddenAsReceived(ctx context.Context, cat HiddenCatalog, patientLabel, studyLabel string) (bool, error) {
+	series, err := cat.ListHiddenSeries(ctx, patientLabel, studyLabel)
+	if err != nil {
+		return false, err
+	}
+	for _, s := range series {
+		if !s.AsReceived {
+			return false, nil
+		}
+	}
+	return len(series) > 0, nil
+}
+
+// NoStudy returns the error for a study the catalog does not hold: ErrNoStudy,
+// or ErrAsReceived when the catalog is one that reads the rows a delete
+// hides (a HiddenCatalog), the study is one it hid with every series
+// archived as received, and the reader may not carry such values
+// (identified false): a webhook never sent the study is not sent its
+// removal. A catalog that cannot read hidden rows, or a study whose hidden
+// rows are purged, is ErrNoStudy.
+func NoStudy(ctx context.Context, cat any, patientLabel, studyLabel string, identified bool) error {
+	if hc, ok := cat.(HiddenCatalog); ok && !identified {
+		all, err := HiddenAsReceived(ctx, hc, patientLabel, studyLabel)
+		if err != nil {
+			return err
+		}
+		if all {
+			return ErrAsReceived
+		}
+	}
+	return ErrNoStudy
 }
 
 // InstanceFacts is what a series' metadata file says of one instance that

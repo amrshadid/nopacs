@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package supervise_test
 
 import (
@@ -50,6 +52,9 @@ type tenants struct {
 	// calls counts the asks for the store; from the ask movedFrom on (0 for
 	// never) the tenant is refused as read only, as a moved one is.
 	calls, movedFrom int
+	// held, when set, is the refusal of a tenant held read only here
+	// (master.ReadOnlyError), answered by Store while Reader still serves.
+	held error
 	// onCall, when set, runs inside each ask for the store with its number
 	// (calls after it), before the store is answered.
 	onCall func(n int)
@@ -70,10 +75,31 @@ func (ts *tenants) Store(name string) (tenant.Store, error) {
 	if ts.onCall != nil {
 		ts.onCall(ts.calls)
 	}
+	if ts.held != nil {
+		return nil, ts.held
+	}
 	if ts.movedFrom > 0 && ts.calls >= ts.movedFrom {
 		return nil, fault.New(fault.Precondition, "the tenant lab is moved")
 	}
 	return ts.store, nil
+}
+
+// Reader returns the tenant's store also while it is held read only, as
+// the registry's Reader does.
+func (ts *tenants) Reader(name string) (tenant.Store, error) {
+	ts.mu.Lock()
+	defer ts.mu.Unlock()
+	if name != "lab" {
+		return nil, fault.New(fault.NotFound, "no such tenant")
+	}
+	return ts.store, nil
+}
+
+// hold makes the tenant held read only with err, or ready again with nil.
+func (ts *tenants) hold(err error) {
+	ts.mu.Lock()
+	ts.held = err
+	ts.mu.Unlock()
 }
 
 // pipe returns the tenant's store as the pipeline's port.

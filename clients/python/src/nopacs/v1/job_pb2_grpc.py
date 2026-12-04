@@ -103,7 +103,8 @@ class JobServiceStub:
 
     How a job ends. Done: every instance sent, with or without a warning.
     Partial: some refused, every other one sent. Failed: some instances not
-    sent because attempts ran out. Canceled: CancelJob, or the removal of
+    sent because attempts ran out, or every instance refused and none sent
+    (reason "all refused"). Canceled: CancelJob, or the removal of
     its sender with cancel_jobs. Each state is reached in one transaction
     with its event (EVENT_TYPE_JOB_STEP); while a job runs, its counts are
     reported at most once every 10 seconds (EVENT_TYPE_JOB_PROGRESS). Events
@@ -652,7 +653,8 @@ class JobServiceServicer:
 
     How a job ends. Done: every instance sent, with or without a warning.
     Partial: some refused, every other one sent. Failed: some instances not
-    sent because attempts ran out. Canceled: CancelJob, or the removal of
+    sent because attempts ran out, or every instance refused and none sent
+    (reason "all refused"). Canceled: CancelJob, or the removal of
     its sender with cancel_jobs. Each state is reached in one transaction
     with its event (EVENT_TYPE_JOB_STEP); while a job runs, its counts are
     reported at most once every 10 seconds (EVENT_TYPE_JOB_PROGRESS). Events
@@ -1097,6 +1099,10 @@ class JobServiceServicer:
         A send job and a batch send are refused to a masked key (Key.masked):
         what leaves the archive, and for whom, is a person's choice.
 
+        With validate_only, a deid job is checked as it would be made and
+        answers in preview the series, instances and bytes it would read now,
+        making nothing; its audit entry has validate_only "true" in details.
+
         Role: operator on the tenant.
         Audit: one entry in the tenant's log, with the new job's id as its
         object, and its kind, its sender and the path of labels of its target
@@ -1373,7 +1379,9 @@ class JobServiceServicer:
 
     def GetJobReport(self, request, context):
         """GetJobReport answers what a job found, part by part, for a kind that
-        keeps a report: a retrieve job (RetrieveReport), study by study, what
+        keeps a report: a send job (SendReport), which lists each replaced
+        instance it sent with the revision its send carried, in the order of
+        series and SOP Instance UID; and a retrieve job (RetrieveReport), study by study, what
         the node said each study held, what it said it sent, and what arrived
         (received, archived, duplicate, quarantined by reason, missing by
         archived UID). A report names studies by archived UID and patients and
@@ -1538,7 +1546,8 @@ class JobService:
 
     How a job ends. Done: every instance sent, with or without a warning.
     Partial: some refused, every other one sent. Failed: some instances not
-    sent because attempts ran out. Canceled: CancelJob, or the removal of
+    sent because attempts ran out, or every instance refused and none sent
+    (reason "all refused"). Canceled: CancelJob, or the removal of
     its sender with cancel_jobs. Each state is reached in one transaction
     with its event (EVENT_TYPE_JOB_STEP); while a job runs, its counts are
     reported at most once every 10 seconds (EVENT_TYPE_JOB_PROGRESS). Events

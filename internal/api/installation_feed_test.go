@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -50,6 +52,7 @@ func nextEvent(t *testing.T, s nopacsv1connect.MonitorServiceWatchClientStream) 
 // refused), it carries a key's creation with its id and audit entry, and a
 // tenant's stream tells config_changed to its admin but not to its reader.
 func TestInstallationFeedWatch(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	own := &v1.WatchRequest{Scope: installation(), InstallationFeed: true}
 	for _, c := range []struct {
@@ -109,6 +112,7 @@ func TestInstallationFeedWatch(t *testing.T) {
 // (a reader on the installation is refused), and the creation told in the
 // installation's feed.
 func TestInstallationWebhooksThroughTheAPI(t *testing.T) {
+	t.Parallel()
 	f := newWebhookFixture(t)
 	url := "https://hooks.lab.example/admin"
 	if o := createWebhook("", "platform", url)(f.as(f.lab1Admin)); o.code() != connect.CodePermissionDenied {

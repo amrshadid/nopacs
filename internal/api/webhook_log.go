@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -33,7 +35,7 @@ func (s webhookService) ListWebhookDeliveries(ctx context.Context, req *v1.ListW
 	}
 	items, next, err := p.ListWebhookAttempts(ctx, req.GetName(), page)
 	if fault.KindOf(err) == fault.NotFound {
-		err = fault.Wrap(fault.NotFound, err, messageNoWebhook)
+		err = fault.Wrap(fault.NotFound, err, messageNoWebhook(req.GetTenant()))
 	}
 	if err != nil {
 		return nil, c.failIn(d, st, listError(err, page.Cursor))

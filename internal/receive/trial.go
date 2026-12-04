@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package receive
 
 import (
@@ -178,6 +180,9 @@ func TryFile(ctx context.Context, en *engine.Engine, file []byte, rec engine.Rec
 		if level, kind := labelResidual(*o.Receiver, path.path, record.Needles); level != "" {
 			return held(tenant.QuarantineResidualValue, map[string]string{"path": level, "kind": kind})
 		}
+		// As at reception (deidentify): a Patient ID the profile gave up
+		// is the patient label the receiver's rule makes.
+		labelPatientID(ds, record.Written.Dummies, path.path.Patient)
 	}
 	sop, _ := h.UID(header.SOPInstanceUID)
 	studyUID, _ := h.UID(header.StudyUID)

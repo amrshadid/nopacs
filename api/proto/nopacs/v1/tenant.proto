@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 syntax = "proto3";
 
 // Package nopacs.v1: what holds for the whole package (callers, roles, error
@@ -27,16 +29,22 @@ service TenantService {
   // Audit: one entry in the installation's log, with the tenant's name and
   // its database type in details; never its database address.
   // Errors: unauthenticated, permission denied, invalid, conflict (a tenant
-  // with that name exists), precondition (also IDEMPOTENCY_KEY_REUSED: the
-  // idempotency_key was given with another request within the last day),
-  // unavailable (the master database or the tenant's database does not
-  // answer).
+  // with that name exists), precondition (TENANT_DATA_LEFT: the tenant's
+  // database location already holds a tenant's database, such as the file a
+  // removed tenant of that name left, or its incoming area or TLS directory
+  // holds files left there, and the message names the place; also
+  // IDEMPOTENCY_KEY_REUSED: the idempotency_key was given with another
+  // request within the last day), unavailable (the master database or the
+  // tenant's database does not answer). A creation that fails after its
+  // database was opened removes what it made there, so the name is free
+  // again.
   rpc CreateTenant(CreateTenantRequest) returns (CreateTenantResponse);
 
   // GetTenant answers one tenant, whatever its state: its registration from
   // the master, its state from the server's current view, and what it holds
   // against its storage quota (Tenant.quota), read from its database when
-  // that answers and left out when it does not.
+  // that answers and left out when it does not. It also answers the
+  // installation's server.public-url, for the address a peer is given.
   //
   // Role: reader on that tenant, or reader on the installation.
   // Audit: one entry in the installation's log, with the tenant's name.
@@ -65,7 +73,10 @@ service TenantService {
 
   // DeleteTenant unregisters a tenant. It touches nothing in the tenant's
   // database: the SQLite file or the Postgres tables stay where they are,
-  // and the answer says where. It works whatever the tenant's state, also
+  // and the answer says where. The tenant comes back only by restoring the
+  // installation's backup; a tenant of the same name cannot be created while
+  // its data, incoming files or TLS files are there. It works whatever the
+  // tenant's state, also
   // when its database is gone. The tenant's name is sent twice, and the
   // request is refused as invalid when the two differ, so a mistyped or
   // misbound name cannot remove the wrong tenant. A repeated call finds no
@@ -136,9 +147,9 @@ enum TenantState {
 
   // A restore is reconciling the tenant with its storages (their owner
   // records taken, corrections newer than the backup applied, the catalog
-  // rebuilt, a new event history begun). Every request into it is answered
-  // unavailable (TENANT_RESTORING), its receivers refuse and its jobs wait,
-  // until it is ready.
+  // rebuilt, a new event history begun). A restore runs with the server
+  // stopped, so no request meets a tenant in this state; the server serves
+  // the tenant once it is ready.
   TENANT_STATE_RESTORING = 5;
 
   // An export handed the tenant to another installation
@@ -325,6 +336,13 @@ message GetTenantRequest {
 message GetTenantResponse {
   // The tenant.
   Tenant tenant = 1;
+
+  // The installation's server.public-url: the address a peer outside the
+  // server's network reaches it at, which a person gives a peer to set. Empty
+  // when the installation has not set it. It is answered to any reader of the
+  // tenant, because it is the address the server already puts in every
+  // DICOMweb answer.
+  string server_public_url = 2;
 }
 
 // ListTenantsRequest asks for a page of tenants.

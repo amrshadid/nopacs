@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Sections 17 and 19 of the proof (scripts/prove/reading.py): DICOMweb with
 dicomweb-client, STOW-RS included, and every way in to what a tenant holds
 closed to a caller without a valid key or a grant, each refusal audited."""

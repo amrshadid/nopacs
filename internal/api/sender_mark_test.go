@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -52,6 +54,7 @@ func marked(name string) *v1.Sender {
 // detail allow_identified and reported by an event; a change of another
 // field by a tenant's admin keeps the mark and reports nothing.
 func TestSenderMark(t *testing.T) {
+	t.Parallel()
 	f := newSenderFixture(t)
 	f.addedSenders(t, dimseTo("pacs", "pacs.lab.example", 104))
 	both, _ := f.key(onInstallation(master.RoleAdmin), f.onTenant("lab1", master.RoleAdmin))
@@ -119,6 +122,7 @@ func TestSenderMark(t *testing.T) {
 // tenant makes the change; a tenant's admin still moves a sender that is
 // not marked, and still changes a marked sender's other fields.
 func TestMarkedSenderStaysWhereTheInstallationPutIt(t *testing.T) {
+	t.Parallel()
 	f := newSenderFixture(t)
 	markedStow := stowTo("web", "https://orthanc.lab.example/dicom-web", v1.StowAuthentication_STOW_AUTHENTICATION_NONE, "", "")
 	markedStow.AllowIdentified = true
@@ -168,6 +172,7 @@ func TestMarkedSenderStaysWhereTheInstallationPutIt(t *testing.T) {
 // once it has one; a key with admin on the installation and the tenant
 // makes the change.
 func TestMarkedSenderKeepsItsAccount(t *testing.T) {
+	t.Parallel()
 	f := newSenderFixture(t)
 	web := stowTo("web", "https://orthanc.lab.example/dicom-web", v1.StowAuthentication_STOW_AUTHENTICATION_NONE, "", "")
 	web.AllowIdentified = true

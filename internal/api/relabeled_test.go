@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -132,6 +134,7 @@ func bare(err error, id string) bool {
 // from a series the tenant holds, and the same old label asked of another
 // tenant are bare not founds for an operator too.
 func TestOldLabelsPointToTheNewOnes(t *testing.T) {
+	t.Parallel()
 	c := newCorrectionArchive(t)
 	var old label.Path
 	var instance string

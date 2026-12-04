@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -27,8 +29,6 @@ type menuScreen struct {
 	all    []menuItem
 	items  []menuItem
 	cursor int
-	// backup says the caller may back the installation up, so the keys say b.
-	backup bool
 
 	// The summary of the archive the home screen shows: its call's generation,
 	// whether it is on its way, whether its timer is armed, the status of each
@@ -70,9 +70,7 @@ func newMenu(c *ctx) menuScreen {
 			allow: func(a *access) bool { return need.allows(a, "") },
 			open:  func(c *ctx) tea.Cmd { return openPlace(c, p, placeArgs{}) }})
 	}
-	m := menuScreen{base: base{c.newID()}, all: all, items: visible(all, c.acc)}
-	m.backup = m.mayBackUp(c)
-	return m
+	return menuScreen{base: base{c.newID()}, all: all, items: visible(all, c.acc)}
 }
 
 // update applies a message: keys move the cursor, and enter or a number opens
@@ -83,7 +81,6 @@ func (m menuScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 		// The caller is known now: leave out what its grants do not allow, and
 		// read what the archive holds.
 		m.items = visible(m.all, c.acc)
-		m.backup = m.mayBackUp(c)
 		m.cursor = max(min(m.cursor, len(m.items)-1), 0)
 		m.who, m.caller = msg.principal, callerText(msg.principal)
 		return m.start(c)
@@ -120,9 +117,6 @@ func (m menuScreen) update(c *ctx, msg tea.Msg) (screen, tea.Cmd) {
 	}
 	if len(m.items) == 0 {
 		return m, nil
-	}
-	if name == "b" && m.mayBackUp(c) {
-		return m, openPlaceByID(c, "backup")
 	}
 	switch name {
 	case "up", "k":
@@ -161,28 +155,8 @@ func (m menuScreen) refreshedAt() time.Time { return m.updated }
 // editing is false: the menu takes no text.
 func (menuScreen) editing() bool { return false }
 
-// keys lists the keys of the menu; b backs the installation up, for an admin
-// of the installation.
+// keys lists the keys of the menu: the arrows and enter reach every item; the
+// numbers beside the items open one directly.
 func (m menuScreen) keys() []keyHelp {
-	keys := []keyHelp{{"up/down", "move"}, {"enter", "open"}, {"1-" + strconv.Itoa(max(len(m.items), 1)), "open"}, {"ctrl+r", "refresh"}}
-	if m.backup {
-		keys = append(keys, keyHelp{"b", "back up"})
-	}
-	return keys
-}
-
-// mayBackUp says whether the caller may back the installation up: the place's
-// own rule, as every place has it.
-func (m menuScreen) mayBackUp(c *ctx) bool {
-	p, ok := placeByID("backup")
-	return ok && p.need.allows(c.acc, "")
-}
-
-// openPlaceByID opens the place with the id, from nowhere in particular.
-func openPlaceByID(c *ctx, id string) tea.Cmd {
-	p, ok := placeByID(id)
-	if !ok {
-		return nil
-	}
-	return openPlace(c, p, placeArgs{})
+	return []keyHelp{{"up/down", "move"}, {"enter", "open"}, {"1-" + strconv.Itoa(max(len(m.items), 1)), "open"}, {"ctrl+r", "refresh"}}
 }

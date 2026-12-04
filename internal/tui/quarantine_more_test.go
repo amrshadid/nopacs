@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -107,7 +109,7 @@ func TestHeldHeaderValuesAreAskedFor(t *testing.T) {
 	r := newRig(t, 120, 40, heldSetup)
 	openHeld(r, "q-0002")
 	r.key("H")
-	r.expect("Header of q-0002", "(0008,0060)", "CS", "v shows the values", "show values")
+	r.expect("Header of q-0002", "(0008,0060)", "CS", "choose show values to see the values", "show values")
 	r.refuse("pat-x", "CS: MR")
 	var req v1.GetQuarantinedFileRequest
 	lastRequest(t, r, "GetQuarantinedFile", &req)

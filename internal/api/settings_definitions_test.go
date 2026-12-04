@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -12,6 +14,7 @@ import (
 // core's numbers: each form the core names is the contract's form of the
 // same name, and one past the last is unspecified.
 func TestSettingFormsMatchTheContract(t *testing.T) {
+	t.Parallel()
 	for f := settings.FormText; f <= settings.FormNetworks; f++ {
 		if got := settingFormMessage(f).String(); got != "SETTING_FORM_"+strings.ToUpper(f.String()) {
 			t.Errorf("%s is answered %s", f, got)

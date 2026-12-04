@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package dicomweb
 
 import (
@@ -25,6 +27,13 @@ const (
 	// BulkData is one bulk value of one instance, at a place of its file a
 	// BulkDataURI of the metadata names (PS3.18 10.4.1.1.5).
 	BulkData
+	// Rendered is frames of a study, a series, an instance or a list of
+	// one instance's frames as pictures a browser shows (PS3.18
+	// 10.4.1.1.3).
+	Rendered
+	// Thumbnail is one small picture that stands for a study, a series, an
+	// instance or one of its frames (PS3.18 10.4.1.1.6, 9.6).
+	Thumbnail
 )
 
 // Level is the level of a search, or of what a retrieve names.
@@ -69,7 +78,7 @@ type Resource struct {
 	// when the path does not name it.
 	Study, Series, Instance string
 	// FrameNumbers are the frames asked for, counted from 1, in the order
-	// asked (Frames only).
+	// asked (Frames, and Rendered or Thumbnail of a frame list).
 	FrameNumbers []int
 }
 
@@ -133,6 +142,8 @@ func studyResource(r Resource, s []string) (Resource, *Error) {
 		r.Kind, r.Level = Retrieve, Study
 	case len(s) == 1 && s[0] == "metadata":
 		r.Kind, r.Level = Metadata, Study
+	case len(s) == 1 && pictureKind(s[0]) != 0:
+		r.Kind, r.Level = pictureKind(s[0]), Study
 	case len(s) == 1 && s[0] == "series":
 		r.Kind, r.Level = Search, Series
 	case len(s) == 1 && s[0] == "instances":
@@ -153,6 +164,8 @@ func seriesResource(r Resource, s []string) (Resource, *Error) {
 		r.Kind, r.Level = Retrieve, Series
 	case len(s) == 1 && s[0] == "metadata":
 		r.Kind, r.Level = Metadata, Series
+	case len(s) == 1 && pictureKind(s[0]) != 0:
+		r.Kind, r.Level = pictureKind(s[0]), Series
 	case len(s) == 1 && s[0] == "instances":
 		r.Kind, r.Level = Search, Instance
 	case len(s) >= 2 && s[0] == "instances":
@@ -173,16 +186,37 @@ func instanceResource(r Resource, s []string) (Resource, *Error) {
 		r.Kind = Metadata
 	case len(s) == 1 && s[0] == "bulkdata":
 		r.Kind = BulkData
+	case len(s) == 1 && pictureKind(s[0]) != 0:
+		r.Kind = pictureKind(s[0])
 	case len(s) == 2 && s[0] == "frames":
 		frames, err := frameList(s[1])
 		if err != nil {
 			return r, err
 		}
 		r.Kind, r.FrameNumbers = Frames, frames
+	case len(s) == 3 && s[0] == "frames" && pictureKind(s[2]) != 0:
+		frames, err := frameList(s[1])
+		if err != nil {
+			return r, err
+		}
+		r.Kind, r.FrameNumbers = pictureKind(s[2]), frames
 	default:
 		return r, errNoResource
 	}
 	return r, nil
+}
+
+// pictureKind returns the kind a last segment names when it asks for
+// pictures, rendered (PS3.18 10.4.1.1.3) or a thumbnail (PS3.18
+// 10.4.1.1.6), and 0 for any other segment.
+func pictureKind(seg string) Kind {
+	switch seg {
+	case "rendered":
+		return Rendered
+	case "thumbnail":
+		return Thumbnail
+	}
+	return 0
 }
 
 // frameList reads a list of frame numbers: positive integers separated by
@@ -217,7 +251,8 @@ func frameList(s string) ([]int, *Error) {
 // path as sent, before any check.
 func ShapeOf(rest string) string {
 	s := strings.Split(rest, "/")
-	if len(s) > 8 {
+	// The longest is a frame list's picture: nine segments.
+	if len(s) > 9 {
 		return "unknown"
 	}
 	out := make([]string, len(s))
@@ -239,7 +274,8 @@ func ShapeOf(rest string) string {
 }
 
 // shapeLiterals are the literal segments of a resource's path.
-var shapeLiterals = map[string]bool{"studies": true, "series": true, "instances": true, "metadata": true, "frames": true, "bulkdata": true}
+var shapeLiterals = map[string]bool{"studies": true, "series": true, "instances": true, "metadata": true, "frames": true, "bulkdata": true,
+	"rendered": true, "thumbnail": true}
 
 // shapeNames name what the segment after each literal holds.
 var shapeNames = map[string]string{"studies": "{study}", "series": "{series}", "instances": "{instance}", "frames": "{frames}"}

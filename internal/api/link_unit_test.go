@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -17,6 +19,7 @@ import (
 // dropped before the window is read; a key that only decodes to "link", or
 // merely holds it, is left for windowOf to refuse.
 func TestWithoutLinkReadsTheQueryAsTheServerDoes(t *testing.T) {
+	t.Parallel()
 	for raw, want := range map[string]string{
 		"":                             "",
 		"link=T":                       "",
@@ -44,6 +47,7 @@ func TestWithoutLinkReadsTheQueryAsTheServerDoes(t *testing.T) {
 // and its instance answered with other bytes than it was made for (a
 // replace or an edit since) is not found.
 func TestLinkInstanceAndBytes(t *testing.T) {
+	t.Parallel()
 	in := tenant.SeriesInstance{SOPInstanceUID: "1.2.3", ArchivedSHA256: tenant.SHA256{1, 2, 3}}
 	l := access.Link{Target: access.LinkTarget{Instance: "1.2.3", SHA256: in.ArchivedSHA256.String()}}
 	if err := linkInstance(l, "1.2.3"); err != nil {
@@ -68,6 +72,7 @@ func TestLinkInstanceAndBytes(t *testing.T) {
 // found online, at its length, on its own storage, with the archive's
 // digest whenever the storage keeps one.
 func TestDirectFallsBackToTheServer(t *testing.T) {
+	t.Parallel()
 	sum := tenant.SHA256{7, 7, 7}
 	good := tenant.SeriesInstance{Profile: tenant.ProfileRef{Name: "research", Version: 1}, Length: 100, ArchivedSHA256: sum}
 	if !directInstance(good) {
@@ -119,6 +124,7 @@ func TestDirectFallsBackToTheServer(t *testing.T) {
 // TestLinkAnswersAreNotCached guards that a link's answer tells every cache
 // not to keep it, and an answer to a key does not.
 func TestLinkAnswersAreNotCached(t *testing.T) {
+	t.Parallel()
 	w := httptest.NewRecorder()
 	setLinkCaching(w.Header(), true)
 	if got := w.Header().Get("Cache-Control"); !strings.Contains(got, "no-store") || !strings.Contains(got, "private") {

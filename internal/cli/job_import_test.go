@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli_test
 
 import (
@@ -55,7 +57,7 @@ func TestImportReceiverCommands(t *testing.T) {
 }
 
 // TestImportJobRetentionStartFlag guards "job import --retention-start":
-// a time with its offset is sent as given and shown by "job show" in UTC;
+// a time with its offset is sent as given and shown by "job show" in the zone times are shown in;
 // a date is read as midnight in the zone times are shown in; a value that
 // is neither is refused before anything is sent; a job without it sends
 // none and shows none.
@@ -67,8 +69,8 @@ func TestImportJobRetentionStartFlag(t *testing.T) {
 		t.Errorf("job import --retention-start 2019-03-01T10:00:00+02:00 sent %v, want 2019-03-01T08:00:00Z", got)
 	}
 	show := r.run("job", "show", "lab1", job["id"].(string))
-	if got := field(show.stdout, "Retention starts"); show.code != 0 || got != "2019-03-01T08:00:00Z" {
-		t.Errorf("job show: Retention starts is %q, want 2019-03-01T08:00:00Z:\n%s", got, show.stdout)
+	if got := field(show.stdout, "Retention starts"); show.code != 0 || got != "2019-03-01 11:00:00 +03:00" {
+		t.Errorf("job show: Retention starts is %q, want 2019-03-01 11:00:00 +03:00 (the one human format, in the zone shown):\n%s", got, show.stdout)
 	}
 	if res := r.run("job", "import", "lab1", "old-tree", "proj2", "--retention-start", "2019-03-01", "--json"); res.code != 0 ||
 		!strings.Contains(res.stdout, `"retentionStart"`) {
@@ -148,5 +150,18 @@ func TestImportJobCommands(t *testing.T) {
 	}
 	if res := r.run("job", "files", "lab1", "job_1", "--kind", "sideways"); res.code != 2 {
 		t.Errorf("job files --kind sideways: %+v", res)
+	}
+}
+
+// TestImportJobShowUsesImportWords guards the counts of an import job: its
+// files are archived or refused, never "sent" as a send job's instances are.
+func TestImportJobShowUsesImportWords(t *testing.T) {
+	r := importRig(t)
+	r.must("job", "import", "lab1", "old-tree", "proj1")
+	r.fake.SetJob("lab1", "job_1", v1.JobState_JOB_STATE_PARTIAL, counts(3, 0, 0, 3))
+	show := r.run("job", "show", "lab1", "job_1")
+	if show.code != 0 || !strings.Contains(show.stdout, "0 archived, 3 refused") || field(show.stdout, "Archived") == "" || field(show.stdout, "Refused") == "" ||
+		strings.Contains(show.stdout, "sent") || field(show.stdout, "Sent") != "" {
+		t.Errorf("job show of an import: %+v", show)
 	}
 }

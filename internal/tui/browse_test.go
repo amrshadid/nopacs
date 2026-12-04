@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -68,7 +70,7 @@ func TestArchiveBrowserWalksFourLevels(t *testing.T) {
 		r.key("esc")
 		r.expect("Series of pat-u7ltdkd4/stu-k9w0p4ra")
 		r.key("i")
-		r.expect("Series pat-u7ltdkd4/stu-k9w0p4ra/ser-f1abc", "m instances")
+		r.expect("Series pat-u7ltdkd4/stu-k9w0p4ra/ser-f1abc", "instances")
 		r.expectRow("Number", "1")
 		r.key("esc", "esc")
 		r.expect("Studies of pat-u7ltdkd4")
@@ -93,9 +95,10 @@ func TestBrowserEmptyStatesSayWhatToDo(t *testing.T) {
 func TestTenantScreenSaysWhatItHoldsAndOffers(t *testing.T) {
 	r := newRig(t, 100, 40, addLab)
 	r.key("enter", "enter")
-	r.expect("Tenant lab1", "● ready · sqlite database", "─ Holds ", "─ Waiting ", "1 file(s) in quarantine", "press h",
+	r.expect("Tenant lab1", "● ready · sqlite database", "─ Holds ", "─ Waiting ", "1 file(s) in quarantine", "quarantine below",
 		"─ Space ", "main   ", "░░░░░░░░░░ 0%", "of 100.0 GiB", "─ Nodes ", "scanner1",
-		"Explore", "c catalog", "Data in", "r receivers", "h quarantine", "Care", "t status", "Admin", "g grants")
+		"Explore", "catalog", "Data in", "receivers", "quarantine", "Care", "status", "Admin", "grants")
+	r.refuse("c catalog", "r receivers", "h quarantine", "g grants")
 }
 
 // TestQuarantineListSaysWhyAndWhatEachDecisionDoes guards the decision on a held

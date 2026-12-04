@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -119,6 +121,7 @@ var levelName = map[v1.SearchLevel]string{
 // conditions, written from the grammar, and compares the rows, the counts
 // and the facets. It fails on any difference.
 func TestSearchEqualsPydicom(t *testing.T) {
+	t.Parallel()
 	python, asked := os.LookupEnv(pythonSearchEnv)
 	if !asked {
 		t.Skip(pythonSearchEnv + " is not set; `make check-search` runs this comparison with pydicom")

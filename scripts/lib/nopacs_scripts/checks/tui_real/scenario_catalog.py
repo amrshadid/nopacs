@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Walk the catalog from the home screen down to a series' instances, and compare it with the files sent."""
 
 import re
@@ -14,7 +15,7 @@ def run(scene):
     scene.expect(s, "lab", "the tenant lab is listed")
     s.press("\r")
     scene.expect(s, "NoPACs › Tenants › lab", "enter opens the tenant lab")
-    s.press("c")
+    scene.choose(s, "catalog")
     # One patient per patient id sent so far: the seed's two, and any an earlier scenario sent.
     n = len(scene.sent)
     scene.expect(s, "Patients of lab  [%d rows]" % n, "the catalog lists the %d patients sent" % n)

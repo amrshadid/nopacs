@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -50,6 +52,10 @@ func quarantineWhy(r v1.QuarantineReason) string {
 		return "its pixels may carry burned-in text and no pixel rule covers it; add a pixel template, then release it"
 	case v1.QuarantineReason_QUARANTINE_REASON_WAS_DELETED:
 		return "it matches a file that was deleted on purpose; allow it with a correction, or reject it"
+	case v1.QuarantineReason_QUARANTINE_REASON_REPAIRS_DAMAGED:
+		return "it is the same file as an archived instance a scrub marked damaged or missing, so sending it again can repair it; replace the instance with it, or reject it"
+	case v1.QuarantineReason_QUARANTINE_REASON_RECORD_REFUSED:
+		return "the database refused to record it, so its bytes are kept here; fix what the refusal names (see the record's details), then release it"
 	}
 	return "a reason this client cannot name; the record's details say more"
 }

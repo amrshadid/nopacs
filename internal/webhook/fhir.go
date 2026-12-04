@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package webhook
 
 import (
@@ -81,7 +83,7 @@ func (o outgoing) header(h http.Header) {
 // early is then what to record: an event passed (a type that cannot be
 // written, or a completion of no study the catalog holds), the webhook
 // paused (a body too large), or an attempt failed (the catalog not read).
-func (h *hookRun) outgoing(w tenant.Webhook, history string, ev tenant.Event, now time.Time) (out outgoing, early tenant.WebhookDelivery, ok bool) {
+func (h *hookRun) outgoing(w tenant.Webhook, history string, ev tenant.Event, now time.Time) (outs []outgoing, early tenant.WebhookDelivery, ok bool) {
 	s := h.t.sup
 	pass := tenant.WebhookDelivery{Name: w.Name, From: w.Cursor, Outcome: tenant.WebhookPassed, To: ev.Cursor, Now: now}
 	tooLarge := func(phrase string) tenant.WebhookDelivery {
@@ -94,18 +96,106 @@ func (h *hookRun) outgoing(w tenant.Webhook, history string, ev tenant.Event, no
 			// A row this version cannot read is passed, as every reader of
 			// the feed passes it (tenant.Events).
 			h.log.Warn("webhooks: an event this version cannot read is passed", "type", string(ev.Type))
-			return out, pass, false
+			return nil, pass, false
 		}
 		body, err := bodyOf(string(ev.Type), bodyTenant(h.t.name, ev), history, ev.Time, event)
 		if err != nil || len(body) > tenant.MaxWebhookBody {
-			return out, tooLarge(phraseBodyTooLarge), false
+			return nil, tooLarge(phraseBodyTooLarge), false
 		}
-		return outgoing{url: w.URL, body: body}, early, true
+		return []outgoing{{url: w.URL, body: body}}, early, true
 	}
 	ref, named := fhir.RefOf(ev)
 	if !named {
-		return out, pass, false
+		return nil, pass, false
 	}
+	var single []fhir.Ref
+	if ref.Patient {
+		// A correction of a whole patient names no study: the studies the
+		// patient holds at the event are each sent, so every copy follows
+		// the relabel, the merge or the delete.
+		refs, ok := h.patientRefs(w, ref)
+		if !ok {
+			return nil, pass, false
+		}
+		single = refs
+	} else {
+		single = []fhir.Ref{ref}
+	}
+	for _, r := range single {
+		o := h.studyOutgoing(w, r)
+		switch o.kind {
+		case studyRetry:
+			d := h.outcome(w, ev, result{phrase: phraseNoStudy})
+			d.Attempted, d.Event = true, ev.Cursor
+			return nil, d, false
+		case studyTooLarge:
+			return nil, tooLarge(o.phrase), false
+		case studySend:
+			outs = append(outs, o.out)
+		}
+	}
+	if len(outs) == 0 {
+		return nil, pass, false
+	}
+	return outs, early, true
+}
+
+// patientRefs returns the study each of a whole-patient event sends: the
+// studies the catalog holds under the patient's label after the event, or,
+// for a published delete, the studies it hides. ok is false when there are
+// none to name, or when this server cannot read them (a tenant's database
+// without the read of hidden rows), and the event is then passed.
+func (h *hookRun) patientRefs(w tenant.Webhook, ref fhir.Ref) (refs []fhir.Ref, ok bool) {
+	s := h.t.sup
+	if s.cfg.PatientStudies == nil {
+		return nil, false
+	}
+	ctx, cancel := context.WithTimeout(s.hard, studyTimeout)
+	names, more, err := s.cfg.PatientStudies(ctx, h.t.name, ref.PatientLabel, ref.Removable)
+	cancel()
+	if err != nil {
+		if s.hard.Err() == nil && !errors.Is(err, fhir.ErrNoHiddenRead) {
+			h.log.Warn("webhooks: the patient's studies could not be read; the event is passed", "reason", fault.Message(err))
+		}
+		return nil, false
+	}
+	if more {
+		h.log.Warn("webhooks: a patient holds more studies than one event sends; the rest are sent at their next change", "limit", fhir.MaxPatientStudies)
+	}
+	for _, n := range names {
+		refs = append(refs, fhir.Ref{PatientLabel: n.PatientLabel, StudyLabel: n.StudyLabel, StudyID: n.StudyID, Removable: ref.Removable})
+	}
+	return refs, len(refs) > 0
+}
+
+// studyKind is what one study of an event comes to.
+type studyKind int
+
+const (
+	// studySend is a request to make.
+	studySend studyKind = iota
+	// studyPass is nothing to say of the study.
+	studyPass
+	// studyRetry is a catalog that could not be read, tried again on the
+	// schedule.
+	studyRetry
+	// studyTooLarge is a resource past the bound of a body.
+	studyTooLarge
+)
+
+// studyResult is the request one study of an event makes, or why it makes
+// none.
+type studyResult struct {
+	kind   studyKind
+	out    outgoing
+	phrase string
+}
+
+// studyOutgoing returns what a webhook of the FHIR format is to send of
+// the study ref names: its ImagingStudy, the removal of one a published
+// delete took, or nothing.
+func (h *hookRun) studyOutgoing(w tenant.Webhook, ref fhir.Ref) studyResult {
+	s := h.t.sup
 	var studyUID fhir.Study
 	err := errors.New("webhook: this server writes no FHIR resource")
 	if s.cfg.Study != nil {
@@ -121,20 +211,20 @@ func (h *hookRun) outgoing(w tenant.Webhook, history string, ev tenant.Event, no
 			// so a conditional delete could only match by label, and a label
 			// is reused: it could remove the resource of a newer study filed
 			// under it. Nothing is deleted on a guess; the event is passed.
-			return out, pass, false
+			return studyResult{kind: studyPass}
 		}
 		gone := fhir.Study{Tenant: h.t.name, PatientLabel: ref.PatientLabel, StudyLabel: ref.StudyLabel, StudyID: ref.StudyID}
 		body, err := fhir.Removed(gone)
 		if err != nil {
-			return out, pass, false
+			return studyResult{kind: studyPass}
 		}
-		return removalRequest(w, gone, body), early, true
+		return studyResult{out: removalRequest(w, gone, body)}
 	}
 	if errors.Is(err, fhir.ErrNoStudy) || errors.Is(err, fhir.ErrAsReceived) {
 		// Moved, purged or never archived since the event, or holding only
 		// values a sender gave that this webhook may not carry: nothing to
 		// say of the study.
-		return out, pass, false
+		return studyResult{kind: studyPass}
 	}
 	if err != nil {
 		if s.hard.Err() == nil {
@@ -142,15 +232,13 @@ func (h *hookRun) outgoing(w tenant.Webhook, history string, ev tenant.Event, no
 		}
 		// A failed attempt, retried on the schedule and kept in the log, so
 		// a catalog that cannot be read is seen where a refused request is.
-		d := h.outcome(w, ev, result{phrase: phraseNoStudy})
-		d.Attempted, d.Event = true, ev.Cursor
-		return out, d, false
+		return studyResult{kind: studyRetry}
 	}
 	body, err := fhir.Body(studyUID, MaxStudyBody)
 	if err != nil {
-		return out, tooLarge(phraseStudyTooLarge), false
+		return studyResult{kind: studyTooLarge, phrase: phraseStudyTooLarge}
 	}
-	return studyRequest(w, studyUID, body), early, true
+	return studyResult{out: studyRequest(w, studyUID, body)}
 }
 
 // studyRequest returns the request that delivers a study's body to w: a

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package dimse_test
 
 import (
@@ -78,6 +80,61 @@ func TestQueryRetrieveIsClosedApartFromStoring(t *testing.T) {
 	}
 	if got := dimse.Narrow(qrListener(t, nil), request("STORESCU")); got != nil {
 		t.Errorf("without a block the classes are narrowed to %v", got)
+	}
+}
+
+// TestRefusedCallersNameTheService guards what a receiver records of a
+// caller it turned away for not being listed, so the list that would admit
+// it is the one shown: a stranger is refused storage; a viewer whose title
+// the Query/Retrieve block names, from an address its rule does not reach,
+// is refused query_retrieve; a caller the storing rules admit by title
+// alone, whose title the block names for another range, is admitted to
+// store, offered no Query/Retrieve class, and refused query_retrieve; a
+// modality the worklist block names likewise refused worklist; and a
+// caller the block admits is refused nothing.
+func TestRefusedCallersNameTheService(t *testing.T) {
+	type refusal struct {
+		service tenant.RefusedService
+		caller  string
+	}
+	var got []refusal
+	r := tenant.Receiver{Name: "scanner", Type: tenant.ReceiverDIMSE, Storage: "main",
+		DIMSE: tenant.DIMSEReceiver{Port: 11112, AETitle: "ARCHIVE", Callers: []tenant.CallerRule{{CallingAETitle: "STORESCU"}, {CallingAETitle: "CT1"}},
+			SOPClasses: []string{network.CTImageStorageUID}, TransferSyntaxes: []string{network.ExplicitVRLittleEndianUID},
+			QueryRetrieve: &tenant.QueryRetrieve{Find: true, StudyRoot: true, Callers: []tenant.CallerRule{
+				{CallingAETitle: "VIEWER", AddressRange: "10.20.0.0/24"}, {CallingAETitle: "CT1", AddressRange: "10.20.0.0/24"},
+				{CallingAETitle: "WS", AddressRange: "192.0.2.0/24"}}},
+			Worklist: &tenant.Worklist{Find: true, Callers: []tenant.WorklistCaller{{Rule: tenant.CallerRule{CallingAETitle: "MR1", AddressRange: "10.20.0.0/24"}}}}},
+		QuietPeriod: tenant.DefaultQuietPeriod, MaxOpenTime: tenant.DefaultMaxOpenTime, MaxFileBytes: tenant.DefaultMaxFileBytes}
+	l, err := dimse.New(dimse.Config{Receiver: r, Sink: nopSink{}, Refused: func(s tenant.RefusedService, c tenant.GroupCaller) {
+		got = append(got, refusal{s, c.CallingAETitle + "@" + c.Address})
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rj := dimse.Admit(l, request("STRANGER")); rj == nil {
+		t.Fatal("a stranger is admitted")
+	}
+	if rj := dimse.Admit(l, request("VIEWER")); rj == nil {
+		t.Fatal("a viewer from outside its rule's range is admitted")
+	}
+	if rj := dimse.Admit(l, request("MR1")); rj == nil {
+		t.Fatal("a modality from outside its worklist rule's range is admitted")
+	}
+	if rj := dimse.Admit(l, request("CT1")); rj != nil {
+		t.Fatalf("a caller the storing rules admit is rejected: %+v", rj)
+	}
+	if classes := dimse.Narrow(l, request("CT1")); slices.Contains(classes, network.StudyRootQueryRetrieveFind) {
+		t.Error("a caller outside its Query/Retrieve rule's range is offered C-FIND")
+	}
+	if rj := dimse.Admit(l, request("WS")); rj != nil {
+		t.Fatalf("a caller the block admits is rejected: %+v", rj)
+	}
+	dimse.Narrow(l, request("WS"))
+	want := []refusal{{tenant.RefusedStorage, "STRANGER@192.0.2.7"}, {tenant.RefusedQueryRetrieve, "VIEWER@192.0.2.7"},
+		{tenant.RefusedWorklist, "MR1@192.0.2.7"}, {tenant.RefusedQueryRetrieve, "CT1@192.0.2.7"}}
+	if !slices.Equal(got, want) {
+		t.Errorf("refusals recorded %+v, want %+v", got, want)
 	}
 }
 

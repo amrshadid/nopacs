@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package settings
 
 // MaskedReason is why a masked key, a key held by a service outside the site
@@ -79,6 +81,7 @@ var maskedRefusals = map[string]MaskedReason{
 	AccessFailureWindow:    MaskedTrust,
 	AccessBlockTime:        MaskedTrust,
 	APICORSOrigins:         MaskedTrust,
+	ServerPublicURL:        MaskedTrust,
 	KeyMaxLifetime:         MaskedTrust,
 	DownloadLinkLifetime:   MaskedTrust,
 	ImportRoots:            MaskedTrust,
@@ -99,6 +102,7 @@ var maskedRefusals = map[string]MaskedReason{
 
 	AuditRetention:    MaskedRecord,
 	AuditSealInterval: MaskedRecord,
+	AuditReads:        MaskedRecord,
 	DeleteGrace:       MaskedRecord,
 	EventsRetention:   MaskedRecord,
 

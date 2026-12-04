@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 import (
@@ -41,7 +43,7 @@ is saved as the next version once it is checked, compared and confirmed.
 Every command but bases takes the tenant first. create and edit need the admin
 role on the tenant; bases needs only a key the server knows; the others need the
 operator role (a trial run answers the values of the files it is given, and can
-read held files). Every command takes --json.`,
+read quarantined files). Every command takes --json.`,
 		a.newProfileCreate(), a.newProfileEdit(), a.newProfileGet(), hiddenAs(a.newProfileGet(), "get"), a.newProfileList(), a.newProfileBases(), a.newProfileVersions(), a.newProfileExport(),
 		a.newProfileValidate(), a.newProfileDescribe(), a.newProfileTry(), a.newProfileExplain(), a.newProfileDiff(), a.newProfileLookup())
 }
@@ -116,7 +118,7 @@ func problemsTable(w io.Writer, a *app, ps []*v1.ProfileProblem) error {
 }
 
 // versionDetails writes a version as labeled lines.
-func (a *app) versionDetails(w io.Writer, v *v1.ProfileVersion) error {
+func (a *app) versionDetails(w io.Writer, v *v1.ProfileVersion, extra ...output.Pair) error {
 	pairs := []output.Pair{
 		{Label: "Name", Value: v.GetName()},
 		{Label: "Version", Value: strconv.Itoa(int(v.GetVersion()))},
@@ -137,16 +139,17 @@ func (a *app) versionDetails(w io.Writer, v *v1.ProfileVersion) error {
 	if e := v.GetExpanded(); e != nil {
 		pairs = append(pairs, output.Pair{Label: "Rules expanded", Value: strconv.Itoa(len(e.GetRules()))})
 	}
-	return output.Details(w, a.style(), pairs)
+	return output.Details(w, a.style(), append(pairs, extra...))
 }
 
 // newProfileCreate builds "profile create".
 func (a *app) newProfileCreate() *cobra.Command {
 	var document, from, note string
+	var bases []string
 	var expect int
 	var full, existsOk bool
 	cmd := &cobra.Command{
-		Use:   "create <tenant> <name> (--document|--from) FILE|- [--note TEXT] [--expect-latest N]",
+		Use:   "create <tenant> <name> (--base BASE [--base BASE] | --document FILE|-) [--note TEXT] [--expect-latest N]",
 		Short: "Store a document as the next version of a profile",
 		Long: `Check a document, expand it (its bases copied in, every keyword resolved to its
 tag, every default written out) and store it as the next version of the
@@ -163,8 +166,15 @@ same expanded form) answers that version and exits 0 even when it is past N,
 so a script that stores version 1 runs again; another document is stored or
 refused as it would be without the flag (exit 5 past N).
 
---from is the same as --document.`,
-		Example: `  nopacs profile create lab1 research --document research.json --note "basic profile, study id kept"
+--from is the same as --document.
+
+--base BASE starts a profile from a base the server ships (nopacs profile bases
+lists them) with no file: it stores the document {"bases": [BASE], "rules": []},
+a profile that applies the base alone. Repeat --base to apply several, in
+order. Add rules of your own later with profile edit, which stores them as the
+next version.`,
+		Example: `  nopacs profile create lab1 research --base annex-e/basic:2026d
+  nopacs profile create lab1 research --document research.json --note "basic profile, study id kept"
   nopacs profile create lab1 research --from research.json
   nopacs profile create lab1 research --document research-2.json --expect-latest 1`,
 		Args: exactArgs(2),
@@ -172,9 +182,14 @@ refused as it would be without the flag (exit 5 past N).
 			if from != "" {
 				document = from
 			}
-			doc, err := a.readDocument(document)
-			if err != nil {
-				return err
+			var doc *v1.ProfileDocument
+			if len(bases) > 0 {
+				doc = &v1.ProfileDocument{Bases: bases}
+			} else {
+				var err error
+				if doc, err = a.readDocument(document); err != nil {
+					return err
+				}
 			}
 			req := &v1.CreateProfileVersionRequest{Tenant: args[0], Name: args[1], Document: doc, Note: note, View: fullView(full)}
 			if cmd.Flags().Changed("expect-latest") {
@@ -199,7 +214,7 @@ refused as it would be without the flag (exit 5 past N).
 			if err != nil {
 				return a.withProblems(err)
 			}
-			return messageOut(a, res, func(w io.Writer) error {
+			if err := messageOut(a, res, func(w io.Writer) error {
 				if !res.GetCreated() {
 					_, _ = fmt.Fprintf(a.env.Stderr, "nopacs: the document equals version %d; no version was made\n", res.GetVersion().GetVersion())
 				}
@@ -211,13 +226,20 @@ refused as it would be without the flag (exit 5 past N).
 					return problemsTable(w, a, res.GetWarnings())
 				}
 				return nil
-			})
+			}); err != nil {
+				return err
+			}
+			if res.GetCreated() {
+				a.next(nextAfterProfile(args[0], res.GetVersion()))
+			}
+			return nil
 		}),
 	}
 	cmd.Flags().StringVar(&document, documentFlag, "", "the document's file, or - to read it from standard input")
 	cmd.Flags().StringVar(&from, "from", "", "the same as --document")
-	cmd.MarkFlagsMutuallyExclusive(documentFlag, "from")
-	cmd.MarkFlagsOneRequired(documentFlag, "from")
+	cmd.Flags().StringArrayVar(&bases, "base", nil, "start from this base the server ships, such as annex-e/basic:2026d (nopacs profile bases lists them); repeat for more; no file needed")
+	cmd.MarkFlagsMutuallyExclusive(documentFlag, "from", "base")
+	cmd.MarkFlagsOneRequired(documentFlag, "from", "base")
 	cmd.Flags().StringVar(&note, "note", "", "why this version is made, at most 1024 bytes")
 	cmd.Flags().IntVar(&expect, "expect-latest", 0, "store only when the profile's latest version is this one (0: the profile does not exist yet)")
 	cmd.Flags().BoolVar(&full, "full", false, "answer the expanded form too (with --json)")
@@ -282,7 +304,14 @@ too.`,
 			if err != nil {
 				return err
 			}
-			return messageOut(a, res, func(w io.Writer) error { return a.versionDetails(w, res.GetVersion()) })
+			var used []output.Pair
+			if !a.opts.json {
+				if c, closeClient, err := a.open(cmd); err == nil {
+					used = profileUsedBy(ctx, c, cmd, args[0], ref.Name)
+					closeClient()
+				}
+			}
+			return messageOut(a, res, func(w io.Writer) error { return a.versionDetails(w, res.GetVersion(), used...) })
 		}),
 	}
 	cmd.Flags().BoolVar(&full, "full", false, "answer the expanded form too")

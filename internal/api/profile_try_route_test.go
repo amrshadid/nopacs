@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -12,6 +14,7 @@ import (
 // version; a file its routing would not route is held as unrouted; a file
 // tried with no receiver keeps the profile asked for.
 func TestTrialAppliesTheReceiversRoutes(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	mustCall[*v1.CreateStorageResponse](t, "add main", createStorage("lab1", dirStorage("main", "fast", "main"))(f.as(local)))
 	storeVersion(t, f.env, "research", basicDocument())

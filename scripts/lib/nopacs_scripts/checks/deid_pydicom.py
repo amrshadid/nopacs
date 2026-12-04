@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Check de-identified files against their originals with pydicom.
 
 Input: the path of a JSON file:

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package receive
 
 import (
@@ -5,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -220,8 +223,8 @@ func downgrade(t *testing.T, e *env, path label.Path) {
 // archive whose sidecars are of version 2 has each rewritten to version 3
 // with a header and lines equal to those the archive step writes, but for
 // what only the reception knew (how the file arrived, the build, and the
-// syntax a de-identified file arrived in), and a second start leaves every
-// byte as it is.
+// syntax a de-identified file arrived in), the pass then marked ended, and
+// a second start leaves every byte as it is.
 func TestStartRewritesVersion2FromTheCatalog(t *testing.T) {
 	for name, opts := range map[string]envOptions{"as received": {}, "de-identified": {deid: &deidOptions{}}} {
 		t.Run(name, func(t *testing.T) {
@@ -237,6 +240,15 @@ func TestStartRewritesVersion2FromTheCatalog(t *testing.T) {
 			for _, path := range paths {
 				wantHeader[path.Series], wantLines[path.Series] = sidecarOf(t, e, path)
 				downgrade(t, e, path)
+			}
+			// The first start marked both passes ended over every series it
+			// wrote at version 3; an archive of version 2 sidecars is one whose
+			// catalog was never marked, as after an upgrade from a version that
+			// kept no marks.
+			unmarked := &unmarkedPasses{}
+			e.dbWrap = func(s tenant.Pipeline) tenant.Pipeline {
+				unmarked.Pipeline, unmarked.Events = s, s.(tenant.Events)
+				return unmarked
 			}
 			e.start()
 			waitV3 := func() {
@@ -277,6 +289,9 @@ func TestStartRewritesVersion2FromTheCatalog(t *testing.T) {
 				key, _ := layout.MetadataKey(path)
 				after[key] = readObject(t, e.storage, key)
 			}
+			e.waitFor("the rewrite marked ended", 10*time.Millisecond, func() bool {
+				return slices.Contains(unmarked.marks(), tenant.PassUpgrade)
+			})
 			if err := e.p.Stop(e.ctx); err != nil {
 				t.Fatal(err)
 			}

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package searchfill is the search backfill job (kind
 // tenant.JobSearchBackfill): it fills the search tables' columns of an
 // attribute added after series were archived, for the series already held.

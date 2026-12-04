@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Add a DICOM peer as a node and as a sender by arrows, each tried before it is saved; a pynetdicom peer records what it was asked and sent, and pydicom reads what it received."""
 
 import json
@@ -43,8 +44,8 @@ def to_nodes(s, scene):
     scene.expect(s, "lab", "the tenant list is drawn")
     s.press(ENTER)
     scene.expect(s, "NoPACs › Tenants › lab", "the tenant is open")
-    s.press("N")
-    scene.expect(s, "DICOM nodes of lab", "N opens the tenant's nodes")
+    scene.choose(s, "nodes")
+    scene.expect(s, "DICOM nodes of lab", "choosing nodes opens the tenant's nodes")
 
 
 def fill_node(s, scene, name, port):
@@ -171,7 +172,7 @@ def run(scene):
     scene.expect(s, "NoPACs › Tenants › lab", "esc returns to the tenant")
 
     # A series of the catalog, marked and sent to the sender: the peer holds every file of it.
-    s.press("c")
+    scene.choose(s, "catalog")
     scene.expect(s, "Patients of lab", "the catalog is open")
     scene.select_row(s, r"pat-\S+\s+1\s+3\s", "the patient with the three-file series")
     s.press(ENTER)
@@ -180,10 +181,10 @@ def run(scene):
     scene.expect(s, "Series of pat-", "its series")
     s.press(" ")
     scene.expect(s, "(1 marked)", "space marks the series")
-    s.press("V")
-    scene.expect(s, "Selection of lab", "V opens the selection")
-    s.press("S")
-    scene.expect(s, "Send the selection of lab", "S opens the send of the selection")
+    scene.choose(s, "view the selection", tab=True)
+    scene.expect(s, "Selection of lab", "choosing view the selection opens it")
+    scene.choose(s, "send the selection", tab=True)
+    scene.expect(s, "Send the selection of lab", "choosing send the selection opens the send of the selection")
     scene.expect(s, "What will be sent", "the form says what will be sent first")
     for what in ("opens the list of senders", "takes the one sender", "sends"):
         s.press(ENTER)  # one at a time: keys written together are read as one

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package postgres
 
 import (
@@ -17,7 +19,7 @@ import (
 // damaged by a scrub; 50,000 finished
 // units of work; 20,000 instance deletes, one in a thousand purging, the
 // rest purged; their 20,000 series, of 200 patients, and 50,000 instances
-// they hide; 40,000 rows of a replica's queue; 40,000
+// they hide; 50,000 instances purges removed, one in ten held again; 40,000 rows of a replica's queue; 40,000
 // studies' retention times. For the
 // very statements package sqlkit runs (SendingDialect.Plans), Postgres's
 // plan for the values used and its generic plan (the one a prepared
@@ -55,6 +57,9 @@ func TestSendingPlans(t *testing.T) {
 		   true, true, true, 0, '', '', 0, 1, 1, 10, 100, 10, 100, 0, 0, 0, 0, 0, 0, NULL, 0 FROM generate_series(1, 20000) i`,
 		`INSERT INTO job_series SELECT 'j' || (i % 2000 + 1), i, 'u' || i, '', '', 10, 100, 0, 0, 0, 0, 0, 0, 0, false
 		 FROM generate_series(1, 20000) i`,
+		// The revisions a job's units sent: an empty table plans as a
+		// scan whatever its key, so a job's page is read among many jobs'.
+		`INSERT INTO job_unit_revisions SELECT 'j' || (i % 2000 + 1), i % 2000, '2.25.3.' || i, 2 + i % 3 FROM generate_series(1, 20000) i`,
 		`INSERT INTO job_failures SELECT CASE i % 2 WHEN 0 THEN 'j1' ELSE 'j' || (i % 200 + 2) END, 'pat-1', 'stu-1', 'ser-' || (i % 50), '2.25.3.' || i, i % 50,
 		   i % 7 <> 0, 'peer_refused', 49152, '', '', '', now() FROM generate_series(1, 20000) i`,
 		`INSERT INTO job_resends SELECT 'j' || (i % 2000 + 1), i % 2000, '2.25.3.' || i FROM generate_series(1, 20000) i`,
@@ -77,6 +82,9 @@ func TestSendingPlans(t *testing.T) {
 		   byte_length, size, held_at)
 		 SELECT lpad('c' || (i % 20000 + 1), 26, '0'), '2.25.3.' || i, i % 20000 + 1, 'rc1', sha256(i::text::bytea), '', 0, 1000, 1000, now()
 		 FROM generate_series(1, 50000) i`,
+		`INSERT INTO purged_instances (correction_id, sop_instance_uid, series_id, series_uid, reception_id, size, held_at)
+		 SELECT lpad('c' || (i % 20000 + 1), 26, '0'), CASE WHEN i % 10 = 0 THEN '2.25.3.' ELSE '2.25.5.' END || i,
+		   i % 20000 + 1, '2.25.2.' || (i % 20000 + 1), 'rc1', 1000, timestamptz 'epoch' + interval '1 second' FROM generate_series(1, 50000) i`,
 		// A replica's queue: one row in four pending, one in four copying
 		// with its lease ended, the rest in step; due within a thousand
 		// seconds, so many rows share a time and the claim's order goes on

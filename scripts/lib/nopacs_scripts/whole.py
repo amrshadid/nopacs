@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """What the proof of keeping the archive whole (scripts/prove/whole.py) uses
 that is not a check: the installation it builds and runs through the program's
 own commands, studies made from the public corpus, dcmtk's storescu, the API

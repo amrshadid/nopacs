@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package auditchain makes an audit log tamper-evident: a canonical encoding
 // of each entry, a hash chain over the entries in the order they were
 // sealed, checkpoints that record the chain's head signed with Ed25519

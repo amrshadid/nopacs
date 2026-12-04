@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package webhook
 
 import (
@@ -5,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"sync"
 	"time"
 
@@ -67,18 +70,42 @@ func (t *tenantRun) run() {
 			h.retire()
 		}
 	}()
+	var wait time.Duration
 	for {
 		t.reconcile()
-		timer := time.NewTimer(t.sup.cfg.Interval)
+		if t.hookCount() > 0 {
+			wait = 0
+		} else {
+			wait = nextQuiet(wait, t.sup.cfg.Interval)
+		}
+		timer := time.NewTimer(max(wait, t.sup.cfg.Interval))
 		select {
 		case <-t.retired:
 			timer.Stop()
 			return
 		case <-t.poke:
+			wait = 0
 		case <-timer.C:
 		}
 		timer.Stop()
 	}
+}
+
+// hookCount returns how many webhooks the tenant has loops for.
+func (t *tenantRun) hookCount() int {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return len(t.hooks)
+}
+
+// nextQuiet returns the wait after a look that found nothing to do, given
+// the wait before it (0 for the first): interval, then doubled each time up
+// to MaxQuietInterval, and never less than interval.
+func nextQuiet(cur, interval time.Duration) time.Duration {
+	if cur <= 0 {
+		return interval
+	}
+	return min(2*cur, max(MaxQuietInterval, interval))
 }
 
 // reconcile starts a loop for each webhook of the tenant that has none and
@@ -144,6 +171,10 @@ type hookRun struct {
 	nudges  chan struct{}
 	retired chan struct{}
 	once    sync.Once
+
+	// quiet is the wait of the last look at a webhook that was not active,
+	// 0 after one that was (nextQuiet).
+	quiet time.Duration
 
 	// client is the HTTP client of the webhook's URL as last read, kept
 	// while the URL stays.
@@ -248,8 +279,10 @@ func (h *hookRun) step() time.Duration {
 		return s.cfg.Interval
 	}
 	if w.State != tenant.WebhookActive {
-		return s.cfg.Interval
+		h.quiet = nextQuiet(h.quiet, s.cfg.Interval)
+		return h.quiet
 	}
+	h.quiet = 0
 	if now := s.cfg.seams.now(); now.Before(w.NextAttempt) {
 		return w.NextAttempt.Sub(now)
 	}
@@ -305,7 +338,7 @@ func (h *hookRun) deliver(st Store, w tenant.Webhook) time.Duration {
 		h.log.Warn("webhooks: an event this version cannot read is passed", "type", string(ev.Type))
 		return h.record(st, tenant.WebhookDelivery{Name: w.Name, From: w.Cursor, Outcome: tenant.WebhookPassed, To: ev.Cursor, Now: now})
 	}
-	out, early, ok := h.outgoing(w, page.History, ev, now)
+	outs, early, ok := h.outgoing(w, page.History, ev, now)
 	if !ok {
 		return h.record(st, early)
 	}
@@ -317,7 +350,21 @@ func (h *hookRun) deliver(st Store, w tenant.Webhook) time.Duration {
 	}
 	h.dropConnectionsOnNewDestinations()
 	start := s.cfg.seams.now()
-	res := s.attempt(s.hard, st, h.t.name, w, h.client, messageID(page.History, ev.Cursor), out)
+	// An event of a whole patient makes one request for each of its studies:
+	// each carries its own message id, which a receiver that drops what it
+	// has seen would otherwise take for one request, and the first that is
+	// not delivered ends the attempt, the event delivered again whole (a
+	// conditional update or delete does the same twice).
+	var res result
+	for i, out := range outs {
+		id := messageID(page.History, ev.Cursor)
+		if i > 0 {
+			id += "-" + strconv.Itoa(i)
+		}
+		if res = s.attempt(s.hard, st, h.t.name, w, h.client, id, out); !res.delivered() {
+			break
+		}
+	}
 	d := h.outcome(w, ev, res)
 	// Every attempt is a row of the webhook's delivery log, written with the
 	// outcome: what the server measured and its fixed phrase only.

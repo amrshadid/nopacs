@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package master
 
 import (
@@ -69,6 +71,8 @@ type Store interface {
 	Close() error
 
 	// CreateTenant adds a tenant. A name or id already taken is Conflict.
+	// An audit anchor held for its id is removed with it: the log of a
+	// tenant created, or handed back, starts no chain the anchor knows.
 	CreateTenant(ctx context.Context, t Tenant, audit AuditEntry, by Actor) error
 	// Tenant returns the tenant with this id, or NotFound.
 	Tenant(ctx context.Context, id string) (Tenant, error)
@@ -81,7 +85,10 @@ type Store interface {
 	// The audit entry's details get the state before and after, read inside
 	// the change (AuditEntry.WithStateChange).
 	SetTenantState(ctx context.Context, id string, state TenantState, reason string, audit AuditEntry, by Actor) error
-	// DeleteTenant removes a tenant and every grant on it, or is NotFound.
+	// DeleteTenant removes a tenant, every grant on it and the anchor of its
+	// audit log, or is NotFound.
+	// It writes a grant_changed event, removed, for each grant it removes,
+	// by key id, then the tenant's tenant_changed, all under audit.
 	DeleteTenant(ctx context.Context, id string, audit AuditEntry, by Actor) error
 
 	// CreateKey adds a key. An id already taken is Conflict.
@@ -102,6 +109,13 @@ type Store interface {
 	Key(ctx context.Context, id string) (Key, error)
 	// ListKeys returns a page of keys in order of creation, then id.
 	ListKeys(ctx context.Context, page Page) ([]Key, string, error)
+	// ListKeysByPrefix is ListKeys for the keys whose id begins with
+	// prefix, in the same order; an empty prefix is every key, as ListKeys.
+	// A prefix that is not the start of a key id (ValidateKeyPrefix) is
+	// Invalid, refused without repeating it. The cursor is bound to the
+	// prefix. It reads a range of the keys' primary key, so a picker that
+	// narrows the keys as a person types reads only those that match.
+	ListKeysByPrefix(ctx context.Context, prefix string, page Page) ([]Key, string, error)
 	// MarkKeyUsed sets a key's last-used time to at, only when the time it
 	// holds is unset or more than a minute before at, so a busy key costs one
 	// write a minute, not one a request. The stored time never moves
@@ -179,6 +193,13 @@ type Store interface {
 	// primary key, as long as the key has grants on the page; the access
 	// check, which runs on every request, uses RolesFor instead.
 	GrantsByKey(ctx context.Context, keyID string, page Page) ([]Grant, string, error)
+	// GrantsByKeys returns the first perKey grants of each key named, in
+	// GrantsByKey's order, by key id, and the ids of the keys that hold
+	// more than perKey (cut), in one statement, so a page of keys shown
+	// with their grants costs one read rather than one per key. A key
+	// with no grant, or unknown, has no entry in either map. The ids and
+	// perKey are checked first (ValidateGrantsByKeys).
+	GrantsByKeys(ctx context.Context, keyIDs []string, perKey int) (grants map[string][]Grant, cut map[string]bool, err error)
 	// GrantsByScope returns a page of the grants on one scope, by key id,
 	// each with its tenant's name at the time of the read.
 	GrantsByScope(ctx context.Context, scope Scope, page Page) ([]Grant, string, error)

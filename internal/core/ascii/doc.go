@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package ascii holds the classes of ASCII text the server's rules are
 // written in, each stated once, so the settings and a tenant's store read a
 // value people type (an endpoint's URL, a key's id) by the same rule.

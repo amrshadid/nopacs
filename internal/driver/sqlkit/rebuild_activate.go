@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package sqlkit
 
 import (
@@ -158,6 +160,11 @@ func (k Rebuild) ActivateCatalog(ctx context.Context, fence tenant.WorkFence, no
 	}
 	var out tenant.Job
 	err = k.Host.Write(ctx, "the shadow cannot be made the catalog in use", func(tx SendingTx) error {
+		// The configuration lock first, as every change of rules, holds or
+		// corrections takes it before any row ("Lock order", doc.go).
+		if err := tx.LockConfig(ctx); err != nil {
+			return err
+		}
 		r, err := k.rebuildOf(ctx, tx, fence, k.D.Lock)
 		if err != nil {
 			return err
@@ -177,6 +184,9 @@ func (k Rebuild) ActivateCatalog(ctx context.Context, fence tenant.WorkFence, no
 		}
 		if st.Job != r.job.job.ID || !st.Complete {
 			return tenant.Precondition("the build of the shadow is not complete")
+		}
+		if err := k.lockBeforeCatalog(ctx, tx); err != nil {
+			return err
 		}
 		sp := k.Shadow.Prefix(scratch)
 		if err := k.checkJobSeries(ctx, tx, sp); err != nil {
@@ -208,9 +218,24 @@ func (k Rebuild) ActivateCatalog(ctx context.Context, fence tenant.WorkFence, no
 		if err := DropGoneSeriesRowsInTx(ctx, tx); err != nil {
 			return err
 		}
+		// A study's sealed identities go with a study the new catalog
+		// neither shows nor hides.
+		if err := dropGoneIdentities(ctx, tx); err != nil {
+			return err
+		}
+		// So do a series' sealed device values, which a rebuild cannot read
+		// again from files the profile removed them from.
+		if err := dropGoneDevices(ctx, tx); err != nil {
+			return err
+		}
 		// So are the retention rows, keyed by Study Instance UID: a study
 		// the new catalog shows with no row gets one (tenant.Retention).
 		if err := k.ResyncRetention(ctx, tx, now); err != nil {
+			return err
+		}
+		// The new catalog's series were read from metadata files of any
+		// form: the passes over every series run again whole.
+		if err := ClearPassesInTx(ctx, tx); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE rebuild_jobs SET activated = ? WHERE job_id = ?`, k.D.Bool(true), r.job.job.ID); err != nil {
@@ -237,10 +262,29 @@ func (k Rebuild) ActivateCatalog(ctx context.Context, fence tenant.WorkFence, no
 	return out, err
 }
 
+// lockBeforeCatalog takes, before the activation touches any row of the
+// catalog, every storage's row for update, in order of name, then
+// retention's row for update (orderRetention). A commit holds its storage's
+// row shared before it touches the catalog and retention's row shared after
+// it, then the totals: were the activation to change the catalog and its
+// totals first and take retention's row last (ResyncRetention), a commit
+// past its retention read would wait for the totals the activation holds
+// while the activation waited for that commit's share of retention's row, a
+// cycle Postgres breaks by failing one as a deadlock. Holding every storage
+// first, the activation waits for each commit in flight to end, and a commit
+// that begins after waits at its storage, holding nothing the activation
+// needs. SQLite's one writer orders them already (its clauses are empty).
+func (k Rebuild) lockBeforeCatalog(ctx context.Context, tx SendingTx) error {
+	if err := tx.Query(ctx, `SELECT name FROM storages ORDER BY name`+k.D.Lock, nil, func(Row) error { return nil }); err != nil {
+		return err
+	}
+	return orderRetention(ctx, tx, k.D.Lock)
+}
+
 // jobSeriesTables are the tables that name a series of a job by the series'
 // integer id: what a send job lists, resends and owes, and the failures a
 // retry sends again.
-var jobSeriesTables = []string{"job_series", "job_resends", "job_owed", "job_failures"}
+var jobSeriesTables = []string{"job_series", "job_resends", "job_owed", "job_failures", "job_unit_revisions"}
 
 // checkJobSeries refuses the activation while a job not ended names, by
 // integer id, a series of the catalog in use that the shadow of prefix sp

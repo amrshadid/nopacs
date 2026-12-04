@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -77,6 +79,7 @@ func (w *webFixture) studyUIDs() map[string]map[string][]string {
 // files; real paging with the Warning of more results; 204 for no match;
 // 400 for a key not served; the Warning of fuzzy matching.
 func TestDICOMwebSearchAnswersTheCatalog(t *testing.T) {
+	t.Parallel()
 	w := newWebFixture(t)
 	want := w.studyUIDs()
 	ctx := context.Background()
@@ -253,6 +256,7 @@ func TestDICOMwebSearchAnswersTheCatalog(t *testing.T) {
 // instances are left out and 406 when none is kept; the bare form for one
 // instance only; 404 for what the tenant does not hold.
 func TestDICOMwebRetrieveAnswersTheArchivedBytes(t *testing.T) {
+	t.Parallel()
 	w := newWebFixture(t)
 	for st, seriesUID := range w.studyUIDs() {
 		n := 0
@@ -319,6 +323,7 @@ func TestDICOMwebRetrieveAnswersTheArchivedBytes(t *testing.T) {
 // which answers the bytes of the received file at that place, as a
 // multipart body or bare.
 func TestDICOMwebMetadataAndBulkData(t *testing.T) {
+	t.Parallel()
 	w := newWebFixture(t)
 	c := w.f.as(w.f.lab1Reader)
 	checked := 0
@@ -391,8 +396,9 @@ func TestDICOMwebMetadataAndBulkData(t *testing.T) {
 // asked for, in the order asked, one part of the stored bytes its frame
 // table names, compared with go-dicom's division of the received file;
 // the media type of its compression; 404 for a frame past the last; 406
-// for a form other than the stored one.
+// for another compressed form.
 func TestDICOMwebFramesAreTheStoredBytes(t *testing.T) {
+	t.Parallel()
 	w := newWebFixture(t)
 	file := corpusFile(t, "jpeg_3frame_nobot.dcm")
 	u := uidsOfFile(t, file)
@@ -426,8 +432,8 @@ func TestDICOMwebFramesAreTheStoredBytes(t *testing.T) {
 	if a := w.get(t, base+"4"); a.status != http.StatusNotFound {
 		t.Errorf("a frame past the last: %d", a.status)
 	}
-	if a := w.get(t, base+"1", "Accept", `multipart/related; type="application/octet-stream"`); a.status != http.StatusNotAcceptable {
-		t.Errorf("a JPEG frame asked decoded: %d", a.status)
+	if a := w.get(t, base+"1", "Accept", `multipart/related; type="image/jls"`); a.status != http.StatusNotAcceptable {
+		t.Errorf("a JPEG frame asked as JPEG-LS: %d", a.status)
 	}
 }
 
@@ -437,6 +443,7 @@ func TestDICOMwebFramesAreTheStoredBytes(t *testing.T) {
 // with the route as its method and the resource's shape, and no entry of
 // either log holds a UID the request named.
 func TestDICOMwebIsClosedAndAudited(t *testing.T) {
+	t.Parallel()
 	w := newWebFixture(t)
 	var one uids
 	for _, u := range w.files {
@@ -494,6 +501,7 @@ func TestDICOMwebIsClosedAndAudited(t *testing.T) {
 // on the installation when it names none, and the resource's shape with
 // no UID in the details.
 func TestDICOMwebNeedReadsThePath(t *testing.T) {
+	t.Parallel()
 	r := httptest.NewRequest(http.MethodGet, "/x", nil)
 	r.SetPathValue("tenant", "lab1")
 	r.SetPathValue("rest", "studies/1.2.3/series")
@@ -511,6 +519,7 @@ func TestDICOMwebNeedReadsThePath(t *testing.T) {
 // whole an instance whose stored bytes differ from its manifest: the
 // multipart body is cut before its closing boundary.
 func TestDICOMwebCutsChangedBytes(t *testing.T) {
+	t.Parallel()
 	w := newWebFixture(t)
 	mr := uidsOfFile(t, corpusFile(t, "MR_small.dcm"))
 	held := w.a.held(t, seriesPathOf(t, w.a, mr))

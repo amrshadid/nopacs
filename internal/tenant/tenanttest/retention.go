@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tenanttest
 
 import (
@@ -42,6 +44,7 @@ func runRetention(t *testing.T, open OpenEvents) {
 		{"HoldFollowsRelabel", testHoldFollowsRelabel},
 		{"HoldRecords", testHoldRecords},
 		{"HoldRecordsFollowTarget", testHoldRecordsFollowTarget},
+		{"HoldRecordsOnNewStorage", testHoldRecordsOnNewStorage},
 		{"HoldRecordsOfAStorageGone", testHoldRecordsOfAStorageGone},
 		{"RetentionRulePreview", testRetentionRulePreview},
 		{"DueBefore", testDueBefore},
@@ -63,6 +66,7 @@ func runRetention(t *testing.T, open OpenEvents) {
 		{"TransferProvenance", testTransferProvenance},
 		{"Nodes", testNodes},
 		{"RetrieveLifecycle", testRetrieveLifecycle},
+		{"RetrieveDeferred", testRetrieveDeferred},
 		{"RetrieveCancel", testRetrieveCancel},
 	}
 	for _, tt := range tests {

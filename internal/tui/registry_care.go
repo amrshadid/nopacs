@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -112,9 +114,9 @@ func carePlaces() []Place {
 			open: byTenant(newFindingList)},
 		{ID: "tenant/findings/scrub", Parent: "tenant/findings", Words: "scrub now", Title: "Scrub {tenant}", Command: "nopacs job scrub {tenant}",
 			Topic: string(topicFindings), need: operatorNeed, Undo: "nopacs job cancel TENANT ID while it runs", Methods: []string{"JobService.CreateJob"},
-			open: formOf(newScrubForm)},
+			open: flowOf(newScrubFlow)},
 		{ID: "tenant/findings/rebuild", Parent: "tenant/findings", Words: "rebuild catalog", Title: "Rebuild the catalog of {tenant}", Command: "nopacs job rebuild {tenant}",
 			Topic: string(topicFindings), need: operatorNeed, Undo: "nopacs job cancel TENANT ID while it runs", Methods: []string{"JobService.CreateJob"},
-			open: formOf(newRebuildForm)},
+			open: flowOf(newRebuildFlow)},
 	}
 }

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """How a check says it failed.
 
 A check that cannot go on raises Failure with the line to print; the entry

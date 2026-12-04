@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Open a NoPACs backup file outside NoPACs: with the installation's key file,
 Python's hmac and hashlib (HKDF, RFC 5869) and the cryptography package's
 AES-256-GCM, checking every chunk, and refusing a changed file; with

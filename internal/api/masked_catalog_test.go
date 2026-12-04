@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -19,6 +21,7 @@ import (
 // say so with values_withheld; a plain reader is answered every value and
 // no flag.
 func TestMaskedKeyReadsCatalogWithoutFileValues(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	a := receiveArchive(t, f, [][]byte{corpusFile(t, "ct5n-2062.dcm")})
 	path := a.seriesList(t)[0]
@@ -88,6 +91,7 @@ func TestMaskedKeyReadsCatalogWithoutFileValues(t *testing.T) {
 // order), and a plain reader's is unchanged. That the rows archived
 // de-identified are kept is guarded by the tenant contract suite.
 func TestMaskedKeyFiltersMatchNoAsReceivedRow(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	a := receiveArchive(t, f, [][]byte{corpusFile(t, "ct5n-2062.dcm")})
 	path := a.seriesList(t)[0]
@@ -149,6 +153,7 @@ func TestMaskedKeyFiltersMatchNoAsReceivedRow(t *testing.T) {
 // and GetStudy still answer, withholding the values of every series, and a
 // plain reader's lists answer with them.
 func TestMaskedCatalogListsReadNoInstances(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	a := receiveArchive(t, f, [][]byte{corpusFile(t, "ct5n-2062.dcm"), corpusFile(t, "MR_small.dcm"), corpusFile(t, "ct2n-6293.dcm")})
 	paths := a.seriesList(t)

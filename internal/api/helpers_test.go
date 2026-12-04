@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -219,6 +221,20 @@ func (f *fakePostgres) Open(ctx context.Context, id, name, address string) (tena
 		return nil, errors.New("the SQLite driver's store keeps no pipeline")
 	}
 	return pgStore{Pipeline: p, f: f, name: name, address: address}, nil
+}
+
+// Occupied answers whether the tenant's file already holds a database, as
+// the real driver does for its schema. It answers while the tenant is down:
+// the tests of a database that does not answer are of the open, which a
+// database going down just after the check fails, and of its undoing.
+func (f *fakePostgres) Occupied(ctx context.Context, name, _ string) (bool, string, []string, error) {
+	return driver.SQLiteTenants{DataDir: f.dir}.Occupied(ctx, name, "")
+}
+
+// Discard removes the tenant's file, as the real driver drops what a failed
+// creation made in its schema.
+func (f *fakePostgres) Discard(ctx context.Context, id, name, _ string, before []string) error {
+	return driver.SQLiteTenants{DataDir: f.dir}.Discard(ctx, id, name, "", before)
 }
 
 // faultyMaster is the master as the registry and the handlers see it, with

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 // pagesData are the pages about data coming in and being read: nodes,
@@ -136,7 +138,7 @@ func pagesData() map[topic]helpPage {
 				"The list follows the tenant's events, so progress moves as it happens.",
 			},
 			keys: []keyHelp{
-				{"enter", "open the job: progress as bars with their counts, its state, what it does, its timing and failures; f lists the failures; changes nothing"},
+				{"enter", "open the job: progress as bars with their counts, its state, what it does, its timing and failures; choose failures to list them; changes nothing"},
 				{"c", "cancel the job, after asking; what was already done stays"},
 				{"r", "retry: makes a new job for what failed, after asking"},
 				{"p", "on a job that can pause: pauses it, and resumes it while it is paused (a batch delete resumes for an admin)"},
@@ -284,7 +286,7 @@ func pagesData() map[topic]helpPage {
 			keys: []keyHelp{
 				{"f", "change the search: back to the builder; changes nothing"},
 				{"v", "facet values: counts of a chosen attribute among the matches"},
-				{"space", "marks a row for the selection; D downloads it (with a plan first), S sends it, T transfers it (an admin), V shows the selection"},
+				{"space", "marks a row for the selection; tab then download (with a plan first), send, transfer (an admin) or selection shows the selection"},
 				{"E", "writes the rows to a file as CSV or JSON Lines; kept only when the server proves it reached the last row; the condition is not shown again"},
 			},
 			cmds: []keyHelp{

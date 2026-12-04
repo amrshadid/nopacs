@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The self-test of catalog_dump.py: the SQLite tenant migrations of the
 repository are applied to two fresh databases, the same catalog is written
 into them in different orders (so their integer ids differ), and the dumps must

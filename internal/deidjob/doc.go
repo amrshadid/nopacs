@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package deidjob carries out a tenant's deid jobs: it reads archived
 // instances and judges each against a de-identification profile version,
 // changing nothing, and records in the tenant's database what it found.
@@ -64,7 +66,11 @@
 // for an odd group); emptied while the archive holds a value, kept_value;
 // for an element removed or emptied unless the IOD requires it, anything
 // but the archive's own value (the IOD's dummy, or nothing) is kept_value
-// or removed_element, and the archive's value kept is none. Patient
+// or removed_element, and the archive's value kept is none. The one value
+// excused is the instance's own patient label in the top-level Patient ID
+// (0010,0020), which reception writes in place of a Patient ID the version
+// emptied, removed or replaced by a dummy; any other value there is a
+// finding as anywhere else. Patient
 // Identity Removed (0012,0062) must be YES and De-identification Method
 // (0012,0063) must name the version (PS3.15 E.1.1). An element whose
 // decision rests on a condition the archive cannot answer (a reception's
@@ -102,6 +108,21 @@
 // events are an edit's. A preview asks for none. Supervisor.TryChange runs the
 // same judge over the first file of each series of a receiver's newest studies,
 // for change control.
+//
+// # A pixel re-run
+//
+// In the mode rerun_pixels a unit blanks each archived image again by the
+// tenant's pixel templates as they are now, under the version the instance
+// records (engine.Engine.TemplateRegions): when that version's pixel rule
+// for the image fills by template and a template fits the archived header,
+// the rectangles are filled in the image's own transfer syntax
+// (engine.BlankStored, through receive.RewriteFile) and the file goes to the
+// same Reviser as a profile re-run's, marked Revision.Pixels. An image
+// already black there (a lossy one within the coding's noise) writes
+// nothing; one no template fits writes nothing and is noted by instance
+// with the detail pixels_no_template; one in a syntax no coder writes is
+// refused with the detail pixels_kept/<syntax> and left as it is. The header is not searched again: its values are the archived
+// file's own, which the check after passed when it was archived.
 //
 // # What is recorded
 //

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package search
 
 // Known reports whether keyword names an attribute the search tables hold.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package dirimport
 
 import (
@@ -20,8 +22,12 @@ type Supervisor struct {
 	mu       sync.Mutex
 	tenants  map[string]*tenantRun
 	inFlight int // units worked now, every tenant's
-	started  bool
-	stopped  bool
+	// denied says a tenant found every place taken since the last wake of
+	// all: the next place freed, by a unit that ended or by a claim that
+	// found nothing, wakes the tenants.
+	denied  bool
+	started bool
+	stopped bool
 	// reclaimed names the tenants whose units were reclaimed once, as the
 	// process started working each: kept here, not on the tenant's worker,
 	// so a tenant dropped from the list and back does not take back the
@@ -137,16 +143,39 @@ func (s *Supervisor) reserve(limit int) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.inFlight >= limit {
+		s.denied = true
 		return false
 	}
 	s.inFlight++
 	return true
 }
 
+// unreserve gives back a place a claim took and found no unit for. It wakes
+// the tenants only when one was refused a place meanwhile: a tenant that
+// finds nothing must not wake the others, or each would wake the rest
+// without end and an idle server would spin on claims.
+func (s *Supervisor) unreserve() {
+	s.mu.Lock()
+	s.inFlight--
+	denied := s.denied
+	s.mu.Unlock()
+	if denied {
+		s.wakeAll()
+	}
+}
+
 // release gives a place back and wakes every tenant, since a place is free.
 func (s *Supervisor) release() {
 	s.mu.Lock()
 	s.inFlight--
+	s.mu.Unlock()
+	s.wakeAll()
+}
+
+// wakeAll wakes every tenant and clears what was refused.
+func (s *Supervisor) wakeAll() {
+	s.mu.Lock()
+	s.denied = false
 	all := make([]*tenantRun, 0, len(s.tenants))
 	for _, t := range s.tenants {
 		all = append(all, t)
@@ -334,7 +363,7 @@ func (t *tenantRun) claimAll() bool {
 		w, err := p.ClaimWork(ctx, tenant.ImportWorkKind, "import-"+t.name, t.sup.cfg.Now(), Lease)
 		cancel()
 		if err != nil {
-			t.sup.release()
+			t.sup.unreserve()
 			if fault.KindOf(err) != fault.NotFound && t.sup.hard.Err() == nil {
 				t.log.Warn("imports: looking for work failed", "reason", fault.Message(err))
 			}

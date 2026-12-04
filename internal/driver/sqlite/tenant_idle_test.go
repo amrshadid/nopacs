@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package sqlite
 
 import (
@@ -97,6 +99,51 @@ func TestIdleConnectionsAreClosedAndOpenedAgain(t *testing.T) {
 	}
 	if _, err := s.Setting(ctx, "no.such.setting"); fault.KindOf(err) != fault.NotFound {
 		t.Fatalf("a prepared read after every connection was closed: %v, want NotFound", err)
+	}
+}
+
+// TestPingLeavesAClosedWriteConnectionClosed guards the files a quiet
+// tenant holds: the registry pings every open tenant more often than the
+// idle time, and a ping that opened the write pool's connection again would
+// keep it, and its two files, open for as long as the tenant is served. A
+// ping of a store whose write connection was let go opens only a read
+// connection; one whose write connection is open still reaches it; and the
+// next write opens its connection again.
+func TestPingLeavesAClosedWriteConnectionClosed(t *testing.T) {
+	ctx := context.Background()
+	const idle = 100 * time.Millisecond
+	s, err := OpenTenantIdle(ctx, filepath.Join(t.TempDir(), "tenant.db"), "t1", idle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	if err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Ping(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := s.p.write.Stats().OpenConnections; n != 1 {
+		t.Fatalf("%d write connections open after a write and a ping, want 1", n)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for s.p.read.Stats().OpenConnections > 0 || s.p.write.Stats().OpenConnections > 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("the connections were not closed once idle")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if err := s.Ping(ctx); err != nil {
+		t.Fatalf("a ping of a store with no connection open: %v", err)
+	}
+	if r, w := s.p.read.Stats().OpenConnections, s.p.write.Stats().OpenConnections; r != 1 || w != 0 {
+		t.Fatalf("after a ping of a quiet store: %d read and %d write connections open, want 1 and 0", r, w)
+	}
+	if err := s.Migrate(ctx); err != nil {
+		t.Fatalf("a write after the ping: %v", err)
+	}
+	if n := s.p.write.Stats().OpenConnections; n != 1 {
+		t.Fatalf("%d write connections open after a write, want 1", n)
 	}
 }
 

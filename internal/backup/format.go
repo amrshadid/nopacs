@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package backup
 
 import (
@@ -14,6 +16,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/amrshadid/nopacs/internal/auditseal"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/snapshot"
 )
@@ -60,6 +63,11 @@ type Header struct {
 	Time         time.Time `json:"time"`
 	KeyVersion   int64     `json:"key_version"`
 	Sections     int       `json:"sections"`
+	// Audit is, in a tenant's export only, what the exporting installation
+	// found of the tenant's audit log when it verified it whole before the
+	// snapshot (auditseal.HandOffCheck). An import refuses an export
+	// without it.
+	Audit *auditseal.HandOff `json:"audit,omitempty"`
 }
 
 // SectionStart begins a section.
@@ -115,6 +123,13 @@ type FooterSection struct {
 type Footer struct {
 	Kind     string          `json:"kind"`
 	Sections []FooterSection `json:"sections"`
+	// Signature is, in a tenant's export only, the exporting
+	// installation's signature over the export's statement
+	// (exportStatement), with the audit key whose fingerprint the import
+	// checks: the transfer key, which anyone holding it can seal an edited
+	// file under, vouches for no row; this does. An import refuses an
+	// export without it.
+	Signature *auditseal.StatementSignature `json:"signature,omitempty"`
 }
 
 // tableLine is a table's line.
@@ -263,9 +278,10 @@ func (pw *writer) end(p Point) (FooterSection, error) {
 	return f, nil
 }
 
-// footer writes the footer and flushes.
-func (pw *writer) footer() error {
-	if err := pw.line(Footer{Kind: kindFooter, Sections: pw.done}); err != nil {
+// footer writes the footer, with the export's signature when sig is not
+// nil, and flushes.
+func (pw *writer) footer(sig *auditseal.StatementSignature) error {
+	if err := pw.line(Footer{Kind: kindFooter, Sections: pw.done, Signature: sig}); err != nil {
 		return err
 	}
 	if err := pw.w.Flush(); err != nil {

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Check NoPACs' plain HTTP download of instances with curl and hashlib.
 
 The work is in nopacs_scripts.checks.download_curl; this file only starts it.

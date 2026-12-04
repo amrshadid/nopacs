@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package access
 
 import (
@@ -336,18 +338,18 @@ func (a *Access) failAfter(e master.AuditEntry, err error) error {
 		// broke, which the caller may read.
 		e.Outcome = master.OutcomeRefused
 		e.Reason = auditText(fault.Message(err), master.MaxAuditReasonLength)
-		a.enqueueRecord(a.store, e)
+		a.enqueueRecord(a.store, e, nil)
 		return fault.New(fault.Denied, fault.Message(err))
 	}
 	e.Outcome = master.OutcomeFailed
 	switch fault.KindOf(err) {
 	case fault.Invalid, fault.NotFound, fault.Conflict, fault.Precondition:
 		e.Reason = auditText(fault.Message(err), master.MaxAuditReasonLength)
-		a.enqueueRecord(a.store, e)
+		a.enqueueRecord(a.store, e, nil)
 		return err
 	}
 	e.Reason = auditText(reasonStoreFailure+": "+fault.KindOf(err).String(), master.MaxAuditReasonLength)
-	a.enqueueRecord(a.store, e)
+	a.enqueueRecord(a.store, e, nil)
 	return storeError(err)
 }
 
@@ -356,7 +358,7 @@ func (a *Access) failAfter(e master.AuditEntry, err error) error {
 // path; it is written with the next batch (see the package documentation
 // for what that means when the server is overwhelmed or killed).
 func (a *Access) appendRead(e master.AuditEntry) {
-	a.enqueueRecord(a.store, e)
+	a.enqueueRecord(a.store, e, nil)
 }
 
 // page returns a request's page with the contract's default and bounds
@@ -596,15 +598,35 @@ func (a *Access) ListKeysOnTenant(ctx context.Context, d Decision, tenantName st
 // oldest first, without their hashes, and the token of the next page. It
 // needs the installation's admin.
 func (a *Access) ListKeys(ctx context.Context, d Decision, p master.Page) ([]master.Key, string, error) {
-	entry, err := a.read(ctx, d, true, "", nil)
+	return a.ListKeysByPrefix(ctx, d, "", p)
+}
+
+// detailPrefix is the detail of a list of keys narrowed by the start of
+// their id.
+const detailPrefix = "prefix"
+
+// ListKeysByPrefix is ListKeys for the keys whose id begins with prefix;
+// an empty prefix is every key. A prefix that cannot begin a key id
+// (master.ValidateKeyPrefix) is Invalid, and the entry records it only
+// when it is valid, so a whole key typed into a picker's filter never
+// reaches the log.
+func (a *Access) ListKeysByPrefix(ctx context.Context, d Decision, prefix string, p master.Page) ([]master.Key, string, error) {
+	var details map[string]string
+	if prefix != "" {
+		details = map[string]string{detailPrefix: master.KeyObject(prefix)}
+	}
+	entry, err := a.read(ctx, d, true, "", details)
 	if err != nil {
 		return nil, "", err
+	}
+	if err := master.ValidateKeyPrefix(prefix); err != nil {
+		return nil, "", a.failAfter(entry, err)
 	}
 	p, err = page(p)
 	if err != nil {
 		return nil, "", a.failAfter(entry, err)
 	}
-	keys, next, err := a.store.ListKeys(ctx, p)
+	keys, next, err := a.store.ListKeysByPrefix(ctx, prefix, p)
 	if err != nil {
 		return nil, "", a.failAfter(entry, err)
 	}

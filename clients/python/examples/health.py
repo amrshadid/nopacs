@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Say whether a server is up, before anything that needs a key.
 
 Asks the server's health service, which needs no key and is sent none, and

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package output
 
 import (
@@ -28,7 +30,11 @@ func QuotaPurge(q *v1.TenantQuota) string {
 	if q.GetPurgeInstances() == 0 && q.GetPurgeBytes() == 0 {
 		return ""
 	}
-	return Human(q.GetPurgeBytes()) + " in " + strconv.FormatInt(q.GetPurgeInstances(), 10) + " files awaiting purge"
+	files := " files"
+	if q.GetPurgeInstances() == 1 {
+		files = " file"
+	}
+	return Human(q.GetPurgeBytes()) + " in " + strconv.FormatInt(q.GetPurgeInstances(), 10) + files + " awaiting purge"
 }
 
 // QuotaWarning words the warning a tenant's quota stands under, or "" when

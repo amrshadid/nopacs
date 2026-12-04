@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Check NoPACs' catalog answers against pydicom.
 
 The work is in nopacs_scripts.checks.catalog_pydicom; this file only starts it.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package recall is the recall worker: it asks the stores of archive-tier
 // storages to bring cold objects back, and polls each until it reads.
 //

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The proof of importing a directory, from outside the binary.
 
 It builds and runs the real program, sets it up with its own command line, and
@@ -209,6 +210,9 @@ class Proof(Reporting, Programs):
         self.m("init")
         self.serve()
         self.m("setting", "set", "storage.directory-roots", "fast=" + self.roots)
+        # The default reserve (10% free) would stop the receivers on a disk that
+        # is nearly full, which says nothing about what is proved here.
+        self.m("setting", "set", "storage.reserve", "1%,1GiB")
         self.m("setting", "set", "import.roots", "old=" + self.tree)
         for name, as_received in tenants:
             self.tenant(name, as_received)

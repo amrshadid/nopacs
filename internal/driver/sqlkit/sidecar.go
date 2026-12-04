@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package sqlkit
 
 import (
@@ -138,14 +140,17 @@ func (k Sending) ForgetSidecar(ctx context.Context, seriesUID, storage string) (
 	err := k.Host.Write(ctx, "the series' metadata digest cannot be dropped", func(tx SendingTx) error {
 		dropped = false
 		// The writer puts its file after this answers: refused while a
-		// replace or relabel of the series is prepared, it puts nothing, and
-		// tries again once the publish (which keeps the digest of the file
-		// it wrote) or the abandon has ended the correction.
-		if busy, err := exists(ctx, tx, preparedRewritesSQL, seriesUID); err != nil || busy {
-			if err != nil {
-				return err
+		// replace or relabel of the series is prepared, or a purge is
+		// rewriting its files, it puts nothing, and tries again once the
+		// publish or the purge's end (which keeps the digest of the file it
+		// wrote) or the abandon has ended the correction.
+		for _, q := range []string{preparedRewritesSQL, purgeRewritesSQL} {
+			if busy, err := exists(ctx, tx, q, seriesUID); err != nil || busy {
+				if err != nil {
+					return err
+				}
+				return fault.New(fault.Unavailable, "a correction of the series is under way; its metadata file is rewritten after it")
 			}
-			return fault.New(fault.Unavailable, "a correction of the series is under way; its metadata file is rewritten after it")
 		}
 		n, err := tx.Exec(ctx, `DELETE FROM series_sidecars WHERE series_uid = ?
 			AND EXISTS (SELECT 1 FROM series WHERE series_uid = ? AND storage = ?)`, seriesUID, seriesUID, storage)
@@ -160,6 +165,22 @@ func (k Sending) ForgetSidecar(ctx context.Context, seriesUID, storage string) (
 
 // RecordSidecarRewritten implements tenant.SidecarRewrites.
 func (k Sending) RecordSidecarRewritten(ctx context.Context, seriesUID, storage string, sidecar tenant.SHA256, now time.Time) (bool, error) {
+	return k.recordSidecar(ctx, seriesUID, storage, sidecar, tenant.SHA256{}, tenant.SHA256{}, now)
+}
+
+// RecordSidecarResealed implements tenant.SidecarRewrites.
+func (k Sending) RecordSidecarResealed(ctx context.Context, seriesUID, storage string, sidecar, was, manifest tenant.SHA256,
+	now time.Time) (bool, error) {
+	if was.IsZero() || manifest.IsZero() {
+		return false, fault.New(fault.Invalid, "a manifest written again beside its metadata file has a digest, and so had the one it replaced")
+	}
+	return k.recordSidecar(ctx, seriesUID, storage, sidecar, was, manifest, now)
+}
+
+// recordSidecar records the metadata file of digest sidecar and, when
+// manifest is not zero, the manifest written again beside it in place of
+// the one of digest was (RecordSidecarRewritten, RecordSidecarResealed).
+func (k Sending) recordSidecar(ctx context.Context, seriesUID, storage string, sidecar, was, manifest tenant.SHA256, now time.Time) (bool, error) {
 	if err := tenant.ValidateSeriesUID(seriesUID); err != nil {
 		return false, err
 	}
@@ -176,13 +197,13 @@ func (k Sending) RecordSidecarRewritten(ctx context.Context, seriesUID, storage 
 	err := k.Host.Write(ctx, "the series' metadata digest cannot be recorded", func(tx SendingTx) error {
 		recorded = false
 		var on string
-		var manifest []byte
+		var current []byte
 		// Read under the lock a commit of the series takes, so the manifest
 		// digest the metadata file is kept with is the one a commit
 		// running beside this left.
 		found, err := tx.QueryRow(ctx, `SELECT storage, manifest_sha256 FROM series WHERE series_uid = ?`+k.D.Lock, []any{seriesUID},
-			&on, &manifest)
-		if err != nil || !found || on != storage || len(manifest) == 0 {
+			&on, &current)
+		if err != nil || !found || on != storage || len(current) == 0 {
 			return err
 		}
 		// A purge rewriting the series' files puts its own metadata file on
@@ -196,7 +217,19 @@ func (k Sending) RecordSidecarRewritten(ctx context.Context, seriesUID, storage 
 		if busy, err := exists(ctx, tx, preparedRewritesSQL, seriesUID); err != nil || busy {
 			return err
 		}
-		if err := SetSidecarInTx(ctx, tx, seriesUID, ToSHA256(manifest), sidecar); err != nil {
+		kept := ToSHA256(current)
+		if !manifest.IsZero() {
+			// The manifest the writer read and checked is the catalog's
+			// still: a commit between would have changed it.
+			if kept != was {
+				return nil
+			}
+			if _, err := tx.Exec(ctx, `UPDATE series SET manifest_sha256 = ? WHERE series_uid = ?`, manifest[:], seriesUID); err != nil {
+				return err
+			}
+			kept = manifest
+		}
+		if err := SetSidecarInTx(ctx, tx, seriesUID, kept, sidecar); err != nil {
 			return err
 		}
 		recorded = true

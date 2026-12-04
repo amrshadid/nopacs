@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package repair is the repair job (kind tenant.JobRepair): it puts back on
 // a primary storage the objects scrubs found missing or damaged there, each
 // read from a replica in step for the object's series.

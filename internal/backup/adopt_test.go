@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package backup
 
 import (
@@ -54,9 +56,11 @@ func (r *rig) engineOver(store tenant.Corrections) *correct.Engine {
 }
 
 // beforeCommit is the tenant's database with a step run before each
-// correction's publish, or in its place when the step fails.
+// correction's publish, or in its place when the step fails. It is the
+// whole database otherwise, so a correction reads the series it rewrites
+// and the tenant's keys from it as it does from the database itself.
 type beforeCommit struct {
-	tenant.Corrections
+	tenant.Pipeline
 	step func() error
 }
 
@@ -65,7 +69,7 @@ func (b beforeCommit) CommitCorrection(ctx context.Context, cc tenant.Correction
 	if err := b.step(); err != nil {
 		return tenant.Correction{}, err
 	}
-	return b.Corrections.CommitCorrection(ctx, cc)
+	return b.Pipeline.CommitCorrection(ctx, cc)
 }
 
 // TestRestoreReadsEachDeleteRecordAsItSays guards the one rule by which a
@@ -90,7 +94,7 @@ func TestRestoreReadsEachDeleteRecordAsItSays(t *testing.T) {
 		if _, err := e.Undo(r.ctx, undone.ID, "deleted by mistake", r.audit(), nil); err != nil {
 			t.Fatal(err)
 		}
-		failing := r.engineOver(beforeCommit{Corrections: r.p, step: func() error { return fault.New(fault.Unavailable, "the database stopped") }})
+		failing := r.engineOver(beforeCommit{Pipeline: r.p, step: func() error { return fault.New(fault.Unavailable, "the database stopped") }})
 		target := tenant.CorrectionTarget{Patient: all[2]}
 		p, err := r.p.PreviewDelete(r.ctx, target, time.Now())
 		if err != nil {
@@ -235,7 +239,7 @@ func TestRestoreMovesAReplaceCommittedAfterItsBackup(t *testing.T) {
 		r.archive(studyFiles...)
 		req, key := r.replaceRequest()
 		var path string
-		e := r.engineOver(beforeCommit{Corrections: r.p, step: func() error {
+		e := r.engineOver(beforeCommit{Pipeline: r.p, step: func() error {
 			path, _ = r.backup()
 			return nil
 		}})

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package server is the process that serves the API: it listens, puts every
 // request through one checked path, hides secrets in what it logs, bounds
 // what a request may cost, and stops cleanly. It holds no business logic:

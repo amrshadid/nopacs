@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package main
 
 import (
@@ -20,7 +22,7 @@ var kindMeanings = map[fault.Kind]string{
 	fault.NotFound:        "The thing named does not exist, among the things the caller may see.",
 	fault.Conflict:        "The change would collide with what exists, such as a second tenant with the same name.",
 	fault.Unavailable:     "A database or a storage the request needs does not answer, or a tenant is not ready. Sending it again later may succeed.",
-	fault.Precondition:    "What the request names is in a state that forbids the change: a storage that still holds files, a port the installation has not allotted. It fails again until that state changes.",
+	fault.Precondition:    "What the request names is in a state that forbids the change: a storage that still holds files, a port the installation has not allotted, a tenant's database location that already holds a database. It fails again until that state changes.",
 	fault.OutOfRange:      "A position that can no longer be answered, such as an event cursor older than the oldest event kept. Start over from a status.",
 	fault.Exhausted:       "A bound of the server is reached: a message over the size limit, too many streams or reads open. Send less, or later.",
 	fault.DataLoss:        "Archived data is missing or damaged: a file gone from its storage, or bytes that do not match the SHA-256 recorded when they were archived. The message names the series to mend.",
@@ -38,9 +40,9 @@ var reasonMeanings = map[string]string{
 	fault.ReasonNotDue:               "A retention disposal that chooses a study not due under its rule now; the message names the study.",
 	fault.ReasonRelabeled:            "A patient, study or series asked for by a label a relabel moved, asked by a caller who may read the tenant's corrections.",
 	fault.ReasonMerged:               "A patient asked for by the stable id of a patient a merge absorbed; into_id is the id of the patient that holds its data now.",
-	fault.ReasonTenantRestoring:      "The tenant is being reconciled after a restore; retry with a backoff.",
 	fault.ReasonStaleETag:            "An update that named an etag the resource no longer has: another change came between the read and the write. Read the resource again and make the change on what it holds now.",
 	fault.ReasonIdempotencyKeyReused: "A create whose idempotency key the same caller gave the same method with another request within the last day; answering the first request's result would tell the caller a request was made that was not. Send the request with a key of its own.",
+	fault.ReasonTenantDataLeft:       "A tenant's creation or import over data already there: its database location holds a tenant's database, or its incoming area or TLS directory holds files, left by a removed tenant of the same name or used by another. The message names the place; move a removed tenant's data aside to keep it, then try again.",
 	fault.ReasonNotOnline:            "The storage holds the object in a tier it cannot read at once, and no copy in step on another storage is online. A retry delay comes only while a recall runs.",
 	fault.ReasonStorageSwitching:     "A write to a storage being switched to its replica waits for the swap; it carries a retry delay.",
 	fault.ReasonCursorExpired:        "An event cursor before the oldest event kept; start over from a status.",
@@ -124,5 +126,6 @@ func renderErrors(string) (string, error) {
 		}
 		fmt.Fprintf(&b, "| `%s` | %s | `%s` | %s | %s |\n", c.Reason, c.Kind, codes.General(codes.Code(c.Kind)), meta, cell(meaning))
 	}
+	b.WriteString(renderExitStatuses())
 	return b.String(), nil
 }

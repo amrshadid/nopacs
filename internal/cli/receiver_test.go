@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli_test
 
 import (
@@ -28,9 +30,9 @@ func TestReceiverCommands(t *testing.T) {
 
 	r.must("receiver", "add", "lab1", "closed", "--storage", "main", "--port", "11113", "--aet", "CLOSED")
 	expect(t, r.run("receiver", "list", "lab1"), 0,
-		"NAME      PORT   AET     STORAGE  HEALTH\n"+
-			"closed    11113  CLOSED  main     down (disabled)\n"+
-			"scanner1  11112  NOPACS  main     up\n", "")
+		"NAME      TYPE   PORT   AET     STORAGE  PROFILE      HEALTH\n"+
+			"closed    dimse  11113  CLOSED  main     as received  down (disabled)\n"+
+			"scanner1  dimse  11112  NOPACS  main     as received  up\n", "")
 	if show := r.run("receiver", "show", "lab1", "closed"); !strings.Contains(show.stdout, "Admits:            nobody\n") || !strings.Contains(show.stdout, "Enabled:           no\n") {
 		t.Errorf("a receiver added with no caller admits nobody and is stopped:\n%s", show.stdout)
 	}
@@ -81,8 +83,8 @@ func TestReceiverSTOWCommands(t *testing.T) {
 		t.Errorf("set --no-keys:\n%+v", set)
 	}
 	expect(t, r.run("receiver", "list", "lab1"), 0,
-		"NAME  PORT  AET  STORAGE  HEALTH\n"+
-			"web   -     -    main     up\n", "")
+		"NAME  TYPE  PORT  AET  STORAGE  PROFILE      HEALTH\n"+
+			"web   stow  -     -    main     as received  up\n", "")
 }
 
 // TestReceiverSetNamesOnlyWhatChanges guards the mask a change sends: each
@@ -195,7 +197,7 @@ func TestReceiverErrorsKeepTheirExitCodes(t *testing.T) {
 	}
 	for _, c := range cases {
 		res := r.run(c.args...)
-		if res.code != c.code || res.stdout != "" || !strings.HasPrefix(res.stderr, c.line) || strings.Count(res.stderr, "\n") != 1 {
+		if res.code != c.code || res.stdout != "" || !strings.HasPrefix(res.stderr, c.line) || strings.Count(res.stderr, "\n") > 2 /* the error, and at most a line on how to find the thing */ {
 			t.Errorf("nopacs %s: %+v, want exit %d and a line starting %q", strings.Join(c.args[:2], " "), res, c.code, c.line)
 		}
 	}

@@ -47,11 +47,13 @@ nopacs receiver update lab1 scanner --qr-find --qr-move --qr-get \
 
 The block is refused, as a precondition, while one of the search attributes
 that serve the required keys is still being filled (`nopacs search
-attributes` shows them), and on a tenant that holds data archived as
-received, or has a receiver that archives as received, unless it carries
-`--qr-allow-identified`: a DIMSE caller has no key that could be masked. A
-block without it leaves every row archived as received out of every answer
-and every retrieve.
+attributes` shows them). On a tenant that holds data archived as received,
+or has a receiver that archives as received, a block without
+`--qr-allow-identified` is taken and leaves that data out of every answer and
+every retrieve: a C-FIND at the patient, study, series and image levels
+answers none of it, and a C-MOVE or C-GET sends none of it, since a DIMSE
+caller has no key that could be masked. A study or series that holds an
+instance archived as received is left out whole.
 
 ## Who may query
 
@@ -306,8 +308,10 @@ another syntax than their stored one (its `transcoded` detail).
   C-MOVE holding one sends every instance of that move as stored, or fails
   it, since which contexts its destination takes is not known before the
   instances are read.
-- **What cannot be decoded.** JPEG 2000 Part 2 (multi-component) and JPEG XL
-  are not decoded: such an instance, to a peer that does not accept its
+- **What cannot be decoded.** The video syntaxes (MPEG-2, MPEG-4 AVC/H.264,
+  HEVC/H.265), and a JPEG XL image that uses a coding feature the library refuses
+  (splines, blended or cropped frames, floating-point samples, the HLG transfer
+  function), are not decoded: such an instance, to a peer that does not accept its
   syntax, fails alone, listed with why. Retrieve it by C-MOVE to a node that
   accepts the stored syntax, or read it by DICOMweb.
 - A lossy instance (JPEG 2000 irreversible, JPEG baseline) decoded is the

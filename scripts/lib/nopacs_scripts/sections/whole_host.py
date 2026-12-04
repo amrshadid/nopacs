@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The groups of the proof of keeping the archive whole that lose the host:
 a restore onto a fresh data directory, measured; an event cursor from before
 a restore; and one writer per storage across a move of the tenant. Each
@@ -15,6 +16,7 @@ library.
            reclaim, and no read (TENANT_FENCED), its state still shown
 """
 
+import base64
 import hashlib
 import os
 import subprocess
@@ -184,6 +186,14 @@ def group_cursor(p):
 
 # ---- group: writer ----
 
+def key_fingerprint(pem):
+    """The fingerprint of a PEM public key as the import takes it: the
+    SHA-256, hex, of its DER (what openssl pkey -pubin -outform DER | sha256sum
+    gives)."""
+    body = "".join(x for x in pem.splitlines() if x and not x.startswith("-----"))
+    return hashlib.sha256(base64.b64decode(body)).hexdigest()
+
+
 def tenant_state(p, data=None):
     r = p.run("tenant", "show", "lab", "--json", data=data)
     return r.stdout if r.returncode == 0 else r.stderr
@@ -198,6 +208,8 @@ def group_writer(p):
     held_before = len(p.held())
     export, tkey = os.path.join(p.work, "lab.export"), os.path.join(p.work, "lab.transfer")
     p.m("tenant", "export", "lab", "--out", export, "--key-out", tkey)
+    # The operator learns A's audit key from A, not from the file.
+    a_key = key_fingerprint(p.m("audit", "public-key"))
     more = make_study(p.args.pydicom_corpus, os.path.join(p.work, "studies"), "After^Export", "AE-1", ["CT_small.dcm"])
     n, out = p.storescu(p.raw_port, more)
     code, _, body, _ = p.curl(instance_route(al))
@@ -216,7 +228,7 @@ def group_writer(p):
     p.serve(data=b_data)
     r = p.run("setting", "set", "storage.directory-roots", "fast=" + p.roots, data=b_data)
     p.stop()
-    r = p.run("tenant", "import", export, "--transfer-key", tkey, data=b_data)
+    r = p.run("tenant", "import", export, "--transfer-key", tkey, "--source-audit-key", a_key, data=b_data)
     p.result("11 B imports the tenant on the same storages", r.returncode == 0, "import exit %d: %s" % (r.returncode, " | ".join((r.stdout + r.stderr).strip().splitlines()[-3:])[:300]))
     p.serve(data=b_data)
     bkey = p.run("key", "create", "--holder", "installation b", "--no-expiry", data=b_data).stdout.splitlines()[0].strip()

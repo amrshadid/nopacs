@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """The viewer harness: a real web viewer reads the archive through DICOMweb.
 
 The work is in nopacs_scripts.sections.viewer; this file only starts it.

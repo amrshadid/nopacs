@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """A catalog read by the database's own library, as an outside check does:
 read only, so a proof cannot change what it judges."""
 

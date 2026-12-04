@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -89,7 +91,7 @@ func selectionNote(c *ctx, tenant string) []string {
 	if unknown > 0 {
 		line += " (" + plural(unknown, "reference") + " opened by name not counted)"
 	}
-	return []string{line, "A plan lists the archive and counts the files exactly: D shows it before anything is fetched."}
+	return []string{line, "A plan lists the archive and counts the files exactly: choose download to see it before anything is fetched."}
 }
 
 // selectionSet is the selection as a download's set.

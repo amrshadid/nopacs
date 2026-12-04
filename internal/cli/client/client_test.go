@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package client_test
 
 import (
@@ -284,6 +286,11 @@ func TestUnreachableSocket(t *testing.T) {
 	want := "cannot reach the server at " + client.SocketPath(dir)
 	if err == nil || !strings.Contains(err.Error(), want) || fault.KindOf(err) != fault.Unavailable {
 		t.Errorf("error %v (kind %v), want %q", err, fault.KindOf(err), want)
+	}
+	// The line says what to check: whether the server runs on this data
+	// directory, and the command that starts it.
+	if hint := "is nopacs-server serve running with this data directory? (nopacs-server serve --data-dir " + dir + ")"; err == nil || !strings.Contains(err.Error(), hint) {
+		t.Errorf("error %v lacks the hint %q", err, hint)
 	}
 }
 

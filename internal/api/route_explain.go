@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -13,6 +15,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/access"
 	"github.com/amrshadid/nopacs/internal/checkedread"
 	"github.com/amrshadid/nopacs/internal/core/label"
+	"github.com/amrshadid/nopacs/internal/deid/engine"
 	"github.com/amrshadid/nopacs/internal/deid/profile"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
@@ -314,10 +317,27 @@ func removedBy(ctx context.Context, p tenant.Pipeline, ref tenant.ProfileRef, ca
 	if err != nil {
 		return nil, err
 	}
-	expanded := v.Expanded()
-	prog, err := profile.Compile(expanded)
+	f, err := profileChanges(v.Expanded())
 	if err != nil {
 		return nil, fault.Wrap(fault.Internal, err, "the stored profile version "+ref.String()+" does not compile")
+	}
+	cache[ref] = f
+	return f, nil
+}
+
+// profileChanges is removedBy's judgment for one expanded profile. A field
+// no rule names is judged by the engine's own decision (engine.Decide), so
+// the two UID attributes the engine remaps with their twins when no rule
+// names them (PS3.15 E.1.1 item 5) are judged changed, as they are in a
+// file.
+func profileChanges(expanded *v1.ExpandedProfile) (func(query.Field) bool, error) {
+	prog, err := profile.Compile(expanded)
+	if err != nil {
+		return nil, err
+	}
+	dec, err := engine.NewDecider(expanded)
+	if err != nil {
+		return nil, err
 	}
 	rules := expanded.GetRules()
 	f := func(fd query.Field) bool {
@@ -345,9 +365,8 @@ func removedBy(ctx context.Context, p tenant.Pipeline, ref tenant.ProfileRef, ca
 		if len(matches) > 0 {
 			return false
 		}
-		return prog.Decide(loc, noFacts{}).Action.GetKeep() == nil
+		return engine.Decide(dec, loc, noFacts{}).Action.Kind != engine.ActKeep
 	}
-	cache[ref] = f
 	return f, nil
 }
 

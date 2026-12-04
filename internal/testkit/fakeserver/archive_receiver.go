@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package fakeserver
 
 import (
@@ -109,6 +111,7 @@ func (s *Server) answered(tenant string, r *v1.Receiver) *v1.Receiver {
 	if h, ok := s.arch.health[key(tenant, r.GetName())]; ok {
 		out.Health = h
 	}
+	out.RefusedLately = s.arch.refused[key(tenant, r.GetName())]
 	return out
 }
 

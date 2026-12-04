@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package send
 
 import (
@@ -178,8 +180,8 @@ func TestARetryAppliesTheRuleWhenItSends(t *testing.T) {
 		t.Fatal(err)
 	}
 	j := f.waitJob(s, retry.ID, 30*time.Second, ended)
-	if j.State != tenant.JobPartial || j.Counts.InstancesRefused != 2 || j.Counts.InstancesSent != 0 {
-		t.Errorf("a retry to the unmarked sender: %s %+v, want partial with both refused again", j.State, j.Counts)
+	if j.State != tenant.JobFailed || j.Reason != tenant.JobReasonAllRefused || j.Counts.InstancesRefused != 2 || j.Counts.InstancesSent != 0 {
+		t.Errorf("a retry to the unmarked sender: %s (%q) %+v, want failed, all refused, both refused again", j.State, j.Reason, j.Counts)
 	}
 	want := []string{asIs + " " + string(tenant.FailureAsReceived), risky + " " + string(tenant.FailurePixelRiskAccepted)}
 	sort.Strings(want)

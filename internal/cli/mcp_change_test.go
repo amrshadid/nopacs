@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli_test
 
 import (
@@ -214,7 +216,7 @@ func TestMCPChangesActExactlyAsShown(t *testing.T) {
 	}
 	// The token passed is the one sent: a stale one is the server's
 	// refusal, never a fresh preview acted on.
-	if res := r.run("correction", "delete", "lab1", "pat-01", "--reason", "r", "--confirm", "stale"); res.code != 5 || !strings.Contains(res.stderr, "does not match") {
+	if res := r.run("correction", "delete", "lab1", "pat-01", "--reason", "r", "--confirm", "stale"); res.code != 5 || !strings.Contains(res.stderr, "the target changed since the preview that gave this token; run it again") {
 		t.Errorf("a stale token: exit %d, %s", res.code, res.stderr)
 	}
 

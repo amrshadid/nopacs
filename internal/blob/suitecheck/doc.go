@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package suitecheck tests the storage contract suite itself: that a
 // correct in-memory driver passes package blobtest, and that a driver
 // breaking any one promise of blob.Store fails it. It holds no code but

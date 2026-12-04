@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package query is the condition language a receiver's routing and a
 // tenant's search share: one parser, one tree, and two ways to use it.
 //

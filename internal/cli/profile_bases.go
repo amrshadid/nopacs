@@ -1,7 +1,10 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 import (
 	"context"
+	"fmt"
 	"io"
 
 	"github.com/spf13/cobra"
@@ -44,7 +47,16 @@ With --json each base's whole document is written too.`,
 					}
 					rows = append(rows, []string{b.GetName(), yesNo(b.GetAvailable()), output.Clean(about)})
 				}
-				return output.Table(w, a.style(), []string{"NAME", "AVAILABLE", "WHAT IT DOES"}, rows)
+				if err := output.Table(w, a.style(), []string{"NAME", "AVAILABLE", "WHAT IT DOES"}, rows); err != nil {
+					return err
+				}
+				for _, b := range res.GetBases() {
+					if b.GetAvailable() {
+						_, err := fmt.Fprintf(w, "\nStart a profile from one: nopacs profile create <tenant> NAME --base %s\n", word(b.GetName()))
+						return err
+					}
+				}
+				return nil
 			})
 		}),
 	}

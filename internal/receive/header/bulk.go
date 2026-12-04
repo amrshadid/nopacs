@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package header
 
 import (
@@ -91,6 +93,9 @@ func ReadTransferSyntax(r io.ReaderAt, size int64) (string, error) {
 // The members are in the order of their tags, so the same header always
 // gives the same bytes.
 func (h *Header) DICOMJSONBulk(uri func(offset, length int64) string, omit bool) ([]byte, error) {
+	if err := h.whole(); err != nil {
+		return nil, err
+	}
 	m, err := h.file.GetDataset().ToDICOMJSON()
 	if err != nil {
 		// As DICOMJSON: go-dicom's text is not passed on.

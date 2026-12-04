@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Check NoPACs' search answers against a reference filter over the files.
 
 Input: the path of a JSON file

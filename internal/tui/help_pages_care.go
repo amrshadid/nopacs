@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 // pagesCare are the pages about looking after what the archive holds: how long
@@ -34,7 +36,7 @@ func pagesCare() map[topic]helpPage {
 			name: "holds",
 			what: []string{
 				"A hold stops disposal of the data it covers (a patient, a study, a series, or the whole tenant) for as long as it is active, whatever a retention rule says. Placing and releasing a hold both record a reason.",
-				"A hold is placed in steps: pick what it covers from the catalog and say why, then a summary counts what it covers from the catalog (counted by this program; the server counts again) and only then is the hold placed. Release is a key of the hold's own screen, which shows what it covers.",
+				"A hold is placed in steps: pick what it covers from the catalog and say why, then a summary shows what it covers (the series, instances and bytes the server counts now, placing nothing) and only then is the hold placed. Release is a key of the hold's own screen, which shows what it covers.",
 			},
 			keys: []keyHelp{
 				{"a", "place a hold (an admin): asks what it covers and why, then shows the summary"},
@@ -44,7 +46,7 @@ func pagesCare() map[topic]helpPage {
 			cmds: []keyHelp{
 				cmd("nopacs hold list <tenant>", "the holds"),
 				cmd("nopacs hold place <tenant> <patient>[/<study>] --reason TEXT", "place one"),
-				cmd("nopacs hold release <tenant> <id> --reason TEXT", "release one"),
+				cmd("nopacs hold release <tenant> <id> --reason TEXT --yes", "release one"),
 			},
 			more: "docs/use/retention.md",
 		},

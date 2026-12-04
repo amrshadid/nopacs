@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package servecmd
 
 import (
@@ -97,38 +99,35 @@ type tenantRetrieves struct {
 	st  tenantDB
 	log *slog.Logger
 
+	// wake rings when a job is made or resumed (tenantWork.WakeJobs).
+	wake *bell
+
 	mu      sync.Mutex
 	running map[string]bool
 	wg      sync.WaitGroup
 }
 
-// run works the retrieves every retrieveInterval until ctx ends, and waits
-// for the passes it started.
+// run works the retrieves every retrieveInterval while a job is not ended,
+// less often while none is (idleLoop), until ctx ends, and waits for the
+// passes it started.
 func (t *tenantRetrieves) run(ctx context.Context) {
 	defer t.wg.Wait()
-	tick := time.NewTicker(retrieveInterval)
-	defer tick.Stop()
-	for {
-		if err := t.once(ctx); err != nil && ctx.Err() == nil {
-			t.log.Warn("retrieves: a pass could not finish; it goes on at the next", "kind", fault.KindOf(err).String(), "reason", fault.Message(err))
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-tick.C:
-		}
-	}
+	idleLoop{first: retrieveInterval, max: maxJobPoll, wake: t.wake}.run(ctx, t.once, func(err error) {
+		t.log.Warn("retrieves: a pass could not finish; it goes on at the next", "kind", fault.KindOf(err).String(), "reason", fault.Message(err))
+	})
 }
 
-// once starts a pass of every retrieve job not ended that no pass runs.
-func (t *tenantRetrieves) once(ctx context.Context) error {
+// once starts a pass of every retrieve job not ended that no pass runs, and
+// reports whether a job was not ended. Until the server has handed the
+// retrieves what they use, it reports one, so the loop looks again soon.
+func (t *tenantRetrieves) once(ctx context.Context) (bool, error) {
 	deps := t.w.retrieves.Load()
 	if deps == nil {
-		return nil
+		return true, nil
 	}
 	ids, err := t.st.RetrieveJobsNotEnded(ctx)
 	if err != nil {
-		return err
+		return false, err
 	}
 	for _, id := range ids {
 		t.mu.Lock()
@@ -155,7 +154,7 @@ func (t *tenantRetrieves) once(ctx context.Context) error {
 			}
 		}()
 	}
-	return nil
+	return len(ids) > 0, nil
 }
 
 // StartRetrieveStudy asks the fence, then starts the study: a tenant

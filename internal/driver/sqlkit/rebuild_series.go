@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package sqlkit
 
 import (
@@ -281,14 +283,16 @@ func (k Rebuild) shadowPatient(ctx context.Context, tx SendingTx, p string, s *t
 // shadowStudy finds or makes the series' study in the shadow, under
 // its patient, refusing a study of another patient, label or storage.
 // A study's receiver and route are those of the reception that made it
-// in the catalog in use, the first to commit into it; of its series, the
-// one created first was that commit's (a series' created time is its first
-// commit's), so the shadow's study takes the receiver and route of the
+// in the catalog in use, the first to commit into it, and every series'
+// metadata names them as its study's: a commit that meets the study already
+// made writes them from the catalog, and one that made its metadata before
+// another commit made the study is refused (tenant.ErrCatalogIDsMoved) and
+// writes it again from the catalog. So whichever series' metadata the shadow
+// takes them from, they are the catalog's, even when a series held earlier
+// committed after the study was made; the shadow's study takes those of the
 // series of the earliest created time met so far, its created time the mark
 // (finishShadow sets it again from the series). Two series created in the
-// same microsecond keep the first written; and a reception whose commit
-// began earlier but ended later than another's gives the catalog the other
-// one's receiver, which the compare then counts as a study changed.
+// same microsecond keep the first written.
 func (k Rebuild) shadowStudy(ctx context.Context, tx SendingTx, p string, s *tenant.RebuiltSeries, patient shadowRow) (shadowRow, error) {
 	var row shadowRow
 	patientID := patient.id

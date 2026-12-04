@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -79,7 +81,7 @@ func TestRuleIsSavedOnlyAfterItsPreview(t *testing.T) {
 		r.expect("Retention of t000")
 		ruleToPreview(r, "seven-years", "7y", "10y", true)
 		r.expect("Create a retention rule", "what it would make due", "Due now after the change", "2 studies")
-		r.expectWhole("seven-years", "7y", "10y", "delete", "s save the rule", "x cancel, saving nothing")
+		r.expectWhole("seven-years", "7y", "10y", "delete", "save the rule", "cancel, saving nothing")
 		req, _ := r.fake.LastRequest("/nopacs.v1.RetentionService/CreateRetentionRule").(*v1.CreateRetentionRuleRequest)
 		if !req.GetValidateOnly() || req.GetRule().GetName() != "seven-years" {
 			t.Fatalf("the check was not a validate-only create of the rule: %v", req)

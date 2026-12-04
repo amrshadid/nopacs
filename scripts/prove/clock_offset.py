@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Move the time of a NoPACs server built for testing (the build tag clock).
 
 The work is in nopacs_scripts.tools.clock_offset; this file only starts it.

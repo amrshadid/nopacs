@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package scrub runs every tenant's scrub jobs: it reads every stored object
 // of a storage again and compares it with what the catalog, the series'
 // manifest and its sidecar say it holds, and makes a scrub of each storage

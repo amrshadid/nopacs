@@ -1,7 +1,11 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package stow
 
 import (
 	"encoding/json"
+	"maps"
+	"slices"
 
 	"github.com/amrshadid/go-dicom/dataelem"
 	"github.com/amrshadid/go-dicom/dataset"
@@ -20,11 +24,17 @@ var (
 	tagRefSOPInstance = tag.New(0x0008, 0x1155)
 )
 
+// maxUnlistedItems bounds the items of the Failed SOP Sequence for parts with
+// no readable UIDs: a request of thousands of unreadable parts would
+// otherwise be answered with thousands of identical empty items. The
+// warning header and the audit note carry the full count.
+const maxUnlistedItems = 100
+
 // answer returns the DICOM JSON (PS3.18 F.2) of a request's answer, written
 // by go-dicom: the Referenced SOP Sequence (0008,1199), each stored
 // instance with its Retrieve URL, the WADO-RS URL of the instance (PS3.18
-// 10.4.1); the Failed SOP Sequence (0008,1198), each refused part that has
-// UIDs to list with its Failure Reason; and the study's Retrieve URL when
+// 10.4.1); the Failed SOP Sequence (0008,1198), each refused part with its Failure Reason (a part with no readable UIDs has
+// empty ones); and the study's Retrieve URL when
 // what was stored is of one study, or of the study the request named.
 // Without retrieve, no Retrieve URL is given, neither an instance's nor the
 // study's: a Retrieve URL says where an instance is retrieved by the UIDs
@@ -32,7 +42,7 @@ var (
 // UIDs is not retrieved by the ones the sender sent; a URL by the remapped
 // ones would hand the sender the mapping. The answer then lists each
 // stored instance by its class and the SOP Instance UID the sender sent.
-func answer(base, studyUID string, outcomes []outcome, retrieve bool) ([]byte, error) {
+func answer(base, studyUID string, outcomes []outcome, unlisted map[uint16]int, retrieve bool) ([]byte, error) {
 	stored, failed := sequence.New(), sequence.New()
 	studyUIDs := map[string]bool{}
 	for _, o := range outcomes {
@@ -67,6 +77,28 @@ func answer(base, studyUID string, outcomes []outcome, retrieve bool) ([]byte, e
 		}
 		if err := stored.Append(item); err != nil {
 			return nil, err
+		}
+	}
+	// A refused part whose UIDs could not be read is still reported, with
+	// empty UIDs and its Failure Reason: a client must not be told "{}"
+	// when it was refused (PS3.18 10.5.3).
+	room := maxUnlistedItems
+	for _, r := range slices.Sorted(maps.Keys(unlisted)) {
+		for i := 0; i < unlisted[r] && room > 0; i++ {
+			room--
+			item := dataset.NewDataset()
+			if err := add(item, tagRefSOPClass, dataelem.UI, ""); err != nil {
+				return nil, err
+			}
+			if err := add(item, tagRefSOPInstance, dataelem.UI, ""); err != nil {
+				return nil, err
+			}
+			if err := add(item, tagFailureReason, dataelem.US, r); err != nil {
+				return nil, err
+			}
+			if err := failed.Append(item); err != nil {
+				return nil, err
+			}
 		}
 	}
 	ds := dataset.NewDataset()

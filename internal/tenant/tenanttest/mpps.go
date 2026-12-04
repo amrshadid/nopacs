@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tenanttest
 
 import (
@@ -190,5 +192,70 @@ func testMPPS(e *penv) {
 	e.wantKind("MPPS removed", err, fault.NotFound)
 	if _, err = e.p.MPPS(e.ctx, uidOf(4, 1)); err != nil {
 		e.Errorf("MPPS not yet due: %v", err)
+	}
+}
+
+// testMPPSGrouped guards the completion of an MPPS that names two studies:
+// each study's study_completed event carries that study's own counts (the
+// files archived in it, those held in quarantine as of it, and both added),
+// not the whole MPPS's; and an MPPS none of whose studies the catalog holds
+// (its only file quarantined, so the study never came) ends at its check with
+// no event, once, instead of failing every pass.
+func testMPPSGrouped(e *penv) {
+	e.createReceiver("wl", "store", 11136)
+	first, second, gone := uidOf(1, 43), uidOf(1, 44), uidOf(1, 46)
+	e.archiveStudy(studySpec{receiver: "wl", patient: "S43", study: "S43_CT1", studyUID: 43, at: 30, date: "20261201",
+		seriesList: []seriesSpec{{label: "1", modality: "CT", instances: 2}}})
+	e.archiveStudy(studySpec{receiver: "wl", patient: "S44", study: "S44_CT1", studyUID: 44, at: 31, date: "20261201",
+		seriesList: []seriesSpec{{label: "1", modality: "CT", instances: 1}}})
+	held := func(instance, study, series string, when int) {
+		e.Helper()
+		q := e.heldFile("wl", 10, when)
+		q.SOPInstanceUID, q.StudyUID, q.SeriesUID, q.SOPClassUID = instance, study, series, "1.2.840.10008.5.1.4.1.1.2"
+		_, err := e.p.HoldFiles(e.ctx, []tenant.QuarantinedFile{q}, nil)
+		e.ok("HoldFiles", err)
+	}
+	held(instanceOf(44, 0, 1), second, seriesOf(44, 0), 50)
+	held(instanceOf(46, 0, 0), gone, seriesOf(46, 0), 51)
+	grouped := mppsCreate("m3", uidOf(4, 3), first, tenant.MPPSInstance{SeriesUID: seriesOf(43, 0), SOPInstanceUID: instanceOf(43, 0, 0)},
+		tenant.MPPSInstance{SeriesUID: seriesOf(43, 0), SOPInstanceUID: instanceOf(43, 0, 1)},
+		tenant.MPPSInstance{SeriesUID: seriesOf(44, 0), SOPInstanceUID: instanceOf(44, 0, 0)},
+		tenant.MPPSInstance{SeriesUID: seriesOf(44, 0), SOPInstanceUID: instanceOf(44, 0, 1)})
+	grouped.Record.Studies = []string{first, second}
+	lost := mppsCreate("m4", uidOf(4, 4), gone, tenant.MPPSInstance{SeriesUID: seriesOf(46, 0), SOPInstanceUID: instanceOf(46, 0, 0)})
+	for _, c := range []tenant.MPPSCreate{grouped, lost} {
+		_, err := e.p.CreateMPPS(e.ctx, c, master.AuditEntry{})
+		e.ok("CreateMPPS", err)
+		_, err = e.p.SetMPPS(e.ctx, tenant.MPPSSet{UID: c.Record.UID, Status: tenant.MPPSCompleted, Now: at(60)}, master.AuditEntry{})
+		e.ok("SetMPPS completed", err)
+	}
+	n, err := e.p.CompleteMPPS(e.ctx, "wl", at(61))
+	e.ok("CompleteMPPS", err)
+	if n != 2 {
+		e.Errorf("completed %d, want both: the grouped one and the one with no study left", n)
+	}
+	if n, err = e.p.CompleteMPPS(e.ctx, "wl", at(100000)); err != nil || n != 0 {
+		e.Errorf("a later pass completed %d (%v), want 0: neither is owed", n, err)
+	}
+	events, ok := e.p.(tenant.Events)
+	if !ok {
+		return
+	}
+	page, err := events.ReadEvents(e.ctx, "", []tenant.EventType{tenant.EventStudyCompleted}, 100)
+	e.ok("ReadEvents", err)
+	got := map[string]tenant.StudyCompleted{}
+	for _, ev := range page.Events {
+		if p, ok := ev.Payload.(*tenant.StudyCompleted); ok {
+			got[p.StudyLabel] = *p
+		}
+	}
+	if len(got) != 2 || len(page.Events) != 2 {
+		e.Fatalf("the study_completed events are %+v, want one each for S43_CT1 and S44_CT1 and none for the study never archived", page.Events)
+	}
+	if p := got["S43_CT1"]; p.Expected != 2 || p.Archived != 2 || len(p.Quarantined) != 0 {
+		e.Errorf("the first study's event %+v, want 2 expected, 2 archived, none quarantined", p)
+	}
+	if p := got["S44_CT1"]; p.Expected != 2 || p.Archived != 1 || len(p.Quarantined) != 1 || p.Quarantined[0].Files != 1 {
+		e.Errorf("the second study's event %+v, want 2 expected, 1 archived, 1 quarantined", p)
 	}
 }

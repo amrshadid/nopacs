@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 import (
@@ -214,6 +216,8 @@ func countLabels(j *v1.Job) (sent, refused string) {
 		return "Deleted", "Failed"
 	case *v1.Job_DeleteBatch:
 		return "Deleted", "Skipped"
+	case *v1.Job_ImportJob:
+		return "Archived", "Refused"
 	case *v1.Job_SearchBackfill:
 		return "Filled", "Unreadable"
 	case *v1.Job_DeidCoverage:

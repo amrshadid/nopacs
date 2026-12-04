@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package profile
 
 import (
@@ -129,6 +131,8 @@ func DescribeNotes(e *v1.ExpandedProfile) []string {
 		out = append(out, "A hashed value is the keyed hash of the original under the tenant's naming key, the code a patient's label "+
 			"takes; a looked-up value is the code the tenant's table gives it. Neither can be reversed from the archive.")
 	}
+	out = append(out, "SOP Instance UID of Concatenation Source and Creator-Version UID, which no table row names, follow "+
+		"SOP Instance UID and Device UID when no rule names them.")
 	out = append(out, "An image at risk of burned-in text (Burned In Annotation YES, or absent on a modality or SOP class commonly "+
 		"drawn on) is held unless a pixel rule covers it.")
 	out = append(out, "Comment and application segments of JPEG, and comment segments of JPEG 2000 and HTJ2K, are removed from "+

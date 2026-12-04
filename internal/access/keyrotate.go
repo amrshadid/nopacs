@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package access
 
 import (
@@ -215,6 +217,7 @@ func (a *Access) RotateKey(ctx context.Context, d Decision, id string, overlap, 
 	}
 	old.Expires = master.RotatedExpiry(old.Expires, oldEnds)
 	old.Successor = stored.ID
-	a.raise(Event{Kind: EventKeyRotated, Time: now, KeyID: id, Address: entry.RemoteAddress, Until: old.Expires, Detail: stored.ID})
+	a.raise(Event{Kind: EventKeyRotated, Time: now, KeyID: id, Address: entry.RemoteAddress, Until: old.Expires, Detail: stored.ID,
+		AuditEntry: entry.ID})
 	return CreatedKey{Key: publicKey(stored), Secret: made}, publicKey(old), nil
 }

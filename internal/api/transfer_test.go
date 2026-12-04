@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -43,6 +45,47 @@ func (c *correctionArchive) addJobReceiver(t *testing.T, name string) {
 	if _, err := c.pipelineOf("lab2").CreateReceiver(context.Background(), tenant.Receiver{Name: name, Type: tenant.ReceiverJob, Enabled: true, Storage: "main",
 		QuietPeriod: 5 * time.Second, MaxOpenTime: time.Minute, MaxFileBytes: 1 << 30}, t0, entry, nil); err != nil {
 		t.Fatalf("CreateReceiver: %v", err)
+	}
+}
+
+// TestAJobReceiverIsIdleNotStarting guards the health of a receiver of
+// type job, which holds no listener: idle while enabled, in its own answer
+// and in the tenant's status, never starting for ever as one whose
+// listener is awaited; down and disabled once disabled.
+func TestAJobReceiverIsIdleNotStarting(t *testing.T) {
+	t.Parallel()
+	c := newCorrectionArchive(t)
+	c.addJobReceiver(t, "xfer")
+	get := func() *v1.ReceiverHealth {
+		t.Helper()
+		got := mustCall[*v1.GetReceiverResponse](t, "GetReceiver", call(c.as(local).receivers.GetReceiver, &v1.GetReceiverRequest{Tenant: "lab2", Name: "xfer"}))
+		return got.GetReceiver().GetHealth()
+	}
+	if h := get(); h.GetState() != v1.ReceiverState_RECEIVER_STATE_IDLE {
+		t.Errorf("an enabled job receiver: %v, want idle", h)
+	}
+	st, err := c.as(local).monitor.GetStatus(context.Background(), &v1.GetStatusRequest{Scope: tenantScope("lab2")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, ts := range st.GetTenants() {
+		for _, r := range ts.GetReceivers() {
+			if r.GetReceiver() == "xfer" {
+				found = true
+				if r.GetHealth().GetState() != v1.ReceiverState_RECEIVER_STATE_IDLE {
+					t.Errorf("the tenant's status: %v, want idle", r.GetHealth())
+				}
+			}
+		}
+	}
+	if !found {
+		t.Error("the tenant's status lists no job receiver")
+	}
+	mustCall[*v1.UpdateReceiverResponse](t, "disable", call(c.as(local).receivers.UpdateReceiver, &v1.UpdateReceiverRequest{Tenant: "lab2",
+		Receiver: &v1.Receiver{Name: "xfer", Enabled: false}, UpdateMask: mask("enabled")}))
+	if h := get(); h.GetState() != v1.ReceiverState_RECEIVER_STATE_DOWN || h.GetDownReason() != v1.ReceiverDownReason_RECEIVER_DOWN_REASON_DISABLED {
+		t.Errorf("a disabled job receiver: %v, want down, disabled", h)
 	}
 }
 

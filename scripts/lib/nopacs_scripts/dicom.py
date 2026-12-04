@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Small readings of DICOM files and DICOM JSON by pydicom, the outside tool
 every proof judges the archive with."""
 

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -360,7 +362,9 @@ func TestEveryHandledKeyIsDescribed(t *testing.T) {
 			}
 			probed++
 			top, asked := r.m.top().sid(), r.fake.Requests()
-			r.key(key)
+			// send, not key: the rig's letter translation on a tenant's screen
+			// would hide a letter that still does something there.
+			r.send(keyMsg(key))
 			if r.m.top().sid() == top && r.fake.Requests() == asked {
 				continue
 			}
@@ -378,4 +382,82 @@ func TestEveryHandledKeyIsDescribed(t *testing.T) {
 			t.Errorf("%q is named or does nothing now: remove it from the gaps (%s)", id, gap)
 		}
 	}
+}
+
+// nonSharedLetters are the letters TestOnlySharedLettersDoAnything probes:
+// every letter but the shared action set and the universal keys (q, j, k).
+func nonSharedLetters() []string {
+	var probe []string
+	for ch := 'a'; ch <= 'z'; ch++ {
+		for _, s := range []string{string(ch), strings.ToUpper(string(ch))} {
+			if !sharedLetters[s] && !strings.Contains("qjk", s) {
+				probe = append(probe, s)
+			}
+		}
+	}
+	return probe
+}
+
+// TestOnlySharedLettersDoAnything guards the arrows-and-enter rule across
+// every screen that takes no text: a letter outside the shared action set
+// (a add, e change, d remove, t test, u undo) and the universal keys (q, ?, /,
+// j and k) neither opens a screen nor makes a request, so every place is
+// reached by the arrows and enter, from the screen's action list or the menu
+// that tab opens. Each place is probed, and so is the screen enter opens from
+// it and the one each entry of its tab menu opens.
+func TestOnlySharedLettersDoAnything(t *testing.T) {
+	probe := nonSharedLetters()
+	probed := 0
+	// probeScreen opens a screen with the keys, and tries every letter on it.
+	probeScreen := func(name string, p Place, keys []string) {
+		open := func() *rig {
+			r := newRig(t, 120, 40, placeFixture)
+			r.exec(openPlace(r.m.c, p, argsFor(p)))
+			for _, k := range keys {
+				r.send(keyMsg(k))
+			}
+			return r
+		}
+		r := open()
+		if r.m.top().editing() {
+			return
+		}
+		for _, key := range probe {
+			probed++
+			top, asked := r.m.top().sid(), r.fake.Requests()
+			r.send(keyMsg(key))
+			if r.m.top().sid() == top && r.fake.Requests() == asked {
+				continue
+			}
+			t.Errorf("%s: the letter %s changes the place or asks the server", name, key)
+			r = open()
+		}
+	}
+	for _, p := range registry() {
+		probeScreen(p.ID, p, nil)
+		// The screen enter opens, and each entry of the tab menu.
+		r := newRig(t, 120, 40, placeFixture)
+		r.exec(openPlace(r.m.c, p, argsFor(p)))
+		if r.m.top().editing() {
+			continue
+		}
+		root := r.m.top().sid()
+		r.send(keyMsg("enter"))
+		if r.m.top().sid() != root {
+			probeScreen(p.ID+" > enter", p, []string{"enter"})
+		}
+		r = newRig(t, 120, 40, placeFixture)
+		r.exec(openPlace(r.m.c, p, argsFor(p)))
+		r.send(keyMsg("tab"))
+		if menu, ok := r.m.top().(rowMenu); ok {
+			for i := range menu.acts {
+				keys := []string{"tab"}
+				for range i {
+					keys = append(keys, "down")
+				}
+				probeScreen(p.ID+" > tab "+menu.acts[i].help, p, append(keys, "enter"))
+			}
+		}
+	}
+	t.Logf("%d letters probed", probed)
 }

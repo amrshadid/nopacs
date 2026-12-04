@@ -1,6 +1,11 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package fakeserver
 
 import (
+	"strconv"
+	"unicode/utf8"
+
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/tenant"
@@ -78,6 +83,10 @@ func checkSeriesFilter(req *v1.ListSeriesRequest) error {
 	order, err := filterOrder(req.GetOrder())
 	if err != nil {
 		return err
+	}
+	if utf8.RuneCountInString(req.GetSeriesDescriptionPrefix()) > tenant.MaxSeriesDescriptionLength {
+		return fault.New(fault.Invalid, "series_description_prefix: a series description prefix is at most "+
+			strconv.Itoa(tenant.MaxSeriesDescriptionLength)+" characters, folding makes it longer")
 	}
 	f := tenant.SeriesFilter{
 		PatientLabel: req.GetPatientLabel(), StudyLabel: req.GetStudyLabel(), LabelPrefix: req.GetLabelPrefix(),

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Dump a tenant's catalog from its database into one canonical JSON, so two
 catalogs (the live one and one rebuilt from the storages) are compared with
 `diff`.

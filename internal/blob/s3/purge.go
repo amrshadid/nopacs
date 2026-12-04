@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package s3
 
 import (
@@ -85,8 +87,20 @@ func (s *Store) PurgeExpected(ctx context.Context) (blob.Disposition, string) {
 }
 
 // Purge removes key and says what the bucket did; see blob.Store and the
-// comment above.
+// comment above. Older versions are kept or removed as the store's
+// KeepVersions says.
 func (s *Store) Purge(ctx context.Context, key string) ([]blob.Removal, error) {
+	return s.PurgeChosen(ctx, key, !s.set.keepOlder)
+}
+
+// PurgesVersions implements blob.VersionChooser: whether a Purge removes
+// every version of a key on a versioned bucket (KeepVersions off).
+func (s *Store) PurgesVersions() bool { return !s.set.keepOlder }
+
+// PurgeChosen implements blob.VersionChooser: Purge, with every version of
+// key removed on a versioned bucket when versions is true, and the older
+// ones kept behind a delete marker when it is false.
+func (s *Store) PurgeChosen(ctx context.Context, key string, versions bool) ([]blob.Removal, error) {
 	if err := s.beginWrite(ctx, "the purge"); err != nil {
 		return nil, err
 	}
@@ -97,7 +111,7 @@ func (s *Store) Purge(ctx context.Context, key string) ([]blob.Removal, error) {
 		return nil, nil
 	}
 	versioning, known, lock := s.bucketState(ctx)
-	if known && versioning != "" && !s.set.keepOlder {
+	if known && versioning != "" && versions {
 		return s.purgeVersions(ctx, key, lock)
 	}
 	if _, err := s.Stat(ctx, key); err != nil {
@@ -151,6 +165,13 @@ func (s *Store) purgeAbsent(ctx context.Context, key, versioning string, known b
 // answers hidden for what it keeps; one whose versioning cannot be read
 // answers unknown.
 func (s *Store) PurgeOlder(ctx context.Context, key string) ([]blob.Removal, error) {
+	return s.PurgeOlderChosen(ctx, key, !s.set.keepOlder)
+}
+
+// PurgeOlderChosen implements blob.VersionChooser: PurgeOlder, with the
+// older versions deleted when all is true and kept (hidden) when it is
+// false.
+func (s *Store) PurgeOlderChosen(ctx context.Context, key string, all bool) ([]blob.Removal, error) {
 	if err := s.beginWrite(ctx, "the purge"); err != nil {
 		return nil, err
 	}
@@ -183,7 +204,7 @@ func (s *Store) PurgeOlder(ctx context.Context, key string) ([]blob.Removal, err
 	if len(older) == 0 {
 		return nil, nil
 	}
-	if s.set.keepOlder {
+	if !all {
 		return []blob.Removal{{Disposition: blob.Hidden}}, nil
 	}
 	out := make([]blob.Removal, 0, len(older))

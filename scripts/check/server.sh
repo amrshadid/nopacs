@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
 # The server checked by three clients that are not NoPACs: curl (JSON over
 # HTTP/1.1), grpcurl (gRPC, Go) and Python's grpcio (gRPC, C core), over TLS
 # on loopback and over the local socket, against two real server processes:

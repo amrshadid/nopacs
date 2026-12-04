@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package check
 
 import (
@@ -126,9 +128,17 @@ func (s *searcher) walk(elements []*attributes.DataElementValue, inherited []str
 		// searched in holds the file when the profile has lists, fail
 		// closed (listsUnsearchable).
 		s.listsOff = listsSkipped(e, mime)
-		if len(s.set.lists) > 0 && listsUnsearchable(e, mime) {
-			s.listFound = true
-			s.fs.add(Finding{Path: path, Kind: KindListUnsearchable})
+		if len(s.set.lists) > 0 {
+			unsearchable := listsUnsearchable(e, mime)
+			if !unsearchable {
+				if unsearchable, err = s.textUnsearchable(e, mime); err != nil {
+					return err
+				}
+			}
+			if unsearchable {
+				s.listFound = true
+				s.fs.add(Finding{Path: path, Kind: KindListUnsearchable})
+			}
 		}
 		switch {
 		case dataelem.IsTextVR(dataelem.VR(e.VR)):

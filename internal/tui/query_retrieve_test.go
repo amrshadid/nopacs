@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -213,7 +215,7 @@ func TestRetrieveReportShowsEachStudy(t *testing.T) {
 		}
 		id := js.ref.(*v1.Job).GetId()
 		addReport(r, id)
-		r.expectWhole("R report")
+		r.expectWhole("report")
 		r.key("R")
 		r.expect("Report of retrieve "+id+"  [3 rows]", "$ nopacs job report lab1 "+id, "STATE", "● done", "● differs", "● failed", "pat-aaa/stu-bbb", "job "+id+" is queued")
 		if w >= 100 {
@@ -248,7 +250,7 @@ func TestRetrieveJobOfTheJobsListOffersTheReport(t *testing.T) {
 	r.key("w")
 	r.expect("Jobs of lab1", "retrieve pacs-lab", "1 study")
 	r.key("enter")
-	r.expectWhole("retrieve studies from", "R report")
+	r.expectWhole("retrieve studies from", "report")
 }
 
 // TestSeriesQueryHasNoMarksToPullIn guards that only studies are pulled in: a

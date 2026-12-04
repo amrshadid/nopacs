@@ -1,8 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
 """Radiation therapy objects and segmentations: a structure set (with and
 without a file meta group), a plan, a dose grid of 32-bit samples, and two
 segmentations whose references to the images must be remapped with them."""
 
-from nopacs_scripts.sections.kinds_common import ARCHIVED, Kind, label, stored
+from nopacs_scripts.sections.kinds_common import ARCHIVED, Kind, held, label, stored
 from nopacs_scripts.sections.kinds_images import CT2
 from nopacs_scripts.sections import kinds_own as own
 
@@ -39,7 +40,14 @@ def own_nometa(p, k):
 KINDS = [
     Kind("rtstruct-bare", ["public:rtstruct-nometa"], frames="none", own=own_nometa, note="no file meta group"),
     Kind("rtstruct", ["public:rtstruct"], frames="none"),
-    Kind("rtplan", ["public:rtplan"], frames="none"),
+    # Held at basic, rightly: the Institution Name of its beam (in the Beam
+    # Sequence), which the basic profile removes, is "Here", and its top
+    # level's Manufacturer, which it keeps, is
+    # "Manufacturer name here". An institution's name of one word is matched
+    # as a whole word, and no list of common words is kept (an institution
+    # or a person may be named by one), so the check cannot tell it apart.
+    Kind("rtplan", ["public:rtplan"], frames="none", via={"basic": held("residual_value", "identifier", key="kind")},
+         note="its institution's name is a word its kept Manufacturer holds"),
     Kind("rtdose", ["public:rtdose"], own=own_dose, note="32-bit grid, 15 frames"),
     Kind("seg", ["public:seg"], support=CT2, via={"longi": ARCHIVED}, own=own_seg, note="three binary frames over a CT series"),
     Kind("seg-liver", ["public:seg-liver"]),

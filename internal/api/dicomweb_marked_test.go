@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -46,6 +48,7 @@ func (a *archive) markDamaged(t *testing.T, p label.Path, in tenant.SeriesInstan
 // answer is data loss with no byte of any instance, not a multipart body cut
 // at the marked one (PS3.18 10.4: an answer is whole or an error).
 func TestStudyRetrieveRefusesAMarkedInstanceBeforeItsFirstByte(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	extra, _, _ := privateBulk()
 	base := insertBeforePixelData(t, corpusFile(t, "MR_small.dcm"), extra)
@@ -126,6 +129,7 @@ func renumbered(t testing.TB, file []byte, n int, seriesUID string) []byte {
 // answer holds back: data loss with no byte of any instance's metadata, not
 // a JSON array cut at the marked instance.
 func TestStudyMetadataRefusesAMarkedInstanceBeforeItsFirstByte(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	extra, _, _ := privateBulk()
 	base := insertBeforePixelData(t, corpusFile(t, "MR_small.dcm"), extra)

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -142,7 +144,7 @@ func intoPairs(rc *v1.Receiver) []pair {
 	}
 	rules := ""
 	if v := rc.GetRuleSetVersion(); v > 0 {
-		rules = "version " + itoa(int64(v)) + " (v lists them)"
+		rules = "version " + itoa(int64(v)) + " (choose versions to list them)"
 	}
 	return []pair{{"Storage", rc.GetStorage()}, {"Naming", naming}, {"Namespace", rc.GetNamespace()},
 		{"De-identify", deid}, {"Rule set", rules}}

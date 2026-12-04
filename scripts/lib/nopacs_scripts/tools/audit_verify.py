@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Verify an exported audit log without NoPACs: the chain with hashlib, each
 checkpoint's Ed25519 signature with openssl, against public keys the auditor
 names on the command line.

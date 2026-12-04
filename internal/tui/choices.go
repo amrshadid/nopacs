@@ -1,7 +1,10 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -54,6 +57,13 @@ type choiceWant struct {
 	s3Endpoints bool
 	// heldFiles, when set, asks for the tenant's held files that match it.
 	heldFiles *heldFilter
+	// resolveMarks asks that a selection that leaves parts out be written as
+	// the references that remain (expandSelection) and put in place of the
+	// selection before the form is built, for a flow that cannot say "except".
+	resolveMarks bool
+	// expand is the selection's entries to expand; withChoices fills it from
+	// resolveMarks when the selection leaves parts out.
+	expand []selEntry
 	// acc and loc are the caller's access, which tenantsFor follows, and the
 	// zone dates are shown in; withChoices fills them.
 	acc *access
@@ -127,6 +137,9 @@ type choiceSet struct {
 	// importReceivers are the tenant's import receivers, each with the name
 	// of the root its jobs read.
 	importReceivers []importChoice
+	// expanded is the selection written as the references that remain, when
+	// the flow asked for it (choiceWant.resolveMarks); nil otherwise.
+	expanded []selEntry
 	// tenantKeys are the ids of the keys that hold a grant on the tenant, with
 	// each holder's name, for a field that lists keys. Empty when the caller
 	// may not list them: the form then takes ids typed.
@@ -345,6 +358,13 @@ func readChoices(ctx context.Context, cl *client.Client, tenant string, want cho
 	if err := readMoreChoices(ctx, cl, tenant, want, &set); err != nil {
 		return set, err
 	}
+	if want.expand != nil {
+		expanded, err := expandSelection(ctx, cl, tenant, want.expand)
+		if err != nil {
+			return set, err
+		}
+		set.expanded = expanded
+	}
 	return set, nil
 }
 
@@ -372,6 +392,20 @@ func withChoices(c *ctx, tenant, heading, command string, want choiceWant, build
 // withChoicesThen is withChoices for a build that also returns a command to
 // run when its screen opens; with then set, build is not used.
 func withChoicesThen(c *ctx, tenant, heading, command string, want choiceWant, build func(c *ctx, set choiceSet) screen, then func(c *ctx, set choiceSet) (screen, tea.Cmd)) tea.Cmd {
+	if want.resolveMarks && c.marked.tenant == tenant && len(c.marked.excludedRefs(tenant)) > 0 {
+		want.expand = slices.Clone(c.marked.entries)
+	}
+	inner, innerThen := build, then
+	build = func(c *ctx, set choiceSet) screen {
+		settleMarks(c, tenant, set)
+		return inner(c, set)
+	}
+	if innerThen != nil {
+		then = func(c *ctx, set choiceSet) (screen, tea.Cmd) {
+			settleMarks(c, tenant, set)
+			return innerThen(c, set)
+		}
+	}
 	l := loadScreen{base: base{c.newID()}, heading: heading, cmd: command, build: build, buildThen: then}
 	cl := c.client
 	want.acc, want.loc = c.acc, c.loc

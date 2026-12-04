@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package access
 
 import (
@@ -23,6 +25,9 @@ type Store interface {
 	RolesFor(ctx context.Context, keyID, tenantName string) (master.Roles, error)
 	// GrantsByKey returns a page of a key's grants.
 	GrantsByKey(ctx context.Context, keyID string, page master.Page) ([]master.Grant, string, error)
+	// GrantsByKeys returns the first perKey grants of each of many keys,
+	// and which keys hold more, in one read.
+	GrantsByKeys(ctx context.Context, keyIDs []string, perKey int) (map[string][]master.Grant, map[string]bool, error)
 	// GrantsByScope returns a page of the grants on one scope.
 	GrantsByScope(ctx context.Context, scope master.Scope, page master.Page) ([]master.Grant, string, error)
 	// TenantByName returns the tenant with this name, or NotFound.
@@ -43,6 +48,9 @@ type Store interface {
 	CreateKeyWithGrants(ctx context.Context, k master.Key, grants []master.Grant, audit master.AuditEntry, by master.Actor) error
 	// ListKeys returns a page of keys.
 	ListKeys(ctx context.Context, page master.Page) ([]master.Key, string, error)
+	// ListKeysByPrefix returns a page of the keys whose id begins with
+	// prefix.
+	ListKeysByPrefix(ctx context.Context, prefix string, page master.Page) ([]master.Key, string, error)
 	// RevokeKey revokes a key with its audit entry, if by is still allowed
 	// to, and returns its revoke time.
 	RevokeKey(ctx context.Context, id string, at time.Time, audit master.AuditEntry, by master.Actor) (time.Time, error)

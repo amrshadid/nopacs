@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package scrub
 
 import (
@@ -20,9 +22,12 @@ import (
 
 // catalogView is what the catalog holds of a series now: its manifest's
 // checksum and its instances by SOP Instance UID, every one held whatever
-// the job's bound, since the manifest and the sidecar list them all.
+// the job's bound, since the manifest and the sidecar list them all; and
+// the checksum of the metadata file written with that manifest, zero when it
+// keeps none.
 type catalogView struct {
 	manifestSHA256 tenant.SHA256
+	sidecarSHA256  tenant.SHA256
 	byUID          map[string]tenant.SeriesInstance
 	byKey          map[string]tenant.SeriesInstance
 	studyUID       string
@@ -46,7 +51,7 @@ func (s *seriesCheck) view() (catalogView, bool, error) {
 	if err != nil {
 		return catalogView{}, false, err
 	}
-	v := catalogView{manifestSHA256: sc.ManifestSHA256, byUID: map[string]tenant.SeriesInstance{}, byKey: map[string]tenant.SeriesInstance{},
+	v := catalogView{manifestSHA256: sc.ManifestSHA256, sidecarSHA256: sc.SidecarSHA256, byUID: map[string]tenant.SeriesInstance{}, byKey: map[string]tenant.SeriesInstance{},
 		studyUID: ses.StudyUID, seriesUID: sc.SeriesUID}
 	page := master.Page{Limit: instancePage}
 	for range maxListPages {
@@ -106,11 +111,14 @@ func (s *seriesCheck) files() outcome {
 }
 
 // lookResult is what one look at a series' files found: the differences,
-// the findings it checked and found gone, and the tallies.
+// the findings it checked and found gone, and the tallies; and whether the
+// manifest on the storage is the one the catalog holds the checksum of,
+// so the metadata file beside it is the one written with it.
 type lookResult struct {
-	findings []tenant.ScrubFinding
-	good     map[findingKey]bool
-	tallies  map[string]int64
+	findings  []tenant.ScrubFinding
+	good      map[findingKey]bool
+	tallies   map[string]int64
+	cataloged bool
 }
 
 // both keeps the differences r and next both found, as next found them,
@@ -235,6 +243,7 @@ func (s *seriesCheck) lookManifest(v catalogView, r *lookResult) (map[string]boo
 		return nil, nil
 	}
 	r.good[findingKey{key, tenant.FindingManifestDamaged}] = true
+	r.cataloged = !v.manifestSHA256.IsZero()
 	listed := make(map[string]bool, len(m.Files))
 	lines := make(map[string]manifest.File, len(m.Files))
 	var unknown []string
@@ -325,9 +334,23 @@ func (s *seriesCheck) manifestInFlight(v catalogView, data []byte) (map[string]b
 
 // lookSidecar compares the series' sidecar with the catalog: each line's
 // key, size and SHA-256 with the catalog's row of its instance, and that
-// each lists the same instances. A difference is one finding on the
-// sidecar's key; a sidecar not there is a tally, since a series archived
-// before sidecars has none.
+// each lists the same instances, and, where the catalog keeps the checksum
+// of the file written with the series' manifest, that the file read whole
+// is of that checksum. A difference is one finding on the sidecar's key; a
+// sidecar not there is a tally, since a series archived before sidecars has
+// none.
+//
+// The checksum is what finds a file changed where no line's key, size or
+// instance checksum shows it (any other byte of a line, which a read of the
+// instance trusts): a read checks the primary's file only by the storage's
+// own checksum, where it keeps one. The file is checked so only beside the
+// manifest the catalog holds the checksum of: a reception into the series,
+// or a correction not yet published, puts its next manifest and metadata
+// file before the catalog names them, and a look between the two reads a
+// newer file than the digest names, its lines checked as such. A reception
+// may put its file between the look at the manifest and the look at the
+// file; the finding holds only when the second look, with the catalog read
+// again, reads another file too.
 func (s *seriesCheck) lookSidecar(v catalogView, r *lookResult) error {
 	key, err := layout.MetadataKey(s.series.Path)
 	if err != nil {
@@ -350,13 +373,17 @@ func (s *seriesCheck) lookSidecar(v catalogView, r *lookResult) error {
 		return err
 	}
 	defer func() { _ = body.Close() }() // only read from; nothing to lose
-	rd := sidecar.NewReader(&pacedReader{ctx: u.ctx, r: body, p: u.t.pacer(s.series.Storage), rate: u.rate})
+	sum := sha256.New()
+	rd := sidecar.NewReader(&pacedReader{ctx: u.ctx, r: io.TeeReader(body, sum), p: u.t.pacer(s.series.Storage), rate: u.rate})
 	seen := map[string]bool{}
 	var unknown []string
 	agrees := true
 	for range maxListPages {
 		in, _, err := rd.Next()
 		if errors.Is(err, io.EOF) {
+			if r.cataloged && !v.sidecarSHA256.IsZero() && tenant.SHA256(sum.Sum(nil)) != v.sidecarSHA256 {
+				agrees = false
+			}
 			break
 		}
 		if errors.Is(err, sidecar.ErrFormat) {

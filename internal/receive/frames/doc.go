@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package frames is the frame tables of a series' metadata sidecar: where
 // each frame of an instance's pixel data lies in its file (Table), recorded
 // when the instance is archived, and the pass that gives them to the series

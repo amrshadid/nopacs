@@ -41,8 +41,8 @@ signal, 15 seconds by default). Logs and metrics (`/metrics`) are described in
 [obs](../../internal/obs/doc.go). Which changes need a restart is in
 [Settings](settings.md#which-changes-take-effect-without-a-restart).
 
-To keep it running, run it as a service: [a systemd unit and a container
-image](../start/install.md#run-it-as-a-service-on-linux) are in the install page,
+To keep it running, run it as a service: [a systemd unit](../start/install.md#run-it-as-a-service-on-linux) is in the install page, and
+[a container image](docker.md) has its own,
 with where each kind of configuration lives (flags, environment, settings stored
 in the database, and the key file, which a backup of the databases does not
 replace). The stop signal gives the work back as described below, so a unit's

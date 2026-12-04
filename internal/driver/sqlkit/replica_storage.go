@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package sqlkit
 
 import (
@@ -151,13 +153,17 @@ func (k Sending) CheckNewStorage(ctx context.Context, tx SendingTx, s tenant.Sto
 }
 
 // AfterNewStorage begins what a storage added as a replica holds: its
-// counts, and every series of its primary pending for it as its backfill.
+// counts, and every series of its primary pending for it as its backfill;
+// and, for any storage, the records owed on it of the active holds that
+// reach it (holdsOnNewStorage), so a whole-tenant hold is on it before any
+// data lands there.
 func (k Sending) AfterNewStorage(ctx context.Context, tx SendingTx, s tenant.Storage, now time.Time) error {
-	if s.ReplicaOf == "" {
-		return nil
+	if s.ReplicaOf != "" {
+		if _, err := k.beginReplica(ctx, tx, s.Name, s.ReplicaOf, now); err != nil {
+			return err
+		}
 	}
-	_, err := k.beginReplica(ctx, tx, s.Name, s.ReplicaOf, now)
-	return err
+	return holdsOnNewStorage(ctx, tx)
 }
 
 // CheckStorageChange applies the rules of replicas to a change of a storage

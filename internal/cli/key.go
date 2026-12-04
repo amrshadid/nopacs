@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 import (
@@ -18,6 +20,15 @@ import (
 // keyLabel is a key's id with its holder, for a sentence.
 func keyLabel(k *v1.Key) string { return output.KeyLabel(k) }
 
+// maskedText says in a list whether a key is masked: never answered an
+// original value, "-" when it is not.
+func maskedText(k *v1.Key) string {
+	if k.GetMasked() {
+		return "yes"
+	}
+	return "-"
+}
+
 // keyStatus says whether a key works now: revoked, expired, or active.
 func (a *app) keyStatus(k *v1.Key) string { return output.KeyStatus(k, a.env.Now()) }
 
@@ -25,10 +36,9 @@ func (a *app) keyStatus(k *v1.Key) string { return output.KeyStatus(k, a.env.Now
 func (a *app) newKey() *cobra.Command {
 	return group("key", "Create, list, show, rotate, restrict, revoke and reinstate keys",
 		`A key is a credential held by a person or a system. A key has no rights of its
-own: grants give it roles (see "nopacs grant"). These commands need the admin
-role on the installation, but a key may rotate itself, and only the local
-operator may reinstate the keys a restore suspended. A key's secret is shown
-once, when it is made or rotated, and cannot be shown again.`,
+own: grants give it roles (see "nopacs grant"). Only the local operator may
+reinstate the keys a restore suspended. A key's secret is shown once, when it
+is made or rotated, and cannot be shown again.`,
 		a.newKeyCreate(), a.newKeyList(), a.newKeyShow(), a.newKeyRevoke(), a.newKeyRotate(), a.newKeyExtend(), a.newKeySet(), a.newKeyReinstate())
 }
 
@@ -236,11 +246,16 @@ installation itself is --installation-role.`,
 			k := res.GetKey()
 			_, _ = fmt.Fprintf(a.env.Stderr, "nopacs: key %s, expires %s\n", output.Clean(keyLabel(k)), a.whenOr(k.GetExpireTime(), "never"))
 			_, _ = fmt.Fprintln(a.env.Stderr, "nopacs: this is the only time the key is shown; it cannot be shown again, so store it now")
+			firstTenant := ""
+			if len(tenants) > 0 {
+				firstTenant = tenants[0]
+			}
+			a.next(nextAfterKey(k, len(req.GetGrants()) > 0, firstTenant))
 			return nil
 		}),
 	}
 	cmd.Flags().StringVar(&holder, "holder", "", "who holds the key: a person or a system, at most 256 bytes (required)")
-	cmd.Flags().StringArrayVar(&roles, "role", nil, "a role the key is made with: reader, writer, operator or admin; repeat for more grants")
+	cmd.Flags().StringArrayVar(&roles, "role", nil, "a role the key is made with: reader, writer, operator or admin (what each allows: nopacs help roles); repeat for more grants")
 	cmd.Flags().StringArrayVar(&tenants, "tenant", nil, "the tenant of the --role at the same place (default: the selected context's tenant for every role)")
 	cmd.Flags().StringArrayVar(&installationRoles, "installation-role", nil, "a role the key is made with on the installation itself, such as admin; repeat for more")
 	cmd.Flags().StringVar(&expires, "expires", "", "how long the key works: a number and s, m, h, d or w, such as 90d (default: the installation's setting key.default-lifetime, 90 days unless set)")
@@ -296,16 +311,16 @@ key to give a role to. Such a listing shows each key's id and holder only;
 				if tenant != "" {
 					rows := make([][]string, 0, len(keys))
 					for _, k := range keys {
-						rows = append(rows, []string{k.GetId(), k.GetHolder()})
+						rows = append(rows, []string{k.GetId(), k.GetHolder(), maskedText(k)})
 					}
-					return a.write(func(w io.Writer) error { return output.Table(w, a.style(), []string{"ID", "HOLDER"}, rows) })
+					return a.write(func(w io.Writer) error { return output.Table(w, a.style(), []string{"ID", "HOLDER", "MASKED"}, rows) })
 				}
 				rows := make([][]string, 0, len(keys))
 				for _, k := range keys {
-					rows = append(rows, []string{k.GetId(), k.GetHolder(), a.keyStatus(k), grantsText(k.GetGrants()), a.when(k.GetCreateTime()), a.whenOr(k.GetExpireTime(), "never"), a.lastUse(k)})
+					rows = append(rows, []string{k.GetId(), k.GetHolder(), maskedText(k), a.keyStatus(k), grantsText(k.GetGrants()), a.when(k.GetCreateTime()), a.whenOr(k.GetExpireTime(), "never"), a.lastUse(k)})
 				}
 				return a.write(func(w io.Writer) error {
-					return output.Table(w, a.style(), []string{"ID", "HOLDER", "STATUS", "ROLES", "CREATED", "EXPIRES", "LAST USED"}, rows)
+					return output.Table(w, a.style(), []string{"ID", "HOLDER", "MASKED", "STATUS", "ROLES", "CREATED", "EXPIRES", "LAST USED"}, rows)
 				})
 			})
 		}),

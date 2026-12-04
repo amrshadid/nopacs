@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # Sourced by scripts/prove/run.sh, in the order it gives: the checks of
 # section "11. the static builds (made first: the binary under test is one of them)".
 # It uses the runner's variables and helpers (result, ok, fail, skip, api,

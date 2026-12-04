@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli_test
 
 import (
@@ -271,7 +273,7 @@ func TestStorageErrorsKeepTheirExitCodes(t *testing.T) {
 	}
 	for _, c := range cases {
 		res := r.run(c.args...)
-		if res.code != c.code || res.stdout != "" || !strings.HasPrefix(res.stderr, c.line) || strings.Count(res.stderr, "\n") != 1 {
+		if res.code != c.code || res.stdout != "" || !strings.HasPrefix(res.stderr, c.line) || strings.Count(res.stderr, "\n") > 2 /* the error, and at most a line on how to find the thing */ {
 			t.Errorf("nopacs %s: %+v, want exit %d and a line starting %q", strings.Join(c.args[:2], " "), res, c.code, c.line)
 		}
 	}

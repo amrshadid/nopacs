@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package mastertest is the contract suite of master.Store: the tests every
 // database driver must pass, and the benchmarks every driver reports. A
 // driver's own test calls Run with a function that opens a fresh, migrated

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tenant
 
 import (
@@ -212,6 +214,11 @@ type RetrieveStudy struct {
 	// why it failed, in fixed words.
 	Differs bool
 	Detail  string
+	// Attempts counts the passes that could not reach the node for it
+	// (DeferRetrieveStudy); RetryAfter is when one queued again after such
+	// a pass is next asked, zero for at once.
+	Attempts   int
+	RetryAfter time.Time
 }
 
 // RetrieveAnswer is the node's answer to one study's retrieve.
@@ -360,6 +367,13 @@ type Retrieves interface {
 	// are still counted), and the job queued to running. A study in another state, and a job ended,
 	// refuse it (ErrRetrieveEnded for the second).
 	StartRetrieveStudy(ctx context.Context, id string, unit int, now time.Time) error
+	// DeferRetrieveStudy queues again a study queued or retrieving whose
+	// node could not be reached in a pass, one more attempt counted and
+	// asked no earlier than retryAfter, so a node down for longer than one
+	// pass's retries is asked again at a later pass rather than failing the
+	// study. A study in another state, and a job ended, refuse it
+	// (ErrRetrieveEnded for the second).
+	DeferRetrieveStudy(ctx context.Context, id string, unit int, retryAfter, now time.Time) error
 	// RecordRetrieveAnswer records the node's answer to a study retrieving:
 	// it moves to arriving with Answered now, or, with a.Failed, to failed,
 	// its unit ended; a queued study may fail too, when the job could not

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -140,6 +142,7 @@ func (st *seriesTenant) values(t *testing.T, a search.Attribute) []string {
 // answered before the tables; a masked key finds no series archived as
 // received, by either path.
 func TestSeriesSearchThroughSearchTables(t *testing.T) {
+	t.Parallel()
 	st := newSeriesTenant(t)
 	t.Run("EqualsMetadataFiles", func(t *testing.T) { seriesSearchEqualsMetadataFiles(t, st) })
 	t.Run("NamesWithoutRegardToCase", func(t *testing.T) { seriesSearchNamesWithoutRegardToCase(t, st) })

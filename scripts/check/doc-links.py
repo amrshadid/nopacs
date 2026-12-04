@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Fail on a link or an anchor in README.md and docs/ that leads nowhere.
 
 The work is in nopacs_scripts.checks.doc_links; this file only starts it.

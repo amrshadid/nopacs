@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The self-test of backup_open.py: it makes backups with a key file written
 here, checks they open to the same plaintext, then changes them in each way
 the tool claims to refuse and checks that nothing is left staged or written.

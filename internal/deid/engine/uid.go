@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package engine
 
 import (
@@ -7,6 +9,9 @@ import (
 	"strings"
 
 	dicomuid "github.com/amrshadid/go-dicom/uid"
+
+	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/deid/profile"
 )
 
 // uidRoot is the root of a UID derived from a UUID (PS3.5 B.2): "2.25."
@@ -81,6 +86,76 @@ func vocabularyRemap(t uint32, a Action) (Action, bool) {
 		return a, false
 	}
 	return Action{Kind: ActUID}, true
+}
+
+// uidTwin is the listed attribute whose decision an unlisted UI attribute
+// takes, and the reason a record entry gives for it. With remapKept, a
+// keep of the twin's is a remap of the attribute's (keptReason says so).
+type uidTwin struct {
+	tag        uint32
+	reason     string
+	remapKept  bool
+	keptReason string
+}
+
+// uidTwinTags are UI attributes PS3.15 Table E.1-1 does not list that name
+// an instance or the equipment. E.1.1 item 5 requires the SOP Instance UID
+// and every reference to another SOP Instance to be protected at any depth
+// whether the table lists it or not, so each takes the decision of the
+// listed attribute that names the same thing (Decide): SOP Instance UID of
+// Concatenation Source (PS3.3 C.7.6.16.2.2.4) names an instance, as SOP
+// Instance UID does, and remapped under the same key it becomes the UID its
+// source becomes, so the parts of a concatenation still name one instance;
+// Creator-Version UID (PS3.3 C.12.1) names the equipment and the software
+// version that made the instance, as Device UID names the equipment; but
+// where Device UID is kept (the Retain Device Identity and Retain UIDs
+// Options) it is remapped all the same: the attributes an option keeps are
+// the ones PS3.15 E.3.6 and E.3.9 list, Creator-Version UID is not among
+// them, and an unlisted UID is protected (E.1.1 item 5), so the attribute
+// fails closed rather than kept by an option that never names it. SOP
+// Instance UID of Concatenation Source follows its twin whatever it does,
+// kept included, so a concatenation still names one instance when UIDs are
+// retained. The other unlisted UI attributes name a kind of thing (a SOP
+// class, a transfer syntax, a template), the same for every patient, and
+// are left to the profile: remapped, the file or its references would no
+// longer be read.
+var uidTwinTags = map[uint32]uidTwin{
+	0x00200242: {tag: 0x00080018, reason: "no rule names it, and a reference to another instance takes the decision for SOP Instance UID (PS3.15 E.1.1 item 5)"},
+	0x00089123: {tag: 0x00181002, reason: "no rule names it, and a UID naming the equipment takes the decision for Device UID (PS3.15 E.1.1 item 5, PS3.3 C.12.1)",
+		remapKept: true, keptReason: "no rule names it, and a UID naming the equipment is remapped even where Device UID is kept: no option of PS3.15 E.3 lists it (E.1.1 item 5, PS3.3 C.12.1)"},
+}
+
+// NewDecider compiles an expanded profile into a Decider, for a caller that
+// judges what a profile does without de-identifying a file.
+func NewDecider(e *v1.ExpandedProfile) (Decider, error) {
+	return newProgramDecider(e, false)
+}
+
+// Decide returns d's decision for the element at loc. For an attribute of
+// uidTwinTags no rule names, it is the decision for its twin at the same
+// place, an option's override included, or a remap where the twin is kept
+// and the entry says remapKept; a rule naming the attribute itself
+// decides it as written. The engine decides every element through it, and a
+// caller that judges what a profile changes outside an engine (a search
+// field, a route) must too, so its judgment agrees with what the engine does
+// to a file (PS3.15 E.1.1 item 5).
+func Decide(d Decider, loc profile.Location, f profile.Facts) Decision {
+	dec := d.Decide(loc, f)
+	tw, ok := uidTwinTags[loc.Tag]
+	if !ok || dec.Rule >= 0 {
+		return dec
+	}
+	at := loc
+	at.Tag = tw.tag
+	td := d.Decide(at, f)
+	if td.Rule < 0 {
+		return dec
+	}
+	td.Reason = tw.reason
+	if tw.remapKept && td.Action.Kind == ActKeep {
+		td.Action, td.Reason, td.PatternMatches = Action{Kind: ActUID}, tw.keptReason, nil
+	}
+	return td
 }
 
 // publicCodingSchemeUIDs are the UIDs of the coding schemes PS3.16 Table

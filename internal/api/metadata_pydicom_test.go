@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -43,6 +45,7 @@ var moreCorpus = []struct {
 // scripts/check/metadata-pydicom.py and fails on any difference; the
 // script's output is logged. It needs the Python that pythonEnv names.
 func TestMetadataEqualsPydicom(t *testing.T) {
+	t.Parallel()
 	python, asked := os.LookupEnv(pythonEnv)
 	if !asked {
 		t.Skip(pythonEnv + " is not set; `make check-metadata` runs this comparison")

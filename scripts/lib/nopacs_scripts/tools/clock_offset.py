@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Move the time of a NoPACs server built for testing, so a proof sees a purge
 after thirty days or a record kept for ten years without waiting.
 

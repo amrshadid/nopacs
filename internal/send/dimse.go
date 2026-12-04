@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package send
 
 import (
@@ -10,6 +12,7 @@ import (
 
 	"github.com/amrshadid/go-dicom/network"
 
+	"github.com/amrshadid/nopacs/internal/blob"
 	"github.com/amrshadid/nopacs/internal/checkedread"
 	"github.com/amrshadid/nopacs/internal/jobmeet"
 	"github.com/amrshadid/nopacs/internal/tenant"
@@ -71,6 +74,7 @@ func (u *unitRun) sendDIMSE(series tenant.JobSeries, rec *recorder) outcome {
 			}
 			if res.kind == resultSent || res.kind == resultWarned {
 				res.superseded = u.supersededByReplace(in.SOPInstanceUID, m.Revision)
+				res.revision = m.Revision
 			}
 			in = m.Instance
 			rec.add(in, res)
@@ -99,6 +103,11 @@ func (s *dimseAssociation) send(in tenant.SeriesInstance) (result, *outcome) {
 	case errors.Is(err, checkedread.ErrMarked):
 		u.dataLoss(detailDamaged)
 		return refused(tenant.FailureDamagedInStorage, 0, detailDamaged), nil
+	case errors.Is(err, blob.ErrNotOnline):
+		// Held cold: no later attempt reads it before someone recalls it,
+		// and a send starts no recall of its own (a job is not a lever on
+		// the site's bill), so it is listed, not tried again.
+		return refused(tenant.FailureNotOnline, 0, detailNotOnline), nil
 	case err != nil:
 		out := u.readFailure(err)
 		return result{}, &out

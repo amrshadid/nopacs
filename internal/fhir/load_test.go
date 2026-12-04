@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package fhir
 
 import (
@@ -220,3 +222,109 @@ func TestLoadLeavesOutWhatWasArchivedAsReceived(t *testing.T) {
 		t.Errorf("a study archived as received, marked: %+v, %v", s, err)
 	}
 }
+
+// patientCatalog is a tenant's reads of a patient's studies, live and
+// hidden, a page of one row at a time.
+type patientCatalog struct {
+	live   []tenant.CatalogStudy
+	hidden []tenant.CatalogStudy
+	series map[string][]tenant.CatalogSeries
+}
+
+// ListStudies implements StudyReads.
+func (c patientCatalog) ListStudies(_ context.Context, f tenant.StudyFilter, page master.Page) (tenant.CatalogPage[tenant.CatalogStudy], error) {
+	if f.PatientLabel != "p" {
+		return tenant.CatalogPage[tenant.CatalogStudy]{}, fault.New(fault.NotFound, "no such patient")
+	}
+	i := 0
+	if page.Cursor != "" {
+		i = int(page.Cursor[0] - '0')
+	}
+	out := tenant.CatalogPage[tenant.CatalogStudy]{Items: c.live[i : i+1]}
+	if i+1 < len(c.live) {
+		out.Next = string(rune('0' + i + 1))
+	}
+	return out, nil
+}
+
+// ListHiddenStudies implements HiddenCatalog.
+func (c patientCatalog) ListHiddenStudies(context.Context, string) ([]tenant.CatalogStudy, error) {
+	return c.hidden, nil
+}
+
+// ListHiddenSeries implements HiddenCatalog.
+func (c patientCatalog) ListHiddenSeries(_ context.Context, patient, study string) ([]tenant.CatalogSeries, error) {
+	return c.series[patient+"/"+study], nil
+}
+
+// TestPatientStudiesAndHidden guards the studies a whole-patient event
+// sends: every live study across pages, none for a patient the catalog
+// does not hold, the hidden ones of a delete, the bound that cuts a longer
+// list, and the removal of a hidden study judged by its hidden series: all
+// as received is never sent, one de-identified series is, and a study that
+// hid nothing is not taken for one never sent.
+func TestPatientStudiesAndHidden(t *testing.T) {
+	c := patientCatalog{
+		live:   []tenant.CatalogStudy{{ID: "std_1", PatientLabel: "p", Label: "a"}, {ID: "std_2", PatientLabel: "p", Label: "b"}, {ID: "std_3", PatientLabel: "p", Label: "c"}},
+		hidden: []tenant.CatalogStudy{{ID: "std_h", PatientLabel: "p", Label: "h"}},
+		series: map[string][]tenant.CatalogSeries{
+			"p/allraw": {{AsReceived: true}, {AsReceived: true}},
+			"p/mixed":  {{AsReceived: true}, {AsReceived: false}},
+		},
+	}
+	names, more, err := PatientStudies(context.Background(), c, "p")
+	if err != nil || more || len(names) != 3 || names[2] != (StudyName{PatientLabel: "p", StudyLabel: "c", StudyID: "std_3"}) {
+		t.Errorf("live studies %v more %v: %v", names, more, err)
+	}
+	if names, _, err := PatientStudies(context.Background(), c, "nobody"); err != nil || len(names) != 0 {
+		t.Errorf("an absent patient: %v %v", names, err)
+	}
+	hidden, _, err := HiddenStudies(context.Background(), c, "p")
+	if err != nil || len(hidden) != 1 || hidden[0].StudyID != "std_h" || hidden[0].StudyLabel != "h" {
+		t.Errorf("hidden studies %v: %v", hidden, err)
+	}
+	for study, want := range map[string]bool{"allraw": true, "mixed": false, "none": false} {
+		if got, err := HiddenAsReceived(context.Background(), c, "p", study); err != nil || got != want {
+			t.Errorf("HiddenAsReceived(%s) = %v, %v; want %v", study, got, err, want)
+		}
+	}
+}
+
+// TestNoStudyJudgesTheHiddenRows guards the error for a study the catalog
+// does not hold: ErrAsReceived only for a reader that may not carry the
+// sender's values and a study whose hidden series were all archived as
+// received, ErrNoStudy for a marked reader, a study with a de-identified
+// series, one with no hidden rows, and a catalog that reads none.
+func TestNoStudyJudgesTheHiddenRows(t *testing.T) {
+	c := patientCatalog{series: map[string][]tenant.CatalogSeries{
+		"p/allraw": {{AsReceived: true}, {AsReceived: true}},
+		"p/mixed":  {{AsReceived: true}, {AsReceived: false}},
+	}}
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name       string
+		cat        any
+		study      string
+		identified bool
+		want       error
+	}{
+		{"all as received", c, "allraw", false, ErrAsReceived},
+		{"all as received, marked reader", c, "allraw", true, ErrNoStudy},
+		{"one de-identified series", c, "mixed", false, ErrNoStudy},
+		{"nothing hidden", c, "none", false, ErrNoStudy},
+		{"a catalog without hidden reads", catalog{}, "allraw", false, ErrNoStudy},
+	} {
+		if got := NoStudy(ctx, tc.cat, "p", tc.study, tc.identified); !errors.Is(got, tc.want) {
+			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// The tenant's whole pipeline is what the server hands the readers here: if it
+// stopped carrying the reads of the rows a delete hides, or the list of a
+// patient's studies, a patient's delete would be silently passed, so the
+// build fails instead.
+var (
+	_ HiddenCatalog = tenant.Pipeline(nil)
+	_ StudyReads    = tenant.Pipeline(nil)
+)

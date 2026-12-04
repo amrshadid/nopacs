@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """What the kinds' own checks share: reading an archived file against the
 copy sent, dates and UIDs by pairs of elements, references that must
 resolve, planted words that must be gone, and a pixel band that must be
@@ -14,10 +15,6 @@ from nopacs_scripts import corpusbuild, kindsfiles as kf, kindsweb as web
 from nopacs_scripts.deid import frames_of, registered
 from nopacs_scripts.sections.kinds_common import label, stored
 
-
-# UID attributes no row of PS3.15 Table E.1-1 names, so no profile built from
-# it remaps them.
-NOT_IN_TABLE = ("CreatorVersionUID", "SOPInstanceUIDOfConcatenationSource")
 
 
 def archived_pairs(k, tag):
@@ -63,7 +60,7 @@ def uid_pairs(sent, archived):
     number of pairs inside items."""
     out, inside = {}, 0
     for path, a, b in kf.pairs(sent, archived):
-        if a.VR != "UI" or a.keyword in NOT_IN_TABLE:
+        if a.VR != "UI":
             continue
         for va, vb in zip(kf.values_of(a), kf.values_of(b)):
             if registered(va.strip()):

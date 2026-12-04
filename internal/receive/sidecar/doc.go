@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package sidecar is the format of a series' metadata sidecar: one file on the
 // storage beside the series' manifest (layout.MetadataKey) that holds, for
 // each instance of the series, its header as the DICOM JSON Model (PS3.18

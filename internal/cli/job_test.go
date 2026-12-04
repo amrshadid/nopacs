@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli_test
 
 import (
@@ -67,7 +69,7 @@ func TestJobCommands(t *testing.T) {
 	r.fake.SetJob("lab1", "job_3", v1.JobState_JOB_STATE_DONE, counts(10, 10, 0, 0))
 	list := r.run("job", "list", "lab1", "--state", "partial", "--state", "done")
 	if list.code != 0 || !strings.Contains(list.stdout, "job_2") || !strings.Contains(list.stdout, "job_3") || strings.Contains(list.stdout, "job_1") ||
-		!strings.Contains(list.stdout, "ID     KIND  ON              STATE    DONE  OK  NOT OK  REMAINING  CREATED") {
+		!strings.Contains(list.stdout, "ID     KIND       ON              STATE    DONE  OK  NOT OK  REMAINING  CREATED") {
 		t.Errorf("job list --state:\n%s", list.stdout)
 	}
 	if res := r.run("job", "list", "lab1", "--in-progress", "--sender", "pacs", "--json"); res.code != 0 {
@@ -240,4 +242,37 @@ func field(out, label string) string {
 		}
 	}
 	return ""
+}
+
+// TestJobShowPointsToFailures guards the line after "job show" of a send job
+// that has refused instances: it names "job failures" for them.
+func TestJobShowPointsToFailures(t *testing.T) {
+	r := jobRig(t)
+	r.must("job", "create", "lab1", "--sender", "pacs", "pat-0017")
+	r.fake.SetJob("lab1", "job_1", v1.JobState_JOB_STATE_FAILED, counts(3, 0, 0, 3))
+	res := typed(r.env, "", "job", "show", "lab1", "job_1")
+	if res.code != 0 || !strings.Contains(res.stderr, "Next: nopacs job failures lab1 job_1 lists each instance that was refused") {
+		t.Errorf("job show of a job with refusals: %+v", res)
+	}
+	r.fake.SetJob("lab1", "job_1", v1.JobState_JOB_STATE_DONE, counts(3, 3, 0, 0))
+	if res := typed(r.env, "", "job", "show", "lab1", "job_1"); strings.Contains(res.stderr, "job failures") {
+		t.Errorf("job show of a clean job points to failures: %+v", res)
+	}
+}
+
+// TestJobReportOfASendJob guards "job report" for a send job: it lists the
+// replaced instances sent with the revision each carried, and says so when
+// none was, never "no studies match".
+func TestJobReportOfASendJob(t *testing.T) {
+	r := jobRig(t)
+	r.must("job", "create", "lab1", "--sender", "pacs", "pat-0017")
+	res := r.run("job", "report", "lab1", "job_1")
+	if res.code != 0 || !strings.Contains(res.stdout, "sent no replaced instance") || strings.Contains(res.stdout, "studies") {
+		t.Errorf("report of a send job that sent none replaced: %+v", res)
+	}
+	r.fake.SetSendReport("lab1", "job_1", []*v1.SentRevision{{SopInstanceUid: "1.2.3.4", Revision: 2}})
+	res = r.run("job", "report", "lab1", "job_1")
+	if res.code != 0 || !strings.Contains(res.stdout, "1.2.3.4") || !strings.Contains(res.stdout, "REVISION SENT") || strings.Contains(res.stdout, "studies") {
+		t.Errorf("report of a send job: %+v", res)
+	}
 }

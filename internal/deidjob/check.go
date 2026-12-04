@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package deidjob
 
 import (
@@ -178,6 +180,9 @@ func (j *judge) check(ctx context.Context, in tenant.SeriesInstance, file []byte
 			case e.Action == "remove_unless_required" && after != before:
 				kind = findingKeptValue
 			}
+			if kind != "" && j.archiveLabel(e.Tag, e.Path, before) {
+				kind = ""
+			}
 		}
 		switch {
 		case kind != "" && (decidedUnknown || otherUnknown):
@@ -192,6 +197,26 @@ func (j *judge) check(ctx context.Context, in tenant.SeriesInstance, file []byte
 		}
 	}
 	return nil
+}
+
+// patientIDTag is Patient ID (0010,0020) (PS3.6).
+const patientIDTag = 0x00100020
+
+// maxLO is the most characters a value of VR LO holds (PS3.5 6.2), Patient
+// ID's VR.
+const maxLO = 64
+
+// archiveLabel reports whether the archived value at path is the archive's
+// own patient label in the top-level Patient ID, which reception writes
+// there in place of a Patient ID the version emptied, removed or replaced
+// by a dummy (PS3.15 E.1.1 allows a dummy value for action Z), so a file
+// sent on names its patient as a query of the archive does. That value is
+// the archive's, not the file's, and is no finding; any other value there,
+// the original Patient ID above all, still is. A label longer than LO
+// holds is never written, so it never excuses a value.
+func (j *judge) archiveLabel(t uint32, path, before string) bool {
+	return t == patientIDTag && path == fmt.Sprintf("%08X", t) &&
+		j.patient != "" && len(j.patient) <= maxLO && before == j.patient
 }
 
 // elemAt returns what the data set holds at path (a record's path, such as

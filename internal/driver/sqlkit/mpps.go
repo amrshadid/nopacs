@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package sqlkit
 
 import (
@@ -110,8 +112,18 @@ func studyOfUID(ctx context.Context, tx SendingTx, studyUID string) (patient, st
 	return patient, study, err
 }
 
-// mppsEvent returns the event of m reaching status s.
+// mppsEvent returns the event of m reaching its status.
 func mppsEvent(ctx context.Context, tx SendingTx, m tenant.MPPSRecord, now time.Time) (tenant.EventRecord, error) {
+	e, err := mppsEventOf(ctx, tx, m)
+	if err != nil {
+		return tenant.EventRecord{}, err
+	}
+	return tenant.NewMPPSEvent(m.Status, e, now)
+}
+
+// mppsEventOf returns what an event of m says: its receiver, caller and
+// counts, and the labels of the first study it names the catalog holds.
+func mppsEventOf(ctx context.Context, tx SendingTx, m tenant.MPPSRecord) (tenant.MPPSEvent, error) {
 	e := tenant.MPPSEvent{Receiver: m.Receiver, MPPS: m.ID, Caller: tenant.GroupCaller{CallingAETitle: m.CallingAE}, Modality: m.Modality,
 		Step: m.StepID, Instances: m.Instances, Series: m.Series, ReasonCode: m.ReasonCode}
 	if ap, err := netip.ParseAddrPort(m.Address); err == nil {
@@ -120,14 +132,15 @@ func mppsEvent(ctx context.Context, tx SendingTx, m tenant.MPPSRecord, now time.
 	for _, s := range m.Studies {
 		sub, ses, err := studyOfUID(ctx, tx, s)
 		if err != nil {
-			return tenant.EventRecord{}, err
+			return e, err
 		}
 		if ses != "" {
 			e.PatientLabel, e.StudyLabel = sub, ses
 			break
 		}
 	}
-	return tenant.NewMPPSEvent(m.Status, e, now)
+	e.IncorrectWorklistEntry = e.ReasonCode == tenant.MPPSReasonIncorrectWorklistEntry
+	return e, nil
 }
 
 // CreateMPPS implements tenant.MPPSRecords.
@@ -284,6 +297,34 @@ const (
 		AND NOT EXISTS (SELECT 1 FROM series AS s WHERE s.series_uid = m.series_uid) GROUP BY q.reason ORDER BY q.reason`
 )
 
+// The statements that read what of an MPPS is accounted for in one study,
+// for an MPPS that names several: a file counts for the study its archived
+// series belongs to, a quarantined one for the study it came with. Each is
+// ?: the MPPS, then the study (twice for the expected count).
+const (
+	mppsStudyExpectedInstancesSQL = `SELECT count(DISTINCT m.sop_instance_uid) FROM mpps_instances AS m WHERE m.mpps_id = ?
+		AND m.sop_instance_uid <> '' AND (EXISTS (SELECT 1 FROM instances AS i JOIN series AS s ON s.id = i.series_id
+			WHERE i.sop_instance_uid = m.sop_instance_uid AND s.study_uid = ?)
+		OR (NOT EXISTS (SELECT 1 FROM instances AS i WHERE i.sop_instance_uid = m.sop_instance_uid)
+			AND EXISTS (SELECT 1 FROM quarantine AS q WHERE q.sop_instance_uid = m.sop_instance_uid AND q.study_uid = ?)))`
+	mppsStudyArchivedInstancesSQL = `SELECT count(DISTINCT m.sop_instance_uid) FROM mpps_instances AS m
+		JOIN instances AS i ON i.sop_instance_uid = m.sop_instance_uid JOIN series AS s ON s.id = i.series_id
+		WHERE m.mpps_id = ? AND m.sop_instance_uid <> '' AND s.study_uid = ?`
+	mppsStudyQuarantinedInstancesSQL = `SELECT q.reason, count(DISTINCT m.sop_instance_uid) FROM mpps_instances AS m
+		JOIN quarantine AS q ON q.sop_instance_uid = m.sop_instance_uid WHERE m.mpps_id = ? AND m.sop_instance_uid <> ''
+		AND q.study_uid = ? AND NOT EXISTS (SELECT 1 FROM instances AS i WHERE i.sop_instance_uid = m.sop_instance_uid)
+		GROUP BY q.reason ORDER BY q.reason`
+	mppsStudyExpectedSeriesSQL = `SELECT count(DISTINCT m.series_uid) FROM mpps_instances AS m WHERE m.mpps_id = ?
+		AND (EXISTS (SELECT 1 FROM series AS s WHERE s.series_uid = m.series_uid AND s.study_uid = ?)
+		OR (NOT EXISTS (SELECT 1 FROM series AS s WHERE s.series_uid = m.series_uid)
+			AND EXISTS (SELECT 1 FROM quarantine AS q WHERE q.series_uid = m.series_uid AND q.study_uid = ?)))`
+	mppsStudyArchivedSeriesSQL = `SELECT count(DISTINCT m.series_uid) FROM mpps_instances AS m
+		JOIN series AS s ON s.series_uid = m.series_uid WHERE m.mpps_id = ? AND s.study_uid = ?`
+	mppsStudyQuarantinedSeriesSQL = `SELECT q.reason, count(DISTINCT m.series_uid) FROM mpps_instances AS m
+		JOIN quarantine AS q ON q.series_uid = m.series_uid WHERE m.mpps_id = ? AND q.study_uid = ?
+		AND NOT EXISTS (SELECT 1 FROM series AS s WHERE s.series_uid = m.series_uid) GROUP BY q.reason ORDER BY q.reason`
+)
+
 // mppsAccount is what of an MPPS is accounted for.
 type mppsAccount struct {
 	expected, archived, missing int64
@@ -313,6 +354,42 @@ func accountMPPS(ctx context.Context, tx SendingTx, id string) (mppsAccount, err
 	}
 	a.quarantined = []tenant.QuarantineCount{}
 	err := tx.Query(ctx, quarantined, []any{id}, func(r Row) error {
+		var q tenant.QuarantineCount
+		var reason string
+		if err := r.Scan(&reason, &q.Files); err != nil {
+			return err
+		}
+		q.Code = tenant.QuarantineReason(reason)
+		a.quarantined = append(a.quarantined, q)
+		return nil
+	})
+	return a, err
+}
+
+// accountMPPSStudy reads what of the MPPS id is accounted for in the study
+// studyUID alone, for an MPPS that names several studies: the files archived
+// in it, the ones held in quarantine as of it, and the expected count of
+// both. An MPPS that names one study is counted whole (accountMPPS). A
+// quarantined file whose Study Instance UID, as received, is not that of an
+// archived study of the MPPS is counted for none of them.
+func accountMPPSStudy(ctx context.Context, tx SendingTx, id, studyUID string) (mppsAccount, error) {
+	var a mppsAccount
+	var whole int64
+	if _, err := tx.QueryRow(ctx, mppsExpectedInstancesSQL, []any{id}, &whole); err != nil {
+		return a, err
+	}
+	expected, archived, quarantined := mppsStudyExpectedInstancesSQL, mppsStudyArchivedInstancesSQL, mppsStudyQuarantinedInstancesSQL
+	if whole == 0 {
+		expected, archived, quarantined = mppsStudyExpectedSeriesSQL, mppsStudyArchivedSeriesSQL, mppsStudyQuarantinedSeriesSQL
+	}
+	if _, err := tx.QueryRow(ctx, expected, []any{id, studyUID, studyUID}, &a.expected); err != nil {
+		return a, err
+	}
+	if _, err := tx.QueryRow(ctx, archived, []any{id, studyUID}, &a.archived); err != nil {
+		return a, err
+	}
+	a.quarantined = []tenant.QuarantineCount{}
+	err := tx.Query(ctx, quarantined, []any{id, studyUID}, func(r Row) error {
 		var q tenant.QuarantineCount
 		var reason string
 		if err := r.Scan(&reason, &q.Files); err != nil {
@@ -398,18 +475,45 @@ func (k Sending) completeOne(ctx context.Context, uid string, now time.Time) (bo
 		if a, err = accountMPPS(ctx, tx, m.ID); err != nil || a.missing > 0 {
 			return err
 		}
+		// Each study the catalog holds has its own event, with its own
+		// counts when the MPPS names several; one the catalog holds no
+		// longer (deleted since) has none. An MPPS none of whose studies
+		// is in the catalog (each deleted since, or every file it names
+		// held) ends here with mpps_expired, so a platform waiting for
+		// study_completed learns it never comes.
 		for _, studyUID := range m.Studies {
 			sub, ses, err := studyOfUID(ctx, tx, studyUID)
 			if err != nil {
 				return err
 			}
+			if ses == "" {
+				continue
+			}
+			sa := a
+			if len(m.Studies) > 1 {
+				if sa, err = accountMPPSStudy(ctx, tx, m.ID, studyUID); err != nil {
+					return err
+				}
+			}
 			ev, err := tenant.NewEvent(&tenant.StudyCompleted{Receiver: m.Receiver, MPPS: m.ID, PatientLabel: sub, StudyLabel: ses,
-				Expected: a.expected, Archived: a.archived, Quarantined: a.quarantined}, now)
+				Expected: sa.expected, Archived: sa.archived, Quarantined: sa.quarantined}, now)
 			if err != nil {
 				return err
 			}
 			events = append(events, ev)
 		}
+		if len(events) > 0 {
+			return nil
+		}
+		e, err := mppsEventOf(ctx, tx, m)
+		if err != nil {
+			return err
+		}
+		ev, err := tenant.NewEvent(&tenant.MPPSExpiredEvent{MPPSEvent: e}, now)
+		if err != nil {
+			return err
+		}
+		events = append(events, ev)
 		return nil
 	})
 	if fault.KindOf(err) == fault.NotFound {
@@ -460,17 +564,37 @@ func (k Sending) RemoveMPPS(ctx context.Context, now time.Time, limit int) (int,
 	}
 	n := 0
 	err := k.Host.Write(ctx, "the MPPS cannot be removed", func(tx SendingTx) error {
-		var ids []string
-		if err := tx.Query(ctx, `SELECT id FROM mpps WHERE remove_at <= ? ORDER BY remove_at, id LIMIT ?`+k.D.LockDelete,
+		var uids []string
+		if err := tx.Query(ctx, `SELECT uid FROM mpps WHERE remove_at <= ? ORDER BY remove_at, id LIMIT ?`+k.D.LockDelete,
 			[]any{k.D.Time(now), limit}, func(r Row) error {
-				var id string
-				err := r.Scan(&id)
-				ids = append(ids, id)
+				var uid string
+				err := r.Scan(&uid)
+				uids = append(uids, uid)
 				return err
 			}); err != nil {
 			return err
 		}
-		for _, id := range ids {
+		for _, uid := range uids {
+			m, err := mppsIn(ctx, tx, uid, "")
+			if err != nil {
+				return err
+			}
+			// One removed before its study was complete says so, so a
+			// platform waiting for study_completed learns it never comes.
+			if m.Status == tenant.MPPSInProgress || m.Status == tenant.MPPSCompleted && !m.Completed {
+				e, err := mppsEventOf(ctx, tx, m)
+				if err != nil {
+					return err
+				}
+				ev, err := tenant.NewEvent(&tenant.MPPSExpiredEvent{MPPSEvent: e}, now)
+				if err != nil {
+					return err
+				}
+				if err := tx.WriteEvents(ctx, ev); err != nil {
+					return err
+				}
+			}
+			id := m.ID
 			for _, q := range []string{`DELETE FROM mpps_instances WHERE mpps_id = ?`, `DELETE FROM mpps_studies WHERE mpps_id = ?`,
 				`DELETE FROM mpps WHERE id = ?`} {
 				if _, err := tx.Exec(ctx, q, id); err != nil {
@@ -478,7 +602,7 @@ func (k Sending) RemoveMPPS(ctx context.Context, now time.Time, limit int) (int,
 				}
 			}
 		}
-		n = len(ids)
+		n = len(uids)
 		return nil
 	})
 	return n, err

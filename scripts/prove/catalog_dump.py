@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Dump a tenant's catalog from its database into one canonical JSON, so two.
 
 The work is in nopacs_scripts.tools.catalog_dump; this file only starts it.

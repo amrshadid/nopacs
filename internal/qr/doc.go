@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package qr answers the Query/Retrieve service of PS3.4 Annex C for one
 // DIMSE receiver of a tenant: C-FIND over the tenant's catalog and search
 // tables, and the plan and the sending of a C-MOVE or C-GET from the
@@ -43,8 +45,8 @@
 //     on the best context the peer accepted for its class; the archive's
 //     copy is never changed. Such an instance is read whole into memory,
 //     one at a time, so one past qr.transcode-max-bytes is not sent; one in
-//     a syntax the library does not decode (JPEG 2000 Part 2, JPEG XL)
-//     fails alone, as does one its peer took no context of its class for.
+//     a syntax the library does not decode (a video syntax, or JPEG XL
+//     using a coding feature it refuses) fails alone, as does one its peer took no context of its class for.
 //   - Counted as the peer answered. An instance counts sent when the peer
 //     answered its C-STORE Success, warned on a warning, refused otherwise,
 //     each failure with a fixed phrase saying why, so a job agrees with the

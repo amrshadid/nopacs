@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Check a DIMSE receiver's Query/Retrieve service against what desktop viewers send.
 
 The work is in nopacs_scripts.checks.qr_viewers; this file only starts it.

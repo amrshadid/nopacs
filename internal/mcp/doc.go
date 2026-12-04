@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package mcp serves the Model Context Protocol (modelcontextprotocol.io) over
 // one byte stream: the stdio transport, one JSON-RPC 2.0 message per line, by
 // which an AI assistant's host runs a program and asks it for tools and

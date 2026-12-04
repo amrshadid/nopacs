@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package api is the handlers of the services of the API contract
 // (api/proto/nopacs/v1): TenantService, AccessService, SettingsService,
 // AuditService and MonitorService, and the ones that act inside one tenant,

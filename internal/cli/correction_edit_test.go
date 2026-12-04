@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli_test
 
 import (
@@ -56,7 +58,7 @@ func TestCorrectionEditPreviewsThenEdits(t *testing.T) {
 
 // TestCorrectionEditSaysWhatTheCheckRefuses guards what a person is told
 // when the tenant's profile would refuse an edit and when the server
-// abandons one: the preview carries the server's Warning line, which names
+// abandons one: the preview carries the server's Refused line, which names
 // the attribute and the profile's rule, and the command then stops with exit
 // 5 and no edit is made; an edit the server abandons anyway is printed with
 // its reason and ends with exit 5, never 0; an attribute the profile keeps
@@ -66,8 +68,11 @@ func TestCorrectionEditSaysWhatTheCheckRefuses(t *testing.T) {
 	r.must("tenant", "create", "lab1")
 	warn := "the tenant's profile basic@1 takes InstitutionName (0008,0080) out (remove): an edit does not put back what de-identification takes out"
 	res := r.run("correction", "edit", "lab1", "pat-1/stu-1/ser-1", "--set", "InstitutionName=Somewhere", "--reason", "site renamed", "--preview")
-	if res.code != 0 || !strings.Contains(res.stdout, "Warning: "+warn) {
-		t.Errorf("a preview of an edit the profile refuses: %+v, want exit 0 with the Warning line", res)
+	if res.code != 0 || !strings.Contains(res.stdout, "Refused: "+warn) {
+		t.Errorf("a preview of an edit the profile refuses: %+v, want exit 0 with the Refused line", res)
+	}
+	if strings.Contains(res.stdout, "Confirm") {
+		t.Errorf("the preview shows a token no flag takes: %q", res.stdout)
 	}
 	res = r.run("correction", "edit", "lab1", "pat-1/stu-1/ser-1", "--set", "InstitutionName=Somewhere", "--reason", "site renamed")
 	if res.code != 5 || !strings.Contains(res.stderr, "the de-identification check would refuse this edit, so nothing was changed: "+warn) ||
@@ -78,7 +83,7 @@ func TestCorrectionEditSaysWhatTheCheckRefuses(t *testing.T) {
 		t.Errorf("a refused edit was made: %s", out)
 	}
 	res = r.run("correction", "edit", "lab1", "pat-1/stu-1/ser-1", "--set", "BodyPartExamined=HEAD", "--reason", "body part typed wrongly")
-	if res.code != 0 || strings.Contains(res.stdout, "Warning") || !strings.Contains(res.stdout, "is committed") {
+	if res.code != 0 || strings.Contains(res.stdout, "Refused") || !strings.Contains(res.stdout, "is committed") {
 		t.Errorf("an edit of an attribute the profile keeps: %+v, want exit 0", res)
 	}
 	res = r.run("correction", "edit", "lab1", "pat-1/stu-1/ser-1", "--set", "SeriesDescription=target-changes", "--reason", "series named wrongly")

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package settings
 
 import (
@@ -46,12 +48,29 @@ func TestParseAuditRetention(t *testing.T) {
 	}
 }
 
-// TestAuditSettingsBuiltin guards the two audit settings in the built-in
-// list: installation-only, with the defaults the contract states ("10m",
-// "0").
+// TestParseAuditReads guards audit.reads: counted and durable only, each
+// read as what it says, and every other spelling refused (a value in
+// capitals or with spaces must not pass as counted and quietly keep the
+// entries droppable).
+func TestParseAuditReads(t *testing.T) {
+	for v, want := range map[string]bool{"counted": false, "durable": true} {
+		if got, err := ParseAuditReads(v); err != nil || got != want {
+			t.Errorf("%q = %v, %v; want %v", v, got, err, want)
+		}
+	}
+	for _, v := range []string{"", "Durable", " durable", "true", "blocking"} {
+		if _, err := ParseAuditReads(v); err == nil {
+			t.Errorf("%q is accepted", v)
+		}
+	}
+}
+
+// TestAuditSettingsBuiltin guards the audit settings in the built-in list:
+// installation-only, with the defaults the contract states ("10m", "0",
+// "counted").
 func TestAuditSettingsBuiltin(t *testing.T) {
 	tab := MustBuiltin()
-	for name, def := range map[string]string{AuditSealInterval: "10m", AuditRetention: "0"} {
+	for name, def := range map[string]string{AuditSealInterval: "10m", AuditRetention: "0", AuditReads: "counted"} {
 		d, ok := tab.Lookup(name)
 		if !ok {
 			t.Errorf("%s is not built in", name)

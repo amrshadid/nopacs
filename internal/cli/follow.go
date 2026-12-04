@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 import (
@@ -68,7 +70,18 @@ func (a *app) followJob(ctx context.Context, c *client.Client, cmd *cobra.Comman
 	if err != nil {
 		return err
 	}
-	if err := a.watchLine(job, a.when(timestamppb.New(a.env.Now()))); err != nil {
+	// An event that changes nothing a line shows (a progress event of a job
+	// still at "0 of 0", the same state again) is not written again.
+	shown := ""
+	show := func(j *v1.Job, when string) error {
+		key := output.JobState(j.GetState()) + "|" + output.JobBar(j.GetCounts(), 22) + "|" + output.JobProgressOf(j) + "|" + j.GetReason()
+		if key == shown {
+			return nil
+		}
+		shown = key
+		return a.watchLine(j, when)
+	}
+	if err := show(job, a.when(timestamppb.New(a.env.Now()))); err != nil {
 		return err
 	}
 	last := job
@@ -93,7 +106,7 @@ func (a *app) followJob(ctx context.Context, c *client.Client, cmd *cobra.Comman
 				return true
 			}
 			last = j
-			if err := a.watchLine(j, a.when(e.GetTime())); err != nil {
+			if err := show(j, a.when(e.GetTime())); err != nil {
 				writeErr = err
 				return false
 			}

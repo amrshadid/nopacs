@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package rebuild runs a tenant's rebuild jobs: the catalog made again from
 // what the tenant's storages hold, with no help from the catalog it
 // compares with or replaces.
@@ -51,9 +53,22 @@
 // row is made an active hold again (Config.LeaveHolds), so a catalog made
 // again after its database was lost holds what it held.
 //
-// A correction record that cannot be read stops the build (the unit fails,
-// and is tried again): what it would hide cannot be known, and a rebuild
-// that showed it anyway would undo a withdrawal.
+// A correction record that cannot be read stops the build: what it would
+// hide cannot be known, and a rebuild that showed it anyway would undo a
+// withdrawal. A storage that does not answer fails the unit's attempt,
+// which is tried again; a record the storage answers with bytes not in the
+// record's form, or an object under meta/.corrections/ that is not a
+// record, ends the job failed with a reason naming it, since no later
+// attempt reads it otherwise.
+//
+// Each series' manifest must carry the seal the archive commits it with
+// (record.SealManifest): one with none, or one that does not verify for
+// the tenant under its manifest key (derived from the tenant's UID key, so
+// a tenant exported to another installation verifies there too), was
+// edited on the storage or not written for this tenant, and its series is
+// left out
+// (tenant.TallyLeftOutUnreadable) rather than cataloged as the storage now
+// says.
 //
 // Nothing is written to a storage: every storage a unit holds is typed as
 // Storage, which reads and lists only.

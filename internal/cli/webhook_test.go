@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli_test
 
 import (
@@ -71,8 +73,8 @@ func TestWebhookCommands(t *testing.T) {
 	if res := r.run("webhook", "skip", "lab1", "platform", "--yes"); res.code != 0 || !strings.Contains(res.stdout, "past one event of type study-settled") {
 		t.Errorf("webhook skip: %+v", res)
 	}
-	if res := r.run("webhook", "test", "lab1", "platform"); res.code != 0 || !strings.Contains(res.stdout, "HTTP 204") {
-		t.Errorf("webhook test: %+v", res)
+	if res := r.run("webhook", "test", "lab1", "platform"); res.code != 0 || !strings.Contains(res.stdout, "HTTP 204") || !strings.Contains(res.stdout, "Event id:") || strings.Contains(res.stdout, "Webhook id") {
+		t.Errorf("webhook test: %+v, want the test delivery's id labeled Event id", res)
 	}
 	r.must("webhook", "create", "lab1", "refusing", "https://hooks.lab.example/refuses")
 	if res := r.run("webhook", "test", "lab1", "refusing"); res.code != 1 || !strings.Contains(res.stdout, "HTTP 500") {

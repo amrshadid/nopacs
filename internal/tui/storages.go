@@ -1,7 +1,10 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
 	"context"
+	"strconv"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -79,7 +82,7 @@ func newStorageDetail(c *ctx, tenant string, sr storageRef) (screen, tea.Cmd) {
 			return newEditStorageFlow(c, tenant, name)
 		}},
 		{key: "a", help: "add a replica of it", group: "Change", need: v1.Role_ROLE_ADMIN, do: func(c *ctx, _ screen, _ any) tea.Cmd {
-			return push(newReplicaOf(c, tenant, name), nil)
+			return newAttachReplicaFlow(c, tenant, name)
 		}},
 		{key: "d", help: "remove", group: "Remove", need: v1.Role_ROLE_ADMIN, do: func(c *ctx, _ screen, _ any) tea.Cmd {
 			return newDeleteStorageFlow(c, tenant, name, 2)
@@ -89,34 +92,6 @@ func newStorageDetail(c *ctx, tenant string, sr storageRef) (screen, tea.Cmd) {
 		return fetched(d, nil)
 	}
 	return d, nil
-}
-
-// newReplicaOf is the form that attaches a replica, with the storage that
-// copies it, this one, already named as its primary.
-func newReplicaOf(c *ctx, tenant, primary string) screen {
-	s := newAttachReplica(c, tenant)
-	f, ok := s.(formScreen)
-	if !ok {
-		return s
-	}
-	return presetField(f, "Primary", primary)
-}
-
-// presetField puts a word into the field of a form with a label, whatever the
-// field is (text, choice or picker); a form without it is returned as it is.
-func presetField(f formScreen, label, word string) formScreen {
-	i := f.index(label)
-	if i < 0 {
-		return f
-	}
-	f.fields = append([]formField{}, f.fields...)
-	fld := &f.fields[i]
-	if fld.pick != nil && !containsWord(fld.choices, word) {
-		fld.choices = append(append([]string{}, fld.choices...), word)
-		fld.descs = append(append([]string{}, fld.descs...), "")
-	}
-	setFieldValue(fld, word)
-	return f
 }
 
 // containsWord says a word is among choices.
@@ -287,29 +262,53 @@ func newDeleteStorage(c *ctx, tenant, name string) screen {
 	return deleteStorageForm(c, tenant, name, 1, nil)
 }
 
-// newDeleteStorageFlow reads the tenant's receivers and storages, then opens
-// the form that removes a storage, listing what names it: the receivers that
-// archive to it and the replicas that copy it, which the server refuses to
-// leave without it. pop is how many screens the removal leaves.
+// newDeleteStorageFlow asks the server what names the storage (GetStorage's
+// uses), then opens the form that removes it, listing the receivers that
+// archive to it, those with a route to it, its replicas and the bytes archived
+// on it, which the server refuses to leave without it. pop is how many screens
+// the removal leaves.
 func newDeleteStorageFlow(c *ctx, tenant, name string, pop int) tea.Cmd {
-	return withChoices(c, tenant, "Delete storage "+clean(name), storageDeleteCommand(tenant, name), choiceWant{storages: true, receivers: true},
-		func(c *ctx, set choiceSet) screen {
-			var uses []string
-			for _, r := range set.receiverList {
-				if r.GetStorage() == name {
-					uses = append(uses, "receiver "+clean(r.GetName()))
-				}
-			}
-			for _, st := range set.storageList {
-				if st.GetReplicaOf() == name {
-					uses = append(uses, "replica "+clean(st.GetName()))
-				}
-			}
-			if uses == nil {
-				uses = []string{}
-			}
-			return deleteStorageForm(c, tenant, name, pop, uses)
+	l := loadScreen{base: base{c.newID()}, heading: "Delete storage " + clean(name), cmd: storageDeleteCommand(tenant, name)}
+	var uses *v1.StorageUses
+	l.build = func(c *ctx, _ choiceSet) screen {
+		return deleteStorageForm(c, tenant, name, pop, uses)
+	}
+	cl := c.client
+	return push(l, c.call(l.id, func(ctx context.Context) tea.Msg {
+		res, err := client.Call(ctx, cl, "storage show", func(ctx context.Context) (*v1.GetStorageResponse, error) {
+			return cl.Storages.GetStorage(ctx, &v1.GetStorageRequest{Tenant: tenant, Name: name})
 		})
+		if err != nil {
+			return failMsg{err}
+		}
+		uses = res.GetUses()
+		return choicesMsg{}
+	}))
+}
+
+// storageUseWords are what names a storage as the server counted it, one
+// phrase each, empty when nothing does: the receivers whose storage it is,
+// the receivers with a route to it, its replicas, and the bytes and series archived on it.
+func storageUseWords(u *v1.StorageUses) []string {
+	var out []string
+	for _, r := range u.GetReceivers() {
+		out = append(out, "receiver "+clean(r))
+	}
+	for _, r := range u.GetRoutingReceivers() {
+		out = append(out, "a route of receiver "+clean(r))
+	}
+	for _, r := range u.GetReplicas() {
+		out = append(out, "replica "+clean(r))
+	}
+	switch b, n := u.GetArchivedBytes(), u.GetArchivedSeries(); {
+	case b > 0 && n > 0:
+		out = append(out, sizeText(b)+" of archived files in "+strconv.FormatInt(n, 10)+" series")
+	case b > 0:
+		out = append(out, sizeText(b)+" of archived files")
+	case n > 0:
+		out = append(out, strconv.FormatInt(n, 10)+" archived series")
+	}
+	return out
 }
 
 // storageDeleteCommand is the command that removes a storage.
@@ -318,16 +317,16 @@ func storageDeleteCommand(tenant, name string) string {
 }
 
 // deleteStorageForm is the confirmation: what removing does and, when read,
-// what uses the storage (nil: not read; empty: nothing named).
-func deleteStorageForm(c *ctx, tenant, name string, pop int, uses []string) screen {
+// what uses the storage, as the server counted it (nil: not read).
+func deleteStorageForm(c *ctx, tenant, name string, pop int, uses *v1.StorageUses) screen {
 	intro := []string{
 		"This removes the storage's configuration and its sealed credential; no file is deleted from it. The server refuses a storage that holds archived files, or that a receiver, a route or a replica names.",
 	}
-	switch {
-	case len(uses) > 0:
-		intro = append(intro, "In use by "+strings.Join(uses, ", ")+": the server refuses until each is changed or removed. (Counted here from the tenant's receivers and storages, not by the server.)")
+	switch words := storageUseWords(uses); {
+	case len(words) > 0:
+		intro = append(intro, "In use by "+strings.Join(words, ", ")+": the server refuses until each is changed or removed.")
 	case uses != nil:
-		intro = append(intro, "No receiver and no replica names it. (Counted here from the tenant's receivers and storages; routes and archived files the server checks itself.)")
+		intro = append(intro, "No receiver, route or replica names it, and no archived file is on it.")
 	}
 	f := formScreen{
 		base:     base{c.newID()},

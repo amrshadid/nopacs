@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -43,6 +45,7 @@ func countingS3(t *testing.T) (string, *atomic.Int64) {
 // same name in another tenant, does not open there, and the test of that
 // storage fails as the server's error, never reaching the store with it.
 func TestSealedSecretBoundToRow(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	url, requests := countingS3(t)
 	pgTenant(t, f, "pg1")
@@ -74,6 +77,7 @@ func TestSealedSecretBoundToRow(t *testing.T) {
 // and its entry tells the endpoint before and after and the secret only as
 // replaced.
 func TestEndpointChangeNeedsCredentials(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	old := fakeS3(t)
 	next, requests := countingS3(t)
@@ -119,6 +123,7 @@ func TestEndpointChangeNeedsCredentials(t *testing.T) {
 // a space or passes 128 bytes is invalid, and the stored storage is
 // unchanged.
 func TestUpdateStorageS3Refusals(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	f.setSetting(installation(), settings.StorageS3Endpoints, "https://s3.example.com")
 	mustCall[*v1.CreateStorageResponse](t, "add", createStorage("lab1", s3Storage("cold", "https://s3.example.com", "the-secret"))(f.as(f.lab1Admin)))
@@ -147,6 +152,7 @@ func TestUpdateStorageS3Refusals(t *testing.T) {
 // and keeps it when the mask names another field; absent in a UpdateStorage
 // whose mask names it is true again; and a directory storage refuses it.
 func TestPurgeVersionsRoundTrip(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	f.setSetting(installation(), settings.StorageS3Endpoints, "https://s3.example.com")
 	pv := func(s *v1.Storage) string {
@@ -203,6 +209,7 @@ func TestPurgeVersionsRoundTrip(t *testing.T) {
 // bytes are accepted, 129 are invalid, and the refusal does not hold the
 // secret.
 func TestSecretAccessKeyBound(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	f.setSetting(installation(), settings.StorageS3Endpoints, "https://s3.example.com")
 	mustCall[*v1.CreateStorageResponse](t, "add", createStorage("lab1", s3Storage("a", "https://s3.example.com", strings.Repeat("k", 128)))(f.as(f.lab1Admin)))
@@ -223,6 +230,7 @@ func TestSecretAccessKeyBound(t *testing.T) {
 // host name; at an endpoint without the flag the host name is allowed, as
 // AWS S3 needs.
 func TestPrivateEndpointPathStyle(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	f.setSetting(installation(), settings.StorageS3Endpoints, "https://s3.example.com\nhttps://minio.lab.example private-address")
 	vhost := func(name, endpoint, prefix string) *v1.Storage {

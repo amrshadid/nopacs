@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package fhir writes a study of the catalog as an HL7 FHIR 4.0.1
 // ImagingStudy resource (hl7.org/fhir/r4/imagingstudy.html), the body of a
 // webhook of that format and what it puts on a FHIR server. One resource

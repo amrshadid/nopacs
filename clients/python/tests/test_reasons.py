@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The reason words of the client against the server's own table."""
 
 import re

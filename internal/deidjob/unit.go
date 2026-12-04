@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package deidjob
 
 import (
@@ -8,6 +10,7 @@ import (
 	"time"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/blob"
 	"github.com/amrshadid/nopacs/internal/checkedread"
 	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/deid/engine"
@@ -104,12 +107,12 @@ func (t *tenantRun) work(p tenant.Pipeline, st tenant.Store, w tenant.Work) {
 		unusable: map[tenant.ProfileRef]bool{}, headerLimit: headerLimit, pixelLimit: min(pixelLimit, MaxPixelBytes),
 		tried: sup.cfg.seams.tried, patient: start.Series.Path.Patient,
 		memory: sup.cfg.Memory}
-	if start.Job.Mode.Rerun() {
+	if start.Job.Mode.Rerun() || start.Job.Mode.Revises() {
 		j.expanded = expandedOf{}
 		j.sums = map[tenant.ProfileRef]string{}
 		j.rr = &rerunState{jobID: start.Job.ID, keyID: start.Job.CreatedByKeyID, series: start.Series.Path,
 			loosening: map[[2]tenant.ProfileRef]string{}}
-		if start.Job.Mode == tenant.DeidRerun {
+		if start.Job.Mode.Revises() {
 			if sup.cfg.Revisions == nil {
 				u.log.Warn("deid jobs: this server publishes no re-runs; the unit is given back")
 				now := sup.cfg.Now()
@@ -143,7 +146,7 @@ func (t *tenantRun) work(p tenant.Pipeline, st tenant.Store, w tenant.Work) {
 			clear(k)
 		}
 	}()
-	if j.mode == tenant.DeidCheck {
+	if j.mode == tenant.DeidCheck || j.mode == tenant.DeidRerunPixels {
 		key, err := sup.cfg.UIDKey(ctx, t.name)
 		j.uidKey = key
 		if err != nil || len(key) < engine.MinKeyLength {
@@ -346,6 +349,12 @@ func (u *unitRun) judgeOne(j *judge, in tenant.SeriesInstance) (verdict, outcome
 		u.dataLoss(detailDamaged)
 		return verdict{kind: resultRefused, code: tenant.FailureDamagedInStorage, detail: detailDamaged,
 			tallies: map[string]int64{tallyKey(tallyCheck, "damaged_in_storage"): 1}}, outcome{}, true
+	case errors.Is(err, blob.ErrNotOnline):
+		// Held cold: no later attempt reads it before someone recalls it,
+		// and a job starts no recall of its own, so it is listed, not
+		// tried again until the unit's attempts run out.
+		return verdict{kind: resultRefused, code: tenant.FailureNotOnline, detail: detailNotOnline,
+			tallies: map[string]int64{tallyKey(tallyCheck, "not_online"): 1}}, outcome{}, true
 	case err != nil:
 		return verdict{}, u.failure(err, reasonStorage), false
 	}

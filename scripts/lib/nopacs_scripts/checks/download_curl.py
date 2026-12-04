@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Check NoPACs' plain HTTP download of instances with curl and hashlib.
 
 Input: the path of a JSON file

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package mastertest
 
 import (
@@ -68,6 +70,25 @@ func (e *env) wantEntries(what string, audit master.AuditEntry, ids ...string) {
 	}
 }
 
+// wantNoneEntry fails unless a reinstatement with audit that reinstated no
+// key wrote the one entry master.NoneReinstatedEntry makes, under the
+// request's own id, and nothing numbered.
+func (e *env) wantNoneEntry(what string, audit master.AuditEntry) {
+	e.Helper()
+	e.wantEntries(what, audit)
+	got := e.allAudit(master.AuditFilter{})
+	for _, a := range got {
+		if a.ID != audit.ID {
+			continue
+		}
+		if a.Object != "" || a.Details[master.DetailReinstated] != "0" || a.Method != audit.Method || a.LocalUser != audit.LocalUser || a.Outcome != audit.Outcome {
+			e.Errorf("%s: the entry reads %+v; want the request's entry with no object and %s 0", what, a, master.DetailReinstated)
+		}
+		return
+	}
+	e.Errorf("%s: no entry %s; a reinstatement that changes nothing still writes the request's entry", what, audit.ID)
+}
+
 // keyIDs returns the ids of keys, in their order.
 func keyIDs(keys []master.Key) []string {
 	out := make([]string, 0, len(keys))
@@ -80,8 +101,9 @@ func keyIDs(keys []master.Key) []string {
 // testReinstateKeys guards reinstatement by id: only the suspended keys
 // named change, they come back ordered by id, without their hash and read
 // as not suspended, an id named twice counts once, a key named that is not
-// suspended is neither listed nor audited, and each key reinstated has its
-// own entry with its id as the object.
+// suspended is neither listed nor audited, each key reinstated has its own
+// entry with its id as the object, and a request that reinstates none
+// writes the request's own entry.
 func testReinstateKeys(e *env) {
 	a, b, c, d := e.mustKey(), e.mustKey(), e.mustKey(), e.mustKey()
 	e.suspendAll()
@@ -119,7 +141,7 @@ func testReinstateKeys(e *env) {
 	if len(keys) != 0 || n != 0 {
 		e.Errorf("reinstating keys not suspended answered %v, %d; want nothing", keyIDs(keys), n)
 	}
-	e.wantEntries("none suspended", none)
+	e.wantNoneEntry("none suspended", none)
 	if !e.suspended(d.ID) {
 		e.Error("a key never named was reinstated")
 	}
@@ -127,7 +149,8 @@ func testReinstateKeys(e *env) {
 
 // testReinstateAllKeys guards reinstatement of every key: every suspended
 // key changes, the answer is the count alone, one entry is written per key
-// in the order of their ids, and asking again changes and writes nothing.
+// in the order of their ids, and asking again changes nothing and writes
+// only the request's own entry.
 func testReinstateAllKeys(e *env) {
 	a, b := e.mustKey(), e.mustKey()
 	e.suspendAll()
@@ -166,7 +189,7 @@ func testReinstateAllKeys(e *env) {
 	if n != 0 {
 		e.Errorf("ReinstateKeys, all again answered %d; want 0", n)
 	}
-	e.wantEntries("all again", none)
+	e.wantNoneEntry("all again", none)
 }
 
 // testReinstateRevoked guards that reinstating clears only the suspension:

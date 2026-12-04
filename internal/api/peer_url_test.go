@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -53,6 +55,7 @@ func noTextIn(t *testing.T, en master.AuditEntry, text string) {
 // every value. The creation records the digest of the URL it set, a change
 // the digests before and after, beside the origin.
 func TestWebhookURLDigestIsKeyed(t *testing.T) {
+	t.Parallel()
 	f := newWebhookFixture(t)
 	const first, second = "https://hooks.lab.example/hook?token=123456", "https://hooks.lab.example/hook?token=654321"
 	made := createWebhook("lab1", "platform", first, v1.EventType_EVENT_TYPE_STUDY_SETTLED)(f.as(f.lab1Admin))
@@ -88,6 +91,7 @@ func TestWebhookURLDigestIsKeyed(t *testing.T) {
 // admin get the scheme, host and port. A change of either URL is audited by
 // origin and keyed digest, never with the path.
 func TestSenderAndNodeURLsAnsweredByRole(t *testing.T) {
+	t.Parallel()
 	f := newNodeFixture(t)
 	const senderURL = "https://dicom.lab.example/stow/tok-sender-11"
 	mustCall[*v1.CreateSenderResponse](t, "add the sender", createSender("lab1",
@@ -146,6 +150,7 @@ func TestSenderAndNodeURLsAnsweredByRole(t *testing.T) {
 // whole. Without the mark, a reader's client shows an origin as if data
 // went there.
 func TestPeerURLWithheldMark(t *testing.T) {
+	t.Parallel()
 	f := newNodeFixture(t)
 	mustCall[*v1.CreateSenderResponse](t, "add the sender", createSender("lab1",
 		stowTo("cloudstow", "https://dicom.lab.example/stow/tok-1", v1.StowAuthentication_STOW_AUTHENTICATION_NONE, "", ""))(f.as(local)))

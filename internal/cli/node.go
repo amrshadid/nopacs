@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 import (
@@ -350,7 +352,11 @@ check.`,
 			if testOnly {
 				return a.nodeTestOnlyOut(res, res.GetNode(), res.GetWarnings(), res.GetTest(), args[0])
 			}
-			return messageOut(a, res, func(w io.Writer) error { return a.nodeOut(w, res.GetNode(), res.GetWarnings()) })
+			if err := messageOut(a, res, func(w io.Writer) error { return a.nodeOut(w, res.GetNode(), res.GetWarnings()) }); err != nil {
+				return err
+			}
+			a.next(nextAfterNode(args[0], res.GetNode()))
+			return nil
 		}),
 	}
 	f.add(cmd, false)
@@ -377,7 +383,7 @@ func (a *app) nodeTestOnlyOut(res proto.Message, n *v1.Node, warnings []string, 
 	}); err != nil {
 		return err
 	}
-	return testOnlyFailed(test.GetPassed(), unreachableCause(test.GetUnreachable()), what)
+	return testOnlyFailed(test.GetPassed(), refusedCause(test.GetDestinationRefused(), test.GetUnreachable()), what)
 }
 
 // newNodeList builds "node list".

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """What the proof of kinds of imaging does to files and to what it reads of
 them, apart from any check: the copy of a corpus file sent to one receiver
 (its UIDs made new, together across the files that refer to each other, so

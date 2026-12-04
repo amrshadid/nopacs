@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -391,7 +393,7 @@ func correctionPanels(c *ctx, cr *v1.Correction, more ...pair) []panelSpec {
 	if cr.GetOverrideRetention() {
 		overridden = cr.GetOverrideReason()
 	}
-	when := append([]pair{{"Reason", cr.GetReason()}, {"Made by", keyWords(cr.GetCreatedByKeyId())}},
+	when := append([]pair{{"Reason", cr.GetReason()}, {"Made by", makerWords(cr.GetCreatedByKeyId(), passMaker(cr.GetReason()))}},
 		pair{"Made", whenText(c, cr.GetCreateTime())}, pair{"Committed", whenText(c, cr.GetCommitTime())},
 		pair{"Purge after", whenText(c, cr.GetPurgeTime())}, pair{"Ended", whenText(c, cr.GetEndTime())},
 		pair{"Undo reason", cr.GetUndoReason()}, pair{"Retention", retention}, pair{"Rule lifted", overridden}, pair{"Job", cr.GetJob()})

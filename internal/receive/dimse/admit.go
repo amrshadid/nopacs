@@ -1,13 +1,18 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package dimse
 
 import (
 	"context"
 	"net"
 	"net/netip"
+	"time"
 
 	"github.com/amrshadid/go-dicom/network"
 
+	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/qr"
+	"github.com/amrshadid/nopacs/internal/randid"
 	"github.com/amrshadid/nopacs/internal/tenant"
 	"github.com/amrshadid/nopacs/internal/worklist"
 )
@@ -45,6 +50,7 @@ func (l *Listener) admit(_ context.Context, req *network.AssociationRequest) *ne
 	_, worklists := d.Worklist.Admits(req.CallingAE, addr, cert)
 	if !stores && !queries && !commits && !worklists {
 		l.cfg.Report(tenant.FailureCallerNotAllowed, caller)
+		l.cfg.Refused(refusedService(d, req.CallingAE), caller)
 		// The refusal is reported once, by the one service it can be told
 		// apart for: Query/Retrieve when the receiver answers it (its
 		// refusal names the association, whatever the caller came for),
@@ -59,6 +65,10 @@ func (l *Listener) admit(_ context.Context, req *network.AssociationRequest) *ne
 		case l.wl != nil && d.Commitment == nil:
 			l.wl.RefusedAssociation(l.cfg.Receiver, worklist.Caller{CallingAE: req.CallingAE, CalledAE: req.CalledAE, Address: addr,
 				Port: port, TLS: l.leaf != nil, CertificateSHA256: cert})
+		default:
+			// Neither service audits it, so the listener does: a refusal
+			// is an access refused, audited as every one is.
+			l.cfg.Audit(l.refusedEntry(req, addr, port))
 		}
 		return network.RejectCallingAE()
 	}
@@ -87,6 +97,70 @@ func (l *Listener) admit(_ context.Context, req *network.AssociationRequest) *ne
 		l.trackAs(req.RemoteAddr, addr, cert, queries)
 	}
 	return nil
+}
+
+// refusedService returns the service a caller of aeTitle that no rule of
+// the receiver admitted is recorded as refused: Query/Retrieve when a rule
+// of its block names the title (the caller is a viewer calling from an
+// address, or without a certificate, the rule does not admit), the
+// worklist likewise, storage otherwise. A title is what a caller chose to
+// send, so it only says which list a person should look at; nothing is
+// admitted by it.
+func refusedService(d tenant.DIMSEReceiver, aeTitle string) tenant.RefusedService {
+	if d.QueryRetrieve != nil && namesTitle(d.QueryRetrieve.Callers, aeTitle) {
+		return tenant.RefusedQueryRetrieve
+	}
+	if d.Worklist != nil {
+		for _, c := range d.Worklist.Callers {
+			if c.Rule.CallingAETitle == aeTitle {
+				return tenant.RefusedWorklist
+			}
+		}
+	}
+	return tenant.RefusedStorage
+}
+
+// namesTitle reports whether a rule of rules names the calling AE title
+// aeTitle.
+func namesTitle(rules []tenant.CallerRule, aeTitle string) bool {
+	for _, r := range rules {
+		if r.CallingAETitle == aeTitle {
+			return true
+		}
+	}
+	return false
+}
+
+// The audit entry of an association refused to a caller no rule lists: the
+// method the Query/Retrieve and worklist services name the same refusal
+// with, and their detail of the calling title, so one search of the audit
+// log finds every such refusal whichever service recorded it.
+const (
+	refusedMethod   = "dimse.Associate"
+	refusedReason   = "the caller is not one the receiver lists"
+	detailCallingAE = "calling_ae"
+	detailCalledAE  = "called_ae"
+)
+
+// refusedEntry returns the audit entry of an association refused to a
+// caller no rule of the receiver lists: who called (its titles, as far as
+// they are valid AE titles, and its address with its port), at which
+// receiver, when. It holds nothing of a patient: no association has been
+// made.
+func (l *Listener) refusedEntry(req *network.AssociationRequest, addr netip.Addr, port uint16) master.AuditEntry {
+	details := map[string]string{}
+	if tenant.ValidateAETitle(req.CallingAE) == nil {
+		details[detailCallingAE] = req.CallingAE
+	}
+	if tenant.ValidateAETitle(req.CalledAE) == nil {
+		details[detailCalledAE] = req.CalledAE
+	}
+	e := master.AuditEntry{ID: randid.ID(), Time: time.Now().UTC().Truncate(time.Microsecond), Method: refusedMethod,
+		TenantName: l.cfg.Tenant, Object: l.cfg.Receiver.Name, Outcome: master.OutcomeRefused, Reason: refusedReason, Details: details}
+	if addr.IsValid() {
+		e.RemoteAddress = netip.AddrPortFrom(addr, port).String()
+	}
+	return e
 }
 
 // hostOf returns the IP address and port of a connection's remote end, the

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package servecmd
 
 import (
@@ -40,40 +42,38 @@ type tenantBatches struct {
 	st   tenantDB
 	base tenantDB
 	log  *slog.Logger
+	// wake rings when a job is made or resumed (tenantWork.WakeJobs).
+	wake *bell
 }
 
-// run works the batches every batchInterval until ctx ends.
+// run works the batches every batchInterval while a job is not ended, less
+// often while none is (idleLoop), until ctx ends.
 func (b *tenantBatches) run(ctx context.Context) {
-	t := time.NewTicker(batchInterval)
-	defer t.Stop()
-	for {
-		if err := b.once(ctx); err != nil && ctx.Err() == nil {
-			b.log.Warn("batch deletes: a pass could not finish; it goes on at the next", "kind", fault.KindOf(err).String(),
-				"reason", fault.Message(err))
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-		}
-	}
+	idleLoop{first: batchInterval, max: maxJobPoll, wake: b.wake}.run(ctx, b.once, func(err error) {
+		b.log.Warn("batch deletes: a pass could not finish; it goes on at the next", "kind", fault.KindOf(err).String(),
+			"reason", fault.Message(err))
+	})
 }
 
-// once works every batch delete job not ended.
-func (b *tenantBatches) once(ctx context.Context) error {
+// once works every batch delete job not ended, and reports whether there
+// was one. Until the server runs its corrections it reports one, so the
+// loop looks again soon.
+func (b *tenantBatches) once(ctx context.Context) (bool, error) {
 	es := b.w.engines.Load()
 	if es == nil {
-		return nil
+		return true, nil
 	}
 	var errs []error
+	busy := false
 	page := master.Page{Limit: master.MaxPageLimit}
 	for {
 		jobs, next, err := b.st.ListJobs(ctx, tenant.JobFilter{InProgress: true}, page)
 		if err != nil {
-			return err
+			return busy, err
 		}
 		for _, j := range jobs {
 			if j.Kind == tenant.JobDeleteBatch {
+				busy = true
 				errs = append(errs, b.work(ctx, es, j))
 			}
 		}
@@ -82,7 +82,7 @@ func (b *tenantBatches) once(ctx context.Context) error {
 		}
 		page.Cursor = next
 	}
-	return errors.Join(errs...)
+	return busy, errors.Join(errs...)
 }
 
 // work runs one pass of a batch job on the tenant's engine.

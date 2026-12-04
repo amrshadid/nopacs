@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The self-test of s3_stub.py: the proxy is put in front of a small S3-like
 server of this file (objects in a dictionary, GET, HEAD, PUT, DELETE), a clock
 the test moves, and each behavior the stub promises is read back over HTTP:

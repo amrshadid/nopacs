@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -53,6 +55,9 @@ type metaSource struct {
 	key string
 	// limit is receiver.header-limit as the request began.
 	limit int64
+	// maxJSON is the longest DICOM JSON answered for one instance, 0 for
+	// MaxInstanceJSON.
+	maxJSON int64
 	// cur is the file of the instance read last, by its SOP Instance UID,
 	// so the reads of one instance's file (its header, its frames, its
 	// bytes) all go to the storage its first read chose.
@@ -179,13 +184,72 @@ func (s *metaSource) instance(ctx context.Context, held tenant.SeriesInstance, i
 			return m, nil
 		}
 	}
-	if len(js) > MaxInstanceJSON {
+	if int64(len(js)) > s.jsonBound() {
 		m.JsonTooLarge = true
 		return m, nil
 	}
 	m.DicomJson = string(js)
 	return m, nil
 }
+
+// jsonBound returns the longest DICOM JSON answered for one instance.
+func (s *metaSource) jsonBound() int64 {
+	if s.maxJSON > 0 {
+		return s.maxJSON
+	}
+	return MaxInstanceJSON
+}
+
+// headerBound returns the bound of a header read from an instance's file:
+// receiver.header-limit, or the reader's own when the source has none.
+func (s *metaSource) headerBound() int64 {
+	if s.limit > 0 {
+		return s.limit
+	}
+	return header.MaxHeader
+}
+
+// plainDataset reads the header of the instance's file within the header
+// bound and returns its data set's DICOM JSON as a metadata file's line
+// keeps it, without bulk data: what a line that omitted its data set for
+// its length would have held. A header past the bound is an error that
+// holds a *header.TooLargeError, never a data set cut. within, when
+// positive and under receiver.header-limit, is the bound in its place.
+func (s *metaSource) plainDataset(ctx context.Context, held tenant.SeriesInstance, within int64) ([]byte, error) {
+	if err := s.readable(ctx, held); err != nil {
+		return nil, instanceFailure(err, s.path)
+	}
+	file := s.file(held)
+	info, err := file.Stat(ctx)
+	if err != nil {
+		return nil, fileFailure(err)
+	}
+	if info.Size != held.Size {
+		return nil, fault.New(fault.DataLoss, "the instance's file is not what was archived")
+	}
+	bound := s.headerBound()
+	if within > 0 && within < bound {
+		bound = within
+	}
+	h, err := header.ReadWithin(readat.New(ctx, file.Store(), held.Key, held.Size), held.Size, bound)
+	var tooLarge *header.TooLargeError
+	if errors.As(err, &tooLarge) {
+		return nil, fault.Wrap(fault.Exhausted, err, messageHeaderTooLarge)
+	}
+	if err != nil {
+		return nil, fileFailure(err)
+	}
+	js, err := h.DICOMJSON()
+	if err != nil {
+		return nil, fault.Wrap(fault.DataLoss, err, "the instance's file is not what was archived")
+	}
+	return js, nil
+}
+
+// messageHeaderTooLarge is what a search or metadata answer says of an
+// instance whose header is longer than receiver.header-limit, which cannot
+// be answered whole.
+const messageHeaderTooLarge = "the instance's header is longer than receiver.header-limit, so it cannot be answered whole; download the instance for its header"
 
 // datasetFromFile reads the header of the instance's file within the
 // header bound and returns its DICOM JSON, and whether the header is too

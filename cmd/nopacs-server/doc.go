@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Command nopacs-server is the server of a NoPACs installation and the
 // commands that must touch its data directory while the server is stopped.
 //

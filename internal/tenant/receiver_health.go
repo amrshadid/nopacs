@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tenant
 
 import (
@@ -14,6 +16,26 @@ const (
 	ReceiverStarting ReceiverState = "starting"
 	ReceiverUp       ReceiverState = "up"
 	ReceiverDown     ReceiverState = "down"
+)
+
+// RefusedService is the service of a receiver a caller was turned away
+// from because none of that service's rules lists it, as the receiver's
+// record of refused callers names it (the contract's RefusedCaller.service):
+// it tells a person which list would admit the caller.
+type RefusedService string
+
+// The services a refused caller is named under.
+const (
+	// RefusedStorage is an association no rule of the receiver admits,
+	// from a caller whose title no Query/Retrieve or worklist rule names:
+	// the receiver's callers are the list that would admit it.
+	RefusedStorage RefusedService = "storage"
+	// RefusedQueryRetrieve is a caller whose title a rule of the
+	// Query/Retrieve block names, from an address or with a certificate
+	// that rule does not admit.
+	RefusedQueryRetrieve RefusedService = "query_retrieve"
+	// RefusedWorklist is the same of the worklist block's rules.
+	RefusedWorklist RefusedService = "worklist"
 )
 
 // ReceiverDownReason is why a receiver is down, the contract's
@@ -55,6 +77,8 @@ const (
 	PhraseTenantNotReady         = "the tenant's database does not answer"
 	PhraseTenantUpgrading        = "the tenant is being upgraded"
 	PhraseTenantRebuilding       = "the tenant's catalog is being rebuilt"
+	PhraseTenantMoved            = "the tenant was handed to another installation by an export"
+	PhraseTenantFenced           = "the tenant is fenced: another installation owns one of its storages"
 	PhraseStopping               = "the server is stopping"
 	PhraseCouldNotStart          = "the receiver could not start"
 	PhraseIncomingLimit          = "the tenant's incoming limit is reached"
@@ -72,11 +96,12 @@ var healthPhrases = map[ReceiverDownReason][]string{
 	DownAddressNotAvailable: {PhraseAddressNotAvailable},
 	DownTLS: {PhraseCertificateExpired, PhraseCertificateNotYet, PhraseCertificateKeyMismatch,
 		PhraseCertificateUnreadable, PhraseKeyUnreadable, PhraseClientCAUnreadable},
-	DownNearlyFull:     {PhraseIncomingFull, PhraseStorageFull},
-	DownTenantNotReady: {PhraseTenantNotReady, PhraseTenantUpgrading, PhraseTenantRebuilding},
-	DownStopping:       {PhraseStopping},
-	DownOther:          {PhraseCouldNotStart, PhraseStorageSwitching},
-	DownIncomingLimit:  {PhraseIncomingLimit},
+	DownNearlyFull: {PhraseIncomingFull, PhraseStorageFull},
+	DownTenantNotReady: {PhraseTenantNotReady, PhraseTenantUpgrading, PhraseTenantRebuilding,
+		PhraseTenantMoved, PhraseTenantFenced},
+	DownStopping:      {PhraseStopping},
+	DownOther:         {PhraseCouldNotStart, PhraseStorageSwitching},
+	DownIncomingLimit: {PhraseIncomingLimit},
 }
 
 // HealthPhrases returns the phrases a down receiver's health detail may

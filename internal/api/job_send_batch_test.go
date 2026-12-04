@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -21,6 +23,7 @@ import (
 // idempotency key answers every job of the batch, and another batch under
 // the key is refused.
 func TestCreateJobSendBatch(t *testing.T) {
+	t.Parallel()
 	d := newJobData(t)
 	f := d.f
 	s0 := d.series
@@ -99,6 +102,7 @@ func TestCreateJobSendBatch(t *testing.T) {
 // gives way to its sender's state once resumed; a masked key may not
 // resume it, and a reader may not pause it.
 func TestPauseSendJob(t *testing.T) {
+	t.Parallel()
 	d := newJobData(t)
 	f := d.f
 	masked, _ := f.maskedKey(f.onTenant("lab1", master.RoleOperator))

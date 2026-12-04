@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package events is the server's live feed of tenants' events: it lets a
 // stream follow one tenant's event feed, or every tenant's, as events are
 // committed, without the server holding the events for it.

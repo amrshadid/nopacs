@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package rebuild
 
 import (
@@ -10,6 +12,7 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -364,9 +367,7 @@ func TestRebuildLeavesOutAnUnknownProfile(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = rc.Close()
-	if _, err := r.storage.Put(r.ctx, key, &out); err != nil {
-		t.Fatal(err)
-	}
+	r.putMetadataSealed(p, out.Bytes())
 	sc, err := r.p.CatalogSeries(r.ctx, p)
 	if err != nil {
 		t.Fatal(err)
@@ -460,13 +461,16 @@ func TestHidesOfARelabel(t *testing.T) {
 }
 
 // TestUnreadableRecordStopsTheBuild guards the fail-closed rule for a
-// record that cannot be read: the unit's attempt fails and nothing of the
-// storage is written to the shadow, since what the record hides is not
-// known.
+// record not in its form: nothing of the storage is written to the shadow,
+// since what the record hides is not known, and the job ends failed after
+// its first attempt with a reason that names the record by its operation
+// id, rather than its unit being tried again, reading the same bytes, until
+// its attempts run out.
 func TestUnreadableRecordStopsTheBuild(t *testing.T) {
 	r := newRig(t, false)
 	r.archive(studyFiles[:2]...)
-	key, err := layout.CorrectionKey("01j00000000000000000000009")
+	const id = "01j00000000000000000000009"
+	key, err := layout.CorrectionKey(id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -477,23 +481,15 @@ func TestUnreadableRecordStopsTheBuild(t *testing.T) {
 	var writes atomic.Int64
 	var seriesList atomic.Int64
 	s := r.start(withAfterSeries(r.config(&writes), func(string) { seriesList.Add(1) }))
-	deadline := time.Now().Add(30 * time.Second)
-	for {
-		w, err := r.p.Work(r.ctx, tenantUnit(j.ID))
-		if err == nil && w.LastError == reasonRecord {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("the unit did not fail on the unreadable record: %+v %v", w, err)
-		}
-		s.Poke("lab")
-		time.Sleep(20 * time.Millisecond)
+	end := r.waitEnded(s, j.ID)
+	if want := "the correction record " + id + " is not in its form"; end.State != tenant.JobFailed || !strings.HasPrefix(end.Reason, want) {
+		t.Errorf("the rebuild ended %s (%q), want failed: %s", end.State, end.Reason, want)
+	}
+	if w, err := r.p.Work(r.ctx, tenantUnit(j.ID)); err != nil || w.Attempt != 1 {
+		t.Errorf("the rebuild took %d attempts (%v), want 1", w.Attempt, err)
 	}
 	if seriesList.Load() != 0 {
 		t.Errorf("%d series were written though a correction record could not be read", seriesList.Load())
-	}
-	if got, err := r.p.Job(r.ctx, j.ID); err != nil || got.State.Ended() {
-		t.Errorf("the job after the failed attempt: %+v %v", got, err)
 	}
 }
 

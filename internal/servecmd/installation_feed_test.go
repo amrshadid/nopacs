@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package servecmd
 
 import (
@@ -78,9 +80,7 @@ func TestKeyNoticesOnceADay(t *testing.T) {
 	sink := n.Events()
 	until := feedT0.Add(48 * time.Hour)
 	sink(access.Event{Kind: access.EventKeyExpiring, Time: feedT0, KeyID: "k1", Until: until})
-	if err := n.Stop(context.Background()); err != nil {
-		t.Fatal(err)
-	}
+	n.wg.Wait() // the first append is done before the same key is told again
 	sink(access.Event{Kind: access.EventKeyExpiring, Time: feedT0.Add(5 * time.Hour), KeyID: "k1", Until: until})
 	sink(access.Event{Kind: access.EventBlocked, Rule: access.RuleKeyBlocked, Time: feedT0, KeyID: "k2", Until: feedT0.Add(time.Minute)})
 	sink(access.Event{Kind: access.EventBlocked, Rule: access.RuleAddressBlocked, Time: feedT0, Address: "192.0.2.1"})
@@ -343,5 +343,112 @@ func TestCopyConfigChangesBeforeRemoval(t *testing.T) {
 	}
 	if n, err := events.CopyConfigChanges(ctx, feed, "lab", lab); err != nil || n != 0 {
 		t.Errorf("copying again added %d (%v), want none", n, err)
+	}
+}
+
+// gatedMaster is a master whose feed holds every append until the gate opens,
+// as a master that is slow to answer does.
+type gatedMaster struct {
+	*sqlite.Master
+	gate chan struct{}
+}
+
+// AppendEvents implements tenant.Feed: it waits for the gate, then appends.
+func (g gatedMaster) AppendEvents(ctx context.Context, e []tenant.EventAppend) (int, error) {
+	select {
+	case <-g.gate:
+	case <-ctx.Done():
+		return 0, ctx.Err()
+	}
+	return g.Master.AppendEvents(ctx, e)
+}
+
+// TestKeyNoticesQueuePastTheAppendsInFlight guards the notices of a burst of
+// blocked keys while the master is slow: more than maxNoticesInFlight are
+// accepted and all are told once it answers, none dropped, so a platform
+// misses no block that the access check raised.
+func TestKeyNoticesQueuePastTheAppendsInFlight(t *testing.T) {
+	m, feed := installationFeedOf(t)
+	g := gatedMaster{Master: m, gate: make(chan struct{})}
+	n := newKeyNotices(slog.New(slog.NewTextHandler(&lockedLog{}, nil)), g)
+	sink := n.Events()
+	const burst = 5 * maxNoticesInFlight
+	for i := range burst {
+		sink(access.Event{Kind: access.EventBlocked, Rule: access.RuleKeyBlocked, Time: feedT0, KeyID: "k" + strconv.Itoa(i), Until: feedT0.Add(time.Minute)})
+	}
+	close(g.gate)
+	if err := n.Stop(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := len(feedEvents(t, feed)); got != burst || n.Dropped() != 0 {
+		t.Errorf("the feed holds %d notices of %d, %d dropped", got, burst, n.Dropped())
+	}
+}
+
+// TestKeyNoticesTellDuringStop guards notices told while Stop begins: a
+// tell racing the stop's wait neither panics (an Add from zero during a
+// WaitGroup's Wait is forbidden) nor is lost uncounted: every notice told
+// is either in the feed or counted as dropped, round after round. Run it
+// with -race.
+func TestKeyNoticesTellDuringStop(t *testing.T) {
+	for round := range 10 {
+		m, feed := installationFeedOf(t)
+		n := newKeyNotices(slog.New(slog.NewTextHandler(&lockedLog{}, nil)), m)
+		sink := n.Events()
+		const tellers, each = 8, 20
+		var wg sync.WaitGroup
+		start := make(chan struct{})
+		for g := range tellers {
+			wg.Go(func() {
+				<-start
+				for i := range each {
+					sink(access.Event{Kind: access.EventBlocked, Rule: access.RuleKeyBlocked, Time: feedT0,
+						KeyID: "k" + strconv.Itoa(g) + "x" + strconv.Itoa(i), Until: feedT0.Add(time.Minute)})
+				}
+			})
+		}
+		close(start)
+		if err := n.Stop(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		wg.Wait()
+		n.wg.Wait()
+		if told, dropped := len(feedEvents(t, feed)), n.Dropped(); int64(told)+dropped != tellers*each {
+			t.Fatalf("round %d: %d told and %d dropped of %d", round, told, dropped, tellers*each)
+		}
+	}
+}
+
+// TestKeyNoticesStopWithinItsContext guards the stop when the master never
+// answers: Stop returns when its context ends, not after the whole queue's
+// appends have each run out their own timeout, and the notices still waiting
+// are dropped and counted, as is one told after the stop.
+func TestKeyNoticesStopWithinItsContext(t *testing.T) {
+	m, feed := installationFeedOf(t)
+	g := gatedMaster{Master: m, gate: make(chan struct{})}
+	defer close(g.gate)
+	n := newKeyNotices(slog.New(slog.NewTextHandler(&lockedLog{}, nil)), g)
+	sink := n.Events()
+	const burst = 50 * maxNoticesInFlight
+	for i := range burst {
+		sink(access.Event{Kind: access.EventBlocked, Rule: access.RuleKeyBlocked, Time: feedT0, KeyID: "k" + strconv.Itoa(i), Until: feedT0.Add(time.Minute)})
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	began := time.Now()
+	if err := n.Stop(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if took := time.Since(began); took > 3*time.Second {
+		t.Errorf("Stop took %v with a context of 1s", took)
+	}
+	sink(access.Event{Kind: access.EventBlocked, Rule: access.RuleKeyBlocked, Time: feedT0, KeyID: "late", Until: feedT0.Add(time.Minute)})
+	n.wg.Wait()
+	// The appends in flight were cut, not dropped; every other notice was.
+	if want := int64(burst - maxNoticesInFlight + 1); n.Dropped() != want {
+		t.Errorf("%d notices dropped, want %d", n.Dropped(), want)
+	}
+	if got := len(feedEvents(t, feed)); got != 0 {
+		t.Errorf("the feed holds %d notices, want none from a master that never answered", got)
 	}
 }

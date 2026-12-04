@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -44,6 +46,7 @@ func settingDone(f *webhookFixture, done chan<- struct{}) {
 // delivery, the lock would make every tenant's adds wait on one slow
 // endpoint.
 func TestWebhookTestHoldsNoLock(t *testing.T) {
+	t.Parallel()
 	f := newWebhookFixture(t)
 	slow := &slowHooks{fakeWebhooks: f.hooks, entered: make(chan struct{}), release: make(chan struct{})}
 	api.SetWebhooks(f.handlers, slow)
@@ -71,6 +74,7 @@ func TestWebhookTestHoldsNoLock(t *testing.T) {
 // change of a setting that takes the write lock of the installation's
 // places finishes.
 func TestS3StorageTestHoldsNoLock(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	release := make(chan struct{})
 	entered := make(chan struct{}, 1)
@@ -120,6 +124,7 @@ func TestS3StorageTestHoldsNoLock(t *testing.T) {
 // DIMSE sender's host and port, a webhook's URL by its origin and keyed
 // digest), and never the token a URL holds.
 func TestValidatedEntryNamesTheDestination(t *testing.T) {
+	t.Parallel()
 	f := newWebhookFixture(t)
 	f.hooks.result = api.WebhookTestResult{Code: 204, Delivered: true}
 	o := call(f.as(f.lab1Admin).webhooks.CreateWebhook, &v1.CreateWebhookRequest{Tenant: "lab1", Name: "w", Url: "https://hooks.lab.example/in?token=abc", ValidateOnly: true})

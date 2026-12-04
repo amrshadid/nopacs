@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package repair
 
 import (
@@ -124,24 +126,16 @@ type fixture struct {
 
 // newFixture archives files into one series on "main", makes "copy" its
 // replica and copies the series to it.
-func newFixture(t testing.TB, files []entry) *fixture {
+func newFixture(t testing.TB, files []entry) *fixture { return newFixtureIn(t, t.TempDir(), files) }
+
+// newFixtureIn is newFixture in directory d.
+func newFixtureIn(t testing.TB, d string, files []entry) *fixture {
 	t.Helper()
-	f := &fixture{t: t, ctx: context.Background(), clock: &fakeClock{t: time.Now().UTC().Truncate(time.Second)}, files: files,
-		made:     map[string]bool{},
-		path:     label.Path{Patient: "pat-01", Study: "stu-01", Series: "ser-01"},
-		studyUID: "1.2.826.0.1.3680043.2.1125.8.1", seriesUID: "1.2.826.0.1.3680043.2.1125.9.1"}
-	d := t.TempDir()
-	s, err := (driver.SQLiteTenants{DataDir: d}).Open(f.ctx, testTenantID, "lab", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = s.Close() })
-	if err := s.Migrate(f.ctx); err != nil {
-		t.Fatal(err)
-	}
-	f.p = s.(tenant.Pipeline)
-	f.primary = &store{Store: openDir(t, filepath.Join(d, "main"))}
-	f.replica = &store{Store: openDir(t, filepath.Join(d, "copy"))}
+	f := reopenFixture(t, d)
+	f.files = files
+	f.made = map[string]bool{}
+	f.path = label.Path{Patient: "pat-01", Study: "stu-01", Series: "ser-01"}
+	f.studyUID, f.seriesUID = "1.2.826.0.1.3680043.2.1125.8.1", "1.2.826.0.1.3680043.2.1125.9.1"
 	at := time.Now().Add(-48 * time.Hour)
 	for _, name := range []string{"main", "copy"} {
 		if _, err := f.p.CreateStorage(f.ctx, tenant.Storage{Name: name, Type: tenant.StorageDirectory, Tier: tenant.TierOnline,
@@ -160,6 +154,26 @@ func newFixture(t testing.TB, files []entry) *fixture {
 	}
 	f.copyToReplica()
 	f.startScrub()
+	return f
+}
+
+// reopenFixture opens the database and the two storages a fixture made in
+// directory d, as a restarted server does, and nothing else of the fixture:
+// it holds no files, keys or scrub unit.
+func reopenFixture(t testing.TB, d string) *fixture {
+	t.Helper()
+	f := &fixture{t: t, ctx: context.Background(), clock: &fakeClock{t: time.Now().UTC().Truncate(time.Second)}, made: map[string]bool{}}
+	s, err := (driver.SQLiteTenants{DataDir: d}).Open(f.ctx, testTenantID, "lab", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	if err := s.Migrate(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	f.p = s.(tenant.Pipeline)
+	f.primary = &store{Store: openDir(t, filepath.Join(d, "main"))}
+	f.replica = &store{Store: openDir(t, filepath.Join(d, "copy"))}
 	return f
 }
 

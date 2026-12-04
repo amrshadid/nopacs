@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Fails when reception got slower than on a base commit.
 
 It runs one benchmark, files a second from landing to verified for a
@@ -53,8 +54,15 @@ def main(argv):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--base", required=True, help="the commit to compare with, such as origin/develop")
     ap.add_argument("--go", default="go")
-    ap.add_argument("--count", type=int, default=5)
-    ap.add_argument("--margin", type=float, default=25.0, help="the slowdown, in percent, that fails")
+    ap.add_argument("--count", type=int, default=7)
+    # 20 percent with 7 turns: on a laptop with its load average near 100
+    # (many compiles and test runs at once), 40 runs of the benchmark ranged
+    # 17.5 to 32.6 files/s (median 27.9) and, drawn 7 against 7 at random from
+    # them, the medians differed by more than 20 percent in 0.6 percent of
+    # draws (more than 25 percent in none); a quiet machine spreads less, so
+    # the margin is what the worst load seen allows, and a slowdown past it is
+    # not noise.
+    ap.add_argument("--margin", type=float, default=20.0, help="the slowdown, in percent, that fails")
     args = ap.parse_args(argv)
 
     work = tempfile.mkdtemp(prefix="nopacs-bench-gate.")

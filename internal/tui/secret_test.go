@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -256,7 +258,7 @@ func TestKeyFlowShowsExpiryAndRenews(t *testing.T) {
 	r.key("2")
 	r.expect("2026-11-29 in 12 days", "2026-11-14 expired 3 days ago", "3 days ago", "never")
 	r.key("enter")
-	r.expect("w renew")
+	r.expect("renew")
 	r.expectRow("Roles", "reader on installation")
 	r.expectWhole("(in 12 days)", "(3 days ago)")
 	r.key("w")

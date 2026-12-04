@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -97,7 +99,7 @@ func (s webhookService) serveCreateWebhook(ctx context.Context, req *v1.CreateWe
 	if d, first, err = c.keyedCreate(ctx, d, st, req, req.GetIdempotencyKey(), req.GetValidateOnly()); err != nil {
 		return nil, c.failIn(d, st, err)
 	} else if first != "" {
-		out, err := lookupWebhook(ctx, p, first)
+		out, err := lookupWebhook(ctx, p, req.GetTenant(), first)
 		if err != nil {
 			return nil, c.failIn(d, st, err)
 		}
@@ -156,7 +158,7 @@ func (s webhookService) serveCreateWebhook(ctx context.Context, req *v1.CreateWe
 		SealedCredential: credential, AllowIdentified: req.GetAllowIdentified(), Cursor: cursor, Sealed: sealed, Now: c.now()},
 		changeEntry(d, urlDigestFacts(c.auditURLDigest(req.GetUrl()))), guard)
 	if err != nil {
-		return nil, c.failIn(d, st, err)
+		return nil, c.failIn(d, st, webhookAddError(err, req.GetTenant(), req.GetName()))
 	}
 	c.webhooks.WebhooksChanged(req.GetTenant())
 	return &v1.CreateWebhookResponse{Webhook: webhookFor(d, out), Secret: sec.Text()}, nil
@@ -172,7 +174,7 @@ func (s webhookService) validateCreate(ctx context.Context, d access.Decision, p
 	release func()) (*v1.CreateWebhookResponse, error) {
 	c := s.c
 	if guard == nil {
-		if _, err := lookupWebhook(ctx, p, req.GetName()); err == nil {
+		if _, err := lookupWebhook(ctx, p, req.GetTenant(), req.GetName()); err == nil {
 			return nil, c.failIn(d, st, fault.New(fault.Conflict, "the installation has a webhook named "+req.GetName()))
 		} else if fault.KindOf(err) != fault.NotFound {
 			return nil, c.failIn(d, st, err)
@@ -192,7 +194,7 @@ func (s webhookService) validateCreate(ctx context.Context, d access.Decision, p
 			SealedCredential: credential, AllowIdentified: req.GetAllowIdentified(), Cursor: cursor, Sealed: sealed, Now: c.now()},
 			changeEntry(d, urlDigestFacts(c.auditURLDigest(req.GetUrl()))), validating(guard))
 		if err = checked(err); err != nil {
-			return nil, c.failIn(d, st, err)
+			return nil, c.failIn(d, st, webhookAddError(err, req.GetTenant(), req.GetName()))
 		}
 	}
 	w := tenant.Webhook{Name: req.GetName(), URL: req.GetUrl(), EventTypes: types, Format: format, Mode: mode,
@@ -225,7 +227,7 @@ func (c *core) testCandidateWebhook(ctx context.Context, tenantName string, w te
 		return nil, err
 	}
 	return &v1.TestWebhookResponse{Delivered: res.Delivered, Code: int32(res.Code), Phrase: res.Phrase, //nolint:gosec // G115: an HTTP status is below 1000.
-		Duration: durationpb.New(res.Duration), WebhookId: res.ID, Unreachable: res.Unreachable}, nil
+		Duration: durationpb.New(res.Duration), WebhookId: res.ID, Unreachable: res.Unreachable, DestinationRefused: res.Refused}, nil
 }
 
 // GetWebhook answers one webhook of a tenant, never its secret.
@@ -242,7 +244,7 @@ func (s webhookService) GetWebhook(ctx context.Context, req *v1.GetWebhookReques
 	if err := webhookName("name", req.GetName()); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
-	out, err := lookupWebhook(ctx, p, req.GetName())
+	out, err := lookupWebhook(ctx, p, req.GetTenant(), req.GetName())
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
@@ -357,7 +359,7 @@ func (s webhookService) UpdateWebhook(ctx context.Context, req *v1.UpdateWebhook
 		}
 	}
 	defer releaseBefore()
-	stored, err := lookupWebhook(ctx, p, in.GetName())
+	stored, err := lookupWebhook(ctx, p, req.GetTenant(), in.GetName())
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
@@ -405,7 +407,7 @@ func (s webhookService) UpdateWebhook(ctx context.Context, req *v1.UpdateWebhook
 	}
 	out, err := p.SetWebhook(ctx, change, changeEntry(d, facts), guard)
 	if fault.KindOf(err) == fault.NotFound {
-		err = fault.Wrap(fault.NotFound, err, messageNoWebhook)
+		err = fault.Wrap(fault.NotFound, err, messageNoWebhook(req.GetTenant()))
 	}
 	if err != nil {
 		return nil, c.failIn(d, st, fieldOf("webhook", err))
@@ -430,7 +432,7 @@ func (s webhookService) DeleteWebhook(ctx context.Context, req *v1.DeleteWebhook
 	}
 	out, err := p.RemoveWebhook(ctx, req.GetName(), changeEntry(d, access.Facts{}), guard)
 	if fault.KindOf(err) == fault.NotFound {
-		err = fault.Wrap(fault.NotFound, err, messageNoWebhook)
+		err = fault.Wrap(fault.NotFound, err, messageNoWebhook(req.GetTenant()))
 	}
 	if err != nil {
 		return nil, c.failIn(d, st, err)
@@ -458,7 +460,7 @@ func (s webhookService) RotateWebhookSecret(ctx context.Context, req *v1.RotateW
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
-	stored, err := lookupWebhook(ctx, p, req.GetName())
+	stored, err := lookupWebhook(ctx, p, req.GetTenant(), req.GetName())
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
@@ -473,7 +475,7 @@ func (s webhookService) RotateWebhookSecret(ctx context.Context, req *v1.RotateW
 	out, err := p.RotateWebhookSecret(ctx, tenant.WebhookRotation{Name: req.GetName(), Version: version, Sealed: sealed, Overlap: overlap,
 		Now: c.now()}, changeEntry(d, access.Facts{}), guard)
 	if fault.KindOf(err) == fault.NotFound {
-		err = fault.Wrap(fault.NotFound, err, messageNoWebhook)
+		err = fault.Wrap(fault.NotFound, err, messageNoWebhook(req.GetTenant()))
 	}
 	if err != nil {
 		return nil, c.failIn(d, st, err)
@@ -510,7 +512,7 @@ func (s webhookService) PauseWebhook(ctx context.Context, req *v1.PauseWebhookRe
 	}
 	out, err := p.PauseWebhook(ctx, req.GetName(), c.now(), changeEntry(d, access.Facts{}), guard)
 	if fault.KindOf(err) == fault.NotFound {
-		err = fault.Wrap(fault.NotFound, err, messageNoWebhook)
+		err = fault.Wrap(fault.NotFound, err, messageNoWebhook(req.GetTenant()))
 	}
 	if err != nil {
 		return nil, c.failIn(d, st, err)
@@ -542,7 +544,7 @@ func (s webhookService) ResumeWebhook(ctx context.Context, req *v1.ResumeWebhook
 	}
 	out, err := p.ResumeWebhook(ctx, req.GetName(), fromNow, c.now(), changeEntry(d, access.Facts{}), guard)
 	if fault.KindOf(err) == fault.NotFound {
-		err = fault.Wrap(fault.NotFound, err, messageNoWebhook)
+		err = fault.Wrap(fault.NotFound, err, messageNoWebhook(req.GetTenant()))
 	}
 	if err != nil {
 		return nil, c.failIn(d, st, err)
@@ -571,7 +573,7 @@ func (s webhookService) SkipWebhookEvent(ctx context.Context, req *v1.SkipWebhoo
 		return nil, c.failIn(d, st, invalid("cursor", "is required: the webhook's place as read (Webhook.cursor)"))
 	}
 	feed := p
-	stored, err := lookupWebhook(ctx, p, req.GetName())
+	stored, err := lookupWebhook(ctx, p, req.GetTenant(), req.GetName())
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
@@ -590,7 +592,7 @@ func (s webhookService) SkipWebhookEvent(ctx context.Context, req *v1.SkipWebhoo
 	ev := page.Events[0]
 	out, err := p.SkipWebhookEvent(ctx, req.GetName(), stored.Cursor, ev.Cursor, ev.Type, c.now(), changeEntry(d, access.Facts{}), guard)
 	if fault.KindOf(err) == fault.NotFound {
-		err = fault.Wrap(fault.NotFound, err, messageNoWebhook)
+		err = fault.Wrap(fault.NotFound, err, messageNoWebhook(req.GetTenant()))
 	}
 	if err != nil {
 		return nil, c.failIn(d, st, err)
@@ -616,12 +618,12 @@ func (s webhookService) TestWebhook(ctx context.Context, req *v1.TestWebhookRequ
 	if err := webhookName("name", req.GetName()); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
-	if _, err := lookupWebhook(ctx, p, req.GetName()); err != nil {
+	if _, err := lookupWebhook(ctx, p, req.GetTenant(), req.GetName()); err != nil {
 		return nil, c.failIn(d, st, err)
 	}
 	res, err := c.webhooks.TestWebhook(ctx, req.GetTenant(), req.GetName())
 	if fault.KindOf(err) == fault.NotFound {
-		err = fault.Wrap(fault.NotFound, err, messageNoWebhook)
+		err = fault.Wrap(fault.NotFound, err, messageNoWebhook(req.GetTenant()))
 	}
 	if err != nil {
 		return nil, c.failIn(d, st, err)

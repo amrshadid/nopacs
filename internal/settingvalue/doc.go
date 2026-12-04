@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package settingvalue reads the value of a setting that applies: on the
 // installation, the installation's stored value, else the built-in default;
 // on a tenant, the tenant's own value, else the installation's (none for a

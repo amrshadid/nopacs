@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package postgres
 
 // failAttempts makes every pipeline change of t call fail after its

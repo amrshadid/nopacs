@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package scrub
 
 import (
@@ -88,7 +90,7 @@ func TestScrubDuringAnEditFindsNothing(t *testing.T) {
 
 	// An edit stopped at its publish: nothing is rolled back.
 	first := pathOf(seriesList[0])
-	stopped := r.editEngine(editsStopAt{stopAt: stopAt{Corrections: r.p, commit: true}, Edits: edits}, r.store)
+	stopped := r.editEngine(editsStopAt{stopAt: stopAt{Pipeline: r.p, commit: true}, Edits: edits}, r.store)
 	if _, err := r.edit(stopped, seriesList[0]); !errors.Is(err, errStop) {
 		t.Fatalf("the edit did not stop at its publish: %v", err)
 	}

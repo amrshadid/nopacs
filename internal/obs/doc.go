@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package obs is what lets a person watch a running server: the logger every
 // part of it writes through, and the metrics it answers on /metrics.
 //

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package sqlkit
 
 import (
@@ -419,7 +421,7 @@ func (k Sending) ClearWithdrawn(ctx context.Context, id string) ([]string, error
 		}
 		rwhere, rargs, ok := withdrawnReceptions(*c)
 		if !ok {
-			return nil
+			return recordWithdrawn(ctx, tx, c.ID, paths)
 		}
 		var ids []string
 		// #nosec G202 -- the condition is a constant of withdrawnReceptions; values are parameters.
@@ -453,9 +455,33 @@ func (k Sending) ClearWithdrawn(ctx context.Context, id string) ([]string, error
 				return err
 			}
 		}
-		return nil
+		return recordWithdrawn(ctx, tx, c.ID, paths)
 	})
 	return paths, err
+}
+
+// recordWithdrawn keeps each incoming path a purging delete cleared, in the
+// transaction that cleared its row, so the removal of its bytes reads that
+// the delete it names let that path go (WithdrawnPath).
+func recordWithdrawn(ctx context.Context, tx SendingTx, id string, paths []string) error {
+	for _, p := range paths {
+		if _, err := tx.Exec(ctx, `INSERT INTO withdrawn_paths (correction_id, incoming) VALUES (?, ?) ON CONFLICT DO NOTHING`,
+			id, p); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// WithdrawnPath implements tenant.Pipeline.
+func (k Sending) WithdrawnPath(ctx context.Context, correctionID, path string) (bool, error) {
+	var named bool
+	err := k.Host.Read(ctx, "the paths a delete cleared cannot be read", func(tx SendingTx) error {
+		var err error
+		named, err = exists(ctx, tx, `SELECT 1 FROM withdrawn_paths WHERE correction_id = ? AND incoming = ?`, correctionID, path)
+		return err
+	})
+	return named, err
 }
 
 // MarkSwept implements tenant.Corrections.

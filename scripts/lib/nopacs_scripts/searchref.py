@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """A reference search over DICOM files, written from the condition language's
 grammar and the DICOM standard, not from the archive's code.
 

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 import (
@@ -40,7 +42,7 @@ func (a *app) receptionDetails(r *v1.Reception) []output.Pair {
 	pairs := []output.Pair{
 		{Label: "ID", Value: r.GetId()},
 		{Label: "Receiver", Value: r.GetReceiver()},
-		{Label: "Study", Value: r.GetStudyInstanceUid()},
+		{Label: "Study UID", Value: r.GetStudyInstanceUid()},
 		{Label: "Arrival", Value: strconv.Itoa(int(r.GetArrival()))},
 		{Label: "Step", Value: output.ReceptionStep(r.GetStep())},
 	}
@@ -52,7 +54,7 @@ func (a *app) receptionDetails(r *v1.Reception) []output.Pair {
 		output.Pair{Label: "Archived", Value: filesText(cn.GetFilesArchived(), cn.GetBytesArchived())},
 		output.Pair{Label: "Duplicate", Value: filesText(cn.GetFilesDuplicate(), cn.GetBytesDuplicate())},
 		output.Pair{Label: "Quarantined", Value: filesText(cn.GetFilesQuarantined(), cn.GetBytesQuarantined())},
-		output.Pair{Label: "Released in", Value: strconv.FormatInt(cn.GetFilesReleased(), 10) + " files"},
+		output.Pair{Label: "Released in", Value: nounCount(cn.GetFilesReleased(), "file", "files")},
 		output.Pair{Label: "Patient", Value: output.Dash(r.GetPatientLabel())},
 		output.Pair{Label: "Study", Value: output.Dash(r.GetStudyLabel())},
 		output.Pair{Label: "Storage", Value: output.Dash(r.GetStorage())},
@@ -201,7 +203,7 @@ other reception of the same study in the tenant, in the order of their arrival.`
 				if len(res.GetSeries()) > 0 {
 					rows := make([][]string, 0, len(res.GetSeries()))
 					for _, s := range res.GetSeries() {
-						rows = append(rows, []string{s.GetLabel(), s.GetSeriesInstanceUid(), strconv.FormatInt(s.GetFiles(), 10), strconv.FormatInt(s.GetBytes(), 10)})
+						rows = append(rows, []string{s.GetLabel(), s.GetSeriesInstanceUid(), strconv.FormatInt(s.GetFiles(), 10), output.Human(s.GetBytes())})
 					}
 					if _, err := fmt.Fprintln(w, "\nSeries:"); err != nil {
 						return err

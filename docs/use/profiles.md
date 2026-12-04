@@ -12,7 +12,10 @@ and what a receiver does with it, is in [the concept page](../concepts/deidentif
 A profile is a JSON document: its bases (the profiles the server ships, listed
 by `ProfileService.ListProfileBases`, such as `annex-e/basic:2026d`) and its
 own rules. A version never changes; each document stored under a name makes its
-next version.
+next version. `nopacs/longitudinal` and `nopacs/strict` remove Issuer of Accession
+Number Sequence (0008,0051); on bare `annex-e/basic` a site that writes its
+namespace there adds a rule
+`{"selector":{"keyword":"IssuerOfAccessionNumberSequence"},"action":{"remove":{}}}`.
 
 ```
 cat > research.json <<'DOC'
@@ -176,7 +179,12 @@ of the version: changing a term makes a new version, as changing a rule does.
   CDA's `text/XML`, `application/xml`, `application/json`, or a type ending
   in `+xml` or `+json`) is searched as text, and a term in it holds the
   file; any other (a PDF, whose text is compressed) cannot be searched.
-  So under a profile with text lists, **every file that keeps an
+  The MIME Type is the sender's word: a document labeled text whose bytes
+  are not text (a zero byte inside it, the start of a PDF, zip, gzip or
+  other binary format, or a PDF's filtered streams) cannot be searched
+  either. The basic profile dummies the Encapsulated Document, so under it
+  and the profiles built on it a PDF is replaced before the check unless a
+  rule keeps it. So under a profile with text lists, **every file that keeps an
   encapsulated document that is not text, a PDF report or one with no
   MIME Type, is held** as `residual_value` with the kind
   `list_unsearchable` and the element's path, whatever the document
@@ -247,6 +255,14 @@ and drops them, never entering the cache. Each file's check counts the
 automata it searches with in the memory it takes from `deid.memory`.
 
 ## Describe a version, and try it with no server
+
+Beyond the table, two UID attributes that name an instance or the equipment
+follow their listed twin when no rule names them (PS3.15 E.1.1 item 5): SOP
+Instance UID of Concatenation Source (0020,0242) takes SOP Instance UID's
+decision, so it maps to the same new UID as its source instance, and
+Creator-Version UID (0008,9123) takes Device UID's. A local vocabulary UID
+(Coding Scheme UID, Context UID, Mapping Resource UID, Context Group Extension
+Creator UID) is remapped unless the standard registers it.
 
 `nopacs profile describe lab1 research@1` says what the version does in plain
 words: for each class of element (names of persons, identifiers and addresses,
@@ -365,6 +381,12 @@ namespace, while `--namespace` chooses the one the keyed hash and lookup codes
 are answered under. A Patient ID with no issuer under the default namespace
 keeps the label, shift and codes of its value alone. A site's own naming rule
 that writes `{#PatientID}` keeps hashing the Patient ID alone.
+
+Within one study, a file that adds or lacks the Issuer of Patient ID is archived
+under the study's patient when its Patient ID matches, so one patient has one date
+shift. The study's identity is sealed per study, with one issuer allowed to join a
+study named without one, and only within the receiver's namespace. Every other
+mismatch (another Patient ID, or another issuer) is held as `patient_mismatch`.
 
 A `lookup` rule replaces a value by the code its table gives it. Codes are
 assigned in order on first sight (`"onMissing": "LOOKUP_MISSING_ASSIGN"`), or
@@ -546,6 +568,10 @@ A file is not written, and `job failures` lists it with a fixed detail, when:
   (`loosens_lower_layer`, `incomparable_actions`): a looser version would need the
   original, which de-identified data does not keep;
 - a hold covers the instance (`held_by_hold`).
+
+A re-run does not touch pixels. To blank images already archived by the tenant's
+pixel templates, run `nopacs deid rerun <tenant> [target] --pixels --reason TEXT`
+(see [pixel templates](pixel-templates.md)).
 
 Each instance is its own correction, in the name of the key that made the job
 (which is checked again before each one), so holds, the overlap with other

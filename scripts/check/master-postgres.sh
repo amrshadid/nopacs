@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
 # The outside check of the Postgres master database: the contract suite's
 # sample installation is written by the driver, then read with psql and
 # pg_dump, which are Postgres's own and not NoPACs'.

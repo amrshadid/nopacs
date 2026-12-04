@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 import (
@@ -285,6 +287,7 @@ var mcpCommands = map[string]mcpCover{
 	"health":                   {why: whyReads},
 	"whoami":                   {why: whyReads},
 	"version":                  {why: whyReads},
+	"licenses":                 {why: whyLocal},
 	"agent-guide":              {why: whyReads},
 	"mcp":                      {why: whyLocal, note: "this server itself"},
 	"context add":              {why: whyLocal},

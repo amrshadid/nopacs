@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -219,7 +221,12 @@ type keyColumn struct {
 
 // entryWidth is the cells a key of a group takes: the gutter that holds the
 // selection's marker, the key and its words.
-func entryWidth(k keyHelp) int { return width(selMarker) + width(k.key) + 1 + width(k.what) }
+func entryWidth(k keyHelp) int {
+	if k.key == "" {
+		return width(selMarker) + width(k.what)
+	}
+	return width(selMarker) + width(k.key) + 1 + width(k.what)
+}
 
 // keyColumns draws groups of keys as headed columns within w cells, as many to
 // a row as fit, each column as wide as its widest entry, the key bold beside

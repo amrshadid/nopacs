@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -109,6 +111,7 @@ func dirSource(t *testing.T, p label.Path, meta []byte, wrap func(blob.Store, st
 // data loss; and a file whose index names a wrong place on both reads is
 // data loss.
 func TestLineOfReadsAgainAfterARewrite(t *testing.T) {
+	t.Parallel()
 	p := label.Path{Patient: "sub1", Study: "ses1", Series: "series1"}
 	old, held := indexedSidecar(t, p, 500)
 	next, _ := indexedSidecar(t, p, 700)
@@ -170,6 +173,7 @@ func shiftIndex(t *testing.T, meta []byte, d int64) []byte {
 // they come from the storage, a read once it is met stops, and the
 // request knows it met the bound, which a search answers with 413.
 func TestSearchReadsOfMetadataAreBounded(t *testing.T) {
+	t.Parallel()
 	p := label.Path{Patient: "sub1", Study: "ses1", Series: "series1"}
 	meta, held := indexedSidecar(t, p, 500)
 	src := dirSource(t, p, meta, nil)
@@ -195,6 +199,7 @@ func TestSearchReadsOfMetadataAreBounded(t *testing.T) {
 // bytes: as many results as fit, the first always, so an answer of one
 // large result is answered.
 func TestAnswerFits(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		costs []int64
 		max   int64
@@ -230,6 +235,7 @@ func (s *countedStore) Read(ctx context.Context, key string, off, n int64) (io.R
 // and pixel data items are read once for the request, so three frames cost
 // the reads one does, never a header read a frame.
 func TestFramesArePlannedFromOneTable(t *testing.T) {
+	t.Parallel()
 	b, err := os.ReadFile(filepath.Join("..", "receive", "testdata", "jpeg_3frame_nobot.dcm"))
 	if err != nil {
 		t.Fatal(err)

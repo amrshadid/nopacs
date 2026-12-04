@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The proof, kind of imaging by kind of imaging, from outside the binary.
 
 It builds and runs the real program, sets it up with its own commands, and

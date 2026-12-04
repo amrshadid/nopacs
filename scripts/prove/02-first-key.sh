@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # Sourced by scripts/prove/run.sh, in the order it gives: the checks of
 # section "2. the first key, with no default password".
 # It uses the runner's variables and helpers (result, ok, fail, skip, api,

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -15,6 +17,7 @@ import (
 // correction: a repeat is answered with the correction the token made, or
 // refused, and the catalog holds one correction either way.
 func TestConfirmTokenAfterRestart(t *testing.T) {
+	t.Parallel()
 	c := newCorrectionArchive(t)
 	list := func() int {
 		res := mustCall[*v1.ListCorrectionsResponse](t, "list", call(c.as(c.lab1Admin).corrections.ListCorrections,

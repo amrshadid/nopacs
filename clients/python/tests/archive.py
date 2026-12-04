@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """A server holding a small public CT study, for the tests that read the archive.
 
 The study is sent with dcmtk's storescu to a receiver the helper makes, on an

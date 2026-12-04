@@ -159,9 +159,8 @@ class BackupServiceServicer:
         kept.
 
         Errors: unauthenticated, permission denied, invalid, unavailable (the
-        master database or a tenant's database does not answer, or a tenant is
-        restoring, with the reason TENANT_RESTORING, when the stream opens or
-        while it is open; the message names which).
+        master database or a tenant's database does not answer; the message
+        names which).
         Limits: no deadline is applied to the stream when the client sends
         none; the 30-second default of other calls does not hold here. One
         backup or export runs at a time on a server; another is answered

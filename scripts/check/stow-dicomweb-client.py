@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Check a tenant's STOW-RS service with dicomweb-client, hashlib and pydicom.
 
 The work is in nopacs_scripts.checks.stow_dicomweb_client; this file only starts it.

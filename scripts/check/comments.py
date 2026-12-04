@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Fail on text in the repository that points at something a reader cannot see.
 
 The work is in nopacs_scripts.checks.comments; this file only starts it.

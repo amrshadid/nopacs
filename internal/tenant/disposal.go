@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tenant
 
 import (
@@ -5,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -245,10 +248,24 @@ var (
 	ErrDisposeJobEnded = errors.New("the dispose job has ended")
 )
 
+// MaxOverlapIDs is how many blocking corrections OverlapError names.
+const MaxOverlapIDs = 5
+
 // OverlapError returns the precondition failure of a correction another
-// correction not ended overlaps.
-func OverlapError() error {
-	return fault.Wrap(fault.Precondition, ErrOverlap, "a correction on the target is prepared or not yet purged")
+// correction not ended overlaps. It names the blocking corrections by id
+// (at most MaxOverlapIDs) and the ways out: a committed one is purged at
+// once by an admin, any other waits for its grace period or its sweep.
+func OverlapError(ids ...string) error {
+	msg := "a correction on the target is prepared or not yet purged"
+	if len(ids) > 0 {
+		shown, more := ids, ""
+		if len(shown) > MaxOverlapIDs {
+			shown, more = shown[:MaxOverlapIDs], fmt.Sprintf(" and %d more", len(ids)-MaxOverlapIDs)
+		}
+		msg += ": " + strings.Join(shown, ", ") + more +
+			"; purge a committed one now with: nopacs correction purge TENANT ID, or wait until its grace period ends"
+	}
+	return fault.Wrap(fault.Precondition, ErrOverlap, msg)
 }
 
 // DisposeJobEndedError returns the precondition failure of a disposal's

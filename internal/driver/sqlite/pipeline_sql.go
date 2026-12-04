@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package sqlite
 
 // The pipeline's lookups that a test shows SQLite answers from an index

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 import (
@@ -242,10 +244,10 @@ func withDefaults(asked proto.Message) proto.Message {
 		}
 	case *v1.CreateWebhookRequest:
 		if x.Format == v1.WebhookFormat_WEBHOOK_FORMAT_UNSPECIFIED {
-			x.Format = v1.WebhookFormat_WEBHOOK_FORMAT_EVENT_JSON
+			x.Format = v1.WebhookFormat(enumDefault(x.Format.Descriptor(), "WEBHOOK_FORMAT_", tenant.DefaultWebhookFormat))
 		}
 		if x.Mode == v1.WebhookMode_WEBHOOK_MODE_UNSPECIFIED {
-			x.Mode = v1.WebhookMode_WEBHOOK_MODE_NOTIFY
+			x.Mode = v1.WebhookMode(enumDefault(x.Mode.Descriptor(), "WEBHOOK_MODE_", tenant.DefaultWebhookMode))
 		}
 	case *v1.Node:
 		if x.MaxAssociations == 0 {
@@ -259,15 +261,15 @@ func withDefaults(asked proto.Message) proto.Message {
 			d.CallingAeTitle = strings.Trim(d.CallingAeTitle, " ")
 			d.StoreAeTitle = strings.Trim(d.StoreAeTitle, " ")
 			if d.Model == v1.NodeModel_NODE_MODEL_UNSPECIFIED {
-				d.Model = v1.NodeModel_NODE_MODEL_STUDY_ROOT
+				d.Model = v1.NodeModel(enumDefault(d.Model.Descriptor(), "NODE_MODEL_", tenant.DefaultNodeModel))
 			}
 			if d.Method == v1.NodeRetrieveMethod_NODE_RETRIEVE_METHOD_UNSPECIFIED {
-				d.Method = v1.NodeRetrieveMethod_NODE_RETRIEVE_METHOD_MOVE
+				d.Method = v1.NodeRetrieveMethod(enumDefault(d.Method.Descriptor(), "NODE_RETRIEVE_METHOD_", tenant.DefaultNodeMethod))
 			}
 		}
 	case *v1.Storage:
 		if x.Tier == v1.StorageTier_STORAGE_TIER_UNSPECIFIED {
-			x.Tier = v1.StorageTier_STORAGE_TIER_ONLINE
+			x.Tier = v1.StorageTier(enumDefault(x.Tier.Descriptor(), "STORAGE_TIER_", tenant.DefaultStorageTier))
 		}
 		if s3 := x.GetS3(); s3 != nil {
 			// The store keeps the endpoint in its one spelling, answers
@@ -293,10 +295,25 @@ func withDefaults(asked proto.Message) proto.Message {
 		}
 	case *v1.RetentionRule:
 		if x.Action == v1.RetentionAction_RETENTION_ACTION_UNSPECIFIED {
-			x.Action = v1.RetentionAction_RETENTION_ACTION_REVIEW
+			x.Action = v1.RetentionAction(enumDefault(x.Action.Descriptor(), "RETENTION_ACTION_", tenant.DefaultRetentionAction))
 		}
 	}
 	return m
+}
+
+// enumDefault returns the contract's enum value for a default the tenant
+// package names as a lowercase word (the port's spelling of the value, the
+// contract's name without its prefix, lowercased), so the command line
+// reads the defaults of a webhook's format and mode, a node's model and
+// method, a storage's tier and a retention rule's action from the constants
+// the server stores, never from literals of its own. A word the contract has
+// no value for is a programming error, found by the first run.
+func enumDefault[T ~string](d protoreflect.EnumDescriptor, prefix string, def T) protoreflect.EnumNumber {
+	v := d.Values().ByName(protoreflect.Name(prefix + strings.ToUpper(string(def))))
+	if v == nil {
+		panic(fmt.Sprintf("the default %q is not a value of %s", def, d.FullName()))
+	}
+	return v.Number()
 }
 
 // redacted reports whether a field holds a secret the server never answers.

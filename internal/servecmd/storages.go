@@ -1,9 +1,12 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package servecmd
 
 import (
 	"context"
 	"errors"
 	"sync"
+	"time"
 
 	"github.com/amrshadid/nopacs/internal/blob"
 	"github.com/amrshadid/nopacs/internal/fault"
@@ -31,6 +34,37 @@ type tenantStorages struct {
 	open    map[string]openStore
 	retired []blob.Store
 	closed  bool
+
+	// sweepEvery is how often the stores kept open sweep their temporary
+	// files (sweep); zero for tempSweepEvery. A test's seam.
+	sweepEvery time.Duration
+	// stopSweeps ends the sweeps (Close), and done is closed once they
+	// ended; both nil until the first store is opened.
+	stopSweeps context.CancelFunc
+	done       chan struct{}
+}
+
+// The sweep of the temporary files of a directory storage kept open
+// (dir.Store.SweepTemp). Its first open in the process removes every file
+// a crash left there (place.Cleanups), and never again while it runs: a
+// temporary file a failed Put could not remove, or one left on a volume
+// remounted while the server runs, would otherwise stay until the next
+// start. A Put moves its file's modification time with each write, so a
+// file older than tempSweepAge belongs to no Put of this process.
+const (
+	// tempSweepEvery is how often the stores kept open are swept.
+	tempSweepEvery = time.Hour
+	// tempSweepAge is the age past which a temporary file is removed: far
+	// longer than any one Put sits between two writes.
+	tempSweepAge = 24 * time.Hour
+	// tempSweepTimeout bounds one store's sweep.
+	tempSweepTimeout = 5 * time.Minute
+)
+
+// tempSweeper is a store that sweeps its temporary files by their age
+// (dir.Store).
+type tempSweeper interface {
+	SweepTemp(ctx context.Context, olderThan time.Duration) (int, error)
 }
 
 // openStore is a store open for a storage's row as it was when opened.
@@ -122,7 +156,53 @@ func (s *tenantStorages) Open(ctx context.Context, name string) (blob.Store, err
 		s.retired = append(s.retired, o.store)
 	}
 	s.open[name] = openStore{row: row, store: bs}
+	if s.stopSweeps == nil {
+		var ctx context.Context
+		ctx, s.stopSweeps = context.WithCancel(context.Background())
+		s.done = make(chan struct{})
+		go s.sweepLoop(ctx)
+	}
 	return bs, nil
+}
+
+// sweepLoop sweeps the stores kept open every sweepEvery until ctx ends
+// (Close).
+func (s *tenantStorages) sweepLoop(ctx context.Context) {
+	defer close(s.done)
+	every := s.sweepEvery
+	if every <= 0 {
+		every = tempSweepEvery
+	}
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			s.sweep(ctx)
+		}
+	}
+}
+
+// sweep removes, from each store kept open that sweeps (a directory
+// storage's), its temporary files older than tempSweepAge. A sweep that
+// fails removed only files no Put writes, and the next tries again; Close
+// ends one in progress (ctx).
+func (s *tenantStorages) sweep(ctx context.Context) {
+	s.mu.Lock()
+	var stores []tempSweeper
+	for _, o := range s.open {
+		if ts, ok := o.store.(tempSweeper); ok {
+			stores = append(stores, ts)
+		}
+	}
+	s.mu.Unlock()
+	for _, ts := range stores {
+		sctx, cancel := context.WithTimeout(ctx, tempSweepTimeout)
+		_, _ = ts.SweepTemp(sctx, tempSweepAge)
+		cancel()
+	}
 }
 
 // Close closes every store opened, current and replaced. It is called once
@@ -134,6 +214,12 @@ func (s *tenantStorages) Close() error {
 		return nil
 	}
 	s.closed = true
+	if s.stopSweeps != nil {
+		s.stopSweeps()
+		s.mu.Unlock()
+		<-s.done
+		s.mu.Lock()
+	}
 	var errs []error
 	for _, o := range s.open {
 		errs = append(errs, o.store.Close())

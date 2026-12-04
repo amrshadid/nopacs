@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Check a profile's text lists in de-identified files with pydicom.
 
 The work is in nopacs_scripts.checks.deid_lists_pydicom; this file only starts it.

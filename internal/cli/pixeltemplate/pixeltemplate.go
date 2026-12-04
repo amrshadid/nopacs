@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package pixeltemplate reads a file of pixel templates, JSON or CSV, into the
 // API's messages. The command line and the interactive program both import a
 // list of templates from a file the person names, so the format and its bounds

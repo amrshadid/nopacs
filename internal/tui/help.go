@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -114,6 +116,17 @@ func newHelp(c *ctx, stack []screen) helpScreen {
 		}
 		entries = append(entries, k)
 	}
+	if ph, ok := below.(interface{ placeHelp() []placeEntry }); ok {
+		for _, pe := range ph.placeHelp() {
+			// The page's words about the action are keyed by the letter the
+			// action has in the code, though the screen draws none.
+			what := pe.via + ": " + pe.how
+			if note, ok := notes[pe.letter]; ok && !below.editing() {
+				what = note
+			}
+			entries = append(entries, keyHelp{pe.words, what})
+		}
+	}
 	if !below.editing() {
 		entries = append(entries, opened...)
 		have := map[string]bool{}
@@ -155,7 +168,9 @@ func (h helpScreen) lines(c *ctx) []string {
 	out = append(out, h.section(c, "Keys")...)
 	keyW := 0
 	for _, k := range h.entries {
-		keyW = max(keyW, min(width(k.key), 14))
+		// An action with no letter is named by its words, which need more room
+		// than a key; a name is cut at a third of the page.
+		keyW = max(keyW, min(width(k.key), max(14, room/3)))
 	}
 	for _, k := range h.entries {
 		wrapped := wrap(k.what, max(room-keyW-2, 10))

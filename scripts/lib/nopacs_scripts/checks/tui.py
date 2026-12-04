@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Run the built nopacs binary's interactive program under a pseudo-terminal.
 
 This is the outside check of internal/tui: a tool that is not NoPACs' own
@@ -174,6 +175,24 @@ def scenario_small_and_resize(binary, helper_path):
         stop_helper(helper)
 
 
+def choose(s, words, tab=False, timeout=0.3):
+    """Does the action named by its words, by the arrows and enter, as a person does.
+
+    With tab, the menu tab opens over a list's row is opened first. The
+    selection moves down and then up until the screen marks the action, then
+    enter does it. False when the screen never marks it.
+    """
+    if tab:
+        s.press("\t")
+    marker = "\u203a " + words
+    for key in ["\x1b[B"] * 30 + ["\x1b[A"] * 30:
+        if s.wait_for(marker, timeout):
+            s.press("\r")
+            return True
+        s.press(key)
+    return False
+
+
 def scenario_batch_delete_preview(binary, helper_path):
     print("-- a batch delete shows its preview and deletes nothing until confirmed")
     helper, datadir = start_helper(helper_path)
@@ -184,14 +203,12 @@ def scenario_batch_delete_preview(binary, helper_path):
         check(s.wait_for("t000"), "the tenant list is drawn")
         s.press("\r")
         check(s.wait_for("Tenant t000"), "the tenant's screen is drawn")
-        s.press("c")
+        s.press("\r")
         check(s.wait_for("Patients of t000"), "the catalog is listed")
         s.press(" ")
         check(s.wait_for("[x]"), "space marks the patient")
-        s.press("V")
-        check(s.wait_for("Selection of t000"), "V shows the selection")
-        s.press("b")
-        check(s.wait_for("Delete a batch in t000"), "the batch form is drawn, its targets the selection")
+        check(choose(s, "view the selection", tab=True) and s.wait_for("Selection of t000"), "choosing view the selection shows it")
+        check(choose(s, "batch delete", tab=True) and s.wait_for("Delete a batch in t000"), "the batch form is drawn, its targets the selection")
         s.press("\tduplicates of an earlier import\r")
         check(s.wait_for("Confirm token"), "the preview shows the token the batch must carry")
         text = s.screen.text()
@@ -199,8 +216,7 @@ def scenario_batch_delete_preview(binary, helper_path):
               and "fake-batch." in text, "the preview names the target and its totals")
         stats = helper_stats(helper)
         check(stats.get("DeleteBatch") == 1, "one call was made, the preview (got %r)" % stats.get("DeleteBatch"))
-        s.press("c")
-        check(s.wait_for("deletes each target in turn"), "the confirmation asks for the tenant's name")
+        check(choose(s, "confirm") and s.wait_for("deletes each target in turn"), "the confirmation asks for the tenant's name")
         s.press("t00\r")
         check(s.wait_for("type t000 exactly"), "a half-typed name is refused")
         stats = helper_stats(helper)
@@ -222,11 +238,11 @@ def scenario_walk_by_arrows(binary, helper_path):
         s.press("\r")
         check(s.wait_for("t000"), "enter on home opens the selected place, the tenants")
         s.press("\r")
-        check(s.wait_for("Tenant t000") and s.wait_for("› c catalog"), "enter opens the tenant, its catalog selected")
+        check(s.wait_for("Tenant t000") and s.wait_for("› catalog"), "enter opens the tenant, its catalog selected")
         s.press("\x1b[B")
-        check(s.wait_for("› N nodes"), "down moves the selection to the next place")
+        check(s.wait_for("› nodes"), "down moves the selection to the next place")
         s.press("\x1b[A")
-        check(s.wait_for("› c catalog"), "up moves it back")
+        check(s.wait_for("› catalog"), "up moves it back")
         s.press("\r")
         check(s.wait_for("Patients of t000") and s.wait_for("pat-a"), "enter opens the catalog")
         s.press("\r")

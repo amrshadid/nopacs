@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package fakeserver
 
 import (
@@ -63,7 +65,7 @@ func (h tenantHandler) GetTenant(_ context.Context, req *v1.GetTenantRequest) (*
 	if err := h.s.checkTenant(req.GetName()); err != nil {
 		return nil, err
 	}
-	return &v1.GetTenantResponse{Tenant: h.s.tenants[req.GetName()]}, nil
+	return &v1.GetTenantResponse{Tenant: h.s.tenants[req.GetName()], ServerPublicUrl: h.s.settings[""]["server.public-url"]}, nil
 }
 
 // ListTenants answers a page of tenants ordered by name: every tenant for

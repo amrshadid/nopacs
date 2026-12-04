@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package servertest holds stand-in handlers of the API's services, so the
 // server can be tested, by its own tests and by outside clients (grpcurl,
 // Python grpcio, curl; scripts/check/server.sh), before the real handlers

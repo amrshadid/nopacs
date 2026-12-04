@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 import (
@@ -8,7 +10,6 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
-	"time"
 
 	"github.com/spf13/cobra"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -178,7 +179,7 @@ func readInlineMap(p string) ([]byte, error) {
 }
 
 // importJobDetails returns the labeled values of an import job.
-func importJobDetails(ij *v1.ImportJob) []output.Pair {
+func (a *app) importJobDetails(ij *v1.ImportJob) []output.Pair {
 	cn := ij.GetCounts()
 	path := ij.GetPath()
 	if path == "" {
@@ -213,7 +214,7 @@ func importJobDetails(ij *v1.ImportJob) []output.Pair {
 		pairs = append(pairs, output.Pair{Label: "Label differs", Value: strconv.FormatInt(cn.GetLabelDiffers(), 10)})
 	}
 	if rs := ij.GetRetentionStart(); rs != nil {
-		pairs = append(pairs, output.Pair{Label: "Retention starts", Value: rs.AsTime().UTC().Format(time.RFC3339)})
+		pairs = append(pairs, output.Pair{Label: "Retention starts", Value: a.when(rs)})
 	}
 	return pairs
 }

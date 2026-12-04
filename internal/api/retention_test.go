@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -136,6 +138,7 @@ func overrideCall(target *v1.CorrectionTarget, confirm string, validate bool) fu
 // the delete's commit, and the patient stays; a key that is admin on the
 // installation and on the tenant lifts it and deletes.
 func TestRetentionOverrideRoles(t *testing.T) {
+	t.Parallel()
 	c := newCorrectionArchive(t)
 	mustAddRule(t, c.env, &v1.RetentionRule{Name: "trial7", KeepAtLeast: years(10)})
 	losing, losingID := c.key(onInstallation(master.RoleAdmin), c.onTenant("lab1", master.RoleAdmin))
@@ -194,6 +197,7 @@ func TestRetentionOverrideRoles(t *testing.T) {
 // the tenant named, never a plain success; with the grant kept, the same
 // confirmation resumes it.
 func TestConfirmClockNamesTheTenantsRefused(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	st, err := f.registry.Store("lab1")
 	if err != nil {
@@ -542,4 +546,29 @@ func testListHolds(t *testing.T) {
 				}
 			}},
 	})
+}
+
+// TestStatusCountsTheTenantsRules guards the retention part of a tenant's
+// status: the rules the tenant has are counted as soon as one is made (the
+// status once answered the clock alone, so a tenant with rules read zero).
+func TestStatusCountsTheTenantsRules(t *testing.T) {
+	f := newFixture(t)
+	status := func(c clients) outcome {
+		return call(c.monitor.GetStatus, &v1.GetStatusRequest{Scope: tenantScope("lab1")})
+	}
+	rules := func(t *testing.T, o outcome) int64 {
+		t.Helper()
+		if o.err != nil {
+			t.Fatal(o.err)
+		}
+		return o.res.(*v1.GetStatusResponse).GetTenants()[0].GetRetention().GetRules()
+	}
+	if got := rules(t, status(f.as(local))); got != 0 {
+		t.Fatalf("a tenant with no rule reads %d rules", got)
+	}
+	mustAddRule(t, f.env, &v1.RetentionRule{Name: "alpha", KeepAtLeast: years(2)})
+	mustAddRule(t, f.env, &v1.RetentionRule{Name: "zeta", DisposeAfter: days(1)})
+	if got := rules(t, status(f.as(local))); got != 2 {
+		t.Errorf("a tenant with two rules reads %d rules, want 2", got)
+	}
 }

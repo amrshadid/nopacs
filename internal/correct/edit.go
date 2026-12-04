@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package correct
 
 import (
@@ -271,7 +273,7 @@ func (e *Engine) editOne(ctx context.Context, st blob.Store, t tenant.EditTarget
 		return none, manifest.File{}, tenant.EditWritten{}, reasonUnreadable, fault.Wrap(fault.Internal, err, "the new revision's line cannot be made")
 	}
 	line.Key, line.Revision = key, in.NewRevision
-	if w.file != nil {
+	if w.file != nil && !w.keepLine {
 		// A revision a profile made is described by that profile's run, not
 		// by the revision it replaces: the version, its checksum, the base
 		// in force and the elements no rule named. An edit keeps the old
@@ -313,6 +315,10 @@ type editWith struct {
 	profileSHA256, base string
 	unnamed             []sidecar.UnnamedElement
 	unnamedOver         int
+	// keepLine keeps the replaced revision's line of how it was made, for a
+	// revision whose pixels alone a template blanked again
+	// (ReviseRequest.KeepLine).
+	keepLine bool
 }
 
 // applyValues gives a scan header's values those an edit sets.

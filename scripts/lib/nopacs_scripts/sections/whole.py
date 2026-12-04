@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The proof that the archive is kept whole, from outside the binary.
 
 It builds and runs the real program, sets it up with its own command line,
@@ -491,9 +492,9 @@ GROUPS = {"rebuild": group_rebuild, "scrub": group_scrub, "delete": group_delete
 def all_groups():
     """The groups of this module and those of the modules beside it, which
     import this one for the scene, so they are joined here at run time."""
-    from nopacs_scripts.sections import whole_client, whole_host, whole_jobs, whole_reconcile, whole_refs, whole_room, whole_versions
+    from nopacs_scripts.sections import whole_client, whole_host, whole_jobs, whole_moves, whole_reconcile, whole_refs, whole_room, whole_versions
     out = dict(GROUPS)
-    for m in (whole_versions, whole_host, whole_jobs, whole_refs, whole_client, whole_room, whole_reconcile):
+    for m in (whole_versions, whole_host, whole_jobs, whole_refs, whole_client, whole_room, whole_reconcile, whole_moves):
         out.update(m.GROUPS)
     return out
 

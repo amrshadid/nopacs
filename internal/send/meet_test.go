@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package send
 
 import (
@@ -14,6 +16,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/core/layout"
 	"github.com/amrshadid/nopacs/internal/core/record"
 	"github.com/amrshadid/nopacs/internal/jobmeet"
+	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
 	"github.com/amrshadid/nopacs/internal/testkit"
 )
@@ -256,6 +259,20 @@ func (s *meetScript) check(t *testing.T, j tenant.Job, arrived func(uid string) 
 	}
 	if len(tallies) != 1 || tallies[0].Key != jobmeet.TallySupersededDuringSend || tallies[0].Count != 1 {
 		t.Errorf("tallies %+v, want superseded_during_send once, for the instance replaced as it was sent", tallies)
+	}
+	// The job's record of what each send carried: the instance replaced
+	// before its turn went as revision 2; the one replaced as it was sent
+	// went as revision 1, which is not listed; none else was replaced.
+	revs, ok := any(f.p).(tenant.JobRevisions)
+	if !ok {
+		t.Fatalf("the store %T keeps no job revisions", f.p)
+	}
+	sent, _, err := revs.ListJobRevisions(f.ctx, j.ID, master.Page{Limit: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if wantRev := []tenant.JobRevision{{SOPInstanceUID: s.order[third][1], Revision: 2}}; !slices.Equal(sent, wantRev) {
+		t.Errorf("revisions sent %+v, want %+v: the instance replaced before its turn as revision 2, none for the one replaced as it was sent", sent, wantRev)
 	}
 }
 

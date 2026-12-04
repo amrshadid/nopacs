@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package receive is the reception pipeline of one tenant: from a file handed
 // in by a source to its reception done, with every file archived, held in
 // quarantine with its reason, or counted as a duplicate, and nothing lost or

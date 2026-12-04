@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -17,6 +19,7 @@ import (
 // is on is still refused, naming the tenant, since a reclaim would bring
 // the tenant back with that storage.
 func TestInstallationSettingsCheckAMovedTenant(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	if o := call(f.as(local).storages.CreateStorage, &v1.CreateStorageRequest{Tenant: "lab1", Storage: dirStorage("main", "fast", "main")}); o.err != nil {
 		t.Fatalf("CreateStorage: %v", o.err)

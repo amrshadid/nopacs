@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package access
 
 import (
@@ -94,22 +96,21 @@ func (a *Access) GrantsOfKeys(ctx context.Context, keys []master.Key) (map[strin
 
 // KeyGrants is GrantsOfKeys that also says which keys hold more grants than
 // MaxKeyGrants, by key id, so a list shows "and more" instead of a short list
-// that looks whole. It reads each key's grants with one query, a page of
-// MaxKeyGrants and one more to know whether the page was the end; one query
-// for all the keys would need the master port to answer the grants of many keys
-// at once, which it does not.
+// that looks whole. It reads the grants of every key with one query
+// (master.Store.GrantsByKeys), so a page of a thousand keys costs one read,
+// not one per key.
 func (a *Access) KeyGrants(ctx context.Context, keys []master.Key) (grants map[string][]Grant, cut map[string]bool, err error) {
+	ids := make([]string, len(keys))
+	for i, k := range keys {
+		ids[i] = k.ID
+	}
+	read, cut, err := a.store.GrantsByKeys(ctx, ids, MaxKeyGrants)
+	if err != nil {
+		return nil, nil, err
+	}
 	grants = make(map[string][]Grant, len(keys))
-	cut = map[string]bool{}
 	for _, k := range keys {
-		page, next, err := a.store.GrantsByKey(ctx, k.ID, master.Page{Limit: MaxKeyGrants})
-		if err != nil {
-			return nil, nil, err
-		}
-		grants[k.ID] = named(page)
-		if next != "" {
-			cut[k.ID] = true
-		}
+		grants[k.ID] = named(read[k.ID])
 	}
 	return grants, cut, nil
 }

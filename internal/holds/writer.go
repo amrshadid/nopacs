@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package holds
 
 import (
@@ -9,6 +11,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/blob"
 	"github.com/amrshadid/nopacs/internal/core/record"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/interrupt"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -290,6 +293,7 @@ func (w *Writer) Release(ctx context.Context, r Releasing) (tenant.Hold, error) 
 	if b.State == tenant.HoldReleased {
 		return w.cfg.Store.ReleaseHold(ctx, hr, r.Audit, r.Guard)
 	}
+	interrupt.At("hold", "release", "begun")
 	primaries, replicas, err := w.split(ctx, b.Storages)
 	if err != nil {
 		w.endRelease(b, nil)
@@ -307,11 +311,13 @@ func (w *Writer) Release(ctx context.Context, r Releasing) (tenant.Hold, error) 
 		}
 		written = append(written, s)
 	}
+	interrupt.At("hold", "release", "records")
 	out, err := w.cfg.Store.ReleaseHold(ctx, hr, r.Audit, r.Guard)
 	if err != nil {
 		w.endRelease(b, written)
 		return out, err
 	}
+	interrupt.At("hold", "release", "committed")
 	for _, s := range replicas {
 		_ = w.putMarked(ctx, s, out) // owed when it fails: the worker writes it
 	}

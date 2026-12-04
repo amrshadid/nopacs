@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 //go:build interrupt
 
 package interrupt
@@ -43,6 +45,23 @@ var steps = map[string]string{
 	"correction:replace:purge-object":     "the old revision's object removed; not yet settled in the database",
 	"correction:replace:purge-objects":    "every object of the old revision removed and settled",
 	"correction:replace:purged":           "the row purged; the records still say purging",
+	"replica:copy:objects":                "every object of a series copied to the replica and verified; its sidecar and manifest not yet there",
+	"replica:copy:manifest":               "the series' manifest put on the replica, last; the row not yet ended in step",
+	"replica:copy:ended":                  "the series' copy recorded ended in the database",
+	"switch:swap:pausing":                 "the switch recorded pausing; writes to the primary held",
+	"switch:swap:draining":                "the switch recorded draining; the replica not yet in step",
+	"switch:swap:owning":                  "the switch recorded owning; the replica's owner record not yet taken",
+	"switch:swap:owner-taken":             "the owner record taken on the replica's place; the places not yet swapped",
+	"switch:swap:swapped":                 "the places swapped in one transaction; the switch not yet finished",
+	"repair:object:recorded":              "the repair's record written, holding the series; no byte put",
+	"repair:object:put":                   "the repaired object put on the storage and confirmed; the repair not yet ended",
+	"repair:object:completed":             "the repair ended and its finding settled; the hold on the series released",
+	"hold:release:begun":                  "the release reserved its count, the hold still holding; no record rewritten",
+	"hold:release:records":                "the released records written on every primary; the release not committed",
+	"hold:release:committed":              "the release committed; the replicas' records not yet rewritten",
+	"retention:dispose:deleted":           "the study's delete committed; its outcome not yet recorded in the dispose job",
+	"retention:dispose:recorded":          "the study's outcome recorded in the dispose job; the job not yet ended",
+	"retention:dispose:ended":             "the dispose job ended",
 	"rebuild:compare:series":              "the first series written into the shadow catalog, its cursor past it",
 	"rebuild:compare:built":               "the shadow catalog complete and recorded so",
 	"rebuild:compare:compared":            "the differences recorded and the job ended; the shadow not yet dropped",

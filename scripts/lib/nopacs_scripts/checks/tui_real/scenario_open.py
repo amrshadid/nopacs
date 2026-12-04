@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The program opens on the real server, shows what it holds and a receiver that answers."""
 
 import os

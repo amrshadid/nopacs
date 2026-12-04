@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -119,6 +121,7 @@ func encapsulatedFile(t *testing.T, frames, fragment int) []byte {
 // kilobytes, not a read-ahead of a quarter of a megabyte, so the bytes read
 // from the storage stay a small fraction of the file.
 func TestHeaderOfAnEncapsulatedFileDoesNotReadItsFrames(t *testing.T) {
+	t.Parallel()
 	file := encapsulatedFile(t, 120, 100_000)
 	store, path, held, line := storedInstance(t, file)
 	cs := newReadCounter(store)
@@ -155,6 +158,7 @@ func pageLine(t *testing.T, path label.Path, uid string, ts string) (sidecar.Ins
 // read of the instance's file, and that a line from before the field
 // existed costs one small read of the start of the file.
 func TestPageFromTheLineOpensNoInstanceFile(t *testing.T) {
+	t.Parallel()
 	file := corpusFile(t, "MR_small.dcm")
 	store, path, held, line := storedInstance(t, file)
 	h, err := header.Read(bytes.NewReader(file), int64(len(file)))
@@ -194,6 +198,7 @@ func TestPageFromTheLineOpensNoInstanceFile(t *testing.T) {
 // instances reads a small part of the file, and answers the right instances,
 // where a read from the first line would read nearly all of it.
 func TestPageOfALargeSeriesStartsNearItsInstances(t *testing.T) {
+	t.Parallel()
 	path := label.Path{Patient: "S1", Study: "E1", Series: "T1"}
 	const n = 1000
 	uidOf := func(i int) string { return "1.2." + strconv.Itoa(1000000+i) }
@@ -243,6 +248,7 @@ func TestPageOfALargeSeriesStartsNearItsInstances(t *testing.T) {
 // from a line of the metadata file and from the instance's file, which must
 // agree.
 func TestEmptyPixelDataHasAReferenceOnBothPaths(t *testing.T) {
+	t.Parallel()
 	src := corpusFile(t, "MR_small.dcm")
 	h, err := header.Read(bytes.NewReader(src), int64(len(src)))
 	if err != nil {

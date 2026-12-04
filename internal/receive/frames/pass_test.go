@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package frames
 
 import (
@@ -239,8 +241,8 @@ func TestPassLeavesAScanItCannotRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	rep, err := Run(a.ctx, a.config())
-	if err != nil || rep.SeriesDone != 1 {
-		t.Fatalf("%+v, %v", rep, err)
+	if err != nil || rep.SeriesDone != 1 || rep.SeriesLeft != 1 {
+		t.Fatalf("%+v, %v; want one series done and the one not in its form left", rep, err)
 	}
 	rc, err := a.store.Store.Read(a.ctx, keyA, 0, -1)
 	if err != nil {
@@ -275,4 +277,47 @@ func TestPassChecksumsOnlyTheArchivedFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.wantTables(seriesA, files...)
+}
+
+// TestSettledPassReadsOnlyLostDigests guards the pass over a catalog an
+// earlier pass left with every series done (Config.Settled): it reads no
+// storage for a series whose metadata digest the catalog keeps, fills no
+// header values (an earlier pass gave them), and reads only the metadata of
+// the series whose digest was lost, recording it again.
+func TestSettledPassReadsOnlyLostDigests(t *testing.T) {
+	a := newArchive(t)
+	a.series(seriesA, false, filesA...)
+	a.series(seriesB, false, file{name: "MR_small.dcm", uid: "1.2.4.1"})
+	a.series(seriesC, false, file{name: "MR_small_RLE.dcm", uid: "1.2.5.1"})
+	if _, err := Run(a.ctx, a.config()); err != nil {
+		t.Fatal(err)
+	}
+	b := a.cat.seriesList[1]
+	recorded := a.cat.digests[b.SeriesUID]
+	if recorded.IsZero() || len(a.cat.digests) != 3 {
+		t.Fatalf("the first pass kept the digests %v, want all three", a.cat.digests)
+	}
+	if _, err := a.cat.ForgetSidecar(a.ctx, b.SeriesUID, "main"); err != nil {
+		t.Fatal(err)
+	}
+	a.unvalued(seriesC)
+	a.store.reads, a.store.puts = map[string][]int64{}, map[string]int{}
+	cfg := a.config()
+	cfg.Settled = a.cat
+	rep, err := Run(a.ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyB, _ := layout.MetadataKey(seriesB)
+	for key := range a.store.reads {
+		if key != keyB {
+			t.Errorf("a settled pass read %s, want only the metadata of the series whose digest was lost", key)
+		}
+	}
+	if len(a.store.reads[keyB]) == 0 || a.cat.digests[b.SeriesUID] != recorded {
+		t.Errorf("the lost digest reads %v after the pass, want %v recorded again", a.cat.digests[b.SeriesUID], recorded)
+	}
+	if rep != (Report{SeriesChecked: 1}) || len(a.cat.fills) != 0 || len(a.store.puts) != 0 {
+		t.Errorf("a settled pass: %+v, fills %v, puts %v; want one series checked and nothing written", rep, a.cat.fills, a.store.puts)
+	}
 }

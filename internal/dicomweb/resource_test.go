@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package dicomweb
 
 import (
@@ -29,6 +31,14 @@ func TestParseResourceNamesEachServedResource(t *testing.T) {
 		{"studies/" + st + "/series/" + se + "/instances/" + in + "/metadata", Resource{Kind: Metadata, Level: Instance, Study: st, Series: se, Instance: in}},
 		{"studies/" + st + "/series/" + se + "/instances/" + in + "/bulkdata", Resource{Kind: BulkData, Level: Instance, Study: st, Series: se, Instance: in}},
 		{"studies/" + st + "/series/" + se + "/instances/" + in + "/frames/1,3,2", Resource{Kind: Frames, Level: Instance, Study: st, Series: se, Instance: in, FrameNumbers: []int{1, 3, 2}}},
+		{"studies/" + st + "/rendered", Resource{Kind: Rendered, Level: Study, Study: st}},
+		{"studies/" + st + "/thumbnail", Resource{Kind: Thumbnail, Level: Study, Study: st}},
+		{"studies/" + st + "/series/" + se + "/rendered", Resource{Kind: Rendered, Level: Series, Study: st, Series: se}},
+		{"studies/" + st + "/series/" + se + "/thumbnail", Resource{Kind: Thumbnail, Level: Series, Study: st, Series: se}},
+		{"studies/" + st + "/series/" + se + "/instances/" + in + "/rendered", Resource{Kind: Rendered, Level: Instance, Study: st, Series: se, Instance: in}},
+		{"studies/" + st + "/series/" + se + "/instances/" + in + "/thumbnail", Resource{Kind: Thumbnail, Level: Instance, Study: st, Series: se, Instance: in}},
+		{"studies/" + st + "/series/" + se + "/instances/" + in + "/frames/2,1/rendered", Resource{Kind: Rendered, Level: Instance, Study: st, Series: se, Instance: in, FrameNumbers: []int{2, 1}}},
+		{"studies/" + st + "/series/" + se + "/instances/" + in + "/frames/3/thumbnail", Resource{Kind: Thumbnail, Level: Instance, Study: st, Series: se, Instance: in, FrameNumbers: []int{3}}},
 	}
 	for _, c := range cases {
 		got, err := ParseResource(c.path)
@@ -42,12 +52,16 @@ func TestParseResourceNamesEachServedResource(t *testing.T) {
 		}
 	}
 	for path, status := range map[string]int{
-		"":                     http.StatusNotFound,
-		"patients":             http.StatusNotFound,
-		"studies/1.2/rendered": http.StatusNotFound,
-		"series/1.2":           http.StatusNotFound,
-		"studies/1.02":         http.StatusBadRequest,
-		"studies/abc/series":   http.StatusBadRequest,
+		"":                      http.StatusNotFound,
+		"patients":              http.StatusNotFound,
+		"studies/1.2/rendering": http.StatusNotFound,
+		"rendered":              http.StatusNotFound,
+		"studies/1.2/series/1.3/instances/1.4/frames/1/metadata":  http.StatusNotFound,
+		"studies/1.2/series/1.3/instances/1.4/frames/0/rendered":  http.StatusBadRequest,
+		"studies/1.2/series/1.3/instances/1.4/thumbnail/rendered": http.StatusNotFound,
+		"series/1.2":         http.StatusNotFound,
+		"studies/1.02":       http.StatusBadRequest,
+		"studies/abc/series": http.StatusBadRequest,
 		"studies/1.2/series/1.3/instances/1.4/frames/0":   http.StatusBadRequest,
 		"studies/1.2/series/1.3/instances/1.4/frames/1,a": http.StatusBadRequest,
 		"studies/1.2/series/1.3/instances/1.4/frames/+1":  http.StatusBadRequest,
@@ -66,10 +80,14 @@ func TestShapeOfHoldsNoUID(t *testing.T) {
 	for path, want := range map[string]string{
 		"studies":                             "studies",
 		"studies/1.2.3/series/1.2.4/metadata": "studies/{study}/series/{series}/metadata",
-		"studies/1.2/series/1.3/instances/1.4/frames/1,2": "studies/{study}/series/{series}/instances/{instance}/frames/{frames}",
-		"studies/1.2/patient":                             "unknown",
-		"PatientName^Doe":                                 "unknown",
-		"studies/1/series/2/instances/3/frames/4/5":       "unknown",
+		"studies/1.2/series/1.3/instances/1.4/frames/1,2":    "studies/{study}/series/{series}/instances/{instance}/frames/{frames}",
+		"studies/1.2/patient":                                "unknown",
+		"PatientName^Doe":                                    "unknown",
+		"studies/1/series/2/instances/3/frames/4/5":          "unknown",
+		"studies/1.2/thumbnail":                              "studies/{study}/thumbnail",
+		"studies/1/series/2/instances/3/frames/4/rendered":   "studies/{study}/series/{series}/instances/{instance}/frames/{frames}/rendered",
+		"studies/1/series/2/instances/3/frames/4/rendered/x": "unknown",
+		"studies/1.2/rendered/1.3":                           "unknown",
 	} {
 		if got := ShapeOf(path); got != want {
 			t.Errorf("%q: got %q, want %q", path, got, want)

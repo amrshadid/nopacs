@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The files the proof of kinds of imaging needs that no public source has,
 built from the fetched ones into the cache's built/ directory.
 

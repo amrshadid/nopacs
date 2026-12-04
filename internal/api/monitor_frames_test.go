@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -11,6 +13,7 @@ import (
 // API: its type maps to EVENT_TYPE_FRAMES_ADDED both ways (an event read
 // and a Watch filter), and its payload is answered field for field.
 func TestFramesEventIsAnswered(t *testing.T) {
+	t.Parallel()
 	p := &tenant.FramesAdded{PatientLabel: "S1", StudyLabel: "E1", SeriesLabel: "C1", Instances: 3, SeriesDone: 2, InstancesDone: 7}
 	m := eventMessage("lab1", tenant.Event{Cursor: "c", Type: tenant.EventFramesAdded, Payload: p})
 	got := m.GetFramesAdded()

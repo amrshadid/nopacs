@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package commitment
 
 import (
@@ -230,6 +232,14 @@ type Request struct {
 	// waiting for its response. Nil answers such a request in Handle's own
 	// result, the N-ACTION's response waiting for the decision.
 	OnAssociation func() ReportFunc
+	// ReleaseAssociation, when set, gives the request's association back
+	// once the request is no longer to be reported on it: it is called when
+	// the follow of a request ends, whether the report went on the
+	// association or not (a request left to its sender, decided elsewhere,
+	// the service stopping). Without it the association is held, and the
+	// requestor's next requests wait, until the library's own wait for the
+	// report has passed. It does nothing when the report was sent.
+	ReleaseAssociation func()
 }
 
 // Refusal is a request refused before it was kept: the library answers the
@@ -375,7 +385,12 @@ func (s *Service) Handle(ctx context.Context, r Request, stopping func() bool) (
 	}
 	if r.OnAssociation != nil {
 		if report := r.OnAssociation(); report != nil {
-			s.follow(ctx, p, r, rec, block.Wait, handed, stopping, report, release)
+			s.follow(ctx, p, r, rec, block.Wait, handed, stopping, report, func() {
+				if r.ReleaseAssociation != nil {
+					r.ReleaseAssociation()
+				}
+				release()
+			})
 			return &Result{Deferred: true, TransactionUID: r.TransactionUID}, nil
 		}
 	}

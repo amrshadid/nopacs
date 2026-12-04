@@ -28,9 +28,10 @@ The archived DICOM files are in none of them: they are in the tenant's storages
 A process may hold only so many files open (`ulimit -n`), and a SQLite tenant holds two
 for each connection it has open (its database and its write-ahead log). A tenant's
 connections that stand unused for a minute are closed and opened again when the
-tenant is next used. A served tenant keeps its write connection (its reception
-pipeline looks at the database every second), so it is the extra read connections of
-a burst that are given back; at start the server warns when every
+tenant is next used. A quiet tenant looks for work at most every 90 seconds and is
+woken at once by a file, or by a job made, resumed or poked, so a quiet SQLite tenant
+holds about 9 files open (at most 11), and the extra connections of a burst are given
+back; at start the server warns when every
 tenant busy at once would pass the limit.
 
 A Postgres tenant holds a pool of at most four connections, and gives them back when

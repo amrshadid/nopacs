@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 import (
@@ -17,8 +19,8 @@ import (
 )
 
 // movePreviewDetails lists what a move or a merge would do as labeled
-// values: what moves, where to, the counts, the storages, what refuses it
-// and its token.
+// values: what moves, where to, the counts, the storages, what refuses it.
+// The token is not shown: no flag takes it.
 func (a *app) movePreviewDetails(what, to string, p *v1.MovePreview) []output.Pair {
 	c := p.GetCounts()
 	return []output.Pair{
@@ -27,12 +29,11 @@ func (a *app) movePreviewDetails(what, to string, p *v1.MovePreview) []output.Pa
 		{Label: "Studies", Value: output.Dash(output.Clean(strings.Join(p.GetStudies(), ", ")))},
 		{Label: "Series", Value: strconv.FormatInt(c.GetSeries(), 10)},
 		{Label: "Instances", Value: strconv.FormatInt(c.GetInstances(), 10)},
-		{Label: "Bytes", Value: strconv.FormatInt(c.GetBytes(), 10)},
+		{Label: "Bytes", Value: output.Human(c.GetBytes())},
 		{Label: "Storages", Value: output.Dash(output.Clean(strings.Join(p.GetStorages(), ", ")))},
 		{Label: "Holds", Value: output.Dash(output.Clean(strings.Join(p.GetHolds(), ", ")))},
 		{Label: "Labels held", Value: output.Dash(output.Clean(strings.Join(p.GetClashes(), ", ")))},
 		{Label: "Old objects purged", Value: a.whenOr(p.GetPurgeTime(), "-")},
-		{Label: "Confirm", Value: output.Clean(p.GetConfirm())},
 	}
 }
 

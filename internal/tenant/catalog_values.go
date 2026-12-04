@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tenant
 
 import (
@@ -5,6 +7,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/amrshadid/nopacs/internal/query"
 )
 
 // The bounds of the values a series carries from its files' headers.
@@ -148,40 +152,39 @@ func cleanDescription(s string) string {
 }
 
 // FoldDescription returns the form of a series description that the
-// catalog orders and searches by: spaces at either end trimmed, and its
-// ASCII letters in lower case. Every other byte is kept as it is, so the
-// order of folded descriptions is the order of their bytes, the same on
-// every database, and a description in another script is found by the
-// prefix of its own characters. The description a series keeps is folded
-// with it; a prefix a reader asks for with FoldDescriptionPrefix.
-func FoldDescription(s string) string {
-	return FoldDescriptionPrefix(strings.TrimSpace(s))
-}
+// catalog orders and searches by: query.Fold's, the one fold the search
+// tables and routing compare with (full case folding, accents removed,
+// spaces at either end trimmed), so a description and its search
+// attribute never disagree on what folds to what. The folded forms are
+// ordered by their bytes, the same on every database. The description a
+// series keeps is folded with it; a prefix a reader asks for with
+// FoldDescriptionPrefix.
+func FoldDescription(s string) string { return query.Fold(s) }
 
 // FoldDescriptionPrefix returns the form of a series description prefix
-// that the catalog compares with folded descriptions: its ASCII letters in
-// lower case, every other byte kept. It is not trimmed: the contract folds
-// a prefix and says nothing of its spaces, so "T1 " keeps the descriptions
+// that the catalog compares with folded descriptions: query.FoldPrefix's,
+// folded as a description is but not trimmed, since the contract folds a
+// prefix and says nothing of its spaces, so "T1 " keeps the descriptions
 // that start with "t1 " and not "t10", and a prefix of spaces alone keeps
 // those that start with them, which none does, since a description is kept
 // trimmed.
-func FoldDescriptionPrefix(p string) string {
-	b := []byte(p)
-	for i, c := range b {
-		if 'A' <= c && c <= 'Z' {
-			b[i] = c + ('a' - 'A')
-		}
-	}
-	return string(b)
-}
+func FoldDescriptionPrefix(p string) string { return query.FoldPrefix(p) }
+
+// MaxFoldedDescriptionLength bounds a folded series description, or a
+// folded prefix of one, in characters: a description of
+// MaxSeriesDescriptionLength characters may fold to more
+// (query.MaxFoldGrowth).
+const MaxFoldedDescriptionLength = MaxSeriesDescriptionLength * query.MaxFoldGrowth
 
 // IsFoldedDescription reports whether s is a series description as the
 // catalog keeps it folded (FoldDescription of a description
-// SeriesValues.Validate accepts): not empty, at most 64 characters of UTF-8
-// with no control character, no space at either end and no ASCII capital
-// letter.
+// SeriesValues.Validate accepts): not empty, at most
+// MaxFoldedDescriptionLength characters of UTF-8 with no control
+// character and no space at either end, and folded already.
 func IsFoldedDescription(s string) bool {
-	return s != "" && cleanDescription(s) == s && FoldDescriptionPrefix(s) == s
+	return s != "" && utf8.ValidString(s) && utf8.RuneCountInString(s) <= MaxFoldedDescriptionLength &&
+		!strings.ContainsFunc(s, func(r rune) bool { return r < 0x20 || r == 0x7f || (r >= 0x80 && r < 0xa0) }) &&
+		strings.TrimSpace(s) == s && FoldDescription(s) == s
 }
 
 // PrefixEnd returns the least text greater than every text that starts

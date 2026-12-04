@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package output
 
 import (
@@ -144,6 +146,17 @@ func Maker(keyID string) string {
 		return "local operator"
 	}
 	return keyID
+}
+
+// MakerOr is Maker for a record the server itself can make with no key (a
+// receiver's forward, the daily retention pass): an empty key id is then the
+// server's own work named by system, never the local operator's; system is
+// "" for a record only a person's request makes.
+func MakerOr(keyID, system string) string {
+	if keyID == "" && system != "" {
+		return system
+	}
+	return Maker(keyID)
 }
 
 // CheckKeyID refuses a value that is a whole key. A key id is public; a whole

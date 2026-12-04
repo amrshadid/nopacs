@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package sqlite
 
 import (
@@ -55,6 +57,9 @@ func (m *Master) CreateTenant(ctx context.Context, t master.Tenant, audit master
 			return fault.Wrap(fault.Conflict, err, "a tenant with this id or name exists")
 		}
 		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM audit_anchors WHERE log = ?`, t.ID); err != nil {
 			return err
 		}
 		e, err := tenant.LifecycleEvent(audit, t, tenant.TenantCreated, "", t.State)
@@ -212,8 +217,17 @@ func (m *Master) DeleteTenant(ctx context.Context, id string, audit master.Audit
 		if err != nil {
 			return err
 		}
+		removed, err := removedGrantEvents(ctx, tx, audit, id, name)
+		if err != nil {
+			return err
+		}
 		if _, err := tx.StmtContext(ctx, s.deleteTenantGrants).ExecContext(ctx, id); err != nil {
 			return err
+		}
+		for _, e := range removed {
+			if _, err := writeEvent(ctx, tx, e, nil); err != nil {
+				return err
+			}
 		}
 		res, err := tx.StmtContext(ctx, s.deleteTenant).ExecContext(ctx, id)
 		if err := oneRow(res, err, "no such tenant"); err != nil {
@@ -223,10 +237,42 @@ func (m *Master) DeleteTenant(ctx context.Context, id string, audit master.Audit
 		if _, err := tx.ExecContext(ctx, `DELETE FROM event_relays WHERE tenant = ?`, name); err != nil {
 			return err
 		}
+		// So is the anchor of its audit log: a tenant handed back later
+		// brings a log sealed anew, which an anchor of the old chain would
+		// call a log gone back.
+		if _, err := tx.ExecContext(ctx, `DELETE FROM audit_anchors WHERE log = ?`, id); err != nil {
+			return err
+		}
 		e, err := tenant.LifecycleEvent(audit, master.Tenant{ID: id, Name: name}, tenant.TenantRemoved, "", "")
 		if err != nil {
 			return err
 		}
 		return auditWithEvent(ctx, tx, s, audit, e)
 	})
+}
+
+// removedGrantEvents returns a grant_changed event, removed, for each grant
+// on the tenant id named name, by key id, read in the removal's
+// transaction before the grants go: a platform that caches grants by key
+// learns each one is gone from the event it already reads for a grant
+// removed, without having to know that a tenant's removal takes its grants.
+func removedGrantEvents(ctx context.Context, tx *sql.Tx, audit master.AuditEntry, id, name string) ([]tenant.EventRecord, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT key_id, role FROM grants WHERE scope = ? ORDER BY key_id`, id)
+	type grantRow struct{ key, role string }
+	list, err := collect(rows, err, func(r interface{ Scan(...any) error }) (grantRow, error) {
+		var g grantRow
+		return g, r.Scan(&g.key, &g.role)
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]tenant.EventRecord, 0, len(list))
+	for _, g := range list {
+		e, err := tenant.GrantEvent(audit, g.key, master.Scope{TenantID: id}, name, master.Role(g.role), "")
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, nil
 }

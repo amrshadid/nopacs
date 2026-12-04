@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli_test
 
 import (
@@ -30,15 +32,18 @@ func TestOneConfirmationModel(t *testing.T) {
 		args []string
 		name string
 		done string
+		// reads says the command reads the tenant's receivers before it asks,
+		// to name what would block the removal; it still changes nothing.
+		reads bool
 	}{
-		{[]string{"tenant", "remove", "lab9"}, "lab9", "unregistered"},
-		{[]string{"storage", "remove", "lab1", "old"}, "old", "removed"},
-		{[]string{"receiver", "remove", "lab1", "scanner2"}, "scanner2", "removed"},
-		{[]string{"sender", "remove", "lab1", "pacs"}, "pacs", "removed"},
-		{[]string{"webhook", "skip", "lab1", "platform"}, "platform", "moved past one event"},
-		{[]string{"webhook", "delete", "lab1", "gone"}, "gone", "removed"},
-		{[]string{"grant", "remove", "k00000000001", "--tenant", "lab1"}, "k00000000001", "holds no grant"},
-		{[]string{"key", "revoke", "k00000000001"}, "k00000000001", "revoked"},
+		{[]string{"tenant", "remove", "lab9"}, "lab9", "unregistered", false},
+		{[]string{"storage", "remove", "lab1", "old"}, "old", "removed", true},
+		{[]string{"receiver", "remove", "lab1", "scanner2"}, "scanner2", "removed", false},
+		{[]string{"sender", "remove", "lab1", "pacs"}, "pacs", "removed", false},
+		{[]string{"webhook", "skip", "lab1", "platform"}, "platform", "moved past one event", false},
+		{[]string{"webhook", "delete", "lab1", "gone"}, "gone", "removed", false},
+		{[]string{"grant", "remove", "k00000000001", "--tenant", "lab1"}, "k00000000001", "holds no grant", false},
+		{[]string{"key", "revoke", "k00000000001"}, "k00000000001", "revoked", false},
 	} {
 		what := strings.Join(c.args[:2], " ")
 		before := r.fake.Requests()
@@ -56,7 +61,7 @@ func TestOneConfirmationModel(t *testing.T) {
 			!strings.Contains(res.stderr, "Type ") {
 			t.Errorf("%s with a wrong name typed: %+v", what, res)
 		}
-		if got := r.fake.Requests(); got != before {
+		if got := r.fake.Requests(); got != before && !c.reads {
 			t.Errorf("%s: the refusals and the dry run sent %d requests", what, got-before)
 		}
 		if res := typed(r.env, c.name+"\n", c.args...); res.code != 0 || !strings.Contains(res.stdout, c.done) {

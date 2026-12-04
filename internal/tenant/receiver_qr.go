@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tenant
 
 import (
@@ -40,10 +42,10 @@ type QueryRetrieve struct {
 	// the receiver's TLS.
 	RequireTLS bool
 	// AllowIdentified lets the service answer, and send, what the tenant
-	// archived as received. Without it a tenant that holds or may receive
-	// such data refuses the block (the store's to check), and every answer
+	// archived as received. Without it every answer and every retrieve
 	// leaves those rows out, as a key that may not see original values is
-	// answered: a DIMSE caller has no key to be masked by.
+	// answered: a DIMSE caller has no key to be masked by. A tenant that
+	// holds or receives such data may have a block without it.
 	AllowIdentified bool
 }
 

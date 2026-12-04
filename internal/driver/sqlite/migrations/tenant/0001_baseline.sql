@@ -987,7 +987,7 @@ CREATE TABLE jobs (
     failures_not_listed INTEGER NOT NULL,
     progress_at         INTEGER,
     progress_mark       INTEGER NOT NULL,
-    deid_mode           TEXT    NOT NULL CHECK (deid_mode IN ('', 'dry_run', 'check', 'rerun', 'rerun_preview')),
+    deid_mode           TEXT    NOT NULL CHECK (deid_mode IN ('', 'dry_run', 'check', 'rerun', 'rerun_preview', 'rerun_pixels')),
     profile_name        TEXT    NOT NULL,
     profile_version     INTEGER NOT NULL CHECK (profile_version >= 0),
     CHECK ((kind = 'deid') = (deid_mode <> '')),
@@ -1047,6 +1047,17 @@ CREATE TABLE job_owed (
     job_id           TEXT    NOT NULL,
     series_id        INTEGER NOT NULL,
     sop_instance_uid TEXT    NOT NULL,
+    PRIMARY KEY (job_id, series_id, sop_instance_uid)
+) STRICT, WITHOUT ROWID;
+
+-- The revision of a replaced instance (2 or later) that a send job's unit
+-- sent: the record that tells a send of the new revision from one of the
+-- old, since the job's counts say only that the instance was answered.
+CREATE TABLE job_unit_revisions (
+    job_id           TEXT    NOT NULL,
+    series_id        INTEGER NOT NULL,
+    sop_instance_uid TEXT    NOT NULL,
+    revision         INTEGER NOT NULL CHECK (revision >= 2),
     PRIMARY KEY (job_id, series_id, sop_instance_uid)
 ) STRICT, WITHOUT ROWID;
 
@@ -1280,7 +1291,7 @@ CREATE TABLE scrub_jobs (
 -- instance, and is the only kind cleared with no job.
 CREATE TABLE scrub_findings (
     id              TEXT    NOT NULL PRIMARY KEY,
-    kind            TEXT    NOT NULL CHECK (kind IN ('missing', 'orphan', 'damaged', 'disagreeing', 'manifest_damaged')),
+    kind            TEXT    NOT NULL CHECK (kind IN ('missing', 'orphan', 'damaged', 'disagreeing', 'manifest_damaged', 'record_unauthenticated')),
     storage         TEXT    NOT NULL,
     object_key      TEXT    NOT NULL CHECK (object_key <> ''),
     patient_label   TEXT    NOT NULL,
@@ -1482,6 +1493,7 @@ CREATE TABLE correction_series (
     new_series    TEXT    NOT NULL,
     instances     INTEGER NOT NULL CHECK (instances >= 0),
     bytes         INTEGER NOT NULL CHECK (bytes >= 0),
+    purge_versions INTEGER NOT NULL DEFAULT 0 CHECK (purge_versions IN (0, 1)),
     PRIMARY KEY (correction_id, series_uid)
 ) STRICT, WITHOUT ROWID;
 
@@ -1601,6 +1613,19 @@ CREATE TABLE correction_copies_abandoned (
     PRIMARY KEY (correction_id, storage)
 ) STRICT, WITHOUT ROWID;
 
+-- The senders a delete's data was sent to when it was prepared, as its
+-- preview listed them (the send jobs' series that answered any of it
+-- sent): the instances each answered sent and when the last of its jobs
+-- changed state, so the correction says which peers may still hold what it
+-- removes after the send jobs themselves are gone.
+CREATE TABLE correction_sent_to (
+    correction_id TEXT    NOT NULL,
+    sender        TEXT    NOT NULL,
+    instances     INTEGER NOT NULL CHECK (instances >= 0),
+    last_send     INTEGER,
+    PRIMARY KEY (correction_id, sender)
+) STRICT, WITHOUT ROWID;
+
 -- What names a delete's data (a patient's label, a study's Study Instance
 -- UID, a series' Series Instance UID, an instance's SOP Instance UID), from
 -- the delete's prepare on, so an arrival that matches is held as
@@ -1617,7 +1642,8 @@ CREATE INDEX deleted_targets_by_correction ON deleted_targets (correction_id);
 -- A revision of an instance that is no longer current: superseded by a
 -- replace, or deleted by a delete whose purge removed it, kept for as long
 -- as the tenant is. A replace never writes a key twice: its new revision has
--- a key of its own. purged says its bytes were removed.
+-- a key of its own. purged says its bytes were removed. Where a
+-- deleted instance was held is kept per delete, in purged_instances.
 CREATE TABLE instance_revisions (
     sop_instance_uid TEXT    NOT NULL,
     revision         INTEGER NOT NULL CHECK (revision >= 1),
@@ -1632,6 +1658,38 @@ CREATE TABLE instance_revisions (
 ) STRICT, WITHOUT ROWID;
 
 CREATE INDEX instance_revisions_by_correction ON instance_revisions (correction_id);
+
+-- Where each instance a delete's purge removed was held (its series' id
+-- and Series Instance UID, its reception, its size and its held time), as
+-- the delete's hidden rows held it before the purge dropped them, one row
+-- per delete and instance: an instance received again after a purged
+-- delete, then deleted and purged again, keeps both places, so a job's unit
+-- that starts after the purges lists it as deleted for whichever arrival it
+-- sends.
+CREATE TABLE purged_instances (
+    correction_id    TEXT    NOT NULL,
+    sop_instance_uid TEXT    NOT NULL,
+    series_id        INTEGER NOT NULL,
+    series_uid       TEXT    NOT NULL,
+    reception_id     TEXT    NOT NULL,
+    size             INTEGER NOT NULL CHECK (size >= 0),
+    held_at          INTEGER NOT NULL,
+    PRIMARY KEY (correction_id, sop_instance_uid)
+) STRICT, WITHOUT ROWID;
+
+-- A purged delete's instances of a series are found by the series' id
+-- (a job's unit that starts after the purge).
+CREATE INDEX purged_instances_by_series ON purged_instances (series_id, sop_instance_uid);
+
+-- The incoming paths whose rows a purging delete cleared (ClearWithdrawn),
+-- one row per delete and path, written in the transaction that cleared
+-- them: the removal of the bytes at a path asks here that the delete it
+-- names cleared that path, so a unit can never remove bytes no delete let go.
+CREATE TABLE withdrawn_paths (
+    correction_id TEXT NOT NULL,
+    incoming      TEXT NOT NULL CHECK (incoming <> ''),
+    PRIMARY KEY (correction_id, incoming)
+) STRICT, WITHOUT ROWID;
 
 -- An edit's instances: each one's revision and archived checksum when the
 -- edit read it, its line of the series' metadata then (written back by a
@@ -1927,6 +1985,15 @@ CREATE TABLE series_sidecars (
     sha256          BLOB NOT NULL CHECK (length(sha256) = 32)
 ) STRICT, WITHOUT ROWID;
 
+-- The passes over every series' metadata a start runs that have ended once
+-- with every series done: for a pass marked here a start reads only the
+-- metadata of the series whose digest the catalog lost. A catalog a
+-- rebuild or a restore activates clears every row.
+CREATE TABLE passes_ended (
+    pass  TEXT    NOT NULL PRIMARY KEY CHECK (pass IN ('frames', 'upgrade')),
+    ended INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
+
 -- A recall of an object of an archive-tier storage: one per object, shared
 -- by every request and job waiting for it, so one recall is asked of the
 -- store however many wait. object_key holds a SOP Instance UID as received
@@ -2121,6 +2188,41 @@ CREATE TABLE retention_studies (
 CREATE INDEX retention_studies_due  ON retention_studies (rule, due_at, study_uid) WHERE due_at IS NOT NULL;
 CREATE INDEX retention_studies_next ON retention_studies (due_at, study_uid) WHERE due_at IS NOT NULL;
 CREATE INDEX retention_studies_unnoted ON retention_studies (due_at, study_uid) WHERE due_at IS NOT NULL AND due_noted <> rule;
+
+-- The patient identities of a study archived by a receiver that
+-- de-identifies, keyed by its Study Instance UID as archived (never an
+-- original UID, never an integer id) and the kind: named, the identity its
+-- patient label was named by; joined, for a study named with no issuer, the
+-- first identity naming an issuer that a file of the same Patient ID joined
+-- it with. Each is sealed by the server with a key of the tenant's before
+-- it is stored: this database never holds one readable, and the seal binds
+-- it to its study and kind. Written once and never replaced. A study a
+-- delete hides keeps its rows, so an undo finds them; the delete's purge
+-- removes them with the study, and a rebuild's activation those of a study
+-- its catalog neither shows nor hides.
+CREATE TABLE study_identities (
+    study_uid TEXT    NOT NULL,
+    kind      TEXT    NOT NULL CHECK (kind IN ('named', 'joined')),
+    sealed    BLOB    NOT NULL CHECK (length(sealed) BETWEEN 1 AND 8192),
+    made      INTEGER NOT NULL,
+    PRIMARY KEY (study_uid, kind)
+) STRICT, WITHOUT ROWID;
+
+-- The device a series archived by a receiver that de-identifies named as
+-- received (Manufacturer, Manufacturer's Model Name, Station Name), keyed by
+-- its Series Instance UID as archived: what a pixel re-run matches a pixel
+-- template on when the profile removed those elements from the files. The
+-- values can name a site, so each is sealed by the server with a key of the
+-- tenant's before it is stored, bound to its series: this database never
+-- holds one readable. Written once and never replaced. A series a delete
+-- hides keeps its row, so an undo finds it; the delete's purge removes it
+-- with the series, and a rebuild's activation that of a series its catalog
+-- neither shows nor hides.
+CREATE TABLE series_devices (
+    series_uid TEXT    NOT NULL PRIMARY KEY,
+    sealed     BLOB    NOT NULL CHECK (length(sealed) BETWEEN 1 AND 2048),
+    made       INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
 
 -- Where retention's clock stands: the last time the server's clock was
 -- trusted, the daily pass's last time, whether retention is paused (and
@@ -2854,7 +2956,9 @@ CREATE TABLE retrieve_jobs (
 -- holds (-1 for not said), when its retrieve began and when the node
 -- answered, the node's final counts and status, and what arrived over the
 -- receptions its files opened, the files of another study a C-GET or
--- WADO-RS refused, with the labels it was archived under.
+-- WADO-RS refused, with the labels it was archived under; attempts counts
+-- the passes that could not reach the node for it, and retry_after is when
+-- a study queued again after one is next asked (NULL: at once).
 CREATE TABLE retrieve_studies (
     job_id             TEXT    NOT NULL,
     unit               INTEGER NOT NULL CHECK (unit >= 0),
@@ -2880,6 +2984,8 @@ CREATE TABLE retrieve_studies (
     missing_not_listed INTEGER NOT NULL CHECK (missing_not_listed >= 0),
     differs            INTEGER NOT NULL CHECK (differs IN (0, 1)),
     detail             TEXT    NOT NULL,
+    attempts           INTEGER NOT NULL CHECK (attempts >= 0),
+    retry_after        INTEGER,
     PRIMARY KEY (job_id, unit)
 ) STRICT, WITHOUT ROWID;
 

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package randid makes the archive's random ids, each from the operating
 // system's random source, in one of two encodings stated once here: lowercase
 // base32 (Alphabet) for the ids people read and type (an audit entry's, a

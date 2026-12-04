@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -51,6 +53,7 @@ func listsDocument() *v1.ProfileDocument {
 // count, but no list's checksum and no version's; a version without lists
 // is answered whole; and a key that is not masked reads it all.
 func TestMaskedKeyIsNeverAnsweredListTerms(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	storeVersion(t, f.env, "lists", listsDocument())
 	storeVersion(t, f.env, "plain", basicDocument())
@@ -151,6 +154,7 @@ func storeVersionNext(t *testing.T, e *env, name string, doc *v1.ProfileDocument
 // sides' checksums; and no answer of the description or the comparison,
 // and no quarantine record, holding a term.
 func TestTextListsEndToEnd(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	f.receiving(t)
 	created := mustCall[*v1.CreateProfileVersionResponse](t, "create", call(f.as(f.lab1Admin).profiles.CreateProfileVersion,

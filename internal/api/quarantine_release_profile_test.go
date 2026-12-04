@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -23,6 +25,7 @@ import (
 // the release is answered with the version, recorded in its audit entry,
 // and handed to the pipeline.
 func TestReleaseThroughAProfileVersion(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	f.receiving(t)
 	storeVersion(t, f.env, "research", basicDocument())

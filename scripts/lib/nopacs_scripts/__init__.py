@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The shared code of the scripts that check NoPACs from outside.
 
 Functions only: a function takes what it needs as arguments and returns data,

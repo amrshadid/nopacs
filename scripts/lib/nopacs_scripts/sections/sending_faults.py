@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The sections of the proof of sending about faults and trust: a peer behind
 TLS, a peer down then up, a damaged archived byte, a peer out of resources,
 secrets, role refusals, and a kill on Postgres. sending.py runs them; each
@@ -264,14 +265,14 @@ def refusals(p, api_port, labels):
 
 def identified_refused(p, orthanc, held, labels):
     """13b: a sender not marked to allow identified data, asked to send a
-    study archived as received, refuses every instance as received and
-    Orthanc gets none; marked, the same send arrives complete."""
+    study archived as received, refuses every instance as received, the
+    job ends failed with the reason "all refused", and Orthanc gets none; marked, the same send arrives complete."""
     orthanc.clear()
     j = p.wait_job(p.job("plain", "%s/%s" % labels))
     fails = p.mj("job", "failures", "lab", j["id"], "--all")["failures"]
     codes = sorted({f.get("code") for f in fails})
     on_orthanc = orthanc.count()
-    good = (j["state"] == "JOB_STATE_PARTIAL" and int(j["counts"]["instancesSent"]) == 0
+    good = (j["state"] == "JOB_STATE_FAILED" and j.get("reason") == "all refused" and int(j["counts"]["instancesSent"]) == 0
             and int(j["counts"]["instancesRefused"]) == len(held) and len(fails) == len(held)
             and codes == ["JOB_FAILURE_CODE_AS_RECEIVED"] and on_orthanc == 0)
     p.result("13b an unmarked sender refuses every as-received instance, and none reaches Orthanc", good,

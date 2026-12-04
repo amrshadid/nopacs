@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package settings
 
 // renamed maps a setting's earlier name to its name now: the archive's

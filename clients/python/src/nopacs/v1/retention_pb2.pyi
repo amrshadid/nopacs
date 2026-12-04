@@ -418,22 +418,36 @@ class ConfirmClockResponse(_message.Message):
     def __init__(self, tenants: _Optional[_Iterable[str]] = ..., status: _Optional[_Union[RetentionStatus, _Mapping]] = ..., tenants_refused: _Optional[_Iterable[str]] = ...) -> None: ...
 
 class PlaceHoldRequest(_message.Message):
-    __slots__ = ("tenant", "target", "reason", "idempotency_key")
+    __slots__ = ("tenant", "target", "reason", "idempotency_key", "validate_only")
     TENANT_FIELD_NUMBER: _ClassVar[int]
     TARGET_FIELD_NUMBER: _ClassVar[int]
     REASON_FIELD_NUMBER: _ClassVar[int]
     IDEMPOTENCY_KEY_FIELD_NUMBER: _ClassVar[int]
+    VALIDATE_ONLY_FIELD_NUMBER: _ClassVar[int]
     tenant: str
     target: HoldTarget
     reason: str
     idempotency_key: str
-    def __init__(self, tenant: _Optional[str] = ..., target: _Optional[_Union[HoldTarget, _Mapping]] = ..., reason: _Optional[str] = ..., idempotency_key: _Optional[str] = ...) -> None: ...
+    validate_only: bool
+    def __init__(self, tenant: _Optional[str] = ..., target: _Optional[_Union[HoldTarget, _Mapping]] = ..., reason: _Optional[str] = ..., idempotency_key: _Optional[str] = ..., validate_only: _Optional[bool] = ...) -> None: ...
 
 class PlaceHoldResponse(_message.Message):
-    __slots__ = ("hold",)
+    __slots__ = ("hold", "preview")
     HOLD_FIELD_NUMBER: _ClassVar[int]
+    PREVIEW_FIELD_NUMBER: _ClassVar[int]
     hold: Hold
-    def __init__(self, hold: _Optional[_Union[Hold, _Mapping]] = ...) -> None: ...
+    preview: HoldPreview
+    def __init__(self, hold: _Optional[_Union[Hold, _Mapping]] = ..., preview: _Optional[_Union[HoldPreview, _Mapping]] = ...) -> None: ...
+
+class HoldPreview(_message.Message):
+    __slots__ = ("series", "instances", "bytes")
+    SERIES_FIELD_NUMBER: _ClassVar[int]
+    INSTANCES_FIELD_NUMBER: _ClassVar[int]
+    BYTES_FIELD_NUMBER: _ClassVar[int]
+    series: int
+    instances: int
+    bytes: int
+    def __init__(self, series: _Optional[int] = ..., instances: _Optional[int] = ..., bytes: _Optional[int] = ...) -> None: ...
 
 class ReleaseHoldRequest(_message.Message):
     __slots__ = ("tenant", "id", "reason")

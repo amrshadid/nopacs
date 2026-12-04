@@ -144,9 +144,10 @@ study that has one: the rows are the values of files that were read before any
 de-identification, so a row's presence would tell the key a value, whatever
 the condition. This is stricter than the catalog, which lists such rows with
 their values withheld. Counts and facets over a masked key's rows are exact over
-the rows it may see. A masked key's DICOMweb search of studies and series leaves
-such rows out the same way; its instance search and retrieve are refused for
-them. See [the security model](../concepts/security.md).
+the rows it may see. A masked key's DICOMweb search of studies, series and instances
+leaves such rows out the same way (an instance archived as received, and every
+instance of a series or study that holds one); a retrieve of them, their
+metadata, frames and pictures, is refused. See [the security model](../concepts/security.md).
 
 ## The command
 

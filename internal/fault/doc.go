@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package fault gives an error a kind: what sort of failure it is, so that the
 // API can answer with one code and the command line can exit with one status
 // for it, whichever package the error came from.

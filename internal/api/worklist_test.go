@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -97,6 +99,7 @@ func testCreateStep(t *testing.T) {
 // step, while other attributes under it are refused IDEMPOTENCY_KEY_REUSED; another key's same id, and another id, make their own; an
 // id that breaks the rule is invalid.
 func TestCreateStepRequestIDMakesOneStep(t *testing.T) {
+	t.Parallel()
 	f := newWorklistFixture(t)
 	create := func(as caller, id, patient string) outcome {
 		return call(f.as(as).worklist.CreateStep, &v1.CreateStepRequest{Tenant: "lab1", Attributes: stepJSON(patient), IdempotencyKey: id})
@@ -212,6 +215,7 @@ func testGetStep(t *testing.T) {
 // to an operator whose key is not masked; and worklist.keep and
 // worklist.expire, how long originals stay, refused to a masked admin.
 func TestStepTimesAreAnOperatorsToSee(t *testing.T) {
+	t.Parallel()
 	f := newWorklistFixture(t)
 	made := mustCall[*v1.CreateStepResponse](t, "create a step", createStep(stepJSON("PAT001"))(f.as(f.writer)))
 	if s := made.GetStep(); s.GetRemoveTime() != nil || s.GetCreateTime() != nil {

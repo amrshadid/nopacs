@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -9,11 +11,27 @@ import (
 	"github.com/amrshadid/nopacs/internal/fault"
 )
 
+// anyArchive is the choice of the recall form that names no storage: every
+// archive-tier storage that holds the target is asked.
+const anyArchive = "every archive-tier storage that holds it"
+
+// newRecallFlow reads the tenant's storages, then opens the recall form.
+func newRecallFlow(c *ctx, tenant string) tea.Cmd {
+	return withChoices(c, tenant, "Recall from an archive tier in "+clean(tenant), "nopacs storage recall "+clean(tenant)+" TARGET [--storage S] [--days N]", choiceWant{storages: true},
+		func(c *ctx, set choiceSet) screen { return newRecallForm(c, tenant, set) })
+}
+
 // newRecallForm asks which patient, study or series to bring back from an
 // archive tier. Its answer is the preview of the recall, which says how many
 // objects it would ask the store for; recalling costs what the store charges, so
 // nothing is asked until it is confirmed there.
-func newRecallForm(c *ctx, tenant string) screen {
+func newRecallForm(c *ctx, tenant string, set choiceSet) screen {
+	archives := []pickItem{{word: anyArchive, desc: "ask each archive-tier storage that holds the target"}}
+	for _, st := range set.storageList {
+		if st.GetTier() == v1.StorageTier_STORAGE_TIER_ARCHIVE {
+			archives = append(archives, storagePick(st))
+		}
+	}
 	f := formScreen{
 		base:    base{c.newID()},
 		heading: "Recall from an archive tier in " + clean(tenant),
@@ -22,8 +40,8 @@ func newRecallForm(c *ctx, tenant string) screen {
 			"The next screen shows what would be asked for. Days above a storage's own need admin on the tenant.",
 		},
 		fields: []formField{
-			{label: "Target", hint: "patient[/study[/series]]"},
-			{label: "Storage", hint: "optional: one archive-tier storage; every one that holds the target when empty"},
+			catalogField("Target", "the patient, study or series to bring back, picked from the catalog", catalogSpec{tenant: tenant, shallowest: levelPatient, deepest: levelSeries}, ""),
+			pickerField("Storage", "optional: one archive-tier storage; every one that holds the target when not picked", "storage", archives, anyArchive),
 			{label: "Days", hint: "optional: how long the objects stay readable, 1 to 365; each storage's own when empty"},
 		},
 		verb:    "preview",
@@ -41,7 +59,7 @@ func newRecallForm(c *ctx, tenant string) screen {
 				return nil, err
 			}
 		}
-		req := &v1.RecallRequest{Tenant: tenant, PatientLabel: t.GetPatientLabel(), StudyLabel: t.GetStudyLabel(), SeriesLabel: t.GetSeriesLabel(), Storage: f.value(1), Days: days}
+		req := &v1.RecallRequest{Tenant: tenant, PatientLabel: t.GetPatientLabel(), StudyLabel: t.GetStudyLabel(), SeriesLabel: t.GetSeriesLabel(), Storage: archiveOf(f.value(1)), Days: days}
 		return previewRecall(c, f.id, req, f.value(0)), nil
 	}
 	f.result = func(c *ctx, f formScreen, msg tea.Msg) (screen, tea.Cmd, bool) {
@@ -162,4 +180,12 @@ func newSampleList(c *ctx, tenant, storage string, count int32, seed *int64) (sc
 	}
 	nl, cmd := l.start(c)
 	return nl, cmd
+}
+
+// archiveOf is the storage a recall form's picker names: empty for every one.
+func archiveOf(word string) string {
+	if word == anyArchive {
+		return ""
+	}
+	return word
 }

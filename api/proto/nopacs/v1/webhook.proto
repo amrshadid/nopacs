@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 syntax = "proto3";
 
 // Package nopacs.v1: what holds for the whole package (callers, roles, error
@@ -803,6 +805,13 @@ message TestWebhookResponse {
   // later may succeed, and the phrase says which. False when it answered,
   // whatever its status.
   bool unreachable = 6;
+
+  // Whether nothing was sent because the installation's rules do not allow
+  // the destination (webhook.destinations, or plain http): no retry helps
+  // until the webhook or the setting changes. Set in the test that create
+  // and update answer with validate_only; TestWebhook answers a refused
+  // destination as a precondition error instead. False otherwise.
+  bool destination_refused = 7;
 }
 
 // WebhookDelivery is one attempt of a webhook's delivery log.

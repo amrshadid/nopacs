@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package frames
 
 import (
@@ -80,13 +82,15 @@ func firstLine(ctx context.Context, store blob.Store, key string) (sidecar.Insta
 // returns the values the catalog keeps of its series and study, as the
 // reception that archives a file makes them (header.CatalogText). It
 // reports false for a file that is not what the line says: missing,
-// shorter, not DICOM, or a header past the bound.
+// shorter, not DICOM, or a header whose outline is past the bound.
 func (r *runner) valuesOf(ctx context.Context, store blob.Store, in sidecar.Instance) (tenant.SeriesValues, bool, error) {
 	limit := int64(header.MaxHeader)
 	if r.cfg.HeaderLimit != nil {
 		limit = r.cfg.HeaderLimit(ctx)
 	}
-	h, err := header.ReadWithin(readat.New(ctx, store, in.Key, in.Size), in.Size, limit)
+	// The catalog's values are top-level attributes, so a header past the
+	// bound is read as its outline (header.ReadOutline).
+	h, err := header.ReadOutline(readat.New(ctx, store, in.Key, in.Size), in.Size, limit)
 	if err == nil {
 		return tenant.SeriesValuesOf(h.CatalogText()), true, nil
 	}

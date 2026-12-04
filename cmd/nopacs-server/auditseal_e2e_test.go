@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package main
 
 import (
@@ -57,6 +59,7 @@ func TestAuditExportChecksOutside(t *testing.T) {
 	s := newSession(t)
 	s.ok(nil, "init", "--data-dir", s.dir)
 	srv := s.serve()
+	s.headroom()
 	s.ok(s.local, "tenant", "create", "lab1")
 	s.ok(s.local, "setting", "set", "events.retention", "30d", "--tenant", "lab1")
 	s.ok(s.local, "setting", "set", "key.default-lifetime", "30d")

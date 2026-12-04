@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Command nopacs is the NoPACs command line: a client of the server's API and
 // nothing else.
 //

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tenant
 
 import (
@@ -311,16 +313,75 @@ type SidecarRewrites interface {
 	// file next), and a series a replace or relabel prepared touches (its
 	// publish keeps the digest of the file it wrote).
 	RecordSidecarRewritten(ctx context.Context, seriesUID, storage string, sidecar SHA256, now time.Time) (bool, error)
+	// RecordSidecarResealed records, as RecordSidecarRewritten does, a
+	// metadata file rewritten as bytes of digest sidecar, together with the
+	// manifest written again beside it, whose seal covers the file's digest
+	// (record.SealManifest): the series' manifest digest becomes manifest
+	// and the metadata file's digest is kept with it, in one transaction,
+	// and the replicas are queued to copy both. It records only while the
+	// series' manifest digest is still was, the manifest the writer read
+	// and checked before it wrote; it records nothing in every case
+	// RecordSidecarRewritten records nothing. A zero sidecar, manifest or
+	// was is Invalid.
+	RecordSidecarResealed(ctx context.Context, seriesUID, storage string, sidecar, was, manifest SHA256, now time.Time) (bool, error)
 	// ForgetSidecar drops the digest kept of the metadata file of the series
 	// of the series while it is on the storage named, and answers whether
 	// there was one: what a writer calls before it puts a new file whose
 	// digest it records after, so a record that fails leaves the file
 	// unchecked rather than checked against the file it replaced. While a
-	// replace or relabel prepared touches the series it is refused
-	// (Unavailable) and the writer puts nothing: the correction's publish
-	// keeps the digest of the file it wrote, which a file put between its
-	// write and its publish would no longer be.
+	// replace or relabel prepared touches the series, or an instance
+	// delete's purge is rewriting its files, it is refused (Unavailable)
+	// and the writer puts nothing: the correction's publish, or the purge's
+	// end, keeps the digest of the file it wrote, which a file put between
+	// its write and that record would no longer be.
 	ForgetSidecar(ctx context.Context, seriesUID, storage string) (bool, error)
+}
+
+// The passes over every series a start runs until one ends with nothing
+// left to do (PassMarks).
+const (
+	// PassFrames is the pass that gives metadata files written before frame
+	// tables their tables, and series archived before the catalog kept
+	// their header values those values.
+	PassFrames = "frames"
+	// PassUpgrade is the pass that rewrites metadata files of the form
+	// before the series' header with the catalog's values.
+	PassUpgrade = "upgrade"
+	// MaxUnrecordedPage is the most series one SidecarsUnrecorded call
+	// answers.
+	MaxUnrecordedPage = 1000
+)
+
+// PassMarks keeps which of the passes over every series a start runs
+// (PassFrames, PassUpgrade) has ended once with every series done: every
+// series archived after a pass starts is written in the form it gives, so a
+// pass that ended so has nothing left to find, and a start need not read
+// each series' metadata again on its storage (one request a series, many on
+// S3). A catalog made anew by a rebuild or a restore names series whose
+// metadata may be of any form: its activation clears every mark.
+type PassMarks interface {
+	// PassEnded answers whether the pass named has ended with every series
+	// done in this catalog. A name not one of the passes is Invalid.
+	PassEnded(ctx context.Context, pass string) (bool, error)
+	// MarkPassEnded records that the pass named ended at now with every
+	// series done; marked again it keeps the first time.
+	MarkPassEnded(ctx context.Context, pass string, now time.Time) error
+	// SidecarsUnrecorded returns up to limit (1 to MaxUnrecordedPage) of the
+	// series held with a manifest digest whose metadata file's digest the
+	// catalog keeps none of (CatalogSeries.SidecarSHA256 zero), in order of
+	// Series Instance UID after after ("" for the first), each with its
+	// labels, Series Instance UID and storage: the only series a pass over
+	// a catalog marked ended reads, to record the digest again.
+	SidecarsUnrecorded(ctx context.Context, after string, limit int) ([]CatalogSeries, error)
+}
+
+// ValidatePass returns an Invalid error unless pass names one of the
+// passes PassMarks keeps.
+func ValidatePass(pass string) error {
+	if pass != PassFrames && pass != PassUpgrade {
+		return invalid("a pass is frames or upgrade")
+	}
+	return nil
 }
 
 // ValidateFillSeriesValues returns an Invalid error unless a FillSeriesValues
@@ -346,9 +407,11 @@ type PipelineParts interface {
 	WorkReclaim
 	SeriesContents
 	CatalogReads
+	StorageSeriesReads
 	Searching
 	SeriesValueFill
 	SidecarRewrites
+	PassMarks
 	Sending
 	Routing
 	Deidentification

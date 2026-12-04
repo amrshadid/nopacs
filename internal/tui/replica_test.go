@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -49,13 +51,15 @@ func TestReplicaListAttachDetach(t *testing.T) {
 		r.key("a")
 		r.expect("Attach a replica to t000", "no archived file")
 		attaches := r.calls("AttachReplica")
-		r.key("enter", "enter", "enter", "enter", "enter")
+		r.submit()
 		r.expect("name the storage and its primary")
-		r.key("up", "up", "up", "up")
+		r.focus("Storage")
 		r.typeText("spare")
-		r.key("tab")
+		r.key("enter")
+		r.focus("Primary")
 		r.typeText("main")
-		r.key("enter", "enter", "enter", "enter")
+		r.key("enter")
+		r.submit()
 		if r.calls("AttachReplica") != attaches+1 {
 			t.Fatalf("the attach was not sent")
 		}
@@ -124,19 +128,18 @@ func TestRepairNeedsTheStorageNameTyped(t *testing.T) {
 		repairs := r.calls("Repair")
 		r.key("r")
 		r.expect("Repair main", "checked against the catalog")
-		r.key("enter", "enter")
+		r.submit()
 		r.expect("not done: type main exactly")
-		r.key("up")
 		r.typeText("mai")
-		r.key("enter", "enter")
+		r.submit()
 		if r.calls("Repair") != repairs {
 			t.Fatalf("a repair was sent with the name half typed")
 		}
-		r.key("up")
 		r.typeText("n")
-		r.key("tab")
+		r.focus("From replica")
 		r.typeText("copy")
 		r.key("enter")
+		r.submit()
 		if r.calls("Repair") != repairs+1 {
 			t.Fatalf("the repair was not sent")
 		}
@@ -148,8 +151,9 @@ func TestRepairNeedsTheStorageNameTyped(t *testing.T) {
 		// All of them, from the findings list.
 		r.key("r", "a")
 		r.expect("Repair main", "every finding that holds")
+		r.focus("Type the name")
 		r.typeText("main")
-		r.key("enter", "enter")
+		r.submit()
 		if rj := r.fake.Job("t000", "job_2").GetRepair(); !rj.GetAll() {
 			t.Errorf("the repair of all: %v", rj)
 		}
@@ -354,21 +358,29 @@ func TestReplicaAttachSetsTheTierAndRecallSettingsAfterTheAttach(t *testing.T) {
 
 	// A recall bound out of range is refused on the form, nothing is sent.
 	attaches := r.calls("AttachReplica")
+	r.focus("Storage")
 	r.typeText("cold")
-	r.key("tab")
+	r.key("enter")
+	r.focus("Primary")
 	r.typeText("main")
-	r.key("tab", "right", "right", "tab")
+	r.key("enter")
+	r.focus("Tier")
+	r.key("right", "right")
+	r.focus("Recall days")
 	r.typeText("400")
-	r.key("enter", "enter")
+	r.submit()
 	r.expect("recall days is a whole number from 1 to 365", "[archive]")
 	if r.calls("AttachReplica") != attaches {
 		t.Fatalf("an attach was sent with recall days out of range")
 	}
 
 	// Archive tier, 14 days, bulk: attached, then one UpdateStorage with the three paths.
-	r.key("up", "ctrl+u")
+	r.focus("Recall days")
+	r.key("ctrl+u")
 	r.typeText("14")
-	r.key("tab", "right", "right", "enter")
+	r.focus("Recall tier")
+	r.key("right", "right")
+	r.submit()
 	if r.calls("AttachReplica") != attaches+1 || r.calls("UpdateStorage") != 1 {
 		t.Fatalf("the attach and the tier call were not both sent: %d attaches, %d storage sets", r.calls("AttachReplica"), r.calls("UpdateStorage"))
 	}
@@ -383,21 +395,31 @@ func TestReplicaAttachSetsTheTierAndRecallSettingsAfterTheAttach(t *testing.T) {
 
 	// A tier the server refuses (a directory storage cannot recall): the attach stands.
 	r.key("a")
+	r.focus("Storage")
 	r.typeText("plain")
-	r.key("tab")
+	r.key("enter")
+	r.focus("Primary")
 	r.typeText("main")
-	r.key("tab", "tab")
+	r.key("enter")
+	r.focus("Recall days")
 	r.typeText("7")
-	r.key("enter", "enter")
+	r.submit()
 	r.expect("storage plain is now a replica of main", "but its tier settings were refused", "Attach a replica to t000")
 
 	// Nothing changed: no second call.
 	sets := r.calls("UpdateStorage")
+	attached := r.calls("AttachReplica")
 	r.key("esc", "a")
-	r.typeText("copy")
-	r.key("tab")
+	r.focus("Storage")
+	r.typeText("spare")
+	r.key("enter")
+	r.focus("Primary")
 	r.typeText("main")
-	r.key("enter", "enter", "enter", "enter")
+	r.key("enter")
+	r.submit()
+	if r.calls("AttachReplica") != attached+1 {
+		t.Fatalf("the attach of spare was not sent")
+	}
 	if r.calls("UpdateStorage") != sets {
 		t.Fatalf("a tier call was made though no setting was changed")
 	}

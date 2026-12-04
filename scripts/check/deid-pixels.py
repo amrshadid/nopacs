@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Check images a pixel rule filled, with pydicom: an outside reading.
 
 The work is in nopacs_scripts.checks.deid_pixels; this file only starts it.

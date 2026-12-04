@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package receive
 
 import (
@@ -7,6 +9,7 @@ import (
 
 	"github.com/amrshadid/nopacs/internal/blob"
 	"github.com/amrshadid/nopacs/internal/core/naming"
+	"github.com/amrshadid/nopacs/internal/core/record"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
@@ -84,6 +87,16 @@ const DefaultPixelLimit = 1 << 30
 type Config struct {
 	// Tenant is the tenant's name: its directory in the incoming area.
 	Tenant string
+	// TenantID is the tenant's id and Keys the installation keys, with
+	// which the archive step reads the tenant's UID key from Store
+	// (tenantkey.Manifest) and seals every series' manifest it writes for
+	// the tenant under the key derived from it (record.SealManifest): a
+	// rebuild with no catalog to compare with, on this installation or on
+	// one the tenant is exported to, takes only a sealed manifest as the
+	// archive's. With either unset the manifest is written unsealed, and
+	// such a rebuild leaves its series out.
+	TenantID string
+	Keys     record.Keyring
 	// Store is the tenant's database.
 	Store tenant.Pipeline
 	// OpenStorage opens one of the tenant's storages by name.
@@ -145,10 +158,15 @@ type Config struct {
 	// Lease is how long a worker holds a unit between renewals; 0 is
 	// DefaultLease. It is renewed every third of it.
 	Lease time.Duration
-	// PollInterval is how often an idle worker asks for work; 0 is
-	// DefaultPollInterval. A unit the pipeline queues itself wakes a
-	// worker at once.
+	// PollInterval is how soon an idle worker first asks for work again;
+	// 0 is DefaultPollInterval. Each look that finds nothing doubles the
+	// wait, up to MaxPollInterval; a unit claimed, or a poke, sets it back.
+	// A unit the pipeline queues itself wakes a worker at once, and one it
+	// queues for later is looked for when it is due (idle.go).
 	PollInterval time.Duration
+	// MaxPollInterval bounds an idle worker's wait; 0 is
+	// DefaultMaxPollInterval. It is at least PollInterval.
+	MaxPollInterval time.Duration
 	// BatchSize is the most received files or holds written at once; 0 is
 	// DefaultBatchSize, and it is at most tenant.MaxReceivedBatch.
 	BatchSize int
@@ -228,6 +246,10 @@ func (c Config) withDefaults() (Config, error) {
 	if c.PollInterval <= 0 {
 		c.PollInterval = DefaultPollInterval
 	}
+	if c.MaxPollInterval <= 0 {
+		c.MaxPollInterval = DefaultMaxPollInterval
+	}
+	c.MaxPollInterval = max(c.MaxPollInterval, c.PollInterval)
 	if c.BatchSize <= 0 {
 		c.BatchSize = DefaultBatchSize
 	}

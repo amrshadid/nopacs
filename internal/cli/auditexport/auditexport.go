@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package auditexport writes an audit log's export: the messages of the
 // API's ExportAudit, one line of protobuf JSON each, as a file a person keeps
 // outside the server and checks with hashlib and openssl alone. The command

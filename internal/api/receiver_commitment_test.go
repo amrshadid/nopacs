@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -19,6 +21,7 @@ import (
 // sender the tenant lacks; kept and answered whole otherwise; changed whole
 // and removed by the path "dimse.commitment".
 func TestReceiverCommitmentBlock(t *testing.T) {
+	t.Parallel()
 	f := newSenderFixture(t)
 	mustCall[*v1.CreateStorageResponse](t, "add storage", createStorage("lab1", dirStorage("main", "fast", "mri"))(f.as(local)))
 	mustCall[*v1.CreateSenderResponse](t, "add sender", createSender("lab1", marked("viewer"))(f.as(local)))
@@ -65,6 +68,7 @@ func TestReceiverCommitmentBlock(t *testing.T) {
 // adding one, changing one and removing one, even with admin on the
 // installation and the tenant; a key that is not masked does each.
 func TestCommitmentBlockIsAPersonsChoice(t *testing.T) {
+	t.Parallel()
 	f := newSenderFixture(t)
 	mustCall[*v1.CreateStorageResponse](t, "add storage", createStorage("lab1", dirStorage("main", "fast", "mri"))(f.as(local)))
 	mustCall[*v1.CreateSenderResponse](t, "add sender", createSender("lab1", marked("viewer"))(f.as(local)))

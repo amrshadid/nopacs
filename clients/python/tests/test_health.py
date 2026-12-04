@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The health helper: what it asks, what it never sends, and how it fails."""
 
 from concurrent import futures

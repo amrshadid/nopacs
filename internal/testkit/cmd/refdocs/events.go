@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package main
 
 import (
@@ -65,7 +67,11 @@ func renderEvents(root string) (string, error) {
 		"`installation_feed` follow, and the installation's webhooks deliver: `KEY_CHANGED`, `GRANT_CHANGED` and\n" +
 		"`TENANT_CHANGED`, each written with the audit entry of its change, `CONFIG_CHANGED` for the installation's\n" +
 		"settings and webhooks, and a copy of every tenant's `CONFIG_CHANGED`. It is kept for the installation's\n" +
-		"`events.retention`, and only the installation's admin reads it.\n\n" +
+		"`events.retention`, and only the installation's admin reads it. A stream of every tenant ends, with an error that\n" +
+		"names the tenant, when one tenant's history is renewed (a rebuild replaced its catalog, or a restore); the client\n" +
+		"opens it again. A tenant whose creation was interrupted and whose database is down when the server starts has no\n" +
+		"event of its own for that: it is seen only through the types below (`TENANT_CHANGED` for its creation and, once\n" +
+		"it is ready or failed, for the change of state), and the status shows it unreachable meanwhile.\n\n" +
 		"| Event type | Number | What it reports |\n|---|---|---|\n")
 	for n := int32(0); int(n) < len(v1.EventType_name); n++ {
 		name, ok := v1.EventType_name[n]

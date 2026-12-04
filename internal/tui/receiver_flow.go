@@ -1,10 +1,10 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
 	"context"
 	"fmt"
-	"net"
-	"net/url"
 	"strconv"
 	"strings"
 
@@ -39,6 +39,9 @@ type receiverFlow struct {
 	// compared with.
 	start formScreen
 	saved *v1.Receiver
+	// public is the installation's server.public-url read when the receiver
+	// was added, empty when unset or not readable.
+	public string
 }
 
 // addReceiverChoices are what the add flow reads before it opens.
@@ -119,7 +122,7 @@ func (rf *receiverFlow) addFields(name string, kind receiverKind) []formField {
 	fields := []formField{
 		{label: lblName, hint: "1 to 63 lowercase letters, digits and hyphens, such as scanner-1", in: field{}.set(name)},
 		storageField(set, ""),
-		deidField(set, ""),
+		deidField(rf.tenant, set, ""),
 	}
 	switch kind {
 	case kindDimse:
@@ -158,7 +161,7 @@ func (rf *receiverFlow) editFields(c *ctx) []formField {
 	fields := []formField{
 		{label: lblEnabled, choices: []string{"no", "yes"}, sel: enabled},
 		storageField(set, rc.GetStorage()),
-		deidField(set, deidWord(rc)),
+		deidField(rf.tenant, set, deidWord(rc)),
 	}
 	// Forcing past a profile trial is a person's: a masked key points a
 	// receiver only at a version a person's trial passed. The reason stands
@@ -612,6 +615,7 @@ func (rf *receiverFlow) save(ctx context.Context, cl *client.Client, v trialValu
 			return "", err
 		}
 		rf.saved = res.GetReceiver()
+		rf.public = readPublicURL(ctx, cl, rf.tenant)
 		return rf.saved.GetName(), nil
 	}
 	next, paths, err := receiverChanges(v.form, rf.start, rf.rc)
@@ -643,27 +647,7 @@ func (rf *receiverFlow) after(c *ctx, _ string) []string {
 	if rf.rc != nil || rf.saved == nil {
 		return nil
 	}
-	return senderMustSet(rf.saved, serverHost(c.where))
-}
-
-// serverHost is the host the program reaches the server at, as a sender on
-// another machine would have to: the host of the server's address, or, when the
-// program reaches it through its local socket, this computer, with the note
-// that a loopback or private address is no address for a peer elsewhere.
-func serverHost(where string) string {
-	u, err := url.Parse(where)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
-		return "this computer's address (the program reached the server by its local socket)"
-	}
-	host := u.Hostname()
-	if ip := net.ParseIP(host); (ip != nil && (ip.IsLoopback() || ip.IsPrivate())) || host == "localhost" {
-		kind := "a private address, reachable inside your network only"
-		if host == "localhost" || ip.IsLoopback() {
-			kind = "a loopback address, reachable from this computer only: a peer elsewhere needs the server's own address"
-		}
-		return host + " (the host this program reaches the server at; " + kind + ")"
-	}
-	return host + " (the host this program reaches the server at)"
+	return senderMustSet(rf.saved, serverHost(c.where, rf.public))
 }
 
 // senderMustSet is what the other side of a receiver must be given: for a DICOM

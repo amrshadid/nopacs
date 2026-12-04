@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package servecmd
 
 import (
@@ -11,6 +13,7 @@ import (
 
 	"github.com/amrshadid/nopacs/internal/cli/output"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/notices"
 	"github.com/amrshadid/nopacs/internal/version"
 )
 
@@ -104,7 +107,7 @@ missing or damaged).`,
 		},
 	}
 	tenant.AddCommand(TenantImport(opts))
-	root.AddCommand(versionCommand(env), Init(opts), Serve(opts), Backup(opts), tenant)
+	root.AddCommand(versionCommand(env), licensesCommand(env), Init(opts), Serve(opts), Backup(opts), tenant)
 	own(root)
 	return root
 }
@@ -132,6 +135,25 @@ command line prints; --json prints the same document its version --json does.`,
 	}
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print the version, the commit and the Go release as a JSON document")
 	return cmd
+}
+
+// licensesCommand returns "licenses": the third-party notices compiled into
+// this program, which the licenses of what it links require to accompany it.
+func licensesCommand(env Env) *cobra.Command {
+	return &cobra.Command{
+		Use:   "licenses",
+		Short: "Print the third-party licenses of this program",
+		Long: `Print the license of Go and of every module this program is built from, in
+full, as their terms require to accompany the program. NoPACs itself is under
+the Apache License, Version 2.0. It is the same text the nopacs command line
+prints.`,
+		Example: `  nopacs-server licenses`,
+		Args:    noArgs,
+		RunE: func(*cobra.Command, []string) error {
+			_, err := io.WriteString(env.Stdout, notices.Text())
+			return err
+		},
+	}
 }
 
 // own marks the errors of every command under cmd that runs something as the

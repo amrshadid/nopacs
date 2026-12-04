@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 import (
@@ -13,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/amrshadid/nopacs/internal/cli/client"
+	"github.com/amrshadid/nopacs/internal/cli/newfile"
 	"github.com/amrshadid/nopacs/internal/cli/output"
 	"github.com/amrshadid/nopacs/internal/fault"
 )
@@ -20,10 +23,10 @@ import (
 // newExport builds "search export".
 func (a *app) newExport() *cobra.Command {
 	var level, format, fields, to string
-	var safe bool
+	var safe, force bool
 	var limit int
 	cmd := &cobra.Command{
-		Use:   "export <tenant> [<condition>] [--level series|study|patient] [--format csv|jsonl] [--fields A,B] [--spreadsheet-safe] [--limit N] [--out FILE]",
+		Use:   "export <tenant> [<condition>] [--level series|study|patient] [--format csv|jsonl] [--fields A,B] [--spreadsheet-safe] [--limit N] [--out FILE [--force]]",
 		Short: "Write the rows of a search, with their values, as CSV or JSON Lines",
 		Long: `Write one row for each patient, study or series a condition finds (every row
 of the level when there is none), with the labels that place it, its counts
@@ -38,7 +41,8 @@ separate reads: a row changed while it runs may appear twice or not at all.
 The server ends it with proof that it reached the last row; a stream that
 stops anywhere else (the server stopped, the connection broke) is refused:
 the command says so and exits with an error, and a file named by --out is not
-kept. Without --out the rows go to standard output, which cannot be taken back.
+kept. A file already at --out is refused (exit 5) unless --force replaces it.
+Without --out the rows go to standard output, which cannot be taken back.
 
 --spreadsheet-safe writes a CSV cell that starts with =, +, -, @, a tab or a
 carriage return with a leading apostrophe, so a spreadsheet shows it as text
@@ -88,6 +92,14 @@ row archived as received. Needs the reader role on the tenant.`,
 				}
 				params.Set("limit", strconv.Itoa(limit))
 			}
+			if to != "" && !force {
+				if err := newfile.Absent(to, "export"); err != nil {
+					if fault.KindOf(err) == fault.Precondition {
+						return fault.New(fault.Precondition, fmt.Sprintf("%s exists; name another file with --out, or replace it with --force", output.Clean(to)))
+					}
+					return err
+				}
+			}
 			c, closeClient, err := a.open(cmd)
 			if err != nil {
 				return err
@@ -101,7 +113,7 @@ row archived as received. Needs the reader role on the tenant.`,
 			if res.StatusCode != http.StatusOK {
 				return client.ExportFailure(res)
 			}
-			rows, err := a.exportBody(res, format == "jsonl", to)
+			rows, err := a.exportBody(res, format == "jsonl", to, force)
 			if err != nil {
 				return err
 			}
@@ -117,7 +129,8 @@ row archived as received. Needs the reader role on the tenant.`,
 	cmd.Flags().StringVar(&fields, "fields", "", "the search fields to write, comma separated (default: every indexed attribute of the level and above)")
 	cmd.Flags().BoolVar(&safe, "spreadsheet-safe", false, "write a CSV cell that starts with = + - @, a tab or a carriage return with a leading apostrophe")
 	cmd.Flags().IntVar(&limit, "limit", 0, "write at most this many rows; the server stops there and the export is still whole (default: every row that matches)")
-	cmd.Flags().StringVar(&to, "out", "", "write to this file, kept only when the export is whole (default: standard output)")
+	cmd.Flags().StringVar(&to, "out", "", "write to this file, kept only when the export is whole (default: standard output); a file already there is refused unless --force")
+	cmd.Flags().BoolVar(&force, "force", false, "with --out, replace a file already there")
 	a.renameFlags(cmd, "to", "out")
 	_ = cmd.RegisterFlagCompletionFunc("level", cobra.FixedCompletions([]string{"series", "study", "patient"}, cobra.ShellCompDirectiveNoFileComp))
 	_ = cmd.RegisterFlagCompletionFunc("format", cobra.FixedCompletions([]string{"csv", "jsonl"}, cobra.ShellCompDirectiveNoFileComp))
@@ -128,7 +141,7 @@ row archived as received. Needs the reader role on the tenant.`,
 // output when to is empty, and returns how many rows the server counted. An
 // export whose end is not proved is an error, and its file is removed: the
 // file is written beside its name and renamed only once the end is proved.
-func (a *app) exportBody(res *http.Response, jsonl bool, to string) (int, error) {
+func (a *app) exportBody(res *http.Response, jsonl bool, to string, force bool) (int, error) {
 	dest := a.env.Stdout
 	var tmp *os.File
 	if to != "" {
@@ -161,8 +174,15 @@ func (a *app) exportBody(res *http.Response, jsonl bool, to string) (int, error)
 	if err := os.Chmod(name, 0o600); err != nil {
 		return 0, fault.Wrap(fault.Internal, err, "cannot write "+to+": "+err.Error())
 	}
-	if err := os.Rename(name, to); err != nil {
-		return 0, fault.Wrap(fault.Internal, err, "cannot write "+to+": "+err.Error())
+	if force {
+		if err := os.Rename(name, to); err != nil {
+			return 0, fault.Wrap(fault.Internal, err, "cannot write "+to+": "+err.Error())
+		}
+	} else if err := newfile.Publish(name, to, "export"); err != nil {
+		// Publish removed the temporary; a file that appeared while the export
+		// was written is not replaced.
+		tmp = nil
+		return 0, err
 	}
 	tmp = nil
 	return rows, nil

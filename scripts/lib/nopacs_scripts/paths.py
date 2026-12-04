@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Where the repository and its scripts are, found from this file's place so
 that a script works from any current directory."""
 

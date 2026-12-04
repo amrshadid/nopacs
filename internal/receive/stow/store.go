@@ -1,14 +1,19 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package stow
 
 import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
+	"maps"
 	"mime"
 	"mime/multipart"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -94,6 +99,10 @@ type Result struct {
 	// while the request was open (Request.Refused): the parts stored
 	// before are kept and counted, and the route writes the refusal.
 	Unanswered bool
+	// Note says, for a request answered part by part with refused parts, how
+	// many were refused and why (Failure Reason codes, nothing the client
+	// sent), "" when none was.
+	Note string
 }
 
 // outcome is what became of one part.
@@ -112,7 +121,10 @@ type outcome struct {
 // lists, and a count of every part, so a part with nothing to list costs
 // the request no memory.
 type tally struct {
-	listed          []outcome
+	listed []outcome
+	// unlisted counts, by Failure Reason, the refused parts with no UIDs to
+	// list them by: the answer still reports each, with empty UIDs.
+	unlisted        map[uint16]int
 	stored, refused int
 	// overQuota counts the parts refused for the tenant's quota.
 	overQuota int
@@ -130,6 +142,11 @@ func (t *tally) add(o outcome) {
 	}
 	if o.listed {
 		t.listed = append(t.listed, o)
+	} else if o.reason != 0 {
+		if t.unlisted == nil {
+			t.unlisted = map[uint16]int{}
+		}
+		t.unlisted[o.reason]++
 	}
 }
 
@@ -248,7 +265,7 @@ func (e *Endpoint) Serve(ctx context.Context, w http.ResponseWriter, r *http.Req
 	// holds each instance under its remapped UIDs only, and a URL naming
 	// them would hand the sender the mapping from the UIDs it sent to the
 	// archive's, which no answer of the API gives.
-	payload, err := answer(req.Base, req.Study, t.listed, !e.cfg.Receiver.Deidentifies())
+	payload, err := answer(req.Base, req.Study, t.listed, t.unlisted, !e.cfg.Receiver.Deidentifies())
 	if err != nil {
 		e.log.Error("receiver: the answer could not be written", "stored", stored, "refused", refused)
 		return Result{Status: http.StatusInternalServerError, Stored: stored, Refused: refused, Reason: "the answer could not be written"}
@@ -257,9 +274,16 @@ func (e *Endpoint) Serve(ctx context.Context, w http.ResponseWriter, r *http.Req
 	h.Set("Content-Type", answerType)
 	h.Set("Content-Length", strconv.Itoa(len(payload)))
 	h.Set("X-Content-Type-Options", "nosniff")
+	note := refusalNote(t)
+	if n := unlistedCount(t.unlisted); n > 0 {
+		// RFC 7234 5.5: a part with no UIDs is listed with empty ones, which
+		// a client that reads only UIDs would take for a defect of the
+		// answer; the warning says why.
+		h.Set("Warning", `299 - "`+strconv.Itoa(n)+` refused part(s) could not be read as DICOM instances and are listed without UIDs"`)
+	}
 	w.WriteHeader(status)
 	_, _ = w.Write(payload) // #nosec G705 -- DICOM JSON written by go-dicom, with its media type and nosniff.
-	return Result{Status: status, Stored: stored, Refused: refused}
+	return Result{Status: status, Stored: stored, Refused: refused, Note: note}
 }
 
 // multipartBoundary reads the request's media type (PS3.18 10.5.1.1): it
@@ -438,4 +462,40 @@ func groupCaller(c tenant.Caller) tenant.GroupCaller {
 		return tenant.GroupCaller{}
 	}
 	return tenant.GroupCaller{Address: ap.Addr().String()}
+}
+
+// unlistedCount returns how many parts the counts hold.
+func unlistedCount(m map[uint16]int) int {
+	n := 0
+	for _, c := range m {
+		n += c
+	}
+	return n
+}
+
+// refusalNote returns the text of a request's refused parts, by Failure
+// Reason in ascending order, e.g. "2 refused: 1 with C000H, 1 with A900H";
+// it holds counts and codes only.
+func refusalNote(t tally) string {
+	if t.refused == 0 {
+		return ""
+	}
+	byReason := map[uint16]int{}
+	for _, o := range t.listed {
+		if o.reason != 0 {
+			byReason[o.reason]++
+		}
+	}
+	for r, c := range t.unlisted {
+		byReason[r] += c
+	}
+	var b strings.Builder
+	b.WriteString(strconv.Itoa(t.refused) + " refused:")
+	for i, r := range slices.Sorted(maps.Keys(byReason)) {
+		if i > 0 {
+			b.WriteString(",")
+		}
+		b.WriteString(" " + strconv.Itoa(byReason[r]) + " with " + strings.ToUpper(fmt.Sprintf("%04x", r)) + "H")
+	}
+	return b.String()
 }

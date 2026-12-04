@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 import (
@@ -32,8 +34,9 @@ func editAttributeText(a *v1.EditPreviewAttribute, show bool) string {
 }
 
 // writeEditPreview writes what an edit would change: its target, its storages
-// and its token as labeled values, then each instance with its attributes,
-// each attribute by its name and tag. The labels of the head and those of an
+// as labeled values, then each instance with its attributes,
+// each attribute by its name and tag. The token is not shown: no flag of the
+// command takes it, and the command carries it itself (--json has it). The labels of the head and those of an
 // instance's attributes are aligned apart, so a long instance path never
 // widens the short labels above it.
 func writeEditPreview(w io.Writer, style output.Style, t *v1.CorrectionTarget, p *v1.EditPreview, show bool) error {
@@ -41,13 +44,12 @@ func writeEditPreview(w io.Writer, style output.Style, t *v1.CorrectionTarget, p
 		{Label: "Target", Value: targetText(t)},
 		{Label: "Instances", Value: strconv.Itoa(len(p.GetInstances()))},
 		{Label: "Storages", Value: output.Dash(output.Clean(strings.Join(p.GetStorages(), ", ")))},
-		{Label: "Confirm", Value: output.Clean(p.GetConfirm())},
 	}
 	if err := output.Details(w, style, head); err != nil {
 		return err
 	}
 	for _, warn := range p.GetWarnings() {
-		if _, err := fmt.Fprintf(w, "\n%s %s\n", style.Bold("Warning:"), output.Clean(warn)); err != nil {
+		if _, err := fmt.Fprintf(w, "\n%s %s\n", style.Bold("Refused:"), output.Clean(warn)); err != nil {
 			return err
 		}
 	}
@@ -93,7 +95,7 @@ typed into an attribute the profile keeps: type no identifier.
 
 The command first asks the server for a preview: every instance and attribute,
 values hidden unless --show-values (recorded in the audit log). When the
-de-identification check would refuse the edit, the preview says so in a Warning
+de-identification check would refuse the edit, the preview says so in a Refused
 line that names the attribute and the profile's rule, and the command stops
 with exit 5 and changes nothing. --preview shows the preview and stops; without
 it the command shows it and edits with its token, which holds only while the

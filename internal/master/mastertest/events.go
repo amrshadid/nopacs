@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package mastertest
 
 import (
@@ -233,6 +235,51 @@ func testInstallationRotatedGrants(e *env) {
 	}
 	if roles[tn.ID] != master.RoleOperator || roles[""] != master.RoleReader {
 		e.Errorf("the successor's grants told are %v, want operator on %s and reader on the installation", roles, tn.ID)
+	}
+}
+
+// testInstallationRemovedTenantGrants guards that a tenant's removal tells
+// each grant it removed with it, one grant_changed removed each, by key id,
+// with the role it had and the tenant's id and name, before the tenant's
+// own removal and under the same audit entry; a grant on the installation
+// or on another tenant is not told.
+func testInstallationRemovedTenantGrants(e *env) {
+	tn := e.mustTenant("removed")
+	other := e.mustTenant("kept")
+	a1, a2 := e.mustKey(), e.mustKey()
+	if a2.ID < a1.ID {
+		a1, a2 = a2, a1
+	}
+	e.mustGrant(a2.ID, master.TenantScope(tn.ID), master.RoleOperator)
+	e.mustGrant(a1.ID, master.TenantScope(tn.ID), master.RoleReader)
+	e.mustGrant(a1.ID, master.Installation, master.RoleReader)
+	e.mustGrant(a1.ID, master.TenantScope(other.ID), master.RoleReader)
+	start, err := e.feed().EventCursor(e.ctx)
+	e.ok("EventCursor", err)
+	a := e.audit()
+	e.ok("DeleteTenant", e.s.DeleteTenant(e.ctx, tn.ID, a, master.LocalOperator()))
+	got := e.readAll(start)
+	want := []wantEvent{
+		{tenant.EventGrantChanged, a1.ID, string(tenant.GrantRemoved), a.ID},
+		{tenant.EventGrantChanged, a2.ID, string(tenant.GrantRemoved), a.ID},
+		{tenant.EventTenantChanged, tn.ID, string(tenant.TenantRemoved), a.ID},
+	}
+	if len(got) != len(want) {
+		for _, ev := range got {
+			e.Logf("event %s %+v", ev.Type, describe(ev))
+		}
+		e.Fatalf("the removal wrote %d events, want %d: one per grant on the tenant and its own", len(got), len(want))
+	}
+	for i, ev := range got {
+		if d := describe(ev); d != want[i] {
+			e.Errorf("event %d is %+v, want %+v", i, d, want[i])
+		}
+	}
+	for i, role := range []master.Role{master.RoleReader, master.RoleOperator} {
+		g := got[i].Payload.(*tenant.GrantChanged)
+		if g.TenantID != tn.ID || g.Tenant != tn.Name || g.PreviousRole != role || g.Role != "" {
+			e.Errorf("grant event %d is %+v, want the tenant %s (%s), previous role %s and no role", i, g, tn.ID, tn.Name, role)
+		}
 	}
 }
 

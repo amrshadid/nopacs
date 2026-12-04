@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package header
 
 import (
@@ -68,6 +70,9 @@ type Header struct {
 	file      *filereader.DICOMFile
 	byTag     map[tag.Tag]*filereader.DataElementValue
 	encodings []string
+	// outline is the bound of an outline read (ReadOutline), zero for a
+	// header read whole.
+	outline int64
 }
 
 // NotDICOMError is a file that is not a whole DICOM file: Offset is the byte
@@ -146,22 +151,81 @@ func ReadWithin(r io.ReaderAt, size, bound int64) (*Header, error) {
 	if bound <= 0 {
 		bound = MaxHeader
 	}
-	df, err := parse(io.NewSectionReader(r, 0, size), bound)
+	df, err := parse(io.NewSectionReader(r, 0, size), bound, nil)
 	if err != nil {
 		return nil, err
 	}
 	return build(df, size)
 }
 
+// ReadOutline is ReadWithin for a reader that needs only the outline of the
+// data set: its top-level elements and the first item of each sequence, at
+// any depth, which is all UID, Lookup, Item, CatalogText, Frames and
+// FrameReader read. A header that fits in bound is read whole, as
+// ReadWithin reads it. One that does not is read again as its outline: each
+// element inside a second or later item of a sequence is read and given
+// back as it is read (filereader.ReadOptions.Visit), so the per-frame
+// functional groups of an enhanced multi-frame object of any number of
+// frames (PS3.3 C.7.6.16), or the later items of a large structured report,
+// cost nothing past the bound. The bound still holds what is kept: the
+// outline itself, and each value read, kept or not, are refused past it
+// (*TooLargeError), so a hostile file holds no more memory than a whole
+// read would. Outline reports which read it was; a header read as its
+// outline refuses Dataset, DICOMJSON, DICOMJSONShort and DICOMJSONBulk,
+// which would give a data set cut short.
+func ReadOutline(r io.ReaderAt, size, bound int64) (*Header, error) {
+	h, err := ReadWithin(r, size, bound)
+	var big *TooLargeError
+	if !errors.As(err, &big) {
+		return h, err
+	}
+	df, err := parse(io.NewSectionReader(r, 0, size), big.Limit, outlineOnly)
+	if err != nil {
+		return nil, err
+	}
+	if h, err = build(df, size); err != nil {
+		return nil, err
+	}
+	h.outline = big.Limit
+	return h, nil
+}
+
+// Outline reports whether the header was read as its outline (ReadOutline)
+// because the whole did not fit in its bound.
+func (h *Header) Outline() bool { return h.outline > 0 }
+
+// whole returns a *TooLargeError for a header read as its outline, which
+// holds only the first item of each sequence, so a caller that needs the
+// whole data set never gets one cut short.
+func (h *Header) whole() error {
+	if h.outline > 0 {
+		return &TooLargeError{Limit: h.outline}
+	}
+	return nil
+}
+
+// outlineOnly keeps an element at the top level or in the first item of
+// every sequence it is inside, and gives back one inside any later item.
+func outlineOnly(v filereader.Visit) (filereader.VisitAction, error) {
+	for _, s := range v.Path {
+		if s.Item > 0 {
+			return filereader.VisitDiscard, nil
+		}
+	}
+	return filereader.VisitKeep, nil
+}
+
 // parse reads a data set from r with bulk values left in the file, holding
-// no value longer than bound and no more than bound in all.
-func parse(r io.ReadSeeker, bound int64) (*filereader.DICOMFile, error) {
+// no value longer than bound and no more than bound in all; visit, when not
+// nil, decides which elements the tree keeps.
+func parse(r io.ReadSeeker, bound int64, visit func(filereader.Visit) (filereader.VisitAction, error)) (*filereader.DICOMFile, error) {
 	cr := &countingReader{r: r}
 	df, err := filereader.ReadDICOMFileWithOptions(filebase.NewFileReader(cr), filereader.ReadOptions{
 		SkipBulkData: true, BulkDataThreshold: BulkThreshold,
 		MaxValueLength: valueLimit(bound),
 		MaxHeaderBytes: bound,
 		Logger:         discard,
+		Visit:          visit,
 	})
 	if err != nil {
 		if errors.Is(err, filereader.ErrValueTooLong) || errors.Is(err, filereader.ErrHeaderTooLarge) {
@@ -360,6 +424,9 @@ func (h *Header) CatalogText() (studyDate, modality, seriesDescription, seriesNu
 // as bulk data, which have no Value member. The members are in the order of
 // their tags, so the same header always gives the same bytes.
 func (h *Header) DICOMJSON() ([]byte, error) {
+	if err := h.whole(); err != nil {
+		return nil, err
+	}
 	m, err := h.file.GetDataset().ToDICOMJSON()
 	if err != nil {
 		// go-dicom's text names the tag and the representation, never a

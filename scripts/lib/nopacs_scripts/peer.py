@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """A DICOM peer made with pynetdicom, for checks that need another node to talk to.
 
 It answers Verification, answers Study Root C-FIND from a list of datasets it

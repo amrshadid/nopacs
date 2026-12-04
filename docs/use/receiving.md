@@ -72,6 +72,21 @@ so a step can be run again after a crash and changes nothing more. A file the
 receiver acknowledged is never lost and never archived twice; the order of effects
 of each step is in [receive](../../internal/receive/doc.go).
 
+An instance whose SOP Instance UID the archive already holds is a duplicate when
+it is the same instance. The file meta information (group 0002) is not compared,
+because a sender writes its own AE titles there. A copy written another way, in another lossless
+transfer syntax (implicit or explicit little endian, RLE, JPEG lossless,
+JPEG-LS lossless, JPEG 2000 lossless) or converted by its sender so its private
+elements are UN, is the same when every attribute's value is equal and its
+pixel data decodes to the same values; files larger than
+`deid.pixel-limit` are not decoded for this comparison either. Anything else is held in
+quarantine as `different_file`. The comparison is made only with an instance
+the catalog has confirmed, through bytes whose checksum is the archived one. A
+source that asks for conflicts (STOW-RS) is answered from a comparison within
+one transfer syntax; a copy in another syntax is reported as a conflict even
+though the archive step may count it as a duplicate. Files above 256 MiB are not
+decoded for this comparison, and one such comparison runs at a time.
+
 ## Its states
 
 ```mermaid
@@ -119,10 +134,12 @@ set, or returned to the default with `--namespace ""`. A study whose receiver is
 removed before it is in the catalog is held as `unrouted`, cause
 `receiver_removed`, rather than named under another namespace; it is rejected,
 or sent again through a receiver that exists. At a receiver that
-de-identifies, a file whose own patient label is not its study's patient (one
-file of a study carries the issuer and another does not, or two Patient IDs) is
-held, `deid_failed`, cause `patient_mismatch`, so one patient never holds dates
-moved by two offsets; a release holds it again unless it now agrees
+de-identifies, within one study, a file that adds or lacks the Issuer of Patient ID
+is archived under the study's patient when its Patient ID matches. Every other
+mismatch (another Patient ID, or another issuer) is held, `deid_failed`, cause
+`patient_mismatch`, so one patient never holds dates moved by two offsets; a
+release holds it again unless it now agrees. A file the catalog refuses for good,
+or whose row the database refused, is held as `record_refused`
 ([Who a patient is](../concepts/deidentification.md#who-a-patient-is)).
 
 ## What a person can do about it

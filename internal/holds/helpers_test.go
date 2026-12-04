@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package holds
 
 import (
@@ -84,8 +86,15 @@ func (s *testStore) Close() error { return nil }
 // testkit.GenStorage, with the replica attached.
 func openTenant(t *testing.T, seed uint64) db {
 	t.Helper()
+	return openTenantIn(t, t.TempDir(), seed, true)
+}
+
+// openTenantIn is openTenant in directory dataDir; without create it opens the
+// tenant a process before it made there and makes nothing.
+func openTenantIn(t *testing.T, dataDir string, seed uint64, create bool) db {
+	t.Helper()
 	ctx := context.Background()
-	st, err := (driver.SQLiteTenants{DataDir: t.TempDir()}).Open(ctx, rigTenantID, "lab", "")
+	st, err := (driver.SQLiteTenants{DataDir: dataDir}).Open(ctx, rigTenantID, "lab", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,6 +105,9 @@ func openTenant(t *testing.T, seed uint64) db {
 	d, ok := st.(db)
 	if !ok {
 		t.Fatal("the SQLite tenant lacks the holds' parts")
+	}
+	if !create {
+		return d
 	}
 	var profiles []testkit.FileProfile
 	for _, name := range []string{"MR_small.dcm", "ct5n-2062.dcm"} {
@@ -125,12 +137,22 @@ func openTenant(t *testing.T, seed uint64) db {
 }
 
 // newRig makes the rig over a new tenant of seed 1.
-func newRig(t *testing.T) *rig {
+func newRig(t *testing.T) *rig { return newRigIn(t, t.TempDir(), true) }
+
+// newRigIn is newRig in directory d; without create it opens the rig a
+// process before it made there, as a restarted server does.
+func newRigIn(t *testing.T, d string, create bool) *rig {
 	t.Helper()
-	r := &rig{t: t, ctx: context.Background(), keys: testkit.InstallationKeys(t), stores: map[string]*testStore{}}
-	r.db = openTenant(t, 1)
+	keyDir := filepath.Join(d, "keys")
+	if create {
+		if err := os.Mkdir(keyDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := &rig{t: t, ctx: context.Background(), keys: testkit.InstallationKeysAt(t, keyDir, create), stores: map[string]*testStore{}}
+	r.db = openTenantIn(t, filepath.Join(d, "db"), 1, create)
 	for _, name := range []string{testkit.GenStorage, replica} {
-		root := filepath.Join(t.TempDir(), name)
+		root := filepath.Join(d, "stores", name)
 		if err := os.MkdirAll(root, 0o700); err != nil {
 			t.Fatal(err)
 		}

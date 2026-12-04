@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -55,9 +57,9 @@ var previewedBy = map[string]string{
 	"tenant/webhook/change":    "TestWebhookChangeIsTestedThenSavedWithTheEtag",
 }
 
-// changeWithoutPreview are the change places not yet shown before they are
-// made, each with the area of the program that adds its preview, or, for the
-// few that keep none, why a typed confirmation is the whole check.
+// changeWithoutPreview are the change places that keep no preview, each with
+// the reason a typed confirmation or the screen's own words are the whole
+// check; a reason must begin "kept: ".
 var changeWithoutPreview = map[string]string{
 	"tenant/held/release": "kept: the file is received again as the first time and its screen says why it was held; releasing many is previewed by the decision of the list",
 	"tenant/remove":       "kept: the tenant's name typed confirms it, and the server has no preview of a tenant's removal",
@@ -66,7 +68,7 @@ var changeWithoutPreview = map[string]string{
 	"tenant/storage/remove":     "kept: the storage's name typed confirms it, after the screen lists the receivers and replicas that name it; the server has no preview of a removal",
 	"tenant/receiver/onoff":     "kept: the switch is one word the screen names and the same switch undoes",
 	"tenant/receiver/remove":    "kept: the receiver's name typed confirms it, after the screen says what stops with it; the server has no preview of a removal",
-	"tenant/receiver/import":    "retention, holds, corrections, jobs",
+	"tenant/receiver/import":    "kept: the job only hands the files to the receiver, which runs every one through de-identification as a received file would; a file it refuses is quarantined with its reason, and cancel stops the job while it runs",
 	"tenant/node/remove":        "kept: the node's name typed confirms it; what it pulled in stays, and the server refuses it while a retrieve is not ended",
 	"tenant/sender/onoff":       "kept: the sender's name typed confirms it, and the same switch undoes it",
 	"tenant/sender/identified":  "kept: the sender's name typed confirms it, after the screen says what identified data leaves; the same switch undoes it",
@@ -77,10 +79,10 @@ var changeWithoutPreview = map[string]string{
 	"tenant/worklist/add":       "kept: the fields of the order are the preview, the step is made scheduled and cancel takes it back; the server has no preview of a step",
 	"tenant/worklist/json":      "kept: the document typed is the preview, the step is made scheduled and cancel takes it back; the server has no preview of a step",
 	"backup":                    "kept: the file named is new and the form says so before it asks; nothing in the installation changes",
-	"tenant/replica/attach":     "rule sets, replicas, scrub",
-	"tenant/receiver/route/new": "rule sets, replicas, scrub",
-	"tenant/findings/scrub":     "rule sets, replicas, scrub",
-	"tenant/findings/rebuild":   "rule sets, replicas, scrub",
+	"tenant/replica/attach":     "kept: the form says what the attach does and only an empty storage is accepted, so nothing the archive holds is changed; detaching it undoes it and deletes no file",
+	"tenant/receiver/route/new": "kept: a new rule set version is only a draft until it is made active, and its dry run reads what it would do to the latest studies first",
+	"tenant/findings/scrub":     "kept: a scrub only reads and the form says so; the job is canceled while it runs",
+	"tenant/findings/rebuild":   "kept: a compare changes nothing and a replace needs the tenant's name typed, after the form says it swaps the catalog in use",
 }
 
 // changeWithoutUndo are the change places whose Undo is still empty, each
@@ -109,7 +111,10 @@ func TestEveryChangeHasAPreviewAndUndo(t *testing.T) {
 			t.Errorf("%s says its undo now: take it out of changeWithoutUndo", p.ID)
 		}
 		test, previewed := previewedBy[p.ID]
-		_, gap := changeWithoutPreview[p.ID]
+		why, gap := changeWithoutPreview[p.ID]
+		if gap && !strings.HasPrefix(why, "kept: ") {
+			t.Errorf("%s is listed without a preview and no reason: add its preview or say why it keeps none, beginning \"kept: \"", p.ID)
+		}
 		switch {
 		case previewed && gap:
 			t.Errorf("%s is both previewed and listed without a preview", p.ID)

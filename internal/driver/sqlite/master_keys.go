@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package sqlite
 
 import (
@@ -186,13 +188,23 @@ func (m *Master) RotatedFrom(ctx context.Context, id string) (master.Key, error)
 
 // ListKeys implements master.Store.
 func (m *Master) ListKeys(ctx context.Context, page master.Page) ([]master.Key, string, error) {
+	return m.ListKeysByPrefix(ctx, "", page)
+}
+
+// ListKeysByPrefix implements master.Store. With a prefix the rows are a
+// range of the primary key (master.KeyPrefixRange), sorted by creation
+// after they are read; without one, the prepared statement of every key.
+func (m *Master) ListKeysByPrefix(ctx context.Context, prefix string, page master.Page) ([]master.Key, string, error) {
+	if err := master.ValidateKeyPrefix(prefix); err != nil {
+		return nil, "", err
+	}
 	if err := page.Validate(); err != nil {
 		return nil, "", err
 	}
 	// Creation times are never before 1970, so (-1, "") is before every key.
 	afterCreated, afterID := int64(-1), ""
 	if page.Cursor != "" {
-		f, err := sqlkit.DecodeCursor(page.Cursor, listKeys, "", 2)
+		f, err := sqlkit.DecodeCursor(page.Cursor, listKeys, prefix, 2)
 		if err != nil {
 			return nil, "", err
 		}
@@ -205,7 +217,14 @@ func (m *Master) ListKeys(ctx context.Context, page master.Page) ([]master.Key, 
 	if err != nil {
 		return nil, "", err
 	}
-	rows, err := s.listKeys.QueryContext(ctx, afterCreated, afterID, page.Limit+1)
+	var rows *sql.Rows
+	if prefix == "" {
+		rows, err = s.listKeys.QueryContext(ctx, afterCreated, afterID, page.Limit+1)
+	} else {
+		lo, hi := master.KeyPrefixRange(prefix)
+		rows, err = m.p.read.QueryContext(ctx, `SELECT `+keyColumns+` FROM api_keys WHERE id >= ? AND id < ? AND (created, id) > (?, ?)
+			ORDER BY created, id LIMIT ?`, lo, hi, afterCreated, afterID, page.Limit+1)
+	}
 	out, err := collect(rows, err, scanKey)
 	if err != nil {
 		return nil, "", m.fail(ctx, err, "the keys cannot be listed")
@@ -214,7 +233,7 @@ func (m *Master) ListKeys(ctx context.Context, page master.Page) ([]master.Key, 
 	if !more {
 		return out, "", nil
 	}
-	return out, sqlkit.EncodeCursor(listKeys, "", strconv.FormatInt(micros(last.Created), 10), last.ID), nil
+	return out, sqlkit.EncodeCursor(listKeys, prefix, strconv.FormatInt(micros(last.Created), 10), last.ID), nil
 }
 
 // MarkKeyUsed implements master.Store with one UPDATE whose WHERE holds the

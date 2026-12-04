@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -23,6 +25,7 @@ import (
 // TestByteRangeOf guards the reading of a Range header against a body of
 // 1000 bytes and of none, as RFC 9110 14 and the contract say.
 func TestByteRangeOf(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		h           string
 		size        int64
@@ -66,6 +69,7 @@ func TestByteRangeOf(t *testing.T) {
 // offset and length, each once, in decimal without sign or leading zero,
 // length at least 1, and their sum within an int64.
 func TestWindowOf(t *testing.T) {
+	t.Parallel()
 	good := map[string]window{
 		"":                                    {},
 		"offset=0&length=1":                   {given: true, offset: 0, length: 1},
@@ -91,6 +95,7 @@ func TestWindowOf(t *testing.T) {
 // strong tag itself, and If-None-Match, which matches the tag weakly or
 // "*" in a list.
 func TestConditions(t *testing.T) {
+	t.Parallel()
 	const tag = `"abc"`
 	for _, c := range []struct {
 		values []string
@@ -146,6 +151,7 @@ func (f *fakeSender) SendTo(w io.Writer, n int64) (int64, error) {
 // metadata file) alike; and that a storage that does not answer keeps its
 // plain unavailable answer, without the reason.
 func TestNotOnlineAnswer(t *testing.T) {
+	t.Parallel()
 	cold := fault.Wrap(fault.Unavailable, errors.Join(errors.New("the storage answered with the error code InvalidObjectState"), blob.ErrNotOnline),
 		"the read failed: the object is held in a tier the storage cannot read at once")
 	p := label.Path{Patient: "s1", Study: "a", Series: "b"}
@@ -177,6 +183,7 @@ func TestNotOnlineAnswer(t *testing.T) {
 // a recall is requested or in progress, none for none or failed; and a
 // plain HTTP download's answer then carries Retry-After in seconds.
 func TestNotOnlineCarriesRecallStateAndRetry(t *testing.T) {
+	t.Parallel()
 	cold := fault.Wrap(fault.Unavailable, blob.ErrNotOnline, "the read failed: the object is held in a tier the storage cannot read at once")
 	p := label.Path{Patient: "s1", Study: "a", Series: "b"}
 	for _, c := range []struct {
@@ -220,6 +227,7 @@ func TestNotOnlineCarriesRecallStateAndRetry(t *testing.T) {
 // checkedread.ErrShort; and a canceled request stops before the next piece with its
 // cause.
 func TestSendRange(t *testing.T) {
+	t.Parallel()
 	data := bytes.Repeat([]byte("0123456789abcdef"), (2*sendPiece+3*httpChunk)/16)
 	n := int64(len(data))
 	f := &fakeSender{data: data}

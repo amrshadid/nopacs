@@ -1,9 +1,13 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tenant
 
 import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/amrshadid/nopacs/internal/query"
 )
 
 // TestSeriesValuesOf guards how a header's text becomes the values a series
@@ -42,35 +46,47 @@ func TestSeriesValuesOf(t *testing.T) {
 	}
 }
 
-// TestFoldDescription guards the folded form of a series description: its
-// ASCII letters in lower case and its ends trimmed, every other byte kept,
-// so its order is that of its bytes on every database.
+// TestFoldDescription guards the folded form of a series description: the
+// search tables' fold (query.Fold), case folded in full and accents
+// removed, its ends trimmed, so a description is found by the same folded
+// text in a catalog list and in a search, accents or not.
 func TestFoldDescription(t *testing.T) {
-	for in, want := range map[string]string{"T1 MPRAGE": "t1 mprage", "  DWI b1000 ": "dwi b1000", "PET Äbrain": "pet Äbrain", "": ""} {
+	for in, want := range map[string]string{"T1 MPRAGE": "t1 mprage", "  DWI b1000 ": "dwi b1000", "PET Äbrain": "pet abrain",
+		"Straße": "strasse", "": ""} {
 		if got := FoldDescription(in); got != want {
 			t.Errorf("FoldDescription(%q) = %q, want %q", in, got, want)
+		}
+	}
+	for _, in := range []string{"PET Äbrain", "Müller T1", "ΣΊΣΥΦΟΣ", "ﬃ  ", "  DWI\xff"} {
+		if got, want := FoldDescription(in), query.Fold(in); got != want {
+			t.Errorf("FoldDescription(%q) = %q, but the search fold is %q", in, got, want)
 		}
 	}
 }
 
 // TestFoldDescriptionPrefix guards the folded form of a prefix a reader
-// asks for: its ASCII letters in lower case, its spaces kept at either
-// end, every other byte kept.
+// asks for: folded as a description is, its spaces kept at either end, and
+// a folded description starts with the folded form of its own start.
 func TestFoldDescriptionPrefix(t *testing.T) {
-	for in, want := range map[string]string{"T1 ": "t1 ", "   ": "   ", " DWI": " dwi", "PET Ä": "pet Ä", "": ""} {
+	for in, want := range map[string]string{"T1 ": "t1 ", "   ": "   ", " DWI": " dwi", "PET Ä": "pet a", "": ""} {
 		if got := FoldDescriptionPrefix(in); got != want {
 			t.Errorf("FoldDescriptionPrefix(%q) = %q, want %q", in, got, want)
 		}
 	}
+	if d, p := FoldDescription("PET Äbrain"), FoldDescriptionPrefix("pet ä"); !strings.HasPrefix(d, p) {
+		t.Errorf("the folded description %q does not start with the folded prefix %q", d, p)
+	}
 }
 
 // TestIsFoldedDescription guards which texts are a description as the
-// catalog keeps it folded, which a cursor's key must be: not empty, no
-// capital ASCII letter, no space at either end, valid UTF-8 with no
-// control character, at most 64 characters.
+// catalog keeps it folded, which a cursor's key must be: not empty, folded
+// already (no capital, no accent), no space at either end, valid UTF-8
+// with no control character, at most what 64 characters fold to.
 func TestIsFoldedDescription(t *testing.T) {
-	for s, want := range map[string]bool{"t1 mprage": true, "pet Äbrain": true, strings.Repeat("é", 64): true,
-		"": false, "T1": false, "t1 ": false, " t1": false, "t1\x00": false, "t1\xff": false, strings.Repeat("é", 65): false} {
+	for s, want := range map[string]bool{"t1 mprage": true, "pet abrain": true, strings.Repeat("e", 64): true,
+		FoldDescription(strings.Repeat("ﬃ", 64)): true, "pet Äbrain": false, "pet äbrain": false,
+		"": false, "T1": false, "t1 ": false, " t1": false, "t1\x00": false, "t1\xff": false,
+		strings.Repeat("e", MaxFoldedDescriptionLength+1): false} {
 		if got := IsFoldedDescription(s); got != want {
 			t.Errorf("IsFoldedDescription(%q) = %v, want %v", s, got, want)
 		}

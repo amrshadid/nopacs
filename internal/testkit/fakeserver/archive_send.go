@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package fakeserver
 
 import (
@@ -496,6 +498,13 @@ func (h jobHandler) CreateJob(_ context.Context, req *v1.CreateJobRequest) (*v1.
 	if dj := req.GetDeid(); dj != nil {
 		if dj.GetMode() == v1.DeidJobMode_DEID_JOB_MODE_UNSPECIFIED {
 			return nil, fault.New(fault.Invalid, "deid.mode: is required")
+		}
+		if req.GetValidateOnly() {
+			series, instances, bytes, err := s.covered(req.GetTenant(), dj.GetPatientLabel(), dj.GetStudyLabel(), dj.GetSeriesLabel())
+			if err != nil {
+				return nil, err
+			}
+			return &v1.CreateJobResponse{Preview: &v1.JobPreview{Series: series, Instances: instances, Bytes: bytes}}, nil
 		}
 		d := proto.Clone(dj).(*v1.DeidJob)
 		if d.GetProfile() != "" && d.GetProfileVersion() == 0 {

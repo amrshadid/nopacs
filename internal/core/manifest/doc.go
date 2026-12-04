@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package manifest is the format of a series' manifest: the list, kept on the
 // storage beside the series' files, of every file of the series with its key,
 // its byte range, its size, its SHA-256 and its SOP Instance UID. With the
@@ -22,6 +24,16 @@
 // gives the same bytes, so a manifest's checksum, kept by the catalog,
 // changes only when its content does, and two copies are compared by
 // checksum alone.
+//
+// A manifest the archive commits is sealed: its last line is
+//
+//	],"mac_key_version":<n>,"mac":"<64 hex>"}
+//
+// in place of "]}", the MAC of the unsealed form under a key of the
+// installation's (record.SealManifest), so a rebuild that reads a storage
+// with no catalog to compare with tells a manifest edited by hand from one
+// the archive wrote. This package reads and writes the seal; it neither
+// makes nor checks it.
 //
 // A file's place is its key, offset and length: the instance's bytes are
 // the length bytes from offset in the object at key, whose whole size is

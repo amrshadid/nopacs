@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package webhook delivers each tenant's events to the platforms its
 // webhooks name, by the Standard Webhooks scheme (standardwebhooks.com, and
 // the specification its repository publishes).

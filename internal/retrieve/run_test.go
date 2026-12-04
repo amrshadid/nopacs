@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package retrieve
 
 import (
@@ -71,6 +73,14 @@ func (f *fakeStore) StartRetrieveStudy(_ context.Context, _ string, unit int, no
 	if f.studyUIDs[unit].Started.IsZero() {
 		f.studyUIDs[unit].Started = now
 	}
+	return nil
+}
+
+func (f *fakeStore) DeferRetrieveStudy(_ context.Context, _ string, unit int, retryAfter, _ time.Time) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	s := &f.studyUIDs[unit]
+	s.State, s.Attempts, s.RetryAfter = tenant.RetrieveQueued, s.Attempts+1, retryAfter
 	return nil
 }
 
@@ -162,7 +172,7 @@ func runner(t *testing.T, f *fakeStore, client func(context.Context, tenant.Node
 		Accept: func(context.Context, receive.Arrival) receive.Outcome {
 			return receive.Outcome{Status: receive.Received}
 		},
-		Now: func() time.Time { return *now }})
+		Now: func() time.Time { return *now }, PassWaits: []time.Duration{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -374,6 +384,54 @@ func TestAnUnreachableNodeIsWaitedForOncePerPass(t *testing.T) {
 		if s.State != tenant.RetrieveFailed || s.Detail != tenant.RetrieveDetailUnreachable {
 			t.Errorf("study %d: %s %q", i, s.State, s.Detail)
 		}
+	}
+}
+
+// TestAnUnreachableNodeIsAskedAgainAtLaterPasses guards a node down for
+// longer than one pass's retries: its study is queued again with the pass
+// counted on its row, not asked again before its wait, asked again once
+// the wait passed, and failed as unreachable only once every pass of
+// Config.PassWaits is used up, the job then ending failed.
+func TestAnUnreachableNodeIsAskedAgainAtLaterPasses(t *testing.T) {
+	now := t0
+	f := newFake(1, tenant.NodeMove)
+	var dials atomic.Int32
+	client := func(_ context.Context, n tenant.Node) (*remote.Client, error) {
+		return remote.New(remote.Config{Node: n, Dial: func(context.Context) (net.Conn, error) {
+			dials.Add(1)
+			return nil, errors.New("connection refused")
+		}})
+	}
+	r := runner(t, f, client, &now)
+	r.cfg.RetryWaits = []time.Duration{}
+	r.cfg.PassWaits = []time.Duration{10 * time.Minute, 30 * time.Minute}
+	pass := func(wantDials int32, wantState tenant.RetrieveStudyState, wantAttempts int, wantAfter time.Time) Result {
+		t.Helper()
+		res, err := r.Run(context.Background(), "j1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := f.studyUIDs[0]
+		if got := dials.Load(); got != wantDials || s.State != wantState || s.Attempts != wantAttempts || !s.RetryAfter.Equal(wantAfter) {
+			t.Fatalf("after a pass at %s: %d dials, the study %s after %d passes, asked again at %s; want %d, %s, %d, %s",
+				now.Format(time.TimeOnly), got, s.State, s.Attempts, s.RetryAfter.Format(time.TimeOnly), wantDials, wantState, wantAttempts,
+				wantAfter.Format(time.TimeOnly))
+		}
+		return res
+	}
+	if res := pass(1, tenant.RetrieveQueued, 1, t0.Add(10*time.Minute)); !res.Waiting || res.Ended {
+		t.Fatalf("the first pass answered %+v, want the job waiting", res)
+	}
+	now = t0.Add(5 * time.Minute)
+	pass(1, tenant.RetrieveQueued, 1, t0.Add(10*time.Minute))
+	now = t0.Add(10 * time.Minute)
+	pass(2, tenant.RetrieveQueued, 2, now.Add(30*time.Minute))
+	now = now.Add(30 * time.Minute)
+	if res := pass(3, tenant.RetrieveFailed, 2, now); !res.Ended || f.ended != tenant.JobFailed {
+		t.Fatalf("the last pass answered %+v, the job %q; want it ended failed", res, f.ended)
+	}
+	if f.studyUIDs[0].Detail != tenant.RetrieveDetailUnreachable {
+		t.Errorf("the study failed with %q", f.studyUIDs[0].Detail)
 	}
 }
 

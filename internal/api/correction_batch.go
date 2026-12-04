@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -200,6 +202,7 @@ func (s correctionService) DeleteBatch(ctx context.Context, req *v1.DeleteBatchR
 	if err != nil {
 		return nil, c.failWith(d, st, facts, err)
 	}
+	c.sendersChanged(req.GetTenant()) // a quiet tenant's job loops start the batch now
 	return &v1.DeleteBatchResponse{Preview: &v1.DeleteBatchPreview{Counts: &v1.CorrectionCounts{Instances: job.Counts.Instances,
 		Bytes: job.Counts.Bytes}}, Job: c.newJobViews(p, req.GetTenant()).message(ctx, job)}, nil
 }

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -73,6 +75,7 @@ func wantLoosens(t *testing.T, what string, o outcome, code string) {
 // a profile that removes at least what the base does is taken, and the
 // refused change leaves the receiver as it was.
 func TestBaseProfileRefusesALooserReceiver(t *testing.T) {
+	t.Parallel()
 	f := baseFixture(t)
 	mustCall[*v1.SetSettingResponse](t, "set the base", setBase("floor@1")(f.as(f.lab1Admin)))
 	add := func(name, prof string, port int32) outcome {
@@ -105,6 +108,7 @@ func TestBaseProfileRefusesALooserReceiver(t *testing.T) {
 // is refused with every problem as a detail and stored nowhere; a base all of
 // them meet is taken.
 func TestBaseTightenedPastARunningReceiverIsRefused(t *testing.T) {
+	t.Parallel()
 	f := baseFixture(t)
 	r := dimseReceiver("deid", "main", 11120)
 	r.Deidentification = &v1.Receiver_Profile{Profile: profileRef("loose")}
@@ -166,6 +170,7 @@ func TestBaseTightenedPastARunningReceiverIsRefused(t *testing.T) {
 // failure, a value that is not name@version is invalid, and the tenant's value
 // is read back as set; the installation has no base.
 func TestBaseProfileIsTheTenantAdminsAlone(t *testing.T) {
+	t.Parallel()
 	f := baseFixture(t)
 	masked, _ := f.maskedKey(f.onTenant("lab1", master.RoleAdmin))
 	f.run(t, []tcase{
@@ -196,6 +201,7 @@ func TestBaseProfileIsTheTenantAdminsAlone(t *testing.T) {
 // profile to describe, and a request that names both a profile and a receiver
 // is invalid.
 func TestDescribeEffectiveNamesEachLayer(t *testing.T) {
+	t.Parallel()
 	f := baseFixture(t)
 	mustCall[*v1.SetSettingResponse](t, "set the base", setBase("floor@1")(f.as(f.lab1Admin)))
 	r := dimseReceiver("deid", "main", 11120)
@@ -262,6 +268,7 @@ func TestDescribeEffectiveNamesEachLayer(t *testing.T) {
 // base's element rules and fills a rectangle of an image is taken by a
 // receiver of a tenant with a base, and described with its elements.
 func TestBaseProfileLeavesPixelRulesToTheReceiver(t *testing.T) {
+	t.Parallel()
 	f := baseFixture(t)
 	mustCall[*v1.SetSettingResponse](t, "set the base", setBase("floor@1")(f.as(f.lab1Admin)))
 	doc := withRules(removeRule("kvp", "KVP"), removeRule("station", "StationName"))
@@ -284,6 +291,7 @@ func TestBaseProfileLeavesPixelRulesToTheReceiver(t *testing.T) {
 // receiver, while one that meets it is tried; a trial with no receiver named
 // is of the profile alone.
 func TestTrialAsAReceiverRunsOverTheBase(t *testing.T) {
+	t.Parallel()
 	f := baseFixture(t)
 	mustCall[*v1.SetSettingResponse](t, "set the base", setBase("floor@1")(f.as(f.lab1Admin)))
 	r := dimseReceiver("deid", "main", 11120)

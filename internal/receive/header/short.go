@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package header
 
 import (
@@ -17,6 +19,9 @@ const ShortValueLimit = 1 << 10
 // The members are in the order of their tags, so the same header always
 // gives the same bytes.
 func (h *Header) DICOMJSONShort() ([]byte, error) {
+	if err := h.whole(); err != nil {
+		return nil, err
+	}
 	m, err := h.file.GetDataset().ToDICOMJSON()
 	if err != nil {
 		// As DICOMJSON: go-dicom's text is not passed on.

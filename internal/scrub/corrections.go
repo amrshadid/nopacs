@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package scrub
 
 import (
@@ -273,8 +275,10 @@ type recordCount struct {
 	// holds no row of (tenant.TallyCorrectionRecordOnly).
 	noRow int64
 	// unauthenticated counts those of them in the form whose MAC is missing
-	// or does not verify (tenant.TallyCorrectionUnauthenticated).
-	unauthenticated int64
+	// or does not verify (tenant.TallyCorrectionUnauthenticated), and
+	// unauthenticatedKeys are their keys, each a finding (walkStorage).
+	unauthenticated     int64
+	unauthenticatedKeys []string
 }
 
 // recordTenant returns the tenant's id, which its records are
@@ -337,6 +341,7 @@ func (u *unitRun) recordsOnly(store Storage, storage string) ([]record.Correctio
 		r, err := record.DecodeCorrection(bytes.NewReader(data), tenantID, u.sup.cfg.Keys)
 		if errors.Is(err, record.ErrUnauthenticated) {
 			n.unauthenticated++
+			n.unauthenticatedKeys = append(n.unauthenticatedKeys, k)
 			continue
 		}
 		if err != nil || r.ID != id {

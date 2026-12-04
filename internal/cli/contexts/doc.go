@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package contexts keeps the command line's named client contexts: for each,
 // the address of a server, the paths of the files that reach it, and the
 // path of the key file, so a person who works with several installations or

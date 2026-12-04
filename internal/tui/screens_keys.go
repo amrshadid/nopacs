@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -345,7 +347,7 @@ func newRevokeKey(c *ctx, k *v1.Key, pop int) (screen, tea.Cmd) {
 		intro: []string{
 			"Revoke key " + output.KeyLabel(k) + ".",
 			"From this moment a request with it is refused, and whoever uses it (last used: " + lastUseText(k, c.now(), c.loc) + ") loses access. There is no way to undo it; make a new key instead.",
-			"To replace a key without a gap, renew it instead (esc, then w).",
+			"To replace a key without a gap, renew it instead (esc, then choose renew).",
 		},
 		fields:   []formField{{label: "Type the key id", hint: id}},
 		want:     id,
@@ -444,7 +446,7 @@ func newExtendKey(c *ctx, k *v1.Key) screen {
 		cmd:     "nopacs key extend " + clean(id) + " --by 30d",
 		intro: []string{
 			"Key " + output.KeyLabel(k) + " stops " + expiryText(k, c.now(), c.loc) + ".",
-			"Extending moves its end later, in place: its secret, roles and rules stay, so its holder does nothing. To hand the holder a new secret, renew it (esc, then w).",
+			"Extending moves its end later, in place: its secret, roles and rules stay, so its holder does nothing. To hand the holder a new secret, renew it (esc, then choose renew).",
 			"The server refuses a key that never expires, has expired or is revoked, and an end past its longest key lifetime.",
 		},
 		fields:  []formField{{label: "Add", choices: words}},
@@ -476,7 +478,7 @@ func keyPanels(c *ctx, k *v1.Key, roles string) []panelSpec {
 	expires := "never: it works until it is revoked"
 	var meters []meter
 	if k.GetExpireTime() != nil {
-		expires = k.GetExpireTime().AsTime().In(c.loc).Format("2006-01-02 15:04") + " (" + expiryWords(k, now) + ")"
+		expires = output.Moment(k.GetExpireTime().AsTime(), c.loc) + " (" + expiryWords(k, now) + ")"
 		if k.GetCreateTime() != nil && k.GetRevokeTime() == nil {
 			made, end := k.GetCreateTime().AsTime(), k.GetExpireTime().AsTime()
 			t := toneNone
@@ -489,7 +491,7 @@ func keyPanels(c *ctx, k *v1.Key, roles string) []panelSpec {
 	}
 	warning := ""
 	if left, soon := keyExpiresSoon(k, now); soon {
-		warning = "expires in " + left + "; press w to renew it before then: a successor takes over and this key stops after an overlap"
+		warning = "expires in " + left + "; choose renew to renew it before then: a successor takes over and this key stops after an overlap"
 	}
 	cert := k.GetClientCertSha256()
 	if cert != "" {

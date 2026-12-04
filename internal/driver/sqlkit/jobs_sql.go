@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package sqlkit
 
 import (
@@ -21,16 +23,25 @@ const (
 	// yet purged.
 	hiddenSeriesSQL = `SELECT patient_label, study_label, label, storage, series_uid FROM hidden_series WHERE id = ?
 		ORDER BY correction_id DESC LIMIT 1`
+	// purgedSeriesSQL reads the labels, storage and Series Instance UID of a
+	// series whose delete was purged, by its id: purged_instances_by_series,
+	// then the correction's own row of the series.
+	purgedSeriesSQL = `SELECT c.patient_label, c.study_label, c.series_label, c.storage, c.series_uid FROM correction_series AS c
+		WHERE (c.correction_id, c.series_uid) IN (SELECT r.correction_id, r.series_uid FROM purged_instances AS r
+			WHERE r.series_id = ? AND r.series_uid <> '' ORDER BY r.sop_instance_uid LIMIT 1)`
+	// revisedStreamSQL reads a page of the instances of a series' stream a
+	// purged delete removed, before its condition (SendingDialect.RevisedPage):
+	// purged_instances_by_series; an instance the catalog holds again is
+	// left out.
+	revisedStreamSQL = `SELECT r.sop_instance_uid, r.reception_id, r.size, r.held_at FROM purged_instances AS r
+		WHERE NOT EXISTS (SELECT 1 FROM instances AS i WHERE i.sop_instance_uid = r.sop_instance_uid) AND `
 	// deletedStreamSQL reads a page of the instances of a series' stream a
 	// committed delete hid, before its condition (SendingDialect.deleted):
 	// the corrections of the series by correction_series_by_patient, then
-	// hidden_instances' key of each. Of an instance hidden twice under the
-	// series, the row of the first correction is the one.
+	// hidden_instances' key of each.
 	deletedStreamSQL = `SELECT h.sop_instance_uid, h.reception_id, h.size, h.held_at FROM hidden_instances AS h
 		WHERE h.correction_id IN (SELECT c.correction_id FROM correction_series AS c WHERE lower(c.patient_label) = ?
-			AND c.series_uid = ?)
-		AND NOT EXISTS (SELECT 1 FROM hidden_instances AS x WHERE x.sop_instance_uid = h.sop_instance_uid
-			AND x.series_id = h.series_id AND x.correction_id < h.correction_id) AND `
+			AND c.series_uid = ?) AND `
 	// forwardSeriesSQL lists a reception's series after one: reception_series'
 	// key.
 	forwardSeriesSQL = `SELECT series_id, instances, bytes FROM reception_series WHERE reception_id = ? AND series_id > ?
@@ -156,7 +167,13 @@ func (d SendingDialect) Plans() []SendingPlan {
 	out = append(out, q("a series' stream", "", ssql, sargs))
 	dsql, dargs := d.DeletedPage(j, at, 77, "pat-1", "2.25.2.77", "", "2.25.3.1", 64)
 	out = append(out, q("a series' deleted instances", "correction_series_by_patient", dsql, dargs))
+	// Most of the fill's purged instances are not held again, so the check
+	// that the catalog does not hold one is a probe of the instances' key
+	// that finds nothing, row by row.
+	rsql, rargs := d.RevisedPage(j, at, 77, "", "2.25.3.1", 64)
+	out = append(out, q("a series' purged instances", "purged_instances_by_series", rsql, rargs))
 	return append(out,
+		q("a purged series' labels", "purged_instances_by_series", purgedSeriesSQL, []any{int64(77)}),
 		q("the series a unit sends", "job_series_by_work", jobSeriesByWorkSQL, []any{"u77"}),
 		q("a forward's series", "", forwardSeriesSQL, []any{"rc5", int64(0), tenant.JobListPage}),
 		q("the tenant's series", "", tenantSeriesSQL, []any{int64(0), tenant.JobListPage}),
@@ -179,6 +196,7 @@ func (d SendingDialect) Plans() []SendingPlan {
 		q("a retry's series", "", retriedSeriesSQL, []any{"j1", int64(0), tenant.JobListPage}),
 		q("a job's queued units", "", queuedUnitsSQL, []any{"u1", "j1"}),
 		q("a retried series' refused", "job_failures_by_series", seriesRefusedSQL, []any{"j1", int64(7), d.Bool(false)}),
+		q("a job's revisions", "", jobRevisionsPageSQL, []any{"j1", int64(0), "", 101}),
 		q("a unit's owed count", "", owedCountSQL, []any{"j1", int64(7)}),
 		q("a unit's owed instances", "", owedInstancesSQL, []any{"j1", int64(7), int64(7), tenant.MaxJobOwed}),
 		q("whether a reception archived", "", receptionArchivedSQL, []any{"rc5"}),

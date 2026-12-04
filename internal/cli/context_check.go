@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 import (
@@ -167,7 +169,12 @@ func (a *app) checkOut(docs []checkDoc, current, path string) error {
 			}
 			expires := "never"
 			if d.ExpireTime != "" {
+				// --json keeps the RFC 3339 text; the table writes the time as every
+				// time a person reads is written.
 				expires = d.ExpireTime
+				if t, err := time.Parse(time.RFC3339, d.ExpireTime); err == nil {
+					expires = output.Moment(t, a.env.Location)
+				}
 			}
 			grants := make([]string, 0, len(d.Grants))
 			for _, g := range d.Grants {

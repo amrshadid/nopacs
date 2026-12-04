@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -14,6 +16,7 @@ import (
 // refused IDEMPOTENCY_KEY_REUSED; another key's same key makes its own job;
 // a key that is not valid is refused.
 func TestCreateJobRequestID(t *testing.T) {
+	t.Parallel()
 	d := newJobData(t)
 	s0 := d.series
 	create := func(sender, id string) func(clients) outcome {
@@ -59,6 +62,7 @@ func TestCreateJobRequestID(t *testing.T) {
 // TestCreateKeyRequestID guards CreateKey's idempotency key: a repeat makes no
 // second key and answers the first without its secret.
 func TestCreateKeyRequestID(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	var first *v1.CreateKeyResponse
 	f.run(t, []tcase{

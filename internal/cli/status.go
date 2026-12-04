@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 import (
@@ -46,14 +48,23 @@ which "nopacs tenant watch" can follow what changes next.`,
 			if len(res.GetTenants()) == 0 {
 				return fmt.Errorf("the server answered no status for tenant %s", output.Clean(args[0]))
 			}
-			return messageOut(a, res, func(w io.Writer) error { return a.tenantStatusText(w, res.GetTenants()[0]) })
+			var rd *readiness
+			if !a.opts.json {
+				rd = a.readReadiness(ctx, c, cmd, args[0], res.GetTenants()[0])
+			}
+			return messageOut(a, res, func(w io.Writer) error { return a.tenantStatusText(w, res.GetTenants()[0], rd) })
 		}),
 	}
 }
 
 // tenantStatusText writes one tenant's status: its labeled lines, then a
 // table each of its receivers, storages and senders.
-func (a *app) tenantStatusText(w io.Writer, st *v1.TenantStatus) error {
+func (a *app) tenantStatusText(w io.Writer, st *v1.TenantStatus, rd *readiness) error {
+	if rd != nil {
+		if err := a.readyText(w, rd); err != nil {
+			return err
+		}
+	}
 	pairs := []output.Pair{
 		{Label: "Tenant", Value: st.GetTenant()},
 		{Label: "Database", Value: stateText(st.GetDatabaseState()) + " since " + a.when(st.GetDatabaseStateTime())},
@@ -85,6 +96,13 @@ func (a *app) tenantStatusText(w io.Writer, st *v1.TenantStatus) error {
 		pairs = append(pairs, output.Pair{Label: "Warning", Value: warn})
 	}
 	pairs = append(pairs, quotaPairs(st.GetQuota())...)
+	if rd != nil {
+		for _, r := range rd.receivers {
+			if rc := r.GetRefusedLately(); rc != nil {
+				pairs = append(pairs, output.Pair{Label: "Refused lately", Value: output.Clean(r.GetName()) + ": " + a.refusedText(st.GetTenant(), r.GetName(), rc)})
+			}
+		}
+	}
 	if err := output.Details(w, a.style(), pairs); err != nil {
 		return err
 	}
@@ -94,7 +112,11 @@ func (a *app) tenantStatusText(w io.Writer, st *v1.TenantStatus) error {
 		if r.GetAnyCaller() {
 			callers = "any"
 		}
-		receivers = append(receivers, []string{r.GetReceiver(), output.ReceiverHealth(r.GetHealth()), callers})
+		port, store, prof := "-", "-", "-"
+		if rd != nil {
+			port, store, prof = receiverFacts(rd.receivers, r.GetReceiver())
+		}
+		receivers = append(receivers, []string{r.GetReceiver(), output.ReceiverHealth(r.GetHealth()), port, store, prof, callers})
 	}
 	for _, s := range st.GetStorages() {
 		free := "unknown"
@@ -115,7 +137,7 @@ func (a *app) tenantStatusText(w io.Writer, st *v1.TenantStatus) error {
 		rows   [][]string
 		none   string
 	}{
-		{[]string{"RECEIVER", "HEALTH", "CALLERS"}, receivers, "no receiver"},
+		{[]string{"RECEIVER", "HEALTH", "PORT", "STORAGE", "PROFILE", "CALLERS"}, receivers, "no receiver"},
 		{[]string{"STORAGE", "USED", "FREE", "CAPACITY", "NEARLY FULL"}, storages, "no storage"},
 		{[]string{"SENDER", "HEALTH", "OPEN"}, senders, "no sender"},
 	} {
@@ -141,4 +163,32 @@ func orNone(words []string, none string) string {
 		return none
 	}
 	return strings.Join(words, ", ")
+}
+
+// receiverFacts returns a receiver's port, storage and de-identification as a
+// table shows them, or dashes when the receivers were not listed.
+func receiverFacts(receivers []*v1.Receiver, name string) (port, storage, profile string) {
+	port, storage, profile = "-", "-", "-"
+	for _, r := range receivers {
+		if r.GetName() != name {
+			continue
+		}
+		if d := r.GetDimse(); d != nil {
+			port = strconv.Itoa(int(d.GetPort()))
+		}
+		return port, output.Dash(r.GetStorage()), receiverProfileText(r)
+	}
+	return port, storage, profile
+}
+
+// receiverProfileText names the profile version a receiver runs, "as
+// received" for one that archives without de-identifying, or a dash.
+func receiverProfileText(r *v1.Receiver) string {
+	switch {
+	case r.GetProfile() != nil:
+		return r.GetProfile().GetName() + "@" + strconv.Itoa(int(r.GetProfile().GetVersion()))
+	case r.GetAsReceived() != nil:
+		return "as received"
+	}
+	return "-"
 }

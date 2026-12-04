@@ -1,7 +1,10 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -52,10 +55,11 @@ func receptionActions(tenant string, onRow bool) []action {
 // then runs them again; the new reception's screen opens after.
 func newRetryReception(c *ctx, tenant string, rc *v1.Reception, set choiceSet, pop int) screen {
 	id := rc.GetId()
-	receivers := []string{originReceiver + " (" + orWords(rc.GetReceiver(), "removed") + ")"}
-	for _, r := range set.receivers {
-		if r != rc.GetReceiver() {
-			receivers = append(receivers, r)
+	origin := originReceiver + " (" + orWords(rc.GetReceiver(), "removed") + ")"
+	receivers := []pickItem{{word: origin, desc: "the receiver it came to, as it is configured now"}}
+	for _, it := range set.picks[pickReceiver] {
+		if it.word != rc.GetReceiver() && slices.Contains(set.receivers, it.word) {
+			receivers = append(receivers, it)
 		}
 	}
 	f := formScreen{
@@ -65,7 +69,7 @@ func newRetryReception(c *ctx, tenant string, rc *v1.Reception, set choiceSet, p
 			"Its files are run again as a new reception, from complete through every step, once the cause is mended: " + orWords(rc.GetFailure(), "see its screen") + ".",
 			"The failed reception stays as it was and names the new one. Its receiver's configuration (storage, naming, de-identification) applies; choose another when it was removed.",
 		},
-		fields:  []formField{{label: "Receiver", choices: receivers}},
+		fields:  []formField{pickerField("Receiver", "the receiver whose configuration the files run by", "receiver", receivers, origin)},
 		verb:    "retry",
 		refusal: true,
 		cmd:     "nopacs reception retry " + clean(tenant) + " " + clean(id) + " [--receiver R]",

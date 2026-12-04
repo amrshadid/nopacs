@@ -1,7 +1,14 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package search
 
 import (
+	"bytes"
+	"encoding/json"
+	"fmt"
 	"slices"
+	"strings"
+	"sync"
 
 	"github.com/amrshadid/go-dicom/dataset"
 
@@ -93,13 +100,49 @@ func Extract(ds *dataset.Dataset, source string) Row {
 // under the file's character set, so the archive step and a rebuild or
 // backfill read the same values. A header that cannot be read gives an
 // empty row from source.
+//
+// Only the elements of the table's attributes are made a data set: the
+// rest would be built and dropped, and the DICOM library checks each
+// element it is given against its dictionary and logs, to its process-wide
+// logger, one warning for each retired or unknown one. A rebuild reads
+// every series' metadata, so a restore of an archive of older files wrote
+// one such line for each of their retired attributes.
 func ExtractJSON(js []byte, source string) Row {
+	empty := Row{Source: source, Cells: make([]Cell, len(attributes))}
+	if len(js) == 0 {
+		return empty
+	}
+	// As the library decodes it (dataset.FromDICOMJSONString): an integer
+	// above 2^53 read through float64 is no longer the integer written.
+	dec := json.NewDecoder(bytes.NewReader(js))
+	dec.UseNumber()
+	var all map[string]dataset.DICOMJSONElement
+	if dec.Decode(&all) != nil {
+		return empty
+	}
+	keys := attributeKeys()
+	kept := make(map[string]dataset.DICOMJSONElement, len(attributes))
+	for k, e := range all {
+		if keys[strings.ToUpper(k)] {
+			kept[k] = e
+		}
+	}
 	ds := dataset.NewDataset()
-	if len(js) == 0 || ds.FromDICOMJSONString(string(js)) != nil {
-		return Row{Source: source, Cells: make([]Cell, len(attributes))}
+	if ds.FromDICOMJSON(kept) != nil {
+		return empty
 	}
 	return Extract(ds, source)
 }
+
+// attributeKeys returns the DICOM JSON keys of the table's attributes: each
+// tag as eight upper-case hexadecimal digits (PS3.18 F.2.1.1).
+var attributeKeys = sync.OnceValue(func() map[string]bool {
+	out := make(map[string]bool, len(attributes))
+	for _, a := range attributes {
+		out[fmt.Sprintf("%08X", a.Tag())] = true
+	}
+	return out
+})
 
 // Empty returns the row of a series whose header gave no value: every cell
 // empty, from the source NoSource.

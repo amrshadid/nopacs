@@ -16,11 +16,15 @@ The installation has a feed of its own, which `nopacs tenant watch --installatio
 `installation_feed` follow, and the installation's webhooks deliver: `KEY_CHANGED`, `GRANT_CHANGED` and
 `TENANT_CHANGED`, each written with the audit entry of its change, `CONFIG_CHANGED` for the installation's
 settings and webhooks, and a copy of every tenant's `CONFIG_CHANGED`. It is kept for the installation's
-`events.retention`, and only the installation's admin reads it.
+`events.retention`, and only the installation's admin reads it. A stream of every tenant ends, with an error that
+names the tenant, when one tenant's history is renewed (a rebuild replaced its catalog, or a restore); the client
+opens it again. A tenant whose creation was interrupted and whose database is down when the server starts has no
+event of its own for that: it is seen only through the types below (`TENANT_CHANGED` for its creation and, once
+it is ready or failed, for the change of state), and the status shows it unreachable meanwhile.
 
 | Event type | Number | What it reports |
 |---|---|---|
-| `ASSOCIATION_FAILED` | 1 | A receiver turned callers away. |
+| `ASSOCIATION_FAILED` | 1 | A receiver turned callers away. A caller no rule lists is also audited as dimse.Associate (refused) and logged once a minute per caller; the last such caller is in GetReceiver's refused_lately. |
 | `RECEPTION_STEP` | 2 | A reception reached a step. |
 | `FILE_QUARANTINED` | 3 | A file was quarantined. |
 | `QUARANTINE_DECIDED` | 4 | A quarantined file was released or rejected. |
@@ -62,3 +66,4 @@ settings and webhooks, and a copy of every tenant's `CONFIG_CHANGED`. It is kept
 | `GRANT_CHANGED` | 40 | A grant was set or removed (GrantChanged). Only in the installation's feed. |
 | `TENANT_CHANGED` | 41 | A tenant was created, removed or its state changed (TenantChanged). Only in the installation's feed. |
 | `CONFIG_CHANGED` | 42 | A configuration was made, changed or removed (ConfigChanged): in a tenant's feed, the tenant's own; in the installation's feed, the installation's settings and webhooks, and a copy of every tenant's. It names the acting key and its audit entry, so a Watch tells it only to an admin of the tenant or of the installation: a reader's or an operator's stream leaves it out, as a filter leaves out a type. |
+| `MPPS_EXPIRED` | 43 | An MPPS ended without its study in the archive: removed at mpps.keep before its study was complete (never ended, or completed with an instance it names that never arrived), or completed with every instance accounted for while none of its studies is in the catalog (deleted, or every file held) (MppsChanged). A discontinued MPPS writes none. |

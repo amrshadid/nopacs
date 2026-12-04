@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -18,7 +20,7 @@ import (
 // a key it reinstates by id is answered, audited with its id as the object,
 // and works again at once, while a key named that was not suspended is not
 // listed; and all answers only the count, with one entry per key, and a
-// second all reinstates nothing.
+// second all reinstates nothing and writes the request's one entry.
 func testReinstateKeys(t *testing.T) {
 	f := newFixture(t)
 	victim, victimID := f.key(f.onTenant("lab1", master.RoleReader))
@@ -91,8 +93,11 @@ func testReinstateKeys(t *testing.T) {
 				if r := o.res.(*v1.ReinstateKeysResponse); r.GetReinstated() != 0 {
 					t.Errorf("answer %v; want nothing reinstated", r)
 				}
-				if got := entriesOf(f.masterLog(), o.requestID); len(got) != 0 {
-					t.Errorf("a reinstatement that changed nothing wrote %+v", got)
+				// The request is on the record even though it changed
+				// nothing: one entry, no object, reinstated 0.
+				if got := entriesOf(f.masterLog(), o.requestID); len(got) != 1 || got[0].Object != "" ||
+					got[0].Details["reinstated"] != "0" || got[0].Outcome != master.OutcomeDone || got[0].LocalUser != "501" {
+					t.Errorf("a reinstatement that changed nothing wrote %+v; want the request's one entry", got)
 				}
 			}},
 	})

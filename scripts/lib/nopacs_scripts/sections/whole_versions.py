@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The group of the proof of keeping the archive whole that purges on
 buckets that keep versions: an S3 server (Silo, the maintained fork of
 MinIO) in a container named for the run, a bucket with versioning and object

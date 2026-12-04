@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -373,8 +375,12 @@ func (s storageService) GetStorage(ctx context.Context, req *v1.GetStorageReques
 	if err != nil {
 		return nil, c.failIn(d, st, err)
 	}
+	uses, err := storageUses(ctx, p, st, req.GetName())
+	if err != nil {
+		return nil, c.failIn(d, st, err)
+	}
 	c.done(d, st)
-	return &v1.GetStorageResponse{Storage: storageMessage(out)}, nil
+	return &v1.GetStorageResponse{Storage: storageMessage(out), Uses: uses}, nil
 }
 
 // ListStorages answers a page of a tenant's storages, ordered by name.

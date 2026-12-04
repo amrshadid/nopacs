@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package deidcoverage is the coverage job (kind tenant.JobDeidCoverage): it
 // builds the tenant's report of the elements that files held as received and
 // no rule of their profile named, from what each series' metadata file records

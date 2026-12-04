@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Grant a key a role on a tenant by picking the key from a list; the server's WhoAmI, asked by curl with that key, answers the role."""
 
 import json
@@ -29,8 +30,8 @@ def run(scene):
     scene.expect(s, "lab", "the tenant list is drawn")
     s.press("\r")
     scene.expect(s, "NoPACs › Tenants › lab", "the tenant is open")
-    s.press("g")
-    scene.expect(s, "Grants on tenant lab", "g opens the tenant's grants")
+    scene.choose(s, "grants")
+    scene.expect(s, "Grants on tenant lab", "choosing grants opens the tenant's grants")
     s.press("a")
     scene.expect(s, "Set a role on tenant lab", "a opens the grant form")
     scene.expect(s, "none picked: enter opens the list", "no key is picked for the person")

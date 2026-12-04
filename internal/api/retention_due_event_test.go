@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -14,6 +16,7 @@ import (
 // and a Watch or webhook filter), its payload is answered field for field,
 // and EventJSON writes it as a webhook's body carries it.
 func TestRetentionDueEventIsAnswered(t *testing.T) {
+	t.Parallel()
 	e := tenant.Event{Cursor: "c", Type: tenant.EventRetentionDue, Time: time.Date(2026, 11, 30, 10, 0, 0, 0, time.UTC),
 		Payload: &tenant.RetentionDue{PatientLabel: "pat-01", StudyLabel: "stu-01", Rule: "trial7"}}
 	m := eventMessage("lab1", e)

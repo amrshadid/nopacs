@@ -135,9 +135,10 @@ included. A retrieve job is therefore never retried: make a new one.
   node may fail; it is listed in the report's counts.
 - A node that could not be reached is asked again after 5 seconds, after 30
   seconds and after 2 minutes (about two and a half minutes in all) before the
-  study fails; a node found unreachable is waited for once per pass, so the
-  studies not yet started fail at once with the same answer. Make a new
-  retrieve once it is back.
+  study fails for that pass; a node found unreachable is waited for once per
+  pass, so the studies not yet started wait with it. A study whose node is down
+  is asked for again at three later passes (about 1 hour 40 minutes) before it
+  fails. Make a new retrieve once the node is back.
 - A DICOMweb search is read one match at a time (at most 10 000 matches, each
   at most 1 MiB); a tenant runs at most 4 queries of its nodes at once, a retrieve's
   query of its selection included, and a fifth is refused until one ends.

@@ -50,9 +50,10 @@ nopacs receiver update lab1 scanner \
   report follows on it as soon as the request is decided. The modality need
   only keep the association open for the wait; requests it sends on it
   meanwhile are served after the report. When the wait passes undecided,
-  the report goes to the listed sender of the requestor's title, or, with
-  none, follows on the association at once with the undecided instances
-  failed. When the modality leaves before the report, or refuses it, the
+  the report goes to the listed sender of the requestor's title and the
+  request's association is let go at once, so the modality's next request on
+  it is not kept waiting; with no sender, the report follows on the
+  association at once with the undecided instances failed. When the modality leaves before the report, or refuses it, the
   report goes to the listed sender instead (or, with none, is given up). A
   block has a wait, a destination, or both: a request the block could
   answer neither way is refused.

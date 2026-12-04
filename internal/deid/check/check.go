@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package check
 
 import (
@@ -292,11 +294,13 @@ func (c *Checker) Check(ctx context.Context, src io.ReaderAt, size int64, needle
 // de-identification at the file's top level, where it holds exactly what
 // written says, is not searched, so a word of it (a code meaning, the
 // method's name, a version) is not taken for a removed value it equals
-// (writtenElements says why that lets no received value through). Every
-// other element is searched as Check searches it.
+// (writtenElements says why that lets no received value through), and a
+// removed value equal to a dummy text the engine wrote into the file
+// (written.Dummies) is not searched for (writtenDummies). Every other
+// element is searched as Check searches it.
 func (c *Checker) CheckWritten(ctx context.Context, src io.ReaderAt, size int64, needles engine.Needles, written engine.Written, characterSet *string) (rep Report, err error) {
 	rep.Needles = len(needles)
-	set, err := c.forms(needles)
+	set, err := c.forms(needles, written.Dummies)
 	if err != nil {
 		return rep, err
 	}

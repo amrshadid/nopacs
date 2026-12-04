@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package servecmd
 
 import (
@@ -8,6 +10,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/amrshadid/nopacs/internal/access"
 	"github.com/amrshadid/nopacs/internal/api"
 	"github.com/amrshadid/nopacs/internal/blob"
 	"github.com/amrshadid/nopacs/internal/blob/dir"
@@ -109,6 +112,13 @@ func newReception(d Deps, reg *registry.Registry, wake, forwarded func(tenantNam
 			if err != nil {
 				return nil, err
 			}
+			// The tenant's id, for the seal of every manifest the pipeline
+			// writes: a rebuild leaves out a series whose manifest carries
+			// no seal that verifies under the installation keys.
+			row, err := d.Master.TenantByName(ctx, name)
+			if err != nil {
+				return nil, err
+			}
 			storages := newTenantStorages(pipelineOpener, d.Master, name, st)
 			p, err := receive.New(receive.Config{
 				Tenant: name, Store: st, IncomingRoot: incomingRoot, Logger: log, Clock: clock.System{},
@@ -138,6 +148,8 @@ func newReception(d Deps, reg *registry.Registry, wake, forwarded func(tenantNam
 					return check.New(check.Options{MaxFileBytes: maxFileBytes, Memory: memory})
 				},
 				SeriesLocks: locks.of(name),
+				TenantID:    row.ID,
+				Keys:        d.Keys,
 			})
 			if err != nil {
 				return nil, err
@@ -172,7 +184,8 @@ func newReception(d Deps, reg *registry.Registry, wake, forwarded func(tenantNam
 			return dimse.New(dimse.Config{
 				Receiver: spec.Receiver, BindAddress: spec.BindAddress, Sink: spec.Sink,
 				TLSDir:  server.TLSDir(d.DataDir, spec.Tenant),
-				Refusal: dimse.Refusal(spec.Refusal), Report: dimse.Report(spec.Report),
+				Refusal: dimse.Refusal(spec.Refusal), Report: dimse.Report(spec.Report), Refused: dimse.Refused(spec.Refused),
+				Audit:  refusalAudit(d, reg, spec.Tenant),
 				Logger: log.With("tenant", spec.Tenant),
 				QR:     qrw.config(spec.Tenant), Tenant: spec.Tenant, Senders: qrw.outbounds,
 				Commitment: commitmentConfig(qrw, pipes, spec.Tenant),
@@ -242,6 +255,35 @@ func (r registryTenants) Names(ctx context.Context) ([]string, error) {
 // Store returns the tenant's open database from the registry.
 func (r registryTenants) Store(name string) (tenant.Store, error) { return r.registry.Store(name) }
 
+// registryTenants lets the supervisor read a held tenant's receivers.
+var _ supervise.ReadOnlyReader = registryTenants{}
+
+// Reader returns the tenant's database for reading, also while it is moved
+// or fenced, so the supervisor shows why a held tenant's receivers do not
+// listen when the server starts while it is held.
+func (r registryTenants) Reader(name string) (tenant.Store, error) { return r.registry.Reader(name) }
+
+// refusalAudit returns how a DIMSE listener of the tenant named records the
+// audit entry of a caller it turned away: through the access audit writer,
+// in batches, into the tenant's audit log, as the Query/Retrieve and
+// worklist services record theirs. A tenant whose database the registry
+// does not answer now records nothing: the event of the refusal still says
+// it happened.
+func refusalAudit(d Deps, reg *registry.Registry, tenantName string) func(e master.AuditEntry) {
+	return func(e master.AuditEntry) {
+		if d.Access == nil {
+			return
+		}
+		st, err := reg.Store(tenantName)
+		if err != nil {
+			return
+		}
+		if sink, ok := st.(access.Sink); ok {
+			d.Access.RecordEntryTo(sink, e)
+		}
+	}
+}
+
 // receiverHealth answers the API's question of a receiver's health from
 // the supervisor, in the API's terms, and passes the API's notice of a
 // change of receivers to it.
@@ -279,6 +321,18 @@ func (h receiverHealth) Health(tenantName string, r tenant.Receiver) api.Health 
 		}
 	}
 	return out
+}
+
+var _ api.ReceiverRefusals = receiverHealth{}
+
+// RefusedLately returns the caller the receiver turned away most recently
+// for not being listed, from the supervisor's memory.
+func (h receiverHealth) RefusedLately(tenantName, receiver string) (api.RefusedCaller, bool) {
+	r, ok := h.s.RefusedLately(tenantName, receiver)
+	if !ok {
+		return api.RefusedCaller{}, false
+	}
+	return api.RefusedCaller{CallingAETitle: r.CallingAETitle, Address: r.Address, Count: r.Count, Total: r.Total, Last: r.Last, Service: r.Service}, true
 }
 
 var _ api.Live = receiverHealth{}

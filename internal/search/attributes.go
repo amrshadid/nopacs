@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package search is the search tables of a tenant: the registry of the
 // attributes a series' row holds a column for, the row built from a file's
 // header, and the SQL and DDL that write and read it.

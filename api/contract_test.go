@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package api_test checks rules of the API contract that buf lint cannot
 // express, by reading the descriptors compiled into the generated Go code.
 package api_test
@@ -127,6 +129,7 @@ var textFields = []string{
 	"nopacs.v1.CreateKeyResponse.secret",
 	"nopacs.v1.GetKeyRequest.id",
 	"nopacs.v1.ListKeysRequest.page_token",
+	"nopacs.v1.ListKeysRequest.id_prefix",
 	"nopacs.v1.ListKeysResponse.next_page_token",
 	"nopacs.v1.RevokeKeyRequest.id",
 	"nopacs.v1.SetGrantRequest.key_id",
@@ -187,6 +190,7 @@ var textFields = []string{
 	// tenant.proto
 	"nopacs.v1.Tenant.name",
 	"nopacs.v1.Tenant.state_reason",
+	"nopacs.v1.GetTenantResponse.server_public_url",
 	"nopacs.v1.CreateTenantRequest.name",
 	"nopacs.v1.CreateTenantRequest.database_address",
 	"nopacs.v1.GetTenantRequest.name",
@@ -311,6 +315,10 @@ var textFields = []string{
 	"nopacs.v1.NamingPattern.attribute",
 	"nopacs.v1.NamingPattern.expression",
 	"nopacs.v1.ReceiverHealth.detail",
+	// A refused caller's own AE title and host: what it sent, no secret.
+	"nopacs.v1.RefusedCaller.calling_ae_title",
+	"nopacs.v1.RefusedCaller.address",
+	"nopacs.v1.RefusedCaller.service",
 	"nopacs.v1.CreateReceiverRequest.tenant",
 	"nopacs.v1.GetReceiverRequest.tenant",
 	"nopacs.v1.GetReceiverRequest.name",
@@ -367,6 +375,9 @@ var textFields = []string{
 
 	// storage.proto
 	"nopacs.v1.Storage.name",
+	"nopacs.v1.StorageUses.receivers",
+	"nopacs.v1.StorageUses.routing_receivers",
+	"nopacs.v1.StorageUses.replicas",
 	"nopacs.v1.DirectoryStorage.root",
 	"nopacs.v1.DirectoryStorage.path",
 	"nopacs.v1.S3Storage.endpoint",
@@ -826,6 +837,7 @@ var textFields = []string{
 	"nopacs.v1.DeletePreview.jobs",
 	"nopacs.v1.DeletePreview.confirm",
 	"nopacs.v1.DeletePreview.held_after_purge",
+	"nopacs.v1.DeletePreview.blocked_by_corrections",
 	"nopacs.v1.HeldValue.value",
 	"nopacs.v1.Correction.id",
 	"nopacs.v1.Correction.to_label",
@@ -1509,6 +1521,7 @@ var textFields = []string{
 	"nopacs.v1.RetrieveJob.node",
 	"nopacs.v1.RetrieveJob.receiver",
 	"nopacs.v1.RetrieveJob.reason",
+	"nopacs.v1.SentRevision.sop_instance_uid",
 	"nopacs.v1.RetrieveStudyReport.archived_study_instance_uid",
 	"nopacs.v1.RetrieveStudyReport.patient_label",
 	"nopacs.v1.RetrieveStudyReport.study_label",

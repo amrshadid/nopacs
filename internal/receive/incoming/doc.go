@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package incoming is a tenant's incoming area: the directory on the server's
 // own disk where a received file is kept, whole and synced, from the moment
 // its sender is told it was received until its copy on a storage has been

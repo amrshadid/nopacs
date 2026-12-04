@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """The browser half of the viewer harness (scripts/prove/viewer.py).
 
 It runs inside the Playwright container, not on the host: it opens each study

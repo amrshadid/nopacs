@@ -1,7 +1,10 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"strconv"
@@ -111,6 +114,7 @@ func (s *webStream) end(err error, results int) error {
 	}
 	facts := x.facts(map[string]string{detailResults: strconv.Itoa(results), detailBytes: strconv.FormatInt(s.sent, 10)})
 	refusal, refused := refusedWhileOpen(s.ctx)
+	var perr *dicomweb.Error
 	reason := "the answer ended before its last byte: the client went away or stalled, or the server stopped"
 	switch {
 	case err == nil:
@@ -120,12 +124,19 @@ func (s *webStream) end(err error, results int) error {
 		// Confirm recorded the refusal.
 		s.held = nil
 		return x.c.toAPI(x.d, refusal)
+	case !s.begun && errors.As(err, &perr):
+		// A refusal the protocol names (an instance too large to answer)
+		// keeps its status.
+		s.held = nil
+		return x.refuse(perr)
 	case !s.begun:
 		s.held = nil
 		return x.c.failWith(x.d, x.st, facts, err)
 	case !refused:
 		if checkedread.Mismatched(err) || isFault(err) {
 			reason = fault.Message(err)
+		} else if errors.As(err, &perr) {
+			reason = perr.Message
 		}
 		x.c.record(x.d, x.st, master.OutcomeFailed, reason, facts)
 	default:

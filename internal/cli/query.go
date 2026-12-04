@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 import (
@@ -9,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+	"google.golang.org/protobuf/proto"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
 	"github.com/amrshadid/nopacs/internal/cli/output"
@@ -247,8 +250,10 @@ func (a *app) newJobReport() *cobra.Command {
 	var l listFlags
 	cmd := &cobra.Command{
 		Use:   "report <tenant> <id>",
-		Short: "Show what a retrieve job found, study by study",
-		Long: `Show a retrieve job's report, study by study: the study's archived UID and
+		Short: "Show what a job found: a retrieve job study by study, a send job's replaced instances",
+		Long: `For a send job, show the replaced instances it sent and the revision each
+send carried (an instance never replaced is not listed; none listed says so).
+For a retrieve job, show its report, study by study: the study's archived UID and
 where it was filed, what the node said it holds, what the node said it sent
 (completed, failed, warning), and what arrived (received, archived, found the
 same as held, quarantined by reason), and, with --verify-instances, the
@@ -267,7 +272,10 @@ original identifier.`,
 			}
 			defer closeClient()
 			var job *v1.Job
-			studyUIDs, more, err := fetchPages(ctx, l, func(ctx context.Context, size int32, token string) ([]*v1.RetrieveStudyReport, string, error) {
+			var isSend bool
+			// A page holds studies (a retrieve job's report) or revisions (a
+			// send job's); the first answer says which.
+			items, more, err := fetchPages(ctx, l, func(ctx context.Context, size int32, token string) ([]proto.Message, string, error) {
 				res, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.GetJobReportResponse, error) {
 					return c.Jobs.GetJobReport(ctx, &v1.GetJobReportRequest{Tenant: args[0], Id: args[1], PageSize: size, PageToken: token})
 				})
@@ -275,10 +283,32 @@ original identifier.`,
 					return nil, "", err
 				}
 				job = res.GetJob()
-				return res.GetRetrieve().GetStudies(), res.GetNextPageToken(), nil
+				var page []proto.Message
+				if res.GetSend() != nil {
+					isSend = true
+					for _, r := range res.GetSend().GetRevisions() {
+						page = append(page, r)
+					}
+					return page, res.GetNextPageToken(), nil
+				}
+				for _, s := range res.GetRetrieve().GetStudies() {
+					page = append(page, s)
+				}
+				return page, res.GetNextPageToken(), nil
 			})
 			if err != nil {
 				return err
+			}
+			if isSend {
+				revisions := make([]*v1.SentRevision, 0, len(items))
+				for _, it := range items {
+					revisions = append(revisions, it.(*v1.SentRevision))
+				}
+				return a.sendReport(job, revisions, more)
+			}
+			studyUIDs := make([]*v1.RetrieveStudyReport, 0, len(items))
+			for _, it := range items {
+				studyUIDs = append(studyUIDs, it.(*v1.RetrieveStudyReport))
 			}
 			return listOut(a, "studies", studyUIDs, more, func() error {
 				return a.write(func(w io.Writer) error { return a.reportTable(w, job, studyUIDs) })
@@ -287,6 +317,29 @@ original identifier.`,
 	}
 	l.add(cmd)
 	return cmd
+}
+
+// sendReport shows what a send job's sends carried of the instances that were
+// replaced: the revision of each, as the server lists them. A job that sent no
+// replaced instance says so, and where the job's own counts are.
+func (a *app) sendReport(job *v1.Job, revisions []*v1.SentRevision, more bool) error {
+	empty := "job " + output.Clean(job.GetId()) + " sent no replaced instance; \"job show\" has its counts"
+	return listOutAs(a, "revisions", empty, revisions, more, func() error {
+		rows := make([][]string, 0, len(revisions))
+		for _, r := range revisions {
+			uid := output.Dash(output.Clean(r.GetSopInstanceUid()))
+			if r.GetWithheld() {
+				uid = "(withheld from a masked key)"
+			}
+			rows = append(rows, []string{uid, strconv.Itoa(int(r.GetRevision()))})
+		}
+		return a.write(func(w io.Writer) error {
+			if _, err := fmt.Fprintf(w, "job %s is %s; the replaced instances it sent:\n", output.Clean(job.GetId()), output.JobState(job.GetState())); err != nil {
+				return err
+			}
+			return output.Table(w, a.style(), []string{"INSTANCE", "REVISION SENT"}, rows)
+		})
+	})
 }
 
 // reportTable writes a retrieve job's state and its studies as a table, and

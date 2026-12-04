@@ -72,6 +72,7 @@ class ScrubFindingKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     SCRUB_FINDING_KIND_DAMAGED: _ClassVar[ScrubFindingKind]
     SCRUB_FINDING_KIND_DISAGREEING: _ClassVar[ScrubFindingKind]
     SCRUB_FINDING_KIND_MANIFEST_DAMAGED: _ClassVar[ScrubFindingKind]
+    SCRUB_FINDING_KIND_RECORD_UNAUTHENTICATED: _ClassVar[ScrubFindingKind]
 
 class InstanceDisposition(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
@@ -121,6 +122,7 @@ SCRUB_FINDING_KIND_ORPHAN: ScrubFindingKind
 SCRUB_FINDING_KIND_DAMAGED: ScrubFindingKind
 SCRUB_FINDING_KIND_DISAGREEING: ScrubFindingKind
 SCRUB_FINDING_KIND_MANIFEST_DAMAGED: ScrubFindingKind
+SCRUB_FINDING_KIND_RECORD_UNAUTHENTICATED: ScrubFindingKind
 INSTANCE_DISPOSITION_UNSPECIFIED: InstanceDisposition
 INSTANCE_DISPOSITION_CURRENT: InstanceDisposition
 INSTANCE_DISPOSITION_SUPERSEDED: InstanceDisposition
@@ -222,7 +224,7 @@ class PeerCopy(_message.Message):
     def __init__(self, sender: _Optional[str] = ..., instances: _Optional[int] = ..., last_send_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ...) -> None: ...
 
 class DeletePreview(_message.Message):
-    __slots__ = ("counts", "storages", "sent_to", "jobs", "jobs_not_listed", "confirm", "purge_time", "storage_purges", "holds", "studies_under_minimum", "keep_until", "quarantined", "receptions", "held_after_purge", "tenant_jobs")
+    __slots__ = ("counts", "storages", "sent_to", "jobs", "jobs_not_listed", "confirm", "purge_time", "storage_purges", "holds", "studies_under_minimum", "keep_until", "quarantined", "receptions", "held_after_purge", "tenant_jobs", "blocked_by_corrections")
     COUNTS_FIELD_NUMBER: _ClassVar[int]
     STORAGES_FIELD_NUMBER: _ClassVar[int]
     SENT_TO_FIELD_NUMBER: _ClassVar[int]
@@ -238,6 +240,7 @@ class DeletePreview(_message.Message):
     RECEPTIONS_FIELD_NUMBER: _ClassVar[int]
     HELD_AFTER_PURGE_FIELD_NUMBER: _ClassVar[int]
     TENANT_JOBS_FIELD_NUMBER: _ClassVar[int]
+    BLOCKED_BY_CORRECTIONS_FIELD_NUMBER: _ClassVar[int]
     counts: CorrectionCounts
     storages: _containers.RepeatedScalarFieldContainer[str]
     sent_to: _containers.RepeatedCompositeFieldContainer[PeerCopy]
@@ -253,7 +256,8 @@ class DeletePreview(_message.Message):
     receptions: int
     held_after_purge: _containers.RepeatedScalarFieldContainer[str]
     tenant_jobs: int
-    def __init__(self, counts: _Optional[_Union[CorrectionCounts, _Mapping]] = ..., storages: _Optional[_Iterable[str]] = ..., sent_to: _Optional[_Iterable[_Union[PeerCopy, _Mapping]]] = ..., jobs: _Optional[_Iterable[str]] = ..., jobs_not_listed: _Optional[int] = ..., confirm: _Optional[str] = ..., purge_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., storage_purges: _Optional[_Iterable[_Union[StoragePurge, _Mapping]]] = ..., holds: _Optional[_Iterable[str]] = ..., studies_under_minimum: _Optional[int] = ..., keep_until: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., quarantined: _Optional[int] = ..., receptions: _Optional[int] = ..., held_after_purge: _Optional[_Iterable[str]] = ..., tenant_jobs: _Optional[int] = ...) -> None: ...
+    blocked_by_corrections: _containers.RepeatedScalarFieldContainer[str]
+    def __init__(self, counts: _Optional[_Union[CorrectionCounts, _Mapping]] = ..., storages: _Optional[_Iterable[str]] = ..., sent_to: _Optional[_Iterable[_Union[PeerCopy, _Mapping]]] = ..., jobs: _Optional[_Iterable[str]] = ..., jobs_not_listed: _Optional[int] = ..., confirm: _Optional[str] = ..., purge_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., storage_purges: _Optional[_Iterable[_Union[StoragePurge, _Mapping]]] = ..., holds: _Optional[_Iterable[str]] = ..., studies_under_minimum: _Optional[int] = ..., keep_until: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., quarantined: _Optional[int] = ..., receptions: _Optional[int] = ..., held_after_purge: _Optional[_Iterable[str]] = ..., tenant_jobs: _Optional[int] = ..., blocked_by_corrections: _Optional[_Iterable[str]] = ...) -> None: ...
 
 class Correction(_message.Message):
     __slots__ = ("id", "kind", "state", "target", "to_label", "quarantined_file", "reason", "created_by_key_id", "create_time", "purge_time", "end_time", "counts", "sent_to", "state_reason", "old_sha256", "new_sha256", "arrivals_allowed", "undo_reason", "old_revision", "new_revision", "commit_time", "dispositions", "unresolved", "origin", "retention_rule", "retention_due_time", "override_retention", "override_reason", "job", "copies_abandoned", "holds", "swept", "identity_rewrite_refused", "holds_withheld")

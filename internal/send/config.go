@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package send
 
 import (
@@ -69,8 +71,13 @@ const (
 	// waits before it looks again; each empty look in a row doubles it,
 	// up to MaxPollInterval, and a poke ends the wait.
 	DefaultPollInterval = 2 * time.Second
-	// MaxPollInterval bounds the wait of an idle worker.
-	MaxPollInterval = 30 * time.Second
+	// MaxPollInterval bounds the wait of an idle worker: longer than a
+	// tenant database's idle connection time (a minute), so a tenant with
+	// nothing to send leaves its database alone long enough for the
+	// connections its claims used, each holding files open, to close. Work
+	// a request or a reception makes pokes the worker at once, and a down
+	// peer's next try ends the wait when it is due (idleWait).
+	MaxPollInterval = 90 * time.Second
 	// Lease is how long a claim holds a unit; RenewInterval how often the
 	// worker renews it, a third of it, so two renewals can be lost before
 	// another worker may take the unit.

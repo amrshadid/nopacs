@@ -1,4 +1,5 @@
-"""Python client for the NoPACs research imaging archive's API.
+# SPDX-License-Identifier: Apache-2.0
+"""Python client for the NoPACs medical imaging archive's API.
 
     import nopacs
     from nopacs.v1 import tenant_pb2

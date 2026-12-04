@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package sqlite
 
 import (
@@ -80,7 +82,28 @@ func (t *Tenant) RecordSidecarRewritten(ctx context.Context, seriesUID, storage 
 	return t.sending().RecordSidecarRewritten(ctx, seriesUID, storage, sidecar, now)
 }
 
+// RecordSidecarResealed implements tenant.SidecarRewrites.
+func (t *Tenant) RecordSidecarResealed(ctx context.Context, seriesUID, storage string, sidecar, was, manifest tenant.SHA256,
+	now time.Time) (bool, error) {
+	return t.sending().RecordSidecarResealed(ctx, seriesUID, storage, sidecar, was, manifest, now)
+}
+
 // ForgetSidecar implements tenant.SidecarRewrites.
 func (t *Tenant) ForgetSidecar(ctx context.Context, seriesUID, storage string) (bool, error) {
 	return t.sending().ForgetSidecar(ctx, seriesUID, storage)
+}
+
+// PassEnded implements tenant.PassMarks.
+func (t *Tenant) PassEnded(ctx context.Context, pass string) (bool, error) {
+	return t.sending().PassEnded(ctx, pass)
+}
+
+// MarkPassEnded implements tenant.PassMarks.
+func (t *Tenant) MarkPassEnded(ctx context.Context, pass string, now time.Time) error {
+	return t.sending().MarkPassEnded(ctx, pass, now)
+}
+
+// SidecarsUnrecorded implements tenant.PassMarks.
+func (t *Tenant) SidecarsUnrecorded(ctx context.Context, after string, limit int) ([]tenant.CatalogSeries, error) {
+	return t.sending().SidecarsUnrecorded(ctx, after, limit)
 }

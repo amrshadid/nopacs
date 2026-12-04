@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -15,6 +17,7 @@ import (
 // EventJSON writes the event as the API's JSON, the form a webhook's body
 // carries.
 func TestWebhookHealthEventIsAnswered(t *testing.T) {
+	t.Parallel()
 	e := tenant.Event{Cursor: "c", Type: tenant.EventWebhookHealth, Time: time.Date(2026, 11, 29, 10, 0, 0, 0, time.UTC),
 		Payload: &tenant.WebhookHealthChanged{Webhook: "hook", State: tenant.WebhookPaused, Reason: tenant.WebhookReasonAttemptsRanOut, LastCode: 503, ConsecutiveFailures: 10}}
 	m := eventMessage("lab1", e)

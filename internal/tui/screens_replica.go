@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -34,7 +36,7 @@ func newReplicaList(c *ctx, tenant string) (screen, tea.Cmd) {
 	if canAdmin {
 		if canChoosePlace {
 			l.actions = append(l.actions,
-				action{key: "a", help: "attach", do: func(c *ctx, _ screen, _ any) tea.Cmd { return push(newAttachReplica(c, tenant), nil) }})
+				action{key: "a", help: "attach", do: func(c *ctx, _ screen, _ any) tea.Cmd { return newAttachReplicaFlow(c, tenant, "") }})
 		}
 		l.actions = append(l.actions,
 			action{key: "d", help: "detach", needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
@@ -61,7 +63,7 @@ func newReplicaList(c *ctx, tenant string) (screen, tea.Cmd) {
 				}})
 		}
 		l.actions = append(l.actions,
-			action{key: "c", help: "recall", do: func(c *ctx, _ screen, _ any) tea.Cmd { return push(newRecallForm(c, tenant), nil) }},
+			action{key: "c", help: "recall", do: func(c *ctx, _ screen, _ any) tea.Cmd { return newRecallFlow(c, tenant) }},
 			action{key: "v", help: "sample", needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 				rs, _ := ref.(*v1.ReplicaStatus)
 				return push(newVerifyForm(c, tenant, rs.GetReplica()), nil)
@@ -138,13 +140,30 @@ func replicaTierChange(name, tier, days, recallTier string) (*v1.Storage, []stri
 	return st, paths, nil
 }
 
+// newAttachReplicaFlow reads the tenant's storages, then opens the attach
+// form with primary, when it is not empty, already picked as the primary.
+func newAttachReplicaFlow(c *ctx, tenant, primary string) tea.Cmd {
+	return withChoices(c, tenant, "Attach a replica to "+clean(tenant), "nopacs replica attach "+clean(tenant)+" STORAGE PRIMARY", choiceWant{storages: true},
+		func(c *ctx, set choiceSet) screen { return newAttachReplica(c, tenant, primary, set) })
+}
+
 // newAttachReplica asks which empty storage becomes a replica of which
 // primary and, as "nopacs replica attach" does, its tier and, for an
 // archive-tier S3 storage, how long a recalled object stays readable and how
 // fast the store brings it back. The tier settings are applied by a second
 // call after the attach, since a tier other than online is only for a replica;
 // when that call is refused the attach stands, and the form says so.
-func newAttachReplica(c *ctx, tenant string) screen {
+func newAttachReplica(c *ctx, tenant, primary string, set choiceSet) screen {
+	// A replica is made of a storage that is not a replica already, and copies
+	// a primary: a storage that is not one either.
+	var candidates []pickItem
+	for _, st := range set.storageList {
+		if st.GetReplicaOf() == "" {
+			candidates = append(candidates, storagePick(st))
+		}
+	}
+	storageFld := pickerField("Storage", "the empty storage that becomes the replica; pick one of the tenant's storages", "storage", candidates, "")
+	primaryFld := pickerField("Primary", "the storage it copies; pick one of the tenant's storages that is not a replica", "storage", candidates, primary)
 	f := formScreen{
 		base:    base{c.newID()},
 		heading: "Attach a replica to " + clean(tenant),
@@ -153,8 +172,8 @@ func newAttachReplica(c *ctx, tenant string) screen {
 			"The server then copies what the primary holds, and every series archived from now on, behind the reception.",
 		},
 		fields: []formField{
-			{label: "Storage", hint: "the empty storage that becomes the replica"},
-			{label: "Primary", hint: "the storage it copies"},
+			storageFld,
+			primaryFld,
 			{label: "Tier", choices: []string{"unchanged", "online", "archive"}, hint: "archive: a store that recalls objects before they are read; only for a replica"},
 			{label: "Recall days", hint: "s3, archive tier: how many days a recalled object stays readable, 1 to 365; empty leaves it"},
 			{label: "Recall tier", choices: []string{"unchanged", "standard", "bulk", "expedited"}, hint: "s3, archive tier: how fast the store brings an object back"},
@@ -166,6 +185,9 @@ func newAttachReplica(c *ctx, tenant string) screen {
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
 		if f.value(0) == "" || f.value(1) == "" {
 			return nil, fault.New(fault.Invalid, "name the storage and its primary")
+		}
+		if f.value(0) == f.value(1) {
+			return nil, fault.New(fault.Invalid, "a storage cannot be a replica of itself: pick another primary")
 		}
 		st, paths, err := replicaTierChange(f.value(0), f.value(2), f.value(3), f.value(4))
 		if err != nil {
@@ -247,20 +269,36 @@ func newRepairList(c *ctx, tenant, storage string) (screen, tea.Cmd) {
 	l.actions = []action{
 		{key: "r", help: "repair this", needsRow: true, do: func(c *ctx, _ screen, ref any) tea.Cmd {
 			f, _ := ref.(*v1.ScrubFinding)
-			return push(newRepairForm(c, tenant, storage, []string{f.GetId()}, false), nil)
+			return newRepairFlow(c, tenant, storage, []string{f.GetId()}, false)
 		}},
 		{key: "a", help: "repair all", do: func(c *ctx, _ screen, _ any) tea.Cmd {
-			return push(newRepairForm(c, tenant, storage, nil, true), nil)
+			return newRepairFlow(c, tenant, storage, nil, true)
 		}},
 	}
 	nl, cmd := l.start(c)
 	return nl, cmd
 }
 
+// anyReplica is the choice of the repair form that names no replica: the
+// server reads from any replica in step.
+const anyReplica = "any replica in step"
+
+// newRepairFlow reads the tenant's storages, then opens the repair form.
+func newRepairFlow(c *ctx, tenant, storage string, findings []string, all bool) tea.Cmd {
+	return withChoices(c, tenant, "Repair "+clean(storage), "nopacs replica repair "+clean(tenant)+" "+clean(storage)+" [--from REPLICA]", choiceWant{storages: true},
+		func(c *ctx, set choiceSet) screen { return newRepairForm(c, tenant, storage, findings, all, set) })
+}
+
 // newRepairForm asks for the primary's name to be typed before a repair: it
 // writes to the primary, putting back the bytes the catalog names from a
 // replica in step.
-func newRepairForm(c *ctx, tenant, storage string, findings []string, all bool) screen {
+func newRepairForm(c *ctx, tenant, storage string, findings []string, all bool, set choiceSet) screen {
+	replicas := []pickItem{{word: anyReplica, desc: "read each object from whichever replica holds it good"}}
+	for _, st := range set.storageList {
+		if st.GetReplicaOf() == storage {
+			replicas = append(replicas, storagePick(st))
+		}
+	}
 	what := "the finding chosen"
 	if all {
 		what = "every finding that holds on the storage now, of a kind a repair mends"
@@ -272,14 +310,17 @@ func newRepairForm(c *ctx, tenant, storage string, findings []string, all bool) 
 			"This repairs " + what + ": each object is read whole from a replica in step, checked against the catalog's length and SHA-256,",
 			"put back at the same key and read back; then its finding is cleared. An object no replica holds good is left as it is and counted refused.",
 		},
-		fields:   []formField{{label: "Type the name", hint: storage}, {label: "From replica", hint: "empty: any replica in step"}},
+		fields: []formField{
+			pickerField("From replica", "the replica to read from; any replica in step reads from whichever holds the object good", "replica", replicas, anyReplica),
+			{label: "Type the name", hint: storage},
+		},
 		want:     storage,
 		confirms: true,
 		verb:     "repair",
 		pop:      2,
 	}
 	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
-		return repairStorage(c, f.id, tenant, storage, f.value(1), findings, all), nil
+		return repairStorage(c, f.id, tenant, storage, replicaOf(f.value(0)), findings, all), nil
 	}
 	return f
 }
@@ -287,3 +328,11 @@ func newRepairForm(c *ctx, tenant, storage string, findings []string, all bool) 
 // replicaPanels are the panels of a replica: what it copies, how far it is in
 // step as a bar, and what risks it carries.
 var replicaPanels = splitBy("Copy", replicaPairs, cut{at: "In step", title: "In step"}, cut{at: "Shares a bucket", title: "Risk"})
+
+// replicaOf is the replica a repair form's picker names: empty for any.
+func replicaOf(word string) string {
+	if word == anyReplica {
+		return ""
+	}
+	return word
+}

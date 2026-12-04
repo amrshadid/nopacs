@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -22,6 +24,7 @@ const dicomwebPythonEnv = "NOPACS_CHECK_DICOMWEB_PYTHON"
 // received. It fails on any difference; the script's output is logged.
 // corpusEnv adds files of pydicom's corpus.
 func TestDICOMwebWithDicomwebClient(t *testing.T) {
+	t.Parallel()
 	python, asked := os.LookupEnv(dicomwebPythonEnv)
 	if !asked {
 		t.Skip(dicomwebPythonEnv + " is not set; it names a Python with dicomweb-client and pydicom")

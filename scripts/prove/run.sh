@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
 # The proof of this version: it shows, from outside, that the installed binary
 # does what this version of NoPACs claims (an installation made and served,
 # keys, grants and tenants on SQLite and Postgres, refusals, secrets kept

@@ -1,13 +1,18 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package backup
 
 import (
 	"context"
 	"crypto/sha256"
 	"io"
+	"slices"
 	"time"
 
+	"github.com/amrshadid/nopacs/internal/auditseal"
 	"github.com/amrshadid/nopacs/internal/driver"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/place"
 	"github.com/amrshadid/nopacs/internal/registry"
 	"github.com/amrshadid/nopacs/internal/secret"
@@ -62,14 +67,51 @@ type resealer struct {
 	clearAt int
 	// clearColumns are, by table, the column an import empties.
 	clearColumns map[string]string
+	// zeroAt are the columns to set to 0 on their way; zeroColumns are, by
+	// table, the columns an import sets to 0 (a hold record's written
+	// count and seal version, on an import: holdRecordsOwed).
+	zeroAt      []int
+	zeroColumns map[string][]string
+	// nullAt is a column to set to NULL on its way, -1 for none; nullColumns
+	// are, by table, the column an import sets to NULL (the audit log's seq,
+	// on an import: auditResealed).
+	nullAt      int
+	nullColumns map[string]string
+	// skip reports that the current table's rows are dropped on their way;
+	// skipTables are the tables an import drops the rows of.
+	skip       bool
+	skipTables map[string]bool
+	// audit, on an import, takes the rows of the audit log and its
+	// checkpoints as they come, before their seqs and checkpoints are
+	// dropped, to check them against what the export says; nil on an
+	// export.
+	audit *auditRows
 }
+
+// The audit log of an imported tenant is sealed again under the importing
+// installation's key (auditseal.SealWhole): its entries come without the
+// seq the exporting installation's chain gave them, and the exporting
+// installation's checkpoints and the anchor of its master's log, which
+// nothing here could check or extend, are dropped.
+var (
+	auditResealedNull = map[string]string{"audit": "seq"}
+	auditResealedSkip = map[string]bool{"audit_checkpoints": true, "audit_anchors": true}
+)
 
 // begin takes the next table's columns.
 func (r *resealer) begin(t snapshot.Table) {
-	r.table, r.nameAt, r.sealedAt, r.clearAt = t.Name, -1, -1, -1
+	r.table, r.nameAt, r.sealedAt, r.clearAt, r.nullAt, r.zeroAt = t.Name, -1, -1, -1, -1, nil
+	r.skip = r.skipTables[t.Name]
+	if r.audit != nil {
+		r.audit.begin(t)
+	}
 	sc, ok := sealedColumns[t.Name]
-	clearCol := r.clearColumns[t.Name]
+	clearCol, nullCol := r.clearColumns[t.Name], r.nullColumns[t.Name]
 	for i, c := range t.Columns {
+		if slices.Contains(r.zeroColumns[t.Name], c.Name) {
+			r.zeroAt = append(r.zeroAt, i)
+			continue
+		}
 		switch {
 		case ok && c.Name == sc.name:
 			r.nameAt = i
@@ -77,6 +119,8 @@ func (r *resealer) begin(t snapshot.Table) {
 			r.sealedAt = i
 		case clearCol != "" && c.Name == clearCol:
 			r.clearAt = i
+		case nullCol != "" && c.Name == nullCol:
+			r.nullAt = i
 		}
 	}
 	if r.nameAt < 0 {
@@ -87,8 +131,19 @@ func (r *resealer) begin(t snapshot.Table) {
 // row reseals the current table's sealed value in values, and empties the
 // column to clear.
 func (r *resealer) row(values []any) error {
+	if r.audit != nil {
+		if err := r.audit.row(values); err != nil {
+			return err
+		}
+	}
 	if r.clearAt >= 0 {
 		values[r.clearAt] = ""
+	}
+	if r.nullAt >= 0 {
+		values[r.nullAt] = nil
+	}
+	for _, i := range r.zeroAt {
+		values[i] = int64(0)
 	}
 	if r.sealedAt < 0 || values[r.sealedAt] == nil {
 		return nil
@@ -149,13 +204,23 @@ func (s resealSource) NextTable() (snapshot.Table, bool, error) {
 	return t, ok, err
 }
 
-// NextRow implements snapshot.Source.
+// NextRow implements snapshot.Source. The rows of a table dropped are read,
+// so the section's digest still covers them, and not handed on.
 func (s resealSource) NextRow(values []any) (bool, error) {
-	ok, err := s.Source.NextRow(values)
-	if !ok || err != nil {
-		return ok, err
+	for {
+		ok, err := s.Source.NextRow(values)
+		if !ok || err != nil {
+			return ok, err
+		}
+		if !s.r.skip {
+			return true, s.r.row(values)
+		}
+		if s.r.audit != nil {
+			if err := s.r.audit.row(values); err != nil {
+				return false, err
+			}
+		}
 	}
-	return true, s.r.row(values)
 }
 
 // ExportConfig is what ExportTenant needs.
@@ -176,8 +241,39 @@ type ExportConfig struct {
 	Owners OwnerAdvancer
 	// Out receives the encrypted file.
 	Out io.Writer
+	// Anchors, when not nil, reads the anchors the master keeps of every
+	// tenant's audit log (master.AuditSealReads.AuditAnchors): the
+	// tenant's own is checked with its log before the export, so a log
+	// taken back past what the master saw of it is not handed over. Nil
+	// checks the log against its own checkpoints alone.
+	Anchors AnchorReader
 	// Now is the clock; nil is time.Now.
 	Now func() time.Time
+}
+
+// AnchorReader reads the anchors the master keeps of the tenants' audit
+// logs.
+type AnchorReader interface {
+	// AuditAnchors returns every anchor the master keeps.
+	AuditAnchors(ctx context.Context) ([]master.AuditAnchor, error)
+}
+
+// auditHandOff verifies the tenant's audit log whole, with the key file's
+// public keys and the anchor the master keeps of it (auditseal.HandOffCheck).
+func auditHandOff(ctx context.Context, cfg ExportConfig) (auditseal.HandOff, error) {
+	var anchors []master.AuditAnchor
+	if cfg.Anchors != nil {
+		held, err := cfg.Anchors.AuditAnchors(ctx)
+		if err != nil {
+			return auditseal.HandOff{}, err
+		}
+		for _, a := range held {
+			if a.Log == cfg.TenantID {
+				anchors = append(anchors, a)
+			}
+		}
+	}
+	return auditseal.HandOffCheck(ctx, cfg.Store, cfg.Keys, cfg.Installation, cfg.TenantID, anchors)
 }
 
 // OwnerAdvancer takes every storage's owner record of a tenant one
@@ -195,6 +291,11 @@ type OwnerAdvancer interface {
 // what it holds with the transfer key, which the caller hands on once and
 // clears. What it wrote before a failure is no export and opens to
 // nothing: the cipher's last chunk is written only by a whole one.
+//
+// First the tenant's audit log is verified whole with the key file's
+// public keys and the master's anchor of it (auditseal.HandOffCheck): a log
+// that does not verify is refused before anything moves, and what the
+// check found goes into the export's header for the import to keep.
 //
 // Before the snapshot every storage's owner record is taken one generation
 // further (cfg.Owners), so the export holds the newest generation of each:
@@ -215,6 +316,13 @@ func ExportTenant(ctx context.Context, cfg ExportConfig) (Summary, []byte, error
 	if err := checkSchemas(ctx, []Database{{Tenant: cfg.Tenant, DB: cfg.DB}}); err != nil {
 		return Summary{}, nil, err
 	}
+	// The log is checked here, where the key that signed its checkpoints
+	// is, before anything moves: the importing installation seals it again
+	// under its own key, which would vouch for whatever it was given.
+	audit, err := auditHandOff(ctx, cfg)
+	if err != nil {
+		return Summary{}, nil, err
+	}
 	if _, err := cfg.Owners.Advance(ctx, cfg.TenantID, cfg.Tenant, cfg.Store); err != nil {
 		return Summary{}, nil, fault.Wrap(fault.KindOf(err), err, "the owner records of the tenant "+cfg.Tenant+" cannot be taken further: "+fault.Message(err))
 	}
@@ -222,7 +330,7 @@ func ExportTenant(ctx context.Context, cfg ExportConfig) (Summary, []byte, error
 	if err != nil {
 		return Summary{}, nil, err
 	}
-	sum, err := exportUnder(ctx, cfg, tk)
+	sum, err := exportUnder(ctx, cfg, tk, audit)
 	if err != nil {
 		clear(key)
 		return Summary{}, nil, err
@@ -230,8 +338,9 @@ func ExportTenant(ctx context.Context, cfg ExportConfig) (Summary, []byte, error
 	return sum, key, nil
 }
 
-// exportUnder writes the export under the transfer key tk.
-func exportUnder(ctx context.Context, cfg ExportConfig, tk *secret.Keys) (Summary, error) {
+// exportUnder writes the export under the transfer key tk, with what the
+// verification of the tenant's audit log found in its header.
+func exportUnder(ctx context.Context, cfg ExportConfig, tk *secret.Keys, audit auditseal.HandOff) (Summary, error) {
 	now := cfg.Now().UTC().Truncate(time.Microsecond)
 	_, tenantSchema, err := driver.SchemaFingerprints()
 	if err != nil {
@@ -244,10 +353,12 @@ func exportUnder(ctx context.Context, cfg ExportConfig, tk *secret.Keys) (Summar
 	}
 	pw := newWriter(bw)
 	sum := Summary{Installation: cfg.Installation, Time: now}
-	if err := pw.header(Header{Format: ExportFormat, Installation: cfg.Installation, Time: now, Sections: 1}); err != nil {
+	head := Header{Format: ExportFormat, Installation: cfg.Installation, Time: now, Sections: 1, Audit: &audit}
+	if err := pw.header(head); err != nil {
 		return Summary{}, err
 	}
-	if err := pw.begin(SectionStart{Index: 0, Database: DatabaseTenant, Tenant: cfg.Tenant, TenantID: cfg.TenantID, Driver: cfg.Driver}); err != nil {
+	start := SectionStart{Index: 0, Database: DatabaseTenant, Tenant: cfg.Tenant, TenantID: cfg.TenantID, Driver: cfg.Driver}
+	if err := pw.begin(start); err != nil {
 		return Summary{}, err
 	}
 	p, err := cfg.DB.Snapshot(ctx, resealSink{Sink: pw, r: &resealer{tenantID: cfg.TenantID, from: cfg.Keys, to: tk}})
@@ -260,12 +371,25 @@ func exportUnder(ctx context.Context, cfg ExportConfig, tk *secret.Keys) (Summar
 		return Summary{}, err
 	}
 	sum.Sections = append(sum.Sections, Section{Tenant: cfg.Tenant, Tables: f.Tables, Rows: f.Rows, SHA256: f.SHA256, Point: point})
-	if err := pw.footer(); err != nil {
+	// The whole export is signed with the installation's newest audit key,
+	// the one `nopacs audit public-key` writes: the importing installation
+	// verifies it under the key whose fingerprint it checks before it
+	// writes anything.
+	text, err := exportStatement(head, start, f, point)
+	if err != nil {
+		return Summary{}, err
+	}
+	sig, err := auditseal.SignStatement(cfg.Keys, audit, text)
+	if err != nil {
+		return Summary{}, err
+	}
+	if err := pw.footer(&sig); err != nil {
 		return Summary{}, err
 	}
 	if err := bw.Close(); err != nil {
 		return Summary{}, err
 	}
 	sum.Size, sum.SHA256 = out.n, out.h.Sum(nil)
+	sum.Audit = &audit
 	return sum, nil
 }

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -172,7 +174,7 @@ func TestReceiverBlocksFollowTheCaller(t *testing.T) {
 
 	r = newKeyRig(t, 120, 50, []keyGrant{{tenant: "lab1", role: v1.Role_ROLE_ADMIN}}, blocksSetup)
 	r.key("enter", "enter", "N", "enter")
-	r.expectWhole("Q Query/Retrieve", "W worklist", "M commitment")
+	r.expectWhole("Query/Retrieve", "worklist", "commitment")
 	r.key("e")
 	f := r.formOnTop()
 	if f.index(lblForceWhy) != f.index(lblDeid)+1 {

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package sqlite
 
 import (
@@ -165,8 +167,18 @@ func (t *Tenant) ListStorages(ctx context.Context, page master.Page) ([]tenant.S
 	return out, sqlkit.EncodeCursor(listStorages, t.binding(), last.Name), nil
 }
 
-// UpdateStorage implements tenant.Pipeline.
+// UpdateStorage implements tenant.Pipeline. A secret it replaces leaves
+// the write-ahead log with the change (forgetLog).
 func (t *Tenant) UpdateStorage(ctx context.Context, s tenant.Storage, fields []tenant.StorageField, now time.Time, audit master.AuditEntry, guard tenant.Guard) (tenant.Storage, error) {
+	out, err := t.updateStorage(ctx, s, fields, now, audit, guard)
+	if err == nil {
+		t.forgetLog(ctx)
+	}
+	return out, err
+}
+
+// updateStorage is UpdateStorage's change.
+func (t *Tenant) updateStorage(ctx context.Context, s tenant.Storage, fields []tenant.StorageField, now time.Time, audit master.AuditEntry, guard tenant.Guard) (tenant.Storage, error) {
 	if err := tenant.ValidateName("storage", s.Name); err != nil {
 		return tenant.Storage{}, err
 	}
@@ -252,8 +264,18 @@ func storageInUse(ctx context.Context, tx *sql.Tx, name string) (string, error) 
 	return "", nil
 }
 
-// DeleteStorage implements tenant.Pipeline.
+// DeleteStorage implements tenant.Pipeline. The secret it removes leaves
+// the write-ahead log with the change (forgetLog).
 func (t *Tenant) DeleteStorage(ctx context.Context, name string, audit master.AuditEntry, guard tenant.Guard) (tenant.Storage, error) {
+	out, err := t.deleteStorage(ctx, name, audit, guard)
+	if err == nil {
+		t.forgetLog(ctx)
+	}
+	return out, err
+}
+
+// deleteStorage is DeleteStorage's change.
+func (t *Tenant) deleteStorage(ctx context.Context, name string, audit master.AuditEntry, guard tenant.Guard) (tenant.Storage, error) {
 	if err := tenant.ValidateName("storage", name); err != nil {
 		return tenant.Storage{}, err
 	}

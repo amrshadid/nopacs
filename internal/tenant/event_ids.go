@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tenant
 
 import (
@@ -52,7 +54,7 @@ func validateEventIDs(patient, study, series string, patients ...string) error {
 func NamesCatalogRows(t EventType) bool {
 	switch t {
 	case EventReceptionStep, EventStudySettled, EventRetentionDue, EventMPPSInProgress, EventMPPSCompleted, EventMPPSDiscontinued,
-		EventStudyCompleted, EventFramesAdded, EventScrubFinding:
+		EventMPPSExpired, EventStudyCompleted, EventFramesAdded, EventScrubFinding:
 		return true
 	}
 	return false
@@ -114,6 +116,9 @@ func FillEventIDs(r EventRecord, look RowLookup) (EventRecord, error) {
 		ids, err = live(label.Path{Patient: e.PatientLabel, Study: e.StudyLabel})
 		e.PatientID, e.StudyID = ids.Patient, ids.Study
 	case *MPPSDiscontinuedEvent:
+		ids, err = live(label.Path{Patient: e.PatientLabel, Study: e.StudyLabel})
+		e.PatientID, e.StudyID = ids.Patient, ids.Study
+	case *MPPSExpiredEvent:
 		ids, err = live(label.Path{Patient: e.PatientLabel, Study: e.StudyLabel})
 		e.PatientID, e.StudyID = ids.Patient, ids.Study
 	case *StudyCompleted:

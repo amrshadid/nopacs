@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package codes
 
 import (
@@ -93,8 +95,13 @@ func ToConnect(err error) *connect.Error {
 		}
 		return connect.NewError(Code(kind), msg).WithDetail(errorInfo(reason, nil))
 	}
-	if !IsGeneral(r.reason) && !strings.HasPrefix(msg, r.reason) {
-		msg = r.reason + ": " + msg
+	if !IsGeneral(r.reason) {
+		// A message that ends with its reason in parentheses says it once,
+		// as the prefix.
+		msg = strings.TrimSuffix(msg, " ("+r.reason+")")
+		if !strings.HasPrefix(msg, r.reason) {
+			msg = r.reason + ": " + msg
+		}
 	}
 	e := connect.NewError(Code(kind), msg).WithDetail(errorInfo(r.reason, r.metadata))
 	if r.retry > 0 {

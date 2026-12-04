@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -18,6 +20,7 @@ import (
 // tenant takes no scratch schema, and the job is answered and read back
 // with its mode.
 func TestCreateRebuildJob(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	rebuild := func(mode v1.RebuildJobMode, scratch, from string) *v1.CreateJobRequest {
 		return &v1.CreateJobRequest{Tenant: "lab1", Kind: &v1.CreateJobRequest_Rebuild{Rebuild: &v1.RebuildJob{Mode: mode,
@@ -72,6 +75,7 @@ func TestCreateRebuildJob(t *testing.T) {
 // told at once of a replace made and of one canceled, so the tenant's
 // receivers stop, and start again, without waiting for its next round.
 func TestReplaceTellsTheReceivers(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	before := f.parts.receiversPoked("lab1")
 	made, err := f.as(f.lab1Admin).jobs.CreateJob(ctx, &v1.CreateJobRequest{Tenant: "lab1", Kind: &v1.CreateJobRequest_Rebuild{
@@ -96,6 +100,7 @@ func TestReplaceTellsTheReceivers(t *testing.T) {
 // queued, before what the store would say of a second one; an admin's
 // second rebuild is a failed precondition.
 func TestCreateReplaceRebuild(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	replace := func(c clients) outcome {
 		return call(c.jobs.CreateJob, &v1.CreateJobRequest{Tenant: "lab1", Kind: &v1.CreateJobRequest_Rebuild{Rebuild: &v1.RebuildJob{

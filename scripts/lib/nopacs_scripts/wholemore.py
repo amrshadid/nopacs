@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """What the later groups of the proof of keeping the archive whole
 (scripts/prove/whole.py) use that is not a check: an S3 server in a
 container of its own, read by boto3; a second tenant on the same

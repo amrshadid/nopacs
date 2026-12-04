@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -33,16 +35,47 @@ func newFindingList(c *ctx, tenant string) (screen, tea.Cmd) {
 	}
 	if c.acc.onTenant(tenant, v1.Role_ROLE_OPERATOR) {
 		l.actions = []action{
-			{key: "s", help: "scrub", do: func(c *ctx, _ screen, _ any) tea.Cmd { return push(newScrubForm(c, tenant), nil) }},
-			{key: "b", help: "rebuild", do: func(c *ctx, _ screen, _ any) tea.Cmd { return push(newRebuildForm(c, tenant), nil) }},
+			{key: "s", help: "scrub", do: func(c *ctx, _ screen, _ any) tea.Cmd { return newScrubFlow(c, tenant) }},
+			{key: "b", help: "rebuild", do: func(c *ctx, _ screen, _ any) tea.Cmd { return newRebuildFlow(c, tenant) }},
 		}
 	}
 	nl, cmd := l.start(c)
 	return nl, cmd
 }
 
-// newScrubForm asks which storage to scrub; a scrub only reads.
-func newScrubForm(c *ctx, tenant string) screen {
+// everyStorage is the choice of a storage picker that names no storage: the
+// command leaves the storage out and the job takes every storage of the tenant.
+const everyStorage = "every storage"
+
+// storageOrEvery are the tenant's storages as a picker offers them, with the
+// choice of every storage first.
+func storageOrEvery(set choiceSet, every string) []pickItem {
+	return append([]pickItem{{word: everyStorage, desc: every}}, set.picks[pickStorage]...)
+}
+
+// storageOf is the storage a form's picker names: empty for every storage.
+func storageOf(word string) string {
+	if word == everyStorage {
+		return ""
+	}
+	return word
+}
+
+// newScrubFlow reads the tenant's storages, then opens the scrub form.
+func newScrubFlow(c *ctx, tenant string) tea.Cmd {
+	return withChoices(c, tenant, "Scrub "+clean(tenant), "nopacs job scrub "+clean(tenant)+" [--storage S]", choiceWant{storages: true},
+		func(c *ctx, set choiceSet) screen { return newScrubForm(c, tenant, set) })
+}
+
+// newRebuildFlow reads the tenant's storages, then opens the rebuild form.
+func newRebuildFlow(c *ctx, tenant string) tea.Cmd {
+	return withChoices(c, tenant, "Rebuild the catalog of "+clean(tenant), "nopacs job rebuild "+clean(tenant)+" [--mode compare|replace] [--storage S]", choiceWant{storages: true},
+		func(c *ctx, set choiceSet) screen { return newRebuildForm(c, tenant, set) })
+}
+
+// newScrubForm asks which storage to scrub, picked among the tenant's
+// storages or every one; a scrub only reads.
+func newScrubForm(c *ctx, tenant string, set choiceSet) screen {
 	f := formScreen{
 		base:    base{c.newID()},
 		heading: "Scrub " + clean(tenant),
@@ -50,17 +83,20 @@ func newScrubForm(c *ctx, tenant string) screen {
 			"Every stored object is read again and compared with the catalog's length and SHA-256. A scrub only reads; what it finds is listed here.",
 			"On an archive-tier storage objects are checked by presence, and none is recalled.",
 		},
-		fields: []formField{{label: "Storage", hint: "empty: every storage of the tenant"}},
-		verb:   "scrub",
-		pop:    1,
+		fields: []formField{pickerField("Storage", "the storage to read back; every storage reads all of the tenant's", "storage",
+			storageOrEvery(set, "scrub all of the tenant's storages"), everyStorage)},
+		verb: "scrub",
+		pop:  1,
 	}
-	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) { return createScrubJob(c, f.id, tenant, f.value(0)), nil }
+	f.submit = func(c *ctx, f formScreen) (tea.Cmd, error) {
+		return createScrubJob(c, f.id, tenant, storageOf(f.value(0))), nil
+	}
 	return f
 }
 
 // newRebuildForm asks how to rebuild the catalog. Comparing changes nothing;
 // replacing swaps the catalog in use, so it asks for the tenant's name.
-func newRebuildForm(c *ctx, tenant string) screen {
+func newRebuildForm(c *ctx, tenant string, set choiceSet) screen {
 	f := formScreen{
 		base:    base{c.newID()},
 		heading: "Rebuild the catalog of " + clean(tenant),
@@ -70,7 +106,8 @@ func newRebuildForm(c *ctx, tenant string) screen {
 		},
 		fields: []formField{
 			{label: "Mode", choices: []string{"compare", "replace"}},
-			{label: "From storage", hint: "compare only: build from this one storage alone"},
+			pickerField("From storage", "compare only: build from this one storage alone; every storage builds from all", "storage",
+				storageOrEvery(set, "build from all of the tenant's storages"), everyStorage),
 			{label: "Type the name", hint: tenant + " (only for replace)"},
 		},
 		verb: "rebuild",
@@ -83,11 +120,11 @@ func newRebuildForm(c *ctx, tenant string) screen {
 			if f.value(2) != tenant {
 				return nil, fault.New(fault.Invalid, "not done: type "+tenant+" exactly, as shown, to replace the catalog")
 			}
-			if f.value(1) != "" {
-				return nil, fault.New(fault.Invalid, "a replace builds from every storage: leave the storage empty")
+			if storageOf(f.value(1)) != "" {
+				return nil, fault.New(fault.Invalid, "a replace builds from every storage: leave the storage as every storage")
 			}
 		}
-		return createRebuildJob(c, f.id, tenant, mode, f.value(1)), nil
+		return createRebuildJob(c, f.id, tenant, mode, storageOf(f.value(1))), nil
 	}
 	return f
 }

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package receive
 
 import (
@@ -6,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"hash"
 	"io"
 	"os"
 	"time"
@@ -14,6 +17,9 @@ import (
 	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/core/layout"
 	"github.com/amrshadid/nopacs/internal/core/manifest"
+	"github.com/amrshadid/nopacs/internal/core/naming"
+	"github.com/amrshadid/nopacs/internal/core/record"
+	"github.com/amrshadid/nopacs/internal/deid/engine"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/receive/frames"
@@ -61,6 +67,14 @@ type written struct {
 	// empty, for a file profile de-identified; nil for one archived as it is.
 	unnamed     []sidecar.UnnamedElement
 	unnamedOver int
+	// identity is the patient identity the engine de-identified the file
+	// by, proven to be its study's patient's (studyIdentity); empty for a
+	// file archived as it is.
+	identity naming.PatientIdentity
+	// device is the device the file named as received, read before the
+	// profile ran, which its series keeps sealed (keepSeriesDevice); nil
+	// for a file archived as it is, or one whose header named none.
+	device *engine.Device
 }
 
 // archiveSeries archives the files of one series into its series. A file is
@@ -78,6 +92,12 @@ type written struct {
 //     ClaimedBefore or ArchivedBefore and changes nothing. A file claimed
 //     before that a held record of this reception keeps (a read-back
 //     mismatch of an earlier run) is not written again: it stays held.
+//     A different file of an instance another reception holds, not marked
+//     damaged, is first compared by its content with the object archived
+//     (sameAsHeld): the same instance under another File Meta Information,
+//     or in another lossless transfer syntax, is a duplicate; one the
+//     de-identification or the check after refuses is held for that
+//     reason; any other is held as a different file.
 //  2. Hold the files the claims decided to hold, under the unit's fence. A
 //     record's id is made from the reception and the file, so a run again
 //     writes nothing new.
@@ -142,6 +162,10 @@ func (p *Pipeline) archiveSeries(ctx context.Context, w tenant.Work, r tenant.Re
 	fence := w.Fence()
 	var toWrite []tenant.ReceivedFile
 	var holds []tenant.QuarantinedFile
+	// differ are the files claimed as a different file of an instance
+	// another reception holds, with the held checksum of each.
+	var differ []tenant.ReceivedFile
+	var differHeld []tenant.SHA256
 	for start := 0; start < len(g.files); start += tenant.MaxClaimBatch {
 		part := g.files[start:min(start+tenant.MaxClaimBatch, len(g.files))]
 		claims := make([]tenant.InstanceClaim, len(part))
@@ -190,6 +214,13 @@ func (p *Pipeline) archiveSeries(ctx context.Context, w tenant.Work, r tenant.Re
 				res.dupFiles++
 				res.dupBytes += f.Size
 			case tenant.DifferentFile:
+				if _, damaged := marks[f.SOPInstanceUID]; d.HeldBy != r.ID && !damaged {
+					// Another checksum may still be the same instance
+					// (sameAsHeld): compared once the claims are made.
+					differ = append(differ, f)
+					differHeld = append(differHeld, d.HeldSHA256)
+					continue
+				}
 				q := p.holdRecord(r, f, tenant.QuarantineDifferentFile, nil)
 				q.KeptSHA256 = d.HeldSHA256
 				holds = append(holds, q)
@@ -205,6 +236,30 @@ func (p *Pipeline) archiveSeries(ctx context.Context, w tenant.Work, r tenant.Re
 				return res, fault.New(fault.Internal, "a claim gave an answer this version does not know: "+d.Kind.String())
 			}
 		}
+	}
+	same, refused, err := p.sameAsHeld(ctx, r, store, path, differ)
+	if err != nil {
+		return res, err
+	}
+	// A file the de-identification or the check after refuses is held for
+	// that reason, never as a different file.
+	holds = append(holds, refused...)
+	refusedFiles := make(map[string]bool, len(refused))
+	for _, q := range refused {
+		refusedFiles[q.Incoming] = true
+	}
+	for i, f := range differ {
+		if refusedFiles[f.Incoming] {
+			continue
+		}
+		if same[f.Incoming] {
+			res.dupFiles++
+			res.dupBytes += f.Size
+			continue
+		}
+		q := p.holdRecord(r, f, tenant.QuarantineDifferentFile, nil)
+		q.KeptSHA256 = differHeld[i]
+		holds = append(holds, q)
 	}
 	if err := p.hold(ctx, w, holds); err != nil {
 		return res, err
@@ -333,10 +388,6 @@ func (p *Pipeline) archiveSeries(ctx context.Context, w tenant.Work, r tenant.Re
 	if err != nil {
 		return res, fault.Wrap(fault.KindOf(err), err, "the series' manifest cannot be made")
 	}
-	encoded, err := manifest.Encode(merged)
-	if err != nil {
-		return res, fault.Wrap(fault.Internal, err, "the series' manifest cannot be written")
-	}
 	inManifest := make(map[string]bool, len(merged.Files))
 	for _, mf := range merged.Files {
 		inManifest[mf.SOPInstanceUID] = true
@@ -365,18 +416,38 @@ func (p *Pipeline) archiveSeries(ctx context.Context, w tenant.Work, r tenant.Re
 	var searched search.Row
 	drop := func(u string) bool { return !inManifest[u] || ours[u] }
 	ids := cat.ids()
-	sidecarSum, err := p.putSidecar(ctx, store, metadataKey, cat, g.uid, r, at, puts, drop, ids, &values, &searched)
+	var sidecarSum tenant.SHA256
+	vouch := p.metadataVouch(ctx, store, manifestKey, cat, &sidecarSum)
+	sidecarSum, err = p.putSidecar(ctx, store, metadataKey, cat, g.uid, r, at, puts, drop, ids, &values, &searched, vouch)
+	if errors.Is(err, record.ErrMetadataUnvouched) {
+		p.log.Warn("a series' metadata file on the storage is not the one the archive wrote; the reception's files are held, and the file is left as it is",
+			"reception", r.ID, "storage", r.Storage, "patient", path.Patient, "study", path.Study, "series", path.Series)
+		return res, p.holdWritten(ctx, w, r, puts, tenant.QuarantineStorageRefused, map[string]string{"storage": r.Storage, "fault": tenant.FaultWrongAnswer})
+	}
 	if err != nil {
 		return res, err
 	}
-	p.at("archive.before-manifest")
-	if _, err := store.Put(ctx, manifestKey, bytes.NewReader(encoded)); err != nil {
-		return res, storageError(err, "the series' manifest cannot be written")
+	// The manifest is sealed with the digest of the metadata file just
+	// written, so it is made only now (record.SealManifest), and made again
+	// whenever the metadata file is.
+	putManifest := func(metadata tenant.SHA256) (tenant.SHA256, error) {
+		encoded, err := p.encodeManifest(ctx, merged, metadata)
+		if err != nil {
+			return tenant.SHA256{}, fault.Wrap(fault.Internal, err, "the series' manifest cannot be written")
+		}
+		p.at("archive.before-manifest")
+		if _, err := store.Put(ctx, manifestKey, bytes.NewReader(encoded)); err != nil {
+			return tenant.SHA256{}, storageError(err, "the series' manifest cannot be written")
+		}
+		p.at("archive.after-manifest")
+		return tenant.SHA256(sha256.Sum256(encoded)), nil
 	}
-	p.at("archive.after-manifest")
-	manifestSum := tenant.SHA256(sha256.Sum256(encoded))
+	manifestSum, err := putManifest(sidecarSum)
+	if err != nil {
+		return res, err
+	}
 
-	moved := 0
+	moved, sealed, deviceKept := 0, false, false
 	for start := 0; start < len(puts); start += tenant.MaxSeriesCommit {
 		part := puts[start:min(start+tenant.MaxSeriesCommit, len(puts))]
 		c := tenant.SeriesCommit{
@@ -406,7 +477,10 @@ func (p *Pipeline) archiveSeries(ctx context.Context, w tenant.Work, r tenant.Re
 				return res, p.holdWritten(ctx, w, r, puts, tenant.QuarantineLabelConflict, details)
 			}
 			ids = cat.ids()
-			if sidecarSum, err = p.putSidecar(ctx, store, metadataKey, cat, g.uid, r, at, puts, drop, ids, &values, &searched); err != nil {
+			if sidecarSum, err = p.putSidecar(ctx, store, metadataKey, cat, g.uid, r, at, puts, drop, ids, &values, &searched, vouch); err != nil {
+				return res, err
+			}
+			if manifestSum, err = putManifest(sidecarSum); err != nil {
 				return res, err
 			}
 			start -= tenant.MaxSeriesCommit
@@ -433,6 +507,28 @@ func (p *Pipeline) archiveSeries(ctx context.Context, w tenant.Work, r tenant.Re
 		p.meter.archived(p.cfg.Clock.Now(), int64(len(part)), bytes)
 		p.at("archive.after-commit")
 		res.kept += len(part)
+		if !sealed {
+			// The study's identity is sealed once its files are committed,
+			// never before: a study whose files were all held keeps none.
+			for _, wr := range part {
+				if wr.identity.PatientID != "" {
+					p.keepStudySeal(ctx, r.StudyUID, wr.identity)
+					sealed = true
+					break
+				}
+			}
+		}
+		if !deviceKept {
+			// So is the series' device, for a pixel re-run to match a
+			// template by after the profile removed it from the files.
+			for _, wr := range part {
+				if wr.device != nil {
+					p.keepSeriesDevice(ctx, g.uid, *wr.device)
+					deviceKept = true
+					break
+				}
+			}
+		}
 	}
 	return res, nil
 }
@@ -550,13 +646,19 @@ func (p *Pipeline) LockSeries(storage, manifestKey string) func() {
 // attempt that never committed wrote, and nothing of it is kept, since
 // every line it holds is one the manifest does not list.
 func (p *Pipeline) putSidecar(ctx context.Context, store blob.Store, key string, c seriesCatalog, seriesUID string, r tenant.Reception,
-	at time.Time, puts []written, drop func(string) bool, ids tenant.CatalogIDs, values *tenant.SeriesValues, searched *search.Row) (tenant.SHA256, error) {
+	at time.Time, puts []written, drop func(string) bool, ids tenant.CatalogIDs, values *tenant.SeriesValues, searched *search.Row,
+	vouch func(tenant.SHA256) error) (tenant.SHA256, error) {
 	var old io.Reader
+	var oldSum hash.Hash
 	if c.hasSeries {
 		rc, err := store.Read(ctx, key, 0, -1)
 		switch {
 		case err == nil:
-			old = rc
+			// The file kept is read once, through its digest, and the put is
+			// cut off unless the catalog or the manifest vouches for exactly
+			// the bytes merged (record.VouchMetadata).
+			oldSum = sha256.New()
+			old = io.TeeReader(rc, oldSum)
 			defer func() { _ = rc.Close() }()
 		case fault.KindOf(err) != fault.NotFound:
 			return tenant.SHA256{}, storageError(err, "the series' metadata cannot be read")
@@ -590,6 +692,13 @@ func (p *Pipeline) putSidecar(ctx context.Context, store blob.Store, key string,
 	done := make(chan error, 1)
 	go func() {
 		_, err := sidecar.MergeSeries(pw, old, meta.series, added, drop)
+		if err == nil && old != nil {
+			if _, err = io.Copy(io.Discard, old); err == nil {
+				var got tenant.SHA256
+				oldSum.Sum(got[:0])
+				err = vouch(got)
+			}
+		}
 		_ = pw.CloseWithError(err)
 		done <- err
 	}()
@@ -606,6 +715,34 @@ func (p *Pipeline) putSidecar(ctx context.Context, store blob.Store, key string,
 		return tenant.SHA256{}, storageError(perr, "the series' metadata cannot be written")
 	}
 	return tenant.SHA256(w.SHA256), nil
+}
+
+// metadataVouch returns the check putSidecar makes of the series' metadata
+// file it merges, of the series cat holds, before it replaces it: the file
+// is the one the catalog keeps the digest of, or the manifest at
+// manifestKey on store, read then, under the series' lock, is sealed beside
+// it (record.VouchMetadata), or the file this step put itself (*wrote, once
+// set: a commit tried again after the catalog's ids moved merges it). A
+// pipeline given no keys checks the catalog's digest alone.
+func (p *Pipeline) metadataVouch(ctx context.Context, store blob.Store, manifestKey string, cat seriesCatalog, wrote *tenant.SHA256) func(tenant.SHA256) error {
+	return func(got tenant.SHA256) error {
+		if !wrote.IsZero() && got == *wrote {
+			return nil
+		}
+		var key []byte
+		var m manifest.Manifest
+		if p.cfg.TenantID != "" && p.cfg.Keys != nil {
+			k, err := p.manifestKey.Manifest(ctx, p.store, p.cfg.Keys, p.cfg.TenantID)
+			if err != nil {
+				return err
+			}
+			if m, err = readManifest(ctx, store, manifestKey); err != nil {
+				return err
+			}
+			key = k
+		}
+		return record.VouchMetadata(got, cat.series.SidecarSHA256, m, p.cfg.TenantID, key)
+	}
 }
 
 // sidecarLine returns the sidecar line of the written file wr, read from
@@ -639,7 +776,10 @@ func (p *Pipeline) sidecarLine(ctx context.Context, meta sidecarMeta, wr written
 // original a profile changed. The frames' checksums are read in one pass
 // with the file's own, which must be the one the bytes were put with: a
 // copy that changed since is never given checksums that are not of the
-// bytes archived.
+// bytes archived. A header past the bound is read as its outline
+// (ReadOutline), which gives the frame table and the catalog's values; its
+// line then omits the data set (DICOMJSON refuses an outline), as the line
+// of any header longer than sidecar.MaxDataset does.
 func (p *Pipeline) readLine(ctx context.Context, wr written) (*header.Header, [][]sidecar.Range, []string, error) {
 	f, err := p.openPut(wr)
 	if err != nil {
@@ -651,7 +791,7 @@ func (p *Pipeline) readLine(ctx context.Context, wr written) (*header.Header, []
 		return nil, nil, nil, fault.Wrap(fault.Unavailable, err, "a recorded file cannot be looked at")
 	}
 	size, sum := info.Size(), wr.sum
-	h, err := header.ReadWithin(f, size, p.headerLimit(ctx))
+	h, err := header.ReadOutline(f, size, p.headerLimit(ctx))
 	if err != nil {
 		return nil, nil, nil, fault.Wrap(fault.Internal, err, "a recorded file's header cannot be read")
 	}
@@ -685,12 +825,14 @@ func (p *Pipeline) readLine(ctx context.Context, wr written) (*header.Header, []
 // instance held, those whose instance a scrub marked damaged or missing,
 // each with the id of the finding that marked it: the same SOP Instance UID
 // and received checksum, a copy of what was archived, which is held as one
-// that repairs the instance rather than ignored as a duplicate. It asks the
-// catalog only when the claim answered a same file.
+// that repairs the instance rather than ignored as a duplicate. A file the
+// claim answered as a different file of a marked instance is held as one,
+// never compared with the damaged object (sameAsHeld). It asks the catalog
+// only when the claim answered a same or a different file.
 func (p *Pipeline) repairs(ctx context.Context, files []tenant.ReceivedFile, answers []tenant.Duplicate) (map[string]string, error) {
 	var uids []string
 	for i, d := range answers {
-		if d.Kind == tenant.SameFile {
+		if d.Kind == tenant.SameFile || d.Kind == tenant.DifferentFile {
 			uids = append(uids, files[i].SOPInstanceUID)
 		}
 	}

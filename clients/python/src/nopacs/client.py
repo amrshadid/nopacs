@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The channel to a NoPACs server and the stubs of its services."""
 
 import ipaddress
@@ -37,7 +38,7 @@ from nopacs.v1 import (
     webhook_pb2_grpc,
     worklist_pb2_grpc,
 )
-from nopacs.download import Download, download_series
+from nopacs.download import Download, download, download_series
 from nopacs.errors import Error
 from nopacs.export import HttpTarget, export_rows
 from nopacs.links import make_links
@@ -221,6 +222,11 @@ class Client:
         root_certificates: PEM bytes of the authorities to trust instead of
             grpcio's bundled roots (not the operating system's store), for a
             server with a private certificate.
+        client_certificate: PEM bytes of a TLS client certificate to present, for
+            a key that works only with one (``nopacs key create --client-cert``).
+            Needs client_private_key and tls=True.
+        client_private_key: PEM bytes of that certificate's private key, which
+            never leaves this process: the handshake proves the client holds it.
         timeout: seconds a unary call may take; None for no limit. A server
             stream has no deadline unless you pass timeout= to its call.
         allow_insecure: send the key in clear to a server that is not on this
@@ -242,14 +248,22 @@ class Client:
         root_certificates: Optional[bytes] = None,
         timeout: Optional[float] = 60.0,
         allow_insecure: bool = False,
+        client_certificate: Optional[bytes] = None,
+        client_private_key: Optional[bytes] = None,
     ):
         if key is not None and not key:
             raise ValueError("the key is empty; leave it out (None) for a client that only asks health()")
         if key is not None and not _KEY.fullmatch(key):
             raise ValueError("the key has a character that is not visible ASCII (no spaces or line breaks)")
+        if (client_certificate is None) != (client_private_key is None):
+            raise ValueError("client_certificate and client_private_key are given together")
         if tls:
-            channel = grpc.secure_channel(address, grpc.ssl_channel_credentials(root_certificates))
+            channel = grpc.secure_channel(
+                address, grpc.ssl_channel_credentials(root_certificates, client_private_key, client_certificate)
+            )
         else:
+            if client_certificate is not None:
+                raise ValueError("a client certificate needs tls=True")
             if root_certificates is not None:
                 raise ValueError("root_certificates need tls=True")
             if not allow_insecure and not _is_local(address):
@@ -263,7 +277,7 @@ class Client:
         self._timeout = timeout
         # The plain HTTP routes are reached on demand: a Unix socket address has
         # none, and that must not stop a client that never uses them.
-        self._http_args = (address, key, tls, root_certificates, timeout)
+        self._http_args = (address, key, tls, root_certificates, timeout, client_certificate, client_private_key)
 
         def stub(module, name):
             return _Stub(getattr(module, name)(self._channel), timeout)
@@ -407,6 +421,28 @@ class Client:
         """
         return download_series(
             self, tenant, patient_label, study_label, series_label, directory, timeout=timeout
+        )
+
+    def download(
+        self,
+        tenant: str,
+        patient_label: str,
+        directory,
+        *,
+        study_label: str = "",
+        series_label: str = "",
+        resume: bool = True,
+        timeout: Optional[float] = None,
+    ) -> Download:
+        """Write a patient's, a study's or a series' files under a directory, checked, resuming a cut download.
+
+        See nopacs.download.download: each series goes into
+        ``<directory>/<study>/<series>/`` with its own manifest, and a call made
+        again with the same arguments fetches only what is not yet whole there.
+        """
+        return download(
+            self, tenant, patient_label, directory,
+            study_label=study_label, series_label=series_label, resume=resume, timeout=timeout,
         )
 
     def make_links(

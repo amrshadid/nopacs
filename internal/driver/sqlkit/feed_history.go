@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package sqlkit
 
 // A feed begins a new history outside a rebuild too: the installation's

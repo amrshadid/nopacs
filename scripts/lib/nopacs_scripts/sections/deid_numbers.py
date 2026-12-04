@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The numbers of the proof of de-identification: files per second through
 the archive step of a receiver that de-identifies and of one that archives
 as received, for copies of the same study, and the cost of a pixel rule

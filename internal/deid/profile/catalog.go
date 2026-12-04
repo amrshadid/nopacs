@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package profile
 
 import (
@@ -332,7 +334,9 @@ func shippedBases() []Base {
 			AnnexE("retain-patient-characteristics"),
 			AnnexE("retain-device-identity"),
 			AnnexE("retain-safe-private"),
-		}},
+		},
+			Rules: []*v1.ProfileRule{issuerOfAccessionRule()},
+		},
 	})
 	// The least that leaves a file useful: the cleaning options, every
 	// date reduced to its year, and every element no rule names removed.
@@ -352,10 +356,30 @@ func shippedBases() []Base {
 			Rules: []*v1.ProfileRule{
 				{Name: "dates-to-year", Selector: &v1.ProfileSelector{Kind: &v1.ProfileSelector_Vr{Vr: "DA"}}, Action: &v1.ProfileAction{Kind: &v1.ProfileAction_Generalize{Generalize: &v1.GeneralizeAction{}}}, Reason: "a date the bases leave is reduced to its year"},
 				{Name: "datetimes-to-year", Selector: &v1.ProfileSelector{Kind: &v1.ProfileSelector_Vr{Vr: "DT"}}, Action: &v1.ProfileAction{Kind: &v1.ProfileAction_Generalize{Generalize: &v1.GeneralizeAction{}}}, Reason: "a date and time the bases leave is reduced to its year"},
+				issuerOfAccessionRule(),
 			},
 		},
 	})
 	return out
+}
+
+// issuerOfAccessionRule removes the Issuer of Accession Number Sequence
+// (0008,0051), which PS3.15 Table E.1-1 has no row for, so the Annex E
+// bases keep it: it names the namespace that issued the Accession Number
+// (0008,0050), which the basic profile empties (Z), and every other
+// issuer of an identifier the table names (Issuer of Patient ID, of
+// Admission ID, of the Specimen and Container Identifiers) is removed or
+// emptied there. A site's namespace in it is often the very issuer those
+// rows took out, so the check after finds it again and holds the file:
+// NoPACs' own bases take it out with the identifier it qualifies. The
+// annex-e bases stay exactly the table of their edition.
+func issuerOfAccessionRule() *v1.ProfileRule {
+	return &v1.ProfileRule{
+		Name:     "issuer-of-accession-number",
+		Selector: &v1.ProfileSelector{Kind: &v1.ProfileSelector_Keyword{Keyword: "IssuerOfAccessionNumberSequence"}},
+		Action:   &v1.ProfileAction{Kind: &v1.ProfileAction_Remove{Remove: &v1.RemoveAction{}}},
+		Reason:   "the issuer of the Accession Number, which the basic profile empties; Table E.1-1 has no row for it",
+	}
 }
 
 // Shipped returns the catalog of the bases this binary ships.

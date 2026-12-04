@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tenanttest
 
 import (
@@ -33,6 +35,8 @@ func runSending(t *testing.T, open OpenEvents) {
 		{"PauseSendJob", testPauseSendJob},
 		{"JobList", testJobList},
 		{"JobRun", testJobRun},
+		{"JobAllRefused", testJobAllRefused},
+		{"DeleteKeepsSentTo", testDeleteKeepsSentTo},
 		{"JobSnapshot", testJobSnapshot},
 		{"JobFencing", testJobFencing},
 		{"JobFailuresBounded", testJobFailuresBounded},
@@ -47,6 +51,7 @@ func runSending(t *testing.T, open OpenEvents) {
 		{"JobReleased", testJobReleased},
 		{"JobReleasedAfterItEnded", testJobReleasedAfterItEnded},
 		{"JobOwed", testJobOwed},
+		{"JobRevisions", testJobRevisions},
 		{"Forward", testForward},
 		{"ForwardNothingArchived", testForwardNothingArchived},
 		{"SenderRemovedWhileForwarding", testSenderRemovedWhileForwarding},

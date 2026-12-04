@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -12,6 +14,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/dicomweb"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
+	"github.com/amrshadid/nopacs/internal/receive/header"
 	"github.com/amrshadid/nopacs/internal/receive/sidecar"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -98,8 +101,9 @@ func (none[T]) next(context.Context) (T, bool, error) {
 
 // walk returns the rows of it that keep keeps, after the first offset of
 // them, at most limit, and whether more remain. A search that turns down
-// more than webMaxPassed rows is errTooBroad.
-func walk[T any](ctx context.Context, it iterator[T], keep func(T) (bool, error), offset, limit int) ([]T, bool, error) {
+// more than maxPassed rows (webMaxPassed, or a test's smaller bound) is
+// errTooBroad.
+func walk[T any](ctx context.Context, it iterator[T], keep func(T) (bool, error), offset, limit, maxPassed int) ([]T, bool, error) {
 	var (
 		out             []T
 		skipped, passed int
@@ -115,7 +119,7 @@ func walk[T any](ctx context.Context, it iterator[T], keep func(T) (bool, error)
 		}
 		switch {
 		case !kept:
-			if passed++; passed > webMaxPassed {
+			if passed++; passed > maxPassed {
 				return nil, false, errTooBroad
 			}
 		case skipped < offset:
@@ -126,6 +130,15 @@ func walk[T any](ctx context.Context, it iterator[T], keep func(T) (bool, error)
 			return out, true, nil
 		}
 	}
+}
+
+// passedBound returns the most rows one search passes over: webMaxPassed,
+// or a test's smaller bound.
+func (c *core) passedBound() int {
+	if c.seams.maxPassed > 0 {
+		return c.seams.maxPassed
+	}
+	return webMaxPassed
 }
 
 // pageSize is the size of a page read for a search: what its answer needs,
@@ -162,6 +175,9 @@ type seriesLines struct {
 	// search reads twice: to match it, then to answer it.
 	last string
 	held sidecar.Instance
+	// owner counts what the line's data set takes when it is read from the
+	// instance's file.
+	owner *lines
 }
 
 // lines holds the metadata file a request reads now, and counts the bytes
@@ -197,7 +213,7 @@ func (l *lines) of(ctx context.Context, s tenant.CatalogSeries) (*seriesLines, e
 	if err != nil {
 		return nil, err
 	}
-	l.cur, l.path = &seriesLines{src: src, close: closeSrc, wrap: l.count}, path
+	l.cur, l.path = &seriesLines{src: src, close: closeSrc, wrap: l.count, owner: l}, path
 	return l.cur, nil
 }
 
@@ -263,6 +279,60 @@ func (sl *seriesLines) line(ctx context.Context, uid string) (sidecar.Instance, 
 		return in, err
 	}
 	sl.rd, sl.rc, sl.last, sl.held = rd, rc, uid, in
+	return in, nil
+}
+
+// full returns the line of the instance held with its data set: a line
+// that omitted its data set for its length (sidecar.MaxDataset) has it read
+// from the instance's file, so a search answers and matches such an
+// instance by every attribute it holds, never by its UIDs alone. The data
+// set read is kept with the line, so it is read once for a search that
+// matches and then answers, and counts toward the bound on what the search
+// reads.
+//
+// The header's length is known only once it is read, but the file's stored
+// size bounds it: a file longer than what the search may still read has
+// its header read within that rest, so one header never takes a search past
+// its bound, and a header past the rest ends the search as the bound does.
+// A header past receiver.header-limit refuses the answer with 413
+// (tooLargeToAnswer).
+func (sl *seriesLines) full(ctx context.Context, held tenant.SeriesInstance) (sidecar.Instance, error) {
+	in, err := sl.line(ctx, held.SOPInstanceUID)
+	if err != nil || in.Dataset != nil || !in.DatasetOmitted {
+		return in, err
+	}
+	var within int64
+	if o := sl.owner; o != nil && o.max > 0 {
+		left := o.max - o.read
+		if left <= 0 {
+			return in, errMetadataBudget
+		}
+		if held.Size > left {
+			within = left
+		}
+	}
+	js, err := sl.src.plainDataset(ctx, held, within)
+	var tooLarge *header.TooLargeError
+	switch {
+	case errors.As(err, &tooLarge) && within > 0 && within < sl.src.headerBound():
+		// Cut by the search's rest, not by the header limit.
+		sl.owner.read = sl.owner.max
+		return in, errMetadataBudget
+	case errors.As(err, &tooLarge):
+		return in, tooLargeToAnswer(messageHeaderTooLarge)
+	case err != nil:
+		return in, err
+	}
+	if o := sl.owner; o != nil {
+		o.read += int64(len(js))
+		if o.exceeded() {
+			return in, errMetadataBudget
+		}
+	}
+	in.Dataset = js
+	if sl.last == held.SOPInstanceUID {
+		sl.held = in
+	}
 	return in, nil
 }
 

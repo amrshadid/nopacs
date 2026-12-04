@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -58,11 +60,12 @@ func (s accessService) serveCreateKey(ctx context.Context, req *v1.CreateKeyRequ
 		k.Hash = nil
 		// The grants it holds now, as the first answer listed those it was
 		// made with, so the caller sees the key as it is.
-		held, err := c.access.GrantsOfKeys(ctx, []master.Key{k})
+		held, cut, err := c.access.KeyGrants(ctx, []master.Key{k})
 		if err != nil {
 			return nil, c.failWith(d, nil, facts, err)
 		}
 		m := keyMessage(k)
+		m.GrantsCut = cut[k.ID]
 		for _, g := range held[k.ID] {
 			m.Grants = append(m.Grants, grantMessage(g))
 		}
@@ -205,9 +208,15 @@ func (s accessService) ListKeys(ctx context.Context, req *v1.ListKeysRequest) (*
 		if err := tenantName("tenant", req.GetTenant()); err != nil {
 			return nil, c.fail(d, err)
 		}
+		// A tenant's keys are read through its grants, in the order of
+		// their key ids; a prefix there is not served, and saying so
+		// beats answering every key as though it matched.
+		if req.GetIdPrefix() != "" {
+			return nil, c.fail(d, invalid("id_prefix", "lists every key by the start of its id and is not given with tenant"))
+		}
 		keys, next, err = c.access.ListKeysOnTenant(ctx, d, req.GetTenant(), page)
 	} else {
-		keys, next, err = c.access.ListKeys(ctx, d, page)
+		keys, next, err = c.access.ListKeysByPrefix(ctx, d, req.GetIdPrefix(), page)
 	}
 	if err != nil {
 		return nil, c.toAPI(d, listError(err, page.Cursor))
@@ -217,13 +226,15 @@ func (s accessService) ListKeys(ctx context.Context, req *v1.ListKeysRequest) (*
 	// who may read every grant: a tenant's list holds only what that tenant's
 	// admin may see of a key, and its roles are asked for with ListGrants.
 	var grants map[string][]access.Grant
+	var cut map[string]bool
 	if req.GetTenant() == "" {
-		if grants, err = c.access.GrantsOfKeys(ctx, keys); err != nil {
+		if grants, cut, err = c.access.KeyGrants(ctx, keys); err != nil {
 			return nil, c.toAPI(d, err)
 		}
 	}
 	for _, k := range keys {
 		m := keyMessage(k)
+		m.GrantsCut = cut[k.ID]
 		for _, g := range grants[k.ID] {
 			m.Grants = append(m.Grants, grantMessage(g))
 		}

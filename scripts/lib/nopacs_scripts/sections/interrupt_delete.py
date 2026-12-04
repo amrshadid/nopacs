@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The delete group of the interruption harness (sections/interrupt.py): a
 delete, its purge and its undo killed at each step, the live catalog and a
 rebuild compare from the storages agreeing after each restart; then a backup

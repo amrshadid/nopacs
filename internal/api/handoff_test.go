@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -328,6 +330,7 @@ func testReclaimTenant(t *testing.T) {
 // refuses every change by that key, and the entry that says so still names
 // the key and says the server gave it back.
 func TestAnExportGivesItsTenantBackWhenItsKeyIsRevoked(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	gate := f.handoffs.hold(t)
 	f.handoffs.set(fault.New(fault.Unavailable, "the pipeline did not stop"), nil)
@@ -358,6 +361,7 @@ func TestAnExportGivesItsTenantBackWhenItsKeyIsRevoked(t *testing.T) {
 // precondition naming the export, the tenant stays moved, and the export
 // ends with its summary for a tenant still moved.
 func TestAReclaimIsRefusedWhileAnExportRuns(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	gate := f.handoffs.hold(t)
 	done := make(chan exportedTenant, 1)
@@ -389,6 +393,7 @@ func TestAReclaimIsRefusedWhileAnExportRuns(t *testing.T) {
 // no transfer key, the export fails as a precondition, and the tenant is
 // left ready, not moved again.
 func TestAnExportIsNotHandedOutForATenantNoLongerMoved(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	gate := f.handoffs.hold(t)
 	done := make(chan exportedTenant, 1)

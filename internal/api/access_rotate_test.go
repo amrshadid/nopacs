@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -101,6 +103,7 @@ func testSetKeyRules(t *testing.T) {
 // expiry past the maximum is refused, and a key made with no expiry asked
 // for lives no longer than the maximum.
 func TestCreateKeyRulesAndMaximum(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	ctx := context.Background()
 	admin := f.as(f.instAdmin)
@@ -134,6 +137,7 @@ func TestCreateKeyRulesAndMaximum(t *testing.T) {
 // TestStatusExpiringKeys guards the status of every tenant: it lists the
 // keys about to expire, and nothing for one tenant.
 func TestStatusExpiringKeys(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	ctx := context.Background()
 	res, err := f.as(local).access.CreateKey(ctx, &v1.CreateKeyRequest{Holder: "soon", Expiry: &v1.CreateKeyRequest_ExpireAfter{ExpireAfter: durationpb.New(48 * time.Hour)}})

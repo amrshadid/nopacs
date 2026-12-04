@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The export route and the series download, against a real archive and against stand-ins that cheat."""
 
 import csv
@@ -300,3 +301,57 @@ def test_a_download_refuses_what_does_not_match_and_keeps_nothing(tmp_path, mess
     assert caught.value.code == grpc.StatusCode.DATA_LOSS
     assert list((tmp_path / "out").glob("*")) == []
     assert not (tmp_path / "x").exists()
+
+
+def _series_dirs(root):
+    return sorted(p for p in root.glob("*/*") if p.is_dir())
+
+
+def test_a_study_and_a_patient_download_into_one_folder_per_series(reader, archive, tmp_path):
+    """Each series lands in <study>/<series>/ with its own manifest that sha256sum would accept; a patient holds the same files."""
+    sub, ses, series = first_series_path(reader)
+    result = reader.download(TENANT, sub, tmp_path / "study", study_label=ses)
+    whole = reader.download(TENANT, sub, tmp_path / "patient")
+    on_disk = {hashlib.sha256(f.read_bytes()).hexdigest() for f in archive.stored.rglob("*.dcm")}
+    for run, root in ((result, tmp_path / "study"), (whole, tmp_path / "patient")):
+        assert len(run.files) == 3 and run.resumed == 0
+        assert {f.sha256 for f in run.files} == on_disk
+        dirs = _series_dirs(root)
+        assert sorted(d.name for d in dirs) == sorted(s.label for s in series)
+        assert all(d.parent.name == ses for d in dirs)
+        for d in dirs:
+            listed = dict(line.split("  ", 1)[::-1] for line in (d / MANIFEST_NAME).read_text().splitlines())
+            assert listed and all(hashlib.sha256((d / n).read_bytes()).hexdigest() == h for n, h in listed.items())
+    with pytest.raises(ValueError):
+        reader.download(TENANT, sub, tmp_path / "x", series_label="s")
+
+
+def test_a_cut_download_resumes_with_only_what_is_missing(reader, tmp_path):
+    """A series without its last file and manifest is completed by the same call; a damaged file and what follows it are fetched again, and a full folder fetches nothing."""
+    sub, ses, series = first_series_path(reader)
+    reader.download(TENANT, sub, tmp_path)
+    files = sorted(tmp_path.glob("*/*/*.dcm"), key=lambda p: (p.parent.parent.name, p.parent.name, p.name))
+    assert len(files) == 3
+    before = {p: p.stat().st_mtime_ns for p in files}
+
+    again = reader.download(TENANT, sub, tmp_path)
+    assert again.resumed == 3 and len(again.files) == 3
+    assert {p: p.stat().st_mtime_ns for p in files} == before
+
+    # Cut after the first series: its last file and manifest are gone.
+    files[-1].unlink()
+    (files[-1].parent / MANIFEST_NAME).unlink()
+    again = reader.download(TENANT, sub, tmp_path)
+    assert again.resumed == 2 and len(again.files) == 3
+    assert (files[-1].parent / MANIFEST_NAME).exists() and files[-1].exists()
+    assert files[0].stat().st_mtime_ns == before[files[0]]
+
+    # A damaged file is detected by its checksum, and the run after it is fetched again.
+    original = files[1].read_bytes()
+    files[1].write_bytes(original[:-1] + bytes([original[-1] ^ 1]))
+    again = reader.download(TENANT, sub, tmp_path)
+    assert again.resumed == 1
+    assert files[1].read_bytes() == original
+
+    # resume=False fetches every instance.
+    assert reader.download(TENANT, sub, tmp_path, resume=False).resumed == 0

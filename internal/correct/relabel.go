@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package correct
 
 import (
@@ -274,8 +276,18 @@ func (e *Engine) copySeries(ctx context.Context, c tenant.Correction, st blob.St
 	if err != nil {
 		return fail(errors.Join(errCopy, err))
 	}
-	files := make([]manifest.File, len(m.Files))
-	for i, f := range m.Files {
+	list := m.Files
+	if want.IsZero() {
+		// The primary's series is copied from the catalog's list, and only
+		// from the manifest the catalog names: a manifest changed on the
+		// storage (an instance dropped, an older one put back) would
+		// otherwise be sealed under the new labels as the archive's.
+		if list, err = e.primaryFiles(ctx, st, s.Path, m, snap.Manifest); err != nil {
+			return fail(err)
+		}
+	}
+	files := make([]manifest.File, len(list))
+	for i, f := range list {
 		if err := e.checkStill(ctx, c.ID, progress()); err != nil {
 			return fail(err)
 		}
@@ -300,15 +312,21 @@ func (e *Engine) copySeries(ctx context.Context, c tenant.Correction, st blob.St
 	if err != nil {
 		return fail(err)
 	}
-	if snap.Metadata, snap.MetadataSize, meta, err = copyMetadata(ctx, st, s.Path, s.NewPath, into); err != nil {
+	vouch := func(got tenant.SHA256) error {
+		if err := e.vouchMetadata(ctx, s.Path, m, got); err != nil {
+			return errors.Join(errCopy, err)
+		}
+		return nil
+	}
+	if snap.Metadata, snap.MetadataSize, meta, err = copyMetadata(ctx, st, s.Path, s.NewPath, into, vouch); err != nil {
 		return fail(err)
 	}
 	if err := e.reached(c, "relabel-metadata"); err != nil {
 		return fail(err)
 	}
-	b, err := manifest.Encode(manifest.Manifest{Files: files})
+	b, err := e.sealManifest(ctx, files, meta)
 	if err != nil {
-		return fail(fault.Wrap(fault.Internal, err, "a series' manifest cannot be made"))
+		return fail(err)
 	}
 	if err := e.checkStill(ctx, c.ID, progress()); err != nil {
 		return fail(err)
@@ -321,6 +339,29 @@ func (e *Engine) copySeries(ctx context.Context, c tenant.Correction, st blob.St
 		return fail(err)
 	}
 	return sha256.Sum256(b), snap, meta, n, nil
+}
+
+// primaryFiles returns the files a relabel copies of the series at p on its
+// primary: the catalog's list of the series (heldFiles), once the manifest
+// read, of digest got, is the one the catalog names. Another manifest is
+// errCopy: the relabel is abandoned rather than seal what the storage now
+// says under the new labels.
+func (e *Engine) primaryFiles(ctx context.Context, st blob.Store, p label.Path, read manifest.Manifest, got tenant.SHA256) ([]manifest.File, error) {
+	if sr, ok := e.cfg.Store.(seriesReader); ok {
+		sc, err := sr.CatalogSeries(ctx, p)
+		if err != nil {
+			return nil, err
+		}
+		if sc.ManifestSHA256 != got {
+			return nil, errors.Join(errCopy, fault.New(fault.Precondition,
+				"the series' manifest on the storage is not the one the catalog names; the series is not copied under its new labels"))
+		}
+	}
+	files, err := e.heldFiles(ctx, st, p, read, func(string) bool { return false })
+	if err != nil {
+		return nil, errors.Join(errCopy, err)
+	}
+	return files, nil
 }
 
 // checkStill answers errStopped when the relabel is no longer prepared,
@@ -387,8 +428,11 @@ func (e *Engine) movedInto(_ context.Context, c tenant.Correction) (string, erro
 // the metadata it read and the SHA-256 of the one it wrote. A series with no
 // metadata has none to copy, and answers no digest of a file written.
 // into, when not empty, is the id of the patient a move files the series
-// under, which its header then names.
-func copyMetadata(ctx context.Context, st blob.Store, from, to label.Path, into string) (tenant.SHA256, int64, tenant.SHA256, error) {
+// under, which its header then names. vouch is given the digest of the
+// bytes read before anything is written, and a file it refuses is not
+// copied (vouchMetadata).
+func copyMetadata(ctx context.Context, st blob.Store, from, to label.Path, into string,
+	vouch func(tenant.SHA256) error) (tenant.SHA256, int64, tenant.SHA256, error) {
 	var sum, none tenant.SHA256
 	sk, _ := layout.MetadataKey(from)
 	rc, err := st.Read(ctx, sk, 0, -1)
@@ -438,6 +482,9 @@ func copyMetadata(ctx context.Context, st blob.Store, from, to label.Path, into 
 		return sum, 0, none, fault.Wrap(fault.Unavailable, err, "a series' metadata cannot be read")
 	}
 	h.Sum(sum[:0])
+	if err := vouch(sum); err != nil {
+		return sum, 0, none, err
+	}
 	if w == nil {
 		return sum, counted.n, none, nil
 	}

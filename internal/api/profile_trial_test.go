@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -293,6 +295,7 @@ func testExplainProfile(t *testing.T) {
 // rules: an element twenty own rules and a base's rule match answers the
 // first sixteen others and counts the rest.
 func TestExplanationIsBounded(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	doc := basicDocument()
 	for i := range 20 {
@@ -380,6 +383,7 @@ func hashStudyID() *v1.ProfileDocument {
 // lookup that holds a file whose value has no code makes the verdict
 // undecided, not decided by reading the table.
 func TestTrialUsesNoTenantSecret(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	ct := corpusFile(t, "ct5n-2062.dcm")
 	tenantKeys, err := f.registry.DeidKeys(ctx, "lab1")
@@ -437,6 +441,7 @@ const ctStudyUID = "1.3.6.1.4.1.5962.1.1.0.0.0.1194734704.16302.0.1"
 // de-identification's alone; and a receiver the tenant does not have is
 // not found.
 func TestTrialRunsTheReceiversChecks(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	f.receiving(t)
 	storeVersion(t, f.env, "research", basicDocument())
@@ -516,6 +521,7 @@ func holdSized(t *testing.T, f *placeFixture, tenantName string, size int64) str
 // trial waits briefly and is refused as exhausted, then runs once one
 // ends.
 func TestTrialBounds(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	f.receiving(t)
 	storeVersion(t, f.env, "research", basicDocument())
@@ -549,6 +555,7 @@ func TestTrialBounds(t *testing.T) {
 // and answered with: its kind and its fixed message, never the error it
 // wraps, which a parser may have written a file's value into.
 func TestATrialsErrorCarriesNoCause(t *testing.T) {
+	t.Parallel()
 	wrapped := fault.Wrap(fault.Internal, errors.New("element 00100010 holds "+ctName), "a de-identified file could not be written")
 	got := api.SafeTrial(wrapped)
 	if strings.Contains(got.Error(), ctName) || fault.KindOf(got) != fault.Internal || fault.Message(got) != "a de-identified file could not be written" {

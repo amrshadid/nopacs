@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package secret
 
 import (
@@ -70,6 +72,11 @@ const (
 	// database could test guesses against, while the same request sent
 	// again still gives the same fingerprint.
 	RequestFingerprint
+	// RetrieveStudy derives the HMAC-SHA-256 key (RFC 2104) of the key a
+	// retrieve keeps for each study it asks for (see DerivedKey.StudyMAC):
+	// a key of its own, so a study key is never a delete's confirm token
+	// or any other MAC, whatever the messages have in common.
+	RetrieveStudy
 )
 
 // labels holds each purpose's HKDF info string, in ASCII.
@@ -83,6 +90,7 @@ var labels = map[Purpose]string{ //nolint:gosec // G101: public HKDF info string
 	DownloadLink:       "nopacs/download-link/v1",
 	AuditURL:           "nopacs/audit-url/v1",
 	RequestFingerprint: "nopacs/request-fingerprint/v1",
+	RetrieveStudy:      "nopacs/retrieve-study/v1",
 }
 
 // derivedSize is the length of every derived key: 32 bytes, which is the
@@ -211,6 +219,17 @@ func (d *DerivedKey) need(p Purpose) (*derived, error) {
 // have been derived for ConfirmToken.
 func (d *DerivedKey) MAC(message []byte) ([]byte, error) {
 	dd, err := d.need(ConfirmToken)
+	if err != nil {
+		return nil, err
+	}
+	return hmacSHA256(dd.key, message), nil
+}
+
+// StudyMAC returns the HMAC-SHA-256 (RFC 2104) of message under d, which
+// must have been derived for RetrieveStudy: a key a confirm token's key
+// cannot make or check.
+func (d *DerivedKey) StudyMAC(message []byte) ([]byte, error) {
+	dd, err := d.need(RetrieveStudy)
 	if err != nil {
 		return nil, err
 	}

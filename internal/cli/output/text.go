@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package output
 
 import (
@@ -8,6 +10,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	xterm "github.com/charmbracelet/x/term"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -36,7 +39,14 @@ func Time(ts *timestamppb.Timestamp, loc *time.Location) string {
 	if ts == nil {
 		return "-"
 	}
-	return ts.AsTime().In(loc).Format(TimeLayout)
+	return Moment(ts.AsTime(), loc)
+}
+
+// Moment writes a time as every time a person reads is written: in the given
+// zone with its offset, as TimeLayout says. The one place that decides it, so
+// no command shows a time in another form (--json keeps RFC 3339).
+func Moment(t time.Time, loc *time.Location) string {
+	return t.In(loc).Format(TimeLayout)
 }
 
 // Dash returns s, or "-" when it is empty, so an empty cell is never a gap
@@ -61,16 +71,13 @@ func Value(withheld bool, s string) string {
 	return Dash(s)
 }
 
-// IsTerminal reports whether w is a terminal: a file that is a character
-// device. It is how the command line chooses whether color is allowed; it
-// takes no dependency for it.
+// IsTerminal reports whether w is a terminal, asked of the system with a
+// terminal query: a character device is not enough, since /dev/null is one and
+// nobody reads it. It is how the command line chooses whether color and the
+// lines for a person are allowed.
 func IsTerminal(w io.Writer) bool {
 	f, ok := w.(*os.File)
-	if !ok {
-		return false
-	}
-	fi, err := f.Stat()
-	return err == nil && fi.Mode()&os.ModeCharDevice != 0
+	return ok && xterm.IsTerminal(f.Fd())
 }
 
 // Style says whether text may be given emphasis.

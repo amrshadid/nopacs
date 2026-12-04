@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -24,7 +26,7 @@ func newProfileList(c *ctx, tenant string) (screen, tea.Cmd) {
 			{"Latest", "version " + strconv.Itoa(int(p.GetLatestVersion())) + "; a receiver uses the version it names"},
 			{"Open", "enter lists its versions, where each is in force, and what each does in plain words"},
 			{"Try it", "t runs the latest version on a sample: what it would change, and whether the file would be archived or held; nothing is stored"},
-			{"Change", "e edits its rules into a new version, E opens its document in your editor"},
+			{"Change", "e edits its rules into a new version, tab then edit document opens it in your editor"},
 		})
 	}
 	l.fetch = func(c *ctx, l listScreen, token string) tea.Cmd { return profilesPage(c, l.id, l.gen, token, tenant) }

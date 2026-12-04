@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package registry
 
 import (
@@ -7,6 +9,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/core/naming"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/tenant"
+	"github.com/amrshadid/nopacs/internal/tenantkey"
 )
 
 // namingKeyLength is the length of each of a tenant's secrets (the naming
@@ -15,12 +18,11 @@ import (
 // naming.MinKeyLength.
 const namingKeyLength = naming.MinKeyLength
 
-// SecretContext is what a tenant's secret is sealed under (package secret),
-// which binds it to the tenant's id and to the secret's name: a sealed
-// secret copied into another tenant's database, or under another name, does
-// not open there.
+// SecretContext is what a tenant's secret is sealed under (package secret):
+// tenantkey.SecretContext, the one definition, which a reader outside the
+// server (the trial's pipeline) shares.
 func SecretContext(id string, name tenant.SecretName) string {
-	return "tenant/" + id + "/secret/" + string(name)
+	return tenantkey.SecretContext(id, name)
 }
 
 // errNoSecrets is a tenant whose store keeps no secrets: one opened by a
@@ -37,8 +39,11 @@ var errNoSecrets = fault.New(fault.Internal, "the tenant's database keeps no sec
 // after the migration, so a tenant made before tenants had a secret gets it
 // before anything is made with it, and a tenant made now gets them all
 // before it is ready. A secret the store has is only read. Each is its own
-// key, made apart, so one can be destroyed alone (a data set closed) and
-// none can be worked out from another.
+// key, made apart, so none can be worked out from another, and the naming
+// and date keys can be destroyed alone (a data set closed). The UID key
+// cannot: the tenant's manifests and study identities are sealed with
+// keys derived from it (package tenantkey), and without it no rebuild
+// could verify them, so it goes only with the tenant's data.
 func (r *Registry) ensureSecrets(ctx context.Context, id string, st tenant.Store) error {
 	ks, ok := st.(tenant.Secrets)
 	if !ok {

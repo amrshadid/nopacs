@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package stow
 
 import (
@@ -108,8 +110,8 @@ func TestServeAtAReceiverThatDeidentifiesAnswersNoRetrieveURL(t *testing.T) {
 // TestServeDecidesEachPart guards a request of good and bad parts into a
 // study: a part of another study is refused A900H, one larger than the
 // receiver's largest file A700H (handed to the pipeline, which refuses it
-// for its size and records it), one that is not DICOM counted but not
-// listed, one of another media type the same; the others are stored, and
+// for its size and records it), one that is not DICOM and one of another
+// media type listed with empty UIDs and C000H; the others are stored, and
 // the answer is 202 with both sequences.
 func TestServeDecidesEachPart(t *testing.T) {
 	big := corpus(t, "liver_1frame.dcm")
@@ -125,12 +127,32 @@ func TestServeDecidesEachPart(t *testing.T) {
 	a := readAnswer(t, w.Body.Bytes())
 	oc, oi, _ := uidsOf(t, other)
 	bc, bi, _ := uidsOf(t, big)
-	want := []failedItem{{oc, oi, ReasonDoesNotMatch}, {bc, bi, ReasonOutOfResources}}
-	if len(a.stored) != 1 || len(a.failed) != 2 || a.failed[0] != want[0] || a.failed[1] != want[1] {
+	want := []failedItem{{oc, oi, ReasonDoesNotMatch}, {bc, bi, ReasonOutOfResources}, {"", "", ReasonCannotUnderstand}, {"", "", ReasonCannotUnderstand}}
+	if len(a.stored) != 1 || len(a.failed) != 4 || a.failed[0] != want[0] || a.failed[1] != want[1] || a.failed[2] != want[2] || a.failed[3] != want[3] {
 		t.Fatalf("answer %+v, want failed %+v", a, want)
 	}
 	if got := r.sink.stored(); len(got) != 1 || !bytes.Equal(got[0], good) {
 		t.Errorf("the pipeline kept %d files, want the good one", len(got))
+	}
+}
+
+// TestServeAnswersAnUnreadablePart guards the answer for a request whose
+// only part has no readable UIDs: 409 with a Failed SOP Sequence item
+// holding C000H (never an empty object), a warning header, and a note for
+// the audit entry that names the count and the code.
+func TestServeAnswersAnUnreadablePart(t *testing.T) {
+	r := newRig(t, 1<<20, 1<<24, nil)
+	body, ct := multipartBody(t, dicomParts([]byte("this is not a DICOM file")))
+	w, res := r.serve("", body, ct)
+	a := readAnswer(t, w.Body.Bytes())
+	if w.Code != http.StatusConflict || len(a.failed) != 1 || a.failed[0].reason != ReasonCannotUnderstand {
+		t.Fatalf("answer %d %s", w.Code, w.Body)
+	}
+	if got := w.Header().Get("Warning"); !strings.Contains(got, "without UIDs") {
+		t.Errorf("Warning header %q", got)
+	}
+	if res.Note != "1 refused: 1 with C000H" {
+		t.Errorf("note %q", res.Note)
 	}
 }
 

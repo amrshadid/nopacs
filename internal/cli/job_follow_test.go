@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli_test
 
 import (
@@ -95,5 +97,22 @@ func TestJobShow(t *testing.T) {
 	get := r.run("job", "get", "lab1", "job_1")
 	if show.code != 0 || field(show.stdout, "ID") != "job_1" || show.stdout != get.stdout || get.code != 0 {
 		t.Errorf("job show: %+v\njob get: %+v", show, get)
+	}
+}
+
+// TestJobWatchWritesALineOnlyWhenItChanges guards the lines of a followed
+// job: events that leave its state, counts and reason as they were (a job
+// reaching "queued" again, progress of 0 of 0) add no line, so a person never
+// reads the same line twice.
+func TestJobWatchWritesALineOnlyWhenItChanges(t *testing.T) {
+	r := jobRig(t)
+	r.must("job", "create", "lab1", "--sender", "pacs", "pat-0017")
+	same := &v1.JobCounts{}
+	r.fake.QueueEvent("lab1", jobStep("job_1", v1.JobState_JOB_STATE_QUEUED, same))
+	r.fake.QueueEvent("lab1", jobStep("job_1", v1.JobState_JOB_STATE_QUEUED, same))
+	r.fake.QueueEvent("lab1", jobStep("job_1", v1.JobState_JOB_STATE_DONE, counts(10, 10, 0, 0)))
+	res := r.run("job", "watch", "lab1", "job_1")
+	if res.code != 0 || strings.Count(res.stdout, " queued ") != 1 || field(res.stdout, "State") != "done" {
+		t.Errorf("watch of a job whose events repeat a line: %+v", res)
 	}
 }

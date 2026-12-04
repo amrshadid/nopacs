@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -363,29 +365,17 @@ func archivedSum(in tenant.SeriesInstance) tenant.SHA256 {
 }
 
 // replaceOf returns the replace not abandoned that used the quarantined
-// file id, newest first, and whether there is one.
+// file id, and whether there is one.
 func replaceOf(ctx context.Context, st tenant.Store, id string) (tenant.Correction, bool, error) {
 	cs, err := corrections(st)
 	if err != nil {
 		return tenant.Correction{}, false, err
 	}
-	page := master.Page{Limit: master.MaxPageLimit}
-	for {
-		items, next, err := cs.ListCorrections(ctx, tenant.CorrectionFilter{Kinds: []record.Kind{record.KindReplace}}, page)
-		if err != nil {
-			return tenant.Correction{}, false, err
-		}
-		for _, it := range items {
-			if it.Quarantine == id && it.State != record.StateAbandoned {
-				full, err := cs.Correction(ctx, it.ID)
-				return full, err == nil, err
-			}
-		}
-		if next == "" {
-			return tenant.Correction{}, false, nil
-		}
-		page.Cursor = next
+	made, err := cs.ReplaceOf(ctx, id)
+	if fault.KindOf(err) == fault.NotFound {
+		return tenant.Correction{}, false, nil
 	}
+	return made, err == nil, err
 }
 
 // UndoCorrection undoes a committed delete, or stops a prepared relabel.

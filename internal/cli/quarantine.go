@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 import (
@@ -30,9 +32,9 @@ func (a *app) newQuarantine() *cobra.Command {
 	return group("quarantine", "List and show quarantined files, and release or reject them",
 		`A file the server received and could not archive as it is (not DICOM, a label
 it cannot make, a different file under a SOP Instance UID the tenant holds, a
-storage that refused it, and the other reasons) is held, with a record of why,
-when, from whom and in which reception. It is never archived as it is and never
-discarded on its own: it stays until a person releases it, so it runs through
+storage that refused it, and the other reasons) is kept in quarantine, with a
+record of why, when, from whom and in which reception. It is never archived as
+it is and never discarded on its own: it stays until a person releases it, so it runs through
 the pipeline again, or rejects it, so its bytes are removed and its record
 stays. Every command takes the tenant first. Listing and showing need the
 reader role on the tenant (filtering by a UID, and the header, need operator);
@@ -151,7 +153,7 @@ the audit log as present, not as their value.`,
 			if err != nil {
 				return err
 			}
-			return listOutAs(a, "files", "no files are held", files, more, func() error {
+			return listOutAs(a, "files", "no files are quarantined", files, more, func() error {
 				rows := make([][]string, 0, len(files))
 				for _, f := range files {
 					rows = append(rows, []string{

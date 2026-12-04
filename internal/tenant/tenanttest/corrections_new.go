@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tenanttest
 
 import (
@@ -258,7 +260,8 @@ func testDeleteHoldsItsLabels(e *cenv) {
 // reads earlier than a time recorded, an automatic one paused when the
 // clock jumped past the step since it was trusted, an admin's trusting the
 // clock; and ClearWithdrawn removing the target's quarantined files and
-// blanking its ended receptions.
+// blanking its ended receptions, each path it returns recorded as the
+// delete's (WithdrawnPath).
 func testClockAndPurgeTargets(e *cenv) {
 	e.setupTwo()
 	target := tenant.CorrectionTarget{Patient: "pat-01", Study: "stu-2"}
@@ -329,6 +332,19 @@ func testClockAndPurgeTargets(e *cenv) {
 	if again, err := e.p.ClearWithdrawn(e.ctx, c.ID); err != nil || len(again) != 0 {
 		e.Fatalf("ClearWithdrawn run again answered %q, %v", again, err)
 	}
+	// Each path it returned is recorded as this delete's, even after a run
+	// again returned none, and no other path or correction is.
+	for _, p := range paths {
+		if got, err := e.p.WithdrawnPath(e.ctx, c.ID, p); err != nil || !got {
+			e.Fatalf("WithdrawnPath(%q) = %v, %v; want the path the delete cleared", p, got, err)
+		}
+		if got, err := e.p.WithdrawnPath(e.ctx, "01arz3ndektsv4rrffq69g5faz", p); err != nil || got {
+			e.Fatalf("WithdrawnPath of another correction = %v, %v; want false", got, err)
+		}
+	}
+	if got, err := e.p.WithdrawnPath(e.ctx, c.ID, "quarantine/none"); err != nil || got {
+		e.Fatalf("WithdrawnPath of a path the delete did not clear = %v, %v; want false", got, err)
+	}
 	rs := allPages(e.penv, 1000, func(pg master.Page) ([]tenant.Reception, string, error) {
 		return e.p.ListReceptions(e.ctx, tenant.ReceptionFilter{}, pg)
 	})
@@ -352,7 +368,8 @@ func testClockAndPurgeTargets(e *cenv) {
 // the tenant holds in the same study and series; the instance's next
 // revision at its revision key in use at the publish, the old revision
 // kept as superseded, the series' manifest given, the file released; the
-// same file asked again answers the replace; ResolveInstances answers both
+// same file asked again answers the replace, and ReplaceOf finds it by the
+// file; ResolveInstances answers both
 // revisions; its purge marks the old revision's bytes gone.
 func testReplace(e *cenv) {
 	a, _ := e.setupTwo()
@@ -377,6 +394,12 @@ func testReplace(e *cenv) {
 	if again, made, err := prep(501); err != nil || made || again.ID != c.ID {
 		e.Fatalf("the same file replaced again answers %+v, %v, %v", again, made, err)
 	}
+	// The replace is found by its file, in one read.
+	if of, err := e.p.ReplaceOf(e.ctx, q.ID); err != nil || of.ID != c.ID || of.Kind != record.KindReplace || len(of.SentTo) != 0 {
+		e.Fatalf("ReplaceOf(%s) = %+v, %v; want %s", q.ID, of, err, c.ID)
+	}
+	_, err = e.p.ReplaceOf(e.ctx, e.id("q"))
+	e.wantKind("ReplaceOf a file no replace used", err, fault.NotFound)
 	before := e.totals()
 	// The new revision was archived as received, as the one it replaces.
 	_, err = e.p.CommitCorrection(e.ctx, tenant.CorrectionCommit{ID: c.ID, Now: at(600), Grace: grace,

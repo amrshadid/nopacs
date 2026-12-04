@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tenant
 
 import (
@@ -83,13 +85,16 @@ func (s Storage) validateReplica() error {
 	return nil
 }
 
+// DefaultStorageTier is the tier of a storage that names none.
+const DefaultStorageTier = TierOnline
+
 // normalizeTier returns s with its tier in the one form a store keeps (the
 // empty tier as TierOnline) and its recall fields zero unless it is of the
 // archive tier: the contract ignores them, and answers them zero, for an
 // online storage.
 func (s Storage) normalizeTier() Storage {
 	if s.Tier == "" {
-		s.Tier = TierOnline
+		s.Tier = DefaultStorageTier
 	}
 	if s.Tier != TierArchive {
 		s.S3.RecallDays, s.S3.RecallSpeed = 0, ""

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package sqlkit
 
 import (
@@ -190,8 +192,50 @@ func (k Sending) Correction(ctx context.Context, id string) (tenant.Correction, 
 	err := k.Host.Read(ctx, "the correction cannot be read", func(tx SendingTx) error {
 		var err error
 		out, err = k.correctionIn(ctx, tx, id, "")
+		if err != nil {
+			return err
+		}
+		out.SentTo, err = correctionSentTo(ctx, tx, id)
 		return err
 	})
+	return out, err
+}
+
+// ReplaceOf implements tenant.Corrections.
+func (k Sending) ReplaceOf(ctx context.Context, quarantineID string) (tenant.Correction, error) {
+	if err := master.ValidateID("quarantined file id", quarantineID); err != nil {
+		return tenant.Correction{}, err
+	}
+	var out tenant.Correction
+	err := k.Host.Read(ctx, "the replace of the quarantined file cannot be read", func(tx SendingTx) error {
+		var id string
+		found, err := tx.QueryRow(ctx, `SELECT id FROM corrections WHERE quarantine_id = ? AND kind = ? AND state <> ?
+			ORDER BY id DESC LIMIT 1`, []any{quarantineID, string(corr.KindReplace), string(corr.StateAbandoned)}, &id)
+		if err != nil {
+			return err
+		}
+		if !found {
+			return notFound("no replace used the quarantined file")
+		}
+		out, err = k.correctionIn(ctx, tx, id, "")
+		return err
+	})
+	return out, err
+}
+
+// correctionSentTo reads the senders a delete's data was sent to when it was
+// prepared, by sender's name.
+func correctionSentTo(ctx context.Context, tx SendingTx, id string) ([]tenant.PeerCopy, error) {
+	var out []tenant.PeerCopy
+	err := tx.Query(ctx, `SELECT sender, instances, last_send FROM correction_sent_to WHERE correction_id = ? ORDER BY sender`, []any{id},
+		func(r Row) error {
+			var pc tenant.PeerCopy
+			var at DBTime
+			err := r.Scan(&pc.Sender, &pc.Instances, &at)
+			pc.LastSend = at.T
+			out = append(out, pc)
+			return err
+		})
 	return out, err
 }
 
@@ -213,11 +257,11 @@ func (k Sending) CorrectionSeries(ctx context.Context, id string) ([]tenant.Corr
 func correctionSeriesIn(ctx context.Context, tx SendingTx, id string) ([]tenant.CorrectionSeries, error) {
 	var out []tenant.CorrectionSeries
 	err := tx.Query(ctx, `SELECT storage, patient_label, study_label, series_label, new_patient, new_study, new_series, study_uid,
-		series_uid, instances, bytes FROM correction_series WHERE correction_id = ? ORDER BY storage, series_uid`, []any{id},
+		series_uid, instances, bytes, purge_versions FROM correction_series WHERE correction_id = ? ORDER BY storage, series_uid`, []any{id},
 		func(r Row) error {
 			var s tenant.CorrectionSeries
 			err := r.Scan(&s.Storage, &s.Path.Patient, &s.Path.Study, &s.Path.Series, &s.NewPath.Patient, &s.NewPath.Study,
-				&s.NewPath.Series, &s.StudyUID, &s.SeriesUID, &s.Instances, &s.Bytes)
+				&s.NewPath.Series, &s.StudyUID, &s.SeriesUID, &s.Instances, &s.Bytes, &s.PurgeVersions)
 			out = append(out, s)
 			return err
 		})
@@ -415,32 +459,42 @@ func checkEditOverlap(ctx context.Context, tx SendingTx, path label.Path, except
 
 // overlapIn is checkOverlap, leaving out committed moves when movesAllowed.
 func overlapIn(ctx context.Context, tx SendingTx, path label.Path, except string, movesAllowed bool) error {
-	busy := false
+	ids, err := overlapping(ctx, tx, path, except, movesAllowed)
+	if err != nil {
+		return err
+	}
+	if len(ids) > 0 {
+		return tenant.OverlapError(ids...)
+	}
+	return nil
+}
+
+// overlapping returns the ids, in order, of the corrections not ended that
+// cover any series of path (checkOverlap), leaving out committed moves when
+// movesAllowed.
+func overlapping(ctx context.Context, tx SendingTx, path label.Path, except string, movesAllowed bool) ([]string, error) {
+	var ids []string
 	folded := label.Fold(path.Patient)
-	q := `SELECT cs.patient_label, cs.study_label, cs.series_label, cs.new_patient, cs.new_study, cs.new_series
+	q := `SELECT c.id, cs.patient_label, cs.study_label, cs.series_label, cs.new_patient, cs.new_study, cs.new_series
 		FROM correction_series AS cs JOIN corrections AS c ON c.id = cs.correction_id
 		WHERE (c.state IN ('prepared', 'committed', 'purging') OR c.kind = 'edit' AND c.state = 'undone' AND NOT c.swept) AND c.id <> ?
 		AND (lower(cs.patient_label) = ? OR lower(cs.new_patient) = ?)`
 	if movesAllowed {
 		q += ` AND NOT (c.kind = 'move' AND c.state = 'committed')`
 	}
+	q += ` ORDER BY c.id`
 	err := tx.Query(ctx, q, []any{except, folded, folded}, func(r Row) error {
+		var id string
 		var old, nw label.Path
-		if err := r.Scan(&old.Patient, &old.Study, &old.Series, &nw.Patient, &nw.Study, &nw.Series); err != nil {
+		if err := r.Scan(&id, &old.Patient, &old.Study, &old.Series, &nw.Patient, &nw.Study, &nw.Series); err != nil {
 			return err
 		}
-		if overlaps(path, old) || overlaps(path, nw) {
-			busy = true
+		if (overlaps(path, old) || overlaps(path, nw)) && (len(ids) == 0 || ids[len(ids)-1] != id) {
+			ids = append(ids, id)
 		}
 		return nil
 	})
-	if err != nil {
-		return err
-	}
-	if busy {
-		return tenant.OverlapError()
-	}
-	return nil
+	return ids, err
 }
 
 // rebuildNotEnded selects a rebuild job of either mode not ended, the

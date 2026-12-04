@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -18,6 +20,7 @@ import (
 // reception archives it, cleaned by the template. The trial reads the
 // tenant's templates and stores nothing.
 func TestTrialJudgesATemplateRuleByTheTenantsTemplates(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	file := corpusFile(t, testkit.PixelTemplateImage)
 	doc := unsaved(testkit.PixelTemplateProfile())
@@ -55,6 +58,7 @@ func TestTrialJudgesATemplateRuleByTheTenantsTemplates(t *testing.T) {
 // candidate CreatePixelTemplates
 // would refuse is refused by its position; nothing is stored.
 func TestTrialTriesCandidateTemplates(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	file := corpusFile(t, testkit.PixelTemplateImage)
 	doc := unsaved(testkit.PixelTemplateProfile())

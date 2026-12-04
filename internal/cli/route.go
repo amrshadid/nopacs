@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 import (
@@ -118,7 +120,11 @@ file's.`,
 			if err != nil {
 				return err
 			}
-			return a.ruleSetOut(res.GetRuleSet())
+			if err := a.ruleSetOut(res.GetRuleSet()); err != nil {
+				return err
+			}
+			a.next(nextAfterRoute(args[0], args[1], res.GetRuleSet()))
+			return nil
 		}),
 	}
 	cmd.Flags().BoolVar(&force, "force", false, "with --activate, run a profile version that was not tried or whose trial held files; needs --force-reason")

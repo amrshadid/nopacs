@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli_test
 
 import (
@@ -287,10 +289,10 @@ func TestKeyCommands(t *testing.T) {
 	}
 
 	expect(t, r.run("key", "list"), 0,
-		"ID            HOLDER          STATUS  ROLES  CREATED                     EXPIRES                     LAST USED\n"+
-			"k00000000001  ci              active  -      2026-11-17 15:00:00 +03:00  2027-02-15 15:00:00 +03:00  never\n"+
-			"k00000000002  nightly export  active  -      2026-11-17 15:00:00 +03:00  2026-12-17 15:00:00 +03:00  never\n"+
-			"k00000000003  svc             active  -      2026-11-17 15:00:00 +03:00  never                       never\n", "")
+		"ID            HOLDER          MASKED  STATUS  ROLES  CREATED                     EXPIRES                     LAST USED\n"+
+			"k00000000001  ci              -       active  -      2026-11-17 15:00:00 +03:00  2027-02-15 15:00:00 +03:00  never\n"+
+			"k00000000002  nightly export  -       active  -      2026-11-17 15:00:00 +03:00  2026-12-17 15:00:00 +03:00  never\n"+
+			"k00000000003  svc             -       active  -      2026-11-17 15:00:00 +03:00  never                       never\n", "")
 	// Extending moves the end of a key that expires, by a length of time or to a
 	// date, and refuses one that never expires and an end that is not later.
 	expect(t, r.run("key", "extend", "k00000000002", "--by", "10d"), 0,
@@ -437,7 +439,7 @@ func TestGrantCommands(t *testing.T) {
 	res := r.run("grant", "set", "k00000000001", "--role", "writer", "--installation")
 	expect(t, res, 2, "", "nopacs: grant set: the writer role is not given on the installation (request id req-000013)\n")
 	res = r.run("grant", "set", "knosuchkey01", "--role", "reader", "--tenant", "lab1")
-	expect(t, res, 4, "", "nopacs: grant set: no key with id \"knosuchkey01\" (request id req-000014)\n")
+	expect(t, res, 4, "", "nopacs: grant set: no key with id \"knosuchkey01\" (request id req-000014)\nnopacs: find the id with: nopacs key list\n")
 	r.must("key", "revoke", "k00000000001", "--yes")
 	res = r.run("grant", "set", "k00000000001", "--role", "reader", "--tenant", "lab1")
 	expect(t, res, 5, "", "nopacs: grant set: the key is revoked (request id req-000016)\n")
@@ -501,6 +503,7 @@ func TestSettingCommands(t *testing.T) {
 			"access.tenant-networks                           built-in default\n"+
 			"access.trusted-proxies                           built-in default\n"+
 			"api.cors-origins                                 built-in default\n"+
+			"audit.reads                     counted          built-in default\n"+
 			"audit.retention                 0                built-in default\n"+
 			"audit.seal-interval             10m              built-in default\n"+
 			"backup.max-duration             6h               built-in default\n"+
@@ -561,6 +564,7 @@ func TestSettingCommands(t *testing.T) {
 			"sender.destinations                              built-in default\n"+
 			"sender.max-associations         32               built-in default\n"+
 			"sender.tenant-max-associations  8                built-in default\n"+
+			"server.public-url                                built-in default\n"+
 			"storage.directory-roots                          built-in default\n"+
 			"storage.reserve                 10%,10GiB        built-in default\n"+
 			"storage.s3-endpoints                             built-in default\n"+
@@ -583,7 +587,7 @@ func TestSettingCommands(t *testing.T) {
 		t.Errorf("get --json: %v", doc)
 	}
 	document(t, r.run("setting", "set", "key.default-lifetime", "30d", "--json"))
-	if ss := document(t, r.run("setting", "list", "--json"))["settings"].([]any); len(ss) != 80 {
+	if ss := document(t, r.run("setting", "list", "--json"))["settings"].([]any); len(ss) != 82 {
 		t.Errorf("list --json: %v", ss)
 	}
 	document(t, r.run("setting", "unset", "test.retention", "--tenant", "lab1", "--json"))
@@ -668,7 +672,7 @@ func TestAuditCommands(t *testing.T) {
 			t.Errorf("%s: %+v, want exit 2 and one line", name, res)
 		}
 	}
-	expect(t, r.run("audit", "list", "--tenant", "nope"), 4, "", fmt.Sprintf("nopacs: audit list: no tenant named \"nope\" (request id req-%06d)\n", r.fake.Requests()))
+	expect(t, r.run("audit", "list", "--tenant", "nope"), 4, "", fmt.Sprintf("nopacs: audit list: no tenant named \"nope\" (request id req-%06d)\nnopacs: the tenants are listed by: nopacs tenant list\n", r.fake.Requests()))
 }
 
 // TestKeyShowSaysWhatTheKeyMayDo guards "key show": the roles the key holds

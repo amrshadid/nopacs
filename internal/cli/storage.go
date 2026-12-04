@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 import (
@@ -68,7 +70,7 @@ func (f *storageFlags) add(cmd *cobra.Command, forSet bool) {
 		_ = cmd.MarkFlagRequired("type")
 		_ = cmd.RegisterFlagCompletionFunc("type", cobra.FixedCompletions(storageTypes, cobra.ShellCompDirectiveNoFileComp))
 	}
-	fl.StringVar(&f.root, "root", "", "dir: the name of the root, as the setting storage.directory-roots names it")
+	fl.StringVar(&f.root, "root", "", "dir: the name of the root, the NAME of a NAME=/path line of the setting storage.directory-roots")
 	fl.StringVar(&f.path, "path", "", "dir: the directory below the tenant's directory in the root, segments joined by \"/\"; empty for the tenant's directory itself")
 	fl.StringVar(&f.endpoint, "endpoint", "", "s3: the store's base URL, one the setting storage.s3-endpoints lists")
 	fl.StringVar(&f.region, "region", "", "s3: the region the bucket is in, such as eu-central-1")
@@ -234,7 +236,7 @@ func (a *app) newStorageCreate() *cobra.Command {
 	var existsOk bool
 	var f storageFlags
 	cmd := &cobra.Command{
-		Use:     "create <tenant> <name> --type dir --root ROOT [--path PATH] | --type s3 --endpoint URL --region R --bucket B --access-key-id ID (--credential-env VAR | --credential-file PATH)",
+		Use:     "create <tenant> <name> --type dir --root NAME [--path PATH] | --type s3 --endpoint URL --region R --bucket B --access-key-id ID (--credential-env VAR | --credential-file PATH)",
 		Aliases: []string{"add"},
 		Short:   "Create a storage in a tenant",
 		Long: `Create a storage in a tenant. A directory storage is a directory below a root the
@@ -333,7 +335,17 @@ written to and how much room it has.`,
 			if f.testOnly {
 				return a.storageTestOnlyOut(res, res.GetStorage(), res.GetTest(), args[0])
 			}
-			return messageOut(a, res, func(w io.Writer) error { return a.storageDetails(w, res.GetStorage()) })
+			if err := messageOut(a, res, func(w io.Writer) error { return a.storageDetails(w, res.GetStorage()) }); err != nil {
+				return err
+			}
+			var names []string
+			if rs, ok := listedReceivers(ctx, c, cmd, args[0]); ok {
+				for _, r := range rs {
+					names = append(names, r.GetName())
+				}
+			}
+			a.next(nextAfterStorage(args[0], res.GetStorage(), names))
+			return nil
 		}),
 	}
 	f.add(cmd, false)
@@ -361,7 +373,7 @@ func olderVersionsText(s *v1.S3Storage) string {
 
 // storageDetails writes one storage as labeled lines. A secret is never one
 // of them: the server answers only whether one is held.
-func (a *app) storageDetails(w io.Writer, st *v1.Storage) error {
+func (a *app) storageDetails(w io.Writer, st *v1.Storage, extra ...output.Pair) error {
 	pairs := []output.Pair{
 		{Label: "Name", Value: st.GetName()},
 		{Label: "Type", Value: output.StorageType(st)},
@@ -404,7 +416,7 @@ func (a *app) storageDetails(w io.Writer, st *v1.Storage) error {
 		output.Pair{Label: "Created", Value: a.when(st.GetCreateTime())},
 		output.Pair{Label: "Updated", Value: a.when(st.GetUpdateTime())})
 	pairs = append(pairs, a.verboseOnly("Etag", st.GetEtag())...)
-	return output.Details(w, a.style(), pairs)
+	return output.Details(w, a.style(), append(pairs, extra...))
 }
 
 // declaredText words a directory's own statement about encryption at rest.
@@ -485,7 +497,11 @@ key is held, never the key.`,
 			if err != nil {
 				return err
 			}
-			return messageOut(a, res, func(w io.Writer) error { return a.storageDetails(w, res.GetStorage()) })
+			var used []output.Pair
+			if !a.opts.json {
+				used = storageUsedBy(ctx, c, cmd, args[0], args[1])
+			}
+			return messageOut(a, res, func(w io.Writer) error { return a.storageDetails(w, res.GetStorage(), used...) })
 		}),
 	}
 }
@@ -643,6 +659,14 @@ otherwise, nothing sent). --dry-run says what it would do and sends nothing.`,
   nopacs storage delete lab1 old --yes`,
 		Args: exactArgs(2),
 		RunE: a.run(func(ctx context.Context, cmd *cobra.Command, args []string) error {
+			// Only where a person decides (a dry run, or a question on a
+			// terminal) is the receivers' list read; a script with no --yes is
+			// refused offline, as every removal is.
+			if !cf.yes && (cf.dryRun || (a.env.Stdin != nil && a.terminal())) {
+				if err := a.storageBlocked(ctx, cmd, args[0], args[1], cf.dryRun); err != nil {
+					return err
+				}
+			}
 			if ok, err := a.gate(cf, "the name of storage", args[1], "removed",
 				fmt.Sprintf("remove the configuration of storage %q of tenant %q; no file is deleted", output.Clean(args[1]), output.Clean(args[0]))); !ok {
 				return err
@@ -705,4 +729,43 @@ one is skipped, except the removal.`,
 			return nil
 		}),
 	}
+}
+
+// storageBlocked refuses, before anything is asked or sent, the removal of a
+// storage a receiver of the tenant archives to: the server refuses it (exit 5),
+// and the preview is where a person decides, so it names what blocks. For a
+// dry run it first says what the removal would do. A receiver list the key may
+// not read leaves the server to decide.
+func (a *app) storageBlocked(ctx context.Context, cmd *cobra.Command, tenant, name string, dryRun bool) error {
+	c, closeClient, err := a.open(cmd)
+	if err != nil {
+		return err
+	}
+	defer closeClient()
+	receivers, ok := listedReceivers(ctx, c, cmd, tenant)
+	if !ok {
+		return nil
+	}
+	var by []string
+	for _, r := range receivers {
+		if r.GetStorage() == name {
+			by = append(by, r.GetName())
+		}
+	}
+	if len(by) == 0 {
+		return nil
+	}
+	kind, verb := "receiver", "archives"
+	if len(by) > 1 {
+		kind, verb = "receivers", "archive"
+	}
+	blocked := fault.New(fault.Precondition, fmt.Sprintf("nothing was removed: blocked by %s %s, which %s to storage %s; point it elsewhere first (nopacs receiver update %s %s --storage OTHER)",
+		kind, output.Clean(strings.Join(by, ", ")), verb, output.Clean(name), word(tenant), word(by[0])))
+	if dryRun {
+		_ = a.write(func(w io.Writer) error {
+			_, err := fmt.Fprintf(w, "dry run: this would remove the configuration of storage %q of tenant %q; no file is deleted\nBlocked by: receiver %s archives to it\n", output.Clean(name), output.Clean(tenant), output.Clean(strings.Join(by, ", ")))
+			return err
+		})
+	}
+	return blocked
 }

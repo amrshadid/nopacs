@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -23,8 +25,10 @@ func TestQuarantineDecideAllShown(t *testing.T) {
 		}
 	})
 	r.key("enter", "enter", "h")
-	r.expect("Quarantine of t000", "q1", "q2", "D decide all shown")
-	r.key("D")
+	r.expect("Quarantine of t000", "q1", "q2")
+	r.key("tab")
+	r.expect("decide all shown")
+	r.key("esc", "D")
 	r.expect("Decide every held file of t000", "decides nothing until you confirm")
 	r.key("enter", "enter")
 	if r.calls("DecideQuarantinedFiles") != 1 {

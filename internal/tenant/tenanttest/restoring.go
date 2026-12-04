@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tenanttest
 
 import (
@@ -21,6 +23,7 @@ func runRestoring(t *testing.T, open OpenEvents, scratch Scratch) {
 		{"QuarantineLostButKept", testQuarantineLostButKept},
 		{"EarlierPatientLabels", testEarlierPatientLabels},
 		{"EndRebuilds", testEndRebuilds},
+		{"AdoptedKeepsCatalogIDs", testAdoptedKeepsCatalogIDs},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -91,6 +94,30 @@ func (e *xenv) adoptRecord(rec record.Correction, s int) {
 	rec.Created, rec.CommittedAt, rec.PurgeAfter = at(s), at(s+1), at(s+1).Add(grace)
 	_, err := e.rs.AdoptCorrection(e.ctx, rec, "store", at(s+2))
 	e.ok("AdoptCorrection", err)
+}
+
+// testAdoptedKeepsCatalogIDs guards AdoptCorrection on a record with no
+// row: the row it writes names the target's and destination's stable ids
+// the record carries under its MAC, so the correction's later events name
+// them; a record that carries none leaves them empty.
+func testAdoptedKeepsCatalogIDs(e *xenv) {
+	series := []record.Series{{Patient: "pat-a", Study: "stu-1", Series: "ser-1", StudyUID: uidOf(1, 700), SeriesUID: uidOf(2, 700)}}
+	ids := record.CatalogIDs{Patient: "pat_aaaaaaaaaaaaaaaa", Study: "stu_bbbbbbbbbbbbbbbb", Series: "ser_cccccccccccccccc"}
+	moved := e.newID(10)
+	e.adoptRecord(record.Correction{ID: moved, Kind: record.KindMove, Series: series, TargetIDs: &ids, ToID: "pat_dddddddddddddddd",
+		Move: &record.Move{Level: record.LevelStudy, From: "pat-a", To: "pat-b"}}, 10)
+	c, err := e.p.Correction(e.ctx, moved)
+	e.ok("Correction", err)
+	if c.TargetIDs.Patient != ids.Patient || c.TargetIDs.Study != ids.Study || c.TargetIDs.Series != ids.Series || c.ToID != "pat_dddddddddddddddd" {
+		e.Fatalf("an adopted move names ids %+v to %q, want the record's %+v to pat_dddddddddddddddd", c.TargetIDs, c.ToID, ids)
+	}
+	bare := e.newID(20)
+	e.adoptRecord(record.Correction{ID: bare, Kind: record.KindDelete, Level: record.LevelSeries, Series: series}, 20)
+	c, err = e.p.Correction(e.ctx, bare)
+	e.ok("Correction", err)
+	if !c.TargetIDs.IsZero() || c.ToID != "" {
+		e.Fatalf("an adopted record with no ids names %+v to %q, want none", c.TargetIDs, c.ToID)
+	}
 }
 
 // testEarlierPatientLabels guards HoldEarlierPatientLabels: a patient's

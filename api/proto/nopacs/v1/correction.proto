@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 syntax = "proto3";
 
 // Package nopacs.v1: what holds for the whole package (callers, roles, error
@@ -1066,6 +1068,13 @@ message DeletePreview {
   // tenant, a scrub). They start and end without changing the confirm
   // token; jobs and jobs_not_listed name those whose target holds it.
   int64 tenant_jobs = 15;
+
+  // The ids of the corrections not ended (prepared, committed and not yet
+  // purged, or an undone edit not yet swept) that cover any of it, ordered
+  // by id. The delete is refused while any is listed (precondition): an
+  // admin purges a committed one at once with PurgeCorrection, or the
+  // grace period ends. Not part of the confirm token.
+  repeated string blocked_by_corrections = 16;
 }
 
 // Correction is one recorded change to archived data, and how far it got.
@@ -1910,6 +1919,13 @@ enum ScrubFindingKind {
   // A series' manifest is missing, cannot be read, or its SHA-256 is not
   // the one the catalog holds.
   SCRUB_FINDING_KIND_MANIFEST_DAMAGED = 5;
+
+  // A correction record on the storage whose correction the tenant's
+  // database holds no row of carries no MAC, or one that does not verify
+  // under the installation key for the tenant: it was not written by this
+  // installation, or was changed since, and explains nothing. The finding
+  // names the record by its key; it says nothing of why it does not verify.
+  SCRUB_FINDING_KIND_RECORD_UNAUTHENTICATED = 6;
 }
 
 // ScrubFinding is one difference a scrub found and believed, after reading

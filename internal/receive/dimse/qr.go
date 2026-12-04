@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package dimse
 
 import (
@@ -115,11 +117,25 @@ func (l *Listener) narrow(_ context.Context, req *network.AssociationRequest) []
 	if d.Admits(req.CallingAE, addr) {
 		out = union(out, abstractSyntaxes(d.SOPClasses))
 	}
+	// A caller admitted for another service whose title a rule of a block
+	// names, from where that rule does not admit it, is a viewer or a
+	// modality whose Query/Retrieve or worklist rule does not reach it: the
+	// block's classes are left out, so it would see only "no presentation
+	// context", and the receiver's record of refused callers names it.
+	refused := func(service tenant.RefusedService) {
+		c := tenant.GroupCaller{CallingAETitle: req.CallingAE, CalledAETitle: req.CalledAE}
+		if addr.IsValid() {
+			c.Address = addr.String()
+		}
+		l.cfg.Refused(service, c)
+	}
 	if q != nil && q.Admits(req.CallingAE, addr, leafSHA256(req.VerifiedChains)) {
 		out = union(out, qrClasses(q))
 		if q.Get {
 			out = union(out, network.AllStorageSOPClassUIDs())
 		}
+	} else if q != nil && namesTitle(q.Callers, req.CallingAE) {
+		refused(tenant.RefusedQueryRetrieve)
 	}
 	// The Storage Commitment Push Model only to the callers its block lists
 	// (commitment.go).
@@ -130,6 +146,8 @@ func (l *Listener) narrow(_ context.Context, req *network.AssociationRequest) []
 	// (worklist.go).
 	if _, ok := d.Worklist.Admits(req.CallingAE, addr, leafSHA256(req.VerifiedChains)); ok {
 		out = union(out, worklistClasses(d.Worklist))
+	} else if refusedService(tenant.DIMSEReceiver{Worklist: d.Worklist}, req.CallingAE) == tenant.RefusedWorklist {
+		refused(tenant.RefusedWorklist)
 	}
 	return out
 }

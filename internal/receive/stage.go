@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package receive
 
 import (
@@ -9,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/amrshadid/nopacs/internal/core/label"
+	"github.com/amrshadid/nopacs/internal/core/naming"
 	"github.com/amrshadid/nopacs/internal/deid/check"
 	"github.com/amrshadid/nopacs/internal/deid/engine"
 	"github.com/amrshadid/nopacs/internal/deid/profile"
@@ -152,6 +155,8 @@ func sumAt(r io.ReaderAt, size int64) (tenant.SHA256, int64, error) {
 //     (deid_failed, with the engine's fixed cause, pixels_too_large among
 //     them; burned_in_risk for an image at risk no pixel rule matches; or
 //     profile_refused for a rule whose action is quarantine).
+//     A Patient ID the profile emptied, removed or replaced by a dummy is
+//     the study's patient label (labelPatientID).
 //  2. The de-identified data set must hold the keyed remapping of the
 //     received UIDs, which its rows hold; one that does not is held
 //     (uid_not_remapped).
@@ -182,9 +187,10 @@ func (p *Pipeline) deidentify(ctx context.Context, r tenant.Reception, rcv tenan
 	if p.cfg.Check == nil {
 		return wr, nil, errNoCheck
 	}
-	// The file's own patient must be its study's: the engine keys its
-	// date shift and hashed Patient ID by the file's own identity.
-	reason, details, err := p.patientAgrees(ctx, rcv, path, wr.f, h)
+	// The file's patient must be its study's: the engine keys its date
+	// shift and hashed Patient ID by the identity studyIdentity proves is
+	// the study's patient's.
+	ident, reason, details, err := p.studyIdentity(ctx, r, rcv, path, wr.f, h)
 	if err != nil {
 		return wr, nil, err
 	}
@@ -209,7 +215,7 @@ func (p *Pipeline) deidentify(ctx context.Context, r tenant.Reception, rcv tenan
 	rec, err := en.ApplyImage(ctx, ds, withIdentity(engine.Reception{
 		Receiver: r.Receiver, CallingAETitle: wr.f.Caller.CallingAETitle, CalledAETitle: wr.f.Caller.CalledAETitle,
 		CharacterSet: h.CharacterSet(),
-	}, h, rcv.Namespace), image(h, in, source, p.pixelLimit(ctx)))
+	}, ident, rcv.Namespace), image(h, in, source, p.pixelLimit(ctx)))
 	var failure *engine.Failure
 	if errors.As(err, &failure) {
 		return hold(engineHold(failure))
@@ -220,6 +226,7 @@ func (p *Pipeline) deidentify(ctx context.Context, r tenant.Reception, rcv tenan
 	if level, kind := labelResidual(rcv, path, rec.Needles); level != "" {
 		return hold(tenant.QuarantineResidualValue, map[string]string{"path": level, "kind": kind})
 	}
+	labelPatientID(ds, rec.Written.Dummies, path.Patient)
 	if dsUID(ds, dsSOPInstanceUID) != wr.f.SOPInstanceUID || dsUID(ds, dsStudyUID) != wr.f.StudyUID || dsUID(ds, dsSeriesUID) != wr.f.SeriesUID {
 		return hold(tenant.QuarantineDeidFailed, map[string]string{"cause": "uid_not_remapped"})
 	}
@@ -244,6 +251,12 @@ func (p *Pipeline) deidentify(ctx context.Context, r tenant.Reception, rcv tenan
 	// (tenant.SendRefusal).
 	wr.pixelRiskAccepted = rec.Pixels.RiskAccepted()
 	wr.unnamed, wr.unnamedOver = unnamedOf(rec)
+	if id, err := naming.ReadPatientIdentity(ident, rcv.Namespace); err == nil {
+		wr.identity = id
+	}
+	if d, ok := receivedDevice(h); ok {
+		wr.device = &d
+	}
 	out, size, err := p.area.OpenDerived(wr.f.Incoming)
 	if err != nil {
 		return wr, nil, err

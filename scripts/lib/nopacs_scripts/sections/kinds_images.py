@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The kinds of imaging that are pictures: CT, MR in four encodings, computed
 and digital radiography, mammography, nuclear medicine, PET, angiography and
 the two ultrasound files (one with a header that admits no burned-in text).

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -79,6 +81,7 @@ func storageStatusOf(t *testing.T, e *env, c caller, name string) (*v1.StorageSt
 // coverage, when the server has them; a replica's primary; the tenant's
 // replicas with their counts; and where its retention stands.
 func TestStorageStatusCopies(t *testing.T) {
+	t.Parallel()
 	f := newCopiesFixture(t)
 	f.attach(t, "copy", "main")
 	s, ts := storageStatusOf(t, f.env, f.lab1Reader, "main")
@@ -119,6 +122,7 @@ func TestStorageStatusCopies(t *testing.T) {
 // its encryption: encrypted with its algorithm, none, or unknown when it
 // said nothing or the server has not asked it.
 func TestEncryptionOfS3(t *testing.T) {
+	t.Parallel()
 	s3 := tenant.Storage{Name: "b", Type: tenant.StorageS3}
 	cases := []struct {
 		name  string

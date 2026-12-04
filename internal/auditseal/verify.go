@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package auditseal
 
 import (
@@ -27,6 +29,12 @@ const (
 	VerifyDeadlineMargin = 2 * time.Second
 	// MaxProblems is the most problems one Verify answers.
 	MaxProblems = 1000
+	// EntryClockSkew is how far an entry's time may be past the time of
+	// the checkpoint that seals it: an entry is written before it is
+	// sealed, so one dated later than that was dated by hand (retention
+	// trusts a pruning entry's time), up to the clocks of a server's
+	// requests and of its sealing pass disagreeing a little.
+	EntryClockSkew = 5 * time.Minute
 )
 
 // ProblemKind is what a verification found wrong (audit_seal.proto,
@@ -491,6 +499,9 @@ func (v *verification) covered(c master.AuditCheckpoint, cc auditchain.Checkpoin
 			e := chainEntry(s.Seq, s.Entry)
 			if failed = ver.Entry(e); failed != nil {
 				break
+			}
+			if s.Entry.Time.After(c.Time.Add(EntryClockSkew)) {
+				v.problem(OutOfLine, s.Seq, "an entry is dated after the checkpoint that seals it")
 			}
 			head, _ = auditchain.Next(head, e) // ver.Entry has just encoded e
 			v.retention.note(s)

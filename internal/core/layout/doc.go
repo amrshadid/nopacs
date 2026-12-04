@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package layout is the one place that builds and parses the keys of a
 // tenant's storage. No storage driver and no handler builds a key from a
 // label itself, so a label reaches a storage only after this package has

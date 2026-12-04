@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package ruleset reads a receiver's rule set from the JSON file a person
 // wrote or "route export" made. The command line and the interactive program
 // both create a rule set version from such a file, so the strict reading of it

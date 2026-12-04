@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 syntax = "proto3";
 
 // Package nopacs.v1: what holds for the whole package (callers, roles, error
@@ -487,6 +489,13 @@ enum QuarantineReason {
   // was answered success. Details: "finding", the id of the scrub finding
   // it matches.
   QUARANTINE_REASON_REPAIRS_DAMAGED = 20;
+
+  // The database refused the file's received record as not valid, which
+  // no retry changes, so it is held rather than tried again for ever; its
+  // bytes are kept. The C-STORE was answered success. A release runs it
+  // through the pipeline again, once what refused it is mended. No
+  // details.
+  QUARANTINE_REASON_RECORD_REFUSED = 21;
 }
 
 // QuarantineState is what has been decided about a quarantined file.

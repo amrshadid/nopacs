@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package servecmd
 
 import (
@@ -15,6 +17,20 @@ import (
 // profile re-run publishes, written as the server's in the name of the key
 // that made the job.
 const rerunMethod = "correction.profile_rerun"
+
+// pixelRerunMethod is the method of the audit entry of each new revision a
+// pixel re-run publishes: an image blanked again by the tenant's templates.
+const pixelRerunMethod = "correction.pixel_rerun"
+
+// reviseWords returns the audit method and the correction's reason of a
+// re-run's revision: a pixel re-run says it blanked pixels under the version
+// the instance already had, a profile re-run that it ran a newer version.
+func reviseWords(rv deidjob.Revision) (method, reason string) {
+	if rv.Pixels {
+		return pixelRerunMethod, "pixel re-run under " + rv.Profile.String() + " (job " + rv.JobID + ")"
+	}
+	return rerunMethod, "profile re-run " + rv.Profile.String() + " (job " + rv.JobID + ")"
+}
 
 // deidRevisions returns what publishes the new revisions of a profile
 // re-run on the tenant named name: the corrections engine's own edit path
@@ -48,7 +64,8 @@ func (r *profileReviser) Revise(ctx context.Context, rv deidjob.Revision) error 
 		return err
 	}
 	now := r.w.now()
-	audit := serverAudit(r.tenant, rerunMethod, rv.JobID, now)
+	method, reason := reviseWords(rv)
+	audit := serverAudit(r.tenant, method, rv.JobID, now)
 	audit.Details = map[string]string{"job": rv.JobID, "profile": rv.Profile.String(),
 		"target": strings.Join(nonEmpty(rv.Target.Patient, rv.Target.Study, rv.Target.Series), "/")}
 	if rv.KeyID != "" {
@@ -59,8 +76,8 @@ func (r *profileReviser) Revise(ctx context.Context, rv deidjob.Revision) error 
 		values[i] = correct.EditChange{Tag: c.Tag, Value: c.Value}
 	}
 	_, err = r.e.Revise(ctx, correct.ReviseRequest{Target: rv.Target, OldSHA256: rv.OldSHA256, File: rv.File, Profile: rv.Profile, Values: values,
-		ProfileSHA256: rv.ProfileSHA256, Base: rv.Base, Unnamed: rv.Unnamed, UnnamedOver: rv.UnnamedOver,
-		Reason: "profile re-run " + rv.Profile.String() + " (job " + rv.JobID + ")", KeyID: rv.KeyID, Audit: audit, Guard: guard})
+		ProfileSHA256: rv.ProfileSHA256, Base: rv.Base, Unnamed: rv.Unnamed, UnnamedOver: rv.UnnamedOver, KeepLine: rv.Pixels,
+		Reason: reason, KeyID: rv.KeyID, Audit: audit, Guard: guard})
 	var refused *correct.KeyRefused
 	if errors.As(err, &refused) {
 		return deidjob.ErrKeyRefused

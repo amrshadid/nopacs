@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -11,6 +13,7 @@ import (
 // value before and after; the matches a value pattern found in the value
 // its rule removed; and nothing of either for other elements.
 func TestTrialShowsRedactionsAndPatterns(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	doc := basicDocument()
 	doc.Rules = []*v1.ProfileRule{

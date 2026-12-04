@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The installation the proof of kinds of imaging runs against, and how it
 sends to it and reads it back.
 

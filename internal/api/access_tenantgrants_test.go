@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -31,6 +33,7 @@ func unsetGrantCall(keyID string, scope *v1.Scope) func(clients) outcome {
 // by id and holder alone, and the grants on its tenant, never a key's
 // grants on every scope. The installation's admin still sets any grant.
 func TestTenantAdminGrants(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	admin, adminID := f.key(f.onTenant("lab1", master.RoleAdmin))
 	_, otherAdminID := f.key(f.onTenant("lab1", master.RoleAdmin))

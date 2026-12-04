@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 import (
@@ -194,7 +196,7 @@ people and agents iterating on a profile offline.`,
 			}
 			// The server hides the values unless asked; hidden here too, so
 			// a server that answered them anyway prints none.
-			trial.HideValues(res.GetResults(), showValues)
+			hideAnswered(res.GetResults(), showValues)
 			return a.trialOut(res, changedOnly, failOnHeld, showValues)
 		}),
 	}
@@ -614,4 +616,23 @@ func actionOrDash(r *v1.ProfileRule) string {
 		return "-"
 	}
 	return ruleActionWords(r.GetAction())
+}
+
+// hideAnswered hides the values of a server's answer unless they were asked
+// for, keeping the lengths the server gave. A value the server did answer, when
+// it should not have, gives its own length first. The lengths are never taken
+// from values already hidden: trial.HideValues does that for results that still
+// hold them, and run on a server's answer it set every length to 0.
+func hideAnswered(results []*v1.TrialResult, show bool) {
+	for _, r := range results {
+		for _, el := range r.GetElements() {
+			if el.GetBefore() != "" || el.GetAfter() != "" {
+				el.BeforeLength = int32(len(el.GetBefore())) // #nosec G115 -- a value is far below 2 GiB.
+				el.AfterLength = int32(len(el.GetAfter()))   // #nosec G115 -- as above.
+			}
+			if !show {
+				el.Before, el.After = "", ""
+			}
+		}
+	}
 }

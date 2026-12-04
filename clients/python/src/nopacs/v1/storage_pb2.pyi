@@ -223,10 +223,26 @@ class GetStorageRequest(_message.Message):
     def __init__(self, tenant: _Optional[str] = ..., name: _Optional[str] = ...) -> None: ...
 
 class GetStorageResponse(_message.Message):
-    __slots__ = ("storage",)
+    __slots__ = ("storage", "uses")
     STORAGE_FIELD_NUMBER: _ClassVar[int]
+    USES_FIELD_NUMBER: _ClassVar[int]
     storage: Storage
-    def __init__(self, storage: _Optional[_Union[Storage, _Mapping]] = ...) -> None: ...
+    uses: StorageUses
+    def __init__(self, storage: _Optional[_Union[Storage, _Mapping]] = ..., uses: _Optional[_Union[StorageUses, _Mapping]] = ...) -> None: ...
+
+class StorageUses(_message.Message):
+    __slots__ = ("receivers", "routing_receivers", "replicas", "archived_bytes", "archived_series")
+    RECEIVERS_FIELD_NUMBER: _ClassVar[int]
+    ROUTING_RECEIVERS_FIELD_NUMBER: _ClassVar[int]
+    REPLICAS_FIELD_NUMBER: _ClassVar[int]
+    ARCHIVED_BYTES_FIELD_NUMBER: _ClassVar[int]
+    ARCHIVED_SERIES_FIELD_NUMBER: _ClassVar[int]
+    receivers: _containers.RepeatedScalarFieldContainer[str]
+    routing_receivers: _containers.RepeatedScalarFieldContainer[str]
+    replicas: _containers.RepeatedScalarFieldContainer[str]
+    archived_bytes: int
+    archived_series: int
+    def __init__(self, receivers: _Optional[_Iterable[str]] = ..., routing_receivers: _Optional[_Iterable[str]] = ..., replicas: _Optional[_Iterable[str]] = ..., archived_bytes: _Optional[int] = ..., archived_series: _Optional[int] = ...) -> None: ...
 
 class ListStoragesRequest(_message.Message):
     __slots__ = ("tenant", "page_size", "page_token")

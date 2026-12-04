@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package postgres
 
 import (
@@ -198,4 +200,9 @@ func (t *Tenant) ResolveInstances(ctx context.Context, refs []tenant.InstanceRef
 // RelabeledTo implements tenant.Corrections.
 func (t *Tenant) RelabeledTo(ctx context.Context, p label.Path) (tenant.Relabeled, bool, error) {
 	return t.sending().RelabeledTo(ctx, p)
+}
+
+// ReplaceOf implements tenant.Corrections.
+func (t *Tenant) ReplaceOf(ctx context.Context, quarantineID string) (tenant.Correction, error) {
+	return t.sending().ReplaceOf(ctx, quarantineID)
 }

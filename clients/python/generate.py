@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Make the Python code of the API contract, or check that it is current.
 
 The contract is the proto files in api/proto. This script compiles them with

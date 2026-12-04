@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package engine
 
 import (
@@ -286,6 +288,14 @@ type Written struct {
 	// Sequence (0012,0064), one item each, in order, each with its Coding
 	// Scheme Designator as written; nil when no sequence was written.
 	MethodCodes []anonymize.MethodCode
+	// Dummies are the dummy texts (Dummy, PS3.15 E.1.1 action D: "DUMMY",
+	// "19000101", ...) the engine wrote into the data set at any depth,
+	// each once, padding trimmed; nil when it dummied nothing. The check
+	// after leaves a removed value equal to one of them unsearched in this
+	// file only: the engine wrote that text there itself, so finding it says
+	// nothing of anyone, while in a file it dummied nothing in, the same
+	// text is a value the file kept.
+	Dummies []string
 }
 
 // formatTag writes a tag as eight upper-case hexadecimal digits, the form a

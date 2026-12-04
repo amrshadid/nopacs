@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package fakeserver
 
 import (
@@ -122,6 +124,16 @@ func (h accessHandler) ListKeys(_ context.Context, req *v1.ListKeysRequest) (*v1
 				keys = append(keys, &keyRecord{key: &v1.Key{Id: k.key.GetId(), Holder: k.key.GetHolder()}})
 			}
 		}
+	}
+	// An id prefix keeps the keys whose id begins with it, case counting.
+	if pre := req.GetIdPrefix(); pre != "" {
+		var kept []*keyRecord
+		for _, k := range keys {
+			if strings.HasPrefix(k.key.GetId(), pre) {
+				kept = append(kept, k)
+			}
+		}
+		keys = kept
 	}
 	from, to, next, err := pageOf(len(keys), req.GetPageSize(), req.GetPageToken())
 	if err != nil {

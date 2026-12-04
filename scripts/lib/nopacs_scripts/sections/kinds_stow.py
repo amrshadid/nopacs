@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Storing by STOW-RS with dicomweb-client, a client that is not NoPACs'."""
 
 from pydicom import dcmread

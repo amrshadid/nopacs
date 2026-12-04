@@ -1,6 +1,9 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tenanttest
 
 import (
+	"errors"
 	"sort"
 	"sync"
 	"time"
@@ -212,5 +215,97 @@ func testRebuildStudyReceiver(e *renv) {
 	e.ok("CatalogLabels", err)
 	if labels.Study.Route.Route != "" {
 		e.Errorf("the rebuilt study's route is %+v, want that of its series created first", labels.Study.Route)
+	}
+}
+
+// testStudyOriginAgreesWithRebuild guards that the receiver and route a study
+// keeps in the catalog in use are the ones a rebuild derives from the
+// series' metadata, when two receptions of one new study commit in the
+// opposite order from the one their series were held in. The reception held
+// later (through b) commits first and makes the study; the one held earlier
+// (through a) wrote its metadata before the study existed, so its commit,
+// naming ids of its own, is refused as ErrCatalogIDsMoved; its caller writes
+// the metadata again from the catalog (the study's receiver and route are
+// the catalog's, b's) and commits with the catalog's ids. The study keeps
+// b, the first commit's, and its created time follows down to the earlier
+// series; a shadow built from both series' metadata as written then compares
+// equal to the catalog. Were the study to take the earlier series'
+// receiver at its commit, the catalog would say a while every metadata file
+// says b.
+func testStudyOriginAgreesWithRebuild(e *renv) {
+	e.createReceiver("a", "store", 11112)
+	e.createReceiver("b", "store", 11113)
+	type arrival struct {
+		r      tenant.Reception
+		commit tenant.SeriesCommit
+	}
+	arrive := func(receiver string, n int, held time.Time) arrival {
+		e.Helper()
+		seriesUID := uidOf(2, 40+n)
+		r, f := e.identifiedWith(receiver, 1, func(r tenant.Reception) []tenant.ReceivedFile {
+			return []tenant.ReceivedFile{variant(file(r, 1, n), n, seriesUID)}
+		})
+		e.penv.claim(r, claimOf(f[0]))
+		p := labelPath("pat-01", "stu-"+r.StudyUID, "ser-"+seriesUID)
+		key, err := layout.InstanceKey(p, f[0].SOPInstanceUID)
+		e.ok("InstanceKey", err)
+		return arrival{r: r, commit: tenant.SeriesCommit{ReceptionID: r.ID, StudyUID: r.StudyUID, SeriesUID: seriesUID,
+			PatientLabel: p.Patient, StudyLabel: p.Study, SeriesLabel: p.Series, Storage: "store", At: held,
+			IDs:    tenant.CatalogIDs{Patient: tenant.NewPatientID(), Study: tenant.NewStudyID(), Series: tenant.NewSeriesID()},
+			Values: tenant.SeriesValues{Modality: "MR"}, Instances: []tenant.ConfirmedInstance{{SOPInstanceUID: f[0].SOPInstanceUID,
+				Key: key, Length: f[0].Size, Size: f[0].Size, ArchivedSHA256: f[0].SHA256}}}}
+	}
+	early, late := arrive("a", 1, at(100)), arrive("b", 2, at(200))
+	// The metadata each series' file says of its study, as its commit's
+	// caller wrote it: a new study is its own reception's.
+	meta := map[string]tenant.RebuiltSeries{}
+	note := func(x arrival, studyReceiver string, route tenant.ReceptionRoute, ids tenant.CatalogIDs) {
+		c := x.commit
+		meta[c.SeriesUID] = tenant.RebuiltSeries{StudyReceiver: studyReceiver, Receiver: x.r.Receiver, Route: route, IDs: ids, Created: c.At}
+	}
+	note(late, "b", late.r.Route, late.commit.IDs)
+	_, err := e.p.CommitSeries(e.ctx, late.commit)
+	e.ok("CommitSeries of the reception held later", err)
+	_, err = e.p.CommitSeries(e.ctx, early.commit)
+	if !errors.Is(err, tenant.ErrCatalogIDsMoved) {
+		e.Fatalf("the commit of a study another commit made first answers %v, want ErrCatalogIDsMoved", err)
+	}
+	// The caller reads the catalog and writes the metadata again from it.
+	held, err := e.p.CatalogStudy(e.ctx, "pat-01", early.commit.StudyLabel)
+	e.ok("CatalogStudy", err)
+	labels, err := e.p.CatalogLabels(e.ctx, early.commit.StudyUID, nil)
+	e.ok("CatalogLabels", err)
+	if labels.Study == nil {
+		e.Fatal("the catalog holds no study after the first commit")
+	}
+	early.commit.IDs = tenant.CatalogIDs{Patient: held.PatientID, Study: held.ID, Series: early.commit.IDs.Series}
+	note(early, held.Receiver, labels.Study.Route, early.commit.IDs)
+	_, err = e.p.CommitSeries(e.ctx, early.commit)
+	e.ok("CommitSeries with the catalog's ids", err)
+	ses, err := e.p.CatalogStudy(e.ctx, "pat-01", early.commit.StudyLabel)
+	e.ok("CatalogStudy", err)
+	if ses.Receiver != "b" || !ses.Created.Equal(at(100)) {
+		e.Errorf("the study's receiver is %q created %v, want b, the first commit's, created %v, its earliest series'",
+			ses.Receiver, ses.Created, at(100))
+	}
+	var shadow []liveSeries
+	for _, s := range e.liveSeries() {
+		m, ok := meta[s.series.SeriesUID]
+		if !ok {
+			e.Fatalf("the catalog holds a series %s no commit made", s.series.SeriesUID)
+		}
+		if !s.series.Created.Equal(m.Created) {
+			e.Fatalf("the series %s is created %v, want %v", s.series.SeriesUID, s.series.Created, m.Created)
+		}
+		s.series.StudyReceiver, s.series.Receiver, s.series.Route, s.series.IDs = m.StudyReceiver, m.Receiver, m.Route, m.IDs
+		shadow = append(shadow, s)
+	}
+	e.createRebuild("rb-1", tenant.RebuildCompare)
+	w := e.claimRebuild(at(300))
+	e.build(w, shadow, 1000)
+	cmp, err := e.p.CompareCatalog(e.ctx, w.Fence())
+	e.ok("CompareCatalog", err)
+	if !cmp.Equal() {
+		e.Errorf("a shadow built from the series' metadata differs from the catalog in use: %+v %+v", cmp.Tables, cmp.Differences)
 	}
 }

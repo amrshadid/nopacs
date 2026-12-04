@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package receive
 
 import (
@@ -17,6 +19,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/blob/dir"
 	"github.com/amrshadid/nopacs/internal/core/naming"
 	"github.com/amrshadid/nopacs/internal/core/reception"
+	"github.com/amrshadid/nopacs/internal/core/record"
 	"github.com/amrshadid/nopacs/internal/driver"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
@@ -122,7 +125,13 @@ type envOptions struct {
 	routing *tenant.RuleSet
 	// pause, when set, is the pipeline's Config.Pause (pause_test.go).
 	pause WritePause
+	// keys, when set, are the installation keys the pipeline seals each
+	// series' manifest under, for the tenant sealTenant.
+	keys record.Keyring
 }
+
+// sealTenant is the tenant id a pipeline given envOptions.keys seals for.
+const sealTenant = "T0000000000000000000000000000001"
 
 // newEnv makes a tenant, its storage and receiver, and a started pipeline.
 func newEnv(t testing.TB, opts envOptions) *env {
@@ -153,6 +162,9 @@ func newEnvAt(t testing.TB, dataDir string, start time.Time, opts envOptions) *e
 		t.Cleanup(func() { _ = s.Close() })
 	} else {
 		e.openStore()
+	}
+	if opts.keys != nil {
+		keepUIDKey(t, e.store, opts.keys, sealTenant)
 	}
 	ds, err := dir.Open(e.storeDir)
 	if err != nil {
@@ -207,6 +219,9 @@ func newEnvAt(t testing.TB, dataDir string, start time.Time, opts envOptions) *e
 		IncomingRoot: filepath.Join(e.dataDir, "incoming"), Workers: workers, Lease: 30 * time.Second,
 		PollInterval: 2 * time.Second, BatchInterval: 5 * time.Second, RetryInterval: 20 * time.Second,
 		Forwarded: opts.forwarded, Pause: opts.pause,
+	}
+	if opts.keys != nil {
+		e.cfg.TenantID, e.cfg.Keys = sealTenant, opts.keys
 	}
 	if opts.deid != nil {
 		e.setUpDeid(opts.deid)
@@ -348,7 +363,10 @@ func (e *env) waitFor(what string, step time.Duration, cond func() bool) {
 	e.t.Helper()
 	limit := e.deadline
 	if limit == 0 {
-		limit = 60 * time.Second
+		// A ceiling on a hang, not a measure of speed: the wait returns
+		// the moment the state holds, so a machine loaded with other test
+		// runs only needs the room.
+		limit = 3 * time.Minute
 	}
 	deadline := time.Now().Add(limit)
 	for !cond() {

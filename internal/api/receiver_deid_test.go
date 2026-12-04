@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -26,6 +28,7 @@ import (
 // into a label unhashed, are precondition failures saying why; and a mask
 // may name only the oneof.
 func TestReceiverDeidentification(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	mustCall[*v1.CreateStorageResponse](t, "add main", createStorage("lab1", dirStorage("main", "fast", "mri"))(f.as(local)))
 	withProfile := func(name string, port int32) *v1.Receiver {
@@ -115,6 +118,7 @@ func TestReceiverDeidentification(t *testing.T) {
 // de-identify: each is checked against what the other committed, so the
 // receiver never ends with both, however they interleave.
 func TestTwoChangesCannotCombineAPlainRuleWithAProfile(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	mustCall[*v1.CreateStorageResponse](t, "add main", createStorage("lab1", dirStorage("main", "fast", "mri"))(f.as(local)))
 	v, err := profile.New("research", 1, &v1.ProfileDocument{Bases: []string{profile.AnnexE("basic")}}, profile.Shipped())

@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { createServer, type Server as HttpServer, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, inject, it } from "vitest";
 
-import { Code, downloadSeries, exportRows, MANIFEST_NAME, NopacsError, pages, createNopacsClient, type NopacsClients } from "../src/node.js";
+import { Code, download, downloadSeries, exportRows, MANIFEST_NAME, NopacsError, pages, createNopacsClient, type NopacsClients } from "../src/node.js";
 import { findStorescu, sha256, startArchive, TENANT } from "./archive.js";
 import type { Server } from "./server.js";
 
@@ -133,6 +133,58 @@ describe.skipIf(!storescu)("export and download against an archived study", () =
     }
     const listed = readFileSync(join(directory, MANIFEST_NAME), "utf8").trim().split("\n").map((l) => l.split("  ") as [string, string]);
     expect(Object.fromEntries(listed.map(([h, n]) => [n, h]))).toEqual(Object.fromEntries(result.files.map((f) => [f.path.slice(directory.length + 1), f.sha256])));
+  });
+
+  it("downloads a study and a patient into one folder per series, each with its manifest", async () => {
+    const { series, ...labels } = await twoInstanceSeries();
+    const onDisk = new Set(dcmFiles(join(server.work, "roots", TENANT, "data")).map((f) => sha256(readFileSync(f))));
+    for (const [name, extra] of [["study", { studyLabel: labels.studyLabel }], ["patient", {}]] as const) {
+      const directory = join(work, name);
+      const result = await download(reader, { tenant: TENANT, patientLabel: labels.patientLabel, ...extra, directory });
+      expect(result.files).toHaveLength(3);
+      expect(result.resumed).toBe(0);
+      expect(new Set(result.files.map((f) => f.sha256))).toEqual(onDisk);
+      const dirs = readdirSync(join(directory, labels.studyLabel));
+      expect(dirs).toHaveLength(2);
+      for (const d of dirs) {
+        const dir = join(directory, labels.studyLabel, d);
+        const listed = readFileSync(join(dir, MANIFEST_NAME), "utf8").trim().split("\n").map((l) => l.split("  ") as [string, string]);
+        expect(listed.length).toBeGreaterThan(0);
+        for (const [h, n] of listed) expect(sha256(readFileSync(join(dir, n)))).toBe(h);
+      }
+    }
+    await expect(download(reader, { tenant: TENANT, patientLabel: labels.patientLabel, seriesLabel: "s", directory: join(work, "bad") })).rejects.toThrow(TypeError);
+  });
+
+  it("resumes a cut download with only what is missing", async () => {
+    const { patientLabel } = await twoInstanceSeries();
+    const directory = join(work, "resume");
+    await download(reader, { tenant: TENANT, patientLabel, directory });
+    const files = dcmFiles(directory).sort();
+    expect(files).toHaveLength(3);
+    const before = files.map((f) => statSync(f).mtimeMs);
+
+    let again = await download(reader, { tenant: TENANT, patientLabel, directory });
+    expect(again.resumed).toBe(3);
+    expect(files.map((f) => statSync(f).mtimeMs)).toEqual(before);
+
+    const last = files[2]!;
+    unlinkSync(last);
+    unlinkSync(join(last, "..", MANIFEST_NAME));
+    again = await download(reader, { tenant: TENANT, patientLabel, directory });
+    expect(again.resumed).toBe(2);
+    expect(again.files).toHaveLength(3);
+    expect(statSync(join(last, "..", MANIFEST_NAME)).isFile()).toBe(true);
+
+    const original = readFileSync(files[1]!);
+    const damaged = Buffer.from(original);
+    damaged[damaged.length - 1] = damaged[damaged.length - 1]! ^ 1;
+    writeFileSync(files[1]!, damaged);
+    again = await download(reader, { tenant: TENANT, patientLabel, directory });
+    expect(again.resumed).toBe(1);
+    expect(readFileSync(files[1]!).equals(original)).toBe(true);
+
+    expect((await download(reader, { tenant: TENANT, patientLabel, directory, resume: false })).resumed).toBe(0);
   });
 
   it("reports a series that does not exist as not found, and writes nothing", async () => {

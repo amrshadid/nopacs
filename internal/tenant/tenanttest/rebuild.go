@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tenanttest
 
 import (
@@ -31,7 +33,7 @@ func runRebuilding(t *testing.T, open OpenEvents, scratch Scratch) {
 		{"RebuildCompareDiffers", testRebuildCompareDiffers},
 		{"RebuildActivates", testRebuildActivates},
 		{"RebuildAsReceived", testRebuildAsReceived},
-		{"RebuildKeepsAETitles", testRebuildKeepsAETitles},
+		{"RebuildClearsPasses", testRebuildClearsPasses},
 		{"RebuildResumes", testRebuildResumes},
 		{"RebuildSeriesRefusals", testRebuildSeriesRefusals},
 		{"RebuildJobRefusals", testRebuildJobRefusals},
@@ -42,11 +44,14 @@ func runRebuilding(t *testing.T, open OpenEvents, scratch Scratch) {
 		{"RebuildTradesLabels", testRebuildTradesLabels},
 		{"RebuildRemakesSearch", testRebuildRemakesSearch},
 		{"RebuildStudyReceiver", testRebuildStudyReceiver},
+		{"StudyOriginAgreesWithRebuild", testStudyOriginAgreesWithRebuild},
 		{"RebuildPauseUntilActivated", testRebuildPauseUntilActivated},
 		{"RebuildPauseEndsAnyWay", testRebuildPauseEndsAnyWay},
 		{"RebuildHoldsCorrections", testRebuildHoldsCorrections},
 		{"RebuildHoldsPurges", testRebuildHoldsPurges},
 		{"QuotaRebuilt", testQuotaRebuilt},
+		{"RebuildDropsGoneIdentities", testRebuildDropsGoneIdentities},
+		{"RebuildDropsGoneDevices", testRebuildDropsGoneDevices},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package sqlkit
 
 import (
@@ -103,8 +105,8 @@ func (k Sending) QueueRetrieve(ctx context.Context, q tenant.RetrieveQueue, audi
 		for unit, e := range q.Expected {
 			if _, err := tx.Exec(ctx, `INSERT INTO retrieve_studies (job_id, unit, state, archived_study_uid, study_key, expected, started,
 				answered, node_completed, node_failed, node_warning, node_failed_uids, node_status, received, archived, duplicate, quarantined,
-				receptions, foreign_files, patient_label, study_label, missing_not_listed, differs, detail)
-				VALUES (?, ?, 'queued', '', ?, ?, NULL, NULL, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '', '', 0, ?, '')`,
+				receptions, foreign_files, patient_label, study_label, missing_not_listed, differs, detail, attempts, retry_after)
+				VALUES (?, ?, 'queued', '', ?, ?, NULL, NULL, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '', '', 0, ?, '', 0, NULL)`,
 				q.ID, unit, q.StudyKeys[unit], e, k.D.Bool(false)); err != nil {
 				return err
 			}
@@ -176,17 +178,17 @@ func (k Sending) RetrieveSelection(ctx context.Context, id string) ([]byte, erro
 // retrieveStudyColumns are a study's columns as a read returns them.
 const retrieveStudyColumns = `unit, state, archived_study_uid, expected, started, answered, node_completed, node_failed, node_warning,
 	node_failed_uids, node_status, received, archived, duplicate, quarantined, receptions, foreign_files, patient_label, study_label,
-	missing_not_listed, differs, detail`
+	missing_not_listed, differs, detail, attempts, retry_after`
 
 // scanRetrieveStudy reads one row of retrieveStudyColumns.
 func scanRetrieveStudy(row Row) (tenant.RetrieveStudy, error) {
 	var s tenant.RetrieveStudy
 	var state string
-	var started, answered DBTime
+	var started, answered, retryAfter DBTime
 	err := row.Scan(&s.Unit, &state, &s.ArchivedStudyUID, &s.Expected, &started, &answered, &s.NodeCompleted, &s.NodeFailed,
 		&s.NodeWarning, &s.NodeFailedUIDs, &s.NodeStatus, &s.Received, &s.Archived, &s.Duplicate, &s.Quarantined, &s.Receptions,
-		&s.Foreign, &s.PatientLabel, &s.StudyLabel, &s.MissingNotListed, &s.Differs, &s.Detail)
-	s.State, s.Started, s.Answered = tenant.RetrieveStudyState(state), started.T, answered.T
+		&s.Foreign, &s.PatientLabel, &s.StudyLabel, &s.MissingNotListed, &s.Differs, &s.Detail, &s.Attempts, &retryAfter)
+	s.State, s.Started, s.Answered, s.RetryAfter = tenant.RetrieveStudyState(state), started.T, answered.T, retryAfter.T
 	return s, err
 }
 
@@ -344,6 +346,31 @@ func (k Sending) StartRetrieveStudy(ctx context.Context, id string, unit int, no
 			return err
 		}
 		return tx.WriteEvents(ctx, events...)
+	})
+}
+
+// DeferRetrieveStudy implements tenant.Retrieves.
+func (k Sending) DeferRetrieveStudy(ctx context.Context, id string, unit int, retryAfter, now time.Time) error {
+	if err := master.ValidateID("job id", id); err != nil {
+		return err
+	}
+	if err := master.ValidateTime("time", now); err != nil {
+		return err
+	}
+	if err := master.ValidateTime("retry time", retryAfter); err != nil {
+		return err
+	}
+	return k.Host.Write(ctx, "the retrieve's study cannot be queued again", func(tx SendingTx) error {
+		_, state, err := k.retrieveStudyState(ctx, tx, id, unit)
+		if err != nil {
+			return err
+		}
+		if state != tenant.RetrieveQueued && state != tenant.RetrieveRetrieving {
+			return tenant.Precondition("a study " + string(state) + " is not queued again")
+		}
+		_, err = tx.Exec(ctx, `UPDATE retrieve_studies SET state = 'queued', attempts = attempts + 1, retry_after = ? WHERE job_id = ? AND unit = ?`,
+			k.D.Time(retryAfter), id, unit)
+		return err
 	})
 }
 

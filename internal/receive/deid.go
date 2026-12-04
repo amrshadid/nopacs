@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package receive
 
 import (
@@ -7,16 +9,19 @@ import (
 	"crypto/sha256"
 	"errors"
 	"io"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/amrshadid/go-dicom/dataelem"
 	"github.com/amrshadid/go-dicom/dataset"
 	"github.com/amrshadid/go-dicom/filebase"
 	"github.com/amrshadid/go-dicom/filewriter"
 	"github.com/amrshadid/go-dicom/tag"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/core/naming"
 	"github.com/amrshadid/nopacs/internal/core/settings"
 	"github.com/amrshadid/nopacs/internal/deid/check"
 	"github.com/amrshadid/nopacs/internal/deid/engine"
@@ -243,6 +248,51 @@ var (
 	dsStudyUID       = tag.New(0x0020, 0x000D)
 	dsSeriesUID      = tag.New(0x0020, 0x000E)
 )
+
+// patientIDTag is Patient ID (0010,0020), as the header and the data set
+// name it.
+const patientIDTag naming.Tag = 0x00100020
+
+// maxLO is the most characters a value of VR LO holds (PS3.5 6.2), Patient
+// ID's VR.
+const maxLO = 64
+
+// labelPatientID makes the de-identified data set's Patient ID the study's
+// patient label when the profile left it empty, removed it, or replaced it
+// by one of dummies, the dummy texts the engine wrote (engine.Written). The
+// label is a dummy value PS3.15 E.1.1 allows in place of the identifier
+// (the basic profile's action for Patient ID is Z: a zero-length or dummy
+// value), and the one the archive answers a query with (C-FIND, QIDO-RS),
+// so a file sent on from the archive (C-MOVE, C-GET, a send job) names its
+// patient as a query of the archive does, and another archive whose naming
+// rule reads Patient ID can place it instead of holding it as a bad label.
+// A value a rule of the profile chose (kept, a lookup's code, a template's
+// text) is the profile's own and stays. The label is never an original
+// value at a receiver that de-identifies: a naming rule that makes one from
+// a value as received, not hashed, is refused there, the label is searched
+// for the needles before (labelResidual), and the check after reads the
+// file written. A label longer than LO holds is not written: the Patient
+// ID stays as the profile left it.
+func labelPatientID(ds *dataset.Dataset, dummies []string, patientLabel string) {
+	if patientLabel == "" || len(patientLabel) > maxLO {
+		return
+	}
+	t := tag.Tag(patientIDTag)
+	if elem, ok := ds.Get(t); ok {
+		now := ""
+		if b, ok := elem.Bytes(); ok {
+			now = strings.TrimRight(string(b), "\x00 ")
+		}
+		if now != "" && !slices.Contains(dummies, now) {
+			return
+		}
+		elem.SetValue([]byte(patientLabel))
+		elem.SetVR(dataelem.LO)
+		return
+	}
+	// Add fails only for a nil element or a tag that is not a tag.Tag.
+	_ = ds.Add(dataelem.NewDataElement(t, dataelem.LO, []byte(patientLabel)))
+}
 
 // dsUID returns a top-level UID of a data set, its padding removed.
 func dsUID(ds *dataset.Dataset, t tag.Tag) string {

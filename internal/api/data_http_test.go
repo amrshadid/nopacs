@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -67,6 +69,7 @@ func (d *downloadFixture) url(query string) string {
 // headers without a body; a window of the query and a Range within it; and
 // a download resumed in two ranges put together equal to the file.
 func TestDownloadServesTheArchivedBytes(t *testing.T) {
+	t.Parallel()
 	d := newDownloadFixture(t)
 	s, c, file := d.s, d.f.lab1Reader, d.file
 	size := int64(len(file))
@@ -204,6 +207,7 @@ func TestDownloadServesTheArchivedBytes(t *testing.T) {
 // method, the series' path as its object, whether a range and a window were
 // asked for and the bytes sent, and never the instance id.
 func TestDownloadRefusesAndAudits(t *testing.T) {
+	t.Parallel()
 	d := newDownloadFixture(t)
 	s, f := d.s, d.f
 	id := d.in.SOPInstanceUID
@@ -280,6 +284,7 @@ func TestDownloadRefusesAndAudits(t *testing.T) {
 // one missing from its storage is answered 500, on GET and on HEAD; a file
 // cut short is cut in a range too; and each is audited as failed.
 func TestDownloadDataLoss(t *testing.T) {
+	t.Parallel()
 	d := newDownloadFixture(t)
 	s, c := d.s, d.f.lab1Reader
 	ctx := context.Background()

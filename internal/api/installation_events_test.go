@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -125,6 +127,7 @@ func contractChanges(t *testing.T) []string {
 // master's own change, or listed with why it is neither. A method added to
 // the contract fails this test until it is placed.
 func TestEveryChangeOfConfigurationIsTold(t *testing.T) {
+	t.Parallel()
 	config := map[string]bool{}
 	for _, m := range tenant.ConfigMethods() {
 		config[m] = true

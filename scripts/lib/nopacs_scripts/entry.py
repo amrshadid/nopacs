@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """What an entry script does with a main(): run it and turn what it returns
 or raises into the exit status. The only place here that knows the process
 ends."""

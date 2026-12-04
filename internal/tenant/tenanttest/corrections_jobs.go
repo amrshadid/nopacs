@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tenanttest
 
 import (
@@ -41,7 +43,19 @@ func (e *cenv) deletedStream(w tenant.Work, after string, limit int) []tenant.Se
 // the deleted ones listed as its failures. An instance archived after the
 // job's create time and then deleted is not the job's and is not listed;
 // a page outside 1 to 1000 is refused.
-func testJobMeetsDeletes(e *cenv) {
+func testJobMeetsDeletes(e *cenv) { jobMeetsDeletes(e, false) }
+
+// testJobMeetsPurgedDeletes guards the same job when both deletes were also
+// purged before the units started: the purge drops the hidden rows, and each
+// unit still starts with its series' labels and storage, lists the deleted
+// instances (from what the purge recorded of them) and ends with the job's
+// counts whole and the job partial, instead of the instances staying
+// remaining.
+func testJobMeetsPurgedDeletes(e *cenv) { jobMeetsDeletes(e, true) }
+
+// jobMeetsDeletes runs the two deletes of testJobMeetsDeletes, purged first
+// when purged is set.
+func jobMeetsDeletes(e *cenv, purged bool) {
 	e.createReceiver("recv", "store", 11112)
 	e.createSender("peer")
 	a := e.archive("recv", 1, 2, 3, 0, at(0), "stu-1")
@@ -64,6 +78,10 @@ func testJobMeetsDeletes(e *cenv) {
 	e.commit(one.ID, 502, nil)
 	all := e.prepareDelete(tenant.CorrectionTarget{Patient: "pat-01", Study: "stu-1", Series: whole}, 510)
 	e.commit(all.ID, 512, nil)
+	if purged {
+		e.purgeNow(one.ID, 520)
+		e.purgeNow(all.ID, 530)
+	}
 
 	var j tenant.Job
 	started := map[string]bool{}

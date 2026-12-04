@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Sections 16 and 18 of the proof (scripts/prove/reading.py): files
 downloaded with curl and with "nopacs dataset download", and the Python client of
 clients/python against the real server."""

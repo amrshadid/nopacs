@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The steps of the proof of de-identification that judge the main study:
 no planted value survives, a trial run agrees with what was archived, the
 archive passes its own check while a file edited on the storage does not,
@@ -137,6 +138,34 @@ def needles_of(files):
     return nd
 
 
+def _dates_of(path):
+    """{element path (eight hex digits): date} of every top-level DA value
+    of a file."""
+    ds = dcmread(path, stop_before_pixels=True, force=True)
+    return {"%08X" % int(e.tag): str(e.value).strip() for e in ds if e.VR == "DA" and e.value}
+
+
+def rtplan_date_collision(files, arch, where):
+    """Whether rtplan's date at where, shifted by the main study's shift
+    (read from rtdose as sent and as archived, both of the one patient),
+    equals another of rtplan's dates as sent: the one way the check after
+    finds a date in rtplan with every date shifted."""
+    if "rtplan.dcm" not in files or "rtdose.dcm" not in files or "rtdose.dcm" not in arch:
+        return False
+    sent = dcmread(files["rtdose.dcm"], stop_before_pixels=True, force=True).get("InstanceCreationDate", "")
+    got = arch["rtdose.dcm"][1].get("InstanceCreationDate", "")
+    try:
+        day = lambda v: datetime.datetime.strptime(str(v).strip()[:8], "%Y%m%d").date()
+        shift = day(got) - day(sent)
+        dates = _dates_of(files["rtplan.dcm"])
+        if where not in dates:
+            return False
+        moved = (day(dates[where]) + shift).strftime("%Y%m%d")
+    except ValueError:
+        return False
+    return shift.days != 0 and moved in dates.values()
+
+
 def no_value_survives(p):
     """1: the main study through the de-identifying receiver: every planted
     value absent from every archived file, sidecar and manifest; UIDs
@@ -174,9 +203,16 @@ def no_value_survives(p):
     synthetic_ok = [n for n in SYNTHETIC if n in arch]
     # rtplan.dcm alone is held: its institution, "Here", is a whole word of
     # the Manufacturer the profile keeps ("Manufacturer name here").
+    # The check after names the first value it finds in the file's order,
+    # so when the patient's date shift (a tenant key made for each run)
+    # happens to move one of rtplan's dates onto another of its dates as
+    # sent, a date at that element is found first; that is a residual too,
+    # and only that exact case is taken in place of the Manufacturer.
     rtplan = held_names.get("rtplan.dcm", ("", {}))
+    collision = rtplan_date_collision(files, arch, rtplan[1].get("path", ""))
     expected_hold = (set(held_names) == {"rtplan.dcm"} and rtplan[0] == "residual_value"
-                     and rtplan[1].get("kind") == "identifier" and rtplan[1].get("path") == "00080070")
+                     and ((rtplan[1].get("kind") == "identifier" and rtplan[1].get("path") == "00080070")
+                          or (rtplan[1].get("kind") == "date" and collision)))
     p.result("1.1 the main study is acknowledged and each file archived or held, the synthetic files archived, rtplan.dcm alone "
              "held", acked == len(files) and len(arch) + len(held_names) == len(files) and len(synthetic_ok) == len(SYNTHETIC)
              and expected_hold,

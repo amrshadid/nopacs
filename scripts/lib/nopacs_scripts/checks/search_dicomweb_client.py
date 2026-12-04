@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Check a tenant's QIDO-RS searches with dicomweb-client against the answers
 of the archive's own search.
 

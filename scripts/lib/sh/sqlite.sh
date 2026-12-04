@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # Queries for the outside checks of a SQLite database, which source it after
 # scripts/lib/sh/check.sh. SQLITE3 is the sqlite3 tool; db is the file.
 # shellcheck shell=bash

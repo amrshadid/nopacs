@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # Sourced by scripts/prove/run.sh, in the order it gives: the checks of
 # section "16. downloads whole, in ranges, and resumed", made
 # by scripts/prove/reading.py (downloads) on the reading

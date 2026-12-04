@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 import (
@@ -24,7 +26,7 @@ func (a *app) previewDetails(t *v1.CorrectionTarget, p *v1.DeletePreview) []outp
 		{Label: "Studies", Value: strconv.FormatInt(c.GetStudies(), 10)},
 		{Label: "Series", Value: strconv.FormatInt(c.GetSeries(), 10)},
 		{Label: "Instances", Value: strconv.FormatInt(c.GetInstances(), 10)},
-		{Label: "Bytes", Value: output.Bytes(c.GetBytes())},
+		{Label: "Bytes", Value: output.Human(c.GetBytes())},
 		{Label: "Storages", Value: output.Dash(strings.Join(p.GetStorages(), ", "))},
 		{Label: "Purged after", Value: a.whenOr(p.GetPurgeTime(), "-")},
 	}
@@ -38,11 +40,27 @@ func (a *app) previewDetails(t *v1.CorrectionTarget, p *v1.DeletePreview) []outp
 		output.Pair{Label: "Held after purge", Value: output.Dash(output.Clean(strings.Join(p.GetHeldAfterPurge(), ", ")))})
 	for _, s := range p.GetSentTo() {
 		pairs = append(pairs, output.Pair{Label: "Sent to " + output.Clean(s.GetSender()),
-			Value: strconv.FormatInt(s.GetInstances(), 10) + " instances (out of reach: ask the peer to delete them)"})
+			Value: sendsText(s.GetInstances(), c.GetInstances()) + " (out of reach: ask the peer to delete them)"})
 	}
-	jobs := strconv.Itoa(len(p.GetJobs()) + int(p.GetJobsNotListed()))
-	pairs = append(pairs, output.Pair{Label: "Jobs that meet it", Value: jobs + " (of " + strconv.FormatInt(p.GetTenantJobs(), 10) + " not ended in the tenant)"})
+	if h := p.GetHolds(); len(h) > 0 {
+		pairs = append(pairs, output.Pair{Label: "Blocked by", Value: "hold " + output.Clean(strings.Join(h, ", ")) + ": the delete is refused while a hold covers the data"})
+	}
+	if b := p.GetBlockedByCorrections(); len(b) > 0 {
+		pairs = append(pairs, output.Pair{Label: "Blocked by", Value: "correction " + output.Clean(strings.Join(b, ", ")) +
+			": the delete is refused until it is purged (nopacs correction purge TENANT ID, for a committed one) or its grace period ends"})
+	}
+	pairs = append(pairs, output.Pair{Label: "Jobs that would lose it", Value: nounCount(int64(len(p.GetJobs()))+p.GetJobsNotListed(), "job", "jobs")})
 	return pairs
+}
+
+// sendsText says what was sent to a peer. The server counts sends, so an
+// instance sent twice counts twice: when the count is more than the
+// instances the delete covers, it says "N sends of M instances".
+func sendsText(sends, instances int64) string {
+	if sends > instances {
+		return nounCount(sends, "send", "sends") + " of " + nounCount(instances, "instance", "instances")
+	}
+	return nounCount(sends, "instance", "instances")
 }
 
 // deleteConfirmed makes the delete a preview's token confirms and writes it.
@@ -84,7 +102,9 @@ preview and stops.
 
 The delete carries the preview's token, so it acts on what was shown: when
 anything changed since (data arrived under the target, a job was made), the
-server refuses it (exit 5) and the command is run again. The data is hidden at
+server refuses it (exit 5): the command shows the new preview, deletes nothing
+(at a terminal it asks again about the new one) and is run again; --yes never
+repeats a refused delete by itself. The data is hidden at
 once; its bytes stay, unserved, until the tenant's grace period ends
 (delete.grace), and "correction undo" shows it again until then.
 
@@ -124,7 +144,11 @@ that refuses it. A hold is never overridden: release it first.`,
 			if confirm != "" {
 				// The token of a preview already shown: the delete acts on
 				// exactly what it showed, or the server refuses it.
-				return a.deleteConfirmed(ctx, cmd, c, args[0], target, reason, confirm, override, overrideReason)
+				err := a.deleteConfirmed(ctx, cmd, c, args[0], target, reason, confirm, override, overrideReason)
+				if staleToken(err) {
+					return fault.New(fault.Precondition, "nothing was deleted: the target changed since the preview that gave this token; run it again")
+				}
+				return err
 			}
 			prev, err := call(ctx, c, cmd, func(ctx context.Context) (*v1.DeleteResponse, error) {
 				return c.Corrections.Delete(ctx, &v1.DeleteRequest{Tenant: args[0], Target: target, Reason: reason, ValidateOnly: true,
@@ -137,18 +161,28 @@ that refuses it. A hold is never overridden: release it first.`,
 				return output.Details(w, a.style(), a.previewDetails(target, prev.GetPreview()))
 			}
 			if preview {
-				return messageOut(a, prev, showPreview)
+				if err := messageOut(a, prev, showPreview); err != nil {
+					return err
+				}
+				return heldRefusal(args[0], prev.GetPreview())
 			}
 			if !yes && !a.opts.json {
 				if err := a.write(showPreview); err != nil {
 					return err
 				}
 			}
-			if err := a.confirmTyped(yes, args[1], "deleted", fmt.Sprintf("delete %s (%d instances) from every read; its bytes are purged after the grace period",
-				targetText(target), prev.GetPreview().GetCounts().GetInstances())); err != nil {
+			if !yes {
+				// The preview already shows what blocks the delete; asking
+				// for a confirmation of one that will be refused wastes it.
+				if err := heldRefusal(args[0], prev.GetPreview()); err != nil {
+					return err
+				}
+			}
+			if err := a.confirmTyped(yes, args[1], "deleted", fmt.Sprintf("delete %s (%s) from every read; its bytes are purged after the grace period",
+				targetText(target), nounCount(prev.GetPreview().GetCounts().GetInstances(), "instance", "instances"))); err != nil {
 				return err
 			}
-			return a.deleteConfirmed(ctx, cmd, c, args[0], target, reason, prev.GetPreview().GetConfirm(), override, overrideReason)
+			return a.deleteWithRetry(ctx, cmd, c, args[0], target, reason, args[1], prev.GetPreview(), yes, override, overrideReason)
 		}),
 	}
 	// A preview's token given back: what "nopacs mcp" passes once a person
@@ -165,4 +199,22 @@ that refuses it. A hold is never overridden: release it first.`,
 	_ = cmd.MarkFlagRequired("reason")
 	cmd.MarkFlagsMutuallyExclusive("confirm", "preview")
 	return cmd
+}
+
+// heldRefusal is the error of a delete whose preview lists what blocks it:
+// holds that cover it, or corrections not yet purged. The server refuses such
+// a delete (precondition, exit 5), so the command says so at the preview, with
+// the command that lifts the block, and asks for no confirmation. It is nil
+// when nothing blocks the data.
+func heldRefusal(tenant string, p *v1.DeletePreview) error {
+	if holds := p.GetHolds(); len(holds) > 0 {
+		return fault.New(fault.Precondition, "nothing was deleted: a hold covers the data ("+output.Clean(strings.Join(holds, ", "))+
+			"); an admin releases it with: nopacs hold release "+word(tenant)+" "+word(holds[0])+" --reason TEXT --yes")
+	}
+	if b := p.GetBlockedByCorrections(); len(b) > 0 {
+		return fault.New(fault.Precondition, "nothing was deleted: a correction on the data is prepared or not yet purged ("+
+			output.Clean(strings.Join(b, ", "))+"); an admin purges a committed one now with: nopacs correction purge "+word(tenant)+" "+word(b[0])+
+			" --yes, or the delete can be made when its grace period ends")
+	}
+	return nil
 }

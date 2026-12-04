@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package replicate
 
 import (
@@ -74,7 +76,17 @@ const (
 	// the load on the replica.
 	DefaultParallel = 4
 	// DefaultIdle is how long Run waits after a claim that found nothing.
+	// Each claim in a row that finds nothing doubles the wait, up to
+	// MaxIdle; a claim that found a series, or a Wake, sets it back.
 	DefaultIdle = 5 * time.Second
+	// MaxIdle bounds the wait of a worker whose claims keep finding
+	// nothing: longer than a tenant database's idle connection time (a
+	// minute), so a tenant with nothing to copy leaves its database alone
+	// long enough for its idle connections, each holding files open, to
+	// close. A series queued by a commit wakes the worker at once
+	// (Wake); one due again after a failure is claimed at most MaxIdle
+	// after it is due.
+	MaxIdle = 90 * time.Second
 	// DefaultRetryMin and DefaultRetryMax bound the wait before a failed
 	// series is due again: it doubles with each failure in a row on its
 	// replica, from the first to the second.
@@ -256,9 +268,11 @@ func (w *Worker) Wake() {
 }
 
 // Run claims and copies until ctx ends, and returns nil then. A claim that
-// found nothing, or failed, waits Idle (or a Wake) before the next; a full
-// batch claims again at once.
+// found nothing, or failed, waits Idle (or a Wake) before the next, twice
+// as long after each claim in a row that found nothing, up to MaxIdle; a
+// full batch claims again at once.
 func (w *Worker) Run(ctx context.Context) error {
+	wait := w.cfg.Idle
 	for {
 		pass, err := w.RunOnce(ctx)
 		if ctx.Err() != nil {
@@ -268,16 +282,24 @@ func (w *Worker) Run(ctx context.Context) error {
 			w.log.Warn("replicas: the claim of series to copy failed; it is tried again", "kind", fault.KindOf(err).String())
 		}
 		if err == nil && pass.Claimed >= w.cfg.Batch {
+			wait = w.cfg.Idle
 			continue
 		}
-		t := time.NewTimer(w.cfg.Idle)
+		if err != nil || pass.Claimed > 0 {
+			wait = w.cfg.Idle
+		}
+		t := time.NewTimer(wait)
 		select {
 		case <-ctx.Done():
 			t.Stop()
 			return nil
 		case <-w.wake:
 			t.Stop()
+			wait = w.cfg.Idle
 		case <-t.C:
+			if err == nil && pass.Claimed == 0 {
+				wait = min(2*wait, max(MaxIdle, w.cfg.Idle))
+			}
 		}
 	}
 }

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package settings
 
 // Form is the form a setting's value takes, so a program can offer a field
@@ -86,6 +88,7 @@ var metas = map[string]meta{
 	"api.cors-origins":               {form: FormLines, meaning: "the browser origins that may read the API's answers"},
 	"audit.retention":                {form: FormDuration, min: "90d", max: "36500d", off: "0", offMeans: "every entry is kept", meaning: "how old sealed audit entries get before they are pruned"},
 	"audit.seal-interval":            {form: FormDuration, min: "1m", max: "1d", meaning: "how often every audit log is sealed"},
+	"audit.reads":                    {form: FormChoice, choices: []string{AuditReadsCounted, AuditReadsDurable}, meaning: "whether a read waits for its audit entry to be queued, or the entry is dropped and counted when the queue is full"},
 	"backup.max-duration":            {form: FormDuration, min: "1m", max: "7d", meaning: "the longest a backup over the API may run"},
 	"correction.batch-max":           {form: FormCount, min: "1", max: "10000", meaning: "the most patients, studies or series one batch delete names"},
 	"deid.base-profile":              {form: FormText, off: "", offMeans: "no base", meaning: "the profile every receiver and route must be at least as strict as"},
@@ -124,6 +127,7 @@ var metas = map[string]meta{
 	"quota.bytes":                    {form: FormSize, off: "", offMeans: "no bound", meaning: "the most bytes of files the tenant may hold"},
 	"quota.instances":                {form: FormCount, min: "1", max: "4611686018427387904", off: "", offMeans: "no bound", meaning: "the most files the tenant may hold"},
 	"quota.warn":                     {form: FormPercent, min: "1%", max: "100%", meaning: "the share of a quota at which the status warns"},
+	"server.public-url":              {form: FormText, off: "", offMeans: "each link names the address the client called", meaning: "the address clients reach the server at, which DICOMweb Retrieve URLs and BulkDataURIs name"},
 	"read.per-caller":                {form: FormCount, min: "1", max: "1024", meaning: "the most reads of archived bytes one caller holds open"},
 	"read.per-server":                {form: FormCount, min: "16", max: "65536", meaning: "the most reads of archived bytes the server holds open"},
 	"recall.wait":                    {form: FormDuration, min: "1h", max: "30d", meaning: "how long a recall from an archive tier may take"},

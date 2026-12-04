@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 import (
@@ -93,7 +95,17 @@ over the connection, and never printed. The database and its login must exist
 before this command runs; NoPACs makes only the tables.
 
 A tenant's name is 1 to 63 lowercase letters, digits and hyphens, starting with
-a letter. It is used in paths on the server, so nothing else is accepted.`,
+a letter. It is used in paths on the server, so nothing else is accepted.
+
+A tenant is never created over data that is already there. When its database
+location already holds a tenant's database (the file a deleted tenant of the
+same name left, or a Postgres schema another tenant or the master uses), or its
+incoming area or TLS directory holds files a deleted tenant left, the command is
+refused (exit 5, reason TENANT_DATA_LEFT) and names the place. A deleted
+tenant's data is kept by moving it aside, after which the name can be used
+again; the deleted tenant itself comes back only by restoring the installation's
+backup. A database another tenant or the master uses is left alone: give the new
+tenant a database or schema of its own.`,
 		Example: `  nopacs tenant create lab1
   export LAB2_DB="$(cat /etc/nopacs/lab2.dsn)"
   nopacs tenant create lab2 --db-env LAB2_DB
@@ -128,7 +140,11 @@ a letter. It is used in paths on the server, so nothing else is accepted.`,
 			}
 			// The response never holds the address, so it is safe to print
 			// whole; the request, which does, is not printed.
-			return messageOut(a, res, func(w io.Writer) error { return a.tenantDetails(w, res.GetTenant()) })
+			if err := messageOut(a, res, func(w io.Writer) error { return a.tenantDetails(w, res.GetTenant()) }); err != nil {
+				return err
+			}
+			a.next(nextAfterTenant(res.GetTenant().GetName()))
+			return nil
 		}),
 	}
 	cmd.Flags().StringVar(&dbEnv, "db-env", "", "name of the environment variable that holds the Postgres address of the tenant's database")
@@ -236,7 +252,11 @@ func (a *app) newTenantDelete() *cobra.Command {
 		Long: `Unregister a tenant. This removes the tenant's registration and nothing else:
 its SQLite file or its Postgres tables stay where they are, and the command
 says where, so you can keep them, move them or delete them by hand. Deleting
-data is a separate, later feature.
+data is a separate, later feature. The tenant comes back only by restoring the
+installation's backup; creating a tenant of the same name does not bring it
+back, and is refused while its data, its incoming area's files or its TLS files
+are there, so a new tenant never takes them over. Move them aside to keep them
+and use the name again.
 
 On a terminal the command asks for the tenant's name to be typed again; --yes
 skips the question, and without a terminal --yes is required (exit 2

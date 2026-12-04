@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package dimse
 
 import (
@@ -23,6 +25,10 @@ func SetAnyPort(l *Listener) { l.seams.anyPort = true }
 
 // SetNow sets the clock a certificate's validity is read against.
 func SetNow(l *Listener, now func() time.Time) { l.seams.now = now }
+
+// SetBetweenBinds sets what runs, with the port, after a receiver of every
+// address binds the IPv4 wildcard and before it binds the IPv6 one.
+func SetBetweenBinds(l *Listener, f func(port int)) { l.seams.betweenBinds = f }
 
 // SetBeforeAccept sets what runs in a store just before the Sink is asked.
 func SetBeforeAccept(l *Listener, f func()) { l.seams.beforeAccept = f }

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package fhir
 
 import (
@@ -105,8 +107,9 @@ func TestBodyLeavesInstancesOutPastTheBound(t *testing.T) {
 // TestRefOf guards the events a study is sent for and the labels it is sent
 // at: a completion's study; a correction's study at the labels it has after
 // the correction (a relabel's new study label, a move's new patient, the
-// old labels after an undo); a published delete as removable; never an event
-// without labels, a correction of a whole patient, one not published or
+// old labels after an undo); a published delete as removable; a correction of a whole patient as one that names
+// the patient (Patient); never an event
+// without labels, one not published or
 // undone, or another event; and a study_settled whatever its MPPS says (a
 // series that arrives after the completion is mirrored only by it).
 func TestRefOf(t *testing.T) {
@@ -140,13 +143,20 @@ func TestRefOf(t *testing.T) {
 		{"move undone", changed(record.KindMove, record.StateUndone, "s", "", "q"), "p/s", true, false},
 		{"replace", changed(record.KindReplace, record.StateCommitted, "s", "x", ""), "p/s", true, false},
 		{"edit", changed(record.KindEdit, record.StateCommitted, "s", "x", ""), "p/s", true, false},
-		{"patient relabel", changed(record.KindRelabel, record.StateCommitted, "", "", "q"), "", false, false},
+		{"patient relabel", changed(record.KindRelabel, record.StateCommitted, "", "", "q"), "q/", true, false},
+		{"patient relabel undone", changed(record.KindRelabel, record.StateUndone, "", "", "q"), "p/", true, false},
+		{"patient merge", changed(record.KindMove, record.StateCommitted, "", "", "q"), "q/", true, false},
+		{"patient merge undone", changed(record.KindMove, record.StateUndone, "", "", "q"), "p/", true, false},
+		{"patient delete", changed(record.KindDelete, record.StateCommitted, "", "", ""), "p/", true, true},
+		{"patient delete undone", changed(record.KindDelete, record.StateUndone, "", "", ""), "p/", true, false},
+		{"patient edit", changed(record.KindEdit, record.StateCommitted, "", "", ""), "p/", true, false},
+		{"patient replace", changed(record.KindReplace, record.StateCommitted, "", "", ""), "", false, false},
 		{"prepared", changed(record.KindDelete, record.StatePrepared, "s", "", ""), "", false, false},
 		{"purged", changed(record.KindDelete, record.StatePurged, "s", "", ""), "", false, false},
 	}
 	for _, c := range cases {
 		r, ok := RefOf(c.ev)
-		if ok != c.ok || (ok && r.PatientLabel+"/"+r.StudyLabel != c.want) || r.Removable != c.removed {
+		if ok != c.ok || (ok && r.PatientLabel+"/"+r.StudyLabel != c.want) || r.Removable != c.removed || (ok && r.Patient != strings.HasSuffix(c.want, "/")) {
 			t.Errorf("%s: %+v %v", c.name, r, ok)
 		}
 	}

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package codes is the one table that pairs an API error code with a fault
 // kind, so the server and the command line cannot disagree about what a code
 // means: the server turns a kind into a code, the command line turns the code

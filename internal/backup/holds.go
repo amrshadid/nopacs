@@ -1,10 +1,14 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package backup
 
 import (
 	"context"
 	"errors"
+	"strconv"
 	"time"
 
+	"github.com/amrshadid/nopacs/internal/blob"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/holds"
 	"github.com/amrshadid/nopacs/internal/master"
@@ -59,4 +63,57 @@ func adoptHolds(ctx context.Context, cfg RestoreConfig, t openedTenant, opener p
 	res.HoldsRefused = len(a.Refused)
 	res.HoldsRefusedRecords = a.Refused[:min(len(a.Refused), maxDisagreements)]
 	return errors.Join(append(unread, err)...)
+}
+
+// holdRecordsOwed are the columns an import sets to 0: each hold record's
+// written count and seal version (tenant.Holds.MarkHoldRecord). The
+// exporting installation sealed the records on the storages under its own
+// key, which does not verify here, so every record of an active hold is
+// owed again (tenant.Holds.HoldRecordsOwed) and rewriteHolds writes it
+// under this installation's key; otherwise a rebuild or a restore here
+// would refuse every hold record and lose a hold placed after its
+// recovery point.
+var holdRecordsOwed = map[string][]string{"hold_records": {"written_seq", "seal_version"}}
+
+// sharedStore is a storage the import keeps open as a hold writer opens
+// it: the writer closes each store it opens, and the import closes its own
+// once, at its end.
+type sharedStore struct{ blob.Store }
+
+// Close leaves the storage open for the import.
+func (sharedStore) Close() error { return nil }
+
+// rewriteHolds writes every hold record owed, which the import made every
+// record of an active hold (holdRecordsOwed), under this installation's
+// key, through the one code that writes them (holds.Writer.WriteOwed), and
+// answers how many it wrote. A record it could not write fails the import,
+// as a correction record does (rewriteRecords): a hold whose records do
+// not verify here is lost to the next rebuild from the storages.
+func rewriteHolds(ctx context.Context, cfg ImportConfig, row master.Tenant, st tenant.Store, open map[string]blob.Store) (int, error) {
+	hs, ok := st.(holds.Store)
+	if !ok {
+		return 0, fault.New(fault.Internal, "backup: this database type keeps no holds")
+	}
+	w, err := holds.New(holds.Config{Tenant: row.Name, TenantID: row.ID, Keys: cfg.Keys, Store: hs, Now: cfg.Now, Log: cfg.Log,
+		Open: func(_ context.Context, name string) (blob.Store, error) {
+			if s, ok := open[name]; ok {
+				return sharedStore{s}, nil
+			}
+			return nil, fault.New(fault.NotFound, "the tenant has no storage "+name)
+		}})
+	if err != nil {
+		return 0, err
+	}
+	n, err := w.WriteOwed(ctx)
+	if err != nil {
+		return n, fault.Wrap(fault.KindOf(err), err, "the hold records cannot be written again: "+fault.Message(err))
+	}
+	left, err := hs.HoldRecordsOwed(ctx, tenant.HoldOwedPage{Limit: 1})
+	if err != nil {
+		return n, err
+	}
+	if len(left) != 0 {
+		return n, fault.New(fault.Unavailable, "hold records are still owed after "+strconv.Itoa(n)+" were written again")
+	}
+	return n, nil
 }

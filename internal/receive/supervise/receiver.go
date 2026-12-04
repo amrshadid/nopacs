@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package supervise
 
 import (
@@ -130,8 +132,17 @@ func (t *tenantRun) start(run *receiverRun) {
 		l, err = t.sup.cfg.NewListener(ListenerSpec{
 			Tenant: t.name, Receiver: r, BindAddress: bind, Sink: t.sink,
 			Refusal: func() tenant.AssociationFailure { return t.refusal(run) },
+			Refused: func(service tenant.RefusedService, c tenant.GroupCaller) {
+				t.sup.refused.add(t.name, r.Name, service, c, t.sup.cfg.Now())
+			},
 			Report: func(f tenant.AssociationFailure, c tenant.GroupCaller) {
-				if t.failures.add(r.Name, f, c, t.sup.cfg.Now()) {
+				now := t.sup.cfg.Now()
+				if t.failures.add(r.Name, f, c, now) {
+					// The first of its group in a minute, as its event:
+					// a caller retrying every second writes one line a
+					// minute, not sixty.
+					t.log.Info("receiver: a caller was turned away", "receiver", r.Name, "failure", string(f),
+						"calling_ae", c.CallingAETitle, "address", c.Address)
 					t.wake()
 				}
 			},

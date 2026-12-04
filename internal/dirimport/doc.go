@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package dirimport carries out import jobs: it walks a directory under one
 // of the installation's import roots and hands each DICOM file in it to the
 // tenant's import receiver, through the same reception pipeline a DICOM

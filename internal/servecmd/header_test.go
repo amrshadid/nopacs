@@ -1,7 +1,10 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package servecmd_test
 
 import (
 	"bytes"
+	"encoding/binary"
 	"encoding/json"
 	"net/http"
 	"os"
@@ -174,22 +177,22 @@ func TestAHeaderPastTheReceiversLimitIsAnsweredWithoutOne(t *testing.T) {
 	}
 	s := newSTOWSite(t, 8<<20)
 	post(t, s.hc, "/nopacs.v1.SettingsService/SetSetting", `{"setting":{"name":"receiver.header-limit","scope":{"installation":{}},"value":"1MiB"}}`)
-	// A private sequence of 20,000 small items placed before Pixel Data
-	// (explicit VR little endian, PS3.5 7.1.2 and 7.5) makes the header larger
-	// than the limit: each element and item counts with a fixed cost beside
-	// its value, so its 360 KB count for about 2 MiB. A binary value (OB) would
-	// not do: it is left in the file as bulk data and counts for its element
-	// only.
+	// A private text value (UT, explicit VR little endian, PS3.5 7.1.2) of
+	// 2 MiB placed before Pixel Data runs past the limit by itself: text is
+	// held in memory whatever its length, where a binary value (OB) would be
+	// left in the file as bulk data and count for its element only, and a
+	// value at the top level is part of the header's outline, so the header
+	// cannot be read even as its outline (a long sequence's later items
+	// would be passed over, and the file archived from its outline).
 	base := testdata(t, ctStudy[0])
 	at := bytes.Index(base, []byte{0xE0, 0x7F, 0x10, 0x00})
 	if at < 0 {
 		t.Fatal("the corpus file has no Pixel Data")
 	}
-	elem := []byte{0x49, 0x00, 0x10, 0x10, 'L', 'O', 2, 0, 'A', ' '}
-	item := append([]byte{0xFE, 0xFF, 0x00, 0xE0, 10, 0, 0, 0}, elem...) // an item of the 10-byte element
-	big := []byte{0x49, 0x00, 0x99, 0x10, 'S', 'Q', 0, 0, 0xFF, 0xFF, 0xFF, 0xFF}
-	big = append(big, bytes.Repeat(item, 20000)...)
-	big = append(big, 0xFE, 0xFF, 0xDD, 0xE0, 0, 0, 0, 0)
+	const textLen = 2 << 20
+	big := []byte{0x49, 0x00, 0x99, 0x10, 'U', 'T', 0, 0, 0, 0, 0, 0}
+	binary.LittleEndian.PutUint32(big[8:], textLen)
+	big = append(big, bytes.Repeat([]byte("A"), textLen)...)
 	long := append(append(append([]byte{}, base[:at]...), big...), base[at:]...)
 	if status, body := s.store(s.key, "studies/"+ctStudyUID, stowPart{raw: long}); status != http.StatusOK {
 		t.Fatalf("the file: %d %s", status, body)

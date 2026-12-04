@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package dir is the directory storage driver: a blob.Store on a directory
 // of a local disk or a network file system. A key is a path below the
 // directory, "/" for each separator, so a person can read the archive as a

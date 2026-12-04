@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -23,6 +25,7 @@ const pythonCatalogEnv = "NOPACS_CHECK_CATALOG_PYTHON"
 // by modality) equals what pydicom reads of the files that were received.
 // It runs scripts/check/catalog-pydicom.py and fails on any difference.
 func TestCatalogEqualsPydicom(t *testing.T) {
+	t.Parallel()
 	python, asked := os.LookupEnv(pythonCatalogEnv)
 	if !asked {
 		t.Skip(pythonCatalogEnv + " is not set; it runs the comparison with pydicom")

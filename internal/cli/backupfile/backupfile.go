@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package backupfile writes a backup streamed by the server to a file the
 // way an archive that cannot be made again must be written: beside the name,
 // readable by its owner alone, given its name only when the server's summary

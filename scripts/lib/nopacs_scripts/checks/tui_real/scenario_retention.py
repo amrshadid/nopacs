@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Add a review rule by arrows: its check shows the server's count of studies due now, nothing is stored until it is saved, then the due list shows them."""
 
 import json
@@ -33,8 +34,8 @@ def run(scene):
     scene.expect(s, "lab", "the tenant list is drawn")
     s.press("\r")
     scene.expect(s, "NoPACs › Tenants › lab", "the tenant is open")
-    s.press("i")
-    scene.expect(s, "Retention of lab", "i opens the retention summary")
+    scene.choose(s, "retention")
+    scene.expect(s, "Retention of lab", "choosing retention opens the retention summary")
 
     def to_check():
         s.press("a")
@@ -75,16 +76,16 @@ def run(scene):
     s.press("\x1b")
     scene.expect(s, "Retention of lab", "esc leaves the steps for the summary")
     to_check()
-    s.press("s")
+    scene.choose(s, "save the rule")
     scene.expect(s, "Rule review-now", "s saves the rule and opens its screen")
     scene.require(rules(scene) == ["review-now"], "ListRetentionRules now shows the rule")
 
-    s.press("n")
+    scene.choose(s, "due now under the rule")
     scene.expect(s, "Studies due in lab under review-now", "n lists the studies due now under the rule")
     scene.expect(s, "no study is due", "the studies are not due now, as sqlite3 counted (%d)" % due)
     s.press("\x1b")
     scene.expect(s, "Rule review-now", "esc returns to the rule")
-    s.press("m")
+    scene.choose(s, "coming due in 30 days")
     scene.expect(s, "within 30 days under review-now", "m lists the studies coming due within 30 days")
     s.read(0.3)
     shown = len(re.findall(r"^[> ]\s+pat-", s.screen.text(), re.M))

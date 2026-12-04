@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package scrub
 
 import (
@@ -35,6 +37,7 @@ func (f *flakyFindings) RecordScrubFinding(ctx context.Context, rec tenant.Scrub
 // however many times its unit walked the storage.
 func TestARetriedListingUnitDoesNotCountTwice(t *testing.T) {
 	r := &corrRig{fixture: newFixture(t), clock: quickClock{start: time.Now()}, reads: map[string]int{}}
+	r.keepUIDKey()
 	r.archiveCorpus(studyCorpus...)
 	flaky := &flakyFindings{Pipeline: r.p}
 	cfg := r.config()

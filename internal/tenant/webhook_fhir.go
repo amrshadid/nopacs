@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tenant
 
 import (
@@ -28,10 +30,13 @@ const (
 	WebhookFormatFHIRImagingStudy WebhookFormat = "fhir_imagingstudy"
 )
 
+// DefaultWebhookFormat is the format of a webhook that names none.
+const DefaultWebhookFormat = WebhookFormatEventJSON
+
 // OrDefault returns f, or WebhookFormatEventJSON for the empty format.
 func (f WebhookFormat) OrDefault() WebhookFormat {
 	if f == "" {
-		return WebhookFormatEventJSON
+		return DefaultWebhookFormat
 	}
 	return f
 }
@@ -52,10 +57,13 @@ const (
 	WebhookModeFHIRServer WebhookMode = "fhir_server"
 )
 
+// DefaultWebhookMode is the mode of a webhook that names none.
+const DefaultWebhookMode = WebhookModeNotify
+
 // OrDefault returns m, or WebhookModeNotify for the empty mode.
 func (m WebhookMode) OrDefault() WebhookMode {
 	if m == "" {
-		return WebhookModeNotify
+		return DefaultWebhookMode
 	}
 	return m
 }

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """What the interruption harness (scripts/prove/interrupt.py) uses that is not
 a check: the server built with the build tag that kills it at a named durable
 step, started with that step named and waited for until it dies there, and

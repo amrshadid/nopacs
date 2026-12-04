@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """NoPACs' backup file format (internal/secret/doc.go) with HKDF written out
 from RFC 5869 over hmac and hashlib and AES-GCM from the cryptography package
 (OpenSSL). Shared by the outside check (scripts/check/backup-cipher.py) and

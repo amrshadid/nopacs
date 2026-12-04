@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -608,10 +610,12 @@ var rules = map[string]rule{
 		if r.GetSend() != nil || r.GetSendBatch() != nil {
 			need = need.ChoosesDestination()
 		}
-		// A profile re-run rewrites what the archive's files say, by a rule
-		// a person chose, in bulk: admin on the tenant, never a masked key
-		// (its preview counts what the files hold, so the same).
-		if m := r.GetDeid().GetMode(); m == v1.DeidJobMode_DEID_JOB_MODE_RERUN || m == v1.DeidJobMode_DEID_JOB_MODE_RERUN_PREVIEW {
+		// A profile or pixel re-run rewrites what the archive's files say,
+		// by a rule or a template a person chose, in bulk: admin on the
+		// tenant, never a masked key (a preview counts what the files hold,
+		// so the same).
+		if m := r.GetDeid().GetMode(); m == v1.DeidJobMode_DEID_JOB_MODE_RERUN || m == v1.DeidJobMode_DEID_JOB_MODE_RERUN_PREVIEW ||
+			m == v1.DeidJobMode_DEID_JOB_MODE_RERUN_PIXELS {
 			need = onTenantNamed(r.GetTenant(), master.RoleAdmin).WritesValues()
 		}
 		return need, access.Request{Details: createJobDetails(r)}

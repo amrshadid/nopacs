@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 //go:build unix
 
 package receive
@@ -60,7 +62,7 @@ var crashPoints = []string{
 // crashSend are the files a crash child hands in: a study of two series, a
 // file of another study, a file of a third under the first one's SOP
 // Instance UID with other bytes, and a file that is not DICOM.
-var crashSend = append(append([]string{}, studyFiles...), "MR_small.dcm", "MR_small_RLE.dcm", "not-dicom")
+var crashSend = append(append([]string{}, studyFiles...), "MR_small.dcm", "MR_small_changed.dcm", "not-dicom")
 
 // crashBytes returns the bytes of a file crashSend names.
 func crashBytes(t *testing.T, name string) []byte {

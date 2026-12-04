@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The audit chain's byte formats, written from their description in
 internal/core/auditchain/doc.go and api/proto/nopacs/v1/audit_seal.proto with
 hashlib and struct only, and the Ed25519 check done by openssl. Shared by the

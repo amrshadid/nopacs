@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tenanttest
 
 import (
@@ -238,6 +240,35 @@ func testRetrieveLifecycle(e *tenv) {
 	}
 	if _, err := e.p.RemoveNode(e.ctx, "pacs", e.audit(), nil); err != nil {
 		e.Fatalf("the node was not removed once its retrieve ended: %v", err)
+	}
+}
+
+// testRetrieveDeferred guards DeferRetrieveStudy: a study retrieving, and
+// one queued, are queued again with one more pass counted and the time
+// they are next asked, read back by RetrieveStudies; a study that ended is
+// refused, and every study once the job ended (ErrRetrieveEnded).
+func testRetrieveDeferred(e *tenv) {
+	e.createReceiver("scanner", "store", 11112)
+	_, err := e.p.AddNode(e.ctx, dimseNode("pacs", "scanner"), at(1), e.audit(), nil)
+	e.ok("AddNode", err)
+	id, _ := e.queueRetrieve(3, 3)
+	e.ok("StartRetrieveStudy", e.p.StartRetrieveStudy(e.ctx, id, 0, at(4)))
+	e.ok("DeferRetrieveStudy retrieving", e.p.DeferRetrieveStudy(e.ctx, id, 0, at(14), at(5)))
+	e.ok("DeferRetrieveStudy again", e.p.DeferRetrieveStudy(e.ctx, id, 0, at(24), at(15)))
+	e.ok("DeferRetrieveStudy queued", e.p.DeferRetrieveStudy(e.ctx, id, 1, at(16), at(6)))
+	st, err := e.p.RetrieveStudies(e.ctx, id, -1, 10)
+	e.ok("RetrieveStudies", err)
+	if len(st) != 3 || st[0].State != tenant.RetrieveQueued || st[0].Attempts != 2 || !st[0].RetryAfter.Equal(at(24)) ||
+		!st[0].Started.Equal(at(4)) || st[1].Attempts != 1 || !st[1].RetryAfter.Equal(at(16)) || st[2].Attempts != 0 || !st[2].RetryAfter.IsZero() {
+		e.Fatalf("the studies after their passes are %+v", st)
+	}
+	e.ok("RecordRetrieveAnswer", e.p.RecordRetrieveAnswer(e.ctx, tenant.RetrieveAnswer{JobID: id, Unit: 2, Failed: true,
+		Detail: tenant.RetrieveDetailUnreachable, Now: at(7)}))
+	e.wantKind("queuing again a study that failed", e.p.DeferRetrieveStudy(e.ctx, id, 2, at(17), at(8)), fault.Precondition)
+	_, err = e.p.EndRetrieve(e.ctx, id, tenant.JobFailed, "no study could be retrieved", at(9))
+	e.ok("EndRetrieve", err)
+	if err := e.p.DeferRetrieveStudy(e.ctx, id, 1, at(19), at(10)); !errors.Is(err, tenant.ErrRetrieveEnded) {
+		e.Fatalf("a study queued again after its job ended: %v", err)
 	}
 }
 

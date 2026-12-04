@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 import (
@@ -205,6 +207,8 @@ func deidMode(m v1.DeidJobMode) string {
 		return "rerun"
 	case v1.DeidJobMode_DEID_JOB_MODE_RERUN_PREVIEW:
 		return "rerun preview"
+	case v1.DeidJobMode_DEID_JOB_MODE_RERUN_PIXELS:
+		return "pixel rerun"
 	}
 	return "unknown"
 }
@@ -260,7 +264,7 @@ func jobKindText(j *v1.Job) (string, string) {
 	if q := j.GetQrGet(); q != nil {
 		return "c-get " + q.GetReceiver(), "to the requestor"
 	}
-	return j.GetSend().GetSender(), output.JobTarget(j.GetSend())
+	return "send " + j.GetSend().GetSender(), output.JobTarget(j.GetSend())
 }
 
 // jobOut writes one job as labeled values and, for a deid job, its tallies

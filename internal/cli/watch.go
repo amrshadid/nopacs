@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 import (
@@ -132,15 +134,15 @@ func (a *app) eventLine(e *v1.Event) error {
 	}
 	return a.write(func(w io.Writer) error {
 		_, err := fmt.Fprintf(w, "%s  %-19s %s\n", a.when(e.GetTime()), strings.ReplaceAll(strings.ToLower(strings.TrimPrefix(e.GetType().String(), eventTypePrefix)), "_", "-"),
-			output.Clean(eventSummary(e)))
+			output.Clean(a.eventSummary(e)))
 		return err
 	})
 }
 
 // eventSummary says in words what an event reports, in the words the
 // interactive program shows it in too.
-func eventSummary(e *v1.Event) string {
-	if line := output.EventSummary(e); line != "" {
+func (a *app) eventSummary(e *v1.Event) string {
+	if line := output.EventSummaryIn(e, a.env.Location); line != "" {
 		return line
 	}
 	return "an event this command does not describe; see --json"

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -49,11 +51,12 @@ var (
 		tenant.ResolvedUnknown:    v1.InstanceDisposition_INSTANCE_DISPOSITION_UNKNOWN,
 	}
 	findingKinds = map[tenant.ScrubFindingKind]v1.ScrubFindingKind{
-		tenant.FindingMissing:         v1.ScrubFindingKind_SCRUB_FINDING_KIND_MISSING,
-		tenant.FindingOrphan:          v1.ScrubFindingKind_SCRUB_FINDING_KIND_ORPHAN,
-		tenant.FindingDamaged:         v1.ScrubFindingKind_SCRUB_FINDING_KIND_DAMAGED,
-		tenant.FindingDisagreeing:     v1.ScrubFindingKind_SCRUB_FINDING_KIND_DISAGREEING,
-		tenant.FindingManifestDamaged: v1.ScrubFindingKind_SCRUB_FINDING_KIND_MANIFEST_DAMAGED,
+		tenant.FindingMissing:               v1.ScrubFindingKind_SCRUB_FINDING_KIND_MISSING,
+		tenant.FindingOrphan:                v1.ScrubFindingKind_SCRUB_FINDING_KIND_ORPHAN,
+		tenant.FindingDamaged:               v1.ScrubFindingKind_SCRUB_FINDING_KIND_DAMAGED,
+		tenant.FindingDisagreeing:           v1.ScrubFindingKind_SCRUB_FINDING_KIND_DISAGREEING,
+		tenant.FindingManifestDamaged:       v1.ScrubFindingKind_SCRUB_FINDING_KIND_MANIFEST_DAMAGED,
+		tenant.FindingRecordUnauthenticated: v1.ScrubFindingKind_SCRUB_FINDING_KIND_RECORD_UNAUTHENTICATED,
 	}
 )
 
@@ -137,7 +140,7 @@ func correctionMessage(c tenant.Correction, withHolds bool) *v1.Correction {
 		StateReason: c.StateReason, ArrivalsAllowed: c.ArrivalsAllowed, UndoReason: c.UndoReason,
 		Unresolved: c.Unresolved, Origin: v1.CorrectionOrigin_CORRECTION_ORIGIN_PERSON, Swept: c.Swept,
 		OverrideRetention: c.OverrideRetention, OverrideReason: c.OverrideReason, CopiesAbandoned: c.CopiesAbandoned,
-		IdentityRewriteRefused: c.IdentityRefused,
+		IdentityRewriteRefused: c.IdentityRefused, SentTo: peersMessage(c.SentTo),
 	}
 	if c.Origin == tenant.OriginRetention {
 		m.Origin, m.RetentionRule, m.RetentionDueTime = v1.CorrectionOrigin_CORRECTION_ORIGIN_RETENTION, c.RetentionRule, timestamp(c.RetentionDue)
@@ -174,6 +177,7 @@ func previewMessage(p correct.Preview) *v1.DeletePreview {
 		JobsNotListed: p.JobsNotListed, Confirm: p.Confirm, PurgeTime: timestamp(p.PurgeAfter),
 		Quarantined: p.Quarantined, Receptions: p.Receptions, HeldAfterPurge: p.HeldAfterPurge, TenantJobs: p.TenantJobs,
 		Holds: p.Holds, StudiesUnderMinimum: p.StudiesUnderMinimum, KeepUntil: timestamp(p.KeepUntil),
+		BlockedByCorrections: p.BlockedBy,
 	}
 	if m.Storages == nil {
 		m.Storages = []string{}

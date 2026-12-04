@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -399,7 +401,7 @@ func replaceCall(id string) func(clients) outcome {
 func testReplace(t *testing.T) {
 	c := newCorrectionArchive(t)
 	b := corpusFile(t, "MR_small.dcm")
-	b[len(b)-7] ^= 0x5a // a pixel changed: the corrected file, same UIDs
+	b[len(b)-7] ^= 0x5a // a byte of the trailing padding changed: another file, same UIDs
 	held := c.a.sendAgain(t, b, v1.QuarantineReason_QUARANTINE_REASON_DIFFERENT_FILE)
 	other := c.heldFile(t, "scanner1", false)
 	var id string

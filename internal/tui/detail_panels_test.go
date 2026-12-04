@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -104,7 +106,7 @@ func TestReceiverScreenIsPanels(t *testing.T) {
 		r.key("1", "enter", "r", "down", "enter")
 		r.expect("Receiver ward2", "─ Listening ", "─ Health ")
 		r.expectWhole("─ Who may send ", "─ Into ", "─ Limits ", "· AE MR1 from any address", "· any AE title from 10.0.0.0/24",
-			"· AE CT2 from 10.0.1.5/32", "● down (address in use)", "another program holds its", "Routing", "r routes", "v versions")
+			"· AE CT2 from 10.0.1.5/32", "● down (address in use)", "another program holds its", "Routing", "routes", "versions")
 		r.expectRow("Address", "every address of the")
 		r.expectRow("Quiet period", "30 seconds")
 		r.expectRow("Max open time", "2 hours")
@@ -156,7 +158,7 @@ func TestJobScreenIsPanels(t *testing.T) {
 		r.key("enter", "enter", "w", "down", "enter")
 		r.expect("Job job_2", "─ Progress ", "─ State ")
 		r.expectWhole("─ What it does ", "─ Timing ", "─ Failures ", "██████████ 100%", "100 of 100 instances",
-			"█████░░░░░ 50%", "1 of 2 series done", "● partial", "Open", "f failures", "Change", "c cancel")
+			"█████░░░░░ 50%", "1 of 2 series done", "● partial", "Open", "failures", "Change", "cancel")
 		r.expectRow("Refused", "10, 0 B")
 		r.expectRow("Sends", "pat-0018")
 		r.expectRow("To sender", "pacs")

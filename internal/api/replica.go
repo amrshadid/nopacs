@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -114,6 +116,9 @@ func replicaStatusMessage(r tenant.ReplicaStatus, now time.Time) *v1.ReplicaStat
 // tierMessage returns a storage's tier as the contract writes it: the
 // empty tier is online.
 func tierMessage(t tenant.StorageTier) v1.StorageTier {
+	if t == "" {
+		t = tenant.DefaultStorageTier
+	}
 	if t == tenant.TierArchive {
 		return v1.StorageTier_STORAGE_TIER_ARCHIVE
 	}

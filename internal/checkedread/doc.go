@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package checkedread reads the bytes the archive holds and checks them
 // against what the catalog records as they go.
 //

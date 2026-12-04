@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -170,6 +172,7 @@ func exportKeys(header []string, rows [][]string, level string) []string {
 // values of the fields asked equal to the catalog's, and a CSV that Go's
 // reader reads and whose header is the level's columns then the fields.
 func TestExportAnswersWhatSearchFinds(t *testing.T) {
+	t.Parallel()
 	d := newCatalogData(t)
 	s := serveExport(t, d.f.env)
 	reader := d.f.lab1Reader
@@ -275,6 +278,7 @@ func urlQuery(s string) string {
 // search of that key finds, whatever the condition, so the export says
 // nothing of how many rows were left out; a plain reader's export holds them.
 func TestExportMaskedKeyGetsOnlyWhatItsSearchFinds(t *testing.T) {
+	t.Parallel()
 	f, _, path, clean := mixedSeries(t)
 	s := serveExport(t, f.env)
 	masked, _ := f.maskedKey(f.onTenant("lab1", master.RoleReader))
@@ -362,6 +366,7 @@ func TestExportMaskedKeyGetsOnlyWhatItsSearchFinds(t *testing.T) {
 // refused; and an export is audited as a read of the tenant with its level,
 // its format and the number of rows, and no value of a condition.
 func TestExportRefusalsAndAudit(t *testing.T) {
+	t.Parallel()
 	d := newCatalogData(t)
 	s := serveExport(t, d.f.env)
 	reader := d.f.lab1Reader
@@ -431,6 +436,7 @@ func TestExportRefusalsAndAudit(t *testing.T) {
 // with =, +, - or @ (the archive's own values hold some) and leaves the rest and
 // the header as they were.
 func TestExportSpreadsheetSafeAsked(t *testing.T) {
+	t.Parallel()
 	d := newCatalogData(t)
 	s := serveExport(t, d.f.env)
 	plain := s.export(t, d.f.lab1Reader, "spreadsheet_safe=false")
@@ -466,6 +472,7 @@ func TestExportSpreadsheetSafeAsked(t *testing.T) {
 // several pages of series is exported whole, once each, in the order
 // of their ids, counted by the trailer to equal Search's count.
 func TestExportReadsEveryPage(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	rows := exportSeriesCount
 	generateSeries(t, f, rows)
@@ -546,6 +553,7 @@ func generateSeries(t *testing.T, f *placeFixture, n int) {
 // catalog withholds them; its patient label, which the archive gave, stays.
 // A plain reader's export holds them.
 func TestExportMaskedKeySeriesGetsNoValueOfAStudyArchivedAsReceived(t *testing.T) {
+	t.Parallel()
 	f, _, _, clean := mixedSeries(t)
 	db, err := sql.Open("sqlite", filepath.Join(f.data, "tenants", "lab1.db")+"?_pragma=busy_timeout(10000)")
 	if err != nil {

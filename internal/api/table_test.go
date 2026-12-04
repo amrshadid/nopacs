@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -305,6 +307,7 @@ func TestEveryMethod(t *testing.T) {
 // where it does, and the role on the installation for a malformed or
 // missing scope and for a message of the wrong type, never a weaker one.
 func TestRequirementTable(t *testing.T) {
+	t.Parallel()
 	var m api.Methods
 	admin := access.OnInstallation(master.RoleAdmin)
 	need := func(proc string, msg proto.Message) access.Requirement {

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -50,6 +52,7 @@ func writeExport(t *testing.T, req exportRequest, pages ...tenant.SearchResult) 
 // characters later, nor an empty one); with it off every cell is written as
 // it is.
 func TestExportSpreadsheetSafePrefixesExactlyFormulaCells(t *testing.T) {
+	t.Parallel()
 	values := []string{"=1+1", "+1", "-1", "@SUM(A1)", "a=b", "x-", " =1", "", "0", "'=1", "\t=1", "\tx", "\r=1", "a\tb"}
 	page := tenant.SearchResult{}
 	for i := range values {
@@ -93,6 +96,7 @@ func TestExportSpreadsheetSafePrefixesExactlyFormulaCells(t *testing.T) {
 // doubled, values of one cell are joined by a backslash, and the header names
 // the fixed columns (the labels, then the stable ids) and then the fields.
 func TestExportCSVIsRFC4180(t *testing.T) {
+	t.Parallel()
 	page := tenant.SearchResult{
 		Series: []tenant.CatalogSeries{{PatientLabel: "sub", StudyLabel: "ses", Label: "s1", PatientID: "pat_aaaaaaaaaaaaaaaa",
 			StudyID: "stu_bbbbbbbbbbbbbbbb", ID: "ser_cccccccccccccccc", SeriesUID: "1.2", Instances: 3, Bytes: 4096,
@@ -112,6 +116,7 @@ func TestExportCSVIsRFC4180(t *testing.T) {
 // number, a value that is missing as null, a field with several values as an
 // array, and the last line {"_end": true, "rows": N} counting the rows.
 func TestExportJSONLines(t *testing.T) {
+	t.Parallel()
 	page := tenant.SearchResult{
 		Studies: []tenant.CatalogStudy{
 			{PatientLabel: "sub", Label: "ses", StudyUID: "1.2.3", Modalities: []string{"CT", "MR"}, Series: 2, Instances: 5, Bytes: 10},
@@ -152,6 +157,7 @@ func TestExportJSONLines(t *testing.T) {
 // the spreadsheet guard asked of JSON Lines; and a tag written with a comma
 // is one field.
 func TestParseExportChecksTheRequest(t *testing.T) {
+	t.Parallel()
 	get := func(q string) (exportRequest, error) {
 		return parseExport(httptest.NewRequest("GET", "/tenants/lab1/export?"+q, nil))
 	}

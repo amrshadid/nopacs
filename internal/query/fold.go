@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package query
 
 import (
@@ -27,7 +29,20 @@ var folders = sync.Pool{New: func() any {
 // written; a condition's value is folded by it when compared, in routing
 // and in search alike, so the two never disagree on what folds to what.
 // Bytes that are not UTF-8 fold to U+FFFD.
-func Fold(s string) string {
+func Fold(s string) string { return strings.TrimSpace(FoldPrefix(s)) }
+
+// MaxFoldGrowth is the most characters one character folds to: Unicode's
+// full case folding maps a character to at most three ("ﬃ" to "ffi"), and
+// dropping accents only removes characters. A text of n characters folds
+// to at most n times this many.
+const MaxFoldGrowth = 3
+
+// FoldPrefix folds a prefix a reader asks for as Fold folds a text, but
+// keeps its spaces at either end: "T1 " keeps the texts that start with
+// "t1 " and not "t10". Fold is FoldPrefix trimmed, so the folded form of a
+// text starts with the FoldPrefix of each of its starts that ends between
+// two characters neither of which a fold joins.
+func FoldPrefix(s string) string {
 	c, _ := folders.Get().(*cases.Caser)
 	if c == nil {
 		f := cases.Fold()
@@ -47,5 +62,5 @@ func Fold(s string) string {
 		}
 		b.WriteRune(r)
 	}
-	return strings.TrimSpace(norm.NFC.String(b.String()))
+	return norm.NFC.String(b.String())
 }

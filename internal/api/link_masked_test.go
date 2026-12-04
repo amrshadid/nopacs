@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -15,6 +17,7 @@ import (
 // for one instance of it named alone, as the masked key's own download is,
 // while a plain reader gets the instance's link.
 func TestMaskedKeyMakesNoLinkToAnInstanceAsReceived(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	a := receiveArchive(t, f, [][]byte{corpusFile(t, "ct5n-2062.dcm")})
 	path := a.seriesList(t)[0]

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package registry
 
 import (
@@ -6,6 +8,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/amrshadid/nopacs/internal/driver"
 	"github.com/amrshadid/nopacs/internal/fault"
@@ -112,8 +115,25 @@ func TestHandoffGiveBackOnlyFromMoved(t *testing.T) {
 	if err := r.CheckMoved("lab"); fault.KindOf(err) != fault.Precondition || !strings.Contains(fault.Message(err), "is fenced") {
 		t.Fatalf("CheckMoved of a fenced tenant = %v", err)
 	}
-	if err := r.GiveBack(context.Background(), "lab", e.audit("ExportTenant")); fault.KindOf(err) != fault.Precondition {
+	failed := e.audit("ExportTenant")
+	failed.Outcome, failed.Reason = master.OutcomeFailed, "the export failed before its summary was written"
+	if err := r.GiveBack(context.Background(), "lab", failed); fault.KindOf(err) != fault.Precondition {
 		t.Fatalf("GiveBack of a fenced tenant = %v", err)
+	}
+	// The export's failure is audited though the tenant was not given back.
+	entries, _, err := e.master.ListAudit(context.Background(), master.AuditFilter{}, master.Page{Limit: master.MaxPageLimit})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var found *master.AuditEntry
+	for i := range entries {
+		if entries[i].ID == failed.ID {
+			found = &entries[i]
+		}
+	}
+	if found == nil || found.Outcome != master.OutcomeFailed || found.Details["given_back"] != "refused" || found.Details["handoff"] != "fenced" ||
+		!strings.Contains(found.Reason, "the export failed before its summary was written; the tenant was not given back: the tenant lab is fenced") {
+		t.Fatalf("the refused give-back's entry: %+v", found)
 	}
 	if s, _ := r.State("lab"); s.State != master.StateFenced {
 		t.Fatalf("State after a refused GiveBack = %+v", s)
@@ -162,6 +182,7 @@ func TestHandoffFence(t *testing.T) {
 	}
 	fail.Store(true)
 	reason.Store("the storage main's owner record names installation B")
+	e.clock.Add(2 * time.Hour) // a ready tenant's check is skipped until its store would have closed idle connections
 	r.checkAll().Wait()
 	if _, err := r.Store("lab"); err != nil {
 		t.Fatalf("a check that failed fenced the tenant: %v", err)
@@ -175,6 +196,7 @@ func TestHandoffFence(t *testing.T) {
 	if _, err := r.DataReader("clinic"); err != nil {
 		t.Fatalf("DataReader of moved clinic before the check = %v", err)
 	}
+	e.clock.Add(2 * time.Hour)
 	r.checkAll().Wait()
 	for _, name := range []string{"lab", "clinic"} {
 		_, err := r.Store(name)

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package backup
 
 import (
@@ -145,7 +147,7 @@ func TestRestoreMovesAnEditWithWhatItsPublishWrites(t *testing.T) {
 		r.archive(studyFiles...)
 		p, before := r.editSeries()
 		var path string
-		e := r.editEngineOver(editsBeforeCommit{beforeCommit: beforeCommit{Corrections: r.p, step: func() error {
+		e := r.editEngineOver(editsBeforeCommit{beforeCommit: beforeCommit{Pipeline: r.p, step: func() error {
 			path, _ = r.backup()
 			return nil
 		}}, Edits: r.p.(tenant.Edits)})

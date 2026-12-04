@@ -1,8 +1,11 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package sqlite
 
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 
 	"github.com/amrshadid/nopacs/internal/driver/sqlkit"
@@ -161,6 +164,39 @@ func (m *Master) GrantsByKey(ctx context.Context, keyID string, page master.Page
 		return out, "", nil
 	}
 	return out, sqlkit.EncodeCursor(listGrantsByKey, keyID, last.Scope.TenantID), nil
+}
+
+// GrantsByKeys implements master.Store with one statement: the keys' ids
+// go in as one JSON array (json_each), each a range of the grants' primary
+// key, and a window numbers each key's grants in GrantsByKey's order, so at
+// most perKey+1 of each come back, the one past perKey saying it was cut.
+func (m *Master) GrantsByKeys(ctx context.Context, keyIDs []string, perKey int) (map[string][]master.Grant, map[string]bool, error) {
+	ids, err := master.ValidateGrantsByKeys(keyIDs, perKey)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(ids) == 0 {
+		return map[string][]master.Grant{}, map[string]bool{}, nil
+	}
+	list, err := json.Marshal(ids)
+	if err != nil {
+		return nil, nil, err
+	}
+	if _, err := m.ready(ctx); err != nil {
+		return nil, nil, err
+	}
+	rows, err := m.p.read.QueryContext(ctx, `SELECT key_id, scope, role, name FROM (
+		SELECT g.key_id, g.scope, g.role, coalesce(t.name, '') AS name,
+			row_number() OVER (PARTITION BY g.key_id ORDER BY g.scope) AS n
+		FROM grants g LEFT JOIN tenants t ON t.id = g.tenant_id
+		WHERE g.key_id IN (SELECT value FROM json_each(?))
+	) WHERE n <= ? ORDER BY key_id, scope`, string(list), perKey+1)
+	out, err := collect(rows, err, scanGrant)
+	if err != nil {
+		return nil, nil, m.fail(ctx, err, "the keys' grants cannot be listed")
+	}
+	grants, cut := master.CutGrantsByKeys(out, perKey)
+	return grants, cut, nil
 }
 
 // scopeBinding is what a GrantsByScope cursor is bound to. The installation

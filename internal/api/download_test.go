@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -17,6 +19,7 @@ import (
 // the object with an invalid label written "invalid", and the Range header
 // and the window recorded only as given or not, never the instance id.
 func TestDownloadNeedReadsThePathValues(t *testing.T) {
+	t.Parallel()
 	const uid = "1.2.826.0.1.3680043.8.498.1"
 	req := func(tenant, patient, query, rng string) (access.Requirement, access.Request) {
 		r := httptest.NewRequest("GET", "/x?"+query, nil)

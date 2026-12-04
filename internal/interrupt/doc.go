@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package interrupt ends the server at a named durable step, in a build made
 // for testing alone, so an outside harness can kill the real binary exactly
 // where a crash is worst and check what it left from outside.

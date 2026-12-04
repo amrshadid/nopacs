@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -47,7 +49,7 @@ func TestCoverageShowsTheReportAndRefreshAsksFirst(t *testing.T) {
 		}
 		r.expect("coverage job job_1 queued; the report follows it")
 		r.expect("De-identification coverage of t000", "0008,0080", "0029,xx10", "ACME CSA", "(withheld)", "40", "24",
-			"─ report ", "made 2026-11-17 15:00:00,", "partial: 1 series could not be read",
+			"─ report ", "made 2026-11-17 15:00:00 +03:00,", "partial: 1 series could not be",
 			"Series     ████████░░ 80%  4 of 5 read", "Instances  40 (38 with a record)", "Elements   3 without a rule")
 		r.refuse("No coverage report yet")
 	})

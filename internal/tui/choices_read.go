@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -260,6 +262,63 @@ func ruleSetPick(rs *v1.RuleSet, withReceiver bool) pickItem {
 		desc += ": " + rs.GetComment()
 	}
 	return pickItem{word: word, desc: desc}
+}
+
+// maxKeyPrefix is the longest id prefix the server reads keys by.
+const maxKeyPrefix = 12
+
+// keyIDPrefixOK says whether text can be sent as a key id prefix: at most
+// maxKeyPrefix of letters, digits, underscore and hyphen. Anything else (a
+// holder's name with a space) matches no id, and the server would refuse it.
+func keyIDPrefixOK(text string) bool {
+	if text == "" || len(text) > maxKeyPrefix {
+		return false
+	}
+	for _, r := range text {
+		if r != '_' && r != '-' && (r < '0' || r > '9') && (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') {
+			return false
+		}
+	}
+	return true
+}
+
+// keyNarrow makes the narrowing of a key picker whose list was cut: it asks
+// the server for the keys whose id starts with what was typed (the server
+// reads only those), and adds the keys of the cut list whose holder holds the
+// text, since the server's prefix reads ids only. A text that cannot be an id
+// prefix is answered from the list alone, without a call.
+func keyNarrow(all []pickItem, loc *time.Location) func(ctx context.Context, cl *client.Client, prefix string) ([]pickItem, bool, error) {
+	return func(ctx context.Context, cl *client.Client, prefix string) ([]pickItem, bool, error) {
+		var out []pickItem
+		seen := map[string]bool{}
+		cut := false
+		if keyIDPrefixOK(prefix) {
+			var err error
+			cut, err = readList(ctx, func(ctx context.Context, token string) (int, string, error) {
+				res, err := client.Call(ctx, cl, "key list", func(ctx context.Context) (*v1.ListKeysResponse, error) {
+					return cl.Access.ListKeys(ctx, &v1.ListKeysRequest{PageSize: pageSize, PageToken: token, IdPrefix: prefix})
+				})
+				for _, k := range res.GetKeys() {
+					if k.GetRevokeTime() == nil && !seen[k.GetId()] {
+						seen[k.GetId()] = true
+						out = append(out, keyPick(k, loc))
+					}
+				}
+				return len(res.GetKeys()), res.GetNextPageToken(), err
+			})
+			if err != nil {
+				return nil, false, err
+			}
+		}
+		low := strings.ToLower(prefix)
+		for _, it := range all {
+			if !seen[it.word] && strings.Contains(strings.ToLower(it.desc), low) {
+				seen[it.word] = true
+				out = append(out, it)
+			}
+		}
+		return out, cut, nil
+	}
 }
 
 // keyPick is a key as a picker offers it: its id, its holder and when it

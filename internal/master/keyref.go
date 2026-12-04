@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package master
 
 import (
@@ -28,6 +30,27 @@ func ValidateKeyRef(name, id string) error {
 		return invalid("a " + name + " is at most " + strconv.Itoa(secret.APIKeyIDLength) + " characters; a longer value is not a key id")
 	}
 	return ValidateID(name, id)
+}
+
+// ValidateKeyPrefix returns an Invalid error unless prefix could begin a
+// key id: empty (every key), or what ValidateKeyRef accepts, so a whole
+// key typed into a filter is refused without being repeated, as one given
+// as an id is.
+func ValidateKeyPrefix(prefix string) error {
+	if prefix == "" {
+		return nil
+	}
+	return ValidateKeyRef("key id prefix", prefix)
+}
+
+// KeyPrefixRange returns the range [lo, hi) of ids, compared byte by byte,
+// that holds exactly the ids beginning with prefix, which ValidateKeyPrefix
+// accepted and is not empty: every byte an id may hold is below '~', so an
+// id that begins with prefix is below prefix+"~", and one that does not
+// falls outside the range. A driver reads the range of the keys' primary
+// key, whose order is by bytes in both databases.
+func KeyPrefixRange(prefix string) (lo, hi string) {
+	return prefix, prefix + "~"
 }
 
 // NotAKeyID is what KeyObject records in place of a value that is not a

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 syntax = "proto3";
 
 // Package nopacs.v1: what holds for the whole package (callers, roles, error
@@ -591,9 +593,9 @@ message ListSeriesRequest {
   // newest only.
   string modality = 5;
 
-  // Only the series whose Series Description (0008,103E), folded (ASCII
-  // letters in lower case), starts with the folded form of this; at most
-  // 64 characters. Empty for every description. A start, not a part
+  // Only the series whose Series Description (0008,103E), folded as search
+  // folds (case folded in full and accents removed), starts with the folded
+  // form of this; at most 64 characters before folding (more is refused). Empty for every description. A start, not a part
   // anywhere in the text: an index finds a start, and only a reading of
   // every row finds a part. Order series description only.
   string series_description_prefix = 6;

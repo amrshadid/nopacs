@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The parts of scripts/prove/run.sh that are easier to say in Python.
 
 Each subcommand is one step of the proof, run by scripts/prove/run.sh against the

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -151,5 +153,6 @@ func (s deidService) RefreshCoverage(ctx context.Context, req *v1.RefreshCoverag
 	if err != nil {
 		return nil, c.failWith(d, st, facts, err)
 	}
+	c.sendersChanged(req.GetTenant()) // a quiet tenant's job loops build the report now
 	return &v1.RefreshCoverageResponse{Job: c.newJobViews(p, req.GetTenant()).message(ctx, job)}, nil
 }

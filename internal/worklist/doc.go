@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package worklist answers the Modality Worklist (PS3.4 Annex K) and the
 // Modality Performed Procedure Step (PS3.4 Annex F) services of one DIMSE
 // receiver of a tenant, as SCP: a modality asks for the procedure steps

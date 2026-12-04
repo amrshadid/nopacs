@@ -1,4 +1,12 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package registry
+
+import (
+	"time"
+
+	"github.com/amrshadid/nopacs/internal/master"
+)
 
 // filesPerTenant is how many files one tenant's store is taken to hold open
 // when its driver does not say: the figure of a SQLite tenant (its database
@@ -14,6 +22,32 @@ const filesPerTenant = 11
 // counted as filesPerTenant.
 type FileCounter interface {
 	FilesPerTenant() int
+}
+
+// IdleCloser is an optional interface of a Driver: how long a connection of
+// one of its stores may stand unused before the store closes it (zero or a
+// Driver without it: never). A timer check of a ready tenant whose store
+// closes idle connections is skipped until the store would have closed
+// them, since a ping opens a connection and would keep every quiet tenant's
+// database file, and its write-ahead log, open for as long as it is served.
+type IdleCloser interface {
+	IdleClose() time.Duration
+}
+
+// quiet reports whether a timer check of e is skipped: its store is open and
+// ready, its driver closes idle connections, and its last check was less
+// than that idle time and half an Interval ago, so the check made then still
+// holds. A ready tenant is then checked about every idle time and a round,
+// and a tenant in any other state at every round. The caller holds e.op.
+func (r *Registry) quiet(e *entry) bool {
+	if e.store == nil || e.lastCheck.IsZero() || e.view.Load().state != master.StateReady {
+		return false
+	}
+	c, ok := r.cfg.Drivers[e.driver].(IdleCloser)
+	if !ok || c.IdleClose() <= 0 {
+		return false
+	}
+	return r.cfg.Now().Sub(e.lastCheck) < c.IdleClose()+r.cfg.Interval/2
 }
 
 // fileMargin is the files the process needs besides the tenants: the master

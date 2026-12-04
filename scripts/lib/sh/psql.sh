@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # Queries for the outside checks of a Postgres database, which source it
 # after scripts/lib/sh/check.sh. PSQL is the psql command and its arguments
 # (it may run in a container, so its version is the server's); PSQL_URL is

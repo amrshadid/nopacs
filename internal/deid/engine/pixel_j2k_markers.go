@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package engine
 
 import "encoding/binary"
@@ -129,6 +131,7 @@ func (w *j2kWalk) coding(m byte, p []byte, c *j2kCoding) bool {
 			return false
 		}
 		c.nl = nl
+		w.irreversible = w.irreversible || p[9] == j2kWavelet97 // SPcod's transformation (T.800 Table A.20)
 		return true
 	case j2kCOC: // Ccoc, Scoc, SPcoc (5), and precinct sizes when Scoc says (T.800 A.6.2)
 		if len(p) < cb+6 {
@@ -147,6 +150,7 @@ func (w *j2kWalk) coding(m byte, p []byte, c *j2kCoding) bool {
 			return false
 		}
 		c.cocNL[comp] = nl
+		w.irreversible = w.irreversible || p[cb+5] == j2kWavelet97
 		return true
 	case j2kQCD: // Sqcd, SPqcd (T.800 A.6.4)
 		subbands, derived, ok := quantValues(p)

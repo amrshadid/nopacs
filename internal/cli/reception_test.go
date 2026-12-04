@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli_test
 
 import (
@@ -77,7 +79,8 @@ func TestReceptionListAndShow(t *testing.T) {
 		}
 	}
 	done := r.run("reception", "show", "lab1", "rcp-done")
-	if !strings.Contains(done.stdout, "Series:\nLABEL     SERIES     FILES  BYTES\nser-aaaa  1.2.3.4.1  3      300\n") || !strings.Contains(done.stdout, "Study:             stu-abc\n") {
+	if !strings.Contains(done.stdout, "Series:\nLABEL     SERIES     FILES  BYTES\nser-aaaa  1.2.3.4.1  3      300 B\n") || !strings.Contains(done.stdout, "Study:             stu-abc\n") ||
+		!strings.Contains(done.stdout, "Study UID:         1.2.3.2\n") {
 		t.Errorf("show of a finished reception:\n%s", done.stdout)
 	}
 	doc := document(t, r.run("reception", "show", "lab1", "rcp-done", "--json"))

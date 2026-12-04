@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package backup
 
 import (
@@ -101,7 +103,7 @@ func TestRestoreMovesAReplaceWithWhatItsPublishWrites(t *testing.T) {
 			t.Fatal(err)
 		}
 		var path string
-		e := r.engineOver(beforeCommit{Corrections: r.p, step: func() error {
+		e := r.engineOver(beforeCommit{Pipeline: r.p, step: func() error {
 			path, _ = r.backup()
 			return nil
 		}})
@@ -143,7 +145,7 @@ func TestRestoreMovesADeleteAnUndoShowsAgain(t *testing.T) {
 		r.archive(studyFiles...)
 		all := r.patients(r.p)
 		var path string
-		e := r.engineOver(beforeCommit{Corrections: r.p, step: func() error {
+		e := r.engineOver(beforeCommit{Pipeline: r.p, step: func() error {
 			path, _ = r.backup()
 			return nil
 		}})

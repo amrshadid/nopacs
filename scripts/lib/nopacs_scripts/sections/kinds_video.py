@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Video: H.264 and HEVC streams wrapped as Video Photographic Image. One
 fragment holds all 50 frames, so frames are not byte ranges of the file and
 are refused by name, and the stream's text cannot be searched, so a

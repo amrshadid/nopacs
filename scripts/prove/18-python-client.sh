@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 # Sourced by scripts/prove/run.sh, in the order it gives: the checks of
 # section "18. the Python client against the real server", made
 # by scripts/prove/reading.py (client) on the reading

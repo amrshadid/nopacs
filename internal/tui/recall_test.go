@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -5,6 +7,7 @@ import (
 	"testing"
 
 	v1 "github.com/amrshadid/nopacs/gen/nopacs/v1"
+	"github.com/amrshadid/nopacs/internal/testkit/fakeserver"
 )
 
 // TestRecallShowsWhatItWouldAskForAndNeedsTheTargetTyped guards a recall: the form
@@ -13,28 +16,44 @@ import (
 // and carries the token; a storage that is not of the archive tier is refused with
 // the server's words on the form.
 func TestRecallShowsWhatItWouldAskForAndNeedsTheTargetTyped(t *testing.T) {
-	r := newRig(t, 120, 40, replicaSetup)
+	r := newRig(t, 120, 40, func(f *fakeserver.Server) {
+		replicaSetup(f)
+		f.CreateStorage("t000", &v1.Storage{Name: "cold", Tier: v1.StorageTier_STORAGE_TIER_ARCHIVE, Type: &v1.Storage_S3{S3: &v1.S3Storage{Bucket: "b", Region: "r"}}})
+		addCatalogPath(f, "t000", "pat-1", "stu-1", "")
+	})
 	openReplicas(r)
 	r.key("c")
 	r.expect("Recall from an archive tier in t000", "starts no recall")
 	recalls := r.calls("Recall")
+	// No target picked: refused before anything is sent.
+	r.submit()
+	r.expect("type patient, patient/study or patient/study/series")
+	if r.calls("Recall") != recalls {
+		t.Fatalf("a preview was asked for with no target")
+	}
+	r.chooseCatalog("Target", "pat-1/stu-1")
 	// Days out of range are refused before anything is sent.
-	r.fill("pat-1/stu-1", "", "400")
-	r.key("enter")
+	r.put("Days", "400")
+	r.submit()
 	r.expect("days is a whole number from 1 to 365")
 	if r.calls("Recall") != recalls {
 		t.Fatalf("a preview was asked for with days out of range")
 	}
-	// A storage of another tier is refused by the server.
-	r.key("shift+tab")
-	r.typeText("copy")
-	r.key("tab", "ctrl+u")
+	// Only archive-tier storages are offered: a replica on the online tier is not.
+	r.focus("Storage")
 	r.key("enter")
-	r.expect("the storage copy is not of the archive tier")
-	r.key("shift+tab", "ctrl+u")
-	r.key("tab", "enter")
-	if r.calls("Recall") != recalls+2 {
+	r.expect("cold", anyArchive)
+	r.refuse("copy")
+	r.typeText("cold")
+	r.key("enter")
+	r.focus("Days")
+	r.key("ctrl+u")
+	r.submit()
+	if r.calls("Recall") != recalls+1 {
 		t.Fatalf("Recall was called %d times for the previews", r.calls("Recall")-recalls)
+	}
+	if req, _ := r.fake.LastRequest("/nopacs.v1.ReplicaService/Recall").(*v1.RecallRequest); req.GetStorage() != "cold" || req.GetPatientLabel() != "pat-1" || req.GetStudyLabel() != "stu-1" {
+		t.Fatalf("the preview asked %v", req)
 	}
 	r.expect("Recall pat-1/stu-1", "─ Recall ", "─ Objects ", "at the store's charge")
 	r.expectRow("Storages", "cold")
@@ -48,12 +67,12 @@ func TestRecallShowsWhatItWouldAskForAndNeedsTheTargetTyped(t *testing.T) {
 	r.expect("asks the store to recall 2 objects, at its charge")
 	r.key("enter")
 	r.expect("not done: type pat-1/stu-1 exactly")
-	if r.calls("Recall") != recalls+2 {
+	if r.calls("Recall") != recalls+1 {
 		t.Fatalf("a recall was sent with the target not typed")
 	}
 	r.typeText("pat-1/stu-1")
 	r.key("enter")
-	if r.calls("Recall") != recalls+3 {
+	if r.calls("Recall") != recalls+2 {
 		t.Fatalf("the recall was not sent")
 	}
 	r.expect("Replicas of t000", "asked the store to recall 2 objects", "of pat-1/stu-1")

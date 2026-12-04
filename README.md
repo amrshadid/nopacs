@@ -1,10 +1,15 @@
 # NoPACs
 
-A research imaging archive in one Go module, built as two static binaries: the
+A medical imaging archive in one Go module, built as two static binaries: the
 server, `nopacs-server`, and the command line, `nopacs`. It receives DICOM,
 de-identifies it, routes it to a storage, catalogs it as patient / study /
 series, and serves it to other systems through an API with keys, as a core that
-research platforms are built on.
+research and clinical platforms are built on.
+
+**Not a cleared medical device.** NoPACs has no regulatory clearance as a
+medical device. A site that uses it in clinical care is responsible for its own
+validation and for the regulatory obligations where it operates. This statement
+is outside the license.
 
 **State: early development, no release yet.** What runs today:
 
@@ -95,7 +100,7 @@ lists every command.
 
 | If you | Start with |
 |---|---|
-| run NoPACs | [Install](docs/start/install.md), [a first archive](docs/start/first-archive.md), [Running NoPACs](docs/operate/running.md), [the command line](docs/use/command-line.md), [settings](docs/operate/settings.md) |
+| run NoPACs | [Install](docs/start/install.md), [in a container](docs/operate/docker.md), [a first archive](docs/start/first-archive.md), [Running NoPACs](docs/operate/running.md), [the command line](docs/use/command-line.md), [settings](docs/operate/settings.md) |
 | build on its API | [The API overview](docs/api/overview.md), [receiving data through the API](docs/api/reception-walkthrough.md), [reading the archive](docs/use/reading.md); the contract is in `api/proto/nopacs/v1` |
 | extend the code | [Architecture](docs/develop/architecture.md), [the guides](docs/README.md#by-reader), [testing](docs/develop/testing.md), [gates and outside checks](docs/develop/gates.md) |
 | connect a modality, a viewer or another archive | [the DICOM Conformance Statement](CONFORMANCE.md): the SOP classes, transfer syntaxes and statuses the server supports |
@@ -107,6 +112,12 @@ the pages in `docs/` hold what no single package can say.
 
 `develop` is where work goes, pushed once the gates pass; `main` holds releases
 and takes changes from `develop` only.
+
+## Contributing, security and conduct
+
+- [Contributing](CONTRIBUTING.md): the sign-off, the checks, the rules for the code.
+- [Security](SECURITY.md): report a vulnerability privately, never in an issue.
+- [Code of conduct](CODE_OF_CONDUCT.md).
 
 ## License
 

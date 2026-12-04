@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -70,6 +72,7 @@ func TestDirectoryFaultReadsCauses(t *testing.T) {
 // that fault when the driver's message is reworded, since the driver's
 // class is read, not its words.
 func TestS3FaultReadsClasses(t *testing.T) {
+	t.Parallel()
 	answer := func(status int, code string) string {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Type", "application/xml")

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -76,7 +78,7 @@ func TestBatchDeleteFromMarkedRowsPreviewsThenFollowsItsJob(t *testing.T) {
 	if r.calls("DeleteBatch") != batches+2 {
 		t.Fatalf("the batch was not started")
 	}
-	r.expect("Job job_1", "t targets", "p pause")
+	r.expect("Job job_1", "t targets", "pause")
 	r.refuse("p resume")
 	r.expectRow("Deletes", "2 targets, one at a time")
 	r.expectRow("Delete reason", "consent withdrawn")
@@ -97,7 +99,7 @@ func TestBatchDeleteFromMarkedRowsPreviewsThenFollowsItsJob(t *testing.T) {
 	if r.calls("PauseJob") != 1 {
 		t.Fatalf("the pause was not sent")
 	}
-	r.expect("p resume")
+	r.expect("resume")
 	r.key("p")
 	r.refuse("yes (job resume goes on)")
 	r.expectRow("Paused", "no")
@@ -167,15 +169,22 @@ func TestBatchDeleteTakesTheSelectionOrAFilterAndNotBoth(t *testing.T) {
 	r.key("enter")
 	r.expect("the selection is not empty: clear it")
 
-	// A part left out of a selected branch is something a delete cannot say.
+	// A part left out of a selected branch is written as the series that
+	// remain, and only those are deleted.
 	r = newRig(t, 120, 40, batchSetup)
 	markFirstPatient(r)
-	r.key("c", "enter", "space")
+	r.key("c", "enter", "enter", "space")
 	r.expect("is left out of pat-a")
-	r.key("esc", "esc", "x", "b")
+	r.key("esc", "esc", "esc", "x", "b")
+	r.expect("Delete a batch in t000", "1 marked")
 	r.fill("", "duplicates")
 	r.key("enter")
-	r.expect("the selection leaves parts out, which a delete cannot say")
+	r.expect("Delete 1 targets of t000")
+	r.expectRow("pat-a/stu-1/ser-2", "1 instances")
+	r.refuse("pat-a/stu-1/ser-1")
+	if got := r.m.c.marked.excludedRefs("t000"); len(got) != 0 {
+		t.Errorf("the selection still leaves %v out after it was written as the references that remain", got)
+	}
 }
 
 // TestBatchDeleteRefusedToAMaskedKeyShowsItsReason guards a masked key's batch:

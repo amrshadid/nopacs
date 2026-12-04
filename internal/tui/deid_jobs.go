@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -14,8 +16,8 @@ import (
 // This file builds the start of a de-identification job over archived data:
 // a check of what each instance records against the version that made it, or
 // a dry run of a profile version. The steps are the job's kind, the target
-// and the version, then a summary of what the job reads (counted here from
-// the catalog) and only then the job.
+// and the version, then a summary of what the job reads (counted by the
+// server) and only then the job.
 
 // The labels of the de-identification job form's fields.
 const (
@@ -30,6 +32,7 @@ const (
 	deidCheckWords = "check against the version each instance records"
 	deidDryWords   = "dry run a profile version"
 	deidOwnWords   = "dry run under each instance's own version"
+	deidPixelWords = "blank the pixels again by the current templates"
 )
 
 // deidJobCommand is the command that starts the job the form describes.
@@ -51,6 +54,8 @@ func deidJobCommand(tenant string, f formScreen) string {
 		return "nopacs deid dry-run " + clean(tenant) + " " + clean(profile) + tail
 	case deidOwnWords:
 		return "nopacs deid dry-run " + clean(tenant) + " --own" + tail
+	case deidPixelWords:
+		return "nopacs deid rerun " + clean(tenant) + tail + " --pixels --reason TEXT"
 	}
 	return "nopacs deid check " + clean(tenant) + tail
 }
@@ -84,10 +89,11 @@ func newDeidJobForm(c *ctx, tenant, target string, set choiceSet) formScreen {
 		heading: "De-identification job in " + clean(tenant),
 		intro: []string{
 			"A check reads each archived instance and says what the version it records would leave of each element. A dry run runs a profile version over the instances in memory and says what it would hold. Neither changes anything.",
+			"Blanking the pixels again fills, in each archived image, what the tenant's pixel template for its device covers now: for images archived before the template was added or changed. Each image it changes becomes a new revision; the one before it is kept until the purge.",
 			"The next screen says what the job reads. Nothing starts until you start it there.",
 		},
 		fields: []formField{
-			{label: lblDeidJob, choices: []string{deidCheckWords, deidDryWords, deidOwnWords}},
+			{label: lblDeidJob, choices: []string{deidCheckWords, deidDryWords, deidOwnWords, deidPixelWords}},
 			catalogField(lblDeidTarget, "empty: the whole tenant; enter walks the catalog", catalogSpec{tenant: tenant, shallowest: levelPatient, deepest: levelSeries}, target),
 			profile, version,
 		},
@@ -111,6 +117,9 @@ func newDeidJobForm(c *ctx, tenant, target string, set choiceSet) formScreen {
 			dj.Profile, dj.ProfileVersion = f.valueOf(lblDeidProfile), int32(v)
 		case deidOwnWords:
 			dj.Mode = v1.DeidJobMode_DEID_JOB_MODE_DRY_RUN
+		case deidPixelWords:
+			// The summary asks for none: the reason is asked when it starts.
+			dj.Mode = v1.DeidJobMode_DEID_JOB_MODE_RERUN_PIXELS
 		}
 		path := f.valueOf(lblDeidTarget)
 		if path != "" {
@@ -143,32 +152,31 @@ func splitProfile(p string) (name, version string) {
 	return p, ""
 }
 
-// deidSummaryMsg is what a de-identification job would read, counted here
-// from the catalog.
+// deidSummaryMsg is what a de-identification job would read, as the server
+// counted it.
 type deidSummaryMsg struct {
-	tenant, path, cmd  string
-	job                *v1.DeidJob
-	studies, instances int64
-	bytes              int64
-	whole              bool
+	tenant, path, cmd string
+	job               *v1.DeidJob
+	series, instances int64
+	bytes             int64
+	whole             bool
 }
 
-// summarizeDeid counts what the job reads from the catalog: the target's
-// instances and bytes. A whole-tenant job is not counted: the catalog has no
-// cheap total, and the job counts as it reads.
+// summarizeDeid asks the server what the job would read: a creation with
+// validate_only, which makes no job, answers the series, instances and bytes
+// under the target, or in the whole tenant for none.
 func summarizeDeid(c *ctx, owner int, tenant string, dj *v1.DeidJob, path, cmd string) tea.Cmd {
 	cl := c.client
 	return c.call(owner, func(ctx context.Context) tea.Msg {
 		m := deidSummaryMsg{tenant: tenant, path: path, cmd: cmd, job: dj, whole: path == ""}
-		if m.whole {
-			return m
-		}
-		studies, instances, bytes, _, err := holdCovers(ctx, cl, tenant,
-			&v1.HoldTarget{PatientLabel: dj.GetPatientLabel(), StudyLabel: dj.GetStudyLabel(), SeriesLabel: dj.GetSeriesLabel()})
+		res, err := client.Call(ctx, cl, "deid job", func(ctx context.Context) (*v1.CreateJobResponse, error) {
+			return cl.Jobs.CreateJob(ctx, &v1.CreateJobRequest{Tenant: tenant, Kind: &v1.CreateJobRequest_Deid{Deid: dj}, ValidateOnly: true})
+		})
 		if err != nil {
 			return failMsg{err}
 		}
-		m.studies, m.instances, m.bytes = studies, instances, bytes
+		p := res.GetPreview()
+		m.series, m.instances, m.bytes = p.GetSeries(), p.GetInstances(), p.GetBytes()
 		return m
 	})
 }
@@ -190,13 +198,18 @@ func newDeidSummary(c *ctx, m deidSummaryMsg) screen {
 	d := detailScreen{base: base{c.newID()}, heading: "Start: " + deidJobWords(m.job), ref: m, topic: topicJobs, crumbText: "summary", cmd: m.cmd,
 		panels: func(c *ctx, ref any) []panelSpec {
 			m, _ := ref.(deidSummaryMsg)
-			plan := planView{computedHere: true, notes: []string{"the job changes nothing: it reads each instance and reports what it found"}}
-			if m.whole {
-				plan.notes = append([]string{"every archived instance of the tenant; the job counts them as it reads"}, plan.notes...)
-			} else {
-				plan.counts = []planCount{{"Studies", m.studies, ""}, {"Instances", m.instances, ""}}
-				plan.bytes, plan.hasBytes = m.bytes, true
+			plan := planView{notes: []string{"the job changes nothing: it reads each instance and reports what it found"}}
+			if m.job.GetMode() == v1.DeidJobMode_DEID_JOB_MODE_RERUN_PIXELS {
+				plan.notes = []string{
+					"each image a template covers now becomes a new revision; the one before it is kept until the purge",
+					"an image already blank there is left as it is; one no template fits is left as it is and listed among the failures",
+				}
 			}
+			if m.whole {
+				plan.notes = append([]string{"every archived instance of the tenant; what arrives before the job reads is read too"}, plan.notes...)
+			}
+			plan.counts = []planCount{{"Series", m.series, ""}, {"Instances", m.instances, ""}}
+			plan.bytes, plan.hasBytes = m.bytes, true
 			what := []pair{{"Job", deidJobWords(m.job)}, {"Over", orWords(m.path, "the whole tenant")}}
 			if m.job.GetProfile() != "" {
 				what = append(what, pair{"Profile version", m.job.GetProfile() + "@" + strconv.Itoa(int(m.job.GetProfileVersion()))})
@@ -212,6 +225,10 @@ func newDeidSummary(c *ctx, m deidSummaryMsg) screen {
 	s.actions = []action{
 		{key: "e", help: "change the values", group: "Job", do: func(c *ctx, _ screen, _ any) tea.Cmd { return back(false, "") }},
 		{key: "s", help: "start the job", group: "Job", do: func(c *ctx, _ screen, _ any) tea.Cmd {
+			if m.job.GetMode() == v1.DeidJobMode_DEID_JOB_MODE_RERUN_PIXELS {
+				// It writes revisions: asked why, and the tenant typed, first.
+				return push(newPixelRerunConfirm(c, m), nil)
+			}
 			return func() tea.Msg { return deliverMsg{to: s.id, msg: deidStartMsg{}} }
 		}},
 		{key: "x", help: "cancel, starting nothing", group: "Job", do: func(c *ctx, _ screen, _ any) tea.Cmd {
@@ -226,6 +243,8 @@ func deidJobWords(dj *v1.DeidJob) string {
 	switch {
 	case dj.GetMode() == v1.DeidJobMode_DEID_JOB_MODE_CHECK:
 		return "check against the version each instance records"
+	case dj.GetMode() == v1.DeidJobMode_DEID_JOB_MODE_RERUN_PIXELS:
+		return deidPixelWords
 	case dj.GetProfile() == "":
 		return "dry run under each instance's own version"
 	}

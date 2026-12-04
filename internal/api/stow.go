@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -71,6 +73,7 @@ func (c *core) stow(ctx context.Context, w http.ResponseWriter, r *http.Request)
 	if !ok {
 		return c.failWith(d, st, access.Facts{Details: facts.Details}, fault.New(fault.NotFound, "there is no such STOW-RS resource"))
 	}
+	public, _ := c.values().PublicURL(ctx)
 	ep, ok, err := c.stowReceiverOf(ctx, name, d.Principal().KeyID())
 	if err != nil {
 		return c.failWith(d, st, access.Facts{Details: facts.Details}, err)
@@ -87,7 +90,7 @@ func (c *core) stow(ctx context.Context, w http.ResponseWriter, r *http.Request)
 	defer stop()
 	res := ep.Serve(ctx, w, r, stow.Request{
 		Study:       studyUID,
-		Base:        webBase(r, name),
+		Base:        webBase(r, name, public),
 		Caller:      tenant.Caller{Address: callerAddress(r.RemoteAddr)},
 		Association: w.Header().Get(RequestIDHeader),
 		Refused: func() bool {
@@ -103,10 +106,17 @@ func (c *core) stow(ctx context.Context, w http.ResponseWriter, r *http.Request)
 		detailReceiver: ep.Receiver().Name, detailStored: strconv.Itoa(res.Stored), detailRefused: strconv.Itoa(res.Refused),
 	})
 	outcome := master.OutcomeDone
-	if res.Reason != "" || res.Status >= http.StatusInternalServerError {
+	reason := res.Reason
+	if reason == "" {
+		// Parts refused one by one: the entry names how many and why.
+		reason = res.Note
+	}
+	// A request none of whose parts was stored failed, though it was
+	// answered part by part.
+	if res.Reason != "" || res.Status >= http.StatusInternalServerError || (res.Stored == 0 && res.Refused > 0) {
 		outcome = master.OutcomeFailed
 	}
-	c.record(d, st, outcome, res.Reason, access.Facts{Details: details})
+	c.record(d, st, outcome, reason, access.Facts{Details: details})
 	return nil
 }
 

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -17,7 +19,7 @@ func TestHomeBannerAndCard(t *testing.T) {
 		banner bool
 	}{{80, 34, true}, {120, 40, true}, {59, 24, false}} {
 		r := newRig(t, s.w, s.h, addLab)
-		r.expect("┌─ NoPACs · research imaging archive", "│ Server", "│ Version", "│ Signed in", "└─")
+		r.expect("┌─ NoPACs · medical imaging archive", "│ Server", "│ Version", "│ Signed in", "└─")
 		has := strings.Contains(r.screen(), "███╗   ██╗")
 		for _, l := range r.lines() {
 			if strings.Contains(l, "██") && strings.Contains(l, "│") {

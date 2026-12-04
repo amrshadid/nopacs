@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -455,6 +457,7 @@ type requirementTable interface {
 // the descriptors is an rpc of the files. A malformed or missing scope or
 // name is held to the role on the installation (the accepted reference).
 func TestRequirementsFollowTheRoleLines(t *testing.T) {
+	t.Parallel()
 	lines := roleLines(t)
 	notServed := readNotServed(t)
 	methods := contractMethods()
@@ -691,6 +694,7 @@ func TestRequirementsFollowTheRoleLines(t *testing.T) {
 // most; a job method's object is the job's id only when it has the form of
 // one; and a new job's target is recorded as its path of labels.
 func TestPendingRules(t *testing.T) {
+	t.Parallel()
 	notServed := readNotServed(t)
 	lines := roleLines(t)
 	var p api.Pending

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The scene every scenario of the interactive program's real-server check runs in.
 
 A Scene is the installation of nopacs_scripts.whole (a real nopacs-server on a
@@ -71,6 +72,23 @@ class Scene(Proof):
         s = Study(self.bin, self.data, cols=cols, rows=rows, env_drop=DROP, cwd=self.work)
         self.terminals.append(s)
         return s
+
+    def choose(self, s, place, tab=False, timeout=0.3):
+        """On a screen whose places are an arrow list (the tenant's): moves the selection to the place named, down and then up, and presses enter on it.
+
+        A screen is worked by the arrows and enter, so a scenario names the
+        action by the words the screen draws beside it; with tab, the menu tab
+        opens over a list's row is opened first.
+        """
+        if tab:
+            s.press("\t")
+        marker = "\u203a " + place
+        for key in ["\x1b[B"] * 40 + ["\x1b[A"] * 40:
+            if s.wait_for(marker, timeout):
+                s.press("\r")
+                return
+            s.press(key)
+        raise Check("the screen offers no place %r:\n%s" % (place, s.screen.text()))
 
     def expect(self, s, text, what, timeout=20.0):
         """Waits for text on s's screen; on failure raises Check with what was expected and the screen."""

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package profile
 
 // Match is a rule whose selector selects an element, as Matches answers

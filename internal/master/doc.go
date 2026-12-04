@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package master states what the installation's master database holds and
 // what can be done with it: the tenants and how to reach each one's database,
 // the API keys (as hashes), the grants that give a key a role, the

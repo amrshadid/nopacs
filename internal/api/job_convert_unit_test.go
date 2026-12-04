@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -15,6 +17,7 @@ import (
 // never as UNSPECIFIED, so a client never reads a refusal the server named
 // as one it cannot name.
 func TestJobFailureCodesMatchTheContract(t *testing.T) {
+	t.Parallel()
 	at := time.Date(2026, 11, 21, 9, 0, 0, 0, time.UTC)
 	seen := 0
 	for n, name := range v1.JobFailureCode_name {
@@ -41,6 +44,7 @@ func TestJobFailureCodesMatchTheContract(t *testing.T) {
 // request refused whole carries its HTTP status and says so; a DICOM status,
 // from either kind of peer, does not, so a client never shows 404 as 0194.
 func TestJobFailureSaysWhenItsStatusIsHTTP(t *testing.T) {
+	t.Parallel()
 	at := time.Date(2026, 11, 21, 9, 0, 0, 0, time.UTC)
 	whole := jobFailureMessage(tenant.JobFailure{SOPInstanceUID: "2.25.1", Code: tenant.FailurePeerRefused, PeerStatus: 415,
 		Detail: tenant.FailureDetailWholeRequest, Time: at})

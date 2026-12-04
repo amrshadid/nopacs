@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package sqlkit
 
 import (
@@ -45,6 +47,12 @@ func (k Sending) FinishPurge(ctx context.Context, f tenant.PurgeFinish) (tenant.
 				return err
 			}
 			if err := dropPurgedRetention(ctx, tx, c.ID); err != nil {
+				return err
+			}
+			if err := dropPurgedIdentities(ctx, tx, c.ID); err != nil {
+				return err
+			}
+			if err := dropPurgedDevices(ctx, tx, c.ID); err != nil {
 				return err
 			}
 		} else if _, err := tx.Exec(ctx, `UPDATE instance_revisions SET purged = ? WHERE correction_id = ?`, k.D.Bool(true),
@@ -115,6 +123,17 @@ func (k Sending) dropDeleted(ctx context.Context, tx SendingTx, c tenant.Correct
 		WHERE instance_revisions.correction_id = excluded.correction_id`, k.D.Bool(true), c.ID); err != nil {
 		return err
 	}
+	// Where each instance was held is this delete's own row, whatever an
+	// earlier delete of the same revision recorded (one received again
+	// after it was purged): a job of either arrival finds its own place.
+	if _, err := tx.Exec(ctx, `INSERT INTO purged_instances (correction_id, sop_instance_uid, series_id, series_uid, reception_id,
+		size, held_at)
+		SELECT h.correction_id, h.sop_instance_uid, h.series_id,
+			coalesce((SELECT series_uid FROM hidden_series WHERE correction_id = h.correction_id AND id = h.series_id),
+				(SELECT series_uid FROM series WHERE id = h.series_id), ''), h.reception_id, h.size, h.held_at
+		FROM hidden_instances AS h WHERE h.correction_id = ? ON CONFLICT DO NOTHING`, c.ID); err != nil {
+		return err
+	}
 	type row struct {
 		uid, key, storage string
 		sum               []byte
@@ -136,7 +155,8 @@ func (k Sending) dropDeleted(ctx context.Context, tx SendingTx, c tenant.Correct
 	}
 	for _, x := range rows {
 		if _, err := tx.Exec(ctx, `INSERT INTO instance_revisions (sop_instance_uid, revision, sha256, size, storage, storage_key,
-			correction_id, fate, purged) VALUES (?, ?, ?, ?, ?, ?, ?, 'deleted', ?) ON CONFLICT (sop_instance_uid, revision)
+			correction_id, fate, purged)
+			VALUES (?, ?, ?, ?, ?, ?, ?, 'deleted', ?) ON CONFLICT (sop_instance_uid, revision)
 			DO UPDATE SET purged = excluded.purged WHERE instance_revisions.correction_id = excluded.correction_id`,
 			x.uid, tenant.RevisionOfKey(x.key), x.sum, x.size, x.storage, x.key, c.ID, k.D.Bool(true)); err != nil {
 			return err

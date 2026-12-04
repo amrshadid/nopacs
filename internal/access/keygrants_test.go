@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package access_test
 
 import (
@@ -34,5 +36,38 @@ func TestKeyGrantsSaysWhichListsWereCut(t *testing.T) {
 	}
 	if len(grants[full.id]) != access.MaxKeyGrants || cut[full.id] {
 		t.Errorf("the key with %d grants: %d answered, cut %v; want all and not cut", len(exact), len(grants[full.id]), cut[full.id])
+	}
+}
+
+// TestKeyGrantsOneRead guards the cost of a page of keys shown with their
+// grants: one read of the master for every key on the page, never one per
+// key, and each key answered its own grants, a key with none an empty list.
+func TestKeyGrantsOneRead(t *testing.T) {
+	e := newEnv(t)
+	var keys []master.Key
+	for i := range 20 {
+		var held []master.Grant
+		if i%2 == 0 {
+			held = append(held, on(master.TenantScope(e.lab.ID), master.RoleReader))
+		}
+		keys = append(keys, master.Key{ID: e.key(t0.Add(72*time.Hour), held...).id})
+	}
+	e.reset()
+	grants, cut, err := e.access.KeyGrants(e.ctx, keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls, _ := e.store.snapshot()
+	if fmt.Sprint(calls) != "[GrantsByKeys]" {
+		t.Errorf("reading 20 keys' grants made the calls %v, want one GrantsByKeys", calls)
+	}
+	for i, k := range keys {
+		want := i%2 == 0
+		if got := grants[k.ID]; (len(got) == 1) != want || (want && got[0].Scope.Tenant != "lab") || (!want && (got == nil || len(got) != 0)) {
+			t.Errorf("key %d: grants %+v", i, got)
+		}
+	}
+	if len(cut) != 0 {
+		t.Errorf("cut %v, want none", cut)
 	}
 }

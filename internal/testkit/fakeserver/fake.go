@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package fakeserver
 
 import (
@@ -75,6 +77,9 @@ type Server struct {
 	audit     []*v1.AuditEntry
 	fail      map[string]*connect.Error
 	failSkip  map[string]int
+	// failOnce lists the procedures whose forced failure is given up after it
+	// has been answered once.
+	failOnce  map[string]bool
 	auth      []string
 	refresh   []string
 	health    *grpchealth.StaticChecker
@@ -121,6 +126,7 @@ func New() *Server {
 		settings:  map[string]map[string]string{"": {}},
 		fail:      map[string]*connect.Error{},
 		failSkip:  map[string]int{},
+		failOnce:  map[string]bool{},
 		health:    grpchealth.NewStaticChecker(),
 	}
 }
@@ -177,6 +183,16 @@ func (s *Server) FailAfter(procedure string, n int, code connect.Code, message s
 	defer s.mu.Unlock()
 	s.fail[procedure] = codes.Ensure(connect.NewError(code, message))
 	s.failSkip[procedure] = n
+}
+
+// FailOnceAfter is FailAfter for exactly one call: the first n calls of the
+// procedure are answered as usual, the next fails, and the ones after it are
+// answered as usual again, a test of a command that tries once more.
+func (s *Server) FailOnceAfter(procedure string, n int, code connect.Code, message string) {
+	s.FailAfter(procedure, n, code, message)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.failOnce[procedure] = true
 }
 
 // AddTenant puts a tenant in the fake directly, for a test that needs many.
@@ -288,6 +304,9 @@ func (s *Server) interceptor(next connect.ServerFunc) connect.ServerFunc {
 		if forced != nil && s.failSkip[spec.Procedure] > 0 {
 			s.failSkip[spec.Procedure]--
 			forced = nil
+		} else if forced != nil && s.failOnce[spec.Procedure] {
+			delete(s.fail, spec.Procedure)
+			delete(s.failOnce, spec.Procedure)
 		}
 		s.mu.Unlock()
 		info.ResponseHeader().Set(RequestIDHeader, id)

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Check the JSON that every NoPACs command writes with --json, with Python.
 
 The Go test TestWriteJSONOutputs (internal/cli/jsonout_test.go) runs each

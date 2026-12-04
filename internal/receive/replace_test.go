@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package receive
 
 import (
@@ -18,15 +20,15 @@ import (
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
 
-// heldDifferent archives MR_small.dcm, then sends MR_small_RLE.dcm (the
-// same instance in another transfer syntax) and returns the file held as
+// heldDifferent archives MR_small.dcm, then sends MR_small_changed.dcm (the
+// same SOP Instance UID with a sample changed) and returns the file held as
 // a different file: what a replace is made from.
 func heldDifferent(t *testing.T, e *env) tenant.QuarantinedFile {
 	t.Helper()
 	e.send("MR_small.dcm")
 	e.settle(1)
 	e.clock.Advance(time.Minute)
-	e.send("MR_small_RLE.dcm")
+	e.send("MR_small_changed.dcm")
 	e.settle(2)
 	var out []tenant.QuarantinedFile
 	for _, q := range e.held() {
@@ -99,7 +101,7 @@ func TestReplaceFromADeidentifyingReceiverIsDeidentified(t *testing.T) {
 	if !q.Deidentified {
 		t.Fatal("a file held at a receiver that de-identifies is not recorded de-identified")
 	}
-	original := corpus(t, "MR_small_RLE.dcm")
+	original := corpus(t, "MR_small_changed.dcm")
 	uid := uidOf(t, original)
 	if q.SOPInstanceUID != remapped(uid) {
 		t.Fatalf("the held record names %s, want the remapped UID", q.SOPInstanceUID)

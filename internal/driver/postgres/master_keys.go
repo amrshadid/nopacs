@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package postgres
 
 import (
@@ -188,13 +190,23 @@ func (m *Master) RotatedFrom(ctx context.Context, id string) (master.Key, error)
 
 // ListKeys implements master.Store.
 func (m *Master) ListKeys(ctx context.Context, page master.Page) ([]master.Key, string, error) {
+	return m.ListKeysByPrefix(ctx, "", page)
+}
+
+// ListKeysByPrefix implements master.Store. With a prefix the rows are a
+// range of the primary key, whose collation "C" orders by bytes
+// (master.KeyPrefixRange), sorted by creation after they are read.
+func (m *Master) ListKeysByPrefix(ctx context.Context, prefix string, page master.Page) ([]master.Key, string, error) {
+	if err := master.ValidateKeyPrefix(prefix); err != nil {
+		return nil, "", err
+	}
 	if err := page.Validate(); err != nil {
 		return nil, "", err
 	}
 	// Creation times are never before 1970, so (-1, "") is before every key.
 	afterCreated, afterID := int64(-1), ""
 	if page.Cursor != "" {
-		f, err := sqlkit.DecodeCursor(page.Cursor, listKeys, "", 2)
+		f, err := sqlkit.DecodeCursor(page.Cursor, listKeys, prefix, 2)
 		if err != nil {
 			return nil, "", err
 		}
@@ -206,8 +218,16 @@ func (m *Master) ListKeys(ctx context.Context, page master.Page) ([]master.Key, 
 	if err := m.open(); err != nil {
 		return nil, "", err
 	}
-	rows, err := m.pool.Query(ctx, `SELECT `+keyColumns+` FROM api_keys WHERE (created, id) > ($1, $2) ORDER BY created, id LIMIT $3`,
-		microsTime(afterCreated), afterID, page.Limit+1)
+	var rows pgx.Rows
+	var err error
+	if prefix == "" {
+		rows, err = m.pool.Query(ctx, `SELECT `+keyColumns+` FROM api_keys WHERE (created, id) > ($1, $2) ORDER BY created, id LIMIT $3`,
+			microsTime(afterCreated), afterID, page.Limit+1)
+	} else {
+		lo, hi := master.KeyPrefixRange(prefix)
+		rows, err = m.pool.Query(ctx, `SELECT `+keyColumns+` FROM api_keys WHERE id >= $1 AND id < $2 AND (created, id) > ($3, $4)
+			ORDER BY created, id LIMIT $5`, lo, hi, microsTime(afterCreated), afterID, page.Limit+1)
+	}
 	out, err := collect(rows, err, scanKey)
 	if err != nil {
 		return nil, "", m.fail(ctx, err, "the keys cannot be listed")
@@ -216,7 +236,7 @@ func (m *Master) ListKeys(ctx context.Context, page master.Page) ([]master.Key, 
 	if !more {
 		return out, "", nil
 	}
-	return out, sqlkit.EncodeCursor(listKeys, "", strconv.FormatInt(last.Created.UnixMicro(), 10), last.ID), nil
+	return out, sqlkit.EncodeCursor(listKeys, prefix, strconv.FormatInt(last.Created.UnixMicro(), 10), last.ID), nil
 }
 
 // MarkKeyUsed implements master.Store with one UPDATE whose WHERE holds the

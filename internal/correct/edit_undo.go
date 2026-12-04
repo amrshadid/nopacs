@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package correct
 
 import (
@@ -63,11 +65,9 @@ func (e *Engine) rewriteMetaManyOn(ctx context.Context, st blob.Store, p label.P
 	if err != nil {
 		return w, fault.Wrap(fault.Unavailable, err, "a series' manifest cannot be read")
 	}
-	out := make([]manifest.File, 0, len(m.Files))
-	for _, f := range m.Files {
-		if _, ok := files[f.SOPInstanceUID]; !ok {
-			out = append(out, f)
-		}
+	out, err := e.heldFiles(ctx, st, p, m, func(uid string) bool { _, ok := files[uid]; return ok })
+	if err != nil {
+		return w, err
 	}
 	uids := make([]string, 0, len(files))
 	for uid := range files {
@@ -77,16 +77,15 @@ func (e *Engine) rewriteMetaManyOn(ctx context.Context, st blob.Store, p label.P
 	for _, uid := range uids {
 		out = append(out, files[uid])
 	}
-	series, err := seriesHeaderOf(ctx, st, sk)
+	old, found, err := e.readMetadata(ctx, st, p, m)
 	if err != nil {
 		return w, err
 	}
-	old, err := st.Read(ctx, sk, 0, -1)
-	switch {
-	case fault.KindOf(err) == fault.NotFound:
-	case err != nil:
-		return w, err
-	default:
+	if found {
+		series, err := seriesHeaderOf(bytes.NewReader(old))
+		if err != nil {
+			return w, err
+		}
 		added := make([]sidecar.Instance, 0, len(uids))
 		for _, uid := range uids {
 			if in, ok := lines[uid]; ok {
@@ -99,11 +98,10 @@ func (e *Engine) rewriteMetaManyOn(ctx context.Context, st blob.Store, p label.P
 		if series != nil && change != nil {
 			h := *series
 			change(&h.Values)
-			_, merr = sidecar.MergeSeries(&buf, old, h, sidecar.List(added), drop)
+			_, merr = sidecar.MergeSeries(&buf, bytes.NewReader(old), h, sidecar.List(added), drop)
 		} else {
-			_, merr = sidecar.Merge(&buf, old, sidecar.List(added), drop)
+			_, merr = sidecar.Merge(&buf, bytes.NewReader(old), sidecar.List(added), drop)
 		}
-		_ = old.Close()
 		if merr != nil {
 			return w, fault.Wrap(fault.Unavailable, merr, "a series' metadata cannot be written again")
 		}
@@ -113,9 +111,9 @@ func (e *Engine) rewriteMetaManyOn(ctx context.Context, st blob.Store, p label.P
 		}
 		w.metadata = sum
 	}
-	b, err := manifest.Encode(manifest.Manifest{Files: out})
+	b, err := e.sealManifest(ctx, out, w.metadata)
 	if err != nil {
-		return w, fault.Wrap(fault.Internal, err, "a series' manifest cannot be made")
+		return w, err
 	}
 	if _, err := st.Put(ctx, mk, bytes.NewReader(b)); err != nil {
 		return w, err
@@ -127,18 +125,10 @@ func (e *Engine) rewriteMetaManyOn(ctx context.Context, st blob.Store, p label.P
 	return w, nil
 }
 
-// scanHeaderOf reads the scan header of a sidecar of version 3; nil for an
-// older one, or none.
-func seriesHeaderOf(ctx context.Context, st blob.Store, key string) (*sidecar.SeriesHeader, error) {
-	rc, err := st.Read(ctx, key, 0, -1)
-	if fault.KindOf(err) == fault.NotFound {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = rc.Close() }()
-	rd := sidecar.NewReader(rc)
+// seriesHeaderOf reads the series header of the sidecar r gives, of version
+// 3; nil for an older one, or an empty one.
+func seriesHeaderOf(r io.Reader) (*sidecar.SeriesHeader, error) {
+	rd := sidecar.NewReader(r)
 	if _, _, err := rd.Next(); err != nil && !errors.Is(err, io.EOF) {
 		return nil, fault.Wrap(fault.Unavailable, err, "the series' metadata cannot be read")
 	}

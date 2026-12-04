@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Check value patterns and redact in de-identified files with pydicom.
 
 The work is in nopacs_scripts.checks.deid_valuepattern; this file only starts it.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package redact hides the fields of a protobuf message that the contract
 // marks as secret, so the message can be logged.
 //

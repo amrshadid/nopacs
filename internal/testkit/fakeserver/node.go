@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package fakeserver
 
 import (
@@ -25,6 +27,8 @@ type nodes struct {
 	secrets map[string]string
 	matches []*v1.QueryMatch
 	reports map[string]*v1.RetrieveReport
+	// sendReports are the replaced instances a send job's report lists.
+	sendReports map[string][]*v1.SentRevision
 	// warnings are what CreateNode and UpdateNode answer, and echoes what
 	// EchoNode answers for a node, by tenant and name; a node with no echo
 	// set answered.
@@ -61,6 +65,7 @@ func (s *Server) registerNodes(srv *connect.Server) {
 func (n *nodes) ensure() {
 	if n.made == nil {
 		n.made, n.secrets, n.reports = map[string]*v1.Node{}, map[string]string{}, map[string]*v1.RetrieveReport{}
+		n.sendReports = map[string][]*v1.SentRevision{}
 	}
 }
 
@@ -161,6 +166,15 @@ func (s *Server) SetRetrieveReport(tenant, job string, report *v1.RetrieveReport
 	defer s.mu.Unlock()
 	s.nds.ensure()
 	s.nds.reports[key(tenant, job)] = report
+}
+
+// SetSendReport makes GetJobReport answer these replaced instances for the
+// send job of that id.
+func (s *Server) SetSendReport(tenant, job string, revisions []*v1.SentRevision) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.nds.ensure()
+	s.nds.sendReports[key(tenant, job)] = revisions
 }
 
 // NodeCredential returns the credential a node was made or changed with,
@@ -460,6 +474,9 @@ func (h jobHandler) GetJobReport(_ context.Context, req *v1.GetJobReportRequest)
 	j, ok := s.arch.jobs[key(req.GetTenant(), req.GetId())]
 	if !ok {
 		return nil, fault.New(fault.NotFound, "the tenant has no job with this id")
+	}
+	if j.GetSend() != nil {
+		return &v1.GetJobReportResponse{Job: j, Report: &v1.GetJobReportResponse_Send{Send: &v1.SendReport{Revisions: s.nds.sendReports[key(req.GetTenant(), req.GetId())]}}}, nil
 	}
 	if j.GetRetrieve() == nil {
 		return nil, fault.New(fault.Precondition, "the job keeps no report")

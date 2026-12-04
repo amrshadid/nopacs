@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
 # The outside check of a tenant's SQLite database: the registry creates a
 # tenant on SQLite in a fresh data directory, as the server will, and the
 # tenant suite's sample is written into it; then the sqlite3 command line

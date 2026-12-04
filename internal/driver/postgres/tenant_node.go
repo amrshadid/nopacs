@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package postgres
 
 import (
@@ -75,6 +77,11 @@ func (t *Tenant) ListRetrieveStudies(ctx context.Context, id string, page master
 // StartRetrieveStudy implements tenant.Retrieves.
 func (t *Tenant) StartRetrieveStudy(ctx context.Context, id string, unit int, now time.Time) error {
 	return t.sending().StartRetrieveStudy(ctx, id, unit, now)
+}
+
+// DeferRetrieveStudy implements tenant.Retrieves.
+func (t *Tenant) DeferRetrieveStudy(ctx context.Context, id string, unit int, retryAfter, now time.Time) error {
+	return t.sending().DeferRetrieveStudy(ctx, id, unit, retryAfter, now)
 }
 
 // RecordRetrieveAnswer implements tenant.Retrieves.

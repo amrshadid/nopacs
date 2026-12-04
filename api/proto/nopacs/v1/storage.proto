@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 syntax = "proto3";
 
 // Package nopacs.v1: what holds for the whole package (callers, roles, error
@@ -748,6 +750,33 @@ message GetStorageRequest {
 message GetStorageResponse {
   // The storage, without its secret.
   Storage storage = 1;
+
+  // What names the storage now, counted by the server when it answers: the
+  // things DeleteStorage would refuse to leave without it.
+  StorageUses uses = 2;
+}
+
+// StorageUses counts what names a storage and what is archived on it, at the
+// moment of the read; a change made after it may differ.
+message StorageUses {
+  // The receivers of the tenant whose storage it is, by name.
+  repeated string receivers = 1;
+
+  // The receivers of the tenant with an archive rule that names it, by
+  // name; a receiver that also has it as its own storage is in both lists.
+  repeated string routing_receivers = 2;
+
+  // The replicas of the storage (the storages whose replica_of names it),
+  // by name.
+  repeated string replicas = 3;
+
+  // The bytes of archived instances the catalog holds on the storage; zero
+  // when it holds none.
+  int64 archived_bytes = 4;
+
+  // The series with at least one archived instance whose files are on the
+  // storage; zero when it holds none.
+  int64 archived_series = 5;
 }
 
 // ListStoragesRequest asks for a page of a tenant's storages.

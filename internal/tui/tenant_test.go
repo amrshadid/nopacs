@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -26,7 +28,7 @@ func TestTenantStatusFollowsItsEvents(t *testing.T) {
 			f.SetStatusCounts("t000", &v1.TenantCounts{Patients: 1, Studies: 2, Series: 3, Instances: 40})
 		})
 		r.key("enter", "enter")
-		r.expect("S status")
+		r.expect("status")
 		// An event of the tenant is waiting when the status opens: the
 		// stream the screen follows hands it over, and the screen asks for
 		// the status again, then follows on.

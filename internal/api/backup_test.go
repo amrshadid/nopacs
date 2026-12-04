@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -229,6 +231,7 @@ func holdLab1(f *fixture) *gatedDB {
 // the setting and no summary, its end entry saying max_duration, and
 // gives back the one place for a backup, so the next one is made.
 func TestABackupStopsAtItsMaxDuration(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	api.SetBackupLimit(f.handlers, 300*time.Millisecond)
 	gate := holdLab1(f)
@@ -281,6 +284,7 @@ func assertStoppedAtBound(t *testing.T, f *fixture, x backedUp) {
 // as one stopped mid-stream is, and its entry says so, rather than an
 // unavailable audit log or a cut read.
 func TestABackupStoppedBeforeItsStreamNamesTheBound(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	api.SetBackupLimit(f.handlers, time.Microsecond)
 	x := createBackup(f.as(f.instAdmin))
@@ -295,6 +299,7 @@ func TestABackupStoppedBeforeItsStreamNamesTheBound(t *testing.T) {
 // audit log does not take it refuses the backup as unavailable, with no
 // byte streamed.
 func TestABackupIsRefusedWhenItsOpeningEntryCannotBeWritten(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.faulty.failAppendAudit.Store(true)
 	x := createBackup(f.as(f.instAdmin))
@@ -312,6 +317,7 @@ func TestABackupIsRefusedWhenItsOpeningEntryCannotBeWritten(t *testing.T) {
 // runs: at the next check of the key (here every 50 ms) the backup ends
 // with the refusal a new request would get, and no summary.
 func TestABackupEndsWhenItsKeyIsRevoked(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	api.SetRecheck(f.handlers, 50*time.Millisecond)
 	gate := holdLab1(f)
@@ -334,6 +340,7 @@ func TestABackupEndsWhenItsKeyIsRevoked(t *testing.T) {
 // database does not answer: it is refused as unavailable naming the
 // tenant, before anything is streamed, rather than made without it.
 func TestABackupRefusesATenantNotReady(t *testing.T) {
+	t.Parallel()
 	f := newFixture(t)
 	f.downTenant("lab9")
 	x := createBackup(f.as(f.instAdmin))

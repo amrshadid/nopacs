@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package auditseal seals the installation's audit logs and checks them: the
 // sealing pass the server runs every audit.seal-interval and when it stops
 // (after its requests have drained and its audit entries are written),

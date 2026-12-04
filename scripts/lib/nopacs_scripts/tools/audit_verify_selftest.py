@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The self-test of audit_verify.py: it builds an export with keys made by
 openssl, checks that the tool accepts it, then breaks it in each way the tool
 claims to find and checks the kind and the seq it names. Run by

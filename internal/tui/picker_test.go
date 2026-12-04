@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -135,7 +137,7 @@ func TestGrantKeyPickerOfATenantAdminTakesATypedID(t *testing.T) {
 func TestSettingPickedFitsTheValueField(t *testing.T) {
 	table := testSettings()
 	r := newRig(t, 100, 32, func(f *fakeserver.Server) { addTenants(f, 1) })
-	r.exec(newSetSetting(r.m.c, tenantScope("t000")))
+	r.exec(newSetSetting(r.m.c, tenantScope("t000"), 0))
 	r.expect("Set a setting on tenant t000", "Setting", "none picked", "pick the setting first")
 	offered := r.formOnTop().fields[0].choices
 	if !slices.Contains(offered, "test.retention") {
@@ -174,7 +176,7 @@ func TestSettingPickedFitsTheValueField(t *testing.T) {
 	if boolName == "" {
 		t.Fatal("the settings table has no setting that is true or false")
 	}
-	r.exec(newSetSetting(r.m.c, installationScope()))
+	r.exec(newSetSetting(r.m.c, installationScope(), 0))
 	r.key("enter")
 	r.typeText(boolName)
 	for range 50 {
@@ -250,7 +252,44 @@ func TestPickerOverACutList(t *testing.T) {
 	r.key("enter")
 	r.expect("first 1,000", "1,000 of 1,000 shown")
 	r.typeText("holder 999")
-	r.expect("k00000001099", "1 of 1,000 shown")
+	r.expect("k00000001099", "1 of 1 shown")
+}
+
+// TestKeyPickerNarrowsByIdPrefixOnTheServer guards a cut list of every key:
+// typing an id prefix asks the server for the keys that start with it (the id
+// prefix of ListKeys), so a key past the first 1,000 is found; a holder's name
+// is answered from the list read, without a call that the server would refuse.
+func TestKeyPickerNarrowsByIdPrefixOnTheServer(t *testing.T) {
+	r := newRig(t, 100, 30, func(f *fakeserver.Server) { addKeys(f, choiceMost+5); addTenants(f, 1) })
+	r.exec(newSetGrant(r.m.c, grantFilter{scope: installationScope()}))
+	r.key("enter")
+	r.expect("first 1,000", "1,000 of 1,000 shown")
+	r.typeText("k00000001104")
+	r.expect("k00000001104", "1 of 1 shown")
+	req, _ := r.fake.LastRequest("/nopacs.v1.AccessService/ListKeys").(*v1.ListKeysRequest)
+	if req.GetIdPrefix() == "" || !strings.HasPrefix("k00000001104", req.GetIdPrefix()) {
+		t.Fatalf("the narrowing asked %v, want an id prefix of k00000001104", req)
+	}
+	for range len("k00000001104") {
+		r.key("backspace")
+	}
+	r.expect("first 1,000", "1,000 of 1,000 shown")
+	r.typeText("holder ")
+	before := r.calls("ListKeys")
+	r.typeText("5")
+	r.expect("holder 5")
+	if got := r.calls("ListKeys"); got != before {
+		t.Errorf("text past a space made %d more ListKeys calls, want none", got-before)
+	}
+}
+
+// TestKeyIDPrefixOK guards which typed texts are sent as an id prefix.
+func TestKeyIDPrefixOK(t *testing.T) {
+	for text, want := range map[string]bool{"": false, "k0001": true, "a_b-C9": true, "holder 5": false, "abcdefghijklm": false, "abcdefghijkl": true, "é": false} {
+		if got := keyIDPrefixOK(text); got != want {
+			t.Errorf("keyIDPrefixOK(%q) = %v, want %v", text, got, want)
+		}
+	}
 }
 
 // TestCatalogPickerWalksTheLevels guards the catalog picker: patients first,

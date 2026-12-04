@@ -28,6 +28,7 @@ class DeidJobMode(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     DEID_JOB_MODE_CHECK: _ClassVar[DeidJobMode]
     DEID_JOB_MODE_RERUN: _ClassVar[DeidJobMode]
     DEID_JOB_MODE_RERUN_PREVIEW: _ClassVar[DeidJobMode]
+    DEID_JOB_MODE_RERUN_PIXELS: _ClassVar[DeidJobMode]
 
 class RebuildJobMode(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
@@ -120,6 +121,7 @@ DEID_JOB_MODE_DRY_RUN: DeidJobMode
 DEID_JOB_MODE_CHECK: DeidJobMode
 DEID_JOB_MODE_RERUN: DeidJobMode
 DEID_JOB_MODE_RERUN_PREVIEW: DeidJobMode
+DEID_JOB_MODE_RERUN_PIXELS: DeidJobMode
 REBUILD_JOB_MODE_UNSPECIFIED: RebuildJobMode
 REBUILD_JOB_MODE_COMPARE: RebuildJobMode
 REBUILD_JOB_MODE_REPLACE: RebuildJobMode
@@ -190,14 +192,32 @@ class GetJobReportRequest(_message.Message):
     def __init__(self, tenant: _Optional[str] = ..., id: _Optional[str] = ..., page_size: _Optional[int] = ..., page_token: _Optional[str] = ...) -> None: ...
 
 class GetJobReportResponse(_message.Message):
-    __slots__ = ("job", "retrieve", "next_page_token")
+    __slots__ = ("job", "retrieve", "send", "next_page_token")
     JOB_FIELD_NUMBER: _ClassVar[int]
     RETRIEVE_FIELD_NUMBER: _ClassVar[int]
+    SEND_FIELD_NUMBER: _ClassVar[int]
     NEXT_PAGE_TOKEN_FIELD_NUMBER: _ClassVar[int]
     job: Job
     retrieve: RetrieveReport
+    send: SendReport
     next_page_token: str
-    def __init__(self, job: _Optional[_Union[Job, _Mapping]] = ..., retrieve: _Optional[_Union[RetrieveReport, _Mapping]] = ..., next_page_token: _Optional[str] = ...) -> None: ...
+    def __init__(self, job: _Optional[_Union[Job, _Mapping]] = ..., retrieve: _Optional[_Union[RetrieveReport, _Mapping]] = ..., send: _Optional[_Union[SendReport, _Mapping]] = ..., next_page_token: _Optional[str] = ...) -> None: ...
+
+class SendReport(_message.Message):
+    __slots__ = ("revisions",)
+    REVISIONS_FIELD_NUMBER: _ClassVar[int]
+    revisions: _containers.RepeatedCompositeFieldContainer[SentRevision]
+    def __init__(self, revisions: _Optional[_Iterable[_Union[SentRevision, _Mapping]]] = ...) -> None: ...
+
+class SentRevision(_message.Message):
+    __slots__ = ("sop_instance_uid", "revision", "withheld")
+    SOP_INSTANCE_UID_FIELD_NUMBER: _ClassVar[int]
+    REVISION_FIELD_NUMBER: _ClassVar[int]
+    WITHHELD_FIELD_NUMBER: _ClassVar[int]
+    sop_instance_uid: str
+    revision: int
+    withheld: bool
+    def __init__(self, sop_instance_uid: _Optional[str] = ..., revision: _Optional[int] = ..., withheld: _Optional[bool] = ...) -> None: ...
 
 class JobCounts(_message.Message):
     __slots__ = ("instances", "bytes", "instances_sent", "bytes_sent", "instances_warned", "bytes_warned", "instances_refused", "bytes_refused", "instances_remaining", "bytes_remaining", "series", "series_done", "listed")
@@ -641,7 +661,7 @@ class JobFailure(_message.Message):
     def __init__(self, instance_id: _Optional[str] = ..., patient_label: _Optional[str] = ..., study_label: _Optional[str] = ..., series_label: _Optional[str] = ..., code: _Optional[_Union[JobFailureCode, str]] = ..., peer_status: _Optional[int] = ..., sop_class_uid: _Optional[str] = ..., transfer_syntax_uid: _Optional[str] = ..., detail: _Optional[str] = ..., time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., peer_status_http: _Optional[bool] = ..., revision: _Optional[int] = ..., withheld: _Optional[bool] = ...) -> None: ...
 
 class CreateJobRequest(_message.Message):
-    __slots__ = ("tenant", "send", "deid", "scrub", "rebuild", "import_job", "send_batch", "idempotency_key")
+    __slots__ = ("tenant", "send", "deid", "scrub", "rebuild", "import_job", "send_batch", "idempotency_key", "validate_only")
     TENANT_FIELD_NUMBER: _ClassVar[int]
     SEND_FIELD_NUMBER: _ClassVar[int]
     DEID_FIELD_NUMBER: _ClassVar[int]
@@ -650,6 +670,7 @@ class CreateJobRequest(_message.Message):
     IMPORT_JOB_FIELD_NUMBER: _ClassVar[int]
     SEND_BATCH_FIELD_NUMBER: _ClassVar[int]
     IDEMPOTENCY_KEY_FIELD_NUMBER: _ClassVar[int]
+    VALIDATE_ONLY_FIELD_NUMBER: _ClassVar[int]
     tenant: str
     send: SendJob
     deid: DeidJob
@@ -658,15 +679,28 @@ class CreateJobRequest(_message.Message):
     import_job: ImportJob
     send_batch: SendBatchJob
     idempotency_key: str
-    def __init__(self, tenant: _Optional[str] = ..., send: _Optional[_Union[SendJob, _Mapping]] = ..., deid: _Optional[_Union[DeidJob, _Mapping]] = ..., scrub: _Optional[_Union[ScrubJob, _Mapping]] = ..., rebuild: _Optional[_Union[RebuildJob, _Mapping]] = ..., import_job: _Optional[_Union[ImportJob, _Mapping]] = ..., send_batch: _Optional[_Union[SendBatchJob, _Mapping]] = ..., idempotency_key: _Optional[str] = ...) -> None: ...
+    validate_only: bool
+    def __init__(self, tenant: _Optional[str] = ..., send: _Optional[_Union[SendJob, _Mapping]] = ..., deid: _Optional[_Union[DeidJob, _Mapping]] = ..., scrub: _Optional[_Union[ScrubJob, _Mapping]] = ..., rebuild: _Optional[_Union[RebuildJob, _Mapping]] = ..., import_job: _Optional[_Union[ImportJob, _Mapping]] = ..., send_batch: _Optional[_Union[SendBatchJob, _Mapping]] = ..., idempotency_key: _Optional[str] = ..., validate_only: _Optional[bool] = ...) -> None: ...
 
 class CreateJobResponse(_message.Message):
-    __slots__ = ("job", "jobs")
+    __slots__ = ("job", "jobs", "preview")
     JOB_FIELD_NUMBER: _ClassVar[int]
     JOBS_FIELD_NUMBER: _ClassVar[int]
+    PREVIEW_FIELD_NUMBER: _ClassVar[int]
     job: Job
     jobs: _containers.RepeatedCompositeFieldContainer[Job]
-    def __init__(self, job: _Optional[_Union[Job, _Mapping]] = ..., jobs: _Optional[_Iterable[_Union[Job, _Mapping]]] = ...) -> None: ...
+    preview: JobPreview
+    def __init__(self, job: _Optional[_Union[Job, _Mapping]] = ..., jobs: _Optional[_Iterable[_Union[Job, _Mapping]]] = ..., preview: _Optional[_Union[JobPreview, _Mapping]] = ...) -> None: ...
+
+class JobPreview(_message.Message):
+    __slots__ = ("series", "instances", "bytes")
+    SERIES_FIELD_NUMBER: _ClassVar[int]
+    INSTANCES_FIELD_NUMBER: _ClassVar[int]
+    BYTES_FIELD_NUMBER: _ClassVar[int]
+    series: int
+    instances: int
+    bytes: int
+    def __init__(self, series: _Optional[int] = ..., instances: _Optional[int] = ..., bytes: _Optional[int] = ...) -> None: ...
 
 class GetJobRequest(_message.Message):
     __slots__ = ("tenant", "id")

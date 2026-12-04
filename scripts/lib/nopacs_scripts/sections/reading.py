@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The sections of scripts/prove/run.sh that read the archive, from outside.
 
 They run on an installation of their own (made and served by section 13 of
@@ -8,7 +9,8 @@ public studies from dcmtk's storescu; every later section reads what they
 archived, with a tool that is not NoPACs, and compares it with what pydicom
 reads of the archived files:
 
-  setup     13: the tenants, storages, receivers and keys; the studies sent
+  setup     13: the tenants (one more on an S3 bucket when --s3 names one),
+            storages, receivers and keys; the studies sent
             with storescu and archived; each archived data set the one sent
   catalog   14: every ListPatients, ListStudies and ListSeries answer, paged,
             equals pydicom's reading (scripts/check/catalog-pydicom.py)
@@ -36,6 +38,7 @@ import argparse
 import json
 import os
 import random
+import secrets
 import subprocess
 import sys
 import time
@@ -44,11 +47,15 @@ import pydicom
 from pydicom.uid import generate_uid
 
 from nopacs_scripts import read as rk
+from nopacs_scripts import s3read
 from nopacs_scripts.net import free_port
 from nopacs_scripts.sections.steps import Work
 
 
 # The storescu option that proposes a compressed transfer syntax, by its UID.
+# The variable the command line reads a bucket storage's secret from.
+S3_SECRET_ENV = "NOPACS_PROVE_S3_SECRET"
+
 PROPOSE = {"1.2.840.10008.1.2.5": "-xr", "1.2.840.10008.1.2.4.50": "-xy"}
 
 
@@ -112,8 +119,21 @@ def cmd_setup(work, args):
     tenants = [{"name": "rlite", "db": "SQLite"}]
     if args.pg_env:
         tenants.append({"name": "rpg", "db": "Postgres", "env": args.pg_env})
+    s3 = None
+    if args.s3:
+        # A tenant whose storages are two prefixes of a bucket on an S3 server
+        # the run was given: the same studies sent and the same checks, with
+        # the archive's files read from the bucket (read.State.storage_dir).
+        s3 = {"url": args.s3, "prefix": "reading-%s/" % secrets.token_hex(4)}
+        tenants.append({"name": "rs3", "db": "SQLite", "s3": s3})
     problems = []
     try:
+        if s3:
+            bucket = s3read.parse(s3["url"])
+            s3read.make_bucket(bucket)
+            with open(os.path.join(work.path, "secrets"), "a") as f:
+                f.write(bucket["secret"] + "\n")
+            rk.cli_ok(state, "setting", "set", "storage.s3-endpoints", bucket["endpoint"] + " plain-http private-address")
         rk.cli_ok(state, "setting", "set", "storage.directory-roots", "fast=" + state.d["roots"])
         # The default reserve (10% free) would stop the receivers on a disk
         # that is nearly full, which says nothing about what is proved here.
@@ -128,7 +148,12 @@ def cmd_setup(work, args):
             rk.cli_ok(state, "setting", "set", "receiver.ports", str(t["dimse_port"]), "--tenant", name)
             rk.cli_ok(state, "setting", "set", "receiver.allow-as-received", "true", "--tenant", name)
             for storage in ("main", "web"):
-                rk.cli_ok(state, "storage", "add", name, storage, "--type", "dir", "--root", "fast", "--path", storage)
+                if t.get("s3"):
+                    rk.cli_ok(state, "storage", "add", name, storage, "--type", "s3", "--endpoint", bucket["endpoint"], "--region", s3read.REGION,
+                              "--bucket", bucket["bucket"], "--prefix", t["s3"]["prefix"] + storage + "/", "--path-style",
+                              "--access-key-id", bucket["key"], "--credential-env", S3_SECRET_ENV, env={S3_SECRET_ENV: bucket["secret"]})
+                else:
+                    rk.cli_ok(state, "storage", "add", name, storage, "--type", "dir", "--root", "fast", "--path", storage)
             rk.cli_ok(state, "receiver", "add", name, "scanner", "--storage", "main", "--port", str(t["dimse_port"]), "--aet", "ARCHIVE",
                       "--allow-aet", "STORESCU", "--quiet-period", rk.QUIET, "--enabled")
             rk.cli_ok(state, "grant", "set", reader, "--role", "reader", "--tenant", name)
@@ -143,8 +168,8 @@ def cmd_setup(work, args):
         problems.append(str(e))
     state.save()
     names = ", ".join("%s on %s" % (t["name"], t["db"]) for t in state.tenants())
-    work.result("13.1 a reading installation: tenants, directory storages, a DIMSE and a STOW receiver each, keys", not problems,
-                "%s; storages main and web on a directory root; receivers scanner (DIMSE, port of its own) and web "
+    work.result("13.1 a reading installation: tenants, storages, a DIMSE and a STOW receiver each, keys", not problems,
+                "%s; storages main and web on a directory root (a bucket's prefix for rs3); receivers scanner (DIMSE, port of its own) and web "
                 "(STOW-RS, listing the writer key); keys reader, writer and one with no grant" % names, problems)
     if problems:
         return 1
@@ -308,6 +333,7 @@ def main(argv):
     s.add_argument("--port", type=int, required=True)
     s.add_argument("--ca", required=True)
     s.add_argument("--storescu", required=True)
+    s.add_argument("--s3", default="", help="a bucket's address, http://key:secret@host:port/bucket, for a tenant whose storages are buckets")
     s.add_argument("--pg-env", default="", help="the variable holding a Postgres address for a second tenant")
     sub.add_parser("catalog")
     sub.add_parser("metadata")

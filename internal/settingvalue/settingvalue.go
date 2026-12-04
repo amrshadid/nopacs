@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package settingvalue
 
 import (
@@ -166,6 +168,22 @@ func (r Reader) ListCacheBytes(ctx context.Context) (int64, error) {
 func (r Reader) CORSOrigins(ctx context.Context) (settings.Origins, error) {
 	v, err := r.Installation(ctx, settings.APICORSOrigins)
 	return typed(settings.APICORSOrigins, v, err, settings.ParseOrigins)
+}
+
+// PublicURL returns the installation's server.public-url, without a
+// trailing slash; empty when the server names itself as each request called
+// it.
+func (r Reader) PublicURL(ctx context.Context) (string, error) {
+	v, err := r.Installation(ctx, settings.ServerPublicURL)
+	return typed(settings.ServerPublicURL, v, err, settings.ParsePublicURL)
+}
+
+// AuditReadsDurable reports whether the installation's audit.reads is
+// durable: a read's audit entry waits for room in the queue instead of being
+// dropped and counted under overload.
+func (r Reader) AuditReadsDurable(ctx context.Context) (bool, error) {
+	v, err := r.Installation(ctx, settings.AuditReads)
+	return typed(settings.AuditReads, v, err, settings.ParseAuditReads)
 }
 
 // SenderDestinations returns the installation's sender.destinations: where

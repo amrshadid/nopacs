@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -407,7 +409,7 @@ func newRectEditor(c *ctx, d *templateDraft) (screen, tea.Cmd) {
 		if p := rectsProblem(d.t.GetRectangles(), rows, cols); p != "" {
 			line = c.st.bad(p)
 		}
-		return append(wrap(line, c.w-2), c.st.faint("o draws the outline; n previews on samples; nothing is saved before"))
+		return append(wrap(line, c.w-2), c.st.faint("tab then outline draws it, and next previews on samples; nothing is saved before"))
 	}
 	edit := func(c *ctx, idx int) tea.Cmd { return push(newRectForm(c, d, idx), nil) }
 	l.open = func(c *ctx, _ listScreen, r row) tea.Cmd { i, _ := r.ref.(int); return edit(c, i) }

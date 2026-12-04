@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 import (
@@ -17,10 +19,10 @@ import (
 // loop, needs the value and its kind in the line: no storage named "nostor" in
 // tenant "lab1".
 var (
-	noTenantRE = regexp.MustCompile(`^no tenant has that name$`)
-	noKeyRE    = regexp.MustCompile(`^no key has that id$`)
-	noThingRE  = regexp.MustCompile(`^the tenant has no ([a-z ]+?) with (?:this|that) (name|id)$`)
-	noRefRE    = regexp.MustCompile(`^the tenant has no such (patient|study|series|instance)$`)
+	noTenantRE = regexp.MustCompile(`^no tenant has (?:this|that) name$`)
+	noKeyRE    = regexp.MustCompile(`^no key has (?:this|that) id$`)
+	noThingRE  = regexp.MustCompile(`^the tenant has no ([a-z ]+?) with (?:this|that|these) (name|id|label|labels)$`)
+	noRefRE    = regexp.MustCompile(`^the tenant has no such (patient|study|series|instance|profile version)$`)
 )
 
 // notFoundLine words a call's not-found failure with the value asked for and
@@ -66,10 +68,13 @@ func notFoundLine(cmd *cobra.Command, ce *client.CallError, own string) string {
 		m := noThingRE.FindStringSubmatch(msg)
 		if len(args) >= 2 {
 			by := m[2]
-			if by == "name" {
+			switch by {
+			case "name":
 				by = "named"
-			} else {
+			case "id":
 				by = "with id"
+			default:
+				by = "labeled"
 			}
 			text = "no " + m[1] + " " + by + " " + q(args[len(args)-1]) + " in tenant " + q(args[0])
 		}

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli_test
 
 import (
@@ -127,8 +129,15 @@ func TestProfileLookupCommands(t *testing.T) {
 	if res := r.run("profile", "lookup", "import", "lab1", "patients", issued); res.code != 0 {
 		t.Errorf("a CSV with issuer and namespace columns: %+v", res)
 	}
+	// FILE "-" reads the same records from standard input.
+	if res := typed(r.env, "value,code\nPID-0008,P008\n", "profile", "lookup", "import", "lab1", "patients", "-"); res.code != 0 || !strings.Contains(res.stdout, "Added:              1") {
+		t.Errorf("import from standard input: %+v", res)
+	}
+	if res := typed(r.env, "PID-0009\n", "profile", "lookup", "import", "lab1", "patients", "-"); res.code != 2 || !strings.Contains(res.stderr, "standard input") || strings.Contains(res.stderr, "PID-0009") {
+		t.Errorf("a malformed CSV on standard input: %+v", res)
+	}
 	imports := r.fake.ImportRequests()
-	if len(imports) != 4 || len(imports[0].GetEntries()) != 2 || imports[0].GetEntries()[0].GetCode() != "P001" {
+	if len(imports) != 5 || len(imports[0].GetEntries()) != 2 || imports[0].GetEntries()[0].GetCode() != "P001" {
 		t.Fatalf("the imports sent: %v", imports)
 	}
 	e := imports[3].GetEntries()
@@ -137,7 +146,7 @@ func TestProfileLookupCommands(t *testing.T) {
 		t.Errorf("the issuer and namespace columns were sent as %v", e)
 	}
 	list := r.run("profile", "lookup", "list", "lab1")
-	if list.code != 0 || !strings.Contains(list.stdout, "patients  5") {
+	if list.code != 0 || !strings.Contains(list.stdout, "patients  6") {
 		t.Errorf("list:\n%+v", list)
 	}
 	if d := document(t, r.run("profile", "lookup", "list", "lab1", "--json")); len(d["tables"].([]any)) != 1 {

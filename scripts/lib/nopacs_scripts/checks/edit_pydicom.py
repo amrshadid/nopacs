@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Check the revisions an edit of header values wrote, with pydicom.
 
 An edit gives each instance a later revision in which only the attributes it

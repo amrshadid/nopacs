@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli_test
 
 import (
@@ -70,11 +72,14 @@ func TestExistsOK(t *testing.T) {
 // help and the agent guide list them: 8 already exists, 9 unavailable, 10
 // data loss, beside the earlier ones.
 func TestExitCodesNamed(t *testing.T) {
-	help := runWith(nil, "--help")
+	help := runWith(nil, "help", "exit-codes")
 	for _, want := range []string{"   8  already exists", "   9  unavailable:", "  10  data loss:", "   2  wrong usage"} {
 		if !strings.Contains(help.stdout, want) {
-			t.Errorf("root help lacks %q:\n%s", want, help.stdout)
+			t.Errorf("help exit-codes lacks %q:\n%s", want, help.stdout)
 		}
+	}
+	if root := runWith(nil, "--help"); !strings.Contains(root.stdout, "nopacs help exit-codes") {
+		t.Errorf("root help does not point to the exit codes:\n%s", root.stdout)
 	}
 	// No server on the socket: a retry may help, so 9, not 1.
 	down := runWith(nil, "--data-dir", t.TempDir(), "--json", "tenant", "list")

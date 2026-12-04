@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """DICOMweb answers as the proof of kinds of imaging reads them: multipart
 bodies cut into parts, DICOM JSON compared with pydicom's, the frames
 pydicom says a file holds, and the study and series a stored file is found

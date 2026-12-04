@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package snapshot is the port through which a backup reads a database
 // whole and a restore writes it back: the rows of every table but the
 // catalog's, as typed values the same for every database type, read in one

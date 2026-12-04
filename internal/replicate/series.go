@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package replicate
 
 import (
@@ -15,6 +17,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/core/layout"
 	"github.com/amrshadid/nopacs/internal/core/manifest"
 	"github.com/amrshadid/nopacs/internal/fault"
+	"github.com/amrshadid/nopacs/internal/interrupt"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
 )
@@ -132,6 +135,7 @@ func (s *seriesCopy) run(ctx context.Context, stores *storeSet) error {
 	if err := s.copyObjects(ctx, objects); err != nil {
 		return err
 	}
+	interrupt.At("replica", "copy", "objects")
 	if len(s.c.Purging) > 0 {
 		// A purge of the series is unfinished: the manifest claimed and its
 		// sidecar still name what it removes, and put on the replica after
@@ -478,8 +482,12 @@ func (s *seriesCopy) putManifest(ctx context.Context, data []byte) error {
 		return err
 	}
 	defer release()
-	return s.put(ctx, key, int64(len(data)), [sha256.Size]byte(s.c.ManifestSHA256),
+	err = s.put(ctx, key, int64(len(data)), [sha256.Size]byte(s.c.ManifestSHA256),
 		func(context.Context) (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(data)), nil }, "", false)
+	if err == nil {
+		interrupt.At("replica", "copy", "manifest")
+	}
+	return err
 }
 
 // finish writes the row's end or failure for err and returns the outcome.
@@ -517,6 +525,7 @@ func (s *seriesCopy) finish(ctx context.Context, err error) outcome {
 			}
 			return stopped
 		}
+		interrupt.At("replica", "copy", "ended")
 		if state == tenant.ReplicaInStep {
 			w.succeeded(c.Fence.Replica)
 			return endedInStep

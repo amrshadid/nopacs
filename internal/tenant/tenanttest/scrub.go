@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tenanttest
 
 import (
@@ -9,6 +11,7 @@ import (
 	"time"
 
 	"github.com/amrshadid/nopacs/internal/core/label"
+	"github.com/amrshadid/nopacs/internal/core/layout"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/tenant"
@@ -23,6 +26,7 @@ func runScrubbing(t *testing.T, open OpenEvents) {
 	}{
 		{"ScrubJobs", testScrubJobs},
 		{"ScrubFindings", testScrubFindings},
+		{"ScrubRecordUnauthenticated", testScrubRecordUnauthenticated},
 		{"ScrubFindingsSeenAgain", testScrubFindingsSeenAgain},
 		{"ScrubFindingsList", testScrubFindingsList},
 		{"ScrubFindingsRefused", testScrubFindingsRefused},
@@ -631,4 +635,28 @@ func testScrubFindingsRefused(e *senv) {
 	}
 	_, err = e.p.DamagedInstances(e.ctx, big)
 	e.wantKind("a lookup of marks past its bound", err, fault.Invalid)
+}
+
+// testScrubRecordUnauthenticated guards a finding of a correction record
+// whose MAC is missing or does not verify: it is recorded by the record's
+// key, with no series or instance, and listed by its kind, and it marks no
+// instance, since no archived bytes are wrong.
+func testScrubRecordUnauthenticated(e *senv) {
+	e.scrubSetup()
+	e.createScrub("s1", "store", at(100))
+	e.listScrub(at(100))
+	w, series, ins := e.scrubSeries(at(110))
+	key, err := layout.CorrectionKey("01arz3ndektsv4rrffq69g5fa9")
+	e.ok("CorrectionKey", err)
+	f := tenant.ScrubFinding{Kind: tenant.FindingRecordUnauthenticated, Storage: "store", Key: key}
+	f.ID = tenant.ScrubFindingID("s1", f.Storage, f.Key, f.Kind)
+	e.record(w, f, at(120))
+	got, _, err := e.p.ListScrubFindings(e.ctx, tenant.ScrubFindingFilter{Kinds: []tenant.ScrubFindingKind{tenant.FindingRecordUnauthenticated}}, firstPage(10))
+	e.ok("ListScrubFindings", err)
+	if len(got) != 1 || got[0].ID != f.ID || got[0].Key != key || got[0].Kind != tenant.FindingRecordUnauthenticated || !got[0].Holds() {
+		e.Fatalf("the findings of unauthenticated records are %+v, want the one recorded", got)
+	}
+	if marks := fmt.Sprint(e.marked(series.Path, ins)); strings.Contains(marks, "true") {
+		e.Errorf("a record's finding marked instances: %s", marks)
+	}
 }

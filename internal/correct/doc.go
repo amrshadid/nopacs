@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package correct makes corrections to archived data on the storage side,
 // in the order that keeps every reader, a rebuild and a restore right: a
 // delete, a relabel or a replace, its purge, its undo, and what a start

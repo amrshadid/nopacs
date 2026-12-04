@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package frames
 
 import (
@@ -63,6 +65,9 @@ type UpgradeConfig struct {
 	// Logger receives the pass's log lines: labels, counts and fault
 	// messages only. Nil discards them.
 	Logger *slog.Logger
+	// Sealer seals a series' manifest again beside the metadata file a
+	// rewrite puts, as Config.Sealer does.
+	Sealer *Sealer
 }
 
 // UpgradeReport is what a rewrite did.
@@ -107,7 +112,7 @@ func Upgrade(ctx context.Context, cfg UpgradeConfig) (UpgradeReport, error) {
 	}
 	u := &upgrader{
 		runner: &runner{cfg: Config{OpenStorage: cfg.OpenStorage, Enter: cfg.Enter, Lock: cfg.Lock, Busy: cfg.Busy, Clock: cfg.Clock,
-			Logger: cfg.Logger}},
+			Logger: cfg.Logger, Sealer: cfg.Sealer}},
 		cat:      cfg.Catalog,
 		profiles: map[string]map[int32]string{},
 	}
@@ -179,7 +184,8 @@ func (u *upgrader) series(ctx context.Context, sc tenant.CatalogSeries) error {
 	}
 	n, err := u.rewrite(ctx, sc.Storage, path, key)
 	switch {
-	case errors.Is(err, errDisagree) || errors.Is(err, sidecar.ErrFormat) || errors.Is(err, sidecar.ErrOrder) || errors.Is(err, sidecar.ErrIncomplete):
+	case errors.Is(err, errDisagree) || errors.Is(err, sidecar.ErrFormat) || errors.Is(err, sidecar.ErrOrder) || errors.Is(err, sidecar.ErrIncomplete) ||
+		errors.Is(err, errNotSealed):
 		u.rep.SeriesLeft++
 		u.cfg.Logger.Warn("upgrade: a series' metadata is left as it is for the next pass", "patient", path.Patient,
 			"study", path.Study, "series", path.Series, "reason", err.Error())
@@ -224,11 +230,19 @@ func (u *upgrader) rewrite(ctx context.Context, storage string, path label.Path,
 	if err != nil {
 		return 0, err
 	}
-	old, err := store.Read(ctx, key, 0, -1)
+	// The manifest is taken only when it is the catalog's, and the metadata
+	// file is read once, through a digest, checked against it before the
+	// put ends (reseal.go).
+	reseal, err := u.beginReseal(ctx, u.cat, store, storage, path)
+	if err != nil {
+		return 0, err
+	}
+	oldRead, err := store.Read(ctx, key, 0, -1)
 	if err != nil {
 		return 0, storageError(err, "the series' metadata cannot be read")
 	}
-	defer func() { _ = old.Close() }()
+	defer func() { _ = oldRead.Close() }()
+	old := hashed(oldRead)
 	// The digest of the file replaced is dropped before the put, so a
 	// record that fails after it leaves the file unchecked (forgetDigest).
 	if err := forgetDigest(ctx, u.cat, sc.SeriesUID, storage); err != nil {
@@ -250,6 +264,9 @@ func (u *upgrader) rewrite(ctx context.Context, storage string, path label.Path,
 				err = fmt.Errorf("%w: the catalog holds an instance the sidecar has no line for", errDisagree)
 			}
 		}
+		if err == nil {
+			err = reseal.check(old)
+		}
 		n = int64(got)
 		_ = pw.CloseWithError(err)
 		done <- err
@@ -262,7 +279,11 @@ func (u *upgrader) rewrite(ctx context.Context, storage string, path label.Path,
 	if perr != nil {
 		return 0, storageError(perr, "the series' metadata cannot be written")
 	}
-	if err := recordRewrite(ctx, u.cat, u.cfg.Clock.Now(), sc.SeriesUID, storage, w); err != nil {
+	manifest, err := reseal.finish(ctx, store, tenant.SHA256(w.SHA256))
+	if err != nil {
+		return 0, err
+	}
+	if err := recordRewrite(ctx, u.cat, u.cfg.Logger, u.cfg.Clock.Now(), path, sc.SeriesUID, storage, w, reseal.was(), manifest); err != nil {
 		return 0, err
 	}
 	return n, nil

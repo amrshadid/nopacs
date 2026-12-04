@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli_test
 
 import (
@@ -243,7 +245,8 @@ func TestServerAddressRules(t *testing.T) {
 	// so it is judged by the system's authorities, which do not know it.
 	n := newNetworkRig(t)
 	res = runWith(without(n.env, client.EnvCAFile), "tenant", "list")
-	if res.code != 5 || res.stdout != "" || strings.Count(res.stderr, "\n") != 1 ||
+	if res.code != 5 || res.stdout != "" || strings.Count(res.stderr, "\n") != 2 ||
+		!strings.Contains(res.stderr, "\nnopacs: if the address is right and the server's authority is yours, trust it with --ca-file PEMFILE") ||
 		!strings.Contains(res.stderr, "refusing to connect to https://127.0.0.1:") ||
 		!strings.Contains(res.stderr, "its certificate is not trusted by this system (signed by an unknown authority)") {
 		t.Errorf("untrusted certificate: %+v", res)
@@ -422,7 +425,7 @@ func TestEveryCommandHasHelp(t *testing.T) {
 // noun more, none less.
 func TestGrammar(t *testing.T) {
 	want := map[string]bool{
-		"version": true, "whoami": true, "health": true, "agent-guide": true, "mcp": true,
+		"version": true, "licenses": true, "whoami": true, "health": true, "agent-guide": true, "mcp": true,
 		"context add": true, "context list": true, "context show": true, "context use": true, "context remove": true,
 		"tenant create": true, "tenant list": true, "tenant show": true, "tenant status": true, "tenant delete": true,
 		"tenant export": true, "tenant reclaim": true,

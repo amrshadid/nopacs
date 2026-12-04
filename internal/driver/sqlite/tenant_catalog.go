@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package sqlite
 
 import (
@@ -94,6 +96,11 @@ func (t *Tenant) LargestInstance(ctx context.Context) (int64, error) {
 	return t.catalog().LargestInstance(ctx)
 }
 
+// StorageSeriesCount implements tenant.StorageSeriesReads.
+func (t *Tenant) StorageSeriesCount(ctx context.Context, storage string) (int64, error) {
+	return t.catalog().StorageSeriesCount(ctx, storage)
+}
+
 // HeldInstance implements tenant.InstanceReads.
 func (t *Tenant) HeldInstance(ctx context.Context, p label.Path, uid string) (tenant.SeriesInstance, error) {
 	return t.catalog().HeldInstance(ctx, p, uid)
@@ -102,4 +109,14 @@ func (t *Tenant) HeldInstance(ctx context.Context, p label.Path, uid string) (te
 // ResolveCatalogID implements tenant.CatalogIDReads.
 func (t *Tenant) ResolveCatalogID(ctx context.Context, id string) (tenant.CatalogRef, error) {
 	return t.catalog().ResolveCatalogID(ctx, id)
+}
+
+// ListHiddenStudies implements tenant.HiddenReads.
+func (t *Tenant) ListHiddenStudies(ctx context.Context, patientLabel string) ([]tenant.CatalogStudy, error) {
+	return t.sending().ListHiddenStudies(ctx, patientLabel)
+}
+
+// ListHiddenSeries implements tenant.HiddenReads.
+func (t *Tenant) ListHiddenSeries(ctx context.Context, patientLabel, studyLabel string) ([]tenant.CatalogSeries, error) {
+	return t.sending().ListHiddenSeries(ctx, patientLabel, studyLabel)
 }

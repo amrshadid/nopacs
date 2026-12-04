@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package tenant states what one tenant's own database holds and what can be
 // done with it: the tenant's overrides of the installation's settings and its
 // audit log (Store), and what the reception pipeline keeps (Pipeline): the

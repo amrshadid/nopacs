@@ -72,7 +72,8 @@ instance metadata, credentials included, there. The unspecified (`0.0.0.0`, `::`
 multicast and broadcast addresses, and the cloud metadata addresses
 `169.254.169.254` and `fd00:ec2::254`, are never a destination, whatever a line says.
 A value that would take away a destination a sender uses is refused, as is unsetting
-it. A C-MOVE a receiver answers goes only to a sender its Query/Retrieve block lists,
+it, and so is a value that keeps the host but drops `private-address` or
+`link-local` from the line a sender's host needs. A C-MOVE a receiver answers goes only to a sender its Query/Retrieve block lists,
 through that sender's connection, so the same lines bound it.
 
 ### Query/Retrieve
@@ -113,7 +114,10 @@ them too. All are read at each request. See [Query/Retrieve](../use/query-retrie
   enhanced multi-frame image) is counted about four to five times its size in the file.
   A large binary value before the pixel data (an Overlay Data of 100 MiB, say) stays in
   the file and is counted for its element only, so such a file is read; a large text
-  value is held in memory and is refused past the bound.
+  value is held in memory and is refused past the bound. A header past it whose outline
+  fits (the top level and the first item of each sequence) is archived at a receiver that
+  archives as received and routes by no rule; a receiver that de-identifies or routes
+  quarantines it as `header_too_large`.
 - `receiver.start-limit` bounds how long a tenant's reception pipeline may take to
   start (15 minutes by default, 1 minute to 24 hours). A start reads every file the
   database names in the incoming area and every file on disk, so a large leftover

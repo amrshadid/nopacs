@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package retrieve
 
 import (
@@ -62,6 +64,11 @@ type Config struct {
 	// it could not be reached: one retry per entry. Nil is
 	// DefaultRetryWaits; an empty, non-nil list asks once.
 	RetryWaits []time.Duration
+	// PassWaits are the waits before a later pass asks the node again for a
+	// study it could not reach after every one of RetryWaits: one more pass
+	// per entry, the study failed once they are used up. Nil is
+	// DefaultPassWaits; an empty, non-nil list fails it in its first pass.
+	PassWaits []time.Duration
 	// MaxStudyBytes answers retrieve.max-study-bytes, the most bytes one
 	// WADO-RS retrieve of a study reads; nil is the client's own bound.
 	MaxStudyBytes func(ctx context.Context) (int64, error)
@@ -84,6 +91,13 @@ const DefaultArrivalWait = 2 * time.Minute
 // minutes, long enough for a node's restart, short enough that a node that is
 // down for good fails its studies in the same pass.
 var DefaultRetryWaits = []time.Duration{5 * time.Second, 30 * time.Second, 2 * time.Minute}
+
+// DefaultPassWaits are the waits before a study whose node stayed
+// unreachable through a pass's retries is asked again at a later pass: three
+// more passes over about an hour and forty minutes, so a node down for a
+// maintenance window is asked again rather than failing every study, and a
+// node gone for good still ends the job the same day.
+var DefaultPassWaits = []time.Duration{10 * time.Minute, 30 * time.Minute, time.Hour}
 
 // DefaultMaxArriving is the longest a study waits for its receptions to
 // end after the node answered: a receiver's quiet period is at most an

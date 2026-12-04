@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -54,5 +56,6 @@ func (s searchService) BackfillAttribute(ctx context.Context, req *v1.BackfillAt
 	if err != nil {
 		return nil, c.failWith(d, st, facts, err)
 	}
+	c.sendersChanged(req.GetTenant()) // a quiet tenant's job loops start the backfill now
 	return &v1.BackfillAttributeResponse{Job: c.newJobViews(p, req.GetTenant()).message(ctx, job)}, nil
 }

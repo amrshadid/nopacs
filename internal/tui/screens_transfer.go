@@ -1,6 +1,9 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -77,7 +80,7 @@ const (
 // newTransferFlow reads the tenants the caller may transfer into, then opens
 // the form for the patient or study in source.
 func newTransferFlow(c *ctx, tenant, source string) tea.Cmd {
-	want := choiceWant{tenantsFor: v1.Role_ROLE_WRITER}
+	want := choiceWant{tenantsFor: v1.Role_ROLE_WRITER, resolveMarks: true}
 	return withChoices(c, tenant, "Transfer data out of "+clean(tenant), "nopacs transfer create "+clean(tenant)+" SOURCE --to TENANT --reason TEXT [--move]", want, func(c *ctx, set choiceSet) screen {
 		return newTransferForm(c, tenant, source, set, false)
 	})
@@ -86,21 +89,23 @@ func newTransferFlow(c *ctx, tenant, source string) tea.Cmd {
 // newSelectionTransfer opens the transfer of the tenant's selection, one
 // transfer for each reference. A transfer names a patient or a study, so a
 // selection that names a series or an instance, or leaves a part out, is
-// refused here with what to do, rather than moved as something it is not.
+// refused here with what to do, rather than moved as something it is not. A
+// selection that leaves a study out of a patient is written as the studies
+// that remain.
 func newSelectionTransfer(c *ctx, tenant string) tea.Cmd {
 	refs := c.marked.marked(tenant)
 	switch {
 	case len(refs) == 0:
 		return say("nothing is selected: space marks a row of the catalog")
-	case len(c.marked.excludedRefs(tenant)) > 0:
-		return say("the selection leaves parts out, which a transfer cannot say: take them again (d on the selection), or mark what to transfer")
+	case slices.ContainsFunc(c.marked.excludedRefs(tenant), func(r string) bool { return strings.Count(r, "/") > 1 }):
+		return say("the selection leaves a series or an instance out, which a transfer cannot say: take it again (d on the selection), or leave out a whole study")
 	}
 	for _, r := range refs {
 		if strings.Count(r, "/") > 1 {
 			return say(clean(r) + " is a series or an instance: a transfer takes a patient or patient/study (d takes it out of the selection)")
 		}
 	}
-	want := choiceWant{tenantsFor: v1.Role_ROLE_WRITER}
+	want := choiceWant{tenantsFor: v1.Role_ROLE_WRITER, resolveMarks: true}
 	return withChoices(c, tenant, "Transfer the selection of "+clean(tenant), "nopacs transfer create "+clean(tenant)+" SOURCE --to TENANT --reason TEXT [--move]", want, func(c *ctx, set choiceSet) screen {
 		return newTransferForm(c, tenant, "", set, true)
 	})
@@ -236,7 +241,7 @@ func newTransferForm(c *ctx, tenant, source string, set choiceSet, fromSelection
 // newTransferPreview shows what a transfer would cover, with the key that goes
 // on to the confirmation.
 func newTransferPreview(c *ctx, m transferPreviewMsg) screen {
-	d := detailScreen{base: base{c.newID()}, heading: "Transfer " + clean(m.req.GetPatientLabel()) + " to " + clean(m.req.GetTargetTenant()), ref: m, panels: transferPreviewPanels}
+	d := detailScreen{base: base{c.newID()}, heading: "Transfer " + clean(transferTargetWord(m.req)) + " to " + clean(m.req.GetTargetTenant()), ref: m, panels: transferPreviewPanels}
 	d.actions = []action{{key: "c", help: "confirm", do: func(c *ctx, _ screen, _ any) tea.Cmd { return push(newTransferConfirm(c, m), nil) }}}
 	return d
 }
@@ -247,7 +252,7 @@ func newTransferConfirm(c *ctx, m transferPreviewMsg) screen {
 	tenant := m.req.GetTenant()
 	f := formScreen{
 		base:    base{c.newID()},
-		heading: "Transfer " + clean(m.req.GetPatientLabel()) + " to " + clean(m.req.GetTargetTenant()),
+		heading: "Transfer " + clean(transferTargetWord(m.req)) + " to " + clean(m.req.GetTargetTenant()),
 		pop:     2,
 		verb:    "start",
 		refusal: true,
@@ -301,6 +306,6 @@ func transferPanels(c *ctx, t *v1.Transfer) []panelSpec {
 			{"Through", t.GetReceiver()}, {"Source", source}}),
 		rowsPanel(c, "State", []pair{{"State", output.JobState(j.GetState())}, {"Step", transferWord(t.GetStep())}, {"Reason", t.GetReason()},
 			{"Ended because", j.GetReason()}}),
-		rowsPanel(c, "Timing", append(jobTimingPairs(c, j), pair{"Made by", keyWords(j.GetCreatedByKeyId())})),
+		rowsPanel(c, "Timing", append(jobTimingPairs(c, j), pair{"Made by", makerWords(j.GetCreatedByKeyId(), forwardMaker(j.GetSend()))})),
 	}
 }

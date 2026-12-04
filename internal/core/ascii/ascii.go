@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package ascii
 
 // Printable reports whether s is printable ASCII with no space: every byte

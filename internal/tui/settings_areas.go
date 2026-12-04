@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -249,11 +251,19 @@ func (s settingsAreasScreen) key(c *ctx, k tea.KeyPressMsg) (screen, tea.Cmd) {
 			return s, pushSettingUndo(c, s.id, *s.undo)
 		}
 		return s, say("nothing to undo: no setting was changed on this screen yet, or its earlier value was a secret, which is never kept")
-	case "l":
-		s2, cmd := newSettingList(c, s.scope())
-		return s, push(s2, cmd)
+	case "tab":
+		return s, push(newActionMenu(c, "settings", s, s.menu()), nil)
 	}
 	return s, nil
+}
+
+// menu is what tab opens on the settings: the plain list of settings, as the
+// command lists them.
+func (s settingsAreasScreen) menu() []action {
+	return []action{{key: "l", help: "the plain list of settings", do: func(c *ctx, _ screen, _ any) tea.Cmd {
+		s2, cmd := newSettingList(c, s.scope())
+		return push(s2, cmd)
+	}}}
 }
 
 // newSetOneSetting asks for the new value of one setting on a scope, with a
@@ -433,5 +443,5 @@ func (s settingsAreasScreen) keys() []keyHelp {
 	if s.undo != nil {
 		ks = append(ks, keyHelp{"u", "undo: set " + clean(s.undo.name) + " back to what it held"})
 	}
-	return append(ks, keyHelp{"l", "plain list"}, keyHelp{"esc", "back"})
+	return append(ks, keyHelp{"tab", "actions: the plain list"}, keyHelp{"esc", "back"})
 }

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -12,17 +14,19 @@ import (
 // tenant holds, its space, its DICOM nodes and what waits for a person. Each is
 // a panelSpec, so a screen chooses which to show and the grid lays them out.
 
-// keyOK says whether the screen offers a key, so a panel names a key only
-// when pressing it does something.
+// keyOK says whether the screen offers a place by its registry key, so a
+// panel names a place only when choosing it does something.
 type keyOK func(key string) bool
 
 // noKeys is keyOK for a screen that offers none of the tenant's keys.
 func noKeys(string) bool { return false }
 
-// pressHint is ": press k" when the screen offers the key, or nothing.
-func pressHint(ok keyOK, key string) string {
+// pressHint is ": choose Name below" when the screen offers the place with
+// the registry key, or nothing: the place is named, never its letter, because
+// the screen is worked by the arrows.
+func pressHint(ok keyOK, key, place string) string {
 	if ok(key) {
-		return ": press " + key
+		return ": choose " + place + " below"
 	}
 	return ""
 }
@@ -323,7 +327,7 @@ func nodesPanel(c *ctx, st *v1.TenantStatus, nodes []row, loaded bool, ok keyOK)
 			if st == nil && !loaded {
 				return []string{c.st.faint("reading the tenant's nodes")}
 			}
-			return hangLines("", "no receiver or sender yet"+pressHint(ok, "N"), inner)
+			return hangLines("", "no receiver or sender yet"+pressHint(ok, "N", "nodes"), inner)
 		}
 		nameW := 4
 		for _, e := range es {
@@ -333,7 +337,7 @@ func nodesPanel(c *ctx, st *v1.TenantStatus, nodes []row, loaded bool, ok keyOK)
 		var lines []string
 		for i, e := range es {
 			if i == maxPanelNodes {
-				lines = append(lines, c.st.faint("and "+strconv.Itoa(len(es)-i)+" more"+pressHint(ok, "N")))
+				lines = append(lines, c.st.faint("and "+strconv.Itoa(len(es)-i)+" more"+pressHint(ok, "N", "nodes")))
 				break
 			}
 			lines = append(lines, nodeLine(c, e.way, e.name, nameW, clean(e.health), e.where, inner)...)
@@ -362,7 +366,7 @@ func waitingPanel(c *ctx, st *v1.TenantStatus, q *v1.TenantQuota, ok keyOK) pane
 		if held := n.GetQuarantinedFiles(); held > 0 {
 			decide := ", wait for a decision"
 			if ok("h") {
-				decide = ": press h to decide"
+				decide = ": choose quarantine below to decide"
 			}
 			add(toneWarn, num(held)+" file(s) in quarantine, "+output.Human(n.GetQuarantinedBytes())+decide)
 			waits = true
@@ -381,20 +385,20 @@ func waitingPanel(c *ctx, st *v1.TenantStatus, q *v1.TenantQuota, ok keyOK) pane
 			findings += f.GetFindings()
 		}
 		if findings > 0 {
-			add(toneBad, num(findings)+" scrub finding(s) hold"+pressHint(ok, "f"))
+			add(toneBad, num(findings)+" scrub finding(s) hold"+pressHint(ok, "f", "findings"))
 			waits = true
 		}
 		if u := st.GetUnresolvedCorrections(); u > 0 {
-			add(toneWarn, num(u)+" correction(s) wait for an admin"+pressHint(ok, "x"))
+			add(toneWarn, num(u)+" correction(s) wait for an admin"+pressHint(ok, "x", "corrections"))
 			waits = true
 		}
 		if rs := st.GetRetention(); rs != nil {
 			switch {
 			case rs.GetPaused():
-				add(toneBad, "retention paused: "+rs.GetPauseReason()+pressHint(ok, "i"))
+				add(toneBad, "retention paused: "+rs.GetPauseReason()+pressHint(ok, "i", "retention"))
 				waits = true
 			case rs.GetStudiesDue() > 0:
-				add(toneWarn, num(rs.GetStudiesDue())+" studies due for disposal"+pressHint(ok, "i"))
+				add(toneWarn, num(rs.GetStudiesDue())+" studies due for disposal"+pressHint(ok, "i", "retention"))
 				waits = true
 			}
 		}

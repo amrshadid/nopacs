@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -42,22 +44,6 @@ var notThingLabels = map[string]string{
 	"newStepFields/Patient ID":   "the patient's ID as the order writes it, a value of the order that no list holds",
 }
 
-// freeTextGaps are today's form fields whose label names a thing and that
-// are not yet pickers, by "function/label", each with the area that removes
-// it. A field converted to a picker must leave this list: an entry that
-// matches no field fails the test, so the list only shrinks.
-var freeTextGaps = map[string]string{
-	"newAttachReplica/Primary":    "replicas: storage pickers",
-	"newAttachReplica/Storage":    "replicas: storage pickers",
-	"newRetryReception/Receiver":  "receptions: receiver picker",
-	"newExplainForm/Instance":     "rule sets: catalog picker",
-	"newRecallForm/Storage":       "recall: storage picker",
-	"newRecallForm/Target":        "recall: catalog picker",
-	"newRepairForm/From replica":  "repair: replica picker",
-	"newScrubForm/Storage":        "scrub: storage picker",
-	"newRebuildForm/From storage": "rebuild: storage picker",
-}
-
 // TestNoFreeTextNamesAThing guards the rule that a field naming something
 // that exists is picked, not typed: every form field of the package whose
 // label names a thing (a tenant, a key, a storage, a profile, a target...)
@@ -66,7 +52,6 @@ var freeTextGaps = map[string]string{
 // are allowed by their labels.
 func TestNoFreeTextNamesAThing(t *testing.T) {
 	consts, makers := sourceFacts(t)
-	found := map[string]bool{}
 	var bad []string
 	fields := 0
 	for _, f := range parsedSource(t) {
@@ -81,10 +66,7 @@ func TestNoFreeTextNamesAThing(t *testing.T) {
 				if !namesAThing(fld.label) || fld.allowed || notThingLabels[key] != "" {
 					continue
 				}
-				found[key] = true
-				if _, gap := freeTextGaps[key]; !gap {
-					bad = append(bad, key+" ("+fld.why+")")
-				}
+				bad = append(bad, key+" ("+fld.why+")")
 			}
 		}
 	}
@@ -94,11 +76,6 @@ func TestNoFreeTextNamesAThing(t *testing.T) {
 	sort.Strings(bad)
 	for _, b := range bad {
 		t.Errorf("%s names a thing and is not a picker: make it pickerField or catalogField over the server's list", b)
-	}
-	for key, why := range freeTextGaps {
-		if !found[key] {
-			t.Errorf("%s (%s) is in freeTextGaps but no such field names a thing any more: remove it from the list", key, why)
-		}
 	}
 }
 

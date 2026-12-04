@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -92,7 +94,11 @@ func (wf *webhookFlow) spec() trialSpec {
 // intro says what the webhook does, what the test makes, and, where it
 // applies, that a FHIR server's bearer token is the command line's alone.
 func (wf *webhookFlow) intro() []string {
-	url := "The test makes one delivery to the URL, signed as a real one is, and says what the endpoint answered. It carries no event of the archive. The URL is https (http only where the installation allows it) and its host must be in webhook.destinations. Do not put a secret in the URL: a reader of the tenant sees it."
+	signed := "signed with a secret made for the test alone, so an endpoint that checks the signature refuses it: what the test shows is that the URL answers. The real secret signs the first real delivery."
+	if wf.w != nil {
+		signed = "signed with this webhook's own secret, so an endpoint that checks the signature accepts it, as it does a real delivery."
+	}
+	url := "The test makes one delivery to the URL, in the form of a real one (an id, a fresh timestamp and a v1 signature) but " + signed + " It carries no event of the archive. The URL is https (http only where the installation allows it) and its host must be in webhook.destinations. Do not put a secret in the URL: a reader of the tenant sees it."
 	switch {
 	case wf.w != nil && !wf.inst():
 		return []string{url, "A FHIR server's bearer token is set on the command line only (nopacs webhook update " + clean(wf.tenant) + " " + clean(wf.w.GetName()) +

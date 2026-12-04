@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli
 
 import (
@@ -65,7 +67,7 @@ type receiverFlags struct {
 func (f *receiverFlags) add(cmd *cobra.Command, forSet bool) {
 	fl := cmd.Flags()
 	if !forSet {
-		fl.StringVar(&f.typ, "type", "dimse", "the receiver's type: dimse, a DICOM listener on a port; stow, the tenant's STOW-RS service for the keys it lists; or import, which takes the files its import jobs read from a directory")
+		fl.StringVar(&f.typ, "type", "dimse", "the receiver's type: dimse, a DICOM listener on a port; stow, the tenant's STOW-RS service for the keys it lists; import, which takes the files its import jobs read from a directory; or job, which takes only what a transfer from another tenant hands it")
 	}
 	f.imp.add(cmd)
 	f.qr.add(cmd, forSet)
@@ -85,7 +87,7 @@ func (f *receiverFlags) add(cmd *cobra.Command, forSet bool) {
 	fl.StringVar(&f.tlsCertificate, "tls-certificate-file", "", "the name of the certificate chain file, PEM, in the tenant's TLS directory on the server")
 	fl.StringVar(&f.tlsPrivateKey, "tls-private-key-file", "", "the name of the private key file, PEM, in the tenant's TLS directory on the server; it is a file name, not the key")
 	fl.StringVar(&f.tlsClientCA, "tls-client-ca-file", "", "the name of the file of CA certificates, PEM, in the tenant's TLS directory, that callers' client certificates are verified against (mutual TLS); --tls-client-ca-file \"\" on set stops asking for them")
-	fl.StringArrayVar(&f.sopClasses, "sop-class", nil, "accept this SOP Class UID; repeat for more (default: every storage class the server knows)")
+	fl.StringArrayVar(&f.sopClasses, "sop-class", nil, "accept this SOP Class UID; repeat for more (default: every storage class the server knows but objects of no patient, DICOS and DICONDE)")
 	fl.StringArrayVar(&f.transferSyntaxes, "transfer-syntax", nil, "accept this Transfer Syntax UID; repeat for more (default: every transfer syntax the server knows)")
 	fl.StringVar(&f.namingPatient, "naming-patient", "", "the template of a new patient's label, such as pat-{#PatientIdentity} (the Patient ID with its issuer, the default) or pat-{#PatientID}")
 	fl.StringVar(&f.namespace, "namespace", "", "the namespace of a Patient ID that comes with no Issuer of Patient ID: receivers of two namespaces make two patients of it; empty, the default, is the tenant's one default namespace; fixed once the receiver has received data")

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -14,7 +16,9 @@ import (
 // is event JSON (webhook.proto, Webhook.format).
 func webhookFormatOf(field string, f v1.WebhookFormat) (tenant.WebhookFormat, error) {
 	switch f {
-	case v1.WebhookFormat_WEBHOOK_FORMAT_UNSPECIFIED, v1.WebhookFormat_WEBHOOK_FORMAT_EVENT_JSON:
+	case v1.WebhookFormat_WEBHOOK_FORMAT_UNSPECIFIED:
+		return tenant.DefaultWebhookFormat, nil
+	case v1.WebhookFormat_WEBHOOK_FORMAT_EVENT_JSON:
 		return tenant.WebhookFormatEventJSON, nil
 	case v1.WebhookFormat_WEBHOOK_FORMAT_FHIR_IMAGINGSTUDY:
 		return tenant.WebhookFormatFHIRImagingStudy, nil
@@ -26,7 +30,9 @@ func webhookFormatOf(field string, f v1.WebhookFormat) (tenant.WebhookFormat, er
 // a notification (webhook.proto, Webhook.mode).
 func webhookModeOf(field string, m v1.WebhookMode) (tenant.WebhookMode, error) {
 	switch m {
-	case v1.WebhookMode_WEBHOOK_MODE_UNSPECIFIED, v1.WebhookMode_WEBHOOK_MODE_NOTIFY:
+	case v1.WebhookMode_WEBHOOK_MODE_UNSPECIFIED:
+		return tenant.DefaultWebhookMode, nil
+	case v1.WebhookMode_WEBHOOK_MODE_NOTIFY:
 		return tenant.WebhookModeNotify, nil
 	case v1.WebhookMode_WEBHOOK_MODE_FHIR_SERVER:
 		return tenant.WebhookModeFHIRServer, nil

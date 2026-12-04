@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package cli_test
 
 import (
@@ -30,8 +32,8 @@ func TestPatientAndStudyShow(t *testing.T) {
 		t.Errorf("patient show --json: %v", doc)
 	}
 	res = r.run("study", "show", "lab1", "pat-a/stu-1")
-	if res.code != 0 || !strings.Contains(res.stdout, "Study date:           20240105\n") || !strings.Contains(res.stdout, "Modalities:           CT, MR\n") ||
-		!strings.Contains(res.stdout, "Series:               2\n") || !strings.Contains(res.stdout, "Receiver:             scanner1\n") {
+	if res.code != 0 || !strings.Contains(res.stdout, "Study date: 20240105\n") || !strings.Contains(res.stdout, "Modalities: CT, MR\n") ||
+		!strings.Contains(res.stdout, "Series:     2\n") || !strings.Contains(res.stdout, "Receiver:   scanner1\n") {
 		t.Errorf("study show: %+v", res)
 	}
 	if res := r.run("patient", "show", "lab1", "pat-z"); res.code != 4 {

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The changing tools of "nopacs mcp" against a real server, with a masked
 admin key, spoken to as an assistant's host speaks: one JSON-RPC message a
 line on the program's standard input and output.

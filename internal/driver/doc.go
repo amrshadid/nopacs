@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package driver opens a database from its address, choosing the database
 // type by the address's scheme: "sqlite:<path>" or "postgres://...". It is
 // the one place that knows the list of database types, so the rest of the

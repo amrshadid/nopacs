@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tenant
 
 import (
@@ -320,8 +322,9 @@ type SeriesFilter struct {
 	// OrderNewest only.
 	Modality string
 	// DescriptionPrefix keeps the series whose folded series description
-	// starts with its folded form (FoldDescriptionPrefix: ASCII letters in
-	// lower case, spaces kept), at most 64 characters of UTF-8.
+	// starts with its folded form (FoldDescriptionPrefix: case folded,
+	// accents removed, spaces kept), at most MaxFoldedDescriptionLength
+	// characters of UTF-8.
 	// OrderSeriesDescription only.
 	DescriptionPrefix string
 	// Receiver keeps the series first archived through the receiver of
@@ -393,7 +396,9 @@ func (f SeriesFilter) Validate() error {
 		if f.PatientLabel != "" || f.Modality != "" || f.Receiver != "" || !f.Range.IsZero() || f.LabelPrefix != "" {
 			return invalid(served)
 		}
-		if !utf8.ValidString(f.DescriptionPrefix) || utf8.RuneCountInString(f.DescriptionPrefix) > MaxSeriesDescriptionLength {
+		// The prefix is folded (FoldDescriptionPrefix), which may make it
+		// longer than the 64 characters a reader may ask for.
+		if !utf8.ValidString(f.DescriptionPrefix) || utf8.RuneCountInString(f.DescriptionPrefix) > MaxFoldedDescriptionLength {
 			return invalid("a series description prefix is at most 64 characters of UTF-8")
 		}
 		return nil
@@ -603,6 +608,29 @@ type InstanceSizes interface {
 	LargestInstance(ctx context.Context) (int64, error)
 }
 
+// MaxHiddenRows bounds the studies or series one read of the rows a delete
+// hides answers: a whole patient's delete hides every study of the patient,
+// and a read answers the first this many by label, never an unbounded list.
+const MaxHiddenRows = 10_000
+
+// HiddenReads reads the catalog's rows a delete committed and not yet
+// purged hides: no list of the catalog shows them, but a reader that sent a
+// study on (a webhook, a FHIR server) learns from them which studies the
+// delete took, with their stable ids, and whether they were archived as
+// received. Labels compare folded (label.Fold); a patient or study no such
+// delete hides answers an empty list, never NotFound.
+type HiddenReads interface {
+	// ListHiddenStudies lists the studies of the patient a delete not yet
+	// purged hides (ID, PatientID, PatientLabel, Label, StudyUID,
+	// StudyDate, AsReceived, Created), in order of label, at most
+	// MaxHiddenRows.
+	ListHiddenStudies(ctx context.Context, patientLabel string) ([]CatalogStudy, error)
+	// ListHiddenSeries lists the series of the study such a delete hides
+	// (ID, StudyID, PatientID, the labels, SeriesUID, AsReceived), in order
+	// of label, at most MaxHiddenRows.
+	ListHiddenSeries(ctx context.Context, patientLabel, studyLabel string) ([]CatalogSeries, error)
+}
+
 // CatalogReads is every read of the catalog, which PipelineParts embeds.
 type CatalogReads interface {
 	PatientReads
@@ -611,6 +639,7 @@ type CatalogReads interface {
 	InstanceReads
 	InstanceSizes
 	CatalogIDReads
+	HiddenReads
 }
 
 // ValidateInstanceUID returns an Invalid error unless s is a SOP Instance

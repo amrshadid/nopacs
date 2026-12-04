@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package fakeserver
 
 import (
@@ -25,6 +27,7 @@ import (
 type profiles struct {
 	versions map[string][]*v1.ProfileVersion
 	try      *v1.TryProfileResponse
+	tryFn    func(*v1.TryProfileRequest) *v1.TryProfileResponse
 	explain  *v1.ExplainProfileResponse
 	tries    []*v1.TryProfileRequest
 }
@@ -46,6 +49,16 @@ func (s *Server) SetTrialAnswer(res *v1.TryProfileResponse) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.prof.try = res
+}
+
+// SetTrialAnswerFunc makes TryProfile answer what fn returns for each request,
+// so an answer can follow the profile version, the files or the receiver
+// asked about instead of being the same for every trial. It replaces a fixed
+// answer.
+func (s *Server) SetTrialAnswerFunc(fn func(*v1.TryProfileRequest) *v1.TryProfileResponse) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.prof.tryFn = fn
 }
 
 // SetExplainAnswer makes ExplainProfile answer res, whatever it is asked.
@@ -265,6 +278,9 @@ func (h profileHandler) TryProfile(_ context.Context, req *v1.TryProfileRequest)
 		}
 	}
 	s.prof.tries = append(s.prof.tries, req)
+	if s.prof.tryFn != nil {
+		return s.prof.tryFn(req), nil
+	}
 	if s.prof.try == nil {
 		return nil, fault.New(fault.Unavailable, "the fake has no trial answer set")
 	}

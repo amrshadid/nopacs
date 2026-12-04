@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -396,7 +398,7 @@ func (l listScreen) key(c *ctx, k tea.KeyPressMsg) (screen, tea.Cmd) {
 		return l, nil
 	}
 	for _, a := range l.actions {
-		if a.key != name {
+		if a.key != name || !sharedLetters[name] {
 			continue
 		}
 		var ref any
@@ -418,6 +420,19 @@ func (l listScreen) rowActions() []action {
 	for _, a := range l.actions {
 		if !a.needsRow || has {
 			out = append(out, a)
+		}
+	}
+	return out
+}
+
+// placeHelp names the actions of the list that have no letter of their own on
+// the screen, for its help page: each is reached by tab, which opens the menu
+// of the row's actions.
+func (l listScreen) placeHelp() []placeEntry {
+	var out []placeEntry
+	for _, a := range orderActions(l.actions) {
+		if !sharedLetters[a.key] {
+			out = append(out, placeEntry{a.key, a.help, "tab", "choose it in the menu"})
 		}
 	}
 	return out
@@ -447,7 +462,9 @@ func (l listScreen) keys() []keyHelp {
 	// so "/" is named for what it does here first.
 	ks = append(ks, keyHelp{"/", "filter"})
 	for _, a := range l.actions {
-		ks = append(ks, keyHelp{a.key, a.help})
+		if sharedLetters[a.key] {
+			ks = append(ks, keyHelp{a.key, a.help})
+		}
 	}
 	if len(l.actions) > 0 {
 		ks = append(ks, keyHelp{"tab", "actions"})

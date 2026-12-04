@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Check a tenant's QIDO-RS searches with dicomweb-client against `nopacs search`.
 
 The work is in nopacs_scripts.checks.search_dicomweb_client; this file only starts it.

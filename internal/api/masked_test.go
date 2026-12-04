@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -97,6 +99,7 @@ func readFilesAll(c clients, req *v1.ReadFilesRequest) outcome {
 // refused in the installation's log with the mark; the same call by a plain
 // key with the same role passes the check.
 func TestMaskedKeyIsRefusedOriginals(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	f.receiving(t)
 	held := f.heldFile(t, "scanner1", false)
@@ -191,6 +194,7 @@ func TestMaskedKeyIsRefusedOriginals(t *testing.T) {
 // structure kept) unless show_values asks, also recorded; show_values
 // without include_header is invalid; and a masked key is refused both.
 func TestShowValues(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	f.receiving(t)
 	held := f.heldFile(t, "scanner1", false)
@@ -272,6 +276,7 @@ func TestShowValues(t *testing.T) {
 // hold one, which a plain reader is answered; the rest of the record as it
 // is.
 func TestMaskedKeyReadsRecordsWithoutOriginals(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	f.receiving(t)
 	id := f.newID()
@@ -307,10 +312,12 @@ func TestMaskedKeyReadsRecordsWithoutOriginals(t *testing.T) {
 
 // TestAsReceivedDataIsRefusedToAMaskedKey guards the data an archive holds
 // as received, the sender's own values: its metadata, its files through
-// ReadFiles, the plain HTTP download and DICOMweb (metadata, a search of
-// instances, a retrieve) are refused to a masked reader, each recorded with
-// the mark, and answered to a plain reader.
+// ReadFiles, the plain HTTP download and DICOMweb (metadata, a retrieve) are
+// refused to a masked reader, each recorded with the mark, and answered to a
+// plain reader; a search of its instances answers the masked reader nothing,
+// as for a series the tenant does not hold.
 func TestAsReceivedDataIsRefusedToAMaskedKey(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	a := receiveArchive(t, f, [][]byte{corpusFile(t, "ct5n-2062.dcm")})
 	path := a.seriesList(t)[0]
@@ -364,7 +371,6 @@ func TestAsReceivedDataIsRefusedToAMaskedKey(t *testing.T) {
 	for _, p := range []string{
 		downloadPath(path, in.SOPInstanceUID),
 		webPath(seriesUID + "/metadata"),
-		webPath(seriesUID + "/instances"),
 		webPath(seriesUID + "/instances/" + in.SOPInstanceUID),
 		webPath("studies/" + sess.StudyUID),
 	} {
@@ -376,6 +382,16 @@ func TestAsReceivedDataIsRefusedToAMaskedKey(t *testing.T) {
 			t.Errorf("%s, plain reader: %d %q", p, plain.status, clipBody(plain.body))
 		}
 	}
+	// A search of the series' instances leaves the series out for the masked
+	// key, answered as a series the tenant does not hold, so the answer does
+	// not say the series exists.
+	search := webPath(seriesUID + "/instances")
+	if got := s.get(t, http.MethodGet, search, masked, "Accept", "application/dicom+json"); got.status != http.StatusNoContent || len(got.body) != 0 {
+		t.Errorf("%s, masked: %d %q, want 204 with no byte", search, got.status, clipBody(got.body))
+	}
+	if plain := s.get(t, http.MethodGet, search, f.lab1Reader, "Accept", "application/dicom+json"); plain.status != http.StatusOK || !strings.Contains(string(plain.body), in.SOPInstanceUID) {
+		t.Errorf("%s, plain reader: %d %q", search, plain.status, clipBody(plain.body))
+	}
 }
 
 // TestMaskedAdminRotatesNoPlainKey guards RotateKey from a masked admin of
@@ -384,6 +400,7 @@ func TestAsReceivedDataIsRefusedToAMaskedKey(t *testing.T) {
 // message and recorded refused with the mark; the plain key keeps no
 // successor; the same call by a plain admin passes.
 func TestMaskedAdminRotatesNoPlainKey(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	maskedInst, _ := f.maskedKey(onInstallation(master.RoleAdmin))
 	o := call(f.as(maskedInst).access.RotateKey, &v1.RotateKeyRequest{Id: f.noGrantID})
@@ -410,6 +427,7 @@ func TestMaskedAdminRotatesNoPlainKey(t *testing.T) {
 // first letter matches); the masked key is refused the run as permission
 // denied with the fixed message, and keeps its trial of a file it sends.
 func TestHeldFileTrialIsNoOracle(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	f.receiving(t)
 	file := plantedFile(t)
@@ -452,6 +470,7 @@ func TestHeldFileTrialIsNoOracle(t *testing.T) {
 // it in a listing and a reception's own answer, the rest as it is; a plain
 // reader is answered them.
 func TestMaskedKeyReadsReceptionsWithoutUIDs(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	a := receiveArchive(t, f, [][]byte{corpusFile(t, "ct5n-2062.dcm")})
 	path := a.seriesList(t)[0]
@@ -500,6 +519,7 @@ func TestMaskedKeyReadsReceptionsWithoutUIDs(t *testing.T) {
 // a plain key with the role pass the check; and a receiver change that
 // forwards nowhere is not refused it for this.
 func TestMaskedKeyChoosesNoDestination(t *testing.T) {
+	t.Parallel()
 	d := newJobData(t)
 	f := d.f
 	masked, _ := f.maskedKey(f.onTenant("lab1", master.RoleAdmin))

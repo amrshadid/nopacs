@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package transfer runs a transfer job: the archived instances of a patient
 // or a study copied into another tenant, and for a move deleted from the
 // tenant they came from once every copy is confirmed.

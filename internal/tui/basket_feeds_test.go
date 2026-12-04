@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -76,13 +78,14 @@ func TestMarkedRowsGoAlongWithAHold(t *testing.T) {
 		r.pick(lblMarkedToo, "yes: 1 marked row more, one hold each")
 		r.submit()
 		r.expect("Hold: what it would cover", "Holds placed       2")
-		if r.calls("PlaceHold") != 0 {
-			t.Fatalf("a hold was placed before the summary was confirmed")
+		// Two counts, one for each target, before anything is placed.
+		if r.calls("PlaceHold") != 2 {
+			t.Fatalf("%d PlaceHold calls before the summary was confirmed, want the 2 counts", r.calls("PlaceHold"))
 		}
 		r.key("s")
 		r.expect("2 holds placed")
-		if got := r.calls("PlaceHold"); got != 2 {
-			t.Fatalf("%d holds were placed, want 2", got)
+		if got := r.calls("PlaceHold"); got != 4 {
+			t.Fatalf("%d PlaceHold calls, want 2 counts and 2 placings", got)
 		}
 		var req v1.PlaceHoldRequest
 		lastRequest(t, r, "PlaceHold", &req)

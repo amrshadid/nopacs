@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api
 
 import (
@@ -60,7 +62,9 @@ func DICOMwebNeed(r *http.Request) (access.Requirement, access.Request) {
 // the series' metadata files for the page returned; a retrieve of
 // instances as they are stored, each checked against its SHA-256 as it is
 // sent; their metadata from the metadata files; frames and bulk values by
-// ranged reads of the stored file. Its errors before the answer starts are
+// ranged reads of the stored file, or decoded when the request accepts
+// only that; rendered pictures and thumbnails drawn from those frames. Its
+// errors before the answer starts are
 // returned for the server to write, as for every route; a refusal of the
 // protocol (400, 406, 413) is written here with its message.
 func (h Handlers) DICOMweb(ctx context.Context, w http.ResponseWriter, r *http.Request) error {
@@ -78,6 +82,9 @@ type webRequest struct {
 	r      *http.Request
 	res    dicomweb.Resource
 	tenant string
+	// baseURL is the tenant's DICOMweb root, set once baseKnown (base).
+	baseURL   string
+	baseKnown bool
 	// details are the audit details of the check, which every entry of
 	// the request carries.
 	details map[string]string
@@ -148,6 +155,8 @@ func (c *core) dicomweb(ctx context.Context, w http.ResponseWriter, r *http.Requ
 		return x.frames(ctx)
 	case dicomweb.BulkData:
 		return x.bulkData(ctx)
+	case dicomweb.Rendered, dicomweb.Thumbnail:
+		return x.pictures(ctx)
 	}
 	return x.refuse(&dicomweb.Error{Status: http.StatusNotFound, Message: "there is no such DICOMweb resource"})
 }
@@ -181,15 +190,29 @@ func (x *webRequest) done(results int) {
 	x.c.record(x.d, x.st, master.OutcomeDone, "", x.facts(map[string]string{detailResults: strconv.Itoa(results)}))
 }
 
-// base returns the URL of the tenant's DICOMweb root (webBase).
-func (x *webRequest) base() string { return webBase(x.r, x.tenant) }
+// base returns the URL of the tenant's DICOMweb root (webBase), reading
+// server.public-url once for the request. A setting that cannot be read
+// falls back to the address the client called: a link that names the inner
+// address is better than an answer lost.
+func (x *webRequest) base() string {
+	if !x.baseKnown {
+		public, _ := x.c.values().PublicURL(x.r.Context())
+		x.baseURL, x.baseKnown = webBase(x.r, x.tenant, public), true
+	}
+	return x.baseURL
+}
 
 // webBase returns the URL of the DICOMweb root of the tenant named
-// tenantName, as the client of r reached it: the request's scheme and host.
-// A Retrieve URL (0008,1190) and a BulkDataURI are absolute (PS3.18 F.2.6),
-// so a client resolves them the same however it took the answer. Behind a
-// proxy that changes the scheme, the URL names the scheme the server saw.
-func webBase(r *http.Request, tenantName string) string {
+// tenantName. A Retrieve URL (0008,1190) and a BulkDataURI are absolute
+// (PS3.18 F.2.6), so a client resolves them the same however it took the
+// answer. The address is the installation's server.public-url (public)
+// when it is set, which is what a client behind a reverse proxy that
+// changes the scheme or the host reaches; otherwise the scheme and host of
+// the request as the server saw it.
+func webBase(r *http.Request, tenantName, public string) string {
+	if public != "" {
+		return public + "/tenants/" + tenantName + "/dicom-web"
+	}
 	scheme := "http"
 	if r.TLS != nil {
 		scheme = "https"

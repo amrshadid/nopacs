@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -23,6 +25,7 @@ import (
 // written to the installation's log, marked masked, and is the same on a
 // name already taken when the server is left to choose the port.
 func TestMaskedKeyAddsAReceiverOnlyWithAProfileAPersonChose(t *testing.T) {
+	t.Parallel()
 	f := doorsFixture(t) // alpha in force on "deid"; beta and gamma stored, untried
 	lenient := basicDocument()
 	lenient.Rules = []*v1.ProfileRule{{Name: "keep-accession", Reason: "kept for the study",

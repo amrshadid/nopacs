@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Build a selection in the catalog (two patients, a study left out, one instance of another series), read its plan, download it, and check the files with pydicom."""
 
 import os
@@ -38,7 +39,7 @@ def run(scene):
     scene.expect(s, "lab", "the tenant list is drawn")
     s.press("\r")
     scene.expect(s, "NoPACs › Tenants › lab", "the tenant is open")
-    s.press("c")
+    scene.choose(s, "catalog")
     scene.expect(s, "Patients of lab", "the catalog is open")
 
     # Two patients: TUI-C (two studies of one file each) and TUI-A (three files).
@@ -79,16 +80,16 @@ def run(scene):
         scene.expect(s, level, "esc goes back to " + level)
 
     # The selection screen shows the tree.
-    s.press("V")
-    scene.expect(s, "Selection of lab", "V opens the selection")
+    scene.choose(s, "view the selection", tab=True)
+    scene.expect(s, "Selection of lab", "choosing view the selection opens it")
     text = s.screen.text()
     scene.require(len(re.findall(r"\[x\] pat-", text)) == 3, "three references are selected", s)
     scene.require(len(re.findall(r"\[-\] pat-\S+/stu-", text)) == 1 and "left out of pat-" in text, "one study is shown left out, under its patient", s)
     scene.require("instance" in text, "the instance is a row of the tree", s)
 
     # The plan counts what the download will fetch, before anything is fetched.
-    s.press("D")
-    scene.expect(s, "Directory", "D opens the download form of the selection")
+    scene.choose(s, "download the selection", tab=True)
+    scene.expect(s, "Directory", "choosing download opens the download form of the selection")
     out = os.path.join(scene.work, "downloaded")
     s.press("\x15" + out + "\r")  # ctrl+u clears the directory the form offers
     scene.expect(s, "Download plan for lab", "the plan is shown")
@@ -102,7 +103,7 @@ def run(scene):
     n, b = int(files.group(1)), int(size.group(1).replace(",", ""))
     scene.require("Excluded" in plan, "the plan says what the exclusion left out", s)
     scene.require("$ nopacs dataset download lab pat-" in plan, "the command shown is the download command of the references (cut at the screen's edge)", s)
-    s.press("D")
+    scene.choose(s, "download")
     scene.expect(s, "%d files fetched" % n, "the run fetched the files the plan counted")
     scene.expect(s, "done", "the download is done")
 

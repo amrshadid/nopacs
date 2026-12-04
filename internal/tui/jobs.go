@@ -1,6 +1,9 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -440,7 +443,7 @@ func jobPanels(c *ctx, j *v1.Job) []panelSpec {
 		if n := j.GetFailuresNotListed(); n > 0 {
 			ps = append(ps, pair{"Not listed", num(n) + " past the number a job keeps"})
 		}
-		ps = append(ps, pair{"See", "f lists each one with the peer's answer"})
+		ps = append(ps, pair{"See", "choose failures to list each one with the peer's answer"})
 		panels = append(panels, rowsPanel(c, "Failures", ps))
 	}
 	if len(j.GetTallies()) > 0 {
@@ -509,7 +512,38 @@ func jobStatePairs(j *v1.Job) []pair {
 		state = "paused (was " + state + ")"
 	}
 	return []pair{{"State", state}, {"Reason", j.GetReason()}, {"Retry of", j.GetRetryOf()}, {"Retried as", j.GetRetryJob()},
-		{"Made by", keyWords(j.GetCreatedByKeyId())}}
+		{"Made by", makerWords(j.GetCreatedByKeyId(), forwardMaker(j.GetSend()))}}
+}
+
+// makerWords names what made a record: its key, or, when no key did and the
+// server's own work made it (system, such as a receiver's forwarding or the
+// retention pass), that work by output.MakerOr, as the command line names it.
+func makerWords(keyID, system string) string {
+	if keyID == "" && system != "" {
+		return output.MakerOr(keyID, system)
+	}
+	return keyWords(keyID)
+}
+
+// forwardMaker names who made a send job that no key made: a receiver's
+// forwarding, when the job says which reception it sends; "" for any other.
+func forwardMaker(s *v1.SendJob) string {
+	if s.GetReception() == "" {
+		return ""
+	}
+	return "receiver " + s.GetReceiver() + " (forwarding)"
+}
+
+// passReason is the reason the daily retention pass writes, in its exact form.
+var passReason = regexp.MustCompile(`^retention rule [^,]+, due \d{4}-\d{2}-\d{2}$`)
+
+// passMaker names who made a correction that no key made: the retention pass,
+// by the form of the reason the server writes; "" for any other reason.
+func passMaker(reason string) string {
+	if passReason.MatchString(reason) {
+		return "retention pass (scheduled)"
+	}
+	return ""
 }
 
 // keyWords names the key that did something, or the server when none did.
@@ -541,7 +575,7 @@ func jobWhatPairs(j *v1.Job) []pair {
 	if r := j.GetRetrieve(); r != nil {
 		ps = append(ps, pair{"Pulls from", "node " + r.GetNode() + " by " + retrieveMethodWord(r.GetMethod())}, pair{"Through", "receiver " + r.GetReceiver()},
 			pair{"Studies", num(r.GetStudies())}, pair{"Verifies instances", yesNoWord(r.GetVerifyInstances())}, pair{"Why", r.GetReason()},
-			pair{"Report", "R shows each study: what the node sent, what arrived, what differs"})
+			pair{"Report", "choose report to show each study: what the node sent, what arrived, what differs"})
 	}
 	if sj := j.GetScrub(); sj != nil {
 		ps = append(ps, pair{"Scrubs", orWords(sj.GetStorage(), "every storage")})

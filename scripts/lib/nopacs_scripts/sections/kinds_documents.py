@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The kinds that are documents or notes about images, not pictures:
 structured reports, an encapsulated PDF, key object selections and
 presentation states. What they refer to is sent beside them, so a reference
@@ -43,9 +44,18 @@ def planted_text(p, k):
 
 def pdf_bytes(p, k):
     """The PDF served as bulk data of (0042,0011) is the document pydicom
-    reads from the file (a trailing pad byte aside); under a profile with
-    text lists the document is held: its text cannot be searched."""
+    reads from the file (a trailing pad byte aside); at basic and under a
+    profile with text lists the archived document, read by pydicom, is the
+    dummy (zero bytes only), not the PDF."""
     bad = []
+    for rcv in ("basic", "lists"):
+        for e, o in k.subjects(rcv):
+            if o["state"] != "archived":
+                bad.append("%s: not archived at %s: %s" % (e["source"].rsplit("/", 1)[-1], rcv, o.get("why", "missing")))
+                continue
+            doc = bytes(stored(o).get("EncapsulatedDocument", b""))
+            if doc.strip(b"\x00") or b"%PDF" in doc:
+                bad.append("the copy archived at %s keeps the document (%d bytes)" % (rcv, len(doc)))
     for e, o in k.subjects("raw"):
         if o["state"] != "archived":
             continue
@@ -65,7 +75,8 @@ def pdf_bytes(p, k):
         want = bytes(ds.EncapsulatedDocument)
         if parts[0][1].rstrip(b"\x00") != want.rstrip(b"\x00") or not parts[0][1].startswith(b"%PDF"):
             bad.append("the bulk data (%d bytes) is not the PDF pydicom reads (%d bytes)" % (len(parts[0][1]), len(want)))
-    p.result(label(k, 7, "the PDF served as bulk data equals pydicom's"), not bad, "(0042,0011) served as the file's own %PDF bytes", bad)
+    p.result(label(k, 7, "the PDF served as bulk data equals pydicom's, dummied at basic and lists"), not bad,
+             "(0042,0011) served as the file's own %PDF bytes; zero bytes only in the copies archived at basic and lists", bad)
 
 
 def big_evidence(p, k):
@@ -99,8 +110,12 @@ KINDS = [
     Kind("sr", ["public:sr"], frames="none", via={"basic": held("residual_value", "name", key="kind")}, keep_names=True, note="comprehensive report with deep nesting; its patient name Test is a word its own codes repeat"),
     Kind("sr-rider", ["public:sr-rider"], frames="none", own=content_removed, note="19 TEXT items, free text"),
     Kind("sr-text", ["built:sr-planted.dcm"], frames="none", via={"lists": ("custom",)}, own=planted_text, note="a planted word in a TEXT item"),
-    Kind("pdf", ["public:pdf"], frames="none", via={"lists": held("residual_value", "list_unsearchable", key="kind")}, own=pdf_bytes,
-         note="held under text lists: a PDF cannot be searched"),
+    # The basic profile dummies Encapsulated Document (PS3.15 Table E.1-1,
+    # D), and the text-list profile is built on it, so no PDF reaches the
+    # check there: the copy is archived with the dummy, and the hold of a
+    # kept PDF (list_unsearchable) is guarded by the check's own tests.
+    Kind("pdf", ["public:pdf"], frames="none", via={"lists": ARCHIVED}, own=pdf_bytes,
+         note="the document dummied by the basic profile and under text lists"),
     Kind("kos-manifest", ["public:kos"], frames="none", own=big_evidence, via={"basic": held("deid_failed", "check_too_many_needles")}, note="3,584 references"),
     Kind("kos", ["built:kos-interest.dcm"], support=CT2, frames="none", own=own_kos, note="Of Interest, over a CT series"),
     Kind("gsps", ["public:gsps"], frames="none"),

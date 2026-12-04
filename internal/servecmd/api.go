@@ -1,7 +1,10 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package servecmd
 
 import (
 	"context"
+	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -127,6 +130,10 @@ func APIServices(d Deps) (Built, error) {
 		MaxOpening:  TenantMaxOpening,
 		Log:         d.Log,
 		NewID:       randid.ID,
+		// A removed tenant's incoming area and TLS files stay, so a new
+		// tenant of the same name is refused while they hold any
+		// (tenantAreas).
+		Areas: tenantAreas(d.DataDir),
 		// A tenant let go stops its sends at once, not at the senders'
 		// next reading of the tenants.
 		Unregistered: func(name string) {
@@ -278,9 +285,9 @@ func APIServices(d Deps) (Built, error) {
 	}
 	h, err := api.New(api.Config{Access: d.Access, Registry: reg, Master: d.Master, NewID: randid.ID, Log: d.Log, Keys: d.Keys, Now: clock.Now,
 		Receivers: receiverHealth{sup}, Live: receiverHealth{sup}, Feeds: feeds, Incoming: pipelineDecisions{sup}, Headers: heldHeaders{sup}, HeldFiles: heldHeaders{sup}, STOW: stowReceivers,
-		Reads: reads, ReadCounts: readCounts, SenderHealths: senderHealths{s: senders, deid: deids, scrub: scrubs, imports: imports, rebuilds: rebuilds}, SenderTests: senderTests{senders}, DeidMemory: deidMemory,
+		Reads: reads, ReadCounts: readCounts, SenderHealths: senderHealths{s: senders, deid: deids, scrub: scrubs, imports: imports, rebuilds: rebuilds, work: work}, SenderTests: senderTests{senders}, DeidMemory: deidMemory,
 		Installation: installation, ImportGuarded: importGuarded(d.DataDir), Corrections: engines, ReplaceSources: pipes,
-		Handoffs: handoffs{sup: sup, engines: engines, owners: ownerCheck, locks: owners, work: work}, StorageCleanups: cleanups, SealPause: sealer.Pause,
+		Handoffs: handoffs{sup: sup, engines: engines, owners: ownerCheck, locks: owners, work: work, sealer: sealer}, StorageCleanups: cleanups, SealPause: sealer.Pause,
 		Holds:    work.HoldWriter,
 		Webhooks: webhookDeliveries{hooks},
 		Nodes:    nodeClients{s: senders, keys: d.Keys, log: d.Log},
@@ -451,4 +458,23 @@ func (s *stateCounts) names() []master.Tenant {
 	}
 	s.rows, s.until = rows, now.Add(tenantNamesTTL)
 	return rows
+}
+
+// tenantAreas returns, for the data directory dataDir, the directories the
+// server keeps for a tenant by its name beside its database, which a
+// tenant's creation and an import check to hold no file (registry.Areas):
+// the incoming area, whose files a new tenant's reception would take up as
+// its own (a landed file) or clear away (a quarantined one), and the TLS
+// directory, whose certificates and private keys a new tenant's receivers
+// and senders would present to the removed tenant's partners.
+func tenantAreas(dataDir string) func(name string) []registry.Area {
+	return func(name string) []registry.Area {
+		return []registry.Area{
+			{Dir: filepath.Join(dataDir, IncomingDirName, name),
+				Holds: "files a removed tenant of that name received or quarantined (its incoming area)"},
+			{Dir: server.TLSDir(dataDir, name),
+				Holds: "a removed tenant's TLS credentials (the certificates and private keys its receivers and senders present)",
+				Note:  "to give them to the new tenant on purpose, move them back once it is made"},
+		}
+	}
 }

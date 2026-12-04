@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -66,7 +68,7 @@ func (f formScreen) openPicker(c *ctx, text string) tea.Cmd {
 	}
 	p := pickerScreen{
 		base: base{id: c.newID()}, form: f, field: f.focus, all: fld.items(), opts: *fld.pick,
-		keyID: fld.keyID, topic: f.topic,
+		keyID: fld.keyID, topic: f.topic, wasCut: fld.pick.cut || fld.pick.always,
 	}
 	p.items = p.all
 	p.filter = field{}.set(text)

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Webhook signature checking, against the scheme's own example and the reference library."""
 
 import base64

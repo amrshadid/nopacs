@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -18,6 +20,7 @@ import (
 // held as a receiver would hold it; the summary counts the files; a file
 // that cannot be read stops the run with its error.
 func TestTryLocal(t *testing.T) {
+	t.Parallel()
 	ct := corpusFile(t, "ct5n-2062.dcm")
 	doc := basicDocument()
 	doc.Rules = []*v1.ProfileRule{{Name: "code-study", Selector: &v1.ProfileSelector{Kind: &v1.ProfileSelector_Keyword{Keyword: "StudyID"}},

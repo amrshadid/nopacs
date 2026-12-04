@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "nopacs"
 version = "0.0.0"
-description = "Python client for the NoPACs research imaging archive's API"
+description = "Python client for the NoPACs medical imaging archive's API"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "Apache-2.0"

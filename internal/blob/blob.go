@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package blob
 
 import (
@@ -157,6 +159,26 @@ type VersionPurger interface {
 	// PurgeVersion removes one version of key by its id, and says what the
 	// storage did; a version no longer there answers removed.
 	PurgeVersion(ctx context.Context, key, version string) (Removal, error)
+}
+
+// VersionChooser is a Store that keeps versions of an object and whose
+// purges can be told, call by call, whether to remove every version of a
+// key or to leave the older ones behind a delete marker (an S3 storage's
+// purge_versions). The storage's own setting may change between a delete's
+// preview, which a person confirmed, and its purge days later; the caller
+// that recorded what the preview showed passes it here, so the purge does
+// what was confirmed. A store that keeps no versions (a directory) does not
+// implement it: its purge removes the bytes whatever is asked.
+type VersionChooser interface {
+	// PurgesVersions reports the storage's own setting: whether Purge, with
+	// no choice of the caller's, removes every version of a key.
+	PurgesVersions() bool
+	// PurgeChosen is Purge with every version of key removed when versions
+	// is true, and the older ones kept (hidden) when it is false, whatever
+	// the storage's setting.
+	PurgeChosen(ctx context.Context, key string, versions bool) ([]Removal, error)
+	// PurgeOlderChosen is VersionPurger's PurgeOlder under the same choice.
+	PurgeOlderChosen(ctx context.Context, key string, versions bool) ([]Removal, error)
 }
 
 // Presigner is a Store that can sign a URL of its own for a GET of one of

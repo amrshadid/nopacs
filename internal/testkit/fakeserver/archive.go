@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package fakeserver
 
 import (
@@ -28,6 +30,7 @@ type archive struct {
 	files          map[string]*v1.QuarantinedFile
 	headers        map[string]string
 	health         map[string]*v1.ReceiverHealth
+	refused        map[string]*v1.RefusedCaller
 	// events are the events queued for each tenant's next streams, and
 	// counts the counts its status answers (archive_monitor.go).
 	events map[string][]*v1.Event
@@ -81,6 +84,7 @@ func (a *archive) ensure() {
 		a.files = map[string]*v1.QuarantinedFile{}
 		a.headers = map[string]string{}
 		a.health = map[string]*v1.ReceiverHealth{}
+		a.refused = map[string]*v1.RefusedCaller{}
 		a.senders = map[string]*v1.Sender{}
 		a.senderSecrets = map[string]string{}
 		a.senderHealth = map[string]*v1.SenderHealth{}
@@ -137,6 +141,15 @@ func (s *Server) SetReceiverHealth(tenant, name string, h *v1.ReceiverHealth) {
 	defer s.mu.Unlock()
 	s.arch.ensure()
 	s.arch.health[key(tenant, name)] = h
+}
+
+// SetRefusedLately makes a receiver answer that it turned this caller away
+// most recently, as a server whose receiver refused an unlisted caller would.
+func (s *Server) SetRefusedLately(tenant, name string, c *v1.RefusedCaller) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.arch.ensure()
+	s.arch.refused[key(tenant, name)] = c
 }
 
 // CreateStorage puts a storage in a tenant, for a test that reads it rather

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 // Package label decides whether a string may be a patient, study or series
 // label. A label is a name for people and a segment of a storage key, and on
 // a directory storage it becomes a directory's name, so a label this package

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package access_test
 
 import (
@@ -47,8 +49,8 @@ func TestRotateKeyByAdmin(t *testing.T) {
 		t.Errorf("successor after the overlap: %v", err)
 	}
 	ev := s.all()
-	if len(ev) != 1 || ev[0].Kind != access.EventKeyRotated || ev[0].KeyID != old.id || ev[0].Detail != made.Key.ID {
-		t.Errorf("events %+v", ev)
+	if len(ev) != 1 || ev[0].Kind != access.EventKeyRotated || ev[0].KeyID != old.id || ev[0].Detail != made.Key.ID || ev[0].AuditEntry == "" {
+		t.Errorf("events %+v; want the rotation, naming its audit entry", ev)
 	}
 }
 

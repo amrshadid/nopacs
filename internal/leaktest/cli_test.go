@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package leaktest
 
 import (
@@ -83,6 +85,7 @@ func cliCases(w *world, f cliFiles, key string) map[string][]cliCase {
 	m := map[string][]cliCase{
 		"agent-guide":       {c("agent-guide")},
 		"version":           {c("version")},
+		"licenses":          {c("licenses")},
 		"whoami":            {c("whoami")},
 		"audit checkpoints": {c("audit", "checkpoints"), c("audit", "checkpoints", "--tenant", T)},
 		"audit export":      {c("audit", "export", "--out", filepath.Join(f.out, "audit-"+key+".jsonl")), c("audit", "export", "--tenant", T, "--from-seq", "1", "--to-seq", "50")},

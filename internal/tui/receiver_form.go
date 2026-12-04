@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -96,7 +98,7 @@ func storageField(set choiceSet, current string) formField {
 // deidField is the picker of what a receiver does to what arrives: each
 // profile at its latest version, the version the receiver has now when it is
 // older, and archiving as received only where the tenant allows it.
-func deidField(set choiceSet, current string) formField {
+func deidField(tenant string, set choiceSet, current string) formField {
 	var items []pickItem
 	for _, p := range set.profiles {
 		items = append(items, pickItem{word: p, desc: "de-identify with the profile's latest version"})
@@ -110,7 +112,46 @@ func deidField(set choiceSet, current string) formField {
 	if len(items) == 0 {
 		return emptyChoice(lblDeid, "the tenant has no profile and does not allow archiving as received: make a profile first")
 	}
-	return pickerField(lblDeid, "a profile version, or as received where allowed", "profile version", items, current)
+	fld := pickerField(lblDeid, "a profile version, or as received where allowed; type name@version for an older version of a profile", "profile version", items, current)
+	fld.pick.always = true
+	fld.pick.narrow = profileVersionNarrow(tenant, items)
+	fld.pick.typed = func(text string) error {
+		if ref, err := profile.ParseRef(text); err != nil || ref.Version == 0 {
+			return fault.New(fault.Invalid, "a profile version is written name@version, such as research@2")
+		}
+		return nil
+	}
+	return fld
+}
+
+// profileVersionNarrow makes the narrowing of the de-identification picker: a
+// text that names a profile and a version (name@) reads that profile's
+// versions, every one and not the latest alone, and any other text narrows the
+// choices the picker opened with.
+func profileVersionNarrow(tenant string, base []pickItem) func(ctx context.Context, cl *client.Client, prefix string) ([]pickItem, bool, error) {
+	return func(ctx context.Context, cl *client.Client, text string) ([]pickItem, bool, error) {
+		name, _, named := strings.Cut(text, "@")
+		if !named {
+			var out []pickItem
+			for _, it := range base {
+				if strings.HasPrefix(it.word, text) {
+					out = append(out, it)
+				}
+			}
+			return out, false, nil
+		}
+		versions, _, err := profileVersionsOf(tenant)(ctx, cl, name)
+		if err != nil {
+			return nil, false, err
+		}
+		var out []pickItem
+		for _, v := range versions {
+			if w := name + "@" + v.word; strings.HasPrefix(w, text) {
+				out = append(out, pickItem{word: w, desc: orWords(v.desc, "version "+v.word)})
+			}
+		}
+		return out, false, nil
+	}
 }
 
 // deidWord is a receiver's de-identification as the form's choice names it.

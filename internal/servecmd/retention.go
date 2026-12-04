@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package servecmd
 
 import (
@@ -9,6 +11,7 @@ import (
 	"github.com/amrshadid/nopacs/internal/correct"
 	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/holds"
+	"github.com/amrshadid/nopacs/internal/interrupt"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/randid"
 	"github.com/amrshadid/nopacs/internal/tenant"
@@ -355,6 +358,9 @@ func (r *tenantRetention) workDisposal(ctx context.Context, es *correct.Engines,
 			return nil
 		case err != nil:
 			errs = append(errs, err)
+		default:
+			// The outcome is recorded; the job is not yet ended.
+			interrupt.At("retention", "dispose", "recorded")
 		}
 	}
 	if len(errs) > 0 {
@@ -366,6 +372,7 @@ func (r *tenantRetention) workDisposal(ctx context.Context, es *correct.Engines,
 	if _, err := r.st.EndDisposeJob(ctx, id, r.w.now()); err != nil {
 		return err
 	}
+	interrupt.At("retention", "dispose", "ended")
 	return nil
 }
 
@@ -476,6 +483,9 @@ func (r *tenantRetention) dispose(ctx context.Context, es *correct.Engines, dj t
 	if err != nil {
 		return r.skipOf(ctx, err)
 	}
+	// The study's delete is committed, its outcome not yet recorded in the
+	// dispose job: a restart finds the study gone and skips it as deleted.
+	interrupt.At("retention", "dispose", "deleted")
 	return tenant.DisposeDeleted, c.ID, nil
 }
 

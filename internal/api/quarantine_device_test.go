@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -18,6 +20,7 @@ import (
 // masked key is answered no device and is refused a device filter, while
 // a cause filter, a fixed word of the server's, stays open to it.
 func TestQuarantineByCauseAndDevice(t *testing.T) {
+	t.Parallel()
 	f := newPlaceFixture(t)
 	f.receiving(t)
 	hold := func(cause string, d tenant.Device) string {

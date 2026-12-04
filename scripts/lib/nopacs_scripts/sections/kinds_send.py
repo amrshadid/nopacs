@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The fifth check of every kind: what the DICOM peers were sent.
 
 Two pynetdicom peers run beside the server, and the receiver that takes

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package receive
 
 import (
@@ -110,6 +112,10 @@ type faultyDB struct {
 	addFails atomic.Int64
 	// addTries counts AddReceivedFiles calls.
 	addTries atomic.Int64
+	// refuseUID, when set, refuses as not valid every AddReceivedFiles call
+	// whose files include one of that SOP Instance UID, as a database does
+	// for a row it will never take.
+	refuseUID atomic.Pointer[string]
 	// markMust records every received file as one its source required
 	// de-identified (ReceivedFile.MustDeidentify).
 	markMust atomic.Bool
@@ -134,6 +140,9 @@ func (d *faultyDB) AddReceivedFiles(ctx context.Context, files []tenant.Received
 	}
 	if d.addFails.Add(-1) >= 0 {
 		return 0, fault.New(fault.Unavailable, "the test database refuses these received files")
+	}
+	if u := d.refuseUID.Load(); u != nil && slices.ContainsFunc(files, func(f tenant.ReceivedFile) bool { return f.SOPInstanceUID == *u }) {
+		return 0, fault.New(fault.Invalid, "the test database refuses a received file as not valid")
 	}
 	return d.Pipeline.AddReceivedFiles(ctx, files, at, fence)
 }

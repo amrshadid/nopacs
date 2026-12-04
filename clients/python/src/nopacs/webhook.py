@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Checking that a webhook delivery came from the server (Standard Webhooks)."""
 
 import base64

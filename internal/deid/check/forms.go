@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package check
 
 import (
@@ -69,12 +71,15 @@ type formSet struct {
 
 // forms returns the distinct forms of needles, refusing more needles than
 // MaxNeedles, one longer than MaxNeedleBytes, or forms of more than
-// MaxFormBytes together.
-func (c *Checker) forms(needles engine.Needles) (formSet, error) {
+// MaxFormBytes together. dummies are the dummy texts the engine wrote into
+// this file (engine.Written.Dummies): a form equal to one of them is
+// skipped (writtenDummies).
+func (c *Checker) forms(needles engine.Needles, dummies []string) (formSet, error) {
 	var set formSet
 	if len(needles) > c.opts.MaxNeedles {
 		return set, &Refusal{Cause: CauseTooManyNeedles}
 	}
+	skip := writtenDummies(dummies)
 	type key struct {
 		folded string
 		mode   mode
@@ -89,7 +94,7 @@ func (c *Checker) forms(needles engine.Needles) (formSet, error) {
 		folded := foldText(text)
 		n := utf8.RuneCountInString(folded)
 		un := engine.Unspaced(text)
-		if (un && n < c.opts.MinUnspaced) || (!un && n < c.opts.MinLength) {
+		if (un && n < c.opts.MinUnspaced) || (!un && n < c.opts.MinLength) || skip[folded] {
 			if !skippedSeen[folded] {
 				skippedSeen[folded] = true
 				set.skipped++
@@ -154,6 +159,51 @@ func (c *Checker) forms(needles engine.Needles) (formSet, error) {
 	}
 	return set, nil
 }
+
+// writtenDummies returns, folded, the texts of dummies that are the
+// engine's dummy texts (dummyTexts): those the engine wrote into the file
+// being checked. A form equal to one of them is not searched for, and is
+// counted as skipped (Report.Skipped). The engine writes that text, from no
+// file, into every file whose profile dummies an element of the VR, whoever
+// the patient is, so finding it says nothing of anyone; searching for it
+// held files whose own placeholder ("DUMMY" as a Clinical Trial Subject
+// Reading ID) the engine wrote again where the profile dummied another
+// element. Only a text the engine wrote into this file is left out: under
+// a profile that dummies nothing, or in a file checked with no record of
+// its run, a removed "DUMMY" or 19000101 found again is a value the file
+// kept, and is found. Only the form exactly equal is left out: a longer
+// form holding it ("DUMMY HOSPITAL", "DUMMY^JANE" whole and as "JANE
+// DUMMY") is searched as before, so a person's name is still found through
+// its other forms.
+func writtenDummies(dummies []string) map[string]bool {
+	var out map[string]bool
+	for _, d := range dummies {
+		if f := foldText(strings.Trim(d, " \x00")); dummyTexts[f] {
+			if out == nil {
+				out = map[string]bool{}
+			}
+			out[f] = true
+		}
+	}
+	return out
+}
+
+// dummyTexts holds, folded, each text the engine writes as the dummy value
+// of a VR (engine.Dummy, PS3.15 E.1.1 action D): the only texts
+// writtenDummies takes from a record.
+var dummyTexts = func() map[string]bool {
+	out := map[string]bool{}
+	for _, vr := range []string{"AE", "AS", "CS", "DA", "DS", "DT", "IS", "LO", "LT", "PN", "SH", "ST", "TM", "UC", "UI", "UR", "UT"} {
+		d, ok := engine.Dummy(vr)
+		if !ok {
+			continue
+		}
+		if t := strings.Trim(string(d), " \x00"); t != "" {
+			out[foldText(t)] = true
+		}
+	}
+	return out
+}()
 
 // modeOf returns the mode of a form's edge; any is the mode of a form
 // taken anywhere.

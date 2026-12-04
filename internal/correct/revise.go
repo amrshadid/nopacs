@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package correct
 
 import (
@@ -34,6 +36,12 @@ type ReviseRequest struct {
 	ProfileSHA256, Base string
 	Unnamed             []sidecar.UnnamedElement
 	UnnamedOver         int
+	// KeepLine keeps the replaced revision's line of how it was made (its
+	// version, checksum, base and elements no rule named) in place of
+	// ProfileSHA256, Base, Unnamed and UnnamedOver: for a revision whose
+	// header the same run made, only its pixels blanked again by a template,
+	// which that line still describes.
+	KeepLine bool
 	// Values are the catalog values of the series File changes, as an edit
 	// would set them (Series Description, Modality, Series Number); a
 	// removed or emptied one is given with an empty Value.
@@ -109,5 +117,5 @@ func (e *Engine) Revise(ctx context.Context, r ReviseRequest) (tenant.Correction
 		return c, err
 	}
 	return e.writeEdit(ctx, c, targets, editWith{changes: r.Values, file: r.File, profile: r.Profile.String(), profileSHA256: r.ProfileSHA256, base: r.Base,
-		unnamed: r.Unnamed, unnamedOver: r.UnnamedOver})
+		unnamed: r.Unnamed, unnamedOver: r.UnnamedOver, keepLine: r.KeepLine})
 }

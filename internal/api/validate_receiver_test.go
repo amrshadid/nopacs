@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -71,6 +73,7 @@ func receiverChecks(c *v1.ReceiverChecks) string {
 // as the add refuses them, the second by the store's own check; a masked
 // admin is refused what the add refuses it (a receiver open to any caller).
 func TestCreateReceiverValidateOnly(t *testing.T) {
+	t.Parallel()
 	f := doorsFixture(t)
 	masked, _ := f.maskedKey(f.onTenant("lab1", master.RoleAdmin))
 	tlsRoot := filepath.Join(f.dir, "tls")
@@ -141,6 +144,7 @@ func TestCreateReceiverValidateOnly(t *testing.T) {
 // the mask names it or a new bind address is given, and the stored
 // receiver keeps its port.
 func TestUpdateReceiverValidateOnly(t *testing.T) {
+	t.Parallel()
 	f := doorsFixture(t)
 	f.setSetting(installation(), settings.ReceiverBindAddresses, "127.0.0.1")
 	// 11121 is "plain"'s own port, held by its listener: bound again it

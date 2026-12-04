@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package access
 
 import (
@@ -145,6 +147,11 @@ type Decision struct {
 	// (WithClientRequestFingerprint), carried by every entry made from d
 	// for its store to keep with the claim, never in the log.
 	fingerprint string
+	// done is the Done channel of the context the request was checked
+	// with: an entry made from d that waits for room in its queue under
+	// audit.reads durable stops waiting when the request ends, so a caller
+	// that went away holds no goroutine. Nil waits only for room or Close.
+	done <-chan struct{}
 }
 
 // WithClientRequestID returns a copy of d whose every entry carries id as

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package postgres
 
 import (
@@ -41,7 +43,7 @@ func (m *Master) ReinstateKeys(ctx context.Context, ids []string, all bool, audi
 				var id string
 				return id, r.Scan(&id)
 			})
-			if err != nil || len(locked) == 0 {
+			if err != nil {
 				return err
 			}
 			rows, err = tx.Query(ctx, `UPDATE api_keys SET suspended = NULL WHERE id = ANY($1) AND suspended IS NOT NULL RETURNING id`, locked)
@@ -78,7 +80,7 @@ func (m *Master) ReinstateKeys(ctx context.Context, ids []string, all bool, audi
 			}
 		}
 		if len(reinstated) == 0 {
-			return nil
+			return execAudit(ctx, tx, m.red, []master.AuditEntry{master.NoneReinstatedEntry(audit)})
 		}
 		// RETURNING gives no order; the entries are numbered in the order
 		// of the keys' ids (master.ReinstatedEntry), by their bytes.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -49,6 +51,11 @@ type detailScreen struct {
 	// it last, so the view scrolls to keep it on screen.
 	sel    int
 	follow bool
+	// arrowsOnly says the actions are reached by the arrows and enter alone:
+	// no letter does one, none is drawn beside it, and left and right move
+	// between the groups. A screen with many places to go uses it, so a person
+	// learns no letters.
+	arrowsOnly bool
 }
 
 // helpTopic is the screen's help page.
@@ -108,6 +115,9 @@ func (d detailScreen) key(c *ctx, k tea.KeyPressMsg) (screen, tea.Cmd) {
 			}
 			d.scroll, d.sel, d.follow = d.shownFrom(c), moveSel(d.sel, delta, len(acts)), true
 			return d, nil
+		case "left", "right":
+			d.scroll, d.sel, d.follow = d.shownFrom(c), acrossGroups(acts, d.sel, name == "right"), true
+			return d, nil
 		case "enter":
 			return d, acts[min(d.sel, len(acts)-1)].do(c, d, d.ref)
 		}
@@ -129,7 +139,7 @@ func (d detailScreen) key(c *ctx, k tea.KeyPressMsg) (screen, tea.Cmd) {
 		return d, back(false, "")
 	default:
 		for _, a := range d.actions {
-			if a.key == name {
+			if a.key == name && sharedLetters[name] && !d.arrowsOnly {
 				return d, a.do(c, d, d.ref)
 			}
 		}
@@ -147,7 +157,13 @@ func (d detailScreen) lines(c *ctx) []string {
 		// A label can be built from a name the server sent: labeledLines cleans it.
 		lines = panelGrid(c, nonEmpty(d.panels(c, d.ref), c.w-4), c.w)
 	}
-	return withKeys(c, lines, keyGroupsSel(d.actions, d.sel))
+	groups := keyGroupsSel(d.actions, d.sel)
+	if d.arrowsOnly {
+		groups = withoutLetters(groups)
+	} else {
+		groups = withSharedLetters(groups)
+	}
+	return withKeys(c, lines, groups)
 }
 
 // shownFrom is the first line drawn: the scroll position, moved as little as
@@ -200,13 +216,37 @@ func (d detailScreen) keys() []keyHelp {
 	if len(d.actions) == 0 {
 		return []keyHelp{{"up/down", "scroll"}, {"pgup/pgdown", "scroll a page"}, {"home/end", "top and bottom"}, {"esc", "back"}}
 	}
+	if d.arrowsOnly {
+		return []keyHelp{keyChoose, {"left/right", "next group"}, keyDoIt, {"pgup/pgdown", "scroll"}, {"home/end", "top and bottom"}, {"esc", "back"}}
+	}
 	// The letters come first: the footer shows what fits, and the action
 	// list on the screen already marks the one the arrows and enter reach.
 	var ks []keyHelp
 	for _, a := range orderActions(d.actions) {
-		ks = append(ks, keyHelp{a.key, a.help})
+		if sharedLetters[a.key] {
+			ks = append(ks, keyHelp{a.key, a.help})
+		}
 	}
-	return append(ks, keyChoose, keyDoIt, keyHelp{"pgup/pgdown", "scroll"}, keyHelp{"home/end", "top and bottom"}, keyHelp{"esc", "back"})
+	return append(ks, keyChoose, keyHelp{"left/right", "next group"}, keyDoIt, keyHelp{"pgup/pgdown", "scroll"}, keyHelp{"home/end", "top and bottom"}, keyHelp{"esc", "back"})
+}
+
+// placeHelp names the actions of a screen that are reached by the arrows and
+// enter alone, for its help page, which lists them where it lists the keys:
+// each action's words, then its group. An action with a shared letter is
+// listed with the keys.
+func (d detailScreen) placeHelp() []placeEntry {
+	var out []placeEntry
+	for _, a := range orderActions(d.actions) {
+		if sharedLetters[a.key] && !d.arrowsOnly {
+			continue
+		}
+		g := a.group
+		if g == "" {
+			g = defaultKeyGroup
+		}
+		out = append(out, placeEntry{a.key, a.help, "enter", g + ": choose it with the arrows"})
+	}
+	return out
 }
 
 // tonedLabel says whether the value of a labeled line is a state, whose

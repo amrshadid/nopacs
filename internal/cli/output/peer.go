@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package output
 
 // PeerURL is a peer's URL (a webhook's, a STOW-RS sender's, a DICOMweb

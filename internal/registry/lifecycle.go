@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package registry
 
 import (
@@ -124,6 +126,9 @@ func (r *Registry) check(e *entry) {
 		return
 	}
 	defer e.op.Unlock()
+	if r.quiet(e) {
+		return
+	}
 	r.refresh(e, false)
 }
 

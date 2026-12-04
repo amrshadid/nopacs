@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package rebuild
 
 import (
@@ -58,7 +60,11 @@ const (
 	// before it looks again; each empty look in a row doubles it, up to
 	// MaxPollInterval.
 	DefaultPollInterval = 2 * time.Second
-	MaxPollInterval     = 30 * time.Second
+	// MaxPollInterval is longer than a tenant database's idle connection
+	// time (a minute): a tenant with no work stops touching its database
+	// between looks, so its connections, each holding the database file
+	// and its write-ahead log open, close. A poke ends the wait.
+	MaxPollInterval = 90 * time.Second
 	// opTimeout bounds one read or write of a tenant's database, and
 	// activationTimeout the activation's one transaction over the whole
 	// catalog.

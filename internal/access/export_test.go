@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package access
 
 import (
@@ -34,3 +36,7 @@ func WaitForWorkersAfterCancel(a *Access) {
 // ExpiryRounds returns how many rounds a's expiry worker has finished, so a
 // test can wait for rounds instead of for time.
 func ExpiryRounds(a *Access) int64 { return a.expiry.rounds.Load() }
+
+// ReadsRounds returns how many times a has read audit.reads, so a test can
+// wait for a read instead of for time.
+func ReadsRounds(a *Access) int64 { return a.reads.rounds.Load() }

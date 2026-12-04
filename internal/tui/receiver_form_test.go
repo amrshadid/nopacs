@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package tui
 
 import (
@@ -372,5 +374,33 @@ func TestReceiverEntriesHaveNoColorDependence(t *testing.T) {
 		if strings.Contains(line, "\x1b[") {
 			t.Fatalf("a color sequence at NO_COLOR: %q", line)
 		}
+	}
+}
+
+// TestReceiverDeidPickerReachesOlderProfileVersions guards putting an older
+// version in force: the picker opens on each profile at its latest version, and
+// a text naming a profile and an at sign lists every version of it, so version
+// 1 of a profile that has two can be picked and is what the change names.
+func TestReceiverDeidPickerReachesOlderProfileVersions(t *testing.T) {
+	r := newRig(t, 120, 40, func(f *fakeserver.Server) { addTenants(f, 1); f.CreateStorage("t000", &v1.Storage{Name: "main"}) })
+	addResearch(t, r)
+	rc, err := r.m.c.client.Receivers.GetReceiver(t.Context(), &v1.GetReceiverRequest{Tenant: "t000", Name: "scanner1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.exec(newEditReceiverFlow(r.m.c, "t000", rc.GetReceiver()))
+	r.expect("Change receiver scanner1", "research@1")
+	r.focus(lblDeid)
+	r.key("enter")
+	r.expect("research@2", "the common choices")
+	r.refuse("shift 100")
+	r.typeText("research@")
+	r.expect("research@1", "shift 100", "research@2", "shift 30")
+	r.typeText("2")
+	r.expect("research@2", "shift 30")
+	r.refuse("shift 100")
+	r.key("enter")
+	if got := r.formOnTop().valueOf(lblDeid); got != "research@2" {
+		t.Fatalf("the de-identification is %q, want research@2", got)
 	}
 }

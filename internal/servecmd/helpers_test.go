@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package servecmd
 
 import (
@@ -20,7 +22,6 @@ import (
 	"github.com/amrshadid/nopacs/internal/core/label"
 	"github.com/amrshadid/nopacs/internal/core/naming"
 	"github.com/amrshadid/nopacs/internal/driver"
-	"github.com/amrshadid/nopacs/internal/fault"
 	"github.com/amrshadid/nopacs/internal/master"
 	"github.com/amrshadid/nopacs/internal/place"
 	"github.com/amrshadid/nopacs/internal/randid"
@@ -28,21 +29,13 @@ import (
 	"github.com/amrshadid/nopacs/internal/secret"
 	"github.com/amrshadid/nopacs/internal/settingvalue"
 	"github.com/amrshadid/nopacs/internal/tenant"
+	"github.com/amrshadid/nopacs/internal/tenantkey"
 	"github.com/amrshadid/nopacs/internal/testkit"
 )
 
 // workCorpus holds the public test files the background work's tests
 // archive (pydicom's test files, copied unchanged).
 const workCorpus = "../receive/testdata"
-
-// noSettings is an installation that sets nothing: every setting is its
-// built-in default unless the tenant sets its own.
-type noSettings struct{}
-
-// Setting answers that nothing is set.
-func (noSettings) Setting(context.Context, string) (string, error) {
-	return "", fault.New(fault.NotFound, "not set")
-}
 
 // quickClock runs twenty times faster than the machine's, so a receiver's
 // quiet period passes at once.
@@ -70,19 +63,36 @@ type workRig struct {
 }
 
 // newWorkRig makes the rig; its work is stopped at the test's end.
-func newWorkRig(t *testing.T) *workRig {
+func newWorkRig(t *testing.T) *workRig { return newWorkRigIn(t, t.TempDir(), true) }
+
+// newWorkRigIn makes the rig in the directory base. With fresh it creates
+// the tenant's rows and the installation key file; without it it opens what
+// a process before it made there (a crash test's child, or the parent
+// reopening after the child stopped), changing none of it.
+func newWorkRigIn(t *testing.T, base string, fresh bool) *workRig {
 	t.Helper()
-	root, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
+	keyDir := filepath.Join(base, "keys")
+	for _, d := range []string{keyDir, filepath.Join(base, "data")} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
 	}
-	r := &workRig{t: t, ctx: context.Background(), root: root, data: t.TempDir(), keys: testkit.InstallationKeys(t)}
+	root, err := filepath.EvalSymlinks(filepath.Join(base, "root"))
+	if err != nil {
+		if err := os.MkdirAll(filepath.Join(base, "root"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if root, err = filepath.EvalSymlinks(filepath.Join(base, "root")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := &workRig{t: t, ctx: context.Background(), root: root, data: filepath.Join(base, "data"), keys: testkit.InstallationKeysAt(t, keyDir, fresh)}
 	for _, p := range []string{"main", "copy"} {
 		if err := os.MkdirAll(filepath.Join(root, "lab", p), 0o700); err != nil {
 			t.Fatal(err)
 		}
 	}
-	st, err := (driver.SQLiteTenants{DataDir: r.data}).Open(r.ctx, "T0000000000001", "lab", "")
+	st, err := (driver.SQLiteTenants{DataDir: r.data}).Open(r.ctx, workTenantID, "lab", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +103,49 @@ func newWorkRig(t *testing.T) *workRig {
 	if r.db, err = dbOf(st); err != nil {
 		t.Fatal(err)
 	}
+	if fresh {
+		r.seedTenant()
+	} else {
+		r.seq.Store(1 << 20) // Audit ids the first process's rig never made.
+	}
+	key, err := r.keys.Derive(secret.ConfirmToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := slog.New(slog.DiscardHandler)
+	if testing.Verbose() {
+		log = slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	r.w = &tenantWork{d: Deps{Keys: r.keys, Master: oneTenant{}, Log: log}, values: settingvalue.Reader{Master: testkit.Installation{}},
+		opener:       place.Opener{Values: roots{{Name: "fast", Path: root}}, Keys: r.keys, Cleanups: &place.Cleanups{}},
+		installation: randid.ID(), confirmKey: key, owners: &ownerLocks{}, owner: workerName("test.host", 1), log: log, interval: time.Hour,
+		now: time.Now, switchers: map[string]*tenantSwitcher{}, sets: map[string]*tenantSet{}, ctx: ctx, cancel: cancel}
+	t.Cleanup(func() {
+		sctx, scancel := context.WithTimeout(context.Background(), time.Minute)
+		defer scancel()
+		_ = r.w.Stop(sctx)
+	})
+	return r
+}
+
+// workTenantID is the id of the rig's tenant.
+const workTenantID = "T0000000000001"
+
+// seedTenant writes the rows of the rig's tenant: its UID key, sealed
+// under the installation's key as the server's opening of a tenant keeps
+// it (so its manifests are sealed and a rebuild verifies them), the
+// storages main and copy (its replica) and the DIMSE receiver into main.
+func (r *workRig) seedTenant() {
+	t := r.t
 	at := time.Now().Add(-time.Hour)
+	sealed, err := r.keys.Seal(tenantkey.SecretContext(workTenantID, tenant.SecretUID), bytes.Repeat([]byte{0x42}, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.db.KeepTenantSecret(r.ctx, tenant.SecretUID, sealed, at); err != nil {
+		t.Fatal(err)
+	}
 	for _, name := range []string{"main", "copy"} {
 		if _, err := r.db.CreateStorage(r.ctx, tenant.Storage{Name: name, Type: tenant.StorageDirectory, Tier: tenant.TierOnline,
 			Directory: tenant.DirectoryStorage{Root: "fast", Path: name}}, at, r.audit(), nil); err != nil {
@@ -108,25 +160,6 @@ func newWorkRig(t *testing.T) *workRig {
 		DIMSE: tenant.DIMSEReceiver{Port: 11112, AETitle: "ARCHIVE", AnyCaller: true}}, at, r.audit(), nil); err != nil {
 		t.Fatal(err)
 	}
-	key, err := r.keys.Derive(secret.ConfirmToken)
-	if err != nil {
-		t.Fatal(err)
-	}
-	log := slog.New(slog.DiscardHandler)
-	if testing.Verbose() {
-		log = slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	r.w = &tenantWork{d: Deps{Keys: r.keys, Master: oneTenant{}, Log: log}, values: settingvalue.Reader{Master: noSettings{}},
-		opener:       place.Opener{Values: roots{{Name: "fast", Path: root}}, Keys: r.keys, Cleanups: &place.Cleanups{}},
-		installation: randid.ID(), confirmKey: key, owners: &ownerLocks{}, owner: workerName("test.host", 1), log: log, interval: time.Hour,
-		now: time.Now, switchers: map[string]*tenantSwitcher{}, sets: map[string]*tenantSet{}, ctx: ctx, cancel: cancel}
-	t.Cleanup(func() {
-		sctx, scancel := context.WithTimeout(context.Background(), time.Minute)
-		defer scancel()
-		_ = r.w.Stop(sctx)
-	})
-	return r
 }
 
 // audit returns a new audit entry for a change the test makes.
@@ -162,7 +195,7 @@ func (r *workRig) pipeline() *receive.Pipeline {
 	p, err := receive.New(receive.Config{Tenant: "lab", Store: r.db, Hasher: hasher, Clock: quickClock{start: time.Now()},
 		OpenStorage: storages.Open, IncomingRoot: filepath.Join(r.data, "incoming"), Workers: 2, Lease: 30 * time.Second,
 		PollInterval: time.Second, BatchInterval: time.Second, RetryInterval: 5 * time.Second,
-		Pause: pause, Wake: committed})
+		Pause: pause, Wake: committed, TenantID: workTenantID, Keys: r.keys})
 	if err != nil {
 		r.t.Fatal(err)
 	}

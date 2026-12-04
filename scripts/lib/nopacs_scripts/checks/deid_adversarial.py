@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Write synthetic DICOM files that hide identifying values where they are
 known to slip past a de-identifier, for the de-identification check.
 

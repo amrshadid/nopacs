@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package api_test
 
 import (
@@ -21,6 +23,7 @@ import (
 // name invalid, and a sender a receiver names that cannot be removed until
 // the receiver stops naming it.
 func TestReceiverForwardsTo(t *testing.T) {
+	t.Parallel()
 	f := newSenderFixture(t)
 	f.receiving(t)
 	f.addedSenders(t, dimseTo("pacs", "pacs.lab.example", 104), dimseTo("backup", "10.20.0.9", 104))
@@ -80,6 +83,7 @@ func TestReceiverForwardsTo(t *testing.T) {
 // an ended one; and each sender ordered by name with the health the part
 // that sends reports and its open associations.
 func TestStatusAnswersJobsAndSenders(t *testing.T) {
+	t.Parallel()
 	d := newJobData(t)
 	f := d.f
 	sending := f.sending()
@@ -117,6 +121,7 @@ func TestStatusAnswersJobsAndSenders(t *testing.T) {
 // plain http; and none of the sender settings accepts a value its rule
 // refuses.
 func TestDestinationSettingsAreHeldWhileSendersUseThem(t *testing.T) {
+	t.Parallel()
 	f := newSenderFixture(t)
 	f.setSetting(installation(), settings.SenderAllowPlainHTTP, "true")
 	f.addedSenders(t, dimseTo("pacs", "pacs.lab.example", 104),
@@ -165,6 +170,7 @@ func TestDestinationSettingsAreHeldWhileSendersUseThem(t *testing.T) {
 // they are not. Each change is read, checked and stored in one step, so the
 // second sees the first.
 func TestConcurrentUpdateSenderKeepsTheDestinationsRule(t *testing.T) {
+	t.Parallel()
 	f := newSenderFixture(t)
 	f.setSetting(installation(), settings.SenderDestinations, "a.example ports=104,11112\nb.example ports=104")
 	f.addedSenders(t, dimseTo("pacs", "a.example", 104))
