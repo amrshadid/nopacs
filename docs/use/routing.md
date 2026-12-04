@@ -68,6 +68,11 @@ whatever rules come after it; a forward rule that reads one forwards nothing.
 patient IDs, birth date and time, addresses, telephone numbers and any
 attribute whose VR is PN are refused, at any depth.
 
+A time keeps the fraction of a second its file wrote, as in a search: a
+condition `StudyTime == 10:15:00` does not hold for a file written `101500.25`;
+write `StudyTime >= 10:15:00 and StudyTime < 10:15:01` to take the whole
+second ([what a search can name](searching.md#what-a-search-can-name)).
+
 ## Making and running a version
 
 A rule set is a JSON file (the API's `RuleSet`):

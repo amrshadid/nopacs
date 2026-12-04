@@ -34,7 +34,7 @@ func WriteSearch(ctx context.Context, tx SendingTx, seriesID int64, row search.R
 		}
 	}
 	for _, v := range search.Values(row) {
-		if _, err := tx.Exec(ctx, search.InsertValueSQL(v), seriesID, v.Text, v.FoldedText); err != nil {
+		if _, err := tx.Exec(ctx, search.InsertValueSQL(v), v.InsertArgs(seriesID)...); err != nil {
 			return err
 		}
 	}
@@ -54,18 +54,24 @@ func ReadSearch(ctx context.Context, tx SendingTx, seriesID int64) (search.Row, 
 		if !a.Multi {
 			continue
 		}
+		var parts []search.Part
 		err := tx.Query(ctx, search.SelectValuesSQL(a), []any{seriesID}, func(r Row) error {
+			var p search.Part
 			var v sql.NullString
-			if err := r.Scan(&v); err != nil {
+			if err := r.Scan(&p.Place, &p.Group, &v); err != nil {
 				return err
 			}
 			if v.Valid {
-				multi[a.Keyword] = append(multi[a.Keyword], v.String)
+				p.Text = v.String
+				parts = append(parts, p)
 			}
 			return nil
 		})
 		if err != nil {
 			return search.Row{}, false, err
+		}
+		if len(parts) > 0 {
+			multi[a.Keyword] = search.Assemble(parts)
 		}
 	}
 	return g.Finish(multi), true, nil

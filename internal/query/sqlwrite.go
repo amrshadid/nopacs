@@ -153,14 +153,15 @@ func (w *writer) compare(l *Leaf, col Column, alias, row string) (string, error)
 		name = col.Folded
 	}
 	q := alias + "." + name
-	match := func(op Op, text string, folded bool) string {
+	textMatch := func(op Op, text string, folded bool, trigram string) string {
 		n := col.Exact
 		if folded {
 			n = col.Folded
 		}
 		return w.c.Dialect.TextMatch(TextMatch{Op: op, Column: alias + "." + n, Name: n, Folded: folded, Text: text,
-			Row: row, Trigram: col.Trigram}, w.bind)
+			Row: row, Trigram: trigram}, w.bind)
 	}
+	match := func(op Op, text string, folded bool) string { return textMatch(op, text, folded, col.Trigram) }
 	// A column indexed only in its folded form is present where its folded
 	// form is: the folded value of a value that is not empty is not empty.
 	presence := q
@@ -201,6 +202,12 @@ func (w *writer) compare(l *Leaf, col Column, alias, row string) (string, error)
 				return q + " = " + w.bind(lit), nil
 			}
 			return match(OpPrefix, lit, l.Fold), nil
+		}
+		if likeServed(l, col, w.c.Dialect) == likeStart {
+			// The btree's range of the literal the pattern starts with finds
+			// the rows, and the pattern, written with no trigram structure,
+			// keeps those that match it.
+			return "(" + match(OpPrefix, literalStart(p), l.Fold) + " AND " + textMatch(OpLike, p, l.Fold, "") + ")", nil
 		}
 		if l.Fold {
 			return match(OpLike, p, true), nil

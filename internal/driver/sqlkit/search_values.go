@@ -263,21 +263,33 @@ func (r SearchReader[T]) valuesAt(ctx context.Context, level query.Level, ids []
 		if w.col.Values == "" {
 			continue
 		}
+		// Each row's place and group give the values back in the order the
+		// file wrote them, each person's name whole (search.Assemble).
 		b := &builder{c: r.SQL}
 		b.where(r.SQL.InIDs(table.Key, "%s"), list)
-		read := b.one(table.Key+", "+w.col.Exact, w.col.Values)
-		read.SQL += " ORDER BY " + table.Key + ", " + w.col.Exact // #nosec G202 -- registry names.
+		read := b.one(table.Key+", "+search.PlaceColumn+", "+search.GroupColumn+", "+w.col.Exact, w.col.Values)
+		parts := map[int64][]search.Part{}
 		err := r.Run.Rows(ctx, "the search values cannot be read", read, func(row Row) error {
 			var id int64
+			var p search.Part
 			var v sql.NullString
-			if err := row.Scan(&id, &v); err != nil {
+			if err := row.Scan(&id, &p.Place, &p.Group, &v); err != nil {
 				return err
 			}
-			add(id, w.name, v.String)
+			if v.Valid {
+				p.Text = v.String
+				parts[id] = append(parts[id], p)
+			}
 			return nil
 		})
 		if err != nil {
 			return nil, err
+		}
+		for id, ps := range parts {
+			if out[id] == nil {
+				out[id] = tenant.SearchValues{}
+			}
+			out[id][w.name] = search.Assemble(ps)
 		}
 	}
 	return out, nil

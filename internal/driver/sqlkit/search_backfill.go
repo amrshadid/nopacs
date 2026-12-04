@@ -366,7 +366,7 @@ func writeHiddenSearch(ctx context.Context, tx SendingTx, correction string, ser
 		}
 	}
 	for _, v := range search.Values(row) {
-		if _, err := tx.Exec(ctx, search.InsertHiddenValueSQL(v), correction, seriesID, v.Text, v.FoldedText); err != nil {
+		if _, err := tx.Exec(ctx, search.InsertHiddenValueSQL(v), append([]any{correction}, v.InsertArgs(seriesID)...)...); err != nil {
 			return err
 		}
 	}

@@ -69,7 +69,7 @@ func newQuarantineDetail(c *ctx, tenant string, f *v1.QuarantinedFile) screen {
 	d.topic = topicQuarantine
 	d.panels = func(c *ctx, ref any) []panelSpec {
 		f, _ := ref.(*v1.QuarantinedFile)
-		return quarantinePanels(c, f)
+		return quarantinePanels(c, tenant, f)
 	}
 	d.actions = []action{
 		{key: "r", help: "release", group: "Decide", need: v1.Role_ROLE_OPERATOR, do: func(c *ctx, _ screen, ref any) tea.Cmd {
@@ -112,7 +112,7 @@ func newRejectFile(c *ctx, tenant, id string) screen {
 
 // quarantinePanels are the panels of a quarantined file: why it is held, what
 // it is, when, and while it is held what each decision does.
-func quarantinePanels(c *ctx, f *v1.QuarantinedFile) []panelSpec {
+func quarantinePanels(c *ctx, tenant string, f *v1.QuarantinedFile) []panelSpec {
 	why := []pair{{"Reason", output.QuarantineReason(f.GetReason())}, {"Means", quarantineWhy(f.GetReason())}}
 	keys := make([]string, 0, len(f.GetDetails()))
 	for k := range f.GetDetails() {
@@ -122,6 +122,7 @@ func quarantinePanels(c *ctx, f *v1.QuarantinedFile) []panelSpec {
 	for _, k := range keys {
 		why = append(why, pair{k, f.GetDetails()[k]})
 	}
+	why = append(why, pair{"Next", output.QuarantineNext(tenant, f)})
 	kept := "yes: the bytes are kept, so it can be released"
 	if !f.GetContentKept() {
 		kept = "no: only its record is held"

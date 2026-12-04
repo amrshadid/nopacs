@@ -196,6 +196,17 @@ func (s *selection) prune(keep map[string]bool) {
 	}
 }
 
+// forget drops rel, so a file that failed in this run is not claimed as whole
+// by a record an earlier run made of it.
+func (s *selection) forget(rel string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.files[rel]; ok {
+		delete(s.files, rel)
+		s.dirty = true
+	}
+}
+
 // entries returns the recorded files in path order.
 func (s *selection) entries() []selFile {
 	s.mu.Lock()

@@ -127,16 +127,22 @@ func DDL(d Dialect) string {
 		}
 	}
 	w("")
+	w("-- A values table keeps each value's place among the attribute's values and, for a")
+	w("-- person's name, the component group the row holds (0 alphabetic, 1 ideographic,")
+	w("-- 2 phonetic), so a reader gets the values back in the order the file wrote them and")
+	w("-- each name whole.")
 	for _, a := range attributes {
 		if !a.Multi {
 			continue
 		}
 		w("CREATE TABLE %s (", a.Values())
 		w("    %s,", keyCol)
+		w("    %s %s NOT NULL,", PlaceColumn, ints)
+		w("    %s %s NOT NULL,", GroupColumn, ints)
 		w("    %s %s,", a.Column(), sqlType(d, query.TypeText))
 		w("    %s %s", a.FoldedColumn(), sqlType(d, query.TypeText))
 		w("%s", strict)
-		w("CREATE INDEX %s ON %s (%s);", a.Values()+"_by_series", a.Values(), "series_id")
+		w("CREATE INDEX %s ON %s (%s);", a.Values()+"_by_series", a.Values(), "series_id, "+PlaceColumn+", "+GroupColumn)
 		w("CREATE INDEX %s ON %s (%s);", a.Values()+"_by_value", a.Values(), a.Column())
 		w("CREATE INDEX %s ON %s (%s);", a.Values()+"_by_folded", a.Values(), a.FoldedColumn())
 		w("")
@@ -191,11 +197,21 @@ func DDL(d Dialect) string {
 	w("-- Both joins are on a primary key and a search that names neither column does not")
 	w("-- make them.")
 	w("CREATE VIEW %s AS SELECT ss.series_id, s.study_id AS parent_study_id, se.patient_id AS parent_patient_id, s.series_uid AS series_uid,", SeriesView)
+	w("    s.label AS label, s.folded AS label_folded,")
 	w("    %s", strings.Join(cols, ", "))
 	w("    FROM %s AS ss LEFT JOIN series AS s ON s.id = ss.series_id LEFT JOIN studies AS se ON se.id = s.study_id;", SeriesTable)
 	w("")
 	w("CREATE INDEX studies_by_calling_ae ON studies (calling_ae, id);")
 	w("CREATE INDEX studies_by_called_ae ON studies (called_ae, id);")
+	w("")
+	w("-- A label is searched exactly, folded, by a prefix or by a pattern that starts with a")
+	w("-- literal, at any level: the catalog's own label indexes begin with the parent's label,")
+	w("-- so each level's label and folded label have one of their own.")
+	w("CREATE INDEX patients_by_exact_label ON patients (label);")
+	w("CREATE INDEX studies_by_exact_label ON studies (label);")
+	w("CREATE INDEX studies_by_folded_label ON studies (folded);")
+	w("CREATE INDEX series_by_exact_label ON series (label);")
+	w("CREATE INDEX series_by_folded_label ON series (folded);")
 	w("")
 	hidden := func(table string, def []string) {
 		w("CREATE TABLE %s (", HiddenPrefix+table)
@@ -217,8 +233,8 @@ func DDL(d Dialect) string {
 	hidden(SeriesTable, append([]string{"series_id " + ints + " NOT NULL"}, defs...))
 	for _, a := range attributes {
 		if a.Multi {
-			hidden(a.Values(), []string{"series_id " + ints + " NOT NULL", a.Column() + " " + sqlType(d, query.TypeText),
-				a.FoldedColumn() + " " + sqlType(d, query.TypeText)})
+			hidden(a.Values(), []string{"series_id " + ints + " NOT NULL", PlaceColumn + " " + ints + " NOT NULL", GroupColumn + " " + ints + " NOT NULL",
+				a.Column() + " " + sqlType(d, query.TypeText), a.FoldedColumn() + " " + sqlType(d, query.TypeText)})
 		}
 	}
 	w("")

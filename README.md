@@ -100,7 +100,7 @@ lists every command.
 
 | If you | Start with |
 |---|---|
-| run NoPACs | [Install](docs/start/install.md), [in a container](docs/operate/docker.md), [a first archive](docs/start/first-archive.md), [Running NoPACs](docs/operate/running.md), [the command line](docs/use/command-line.md), [settings](docs/operate/settings.md) |
+| run NoPACs | [Install](docs/start/install.md), [in a container](docs/operate/containerization.md), [a first archive](docs/start/first-archive.md), [Running NoPACs](docs/operate/running.md), [the command line](docs/use/command-line.md), [settings](docs/operate/settings.md) |
 | build on its API | [The API overview](docs/api/overview.md), [receiving data through the API](docs/api/reception-walkthrough.md), [reading the archive](docs/use/reading.md); the contract is in `api/proto/nopacs/v1` |
 | extend the code | [Architecture](docs/develop/architecture.md), [the guides](docs/README.md#by-reader), [testing](docs/develop/testing.md), [gates and outside checks](docs/develop/gates.md) |
 | connect a modality, a viewer or another archive | [the DICOM Conformance Statement](CONFORMANCE.md): the SOP classes, transfer syntaxes and statuses the server supports |

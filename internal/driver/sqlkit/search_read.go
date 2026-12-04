@@ -234,11 +234,20 @@ func (r SearchReader[T]) facet(ctx context.Context, q tenant.SearchQuery, sq que
 	}
 	reg, _ := search.Registry().Table(q.Level)
 	from, value, count := sq.From, sq.Alias+"."+col.Exact, "count(*)"
+	held := value + " IS NOT NULL"
+	if col.EmptyAbsent {
+		held += " AND " + value + " <> ''"
+	}
+	// The rows the facet counts under no value: those whose column is
+	// absent, or whose key the values table does not hold.
+	none := "NOT (" + held + ")"
 	if col.Values != "" {
 		from += " JOIN " + col.Values + " fv ON fv." + reg.Key + " = " + sq.Alias + "." + reg.Key
 		value, count = "fv."+col.Exact, "count(DISTINCT "+sq.Alias+"."+reg.Key+")"
+		held = value + " IS NOT NULL"
+		none = "NOT EXISTS (SELECT 1 FROM " + col.Values + " nv WHERE nv." + reg.Key + " = " + sq.Alias + "." + reg.Key + ")"
 	}
-	text := "SELECT " + value + ", " + count + " FROM " + from + " WHERE (" + sq.Where + ") AND " + value + " IS NOT NULL GROUP BY " + value + // #nosec G202 -- as in Search.
+	text := "SELECT " + value + ", " + count + " FROM " + from + " WHERE (" + sq.Where + ") AND " + held + " GROUP BY " + value + // #nosec G202 -- as in Search.
 		" ORDER BY " + count + " DESC, " + value + " LIMIT " + strconv.Itoa(tenant.MaxFacetValues)
 	var out []tenant.FacetCount
 	err := r.Run.Rows(ctx, "the facet cannot be counted", CatalogRead{SQL: text, Args: sq.Args}, func(row Row) error {
@@ -259,7 +268,15 @@ func (r SearchReader[T]) facet(ctx context.Context, q tenant.SearchQuery, sq que
 		out = append(out, f)
 		return nil
 	})
-	return out, err
+	if err != nil {
+		return nil, err
+	}
+	var missing int64
+	text = "SELECT count(*) FROM " + sq.From + " WHERE (" + sq.Where + ") AND " + none // #nosec G202 -- as in Search.
+	if err := r.Run.One(ctx, "the facet", "the facet cannot be counted", CatalogRead{SQL: text, Args: sq.Args}, func(row Row) error { return row.Scan(&missing) }); err != nil {
+		return nil, err
+	}
+	return tenant.WithNoValue(out, missing), nil
 }
 
 // load reads the rows of the ids from the catalog's tables, in the order

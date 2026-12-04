@@ -377,13 +377,26 @@ func qidoRange(f Field, vr, key, v string) (Node, error) {
 			return nil, bad
 		}
 	}
+	// A key's time written to the second stands for the whole of that
+	// second, since a column keeps the fraction a file wrote: 223420
+	// matches 223420.25, and so does a range that ends at 223420. A date
+	// alone (DA) has no fraction to cover.
+	whole := func(x Value) Value {
+		if vr != "DA" && !strings.Contains(x.Text, ".") {
+			x.Text += "." + strings.Repeat("9", MaxFraction)
+		}
+		return x
+	}
 	lo, hi, isRange := strings.Cut(v, "-")
 	if !isRange {
 		x, ok := parse(v)
 		if !ok {
 			return nil, bad
 		}
-		return &Leaf{Field: f, Op: OpEqual, Values: []Value{x}}, nil
+		if vr == "DA" || strings.Contains(x.Text, ".") {
+			return &Leaf{Field: f, Op: OpEqual, Values: []Value{x}}, nil
+		}
+		return &Leaf{Field: f, Op: OpBetween, Values: []Value{x, whole(x)}}, nil
 	}
 	if strings.Contains(hi, "-") || lo == "" && hi == "" {
 		return nil, bad
@@ -402,9 +415,9 @@ func qidoRange(f Field, vr, key, v string) (Node, error) {
 	}
 	switch {
 	case lo == "":
-		return &Leaf{Field: f, Op: OpLessEqual, Values: []Value{b}}, nil
+		return &Leaf{Field: f, Op: OpLessEqual, Values: []Value{whole(b)}}, nil
 	case hi == "":
 		return &Leaf{Field: f, Op: OpGreaterEqual, Values: []Value{a}}, nil
 	}
-	return &Leaf{Field: f, Op: OpBetween, Values: []Value{a, b}}, nil
+	return &Leaf{Field: f, Op: OpBetween, Values: []Value{a, whole(b)}}, nil
 }

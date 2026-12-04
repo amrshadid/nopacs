@@ -23,10 +23,33 @@ study-level QIDO-RS does for the patient's and the study's attributes.
 A condition is written in the condition language that [routing](routing.md#conditions)
 uses: `=` compares text with case and accents folded, `==` exactly, `!=`, `<`,
 `<=`, `>`, `>=`, `in (...)`, `between A and B` (both ends included), `prefix`,
-`like` (`*` for any run, `?` for one character), `contains`, `present` and
+`like` (`*` for any run, `?` for one character), `contains`, `words`, `present` and
 `absent`, joined by `and`, `or` and `not`; `nocase` folds the exact comparisons
-(`Modality nocase in ("mr", "ct")`). A date is written `2024-01-31`, a date and
-time `2024-01-31T10:30:00`, and a recent one `last 30 days`.
+(`Modality nocase in ("mr", "ct")`). A date is written `2024-01-31`, a time
+`10:30`, `10:30:15` or, with a fraction of a second, `10:30:15.25` (up to six
+digits, as DICOM writes a time), a date and time `2024-01-31T10:30:00`, and a
+recent one `last 30 days`.
+
+Each operator either compares text as it is written or folds it. Folding makes
+letters lower case (Unicode's full case folding: `ß` is `ss`) and removes
+accents, and trims the spaces at either end, so `Müller`, `MULLER` and `muller`
+fold alike:
+
+| Operator | Case and accents | `nocase` |
+|---|---|---|
+| `==`, `in`, `<`, `<=`, `>`, `>=`, `between` | exact | folds `==` and `in` |
+| `=` | folded | (already folded) |
+| `prefix` | exact: `PatientName prefix "mul"` does not find `Müller^Hans` | folds: `PatientName nocase prefix "mul"` does |
+| `like` | exact | folds |
+| `contains`, `words` | always folded: `SeriesDescription contains "mprage"` finds `T1 MPRAGE` | (already folded) |
+| `present`, `absent` | not a comparison of text | — |
+
+The rule is the one routing uses, on purpose: a rule set that routes studies and
+a search over the same archive must agree on what a condition means, so the
+exact operators stay exact (as DICOM's own matching is, PS3.4 C.2.2.2) and the
+ones that look inside a text fold, since their trigram index is kept over the
+folded text only. Write `nocase` before `prefix` or `like` to find a name
+whatever its case.
 
 A search does not read every attribute a file holds. It reads the attributes the
 tenant's search table has a column and an index for, and a condition that names
@@ -39,14 +62,22 @@ file changes it.
 |---|---|---|
 | `Modality`, `BodyPartExamined`, `Manufacturer`, `ManufacturerModelName`, `StationName`, `SequenceName` | text | `=` and `==`, `in`, `prefix`, `like` |
 | `SeriesDescription`, `ProtocolName`, `StudyDescription` | text | the same, and `contains`, `words` and a `like` that begins with `*` |
-| `ImageType`, `ScanningSequence`, `OperatorsName` | text, with several values a series | the same as the first row; a comparison holds when one value does |
+| `ImageType`, `ScanningSequence`, `OperatorsName` | text, with several values a series, kept in the order the file wrote them | the same as the first row; a comparison holds when one value does |
 | `PatientSex`, `PatientAge` | text | `==`, `in`, `prefix` (exact only) |
 | `PatientID`, `AccessionNumber`, `StudyID` | text | the same as the first row |
 | `PatientName` | person's name, with several values a series | the same as the first row; a name matches by each of its component groups (alphabetic, ideographic, phonetic), as `OperatorsName` does |
 | `SeriesNumber`, `MagneticFieldStrength`, `SliceThickness`, `RepetitionTime`, `EchoTime`, `FlipAngle` | number | `==`, `in`, `<`, `<=`, `>`, `>=`, `between` |
 | `AcquisitionDate` | date | the same, with dates |
 | `AcquisitionDateTime` | date and time | the same, with dates and times |
-| `StudyTime` | time | the same, with times of day (`StudyTime between 09:00:00 and 10:00:00`) |
+| `StudyTime` | time, with its fraction of a second | the same, with times of day (`StudyTime between 09:00:00 and 10:00:00`) |
+
+A time keeps the fraction of a second its file wrote, so it is matched as the
+time it is: a study at `101500.25` is found by `StudyTime == 10:15:00.25` and by
+`StudyTime between 10:15:00 and 10:15:01`, and not by `StudyTime == 10:15:00`,
+which is the whole second's start; `10:15:00.250` and `10:15:00.25` are one time.
+`AcquisitionDateTime` keeps its fraction the same way. A DICOMweb search
+(QIDO-RS) by a time written to the second, `StudyTime=101500` or a range that
+ends at `101500`, covers that whole second, so it finds `101500.25`.
 
 `PatientID` and `PatientName` are the values the archive holds, which are the
 de-identified ones when the receiver's profile changed them: a search never
@@ -61,8 +92,22 @@ what it holds, its kind (text, code, person name, number, date, time, date and
 time), an example value and whether it is ready; the API's
 `SearchService.ListSearchAttributes` answers the same, with the catalog fields.
 
-The catalog fields `study.date`, `study.receiver`, `calling_ae` and `called_ae`
-belong to the study, and `patient.label` to the patient. An attribute a file
+The catalog fields are the archive's own values of a row, not read from a
+file's header:
+
+| Field | Level | Held as | Compared with |
+|---|---|---|---|
+| `patient.label` | patient | the patient's label | `=` and `==`, `in`, `prefix`, `like` |
+| `study.label` | study | the study's label | the same |
+| `series.label` | series | the series' label | the same |
+| `study.date` | study | date | `==`, `in`, ranges, `last 30 days` |
+| `study.receiver`, `calling_ae`, `called_ae` | study | text: the receiver's name, the sender's and the receiver's AE titles | `==`, `in`, `prefix`, `like` (exact only) |
+| `study.study_uid` | study | the Study Instance UID | `==`, `in`, `prefix`, `like` (exact only) |
+| `series.series_uid` | series | the Series Instance UID | the same |
+
+A label is the one a listing shows (`pat-u7ltdkd4c3hufknf`, `stu-…`, `ser-…`),
+so `has patient (patient.label == "pat-u7ltdkd4c3hufknf")` lists that patient's
+series, and `patient.label = "PAT-U7LTDKD4C3HUFKNF"` finds it whatever the case. An attribute a file
 does not hold makes a comparison false, never an error, so `not Modality == "CT"` holds for a
 series without a modality, as it does in routing. A new attribute is filled by a
 backfill job for the series already archived; until it is, a condition that names it
@@ -93,8 +138,10 @@ with its reason rather than run slowly. The rule is made of the tree of the
 condition:
 
 - A comparison is served by the index its operator needs: an exact or a folded
-  index for `=`, `==`, ranges and `prefix`, a trigram index for `contains`, `words`
-  and a `like` that does not begin with a literal.
+  index for `=`, `==`, ranges, `prefix` and a `like` that begins with a literal
+  (`StationName like "MRC0?"` reads the rows that start with `MRC0` and keeps those
+  the pattern matches), a trigram index for `contains`, `words` and a `like` that
+  begins with a wildcard.
 - An `and` is served when one of its children is, since the others only filter
   the rows that child finds; an `or` only when every child is.
 - `contains` needs at least three characters in a row (a shorter term would read
@@ -125,6 +172,32 @@ with how many rows have each, the most frequent first, at most 1,000 values. The
 field must be held at the level searched. A facet reads every row that matches, so
 it is refused, naming the bound, when the search matches more than
 `search.facet-rows`; narrow the search.
+
+The rows that have no value of the field (a file without the attribute, a study
+with no AE title recorded) are one more value of every facet, counted like the
+others and placed by their count: the command's table names it `(no value)`, and
+the JSON and the API give it as the empty value `""`. So a facet of a field with
+one value a row adds up to the rows that match. A row with several values of a
+field (`ImageType`) counts once under each, so that facet adds up to more. A
+person's name written in more than one form (alphabetic, ideographic,
+phonetic: `Yamada^Tarou=山田^太郎=やまだ^たろう`) counts once under each form,
+as the search matches each form on its own. A
+value is written as the search tables hold it: a date `20240115`, a time
+`101500.25`.
+
+The command prints the rows' table first and the facet's table after it; over
+eight series, four of them without a model name, the facet's table reads:
+
+```text
+$ nopacs search lab1 --facet ManufacturerModelName
+...
+VALUE       ROWS
+(no value)  4
+MRT50H1     1
+Prisma      1
+RHAPSODE    1
+Skyra       1
+```
 
 ```sh
 nopacs setting set search.facet-rows 5000000 --tenant lab1

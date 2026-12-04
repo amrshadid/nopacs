@@ -59,7 +59,10 @@ Checking: the server announces each file with its length and SHA-256 before its
 bytes, and the file is checked against them as it arrives. A file is written as
 <name>.part and renamed only when it is whole and correct. A file that does not
 match is removed, named on standard error, and the command exits 10 (data
-loss) after the rest are done.
+loss) after the rest are done. So is a file the archive itself refuses as
+missing or damaged on its storage: its partial copy is removed, it is named,
+and every other file of the set is still fetched and checked. A lost
+connection, a refused key or a stop (Ctrl-C) still ends the run at once.
 
 Parallel: --parallel streams (default 4, at most 16) run at once, each a run of
 consecutive files of one series. The server refuses a caller past its own bound
@@ -236,7 +239,11 @@ func (a *app) downloadResult(tenant, dir, selection, layout string, r *download.
 		return err
 	}
 	if len(r.Failures) > 0 {
-		return fault.New(fault.DataLoss, fmt.Sprintf("%d files did not match their announced SHA-256 or length and were removed: %s", len(r.Failures), output.Clean(strings.Join(r.Failures, "; "))))
+		what := fmt.Sprintf("%d files did not match what the archive announced, or the archive reported them damaged, and were removed", len(r.Failures))
+		if len(r.Failures) == 1 {
+			what = "1 file did not match what the archive announced, or the archive reported it damaged, and was removed"
+		}
+		return fault.New(fault.DataLoss, what+"; every other file of the set was fetched and checked: "+output.Clean(strings.Join(r.Failures, "; ")))
 	}
 	return nil
 }

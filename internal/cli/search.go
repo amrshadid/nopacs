@@ -35,17 +35,20 @@ the condition language the routing rules of a receiver are written in:
   Modality in ("MR", "CT") and SeriesDescription contains "mprage"
   has series (SliceThickness between 0.8 and 1.2)
 
-Leaves compare a DICOM keyword or tag, or a catalog field (study.date,
-patient.label, calling_ae, called_ae, study.receiver), with =, == (exact),
-!=, in, <, <=, >, >=, between, prefix, like, contains, words, present or
+Leaves compare a DICOM keyword or tag, or a catalog field (patient.label,
+study.label, series.label, study.date, calling_ae, called_ae, study.receiver,
+study.study_uid, series.series_uid), with = (case and accents folded), ==
+(exact), !=, in, <, <=, >, >=, between, prefix and like (exact unless written
+nocase prefix, nocase like), contains and words (always folded), present or
 absent; and, or and not join them; has and every reach across levels. A
 condition no index serves is refused, naming the attribute to index. Quote the
 condition for the shell.
 
 --level chooses what is listed (series by default). --count adds how many rows
 match, counted up to the tenant's search.facet-rows; --facet FIELD lists the
-values of a field of the rows listed with how many rows have each, and is
-refused when more rows match than search.facet-rows. A key that may not see
+values of a field of the rows listed with how many rows have each, the rows
+without a value as "(no value)", and is refused when more rows match than
+search.facet-rows. A key that may not see
 original values is never shown a row archived as received. Without a condition
 every row of the level is listed.`,
 		Example: `  nopacs search lab1 'Modality == "MR" and SliceThickness < 1.5' --count
@@ -130,7 +133,7 @@ every row of the level is listed.`,
 			if facet != "" && len(facets) > 0 {
 				rows := make([][]string, 0, len(facets))
 				for _, f := range facets {
-					rows = append(rows, []string{output.Clean(f.GetValue()), count64(f.GetCount())})
+					rows = append(rows, []string{facetValue(f.GetValue()), count64(f.GetCount())})
 				}
 				if err := a.write(func(w io.Writer) error { return output.Table(w, a.style(), []string{"VALUE", "ROWS"}, rows) }); err != nil {
 					return err
@@ -163,6 +166,19 @@ every row of the level is listed.`,
 	cmd.AddCommand(a.newSearchAttributes())
 	cmd.AddCommand(a.newExport())
 	return cmd
+}
+
+// noFacetValue is how the table of a facet names the rows without a value of
+// its field, which the answer lists under the empty value.
+const noFacetValue = "(no value)"
+
+// facetValue writes one value of a facet for its table: the empty value,
+// under which the rows without one are counted, as noFacetValue.
+func facetValue(v string) string {
+	if v == "" {
+		return noFacetValue
+	}
+	return output.Clean(v)
 }
 
 // count64 writes a count.

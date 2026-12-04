@@ -24,9 +24,15 @@ Every row starts with the columns of its level:
 
 | Level | Columns |
 |---|---|
-| patient | `patient`, `studies`, `instances`, `bytes`, `created`, `updated` |
-| study | `patient`, `study`, `study_uid`, `modalities`, `series`, `instances`, `bytes`, `created`, `updated` |
-| series | `patient`, `study`, `series`, `series_uid`, `instances`, `bytes`, `created`, `updated` |
+| patient | `patient`, `patient_id`, `studies`, `instances`, `bytes`, `created`, `updated` |
+| study | `patient`, `study`, `patient_id`, `study_id`, `study_uid`, `modalities`, `series`, `instances`, `bytes`, `created`, `updated` |
+| series | `patient`, `study`, `series`, `patient_id`, `study_id`, `series_id`, `series_uid`, `instances`, `bytes`, `created`, `updated` |
+
+`patient`, `study` and `series` are the labels of the row and of the rows above
+it; `patient_id`, `study_id` and `series_id` are the archive's own ids of the same
+rows (`pat_…`, `stu_…`, `ser_…`, what `--verbose` shows), which stay the same
+when a label is changed. `patient_id` is not the DICOM Patient ID: that is the
+search field `PatientID`, among the fields below.
 
 Times are RFC 3339 in UTC. After them come the search fields, named as a
 condition names them. With no `--fields`, a row holds every indexed attribute of
@@ -39,8 +45,16 @@ refused). A field a series' files do not hold is an empty cell.
 
 In CSV a field with several values (`ImageType`, `OperatorsName`, a study's
 `modalities`) is one cell with its values joined by a backslash, as DICOM
-joins them. In JSON Lines it is an array; a field with one value is a string or,
-for a number, a number, and a missing one is `null`.
+joins them, in the order the series' file wrote them (`ORIGINAL\PRIMARY\M\ND`
+stays so: Image Type's first value says whether the images are original). An
+empty value between two others keeps its place (`Roe^Ann\\Doe^Jo`). A person's
+name stays one value with its component groups joined by `=`, as DICOM writes
+it (`Yamada^Tarou=山田^太郎=やまだ^たろう`). In JSON Lines it is an array, in the
+same order; a field with one value is a string or, for a number, a number, and a
+missing one is `null`. A time keeps its fraction of a second (`StudyTime`
+`101500.25`), without the zeros at its end; a time or date is written in the
+form the search tables hold it (`HHMMSS`, `YYYYMMDD`), which is not always the
+text the file held (`1015` is `101500`).
 
 ## The two formats
 
@@ -72,9 +86,9 @@ server sends the HTTP trailers `Nopacs-Rows` (how many rows it wrote) and
 `Nopacs-Complete: true`, and JSON Lines also ends with the line above. A stream
 without them is not whole. `nopacs search export` checks them: when they are missing, or
 the connection broke, or the JSON Lines end line disagrees with the trailer, the
-command says so, exits with an error and does not keep the file named by `--to`
+command says so, exits with an error and does not keep the file named by `--out`
 (it is written beside its name and renamed only once the end is proved). Without
-`--to` the rows go to standard output, where what was written cannot be taken back.
+`--out` the rows go to standard output, where what was written cannot be taken back.
 
 ## What it is made of, and what it is not
 

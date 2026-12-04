@@ -35,12 +35,33 @@ func Values(ds *dataset.Dataset, f Field, bigEndian bool) ([]string, error) {
 	return r.values, nil
 }
 
+// Written returns the values of an attribute as the data set writes them, for
+// a reader who shows them rather than compares them: every value in its
+// order, an empty one kept as "" so each keeps its place (the order of a
+// multi-valued attribute carries meaning: Image Type's first value says
+// ORIGINAL or DERIVED, PS3.3 C.7.6.1.1.2), and a person's name whole, its
+// component groups joined by "=" (PS3.5 6.2.1.2), each trimmed of padding and
+// the empty groups at its end left out. Values gives the same values as a
+// comparison sees them.
+func Written(ds *dataset.Dataset, f Field, bigEndian bool) ([]string, error) {
+	if f.Catalog != "" || len(f.Path) == 0 || ds == nil {
+		return nil, nil
+	}
+	r := reading{f: f, bigEndian: bigEndian, whole: true}
+	if err := r.collect(ds, f.Path); err != nil {
+		return nil, err
+	}
+	return r.values, nil
+}
+
 // reading gathers the values of one field over a data set.
 type reading struct {
 	f         Field
 	bigEndian bool
-	values    []string
-	present   bool
+	// whole keeps every value in place and a person's name whole (Written).
+	whole   bool
+	values  []string
+	present bool
 }
 
 // collect gathers the values at path in ds and, through a sequence, in each
@@ -79,6 +100,14 @@ func (r *reading) collect(ds *dataset.Dataset, path []Step) error {
 		vals = vals[r.f.Index : r.f.Index+1]
 	}
 	for _, v := range vals {
+		if r.whole {
+			if vr == "PN" {
+				v = WholeName(v)
+			}
+			r.values = append(r.values, v)
+			r.present = r.present || v != ""
+			continue
+		}
 		if vr == "PN" {
 			r.addGroups(v)
 			continue
@@ -98,12 +127,36 @@ func (r *reading) collect(ds *dataset.Dataset, path []Step) error {
 // matching key be written in any group. A search keeps the same groups,
 // one row each, so search and routing match a name alike.
 func (r *reading) addGroups(name string) {
-	for _, g := range strings.Split(name, "=") {
-		if g = naming.TrimValue("PN", g); g != "" {
+	for _, g := range NameGroups(name) {
+		if g != "" {
 			r.values = append(r.values, g)
 			r.present = true
 		}
 	}
+}
+
+// WholeName returns one value of a person's name with each component group
+// trimmed of padding and the empty groups at its end left out: "" for a name
+// with no group that is not empty. A group in the middle stays, empty, so
+// each group keeps its place (alphabetic, ideographic, phonetic, PS3.5
+// 6.2.1.2): "=山田^太郎" is a name with only its ideographic group.
+func WholeName(name string) string {
+	groups := NameGroups(name)
+	for len(groups) > 0 && groups[len(groups)-1] == "" {
+		groups = groups[:len(groups)-1]
+	}
+	return strings.Join(groups, "=")
+}
+
+// NameGroups returns the component groups of a person's name, each trimmed
+// of padding, in their places: alphabetic, ideographic, phonetic (PS3.5
+// 6.2.1.2). A group may be empty.
+func NameGroups(name string) []string {
+	groups := strings.Split(name, "=")
+	for i, g := range groups {
+		groups[i] = naming.TrimValue("PN", g)
+	}
+	return groups
 }
 
 // find returns the element a step names in ds, nil when ds has none. A
@@ -261,23 +314,61 @@ func normalDate(s string) (string, bool) {
 	return "", false
 }
 
-// normalTime reads a TM value as HHMMSS: the parts it leaves out are zero
-// (PS3.5 6.2, TM: "HH", "HHMM" and "HHMMSS" are each a time), its fraction
-// dropped.
-func normalTime(s string) (string, bool) {
-	if i := strings.IndexByte(s, '.'); i >= 0 {
-		s = s[:i]
+// MaxFraction is the most digits of a fraction of a second a TM or DT value
+// holds (PS3.5 6.2: "FFFFFF", a millionth of a second).
+const MaxFraction = 6
+
+// fraction returns the fraction of a second written after a value's ".", as
+// a column keeps it: "." and its digits without the zeros at their end, ""
+// for none (".000" is the whole second, so 10:15:00.000 and 10:15:00 are one
+// time). A fraction that is not one to MaxFraction digits is dropped, as
+// readers of a malformed value do, rather than making the time unreadable.
+func fraction(f string) string {
+	if f == "" || len(f) > MaxFraction {
+		return ""
 	}
+	for i := 0; i < len(f); i++ {
+		if !isDigit(f[i]) {
+			return ""
+		}
+	}
+	if f = strings.TrimRight(f, "0"); f == "" {
+		return ""
+	}
+	return "." + f
+}
+
+// splitFraction returns s before its first "." and the fraction after it.
+func splitFraction(s string) (whole, frac string) {
+	if i := strings.IndexByte(s, '.'); i >= 0 {
+		return s[:i], s[i+1:]
+	}
+	return s, ""
+}
+
+// normalTime reads a TM value as HHMMSS, with its fraction of a second when
+// it has one (HHMMSS.FFFFFF, the zeros at its end left out): the parts it
+// leaves out are zero (PS3.5 6.2, TM: "HH", "HHMM" and "HHMMSS" are each a
+// time), and a fraction is kept only after the seconds, the one place TM
+// allows it. A time with a fraction sorts after the whole second and before
+// the next one as text too ("101500" < "101500.25" < "101501"), so a range
+// of the column is a range in time.
+func normalTime(s string) (string, bool) {
+	s, f := splitFraction(s)
 	d, ok := digitsOnly(s, ":")
 	if !ok || len(d) == 0 || len(d) > 6 || len(d)%2 != 0 {
 		return "", false
 	}
-	return d + "000000"[len(d):], true
+	if len(d) < 6 {
+		return d + "000000"[len(d):], true
+	}
+	return d + fraction(f), true
 }
 
-// normalDateTime reads a DT value, or a DA value, as YYYYMMDDHHMMSS: the
-// parts it leaves out are zero (a year alone is its first day), its
-// fraction and its offset from UTC dropped (PS3.5 6.2, DT).
+// normalDateTime reads a DT value, or a DA value, as YYYYMMDDHHMMSS, with its
+// fraction of a second when it has one, as normalTime keeps it: the parts it
+// leaves out are zero (a year alone is its first day), its offset from UTC
+// dropped (PS3.5 6.2, DT).
 func normalDateTime(s string) (string, bool) {
 	if len(s) == 10 && s[4] == '.' && s[7] == '.' {
 		d, ok := normalDate(s)
@@ -286,9 +377,7 @@ func normalDateTime(s string) (string, bool) {
 	if i := strings.IndexAny(s, "+-"); i >= 0 {
 		s = s[:i]
 	}
-	if i := strings.IndexByte(s, '.'); i >= 0 {
-		s = s[:i]
-	}
+	s, f := splitFraction(s)
 	d, ok := digitsOnly(s, "")
 	if !ok || len(d) < 4 || len(d) > 14 || len(d)%2 != 0 {
 		return "", false
@@ -296,5 +385,8 @@ func normalDateTime(s string) (string, bool) {
 	if len(d) < 8 {
 		return (d + "0101")[:8] + "000000", true
 	}
-	return d + "00000000000000"[len(d):], true
+	if len(d) < 14 {
+		return d + "00000000000000"[len(d):], true
+	}
+	return d + fraction(f), true
 }

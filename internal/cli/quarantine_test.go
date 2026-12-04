@@ -82,7 +82,14 @@ func TestQuarantineListAndShow(t *testing.T) {
 			"  attribute:      PatientID\n  fault:          missing\n  label:          patient\n"+
 			"Receiver:         scanner1\nReception:        rcp-1\nCalling AE title: PRISMA1\nCalled AE title:  NOPACS\nAddress:          192.0.2.7:51234\n"+
 			"Size:             2.0 KiB\nSHA-256:          "+strings.Repeat("ab", 32)+"\nSOP class:        -\nSOP instance:     1.2.3.4\nStudy:            1.2.3\n"+
-			"Series:           -\nTransfer syntax:  -\nBytes held:       yes\nQuarantined:      2026-11-17 15:00:00 +03:00\nDecided:          -\n", "")
+			"Series:           -\nTransfer syntax:  -\nBytes held:       yes\nQuarantined:      2026-11-17 15:00:00 +03:00\nDecided:          -\n"+
+			"Next: The receiver's naming rule could not make a patient label from this file\n"+
+			"      (missing). Change the rule with `nopacs receiver update lab1 scanner1\n"+
+			"      --naming-patient ...` (or --naming-study, --naming-series,\n"+
+			"      --naming-attribute), or have the sender fix the file. Then release it\n"+
+			"      (nopacs quarantine release lab1 q-label); if the cause is still there it\n"+
+			"      is held again under a new record. If the file should not be archived,\n"+
+			"      reject it (nopacs quarantine reject lab1 q-label --reason \"why\").\n", "")
 	// Without --show-values the server answers each attribute's VR alone.
 	with := r.run("quarantine", "show", "lab1", "q-label", "--header")
 	if !strings.HasSuffix(with.stdout, "\nHeader:\n{\"00080060\":{\"vr\":\"CS\"}}\n") {

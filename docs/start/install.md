@@ -235,7 +235,7 @@ two programs on a base with no shell, and runs the server as a user that is not
 root. Build it from a checkout with `make image`. How to make the installation in
 a volume, start the server, keep the key file outside the image, run the
 commands with `docker exec`, use Docker Compose with Postgres, upgrade and back
-up is in [Running NoPACs in a container](../operate/docker.md).
+up is in [Running NoPACs in a container](../operate/containerization.md).
 
 ```sh
 docker volume create nopacs-data

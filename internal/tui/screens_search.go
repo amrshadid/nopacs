@@ -107,7 +107,12 @@ func searchSummary(st searchState) string {
 	if st.params.facet != "" {
 		var vals []string
 		for _, v := range st.facet {
-			vals = append(vals, v.GetValue()+" "+itoa(v.GetCount()))
+			val := v.GetValue()
+			if val == "" {
+				// The empty value is the rows without the field.
+				val = "(no value)"
+			}
+			vals = append(vals, val+" "+itoa(v.GetCount()))
 		}
 		parts = append(parts, clean(st.params.facet)+": "+strings.Join(vals, ", "))
 	}
@@ -214,7 +219,7 @@ func facetPanels(c *ctx, st searchState) []panelSpec {
 		}
 		items := make([]barItem, 0, len(st.facet))
 		for _, v := range st.facet {
-			items = append(items, barItem{orWords(clean(v.GetValue()), "(empty)"), v.GetCount()})
+			items = append(items, barItem{orWords(clean(v.GetValue()), "(no value)"), v.GetCount()})
 		}
 		return barRows(items, barCells)
 	}}}

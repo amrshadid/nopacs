@@ -144,7 +144,8 @@ func searchCondition(req *v1.SearchRequest) (query.Node, error) {
 	}
 	n, err := query.Parse(req.GetQuery())
 	if err != nil {
-		return nil, fault.Wrap(fault.Invalid, err, "query: "+err.Error())
+		// The parser's message already names the query and the offset.
+		return nil, fault.Wrap(fault.Invalid, err, err.Error())
 	}
 	return n, nil
 }

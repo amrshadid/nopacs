@@ -14,8 +14,10 @@ import (
 type ColumnType int
 
 // The column types. A date is held as DICOM writes a DA value (YYYYMMDD), a
-// time as HHMMSS and a date-time as YYYYMMDDHHMMSS, so their order as text is
-// their order in time on every database.
+// time as HHMMSS and a date-time as YYYYMMDDHHMMSS, each then its fraction of
+// a second when it has one (".25", the zeros at its end left out), so their
+// order as text is their order in time on every database: "." sorts before
+// every digit, so a fraction sorts after its whole second and before the next.
 const (
 	// TypeText holds text, its folded form in a second column when one is
 	// declared.
@@ -24,9 +26,9 @@ const (
 	TypeNumber
 	// TypeDate holds YYYYMMDD.
 	TypeDate
-	// TypeTime holds HHMMSS.
+	// TypeTime holds HHMMSS[.F].
 	TypeTime
-	// TypeDateTime holds YYYYMMDDHHMMSS.
+	// TypeDateTime holds YYYYMMDDHHMMSS[.F].
 	TypeDateTime
 )
 

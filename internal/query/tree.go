@@ -175,9 +175,11 @@ const (
 	KindNumber
 	// KindDate is a date, held as DICOM writes a DA value: YYYYMMDD.
 	KindDate
-	// KindTime is a time of day, held as HHMMSS (TM without fraction).
+	// KindTime is a time of day, held as HHMMSS, then its fraction of a
+	// second when it has one (".25"), the zeros at its end left out.
 	KindTime
-	// KindDateTime is a date and time, held as YYYYMMDDHHMMSS.
+	// KindDateTime is a date and time, held as YYYYMMDDHHMMSS, with a
+	// fraction as a time holds it.
 	KindDateTime
 	// KindRelative is a date counted back from today: Relative days,
 	// weeks, months or years before the day the condition is evaluated.

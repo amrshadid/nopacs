@@ -272,6 +272,12 @@ func (l *lane) stream(ctx context.Context) (*partial, error) {
 				return
 			}
 			_ = cur.file.Close()
+			if cur.n == 0 {
+				// Nothing arrived, so there is nothing to continue: an
+				// empty .part is never taken up again.
+				_ = os.Remove(cur.final + partSuffix)
+				_ = os.Remove(cur.final + recordSuffix)
+			}
 		}
 	}
 	for {
@@ -280,8 +286,20 @@ func (l *lane) stream(ctx context.Context) (*partial, error) {
 			return nil, l.close(cur)
 		}
 		if err != nil {
+			serr := r.c.StreamError(ctx, "download", err)
+			if ctx.Err() == nil && fault.KindOf(serr) == fault.DataLoss {
+				// The archive refuses this one file: it is named as damaged
+				// and the stream goes on after it.
+				settled, cerr := l.damaged(cur)
+				if cerr != nil {
+					return nil, cerr
+				}
+				if settled {
+					return nil, nil
+				}
+			}
 			abandon()
-			return nil, r.c.StreamError(ctx, "download", err)
+			return nil, serr
 		}
 		switch p := m.GetPart().(type) {
 		case *v1.ReadFilesResponse_Series:
@@ -338,6 +356,35 @@ func (l *lane) stream(ctx context.Context) (*partial, error) {
 			}
 		}
 	}
+}
+
+// damaged settles the file in progress when the server answered data loss
+// for it (the archive holds it missing or damaged): its partial
+// copy is removed and it is recorded as failed, so the next stream starts
+// after it and the rest of the set is still fetched. It reports false when
+// no file was in progress, which is an answer about something else (a whole
+// series, say) and stops the run. A file already whole on disk is left as it
+// is, since it matches what the archive announced. A file whose last byte
+// arrived is checked as any other: whole and correct, it is kept.
+func (l *lane) damaged(cur *partial) (bool, error) {
+	switch {
+	case cur == nil:
+		return false, nil
+	case cur.skip:
+		return true, nil
+	case cur.file == nil:
+		return false, nil
+	case cur.n == cur.ann.GetLength():
+		return true, l.close(cur)
+	}
+	_ = cur.file.Close()
+	cur.file = nil
+	why := "the archive reported it missing or damaged on its storage; none of its bytes were received"
+	if cur.n > 0 {
+		why = fmt.Sprintf("the archive reported it missing or damaged on its storage; %d of %d bytes were received and removed", cur.n, cur.ann.GetLength())
+	}
+	l.fail(cur.final+partSuffix, cur, why)
+	return true, nil
 }
 
 // begin starts an announced file: skipped when it is already on disk and
@@ -430,6 +477,7 @@ func (l *lane) fail(part string, o *partial, why string) {
 	_ = os.Remove(part)
 	_ = os.Remove(o.final + recordSuffix)
 	l.advance(o.ann)
+	l.r.sel.forget(l.r.rel(o.final))
 	msg := fmt.Sprintf("%s: %s", o.final, why)
 	l.r.mu.Lock()
 	l.r.failed++

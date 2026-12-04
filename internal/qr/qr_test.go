@@ -68,7 +68,9 @@ func TestConditionPartsMapKeysOntoTheSearch(t *testing.T) {
 		got[p.field] = query.Print(p.node)
 	}
 	want := map[string]string{
-		"patient.label":   `has patient (patient.label = "SUBJ-1" and patient.label == "SUBJ-1")`,
+		// A label has an exact index of its own, so Patient ID's single
+		// value matching (PS3.4 C.2.2.2.1) is the exact comparison alone.
+		"patient.label":   `has patient (patient.label == "SUBJ-1")`,
 		"study.study_uid": `study.study_uid in ("1.2.3", "1.2.4")`,
 		"Modality":        `has series (Modality == "MR")`,
 		"study.date":      `study.date between 2024-01-01 and 2024-01-31`,

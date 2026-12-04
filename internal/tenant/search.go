@@ -92,23 +92,55 @@ type SearchResult struct {
 	Counted bool
 	AtLeast bool
 	// Facet holds, when asked, the distinct values and their counts, the
-	// most frequent first.
+	// most frequent first, with the rows that have no value of the field
+	// counted under NoValue (WithNoValue).
 	Facet []FacetCount
 }
 
 // SearchValues are the values the search tables hold of one row, by field:
 // each text as its column holds it, a number written in its shortest exact
 // form. A field the row has no value for is absent; a field with several
-// values lists them in byte order.
+// values lists them in the order the file wrote them, an empty value between
+// two others as "" so each keeps its place, and a person's name whole, its
+// component groups joined by "=" (PS3.5 6.2.1.2).
 type SearchValues map[string][]string
 
 // FacetCount is one value of a facet and how many rows have it.
 type FacetCount struct {
 	// Value is the value as written in the search table: a number or a
-	// date in the form of its column.
+	// date in the form of its column; NoValue for the rows without one.
 	Value string
 	// Count is how many rows have it.
 	Count int64
+}
+
+// NoValue is the value a facet counts the rows without a value of its field
+// under, whatever the field's kind: an attribute the row's file does not
+// hold, a catalog field left empty, or a multi-valued attribute with no
+// value. So a facet's counts add up to the rows that match, a row with
+// several values of a multi-valued field counting once under each.
+const NoValue = ""
+
+// WithNoValue returns a facet's values, the most frequent first, with the
+// rows without a value (missing of them, none when 0) as one more value,
+// NoValue, in its place by its count (before the values of the same count),
+// at most MaxFacetValues in all.
+func WithNoValue(facet []FacetCount, missing int64) []FacetCount {
+	if missing <= 0 {
+		return facet
+	}
+	i := 0
+	for i < len(facet) && facet[i].Count > missing {
+		i++
+	}
+	out := make([]FacetCount, 0, len(facet)+1)
+	out = append(out, facet[:i]...)
+	out = append(out, FacetCount{Value: NoValue, Count: missing})
+	out = append(out, facet[i:]...)
+	if len(out) > MaxFacetValues {
+		out = out[:MaxFacetValues]
+	}
+	return out
 }
 
 // SearchAttributeState says whether the search tables' column of an

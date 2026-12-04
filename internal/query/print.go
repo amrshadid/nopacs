@@ -162,7 +162,7 @@ func ValueString(v Value) string {
 	case KindTime:
 		return timeString(v.Text)
 	case KindDateTime:
-		if len(v.Text) == 14 {
+		if len(v.Text) >= 14 {
 			return dateString(v.Text[:8]) + "T" + timeString(v.Text[8:])
 		}
 	case KindRelative:
@@ -182,12 +182,17 @@ func dateString(s string) string {
 	return s[:4] + "-" + s[4:6] + "-" + s[6:]
 }
 
-// timeString writes HHMMSS as HH:MM:SS.
+// timeString writes HHMMSS as HH:MM:SS, and HHMMSS.F as HH:MM:SS.F.
 func timeString(s string) string {
-	if len(s) != 6 {
+	whole, f := splitFraction(s)
+	if len(whole) != 6 {
 		return s
 	}
-	return s[:2] + ":" + s[2:4] + ":" + s[4:]
+	out := whole[:2] + ":" + whole[2:4] + ":" + whole[4:]
+	if f != "" {
+		out += "." + f
+	}
+	return out
 }
 
 // quote writes s as a string Parse reads: in double quotes, with `"` and

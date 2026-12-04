@@ -27,8 +27,8 @@ func TestLikeOnExactTextKeepsSpacesAtTheEnds(t *testing.T) {
 	defer func() { _ = db.Close() }()
 	db.SetMaxOpenConns(1)
 	for _, s := range []string{`CREATE TABLE patients (id INTEGER PRIMARY KEY, label TEXT, folded TEXT)`,
-		`CREATE TABLE studies (id INTEGER PRIMARY KEY, patient_id INTEGER, study_date TEXT, receiver TEXT, calling_ae TEXT, called_ae TEXT, study_uid TEXT)`,
-		`CREATE TABLE series (id INTEGER PRIMARY KEY, study_id INTEGER, series_uid TEXT)`, search.DDL(search.SQLite)} {
+		`CREATE TABLE studies (id INTEGER PRIMARY KEY, patient_id INTEGER, study_date TEXT, receiver TEXT, calling_ae TEXT, called_ae TEXT, study_uid TEXT, label TEXT, folded TEXT)`,
+		`CREATE TABLE series (id INTEGER PRIMARY KEY, study_id INTEGER, series_uid TEXT, label TEXT, folded TEXT)`, search.DDL(search.SQLite)} {
 		if _, err := db.Exec(s); err != nil {
 			t.Fatal(err)
 		}

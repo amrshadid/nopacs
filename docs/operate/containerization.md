@@ -1,4 +1,4 @@
-# Running NoPACs in a container
+# Containerization: running NoPACs in a container
 
 [Documentation index](../README.md) · [Running NoPACs](running.md) · [Install](../start/install.md) · [Is the server up](health.md) · [Backup](backup.md) · [Upgrading](upgrading.md)
 
@@ -7,6 +7,14 @@ programs, `nopacs-server` (the server) and `nopacs` (the command line), and
 nothing else: no shell, no package manager. Everything in [Running
 NoPACs](running.md) applies; this page is how to do those steps when the server
 is in a container.
+
+The image is a plain OCI image, so any runtime that runs one can run it:
+Docker, Podman, or an orchestrator such as Kubernetes. The commands on this
+page are Docker's and Docker Compose's, the ones it was tried with. The same
+needs hold on Kubernetes (one volume for `/var/lib/nopacs` that only one copy of
+the server writes to, the key file kept apart, a Secret for the TLS files, a
+Service for the API and each DICOM port), but no Kubernetes manifest is given
+here yet: one is added when it has been run on a cluster.
 
 The image is `ghcr.io/amrshadid/nopacs`, for `linux/amd64` and `linux/arm64`. It
 is built from `Dockerfile` in the repository (`make image` builds it from a
@@ -89,7 +97,7 @@ What the options are for:
 | `--read-only`, `--cap-drop ALL`, `--security-opt no-new-privileges` | The server writes only to its volumes, needs no privilege, and cannot gain any. |
 | `--stop-timeout 150` | A stop signal gives the work back: receivers and senders finish what they are on, within 90 seconds, after the 15 seconds requests in flight may run. Docker kills after 10 seconds unless told otherwise. |
 | `--ulimit nofile=65536:65536` | Each SQLite tenant holds about 9 files open while it is served (at most 11); the default limit of many hosts is lower than a server with many tenants needs. |
-| `-v ...:/etc/nopacs:ro` | The TLS files; the user in the container must be able to read the key (`chmod 644`, or the group). |
+| `-v ...:/etc/nopacs:ro` | The TLS files; the user in the container must be able to read the key (`chmod 644`, or the group). On a Mac, Docker runs in a virtual machine that sees only the folders it shares (colima and Docker Desktop share your home folder by default): a folder outside them is mounted empty, and the server stops with "the TLS certificate and key do not load". |
 
 The health check is built in: `nopacs health` runs inside the container, asks the
 server's health service on its local socket and sends no key. `docker ps` shows

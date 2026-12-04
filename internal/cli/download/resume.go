@@ -71,7 +71,7 @@ func (l *lane) resumePart(ctx context.Context, o *partial) error {
 		l.giveUp(o)
 		return nil
 	}
-	file, err := os.OpenFile(part, flags, 0o600) // #nosec G304 -- validated labels under --to
+	file, err := os.OpenFile(part, flags, 0o600) // #nosec G304 -- validated labels under --out
 	if err != nil {
 		return fault.Wrap(fault.Internal, err, "cannot write "+part+": "+err.Error())
 	}
@@ -121,7 +121,7 @@ func (l *lane) giveUp(o *partial) {
 
 // hashFile feeds a file to h and returns its length.
 func hashFile(path string, h io.Writer) (int64, error) {
-	f, err := os.Open(path) // #nosec G304 -- validated labels under --to
+	f, err := os.Open(path) // #nosec G304 -- validated labels under --out
 	if err != nil {
 		return 0, err
 	}

@@ -96,6 +96,29 @@ func TestCompileOperators(t *testing.T) {
 			pg:   `(t0.series_description_folded LIKE $1 ESCAPE '\' AND t0.series_description LIKE $2 ESCAPE '\')`,
 			lite: `(t0.rowid IN (SELECT rowid FROM series_search_description_fts WHERE series_description_folded GLOB ?) AND t0.series_description GLOB ?)`,
 			args: []any{`%mpr%ge`, `%MPR_GE`}, liteArgs: []any{`*mpr*ge`, `*MPR?GE`}},
+		// A pattern that starts with a literal and holds a "?" is found by the
+		// btree's range of that literal and kept by the pattern, with no
+		// trigram structure: Modality has none.
+		{cond: `Modality like "M?"`,
+			pg:   `(t0.modality LIKE $1 ESCAPE '\' AND t0.modality LIKE $2 ESCAPE '\')`,
+			lite: `((t0.modality >= ? AND t0.modality < ?) AND t0.modality GLOB ?)`,
+			args: []any{`M%`, `M_`}, liteArgs: []any{`M`, `N`, `M?`}},
+		{cond: `Modality nocase like "M?*"`,
+			pg:   `(t0.modality_folded LIKE $1 ESCAPE '\' AND t0.modality_folded LIKE $2 ESCAPE '\')`,
+			lite: `((t0.modality_folded >= ? AND t0.modality_folded < ?) AND t0.modality_folded GLOB ?)`,
+			args: []any{`m%`, `m_%`}, liteArgs: []any{`m`, `n`, `m?*`}},
+		{cond: `ImageType like "OR?GINAL"`,
+			pg:   `t0.series_id IN (SELECT t0v.series_id FROM series_search_image_type t0v WHERE (t0v.image_type LIKE $1 ESCAPE '\' AND t0v.image_type LIKE $2 ESCAPE '\'))`,
+			lite: `t0.series_id IN (SELECT t0v.series_id FROM series_search_image_type t0v WHERE ((t0v.image_type >= ? AND t0v.image_type < ?) AND t0v.image_type GLOB ?))`,
+			args: []any{`OR%`, `OR_GINAL`}, liteArgs: []any{`OR`, `OS`, `OR?GINAL`}},
+		// On a column with a trigram index too, a pattern without three
+		// characters in a row the index can use is served by its start.
+		{cond: `SeriesDescription like "T?"`,
+			pg:   `(t0.series_description LIKE $1 ESCAPE '\' AND t0.series_description LIKE $2 ESCAPE '\')`,
+			lite: `((t0.series_description >= ? AND t0.series_description < ?) AND t0.series_description GLOB ?)`,
+			args: []any{`T%`, `T_`}, liteArgs: []any{`T`, `U`, `T?`}},
+		{cond: `StudyTime == 10:15:00.250`, level: LevelStudy, pg: `t0.study_time = $1`, lite: `t0.study_time = ?`, args: []any{"101500.25"}},
+		{cond: `AcquisitionDateTime < 2024-01-31T10:00:00.5`, pg: `t0.acquisition_datetime < $1`, lite: `t0.acquisition_datetime < ?`, args: []any{"20240131100000.5"}},
 		{cond: `SeriesDescription contains "MPRAGE"`, pg: `t0.series_description_folded LIKE $1 ESCAPE '\'`,
 			lite: `(t0.rowid IN (SELECT rowid FROM series_search_description_fts WHERE series_search_description_fts MATCH ?) AND instr(t0.series_description_folded, ?) > 0)`,
 			args: []any{`%mprage%`}, liteArgs: []any{`"mprage"`, "mprage"}},
@@ -203,6 +226,8 @@ func TestCompileServedRule(t *testing.T) {
 		`ImageType absent`:                              "ImageType",
 		`SeriesDescription contains "a-b-c"`:            "SeriesDescription",
 		`SeriesDescription like "*a-b*c-d*"`:            "SeriesDescription",
+		`Modality like "?R"`:                            "Modality",
+		`Manufacturer like "G?"`:                        "Manufacturer",
 		`ProtocolName words "t1w s-g"`:                  "ProtocolName",
 	}
 	for cond, field := range refused {
@@ -224,6 +249,9 @@ func TestCompileServedRule(t *testing.T) {
 		`Modality == "MR" and not SeriesDescription contains "loc"`,
 		`ImageType absent and Modality == "MR"`,
 		`SeriesDescription contains "a-bcd"`,
+		`Modality like "MR?"`,
+		`Modality nocase like "m?*"`,
+		`has patient (patient.label like "pat-?")`,
 	} {
 		if _, err := c.Compile(mustParse(t, cond), LevelSeries); err != nil {
 			t.Errorf("%q was refused: %v", cond, err)

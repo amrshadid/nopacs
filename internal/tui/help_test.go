@@ -272,3 +272,23 @@ func TestHelpAnyOtherKeyCloses(t *testing.T) {
 		r.expect("Tenants")
 	}
 }
+
+// TestHelpPagesNameNoLetterThatDoesNothing guards the help pages against a
+// letter a person cannot use: an entry about a screen opened from this one is
+// drawn as it is written, so one that begins with a letter outside the shared
+// add, change, remove, test and undo would tell a person to press a key the
+// program ignores, since every other action is reached by the arrows and
+// enter by its words.
+func TestHelpPagesNameNoLetterThatDoesNothing(t *testing.T) {
+	for topic, page := range helpPages {
+		for _, k := range page.keys {
+			lead, _, opened := strings.Cut(k.key, " (")
+			if !opened || len([]rune(lead)) != 1 {
+				continue
+			}
+			if !sharedLetters[lead] {
+				t.Errorf("the help page of %s shows %q: the letter %q does nothing; name the action by its words", topic, k.key, lead)
+			}
+		}
+	}
+}

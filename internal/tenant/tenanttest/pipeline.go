@@ -136,6 +136,9 @@ func runPipeline(t *testing.T, open OpenPipeline) {
 		{"SearchPagesHoldWhileArchiving", testSearchPagesHoldWhileArchiving},
 		{"SearchStudyScope", testSearchStudyScope},
 		{"SearchTextWithNUL", testSearchTextWithNUL},
+		{"SearchValuesInOrder", testSearchValuesInOrder},
+		{"SearchFractionsAndPatterns", testSearchFractionsAndPatterns},
+		{"SearchFacetNoValue", testSearchFacetNoValue},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

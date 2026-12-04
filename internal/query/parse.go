@@ -31,7 +31,7 @@ import (
 //	         | "prefix" | "like" | "contains" | "words" | "matches"
 //	value    = string | number | date | time | datetime | relative
 //	string   = '"' text '"'                ; escapes \" and \\ only
-//	date     = 2024-01-31 ; time = 10:30 or 10:30:15 ; datetime = 2024-01-31T10:30:15
+//	date     = 2024-01-31 ; time = 10:30, 10:30:15 or 10:30:15.25 ; datetime = 2024-01-31T10:30:15
 //	relative = "-" count ( "d" | "w" | "m" | "y" ) | "today"
 //
 // "=" compares text folded (Fold), "==" exactly; "nocase" folds the other

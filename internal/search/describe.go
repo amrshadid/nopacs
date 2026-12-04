@@ -84,6 +84,8 @@ var catalogFields = []Description{
 	{Field: "calling_ae", Kind: KindText, Level: "study", Text: "The application entity title of the sender of the study's files.", Example: "MR_SCANNER_1"},
 	{Field: "called_ae", Kind: KindText, Level: "study", Text: "The application entity title the files were sent to.", Example: "NOPACS"},
 	{Field: "patient.label", Kind: KindText, Level: "patient", Text: "The patient's label in the archive.", Example: "pat-0042"},
+	{Field: "study.label", Kind: KindText, Level: "study", Text: "The study's label in the archive.", Example: "stu-0007"},
+	{Field: "series.label", Kind: KindText, Level: "series", Text: "The series' label in the archive.", Example: "ser-0003"},
 	{Field: "study.study_uid", Kind: KindText, Level: "study", Text: "The study's Study Instance UID, as archived.", Example: "1.2.826.0.1.3680043.8.498.1"},
 	{Field: "series.series_uid", Kind: KindText, Level: "series", Text: "The series' Series Instance UID, as archived.", Example: "1.2.826.0.1.3680043.8.498.2"},
 }

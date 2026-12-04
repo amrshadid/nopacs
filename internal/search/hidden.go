@@ -39,8 +39,9 @@ func DeleteHiddenValuesSQL() []string {
 }
 
 // InsertHiddenValueSQL returns the statement that writes one row of a hidden
-// values table, taking the correction's id, the series', the value and its
-// folded form.
+// values table, taking the correction's id, then the values InsertArgs
+// gives.
 func InsertHiddenValueSQL(v Value) string {
-	return "INSERT INTO " + HiddenPrefix + v.Table + " (correction_id, series_id, " + v.Column + ", " + v.Folded + ") VALUES (?, ?, ?, ?)"
+	return "INSERT INTO " + HiddenPrefix + v.Table + " (correction_id, series_id, " + PlaceColumn + ", " + GroupColumn + ", " + v.Column + ", " +
+		v.Folded + ") VALUES (?, ?, ?, ?, ?, ?)"
 }

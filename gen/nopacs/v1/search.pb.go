@@ -401,7 +401,9 @@ type FacetValue struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The value as the search table holds it: a number as a decimal, a date as
 	// YYYYMMDD. It is read from archived files, so it is redacted wherever
-	// the server logs.
+	// the server logs. The empty value counts the rows that have no value
+	// of the field. A person's name written in several forms (alphabetic,
+	// ideographic, phonetic) counts under each form.
 	Value string `protobuf:"bytes,1,opt,name=value,proto3" json:"value,omitempty"`
 	// How many rows have it.
 	Count         int64 `protobuf:"varint,2,opt,name=count,proto3" json:"count,omitempty"`

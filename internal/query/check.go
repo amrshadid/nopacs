@@ -266,11 +266,11 @@ func checkValue(v Value) error {
 			return invalid("a date is a day of the calendar")
 		}
 	case KindTime:
-		if _, err := time.Parse("150405", v.Text); err != nil || len(v.Text) != 6 {
+		if !clockText(v.Text, "150405") {
 			return invalid("a time is a time of day")
 		}
 	case KindDateTime:
-		if _, err := time.Parse("20060102150405", v.Text); err != nil || len(v.Text) != 14 {
+		if !clockText(v.Text, "20060102150405") {
 			return invalid("a date and time is a day and a time of day")
 		}
 	case KindRelative:
@@ -284,6 +284,18 @@ func checkValue(v Value) error {
 		return invalid("only text, dates and times have text")
 	}
 	return nil
+}
+
+// clockText reports whether s is a time or date and time as a value holds
+// it: digits of layout's length that read by layout, then nothing or the
+// fraction of a second a column keeps (fraction: "." and one to MaxFraction
+// digits, the last not zero).
+func clockText(s, layout string) bool {
+	whole, f := splitFraction(s)
+	if _, err := time.Parse(layout, whole); err != nil || len(whole) != len(layout) {
+		return false
+	}
+	return f == "" && !strings.Contains(s, ".") || "."+f == fraction(f)
 }
 
 // hasControl reports whether s holds a control character, which a value

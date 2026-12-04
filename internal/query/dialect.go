@@ -76,8 +76,9 @@ func (postgresDialect) TrigramServes(text string) bool {
 // itself: FTS5 folds case by its own table (Unicode's simple case folding)
 // at index and query time, which may join two characters Fold keeps apart,
 // and the recheck keeps the answer the one routing gives. A pattern on a
-// folded column goes through the same table's GLOB, which the trigram
-// tokenizer serves and checks on the text it reads.
+// folded column that names its trigram table goes through that table's
+// GLOB, which the trigram tokenizer serves and checks on the text it reads;
+// one that names none is a GLOB that rechecks rows a prefix found.
 type sqliteDialect struct{}
 
 // Placeholder returns "?".
@@ -89,7 +90,7 @@ func (sqliteDialect) TextMatch(m TextMatch, bind func(any) string) string {
 	case m.Op == OpContains:
 		return "(" + m.Row + " IN (SELECT rowid FROM " + m.Trigram + " WHERE " + m.Trigram + " MATCH " +
 			bind(`"`+strings.ReplaceAll(m.Text, `"`, `""`)+`"`) + ") AND instr(" + m.Column + ", " + bind(m.Text) + ") > 0)"
-	case m.Op == OpLike && m.Folded:
+	case m.Op == OpLike && m.Folded && m.Trigram != "":
 		return m.Row + " IN (SELECT rowid FROM " + m.Trigram + " WHERE " + m.Name + " GLOB " + bind(globPattern(m.Text)) + ")"
 	case m.Op == OpPrefix:
 		lo, hi, bounded := PrefixRange(m.Text)

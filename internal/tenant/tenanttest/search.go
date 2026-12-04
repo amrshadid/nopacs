@@ -537,13 +537,14 @@ func testSearchCountsAndFacets(e *penv) {
 	}
 	got, err = facet("ImageType", "", 1000)
 	e.ok("a facet of ImageType", err)
-	if want := []tenant.FacetCount{fc("PRIMARY", 4), fc("ORIGINAL", 3), fc("AXIAL", 2), fc("DERIVED", 2), fc("LOCALIZER", 1), fc("SECONDARY", 1)}; !slices.Equal(got, want) {
+	if want := []tenant.FacetCount{fc(tenant.NoValue, 5), fc("PRIMARY", 4), fc("ORIGINAL", 3), fc("AXIAL", 2), fc("DERIVED", 2), fc("LOCALIZER", 1),
+		fc("SECONDARY", 1)}; !slices.Equal(got, want) {
 		e.Errorf("the facet of ImageType is %v, want %v", got, want)
 	}
 	got, err = facet("SliceThickness", `Modality == "MR"`, 1000)
 	e.ok("a facet of SliceThickness", err)
-	if len(got) != 4 {
-		e.Errorf("the facet of SliceThickness over the MR series is %v, want 4 values", got)
+	if len(got) != 5 || got[0] != fc(tenant.NoValue, 3) {
+		e.Errorf("the facet of SliceThickness over the MR series is %v, want 4 values and the 3 series without one", got)
 	}
 	_, err = facet("Modality", "", 5)
 	e.wantKind("a facet of more rows than the bound", err, fault.Precondition)
@@ -620,8 +621,9 @@ func testSearchHidesOriginals(e *penv) {
 		e.ok("ParseField", err)
 		r, err = e.p.Search(e.ctx, tenant.SearchQuery{Level: query.LevelSeries, Facet: &f, Hide: true, CountRows: 100, Page: master.Page{Limit: 1}, Now: T0})
 		e.ok("a facet of "+field+" hiding originals", err)
-		if len(r.Facet) != 1 || r.Facet[0].Count != 1 {
-			e.Errorf("the facet of %s hiding originals is %v, want one value held by the one series archived de-identified", field, r.Facet)
+		if len(r.Facet) != 2 || r.Facet[0] != fc(tenant.NoValue, 2) || r.Facet[1].Count != 1 {
+			e.Errorf("the facet of %s hiding originals is %v, want one value held by the one series archived de-identified and the 2 others without one",
+				field, r.Facet)
 		}
 	}
 	r, err = e.p.Search(e.ctx, tenant.SearchQuery{Level: query.LevelSeries, Fields: []string{"PatientID", "PatientName"}, Hide: true, Page: master.Page{Limit: 10}, Now: T0})

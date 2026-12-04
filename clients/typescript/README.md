@@ -191,3 +191,17 @@ tests also send a small public CT study (from `internal/receive/testdata`) with
 dcmtk's `storescu`, found through `NOPACS_DCMTK` or the `PATH`, and skip when it
 is missing; no other DICOM data is used. `npm run build` writes the compiled package to `dist/`, which is
 not checked in.
+
+The examples in `examples/` import the client from `src/`, so they are compiled
+with it before they run:
+
+```sh
+cd clients/typescript
+npm ci --ignore-scripts
+npx tsc -p tsconfig.json --noEmit false --declaration false --outDir dist/run
+NOPACS_URL=http://127.0.0.1:8443 node dist/run/examples/health.js
+NOPACS_URL=http://127.0.0.1:8443 NOPACS_KEY=nopacs_... node dist/run/examples/follow-job.js lab1 pacs pat-0017
+```
+
+Each example's first comment says what it reads from the environment and what
+its exit status means.

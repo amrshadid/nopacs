@@ -184,7 +184,13 @@ func Registry() *query.Registry {
 			{Field: "study.receiver", Level: query.LevelStudy, Type: query.TypeText, Exact: "receiver", Index: query.IndexExact, EmptyAbsent: true},
 			{Field: "calling_ae", Level: query.LevelStudy, Type: query.TypeText, Exact: "calling_ae", Index: query.IndexExact, EmptyAbsent: true},
 			{Field: "called_ae", Level: query.LevelStudy, Type: query.TypeText, Exact: "called_ae", Index: query.IndexExact, EmptyAbsent: true},
-			{Field: "patient.label", Level: query.LevelPatient, Type: query.TypeText, Exact: "label", Folded: "folded", Index: query.IndexFolded},
+			// A label is ASCII and its folded form its letters in lower
+			// case (label.Fold), which is what query.Fold makes of it, so
+			// the catalog's folded column serves a folded comparison. Each
+			// column has an index of its own (DDL).
+			{Field: "patient.label", Level: query.LevelPatient, Type: query.TypeText, Exact: "label", Folded: "folded", Index: query.IndexExact | query.IndexFolded},
+			{Field: "study.label", Level: query.LevelStudy, Type: query.TypeText, Exact: "label", Folded: "folded", Index: query.IndexExact | query.IndexFolded},
+			{Field: "series.label", Level: query.LevelSeries, Type: query.TypeText, Exact: "label", Folded: "label_folded", Index: query.IndexExact | query.IndexFolded},
 			// The unique keys of a study and a series (PS3.4 C.6.2.1.2,
 			// C.6.1.1.4), each a column the catalog holds unique, so a
 			// Query/Retrieve identifier's UIDs are matched by the index of

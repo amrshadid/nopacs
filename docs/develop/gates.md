@@ -26,7 +26,7 @@ and `go test -race` over every package (whose scale tests skip unless
 | `make test-scale` | the tenant registry at 1,000 tenants (`TestScaleThousandTenants`), the drivers' tests at scale and the pipeline model under every seed, without the race detector, which that test skips; its time to ready, memory and open files are in the log |
 | `make build` | static binaries for linux/amd64, linux/386, linux/arm64, darwin/arm64 and windows/amd64, in `bin/` |
 | `make size` | the size of each binary `make build` left, as a table |
-| `make image` | the server's container image for this machine's architecture from the root `Dockerfile`, tagged `nopacs:dev` (`IMAGE=name:tag` to change it), with the version and commit stamped ([running in a container](../operate/docker.md)) |
+| `make image` | the server's container image for this machine's architecture from the root `Dockerfile`, tagged `nopacs:dev` (`IMAGE=name:tag` to change it), with the version and commit stamped ([running in a container](../operate/containerization.md)) |
 | `make proto-lint` | `buf lint` on the API contract in `api/proto` |
 | `make proto-breaking` | `buf breaking` against the commit where `HEAD` and `PROTO_BASE` (default `origin/develop`) meet; skipped, saying so, when that commit has no proto files; a package renamed in `api/renamed.txt` is read under its new name |
 | `make proto-check` | regenerates the Go code and fails if it differs from the committed `gen/` |

@@ -215,6 +215,9 @@ data set cannot be read, or it is longer than 1 MiB; the output says which.`,
 				if err := output.Details(w, a.style(), a.quarantineDetails(res.GetFile())); err != nil {
 					return err
 				}
+				if err := writeNext(w, a.style(), args[0], res.GetFile()); err != nil {
+					return err
+				}
 				if !header {
 					return nil
 				}

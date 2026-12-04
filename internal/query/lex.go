@@ -188,8 +188,9 @@ func (l *lexer) matchAt(i int, pattern string) bool {
 	return true
 }
 
-// literal reads a number, date (2024-01-31), time (10:30 or 10:30:15),
-// date-time (2024-01-31T10:30:15) or relative date (-30d) at l.pos.
+// literal reads a number, date (2024-01-31), time (10:30, 10:30:15 or
+// 10:30:15.25), date-time (2024-01-31T10:30:15, with a fraction too) or
+// relative date (-30d) at l.pos.
 func (l *lexer) literal() (Value, error) {
 	start := l.pos
 	var v Value
@@ -263,7 +264,11 @@ func (l *lexer) relativeAt(i int) bool {
 	return false
 }
 
-// clock reads HH:MM or HH:MM:SS at l.pos and returns it as HHMMSS.
+// clock reads HH:MM, HH:MM:SS or HH:MM:SS.F (one to MaxFraction digits of a
+// second, as TM writes them, PS3.5 6.2) at l.pos and returns it as a column
+// holds a time: HHMMSS, and the fraction without the zeros at its end. More
+// digits of a fraction are left where they are, so the value runs into a
+// digit and is refused.
 func (l *lexer) clock() (string, bool) {
 	i := l.pos
 	if !l.matchAt(i, "dd:dd") {
@@ -271,11 +276,15 @@ func (l *lexer) clock() (string, bool) {
 	}
 	t := l.src[i:i+2] + l.src[i+3:i+5]
 	l.pos += 5
-	if l.matchAt(l.pos, ":dd") {
-		t += l.src[l.pos+1 : l.pos+3]
-		l.pos += 3
-	} else {
-		t += "00"
+	if !l.matchAt(l.pos, ":dd") {
+		return t + "00", true
+	}
+	t += l.src[l.pos+1 : l.pos+3]
+	l.pos += 3
+	if l.pos+1 < len(l.src) && l.src[l.pos] == '.' && isDigit(l.src[l.pos+1]) {
+		n := min(l.digitsAt(l.pos+1), MaxFraction)
+		t += fraction(l.src[l.pos+1 : l.pos+1+n])
+		l.pos += 1 + n
 	}
 	return t, true
 }

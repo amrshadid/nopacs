@@ -7,7 +7,8 @@ import "strings"
 // ColumnValue returns an attribute's value as a column of type t holds it,
 // by the same reading routing compares with: a number parsed as a decimal,
 // a date as YYYYMMDD (PS3.5 6.2, DA, and the date of a DT), a time as
-// HHMMSS and a date-time as YYYYMMDDHHMMSS, text as it is. A search writer
+// HHMMSS and a date-time as YYYYMMDDHHMMSS (each with its fraction of a
+// second, normalTime), text as it is. A search writer
 // keeps what this returns, so a search compares what routing compares. ok
 // is false for a value that is not of the type (a malformed DS, a date that
 // is not eight digits): such a value matches nothing in routing and is held

@@ -2853,39 +2853,51 @@ CREATE INDEX series_search_study_id ON series_search (study_id);
 CREATE INDEX series_search_study_id_folded ON series_search (study_id_folded);
 CREATE INDEX series_search_study_time ON series_search (study_time);
 
+-- A values table keeps each value's place among the attribute's values and, for a
+-- person's name, the component group the row holds (0 alphabetic, 1 ideographic,
+-- 2 phonetic), so a reader gets the values back in the order the file wrote them and
+-- each name whole.
 CREATE TABLE series_search_image_type (
     series_id bigint NOT NULL,
+    place bigint NOT NULL,
+    name_group bigint NOT NULL,
     image_type text COLLATE "C",
     image_type_folded text COLLATE "C"
 );
-CREATE INDEX series_search_image_type_by_series ON series_search_image_type (series_id);
+CREATE INDEX series_search_image_type_by_series ON series_search_image_type (series_id, place, name_group);
 CREATE INDEX series_search_image_type_by_value ON series_search_image_type (image_type);
 CREATE INDEX series_search_image_type_by_folded ON series_search_image_type (image_type_folded);
 
 CREATE TABLE series_search_scanning_sequence (
     series_id bigint NOT NULL,
+    place bigint NOT NULL,
+    name_group bigint NOT NULL,
     scanning_sequence text COLLATE "C",
     scanning_sequence_folded text COLLATE "C"
 );
-CREATE INDEX series_search_scanning_sequence_by_series ON series_search_scanning_sequence (series_id);
+CREATE INDEX series_search_scanning_sequence_by_series ON series_search_scanning_sequence (series_id, place, name_group);
 CREATE INDEX series_search_scanning_sequence_by_value ON series_search_scanning_sequence (scanning_sequence);
 CREATE INDEX series_search_scanning_sequence_by_folded ON series_search_scanning_sequence (scanning_sequence_folded);
 
 CREATE TABLE series_search_operators_name (
     series_id bigint NOT NULL,
+    place bigint NOT NULL,
+    name_group bigint NOT NULL,
     operators_name text COLLATE "C",
     operators_name_folded text COLLATE "C"
 );
-CREATE INDEX series_search_operators_name_by_series ON series_search_operators_name (series_id);
+CREATE INDEX series_search_operators_name_by_series ON series_search_operators_name (series_id, place, name_group);
 CREATE INDEX series_search_operators_name_by_value ON series_search_operators_name (operators_name);
 CREATE INDEX series_search_operators_name_by_folded ON series_search_operators_name (operators_name_folded);
 
 CREATE TABLE series_search_patient_name (
     series_id bigint NOT NULL,
+    place bigint NOT NULL,
+    name_group bigint NOT NULL,
     patient_name text COLLATE "C",
     patient_name_folded text COLLATE "C"
 );
-CREATE INDEX series_search_patient_name_by_series ON series_search_patient_name (series_id);
+CREATE INDEX series_search_patient_name_by_series ON series_search_patient_name (series_id, place, name_group);
 CREATE INDEX series_search_patient_name_by_value ON series_search_patient_name (patient_name);
 CREATE INDEX series_search_patient_name_by_folded ON series_search_patient_name (patient_name_folded);
 
@@ -2904,11 +2916,21 @@ END $$;
 -- Both joins are on a primary key and a search that names neither column does not
 -- make them.
 CREATE VIEW series_search_view AS SELECT ss.series_id, s.study_id AS parent_study_id, se.patient_id AS parent_patient_id, s.series_uid AS series_uid,
+    s.label AS label, s.folded AS label_folded,
     ss.source_uid, ss.modality, ss.modality_folded, ss.series_description, ss.series_description_folded, ss.series_number, ss.protocol_name, ss.protocol_name_folded, ss.study_description, ss.study_description_folded, ss.body_part_examined, ss.body_part_examined_folded, ss.manufacturer, ss.manufacturer_folded, ss.manufacturer_model_name, ss.manufacturer_model_name_folded, ss.station_name, ss.station_name_folded, ss.sequence_name, ss.sequence_name_folded, ss.patient_sex, ss.patient_age, ss.magnetic_field_strength, ss.slice_thickness, ss.repetition_time, ss.echo_time, ss.flip_angle, ss.acquisition_date, ss.acquisition_date_time, ss.patient_id, ss.patient_id_folded, ss.accession_number, ss.accession_number_folded, ss.study_id, ss.study_id_folded, ss.study_time
     FROM series_search AS ss LEFT JOIN series AS s ON s.id = ss.series_id LEFT JOIN studies AS se ON se.id = s.study_id;
 
 CREATE INDEX studies_by_calling_ae ON studies (calling_ae, id);
 CREATE INDEX studies_by_called_ae ON studies (called_ae, id);
+
+-- A label is searched exactly, folded, by a prefix or by a pattern that starts with a
+-- literal, at any level: the catalog's own label indexes begin with the parent's label,
+-- so each level's label and folded label have one of their own.
+CREATE INDEX patients_by_exact_label ON patients (label);
+CREATE INDEX studies_by_exact_label ON studies (label);
+CREATE INDEX studies_by_folded_label ON studies (folded);
+CREATE INDEX series_by_exact_label ON series (label);
+CREATE INDEX series_by_folded_label ON series (folded);
 
 CREATE TABLE hidden_series_search (
     correction_id text COLLATE "C" NOT NULL,
@@ -2954,6 +2976,8 @@ CREATE INDEX hidden_series_search_by_correction ON hidden_series_search (correct
 CREATE TABLE hidden_series_search_image_type (
     correction_id text COLLATE "C" NOT NULL,
     series_id bigint NOT NULL,
+    place bigint NOT NULL,
+    name_group bigint NOT NULL,
     image_type text COLLATE "C",
     image_type_folded text COLLATE "C"
 );
@@ -2961,6 +2985,8 @@ CREATE INDEX hidden_series_search_image_type_by_correction ON hidden_series_sear
 CREATE TABLE hidden_series_search_scanning_sequence (
     correction_id text COLLATE "C" NOT NULL,
     series_id bigint NOT NULL,
+    place bigint NOT NULL,
+    name_group bigint NOT NULL,
     scanning_sequence text COLLATE "C",
     scanning_sequence_folded text COLLATE "C"
 );
@@ -2968,6 +2994,8 @@ CREATE INDEX hidden_series_search_scanning_sequence_by_correction ON hidden_seri
 CREATE TABLE hidden_series_search_operators_name (
     correction_id text COLLATE "C" NOT NULL,
     series_id bigint NOT NULL,
+    place bigint NOT NULL,
+    name_group bigint NOT NULL,
     operators_name text COLLATE "C",
     operators_name_folded text COLLATE "C"
 );
@@ -2975,6 +3003,8 @@ CREATE INDEX hidden_series_search_operators_name_by_correction ON hidden_series_
 CREATE TABLE hidden_series_search_patient_name (
     correction_id text COLLATE "C" NOT NULL,
     series_id bigint NOT NULL,
+    place bigint NOT NULL,
+    name_group bigint NOT NULL,
     patient_name text COLLATE "C",
     patient_name_folded text COLLATE "C"
 );

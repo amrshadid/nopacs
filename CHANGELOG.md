@@ -50,7 +50,7 @@ series, keeps it whole, and serves it through an API with keys.
   linux/arm64, on a base with no shell, run as a user that is not root, with a
   health check, OCI labels, a signed build provenance and a software bill of
   materials), built by a release workflow and published to ghcr.io; [Running
-  NoPACs in a container](docs/operate/docker.md) has the steps, a Compose file
+  NoPACs in a container](docs/operate/containerization.md) has the steps, a Compose file
   with Postgres, upgrading and backup. The image runs with a read-only root
   file system and needs no `/tmp`; SQLite keeps its temporary data in memory.
 
@@ -403,7 +403,14 @@ series, keeps it whole, and serves it through an API with keys.
   query compiling past 64 KiB of SQL or 999 values is refused; counts stop at
   `search.facet-rows` and say "at least", and facets are refused above it; a
   masked key never sees a row archived as received, and a patient's totals
-  count only the studies it may see. A new attribute is filled
+  count only the studies it may see. `patient.label`, `study.label` and
+  `series.label` compare exactly, without case, by prefix and by pattern, at
+  their own level and inside `has`, each served by an index; a `like` pattern
+  that starts with a literal (`"MRC0?"`) is served by the field's exact or
+  folded index; times and date-times keep their fraction of a second
+  (`10:15:00.25` matches exactly); every facet counts the rows without a value
+  as one bucket (`(no value)` in the command's table), so a facet of a
+  single-valued field adds up to the rows that match. A new attribute is filled
   by a backfill job (`nopacs search backfill`) that resumes after a restart.
   Search names the patient's name, patient ID, accession number, study ID and
   study time of a series as the archive holds them after de-identification.
@@ -1449,7 +1456,11 @@ series, keeps it whole, and serves it through an API with keys.
   (1,000 a call) and gives a confirm token that decides exactly those, each
   file with its own audit entry. `nopacs quarantine release|reject --all` let
   the server decide, a thousand a call; the interactive program's quarantine
-  list decides only the filtered set it shows (`D`). A file the catalog
+  list decides only the filtered set it shows (its action "decide all shown"). `nopacs quarantine show`
+  ends with a `Next:` line that says what to do with a held file for its reason
+  and details (the exact command and what must change first), and never offers
+  a release that cannot work; the interactive program shows the same text on a
+  quarantined file's screen. A file the catalog
   refuses for good, or whose row the database refused, is held in quarantine
   as `record_refused` instead of failing its reception.
 - `nopacs patient show`, `nopacs study show` (catalog rows with their
@@ -1644,7 +1655,9 @@ series, keeps it whole, and serves it through an API with keys.
 - Bulk metadata export: `GET /tenants/<tenant>/export` and `nopacs search export
   <tenant> ['<condition>'] [--level series|study|patient] [--format csv|jsonl]
   [--fields ...] [--spreadsheet-safe] [--limit N] [--out FILE]` write the rows of a search
-  (labels, counts and the indexed header values of the level and above) as
+  (labels, counts and the indexed header values of the level and above, a
+  multi-valued attribute's values in the order the file wrote them and a
+  person's name whole with its component groups) as
   RFC 4180 CSV or JSON Lines, read in pages of 1,000 and streamed, the end
   proved by the trailers `Nopacs-Rows` and `Nopacs-Complete` (and a last JSON
   Lines line `{"_end": true, "rows": N}`), which the command checks before it
@@ -1727,7 +1740,10 @@ series, keeps it whole, and serves it through an API with keys.
   files that are whole and checked, replaced atomically, so a stopped download
   of thousands of series resumes with the same command and skips them without
   reading them again. `--layout bagit` writes a BagIt bag (RFC 8493) with a
-  SHA-256 manifest and tag manifest. The interactive program's download screen
+  SHA-256 manifest and tag manifest. A file that does not match what the archive
+  announced, or that the archive refuses as missing or damaged, is removed and
+  named while every other file of the set is still fetched and checked; the
+  command then exits 10 (data loss). The interactive program's download screen
   shows the same overall progress. References name a patient, study, series
   or one instance. `--exclude REF` (or a `!REF` line in `--refs-file`; `!` is never part of a
   label, so a label starting with `-` is a reference) takes a

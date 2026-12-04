@@ -45,9 +45,9 @@ type Dialect interface {
 type TextMatch struct {
 	// Op is OpPrefix (the text starts with Text, which is not empty),
 	// OpLike (Text is a pattern of "*" and "?" that is not a prefix; on a
-	// folded column a trigram index serves it, on an exact one it only
-	// rechecks rows the folded match found) or OpContains (the text holds
-	// Text; a trigram index serves it).
+	// folded column that names its Trigram structure that index serves it,
+	// otherwise it only rechecks rows another match found) or OpContains
+	// (the text holds Text; a trigram index serves it).
 	Op Op
 	// Column is the column compared, qualified by its table's alias.
 	Column string
@@ -318,12 +318,16 @@ func leafServed(l *Leaf, col Column, d Dialect) *NotServedError {
 			}
 			return nil
 		}
+		if likeServed(l, col, d) != likeNone {
+			return nil
+		}
 		if !has(IndexTrigram) {
+			if literalStart(text()) != "" {
+				return need(btreeName)
+			}
 			return need("a trigram index")
 		}
-		if !literalServes(Fold(l.Values[0].Text), d) {
-			return need("a pattern with three characters in a row, between its wildcards, the trigram index can use")
-		}
+		return need("a pattern with three characters in a row, between its wildcards, the trigram index can use, or one that starts with a literal")
 	case OpContains:
 		if !has(IndexTrigram) {
 			return need("a trigram index")
@@ -354,6 +358,49 @@ func likePrefix(p string) (string, bool) {
 		return "", false
 	}
 	return lit, true
+}
+
+// literalStart returns the literal a pattern starts with: its text before
+// the first wildcard, "" when it starts with one.
+func literalStart(p string) string {
+	if i := strings.IndexAny(p, "*?"); i >= 0 {
+		return p[:i]
+	}
+	return p
+}
+
+// likeWay is the index that finds the rows of a like that is not a prefix
+// (likePrefix), whose pattern then keeps those that match it.
+type likeWay int
+
+// The ways a like is served.
+const (
+	// likeNone is a like no index serves.
+	likeNone likeWay = iota
+	// likeTrigram is the folded column's trigram index, through a run of
+	// three characters between the pattern's wildcards.
+	likeTrigram
+	// likeStart is the btree's range of the literal the pattern starts
+	// with ("MRC0?" finds the rows that start with "MRC0"), the same index
+	// a prefix uses.
+	likeStart
+)
+
+// likeServed returns the way a like that is not a prefix is served on col:
+// the trigram index where it has one the pattern can use, else the btree its
+// comparison uses when the pattern starts with a literal.
+func likeServed(l *Leaf, col Column, d Dialect) likeWay {
+	if col.Index&IndexTrigram != 0 && literalServes(Fold(l.Values[0].Text), d) {
+		return likeTrigram
+	}
+	btree, text := IndexExact, l.Values[0].Text
+	if l.Fold {
+		btree, text = IndexFolded, Fold(text)
+	}
+	if col.Index&btree != 0 && literalStart(text) != "" {
+		return likeStart
+	}
+	return likeNone
 }
 
 // literalServes reports whether one run of a pattern's characters between
