@@ -1,0 +1,75 @@
+name: Bug report
+description: Something does not work as the documentation says
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Do not attach a real patient file, an identifier, or a screenshot of one.** Use synthetic files or files from a public corpus only.
+
+        **A security problem is not an issue.** Report it privately, as [SECURITY.md](https://github.com/amrshadid/nopacs/blob/develop/SECURITY.md) says.
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Before you send
+      options:
+        - label: This report contains no real patient data, and it is not a security problem.
+          required: true
+  - type: input
+    id: version
+    attributes:
+      label: NoPACs version
+      description: The output of `nopacs-server version`, or the commit if you built from source.
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: Linux amd64, macOS arm64, Windows
+    validations:
+      required: true
+  - type: dropdown
+    id: database
+    attributes:
+      label: Database driver
+      options:
+        - SQLite
+        - Postgres
+    validations:
+      required: true
+  - type: dropdown
+    id: storage
+    attributes:
+      label: Storage driver
+      options:
+        - Directory
+        - S3
+    validations:
+      required: true
+  - type: textarea
+    id: call
+    attributes:
+      label: The command or API call
+      description: The exact command, or the request, that shows the problem.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Remove every identifier, name and address that is not synthetic before you paste.
+      render: text
