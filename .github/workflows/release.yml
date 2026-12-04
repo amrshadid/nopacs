@@ -235,7 +235,7 @@ jobs:
           PRE: ${{ needs.decide.outputs.prerelease }}
           SHA: ${{ github.sha }}
         run: |
-          awk 'n==1 && /^## /{exit} /^## /{n++} n==1' CHANGELOG.md > notes.md
+          awk 'n==1 && /^## /{exit} /^## /{n++} n==1' CHANGELOG.md > notes.txt
           {
             echo
             echo "## Check and pull"
@@ -244,8 +244,8 @@ jobs:
             echo "sha256sum -c SHA256SUMS --ignore-missing   # shasum -a 256 -c on macOS"
             echo "docker pull ghcr.io/${GITHUB_REPOSITORY}:${VERSION}"
             echo '```'
-          } >> notes.md
+          } >> notes.txt
           flags=()
           [ "$PRE" = true ] && flags+=(--prerelease)
           gh release create "v$VERSION" bin/nopacs-* bin/SHA256SUMS \
-            --target "$SHA" --title "NoPACs v$VERSION" --notes-file notes.md "${flags[@]}"
+            --target "$SHA" --title "NoPACs v$VERSION" --notes-file notes.txt "${flags[@]}"

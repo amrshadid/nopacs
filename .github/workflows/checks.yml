@@ -96,8 +96,8 @@ jobs:
       - name: govulncheck
         run: make vuln
 
-      - name: go test -race
-        run: make test
+      # The race tests run in the race job, in shards: the whole tree takes
+      # longer than this job's limit on one runner.
 
       # The registry at 1,000 tenants, once per run, without the race
       # detector (the race and 32-bit steps skip it).
@@ -172,6 +172,38 @@ jobs:
   # serve links the SQLite driver, each of the five targets compiles
   # modernc.org/sqlite's translation of SQLite, which took the Linux job past
   # its 15 minutes when the builds were its last steps.
+  # go test -race over the whole tree, split by package into six shards that
+  # run side by side: on one runner it takes far longer than an hour. Each
+  # shard takes every sixth package of go list, so a package added later
+  # lands in a shard without a change here. The newest Go only; the older Go
+  # builds and vets in the Linux job.
+  race:
+    name: Race tests ${{ matrix.shard }}/6
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: ./.github/actions/setup-go
+        with:
+          go-version: '1.27'
+
+      - name: go test -race, this shard's packages
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          pkgs=$(go list ./... | awk -v k="$SHARD" 'NR % 6 == k % 6')
+          echo "$pkgs"
+          go test -race -count=1 -timeout 50m $pkgs
+
   builds:
     name: Builds - Go ${{ matrix.go }}
     runs-on: ubuntu-latest
@@ -529,7 +561,9 @@ jobs:
   windows:
     name: Windows - Go 1.27
     runs-on: windows-latest
-    timeout-minutes: 15
+    # The whole tree's tests without the race detector: about half an hour
+    # on a Windows runner.
+    timeout-minutes: 45
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -755,6 +789,7 @@ jobs:
     if: always()
     needs:
       - linux
+      - race
       - builds
       - postgres
       - server
