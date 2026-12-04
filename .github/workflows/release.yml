@@ -13,11 +13,17 @@ name: Release
 # released, so each merge publishes. A run whose tag exists anyway (started
 # again by hand) publishes nothing and says so.
 #
-# Started by hand (workflow_dispatch) on any branch, it builds the binaries and
-# the image and publishes nothing: that is how a change to this file is tried.
+# Started by hand (workflow_dispatch), or by a pull request that changes this
+# file, the Dockerfile or the Makefile, it builds the binaries and the image
+# and publishes nothing: that is how such a change is tried before main.
 on:
   push:
     branches: [main]
+  pull_request:
+    paths:
+      - '.github/workflows/release.yml'
+      - 'Dockerfile'
+      - 'Makefile'
   workflow_dispatch:
 
 permissions:
