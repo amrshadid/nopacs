@@ -362,6 +362,11 @@ def main(argv):
                        capture_output=True, text=True, timeout=60)
     said = (p.stdout + p.stderr).lower()
     check("a move to an unknown destination is A801", "0xa801" in said or "movedestinationunknown" in said, said[-300:])
+    # The refusal carries an Error Comment (0000,0902) beside the
+    # sub-operation counts; PS3.5 7.1 orders a command's elements by tag,
+    # and dcmtk warns when they are not.
+    check("the A801 response's command elements are in ascending tag order",
+          "not in ascending tag order" not in said, said[-300:])
 
     # C-GET by pynetdicom, a context for each stored class and syntax.
     problems += pynetdicom_get(spec, recs, check)

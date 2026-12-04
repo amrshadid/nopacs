@@ -3,11 +3,14 @@
 package worklist
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"log/slog"
 	"strings"
 
+	"github.com/amrshadid/go-dicom/config"
 	"github.com/amrshadid/go-dicom/dataelem"
 	"github.com/amrshadid/go-dicom/dataset"
 	"github.com/amrshadid/go-dicom/sequence"
@@ -78,8 +81,8 @@ func ParseStep(text string) (Step, error) {
 	if len(text) > tenant.MaxWorklistStepBytes {
 		return Step{}, fault.New(fault.Invalid, "a step's attributes are at most 32 KiB of DICOM JSON")
 	}
-	ds := dataset.NewDataset()
-	if err := ds.FromDICOMJSONString(text); err != nil {
+	ds, err := readStepJSON(text)
+	if err != nil {
 		return Step{}, fault.New(fault.Invalid, "a step's attributes are an object of the DICOM JSON model (PS3.18 F.2)")
 	}
 	sps, err := spsItem(ds)
@@ -208,4 +211,19 @@ func JoinKey(uidKey []byte, archivedStudyUID string) string {
 	m.Write([]byte("worklist\x00"))
 	m.Write([]byte(archivedStudyUID))
 	return hex.EncodeToString(m.Sum(nil))
+}
+
+// readStepJSON reads a step's attributes, DICOM JSON (PS3.18 F.2), with the
+// library's warnings discarded: a step is read on every worklist query and
+// every change, and a retired attribute in it, which the library warns of on
+// its package logger, would otherwise fill the server's log once per read.
+// What is wrong with a step is answered by the checks that follow, not
+// logged.
+func readStepJSON(text string) (*dataset.Dataset, error) {
+	ds := dataset.NewDataset()
+	quiet := config.WithLogger(context.Background(), slog.New(slog.DiscardHandler))
+	if err := ds.FromDICOMJSONStringWithContext(quiet, text); err != nil {
+		return nil, err
+	}
+	return ds, nil
 }

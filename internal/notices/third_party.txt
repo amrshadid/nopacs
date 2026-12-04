@@ -523,7 +523,7 @@ Linked by: nopacs, nopacs-server
 
 ==============================================================================
 Module: github.com/amrshadid/go-dicom
-Version: v1.10.1-0.20261203205241-32351d7d510f
+Version: v1.10.1-0.20261204094159-116967908888
 License: MIT
 Linked by: nopacs, nopacs-server
 ==============================================================================

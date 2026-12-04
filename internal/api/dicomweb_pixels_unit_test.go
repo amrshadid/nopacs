@@ -16,8 +16,8 @@ import (
 
 // TestAFrameTheDecoderCannotReadIsNotDataLoss guards what a frame whose
 // stored bytes were read whole, but which the library's decoder cannot
-// turn into samples (a 12-bit JPEG Extended frame go-dicom does not
-// decode), is answered: 406 with a message that says the bytes are whole
+// turn into samples (a progressive JPEG frame, which the decoder refuses
+// by its marker, for one), is answered: 406 with a message that says the bytes are whole
 // and points to the frames as stored, logged at WARN with the transfer
 // syntax and never at ERROR; while a failure to read the stored bytes
 // (a checksum that does not match) stays data loss.

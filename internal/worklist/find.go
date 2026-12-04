@@ -217,8 +217,8 @@ func (s *Service) candidate(tid string, step tenant.WorklistStep) (*dataset.Data
 	if err != nil {
 		return nil, err
 	}
-	ds := dataset.NewDataset()
-	if err := ds.FromDICOMJSONString(string(plain)); err != nil {
+	ds, err := readStepJSON(string(plain))
+	if err != nil {
 		return nil, fault.Wrap(fault.Internal, err, "a step's attributes could not be read")
 	}
 	if item, err := spsItem(ds); err == nil {

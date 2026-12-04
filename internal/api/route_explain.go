@@ -5,8 +5,10 @@ package api
 import (
 	"bytes"
 	"context"
+	"log/slog"
 	"strconv"
 
+	"github.com/amrshadid/go-dicom/config"
 	"github.com/amrshadid/go-dicom/dataset"
 	"github.com/amrshadid/go-dicom/tag"
 
@@ -272,8 +274,13 @@ func (c *core) archivedFirst(ctx context.Context, p tenant.Pipeline, tenantName 
 	if line.DatasetOmitted || len(line.Dataset) == 0 {
 		return archivedInstance{}, fault.New(fault.DataLoss, "the instance's header is not in its series' metadata file")
 	}
+	// The header was written by the archive and is read only to be shown:
+	// the library's warnings on it (a retired attribute, for one) are not
+	// news, and on the package's own logger they would fill the server's log
+	// on every dry run.
+	quiet := config.WithLogger(ctx, slog.New(slog.DiscardHandler))
 	ds := dataset.NewDataset()
-	if err := ds.FromDICOMJSONString(string(line.Dataset)); err != nil {
+	if err := ds.FromDICOMJSONStringWithContext(quiet, string(line.Dataset)); err != nil {
 		return archivedInstance{}, fault.New(fault.DataLoss, messageBadSidecar)
 	}
 	out := archivedInstance{held: held, ds: ds}

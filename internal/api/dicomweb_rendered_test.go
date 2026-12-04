@@ -395,14 +395,15 @@ func TestDICOMwebPicturesAndDecodedFramesNegotiate(t *testing.T) {
 	}
 }
 
-// TestAFrameNotDecodedHereIsRefusedNotLost guards a public instance whose
-// frames go-dicom does not decode though other tools do (pydicom's
-// JPEG-lossy.dcm, 12-bit JPEG Extended, which dcmtk's dcmdjpeg decodes):
-// its rendered, thumbnail and frame resources, and its frame asked for
-// decoded, are answered 406 with a message that says its bytes are whole,
-// never 500 data loss; its frame as stored is still answered. It needs
-// the public corpus that NOPACS_PYDICOM_CORPUS names.
-func TestAFrameNotDecodedHereIsRefusedNotLost(t *testing.T) {
+// TestAJPEGExtendedFrameWithAPartialScanHeaderRenders guards a public
+// instance whose sequential scan header names a partial spectrum (pydicom's
+// JPEG-lossy.dcm, 12-bit JPEG Extended, its scan's Se 0 where ITU-T T.81
+// B.2.3 fixes 63 for a sequential frame, which dcmtk's dcmdjpeg decodes
+// with a warning): its rendered, thumbnail and frame resources are answered
+// 200 as JPEG images, its frame asked for decoded is its 1024 x 256 samples
+// of 16 bits, and its frame as stored is still answered. It needs the
+// public corpus that NOPACS_PYDICOM_CORPUS names.
+func TestAJPEGExtendedFrameWithAPartialScanHeaderRenders(t *testing.T) {
 	t.Parallel()
 	dirName := os.Getenv(corpusEnv)
 	if dirName == "" {
@@ -420,20 +421,15 @@ func TestAFrameNotDecodedHereIsRefusedNotLost(t *testing.T) {
 	get := func(rest string, headers ...string) httpAnswer {
 		return web.get(t, http.MethodGet, webPath(rest), f.lab1Reader, headers...)
 	}
-	for _, q := range []struct{ rest, accept string }{
-		{inst + "/rendered", ""}, {inst + "/thumbnail", ""}, {inst + "/frames/1/rendered", ""},
-		{"studies/" + u.studyUID + "/thumbnail", ""},
-		{inst + "/frames/1", `multipart/related; type="application/octet-stream"; transfer-syntax=1.2.840.10008.1.2.1`},
-	} {
-		var a httpAnswer
-		if q.accept != "" {
-			a = get(q.rest, "Accept", q.accept)
-		} else {
-			a = get(q.rest)
+	for _, rest := range []string{inst + "/rendered", inst + "/thumbnail", inst + "/frames/1/rendered", "studies/" + u.studyUID + "/thumbnail"} {
+		a := get(rest)
+		if a.status != http.StatusOK || !bytes.HasPrefix(a.body, []byte{0xff, 0xd8, 0xff}) {
+			t.Errorf("%s: %d %q, want 200 and a JPEG image", rest, a.status, clipBody(a.body))
 		}
-		if a.status != http.StatusNotAcceptable || !bytes.Contains(a.body, []byte("stored bytes are whole")) {
-			t.Errorf("%s: %d %q, want 406 saying the stored bytes are whole", q.rest, a.status, clipBody(a.body))
-		}
+	}
+	decoded := partsOf(t, get(inst+"/frames/1", "Accept", `multipart/related; type="application/octet-stream"; transfer-syntax=1.2.840.10008.1.2.1`), "application/octet-stream")
+	if len(decoded) != 1 || len(decoded[0].body) != 1024*256*2 {
+		t.Errorf("the frame decoded: %d parts, want one of %d bytes", len(decoded), 1024*256*2)
 	}
 	if stored := partsOf(t, get(inst+"/frames/1"), "image/jpeg"); len(stored) != 1 || len(stored[0].body) == 0 {
 		t.Errorf("the frame as stored: %d parts, want 1", len(stored))
