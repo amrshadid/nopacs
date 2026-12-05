@@ -94,7 +94,7 @@ func heldWhileStalled(open func() io.ReadCloser, step int64) (uint64, int64, err
 func TestDICOMwebSearchStreamsItsAnswer(t *testing.T) {
 	const n = 48
 	f := newPlaceFixture(t)
-	receiveArchive(t, f, longHeaders(t, n))
+	ar := receiveArchive(t, f, longHeaders(t, n))
 	s := serveWeb(t, f.env)
 	path := webPath("instances?includefield=all&limit=1000")
 	a := s.get(t, http.MethodGet, path, f.lab1Reader)
@@ -103,6 +103,12 @@ func TestDICOMwebSearchStreamsItsAnswer(t *testing.T) {
 	}
 	if got := results(t, a); len(got) != n || len(a.body) < n*800_000 {
 		t.Fatalf("%d results in %d bytes, want %d of about 840 KB", len(got), len(a.body), n)
+	}
+	// The receiving pipeline is stopped first: its passes over the archived
+	// series run on after the files are archived, and what one holds when
+	// the heap is read would be counted as the search's.
+	if err := ar.pipe.Stop(context.Background()); err != nil {
+		t.Fatal(err)
 	}
 	// The same search again, its body counted and let go as it arrives, so
 	// what the heap holds is the server's.
@@ -130,7 +136,7 @@ func TestDICOMwebSearchStreamsItsAnswer(t *testing.T) {
 	// Twelve MiB is about fourteen results: the result being written, the
 	// copies its encoding makes and the encoder's pooled buffers, with room
 	// for a runner's own (2 to 5 MiB measured), and under a third of
-	// the answer, so a server that kept even part of it would pass it.
+	// the answer, so a server that kept a large part of it fails it.
 	if rise > 12<<20 {
 		t.Errorf("the heap rose by %d MiB during a search of %d MiB of results, want under 12 MiB", rise>>20, read>>20)
 	}
